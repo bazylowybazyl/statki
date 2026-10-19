@@ -49,14 +49,17 @@ export function isCanvasSource(source) {
 
 const BITMAP_OPTIONS = Object.freeze({ premultiplyAlpha: 'none', colorSpaceConversion: 'default' });
 
-/** Obraz z adresu jako ImageBitmap (Promise). */
-export function loadImageBitmap(url) {
+/**
+ * Obraz z adresu jako ImageBitmap (Promise). opts — dodatkowe opcje createImageBitmap (np. resizeWidth / resizeHeight /
+ * resizeQuality: zmniejszona kopia mapy na CPU — src/3d/surfaceColor.js).
+ */
+export function loadImageBitmap(url, opts = null) {
   return fetch(url)
     .then((res) => {
       if (!res.ok) throw new Error(`obraz ${url}: HTTP ${res.status}`);
       return res.blob();
     })
-    .then((blob) => createImageBitmap(blob, BITMAP_OPTIONS));
+    .then((blob) => createImageBitmap(blob, opts ? { ...BITMAP_OPTIONS, ...opts } : BITMAP_OPTIONS));
 }
 
 /**

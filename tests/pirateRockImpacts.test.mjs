@@ -399,15 +399,16 @@ test('RockImpactFx: uderzenie emituje cząstki (odłamki z lądowaniem, pył, pi
   assert.equal(fx.alpha.mesh.visible, false);
 });
 
-test('ślady uderzeń na skale: lustro reguły (lód na dnie i w promieniach, ciemny wał), addScar w układzie siatki kuli, scalanie, sufit', async () => {
+test('ślady uderzeń na skale: lustro reguły (lód na dnie, w promieniach pył skały z lodem, ciemny wał), addScar w układzie siatki kuli, scalanie, sufit', async () => {
   const { PirateRock3D, pirateRockScarCpu, PIRATE_ROCK_SCAR_CAP } = await import('../src/3d/pirateRock3D.js');
   const { portModuleFrame } = await import('../src/3d/portBuildings/portModuleTraffic.js');
   const c0 = pirateRockScarCpu(0, 1, 1), cRim = pirateRockScarCpu(1.0, 0, 1), cRay = pirateRockScarCpu(1.3, 1, 1), cFar = pirateRockScarCpu(3, 1, 1);
   assert.ok(c0.ice > 0.6 && c0.dark === 0, 'dno — lód');
   assert.ok(cRim.dark > 0.2 && cRim.ice < c0.ice, 'wał — ciemniejszy');
-  assert.ok(cRay.ice > cRim.ice, 'promień za wałem — lód');
-  assert.equal(pirateRockScarCpu(1.3, 0, 1).ice < cRay.ice, true, 'między promieniami — bez lodu');
-  assert.deepEqual(cFar, { ice: 0, dark: 0 });
+  assert.ok(cRay.ejecta > cRim.ejecta && cRay.ice === 0, 'promień za wałem — świeży pył skały (z domieszką lodu w barwie)');
+  assert.equal(pirateRockScarCpu(1.3, 0, 1).ejecta < cRay.ejecta, true, 'między promieniami — bez pyłu');
+  assert.ok(c0.ejecta === 0, 'dno — bez promieni');
+  assert.deepEqual(cFar, { ice: 0, ejecta: 0, dark: 0 });
   const prevWarn = console.warn; console.warn = () => {};
   const RL = createPirateRockLayout();
   const r = new PirateRock3D(RL);
@@ -626,4 +627,263 @@ test('RockImpactFx: wybuch w głębi (BLAST) — gaz w domenie głębokiej z no�
   assert.ok(fx.add.used >= 40, 'iskry i błysk');
   // bez kierunku — kulisty, nadal działa
   assert.equal(fx.onEvent(ROCK_EVENT.BLAST, { ...e, nx: 0, ny: 0, nz: 0 }), true);
+});
+// ---------------------------------------------------------------------------------------------------------------
+// BARWA PYŁU Z POWIERZCHNI (2026-10-20, prośba użytkownika: „upada na czerwone? czerwony pył, upada na szare (Merkury)
+// szary pył”): źródło barwy kuli (src/3d/surfaceColor.js), barwa spakowana w rekordzie (src/3d/tsl/barwaPakowana.js).
+
+const SC = await import('../src/3d/surfaceColor.js');
+const BP = await import('../src/3d/tsl/barwaPakowana.js');
+
+// mapa jednolita (liniowe RGB) albo z funkcji (x, y) → [r, g, b]
+function flatMap(rgb, w = 16, h = 8) {
+  const A = new Float32Array(w * h * 3);
+  for (let i = 0; i < w * h; i++) { A[i * 3] = rgb[0]; A[i * 3 + 1] = rgb[1]; A[i * 3 + 2] = rgb[2]; }
+  return new SC.SurfaceColorMap(w, h, A);
+}
+function fnMap(fn, w = 16, h = 8) {
+  const A = new Float32Array(w * h * 3);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const c = fn(x, y); A.set(c, (y * w + x) * 3); }
+  return new SC.SurfaceColorMap(w, h, A);
+}
+// kula skały RockImpactFx (środek sceny cx, cy, cz, promień R) jako siatka w grupie z macierzą (jak PirateRock3D)
+function rockSphere(cx, cy, cz, R, q = [0, 0, 0, 1]) {
+  const root = new THREE.Group();
+  root.matrixAutoUpdate = false;
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), new THREE.MeshBasicMaterial());
+  mesh.position.set(cx, cy, cz);
+  mesh.quaternion.set(q[0], q[1], q[2], q[3]);
+  mesh.scale.setScalar(R);
+  root.add(mesh);
+  return mesh;
+}
+const RED = [0.24, 0.123, 0.087];    // średnia mapy Hidalgo (liniowo)
+const GRAY = [0.193, 0.193, 0.194];  // okolica stopy mapy Merkurego (liniowo)
+
+test('barwa spakowana: pakujBarwe → rozpakujBarwe (lustro CPU) — liczba całkowita < 2²⁴, błąd ≤ 1 stopień pierwiastka', () => {
+  for (const c of [[0, 0, 0], [1, 1, 1], RED, GRAY, [0.052, 0.045, 0.039], [0.9, 0.02, 0.4]]) {
+    const f = BP.pakujBarwe(c[0], c[1], c[2]);
+    assert.ok(Number.isInteger(f) && f >= 0 && f < 2 ** 24, `${f}`);
+    assert.equal(Math.fround(f), f, 'float32 trzyma ją dokładnie');
+    const d = BP.rozpakujBarweCpu(f);
+    for (let i = 0; i < 3; i++) assert.ok(Math.abs(Math.sqrt(d[i]) - Math.sqrt(c[i])) <= 0.5 / 255 + 1e-9, `${c} → ${d}`);
+  }
+  assert.equal(BP.pakujBarwe(-1, 2, NaN), BP.pakujBarwe(0, 1, 0), 'przycięcie do 0..1');
+});
+
+test('źródło barwy kuli: konwencja SphereGeometry (punkt wierzchołka → barwa mapy w jego uv), średnia po otoczeniu, mapa w tle', async () => {
+  // mapa z gradientem w u i v — każde miejsce ma inną barwę
+  const map = fnMap((x, y) => [x / 15, y / 7, 0.25], 16, 8);
+  const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.4, -1.1, 0.7));
+  const mesh = rockSphere(5e6, -2e6, -56000, 32000, [q.x, q.y, q.z, q.w]);
+  mesh.parent.matrix.makeRotationZ(0.7).setPosition(1000, -500, 0);
+  const src = SC.createSphereSurfaceColor({ object: mesh, map });
+  assert.equal(src.ready, true);
+  mesh.updateWorldMatrix(true, false);
+  const pos = mesh.geometry.getAttribute('position'), uv = mesh.geometry.getAttribute('uv');
+  const out = [0, 0, 0], ref = [0, 0, 0], p = new THREE.Vector3();
+  let n = 0;
+  for (let i = 0; i < pos.count; i += 7) {
+    const v = uv.getY(i);
+    if (v < 0.1 || v > 0.9) continue;   // bieguny: u wierzchołka nieokreślone
+    p.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld);
+    assert.equal(src.colorAt(p.x, p.y, p.z, 0, out), true);
+    ref[0] = ref[1] = ref[2] = 0;
+    map.accum(uv.getX(i), v, 1, ref);
+    for (let k = 0; k < 3; k++) assert.ok(Math.abs(out[k] - ref[k]) < 1e-4, `wierzchołek ${i}: ${out} ≠ ${ref}`);
+    n++;
+  }
+  assert.ok(n > 50);
+  // punkt nad powierzchnią (pył, rekord gry) — ta sama barwa co na powierzchni pod nim
+  p.fromBufferAttribute(pos, 200).applyMatrix4(mesh.matrixWorld);
+  const c = mesh.getWorldPosition(new THREE.Vector3());
+  const hi = p.clone().sub(c).multiplyScalar(1.05).add(c);
+  const a = [0, 0, 0];
+  src.colorAt(p.x, p.y, p.z, 0, out); src.colorAt(hi.x, hi.y, hi.z, 0, a);
+  for (let k = 0; k < 3; k++) assert.ok(Math.abs(out[k] - a[k]) < 1e-6);
+  // średnia po otoczeniu: na mapie jednolitej ta sama barwa (wagi sumują się do 1), na gradiencie — gładsza
+  const flat = SC.createSphereSurfaceColor({ object: mesh, map: flatMap(RED) });
+  flat.colorAt(p.x, p.y, p.z, 3000, out);
+  for (let k = 0; k < 3; k++) assert.ok(Math.abs(out[k] - RED[k]) < 1e-5, 'wagi średniej = 1');
+  // mapa wczytywana w tle — do tego czasu źródło niegotowe
+  let resolve;
+  const late = SC.createSphereSurfaceColor({ object: mesh, map: new Promise((r) => { resolve = r; }) });
+  assert.equal(late.ready, false);
+  assert.equal(late.colorAt(p.x, p.y, p.z, 0, out), false);
+  resolve(flatMap(GRAY));
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(late.colorAt(p.x, p.y, p.z, 0, out), true);
+  assert.ok(Math.abs(out[0] - GRAY[0]) < 1e-6);
+  // dekodowanie bajtów sRGB (getImageData) → liniowe
+  const m8 = SC.SurfaceColorMap.fromRgba8(1, 1, new Uint8ClampedArray([255, 128, 0, 255]));
+  assert.ok(Math.abs(m8.rgb[0] - 1) < 1e-6 && Math.abs(m8.rgb[1] - 0.2158605) < 1e-5 && m8.rgb[2] === 0);
+});
+
+test('surfaceDust: pył jaśniejszy i lekko mniej nasycony od skały, odłamki ciemniejsze, lód bieli, szara skała — szary pył', () => {
+  const o = SC.createSurfaceDustOut();
+  SC.surfaceDust(RED, null, o);
+  const lum = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+  assert.ok(lum(o.dust) > lum(RED), 'pył jaśniejszy');
+  assert.ok(o.dust[0] / o.dust[2] < RED[0] / RED[2] && o.dust[0] / o.dust[2] > 1.8, 'czerwony, lekko mniej nasycony');
+  assert.ok(o.dust[0] > o.dust[1] && o.dust[1] > o.dust[2]);
+  assert.ok(lum(o.chunk) < lum(RED), 'odłamki ciemniejsze');
+  assert.ok(o.gas[0] / o.gas[2] > o.dust[0] / o.dust[2], 'gaz nasycony mocniej (neutralne światło reżysera)');
+  const plain = SC.surfaceDust(RED, { gasSat: 1 }, SC.createSurfaceDustOut());
+  for (let i = 0; i < 3; i++) assert.ok(Math.abs(plain.gas[i] - plain.dust[i] * SC.SURFACE_DUST_TUNE.gas) < 1e-12, 'gasSat 1 — gaz = pył × gas');
+  SC.surfaceDust(GRAY, null, o);
+  assert.ok(Math.abs(o.dust[0] - o.dust[2]) < 0.002 && Math.abs(o.dust[1] - o.dust[2]) < 0.002, 'szary pył');
+  assert.ok(Math.abs(o.gas[0] - o.gas[2]) < 0.003, 'szary gaz');
+  const iceO = SC.createSurfaceDustOut();
+  SC.surfaceDust(RED, { ice: 0.6 }, iceO);
+  SC.surfaceDust(RED, null, o);
+  assert.ok(lum(iceO.dust) > lum(o.dust) && iceO.dust[2] > o.dust[2] * 1.5, 'lodowe ciało — pył bielszy');
+});
+
+// gaz atrapą reżysera: domeny głębokie z tint (kopia jak GasGrid.acquire), look z albedo sadzy
+function gasMock() {
+  const calls = [];
+  const gas = {
+    volume: { look: { albedo: [0.095, 0.085, 0.075] } },
+    grid: { slots: [], time: 0, feed() {} },
+    director: { jet() {}, puff() {} },
+    deepDomain(x, y, z, R, o) {
+      const i = this.grid.slots.length;
+      calls.push({ i, tint: o.tint ? [...o.tint] : null });
+      this.grid.slots[i] = { active: true, deep: true, tag: o.tag, h: R * 5.6 / 96, n: 96, nz: 36, cx: x, cy: -y, cz: z, tint: o.tint ? [...o.tint] : [1, 1, 1] };
+      return i;
+    },
+    setDeepSun() {}
+  };
+  return { gas, calls };
+}
+// rekordy cząstek pierścienia pyłu wg rodzaju: [barwa rekordu, D.x]
+function records(fx, kind) {
+  const A = fx.alpha.arr, out = [];
+  for (let i = 0; i < fx.alpha.used; i++) if (A[i * 20 + 9] === kind) out.push({ rgb: [A[i * 20 + 16], A[i * 20 + 17], A[i * 20 + 18]], dx: A[i * 20 + 12] });
+  return out;
+}
+
+test('RockImpactFx: barwa z powierzchni — czerwona skała: czerwony pył, odłamki i gaz; szara (Merkury): szary; bez źródła — domyślne', () => {
+  const R = 16000, cz = -24000;
+  const tower = { id: 1, kind: 'tower', x: 0, y: 0, z: cz + R, nx: 0, ny: 0, nz: 1, speed: 1900, slide: 200, mass: 1e6, size: 900, energy: 1e12, vx: 200, vy: 0, vz: -1900 };
+  const run = (rgb) => {
+    const fx = new RockImpactFx({ layer: 1 });
+    fx.setRock(0, 0, cz, R);
+    if (rgb) fx.setSurface(SC.createSphereSurfaceColor({ object: rockSphere(0, 0, cz, R), map: flatMap(rgb) }));
+    const { gas, calls } = gasMock();
+    fx.getGas = () => gas;
+    fx.onEvent(ROCK_EVENT.IMPACT, tower);
+    return { fx, calls };
+  };
+  const near = (a, b, eps, msg) => { for (let i = 0; i < 3; i++) assert.ok(Math.abs(a[i] - b[i]) < eps, `${msg}: ${a} ≠ ${b}`); };
+  for (const [name, rgb] of [['czerwona', RED], ['szara', GRAY]]) {
+    const { fx, calls } = run(rgb);
+    const D = SC.surfaceDust(rgb, null, SC.createSurfaceDustOut());
+    assert.equal(fx.stats.surf, 1, name);
+    for (const k of [RIP.DUST, RIP.SURF, RIP.PUFF]) {
+      const recs = records(fx, k);
+      assert.ok(recs.length > 0, `${name}: rodzaj ${k}`);
+      for (const r of recs) near(r.rgb, D.dust, 1e-6, `${name}: pył`);
+    }
+    const ch = records(fx, RIP.CHUNK);
+    assert.ok(ch.length > 50);
+    for (const r of ch) {
+      near(r.rgb, D.chunk, 1e-6, `${name}: odłamek`);
+      // kłąb lądowania: pył skały pod miejscem lądowania (mapa jednolita — ten sam)
+      near(BP.rozpakujBarweCpu(r.dx), D.dust, 0.01, `${name}: kłąb lądowania`);
+    }
+    // gaz: albedo domeny = tint × albedo sadzy = albedo gazu z powierzchni
+    const t = calls[0].tint;
+    near([t[0] * 0.095, t[1] * 0.085, t[2] * 0.075], D.gas, 1e-6, `${name}: gaz`);
+    if (name === 'czerwona') {
+      const g = [t[0] * 0.095, t[1] * 0.085, t[2] * 0.075];
+      assert.ok(g[0] > 1.5 * g[1] && g[1] > g[2], 'czerwony obłok');
+    } else {
+      const g = [t[0] * 0.095, t[1] * 0.085, t[2] * 0.075];
+      assert.ok(Math.max(...g) - Math.min(...g) < 0.003, 'szary obłok');
+    }
+  }
+  // bez źródła (albo przed wczytaniem mapy) — barwy domyślne strojenia, jak dawniej
+  const { fx, calls } = run(null);
+  const T = fx.tune;
+  for (const r of records(fx, RIP.DUST)) near(r.rgb, T.albedoDust, 1e-6, 'domyślny pył');
+  for (const r of records(fx, RIP.CHUNK)) near(r.rgb, T.albedoChunk, 1e-6, 'domyślny odłamek');
+  near(calls[0].tint, T.gasTint, 1e-12, 'domyślny gaz');
+});
+
+test('RockImpactFx: pół mapy czerwone, pół szare — barwa z miejsca styku i lądowania, scalanie do żywej domeny miesza tint wg udziału', () => {
+  const R = 16000, cz = -24000;
+  // u < 0,5 (lokalne z > 0 kuli three: φ = atan2(z, −x) < π) — czerwień, reszta szarość
+  const map = fnMap((x) => (x < 8 ? RED : GRAY), 16, 8);
+  const mesh = rockSphere(0, 0, cz, R);
+  const fx = new RockImpactFx({ layer: 1 });
+  fx.setRock(0, 0, cz, R);
+  fx.setSurface(SC.createSphereSurfaceColor({ object: mesh, map }));
+  const { gas, calls } = gasMock();
+  fx.getGas = () => gas;
+  const Dr = SC.surfaceDust(RED, null, SC.createSurfaceDustOut());
+  const Dg = SC.surfaceDust(GRAY, null, SC.createSurfaceDustOut());
+  // punkt styku na kuli: kierunek d (lokalny kuli = scena — siatka bez obrotu), gra: y odbite
+  const at = (dx, dy, dz, extra) => {
+    const l = Math.hypot(dx, dy, dz);
+    dx /= l; dy /= l; dz /= l;
+    return { id: 2, kind: 'disc', x: dx * R, y: -dy * R, z: cz + dz * R, nx: dx, ny: -dy, nz: dz, speed: 900, slide: 0, mass: 1e5, size: 700, energy: 1e10, vx: 0, vy: 0, vz: 0, ...extra };
+  };
+  // czerwona strona: z > 0 (φ ∈ (0, π)), szara: z < 0 — styk z dala od granicy (−x — środek obu połówek: u = 0 / 0,5)
+  fx.onEvent(ROCK_EVENT.IMPACT, at(-0.3, 0.2, 1));
+  const red = records(fx, RIP.DUST);
+  assert.ok(red.length > 0);
+  for (const r of red) assert.ok(Math.abs(r.rgb[0] - Dr.dust[0]) < 1e-6 && Math.abs(r.rgb[2] - Dr.dust[2]) < 1e-6, 'czerwony pył na czerwieni');
+  const t0 = calls[0].tint;
+  assert.ok(Math.abs(t0[0] * 0.095 - Dr.gas[0]) < 1e-6);
+  // duże uderzenie w tej samej żywej domenie na szarej stronie? — domena leży nad czerwienią; scalanie: szara barwa
+  // z udziałem mk = min(mergeMax, (size / mergeSize)² · mergeMax) — średnia ważona z wagą 1 domeny
+  const slot = gas.grid.slots[0];
+  const fakeGray = { colorAt(x, y, z, r, out) { out[0] = GRAY[0]; out[1] = GRAY[1]; out[2] = GRAY[2]; return true; }, look: null };
+  fx.setSurface(fakeGray);
+  const ev2 = at(-0.3, 0.2, 1, { id: 3, size: 900, x: -0.3 / Math.hypot(-0.3, 0.2, 1) * R + 150 });
+  const nNew = fx.stats.gasNew;
+  fx.onEvent(ROCK_EVENT.IMPACT, ev2);
+  assert.equal(fx.stats.gasNew, nNew, 'scalone, bez nowej domeny');
+  assert.ok(fx.stats.gasMerged >= 1);
+  const mk = Math.min(fx.tune.mergeMax, (900 / fx.tune.mergeSize) ** 2 * fx.tune.mergeMax);
+  const tg = [Dg.gas[0] / 0.095, Dg.gas[1] / 0.085, Dg.gas[2] / 0.075];
+  for (let i = 0; i < 3; i++) {
+    const want = t0[i] + (tg[i] - t0[i]) * (mk / (1 + mk));
+    assert.ok(Math.abs(slot.tint[i] - want) < 1e-9, `tint ${i}: ${slot.tint[i]} ≠ ${want}`);
+  }
+  // kłąb lądowania odłamka: barwa miejsca LĄDOWANIA (odłamek wyrzucony z czerwieni ląduje na szarości — szary kłąb);
+  // równik: u 0,4 (czerwień) → u 0,6 (szarość), bez grawitacji punkt lądowania = p0 + v · tl
+  const src = SC.createSphereSurfaceColor({ object: mesh, map });
+  fx.setSurface(src);
+  const eq = (u) => [-Math.cos(u * 2 * Math.PI) * R, 0, Math.sin(u * 2 * Math.PI) * R];
+  const p0 = eq(0.4), p1 = eq(0.6), out = [0, 0, 0];
+  src.colorAt(p0[0], p0[1], p0[2] + cz, 0, out);
+  assert.ok(Math.abs(out[0] - RED[0]) < 1e-6, 'start na czerwieni');
+  const pk = fx._landPk(p0[0], p0[1], p0[2], p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2], 1, 0, 0);
+  const land = BP.rozpakujBarweCpu(pk);
+  assert.ok(Math.abs(land[0] - Dg.dust[0]) < 0.01 && Math.abs(land[0] - land[2]) < 0.01, `szary kłąb lądowania: ${land}`);
+});
+
+test('kurz osady (PirateRockFx3D): dym wybuchu — sadza z domieszką pyłu skały, kurz liny — głównie pył; bez źródła — sadza', async () => {
+  const { PirateRockFx3D, PIRATE_ROCK_FX_TUNE: FT } = await import('../src/3d/pirateRockFx3D.js');
+  const fx = new PirateRockFx3D(1);
+  const smokeCol = (i) => BP.rozpakujBarweCpu(fx.smoke.arr[i * 8 + 6]);
+  fx.blast(0, 0, -8000, 300);
+  for (let k = 0; k < 3; k++) {
+    const c = smokeCol(k);
+    for (let i = 0; i < 3; i++) assert.ok(Math.abs(Math.sqrt(c[i]) - Math.sqrt(FT.soot[i])) < 1 / 255, 'bez źródła — sadza');
+  }
+  const R = 16000;
+  fx.setSurface(SC.createSphereSurfaceColor({ object: rockSphere(0, 0, -8000 - R, R), map: flatMap(RED) }));
+  const D = SC.surfaceDust(RED, null, SC.createSurfaceDustOut()).dust;
+  fx.blast(0, 0, -8000, 300);
+  fx.dust(0, 0, -8000, 200);
+  const mixd = (s) => FT.soot.map((v, i) => v + (D[i] - v) * s);
+  const b = smokeCol(3), d = smokeCol(6), wb = mixd(FT.blastDust), wd = mixd(FT.dustShare);
+  for (let i = 0; i < 3; i++) {
+    assert.ok(Math.abs(Math.sqrt(b[i]) - Math.sqrt(wb[i])) < 1 / 255, `dym wybuchu ${i}`);
+    assert.ok(Math.abs(Math.sqrt(d[i]) - Math.sqrt(wd[i])) < 1 / 255, `kurz ${i}`);
+  }
+  assert.ok(d[0] > b[0] && d[0] > 1.5 * d[2], 'kurz jaśniejszy i czerwony');
 });

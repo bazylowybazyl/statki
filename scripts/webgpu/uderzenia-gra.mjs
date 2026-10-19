@@ -4,6 +4,7 @@
 //
 //   node scripts/webgpu/uderzenia-gra.mjs [--out .tmp/uderzenia-gra] [--rozmiar 1600x900]
 //        [--tryb jasne,duze,srednie,male,szorowanie,upadek,3d,glebia,koszt] [--query renderWorker=1] [--zoomy 0.2,0.08]
+//        [--gaz 0] (same cząstki) [--barwa 0] (A/B barwy pyłu z powierzchni: barwy domyślne, tryb off)
 //
 // Skok dev ?story=ram (baza postawiona), kamera RTS bez HUD-u nad punktem uderzenia (głęboki punkt — kamera nad nim,
 // rzut perspektywy passa tła zbiega ku środkowi kadru):
@@ -118,6 +119,11 @@ try {
   if (!P0) throw new Error('brak bazy (PirateRockImpacts.eventAt)');
   // gaz uderzeń wł. / wył. (--gaz 0 — same cząstki)
   if (String(args.gaz ?? '1') === '0') await ev('(() => { const t = window.PirateRock?.state?.()?.impact?.tune; if (t) t.gas = false; return !!t; })()');
+  // barwa pyłu z powierzchni wył. (--barwa 0 — A/B: barwy domyślne strojenia i białe słońce cząstek, jak przed 2026-10-20)
+  if (String(args.barwa ?? '1') === '0') {
+    await ev(`(() => { const r = window.PirateRock?.state?.(); const i = r?.impact; if (!i) return false;
+      i.setSurface(null); i.tune.sunColor = [1, 1, 1]; r.site?.fx?.setSurface?.(null); return true; })()`);
+  }
   // punkt OŚWIETLONY (słońce z płaszczyzny gry): siatka (e, n) — największe n · słońce poza obrysem bazy
   const LIT = await ev(`(() => {
     const sun = window.SUN, c = window.PirateRockImpacts.center(), base = window.StoryGame.site.dock;

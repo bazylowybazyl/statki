@@ -24,6 +24,11 @@
 //     cząstki; szorowanie — ślad pyłu spod krawędzi z prądem poślizgu.
 // Cząstki oświetla słońce skały (kierunek z płaszczyzny gry — jak materiał skały) z cieniem kuli liczonym w shaderze
 // (pył nad terminatorem łapie światło, pył w cieniu skały gaśnie do otoczenia).
+// BARWA Z POWIERZCHNI (2026-10-20, prośba użytkownika: „upada na czerwone? czerwony pył, upada na szare (Merkury) szary
+// pył”): ciało rejestruje źródło barwy (setSurface — src/3d/surfaceColor.js: kopia mapy koloru na CPU); każde zdarzenie
+// próbkuje barwę w punkcie styku (średnia po obrysie) → albedo pyłu, odłamków i gazu (tint domeny; przy scalaniu do żywej
+// domeny — średnia ważona udziałem), kłąb lądowania odłamka — barwa miejsca lądowania (spakowana w rekordzie). Bez źródła
+// (albo przed wczytaniem mapy) — barwy domyślne strojenia. Wybuch w głębi (BLAST) — barwy konstrukcji, nie skały.
 //
 // Układ: siatki cząstek siedzą w ŚRODKU SKAŁY (scena, double — modelViewMatrix na CPU), pozycje cząstek względem niego —
 // test kuli w shaderze to length(p). Scena Core3D: x = x gry, y = −y gry, z = wysokość. Czas = czas gry (update(dt) —
@@ -40,8 +45,12 @@ import { fxRandom } from './fx/fxRandom.js';
 import { ROCK_IMPACT_CODE, ROCK_IMPACT_REC, ROCK_EVENT, ROCK_BODY_KINDS, ROCK_FOOT_BINS } from '../render/rockImpactRecord.js';
 import { PIRATE_ROCK_SPEC } from './portBuildings/pirateRockLayout.js';
 import { zbierzZakres } from './zakresyWysylki.js';
+import { pakujBarwe, rozpakujBarwe } from './tsl/barwaPakowana.js';
+import { surfaceDust, createSurfaceDustOut } from './surfaceColor.js';
 
 const TAU = Math.PI * 2;
+// albedo sadzy gazu (createGasLook — src/3d/gas/gasVolume.js) — gdy reżyser go nie podaje
+const GAS_SOOT_ALBEDO = [0.095, 0.085, 0.075];
 
 /** Rodzaje cząstek (kod w rekordzie instancji). */
 export const RIP = Object.freeze({ CHUNK: 0, SURF: 1, PUFF: 2, SPARK: 3, FLASH: 4, GLOW: 5, DUST: 6 });
@@ -49,7 +58,9 @@ export const RIP = Object.freeze({ CHUNK: 0, SURF: 1, PUFF: 2, SPARK: 3, FLASH: 
 /** Pojemności pierścieni (rekordy cząstek): partia pyłu i odłamków (mieszanie zwykłe) i partia świecąca (addytywna). */
 export const ROCK_FX_CAP_ALPHA = 8192;
 export const ROCK_FX_CAP_ADD = 2048;
-const STRIDE = 20;   // p0 xyz, t0 | v0 xyz, tLand | life, kind, size0, size1 | drag, seed, lift, grav | rgb, a
+// p0 xyz, t0 | v0 xyz, tLand | life, kind, size0, size1 | drag (CHUNK: barwa kłębu lądowania — pakujBarwe), seed, lift,
+// grav | rgb, a
+const STRIDE = 20;
 
 /** Strojenie (konsola, tryb off: window.PirateRock.state().impact.tune). */
 export const ROCK_IMPACT_FX_TUNE = {
@@ -95,7 +106,10 @@ export const ROCK_IMPACT_FX_TUNE = {
   mergeMax: 0.5,
   mergeMin: 0.12,
   scrapeGasMinSize: 600,
-  gasTint: [1.75, 1.66, 1.56],   // barwa pyłu (× albedo sadzy gry 0,15 — szary regolit z lodem)
+  // barwa gazu bez źródła barwy powierzchni (× albedo sadzy gazu — beżowoszary regolit z lodem); ze źródłem — z albedo pyłu
+  // (surfaceDust: gas) / albedo sadzy
+  gasTint: [1.75, 1.66, 1.56],
+  scrapeTintMix: 0.1,     // udział barwy szorowania w barwie żywej domeny (scalanie — średnia ważona)
   gasSmoke: 0.5,
   // pierścień gazu z krawędzi: prędkość (× promień obłoku: base + q · k) i rozchylenie strumienia — wolniej i węziej niż
   // dawny pierścień spod środka (pierścienie sąsiednich brył nie zachodzą na siebie na całą szerokość)
@@ -136,9 +150,15 @@ export const ROCK_IMPACT_FX_TUNE = {
   minPxChunk: 1.6,        // najmniejszy promień na ekranie [px]
   minPxDust: 2.2,
   minPxSpark: 0.9,
+  // albedo bez źródła barwy powierzchni (i barwy konstrukcji wybuchu w głębi); ze źródłem — surfaceDust (surfaceColor.js)
   albedoDust: [0.21, 0.185, 0.16],
   albedoChunk: [0.075, 0.07, 0.068],
+  // barwa powierzchni w miejscu uderzenia: średnia po kole promienia max(surfaceAvgMin, promień obrysu × surfaceAvgK)
+  surfaceAvgK: 1.0,
+  surfaceAvgMin: 400,
   sunGain: 1.35,
+  // barwa słońca skały (liniowa — 0xffeedd słońca gry, jak materiał skały): pył i odłamki w tym samym świetle co skała
+  sunColor: [1.0, 0.855, 0.723],
   ambient: 0.05,
   scrapeDust: 3,          // kłębów pyłu na zdarzenie szorowania
   flashGain: 1.0,
@@ -287,9 +307,12 @@ function buildGraph(add, U) {
     const dperp = length(pos.sub(U.uSunDir.mul(b)));
     // półcień 300 j. (jak gaz domen głębokich — 450 j.: ostra linia cienia skały w chmurze pyłu wyglądała jak cięcie)
     const lit = max(smoothstep(-300.0, 300.0, b), smoothstep(U.uRockR.sub(300.0), U.uRockR.add(300.0), dperp));
-    const light = U.uAmbient.add(lit.mul(U.uSunGain));
+    const light = vec3(U.uAmbient).add(U.uSunCol.mul(lit.mul(U.uSunGain)));
+    // odłamek po lądowaniu = kłąb pyłu w barwie powierzchni miejsca lądowania (D.x — barwa spakowana: pakujBarwe; próg
+    // lądowania jak kształt we fragmencie)
+    const base = select(kind.lessThan(0.5).and(land.greaterThanEqual(0.02)), rozpakujBarwe(D.x), E.xyz);
     // świecące: barwa z rekordu (HDR) bez oświetlenia
-    const col = select(kind.greaterThan(2.5).and(kind.lessThan(5.5)), E.xyz, E.xyz.mul(light));
+    const col = select(kind.greaterThan(2.5).and(kind.lessThan(5.5)), E.xyz, base.mul(light));
     // przesunięcie ku kamerze wzdłuż promienia widzenia (rozmiar na ekranie bez zmian): pył kurtyny mniej, reszta o promień;
     // błysk i żar krateru mniej — leżą pod bryłą, która je zasłania (światło wychodzi spod krawędzi)
     const shiftK = select(kind.greaterThan(5.5), float(0.7), select(kind.greaterThan(3.5), float(0.4), float(1.15)));
@@ -359,12 +382,12 @@ function buildGraph(add, U) {
         const shade = float(0.78).add(L.x.mul(0.18)).add(n.b.mul(0.14));
         out.assign(vec4(vCol.xyz.mul(shade), sh.mul(vCol.w)));
       }).Else(() => {
-        // pył: poszarpany kłąb z szumem (rzadkie brzegi — strzępy), odłamek po lądowaniu — kłąb jaśniejszy
+        // pył: poszarpany kłąb z szumem (rzadkie brzegi — strzępy); odłamek po lądowaniu — kłąb w barwie pyłu powierzchni
+        // (wierzchołek podmienia barwę na spakowaną z rekordu)
         const n2 = texture(noiseTex, L.mul(0.9).add(vec2(seed.mul(2.1), seed)).sub(u.mul(0.05))).level(0);
         const edge = float(1.0).sub(smoothstep(n.r.mul(0.45).add(0.12), 1.0, r));
         const dens = clamp(n.b.mul(0.8).add(n2.g.mul(0.6)).sub(0.35), 0.0, 1.0);
-        const lift = select(kind.lessThan(0.5), vec3(2.6, 2.3, 1.95), vec3(1.0));
-        out.assign(vec4(vCol.xyz.mul(lift).mul(float(0.85).add(n2.r.mul(0.3))), clamp(edge.mul(dens).mul(vCol.w).mul(1.6), 0.0, 1.0)));
+        out.assign(vec4(vCol.xyz.mul(float(0.85).add(n2.r.mul(0.3))), clamp(edge.mul(dens).mul(vCol.w).mul(1.6), 0.0, 1.0)));
       });
     }
     return out;
@@ -386,6 +409,7 @@ export class RockImpactFx {
       uTime: uniform(0),
       uSunDir: uniform(new THREE.Vector3(1, 0, 0)),
       uSunGain: uniform(ROCK_IMPACT_FX_TUNE.sunGain),
+      uSunCol: uniform(new THREE.Vector3(...ROCK_IMPACT_FX_TUNE.sunColor)),
       uAmbient: uniform(ROCK_IMPACT_FX_TUNE.ambient),
       uRockR: uniform(PIRATE_ROCK_SPEC.radius),
       uViewH: uniform(900),
@@ -411,8 +435,81 @@ export class RockImpactFx {
     // trwały ślad uderzenia na skale (x, y, z sceny, promień krateru, siła) — klej: PirateRock3D.addScar
     this.onScar = null;
     this._gasSlots = [];          // domeny uderzeń (indeksy globalne) — scalanie
-    this.stats = { impacts: 0, scrapes: 0, settles: 0, blasts: 0, gasNew: 0, gasMerged: 0, gasNone: 0, particles: 0, dropped: 0 };
+    this._gasW = new Map();       // domena → suma udziałów barwy (średnia ważona tint przy scalaniu)
+    // źródło barwy powierzchni ciała (setSurface — surfaceColor.js) i barwy bieżącego zdarzenia (_colors): S — próbka
+    // powierzchni, dust / chunk / gas — albedo, tint — barwa gazu domeny, pk — pył spakowany (kłąb lądowania odłamka)
+    this.surface = null;
+    this._col = { surf: false, S: [0, 0, 0], tint: [1, 1, 1], pk: 0, ...createSurfaceDustOut() };
+    this._land = { S: [0, 0, 0], ...createSurfaceDustOut() };
+    this.stats = { impacts: 0, scrapes: 0, settles: 0, blasts: 0, gasNew: 0, gasMerged: 0, gasNone: 0, particles: 0, dropped: 0, surf: 0, surfMiss: 0 };
     this._tmp = new THREE.Vector3();
+    this._colors(null);
+  }
+
+  /**
+   * Źródło barwy powierzchni ciała, w które uderzają bryły (surfaceColor.js — SphereSurfaceColor: colorAt(x, y, z, r, out)
+   * w scenie, look — strojenie pyłu ciała) albo null (barwy domyślne strojenia).
+   */
+  setSurface(source) { this.surface = source || null; }
+
+  /**
+   * Barwy zdarzenia z powierzchni w punkcie styku (e — scena wzgl. środka skały; średnia po kole promienia obrysu) →
+   * this._col. e = null albo źródło niegotowe — barwy domyślne strojenia (albedoDust, albedoChunk, gasTint).
+   */
+  _colors(e) {
+    const T = this.tune, C = this._col;
+    const src = this.surface;
+    const r = e ? Math.max(T.surfaceAvgMin, (e.F && e.F.rmax > 0 ? e.F.rmax : e.size) * T.surfaceAvgK) : 0;
+    if (e && src && src.colorAt(e.px + this.center.x, e.py + this.center.y, e.pz + this.center.z, r, C.S)) {
+      surfaceDust(C.S, src.look, C);
+      C.surf = true;
+      this.stats.surf++;
+    } else {
+      for (let i = 0; i < 3; i++) { C.dust[i] = T.albedoDust[i]; C.chunk[i] = T.albedoChunk[i]; C.tint[i] = T.gasTint[i]; }
+      C.surf = false;
+      if (e) this.stats.surfMiss++;
+    }
+    C.pk = pakujBarwe(C.dust[0], C.dust[1], C.dust[2]);
+    return C;
+  }
+
+  /**
+   * Barwa kłębu lądowania odłamka (spakowana): pył powierzchni w punkcie lądowania łuku (x, y, z, v — scena wzgl. środka
+   * skały, tl — czas lądowania, g — grawitacja ku środkowi). Bez źródła — `fallback` (spakowany).
+   */
+  _landPk(x, y, z, vx, vy, vz, tl, g, fallback) {
+    const src = this.surface;
+    if (!src) return fallback;
+    const r0 = Math.sqrt(x * x + y * y + z * z) || 1;
+    const h = 0.5 * g * tl * tl / r0;
+    const X = x + vx * tl - x * h, Y = y + vy * tl - y * h, Z = z + vz * tl - z * h;
+    const D = this._land;
+    if (!src.colorAt(X + this.center.x, Y + this.center.y, Z + this.center.z, 0, D.S)) return fallback;
+    surfaceDust(D.S, src.look, D);
+    return pakujBarwe(D.dust[0], D.dust[1], D.dust[2]);
+  }
+
+  /** Barwa gazu domeny bieżącego zdarzenia: albedo gazu z powierzchni / albedo sadzy gazu (reżyser) — C.tint. */
+  _gasTint(fx) {
+    const C = this._col;
+    if (!C.surf) return C.tint;
+    const la = fx?.volume?.look?.albedo;
+    for (let i = 0; i < 3; i++) C.tint[i] = C.gas[i] / Math.max(1e-3, la ? la[i] : GAS_SOOT_ALBEDO[i]);
+    return C.tint;
+  }
+
+  /**
+   * Barwa żywej domeny po dołączeniu zdarzenia o udziale w (scalanie, szorowanie): średnia ważona sumą udziałów (tint
+   * obejmuje cały gaz domeny — barwa przesuwa się w miarę dokładania pyłu).
+   */
+  _mixTint(fx, slot, w) {
+    const s = fx.grid?.slots?.[slot];
+    if (!s || !s.tint || !(w > 0)) return;
+    const t = this._gasTint(fx);
+    const w0 = this._gasW.get(slot) ?? 1;
+    const k = w / (w0 + w);
+    for (let i = 0; i < 3; i++) s.tint[i] += (t[i] - s.tint[i]) * k;
+    this._gasW.set(slot, w0 + w);
   }
 
   /** Środek skały (scena) i promień nominalny; kierunek słońca ustawia update. */
@@ -643,6 +740,8 @@ export class RockImpactFx {
     e.kind = ev.kind; e.id = ev.id;
     e.rs = Math.sqrt(px * px + py * py + pz * pz);
     if (type !== ROCK_EVENT.BLAST) this._footprint(e, ev);
+    // barwy z powierzchni w punkcie styku (wybuch w głębi — konstrukcja, bez skały: barwy domyślne)
+    this._colors(type !== ROCK_EVENT.BLAST ? e : null);
     if (type === ROCK_EVENT.IMPACT) { this.stats.impacts++; this._impact(e); }
     else if (type === ROCK_EVENT.SCRAPE) { this.stats.scrapes++; this._scrape(e); }
     else if (type === ROCK_EVENT.BLAST) { this.stats.blasts++; this._blast(e); }
@@ -687,8 +786,9 @@ export class RockImpactFx {
       const vx = cvx + dir[0] * sp, vy = cvy + dir[1] * sp, vz = cvz + dir[2] * sp;
       const tl = RockImpactFx.landTime(x, y, z, vx, vy, vz, g, this.R, 9);
       const s = (7 + 32 * fxRandom.next() * fxRandom.next()) * Math.min(2, 0.5 + R / 700);
-      this._emit(this.alpha, RIP.CHUNK, x, y, z, vx, vy, vz, tl, Math.min(tl + 1.2, 9), s, s * (4 + 4 * fxRandom.next()), 0, 0, g,
-        ac[0], ac[1], ac[2], 1, 0.04 * fxRandom.next());
+      // konstrukcja w locie, kłąb lądowania w barwie pyłu skały pod miejscem lądowania
+      this._emit(this.alpha, RIP.CHUNK, x, y, z, vx, vy, vz, tl, Math.min(tl + 1.2, 9), s, s * (4 + 4 * fxRandom.next()),
+        this._landPk(x, y, z, vx, vy, vz, tl, g, this._col.pk), 0, g, ac[0], ac[1], ac[2], 1, 0.04 * fxRandom.next());
     }
     // kłęby pyłu i powietrza (bez gazu — główny obłok; z gazem — kilka na brzegu)
     const nPuff = hasGas ? 4 : Math.min(18, Math.round(6 + R / 120));
@@ -732,6 +832,7 @@ export class RockImpactFx {
     });
     if (slot < 0) { this.stats.gasNone++; return -1; }
     this._gasSlots.push(slot);
+    this._gasW.set(slot, 1);
     this.stats.gasNew++;
     const d = fx.director;
     const s = fx.grid.slots[slot];
@@ -838,7 +939,7 @@ export class RockImpactFx {
       sl = 1;
     } else { sx /= sl; sy /= sl; sz /= sl; }
     const slide = Math.max(e.slide, 1);
-    const ad = T.albedoDust;
+    const ad = this._col.dust;
     const rim = this._rimA || (this._rimA = new Float64Array(6));
     const sdir = this._sdA || (this._sdA = [0, 0, 0]);
     sdir[0] = sx; sdir[1] = sy; sdir[2] = sz;
@@ -857,7 +958,7 @@ export class RockImpactFx {
     // odłamki z bruzdy: kilka małych, nisko na boki i z prądem
     const nc = Math.min(12, Math.round(2 + size / 160));
     const g = T.gravity;
-    const ac = T.albedoChunk;
+    const ac = this._col.chunk;
     const dir = this._d || (this._d = [0, 0, 0]);
     for (let k = 0; k < nc; k++) {
       this._rim(e, rim, 0.2);
@@ -867,7 +968,8 @@ export class RockImpactFx {
       const vx = dir[0] * sp, vy = dir[1] * sp, vz = dir[2] * sp;
       const tl = RockImpactFx.landTime(x, y, z, vx, vy, vz, g, e.rs, 20);
       const s = 6 + 18 * fxRandom.next() * fxRandom.next();
-      this._emit(this.alpha, RIP.CHUNK, x, y, z, vx, vy, vz, tl, tl + 1.3, s, s * 6, 0, 6, g, ac[0], ac[1], ac[2], 1);
+      this._emit(this.alpha, RIP.CHUNK, x, y, z, vx, vy, vz, tl, tl + 1.3, s, s * 6, this._landPk(x, y, z, vx, vy, vz, tl, g, this._col.pk), 6, g,
+        ac[0], ac[1], ac[2], 1);
     }
     // iskry (metal o skałę) spod krawędzi przy punkcie styku
     if (e.slide > 140 && e.kind !== 'other') {
@@ -890,7 +992,7 @@ export class RockImpactFx {
     const T = this.tune;
     if (!T.particles) return;
     const size = Math.max(8, e.size);
-    const ad = T.albedoDust;
+    const ad = this._col.dust;
     const rim = this._rimA || (this._rimA = new Float64Array(6));
     const n = Math.min(16, Math.round(5 + size / 120));
     for (let k = 0; k < n; k++) {
@@ -933,7 +1035,8 @@ export class RockImpactFx {
     const nx = e.nx, ny = e.ny, nz = e.nz;
     const rim = this._rimA || (this._rimA = new Float64Array(6));
     const dir = this._d || (this._d = [0, 0, 0]);
-    const ac = T.albedoChunk, ad = T.albedoDust;
+    // barwy z powierzchni w punkcie styku (_colors), kłąb lądowania odłamka — z miejsca lądowania (_landPk)
+    const ac = this._col.chunk, ad = this._col.dust;
     // prędkość wyrzutu: ułamek prędkości uderzenia (szybkie — więcej), z dolnym progiem (bryła i tak rozbija skałę)
     const vMax = Math.max(140, (e.speed * 0.38 + e.slide * 0.2) * (0.6 + 0.4 * q)) + size * 0.25;
     // poślizg (uderzenie skośne): część wyrzutu z prądem
@@ -951,8 +1054,8 @@ export class RockImpactFx {
       const tl = RockImpactFx.landTime(x, y, z, vx, vy, vz, g, e.rs, 25);
       const sz = (8 + 46 * fxRandom.next() * fxRandom.next()) * Math.min(2.2, 0.5 + size / 600);
       const delay = u * (0.25 + 0.15 * q);
-      this._emit(this.alpha, RIP.CHUNK, x, y, z, vx, vy, vz, tl, tl + 1.2, sz, sz * (5 + 4 * fxRandom.next()), 0, 8, g,
-        ac[0], ac[1], ac[2], 1, delay);
+      this._emit(this.alpha, RIP.CHUNK, x, y, z, vx, vy, vz, tl, tl + 1.2, sz, sz * (5 + 4 * fxRandom.next()),
+        this._landPk(x, y, z, vx, vy, vz, tl, g, this._col.pk), 8, g, ac[0], ac[1], ac[2], 1, delay);
     }
     // pył kurtyny (miękkie kłęby po niskich łukach z krawędzi — mgiełka wyrzutu na boki)
     const nDust = Math.min(260, Math.round(size * T.dustK * (0.6 + q) * (hasGas ? 0.6 : 1) * bk));
@@ -1055,6 +1158,8 @@ export class RockImpactFx {
       if (m < T.mergeMin) { this.stats.gasNone++; return -1; }
       this.stats.gasMerged++;
       mk = Math.min(T.mergeMax, m);
+      // barwa domeny: średnia ważona z barwą powierzchni tego uderzenia (udział jak pył)
+      this._mixTint(fx, slot, mk);
     } else {
       // w żywym obłoku uderzeń (za mały, żeby się w nim liczyć) — bez nowej domeny: obłok już tam jest, kłąb dadzą cząstki
       if (this._insideGas(fx, e)) { this.stats.gasNone++; return -1; }
@@ -1062,13 +1167,14 @@ export class RockImpactFx {
       if (live >= T.gasDomains) { this.stats.gasNone++; return -1; }
       slot = fx.deepDomain(gx, gy, gz, Rc, {
         up: [e.nx, -e.ny, e.nz], ground: { x: this.center.x, y: -this.center.y, z: this.center.z, r: e.rs },
-        life: T.gasLife, fadeTime: T.gasFade, baseDecay: T.gasDecay, tint: T.gasTint, fire: 0, tag: ROCK_IMPACT_TAG,
+        life: T.gasLife, fadeTime: T.gasFade, baseDecay: T.gasDecay, tint: this._gasTint(fx), fire: 0, tag: ROCK_IMPACT_TAG,
         ambient: T.gasAmbient0 + T.gasAmbientSun * Math.max(0, e.nx * this.U.uSunDir.value.x + e.ny * this.U.uSunDir.value.y + e.nz * this.U.uSunDir.value.z),
         minPx: T.gasMinPx, reserve: T.gasReserve, domainScale: T.domainScale, upShift: T.gasUpShift, priority: 1,
         fineMinPx: T.gasFineMinPx, coarseMaxPx: T.gasCoarseMaxPx
       });
       if (slot < 0) { this.stats.gasNone++; return -1; }
       this._gasSlots.push(slot);
+      this._gasW.set(slot, 1);
       this.stats.gasNew++;
     }
     this._gasRecipe(fx, slot, e, Rc, q, mk);
@@ -1197,7 +1303,7 @@ export class RockImpactFx {
     let n = 0;
     for (let i = L.length - 1; i >= 0; i--) {
       const s = fx.grid.slots[L[i]];
-      if (!s || !s.active || !s.deep || s.tag !== ROCK_IMPACT_TAG) { L.splice(i, 1); continue; }
+      if (!s || !s.active || !s.deep || s.tag !== ROCK_IMPACT_TAG) { this._gasW.delete(L[i]); L.splice(i, 1); continue; }
       n++;
     }
     return n;
@@ -1246,6 +1352,7 @@ export class RockImpactFx {
     const Rc = size * 0.6;
     const slot = this._mergeGas(fx, e, Rc, false);
     if (slot < 0) return;
+    this._mixTint(fx, slot, this.tune.scrapeTintMix);
     this._gasDust(fx, slot, e, Rc, sx, sy, sz, slide);
   }
 
@@ -1268,6 +1375,7 @@ export class RockImpactFx {
       if (l > 1e-6) U.uSunDir.value.set(sunX / l, sunY / l, 0);
     }
     U.uSunGain.value = T.sunGain;
+    U.uSunCol.value.set(T.sunColor[0], T.sunColor[1], T.sunColor[2]);
     U.uAmbient.value = T.ambient;
     U.uMinChunk.value = T.minPxChunk;
     U.uMinDust.value = T.minPxDust;
@@ -1303,6 +1411,7 @@ export class RockImpactFx {
       p.mesh.visible = false;
     }
     this._gasSlots.length = 0;
+    this._gasW.clear();
   }
 
   /** Siatki do rozgrzewki (Core3D.warmup — warstwa tła, licznik instancji ≥ 2: WARIANT_INSTANCJI). */

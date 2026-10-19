@@ -68,6 +68,9 @@ function ensureRock() {
   rockSite.root.userData.fgCategory = 'stations';
   rockImpact = new RockImpactFx({ layer: LAYER_BG, core: Core3D });
   rockImpact.onScar = (x, y, z, r, k) => rock.addScar(x, y, z, r, k);
+  // barwa pyłu z powierzchni skały (inne ciało — jego źródło: surfaceColor.js createSphereSurfaceColor)
+  rockImpact.setSurface(rock.surface);
+  rockSite.fx.setSurface(rock.surface);
   setRockImpactHost(rockImpact);
   return rock;
 }

@@ -121,7 +121,11 @@ const STATE = `(() => {
     const g = gaz[k] || (gaz[k] = [0, 0]);
     g[0]++; if (side > g[1]) g[1] = +side.toFixed(1);
   }
-  return { szyja: n ? n.phase : '-', upadek: F ? F.phase : '-', t: F ? +F.t.toFixed(2) : 0, hp: +(100 * st.hp / st.maxHp).toFixed(1), gaz,
+  // barwa pyłu z powierzchni (tryb off): zdarzenia z próbką / bez, ostatnia próbka mapy i albedo pyłu (liniowe)
+  const RS = window.PirateRock && window.PirateRock.state && window.PirateRock.state();
+  const RI = RS && RS.impact;
+  const pyl = RI && RI._col ? { n: RI.stats.surf, bez: RI.stats.surfMiss, S: RI._col.S.map((v) => +v.toFixed(3)), pyl: RI._col.dust.map((v) => +v.toFixed(3)) } : null;
+  return { szyja: n ? n.phase : '-', upadek: F ? F.phase : '-', t: F ? +F.t.toFixed(2) : 0, hp: +(100 * st.hp / st.maxHp).toFixed(1), gaz, pyl,
     wieza: b ? [Math.round(b.pos.x - hc.x), Math.round(-b.pos.y - hc.y), Math.round(b.pos.z), Math.round(Math.hypot(b.vel.x, b.vel.y, b.vel.z)), b.activeNodes, b.anchored ? 1 : 0] : null,
     styk: F ? +F.touchT.toFixed(2) : -1, przejscie: F ? +F.passT.toFixed(2) : -1, korek: F ? F.plugN || 0 : 0, sektory: F ? F.released : 0,
     uderzenieWiezy: F ? +F.towerImpactT.toFixed(2) : -1, uderzenieDysku: F ? +F.discImpactT.toFixed(2) : -1, uderzenia: F ? F.impacts : 0, zamrozone: F ? F.frozen : 0,

@@ -23,20 +23,29 @@ import { createMoonSurfaceMaterial, setMoonSunDirection, setMoonSunLight } from 
 import { SMALL_BODY_MAPS } from './planetMaps.js';
 import { SMALL_BODY_SEGMENTS, displaceSmallBodyGeometry, loadSmallBodyShape } from './smallBodyShape.js';
 import { portHubMatrixElements } from './portBuildings/portModuleTraffic.js';
+import { createSphereSurfaceColor, SURFACE_DUST_TUNE } from './surfaceColor.js';
+
+/**
+ * Pył skały z barwy powierzchni (surfaceColor.js — SURFACE_DUST_TUNE): lodowy centaur — regolit z domieszką lodu
+ * (pył odrobinę bielszy niż sama mapa); scarRayIce — udział lodu w promieniach wyrzutu śladów (reszta: pył skały).
+ */
+export const PIRATE_ROCK_DUST_LOOK = { ice: 0.03, scarRayIce: 0.35 };
 
 const _inv = new THREE.Matrix4();
 const _v = new THREE.Vector3();
 
 /**
  * Barwa skały ze śladami uderzeń (colorNode materiału skały): barwa mapy (materialColor) przyciemniona na wałach wyrzutu,
- * zmieszana z barwą lodu na dnie kraterów i w promieniach (lustro CPU: pirateRockScarCpu). Pętla po śladach z progiem
- * cos zasięgu (B.w) — poza zasięgiem tylko iloczyn skalarny.
+ * zmieszana z barwą lodu na dnie kraterów, a w promieniach wyrzutu ze świeżym pyłem skały — barwa mapy w miejscu jak pył
+ * uderzeń (surfaceDust: jaśniejsza, lekko odbarwiona) z domieszką lodu (E: x — × pył, y — odbarwienie, z — udział lodu;
+ * lustro CPU: pirateRockScarCpu). Pętla po śladach z progiem cos zasięgu (B.w) — poza zasięgiem tylko iloczyn skalarny.
  */
-function scarColorNode(A, B, N) {
+function scarColorNode(A, B, N, E) {
   return Fn(() => {
     const base = vec4(materialColor).toVar();
     const d = normalize(positionLocal).toVar();
     const ice = float(0.0).toVar();
+    const ejecta = float(0.0).toVar();
     const dark = float(0.0).toVar();
     Loop({ start: int(0), end: N, type: 'int', condition: '<', name: 'scar' }, ({ scar }) => {
       const S = A.element(scar).toVar();
@@ -62,12 +71,17 @@ function scarColorNode(A, B, N) {
         const floorIce = float(1.0).sub(smoothstep(0.5, 0.95, ang)).mul(m.mul(0.35).add(0.65));
         const rim = smoothstep(0.6, 0.95, ang).mul(float(1.0).sub(smoothstep(0.95, 1.8, ang)));
         const rays = smoothstep(0.85, 1.1, ang).mul(float(1.0).sub(smoothstep(len.sub(1.0), len, ang))).mul(ray);
-        ice.assign(max(ice, clamp(floorIce.mul(0.75).add(rays.mul(0.45)).mul(k), 0.0, 1.0)));
+        ice.assign(max(ice, clamp(floorIce.mul(0.75).mul(k), 0.0, 1.0)));
+        ejecta.assign(max(ejecta, clamp(rays.mul(0.45).mul(k), 0.0, 1.0)));
         dark.assign(max(dark, clamp(rim.mul(0.35).mul(k), 0.0, 0.45)));
       });
     });
     const iceCol = vec3(0.5, 0.53, 0.58);
-    return vec4(mix(base.rgb.mul(float(1.0).sub(dark)), iceCol, ice), base.a);
+    // promienie: świeży pył skały (barwa mapy jaśniejsza, lekko odbarwiona — jak pył uderzeń) z domieszką lodu
+    const lum = dot(base.rgb, vec3(0.2126, 0.7152, 0.0722));
+    const rayCol = mix(mix(base.rgb, vec3(lum), E.y).mul(E.x), iceCol, E.z);
+    const col = mix(base.rgb.mul(float(1.0).sub(dark)), rayCol, ejecta);
+    return vec4(mix(col, iceCol, ice), base.a);
   })();
 }
 
@@ -87,16 +101,16 @@ function loadTex(path, srgb) {
 export const PIRATE_ROCK_SCAR_CAP = 24;
 
 /**
- * Ślad uderzenia w materiale skały (lustro CPU graficznej reguły z `scarNode` — testy): ang — odległość kątowa od środka
- * śladu w promieniach krateru, ray — wartość promienia wyrzutu (0..1, z azymutu), k — siła. Zwraca { ice, dark }: udział
- * odsłoniętego lodu (jasne dno i promienie) i przyciemnienie wału wyrzutu.
+ * Ślad uderzenia w materiale skały (lustro CPU graficznej reguły z `scarColorNode` — testy): ang — odległość kątowa od
+ * środka śladu w promieniach krateru, ray — wartość promienia wyrzutu (0..1, z azymutu), k — siła. Zwraca { ice, ejecta,
+ * dark }: udział odsłoniętego lodu (jasne dno), świeżego pyłu w promieniach wyrzutu i przyciemnienie wału.
  */
 export function pirateRockScarCpu(ang, ray, k) {
   const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
   const floorIce = 1 - ss(0.5, 0.95, ang);
   const rim = ss(0.6, 0.95, ang) * (1 - ss(0.95, 1.8, ang));
   const rays = ss(0.85, 1.1, ang) * (1 - ss(1.6, 2.6, ang)) * ray;
-  return { ice: Math.min(1, (floorIce * 0.75 + rays * 0.45) * k), dark: Math.min(0.45, rim * 0.35 * k) };
+  return { ice: Math.min(1, floorIce * 0.75 * k), ejecta: Math.min(1, rays * 0.45 * k), dark: Math.min(0.45, rim * 0.35 * k) };
 }
 
 export class PirateRock3D {
@@ -115,14 +129,18 @@ export class PirateRock3D {
     material.name = `${material.name}:${id}`;
     this.material = material;
     // Ślady uderzeń (upadek bazy — pirateRockImpactFx.js → addScar; prośba użytkownika 2026-10-19): jasny lód na dnie krateru
-    // i w promieniach wyrzutu (centaur — ciemny regolit nad lodem), ciemniejszy wał; zostają do nowej gry. Kierunek śladu
-    // w układzie siatki kuli (positionLocal), promień kątowy, siła, ziarno, liczba promieni, cos zasięgu (próg pętli).
-    // Graf tylko tego materiału (colorNode — inne księżyce bez zmian).
+    // (centaur — ciemny regolit nad lodem), w promieniach wyrzutu świeży pył skały z domieszką lodu (2026-10-20 — spójnie
+    // z barwą pyłu uderzeń), ciemniejszy wał; zostają do nowej gry. Kierunek śladu w układzie siatki kuli (positionLocal),
+    // promień kątowy, siła, ziarno, liczba promieni, cos zasięgu (próg pętli). Graf tylko tego materiału (colorNode — inne
+    // księżyce bez zmian).
+    const look = maps.dustLook || PIRATE_ROCK_DUST_LOOK;
     this._scarA = uniformArray(Array.from({ length: PIRATE_ROCK_SCAR_CAP }, () => new THREE.Vector4(0, 0, 1, 0)), 'vec4').setName('pirateRockScarA');
     this._scarB = uniformArray(Array.from({ length: PIRATE_ROCK_SCAR_CAP }, () => new THREE.Vector4(0, 0, 8, 2)), 'vec4').setName('pirateRockScarB');
     this._scarN = uniform(0, 'int');
     this._scarCount = 0;
-    material.colorNode = scarColorNode(this._scarA, this._scarB, this._scarN);
+    // promienie wyrzutu: × pył, odbarwienie (SURFACE_DUST_TUNE / look ciała), udział lodu
+    this._scarE = uniform(new THREE.Vector4(look.dust ?? SURFACE_DUST_TUNE.dust, look.desat ?? SURFACE_DUST_TUNE.desat, look.scarRayIce ?? 0.35, 0));
+    material.colorNode = scarColorNode(this._scarA, this._scarB, this._scarN, this._scarE);
     const geometry = new THREE.SphereGeometry(1, SMALL_BODY_SEGMENTS.w, SMALL_BODY_SEGMENTS.h);
     this.mesh = new THREE.Mesh(geometry, material);
     this.mesh.name = `PirateRock:${id}`;
@@ -136,6 +154,9 @@ export class PirateRock3D {
     this.mesh.layers.set(layer);
     this.root.add(this.mesh);
     this.root.layers.set(layer);
+    // Źródło barwy powierzchni (pył, kłęby i odłamki uderzeń — pirateRockImpactFx.js; kurz zawalenia osady): kopia mapy dnia
+    // na CPU, kula = siatka skały (prośba użytkownika 2026-10-20: „upada na czerwone — czerwony pył”).
+    this.surface = createSphereSurfaceColor({ object: this.mesh, url: maps.day, look });
     this.shapeReady = !(maps.shape && maps.shapeRange);
     if (!this.shapeReady) {
       loadSmallBodyShape(maps.shape, maps.shapeRange).then((shape) => {

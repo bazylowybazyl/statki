@@ -8,20 +8,28 @@
 // Kwady w płaszczyźnie sceny (kamera z góry patrzy prostopadle), w kamerach 3D w płaszczyźnie kadru (billboard3D.js).
 //
 // Graf raz na rodzaj, JEDEN rysunek na rodzaj; instancja = przepleciony rekord (środek względem początku siatki,
-// narodziny, rozmiar, życie, ziarno), pierścień `PIRATE_ROCK_FX_CAP`. Zegar = zegar osady (czas gry — pauza stoi).
-// Wysyłka bufora tylko po emisji (cały rekord pierścienia: 96 × 8 liczb).
+// narodziny, rozmiar, życie, barwa dymu, ziarno), pierścień `PIRATE_ROCK_FX_CAP`. Zegar = zegar osady (czas gry — pauza
+// stoi). Wysyłka bufora tylko po emisji (cały rekord pierścienia: 96 × 8 liczb).
+// BARWA DYMU I KURZU (2026-10-20, barwa pyłu z powierzchni — src/3d/surfaceColor.js): sadza zmieszana z pyłem powierzchni
+// pod miejscem emisji (źródło skały — setSurface; udział: wybuch budowli `blastDust`, kurz liny i kabin `dustShare`),
+// spakowana w rekordzie (pakujBarwe); bez źródła — sama sadza.
 import * as THREE from 'three/webgpu';
 import { Discard, Fn, If, attribute, clamp, float, length, max, mix, positionGeometry, smoothstep, texture, uniform, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { billboardOffset } from './tsl/billboard3D.js';
 import { blendAddytywnePremul } from './tsl/mieszanie.js';
+import { pakujBarwe, rozpakujBarwe } from './tsl/barwaPakowana.js';
 import { fxNoise } from './fx/noise.js';
+import { surfaceDust, createSurfaceDustOut } from './surfaceColor.js';
 
 export const PIRATE_ROCK_FX_CAP = 96;
-const STRIDE = 8; // środek xyz, narodziny | rozmiar, życie, (wolne), ziarno
+const STRIDE = 8; // środek xyz, narodziny | rozmiar, życie, barwa dymu (pakujBarwe), ziarno
 
 export const PIRATE_ROCK_FX_TUNE = {
   fireGain: 1.0,
-  smokeAlpha: 0.62
+  smokeAlpha: 0.62,
+  soot: [0.052, 0.045, 0.039],   // dym wybuchów budowli
+  blastDust: 0.3,                 // udział pyłu powierzchni w dymie wybuchu budowli
+  dustShare: 0.75                 // … w kurzu liny i kabin o ziemię
 };
 
 function buildGraph(kind, U) {
@@ -40,6 +48,7 @@ function buildGraph(kind, U) {
   const vLocal = varying(local, `vRockFxLocal_${kind}`);
   const vAge = varying(age, `vRockFxAge_${kind}`);
   const vSeed = varying(misc.w, `vRockFxSeed_${kind}`);
+  const vSmoke = kind === 'fire' ? null : varying(rozpakujBarwe(misc.z), 'vRockFxSmokeCol');
   const positionNode = center.add(billboardOffset(local.x.mul(size), local.y.mul(size)));
   const noiseTex = fxNoise.tile2D();
   const fragmentNode = Fn(() => {
@@ -64,7 +73,7 @@ function buildGraph(kind, U) {
     const fadeIn = smoothstep(0.0, 0.06, a);
     const alpha = edge.mul(fadeIn).mul(ia).mul(float(1.0).sub(a.mul(0.25))).mul(n.b.mul(0.5).add(0.6)).mul(U.uAlpha);
     const ember = ia.mul(ia).mul(ia).mul(ia).mul(float(1.0).sub(r));
-    const col = mix(vec3(0.052, 0.045, 0.039), vec3(0.42, 0.15, 0.05), ember);
+    const col = mix(vSmoke, vec3(0.42, 0.15, 0.05), ember);
     return vec4(col, clamp(alpha, 0.0, 1.0));
   })();
   return { positionNode, fragmentNode };
@@ -115,6 +124,21 @@ export class PirateRockFx3D {
     this.time = 0;
     this.origin = new THREE.Vector3();
     this._seed = 1;
+    this.surface = null;
+    this._S = [0, 0, 0];
+    this._dust = createSurfaceDustOut();
+  }
+
+  /** Źródło barwy powierzchni (surfaceColor.js) — dym i kurz z pyłem skały; null — sama sadza. */
+  setSurface(source) { this.surface = source || null; }
+
+  // barwa dymu (spakowana): sadza zmieszana z pyłem powierzchni pod punktem sceny (x, y, z) w udziale `share`
+  _smokePk(x, y, z, r, share) {
+    const T = PIRATE_ROCK_FX_TUNE, s = T.soot;
+    const src = this.surface;
+    if (!src || !(share > 0) || !src.colorAt(x, y, z, r, this._S)) return pakujBarwe(s[0], s[1], s[2]);
+    const d = surfaceDust(this._S, src.look, this._dust).dust;
+    return pakujBarwe(s[0] + (d[0] - s[0]) * share, s[1] + (d[1] - s[1]) * share, s[2] + (d[2] - s[2]) * share);
   }
 
   /** Początek siatek w scenie (double — modelViewMatrix na CPU); środki emisji są względem niego. */
@@ -129,7 +153,7 @@ export class PirateRockFx3D {
     return this._seed / 4294967296;
   }
 
-  _emit(pool, x, y, z, size, life, delay = 0) {
+  _emit(pool, x, y, z, size, life, delay = 0, pk = 0) {
     const i = pool.head;
     pool.head = (pool.head + 1) % PIRATE_ROCK_FX_CAP;
     const o = i * STRIDE;
@@ -140,7 +164,7 @@ export class PirateRockFx3D {
     a[o + 3] = this.time + delay;
     a[o + 4] = size;
     a[o + 5] = life;
-    a[o + 6] = 0;
+    a[o + 6] = pk;
     a[o + 7] = this._rnd() * 7.3;
     pool.buf.needsUpdate = true;
   }
@@ -149,17 +173,19 @@ export class PirateRockFx3D {
   blast(x, y, z, size, nx = 0, ny = 0, nz = 1) {
     this._emit(this.fire, x + nx * size * 0.2, y + ny * size * 0.2, z + nz * size * 0.2, size, 1.5 + 0.4 * this._rnd());
     this._emit(this.fire, x + nx * size * 0.45, y + ny * size * 0.45, z + nz * size * 0.45, size * 0.62, 1.1, 0.18);
+    const pk = this._smokePk(x, y, z, size, PIRATE_ROCK_FX_TUNE.blastDust);
     for (let k = 0; k < 3; k++) {
       const a = this._rnd() * Math.PI * 2;
       const d = size * 0.35 * this._rnd();
       const h = size * (0.35 + 0.5 * k);
-      this._emit(this.smoke, x + Math.cos(a) * d + nx * h, y + Math.sin(a) * d + ny * h, z + nz * h, size * (1.2 + 0.35 * k), 6.5 + 3 * this._rnd(), 0.25 + 0.3 * k);
+      this._emit(this.smoke, x + Math.cos(a) * d + nx * h, y + Math.sin(a) * d + ny * h, z + nz * h, size * (1.2 + 0.35 * k), 6.5 + 3 * this._rnd(), 0.25 + 0.3 * k, pk);
     }
   }
 
-  /** Kurz (lina, kabina o ziemię): sam dym, jaśniejszy i krótszy. */
+  /** Kurz (lina, kabina o ziemię): pył powierzchni z domieszką sadzy, krótszy. */
   dust(x, y, z, size, nx = 0, ny = 0, nz = 1) {
-    this._emit(this.smoke, x + nx * size * 0.3, y + ny * size * 0.3, z + nz * size * 0.3, size, 3.5 + 1.5 * this._rnd());
+    const pk = this._smokePk(x, y, z, size, PIRATE_ROCK_FX_TUNE.dustShare);
+    this._emit(this.smoke, x + nx * size * 0.3, y + ny * size * 0.3, z + nz * size * 0.3, size, 3.5 + 1.5 * this._rnd(), 0, pk);
   }
 
   update(dt) {
