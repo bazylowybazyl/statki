@@ -17,6 +17,8 @@ import { describePlanet } from '../src/3d/planetGen/planetGenSpec.js';
 import { PlanetGenBaker } from '../src/3d/planetGen/planetGenBaker.js';
 import { createGenNearBody } from '../src/3d/planetGen/planetGenNear.js';
 import { freshSeed, mix32 } from '../src/3d/planetGen/planetGenRng.js';
+import { describePlace } from '../src/3d/planetGen/planetGenPlace.js';
+import { exportPlanet, loadPlanet } from '../src/3d/planetGen/planetGenFiles.js';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -43,12 +45,17 @@ renderer.setClearColor(0x000000, 1);
 await renderer.init();
 if (!renderer.backend?.isWebGPUBackend) showError('WebGPU niedostępne — demo wymaga przeglądarki z WebGPU.');
 // Osłona jak Core3D._guardPendingPipelines (pipeline z compileAsync w cache, zanim GPU go odda).
+const guardStats = { skipped: 0, names: [] };
 {
   const backend = renderer.backend;
   const draw = backend.draw;
   backend.draw = function drawWhenPipelineReady(renderObject, info) {
     const data = this.get(renderObject.pipeline);
-    if (data.pipeline === undefined && data.error !== true) return undefined;
+    if (data.pipeline === undefined && data.error !== true) {
+      guardStats.skipped++;
+      if (guardStats.names.length < 24) guardStats.names.push(`${renderObject.material?.name || '?'} @ ${performance.now().toFixed(0)} ms`);
+      return undefined;
+    }
     return draw.call(this, renderObject, info);
   };
 }
@@ -105,6 +112,8 @@ for (const [name, camera] of [['top', cam], ['orbit', orb]]) {
 
 // ── Stan ──────────────────────────────────────────────────────────────────────────────────────────────────────
 const num = (k, d) => (params.has(k) && Number.isFinite(Number(params.get(k))) ? Number(params.get(k)) : d);
+const ULTRA = params.has('ultra') ? params.get('ultra') !== '0' : innerWidth * DPR > 3000;
+const pickNum = (key, allowed, def) => (allowed.includes(Number(params.get(key))) ? Number(params.get(key)) : def);
 const S = {
   style: STYLE_SEED[params.get('styl')] ? params.get('styl') : 'terran',
   seed: params.has('ziarno') ? (Number(params.get('ziarno')) >>> 0) : null,
@@ -114,10 +123,23 @@ const S = {
   // widok orbitalny: azymut i wysokość kamery nad środkiem planety [rad], odległość [R], przesunięcie celu [R]
   orb: { az: num('az', 0.2), el: num('el', 0.5), dist: num('odl', 1.62), px: num('px', 0.52), py: num('py', 0.2) },
   pora: num('pora', 90), doba: num('doba', 0), lavaRate: 1,
+  // pogoda: mnożnik czasu (0 — stoi; `?pogoda=off` — mapa chmur wypieczona raz, bez pogody)
+  wx: num('pogoda', 1), wxOn: params.get('pogoda') !== 'off',
   patchOn: params.get('wycinki') !== '0', lavaOn: true, cloudsOn: false,
-  // chmury jako bryła: osobno dla widoku orbitalnego (domyślnie tak) i widoku z góry (domyślnie płaska maska)
-  volOrbit: params.get('bryla') !== '0', volTop: params.get('bryla') === '1', auroraOn: true, atmOn: true,
-  patchW: Number(params.get('wycinek')) === 4096 ? 4096 : (Number(params.get('wycinek')) === 2048 ? 2048 : (innerWidth * DPR > 3000 ? 4096 : 2048)),
+  // chmury jako bryła: przełącznik osobno dla widoku orbitalnego i widoku z góry; domyślnie w obu (`?bryla=0` —
+  // płaska maska w obu)
+  volOrbit: params.get('bryla') !== '0', volTop: params.get('bryla') !== '0', auroraOn: true, atmOn: true,
+  // TRYB ULTRA (`?ultra=1|0`, domyślnie na szerokich ekranach): mapa planety 4096 × 2048 zamiast 2048 × 1024, siatka
+  // rzek 4096 (dwa razy gęstsza sieć), okno pod kamerą 6144 × 3072. `?mapa=`, `?rzeki=`, `?wycinek=` — wprost.
+  ultra: ULTRA,
+  // roślinność planety terrańskiej: '' — z ziarna; zielona | czerwona | purpurowa | zlota | morska | oliwkowa
+  veg: ['zielona', 'czerwona', 'purpurowa', 'zlota', 'morska', 'oliwkowa'].includes(params.get('ros')) ? params.get('ros') : '',
+  // PLANETA Z PLIKÓW (`?plik=nazwa` → /.tmp/planety/nazwa/ albo `?plik=ścieżka/od/korzenia`): gotowe mapy zamiast
+  // wypieku — planety przygotowane (planetGenFiles.js; zapis: scripts/webgpu/planeta-wypal.mjs)
+  file: params.get('plik') ? (params.get('plik').includes('/') ? `/${params.get('plik').replace(/^\/+|\/+$/g, '')}/` : `/.tmp/planety/${params.get('plik')}/`) : null,
+  mapW: pickNum('mapa', [2048, 4096, 8192], ULTRA ? 4096 : 2048),
+  drainW: pickNum('rzeki', [1024, 2048, 4096], ULTRA ? 4096 : 2048),
+  patchW: pickNum('wycinek', [2048, 4096, 6144, 8192], ULTRA ? 6144 : (innerWidth * DPR > 3000 ? 4096 : 2048)),
   body: null, baked: null, spec: null, vents: [], ventIdx: 0, lavaStrength: 1,
   busy: 0, paused: false, frameNo: 0, gen: 0, volcanic: true,
   stats: { bakeMs: 0, fps: 0, gpuMs: null, frameMs: 0 }
@@ -213,6 +235,35 @@ async function findCoasts(baked) {
   return keep;
 }
 
+// Chwila pogody na start: z kilku chwil (co 150 s pogody) ta, w której zachmurzenie w promieniu ~13° od bohatera
+// jest najbliższe umiarkowanemu — mała mapa pogody (256 × 128) i odczyt CPU na chwilę. `?czas=` podaje chwilę wprost.
+async function pickWeatherTime(body, baked, hero) {
+  const w = body.weather;
+  if (!w || !hero || params.has('czas')) return;
+  const t = baker.createWeatherTarget(256, 'start');
+  const cosR = Math.cos(0.22);
+  let best = w.time; let score = Infinity;
+  try {
+    for (let k = 0; k < 8; k++) {
+      const time = k * 150;
+      baker.bakeWeather(baked, t, w.snapshot(time), 0, 1);
+      const px = await renderer.readRenderTargetPixelsAsync(t, 0, 0, 256, 128);
+      const row = px.length / 128;
+      let sum = 0; let n = 0;
+      for (let y = 0; y < 128; y++) {
+        for (let x = 0; x < 256; x++) {
+          if (uvDir((x + 0.5) / 256, (y + 0.5) / 128).dot(hero) < cosR) continue;
+          sum += Math.pow(px[y * row + x * 4] / 255, 2.2);
+          n++;
+        }
+      }
+      const sc = Math.abs(sum / Math.max(1, n) - 0.24);
+      if (sc < score) { score = sc; best = time; }
+    }
+  } finally { t.dispose(); }
+  w.time = best;
+}
+
 // ── Budowa planety ────────────────────────────────────────────────────────────────────────────────────────────
 async function build(style = S.style, seed = null) {
   const gen = ++S.gen;
@@ -222,20 +273,36 @@ async function build(style = S.style, seed = null) {
     if (S.body) { scene.remove(S.body.group); S.body.dispose(); S.baked.dispose(); S.body = null; }
     S.style = style;
     S.seed = seed ?? STYLE_SEED[style];
-    const type = typeOf(style);
+    // planeta z plików: opis i rodzaj z pliku, mapy wczytane zamiast wypieku
+    let filed = null;
+    if (S.file && seed == null) {
+      const meta = await (await fetch(`${S.file}meta.json`)).json();
+      await baker.compile([meta.spec.type]);
+      S.paused = true;
+      try { filed = await loadPlanet(baker, S.file); } finally { S.paused = false; }
+      S.seed = filed.spec.seed;
+    }
+    const type = filed ? filed.spec.type : typeOf(style);
     const volcanic = type === 'volcanic';
-    await baker.compile([type]);
-    const spec0 = describePlanet({ type, seed: S.seed });
+    if (!filed) await baker.compile([type]);
+    // roślinność wprost (`?ros=`, lista w panelu) — tylko planety z lasem
+    // klimat wprost: `?wilg=0…1,1` (mało — pustynie), `?temp=−0,3…0,3` (cieplej / zimniej)
+    const lookO = {};
+    if (params.has('wilg')) lookO.wet = num('wilg', 0.7);
+    if (params.has('temp')) lookO.temp = num('temp', 0);
+    const vegO = { ...(S.veg && type === 'terran' ? { vegetation: S.veg } : {}), ...(type === 'terran' && Object.keys(lookO).length ? { look: lookO } : {}) };
+    const spec0 = describePlanet({ type, seed: S.seed, ...vegO });
     // wulkaniczna — noc bez lawy: żar daje materiał zbliżenia (w dzień i w nocy), mapa nocy zostaje dla świateł kolonii
     // bohater dema (domyślne ziarno planety z wodą): zachmurzenie ze środka zakresu generatora (0,26–0,48; z ziarna
     // wyszło najmniejsze) — bryły chmur widać od razu; planety z „Losuj” mają je z ziarna. `?chmury=0…1` — wprost.
     const cover = params.has('chmury') ? num('chmury', 0.33) : (S.seed === STYLE_SEED[style] ? 0.33 : null);
     const heroClouds = !volcanic && cover != null && spec0.clouds ? { ...spec0.clouds, cover } : null;
-    const spec = volcanic ? describePlanet({ type, seed: S.seed, night: { lava: 0 } })
-      : (heroClouds ? describePlanet({ type, seed: S.seed, clouds: heroClouds }) : spec0);
+    const spec = filed ? filed.spec : (volcanic ? describePlanet({ type, seed: S.seed, night: { lava: 0 } })
+      : (heroClouds ? describePlanet({ type, seed: S.seed, clouds: heroClouds, ...vegO }) : spec0));
     S.paused = true;
-    let baked;
-    try { baked = (await baker.bakeSystem([spec], { size: 2048, mask: true }))[0]; } finally { S.paused = false; }
+    let baked = filed;
+    if (baked) S.paused = false;
+    else { try { baked = (await baker.bakeSystem([spec], { size: S.mapW, mask: true, drainSize: S.drainW }))[0]; } finally { S.paused = false; } }
     const vents = volcanic ? await findVents(baked) : await findCoasts(baked);
     if (gen !== S.gen) { baked.dispose(); return; }
     S.lavaStrength = volcanic ? 0.55 + 0.6 * spec0.night.lava : 0;
@@ -244,7 +311,13 @@ async function build(style = S.style, seed = null) {
     $('b-erupt').style.display = volcanic ? '' : 'none';
     $('b-vent').textContent = volcanic ? 'Następny wulkan' : 'Następne wybrzeże';
     if (S.view === null) S.view = 'orbit';
-    const body = createGenNearBody(spec, baked, baker, { lava: S.lavaStrength, patch: { width: S.patchW, height: S.patchW / 2 } });
+    const body = createGenNearBody(spec, baked, baker, {
+      // (najgłębszy poziom okna: 10 — teksel ~8 m przy mapie 4096; kadr ~30 km, skala mapy terenu, jest ostry)
+      lava: S.lavaStrength, patch: { width: S.patchW, height: S.patchW / 2, maxLevel: pickNum('poziom', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], 10) },
+      // strumienie regionu pod kamerą (`?strumienie=0` — bez; `?region=2048` — większa siatka)
+      streams: params.get('strumienie') === '0' ? false : { size: pickNum('region', [512, 1024, 1536, 2048], 1024) },
+      weather: { speed: S.wx, time: num('czas', 0), size: Number(params.get('mapaPogody')) === 2048 ? 2048 : 1024 }
+    });
     scene.add(body.group);
     // rozgrzewka materiałów w obu widokach (typ kamery wchodzi do klucza pipeline'u); pióropusz i obie postaci
     // chmur widoczne na czas kompilacji
@@ -262,6 +335,9 @@ async function build(style = S.style, seed = null) {
       await Promise.all(jobs);
     } catch (e) { renderer.setRenderTarget(prev); console.warn('compileAsync', e); }
     body.plume.visible = false;
+    if (gen !== S.gen) { scene.remove(body.group); body.dispose(); baked.dispose(); return; }
+    // pogoda na start: chwila z umiarkowanym zachmurzeniem nad bohaterem (demo ma pokazać chmury od razu)
+    await pickWeatherTime(body, baked, vents[Math.max(0, vents.findIndex((v) => Math.abs(v.dir.y) < Math.sin(35 * DEG)))]?.dir);
     if (gen !== S.gen) { scene.remove(body.group); body.dispose(); baked.dispose(); return; }
     S.body = body; S.baked = baked; S.spec = spec; S.vents = vents;
     // bohater: najlepszy wulkan w pasie ±35° szerokości
@@ -419,6 +495,7 @@ function viewDirs() {
   slider('s-pora', 'o-pora', () => S.pora, (v) => { S.pora = v; }, (v) => `${v}°`);
   slider('s-doba', 'o-doba', () => S.doba, (v) => { S.doba = v; }, (v) => v.toFixed(2));
   slider('s-lava', 'o-lava', () => S.lavaRate, (v) => { S.lavaRate = v; }, (v) => `×${v.toFixed(1)}`);
+  slider('s-wx', 'o-wx', () => S.wx, (v) => { S.wx = v; }, (v) => (v > 0 ? `×${v.toFixed(1)}` : 'stoi'));
   const toggle = (id, key) => { $(id).onclick = () => setToggle(id, key, !S[key]); $(id).classList.toggle('on', S[key]); };
   toggle('t-patch', 'patchOn');
   toggle('t-lava', 'lavaOn');
@@ -431,6 +508,8 @@ function viewDirs() {
   $('b-vent').onclick = () => nextVent();
   $('b-all').onclick = () => viewAll();
   $('b-los').onclick = () => rebuild(S.style, seedForStyle(S.style, freshSeed()));
+  $('s-ros').value = S.veg;
+  $('s-ros').onchange = () => { S.veg = $('s-ros').value; rebuild(S.style, S.seed); };
 }
 function setToggle(id, key, v) { S[key] = v; $(id).classList.toggle('on', v); }
 function setViewMode(v) {
@@ -451,6 +530,7 @@ function nextVent() {
   if (S.view === 'orbit') orbitAt(undefined, undefined, S.orb.dist);
 }
 async function rebuild(style, seed) {
+  closePlace();   // mapa terenu należała do poprzedniej planety
   await build(style, seed);
   setViewMode(S.view || 'orbit');
   if (S.body) {
@@ -534,6 +614,7 @@ function simulate(dt) {
   const b = S.body;
   if (!b) return false;
   b.patches.enabled = S.patchOn;
+  b.setWeather(S.wxOn, S.wx);
   b.step(dt, { spin: S.doba * 0.02, cloudSpin: S.doba * 0.004, lavaRate: S.lavaRate });
   b.mesh.updateMatrixWorld(true);
   sunDir.set(Math.sin(S.pora * DEG), 0, Math.cos(S.pora * DEG));
@@ -634,18 +715,102 @@ function updateStat() {
   const texPx = (act ? act.st : 2 * Math.PI / S.baked.size) * R_GAME * S.zoom;
   const lines = [
     `${S.view === 'orbit' ? `widok orbitalny, ${(S.orb.dist - 1).toFixed(2)} R nad powierzchnią` : `1 px = ${(1 / S.zoom).toFixed(2)} j.`} · planeta R = ${R_GAME.toLocaleString('pl')} j. · ${b.spec.look.style || b.spec.name}, ziarno ${b.spec.seed}`,
-    `${act ? `wycinek ${P.width} × ${P.height}, poziom ${act.level}` : 'mapa planety 2048'} · teksel ${texPx.toFixed(1)} px · wypieków ${P.stats.bakes}, ostatni ${S.stats.bakeMs.toFixed(1)} ms`
+    `${act ? `wycinek ${P.width} × ${P.height}, poziom ${act.level}` : `mapa planety ${S.baked.size}${S.baked.fromFiles ? ' z plików' : ''}`}${S.view === 'orbit' ? '' : ` · teksel ${texPx.toFixed(1)} px`} · wypieków ${P.stats.bakes}, ostatni ${S.stats.bakeMs.toFixed(1)} ms`
       + ` · ${S.stats.fps.toFixed(0)} kl/s${S.stats.gpuMs != null ? ` · GPU ${S.stats.gpuMs.toFixed(2)} ms` : ''}`
   ];
   $('stat').textContent = lines.join('\n');
   $('b-erupt').textContent = b.eruption.on && b.eruption.off < 0 ? 'Zakończ erupcję' : 'Erupcja';
 }
 
+// ── Mapa terenu MIEJSCA (trzeci poziom szczegółowości): dwuklik na lądzie ────────────────────────────────────────
+// Punkt pod kursorem → `describePlace` (planetGenPlace.js: rzeka, morze i klimat z danych planety) → ustawienia mapy →
+// generator w workerze → obraz w panelu. To samo miejsce daje zawsze tę samą mapę.
+const TER = { worker: null, job: 0, place: null, ready: false, stats: null, size: Number(params.get('teren')) === 2048 ? 2048 : 1024 };
+const RIVER_NAMES = { meandry: 'rzeka nizinna', wielka: 'wielka rzeka', roztoki: 'rzeka roztokowa', delta: 'delta — ujście do morza' };
+/** Kierunek planety (układ planety) pod punktem ekranu albo null (poza tarczą). */
+function pickDir(px, py) {
+  const b = S.body;
+  if (!b) return null;
+  _inv.copy(b.mesh.quaternion).invert();
+  if (S.view === 'orbit') {
+    _o.setFromMatrixPosition(orb.matrixWorld);
+    _r.set(px / innerWidth * 2 - 1, -(py / innerHeight) * 2 + 1, 0.5).unproject(orb).sub(_o).normalize();
+    const bq = _o.dot(_r);
+    const disc = bq * bq - (_o.lengthSq() - 1);
+    if (disc <= 0 || -bq - Math.sqrt(disc) <= 0) return null;
+    _c.copy(_o).addScaledVector(_r, -bq - Math.sqrt(disc)).normalize().applyQuaternion(_inv);
+  } else {
+    const x = S.cx + (px - innerWidth / 2) / (S.zoom * R_GAME);
+    const y = S.cy - (py - innerHeight / 2) / (S.zoom * R_GAME);
+    const r2 = x * x + y * y;
+    if (r2 >= 0.9999) return null;
+    _c.set(x, y, Math.sqrt(1 - r2)).applyQuaternion(_inv);
+  }
+  return [_c.x, _c.y, _c.z];
+}
+function placeText(p) {
+  const lat = `${Math.abs(p.latDeg).toFixed(0)}° ${p.latDeg >= 0 ? 'N' : 'S'}`;
+  const river = p.river ? `${RIVER_NAMES[p.map.river]}, koryto ${p.map.riverWidthM} m` : 'bez większej rzeki';
+  return `${p.biome}${p.supported ? '' : ' (ten biom nie ma jeszcze własnej mapy — pokazany las)'} · ${river} · ${p.map.extentKm} × ${p.map.extentKm} km · ${lat} · ${Math.max(0, p.heightM)} m n.p.m.`;
+}
+function closePlace() { $('teren').style.display = 'none'; TER.place = null; TER.ready = false; TER.job++; }
+function openPlace(dir) {
+  if (!S.baked || !dir) return null;
+  const place = describePlace(S.baked, dir);
+  TER.place = place;
+  TER.ready = false;
+  TER.job++;
+  $('teren').style.display = 'block';
+  if (!place.ok) {
+    $('terenLoad').style.display = 'none';
+    $('terenInfo').textContent = place.reason === 'morze' ? 'To otwarte morze — wskaż ląd.' : `Brak mapy terenu: ${place.reason}.`;
+    return place;
+  }
+  $('terenInfo').textContent = placeText(place);
+  $('terenLoad').style.display = 'flex';
+  if (!TER.worker) {
+    TER.worker = new Worker(new URL('./mapa-terenu.worker.js', import.meta.url), { type: 'module' });
+    TER.worker.onmessage = (ev) => {
+      const m = ev.data;
+      if (m.id !== TER.job) return;
+      $('terenLoad').style.display = 'none';
+      if (m.error) { $('terenInfo').textContent = `Błąd mapy terenu: ${m.error}`; return; }
+      const cv = $('terenC');
+      cv.width = m.size;
+      cv.height = m.size;
+      cv.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(m.albedo), m.size, m.size), 0, 0);
+      TER.ready = true;
+      TER.stats = m.stats;
+      $('terenInfo').textContent = `${placeText(TER.place)} · ${(m.stats.ms / 1000).toFixed(1)} s`;
+    };
+  }
+  TER.worker.postMessage({ id: TER.job, opts: { ...place.map, size: TER.size } });
+  return place;
+}
+canvas.addEventListener('dblclick', (e) => { openPlace(pickDir(e.clientX, e.clientY)); });
+$('terenX').addEventListener('click', closePlace);
+
 // ── Start ─────────────────────────────────────────────────────────────────────────────────────────────────────
 window.__zbl = {
-  S, baker, renderer, scene, cam, orb, R_GAME, setViewMode, uBloomOn,
+  S, baker, renderer, scene, cam, orb, R_GAME, setViewMode, uBloomOn, guardStats,
   ready: () => S.busy === 0 && !!S.body,
   build, rebuild, goVent, orbitAt, viewAll, toggleEruption, nearestVent, seedForStyle, viewDirs,
+  /** Mapa terenu miejsca: `openPlace(kierunek planety)` / `pickDir(x, y ekranu)`; stan w `terrain` (place, ready, stats). */
+  openPlace, closePlace, pickDir, terrain: TER,
+  /** Zapis planety do plików (planetGenFiles.js): `exportPlanet(nazwa)` → lista { name, size }; dane kawałkami base64 przez `exportChunk`. */
+  exportPlanet: async (name = '') => {
+    const out = await exportPlanet(renderer, S.baked, { name });
+    const bufs = new Map();
+    for (const f of out.files) bufs.set(f.name, new Uint8Array(await f.blob.arrayBuffer()));
+    window.__zblExport = bufs;
+    return { meta: out.meta, files: out.files.map((f) => ({ name: f.name, size: f.blob.size })) };
+  },
+  exportChunk: (name, offset, len) => {
+    const b = window.__zblExport.get(name).subarray(offset, offset + len);
+    let str = '';
+    for (let i = 0; i < b.length; i += 32768) str += String.fromCharCode.apply(null, b.subarray(i, i + 32768));
+    return btoa(str);
+  },
   /** Kadr: środek [R], zoom [px / j.]. */
   setView(cx, cy, zoom) { S.cx = cx; S.cy = cy; if (zoom) S.zoom = zoom; },
   /** Przewija symulację (erupcja, lawa, przenikanie wycinków) o `sec` sekund bez rysowania. */
@@ -698,6 +863,8 @@ await build(S.style, S.seed);
 setViewMode(S.view || 'orbit');
 if (S.body) {
   goVent(S.ventIdx);
+  // kamera orbitalna nad bohaterem, chyba że adres podaje ją wprost (?az=&el=)
+  if (!params.has('az') && !params.has('el')) orbitAt(undefined, undefined, num('odl', ORB_DEFAULT[2]), num('px', ORB_DEFAULT[3]), num('py', ORB_DEFAULT[4]));
   if (params.has('x') || params.has('y') || params.has('zoom')) {
     S.cx = num('x', S.cx); S.cy = num('y', S.cy); S.zoom = num('zoom', S.zoom);
   }

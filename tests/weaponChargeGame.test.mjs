@@ -46,6 +46,8 @@ function p1Game(f) {
   const messages = [];
   const fx = { charges: 0, available: true };
   const scope = {
+    // Stan zasilania okrętu (index.html, src/game/shipPower.js): okręt w PRACY.
+    playerPowered: () => true, playerPowerRefuse: () => false,
     Game: { player: { weapons: f.ship.weapons } }, HP: { SPECIAL: 'special', SPECIAL_MISSILE: 'special_missile' },
     ship: f.ship, p1WeaponCtrl: f.controller, getMountedWeaponAim,
     getCombinedSpecialLoadouts: () => f.ship.weapons.special,
@@ -61,6 +63,7 @@ function p1Game(f) {
     writeCarrier, _chargeCarrier: createCarrier(),
     warp: { busy: false, isBusy() { return this.busy; } },
     pushZoneMessage: (text) => messages.push(text),
+    SND: null, // warstwa dźwięku (haki ładowania i odmowy) — w piaskownicy wyłączona
     isTargetAlive: (t) => !!t && !t.dead,
     clamp: (v, lo, hi) => Math.max(lo, Math.min(hi, v)),
     window: { fireWeaponCore: (ship, target, id) => { shots.push({ id, t: scope.t }); return MASTER_WEAPONS[id].cooldown; } },

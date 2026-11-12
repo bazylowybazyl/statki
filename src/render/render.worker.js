@@ -147,6 +147,9 @@ if (isWorker) {
     st.spaceGas = (await import('../3d/spaceGas/spaceGas.js')).SpaceGas;
     st.spaceGasBlk = await import('./blocks/spaceGasBlock.js');
     st.gasObstBlk = await import('./blocks/gasObstBlock.js');
+    // obraz czujników (czujka na PPM, granice wykrycia, kontakty): blok `czujniki` — widok policzony na stronie gry
+    st.czujniki = (await import('../3d/czujniki/czujniki3D.js')).Czujniki;
+    st.czujnikiBlk = await import('./blocks/czujnikiBlock.js');
     // drony naprawcze (blok `repair` + rekordy REPAIR_FX po id rigu)
     st.repairMods = { blk: await import('./blocks/repairBlock.js'), drones: await import('../3d/repair/repairDrones3D.js') };
     st.repairMirror = { rigs: [], out: 0, _rigs: new Map() };
@@ -166,6 +169,13 @@ if (isWorker) {
     // kontenery-łup (K2): blok `loot` → paczki, lampki i wiązka (import rejestruje rozgrzewkę)
     st.lootMods = { blk: await import('./blocks/lootBlock.js'), shared: (await import('../3d/cargo/lootContainers3D.js')).sharedLootContainers3D };
     st.lootFrame = st.lootMods.blk.createLootFrame();
+    // kapsuły ratunkowe (E22): blok `pods` → kadłubki, lampy, płomienie (import rejestruje rozgrzewkę)
+    st.podMods = { blk: await import('./blocks/escapePodBlock.js'), shared: (await import('../3d/escapePods/escapePods3D.js')).sharedEscapePods3D };
+    st.podFrame = st.podMods.blk.createEscapePodFrame();
+    // górnicy i złomiarze NPC w bańce (E24): blok `trafficWork` → drony i lasery w pasie, palniki, iskry, wiązka holu
+    // (import rejestruje rozgrzewkę wiązek)
+    st.workMods = { blk: await import('./blocks/trafficWorkBlock.js'), view: (await import('../3d/trafficWork3D.js')).TrafficWork3D };
+    st.workFrame = st.workMods.blk.createTrafficWorkFrame();
     st.wbReplica = { sites: [], sitesByKey: [], focus: [], byRef: new Map(), _ents: [], renderEntities() { return this._ents; } };
     // rdzenie: strugi i kule (blok `hazards`, rekordy RX_*) i model reaktora w wyrwie
     st.hazMods = { blk: await import('./blocks/hazardBlock.js'), cmd: await import('../3d/reactorBlast/reactorCommands.js'),
@@ -665,10 +675,11 @@ if (isWorker) {
       const e = s >= 0 ? rm.entities[s] : null;
       if (!e || e.gen !== i32[bi + TI.ENT_GEN]) continue;
       let r = pool[i];
-      if (!r) { r = pool[i] = { entity: null, key: undefined, uid: undefined, weaponId: undefined, fxKey: undefined, wx: 0, wy: 0, ang: 0, scale: 1, recoil: 0, shake: 0, spec: { r: 0 }, state: { housing: 0, barrel: 0, flash: 0 } }; }
+      if (!r) { r = pool[i] = { entity: null, key: undefined, uid: undefined, weaponId: undefined, fxKey: undefined, wx: 0, wy: 0, ang: 0, scale: 1, recoil: 0, shake: 0, spec: { r: 0 }, state: { housing: 0, barrel: 0, flash: 0 }, ready: 0 }; }
       r.entity = e;
       r.key = dict.value(i32[bi + TI.KEY]); r.uid = dict.value(i32[bi + TI.UID]);
       r.weaponId = dict.value(i32[bi + TI.WEAPON]); r.fxKey = dict.value(i32[bi + TI.FX_KEY]);
+      r.ready = i32[bi + TI.READY]; // lampka gotowości (src/data/turretReadyLamp.js)
       r.wx = f64[b + TF.WX]; r.wy = f64[b + TF.WY]; r.ang = f64[b + TF.ANG]; r.scale = f64[b + TF.SCALE];
       r.recoil = f64[b + TF.RECOIL]; r.shake = f64[b + TF.SHAKE]; r.spec.r = f64[b + TF.R];
       r.state.housing = f64[b + TF.HOUSING]; r.state.barrel = f64[b + TF.BARREL]; r.state.flash = f64[b + TF.FLASH];
@@ -926,7 +937,10 @@ if (isWorker) {
           if (Number.isFinite(src.berthVersion)) dst.berthVersion = src.berthVersion;
           if (Number.isFinite(src.lampLevel)) dst.lampLevel = src.lampLevel;
           const db = dst.layout && dst.layout.berths;
-          if (db) for (let j = 0; j < db.length && j < src.berths.length; j++) { db[j].occupied = src.berths[j].occupied; db[j].reserved = src.berths[j].reserved; }
+          if (db) for (let j = 0; j < db.length && j < src.berths.length; j++) {
+            const sb = src.berths[j];
+            db[j].occupied = sb.occupied; db[j].reserved = sb.reserved; db[j].approachLight = sb.approachLight;
+          }
           if (src.poses) dst.poses = src.poses;
         }
       }
@@ -950,6 +964,8 @@ if (isWorker) {
       const sg = st.spaceGasBlk.spaceGasInputOf(v);
       if (sg) { st.spaceGas.setObstacleInput(st.gasObstBlk.gasObstInputOf(v)); st.spaceGas.submit(sg); }
     } } catch (e) { modFail('gaz przestrzeni', e); }
+    // obraz czujników: wejście = blok `czujniki` (kopia CZUJNIKI_IN strony); krok Core3D.fx rzutuje je kamerą renderu
+    try { if (st.czujniki) st.czujniki.submit(st.czujnikiBlk.czujnikiInputOf(v)); } catch (e) { modFail('czujniki', e); }
     try { if (st.dust) {
       const cns = st.camNs || (st.camNs = { x: h[H.CAMNS_X], y: h[H.CAMNS_Y], zoom: h[H.CAMNS_ZOOM], roll: h[H.CAMNS_ROLL] || 0 });
       st.dust.frame(dt, cns, null, st.dustOn !== false);
@@ -973,7 +989,8 @@ if (isWorker) {
         const poseOf = st.playerPoseOf;
         st.bridgeOpts = { nowSec: 0, dt: 0, zoom: 1, poseOf, cull: c, camera: cam,
           visibility: (e) => (models.shipModel3DIdFor(e) ? 0 : cloakLook.cloakLightGain(e)) };
-        st.bridgeFxOpts = { nowSec: 0, dt: 0, zoom: 1, poseOf, visibility: cloakLook.cloakLightGain };
+        // `cull` — pudło kadru dla łuków przy ranach zasilanych okrętów (powerArcsFx3D.js, wołane z BridgeFx3D.update)
+        st.bridgeFxOpts = { nowSec: 0, dt: 0, zoom: 1, poseOf, visibility: cloakLook.cloakLightGain, cull: c };
       }
       const bo = st.bridgeOpts, fo = st.bridgeFxOpts;
       bo.nowSec = fo.nowSec = nowSec; bo.dt = fo.dt = dt; bo.zoom = fo.zoom = cam.zoom;
@@ -1017,6 +1034,22 @@ if (isWorker) {
         st.lootMods.shared().update(fr, cam, st.sun, h[H.VFX_TIME], st.Core3D.width || 1920, st.Core3D.height || 1080);
       }
     } catch (e) { modFail('kontenery-łup', e); }
+    // kapsuły ratunkowe (E22): kapsuły z zniszczonych statków w locie do stacji
+    try {
+      const pblk = v.blocks.pods;
+      if (pblk && pblk.f64 && st.podMods) {
+        const fr = st.podMods.blk.applyEscapePodBlock(pblk, st.podFrame);
+        st.podMods.shared().update(fr, cam, st.sun, h[H.VFX_TIME], st.Core3D.width || 1920, st.Core3D.height || 1080);
+      }
+    } catch (e) { modFail('kapsuły ratunkowe', e); }
+    // górnicy i złomiarze NPC (E24): przed Core3D.render — pas rysuje drony i lasery w swoim kroku efektów
+    try {
+      const wblk = v.blocks.trafficWork;
+      if (wblk && wblk.f64 && st.workMods) {
+        const fr = st.workMods.blk.applyTrafficWorkBlock(wblk, st.workFrame);
+        st.workMods.view.update(fr, st.belt || null, st.Core3D.frameNowMs() * 0.001, dt);
+      }
+    } catch (e) { modFail('praca statków ruchu', e); }
     // statki ruchu v2 (E6): proxy przed kadłubami — dysze proxy wchodzą do listy kadłubów (EngineVfxSystem)
     let hexList = rm.lists[L.RENDER];
     try {

@@ -31,7 +31,7 @@ import { ruinsShade } from './planetGenRuins.tsl.js';
 import { GEN_SOLID_UNIFORM_KEYS, GEN_SOLID_DATA_KEYS } from './planetGenSurface.tsl.js';
 import { plumeShadowAt, PLUME_UNIFORM_KEYS } from './planetGenPlume.tsl.js';
 import { cloudNoiseTexture } from './planetGenNoise3D.js';
-import { cloudCover, puffThreshold, puffShape, sheetDensity } from './planetGenCloudVolume.tsl.js';
+import { cloudCover, cloudRegime, cloudShape, wxGlideU } from './planetGenCloudVolume.tsl.js';
 
 const PI = Math.PI;
 
@@ -50,7 +50,8 @@ export const GEN_NEAR_UNIFORM_KEYS = Object.freeze({
   uGnLava2: 'vec4',     // częstość płyt [1/promień], szerokość szwu [komórki], albedo skorupy, siła detalu ponad mapę (×)
   uGnCloud: 'vec4',     // cień chmur: kąt kuli chmur względem gruntu [rad], wysokość chmur [R], siła (0 — brak), 1 — chmury jako bryła
   uGnCloudVol: 'vec4',  // bryła chmur (jak uCvShape / uCvNoise materiału bryły): podstawa i strop powłoki [R nad gruntem], wzmocnienie pokrycia, częstość kłębów
-  uGnCloudVol2: 'vec4', // czas szumu kłębów [s], —, —, —
+  uGnCloudVol2: 'vec4', // czas szumu kłębów [s]; pogoda: bieżący czas [s], wiatr [rad / s], 1 — włączona
+  uGnCloudVol3: 'vec4', // pogoda: czas mapy pogody w użyciu [s]; rodzaje chmur bryły: wieże burzowe (0…1), przesunięcie rodzaju, —
   uGnCity: 'vec4',      // sieci świateł miast: siła (0 — brak), częstość pierwszej oktawy żyłek [1 / R], —, —
   ...PLUME_UNIFORM_KEYS
 });
@@ -189,11 +190,18 @@ function genNearSurface({ U, uv: vUv, local, worldPos, dayTex, specTex, nightTex
   }
   const gDet = dG.sub(p.mul(dot(dG, p))).div(R);                // [km/km] w płaszczyźnie stycznej
   const grad = gMap.add(gDet).toVar();
-  const nLand = normalize(p.sub(grad.mul(U.uGsShade.x))).toVar();
+  // Przesadzenie rzeźby z NASYCENIEM na planetach z wodą (terran / ocean — pasma gór o prawdziwych stokach
+  // kilkudziesięciu procent): stoki do ~10% w pełni × uGsShade.x (doliny niziny mają być czytelne), strome nasycają się.
+  // Bez nasycenia ściany gór przy × 5 odwracały się od słońca i wychodziły czarnymi plamami.
+  const gExg = grad.mul(U.uGsShade.x).toVar();
+  const nLand = normalize(p.sub(gExg.div(max(length(gExg).sub(0.5), 0.0).mul(step(0.5, U.uGsSea.x)).add(1.0)))).toVar();
 
   // ── morze (planety z wodą) ──
   const hasSea = step(0.5, U.uGsSea.x);
-  const hC = hMap.add(dH).toVar();
+  // AGENT: detal wysokości przesuwa linię brzegu tylko na STROMYM brzegu (jak w planetGenSurface.tsl.js): na
+  // płaskiej nizinie wybijał w lądzie kałuże z pianą, inne na każdym poziomie zbliżenia („konfetti”).
+  const coastK = smoothstep(0.006, 0.04, length(gMap));
+  const hC = hMap.add(dH.mul(coastK)).toVar();
   const wAA = max(hW.mul(0.75), 1e-4);
   const land = mix(float(1.0), smoothstep(wAA.negate(), wAA, hC.sub(U.uGsSea.y)), hasSea).toVar();
   const depth = max(U.uGsSea.y.sub(hC), 0.0).toVar();
@@ -221,12 +229,16 @@ function genNearSurface({ U, uv: vUv, local, worldPos, dayTex, specTex, nightTex
         gWave.addAssign(nd.yzw.mul(w.mul(Math.pow(0.75, k))));
       });
     }
-    const shal = float(1.0).sub(smoothstep(0.0, 0.085, depth)).mul(float(1.0).sub(land)).toVar();
+    // (przybój tylko przy BRZEGU — tam, gdzie dno opada (nachylenie mapy): rozległa płycizna smugi osadu przy ujściu
+    // rzeki nie pieni się cała)
+    const shal = float(1.0).sub(smoothstep(0.0, 0.03, depth)).mul(float(1.0).sub(land)).mul(smoothstep(0.004, 0.03, length(gMap))).toVar();
     // (szum piany tylko w pasie płycizny — każdy szum na cały kadr 5120 × 1440 to ~0,1 ms GPU)
     If(shal.greaterThan(0.01), () => {
       const fn = pgNoise(p.mul(5200.0).add(vec3(0.0, t.mul(0.5), 0.0))).mul(0.5).add(0.5);
       const fadeF = float(1.0).sub(smoothstep(0.1, 0.33, pixL.mul(5200.0)));
-      foam.assign(shal.mul(mix(float(0.45), smoothstep(0.3, 0.7, fn.add(shal.mul(0.35))), fadeF)));
+      // (z daleka pas przyboju jest węższy niż piksel: zostaje ślad 0,08 — z 0,45 każdy ląd miał szarą obwódkę
+      // o szerokości teksela mapy, inną na każdym poziomie zbliżenia)
+      foam.assign(shal.mul(mix(float(0.08), smoothstep(0.3, 0.7, fn.add(shal.mul(0.35))), fadeF)));
     });
   });
   seaCol.assign(mix(seaCol, vec3(0.8, 0.85, 0.87), foam.mul(float(1.0).sub(day.a)).mul(0.8)));
@@ -294,7 +306,7 @@ function genNearSurface({ U, uv: vUv, local, worldPos, dayTex, specTex, nightTex
   // połysk tafli: z daleka szeroki odblask grafu gry (fale drobniejsze niż piksel = szorstka tafla); z bliska słabszy,
   // a w jego miejsce iskrzenie na falach (niżej — wąski odblask na normalnej fal)
   // (z rozmiaru piksela na kuli: cała tarcza — pełny odblask, od ~1 px = 1,5 j. gry w dół — słaby)
-  const seaGloss = max(float(1.0).sub(land).mul(float(1.0).sub(day.a.mul(0.9))), fresh).mul(mix(float(0.12), float(1.0), smoothstep(1.5e-4, 1.3e-3, pixL)));
+  const seaGloss = max(float(1.0).sub(land).mul(float(1.0).sub(day.a.mul(0.9))), fresh.mul(0.3)).mul(mix(float(0.12), float(1.0), smoothstep(1.5e-4, 1.3e-3, pixL)));
   const waterMask = max(max(seaGloss, smoothstep(0.08, 0.82, specR).mul(wG)), gloss);
   const gWt = gWave.sub(p.mul(dot(gWave, p)));
   const nWater = normalize(p.sub(gWt.mul(0.028))).toVar();
@@ -366,24 +378,31 @@ function genNearSurface({ U, uv: vUv, local, worldPos, dayTex, specTex, nightTex
     const cuv = vec2(atan(qz.negate(), qx.add(step(abs(qx).add(abs(qz)), 1e-7).mul(1e-6))).div(2 * PI).add(0.5), asin(clamp(qc.y, -1.0, 1.0)).div(PI).add(0.5));
     const lodC = max(log2(max(pixL.div(stG), 1e-6)), 0.0).add(1.0);
     If(U.uGnCloud.w.greaterThan(0.5), () => {
-      // CHMURY JAKO BRYŁA: cień ma kształt kłębów — ten sam próg i szum co bryła (planetGenCloudVolume.tsl.js)
-      // w dwóch punktach promienia ku słońcu: nisko i wysoko w powłoce (wieże rzucają cień dalej niż podstawy)
+      // CHMURY JAKO BRYŁA: cień ma kształt chmur — ten sam model co bryła (`cloudShape`, planetGenCloudVolume.tsl.js)
+      // w trzech punktach promienia ku słońcu: ława i podstawy, kopuły, wieże z kowadłem (wysoka chmura rzuca cień
+      // dalej niż niska — przy niskim słońcu długi)
       const noise3 = cloudNoiseTexture();
       const sh = float(0.0).toVar();
-      for (const hN of [0.26, 0.6]) {
+      const cP = { r0: U.uGnCloudVol.x.add(1.0), thick: U.uGnCloudVol.y.sub(U.uGnCloudVol.x), freq: U.uGnCloudVol.w, time: U.uGnCloudVol2.x, noise: noise3, wxv: vec4(U.uGnCloudVol2.yzw, 0.0), towers: U.uGnCloudVol3.y };
+      // kłęby mniejsze od piksela wchodzą średnią (jak w bryle)
+      const cLod = float(1.0).sub(smoothstep(0.004, 0.012, pixL)).toVar();
+      for (const [hN, puffs] of [[0.2, true], [0.5, true], [0.85, false]]) {
         const rr = U.uGnCloudVol.x.add(U.uGnCloudVol.y.sub(U.uGnCloudVol.x).mul(hN)).add(1.0);
         // droga od gruntu do kuli o promieniu rr wzdłuż promienia słońca (nisko nad horyzontem — przycięta)
         const tv = min(sqrt(sinE.mul(sinE).add(rr.mul(rr)).sub(1.0)).sub(sinE), 0.12);
         const xg = p.add(sunObj.mul(tv)).toVar();
         const xc = vec3(xg.x.mul(ca).sub(xg.z.mul(sa)), xg.y, xg.x.mul(sa).add(xg.z.mul(ca))).toVar();
         const dc = normalize(xc).toVar();
-        const vuv = vec2(atan(dc.z.negate(), dc.x.add(step(abs(dc.x).add(abs(dc.z)), 1e-7).mul(1e-6))).div(2 * PI).add(0.5), asin(clamp(dc.y, -1.0, 1.0)).div(PI).add(0.5));
+        const latC = asin(clamp(dc.y, -1.0, 1.0));
+        // (ślizg mapy pogody między przeliczeniami — jak w bryle chmur)
+        const vuv = vec2(atan(dc.z.negate(), dc.x.add(step(abs(dc.x).add(abs(dc.z)), 1e-7).mul(1e-6))).div(2 * PI).add(0.5)
+          .add(wxGlideU(latC, vec4(U.uGnCloudVol2.yzw, 0.0), U.uGnCloudVol3.x)), latC.div(PI).add(0.5));
         const cov = cloudCover(dot(cloudShadowTex.sample(vuv).level(lodC.sub(1.0)).rgb, vec3(0.299, 0.587, 0.114)), U.uGnCloudVol.z).toVar();
         If(cov.greaterThan(0.02), () => {
-          sh.addAssign(puffShape(xc, puffThreshold(cov, float(hN)), U.uGnCloudVol.w, U.uGnCloudVol2.x, noise3).mul(smoothstep(0.02, 0.12, cov)));
+          const cS = cloudShape(xc, cP, cov, cloudRegime(xc, noise3, U.uGnCloudVol2.x, U.uGnCloudVol3.z), puffs ? { lodW: cLod } : { puffs: false });
+          // (cienka ława wokół mas — słaby, miękki cień)
+          sh.addAssign(max(cS.d, cS.sheet.mul(1.4)).mul(cS.fade));
         });
-        // ława warstwowa (półprzezroczysta) — słaby, miękki cień
-        if (hN < 0.4) sh.addAssign(sheetDensity(cov, float(0.3)).mul(1.4));
       }
       shadow.mulAssign(float(1.0).sub(clamp(sh.mul(0.8), 0.0, 1.0).mul(U.uGnCloud.z)));
     }).Else(() => {
@@ -441,12 +460,18 @@ function genNearSurface({ U, uv: vUv, local, worldPos, dayTex, specTex, nightTex
   const ruins = ruinsShade({ p, pixL, U, time: U.uGsMisc.x, gain: U.uGsMisc.y, land });
   dayOut.mulAssign(ruins.albedo);
 
+  // ŚWIATŁO NIEBA (planety z wodą = z atmosferą): graf gry nie ma światła otoczenia (kosmos), więc stoki odwrócone
+  // od słońca i cienie terenu po dziennej stronie były czarne — w śniegu pasm gór wyglądały jak dziury albo tafle
+  // wody. Dostają niebieskawe światło rozproszone (do ~0,3 albedo), gasnące ku terminatorowi — tylko miejsca
+  // ciemniejsze niż płaski grunt (płaski grunt bez dopłaty: inaczej cały ląd przy niskim słońcu bladł).
+  const skyFill = dayOut.mul(vec3(0.55, 0.72, 1.0)).mul(hasSea.mul(0.3)).mul(smoothstep(-0.05, 0.3, sinE))
+    .mul(float(1.0).sub(smoothstep(sinE.mul(0.25), sinE.mul(0.75), dot(nObj, sunObj).mul(shadow))));
   return {
     normal: normalize(transformNormalToView(nObj)),
     shadow,
     day: dayOut,
     water: waterMask,
-    emit: emit.add(ruins.emit)
+    emit: emit.add(ruins.emit).add(skyFill)
   };
 }
 

@@ -68,7 +68,9 @@ function makeWorld() {
     spawnPirateStation: (spec) => { const st = { ...spec, maxHp: spec.hp, _destroyed3D: false }; w.stations.push(st); return st; },
     spawnTurret: (spec) => mkNpc('turret', { spawnPos: spec }, 'pirate'),
     sleepNpc: (n) => { n.asleep = true; },
-    wakeNpc: (n) => { n.asleep = false; },
+    wakeNpc: (n) => { n.asleep = false; n.power = 'on'; },
+    // zasilanie okrętu fabuły (2026-11-11: okręty w doku wyłączone do alarmu)
+    powerNpc: (n, on) => { n.power = on ? 'rozruch' : 'off'; },
     launchNpc: (n, path, delay, opts) => { n.asleep = false; n.launch = { path, delay, opts }; },
     armNpc: (n) => { n.armed = true; },
     fleeNpc: (n, p) => { n.flee = p; },
@@ -205,7 +207,7 @@ test('kampania na atrapie gry: misja 1 (dok, rozpoznanie, taran, zegar wodowania
   await frames(S, w, 3, view);
   assert.equal(S.phase, 'course');
   assert.ok(S.site && S.site.station, 'baza postawiona');
-  assert.deepEqual(Object.keys(S.site.structures).sort(), ['fuel', 'habitat', 'highrise1', 'highrise2', 'piers', 'warehouse'], 'budowle bazy');
+  assert.deepEqual(Object.keys(S.site.structures).sort(), ['antigrav1', 'antigrav2', 'fuel', 'habitat', 'piers', 'warehouse'], 'budowle bazy');
   assert.equal(S.site.station, S.site.structures.habitat, 'cel misji = habitat');
   assert.equal(S.site.parkedList.length, 47, 'okręty w stanowiskach (bez herszta)');
   assert.equal(S.site.crewList.length, 12, 'kilkanaście z załogą');
@@ -213,6 +215,8 @@ test('kampania na atrapie gry: misja 1 (dok, rozpoznanie, taran, zegar wodowania
   assert.ok(S.site.repairList.every((n) => n.hp < n.maxHp), 'okręty w remoncie bez części punktów');
   assert.ok(S.site.parkedList.every((n) => n.asleep), 'w stanowiskach bez załogi przy sterach');
   assert.ok(S.site.parkedList.every((n) => engineStateOf(n) === ENGINE_OFF), 'silniki wyłączone');
+  assert.ok(S.site.parkedList.every((n) => n.power === 'off') && S.site.flagship.power === 'off',
+    'okręty w doku wyłączone (czujniki bierne — po warpie nie mają Atlasa w kontakcie)');
   assert.equal(S.site.flagship?.type, 'pirate_supercapital', 'herszt w zatoce przy zbiornikach');
   assert.equal(engineStateOf(S.site.flagship), ENGINE_OFF);
   assert.equal(S.site.turretList.length, 0, 'bez wieżyczek (2026-10-05)');
@@ -227,8 +231,14 @@ test('kampania na atrapie gry: misja 1 (dok, rozpoznanie, taran, zegar wodowania
   assert.ok(mass, 'czujniki grawitacyjne: sygnatura masy');
   assert.equal(mass.entity, S.site.station, 'rozpoznanie sygnatury = zobaczenie budynku');
   assert.ok(mass.offset && Math.hypot(mass.offset.x, mass.offset.y) > 1000, 'miejsce niepewne (odchyłka)');
-  assert.ok(/sygnatur/.test(S.ui.objective?.text || ''), S.ui.objective?.text);
-  assert.ok(S.ui.hint, 'samouczek: mgła wojny i dron zwiadu');
+  // 2026-11-11: po przylocie kamera nigdzie nie leci, bez znacznika miejsca — kierunek pokazuje czujka na PPM
+  assert.ok(/czujką \(trzymaj PPM\)/.test(S.ui.objective?.text || ''), S.ui.objective?.text);
+  assert.ok(/Alt \+ PPM/.test(S.ui.objective?.text || ''), 'dron zwiadu pod Alt + PPM');
+  assert.ok(!S.ui.markers.has('mass'), 'bez znacznika miejsca masy');
+  assert.equal(S.ui.hint?.spec?.title, 'Czujka', 'samouczek: najpierw czujka');
+  w.deps.czujkaUsed = () => true;
+  await frames(S, w, 3, view);
+  assert.equal(S.ui.hint?.spec?.title, 'Mgła wojny', 'po czujce: mgła wojny i dron zwiadu');
   await frames(S, w, 30, view);
   assert.equal(S.phase, 'scout', 'bez rozpoznania misja czeka');
   assert.ok(!S.site.alarmed, 'zwiad z daleka nie budzi bazy');
@@ -259,7 +269,9 @@ test('kampania na atrapie gry: misja 1 (dok, rozpoznanie, taran, zegar wodowania
   kill(ramRow[ramRow.length - 1]);
   await frames(S, w, 2, view);
   assert.ok(S.site.alarmed, 'alarm po taranie');
-  // herszt startuje z zatoki pierwszy (trasa z planu bazy), drony z hangarów bębna habitatu
+  assert.ok(crew.every((n) => n.dead || n.power === 'rozruch'), 'alarm: załogi uruchamiają reaktory');
+  assert.ok(S.site.repairList.every((n) => n.power === 'off'), 'okręty w remoncie zostają wyłączone');
+  // herszt startuje z zatoki pierwszy (trasa z planu bazy), drony z lądowisk na obrzeżu habitatu
   const boss = S.site.flagship;
   assert.ok(boss.launch && boss.launch.path.length >= 3 && boss.launch.delay < 1, 'herszt wylatuje trasą z zatoki');
   assert.equal(S.site.droneWave, 1, 'pierwsza fala dronów');
@@ -720,7 +732,10 @@ test('zwiad fregatą z ładowni: oblot bazy (budowle n / 6), ostrzeżenie, powr�
   await frames(S, w, 3, view);
   assert.equal(S.phase, 'scout');
   assert.ok(bay.available(), 'kampania daje fregatę do ładowni');
-  assert.ok(/fregata zwiadu/.test(S.ui.objective?.text || ''), S.ui.objective?.text);
+  assert.ok(/fregatą zwiadu/.test(S.ui.objective?.text || ''), S.ui.objective?.text);
+  assert.equal(S.ui.hint?.spec?.title, 'Czujka', 'najpierw czujka (PPM)');
+  w.deps.czujkaUsed = () => true;
+  await frames(S, w, 3, view);
   assert.equal(S.ui.hint?.spec?.title, 'Fregata zwiadu');
   // start fregaty daleko od bazy (poza mgłą — nic nie widać)
   const far = pointOffBase(S.site, 15000);
@@ -737,7 +752,7 @@ test('zwiad fregatą z ładowni: oblot bazy (budowle n / 6), ostrzeżenie, powr�
   assert.ok(/ZA BLISKO/.test(S.ui.objective.progress()), 'ostrzeżenie przed zasięgiem wykrycia');
   await frames(S, w, 10, view);
   assert.ok(!S.site.alarmed, '4 km od bazy — jeszcze nie wykryta');
-  for (const k of ['fuel', 'warehouse', 'piers', 'highrise1', 'highrise2']) w.fogSeen.add(S.site.structures[k]);
+  for (const k of ['fuel', 'warehouse', 'piers', 'antigrav1', 'antigrav2']) w.fogSeen.add(S.site.structures[k]);
   await frames(S, w, 3, view);
   assert.equal(S.ui.objective?.id, 'recall', 'po oblocie — stery z powrotem na Atlasa');
   bay.recall();

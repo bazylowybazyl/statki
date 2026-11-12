@@ -66,6 +66,8 @@ const HullDamageEvents = {
   kerf(e, x0, y0, x1, y1, family) { stamps.push({ type: 'kerf', family, entity: e, x0, y0, x1, y1 }); }
 };
 const game = {
+  // Scena dźwięków (blok „SCENA DŹWIĘKI”): poza sceną warstwy dźwięku nie ma — haki w pętli pocisków to `if (SND)`.
+  SND: null,
   bullets: [], npcs: [], wrecks: window.wrecks, ship: null, player2Ship: null, splitScreenMode: false,
   SpatialGrid: {
     list: [], _resultBuffer: [],
@@ -108,6 +110,8 @@ const game = {
   HIT_PENETRATE: M.HIT_PENETRATE, HIT_RICOCHET: M.HIT_RICOCHET, PASS_EXIT: M.PASS_EXIT, PASS_STUCK: M.PASS_STUCK, PASS_INSIDE: M.PASS_INSIDE,
   segmentCircleToi, getEntityShieldRadiusTowards: () => 0, isEntityShieldBlocking: () => false, projectilePassesAlly,
   HullBodies, HullDamageEvents, stampFamilyFor, craterOptsFor, hasTrench, trenchCraters, registerShieldImpact() {}, shieldFxClassForBullet: () => 0,
+  // migotanie świateł po trafieniu (stan zasilania okrętu) — sam obraz
+  notePowerFlick() {},
   noteBridgeHit() {}, bridgeSimTime: 0,
   // mała skala (?malaSkala=1, src/game/smallScale.js): bez flagi pocisk nie jest strzałem fregaty gracza
   scoutPlayerShot: () => false, scoutTurretHit() {}, scoutDeckPasses: () => false,

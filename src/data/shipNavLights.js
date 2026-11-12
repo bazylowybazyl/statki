@@ -11,6 +11,8 @@
 //
 // Moduł czysty (bez three i DOM): czytają go dane edytora, migracja zapisu, runtime lamp i węzeł TSL src/3d/tsl/navBlink.js.
 
+import { workHullRows } from './workHulls.js';
+
 /**
  * Wzory migania. Czasy w ułamkach cyklu `period` [s]: narastanie `attack`, pełny błysk `flash`, gaśnięcie `release`;
  * `second` — początek drugiego błysku (> 1 — jeden błysk). Indeks na liście = numer wzoru w danych lampy i w shaderze;
@@ -71,6 +73,8 @@ export const NAV_LIGHT_POINTS = Object.freeze({
   refinery_tender: { r: 6, p: [[769, -44], [769, 9], [-508, -296], [-508, 260], [-745, -217], [-745, 182]] },
   tanker: { r: 5.5, p: [[781, -66], [781, 34], [-441, -233], [-441, 198], [-786, -175], [-786, 143]] },
   salvage_hauler: { r: 6.5, p: [[776, -60], [776, 33], [-174, -316], [-174, 288], [-787, -168], [-787, 137]] },
+  // Statki robocze złomowania z kreatora kadłubów (src/data/workHulls.js — plik generowany z presetów).
+  ...workHullRows((v) => v.lights),
   construction_tug: { r: 10.5, p: [[698, -66], [698, 33], [0, -311], [0, 274], [-705, -162], [-705, 127]] },
   service_tug: { r: 2.5, p: [[801, -61], [801, 28], [8, -253], [8, 269], [-794, -212], [-794, 179]] },
   pirate_raider: { r: 8.5, p: [[745, -36], [745, 35], [-372, -195], [-372, 193], [-757, -146], [-757, 143]] },
@@ -86,7 +90,10 @@ export const NAV_LIGHT_POINTS = Object.freeze({
   pirate_battleship: { r: 4.5, p: [[764, -109], [764, 119], [-313, -415], [-313, 415], [-737, -268], [-737, 269]] },
   bounty_hunter: { r: 9, p: [[795, -30], [795, 21], [-516, -212], [-516, 202], [-799, -172], [-799, 163]] },
   police_cutter: { r: 12, p: [[732, -64], [732, 66], [-366, -307], [-366, 307], [-736, -230], [-736, 230]] },
-  rescue_ship: { r: 9.5, p: [[742, -101], [742, 98], [-359, -289], [-359, 286], [-751, -230], [-751, 227]] }
+  rescue_ship: { r: 9.5, p: [[742, -101], [742, 98], [-359, -289], [-359, 286], [-751, -230], [-751, 227]] },
+  crew_shuttle: { r: 12, p: [[433, -51], [433, 43], [-217, -210], [-217, 198], [-442, -148], [-442, 138]] },
+  crew_liner: { r: 8, p: [[794, -74], [794, 51], [-404, -244], [-404, 218], [-791, -177], [-791, 154]] },
+  colony_liner: { r: 5.5, p: [[776, -55], [776, 23], [-544, -230], [-544, 197], [-784, -168], [-784, 136]] }
   // </tabela>
 });
 
@@ -119,6 +126,37 @@ export const SHIP_FLOOD_LIGHTS = Object.freeze({
 });
 
 const _markers = new Map();
+// Marker lampy z tabeli → klucz kadłuba (navLightHullKeyOf — lampy pokładowe czytają klucz edytora z bloku lamp).
+const _markerHull = new WeakMap();
+let _navPointHull = null;
+
+/**
+ * Klucz kadłuba (klucz edytora z NAV_LIGHT_POINTS) bloku lamp nawigacyjnych: marker z tabeli pamięta klucz; kopia
+ * markera (zapis edytora gracza, `{ ...marker }`) — po miejscu lampy `nav_*` (pierwsze trafienie na liście). Brak — null.
+ */
+export function navLightHullKeyOf(position) {
+  if (!Array.isArray(position) || position.length === 0) return null;
+  for (let i = 0; i < position.length; i++) {
+    const k = position[i] && _markerHull.get(position[i]);
+    if (k) return k;
+  }
+  if (_navPointHull === null) {
+    _navPointHull = new Map();
+    for (const [key, row] of Object.entries(NAV_LIGHT_POINTS)) {
+      for (const [x, y] of row.p) {
+        const id = `${Math.round(x)}|${Math.round(y)}`;
+        if (!_navPointHull.has(id)) _navPointHull.set(id, key);
+      }
+    }
+  }
+  for (let i = 0; i < position.length; i++) {
+    const m = position[i];
+    if (!m || typeof m.id !== 'string' || !m.id.startsWith('nav_')) continue;
+    const k = _navPointHull.get(`${Math.round(Number(m.x) || 0)}|${Math.round(Number(m.y) || 0)}`);
+    if (k) return k;
+  }
+  return null;
+}
 
 /** Sześć lamp kadłuba w stylu (domyślnie: styl kadłuba) — markery jak z edytora, jeden zamrożony zestaw; brak w tabeli — []. */
 export function shipNavLightMarkers(hullKey, styleName = NAV_LIGHT_HULL_STYLE[hullKey] || NAV_LIGHT_DEFAULT_STYLE) {
@@ -128,6 +166,7 @@ export function shipNavLightMarkers(hullKey, styleName = NAV_LIGHT_HULL_STYLE[hu
   const row = NAV_LIGHT_POINTS[hullKey];
   const style = NAV_LIGHT_STYLES[styleName] || NAV_LIGHT_STYLES[NAV_LIGHT_DEFAULT_STYLE];
   list = Object.freeze(row ? row.p.map(([x, y], i) => navMarker(`nav_${LAMP_NAMES[i]}`, x, y, row.r, style, i % 2 === 1)) : []);
+  for (let i = 0; i < list.length; i++) _markerHull.set(list[i], hullKey);
   _markers.set(cacheKey, list);
   return list;
 }

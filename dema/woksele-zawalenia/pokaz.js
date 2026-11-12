@@ -13,6 +13,7 @@ import { createSpalanie } from '../../src/3d/woksele/spalanie.js';
 import { createPaliwo } from '../../src/3d/woksele/paliwo.js';
 import { createPowierzchniaAtm } from './powierzchniaAtm.js';
 import { createAtlas } from './atlas.js';
+import { createLinyObraz, ileWidocznych } from '../../src/3d/woksele/linyObraz.js';
 
 const H = 1 / 60;
 const STANIE_POMIJANE = 60; // § 5.2: stanie przed zdarzeniem skrócone o sekundę; stojąca wieża się nie rusza (W1), więc kroki idą od razu przy resecie
@@ -53,6 +54,9 @@ const SCENY = {
   // tlumienie: false (decyzja użytkownika 2026-11-09): tłumienie „stoi albo pęka” gasiło powolny początek przewracania wieży podciętej klinem.
   // skora: wygląd z gry (prośba użytkownika 2026-11-09: „nałóż na demo skórkę”): skóra z wypieku starej bryły, wnętrza, okna fasad (skoraDema.js, obraz.js). ?skora=0: barwy dema.
   // planeta: planetoida Hidalgo pod bazą jak w grze (prośba użytkownika 2026-11-09; planetaDema.js): skała, pole ku niej, kontakt, kratery. ?planeta=0: płaska podłoga dema.
+  // Ciągliwość ×1 (od 2026-11-12, zgłoszenie użytkownika: „wieżowce na środku walą się bardzo powoli albo wcale, nie lecą na boki”): przy ×3 z 11-11 wieżowiec
+  // podcięty klinem stoi (B-16 i dawny W-1: dach 75 i 34 j. w bok po 14 s, przy ×1 pada w 2,5–5 s i leci ~1 km w bok), a nowa grubsza wieża nie przewraca się
+  // od klina ani przy ×1, ani przy ×3 (te same liczby). ?ciagliwosc=3 dalej działa. Fala tylko w dół zostaje: glowny.js (FALA_PION), wieżowcom nie przeszkadza.
   B1R: { nazwa: 'Baza piratów: ręcznie', miasto: true, baza: true, pomin: 0, cienZapas: 1.05, kamStart: 'bGra', pylJak: 'B1', sztywnosc: 2, kruchosc: 1, jakWGrze: true, tlumienie: false, skora: true, planeta: true },
 };
 const TEMPA = [[1, '1×'], [0.5, '½×'], [0.25, '¼×'], [0.125, '⅛×']];
@@ -122,13 +126,20 @@ export async function startPokaz({ renderer, solver, wok, device, adres }) {
   // ?kawOp={...}: opcje prefraktury (OPCJE_KAWALKOW), ?zbrojenie={"gestosc":0.4,"ciagl":4,"sila":3}: pręty (OPCJE_ZBROJENIA). Idą do wątku budowy.
   // Narzędzia niszczenia (klik, działa, taran, upadek): siatki w scenie obrazu przed rozgrzewką.
   const narz = KAWALKI ? createNarzedzia({ solver, obraz, camera, kanwa, budynki: () => stan.miasto?.budynki ?? null }) : null;
+  // Liny bazy (src/3d/woksele/linyObraz.js, kernel kLiny): widoczne liny od pomostów do dysku i mosty do zbiorników i magazynu. W scenie obrazu przed rozgrzewką.
+  const linyObraz = solver.liny ? createLinyObraz({ solver }) : null;
+  if (linyObraz) obraz.scene.add(linyObraz.mesh);
   // ?kruchosc=1|2: beton kruchszy w wypieku (granice gięcia, kawalki.js KRUCHOSC). Zmiana przeładowuje stronę, bo wypiek idzie od nowa.
   // Bez parametru: kruchość sceny z adresu (B1R: 1, propozycja użytkownika 2026-11-09 „beton kruchy, sztywność ×2 lub ×3”), reszta 0.
   const KRUCH = KAWALKI ? Math.max(0, Math.min(KRUCHOSC.length - 1, adres.has('kruchosc') ? Number(adres.get('kruchosc')) || 0 : SCENY[adres.get('scena')]?.kruchosc ?? 0)) : 0;
   // ?sztywnosc=2|3: sztywniejszy beton (K × s², podkroki solvera × s, wytrzymałość bez zmian). Też przeładowanie.
   // Bez parametru: sztywność sceny z adresu (B1R: 2, reszta 1).
   const SZTYW = KAWALKI ? Math.max(1, Math.min(4, Number(adres.get('sztywnosc')) || SCENY[adres.get('scena')]?.sztywnosc || 1)) : 1;
-  const opcjeKawalkow = KAWALKI ? { kawalki: adres.has('kawOp') ? JSON.parse(adres.get('kawOp')) : {}, zbrojenie: adres.has('zbrojenie') ? JSON.parse(adres.get('zbrojenie')) : {} } : null;
+  // ?ciagliwosc=3|8 (druga opinia Fable 2026-11-11): beton ciągliwy, droga mięknięcia klas 0–3 × c (budowa.js). Przy 8 i szyi ×3 wieża z klinem kładzie się z głową. Też przeładowanie.
+  // ?falaPion=1|0 (glowny.js): fala łamiąca w konstrukcji z kotwicami tylko z prędkości w dół, żeby przewrót nie kruszył głowy. Na B1R fala w dół domyślnie włączona,
+  // ciągliwość ×1 (od 2026-11-12: ×3 z 11-11 zatrzymywało wieżowce podcięte klinem, opis przy SCENY.B1R), na innych scenach oba wyłączone.
+  const CIAGL = KAWALKI ? Math.max(1, Math.min(16, Number(adres.get('ciagliwosc')) || SCENY[adres.get('scena')]?.ciagliwosc || 1)) : 1;
+  const opcjeKawalkow =KAWALKI ? { kawalki: adres.has('kawOp') ? JSON.parse(adres.get('kawOp')) : {}, zbrojenie: adres.has('zbrojenie') ? JSON.parse(adres.get('zbrojenie')) : {} } : null;
   // AGENT: miasto dalekie tylko na stronie, która je pokazuje: nowy materiał i kernel, a stare sceny mają zostać bez zmian co do pipeline'u.
   const dalekie = adres.get('scena') === 'M3' ? (await import('./miastoDalekie.js')).createMiastoDalekie({ solver, obraz }) : null;
   const sterowanie = new OrbitControls(camera, kanwa);
@@ -193,18 +204,18 @@ export async function startPokaz({ renderer, solver, wok, device, adres }) {
       const c = {};
       c.obietnica = new Promise((ok, nie) => { c.ok = ok; c.nie = nie; });
       czekajace.set(id, c);
-      watek.postMessage({ id, ziarno: ziarnoAdresu, lodS1: lodS1Adresu, miasto: SCENY[id]?.baza ? { ...(planeta ? { gruntZ: GRUNT_PLANETY } : {}), ...bazaAdresu } : miastoAdresu, ...(opcjeKawalkow && (!SCENY[id]?.miasto || SCENY[id]?.baza) ? { kawalki: opcjeKawalkow } : {}), ...(KRUCH ? { kruchosc: KRUCH } : {}), ...(SZTYW > 1 ? { sztywnosc: SZTYW } : {}) });
+      watek.postMessage({ id, ziarno: ziarnoAdresu, lodS1: lodS1Adresu, miasto: SCENY[id]?.baza ? { ...(planeta ? { gruntZ: GRUNT_PLANETY } : {}), ...bazaAdresu } : miastoAdresu, ...(opcjeKawalkow && (!SCENY[id]?.miasto || SCENY[id]?.baza) ? { kawalki: opcjeKawalkow } : {}), ...(KRUCH ? { kruchosc: KRUCH } : {}), ...(SZTYW > 1 ? { sztywnosc: SZTYW } : {}), ...(CIAGL > 1 ? { ciagliwosc: CIAGL } : {}) });
     }
     return czekajace.get(id).obietnica;
   }
   /** Wypiek skóry do bazy z bębnem albo bez (skoraDema.js). Błąd wypieku zostawia barwy bez skóry. */
   // AGENT: import dynamiczny: bryła starej bazy ciągnie src/3d/core3d.js (hullDamageMap.tsl.js), a ten przy imporcie zakłada hak rulonu warpa we WSZYSTKICH materiałach węzłowych.
   // Strony dema bez skóry mają zostać bez niego (te same pipeline'y co dotąd).
-  async function wypieczSkore(w, bezBebna) {
-    stan.skoraBezBebna = bezBebna;
+  async function wypieczSkore(w, bezMiasta) {
+    stan.skoraBezMiasta = bezMiasta;
     try {
       const { wypalSkoreDema } = await import('./skoraDema.js');
-      await wypalSkoreDema({ renderer, obraz, w, bezBebna });
+      await wypalSkoreDema({ renderer, obraz, w, bezMiasta });
     } catch (e) { console.error('[woksele] wypiek skóry', e); }
   }
 
@@ -244,6 +255,10 @@ export async function startPokaz({ renderer, solver, wok, device, adres }) {
     if (bU) bU.style.display = opis.baza ? '' : 'none';
     for (const n of Object.keys(KAM_MIASTA)) przyciski.get(`k:${n}`).style.display = !!KAM_MIASTA[n].baza === !!opis.baza ? '' : 'none';
     solver.wczytaj(w);
+    // Liny sceny z wypieku (baza: planLin w scenaBazy.js), inne sceny bez lin. ?liny=0: bez lin (A/B).
+    const linySceny = adres.get('liny') === '0' ? [] : (wypieki.get(id).liny ?? []);
+    solver.liny?.wczytaj(linySceny);
+    if (linyObraz) { linyObraz.ustaw(ileWidocznych(linySceny)); linyObraz.mesh.visible = linyObraz.n > 0; }
     // Baza jak w grze (wGrze.zaladuj): w locie nic się nie łamie od samej prędkości, a ruch połączony z kotwicami wolniejszy niż próg fali gaśnie (stoi albo pęka).
     const jakWGrze = !!opis.jakWGrze && adres.get('jakWGrze') !== '0';
     const uS = solver.uniformy;
@@ -259,7 +274,7 @@ export async function startPokaz({ renderer, solver, wok, device, adres }) {
       obraz.ustawKola(opis.baza && miasto?.kola ? miasto.kola : []);
       if (!opis.baza) obraz.ustawSkore({ x0: 0, y0: 0, w: 1, h: 1, gora: 0, zakres: 1, wl: 0 });
       // Wypiek do tej bazy (z bębnem albo bez): pierwszy przy starcie przed rozgrzewką, kolejne w tle (pipeline'y już są), do tego czasu zostaje poprzednia skóra.
-      else if (stan.rozgrzane && stan.skoraBezBebna !== !!miasto?.bezBebna) wypieczSkore(w, !!miasto?.bezBebna);
+      else if (stan.rozgrzane && stan.skoraBezMiasta !== !!miasto?.bezMiasta) wypieczSkore(w, !!miasto?.bezMiasta);
     }
     if (obraz.kawalki) {
       if (kaw && stan.kawScena !== `${id}:${trybSceny === 2}`) { obraz.kawalki.wczytaj(kaw, trybSceny === 2 ? zbr : null, w.n, w.dx); stan.kawScena = `${id}:${trybSceny === 2}`; } else if (kaw) obraz.kawalki.reset();
@@ -423,6 +438,16 @@ export async function startPokaz({ renderer, solver, wok, device, adres }) {
         location.search = q.toString();
       }, `z:${s}`);
     }
+    // Ciągliwość i fala tylko w dół (druga opinia Fable 2026-11-11): przewrót wieży z klinem razem z głową. Przeładowanie strony, scena zostaje.
+    const przeladuj = (pole, wartosc) => {
+      const q = new URLSearchParams(location.search);
+      q.set(pole, String(wartosc));
+      q.set('scena', stan.scena);
+      location.search = q.toString();
+    };
+    for (const [c, opis] of [[1, 'Ciągliwość ×1'], [3, '×3'], [8, '×8']]) dodaj(panelBetonu, opis, () => { if (c !== CIAGL) przeladuj('ciagliwosc', c); }, `c:${c}`);
+    const falaPion = !!solver.falaPion;
+    dodaj(panelBetonu, falaPion ? 'Fala: tylko w dół' : 'Fala: każdy ruch', () => przeladuj('falaPion', falaPion ? 0 : 1), 'f:pion');
     panelBetonu.hidden = false;
   }
   // Narzędzia: klik w kadr bez przeciągania używa wybranego (klawisze 1–5), F trzymane strzela seriami w kursor, U: upadek jak przy HP 0 (tylko baza).
@@ -478,7 +503,7 @@ export async function startPokaz({ renderer, solver, wok, device, adres }) {
   stan.kamMiasta = 'atlas';
   function zaznacz() {
     for (const [k, b] of przyciski) {
-      const wl = k === `s:${stan.scena}` || k === `t:${stan.tempo}` || k === `k:${stan.kamMiasta}` || k === `d:${dxMiasta}` || k === `o:${stan.tryb}` || k === `n:${narz?.narzedzie}` || k === `b:${KRUCH}` || k === `z:${SZTYW}`
+      const wl = k === `s:${stan.scena}` || k === `t:${stan.tempo}` || k === `k:${stan.kamMiasta}` || k === `d:${dxMiasta}` || k === `o:${stan.tryb}` || k === `n:${narz?.narzedzie}` || k === `b:${KRUCH}` || k === `z:${SZTYW}` || k === `c:${CIAGL}` || (k === 'f:pion' && !!solver.falaPion)
         || (k === 'a:wl' && stan.atlasWl !== false) || (k === 'a:kam' && !!atlas?.kamera) || k === `p:${PLANETA_OPIS.id}`;
       b.classList.toggle('wl', wl);
     }
@@ -509,7 +534,7 @@ export async function startPokaz({ renderer, solver, wok, device, adres }) {
   ustawScene(scenaStartu, { pomin: false });
   zmienRozmiar();
   // Skóra przed rozgrzewką: wypiek kompiluje bryłę na celu skóry i rysuje ją raz, a rozgrzewka obrazu idzie już na grafie ze skórą.
-  if (SKORA && SCENY[scenaStartu]?.baza) await wypieczSkore(wypieki.get(scenaStartu).w, !!wypieki.get(scenaStartu).miasto?.bezBebna);
+  if (SKORA && SCENY[scenaStartu]?.baza) await wypieczSkore(wypieki.get(scenaStartu).w, !!wypieki.get(scenaStartu).miasto?.bezMiasta);
   await spalanie?.rozgrzej(renderer); // AGENT: hak spalania: kernele przed pierwszym krokiem
   await paliwo?.rozgrzej(renderer); // AGENT: hak paliwa: kernele przed pierwszym krokiem
   await obraz.rozgrzej(renderer);

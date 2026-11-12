@@ -22,29 +22,36 @@ Stan i zasady obszaru: reguła `woksele-zawalen`, „PALIWO ZE ZBIORNIKÓW”. T
 
 `node scripts/webgpu/woksele-baza-narzedzia.mjs --scenariusz paliwo --noc 1 --rozmiar 960x540 --out .tmp/paliwo/<kat> [--zap paliwoBezwl=1 | --zap paliwo=0]`
 
-Plan: t = 1 s krater z boku P-2 na wysokości −350 (~480 j. pod lustrem) i ciężkie działo w środek P-1 (pocisk przechodzi przez puste wnętrze, krater w dnie); t = 7 s U (upadek jak HP 0); t = 19 s krater z boku spadającego P-3; uderzenie P-3 o skałę około 30,5 s. Kamera ze środka żywych węzłów części (odczyt solvera), więc kadry wszystkich wariantów są te same.
+Plan: t = 1 s krater z boku P-2 na wysokości −350 (~480 j. pod lustrem) i ciężkie działo w środek P-1 (pocisk przechodzi przez puste wnętrze, krater w dnie); t = 7 s U (upadek jak HP 0); t = 19 s krater z boku spadającego P-3; chwila uderzenia P-3 o skałę z prędkości jego środka (odczyt solvera co 0,5 s) i kadry 0,2 / 0,6 / 1,3 s po niej. Kamera ze środka żywych węzłów części, więc kadry wszystkich wariantów są te same. Środki zbiorników i cele narzędzi z wypieku (scena z `main` po scaleniu 2026-11-12: miasto i liny, 123 578 węzłów, zbiorniki o +640 w x).
+
+Scena po scaleniu `main` (liny ciągną zbiorniki, P-3 uderza w skałę około 28 s):
 
 | chwila | z płynem | bez bezwładności (`?paliwoBezwl=1`) |
 |---|---|---|
-| t = 2 s | P-1 554 porcji z dna, P-2 866 z boku | to samo |
-| t = 23 s, P-3 w locie (środek z = −11 628) | porcje P-3 między z −41 400 a −11 685 (przy zbiorniku), v śr. 2932 j./s | porcje do z −6144 (do 5,5 km NAD zbiornikiem), v śr. 822 j./s |
-| t = 31,5 s, P-3 po uderzeniu | rozbryzg 2537 z 2537 porcji (płyn doleciał ze zbiornikiem) | rozbryzg 554, reszta wciąż spada 16–25 km wyżej |
+| t = 2 s | P-1 555 porcji z dna, P-2 1025 z boku | to samo |
+| t = 21 s, P-3 w locie (środek z = −16 156) | porcje P-3 przy zbiorniku i niżej, v śr. 2079 j./s | porcje do z −8717 (do 7,4 km NAD zbiornikiem), v śr. 293 j./s |
+| t = 28,2 s, P-3 tuż po uderzeniu | rozbryzg 2537 z 2537 porcji (płyn doleciał ze zbiornikiem) | rozbryzg 575, reszta 16–25 km wyżej |
+
+Przed scaleniem (scena bez lin, P-3 uderzał około 30,5 s) wynik był ten sam: z bezwładnością 2537 z 2537 porcji na skale w chwili uderzenia, bez niej 554.
 
 Arkusze kadrów (lokalnie, nie w repo): `.tmp/paliwo/arkusz-wyciek.png` (bez płynu / z płynem: struga z boku P-2, dno P-1), `.tmp/paliwo/arkusz-bezwladnosc.png` (bez płynu / bez bezwładności / z bezwładnością: P-3 w locie i na skale).
 
 ## Koszt
 
-- Demo B1R, RTX 5080, 960 × 540, t = 20 s (P-3 wylewa w locie, ~3000 porcji żywych): trzy kernele płynu 0,068–0,072 ms GPU na krok (mediana 7 list). Rysunek obrazu 0,52–0,54 ms z kroplami i parą i bez nich: różnica poniżej rozdzielczości pomiaru.
-- Pipeline'y po rozgrzewce: 0, synchroniczne 0 (wszystkie przebiegi demo).
+- Demo B1R po scaleniu, RTX 5080, 960 × 540: trzy kernele płynu 0,075 ms GPU na krok (mediana 7 list, w locie i na skale). Rysunek obrazu w locie (P-3 wylewa, ~1750 porcji i ~4700 kłębów pary w kadrze z boku) 0,68 ms z płynem, 0,57 ms bez; na skale tuż po uderzeniu 0,59 kontra 0,55 ms.
+- Pierwsze pomiary (0,07 ms i „rysunek bez różnicy”) były błędne: harness mierzył po przewinięciu czasu wstecz, które resetuje scenę bez kraterów, a pętla dema przywracała widoczność siatek płynu przed pomiarem „bez”.
+- Pipeline'y po rozgrzewce: 0, synchroniczne 0 (wszystkie przebiegi demo i gry).
 - Bufory: porcje 16 384 × 64 B, para 16 384 × 64 B, węzły zbiorników 16 384 × 4 B, stan 4 × 10 vec4. Rysunek: 2 rysunki (98 304 i 16 384 instancji kwadu), puste sloty wychodzą poza bryłę obcinania w wierzchołku.
 
 ## W grze
 
 `wGrze.js`: zbiorniki wyłączone do HP 0 (`voxFall`), zbiornik pęknięty przed HP 0 (`voxBreak` P-x: reakcja łańcuchowa łamie wszystkie zbiorniki, albo pęknięcie pod ostrzałem gracza) jest w ogniu i nie wylewa nigdy. Siatki w passie tła, światło z maski słońca jak gruz.
 
+`gpu-baza-gra.mjs` (1280 × 720, cała misja bez okna, ostrzał etapów habitatu bez zbiorników, przed scaleniem `main`): po HP 0 stan `paliwo: P-1 / P-2 / P-3: wylewa`, 0 pipeline'ów synchronicznych, bez błędów konsoli. Z kamery fabuły (13 km nad bazą) trzy zbiorniki uderzają w skałę w jednej chwili i dają błysk pary. Pierwsza wersja błysku rysowała trzy płaskie białe talerze o ostrym brzegu (tysiące jednakowych kłębów z jednego miejsca), stąd kłąb tylko z co trzeciej porcji, z losową wielkością i rozrzutem.
+
 ## Decyzje dla użytkownika
 
-1. Przestrzelony, ale niezniszczony zbiornik PRZED HP 0: dziś nie cieknie (płyn rusza dopiero przy upadku i wtedy wycieka przez te dziury). Cieknąca struga z dziury po strzale byłaby naturalna, ale to podpowiedź „tu jest paliwo” przy reakcji łańcuchowej, którą gracz ma odkryć sam. Włączenie to jedna linia w `wGrze.js` (`wlaczWszystkie(true)` przy `start`).
+1. Przestrzelony, ale niezniszczony zbiornik PRZED HP 0: dziś nie cieknie (płyn rusza dopiero przy upadku i wtedy wycieka przez te dziury). Cieknąca struga z dziury po strzale byłaby naturalna, ale to podpowiedź „tu jest paliwo” przy reakcji łańcuchowej, którą gracz ma odkryć sam. Włączenie: w `wGrze.js` nie wyłączać zbiorników przy wczytaniu (`zaladuj`, `paliwo.wlaczWszystkie(false)`).
 2. Barwa paliwa: bursztyn (nafta). Lód na paliwo z planetoidy sugeruje też paliwo kriogeniczne (bezbarwne, od razu mgła i szron).
 3. Ilość: 0,85 wypełnienia i porcja 32 000 j³ (~2500–3100 porcji na zbiornik). Mniej porcji = rzadsza struga, więcej = gęstsza i droższa pamięć.
 
@@ -52,3 +59,5 @@ Arkusze kadrów (lokalnie, nie w repo): `.tmp/paliwo/arkusz-wyciek.png` (bez pł
 
 - Płyn nie dotyka pokładu ani brył (siatka kubełków solvera jest po kroku pusta, a własna kosztowałaby wstawienie wszystkich węzłów): struga przechodzi przez pomost pod zbiornikiem, rozbryzg jest tylko o skałę i grunt sceny. Planeta z atmosferą (Ziemia, Mars) nie pali płynu.
 - Kłąb pary przy samej skale bywa ucięty testem głębi (brak miękkich cząstek: pass nie ma głębi sceny do odczytu).
+- Rozbryzg z bliska (kamera ~2 km od skały): zamarznięte krople korony wyglądają jak grad, rozlanej plamy na skale nie ma (mapa kraterów dostaje tylko kratery i spaleniznę).
+- Struga w nieważkości (przestrzelony zbiornik w locie) to chmura kropli i mgiełki wokół wyrwy, bez wyraźnej strugi: wylatuje tylko z ciśnienia par (160 j./s).

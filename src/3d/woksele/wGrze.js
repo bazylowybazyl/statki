@@ -13,8 +13,9 @@ import { WYS_BOK, createWokseleSolver, GINIE_BOK } from './solver.js';
 import { createWokseleObraz } from './obraz.js';
 import { OPCJE_PYLU } from './pyl.js';
 import { PARAMETRY } from './budowa.js';
-import { POJEMNOSC_BAZY } from './scenaBazy.js';
-import { createGrupyGry } from './grupyGry.js';
+import { POJEMNOSC_BAZY, kolaHabitatu } from './scenaBazy.js';
+import { createGrupyGry, UPADEK_FALA } from './grupyGry.js';
+import { createLinyObraz, ileWidocznych } from './linyObraz.js';
 import { compileAsyncNaCelu } from '../rozgrzewka.js';
 import { sunShadowUniforms, sunVisibility, sunFill } from '../sunShadowMask.js';
 import { createPaliwo, czyZbiornik } from './paliwo.js';
@@ -41,8 +42,9 @@ const KRATER_J = 48; // r = KRATER_J · ∛węzłów: bok bryły przy komórce 4
 const KRATER_R_MAX = 1500;
 const KRATEROW_MAX = 300;
 const KRATER_WZROST = 1.2; // uderzenie w istniejący krater dosypuje masę, a stempel idzie dopiero, gdy promień urósł o tyle
-const FALA_START_S = 3; // kotwice zaczynają puszczać tyle po HP 0, od habitatu na zewnątrz
-const FALA_J_S = 1500; // części puszczają całe, po kolei według odległości ich środka od osi habitatu (kPuscCzesc): węzeł po węźle bryła pękała w locie
+const FALA_START_S = UPADEK_FALA.start; // kotwice zaczynają puszczać tyle po HP 0, od habitatu na zewnątrz
+const FALA_J_S = UPADEK_FALA.v; // części puszczają całe, po kolei według odległości ich środka od osi habitatu (kPuscCzesc): węzeł po węźle bryła pękała w locie
+const LINY_POJ = 512; // pojemność lin solvera (scenaBazy.js, planLin: dziś ~160)
 const ZGAS_PO_S = 44; // po tylu sekundach od upadku ruiny leżą: solver stoi, a siatki rysują je dalej w ostatniej pozie
 const LATA_KRATEROW = 14000; // połowa boku mapy kraterów [j.]: pole rozbieżne rozrzuca gruz szerzej niż pole ku środkowi skały
 const WYS_POL_J = 16000; // połowa boku mapy kształtu skały [j.]: dalej kształt z brzegu mapy
@@ -75,7 +77,7 @@ export function createWokseleGry({ Core3D }) {
     proba: 0, gotowe: false, aktywny: false, ukryty: false, soczewka: false, slonce: false,
     px: 0, py: 0, os: 0, cOs: 1, sOs: 0, krok: 0, akum: 0, przepadlo: 0, klatek: 0, klatekZn: 0, trafien: 0, kraterow: 0, kadr: true, obrazWKadrze: false,
     srodekX: 0, srodekY: 0, zasieg: 0, skoraCzeka: null, cullingWypieku: null, szyjaCieta: false, upadekT: -1, zgaszony: false,
-    skalaOk: false, skalaC: [0, 0, 0], skalaR: 0, odczytT: 0, czytam: false, uderzen: 0, krateryN: 0, kubX0: 0, kubY0: 0, glebRuin: 0, zegarKrok: 0, wysX0: 0, wysY0: 0,
+    puscCzesci: [], skalaOk: false, skalaC: [0, 0, 0], skalaR: 0, odczytT: 0, czytam: false, uderzen: 0, krateryN: 0, kubX0: 0, kubY0: 0, glebRuin: 0, zegarKrok: 0, wysX0: 0, wysY0: 0,
     slonceLok: new THREE.Vector3(0.55, -0.45, 0.7), // hak paliwa: kierunek do słońca w układzie węzłów
   };
   const hity = [];
@@ -95,7 +97,8 @@ export function createWokseleGry({ Core3D }) {
     if (!renderer) throw new Error('woksele: Core3D bez urządzenia');
     if (!(Core3D.scene instanceof THREE.Scene)) throw new Error('woksele: inna instancja three niż Core3D, węzły TSL się nie skleją');
     const poj = POJEMNOSC_BAZY[DX];
-    const solver = createWokseleSolver({ maxNodes: poj.maxWez, par: { ...PARAMETRY, nKom: poj.nKom } });
+    // liny: więzy środek–boki i spoiny części boków (scenaBazy.js, planLin; kernel kLiny), dziś ~160 w bazie.
+    const solver = createWokseleSolver({ maxNodes: poj.maxWez, par: { ...PARAMETRY, nKom: poj.nKom }, liny: LINY_POJ });
     const cp = Core3D.cameraPersp;
     const kamLok = new THREE.PerspectiveCamera(cp.fov, cp.aspect, cp.near, cp.far);
     kamLok.matrixAutoUpdate = false;
@@ -107,6 +110,7 @@ export function createWokseleGry({ Core3D }) {
     const paliwoSiatki = paliwo.siatki();
     const dane = await wypiekB1(DX);
     const { w, g, rDysk, poklad, miasto } = dane;
+    const liny = dane.liny ?? [];
     const l = createPirateBaseLayout({ id: 'B1' });
     const grupy = createGrupyGry({ w, l, dx: DX });
 
@@ -152,6 +156,12 @@ export function createWokseleGry({ Core3D }) {
     }
     kwadPyl.visible = false;
     root.add(kwadPyl);
+    // Liny widoczne (linyObraz.js): pod płaszczyzną gry, w passie tła jak bryły pod przekrojem. Schowane do końca rozgrzewki.
+    const linyObraz = createLinyObraz({ solver });
+    const meshLiny = linyObraz.mesh;
+    meshLiny.layers.set(WARSTWA_TLO);
+    meshLiny.visible = false;
+    root.add(meshLiny);
     for (const m of paliwoSiatki) { m.layers.set(WARSTWA_TLO); m.visible = false; root.add(m); } // AGENT: hak paliwa
 
     // Prostokąt wypieku i zakres wysokości: kwadrat, żeby piksel był równy w obu osiach. Z zapasem na kolce i maszty, których węzły nie niosą.
@@ -180,23 +190,20 @@ export function createWokseleGry({ Core3D }) {
     renderer.initRenderTarget?.(obraz.rtSkora);
     renderer.initRenderTarget?.(obraz.rtSkoraCien);
 
-    // Części bazy (zakresy węzłów z wypieku) z czasem puszczenia: od osi habitatu na zewnątrz, cała część naraz.
-    const czesci = (miasto?.budynki || []).map((c) => {
-      let sx = 0, sy = 0;
-      for (let i = c.start; i < c.start + c.n; i++) { sx += w.pos[3 * i]; sy += w.pos[3 * i + 1]; }
-      const r = c.n ? Math.sqrt((sx / c.n) ** 2 + (sy / c.n) ** 2) : 0;
-      return { od: c.start, n: c.n, nazwa: c.nazwa, t: FALA_START_S + r / FALA_J_S };
-    }).sort((a, b) => a.t - b.t);
+    // Części bazy (zakresy węzłów z wypieku) z czasem puszczenia: od osi habitatu na zewnątrz, cała część naraz; boki spoza miasta ciągnięte przez środek
+    // (prędkość startowa obrotu ku osi, grupyGry.czesciUpadku, UPADEK_ZWIN). Te same rekordy szuka voxBreak (zgniot, przewrót) po nazwie części.
+    const czesci = grupy.czesciUpadku(miasto?.budynki, { start: FALA_START_S, v: FALA_J_S, zLinami: liny.length > 0 });
 
     const zaladuj = () => {
       solver.wczytaj(w);
+      solver.liny?.wczytaj(liny);
+      linyObraz.ustaw(ileWidocznych(liny));
       solver.uniformy.uFalaWzgl.value = 1;
       // Stojąca konstrukcja albo stoi, albo pęka: ruch połączony z kotwicami wolniejszy niż próg fali łamiącej jest tłumiony (lepkość), szybszy łamie. Bez tego zgięta konstrukcja sprężynowała i kołysała się jak galareta.
       const uU = solver.uniformy;
       if (uU.uFalaV2.value < 1e29) uU.uLepV2.value = Math.max(uU.uLepV2.value, uU.uFalaV2.value);
       obraz.wczytaj(w, { rDysk, poklad, pyl: OPCJE_PYLU.B1, lod: LOD, budynki: miasto?.budynki ?? null });
-      const Hk = l.habitat;
-      obraz.ustawKola([Hk.neckR, Hk.coreR, Hk.headR, Hk.ringR0, Hk.innerR - Hk.innerW, Hk.innerR, Hk.ringR1, Hk.drumR - Hk.wall, Hk.drumR, Hk.tier2R, Hk.tier1R, Hk.discR]);
+      obraz.ustawKola(kolaHabitatu(l.habitat));
       solver.ustawPlan({ ...g, kratery: [], puscKotwiceF: -1 });
       obraz.uAoMoc.value = 0;
       ginieStare.fill(0);
@@ -224,7 +231,7 @@ export function createWokseleGry({ Core3D }) {
       try { return compileAsyncNaCelu(renderer, co, kam); } finally { renderer.setRenderTarget(prev); }
     };
 
-    s = { renderer, solver, obraz, w, g, grupy, czesci, kamLok, cp, zaladuj, ustawKamere, naCelu, meshFg, gruzFg, meshTlo, gruzTlo, kwadPyl, kamSkora, skoraUklad, paliwo, paliwoSiatki };
+    s = { renderer, solver, obraz, w, g, grupy, czesci, kamLok, cp, zaladuj, ustawKamere, naCelu, meshFg, gruzFg, meshTlo, gruzTlo, kwadPyl, meshLiny, linyObraz, kamSkora, skoraUklad, paliwo, paliwoSiatki };
 
     let obWarm = null;
     Core3D.addFxStep({
@@ -243,7 +250,7 @@ export function createWokseleGry({ Core3D }) {
     await naCelu(obraz.rtSsao, obraz.kwadSsao, obraz.kwadSsao.camera);
     await naCelu(obraz.pyl.rt, obraz.pyl.scena, kamLok);
     await Core3D.warmup.now([meshFg, gruzFg], { name: 'woksele: bryły FG', layer: WARSTWA_FG });
-    await Core3D.warmup.now([meshTlo, gruzTlo, kwadPyl], { name: 'woksele: bryły tła', layer: WARSTWA_TLO });
+    await Core3D.warmup.now([meshTlo, gruzTlo, kwadPyl, meshLiny], { name: 'woksele: bryły tła', layer: WARSTWA_TLO });
     await Core3D.warmup.now(paliwoSiatki, { name: 'woksele: paliwo', layer: WARSTWA_TLO }); // AGENT: hak paliwa
     return s;
   }
@@ -432,6 +439,7 @@ export function createWokseleGry({ Core3D }) {
     // Ruiny po zamrożeniu leżą na skale: pass FG nie ma co rysować, a odłamki dawno zgasły. Dwa rysunki po 85 tys. węzłów mniej przez resztę misji.
     const zywe = kadr && !stan.zgaszony;
     meshFg.visible = zywe; gruzFg.visible = zywe; meshTlo.visible = kadr; gruzTlo.visible = zywe;
+    s.meshLiny.visible = kadr && s.linyObraz.n > 0;
     // AGENT: hak paliwa: płyn tylko od HP 0 (wcześniej zbiorniki nie wylewają), do zamrożenia ruin. Skala px z kamery perspektywy passa tła.
     s.paliwo.klatka(s.cp, stan.akum, Core3D.composerTarget.height, stan.slonceLok, zywe && stan.upadekT >= 0);
     // Upadek liczy się do końca także poza kadrem, najwyżej ZGAS_PO_S raz na grę: gracz, który odleciał, wraca do ruin na skale, a nie do bazy wiszącej bez kolizji.
@@ -454,6 +462,8 @@ export function createWokseleGry({ Core3D }) {
       s.solver.puscCzesc(renderer, stan.wiezaPusc);
       stan.wiezaPusc = null;
     }
+    // Wieżowce, na które padła wieża (voxBreak z flagą zgniotu): tracą kotwice całe, jak części w fali upadku.
+    while (stan.puscCzesci.length) s.solver.puscCzesc(renderer, stan.puscCzesci.shift());
     // Fala puszczania kotwic od habitatu: środek uderza pierwszy, końce pomostów kilka sekund później, każda część w całości.
     if (stan.upadekT >= FALA_START_S && !stan.falaKoniec) {
       const cz = s.czesci;
@@ -529,6 +539,7 @@ export function createWokseleGry({ Core3D }) {
       stan.aktywny = false;
       stan.slonce = false;
       stan.szyjaCieta = false;
+      stan.puscCzesci.length = 0;
       stan.upadekT = -1;
       stan.zgaszony = false;
       stan.odczytT = 0;
@@ -599,7 +610,7 @@ export function createWokseleGry({ Core3D }) {
       stan.aktywny = false;
       if (stan.skoraCzeka) { const { base, koniec } = stan.skoraCzeka; stan.skoraCzeka = null; Core3D.scene.add(base.root); koniec(); }
       if (stan.cullingWypieku) { for (const o of stan.cullingWypieku) o.frustumCulled = true; stan.cullingWypieku = null; }
-      if (s) for (const m of [s.meshFg, s.gruzFg, s.meshTlo, s.gruzTlo, s.kwadPyl, ...s.paliwoSiatki]) m.visible = false;
+      if (s) for (const m of [s.meshFg, s.gruzFg, s.meshTlo, s.gruzTlo, s.kwadPyl, s.meshLiny, ...s.paliwoSiatki]) m.visible = false;
       hity.length = 0;
       root.removeFromParent();
     },
@@ -631,7 +642,7 @@ export function createWokseleGry({ Core3D }) {
       }
     },
 
-    /** Zdarzenia z gry: voxHit (x, y, obrażenia), voxBreak (id kawałka), voxNeck (kierunek upadku), voxFall (kierunek upadku albo nic). */
+    /** Zdarzenia z gry: voxHit (x, y, obrażenia), voxBreak (id kawałka, 1 = zgniot pod wieżą, 2 = przecięty taranem, kąt upadku w układzie gry albo NaN), voxNeck (kierunek upadku), voxFall (kierunek upadku albo nic). */
     zdarzenie(typ, a, b, c) {
       if (!stan.gotowe) return;
       if (stan.zgaszony) return;
@@ -658,11 +669,28 @@ export function createWokseleGry({ Core3D }) {
         if (stan.upadekT < 0 && czyZbiornik(String(a))) s.paliwo.zapal(String(a));
         // W locie nic się nie tnie (uwaga użytkownika 2026-11-07: „sam fakt, że leci, nie powinien sprawiać, że się rozczłonkowuje”): bryła rozbija się dopiero, gdy w coś uderzy. Kratery ćwiartek bębna przy HP 0 rozbijały go, zanim ruszył.
         if (stan.upadekT >= 0) return;
-        const lista = s.grupy.kawalek(String(a));
-        if (!lista.length) return;
+        // b > 0: zgniot. Wieża położyła się na wieżowcu (index.html, _neckCtx.onImpact): wieżowiec traci kotwice i leci z wieżą przez wycięte sektory dysku.
+        // Bez tego ich dolne warstwy zostają w powietrzu jako nieruchome płyty i wieża na nich leży (prośba użytkownika 2026-11-11: „przebije dolną warstwę”).
+        // b = 2: taran. Statek właśnie przeciął wieżowiec, więc przekrój idzie od razu (grupyGry.budynek, szybko).
+        const tryb = Number(b) | 0, zgniot = tryb === 1, id = String(a);
+        const lista = s.grupy.kawalek(id, tryb);
+        const nazwy = zgniot ? s.grupy.czesciZgniotu(id) : [];
+        // Wieżowiec miasta po ostrzale albo taranie przewraca się w całości (grupyGry.przewrot, raport FABLE-3 2026-11-12). c: kąt w układzie gry od punktu
+        // trafienia ku środkowi kawałka (index.html, storyBaseBreak), czyli pada od strzelającego albo wzdłuż taranu; bez kąta (NaN) na zewnątrz od osi habitatu.
+        const kat = Number(c);
+        const przew = zgniot ? null : s.grupy.przewrot(id, Number.isFinite(kat) ? naLokalny(Math.cos(kat), -Math.sin(kat)) : s.grupy.naZewnatrz(id));
+        const czP = przew ? s.czesci.find((q) => q.nazwa === id) : null;
+        if (!lista.length && !nazwy.length && !czP) return;
         aktywuj();
-        stan.kraterow += lista.length;
-        s.solver.dodajKratery(lista);
+        if (czP) stan.puscCzesci.push({ od: czP.od, n: czP.n, ...przew });
+        for (const nazwa of nazwy) {
+          const cz = s.czesci.find((c) => c.nazwa === nazwa);
+          if (cz) stan.puscCzesci.push(cz);
+        }
+        if (lista.length) {
+          stan.kraterow += lista.length;
+          s.solver.dodajKratery(lista);
+        }
         return;
       }
       if (typ === 'voxNeck' || typ === 'voxFall') {

@@ -3,6 +3,10 @@
 // nie zmienia tekseli), plan okna z kadru, wypiek w pasach po kroku na klatkę i przenikanie miejsc, kroki wypieku
 // (pole przed przejściami czytającymi sąsiadów), uniformy materiałów zbliżenia, WGSL w Node bez GPU (materiał
 // powierzchni, chmur i pióropusza; grafy gry bez haków zbliżenia), małe przesunięcie dziedziny szumu (float32).
+// Widok orbitalny: tekstura szumu 3D (powtarzalna, rozkład zgodny z progami kłębów), powłoki liczone marszem promienia
+// (bryła chmur, atmosfera, zorza — planetGenCloudVolume.tsl.js, planetGenShell.tsl.js): komplet uniformów, WGSL.
+// Pogoda (planetGenWeather.js): prawo wiatru i cyklony, mapa pogody przeliczana w pasach z zamrożoną chwilą, wycinki
+// chmur z pogodą, czas pogody w grafie chmur i w kłębach bryły.
 // node --test tests/planetGenNear.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -20,6 +24,17 @@ import { createGenNearSurfaceMaterial, GEN_NEAR_UNIFORM_KEYS, GEN_NEAR_DATA_KEYS
 import { createGenCloudNearMaterial, GEN_CLOUD_NEAR_UNIFORM_KEYS } from '../src/3d/planetGen/planetGenCloudsNear.tsl.js';
 import { createPlumeMaterial, plumeUniforms, PLUME_UNIFORM_KEYS } from '../src/3d/planetGen/planetGenPlume.tsl.js';
 import { createPlanetSurfaceMaterial, createPlanetCloudMaterial, PLANET_GRAPH_KEYS } from '../src/3d/planet3d.assets.tsl.js';
+import { buildCloudNoise } from '../src/3d/planetGen/planetGenNoise3D.js';
+import { PlanetGenWeather, WX_DEFAULT, windRate, bandLat, bandAngle, bandRateAt, cycloneAt } from '../src/3d/planetGen/planetGenWeather.js';
+import { WX_BANDS, WX_PHASE, WX_SEAM, CLOUD_CYCLONES } from '../src/3d/planetGen/planetGenBake.tsl.js';
+import {
+  createGenCloudVolumeMaterial, cloudVolumeUniforms, CLOUD_VOLUME_UNIFORM_KEYS, CLOUD_VOLUME_STEPS, CLOUD_VOLUME_STEPS_MIN,
+  CLOUD_MODEL, CLOUD_LIGHT_FAR, CLOUD_JITTER, CLOUD_STEP_BIAS
+} from '../src/3d/planetGen/planetGenCloudVolume.tsl.js';
+import {
+  createGenAtmosphereMaterial, atmosphereUniforms, ATMOSPHERE_UNIFORM_KEYS,
+  createGenAuroraMaterial, auroraUniforms, AURORA_UNIFORM_KEYS, SHELL_UNIFORM_KEYS
+} from '../src/3d/planetGen/planetGenShell.tsl.js';
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const canvas = { width: 1, height: 1, style: {}, addEventListener() {}, removeEventListener() {}, getContext() { return null; } };
@@ -119,7 +134,7 @@ function fakeBaker() {
     createPatchTargets: (w, h) => ({ width: w, height: h, bytes: w * h * 16, day: { texture: {} }, relief: { texture: {} }, mask: { texture: {} }, dispose() {} }),
     createCloudPatchTarget: (w, h) => ({ width: w, height: h, bytes: w * h * 4, clouds: { texture: {} }, dispose() {} }),
     patchSteps: PlanetGenBaker.prototype.patchSteps,
-    bakePatchStep(base, win, set, tu, step) { log.push({ ...step, a0: win.a0, st: win.st }); return tu || { id: 1 }; }
+    bakePatchStep(base, win, set, tu, step, wx) { log.push({ ...step, a0: win.a0, st: win.st, wx }); return tu || { id: 1 }; }
   };
 }
 
@@ -280,4 +295,272 @@ test('opis: przesunięcie dziedziny szumu małe (float32 trzyma teksel wycinka)'
   // krok float32 przy |kierunek + przesunięcie| < 8 jest ≥ 30 × mniejszy od teksela poziomu 6 mapy 2048
   const ulp = Math.pow(2, -21);
   assert.ok(ulp * 30 < 2 * Math.PI / (2048 * 64));
+});
+
+test('szum 3D: powtarzalny, kanały w zakresie, rozkład kanału kłębów obejmuje progi pokrycia', () => {
+  const N = 32;
+  const a = buildCloudNoise(N);
+  const b = buildCloudNoise(N);
+  assert.equal(a.length, N * N * N * 4);
+  assert.deepEqual(a, b, 'ten sam szum przy każdej budowie (hasz, nie Math.random)');
+  const r = [];
+  for (let i = 0; i < a.length; i += 4) r.push(a[i] / 255);
+  r.sort((x, y) => x - y);
+  const q = (p) => r[Math.floor(p * (r.length - 1))];
+  // model kształtu chmur (planetGenCloudVolume.tsl.js, CLOUD_MODEL) stoi na rozkładzie kanału R: mediana 0,52,
+  // kwantyle 5 / 95% ≈ 0,34 / 0,68
+  assert.ok(q(0.5) > 0.45 && q(0.5) < 0.6, `mediana kanału R = ${q(0.5)}`);
+  assert.ok(Math.abs(q(0.05) - 0.34) < 0.05 && Math.abs(q(0.95) - 0.68) < 0.05, `kwantyle 5 / 95% kanału R = ${q(0.05)} / ${q(0.95)}`);
+  const M = CLOUD_MODEL;
+  // próg podstawy = t0 − s · masa: przy pokryciu 0,5 (bez skupisk) równy medianie — połowa powierzchni pod kłębami
+  assert.ok(Math.abs(M.t0 - M.s * 0.5 - q(0.5)) < 0.04, 'pokrycie 0,5 → próg = mediana szumu');
+  // skupiska: masa = pokrycie ± agg · (szum − mediana); przy pokryciu 0,5 najmocniejsze skupisko jest lite (próg
+  // poniżej całego szumu), najsłabsze puste (powyżej) — zbiorowiska z czystym niebem pomiędzy, nie równe pole kłębów
+  const thrAt = (cov, big) => M.t0 - M.s * (cov + (big - q(0.5)) * M.agg);
+  assert.ok(thrAt(0.5, q(0.95)) < q(0.1), `skupisko: próg ${thrAt(0.5, q(0.95))}`);
+  assert.ok(thrAt(0.5, q(0.05)) > q(0.9), `przejaśnienie: próg ${thrAt(0.5, q(0.05))}`);
+  // dno progu: wierzch masy (mediana szumu) na topDeck / topCum; ława niższa niż kłębiaste, wieże ponad nimi
+  assert.ok(M.topDeck < M.topCum && M.topCum < 0.86, 'ława < kłębiaste < strop (wieże wystają)');
+  assert.ok(q(0.5) - M.slopeDeck * M.topDeck > 0 && q(0.5) - M.slopeCum * M.topCum > 0, 'dno progu dodatnie');
+  // wieża: próg trzonu w ogonie rozkładu (kilka procent powierzchni), kowadło szersze niż trzon
+  assert.ok(M.towerThr > q(0.9) && M.towerThr < q(0.98), `próg wieży ${M.towerThr}`);
+  assert.ok(M.towerThr + M.towerTaper * 0.86 - M.anvil < M.towerThr, 'pod stropem próg niższy niż przy podstawie');
+  assert.ok(M.hMid < M.hHigh && M.hHigh < 1 && CLOUD_LIGHT_FAR >= 3);
+  // przesunięcie startu marszu częściowe (pełne — ziarno, zerowe — linie na stykach warstw próbek); próbki gęstsze
+  // ku podstawie powłoki
+  assert.ok(CLOUD_JITTER > 0 && CLOUD_JITTER < 1 && CLOUD_STEP_BIAS > 1);
+  for (let c = 1; c < 4; c++) {
+    let lo = 255; let hi = 0;
+    for (let i = c; i < a.length; i += 4) { if (a[i] < lo) lo = a[i]; if (a[i] > hi) hi = a[i]; }
+    assert.ok(hi - lo > 120, `kanał ${c}: zakres ${lo}…${hi}`);
+  }
+});
+
+test('powłoki z marszem promienia: komplet uniformów, WGSL bryły chmur, atmosfery i zorzy (pętle, próbki z poziomem)', () => {
+  const t = describePlanet({ type: 'terran', seed: 21 });
+  const cu = cloudVolumeUniforms(t, { clouds: new THREE.Texture() });
+  for (const k of Object.keys(CLOUD_VOLUME_UNIFORM_KEYS)) assert.ok(cu[k], `bryła chmur: brak ${k}`);
+  assert.ok('cloudTexture' in cu);
+  assert.ok(cu.uCvShape.value.y > cu.uCvShape.value.x && cu.uCvShape.value.x > 1, 'powłoka nad powierzchnią');
+  // rodzaje chmur: ziemskie — wieże i warstwy cienkie; pył — sama masa
+  assert.deepEqual(cu.uCvKind.value.toArray().slice(0, 2), [1, 1]);
+  const dusty = cloudVolumeUniforms({ clouds: { style: 2, tint: [1, 0.9, 0.8] } }, { clouds: new THREE.Texture() });
+  assert.deepEqual(dusty.uCvKind.value.toArray().slice(0, 2), [0, 0]);
+  assert.ok(CLOUD_VOLUME_STEPS_MIN < CLOUD_VOLUME_STEPS);
+  const au = atmosphereUniforms(t);
+  for (const k of Object.keys(ATMOSPHERE_UNIFORM_KEYS)) assert.ok(au[k], `atmosfera: brak ${k}`);
+  const zu = auroraUniforms(t, [0.3, 0.7]);
+  for (const k of Object.keys(AURORA_UNIFORM_KEYS)) assert.ok(zu[k], `zorza: brak ${k}`);
+  for (const k of Object.keys(SHELL_UNIFORM_KEYS)) assert.ok(cu[k] && au[k] && zu[k], `klucz wspólny powłok ${k}`);
+  assert.ok(Math.abs(Math.hypot(zu.uAuAxis.value.x, zu.uAuAxis.value.y, zu.uAuAxis.value.z) - 1) < 1e-6, 'oś magnetyczna jednostkowa');
+  for (const camera of [new THREE.PerspectiveCamera(), new THREE.OrthographicCamera()]) {
+    const cm = createGenCloudVolumeMaterial(cu);
+    const cv = build(sphere(cm), cm, camera);
+    assert.match(cv, /for\s*\(/, 'bryła chmur: marsz jako pętla');
+    assert.match(cv, /texture_3d/, 'bryła chmur: tekstura szumu 3D');
+    assert.doesNotMatch(cv, /textureSample\(/, 'bryła chmur: każda próbka z jawnym poziomem (pętla i gałęzie)');
+    assert.doesNotMatch(cv, /NaN/);
+    // (kształt chmur wklejany w kilku miejscach: marsz, bliska próbka światła, dalekie próbki — stąd rozmiar)
+    assert.ok(cv.length < 90000, `bryła chmur: WGSL ${cv.length} znaków`);
+    const am = createGenAtmosphereMaterial(au);
+    const at = build(sphere(am), am, camera);
+    assert.match(at, /for\s*\(/);
+    assert.doesNotMatch(at, /textureSample/, 'atmosfera bez tekstur');
+    const zm = createGenAuroraMaterial(zu);
+    const zo = build(sphere(zm), zm, camera);
+    assert.match(zo, /for\s*\(/);
+    assert.doesNotMatch(zo, /textureSample\(/);
+  }
+  // materiały powłok: bez zapisu głębi, barwa pomnożona przez krycie (chmury) albo addytywna (atmosfera, zorza)
+  const cm = createGenCloudVolumeMaterial(cu);
+  assert.equal(cm.depthWrite, false);
+  assert.equal(cm.blendSrc, THREE.OneFactor);
+  assert.equal(cm.blendDst, THREE.OneMinusSrcAlphaFactor);
+  assert.equal(createGenAtmosphereMaterial(au).blendDst, THREE.OneFactor);
+  // planeta bez wody: atmosfera z barwy poświaty rodzaju (nie błękit Ziemi)
+  const d = atmosphereUniforms(describePlanet({ type: 'desert', seed: 3 }));
+  assert.ok(d.uAtBeta.value.x >= d.uAtBeta.value.z, 'pustynia: rozpraszanie płowe');
+});
+
+test('cień brył chmur na gruncie: materiał zbliżenia liczy te same kłęby (szum 3D, klucze bryły)', () => {
+  const t = describePlanet({ type: 'terran', seed: 21 });
+  const TU = nearSurfaceUniforms(t, { day: new THREE.Texture(), clouds: new THREE.Texture() }, { size: 2048 });
+  assert.ok(TU.uGnCloudVol && TU.uGnCloudVol2);
+  assert.equal(TU.uGnCloud.value.w, 0, 'domyślnie chmury płaskie');
+  const m = createGenNearSurfaceMaterial(TU);
+  const near = build(sphere(m), m, new THREE.PerspectiveCamera());
+  assert.match(near, /texture_3d/, 'cień kłębów czyta teksturę szumu bryły');
+  const src = read('src/3d/planetGen/planetGenSurfaceNear.tsl.js');
+  assert.match(src, /cloudShape\(xc, cP, cov, cloudRegime\(xc, noise3, U\.uGnCloudVol2\.x, U\.uGnCloudVol3\.z\)/, 'ten sam kształt i rodzaj co bryła');
+  assert.match(src, /\[\[0\.2, true\], \[0\.5, true\], \[0\.85, false\]\]/, 'trzy wysokości: ława, kopuły, wieże');
+  // wieże i przesunięcie rodzaju z bryły trafiają do cienia (setCloudMode)
+  const nearJs = read('src/3d/planetGen/planetGenNear.js');
+  assert.match(nearJs, /U\.uGnCloudVol3\.value\.y = ck\.x;/);
+  assert.match(nearJs, /U\.uGnCloudVol3\.value\.z = ck\.z;/);
+});
+
+test('wypiek przed pierwszym renderem: licznik renderów podbity przed kompilacją (three r183 — numer renderu kompilacji = numer pierwszego renderu)', () => {
+  // założenia obejścia w źródłach three: kompilacja bierze „poprzedni + 1”, render — licznik info.calls
+  const three = readFileSync(new URL('../node_modules/three/src/renderers/common/Renderer.js', import.meta.url), 'utf8');
+  const compile = three.slice(three.indexOf('async compileAsync('), three.indexOf('async renderAsync('));
+  assert.match(compile, /nodeFrame\.renderId \+\+/, 'compileAsync: tymczasowy numer renderu = poprzedni + 1');
+  assert.match(three, /nodeFrame\.renderId = this\.info\.calls;/, 'render: numer z licznika info.calls');
+  const baker = read('src/3d/planetGen/planetGenBaker.js');
+  const body = baker.slice(baker.indexOf('async compile(types)'), baker.indexOf('_draw(graphKey'));
+  assert.match(body, /if \(r\.info && r\.info\.calls === 0\) r\.info\.calls = 1;/);
+  assert.ok(body.indexOf('r.info.calls = 1') < body.indexOf('compileAsyncNaCelu('), 'podbicie przed kompilacją');
+});
+
+test('pogoda: wiatr strefowy w pasach, cyklon jedzie po swojej szerokości i się obraca', () => {
+  const W = WX_DEFAULT.wind;
+  // pasaty i wiatry średnich szerokości wieją w przeciwne strony, przy biegunach cisza, półkule symetryczne
+  assert.ok(windRate(0, W) < 0 && windRate(60 * Math.PI / 180, W) > 0);
+  assert.ok(Math.abs(windRate(Math.PI / 2, W)) < 1e-9);
+  assert.ok(Math.abs(windRate(0.4, W) - windRate(-0.4, W)) < 1e-12);
+  assert.ok(Math.abs(bandLat(0) + Math.PI / 2) < 1e-12 && Math.abs(bandLat(WX_BANDS) - Math.PI / 2) < 1e-12);
+  // pas jedzie sztywno: cała jego szerokość ma prędkość środka; sąsiednie pasy mają stałe przesunięcie fazy
+  const lat = bandLat(6);
+  assert.equal(bandRateAt(lat + 0.1, W), windRate(lat, W));
+  assert.equal(bandRateAt(lat - 0.1, W), windRate(lat, W));
+  assert.ok(Math.abs(bandAngle(3, 0, W) - 3 * WX_PHASE) < 1e-12);
+  assert.ok(Math.abs(bandAngle(6, 100, W) - bandAngle(6, 0, W) - windRate(lat, W) * 100) < 1e-12);
+  assert.ok(WX_SEAM > 0 && WX_SEAM < 0.5);
+  const a0 = [Math.cos(0.7) * 0.6, Math.sin(0.7), Math.cos(0.7) * 0.8];
+  const wx = { time: 300, ...WX_DEFAULT };
+  const c = cycloneAt(a0, 0.2, wx.time, wx);
+  assert.ok(Math.abs(Math.hypot(...c.axis) - 1) < 1e-9, 'oś jednostkowa');
+  assert.ok(Math.abs(c.axis[1] - a0[1]) < 1e-12, 'szerokość cyklonu bez zmian');
+  assert.ok(Math.abs(c.theta - windRate(0.7, W) * 300) < 1e-12);
+  assert.ok(c.spin > 0 && cycloneAt(a0, 0.07, wx.time, wx).spin > c.spin, 'tropikalny kręci się szybciej');
+  assert.deepEqual(cycloneAt(a0, 0.2, 0, wx).axis.map((v) => +v.toFixed(12)), a0.map((v) => +v.toFixed(12)));
+});
+
+test('mapa pogody: pasy jednej mapy z tej samej chwili, zamiana po ostatnim pasie, bez przeliczeń przy stojącym zegarze', () => {
+  const log = [];
+  const baker = {
+    createWeatherTarget: (size, tag) => ({ texture: { tag }, width: size, height: size / 2, dispose() {} }),
+    bakeWeather(base, target, wx, band, bands) { log.push({ tag: target.texture.tag, time: wx.time, band, bands }); }
+  };
+  const base = { size: 2048, spec: { seed: 7 }, maps: { clouds: { stara: true } } };
+  const w = new PlanetGenWeather(baker, base, { size: 1024, mpPerStep: 0.18 });
+  assert.equal(w.texture, base.maps.clouds, 'przed pierwszą mapą — mapa wypieczona raz');
+  assert.equal(w.shown, null);
+  assert.equal(w.bands, 3);
+  assert.equal(w.update(1 / 60), true, 'pierwszy krok: cała mapa od razu');
+  assert.deepEqual(log.map((l) => l.bands), [1]);
+  const first = w.texture;
+  assert.notEqual(first, base.maps.clouds);
+  // zegar stoi — nic się nie przelicza
+  w.speed = 0;
+  for (let i = 0; i < 50; i++) assert.equal(w.update(1 / 60), false);
+  assert.equal(log.length, 1);
+  // zegar biegnie: nowa mapa dopiero po `minStep`, w pasach, każdy pas z tą samą chwilą; zamiana po ostatnim
+  w.speed = 1;
+  let swaps = 0;
+  let frames = 0;
+  while (swaps === 0 && frames < 600) { frames++; if (w.update(1 / 240)) swaps++; }
+  assert.equal(swaps, 1);
+  const job = log.slice(1);
+  assert.deepEqual(job.map((l) => l.band), [0, 1, 2]);
+  assert.ok(job.every((l) => l.time === job[0].time && l.bands === 3), 'jedna chwila na całą mapę');
+  assert.ok(job[0].time - 1 / 60 >= w.minStep - 1e-9, 'przeliczenie po przesunięciu o ułamek teksela');
+  assert.notEqual(w.texture, first, 'drugi cel po zamianie');
+  assert.equal(w.bakedTime, job[0].time);
+  assert.ok(w.shown.time >= w.bakedTime, 'kłęby dostają bieżący czas (mapa dogania)');
+  // wyłączona — wraca mapa wypieczona raz
+  w.enabled = false;
+  assert.equal(w.texture, base.maps.clouds);
+  assert.equal(w.update(1), false);
+});
+
+test('pogoda w wypieku chmur: czas i cyklony w uniformach, bez pogody — jak dotąd; wycinek chmur z zamrożoną chwilą', () => {
+  const baker = new PlanetGenBaker(renderer);
+  const calls = [];
+  baker._drawBand = (key, target, values, band, bands) => { calls.push({ key, values, band, bands }); };
+  const spec = describePlanet({ type: 'terran', seed: 21 });
+  const base = { spec, size: 2048 };
+  const target = { width: 1024, height: 512 };
+  const wx = { time: 240, ...WX_DEFAULT };
+  baker.bakeWeather(base, target, wx, 1, 3);
+  const v = calls[0].values;
+  assert.equal(calls[0].key, 'clouds');
+  assert.deepEqual([calls[0].band, calls[0].bands], [1, 3]);
+  assert.deepEqual(v.uWx, [240, wx.wind, wx.humidity, 1]);
+  assert.deepEqual(v.uRes.slice(0, 2), [1024, 512]);
+  assert.equal(v.uWin[3], 0, 'cała mapa, nie okno');
+  // te same cyklony co w mapie wypieczonej raz (to samo ziarno), przeniesione wiatrem po swojej szerokości
+  const win = { a0: 0, b0: 0, st: 2 * Math.PI / 2048, frame: PATCH_FRAMES[0] };
+  baker.bakePatchStep(base, win, { width: 512, height: 256, clouds: {} }, null, { pass: 'clouds', band: 0, bands: 1 }, null);
+  baker.bakePatchStep(base, win, { width: 512, height: 256, clouds: {} }, null, { pass: 'clouds', band: 0, bands: 1 }, wx);
+  const st = calls[1].values;
+  const mv = calls[2].values;
+  assert.equal(st.uWx, undefined, 'bez pogody: brak klucza — zera (mapa nieruchoma)');
+  assert.deepEqual(mv.uWx, [240, wx.wind, wx.humidity, 1]);
+  for (let i = 0; i < CLOUD_CYCLONES; i++) {
+    const a = st[`uCyc${i}`];
+    const b = mv[`uCyc${i}`];
+    assert.equal(a[3], b[3], 'promień cyklonu ten sam');
+    assert.ok(Math.abs(a[1] - b[1]) < 1e-12, 'szerokość cyklonu ta sama');
+    assert.ok(Math.abs(Math.hypot(b[0], b[1], b[2]) - 1) < 1e-9);
+    assert.ok(mv[`uCycS${i}`][0] > 0, 'kąt obrotu własnego');
+    assert.equal(st[`uCycS${i}`], undefined);
+  }
+  // graf chmur: klucze pogody
+  const g = baker.graph('clouds');
+  assert.ok(g.U.uWx && g.U.uCycS0 && g.U.uCycS7);
+  // wektory uniformów wypieku startują od zer (three r183, pułapka 46: wartość niezerowa przy kompilacji, która
+  // wraca do zer, zostaje na GPU — domyślne w = 1 włączało pogodę w pierwszym wypieku mapy chmur)
+  const fresh = new PlanetGenBaker(renderer).graph('clouds');
+  assert.deepEqual(fresh.U.uWx.value.toArray(), [0, 0, 0, 0]);
+  assert.deepEqual(fresh.U.uCycS3.value.toArray(), [0, 0, 0, 0]);
+  assert.deepEqual(fresh.U.uCloud.value.toArray(), [0, 0, 0, 0]);
+  // wycinki chmur: chwila pogody zamrożona na cały wypiek okna, `refresh()` piecze to samo okno od nowa
+  const fb = fakeBaker();
+  const P = new PlanetGenPatches(fb, { size: 2048, spec }, { width: 4096, height: 2048, kind: 'clouds', fade: 0 });
+  let now = 10;
+  P.weather = () => ({ time: now, ...WX_DEFAULT });
+  const dirs = viewDirs([0.8, 0.2, 0.566], 0.02);
+  for (let i = 0; i < 40 && P.active < 0; i++) { P.update(dirs, 1 / 60); now += 0.01; }
+  assert.ok(P.active >= 0);
+  assert.ok(fb.log.length > 1 && fb.log.every((l) => l.wx.time === 10), 'wszystkie pasy okna z chwili startu wypieku');
+  assert.equal(P.slots[P.active].wx.time, 10);
+  const n0 = fb.log.length;
+  const key = P.slots[P.active].win.key;
+  for (let i = 0; i < 10; i++) P.update(dirs, 1 / 60);
+  assert.equal(fb.log.length, n0, 'ten sam kadr — bez nowego wypieku');
+  P.refresh();
+  const t1 = now;
+  for (let i = 0; i < 40 && fb.log.length < n0 * 2; i++) { P.update(dirs, 1 / 60); now += 0.01; }
+  assert.equal(fb.log.length, n0 * 2, 'refresh: okno upieczone od nowa');
+  assert.ok(fb.log.slice(n0).every((l) => l.wx.time === t1));
+  assert.equal(P.slots[P.active].win.key, key, 'to samo okno');
+});
+
+test('pogoda w materiałach: kłęby bryły i cień na gruncie jadą z pasami wiatru, mapa ślizga się między przeliczeniami', () => {
+  const t = describePlanet({ type: 'terran', seed: 21 });
+  const cu = cloudVolumeUniforms(t, { clouds: new THREE.Texture() });
+  assert.ok(cu.uCvWx, 'bryła chmur: uniform pogody');
+  assert.deepEqual(cu.uCvWx.value.toArray(), [0, 0, 0, 0], 'domyślnie pogoda wyłączona');
+  const TU = nearSurfaceUniforms(t, { day: new THREE.Texture(), clouds: new THREE.Texture() }, { size: 2048 });
+  assert.ok(TU.uGnCloudVol3);
+  const vol = read('src/3d/planetGen/planetGenCloudVolume.tsl.js');
+  assert.match(vol, /function bandFrames\(x, wxv\)/);
+  assert.match(vol, /export function cloudShape\(x, P, cov, reg, opts = \{\}\)/);
+  assert.match(vol, /export function cloudRegime\(x, noise, time, bias\)/);
+  // światło raz na piksel na wierzchu chmury (ciągłym między pikselami), gęstość jako średnia z kroku marszu
+  assert.match(vol, /const xt = x\.add\(normalize\(x\)\.mul\(S0\.topUp\.mul\(thick\)\)\)/);
+  assert.match(vol, /topDone\.lessThan\(0\.5\)\.and\(d\.greaterThan\(0\.12\)\)/);
+  assert.match(vol, /if \(opts\.stepH\) \{/);
+  // demo: bryła chmur domyślnie w obu widokach
+  const demo = read('dema/planeta-zblizenie.js');
+  assert.match(demo, /volOrbit: params\.get\('bryla'\) !== '0', volTop: params\.get\('bryla'\) !== '0'/);
+  assert.match(vol, /smoothstep\(WX_SEAM, 0\.5, abs\(fr\)\)/, 'ten sam podział na pasy co w grafie chmur');
+  assert.match(vol, /export const wxGlideU/);
+  const bake = read('src/3d/planetGen/planetGenBake.tsl.js');
+  assert.match(bake, /smoothstep\(WX_SEAM, 0\.5, abs\(frB\)\)/);
+  const srf = read('src/3d/planetGen/planetGenSurfaceNear.tsl.js');
+  assert.match(srf, /wxGlideU\(latC/);
+  // chmury płaskie: okno wycinka ślizga się z wiatrem (kąt w uGc?T.z)
+  const cn = read('src/3d/planetGen/planetGenCloudsNear.tsl.js');
+  assert.match(cn, /const gc = cos\(T\.z\);/);
 });

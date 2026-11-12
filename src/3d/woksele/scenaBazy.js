@@ -14,8 +14,8 @@ import { STRONA, ND } from './budowa.js';
 export const DX_BAZY = 40;
 /** Pojemność solvera na dx: ?maxWez i ?nKom strony. Węzły z testu tests/wokseleBaza.test.mjs. */
 export const POJEMNOSC_BAZY = Object.freeze({
-  40: { maxWez: 90000, nKom: 131072 },
-  80: { maxWez: 26000, nKom: 65536 },
+  40: { maxWez: 140000, nKom: 262144 },
+  80: { maxWez: 32000, nKom: 65536 },
 });
 
 const TAU = Math.PI * 2;
@@ -24,7 +24,7 @@ const G = 400; // PIRATE_BASE_SOLID.gravity, src/game/story/pirateBaseBodies.js
 
 /** Mnożniki barwy części w obrazie, sam wygląd. */
 const TON = Object.freeze({
-  wiezowiec: [0.92, 0.96, 1.05], tech: [1.05, 1.0, 0.92], beben: [0.95, 0.92, 0.9], trzon: [0.85, 0.85, 0.88], dysk: [1.02, 1.0, 0.97],
+  wiezowiec: [0.92, 0.96, 1.05], reaktor: [0.9, 0.98, 1.06], tech: [1.05, 1.0, 0.92], trzon: [0.85, 0.85, 0.88], dysk: [1.02, 1.0, 0.97],
   pomost: [0.72, 0.72, 0.76], zbiornik: [1.0, 0.86, 0.62], magazyn: [0.82, 0.78, 0.7],
 });
 
@@ -60,17 +60,62 @@ const rura = (cx, cy, R, sc, z0, z1, plyta, kSc, kPl) => (x, y, z) => {
   return plyta && (z < z0 + plyta || z > z1 - plyta) ? kPl : -1;
 };
 
-function budujWiezowce(b, l) {
+/**
+ * Wieżowce miasta habitatu (układ: l.habitat.buildings, 2026-11-11): każdy osobną częścią, wieza() na siatce świata. Boki są równoległe do osi układu, a środek z układu leży na siatce (pirateBaseLayout, city.grid), więc ściany schodzą się z bryłą starej bazy, z której piecze się skóra.
+ * Podstawa nad wierzchem tarasu dysku (dysk powstaje po wieżowcach i nie dzieli z nimi komórek). Kotwice w dolnej warstwie: przy uderzeniu wieży puszcza je wGrze (voxBreak z flagą), inaczej resztki stałyby w powietrzu nad wyciętym sektorem dysku. Każdy wieżowiec to też osobny kawałek gry o tym samym id (pula, pęknięcie, kratery).
+ */
+function budujMiasto(b, l) {
   const dx = b.dx;
-  for (const h of l.highrises) {
+  for (const h of l.habitat.buildings) {
     const zB = k7HeightToZ(h.baseY), zD = k7HeightToZ(h.roofY);
-    const g = wieza({ dx, w: h.w, d: h.d, h: zD - zB });
+    const g = wieza({ dx, w: h.ux ? h.w : h.d, d: h.ux ? h.d : h.w, h: zD - zB });
     const c = b.nowa(h.id, TON.wiezowiec);
-    const a0 = Math.round(h.x / dx - (g.meta.nx - 1) / 2), b0 = Math.round(-h.z / dx - (g.meta.ny - 1) / 2), k0 = Math.floor(zB / dx);
+    // Dolna warstwa: pierwsza komórka ze środkiem nad wierzchem tarasu, czyli tuż nad pokładem dysku (bez pustej warstwy pod budynkiem).
+    const a0 = Math.round(h.x / dx - (g.meta.nx - 1) / 2), b0 = Math.round(-h.z / dx - (g.meta.ny - 1) / 2), k0 = Math.floor(zB / dx - 0.5) + 1;
     for (let q = 0; q < g.n; q++) b.dodaj(c, a0 + g.ijk[3 * q], b0 + g.ijk[3 * q + 1], k0 + g.ijk[3 * q + 2], g.kind[q]);
-    c.wiezowiec = { x: a0 * dx + 0.5 * (g.meta.nx - 1) * dx, y: b0 * dx + 0.5 * (g.meta.ny - 1) * dx, w: g.meta.nx * dx, d: g.meta.ny * dx, zB, zD };
-    // Podest: pomost rozszerzony do rzutu wieżowca (bez komórek zajętych przez budynek), na nim składa się góra. Bez tego gruz przelatuje ramę na wylot aż na planetoidę (pierwszy bieg: W-1 przy t = 10 ma średnio 3000 j. niżej).
-    c.podest = { x: c.wiezowiec.x, y: c.wiezowiec.y, pw: 0.5 * c.wiezowiec.w + dx, pd: 0.5 * c.wiezowiec.d + dx };
+    c.wiezowiec = { x: a0 * dx + 0.5 * (g.meta.nx - 1) * dx, y: b0 * dx + 0.5 * (g.meta.ny - 1) * dx, w: g.meta.nx * dx, d: g.meta.ny * dx, zB, zD, dzielnica: h.quadrant };
+  }
+}
+
+/**
+ * Reaktory antygrawitacyjne na pomostach (układ: l.antigravs): dzwon emitera pod pokładem (rura rozszerzana ku dołowi, dno z gardzielą), obudowa (ściany, stropy, komora rdzenia), nad nią kolumna rdzenia i pierścień pola na ramionach po przekątnych.
+ * Kotwice: dno dzwonu (dolna warstwa części). Podest: pomost rozszerzony do rzutu obudowy, na nim składa się góra. Bez niego gruz przelatuje ramę na wylot aż na planetoidę (tak było z wieżowcem W-1 w pierwszym biegu B1).
+ */
+function budujReaktory(b, l) {
+  const dx = b.dx, P = l.spec.pier;
+  const mod3 = (z) => ((Math.floor(z / dx) % 3) + 3) % 3;
+  for (const h of l.antigravs) {
+    const cx = h.x, cy = -h.z;
+    const zB = k7HeightToZ(h.baseY), zBell = k7HeightToZ(P.deckY0 - 120), zFg = k7HeightToZ(h.fgY), zRing = k7HeightToZ(h.ringY), zTop = k7HeightToZ(h.topY);
+    const wzdluzX = Math.abs(h.ux) > 0.5;
+    const hw = 0.5 * (wzdluzX ? h.w : h.d), hd = 0.5 * (wzdluzX ? h.d : h.w);
+    const sc = 2 * dx, R = Math.max(hw, hd, h.ringR + dx, h.bellR) + dx;
+    const c = b.nowa(h.id, TON.reaktor);
+    b.wypelnij(c, cx - R, cx + R, cy - R, cy + R, zB, zTop, (x, y, z) => {
+      const ax = Math.abs(x - cx), ay = Math.abs(y - cy), r = Math.sqrt(ax * ax + ay * ay);
+      if (z < zBell) {
+        const rb = h.bellR * (0.62 + 0.38 * ((zBell - z) / Math.max(1, zBell - zB)));
+        if (r > rb) return -1;
+        if (z < zB + dx) return r > 0.4 * h.bellR ? KIND.STROP : -1;
+        return r > rb - sc ? KIND.RDZEN : -1;
+      }
+      if (z < zFg) {
+        if (ax > hw || ay > hd) return -1;
+        if (ax > hw - sc || ay > hd - sc) return KIND.KOLUMNA;
+        if (r <= h.coreR && r > h.coreR - sc) return KIND.RDZEN;
+        return z < zBell + dx || z > zFg - dx || mod3(z) === 0 ? KIND.STROP : -1;
+      }
+      if (r <= 0.62 * h.coreR) return KIND.RDZEN;
+      if (Math.abs(z - zRing) <= dx) {
+        if (Math.abs(r - h.ringR) <= 0.75 * dx) return KIND.KOLUMNA;
+        // Ramię po przekątnej: schodek co najmniej dwóch komórek (≤ dx). Przy < 0,75 dx środek reaktora na siatce (AG-1) dawał łańcuch pojedynczych komórek
+        // połączonych tylko wiązaniami ukośnymi i pierścień pola (≈110 węzłów) odpadał sam w pierwszej sekundzie (pomiar 2026-11-12, --scenariusz stoi).
+        if (r < h.ringR && Math.abs(ax - ay) <= dx) return KIND.KOLUMNA;
+      }
+      return -1;
+    });
+    c.reaktor = { x: cx, y: cy, w: 2 * hw, d: 2 * hd, zB, zD: zTop };
+    c.podest = { x: cx, y: cy, pw: hw + dx, pd: hd + dx, pomost: h.pier };
   }
 }
 
@@ -117,33 +162,7 @@ function budujWieze(b, Hs, wnetrzeTyp = 0) {
   return c;
 }
 
-/** Bęben: ściana zewnętrzna, pierścień wewnętrzny, grodzie. Bez dna: to kilka tysięcy węzłów, których z góry prawie nie widać. */
-function budujBeben(b, l) {
-  const Hs = l.habitat, dx = b.dx;
-  const zF = k7HeightToZ(Hs.floorY), zRim = k7HeightToZ(Hs.rimTop);
-  const sc = Math.max(Hs.wall, 2 * dx), scW = Math.max(Hs.innerW, 2 * dx), polG = 0.5 * Math.max(Hs.spokeW, 1.42 * dx);
-  const R = Hs.drumR;
-  const c = b.nowa('H-E, S, W, N', TON.beben);
-  const blisko = (x, y, r0, r1, katy) => {
-    const r = Math.sqrt(x * x + y * y);
-    if (r < r0 || r > r1) return false;
-    for (const a of katy) {
-      const ux = Math.cos(a), uy = -Math.sin(a); // kąt bazy (x, z), a Y = −z
-      if (x * ux + y * uy > 0 && Math.abs(-x * uy + y * ux) < polG) return true;
-    }
-    return false;
-  };
-  b.wypelnij(c, -R, R, -R, R, zF, zRim, (x, y) => {
-    const r = Math.sqrt(x * x + y * y);
-    if (r > R || r < Hs.coreR) return -1;
-    if (r > R - sc) return KIND.KOLUMNA;
-    if (r <= Hs.innerR && r > Hs.innerR - scW) return KIND.KOLUMNA;
-    return blisko(x, y, Hs.innerR, R - sc, Hs.spokes) || blisko(x, y, Hs.coreR, Hs.innerR - scW, Hs.innerSpokes) ? KIND.RDZEN : -1;
-  });
-  return c;
-}
-
-/** Trzon pod bębnem: rura od dysku do podłogi bębna. zamkniety: z pokrywą i dnem (baza bez bębna: szyb stoi na pokrywie, a nie nad pustą rurą). */
+/** Trzon (cokół wieży): rura od dysku do placu pod wieżą. zamkniety: z pokrywą i dnem (podstawa wieży stoi na pokrywie, a nie nad pustą rurą). */
 function budujTrzon(b, Hs, zamkniety = false) {
   const dx = b.dx, sc = Math.max(80, 2 * dx);
   const zD = k7HeightToZ(Hs.tier2Y), zF = k7HeightToZ(Hs.floorY);
@@ -152,7 +171,7 @@ function budujTrzon(b, Hs, zamkniety = false) {
 }
 
 function budujPomosty(b, l, podesty) {
-  const Ps = l.spec.pier, Hs = l.habitat;
+  const Ps = l.spec.pier, Hs = l.habitat, dx = b.dx;
   const z0 = k7HeightToZ(Ps.deckY0), z1 = k7HeightToZ(Ps.deckY1);
   for (const p of l.piers) {
     const c = b.nowa(p.id, TON.pomost);
@@ -163,8 +182,12 @@ function budujPomosty(b, l, podesty) {
       const bz = -y, ex = x - p.ax, ez = bz - p.az;
       const s = ex * p.ux + ez * p.uz, q = Math.abs(ex * p.nx + ez * p.nz);
       if (x * x + y * y < Hs.drumR * Hs.drumR) return -1;
+      // Pokład wewnątrz obudowy reaktora to wyspa bez drogi do kotwicy (ściany obudowy są inną częścią, reaktory powstają przed pomostami). Jej etykieta
+      // 60000 podbijała limit oderwania capEtyk do 90008, a bryła odcięta kraterami była przez 375 s „połączona z kotwicami” i opadała w tłumieniu 40 j./s
+      // (wieżowce miasta w grze, raport FABLE-3 2026-11-12). Test w tests/wokseleBaza.test.mjs.
+      for (const d of podesty) if (Math.abs(x - d.x) < d.pw - 0.5 * dx && Math.abs(y - d.y) < d.pd - 0.5 * dx) return -1;
       if (s >= 0 && s <= p.len && q <= p.halfW) return KIND.STROP;
-      if (p.id === 'N-P' || p.id === 'F-P') for (const d of podesty) if (s >= 0 && s <= p.len && Math.abs(x - d.x) <= d.pw && Math.abs(y - d.y) <= d.pd) return KIND.STROP;
+      for (const d of podesty) if (d.pomost === p.id && s >= 0 && s <= p.len && Math.abs(x - d.x) <= d.pw && Math.abs(y - d.y) <= d.pd) return KIND.STROP;
       return -1;
     });
   }
@@ -237,8 +260,11 @@ function budujDysk(b, Hs, o) {
     if (r > R - szerW) return KIND.DYSK; // wieniec
     if (Math.floor(z / dx) === k0 || z > zG - dx) return KIND.DYSK; // pokłady
     if (Math.abs(r - Hs.tier1R) < 0.75 * dx || Math.abs(r - Hs.tier2R) < 0.75 * dx) return KIND.DYSK; // stopnie
-    const f = Math.atan2(y, x), dF = f - Math.round(f / krokZ) * krokZ;
-    if (r * Math.abs(Math.sin(dF)) < polZ) return KIND.DYSK;
+    // Tarasy miasta (nad płytą dysku, od 2026-11-12 wysokie): co drugie żebro promieniowe i bez żeber obwodowych, niosą je ściany stopni i pokład. Pełna kratownica w tarasach to kilkanaście tysięcy węzłów więcej.
+    const taras = z > zT0;
+    const f = Math.atan2(y, x), nrZ = Math.round(f / krokZ), dF = f - nrZ * krokZ;
+    if (r * Math.abs(Math.sin(dF)) < polZ && (!taras || nrZ % 2 === 0)) return KIND.DYSK;
+    if (taras) return -1;
     const rr = r / krokO;
     return Math.abs(rr - Math.round(rr)) * krokO < polZ ? KIND.DYSK : -1;
   });
@@ -247,7 +273,10 @@ function budujDysk(b, Hs, o) {
 }
 
 /** Części habitatu zbudowane z kół wokół jego osi: bloki przy tych kołach dociąga obraz (uKola w obraz.js). */
-const CZESCI_KOL = new Set(['H-C + H-T', 'H-E, S, W, N', 'trzon', 'dysk D-1…8']);
+const CZESCI_KOL = new Set(['H-C + H-T', 'trzon', 'dysk D-1…8']);
+
+/** Promienie kół habitatu dla obrazu (ustawKola, najwyżej 12): rogi bloków części z bitem koła trafiają w te okręgi. */
+export const kolaHabitatu = (Hs) => [Hs.neckR, Hs.coreR, Hs.headR, Hs.ringR0, Hs.ringR1, Hs.stemR, Hs.tier2R, Hs.tier1R, Hs.discR];
 
 /**
  * Składa części w scenę: pola ijk na półce, grupa „wieza” z meta.budynki i grupa „dysk”.
@@ -296,6 +325,191 @@ function zloz(b, czDysk, l) {
 }
 
 /** Sektory dysku po kącie bazy z zakrzywioną granicą i podsekcje Voronoi: odpowiednik sekcjeS5, ale D-1…8 jak w grze, nie 17 komórek. Tablice na węzeł dysku. */
+/** Części środka bazy: wieża z podstawą, trzon, dysk i wieżowce miasta. Reszta (pomosty, reaktory, zbiorniki, magazyn) to boki. */
+const czescSrodka = (nazwa) => nazwa === 'H-C + H-T' || nazwa === 'trzon' || nazwa === 'dysk D-1…8' || /^B-\d+$/.test(nazwa);
+
+/** Liny i spoiny (LINY_B1). */
+export const LINY_B1 = Object.freeze({
+  // Spoiny: między stykającymi się częściami boków (wspólna ściana komórki), najwyżej tyle na parę części, rozłożone po styku.
+  spoinNaPare: 12, spoinaRozc: 2, spoinaK: 0.3,
+  // Mosty: część boku bez styku z innym bokiem (zbiorniki, magazyn) łączy się liną przez szczelinę z najbliższym bokiem, promieniem po osiach do mostDl komórek.
+  mostNaCzesc: 6, mostDl: 10,
+  // Liny widoczne: od pomostów przy krawędzi miasta do dysku pod spodem. Dwa rzędy (r krawędzi miasta + rzad) po naPomost / 2 w poprzek pomostu, koniec przy dysku cofnięty ku osi o wglab.
+  naPomost: 10, rzad: [60, 320], wglab: 220, linaRozc: 0.6, linaK: 0.12, zwis: 1.03,
+  // Wzmocnienie wiązań węzła ciągniętego (koniec b): zaczep nie wyrywa się z części przy pierwszym szarpnięciu.
+  mocZaczepu: 10,
+});
+
+/**
+ * Liny bazy (prośba użytkownika 2026-11-12: „widzę szpary, pusta przestrzeń ciągnie w dół — trzeba dodać coś, co trzyma, jakieś druty”). Części nie mają między sobą wiązań, więc środek
+ * nie mógł pociągnąć boków przy upadku. Spoiny: krótkie, niewidoczne, między stykającymi się częściami boków (pomost–reaktor, pomost–pomost, pomost–zbiornik). Liny widoczne: od
+ * spodu pomostów przy krawędzi miasta do dysku pod nimi (krótkie skośne do tarasu, długie pionowe do wieńca). Wynik: [{ a, b, L0, rozcMax, k, widac }]: a — koniec od strony środka
+ * (solver go nie rusza), b — ciągnięty, każdy b raz. Węzły po indeksach sceny, położenie komórki: x = I·dx, y = J·dx, z = (K + 0,5)·dx.
+ */
+function planLin(sc, czesci, Hs, dx, o = LINY_B1) {
+  const pos = sc.pos, n = sc.n;
+  const czesc = new Int32Array(n).fill(-1);
+  const rCz = czesci.map((c, k) => {
+    let sx = 0, sy = 0;
+    for (let i = c.start; i < c.start + c.n; i++) { czesc[i] = k; sx += pos[3 * i]; sy += pos[3 * i + 1]; }
+    return Math.sqrt((sx / Math.max(1, c.n)) ** 2 + (sy / Math.max(1, c.n)) ** 2);
+  });
+  const bok = czesci.map((c) => !czescSrodka(c.nazwa));
+  const klucz = (I, J, K) => ((K + 2048) * 8192 + (J + 4096)) * 8192 + (I + 4096);
+  const siatka = new Map();
+  const ijk = (i) => [Math.round(pos[3 * i] / dx), Math.round(pos[3 * i + 1] / dx), Math.round(pos[3 * i + 2] / dx - 0.5)];
+  for (let i = 0; i < n; i++) { const [I, J, K] = ijk(i); siatka.set(klucz(I, J, K), i); }
+  const dl = (a, b) => Math.sqrt((pos[3 * a] - pos[3 * b]) ** 2 + (pos[3 * a + 1] - pos[3 * b + 1]) ** 2 + (pos[3 * a + 2] - pos[3 * b + 2]) ** 2);
+  const liny = [], uzyteB = new Set();
+  const dodaj = (a, b, rozcMax, k, widac, zwis = 1) => {
+    if (uzyteB.has(b) || a === b) return false;
+    uzyteB.add(b);
+    liny.push({ a, b, L0: dl(a, b) * zwis, rozcMax, k, widac });
+    return true;
+  };
+
+  // Spoiny: pary węzłów sąsiednich komórek (6 ścian) z dwóch różnych części boków.
+  const pary = new Map();
+  const SCIANY = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+  for (let i = 0; i < n; i++) {
+    const p = czesc[i];
+    if (p < 0 || !bok[p]) continue;
+    const [I, J, K] = ijk(i);
+    for (const [di, dj, dk] of SCIANY) {
+      const j = siatka.get(klucz(I + di, J + dj, K + dk));
+      if (j === undefined) continue;
+      const q = czesc[j];
+      if (q < 0 || q === p || !bok[q]) continue;
+      const kl = Math.min(p, q) * 4096 + Math.max(p, q);
+      let l = pary.get(kl);
+      if (!l) pary.set(kl, (l = []));
+      l.push([i, j]);
+    }
+  }
+  for (const l of pary.values()) {
+    const krok = Math.max(1, l.length / o.spoinNaPare);
+    for (let e = 0; e < l.length && liny.length < 100000; e += krok) {
+      const [i, j] = l[Math.floor(e)];
+      // a od strony środka: część bliżej osi habitatu ciągnie dalszą.
+      const [a, b] = rCz[czesc[i]] <= rCz[czesc[j]] ? [i, j] : [j, i];
+      dodaj(a, b, o.spoinaRozc, o.spoinaK, false);
+    }
+  }
+
+  // Liny widoczne: pomosty, które dochodzą do krawędzi miasta, do dysku pod nimi.
+  const dysk = czesci.findIndex((c) => c.nazwa === 'dysk D-1…8');
+  const najblizszyDysku = (x, y, z) => {
+    let best = -1, bd = Infinity;
+    const [I0, J0, K0] = [Math.round(x / dx), Math.round(y / dx), Math.round(z / dx - 0.5)];
+    for (let dk = -4; dk <= 4; dk++) for (let dj = -4; dj <= 4; dj++) for (let di = -4; di <= 4; di++) {
+      const j = siatka.get(klucz(I0 + di, J0 + dj, K0 + dk));
+      if (j === undefined || czesc[j] !== dysk) continue;
+      const d = (pos[3 * j] - x) ** 2 + (pos[3 * j + 1] - y) ** 2 + (pos[3 * j + 2] - z) ** 2;
+      if (d < bd) { bd = d; best = j; }
+    }
+    return best;
+  };
+  // Najwyższy węzeł dysku pod punktem (x, y): wierzch tarasu albo wieńca.
+  const wierzchDysku = (x, y) => {
+    const [I0, J0] = [Math.round(x / dx), Math.round(y / dx)];
+    let best = -1, bz = -Infinity;
+    for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) for (let K = -60; K <= 10; K++) {
+      const j = siatka.get(klucz(I0 + di, J0 + dj, K));
+      if (j === undefined || czesc[j] !== dysk) continue;
+      if (pos[3 * j + 2] > bz) { bz = pos[3 * j + 2]; best = j; }
+    }
+    return best;
+  };
+  if (dysk >= 0) czesci.forEach((c, k) => {
+    if (!bok[k]) return;
+    // Węzły spodu części przy krawędzi miasta: r w rzędzie, najniższa warstwa w kolumnie.
+    let rMin = Infinity;
+    for (let i = c.start; i < c.start + c.n; i++) rMin = Math.min(rMin, Math.hypot(pos[3 * i], pos[3 * i + 1]));
+    if (rMin > Hs.drumR + 2 * dx) return;
+    for (const dr of o.rzad) {
+      const kand = [];
+      for (let i = c.start; i < c.start + c.n; i++) {
+        const r = Math.hypot(pos[3 * i], pos[3 * i + 1]);
+        if (Math.abs(r - (Hs.drumR + dr)) > 0.6 * dx) continue;
+        const [I, J, K] = ijk(i);
+        const pod = siatka.get(klucz(I, J, K - 1));
+        if (pod !== undefined && czesc[pod] === k) continue; // nie spód
+        kand.push(i);
+      }
+      // W poprzek pomostu: po kącie wokół osi habitatu.
+      kand.sort((x, y) => Math.atan2(pos[3 * x + 1], pos[3 * x]) - Math.atan2(pos[3 * y + 1], pos[3 * y]));
+      const ile = Math.min(kand.length, Math.round(o.naPomost / o.rzad.length));
+      for (let e = 0; e < ile; e++) {
+        const b = kand[Math.round(((e + 0.5) * kand.length) / ile - 0.5)];
+        const x = pos[3 * b], y = pos[3 * b + 1], r = Math.hypot(x, y);
+        const f = (r - o.wglab) / r;
+        const w = wierzchDysku(x * f, y * f);
+        const a = w >= 0 ? w : najblizszyDysku(x * f, y * f, pos[3 * b + 2] - 400);
+        if (a >= 0) dodaj(a, b, o.linaRozc, o.linaK, true, o.zwis);
+      }
+    }
+  });
+  // Mosty: sieć lin rośnie od środka. Część boku, której nie łączy z siecią żadna spoina ani lina (zbiorniki, magazyn), dostaje liny przez szczelinę do najbliższej
+  // części, która już jest w sieci (promień po osiach siatki do mostDl komórek). Widoczne, bo inaczej szczelinę ciągnęłaby „pusta przestrzeń”. a po stronie sieci.
+  const OSIE = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
+  // Pary przez szczeliny, raz dla wszystkich boków i w obu kierunkach: promień z węzła boku po osi do pierwszego napotkanego węzła innej części boku.
+  const przezSzczeline = new Map();
+  for (let i = 0; i < n; i++) {
+    const p = czesc[i];
+    if (p < 0 || !bok[p]) continue;
+    const [I, J, K] = ijk(i);
+    for (const [di, dj, dk] of OSIE) for (let t = 2; t <= o.mostDl; t++) {
+      const j = siatka.get(klucz(I + t * di, J + t * dj, K + t * dk));
+      if (j === undefined) continue;
+      const q = czesc[j];
+      if (q !== p && bok[q]) {
+        const kl = p * 4096 + q;
+        let l = przezSzczeline.get(kl);
+        if (!l) przezSzczeline.set(kl, (l = []));
+        l.push([i, j, t]);
+      }
+      break;
+    }
+  }
+  const sasiedzi = czesci.map(() => new Set());
+  const polacz = (l) => { const p = czesc[l.a], q = czesc[l.b]; sasiedzi[p].add(q); sasiedzi[q].add(p); };
+  liny.forEach(polacz);
+  const wSieci = new Set();
+  const rozlej = () => {
+    wSieci.clear();
+    const stos = czesci.map((c, k) => k).filter((k) => !bok[k] && sasiedzi[k].size);
+    for (const k of stos) wSieci.add(k);
+    while (stos.length) for (const q of sasiedzi[stos.pop()]) if (!wSieci.has(q)) { wSieci.add(q); stos.push(q); }
+  };
+  rozlej();
+  for (let przebieg = 0; przebieg < czesci.length; przebieg++) {
+    let dodane = 0;
+    czesci.forEach((c, k) => {
+      if (!bok[k] || wSieci.has(k)) return;
+      // Najbliższa część w sieci: pary z tej części do niej i z niej do tej części (b zawsze po stronie k).
+      let kand = [];
+      for (const q of wSieci) {
+        if (!bok[q]) continue;
+        for (const [i, j, t] of przezSzczeline.get(k * 4096 + q) ?? []) kand.push([j, i, t]);
+        for (const [i, j, t] of przezSzczeline.get(q * 4096 + k) ?? []) kand.push([i, j, t]);
+      }
+      if (!kand.length) return;
+      kand.sort((x, y) => x[2] - y[2]);
+      kand = kand.filter((e) => e[2] <= kand[0][2] + 2);
+      const ile = Math.min(kand.length, o.mostNaCzesc);
+      for (let e = 0; e < ile; e++) {
+        const [a, b] = kand[Math.round(((e + 0.5) * kand.length) / ile - 0.5)];
+        if (dodaj(a, b, o.linaRozc, o.linaK, true, o.zwis)) { polacz(liny[liny.length - 1]); dodane++; }
+      }
+    });
+    if (!dodane) break;
+    rozlej();
+  }
+
+  // Widoczne pierwsze: obraz rysuje liny 0 … nWidocznych − 1 (linyObraz.js), solver liczy wszystkie.
+  return [...liny.filter((l) => l.widac), ...liny.filter((l) => !l.widac)];
+}
+
 function sektoryDysku(sc, nW, nD, o, ileSek, los) {
   const n1 = szum2(los), n2 = szum2(los), n3 = szum2(los), n4 = szum2(los);
   const seg = new Int32Array(nD), pod = new Int32Array(nD), wewnSek = new Float32Array(ileSek);
@@ -377,22 +591,16 @@ function planSekwencji(sc, cz, l, o, los) {
     const R = 0.5 * Math.sqrt(w.w * w.w + w.d * w.d) + 20;
     for (const [dt, dz] of [[0, 120], [0.12, 300]]) kr.push(krater({ f: F(tB - 0.25 + dt), nos: nosiciel(sc, c, w.x, w.y, zNad + dz), r: R, rdzen: 0.08, rS: 0.3, J: 80, rP: 320, rodz: 'wieza' }));
   };
+  // Ćwiartka H-S miasta: najpierw wieżowiec zewnętrzny i wewnętrzny na osi, potem reszta (wyłom), tak jak ostrzał z jednej strony w misji.
   const zPokladu = k7HeightToZ(l.spec.pier.deckY1);
-  salwy(cz.get('W-1'), T.w1, zPokladu);
-  salwy(cz.get('W-2'), T.w2, zPokladu);
-
-  // Wyłom w ćwiartce H-S: kula obejmuje wysokość ściany, łańcuch po łuku.
-  const beb = cz.get('H-E, S, W, N');
-  const zBS = k7HeightToZ(Hs.floorY), zBG = k7HeightToZ(Hs.rimTop), zBM = 0.5 * (zBS + zBG);
-  const ok = l.habitat.quadrants.find((q) => q.id === 'H-S');
-  const naLuku = 9;
-  for (let s = 0; s < naLuku; s++) {
-    const a = ok.a0 + ((ok.a1 - ok.a0) * (s + 0.5)) / naLuku;
-    const Rs = Hs.drumR - 0.5 * Hs.wall;
-    const t = T.wylom[0] + ((T.wylom[1] - T.wylom[0]) * (s + 0.3 * los())) / naLuku;
-    kr.push(krater({ f: F(t), nos: nosiciel(sc, beb, Rs * Math.cos(a), -Rs * Math.sin(a), zBM), r: 0.5 * (zBG - zBS) + 40, rdzen: 0.6, J: 150, rP: 300, rodz: s % 2 ? 'mala' : 'glowna' }));
-    if (s % 2 === 0) kr.push(krater({ f: F(t + 0.3), nos: nosiciel(sc, beb, Hs.innerR * Math.cos(a), -Hs.innerR * Math.sin(a), zBM), r: 0.5 * (zBG - zBS) + 20, rdzen: 0.6, J: 100, rP: 240, rodz: 'mala' }));
-  }
+  const hs = l.habitat.buildings.filter((q) => q.quadrant === 'H-S');
+  const zewn = hs.filter((q) => q.ring === 1), wewn = hs.filter((q) => q.ring === 0);
+  const pierwsze = [zewn[zewn.length >> 1], wewn[wewn.length >> 1]];
+  salwy(cz.get(pierwsze[0].id), T.w1, zPokladu);
+  salwy(cz.get(pierwsze[1].id), T.w2, zPokladu);
+  const reszta = hs.filter((q) => !pierwsze.includes(q));
+  const krokW = (T.wylom[1] - T.wylom[0]) / Math.max(1, reszta.length);
+  reszta.forEach((q, e) => salwy(cz.get(q.id), [T.wylom[0] + e * krokW, T.wylom[0] + (e + 1) * krokW + 0.4], zPokladu));
 
   // Nasada szyi: najpierw strona −y (ku wyłomowi), zawias po stronie +y trzyma, a przy uderzeniu głowy pada, razem z szybem.
   const wz = cz.get('H-C + H-T');
@@ -476,12 +684,11 @@ const OPCJE_B1 = Object.freeze({
   // Mnożnik granicy gięcia szyi i szybu (rdzeń w promieniu pierścienia). Domyślnie jak siła (8): szyja nie pęka od zginania nigdy i gnie się jak guma
   // (zgłoszenie użytkownika 2026-11-08). Demo B1R ma 1: siła zostaje, zgięta szyja pęka. Gra (wGrze) bez zmian, dopóki użytkownik nie zdecyduje.
   giecieSzyi: 8,
-  // Demo B1R (prośba użytkownika 2026-11-09: „usuń dysk, w którym gracz musiał zrobić wyłom”, „szyja trochę grubsza”): bez bębna (ćwiartki,
-  // pierścień wewnętrzny, grodzie) i promień szyi szyjaR zamiast neckR z układu (0: z układu). W grze wyłom w ćwiartce bębna to etap misji, więc gra ma bęben.
-  // Bez bębna trzon dostaje pokrywę i dno: szyb stał nad pustą rurą trzonu i wisiał w powietrzu (zgłoszenie użytkownika 2026-11-09).
-  bezBebna: false,
+  // Od 2026-11-11 habitat to miasto wieżowców wokół wieży (prośba użytkownika), dawnego bębna nie ma. bezMiasta: sama wieża na dysku. szyjaR: promień trzonu wieży zamiast neckR z układu (0: z układu).
+  // Trzon pod wieżą ma zawsze pokrywę i dno: bez nich podstawa wieży stała nad pustą rurą i wisiała w powietrzu (zgłoszenie użytkownika 2026-11-09).
+  bezMiasta: false, // true: bez wieżowców miasta (sama wieża na dysku, jak dawne demo „bez bębna”)
   szyjaR: 0,
-  szyjaWnetrze: 0, // 0 pusta rura (gra), 1 stropy jak w wieżowcu, 2 pełna (budujWieze)
+  szyjaWnetrze: 1, // 0 pusta rura, 1 stropy jak w wieżowcu (gra od 2026-11-11: duża wieża), 2 pełna (budujWieze)
   mocPodestu: 30,
   T: 30,
 });
@@ -495,18 +702,18 @@ export function scenaB1(oo = {}) {
   const dx = o.dx ?? DX_BAZY;
   // W grze (wGrze.js): bez planu krater po kraterze (kratery zleca misja) i z gruntem na poziomie skały pod bazą.
   if (o.wGrze) o.stoi = true;
-  // Skrypt zniszczeń (planSekwencji) robi wyłom w ćwiartce bębna: baza bez bębna ma tylko tryb bez skryptu.
-  if (o.bezBebna) o.stoi = true;
+  // Skrypt zniszczeń (planSekwencji) robi wyłom w ćwiartce miasta: baza bez miasta ma tylko tryb bez skryptu.
+  if (o.bezMiasta) o.stoi = true;
   const l0 = createPirateBaseLayout({ id: 'B1' });
   const l = o.szyjaR > 0 ? { ...l0, habitat: { ...l0.habitat, neckR: o.szyjaR } } : l0;
   const Hs = l.habitat;
   const b = createBudowa(dx);
   const los = prng((o.ziarno >>> 0) * 6151 + 29);
-  budujWiezowce(b, l);
+  budujReaktory(b, l);
   const podesty = b.czesci.map((c) => c.podest);
   budujWieze(b, Hs, o.szyjaWnetrze);
-  if (!o.bezBebna) budujBeben(b, l);
-  budujTrzon(b, Hs, !!o.bezBebna);
+  if (!o.bezMiasta) budujMiasto(b, l);
+  budujTrzon(b, Hs, true);
   budujPomosty(b, l, podesty);
   budujPaliwo(b, l);
   budujMagazyn(b, l);
@@ -522,10 +729,12 @@ export function scenaB1(oo = {}) {
   const dane = { nW, nD, seg, nSeg, pod, nPod, wewnSek, kotwiceWsp, o: { ...o, nSekcji: nSeg, R: czDysk.dysk.R }, u: [0, -1, 0], wOs: [1, 0, 0], pX: 0, pY: -500, prozn: false };
   const pl = o.stoi ? { kratery: [], puscKotwiceF: -1 } : planSekwencji(sc, cz, l, o, los);
   const czesci = b.czesci.map((c) => ({ nazwa: c.nazwa, n: c.n }));
+  // Liny i spoiny (planLin, LINY_B1): przy upadku środek ciągnie boki, a części boków się nie rozjeżdżają. o.liny false: bez nich (A/B).
+  const liny = o.liny === false ? [] : planLin(sc, b.czesci, Hs, dx);
   const wz = cz.get('H-C + H-T');
   let wSzyb = 0;
   for (let q = 0; q < wz.K.length; q++) if ((wz.K[q] + 0.5) * dx <= wz.zSzyb[1]) wSzyb++;
-  const w1 = cz.get('W-1').wiezowiec;
+  const w1 = o.bezMiasta ? cz.get(l.antigravs[0].id).reaktor : cz.get(l.habitat.buildings[0].id).wiezowiec;
   // AGENT: szyja to drąg: wytrzymałość liczona z ciężaru głowy kruszy ją po nacięciu i głowa spada pionowo (pierwszy bieg). W grze zawias jest jawny (engine.addJoint, pirateBaseNeck.js), a tu szyja i szyb dostają zapas, a krater dalej usuwa węzły, więc nacięcie i przecięcie działają. Głowa zostaje zwykła i rozbija się przy uderzeniu.
   const mocS = o.mocSzyi, nzH = wz.start + wz.n, rP2 = Hs.ringR0 * Hs.ringR0;
   // Rdzeń szyi jako wnętrze ziarna (klasa + 6: fala go nie łamie, gięcie do zlomWewn) tylko przy wzmocnionej szyi. Szyja bez wzmocnienia (demo B1R) pęka
@@ -534,8 +743,20 @@ export function scenaB1(oo = {}) {
   // Bez zapasu zostaje tylko zewnętrzny pierścień talerza: on rozbija się przy uderzeniu.
   const mocny = (w, i) => w.pos[3 * i] ** 2 + w.pos[3 * i + 1] ** 2 < rP2;
   const poWypieku = (w) => {
+    // Zaczep liny (koniec b): wiązania węzła × mocZaczepu i klasa wnętrza ziarna, żeby pierwsze szarpnięcie nie wyrwało go z części. Każde wiązanie raz.
+    const zrobione = new Set();
+    for (const li of liny) for (let d = 0; d < ND; d++) {
+      const ox = STRONA * li.b + d, j = w.nbr[ox];
+      if (j < 0) continue;
+      const oy = STRONA * j + (d ^ 1);
+      if (zrobione.has(Math.min(ox, oy))) continue;
+      zrobione.add(Math.min(ox, oy));
+      w.Ft[ox] *= LINY_B1.mocZaczepu; w.Ft[oy] = w.Ft[ox];
+      w.Fc[ox] *= LINY_B1.mocZaczepu; w.Fc[oy] = w.Fc[ox];
+      if (w.klasaW[ox] < 6) w.klasaW[ox] = w.klasaW[oy] = w.klasaW[ox] + 6;
+    }
     // Podest wieżowca: pomost liczy się tylko na własny ciężar, a ma przyjąć gruz. Bez tego góra przebija go i spada na planetoidę zamiast składać się na pomost.
-    for (const c of [cz.get('N-P'), cz.get('F-P')]) for (let i = c.start; i < c.start + c.n; i++) {
+    for (const c of [...new Set(podesty.map((d) => d.pomost))].map((id) => cz.get(id))) for (let i = c.start; i < c.start + c.n; i++) {
       const naPodescie = (q) => podesty.some((d) => Math.abs(w.pos[3 * q] - d.x) <= d.pw && Math.abs(w.pos[3 * q + 1] - d.y) <= d.pd);
       if (!naPodescie(i)) continue;
       for (let d = 0; d < ND; d++) {
@@ -563,6 +784,7 @@ export function scenaB1(oo = {}) {
   return {
     poWypieku,
     id: 'B1',
+    liny,
     opis: `Baza piratów, dx = ${dx}, ${sc.n} węzłów, ${b.czesci.length} części, ${pl.kratery.length} kraterów`,
     scena: sc,
     g: G,
@@ -574,7 +796,7 @@ export function scenaB1(oo = {}) {
     gpu: { zerujL: false, kratery: pl.kratery, puscKotwiceF: pl.puscKotwiceF },
     czesci,
     // Promienie kół habitatu jak ustawKola w wGrze.js: obraz kawałków dociąga do nich narożniki części z bitem koła (kawalki.js, opcje.kola).
-    kola: [Hs.neckR, Hs.coreR, Hs.headR, Hs.ringR0, Hs.innerR - Hs.innerW, Hs.innerR, Hs.ringR1, Hs.drumR - Hs.wall, Hs.drumR, Hs.tier2R, Hs.tier1R, Hs.discR],
+    kola: kolaHabitatu(Hs),
     wezlySzybu: wSzyb,
     // Pola jak plan miasta: pokaz.js bierze stąd tony części, kamerę z bliska i statBazy.
     miasto: {
@@ -584,9 +806,9 @@ export function scenaB1(oo = {}) {
       celBliska: [w1.x, w1.y, 0.5 * (w1.zB + w1.zD)],
       trafien: pl.kratery.length,
       budynkow: b.czesci.length,
-      // Skóra w demie (dema/woksele-zawalenia/skoraDema.js): wypiek starej bryły bez ćwiartek bębna, gdy woksele nie mają bębna; koła habitatu dla obrazu brył.
-      bezBebna: !!o.bezBebna,
-      kola: [Hs.neckR, Hs.coreR, Hs.headR, Hs.ringR0, Hs.innerR - Hs.innerW, Hs.innerR, Hs.ringR1, Hs.drumR - Hs.wall, Hs.drumR, Hs.tier2R, Hs.tier1R, Hs.discR],
+      // Skóra w demie (dema/woksele-zawalenia/skoraDema.js): wypiek starej bryły bez ćwiartek miasta, gdy woksele nie mają wieżowców; koła habitatu dla obrazu brył.
+      bezMiasta: !!o.bezMiasta,
+      kola: kolaHabitatu(Hs),
     },
     czasy: { indeksy: new Int32Array(0), t: new Float64Array(0), rozerwij: new Uint8Array(0), zostawZiarna: false },
   };

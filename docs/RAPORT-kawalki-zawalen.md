@@ -162,6 +162,67 @@ Strojenie po kadrach: przy pierwszej wersji cała baza świeciła płaską biel�
 
 Otwarte: uderzenie w grunt Ziemi i Marsa to błysk i kłąb pyłu bez krateru na mapie (Hidalgo ma kratery z `planetaDema.js`); smugi z góry widać słabo, bo odłamki lecą prosto od kamery (smuga to wtedy punkt); duży dysk habitatu spada w ostatniej fali kotwic, więc z góry długo wydaje się większy od reszty.
 
+### Druga iteracja Fable (2026-11-11): przewrót wieży, spalanie, taran
+
+Użytkownik poprosił o drugą iterację przeglądu na nowym modelu (Fable 5.2, sesja „Silnik fizyki 3D”). Fable pracował w Node na kopii wzorca CPU z prawdziwym wypiekiem wieży B1R (zgodność z pomiarami GPU: klin 44 / 2243 j. wobec 37 / 2034, taran 5,04 mln pędu wobec 5,0). Pełny raport: `ANALIZA-2-woksele-taran-przewrot-spalanie.md` w jego scratchpadzie.
+
+Ustalenia i co z nimi zrobione:
+
+| | Ustalenie | Stan |
+|---|---|---|
+| U1 | Błąd: węzeł zabity w `kSpal` zeruje tylko własne maski, sąsiedzi zrywali linie zginania do jego zamrożonej pozycji (12–15 % zdrowych wiązań i kop ~200 j./s przy każdym wypaleniu warstwy czoła) | naprawione: po `kSpal` idą `kCzysc` i `kCzyscS` |
+| U2 | Wieża siada przez kruchość przy karbie, nie przez ciężar: po klinie przekrój nie jest przeciążony (p90 0,86 siły spoczynkowej), wiązanie przy ostrzu pęka przed przejęciem siły przez sąsiednie. Przy szyi ×3 szyja kładzie się jak pień, a głowa odrywa się od piasty za promieniem wzmocnienia (r 480) i spada pionowo | ciągliwość jako przełącznik (`?ciagliwosc=3|8`, panel), domyślnie wyłączona |
+| U3 | Tabela mięknięcia na GPU brała klasy z parametrów solvera, nie z wypieku (nakładka działała tylko na CPU) | naprawione |
+| U4 | Fala łamiąca w bryle z kotwicami liczy prędkość bezwzględną, a szczyt przewracającej się wieży przekracza próg przy 2,5°/s | flaga solvera `falaPion` (`?falaPion=1`, panel), domyślnie wyłączona |
+| U5 | Kernel kadłuba Atlasa bez błędów (masa 1, zaokrąglenie 1e−5, 0 węzłów w kadłubie, opóźnienie odczytu bez znaczenia); moment bezwładności z prostokąta sprite'a był ~1,4× za duży | moment z obrysu kadłuba |
+| U6 | Planeta i spalanie: rzędy wielkości się zgadzają; `w.g` w spalaniu nie istniało (zawsze 400), komentarz o błędzie przybliżenia nieprawdziwy | poprawione |
+
+Pomiar GPU (bez okna, 960 × 540, sztywność 2, beton kruchy, szyja ×3, bez tłumienia; klin 10 kraterów od +y). Przesunięcie środka głowy (w bok / w dół, j.):
+
+| Wariant | 5 s | 8 s | 10 s | Co widać (arkusz `.tmp/woksele-demo/KAW/arkusz_klin_ciagliwosc.png`) |
+|---|---|---|---|---|
+| dziś | 162 / 867 | 432 / 2056 | 640 / 3625 | głowa rozpada się w locie, szyja się kładzie, reszta siada |
+| ciągliwość 8 | 251 / 102 | 1117 / 1056 | 1758 / 2988 | cała wieża kładzie się z głową, głowa kruszy się trochę przed upadkiem |
+| ciągliwość 8, fala w dół | 251 / 102 | 1176 / 989 | 1918 / 2855 | cała wieża z całą głową, głowa pęka dopiero przy uderzeniu |
+| ciągliwość 3, fala w dół | 256 / 104 | 1186 / 1073 | 1961 / 2965 | jak przy 8 |
+
+S1 (sztywność 2, kruchy) z ciągliwością 8 nie robi się plastelinowy: dalej miażdży się pod własnym ciężarem, tylko wolniej i większymi kawałkami. Po 8 s węzły na poziomach kawałków (całe / części / bryłki): dziś 2777 / 1547 / 10 618, z ciągliwością 8 6276 / 3809 / 4857 (żwiru o połowę mniej, płyta dachu leży na hałdzie). Arkusz `.tmp/woksele-demo/KAW/arkusz_s1_ciagliwosc.png`.
+
+Ziemia po poprawce U1: żywe węzły po 25 s 79 628 (przed poprawką 79 617), bryły świecą spójne, smugi plazmy jak dotąd (arkusz `.tmp/woksele-demo/SPAL/ziemia-p1/arkusz_p1.png`); kernele spalania 0,026 ms GPU. Pipeline'y synchroniczne: 0 we wszystkich siedmiu przebiegach.
+
+Gra bez zmian: 63 kernele solvera bez nowych flag bajt w bajt jak w main, wypiek bez pola `ciagliwosc` jak dotąd (test `tests/wokseleCiagliwosc.test.mjs`).
+
+Decyzja użytkownika (2026-11-11): w B1R domyślnie ciągliwość 3 i fala tylko w dół (`?ciagliwosc=1&falaPion=0` wraca do kruchego betonu). Sprawdzenie na nowych domyślnych:
+- baza bez strzałów: 0 zerwanych z 998 510 wiązań przez 6 s;
+- klin: głowa 2007 j. w bok i 2946 j. w dół po 10 s, cała wieża kładzie się z głową;
+- taran Atlasa: szyb wycięty, wieża siada w dysk (głowa 3031 j. w dół, 188 j. ku tyłowi po 10 s), pęd oddany 6,1 mln (przy kruchym betonie 5,3 mln).
+
+Pipeline'y synchroniczne: 0.
+
+### Miasto w demie i ciągliwość (2026-11-12)
+
+Zgłoszenie użytkownika po przebudowie środka bazy (miasto 24 wieżowców wokół wieży, 2026-11-11): „wieżowce na środku mają zupełnie inny feel, walą się bardzo powoli albo wcale, nie lecą na boki”. Pomiar nowym scenariuszem `woksele-baza-narzedzia.mjs --scenariusz miasto` (jeden wieżowiec, przesunięcie dachu, czyli górnych 15 % wysokości, w bok i w dół). Klin: 10 kraterów r 110 od −y w dwóch rzędach nisko, przez całą szerokość ściany. Stary układ: worktree `111e708e`, `--cel W-1`.
+
+| Klin, po 14 s | Dach w bok | Dach w dół | Co widać |
+|---|---|---|---|
+| B-16, ciągliwość 3 i fala w dół (domyślne z 11-11) | 75 | 18 | stoi, przechyla się kilka j./s |
+| B-16, ciągliwość 3, bez fali w dół | 75 | 18 | stoi (czyli winna jest ciągliwość) |
+| B-16, ciągliwość 1, fala w dół (nowe domyślne) | 1069 | 10 531 | pada od 2,5 s, przez krawędź dysku |
+| B-16, ciągliwość 1, bez fali w dół | 1353 | 10 897 | pada od 2,5 s |
+| dawny W-1, ciągliwość 3 i fala w dół | 34 | 7 | stoi |
+| dawny W-1, ciągliwość 1, bez fali w dół | 978 | 4624 | pada od 5–7 s, z pomostu |
+| B-03 (wewnętrzny pierścień), nowe domyślne | 110 | 997 | siada w 1,5–3,5 s, w bok mało: za nim stoją B-15 i B-16 |
+
+Przyczyna: ciągliwość ×3 z 11-11, nie przebudowa. Ciągliwy beton nie rozpina przekroju od ostrza klina, więc wieżowiec z klinem na jedną trzecią głębokości stoi. Tak samo dawny W-1, którego użytkownik po włączeniu ciągliwości już nie podcinał. Przy pełnym przekroju (Atlas, pięć strzałów z ciężkiego działa) ciągliwość prawie nic nie zmienia: B-03 po ciężkim dziale siada w 2,5–3,5 s przy ×1 i przy ×3, a B-16 po Atlasie przy ×1 i ×3 w 3–4 s.
+
+Nowa wieża (trzon r 240, korona r 340–560) od klina z miasta (`--scenariusz klin --klinY 600 --glowaZ 1400`) się nie przewraca. Korona przesuwa się o 52 j. w 14 s przy ciągliwości 1 i 3, z falą w dół i bez niej, ze wzmocnieniem całej wieży i bez niego: liczby są identyczne. Klin nie przeciąża trzonu (szyja ×3 i wnętrze ziarna w promieniu 340), więc ciągliwość nie ma tu nic do roboty.
+
+Zmiana w demie B1R: ciągliwość ×1 (fala w dół zostaje, wieżowcom nie przeszkadza). Przełącznik w panelu i `?ciagliwosc=3` działają jak dotąd.
+
+Przy okazji, baza bez strzałów (`--scenariusz stoi`, teraz z rozbiciem na części): reaktor AG-1 tracił w pierwszej sekundzie pierścień pola (≈110 węzłów, 670 wiązań; przy ciągliwości 3 tak samo). Środek AG-1 leży na siatce (x = −3440), więc warunek ramienia |ax − ay| < 0,75 dx dawał łańcuch pojedynczych komórek po przekątnej, połączonych tylko wiązaniami ukośnymi (8 węzłów ramion na warstwę wobec 20 w AG-2, który leży poza siatką). Ramię ≤ dx daje schodek z wiązaniami osiowymi (AG-1: 24 na warstwę, AG-2 bez zmian). Po poprawce baza stoi: 170 zerwanych wiązań z 1 475 708, wszystkie w trzonie pod wieżą (z −180…−140, żaden węzeł się nie ruszył, tylko przy ciągliwości 1). Poprawka zmienia też węzły AG-1 w grze (ta sama scena), WGSL bez zmian. Test `tests/wokseleBaza.test.mjs` („reaktory: pierścień pola…”) pada na dawnym warunku.
+
+Otwarte: gruz wieżowca miasta schodzi pod dysk. Po ciężkim dziale góra B-03 jest po 14 s średnio 3,4–4,1 km niżej, po Atlasie góra B-16 1,4–3,7 km niżej. Taras to pusta skrzynia ~600 j. z jednowarstwowym pokładem i żebrami co 40°. Dawny W-1 stał na pomoście wzmocnionym ×30, a jego gruz spadał z boków pomostu, więc było go widać na boki. Próba z kotwicami w pokładzie tarasu pod wieżowcem (rzut + 2 komórki) nic nie dała (B-03 po ciężkim dziale 4,1 km w dół). Gruz rozjeżdża się poza łatę, a statek i kratery wbijają go w dół z dużą prędkością. Opcję usunięto. Pipeline'y synchroniczne: 0 we wszystkich przebiegach.
+
 ## Jak to działa (krótko)
 
 - **Kawałki z fizyki.** Wiązania wewnątrz ziarna fizyki są sześć razy mocniejsze i się nie kruszą, więc budynek pęka głównie po granicach ziaren. Kawałek najwyższego poziomu to spójna grupa węzłów jednego ziarna: płyta stropu, odcinek słupa, płat ściany. Pękają tam, gdzie pęka fizyka.

@@ -442,6 +442,8 @@ export function createPaliwo({ solver, vMax = 4000, swiatlo = null }) {
         off.assign(t1.mul(cos(ang)).add(t2.mul(sin(ang))).mul(rad).add(n.mul(wys.add(rK))));
         const par = fv(smoothstep(OP.paraUderzenia[0], OP.paraUderzenia[1], b3.x));
         krycie.assign(sqrt(max(float(1).sub(wiekS.div(OP.zycieRozbryzgu)), 0)).mul(float(1).sub(par.mul(0.45))));
+        // Rozlana warstwa i bryzgi, nie bryły: pełne krople korony z bliska wyglądały jak białe kule na skale.
+        rK.mulAssign(OP.kroplaKorony);
       });
       const xd = v3(a.xyz.add(b1.xyz.mul(uTau)).add(off));
       const vV = v3(modelViewMatrix.mul(vec4(xd, 1)).xyz);

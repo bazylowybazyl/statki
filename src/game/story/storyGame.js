@@ -802,7 +802,7 @@ export const StoryGame = {
       defendersAlive() { return site.defenderList.filter((n) => !n.dead && n.hp > 0).length; },
       defendersKilled() { return site.defenderCount() - site.defendersAlive(); },
       buildingHpFrac() { const s = site.station; return s ? clamp01((s.hp || 0) / Math.max(1, s.maxHp || 1)) : 0; },
-      // Etapy finału habitatu (gra — pirateBaseIntegrity.habitatStages: wyłom, wieża, wieżowce); null — gra ich nie liczy
+      // Etapy finału habitatu (gra — pirateBaseIntegrity.habitatStages: wyłom, wieża, reaktory); null — gra ich nie liczy
       // (atrapa testów): habitat ginie od punktów.
       habitatStages() { return self.deps.baseStages ? self.deps.baseStages() : null; },
       buildingDestroyed() { const s = site.station; return !s || !!s._destroyed3D || s.hp <= 0; },
@@ -825,7 +825,7 @@ export const StoryGame = {
     const hp = { ...T.hp };
     if (Number(opts.dockHp) > 0) hp.habitat = { ...hp.habitat, hp: opts.dockHp, shield: Number(opts.dockShield) >= 0 ? opts.dockShield : hp.habitat.shield };
     const names = { habitat: 'Habitat piratów', fuel: 'Zbiorniki paliwa', warehouse: 'Magazyn piratów', piers: 'Pomosty bazy' };
-    for (const h of l.highrises || []) names[h.structure] = h.label.charAt(0).toUpperCase() + h.label.slice(1);
+    for (const h of l.antigravs || []) names[h.structure] = h.label.charAt(0).toUpperCase() + h.label.slice(1);
     const specs = {};
     for (const k of PIRATE_BASE_STRUCTURES) {
       // środek budowli: średnia środków pudeł jej kawałków (bez duchów)
@@ -896,6 +896,9 @@ export const StoryGame = {
     // zapłonem z dymem (storyNpcControl.launch, zegar wodowania — site.ignite przed startem).
     setEngineState(e, ENGINE_OFF);
     this.deps.sleepNpc(e);
+    // Okręt w doku stoi WYŁĄCZONY (decyzja użytkownika 2026-11-11 — czujniki tylko bierne: po warpie nie mają Atlasa
+    // w kontakcie); załogi uruchamiają reaktory na alarm (_alarm), start i budzenie włączają go od razu (zależności gry).
+    this.deps.powerNpc?.(e, false);
   },
 
   _alarm(site) {
@@ -903,6 +906,8 @@ export const StoryGame = {
     site.alarmed = true;
     site.alarmAt = this.time;
     const d = this.deps;
+    // załogi przy reaktorach: okręty z załogą ruszają z rozruchem (okręty w remoncie zostają wyłączone)
+    for (const e of site.crewList || []) if (e && !e.dead) d.powerNpc?.(e, true);
     // herszt startuje pierwszy (rufą z zatoki, potem wzdłuż zatoki — trasa z planu bazy)
     const boss = site.flagship;
     if (boss && !boss.dead) {
@@ -1003,11 +1008,11 @@ export const StoryGame = {
       });
       at(falling ? 0.05 : 1.5, () => d.baseBreak?.('H-C', { power: 2.4, speed: falling ? 170 : 60, dir: 'out' }));
       if (!falling) this._habitatImplosion(site, H, place, at);
-      H.quadrants.forEach((q, i) => {
-        const a = (q.a0 + q.a1) / 2;
-        const p = place.toGame(Math.cos(a) * H.drumR * 0.8, Math.sin(a) * H.drumR * 0.8);
-        // Przy upadku bez wybuchu: pęknięcie ćwiartki pokazują woksele, a dym tylko zakrywałby początek upadku.
-        at(0.25 + i * 0.3, () => { d.baseBreak?.(q.id, { power: 2.2, speed: 110, dir: 'out' }); if (!fallStarted) d.reactorBlow?.({ x: p.x, y: p.y, size: 380 }); });
+      // wieżowce miasta pękają po kolei; wybuch co szósty (po jednym na dzielnicę). Przy upadku bez wybuchu: pęknięcie
+      // pokazują woksele, a dym tylko zakrywałby początek upadku.
+      (H.buildings || []).forEach((b, i) => {
+        const p = place.toGame(b.x, b.z);
+        at(0.25 + i * 0.05, () => { d.baseBreak?.(b.id, { power: 2.2, speed: 110, dir: 'out' }); if (!fallStarted && i % 6 === 0) d.reactorBlow?.({ x: p.x, y: p.y, size: 380 }); });
       });
       // winda kosmiczna spod dysku mieszkalnego puszcza: lina i głowica spadają na planetoidę, osada wybucha po kolei
       // (scenariusz — src/3d/portBuildings/pirateRockSite3D.js; prośba użytkownika 2026-10-15)
@@ -1433,6 +1438,11 @@ export const StoryGame = {
         fuelChain: (site, start = 'P') => self._fuelChain(site, start),
         // Budowla bazy padła (magazyn, pomosty) — kawałki, które jeszcze stoją, pękają.
         collapse: (site, key) => self._structureCollapse(site, key)
+      },
+
+      // Czujniki gracza (2026-11-11): czujka na PPM użyta (trzymana dłużej niż chwilę) — podpowiedzi samouczka.
+      sensors: {
+        czujkaUsed: () => !!d.czujkaUsed?.()
       },
 
       // Fregata zwiadu w ładowni Atlasa (src/game/scoutBay.js — window.ScoutBay w grze; bez niej wszystko „nie ma”).

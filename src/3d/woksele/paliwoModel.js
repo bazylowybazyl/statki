@@ -42,6 +42,7 @@ export const PALIWO = Object.freeze({
   poslizg: 0.55, // ułamek prędkości stycznej, który zostaje
   vKorony: 0.18, // korona: krople rozchodzą się po powierzchni z tym ułamkiem prędkości uderzenia
   koronaMax: 420, // [j.] najdalej tyle od miejsca uderzenia
+  kroplaKorony: 0.5, // kropla korony mniejsza o tyle (rozlana warstwa i bryzgi)
   paraUderzenia: [800, 3000], // [j./s] od tej prędkości uderzenia coraz więcej płynu paruje w błysku
   paraRozbryzgu: 0.35, // ułamek porcji, które przy rozbryzgu puszczają kłąb pary (losowej wielkości, z rozrzutem)
 });

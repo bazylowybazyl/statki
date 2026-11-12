@@ -127,6 +127,47 @@ export function piecePinCount(piece) {
 
 const pieceOf = (site, id) => site?.pieces?.find((p) => p.id === id) || null;
 
+// Wieżowce w pasie upadku wieży: kąt środka wieżowca od kierunku upadku najwyżej tyle [rad] (trzon r 240 i korona r 560
+// kładą się na pasie ~±570 j. przy wewnętrznym pierścieniu i ~±830 j. przy zewnętrznym).
+export const TOWER_FALL_HALF_ANGLE = 0.62;
+const inFallBand = (b, a) => Math.abs(Math.atan2(Math.sin(b.a - a), Math.cos(b.a - a))) <= TOWER_FALL_HALF_ANGLE;
+
+/**
+ * Wieża pada na STOJĄCE wieżowce (prośba użytkownika 2026-11-11: „gracz przestrzeli wieżowce z jakiejś strony i walnie
+ * w wieżę — wieża upadnie na wieżowce i przebije dolną warstwę”): znak kierunku upadku (hx, hz — kierunek w układzie
+ * bazy). −1 = odwróć: w pasie upadku po tej stronie stoi mniej wieżowców niż po przeciwnej (wyłom); inaczej 1 (kierunek
+ * z taranu albo strzałów zostaje — także przy równej liczbie). isDown(id) → wieżowiec zniszczony.
+ */
+export function towerFallSign(layout, hx, hz, isDown) {
+  const list = layout?.habitat?.buildings;
+  if (!list || typeof isDown !== 'function') return 1;
+  const a = Math.atan2(hz, hx);
+  let here = 0, opp = 0;
+  for (const b of list) {
+    if (isDown(b.id)) continue;
+    if (inFallBand(b, a)) here++;
+    else if (inFallBand(b, a + Math.PI)) opp++;
+  }
+  return here < opp ? -1 : 1;
+}
+
+/**
+ * Co wieża miażdży przy uderzeniu: wieżowce w pasie upadku (od wewnętrznego pierścienia) i sektory dysku mieszkalnego
+ * pod torem wieży (sektor pod kierunkiem upadku i sąsiad od strony, na którą kierunek się odchyla). dir — { x, z }
+ * kierunek upadku w układzie bazy. Zwraca { buildings: ['B-nn', …], sectors: ['D-k', …] }.
+ */
+export function towerCrushChunks(layout, dir) {
+  const H = layout.habitat;
+  const a = Math.atan2(dir.z, dir.x);
+  const n = H.discSectors;
+  const step = (Math.PI * 2) / n;
+  const k = Math.round(a / step);
+  const side = a - k * step >= 0 ? 1 : -1;
+  const id = (i) => `D-${((i % n) + n) % n + 1}`;
+  const buildings = H.buildings.filter((b) => inFallBand(b, a)).sort((p, q) => p.ring - q.ring || p.index - q.index).map((b) => b.id);
+  return { buildings, sectors: [id(k), id(k + side)] };
+}
+
 // Najniższa wysokość żywych węzłów ciała 3D (świat silnika) — nasada wieży.
 function bodyBottomZ(body) {
   const s = body.nodeStore, q = body.quat;
@@ -145,7 +186,8 @@ function bodyBottomZ(body) {
  * Zerwanie szyi: kotwice wieży puszczają, przegub w nasadzie, przechył startowy ku stronie upadku. Wołane przez
  * stepNeck albo wprost (dev, próg punktów). dirX, dirY — kierunek taranu w grze (wieża pada przeciwnie), speed —
  * prędkość taranującego. ctx: { worldBodies, engine (silnik belek — addJoint), layout, habitat: { x, y } (środek
- * w grze), simTime, onSnap(st) }. Zwraca true = zerwana.
+ * w grze), simTime, onSnap(st), pickFall(fx, fy) → { x, y } | null — klej gry może odwrócić kierunek upadku (wieża
+ * pada na stojące wieżowce — towerFallSign) }. Zwraca true = zerwana.
  */
 export function snapNeck(st, site, ctx, dirX, dirY, speed) {
   if (!st || st.phase !== 'attached' || !site) return false;
@@ -161,6 +203,11 @@ export function snapNeck(st, site, ctx, dirX, dirY, speed) {
   st.dirX = ux; st.dirY = uy; st.speed = v;
   // podcięta u dołu wieża przewraca się ku stronie, z której przyszedł taran
   st.fallX = -ux; st.fallY = -uy;
+  const pick = typeof ctx.pickFall === 'function' ? ctx.pickFall(st.fallX, st.fallY) : null;
+  if (pick && Number.isFinite(pick.x) && Number.isFinite(pick.y) && (pick.x !== 0 || pick.y !== 0)) {
+    const pl = Math.sqrt(pick.x * pick.x + pick.y * pick.y);
+    st.fallX = pick.x / pl; st.fallY = pick.y / pl;
+  }
   const wrecks = wb.detachPiece(head, {});
   if (!wrecks.length) return false;
   let tower = wrecks[0];

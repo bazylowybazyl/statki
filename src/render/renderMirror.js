@@ -59,6 +59,9 @@ export class MirrorEntity {
     this.thrusterInput = { main: 0, leftSide: 0, rightSide: 0, torque: 0 };
     this.input = { main: 0, thrustY: 0 };
     this.engineIgn = null;
+    // stan zasilania (src/game/shipPower.js — { state, t } albo null = PRACA), migotanie, reflektor, alarm, światło bojowe
+    this.shipPower = null;
+    this.__powerFlick = 0; this.__spotAng = undefined; this.__alarmCode = 0; this.__battleLights = false;
     // tarcza, maskowanie (stan gry)
     this.shield = null;
     this.cloak = null;
@@ -271,6 +274,16 @@ export function applyEntityPage(rm, m, v, s) {
     m.engineIgn.t = und(f64[b + EF.IGN_T]);
     m.engineIgn.hot = (flags & ENT_FLAG.IGN_HOT) !== 0;
   } else m.engineIgn = null;
+  const pws = i32[bi + EI.PWR_STATE];
+  if (pws >= 0) {
+    if (!m.shipPower) m.shipPower = { state: 0, t: 0, serial: 0 };
+    m.shipPower.state = pws;
+    m.shipPower.t = und(f64[b + EF.PWR_T]) || 0;
+  } else m.shipPower = null;
+  m.__powerFlick = f64[b + EF.PWR_FLICK] || 0;
+  m.__spotAng = und(f64[b + EF.SPOT_ANG]);
+  m.__alarmCode = i32[bi + EI.ALARM] | 0;
+  m.__battleLights = (flags2 & ENT_FLAG2.BATTLE_LIGHTS) !== 0;
   // tarcza
   if (flags & ENT_FLAG.HAS_SHIELD) {
     if (!m.shield) m.shield = { max: 0, val: 0, state: undefined, activationProgress: 0, hardness: undefined, show: undefined, forceOff: false, impacts: [], impactId: 0, _impPool: [] };
@@ -509,6 +522,11 @@ export function applyDescriptor(m, desc, resourceOf, bridgeBackends = null, brid
 function applyCores(rm, v) {
   const out = rm.cores;
   out.length = 0;
+  // Rdzenie na lustrze gospodarza (`reactorCores` — jak w grze; zasilanie z siatki belek, src/game/hullPower.js):
+  // listy gospodarzy z poprzedniej strony od zera.
+  const prevHosts = rm._coreHosts || (rm._coreHosts = []);
+  for (let i = 0; i < prevHosts.length; i++) if (prevHosts[i].reactorCores) prevHosts[i].reactorCores.length = 0;
+  prevHosts.length = 0;
   const n = v.head[HEAD.N_CORES] | 0;
   const f64 = v.coreF64, i32 = v.coreI32, U = v.coreU8, dict = rm.dict;
   for (let i = 0; i < n; i++) {
@@ -531,6 +549,11 @@ function applyCores(rm, v) {
     const hs = i32[bi + CORE.I32.HOST_SLOT];
     const hm = hs >= 0 ? rm.entities[hs] : null;
     c.host = hm && hm.gen === (i32[bi + CORE.I32.HOST_GEN] >>> 0) ? hm : null;
+    if (c.host) {
+      if (!c.host.reactorCores) c.host.reactorCores = [];
+      if (c.host.reactorCores.length === 0) prevHosts.push(c.host);
+      c.host.reactorCores.push(c);
+    }
     c.state = dict.value(i32[bi + CORE.I32.STATE]);
     const inv = dict.value(i32[bi + CORE.I32.INVALID]);
     c.invalid = inv === undefined ? null : inv;

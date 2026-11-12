@@ -8,6 +8,26 @@ const TAU = Math.PI * 2;
 const KUBELEK = 160;
 const F = (t) => Math.round(60 * t);
 const krater = (o) => ({ rdzen: 0.4, rS: 1, tau: 0.03, dz: 0, usunStojace: true, ...o });
+/** Obrót startowy przewracanego wieżowca miasta [rad/s] (przewrot): 0,3 jak wieża przy zerwaniu szyi (WIEZA_OM w wGrze.js), 0,5 kładzie go szybciej. */
+export const PRZEWROT_OM = 0.3;
+/** Upadek bazy (HP 0, voxFall, w demie U): kotwice puszczają CAŁE części falą od osi habitatu, start [s] i prędkość fali [j./s] (czesciUpadku). */
+export const UPADEK_FALA = Object.freeze({ start: 3, v: 1500 });
+/**
+ * Boki ciągnięte przez środek przy upadku (prośba użytkownika 2026-11-12: „środkowy habitat jako najcięższy ma widocznie pociągnąć za sobą lewą i prawą stronę,
+ * zwinąć je trochę do środka, a one mają polecieć w dół za centrum”). Fala puszcza środek pierwszy, a boki kilka sekund później, czyli boki trzyma jeszcze
+ * gasnąca antygrawitacja, a środek już spada. Części nie mają między sobą wiązań, więc ciągnięcie daje prędkość startowa części spoza miasta: obrót om
+ * [rad/s] wokół osi poziomej na skraju bazy (R_dal) na wysokości zOsi [j.], wspólnej dla wszystkich części, więc reaktor jedzie razem z pomostem pod nim.
+ * Wewnętrzny koniec idzie w dół szybciej niż zewnętrzny (om · (R_dal − r)), cała część jedzie ku osi habitatu (om · (z − zOsi)) i przechyla się w „V”.
+ * Swobodny spadek sam niczego nie ciągnie (ciężkie i lekkie spada tak samo): pociągnięcie bierze się z tego, że boki puszczają później.
+ */
+export const UPADEK_ZWIN = Object.freeze({ om: 0.06, zOsi: -2500 });
+/**
+ * Boki przy upadku z linami (scenaBazy.js, planLin; prośba użytkownika 2026-11-12: „pusta przestrzeń ciągnie w dół — trzeba dodać coś, co trzyma, jakieś druty”).
+ * Liny od pomostów do dysku i spoiny między częściami boków ciągną boki naprawdę, więc boki puszczają kolejno w oknie [po, po + rozrzut] s od startu fali (bliżej osi
+ * wcześniej), a nie falą 1500 j./s: część trzymana kotwicą jeszcze kilka sekund rozciągnęłaby linę do zerwania. Sąsiednie części dzieli 0,2–0,6 s, a środek w tym czasie
+ * ściąga łańcuch po kolei: boki składają się w „V” ku osi i lecą za środkiem (pomiar GPU 2026-11-12, demo B1R, U). Obrót startowy (UPADEK_ZWIN) przy linach wyłączony.
+ */
+export const UPADEK_BOKI_LINY = Object.freeze({ po: 0.4, rozrzut: 1.6 });
 
 /** w: { n, pos } wypieku, l: createPirateBaseLayout, dx: bok komórki, ziarno: los miejsc, tylko wygląd. */
 export function createGrupyGry({ w, l, dx, ziarno = 77 }) {
@@ -44,40 +64,107 @@ export function createGrupyGry({ w, l, dx, ziarno = 77 }) {
     if (nos >= 0) lista.push(krater({ f: F(t), nos, ...o }));
   };
 
-  function wiezowiec(id) {
-    const h = l.highrises.find((q) => q.id === id);
-    const lista = [];
-    if (!h) return lista;
+  /**
+   * Budynek o rzucie wx × wy (osie węzłów) ze środkiem (cx, cy): salwy po obwodzie tuż nad płaszczyzną gry, na końcu przekrój przez oś (bez niego trzon stoi na rdzeniu, jak kula wieży w S5). t0: opóźnienie, serie: ile salw.
+   * szybko (taran): statek właśnie przeciął budynek w płaszczyźnie gry, więc przekrój idzie od razu i na wysokości kadłuba, a salwy w 0,3 s. Zwykłe 2,4 s nadgryzania zostawiało dach w powietrzu długo po przelocie statku (uwaga użytkownika 2026-11-12).
+   */
+  function budynek(lista, cx, cy, wx, wy, t0, serie, naSerie, szybko = false) {
     const zNad = k7HeightToZ(l.spec.pier.deckY1);
-    const cx = h.x, cy = -h.z;
-    for (let s = 0; s < 6; s++) {
-      const t = (2.2 * s) / 6;
-      for (let q = 0; q < 3; q++) {
+    const tSalw = szybko ? 0.3 : 2.2, tCiecia = szybko ? 0.05 : 2.4;
+    for (let s = 0; s < serie; s++) {
+      const t = t0 + (tSalw * s) / serie;
+      for (let q = 0; q < naSerie; q++) {
         const a = TAU * los();
-        const ax = Math.cos(a), ay = Math.sin(a), sk = 0.5 / Math.max(Math.abs(ax) / h.w, Math.abs(ay) / h.d);
-        dodaj(lista, t + 0.22 * los(), cx + ax * sk, cy + ay * sk, zNad + 100 + 160 * los(), { r: rMin, J: 120, rP: 170, rodz: q === 0 ? 'glowna' : 'mala' });
+        const ax = Math.cos(a), ay = Math.sin(a), sk = 0.5 / Math.max(Math.abs(ax) / wx, Math.abs(ay) / wy);
+        dodaj(lista, t + (szybko ? 0.05 : 0.22) * los(), cx + ax * sk, cy + ay * sk, zNad + 100 + 160 * los(), { r: rMin, J: 120, rP: 170, rodz: q === 0 ? 'glowna' : 'mala' });
       }
     }
-    // Na końcu przekrój przez oś, jak kula wieży w S5: bez tego trzon stoi na rdzeniu.
-    const R = 0.5 * Math.sqrt(h.w * h.w + h.d * h.d) + 20;
-    for (const [dt, dz] of [[0, 120], [0.12, 300]]) dodaj(lista, 2.4 + dt, cx, cy, zNad + dz, { r: R, rdzen: 0.08, rS: 0.3, J: 80, rP: 320, rodz: 'wieza' });
+    const R = 0.5 * Math.sqrt(wx * wx + wy * wy) + 20;
+    for (const [dt, dz] of (szybko ? [[0, 20], [0.08, 180]] : [[0, 120], [0.12, 300]])) dodaj(lista, t0 + tCiecia + dt, cx, cy, zNad + dz, { r: R, rdzen: 0.08, rS: 0.3, J: 80, rP: 320, rodz: 'wieza' });
     return lista;
   }
 
-  function cwiartka(id) {
-    const q = Hs.quadrants.find((e) => e.id === id);
-    const lista = [];
-    if (!q) return lista;
-    const zS = k7HeightToZ(Hs.floorY), zG = k7HeightToZ(Hs.rimTop), zM = 0.5 * (zS + zG);
-    const naLuku = 9;
-    for (let s = 0; s < naLuku; s++) {
-      const a = q.a0 + ((q.a1 - q.a0) * (s + 0.5)) / naLuku;
-      const Rs = Hs.drumR - 0.5 * Hs.wall;
-      const t = (2.2 * (s + 0.3 * los())) / naLuku;
-      dodaj(lista, t, Rs * Math.cos(a), -Rs * Math.sin(a), zM, { r: 0.5 * (zG - zS) + 40, rdzen: 0.6, J: 150, rP: 300, rodz: s % 2 ? 'mala' : 'glowna' });
-      if (s % 2 === 0) dodaj(lista, t + 0.3, Hs.innerR * Math.cos(a), -Hs.innerR * Math.sin(a), zM, { r: 0.5 * (zG - zS) + 20, rdzen: 0.6, J: 100, rP: 240, rodz: 'mala' });
+  /** Reaktor antygrawitacyjny na pomoście (budowla martwa): obudowa pęka jak dawny wieżowiec, kolumna z pierścieniem pola spada na pomost. */
+  function reaktor(id) {
+    const h = (l.antigravs || []).find((q) => q.id === id);
+    if (!h) return [];
+    const wzdluzX = Math.abs(h.ux) > 0.5;
+    return budynek([], h.x, -h.z, wzdluzX ? h.w : h.d, wzdluzX ? h.d : h.w, 0, 6, 3);
+  }
+
+  /**
+   * Wieżowiec miasta pęka (pula do zera, taran, rozpad): same krótkie salwy po obwodzie tuż nad płaszczyzną gry (ozdoba: błysk i odłamki tam, gdzie strzelał gracz).
+   * Upada przez przewrot() (wGrze, voxBreak), nie przez kule przekroju: dawny przekrój był symetryczny (budynek siadał pionowo między sąsiadami), liczony od
+   * pokładu pomostu (kikut 30–50 % wysokości nad tarasem), zależał od żywego nosiciela i żarzył naraz 13–17 pięter (raport FABLE-3 2026-11-12). Kawałek gry =
+   * jeden wieżowiec = jedna część wokseli o tym samym id.
+   */
+  function wiezowiec(id, szybko = false) {
+    const h = (Hs.buildings || []).find((q) => q.id === id);
+    if (!h) return [];
+    const wx = h.ux ? h.w : h.d, wy = h.ux ? h.d : h.w;
+    const lista = [], zNad = k7HeightToZ(l.spec.pier.deckY1), serie = szybko ? 2 : 3, tSalw = szybko ? 0.3 : 0.5;
+    for (let s = 0; s < serie; s++) {
+      for (let q = 0; q < 3; q++) {
+        const a = TAU * los();
+        const ax = Math.cos(a), ay = Math.sin(a), sk = 0.5 / Math.max(Math.abs(ax) / wx, Math.abs(ay) / wy);
+        dodaj(lista, (tSalw * s) / serie + 0.05 * los(), h.x + ax * sk, -h.z + ay * sk, zNad + 100 + 160 * los(), { r: rMin, J: 120, rP: 170, rodz: q === 0 ? 'glowna' : 'mala' });
+      }
     }
     return lista;
+  }
+
+  /**
+   * Przewrót wieżowca miasta (raport FABLE-3 § 4.3, 2026-11-12): rekord dla solver.puscCzesc (bez od i n — dokłada wGrze z tabeli części). Cięcie płaszczyzną
+   * dwie warstwy nad podstawą (zMin), obrót om ku stronie upadku wokół krawędzi rzutu po tej stronie (piv). Puszczona część dostaje etykietę oderwania od razu,
+   * więc nie wisi w tłumieniu „stoi albo pęka”. f: kierunek upadku w układzie węzłów (jednostkowy), om w rad/s. Pomiar w Node: B-13 na zewnątrz 8° / 24° / 49°
+   * po 0,5 / 1,5 / 2,5 s i przelatuje nad krawędzią dysku, B-01 kładzie się na sąsiada i o niego rozbija. Null: to nie wieżowiec miasta.
+   */
+  function przewrot(id, f, om = PRZEWROT_OM) {
+    const h = (Hs.buildings || []).find((q) => q.id === id);
+    if (!h) return null;
+    const wx = h.ux ? h.w : h.d, wy = h.ux ? h.d : h.w;
+    const zMin = k7HeightToZ(h.baseY) + 2 * dx;
+    const sk = 0.5 / Math.max(Math.abs(f.x) / wx, Math.abs(f.y) / wy, 1e-9);
+    return { zMin, piv: [h.x + f.x * sk, -h.z + f.y * sk, zMin], om: [-f.y * om, f.x * om, 0] };
+  }
+
+  /**
+   * Plan upadku bazy: części z wypieku (budynki: start, n, nazwa) z czasem puszczenia t (fala od osi habitatu, środek części) i dla części spoza miasta
+   * (pomosty, reaktory, zbiorniki, magazyn) prędkością startową piv, om dla solver.puscCzesc (UPADEK_ZWIN). Posortowane po t. Wspólne dla gry (wGrze) i dema (U).
+   */
+  function czesciUpadku(budynki, { start = UPADEK_FALA.start, v = UPADEK_FALA.v, zwin = UPADEK_ZWIN, zLinami = false } = {}) {
+    const p = w.pos;
+    let rDal2 = 0;
+    const lista = (budynki || []).map((c) => {
+      let sx = 0, sy = 0;
+      for (let i = c.start; i < c.start + c.n; i++) {
+        const x = p[3 * i], y = p[3 * i + 1];
+        sx += x; sy += y;
+        if (x * x + y * y > rDal2) rDal2 = x * x + y * y;
+      }
+      const n = Math.max(1, c.n), x = sx / n, y = sy / n;
+      return { od: c.start, n: c.n, nazwa: c.nazwa, t: start + Math.sqrt(x * x + y * y) / v, x, y };
+    });
+    const rDal = Math.sqrt(rDal2);
+    for (const c of lista) {
+      const r = Math.sqrt(c.x * c.x + c.y * c.y);
+      if (zLinami && r > Hs.drumR) c.t = start + UPADEK_BOKI_LINY.po + (UPADEK_BOKI_LINY.rozrzut * (r - Hs.drumR)) / Math.max(1, rDal - Hs.drumR);
+      if (!zLinami && zwin?.om > 0 && r > Hs.drumR) {
+        const ux = c.x / r, uy = c.y / r;
+        c.piv = [rDal * ux, rDal * uy, zwin.zOsi];
+        c.om = [zwin.om * uy, -zwin.om * ux, 0];
+      }
+      delete c.x; delete c.y;
+    }
+    return lista.sort((a, b) => a.t - b.t);
+  }
+
+  /** Kierunek upadku wieżowca bez danych z gry: na zewnątrz od osi habitatu (układ węzłów). */
+  function naZewnatrz(id) {
+    const h = (Hs.buildings || []).find((q) => q.id === id);
+    if (!h) return { x: 0, y: -1 };
+    const r = Math.sqrt(h.x * h.x + h.z * h.z) || 1;
+    return { x: h.x / r, y: -h.z / r };
   }
 
   const szyjaZ = k7HeightToZ(Hs.coreTop) + 2 * dx + 130;
@@ -139,12 +226,16 @@ export function createGrupyGry({ w, l, dx, ziarno = 77 }) {
     return lista;
   }
 
-  /** Kratery na pęknięcie kawałka gry o tym id. Pusta: kawałek bez obrazu w wokselach. */
-  function kawalek(id) {
+  /**
+   * Kratery na pęknięcie kawałka gry o tym id. Pusta: kawałek bez obrazu w wokselach. tryb (drugi argument voxBreak): 0 zwykłe pęknięcie (ostrzał, rozpad),
+   * 1 zgniot (wieża położyła się na wieżowcu: bez kraterów, wieżowiec traci kotwice w wGrze i rozbija go sama wieża), 2 taran (statek przeciął wieżowiec: przekrój od razu).
+   */
+  function kawalek(id, tryb = 0) {
     const c = l.chunkById?.get(id);
     if (!c) return [];
-    if (c.kind === 'highrise') return wiezowiec(id);
-    if (c.kind === 'drum') return cwiartka(id);
+    const t = Number(tryb) | 0;
+    if (c.kind === 'antigrav') return reaktor(id);
+    if (c.kind === 'highrise') return t === 1 ? [] : wiezowiec(id, t === 2);
     // Szyb i głowę prowadzi szyja (zdarzenie voxNeck, a bez niego voxFall): szyja tnie szyb dopiero po przechyle. Cięcie szybu przy pęknięciu H-C wyrzucało płytę pod wieżą, rura szyi wysuwała się w szyb i wieża spadała pionowo.
     if (c.kind === 'core' || c.kind === 'tech') return [];
     if (c.kind === 'disc') {
@@ -166,5 +257,8 @@ export function createGrupyGry({ w, l, dx, ziarno = 77 }) {
     return { lista };
   }
 
-  return { szukaj, kawalek, szyja, kikut, upadek, szyjaZ, szyjaR: Hs.neckR };
+  /** Nazwy części wokseli, które przy zgniocie kawałka tracą kotwice: wieżowiec miasta (część o tym samym id). Inne kawałki: nic. */
+  const czesciZgniotu = (id) => (l.chunkById?.get(id)?.kind === 'highrise' ? [id] : []);
+
+  return { szukaj, kawalek, czesciZgniotu, przewrot, naZewnatrz, czesciUpadku, szyja, kikut, upadek, szyjaZ, szyjaR: Hs.neckR };
 }
