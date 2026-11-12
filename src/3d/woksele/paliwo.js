@@ -590,17 +590,18 @@ export function createPaliwo({ solver, vMax = 4000, swiatlo = null }) {
     for (const c of budynki) {
       if (!czyZbiornik(c.nazwa) || zbiorniki.length >= ZB_MAX) continue;
       if (baza + c.n > CAP_WEZ_ZB) { console.warn('[paliwo] za dużo węzłów zbiorników', c.nazwa); break; }
-      let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+      let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, z0 = Infinity, z1 = -Infinity;
       for (let i = c.start; i < c.start + c.n; i++) {
         zbW[baza + i - c.start] = (w.maska[i] & MASKA_SPOCZ) >>> 0;
         x0 = Math.min(x0, w.pos[3 * i]); x1 = Math.max(x1, w.pos[3 * i]);
+        y0 = Math.min(y0, w.pos[3 * i + 1]); y1 = Math.max(y1, w.pos[3 * i + 1]);
         z0 = Math.min(z0, w.pos[3 * i + 2]); z1 = Math.max(z1, w.pos[3 * i + 2]);
       }
       const zb = { r: 0.5 * (x1 - x0 + w.dx), z0: z0 - 0.5 * w.dx, z1: z1 + 0.5 * w.dx };
       const k = zbiorniki.length;
       const ileP = Math.min(PROBKI, c.n);
       for (let q = 0; q < ileP; q++) prob[k * PROBKI + q] = c.start + Math.floor(((q + 0.5) * c.n) / ileP);
-      const z = { nazwa: c.nazwa, od: c.start, n: c.n, baza, budzet: budzetPorcji(zb, w.dx), wl: true, zapalony: false, ileP };
+      const z = { nazwa: c.nazwa, od: c.start, n: c.n, baza, budzet: budzetPorcji(zb, w.dx), wl: true, zapalony: false, ileP, x0, x1, y0, y1 };
       zbiorniki.push(z);
       baza += c.n;
     }
@@ -630,6 +631,11 @@ export function createPaliwo({ solver, vMax = 4000, swiatlo = null }) {
     return zbiorniki[k].wl;
   }
   function wlaczWszystkie(wl = true) { for (const z of zbiorniki) wlacz(z.nazwa, wl); }
+  /** Punkt (x, y) układu węzłów nad zbiornikiem (rzut obrysu z wczytania, z zapasem): gra pokazuje płyn przed HP 0 dopiero od trafienia zbiornika. */
+  function trafia(x, y, zapas = 0) {
+    for (const z of zbiorniki) if (x >= z.x0 - zapas && x <= z.x1 + zapas && y >= z.y0 - zapas && y <= z.y1 + zapas) return true;
+    return false;
+  }
   /** Zbiornik w ogniu (gra: reakcja łańcuchowa albo pęknięcie pod ostrzałem gracza przed HP 0): płynu z niego nie ma, to osobna ścieżka ognia. Do wczytania sceny. */
   function zapal(nazwa) {
     const k = zbiorniki.findIndex((z) => z.nazwa === nazwa);
@@ -670,7 +676,7 @@ export function createPaliwo({ solver, vMax = 4000, swiatlo = null }) {
   }
 
   return {
-    wczytaj, wlacz, wlaczWszystkie, zapal, krok, klatka, polacz, rozgrzej,
+    wczytaj, wlacz, wlaczWszystkie, zapal, trafia, krok, klatka, polacz, rozgrzej,
     get zbiorniki() { return zbiorniki.map((z) => ({ ...z })); },
     get ileWezlowZbiornikow() { return ileWezZb; },
     kernele: { kZbiornik, kKrawedz, kKrople, kZeruj },

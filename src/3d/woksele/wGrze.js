@@ -78,7 +78,7 @@ export function createWokseleGry({ Core3D }) {
     px: 0, py: 0, os: 0, cOs: 1, sOs: 0, krok: 0, akum: 0, przepadlo: 0, klatek: 0, klatekZn: 0, trafien: 0, kraterow: 0, kadr: true, obrazWKadrze: false,
     srodekX: 0, srodekY: 0, zasieg: 0, skoraCzeka: null, cullingWypieku: null, szyjaCieta: false, upadekT: -1, zgaszony: false,
     puscCzesci: [], skalaOk: false, skalaC: [0, 0, 0], skalaR: 0, odczytT: 0, czytam: false, uderzen: 0, krateryN: 0, kubX0: 0, kubY0: 0, glebRuin: 0, zegarKrok: 0, wysX0: 0, wysY0: 0,
-    slonceLok: new THREE.Vector3(0.55, -0.45, 0.7), // hak paliwa: kierunek do słońca w układzie węzłów
+    slonceLok: new THREE.Vector3(0.55, -0.45, 0.7), paliwoTraf: false, // hak paliwa: kierunek do słońca w układzie węzłów, trafiony zbiornik przed HP 0
   };
   const hity = [];
   const slabe = new Map();
@@ -104,8 +104,9 @@ export function createWokseleGry({ Core3D }) {
     kamLok.matrixAutoUpdate = false;
     kamLok.matrixWorldAutoUpdate = false;
     const obraz = createWokseleObraz({ solver, camera: kamLok, wGrze: true });
-    // AGENT: hak paliwa (paliwo.js, prośba użytkownika 2026-11-12): płyn z rozbitych zbiorników, które nie zapłonęły. Wyłączony do HP 0 (voxFall),
-    // zbiornik pęknięty przed HP 0 (reakcja łańcuchowa albo ostrzał gracza) zostaje w ogniu (`zapal`). Siatki w passie tła, światło z maski słońca jak gruz.
+    // AGENT: hak paliwa (paliwo.js, prośba użytkownika 2026-11-12): płyn z rozbitych zbiorników, które nie zapłonęły. Przestrzelony zbiornik cieknie od pierwszego
+    // trafienia (decyzja użytkownika 2026-11-12: „ma cieknąć”), także przed HP 0. Zbiornik pęknięty przed HP 0 (reakcja łańcuchowa albo ostrzał gracza) jest w ogniu
+    // (`zapal`) i przestaje lać. Siatki w passie tła, światło z maski słońca jak gruz.
     const paliwo = createPaliwo({ solver, swiatlo: () => { const v = sunVisibility().toVar('palVis'); return { slonce: v, otoczenie: sunFill(v) }; } });
     const paliwoSiatki = paliwo.siatki();
     const dane = await wypiekB1(DX);
@@ -207,8 +208,7 @@ export function createWokseleGry({ Core3D }) {
       solver.ustawPlan({ ...g, kratery: [], puscKotwiceF: -1 });
       obraz.uAoMoc.value = 0;
       ginieStare.fill(0);
-      paliwo.wczytaj(w, miasto?.budynki ?? []); // AGENT: hak paliwa: zbiorniki z wypieku, wyłączone do HP 0
-      paliwo.wlaczWszystkie(false);
+      paliwo.wczytaj(w, miasto?.budynki ?? []); // AGENT: hak paliwa: zbiorniki z wypieku, wylewają od pierwszej wyrwy
     };
     zaladuj();
 
@@ -440,8 +440,9 @@ export function createWokseleGry({ Core3D }) {
     const zywe = kadr && !stan.zgaszony;
     meshFg.visible = zywe; gruzFg.visible = zywe; meshTlo.visible = kadr; gruzTlo.visible = zywe;
     s.meshLiny.visible = kadr && s.linyObraz.n > 0;
-    // AGENT: hak paliwa: płyn tylko od HP 0 (wcześniej zbiorniki nie wylewają), do zamrożenia ruin. Skala px z kamery perspektywy passa tła.
-    s.paliwo.klatka(s.cp, stan.akum, Core3D.composerTarget.height, stan.slonceLok, zywe && stan.upadekT >= 0);
+    // AGENT: hak paliwa: rysunek płynu od trafienia zbiornika albo od HP 0 (wcześniej płynu nie ma, a 115 tys. pustych instancji to rysunek za darmo), do zamrożenia ruin.
+    // Skala px z kamery perspektywy passa tła.
+    s.paliwo.klatka(s.cp, stan.akum, Core3D.composerTarget.height, stan.slonceLok, zywe && (stan.upadekT >= 0 || stan.paliwoTraf));
     // Upadek liczy się do końca także poza kadrem, najwyżej ZGAS_PO_S raz na grę: gracz, który odleciał, wraca do ruin na skale, a nie do bazy wiszącej bez kolizji.
     const liczy = (blisko || stan.upadekT >= 0) && !stan.zgaszony;
     kwadPyl.visible = kadr && liczy && stan.aktywny && !stan.soczewka;
@@ -540,6 +541,7 @@ export function createWokseleGry({ Core3D }) {
       stan.slonce = false;
       stan.szyjaCieta = false;
       stan.puscCzesci.length = 0;
+      stan.paliwoTraf = false;
       stan.upadekT = -1;
       stan.zgaszony = false;
       stan.odczytT = 0;
@@ -657,6 +659,7 @@ export function createWokseleGry({ Core3D }) {
           slabe.delete(kl);
         }
         aktywuj();
+        if (!stan.paliwoTraf && s.paliwo.trafia(q.x, q.y, 150)) stan.paliwoTraf = true; // AGENT: hak paliwa: od teraz płyn się rysuje
         const ost = hity[hity.length - 1];
         // Seria w jedno miejsce (wiązka, szybkostrzelne): suma obrażeń w jednym kraterze.
         if (ost && (ost.x - q.x) ** 2 + (ost.y - q.y) ** 2 < 900) { ost.dmg += dmg; return; }
@@ -717,7 +720,6 @@ export function createWokseleGry({ Core3D }) {
           stan.kraterow += lista.length;
           s.solver.dodajKratery(lista);
           stan.upadekT = 0;
-          s.paliwo.wlaczWszystkie(true); // AGENT: hak paliwa: od HP 0 zbiorniki, które nie zapłonęły, wylewają przez wyrwy
         }
       }
     },
@@ -725,7 +727,7 @@ export function createWokseleGry({ Core3D }) {
     /** Dla narzędzi. */
     stan() {
       if (!s) return { etap: 'budowa' };
-      return { n: s.w.n, dx: DX, gotowe: stan.gotowe, aktywny: stan.aktywny, kadr: stan.kadr, zgaszony: stan.zgaszony, krok: stan.krok, klatek: stan.klatek, klatekNaLimicie: stan.klatekZn, przepadlo: stan.przepadlo, trafien: stan.trafien, kraterow: stan.kraterow, uderzenSkala: stan.uderzen, krateryNaSkale: stan.krateryN, upadekT: +stan.upadekT.toFixed(1), kolejka: hity.length, liczniki: { ...s.solver.liczniki }, lod: s.obraz.lod, paliwo: s.paliwo.zbiorniki.map((z) => `${z.nazwa}: ${z.zapalony ? 'ogień' : z.wl ? 'wylewa' : 'czeka'}`) };
+      return { n: s.w.n, dx: DX, gotowe: stan.gotowe, aktywny: stan.aktywny, kadr: stan.kadr, zgaszony: stan.zgaszony, krok: stan.krok, klatek: stan.klatek, klatekNaLimicie: stan.klatekZn, przepadlo: stan.przepadlo, trafien: stan.trafien, kraterow: stan.kraterow, uderzenSkala: stan.uderzen, krateryNaSkale: stan.krateryN, upadekT: +stan.upadekT.toFixed(1), kolejka: hity.length, liczniki: { ...s.solver.liczniki }, lod: s.obraz.lod, paliwo: s.paliwo.zbiorniki.map((z) => `${z.nazwa}: ${z.zapalony ? 'ogień' : z.wl ? 'wylewa' : 'czeka'}`), paliwoTrafione: stan.paliwoTraf };
     },
     get obraz() { return s?.obraz ?? null; },
     get solver() { return s?.solver ?? null; },

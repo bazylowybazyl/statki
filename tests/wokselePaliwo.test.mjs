@@ -198,7 +198,7 @@ test('paliwo w grze: hak światła z maski słońca (sunVisibility, sunFill) tyl
   }
 });
 
-test('zapłon: zbiornik zapalony nie wylewa nawet po włączeniu wszystkich (HP 0)', () => {
+test('zapłon i trafienie: zbiornik zapalony nie wylewa nawet po włączeniu wszystkich, trafienie w rzut zbiornika włącza rysunek płynu', () => {
   const s = createWokseleSolver({ ciagliwe: false, maxNodes: 4000 });
   const pal = createPaliwo({ solver: s });
   // Dwa zbiorniki po 8 węzłów (walce 2 × 2 × 2 przy dx 40), reszta budynków pomijana.
@@ -206,6 +206,9 @@ test('zapłon: zbiornik zapalony nie wylewa nawet po włączeniu wszystkich (HP 
   for (let i = 0; i < n; i++) { pos[3 * i] = (i % 2) * 40; pos[3 * i + 1] = ((i >> 1) % 2) * 40; pos[3 * i + 2] = ((i >> 2) % 2) * 40; }
   pal.wczytaj({ n, dx: 40, g: 400, pos, maska }, [{ start: 0, n: 8, nazwa: 'P-1' }, { start: 8, n: 8, nazwa: 'P-M' }, { start: 16, n: 8, nazwa: 'P-2' }]);
   assert.deepEqual(pal.zbiorniki.map((z) => z.nazwa), ['P-1', 'P-2']);
+  assert.ok(pal.zbiorniki.every((z) => z.wl), 'po wczytaniu wylewają (przestrzelony cieknie także przed HP 0, decyzja użytkownika 2026-11-12)');
+  assert.ok(pal.trafia(20, 20) && pal.trafia(-100, 20, 150), 'rzut zbiornika z zapasem');
+  assert.ok(!pal.trafia(-100, 20) && !pal.trafia(5000, 0, 150));
   pal.wlaczWszystkie(false);
   assert.ok(pal.zapal('P-1'));
   assert.ok(!pal.zapal('P-M'), 'kolektor to nie zbiornik');
