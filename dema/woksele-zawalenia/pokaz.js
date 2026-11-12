@@ -79,8 +79,8 @@ const KAM_MIASTA = {
   // Baza i planetoida pod nią (planetaDema.js): z boku, szczyt skały 40 km pod bazą. Przy 540 px wysokości kamera stoi około 118 km od celu: baza u góry kadru, czapa skały w dolnej połowie.
   bPlaneta: { nazwa: 'Z planetą', pxNaJ: 0.008, az: 20, el: 14, cel: [6000, -6000, -26000], lod: { sloty: 2, cien: 1 }, baza: true },
 };
-const CIEN_MIASTA = { bias: -2.5 / 16000, normalBias: 0.7 };
-const _slonce = new THREE.Vector3(); // hak paliwa: kierunek do słońca dema // stałe wieży (9,6 j. głębi, 2 j. wzdłuż normalnej) to jedna czwarta budynku
+const CIEN_MIASTA = { bias: -2.5 / 16000, normalBias: 0.7 }; // stałe wieży (9,6 j. głębi, 2 j. wzdłuż normalnej) to jedna czwarta budynku
+const _slonce = new THREE.Vector3(); // hak paliwa: kierunek do słońca dema
 
 function ustawKamere(camera, sterowanie, k) {
   const a = (k.az * Math.PI) / 180, e = (k.el * Math.PI) / 180;
