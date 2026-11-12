@@ -16,7 +16,8 @@ import { PARAMETRY } from './budowa.js';
 import { POJEMNOSC_BAZY } from './scenaBazy.js';
 import { createGrupyGry } from './grupyGry.js';
 import { compileAsyncNaCelu } from '../rozgrzewka.js';
-import { sunShadowUniforms } from '../sunShadowMask.js';
+import { sunShadowUniforms, sunVisibility, sunFill } from '../sunShadowMask.js';
+import { createPaliwo, czyZbiornik } from './paliwo.js';
 import { createPirateBaseLayout } from '../portBuildings/pirateBaseLayout.js';
 
 const H = 1 / 60;
@@ -75,6 +76,7 @@ export function createWokseleGry({ Core3D }) {
     px: 0, py: 0, os: 0, cOs: 1, sOs: 0, krok: 0, akum: 0, przepadlo: 0, klatek: 0, klatekZn: 0, trafien: 0, kraterow: 0, kadr: true, obrazWKadrze: false,
     srodekX: 0, srodekY: 0, zasieg: 0, skoraCzeka: null, cullingWypieku: null, szyjaCieta: false, upadekT: -1, zgaszony: false,
     skalaOk: false, skalaC: [0, 0, 0], skalaR: 0, odczytT: 0, czytam: false, uderzen: 0, krateryN: 0, kubX0: 0, kubY0: 0, glebRuin: 0, zegarKrok: 0, wysX0: 0, wysY0: 0,
+    slonceLok: new THREE.Vector3(0.55, -0.45, 0.7), // hak paliwa: kierunek do słońca w układzie węzłów
   };
   const hity = [];
   const slabe = new Map();
@@ -99,6 +101,10 @@ export function createWokseleGry({ Core3D }) {
     kamLok.matrixAutoUpdate = false;
     kamLok.matrixWorldAutoUpdate = false;
     const obraz = createWokseleObraz({ solver, camera: kamLok, wGrze: true });
+    // AGENT: hak paliwa (paliwo.js, prośba użytkownika 2026-11-12): płyn z rozbitych zbiorników, które nie zapłonęły. Wyłączony do HP 0 (voxFall),
+    // zbiornik pęknięty przed HP 0 (reakcja łańcuchowa albo ostrzał gracza) zostaje w ogniu (`zapal`). Siatki w passie tła, światło z maski słońca jak gruz.
+    const paliwo = createPaliwo({ solver, swiatlo: () => { const v = sunVisibility().toVar('palVis'); return { slonce: v, otoczenie: sunFill(v) }; } });
+    const paliwoSiatki = paliwo.siatki();
     const dane = await wypiekB1(DX);
     const { w, g, rDysk, poklad, miasto } = dane;
     const l = createPirateBaseLayout({ id: 'B1' });
@@ -146,6 +152,7 @@ export function createWokseleGry({ Core3D }) {
     }
     kwadPyl.visible = false;
     root.add(kwadPyl);
+    for (const m of paliwoSiatki) { m.layers.set(WARSTWA_TLO); m.visible = false; root.add(m); } // AGENT: hak paliwa
 
     // Prostokąt wypieku i zakres wysokości: kwadrat, żeby piksel był równy w obu osiach. Z zapasem na kolce i maszty, których węzły nie niosą.
     let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, z0 = Infinity, z1 = -Infinity;
@@ -193,6 +200,8 @@ export function createWokseleGry({ Core3D }) {
       solver.ustawPlan({ ...g, kratery: [], puscKotwiceF: -1 });
       obraz.uAoMoc.value = 0;
       ginieStare.fill(0);
+      paliwo.wczytaj(w, miasto?.budynki ?? []); // AGENT: hak paliwa: zbiorniki z wypieku, wyłączone do HP 0
+      paliwo.wlaczWszystkie(false);
     };
     zaladuj();
 
@@ -215,7 +224,7 @@ export function createWokseleGry({ Core3D }) {
       try { return compileAsyncNaCelu(renderer, co, kam); } finally { renderer.setRenderTarget(prev); }
     };
 
-    s = { renderer, solver, obraz, w, g, grupy, czesci, kamLok, cp, zaladuj, ustawKamere, naCelu, meshFg, gruzFg, meshTlo, gruzTlo, kwadPyl, kamSkora, skoraUklad };
+    s = { renderer, solver, obraz, w, g, grupy, czesci, kamLok, cp, zaladuj, ustawKamere, naCelu, meshFg, gruzFg, meshTlo, gruzTlo, kwadPyl, kamSkora, skoraUklad, paliwo, paliwoSiatki };
 
     let obWarm = null;
     Core3D.addFxStep({
@@ -223,6 +232,7 @@ export function createWokseleGry({ Core3D }) {
       warm: () => (obWarm = (async () => {
         await solver.rozgrzej(renderer);
         await obraz.rozgrzejKernele(renderer);
+        await paliwo.rozgrzej(renderer); // AGENT: hak paliwa
       })()),
       update: krokFx,
     });
@@ -234,6 +244,7 @@ export function createWokseleGry({ Core3D }) {
     await naCelu(obraz.pyl.rt, obraz.pyl.scena, kamLok);
     await Core3D.warmup.now([meshFg, gruzFg], { name: 'woksele: bryły FG', layer: WARSTWA_FG });
     await Core3D.warmup.now([meshTlo, gruzTlo, kwadPyl], { name: 'woksele: bryły tła', layer: WARSTWA_TLO });
+    await Core3D.warmup.now(paliwoSiatki, { name: 'woksele: paliwo', layer: WARSTWA_TLO }); // AGENT: hak paliwa
     return s;
   }
 
@@ -400,6 +411,7 @@ export function createWokseleGry({ Core3D }) {
       stan.trafien++;
     }
     solver.krok(renderer);
+    s.paliwo.krok(renderer); // AGENT: hak paliwa: po kroku solvera, przed obrazem
     obraz.krok(renderer);
     stan.krok++;
     // Zegar upadku idzie z krokami solvera: fala kotwic, odczyt uderzeń i zamrożenie ruin nie mogą wyprzedzić tego, co naprawdę spadło.
@@ -420,6 +432,8 @@ export function createWokseleGry({ Core3D }) {
     // Ruiny po zamrożeniu leżą na skale: pass FG nie ma co rysować, a odłamki dawno zgasły. Dwa rysunki po 85 tys. węzłów mniej przez resztę misji.
     const zywe = kadr && !stan.zgaszony;
     meshFg.visible = zywe; gruzFg.visible = zywe; meshTlo.visible = kadr; gruzTlo.visible = zywe;
+    // AGENT: hak paliwa: płyn tylko od HP 0 (wcześniej zbiorniki nie wylewają), do zamrożenia ruin. Skala px z kamery perspektywy passa tła.
+    s.paliwo.klatka(s.cp, stan.akum, Core3D.composerTarget.height, stan.slonceLok, zywe && stan.upadekT >= 0);
     // Upadek liczy się do końca także poza kadrem, najwyżej ZGAS_PO_S raz na grę: gracz, który odleciał, wraca do ruin na skale, a nie do bazy wiszącej bez kolizji.
     const liczy = (blisko || stan.upadekT >= 0) && !stan.zgaszony;
     kwadPyl.visible = kadr && liczy && stan.aktywny && !stan.soczewka;
@@ -585,7 +599,7 @@ export function createWokseleGry({ Core3D }) {
       stan.aktywny = false;
       if (stan.skoraCzeka) { const { base, koniec } = stan.skoraCzeka; stan.skoraCzeka = null; Core3D.scene.add(base.root); koniec(); }
       if (stan.cullingWypieku) { for (const o of stan.cullingWypieku) o.frustumCulled = true; stan.cullingWypieku = null; }
-      if (s) for (const m of [s.meshFg, s.gruzFg, s.meshTlo, s.gruzTlo, s.kwadPyl]) m.visible = false;
+      if (s) for (const m of [s.meshFg, s.gruzFg, s.meshTlo, s.gruzTlo, s.kwadPyl, ...s.paliwoSiatki]) m.visible = false;
       hity.length = 0;
       root.removeFromParent();
     },
@@ -604,7 +618,10 @@ export function createWokseleGry({ Core3D }) {
       if (!stan.gotowe) return;
       s.obraz.uSkoraMoc.value = 0.02 + 0.98 * Math.max(0, Math.min(1, moc));
       const dlS = Math.sqrt(sunDx * sunDx + sunDy * sunDy);
-      if (dlS > 0) s.obraz.ustawSlonceSkaly((stan.cOs * sunDx - stan.sOs * sunDy) / dlS, (stan.sOs * sunDx + stan.cOs * sunDy) / dlS);
+      if (dlS > 0) {
+        s.obraz.ustawSlonceSkaly((stan.cOs * sunDx - stan.sOs * sunDy) / dlS, (stan.sOs * sunDx + stan.cOs * sunDy) / dlS);
+        stan.slonceLok.set((stan.cOs * sunDx - stan.sOs * sunDy) / dlS, (stan.sOs * sunDx + stan.cOs * sunDy) / dlS, 0.15); // AGENT: hak paliwa: słońce prawie w płaszczyźnie gry
+      }
       const d = Math.min(0.25, Math.max(0, dt));
       if (stan.aktywny) stan.akum += d;
       if (stan.upadekT >= ZGAS_PO_S && !stan.zgaszony) {
@@ -637,6 +654,8 @@ export function createWokseleGry({ Core3D }) {
         return;
       }
       if (typ === 'voxBreak') {
+        // AGENT: hak paliwa: zbiornik pęknięty przed HP 0 to reakcja łańcuchowa (pirateBaseFuel.js, baseBreak wszystkich P-x) albo ostrzał gracza, czyli ogień, nie płyn.
+        if (stan.upadekT < 0 && czyZbiornik(String(a))) s.paliwo.zapal(String(a));
         // W locie nic się nie tnie (uwaga użytkownika 2026-11-07: „sam fakt, że leci, nie powinien sprawiać, że się rozczłonkowuje”): bryła rozbija się dopiero, gdy w coś uderzy. Kratery ćwiartek bębna przy HP 0 rozbijały go, zanim ruszył.
         if (stan.upadekT >= 0) return;
         const lista = s.grupy.kawalek(String(a));
@@ -670,6 +689,7 @@ export function createWokseleGry({ Core3D }) {
           stan.kraterow += lista.length;
           s.solver.dodajKratery(lista);
           stan.upadekT = 0;
+          s.paliwo.wlaczWszystkie(true); // AGENT: hak paliwa: od HP 0 zbiorniki, które nie zapłonęły, wylewają przez wyrwy
         }
       }
     },
@@ -677,7 +697,7 @@ export function createWokseleGry({ Core3D }) {
     /** Dla narzędzi. */
     stan() {
       if (!s) return { etap: 'budowa' };
-      return { n: s.w.n, dx: DX, gotowe: stan.gotowe, aktywny: stan.aktywny, kadr: stan.kadr, zgaszony: stan.zgaszony, krok: stan.krok, klatek: stan.klatek, klatekNaLimicie: stan.klatekZn, przepadlo: stan.przepadlo, trafien: stan.trafien, kraterow: stan.kraterow, uderzenSkala: stan.uderzen, krateryNaSkale: stan.krateryN, upadekT: +stan.upadekT.toFixed(1), kolejka: hity.length, liczniki: { ...s.solver.liczniki }, lod: s.obraz.lod };
+      return { n: s.w.n, dx: DX, gotowe: stan.gotowe, aktywny: stan.aktywny, kadr: stan.kadr, zgaszony: stan.zgaszony, krok: stan.krok, klatek: stan.klatek, klatekNaLimicie: stan.klatekZn, przepadlo: stan.przepadlo, trafien: stan.trafien, kraterow: stan.kraterow, uderzenSkala: stan.uderzen, krateryNaSkale: stan.krateryN, upadekT: +stan.upadekT.toFixed(1), kolejka: hity.length, liczniki: { ...s.solver.liczniki }, lod: s.obraz.lod, paliwo: s.paliwo.zbiorniki.map((z) => `${z.nazwa}: ${z.zapalony ? 'ogień' : z.wl ? 'wylewa' : 'czeka'}`) };
     },
     get obraz() { return s?.obraz ?? null; },
     get solver() { return s?.solver ?? null; },

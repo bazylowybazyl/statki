@@ -8,6 +8,9 @@
 // --scenariusz spalanie --planeta ziemia|mars [--spalT '6,14,18,21,24,30']: baza nad planetą z atmosferą, U (upadek), kadry z góry jak w misji 1 i z boku
 //   na słup atmosfery, liczba żywych węzłów (spalone i rozbite o grunt giną), drobin gruzu i odcinków smug (2026-11-09).
 // --scenariusz klin: klin kraterami od +y u podstawy szyi, przesunięcie środka głowy w bok i w dół (czy wieża przewraca się jak wieżowiec, 2026-11-09).
+// --scenariusz paliwo [--paliwoT '3,5,8'] [--zap paliwo=0 | paliwoBezwl=1]: płyn z rozbitych zbiorników (paliwo.js, 2026-11-12). Krater z boku P-2 pod lustrem
+//   (strumień ze słupa płynu), ciężkie działo w P-1 (dziura w dnie), U i krater w spadającym P-3 (płyn leci ze zbiornikiem), uderzenie o skałę (rozbryzg).
+//   Kadry z kamerą za zbiornikiem, stan płynu z GPU (porcje, kłęby, pęd płynu zbiornika), koszt GPU kerneli i rysunku z płynem i bez.
 import os from 'node:os';
 os.setPriority(os.constants.priority.PRIORITY_BELOW_NORMAL);
 import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
@@ -273,6 +276,89 @@ try {
     const k = await ev('window.__wok.pokaz.kosztKlatki(8, 9)');
     raport.koszt = k;
     console.log(`  koszt: krok + kernele ${k.computeGpuMs.toFixed(2)} ms GPU, rysunek ${k.renderGpuMs.toFixed(2)} ms`);
+  } else if (args.scenariusz === 'paliwo') {
+    // Płyn z rozbitych zbiorników (paliwo.js). Środki zbiorników z GPU (statPaliwa), kamera jedzie za nimi, kąty i odległości stałe.
+    const P = 'window.__wok.pokaz';
+    if (!await ev(`!!${P}.paliwo`)) console.log('strona bez paliwa (?paliwo=0): kadry do A/B, bez stanu płynu');
+    const stanP = async () => (await ev(`${P}.statPaliwa()`)) ?? null;
+    const zb0 = { 'P-1': [7360, 400, -180], 'P-2': [8060, 760, -180], 'P-3': [8060, 40, -180] };
+    // Kamera ze środka żywych węzłów części (odczyt solvera), nie z próbek płynu: ten sam kadr ze stroną bez płynu (?paliwo=0), więc A/B porównuje te same chwile.
+    const srodekSolvera = (nazwa) => ev(`(async () => { const b = window.__wok.pokaz.stan.miasto.budynki.find((c) => c.nazwa === ${JSON.stringify(nazwa)}); const r = await window.__wok.odczyt(); let sx = 0, sy = 0, sz = 0, n = 0; for (let i = b.start; i < b.start + b.n; i++) { if (!r.aktywny[i]) continue; sx += r.poz[3 * i]; sy += r.poz[3 * i + 1]; sz += r.poz[3 * i + 2]; n++; } return n ? [sx / n, sy / n, sz / n] : null; })()`);
+    const KAM = {
+      ukos: (c) => ({ az: 215, el: 18, cel: [c[0] + 150, c[1], c[2] - 250], odl: 4300 }),
+      gora: (c) => ({ az: 0, el: 88, cel: [c[0], c[1], c[2]], odl: 7000 }),
+      bok: (c) => ({ az: 90, el: 6, cel: [c[0] + 400, c[1], c[2] - 900], odl: 7200 }),
+      blisko: (c) => ({ az: 160, el: 12, cel: [c[0] + 450, c[1], c[2] - 300], odl: 2600 }),
+      wyrwa: (c) => ({ az: 125, el: 10, cel: [c[0] + 500, c[1], c[2] - 200], odl: 3600 }),
+    };
+    const kadrP = async (nazwa, t, ktory, kamery) => {
+      const st = await stanP();
+      const c = (await srodekSolvera(ktory)) ?? zb0[ktory];
+      for (const kam of kamery) {
+        await ev(`${P}.kamera(${JSON.stringify(KAM[kam](c))}); true`);
+        await ev(`${P}.przerysuj()`);
+        const plik = `${nazwa}_t${t.toFixed(1)}_${ktory}_${kam}.png`;
+        await screenshotPng(cdp, join(wyDir, plik));
+        raport.kadry.push(plik);
+      }
+      (raport.paliwo ??= []).push({ nazwa, t, ktory, ...st });
+      if (st) console.log(`${nazwa} t = ${t}: porcje żywe ${st.zywe} (rozbryzg ${st.rozbryzg}), v śr. ${st.vSr}, z ${st.zMin}…${st.zMax}, kłęby ${st.kleby}; wydano ${st.zb.map((z) => `${z.nazwa} ${z.wydano}/${z.budzet}`).join(', ')}; ${ktory}: c ${c.map(Math.round).join(', ')}, v płynu ${st.zb.find((z) => z.nazwa === ktory)?.vPlynu?.slice(0, 3).join(', ')}`);
+      zapisz();
+    };
+    await ev(`${P}.doChwili(1)`);
+    await kadrP('p0-przed', 1, 'P-2', ['ukos', 'gora']);
+    // Wyrwa z boku P-2 na wysokości −350 (około 480 j. pod lustrem): strumień pod ciśnieniem słupa płynu, łukiem w dół.
+    await ev(`${N}.uzyj('krater', { o: [9800, 760, -350], dir: [-1, 0, 0] })`);
+    // Ciężkie działo w środek P-1: pocisk w płaszczyźnie gry przechodzi przez wnętrze, krater w dnie.
+    await ev(`${N}.uzyj('ciezkie', { x: 7360, y: 400 })`);
+    for (const t of String(args.paliwoT || '2,3.5,6').split(',').map(Number)) {
+      await ev(`${P}.doChwili(${t})`);
+      await kadrP('p1-wyciek', t, 'P-2', ['ukos', 'gora', 'blisko']);
+      await kadrP('p1-dno', t, 'P-1', ['ukos', 'bok']);
+    }
+    // Upadek (HP 0): zbiorniki puszczają około 8 s po U i spadają. Krater w P-3 w locie: płyn ma lecieć ze zbiornikiem (bezwładność), nie zostawać w miejscu.
+    const tU = Number(args.paliwoU || 7);
+    await ev(`${P}.doChwili(${tU})`);
+    await ev(`${N}.uzyj('upadek')`);
+    const tLot = tU + Number(args.paliwoLot || 12);
+    await ev(`${P}.doChwili(${tLot})`);
+    const c3 = (await srodekSolvera('P-3')) ?? zb0['P-3'];
+    await ev(`${N}.uzyj('krater', { o: [${c3[0] + 1500}, ${c3[1]}, ${c3[2] - 200}], dir: [-1, 0, 0] })`);
+    for (const dt of [0.5, 2, 4]) {
+      await ev(`${P}.doChwili(${tLot + dt})`);
+      await kadrP('p2-lot', tLot + dt, 'P-3', ['bok', 'wyrwa']);
+    }
+    // Uderzenie o skałę: P-3 leci z płynem (krater w locie), kamera z boku i z bliska nad miejscem uderzenia.
+    for (const t of String(args.paliwoSkala ?? '30.4,30.8,31.5').split(',').filter(Boolean).map(Number)) {
+      await ev(`${P}.doChwili(${t})`);
+      await kadrP('p3-skala', t, 'P-3', ['bok', 'blisko']);
+    }
+    // Koszt GPU w chwili --kosztT (domyślnie tuż po kraterze w locie): kernele płynu (mediana 7) i rysunek obrazu z kroplami i parą kontra bez (mediana 9 klatek).
+    const KOSZT = `(async () => {
+      const P = window.__wok.pokaz, pl = P.paliwo, R = window.__HARNESS_RENDERER__, b = R.backend, o = window.__wok.obraz, cam = window.__wok.camera;
+      if (!pl) return null;
+      const med = (l) => { l.sort((x, y) => x - y); return l[l.length >> 1]; };
+      const k = [];
+      for (let i = 0; i < 7; i++) k.push(await window.__wok.zmierzListe([pl.kernele.kZbiornik, pl.kernele.kKrawedz, pl.kernele.kKrople]));
+      P.stan.rysowac = false;
+      const rys = async () => { const l = []; for (let i = 0; i < 9; i++) { await new Promise((ok) => requestAnimationFrame(ok)); b.trackTimestamp = true; o.rysuj(R, cam, 0); l.push(await R.resolveTimestampsAsync('render')); b.trackTimestamp = false; b.timestampQueryPool?.render?.timestamps?.clear?.(); } return med(l); };
+      const z = await rys();
+      for (const m of pl.siatki()) m.visible = false;
+      const bez = await rys();
+      for (const m of pl.siatki()) m.visible = true;
+      P.stan.rysowac = true;
+      return { kerneleMs: med(k), rysunekMs: z, rysunekBezPlynuMs: bez };
+    })()`;
+    const tK = Number(args.kosztT || tLot + 1);
+    await ev(`${P}.doChwili(${tK})`);
+    for (const kam of ['bok', 'blisko']) {
+      await ev(`${P}.kamera(${JSON.stringify(KAM[kam]((await srodekSolvera('P-3')) ?? zb0['P-3']))}); true`);
+      const kz = await ev(KOSZT);
+      if (!kz) break;
+      raport[`koszt_${kam}`] = kz;
+      console.log(`koszt (${kam}, t = ${tK}): kernele płynu ${kz.kerneleMs.toFixed(3)} ms, rysunek ${kz.rysunekMs.toFixed(2)} ms, bez kropel i pary ${kz.rysunekBezPlynuMs.toFixed(2)} ms`);
+    }
+    zapisz();
   } else if (args.scenariusz === 'planeta') {
     // Upadek jak przy HP 0 na planetoidę pod bazą (planetaDema.js, prośba użytkownika 2026-11-09: „planetę pod bazą jak w grze”). Kadry z boku z planetą i z góry, kratery na skale.
     const PLAN = 'window.__wok.pokaz.planeta';

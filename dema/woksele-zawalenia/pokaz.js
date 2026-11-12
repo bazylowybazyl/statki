@@ -10,6 +10,7 @@ import { wypiekZeZbrojeniem, statystykaKawalkow, KRUCHOSC } from '../../src/3d/w
 import { createNarzedzia, NARZEDZIA } from './narzedzia.js';
 import { PLANETY_ATM, planetaZAdresu } from '../../src/3d/woksele/atmosfera.js';
 import { createSpalanie } from '../../src/3d/woksele/spalanie.js';
+import { createPaliwo } from '../../src/3d/woksele/paliwo.js';
 import { createPowierzchniaAtm } from './powierzchniaAtm.js';
 import { createAtlas } from './atlas.js';
 
@@ -74,7 +75,8 @@ const KAM_MIASTA = {
   // Baza i planetoida pod nią (planetaDema.js): z boku, szczyt skały 40 km pod bazą. Przy 540 px wysokości kamera stoi około 118 km od celu: baza u góry kadru, czapa skały w dolnej połowie.
   bPlaneta: { nazwa: 'Z planetą', pxNaJ: 0.008, az: 20, el: 14, cel: [6000, -6000, -26000], lod: { sloty: 2, cien: 1 }, baza: true },
 };
-const CIEN_MIASTA = { bias: -2.5 / 16000, normalBias: 0.7 }; // stałe wieży (9,6 j. głębi, 2 j. wzdłuż normalnej) to jedna czwarta budynku
+const CIEN_MIASTA = { bias: -2.5 / 16000, normalBias: 0.7 };
+const _slonce = new THREE.Vector3(); // hak paliwa: kierunek do słońca dema // stałe wieży (9,6 j. głębi, 2 j. wzdłuż normalnej) to jedna czwarta budynku
 
 function ustawKamere(camera, sterowanie, k) {
   const a = (k.az * Math.PI) / 180, e = (k.el * Math.PI) / 180;
@@ -112,6 +114,11 @@ export async function startPokaz({ renderer, solver, wok, device, adres }) {
   const obraz = createWokseleObraz({ solver, camera, aoTryb: adres.get('ao') || 'film', kawalki: KAWALKI, skora: SKORA, spalanie: spalanie?.hak ?? null });
   spalanie?.polacz(obraz);
   if (spalanie) createPowierzchniaAtm({ planeta: PLANETA_OPIS, obraz, spalanie });
+  // AGENT: hak paliwa (paliwo.js, prośba użytkownika 2026-11-12): płyn z rozbitych zbiorników P-1…P-3 (demo nie ma zapłonu, więc każdy zbiornik wylewa).
+  // ?paliwo=0: strona bez modułu (A/B), ?paliwoBezwl=1: porcje bez pędu płynu (sam wylot), żeby było widać, co daje bezwładność. Siatki w scenie obrazu przed rozgrzewką.
+  const paliwo = KAWALKI && adres.get('paliwo') !== '0' ? createPaliwo({ solver, vMax: spalanie ? 12000 : 4000 }) : null;
+  paliwo?.polacz(obraz.scene);
+  if (paliwo && adres.get('paliwoBezwl') === '1') paliwo.uniformy.uBezwl.value = 0;
   // ?kawOp={...}: opcje prefraktury (OPCJE_KAWALKOW), ?zbrojenie={"gestosc":0.4,"ciagl":4,"sila":3}: pręty (OPCJE_ZBROJENIA). Idą do wątku budowy.
   // Narzędzia niszczenia (klik, działa, taran, upadek): siatki w scenie obrazu przed rozgrzewką.
   const narz = KAWALKI ? createNarzedzia({ solver, obraz, camera, kanwa, budynki: () => stan.miasto?.budynki ?? null }) : null;
@@ -150,6 +157,7 @@ export async function startPokaz({ renderer, solver, wok, device, adres }) {
     atlas?.krok();
     solver.krok(renderer);
     spalanie?.krok(renderer); // AGENT: hak spalania
+    paliwo?.krok(renderer); // AGENT: hak paliwa: po kroku solvera, przed obrazem
     planeta?.krok();
     dalekie?.krok(stan.krok + 1);
     if (stan.pierwszyKrok) { obraz.krokBezLimitu(renderer); stan.pierwszyKrok = false; } else obraz.krok(renderer);
@@ -260,6 +268,7 @@ export async function startPokaz({ renderer, solver, wok, device, adres }) {
     }
     dalekie?.wczytaj(miasto?.dalekie ?? null);
     spalanie?.wczytaj(w); // AGENT: hak spalania: bez gruntu sceny, stan od zera
+    paliwo?.wczytaj(w, miasto?.budynki ?? []); // AGENT: hak paliwa: zbiorniki z części wypieku, pierścienie od zera
     if (opis.cien && !lodS1Adresu) obraz.ustawCien(opis.cien[0], opis.cien[1]);
     else obraz.ustawCienZSceny(w, opis.cienZapas);
     // Planeta po solver.wczytaj (pole sceny od nowa) i obraz.wczytaj (grunt), słońce skały po ustawieniu słońca dema.
@@ -502,6 +511,7 @@ export async function startPokaz({ renderer, solver, wok, device, adres }) {
   // Skóra przed rozgrzewką: wypiek kompiluje bryłę na celu skóry i rysuje ją raz, a rozgrzewka obrazu idzie już na grafie ze skórą.
   if (SKORA && SCENY[scenaStartu]?.baza) await wypieczSkore(wypieki.get(scenaStartu).w, !!wypieki.get(scenaStartu).miasto?.bezBebna);
   await spalanie?.rozgrzej(renderer); // AGENT: hak spalania: kernele przed pierwszym krokiem
+  await paliwo?.rozgrzej(renderer); // AGENT: hak paliwa: kernele przed pierwszym krokiem
   await obraz.rozgrzej(renderer);
   // Rozgrzewka szła z widocznymi wszystkimi siatkami (bryły, kawałki, druty, narzędzia), dopiero teraz tryb obrazu.
   stan.rozgrzane = true;
@@ -533,6 +543,7 @@ export async function startPokaz({ renderer, solver, wok, device, adres }) {
     sterowanie.update();
     if (narz) { narz.serie(teraz); narz.klatka(stan.akum); }
     spalanie?.klatka(camera, stan.akum, renderer.domElement.height); // AGENT: hak spalania
+    if (paliwo) paliwo.klatka(camera, stan.akum, renderer.domElement.height, _slonce.subVectors(obraz.sun.position, obraz.sun.target.position)); // AGENT: hak paliwa
     if (infoAtlasu && atlas.aktywny && teraz - (stan.tInfoAtlasu || 0) > 250) {
       stan.tInfoAtlasu = teraz;
       const a = atlas.stan();
@@ -585,6 +596,29 @@ export async function startPokaz({ renderer, solver, wok, device, adres }) {
       tryb(t) { ustawTrybObrazu(t); return { tryb: stan.tryb, trybSceny: stan.trybSceny }; },
       narzedzia: narz,
       spalanie, // harness: planeta z atmosferą (null: Hidalgo)
+      paliwo, // harness: płyn ze zbiorników (null przy ?paliwo=0)
+      /** Harness: stan płynu z GPU (porcje wydane z każdego zbiornika, żywe porcje i kłęby, stan rezerwuaru). Odczyt tu, na stronie dema (strażnik szwu renderu). */
+      async statPaliwa() {
+        if (!paliwo) return null;
+        const at = paliwo.atrybuty, st = paliwo.stale;
+        const [bL, bP, bS, bR] = await Promise.all([renderer.getArrayBufferAsync(at.licz), renderer.getArrayBufferAsync(at.porcje), renderer.getArrayBufferAsync(at.stan), renderer.getArrayBufferAsync(at.para)]);
+        const licz = new Uint32Array(bL), por = new Float32Array(bP), sta = new Float32Array(bS), par = new Float32Array(bR);
+        let zywe = 0, rozbryzg = 0, vSr = 0, zMin = Infinity, zMax = -Infinity;
+        for (let q = 0; q < st.CAP_PORCJI; q++) {
+          if (por[16 * q + 3] <= 0) continue;
+          zywe++;
+          if (por[16 * q + 11] >= 0) rozbryzg++;
+          vSr += Math.hypot(por[16 * q + 4], por[16 * q + 5], por[16 * q + 6]);
+          zMin = Math.min(zMin, por[16 * q + 2]); zMax = Math.max(zMax, por[16 * q + 2]);
+        }
+        let kleby = 0;
+        for (let q = 0; q < st.CAP_PARY; q++) if (par[16 * q + 12] > 0.5 && (solver.fKlatka - par[16 * q + 3]) / 60 < 2) kleby++;
+        const zb = paliwo.zbiorniki.map((z, k) => {
+          const s = (j) => Array.from(sta.subarray(4 * (st.NS * k + j), 4 * (st.NS * k + j) + 4)).map((x) => Math.round(x * 100) / 100);
+          return { nazwa: z.nazwa, budzet: z.budzet, wydano: licz[st.L_ZBIOR + k], c: s(0), v: s(1), vPlynu: s(3), omPlynu: s(4), kierPoziom: s(5), zasieg: s(6) };
+        });
+        return { krok: stan.krok, zywe, rozbryzg, vSr: zywe ? Math.round(vSr / zywe) : 0, zMin: Math.round(zMin), zMax: Math.round(zMax), kleby, porcjiLacznie: licz[st.L_PORCJE], klebowLacznie: licz[st.L_PARA], zb };
+      },
       kameraBoku: (blisko = false) => (spalanie ? kameraBoku(blisko) : null),
       atlas, // harness: atlas.ustaw({ x, y, kurs, v }), atlas.sterowanie({ w, dop, … }), atlas.stan()
       planeta, // harness: planeta.stan() (kratery, uderzenia), planeta.skala
