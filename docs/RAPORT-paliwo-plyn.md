@@ -49,6 +49,8 @@ Arkusze kadrów (lokalnie, nie w repo): `.tmp/paliwo/arkusz-wyciek.png` (bez pł
 
 `gpu-baza-gra.mjs` (1280 × 720, cała misja bez okna, ostrzał etapów habitatu bez zbiorników, przed scaleniem `main`): po HP 0 stan `paliwo: P-1 / P-2 / P-3: wylewa`, 0 pipeline'ów synchronicznych, bez błędów konsoli. Z kamery fabuły (13 km nad bazą) trzy zbiorniki uderzają w skałę w jednej chwili i dają błysk pary. Pierwsza wersja błysku rysowała trzy płaskie białe talerze o ostrym brzegu (tysiące jednakowych kłębów z jednego miejsca), stąd kłąb tylko z co trzeciej porcji, z losową wielkością i rozrzutem.
 
+Po scaleniu `main` (miasto, liny, 123 578 węzłów; ten sam harness): finał z etapów, po HP 0 `P-1 / P-2 / P-3: wylewa`, 0 pipeline'ów synchronicznych, bez błędów konsoli. Liny ciągną zbiorniki ku habitatowi i zbiorniki pękają już w locie: z kamery fabuły widać białe chmury kropli i pary przy spadających zbiornikach przez kilka kadrów serii (co 2 s), potem rozbryzg na skale. Kadry: `.tmp/paliwo/gra2-seria.png` (lokalnie).
+
 ## Decyzje dla użytkownika
 
 1. Przestrzelony, ale niezniszczony zbiornik PRZED HP 0: dziś nie cieknie (płyn rusza dopiero przy upadku i wtedy wycieka przez te dziury). Cieknąca struga z dziury po strzale byłaby naturalna, ale to podpowiedź „tu jest paliwo” przy reakcji łańcuchowej, którą gracz ma odkryć sam. Włączenie: w `wGrze.js` nie wyłączać zbiorników przy wczytaniu (`zaladuj`, `paliwo.wlaczWszystkie(false)`).
