@@ -343,9 +343,14 @@ export function createPaliwo({ solver, vMax = 4000, swiatlo = null }) {
         b3.w.assign(traf);
         const par = fv(smoothstep(OP.paraUderzenia[0], OP.paraUderzenia[1], vS));
         // Kłąb odsuwa się od powierzchni tak szybko, jak rośnie (dół przy skale): środek przy samej skale ciął go prosto przez test głębi.
-        const mocU = fv(mix(0.5, 1.5, par));
-        const r0U = fv(a.w.add(vS.mul(0.02)));
-        emitujPare(x.add(nP.mul(r0U.mul(0.8))), v.mul(0.3).add(nP.mul(mocU.mul(0.5).add(0.6).mul(V_PARY[3] * 0.9))), r0U, 3, mocU, g, h);
+        // Kłąb z co którejś porcji, losowej wielkości i z rozrzutem: tysiące jednakowych kłębów z jednego miejsca dawały w grze płaski biały talerz o ostrym brzegu (GRA1).
+        If(los(h, 2).lessThan(OP.paraRozbryzgu), () => {
+          const mocU = fv(mix(0.5, 1.5, par).mul(los(h, 22).mul(0.8).add(0.6)));
+          const r0U = fv(a.w.add(vS.mul(0.02)).mul(los(h, 7).mul(0.9).add(0.55)));
+          const vU = fv(mocU.mul(0.5).add(0.6).mul(V_PARY[3] * 0.9));
+          const rozrzut = v3(kierLos(los(h, 12), los(h, 17)).mul(vU.mul(0.6)));
+          emitujPare(x.add(nP.mul(r0U.mul(0.8))), v.mul(0.3).add(nP.mul(vU)).add(rozrzut.sub(nP.mul(dot(rozrzut, nP).mul(0.8)))), r0U, 3, mocU, g, h);
+        });
       }).Else(() => {
         // Wrzenie w próżni: kłęby pary co kilka kroków, słabnące z odparowaną masą.
         If(wiek.lessThan(OP.tauWrzenia * 3).and(uint(uKlatka).add(h.bitAnd(uint(15))).mod(uint(OP.paraCo)).equal(uint(0))).and(los(h, 12).lessThan(OP.paraSzansa)), () => {

@@ -43,6 +43,7 @@ export const PALIWO = Object.freeze({
   vKorony: 0.18, // korona: krople rozchodzą się po powierzchni z tym ułamkiem prędkości uderzenia
   koronaMax: 420, // [j.] najdalej tyle od miejsca uderzenia
   paraUderzenia: [800, 3000], // [j./s] od tej prędkości uderzenia coraz więcej płynu paruje w błysku
+  paraRozbryzgu: 0.35, // ułamek porcji, które przy rozbryzgu puszczają kłąb pary (losowej wielkości, z rozrzutem)
 });
 
 const popcnt = (x) => { x >>>= 0; let c = 0; while (x) { x &= x - 1; c++; } return c; };
