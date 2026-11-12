@@ -51,6 +51,8 @@ Arkusze kadrów (lokalnie, nie w repo): `.tmp/paliwo/arkusz-wyciek.png` (bez pł
 
 Po scaleniu `main` (miasto, liny, 123 578 węzłów; ten sam harness): finał z etapów, po HP 0 `P-1 / P-2 / P-3: wylewa`, 0 pipeline'ów synchronicznych, bez błędów konsoli. Liny ciągną zbiorniki ku habitatowi i zbiorniki pękają już w locie: z kamery fabuły widać białe chmury kropli i pary przy spadających zbiornikach przez kilka kadrów serii (co 2 s), potem rozbryzg na skale. Kadry: `.tmp/paliwo/gra2-seria.png` (lokalnie).
 
+Przestrzelony zbiornik cieknie przed HP 0 (po decyzji użytkownika, ten sam harness z `--zoom 0.06 --przedOstrzalem <skrypt>`: przed ostrzałem habitatu P-2 i P-3 dostają po 200 obrażeń w środek zwykłą drogą `applyDamageToStation`, kawałki nie pękają): `paliwoTrafione: true`, `P-1 / P-2 / P-3: wylewa`, finał z etapów, 0 pipeline'ów synchronicznych. Z kamery nad bazą od pierwszych kadrów ostrzału rośnie przy zbiornikach szara chmura kropli i pary (paliwo z dziur w dnie spada ku planetoidzie), zanim habitat padnie. Kadry: `.tmp/paliwo/gra3-seria.png` (lokalnie).
+
 ## Decyzje dla użytkownika
 
 1. ROZSTRZYGNIĘTE (użytkownik 2026-11-12: „ma cieknąć”): przestrzelony, ale niezniszczony zbiornik cieknie od pierwszej wyrwy, także przed HP 0. Strzał w środek zbiornika robi krater w dnie (promień z płaszczyzny gry przechodzi przez puste wnętrze), więc paliwo leje się w dół, ku planetoidzie.
