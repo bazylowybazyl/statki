@@ -177,6 +177,9 @@ export function createRadarFeed(tune = RADAR_TUNE) {
       const hides = env.hides || (() => false);
       const cloaked = env.cloaked || (() => false);
       const isHostile = env.isHostile || ((e) => !e?.friendly);
+      // Okręt wyłączony z walki (hulk, okręt w remoncie bez załogi — src/game/outOfAction.js): ślad szary, bez
+      // licznika wrogów (strona 'derelict'; zgłoszenie użytkownika 2026-11-20 — niesprawne okręty wyglądały jak cele).
+      const outOfAction = env.outOfAction || null;
 
       // ---- okręty (NPC) ----
       const npcs = env.npcs;
@@ -204,8 +207,9 @@ export function createRadarFeed(tune = RADAR_TUNE) {
           r.x = ex; r.y = ey; r.vx = finite(e.vx); r.vy = finite(e.vy); r.angle = finite(e.angle);
           r.kind = e.isWreck ? 'wreck' : meta.fighter ? 'fighter' : (type.includes('drone') ? 'drone' : 'ship');
           const friendly = !!e.friendly;
-          const hostile = !friendly && isHostile(e);
-          r.aff = friendly ? 'friendly' : hostile ? 'hostile' : 'neutral';
+          const derelict = !friendly && !e.isWreck && outOfAction !== null && outOfAction(e);
+          const hostile = !friendly && !derelict && isHostile(e);
+          r.aff = friendly ? 'friendly' : derelict ? 'derelict' : hostile ? 'hostile' : 'neutral';
           r.capital = !!e.isCapitalShip;
           r.cls = meta.cls;
           r.name = meta.name;

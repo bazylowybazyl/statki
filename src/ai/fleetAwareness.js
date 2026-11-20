@@ -21,6 +21,7 @@ import { getEntitySizeModifier } from '../game/sensorSystem.js';
 import { SHIP_SENSOR_PROFILES } from '../data/ships.js';
 import { SENSOR_PROFILE_BY_UNIT, unitSensorProfileKey } from '../data/sensorUnits.js';
 import { isCloakHidden } from '../game/cloak.js';
+import { isOutOfAction } from '../game/outOfAction.js';
 
 export const AWARENESS_CONFIG = Object.freeze({
   // Odświeżanie obrazu sytuacji (s). Decyzje i tak zapadają co 50 ms.
@@ -261,7 +262,10 @@ function refreshSide(side, npcs, player) {
     for (let i = 0; i < list.length; i++) {
       const e = list[i];
       // Zamaskowany NPC (fregata zwiadu gracza — src/game/scoutBay.js) nie jest kontaktem, jak zamaskowany gracz.
+      // Okręt wyłączony z walki (hulk, uśpiony i wyłączony — okręty w remoncie bazy piratów; src/game/outOfAction.js)
+      // nie jest kontaktem: ani celem mózgów, ani zagrożeniem, które stawia szyk bojowy.
       if (isGone(e) || inWarpTransit(e) || isCloakHidden(e) || sideOfEntity(e, player) !== enemySide) continue;
+      if (isOutOfAction(e)) continue;
       if (detectedBy(side, e)) upsertContact(side, e, player);
     }
     // Zamaskowany gracz (src/game/cloak.js) nie jest kontaktem — ani świeżym, ani duchem (niżej).
@@ -275,7 +279,8 @@ function refreshSide(side, npcs, player) {
   for (let i = 0; i < contacts.length; i++) {
     const c = contacts[i];
     const expired = !c.visible && (clock - c.seenAt) > AWARENESS_CONFIG.ghostTtl;
-    const vanished = c.entity.__awarenessGen !== generation || isCloakHidden(c.entity);
+    // wyłączony z walki — bez ducha (flota nie szuka hulka ani uśpionego okrętu po ostatniej pozycji)
+    const vanished = c.entity.__awarenessGen !== generation || isCloakHidden(c.entity) || isOutOfAction(c.entity);
     if (isGone(c.entity) || expired || vanished) {
       side.byEntity.delete(c.entity);
       continue;

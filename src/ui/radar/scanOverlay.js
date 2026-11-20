@@ -30,6 +30,7 @@ function rgbFor(aff, kind) {
   if (kind === 'station') return aff === 'hostile' ? RADAR_RGB.hostile : RADAR_RGB.station;
   if (aff === 'hostile') return RADAR_RGB.hostile;
   if (aff === 'friendly') return RADAR_RGB.friendly;
+  if (aff === 'derelict') return RADAR_RGB.derelict;
   return RADAR_RGB.neutral;
 }
 
@@ -241,8 +242,11 @@ export function createScanOverlay() {
             if (p.x > x1) x1 = p.x; if (p.y > y1) y1 = p.y;
           }
           if (!Number.isFinite(x0)) { used--; continue; }
-          const hx = Math.max(11, (x1 - x0) / 2 + 5);
-          const hy = Math.max(11, (y1 - y0) / 2 + 5);
+          // ramka najwyżej ~1/6 krótszego boku ekranu (budowla z bliska nie dostaje ramki na cały ekran — zgłoszenie
+          // użytkownika 2026-11-20; ten sam limit co cele misji, missionTargetMarkers.js)
+          const cap = Math.max(70, 0.17 * Math.min(W, H));
+          const hx = Math.min(cap, Math.max(11, (x1 - x0) / 2 + 5));
+          const hy = Math.min(cap, Math.max(11, (y1 - y0) / 2 + 5));
           const cx = (x0 + x1) / 2;
           const cy = (y0 + y1) / 2;
           e.x0 = cx - hx; e.y0 = cy - hy; e.x1 = cx + hx; e.y1 = cy + hy;

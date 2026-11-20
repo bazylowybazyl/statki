@@ -37,10 +37,12 @@ export function radarAffRgb(aff, kind = 'ship') {
   if (kind === 'wreck') return RADAR_RGB.wreck;
   if (kind === 'loot') return RADAR_RGB.loot;
   if (kind === 'pod') return RADAR_RGB.pod;
+  if (kind === 'body') return RADAR_RGB.body;
   switch (aff) {
     case 'hostile': return RADAR_RGB.hostile;
     case 'friendly': return RADAR_RGB.friendly;
     case 'neutral': return RADAR_RGB.neutral;
+    case 'derelict': return RADAR_RGB.derelict;
     default: return RADAR_RGB.unknown;
   }
 }

@@ -131,7 +131,7 @@ Porażka: zniszczony Atlas przerywa misję (dziennik: „nieudana”).
 | `src/game/story/progression.js` | EXP i stopnie. |
 | `src/game/cloak.js` | Maskowanie: energia, włączanie, zerwanie (strzał, taran, trafienie), przeładowanie. |
 | `src/ui/storyOverlay.js` + `assets/css/story.css` | Pasy kinowe, okno dialogu z portretem, cel, karta samouczka, znaczniki, podsumowanie, pasek maskowania. |
-| `src/ui/missionTargetMarkers.js` | Wybrane cele do zniszczenia: narożniki i ukośny podpis jak Atlas w G, dystans, wskaźniki poza kadrem; skupisko celów jednej grupy — jeden podpis z licznikiem; tylko w zasięgu radaru gracza. |
+| `src/ui/missionTargetMarkers.js` | Wybrane cele do zniszczenia (od 2026-11-20): wchodzą PO KOLEI (cel albo grupa na krok ~1,3 s — ramka z pulsem, podpis „nazwa / km” albo „grupa / ×n · km”), potem SAMA RAMKA (kwadrat z narożnikami); podpis po prezentacji pod kursorem i przy celu pilnym (`urgent` — odliczanie startu); ramka najwyżej ~1/6 krótszego boku ekranu, cel większy — ramka skupiona w środku; groty poza kadrem; tylko w zasięgu radaru gracza. Zwykli wrogowie, sojusznicy i neutralni — kwadraty IFF (`src/ui/iffMarkers.js`). |
 | `src/game/story/storyOptions.js` | Kampania / Swobodna, Samouczek (localStorage `sc_story_campaign`, `sc_story_tutorial`). |
 
 Wpięcia w `index.html` (blok „FABUŁA” przed `startGame`): `StoryGame.init(deps)`, `beginNewGame` w `startGame`
