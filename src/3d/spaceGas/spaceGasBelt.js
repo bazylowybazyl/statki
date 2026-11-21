@@ -46,8 +46,21 @@ export function farEnvCpu(px, py, wox, woy, env, ice, look, out) {
   out[0] = ssCpu(0.5, 0.84, b1) * z1 * 0.75 * (1 - ic * 0.4) * k;
   out[1] = ssCpu(0.5, 0.8, b2) * z2 * (1 - ic * 0.6) * k;
   out[2] = ssCpu(0.56, 0.84, b3) * z3 * 0.85 * (ic * 1.3 + 0.35) * k;
+  const fl = look.flat > 0 ? Math.min(1, look.flat) : 0;
+  if (fl > 0) {
+    const m = (0.55 + 0.45 * b1) * k;
+    out[0] += (SMOKE_HAZE[0] * (1 - ic * 0.4) * m - out[0]) * fl;
+    out[1] += (SMOKE_HAZE[1] * (1 - ic * 0.6) * m - out[1]) * fl;
+    out[2] += (SMOKE_HAZE[2] * (ic * 1.3 + 0.35) * m - out[2]) * fl;
+  }
   return out;
 }
+
+/**
+ * MGIEŁKA RÓWNA (wygląd `flat` > 0 — scena dymu): pole dalekie bez ławic i stref pasa (z1…z3), tylko z łagodną fakturą
+ * b1 — dym zakładów leży wszędzie tam, gdzie obwiednia, a nie płatami co ~20 tys. j. Skład na kanał (× obwiednia).
+ */
+export const SMOKE_HAZE = Object.freeze([0.72, 0.42, 0.3]);
 
 /** Lustro CPU `BeltGasScene.detail` (q — pozycja spoczynkowa, lod 0..1, target — wartości wygaszonej faktury). */
 export function detailCpu(qx, qy, lod, target, out) {
@@ -107,6 +120,37 @@ export function createRingGasLook() {
   };
 }
 
+/**
+ * Wygląd sceny DYMU PRZEMYSŁOWEGO (2026-11-20, demo dzielnic ringu Ziemi; prośba użytkownika: „warstwa dymu na
+ * gameplayu … uliczki to fajny temat do pokazania dymu … fabryki zabrudzą okolice swoje dymem”). Te same kanały i kernele
+ * co pas i ring (bez nowych pipeline'ów), inne znaczenie: x — SADZA (ciemny, brunatnoszary dym spalin pieców i kuźni),
+ * y — OPARY (rdzawożółte: tlenki metali, lakiernie, hartownie), z — PARA WODNA (jasna: chłodzenie, hartowanie wodą).
+ * Pole dalekie jako równa mgiełka (`flat`) — dym leży tam, gdzie obwiednia zakładów, bez ławic pasa. Pył gazu (drobiny
+ * addytywne) to tylko rzadkie drobiny sadzy w słońcu — sadza nie świeci. Obwiednia i kominy: `dema/ring-dzielnice/kit/dym.js`.
+ */
+export function createSmokeGasLook() {
+  return {
+    albedo: [[0.085, 0.08, 0.075], [0.34, 0.26, 0.17], [0.55, 0.56, 0.58]],
+    ejecta: [0.4, 0.37, 0.34],
+    sun: [1.0, 0.92, 0.8],
+    sunGain: 1.1,
+    ambient: [0.03, 0.03, 0.032],
+    decay: [0.004, 0.006, 0.02, 0.04],   // para rzednie najszybciej, sadza wisi najdłużej
+    envGain: 1.0,
+    iceShift: 1.0,
+    flat: 0.85,
+    // górna połowa warstwy POD wierzchem budowli zestawu (rzędy K-7 250 → z ≈ 56), nad kadłubami (z ≈ −10…−5) i efektami
+    // gry (z ≈ 15) — przygasza je jak w pasie. Pass ortho czyści głębię: budowle tła dymu nie zasłaniają — demo rysuje
+    // pokrywę głębi brył na z 54 (`dema/ring-dzielnice/kit/dym3d.js`), więc dym leży w ulicach, dokach i przestrzeni
+    upperZ: 40,
+    // drobiny addytywne: przy dużej gęstości u wylotu strugi sypały się jak brokat — sadza tylko błyska w słońcu
+    dustW: [0.5, 0.25, 0.05, 1],
+    dustRho: 0.45,
+    dustColor: [0.016, 0.014, 0.012],
+    dustSulfurDim: 0.2
+  };
+}
+
 export class BeltGasScene {
   constructor() {
     this.look = createBeltGasLook();
@@ -141,7 +185,8 @@ export class BeltGasScene {
       envPrev: uniform(new THREE.Vector3(0, 0, 1024)), // to samo dla poprzedniej siatki (przenikanie kroku)
       envMix: uniform(0),                            // waga poprzedniej siatki (1 → 0 w envBlend s; 0 — bez odczytu)
       envGain: uniform(1),
-      iceShift: uniform(1)
+      iceShift: uniform(1),
+      flat: uniform(0)                               // mgiełka równa (scena dymu); 0 — pas i ring bez zmian
     };
     this._ver = -1;
     this._envCell = 0;
@@ -152,6 +197,7 @@ export class BeltGasScene {
   syncLook() {
     this.U.envGain.value = this.look.envGain;
     this.U.iceShift.value = this.look.iceShift;
+    this.U.flat.value = this.look.flat > 0 ? Math.min(1, this.look.flat) : 0;
   }
 
   /**
@@ -236,6 +282,18 @@ export class BeltGasScene {
         smoothstep(0.56, 0.84, b3).mul(z3).mul(0.85).mul(ice.mul(1.3).add(0.35)),
         0.0
       ).mul(k));
+      // mgiełka równa (scena dymu, lustro `farEnvCpu`): gałąź z uniformem — pas i ring (flat 0) bez zmian
+      const fl = this.U.flat;
+      If(fl.greaterThan(0.0), () => {
+        const m = b1.mul(0.45).add(0.55).mul(k);
+        const haze = vec4(
+          float(1.0).sub(ice.mul(0.4)).mul(SMOKE_HAZE[0]),
+          float(1.0).sub(ice.mul(0.6)).mul(SMOKE_HAZE[1]),
+          ice.mul(1.3).add(0.35).mul(SMOKE_HAZE[2]),
+          0.0
+        ).mul(m);
+        out.assign(mix(out, haze, min(fl, 1.0)));
+      });
     });
     return out;
   }
