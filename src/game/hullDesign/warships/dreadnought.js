@@ -12,7 +12,9 @@
 //
 // Od dziobu: szpic z wyrzutniami torped i emiterem superlasera na osi, ostrze (burta 1 : 4) z ciężkimi bateriami
 // przy burcie (6 na burtę) i średnimi przy rowie (6), w rowie wyrzutnia rakiet, generator tarczy dziobu i projektor
-// studni, dalej pokład-klin (drugi projektor, oba rdzenie R7), za nim mostek główny (poziom VI) i kolec rufy. Skrzydła: zasobnik z bateriami jonowymi i mostkiem pomocniczym
+// studni, dalej pokład-klin z MOSTKIEM GŁÓWNYM VII — cytadelą dowodzenia (src/3d/bridge3DShapes.js, tn_7; oba rdzenie R7
+// w zatokach cytadeli, drugi projektor na jej dziedzińcu), za nim wieża mostka zapasowego (poziom VI) i kolec rufy.
+// Skrzydła: zasobnik z bateriami jonowymi i mostkiem pomocniczym
 // (V), nasada z generatorem tarczy burty i promieniem ściągającym; tył: wrota hangarów w burtach, zbiorniki przy
 // wycięciach, 4 gondole MAIN w każdym wycięciu, zęby z bateriami w rufę.
 // Sieć systemów: w rowie osi i pod pancerzem (trasy pod płytą); widać ją w rowie i we wnękach przy przyłączach paliwa.
@@ -122,7 +124,10 @@ function make() {
   for (const y of [-452, -560, -668, -776]) modules.push(engine(-2470, y, 80, 46));                       // 8 MAIN w wycięciach
   modules.push(
     { type: 'reactor', x: -1250, y: -300, r: 64, v: 2 },                                                     // 2 rdzenie R7
-    { type: 'bridge', x: -1900, y: 0, v: 2, lv: 6 },                                                         // mostek główny
+    // MOSTEK GŁÓWNY VII — cytadela dowodzenia na pokładzie-klinie (pudło klina: środek x −824, 1 152 × 840; rdzenie
+    // i projektor studni w jej zatokach i na dziedzińcu — BRIDGE_LEVEL_NPC.keepOut, src/data/bridgeLevels.js)
+    { type: 'bridge', x: -824, y: 0, v: 2, lv: 7 },
+    { type: 'bridge', x: -1900, y: 0, v: 2, lv: 6 },                                                         // mostek zapasowy (wieża rufowa)
     { type: 'bridge', x: -1330, y: -1540, v: 2, lv: 5 },                                                     // 2 pomocnicze (skrzydła)
     fuelTank(-2250, -700, 64, 28, TO_BOW), fuelTank(-2250, -960, 64, 28, TO_BOW),                            // 4 zbiorniki
     { type: 'shield_gen', x: 2150, y: 0, r: 50 }, { type: 'shield_gen', x: -3300, y: 0, r: 50 },              // generatory tarczy

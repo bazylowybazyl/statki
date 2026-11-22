@@ -18,6 +18,7 @@ import {
   coreLevelMax, classForHull, isNpcClassLevel, mountPowerMW, hullUpkeepMW, shieldMW, weaponPowerMW
 } from '../src/data/shipClasses.js';
 import { HD_COMPOSER_LIMITS } from '../src/3d/hullDesign/hullComposer.js';
+import { BRIDGE_LEVEL_NPC, bridgeNpcModuleSdf } from '../src/data/bridgeLevels.js';
 
 const NPC = ['dreadnought'];
 const fields = new Map();
@@ -110,17 +111,50 @@ test('drednot TN: gniazda na typ wg briefu § 4.2 (67, ciężkich 47) i broń z 
   for (const m of mods) if (Math.abs(m.y) > 0.5) assert.ok(mods.some((q) => q !== m && q.type === m.type && q.x === m.x && q.y === -m.y), `bez pary (${m.x}, ${m.y})`);
 });
 
-test('drednot TN: systemy na stałych miejscach — 2 rdzenie w obudowach, 3 mostki, 4 zbiorniki, 8 MAIN, 12 SIDE, 4 generatory tarczy, 2 projektory studni', () => {
+test('drednot TN: systemy na stałych miejscach — 2 rdzenie w obudowach, 4 mostki, 4 zbiorniki, 8 MAIN, 12 SIDE, 4 generatory tarczy, 2 projektory studni', () => {
   const mods = expandHullDesign(hullDesignPreset('dreadnought')).modules;
   const n = count(mods.filter((m) => HD_SYSTEM_TYPES.includes(m.type)), (m) => m.type);
-  assert.deepEqual(n, { reactor: 2, bridge: 3, fuel_tank: 4, engine: 8, thruster_side: 12, shield_gen: 4, grav_proj: 2 });
+  assert.deepEqual(n, { reactor: 2, bridge: 4, fuel_tank: 4, engine: 8, thruster_side: 12, shield_gen: 4, grav_proj: 2 });
   assert.ok(mods.filter((m) => HD_SYSTEM_TYPES.includes(m.type)).every((m) => m.lock), 'systemy presetu zablokowane');
   assert.ok(mods.filter((m) => m.type === 'reactor').every((m) => m.v === 2 && m.r > 30), 'gniazda obudowy R7');
-  assert.deepEqual(mods.filter((m) => m.type === 'bridge' && m.y === 0).map((m) => [m.x, m.lv]), [[-1900, 6]], 'mostek główny na grzbiecie rufowym, poziom VI');
+  // mostek główny VII (cytadela) na pokładzie-klinie, zapasowy VI na wieży rufowej (2026-11-22)
+  assert.deepEqual(mods.filter((m) => m.type === 'bridge' && m.y === 0).map((m) => [m.x, m.lv]), [[-824, 7], [-1900, 6]], 'mostek główny VII w klinie, zapasowy VI na grzbiecie rufowym');
   assert.ok(mods.filter((m) => m.type === 'bridge' && m.y !== 0).every((m) => m.lv === 5), 'pomocnicze w skrzydłach, poziom V');
   assert.deepEqual(mods.filter((m) => m.type === 'grav_proj').map((m) => m.y), [0, 0], 'projektory na grzbiecie');
   // dysze: MAIN + SIDE = sufit 20 stref dysz na kadłub w grze (src/3d/hullLacquer.js)
   assert.equal(n.engine + n.thruster_side, 20);
+});
+
+test('drednot TN: mostek VII — gniazdo bez płyty w pudle klina, zatoki modelu nad rdzeniami i dziedziniec nad projektorem', () => {
+  const ex = expandHullDesign(normalizeHullDesign(hullDesignPreset('dreadnought')));
+  const m = ex.modules.find((q) => q.type === 'bridge' && q.lv === 7);
+  assert.ok(m, 'gniazdo VII');
+  assert.deepEqual([m.w, m.h, m.rim], [BRIDGE_LEVEL_NPC.w / 2, BRIDGE_LEVEL_NPC.h / 2, 0], 'pudło klina, bez ramy');
+  assert.ok(!ex.shapes.some((s) => s.module === 'bridge' && Math.abs(s.x - m.x) < 1 && Math.abs(s.y - m.y) < 1), 'bez płyty gniazda VII');
+  // klin (nadbudówka poziomu 2) = obrys VII: cokół modelu (obrys odsunięty o krawężnik `curb`) stoi na płaskim dachu
+  // klina — brzeg pola poziomu 2 (krawędź nadbudówki ze szczeliną) mija o ≥ 6 j.; poza obrysem klina już nie ma
+  const f = fieldOf('dreadnought');
+  const O = BRIDGE_LEVEL_NPC.outline;
+  for (let i = 0; i < O.length; i++) {
+    const a = O[i], b = O[(i + 1) % O.length];
+    const ex = b[0] - a[0], ey = b[1] - a[1], L = Math.hypot(ex, ey);
+    for (const t of [0.15, 0.5, 0.85]) {
+      // punkt krawędzi odsunięty do środka (CCW: lewa strona), układ modelu → projekt (y w dół)
+      const mx = a[0] + ex * t, my = a[1] + ey * t;
+      const ix = mx - ey / L * BRIDGE_LEVEL_NPC.curb, iy = my + ex / L * BRIDGE_LEVEL_NPC.curb;
+      const ox = mx + ey / L * 12, oy = my - ex / L * 12;
+      assert.ok(sampleHullField(f, 2, m.x + ix, m.y - iy) <= -6, `cokół VII przy krawędzi ${i} (t ${t}) na dachu klina`);
+      assert.ok(sampleHullField(f, 2, m.x + ox, m.y - oy) > 0, `krawędź ${i} (t ${t}) obrysu VII = brzeg klina`);
+    }
+  }
+  assert.ok(bridgeNpcModuleSdf(m, m.x, m.y) < -100, 'środek pudła w obrysie');
+  // systemy pod modelem stoją w zatokach / na dziedzińcu (keepOut): ten sam układ, wolne miejsce większe od obudowy
+  for (const k of BRIDGE_LEVEL_NPC.keepOut) {
+    const q = ex.modules.find((o) => o.type === k.kind && Math.abs(o.x - (m.x + k.x)) < 0.5 && Math.abs(o.y - (m.y - k.y)) < 0.5);
+    assert.ok(q, `${k.kind} w (${m.x + k.x}, ${m.y - k.y}) — zatoka modelu`);
+    const R = q.type === 'reactor' ? q.r * 1.2 + 0.8 * ex.design.detail : q.r * 1.08;
+    assert.ok(k.r >= R + 12, `${k.kind}: wolne miejsce ${k.r} j. < obudowa ${R.toFixed(1)} + 12`);
+  }
 });
 
 test('drednot TN: gniazda w kadłubie, bez nakładania na siebie, na systemy i obudowy rdzeni', () => {

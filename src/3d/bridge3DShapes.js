@@ -30,7 +30,7 @@
 
 import { BRIDGE_LAYOUT_PROPOSALS, bridgeHash01 } from '../game/shipBridge.js';
 import { getHullRenderSize } from '../data/ships.js';
-import { BRIDGE_LEVELS, bridgeLevel } from '../data/bridgeLevels.js';
+import { BRIDGE_LEVELS, BRIDGE_LEVEL_NPC, bridgeLevel, bridgeLevelAny } from '../data/bridgeLevels.js';
 
 /** Materiały (indeks palety w bridge3D.js). */
 export const BRIDGE3D_MAT = Object.freeze({
@@ -86,7 +86,7 @@ function kindSpec(index, o) {
 // bez sprite'a (kx = ky = 1 — model w jednostkach świata, na strefę kadłuba
 // pasuje skalą render/PNG strefy, czyli 1 przy strefie = obrys / s).
 function levelKindSpec(index, o) {
-  const lv = bridgeLevel(o.level);
+  const lv = bridgeLevelAny(o.level);
   return Object.freeze({
     index,
     label: o.label,
@@ -126,7 +126,7 @@ export function bridgePngMap(spec) {
 
 const BELLATOR_AREA = (236 * 624 / 1158) * (92 * 385 / 714);
 
-const LEVEL_CAPACITY = [0, 256, 256, 192, 256, 96, 64];
+const LEVEL_CAPACITY = [0, 256, 256, 192, 256, 96, 64, 8];
 const KIND_DEFS = [
   ...BRIDGE_LEVELS.map((lv) => [lv.model, { label: `Terra Nova — mostek ${lv.roman}`, level: lv.level, capacity: LEVEL_CAPACITY[lv.level] }]),
   ['ironskull', { label: 'Iron Skull — mostek', hull: 'pirate_battleship', zone: 'mostek', png: [1727, 911], profile: 'pirate_battleship', capacity: 256, detail: 1 }],
@@ -135,7 +135,9 @@ const KIND_DEFS = [
   ['pirate_frigate', { label: 'Fregata piratów — mostek', hull: 'pirate_frigate', zone: 'mostek', png: [1942, 809], profile: 'pirate_frigate', capacity: 256 }],
   ['pirate_destroyer', { label: 'Niszczyciel piratów — mostek', hull: 'pirate_destroyer', zone: 'mostek', png: [1840, 854], profile: 'pirate_destroyer', capacity: 256 }],
   ['pirate_supercapital', { label: 'Supercapital piratów — mostek', hull: 'pirate_supercapital', zone: 'mostek', png: [1671, 941], profile: 'pirate_supercapital', capacity: 64 }],
-  ['megafreighter', { label: 'Megafrachtowiec — mostek lokomotywy', hull: 'megafreighter', zone: 'mostek', png: [1672, 941], profile: 'megafreighter', capacity: 32 }]
+  ['megafreighter', { label: 'Megafrachtowiec — mostek lokomotywy', hull: 'megafreighter', zone: 'mostek', png: [1672, 941], profile: 'megafreighter', capacity: 32 }],
+  // poziom VII (tylko NPC — drednot): NA KOŃCU listy — rodzaje I–VI i reszta zachowują numery i miejsca w atlasie wysokości
+  [BRIDGE_LEVEL_NPC.model, { label: `Terra Nova — mostek ${BRIDGE_LEVEL_NPC.roman} (drednot)`, level: BRIDGE_LEVEL_NPC.level, capacity: LEVEL_CAPACITY[BRIDGE_LEVEL_NPC.level] }]
 ];
 
 export const BRIDGE3D_KINDS = Object.freeze(Object.fromEntries(KIND_DEFS.map(([name, o], i) => [name, o.level ? levelKindSpec(i, o) : kindSpec(i, o)])));
@@ -150,7 +152,7 @@ export const BRIDGE3D_KIND_ORDER = Object.freeze(KIND_DEFS.map(([name]) => name)
  * (śródokręcie, dziobowy) — po najbliższych proporcjach strefy.
  */
 export function resolveBridgeModelKind(hullKey, def) {
-  if (def?.level >= 1) return bridgeLevel(def.level).model;
+  if (def?.level >= 1) return bridgeLevelAny(def.level).model;
   let only = null;
   let count = 0;
   for (const name of BRIDGE3D_KIND_ORDER) {
@@ -1041,6 +1043,494 @@ function buildTerranLevel(B, W, H, lv) {
 }
 
 // ---------------------------------------------------------------------------
+// WIELOKĄTY WKLĘSŁE Z OTWORAMI (mostek VII): odsunięcie krawędzi (z limitem ucięcia narożnika), triangulacja
+// uszami z mostkami do otworów, płyta ze ścianami o pochyleniu i fazie — jak `block`, ale dla obrysu wklęsłego
+// (zatoki rdzeni) i otworów (dziedziniec projektora). Region = { outer: CCW z góry, holes: [CCW] }.
+// ---------------------------------------------------------------------------
+
+/**
+ * Wielokąt prosty CCW odsunięty o `d` (> 0 — do środka; liczba albo tablica per krawędź i = wierzchołek i → i + 1).
+ * Narożnik = przecięcie odsuniętych krawędzi; ostry narożnik ucięty do 4 · d od wierzchołka.
+ */
+export function offsetPolygon(poly, d) {
+  const n = poly.length;
+  const D = (i) => (Array.isArray(d) ? (Number(d[((i % n) + n) % n]) || 0) : d);
+  const lines = [];
+  for (let i = 0; i < n; i++) {
+    const a = poly[i];
+    const b = poly[(i + 1) % n];
+    let ex = b[0] - a[0];
+    let ey = b[1] - a[1];
+    const len = Math.hypot(ex, ey) || 1;
+    ex /= len; ey /= len;
+    lines.push([a[0] - ey * D(i), a[1] + ex * D(i), ex, ey]);
+  }
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const L0 = lines[(i - 1 + n) % n];
+    const L1 = lines[i];
+    const cr = L0[2] * L1[3] - L0[3] * L1[2];
+    if (Math.abs(cr) < 1e-6) { out.push([L1[0], L1[1]]); continue; }
+    const t = ((L1[0] - L0[0]) * L1[3] - (L1[1] - L0[1]) * L1[2]) / cr;
+    let px = L0[0] + L0[2] * t;
+    let py = L0[1] + L0[3] * t;
+    const vx = px - poly[i][0];
+    const vy = py - poly[i][1];
+    const vl = Math.hypot(vx, vy);
+    const lim = 4 * Math.max(Math.abs(D(i - 1)), Math.abs(D(i)), 1e-6);
+    if (vl > lim) { px = poly[i][0] + vx / vl * lim; py = poly[i][1] + vy / vl * lim; }
+    out.push([px, py]);
+  }
+  // Krótka krawędź między mocniej odsuniętymi sąsiadami odwraca się („kokarda” — jak w insetPolygon): zwinięta do
+  // przecięcia sąsiednich krawędzi (ta sama liczba wierzchołków — ściany dalej łączą się z wielokątem niżej).
+  const meet = (L0, L1) => {
+    const cr = L0[2] * L1[3] - L0[3] * L1[2];
+    if (Math.abs(cr) < 1e-9) return [L1[0], L1[1]];
+    const t = ((L1[0] - L0[0]) * L1[3] - (L1[1] - L0[1]) * L1[2]) / cr;
+    return [L0[0] + L0[2] * t, L0[1] + L0[3] * t];
+  };
+  for (let pass = 0; pass < 4; pass++) {
+    let fixed = false;
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n;
+      const ox = poly[j][0] - poly[i][0];
+      const oy = poly[j][1] - poly[i][1];
+      const nx = out[j][0] - out[i][0];
+      const ny = out[j][1] - out[i][1];
+      if (ox * nx + oy * ny >= -1e-9) continue;
+      const pt = meet(lines[(i - 1 + n) % n], lines[j]);
+      out[i] = pt;
+      out[j] = [pt[0], pt[1]];
+      fixed = true;
+    }
+    if (!fixed) break;
+  }
+  return out;
+}
+
+const _cross2 = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+
+function pointInPolygon(p, poly) {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[i]; const b = poly[j];
+    if ((a[1] > p[1]) !== (b[1] > p[1]) && p[0] < (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) + a[0]) inside = !inside;
+  }
+  return inside;
+}
+
+// Odcinki p–q i a–b przecinają się we wnętrzu obu (styk w końcach — nie).
+function segmentsCross(p, q, a, b) {
+  const d = (q[0] - p[0]) * (b[1] - a[1]) - (q[1] - p[1]) * (b[0] - a[0]);
+  if (Math.abs(d) < 1e-12) return false;
+  const t = ((a[0] - p[0]) * (b[1] - a[1]) - (a[1] - p[1]) * (b[0] - a[0])) / d;
+  const u = ((a[0] - p[0]) * (q[1] - p[1]) - (a[1] - p[1]) * (q[0] - p[0])) / d;
+  return t > 1e-7 && t < 1 - 1e-7 && u > 1e-7 && u < 1 - 1e-7;
+}
+
+/**
+ * Trójkąty regionu (obrys CCW, otwory CCW): otwory dołączone mostkami (wierzchołek otworu o największym x → najbliższy
+ * widoczny wierzchołek obrysu), potem obcinanie uszu. Wynik: [[a, b, c], …] — trójkąty CCW z góry.
+ */
+export function triangulateRegion(outer, holes = []) {
+  let poly = outer.map((q) => [q[0], q[1]]);
+  const hs = holes.map((h) => h.map((q) => [q[0], q[1]]).reverse());
+  const order = hs.map((h, i) => [Math.max(...h.map((q) => q[0])), i]).sort((a, b) => b[0] - a[0]).map((e) => e[1]);
+  const edgesClear = (M, P) => {
+    const lists = [poly, ...hs];
+    for (const L of lists) {
+      for (let i = 0; i < L.length; i++) if (segmentsCross(M, P, L[i], L[(i + 1) % L.length])) return false;
+    }
+    const mid = [(M[0] + P[0]) * 0.5, (M[1] + P[1]) * 0.5];
+    if (!pointInPolygon(mid, outer)) return false;
+    for (const h of holes) if (pointInPolygon(mid, h)) return false;
+    return true;
+  };
+  for (const hi of order) {
+    const h = hs[hi];
+    let mi = 0;
+    for (let i = 1; i < h.length; i++) if (h[i][0] > h[mi][0]) mi = i;
+    const Mv = h[mi];
+    let best = -1;
+    let bestD = Infinity;
+    for (let i = 0; i < poly.length; i++) {
+      const P = poly[i];
+      const dd = (P[0] - Mv[0]) ** 2 + (P[1] - Mv[1]) ** 2;
+      if (dd < bestD && edgesClear(Mv, P)) { best = i; bestD = dd; }
+    }
+    if (best < 0) continue;
+    const out = poly.slice(0, best + 1);
+    for (let k = 0; k <= h.length; k++) out.push(h[(mi + k) % h.length]);
+    out.push(poly[best]);
+    for (let k = best + 1; k < poly.length; k++) out.push(poly[k]);
+    poly = out;
+  }
+  // obcinanie uszu (wierzchołki zdublowane mostkami nie blokują ucha)
+  const same = (p, q) => Math.abs(p[0] - q[0]) < 1e-9 && Math.abs(p[1] - q[1]) < 1e-9;
+  const inTri = (p, a, b, c) => _cross2(a, b, p) >= -1e-9 && _cross2(b, c, p) >= -1e-9 && _cross2(c, a, p) >= -1e-9;
+  const idx = poly.map((_, i) => i);
+  const tris = [];
+  let guard = 0;
+  while (idx.length > 3 && guard++ < 100000) {
+    let cut = false;
+    for (let k = 0; k < idx.length && !cut; k++) {
+      const ia = idx[(k + idx.length - 1) % idx.length];
+      const ib = idx[k];
+      const ic = idx[(k + 1) % idx.length];
+      const a = poly[ia]; const b = poly[ib]; const c = poly[ic];
+      if (_cross2(a, b, c) <= 1e-9) continue;
+      let blocked = false;
+      for (const j of idx) {
+        if (j === ia || j === ib || j === ic) continue;
+        const p = poly[j];
+        if (same(p, a) || same(p, b) || same(p, c)) continue;
+        if (inTri(p, a, b, c)) { blocked = true; break; }
+      }
+      if (blocked) continue;
+      tris.push([a, b, c]);
+      idx.splice(k, 1);
+      cut = true;
+    }
+    if (!cut) {
+      // zdegenerowane (współliniowe wierzchołki po mostkach): wypada wierzchołek o zerowym polu
+      let k0 = -1;
+      for (let k = 0; k < idx.length && k0 < 0; k++) {
+        if (Math.abs(_cross2(poly[idx[(k + idx.length - 1) % idx.length]], poly[idx[k]], poly[idx[(k + 1) % idx.length]])) <= 1e-6) k0 = k;
+      }
+      if (k0 < 0) break;
+      idx.splice(k0, 1);
+    }
+  }
+  if (idx.length === 3 && _cross2(poly[idx[0]], poly[idx[1]], poly[idx[2]]) > 1e-9) tris.push(idx.map((i) => poly[i]));
+  return tris;
+}
+
+const revPoly = (p) => p.slice().reverse();
+function regionOffset(R, d) {
+  return { outer: offsetPolygon(R.outer, d), holes: R.holes.map((h) => offsetPolygon(h, -(Array.isArray(d) ? 0 : d))) };
+}
+function capRegion(B, R, z, mat) {
+  for (const t of triangulateRegion(R.outer, R.holes)) B.face(t.map((p) => [p[0], p[1], z]), mat, [0, 0, 1]);
+}
+
+/**
+ * Płyta regionu: ściany o pochyleniu `slope` (liczba albo tablica per krawędź obrysu; otwory — `holeSlope`), faza
+ * na górze `chamfer` [wysokość, odsunięcie] i dach. Zwraca ściany obrysu (`body`, `chamfer` — indeks = krawędź),
+ * otworów (`holeBody`, `holeChamfer` — ściany zwrócone do otworu) i region dachu (`top`).
+ */
+function slab(B, R, z0, z1, o = {}) {
+  const chH = o.chamfer ? o.chamfer[0] : 0;
+  const chD = o.chamfer ? o.chamfer[1] : 0;
+  const zA = chH > 0 && chD > 0 ? z1 - chH : z1;
+  const side = o.sideMat ?? o.mat ?? M.PAINT;
+  const hs = o.holeSlope ?? (Array.isArray(o.slope) ? 0 : (o.slope || 0));
+  const R1 = { outer: o.slope ? offsetPolygon(R.outer, o.slope) : R.outer, holes: R.holes.map((h) => (hs ? offsetPolygon(h, -hs) : h)) };
+  const res = { region: R, z0, z1, body: walls(B, R.outer, z0, R1.outer, zA, side), holeBody: [], chamfer: null, holeChamfer: [], top: R1 };
+  R.holes.forEach((h, i) => res.holeBody.push(walls(B, revPoly(h), z0, revPoly(R1.holes[i]), zA, o.holeMat ?? side)));
+  if (zA < z1) {
+    const R2 = regionOffset(R1, chD);
+    const cm = o.chamferMat ?? o.mat ?? M.PAINT;
+    res.chamfer = walls(B, R1.outer, zA, R2.outer, z1, cm);
+    R1.holes.forEach((h, i) => res.holeChamfer.push(walls(B, revPoly(h), zA, revPoly(R2.holes[i]), z1, cm)));
+    res.top = R2;
+  }
+  if (o.cap !== false) capRegion(B, res.top, z1, o.capMat ?? o.mat ?? M.PAINT);
+  return res;
+}
+
+/**
+ * Wielokąt symetryczny względem osi (y = 0) z połowy górnej: `upper` — punkty y > 0 od dziobu ku rufie. Wynik: obrys
+ * CCW (dolna połowa od rufy ku dziobowi, potem górna) i numery krawędzi: `up[j]` / `lo[j]` — krawędź u_j → u_j+1 i jej
+ * lustro, `bow` — czoło (lustro u_0 → u_0), `stern` — tył (u_k → lustro u_k).
+ */
+function symPoly(upper) {
+  const k = upper.length - 1;
+  const lower = [];
+  for (let j = k; j >= 0; j--) lower.push([upper[j][0], -upper[j][1]]);
+  const poly = [...lower, ...upper.map((p) => [p[0], p[1]])];
+  const lo = [];
+  const up = [];
+  for (let j = 0; j < k; j++) { lo[j] = k - 1 - j; up[j] = k + 1 + j; }
+  return { poly, up, lo, bow: k, stern: 2 * k + 1, edges: 2 * k + 2 };
+}
+/** Tablica pochyleń krawędzi wielokąta z `symPoly`: s.up[j] (górna i lustro), s.bow, s.stern. */
+function symSlopes(S, up, bow, stern) {
+  const out = new Array(S.edges).fill(0);
+  for (let j = 0; j < up.length; j++) { out[S.up[j]] = up[j]; out[S.lo[j]] = up[j]; }
+  out[S.bow] = bow;
+  out[S.stern] = stern;
+  return out;
+}
+/** Ośmiokąt foremny (boki na osiach i przekątnych) o apotemie a wokół (cx, cy), CCW. */
+function octagonRegular(cx, cy, a) {
+  const c = a * 2 / (2 + Math.SQRT2);
+  return octPoly(cx - a, cy - a, cx + a, cy + a, c);
+}
+
+// ---------------------------------------------------------------------------
+// TERRA NOVA — MOSTEK VII (tylko NPC): CYTADELA DOWODZENIA DREDNOTA na nadbudówce-klinie w środku okrętu
+// (src/data/bridgeLevels.js — BRIDGE_LEVEL_NPC; src/game/hullDesign/warships/dreadnought.js). Ten sam język brył co
+// I–VI (skosy z oknami ~55°, wieża z koroną okien, górny mostek, maszty z lampami, kopuła sensorów), w skali drednota
+// i piętrzący się jak zigurat — zwieńczenie miasta 3D (miasto schodzi ku niemu tarasami: rampa mostka w
+// hullDesignCity.js). Kolejno od pokładu:
+//   • COKÓŁ w obrysie klina (krawężnik `curb` — BRIDGE_LEVEL_NPC) z ZATOKAMI rdzeni R7 przy rufie (ośmiokątne, otwarte ku rufie i burcie —
+//     obudowy reaktorów stoją w nich na pokładzie) i DZIEDZIŃCEM projektora studni na osi (otwór do pokładu);
+//   • GALERIA — niższa kondygnacja wokół, skośne ściany (okna w szczególe), pierścień wokół dziedzińca z pylonami;
+//   • KORPUS i HALA DOWODZENIA (okna na skosach burt i czoła — widok na dziedziniec i dziób) między zatokami rdzeni,
+//     z barkami ku burtom; WIEŻA DOWODZENIA na rufowej połowie hali (dominanta: korona okien, krata, górny mostek,
+//     maszty i anteny), kopuła sensorów przed wieżą;
+//   • DZIÓB — niższa nadbudówka w zwężeniu klina z POSTERUNKIEM obserwacyjnym na szpicu.
+// Układ w j. świata (model = pudło klina, środek = środek pudła; +x ku dziobowi), wysokości `VII_LOOK.z`.
+// Miejsca rdzeni i projektora — `BRIDGE_LEVEL_NPC.keepOut` (ten sam układ co moduły drednota; test pilnuje zgodności).
+// ---------------------------------------------------------------------------
+
+const VII_LOOK = Object.freeze({
+  s: 1.5,               // skala okien i drobnicy (dawny Bellator = 1, VI = 1,25)
+  walk: 16,             // przejście na dachu cokołu wokół galerii
+  // wysokości [j.] (miasto drednota: szczyt ~166 j., przy mostku rampa 34 j. + 0,3 · odległość)
+  z: { plinth: 24, gallery: 52, body: 110, hall: 156, tower: 236, spire: 296, top: 324, prow: 96, post: 146, pylon: 142 },
+  seed: 270
+});
+
+function buildTerranDreadnought(B, W, H) {
+  const L = VII_LOOK;
+  const s = L.s;
+  const Z = L.z;
+  const lvl = BRIDGE_LEVEL_NPC;
+  const hw = W / 2;
+  const hh = H / 2;
+  // burta klina (y > 0): y = hh − k · (x + hw); odsunięcie o d prostopadle do burty przesuwa ją o d · kn w y
+  const k = (hh - lvl.bowHalf) / W;
+  const kn = Math.hypot(1, k);
+  const flankY = (x, d) => hh - k * (x + hw) - d * kn;
+  const keep = lvl.keepOut;
+  const core = keep.find((q) => q.kind === 'reactor' && q.y > 0);
+  const proj = keep.find((q) => q.kind === 'grav_proj');
+  const rim = lvl.curb;
+
+  // ── COKÓŁ: klin − zatoki rdzeni (ośmiokąt o apotemie core.r: ściana od osi, przekątna, ściana od dziobu; ku rufie
+  // i burcie zatoka otwarta) − dziedziniec projektora (ośmiokąt o apotemie proj.r) ──────────────────────────────
+  const a = core.r;
+  const half = a * Math.tan(Math.PI / 8);
+  const bayX = core.x + a;                       // ściana zatoki od dziobu
+  const bayY = core.y - a;                       // ściana zatoki od osi
+  const sternX = -hw + rim;
+  const bowX = hw - rim;
+  const plinthUpper = [
+    [bowX, flankY(bowX, rim)],
+    [bayX, flankY(bayX, rim)],
+    [bayX, core.y - half],
+    [core.x + half, bayY],
+    [sternX, bayY]
+  ];
+  const P0s = symPoly(plinthUpper);
+  const court = octagonRegular(proj.x, proj.y, proj.r);
+  const P0 = { outer: P0s.poly, holes: [court] };
+  B.begin('cokol', 'Cokół cytadeli');
+  const plinth = slab(B, P0, 0, Z.plinth, { slope: 6, chamfer: [2.5, 2.5], sideMat: M.PANEL, chamferMat: M.PANEL, mat: M.PAINT, capMat: M.PAINT });
+  B.end();
+
+  // ── GALERIA: dach cokołu odsunięty o przejście; skośne ściany (~55°) na zewnątrz i do dziedzińca ──────────────
+  const G1 = regionOffset(plinth.top, L.walk);
+  B.begin('galeria', 'Galeria');
+  const gallery = slab(B, G1, Z.plinth, Z.gallery, { slope: 15, chamfer: [2, 2], mat: M.PAINT, chamferMat: M.PANEL, capMat: M.PAINT });
+  B.end();
+  const gTop = gallery.top;                      // dach galerii (P0 odsunięty o 41,5)
+  const gIn = 6 + 2.5 + L.walk + 15 + 2;         // odsunięcie dachu galerii od obrysu cokołu
+
+  // ── KORPUS: między zatokami rdzeni, barki ku burtom (przekątna równoległa do ściany zatoki), czoło ku dziedzińcowi ──
+  // granice: dach galerii − 12 j. (burta, rufa, zatoki); czoło przed pierścieniem dziedzińca
+  const m1 = gIn + 12;
+  const diag = (d) => (core.x + half) - bayY + d * Math.SQRT2;   // x − y ≥ diag(d) — przekątna zatoki odsunięta o d
+  const flankDiagX = (d, dd) => {
+    // przecięcie burty (odsunięcie d od burty klina) z przekątną zatoki (odsunięcie dd)
+    const c = diag(dd);
+    return (hh - k * hw - d * kn + c) / (1 + k);
+  };
+  const courtFront = proj.x - (proj.r + gIn) - 12;               // czoło korpusu (przed dziedzińcem)
+  const bodyX0 = sternX + m1;
+  const bodyY = bayY - m1;
+  const fx1 = flankDiagX(rim + m1, m1);
+  const bodyUpper = [
+    [courtFront, 112],
+    [courtFront - 56, flankY(courtFront - 56, rim + m1)],
+    [fx1, fx1 - diag(m1)],
+    [diag(m1) + bodyY, bodyY],
+    [bodyX0, bodyY]
+  ];
+  const T1s = symPoly(bodyUpper);
+  B.begin('korpus', 'Korpus cytadeli');
+  const body = slab(B, { outer: T1s.poly, holes: [] }, Z.gallery, Z.body, { slope: 9, chamfer: [3, 3], sideMat: M.PANEL, chamferMat: M.PANEL, mat: M.PAINT, capMat: M.PAINT });
+  B.end();
+
+  // ── HALA DOWODZENIA: skośne ściany z dwoma rzędami okien na burtach, barkach i czole ─────────────────────────────
+  const m2 = 22;                                 // od obrysu korpusu (pochylenie 9 + faza 3 + 10 j. tarasu)
+  const hallUpper = [
+    [courtFront - m2 - 4, 92],
+    [courtFront - 76, flankY(courtFront - 76, rim + m1 + m2)],
+    [flankDiagX(rim + m1 + m2, m1 + m2), flankDiagX(rim + m1 + m2, m1 + m2) - diag(m1 + m2)],
+    [diag(m1 + m2) + bodyY - m2, bodyY - m2],
+    [bodyX0 + m2, bodyY - m2]
+  ];
+  const T2s = symPoly(hallUpper);
+  const hallH = Z.hall - Z.body;
+  const hs = 0.62 * hallH;                       // skos z oknami (n.z ≈ 0,53)
+  B.begin('hala', 'Hala dowodzenia');
+  const hall = slab(B, { outer: T2s.poly, holes: [] }, Z.body, Z.hall, {
+    slope: symSlopes(T2s, [hs, hs, hs, 0.35 * hallH], hs, 0.35 * hallH), chamfer: [2, 2], mat: M.PAINT, chamferMat: M.PANEL, capMat: M.PAINT
+  });
+  const hp = { paneW: 1.9 * s, paneH: 1.0 * s, pitch: 3.2 * s, margin: 2.4 * s, frameExtra: 0.35 * s };
+  for (const [r, at] of [[0, 0.34], [1, 0.72]]) {
+    for (const j of [1, 2]) {
+      windowRow(B, hall.body[T2s.up[j]], { ...hp, at, seed: L.seed + 1 + j * 4 + r * 20 });
+      windowRow(B, hall.body[T2s.lo[j]], { ...hp, at, seed: L.seed + 2 + j * 4 + r * 20 });
+    }
+    windowRow(B, hall.body[T2s.bow], { ...hp, at, pitch: 2.8 * s, seed: L.seed + 3 + r * 20 });
+    windowRow(B, hall.body[T2s.up[0]], { ...hp, at, seed: L.seed + 5 + r * 20 });
+    windowRow(B, hall.body[T2s.lo[0]], { ...hp, at, seed: L.seed + 6 + r * 20 });
+  }
+  B.end();
+
+  // ── WIEŻA DOWODZENIA (dominanta): dwa stopnie jak III–IV w rodzinie — dolny trzon na rufowej połowie hali i węższy
+  // trzon górny, oba z koroną okien ~45°; krata na dachu dolnego przed trzonem górnym ──────────────────────────────
+  const tx0 = bodyX0 + m2 + 40;
+  const tx1 = tx0 + 172;
+  const ty = Math.min(74, bodyY - m2 - 50);
+  const tp = { at: 0.5, paneW: 1.6 * s, paneH: 1.4 * s, pitch: 2.4 * s, margin: 1.2 * s, frameExtra: 0.35 * s };
+  const crown = (c) => [c * 0.9, c * 0.76, c * 1.26, c * 0.76, c * 0.9, c * 0.7, c * 0.7, c * 0.7];
+  const crownWindows = (blk, seed, side = true) => {
+    windowRow(B, blk.chamfer[2], { ...tp, seed, allLit: true });
+    windowRow(B, blk.chamfer[1], { ...tp, seed: seed + 1, allLit: true });
+    windowRow(B, blk.chamfer[3], { ...tp, seed: seed + 2, allLit: true });
+    if (side) {
+      windowRow(B, blk.chamfer[0], { ...tp, pitch: 2.7 * s, seed: seed + 3 });
+      windowRow(B, blk.chamfer[4], { ...tp, pitch: 2.7 * s, seed: seed + 4 });
+    }
+  };
+  B.begin('wieza', 'Wieża dowodzenia');
+  const c1 = 13;
+  const tower = block(B, octPoly(tx0, -ty, tx1, ty, 28), Z.hall, Z.tower, {
+    slope: [4, 4.5, 6, 4.5, 4, 3.5, 3, 3.5], chamfer: [c1, crown(c1)], mat: M.PAINT, chamferMat: M.PANEL, capMat: M.PAINT
+  });
+  crownWindows(tower, L.seed + 40);
+  windowRow(B, tower.chamfer[6], { ...tp, paneW: 1.3 * s, pitch: 3.0 * s, seed: L.seed + 45 });
+  const tb = polyBox(tower.top);
+  const tw = tb.x1 - tb.x0;
+  // trzon górny (węższy, bliżej rufy) i krata przed nim
+  const sx0 = tb.x0 + tw * 0.1;
+  const sx1 = tb.x1 - tw * 0.24;
+  const sy = (tb.y1 - tb.y0) * 0.5 * 0.78;
+  const c2 = 11;
+  const spire = block(B, octPoly(sx0, -sy, sx1, sy, Math.min(sy, sx1 - sx0) * 0.3), Z.tower, Z.spire, {
+    slope: [3, 3.4, 4.5, 3.4, 3, 2.6, 2.2, 2.6], chamfer: [c2, crown(c2)], mat: M.PAINT, chamferMat: M.PANEL, capMat: M.PAINT
+  });
+  crownWindows(spire, L.seed + 46);
+  const gx0 = sx1 + 5;
+  const gx1 = tb.x1 - 4;
+  const gy = (tb.y1 - tb.y0) * 0.5 * 0.6;
+  block(B, rectPoly(gx0, -gy, gx1, gy), Z.tower, Z.tower + 1.2 * s, { mat: M.DARK });
+  for (let q = 0; q < 9; q++) boxRot(B, (gx0 + gx1) * 0.5, -gy + gy * 2 * (q + 0.5) / 9, Z.tower + 1.2 * s, gx1 - gx0 - 3 * s, 2.2 * s, 0.8 * s, 0, { mat: M.PANEL });
+  B.end();
+
+  // ── GÓRNY MOSTEK: węższy blok z koroną okien w akcencie na dachu trzonu górnego ──────────────────────────────────
+  const sb = polyBox(spire.top);
+  const sw = sb.x1 - sb.x0;
+  const ux0 = sb.x0 + sw * 0.04;
+  const ux1 = sb.x1 - sw * 0.2;
+  const uy = (sb.y1 - sb.y0) * 0.5 * 0.82;
+  const uH = 9;
+  B.begin('mostek_gorny', 'Górny mostek');
+  const upper = block(B, octPoly(ux0, -uy, ux1, uy, Math.min(uy, ux1 - ux0) * 0.24), Z.spire, Z.top, {
+    slope: [2.4, 2.4, 3.2, 2.4, 2.4, 2.2, 1.8, 2.2],
+    chamfer: [uH, [uH, uH * 0.85, uH * 1.4, uH * 0.85, uH, uH * 0.75, uH * 0.6, uH * 0.75]],
+    mat: M.PANEL, chamferMat: M.TRIM, capMat: M.PAINT
+  });
+  const up = { ...tp, paneW: 1.4 * s, paneH: 1.2 * s, margin: 0.9 * s };
+  windowRow(B, upper.chamfer[2], { ...up, pitch: 2.1 * s, seed: L.seed + 50, allLit: true });
+  windowRow(B, upper.chamfer[0], { ...up, pitch: 2.6 * s, seed: L.seed + 51 });
+  windowRow(B, upper.chamfer[4], { ...up, pitch: 2.6 * s, seed: L.seed + 52 });
+  B.end();
+
+  // ── MASZTY: główny (biała lampa) na osi, dwa burtowe (czerwone) z poprzeczką, anteny biczowe ────────────────────
+  const R = polyBox(upper.top);
+  const rw = R.x1 - R.x0;
+  const rh = (R.y1 - R.y0) * 0.5;
+  const ms = 0.7 * s;
+  B.begin('maszt', 'Maszty i anteny');
+  const masts = [[R.x0 + rw * 0.36, 0, 78, 'beacon_white', 0.25], [R.x0 + rw * 0.64, -rh * 0.62, 50, 'beacon_red', 0], [R.x0 + rw * 0.64, rh * 0.62, 50, 'beacon_red', 0.5]];
+  for (const [x, y, h, color, ph] of masts) {
+    block(B, rectPoly(x - ms, y - ms, x + ms, y + ms), Z.top, Z.top + h, { mat: M.BRIGHT });
+    beacon(B, x, y, Z.top + h + 0.5 * s, color, { period: color === 'beacon_white' ? 2.2 : 1.6, phase: ph, size: 0.5 * s + 0.1, core: 1.1 * s + 0.2 });
+  }
+  block(B, rectPoly(masts[1][0] - 0.4 * s, -rh * 0.62, masts[1][0] + 0.4 * s, rh * 0.62), Z.top + 50 * 0.74, Z.top + 50 * 0.74 + 0.8 * s, { mat: M.BRIGHT });
+  block(B, rectPoly(masts[0][0] - 5 * s, -0.4 * s, masts[0][0] + 5 * s, 0.4 * s), Z.top + 78 * 0.62, Z.top + 78 * 0.62 + 0.8 * s, { mat: M.BRIGHT });
+  for (const sy2 of [-1, 1]) tube(B, [R.x0 + 2 * s, sy2 * rh * 0.78, Z.top], [R.x0 + 1.5 * s, sy2 * rh * 0.8, Z.top + 62], 0.5 * s, 0.2 * s, { seg: 6, mat: M.BRIGHT });
+  tube(B, [tb.x1 - 4 * s, tb.y0 + 4 * s, Z.tower], [tb.x1 - 4.4 * s, tb.y0 + 3.6 * s, Z.tower + 34], 0.5 * s, 0.22 * s, { seg: 6, mat: M.BRIGHT });
+  B.end();
+
+  // ── GRZBIET OSI na dachu hali przed wieżą (czytelna oś: wieża — kopuła — dziedziniec — dziób) z KOPUŁĄ SENSORÓW ──
+  const hb = polyBox(hall.top.outer);
+  const rx0 = tx1 + 8;
+  const rx1 = hb.x1 - 14;
+  const dr = 22;
+  const dx = Math.min(tx1 + dr + 54, rx1 - dr - 8);
+  B.begin('kopula', 'Grzbiet osi i kopuła sensorów');
+  block(B, octPoly(rx0, -20, rx1, 20, 8), Z.hall, Z.hall + 10, { slope: 3, chamfer: [1.5, 1.5], mat: M.PANEL, chamferMat: M.PANEL, capMat: M.PAINT });
+  const zr = Z.hall + 10;
+  cylinder(B, dx, 0, zr, zr + 6, dr * 1.04, dr, { seg: 24, mat: M.PANEL });
+  cylinder(B, dx, 0, zr + 6, zr + 8, dr * 0.94, dr * 0.92, { seg: 24, mat: M.DARK });
+  dome(B, dx, 0, zr + 8, dr * 0.86, dr * 0.66, { seg: 24, rings: 6, mat: M.BRIGHT });
+  B.end();
+
+  // ── PYLONY projektora studni: cztery na pierścieniu galerii wokół dziedzińca (przekątne) ─────────────────────
+  const pr = proj.r + gIn + 20;
+  B.begin('pylony', 'Pylony projektora');
+  for (const [sx, sy2] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+    const cx = proj.x + sx * pr * Math.SQRT1_2;
+    const cy = proj.y + sy2 * pr * Math.SQRT1_2;
+    const deg = Math.atan2(sy2, sx) * 180 / Math.PI;
+    boxRot(B, cx, cy, Z.gallery, 16, 12, Z.pylon - 12 - Z.gallery, deg, { slope: 2.6, chamfer: [4, 2.2], mat: M.PANEL, chamferMat: M.DARK, capMat: M.PANEL });
+    tube(B, [cx, cy, Z.pylon - 12], [cx, cy, Z.pylon + 6], 2.2, 0.5, { seg: 8, mat: M.BRIGHT });
+  }
+  B.end();
+
+  // ── DZIÓB: nadbudówka w zwężeniu klina (skośne burty z oknami) i POSTERUNEK obserwacyjny z koroną okien ──────────
+  const prowX0 = proj.x + proj.r + gIn + 14;
+  const prowX1 = bowX - gIn - 12;
+  const pm = rim + gIn + 12;
+  const prowUpper = [
+    [prowX1, Math.min(40, flankY(prowX1, pm) - 6)],
+    [prowX1 - 26, flankY(prowX1 - 26, pm)],
+    [prowX0, flankY(prowX0, pm)]
+  ];
+  const PBs = symPoly(prowUpper);
+  const prowH = Z.prow - Z.gallery;
+  B.begin('dziob', 'Nadbudówka dziobowa');
+  const prow = slab(B, { outer: PBs.poly, holes: [] }, Z.gallery, Z.prow, {
+    slope: symSlopes(PBs, [0.45 * prowH, 0.62 * prowH], 0.5 * prowH, 0.35 * prowH), chamfer: [2, 2], mat: M.PAINT, chamferMat: M.PANEL, capMat: M.PAINT
+  });
+  for (const [r, at] of [[0, 0.32], [1, 0.7]]) {
+    windowRow(B, prow.body[PBs.up[1]], { ...hp, at, seed: L.seed + 60 + r * 10 });
+    windowRow(B, prow.body[PBs.lo[1]], { ...hp, at, seed: L.seed + 61 + r * 10 });
+  }
+  B.end();
+  B.begin('posterunek', 'Posterunek dziobowy');
+  const postX1 = prowX1 - 60;
+  const postX0 = postX1 - 110;
+  const postY = 34;
+  const c3 = 12;
+  const post = block(B, octPoly(postX0, -postY, postX1, postY, postY * 0.44), Z.prow, Z.post, {
+    slope: [3, 3.4, 4.2, 3.4, 3, 2.6, 2.4, 2.6], chamfer: [c3, crown(c3)], mat: M.PAINT, chamferMat: M.PANEL, capMat: M.PANEL
+  });
+  crownWindows(post, L.seed + 76);
+  const pc = polyBox(post.top);
+  dome(B, (pc.x0 + pc.x1) * 0.5 + 8, 0, Z.post, 12, 9, { seg: 16, rings: 4, mat: M.BRIGHT });
+  block(B, rectPoly(pc.x0 + 8 - ms, -ms, pc.x0 + 8 + ms, ms), Z.post, Z.post + 34, { mat: M.BRIGHT });
+  beacon(B, pc.x0 + 8, 0, Z.post + 34 + 0.5 * s, 'beacon_red', { period: 1.6, phase: 0.75, size: 0.5 * s + 0.1, core: 1.1 * s + 0.2 });
+  B.end();
+}
+
+// ---------------------------------------------------------------------------
 // Modele floty (piraci, megafrachtowiec). Położenia cech czytane
 // ze sprite'ów w px PNG i przeliczane przez P (pngMap): P.x(px), P.y(py) →
 // przestrzeń M, P.len(d) → długość. Wysokości w jednostkach renderu.
@@ -1365,7 +1855,8 @@ const BUILDERS = {
   pirate_frigate: buildPirateFrigate,
   pirate_destroyer: buildPirateDestroyer,
   pirate_supercapital: buildPirateSupercapital,
-  megafreighter: buildMegafreighter
+  megafreighter: buildMegafreighter,
+  [BRIDGE_LEVEL_NPC.model]: buildTerranDreadnought
 };
 
 /**

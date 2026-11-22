@@ -29,7 +29,7 @@ import { createHullDesignBuildClient } from '../src/game/hullDesign/hullDesignBu
 import { isBridgeSocket } from '../src/game/hullDesign/hullDesignSchema.js';
 import { HD_CITY_VARIANTS, packHullCity } from '../src/game/hullDesign/hullDesignCity.js';
 import { buildTower } from '../src/game/hullDesign/hullDesignTowers.js';
-import { bridgeLevel } from '../src/data/bridgeLevels.js';
+import { bridgeLevelAny, isNpcBridgeLevel } from '../src/data/bridgeLevels.js';
 import { attachBeamBridges } from '../src/game/shipBridgeBeams.js';
 import { createReactor3D } from '../src/3d/reactor3D.js';
 import { Bridge3D } from '../src/3d/bridge3D.js';
@@ -187,7 +187,8 @@ function reactorCoresFrom(field) {
   }
 }
 const bridgeList = [];
-const bridgeOpts = { nowSec: 0, dt: 1 / 60, zoom: 1, cull: null, camera: null };
+// lean — widok gry z pochyleniem: mostki pochylają się razem z miastem (ta sama przesada, src/3d/tsl/pochylenieFg.js)
+const bridgeOpts = { nowSec: 0, dt: 1 / 60, zoom: 1, cull: null, camera: null, lean: { on: false, gain: 6, byZoom: true } };
 function bridgesInit() {
   Bridge3D.attach(Core3D.scene);
   Core3D.warmup.add({ name: 'mostki 3D (bridge3D)', objects: () => Bridge3D.warmupMeshes(), layer: 0, phase: 'loading' });
@@ -200,7 +201,10 @@ function bridgesAttach(field) {
   const zones = [];
   for (const m of field.expanded.modules) {
     if (!isBridgeSocket(m)) continue;
-    zones.push({ id: `mostek_${zones.length}`, label: `Mostek ${bridgeLevel(m.lv).roman}`, x: m.x - im.cx, y: m.y - im.cy, w: m.w * 2, h: m.h * 2, rot: (m.rot || 0) * 180 / Math.PI, level: m.lv });
+    const lv = bridgeLevelAny(m.lv);
+    // mostek VII (cytadela drednota): strefa = klin (wielokąt w px obrazu; układ modelu +y w górę = −y obrazu)
+    const poly = isNpcBridgeLevel(m.lv) && !m.rot ? lv.outline.map(([x, y]) => [m.x - im.cx + x, m.y - im.cy - y]) : undefined;
+    zones.push({ id: `mostek_${zones.length}`, label: `Mostek ${lv.roman}`, x: m.x - im.cx, y: m.y - im.cy, w: m.w * 2, h: m.h * 2, rot: (m.rot || 0) * 180 / Math.PI, level: m.lv, ...(poly ? { poly } : {}) });
   }
   const hull = e.beamHull;
   attachBeamBridges(e, zones, { scaleX: 1, scaleY: 1, pngWidth: hull.srcWidth, pngHeight: hull.srcHeight, hullKey: 'kreator' });
@@ -460,6 +464,11 @@ function render() {
   bridgeList.length = 0;
   if (ship.entity?.bridgeState) bridgeList.push(ship.entity);
   bridgeOpts.nowSec = S.frame * PHYS_DT; bridgeOpts.zoom = cam.zoom; bridgeOpts.cull = cullInfo; bridgeOpts.camera = cam;
+  bridgeOpts.lean.on = S.view !== 'ukos' && S.camMode === 'gra';
+  // kamera 3D z bryłą: skóra kadłuba ustępuje bryle (hideHexVisual), mostki stoją na niej
+  bridgeOpts.drawOnHiddenSkin = S.view === 'ukos';
+  bridgeOpts.lean.gain = S.lean.gain;
+  bridgeOpts.lean.byZoom = S.lean.byZoom;
   Bridge3D.update(bridgeList, bridgeOpts);
   hideGreaterReceivers(Core3D.scene, S.view === 'ukos' && S.orbit.pitch < 0);
   drawHexShips3D(ctx2d, W, H);

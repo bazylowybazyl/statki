@@ -76,7 +76,7 @@
 import { HD_PARTS, expandHullPart } from './hullDesignParts.js';
 import { MASTER_WEAPONS } from '../../data/weapons.js';
 import { MOUNT_SIZES, POWER_CATEGORIES, SHIP_CLASS_MAX, SHIP_CLASS_NPC_MAX } from '../../data/shipClasses.js';
-import { BRIDGE_LEVEL_MAX, bridgeLevel } from '../../data/bridgeLevels.js';
+import { BRIDGE_LEVEL_MAX, BRIDGE_LEVEL_NPC_MAX, bridgeLevel, bridgeLevelAny, isNpcBridgeLevel } from '../../data/bridgeLevels.js';
 import { HD_BLOCK_TUNE, expandHullBlocks, hullDesignGridStep, normalizeBlock } from './hullDesignBlocks.js';
 import { expandCastle, normalizeCastle } from './hullDesignCastles.js';
 import { hullShellGeometry, normalizeHullShell } from './hullDesignShell.js';
@@ -189,6 +189,12 @@ export function hullDesignBridgeRim(m, detail) {
 }
 /** Czy moduł to gniazdo mostka (v 2). */
 export const isBridgeSocket = (m) => m?.type === 'bridge' && m.v === 2;
+/**
+ * Czy moduł to gniazdo mostka VII (tylko NPC — drednot, src/data/bridgeLevels.js BRIDGE_LEVEL_NPC): cytadela na
+ * nadbudówce-klinie — bez płyty i ramy gniazda (podstawą jest klin), bez bryły modułu, nie przeszkoda sieci systemów
+ * (rdzenie i projektor stoją pod modelem), obrys = klin (pipeModuleSdf).
+ */
+export const isNpcBridgeSocket = (m) => isBridgeSocket(m) && isNpcBridgeLevel(m.lv);
 
 /** Typy gniazd modułu `mount` (gniazda hangarowe to wrota `hangar`). */
 export const HD_MOUNT_SLOTS = Object.freeze(['main', 'aux', 'missile', 'special', 'builtin']);
@@ -367,8 +373,9 @@ function normModule(m) {
   if (m.n !== undefined) out.n = clampInt(m.n, 1, 8);
   if (m.doors !== undefined) out.doors = clampInt(m.doors, 1, 6);
   if (m.mirror === false) out.mirror = false;
-  // gniazdo mostka: poziom (I–VI) — w, h z obrysu poziomu (normalizeHullDesign; poziom projektu ma pierwszeństwo)
-  if (m.type === 'bridge' && m.lv !== undefined) out.lv = clampInt(num(m.lv, 1), 1, BRIDGE_LEVEL_MAX);
+  // gniazdo mostka: poziom (I–VI; VII — projekt NPC, bridgeSocketModule) — w, h z obrysu poziomu (normalizeHullDesign;
+  // poziom projektu ma pierwszeństwo)
+  if (m.type === 'bridge' && m.lv !== undefined) out.lv = clampInt(num(m.lv, 1), 1, BRIDGE_LEVEL_NPC_MAX);
   // system na stałym miejscu klasy i kadłuba (sloty presetów: hullDesignSystemSlots.js) — edytor go nie przesuwa
   if (m.lock === true) out.lock = true;
   // gniazdo broni: typ (tylko `mount`), rozmiar, broń ('' — puste; nieznana — typowa)
@@ -454,12 +461,15 @@ function normPart(p) {
  * Gniazdo mostka (v 2) poziomu projektu: poziom = `bridgeLevel` projektu, gdy ma model (I–VI); 0 albo klasa ponad
  * drabiną modeli (drednot VII, tylko NPC) — `lv` modułu (domyślnie I), więc mostki drednota mają różne poziomy.
  * Pół-wymiary = obrys modelu poziomu / 2 (zmiana poziomu mostka w projekcie zmienia moduł). Inne moduły — bez zmian.
+ * Moduł z `lv` 7 (mostek VII — cytadela drednota) tylko w projekcie NPC (`npc`); u gracza przycięty do VI. Gniazdo VII:
+ * pół-wymiary pudła klina, bez szczeliny i ramy (`rim` 0).
  */
-export function bridgeSocketModule(m, designLevel = 0, detail = HD_DETAIL.def) {
+export function bridgeSocketModule(m, designLevel = 0, detail = HD_DETAIL.def, npc = false) {
   if (!isBridgeSocket(m)) return m;
-  const lv = bridgeLevel(designLevel >= 1 && designLevel <= BRIDGE_LEVEL_MAX ? designLevel : (m.lv || 1));
+  const own = Math.min(m.lv || 1, npc ? BRIDGE_LEVEL_NPC_MAX : BRIDGE_LEVEL_MAX);
+  const lv = designLevel >= 1 && designLevel <= BRIDGE_LEVEL_MAX ? bridgeLevel(designLevel) : bridgeLevelAny(own);
   const out = { ...m, lv: lv.level, w: lv.w / 2, h: lv.h / 2 };
-  out.rim = hullDesignBridgeRim(out, detail);
+  out.rim = lv.npc ? 0 : hullDesignBridgeRim(out, detail);
   return out;
 }
 
@@ -504,7 +514,7 @@ export function normalizeHullDesign(design = {}) {
     powerPriority: normPriority(design.powerPriority),
     blocks: [...blocks.values()],
     shapes: (design.shapes || []).map((s) => normShape(s, shift)).filter(Boolean),
-    modules: (design.modules || []).map(normModule).filter(Boolean).map((m) => bridgeSocketModule(m, bridgeLv, detail)),
+    modules: (design.modules || []).map(normModule).filter(Boolean).map((m) => bridgeSocketModule(m, bridgeLv, detail, design.npc === true)),
     decals: (design.decals || []).map((d) => normDecal(d, shift)).filter(Boolean),
     parts: (design.parts || []).map(normPart).filter(Boolean),
     grooves: (design.grooves || []).map(normGroove).filter(Boolean),
@@ -659,6 +669,8 @@ export function expandHullDesign(input) {
   for (const m of modules) {
     const def = HD_MODULES[m.type];
     if (def.level === undefined) continue;
+    // gniazdo mostka VII (cytadela drednota): bez płyty — model stoi na nadbudówce-klinie projektu
+    if (isNpcBridgeSocket(m)) continue;
     if (isBridgeSocket(m)) {
       // gniazdo mostka: płyta do ramy, ośmiokąt z fazą poziomu przesuniętą o rim (faza rośnie o rim · (2 − √2))
       const rim = m.rim ?? hullDesignBridgeRim(m, design.detail);

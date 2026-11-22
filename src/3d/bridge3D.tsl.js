@@ -49,6 +49,9 @@ import { heatRamp } from './hexShips3D.tsl.js';
 // sunFill(); cień modelu na kadłubie gaśnie bez słońca (AO zostaje). Okna, lampy
 // i listwy (emitery) maski nie czytają.
 import { sunFill, sunVisibility } from './sunShadowMask.js';
+// „Widok gry” z pochyleniem perspektywy FG (generator kadłubów i demo miasta — mostek pochyla się razem z miastem 3D):
+// wspólny wzór z miastem (src/3d/tsl/pochylenieFg.js); wyłączony (uB3Lean.x = 0, gra) — wierzchołek bez zmian.
+import { LEAN_FG_DEFAULTS, leanFgParams, leanFgS } from './tsl/pochylenieFg.js';
 
 // ── Układ danych ─────────────────────────────────────────────────────────────
 
@@ -277,12 +280,16 @@ function sunInModel(inst, U) {
  */
 export function createBridge3DNodes({ kindCount, damageAttribute, damageCount, heightTex }) {
   const shared = (value) => uniform(value).setGroup(renderGroup);
+  const D = LEAN_FG_DEFAULTS;
   const U = {
     uB3Shadow: shared(new THREE.Vector4()),
     uB3Ao: shared(new THREE.Vector4()),
     uB3Sun: shared(new THREE.Vector2()),
     uB3Light: shared(new THREE.Vector3()),
-    uB3Wound: shared(new THREE.Vector4())
+    uB3Wound: shared(new THREE.Vector4()),
+    // pochylenie widoku gry: (wł. 0 / 1, przesada g, z oddaleniem 0 / 1, najmniejsze s), (Hc bliskie, Hc dalekie, tg ½ FOV, —)
+    uB3Lean: shared(new THREE.Vector4(0, D.gain, D.byZoom ? 1 : 0, D.minS)),
+    uB3LeanZ: shared(new THREE.Vector4(D.nearHc, D.farHc, D.tanHalfFov, 0))
   };
   const kindValues = [];
   for (let i = 0; i < kindCount * B3_KIND_STRIDE; i++) kindValues.push(new THREE.Vector4());
@@ -306,7 +313,9 @@ export function createBridgeModelMaterial(ctx) {
   // Widok w przestrzeni kamery: ortho — prosto z góry (jak kadłub). Kamera
   // ortho ma P[3][3] = 1, perspektywa 0 (dawne isOrthographic).
   const isOrtho = cameraProjectionMatrix.element(3).w.greaterThan(0.5);
-  const viewV = select(isOrtho, vec3(0.0, 0.0, 1.0), normalize(mv.xyz).negate());
+  // Własny węzeł pozycji widoku dla gałęzi perspektywy (pułapka 39, reguła webgpu-tsl): `mv` współdzielony z wierzchołkiem
+  // budował się pierwszy raz w tej gałęzi — w kamerze ortho pozycja wierzchołka czytała nieprzypisaną zmienną.
+  const viewV = select(isOrtho, vec3(0.0, 0.0, 1.0), normalize(mvI.mul(vec4(positionGeometry, 1.0)).xyz).negate());
 
   const vLight = varying(sunInModel(inst, U), 'vB3Light').setInterpolation('flat');
   const vHull = varying(aB3Hull, 'vB3Hull').setInterpolation('flat');
@@ -315,11 +324,21 @@ export function createBridgeModelMaterial(ctx) {
   const vView = varying(transpose(mat3Of(mvI)).mul(viewV), 'vB3View');
   const vMat = varying(aMat, 'vB3Mat');
 
+  const iOrg = attribute('iOrg', 'vec4');
   const vertexNode = Fn(() => {
     // Maska modułów (przyszły wizualny silnik destrukcji 3D): ukryty moduł znika.
     const word = select(aModule.lessThan(24.0), aB3Mask.x, aB3Mask.y);
     const hidden = mod(floor(word.div(exp2(mod(aModule, 24.0)))), 2.0).greaterThan(0.5);
-    return select(hidden, vec4(0.0, 0.0, -2.0, 1.0), cameraProjectionMatrix.mul(mv));
+    const c = vec4(0.0).toVar();
+    c.assign(cameraProjectionMatrix.mul(mv));
+    // Widok gry z pochyleniem (kamera ortho, generator kadłubów): clip = (c.xy, c.z · s, c.w · s), s = 1 − g · z / Hc —
+    // z = wysokość wierzchołka nad płaszczyzną kadłuba (skala wysokości instancji + uniesienie); wyłączone — c bez zmian.
+    const lean = leanFgParams(U.uB3Lean, U.uB3LeanZ);
+    const s = float(1.0).toVar();
+    s.assign(leanFgS(lean, U.uB3Lean, positionGeometry.z.mul(iOrg.z).add(iOrg.w)));
+    const leaned = vec4(0.0).toVar();
+    leaned.assign(select(lean.on.greaterThan(0.5), vec4(c.xy, c.z.mul(s), c.w.mul(s)), c));
+    return select(hidden, vec4(0.0, 0.0, -2.0, 1.0), leaned);
   })();
 
   const fragmentNode = Fn(() => {

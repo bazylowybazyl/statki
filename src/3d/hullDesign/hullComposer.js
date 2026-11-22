@@ -42,7 +42,7 @@ import { srgbEncode } from '../skybake/skyGameColor.js';
 import { HD_BRIDGE_SOCKET, HD_MODULES, HD_PALETTE_ROWS, hullDesignPalette } from '../../game/hullDesign/hullDesignSchema.js';
 import { HD_CARGO } from '../../game/hullDesign/hullDesignCargo.js';
 import { HD_PAINT_MAX } from '../../game/hullDesign/hullDesignPaint.js';
-import { bridgeLevel } from '../../data/bridgeLevels.js';
+import { bridgeLevel, isNpcBridgeLevel } from '../../data/bridgeLevels.js';
 import { HD_SERVICE_CHANNEL } from '../../game/hullDesign/hullDesignSystems.js';
 import { packHullBoardTextures } from '../../game/hullDesign/hullDesignBoard.js';
 
@@ -2428,6 +2428,8 @@ export class HullComposer {
     const chanMods = new Set((field.pipeNet?.channels || []).map((i) => modules[i]));
     for (const m of modules) {
       if (mi >= HD_COMPOSER_LIMITS.modules) break;
+      // gniazdo mostka VII (cytadela drednota): bez płyty i ramy — model stoi na nadbudówce-klinie projektu
+      if (m.type === 'bridge' && m.v === 2 && isNpcBridgeLevel(m.lv)) continue;
       const A = U.mods.array[mi * 2], B = U.mods.array[mi * 2 + 1];
       const look = m.type === 'mount' ? _mountLook(m) : null;
       A.set(m.x, m.y, look ? look[0] : TYPE_CODE[m.type] + (chanMods.has(m) ? 0.25 : 0), m.rot || 0);

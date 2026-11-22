@@ -36,6 +36,7 @@
 // rysuje z tego rury, kable w korytkach i osprzęt. Wymiary rur i osprzętu w jd.
 
 import { HD_MODULES } from './hullDesignSchema.js';
+import { BRIDGE_LEVEL_NPC, isNpcBridgeLevel } from '../../data/bridgeLevels.js';
 import { fuelLoad, hullDesignSystems, powerLoad, serviceChannel, serviceChannelSdf } from './hullDesignSystems.js';
 
 export const HD_PIPE_TUNE = Object.freeze({
@@ -102,8 +103,21 @@ function rng(seed) {
 const clamp = (v, lo, hi) => (v < lo ? lo : (v > hi ? hi : v));
 const smooth01 = (t) => { const x = clamp(t, 0, 1); return x * x * (3 - 2 * x); };
 
+/**
+ * Mostek VII (cytadela drednota, src/data/bridgeLevels.js): dla sieci tylko PRZEPUST kabli pod rufową ścianą modelu
+ * (kwadrat `port`) — rdzenie i projektor stoją w klinie pod modelem, a cały obrys jako przeszkoda odciąłby je od tras.
+ */
+const isNpcBridge = (m) => m.type === 'bridge' && m.v === 2 && isNpcBridgeLevel(m.lv);
+function npcBridgePort(m) {
+  const P = BRIDGE_LEVEL_NPC.port;
+  const c = Math.cos(m.rot || 0), s = Math.sin(m.rot || 0);
+  // układ modelu: +y w górę sceny = −y projektu
+  return { type: 'bridge', x: m.x + P.x * c + P.y * s, y: m.y + P.x * s - P.y * c, w: P.half, h: P.half, rot: m.rot || 0, v: 2, rim: 0 };
+}
+
 /** Pole modułu [j.] (koło / prostokąt z obrotem) — obrys przeszkody (obudowy wież sięgają ~1,2 promienia). */
 export function pipeModuleSdf(m, x, y) {
+  if (isNpcBridge(m)) m = npcBridgePort(m);
   const def = HD_MODULES[m.type];
   if (def.r) {
     const k = m.type.startsWith('turret_') || m.type === 'mount' ? 1.22 : 1.04;
@@ -121,6 +135,7 @@ export function pipeModuleSdf(m, x, y) {
   return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0);
 }
 function moduleBox(m) {
+  if (isNpcBridge(m)) m = npcBridgePort(m);
   const def = HD_MODULES[m.type];
   const R = def.r ? (m.r || def.r) * 1.25 : Math.hypot(m.w + (m.rim || 0), m.h + (m.rim || 0));
   return [m.x - R, m.y - R, m.x + R, m.y + R];
