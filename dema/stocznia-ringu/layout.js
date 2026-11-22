@@ -378,10 +378,8 @@ export function buildYardRingLayout({ yard: yardKind = 'earth' } = {}) {
     const at = (along, across) => [O[0] + rx * along + tx * across, O[1] + rz * along + tz * across];
     const aRoad = -(vHead1 - 30 - (vI1 + vO0) / 2);
     // oś drogi ringu od skrzyżowania ku portowi (+s): tędy kadłuby jadą kratownicą do doków
-    const roadPts = [];
-    for (let d = 300; d <= 9000; d += 150) roadPts.push(yardPoint(yardSc + d, (vI1 + vO0) / 2));
     const roadPoint = (d, off) => yardPoint(yardSc + d, (vI1 + vO0) / 2 + off);
-    tri = buildYardTri({ at, PITS: YARD_PITS, BERTH: YARD_BERTH, addSolid, berths, aRoad, roadPts, roadPoint });
+    tri = buildYardTri({ at, PITS: YARD_PITS, BERTH: YARD_BERTH, addSolid, berths, aRoad, roadPoint });
     tri.sc = yardSc;
     tri.phi = phi;
     tri.rx = rx;

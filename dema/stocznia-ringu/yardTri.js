@@ -6,6 +6,10 @@
 //
 // Czysta geometria w układzie stoczni (a — od lica hali w przestrzeń, c — w poprzek); `at(a, c)` przelicza na układ
 // lokalny kompleksu (x, z). Bez three i DOM.
+import { createTrackLeg } from './yardSleds.js';
+
+/** Odcinek drogi ringu (w s od skrzyżowania ku portowi), którym wózek z kadłubem jedzie, zanim zniknie. */
+export const YARD_SLED_ROAD = 9000;
 
 export const YARD_TRI = Object.freeze({
   streetW: 2600,        // ulica: dwa pasy jak droga przy ringu
@@ -144,8 +148,8 @@ export function pathSampler(pts) {
 /**
  * Buduje stocznię. `ctx`: at(a, c) → [x, z] (układ kompleksu), PITS / BERTH (tabele doków i pól), addSolid(id, tag,
  * zone, points), berths (lista stanowisk kompleksu — dopisywane doki ulicy), aRoad (a osi drogi ringu, ujemne),
- * roadPts (punkty osi drogi ringu od skrzyżowania ku portowi, układ kompleksu), roadPoint(d, off) → punkt drogi
- * ringu w odległości d od skrzyżowania (+ ku portowi) i off od osi (+ ku przestrzeni).
+ * roadPoint(d, off) → punkt drogi ringu (układ kompleksu) w odległości d od skrzyżowania (w s, + ku portowi) i off
+ * od osi (+ ku przestrzeni).
  */
 export function buildYardTri(ctx) {
   const T = YARD_TRI;
@@ -375,35 +379,78 @@ export function buildYardTri(ctx) {
   for (let a = junction[0]; a > ctx.aRoad; a -= 160) stemAxis.push([a, 0]);
   stemAxis.push([ctx.aRoad, 0]);
 
-  // --- trasy kadłubów po kratownicy: pochylnia → oś obwodnicy → skrzyżowanie → odcinek do drogi ringu → droga ku portowi.
-  // Bok C i A jadą obwodnicą „wstecz” (ku +c stronie skrzyżowania), bok B „naprzód” — bez ruchu z naprzeciwka.
-  const nearest = (p) => {
-    let bi = 0;
-    let bd = Infinity;
-    for (let i = 0; i < loop.length; i++) {
-      const d = (loop[i][0] - p[0]) ** 2 + (loop[i][1] - p[1]) ** 2;
-      if (d < bd) { bd = d; bi = i; }
-    }
-    return bi;
+  // --- tory wózków z kadłubami (yardSleds.js — ruch jak wagonik na szynach): odcinki gładkie rozdzielone OBROTNICAMI,
+  // na których wózek staje i obraca się w miejscu o 90° (uwaga użytkownika 2026-11-22: zaokrąglone naroża łamanej
+  // wyprowadzały kadłub łukiem obok kratownicy). Odcinki: pochylnia → oś ulicy (odnoga) | obwodnica do skrzyżowania |
+  // odcinek do drogi ringu | droga ringu ku portowi. Bok C i A jadą obwodnicą „wstecz” (ku +c stronie skrzyżowania),
+  // bok B „naprzód” — bez ruchu z naprzeciwka. Obwodnica liczona wprost z łuków i prostych (gęsta łamana co ≤ 25 j.),
+  // nie z punktów `loop` (łuki co 0,12 rad dawały skoki kursu).
+  const loopParts = [];
+  let loopLen = 0;
+  const partArc = (v, a0, a1) => {
+    const len = Math.abs(a1 - a0) * Dc;
+    loopParts.push({ u0: loopLen, len, v, a0, a1 });
+    loopLen += len;
   };
+  const partLine = (P, Q, n) => {
+    const p0 = [P[0] + n[0] * Dc, P[1] + n[1] * Dc];
+    const p1 = [Q[0] + n[0] * Dc, Q[1] + n[1] * Dc];
+    const len = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]);
+    loopParts.push({ u0: loopLen, len, p0, p1 });
+    loopLen += len;
+  };
+  partArc(verts[0], Math.PI, (2 * Math.PI) / 3);
+  partLine(verts[0], verts[1], sideByKey.C.n);
+  partArc(verts[1], (2 * Math.PI) / 3, 0);
+  partLine(verts[1], verts[2], sideByKey.A.n);
+  partArc(verts[2], 0, -(2 * Math.PI) / 3);
+  partLine(verts[2], verts[0], sideByKey.B.n);
+  partArc(verts[0], (4 * Math.PI) / 3, Math.PI);
+  /** Punkt osi obwodnicy (a, c) w odległości u od skrzyżowania, w kolejności `loop` (przez bok C). */
+  const loopAt = (u) => {
+    let k = 0;
+    while (k + 1 < loopParts.length && loopParts[k + 1].u0 <= u) k++;
+    const p = loopParts[k];
+    const t = Math.max(0, Math.min(1, (u - p.u0) / p.len));
+    if (p.v) {
+      const ang = p.a0 + (p.a1 - p.a0) * t;
+      return [p.v[0] + Math.cos(ang) * Dc, p.v[1] + Math.sin(ang) * Dc];
+    }
+    return [p.p0[0] + (p.p1[0] - p.p0[0]) * t, p.p0[1] + (p.p1[1] - p.p0[1]) * t];
+  };
+  const sideU = { C: loopParts[1].u0, A: loopParts[3].u0, B: loopParts[5].u0 };
+  const dense = (fn, d0, d1, step) => {
+    const n = Math.max(1, Math.ceil(Math.abs(d1 - d0) / step));
+    const out = [];
+    for (let k = 0; k <= n; k++) out.push(fn(d0 + ((d1 - d0) * k) / n));
+    return out;
+  };
+  const junctionXZ = X(junction);
+  const crossingXZ = X([ctx.aRoad, 0]);
+  const stemLeg = createTrackLeg([junctionXZ, crossingXZ]);
+  const roadLeg = createTrackLeg(dense((d) => ctx.roadPoint(d, 0), 0, YARD_SLED_ROAD, 30));
+  const sledNodes = [
+    { kind: 'junction', x: junctionXZ[0], z: junctionXZ[1] },
+    { kind: 'crossing', x: crossingXZ[0], z: crossingXZ[1] }
+  ];
   for (const s of slips) {
-    const i0 = nearest(s.exit);
-    const raw = [];
     const sd = sideByKey[s.side];
     const center = [sd.P[0] + sd.t[0] * s.uc + sd.n[0] * s.depth, sd.P[1] + sd.t[1] * s.uc + sd.n[1] * s.depth];
-    raw.push(center);
-    raw.push(s.exit);
-    if (s.side === 'B') for (let i = i0 + 1; i < loop.length; i++) raw.push(loop[i]);
-    else for (let i = i0 - 1; i >= 0; i--) raw.push(loop[i]);
-    const toJ = raw.length;
-    for (let i = 1; i < stemAxis.length; i++) raw.push(stemAxis[i]);
-    const local = raw.map(X).concat(ctx.roadPts);
-    const pts = roundCorners(local, 650);
-    s.route = pathSampler(pts);
-    // droga do skrzyżowania (do kolejności wjazdu na wspólny odcinek)
-    let dJ = 0;
-    for (let i = 1; i < toJ; i++) dJ += Math.hypot(raw[i][0] - raw[i - 1][0], raw[i][1] - raw[i - 1][1]);
-    s.toJunction = dJ;
+    const uExit = sideU[s.side] + s.uc;
+    const exitXZ = X(s.exit);
+    const exitNode = { kind: 'exit', slip: s.id, x: exitXZ[0], z: exitXZ[1] };
+    sledNodes.push(exitNode);
+    s.track = {
+      legs: [
+        createTrackLeg([X(center), exitXZ]),
+        createTrackLeg(dense((u) => X(loopAt(u)), uExit, s.side === 'B' ? loopLen : 0, 25)),
+        stemLeg,
+        roadLeg
+      ],
+      nodes: [exitNode, sledNodes[0], sledNodes[1]]
+    };
+    // droga po torze do skrzyżowania (opis i testy)
+    s.toJunction = s.track.legs[0].len + s.track.legs[1].len;
   }
 
   // --- trasa statków dostaw (bez taśm — surowce przywożą statki): droga ringu pasem przy ringu (ku −s) → w lewo
@@ -449,7 +496,7 @@ export function buildYardTri(ctx) {
   };
   const core = verts.map((v) => [v[0], v[1]]);
   return {
-    zone, at, verts, sides, hubs, slips, pits, pieces, arcs, wedges, loop, stemAxis, junction, outline, core, supply,
+    zone, at, verts, sides, hubs, slips, pits, pieces, arcs, wedges, loop, stemAxis, junction, outline, core, supply, sledNodes, loopLen, loopAt,
     Din, Dc, Dout, Dwall, apexA, ca, stemEnd, stemBar, hwS, thetaO, far: ca + T.Rc / 2 + Dwall, halfWidth: h + Dwall,
     /** Odległość punktu (a, c) od trójkąta doku. */
     dist: (a, c) => distToConvex(core, a, c)

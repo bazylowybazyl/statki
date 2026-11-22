@@ -36,6 +36,8 @@ import {
   buildYardLinesScene, buildYardScene
 } from './stocznia-ringu/scene.js';
 import { buildYardStreetScene, buildYardTriScene } from './stocznia-ringu/sceneTri.js';
+import { SLED_PAD, createSledTraffic, planSled } from './stocznia-ringu/yardSleds.js';
+import { createSupplyTraffic, supplyZones } from './stocznia-ringu/yardSupply.js';
 
 const params = new URLSearchParams(location.search);
 const shotMode = params.get('shot') === '1';
@@ -274,9 +276,11 @@ const YARD = { speed: 1, building: null, lines: [], launched: [], proxies: [], b
 // --- Stocznia Ziemi „zamknięta”: kadłuby rosną na pochylniach przy bokach trójkątnego suchego doku; budują je żurawie
 // na pomostach (obrót: nad skład części ↔ nad kadłub) i rój dronów (renderer dronów gry — CargoDrones3D). Gotowy
 // kadłub dostaje wózek, wyjeżdża dziobem na kratownicę ulicy i jedzie nią przez skrzyżowanie na drogę ringu, ku dokom
-// (jedna prędkość, wyjazd tylko w wolne okno — kadłuby nie spotykają się na skrzyżowaniu); pochylnia dostaje nową
-// stępkę. Surowców nie wozi taśma: statki dostaw wlatują z drogi ringu, objeżdżają dok pasem zewnętrznym i wracają.
-const TRI = { dock: null, street: null, slips: [], cranes: [], transports: [], sledFree: [], sledAll: [], supply: [], t: 0, drones: 0, cranesBusy: 0, ready: 0, done: 0 };
+// — jak wagonik po szynach (`stocznia-ringu/yardSleds.js`): płynny rozbieg i hamowanie, na obrotnicach (oś ulicy za
+// pochylnią, skrzyżowanie, droga ringu) staje i obraca się w miejscu o 90°; wyjazd tylko w wolne okno (cały przejazd
+// nie spotyka żadnego wózka w toku); pochylnia dostaje nową stępkę. Surowców nie wozi taśma: statki dostaw wlatują
+// z drogi ringu, objeżdżają dok pasem zewnętrznym i wracają.
+const TRI = { dock: null, street: null, slips: [], cranes: [], traffic: createSledTraffic(), sledFree: [], sledAll: [], supply: null, t: 0, drones: 0, cranesBusy: 0, ready: 0, done: 0, turning: 0, onTruss: 0 };
 const READY_S = 10;                // gotowy kadłub stoi na pochylni co najmniej tyle [s przy tempie ×1]
 const GAP_S = 8;                   // pusta pochylnia przed położeniem następnej stępki
 const DRONE_SIZE = { L: 46, W: 40, H: 13 };
@@ -308,6 +312,7 @@ function initTri(dock, street) {
     const dz = sl.crane.pickZ - sl.cz;
     const rec = {
       sl, hull, drones, phase: 'build', t: sl.def.build * hash(sl.index * 2.9 + 0.4), n: 0, hullId: null, len: 0, beam: 0, progress: 0, sled: -1,
+      req: null,
       pickAl: dx * sl.ax + dz * sl.az, pickAc: dx * sl.az - dz * sl.ax,
       ch: rig.slipStatus.find((r) => r.index === sl.index).ch
     };
@@ -317,21 +322,18 @@ function initTri(dock, street) {
       period: 8 + 4 * hash(sl.index * 4.1), phase: hash(sl.index * 6.7)
     });
   }
+  // statki dostaw: czekają przed zajętą obrotnicą wózków (stocznia-ringu/yardSupply.js)
   const n = SUPPLY_HULLS.length;
   const span = Tr.supply.len + 6000;
-  for (let i = 0; i < n; i++) TRI.supply.push({ id: `dostawa-${i}`, hullId: SUPPLY_HULLS[i], off: (span * i) / n + 900 * hash(i * 3.1) });
+  const sizeOf = (h) => { const z = trafficHullRenderSize(h); return { len: z?.w || 400, beam: z?.h || 200 }; };
+  const ships = SUPPLY_HULLS.map((hullId, i) => ({ id: `dostawa-${i}`, hullId, ...sizeOf(hullId), d: (span * i) / n + 900 * hash(i * 3.1) }));
+  const frameOf = (h) => { const z = sizeOf(h); return { len: z.len + SLED_PAD.len, beam: z.beam + SLED_PAD.beam }; };
+  const shipR = Math.max(...ships.map((sh) => 0.5 * Math.hypot(sh.len, sh.beam)));
+  TRI.supply = createSupplyTraffic({ path: Tr.supply, span, speed: YARD_TRI.supplySpeed, ships, zones: supplyZones(Tr, Tr.supply, frameOf, shipR), sleds: TRI.traffic });
 }
 function triHullOf(rec) {
   const def = rec.sl.def;
   return def.hulls[mod(rec.n + rec.sl.k, def.hulls.length)];
-}
-/** Wolne okno na kratownicy: nikt nie dojedzie do skrzyżowania w tym samym czasie co kadłub z tej pochylni. */
-function trussFree(rec, len) {
-  for (const tr of TRI.transports) {
-    const rem = tr.rec.sl.toJunction - tr.d;
-    if (Math.abs(rem - rec.sl.toJunction) < (tr.len + len) / 2 + 700) return false;
-  }
-  return true;
 }
 function stepTri(k) {
   if (!TRI.dock) return;
@@ -343,11 +345,16 @@ function stepTri(k) {
       if (rec.t >= def.build) { rec.phase = 'ready'; rec.t = 0; }
     } else if (rec.phase === 'ready') {
       if (rec.sled < 0 && TRI.sledFree.length) rec.sled = TRI.sledFree.pop();
-      const hullId = triHullOf(rec);
-      const size = trafficHullRenderSize(hullId);
-      const len = size?.w || def.len * 0.8;
-      if (rec.t >= READY_S && rec.sled >= 0 && trussFree(rec, len)) {
-        TRI.transports.push({ id: `yt-${rec.sl.index}-${rec.n}`, hullId, rec, d: 0, v: 0, len, beam: size?.h || def.w * 0.6, sled: rec.sled });
+      if (!rec.req && rec.t >= READY_S && rec.sled >= 0) {
+        const hullId = triHullOf(rec);
+        const size = trafficHullRenderSize(hullId);
+        const plan = planSled(rec.sl.track, (size?.w || def.len * 0.8) + SLED_PAD.len, (size?.h || def.w * 0.6) + SLED_PAD.beam);
+        // prośba o wyjazd: kolejka (w kolejności gotowości) rezerwuje wolne okno — cały przejazd z postojami na
+        // obrotnicach nie spotyka żadnego wózka w toku ani zarezerwowanego
+        rec.req = TRI.traffic.request(plan, TRI.t, { id: `yt-${rec.sl.index}-${rec.n}`, hullId, sled: rec.sled });
+      }
+      if (rec.req && TRI.t >= rec.req.departAt) {
+        rec.req = null;
         rec.sled = -1;
         rec.phase = 'gap';
         rec.t = 0;
@@ -358,22 +365,17 @@ function stepTri(k) {
       rec.n++;
     }
   }
-  for (const tr of TRI.transports) {
-    tr.v = Math.min(YARD_TRI.speed, tr.v + 50 * k);
-    tr.d += tr.v * k;
-  }
-  for (let i = TRI.transports.length - 1; i >= 0; i--) {
-    const tr = TRI.transports[i];
-    if (tr.d < tr.rec.sl.route.len) continue;
-    TRI.sledFree.push(tr.sled);
-    TRI.transports.splice(i, 1);
+  TRI.traffic.update(TRI.t);
+  TRI.supply.step(TRI.t, k);
+  TRI.traffic.sweep(TRI.t, (tr) => {
+    TRI.sledFree.push(tr.data.sled);
     TRI.done++;
-  }
+  });
 }
-/** Wózek pod kadłubem: przesunięcie · obrót (kurs) · skala (długość, 1, szerokość). */
-function placeSled(Mx, x, z, heading, len, beam) {
+/** Wózek pod kadłubem: przesunięcie · obrót (kurs) · skala ramy (długość, 1, szerokość). */
+function placeSled(Mx, x, z, heading, frameLen, frameBeam) {
   Mx.makeRotationY(-heading);
-  Mx.scale(_v3.set(len + 140, 1, beam + 110));
+  Mx.scale(_v3.set(frameLen, 1, frameBeam));
   Mx.setPosition(x, 0, z);
 }
 /** Stan stoczni tej klatki: kadłuby na pochylniach, żurawie, wózki, kadłuby na kratownicy i statki dostaw jako proxy. */
@@ -397,33 +399,37 @@ function renderTri() {
       building++;
     } else {
       rec.hull.setState(null);
-      if (rec.phase === 'ready') {
+      // gotowy kadłub stoi na pochylni do chwili wyjazdu z rezerwacji (potem rysuje go przejazd)
+      if (rec.phase === 'ready' && !(rec.req && TRI.t >= rec.req.departAt)) {
         ready++;
         YARD.proxies.push({ id: `yt-${sl.index}-${rec.n}`, hullId, x: P0.x + sl.cx, y: P0.y + sl.cz, angle: sl.heading, vx: 0, vy: 0, throttle: 0, opacity: 1 });
-        if (rec.sled >= 0) placeSled(Gs[rec.sled], sl.cx, sl.cz, sl.heading, rec.len, rec.beam);
+        if (rec.sled >= 0) placeSled(Gs[rec.sled], sl.cx, sl.cz, sl.heading, rec.len + SLED_PAD.len, rec.beam + SLED_PAD.beam);
       }
     }
     TRI.dock._setChan(rec.ch, rec.phase === 'ready' ? 1 : 0);
   }
-  // kadłuby na kratownicy: pochylnia → obwodnica → skrzyżowanie → droga ringu ku dokom (na końcu trasy znikają)
-  for (const tr of TRI.transports) {
-    const R = tr.rec.sl.route;
-    R.at(tr.d, _o);
-    const fade = Math.max(0, Math.min(1, (R.len - tr.d) / 1500));
-    YARD.proxies.push({ id: tr.id, hullId: tr.hullId, x: P0.x + _o.x, y: P0.y + _o.z, angle: _o.h, vx: 0, vy: 0, throttle: 0, opacity: fade });
-    if (fade > 0.03) placeSled(Gs[tr.sled], _o.x, _o.z, _o.h, tr.len, tr.beam);
+  // kadłuby na wózkach: pochylnia → obrotnica → obwodnica → obrotnica na skrzyżowaniu → odcinek do drogi ringu →
+  // obrotnica → droga ringu ku dokom (na końcu trasy znikają); poza z rozkładu przejazdu w chwili TRI.t, rezerwacje na
+  // później stoją jeszcze na pochylniach
+  let turning = 0;
+  let onTruss = 0;
+  for (const tr of TRI.traffic.active) {
+    if (tr.t0 > TRI.t) continue;
+    onTruss++;
+    TRI.traffic.pose(tr, TRI.t, _o);
+    if (_o.turning) turning++;
+    YARD.proxies.push({ id: tr.data.id, hullId: tr.data.hullId, x: P0.x + _o.x, y: P0.y + _o.z, angle: _o.h, vx: 0, vy: 0, throttle: 0, opacity: _o.fade });
+    if (_o.fade > 0.03) placeSled(Gs[tr.data.sled], _o.x, _o.z, _o.h, tr.plan.len, tr.plan.beam);
   }
-  // statki dostaw: droga ringu → ulica → pas zewnętrzny dookoła doku → ulica → droga ringu
-  const S = layout.yard.tri.supply;
-  const span = S.len + 6000;
-  for (const sh of TRI.supply) {
-    const d = mod(TRI.t * YARD_TRI.supplySpeed + sh.off, span);
-    if (d >= S.len) continue;
-    S.at(d, _o);
-    const fade = Math.max(0, Math.min(1, d / 1500, (S.len - d) / 1500));
+  TRI.turning = turning;
+  TRI.onTruss = onTruss;
+  // statki dostaw: droga ringu → ulica → pas zewnętrzny dookoła doku → ulica → droga ringu; przed zajętą obrotnicą
+  // stoją z jałowym ciągiem
+  for (const sh of TRI.supply.ships) {
+    if (!TRI.supply.pose(sh, _o)) continue;
     YARD.proxies.push({
       id: sh.id, hullId: sh.hullId, x: P0.x + _o.x, y: P0.y + _o.z, angle: _o.h,
-      vx: Math.cos(_o.h) * YARD_TRI.supplySpeed, vy: Math.sin(_o.h) * YARD_TRI.supplySpeed, throttle: 0.5, opacity: fade
+      vx: _o.vx, vy: _o.vz, throttle: _o.throttle, opacity: _o.fade
     });
   }
   // żurawie: pracują, gdy ich pochylnia buduje; inaczej stoją nad składem części
@@ -1061,7 +1067,7 @@ function updateHud() {
     `<b>prędkość</b> ${speed.toFixed(0).padStart(4)} j./s   <b>kamera</b> ${camLine}`,
     `<b>FPS</b> ${state.fps.toFixed(0).padStart(3)}   <b>rysunki</b> ${lastInfo.calls}   <b>zoom</b> ${state.cam.zoom.toFixed(3)}`,
     TRI.dock
-      ? `<b>stocznia</b> w budowie ${YARD.inBuild || 0} · gotowe ${TRI.ready} · na kratownicy ${TRI.transports.length} · żurawie ${TRI.cranesBusy} · drony ${TRI.drones} · tempo ×${YARD.speed}`
+      ? `<b>stocznia</b> w budowie ${YARD.inBuild || 0} · gotowe ${TRI.ready} · na kratownicy ${TRI.onTruss} (na obrotnicy ${TRI.turning}) · żurawie ${TRI.cranesBusy} · drony ${TRI.drones} · tempo ×${YARD.speed}`
       : `<b>stocznia</b> w budowie ${YARD.inBuild || 0} kadłubów · odlatuje ${YARD.launched.length} · tempo ×${YARD.speed}`
   ].join('\n');
 }
@@ -1093,12 +1099,14 @@ window.__stocznia = {
       parked: parked.length,
       yard: {
         kind: yardKind, inBuild: YARD.inBuild || 0, launched: YARD.launched.length, proxies: YARD.proxies.length, speed: YARD.speed,
-        ready: TRI.ready, onTruss: TRI.transports.length, delivered: TRI.done, sledsFree: TRI.sledFree.length, cranesBusy: TRI.cranesBusy, drones: TRI.drones
+        ready: TRI.ready, onTruss: TRI.onTruss, turning: TRI.turning, queued: TRI.traffic.queue.length, supplyWaiting: TRI.supply ? TRI.supply.stats.waiting : 0, delivered: TRI.done, sledsFree: TRI.sledFree.length, cranesBusy: TRI.cranesBusy, drones: TRI.drones
       },
       errors: errors.slice()
     };
   },
-  layout, B, player, state
+  layout, B, player, state,
+  /** Ruch stoczni Ziemi (wózki: `tri.traffic`, statki dostaw: `tri.supply`, pochylnie: `tri.slips`). */
+  get tri() { return TRI; }
 };
 
 // ---------------------------------------------------------------------------

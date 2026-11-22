@@ -5,6 +5,8 @@
 import { YARD_PLACE_LABEL, YARD_TRI, buildYardRingLayout, yardLocate } from '../../stocznia-ringu/layout.js';
 import { buildBasinScene, buildGateScene, buildInnerRowScene, buildOuterRowScene, buildYardScene } from '../../stocznia-ringu/scene.js';
 import { buildYardStreetScene, buildYardTriScene } from '../../stocznia-ringu/sceneTri.js';
+import { SLED_PAD, createSledTraffic, planSled } from '../../stocznia-ringu/yardSleds.js';
+import { createSupplyTraffic, supplyZones } from '../../stocznia-ringu/yardSupply.js';
 
 const hash = (n) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
 const smooth = (t) => t * t * (3 - 2 * t);
@@ -69,22 +71,17 @@ export default {
     const occupied = new Set();
     for (const b of L.berths) if (hullFor(b)) occupied.add(b.id);
 
-    // --- ruch stoczni Ziemi (jak w demie portu)
-    const TRI = { dock: null, street: null, slips: [], cranes: [], transports: [], sledFree: [], sledAll: [], supply: [], t: 0, drones: 0, cranesBusy: 0, ready: 0, inBuild: 0, done: 0 };
+    // --- ruch stoczni Ziemi (jak w demie portu); wózki z kadłubami — `stocznia-ringu/yardSleds.js` (tor z obrotnicami,
+    // rozkład przejazdu i wolne okna)
+    const TRI = { dock: null, street: null, slips: [], cranes: [], traffic: createSledTraffic(), sledFree: [], sledAll: [], supply: null, t: 0, drones: 0, cranesBusy: 0, ready: 0, inBuild: 0, done: 0 };
     let api0 = null;
     const _o = {};
     const hullOf = (rec) => rec.sl.def.hulls[mod(rec.n + rec.sl.k, rec.sl.def.hulls.length)];
-    const trussFree = (rec, len) => {
-      for (const tr of TRI.transports) {
-        const rem = tr.rec.sl.toJunction - tr.d;
-        if (Math.abs(rem - rec.sl.toJunction) < (tr.len + len) / 2 + 700) return false;
-      }
-      return true;
-    };
     let _v3 = null;
-    const placeSled = (Mx, x, z, heading, len, beam) => {
+    /** Wózek pod kadłubem: przesunięcie · obrót (kurs) · skala ramy (długość, 1, szerokość). */
+    const placeSled = (Mx, x, z, heading, frameLen, frameBeam) => {
       Mx.makeRotationY(-heading);
-      Mx.scale(_v3.set(len + 140, 1, beam + 110));
+      Mx.scale(_v3.set(frameLen, 1, frameBeam));
       Mx.setPosition(x, 0, z);
     };
 
@@ -125,14 +122,20 @@ export default {
           const dz = sl.crane.pickZ - sl.cz;
           const rec = {
             sl, hull, drones, phase: 'build', t: sl.def.build * hash(sl.index * 2.9 + 0.4), n: 0, len: 0, beam: 0, progress: 0, sled: -1,
+            req: null,
             pickAl: dx * sl.ax + dz * sl.az, pickAc: dx * sl.az - dz * sl.ax,
             ch: rig.slipStatus.find((r) => r.index === sl.index).ch
           };
           TRI.slips.push(rec);
           TRI.cranes.push({ c: sl.crane, rec, group: rig.cranes.find((r) => r.index === sl.index).group, theta: Math.PI / 2, period: 8 + 4 * hash(sl.index * 4.1), phase: hash(sl.index * 6.7) });
         }
+        // statki dostaw: czekają przed zajętą obrotnicą wózków (stocznia-ringu/yardSupply.js)
         const span = Tr.supply.len + 6000;
-        SUPPLY_HULLS.forEach((hullId, i) => TRI.supply.push({ id: `dostawa-${i}`, hullId, off: (span * i) / SUPPLY_HULLS.length + 900 * hash(i * 3.1) }));
+        const sizeOf = (h) => { const z = api.trafficHullRenderSize(h); return { len: z?.w || 400, beam: z?.h || 200 }; };
+        const ships = SUPPLY_HULLS.map((hullId, i) => ({ id: `dostawa-${i}`, hullId, ...sizeOf(hullId), d: (span * i) / SUPPLY_HULLS.length + 900 * hash(i * 3.1) }));
+        const frameOf = (h) => { const z = sizeOf(h); return { len: z.len + SLED_PAD.len, beam: z.beam + SLED_PAD.beam }; };
+        const shipR = Math.max(...ships.map((sh) => 0.5 * Math.hypot(sh.len, sh.beam)));
+        TRI.supply = createSupplyTraffic({ path: Tr.supply, span, speed: YARD_TRI.supplySpeed, ships, zones: supplyZones(Tr, Tr.supply, frameOf, shipR), sleds: TRI.traffic });
       },
       step(k) {
         TRI.t += k;
@@ -143,11 +146,16 @@ export default {
             if (rec.t >= def.build) { rec.phase = 'ready'; rec.t = 0; }
           } else if (rec.phase === 'ready') {
             if (rec.sled < 0 && TRI.sledFree.length) rec.sled = TRI.sledFree.pop();
-            const hullId = hullOf(rec);
-            const size = api0.trafficHullRenderSize(hullId);
-            const len = size?.w || def.len * 0.8;
-            if (rec.t >= READY_S && rec.sled >= 0 && trussFree(rec, len)) {
-              TRI.transports.push({ id: `yt-${rec.sl.index}-${rec.n}`, hullId, rec, d: 0, v: 0, len, beam: size?.h || def.w * 0.6, sled: rec.sled });
+            if (!rec.req && rec.t >= READY_S && rec.sled >= 0) {
+              const hullId = hullOf(rec);
+              const size = api0.trafficHullRenderSize(hullId);
+              const plan = planSled(rec.sl.track, (size?.w || def.len * 0.8) + SLED_PAD.len, (size?.h || def.w * 0.6) + SLED_PAD.beam);
+              // prośba o wyjazd: kolejka (w kolejności gotowości) rezerwuje wolne okno — cały przejazd z postojami na
+              // obrotnicach nie spotyka żadnego wózka w toku ani zarezerwowanego
+              rec.req = TRI.traffic.request(plan, TRI.t, { id: `yt-${rec.sl.index}-${rec.n}`, hullId, sled: rec.sled });
+            }
+            if (rec.req && TRI.t >= rec.req.departAt) {
+              rec.req = null;
               rec.sled = -1;
               rec.phase = 'gap';
               rec.t = 0;
@@ -158,17 +166,12 @@ export default {
             rec.n++;
           }
         }
-        for (const tr of TRI.transports) {
-          tr.v = Math.min(YARD_TRI.speed, tr.v + 50 * k);
-          tr.d += tr.v * k;
-        }
-        for (let i = TRI.transports.length - 1; i >= 0; i--) {
-          const tr = TRI.transports[i];
-          if (tr.d < tr.rec.sl.route.len) continue;
-          TRI.sledFree.push(tr.sled);
-          TRI.transports.splice(i, 1);
+        TRI.traffic.update(TRI.t);
+        TRI.supply.step(TRI.t, k);
+        TRI.traffic.sweep(TRI.t, (tr) => {
+          TRI.sledFree.push(tr.data.sled);
           TRI.done++;
-        }
+        });
       },
       frame(api) {
         const Gd = TRI.dock.uniforms.uGroup.value;
@@ -189,29 +192,33 @@ export default {
             building++;
           } else {
             rec.hull.setState(null);
-            if (rec.phase === 'ready') {
+            // gotowy kadłub stoi na pochylni do chwili wyjazdu z rezerwacji (potem rysuje go przejazd)
+            if (rec.phase === 'ready' && !(rec.req && TRI.t >= rec.req.departAt)) {
               ready++;
               api.proxy(`yt-${sl.index}-${rec.n}`, hullId, sl.cx, sl.cz, sl.heading);
-              if (rec.sled >= 0) placeSled(Gs[rec.sled], sl.cx, sl.cz, sl.heading, rec.len, rec.beam);
+              if (rec.sled >= 0) placeSled(Gs[rec.sled], sl.cx, sl.cz, sl.heading, rec.len + SLED_PAD.len, rec.beam + SLED_PAD.beam);
             }
           }
           TRI.dock._setChan(rec.ch, rec.phase === 'ready' ? 1 : 0);
         }
-        for (const tr of TRI.transports) {
-          const R = tr.rec.sl.route;
-          R.at(tr.d, _o);
-          const fade = Math.max(0, Math.min(1, (R.len - tr.d) / 1500));
-          api.proxy(tr.id, tr.hullId, _o.x, _o.z, _o.h, { opacity: fade });
-          if (fade > 0.03) placeSled(Gs[tr.sled], _o.x, _o.z, _o.h, tr.len, tr.beam);
+        // kadłuby na wózkach: poza z rozkładu przejazdu w chwili TRI.t (jazda po torze, obroty na obrotnicach);
+        // rezerwacje na później stoją jeszcze na pochylniach
+        let turning = 0;
+        let onTruss = 0;
+        for (const tr of TRI.traffic.active) {
+          if (tr.t0 > TRI.t) continue;
+          onTruss++;
+          TRI.traffic.pose(tr, TRI.t, _o);
+          if (_o.turning) turning++;
+          api.proxy(tr.data.id, tr.data.hullId, _o.x, _o.z, _o.h, { opacity: _o.fade });
+          if (_o.fade > 0.03) placeSled(Gs[tr.data.sled], _o.x, _o.z, _o.h, tr.plan.len, tr.plan.beam);
         }
-        const S = Tr.supply;
-        const span = S.len + 6000;
-        for (const sh of TRI.supply) {
-          const d = mod(TRI.t * YARD_TRI.supplySpeed + sh.off, span);
-          if (d >= S.len) continue;
-          S.at(d, _o);
-          const fade = Math.max(0, Math.min(1, d / 1500, (S.len - d) / 1500));
-          api.proxy(sh.id, sh.hullId, _o.x, _o.z, _o.h, { opacity: fade, vx: Math.cos(_o.h) * YARD_TRI.supplySpeed, vz: Math.sin(_o.h) * YARD_TRI.supplySpeed, throttle: 0.5 });
+        TRI.turning = turning;
+        TRI.onTruss = onTruss;
+        // statki dostaw (przed zajętą obrotnicą stoją z jałowym ciągiem)
+        for (const sh of TRI.supply.ships) {
+          if (!TRI.supply.pose(sh, _o)) continue;
+          api.proxy(sh.id, sh.hullId, _o.x, _o.z, _o.h, { opacity: _o.fade, vx: _o.vx, vz: _o.vz, throttle: _o.throttle });
         }
         let busy = 0;
         const m4 = Gd[0].constructor;
@@ -277,8 +284,10 @@ export default {
           }
         }
       },
-      hud: () => `<b>stocznia</b> w budowie ${TRI.inBuild} · gotowe ${TRI.ready} · na kratownicy ${TRI.transports.length} · żurawie ${TRI.cranesBusy}`,
-      stats: () => ({ inBuild: TRI.inBuild, ready: TRI.ready, onTruss: TRI.transports.length, delivered: TRI.done, sledsFree: TRI.sledFree.length })
+      hud: () => `<b>stocznia</b> w budowie ${TRI.inBuild} · gotowe ${TRI.ready} · na kratownicy ${TRI.onTruss || 0} (na obrotnicy ${TRI.turning || 0}) · żurawie ${TRI.cranesBusy}`,
+      stats: () => ({ inBuild: TRI.inBuild, ready: TRI.ready, onTruss: TRI.onTruss || 0, turning: TRI.turning || 0, queued: TRI.traffic.queue.length, supplyWaiting: TRI.supply ? TRI.supply.stats.waiting : 0, delivered: TRI.done, sledsFree: TRI.sledFree.length }),
+      /** Ruch stoczni (`__dzielnica.part('port').tri`): wózki `traffic`, statki dostaw `supply`, pochylnie `slips`. */
+      get tri() { return TRI; }
     };
   }
 };

@@ -511,11 +511,17 @@ export function buildYardStreetScene(layout, style, { sleds = YARD_TRI_SLEDS } =
   const loop = stations(Tr.loop.slice(0, -1).map((p) => X(p[0], p[1])), 460, true);
   truss(Q, stem.list, false);
   truss(Q, loop.list, true);
-  // węzły kratownicy: przy drodze ringu i na skrzyżowaniu z obwodnicą
-  for (const p of [X(Tr.aRoad, 0), X(Tr.junction[0], 0)]) {
-    Q.cyl(p, yt + 22, 330, 64, M.steel);
-    Q.cyl(p, yt + 58, 270, 10, M.rail);
-    for (let j = 0; j < 8; j++) Q.lamp([p[0] + Math.cos((j / 8) * TAU) * 290, p[1] + Math.sin((j / 8) * TAU) * 290], yt + 66, 16, M.cyan, 1.3, PB_FX.chase, j / 8, 0.8);
+  // węzły kratownicy = OBROTNICE wózków (yardSleds.js — wózek staje na nich i obraca się w miejscu o 90°): przy drodze
+  // ringu i na skrzyżowaniu z obwodnicą (r 330), w osi ulicy za każdą pochylnią — koniec odnogi (r 190 = szerokość
+  // pasów górnych kratownicy: pochylnie S stoją co ~540 j., większe tarcze tworzyły łańcuch wzdłuż osi)
+  for (const n of Tr.sledNodes) {
+    const p = [n.x, n.z];
+    const exit = n.kind === 'exit';
+    const r = exit ? 190 : 330;
+    const rl = exit ? 152 : 290;
+    Q.cyl(p, yt + 22, r, 64, M.steel);
+    Q.cyl(p, yt + 58, exit ? 140 : 270, 10, M.rail);
+    for (let j = 0; j < 8; j++) Q.lamp([p[0] + Math.cos((j / 8) * TAU) * rl, p[1] + Math.sin((j / 8) * TAU) * rl], yt + 66, exit ? 13 : 16, M.cyan, 1.3, PB_FX.chase, j / 8, 0.8);
   }
 
   // --- światła ulicy na kratownicy: oś (białe kreski) i dwa pasy. Ruch prawostronny: odcinkiem od hali w głąb

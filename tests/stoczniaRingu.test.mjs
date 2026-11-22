@@ -10,6 +10,7 @@ import { hullFootprint } from '../src/game/traffic/dockLayout.js';
 import {
   YARD_RING, YARD_TODAY, YARD_TRI, buildYardRingLayout, pointInConvex, yardLocate, yardPoint, yardRadial, yardTangent, yardToArc
 } from '../dema/stocznia-ringu/layout.js';
+import { SLED_MOTION, SLED_PAD, planSled } from '../dema/stocznia-ringu/yardSleds.js';
 
 const poly = (pts) => pts.map(([x, z]) => ({ x, z }));
 function rect(x, z, heading, length, width) {
@@ -359,30 +360,55 @@ test('stocznia Ziemi: Atlas wjeżdża z drogi ringu, objeżdża dok oboma pasami
 });
 
 test('stocznia Ziemi: kadłub wyjeżdża z pochylni na kratownicę i jedzie nią przez skrzyżowanie na drogę ringu', () => {
+  // tor wózka (yardSleds.js): odnoga z pochylni do osi ulicy | obwodnica | odcinek od hali | droga ringu — odcinki
+  // gładkie, a między nimi OBROTNICE, na których wózek staje i obraca się w miejscu o 90° (bez łuków obok kratownicy)
   const Tr = L.yard.tri;
   const walls = L.solids.filter((s) => s.tag !== 'buildstrip').map((s) => ({ id: s.id, p: poly(s.points) }));
   const o = {};
+  const r = {};
+  const f = {};
+  const clear = (x, z, h, fp, what) => {
+    for (const w of walls) assert.equal(k7ConvexOverlap(rect(x, z, h, fp.length, fp.width), w.p), false, `${what}: kadłub wchodzi w ${w.id}`);
+  };
   for (const s of Tr.slips) {
-    const R = s.route;
-    assert.ok(R.len > s.toJunction + 5000, `${s.id}: trasa kończy się na drodze ringu`);
-    R.at(0, o);
-    assert.ok(Math.hypot(o.x - s.cx, o.z - s.cz) < 1, `${s.id}: trasa zaczyna się na pochylni`);
-    const fp = hullFootprint(s.def.hulls[0]);
-    let prev = null;
-    for (let d = YARD_TRI.slipD + 300; d < R.len - 200; d += 120) {
-      R.at(d, o);
-      for (const w of walls) {
-        assert.equal(k7ConvexOverlap(rect(o.x, o.z, o.h, fp.length, fp.width), w.p), false, `${s.id}: kadłub na kratownicy wchodzi w ${w.id} (droga ${d})`);
-      }
-      if (prev !== null) {
-        const dh = Math.abs(Math.atan2(Math.sin(o.h - prev), Math.cos(o.h - prev)));
-        assert.ok(dh < 0.5, `${s.id}: skok kursu ${dh.toFixed(2)} rad na drodze ${d}`);
-      }
-      prev = o.h;
+    const { legs, nodes } = s.track;
+    assert.equal(legs.length, 4, `${s.id}: odnoga, obwodnica, odcinek od hali, droga ringu`);
+    assert.deepEqual(nodes.map((n) => n.kind), ['exit', 'junction', 'crossing']);
+    assert.ok(Math.hypot(legs[0].x0 - s.cx, legs[0].z0 - s.cz) < 1, `${s.id}: tor zaczyna się na pochylni`);
+    for (let i = 0; i < nodes.length; i++) {
+      const n = nodes[i];
+      assert.ok(Math.hypot(legs[i].x1 - n.x, legs[i].z1 - n.z) < 1e-6 && Math.hypot(legs[i + 1].x0 - n.x, legs[i + 1].z0 - n.z) < 1e-6, `${s.id}: odcinki stykają się na obrotnicy ${n.kind}`);
     }
-    // koniec trasy leży na osi drogi ringu, w stronę portu
-    R.at(R.len, o);
-    const q = yardToArc(o.x, o.z, {});
-    assert.ok(Math.abs(q.v - L.v.road) < 5 && q.s > L.yard.sc + 5000, `${s.id}: koniec trasy s=${Math.round(q.s)} v=${Math.round(q.v)}`);
+    // jazda: środek kadłuba na torze, kurs z cięciwy wózków jezdnych — bez brył i bez skoków kursu
+    const fp = hullFootprint(s.def.hulls[0]);
+    const b = SLED_MOTION.bogie * (fp.length + SLED_PAD.len);
+    for (const [li, leg] of legs.entries()) {
+      let prev = null;
+      for (let d = 0; d <= leg.len; d += 60) {
+        leg.at(d, o);
+        leg.at(d - b, r);
+        leg.at(d + b, f);
+        const h = Math.atan2(f.z - r.z, f.x - r.x);
+        clear(o.x, o.z, h, fp, `${s.id}, odcinek ${li}, droga ${d}`);
+        if (prev !== null) {
+          const dh = Math.abs(Math.atan2(Math.sin(h - prev), Math.cos(h - prev)));
+          assert.ok(dh < 0.03, `${s.id}: skok kursu ${dh.toFixed(3)} rad na odcinku ${li}, droga ${d}`);
+        }
+        prev = h;
+      }
+    }
+    // obrotnice: obrót w miejscu o 90° bez dotknięcia brył; na drodze ringu skręt w prawo (kurs rośnie — oś z w dół ekranu)
+    const plan = planSled(s.track, fp.length + SLED_PAD.len, fp.width + SLED_PAD.beam);
+    const turns = plan.phases.filter((p) => p.dh !== undefined);
+    assert.equal(turns.length, 3, `${s.id}: trzy obrotnice`);
+    for (const p of turns) {
+      assert.ok(Math.abs(Math.abs(p.dh) - Math.PI / 2) < 0.06, `${s.id}: obrót ${(p.dh * 180 / Math.PI).toFixed(1)}° na ${p.node.kind}`);
+      for (let k = 0; k <= 16; k++) clear(p.x, p.z, p.h0 + (p.dh * k) / 16, fp, `${s.id}: obrót na ${p.node.kind}, krok ${k}`);
+    }
+    assert.ok(turns[2].dh > 0, `${s.id}: na drodze ringu skręt w prawo`);
+    // koniec toru leży na osi drogi ringu, w stronę portu
+    const end = legs[3];
+    const q = yardToArc(end.x1, end.z1, {});
+    assert.ok(Math.abs(q.v - L.v.road) < 5 && q.s > L.yard.sc + 5000, `${s.id}: koniec toru s=${Math.round(q.s)} v=${Math.round(q.v)}`);
   }
 });
