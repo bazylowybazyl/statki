@@ -143,7 +143,12 @@ export function createSmokeGasLook() {
     // gry (z ≈ 15) — przygasza je jak w pasie. Pass ortho czyści głębię: budowle tła dymu nie zasłaniają — demo rysuje
     // pokrywę głębi brył na z 54 (`dema/ring-dzielnice/kit/dym3d.js`), więc dym leży w ulicach, dokach i przestrzeni
     upperZ: 40,
-    // drobiny addytywne: przy dużej gęstości u wylotu strugi sypały się jak brokat — sadza tylko błyska w słońcu
+    // STRUGA KOMINA (`_vents` w spaceGas.js): wolna i szeroka, z wydatkiem objętości — dym spływa z punktu opadania
+    // i rozpływa się z wiatrem; strojenie gejzeru odgazowania (prędkość 320 · e, czoło z wałem, faktura rozciągnięta
+    // w promieniste smugi) robiło z dymu tryskający wachlarz (uwaga użytkownika 2026-11-22: „czemu są dwa różne?”)
+    vent: { len: 800, speed: 60, widen: 0.75, rate: 0.6, vol: 0.12, reach: 450, inject: 1.3, wK: 0.55, wAdd: 70 },
+    // bez pyłu gazu: drobiny addytywne dawały w gęstym dymie ziarno jak brokat (ten sam powód co wyżej)
+    dust: false,
     dustW: [0.5, 0.25, 0.05, 1],
     dustRho: 0.45,
     dustColor: [0.016, 0.014, 0.012],

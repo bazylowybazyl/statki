@@ -389,7 +389,8 @@ class SpaceGasSystem {
     // płytkie płaty mgły pasa gasną pod gazem (jedna mgła — fog.js); pokrycie przestrzenne (bez zaniku skoku)
     SpaceGasCover.belt = T.fogReplace && scene === SPACE_GAS_SCENE.belt ? viewFade : 0;
     // pył gazu: po polu (czyta jego prędkość i gęstość) i mapach (światło); tylko z ruchem gazu
-    const dustOn = !!(this.dust && T.dust && T.sim && fade > 0.004);
+    // wygląd sceny może wyłączyć pył (dym: drobiny addytywne dawały ziarno „brokatu” w gęstym dymie)
+    const dustOn = !!(this.dust && T.dust && T.sim && fade > 0.004 && this.scene.look.dust !== false);
     if (this.dust) {
       this.dust.U.edge.value = T.dustEdge ? 1 : 0;
       // najmniejszy bok drobiny w px bufora: kamera z góry — px bufora na j. = zoom · pxScale; kamera 3D — wyłączone;
@@ -467,21 +468,27 @@ class SpaceGasSystem {
 
   // Odgazowanie lodowych skał (wejście gry): struga od Słońca z wylotu po stronie dziennej, wstrzykuje lód (kanał z).
   // Struga z udziałem sadzy / oparów (kominy sceny dymu — rekord b + 6, b + 7) dzieli wydatek na kanały x, y, z; bez
-  // udziałów (skały pasa, strugi ringu) — cały do z, bit w bit jak dawniej.
+  // udziałów (skały pasa, strugi ringu) — cały do z, bit w bit jak dawniej. Kształt strugi: strojenie `vent*` (gejzer
+  // odgazowania); wygląd sceny może podać własny (`look.vent` — dym: wolna, szeroka struga z wydatkiem objętości, dym
+  // osiada i rozpływa się, nie tryska wachlarzem z ostrym czołem).
   _vents(IN) {
     const T = this.tune, sim = this.sim;
+    const V = this.scene && this.scene.look ? this.scene.look.vent : null;
+    const len = V ? V.len : T.ventLen, speed = V ? V.speed : T.ventSpeed, rate = V ? V.rate : T.ventRate;
+    const reach = V ? V.reach : T.ventReach, inject = V ? V.inject : T.ventInject, vol = V ? V.vol : 0;
+    const widen = V ? V.widen : 0.3, wK = V ? V.wK : 0.45, wAdd = V ? V.wAdd : 25;
     const n = IN[I.jets] | 0;
     let v = 0;
     for (let i = 0; i < n; i++) {
       const b = I.jetBase + i * I.jetStride;
       const dx = IN[b + 2], dy = IN[b + 3], r = IN[b + 4], e = IN[b + 5];
       const ox = IN[b] + dx * (r * 0.5 + 40), oy = IN[b + 1] + dy * (r * 0.5 + 40);
-      const q = T.ventInject * e;
+      const q = inject * e;
       const soot = IN[b + 6] > 0 ? Math.min(1, IN[b + 6]) : 0;
       const fume = IN[b + 7] > 0 ? Math.min(1 - soot, IN[b + 7]) : 0;
       const rest = soot > 0 || fume > 0 ? q * (1 - soot - fume) : q;
-      if (!sim.addSource(ox, oy, dx, dy, T.ventLen, r * 0.45 + 25, 0.3, T.ventSpeed * e, T.ventRate, 0, SPACE_GAS_SRC.cone,
-        T.ventReach, q * soot, q * fume, rest, 0)) break;
+      if (!sim.addSource(ox, oy, dx, dy, len, r * wK + wAdd, widen, speed * e, rate, vol, SPACE_GAS_SRC.cone,
+        reach, q * soot, q * fume, rest, 0)) break;
       v++;
     }
     this.stats.vents = v;
