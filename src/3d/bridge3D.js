@@ -197,6 +197,9 @@ export const BRIDGE3D_KIND_STYLE = {
   pirate_frigate: { palette: ['#4a4440', '#39332f', '#15110f', '#7a4127', '#24130a', '#211b18', '#b6a595', '#4d3021'], spec: 0.6, seams: 0.22, grime: 0.3, rivets: 1, rust: 0.4, sky: 0.55, interior: '#140f0c' },
   pirate_destroyer: { palette: ['#4b4541', '#3a3430', '#16120f', '#7c4328', '#24130a', '#211b18', '#b3a292', '#4f3122'], spec: 0.6, seams: 0.22, grime: 0.3, rivets: 1, rust: 0.4, sky: 0.55, interior: '#140f0c' },
   pirate_supercapital: { palette: ['#4a4440', '#39332f', '#15110f', '#7a4127', '#24130a', '#211b18', '#b6a595', '#4d3021'], spec: 0.6, seams: 0.22, grime: 0.3, rivets: 1, rust: 0.4, sky: 0.55, interior: '#140f0c' },
+  // Projektor studni grawitacyjnej (urządzenie drednota): biel TN, ciemna niecka, MIEDŹ cewek jako akcent (jak rysunek
+  // gniazda w kompozytorze).
+  grav_proj: { palette: ['#cbc9c2', '#adaaa3', '#33373b', '#a8683c', '#141c25', '#394045', '#e5e4de', '#7b7871'], spec: 1.0, seams: 0.1, grime: 0.08, rivets: 0, rust: 0, sky: 1.0, interior: '#1a1d21' },
   // Megafrachtowiec: przemysłowa stal, pomarańczowe znaczniki.
   megafreighter: { palette: ['#555960', '#43474d', '#1c1e21', '#c8741e', '#10161c', '#2a2d31', '#a3a9b0', '#3a3530'], spec: 0.8, seams: 0.18, grime: 0.14, rivets: 0, rust: 0, sky: 0.9, interior: '#111316' }
 };
@@ -845,6 +848,9 @@ export const Bridge3D = {
   // dopisano proxy (raz na update).
   _proxyTemplates: new Map(),
   _proxyFrame: -1,
+  // Modele urządzeń (drawDevices): szablon rekordu na rodzaj i klatka update, do której dopisano urządzenia.
+  _deviceTemplates: new Map(),
+  _deviceFrame: -1,
   stats: { records: 0, visible: 0, instances: new Array(KIND_COUNT).fill(0), receivers: 0, emitters: 0, drawCalls: 0, cpuMs: 0, rowsUsed: 0, rowUploads: 0, flashes: 0 },
 
   /** Podpina moduł do sceny (w grze: Core3D.scene). Bez własnego renderera. */
@@ -1746,6 +1752,116 @@ export const Bridge3D = {
     S.rowsUsed = this.damage.rowsUsed;
   },
 
+  /**
+   * MODELE URZĄDZEŃ bez strefy mostka (projektor studni grawitacyjnej drednota — rodzaje z `device` w
+   * bridge3DShapes.js): ten sam materiał, cień na kadłubie, okna i lampy oraz pochylenie widoku gry co mostki, bez
+   * obrażeń (nietknięty blok komórek jak proxy). Wołać PO update() w tej samej klatce (raz na klatkę). `items` —
+   * { kind, x, y (świat gry, y w dół), angle, scale } (scale — promień modułu / promień modelu, BRIDGE3D_DEVICE_R).
+   */
+  drawDevices(items, count = items.length) {
+    const ctx = this._ctx;
+    if (!this.ready || !ctx || this._disabled || !BRIDGE3D_TUNE.enabled || this._deviceFrame === this._frame) return;
+    this._deviceFrame = this._frame;
+    const kinds = this.kinds;
+    const Rv = this.receiver;
+    const Em = this.emitters;
+    const before = Rv.count + Em.count;
+    let modelsBefore = 0;
+    for (let k = 0; k < kinds.length; k++) modelsBefore += kinds[k].count;
+    const T = BRIDGE3D_TUNE;
+    const pose = _proxyPose;
+    for (let i = 0; i < count; i++) {
+      const v = items[i];
+      const rec = v ? this._deviceTemplate(v.kind) : null;
+      if (!rec) continue;
+      pose.x = v.x; pose.y = v.y; pose.angle = v.angle || 0;
+      const B = proxyBridgeBasis(rec, pose, _basis);
+      const sc = v.scale > 0 ? v.scale : 1;
+      if (sc !== 1) { B.ax *= sc; B.ay *= sc; B.bx *= sc; B.by *= sc; B.sz *= sc; B.sgx *= sc; B.sgy *= sc; }
+      const cull = ctx.cull;
+      if (cull) {
+        const r = rec.radiusGrid * sc + 96 / ctx.zoom;
+        if (Math.abs(B.wx - cull.x) > cull.drawHalfW + r || Math.abs(B.wy - cull.y) > cull.drawHalfH + r) continue;
+      }
+      let zoomAt = ctx.zoom;
+      if (ctx.free) zoomAt = ctx.pxAtUnit / Math.max(1, Math.hypot(_camP.x - B.ox, _camP.y - B.oy, _camP.z));
+      const zonePx = rec.map.zoneW * sc * zoomAt;
+      const fade = smooth01(T.minPx, T.fullPx, zonePx);
+      if (fade <= 0.002) continue;
+      this._drawInstance(rec, v, pose, B, fade, zonePx, zoomAt, ctx);
+    }
+    let models = 0;
+    for (let k = 0; k < kinds.length; k++) models += kinds[k].count;
+    if (models === modelsBefore && Rv.count + Em.count === before) return;
+    let draws = 0;
+    for (let k = 0; k < kinds.length; k++) {
+      const K = kinds[k];
+      K.geometry.instanceCount = K.count;
+      K.mesh.visible = K.count > 0;
+      this.stats.instances[K.index] = K.count;
+      if (!K.count) continue;
+      draws++;
+      commitAttr(K.inst, K.count);
+    }
+    Rv.geometry.instanceCount = Rv.count;
+    Rv.mesh.visible = Rv.count > 0;
+    if (Rv.count) { draws++; commitAttr(Rv.inst, Rv.count); }
+    Em.mesh.count = Em.count;
+    Em.mesh.visible = Em.count > 0;
+    if (Em.count) {
+      draws++;
+      commitAttr(Em.mesh.instanceMatrix, Em.count);
+      commitAttr(Em.attrs.params, Em.count);
+      commitAttr(Em.attrs.color, Em.count);
+      commitAttr(Em.attrs.shape, Em.count);
+    }
+    const S = this.stats;
+    S.visible = models;
+    S.receivers = Rv.count;
+    S.emitters = Em.count;
+    S.drawCalls = draws;
+    S.devices = models - modelsBefore;
+    S.rowsUsed = this.damage.rowsUsed;
+  },
+
+  // Szablon rekordu urządzenia (raz na rodzaj): fałszywy stan w układzie modelu (obraz = obrys modelu, 1 px = 1 j.,
+  // strefa w środku), blok obrażeń wypełniony żywymi komórkami. null — nieznany rodzaj albo brak wiersza bufora.
+  _deviceTemplate(kindName) {
+    let rec = this._deviceTemplates.get(kindName);
+    if (rec !== undefined) return rec;
+    rec = null;
+    const spec = BRIDGE3D_KINDS[kindName];
+    const K = spec?.device ? this.kinds[spec.index] : null;
+    if (K) {
+      const w = spec.w; const h = spec.h;
+      const def = { id: 'urzadzenie', label: spec.label, role: 'primary', x: 0, y: 0, w, h, rot: 0, level: 0 };
+      const st = {
+        srcW: w, srcH: h, spriteScale: 1, anchorDX: w * 0.5, anchorDY: h * 0.5,
+        cellSize: HULL_BODY_CONFIG.cellPx || 15, scaleX: 1, scaleY: 1,
+        hullKey: null, lineage: null, commandLost: false, commandLostAt: -1, vent: null, windows: null, defs: [def],
+        bridges: [{ def, id: def.id, index: 0, dead: false, deadAt: -1, vent: null }]
+      };
+      const r = createBeamBridgeRecordCore(null, st, 0, K, -1);
+      if (r.rowCount <= DAMAGE_MAX_ROWS) {
+        r.row = this._allocRows(r.rowCount);
+        if (r.row >= 0) {
+          const data = this.damage.data;
+          const base = r.row * DAMAGE_W * 4;
+          for (let k = 0; k < r.cellCount; k++) {
+            const o = base + k * 4;
+            data[o] = 255; data[o + 1] = 0; data[o + 2] = 0; data[o + 3] = 0;
+          }
+          this._markRows(r);
+          r.alive.fill(1);
+          r.winColor = hexToLinear(DEFAULT_WINDOW_HEX);
+          rec = r;
+        }
+      }
+    }
+    this._deviceTemplates.set(kindName, rec);
+    return rec;
+  },
+
   // Rekordy mostków kadłuba ruchu dla proxy (raz na kadłub): fałszywy stan mostków w układzie obrazu renderu
   // (1 px = 1 j.), blok bufora obrażeń wypełniony żywymi komórkami z pełnym HP. null — kadłub bez mostka / modelu.
   _proxyTemplate(v) {
@@ -1810,6 +1926,8 @@ export const Bridge3D = {
     this.records.length = 0;
     this._proxyTemplates.clear();
     this._proxyFrame = -1;
+    this._deviceTemplates.clear();
+    this._deviceFrame = -1;
     const scene = this.scene;
     for (const K of this.kinds) {
       if (scene && K.mesh) scene.remove(K.mesh);

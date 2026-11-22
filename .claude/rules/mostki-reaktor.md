@@ -13,6 +13,7 @@ paths:
   - "scripts/webgpu/mostki-gra.mjs"
   - "tests/bridgeLevels.test.mjs"
   - "tests/bridge3DLean.test.mjs"
+  - "tests/bridge3DDevices.test.mjs"
   - "scripts/webgpu/mostek-drednota.mjs"
 ---
 
@@ -52,7 +53,8 @@ paths:
 - Rodzaj `tn_7` jest na KOŃCU `KIND_DEFS` i ma OSOBNY atlas wysokości (`heightTex2`; atlas wybiera `interior.w` tablicy rodzajów) — atlas floty i indeksy I–VI bez zmian, obraz gry co do bitu (A/B Colossusa: 0 px). Cień na kadłubie VII pomija wnętrze obrysu (`recvSkip` → `surface.x`; inne rodzaje 0). Blok obrażeń do 8 wierszy (`DAMAGE_MAX_ROWS`; cytadela ~3 900 komórek siatki 15 j.). Nowy duży rodzaj NPC — tak samo: koniec listy, atlas 1.
 - POCHYLENIE „widoku gry” (generator kadłubów, demo miasta): `Bridge3D.update(…, { lean: { on, gain, byZoom } })` — wzór i liczby miasta 3D (`src/3d/tsl/pochylenieFg.js`); bryła w wierzchołku (select — wyłączone = dzisiejszy wierzchołek), okna FG na CPU (wysokość × g, okna zwrócone od kamery wirtualnej pominięte), cień na płaszczyźnie. Gra `lean` nie podaje. `drawOnHiddenSkin` — dema z bryłą kadłuba 3D (skóra ukryta, mostek stoi na bryle).
 - PUŁAPKA (strażnik `tests/bridge3DLean.test.mjs`): pozycja wierzchołka bryły ma własny węzeł — wspólny `mv` z gałęzią perspektywy wektora widoku budował się w tej gałęzi i w kamerze ortho wszystkie mostki znikały bez błędu (pułapka 39, reguła `webgpu-tsl`).
-- Zrzuty i koszt: `node scripts/webgpu/mostek-drednota.mjs [--kamery gra,plaska] [--koszt 1]` (A/B Colossusa tylko w tym samym przebiegu — okna i lampy zależą od czasu).
+- Zrzuty i koszt: `node scripts/webgpu/mostek-drednota.mjs [--kamery gra,plaska] [--koszt 1] [--projektor 1]` (A/B Colossusa tylko w przebiegu o tej samej kolejności kadrów co baza — okna „oddychają” i lampy migają w czasie).
+- URZĄDZENIA W 3D bez strefy mostka (2026-11-22, prośba użytkownika „przerob go na 3d” — projektor studni): `Bridge3D.drawDevices(items)` PO `update()` (raz na klatkę) — rodzaje z `device` w `KIND_DEFS` (na końcu listy, atlas 1, `deviceKindSpec`), ten sam materiał, cień, okna i pochylenie co mostki, instancja nietknięta (szablon rekordu na rodzaj, blok żywych komórek jak proxy), `items`: { kind, x, y (świat), angle, scale = r modułu / `BRIDGE3D_DEVICE_R` }; `bridgeDeviceKind(typ modułu)`, `resolveBridgeModelKind` urządzeń nie zwraca. Dziś: projektor studni grawitacyjnej (`grav_proj`, `buildGravProjector`: podstawa z niecką i oknami sterowni, 16 miedzianych cewek, iglica z pierścieniami ogniskującymi i lampą, błękitne listwy pola) — dema kreatora i miasta stawiają go na modułach `grav_proj` (rysunek kompozytora zostaje pod spodem jako gniazdo). Nowe urządzenie 3D: rodzaj z `device` + builder + styl w `BRIDGE3D_KIND_STYLE` (test `tests/bridge3DDevices.test.mjs`).
 
 ## Kadłuby ruchu v2: mostek, rdzeń, zbiornik (E13, 2026-10-22)
 

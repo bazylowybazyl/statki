@@ -4,7 +4,8 @@
 // z tego katalogu (port 5461).
 //
 //   node scripts/webgpu/mostek-drednota.mjs [--out .tmp/drednot/mostek/bryla] [--w 1600 --h 900]
-//        [--kamery gra,plaska] [--ujecia mostek,mostekNisko,mostekRufa] [--colossus 1] [--bez 1] [--koszt 1]
+//        [--kamery gra,plaska] [--ujecia mostek,mostekNisko,mostekRufa,projektor] [--colossus 1] [--bez 1] [--koszt 1]
+//        [--projektor 1]
 //
 // --bez 1 — także kadry bez modelu mostka (samo gniazdo / klin), --colossus 0 — bez A/B Colossusa, --koszt 1 — GPU ms
 // kadru (średnia z próbek zegara GPU Core3D) z modelami mostków i bez, w widoku gry: cały okręt, 3 600 j., 1 200 j.
@@ -46,11 +47,20 @@ try {
   raport.miasto = await ev('JSON.stringify(window.__kreator.city?.gen || null)').then(JSON.parse);
   await ev('document.body.classList.add("clean")');
   await ev('window.__kreator.setLean(6, true)');
+  // wybór spod kursora w edytorze: nad projektorem i rdzeniem — ich moduły, w klinie poza zatokami — mostek VII
+  raport.wybor = await ev(`JSON.stringify(Object.fromEntries([['projektor', -760, 0], ['rdzen', -1250, 300], ['klin', -1000, 0]]
+    .map(([k, x, y]) => [k, window.__kreator.pickAt(x, y)])))`).then(JSON.parse);
+  console.log('wybor', JSON.stringify(raport.wybor));
   // mostek VII w klinie: x −1 400 … −248 (środek pudła −824)
   const views = [
     ['k1-caly', -150, 0, Math.min(SW * 0.9 / 8000, SH * 0.9 / 3816), 'cały okręt'],
     ['k2-srodek-3600', -700, 0, SW / 3600, 'środek 3 600 j.'],
-    ['k3-mostek-1200', -824, 0, SW / 1200, 'zbliżenie 1 200 j. na mostek']
+    ['k3-mostek-1200', -824, 0, SW / 1200, 'zbliżenie 1 200 j. na mostek'],
+    // --projektor 1: projektory studni grawitacyjnej (modele 3D urządzeń — Bridge3D.drawDevices) z bliska
+    ...(String(args.projektor ?? '0') === '1' ? [
+      ['p1-projektor-dziedziniec-500', -760, 0, SW / 500, 'projektor studni na dziedzińcu cytadeli, 500 j.'],
+      ['p2-projektor-grzbiet-500', 472, 0, SW / 500, 'projektor studni na grzbiecie miasta, 500 j.']
+    ] : [])
   ];
   const camOpis = { plaska: 'płaska (ortho)', perspektywa: 'perspektywa z góry', gra: 'widok gry (pochylenie 6× z oddaleniem)' };
   const bez = String(args.bez ?? '0') === '1';

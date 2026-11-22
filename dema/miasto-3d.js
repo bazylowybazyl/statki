@@ -30,6 +30,7 @@ import { isBridgeSocket } from '../src/game/hullDesign/hullDesignSchema.js';
 import { HD_CITY_VARIANTS, packHullCity } from '../src/game/hullDesign/hullDesignCity.js';
 import { buildTower } from '../src/game/hullDesign/hullDesignTowers.js';
 import { bridgeLevelAny, isNpcBridgeLevel } from '../src/data/bridgeLevels.js';
+import { BRIDGE3D_DEVICE_R, bridgeDeviceKind } from '../src/3d/bridge3DShapes.js';
 import { attachBeamBridges } from '../src/game/shipBridgeBeams.js';
 import { createReactor3D } from '../src/3d/reactor3D.js';
 import { Bridge3D } from '../src/3d/bridge3D.js';
@@ -195,7 +196,14 @@ function bridgesInit() {
   // okna i lampy mostków leżą na warstwie FG (2) — rozgrzewka kamerą tego passa (inaczej pipeline w klatce przy zbliżeniu)
   Core3D.warmup.add({ name: 'mostki 3D: okna (FG)', objects: () => Bridge3D.warmupMeshes().filter((m) => m.layers.isEnabled(2)), layer: 2, phase: 'loading' });
 }
+// URZĄDZENIA W 3D (Bridge3D.drawDevices): projektory studni grawitacyjnej (moduły grav_proj) — świat = układ projektu
+const bridgeDevices = [];
 function bridgesAttach(field) {
+  bridgeDevices.length = 0;
+  for (const m of field.expanded.modules) {
+    const kind = bridgeDeviceKind(m.type);
+    if (kind) bridgeDevices.push({ kind, x: m.x, y: m.y, angle: m.rot || 0, scale: (m.r || BRIDGE3D_DEVICE_R[kind]) / BRIDGE3D_DEVICE_R[kind] });
+  }
   const e = ship.entity;
   const im = field.image;
   const zones = [];
@@ -470,6 +478,7 @@ function render() {
   bridgeOpts.lean.gain = S.lean.gain;
   bridgeOpts.lean.byZoom = S.lean.byZoom;
   Bridge3D.update(bridgeList, bridgeOpts);
+  if (bridgeList.length && bridgeDevices.length) Bridge3D.drawDevices(bridgeDevices);
   hideGreaterReceivers(Core3D.scene, S.view === 'ukos' && S.orbit.pitch < 0);
   drawHexShips3D(ctx2d, W, H);
   restoreGreaterReceivers();

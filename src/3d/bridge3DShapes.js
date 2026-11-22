@@ -112,6 +112,34 @@ function levelKindSpec(index, o) {
   });
 }
 
+// Rodzaj URZĄDZENIA (model bez strefy mostka — Bridge3D.drawDevices): rozmiar projektowy w × h [j. świata], bez
+// kadłuba i poziomu; `device` — typ modułu kreatora, który model przedstawia. Osobny atlas map wysokości (1), jak
+// mostki NPC — atlas floty bez zmian.
+function deviceKindSpec(index, o) {
+  return Object.freeze({
+    index,
+    label: o.label,
+    hull: null,
+    level: 0,
+    device: o.device,
+    zoneId: 'urzadzenie',
+    role: 'device',
+    zoneAspect: o.w / o.h,
+    png: null,
+    render: null,
+    capacity: o.capacity ?? 16,
+    detail: o.detail ?? 1,
+    zoneX: 0,
+    zoneY: 0,
+    kx: 1,
+    ky: 1,
+    w: o.w,
+    h: o.h,
+    recvSkip: o.recvSkip ?? 6,
+    atlas: 1
+  });
+}
+
 /**
  * Punkty ze sprite'a do przestrzeni M: P.x(px), P.y(py) — px PNG kadłuba
  * (środek obrazka = 0, +Y w dół obrazka) → M (środek strefy, +Y w górę sceny),
@@ -141,10 +169,19 @@ const KIND_DEFS = [
   ['pirate_supercapital', { label: 'Supercapital piratów — mostek', hull: 'pirate_supercapital', zone: 'mostek', png: [1671, 941], profile: 'pirate_supercapital', capacity: 64 }],
   ['megafreighter', { label: 'Megafrachtowiec — mostek lokomotywy', hull: 'megafreighter', zone: 'mostek', png: [1672, 941], profile: 'megafreighter', capacity: 32 }],
   // poziom VII (tylko NPC — drednot): NA KOŃCU listy — rodzaje I–VI i reszta zachowują numery i miejsca w atlasie wysokości
-  [BRIDGE_LEVEL_NPC.model, { label: `Terra Nova — mostek ${BRIDGE_LEVEL_NPC.roman} (drednot)`, level: BRIDGE_LEVEL_NPC.level, capacity: LEVEL_CAPACITY[BRIDGE_LEVEL_NPC.level] }]
+  [BRIDGE_LEVEL_NPC.model, { label: `Terra Nova — mostek ${BRIDGE_LEVEL_NPC.roman} (drednot)`, level: BRIDGE_LEVEL_NPC.level, capacity: LEVEL_CAPACITY[BRIDGE_LEVEL_NPC.level] }],
+  // urządzenia (modele bez strefy mostka): projektor studni grawitacyjnej (moduł grav_proj o promieniu 80 j.)
+  ['grav_proj', { label: 'Projektor studni grawitacyjnej', device: 'grav_proj', w: 176, h: 176, capacity: 16, detail: 1 }]
 ];
 
-export const BRIDGE3D_KINDS = Object.freeze(Object.fromEntries(KIND_DEFS.map(([name, o], i) => [name, o.level ? levelKindSpec(i, o) : kindSpec(i, o)])));
+export const BRIDGE3D_KINDS = Object.freeze(Object.fromEntries(KIND_DEFS.map(([name, o], i) => [name, o.level ? levelKindSpec(i, o) : (o.device ? deviceKindSpec(i, o) : kindSpec(i, o))])));
+
+/** Rodzaj modelu urządzenia dla typu modułu kreatora (np. 'grav_proj') albo null (promień modelu — BRIDGE3D_DEVICE_R). */
+export const BRIDGE3D_DEVICE_R = Object.freeze({ grav_proj: 80 });
+export function bridgeDeviceKind(moduleType) {
+  const k = BRIDGE3D_KINDS[moduleType];
+  return k && k.device === moduleType ? moduleType : null;
+}
 
 export const BRIDGE3D_KIND_ORDER = Object.freeze(KIND_DEFS.map(([name]) => name));
 
@@ -160,7 +197,7 @@ export function resolveBridgeModelKind(hullKey, def) {
   let only = null;
   let count = 0;
   for (const name of BRIDGE3D_KIND_ORDER) {
-    if (BRIDGE3D_KINDS[name].hull !== hullKey) continue;
+    if (BRIDGE3D_KINDS[name].device || BRIDGE3D_KINDS[name].hull !== hullKey) continue;
     count++;
     if (!only) only = name;
     if (def?.id && BRIDGE3D_KINDS[name].zoneId === def.id) return name;
@@ -171,7 +208,7 @@ export function resolveBridgeModelKind(hullKey, def) {
   const aspect = (Number(def?.w) || 1) / (Number(def?.h) || 1);
   for (const name of BRIDGE3D_KIND_ORDER) {
     const k = BRIDGE3D_KINDS[name];
-    if (k.hull !== hullKey) continue;
+    if (k.device || k.hull !== hullKey) continue;
     if (def?.role === 'backup' && k.role === 'backup') return name;
     const d = Math.abs(Math.log(aspect / k.zoneAspect));
     if (d < bestD) { bestD = d; best = name; }
@@ -1294,6 +1331,98 @@ function octagonRegular(cx, cy, a) {
 }
 
 // ---------------------------------------------------------------------------
+// URZĄDZENIA OKRĘTU W 3D (modele bez strefy mostka — Bridge3D.drawDevices: ten sam materiał, cień, okna i pochylenie
+// widoku gry co mostki). PROJEKTOR STUDNI GRAWITACYJNEJ (moduł `grav_proj` kreatora; drednot: dwa na osi — jeden na
+// dziedzińcu cytadeli VII, drugi na grzbiecie miasta; brief: docs/BRIEF-drednot.md § 5.7): podstawa z niecką i oknami
+// sterowni na skosach, pierścień 16 miedzianych cewek (jak rysunek gniazda w kompozytorze), iglica emitera z trzema
+// pierścieniami ogniskującymi, podporami od cewek i lampą na szczycie, słabe błękitne listwy pola w niecce.
+// Model na moduł o promieniu 80 j. (obrys 176 × 176, apotema podstawy 84 — rama gniazda kompozytora ~86); inny
+// promień — skala instancji (drawDevices: `scale`).
+// ---------------------------------------------------------------------------
+
+/** Wielokąt foremny o n bokach (promień opisany r) wokół (cx, cy), CCW, obrócony o `rot` [rad]. */
+function ngonPoly(cx, cy, r, n, rot = 0) {
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const a = rot + (i / n) * Math.PI * 2;
+    out.push([cx + r * Math.cos(a), cy + r * Math.sin(a)]);
+  }
+  return out;
+}
+
+// Listwa świetlna obrócona o kąt `ang` (płaska, na powierzchni z): akcent pola (emiter STRIP).
+function glowStrip(B, cx, cy, z, len, width, ang, color = 'accent', level = 0.8) {
+  const c = Math.cos(ang); const s = Math.sin(ang);
+  const hl = len * 0.5; const hw = width * 0.5;
+  const P = (u, v) => [cx + c * u - s * v, cy + s * u + c * v, z];
+  B.face([P(-hl, -hw), P(hl, -hw), P(hl, hw), P(-hl, hw)], M.TRIM, [0, 0, 1]);
+  B.emit({
+    type: BRIDGE3D_EMIT.STRIP, color, c: [cx, cy, z + 0.04], t: [c, s, 0], b: [-s, c, 0], n: [0, 0, 1],
+    w: len, h: width, lit: true, level, seed: bridgeHash01(Math.round(cx * 10) + 53, Math.round(cy * 10) + 71)
+  });
+}
+
+function buildGravProjector(B, W) {
+  const s = 1.3;
+  const R = W / 2;                       // 88
+  const aBase = R - 4;                   // apotema podstawy (84)
+  const pit = 46;                        // apotema niecki
+  const zF = 4;                          // dno niecki
+  const zB = 15;                         // dach podstawy
+  B.begin('podstawa', 'Podstawa projektora');
+  const foot = slab(B, { outer: octagonRegular(0, 0, aBase), holes: [] }, 0, zF, { slope: 2.6, mat: M.PANEL, capMat: M.DARK });
+  const base = slab(B, { outer: foot.top.outer, holes: [octagonRegular(0, 0, pit)] }, zF, zB, {
+    slope: 7, holeSlope: 3, chamfer: [2, 2], mat: M.PAINT, chamferMat: M.PANEL, capMat: M.PAINT, holeMat: M.PANEL
+  });
+  // okna sterowni na skosach podstawy (cztery przekątne) — oszczędnie: odcinek środkowy
+  const wp = { paneW: 1.9 * s, paneH: 1.0 * s, pitch: 3.4 * s, margin: 1.6 * s, frameExtra: 0.35 * s };
+  for (const e of [1, 3, 5, 7]) windowRow(B, base.body[e], { ...wp, at: 0.5, from: 0.12, to: 0.88, seed: 300 + e });
+  B.end();
+
+  // CEWKI: 16 miedzianych segmentów na pierścieniu (promień 62) z ciemnymi przekładkami
+  const rc = 62;
+  B.begin('cewki', 'Pierścień cewek');
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2 + Math.PI / 16;
+    const deg = a * 180 / Math.PI + 90;
+    boxRot(B, Math.cos(a) * rc, Math.sin(a) * rc, zB, 18, 11, 13, deg, { slope: 1.2, chamfer: [2.5, 2.0], mat: M.TRIM, chamferMat: M.TRIM, capMat: M.TRIM });
+    const b2 = a + Math.PI / 16;
+    boxRot(B, Math.cos(b2) * rc, Math.sin(b2) * rc, zB, 4, 13, 9, b2 * 180 / Math.PI + 90, { mat: M.DARK, chamfer: [0.6, 0.6] });
+  }
+  B.end();
+
+  // IGLICA EMITERA: stopa, maszt, lampa; listwy pola w niecce
+  const zTop = 118;
+  B.begin('iglica', 'Iglica emitera');
+  cylinder(B, 0, 0, zF, 22, 17, 11, { seg: 16, mat: M.PANEL });
+  cylinder(B, 0, 0, 22, zTop, 7, 4.2, { seg: 12, mat: M.BRIGHT });
+  dome(B, 0, 0, zTop, 6.2, 6.5, { seg: 14, rings: 4, mat: M.BRIGHT });
+  beacon(B, 0, 0, zTop + 7, 'beacon_white', { period: 3.2, phase: 0.15, size: 0.5 * s + 0.1, core: 1.1 * s + 0.2 });
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+    glowStrip(B, Math.cos(a) * 31, Math.sin(a) * 31, zF + 0.05, 11, 1.8, a, 'accent', 0.7);
+  }
+  B.end();
+
+  // PIERŚCIENIE OGNISKUJĄCE (pierścienie z otworem — z góry widać przez nie iglicę), szprychy i podpory od cewek
+  B.begin('pierscienie', 'Pierścienie ogniskujące');
+  const rings = [[44, 30, 6.5], [72, 23, 5.5], [96, 16, 4.5]];
+  for (const [z, r, wd] of rings) {
+    slab(B, { outer: ngonPoly(0, 0, r, 24), holes: [ngonPoly(0, 0, r - wd, 24)] }, z, z + 3.6, { chamfer: [0.8, 0.8], mat: M.BRIGHT, chamferMat: M.PANEL, capMat: M.BRIGHT, holeMat: M.PANEL });
+    for (let q = 0; q < 4; q++) {
+      const a = q * Math.PI / 2 + Math.PI / 4;
+      const mid = (r - wd + 6) * 0.5;
+      boxRot(B, Math.cos(a) * mid, Math.sin(a) * mid, z + 0.8, r - wd - 4, 1.6, 2, a * 180 / Math.PI, { mat: M.PANEL });
+    }
+  }
+  for (let q = 0; q < 4; q++) {
+    const a = q * Math.PI / 2 + Math.PI / 4;
+    tube(B, [Math.cos(a) * (rc - 2), Math.sin(a) * (rc - 2), zB + 13], [Math.cos(a) * 28, Math.sin(a) * 28, 44], 1.6, 1.1, { seg: 6, mat: M.DARK });
+  }
+  B.end();
+}
+
+// ---------------------------------------------------------------------------
 // TERRA NOVA — MOSTEK VII (tylko NPC): CYTADELA DOWODZENIA DREDNOTA na nadbudówce-klinie w środku okrętu
 // (src/data/bridgeLevels.js — BRIDGE_LEVEL_NPC; src/game/hullDesign/warships/dreadnought.js). Ten sam język brył co
 // I–VI (skosy z oknami ~55°, wieża z koroną okien, górny mostek, maszty z lampami, kopuła sensorów), w skali drednota
@@ -1992,7 +2121,8 @@ const BUILDERS = {
   pirate_destroyer: buildPirateDestroyer,
   pirate_supercapital: buildPirateSupercapital,
   megafreighter: buildMegafreighter,
-  [BRIDGE_LEVEL_NPC.model]: buildTerranDreadnought
+  [BRIDGE_LEVEL_NPC.model]: buildTerranDreadnought,
+  grav_proj: buildGravProjector
 };
 
 /**

@@ -59,6 +59,19 @@ talerze łączności przy wieży, kopułki czujników na dziobie; płyty z mater
 - Miasto (worker budowy): bryły 2 035 → 1 525, budynki 1 056 → 902, dominanty 6 → 5, szczyt 166 bez zmian,
   czas 341 → 481 ms (większy obszar rampy).
 
+## 4a. Projektor studni grawitacyjnej w 3D (2026-11-22, „przerob go na 3d”)
+
+- Pytanie użytkownika „a co to jest na drednocie?” dotyczyło okrągłego modułu na dziedzińcu: to projektor studni
+  grawitacyjnej (brief § 5.7). Podpowiedź edytora pokazywała tam „Mostek — stałe miejsce”, bo wybór spod kursora brał
+  pudło gniazda VII (cały klin) — poprawione: nad zatokami rdzeni i dziedzińcem kursor wskazuje moduł pod spodem
+  (`npcBridgePickDist` w demie kreatora; `__kreator.pickAt(x, y)`).
+- Model 3D (`grav_proj` w `bridge3DShapes.js`, rysunek `Bridge3D.drawDevices`): podstawa (apotema 84 — w ramie gniazda
+  kompozytora) z niecką i oknami sterowni na przekątnych, 16 miedzianych cewek w pierścieniu (r 62), iglica emitera do
+  125 j. z trzema pierścieniami ogniskującymi, szprychami i podporami od cewek, biała lampa na szczycie, osiem słabych
+  błękitnych listew pola w niecce. 1 874 trójkątów, 40 okien, 1 lampa; skala instancji = promień modułu / 80.
+- Oba projektory drednota (dziedziniec cytadeli i grzbiet miasta) stoją w 3D w generatorze i w demie miasta; rysunek
+  gniazda w kompozytorze zostaje pod modelem. Obraz gry bez zmian (A/B Colossusa: 0 px).
+
 ## 5. A/B i sprawdzanie
 
 - Colossus (mostek VI) w kamerze płaskiej = obraz gry: 0 pikseli różnicy z obrazem sprzed zmian (ten sam przebieg

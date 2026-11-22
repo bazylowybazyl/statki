@@ -62,9 +62,10 @@ import { createHullCity3D, HULL_CITY3D_TUNE } from '../src/3d/hullCity3D/hullCit
 import { createHullBody3D } from '../src/3d/hullBody3D/hullBody3D.js';
 import { createReactor3D } from '../src/3d/reactor3D.js';
 import { Bridge3D } from '../src/3d/bridge3D.js';
+import { BRIDGE3D_DEVICE_R, bridgeDeviceKind } from '../src/3d/bridge3DShapes.js';
 import { attachBeamBridges } from '../src/game/shipBridgeBeams.js';
-import { isBridgeSocket } from '../src/game/hullDesign/hullDesignSchema.js';
-import { bridgeLevel, bridgeLevelAny, isNpcBridgeLevel } from '../src/data/bridgeLevels.js';
+import { isBridgeSocket, isNpcBridgeSocket } from '../src/game/hullDesign/hullDesignSchema.js';
+import { BRIDGE_LEVEL_NPC, bridgeLevel, bridgeLevelAny, bridgeNpcModuleSdf, isNpcBridgeLevel } from '../src/data/bridgeLevels.js';
 import { installShipyard, presetOptionsHtml } from './kreator-kadluba-stocznia.js';
 import { createDesignPreview } from './kreator-kadluba-podglad.js';
 
@@ -560,7 +561,8 @@ function pick(wx, wy) {
       else dist = rectDist(wx, yy, o.x, o.y, o.w * 0.5, o.h * 0.5, o.rot);
     } else if (t.kind === 'module') {
       const def = HD_MODULES[o.type];
-      dist = def.r ? Math.hypot(wx - o.x, yy - o.y) - (o.r || def.r) : rectDist(wx, yy, o.x, o.y, o.w, o.h, o.rot);
+      dist = isNpcBridgeSocket(o) ? npcBridgePickDist(o, wx, yy)
+        : def.r ? Math.hypot(wx - o.x, yy - o.y) - (o.r || def.r) : rectDist(wx, yy, o.x, o.y, o.w, o.h, o.rot);
     } else if (o.kind === 'block') {
       dist = Math.max(0, loopDistance(blockWorldLoops(o, t.mirrored), wx, wy));
     } else if (o.kind === 'poly') {
@@ -610,6 +612,14 @@ function segPointDist(px, py, ax, ay, bx, by) {
   const vx = bx - ax, vy = by - ay, L2 = vx * vx + vy * vy;
   const t = L2 > 0 ? Math.max(0, Math.min(1, ((px - ax) * vx + (py - ay) * vy) / L2)) : 0;
   return Math.hypot(px - ax - vx * t, py - ay - vy * t);
+}
+/**
+ * Mostek VII (cytadela drednota na klinie): wybór po obrysie klina, a nad zatokami rdzeni i dziedzińcem projektora
+ * (BRIDGE_LEVEL_NPC.keepOut) — nie: tam kursor wskazuje moduł pod spodem (rdzeń, projektor studni).
+ */
+function npcBridgePickDist(o, wx, wy) {
+  for (const k of BRIDGE_LEVEL_NPC.keepOut) if (Math.hypot(wx - (o.x + k.x), wy - (o.y - k.y)) < k.r) return Infinity;
+  return bridgeNpcModuleSdf(o, wx, wy);
 }
 function rectDist(px, py, cx, cy, hw, hh, rot = 0) {
   const c = Math.cos(rot), s = Math.sin(rot);
@@ -2597,6 +2607,8 @@ window.__kreator = {
   setZoom(z) { setZoom(z); return true; },
   setAb(on, focus = 'design') { S.ab = !!on; S.abFocus = focus; const f = focusPoint(); S.cam.x = f.x; S.cam.y = f.y; updateAbTag(); syncPanel(); return true; },
   setCamera(x, y, zoom) { S.cam.x = x; S.cam.y = y; S.cam.zoom = zoom; return true; },
+  /** Element pod punktem świata (jak kursor w edytorze): { kind, type, lv } albo null. */
+  pickAt(x, y) { const p = pick(x, y); return p ? { kind: p.kind, type: p.obj?.type ?? p.obj?.kind ?? null, lv: p.obj?.lv ?? null } : null; },
   setStyle(s) { S.design.style = s; requestBuild(); return true; },
   edit(fn) { fn(S.design); requestBuild(); return true; },
   /** Przebudowa po zmianie projektu w miejscu (`fast` — w trakcie przeciągania); pomiar płynności. */
@@ -2710,6 +2722,9 @@ function reactorDemoSync(cam) {
 // bridgeDemoInit() przy starcie (rozgrzewka), bridgeDemoAttach(field) po budowie kadłuba, bridgeDemoSync(cam)
 // w render(); `window.__kreator.setBridge3D(false)` — samo gniazdo (bez modelu).
 const bridgeDemoList = [];
+// URZĄDZENIA W 3D (Bridge3D.drawDevices): projektory studni grawitacyjnej (moduły grav_proj) — model na gnieździe
+// kompozytora, układ projektu = świat; skala = promień modułu / promień modelu
+const bridgeDemoDevices = [];
 // lean — widok gry z pochyleniem: mostki pochylają się razem z miastem (ta sama przesada, src/3d/tsl/pochylenieFg.js)
 const bridgeDemoOpts = { nowSec: 0, dt: 1 / 60, zoom: 1, cull: null, camera: null, lean: { on: false, gain: 6, byZoom: true } };
 function bridgeDemoInit() {
@@ -2737,6 +2752,11 @@ function bridgeDemoAttach(field) {
   }
   const hull = e.beamHull;
   attachBeamBridges(e, zones, { scaleX: 1, scaleY: 1, pngWidth: hull.srcWidth, pngHeight: hull.srcHeight, hullKey: 'kreator' });
+  bridgeDemoDevices.length = 0;
+  for (const m of field.expanded.modules) {
+    const kind = bridgeDeviceKind(m.type);
+    if (kind) bridgeDemoDevices.push({ kind, x: m.x, y: m.y, angle: m.rot || 0, scale: (m.r || BRIDGE3D_DEVICE_R[kind]) / BRIDGE3D_DEVICE_R[kind] });
+  }
 }
 function bridgeDemoSync(cam) {
   bridgeDemoList.length = 0;
@@ -2751,6 +2771,7 @@ function bridgeDemoSync(cam) {
   bridgeDemoOpts.lean.gain = S.lean.gain;
   bridgeDemoOpts.lean.byZoom = S.lean.byZoom;
   Bridge3D.update(bridgeDemoList, bridgeDemoOpts);
+  if (S.bridge3D !== false && bridgeDemoList.length && bridgeDemoDevices.length) Bridge3D.drawDevices(bridgeDemoDevices);
 }
 
 // ---------------------------------------------------------------------------
@@ -2873,7 +2894,9 @@ const ORBIT_VIEWS = Object.freeze({
   // mostek VII drednota (klin w środku okrętu, x ≈ −0,1 długości): z ukosa od dziobu, nisko, od rufy
   mostek: { tx: -0.1, yaw: 0.62, pitch: 0.52, dist: 0.25 },
   mostekNisko: { tx: -0.1, yaw: 0.3, pitch: 0.13, dist: 0.21 },
-  mostekRufa: { tx: -0.1, yaw: Math.PI - 0.7, pitch: 0.42, dist: 0.25 }
+  mostekRufa: { tx: -0.1, yaw: Math.PI - 0.7, pitch: 0.42, dist: 0.25 },
+  // projektor studni na dziedzińcu cytadeli (x −760) z bliska
+  projektor: { tx: -0.095, yaw: 0.75, pitch: 0.5, dist: 0.07 }
 });
 const _oUp = new THREE.Vector3(0, 0, 1);
 const orbitCam = { x: 0, y: 0, zoom: 1, mode: 'free3d', position: { x: 0, y: 0, z: 0 }, quaternion: { x: 0, y: 0, z: 0, w: 1 }, fov: 38, near: 4, far: 400000 };

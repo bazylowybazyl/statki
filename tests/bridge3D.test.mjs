@@ -50,7 +50,8 @@ const MODELS = Object.fromEntries(BRIDGE3D_KIND_ORDER.map((k) => [k, buildBridge
 const SPIKE_SLACK = { ironskull: 12, pirate_frigate: 5, pirate_destroyer: 9 };
 // Mostek VII (drednot, tylko NPC — kreator): cytadela 1 152 × 840 j. — więcej trójkątów niż modele floty (instancja
 // na drednota, nie na flotę), bez kadłuba gry z rodzajem strefy (blok obrażeń sprawdzany na siatce kreatora).
-const NPC_KINDS = new Set([BRIDGE_LEVEL_NPC.model]);
+// Urządzenia (projektor studni — Bridge3D.drawDevices) też bez kadłuba gry: model bez strefy mostka.
+const NPC_KINDS = new Set([BRIDGE_LEVEL_NPC.model, ...BRIDGE3D_KIND_ORDER.filter((k) => BRIDGE3D_KINDS[k].device)]);
 const TRI_MAX = { [BRIDGE_LEVEL_NPC.model]: 24000 };
 
 // Okręty floty TN (nazwa modelu na kadłubie — bridgeModelOnHull) i ich klucze stref.
@@ -60,6 +61,7 @@ const TN_HULL_OF = { custos: 'frigate', hasta: 'destroyer', bellator: 'battleshi
 // — strefa okrętu TN tego poziomu (null — poziom bez kadłuba TN: III).
 function kindZone(name) {
   const k = BRIDGE3D_KINDS[name];
+  if (k.device) return null;
   if (k.level) {
     for (const [tn, hull] of Object.entries(TN_HULL_OF)) {
       const entry = BRIDGE_LAYOUT_PROPOSALS[hull];
@@ -435,7 +437,7 @@ test('every kind has a full palette and style', () => {
     assert.ok(st, `${name}: brak stylu w BRIDGE3D_KIND_STYLE`);
     assert.equal(st.palette.length, 8, `${name}: paleta 8 materiałów`);
     for (const hex of st.palette) assert.match(hex, /^#[0-9a-f]{6}$/i);
-    if (!BRIDGE3D_KINDS[name].level) assert.ok(BRIDGE_LAYOUT_PROPOSALS[BRIDGE3D_KINDS[name].hull].windowColor, `${name}: kolor okien`);
+    if (!BRIDGE3D_KINDS[name].level && !BRIDGE3D_KINDS[name].device) assert.ok(BRIDGE_LAYOUT_PROPOSALS[BRIDGE3D_KINDS[name].hull].windowColor, `${name}: kolor okien`);
   }
 });
 

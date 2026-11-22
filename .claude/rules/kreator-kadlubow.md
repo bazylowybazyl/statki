@@ -441,7 +441,8 @@ pakiet co sprite (alfa → belki, albedo, mapa powierzchni HullSurface, emisja, 
 - Mostek VII (cytadela drednota, tylko NPC; reguła `mostki-reaktor`, § „Mostek VII”): `lv` 7 tylko w projekcie NPC
   (`bridgeSocketModule(…, npc)`), gniazdo = pudło klina bez płyty i ramy (kompozytor pomija, bez bryły modułu), dla sieci
   tylko przepust (`pipeModuleSdf`), plac i rampa miasta od obrysu klina (`bridgeNpcModuleSdf`). Drednot: VII w klinie
-  (x −824), VI na wieży rufowej — zapasowy. Ujęcia 3D generatora: `mostek`, `mostekNisko`, `mostekRufa`.
+  (x −824), VI na wieży rufowej — zapasowy. Ujęcia 3D: `mostek`, `mostekNisko`, `mostekRufa`, `projektor`. Wybór spod
+  kursora omija zatoki i dziedziniec VII. Projektor studni w 3D: `Bridge3D.drawDevices` (reguła `mostki-reaktor`).
 - Do decyzji: w trybie „poziom z powierzchni” (`bridgeLevel` 0) gniazdo bierze `lv` modułu, a klasa — powierzchnię
   i gniazda (`hullDesignLevels`); mogą się rozjechać.
 
