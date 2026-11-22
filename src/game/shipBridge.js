@@ -31,6 +31,7 @@
 // (mostek pierwszy 4/72), 1,5/0,35 → 1,7× (17/72); z pulą ×0,5 → 0,85× (40/72).
 // Niżej (0,25) pojedyncza torpeda/Yamato w strefie potrafi zdecydować.
 import { workHullRows } from '../data/workHulls.js';
+import { BRIDGE_LEVEL_NPC_MAX } from '../data/bridgeLevels.js';
 
 export const BRIDGE_DEFAULTS = Object.freeze({
   armorMul: 1.5,        // mnożnik HP komórek mostka (pancerz nadbudówki)
@@ -357,8 +358,9 @@ export function normalizeBridgeDef(raw, index = 0) {
     killFrac: clamp(finite(src.killFrac, BRIDGE_DEFAULTS.killFrac), 0.05, 1),
     poly,
     windowColor: typeof src.windowColor === 'string' ? src.windowColor : null,
-    // poziom mostka I–VI (src/data/bridgeLevels.js): model 3D poziomu, obrys modelu = strefa; 0 — model kadłuba
-    level: Number.isFinite(Number(src.level)) && Number(src.level) >= 1 ? Math.min(6, Math.round(Number(src.level))) : 0
+    // poziom mostka I–VI (src/data/bridgeLevels.js): model 3D poziomu, obrys modelu = strefa; 0 — model kadłuba;
+    // VII — cytadela drednota (tylko NPC, strefa = wielokąt klina w `poly`)
+    level: Number.isFinite(Number(src.level)) && Number(src.level) >= 1 ? Math.min(BRIDGE_LEVEL_NPC_MAX, Math.round(Number(src.level))) : 0
   };
   if (poly) {
     // Prostokąt opisujący wielokąt: środek i rozmiar do HUD-u i celowania.

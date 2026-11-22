@@ -64,7 +64,7 @@ import { createReactor3D } from '../src/3d/reactor3D.js';
 import { Bridge3D } from '../src/3d/bridge3D.js';
 import { attachBeamBridges } from '../src/game/shipBridgeBeams.js';
 import { isBridgeSocket } from '../src/game/hullDesign/hullDesignSchema.js';
-import { bridgeLevel } from '../src/data/bridgeLevels.js';
+import { bridgeLevel, bridgeLevelAny, isNpcBridgeLevel } from '../src/data/bridgeLevels.js';
 import { installShipyard, presetOptionsHtml } from './kreator-kadluba-stocznia.js';
 import { createDesignPreview } from './kreator-kadluba-podglad.js';
 
@@ -2710,7 +2710,8 @@ function reactorDemoSync(cam) {
 // bridgeDemoInit() przy starcie (rozgrzewka), bridgeDemoAttach(field) po budowie kadłuba, bridgeDemoSync(cam)
 // w render(); `window.__kreator.setBridge3D(false)` — samo gniazdo (bez modelu).
 const bridgeDemoList = [];
-const bridgeDemoOpts = { nowSec: 0, dt: 1 / 60, zoom: 1, cull: null, camera: null };
+// lean — widok gry z pochyleniem: mostki pochylają się razem z miastem (ta sama przesada, src/3d/tsl/pochylenieFg.js)
+const bridgeDemoOpts = { nowSec: 0, dt: 1 / 60, zoom: 1, cull: null, camera: null, lean: { on: false, gain: 6, byZoom: true } };
 function bridgeDemoInit() {
   Bridge3D.attach(Core3D.scene);
   Core3D.warmup.add({ name: 'mostki 3D (bridge3D)', objects: () => Bridge3D.warmupMeshes(), layer: 0, phase: 'loading' });
@@ -2726,9 +2727,12 @@ function bridgeDemoAttach(field) {
   const zones = [];
   for (const m of field.expanded.modules) {
     if (!isBridgeSocket(m)) continue;
+    const lv = bridgeLevelAny(m.lv);
     zones.push({
-      id: `mostek_${zones.length}`, label: `Mostek ${bridgeLevel(m.lv).roman}`, x: m.x - im.cx, y: m.y - im.cy,
-      w: m.w * 2, h: m.h * 2, rot: (m.rot || 0) * 180 / Math.PI, level: m.lv
+      id: `mostek_${zones.length}`, label: `Mostek ${lv.roman}`, x: m.x - im.cx, y: m.y - im.cy,
+      w: m.w * 2, h: m.h * 2, rot: (m.rot || 0) * 180 / Math.PI, level: m.lv,
+      // mostek VII (cytadela drednota): strefa = klin (wielokąt w px obrazu; układ modelu +y w górę = −y obrazu)
+      ...(isNpcBridgeLevel(m.lv) && !m.rot ? { poly: lv.outline.map(([x, y]) => [m.x - im.cx + x, m.y - im.cy - y]) } : {})
     });
   }
   const hull = e.beamHull;
@@ -2741,6 +2745,11 @@ function bridgeDemoSync(cam) {
   bridgeDemoOpts.zoom = cam.zoom;
   bridgeDemoOpts.cull = cullInfo;
   bridgeDemoOpts.camera = cam;
+  bridgeDemoOpts.lean.on = S.camMode === 'gra' && !S.orbitView;
+  // ujęcia bryły 3D: skóra kadłuba ustępuje bryle (hideHexVisual), mostki stoją na niej
+  bridgeDemoOpts.drawOnHiddenSkin = !!S.orbitView;
+  bridgeDemoOpts.lean.gain = S.lean.gain;
+  bridgeDemoOpts.lean.byZoom = S.lean.byZoom;
   Bridge3D.update(bridgeDemoList, bridgeDemoOpts);
 }
 
@@ -2860,7 +2869,11 @@ const ORBIT_VIEWS = Object.freeze({
   spod: { tx: 0, yaw: -Math.PI / 2, pitch: -1.42, dist: 1.1 },
   spodUkos: { tx: -0.075, yaw: -2.5, pitch: -0.42, dist: 0.58 },
   silniki: { tx: -0.32, yaw: Math.PI - 0.55, pitch: 0.14, dist: 0.16, ty: -0.16 },
-  bok: { tx: 0, yaw: -Math.PI / 2, pitch: 0.07, dist: 1.03 }
+  bok: { tx: 0, yaw: -Math.PI / 2, pitch: 0.07, dist: 1.03 },
+  // mostek VII drednota (klin w środku okrętu, x ≈ −0,1 długości): z ukosa od dziobu, nisko, od rufy
+  mostek: { tx: -0.1, yaw: 0.62, pitch: 0.52, dist: 0.25 },
+  mostekNisko: { tx: -0.1, yaw: 0.3, pitch: 0.13, dist: 0.21 },
+  mostekRufa: { tx: -0.1, yaw: Math.PI - 0.7, pitch: 0.42, dist: 0.25 }
 });
 const _oUp = new THREE.Vector3(0, 0, 1);
 const orbitCam = { x: 0, y: 0, zoom: 1, mode: 'free3d', position: { x: 0, y: 0, z: 0 }, quaternion: { x: 0, y: 0, z: 0, w: 1 }, fov: 38, near: 4, far: 400000 };

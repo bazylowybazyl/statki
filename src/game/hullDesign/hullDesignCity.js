@@ -26,7 +26,8 @@
 // + 16 · round(jasność · 63)].
 
 import { pipeModuleSdf } from './hullDesignPipes.js';
-import { hullDesignMountOf, isBridgeSocket } from './hullDesignSchema.js';
+import { hullDesignMountOf, isBridgeSocket, isNpcBridgeSocket } from './hullDesignSchema.js';
+import { bridgeNpcModuleSdf } from '../../data/bridgeLevels.js';
 import { buildTower, mirrorTower, pointInBox, towerHash, HD_TOWER_MAT } from './hullDesignTowers.js';
 
 export const HD_CITY_BOX_STRIDE = 12;
@@ -364,7 +365,8 @@ export function buildHullCity(field, board, opts = {}) {
     const R = ext + padM + reachB;
     stampBox(m.x - R, my - R, m.x + R, my + R, (k, x, y) => {
       if (!trench[k] && kind !== 'bridge') return;
-      const sd = pipeModuleSdf(mm, x, y) - cg * 0.75;
+      // mostek VII (cytadela drednota): plac i rampa od obrysu klina (dla sieci systemów moduł to tylko przepust kabli)
+      const sd = (isNpcBridgeSocket(mm) ? bridgeNpcModuleSdf(mm, x, y) : pipeModuleSdf(mm, x, y)) - cg * 0.75;
       if (sd < padM) { excl[k] = 1; any = true; }
       if (kind === 'bridge') {
         const c = T.bridgeTop + Math.max(0, sd - padM) * T.bridgeSlope;

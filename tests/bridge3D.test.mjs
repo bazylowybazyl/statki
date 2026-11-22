@@ -27,7 +27,7 @@ const {
   resolveBridgeModelKind,
   sampleHeightField
 } = await import('../src/3d/bridge3DShapes.js');
-const { BRIDGE_LEVELS } = await import('../src/data/bridgeLevels.js');
+const { BRIDGE_LEVELS, BRIDGE_LEVEL_NPC } = await import('../src/data/bridgeLevels.js');
 const {
   BRIDGE3D_DAMAGE_LIMITS,
   BRIDGE3D_KIND_STYLE,
@@ -48,6 +48,10 @@ const MODELS = Object.fromEntries(BRIDGE3D_KIND_ORDER.map((k) => [k, buildBridge
 
 // Kolce piratów mogą wystawać poza strefę (jak na sprite'ach), ale nie dalej niż tyle.
 const SPIKE_SLACK = { ironskull: 12, pirate_frigate: 5, pirate_destroyer: 9 };
+// Mostek VII (drednot, tylko NPC — kreator): cytadela 1 152 × 840 j. — więcej trójkątów niż modele floty (instancja
+// na drednota, nie na flotę), bez kadłuba gry z rodzajem strefy (blok obrażeń sprawdzany na siatce kreatora).
+const NPC_KINDS = new Set([BRIDGE_LEVEL_NPC.model]);
+const TRI_MAX = { [BRIDGE_LEVEL_NPC.model]: 24000 };
 
 // Okręty floty TN (nazwa modelu na kadłubie — bridgeModelOnHull) i ich klucze stref.
 const TN_HULL_OF = { custos: 'frigate', hasta: 'destroyer', bellator: 'battleship', citadella: 'terran_carrier', colossus: 'terran_supercapital' };
@@ -117,7 +121,7 @@ test('each bridge model builds finite, bounded, low-poly geometry with modules',
   for (const name of BRIDGE3D_KIND_ORDER) {
     const m = MODELS[name];
     const spec = BRIDGE3D_KINDS[name];
-    assert.ok(m.triangleCount > 200 && m.triangleCount < 3200, `${name}: ${m.triangleCount} trójkątów`);
+    assert.ok(m.triangleCount > 200 && m.triangleCount < (TRI_MAX[name] ?? 3200), `${name}: ${m.triangleCount} trójkątów`);
     for (const v of m.positions) assert.ok(Number.isFinite(v));
     for (let i = 0; i < m.normals.length; i += 3) {
       assert.ok(Math.abs(Math.hypot(m.normals[i], m.normals[i + 1], m.normals[i + 2]) - 1) < 1e-3);
@@ -392,7 +396,7 @@ test('every model stands on its zone and its cell block fits the damage rows', (
   for (const name of BRIDGE3D_KIND_ORDER) {
     const k = BRIDGE3D_KINDS[name];
     const z = kindZone(name);
-    if (!z) { assert.equal(k.level, 3, `${name}: tylko poziom III (krążownik) bez kadłuba TN`); continue; }
+    if (!z) { assert.ok(k.level === 3 || NPC_KINDS.has(name), `${name}: tylko poziom III (krążownik) i VII (drednot NPC) bez kadłuba TN`); continue; }
     const { def, hull, kx, ky } = z;
     assert.ok(def, `${name}: strefa ${hull}/${k.zoneId}`);
     const map = bridgeModelGridMap({ ...def, rot: 0 }, kx, ky, 1000, 1000, MODELS[name].design);
@@ -413,7 +417,15 @@ test('every model stands on its zone and its cell block fits the damage rows', (
     }
   }
   // Poziom III (krążownik) nie ma kadłuba TN, ale od E13 stoi na kadłubach ruchu (frachtowiec DZ, rafineria…).
-  assert.deepEqual([...covered].sort(), [...BRIDGE3D_KIND_ORDER].sort(), 'każdy rodzaj modelu na kadłubie dema');
+  assert.deepEqual([...covered].sort(), [...BRIDGE3D_KIND_ORDER].filter((k) => !NPC_KINDS.has(k)).sort(), 'każdy rodzaj modelu na kadłubie dema');
+  // VII na drednocie kreatora: komórka siatki belek 15 j. (HULL_BODY_CONFIG.cellPx przy skali 1) — blok pod mapą wysokości
+  // modelu (+ pierścień) mieści się w maxRows wierszach
+  for (const name of NPC_KINDS) {
+    const f = MODELS[name].heightField;
+    const cs = 15;
+    const cells = (Math.ceil((f.width - 1) * f.texel / cs) + 3) * (Math.ceil((f.height - 1) * f.texel / cs) + 3);
+    assert.ok(Math.ceil(cells / BRIDGE3D_DAMAGE_LIMITS.width) <= maxRows, `${name}: blok ${cells} komórek > ${maxRows} wierszy`);
+  }
   assert.equal(BRIDGE3D_TUNE.enabled, true);
 });
 

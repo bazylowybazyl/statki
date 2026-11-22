@@ -91,6 +91,7 @@ import { bridgeHullFxScale, spawnBridgeRoomFlash } from './bridgeFx3D.js';
 import { shipPowerLook, floodFlicker, POWER_ON } from '../game/shipPower.js';
 import { uniformsAdapter } from './tsl/uniformy.js';
 import { RoofCover } from './roofCover.js';
+import { LEAN_FG_DEFAULTS, leanFgCameraHeight, leanFgGain } from './tsl/pochylenieFg.js';
 import {
   B3_DAMAGE_W,
   B3_KIND_SLOT,
@@ -158,7 +159,7 @@ if (typeof window !== 'undefined') window.__bridge3DTune = BRIDGE3D_TUNE;
 
 const DAMAGE_W = B3_DAMAGE_W;  // komórek w wierszu bufora obrażeń (768)
 const DAMAGE_ROWS = 512;       // wierszy (rekord: ceil(komórki / DAMAGE_W) kolejnych)
-const DAMAGE_MAX_ROWS = 4;     // największy blok: 3072 komórki (lokomotywa ~2000)
+const DAMAGE_MAX_ROWS = 8;     // największy blok: 6144 komórki (lokomotywa ~2000, cytadela VII drednota ~3900)
 // Zakresów uploadu obrażeń na jedną wysyłkę; więcej — scalone w jeden obejmujący.
 const DAMAGE_RANGE_CAP = 64;
 const KIND_COUNT = BRIDGE3D_KIND_ORDER.length;
@@ -187,7 +188,7 @@ const BRIDGE3D_WOUND_GLOW_PEAK = 9.0;  // szczyt żaru brzegu (8–12 HDR jak br
 // Terra Nova — mostki na poziomy I–VI (jedna biel floty: próbki stref Bellatora, Citadelli i Colossusa).
 const TN_STYLE = Object.freeze({ palette: ['#cbc9c2', '#adaaa3', '#4b4f53', '#8e9297', '#141c25', '#394045', '#e5e4de', '#7b7871'], spec: 1.0, seams: 0.12, grime: 0.1, rivets: 0, rust: 0, sky: 1.0, interior: '#1a1d21' });
 export const BRIDGE3D_KIND_STYLE = {
-  tn_1: TN_STYLE, tn_2: TN_STYLE, tn_3: TN_STYLE, tn_4: TN_STYLE, tn_5: TN_STYLE, tn_6: TN_STYLE,
+  tn_1: TN_STYLE, tn_2: TN_STYLE, tn_3: TN_STYLE, tn_4: TN_STYLE, tn_5: TN_STYLE, tn_6: TN_STYLE, tn_7: TN_STYLE,
   // Iron Skull i reszta rodziny: próbki NOWYCH sprite'ów (migracja 2026-09-24) —
   // ciemna stal z rdzą jako akcentem, kości kolców; łaty rdzy nie dominują.
   ironskull: { palette: ['#4a4440', '#39332f', '#15110f', '#7a4127', '#24130a', '#211b18', '#b6a595', '#4d3021'], spec: 0.6, seams: 0.22, grime: 0.28, rivets: 1, rust: 0.4, sky: 0.6, interior: '#140f0c' },
@@ -775,8 +776,9 @@ function buildHeightAtlas(kinds) {
     width = Math.max(width, k.model.heightField.width);
     height += k.model.heightField.height + 2;
   }
-  const W = Math.ceil(width / 4) * 4;
-  const H = Math.ceil(height / 4) * 4;
+  // pusta lista (atlas mostków NPC bez rodzaju) — tekstura 4 × 4; atlas floty ma dawny rozmiar
+  const W = Math.max(4, Math.ceil(width / 4) * 4);
+  const H = Math.max(4, Math.ceil(height / 4) * 4);
   const data = new Uint8Array(W * H);
   let ay = 1;
   for (const k of kinds) {
@@ -835,6 +837,7 @@ export const Bridge3D = {
   emitters: null,
   damage: null,
   heightTex: null,
+  heightTex2: null,
   uniforms: null,
   _frame: 0,
   _disabled: false,
@@ -855,9 +858,12 @@ export const Bridge3D = {
     this.kinds = BRIDGE3D_KIND_ORDER.map((name) => {
       const model = buildBridgeModel(name);
       const spec = BRIDGE3D_KINDS[name];
-      return { name, index: spec.index, model, emit: packEmitters(model), style: KIND_STYLE[name] || TN_STYLE, count: 0, capacity: spec.capacity, detail: spec.detail };
+      return { name, index: spec.index, model, emit: packEmitters(model), style: KIND_STYLE[name] || TN_STYLE, count: 0, capacity: spec.capacity, detail: spec.detail, recvSkip: spec.recvSkip || 0, atlas: spec.atlas || 0 };
     });
-    this.heightTex = buildHeightAtlas(this.kinds);
+    // Dwa atlasy map wysokości: flota (I–VI, piraci, Atlas, lokomotywa — układ jak przed mostkiem VII, ten sam obraz co
+    // do bitu) i mostki NPC (VII — duża mapa, osobna tekstura; rodzaj wybiera atlas w shaderze — interior.w).
+    this.heightTex = buildHeightAtlas(this.kinds.filter((K) => !K.atlas));
+    this.heightTex2 = buildHeightAtlas(this.kinds.filter((K) => K.atlas === 1));
 
     // Bufor obrażeń (storage u32 = RGBA8 w słowie, bajty jak dawna tekstura):
     // rekord dostaje ceil(komórki / DAMAGE_W) kolejnych wierszy. `data` to
@@ -871,7 +877,7 @@ export const Bridge3D = {
 
     // Węzły wspólne: uniformy (grupa render), tablica rodzajów, bufor obrażeń.
     const nodes = createBridge3DNodes({
-      kindCount: this.kinds.length, damageAttribute: attr, damageCount: words.length, heightTex: this.heightTex
+      kindCount: this.kinds.length, damageAttribute: attr, damageCount: words.length, heightTex: this.heightTex, heightTex2: this.heightTex2
     });
     this._nodes = nodes;
     this._fillKindTable(nodes.kindValues);
@@ -960,9 +966,9 @@ export const Bridge3D = {
       at(B3_KIND_SLOT.bounds).copy(K.hmBounds);
       at(B3_KIND_SLOT.region).copy(K.hmRegion);
       at(B3_KIND_SLOT.topDetailCoat).set(K.model.bounds.zMax, K.detail, style.rust, style.sky);
-      at(B3_KIND_SLOT.surface).set(0, style.seams, style.grime, style.rivets);
+      at(B3_KIND_SLOT.surface).set(K.recvSkip, style.seams, style.grime, style.rivets);
       const interior = hexToLinear(style.interior);
-      at(B3_KIND_SLOT.interior).set(interior[0], interior[1], interior[2], 0);
+      at(B3_KIND_SLOT.interior).set(interior[0], interior[1], interior[2], K.atlas);
       for (let i = 0; i < 8; i++) {
         const c = hexToLinear(style.palette[i]);
         const [e, mul] = MAT_SPEC[i];
@@ -1234,9 +1240,28 @@ export const Bridge3D = {
     ctx.heatNow = performance.now() * 0.001;
     ctx.entities = entities;
     ctx.visibility = typeof opts.visibility === 'function' ? opts.visibility : null;
+    // Dema z bryłą kadłuba 3D (generator kadłubów, demo miasta): skóra ukryta (`hideHexVisual`), a mostek stoi na bryle.
+    ctx.drawOnHiddenSkin = opts.drawOnHiddenSkin === true;
     ctx.vis = 1;
     ctx.flashes = 0;
     ctx.heatDecay = BRIDGE3D_HEAT_DECAY;
+    // Widok gry z pochyleniem (opts.lean = { on, gain, byZoom } — generator kadłubów i demo miasta; gra go nie podaje):
+    // bryła w shaderze (uB3Lean), okna i lampy FG (kamera perspektywy na wysokości Hc) — wysokość × przesada g.
+    const lean = opts.lean;
+    ctx.leanG = 0;
+    ctx.leanHc = 0;
+    {
+      const D = LEAN_FG_DEFAULTS;
+      const on = !!lean?.on && !ctx.free;
+      const gain = Number.isFinite(lean?.gain) ? Math.max(0, lean.gain) : D.gain;
+      const byZoom = (lean?.byZoom ?? D.byZoom) ? 1 : 0;
+      this.uniforms.uB3Lean.value.set(on ? 1 : 0, gain, byZoom, D.minS);
+      if (on) {
+        const vh = Number(Core3D.height) || (RenderWorld.viewHeight ?? 900) || 900;
+        ctx.leanHc = leanFgCameraHeight(vh, ctx.zoom);
+        ctx.leanG = leanFgGain(ctx.leanHc, { on: true, gain, byZoom: !!byZoom });
+      }
+    }
     if (ctx.free && Core3D.cameraPersp) {
       const e = Core3D.cameraPersp.matrixWorld.elements;
       _camR.set(e[0], e[1], e[2]).normalize();
@@ -1287,7 +1312,7 @@ export const Bridge3D = {
       // Widoczność modelu (gra: 0 — okręt rysuje model 3D statku, mnożnik — maskowanie).
       const vis = ctx.visibility ? ctx.visibility(e) : 1;
       ctx.vis = Number.isFinite(vis) ? Math.max(0, Math.min(1, vis)) : 1;
-      const hidden = e.hideHexVisual === true || ctx.vis <= 0.002;
+      const hidden = (e.hideHexVisual === true && !ctx.drawOnHiddenSkin) || ctx.vis <= 0.002;
       for (let j = 0; j < list.length; j++) {
         const rec = list[j];
         rec.seenFrame = frame;
@@ -1525,6 +1550,10 @@ export const Bridge3D = {
     const Sh = Em.attrs.shape.array;
     const st = rec.st;
     const zMode = ctx.free ? 1 : 0;
+    // widok gry z pochyleniem: okno na wysokości g · z w kamerze FG (perspektywa z Hc) leży tam, gdzie pochylona bryła
+    // (s = 1 − g · z / Hc); okno zwrócone od kamery „wirtualnej” (środek kadru, Hc / g) — za bryłą, bez rysunku
+    const leanG = zMode ? 0 : ctx.leanG;
+    const leanCamZ = leanG > 0 ? ctx.leanHc / Math.max(leanG, 1e-4) : 0;
     const beforeLoss = !st.commandLost && rec.powerLostAt < 0;
     rec.pwrLook = beforeLoss ? bridgePowerLook(rec, host) : null;
     const battle = beforeLoss && host?.__battleLights === true;
@@ -1571,12 +1600,21 @@ export const Bridge3D = {
         col = this._emitColors[E.colorKey[i]] || this._emitColors.accent;
         halo = E.halfH[i] * 1.5;
       }
-      const n = Em.count++;
       const cx = E.cx[i]; const cy = E.cy[i];
       // Względem początku przy kamerze (_setOrigin) — małe liczby dla float32.
       const px = ox - ctx.orgX + ax * cx + bx * cy;
       const py = oy - ctx.orgY + ay * cx + by * cy;
-      const pz = zMode ? MODEL_LIFT + sz * E.cz[i] + 0.02 : 0;
+      const zTrue = MODEL_LIFT + sz * E.cz[i] + 0.02;
+      if (leanG > 0 && type === BRIDGE3D_EMIT.WINDOW) {
+        // normalna szyby (t × b) w scenie a kierunek do kamery wirtualnej (początek układu = środek kadru)
+        const mx = E.ty[i] * E.bz[i] - E.tz[i] * E.by[i];
+        const my = E.tz[i] * E.bx[i] - E.tx[i] * E.bz[i];
+        const mz = E.tx[i] * E.by[i] - E.ty[i] * E.bx[i];
+        const nx = ax * mx + bx * my; const ny = ay * mx + by * my; const nz = sz * mz;
+        if (-px * nx - py * ny + (leanCamZ - zTrue) * nz <= 0) continue;
+      }
+      const n = Em.count++;
+      const pz = zMode ? zTrue : (leanG > 0 ? leanG * zTrue : 0);
       const e0 = 2 * (E.halfW[i] + halo);
       const e1 = 2 * (E.halfH[i] + halo);
       let t0; let t1; let t2; let b0; let b1; let b2;
@@ -1585,8 +1623,8 @@ export const Bridge3D = {
         t0 = _camR.x * sz; t1 = _camR.y * sz; t2 = _camR.z * sz;
         b0 = _camU.x * sz; b1 = _camU.y * sz; b2 = _camU.z * sz;
       } else {
-        t0 = ax * E.tx[i] + bx * E.ty[i]; t1 = ay * E.tx[i] + by * E.ty[i]; t2 = zMode ? sz * E.tz[i] : 0;
-        b0 = ax * E.bx[i] + bx * E.by[i]; b1 = ay * E.bx[i] + by * E.by[i]; b2 = zMode ? sz * E.bz[i] : 0;
+        t0 = ax * E.tx[i] + bx * E.ty[i]; t1 = ay * E.tx[i] + by * E.ty[i]; t2 = zMode ? sz * E.tz[i] : (leanG > 0 ? leanG * sz * E.tz[i] : 0);
+        b0 = ax * E.bx[i] + bx * E.by[i]; b1 = ay * E.bx[i] + by * E.by[i]; b2 = zMode ? sz * E.bz[i] : (leanG > 0 ? leanG * sz * E.bz[i] : 0);
       }
       const o = n * 16;
       M[o] = t0 * e0; M[o + 1] = t1 * e0; M[o + 2] = t2 * e0; M[o + 3] = 0;
@@ -1790,6 +1828,8 @@ export const Bridge3D = {
     this.receiver = null;
     this.emitters = null;
     this.heightTex?.dispose?.();
+    this.heightTex2?.dispose?.();
+    this.heightTex2 = null;
     this.damage = null;
     this.heightTex = null;
     this.uniforms = null;

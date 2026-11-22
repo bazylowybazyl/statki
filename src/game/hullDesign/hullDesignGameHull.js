@@ -18,7 +18,7 @@ import { buildHullField } from './hullDesignGeometry.js';
 import { hullDesignMounts } from './hullDesignRecipe.js';
 import { hullDesignWorkRig, hullSilhouetteBox } from './hullDesignWorkRig.js';
 import { HULL_RENDER_WORLD_SCALE } from '../../data/ships.js';
-import { bridgeLevel } from '../../data/bridgeLevels.js';
+import { bridgeLevelAny } from '../../data/bridgeLevels.js';
 
 /** Id kadłuba gry statku roboczego `key` (profil renderu, kadłub ruchu). */
 export const workHullId = (key) => `work_${key}`;
@@ -42,7 +42,7 @@ export function workHullTable(ship, png) {
   const mods = field.expanded.modules;
   const core = m.cores[0], fuel = m.fuelTanks[0];
   const br = mods.find((q) => q.type === 'bridge');
-  const lv = bridgeLevel(br?.lv || design.bridgeLevel || 1);
+  const lv = bridgeLevelAny(br?.lv || design.bridgeLevel || 1);
   const box = hullSilhouetteBox(field);
   const work = hullDesignWorkRig(field);
   // ułamki szerokości płótna od środka płótna (osprzęt złomiarski gry)

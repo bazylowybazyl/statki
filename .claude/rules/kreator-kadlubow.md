@@ -443,6 +443,10 @@ pakiet co sprite (alfa → belki, albedo, mapa powierzchni HullSurface, emisja, 
   (`attachBeamBridges`, skala 1) i `Bridge3D` jak w grze (rozgrzewka w starcie, haki `bridgeDemoAttach` po budowie,
   `bridgeDemoSync` w `render()`, `window.__kreator.setBridge3D(false)` — samo gniazdo); zrzuty `--etapy mostek`
   (flota TN z modelem i bez, galeria I–VI na jednym kadłubie — `--tylko mostki`).
+- Mostek VII (cytadela drednota, tylko NPC; reguła `mostki-reaktor`, § „Mostek VII”): `lv` 7 tylko w projekcie NPC
+  (`bridgeSocketModule(…, npc)`), gniazdo = pudło klina bez płyty i ramy (kompozytor pomija, bez bryły modułu), dla sieci
+  tylko przepust (`pipeModuleSdf`), plac i rampa miasta od obrysu klina (`bridgeNpcModuleSdf`). Drednot: VII w klinie
+  (x −824), VI na wieży rufowej — zapasowy. Ujęcia 3D generatora: `mostek`, `mostekNisko`, `mostekRufa`.
 - Do decyzji: w trybie „poziom z powierzchni” (`bridgeLevel` 0) gniazdo bierze `lv` modułu, a klasa — powierzchnię
   i gniazda (`hullDesignLevels`); mogą się rozjechać.
 

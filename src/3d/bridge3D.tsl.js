@@ -49,6 +49,9 @@ import { heatRamp } from './hexShips3D.tsl.js';
 // sunFill(); cień modelu na kadłubie gaśnie bez słońca (AO zostaje). Okna, lampy
 // i listwy (emitery) maski nie czytają.
 import { sunFill, sunVisibility } from './sunShadowMask.js';
+// „Widok gry” z pochyleniem perspektywy FG (generator kadłubów i demo miasta — mostek pochyla się razem z miastem 3D):
+// wspólny wzór z miastem (src/3d/tsl/pochylenieFg.js); wyłączony (uB3Lean.x = 0, gra) — wierzchołek bez zmian.
+import { LEAN_FG_DEFAULTS, leanFgParams, leanFgS } from './tsl/pochylenieFg.js';
 
 // ── Układ danych ─────────────────────────────────────────────────────────────
 
@@ -61,8 +64,8 @@ export const B3_SHADOW_STEPS = 32;
  *  [0] obrys mapy wysokości (x0, y0, 1/szer., 1/wys.) — dawne uB3HmBounds,
  *  [1] region w atlasie (u0, v0, du, dv) — uB3HmRegion,
  *  [2] (szczyt modelu, detal, rdza, niebo) — uB3HmTop, uB3Detail, uB3Coat,
- *  [3] (0, szwy, brud, nity) — uB3Surface,
- *  [4] (wnętrze r, g, b, 0) — uB3Interior,
+ *  [3] (cień na kadłubie: pominięcie wnętrza obrysu [j.], szwy, brud, nity) — uB3Surface,
+ *  [4] (wnętrze r, g, b, atlas mapy wysokości 0 / 1) — uB3Interior (+ wybór tekstury: 1 — mostki NPC),
  *  [5..12] paleta 8 materiałów (r, g, b, wykładnik połysku) — uB3Palette, uB3Spec.x,
  *  [13..20] (mnożnik połysku, 0, 0, 0) — uB3Spec.y.
  */
@@ -145,7 +148,7 @@ export const B3_SQUARE_FRAY = Object.freeze({ frayMax: 0.34, period: 0.62, rimMu
  * rodzajów, bufor obrażeń, atlas wysokości, uniformy (U).
  */
 function b3Library(ctx, V) {
-  const { kindTable, damage, heightTex, U } = ctx;
+  const { kindTable, damage, heightTex, heightTex2, U } = ctx;
   const kindBase = int(V.state.z.add(0.5)).mul(B3_KIND_STRIDE).toVar();
   const kindVec = (slot) => kindTable.element(kindBase.add(slot));
   // Bok komórki siatki belek w px obrazu kadłuba (state.w).
@@ -185,8 +188,14 @@ function b3Library(ctx, V) {
     const h = float(0.0).toVar();
     If(t.x.greaterThan(0.0).and(t.y.greaterThan(0.0)).and(t.x.lessThan(1.0)).and(t.y.lessThan(1.0)), () => {
       const rg = kindVec(B3_KIND_SLOT.region);
-      // Wysokość w atlasie normalizowana do szczytu rodzaju (8 bitów na model).
-      h.assign(texture(heightTex, rg.xy.add(t.mul(rg.zw))).level(0.0).x.mul(top()));
+      // Wysokość w atlasie normalizowana do szczytu rodzaju (8 bitów na model). Mostki NPC (VII) — osobny atlas
+      // (gałąź stała na instancję; atlas floty i jego próbka bez zmian).
+      const uvA = rg.xy.add(t.mul(rg.zw)).toVar();
+      If(kindVec(B3_KIND_SLOT.interior).w.greaterThan(0.5), () => {
+        h.assign(texture(heightTex2, uvA).level(0.0).x.mul(top()));
+      }).Else(() => {
+        h.assign(texture(heightTex, uvA).level(0.0).x.mul(top()));
+      });
       // Bez uszkodzeń nie szukamy komórki (typowy przypadek: 1 odczyt na krok).
       If(h.greaterThan(0.02).and(V.dmg.w.greaterThanEqual(0.5)), () => {
         If(cell(cellCoord(grid(m))).x.lessThanEqual(0.2), () => {
@@ -275,20 +284,24 @@ function sunInModel(inst, U) {
  * Wspólne węzły modułu (tworzy Bridge3D.attach): uniformy (grupa render — jeden
  * zapis na klatkę dla wszystkich rodzajów), tablica rodzajów, bufor obrażeń.
  */
-export function createBridge3DNodes({ kindCount, damageAttribute, damageCount, heightTex }) {
+export function createBridge3DNodes({ kindCount, damageAttribute, damageCount, heightTex, heightTex2 }) {
   const shared = (value) => uniform(value).setGroup(renderGroup);
+  const D = LEAN_FG_DEFAULTS;
   const U = {
     uB3Shadow: shared(new THREE.Vector4()),
     uB3Ao: shared(new THREE.Vector4()),
     uB3Sun: shared(new THREE.Vector2()),
     uB3Light: shared(new THREE.Vector3()),
-    uB3Wound: shared(new THREE.Vector4())
+    uB3Wound: shared(new THREE.Vector4()),
+    // pochylenie widoku gry: (wł. 0 / 1, przesada g, z oddaleniem 0 / 1, najmniejsze s), (Hc bliskie, Hc dalekie, tg ½ FOV, —)
+    uB3Lean: shared(new THREE.Vector4(0, D.gain, D.byZoom ? 1 : 0, D.minS)),
+    uB3LeanZ: shared(new THREE.Vector4(D.nearHc, D.farHc, D.tanHalfFov, 0))
   };
   const kindValues = [];
   for (let i = 0; i < kindCount * B3_KIND_STRIDE; i++) kindValues.push(new THREE.Vector4());
   const kindTable = uniformArray(kindValues, 'vec4');
   const damage = storage(damageAttribute, 'uint', damageCount).toReadOnly().setName('bridgeDamage');
-  return { U, kindTable, kindValues, damage, heightTex };
+  return { U, kindTable, kindValues, damage, heightTex, heightTex2 };
 }
 
 /** Bryła mostka: wspólny materiał wszystkich rodzajów (transparent, zapis głębi). */
@@ -306,7 +319,9 @@ export function createBridgeModelMaterial(ctx) {
   // Widok w przestrzeni kamery: ortho — prosto z góry (jak kadłub). Kamera
   // ortho ma P[3][3] = 1, perspektywa 0 (dawne isOrthographic).
   const isOrtho = cameraProjectionMatrix.element(3).w.greaterThan(0.5);
-  const viewV = select(isOrtho, vec3(0.0, 0.0, 1.0), normalize(mv.xyz).negate());
+  // Własny węzeł pozycji widoku dla gałęzi perspektywy (pułapka 39, reguła webgpu-tsl): `mv` współdzielony z wierzchołkiem
+  // budował się pierwszy raz w tej gałęzi — w kamerze ortho pozycja wierzchołka czytała nieprzypisaną zmienną.
+  const viewV = select(isOrtho, vec3(0.0, 0.0, 1.0), normalize(mvI.mul(vec4(positionGeometry, 1.0)).xyz).negate());
 
   const vLight = varying(sunInModel(inst, U), 'vB3Light').setInterpolation('flat');
   const vHull = varying(aB3Hull, 'vB3Hull').setInterpolation('flat');
@@ -315,11 +330,21 @@ export function createBridgeModelMaterial(ctx) {
   const vView = varying(transpose(mat3Of(mvI)).mul(viewV), 'vB3View');
   const vMat = varying(aMat, 'vB3Mat');
 
+  const iOrg = attribute('iOrg', 'vec4');
   const vertexNode = Fn(() => {
     // Maska modułów (przyszły wizualny silnik destrukcji 3D): ukryty moduł znika.
     const word = select(aModule.lessThan(24.0), aB3Mask.x, aB3Mask.y);
     const hidden = mod(floor(word.div(exp2(mod(aModule, 24.0)))), 2.0).greaterThan(0.5);
-    return select(hidden, vec4(0.0, 0.0, -2.0, 1.0), cameraProjectionMatrix.mul(mv));
+    const c = vec4(0.0).toVar();
+    c.assign(cameraProjectionMatrix.mul(mv));
+    // Widok gry z pochyleniem (kamera ortho, generator kadłubów): clip = (c.xy, c.z · s, c.w · s), s = 1 − g · z / Hc —
+    // z = wysokość wierzchołka nad płaszczyzną kadłuba (skala wysokości instancji + uniesienie); wyłączone — c bez zmian.
+    const lean = leanFgParams(U.uB3Lean, U.uB3LeanZ);
+    const s = float(1.0).toVar();
+    s.assign(leanFgS(lean, U.uB3Lean, positionGeometry.z.mul(iOrg.z).add(iOrg.w)));
+    const leaned = vec4(0.0).toVar();
+    leaned.assign(select(lean.on.greaterThan(0.5), vec4(c.xy, c.z.mul(s), c.w.mul(s)), c));
+    return select(hidden, vec4(0.0, 0.0, -2.0, 1.0), leaned);
   })();
 
   const fragmentNode = Fn(() => {
@@ -529,6 +554,18 @@ export function createBridgeReceiverMaterial(ctx, receiverZ) {
     const L3 = b3Library(ctx, V);
     const p = vec3(vPos2, 0.0).toVar();
     const jit = b3Dither(p).toVar();
+    // Duży model (mostek VII): we wnętrzu obrysu piksel i tak zasłoni bryła — bez marszu cienia i AO (rodzaj z
+    // pominięciem > 0; cztery próbki mapy wysokości o `skip` od punktu). Inne rodzaje (0) — bez zmian.
+    const skip = L3.kindVec(B3_KIND_SLOT.surface).x.toVar();
+    If(skip.greaterThan(0.0), () => {
+      const hmin = min(
+        min(L3.height(p.xy.add(vec2(skip, 0.0))), L3.height(p.xy.sub(vec2(skip, 0.0)))),
+        min(L3.height(p.xy.add(vec2(0.0, skip))), L3.height(p.xy.sub(vec2(0.0, skip))))
+      );
+      If(hmin.greaterThan(1.0), () => {
+        Discard();
+      });
+    });
     const sh = L3.shadow(p, vSunDir, jit).toVar();
     const ao = L3.occlusion(p).toVar();
     // Bez słońca (cień planety — maska Core3D) mostek nie rzuca cienia, AO zostaje.
