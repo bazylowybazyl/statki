@@ -201,6 +201,8 @@ const castle = (x, y, w, h, o = {}) => ({ x, y, w, h, tiers: 2, high: 'out', tap
 // wąskie (TN_SEAM jd — styk klocków), ROWY maszynowni to odstęp między płytami nad klockami ramy (poziom 0) — korytarze
 // sieci rur i kabli jak w sprite'ach.
 const TN_SEAM = 4;
+/** Szerokość rowka-szwu floty TN [jd] (szew sprite'a ~1–2 px). */
+const TN_GROOVE = 3.5;
 /** Klocek z pudła [x0, x1] × [y0, y1] (obrót 0). */
 const blk = (shape, x0, y0, x1, y1, level = 1, o = {}) => ({ kind: 'block', shape, x: (x0 + x1) / 2, y: (y0 + y1) / 2, w: x1 - x0, h: y1 - y0, rot: 0, level, gap: TN_SEAM, ...o });
 /** Klocek ramy (maszynownia, rowy) z pudła. */
@@ -322,9 +324,9 @@ function bellator() {
       frameBlk(-124, -140, -104, -132),                             // pod wysuniętym rogiem sponsonu
       frameBlk(49, -20, 240, 20),                                   // kanał osi pod dziobem
       blk('trap', -234, -162, -150, -135, 2, { a: 8 }),             // wieża: szczyt (kasztel)
-      blk('trap', -242, -134, -150, -105, 2, { a: 8 }),             // wieża: płyta z orłem
-      blk('rect', -215, -104, -150, -80),                           // wieża: dolna płyta
-      blk('trap', -222, -77, -150, -36, 1, { a: 14 }),              // rufa: płyta nad rufą (pod nią rów do mostka)
+      blk('trap', -242, -135, -150, -105, 2, { a: 8 }),             // wieża: płyta z orłem (na styk ze szczytem)
+      blk('rect', -215, -105, -150, -79),                           // wieża: dolna płyta (na styk z płytą z orłem i płytą nad rufą)
+      blk('trap', -222, -79, -150, -36, 1, { a: 14 }),              // rufa: płyta nad rufą (pod nią rów do mostka)
       blk('rect', -290, -33, -222, 33, 1, { c: [6, 0, 0, 6] }),     // rufa: skrzynia
       blk('rect', -222, -33, -150, 33),                             // rufa przy osi (mostek, zbiornik)
       blk('tri', -150, -162, -72, -84),                             // rampa wieży
@@ -332,11 +334,11 @@ function bellator() {
       blk('tri', -124, -188, -100, -138, 2, { a: 24 }),             // sponson: wysunięty róg (góra)
       blkAt('tri', -114.5, -118, 19, 40, 4, 2, { a: 5 }),           // sponson: wysunięty róg (dół, trójkąt obrócony o 180°)
       blk('rect', -90, -98, -66, -84, 1, { c: [6, 0, 0, 0] }),      // płetwa na końcu rampy
-      blk('rect', -135, -80, -75, -40, 1, { c: [0, 5, 0, 0] }),     // sekcja pierścienia
+      blk('rect', -135, -84, -72, -40, 1, { c: [0, 5, 0, 0] }),     // sekcja pierścienia (na styk z rampą, płetwą i pasem burty)
       blk('rect', -72, -77, -10, -39),                              // pas burty
-      blk('trap', -10, -77, 66, -39, 1, { b: -32 }),                // pas burty przy dziobie (skos wzdłuż płyty dziobu)
-      blk('rect', -50, -84, 80, -77, 1, { c: [2, 2, 0, 0] }),       // szyna z rurami na burcie
-      blk('rect', -145, -33, -82, 33),                              // grzbiet za kanałem osi (gniazdo rufowe)
+      blk('trap', -10, -77, 66, -39, 1, { b: -35 }),                // pas burty przy dziobie (skos na styk z płytą dziobu)
+      blk('rect', -72, -84, 80, -77, 1, { c: [2, 2, 0, 0] }),       // szyna z rurami na burcie (od sekcji pierścienia)
+      blk('rect', -150, -33, -82, 33),                              // grzbiet za kanałem osi (gniazdo rufowe; na styk z rufą)
       blk('rect', -78, -33, -10, -18),                              // płyta przy kanale osi (przed nią rów do kanału)
       blk('rect', -10, -33, 49, -18),                               // płyta przy kanale osi (dziób)
       blk('trap', 49, -81, 140, -20, 2, { a: 55 }),                 // płyta dziobu z napisem
@@ -358,6 +360,26 @@ function bellator() {
     eagle(-31.5, -166.5, 20, 16), eagle(-203, -119, 20, 22), eagle(116, -46.5, 20, 16),
     { kind: 'stripe', x0: 154.5, y0: -150, x1: 154.5, y1: 150, w: 7, color: '#2f2e2b', opacity: 0.85, mirror: false }
   );
+  // PANCERZ CIĄGŁY jak na spricie (2026-11-22, docs/AUDYT-bellator-pancerz.md): klocki pancerza bez szczeliny — stykające
+  // się scalają się w jedną płytę (na spricie wieża, pas burty i dziób to kilka dużych płaszczyzn), a podział płyt
+  // rysują ROWKI (narzędzie R: szew bez zejścia do ramy, jak cienkie linie sprite'a). Rowy maszynowni (odstępy nad
+  // klockami ramy) zostają tam, gdzie sprite pokazuje wnętrze z rurami.
+  for (const s of d.shapes) if (s.kind === 'block' && s.level >= 1) s.gap = 0;
+  const seam = (pts, o = {}) => ({ pts, w: TN_GROOVE, ...o });
+  d.grooves = [
+    seam([[-234, -135], [-150, -135]]),                  // wieża: szczyt | płyta z orłem
+    seam([[-208, -79], [-150, -79]]),                    // wieża: dolna płyta | płyta nad rufą
+    seam([[-150, -105], [-150, -84]]),                   // wieża: dolna płyta | rampa
+    seam([[-222, -33], [-222, 33]], { mirror: false }),  // rufa: skrzynia | płyta przy osi
+    seam([[-150, -33], [-150, 33]], { mirror: false }),  // rufa przy osi | grzbiet za kanałem osi
+    seam([[-72, -84], [-72, -40]]),                      // sekcja pierścienia | szyna i pas burty
+    seam([[-135, -84], [-72, -84]]),                     // rampa i płetwa | sekcja pierścienia
+    seam([[-10, -77], [-10, -39]]),                      // pas burty | pas burty przy dziobie
+    seam([[-72, -77], [80, -77]]),                       // szyna z rurami | pas burty
+    seam([[-10, -33], [-10, -18]]),                      // płyty przy kanale osi
+    seam([[140, -151], [140, -20]]),                     // klin dziobu | blok dziobu i płyta z napisem
+    seam([[104, -81], [140, -81]])                       // blok dziobu | płyta z napisem
+  ];
   return d;
 }
 function citadella() {

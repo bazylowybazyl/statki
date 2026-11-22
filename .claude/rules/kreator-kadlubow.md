@@ -237,6 +237,10 @@ pakiet co sprite (alfa → belki, albedo, mapa powierzchni HullSurface, emisja, 
   klocków; osobno od `isPlayerBuildable`). Szpara między płytami nad pustką → klocek ramy pod spód (rów), nie przesuwanie
   płyt: szparę na wylot generator sieci bierze za zewnętrze, a przesunięta płyta zmienia trasy A* (skośne odcinki rur —
   test sieci TN w `tests/hullDesign.test.mjs`).
+- SZEW zamiast szczeliny (Bellator, 2026-11-22: „ten z kreatora też ma zbyt modułowy pancerz”): styk klocków z `TN_SEAM`
+  to zejście do ramy z fazami — wygląda jak rów. Płyty stykające się na spricie → `gap: 0` (scalają się) i rowek
+  `TN_GROOVE` (3,5 jd) na linii podziału; rowy ramy tylko tam, gdzie sprite pokazuje wnętrze. Pomiar i plansza:
+  `scripts/webgpu/kreator-bellator-pancerz.mjs`, `docs/AUDYT-bellator-pancerz.md`. Reszta floty TN — jeszcze szczeliny.
 
 ## Sieć systemów (kable i rury)
 

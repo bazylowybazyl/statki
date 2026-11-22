@@ -10,16 +10,18 @@ z dysku bez GPU. Opis miar — nagłówek skryptu.
 
 ## Liczby (kadr „caly”, natywna skala sprite'a, ~1,86 px/j.)
 
-| miara | sprite | kreator przed |
-|---|---|---|
-| płyty rozdzielone ciemnym (≥ 30 j²) | 43 | 49 |
-| **5 największych płyt — udział kadłuba** | **71,1 %** | **36,5 %** |
-| przejścia na 100 j. drogi: szwy (szarawe, ≤ 3 j.) | 2,51 | 1,99 |
-| szpary (ciemne, ≤ 3 j.) | 1,44 | 1,22 |
-| **rowy (ciemne, 3–12 j.)** | **0,94** | **1,28** |
-| otwarte (> 12 j.: maszynownia, prześwit) | 0,56 | 0,35 |
-| szerokość ciemnej przerwy (mediana / p90) | 2,2 / 8,1 j. | 3,2 / 8,6 j. |
-| ciemne piksele kadłuba | 25,0 % | 30,6 % |
+| miara | sprite | kreator przed | kreator po |
+|---|---|---|---|
+| płyty rozdzielone ciemnym (≥ 30 j²) | 43 | 49 | 37 |
+| **5 największych płyt — udział kadłuba** | **71,1 %** | **36,5 %** | **41,6 %** |
+| przejścia na 100 j. drogi: szwy (szarawe, ≤ 3 j.) | 2,51 | 1,99 | 1,88 |
+| szpary (ciemne, ≤ 3 j.) | 1,44 | 1,22 | 1,42 |
+| **rowy (ciemne, 3–12 j.)** | **0,94** | **1,28** | **1,07** |
+| otwarte (> 12 j.: maszynownia, prześwit) | 0,56 | 0,35 | 0,35 |
+| szerokość ciemnej przerwy (mediana / p90) | 2,2 / 8,1 j. | 3,2 / 8,6 j. | 2,7 / 8,1 j. |
+| ciemne piksele kadłuba | 25,0 % | 30,6 % | 27,9 % |
+| bryły płyt po rozwinięciu (poziom 1 / 2) | — | 31 / 12 | 5 / 6 |
+| rowki (szwy) projektu | — | 0 | 22 (12 linii + lustro) |
 
 Sprite ma WIĘCEJ linii podziału niż kreator, ale cienkie, szarawe i urwane — płyty łączą się w kilka wielkich
 płaszczyzn (5 płyt = 71 % kadłuba). Kreator ma mniej linii, za to każda płyta jest obwiedziona zamkniętą, ciemną
@@ -52,3 +54,27 @@ ramką 3–5 j. (plansza klas: pomarańczowe obwódki dookoła każdej płyty) �
   korytarz z rurami wzdłuż pasa burty; sieć systemów (`pipeNetworkCheck` = 0) i gniazda bez zmian.
 - Skorupa (`shell`) — do sprawdzenia jednym zrzutem obok: rytmy skorupy (obwódka, pasy, żebra) to inny język niż
   sprite (sprite: płyty na styk z szwami, nie wpusty wzdłuż obrysu), więc pierwszy wybór to klocki ze szwami.
+
+## Wynik (element 2, preset Bellatora)
+
+- Klocki pancerza `gap: 0` — stykające się scalają się (wieża: szczyt + płyta z orłem, dolna płyta + płyta nad
+  rufą + rampa + płetwa + sekcja pierścienia + szyna + pas burty, rufa przy osi + grzbiet, cały dziób); cztery
+  klocki dosunięte na styk (wieża, sekcja pierścienia, grzbiet za kanałem osi, skos pasa burty do płyty dziobu).
+- Podział płyt — 12 rowków `TN_GROOVE` (3,5 jd; 2 jd ginęły w świetle gry) na liniach dawnych szczelin, tam gdzie
+  sprite ma szew. Zostały rowy ramy z rurami: maszynownia za wieżą, pion przy pierścieniu, korytarz wzdłuż pasa
+  burty, rów do mostka, kanał osi, prześwit pod sponsonem.
+- Bez zmian: sylwetka (IoU alfy 0,923), gniazda, systemy, mostek, sieć (`pipeNetworkCheck` 0, przyłącza paliwa
+  widoczne), rama w jednej bryle, kompozytor (inne okręty nietknięte).
+- Miara „5 największych płyt” rośnie mało (36,5 → 41,6 %), bo rowek to ciemna linia zamknięta od brzegu do brzegu,
+  a szwy sprite'a są urwane i szarawe; obraz mówi więcej — plansza `plansza-caly.png`.
+- Odrzucone: długie szwy klina równoległe do skośnej burty (jak na spricie) — przecinały gniazda wież i były
+  cięższe niż linie sprite'a; skorupa (`shell`) — nie próbowana zrzutem, bo klocki ze szwami trzymają stopnie
+  poziomu 2 (wieża, sponson, dziób) i układ rowów sprite'a.
+
+## Co dalej odstaje od sprite'a
+
+- Rytm paneli: sprite ma gęstsze, urwane linie na dużych płytach (klin, sponson) — kreator ma automat `panels` 0,4
+  (słabe linie) i pustawe wielkie płyty.
+- Ozdobny brzeg zostaje na każdej bryle (linia przy krawędzi, nity, ukośne światło w rogach) — po scaleniu jest
+  go ~4× mniej; zmiana w kompozytorze dotknęłaby całej floty.
+- Nadbudówka rufowa przy osi i kanał osi: sprite ma tam gęstą maszynownię i bryły, kreator — gładkie płyty.
