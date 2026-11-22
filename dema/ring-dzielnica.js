@@ -8,8 +8,6 @@
 // dostaje obrót wokół środka ringu, jej budowle własną ramkę. Kontrakt wtyczki: dema/ring-dzielnice/README.md.
 // Serwowanie: `npm run dev` (?view=1…9, ?shot=1 — bez panelu, do zrzutów).
 import * as THREE from 'three';
-import { NodeMaterial } from 'three/webgpu';
-import { Discard, Fn, If, cos, dot, max, normalize, pow, sin, smoothstep, texture, uniform, uv, vec3, vec4 } from 'three/tsl';
 import { Core3D } from '../src/3d/core3d.js';
 import { drawHexShips3D, initHexShips3D, resizeHexShips3D, updateHexShips3D } from '../src/3d/hexShips3D.js';
 import { Fx3D } from '../src/3d/fxParticles3D.js';
@@ -23,16 +21,18 @@ import { PortBuilding3D } from '../src/3d/portBuildings/portBuildings3D.js';
 import { HULL_BUILD_Y, PortHullBuild3D } from '../src/3d/portBuildings/portHullBuild3D.js';
 import { hullBuildFront } from '../src/3d/portBuildings/portShipyardLayout.js';
 import { trafficHullRenderSize } from '../src/data/trafficHulls.js';
-import { K7CollisionWorld, K7FlightModel, K7RoofFade, K7_ATLAS, K7_ATLAS_COLLISION, k7HeightToZ } from '../src/3d/haloRing/haloPortK7Layout.js';
+import { K7CollisionWorld, K7RoofFade, K7_ATLAS, k7HeightToZ } from '../src/3d/haloRing/haloPortK7Layout.js';
+import { createDemoAtlas } from './ring-dzielnice/kit/atlas.js';
 import { yardPoint, yardRadial, yardTangent, yardToArc } from './ring-dzielnice/kit/uklad.js';
 import { buildBandScene, buildDistrictRoadScene, buildHangarRoofScene } from './ring-dzielnice/kit/sceny.js';
 import { RING_ORDER, chainOffsets, composeRing } from './ring-dzielnice/kit/zlozenie.js';
 import { TworzywoRecorder } from './ring-dzielnice/kit/tworzywo.js';
 import { Tworzywo3D } from './ring-dzielnice/kit/tworzywo3d.js';
 import { createGameRing, thetaToS } from './ring-dzielnice/kit/ringGry.js';
-import { buildRingPylonScene, pylonPlan } from './ring-dzielnice/kit/pylonyRingu.js';
-import { ringPortElements } from './ring-dzielnice/kit/ringGryUklad.js';
-import { buildPassageRoofScene, buildPassageScene, carveScene, carveSolids, passagePlan } from './ring-dzielnice/kit/przejscieTranzytu.js';
+import { buildRingPylonScene, pylonOutline, pylonPlan } from './ring-dzielnice/kit/pylonyRingu.js';
+import { ringPortElements, ringSlabSolids, ringTransitFit, sToTheta, transitOpening } from './ring-dzielnice/kit/ringGryUklad.js';
+import { buildPassageRoofScene, buildPassageScene, carveScene, carveSolids, passageAt, passagePlan } from './ring-dzielnice/kit/przejscieTranzytu.js';
+import { createRingSmoke } from './ring-dzielnice/kit/dym3d.js';
 
 const params = new URLSearchParams(location.search);
 const shotMode = params.get('shot') === '1';
@@ -143,18 +143,20 @@ const state = {
   T: 0,
   speed: 1,
   ringOn: RING_FROM_URL,
-  marks: params.get('znaczniki') === '1'     // znaczniki elementów ringu z gry (tranzyty, port ringu) i wycięcia dachu nad tranzytami
+  marks: params.get('znaczniki') === '1'     // znaczniki 2D elementów ringu z gry (tranzyty, port ringu)
 };
 
 // Ring z gry: tworzony po Core3D.ready (przed pierwszą klatką), przy ?ring=0 — dopiero po włączeniu w panelu.
 let gameRing = null;
 let gameRingPending = null;
+// Atlas dla wycięcia dachu ringu nad statkiem (kit/ringGry.js — `setShip`, wzór gry): świat gry, pola co klatkę w render()
+const ringShip = { x: 0, y: 0, w: K7_ATLAS.w };
 function ensureGameRing() {
   if (gameRing || gameRingPending) return gameRingPending;
   gameRingPending = createGameRing({
     P0, arcMin: ring.merged.roadMin, arcMax: ring.merged.roadMax, showPort: SHOW_RING_PORT, quality: RING_QUALITY, sun: window.SUN,
     industry: RING_INDUSTRY ? { s0: ring.merged.sMin - 2000, s1: ring.merged.sMax + 2000 } : null
-  }).then((g) => { gameRing = g; g.setOn(state.ringOn); return g; })
+  }).then((g) => { gameRing = g; g.setOn(state.ringOn); g.setShip(ringShip); return g; })
     .catch((err) => { reportError(`Ring z gry: ${err.stack || err}`); return null; });
   return gameRingPending;
 }
@@ -179,13 +181,21 @@ function buildPylons() {
     .map((o) => ({ s: thetaToS(o.theta), halfS: (o.reachA || o.r || 600) * k, z: o.z, halfZ: o.reachQ || o.r || 600 }));
   pylonList = pylonPlan({ sMin: ring.merged.sMin, sMax: ring.merged.sMax, skip, obstacles });
   pylonBuilding = mk(buildRingPylonScene(pylonList), 'Pylony ringu');
+  // pylony stoją w habitacie, który z ringiem z gry jest wolny (kolizje: płyta ringu, nie pas zastępczy) — własne bryły
+  const O = pylonOutline();
+  const R0 = ring.merged.R0;
+  for (const s of pylonList) {
+    for (const poly of O.polys) addRingCollision('PYLON RINGU', poly.map(([x, v]) => yardPoint(s + (x * R0) / (R0 + v), v)));
+  }
   applyLayers();
 }
+// Otwory w dachu ringu nad tunelami wszystkich tranzytów (kit/ringGryUklad.js — transitOpening): z góry widać, dokąd
+// prowadzi przejście; koło nad Atlasem dokłada kit/ringGry.js (`setShip`), jak gra nad statkiem gracza.
 function ringCuts() {
   if (!gameRing) return;
-  gameRing.setCuts(state.marks ? gameRing.elements.filter((e) => e.kind === 'tranzyt').map((e) => ({ s: e.s, v: -900, a: 2400, b: 1500 })) : []);
+  gameRing.setCuts(gameRing.elements.filter((e) => e.kind === 'tranzyt').map((e) => transitOpening(e.s, TRANSIT_FIT)));
 }
-function setMarks(v) { state.marks = !!v; ringCuts(); }
+function setMarks(v) { state.marks = !!v; }
 
 // Znaczniki 2D (kamera z góry): zakres elementu ringu wzdłuż łuku po stronie Ziemi i podpis.
 const MARK_COLOR = { tranzyt: '#5fe3ff', 'hala K-7': '#ff6a5a', zatoka: '#ffb347' };
@@ -233,7 +243,8 @@ const loaded = {};
 for (const id of order) {
   try {
     const plugin = (await import(/* @vite-ignore */ `./ring-dzielnice/${id}/index.js`)).default;
-    loaded[id] = { plugin, built: await plugin.build({ style }) };
+    // (runda 3 huty) `whole` — złożenie całego ringu (wtyczka może wtedy pokazać bryły bez symulacji), `params` — adres strony
+    loaded[id] = { plugin, built: await plugin.build({ style, whole: WHOLE, params }) };
   } catch (err) {
     reportError(`Dzielnica „${id}”: ${err.stack || err}`);
   }
@@ -278,8 +289,44 @@ if (PASSAGES.length) {
     list.splice(0, list.length, ...keep);
   }
 }
+// KOLIZJE: bryły złożenia; zastępczy pas ściany ringu (zone 'RING', v −1 500…0 — wąwóz habitatu ringu z gry) działa
+// tylko bez ringu z gry. Z ringiem z gry przeszkodą jest jak w grze PŁYTA ringu (kadłub i podłoga z terenem, v ≈ −1 966
+// … −1 467) z przelotami tranzytów, słupy portali tranzytów i pylony rzędu, a habitat nad podłogą jest wolny
+// (2026-11-22, zgłoszenie użytkownika: „statek wlatuje w podłogę ringu, a nie w dziurę — dziury mają złą lokalizację”).
 const collision = new K7CollisionWorld();
-for (const s of ring.solids) collision.addPolygon(s.id, s.points.map(([x, z]) => ({ x, z })), 0, 150);
+const bandItems = [];
+for (const s of ring.solids) {
+  const item = collision.addPolygon(s.id, s.points.map(([x, z]) => ({ x, z })), 0, 150);
+  if (s.zone === 'RING') bandItems.push(item);
+}
+const TRANSIT_FIT = ringTransitFit();
+const ringCollision = { items: [], game: null, built: false };
+function addRingCollision(id, points) {
+  const item = collision.addPolygon(id, points.map(([x, z]) => ({ x, z })), 0, 150);
+  collision.refresh(item, ringCollision.game === false);
+  ringCollision.items.push(item);
+  return item;
+}
+// Płyta na całym obwodzie z przelotami wszystkich tranzytów (kit/ringGryUklad.js — ringSlabSolids); wierzch płyty na
+// terenie podłogi z mapy ringu (kolider świata ringu), więc dopiero po zbudowaniu ringu.
+function buildRingCollision() {
+  const g = gameRing;
+  const C = g.world.entries[0].collider;
+  const fm = g.layout.radii.floorMid;
+  const heightAt = C.terrainHeightAt ? (s) => { const th = sToTheta(s); return C.terrainHeightAt(fm * Math.cos(th), fm * Math.sin(th)); } : null;
+  const transits = g.elements.filter((e) => e.kind === 'tranzyt').map((e) => e.s);
+  for (const q of ringSlabSolids({ fit: TRANSIT_FIT, transits, heightAt })) addRingCollision(q.id, q.points);
+  ringCollision.built = true;
+}
+/** Raz na klatkę: pas zastępczy bez ringu z gry, płyta, portale i pylony z ringiem. */
+function syncRingCollision() {
+  const game = gameRingShown();
+  if (game && !ringCollision.built) buildRingCollision();
+  if (ringCollision.game === game) return;
+  ringCollision.game = game;
+  for (const it of bandItems) collision.refresh(it, game);
+  for (const it of ringCollision.items) collision.refresh(it, !game);
+}
 
 // Statki w dokach stoją; ziarno z położenia. Wtyczka może podać `hulls(berth)`: id kadłuba, null (puste) albo undefined.
 const DEFAULT_HULLS = {
@@ -328,6 +375,9 @@ function applyLayers() {
   const fg = state.mode === 'cine' ? LAYER_BG : LAYER_FG;
   for (const b of B.list) b.setLayers(LAYER_BG, fg);
   for (const t of tworzywa) t.view.setLayers(LAYER_BG, fg);
+  smoke.setLayers(LAYER_BG, fg);
+  // (runda 3 huty) wtyczka z własnymi obiektami sceny (kompleks huty) dostaje te same warstwy
+  for (const p of parts) if (p.built && p.built.layers) p.built.layers(LAYER_BG, fg);
   const cineOn = state.mode === 'cine';
   CargoContainers3D.setLayer(cineOn ? LAYER_BG : 0);
   CargoDrones3D.setLayers(cineOn ? LAYER_BG : 0, cineOn ? LAYER_BG : LAYER_FG);
@@ -372,13 +422,36 @@ class YardHull extends PortHullBuild3D {
 // ---------------------------------------------------------------------------
 // Ruch dzielnic (wtyczki): statki jako proxy, drony z renderera gry. Wtyczka podaje współrzędne SWOJEJ dzielnicy.
 const proxies = [];
+// (runda 3 huty) rozgrzewka strug dysz (klatki przed `ready`)
+let warmJets = false;
+const warmJetOpts = { opacity: 1, vx: 300, vy: 0, throttle: 0.6 };
 const droneRec = new Float32Array(CARGO_DRONE_STRIDE);
 const dronePose = { x: 0, y: 0, angle: 0 };
 const _w = [0, 0];
 let droneCount = 0;
+/** (runda 3 huty) Kamera tej klatki dla wtyczek z własnymi obiektami sceny (świat gry; kino — kamera perspektywiczna). */
+const viewInfo = { mode: 'game', cam: null, persp: null, cineDist: 0, W: 0, H: 0, fov: 35, pxScale: 1, realDt: 0, simDt: 0, heatOn: true };
+function currentView(realDt = 0, simDt = 0) {
+  viewInfo.mode = state.mode === 'cine' ? 'cine' : 'top';
+  viewInfo.cam = state.cam;
+  viewInfo.persp = cine.persp;
+  viewInfo.cineDist = cine.dist;
+  viewInfo.W = W;
+  viewInfo.H = Hh;
+  viewInfo.fov = state.mode === 'cine' ? 42 : (Core3D.cameraPersp?.fov || 35);
+  viewInfo.pxScale = Core3D.pxScale || 1;
+  viewInfo.realDt = realDt;
+  viewInfo.simDt = simDt;
+  return viewInfo;
+}
 function makeApi(p) {
   return {
     THREE, layout: p.layout, style, P0, hash, state, CARGO_DRONE, YardHull, hullBuildFront, trafficHullRenderSize, yardPoint,
+    // (runda 3 huty) wtyczka z własnymi obiektami sceny: Core3D, grupa gospodarza (scena: x = P0.x + x świata, y = −(P0.y + z)),
+    // przekształcenie dzielnicy w złożeniu (`part.toWorld` / `toLocal` / `heading`, `theta`), kamera tej klatki, tryb zrzutów
+    Core3D, host, part: p, shot: shotMode, params, reportError,
+    get view() { return viewInfo; },
+    progress: (text) => { const el = $('hud'); if (el && !window.__dzielnica?.ready) el.textContent = text; },
     buildings: p.buildings,
     building: (name) => B.byName.get(name) || null,
     occupied: p.occupied,
@@ -441,140 +514,45 @@ function buildWorld() {
     }
     p.api = makeApi(p);
   }
+  // kominy zakładów (kit/dym.js — katalog KOMINY): budowle na bryłach dzielnic
+  smoke.addBuildings(mk, portModuleFrame);
   applyLayers();
   for (const p of parts) if (p.built.init) p.built.init(p.api);
 }
 
 // ---------------------------------------------------------------------------
-// Atlas gracza: model lotu z dema K-7 (stały krok 120 Hz, kolizje z wielokątami układu), sprite i płomienie dysz
-const FLIGHT_TUNE = { acc: 210, speed: 980, speedIn: 300, turn: 0.52, turnIn: 0.36, torque: 1.1 };
-const player = new K7FlightModel(collision, { x: 0, z: 14000, angle: -Math.PI / 2 }, K7_ATLAS, K7_ATLAS_COLLISION, FLIGHT_TUNE);
-player.locked = false;
-player.fuel = 1e9;
-const STEP = 1 / 120;
-let accumulator = 0;
-let inside = 0;
-const where = {};
-const keys = new Set();
-
-const atlasTex = new THREE.TextureLoader().load('assets/capital_ship_rect_v1.png');
-atlasTex.colorSpace = THREE.SRGBColorSpace;
-atlasTex.anisotropy = 8;
-const atlasU = { uLight: uniform(new THREE.Vector3(0, 0, 1)), uRot: uniform(0) };
-const atlasMat = new NodeMaterial();
-atlasMat.name = 'AtlasDemoSprite';
-atlasMat.lights = false;
-atlasMat.fog = false;
-atlasMat.uniforms = atlasU;
-atlasMat.fragmentNode = Fn(() => {
-  const vUv = uv();
-  const t = texture(atlasTex, vUv).toVar();
-  If(t.a.lessThan(0.45), () => { Discard(); });
-  const p = vUv.mul(2.0).sub(1.0);
-  const n0 = normalize(vec3(p.x.mul(0.45), p.y.mul(0.45), 1.0));
-  const c = cos(atlasU.uRot);
-  const s = sin(atlasU.uRot);
-  const n = normalize(vec3(n0.x.mul(c).sub(n0.y.mul(s)), n0.x.mul(s).add(n0.y.mul(c)), n0.z));
-  const NdL = dot(n, atlasU.uLight);
-  const d = max(0.0, NdL);
-  const h = normalize(atlasU.uLight.add(vec3(0.0, 0.0, 1.0)));
-  const spec = pow(max(dot(n, h), 0.0), 32.0).mul(0.3).mul(smoothstep(-0.02, 0.08, NdL));
-  const col = t.rgb.mul(d.mul(1.18).add(0.24)).add(vec3(spec));
-  return vec4(col, 1.0);
-})();
-const atlas = new THREE.Mesh(new THREE.PlaneGeometry(K7_ATLAS.w, K7_ATLAS.h), atlasMat);
-atlas.name = 'Atlas (demo)';
-atlas.layers.set(0);
-atlas.renderOrder = 10;
-atlas.frustumCulled = false;
-Core3D.scene.add(atlas);
-
-function flameTexture() {
-  const c = document.createElement('canvas');
-  c.width = 256;
-  c.height = 64;
-  const g = c.getContext('2d');
-  const grad = g.createLinearGradient(0, 0, 256, 0);
-  grad.addColorStop(0, 'rgba(123,207,255,0)');
-  grad.addColorStop(0.32, 'rgba(66,154,213,0.1)');
-  grad.addColorStop(0.8, 'rgba(145,235,255,0.6)');
-  grad.addColorStop(1, 'rgba(237,254,255,1)');
-  g.fillStyle = grad;
-  g.beginPath();
-  g.moveTo(0, 32);
-  g.quadraticCurveTo(100, 28, 256, 8);
-  g.lineTo(256, 56);
-  g.quadraticCurveTo(100, 36, 0, 32);
-  g.fill();
-  return new THREE.CanvasTexture(c);
-}
-const flameTex = flameTexture();
-const NOZZLES = [
-  [-0.47, -0.2, -1], [-0.47, -0.07, -1], [-0.47, 0.07, -1], [-0.47, 0.2, -1],
-  [0.3, -0.24, 1], [0.3, 0.24, 1]
-];
-const flames = NOZZLES.map(() => {
-  const mat = new THREE.MeshBasicMaterial({ map: flameTex, color: new THREE.Color(1.6, 2.6, 3.4), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mat);
-  mesh.layers.set(0);
-  mesh.renderOrder = 9;
-  mesh.frustumCulled = false;
-  mesh.visible = false;
-  Core3D.scene.add(mesh);
-  return mesh;
-});
-let thrustMain = 0;
-let thrustRetro = 0;
-
-function teleport(x, z, angle) {
-  player.x = x;
-  player.z = z;
-  player.angle = angle;
-  player.vx = player.vz = player.angVel = 0;
-  accumulator = 0;
-}
-function stepPlayer(dt) {
-  const inp = player.input;
-  inp.main = keys.has('KeyW') ? 1 : 0;
-  inp.retro = keys.has('KeyS') ? 1 : 0;
-  inp.torque = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0);
-  inp.brake = keys.has('Space') ? 1 : 0;
-  inp.boost = keys.has('ShiftLeft') || keys.has('ShiftRight') ? 1 : 0;
-  accumulator = Math.min(accumulator + dt, 0.25);
-  while (accumulator >= STEP) {
-    ring.locate(player.x, player.z, where);
-    inside += (where.inside - inside) * (1 - Math.exp(-3 * STEP));
-    player.step(STEP, inside);
-    accumulator -= STEP;
+// Atlas gracza: model lotu z dema K-7 (stały krok 120 Hz, kolizje z wielokątami układu), sprite i płomienie dysz —
+// zestaw wspólny `kit/atlas.js` (runda 3 huty: ten sam statek na stronie `dema/huta.html`)
+// Opis miejsca Atlasa (HUD, czynnik „w porcie” modelu lotu): złożenie dzielnic, a z ringiem z gry pod łukiem ringu —
+// habitat (nad podłogą, wolny jak w grze), płyta, strona Ziemi (przestrzeń); w przejściu „PRZEJŚCIE T-0x”, w tunelu
+// „TRANZYT T-0x” (kit/przejscieTranzytu.js — passageAt, czynnik jak na drodze).
+const _arcPlace = {};
+function locatePlace(x, z, out) {
+  ring.locate(x, z, out);
+  out.passage = null;
+  if (out.place === 'ring' && gameRingShown()) {
+    yardToArc(x, z, _arcPlace);
+    out.place = _arcPlace.v < TRANSIT_FIT.vBack ? 'space' : _arcPlace.v > TRANSIT_FIT.vFloor ? 'habitat' : 'ring';
   }
-  ring.locate(player.x, player.z, where);
-  const k = 1 - Math.exp(-7 * dt);
-  thrustMain += ((inp.main ? (inp.boost && inside < 0.2 ? 1.5 : 1) : 0) - thrustMain) * k;
-  thrustRetro += ((inp.retro ? 1 : 0) - thrustRetro) * k;
+  if (PASSAGES.length) passageAt(PASSAGES, x, z, out);
+  return out;
 }
-function placePlayer() {
-  const gx = P0.x + player.x;
-  const gy = P0.y + player.z;
-  atlas.position.set(gx, -gy, 0);
-  atlas.rotation.set(0, 0, -player.angle);
-  atlas.material.uniforms.uLight.value.set(window.SUN.x - gx, -(window.SUN.y - gy), 600000).normalize();
-  atlas.material.uniforms.uRot.value = -player.angle;
-  const c = Math.cos(player.angle);
-  const s = Math.sin(player.angle);
-  NOZZLES.forEach(([u, v, dir], i) => {
-    const power = dir < 0 ? thrustMain : thrustRetro;
-    const mesh = flames[i];
-    mesh.visible = power > 0.02;
-    if (!mesh.visible) return;
-    const len = (dir < 0 ? 520 : 260) * power * (0.92 + 0.08 * Math.sin(state.T * 47 + i * 1.7));
-    const wid = dir < 0 ? 86 : 54;
-    const lx = u * K7_ATLAS.w + dir * len * 0.5;
-    const ly = v * K7_ATLAS.h;
-    mesh.position.set(gx + lx * c - ly * s, -(gy + lx * s + ly * c), 1);
-    mesh.rotation.set(0, 0, -player.angle + (dir < 0 ? 0 : Math.PI));
-    mesh.scale.set(len, wid, 1);
-  });
-}
+const atlas = createDemoAtlas({ scene: Core3D.scene, collision, P0, sun: () => window.SUN, start: { x: 0, z: 14000, angle: -Math.PI / 2 }, locate: locatePlace });
+const player = atlas.player;
+const keys = atlas.keys;
+const where = atlas.where;
+const teleport = atlas.teleport;
+const stepPlayer = (dt) => atlas.step(dt);
+const placePlayer = () => atlas.place(state.T);
+
+// ---------------------------------------------------------------------------
+// DYM ZAKŁADÓW (2026-11-20, kit/dym.js + kit/dym3d.js): kominy fabryk, kuźni, stoczni i huty, warstwa dymu w płaszczyźnie gry
+// (gaz przestrzeni z gry, scena `smoke` — jak pył i gaz ringu Jowisza), kłęby nad kominami; A/B `?dym=0`, `?dymPole=0`, `?dymKleby=0`
+const smoke = createRingSmoke({
+  Core3D, host, FRAME, P0, ring, parts, params, whole: WHOLE, atlas,
+  sunDir: () => B.list[0]?.uniforms.uSunDirW.value || null
+});
+const smokeView = { mode: 'top', cam: null, W: 0, H: 0, fov: 35, cineTarget: { x: 0, z: 0 }, cineDist: 0, cinePos: null };
 
 // ---------------------------------------------------------------------------
 // Miejsca (widoki): kadr albo teleport Atlasa (współrzędne wspólne)
@@ -686,7 +664,7 @@ VIEWS.forEach((v, i) => { v.key = v.cine ? 9 : i + 1; });
     { caption: 'z góry: rząd przy ringu przy krawędzi ścian, za nią habitat ringu (płaszczyzna gry w połowie wysokości wstęgi)', apply: () => { const [x, z] = yardPoint(sPort, -700); centerXZ(x, z, 0.14); } },
     { caption: 'z ukosa od strony przestrzeni: rząd przy ringu w wylocie habitatu, nad nim i pod nim ściany ringu', apply: () => cineAt(sPort, 300, 0.75) },
     { caption: 'z ukosa wzdłuż ringu: ściany ringu (±2 700…2 950) nad i pod rzędami dzielnic', apply: () => cineAt(sPort - 6000, 500, 1.25) },
-    { caption: 'od strony Ziemi: tranzyt ringu (przelot przez płytę) pod dzielnicą — po wylocie z habitatu statek trafia w rząd przy ringu', apply: () => cineAt(transit(), -1900, Math.PI + 0.35) }
+    { caption: 'od strony Ziemi: tranzyt ringu (przelot przez płytę) pod dzielnicą — przez tunel i przejście statek wychodzi na drogę', apply: () => cineAt(transit(), -1900, Math.PI + 0.35) }
   ];
   const v = { key: 0, name: 'Styk z ringiem', sub: 'rząd przy ringu i ściany prawdziwego ringu z bliska', caption: '', step: -1 };
   v.apply = () => {
@@ -748,7 +726,8 @@ const TOGGLES = [
   ['ring z gry (Ziemia) — R', () => state.ringOn, (v) => setRingOn(v)],
   ['znaczniki ringu: tranzyty, port gry — M', () => state.marks, (v) => setMarks(v)],
   ['statki w dokach', () => state.showShips, (v) => { state.showShips = v; }],
-  ['dachy hangarów zdjęte', () => state.roofsOff, (v) => { state.roofsOff = v; }]
+  ['dachy hangarów zdjęte', () => state.roofsOff, (v) => { state.roofsOff = v; }],
+  ['dym zakładów (kominy, uliczki)', () => smoke.visible, (v) => smoke.setVisible(v)]
 ];
 const toggleInputs = [];
 function syncToggles() { for (const [c, get] of toggleInputs) c.checked = get(); }
@@ -905,11 +884,15 @@ function render(realDt, simDt) {
 
   proxies.length = 0;
   for (const t of tworzywa) t.recorder.begin();
+  currentView(realDt, simDt);
   for (const p of parts) if (p.built.frame) p.built.frame(p.api);
   for (const t of tworzywa) t.view.commit();
   ShipProxyBatch3D.begin(cam);
   if (state.showShips) for (const p of parked) ShipProxyBatch3D.push(p.id, p.hullId, p.x, p.y, p.angle);
   for (const p of proxies) ShipProxyBatch3D.push(p.id, p.hullId, p.x, p.y, p.angle, p);
+  // (runda 3 huty) rozgrzewka: statek z ciągiem przy Atlasie (pipeline'y strug dysz MAIN — inaczej pierwszy statek w ruchu
+  // po starcie kompiluje je w klatce)
+  if (warmJets) ShipProxyBatch3D.push('rozgrzewka-dysz', 'heavy_freighter', P0.x + player.x + 3000, P0.y + player.z, 0, warmJetOpts);
   ShipProxyBatch3D.end();
   placePlayer();
   pushDrones(cam);
@@ -921,13 +904,28 @@ function render(realDt, simDt) {
   cullInfo.drawHalfH = Hh * 0.5 / zoom + 600;
   cullInfo.halfW = cullInfo.drawHalfW * 3;
   cullInfo.halfH = cullInfo.drawHalfH * 3;
-  // ring z gry (Ziemia, ring, hale) z kamerą TEJ klatki; zastępczy pas ściany tylko, gdy prawdziwego ringu nie widać
+  // ring z gry (Ziemia, ring, hale) z kamerą TEJ klatki; zastępczy pas ściany tylko, gdy prawdziwego ringu nie widać.
+  // Atlas — wycięcie dachu ringu nad statkiem pod górną ścianą (jak w grze; poza otworami nad tunelami tranzytów).
+  ringShip.x = P0.x + player.x;
+  ringShip.y = P0.y + player.z;
   if (gameRing) gameRing.frame(realDt, cam, simDt);
   if (bandBuilding) bandBuilding.root.visible = !gameRingShown();
   if (gameRingShown() && !pylonBuilding) { buildPylons(); ringCuts(); }
   if (pylonBuilding) pylonBuilding.root.visible = gameRingShown();
+  syncRingCollision();
   Fx3D.update(simDt);
   updateHexShips3D(cam, ShipProxyBatch3D.engineEntities, cullInfo);
+  // dym: po liście dysz tej klatki (dysze Atlasa rozpychają dym), przed rysunkiem (krok „gaz przestrzeni” Core3D)
+  smokeView.mode = state.mode === 'cine' ? 'cine' : 'top';
+  smokeView.cam = state.cam;
+  smokeView.W = W;
+  smokeView.H = Hh;
+  smokeView.fov = Core3D.cameraPersp?.fov || 35;
+  smokeView.cineTarget.x = cine.target.x - P0.x;
+  smokeView.cineTarget.z = -cine.target.y - P0.y;
+  smokeView.cineDist = cine.dist;
+  smokeView.cinePos = cine.persp.position;
+  smoke.frame({ view: smokeView, dt: realDt, follow: state.follow, sun: window.SUN });
   drawHexShips3D(ctx2d, W, Hh);
   drawRingMarks(cam);
   const r = Core3D.lastFrameRenderInfo?.total || Core3D.renderer?.info?.render || {};
@@ -949,13 +947,14 @@ function loop(now) {
   if (!shotMode) requestAnimationFrame(loop);
 }
 
-const PLACE = { space: 'PRZESTRZEŃ', ring: 'RING', road: 'DROGA', pit: 'DOK', drydock: 'SUCHY DOK', hangar: 'HANGAR' };
+const PLACE = { space: 'PRZESTRZEŃ', ring: 'RING', habitat: 'HABITAT RINGU', passage: 'PRZEJŚCIE', transit: 'TRANZYT', road: 'DROGA', pit: 'DOK', drydock: 'SUCHY DOK', hangar: 'HANGAR' };
 function updateHud() {
   const speed = Math.hypot(player.vx, player.vz);
   const p = where.part;
   const labels = p ? { ...PLACE, district: String(p.plugin.name).toUpperCase(), ...(p.layout.placeLabels || {}) } : PLACE;
   let place = labels[where.place] || String(where.place || '').toUpperCase();
   if (where.pit) place += ` ${where.pit.id.split('-').pop()}`;
+  if (where.passage) place += ` ${where.passage}`;
   if (MULTI && p && where.place !== 'space') place = `${String(p.plugin.name).toUpperCase()} · ${place}`;
   const camLine = state.mode === 'cine' ? 'kino z ukosa (C — wróć)' : state.follow ? 'za statkiem' : 'swobodna (F — za statkiem)';
   const lines = [
@@ -969,6 +968,20 @@ function updateHud() {
   const extra = q && q.built.hud ? q.built.hud(q.api) : '';
   if (extra) lines.push(extra);
   $('hud').innerHTML = lines.join('\n');
+}
+
+// ---------------------------------------------------------------------------
+// Pipeline'y: licznik tworzonych synchronicznie (rysunek bez rozgrzewki) — ma być 0 po starcie (runda 3 huty)
+const pipes = { list: [], atReady: 0 };
+function hookPipelines() {
+  const pu = Core3D.renderer?.backend?.pipelineUtils;
+  if (!pu || pu.__dzielnicaHook) return;
+  pu.__dzielnicaHook = true;
+  const orig = pu.createRenderPipeline;
+  pu.createRenderPipeline = function (ro, promises) {
+    if (pipes.list.length < 4096) pipes.list.push({ sync: !promises, name: `${ro?.material?.name || ro?.material?.type || '?'} @ ${ro?.object?.name || ro?.object?.type || '?'}` });
+    return orig.call(this, ro, promises);
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -1007,16 +1020,32 @@ window.__dzielnica = {
   stats() {
     return {
       ...lastInfo,
-      place: where.place, part: where.part?.id || null, pit: where.pit?.id || null, inside,
+      place: where.place, part: where.part?.id || null, pit: where.pit?.id || null, passage: where.passage || null, inside: atlas.inside,
       player: { x: player.x, z: player.z, angle: player.angle, speed: Math.hypot(player.vx, player.vz) },
+      // kolizje ringu: 'płyta' (ring z gry: płyta z przelotami, portale, pylony) albo 'pas' (zastępczy, bez ringu z gry)
+      collision: { ring: ringCollision.game ? 'płyta' : 'pas', ringItems: ringCollision.items.length, hits: collision.hits, lastHit: collision.lastHit },
       proxies: { ...ShipProxyBatch3D.stats }, moving: proxies.length, drones: droneCount,
       buildings: B.list.map((b) => ({ name: b.root.name, drawCalls: b.drawCalls, instances: b.scene.instances })),
       parked: parked.length, solids: ring.solids.length,
+      pipelines: {
+        total: pipes.list.length, sync: pipes.list.filter((q) => q.sync).length,
+        syncAfterReady: pipes.list.slice(pipes.atReady).filter((q) => q.sync).length,
+        syncAfterReadyList: pipes.list.slice(pipes.atReady).filter((q) => q.sync).slice(0, 12).map((q) => q.name)
+      },
+      gpuMs: Core3D.gpuFrameMs || 0, gpuComputeMs: Core3D.gpuComputeMs || 0, fps: state.fps,
       district: Object.fromEntries(parts.filter((p) => p.built.stats).map((p) => [p.id, p.built.stats(p.api)])),
+      dym: smoke.stats(),
       errors: errors.slice()
     };
   },
+  /** (runda 3 huty) Wynik `build()` wtyczki (np. `part('huta').mount()` — kompleks huty, `stepAsync(s)`). */
+  part: (id) => partById[id]?.built || null,
+  /** Kroki wtyczek bez zegara ściany (zrzuty): `stepAsync(sekundy)` każdej, która go ma. */
+  async stepAsync(seconds) { const out = {}; for (const p of parts) if (p.built.stepAsync) out[p.id] = await p.built.stepAsync(seconds, p.api); return out; },
+  async renderFramesAsync(n = 1, dt = 1 / 60) { for (let i = 0; i < n; i++) { simulate(dt); render(dt, dt); if (i + 1 < n) await new Promise((ok) => setTimeout(ok, 0)); } updateHud(); return { ...lastInfo }; },
   ring, parts, B, player, state,
+  /** Dym zakładów (kit/dym3d.js): `dym.chimneys`, `dym.stats()`, `dym.tune`, `dym.setVisible(v)`. */
+  dym: smoke,
   get layout() { return parts[0].layout; },
   get api() { return parts[0].api; }
 };
@@ -1028,24 +1057,64 @@ if (!(await Core3D.ready)) {
   throw new Error('WebGPU niedostępne');
 }
 if (state.ringOn) await ensureGameRing();
+hookPipelines();
 buildWorld();
+// (runda 3 huty) wtyczki z własnymi obiektami sceny: budowa, rozgrzewka i rozbieg przed pierwszą klatką
+for (const p of parts) {
+  if (!p.built.prepare) continue;
+  try { await p.built.prepare(p.api); } catch (err) { reportError(`Dzielnica „${p.id}” (prepare): ${err.stack || err}`); }
+}
+// dym: pole gazu, warstwy i kłęby — rozgrzane przed pierwszą klatką
+try { await smoke.prepare(); } catch (err) { reportError(`Dym (prepare): ${err.stack || err}`); }
+applyLayers();
+// Dachy hangarów i przejść do tranzytów: drugi stan materiału (przezroczysty, bez zapisu głębi — zanik nad Atlasem,
+// PortBuilding3D._applyRoofFade) rozgrzany przed pierwszą klatką; bez tego pierwszy wlot pod dach (np. przejście do
+// tranzytu) kompilował dwa pipeline'y w klatce. Napisy (mieszanie własne) mają jeden stan.
+const ROOF_FADE_VARIANT = {
+  apply(mesh) {
+    const m = mesh.material;
+    if (!m || m.blending === THREE.CustomBlending) return null;
+    const t = m.transparent;
+    const d = m.depthWrite;
+    m.transparent = true;
+    m.depthWrite = false;
+    return () => { m.transparent = t; m.depthWrite = d; };
+  }
+};
+try { await Core3D.warmup.now(B.roofs.flatMap((b) => b.meshes.roof), { variant: ROOF_FADE_VARIANT }); } catch (err) { reportError(`Rozgrzewka dachów: ${err.stack || err}`); }
 setSpeed(1);
 { const p = startPose(); const [x, z] = yardPoint(p.s, p.v); teleport(x, z, p.heading); }
 applyView(Math.max(1, Math.min(9, Number(params.get('view')) || 1)));
 if (params.has('zoom')) state.cam.zoom = Number(params.get('zoom'));
-function texturesReady() {
-  return !!atlasTex.image && atlasTex.image.complete !== false && (atlasTex.image.width || atlasTex.image.naturalWidth);
-}
-if (shotMode) {
-  const wait = () => {
+const texturesReady = () => atlas.texturesReady();
+// (runda 3 huty) klatki rozgrzewki wtyczek (`warm(true)`: np. kula komory rysowana przy pustej komorze, statek z ciągiem)
+// do chwili, gdy tekstury i obrazy kadłubów są wczytane; potem `ready` i licznik pipeline'ów „po starcie”
+for (const p of parts) if (p.built.warm) p.built.warm(true);
+let warmLeft = 160;
+warmJets = true;
+const wait = () => {
+  render(1 / 60, 0);
+  const done = texturesReady() && ShipProxyBatch3D.stats.waitingImage === 0 && (!state.ringOn || gameRing?.ready || errors.length);
+  if (done || --warmLeft <= 0) {
+    // płomienie dysz Atlasa (MAIN i wsteczne): klatka z ciągiem pod kurtyną — pierwsze W po starcie kompilowało je w klatce
+    atlas.thrustMain = 1;
+    atlas.thrustRetro = 1;
     render(1 / 60, 0);
-    if (texturesReady() && ShipProxyBatch3D.stats.waitingImage === 0 && (!state.ringOn || gameRing?.ready || errors.length)) {
-      window.__dzielnica.renderFrames(3);
-      window.__dzielnica.ready = true;
-    } else setTimeout(wait, 60);
-  };
-  wait();
-} else {
-  window.__dzielnica.ready = true;
-  requestAnimationFrame(loop);
-}
+    atlas.thrustMain = 0;
+    atlas.thrustRetro = 0;
+    // klatka kina pod kurtyną: pipeline'y kamery perspektywicznej (niebo ringu z gry, bryły) przed `ready`
+    const mode0 = state.mode;
+    setCine();
+    render(1 / 60, 0);
+    state.mode = mode0;
+    applyLayers();
+    warmJets = false;
+    for (const p of parts) if (p.built.warm) p.built.warm(false);
+    if (shotMode) window.__dzielnica.renderFrames(3); else render(1 / 60, 0);
+    pipes.atReady = pipes.list.length;
+    window.__dzielnica.ready = true;
+    for (const p of parts) if (p.built.started) p.built.started(p.api);
+    if (!shotMode) { lastMs = performance.now(); requestAnimationFrame(loop); }
+  } else setTimeout(wait, 60);
+};
+wait();

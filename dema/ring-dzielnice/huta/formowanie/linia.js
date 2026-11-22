@@ -1591,6 +1591,61 @@ function cutPiece(X, xc, wk, out, all) {
   S[LIN_STAN.front] = ring[1] > 0 ? SL[sl(ring, 0) + PL.s] : -1;
 }
 
+/**
+ * (runda 9, etap „Zwijarka”) REKORD NAWINIĘCIA (`windAt`, `Float64Array(WND_N)`): jednostki przeniesione z pasma do kręgu,
+ * długość nawinięta [j.] (czoło − styczna), T rdzenia i T lica (ważone masą), udział miedzi, ξ, współrzędna masy czoła PO
+ * nawinięciu (wzór lica na stycznej), 1 — pasmo skończyło się (wolny ogon nawinięty).
+ */
+export const WND = Object.freeze({ units: 0, len: 1, T: 2, Ts: 3, cu: 4, xi: 5, m0: 6, tail: 7, u: 8 });
+export const WND_N = 10;
+
+/**
+ * Nawinięcie najstarszego pasma na STYCZNEJ zwijarki s = `sT`: część pasma za `sT` przechodzi do kręgu CAŁYMI jednostkami
+ * (plaster przecięty — udział długości, floor; reszta zostaje w plastrze z czołem na `sT`, współrzędna masy wzoru ciągła).
+ * Licznik `exited` rośnie o przeniesioną masę (bilans linii bez zmian w zasadzie). Bez alokacji.
+ */
+function windPiece(X, sT, out) {
+  const { S, C, SL, ring, TOP } = X;
+  for (let k = 0; k < WND_N; k++) out[k] = 0;
+  const n = ring[1];
+  if (n === 0) return;
+  tops(X, n);
+  const o0 = sl(ring, 0);
+  const xF = SL[o0 + PL.s];
+  out[WND.u] = SL[o0 + PL.u];
+  if (xF <= sT) { out[WND.m0] = SL[o0 + PL.m0]; return; }
+  out[WND.len] = xF - sT;
+  let units = 0; let Tm = 0; let Tsm = 0; let cu = 0; let xi = 0; let gone = 0; let tail = 0;
+  for (let i = 0; i < n; i++) {
+    const o = sl(ring, i);
+    const bot = SL[o + PL.s];
+    const top = TOP[i];
+    if (bot <= sT) break;
+    const m = SL[o + PL.m];
+    let mp = m;
+    if (top < sT) mp = Math.floor(m * (bot - sT) / Math.max(1e-9, bot - top));
+    units += mp; Tm += SL[o + PL.T] * mp; Tsm += SL[o + PL.Ts] * mp; cu += SL[o + PL.x] * mp; xi += SL[o + PL.xi] * mp;
+    if (top < sT) {
+      SL[o + PL.m] = m - mp;
+      SL[o + PL.m0] += mp;
+      SL[o + PL.s] = sT;
+      break;
+    }
+    gone = i + 1;
+    if (SL[o + PL.tail] !== 0) { tail = 1; break; }
+  }
+  out[WND.units] = units;
+  if (units > 0) { out[WND.T] = Tm / units; out[WND.Ts] = Tsm / units; out[WND.cu] = cu / units; out[WND.xi] = xi / units; }
+  out[WND.tail] = tail;
+  C[LIN_LICZNIK.strip] -= units;
+  C[LIN_LICZNIK.exited] += units;
+  if (gone > 0) { ring[0] = (ring[0] + gone) & MASK; ring[1] -= gone; }
+  tops(X, ring[1]);
+  if (tail) S[LIN_STAN.cutFront] = 0;
+  out[WND.m0] = ring[1] > 0 && !tail ? SL[sl(ring, 0) + PL.m0] : 0;
+  S[LIN_STAN.front] = ring[1] > 0 ? SL[sl(ring, 0) + PL.s] : -1;
+}
+
 /** Odcięcie pasma przy wylocie (koniec wsadu): plaster otwarty dostaje wolny ogon. */
 function cutStrip(X) {
 const { K, S, C, SL, JT, ring, W, RG, TOP, TOPU, IXC, CTL, rs } = X;
@@ -1757,6 +1812,11 @@ export function createFormingLine({ seed = 11, metal = 0, prefillTons = 250, pre
      */
     cutAt(x, wk, out) { cutPiece(X, x, wk, out, false); return out; },
     releaseAll(out) { cutPiece(X, 0, 0, out, true); return out; },
+    /**
+     * (runda 9, etap „Zwijarka”) Nawinięcie: część najstarszego pasma za stycznej zwijarki `sT` przechodzi do kręgu (`WND`
+     * w `out`); licznik `exited` rośnie o przeniesioną masę.
+     */
+    windAt(sT, out) { windPiece(X, sT, out); return out; },
     /**
      * (runda 9, STYK ZWIJARKI) Koniec drogi pasma [s] zmieniany w biegu: program ARKUSZE — `PASMO.sExit` (domyślnie),
      * program KRĘGI (etap 2) — s stycznej zwijarki. Zmiana działa tylko na plastry, których górna granica minęła nowy

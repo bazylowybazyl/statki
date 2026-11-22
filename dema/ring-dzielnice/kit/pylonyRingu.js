@@ -6,7 +6,8 @@
 // rozszerzone (×1,5), między nimi zwężenia i dźwigar; na wierzchu pasy po obrysie i żebra w poprzek, po bokach dźwigara
 // kratownica Warrena, okna korytarza, światła przeszkodowe i bieg świateł (bryły jak w `haloRingRoofPlan.js`, pętla
 // `dock.arms`). Długość: 1 500 j. zamiast ~4 000 w grze, więc stopa, korzeń i zwężenia są krótsze w tej samej proporcji.
-// Rysowane tylko z ringiem z gry. Pylon leży w habitacie (v < 0) — tam kolizje dema już są (dawny pas ściany).
+// Rysowane tylko z ringiem z gry. Pylon leży w habitacie (v < 0), który z ringiem z gry jest wolny (kolizje: płyta ringu,
+// nie pas zastępczy) — gospodarz dokłada do kolizji wielokąty `pylonOutline` każdego pylonu.
 // STREFA PRZEMYSŁOWA przy stopie (w grze: płyta portu i pas fabryczny w terenie ringu wokół miejsc portu) wymaga zmiany
 // w src/ (miejsca podłogi spoza szablonu kompleksów) — opis w raporcie sesji ring-z-gry.
 import { HALO_PORT } from '../../../src/3d/haloRing/haloRingConfig.js';

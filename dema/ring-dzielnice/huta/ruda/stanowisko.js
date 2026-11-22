@@ -160,6 +160,16 @@ const INV30 = 1 / 1073741824;
  *   initialStock — zapas startowy [t] (domyślnie z tabeli rudy)
  *   start — 'dock' (statek pełny stoi przy pirsie; domyślnie) albo 'away'
  *   geometry, tune, body — nadpisania geometrii, `TUNE` i parametrów ciał
+ *   (KOMPLEKS huty, `huta/kompleks/`; domyślnie wyłączone — stanowisko jak w demie rudy):
+ *   autoShips, autoFurnace — osobno sterownik statków i wołanie pieca (domyślnie oba = `auto`);
+ *   outlet — koniec taśmy to WYLOT do następnego elementu: ziarna, które dojechały, czekają z cechami w kolejce
+ *            (`drainOutlet`), zamiast zniknąć w galerii (`take`); `setHold(true)` — ZATOR: taśma staje, zasuwy nie
+ *            wypuszczają (zegar „zasuwy suche” stoi)
+ *   beltCells — (runda 2 kompleksu) pierścień komórek taśmy (potęga 2, domyślnie 512): rozmiar bufora, nie fizyka —
+ *            dłuższa taśma (pod górę do pieca) potrzebuje więcej komórek
+ *   beltTrueHeight — (runda 2 kompleksu) ziarna na taśmie rysują się 1:1 nad płaszczyzną gry (znacznik strefy 1:1 w
+ *            rodzaju rekordu, jak ładownia): taśma kompleksu wznosi się nad płaszczyznę do pieca rysowanego 1:1;
+ *            pod płaszczyzną bez różnicy
  */
 export function createOreStation(opts = {}) {
   const ore = oreOf(opts.ore);
@@ -167,6 +177,10 @@ export function createOreStation(opts = {}) {
   const geo = opts.geometry || createStationGeometry();
   const seed0 = (opts.seed === undefined ? 7 : opts.seed) >>> 0;
   const auto = opts.auto !== false;
+  const autoShips = opts.autoShips === undefined ? auto : !!opts.autoShips;
+  const autoFurnace = opts.autoFurnace === undefined ? auto : !!opts.autoFurnace;
+  const outlet = !!opts.outlet;
+  let hold = false;
   let fast = !!opts.fast;
   const G = 400;
   const hL = GRAIN.layer;
@@ -415,8 +429,10 @@ export function createOreStation(opts = {}) {
   const gateS = Float64Array.from(geo.belt.gateS);
   let want = 0;             // zamówione, jeszcze niewypuszczone ziarna
   let gateTurn = 0;
-  const BELT_M = 512;
+  const BELT_M = opts.beltCells === undefined ? 512 : opts.beltCells | 0;
+  if (BELT_M < 512 || (BELT_M & (BELT_M - 1)) !== 0) throw new Error('stanowisko: pierścień taśmy musi być potęgą 2 ≥ 512');
   const BELT_MASK = BELT_M - 1;
+  const BELT_KIND = opts.beltTrueHeight ? 4 + 8 : 4;      // rodzaj rekordu ziarna na taśmie (+ 8: strefa 1:1 obrazu)
   const SLOTS = geo.belt.slots;
   const beltCell = geo.belt.cell;
   const beltLen = geo.belt.length;
@@ -441,6 +457,11 @@ export function createOreStation(opts = {}) {
       }
     }
   }
+  // WYLOT (kompleks): kolejka cech ziaren, które dojechały do końca taśmy (konto `furnace`), dla następnego elementu
+  const OUT_CAP = 32768;            // > wsad rozbiegu (krater 90 t = 11 520 ziaren trafia na koniec taśmy w `prewarm`)
+  const OUT_MASK = OUT_CAP - 1;
+  const outTr = outlet ? new Uint8Array(OUT_CAP) : null;
+  let outHead = 0;
   function stepGates(h) {
     const tgt = want > 0 ? 1 : 0;
     const dv = h / 0.4;
@@ -449,6 +470,7 @@ export function createOreStation(opts = {}) {
       gateOpen[k] += d > dv ? dv : d < -dv ? -dv : d;
     }
     if (want <= 0) { reg[GATEACC] = 0; reg[GATEDRY] = 0; return; }
+    if (hold) { reg[GATEACC] = 0; return; }                    // ZATOR: zasuwy nie wypuszczają, zegar suchych zasuw stoi
     reg[GATEACC] += T.takeRate * h;
     const accMax = T.takeRate * h * 2 + 1;
     if (reg[GATEACC] > accMax) reg[GATEACC] = accMax;
@@ -487,12 +509,15 @@ export function createOreStation(opts = {}) {
   function stepBelt(h) {
     // taśma jedzie, gdy coś wiezie albo zasuwy sypią; przy zamówieniu nad pustym kraterem (zasuwy suche ponad 1 s) staje
     beltRun = beltCount > 0 || (want > 0 && reg[GATEDRY] < 1);
+    // ZATOR (kompleks): taśma stoi; wylot bez odbioru też ją zatrzymuje (kolejka cech nie przepełnia się)
+    if (hold || (outlet && furnace > OUT_CAP - 64)) beltRun = false;
     if (!beltRun) return;
     reg[BTRAVEL] += T.beltSpeed * h;
     while (beltHead * beltCell + reg[BTRAVEL] >= beltLen) {
       const m = beltHead & BELT_MASK;
       const k = bCount[m];
       if (k > 0) {
+        if (outlet) for (let i = 0; i < k; i++) outTr[(outHead + furnace + i) & OUT_MASK] = bTrait[m * SLOTS + i];
         furnace += k;
         beltCount -= k;
         bCount[m] = 0;
@@ -505,6 +530,22 @@ export function createOreStation(opts = {}) {
     }
     if (beltCount === 0 && !(want > 0 && reg[GATEDRY] < 1)) beltRun = false;      // ostatnie ziarna zjechały: taśma staje
   }
+  /**
+   * (kompleks, `outlet`) Wydaje do `max` ziaren z końca taśmy (najstarsze pierwsze): cechy do `out[at…at + n − 1]`,
+   * konto „do pieca” → „wydane”. Zwraca n.
+   */
+  function drainOutlet(out, max = out.length, at = 0) {
+    if (!outlet) return 0;
+    let n = furnace < max ? furnace : max;
+    if (n > out.length - at) n = out.length - at;
+    for (let i = 0; i < n; i++) out[at + i] = outTr[(outHead + i) & OUT_MASK];
+    outHead = (outHead + n) & OUT_MASK;
+    furnace -= n;
+    taken += n;
+    return n;
+  }
+  /** (kompleks) ZATOR: taśma staje, zasuwy nie wypuszczają — dopóki następny element nie przyjmie wsadu. */
+  function setHold(on) { hold = !!on; }
 
   // ------------------------------------------------------------------ zapas dostępny i piec
   // MARTWY ZAPAS: poziom [warstwy], poniżej którego ziarno kolumny nie wypłynie zasuwami — stożek kąta granicznego
@@ -543,7 +584,7 @@ export function createOreStation(opts = {}) {
   let fCalls = 0;
   function stepFurnace(h) {
     if ((tick & 31) === 0) reachable();
-    if (!auto) return;
+    if (!autoFurnace) return;
     reg[FTIMER] -= h;
     // piec woła o wsad tylko wtedy, gdy zasuwy mają skąd brać: zapas DOSTĘPNY, nie cały (martwy nie wypłynie)
     if (reg[FTIMER] <= 0 && want === 0) {
@@ -665,7 +706,7 @@ export function createOreStation(opts = {}) {
   }
   function stepShip(h) {
     if (ship.state === AWAY) {
-      if (!auto) return;
+      if (!autoShips) return;
       reg[SHTIMER] -= h;
       if (reg[SHTIMER] <= 0 && roomForShip()) callShip();
     } else if (ship.state === APPROACH) {
@@ -1218,7 +1259,7 @@ export function createOreStation(opts = {}) {
         const ql = 1 / Math.sqrt(qa * qa + qb * qb + qc * qc + qd * qd);
         out[w + 6] = qa * ql; out[w + 7] = qb * ql; out[w + 8] = qc * ql; out[w + 9] = qd * ql;
         out[w + 10] = tr;
-        out[w + 11] = 4;
+        out[w + 11] = BELT_KIND;
         w += MOVING_STRIDE;
         k++;
       }
@@ -1380,6 +1421,8 @@ export function createOreStation(opts = {}) {
       mix(m * 37 + k);
       for (let q = 0; q < k; q++) mix(bTrait[m * SLOTS + q]);
     }
+    // (kompleks) wylot i zator — tylko gdy włączone: skrót stanowiska z opcjami domyślnymi bez zmian
+    if (outlet) { mix(outHead | (hold ? 1 << 30 : 0)); for (let q = 0; q < furnace; q++) mix(outTr[(outHead + q) & OUT_MASK]); }
     return h >>> 0;
   }
 
@@ -1455,7 +1498,11 @@ export function createOreStation(opts = {}) {
     get shipState() { return SHIP_STATES[ship.state]; },
     get unloadTime() { return reg[SHUTIME]; },
     get eventsDropped() { return ev.dropped; },
-    loadShip, callShip, roomForShip, step, setFast, order, take,
+    /** (kompleks) zator taśmy i zamówione, jeszcze niewypuszczone ziarna wsadu. */
+    get hold() { return hold; },
+    get want() { return want; },
+    get gatesDry() { return reg[GATEDRY]; },
+    loadShip, callShip, roomForShip, step, setFast, order, take, drainOutlet, setHold,
     counters, balance, stock, liveStock, reachable, massInside, moving,
     state, setSun, writePipe, writeBelt, drainEvents, createSnapshot, snapshot, hash,
     /** Punkty rury (9 × xyz od wylotu do gardzieli) i droga od wylotu do punktu k — dla rysunku rury ruchomej. */

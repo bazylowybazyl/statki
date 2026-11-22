@@ -41,7 +41,7 @@ const DT = 1 / 60;
 const TAU = Math.PI * 2;
 
 function outside() {
-  const B = new Budowniczy(300000);
+  const B = new Budowniczy(340000);
   buildFormingStatic(B);
   return B;
 }
@@ -62,7 +62,7 @@ function bagStations(line) {
 test('formowanie/złożenie: bryły otoczenia bez NaN, w pojemności; nic nie sięga wyżej niż kołnierz z lampami (y ≤ 430)', () => {
   const B = outside();
   assert.equal(B.over, 0);
-  assert.ok(B.n > 50000 && B.n < 300000, `wierzchołków ${B.n}`);
+  assert.ok(B.n > 50000 && B.n < 340000, `wierzchołków ${B.n}`);
   let top = -Infinity;
   for (let i = 0; i < B.n; i++) {
     for (let j = 0; j < 3; j++) if (!Number.isFinite(B.pos[i * 3 + j]) || !Number.isFinite(B.nor[i * 3 + j])) assert.fail('NaN w bryłach otoczenia');
@@ -73,7 +73,7 @@ test('formowanie/złożenie: bryły otoczenia bez NaN, w pojemności; nic nie si
 });
 
 test('formowanie/złożenie: płaszcz naczynia ≥ 37 j. od wnętrza komory (poza oknem zatoki i rurą gardzieli); profil gładki', () => {
-  const C = new Budowniczy(300000);
+  const C = new Budowniczy(340000);
   buildChamberStatic(C);
   const bay = KOMORA.bay;
   let worst = Infinity;
@@ -1823,7 +1823,7 @@ test('formowanie/runda7: lico emitera bram i żar paneli w materiale otoczenia (
   const sim = createMeltChamber({ seed: 7 });
   const o = new WytopObraz({ root: new THREE.Group(), sim });
   const z = new ZlozenieObraz({ root: new THREE.Group(), U: o.U });
-  assert.equal(z.OU.pole.array.length, 12, 'kanały pola: 16 linii + 4 walcowni + 12 przedziałów ciepła paneli + 16 dzielenia (runda 8)');
+  assert.equal(z.OU.pole.array.length, 16, 'kanały pola: 16 linii + 4 walcowni + 12 przedziałów ciepła paneli + 16 dzielenia (runda 8) + 16 zwijarek (runda 9)');
   assert.ok(CHLODNICE.kanal >= 20 && CHLODNICE.kanal + CHLODNICE.n <= 32);
   const canvas = { width: 1, height: 1, style: {}, addEventListener() {}, removeEventListener() {}, getContext() { return null; } };
   const renderer = new THREE.WebGPURenderer({ canvas });
@@ -2145,7 +2145,8 @@ function xiBand(line, a, b) {
   return m > 0 ? sx / m : NaN;
 }
 /** Rekord ciała dzielenia (`dzielenie/model.js`): krok, stan (0 — wolne), ξ, wiek. */
-const ARK_REC = Object.freeze({ n: 46, cap: 96, st: 0, xi: 20, age: 39 });
+// (runda 9, poprawki: rekord ciała 46 → 48 pól — wózek chwytu, siła pola w płaszczyźnie widoku)
+const ARK_REC = Object.freeze({ n: 48, cap: 96, st: 0, xi: 20, age: 39 });
 
 test('formowanie/czysta stal: tlenek za stacją odzgorzania < 0,005 przy 0,7 / 1 / 1,4 Q (stal) i 0,7 / 1 / 1,3 Q (miedź); arkusze czyste; sprawność maleje z prędkością', () => {
   for (const metal of [0, 1]) {
@@ -2254,7 +2255,7 @@ test('formowanie/czysta stal: bilans 0 po każdym podkroku z kontem zgorzeliny (
   }
 });
 
-test('formowanie/czysta stal: płatki i pył ze stacji — ilość z masy zdjętej, górne do ssaw odciągu; bez NaN', () => {
+test('formowanie/czysta stal: płatki i pył ze stacji — ilość z masy zdjętej, polem odciągu do cyklonów (poprawki r9); bez NaN', () => {
   const mill = createRollingMill();
   const line = createFormingLine({ seed: 11, metal: 0, kin: mill });
   const debris = createScaleDebris(31);
@@ -2269,7 +2270,7 @@ test('formowanie/czysta stal: płatki i pył ze stacji — ilość z masy zdjęt
   const per = ODZ_DEB.flakes + ODZ_DEB.sparks + ODZ_DEB.dust;
   assert.ok(born > 100, `cząstki ze stacji (${born})`);
   assert.ok(Math.abs(born - d * per) <= 3, `liczba cząstek = masa zdjęta × ${per} (${born} vs ${(d * per).toFixed(1)})`);
-  assert.ok(debris.counts[3] > 0.3 * born, `płatki i pył w ssawach odciągu (${debris.counts[3]} z ${born})`);
+  assert.ok(debris.counts[3] > 0.3 * born, `płatki i pył w cyklonach odciągu (${debris.counts[3]} z ${born})`);
   for (let q = 0; q < debris.count * ZGORZ.stride; q++) assert.ok(Number.isFinite(debris.data[q]), 'NaN w rekordach');
 });
 
@@ -2300,5 +2301,81 @@ test('formowanie/czysta stal: plazma stacji — WGSL w Node bez NaN, uniformy od
     const x = B.pos[i * 3]; const y = B.pos[i * 3 + 1]; const z = B.pos[i * 3 + 2];
     if (Math.abs(z) < 100.5 && x > OZ_X0 - 30 && x < ODZG.tower.x1 + 5) assert.ok(y > HALA.passY + 4.5 + 15 || y < HALA.passY - 4.5 - 5, `bryła stacji na drodze taśmy: ${x.toFixed(1)}, ${y.toFixed(1)}, ${z.toFixed(1)}`);
     assert.ok(x > LINIA.stands[2].x + 70, `bryły stacji za klatką F3 (${x.toFixed(1)})`);
+  }
+});
+
+// =====================================================================================================================
+// RUNDA 9, DOPRACOWANIE (SPEC § 13.3 A): ŻAR CZYSTEGO METALU — jedna funkcja temperatury dla wszystkich czystych ciał za
+// stacją odzgorzania (taśma, arkusz płaski, arkusz na sztorc i w kasecie, wstęga, krąg); paleta przed stacją bez zmian.
+
+test('formowanie/żar czysty: jedna funkcja temperatury — monotoniczna po T (każdy kanał i luminancja), skala T̃ ↔ K zgodna z modelem, kalibracja z kamery gry (emisja pod progiem poświaty), żar gaśnie poniżej ok. 800 K, a odbicie przejmuje bez martwego pasma', async () => {
+  const { ZAR_CZYSTY, ZAR_SKALA, ZAR_BRZEG, CZYSTA, cleanGlowCpu, cleanKelvinCpu } = await import('../dema/ring-dzielnice/huta/formowanie/czystaStalTSL.js');
+  const { acesGryCpu, linearDoSrgbCpu } = await import('../src/3d/tsl/kolorGry.js');
+  // skala barwy = skala modelu linii (stal, miedź)
+  assert.deepEqual([...ZAR_SKALA.s], [METAL_FIZ[0].T0, METAL_FIZ[0].T1]);
+  assert.deepEqual([...ZAR_SKALA.c], [METAL_FIZ[1].T0, METAL_FIZ[1].T1]);
+  assert.ok(Math.abs(cleanKelvinCpu(0.5, 0) - 1300) < 1e-9 && Math.abs(cleanKelvinCpu(0.4, 1) - 1000) < 1e-9);
+  // węzły rosnące, kanały niemalejące, luminancja rośnie ściśle w zakresie żaru
+  for (let i = 1; i < ZAR_CZYSTY.K.length; i++) {
+    assert.ok(ZAR_CZYSTY.K[i] > ZAR_CZYSTY.K[i - 1]);
+    for (const ch of ['R', 'G', 'B']) assert.ok(ZAR_CZYSTY[ch][i] >= ZAR_CZYSTY[ch][i - 1], `${ch} niemalejący w węźle ${i}`);
+  }
+  const lum = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+  const o = [0, 0, 0];
+  let prev = -1;
+  for (let K = 600; K <= 1500; K += 2) {
+    const L = lum(cleanGlowCpu(K, o));
+    assert.ok(L >= prev - 1e-12, `luminancja żaru maleje przy ${K} K`);
+    if (K > 705 && K < 1400) assert.ok(L > prev, `luminancja żaru stoi przy ${K} K`);
+    prev = L;
+  }
+  // kalibracja: luminancja HDR pod progiem poświaty (0,9) w całym zakresie czystego lica; jasność samej emisji po poście
+  // gry (ACES gry + sRGB, luminancja wartości sRGB) — 1150 K: 110…150, 1000–1100 K: 85…125, 925 K: ≥ 70 (+ odbicie
+  // i światło hali w kadrze: pokład ok. 72)
+  const px = (K) => { cleanGlowCpu(K, o); const s = o.map((v) => 255 * linearDoSrgbCpu(acesGryCpu(v))); return lum(s); };
+  for (let K = 700; K <= 1300; K += 10) assert.ok(lum(cleanGlowCpu(K, o)) < 0.8, `HDR przy ${K} K`);
+  assert.ok(px(1150) >= 110 && px(1150) <= 150, `1150 K: ${px(1150).toFixed(1)}`);
+  for (const K of [1000, 1050, 1100]) assert.ok(px(K) >= 85 && px(K) <= 130, `${K} K: ${px(K).toFixed(1)}`);
+  assert.ok(px(925) >= 70, `925 K: ${px(925).toFixed(1)}`);
+  // barwa w kadrze (po poście gry): przy 1150 K pomarańczowoczerwona (R ≫ G ≫ B), przy 950 K wiśnia (G / R mniejsze)
+  const disp = (K) => cleanGlowCpu(K, [0, 0, 0]).map((v) => linearDoSrgbCpu(acesGryCpu(v)));
+  const d1 = disp(1150); const d0 = disp(950);
+  assert.ok(d1[1] / d1[0] > 0.35 && d1[1] / d1[0] < 0.55 && d1[2] < 0.5 * d1[1], `1150 K: ${d1.map((v) => (255 * v).toFixed(0))}`);
+  assert.ok(d0[1] / d0[0] < d1[1] / d1[0] && d0[0] > 0.6, `950 K: ${d0.map((v) => (255 * v).toFixed(0))}`);
+  // żar gaśnie poniżej ok. 800 K, odbicie czystego metalu rośnie od ok. 840 K do pełnego ok. 690 K — przejście ciągłe:
+  // suma (żar + udział odbicia × jasne lico) nigdzie nie spada poniżej 45 % mniejszego z końców (bez martwego pasma)
+  const refl = (K) => { const u = Math.max(0, Math.min(1, (K - CZYSTA.hotK0) / (CZYSTA.hotK1 - CZYSTA.hotK0))); const s = u * u * (3 - 2 * u); return CZYSTA.hot + (1 - CZYSTA.hot) * (1 - s); };
+  const coldL = 0.2;   // luminancja HDR jasnego czystego lica w słońcu hali (albedo ok. 0,3 × światło)
+  const tot = (K) => lum(cleanGlowCpu(K, o)) + refl(K) * coldL;
+  const ends = Math.min(tot(650), tot(900));
+  for (let K = 650; K <= 900; K += 5) assert.ok(tot(K) >= 0.45 * ends, `martwe pasmo przy ${K} K: ${tot(K).toFixed(3)}`);
+  assert.ok(lum(cleanGlowCpu(700, o)) === 0 && refl(690) === 1, 'po ostygnięciu tylko odbicie');
+  assert.equal(ZAR_BRZEG.sideDT, 0, 'ściana brzegu świeci z T rdzenia');
+});
+
+test('formowanie/żar czysty: ta sama barwa przy tej samej T — taśma za stacją, arkusz płaski, arkusz na sztorc, wstęga i krąg wołają jedną funkcję (`cleanGlow`, `cleanGlowGain`, `cleanLimb`, `ZAR_BRZEG`); obniżenie T przy brzegu i kąt patrzenia dają ±10 %', async () => {
+  const fs = await import('node:fs');
+  const { ZAR_BRZEG, cleanGlowCpu } = await import('../dema/ring-dzielnice/huta/formowanie/czystaStalTSL.js');
+  const src = (p) => fs.readFileSync(new URL(`../dema/ring-dzielnice/huta/${p}`, import.meta.url), 'utf8');
+  for (const p of ['formowanie/pasmoTSL.js', 'dzielenie/arkuszTSL.js', 'dzielenie/licoTasmyTSL.js']) {
+    const s = src(p);
+    assert.ok(/cleanGlow\(/.test(s) && /cleanGlowGain\(U, LM\)/.test(s) && /cleanLimb\(mu\)/.test(s), `${p}: wspólny żar czystego lica`);
+    assert.ok(/mix\(hc[A-Za-z]*\.mul\(hp[A-Za-z]*\), glowC, clK\)/.test(s), `${p}: dawny żar zostaje tam, gdzie lico nie jest czyste (przed stacją)`);
+  }
+  for (const p of ['dzielenie/arkuszTSL.js', 'dzielenie/licoTasmyTSL.js']) assert.ok(/ZAR_BRZEG\.edgeDT/.test(src(p)) && /ZAR_BRZEG\.sideDT/.test(src(p)), `${p}: brzeg z ZAR_BRZEG`);
+  // krąg i wstęga wołają lico taśmy (ta sama funkcja)
+  assert.ok(/stripLico\(/.test(src('dzielenie/kregTSL.js')) && /stripLico\(/.test(src('dzielenie/tasmaKreguTSL.js')));
+  // te same reguły: środek płaskiego lica (taśma, arkusz) — T rdzenia; ściana brzegu (arkusz na sztorc, wstęga na
+  // sztorc, wierzch kręgu — brzegi zwojów) — T rdzenia − sideDT; pas płaskiego lica przy krawędzi (|lat| 0,8) —
+  // T − edgeDT · 0,8⁶; kąt patrzenia z góry (μ 0,85…1) — 0,9 + 0,1 μ^0,9
+  assert.ok(/stripLico\([^)]*isFlat\)/.test(src('dzielenie/kregTSL.js')), 'wierzch kręgu = ściana brzegu taśmy');
+  const lumAt = (K) => { const c = cleanGlowCpu(K); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+  const span = 1100;   // K na T̃ = 1 (stal)
+  for (const K of [925, 1000, 1075, 1150]) {
+    const flat = lumAt(K);
+    const side = lumAt(K - ZAR_BRZEG.sideDT * span);
+    const coil = lumAt(K - ZAR_BRZEG.sideDT * span);
+    const limb = 0.9 + 0.1 * 0.85 ** 0.9;
+    for (const [n, v] of [['na sztorc', side], ['krąg', coil], ['kąt', flat * limb]]) assert.ok(Math.abs(v / flat - 1) <= 0.1, `${n} przy ${K} K: ${(v / flat).toFixed(3)}`);
   }
 });

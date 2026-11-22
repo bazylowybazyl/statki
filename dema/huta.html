@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<!-- Ścieżki tekstur gry (assets/…) są względne do katalogu głównego. -->
+<base href="/">
+<link rel="icon" href="data:,">
+<title>Huta — cały kompleks</title>
+<style>
+  :root { --ink: #dfe6ea; --muted: #7f8f99; --line: #f0a02033; --panel: #0a0d11e8; --accent: #f0a020; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #030406; overflow: hidden; color: var(--ink); font: 12px/1.35 "Segoe UI", system-ui, sans-serif; }
+  #root { position: fixed; inset: 0; overflow: hidden; background: #030406; }
+  #webgl-layer { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; }
+  #c { position: absolute; inset: 0; z-index: 1; outline: none; cursor: grab; }
+  #panel { position: fixed; right: 10px; top: 10px; z-index: 40; width: 270px; max-height: calc(100vh - 20px); overflow-y: auto; padding: 10px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
+  #panel h1 { font-size: 13px; margin: 0 0 2px; letter-spacing: .06em; }
+  #panel .sub { color: var(--muted); font-size: 11px; margin-bottom: 6px; }
+  #panel h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 10px 0 5px; font-weight: 600; }
+  .views { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; }
+  .views button { text-align: left; padding: 3px 6px; font-size: 11px; }
+  .btns { display: flex; flex-wrap: wrap; gap: 4px; }
+  button { background: #141a20; color: var(--ink); border: 1px solid #3a2f1c; border-radius: 4px; padding: 4px 8px; font: inherit; cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  button.on { background: #3a2a10; border-color: var(--accent); color: #fff; }
+  .metal i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+  #counters, #summary { font: 11px/1.5 ui-monospace, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; color: #c9d3d9; }
+  #summary { margin-top: 10px; }
+  #ksiega summary { cursor: pointer; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 8px 0 4px; font-weight: 600; }
+  #counters b, #summary b { color: #fff; font-weight: 600; }
+  #counters .dim, #summary .dim { color: var(--muted); }
+  .hint { color: var(--muted); font-size: 11px; margin-top: 8px; }
+  #errors { position: fixed; left: 50%; bottom: 10px; transform: translateX(-50%); z-index: 60; max-width: 70vw; max-height: 40vh; overflow: auto; padding: 8px; background: #2a0b0bee; border: 1px solid #a33; border-radius: 6px; font: 11px ui-monospace, monospace; white-space: pre-wrap; display: none; }
+  #load { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 50; color: var(--muted); font-size: 13px; letter-spacing: .04em; }
+  body.shot #panel, body.shot #load { display: none; }
+</style>
+</head>
+<body>
+<div id="root">
+  <canvas id="webgl-layer"></canvas>
+  <canvas id="c" tabindex="0" aria-label="Kompleks huty na ringu: statek z rudą, odkurzacz, kopiec w zasieku, taśma rudy estakadą do przesypu nad taśmą komory, komora wytopu z kulą ciekłego metalu, rura spustowa, błona pola, walcownia, nóż, kasety z arkuszami i zwijarki z kręgami, magazyn wyrobów (składy kaset i kręgów z suwnicami bramowymi, podnośniki, stanowiska wydawania)"></canvas>
+</div>
+<div id="panel">
+  <h1>HUTA — KOMPLEKS</h1>
+  <div class="sub">Jeden łańcuch: statek → ssawa → cyklon → kopiec → zasuwy → taśma rudy (estakada) → przesyp pod okapem → taśma komory → kula → zrzut → struga → błona → walcownia → nóż → kasety albo kręgi → bramy WYJAZD → podnośniki → magazyn wyrobów (suwnice odkładają i wydają najstarszy). Jedna księga masy.</div>
+  <h2>Widok</h2>
+  <div class="views" id="views"></div>
+  <div class="hint" id="viewSub"></div>
+  <h2>Metal</h2>
+  <div class="btns" id="metals"></div>
+  <h2>Tempo</h2>
+  <div class="btns" id="speeds"></div>
+  <div id="summary"></div>
+  <details id="ksiega"><summary>Księga masy (B)</summary><div id="counters"></div></details>
+  <div class="hint">Kamera gry (z góry): 1 — cały kompleks, 2 — ruda → piec, 3 — linia, X — magazyn wyrobów. Z ukosa: Q W E R — ładownia, kopiec, wylot, taśmociąg; T — przesyp; 4–0 — komora; A S D Z — walcowanie, z boku, dzielenie, zwijarki. P — program arkusze / kręgi, K — koniec wsadu, B — księga masy, Spacja — pauza. L — lot Atlasem (W / S, A / D, Spacja, Shift; kocioł, estakada, komin, stanowisko rudy i magazyny to bryły kolizji). Z góry: przeciągnij, kółko — zoom; z ukosa: przeciągnij — obrót, kółko — odległość.</div>
+</div>
+<div id="load">Kompleks rusza…</div>
+<div id="errors"></div>
+<script type="module" src="/dema/huta.js"></script>
+</body>
+</html>

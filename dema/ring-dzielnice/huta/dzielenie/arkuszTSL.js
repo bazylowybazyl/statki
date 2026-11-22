@@ -31,7 +31,7 @@ import { edgeAt, edgeGlow, pxWorld } from './krawedzTSL.js';
 import { chuteShade } from './rynnaTSL.js';
 import { WALC } from '../formowanie/walcownia.js';
 // (runda 9, „Czysta stal”) arkusz cięty z czystej taśmy (za stacją odzgorzania) dziedziczy czyste lico
-import { MOTT_CLEAN, cleanMetal, cleanWeight } from '../formowanie/czystaStalTSL.js';
+import { MOTT_CLEAN, ZAR_BRZEG, cleanGlow, cleanGlowGain, cleanLimb, cleanMetal, cleanWeight } from '../formowanie/czystaStalTSL.js';
 
 /** Wydłużenie przęsła za F3 (układ fizyczny nowej łuski) i resztka łuski wwalcowanej — jak w `pasmoTSL.js`. */
 const LAM3 = WALC.T[0] / WALC.T[3];
@@ -90,7 +90,7 @@ export function createBladeUniforms() {
 }
 
 /** Barwa żaru stali / miedzi (palety `METALE`, unormowana do luminancji 1), mieszana udziałem miedzi — jak taśma. */
-function heatColorX(T, x) {
+export function heatColorX(T, x) {
   const ramp = (m, k) => vec3(...METALE[m].ramp[k]);
   const a = clamp(T.sub(0.35).div(0.27), 0.0, 1.0);
   const b = clamp(T.sub(0.62).div(0.33), 0.0, 1.0);
@@ -155,7 +155,9 @@ export function createSheetMaterial(U, LM, buf) {
     vE.assign(attribute('iD', 'vec4'));
     vW.assign(attribute('iE', 'vec4'));
     vF.assign(Fq);
-    vS.assign(attribute('iG', 'vec4'));
+    // (runda 9, poprawki) vS.z — ściana BRZEGU płyty (normalna lokalna w poprzek): na sztorc z góry widać właśnie ją
+    const Gq = V4(attribute('iG', 'vec4'));
+    vS.assign(vec4(Gq.x, Gq.y, abs(n0.z), 0.0));
     vG.assign(vec4(A.w, hw, Bq.z, 0.0));
     return cameraProjectionMatrix.mul(modelViewMatrix.mul(vec4(P, 1.0)));
   })();
@@ -219,12 +221,14 @@ export function createSheetMaterial(U, LM, buf) {
     const latN = F1(clamp(vL.y, -1.0, 1.0));
     const edgeW = F1(latN.mul(latN));
     const mu = F1(clamp(dot(N, V), 0.0, 1.0));
-    const Ts = F1(Tl0.add(grain.sub(0.5).mul(0.008)).sub(scaleDT).sub(edgeW.mul(edgeW).mul(edgeW).mul(0.06)));
-    // (runda 9) płyta na sztorc pokazuje kamerze gry lica pod kątem ślizgowym: rozżarzony metal świeci prawie jednakowo we
-    // wszystkie strony (emisyjność metalu spada dopiero przy ślizgu) — przyciemnienie ślizgowe słabsze niż na taśmie (dla
-    // płyty płaskiej oglądanej z góry μ ≈ 1 — bez zmian)
-    const TsV = F1(Ts.sub(float(1.0).sub(mu).mul(float(1.0).sub(mu)).mul(0.07)));
-    const limb = F1(pow(max(mu, 1e-4), 0.9).mul(0.25).add(0.75));
+    // (runda 9, poprawki) ściana BRZEGU płyty (9 j. — z góry na sztorc i w kasecie widać właśnie ją) świeci z T węzłów jak
+    // płyta płaska: spadek przy krawędzi (−0,06 T̃ ≈ 66 K) to pas lica przy krawędzi, na samej ścianie brzegu ok. 0,015 T̃
+    const sideA = F1(clamp(vS.z, 0.0, 1.0));
+    const Ts = F1(Tl0.add(grain.sub(0.5).mul(0.008)).sub(scaleDT).sub(mix(edgeW.mul(edgeW).mul(edgeW).mul(0.06), float(0.015), sideA)));
+    // (runda 9, poprawki) przyciemnienie ślizgowe nie zabiera żaru: rozżarzony metal świeci prawie jednakowo we wszystkie
+    // strony — zostaje słaby spadek jasności przy samym ślizgu (dla płyty płaskiej z góry μ ≈ 1 — bez zmian)
+    const TsV = F1(Ts);
+    const limb = F1(pow(max(mu, 1e-4), 0.9).mul(0.1).add(0.9));
     const hc = V3(heatColorX(TsV, xcu));
     const gainE = F1(U.t1.x.mul(LM.look.x).mul(U.t4.x).mul(float(0.46).sub(scaleM.mul(0.03))).mul(limb).mul(float(1.0).sub(isBand)));
     const hp = F1(heatPower(TsV).mul(gainE));
@@ -258,7 +262,11 @@ export function createSheetMaterial(U, LM, buf) {
     // za stacją odzgorzania jest czysty także po ostygnięciu (w osłonie argonu tlenek nie rośnie); opaski bez zmian
     const clK = clK0;
     const clean = cleanMetal(U, N, V, P, Tl0, xcu, strk, grain, shadow, vec3(0.0), float(0.5));
-    outc.assign(hc.mul(hp).add(edgeE).add(mix(diffuse, clean.diffuse.mul(chS.y.mul(0.5).add(0.5)), clK)).add(mix(U.sunColor.mul(specS.mul(chS.x)), clean.spec.mul(chS.x), clK)));
+    // (runda 9, dopracowanie) ŻAR CZYSTEGO LICA: wspólna funkcja temperatury (`cleanGlow`) — ta sama dla płyty płaskiej,
+    // na sztorc i w kasecie (ściana brzegu z T rdzenia, `ZAR_BRZEG`), co taśma, wstęga i krąg
+    const TsG = F1(Tl0.add(grain.sub(0.5).mul(0.008)).add(mott.mul(0.25 * MOTT_CLEAN)).sub(mix(edgeW.mul(edgeW).mul(edgeW).mul(ZAR_BRZEG.edgeDT), float(ZAR_BRZEG.sideDT), sideA)));
+    const glowC = V3(cleanGlow(TsG, xcu).mul(cleanGlowGain(U, LM)).mul(cleanLimb(mu)).mul(float(1.0).sub(isBand)));
+    outc.assign(mix(hc.mul(hp), glowC, clK).add(edgeE).add(mix(diffuse, clean.diffuse.mul(chS.y.mul(0.5).add(0.5)), clK)).add(mix(U.sunColor.mul(specS.mul(chS.x)), clean.spec.mul(chS.x), clK)));
     const lum = dot(outc, LUMA);
     outc.mulAssign(min(float(1.0), float(2.4).div(max(lum, 1e-3))));
     return vec4(max(outc, vec3(0.0)), 1.0);

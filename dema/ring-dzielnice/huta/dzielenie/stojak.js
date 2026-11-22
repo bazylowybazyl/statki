@@ -22,6 +22,8 @@ export const KAS_N = 24;
 const HALF_PI = Math.PI / 2;
 /** Czas oczekiwania arkusza w grzebieniu przed ponowną próbą planu (poprzednik za blisko) [s]. */
 const WAIT = 0.1;
+/** (runda 9, dopracowanie) Histereza szczytu prędkości w planie grzebienia [j./s]. */
+const SHAPE_TOL = 0.5;
 export const KAS_CAP = 6;
 export const KAS_ST = Object.freeze({ WOLNA: 0, DOWOZ: 1, BUFOR: 2, WJAZD: 3, ZALADUNEK: 4, ODJAZD: 5, ODBIOR: 6, WYJAZD: 7 });
 export const KAS_ST_NAMES = Object.freeze(['wolna', 'dowóz', 'bufor', 'wjazd', 'załadunek', 'odjazd', 'odbiór', 'wyjazd']);
@@ -88,18 +90,26 @@ export function createRack(ctx) {
     const z0 = B[o + ARK.z];
     const v0 = fresh ? 0 : B[o + ARK.vz];
     const a0 = fresh ? 0 : B[o + ARK.az0];
-    let ok = planQuintic(z0, v0, a0, zt, STOJAK.vMax, STOJAK.aMax, CT);
-    // za poprzednim w kolejce: plan nie podchodzi bliżej niż podziałka — najwyżej ok. 1,85 × dłuższy (wolniej); gdy i to
-    // nie wystarcza, poprzednik jest jeszcze za blisko: arkusz czeka (stoi albo kończy stary plan) i próbuje ponownie
-    if (ok && lead >= 0 && MV[lead * MV_N + M.tp0] >= 0) {
-      let T = CT[6];
-      let it = 0;
-      while (!clearOfLead(time, lead)) {
-        if (++it > 8) { ok = false; break; }
-        T *= 1.08;
-        ok = planQuinticT(z0, v0, a0, zt, T, STOJAK.vMax, STOJAK.aMax, CT);
-        if (!ok) break;
+    // (runda 9, dopracowanie — wada C1) JEDEN PLAN, JEDEN SZCZYT: czas planu szukany od najkrótszego tak, żeby plan
+    // spełniał granice v i a, nie podchodził do poprzednika bliżej niż podziałka i miał jeden szczyt |v| (gdy arkusz już
+    // zwalnia — |v| tylko maleje); dawniej plan rozciągany tylko dla odstępu miał „wolniejszy środek”
+    let ok = pickPlan(z0, v0, a0, zt, time, lead >= 0 && MV[lead * MV_N + M.tp0] >= 0 ? lead : -1);
+    // gdy takiego planu nie ma — dawna zasada: najkrótszy plan rozciągany tylko dla odstępu (najwyżej ok. 1,85 ×), a gdy
+    // i to nie wystarcza, poprzednik jest jeszcze za blisko: arkusz czeka (stoi albo kończy stary plan) i próbuje ponownie
+    if (!ok) {
+      ok = planQuintic(z0, v0, a0, zt, STOJAK.vMax, STOJAK.aMax, CT);
+      if (ok && lead >= 0 && MV[lead * MV_N + M.tp0] >= 0) {
+        let T = CT[6];
+        let it = 0;
+        while (!clearOfLead(time, lead)) {
+          if (++it > 8) { ok = false; break; }
+          T *= 1.08;
+          ok = planQuinticT(z0, v0, a0, zt, T, STOJAK.vMax, STOJAK.aMax, CT);
+          if (!ok) break;
+        }
       }
+      // (runda 9, dopracowanie) bez cofania także między próbkami granic planu — inaczej arkusz czeka (stary plan do końca)
+      if (ok && !noReverse(zt - z0 >= 0 ? 1 : -1)) ok = false;
     }
     const C = CV[i];
     if (ok) {
@@ -112,6 +122,49 @@ export function createRack(ctx) {
       MV[m + M.tp0] = time;
       MV[m + M.pend] = 1;
     } else MV[m + M.pend] = 1;
+  }
+  /**
+   * (runda 9, dopracowanie) Kształt planu `CT`: bez cofania (znak prędkości `sg`), |v| ma jeden szczyt (rośnie, potem tylko
+   * maleje; histereza `SHAPE_TOL` j./s), a gdy ruch już zwalnia (`decel`) — |v| tylko maleje.
+   */
+  /** Plan `CT` bez zmiany znaku prędkości (gęste próbki — krótkie cofnięcie przy starcie z przyspieszeniem przeciw ruchowi). */
+  function noReverse(sg) {
+    const T = CT[6];
+    for (let k = 1; k <= 400; k++) { evalQuintic(CT, T * k / 400, QE); if (QE[1] * sg < -1e-9) return false; }
+    return true;
+  }
+  function shapeOk(decel, sg) {
+    const T = CT[6];
+    let mx = 0;
+    let falling = decel;
+    let prev = -1;
+    for (let k = 0; k <= 96; k++) {
+      evalQuintic(CT, T * k / 96, QE);
+      // bez cofania (próbki gęściej niż sprawdzenie granic planu — krótka zmiana znaku przy końcu planu)
+      if (QE[1] * sg < -1e-9) return false;
+      const v = Math.abs(QE[1]);
+      if (k === 0) { mx = v; prev = v; continue; }
+      if (falling) { if (v > prev + SHAPE_TOL) return false; prev = Math.min(prev, v); continue; }
+      if (v > mx) mx = v;
+      else if (v < mx - SHAPE_TOL) { falling = true; prev = v; }
+    }
+    return true;
+  }
+  /**
+   * Plan z (z0, v0, a0) do `zt` o najkrótszym czasie (od najkrótszego dopuszczalnego, co 5 %), który spełnia granice,
+   * odstęp od poprzednika `lead` (−1 — bez) i ma jeden szczyt prędkości (`shapeOk`); wynik w `CT`.
+   */
+  function pickPlan(z0, v0, a0, zt, time, lead) {
+    planQuintic(z0, v0, a0, zt, STOJAK.vMax, STOJAK.aMax, CT);
+    const T0 = Math.max(CT[6] * 0.7, 0.25);
+    const decel = v0 * a0 < 0 && Math.abs(v0) > 1 && Math.abs(a0) > 5;
+    for (let it = 0; it < 60; it++) {
+      const T = T0 * Math.pow(1.05, it);
+      if (!planQuinticT(z0, v0, a0, zt, T, STOJAK.vMax, STOJAK.aMax, CT)) continue;
+      if (lead >= 0 && !clearOfLead(time, lead)) continue;
+      if (shapeOk(decel, zt - z0 >= 0 ? 1 : -1) && noReverse(zt - z0 >= 0 ? 1 : -1)) return true;
+    }
+    return false;
   }
   /** Plan `CT` (od chwili `time`) trzyma się co najmniej podziałkę za planem poprzednika `lead`. */
   function clearOfLead(time, lead) {
@@ -171,9 +224,13 @@ export function createRack(ctx) {
       const m = i * MV_N;
       const c = loading();
       const zt = c >= 0 && KS[c * KAS_N + KAS.asg] < KASETA.n ? slotZ(KS[c * KAS_N + KAS.asg]) + KS[c * KAS_N + KAS.dz] : STOJAK.zBuf0 + STOJAK.pitch * bufTargeted();
-      if (!planQuintic(B[o + ARK.z], B[o + ARK.vz], B[o + ARK.az0], zt, STOJAK.vMax, STOJAK.aMax, CT)) return false;
       const lead = QN[0] > 0 ? Q[QN[0] - 1] : -1;
-      if (lead >= 0 && MV[lead * MV_N + M.tp0] >= 0 && !clearOfLead(time, lead)) return false;
+      // (runda 9, dopracowanie) plan z jednym szczytem prędkości; bez niego — dawne warunki
+      if (!pickPlan(B[o + ARK.z], B[o + ARK.vz], B[o + ARK.az0], zt, time, lead >= 0 && MV[lead * MV_N + M.tp0] >= 0 ? lead : -1)) {
+        if (!planQuintic(B[o + ARK.z], B[o + ARK.vz], B[o + ARK.az0], zt, STOJAK.vMax, STOJAK.aMax, CT)) return false;
+        if (lead >= 0 && MV[lead * MV_N + M.tp0] >= 0 && !clearOfLead(time, lead)) return false;
+        if (!noReverse(zt - B[o + ARK.z] >= 0 ? 1 : -1)) return false;
+      }
       const C = CV[i];
       for (let k = 0; k < 7; k++) C[k] = CT[k];
       MV[m + M.tp0] = time;

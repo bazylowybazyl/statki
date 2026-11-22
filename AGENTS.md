@@ -152,6 +152,7 @@ Obowiązują w każdym obszarze — tu najczęściej psuje się grę „obok”.
 | `doki-portow` | Doki portów bez ringu (krzyż, okrąg, koło z wlotem): geometria, ścieżki bańki, kolizje, model |
 | `stocznia-ringu` | Port przy ringu z drogą w środku i stocznią (prototyp, demo, niewpięty): rzędy doków dociśnięte do ringu, droga nad kręgosłupem z rurami, hala K-7 jako wjazd, suchy dok floty, stocznia z dokami refitu — Ziemia: zamknięta, ulica z kratownicą wokół trójkątnego suchego doku (żurawie, drony, kadłuby na kratownicy, bez taśm), Jowisz: fabryka taśmowa (linie taktowe z drukarką); decyzje użytkownika i otwarte pytania |
 | `dzielnice-ringu` | Dzielnice ringu Ziemi (prototypy, demo, niewpięte): wspólny zestaw i strona dema z wtyczkami, huta ze składami rudy, kontrakt wtyczki (układ, bryły, ruch), zatoki ciężarówek, przystanki kolei i połączenie z zewnątrz; decyzje użytkownika |
+| `huta` | Huta na ringu Ziemi (demo, niewpięta): fizyczna ruda, wytop, formowanie i walcowanie, czysta stal, dzielenie (arkusze, chwytaki, kasety), zwijanie (kręgi), kompleks w jednej scenie (`dema/huta.html`: poziom gameplayu, estakada rudy, komin z separatorem gazu, magazyn wyrobów); decyzje użytkownika |
 | `k7-obsluga` | Hala K-7: obsługa paliwowa stanowisk, ramiona SCARA, przewody, hala z Blendera |
 | `pyl-hal-k7` | Pył i para w halach K-7, źródła gazu, światła i pola siłowe hali |
 | `gaz-przestrzeni` | Gaz w otwartej przestrzeni (port dema gazy-transport): pole z transportem gęstości, sceny pasa i ringu Jowisza w budowie, mapy i warstwa |

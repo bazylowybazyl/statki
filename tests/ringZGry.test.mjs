@@ -83,3 +83,133 @@ test('przejście do tranzytu: rząd przy ringu i pas habitatu wycięte, korytarz
   const pieces = cutPolygonArc(sector(sT - 900, sT + 900, 0, 1000), sT - 200, sT + 200);
   assert.equal(pieces.length, 2);
 });
+
+// TRANZYT W DEMIE (2026-11-22, zgłoszenie użytkownika: „statek wlatuje w podłogę ringu, a nie w dziurę — dziury mają złą
+// lokalizację”): kolizje mają płytę ringu z gry z przelotami (jak kolider gry), a nie zastępczy pas w habitacie.
+test('tranzyt: liczby z ringu gry — przelot jak kolider gry, światło tunelu, portale na obu wylotach', async () => {
+  const { ringTransitFit, transitOpening } = await import('../dema/ring-dzielnice/kit/ringGryUklad.js');
+  const { HALO_TRANSIT } = await import('../src/3d/haloRing/haloRingConfig.js');
+  const fit = ringTransitFit();
+  const layout = earthRingLayout();
+  assert.equal(fit.gap, HALO_TRANSIT.halfWidth + HALO_TRANSIT.wall);
+  assert.equal(fit.clear, HALO_TRANSIT.halfWidth);
+  assert.equal(fit.frame, HALO_TRANSIT.halfWidth + HALO_TRANSIT.wall + HALO_TRANSIT.frame);
+  assert.equal(fit.vFloor, layout.radii.floorMid - YARD_R0);
+  assert.equal(fit.vBack, layout.radii.back - YARD_R0);
+  // kąt przelotu kolidera gry: (halfWidth + wall) / floorMid
+  assert.ok(Math.abs(fit.gapS / YARD_R0 - (HALO_TRANSIT.halfWidth + HALO_TRANSIT.wall) / layout.radii.floorMid) < 1e-12);
+  // portal od strony habitatu wystaje nad podłogę, od strony Ziemi — za tył kadłuba
+  assert.ok(fit.portalHab[0] < fit.vFloor && fit.portalHab[1] > fit.vFloor);
+  assert.ok(fit.portalEarth[0] < fit.vBack && fit.portalEarth[1] > fit.vBack);
+  // otwór w dachu: od lica portalu po stronie Ziemi do lica po stronie habitatu; przy licach płyty mieści Atlasa (±403)
+  const op = transitOpening(-34363, fit);
+  assert.ok(Math.abs(op.v - op.b - fit.portalEarth[0]) < 1e-9 && Math.abs(op.v + op.b - fit.portalHab[1]) < 1e-9);
+  const rc = Math.min(op.a, op.b);
+  for (const v of [fit.vBack, fit.vFloor]) {
+    const dv = Math.abs(v - op.v);
+    assert.ok(dv < op.b);
+    const along = op.a - rc + Math.sqrt(rc * rc - Math.max(0, dv - (op.b - rc)) ** 2);
+    assert.ok(along > 403 + 100, `otwór przy v ${v}: ±${along.toFixed(0)}`);
+  }
+});
+
+test('płyta ringu z gry w kolizjach: przeszkoda poza tranzytem, przelot w osi tranzytu, habitat i strona Ziemi wolne', async () => {
+  const { ringSlabSolids, ringTransitFit } = await import('../dema/ring-dzielnice/kit/ringGryUklad.js');
+  const { HALO_COLLISION } = await import('../src/game/haloRingCollision.js');
+  const { pointInConvex } = await import('../dema/ring-dzielnice/kit/uklad.js');
+  const fit = ringTransitFit();
+  const transits = ringPortElements().filter((e) => e.kind === 'tranzyt').map((e) => e.s);
+  assert.equal(transits.length, 4);
+  const solids = ringSlabSolids({ fit, transits });
+  const slab = solids.filter((q) => q.zone === 'SLAB');
+  const portals = solids.filter((q) => q.zone === 'PORTAL');
+  assert.equal(portals.length, 4 * 4);
+  // kawałki wypukłe, krótkie (łuk ≈ cięciwa), cały obwód poza przelotami
+  let len = 0;
+  for (const q of slab) {
+    assert.equal(q.points.length, 4);
+    let sign = 0;
+    for (let i = 0; i < 4; i++) {
+      const [a, b, c] = [q.points[i], q.points[(i + 1) % 4], q.points[(i + 2) % 4]];
+      const cr = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]);
+      if (!sign) sign = Math.sign(cr); else assert.equal(Math.sign(cr), sign, 'kawałek płyty niewypukły');
+    }
+    // długość kawałka na R0 z kąta wokół środka ringu (0, −R0)
+    const ang = (p) => Math.atan2(p[0], p[1] + YARD_R0);
+    let d = ang(q.points[1]) - ang(q.points[0]);
+    d -= 2 * Math.PI * Math.round(d / (2 * Math.PI));
+    const piece = Math.abs(d) * YARD_R0;
+    assert.ok(piece <= 450 + 1e-6);
+    len += piece;
+  }
+  assert.ok(Math.abs(len - (2 * Math.PI * YARD_R0 - 4 * 2 * fit.gapS)) < 0.5);
+  const inside = (list, s, v) => { const p = yardPoint(s, v); return list.some((q) => pointInConvex(q.points, p[0], p[1])); };
+  // płyta (kadłub … podłoga) daleko od tranzytów — przeszkoda; habitat nad podłogą i strona Ziemi — wolne
+  for (const s of [-60000, -30000, 0, 12000, 70000]) {
+    for (const v of [fit.vBack - 10, -1800, -1600, fit.vFloor + 10]) assert.ok(inside(slab, s, v), `płyta wolna w s ${s}, v ${v}`);
+    for (const v of [-1400, -700, -100, fit.vBack - 60, -3000]) assert.ok(!inside(solids, s, v), `bryła w s ${s}, v ${v}`);
+  }
+  // przelot w osi każdego tranzytu: oś i burty Atlasa (±403 → ±420) wolne od kadłuba po stronę Ziemi
+  for (const sT of transits) {
+    const pt = (x, v) => yardPoint(sT + (x * YARD_R0) / (YARD_R0 + v), v);
+    for (let v = 300; v > -2600; v -= 50) {
+      for (const x of [-420, 0, 420]) {
+        const p = pt(x, v);
+        assert.ok(!solids.some((q) => pointInConvex(q.points, p[0], p[1])), `tranzyt s ${Math.round(sT)}: bryła w v ${v}, x ${x}`);
+      }
+    }
+    // słupy portali przy wylotach: poza światłem przelotu
+    for (const v of [fit.portalHab[0] + 50, fit.portalEarth[1] - 50]) {
+      const p = pt((fit.gap + fit.frame) / 2, v);
+      assert.ok(portals.some((q) => pointInConvex(q.points, p[0], p[1])), `brak słupa portalu w v ${v}`);
+    }
+  }
+  // wierzch płyty na terenie podłogi (jak kolider gry: max(płyta portu, teren) + odstęp)
+  const hill = ringSlabSolids({ fit, transits, heightAt: () => 120, sMin: -2000, sMax: 2000 });
+  assert.ok(inside(hill, 0, fit.vFloor + 120 + HALO_COLLISION.clearance - 5));
+  assert.ok(!inside(hill, 0, fit.vFloor + 120 + HALO_COLLISION.clearance + 5));
+});
+
+test('Atlas w kolizjach z płytą: przez przejście i tunel na stronę Ziemi przechodzi, obok tranzytu odbija się od płyty', async () => {
+  const { ringSlabSolids, ringTransitFit } = await import('../dema/ring-dzielnice/kit/ringGryUklad.js');
+  const { carveSolids, passagePlan, passageAt, PASSAGE } = await import('../dema/ring-dzielnice/kit/przejscieTranzytu.js');
+  const { K7CollisionWorld, K7FlightModel, K7_ATLAS } = await import('../src/3d/haloRing/haloPortK7Layout.js');
+  const { sector, RING_V, yardRadial } = await import('../dema/ring-dzielnice/kit/uklad.js');
+  const fit = ringTransitFit();
+  const sT = -34363;
+  // złożenie jak w demie: rząd przy ringu, pas zastępczy (z ringiem z gry wyłączony), rząd zewnętrzny
+  const solids = [];
+  for (let s = sT - 6000; s < sT + 6000; s += 900) {
+    solids.push({ id: 'rząd', zone: 'INNER', points: sector(s, s + 900, RING_V.inner0, RING_V.inner1) });
+    solids.push({ id: 'ŚCIANA RINGU', zone: 'RING', points: sector(s, s + 900, -1500, 0) });
+    solids.push({ id: 'zewn', zone: 'OUTER', points: sector(s, s + 900, RING_V.outer0, RING_V.outer1) });
+  }
+  const pl = { ...passagePlan(sT), name: 'T-04' };
+  const carved = carveSolids(solids, [pl], RING_V).filter((q) => q.zone !== 'RING');
+  const world = new K7CollisionWorld();
+  for (const q of [...carved, ...ringSlabSolids({ fit, transits: [sT], sMin: sT - 8000, sMax: sT + 8000 })]) {
+    world.addPolygon(q.id, q.points.map(([x, z]) => ({ x, z })), 0, 150);
+  }
+  const atlas = new K7FlightModel(world, { x: 0, z: 0, angle: 0 });
+  const heading = yardRadial(sT) + Math.PI;     // dziobem ku Ziemi
+  for (let v = RING_V.road; v > fit.vBack - K7_ATLAS.w; v -= 40) {
+    const p = pl.pt(0, v);
+    assert.equal(world.test(atlas.polygon(p[0], p[1], heading)), null, `Atlas w przejściu zahacza w v ${v}`);
+  }
+  // obok tranzytu (3 tys. j. dalej po łuku) dziób od strony Ziemi trafia w płytę, zanim dojdzie do podłogi
+  const s1 = sT + 3000;
+  let hit = null;
+  for (let v = -4000; v < -1000 && !hit; v += 25) {
+    const p = yardPoint(s1, v);
+    hit = world.test(atlas.polygon(p[0], p[1], yardRadial(s1)));
+    if (hit) assert.ok(v + K7_ATLAS.w / 2 > fit.vBack - 60 && v + K7_ATLAS.w / 2 < fit.vBack + 60, `płyta zatrzymała dziób w v ${v + K7_ATLAS.w / 2}`);
+  }
+  assert.equal(hit, 'PŁYTA RINGU');
+  // opis miejsca: tunel w płycie, korytarz i skręt, poza przejściem nic
+  const at = (v, x = 0) => { const p = pl.pt(x, v); const out = { place: 'ring', inside: 0 }; return passageAt([pl], p[0], p[1], out) ? `${out.place} ${out.passage} ${out.inside}` : out.place; };
+  assert.equal(at(-1750), 'transit T-04 0.35');
+  assert.equal(at(-800), 'passage T-04 0.35');
+  assert.equal(at(900, 2000), 'passage T-04 0.35');
+  assert.equal(at(-800, 1200), 'ring');
+  assert.equal(at(PASSAGE.vBack - 50), 'ring');
+});

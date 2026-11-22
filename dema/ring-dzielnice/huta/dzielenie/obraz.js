@@ -8,14 +8,24 @@ import { zbierzZakres } from '../../../../src/3d/zakresyWysylki.js';
 import { METAL_FIZ, PASMO, VOL_UNIT } from '../formowanie/linia.js';
 import { LIN_STAN, PL } from '../formowanie/linia.js';
 import { ARK, ARK_CAP, ARK_N, ARK_ST, MV, MV_N, NOZ, NOZ_ST, RODZAJ, URZ, edgeAge, edgeExcess, edgeWidth, sweepTime } from './model.js';
+import { WZ, WZ_N, WZ_RAM, WZ_ST, gripperBoxes } from './chwytak.js';
+import { CHW_CAP, CHW_RODZAJ, CHW_STRIDE, createGripperGeometry, createGripperMaterial } from './chwytakTSL.js';
+/** (runda 9, dopracowanie) Barwy chwytaków (liniowe — jak bryły otoczenia: żółć maszyn, stal, obudowa). */
+const YELLOW_M = [0.5, 0.33, 0.04];
+const STEEL_M = [0.14, 0.145, 0.158];
+const HOUSING_M = [0.085, 0.088, 0.098];
 import { KAS, KAS_CAP, KAS_N, KAS_ST } from './stojak.js';
-import { CHWYT, DZIEL, HALF_T, KASETA, PASS_Y, XB } from './geometria.js';
-import { DZ_MARK, F_REF } from './bryly.js';
+import { CHWYT, DZIEL, HALF_T, KASETA, PASS_Y, WOZEK, XB } from './geometria.js';
+import { DZ_MARK, F_REF, WZ_RUCH } from './bryly.js';
 import { STACJE } from '../formowanie/stacje.js';
 import { WALC } from '../formowanie/walcownia.js';
 import { OZ_X1 } from '../formowanie/odzgorzanie.js';
 import { ARK_STRIDE, createBladeGeometry, createBladeMaterial, createBladeUniforms, createSheetGeometry, createSheetMaterial } from './arkuszTSL.js';
 import { POLE_CAP, POLE_RODZAJ, POLE_STRIDE, createFieldGeometry, createFieldMaterial } from './poleTSL.js';
+// (runda 9, etap „Zwijarka”) wstęga taśmy w skrętarce, kręgi, trzpienie, grupy ruchu i kanały pola zwijarek
+import { ZwijanieObraz } from './zwijanieObraz.js';
+import { STACJA_SZWU } from '../formowanie/stacje.js';
+import { ZWIJ } from './zwijanieGeom.js';
 
 /** Pojemność partii (ciała ≤ 96). */
 export const ARK_INST_CAP = 128;
@@ -46,6 +56,8 @@ function stripAt(line, x, adv, out) {
     if (SL[o + PL.s] + SL[o + PL.u] * adv <= x) { out[0] = SL[o + PL.T]; out[1] = SL[o + PL.x]; return; }
   }
 }
+/** (runda 9, poprawki) Największa jasność pasa pola (siła / `F_REF`): pas ≤ ok. 0,55 HDR — pod progiem poświaty. */
+const FIELD_MAX = 1.0;
 /** Pozycja „poza kadrem” grupy ruchu (kaseta wolna w puli). */
 const AWAY = 1e6;
 
@@ -62,6 +74,11 @@ export class DzielenieObraz {
     // rekordy stacji pasma (`LiniaObraz.ST.array`): ξ łuski wwalcowanej za F3 — arkusz dostaje ją w chwili rozdzielenia
     this.stations = stations;
     this.xr = new Float32Array(ARK_CAP);
+    // (poprawki) pas chwytu: środek wózka przy oddaniu arkusza (pole wygasa w miejscu po odjeździe wózka) i jego tor
+    this.bandX = new Float64Array(ARK_CAP);
+    this.bandK = new Int8Array(ARK_CAP).fill(-1);
+    // (runda 9, dopracowanie) mankiet pola chwytu: x środka, z0, z1, y0, y1 (ostatnie przy trzymaniu — po oddaniu wygasa tu)
+    this.bandBox = new Float64Array(ARK_CAP * 6);
     this.ageSeen = new Float64Array(ARK_CAP).fill(1e9);
     this.data = new Float32Array(ARK_INST_CAP * ARK_STRIDE);
     this.buf = new THREE.InstancedInterleavedBuffer(this.data, ARK_STRIDE);
@@ -98,14 +115,32 @@ export class DzielenieObraz {
     this.knifeLight = 0;
     // dwa ciała na listwie przechyłu (x tyłu, długość, F chwytu, F wyrzutu — po interpolacji ułamka kroku)
     this.slot = new Float64Array(8);
+    // (runda 9, dopracowanie) CHWYTAKI: korpus, słup, ramię, szczęka z licem pola (partia z modelu, 1 rysunek)
+    this.cData = new Float32Array(CHW_CAP * CHW_STRIDE);
+    this.cBuf = new THREE.InstancedInterleavedBuffer(this.cData, CHW_STRIDE);
+    const cg = createGripperGeometry();
+    const cm = createGripperMaterial(U, zl.LU, this.cBuf);
+    for (const k of Object.keys(cm.attrs)) cg.setAttribute(k, cm.attrs[k]);
+    this.cg = cg;
+    this.grippers = new THREE.Mesh(cg, cm.material);
+    this.grippers.name = 'Dzielenie_chwytaki';
+    this.grippers.frustumCulled = false;
+    root.add(this.grippers);
+    this.nc = 0;
+    this.cBox = new Float64Array(25);
+    // jasność lica pola szczęki wygładzona w obrazie (zamknięcie i otwarcie pola bez skoku)
+    this.jawGlow = new Float64Array(WOZEK.n);
+    // (runda 9, etap „Zwijarka”)
+    this.zw = new ZwijanieObraz({ root, U, LM, zl });
+    this._putField = (k, cx, cy, cz, hx, hy, hz, kind, F, prog, lx0, lp) => this._field(k, cx, cy, cz, hx, hy, hz, kind, F, prog, lx0, lp);
   }
 
-  setLayers(layer) { this.mesh.layers.set(layer); this.blade.layers.set(layer); this.field.layers.set(layer); }
+  setLayers(layer) { this.mesh.layers.set(layer); this.blade.layers.set(layer); this.field.layers.set(layer); this.grippers.layers.set(layer); this.zw.setLayers(layer); }
 
   /** Siatki zwykłe (rozgrzewka). */
   warmupMeshes() { return [this.blade]; }
   /** Siatki instancji (rozgrzewka z wariantem licznika ≥ 2). */
-  warmupInstanced() { return [this.mesh, this.field]; }
+  warmupInstanced() { return [this.mesh, this.field, this.grippers, ...this.zw.warmupInstanced()]; }
 
   /** Rekord instancji k (bez alokacji). */
   _put(k, x, y, z, len, hwB, hwF, ht, kind, T0, T1, T2, T3, eB, sB, eF, sF, pcF, pcK, xi, cu, xr, th, kB, kF) {
@@ -126,6 +161,55 @@ export class DzielenieObraz {
     d[o] = cx; d[o + 1] = cy; d[o + 2] = cz; d[o + 3] = kind;
     d[o + 4] = hx; d[o + 5] = hy; d[o + 6] = hz; d[o + 7] = F;
     d[o + 8] = prog; d[o + 9] = lx0; d[o + 10] = lp; d[o + 11] = 0;
+  }
+
+  /**
+   * (runda 9, dopracowanie) CHWYTAKI z modelu (ułamek kroku: x wózka z prędkością, ramię i szczęka ze stanu podkroku):
+   * korpus (żółć), słup (stal), ramię (żółć), szczęka (obudowa z licem pola — jasność z siły chwytu wygładzona w obrazie),
+   * pasy ostrzegawcze przy przodzie ramienia i na wierzchu korpusu. Bez alokacji (zapis wprost do bufora — bez liczb
+   * zmiennoprzecinkowych w argumentach wywołań).
+   */
+  fillGrippers(model, adv, dt) {
+    const Wm = model.view.woz;
+    const b = this.cBox;
+    const d = this.cData;
+    const S = CHW_STRIDE;
+    b[24] = adv;
+    const kg = 1 - Math.exp(-(dt > 0 ? dt : 0) / 0.15);
+    let q = 0;
+    for (let k = 0; k < WOZEK.n && q + 6 <= CHW_CAP; k++) {
+      const o = k * WZ_N;
+      gripperBoxes(Wm, k, b);
+      const st = Wm[o + WZ.st];
+      const ram = Wm[o + WZ.ram];
+      // lico pola: trzyma — siła chwytu (wygładzona w modelu), szczęka pod narożnikiem przed chwytem — czuwanie
+      const tgt = st === WZ_ST.NIESIE ? 0.14 + 0.6 * Math.min(1, Wm[o + WZ.F] / F_REF) : ram === WZ_RAM.GOTOWE || ram === WZ_RAM.PODNOSI ? 0.05 : 0;
+      this.jawGlow[k] += (tgt - this.jawGlow[k]) * kg;
+      // 4 bryły z prostopadłościanów modelu: korpus, słup, ramię, szczęka
+      for (let p = 0; p < 4; p++) {
+        const e = (q + p) * S;
+        const ib = p * 6;
+        d[e] = 0.5 * (b[ib] + b[ib + 1]); d[e + 1] = 0.5 * (b[ib + 2] + b[ib + 3]); d[e + 2] = 0.5 * (b[ib + 4] + b[ib + 5]);
+        d[e + 3] = p === 1 ? CHW_RODZAJ.STAL : p === 3 ? CHW_RODZAJ.SZCZEKA : CHW_RODZAJ.FARBA;
+        d[e + 4] = Math.max(0.05, 0.5 * (b[ib + 1] - b[ib])); d[e + 5] = Math.max(0.05, 0.5 * (b[ib + 3] - b[ib + 2])); d[e + 6] = Math.max(0.05, 0.5 * (b[ib + 5] - b[ib + 4]));
+        d[e + 7] = p === 3 ? Math.min(0.9, this.jawGlow[k]) : 0;
+        const C = p === 1 ? STEEL_M : p === 3 ? HOUSING_M : YELLOW_M;
+        d[e + 8] = C[0]; d[e + 9] = C[1]; d[e + 10] = C[2]; d[e + 11] = 0;
+      }
+      // pasy: przód ramienia (przed szczęką, na wierzchu) i wierzch korpusu
+      let e = (q + 4) * S;
+      d[e] = 0.5 * (b[12] + b[13]); d[e + 1] = b[15] + 0.3; d[e + 2] = b[17] - WOZEK.jaw.d - 5; d[e + 3] = CHW_RODZAJ.PASY;
+      d[e + 4] = WOZEK.arm.hx - 2; d[e + 5] = 0.3; d[e + 6] = 4.5; d[e + 7] = 0;
+      d[e + 8] = YELLOW_M[0]; d[e + 9] = YELLOW_M[1]; d[e + 10] = YELLOW_M[2]; d[e + 11] = 0;
+      e = (q + 5) * S;
+      d[e] = 0.5 * (b[0] + b[1]); d[e + 1] = b[3] + 0.3; d[e + 2] = WOZEK.z[k]; d[e + 3] = CHW_RODZAJ.PASY;
+      d[e + 4] = 0.5 * WOZEK.len - 2; d[e + 5] = 0.3; d[e + 6] = WOZEK.hw - 0.5; d[e + 7] = 0;
+      d[e + 8] = YELLOW_M[0]; d[e + 9] = YELLOW_M[1]; d[e + 10] = YELLOW_M[2]; d[e + 11] = 0;
+      q += 6;
+    }
+    this.nc = q;
+    this.cg.instanceCount = q;
+    if (q > 0) zbierzZakres(this.cBuf, 0, q * CHW_STRIDE);
   }
 
   /** ξ łuski wwalcowanej na taśmie za F3 teraz (stacje pasma między stacją odzgorzania a nożem); bez stacji — −1. */
@@ -151,6 +235,13 @@ export class DzielenieObraz {
   frame(model, line, alpha, dt, realDt = 1 / 60, lineFlash = 0) {
     this.fill(model, alpha, dt);
     this.uniforms(model, line, alpha, dt, realDt, lineFlash);
+    // (runda 9) zwijarki: po grupach ruchu i kanałach dzielenia (nadpisuje grupy 6–15 i kanały 48–63)
+    this.zw.frame(model, line, alpha, dt);
+    // program KRĘGI: pasmo rysuje się do szwu z wstęgą (x 3610), dalej wstęga skrętarki
+    if (this.LM && this.LM.gate) {
+      const front = line && line.view.ring[1] > 0 ? line.view.slices[line.sliceOffset(0)] : -1;
+      this.LM.gate.value.z = model.view.zr[0] === 1 && front > ZWIJ.x0 ? STACJA_SZWU : 0;
+    }
   }
 
   /** Bufory instancji (arkusze, pole ruchome) z modelu (ułamek kroku `alpha` — ruch ciał). Bez alokacji. */
@@ -159,6 +250,7 @@ export class DzielenieObraz {
     const B = V.bodies;
     const MVR = V.mov;
     const KS = V.kas;
+    const WZM = V.woz;
     const adv = alpha * dt;
     const tNow = model.time + adv;
     let k = 0;
@@ -170,10 +262,10 @@ export class DzielenieObraz {
     for (let i = 0; i < ARK_CAP && k < ARK_INST_CAP; i++) {
       const o = i * ARK_N;
       const st = B[o + ARK.st];
-      if (st === ARK_ST.WOLNY) { this.ageSeen[i] = 1e9; continue; }
+      if (st === ARK_ST.WOLNY) { this.ageSeen[i] = 1e9; this.bandK[i] = -1; continue; }
       // nowe ciało (wiek mniejszy niż w poprzedniej klatce): ξ resztki łuski z taśmy w chwili rozdzielenia (stała potem)
       const ag = B[o + ARK.age];
-      if (ag < this.ageSeen[i]) this.xr[i] = xrNow >= 0 ? xrNow : 0.8 * B[o + ARK.xi];
+      if (ag < this.ageSeen[i]) { this.xr[i] = xrNow >= 0 ? xrNow : 0.8 * B[o + ARK.xi]; this.bandK[i] = -1; }
       this.ageSeen[i] = ag;
       const cu = B[o + ARK.cu];
       const T0 = MS.T0 + (MC.T0 - MS.T0) * cu;
@@ -200,30 +292,48 @@ export class DzielenieObraz {
       this._put(k++, x, y, zh + hwM, B[o + ARK.len], 0.5 * B[o + ARK.wB], 0.5 * B[o + ARK.wF], 0.25 * (B[o + ARK.tB] + B[o + ARK.tF]), kk,
         (B[o + ARK.T0] - T0) / dT, (B[o + ARK.T1] - T0) / dT, (B[o + ARK.T2] - T0) / dT, (B[o + ARK.T3] - T0) / dT,
         eB, sB, eF, sF, (B[o + ARK.m0F] * PC_K) % WRAP, B[o + ARK.dens] * PC_K, B[o + ARK.xi], cu, this.xr[i], th, kB, kF);
-      // POLE pod krawędzią: wyrzut (obie listwy), chwyt i przechył (listwa przechyłu), pierwsza podziałka nad listwą
+      // (runda 9, poprawki) POLE: jasność z siły W PŁASZCZYŹNIE WIDOKU (x) wygładzonej w modelu (`ARK.Fp`, τ 0,18 s — bez
+      // pionowej składowej uniesienia), pod progiem poświaty (≤ `FIELD_MAX`); wyrzut — obie listwy po połowie siły; chwyt —
+      // pas od lica WÓZKA CHWYTU do chwyconej krawędzi (linie sił jadą z wózkiem)
       const dev = B[o + ARK.dev];
-      const onRail = st === ARK_ST.LOT || st === ARK_ST.PRZETOP;
-      if (onRail && (dev === URZ.WYRZUT || dev === URZ.LISTWA || (dev === URZ.GRZEBIEN && zh > CHWYT.rail.z0))) {
-        const len = B[o + ARK.len];
-        const F = B[o + ARK.F] / F_REF;
-        const kick = dev === URZ.WYRZUT;
-        if (ns < 2) { const q = ns * 4; S[q] = x; S[q + 1] = len; if (kick) S[q + 3] = F; else S[q + 2] = F; ns++; }
-        const yb = y - HALF_T;
-        const R = CHWYT.rail;
-        if (nf < POLE_CAP - 2) {
-          // pas chwytu: od lica listwy (z −104…−110, wierzch −1050) do krawędzi płyty (zawias z_h, spód y_b)
-          const z0 = Math.min(zh - 3, R.z0);
-          const z1 = Math.max(zh + 3, R.z1);
+      const Fv = Math.min(FIELD_MAX, (dev === URZ.WYRZUT ? B[o + ARK.F] : B[o + ARK.Fp]) / F_REF);
+      const len = B[o + ARK.len];
+      const yb = y - HALF_T;
+      const R = CHWYT.rail;
+      if ((st === ARK_ST.LOT || st === ARK_ST.PRZETOP) && dev === URZ.WYRZUT) {
+        if (ns < 2) { const q = ns * 4; S[q] = x; S[q + 1] = len; S[q + 3] = Fv; ns++; }
+        if (nf < POLE_CAP - 2 && Fv > 0.004) {
           const y0 = R.y0;
           const y1 = Math.max(yb + 3, R.y1 + 1);
-          this._field(nf++, x + 0.5 * len, 0.5 * (y0 + y1), 0.5 * (z0 + z1), 0.5 * len, 0.5 * (y1 - y0), 0.5 * (z1 - z0), kick ? POLE_RODZAJ.WYRZUT : POLE_RODZAJ.CHWYT, kick ? 0.5 * F : F, 0, R.x0, R.seg);
-          if (kick) {
-            // wyrzut: druga listwa (+z)
-            const K = CHWYT.kickRail;
-            const zz0 = Math.min(-zh - 3, K.z0);
-            const zz1 = Math.max(-zh + 3, K.z1);
-            this._field(nf++, x + 0.5 * len, 0.5 * (y0 + y1), 0.5 * (zz0 + zz1), 0.5 * len, 0.5 * (y1 - y0), 0.5 * (zz1 - zz0), POLE_RODZAJ.WYRZUT, 0.5 * F, 0, K.x0, K.seg);
+          for (let sd = -1; sd <= 1; sd += 2) {
+            const zz0 = sd < 0 ? Math.min(zh - 3, R.z0) : Math.min(-zh - 3, CHWYT.kickRail.z0);
+            const zz1 = sd < 0 ? Math.max(zh + 3, R.z1) : Math.max(-zh + 3, CHWYT.kickRail.z1);
+            this._field(nf++, x + 0.5 * len, 0.5 * (y0 + y1), 0.5 * (zz0 + zz1), 0.5 * len, 0.5 * (y1 - y0), 0.5 * (zz1 - zz0), POLE_RODZAJ.WYRZUT, 0.5 * Fv, 0, R.x0, R.seg);
           }
+        }
+      } else if ((dev === URZ.WOZEK || (this.bandK[i] >= 0 && Fv > 0.004)) && nf < POLE_CAP) {
+        const kw = dev === URZ.WOZEK ? B[o + ARK.wz] : this.bandK[i];
+        if (kw >= 0) {
+          const ow = kw * WZ_N;
+          // wózek trzyma: pas jedzie z nim; po oddaniu arkusza pole wygasa (siła wygładzona) w miejscu oddania
+          // (runda 9, dopracowanie) MANKIET POLA wokół chwyconego narożnika: od lica szczęki (pod narożnikiem, na zewnątrz
+          // krawędzi) przez krawędź na pas wierzchu arkusza (z góry — jasny pas nad krawędzią, linie sił co 10 j.); po
+          // przechyle płyty pas wierzchu skraca się ku zawiasowi; po oddaniu wygasa w miejscu oddania
+          const BX = this.bandBox;
+          const q6 = i * 6;
+          if (dev === URZ.WOZEK) {
+            const xc = WZM[ow + WZ.x] + WZM[ow + WZ.v] * adv;
+            const zf = WZM[ow + WZ.zf];
+            const yj = WZM[ow + WZ.yj];
+            const c = Math.cos(th);
+            BX[q6] = xc; BX[q6 + 1] = zf - 1; BX[q6 + 2] = Math.max(zh + 14 * c, zf + 4);
+            BX[q6 + 3] = yj - 1; BX[q6 + 4] = Math.max(yb + 2 * HALF_T + 3 + 12 * Math.sin(th), yj + 4); BX[q6 + 5] = 0;
+            this.bandX[i] = xc; this.bandK[i] = kw;
+          }
+          const hx = WOZEK.jaw.hx + 10;
+          const xc = BX[q6];
+          // chwyt: siła hamowania (wygładzona w modelu)
+          this._field(nf++, xc, 0.5 * (BX[q6 + 3] + BX[q6 + 4]), 0.5 * (BX[q6 + 1] + BX[q6 + 2]), hx, 0.5 * (BX[q6 + 4] - BX[q6 + 3]), 0.5 * (BX[q6 + 2] - BX[q6 + 1]), POLE_RODZAJ.CHWYT, Fv, 0, xc - hx, 10);
         }
       }
     }
@@ -239,6 +349,10 @@ export class DzielenieObraz {
       this._field(nf++, 0.5 * (KASETA.x0 + KASETA.x1) + dx, 0.5 * (KASETA.y0 + KASETA.y1) + 4, 0.5 * (KASETA.z0 + KASETA.z1) + dz,
         0.5 * (KASETA.x1 - KASETA.x0) + 4, 0.5 * (KASETA.y1 - KASETA.y0) + 6, 0.5 * (KASETA.z1 - KASETA.z0) + 4, POLE_RODZAJ.POKRYWA, closing ? 0.8 : 0.32, lid, 0, 1);
     }
+    // (runda 9) kaptury pola kręgów na saniach
+    nf = this.zw.fields(model, alpha, dt, nf, POLE_CAP, this._putField);
+    // (runda 9, dopracowanie) chwytaki
+    this.fillGrippers(model, adv, dt);
     this.n = k;
     this.g.instanceCount = k;
     if (k > 0) zbierzZakres(this.buf, 0, k * ARK_STRIDE);
@@ -335,11 +449,14 @@ export class DzielenieObraz {
     const RA = OU.ruch.array;
     let gate = 0.08;
     for (let c = 0; c < DZ_MARK.ruchN; c++) {
+      // (runda 9, dopracowanie) wózki chwytu rysuje partia chwytaków (`chwytakTSL.js`) — grupy 16…19 wolne
+      if (c >= WZ_RUCH && c < WZ_RUCH + WOZEK.n) { RA[c].set(AWAY, 0, 0, 0); continue; }
       if (c >= KAS_CAP) { RA[c].set(AWAY, 0, 0, 0); continue; }
       const o = c * KAS_N;
       const st = KS[o + KAS.st];
       if (st === KAS_ST.WOLNA) { RA[c].set(AWAY, 0, 0, 0); continue; }
-      if (st === KAS_ST.WYJAZD) gate = 1;
+      // (poprawki, wada mała: lampa bramy pod progiem szerokiej poświaty)
+      if (st === KAS_ST.WYJAZD) gate = 0.55;
       RA[c].set(KS[o + KAS.dx] + KS[o + KAS.vx] * adv, 0, KS[o + KAS.dz] + KS[o + KAS.vz] * adv, Math.min(1.1, KS[o + KAS.field]));
     }
 

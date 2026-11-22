@@ -18,6 +18,13 @@ import { KOMORA, filletPath, funnelRadiusAt, pathSample } from '../wytop/geometr
 
 const DEG = Math.PI / 180;
 
+/**
+ * (runda 9, poprawki) WYDŁUŻENIE HALI w +x [j.] — strefa za nożem (chwyt arkuszy, grzebień, kasety, ściana czołowa,
+ * przetop): arkusz po cięciu leci swobodnie ≥ 0,45 s, a wózek chwytu hamuje go łagodnie (SPEC § 11.3: hala wolno
+ * wydłużyć w +x; przy 32:9 piec bez zmian, przy 16:9 −6 %). Zwijarki zostają na miejscu (x 4620).
+ */
+export const HALA_EXT = 300;
+
 /** Poziomy i pokład hali. `deck` — prostokąt płyt hali [x, z], `thick` — grubość płyt, `plate` — siatka szwów płyt. */
 export const HALA = Object.freeze({
   planeY: KOMORA.deckY,
@@ -25,7 +32,7 @@ export const HALA = Object.freeze({
   passY: -1060,
   // (etap „Kropla”: pokład wydłużony o `LINIA_DX` w +x — linia przesunięta razem z błoną poza obrys naczynia;
   // runda 8, „Dzielenie”: pokład do x 4760 — nóż, rynna, gniazda A / B, odbiór i ściana czołowa z bramami WYJAZD)
-  deck: Object.freeze({ x0: -1500, x1: 4760, z0: -1250, z1: 1150, thick: 40, plate: 200 })
+  deck: Object.freeze({ x0: -1500, x1: 4760 + HALA_EXT, z0: -1250, z1: 1150, thick: 40, plate: 200 })
 });
 
 /**
@@ -349,7 +356,10 @@ export function chamberInnerRadiusAt(y) {
 export const WIDOKI = Object.freeze({
   // (etap „Kropla”: kadr gry od kołnierza naczynia; runda 8: do ściany czołowej hali z bramami WYJAZD — x1 3000 → 4040;
   // przy 32:9 kadr ogranicza wysokość, więc piec się nie zmienia, przy 16:9 maleje o 22 % — PROJEKT-dzielenie § 2.4)
-  top1: Object.freeze([-680, -1135, 4040, 935]),
+  // (runda 9, poprawki: hala dłuższa o `HALA_EXT` — kadr do ściany czołowej, x1 4040 → 4340; przy 32:9 piec bez zmian)
+  top1: Object.freeze([-680, -1135, 4040 + HALA_EXT, 935]),
+  /** kadr widoku 1 rundy 8–9 przed wydłużeniem hali (pary kontrolne) */
+  top1R9: Object.freeze([-680, -1135, 4040, 935]),
   /** kadr widoku 1 sprzed rundy 8 (pary kontrolne) */
   top1R7: Object.freeze([-680, -1135, 3000, 935]),
   /** dawny kadr widoku 1 (pary kontrolne wnętrza komory) */
@@ -365,7 +375,7 @@ export const WIDOKI = Object.freeze({
   // zgorzelinę przy chwycie; dawny kadr niski zasłaniały stojaki)
   w9: Object.freeze({ at: Object.freeze([2200 + DX, -1060, 0]), az: 1.3, el: 0.95, dist: 1180 }),
   // (runda 8: hala do x 4760 — środek i odległość, żeby z boku zmieściła się cała linia z dzieleniem)
-  w0: Object.freeze({ at: Object.freeze([1630, -520, 0]), az: -Math.PI / 2, el: 0.12, dist: 6300 }),
+  w0: Object.freeze({ at: Object.freeze([1630 + HALA_EXT / 2, -520, 0]), az: -Math.PI / 2, el: 0.12, dist: 6300 + HALA_EXT }),
   /** z ukosa z dołu (z pokładu hali w górę na naczynie) i z góry */
   dol: Object.freeze({ at: Object.freeze([500, -560, 0]), az: -0.55, el: -0.3, dist: 2400 }),
   gora: Object.freeze({ at: Object.freeze([1000, -600, 0]), az: -0.9, el: 0.75, dist: 4000 }),

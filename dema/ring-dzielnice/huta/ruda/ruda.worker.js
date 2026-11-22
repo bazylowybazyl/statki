@@ -21,7 +21,30 @@
 //
 // Krok na żywo: co 1/60 s czasu ściany `station.step(tempo / 60)` (tempo ≥ 1) albo co (1/60) / tempo s krok 1/60 s
 // (zwolnienie) — rekord ziarna niesie pozycję z początku i z końca TEGO kroku, obraz interpoluje między nimi.
+//
+// TRYB KROKÓW NA ZAMÓWIENIE (kompleks huty, `huta/kompleks/`): `init` z `run: true` i `station` (opcje stanowiska:
+// `tail` — przedłużenie taśmy, `outlet`, `autoFurnace`, `fast`, `beltCells`, `beltTrueHeight`) — worker nie kroczy sam. Strona wysyła
+//   { type: 'run', gen, to, cmds: [krok, rodzaj, wartość, …], snap: 0 | 1 | 2 }
+// — stanowisko kroczy po 1/60 s do kroku `to`; rozkazy (`RUN_CMD`: zamówienie wsadu [t], zator, tryb szybki)
+// wchodzą PRZED krokiem o swoim numerze; po każdym kroku koniec taśmy oddaje ziarna (`drainOutlet`). Odpowiedź
+//   { type: 'arrived', gen, from, to, counts: Int32Array (ziarna na krok), traits: Uint8Array (cechy po kolei), cn }
+// (`cn` — liczniki stanowiska po kroku `to`, układ `RUN_CN`). Migawki obrazu: snap 0 — żadnej, 1 — po ostatnim kroku,
+// 2 — po każdym (`snap` niesie numer kroku `step`). Ten sam przebieg w workerze i na wątku strony (rozkazy z numerem
+// kroku, krok stały) — powtarzalność z ziarna.
 import { COUNTER, STATE, createOreStation } from './stanowisko.js';
+import { createStationGeometry } from './geometria.js';
+
+/** Rodzaje rozkazów trybu `run`. */
+export const RUN_CMD = Object.freeze({ ORDER: 0, HOLD: 1, FAST: 2 });
+/** Układ liczników w odpowiedzi `arrived` (ziarna; `want` — zamówione niewypuszczone, `dry` — zasuwy suche [s]). */
+export const RUN_CN = Object.freeze({
+  loaded: 0, hold: 1, suction: 2, pipe: 3, air: 4, bunker: 5, belt: 6, furnace: 7, taken: 8, live: 9, want: 10,
+  jam: 11, dry: 12, ship: 13, time: 14, fast: 15,
+  /** bilans ziaren stanowiska z jego pul (`balance()`: weszło − (jest + wydane)) — ma być 0 */
+  bal: 16, trips: 17,
+  /** wydane przed pierwszym krokiem (rozbieg stanowiska: krater po jednym wsadzie trafił do dawnej galerii) */
+  taken0: 18, size: 19
+});
 
 /**
  * Układ nagłówka migawki (indeksy Float64): stan 0…31 (STATE), liczniki 32…47 (COUNTER), dodatki od 48.
@@ -91,6 +114,16 @@ export function createRudaHost(post) {
   const pool = [];
   const waiters = [];
   const scratch = new Float32Array(256 * 5);
+  // tryb kroków na zamówienie (kompleks)
+  let runMode = false;
+  let stepNo = 0;
+  let taken0 = 0;
+  const runQ = [];
+  const arrTr = new Uint8Array(1 << 16);
+  let arrN = 0;
+  let arrFrom = 0;
+  const arrCounts = [];
+  const SHIP_CODE = { away: 0, approach: 1, dock: 2, depart: 3 };
 
   function emit(stepSim, stepMs) {
     const buf = pool.pop();
@@ -105,7 +138,59 @@ export function createRudaHost(post) {
     x[SNAP.stepSim] = stepSim; x[SNAP.stepMs] = stepMs; x[SNAP.snapMs] = now() - t0;
     x[SNAP.seq] = seq++; x[SNAP.gen] = gen; x[SNAP.speed] = speed;
     x[SNAP.bodiesPeak] = st.bodies.bunker.peak;
-    post({ type: 'snap', gen, buf }, [buf]);
+    post({ type: 'snap', gen, buf, step: stepNo }, [buf]);
+  }
+
+  /** Liczniki stanowiska dla odpowiedzi `arrived` (układ RUN_CN). */
+  function runCounters() {
+    const c = st.counters();
+    const o = new Float64Array(RUN_CN.size);
+    o[RUN_CN.loaded] = c.loaded; o[RUN_CN.hold] = c.hold; o[RUN_CN.suction] = c.suction; o[RUN_CN.pipe] = c.pipe;
+    o[RUN_CN.air] = c.air; o[RUN_CN.bunker] = c.bunker; o[RUN_CN.belt] = c.belt; o[RUN_CN.furnace] = c.furnace;
+    o[RUN_CN.taken] = c.taken; o[RUN_CN.live] = c.live; o[RUN_CN.want] = st.want; o[RUN_CN.jam] = st.hold ? 1 : 0;
+    o[RUN_CN.dry] = st.gatesDry; o[RUN_CN.ship] = SHIP_CODE[st.shipState]; o[RUN_CN.time] = st.time; o[RUN_CN.fast] = st.fast ? 1 : 0;
+    o[RUN_CN.bal] = st.balance(); o[RUN_CN.trips] = st.state().ship.trips; o[RUN_CN.taken0] = taken0;
+    return o;
+  }
+  /** Kroki na zamówienie: kolejka wiadomości `run` po kolei; czeka tylko na bufor migawki (zwrot ze strony). */
+  function pumpRuns() {
+    while (runQ.length) {
+      const m = runQ[0];
+      if ((m.gen | 0) !== gen || !st) { runQ.shift(); continue; }
+      if (m.snapNow) {
+        if (pool.length === 0) { waiters.push(pumpRuns); return; }
+        emit(0, 0);
+        runQ.shift();
+        continue;
+      }
+      if (m.from === undefined) { m.from = stepNo + 1; arrN = 0; arrCounts.length = 0; arrFrom = m.from; }
+      while (stepNo < m.to) {
+        const s = stepNo + 1;
+        const wantSnap = m.snap === 2 || (m.snap === 1 && s === m.to);
+        if (wantSnap && pool.length === 0) { waiters.push(pumpRuns); return; }
+        const cmds = m.cmds;
+        if (cmds) {
+          for (let i = 0; i + 2 < cmds.length; i += 3) {
+            if (cmds[i] !== s) continue;
+            const kind = cmds[i + 1];
+            const v = cmds[i + 2];
+            if (kind === RUN_CMD.ORDER) st.order(v);
+            else if (kind === RUN_CMD.HOLD) st.setHold(v > 0);
+            else if (kind === RUN_CMD.FAST) st.setFast(v > 0);
+          }
+        }
+        const t0 = now();
+        st.step(1 / 60);
+        const ms = now() - t0;
+        const k = st.drainOutlet(arrTr, arrTr.length - arrN, arrN);
+        arrN += k;
+        arrCounts.push(k);
+        stepNo = s;
+        if (wantSnap) emit(1 / 60, ms); else st.drainEvents(scratch);
+      }
+      runQ.shift();
+      post({ type: 'arrived', gen, from: arrFrom, to: m.to, counts: Int32Array.from(arrCounts), traits: arrTr.slice(0, arrN), cn: runCounters() });
+    }
   }
 
   function stepOnce(simDt) {
@@ -137,7 +222,16 @@ export function createRudaHost(post) {
   function init(m) {
     if (timer !== null) { clearTimeout(timer); timer = null; }
     const t0 = now();
-    st = createOreStation({ ore: m.ore | 0, seed: m.seed === undefined ? 7 : m.seed });
+    // (kompleks) opcje stanowiska: przedłużenie taśmy, wylot, sterowniki, tryb szybki — bez nich stanowisko dema rudy
+    const so = m.station || null;
+    st = so
+      ? createOreStation({
+        ore: m.ore | 0, seed: m.seed === undefined ? 7 : m.seed,
+        geometry: so.tail ? createStationGeometry({ tail: so.tail }) : undefined,
+        outlet: !!so.outlet, autoFurnace: so.autoFurnace, autoShips: so.autoShips, fast: !!so.fast, tune: so.tune || undefined,
+        beltCells: so.beltCells, beltTrueHeight: !!so.beltTrueHeight
+      })
+      : createOreStation({ ore: m.ore | 0, seed: m.seed === undefined ? 7 : m.seed });
     if (m.sun) st.setSun(m.sun[0], m.sun[1], m.sun[2]);
     if (!layout) {
       layout = snapLayout(st.createSnapshot());
@@ -146,7 +240,11 @@ export function createRudaHost(post) {
     gen = m.gen | 0;
     seq = 0;
     speed = m.speed === undefined ? 1 : +m.speed;
-    live = !!m.live;
+    runMode = !!m.run;
+    stepNo = 0;
+    taken0 = st.counters().taken;
+    runQ.length = 0;
+    live = runMode ? false : !!m.live;
     busy = false;
     post({ type: 'ready', gen, layout, ore: st.ore.index, initMs: now() - t0 });
     waitBuffer().then(() => { if ((m.gen | 0) === gen) { emit(0, 0); nextDue = now(); schedule(); } });
@@ -188,8 +286,11 @@ export function createRudaHost(post) {
   function handle(m) {
     switch (m.type) {
       case 'init': init(m); break;
+      case 'run': runQ.push(m); if (runQ.length === 1) pumpRuns(); break;
+      // (kompleks) migawka bieżącego stanu bez kroku — po kolejce `run` (obraz po krokach bez migawek, zrzuty)
+      case 'snapnow': runQ.push({ type: 'run', gen: m.gen, to: -1, snapNow: true }); if (runQ.length === 1) pumpRuns(); break;
       case 'speed': speed = +m.value || 0; nextDue = now(); break;
-      case 'live': live = !!m.on; nextDue = now(); schedule(); break;
+      case 'live': if (!runMode) { live = !!m.on; nextDue = now(); schedule(); } break;
       case 'advance': advance(m); break;
       case 'recycle':
         if (m.buf && m.buf.byteLength === (layout ? layout.bytes : -1)) pool.push(m.buf);

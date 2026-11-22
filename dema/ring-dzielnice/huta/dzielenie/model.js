@@ -27,9 +27,18 @@ import { UNITS_PER_TON } from '../wytop/komora.js';
 import { KAW, KAW_N, LIN_LICZNIK, LIN_STAN, METAL_FIZ, PASMO, PL, SLICE_CAP, SLICE_STRIDE, VOL_TON, VOL_UNIT } from '../formowanie/linia.js';
 import { LINIA } from '../formowanie/geometria.js';
 import { WALC } from '../formowanie/walcownia.js';
-import { CHWYT, DZIEL, HALF_T, KASETA, PASS_Y, PRZETOP, STOJAK, U_HOME, XB, camGp, camGpp, camX } from './geometria.js';
+import { CHWYT, DZIEL, HALF_T, KASETA, PASS_Y, PRZETOP, STOJAK, U_HOME, WOZEK, XB, camGp, camGpp, camX } from './geometria.js';
+// (runda 9, poprawki) WÓZKI CHWYTU — urządzenie z masą, które dogania arkusz, hamuje z nim, oddaje i wraca
+import { WZ, WZ_N, WZ_RAM, WZ_ST, WZ_TAU_F, createCarriages } from './chwytak.js';
+/** (runda 9, dopracowanie) Szerokość nominalna taśmy [j.] — krawędź −z, do której ramię wysuwa się przed cięciem. */
+const DZIEL_W = 200;
+/** (runda 9, dopracowanie) Od tej części pierwszej podziałki arkusz może wejść do kolejki grzebienia w ruchu. */
+const ENTER_U = 0.5;
 import { marchCam, motionLift, motionX, planFlight, plateCom } from './lot.js';
 import { KAS, KAS_CAP, KAS_LIST, KAS_N, KAS_ST, createRack } from './stojak.js';
+// (runda 9, etap „Zwijarka”) program KRĘGI: skrętarka, dwie zwijarki na zmianę, kręgi, wózki, sanie odbioru
+import { createCoiler } from './zwijanie.js';
+import { COIL_LEN, S_END, S_TAN } from './zwijanieGeom.js';
 
 const UT = UNITS_PER_TON;
 const MASK = SLICE_CAP - 1;
@@ -52,6 +61,8 @@ const HALF_PI = Math.PI / 2;
 /** Najmniejszy postęp pierwszej podziałki poprzedniego arkusza w chwili przechyłu następnego (plan projektu przy 1,4 Q:
  *  0,85 podziałki i prześwit płyt 8,8 j.; w rytmie ≈ 1). Mniej — wejście zajęte, arkusz do przetopu (przepełnienie). */
 const ENTRY_U = 0.85;
+/** (runda 9, poprawki) Najmniejsza przewidywana szczelina arkusz–czoło pasma w chwili uniesienia o 10 j. [j.]. */
+const GAP_CATCH = 34;
 /** Stała czasowa wygładzenia prędkości taśmy dla sprzężenia grzebienia [s]. */
 const VS_TAU = 0.06;
 
@@ -69,9 +80,12 @@ export const ARK = Object.freeze({
   // przyspieszenie ŚRODKA MASY (x, y, z)
   ax: 36, ay: 37, az: 38, age: 39,
   // stan marszu (`MARSZ`), przyspieszenie tyłu w x i zawiasu w z (ciągłość planów grzebienia), α, przemiatanie brzegów
-  mst: 40, ax0: 41, az0: 42, al: 43, swB: 44, swF: 45
+  mst: 40, ax0: 41, az0: 42, al: 43, swB: 44, swF: 45,
+  // (runda 9, poprawki) wózek chwytu niosący ciało (−1 — żaden), siła pola WÓZKA na ciele W PŁASZCZYŹNIE WIDOKU (x — bez
+  // pionowej składowej uniesienia i przechyłu) wygładzona τ `WZ_TAU_F` [t·j./s²] — jasność pasa pola bez skoków
+  wz: 46, Fp: 47
 });
-export const ARK_N = 46;
+export const ARK_N = 48;
 export const ARK_CAP = 96;
 /** Stany ciała (konto masy). */
 export const ARK_ST = Object.freeze({ WOLNY: 0, LOT: 1, GRZEBIEN: 2, KASETA: 3, ODBIOR: 4, WYJAZD: 5, PRZETOP: 6 });
@@ -82,16 +96,19 @@ export const RODZAJ_NAMES = Object.freeze(['dobry', 'czoło', 'ogon', 'zły', 'p
 /** Przyczyna (bity `cause`): wymiary — tylko zapis (runda 9, SPEC § 12.1 F), metal mieszany — odrzut. */
 export const PRZYCZYNA = Object.freeze({ dlugosc: 1, szerokosc: 2, grubosc: 4, metal: 8 });
 /** Urządzenie działające na ciele (`ARK.dev`). */
-export const URZ = Object.freeze({ BRAK: 0, WYRZUT: 1, LISTWA: 2, GRZEBIEN: 3, KASETA: 4 });
+export const URZ = Object.freeze({ BRAK: 0, WYRZUT: 1, LISTWA: 2, GRZEBIEN: 3, KASETA: 4, WOZEK: 5 });
 /** Stan marszu (`ARK.mst`): czeka na wejściu, pierwsza podziałka (sprzęgnięta), w kolejce grzebienia. */
 export const MARSZ = Object.freeze({ CZEKA: 0, PODZIALKA: 1, KOLEJKA: 2 });
 
 /** Rekord ruchu ciała (`view.mov`, krok `MV_N`): plan lotu (9 liczb `planFlight`), plan pięciomianowy (7), pęd środka masy. */
 export const MV = Object.freeze({
   x0: 0, v0: 1, t0: 2, z0: 3, F: 4, mM0: 13, C: 14, tp0: 21, zt: 22, px: 23, py: 24, pz: 25, grab: 26, hw: 27,
-  ly: 28, lvy: 29, lay: 30, vzc: 31, pend: 32, tt0: 33
+  ly: 28, lvy: 29, lay: 30, vzc: 31, pend: 32, tt0: 33,
+  // (runda 9, poprawki) chwila CHWYTU wózkiem [s od rozdzielenia] — zwykle początek hamowania (F[2]); przy chwycie
+  // wcześniejszym (czoło pasma podchodzi) wózek trzyma arkusz od tej chwili, unosi go, a hamuje dopiero od F[2]
+  tc: 34
 });
-export const MV_N = 34;
+export const MV_N = 35;
 
 /** Nóż (`view.noz`). */
 export const NOZ = Object.freeze({
@@ -117,7 +134,9 @@ export const PROGRAM = Object.freeze({ ARKUSZE: 0, KREGI: 1 });
 export const LICZ = Object.freeze({
   wejscie: 0, lot: 1, grzebien: 2, kasety: 3, odbior: 4, wyjazd: 5, odebrane: 6, szczelina: 7, rynna: 8, przetopLot: 9,
   przetop: 10, zwoj: 11, kregi: 12, odebraneKregi: 13, kieszen: 14,
-  dobre: 15, kaset: 16, czolo: 17, ogon: 18, zle: 19, przepelnienie: 20, ciecia: 21, przelot: 22, iskry: 23, poTolerancji: 24
+  dobre: 15, kaset: 16, czolo: 17, ogon: 18, zle: 19, przepelnienie: 20, ciecia: 21, przelot: 22, iskry: 23, poTolerancji: 24,
+  // (runda 9, poprawki) dobre arkusze bez wolnego wózka chwytu (do przetopu jak przepełnienie)
+  bezWozka: 25, chwytWczesniej: 26
 });
 export const LICZ_N = 28;
 /** Konta pędu [t·j./s] (`view.ped`): wniesiony przy cięciach, konstrukcja (reakcje urządzeń), wyniesiony (za halą). */
@@ -168,7 +187,15 @@ export function sweepTime(v) {
  * do `odbierz()` — testy blokady i przepełnienia), `chwyt` — false: listwa nie łapie (A/B, awaria — wszystko do przetopu).
  * Łączy się z linią przez `createFormingLine({ divider })`.
  */
-export function createDivider({ seed = 17, odbior = 'auto', chwyt = true } = {}) {
+/**
+ * (runda 9, etap „Zwijarka”) TRASA najstarszego pasma (`view.zr`): [0] trasa (0 — płaska: arkusze, 1 — skrętarka do zwijarek),
+ * [1] zwijarka, do której idzie czoło, [2] droga noża M cięcia końca kręgu, [3] jeden obieg krzywki uzbrojony, [4] zwijarka
+ * zwijająca pasmo linii, [5] przełączeń programu, [6] cięć końca kręgu, [7] wymuszonych powrotów do arkuszy (żadna zwijarka
+ * nie zdąży), [8] M ostatniego cięcia.
+ */
+export const ZR = Object.freeze({ route: 0, target: 1, Mnext: 2, armed: 3, winder: 4, switches: 5, coilCuts: 6, fallback: 7, Mcut: 8 });
+
+export function createDivider({ seed = 17, odbior = 'auto', chwyt = true, chwytKregu = true } = {}) {
   const B = new Float64Array(ARK_CAP * ARK_N);
   const MVR = new Float64Array(ARK_CAP * MV_N);
   const FV = [];
@@ -203,6 +230,14 @@ export function createDivider({ seed = 17, odbior = 'auto', chwyt = true } = {})
   NZ[NOZ.dir] = 1;
   NZ[NOZ.prevCutT] = -1;
   NZ[NOZ.tCut] = -1;
+  // (runda 9, etap „Zwijarka”) trasa pasma i zwijarki
+  const ZRA = new Float64Array(10);
+  ZRA[ZR.target] = -1; ZRA[ZR.winder] = -1;
+  const coiler = createCoiler({ acc: { L, PD, LICZ, PED }, chwyt: chwytKregu });
+  // (runda 9, poprawki) wózki chwytu; FP — plan lotu przewidywany dla najbliższego cięcia (rozpęd wózka przed cięciem)
+  const WC = createCarriages();
+  const FP = new Float64Array(9);
+  const CM = new Float64Array(2);
 
   // --- pomocnicze (bez alokacji) -----------------------------------------------------------------------------------
   function freeBody() {
@@ -338,7 +373,7 @@ export function createDivider({ seed = 17, odbior = 'auto', chwyt = true } = {})
     for (let i = 0; i < ARK_CAP; i++) {
       const o = i * ARK_N;
       if (B[o + ARK.st] !== ARK_ST.LOT || MVR[i * MV_N + MV.grab] === 0 || B[o + ARK.mst] !== MARSZ.CZEKA) continue;
-      if (B[o + ARK.tS] > FV[i][2] + CHWYT.rise.t + 1e-9) return true;
+      if (B[o + ARK.tS] > MVR[i * MV_N + MV.tc] + CHWYT.rise.t + 1e-9) return true;
     }
     return false;
   }
@@ -356,17 +391,21 @@ export function createDivider({ seed = 17, odbior = 'auto', chwyt = true } = {})
   }
 
   /** Nowe ciało z rekordu kawałka (`OUT`) — klasyfikacja, chwyt albo przetop, plan lotu, konta, pęd wniesiony. */
+  /** Metal szczeliny cięcia → kolejka do rynny pod nożem (konto `szczelina`). */
+  function kerfIn(kerf) {
+    if (kerf <= 0) return;
+    L[LICZ.szczelina] += kerf;
+    if (KR_[1] < 32) {
+      const j = ((KR_[0] + KR_[1]) & 31) * 2;
+      KQ[j] = TT[0]; KQ[j + 1] = kerf; KR_[1]++;
+    } else { L[LICZ.szczelina] -= kerf; L[LICZ.przetop] += kerf; }
+  }
+
   function spawnBody(vStrip, swTail = 0) {
     const units = OUT[KAW.units];
     const kerf = OUT[KAW.kerf];
     L[LICZ.wejscie] += units + kerf;
-    if (kerf > 0) {
-      L[LICZ.szczelina] += kerf;
-      if (KR_[1] < 32) {
-        const j = ((KR_[0] + KR_[1]) & 31) * 2;
-        KQ[j] = TT[0]; KQ[j + 1] = kerf; KR_[1]++;
-      } else { L[LICZ.szczelina] -= kerf; L[LICZ.przetop] += kerf; }
-    }
+    kerfIn(kerf);
     if (units <= 0) return -1;
     const i = freeBody();
     if (i < 0) {
@@ -384,11 +423,22 @@ export function createDivider({ seed = 17, odbior = 'auto', chwyt = true } = {})
     // jest zapisem (`cause`, licznik), arkusz idzie do kasety
     let kind = cause < 0 ? -cause - 1 : (cause & PRZYCZYNA.metal) ? RODZAJ.ZLY : RODZAJ.DOBRY;
     let grab = 0;
+    let wz = -1;
+    const seqCut = NZ[NOZ.cuts] + 1;
     if (kind === RODZAJ.DOBRY) {
       if (cause > 0) L[LICZ.poTolerancji]++;
-      if (CFG[1] > 0 && CFG[2] === PROGRAM.ARKUSZE && !entryBlocked() && rack.canGrab(pendingGrab())) grab = 1;
-      else kind = RODZAJ.PRZEPELNIENIE;
+      if (CFG[1] > 0 && CFG[2] === PROGRAM.ARKUSZE && !entryBlocked() && rack.canGrab(pendingGrab())) {
+        // (runda 9, poprawki) chwyt tylko wózkiem, który już jedzie na to cięcie — plan od bieżącego stanu do dokładnego celu
+        // (wózek dochodzi do arkusza z jego prędkością po najkrótszym locie `tLot` i jedzie obok do chwytu)
+        planFlight(OUT[KAW.xB], vStrip, true, FV[i]);
+        WC.IN[0] = TT[0]; WC.IN[1] = CHWYT.kick.t + CHWYT.tLot; WC.IN[2] = OUT[KAW.xB] + FV[i][1] + FV[i][0] * CHWYT.tLot + WOZEK.off; WC.IN[3] = FV[i][0];
+        wz = WC.bind(seqCut, i);
+        if (wz >= 0) grab = 1;
+        else L[LICZ.bezWozka]++;
+      }
+      if (!grab) kind = RODZAJ.PRZEPELNIENIE;
     }
+    if (!grab) { WC.IN[0] = TT[0]; WC.bind(seqCut, -1); }
     B[o + ARK.kind] = kind;
     B[o + ARK.cause] = cause > 0 ? cause : 0;
     B[o + ARK.units] = units;
@@ -413,6 +463,8 @@ export function createDivider({ seed = 17, odbior = 'auto', chwyt = true } = {})
     MVR[m + MV.tp0] = -1;
     MVR[m + MV.tt0] = -1;
     planFlight(OUT[KAW.xB], vStrip, grab > 0, FV[i]);
+    MVR[m + MV.tc] = FV[i][2];
+    B[o + ARK.wz] = wz;
     for (let q = 0; q < 4; q++) B[o + ARK.T0 + q] = OUT[KAW.T0 + q];
     B[o + ARK.xi] = OUT[KAW.xi];
     B[o + ARK.cu] = cu;
@@ -454,6 +506,23 @@ export function createDivider({ seed = 17, odbior = 'auto', chwyt = true } = {})
     }
   }
 
+  /**
+   * (runda 9, poprawki) Ciało i niesiony wózek chwytu: od chwytu wózek jedzie z ciałem (środek = tył + `off`, ta sama
+   * prędkość i przyspieszenie — siła napędu wózka hamuje arkusz); w spoczynku w x oddaje ciało grzebieniowi i wraca.
+   * Wołane po ruchu ciała w podkroku (MX — faza ruchu w x).
+   */
+  function carry(i, o) {
+    const t = B[o + ARK.tS];
+    const time = TT[0];
+    const k = B[o + ARK.wz];
+    if (k < 0 || t < MVR[i * MV_N + MV.tc]) return;
+    WC.W[k * WZ_N + WZ.st] = WZ_ST.NIESIE;
+    const mt = B[o + ARK.units] / UT;
+    WC.IN[0] = time; WC.IN[1] = B[o + ARK.ax0]; WC.IN[2] = B[o + ARK.x]; WC.IN[3] = B[o + ARK.vx]; WC.IN[4] = mt * Math.abs(B[o + ARK.ax0]);
+    WC.carry(k);
+    if (MX[3] === 3) { WC.release(k); B[o + ARK.wz] = -1; }
+  }
+
   // --- krok ----------------------------------------------------------------------------------------------------------
   function step(h) {
     if (!line) return;
@@ -468,6 +537,20 @@ export function createDivider({ seed = 17, odbior = 'auto', chwyt = true } = {})
       const d = LS[LIN_STAN.overrun] - TT[1];
       TT[1] = LS[LIN_STAN.overrun];
       L[LICZ.wejscie] += d; L[LICZ.przetop] += d; L[LICZ.przelot] += d;
+    }
+    // (runda 9, etap „Zwijarka”) NAWIJANIE przed nożem: czoło trasą zwijarek dochodzi do stycznej → chwyt na trzpieniu,
+    // część pasma za styczną przechodzi do kręgu (`line.windAt` — konto `exited` linii = `wejscie` dzielenia)
+    if (ZRA[ZR.route] === 1) {
+      const CI = coiler.inp;
+      CI[0] = h; CI[1] = time; CI[2] = 1; CI[3] = ZRA[ZR.target];
+      const du = coiler.windLine();
+      if (du > 0) { L[LICZ.wejscie] += du; ZRA[ZR.winder] = ZRA[ZR.target]; }
+      // pasmo trasą zwijarek nawinięte do końca (dobieg) albo czoło nie jest już cięte — następne pasmo idzie płasko
+      if (LS[LIN_STAN.cutFront] === 0) {
+        ZRA[ZR.route] = 0; ZRA[ZR.armed] = 0;
+        if (ZRA[ZR.target] >= 0) coiler.disarm(ZRA[ZR.target]);
+        line.setStripExit(PASMO.sExit);
+      }
     }
     // --- pasmo przy nożu: czoło najstarszego pasma, jego prędkość, koniec ---
     const n = ring[1];
@@ -489,6 +572,16 @@ export function createDivider({ seed = 17, odbior = 'auto', chwyt = true } = {})
     const st = NZ[NOZ.st];
     const vPrev = NZ[NOZ.vm];
     let vm = NZ[NOZ.vm];
+    // (runda 9) dobieg w programie KRĘGI: ogon pasma minął nóż — reszta pasma zwija się do końca na zwijarce (krąg niepełny),
+    // uzbrojony obieg krzywki odwołany
+    if (ZRA[ZR.route] === 1 && tailFree && tailS >= XB + D.WK / 2) {
+      if (st === NOZ_ST.PRACA || st === NOZ_ST.UZBROJONY) {
+        NZ[NOZ.st] = st === NOZ_ST.PRACA ? NOZ_ST.STOP : NOZ_ST.SPOCZYNEK;
+        NZ[NOZ.one] = 0;
+        NZ[NOZ.uStop] = Math.floor(NZ[NOZ.u] - U_HOME) + 1 + U_HOME;
+      }
+      ZRA[ZR.armed] = 1;
+    } else
     // OGON minął nóż: cała reszta najstarszego pasma jest jednym kawałkiem (odpad)
     if (tailFree && xF >= XB && tailS >= XB + D.WK / 2) {
       line.releaseAll(OUT);
@@ -532,7 +625,9 @@ export function createDivider({ seed = 17, odbior = 'auto', chwyt = true } = {})
       }
       if (NZ[NOZ.st] === NOZ_ST.PRACA) NZ[NOZ.u] = U_HOME + (NZ[NOZ.M] - NZ[NOZ.Mon]) / P;
     } else if (NZ[NOZ.st] === NOZ_ST.STOP) {
-      // droga wirtualna: M rośnie dalej z ostatnią prędkością, aż krzywka dojdzie do tylnego zawrotu
+      // droga wirtualna: M rośnie dalej z ostatnią prędkością, aż krzywka dojdzie do tylnego zawrotu; (runda 9) w programie
+      // KRĘGI taśma biegnie dalej do zwijarki — droga z prędkości taśmy (długość kręgu z drogi przy zmiennym przepływie)
+      if (ZRA[ZR.route] === 1 && hasStrip && LS[LIN_STAN.cutFront] > 0) vm = uF;
       NZ[NOZ.M] += vm * h;
       const u = U_HOME + (NZ[NOZ.M] - NZ[NOZ.Mon]) / P;
       if (u >= NZ[NOZ.uStop]) { NZ[NOZ.u] = NZ[NOZ.uStop]; NZ[NOZ.st] = NOZ_ST.SPOCZYNEK; } else NZ[NOZ.u] = u;
@@ -609,7 +704,13 @@ export function createDivider({ seed = 17, odbior = 'auto', chwyt = true } = {})
         const len = OUT[KAW.len];
         // przemiatanie tego cięcia (kierunek × czas): tył nowego kawałka i czoło pasma; przód kawałka — cięcie poprzednie
         const swT = sweepTime(vm);
-        spawnBody(uF, NZ[NOZ.dir] * swT);
+        if (ZRA[ZR.route] === 1 && ZRA[ZR.winder] >= 0) {
+          // (runda 9) KONIEC KRĘGU: kawałek od noża do stycznej to OGON kręgu — dowija się na zwijarce, która zwija pasmo
+          L[LICZ.wejscie] += OUT[KAW.units] + OUT[KAW.kerf];
+          kerfIn(OUT[KAW.kerf]);
+          coiler.takeTail(ZRA[ZR.winder], OUT, KAW, uF, time);
+          ZRA[ZR.coilCuts]++;
+        } else spawnBody(uF, NZ[NOZ.dir] * swT);
         NZ[NOZ.swT] = swT;
         NZ[NOZ.swD] = NZ[NOZ.dir];
         NZ[NOZ.cuts]++;
@@ -628,18 +729,69 @@ export function createDivider({ seed = 17, odbior = 'auto', chwyt = true } = {})
           NZ[NOZ.st] = NOZ_ST.STOP;
           NZ[NOZ.uStop] = Math.floor(NZ[NOZ.u] - U_HOME) + 1 + U_HOME;
         }
-        // (runda 9, styk zwijarki) zmiana programu na granicy cięcia; poza ARKUSZE (i po jednym obiegu) krzywka wraca do
-        // tylnego zawrotu i parkuje
-        if (CFG[3] !== CFG[2]) { CFG[2] = CFG[3]; if (onProgramChange) onProgramChange(CFG[2], NZ[NOZ.cuts]); }
-        if ((CFG[2] !== PROGRAM.ARKUSZE || NZ[NOZ.one] > 0) && NZ[NOZ.st] === NOZ_ST.PRACA) {
+        // (runda 9) PROGRAM WYROBU na granicy cięcia: KRĘGI tylko wtedy, gdy zwijarka dla nowego czoła (inna niż ta, która
+        // dowija ogon) zdąży być gotowa przed jego przyjazdem na styczną — inaczej ten kawałek idzie płasko (arkusze), a
+        // żądanie czeka na następne cięcie. Poza ARKUSZE krzywka wraca do tylnego zawrotu i parkuje (jeden obieg na krąg);
+        // po końcu kręgu w programie ARKUSZE krzywka pracuje dalej (droga M ciągła)
+        const wasOne = NZ[NOZ.one] > 0;
+        const Mcut = NZ[NOZ.nextCut];
+        let prog = CFG[3];
+        let kNew = -1;
+        if (prog === PROGRAM.KREGI && NZ[NOZ.st] === NOZ_ST.PRACA && ring[1] > 0 && LS[LIN_STAN.cutFront] > 0) {
+          const busyK = ZRA[ZR.route] === 1 ? ZRA[ZR.winder] : -1;
+          let best = Infinity;
+          for (let k = 0; k < 2; k++) {
+            if (k === busyK) continue;
+            const travel = (S_TAN[k] - XB) / Math.max(1, vm);
+            const r = coiler.readyIn(k);
+            if (r + 1.0 <= travel && r < best) { best = r; kNew = k; }
+          }
+          if (kNew < 0) { prog = PROGRAM.ARKUSZE; ZRA[ZR.fallback]++; }
+        } else if (prog === PROGRAM.KREGI) prog = PROGRAM.ARKUSZE;
+        if (prog !== CFG[2]) { CFG[2] = prog; ZRA[ZR.switches]++; if (onProgramChange) onProgramChange(CFG[2], NZ[NOZ.cuts]); }
+        if (prog === PROGRAM.KREGI) {
+          // nowe czoło idzie skrętarką do zwijarki kNew; cięcie końca kręgu po `COIL_LEN` drogi od tego cięcia
+          ZRA[ZR.route] = 1; ZRA[ZR.target] = kNew; ZRA[ZR.Mnext] = Mcut + COIL_LEN; ZRA[ZR.armed] = 0; ZRA[ZR.Mcut] = Mcut;
+          coiler.arm(kNew);
+          line.setStripExit(S_END + 40);
           NZ[NOZ.one] = 0;
           NZ[NOZ.st] = NOZ_ST.STOP;
           NZ[NOZ.uStop] = Math.floor(NZ[NOZ.u] - U_HOME) + 1 + U_HOME;
+        } else {
+          if (ZRA[ZR.route] === 1) {
+            ZRA[ZR.route] = 0; ZRA[ZR.armed] = 0;
+            if (ZRA[ZR.target] >= 0) coiler.disarm(ZRA[ZR.target]);
+            line.setStripExit(PASMO.sExit);
+          }
+          if (wasOne && NZ[NOZ.st] === NOZ_ST.PRACA && ring[1] > 0 && LS[LIN_STAN.cutFront] > 0) {
+            // po końcu kręgu krzywka tnie dalej arkusze: droga M z czoła pasma ciągła z drogą całkowaną
+            NZ[NOZ.one] = 0;
+            NZ[NOZ.C] = NZ[NOZ.M] - (SL[(ring[0] & MASK) * SLICE_STRIDE + PL.s] - XB);
+          } else if (NZ[NOZ.one] > 0 && NZ[NOZ.st] === NOZ_ST.PRACA) {
+            NZ[NOZ.one] = 0;
+            NZ[NOZ.st] = NOZ_ST.STOP;
+            NZ[NOZ.uStop] = Math.floor(NZ[NOZ.u] - U_HOME) + 1 + U_HOME;
+          }
         }
       }
       NZ[NOZ.nextCut] += P;
     }
     NZ[NOZ.tSep] += h;
+    // --- (runda 9, poprawki) WÓZKI CHWYTU: rozpęd na najbliższe cięcie (chwila cięcia z drogi krzywki: M dochodzi do
+    // `nextCut` z prędkością taśmy), potem ruch wózków bez ciała (rozpęd, powrót, stop) ---
+    if (CFG[1] > 0 && CFG[2] === PROGRAM.ARKUSZE && hasStrip && LS[LIN_STAN.cutFront] > 0 && vm > 1 &&
+      (NZ[NOZ.st] === NOZ_ST.PRACA || NZ[NOZ.st] === NOZ_ST.UZBROJONY) && NZ[NOZ.one] === 0) {
+      const tc = (NZ[NOZ.nextCut] - NZ[NOZ.M]) / vm;
+      planFlight(XB, vm, true, FP);
+      WC.IN[0] = time; WC.IN[1] = tc + CHWYT.kick.t + CHWYT.tLot; WC.IN[2] = XB + FP[1] + FP[0] * CHWYT.tLot + WOZEK.off; WC.IN[3] = FP[0];
+      WC.launch(NZ[NOZ.cuts] + 1);
+    }
+    WC.IN[0] = time;
+    WC.step();
+    // (runda 9) program KRĘGI: krzywka zaparkowana — jeden obieg na cięcie końca kręgu po `COIL_LEN` drogi od czoła kręgu
+    if (ZRA[ZR.route] === 1 && ZRA[ZR.armed] === 0 && NZ[NOZ.st] === NOZ_ST.SPOCZYNEK && LS[LIN_STAN.cutFront] > 0) {
+      if (api.armOneCut(ZRA[ZR.Mnext])) ZRA[ZR.armed] = 1;
+    }
     // --- metal szczeliny: po `kerfHold` s do rynny pod nożem, po `kerfOut` s dnem rynny do przetopu ---
     while (KR_[1] > 0) {
       const j = (KR_[0] & 31) * 2;
@@ -661,6 +813,8 @@ export function createDivider({ seed = 17, odbior = 'auto', chwyt = true } = {})
     // --- CIAŁA: lot, chwyt, przechył, pierwsza podziałka (prawo ruchu `lot.js`), odpad w osi do przetopu ---
     const Mb = NZ[NOZ.Mb];
     const R = CHWYT.rise;
+    // czoło najstarszego pasma po cięciu w tym podkroku (szczelina arkusz–pasmo, chwyt wcześniej)
+    const xFr = ring[1] > 0 ? SL[(ring[0] & MASK) * SLICE_STRIDE + PL.s] : -1e9;
     let marching = 0;
     for (let i = 0; i < ARK_CAP; i++) { const o = i * ARK_N; if (B[o + ARK.st] === ARK_ST.LOT && B[o + ARK.mst] === MARSZ.PODZIALKA) marching++; }
     for (let i = 0; i < ARK_CAP; i++) {
@@ -680,9 +834,10 @@ export function createDivider({ seed = 17, odbior = 'auto', chwyt = true } = {})
         B[o + ARK.ax0] = MX[2];
         const tp = MVR[m + MV.tt0];
         if (tp >= 0 && t < tp + CHWYT.tilt.t) {
-          motionLift(t, FV[i][2], MVR[m + MV.z0], tp, ML);
+          motionLift(t, MVR[m + MV.tc], MVR[m + MV.z0], tp, ML);
           B[o + ARK.th] = ML[6]; B[o + ARK.om] = ML[7]; B[o + ARK.al] = ML[8];
         } else { B[o + ARK.th] = HALF_PI; B[o + ARK.om] = 0; B[o + ARK.al] = 0; }
+        carry(i, o);
       }
       if (bst !== ARK_ST.LOT && bst !== ARK_ST.PRZETOP) continue;
       const F = FV[i];
@@ -703,7 +858,20 @@ export function createDivider({ seed = 17, odbior = 'auto', chwyt = true } = {})
         }
         continue;
       }
-      const tg = F[2];
+      // (poprawki) CHWYT WCZEŚNIEJ: wózek jedzie już obok (po `tLot`), a czoło pasma podchodzi — przewidywana szczelina w
+      // chwili uniesienia o 10 j. (0,33 s) poniżej `GAP_CATCH` (taśma przyspiesza przy wzroście przepływu)
+      if (MVR[m + MV.grab] > 0 && t < MVR[m + MV.tc] && t >= CHWYT.kick.t + CHWYT.tLot && xFr > -1e8) {
+        const gap = B[o + ARK.x] - xFr;
+        const tl = 0.33;
+        const as = NZ[NOZ.dvs] > 0 ? NZ[NOZ.dvs] : 0;
+        if (gap + (F[0] - NZ[NOZ.vs]) * tl - 0.5 * as * tl * tl < GAP_CATCH) {
+          // wózek jedzie obok z prędkością arkusza: pole zamyka się teraz (prędkość względna 0), arkusz jedzie dalej z
+          // wózkiem bez siły w x (uniesienie od razu), hamowanie z planu — od F[2]
+          MVR[m + MV.tc] = t;
+          L[LICZ.chwytWczesniej]++;
+        }
+      }
+      const tg = MVR[m + MV.tc];
       if (t >= tg) {
         // PRZECHYŁ rusza po uniesieniu, gdy poprzedni arkusz przeszedł już `ENTRY_U` podziałki (w rytmie — od razu; w
         // przejściu przepływu poczeka ułamek sekundy płasko nad pasmem)
@@ -726,7 +894,10 @@ export function createDivider({ seed = 17, odbior = 'auto', chwyt = true } = {})
           B[o + ARK.vz] = -STOJAK.pitch * MC_[1] * vmv / P;
           B[o + ARK.az0] = -STOJAK.pitch * (MC_[2] * vmv * vmv / (P * P) + MC_[1] * NZ[NOZ.dvs] / P);
           // koniec stałej prędkości podziałki: do kolejki W RUCHU, jeśli plan do celu jest (bez zatrzymania na końcu podziałki)
-          if (u >= 1 - STOJAK.uRamp && u < 1 && rack.tryEnterMoving(i, time)) {
+          // (runda 9, dopracowanie — wada C1) do kolejki w ruchu już od połowy podziałki (stała prędkość, a = 0): plan do
+          // slotu rusza z prędkości podziałki i ma jeden szczyt; dawniej dopiero na rampie hamowania podziałki (|v| malało,
+          // potem plan przyspieszał — dwa szczyty)
+          if (u >= ENTER_U && u < 1 && rack.tryEnterMoving(i, time)) {
             move(i, ARK_ST.GRZEBIEN);
             B[o + ARK.mst] = MARSZ.KOLEJKA;
           } else if (u >= 1) {
@@ -739,8 +910,10 @@ export function createDivider({ seed = 17, odbior = 'auto', chwyt = true } = {})
             rack.enter(i, time);
           }
         }
-        // urządzenie: listwa trzyma, hamuje i przechyla; grzebień — gdy płyta stoi już w x i na sztorc (podziałka)
-        B[o + ARK.dev] = B[o + ARK.mst] === MARSZ.CZEKA || B[o + ARK.vx] !== 0 || B[o + ARK.th] < HALF_PI ? URZ.LISTWA : URZ.GRZEBIEN;
+        // urządzenie: (poprawki) WÓZEK CHWYTU trzyma, hamuje, unosi i zaczyna przechył; od spoczynku w x — grzebień (kończy
+        // przechył i marsz)
+        carry(i, o);
+        B[o + ARK.dev] = B[o + ARK.wz] >= 0 ? URZ.WOZEK : URZ.GRZEBIEN;
       } else {
         B[o + ARK.dev] = MX[3] === 0 ? URZ.WYRZUT : URZ.BRAK;
       }
@@ -749,7 +922,16 @@ export function createDivider({ seed = 17, odbior = 'auto', chwyt = true } = {})
     }
     // --- STOJAK: kasety, kolejka grzebienia, sloty ---
     rack.step(time, h);
+    // --- (runda 9) ZWIJARKI: ogon, hamowanie, zdjęcie kręgu, wózki, sanie, stygnięcie kręgów ---
+    {
+      const nn = ring[1];
+      const CI = coiler.inp;
+      CI[0] = h; CI[1] = time; CI[2] = ZRA[ZR.route]; CI[3] = ZRA[ZR.target]; CI[4] = NZ[NOZ.vs];
+      CI[5] = nn > 0 && ZRA[ZR.route] === 1 ? SL[(ring[0] & MASK) * SLICE_STRIDE + PL.s] : -1e9;
+      coiler.step();
+    }
     // --- PĘD i SIŁY: środek masy każdego ciała, zmiana pędu → konstrukcja (reakcja urządzenia), |F| = m |a| ---
+    const kFp = 1 - Math.exp(-h / WZ_TAU_F);
     for (let i = 0; i < ARK_CAP; i++) {
       const o = i * ARK_N;
       const bst = B[o + ARK.st];
@@ -759,7 +941,7 @@ export function createDivider({ seed = 17, odbior = 'auto', chwyt = true } = {})
       const tk = 0.5 * (B[o + ARK.tB] + B[o + ARK.tF]);
       let vy = 0; let ay = 0;
       if (bst === ARK_ST.LOT) { vy = MVR[m + MV.lvy]; ay = MVR[m + MV.lay]; }
-      if (bst === ARK_ST.GRZEBIEN) B[o + ARK.dev] = URZ.GRZEBIEN;
+      if (bst === ARK_ST.GRZEBIEN) B[o + ARK.dev] = B[o + ARK.wz] >= 0 ? URZ.WOZEK : URZ.GRZEBIEN;
       else if (bst >= ARK_ST.KASETA && bst <= ARK_ST.WYJAZD) { B[o + ARK.th] = HALF_PI; B[o + ARK.om] = 0; B[o + ARK.al] = 0; B[o + ARK.dev] = URZ.KASETA; }
       plateCom(2 * MVR[m + MV.hw], tk, B[o + ARK.th], B[o + ARK.om], B[o + ARK.al], PC);
       const vzc = B[o + ARK.vz] + PC[2];
@@ -774,7 +956,29 @@ export function createDivider({ seed = 17, odbior = 'auto', chwyt = true } = {})
       PD[PED.kx] -= px - MVR[m + MV.px]; PD[PED.ky] -= py - MVR[m + MV.py]; PD[PED.kz] -= pz - MVR[m + MV.pz];
       MVR[m + MV.px] = px; MVR[m + MV.py] = py; MVR[m + MV.pz] = pz;
       B[o + ARK.F] = mt * Math.sqrt(axc * axc + ayc * ayc + azc * azc);
+      // (poprawki) siła pola wózka widoczna z góry: hamowanie w x (pionowa składowa uniesienia i przechyłu z kamery gry
+      // niewidoczna), wygładzona τ `WZ_TAU_F` (wyrzut — krótki błysk listew, z siły chwilowej `ARK.F`)
+      const dvc = B[o + ARK.dev];
+      const Fv = dvc === URZ.WOZEK ? mt * Math.abs(axc) : 0;
+      B[o + ARK.Fp] += (Fv - B[o + ARK.Fp]) * kFp;
     }
+    WC.IN[5] = h;
+    // (runda 9, dopracowanie) RAMIĘ I SZCZĘKA chwytaków: cel — krawędź −z i spód ciała przypisanego wózkowi (trzymane —
+    // dokładnie; przed chwytem — pościg; bez ciała — krawędź nominalna taśmy, po oddaniu — stoi); plany z chwil faz modelu
+    for (let k = 0; k < WC.N; k++) {
+      const ow = k * WZ_N;
+      const bi = WC.W[ow + WZ.body];
+      if (bi >= 0) {
+        const ob = bi * ARK_N;
+        // (krawędź za zawiasem po uniesieniu — marsz grzebienia odsuwa płytę od szczęki, pole trzyma ją przez szczelinę)
+        WC.target(k, Math.max(B[ob + ARK.z], WOZEK.jaw.zMin), B[ob + ARK.y] - HALF_T, WC.W[ow + WZ.st] === WZ_ST.NIESIE ? 1 : 0);
+      } else if (WC.W[ow + WZ.ram] === WZ_RAM.CHOWA) WC.target(k, 0, 0, 2);
+      else WC.target(k, -0.5 * DZIEL_W, PASS_Y - HALF_T, 0);
+    }
+    WC.IN[0] = time;
+    WC.arm();
+    WC.momentum();
+    PD[PED.kx] -= WC.OUT[0];
     for (let c = 0; c < KAS_CAP; c++) {
       const o = c * KAS_N;
       const KS = rack.KS;
@@ -798,7 +1002,8 @@ export function createDivider({ seed = 17, odbior = 'auto', chwyt = true } = {})
       const dev = B[o + ARK.dev];
       if (dev === URZ.GRZEBIEN) Fg += B[o + ARK.F];
       // na listwie przechyłu: wyrzut, chwyt, przechył (zawias nad listwą — z ≥ −110)
-      if ((dev === URZ.WYRZUT || dev === URZ.LISTWA || (dev === URZ.GRZEBIEN && B[o + ARK.z] > CHWYT.rail.z0)) && ns < 2) {
+      // (poprawki) na listwach tylko WYRZUT — chwyt, hamowanie i początek przechyłu robi wózek chwytu
+      if (dev === URZ.WYRZUT && ns < 2) {
         const q = ns * 4;
         LW[q] = B[o + ARK.x]; LW[q + 1] = B[o + ARK.len];
         if (dev === URZ.WYRZUT) LW[q + 3] = B[o + ARK.F];
@@ -833,7 +1038,7 @@ export function createDivider({ seed = 17, odbior = 'auto', chwyt = true } = {})
 
   const api = {
     /** Połączenie z linią (`createFormingLine` woła przed rozbiegiem). */
-    bind(ln) { line = ln; },
+    bind(ln) { line = ln; coiler.bind(ln); },
     step,
     get line() { return line; },
     /** Tryb odbioru: 'auto' / 'stop'. */
@@ -879,6 +1084,8 @@ export function createDivider({ seed = 17, odbior = 'auto', chwyt = true } = {})
         Math.abs(stateSum(ARK_ST.KASETA) - L[LICZ.kasety]) + Math.abs(stateSum(ARK_ST.ODBIOR) - L[LICZ.odbior]) +
         Math.abs(stateSum(ARK_ST.WYJAZD) - L[LICZ.wyjazd]) + Math.abs(stateSum(ARK_ST.PRZETOP) - L[LICZ.przetopLot]) +
         Math.abs(kq - L[LICZ.szczelina]) + Math.abs(kr - L[LICZ.rynna]);
+      // (runda 9) zwijarki: masa na trzpieniach i w ogonach, na wózkach i saniach
+      { const cs = coiler.sums(); mismatch += Math.abs(cs.zw - L[LICZ.zwoj]) + Math.abs(cs.kr - L[LICZ.kregi]); }
       // masa kasety = suma arkuszy w jej slotach
       for (let c = 0; c < KAS_CAP; c++) {
         const o = c * KAS_N;
@@ -891,7 +1098,9 @@ export function createDivider({ seed = 17, odbior = 'auto', chwyt = true } = {})
       // pęd
       let sx = PD[PED.kx] + PD[PED.ox]; let sy = PD[PED.ky] + PD[PED.oy]; let sz = PD[PED.kz] + PD[PED.oz];
       for (let i = 0; i < ARK_CAP; i++) { if (B[i * ARK_N + ARK.st] === ARK_ST.WOLNY) continue; const m = i * MV_N; sx += MVR[m + MV.px]; sy += MVR[m + MV.py]; sz += MVR[m + MV.pz]; }
+      sx += WC.pSum();
       for (let c = 0; c < KAS_CAP; c++) { const o = c * KAS_N; if (rack.KS[o + KAS.st] === KAS_ST.WOLNA) continue; sx += rack.KS[o + KAS.px]; sz += rack.KS[o + KAS.pz]; }
+      coiler.momentum(CM); sx += CM[0]; sz += CM[1];
       const ref = Math.max(1, Math.abs(PD[PED.wx]) + Math.abs(PD[PED.wy]) + Math.abs(PD[PED.wz]));
       const ped = (Math.abs(sx - PD[PED.wx]) + Math.abs(sy - PD[PED.wy]) + Math.abs(sz - PD[PED.wz])) / ref;
       return { balance, mismatch, line: lineIn, ped };
@@ -901,10 +1110,13 @@ export function createDivider({ seed = 17, odbior = 'auto', chwyt = true } = {})
       let hh = 0x811C9DC5 | 0;
       const mix = (v) => { hh = Math.imul(hh ^ (Math.round(v * 1e4) | 0), 0x01000193); hh = Math.imul(hh ^ (hh >>> 13), 0x5BD1E995); };
       for (let k = 0; k < NOZ_N; k++) mix(NZ[k]);
+      for (let k = 0; k < WC.W.length; k++) mix(WC.W[k]);
       for (let k = 0; k < LICZ_N; k++) mix(L[k]);
       for (let k = 0; k < KAS_CAP * KAS_N; k++) mix(rack.KS[k]);
       for (let i = 0; i < ARK_CAP * ARK_N; i++) if (B[i] !== 0) mix(B[i] + i);
       mix(rs[0]);
+      coiler.hashInto(mix);
+      for (let k = 0; k < ZRA.length; k++) mix(ZRA[k]);
       return (hh >>> 0).toString(16);
     },
     /** Iskry szczeliny do wypuszczenia (strona woła po kroku linii): liczba całkowita, zeruje licznik. */
@@ -929,13 +1141,18 @@ export function createDivider({ seed = 17, odbior = 'auto', chwyt = true } = {})
       return {
         wejscie: t(L[LICZ.wejscie]), lot: t(L[LICZ.lot]), grzebien: t(L[LICZ.grzebien]), kasety: t(L[LICZ.kasety]), odbior: t(L[LICZ.odbior]),
         wyjazd: t(L[LICZ.wyjazd]), odebrane: t(L[LICZ.odebrane]), szczelina: t(L[LICZ.szczelina]), rynna: t(L[LICZ.rynna]),
-        przetopLot: t(L[LICZ.przetopLot]), przetop: t(L[LICZ.przetop])
+        przetopLot: t(L[LICZ.przetopLot]), przetop: t(L[LICZ.przetop]),
+        zwoj: t(L[LICZ.zwoj]), kregi: t(L[LICZ.kregi]), odebraneKregi: t(L[LICZ.odebraneKregi])
       };
     },
     /** Czas modelu [s]. */
     get time() { return TT[0]; },
     rack,
-    view: { bodies: B, mov: MVR, plan: CV, flight: FV, noz: NZ, licz: L, ped: PD, listwa: LW, kas: rack.KS, kasList: rack.KL, kolejka: rack.Q, kolejkaN: rack.QN, cfg: CFG, lastCas }
+    /** (runda 9) zwijarki, kręgi, wózki, sanie (`zwijanie.js`). */
+    coiler,
+    /** Zwijarki chwytają czoło (A/B `?chwytKregu=0`). */
+    setCoilGrab(on) { coiler.setGrab(on); },
+    view: { woz: WC.W, bodies: B, mov: MVR, plan: CV, flight: FV, noz: NZ, licz: L, ped: PD, listwa: LW, kas: rack.KS, kasList: rack.KL, kolejka: rack.Q, kolejkaN: rack.QN, cfg: CFG, lastCas, zr: ZRA }
   };
   return api;
 }

@@ -271,7 +271,9 @@ export class LiniaObraz {
     {
       const on = L[LIN_STAN.odzOn] > 0;
       const U = on ? L[LIN_STAN.odzU] : 0;
-      w[ODZ_KANAL] = on ? 0.1 + 0.75 * U : 0.04;
+      // (runda 9, poprawki) lica emiterów świecą z LICZONEGO strumienia zdejmowanej masy (`odzRate`, t/s, wygładzony
+      // 0,25 s; odniesienie 6 kg/s ≈ stal przy Q 1,2), czuwanie i moc stacji — przygaszone
+      w[ODZ_KANAL] = on ? 0.08 + 0.2 * U + 0.6 * Math.min(1.2, Math.max(0, L[LIN_STAN.odzRate]) / 0.006) : 0.04;
       this.OZ.A.value.set(U, Math.min(1.5, L[LIN_STAN.odzXiIn] / 0.1), L[LIN_STAN.time] + alpha * dt, L[LIN_STAN.resX]);
       this.descale.visible = U > 0.02;
     }

@@ -403,7 +403,13 @@ function buildSupport(B) {
 // ---------------------------------------------------------------------------
 // Zatoka taśmy: skrzynia pod pomostem
 
-function buildBayBox(B) {
+/**
+ * (KOMPLEKS huty) Otwór w ścianie czołowej skrzyni zatoki, którym wchodzi taśma rudy z rowu do przesypu nad taśmą
+ * komory: z 116…276, y −40…130 (układ komory). Domyślnie wyłączony — strona wytopu bez zmian.
+ */
+export const BAY_INLET = Object.freeze({ z0: 116, z1: 276, y0: -40, y1: 130, rim: 8 });
+
+function buildBayBox(B, { bayInlet = false } = {}) {
   const t = BOX.thick;
   const yb = BOX.floorY - t;
   const yt = NACZYNIE.flange.y0;
@@ -417,7 +423,23 @@ function buildBayBox(B) {
   B.quad(x0, yb, z0, xe(z0), yb, z0, xe(z0), yt, z0, x0, yt, z0);
   B.quad(xe(z1), yb, z1, x0, yb, z1, x0, yt, z1, xe(z1), yt, z1);
   // ściana czołowa przy krawędzi pomostu (−x)
-  B.quad(x0, yb, z1, x0, yb, z0, x0, yt, z0, x0, yt, z1);
+  if (!bayInlet) B.quad(x0, yb, z1, x0, yb, z0, x0, yt, z0, x0, yt, z1);
+  else {
+    // ściana czołowa z otworem na taśmę rudy (cztery pola wokół otworu) i ramą otworu
+    const I = BAY_INLET;
+    const wall = (ya, yc, za, zc) => B.quad(x0, ya, zc, x0, ya, za, x0, yc, za, x0, yc, zc);
+    wall(yb, I.y0, z0, z1);
+    wall(I.y1, yt, z0, z1);
+    wall(I.y0, I.y1, z0, I.z0);
+    wall(I.y0, I.y1, I.z1, z1);
+    B.paint(...YELLOW, OTO.farba);
+    const r = I.rim;
+    B.abox(x0 - 3, I.y0 - r / 2, (I.z0 + I.z1) / 2, 4, r / 2, (I.z1 - I.z0) / 2 + r);
+    B.abox(x0 - 3, I.y1 + r / 2, (I.z0 + I.z1) / 2, 4, r / 2, (I.z1 - I.z0) / 2 + r);
+    B.abox(x0 - 3, (I.y0 + I.y1) / 2, I.z0 - r / 2, 4, (I.y1 - I.y0) / 2, r / 2);
+    B.abox(x0 - 3, (I.y0 + I.y1) / 2, I.z1 + r / 2, 4, (I.y1 - I.y0) / 2, r / 2);
+    B.paint(...FRAME, OTO.farba);
+  }
   // dno od spodu: do łuku płaszcza (te same azymuty co okno)
   const poly = [[x0, z0], [x0, z1]];
   const th = thetas(NACZYNIE.segs, [WIN.a0, WIN.a1]).filter((a) => a >= WIN.a0 - 1e-9 && a <= WIN.a1 + 1e-9);
@@ -833,11 +855,14 @@ function buildFlaps(B) {
 
 // ---------------------------------------------------------------------------
 
-/** Cała siatka stała otoczenia. Zwraca liczbę wierzchołków. */
-export function buildFormingStatic(B) {
+/**
+ * Cała siatka stała otoczenia. Zwraca liczbę wierzchołków. `opts.bayInlet` — otwór taśmy rudy (kompleks huty),
+ * `opts.exitOpen` — tory wyjazdu kaset i kręgów bez dachów i czół (kompleks huty: wyrób widoczny aż do placu odbioru).
+ */
+export function buildFormingStatic(B, opts = {}) {
   buildVessel(B);
   buildSupport(B);
-  buildBayBox(B);
+  buildBayBox(B, opts);
   buildPlatform(B);
   buildHallDeck(B);
   buildOxygenPlant(B);
@@ -848,7 +873,7 @@ export function buildFormingStatic(B) {
   buildLineField(B);
   buildRollingMill(B);
   // (runda 8) DZIELENIE: nóż polowy z szynami, rynna odpadu, gniazda ze stołami, odbiór, ściana czołowa z bramami WYJAZD
-  buildDivider(B);
+  buildDivider(B, { exitOpen: !!opts.exitOpen });
   B.move(0, 0, 0);
   return B.n;
 }

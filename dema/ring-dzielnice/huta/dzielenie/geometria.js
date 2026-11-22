@@ -15,7 +15,7 @@
 //                   co 24 j.), kaseta z pokrywą pola odjeżdża do ODBIORU i przez bramę WYJAZD KASET; ODPAD (czoło, ogon, metal
 //                   mieszany, arkusz niezłapany) leci prosto w osi przez otwór PRZETOP w ścianie czołowej.
 // Wszystkie liczby położeń w jednym miejscu (`DZIEL`, `CHWYT`, `STOJAK`, `KASETA`, `PRZETOP`, `WOLNE`).
-import { HALA } from '../formowanie/geometria.js';
+import { HALA, HALA_EXT } from '../formowanie/geometria.js';
 
 const TAU = Math.PI * 2;
 
@@ -75,7 +75,8 @@ export const DZIEL = Object.freeze({
   car: Object.freeze({ hx: 35, z0: 110, z1: 190, y0: -1075, y1: -1010, face: 118, fy0: -1070, fy1: -1050 }),
   rails: Object.freeze({ x0: 3390, x1: 3720, z0: 140, z1: 160, y0: -1110, y1: -1095 }),
   kerf: Object.freeze({ x0: 3480, x1: 3610, hz: 100, yTop: -1075, yFloor: -1235.5 }),
-  wall: Object.freeze({ x0: 4700, x1: 4740, yTop: -900 }),
+  // (runda 9, poprawki) hala dłuższa o `HALA_EXT` (300 j.): lot swobodny arkusza ≥ 0,45 s przy każdym przepływie
+  wall: Object.freeze({ x0: 4700 + HALA_EXT, x1: 4740 + HALA_EXT, yTop: -900 }),
   exit: Object.freeze({ z0: -752, z1: -520, y0: -1070, y1: -835, yL: -815 }),
   T: Object.freeze({ kerfHold: 0.8, kerfOut: 2.4 }),
   head: Object.freeze({ w: 197, t: 9.3, run: 100, margin: 20, min: 205, max: 700 }),
@@ -89,33 +90,75 @@ export const DZIEL = Object.freeze({
 });
 
 /**
- * CHWYT (§ 2 projektu rundy 9) — prawo ruchu arkusza od rozdzielenia (t = 0):
- *   kick      WYRZUT: aₓ = (2Δv/τ) sin²(πt/τ) — obie listwy (+z: listwa wyrzutu, −z: listwa przechyłu) po połowie siły
- *   xGrab     CHWYT, gdy tył arkusza minie x `xGrab` (najwcześniej po wyrzucie): pole listwy przechyłu zamyka się na krawędzi
- *             −z (prędkość względna 0); do chwytu LOT SWOBODNY (prędkość stała co do bitu). (Decyzja wykonawcy: projekt
- *             chwytał zaraz po wyrzucie, w 0,2 s — chwyt w miejscu daje lot 0,19 / 0,08 / 0,01 s przy 0,7 / 1 / 1,4 Q,
- *             a hamowanie przy 1,4 Q zostaje w granicy projektu.)
+ * CHWYT (§ 2 projektu rundy 9; runda 9, poprawki — WÓZKI CHWYTU) — prawo ruchu arkusza od rozdzielenia (t = 0):
+ *   kick      WYRZUT: aₓ = (2Δv/τ) sin²(πt/τ) — listwy pola wzdłuż obu krawędzi (−z `rail`, +z `kickRail`, po połowie siły);
+ *             odstęp od czoła pasma rośnie o Δv · t (≥ 30 j. przed przykryciem pasma)
+ *   aT, tLot  LOT SWOBODNY (prędkość stała co do bitu) aż do chwytu: chwyt tak późno, żeby hamowanie do `xStop` szło z
+ *             opóźnieniem `aT`, ale lot trwał co najmniej `tLot` (przy dużym przepływie hamowanie mocniejsze)
  *   ramp      narastanie i zanik opóźnienia hamowania (1 − cos)/2 [s]; A = v_g / (T_h − ramp), T_h = 2 D / v_g — tył staje
  *             dokładnie na `xStop` (regulator położenia: A liczone przy chwycie z drogi i prędkości)
+ *   CHWYT     pole WÓZKA CHWYTU (`WOZEK`) zamyka się na krawędzi −z, gdy wózek jedzie już z prędkością arkusza (prędkość
+ *             względna 0); wózek hamuje RAZEM z arkuszem (siła napędu wózka), unosi go i zaczyna przechył; w spoczynku oddaje
+ *             arkusz grzebieniowi (ten kończy przechył i marsz) i wraca
  *   rise      UNIESIENIE od chwytu: y = h · S5, zawias z: krawędź → `zHinge` (ten sam czas)
  *   tilt      PRZECHYŁ na sztorc od końca uniesienia: θ = 90° · S5 w czasie `t`
- *   rail      LISTWA PRZECHYŁU (−z): odcinki emitera po `seg` j.; kickRail — LISTWA WYRZUTU (+z)
+ *   rail      LISTWA WYRZUTU −z (odcinki emitera po `seg` j.); kickRail — LISTWA WYRZUTU +z
  */
 export const CHWYT = Object.freeze({
-  kick: Object.freeze({ dv: 40, t: 0.2 }),
-  xGrab: 3686,
+  kick: Object.freeze({ dv: 60, t: 0.25 }),
+  aT: 300,
+  tLot: 0.45,
   ramp: 0.25,
-  xStop: 4020,
+  xStop: 4020 + HALA_EXT,
   rise: Object.freeze({ h: 15, t: 0.5 }),
   tilt: Object.freeze({ t: 2.0 }),
   zHinge: -107,
-  // (decyzja wykonawcy: listwy szersze i odsunięte od pasa — z −126…−110 / 110…126 zamiast −110…−104: chwycona krawędź
-  // płyty (zawias −107) zakrywała listwę z kamery gry, a teraz lico listwy i pas pola od lica do krawędzi widać obok płyty)
-  rail: Object.freeze({ x0: 3730, x1: 4680, z0: -126, z1: -110, y0: -1056, y1: -1050, seg: 30 }),
-  kickRail: Object.freeze({ x0: 3730, x1: 4330, z0: 110, z1: 126, y0: -1056, y1: -1050, seg: 30 }),
-  // podpory listew: słupy listwy przechyłu pod nią (z `postZ` — poza strefą pod pasem), listwa wyrzutu wisi na dwóch słupach
-  // na końcach (x `hangX`, z `hangZ`) — pod pasem i po stronie +z zostaje wolne miejsce dla zwijarki (etap 2)
-  postZ: -118, hangX: Object.freeze([3726, 4334]), hangZ: 152
+  // (poprawki: listwy wyrzutu wąskie, |z| 110…116 — krawędź uniesionej płyty (zawias −107) nad nimi nie leży; od −z obok
+  // nich jeżdżą wózki chwytu)
+  rail: Object.freeze({ x0: 3730, x1: 4330, z0: -116, z1: -110, y0: -1056, y1: -1050, seg: 30 }),
+  kickRail: Object.freeze({ x0: 3730, x1: 4330, z0: 110, z1: 116, y0: -1056, y1: -1050, seg: 30 }),
+  // listwa +z wisi na dwóch słupach na końcach (x `hangX`, z `hangZ`); (runda 9, dopracowanie) listwa −z jest WSPORNIKIEM
+  // z belki przy początku (`bracket`: x0…x1 — przed postojem wózków chwytu, słup do pokładu na z `ribZ`): pod nią
+  // przejeżdżają ramiona chwytaków do krawędzi arkusza (dawne żebro na łożu zamykało im drogę)
+  hangX: Object.freeze([3726, 4334]), hangZ: 152, ribZ: Object.freeze([-116, -111]),
+  bracket: Object.freeze({ x0: 3700, x1: 3772 })
+});
+
+/**
+ * WÓZKI CHWYTU (runda 9, poprawki; SPEC § 12.1 A–B: „robot / chwytaczka z polem siłowym”) — `n` wózków o masie `mass` [t]
+ * na `n` równoległych torach po stronie −z (środki torów `z`, półszerokość `hw`, wierzch `y1`), każdy z licem pola od
+ * strony pasa. Cykl jednego wózka: POSTÓJ na `park` (środek) → ROZPĘD (S-profil od spoczynku do prędkości arkusza w
+ * miejscu chwytu: środek wózka = tył arkusza + `off`) → NIESIE (chwyt przy prędkości względnej 0; hamowanie z arkuszem,
+ * uniesienie, początek przechyłu) → w spoczynku ODDAJE arkusz grzebieniowi → POWRÓT (S-profil, |a| ≤ `aRet`) → POSTÓJ.
+ * Liczba wózków z rachunku cyklu: rozpęd 1,6–4,1 s + hamowanie 1,2–1,7 s + powrót 2,25 s = 5,2–7,6 s wobec okresu cięcia
+ * 1,37–2,74 s → 2,8–3,8 okresu → 4 wózki (na zmianę, każdy na swoim torze — wracający mija niosący bez zderzenia).
+ * Łoże torów `bed` (pod wózkami).
+ *
+ * (runda 9, dopracowanie) CHWYTAK JAKO MASZYNA (SPEC § 13.3 B): wózek to KORPUS na torze (nisko, `y0…y1`), SŁUP i RAMIĘ —
+ * pozioma płyta (`arm`: półdługość `hx`, grubość `t`, poziom spodu `y` na torze k), wysuwana w +z ku krawędzi arkusza;
+ * na końcu ramienia SZCZĘKA z licami pola (`jaw`: półdługość `hx`, głębokość w z `d`) — podnosi się pod narożnik
+ * chwytanej krawędzi (zewnątrz i pod spodem: obracająca się na sztorc płyta nigdy w nią nie wchodzi). Z góry ramię ma
+ * ≥ 40 j. w każdym kierunku (wysunięte: od słupa do krawędzi; schowane: `ret` j. przed słupem). Tory na zewnątrz mają
+ * ramię WYŻEJ (słupy torów wewnętrznych są niższe niż ramię toru zewnętrznego), więc wracający wózek ze schowanym ramieniem
+ * mija niosący bez przenikania (test prostopadłościanów). Ramię i szczęka mają własne plany pięciomianowe z chwil faz
+ * modelu: WYSUWANIE (z, `tExt`) od `lead` s przed chwytem, PODNOSZENIE szczęki (`tLift`) po wysunięciu; po oddaniu
+ * arkusza OPUSZCZANIE (`tDrop`) i CHOWANIE (`tRet`) naraz. Przy listwie wyrzutu −z (x < `railClr`) szczęka nie
+ * wychodzi nad spód jej obudowy (`capY`) — pole trzyma narożnik przez szczelinę.
+ */
+export const WOZEK = Object.freeze({
+  // (kolejność wózków w cyklu: od toru zewnętrznego do wewnętrznego — następny wózek ma ramię NIŻEJ niż szczęka
+  // poprzedniego, więc mija ją przy oddaniu; jedyne przejście w górę (3 → 0) pilnuje czas opuszczenia szczęki)
+  n: 4, len: 140, hw: 5, z: Object.freeze([-191, -178, -165, -152]), y0: -1129, y1: -1116, mass: 3,
+  park: 3850, off: 320, aRet: 900, vRet: 900, lead: 0.05,
+  bed: Object.freeze({ x0: 3762, y0: -1136, y1: -1130, z0: -201, z1: -142 }),
+  mast: Object.freeze({ hx: 22 }),
+  arm: Object.freeze({ hx: 50, t: 5, y: Object.freeze([-1085, -1094, -1103, -1112]), back: 6, ret: 44 }),
+  // szczęka: wierzch najwyżej `yMax` — pod liniami emiterów grzebienia (spód obudowy linii −1056,8): po uniesieniu arkusza
+  // pole trzyma narożnik przez szczelinę do ok. 8 j.; w z idzie za krawędzią do `zMin` (zawias po uniesieniu) — gdy
+  // grzebień zaczyna marsz podziałki, płyta odchodzi od szczęki, pole trzyma ją do oddania
+  jaw: Object.freeze({ hx: 20, d: 8.2, gapZ: 0.8, gapY: 0.6, drop: 2, yMax: -1057.3, zMin: -107 }),
+  plan: Object.freeze({ lead: 1.4, tExt: 0.5, tLift: 0.6, tDrop: 0.5, tRet: 0.6 }),
+  railClr: Object.freeze({ x0: 4364, x1: 4564, capY: -1064.6 })
 });
 
 /**
@@ -128,8 +171,9 @@ export const CHWYT = Object.freeze({
  */
 export const STOJAK = Object.freeze({
   pitch: 24, zIn: -107, buf: 6, zBuf0: -251, vMax: 160, aMax: 200, uRamp: 0.2,
-  line: Object.freeze({ x0: 4015, x1: 4665, y: -1052, hw: 1.2 }),
-  frame: Object.freeze({ xa0: 3995, xa1: 4015, xb0: 4665, xb1: 4685, z0: -256, z1: -142, yTop: -850 })
+  line: Object.freeze({ x0: 4015 + HALA_EXT, x1: 4665 + HALA_EXT, y: -1052, hw: 1.2 }),
+  // (poprawki: ramy od z −172 — pod wejściem grzebienia jeżdżą wózki chwytu, z −118…−167)
+  frame: Object.freeze({ xa0: 3995 + HALA_EXT, xa1: 4015 + HALA_EXT, xb0: 4665 + HALA_EXT, xb1: 4685 + HALA_EXT, z0: -256, z1: -172, yTop: -850 })
 });
 
 /**
@@ -141,14 +185,14 @@ export const STOJAK = Object.freeze({
  * Pokrywa pola zamyka się w `lid` s na początku odjazdu; postój w odbiorze `pick` s (tryb 'auto').
  */
 export const KASETA = Object.freeze({
-  n: 8, slot0: -451, pitch: 24, x0: 3995, x1: 4685, z0: -472, z1: -262, y0: -1062, yD: -1052, y1: -840,
+  n: 8, slot0: -451, pitch: 24, x0: 3995 + HALA_EXT, x1: 4685 + HALA_EXT, z0: -472, z1: -262, y0: -1062, yD: -1052, y1: -840,
   mass: 6,
   supply: Object.freeze({ dz: 1000, t: 4.5 }),
   in: Object.freeze({ dx: 695, t: 3.0 }),
   out: Object.freeze({ dz: -270, t: 2.6 }),
   exit: Object.freeze({ dx: 790, t: 5.0 }),
   pick: 3, lid: 0.8, release: 180, exitClear: 520,
-  deck: Object.freeze({ y: -1080, x0: 3300, x1: 4690, zb0: -742, zb1: -528 })
+  deck: Object.freeze({ y: -1080, x0: 3300 + HALA_EXT, x1: 4690 + HALA_EXT, zb0: -742, zb1: -528 })
 });
 
 /**
@@ -156,7 +200,7 @@ export const KASETA = Object.freeze({
  * Odpad leci przez niego z prędkością po wyrzucie (bez hamowania w hali — kolejne kawałki co okres cięcia leciałyby na
  * siebie; hamownia złomu poza zakresem) i za `x1` przechodzi na konto `przetop`.
  */
-export const PRZETOP = Object.freeze({ hz: 120, y0: -1100, y1: -1040, x1: 5460 });
+export const PRZETOP = Object.freeze({ hz: 120, y0: -1100, y1: -1040, x1: 5460 + HALA_EXT });
 
 /**
  * WOLNE OBSZARY dla etapu 2 („Zwijarka”) — prostopadłościany [x0, x1, y0, y1, z0, z1], w których nic nie stoi:
@@ -165,7 +209,7 @@ export const PRZETOP = Object.freeze({ hz: 120, y0: -1100, y1: -1040, x1: 5460 }
  *   plusZ     bieg taśmy do zwijarek wzdłuż ściany i zwijarki
  */
 export const WOLNE = Object.freeze({
-  osPasma: Object.freeze([3586, 4740, -1065, -1045, -103, 103]),
+  osPasma: Object.freeze([3586, 4740 + HALA_EXT, -1065, -1045, -103, 103]),
   // (z do +108: wózki noża jeżdżą na z 110…190 do x 3713 — runda 8, zasada G)
   podPasem: Object.freeze([3610, 4400, -1300, -1064.5, -110, 108]),
   plusZ: Object.freeze([4400, 4665, -1300, -1040, 100, 1150])
@@ -193,9 +237,12 @@ export function slotZ(k) { return KASETA.slot0 + KASETA.pitch * k; }
  *   noz       zbliżenie ostrza; chwytGora / kasetyGora — z góry
  */
 export const WIDOKI_DZ = Object.freeze({
-  D: Object.freeze({ at: Object.freeze([4200, -1000, -250]), az: 2.6, el: 0.45, dist: 1700 }),
+  D: Object.freeze({ at: Object.freeze([4200 + HALA_EXT / 2, -1000, -250]), az: 2.6, el: 0.45, dist: 1850 }),
+  // (runda 9, etap „Zwijarka”) zwijarki z ukosa: skrętarka, łuk, Z1 / Z2, wózki i sanie (od strony walcowni, z −z)
+  Z: Object.freeze({ at: Object.freeze([4250, -1150, 560]), az: 2.25, el: 0.62, dist: 1650 }),
+  zwijGora: Object.freeze([4400, 720, 2.2]),
   noz: Object.freeze({ at: Object.freeze([3590, -1060, 0]), az: 2.2, el: 0.45, dist: 600 }),
-  chwytGora: Object.freeze([4200, -150, 1.8]),
-  kasetyGora: Object.freeze([4250, -420, 1.8]),
-  dzielGora: Object.freeze([4100, -250, 1.5])
+  chwytGora: Object.freeze([4280, -150, 1.5]),
+  kasetyGora: Object.freeze([4250 + HALA_EXT, -420, 1.8]),
+  dzielGora: Object.freeze([4100 + HALA_EXT / 2, -250, 1.35])
 });

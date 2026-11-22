@@ -100,10 +100,13 @@ export function buildHutaRowsScene(layout, style, { occupied = new Set() } = {})
     pitDetail(T, f, pit, { occupied: occupied.has(pit.berth.id), statusCh: sch, lamps: pit.kind === 'drydock' ? lamps : null });
   }
   // bramy: posadzka ulicy przez rząd, niebieskie bloki przy wlocie, światła biegnące ku zakładowi (wjazd) i ku drodze (wyjazd)
-  for (const side of [-1, 1]) {
-    const sg = side * Hu.gateS;
-    const a = sg - Hu.gateHalf;
-    const b = sg + Hu.gateHalf;
+  // (runda 3) lista bram `Hu.gates` ({ s, half, side: −1 wjazd, +1 wyjazd }) — dzielnica z kompleksem; bez niej ±gateS
+  const gates = Hu.gates || [-1, 1].map((side) => ({ s: side * Hu.gateS, half: Hu.gateHalf, side }));
+  for (const g of gates) {
+    const side = g.side;
+    const sg = g.s;
+    const a = sg - g.half;
+    const b = sg + g.half;
     T.sec(a, b, V.outer0 - 10, V.outer1, H.keel, FLOOR - H.keel, M.floor);
     T.hazardRad(a + 14, V.outer0 + 30, V.outer0 + 330, FLOOR + 2, 12);
     T.hazardRad(b - 14, V.outer0 + 30, V.outer0 + 330, FLOOR + 2, 12);
@@ -119,8 +122,8 @@ export function buildHutaRowsScene(layout, style, { occupied = new Set() } = {})
     lintel(T, f, a - 60, V.outer0 + 110, b + 60, V.outer0 + 110, 80, [{ t0: 0.25, t1: 0.75, mat: side < 0 ? M.green : M.warm, gain: 1.1 }], 60 + side);
     T.label(side < 0 ? 'WJAZD' : 'WYJAZD', sg, V.outer0 + 560, 250, 76, style.labels.gate, 'HUTA · CIĘŻARÓWKI', FLOOR + 3);
   }
-  for (const s of [-1900, 1900]) T.label('HUTA ZIEMI', s, 5850, 1500, 180, style.labels.hub, 'TERRA NOVA · STAL I STOPY');
-  T.label('WYSYŁKA STATKAMI', 0, 6130, 900, 100, style.labels.clear);
+  for (const s of Hu.titleS || [-1900, 1900]) T.label('HUTA ZIEMI', s, 5850, 1500, 180, style.labels.hub, 'TERRA NOVA · STAL I STOPY');
+  T.label('WYSYŁKA STATKAMI', Hu.shippingS ?? 0, 6130, 900, 100, style.labels.clear);
   return sceneOf(f, plates, labels, lamps, { status });
 }
 

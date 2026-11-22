@@ -4,11 +4,14 @@
 // rozdzielenia (położenie, prędkość i przyspieszenie z tego samego wzoru — bez całkowania, więc spoczynek wypada dokładnie
 // tam, gdzie liczył regulator, a lot swobodny ma prędkość stałą co do bitu):
 //   WYRZUT     t ∈ [0, τ]: aₓ = (2Δv/τ) sin²(πt/τ) — listwy pola wzdłuż obu krawędzi
-//   LOT        t ∈ [τ, t_g]: prędkość stała (żadna siła)
-//   CHWYT      t = t_g: pole listwy przechyłu zamyka się na krawędzi −z (prędkość względna 0) i zaczyna HAMOWANIE:
-//              aₓ = −A w(t − t_g), w — rampa (1 − cos)/2 w τ_r, stała, zanik w τ_r; T_h = 2D / v_g, A = v_g / (T_h − τ_r)
-//   UNIESIENIE t ∈ [t_g, t_g + t_u]: y = h S5, zawias z: krawędź → `zHinge` (S5, ten sam czas)
-//   PRZECHYŁ   t ∈ [t_p, t_p + t_θ], t_p = t_g + t_u: θ = 90° S5 wokół chwyconej krawędzi (dolny narożnik −z płyty)
+//   LOT        t ∈ [τ, t_g]: prędkość stała (żadna siła); (runda 9, poprawki) t_g dobrane tak, żeby hamowanie szło z
+//              opóźnieniem `CHWYT.aT`, ale lot trwał ≥ `CHWYT.tLot` (0,45 s) — przy dużym przepływie hamowanie mocniejsze
+//   CHWYT      (poprawki) pole WÓZKA CHWYTU (`chwytak.js` — wózek z masą, jedzie obok z prędkością arkusza) zamyka się na
+//              krawędzi −z w chwili `MV.tc` ≤ t_g (prędkość względna 0; wcześniej niż t_g, gdy czoło pasma podchodzi);
+//              HAMOWANIE od t_g: aₓ = −A w(t − t_g), w — rampa (1 − cos)/2 w τ_r, stała, zanik w τ_r; T_h = 2D / v_g,
+//              A = v_g / (T_h − τ_r) — wózek hamuje razem z arkuszem
+//   UNIESIENIE t ∈ [t_c, t_c + t_u]: y = h S5, zawias z: krawędź → `zHinge` (S5, ten sam czas)
+//   PRZECHYŁ   t ∈ [t_p, t_p + t_θ], t_p = t_c + t_u: θ = 90° S5 wokół chwyconej krawędzi (dolny narożnik −z płyty)
 // Ruch w −z po przechyle (grzebień, kaseta) — `stojak.js`.
 import { CHWYT, HALF_T, PASS_Y, S5, S5d, S5dd, STOJAK } from './geometria.js';
 
@@ -64,11 +67,17 @@ export function planFlight(x0, v0, grab, out) {
   out[1] = dk;
   if (!grab) { for (let i = 2; i < 9; i++) out[i] = 0; out[2] = -1; return out; }
   const xk = x0 + dk;
-  const tg = xk >= CHWYT.xGrab ? K.t : K.t + (CHWYT.xGrab - xk) / vk;
-  const xg = Math.max(xk, CHWYT.xGrab);
-  const D = CHWYT.xStop - xg;
   const tr = CHWYT.ramp;
-  const Th = Math.max(2 * tr, 2 * D / vk);
+  // (runda 9, poprawki) chwyt tak późno, żeby hamowanie szło z opóźnieniem `aT` (T_h = v/A + τ_r, D = v T_h / 2), ale
+  // po locie swobodnym nie krótszym niż `tLot`; przy dużym przepływie (brak drogi) — lot `tLot` i hamowanie mocniejsze
+  let Th = vk / CHWYT.aT + tr;
+  let xg = CHWYT.xStop - 0.5 * vk * Th;
+  if (xg < xk + vk * CHWYT.tLot) {
+    xg = xk + vk * CHWYT.tLot;
+    Th = Math.max(2 * tr, 2 * (CHWYT.xStop - xg) / vk);
+  }
+  const tg = K.t + (xg - xk) / vk;
+  const D = CHWYT.xStop - xg;
   out[2] = tg;
   out[3] = xg - x0;
   out[4] = vk;

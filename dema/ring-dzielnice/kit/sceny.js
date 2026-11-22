@@ -155,7 +155,8 @@ export function buildDistrictRoadScene(layout, style, { lintelSkip = [] } = {}) 
       { t0: 0.6, t1: 0.8, mat: M.warm, gain: 1.0 }
     ], 90 + gi++);
   }
-  for (const bay of layout.truckBays || []) truckBayDetail(T, f, bay, style);
+  // zatoki wewnętrzne (`inner` — za rzędem, w dzielnicy) rysuje dzielnica, nie droga
+  for (const bay of layout.truckBays || []) if (!bay.inner) truckBayDetail(T, f, bay, style);
   for (const stop of layout.railStops || []) railStopDetail(T, f, stop, style);
   return sceneOf(f, plates, labels, lamps);
 }

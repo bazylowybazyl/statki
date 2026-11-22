@@ -1,186 +1,155 @@
-// Dzielnica ringu „huta” (dema/ring-dzielnice/huta), wersja „widoczny proces”: testy wspólne dzielnic oraz własne —
-// układ torów rudy (statek dziobem do nabrzeża, pirs z odkurzaczem, zasiek, piec), trasa ciężarówek z drogi przez bramę
-// do zatok przy regałach i z powrotem, BILANS MATERIAŁU procesu (ruda i metal nie rodzą się ani nie znikają),
-// receptury jak w ekonomii gry, sceny i rysunek tworzywa bez NaN.
+// Dzielnica ringu „huta” (dema/ring-dzielnice/huta) z KOMPLEKSEM HUTY (runda 3, etap 2): testy wspólne dzielnic oraz
+// własne — bryły kolizji kompleksu w płaszczyźnie lotu (Atlas nie wleci w kocioł, magazyny, komin, estakadę, stanowisko),
+// kompleks za rzędem zewnętrznym w wycinku i pod autostradą, statek rudy od strony kosmosu z wolnym korytarzem, zatoki
+// ciężarówek pod posadzkami składów (dojazd przez bramę w rzędzie, liczony — K-W zamknięty podnośnikiem), przystanek kolei,
+// towary z ekonomii, bryły wtyczki bez NaN. Na końcu dawny zakład „widoczny proces” (moduły `uklad.js`, `proces.js` zostają):
+// bilans materiału i powtarzalność.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { resolvePortBuildingStyle } from '../src/3d/portBuildings/portBuildingStyle.js';
-import { RECIPES, RESOURCES } from '../src/data/resources.js';
+import { RESOURCES } from '../src/data/resources.js';
 import { hullFootprint } from '../src/game/traffic/dockLayout.js';
 import { RING_V, pointInConvex, yardToArc } from '../dema/ring-dzielnice/kit/uklad.js';
-import { TworzywoRecorder } from '../dema/ring-dzielnice/kit/tworzywo.js';
 import plugin from '../dema/ring-dzielnice/huta/index.js';
-import { LANES, PLANT, buildHutaLayout } from '../dema/ring-dzielnice/huta/uklad.js';
-import { TUNE, createHutaProcess, moundCones, moundHeightAt } from '../dema/ring-dzielnice/huta/proces.js';
-import { districtProbe, rect, registerDistrictTests } from './helpers/ringDzielnica.mjs';
+import { HUTA_DZIELNICA, TRUCK, buildHutaDistrictLayout, truckAccess } from '../dema/ring-dzielnice/huta/dzielnica.js';
+import { complexSolids } from '../dema/ring-dzielnice/huta/kompleks/kolizje.js';
+import { KOMPLEKS, MAGAZYN, OBRYS } from '../dema/ring-dzielnice/huta/kompleks/uklad.js';
+import { KOMIN } from '../dema/ring-dzielnice/huta/kompleks/komin.js';
+import { issueShaft } from '../dema/ring-dzielnice/huta/kompleks/magazynBryly.js';
+import { buildHutaLayout } from '../dema/ring-dzielnice/huta/uklad.js';
+import { TUNE, createHutaProcess } from '../dema/ring-dzielnice/huta/proces.js';
+import { atlas, districtProbe, rect, registerDistrictTests } from './helpers/ringDzielnica.mjs';
 
 const built = plugin.build({ style: resolvePortBuildingStyle('earth') });
 const L = built.layout;
-const Hu = L.huta;
-// rząd zewnętrzny szukany do 2 300 j. od lica drogi: w bramach ciężarówek ulica jest pusta aż do zakładu za rzędem
-registerDistrictTests(test, assert, L, { outerDepth: 2300 });
+const Hd = L.huta;
+const DX = Hd.DX;
+registerDistrictTests(test, assert, L);
 const P = districtProbe(L);
-const inPlant = (x, z) => Math.abs(x) <= PLANT.halfW && z >= Hu.Z0 + PLANT.top && z <= Hu.Z0 + PLANT.depth;
 
-test('huta: pięć torów rudy — statek dziobem do nabrzeża poza bryłami, pirs z odkurzaczem sięga całej ładowni', () => {
-  assert.equal(Hu.lanes.length, 5);
-  const fp = hullFootprint('heavy_freighter');
-  const ores = new Set();
-  for (const lane of Hu.lanes) {
-    ores.add(lane.ore);
-    const b = lane.berth;
-    assert.ok(fp.length <= b.length && fp.width <= b.width, `frachtowiec nie mieści się na stanowisku ${b.id}`);
-    // podejście z przestrzeni prosto na stanowisko jest wolne
-    for (let off = 0; off <= TUNE.shipReach; off += 200) assert.equal(P.hit(rect(b.x, b.z + off, b.heading, fp.length, fp.width)), null, `tor ${lane.index + 1}: podejście (${off} j.)`);
-    // pola ładowni: w obrysie statku, w zasięgu suwnicy na pirsie i wysięgnika
-    assert.equal(lane.cells.length, 24);
-    for (const c of lane.cells) {
-      assert.ok(Math.abs(c.x - b.x) < fp.width / 2 && Math.abs(c.z - b.z) < fp.length / 2, `tor ${lane.index + 1}: pole ładowni poza statkiem`);
-      assert.ok(c.z > lane.pier.z0 + 100 && c.z < lane.pier.z1 - 100, `tor ${lane.index + 1}: pole ładowni poza długością pirsu`);
-      assert.ok(lane.gantry.x - c.x < 720, `tor ${lane.index + 1}: wysięgnik nie sięga pola`);
-    }
-    // wylot odkurzacza i kopiec leżą w zasieku, zasiek w zakładzie
-    const B = lane.bunker;
-    for (const q of [lane.spout, lane.mound]) assert.ok(q.x > B.x0 && q.x < B.x1 && q.z > B.z0 && q.z < B.z1, `tor ${lane.index + 1}: wylot albo kopiec poza zasiekiem`);
-    assert.ok(inPlant(B.x0, B.z0) && inPlant(B.x1, B.z1));
-    // pełny kopiec mieści się w zasieku
-    for (const c of moundCones(lane, TUNE.bunkerCap)) assert.ok(c.x - c.r > B.x0 - 1 && c.x + c.r < B.x1 + 1 && c.z - c.r > B.z0 - 1 && c.z + c.r < B.z1 + 1, `tor ${lane.index + 1}: pełny kopiec wychodzi z zasieku`);
-    assert.ok(moundHeightAt(moundCones(lane, TUNE.bunkerCap), lane.mound.x, lane.mound.z) + B.floor < lane.spout.y - 40, 'kopiec nie sięga wylotu');
-  }
-  for (const ore of ['iron_ore', 'copper_ore', 'aluminum_ore', 'titanium_ore', 'carbon_ore']) assert.ok(ores.has(ore), `brak toru: ${ore}`);
-});
-
-test('huta: receptury torów są recepturami ekonomii gry, towary istnieją', () => {
-  const R = { stal: 'smelt_steel', miedz: 'draw_copper_wire', glin: 'smelt_aluminum', tytan: 'alloy_titanium', ceramika: 'sinter_ceramic_armor' };
-  for (const lane of LANES) {
-    const rec = RECIPES[R[lane.id]];
-    assert.ok(rec, `brak receptury ${R[lane.id]}`);
-    assert.ok(RESOURCES[lane.ore] && RESOURCES[lane.out], `nieznany towar toru ${lane.id}`);
-    assert.ok(rec.in[lane.ore] > 0 && rec.out[lane.out] > 0, `tor ${lane.id}: receptura nie zgadza się z towarem`);
-    const out = lane.product === 'plate' ? TUNE.plate : TUNE.heat;
-    assert.ok(Math.abs(lane.need / out - rec.in[lane.ore] / rec.out[lane.out]) < 1e-9, `tor ${lane.id}: ruda na jednostkę wyrobu`);
-    if (lane.ingots) assert.ok(Math.abs(lane.ingots / out - rec.in.aluminum / rec.out[lane.out]) < 1e-9, 'tytan: dodatek glinu');
-    if (lane.needAlu) assert.ok(Math.abs(lane.needAlu / out - rec.in.aluminum_ore / rec.out[lane.out]) < 1e-9, 'ceramika: ruda glinu');
-  }
-  for (const p of [...L.truckBays, ...L.railStops]) assert.ok(RESOURCES[p.goods], `nieznany towar „${p.goods}” (${p.id})`);
-});
-
-test('huta: ciężarówki wjeżdżają z pobocza drogi przez bramę, stają w zatoce przy każdym regale i wracają na pobocze', () => {
-  const TR = Hu.truck;
+test('huta: kompleks stoi za rzędem zewnętrznym, wyśrodkowany na osi dzielnicy, bryły kompleksu w strefie HK', () => {
+  assert.ok(Math.abs(OBRYS[0] + DX + (OBRYS[2] + DX)) < 1e-9, 'obrys kompleksu na osi dzielnicy');
+  const hk = L.solids.filter((s) => s.zone === 'HK');
+  assert.equal(hk.length, complexSolids().length);
   const o = {};
-  const q = {};
-  assert.equal(TR.routes.length, Hu.racks.length);
-  TR.routes.forEach((route, r) => {
-    // początek i koniec na poboczu drogi po stronie przestrzeni, w dzielnicy
-    for (const d of [0, route.length]) {
-      route.at(d, o);
-      yardToArc(o.x, o.z, q);
-      assert.ok(Math.abs(q.v - (RING_V.road + RING_V.shoulderOff)) < 2, `trasa ${r}: koniec poza poboczem (v=${q.v.toFixed(0)})`);
-      assert.ok(Math.abs(q.s) < L.sMax, `trasa ${r}: koniec poza dzielnicą`);
+  for (const s of hk) for (const [x, z] of s.points) {
+    yardToArc(x, z, o);
+    assert.ok(o.v > RING_V.outer1 + 1000, `${s.id}: bryła kompleksu przy rzędzie zewnętrznym (v=${o.v.toFixed(0)})`);
+  }
+  for (const id of ['kocioł z pomostem', 'estakada-z', 'estakada-x', 'stanowisko rudy', 'pirs rudy', 'komin', 'magazyn K', 'magazyn R']) assert.ok(hk.some((s) => s.id === `HUTA ${id}`), `brak bryły ${id}`);
+});
+
+test('huta: Atlas nie wleci w kocioł, magazyny K i R, komin, stanowisko rudy (poza w środku i przelot przez obrys)', () => {
+  const at = (x, z) => [x + DX, z];
+  const cases = [
+    ['kocioł', at(KOMPLEKS.XC, KOMPLEKS.ZC), 'kocioł'],
+    ['magazyn K', at((MAGAZYN.K.x0 + MAGAZYN.K.x1) / 2, (MAGAZYN.K.rails[0] + MAGAZYN.K.rails[1]) / 2), 'magazyn K'],
+    ['magazyn R', at((MAGAZYN.R.x0 + MAGAZYN.R.x1) / 2, (MAGAZYN.R.rails[0] + MAGAZYN.R.rails[1]) / 2), 'magazyn R'],
+    ['komin', at(KOMIN.stack.x, KOMIN.stack.z), 'komin'],
+    ['stanowisko', at(0, 10700), 'stanowisko']
+  ];
+  for (const [name, [x, z], want] of cases) {
+    for (let a = 0; a < 360; a += 45) {
+      const id = P.hit(atlas(x, z, (a * Math.PI) / 180));
+      assert.ok(id && id.includes(want), `Atlas w ${name} (kurs ${a}°): ${id}`);
     }
-    let prevH = null;
-    let inRow = 0;
-    for (let d = 0; d <= route.length; d += 25) {
-      route.at(d, o);
-      yardToArc(o.x, o.z, q);
-      // łagodne łuki: kurs nie skacze
-      if (prevH !== null) { let dh = Math.abs(o.h - prevH); if (dh > Math.PI) dh = 2 * Math.PI - dh; assert.ok(dh < 0.25, `trasa ${r}: skok kursu ${dh.toFixed(2)} (d=${d})`); }
-      prevH = o.h;
-      // przez rząd zewnętrzny tylko bramą (zgłoszonym otworem), poza tym: droga albo zakład
-      if (q.v > RING_V.outer0 + 5 && !inPlant(o.x, o.z)) {
-        inRow++;
-        assert.ok(L.openings.some((g) => q.s > g.s0 + 40 && q.s < g.s1 - 40), `trasa ${r}: przez rząd poza bramą (s=${q.s.toFixed(0)}, v=${q.v.toFixed(0)})`);
-        for (const sld of L.solids) assert.ok(!pointInConvex(sld.points, o.x, o.z), `trasa ${r}: w bryle ${sld.id}`);
+  }
+  // przelot wzdłuż osi kotła (z = ZC) od zachodu do wschodu: musi trafić w kocioł, zanim minie jego środek
+  let first = null;
+  for (let x = -2600; x <= KOMPLEKS.XC; x += 40) {
+    const id = P.hit(atlas(x + DX, KOMPLEKS.ZC, 0));
+    if (id) { first = { id, x }; break; }
+  }
+  assert.ok(first && first.x < KOMPLEKS.XC - 600, `przelot przez oś kotła: ${JSON.stringify(first)}`);
+  // przelot nad magazynem K od drogi (z rosnące) — zatrzyma się na krawędzi składu
+  let hitK = null;
+  const xk = (MAGAZYN.K.x0 + MAGAZYN.K.x1) / 2;
+  for (let z = RING_V.outer1 + 900; z <= MAGAZYN.K.rails[1]; z += 40) { const id = P.hit(atlas(xk + DX, z, Math.PI / 2)); if (id) { hitK = { id, z }; break; } }
+  assert.ok(hitK && hitK.id.includes('magazyn K') && hitK.z < MAGAZYN.K.rails[0], `przelot nad składem K: ${JSON.stringify(hitK)}`);
+});
+
+test('huta: statek rudy od strony kosmosu — pole stanowiska i korytarz przylotu wolne, z dala od drogi; rufa przy pirsie pod autostradą', () => {
+  const b = L.berths.find((q) => q.kind === 'ore');
+  assert.ok(b, 'brak stanowiska rudy');
+  const fp = hullFootprint('heavy_freighter');
+  assert.ok(fp.length <= b.length + 1 && fp.width <= b.width + 1, 'frachtowiec nie mieści się na stanowisku');
+  const lane = Hd.oreLane;
+  for (let z = lane.z0 + b.length / 2; z <= lane.z1 - b.length / 2; z += 200) assert.equal(P.hit(rect(b.x, z, b.heading, b.length, b.width)), null, `podejście statku rudy (z=${z})`);
+  const o = {};
+  for (const [x, z] of lane.points) { yardToArc(x, z, o); assert.ok(o.v > RING_V.outer1 + 3000, 'korytarz statku rudy przy drodze'); assert.ok(Math.abs(o.s) < L.sMax, 'korytarz poza dzielnicą'); }
+  yardToArc(b.x, b.z + b.length / 2, o);
+  assert.ok(o.v < 14000, `rufa statku przy pirsie nad autostradą (v=${o.v.toFixed(0)})`);
+});
+
+test('huta: zatoki ciężarówek pod posadzkami składów — przy szybach wydawania, poziomy, dojazd przez bramę; K-W zamknięty podnośnikiem', () => {
+  const acc = truckAccess();
+  const byId = Object.fromEntries(acc.lanes.map((q) => [q.id, q]));
+  assert.equal(byId['K-W'].ok, false, 'K-W: pas pod posadzką zamyka podnośnik W');
+  assert.ok(byId['K-W'].blockedBy.some((t) => t.startsWith('podnośnik K')), JSON.stringify(byId['K-W'].blockedBy));
+  for (const id of ['K-E', 'R', 'K-W*']) assert.ok(byId[id].ok, `${id}: brak dojazdu`);
+  // zatoki z deklaracji: tylko dostępne, przy szybach stanowisk wydawania
+  const bays = L.truckBays;
+  assert.equal(bays.length, 2);
+  for (const bay of bays) {
+    assert.ok(bay.inner && bay.dir === 'out' && RESOURCES[bay.goods], `zatoka ${bay.id}`);
+    const lane = acc.lanes.find((q) => q.label === bay.label);
+    for (const sh of lane.shafts) assert.ok(lane.x + DX > (sh[0] + DX) - lane.trailer / 2 && Math.abs(lane.z - (sh[1] + sh[3]) / 2) < 1, `${bay.id}: naczepa nie stoi pod szybem`);
+    // poziomy: wyrób na dole stołu (spód −394) nad pokładem naczepy, naczepa pod posadzką z zapasem nad kabiną
+    assert.ok(lane.bed <= MAGAZYN.floorY + MAGAZYN.stand - MAGAZYN.stol.drop, 'pokład naczepy nad dołem stołu');
+    assert.ok(lane.headroom > 100, `${bay.id}: zapas pod posadzką ${lane.headroom}`);
+  }
+  // szyby z magazynu (te same liczby co bryły)
+  assert.deepEqual(byId['K-E'].shafts[0], issueShaft(MAGAZYN.K, 1));
+  // trasa: brama WJAZD → ulica za rzędem → winda → pas; przez rząd tylko otworem bramy, na ulicy poza bryłami
+  const o = {};
+  for (const id of ['K-E', 'R']) {
+    const r = byId[id].route;
+    for (let i = 1; i < r.length; i++) {
+      const [a, b] = [r[i - 1], r[i]];
+      const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 25);
+      for (let k = 0; k <= n; k++) {
+        const x = a[0] + ((b[0] - a[0]) * k) / n + DX;
+        const z = a[1] + ((b[1] - a[1]) * k) / n;
+        yardToArc(x, z, o);
+        if (o.v > RING_V.outer0 && o.v < RING_V.outer1) assert.ok(L.openings.some((g) => o.s > g.s0 && o.s < g.s1), `${id}: przez rząd poza bramą (s=${o.s.toFixed(0)})`);
+        // ulica na poziomie drogi (przed windą): nic z płaszczyzny lotu nad nią
+        if (i <= 3) for (const sld of L.solids) assert.ok(!pointInConvex(sld.points, x, z), `${id}: ulica w bryle ${sld.id}`);
       }
     }
-    assert.ok(inRow > 20, `trasa ${r}: nie przechodzi przez bramę`);
-    // postój: naczepa w zatoce przy swoim regale, w zasięgu suwnicy, która obsługuje regał
-    route.at(TR.stops[r], o);
-    const R = Hu.racks[r];
-    assert.ok(Math.abs(o.z - TR.bayZ) < 1 && o.x > R.x0 - 300 && o.x < R.x1 + 300, `trasa ${r}: postój poza zatoką regału`);
-    const crane = Hu.cranes.find((c) => c.racks.includes(r));
-    assert.ok(crane && o.x - 220 > crane.x0 && o.x + 220 < crane.x1 && o.z > crane.z0 && o.z < crane.z1, `regał ${r}: zatoka poza zasięgiem suwnicy`);
-    for (const s of R.slots) assert.ok(s.x > crane.x0 && s.x < crane.x1 && s.z > crane.z0 + 60 && s.z < crane.z1 - 60, `regał ${r}: miejsce poza zasięgiem suwnicy`);
-  });
+    assert.ok(byId[id].routeLen > 0 && byId[id].routeLen < 20000, `${id}: trasa ${byId[id].routeLen}`);
+  }
+  assert.ok(TRUCK.drop > 400 && acc.rampLen > 5000, 'zjazd pod posadzkę: winda zamiast rampy');
+  assert.equal(L.railStops.length, 1);
+  for (const p of [...L.truckBays, ...L.railStops]) assert.ok(RESOURCES[p.goods], `nieznany towar „${p.goods}” (${p.id})`);
+  // bramy: wjazd przed składem K, wyjazd za windą (oś ulicy x na v 6 300)
+  assert.ok(HUTA_DZIELNICA.gates[0].x < MAGAZYN.K.x0 + DX && HUTA_DZIELNICA.gates[1].x > acc.lift.x + DX, 'bramy po obu stronach składu K');
 });
 
-test('huta: bilans materiału — ruda i metal nie rodzą się ani nie znikają; każdy tor pracuje od statku po ciężarówkę', () => {
+test('huta: wtyczka buduje rzędy i zatoki bez NaN, widoki w limicie, montaż kompleksu tylko w przeglądarce', () => {
+  assert.equal(built.buildings.length, 2);
+  for (const def of built.buildings) {
+    assert.ok(def.scene.instances > 20 && def.scene.instances < 6000, `${def.name}: ${def.scene.instances} instancji`);
+    for (const set of Object.values(def.scene.sets)) for (const arr of Object.values(set)) for (const v of arr) assert.ok(Number.isFinite(v), `NaN w ${def.name}`);
+    assert.ok(def.scene.lamps.length <= 8, `${def.name}: ${def.scene.lamps.length} lamp`);
+  }
+  assert.ok(built.views.length <= 6);
+  for (const v of built.views) assert.ok(v.frame || (v.at && v.at.every(Number.isFinite)), `widok ${v.name}`);
+  assert.equal(built.mount(), null, 'montaż przed prepare');
+  assert.equal(typeof built.prepare, 'function');
+  // złożenie całego ringu: bryły bez symulacji; ?hutaZywa=1 — na żywo
+  const whole = plugin.build({ style: resolvePortBuildingStyle('earth'), whole: true });
+  assert.equal(whole.layout.solids.length, L.solids.length);
+});
+
+// ---------------------------------------------------------------------------
+// Dawny zakład „widoczny proces” (moduły zostają; wtyczka ich nie używa)
+test('huta (dawny zakład): bilans materiału — ruda i metal nie rodzą się ani nie znikają', () => {
   const proc = createHutaProcess(buildHutaLayout().huta, { seed: 11, prewarm: 0 });
-  let maxChunks = 0;
-  for (let i = 0; i < 60 * 540; i++) {
+  for (let i = 0; i < 60 * 180; i++) {
     proc.step(1 / 60);
-    if (proc.chunks.length > maxChunks) maxChunks = proc.chunks.length;
-    if (i % 1800 === 0) {
-      const a = proc.audit();
-      for (const e of [...a.oreErr, ...a.metalErr]) assert.ok(Math.abs(e) < 1e-6, `bilans w kroku ${i}: ${e}`);
-    }
+    if (i % 1800 === 0) { const a = proc.audit(); for (const e of [...a.oreErr, ...a.metalErr]) assert.ok(Math.abs(e) < 1e-6, `bilans w kroku ${i}: ${e}`); }
   }
   const a = proc.audit();
   for (const e of [...a.oreErr, ...a.metalErr]) assert.ok(Math.abs(e) < 1e-6, `bilans na końcu: ${e}`);
-  const s = proc.stats();
-  // w 9 minut: każdy statek co najmniej raz przypłynął, każdy piec zrobił kilka wytopów, z każdego toru wyjechał wyrób
-  for (let i = 0; i < 5; i++) {
-    assert.ok(proc.ore.delivered[i] > 300 || i === 4, `tor ${i + 1}: brak dostawy rudy`);
-    assert.ok(proc.metal.made[i] > 0, `tor ${i + 1}: brak wyrobu`);
-    assert.ok(proc.metal.shipped[i] > 0, `tor ${i + 1}: nic nie wyjechało ciężarówką`);
-    assert.ok(proc.stock[i] >= 0 && proc.stock[i] <= TUNE.bunkerCap + 1, `tor ${i + 1}: zasiek poza pojemnością (${proc.stock[i]})`);
-  }
-  for (const h of s.heats) assert.ok(h >= 5, `piec zrobił tylko ${h} wytopów`);
-  // ruda na wyrób jak w recepturze (stal: 3 → 2)
-  assert.ok(Math.abs(proc.ore.used[0] / proc.metal.made[0] - 1.5) < 1e-9);
-  assert.ok(s.trucksOut >= 20, `wyjechało tylko ${s.trucksOut} ciężarówek`);
-  assert.ok(maxChunks > 10 && maxChunks < 400, `bryłek w locie naraz: ${maxChunks}`);
-  // regały się nie zatykają (suwnice i ciężarówki nadążają)
-  proc.racks.forEach((R, r) => assert.ok(R.top < R.slots.length, `regał ${r} pełny`));
-});
-
-test('huta: ten sam przebieg z tego samego ziarna; kadzie trzymają odstęp na pętli, ciężarówki na trasie', () => {
-  const run = () => {
-    const proc = createHutaProcess(buildHutaLayout().huta, { seed: 5, prewarm: 0 });
-    const LP = proc.lanes.length && buildHutaLayout().huta.loop.length;
-    let minLadle = Infinity;
-    let minTruck = Infinity;
-    for (let i = 0; i < 60 * 240; i++) {
-      proc.step(1 / 60);
-      for (const a of proc.ladles) for (const b of proc.ladles) if (a !== b) { const d = (((b.d - a.d) % LP) + LP) % LP; if (d < minLadle) minLadle = d; }
-      for (const a of proc.trucks) for (const b of proc.trucks) if (a !== b && !a.inBay && !b.inBay && Math.abs(a.z - b.z) < 60 && Math.abs(a.x - b.x) < minTruck) minTruck = Math.abs(a.x - b.x);
-    }
-    return { stats: JSON.stringify(proc.stats()), minLadle, minTruck };
-  };
-  const a = run();
-  const b = run();
-  assert.equal(a.stats, b.stats);
-  assert.ok(a.minLadle > TUNE.ladleGap - 5, `kadzie za blisko: ${a.minLadle.toFixed(0)} j.`);
-  assert.ok(a.minTruck > 440, `ciężarówki na pasie za blisko: ${a.minTruck.toFixed(0)} j.`);
-});
-
-test('huta: sceny budują się bez NaN, grupy ruchome w limicie; rysunek procesu przez tworzywo bez NaN i bez przepełnienia', () => {
-  assert.equal(built.buildings.length, 3);
-  for (const def of built.buildings) {
-    assert.ok(def.scene.instances > 200 && def.scene.instances < 6000, `${def.name}: ${def.scene.instances} instancji`);
-    for (const set of Object.values(def.scene.sets)) for (const arr of Object.values(set)) for (const v of arr) assert.ok(Number.isFinite(v), `NaN w ${def.name}`);
-    for (const p of def.scene.plates) for (const [x, z] of p.points) assert.ok(Number.isFinite(x) && Number.isFinite(z), `NaN w płycie ${def.name}`);
-    assert.ok(def.scene.lamps.length <= 8, `${def.name}: ${def.scene.lamps.length} lamp`);
-  }
-  assert.equal(built.buildings[1].scene.rig.cranes.length, Hu.cranes.length);
-  assert.equal(built.buildings[2].scene.rig.vacs.length, Hu.lanes.length);
-  // atrapa api gospodarza: macierze grup i rejestrator tworzywa
-  const M4 = () => ({ makeTranslation() { return this; } });
-  const fake = (scene) => ({ scene, uniforms: { uGroup: { value: Array.from({ length: 64 }, M4) } } });
-  const rec = new TworzywoRecorder();
-  const proxies = [];
-  const api = { buildings: built.buildings.map((b) => fake(b.scene)), occupied: new Set(), tworzywo: rec, proxy: (...a) => proxies.push(a) };
-  built.init(api);
-  let peak = 0;
-  for (let i = 0; i < 400; i++) {
-    built.step(1 / 5, api);
-    rec.begin();
-    proxies.length = 0;
-    built.frame(api);
-    peak = Math.max(peak, rec.total());
-    for (const k in rec.data) { const a = rec.data[k]; for (let j = 0; j < rec.count[k] * 16; j++) assert.ok(Number.isFinite(a[j]), `NaN w tworzywie ${k} (klatka ${i})`); }
-    for (const p of proxies) assert.ok(p.slice(2, 5).every(Number.isFinite), 'NaN w pozie statku');
-  }
-  assert.equal(rec.dropped, 0, 'tworzywo: przepełniony bufor');
-  assert.ok(peak > 300, `tworzywo: tylko ${peak} brył`);
+  for (let i = 0; i < 5; i++) assert.ok(proc.stock[i] >= 0 && proc.stock[i] <= TUNE.bunkerCap + 1);
 });

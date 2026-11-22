@@ -114,8 +114,11 @@ function wall(Q, a, b, { top = 150, t = 60, base = KEEL, mat = M.steel, cap = M.
  * Zasiek i nabrzeże. `rig`: gates — grupy pięciu zasuw (przesunięcie po z = otwarcie × `gateTravel`), flap — grupa
  * klapy wylotu (obrót wokół osi pionowej w `spout`), chan — kanały lamp (0: dmuchawa pracuje, 1: taśma jedzie,
  * 2: zasuwy otwarte).
+ * `opts` (KOMPLEKS huty; domyślnie jak w demie rudy): `galeria` — false: bez galerii pieca (wieża, okap, przenośnik,
+ * lampy, napis — w kompleksie taśma biegnie dalej do przesypu nad taśmą komory), `nearZ` — koniec platformy od strony
+ * pieca (w kompleksie: krawędź hali, posadzka placu dalej jest w budowli szwu).
  */
-export function buildOreYardScene(geo, style) {
+export function buildOreYardScene(geo, style, { galeria = true, nearZ = 9660 } = {}) {
   const { f, plates, labels, lamps } = newScene();
   const Q = xzTools(f, plates, labels);
   const B = geo.bunker;
@@ -126,7 +129,7 @@ export function buildOreYardScene(geo, style) {
   const q1 = geo.quayZ;               // 11 450 — krawędź nabrzeża
   const n0 = B.z0 - B.wallT;          // 10 000 — lico muru od części gorącej
   const X = 1010;                     // połowa szerokości platformy stanowiska
-  const NZ = 9660;                    // koniec platformy od strony pieca
+  const NZ = nearZ;                   // koniec platformy od strony pieca (demo rudy: 9 660)
   let group = 0;
 
   // --- platforma: wanna pod dnem zasieku, nabrzeże, pobocza, pas od strony pieca
@@ -255,6 +258,7 @@ export function buildOreYardScene(geo, style) {
   const hz = geo.furnace.hoodZ;
   const tz = fz - 77.5;
   const hm = (fz + hz) / 2;
+  if (galeria) {
   Q.box([bx, tz], (FLOOR + 262) / 2, 210, 262 - FLOOR, 155, M.steel);
   Q.box([bx, tz - 2.5], 266, 228, 8, 168, M.rail);
   Q.box([bx, tz], 206, 214, 26, 159, M.glass);
@@ -279,6 +283,7 @@ export function buildOreYardScene(geo, style) {
   f.nofx();
   // napisy biegną wzdłuż −z stanowiska: w obróconym kadrze z góry (statek z lewej, piec z prawej) czytają się poziomo
   Q.label('DO PIECA', [bx + 330, NZ + 150], 250, 80, style.labels.berthLead, 'GALERIA WSADU', FLOOR + 3, 'bg', 0, -1);
+  }
 
   // --- stacja dmuchawy: budynek, cyklon, wentylator, komin; rura z pirsu do cyklonu
   const P = geo.pipe.fixed;             // 0 wylot, 1 kolano, 2 króciec, 3 cyklon, 4 koniec rury pirsu
@@ -363,7 +368,7 @@ export function buildOreYardScene(geo, style) {
   Q.label('TOR 1', [840, q0 + 250], 240, 90, style.labels.berthLead, 'PIRS RUDY', FLOOR + 3, 'bg', 0, -1);
   addLamp(lamps, S.target.x, S.target.z, 340, 2);
   addLamp(lamps, blx - 160, blz + 60, 300, 1);
-  addLamp(lamps, bx + 60, hz + 40, 300, 1);
+  if (galeria) addLamp(lamps, bx + 60, hz + 40, 300, 1);
   addLamp(lamps, -810, q0 + 240, 260, 1);
 
   if (group + 1 > PB_MAX_GROUPS) throw new Error(`ruda, zasiek: ${group} grup`);

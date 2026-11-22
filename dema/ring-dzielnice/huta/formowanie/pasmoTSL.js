@@ -33,7 +33,7 @@ import { tunnelLight } from './otoczenieTSL.js';
 import { edgeAt, edgeGlow, pxWorld } from '../dzielenie/krawedzTSL.js';
 // (runda 9, „Czysta stal”) lico taśmy za stacją odzgorzania: czysty metal (`czystaStalTSL.js`)
 import { OZ_X0, OZ_X1 } from './odzgorzanie.js';
-import { MOTT_CLEAN, cleanMetal, cleanWeight } from './czystaStalTSL.js';
+import { MOTT_CLEAN, cleanGlow, cleanGlowGain, cleanLimb, cleanMetal, cleanWeight } from './czystaStalTSL.js';
 
 const TAU = Math.PI * 2;
 const SV = STACJE.stride / 4;    // vec4 na stację (v5 — powłoka pola: etap „Wyciskanie”; v6 — jeziorko pasma: runda 7)
@@ -75,7 +75,8 @@ export function createLineUniforms() {
     press: uniform(new THREE.Vector4(0, 0, 0, 0)),
     // wejście strugi w błonę: x, y [j.], siła dopływu 0…1, promień strugi przy wejściu [j.]
     hit: uniform(new THREE.Vector4(0, 0, 0, 0)),
-    // (runda 7) światło robocze tunelu bramy „DO ZWIJARKI” 0…1, 0, 0, 0
+    // (runda 7) światło robocze tunelu bramy „DO ZWIJARKI” 0…1, skorupa, (runda 9) stacja końca rysunku pasma (program
+    // KRĘGI: szew z wstęgą skrętarki na x 3610; 0 — bez cięcia), 0
     gate: uniform(new THREE.Vector4(0, 0, 0, 0)),
     // (runda 8, dzielenie) ŻAR BRZEGU CIĘCIA na czole pasma: x czoła [j.], nadwyżka T̃ na licu cięcia, szerokość pasa
     // żaru [j.], 1 — czoło cięte (0 — brak; wtedy obraz pasma bez zmian)
@@ -133,10 +134,12 @@ const V4 = (e) => { const v = vec4(0.0).toVar(); v.assign(e); return v; };
  * półosie przekroju z v5 (metal + warstwa pola albo zapadnięty rękaw bez metalu), metal: z v1. Zwraca punkt, normalną,
  * dane stacji, położenie w przekroju i parametr obwodu.
  */
-function tubeVertex(ST, shell) {
+function tubeVertex(ST, shell, clip = null) {
   const N_ST = STACJE.n;
   const p0 = attribute('position', 'vec3');
-  const i = int(p0.x).toVar();
+  // (runda 9, etap „Zwijarka”) program KRĘGI: pasmo za stacją `clip` (x 3610 — szew z wstęgą skrętarki) zapada się w tę
+  // stację; dalej taśmę rysuje wstęga (`../dzielenie/tasmaKreguTSL.js`). clip = 0 — bez cięcia (program ARKUSZE)
+  const i = int(clip ? mix(p0.x, min(p0.x, clip), step01(clip.sub(0.5))) : p0.x).toVar();
   const th = F1(p0.y.mul(TAU / STACJE.ring));
   const ct = F1(cos(th));
   const sn = F1(sin(th));
@@ -233,7 +236,7 @@ export function createMetalLineMaterial(U, LM, ST, pole) {
   const vH = varyingProperty('vec4', 'vLnH');
 
   const vertex = Fn(() => {
-    const t = tubeVertex(ST, false);
+    const t = tubeVertex(ST, false, LM.gate.z);
     const c = t.c;
     vP.assign(c.P);
     vN.assign(t.N);
@@ -601,7 +604,10 @@ export function createMetalLineMaterial(U, LM, ST, pole) {
     const clean = cleanMetal(U, N, V, P, Tl0, xcu, strk, grain, shadow, E.L, fres);
     const diffuseX = V3(mix(diffuse, clean.diffuse, clK));
     const specX = V3(mix(U.sunColor.mul(specS), clean.spec, clK));
-    const solid = V3(hcS.mul(hpS).add(cutE).add(diffuseX).add(specX).add(E.L.mul(fres).mul(mix(LM.look.z.mul(0.7), float(0.04), matte)).mul(float(1.0).sub(scaleM.mul(0.5))).mul(float(1.0).sub(clK))));
+    // (runda 9, dopracowanie) ŻAR CZYSTEGO LICA za stacją: wspólna funkcja temperatury (`cleanGlow`) — pole zdjęło ciemną
+    // skorupę i odsłoniło jasny, rozżarzony metal; przed stacją (clK = 0) dawny żar bez zmian
+    const glowC = V3(cleanGlow(Tsol, xcu).mul(cleanGlowGain(U, LM)).mul(cleanLimb(mu)));
+    const solid = V3(mix(hcS.mul(hpS), glowC, clK).add(cutE).add(diffuseX).add(specX).add(E.L.mul(fres).mul(mix(LM.look.z.mul(0.7), float(0.04), matte)).mul(float(1.0).sub(scaleM.mul(0.5))).mul(float(1.0).sub(clK))));
     const outc = vec3(0.0).toVar();
     outc.assign(mix(liquid, solid, skin));
     // zasobnik w kołysce: chłodna poświata pola na brzegu (odbicie emiterów kołyski u dołu bryły)

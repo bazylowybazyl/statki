@@ -217,13 +217,17 @@ export function createDistrict({ id, sHalf, extent = sHalf + 7000 }) {
    * albo opis, `dir` — 'in' (dostawa do budynku) / 'out' (odbiór z budynku). Zatoka nie zmienia brył — to miejsce
    * postoju na poboczu z osprzętem na licu; nie może leżeć w wylocie doku (sprawdza test wspólny).
    */
-  function truckBay({ s, side = 1, len = 340, goods = '', dir = 'out', label = '' }) {
-    const bay = { id: `${id}-T${truckBays.length + 1}`, s, side, len, goods, dir, label, v: V.road + side * V.shoulderOff, vFace: side > 0 ? V.outer0 : V.inner1 };
+  function truckBay({ s, side = 1, len = 340, goods = '', dir = 'out', label = '', inner = false, v, heading, ...extra }) {
+    // ZATOKA WEWNĘTRZNA (`inner`, runda 3 huty): postój za rzędem, w dzielnicy (np. pod posadzką składu przy stanowisku
+    // wydawania) — `v` podaje dzielnica, dojazd przez bramę w rzędzie; gospodarz nie rysuje jej przy licu rzędu
+    // (`buildDistrictRoadScene` pomija), rysunek i opis dojazdu należą do dzielnicy (pola `extra`).
+    const bv = inner && Number.isFinite(v) ? v : V.road + side * V.shoulderOff;
+    const bay = { ...extra, id: `${id}-T${truckBays.length + 1}`, s, side, len, goods, dir, label, inner: !!inner, v: bv, vFace: inner ? bv : side > 0 ? V.outer0 : V.inner1 };
     const [x, z] = yardPoint(s, bay.v);
     bay.x = x;
     bay.z = z;
     // ruch prawostronny: po stronie przestrzeni (side +1) jedzie się ku +s, po stronie ringu ku −s
-    bay.heading = side > 0 ? yardTangent(s) : yardTangent(s) + Math.PI;
+    bay.heading = Number.isFinite(heading) ? heading : side > 0 ? yardTangent(s) : yardTangent(s) + Math.PI;
     truckBays.push(bay);
     return bay;
   }

@@ -37,17 +37,26 @@ import { HALA, LINIA } from './geometria.js';
  *   cyclone   kolektor odciągu na pokładzie (po obu stronach): x0…x1, |z| z0…z1, wysokość
  *   curtain   próg kurtyny: półszerokość w x, wysokość; z0…z1 — zasięg w poprzek hali; słupy brzegowe (|z|, wysokość)
  */
+/**
+ * (runda 9, poprawki) Przesunięcie stacji i kurtyny w +x względem pierwszego położenia [j.]: stacja stała tuż przy
+ * obudowie F3 (z kamery gry granica brudne → czyste leżała pod obudową). Teraz między rozdzielaczami C3 nr 2 i 3
+ * (x 3201 / 3239), ok. 120 j. za obudową F3 — granicę, płatki i pył widać na odsłoniętej taśmie.
+ */
+export const OZ_DX = 77;
+const DXo = OZ_DX;
+
 export const ODZG = Object.freeze({
-  xf: 3146, wf: 14, k: 120, kappa: 0.02, tau: 0.2, standby: 0.15,
+  xf: 3146 + DXo, wf: 14, k: 120, kappa: 0.02, tau: 0.2, standby: 0.15,
+  // (kurtyna zostaje tuż za F3 — od niej argon: łuska między kurtyną a stacją już nie rośnie, front czyszczenia jest w stacji)
   xc: 3138,
-  beamTop: Object.freeze({ x0: 3153, x1: 3167, y0: 21, y1: 35, hz: 205 }),
-  beamBot: Object.freeze({ x0: 3143, x1: 3153, y0: -11, y1: -18, hz: 112 }),
-  tower: Object.freeze({ x0: 3142, x1: 3170, z0: 166, z1: 204, top: 46 }),
-  mouth: Object.freeze({ x0: 3122, x1: 3143, z0: 104, z1: 166, y0: 5, y1: 33, suck: Object.freeze([3132, 19, 150]) }),
-  sheetTop: Object.freeze({ foot: 4.6, xTop: 3157, yTop: 21 }),
-  sheetBot: Object.freeze({ foot: -4.6, xTop: 3149, yTop: -11 }),
+  beamTop: Object.freeze({ x0: 3153 + DXo, x1: 3167 + DXo, y0: 21, y1: 35, hz: 205 }),
+  beamBot: Object.freeze({ x0: 3143 + DXo, x1: 3153 + DXo, y0: -11, y1: -18, hz: 112 }),
+  tower: Object.freeze({ x0: 3142 + DXo, x1: 3170 + DXo, z0: 166, z1: 204, top: 46 }),
+  mouth: Object.freeze({ x0: 3122 + DXo, x1: 3143 + DXo, z0: 104, z1: 166, y0: 5, y1: 33, suck: Object.freeze([3132 + DXo, 19, 150]) }),
+  sheetTop: Object.freeze({ foot: 4.6, xTop: 3157 + DXo, yTop: 21 }),
+  sheetBot: Object.freeze({ foot: -4.6, xTop: 3149 + DXo, yTop: -11 }),
   sheetZ: 102,
-  cyclone: Object.freeze({ x0: 3180, x1: 3234, z0: 330, z1: 384, h: 120 }),
+  cyclone: Object.freeze({ x0: 3180 + DXo, x1: 3234 + DXo, z0: 330, z1: 384, h: 120 }),
   curtain: Object.freeze({ hx: 3, h: 7, z0: -1195, z1: 1095, postH: 150 })
 });
 

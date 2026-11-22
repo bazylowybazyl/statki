@@ -890,9 +890,12 @@ export class RudaObraz {
    *                    tune — TUNE stanowiska (pojemności pul), sunDir — THREE.Vector3 kierunku słońca w scenie
    *                    (żywy obiekt budowli), layout — układ migawki (`snapLayout`)
    */
-  constructor({ root, geo, tune, sunDir, layout }) {
+  constructor({ root, geo, tune, sunDir, layout, beltTrueHeight = false }) {
     this.geo = geo;
     this.root = root;
+    // (runda 2 kompleksu, opcja domyślnie wyłączona) taśma 1:1 nad płaszczyzną gry — wznosi się do pieca rysowanego 1:1
+    // (ziarna na niej: opcja stanowiska `beltTrueHeight`, znacznik strefy 1:1 w rekordzie); pod płaszczyzną bez różnicy
+    this.beltTrueHeight = !!beltTrueHeight;
     this.U = {
       sunDir: uniform(sunDir),
       sunColor: uniform(v3(PORT_SPACE_LIGHT.sunColor)),
@@ -1082,7 +1085,7 @@ export class RudaObraz {
     const U = this.U;
     this.conveyor = createConveyor3D({
       track: this.geo.belt.track, name: 'Ruda_tasma',
-      mapY: (y) => (y > 116 ? (y - 116) * 0.42 : y - 116),
+      mapY: this.beltTrueHeight ? (y) => y - 116 : (y) => (y > 116 ? (y - 116) * 0.42 : y - 116),
       light: { sunDir: U.sunDir, sunColor: U.sunColor, ambient: U.ambient, light: U.light }
     });
     return this.conveyor.mesh;

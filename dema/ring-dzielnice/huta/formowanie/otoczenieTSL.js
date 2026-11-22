@@ -44,7 +44,7 @@ export function createOutsideUniforms() {
     millT: uniform(new THREE.Vector4(0, 0, 0, 0)),
     // siła emiterów pola linii: 16 kanałów linii (`POLE_KANAL`) + 4 walcowni (pętlowniki 16, 17) + 12 przedziałów ciepła
     // paneli chłodnic (20–31, runda 7) + 16 dzielenia (32–47, runda 8 — `DZ_KANAL`) w 12 × vec4 (stała nazwa — pułapka 25)
-    pole: uniformArray(Array.from({ length: 12 }, () => new THREE.Vector4(0, 0, 0, 0)), 'vec4').setName('FormowaniePole'),
+    pole: uniformArray(Array.from({ length: 16 }, () => new THREE.Vector4(0, 0, 0, 0)), 'vec4').setName('FormowaniePole'),
     // (runda 8) DZIELENIE — grupy ruchome: przesunięcie wózków noża w x względem spoczynku krzywki, 0, 0, 0
     dz: uniform(new THREE.Vector4(0, 0, 0, 0)),
     // (runda 9) GRUPY RUCHU dzielenia (`DZ_MARK.ruch0` + k): przesunięcie (x, y, z) względem miejsca budowy i jasność

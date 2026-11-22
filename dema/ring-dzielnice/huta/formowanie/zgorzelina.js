@@ -48,7 +48,18 @@ export const ZGORZ = Object.freeze({
  * bokach taśmy (przyspieszenie ku punktowi ssania `suckG` [j./s²], tłumienie przepływu `suckDamp` [1/s]) — cząstka
  * znika we wlocie ssawy (licznik `counts[3]`); z dolnego — w dół i wstecz, do dołu zgorzeliny F3.
  */
-export const ODZ_DEB = Object.freeze({ flakes: 40, sparks: 4, dust: 5, suckG: 1500, suckDamp: 1.6, downG: 1600 });
+export const ODZ_DEB = Object.freeze({ flakes: 10, sparks: 4, dust: 5, suckG: 950, suckDamp: 2.4, downG: 1600 });
+/**
+ * (runda 9, poprawki) Płatki stacji lecą POLEM ODCIĄGU do dwóch CYKLONÓW na pokładzie (wlot na wierzchu kolektora), nie do
+ * ssaw tuż przy krawędzi taśmy (lot ok. 100 j. był z kamery gry niewidoczny): z obu lic, każdy do cyklonu po swojej stronie
+ * (z); płatek 10 na jednostkę zdjętej masy (≈ 65 g — łuska wtórna łamie się w płaty kilku cm), 6–11 j. — z kamery gry
+ * 2–3,5 px. Wlot: walec nad kolektorem (promień `inR`, do `inH` nad jego wierzchem).
+ */
+const CYK = ODZG.cyclone;
+const CYK_X = (CYK.x0 + CYK.x1) / 2;
+const CYK_Z = (CYK.z0 + CYK.z1) / 2;
+const CYK_Y = HALA.deckY + CYK.h + 6;
+const CYK_IN = Object.freeze({ inR: 22, inH: 14 });
 
 
 const NS = 3;
@@ -62,8 +73,6 @@ const PIT = LINIA.pit;
 // noża bez zmian; rynna została tylko pod nożem, x `DZIEL.kerf.x0`…`x1`, a dalej iskry gasną na wysokości dawnego dna)
 const CH = Object.freeze({ x0: DZIEL.kerf.x0, x1: 4700, hz: 100, yFloor: DZIEL.kerf.yFloor });
 /** (runda 9) ssawa odciągu stacji odzgorzania i punkt ssania (x, y nad osią, |z|). */
-const MO = ODZG.mouth;
-const MU = ODZG.mouth.suck;
 /** Pole rynny odpadu [j./s²] (jak pole dołu zgorzeliny, mocniej — krople szczeliny nie mogą zawisnąć nad rynną). */
 const CHUTE_G = 900;
 
@@ -185,7 +194,7 @@ export function createScaleDebris(seed = 31) {
     rnd(); const lat = (q === 0 ? 120 : 70) + 200 * R[0] * (0.4 + 0.6 * Math.abs(z) / 97);
     rnd(); const up = q === 2 ? 15 + 30 * R[0] : 30 + 70 * R[0];
     pos[i * 3] = x; pos[i * 3 + 1] = PY + sd * 5.6; pos[i * 3 + 2] = z;
-    vel[i * 3] = 0.12 * accD[5] - back; vel[i * 3 + 1] = sd * up; vel[i * 3 + 2] = sd > 0 ? zs * lat : zs * lat * 0.25;
+    vel[i * 3] = 0.12 * accD[5] - back; vel[i * 3 + 1] = sd * up; vel[i * 3 + 2] = zs * lat * (sd > 0 ? 1 : 0.6);
     rnd();
     life[i * 2] = life[i * 2 + 1] = q === 0 ? 0.22 + 0.3 * R[0] : q === 1 ? 1.6 + 0.8 * R[0] : 0.5 + 0.4 * R[0];
     rnd();
@@ -193,11 +202,13 @@ export function createScaleDebris(seed = 31) {
     heat[i] = q === 0 ? T + 0.2 + 0.15 * R[0] : T * (0.82 + 0.12 * R[0]);
     kind[i] = q;
     rnd();
-    size[i] = q === 0 ? 0.55 : q === 1 ? 1.2 + 2.4 * R[0] * R[0] : 7 + 9 * R[0];
+    size[i] = q === 0 ? 0.55 : q === 1 ? 6 + 5 * R[0] * R[0] : 9 + 9 * R[0];
     rnd(); spin[i * 2] = R[0] * 6.2832;
     rnd(); spin[i * 2 + 1] = q === 1 ? (R[0] - 0.5) * 40 : 0;
     side[i] = sd;
     org[i] = 1;
+    // (poprawki) płatek leci do cyklonu: dłużej żyje (lot ok. 0,6–1 s)
+    if (q === 1) life[i * 2] = life[i * 2 + 1] = 2.2 + 0.6 * R[0];
     const o = i * ST;
     data[o] = data[o + 4] = pos[i * 3]; data[o + 1] = data[o + 5] = pos[i * 3 + 1]; data[o + 2] = data[o + 6] = pos[i * 3 + 2];
     data[o + 3] = 1; data[o + 7] = heat[i];
@@ -399,23 +410,27 @@ export function createScaleDebris(seed = 31) {
         // (runda 9) POLE ODCIĄGU stacji odzgorzania: górne lico — przyspieszenie ku punktowi ssania ssawy po swojej stronie i
         // tłumienie przepływu (cząstka płynie ze strumieniem gazu ku wlotowi); dolne — w dół i wstecz (do dołu zgorzeliny F3)
         if (org[i] === 1) {
-          if (side[i] > 0) {
+          if (q !== 0) {
+            // (poprawki) POLE ODCIĄGU do CYKLONU po swojej stronie: przyspieszenie ku wlotowi na wierzchu kolektora i
+            // tłumienie przepływu — płatki i pył płyną strumieniem (linia pola) od lica do kolektora
             const zs = pos[i * 3 + 2] >= 0 ? 1 : -1;
-            const dx = MU[0] - pos[i * 3];
-            const dy = PY + MU[1] - pos[i * 3 + 1];
-            const dz = zs * MU[2] - pos[i * 3 + 2];
+            const dx = CYK_X - pos[i * 3];
+            const dy = CYK_Y - pos[i * 3 + 1];
+            const dz = zs * CYK_Z - pos[i * 3 + 2];
             const dl = Math.sqrt(dx * dx + dy * dy + dz * dz) + 1;
             const kd = Math.exp(-ODZ_DEB.suckDamp * dt);
             for (let c = 0; c < 3; c++) vel[i * 3 + c] *= kd;
             vel[i * 3] += ODZ_DEB.suckG * dt * dx / dl;
             vel[i * 3 + 1] += ODZ_DEB.suckG * dt * dy / dl;
             vel[i * 3 + 2] += ODZ_DEB.suckG * dt * dz / dl;
-            // wlot ssawy: cząstka znika w gardle (licznik ssaw)
-            const az = Math.abs(pos[i * 3 + 2]);
-            if (az > MO.z0 + 4 && pos[i * 3] > MO.x0 && pos[i * 3] < MO.x1 && pos[i * 3 + 1] > PY + MO.y0 && pos[i * 3 + 1] < PY + MO.y1) {
+            // wlot cyklonu: cząstka znika (licznik odciągu)
+            const rx = pos[i * 3] - CYK_X;
+            const rz = pos[i * 3 + 2] - zs * CYK_Z;
+            if (rx * rx + rz * rz < CYK_IN.inR * CYK_IN.inR && pos[i * 3 + 1] < CYK_Y + CYK_IN.inH) {
               life[i * 2] = Math.min(life[i * 2], 0.02); cnt[3]++; org[i] = 2;
             }
-          } else {
+          } else if (side[i] < 0) {
+            // iskry z dolnego lica — w dół
             vel[i * 3] -= 0.25 * ODZ_DEB.downG * dt;
             vel[i * 3 + 1] -= ODZ_DEB.downG * dt;
           }

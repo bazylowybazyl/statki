@@ -17,7 +17,7 @@ import { blendAddytywnePremul } from '../../../../src/3d/tsl/mieszanie.js';
 import { pxWorld } from './krawedzTSL.js';
 
 export const POLE_STRIDE = 12;
-export const POLE_CAP = 16;
+export const POLE_CAP = 24;
 export const POLE_RODZAJ = Object.freeze({ POKRYWA: 0, CHWYT: 1, WYRZUT: 2 });
 
 const F1 = (e) => { const v = float(0.0).toVar(); v.assign(e); return v; };
@@ -109,7 +109,9 @@ export function createFieldMaterial(U, buf) {
     const k = F1(skin.add(rim.mul(0.55)).add(lines.mul(0.45)).mul(closed).add(front.mul(1.4)));
     const cyan = vec3(0.16, 0.72, 1.0);
     // jasność: chwyt i wyrzut — siła (czuwanie przy krawędzi bez siły: przygaszone), pokrywa — moc zamykania i trzymania
-    const gain = F1(mix(F.mul(0.9).add(0.06), F, isLid).mul(mix(float(1.0), float(0.9), isGrip)));
+    // (runda 9, poprawki) pas chwytu wózka bez stałego czuwania — jasność tylko z siły (wygładzonej w modelu), więc pas
+    // zapala się i gaśnie płynnie (pojawienie się pasa z czuwaniem dawało skok w klatce chwytu)
+    const gain = F1(mix(F.mul(0.9).add(mix(float(0.06), float(0.0), isGrip)), F, isLid).mul(mix(float(1.0), float(0.9), isGrip)));
     const c = V3(cyan.mul(k.mul(gain)));
     return vec4(c, max(max(c.x, c.y), c.z));
   })();

@@ -49,14 +49,19 @@ import { buildMeltDeckScene } from './ring-dzielnice/huta/wytop/scena.js';
 import { WIDOKI } from './ring-dzielnice/huta/formowanie/geometria.js';
 import { ZlozenieObraz } from './ring-dzielnice/huta/formowanie/obrazZlozenia.js';
 import { createNozzleValve, createSlagDock } from './ring-dzielnice/huta/formowanie/stanZlozenia.js';
-import { LIN_STAN, LIN_WEJ, LIN_WEJ_N, PASMO, TRYB_NAMES, createFormingLine, openMill } from './ring-dzielnice/huta/formowanie/linia.js';
+import { LIN_STAN, LIN_WEJ, LIN_WEJ_N, PASMO, PL, TRYB_NAMES, createFormingLine, openMill } from './ring-dzielnice/huta/formowanie/linia.js';
 import { LiniaObraz } from './ring-dzielnice/huta/formowanie/obrazLinii.js';
 import { WALC, createRollingMill } from './ring-dzielnice/huta/formowanie/walcownia.js';
 import { createLineSparks } from './ring-dzielnice/huta/formowanie/iskry.js';
 import { createScaleDebris } from './ring-dzielnice/huta/formowanie/zgorzelina.js';
 import { BLONA, HALA, LINIA, NACZYNIE, PATH } from './ring-dzielnice/huta/formowanie/geometria.js';
 // (runda 8) DZIELENIE taśmy na arkusze: nóż polowy (`../dzielenie/`); (runda 9) lot i chwyt arkusza, grzebień, kasety
-import { ARK, ARK_CAP, ARK_N, ARK_ST, ARK_ST_NAMES, LICZ, MARSZ, NOZ, NOZ_ST_NAMES, createDivider } from './ring-dzielnice/huta/dzielenie/model.js';
+import { ARK, ARK_CAP, ARK_N, ARK_ST, ARK_ST_NAMES, LICZ, MARSZ, NOZ, NOZ_ST_NAMES, PROGRAM, ZR, createDivider } from './ring-dzielnice/huta/dzielenie/model.js';
+// (runda 9, etap „Zwijarka”) program KRĘGI: skrętarka, zwijarki Z1 / Z2, kręgi, wózki, sanie odbioru
+import { KR, KR_CAP, KR_N, KR_ST, KR_ST_NAMES, SAN, SAN_N, SAN_ST, ZW, ZW_N, ZW_ST_NAMES } from './ring-dzielnice/huta/dzielenie/zwijanie.js';
+import { coilOuter } from './ring-dzielnice/huta/dzielenie/zwijanie.js';
+import { WZ, WZ_N, WZ_ST_NAMES } from './ring-dzielnice/huta/dzielenie/chwytak.js';
+import { WOZEK } from './ring-dzielnice/huta/dzielenie/geometria.js';
 import { KAS, KAS_CAP, KAS_N, KAS_ST, KAS_ST_NAMES } from './ring-dzielnice/huta/dzielenie/stojak.js';
 import { DzielenieObraz } from './ring-dzielnice/huta/dzielenie/obraz.js';
 import { PASS_Y as DZ_PASS_Y, WIDOKI_DZ } from './ring-dzielnice/huta/dzielenie/geometria.js';
@@ -169,7 +174,17 @@ const mill = millOn ? createRollingMill() : openMill();
 // (runda 9) `?odbior=stop` — kaseta zostaje w odbiorze (bufor grzebienia się zapełnia, przepełnienie → przetop),
 // `?chwyt=0` — listwa nie łapie (wszystko leci w osi do przetopu — A/B, awaria)
 const divOn = lineOn && params.get('dzielenie') !== '0';
-const divider = divOn ? createDivider({ seed: 17, odbior: params.get('odbior') === 'stop' ? 'stop' : 'auto', chwyt: params.get('chwyt') !== '0' }) : null;
+const divider = divOn ? createDivider({ seed: 17, odbior: params.get('odbior') === 'stop' ? 'stop' : 'auto', chwyt: params.get('chwyt') !== '0', chwytKregu: params.get('chwytKregu') !== '0' }) : null;
+// (runda 9, etap „Zwijarka”) PROGRAM WYROBU: `?program=arkusze|kregi|zmiana` (domyślnie `zmiana` — na granicy wsadu, przy
+// każdym zrzucie z komory, na zmianę ARKUSZE / KRĘGI: bez dotykania klawiatury w ciągu ok. 3 min widać oba); klawisz P —
+// przełączenie na najbliższym cięciu (i koniec samoczynnych zmian)
+const programMode = { mode: ['arkusze', 'kregi'].includes(params.get('program')) ? params.get('program') : 'zmiana', batches: 0, lastImpact: -1 };
+if (divider && programMode.mode === 'kregi') divider.setProgram(PROGRAM.KREGI);
+function toggleProgram() {
+  if (!divider) return;
+  programMode.mode = 'reka';
+  divider.setProgram(divider.view.cfg[3] === PROGRAM.KREGI ? PROGRAM.ARKUSZE : PROGRAM.KREGI);
+}
 // (runda 9, „Gorętsza taśma”) noże C3 za F3 trzyma regulator temperatury końca walcowania; `?c3=1` — dawne pełne
 // dmuchanie (taśma za F3 ok. 900 K — A/B), `?c3=0` — noże wyłączone
 const c3Param = params.get('c3');
@@ -249,10 +264,38 @@ function dividerStats() {
     noz: { stan: NOZ_ST_NAMES[NZ[NOZ.st]], faza: r2(NZ[NOZ.u] - Math.floor(NZ[NOZ.u])), x: r1(NZ[NOZ.x]), v: r1(NZ[NOZ.v]), moc: r2(NZ[NOZ.power]), przemiatanie: r2(NZ[NOZ.sweep]), ciec: NZ[NOZ.cuts], czolo: r1(NZ[NOZ.Lc]), synchr: +NZ[NOZ.dvMax].toFixed(4) },
     arkusz: { dlugosc: +NZ[NOZ.lastLen].toFixed(3), t: +(NZ[NOZ.lastUnits] / UNITS_PER_TON).toFixed(3), rytm: NZ[NOZ.prevCutT] >= 0 ? r2(NZ[NOZ.tCut] - NZ[NOZ.prevCutT]) : null },
     wLocie: lot, wGrzebieniu: grz, doPrzetopu: przetop, wejscieZajete: wej > 0, arkusze, kasety,
+    // (runda 9, poprawki) wózki chwytu
+    wozki: Array.from({ length: WOZEK.n }, (_, k) => ({ stan: WZ_ST_NAMES[V.woz[k * WZ_N + WZ.st]], x: r1(V.woz[k * WZ_N + WZ.x]), v: r1(V.woz[k * WZ_N + WZ.v]), a: r1(V.woz[k * WZ_N + WZ.a]), F: Math.round(V.woz[k * WZ_N + WZ.F]), cykli: V.woz[k * WZ_N + WZ.cycles] })),
     liczniki: { dobre: V.licz[LICZ.dobre], kaset: V.licz[LICZ.kaset], czolo: V.licz[LICZ.czolo], ogon: V.licz[LICZ.ogon], zle: V.licz[LICZ.zle], przepelnienie: V.licz[LICZ.przepelnienie], poTolerancji: V.licz[LICZ.poTolerancji], iskry: V.licz[LICZ.iskry] },
     tony: Object.fromEntries(Object.entries(t).map(([k, v]) => [k, r2(v)])),
     bilans: au.balance, niezgodnosc: au.mismatch, zLinia: au.line, ped: au.ped, przelot: V.licz[LICZ.przelot],
-    wyrob: divider.product(), hash: divider.hash()
+    wyrob: divider.product(), hash: divider.hash(),
+    // (runda 9, etap „Zwijarka”) program, trasa pasma, zwijarki, kręgi, sanie, wyrób
+    zwijanie: coilerStats()
+  };
+}
+/** Zwijarki: program, trasa, stany Z1 / Z2, kręgi (masa, Ø, zwoje, T), sanie, ostatni krąg odebrany. */
+function coilerStats() {
+  if (!divider) return null;
+  const Z = divider.coiler.view;
+  const ZRA = divider.view.zr;
+  const r1 = (v) => +(+v).toFixed(1);
+  const r2 = (v) => +(+v).toFixed(2);
+  const zw = [0, 1].map((k) => {
+    const o = k * ZW_N;
+    return { stan: ZW_ST_NAMES[Z.zw[o + ZW.st]], t: r2(Z.zw[o + ZW.t]), omega: +Z.zw[o + ZW.om].toFixed(3), x: r1(Z.zw[o + ZW.x]), vx: r2(Z.zw[o + ZW.vx]), hy: r1(Z.zw[o + ZW.hy]), wozekX: r1(Z.zw[o + ZW.cx]), wozekV: r2(Z.zw[o + ZW.cvx]), moment: Math.round(Z.zw[o + ZW.torque]), naciag: Math.round(Z.zw[o + ZW.tens]), I: Math.round(Z.zw[o + ZW.I]), L: Math.round(Z.zw[o + ZW.Lang]), moc: Math.round(Z.zw[o + ZW.power]), uzbrojona: Z.zw[o + ZW.armed] > 0, chwytDv: r2(Z.zw[o + ZW.grabDv]), toczenie: Z.zw[o + ZW.passing] > 0, ogonL: r1(Z.zw[o + ZW.tailL]), cykli: Z.zw[o + ZW.cycles] };
+  });
+  const kregi = [];
+  for (let c = 0; c < KR_CAP; c++) {
+    const q = c * KR_N;
+    if (Z.kr[q + KR.st] === KR_ST.WOLNY) continue;
+    kregi.push({ id: Z.kr[q + KR.id], zw: Z.kr[q + KR.zw] + 1, stan: KR_ST_NAMES[Z.kr[q + KR.st]], L: r1(Z.kr[q + KR.L]), t: r2(Z.kr[q + KR.units] / UNITS_PER_TON), srednica: r1(2 * coilOuter(Z.kr[q + KR.L])), zwoje: r2(Z.kr[q + KR.Th] / (2 * Math.PI)), T: Math.round(Z.kr[q + KR.Tavg]), x: r1(Z.kr[q + KR.x]), z: r1(Z.kr[q + KR.z]), vx: r2(Z.kr[q + KR.vx]), vz: r2(Z.kr[q + KR.vz]), ax: r1(Z.kr[q + KR.ax]), az: r1(Z.kr[q + KR.az]), kaptur: r2(Z.kr[q + KR.hood]) });
+  }
+  const sanie = [0, 1].map((k) => ({ stan: ['czeka', 'trzyma', 'wyjazd', 'powrót'][Z.san[k * SAN_N + SAN.st]], dz: r1(Z.san[k * SAN_N + SAN.dz]) }));
+  return {
+    program: divider.program === PROGRAM.KREGI ? 'KRĘGI' : 'ARKUSZE', zadany: divider.view.cfg[3] === PROGRAM.KREGI ? 'KRĘGI' : 'ARKUSZE', tryb: programMode.mode, wsad: programMode.batches,
+    trasa: ZRA[ZR.route], cel: ZRA[ZR.target], ciecKregu: ZRA[ZR.coilCuts], przelaczen: ZRA[ZR.switches], wymuszonychArkuszy: ZRA[ZR.fallback],
+    zwijarki: zw, kregi, sanie, wyrob: divider.coiler.product()
   };
 }
 const PRZESLO_NAMES = ['puste', 'czoło', 'pętla', 'koniec'];
@@ -302,6 +345,12 @@ function stepSim(n) {
   for (let k = 0; k < n; k++) {
     const t0 = performance.now();
     sim.step(DT);
+    // (runda 9) program wyrobu na granicy wsadu: nowy zrzut z komory = nowy wsad → zmiana ARKUSZE ↔ KRĘGI
+    if (divider && programMode.mode === 'zmiana') {
+      const it = S[STAN.impactT];
+      if (it >= 0 && programMode.lastImpact < 0) { programMode.batches++; divider.setProgram(programMode.batches % 2 === 1 ? PROGRAM.KREGI : PROGRAM.ARKUSZE); }
+      programMode.lastImpact = it;
+    }
     valve.step(DT, S[STAN.impactT], C[LICZNIK.funnel]);
     slagDock.step(DT, C[LICZNIK.slagOut] * sim.split[1] / UNITS_PER_TON);
     if (line) {
@@ -372,7 +421,9 @@ const VIEWS = [
   { key: 9, name: 'Walcowanie', sub: 'klatki F1–F3: taśma 30 → 20 → 13 → 9 j. przyspiesza, pętle między klatkami, iskry zgorzeliny przy chwycie, brama „DO ZWIJARKI”', cine: { ...WIDOKI.w9, at: WIDOKI.w9.at.slice() } },
   { key: 0, name: 'Z boku — całość', sub: 'naczynie-lejek nad halą, rura spustowa, wylewka, błona, linia do noża i gniazd', cine: { ...WIDOKI.w0, at: WIDOKI.w0.at.slice() } },
   // (runda 9) DZIELENIE z ukosa od strony walcowni: nóż, wyrzut i chwyt listwą pola, przechył na sztorc, grzebień, kasety
-  { key: 'D', name: 'Dzielenie z ukosa', sub: 'nóż polowy tnie arkusze 640 j. w locie; arkusz wyrzucony leci, listwa pola łapie krawędź, hamuje i stawia go na sztorc; grzebień niesie go do kasety (8 arkuszy), kaseta z pokrywą pola odjeżdża przez bramę', cine: { ...WIDOKI_DZ.D, at: WIDOKI_DZ.D.at.slice() } }
+  { key: 'D', name: 'Dzielenie z ukosa', sub: 'nóż polowy tnie arkusze 640 j. w locie; arkusz wyrzucony leci własnym pędem, wózek chwytu dogania go z jego prędkością, łapie krawędź polem, hamuje z nim, unosi i stawia na sztorc, oddaje grzebieniowi i wraca; grzebień niesie arkusz do kasety (8 arkuszy), kaseta z pokrywą pola odjeżdża przez bramę', cine: { ...WIDOKI_DZ.D, at: WIDOKI_DZ.D.at.slice() } },
+  // (runda 9, etap „Zwijarka”) program KRĘGI z ukosa: skrętarka, łuk, zwijarki Z1 / Z2, wózki i sanie odbioru
+  { key: 'Z', name: 'Zwijarki z ukosa', sub: 'program KRĘGI (klawisz P): taśma za nożem skręca się polem na sztorc, łukiem biegnie do zwijarki; krąg rośnie z drogi taśmy i zwalnia obrót; nóż odcina koniec kręgu, ogon się dowija, krąg hamuje, głowica wyciąga trzpień, wózek wiezie krąg na sanie odbioru (kaptur pola) i przez bramę', cine: { ...WIDOKI_DZ.Z, at: WIDOKI_DZ.Z.at.slice() } }
 ];
 // kino: kamera wokół punktu komory; `az` — kąt od +x ku +z (skąd patrzy kamera), `el` — nad poziomem
 const cine = { cam: null, persp: new THREE.PerspectiveCamera(42, 1, 5, 400000), target: new THREE.Vector3(), at: [0, 0, 0], az: 1, el: 0.7, dist: 700 };
@@ -525,9 +576,16 @@ function updateHud() {
       ...(q.dzielenie ? [
         `dzielenie <b>${q.dzielenie.noz.stan.toUpperCase()}</b>  <span class="dim">cięć ${q.dzielenie.noz.ciec} · ostatni arkusz ${q.dzielenie.arkusz.dlugosc.toFixed(1)} j. / ${q.dzielenie.arkusz.t.toFixed(2)} t${q.dzielenie.arkusz.rytm ? ` · co ${q.dzielenie.arkusz.rytm.toFixed(2)} s` : ''}</span>`,
         `  lot <b>${q.dzielenie.wLocie}</b> · grzebień <b>${q.dzielenie.wGrzebieniu}</b> · do przetopu ${q.dzielenie.doPrzetopu}${q.dzielenie.wejscieZajete ? ' · <b>WEJŚCIE ZAJĘTE</b>' : ''}`,
+        `  wózki chwytu ${q.dzielenie.wozki.map((w, k) => `W${k + 1} <b>${w.stan}</b> ${w.v.toFixed(0)} j./s`).join(' · ')}`,
         `  kasety ${q.dzielenie.kasety.map((k) => `<b>${k.arkuszy}/8</b> ${k.stan}`).join(' · ')}`,
         `  <span class="dim">kaset odebranych <b>${q.dzielenie.liczniki.kaset}</b> · odebrane ${q.dzielenie.tony.odebrane.toFixed(0)} t · przetop ${q.dzielenie.tony.przetop.toFixed(1)} t</span>`,
         `  <span class="dim">dobre ${q.dzielenie.liczniki.dobre} · czoło ${q.dzielenie.liczniki.czolo} · ogon ${q.dzielenie.liczniki.ogon} · metal mieszany ${q.dzielenie.liczniki.zle} · przepełnienie ${q.dzielenie.liczniki.przepelnienie}</span>`,
+        ...(q.dzielenie.zwijanie ? [
+          `program <b>${q.dzielenie.zwijanie.program}</b>${q.dzielenie.zwijanie.zadany !== q.dzielenie.zwijanie.program ? ` → ${q.dzielenie.zwijanie.zadany} (na najbliższym cięciu)` : ''} <span class="dim">· ${q.dzielenie.zwijanie.tryb === 'zmiana' ? 'zmiana co wsad' : q.dzielenie.zwijanie.tryb === 'reka' ? 'ręcznie (P)' : q.dzielenie.zwijanie.tryb} · P — przełącz</span>`,
+          `  zwijarki ${q.dzielenie.zwijanie.zwijarki.map((z, k) => `Z${k + 1} <b>${z.stan}</b> ${z.omega.toFixed(1)} rad/s`).join(' · ')}`,
+          ...q.dzielenie.zwijanie.kregi.map((k) => `  <span class="dim">krąg ${k.id} (Z${k.zw}) ${k.stan}: ${k.t.toFixed(1)} t · Ø ${k.srednica.toFixed(0)} j. · ${k.zwoje.toFixed(1)} zw. · ${k.T} K</span>`),
+          `  <span class="dim">kręgów odebranych ${q.dzielenie.zwijanie.wyrob.kregow}${q.dzielenie.zwijanie.wyrob.czas >= 0 ? ` · ostatni ${q.dzielenie.zwijanie.wyrob.masaT.toFixed(1)} t, Ø ${q.dzielenie.zwijanie.wyrob.srednica.toFixed(0)} j., ${Math.round(q.dzielenie.zwijanie.wyrob.Todbior)} K` : ''}</span>`
+        ] : []),
         `<span class="dim">bilans dzielenia ${q.dzielenie.bilans === 0 && q.dzielenie.niezgodnosc === 0 && q.dzielenie.zLinia === 0 ? '0' : `${q.dzielenie.bilans} / ${q.dzielenie.zLinia}`} · bilans linii ${q.bilans === 0 && q.niezgodnosc === 0 ? '0' : q.bilans} · krok ${q.msKroku.toFixed(2)} ms</span>`
       ] : [`<span class="dim">koniec pasma ${q.tony.wyszlo.toFixed(0)} t · bilans ${q.bilans === 0 && q.niezgodnosc === 0 ? '0' : q.bilans} · krok ${q.msKroku.toFixed(2)} ms</span>`])
     ].join('\n');
@@ -573,6 +631,8 @@ addEventListener('keydown', (e) => {
   if (e.target instanceof HTMLInputElement) return;
   if (/^Digit[0-9]$/.test(e.code)) applyView(Number(e.code.slice(5)));
   else if (e.code === 'KeyD') applyView('D');
+  else if (e.code === 'KeyZ') applyView('Z');
+  else if (e.code === 'KeyP') toggleProgram();
   else if (e.code === 'Space') { setSpeed(state.paused ? state.speed : 0); e.preventDefault(); }
   else if (e.code === 'KeyK' && line) line.drain();
 });
@@ -867,6 +927,103 @@ window.__wytop = {
     }
     const mean = n ? sum / n : 0;
     return { n, srednia: mean, odchylenie: n ? Math.sqrt(Math.max(0, sq / n - mean * mean)) : 0, px: [sx, sy, rp] };
+  },
+  /**
+   * (runda 9, dopracowanie) CELE SOND PIKSELI z modelu w tej chwili: prostokąt w układzie komory [x0, z0, x1, z1, y]
+   * (wierzch ciała) i temperatura [K] — taśma przed i za stacją odzgorzania, najmłodszy arkusz płaski w locie, arkusze w
+   * kasecie w załadunku (najmłodszy i najstarszy — ściana brzegu na sztorc), krąg na trzpieniu i na saniach, pokład.
+   */
+  probeTargets() {
+    const out = {};
+    const yTop = DZ_PASS_Y + 4.5;
+    if (line) {
+      const SL = line.view.slices;
+      const n = line.view.ring[1];
+      const strip = (x0, x1) => {
+        let T = 0; let c = 0;
+        for (let i = 0; i < n; i++) { const o = line.sliceOffset(i); const s = SL[o + PL.s]; if (s >= x0 && s <= x1) { T += SL[o + PL.T]; c++; } }
+        return c ? T / c : 0;
+      };
+      // przed stacją (zgorzelina, między kurtyną a stacją) i za stacją (czyste lico), dalej ku nożowi
+      out.tasmaPrzed = { at: [3160, -50, 3196, 50, yTop], T: strip(3160, 3196) };
+      out.tasmaZa = { at: [3250, -50, 3300, 50, yTop], T: strip(3250, 3300) };
+      out.tasmaDalej = { at: [3420, -50, 3540, 50, yTop], T: strip(3420, 3540) };
+    }
+    if (divider) {
+      const V = divider.view;
+      const B = V.bodies;
+      let young = -1; let ya = 1e9;
+      for (let i = 0; i < ARK_CAP; i++) {
+        const o = i * ARK_N;
+        if (B[o + ARK.st] !== ARK_ST.LOT || B[o + ARK.th] > 0.02 || B[o + ARK.kind] !== 0) continue;
+        if (B[o + ARK.age] < ya && B[o + ARK.age] > 0.3) { ya = B[o + ARK.age]; young = i; }
+      }
+      const Tb = (o) => 0.25 * (B[o + ARK.T0] + B[o + ARK.T1] + B[o + ARK.T2] + B[o + ARK.T3]);
+      if (young >= 0) {
+        const o = young * ARK_N;
+        out.arkuszLot = { at: [B[o + ARK.x] + 120, -60, B[o + ARK.x] + B[o + ARK.len] - 120, 60, B[o + ARK.y] + 4.5], T: Tb(o) };
+      }
+      // arkusze w kasecie w załadunku: ściana brzegu na sztorc (z góry pas 9 j. przy zawiasie)
+      let yo = -1; let yAge = 1e9; let oo = -1; let oAge = -1;
+      const inCas = (o) => B[o + ARK.st] >= ARK_ST.KASETA && B[o + ARK.st] <= ARK_ST.WYJAZD;
+      for (let i = 0; i < ARK_CAP; i++) {
+        const o = i * ARK_N;
+        if (inCas(o) && B[o + ARK.age] < yAge) { yAge = B[o + ARK.age]; yo = i; }
+      }
+      // najstarszy w TEJ SAMEJ kasecie (arkusze jadą z kasetą — to samo x i to samo przesunięcie w z co slot)
+      for (let i = 0; yo >= 0 && i < ARK_CAP; i++) {
+        const o = i * ARK_N;
+        if (inCas(o) && Math.abs(B[o + ARK.x] - B[yo * ARK_N + ARK.x]) < 1 && B[o + ARK.age] > oAge) { oAge = B[o + ARK.age]; oo = i; }
+      }
+      const edgeOf = (i) => { const o = i * ARK_N; const zh = B[o + ARK.z]; return { at: [B[o + ARK.x] + 60, zh - 8, B[o + ARK.x] + B[o + ARK.len] - 60, zh - 1, B[o + ARK.y] - 4.5 + 200], T: Tb(o), info: { nr: B[o + ARK.seq], wiek: +B[o + ARK.age].toFixed(1) } }; };
+      if (yo >= 0) out.kasetaNajmlodszy = edgeOf(yo);
+      if (oo >= 0) out.kasetaNajstarszy = edgeOf(oo);
+      const Z = divider.coiler.view;
+      for (let c = 0; c < KR_CAP; c++) {
+        const q = c * KR_N;
+        const st = Z.kr[q + KR.st];
+        if (st !== KR_ST.TRZPIEN && st !== KR_ST.SANIE) continue;
+        const ro = coilOuter(Z.kr[q + KR.L]);
+        const x = Z.kr[q + KR.x]; const z = Z.kr[q + KR.z];
+        const key = st === KR_ST.TRZPIEN ? 'kragTrzpien' : 'kragSanie';
+        if (out[key]) continue;
+        // pierścień zwojów: kwadrat między otworem a płaszczem po stronie +x
+        out[key] = { at: [x + 70, z - 25, x + Math.max(80, ro - 8), z + 25, Z.kr[q + KR.y] + 200], T: Z.kr[q + KR.Tavg], info: { srednica: Math.round(2 * ro) } };
+      }
+    }
+    out.poklad = { at: [3620, 330, 3700, 400, HALA.deckY] };
+    return out;
+  },
+  /**
+   * (runda 9, dopracowanie) Jasność i barwa PROSTOKĄTA w kadrze widoku z góry: x0…x1, z0…z1 komory na wysokości `y` —
+   * średnia barwa (0…255), luminancja Rec. 709 wartości sRGB (0…255; ta sama miara co „jasność pokładu ok. 72”), mediana
+   * luminancji i liczba pikseli, po narysowaniu klatki. Sonda pikseli (bez nakładek w kadrze).
+   */
+  rectStats(x0 = 0, z0 = 0, x1 = 10, z1 = 10, y = 0) {
+    if (state.mode !== 'top') return null;
+    render(0);
+    const fov = Core3D.cameraPersp?.fov || 35;
+    const hc = (H * 0.5) / Math.tan(fov * 0.5 * DEG) / state.cam.zoom;
+    const k = hc / (hc + KOMORA.deckY - y);
+    const sxy = (x, z) => [W / 2 + (P0.x + x - state.cam.x) * k * state.cam.zoom, H / 2 + (P0.y + z - state.cam.y) * k * state.cam.zoom];
+    const [ax, ay] = sxy(Math.min(x0, x1), Math.min(z0, z1));
+    const [bx, by] = sxy(Math.max(x0, x1), Math.max(z0, z1));
+    const px0 = Math.max(0, Math.round(ax));
+    const py0 = Math.max(0, Math.round(ay));
+    const w = Math.min(W, Math.round(bx)) - px0;
+    const h = Math.min(H, Math.round(by)) - py0;
+    if (w <= 0 || h <= 0) return { n: 0, px: [ax, ay, bx, by] };
+    const d = ctx2d.getImageData(px0, py0, w, h).data;
+    let r = 0; let g = 0; let b = 0;
+    const L = [];
+    for (let o = 0; o < d.length; o += 4) {
+      r += d[o]; g += d[o + 1]; b += d[o + 2];
+      L.push(0.2126 * d[o] + 0.7152 * d[o + 1] + 0.0722 * d[o + 2]);
+    }
+    const n = L.length;
+    L.sort((p, q) => p - q);
+    const f = (v) => +v.toFixed(1);
+    return { n, rgb: [f(r / n), f(g / n), f(b / n)], luma: f(L.reduce((s, v) => s + v, 0) / n), mediana: f(L[n >> 1]), p90: f(L[Math.floor(n * 0.9)]), px: [px0, py0, w, h] };
   },
   /**
    * Jasność i barwa PIERŚCIENIA w kadrze widoku z góry (runda 5, poprawki — K4 jako kontrast widoczny w kadrze, porównanie

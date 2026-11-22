@@ -8,19 +8,24 @@
 //     nad całością dach (zestaw 'roof', zanika jak dachy hangarów, gdy Atlas jest pod nim), za skosami bloki rzędu;
 //   • nad drogą w tym miejscu bez bramownic (gospodarz dopisuje `openings`).
 // Czysta geometria (plan, przycinanie wielokątów, filtr scen) + scena PortRecorder. Kolizje: ściany, skosy i bloki.
+// Wymiary tunelu i portalu z ringu gry (kit/ringGryUklad.js — ringTransitFit); płytę ringu z przelotem i słupy
+// portali w kolizjach dokłada gospodarz (ringSlabSolids — tylko z ringiem z gry).
 import { PB_FX, PB_MAT, YARD_H, newScene, pbLabel, pbPlate, sceneOf } from './sceny.js';
 import { YARD_R0, yardPoint, yardToArc } from './uklad.js';
+import { ringTransitFit } from './ringGryUklad.js';
 
 const M = PB_MAT;
 const H = YARD_H;
+const FIT = ringTransitFit();
 
 export const PASSAGE = Object.freeze({
-  hT: 630,         // światło tranzytu w płycie ringu (HALO_TRANSIT.halfWidth + wall)
-  hc: 910,         // korytarz przez habitat i rząd (rama tranzytu: halfWidth + wall + frame)
+  hT: FIT.gap,     // przelot w płycie ringu (HALO_TRANSIT.halfWidth + wall = 630; przelot kolidera gry)
+  clear: FIT.clear,   // światło tunelu między ścianami wyściółki ringu (halfWidth 570) — pokład i znaki w tunelu
+  hc: FIT.frame,   // korytarz przez habitat i rząd (słupy portalu do halfWidth + wall + frame = 910)
   hj: 2400,        // wylot skrętu przy licu drogi
   wall: 120,
-  vBack: -2010,    // od strony Ziemi (spód ringu v −1 952)
-  vFloor: -1500,   // podłoga habitatu
+  vBack: Math.round(FIT.portalEarth[0]),   // lico portalu od strony Ziemi (tył kadłuba v −1 952 − 150)
+  vFloor: FIT.vFloor,   // podłoga habitatu (−1 500)
   vTurn: 380,      // od tu skosy skrętu
   vFace: 1000,     // lico drogi (koniec rzędu przy ringu)
   carve: 2650      // pół szerokości wycięcia rzędu przy ringu
@@ -44,9 +49,10 @@ export function passagePlan(sT) {
     // blok rzędu za skosem (od lica habitatu do lica drogi)
     blocks.push({ id: 'blok przy skręcie', pts: m([[P.hc + t, 0], [P.carve, 0], [P.carve, P.vFace], [P.hj + t, P.vFace], [P.hc + t, P.vTurn]]) });
   }
-  // wielokąty w kolejności przeciwnej do ruchu wskazówek po odbiciu — wypukłość nie zależy od kierunku
+  // wielokąty w kolejności przeciwnej do ruchu wskazówek po odbiciu — wypukłość nie zależy od kierunku; pokład w tunelu
+  // w świetle wyściółki ringu (±570), nie w przelocie płyty (±630 — tam stoją ściany wyściółki)
   const deck = [
-    [[-P.hT, P.vBack], [P.hT, P.vBack], [P.hT, P.vFloor], [-P.hT, P.vFloor]],
+    [[-P.clear, P.vBack], [P.clear, P.vBack], [P.clear, P.vFloor], [-P.clear, P.vFloor]],
     [[-P.hc, P.vFloor], [P.hc, P.vFloor], [P.hc, P.vTurn], [-P.hc, P.vTurn]],
     [[-P.hc, P.vTurn], [P.hc, P.vTurn], [P.hj, P.vFace], [-P.hj, P.vFace]]
   ];
@@ -67,6 +73,27 @@ export function passagePlan(sT) {
     footprint: poly([[-P.hc - t, P.vFloor - t], [P.hc + t, P.vFloor - t], [P.hc + t, P.vTurn], [P.hj + t, P.vFace], [-P.hj - t, P.vFace], [-P.hc - t, P.vTurn]])
       .map(([x, z]) => ({ x, z }))
   };
+}
+
+const _at = {};
+/**
+ * Miejsce w przejściu (HUD i model lotu gospodarza): w tunelu (v poniżej podłogi) `out.place = 'transit'`, w korytarzu
+ * i skręcie `'passage'`, `out.passage` — nazwa tranzytu, `out.inside` ≥ 0,35 (jak droga). Zwraca true w przejściu.
+ */
+export function passageAt(plans, x, z, out) {
+  const P = PASSAGE;
+  yardToArc(x, z, _at);
+  if (_at.v < P.vBack || _at.v > P.vFace) return false;
+  for (const pl of plans) {
+    const across = Math.abs(((_at.s - pl.sT) * (YARD_R0 + _at.v)) / YARD_R0);
+    const half = _at.v < P.vFloor ? P.hT : _at.v < P.vTurn ? P.hc : P.hc + ((P.hj - P.hc) * (_at.v - P.vTurn)) / (P.vFace - P.vTurn);
+    if (across > half) continue;
+    out.place = _at.v < P.vFloor ? 'transit' : 'passage';
+    out.passage = pl.name;
+    out.inside = Math.max(out.inside || 0, 0.35);
+    return true;
+  }
+  return false;
 }
 
 // --- przycinanie wypukłego wielokąta półpłaszczyzną „po lewej / po prawej” promienia s (prosta przez środek ringu)
@@ -195,7 +222,7 @@ export function buildPassageScene(plan, name, style) {
   const seg = (x0, v0, x1, v1, y, h, w, mat) => T.seg(sx(x0, v0), v0, sx(x1, v1), v1, y, h, w, mat);
   // pasy: krawędzie (żółte), oś przerywana, szewrony ku tranzytowi
   for (const side of [-1, 1]) {
-    seg(side * (P.hT - 40), P.vBack + 40, side * (P.hT - 40), P.vFloor, H.mark, 2, 26, M.yellow);
+    seg(side * (P.clear - 40), P.vBack + 40, side * (P.clear - 40), P.vFloor, H.mark, 2, 26, M.yellow);
     seg(side * (P.hc - 40), P.vFloor, side * (P.hc - 40), P.vTurn, H.mark, 2, 26, M.yellow);
     seg(side * (P.hc - 40), P.vTurn, side * (P.hj - 40), P.vFace - 20, H.mark, 2, 26, M.yellow);
   }
@@ -213,7 +240,7 @@ export function buildPassageScene(plan, name, style) {
   f.nofx();
   for (let k = 0; k < 10; k++) {
     const v = P.vFace - 120 - (k * (P.vFace - P.vBack - 240)) / 9;
-    for (const side of [-1, 1]) T.lamp(sx(side * (v < P.vFloor ? P.hT - 90 : P.hc - 90), v), v, H.mark + 6, 22, M.green, 1.3, PB_FX.chase, k / 10, 0.9);
+    for (const side of [-1, 1]) T.lamp(sx(side * (v < P.vFloor ? P.clear - 90 : P.hc - 90), v), v, H.mark + 6, 22, M.green, 1.3, PB_FX.chase, k / 10, 0.9);
   }
   // wylot na drogę: pasy ostrzegawcze i napis na pokładzie
   T.hazardRun(sx(-P.hj + 60, P.vFace - 40), sx(P.hj - 60, P.vFace - 40), P.vFace - 40, H.floor + 3, 50);

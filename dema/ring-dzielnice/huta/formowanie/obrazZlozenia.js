@@ -12,14 +12,16 @@ export class ZlozenieObraz {
    * @param {object} o
    * @param {import('three').Group} o.root   grupa w układzie komory (ta sama co komora wytopu)
    * @param {object} o.U                      uniformy wytopu (`WytopObraz.U`)
+   * @param {boolean} [o.bayInlet]            (kompleks huty) otwór taśmy rudy w ścianie czołowej zatoki
+   * @param {boolean} [o.exitOpen]            (kompleks huty) tory wyjazdu kaset i kręgów bez dachów i czół
    */
-  constructor({ root, U }) {
+  constructor({ root, U, bayInlet = false, exitOpen = false }) {
     this.U = U;
     this.OU = createOutsideUniforms();
     this.LU = createLineLightUniforms();
     // (etap „Walcowanie”: klatki, napęd, pętlowniki, noże, brama — ok. 45 tys. wierzchołków więcej)
-    const B = new Budowniczy(300000);
-    buildFormingStatic(B);
+    const B = new Budowniczy(340000);
+    buildFormingStatic(B, { bayInlet, exitOpen });
     if (B.over) throw new Error(`formowanie: za mała pojemność siatki otoczenia (brakuje ${B.over} wierzchołków)`);
     this.verts = B.n;
     this.material = createOutsideMaterial(U, this.OU, this.LU);

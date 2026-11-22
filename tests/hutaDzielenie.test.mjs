@@ -12,16 +12,25 @@ import { WALC, createRollingMill } from '../dema/ring-dzielnice/huta/formowanie/
 import { ZGORZ, createScaleDebris } from '../dema/ring-dzielnice/huta/formowanie/zgorzelina.js';
 import { buildRollingMill } from '../dema/ring-dzielnice/huta/formowanie/walcowniaBryly.js';
 import {
-  CHWYT, DZIEL, FRONT_MAX, HALF_T, KASETA, PRZETOP, STOJAK, U_FRONT, U_HOME, WOLNE, XB, X_FRONT, camG, camGp, camGpp, camX, slotZ
+  CHWYT, DZIEL, FRONT_MAX, HALF_T, KASETA, PRZETOP, STOJAK, U_FRONT, U_HOME, WOLNE, WOZEK, XB, X_FRONT, camG, camGp, camGpp, camX, slotZ
 } from '../dema/ring-dzielnice/huta/dzielenie/geometria.js';
+import { WZ, WZ_A_ACC, WZ_N, WZ_RAM, WZ_ST, gripperBoxes } from '../dema/ring-dzielnice/huta/dzielenie/chwytak.js';
+import { gripperObstacles } from '../dema/ring-dzielnice/huta/dzielenie/bryly.js';
 import {
   ARK, ARK_CAP, ARK_N, ARK_ST, LICZ, MARSZ, MV, MV_N, NOZ, NOZ_ST, PED, PROGRAM, PRZYCZYNA, RODZAJ, URZ,
   classifyPiece, createDivider, edgeExcess, edgeWidth
 } from '../dema/ring-dzielnice/huta/dzielenie/model.js';
 import { KAS, KAS_CAP, KAS_LIST, KAS_N, KAS_ST } from '../dema/ring-dzielnice/huta/dzielenie/stojak.js';
 import { brakeRamp, evalQuintic, marchCam, motionX, planFlight, planQuintic } from '../dema/ring-dzielnice/huta/dzielenie/lot.js';
-import { DZ_MARK, buildDivider, dividerBoxes } from '../dema/ring-dzielnice/huta/dzielenie/bryly.js';
+import { DZ_MARK, F_REF, buildDivider, dividerBoxes } from '../dema/ring-dzielnice/huta/dzielenie/bryly.js';
 import { allocatedBytes, untilSteady } from './helpers/alokacje.mjs';
+// (runda 9, etap „Zwijarka”)
+import { ZR } from '../dema/ring-dzielnice/huta/dzielenie/model.js';
+import { KR, KR_CAP, KR_N, KR_ST, ZW, ZW_N, ZW_ST } from '../dema/ring-dzielnice/huta/dzielenie/zwijanie.js';
+import {
+  COIL_LEN, MANDREL_READY_X, RC0, S_ARC0, S_TAN, ZWIJ, coilAngle, coilLenAt, coilRadius, edgeElongation, frameAt
+} from '../dema/ring-dzielnice/huta/dzielenie/zwijanieGeom.js';
+import { ZW_BRYLY, coilerBoxes } from '../dema/ring-dzielnice/huta/dzielenie/bryly.js';
 
 const DT = 1 / 60;
 const H = 1 / 240;
@@ -117,7 +126,37 @@ function motionRun(mode, { metal = 0, sec = 48, seed = 11 } = {}) {
   const MVR = r.div.view.mov;
   const KS = r.div.view.kas;
   const F = r.div.view.flight;
-  const st = { mode, axMax: 0, aMax: 0, jMax: 0, azHinge: 0, aKas: 0, gap: 1e9, under: 1e9, pair: 1e9, front: 0, rest: 0, slot: 0, vzPos: 0, vxNeg: 0, freeVar: 0, freeChecked: 0, grabDv: 0, landDv: 0, order: 0, pitch: 1e9, bal: 0, ped: 0, grabbed: 0, scrap: 0, cas: 0, kasOverlap: 0 };
+  const st = { mode, axMax: 0, aMax: 0, jMax: 0, azHinge: 0, aKas: 0, gap: 1e9, gapCover: 1e9, freeMin: 1e9, under: 1e9, pair: 1e9, front: 0, rest: 0, slot: 0, vzPos: 0, vxNeg: 0, freeVar: 0, freeChecked: 0, grabDv: 0, landDv: 0, order: 0, pitch: 1e9, bal: 0, ped: 0, grabbed: 0, scrap: 0, cas: 0, kasOverlap: 0,
+    // (runda 9, poprawki) wózki chwytu: skok położenia / prędkości między podkrokami, |a| w rozpędzie i powrocie, prędkość
+    // względna wózek ↔ arkusz przy chwycie i w czasie niesienia, wózek przy postoju na `park`, cykle, przejazd przez ciało
+    wJump: 0, wAcc: 0, wRet: 0, wRel: 0, wCarry: 0, wPark: 0, wCycles: 0, wNeg: 0,
+    // (runda 9, dopracowanie) CHWYTAK JAKO MASZYNA: przenikanie brył (wózek ↔ wózek, wózek ↔ bryły stałe, wózek ↔ płyty),
+    // ruch ramienia (|a| przodu ramienia i wierzchu szczęki, skoki), wymiar z góry, szczęka przy krawędzi w chwycie,
+    // marsz w grzebieniu (szczyty |v_z| od końca przechyłu, gdy slot znany przy wejściu do kolejki)
+    gHit: 0, gHitWhat: '', gArmA: 0, gJawA: 0, gArmJump: 0, gMinDim: 1e9, gJawEdge: 0, gExt: 0, combPeaks: 0, combKnown: 0 };
+  const WZM = r.div.view.woz;
+  const wPrev = new Float64Array(WOZEK.n * 3).fill(NaN);
+  const GB = Array.from({ length: WOZEK.n }, () => new Float64Array(24));
+  const OBS = gripperObstacles();
+  const armPrev = new Float64Array(WOZEK.n * 2).fill(NaN);
+  const combV = new Map();
+  const combEnt = new Map();
+  const ovl = (a, ia, b, ib) => Math.min(a[ia + 1], b[ib + 1]) - Math.max(a[ia], b[ib]) > 0.05 && Math.min(a[ia + 3], b[ib + 3]) - Math.max(a[ia + 2], b[ib + 2]) > 0.05 && Math.min(a[ia + 5], b[ib + 5]) - Math.max(a[ia + 4], b[ib + 4]) > 0.05;
+  // płyta k (przekrój obrócony wokół zawiasu) przenika prostopadłościan? (obwiednia, potem próbki co 1 j.)
+  const plateIn = (k, b, ib) => {
+    const o = k * ARK_N;
+    const x0 = B[o + ARK.x]; const x1 = x0 + B[o + ARK.len];
+    if (Math.min(x1, b[ib + 1]) - Math.max(x0, b[ib]) <= 0.05) return false;
+    const th = B[o + ARK.th]; const zh = B[o + ARK.z]; const yb = B[o + ARK.y] - HALF_T;
+    const W = 2 * MVR[k * MV_N + MV.hw]; const tk = 0.5 * (B[o + ARK.tB] + B[o + ARK.tF]);
+    const c = Math.cos(th); const s = Math.sin(th);
+    if (yb + W * s + tk * c < b[ib + 2] || yb - 0.01 > b[ib + 3] || zh - tk * s > b[ib + 5] || zh + W * c < b[ib + 4]) return false;
+    for (let rz = 0; rz <= W; rz += 1) for (let ry = 0; ry <= tk; ry += tk / 3) {
+      const z = zh + rz * c - ry * s; const y = yb + rz * s + ry * c;
+      if (z > b[ib + 4] + 0.05 && z < b[ib + 5] - 0.05 && y > b[ib + 2] + 0.05 && y < b[ib + 3] - 0.05) return true;
+    }
+    return false;
+  };
   const hist = new Map();
   const kasPrev = new Float64Array(KAS_CAP * 4).fill(NaN);
   const qAt = (t) => (mode === 'rampa' ? (t < 20 ? 0.7 : Math.min(1.4, 0.7 + 0.7 * (t - 20) / 3)) : mode);
@@ -151,6 +190,8 @@ function motionRun(mode, { metal = 0, sec = 48, seed = 11 } = {}) {
         if (s >= ARK_ST.KASETA && s <= ARK_ST.WYJAZD) st.aKas = Math.max(st.aKas, am);
       }
       h.p = { c, v, a };
+      // (poprawki) jasność pasa chwytu = siła pola wózka wygładzona (`ARK.Fp`): historia co podkrok
+      (h.fp || (h.fp = [])).push(B[o + ARK.Fp]);
       st.axMax = Math.max(st.axMax, Math.abs(B[o + ARK.ax0]));
       if (s === ARK_ST.GRZEBIEN) st.azHinge = Math.max(st.azHinge, Math.abs(B[o + ARK.az0]));
       if (B[o + ARK.vz] > 1e-9) st.vzPos++;
@@ -158,19 +199,33 @@ function motionRun(mode, { metal = 0, sec = 48, seed = 11 } = {}) {
       if (s === ARK_ST.LOT) {
         const ts = B[o + ARK.tS];
         st.front = Math.max(st.front, B[o + ARK.x] + B[o + ARK.len]);
-        // LOT SWOBODNY: od końca wyrzutu do chwytu prędkość (x, y, z, ω) stała co do bitu, żadne urządzenie
-        if (ts > CHWYT.kick.t + 1e-9 && ts < F[k][2]) {
+        // LOT SWOBODNY: od końca wyrzutu do chwytu prędkość (x, y, z, ω) stała co do bitu, żadne urządzenie (poprawki:
+        // chwyt wózkiem w chwili `MV.tc`; hamowanie od F[2] ≥ tc)
+        const tcK = MVR[k * MV_N + MV.tc];
+        if (MVR[k * MV_N + MV.grab] > 0 && !h.freeDone && ts >= tcK) { h.freeDone = true; st.freeMin = Math.min(st.freeMin, tcK - CHWYT.kick.t); }
+        if (ts > CHWYT.kick.t + 1e-9 && ts < tcK) {
           const key = `${B[o + ARK.vx]}|${B[o + ARK.vy]}|${B[o + ARK.vz]}|${B[o + ARK.om]}`;
           if (h.vFree === null) h.vFree = key; else if (key !== h.vFree) st.freeVar++;
           if (B[o + ARK.dev] !== URZ.BRAK) st.freeVar++;
           st.freeChecked++;
         }
-        // CHWYT bez skoku: prędkość przed i po chwili chwytu (pole jedzie z krawędzią)
-        if (h.prevTs !== undefined && h.prevTs < F[k][2] && ts >= F[k][2]) st.grabDv = Math.max(st.grabDv, Math.abs(B[o + ARK.vx] - h.prevVx));
+        // CHWYT bez skoku: prędkość przed i po chwili chwytu; wózek jedzie z prędkością arkusza (prędkość względna 0)
+        if (h.prevTs !== undefined && h.prevTs < tcK && ts >= tcK) {
+          st.grabDv = Math.max(st.grabDv, Math.abs(B[o + ARK.vx] - h.prevVx));
+          const kw = B[o + ARK.wz];
+          if (kw >= 0) st.wRel = Math.max(st.wRel, Math.abs(WZM[kw * WZ_N + WZ.v] - B[o + ARK.vx]));
+          else st.wRel = 1e9;
+        }
+        if (ts >= tcK && B[o + ARK.wz] >= 0) {
+          const kw = B[o + ARK.wz];
+          st.wCarry = Math.max(st.wCarry, Math.abs(WZM[kw * WZ_N + WZ.x] - B[o + ARK.x] - WOZEK.off) + Math.abs(WZM[kw * WZ_N + WZ.v] - B[o + ARK.vx]));
+        }
         h.prevTs = ts; h.prevVx = B[o + ARK.vx];
         if (ts >= F[k][2] + F[k][7]) st.rest = Math.max(st.rest, Math.abs(B[o + ARK.x] - CHWYT.xStop));
         const lift = B[o + ARK.y] - (HALA.passY);
         if (fr && lift < 10 && B[o + ARK.age] > H) st.gap = Math.min(st.gap, B[o + ARK.x] - fr.x);
+        // szczelina do czoła pasma w chwili, gdy arkusz jest 10 j. nad pasem (od niej pasmo może przejechać pod nim)
+        if (fr && lift >= 10 && !h.coverDone && MVR[k * MV_N + MV.grab] > 0) { h.coverDone = true; st.gapCover = Math.min(st.gapCover, B[o + ARK.x] - fr.x); }
         if (fr && lift >= 10 && fr.x > B[o + ARK.x] && th < 0.05) st.under = Math.min(st.under, lift - 9);
         live.push(k);
       } else if (s === ARK_ST.GRZEBIEN) live.push(k);
@@ -181,6 +236,70 @@ function motionRun(mode, { metal = 0, sec = 48, seed = 11 } = {}) {
       }
       h.vLast = B[o + ARK.vz];
       h.st = s;
+    }
+    // wózki chwytu: ciągłość (skok położenia ≤ |v| h + 0,05), przyspieszenie, postój na `park`, prędkość w rozpędzie ≥ 0
+    for (let k = 0; k < WOZEK.n; k++) {
+      const o = k * WZ_N;
+      const x = WZM[o + WZ.x]; const v = WZM[o + WZ.v]; const a = WZM[o + WZ.a]; const wst = WZM[o + WZ.st];
+      if (!Number.isNaN(wPrev[k * 3])) {
+        st.wJump = Math.max(st.wJump, Math.abs(x - wPrev[k * 3]) - Math.max(Math.abs(v), Math.abs(wPrev[k * 3 + 1])) * H);
+        st.wJump = Math.max(st.wJump, Math.abs(v - wPrev[k * 3 + 1]) - Math.max(Math.abs(a), Math.abs(wPrev[k * 3 + 2])) * H - 0.05);
+      }
+      wPrev[k * 3] = x; wPrev[k * 3 + 1] = v; wPrev[k * 3 + 2] = a;
+      if (wst === WZ_ST.ROZPED) { st.wAcc = Math.max(st.wAcc, Math.abs(a)); if (v < -1e-6) st.wNeg++; }
+      if (wst === WZ_ST.POWROT || wst === WZ_ST.STOP) st.wRet = Math.max(st.wRet, Math.abs(a));
+      if (wst === WZ_ST.POSTOJ) st.wPark = Math.max(st.wPark, Math.abs(x - WOZEK.park) + Math.abs(v));
+    }
+    // (runda 9, dopracowanie) CHWYTAKI: bryły z modelu, nic przez nic, ruch ramienia, wymiar z góry, szczęka przy krawędzi
+    for (let k = 0; k < WOZEK.n; k++) gripperBoxes(WZM, k, GB[k]);
+    for (let k = 0; k < WOZEK.n; k++) {
+      const o = k * WZ_N;
+      const zf = WZM[o + WZ.zf]; const yj = WZM[o + WZ.yj];
+      if (i > 2) {
+        st.gArmA = Math.max(st.gArmA, Math.abs(WZM[o + WZ.zfa]));
+        st.gJawA = Math.max(st.gJawA, Math.abs(WZM[o + WZ.yja]));
+      }
+      if (!Number.isNaN(armPrev[k * 2])) st.gArmJump = Math.max(st.gArmJump, Math.abs(zf - armPrev[k * 2]) - 200 * H, Math.abs(yj - armPrev[k * 2 + 1]) - 200 * H);
+      armPrev[k * 2] = zf; armPrev[k * 2 + 1] = yj;
+      st.gMinDim = Math.min(st.gMinDim, GB[k][13] - GB[k][12], GB[k][17] - GB[k][16]);
+      // trzyma: szczęka pod narożnikiem chwyconej krawędzi (przód ramienia = krawędź − szczelina pola, do zawiasu po uniesieniu)
+      if (WZM[o + WZ.st] === WZ_ST.NIESIE && WZM[o + WZ.ram] === WZ_RAM.GOTOWE) {
+        const bo = WZM[o + WZ.body] * ARK_N;
+        st.gJawEdge = Math.max(st.gJawEdge, Math.abs(zf - (Math.max(B[bo + ARK.z], WOZEK.jaw.zMin) - WOZEK.jaw.gapZ)));
+        st.gExt++;
+      }
+      for (let p = 0; p < 4; p++) {
+        for (let j = k + 1; j < WOZEK.n; j++) for (let q2 = 0; q2 < 4; q2++) if (ovl(GB[k], p * 6, GB[j], q2 * 6)) { st.gHit++; st.gHitWhat = `wózek ${k}.${p} × wózek ${j}.${q2}`; }
+        for (const { id, b } of OBS) if (ovl(GB[k], p * 6, b, 0)) { st.gHit++; st.gHitWhat = `wózek ${k}.${p} × ${id}`; }
+        for (let s2 = 0; s2 < ARK_CAP; s2++) if (B[s2 * ARK_N + ARK.st] !== ARK_ST.WOLNY && plateIn(s2, GB[k], p * 6)) { st.gHit++; st.gHitWhat = `wózek ${k}.${p} × arkusz`; }
+      }
+    }
+    // MARSZ W GRZEBIENIU: |v_z| od końca przechyłu do slotu; slot znany przy wejściu do kolejki (i bez zmiany celu)
+    for (let k = 0; k < ARK_CAP; k++) {
+      const o = k * ARK_N;
+      const s = B[o + ARK.st];
+      if (s === ARK_ST.WOLNY) continue;
+      const seq = B[o + ARK.seq];
+      if (s === ARK_ST.GRZEBIEN && !combEnt.has(seq)) combEnt.set(seq, B[o + ARK.kas] >= 0);
+      if (s === ARK_ST.GRZEBIEN && B[o + ARK.kas] < 0) combEnt.set(seq, false);
+      let cv = combV.get(seq);
+      if (!cv && (s === ARK_ST.LOT || s === ARK_ST.GRZEBIEN) && B[o + ARK.th] >= HALF_PI - 1e-9) { cv = []; combV.set(seq, cv); }
+      if (!cv || cv.done) continue;
+      if (s >= ARK_ST.KASETA) {
+        cv.done = true;
+        if (combEnt.get(seq) === true) {
+          st.combKnown++;
+          let peaks = 0; let up = true; let ext = 0;
+          for (const v of cv) {
+            if (up) { if (v > ext) ext = v; else if (v < ext - 1) { peaks++; up = false; ext = v; } }
+            else if (v < ext) ext = v; else if (v > ext + 1) { up = true; ext = v; }
+          }
+          if (up && ext > 1) peaks++;
+          if (peaks > 1) st.combPeaks++;
+        }
+        continue;
+      }
+      cv.push(Math.abs(B[o + ARK.vz]));
     }
     // płyta n ↔ n+1 (przekroje, zachodzące zakresy x)
     for (let a = 0; a < live.length; a++) for (let b = a + 1; b < live.length; b++) {
@@ -209,6 +328,16 @@ function motionRun(mode, { metal = 0, sec = 48, seed = 11 } = {}) {
   }
   st.cas = r.div.view.licz[LICZ.kaset];
   st.licz = Array.from(r.div.view.licz);
+  for (let k = 0; k < WOZEK.n; k++) st.wCycles += WZM[k * WZ_N + WZ.cycles];
+  // zmiana jasności pasa na klatkę 1/30 s (8 podkroków) względem szczytu jasności tego arkusza (arkusze ze szczytem > 20 %)
+  st.fpStep = 0;
+  for (const h of hist.values()) {
+    if (!h.fp) continue;
+    let pk = 0; for (const f of h.fp) pk = Math.max(pk, Math.min(F_REF, f));
+    // (arkusz z końca próby — pas jeszcze narasta, szczytu nie ma: pomijamy)
+    if (pk < 0.2 * F_REF || Math.min(F_REF, h.fp[h.fp.length - 1]) > 0.9 * pk) continue;
+    for (let j = 8; j < h.fp.length; j++) st.fpStep = Math.max(st.fpStep, Math.abs(Math.min(F_REF, h.fp[j]) - Math.min(F_REF, h.fp[j - 8])) / pk);
+  }
   return st;
 }
 
@@ -285,12 +414,24 @@ for (const mode of [1, 1.4, 0.7, 'rampa']) {
     assert.ok(s.ped < 1e-9, `bilans pędu ${s.ped}`);
     assert.ok(s.grabbed > 12 && s.cas >= 1, `złapanych ${s.grabbed}, kaset ${s.cas}`);
     assert.equal(s.licz[LICZ.przepelnienie], 0, 'przepełnień 0');
-    // 1. lot swobodny
-    assert.ok(s.freeChecked > 0 || mode === 1.4, 'podkroki lotu swobodnego');
+    assert.equal(s.licz[LICZ.bezWozka], 0, 'arkusz bez wolnego wózka chwytu');
+    // 1. lot swobodny (poprawki: ≥ 0,45 s od końca wyrzutu do chwytu przy każdym przepływie)
+    assert.ok(s.freeChecked > 0, 'podkroki lotu swobodnego');
     assert.equal(s.freeVar, 0, 'prędkość w locie swobodnym zmienia się albo działa urządzenie');
-    // 2. chwyt bez skoku, odłożenie bez prędkości względnej
+    assert.ok(s.freeMin >= CHWYT.tLot - 1e-6, `lot swobodny ${s.freeMin.toFixed(3)} s`);
+    // 2. chwyt bez skoku, odłożenie bez prędkości względnej; WÓZEK z masą: dogania z prędkością arkusza, niesie bez
+    // poślizgu, rozpędza się i wraca w skończonym czasie z ograniczonym przyspieszeniem, bez skoków
     assert.ok(s.grabDv < 0.01, `skok prędkości przy chwycie ${s.grabDv}`);
+    assert.ok(s.wRel <= 0.5, `prędkość względna wózek ↔ arkusz przy chwycie ${s.wRel}`);
+    assert.ok(s.wCarry < 1e-6, `wózek niesie z poślizgiem ${s.wCarry}`);
+    assert.ok(s.wJump <= 0.05, `skok wózka ${s.wJump.toFixed(3)}`);
+    assert.ok(s.wAcc <= WZ_A_ACC * 1.25 && s.wRet <= WOZEK.aRet * 1.001, `|a| wózka: rozpęd ${s.wAcc.toFixed(0)}, powrót ${s.wRet.toFixed(0)}`);
+    assert.equal(s.wNeg, 0, 'wózek cofa się w rozpędzie');
+    assert.ok(s.wPark < 1e-9, `wózek w postoju poza miejscem ${s.wPark}`);
+    assert.ok(s.wCycles >= 8, `cykli wózków ${s.wCycles}`);
     assert.ok(s.landDv <= 0.5, `prędkość względna w slocie ${s.landDv}`);
+    // (poprawki) pas pola chwytu bez błysków: zmiana jasności ≤ 8 % szczytu na klatkę 1/30 s
+    assert.ok(s.fpStep <= 0.08, `zmiana jasności pasa ${(100 * s.fpStep).toFixed(1)} % na klatkę`);
     // 3. granice
     assert.ok(s.axMax <= 520, `|aₓ| ${s.axMax.toFixed(1)}`);
     assert.ok(s.aMax <= 650, `|a| środka masy ${s.aMax.toFixed(1)}`);
@@ -302,16 +443,30 @@ for (const mode of [1, 1.4, 0.7, 'rampa']) {
     assert.equal(s.vxNeg, 0, 'vₓ < 0 (arkusz się cofa)');
     // 5. położenia
     assert.ok(s.rest <= 0.5, `tył w spoczynku ±${s.rest}`);
-    assert.ok(s.front <= 4660.5, `przód ${s.front.toFixed(2)}`);
+    assert.ok(s.front <= CHWYT.xStop + DZIEL.L + 0.5, `przód ${s.front.toFixed(2)}`);
     assert.ok(s.slot <= 0.3, `slot ±${s.slot}`);
     // 6. nic przez nic (szczelina cięcia ma 2 j. — przy wejściu wyrzutu czoło pasma podchodzi o ułamek)
     assert.ok(s.gap >= 1.5, `szczelina do czoła pasma ${s.gap.toFixed(2)}`);
+    // (poprawki) zanim pasmo przejedzie pod arkuszem (arkusz 10 j. nad pasem), szczelina ≥ 30 j. (z kamery gry dwa
+    // ciała); przy rampie 0,7 → 1,4 Q w 3 s taśma przyspiesza o ok. 78 j./s² — tam co najmniej 10 j.
+    assert.ok(s.gapCover >= (mode === 'rampa' ? 10 : 30), `szczelina przed przykryciem ${s.gapCover.toFixed(2)}`);
     assert.ok(s.under >= (mode === 'rampa' ? 2.5 : 5), `prześwit nad pasmem ${s.under.toFixed(2)}`);
     assert.ok(s.pair >= 5, `prześwit płyt n ↔ n+1 ${s.pair.toFixed(2)}`);
     assert.equal(s.kasOverlap, 0, 'kasety zachodzą na siebie');
     // 7. kolejka
     assert.equal(s.order, 0, 'kolejność w grzebieniu');
     assert.ok(s.pitch >= 24 - 0.1, `podziałka ${s.pitch.toFixed(3)}`);
+    // 8. (runda 9, dopracowanie) CHWYTAK JAKO MASZYNA: korpus, słup, ramię i szczęka nie przenikają innych wózków, brył
+    // stałych ani płyt; ramię i szczęka z ograniczonym przyspieszeniem, bez skoków; z góry ≥ 50 j. w każdą stronę; w chwycie
+    // szczęka przy krawędzi
+    assert.equal(s.gHit, 0, `przenikanie brył chwytaka: ${s.gHitWhat}`);
+    assert.ok(s.gArmA <= 1300 && s.gJawA <= 1300, `|a| ramienia ${s.gArmA.toFixed(0)}, szczęki ${s.gJawA.toFixed(0)} j./s²`);
+    assert.ok(s.gArmJump <= 0.05, `skok ramienia / szczęki ${s.gArmJump.toFixed(3)}`);
+    assert.ok(s.gMinDim >= 50 - 1e-6, `najmniejszy wymiar ramienia z góry ${s.gMinDim.toFixed(1)} j.`);
+    assert.ok(s.gExt > 1000 && s.gJawEdge < 1e-6, `szczęka przy krawędzi w chwycie: ${s.gJawEdge} (${s.gExt} podkroków)`);
+    // 9. (runda 9, dopracowanie — wada C1) marsz w grzebieniu do znanego slotu: jeden szczyt prędkości od końca przechyłu
+    assert.ok(s.combKnown >= 5, `arkusze ze slotem znanym przy wejściu: ${s.combKnown}`);
+    assert.equal(s.combPeaks, 0, 'marsz do slotu z więcej niż jednym szczytem prędkości');
   });
 }
 
@@ -623,29 +778,29 @@ test('dzielenie/zasada G: taśma przy F3 bit w bit (linia z dzieleniem i bez, 60
   assert.ok(b.line.stan[LIN_STAN.overrun] > 0, 'bez dzielenia pasmo wychodzi końcem drogi');
 });
 
-test('dzielenie/styk zwijarki (etap 2): program KREGI na granicy cięcia → krzywka parkuje; armOneCut — jeden obieg i jedno cięcie na zadanej drodze; koniec drogi pasma zmienny bez wpływu na plastry przed nożem', () => {
+test('dzielenie/styk zwijarki → program KRĘGI: zmiana na granicy cięcia, krzywka parkuje i sama uzbraja jeden obieg na koniec kręgu (droga cięcia + 8 P); koniec drogi pasma zmienny bez wpływu na plastry przed nożem', () => {
   const r = rig({ seed: 7 });
   const N = r.div.view.noz;
+  const ZRA = r.div.view.zr;
   const events = [];
   r.div.onProgramChange = (p, k) => events.push([p, k]);
   for (let i = 0; i < 20 * 60; i++) { r.line.setQ(1); stepPage(r); }
   r.div.setProgram(PROGRAM.KREGI);
   const cuts0 = N[NOZ.cuts];
-  for (let i = 0; i < 4 * 60; i++) { r.line.setQ(1); stepPage(r); }
+  let Msw = null;
+  for (let i = 0; i < 4 * 60; i++) { r.line.setQ(1); stepPage(r); if (Msw === null && N[NOZ.cuts] === cuts0 + 1) Msw = ZRA[ZR.Mcut]; }
   assert.equal(events.length, 1, 'zdarzenie zmiany programu');
   assert.equal(events[0][0], PROGRAM.KREGI);
   assert.equal(N[NOZ.cuts], cuts0 + 1, 'zmiana na granicy cięcia, potem bez cięć');
-  assert.equal(N[NOZ.st], NOZ_ST.SPOCZYNEK);
-  assert.ok(Math.abs(N[NOZ.x] - DZIEL.X_HOME) < 0.5, 'krzywka zaparkowana');
-  // jeden obieg: cięcie na drodze M zadanej
-  const Mcut = N[NOZ.M] + 0.6 * P;
-  assert.ok(r.div.armOneCut(Mcut));
+  assert.equal(ZRA[ZR.route], 1, 'trasa do zwijarek');
+  assert.equal(ZRA[ZR.armed], 1, 'jeden obieg krzywki uzbrojony na koniec kręgu');
+  assert.ok(Math.abs(N[NOZ.x] - DZIEL.X_HOME) < 0.5, 'krzywka czeka w tylnym zawrocie');
+  assert.ok(Math.abs(ZRA[ZR.Mnext] - Msw - COIL_LEN) < 1e-9, 'koniec kręgu po 8 P drogi od cięcia');
+  // jeden obieg: cięcie końca kręgu na zadanej drodze M
   let cutM = null;
-  for (let i = 0; i < 4 * 60 * 4 && cutM === null; i++) { r.line.setQ(1); r.line.step(H, r.inp); if (N[NOZ.cuts] === cuts0 + 2) cutM = N[NOZ.M]; }
-  assert.ok(cutM !== null && Math.abs(cutM - Mcut) < 3, `cięcie na M ${cutM && cutM.toFixed(1)} (zadane ${Mcut.toFixed(1)})`);
-  for (let i = 0; i < 2 * 60; i++) { r.line.setQ(1); stepPage(r); }
-  assert.equal(N[NOZ.cuts], cuts0 + 2, 'jedno cięcie');
-  assert.equal(N[NOZ.st], NOZ_ST.SPOCZYNEK);
+  for (let i = 0; i < 20 * 60 * 4 && cutM === null; i++) { r.line.setQ(1); r.line.step(H, r.inp); if (N[NOZ.cuts] === cuts0 + 2) cutM = N[NOZ.M]; }
+  assert.ok(cutM !== null && Math.abs(cutM - (Msw + COIL_LEN)) < 3, `cięcie na M ${cutM && cutM.toFixed(1)} (zadane ${(Msw + COIL_LEN).toFixed(1)})`);
+  assert.equal(r.div.view.licz[LICZ.przelot], 0);
   // koniec drogi pasma w biegu: plastry przed nożem bit w bit z linią bez zmiany
   const a = rig({ seed: 3 });
   const b = rig({ seed: 3 });
@@ -741,8 +896,10 @@ test('dzielenie/bez alokacji: krok linii z walcownią i dzieleniem (lot, grzebie
 });
 
 test('dzielenie/geometria i kadr: bryły stałe poza drogą arkuszy (lot, chwyt, przechył, grzebień), poza drogą kaset i w wolnych obszarach etapu 2; kadr widoku 1 obejmuje pokład i bramy', () => {
+  // (runda 9, etap „Zwijarka”: wolne obszary etapu 1 zajęły skrętarka i zwijarki — tu bryły bez zwijarek; zwijarki
+  // sprawdza test „zwijarka/geometria”)
   const B = new Budowniczy(400000);
-  buildDivider(B);
+  buildDivider(B, { zwijarka: false });
   assert.equal(B.over, 0);
   const R = new Budowniczy(400000);
   buildRollingMill(R);
@@ -751,7 +908,7 @@ test('dzielenie/geometria i kadr: bryły stałe poza drogą arkuszy (lot, chwyt,
   // ćwiartką walca wokół zawiasu), grzebień i kaseta w załadunku, drogi kaset (bufor, wjazd, odjazd, wyjazd, dowóz)
   const vols = [
     ['lot', [XB + 1, CHWYT.xStop + 640, Y - 4.5, Y + 15 + 4.5, -107, 100.5]],
-    ['przechyl', [CHWYT.xGrab, CHWYT.xStop + 640, Y - 4.5 + 15, Y + 15 - 4.5 + 201, -131 - 9, -107 + 201]],
+    ['przechyl', [XB + 1, CHWYT.xStop + 640, Y - 4.5 + 15, Y + 15 - 4.5 + 201, -131 - 9, -107 + 201]],
     ['grzebien', [CHWYT.xStop, CHWYT.xStop + 640, Y + 15 - 4.5, Y + 15 - 4.5 + 201, slotZ(0) - 9, -107]],
     ['odpad', [XB + 1, PRZETOP.x1, Y - 4.5, Y + 4.5, -100.5, 100.5]]
   ];
@@ -828,26 +985,29 @@ test('dzielenie/WGSL: arkusze, ostrze i pole ruchome budują się w Node, bez Na
   const z = new ZlozenieObraz({ root, U: o.U });
   const l = new LiniaObraz({ root, U: o.U, zl: z });
   const d = new DzielenieObraz({ root, U: o.U, LM: l.LM, zl: z });
-  for (const m of [d.mesh, d.blade, d.field, ...z.meshes]) {
+  for (const m of [d.mesh, d.blade, d.field, d.grippers, ...z.meshes]) {
     const w = build(m);
     assert.ok(w.vertex.length > 500 && w.fragment.length > 1000, m.name);
     assert.ok(!/NaN|undefined/.test(w.vertex + w.fragment), m.name);
     assert.ok(!/dpdx|dpdy|fwidth/.test(w.fragment), `${m.name}: bez pochodnych ekranu`);
   }
+  // (runda 9, dopracowanie) chwytaki: nowa siatka w rozgrzewce (wariant instancji), nieprzezroczysta, światło linii
+  assert.ok(d.warmupInstanced().includes(d.grippers), 'chwytaki w rozgrzewce');
+  assert.ok(!d.grippers.material.transparent, 'chwytaki nieprzezroczyste');
   assert.ok(d.field.material.forceSinglePass && !d.field.material.depthWrite, 'pole ruchome: jeden przebieg, bez zapisu głębi');
   for (const v of [d.OB.A.value, d.OB.B.value, d.OB.C.value, d.OB.D.value, d.OB.E.value, z.OU.dz.value, l.LM.cut.value, ...z.OU.ruch.array]) assert.deepEqual(v.toArray(), [0, 0, 0, 0]);
-  assert.equal(z.OU.pole.array.length, 12);
+  assert.equal(z.OU.pole.array.length, 16);
   assert.equal(z.OU.ruch.array.length, DZ_MARK.ruchN);
   const pole8 = uniformArray(Array.from({ length: 8 }, () => new THREE.Vector4(0, 0, 0, 0)), 'vec4').setName('FormowaniePole');
   const m8 = new THREE.Mesh(l.geometry, createMetalLineMaterial(o.U, l.LM, l.ST.node, pole8));
   const a = build(l.mesh);
   const b = build(m8);
-  const norm = (s) => s.replace(/array<\s*vec4<f32>\s*,\s*(8|12)\s*>/g, 'array<vec4<f32>, N>').replace(/NodeBuffer_\d+/g, 'NB');
+  const norm = (s) => s.replace(/array<\s*vec4<f32>\s*,\s*(8|16)\s*>/g, 'array<vec4<f32>, N>').replace(/NodeBuffer_\d+/g, 'NB');
   assert.equal(norm(a.fragment), norm(b.fragment), 'fragment pasma bez zmian poza rozmiarem bloku pola');
   assert.equal(norm(a.vertex), norm(b.vertex), 'wierzchołki pasma bez zmian');
 });
 
-test('dzielenie/obraz: płyta obraca się na sztorc wokół chwyconej krawędzi; listwa świeci pod arkuszem (wędrujące pole) i jedzie z nim; kasety jadą z modelem; ostrze bez zmian', async () => {
+test('dzielenie/obraz: płyta obraca się na sztorc wokół chwyconej krawędzi; wózek chwytu jedzie z modelem, pas pola od wózka do krawędzi jedzie z nim (jasność wygładzona, pod progiem poświaty); kasety jadą z modelem; ostrze bez zmian', async () => {
   const THREE = await import('three/webgpu');
   const { WytopObraz } = await import('../dema/ring-dzielnice/huta/wytop/obraz.js');
   const { ZlozenieObraz } = await import('../dema/ring-dzielnice/huta/formowanie/obrazZlozenia.js');
@@ -855,6 +1015,7 @@ test('dzielenie/obraz: płyta obraca się na sztorc wokół chwyconej krawędzi;
   const { DzielenieObraz } = await import('../dema/ring-dzielnice/huta/dzielenie/obraz.js');
   const { ARK_STRIDE } = await import('../dema/ring-dzielnice/huta/dzielenie/arkuszTSL.js');
   const { POLE_STRIDE, POLE_RODZAJ } = await import('../dema/ring-dzielnice/huta/dzielenie/poleTSL.js');
+  const { CHW_STRIDE } = await import('../dema/ring-dzielnice/huta/dzielenie/chwytakTSL.js');
   const r = rig({ seed: 5 });
   const root = new THREE.Group();
   const o = new WytopObraz({ root, sim: createMeltChamber({ seed: 7 }) });
@@ -879,12 +1040,27 @@ test('dzielenie/obraz: płyta obraca się na sztorc wokół chwyconej krawędzi;
       if (Math.abs(d.data[q + 21] - Math.min(HALF_PI, B[ob + ARK.th])) < 1e-5 && Math.abs(d.data[q + 2] - (B[ob + ARK.z] + r.div.view.mov[k * MV_N + MV.hw])) < 1e-3) thOk++;
       n++;
     }
-    // listwa: ciało w chwycie siedzi w kanałach 36–39 / 40–43 (x tyłu, długość, siła) i ma pas pola w partii pola ruchomego
+    // (poprawki) wózek chwytu: grupa ruchu = przesunięcie wózka od postoju; ciało w chwycie ma pas pola w partii pola
+    // ruchomego wyśrodkowany na wózku (jedzie z nim), jasność ≤ 1 (pod progiem poświaty)
+    const Wm = r.div.view.woz;
+    // (runda 9, dopracowanie) chwytaki w partii `chwytakTSL.js` (6 brył na wózek: korpus, słup, ramię, szczęka, pasy) — korpus
+    // na x wózka, ramię do przodu z modelu, szczęka z jasnością lica ≤ 0,9; grupy ruchu 16…19 wolne
+    for (let k = 0; k < WOZEK.n; k++) {
+      const q = k * 6 * CHW_STRIDE;
+      const arm = (k * 6 + 2) * CHW_STRIDE;
+      const jaw = (k * 6 + 3) * CHW_STRIDE;
+      if (Math.abs(d.cData[q] - Wm[k * WZ_N + WZ.x]) < 1e-3 && Math.abs(d.cData[arm + 2] + d.cData[arm + 6] - Wm[k * WZ_N + WZ.zf]) < 1e-3 &&
+        d.cData[jaw + 7] <= 0.9 + 1e-9 && z.OU.ruch.array[16 + k].x > 1e5) slotOk++;
+    }
     bodies(r.div, (ob) => {
-      if (B[ob + ARK.st] !== ARK_ST.LOT || B[ob + ARK.dev] !== URZ.LISTWA) return;
-      const P9 = z.OU.pole.array[9]; const P10 = z.OU.pole.array[10];
-      if ((Math.abs(P9.x - B[ob + ARK.x]) < 1e-3 && P9.z > 0) || (Math.abs(P10.x - B[ob + ARK.x]) < 1e-3 && P10.z > 0)) slotOk++;
-      for (let f = 0; f < d.nf; f++) if (d.fData[f * POLE_STRIDE + 3] === POLE_RODZAJ.CHWYT && Math.abs(d.fData[f * POLE_STRIDE] - (B[ob + ARK.x] + 0.5 * B[ob + ARK.len])) < 1e-2) grips++;
+      if (B[ob + ARK.dev] !== URZ.WOZEK) return;
+      const kw = B[ob + ARK.wz];
+      for (let f = 0; f < d.nf; f++) {
+        const q = f * POLE_STRIDE;
+        if (d.fData[q + 3] !== POLE_RODZAJ.CHWYT) continue;
+        assert.ok(d.fData[q + 7] <= 1.0001, `jasność pasa ${d.fData[q + 7]}`);
+        if (Math.abs(d.fData[q] - Wm[kw * WZ_N + WZ.x]) < 1e-2) grips++;
+      }
     });
     // kasety: grupa ruchu = przesunięcie kasety
     for (let c = 0; c < KAS_CAP; c++) {
@@ -897,7 +1073,311 @@ test('dzielenie/obraz: płyta obraca się na sztorc wokół chwyconej krawędzi;
     if (u > DZIEL.U_FOLD + 0.01 && u < U_HOME - 0.01 && d.OB.B.value.w > 0) envOut++;
   }
   assert.ok(thOk > 3000, `instancje z θ i zawiasem (${thOk})`);
-  assert.ok(slotOk > 200 && grips > 200, `listwa pod arkuszem: kanały ${slotOk}, pas pola ${grips}`);
+  assert.ok(slotOk >= 4 * 60 * 14 && grips > 200, `wózki chwytu w grupach ruchu ${slotOk}, pas pola z wózka ${grips}`);
   assert.ok(kasOk > 800, `kasety w grupach ruchu (${kasOk})`);
   assert.equal(envOut, 0, 'pas pola ostrza poza oknem cięcia');
+});
+
+// =====================================================================================================================
+// RUNDA 9, ETAP „ZWIJARKA” (PROJEKT-chwyt-zwijanie.md § 4–5, § 8.6 pkt 14–19): program KRĘGI — skrętarka, zwijarki Z1 / Z2,
+// kręgi z drogi taśmy, ogon, hamowanie, zdjęcie, wózki i sanie; przełączenie programu z bilansem 0.
+
+/**
+ * PRZEBIEG ZWIJANIA: linia z dzieleniem przy stałym Q, program KRĘGI od 4 s (opcjonalnie powrót do ARKUSZE w `toArk` s);
+ * po każdym podkroku: bilans masy i pędu, spirala (promień z drogi, trzpień styczny do biegu, kąt obrazu = kąt spirali),
+ * ω·r = v, ciągłość momentu pędu, chwyt i toczenie bez poślizgu, wzór na styku (współrzędna masy końca kręgu = taśma na
+ * stycznej), ruch kręgu przy zdejmowaniu i odkładaniu (przyspieszenie różnicowo z położeń), stygnięcie zwojów.
+ */
+function coilRun({ Q = 1, metal = 0, sec = 60, seed = 11, toArk = null } = {}) {
+  const r = rig({ seed, metal });
+  const Z = r.div.coiler.view;
+  const ZS = Z.zw;
+  const KS = Z.kr;
+  const ZRA = r.div.view.zr;
+  const st = {
+    bal: 0, ped: 0, grabDv: 0, grabs: 0, rollMax: 0, slip: 0, dLang: 0, rcErr: 0, xErr: 0, phiErr: 0, mEndErr: 0, aMax: 0,
+    jump: 0, book: 0, coils: [], zwOrder: [], picked: [], innerHotter: 0, cooled: 0, sheetsBefore: 0, sheetsAfter: 0,
+    sheetLen: 0, coilSheet: 0, mandA: 0
+  };
+  const mand = [{ x: 0, v: 0, n: 0 }, { x: 0, v: 0, n: 0 }];
+  const prevSt = [0, 0];
+  const Lprev = [0, 0];
+  const kin = new Map();
+  const seen = new Set();
+  let sheetSeq = 0;
+  const B = r.div.view.bodies;
+  for (let i = 0; i < sec * 240; i++) {
+    if (i > 240) r.line.setQ(Q);
+    if (i === 240 * 4) r.div.setProgram(PROGRAM.KREGI);
+    if (toArk !== null && i === Math.round(toArk * 240)) r.div.setProgram(PROGRAM.ARKUSZE);
+    const routeBefore = ZRA[ZR.route];
+    r.line.step(H, r.inp);
+    const la = r.line.audit(); const da = r.div.audit();
+    if (la.balance !== 0 || la.mismatch !== 0 || da.balance !== 0 || da.mismatch !== 0 || da.line !== 0) st.bal++;
+    st.ped = Math.max(st.ped, da.ped);
+    for (let k = 0; k < 2; k++) {
+      const o = k * ZW_N;
+      const s = ZS[o + ZW.st];
+      // (runda 9, dopracowanie — wada C2) trzpień przy przejściu OGON → HAMUJE: odsunięcie startuje ze stanu końca ogona —
+      // przyspieszenie w x różnicowo z położeń bez szpilki
+      {
+        const x = ZS[o + ZW.x];
+        const m = mand[k];
+        if (m.n > 1 && (s === ZW_ST.OGON || s === ZW_ST.HAMUJE)) st.mandA = Math.max(st.mandA, Math.abs(((x - m.x) / H - m.v) / H));
+        if (m.n > 0) m.v = (x - m.x) / H;
+        m.x = x; m.n++;
+      }
+      // moment pędu: bez skoków (ograniczony moment napędu)
+      st.dLang = Math.max(st.dLang, Math.abs(ZS[o + ZW.Lang] - Lprev[k]));
+      Lprev[k] = ZS[o + ZW.Lang];
+      if (s === ZW_ST.ZWIJA && prevSt[k] !== ZW_ST.ZWIJA) { st.grabDv = Math.max(st.grabDv, ZS[o + ZW.grabDv]); st.grabs++; st.zwOrder.push(k); }
+      prevSt[k] = s;
+      st.rollMax = Math.max(st.rollMax, ZS[o + ZW.rollMax]);
+      const c = ZS[o + ZW.coil];
+      if (c >= 0 && (s === ZW_ST.ZWIJA || s === ZW_ST.OGON)) {
+        const q = c * KR_N;
+        const L = KS[q + KR.L];
+        const v = ZS[o + ZW.om] * KS[q + KR.rc];
+        if (L > 30) st.slip = Math.max(st.slip, ZS[o + ZW.slip]);
+        void v;
+        st.rcErr = Math.max(st.rcErr, Math.abs(KS[q + KR.rc] - coilRadius(L)), Math.abs(coilLenAt(KS[q + KR.Th]) - L));
+        st.xErr = Math.max(st.xErr, Math.abs(ZS[o + ZW.x] + KS[q + KR.rc] - ZWIJ.run));
+        const ph = KS[q + KR.phi] - KS[q + KR.phiOff] - KS[q + KR.Th];
+        st.phiErr = Math.max(st.phiErr, Math.abs(ph - 2 * Math.PI * Math.round(ph / (2 * Math.PI))));
+        st.book = Math.max(st.book, Math.abs(ZS[o + ZW.Lang] + ZS[o + ZW.momK] - ZS[o + ZW.momIn]));
+        if (s === ZW_ST.ZWIJA && r.line.view.ring[1] > 0) st.mEndErr = Math.max(st.mEndErr, Math.abs(KS[q + KR.m0End] - r.line.view.slices[r.line.sliceOffset(0) + PL.m0]));
+      }
+    }
+    for (let c = 0; c < KR_CAP; c++) {
+      const q = c * KR_N;
+      const s = KS[q + KR.st];
+      const id = KS[q + KR.id];
+      if (s === KR_ST.WOLNY) continue;
+      if (KS[q + KR.done] > 0 && !seen.has(id)) { seen.add(id); st.coils.push({ id, zw: KS[q + KR.zw], L: L0(KS, q), t: KS[q + KR.units] / UT, Th: KS[q + KR.Th], flag: KS[q + KR.flag] }); }
+      if (s === KR_ST.WOZEK || s === KR_ST.SANIE || s === KR_ST.WYJAZD || (s === KR_ST.TRZPIEN && ZS[KS[q + KR.zw] * ZW_N + ZW.st] >= ZW_ST.HAMUJE)) {
+        let h = kin.get(id);
+        const x = KS[q + KR.x]; const z = KS[q + KR.z];
+        if (!h) { h = { x, z, vx: 0, vz: 0, n: 0 }; kin.set(id, h); }
+        const vx = (x - h.x) / H; const vz = (z - h.z) / H;
+        if (h.n > 1) st.aMax = Math.max(st.aMax, Math.hypot((vx - h.vx) / H, (vz - h.vz) / H));
+        if (Math.hypot(x - h.x, z - h.z) > 700 * H) st.jump++;
+        h.x = x; h.z = z; h.vx = vx; h.vz = vz; h.n++;
+      }
+      if (s === KR_ST.WYJAZD && !st.picked.some((p) => p.id === id)) {
+        // krąg zdjęty i odstawiony na sanie: zwoje wewnętrzne gorętsze od zewnętrznego
+        const nb = Math.min(ZWIJ.coil.bins, Math.ceil(KS[q + KR.Th] / (2 * Math.PI) - 1e-9));
+        const Tin = KS[q + KR.T0 + Math.floor(nb / 2)];
+        const Tout = KS[q + KR.T0 + nb - 1];
+        st.picked.push({ id, T: KS[q + KR.Tpick], Tin, Tout });
+        if (Tin > Tout) st.innerHotter++;
+      }
+    }
+    // arkusze w programie KRĘGI (poza chwilą przełączenia): nowe ciała po przełączeniu
+    for (let k = 0; k < ARK_CAP; k++) {
+      const o = k * ARK_N;
+      if (B[o + ARK.st] === ARK_ST.WOLNY || B[o + ARK.seq] <= sheetSeq) continue;
+      sheetSeq = B[o + ARK.seq];
+      if (B[o + ARK.kind] !== RODZAJ.DOBRY) continue;
+      if (routeBefore === 1 && fresh(B, o)) st.coilSheet++;
+      if (st.coils.length === 0) st.sheetsBefore++; else st.sheetsAfter++;
+      st.sheetLen = Math.max(st.sheetLen, Math.abs(B[o + ARK.len] - DZIEL.L));
+    }
+  }
+  st.r = r;
+  return st;
+}
+const L0 = (KS, q) => KS[q + KR.L];
+
+test('zwijarka/geometria drogi: rama przekroju ciągła, skręt 90° na sztorc, krawędź −z nigdy nad y −1060, taśma poza pasem odpadu za skrętarką, wydłużenie brzegów ≤ 2,7 % średnio; spirala kręgu odwracalna', () => {
+  const F = new Float64Array(13);
+  const P = new Float64Array(13);
+  frameAt(XB, P);
+  let maxStep = 0; let maxTurn = 0; let maxEdgeY = -1e9; let outZ = 1e9;
+  for (let s = XB; s <= S_TAN[1] + 0.001; s += 0.5) {
+    frameAt(s, F);
+    maxStep = Math.max(maxStep, Math.hypot(F[0] - P[0], F[1] - P[1], F[2] - P[2]));
+    maxTurn = Math.max(maxTurn, Math.acos(Math.min(1, F[6] * P[6] + F[7] * P[7] + F[8] * P[8])));
+    // krawędź −z taśmy płaskiej = środek − 100 · w: nigdy nad osią pasa (spód uniesionego arkusza −1049,5)
+    maxEdgeY = Math.max(maxEdgeY, F[1] - 100 * F[7], F[1] + 100 * F[7]);
+    if (s >= S_ARC0) {
+      for (const e of [-100, 100]) for (const tt of [-4.5, 4.5]) outZ = Math.min(outZ, Math.abs(F[2] + e * F[8] + tt * F[11]));
+    }
+    // rama ortonormalna
+    assert.ok(Math.abs(F[3] * F[6] + F[4] * F[7] + F[5] * F[8]) < 1e-6 && Math.abs(F[9] * F[9] + F[10] * F[10] + F[11] * F[11] - 1) < 1e-6, `rama w s ${s}`);
+    P.set(F);
+  }
+  assert.ok(maxStep < 0.5 * 1.02, `krok osi ${maxStep}`);
+  assert.ok(maxTurn < 0.01, `obrót osi szerokości na 0,5 j. ${maxTurn}`);
+  assert.ok(maxEdgeY <= HALA.passY + 0.01, `krawędź nad y −1060: ${maxEdgeY}`);
+  assert.ok(outZ >= 103, `taśma za skrętarką w pasie odpadu: |z| ${outZ}`);
+  frameAt(S_ARC0 + 1, F);
+  assert.ok(Math.abs(F[7] + 1) < 1e-3, 'na sztorc: oś szerokości w dół');
+  frameAt(S_TAN[0], F);
+  assert.ok(Math.abs(F[0] - ZWIJ.run) < 1e-6 && Math.abs(F[2] - ZWIJ.Z[0].zT) < 1e-6 && Math.abs(F[9] + 1) < 1e-6, 'styczna Z1: bieg x 4620, lico ku zwijarce');
+  const e = edgeElongation();
+  assert.ok(e.srednie <= 0.027, `wydłużenie brzegów ${e.srednie}`);
+  for (const L of [0, 100, 1000, COIL_LEN]) {
+    const Th = coilAngle(L);
+    assert.ok(Math.abs(coilLenAt(Th) - L) < 1e-6, `spirala: λ(Θ(L)) = L przy ${L}`);
+    assert.ok(Math.abs(coilRadius(L) - (RC0 + ZWIJ.coil.p * Th / (2 * Math.PI))) < 1e-9);
+  }
+  // krąg 8 okresów: Ø ok. 295 j., ok. 7,9 zwoju
+  assert.ok(Math.abs(2 * (coilRadius(COIL_LEN - DZIEL.WK) + 4.5) - 295.4) < 1, 'Ø kręgu');
+});
+
+for (const [Q, metal] of [[1, 0], [0.7, 0], [1.4, 0], [1, 1]]) {
+  test(`zwijarka/krąg z drogi i ruch (${metal ? 'miedź' : 'stal'}, ${Q} Q): promień ze spirali, trzpień styczny, ω·r = v, moment pędu ciągły, chwyt i toczenie bez poślizgu, wzór na styku ciągły, zdjęcie z ograniczonym przyspieszeniem, zwijarki na zmianę, bilans masy i pędu po każdym podkroku`, () => {
+    const st = coilRun({ Q, metal, sec: Q < 0.8 ? 66 : 58 });
+    assert.equal(st.bal, 0, 'bilans masy linii i dzielenia po każdym podkroku');
+    assert.ok(st.ped < 1e-9, `bilans pędu ${st.ped}`);
+    assert.ok(st.coils.length >= 2, `kręgów zwiniętych ${st.coils.length}`);
+    for (const c of st.coils.filter((q) => !q.flag)) {
+      assert.ok(Math.abs(c.L - (COIL_LEN - DZIEL.WK)) <= 0.5, `długość kręgu ${c.L.toFixed(2)} (z drogi: 8 P − w_k)`);
+      assert.ok(Math.abs(c.t - 40.15) < 0.6, `masa kręgu ${c.t.toFixed(2)} t`);
+    }
+    assert.ok(st.zwOrder.length >= 2 && st.zwOrder.every((k, j) => j === 0 || k !== st.zwOrder[j - 1]), `zwijarki na zmianę: ${st.zwOrder}`);
+    assert.ok(st.rcErr < 0.5, `promień ze spirali ${st.rcErr}`);
+    assert.ok(st.xErr < 1e-6, `trzpień styczny do biegu ${st.xErr}`);
+    assert.ok(st.slip < 0.005, `ω·r = v: ${st.slip}`);
+    assert.ok(st.phiErr < 1e-6, `kąt obrazu kręgu = kąt spirali (koniec na stycznej): ${st.phiErr}`);
+    assert.ok(st.mEndErr === 0, `wzór na styku: współrzędna masy końca kręgu = taśma na stycznej (${st.mEndErr})`);
+    assert.ok(st.grabDv <= 0.5, `chwyt czoła: prędkość względna ${st.grabDv} j./s`);
+    assert.ok(st.rollMax <= 0.01, `toczenie obok zwijarki: ${st.rollMax}`);
+    assert.ok(st.dLang < 1.5e4, `moment pędu bez skoków: ${st.dLang} t·j²/s na podkrok`);
+    assert.ok(st.book < 1e-3 * 2e6, `księga momentu: L + konstrukcja = dopływ (${st.book})`);
+    assert.ok(st.aMax <= 450, `zdjęcie i odłożenie kręgu: |a| ${st.aMax.toFixed(0)} j./s²`);
+    // (runda 9, dopracowanie — wada C2) odsunięcie trzpienia bez załamania prędkości (dawniej szpilka ok. 820 j./s²)
+    assert.ok(st.mandA <= 200, `trzpień przy końcu ogona i odsunięciu: |aₓ| ${st.mandA.toFixed(0)} j./s²`);
+    assert.equal(st.jump, 0, 'krąg bez skoków położenia');
+    assert.equal(st.coilSheet, 0, 'w programie KRĘGI nóż nie tnie arkuszy');
+    assert.ok(st.picked.length >= 1, 'krąg odstawiony do odbioru');
+    assert.equal(st.innerHotter, st.picked.length, `zwoje wewnętrzne gorętsze od zewnętrznego: ${JSON.stringify(st.picked)}`);
+    if (metal === 0 && Q === 1) for (const p of st.picked) assert.ok(p.T > 900 && p.T < 1080, `krąg w odbiorze ${p.T.toFixed(0)} K`);
+  });
+}
+
+test('zwijarka/przełączenie programu arkusze → kręgi → arkusze: bilans 0 po każdym podkroku, kręgi pełne, arkusze przed i po 640 ± 0,5 j., nóż wraca do rytmu bez zatrzymania linii', () => {
+  const st = coilRun({ Q: 1, sec: 62, toArk: 30 });
+  const r = st.r;
+  assert.equal(st.bal, 0);
+  assert.ok(st.ped < 1e-9, `pęd ${st.ped}`);
+  assert.ok(st.coils.length >= 1);
+  assert.ok(st.sheetsBefore >= 1 && st.sheetsAfter >= 4, `arkusze przed ${st.sheetsBefore}, po ${st.sheetsAfter}`);
+  assert.ok(st.sheetLen <= 0.5, `długość arkusza ${st.sheetLen}`);
+  assert.equal(r.div.program, PROGRAM.ARKUSZE);
+  assert.equal(r.div.view.zr[ZR.route], 0, 'trasa płaska');
+  assert.equal(r.line.stripExit, PASMO.sExit, 'koniec drogi pasma wrócił do programu ARKUSZE');
+  assert.ok(r.div.view.zr[ZR.switches] >= 2, 'dwa przełączenia');
+  assert.equal(r.div.view.licz[LICZ.przelot], 0, 'nic nie przeleciało za koniec drogi');
+});
+
+test('zwijarka/geometria brył: ramy skrętarki, prowadnica i belki głowic poza drogą taśmy (skręt, łuk, bieg), poza drogą arkuszy, kręgów, wózków i sań', () => {
+  const boxes = coilerBoxes();
+  const F = new Float64Array(13);
+  const hit = (b, x, y, z, m = 0.5) => x > b[0] + m && x < b[1] - m && y > b[2] + m && y < b[3] - m && z > b[4] + m && z < b[5] - m;
+  // obwiednia taśmy (przekrój 200 × 9 na ramie) od noża do stycznej Z2
+  for (let s = XB; s <= S_TAN[1]; s += 2) {
+    frameAt(s, F);
+    for (let a = -100.5; a <= 100.5; a += 20.1) for (const tt of [-4.5, 0, 4.5]) {
+      const x = F[0] + a * F[6] + tt * F[9]; const y = F[1] + a * F[7] + tt * F[10]; const z = F[2] + a * F[8] + tt * F[11];
+      for (const { id, b } of boxes) if (hit(b, x, y, z)) assert.fail(`${id} na drodze taśmy (s ${s})`);
+      for (const { id, b } of dividerBoxes()) if (hit(b, x, y, z)) assert.fail(`${id} (dzielenie) na drodze taśmy (s ${s})`);
+    }
+  }
+  // kręgi: przy zwijaniu walec styczny do biegu (r z drogi), po odsunięciu pełny krąg od trzpienia do stojaka, sanie do
+  // tunelu
+  const R = coilRadius(COIL_LEN) + 4.5 + 1;
+  ZWIJ.Z.forEach((Zk, k) => {
+    const circ = [];
+    for (let L = 0; L <= COIL_LEN; L += 200) circ.push([ZWIJ.run - coilRadius(L), coilRadius(L) + 4.5]);
+    for (let x = ZWIJ.run - coilRadius(COIL_LEN) - 20; x >= Zk.xStand; x -= 20) circ.push([x, R]);
+    for (const [cx, rr] of circ) for (let a = 0; a < 2 * Math.PI; a += Math.PI / 16) for (const y of [ZWIJ.coil.y0, ZWIJ.coil.y1]) {
+      const x = cx + rr * Math.cos(a); const z = Zk.zT + rr * Math.sin(a);
+      for (const { id, b } of boxes) if (hit(b, x, y, z)) assert.fail(`${id} na drodze kręgu Z${k + 1}`);
+    }
+    for (let dz = 0; dz <= ZWIJ.zEnd - Zk.zT; dz += 20) for (let a = 0; a < 2 * Math.PI; a += Math.PI / 16) {
+      const x = Zk.xStand + R * Math.cos(a); const z = Zk.zT + dz + R * Math.sin(a);
+      for (const { id, b } of boxes) if (hit(b, x, ZWIJ.coil.y1, z)) assert.fail(`${id} na drodze sań Z${k + 1}`);
+      // sanie Z1 nie wjeżdżają na tor wózka Z2 (x ≥ 4050) i odwrotnie
+      if (k === 0) assert.ok(Zk.xStand + R < ZWIJ.Z[1].rail[0] + 20, 'sanie Z1 z dala od toru wózka Z2');
+    }
+  });
+  // belki głowic poza obrysem kręgów i ponad arkuszami na sztorc (y ≤ −850)
+  for (const { id, b } of boxes) if (id.startsWith('belka')) assert.ok(b[2] > -850, `${id} nad arkuszami`);
+  void ZW_BRYLY;
+});
+
+test('zwijarka/WGSL: wstęga i partia kręgów budują się w Node, bez NaN i pochodnych; uniformy od zer; pasmo z cięciem w stacji szwu', async () => {
+  const THREE = await import('three/webgpu');
+  const { WytopObraz } = await import('../dema/ring-dzielnice/huta/wytop/obraz.js');
+  const { ZlozenieObraz } = await import('../dema/ring-dzielnice/huta/formowanie/obrazZlozenia.js');
+  const { LiniaObraz } = await import('../dema/ring-dzielnice/huta/formowanie/obrazLinii.js');
+  const { DzielenieObraz } = await import('../dema/ring-dzielnice/huta/dzielenie/obraz.js');
+  const { STACJA_SZWU, STACJE } = await import('../dema/ring-dzielnice/huta/formowanie/stacje.js');
+  const canvas = { width: 1, height: 1, style: {}, addEventListener() {}, removeEventListener() {}, getContext() { return null; } };
+  const renderer = new THREE.WebGPURenderer({ canvas });
+  renderer.hasFeature = () => false;
+  const build = (mesh) => {
+    const b = renderer.backend.createNodeBuilder(mesh, renderer);
+    b.material = mesh.material; b.scene = new THREE.Scene(); b.camera = new THREE.PerspectiveCamera(); b.context.material = mesh.material;
+    b.build();
+    return { vertex: b.vertexShader, fragment: b.fragmentShader };
+  };
+  const sim = createMeltChamber({ seed: 7 });
+  const root = new THREE.Group();
+  const o = new WytopObraz({ root, sim });
+  const z = new ZlozenieObraz({ root, U: o.U });
+  const l = new LiniaObraz({ root, U: o.U, zl: z });
+  const d = new DzielenieObraz({ root, U: o.U, LM: l.LM, zl: z });
+  for (const m of [d.zw.ribbon, d.zw.coils]) {
+    const w = build(m);
+    assert.ok(w.vertex.length > 500 && w.fragment.length > 1000, m.name);
+    assert.ok(!/NaN|undefined/.test(w.vertex + w.fragment), m.name);
+    assert.ok(!/dpdx|dpdy|fwidth/.test(w.fragment), `${m.name}: bez pochodnych ekranu`);
+  }
+  assert.equal(STACJE.s[STACJA_SZWU], 3610, 'stacja szwu pasma i wstęgi na x 3610');
+  assert.equal(l.LM.gate.value.z, 0, 'bez cięcia pasma na starcie');
+  assert.ok(d.warmupInstanced().includes(d.zw.ribbon) && d.warmupInstanced().includes(d.zw.coils), 'nowe siatki w rozgrzewce');
+});
+
+test('zwijarka/obraz: wstęga od szwu 3610 do stycznej, krąg na trzpieniu z końcem taśmy na stycznej i tym samym wzorem, kaptur pola na saniach, grupy ruchu z modelu', async () => {
+  const THREE = await import('three/webgpu');
+  const { WytopObraz } = await import('../dema/ring-dzielnice/huta/wytop/obraz.js');
+  const { ZlozenieObraz } = await import('../dema/ring-dzielnice/huta/formowanie/obrazZlozenia.js');
+  const { LiniaObraz } = await import('../dema/ring-dzielnice/huta/formowanie/obrazLinii.js');
+  const { DzielenieObraz } = await import('../dema/ring-dzielnice/huta/dzielenie/obraz.js');
+  const { ZW_MARK } = await import('../dema/ring-dzielnice/huta/dzielenie/bryly.js');
+  const { STACJA_SZWU } = await import('../dema/ring-dzielnice/huta/formowanie/stacje.js');
+  const sim = createMeltChamber({ seed: 7 });
+  const root = new THREE.Group();
+  const o = new WytopObraz({ root, sim });
+  const z = new ZlozenieObraz({ root, U: o.U });
+  const l = new LiniaObraz({ root, U: o.U, zl: z });
+  const d = new DzielenieObraz({ root, U: o.U, LM: l.LM, zl: z });
+  const r = rig({ seed: 11 });
+  const ZS = r.div.coiler.view.zw;
+  const seen = { wind: 0, hood: 0, seamPat: 0, groups: 0 };
+  for (let i = 0; i < 46 * 60; i++) {
+    if (i === 4 * 60) r.div.setProgram(PROGRAM.KREGI);
+    r.line.setQ(1);
+    r.line.step(DT, r.inp);
+    d.frame(r.div, r.line, 0, DT, DT, 0);
+    if (ZS[ZW.st] === ZW_ST.ZWIJA && i % 30 === 0) {
+      seen.wind++;
+      // wstęga: od szwu do stycznej Z1, wzór na końcu wstęgi = wzór końca kręgu
+      const rd = d.zw.rData;
+      assert.equal(rd[0], ZWIJ.x0);
+      assert.ok(Math.abs(rd[1] - S_TAN[0]) < 1e-3, `koniec wstęgi na stycznej: ${rd[1]}`);
+      if (Math.abs(d.zw.seam[1] - d.zw.seam[3]) < 1e-6) seen.seamPat++;
+      assert.equal(l.LM.gate.value.z, STACJA_SZWU, 'pasmo do szwu');
+    }
+    if (d.nf > 0) for (let k = 0; k < d.nf; k++) if (d.fData[k * 12 + 3] === 0 && d.fData[k * 12 + 8] > 0 && d.fData[k * 12 + 4] < 200) seen.hood++;
+    const RA = z.OU.ruch.array;
+    if (Math.abs(RA[ZW_MARK.cart[0]].x - (ZS[ZW.cx] - MANDREL_READY_X)) < 1e-3 && Math.abs(RA[ZW_MARK.arm[0]].y - ZS[ZW.hy]) < 1e-3) seen.groups++;
+  }
+  assert.ok(seen.wind > 10, 'krąg zwijany w obrazie');
+  assert.equal(seen.seamPat, seen.wind, 'wzór bez szwu na stycznej');
+  assert.ok(seen.hood > 0, 'kaptur pola na saniach');
+  assert.ok(d.zw.nc >= 4, 'trzpienie i piasty w partii');
+  assert.equal(seen.groups, 46 * 60, 'grupy ruchu (wózek kręgu, ramię głowicy) z modelu');
 });

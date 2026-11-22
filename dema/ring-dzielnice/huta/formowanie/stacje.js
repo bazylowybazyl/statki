@@ -107,10 +107,14 @@ function layout() {
   push(s, oz0, 7);
   push(oz0, oz1, 2);
   s = oz1;
-  push(s, PASMO.sExit + 14, 7);
+  // (runda 9, etap „Zwijarka”) stacja dokładnie na x 3610 — szew pasma z wstęgą skrętarki w programie KRĘGI
+  push(s, CLIP_S, 7);
+  push(CLIP_S, PASMO.sExit + 14, 7);
   strip.push(PASMO.sExit + 14);
   return { jet: Float64Array.from(jet), bag: Float64Array.from(bag), strip: Float64Array.from(strip) };
 }
+/** (runda 9, etap „Zwijarka”) s szwu pasma z wstęgą skrętarki (początek skrętarki — taśma jeszcze płaska). */
+const CLIP_S = 3610 + PATH.xOff;
 const LAY = layout();
 const NJ = LAY.jet.length;
 const NB = LAY.bag.length;
@@ -132,6 +136,8 @@ export const STACJE = Object.freeze({
   jet: Object.freeze({ i0: J0, n: NJ }), bag: Object.freeze({ i0: B0, n: NB }), strip: Object.freeze({ i0: P0, n: NP }),
   s: Float64Array.from([...LAY.jet, ...LAY.bag, ...LAY.strip])
 });
+/** (runda 9, etap „Zwijarka”) numer stacji szwu pasma z wstęgą skrętarki (x 3610) — `LM.gate.z` w programie KRĘGI. */
+export const STACJA_SZWU = P0 + LAY.strip.indexOf(CLIP_S);
 /** (zgodność wsteczna) s stacji pasma. */
 export function stationS() { return STACJE.s; }
 

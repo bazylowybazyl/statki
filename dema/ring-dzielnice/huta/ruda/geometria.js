@@ -27,7 +27,17 @@ export const SHIP_HOLD = Object.freeze({ cols: 4, rows: 2, center: 129, pitchX: 
 export const PIPE_POINTS = 9;
 export const PIPE_SEG = Object.freeze({ tip: 0, chute: 1, blower: 2, cyclone: 3, pier: 4, leg: 5, boom: 6, hose: 7 });
 
-export function createStationGeometry({ Z0 = 6300, depth = 5150 } = {}) {
+/**
+ * @param {object} [o]
+ * @param {number} [o.Z0]     początek zakładu w układzie dzielnicy (lico rzędu zewnętrznego)
+ * @param {number} [o.depth]  głębokość zakładu (nabrzeże = Z0 + depth)
+ * @param {object} [o.tail]   (KOMPLEKS huty, `huta/kompleks/uklad.js`) PRZEDŁUŻENIE taśmy za murem zamiast galerii pieca:
+ *   `{ crest, x, y, z }` — grzbiet `crest` j. za bramą w murze na dawnej niwelecie, zjazd w −z do linii `z`, łuk w +x
+ *   i koniec w (x, y, z); koniec wyżej niż grzbiet (runda 2 kompleksu) — taśma idzie dalej POD GÓRĘ, a grzbiet jest
+ *   załomem niwelety. Taśma do grzbietu jest ta sama co bez przedłużenia (te same liczby toru do bramy w murze).
+ *   Bez `tail` — stanowisko jak w demie rudy (galeria pieca).
+ */
+export function createStationGeometry({ Z0 = 6300, depth = 5150, tail = null } = {}) {
   const a = GRAIN.cell;
   const hL = GRAIN.layer;
   const quayZ = Z0 + depth;                   // 11 450 — lico nabrzeża
@@ -142,48 +152,78 @@ export function createStationGeometry({ Z0 = 6300, depth = 5150 } = {}) {
   const beltTurnX = -700;                      // oś taśmy po zakręcie
   const beltEnd = [beltTurnX, 96, Z0 + 3580];  // koniec taśmy pod okapem galerii pieca (z = 9 880); ładunek pod y = 116
   const beltW = 60;
-  const track = createConveyorTrack({
-    pts: [
-      [beltX0, beltY, gateZ],                  // 0 początek
-      [-200, beltY, gateZ],                    // 1 załamanie niwelety: 110 j. za ostatnią zasuwą taśma zaczyna się wznosić
-      [beltTurnX, null, gateZ],                // 2 zakręt 90° (łuk; pochylenie bez zmian)
-      beltEnd                                  // 3 galeria pieca
-    ],
-    radius: 220, vertical: 160, width: beltW, step: 2
-  });
-  const turn = track.corners[0];
+  const basePts = [
+    [beltX0, beltY, gateZ],                  // 0 początek
+    [-200, beltY, gateZ],                    // 1 załamanie niwelety: 110 j. za ostatnią zasuwą taśma zaczyna się wznosić
+    [beltTurnX, null, gateZ],                // 2 zakręt 90° (łuk; pochylenie bez zmian)
+    beltEnd                                  // 3 galeria pieca
+  ];
+  const baseTrack = createConveyorTrack({ pts: basePts, radius: 220, vertical: 160, width: beltW, step: 2 });
+  // Liczby stanowiska do bramy w murze idą zawsze z toru BEZ przedłużenia (przedłużony tor jest do grzbietu ten sam —
+  // a `sAtHeight` na nim znalazłoby drugie przejście wysokości na zjeździe).
+  const turn = baseTrack.corners[0];
   const _bp = [0, 0, 0];
   const wallU = turn.u1 + (gateZ - turn.r - (bz0 - 30));                 // droga w planie do osi muru od części gorącej
-  const sWall = track.sAtPlan(wallU);
-  const sFloor = track.sAtHeight(floorEdge);                            // tu powierzchnia taśmy mija poziom dna zasieku
-  const sClear = track.sAtHeight(floorEdge + 24);                       // tu cała konstrukcja taśmy jest już nad dnem
+  const sWall = baseTrack.sAtPlan(wallU);
+  const sFloor = baseTrack.sAtHeight(floorEdge);                        // tu powierzchnia taśmy mija poziom dna zasieku
+  const sClear = baseTrack.sAtHeight(floorEdge + 24);                   // tu cała konstrukcja taśmy jest już nad dnem
   // szczelina w posadzce, którą taśma wychodzi spod dna: od wylotu tunelu (x = −270, kopiec 900 t sięga do x ≈ −231)
   // do miejsca, gdzie rama taśmy jest nad dnem
   const mouthX = -270;
-  const slot = Object.freeze({ x0: track.point(sClear, 0, 0, _bp)[0] - 8, x1: mouthX, z0: gateZ - 46, z1: gateZ + 46 });
+  const slot = Object.freeze({ x0: baseTrack.point(sClear, 0, 0, _bp)[0] - 8, x1: mouthX, z0: gateZ - 46, z1: gateZ + 46 });
   const sMouth = beltX0 - mouthX;                                       // taśma pod zasuwami jest płaska: s = droga po x
   // brama w murze: taśma przechodzi przez wycięcie korony muru (próg `sill` pod ramą taśmy)
-  const wallY = track.point(sWall, 0, 0, _bp)[1];
+  const wallY = baseTrack.point(sWall, 0, 0, _bp)[1];
   const wallGate = Object.freeze({ x: beltTurnX, half: 64, sill: Math.floor(wallY - 34), s: sWall, y: wallY });
+  // KOMPLEKS: przedłużenie tą samą łamaną — grzbiet na dawnej niwelecie, zjazd w −z, łuk w +x, koniec nad taśmą komory
+  let track = baseTrack;
+  let end = beltEnd;
+  let tailInfo = null;
+  if (tail) {
+    const sCrest = sWall + tail.crest;
+    const crest = baseTrack.point(sCrest, 0, 0, [0, 0, 0]);
+    end = [tail.x, tail.y, tail.z];
+    track = createConveyorTrack({
+      pts: [basePts[0], basePts[1], basePts[2], crest, [beltTurnX, null, tail.z], end],
+      radius: 220, vertical: 160, width: beltW, step: 2
+    });
+    const c2 = track.corners[track.corners.length - 1];
+    tailInfo = Object.freeze({ crest: Object.freeze(crest.slice()), sCrest, turn: c2 });
+  }
+  const sections = [
+    Object.freeze({ name: 'tunel', s0: 0, s1: sMouth, visible: false }),
+    Object.freeze({ name: 'wyjscie', s0: sMouth, s1: sClear, visible: true }),
+    Object.freeze({ name: 'luk', s0: turn.s0, s1: turn.s1, visible: true }),
+    Object.freeze({ name: 'pochylnia', s0: turn.s1, s1: sWall, visible: true })
+  ];
+  if (!tailInfo) sections.push(Object.freeze({ name: 'wlot', s0: sWall, s1: track.length, visible: true }));
+  else {
+    // przedłużenie (kompleks, etap 4 — otwarty pokład): grzbiet za murem, zjazd ESTAKADĄ w otwartej przestrzeni, łuk 2,
+    // przesyp (podpory estakady: `huta/kompleks/szew.js`); (kompleks, runda 2) koniec wyżej niż grzbiet — taśma idzie
+    // pod górę, pierwszy odcinek to ZAŁOM niwelety (14,4° → łagodniej)
+    const c2 = tailInfo.turn;
+    sections.push(
+      Object.freeze({ name: tail.y > tailInfo.crest[1] ? 'załom' : 'grzbiet', s0: sWall, s1: tailInfo.sCrest + 80, visible: true }),
+      Object.freeze({ name: 'estakada', s0: tailInfo.sCrest + 80, s1: c2.s0, visible: true }),
+      Object.freeze({ name: 'łuk 2', s0: c2.s0, s1: c2.s1, visible: true }),
+      Object.freeze({ name: 'przesyp', s0: c2.s1, s1: track.length, visible: true })
+    );
+  }
   const belt = Object.freeze({
     track, length: track.length, width: beltW, cell: a, slots: 30,
-    start: Object.freeze([beltX0, beltY, gateZ]), end: Object.freeze(beltEnd.slice()),
+    start: Object.freeze([beltX0, beltY, gateZ]), end: Object.freeze(end.slice()),
     gateS: Object.freeze(gateXs.map((x) => beltX0 - x)),
     turn, slot, wallGate,
     // odcinki do rysunku: tunel pod kopcem (niewidoczny), wyjście szczeliną spod dna, łuk na kozłach, prosta do bramy
-    // w murze, wlot pod okap galerii
-    sections: Object.freeze([
-      Object.freeze({ name: 'tunel', s0: 0, s1: sMouth, visible: false }),
-      Object.freeze({ name: 'wyjscie', s0: sMouth, s1: sClear, visible: true }),
-      Object.freeze({ name: 'luk', s0: turn.s0, s1: turn.s1, visible: true }),
-      Object.freeze({ name: 'pochylnia', s0: turn.s1, s1: sWall, visible: true }),
-      Object.freeze({ name: 'wlot', s0: sWall, s1: track.length, visible: true })
-    ]),
-    sFloor, sClear
+    // w murze, wlot pod okap galerii (kompleks: grzbiet, estakada, łuk 2, przesyp)
+    sections: Object.freeze(sections),
+    sFloor, sClear,
+    tail: tailInfo
   });
   const furnace = Object.freeze({
-    gallery: Object.freeze(beltEnd.slice()),
+    gallery: Object.freeze(end.slice()),
     // wieża galerii: lico od strony zasieku 20 j. za końcem taśmy, okap wlotu od lica do 65 j. przed końcem taśmy
+    // (kompleks: galerii nie ma — koniec taśmy to PRZESYP nad taśmą komory)
     faceZ: beltEnd[2] - 20, hoodZ: beltEnd[2] + 65
   });
 

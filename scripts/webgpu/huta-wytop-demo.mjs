@@ -237,6 +237,15 @@ async function run(plan, id, M) {
       report.pierscienie = report.pierscienie || {};
       report.pierscienie[`${pre}${id}-${st.ring}`] = d;
       if (d) console.log(`pierścień ${st.ring}: średnia ${(d.sektory.reduce((s, v) => s + v[0], 0) / d.sektory.length).toFixed(4)}`);
+    } else if (st.rect) {
+      // (huta, runda 9 — dopracowanie) sonda prostokąta w kadrze z góry: `at` [x0, z0, x1, z1, y] albo `code` — wyrażenie JS
+      // zwracające { at, T, info } (położenie i temperatura z modelu w tej chwili); wynik: barwa, luminancja, piksele
+      const d = await ev(st.code
+        ? `(() => { const q = (${st.code}); if (!q) return null; const s = window.__wytop.rectStats(...q.at); return s && { ...s, T: q.T, info: q.info, at: q.at }; })()`
+        : `window.__wytop.rectStats(${(st.at || [0, 0, 10, 10, 0]).join(', ')})`);
+      report.prostokaty = report.prostokaty || {};
+      report.prostokaty[`${pre}${id}-${st.rect}`] = d;
+      if (d) console.log(`sonda ${st.rect}: luma ${d.luma} rgb ${d.rgb ? d.rgb.join('/') : '-'} n ${d.n}${d.T !== undefined ? ` T ${(+d.T).toFixed(0)} K` : ''}`);
     } else if (st.disk) {
       const a = st.at || [0, 0, 0, 200];
       const d = await ev(`window.__wytop.diskStats(${a.join(', ')})`);
