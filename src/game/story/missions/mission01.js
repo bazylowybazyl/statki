@@ -291,6 +291,8 @@ export async function mission01(ctx) {
   ctx.spawn(async (sub) => {
     await sub.until(() => site.buildingDestroyed());
     api.ui.target('yard', null);
+    api.ui.target('yard-tower', null);
+    api.ui.target('yard-breach', null);
     reactors.forEach((h, i) => api.ui.target(`antigrav-${i}`, null));
     // podsumowanie po upadku i ogniu w rurach, jeśli biegnie od zbiorników; misja pominięta — bez czekania
     await api.site.chainExplosion(site, { waitFuel: run('aftermath') });
@@ -435,8 +437,10 @@ export async function mission01(ctx) {
         for (const r of yard) {
           if (r.state !== 'parked' && r.state !== 'armed') continue;
           const left = r.launchAt - now;
-          const label = left <= L.countdownFrom ? `${r.label} · ${clockText(left)}` : r.label;
-          if (label !== r.shown) { r.shown = label; api.ui.target(r.id, r.e, label, { group: r.group }); }
+          const urgent = left <= L.countdownFrom;
+          const label = urgent ? `${r.label} · ${clockText(left)}` : r.label;
+          // odliczanie startu — podpis pilny (zostaje przy ramce po prezentacji celów)
+          if (label !== r.shown) { r.shown = label; api.ui.target(r.id, r.e, label, { group: r.group, urgent }); }
         }
       }
       stepDrones();
@@ -539,13 +543,30 @@ export async function mission01(ctx) {
   ctx.phase('shipyard');
   if (run('shipyard')) {
     if (!site.buildingDestroyed()) {
-      api.ui.target('yard', site.station, 'Habitat piratów', { radius: site.buildingRadius, primary: true });
       // etapy finału (gra): wyłom w mieście, zwalona wieża, reaktory — w dowolnej kolejności; bez etapów (atrapa) — punkty
       const stages = site.habitatStages();
       if (stages) {
+        // CELE = ELEMENTY DO ZNISZCZENIA (zgłoszenie użytkownika 2026-11-20: ramka całego habitatu — promień miasta
+        // 1,64 km — z bliska zakrywała cały ekran): podstawa wieży w środku miasta (do etapu „wieża”; po zwaleniu wieży
+        // bez wyłomu — wyłom w mieście) i reaktory antygrawitacyjne, każdy z obrysem swojej bryły. Cele wchodzą po kolei
+        // (src/ui/missionTargetMarkers.js), zniszczony element znika z celów.
+        const coreR = (site.dock?.layout?.habitat?.coreR || 340) + 60;
+        const agR = 340;
+        let habitatGoal = '';
+        const markHabitat = () => {
+          const s = site.habitatStages();
+          const goal = !s || site.buildingDestroyed() ? '' : !s.tower ? 'tower' : s.breach < s.breachNeed ? 'breach' : '';
+          if (goal === habitatGoal) return;
+          if (habitatGoal) api.ui.target(`yard-${habitatGoal}`, null);
+          habitatGoal = goal;
+          if (goal === 'tower') api.ui.target('yard-tower', site.station, 'Podstawa wieży', { radius: coreR, primary: true });
+          else if (goal === 'breach') api.ui.target('yard-breach', site.station, 'Wyłom w mieście', { radius: coreR, primary: true });
+        };
+        markHabitat();
         reactors.forEach((h, i) => {
-          if (!site.structureDestroyed(h.structure)) api.ui.target(`antigrav-${i}`, site.structures[h.structure], h.label.charAt(0).toUpperCase() + h.label.slice(1), { group: 'Reaktory' });
+          if (!site.structureDestroyed(h.structure)) api.ui.target(`antigrav-${i}`, site.structures[h.structure], h.label.charAt(0).toUpperCase() + h.label.slice(1), { group: 'Reaktory', radius: agR });
         });
+        ctx.spawn(async (sub) => { await sub.until(() => { markHabitat(); return site.buildingDestroyed(); }); });
         const mark = (done) => (done ? '✓' : '—');
         api.ui.objective('yard', 'Zniszcz habitat: wyłom w mieście, podstawa wieży (zwal ją na wieżowce), reaktory antygrawitacyjne na pomostach — broń wbudowana (4) albo taran', () => {
           const s = site.habitatStages();
@@ -554,6 +575,8 @@ export async function mission01(ctx) {
         });
         hint('builtin', () => (site.habitatStages()?.done || 0) > 0 || site.buildingDestroyed());
       } else {
+        // bez etapów (atrapa testów fabuły): cel = cały habitat (ramka ma limit wielkości — missionTargetMarkers.js)
+        api.ui.target('yard', site.station, 'Habitat piratów', { radius: site.buildingRadius, primary: true });
         api.ui.objective('yard', 'Zniszcz habitat bazy — broń wbudowana (4) albo taran', () => `${Math.round(site.buildingHpFrac() * 100)}%`);
         hint('builtin', () => site.buildingHpFrac() < 0.9 || site.buildingDestroyed());
       }
@@ -563,6 +586,8 @@ export async function mission01(ctx) {
   }
   await ctx.until(() => chainDone);
   api.ui.target('yard', null);
+  api.ui.target('yard-tower', null);
+  api.ui.target('yard-breach', null);
   api.ui.objective(null);
 
   // ---------------------------------------------------------------- 9. PODSUMOWANIE W POLU

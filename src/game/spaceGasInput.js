@@ -306,7 +306,8 @@ export function packSpaceGasFrame(out, st, o) {
 
   // odgazowanie lodowych skał gry w środku okna (od Słońca, wylot po stronie dziennej)
   if (T.jets && o.iceTypes && typeof field.forEachRockInRect === 'function') {
-    const h = halfWin * T.jetSearch;
+    // pole może szukać strug w większej części okna (dym ringu: kominy w całym oknie — `field.jetSearch`)
+    const h = halfWin * (Number.isFinite(field.jetSearch) ? field.jetSearch : T.jetSearch);
     let n = 0;
     const t = o.time || 0;
     const ventGain = Number.isFinite(field.ventGain) ? field.ventGain : 1;
@@ -317,9 +318,14 @@ export function packSpaceGasFrame(out, st, o) {
       // wylot: od Słońca (skały pasa) albo kierunek strugi pola (ring: od frontu budowy)
       if (Number.isFinite(rock.dx)) { out[b + 2] = rock.dx; out[b + 3] = rock.dy; } else { out[b + 2] = -sx; out[b + 3] = -sy; }
       out[b + 4] = rock.r;
-      // wydajność: własna faza i tempo z ziarna skały (deterministyczne, bez losowań gry)
+      // wydajność: własna faza i tempo z ziarna skały (deterministyczne, bez losowań gry); `gain` — siła strugi pola
+      // (komin: wydatek zakładu), bez niej 1
       const s = rock.seed || 0;
-      out[b + 5] = (0.55 + 0.45 * Math.sin(t * (0.3 + (s * 0.173) % 0.4) + s * 17.0)) * ventGain;
+      const g = Number.isFinite(rock.gain) ? rock.gain : 1;
+      out[b + 5] = (0.55 + 0.45 * Math.sin(t * (0.3 + (s * 0.173) % 0.4) + s * 17.0)) * ventGain * g;
+      // skład strugi: udział sadzy (x) i oparów (y); reszta — kanał z (lód skały, para komina)
+      out[b + 6] = rock.soot > 0 ? rock.soot : 0;
+      out[b + 7] = rock.fume > 0 ? rock.fume : 0;
       n++;
     });
     out[I.jets] = n;

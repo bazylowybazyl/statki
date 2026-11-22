@@ -77,7 +77,12 @@ export const RADAR_RGB = Object.freeze({
   hostile: '255, 74, 74',
   friendly: '61, 220, 132',
   unknown: '255, 208, 80',
-  neutral: '150, 190, 212',
+  // Neutralni (cywile, frachtowce, statki bez strony) — NIEBIESKI, jak kwadraty IFF w świecie (decyzja użytkownika
+  // 2026-11-20: wróg czerwony, sojusznik zielony, neutralny niebieski). Dawny szaroniebieski został ciałom naturalnym.
+  neutral: '84, 150, 255',
+  body: '150, 190, 212',
+  // Okręt wyłączony z walki (hulk, w remoncie bez załogi — src/game/outOfAction.js): szary jak wrak.
+  derelict: '150, 160, 172',
   // Kontenery-łup — bursztyn lampki-boi paczek.
   loot: '255, 168, 60',
   // Kapsuły ratunkowe — biel kadłubka (nie strona: AI i broń ich nie widzą).

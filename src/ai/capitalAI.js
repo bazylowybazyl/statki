@@ -10,6 +10,7 @@ import { getBattleSlot } from './fleetCoordinator.js';
 import { AWARENESS_CONFIG, SIDE_FRIENDLY, fleetStanceOverride } from './fleetAwareness.js';
 import { isCloakHidden } from '../game/cloak.js';
 import { shipPowerOn } from '../game/shipPower.js';
+import { isOutOfAction } from '../game/outOfAction.js';
 import { hullPointPowered } from '../game/hullMounts.js';
 import { PD_CHIP_ID, PD_HULL_SCORE, isPointDefenseWeapon } from './pointDefenseTargeting.js';
 import { chargeTimeOf, createChargeState, stepCharge, cancelCharge, CHARGE_FIRE, CHARGE_CHARGING } from '../game/weaponCharge.js';
@@ -1523,6 +1524,7 @@ function buildShipScanCache(npc, dt, scanProfile = 'slow') {
     for (let i = 0; i < factionPool.length; i++) {
       const enemy = factionPool[i];
       if (!enemy || enemy.dead || enemy === npc || enemy === window.ship) continue;
+      if (isOutOfAction(enemy)) continue;   // hulk, okręt w remoncie (src/game/outOfAction.js)
       if (npc.friendly && !enemy.isPirate) continue;
       if (!npc.friendly && enemy.friendly === false) continue;
       if (grudgeOnly && !enemy.playerOwned) continue;
@@ -1540,7 +1542,7 @@ function buildShipScanCache(npc, dt, scanProfile = 'slow') {
     for (let i = 0; i < count; i++) {
       const enemy = buffer[i];
       if (!enemy || enemy.dead || enemy === npc) continue;
-      if (enemy === window.ship || isCloakHidden(enemy)) continue;
+      if (enemy === window.ship || isCloakHidden(enemy) || isOutOfAction(enemy)) continue;
       if (npc.friendly && !enemy.isPirate) continue;
       if (!npc.friendly && enemy.friendly === false) continue;
       if (grudgeOnly && !enemy.playerOwned) continue;
@@ -1555,7 +1557,7 @@ function buildShipScanCache(npc, dt, scanProfile = 'slow') {
     const npcs = window.npcs || [];
     for (let i = 0; i < npcs.length; i++) {
       const enemy = npcs[i];
-      if (!enemy || enemy.dead || enemy === npc) continue;
+      if (!enemy || enemy.dead || enemy === npc || isOutOfAction(enemy)) continue;
       if (npc.friendly && !enemy.isPirate) continue;
       if (!npc.friendly && enemy.friendly === false) continue;
       if (grudgeOnly && !enemy.playerOwned) continue;

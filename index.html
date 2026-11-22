@@ -1559,6 +1559,8 @@
     } from "./src/ui/commandOverlay.js";
     import { ContactMarkers } from "./src/ui/contactMarkers.js";
     import { createMissionTargetMarkers } from "./src/ui/missionTargetMarkers.js";
+    import { createIffMarkers, IFF_HOSTILE, IFF_FRIENDLY, IFF_NEUTRAL } from "./src/ui/iffMarkers.js";
+    import { isOutOfAction } from "./src/game/outOfAction.js";
     import {
       buildScannerContact,
       buildStationDirectoryContacts,
@@ -5640,6 +5642,8 @@
       hides: (e) => SensorSystem.hides(e),
       cloaked: (e) => isCloakHidden(e),
       isHostile: (e) => isEntityHostileToPlayer(e),
+      // wyłączony z walki (hulk, okręt w remoncie — src/game/outOfAction.js): szary ślad, nie wróg
+      outOfAction: (e) => isOutOfAction(e),
       hullMetrics: (e) => getCicEntityHullMetrics(e, 1),
       spriteOf: (e) => getCicEntitySpriteSource(e),
       spriteRotOf: (e) => getCicEntitySpriteRotation(e),
@@ -12475,7 +12479,7 @@
       const candidates = Array.isArray(pooledFriendlies) ? pooledFriendlies : npcs;
       for (let i = 0; i < candidates.length; i++) {
         const target = candidates[i];
-        if (!target || target.dead || target.friendly !== true) continue;
+        if (!target || target.dead || target.friendly !== true || isOutOfAction(target)) continue;
         const score = pirateEngageScore(npc, target);
         if (score > bestScore) {
           bestScore = score;
@@ -23390,7 +23394,10 @@
       const targets = StoryGame.active ? StoryGame.ui?.targets : null;
       if (targets && targets.size) for (const m of targets.values()) if (m?.entity) _storyTargetEntities.add(m.entity);
     }
-    const _contactMarkersLayout = { bottom: 0, skip: (e) => _storyTargetEntities.has(e) };
+    // Groty przy krawędzi tylko dla WROGÓW w walce: cele misji mają własne znaczniki, neutralni (cywile po awansie,
+    // statki bez frakcji) nie są wrogami, a okręty wyłączone z walki (hulk, w remoncie) — celem.
+    const _contactMarkersLayout = { bottom: 0,
+      skip: (e) => _storyTargetEntities.has(e) || !isEntityHostileToPlayer(e) || isOutOfAction(e) };
     // Panele kokpitu jako przeszkody podpisów skanu (jak cele misji): odczyt układu najwyżej 10 Hz.
     const _scanHudPanels = ['#cluster', '#turretPanel', '#weaponBar', '#abilityBar', '.key-hints', '#scanPanel', '#targetPanel', '#lockChips']
       .map(selector => ({ selector, node: null, rect: { x0: 0, y0: 0, x1: 0, y1: 0 } }));
@@ -23724,8 +23731,9 @@
       // Fala dotarła do kontaktu: ramka zaciska się na kadłubie, podpis (src/ui/radar/scanOverlay.js).
       const station = contact?.type === 'station' || contact?.type === 'platform';
       const tone = String(contact?.tone || '');
-      const aff = tone === 'hostile' || (station && (target?.isPirate || contact?.type === 'platform'))
-        ? 'hostile' : tone === 'friendly' || station ? 'friendly' : 'neutral';
+      const aff = !station && isOutOfAction(target) ? 'derelict'   // hulk, okręt w remoncie — szara ramka
+        : tone === 'hostile' || (station && (target?.isPirate || contact?.type === 'platform'))
+          ? 'hostile' : tone === 'friendly' || station ? 'friendly' : 'neutral';
       scanOverlay.reveal(target, { aff, kind: station ? 'station' : 'ship' }, scanOverlayClock);
       if (scannerState.autoInspectFirst && !scannerSelectedTarget) {
         setScannerInspectedTarget(target);
@@ -34215,6 +34223,9 @@
       const showShield = shieldMax > 0 && shieldVal < shieldMax - 0.5;
       const showHull = hullVal < hullMax || showShield;
       if (!showHull) return;
+      // Okręt wyłączony z walki (okręty w remoncie bazy piratów stoją z niepełnym kadłubem, hulk) — bez pasków:
+      // paski nad dziesiątkami okrętów w remoncie wyglądały jak cele (zgłoszenie użytkownika 2026-11-20).
+      if (isOutOfAction(npc)) return;
       // Zaznaczone w RTS mają paski pod ramką zaznaczenia (drawSelectionOverlay).
       if (isUnitSelectionVisible(npc) && !isFighterUnit(npc)) return;
 
@@ -36300,6 +36311,7 @@
         if (_hudLensAlpha > 0.01) {
           ctx.save();
           if (_hudLensAlpha < 0.999) ctx.globalAlpha *= _hudLensAlpha;
+          drawIffMarkers(cam);
           drawStoryTargets(cam);
           drawFogHud(cam);
           ctx.restore();
@@ -37750,6 +37762,8 @@
     });
     const storyOverlay = createStoryOverlay(StoryGame);
     const missionTargetMarkers = createMissionTargetMarkers();
+    window.MissionTargetTune = missionTargetMarkers.tune;
+    window.MissionTargetMarkers = missionTargetMarkers;   // narzędzia: stats() — kolejka prezentacji celów
     const missionTargetPanels = ['.st-objective', '.st-hint', '.st-dialogue'].map(selector => ({
       node: storyOverlay.root.querySelector(selector), rect: { x0: 0, y0: 0, x1: 0, y1: 0 }
     }));
@@ -37758,8 +37772,10 @@
     }));
     let missionTargetPanelRefresh = -Infinity;
     const missionTargetView = {
-      ship: null, W: 0, H: 0, radarRange: HUD_RADAR_RANGE, time: 0, cam: null, blockedRects: [],
+      ship: null, W: 0, H: 0, radarRange: HUD_RADAR_RANGE, time: 0, cam: null, blockedRects: [], mouse: null,
       hidden: (e) => SensorSystem.hides(e),   // mgła wojny: cel w mgle bez ramki
+      // poza renderu (interpolowana, jak kadłub w obrazie) — ramka nie jedzie piłą za okrętem przy 240 Hz
+      poseOf: (e, out) => bridgeRenderPose(e),
       project(x, y, out) {
         // Surowy rzut zachowuje kierunek celu za kamerą (worldToScreenInto używa tam sentinela).
         if (isView3DCamera(this.cam)) return View3D.project(x, y, 0, out);
@@ -37798,9 +37814,80 @@
       fogHudView.ghosts = ghosts;
       fogHud.draw(ctx, fogHudView);
     }
+    // ===== KWADRATY IFF (src/ui/iffMarkers.js; prośba użytkownika 2026-11-20: „wrogowie — czerwona obramówka, kwadraty
+    // są ok; sojuszniczy — zielone; NPC neutralne, np. frachtowce — niebieski”) =====
+    // Okręty w kadrze: wróg czerwony, sojusznik zielony, neutralny niebieski (barwy radaru). Bez kwadratu: gracz, okręty
+    // wyłączone z walki (hulk, w remoncie — isOutOfAction), cele misji (ramka missionTargetMarkers), cele namierzone
+    // (celownik T), wraki, okręty w tunelu warpa, byty ukryte mgłą wojny i maskowaniem, myśliwce sojusznicze (chmara
+    // przy Atlasie). Statki ruchu v2 w bańce — tylko w locie (stojące w doku i na redzie to tło portu), w pozie renderu.
+    const iffMarkers = createIffMarkers();
+    window.IffTune = iffMarkers.tune;
+    window.IffMarkers = iffMarkers;   // narzędzia: count() — kwadraty ostatniej klatki
+    const _iffHalf = new WeakMap();   // byt → { half, at } — połowa długości kadłuba [j.], odświeżana co 90 klatek
+    let _iffFrame = 0;
+    const _iffView = {
+      W: 0, H: 0, cam: null,
+      project(x, y, out) {
+        if (isView3DCamera(this.cam)) return View3D.project(x, y, 0, out);
+        worldToScreenInto(x, y, this.cam, out);
+        out.depth = 1;
+        return out;
+      }
+    };
+    function iffWorldHalf(e) {
+      let c = _iffHalf.get(e);
+      if (c && _iffFrame - c.at < 90) return c.half;
+      const m = getCicEntityHullMetrics(e, 1);
+      const len = Math.max(Number(m?.worldW) || 0, Number(m?.worldH) || 0);
+      if (!c) { c = { half: 0, at: 0 }; _iffHalf.set(e, c); }
+      c.half = len > 0 ? len * 0.5 : Math.max(20, Number(e.radius) || 0);
+      c.at = _iffFrame;
+      return c.half;
+    }
+    function drawIffMarkers(cam) {
+      _iffFrame++;
+      _iffView.W = W; _iffView.H = H; _iffView.cam = cam;
+      iffMarkers.begin(_iffView);
+      for (let i = 0; i < npcs.length; i++) {
+        const e = npcs[i];
+        if (!e || e === ship || e.dead || e.removed || e.isWreck || e.warpedOut) continue;
+        // duch w tunelu warpa (przylot, POWRÓT) — jeszcze go nie ma albo już go nie ma
+        if (e.isCollidable === false || e.__warpNurtMode || e.__warpReturn) continue;
+        if (isOutOfAction(e) || _storyTargetEntities.has(e) || lockedTargets.includes(e)) continue;
+        const friendly = e.friendly === true || e.playerOwned === true;
+        const hostile = !friendly && isEntityHostileToPlayer(e);
+        const small = isFighterUnit(e);
+        if (small && !hostile) continue;
+        if (!friendly && (SensorSystem.hides(e) || isCloakHidden(e))) continue;
+        const rp = bridgeRenderPose(e);
+        iffMarkers.add(rp ? rp.x : e.x, rp ? rp.y : e.y, small ? 0 : iffWorldHalf(e),
+          hostile ? IFF_HOSTILE : friendly ? IFF_FRIENDLY : IFF_NEUTRAL, small);
+      }
+      const tb = trafficBubble;
+      const tr = _trafficRender;
+      if (tb && !tb.hideRender && tr.count > 0) {
+        // pozy renderu (trafficRenderFrame — proxy rysują się w tych samych); encja po numerze kursu (soczewka skoku
+        // przestawia listę, awansowany NPC w liście obrazu ma kwadrat z `npcs`)
+        for (let i = 0; i < tr.count; i++) {
+          const r = tr.list[i];
+          const a = r ? tb.byId.get(r.courseId) : null;
+          if (!a || !a.alive) continue;
+          if (a.phase === 'docked' || a.phase === 'hold' || a.phase === 'station' || a.mode === 'warp') continue;
+          if (!SensorSystem.pointVisible(r.x, r.y, 0)) continue;
+          const fac = normalizeFaction(a.factionId);
+          const hostile = r.pirate || (!!fac && isFactionHostileToPlayer(fac, PLAYER.reputation));
+          iffMarkers.add(r.x, r.y, 0.5 * Math.max(Number(a.length) || 0, Number(a.width) || 0), hostile ? IFF_HOSTILE : IFF_NEUTRAL, false);
+        }
+      }
+      iffMarkers.draw(ctx);
+    }
     function drawStoryTargets(cam) {
-      if (!StoryGame.active || !StoryGame.ui.targets.size) return;
+      if (!StoryGame.active) return;
+      // pusta mapa też idzie do rysownika — kasuje stan prezentacji (cele wskazane później = nowa prezentacja)
+      if (!StoryGame.ui.targets.size) { missionTargetMarkers.draw(ctx, StoryGame.ui.targets, missionTargetView); return; }
       missionTargetView.ship = ship;
+      // kursor nad ramką celu — podpis (kursor = centrum informacji HUD-u)
+      missionTargetView.mouse = mouse.overCanvas !== false ? mouse : null;
       missionTargetView.W = W; missionTargetView.H = H;
       missionTargetView.cam = cam;
       missionTargetView.radarRange = window.hudSystem?.getRadarRange?.() || HUD_RADAR_RANGE;

@@ -125,6 +125,9 @@ export class SpaceGasLayer {
     };
     this.lower = make(false);
     this.upper = make(true);
+    // wysokość górnej połowy (wygląd sceny `upperZ`; SpaceGas.syncLook): pas i ring — nad kadłubami i efektami (200);
+    // dym ringu — POD dachami budowli (dym leży w ulicach, dachy go zasłaniają), nadal nad kadłubami i efektami
+    this.upperZ = SPACE_GAS_Z.upper;
     this.group = new THREE.Group();
     this.group.name = name;
     this.group.add(this.lower, this.upper);
@@ -136,7 +139,7 @@ export class SpaceGasLayer {
    */
   place(worldCx, worldCy, w, h) {
     this.lower.position.set(worldCx, -worldCy, SPACE_GAS_Z.lower);
-    this.upper.position.set(worldCx, -worldCy, SPACE_GAS_Z.upper);
+    this.upper.position.set(worldCx, -worldCy, this.upperZ);
     this.lower.scale.set(w, h, 1);
     this.upper.scale.set(w, h, 1);
   }

@@ -1,6 +1,7 @@
 // src/ai/aiUtils.js
 
 import { isCloakHidden } from '../game/cloak.js';
+import { isOutOfAction } from '../game/outOfAction.js';
 import { getFighterSquadronDef } from '../data/fighterSquadrons.js';
 
 const _clampTurnOut = { vx: 0, vy: 0 };
@@ -194,7 +195,8 @@ export function aiPickBestTarget(self, rangeLimit) {
   const candidates = Array.isArray(pooledCandidates) ? pooledCandidates : (window.npcs || []);
   for (let i = 0; i < candidates.length; i++) {
     const u = candidates[i];
-    if (!isEnemyUnit(self, u) || isCloakHidden(u)) continue;
+    // wyłączony z walki (hulk, okręt w remoncie — src/game/outOfAction.js) nie jest celem
+    if (!isEnemyUnit(self, u) || isCloakHidden(u) || isOutOfAction(u)) continue;
 
     const ux = u.pos ? u.pos.x : u.x;
     const uy = u.pos ? u.pos.y : u.y;

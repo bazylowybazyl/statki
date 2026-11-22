@@ -18,9 +18,9 @@ import { RenderWorld } from '../../render/renderWorld.js';
 import { EngineFrame } from '../engineFrame.js';
 import { SpaceGasSim, SPACE_GAS_CELL, SPACE_GAS_SRC, SPACE_GAS_CONE_REACH } from './spaceGasSim.js';
 import { SpaceGasMaps } from './spaceGasMaps.js';
-import { SpaceGasLayer } from './spaceGasLayer.js';
+import { SpaceGasLayer, SPACE_GAS_Z } from './spaceGasLayer.js';
 import { SpaceGasDust, spaceGasDustFadeFor } from './spaceGasDust.js';
-import { BeltGasScene, createRingGasLook, SPACE_GAS_DETAIL_LOD_MEAN, SPACE_GAS_DETAIL_LOD_OLD } from './spaceGasBelt.js';
+import { BeltGasScene, createRingGasLook, createSmokeGasLook, SPACE_GAS_DETAIL_LOD_MEAN, SPACE_GAS_DETAIL_LOD_OLD } from './spaceGasBelt.js';
 import { SPACE_GAS_IN, SPACE_GAS_SCENE, SPACE_GAS_VIEW_ASPECT, spaceGasViewHalf } from './spaceGasLayout.js';
 import { GAS_HULL_REC, GAS_OBST_IN } from '../gas/gasObstacleLayout.js';
 import { SpaceGasCover } from './spaceGasState.js';
@@ -232,7 +232,7 @@ class SpaceGasSystem {
     this.scene = new BeltGasScene();
     const sc = this.scene;
     // wygląd per scena (pole dalekie i kernele te same — przełączane barwy i strojenie w uniformach)
-    this.looks = { [SPACE_GAS_SCENE.belt]: sc.look, [SPACE_GAS_SCENE.ring]: createRingGasLook() };
+    this.looks = { [SPACE_GAS_SCENE.belt]: sc.look, [SPACE_GAS_SCENE.ring]: createRingGasLook(), [SPACE_GAS_SCENE.smoke]: createSmokeGasLook() };
     this.sim = new SpaceGasSim({ farEnv: (q, U) => sc.farEnv(q, U), N: T.windowCells, cell: SPACE_GAS_CELL, maxHulls: T.maxHullObstacles });
     // mapy: rozmiar z chwili budowy (domyślnie bazowy; A/B w proporcjach kadru — `?gazMapa=`), zanik faktury z mapy bazowej
     const spec = spaceGasMapSpec(T, Core3D._viewCssW() / Core3D._viewCssH(), RenderWorld.pageSearch);
@@ -260,6 +260,7 @@ class SpaceGasSystem {
     this.maps.syncLook(k);
     this.layer.L.sun.value.setRGB(k.sun[0] * k.sunGain, k.sun[1] * k.sunGain, k.sun[2] * k.sunGain);
     this.layer.L.ambient.value.setRGB(k.ambient[0], k.ambient[1], k.ambient[2]);
+    this.layer.upperZ = Number.isFinite(k.upperZ) ? k.upperZ : SPACE_GAS_Z.upper;
     if (this.dust) this.dust.syncLook(k);
     const d = k.decay;
     this.sim.tune.decay = d;
@@ -287,7 +288,8 @@ class SpaceGasSystem {
     const t0 = performance.now();
     const IN = this.input, T = this.tune, st = this.stats;
     const scene = IN[I.scene];
-    const on = !!(T.enabled && IN[I.active] > 0.5 && (scene === SPACE_GAS_SCENE.belt || scene === SPACE_GAS_SCENE.ring));
+    const on = !!(T.enabled && IN[I.active] > 0.5 && (scene === SPACE_GAS_SCENE.belt || scene === SPACE_GAS_SCENE.ring ||
+      scene === SPACE_GAS_SCENE.smoke));
     st.active = on;
     SpaceGasCover.belt = 0;
     // ZEGAR (2026-10-29, „gazy i mgła w polu asteroid mocno drżą”): dt = przyrost czasu renderu gry od ostatniej
@@ -464,6 +466,8 @@ class SpaceGasSystem {
   }
 
   // Odgazowanie lodowych skał (wejście gry): struga od Słońca z wylotu po stronie dziennej, wstrzykuje lód (kanał z).
+  // Struga z udziałem sadzy / oparów (kominy sceny dymu — rekord b + 6, b + 7) dzieli wydatek na kanały x, y, z; bez
+  // udziałów (skały pasa, strugi ringu) — cały do z, bit w bit jak dawniej.
   _vents(IN) {
     const T = this.tune, sim = this.sim;
     const n = IN[I.jets] | 0;
@@ -472,8 +476,12 @@ class SpaceGasSystem {
       const b = I.jetBase + i * I.jetStride;
       const dx = IN[b + 2], dy = IN[b + 3], r = IN[b + 4], e = IN[b + 5];
       const ox = IN[b] + dx * (r * 0.5 + 40), oy = IN[b + 1] + dy * (r * 0.5 + 40);
+      const q = T.ventInject * e;
+      const soot = IN[b + 6] > 0 ? Math.min(1, IN[b + 6]) : 0;
+      const fume = IN[b + 7] > 0 ? Math.min(1 - soot, IN[b + 7]) : 0;
+      const rest = soot > 0 || fume > 0 ? q * (1 - soot - fume) : q;
       if (!sim.addSource(ox, oy, dx, dy, T.ventLen, r * 0.45 + 25, 0.3, T.ventSpeed * e, T.ventRate, 0, SPACE_GAS_SRC.cone,
-        T.ventReach, 0, 0, T.ventInject * e, 0)) break;
+        T.ventReach, q * soot, q * fume, rest, 0)) break;
       v++;
     }
     this.stats.vents = v;

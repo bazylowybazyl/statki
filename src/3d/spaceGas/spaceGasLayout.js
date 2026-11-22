@@ -4,14 +4,20 @@
 // pakuje) i renderu (spaceGas.js — czyta; blok migawki src/render/blocks/spaceGasBlock.js — kopiuje). Szew jak pył hal
 // K-7 i przeszkody gazu wybuchów: Float64Array o stałym układzie, bez referencji do encji.
 
-/** Rodzaje scen gazu (render wybiera pole dalekie i wygląd). */
-export const SPACE_GAS_SCENE = Object.freeze({ none: 0, belt: 1, ring: 2 });
+/**
+ * Rodzaje scen gazu (render wybiera pole dalekie i wygląd). `smoke` — DYM PRZEMYSŁOWY (2026-11-20, demo dzielnic ringu
+ * Ziemi `dema/ring-dzielnica.html`, pole `dema/ring-dzielnice/kit/dym.js`): kominy zakładów zamiast skał, kanały
+ * sadza / opary / para wodna; gra jeszcze go nie pakuje.
+ */
+export const SPACE_GAS_SCENE = Object.freeze({ none: 0, belt: 1, ring: 2, smoke: 3 });
 
 /** Bok siatki obwiedni [próbki]. */
 export const SPACE_GAS_ENV_RES = 32;
 /** Najwięcej strug odgazowania na klatkę. */
 export const SPACE_GAS_MAX_JETS = 12;
-const JET = 6;     // x, y (względem kotwicy), kierunek xy (od Słońca), promień skały, wydajność 0..1
+// x, y (względem kotwicy), kierunek xy (od Słońca), promień skały, wydajność 0..1, udział SADZY (kanał x) i OPARÓW
+// (kanał y) w wydatku strugi — reszta idzie do kanału z (lód pasa, para komina); skały pasa i strugi ringu: 0, 0
+const JET = 8;
 /** Najwięcej wybuchów (fronty i wyrzut) i pocisków w polu na klatkę. */
 export const SPACE_GAS_MAX_BLASTS = 8;
 export const SPACE_GAS_MAX_BOLTS = 24;

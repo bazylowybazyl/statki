@@ -1214,11 +1214,14 @@ export const StoryGame = {
           if (self.journalEntry && options.journal !== false) self.journalEntry.pos = { x: point.x, y: point.y };
         },
         // Cel bojowy wskazany przez skrypt misji; pozycję i stan czyta HUD z encji, nie ze snapshotu.
-        // options.group — nazwa grupy: cele grupy blisko siebie na ekranie dostają jeden wspólny podpis.
+        // options.group — nazwa grupy: cele grupy wchodzą na ekran razem (jeden krok prezentacji, jeden podpis),
+        // poza kadrem przy jednej krawędzi — jeden grot (src/ui/missionTargetMarkers.js).
+        // options.urgent — podpis także po prezentacji (np. odliczanie startu okrętu); bez — sama ramka.
+        // options.radius — obrys celu [j.] (budowla); bez — obrys kadłuba encji.
         target(id, entity, label = '', options = {}) {
           if (!entity) { self.ui.targets.delete(id); return; }
           self.ui.targets.set(id, { entity, label: String(label || ''), radius: Number(options.radius) || 0,
-            group: String(options.group || '') });
+            group: String(options.group || ''), urgent: !!options.urgent });
           if (options.primary && self.journalEntry) {
             const p = entity.pos || entity;
             self.journalEntry.pos = { x: p.x, y: p.y };
