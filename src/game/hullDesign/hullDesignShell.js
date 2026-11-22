@@ -62,7 +62,7 @@ export function normalizeHullShell(v) {
     inset = { lo: ri('lo'), hi: ri('hi'), step: ri('step'), cut: ri('cut'), axis: ri('axis'), ch: ri('ch'), minW: ri('minW') };
     if (inset.hi < inset.lo + inset.minW) inset.hi = inset.lo + inset.minW;
   }
-  return {
+  const out = {
     rhythm,
     rim: r('rim', R.rim),
     bands: Math.round(r('bands', R.bands)),
@@ -73,6 +73,9 @@ export function normalizeHullShell(v) {
     grooveW: r('grooveW', HD_SHELL_DEFAULTS.grooveW),
     niche: r('niche', HD_SHELL_DEFAULTS.niche)
   };
+  // clip: rytm przerywany nadbudówkami (clipShellGrooves) — tylko gdy włączony, żeby klucz dawnych projektów się nie zmienił
+  if (v.clip === true) out.clip = true;
+  return out;
 }
 
 /**
@@ -494,4 +497,79 @@ function computeShell(frame, cuts, modules, D, half, R) {
   for (const q of grooves) { stats.groovePts += q.pts.length; stats.grooveLen += polyLength(q.pts); }
   stats.grooveLen = Math.round(stats.grooveLen);
   return { plate, grooves, insets, openings, grid: { x0: g.x0, y0: g.y0, w: g.w, h: g.h, c }, stats };
+}
+
+/**
+ * Rowki rytmu skorupy POZA nadbudówkami: rytm liczy się z odległości od brzegu skorupy (poziom 1), więc bez tego
+ * obwódka, pasy i wpusty biegłyby w poprzek nadbudówek stojących na skorupie (wieża, sponson — kompozytor rysuje rowek
+ * na każdej płycie poziomu ≥ 1). `tops` — wielokąty nadbudówek [[outer, ...holes], …] (parzysto-nieparzyście). Łamane
+ * dzielone na przecięciach z obrysami, zostają kawałki poza nadbudówkami; wpust (pętla z `fill`) przecięty nadbudówką
+ * — różnica wielokątów: zamknięte pętle na odsłoniętej skorupie (`minArea` [j.²] — drobniejsze odpadają). Rowki bez przecięć — te same obiekty (klucze bez zmian).
+ */
+export function clipShellGrooves(grooves, tops, minArea = 1) {
+  if (!tops.length || !grooves.length) return grooves;
+  const topLoops = tops.flat().filter((L) => L && L.length >= 3);
+  const loops = [];
+  for (const t of tops) for (const L of t) if (L && L.length >= 3) {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const [x, y] of L) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    loops.push({ L, x0, y0, x1, y1, poly: t });
+  }
+  const insidePoly = (x, y, poly) => {
+    let inn = false;
+    for (const L of poly) for (let i = 0, j = L.length - 1; i < L.length; j = i++) {
+      const [xi, yi] = L[i], [xj, yj] = L[j];
+      if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inn = !inn;
+    }
+    return inn;
+  };
+  const inside = (x, y) => tops.some((t) => insidePoly(x, y, t));
+  const out = [];
+  for (const g of grooves) {
+    const P = g.pts;
+    const runs = [];
+    let cur = null, cut = false;
+    for (let s = 0; s + 1 < P.length; s++) {
+      const a = P[s], b = P[s + 1];
+      const ts = [0, 1];
+      const bx0 = Math.min(a[0], b[0]), bx1 = Math.max(a[0], b[0]), by0 = Math.min(a[1], b[1]), by1 = Math.max(a[1], b[1]);
+      for (const q of loops) {
+        if (q.x1 < bx0 || q.x0 > bx1 || q.y1 < by0 || q.y0 > by1) continue;
+        const L = q.L;
+        for (let i = 0, j = L.length - 1; i < L.length; j = i++) {
+          const c = L[j], d = L[i];
+          const rx = b[0] - a[0], ry = b[1] - a[1], sx = d[0] - c[0], sy = d[1] - c[1];
+          const den = rx * sy - ry * sx;
+          if (Math.abs(den) < 1e-12) continue;
+          const t = ((c[0] - a[0]) * sy - (c[1] - a[1]) * sx) / den, u = ((c[0] - a[0]) * ry - (c[1] - a[1]) * rx) / den;
+          if (t > 0 && t < 1 && u >= 0 && u <= 1) ts.push(t);
+        }
+      }
+      ts.sort((p, q) => p - q);
+      for (let k = 0; k + 1 < ts.length; k++) {
+        const t0 = ts[k], t1 = ts[k + 1];
+        if (t1 - t0 < 1e-9) continue;
+        const tm = 0.5 * (t0 + t1);
+        const at = (t) => [R3(a[0] + (b[0] - a[0]) * t), R3(a[1] + (b[1] - a[1]) * t)];
+        if (inside(a[0] + (b[0] - a[0]) * tm, a[1] + (b[1] - a[1]) * tm)) { cut = true; if (cur) { runs.push(cur); cur = null; } continue; }
+        if (!cur) cur = [at(t0)];
+        cur.push(at(t1));
+      }
+    }
+    if (cur) runs.push(cur);
+    if (!cut) { out.push(g); continue; }
+    if (Number.isFinite(g.fill) && P.length >= 4) {
+      // wpust: pętla minus nadbudówki — zamknięte kawałki na odsłoniętej skorupie (rowek i wypełnienie razem; sam
+      // stopień wypełnienia bez rowka dawał twardą, schodkową krawędź na nadbudówce)
+      const loop = P.slice(0, -1);
+      for (const part of polygonDifference([loop], topLoops)) {
+        if (Math.abs(loopArea(part.outer)) < minArea) continue;
+        const q = part.outer.map(([x, y]) => [R3(x), R3(y)]);
+        out.push({ ...g, pts: [...q, q[0]] });
+      }
+      continue;
+    }
+    for (const r of runs) if (r.length >= 2) out.push({ ...g, pts: r });
+  }
+  return out;
 }

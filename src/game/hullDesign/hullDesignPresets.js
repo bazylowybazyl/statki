@@ -360,23 +360,28 @@ function bellator() {
     eagle(-31.5, -166.5, 20, 16), eagle(-203, -119, 20, 22), eagle(116, -46.5, 20, 16),
     { kind: 'stripe', x0: 154.5, y0: -150, x1: 154.5, y1: 150, w: 7, color: '#2f2e2b', opacity: 0.85, mirror: false }
   );
-  // PANCERZ CIĄGŁY jak na spricie (2026-11-22, docs/AUDYT-bellator-pancerz.md): klocki pancerza bez szczeliny — stykające
-  // się scalają się w jedną płytę (na spricie wieża, pas burty i dziób to kilka dużych płaszczyzn), a podział płyt
-  // rysują ROWKI (narzędzie R: szew bez zejścia do ramy, jak cienkie linie sprite'a). Rowy maszynowni (odstępy nad
-  // klockami ramy) zostają tam, gdzie sprite pokazuje wnętrze z rurami.
+  // PANCERZ Z OBRYSU (pole `shell`, rytm A „obwódka”; 2026-11-22, docs/AUDYT-bellator-pancerz.md — użytkownik: „to juz jest
+  // »obwodka« … już nie ma kanciastych ksztaltow”): klocki poziomu 1 to sylwetka jednej ciągłej płyty, OTWARCIA tylko
+  // tam, gdzie sprite pokazuje wnętrze — maszynownia z rurami za wieżą i kanał maszynowni wzdłuż osi. Nadbudówki
+  // (poziom 2: wieża, sponson, dziób) stoją na skorupie: klocki bez szczeliny scalają się, podział rysują ROWKI.
+  d.shell = { rhythm: 'wzor', clip: true };             // clip: rytm przerywany nadbudówkami (wieża, sponson, dziób)
+  d.panels = 0;                                         // siatka paneli to element łaty — na skorupie wyłączona
+  d.modCh = 10;                                         // kraty i wrota ładowni ze ściętymi rogami 45° (jak fazy płyt TN)
   for (const s of d.shapes) if (s.kind === 'block' && s.level >= 1) s.gap = 0;
+  const cut = (shape, x0, y0, x1, y1, o = {}) => blk(shape, x0, y0, x1, y1, 1, { op: 'cut', gap: undefined, ...o });
+  d.shapes.push(
+    cut('rect', -280, -106, -215, -79),                 // otwarcie: maszynownia za wieżą (między gondolami)
+    cut('trap', -280, -79, -222, -36, { b: -14 }),      // otwarcie: maszynownia wzdłuż skosu płyty nad rufą
+    cut('rect', -78, -18, 49, 18, { c: [4, 0, 0, 4] }),  // otwarcie: kanał osi (rdzeń, rury)
+    cut('rect', 49, -20, 240, 20),                      // otwarcie: kanał osi pod dziobem
+    cut('rect', -169, -25, -155, -11, { c: [2, 2, 2, 2] })  // wnęka przyłącza zbiornika paliwa z lustrem (obie burty jednakowo)
+  );
+  // ŚCIĘCIA rogów sylwetki jak na spricie (fazy 45°): wycięcie ramy obrócone o 45° na rogu (narzędzie gracza)
+  const corner = (x, y, s) => blkAt('rect', x, y, s, s, 1, 0, { op: 'cut', gap: undefined });
+  d.shapes.push(corner(305, -90, 12), corner(74, -98, 8));
   const seam = (pts, o = {}) => ({ pts, w: TN_GROOVE, ...o });
   d.grooves = [
     seam([[-234, -135], [-150, -135]]),                  // wieża: szczyt | płyta z orłem
-    seam([[-208, -79], [-150, -79]]),                    // wieża: dolna płyta | płyta nad rufą
-    seam([[-150, -105], [-150, -84]]),                   // wieża: dolna płyta | rampa
-    seam([[-222, -33], [-222, 33]], { mirror: false }),  // rufa: skrzynia | płyta przy osi
-    seam([[-150, -33], [-150, 33]], { mirror: false }),  // rufa przy osi | grzbiet za kanałem osi
-    seam([[-72, -84], [-72, -40]]),                      // sekcja pierścienia | szyna i pas burty
-    seam([[-135, -84], [-72, -84]]),                     // rampa i płetwa | sekcja pierścienia
-    seam([[-10, -77], [-10, -39]]),                      // pas burty | pas burty przy dziobie
-    seam([[-72, -77], [80, -77]]),                       // szyna z rurami | pas burty
-    seam([[-10, -33], [-10, -18]]),                      // płyty przy kanale osi
     seam([[140, -151], [140, -20]]),                     // klin dziobu | blok dziobu i płyta z napisem
     seam([[104, -81], [140, -81]])                       // blok dziobu | płyta z napisem
   ];

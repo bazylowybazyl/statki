@@ -13,6 +13,7 @@
 //
 //   node scripts/webgpu/kreator-bellator-pancerz.mjs [--etykieta przed|po] [--out .tmp/kreator/bellator-pancerz]
 //        [--rev <commit>]  (preset Bellatora z historii gita — np. „przed” po zmianie presetu) [--tylko-plansza]
+//        [--skorupa [wzor|pasy|zebra]]  (włączony pancerz z obrysu — jak przełącznik w demie)
 //        [--tylko-pomiar]  (ponowny pomiar zrzutów z dysku, bez GPU)
 //
 // Wynik: <out>/<etykieta>-<kadr>.png, <out>/sprite-<kadr>.png, <out>/<etykieta>-pomiar.json, <out>/sprite-pomiar.json,
@@ -42,7 +43,8 @@ const cx = (sp.box[0] + sp.box[2]) / 2, cy = (sp.box[1] + sp.box[3]) / 2;
 const FRAMES = {
   caly: { x: cx, y: cy, zoom: 1 / sp.s },
   rufa: { x: -165, y: -82, zoom: Math.min(SW / 290, SH / 170) },
-  dziob: { x: 150, y: -80, zoom: Math.min(SW / 290, SH / 170) }
+  dziob: { x: 150, y: -80, zoom: Math.min(SW / 290, SH / 170) },
+  krata: { x: 95, y: -10, zoom: 9 }                  // wrota ładowni (krata) w kanale osi, luk, rdzeń
 };
 
 /** Preset Bellatora z historii gita (plik presetów z importami przepiętymi na moduły repo). */
@@ -55,6 +57,8 @@ async function presetAt(rev) {
   return (await import(pathToFileURL(file).href)).hullDesignPreset('bellator');
 }
 const design = args.rev ? await presetAt(String(args.rev)) : hullDesignPreset('bellator');
+// --skorupa: projekt z włączonym pancerzem z obrysu (rytm A „obwódka”, siatka paneli wyłączona — jak przełącznik w demie)
+if (args.skorupa) { design.shell = { rhythm: String(args.skorupa) === '1' ? 'wzor' : String(args.skorupa) }; design.panels = 0; }
 
 // ── obraz → piksele kadru ──
 const worldAt = (f, px, py) => [f.x + (px + 0.5 - SW / 2) / f.zoom, f.y + (py + 0.5 - SH / 2) / f.zoom];
@@ -267,11 +271,11 @@ if (args['tylko-pomiar']) {
 }
 
 // ── plansze (canvas w Chrome: podpisy) ──
-const rows = ['sprite', 'przed', 'po'].filter((k) => existsSync(join(out, `${k}-caly.png`)));
+const rows = ['sprite', 'przed', 'obwodka', 'po'].filter((k) => existsSync(join(out, `${k}-caly.png`)));
 const caption = (k) => {
   const f = join(out, `${k}-pomiar.json`);
   const m = existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')).pomiar : null;
-  const head = { sprite: 'SPRITE GRY', przed: 'KREATOR — PRZED', po: 'KREATOR — PO' }[k];
+  const head = { sprite: 'SPRITE GRY', przed: 'KREATOR — PRZED', obwodka: 'KREATOR — PRZED + OBWÓDKA (skorupa włączona w demie)', po: 'KREATOR — PO' }[k] || k;
   return m ? `${head}   płyty ${m.plyty} (5 największych ${m.piecNajwiekszychPct}% kadłuba) · na 100 j.: szwy ${m.przejsciaNa100J.szew}, szpary ${m.przejsciaNa100J.szpara}, rowy ${m.przejsciaNa100J.row}, otwarte ${m.przejsciaNa100J.otwarte} · przerwa ${m.szerPrzerwyMedJ} j. · ciemne ${m.ciemnePct}%` : head;
 };
 const chrome = await startChrome({ width: 400, height: 300, takt: true });

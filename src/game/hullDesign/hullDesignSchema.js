@@ -54,6 +54,7 @@
 //   style   'chamfer' (fazy 45°, domyślny) | 'rounded' (łuki) | 'sharp'.
 //   bevel   skala fazy krawędzi płyt (1 — 2 jd nad stromą ścianą; Terra Nova ~1,9), round — profil fazy: 0 prosty,
 //           1 zaokrąglony (wypukły, „poduszka” jak w sprite'ach TN); domyślnie z stylu (zaokrąglony → 1).
+//   modCh   ścięcie 45° rogów krat (kratka, radiator) i wrót ładowni [jd] — wygląd kompozytora; brak / 0 — ostre rogi.
 //   detail  skala detalu [j. na jednostkę detalu „jd”]: płyty, szwy, nity, rury, kratki i wysokości tarasów są w jd,
 //           więc mała fregata ma tyle samo detalu na swoją długość co lotniskowiec (jak sprite'y: ~1700 px na okręt
 //           → detail ≈ długość / 1700). Pancerz stoi 7 jd nad ramą, nadbudówka 12, mostek 15.
@@ -79,7 +80,7 @@ import { MOUNT_SIZES, POWER_CATEGORIES, SHIP_CLASS_MAX, SHIP_CLASS_NPC_MAX } fro
 import { BRIDGE_LEVEL_MAX, bridgeLevel } from '../../data/bridgeLevels.js';
 import { HD_BLOCK_TUNE, expandHullBlocks, hullDesignGridStep, normalizeBlock } from './hullDesignBlocks.js';
 import { expandCastle, normalizeCastle } from './hullDesignCastles.js';
-import { hullShellGeometry, normalizeHullShell } from './hullDesignShell.js';
+import { clipShellGrooves, hullShellGeometry, normalizeHullShell } from './hullDesignShell.js';
 
 export const HD_VERSION = 2;
 /** Bok komórki siatki belek [j.] — HULL_BODY_CONFIG.cellPx przy spriteScale 1. */
@@ -493,6 +494,8 @@ export function normalizeHullDesign(design = {}) {
     grid: num(design.grid, 0) > 0 ? Math.max(0.01, Math.min(64, num(design.grid))) : hullDesignGridStep(detail),
     bevel: Math.max(0.3, Math.min(4, num(design.bevel, 1))),
     round: Math.max(0, Math.min(1, num(design.round, style === 'rounded' ? 1 : 0))),
+    // ścięcie rogów krat i wrót ładowni [jd] (wygląd kompozytora; brak — ostre rogi, klucz dawnych projektów bez zmian)
+    ...(num(design.modCh, 0) > 0 ? { modCh: Math.min(12, num(design.modCh, 0)) } : {}),
     // Okna tarasów (rząd świateł za krawędzią nadbudówki): 0 — brak (Terra Nova), 1 — pełne.
     windows: Math.max(0, Math.min(1, num(design.windows, 1))),
     // załadunek stelaży kontenerów i zasobników (0 — puste, 1 — pełne) — wygląd
@@ -680,7 +683,9 @@ export function expandHullDesign(input) {
       ch: HD_BLOCK_TUNE.plateChDu * D, r: 0, clip: 0, clipIn: HD_BLOCK_TUNE.rimDu * D, blockSet: 'shell'
     }));
     shapes.splice(shellAt, 0, ...plates);
-    shellGrooves = sh.grooves;
+    // `clip`: rytm tylko na odsłoniętej skorupie — nadbudówki (bryły poziomu ≥ 2) przerywają rowki
+    const tops = shell.clip ? shapes.filter((s) => s.op === 'add' && s.level >= 2 && s.pts).map((s) => [s.pts, ...(s.holes || [])]) : [];
+    shellGrooves = clipShellGrooves(sh.grooves, tops);
   }
   const decals = expandHullDecals(design, partDecals);
   const grooves = [];
@@ -732,7 +737,7 @@ export function hullDesignShapeKey(design) {
  * i ciało gry (alfa), inne mogą być tylko mapy kompozytora (relief, normalne, emisja) — wszystkie passy, bez workera.
  */
 export function hullDesignLookKey(design) {
-  return hullDesignShapeKey({ ...design, bevel: undefined, round: undefined, panels: undefined, windows: undefined, cargoLoad: undefined });
+  return hullDesignShapeKey({ ...design, bevel: undefined, round: undefined, modCh: undefined, panels: undefined, windows: undefined, cargoLoad: undefined });
 }
 
 /** Bloki z poziomem ≥ L (zbiór kluczy 'bx,by'). */

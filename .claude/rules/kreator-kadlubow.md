@@ -237,10 +237,9 @@ pakiet co sprite (alfa → belki, albedo, mapa powierzchni HullSurface, emisja, 
   klocków; osobno od `isPlayerBuildable`). Szpara między płytami nad pustką → klocek ramy pod spód (rów), nie przesuwanie
   płyt: szparę na wylot generator sieci bierze za zewnętrze, a przesunięta płyta zmienia trasy A* (skośne odcinki rur —
   test sieci TN w `tests/hullDesign.test.mjs`).
-- SZEW zamiast szczeliny (Bellator, 2026-11-22: „ten z kreatora też ma zbyt modułowy pancerz”): styk klocków z `TN_SEAM`
-  to zejście do ramy z fazami — wygląda jak rów. Płyty stykające się na spricie → `gap: 0` (scalają się) i rowek
-  `TN_GROOVE` (3,5 jd) na linii podziału; rowy ramy tylko tam, gdzie sprite pokazuje wnętrze. Pomiar i plansza:
-  `scripts/webgpu/kreator-bellator-pancerz.mjs`, `docs/AUDYT-bellator-pancerz.md`. Reszta floty TN — jeszcze szczeliny.
+- Bellator (2026-11-22: „ten z kreatora też ma zbyt modułowy pancerz”, „kanciastość to nadal problem”): skorupa z obwódką
+  i `clip`, otwarcia tylko na wnętrze sprite'a, ścięcia rogów sylwetki wycięciem ramy obróconym o 45°, `modCh` 10;
+  nadbudówki bez szczelin (`gap: 0`), podział rowkami. Plansze: `scripts/webgpu/kreator-bellator-pancerz.mjs`.
 
 ## Sieć systemów (kable i rury)
 
@@ -301,7 +300,8 @@ pakiet co sprite (alfa → belki, albedo, mapa powierzchni HullSurface, emisja, 
 - Pole projektu `shell` (`normalizeHullShell`; brak, `false` albo `on: false` — płyty z klocków jak dotąd): `{ rhythm:
   'wzor' | 'pasy' | 'zebra', rim, bands, bandStep, ribStep, inset: { lo, hi, step, cut, axis, ch, minW } | null, keel,
   grooveW, niche }` — wymiary w jd, zakresy `HD_SHELL_LIMITS`, rytmy `HD_SHELL_RHYTHMS` (A obwódka i wpusty, B pasy
-  wzdłuż burt, C pasy i żebra). Flota TN go nie ma (test); drednot — tak.
+  wzdłuż burt, C pasy i żebra). Z floty TN mają go drednot i Bellator (test). `clip: true` — rytm przerwany nadbudówkami (poziom ≥ 2; wpust
+  — różnica wielokątów); bez pola jak dotąd.
 - `expandHullDesign` przy skorupie: klocki poziomu 1 to tylko SYLWETKA (rama), wycięcia poziomu 1 to OTWARCIA (nie tną
   pól — nadbudówki stojące w rowie zostają), po modułach `hullShellGeometry` daje PŁYTĘ = rama − otwarcia − wnęki przy
   przyłączach paliwa (kanał serwisowy gondoli, dyszy SIDE i zbiornika + `niche` jd; inaczej przyłącze schowane pod
@@ -320,6 +320,7 @@ pakiet co sprite (alfa → belki, albedo, mapa powierzchni HullSurface, emisja, 
   pakiet `packHullGrooveTexture` ten sam), płyta wewnątrz wyżej o `HD_LOOK.panel.insetH` z fazą od rowka i ton
   ±`insetTone`; kod 0 (projekt bez skorupy) — obraz bez zmian. Siatki paneli wzdłuż osi na skorupie nie ma (`panels` 0 —
   włączenie skorupy w demie ustawia je samo); nie przywracać (decyzja: to element łaty).
+- `design.modCh` [jd] — ścięcie 45° rogów krat i wrót ładowni (wygląd, ≤ 0,6 krótszego boku; brak — ostre).
 - Demo: `dema/kreator-kadluba-pancerz.js` (operacje wspólne Stoczni i Warsztatu: włącz / wyłącz, rytm, suwaki, rów osi
   `addAxisTrench` dopasowany do kadłuba, układ maszynowni: wariant i świecenie); Stocznia — sekcja w opcjach zakładki
   Kształty, Warsztat — sekcje w panelu. A/B z kompozytora: `node scripts/webgpu/kreator-pancerz-ab.mjs` (stary drednot

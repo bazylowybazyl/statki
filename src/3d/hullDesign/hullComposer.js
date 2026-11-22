@@ -196,6 +196,8 @@ const sdBox = (q, b) => {
   return length(max(d, vec2(0.0))).add(min(max(d.x, d.y), 0.0));
 };
 const sdRoundBox = (q, b, r) => sdBox(q, b.sub(vec2(r))).sub(r);
+/** Prostokąt ze ściętymi rogami 45° (ścięcie c wzdłuż boku); c ≤ 0 — zwykły sdBox (ten sam wynik, projekty bez `modCh`). */
+const sdChamBox = (q, b, c) => select(c.greaterThan(0.0), max(sdBox(q, b), abs(q.x).add(abs(q.y)).sub(b.x.add(b.y)).add(c).mul(Math.SQRT1_2)), sdBox(q, b));
 /** Ośmiokąt foremny o apotemie a (krawędzie osiowe i ukośne). */
 const sdOct = (q, a) => {
   const k = abs(q);
@@ -249,6 +251,7 @@ export class HullComposer {
       det: uniform(new THREE.Vector4(0.6, 1 / 0.6, 1, 1)),  // jd [j.], 1/jd, okna tarasów, nity
       style: uniform(new THREE.Vector4(0, 1, 1, 1)),     // profil fazy (0 prosty … 1 zaokrąglony), emisja → albedo, brud, otarcia
       bev: uniform(1.0),                                 // skala fazy krawędzi płyt (design.bevel)
+      modCh: uniform(0.0),                               // ścięcie rogów krat i wrót ładowni [jd] (design.modCh; 0 — ostre)
       grv: uniform(new THREE.Vector4(1, 0, 0, 0)),       // widoczność losowych paneli (design.panels)
       cargo: uniform(new THREE.Vector4(1, 0, 0, 0)),     // x — załadunek stelaży i zasobników (design.cargoLoad, 0–1)
       dome: uniform(new THREE.Vector4(0, 0, 0, 0)),      // skala kopuły [j. na 1 rozmytej sylwetki]
@@ -1137,7 +1140,7 @@ export class HullComposer {
         // kratka (v = 0): biała ramka, ciemna wnęka, żebra w poprzek dłuższej osi; RADIATOR TN (v = 1): gruba rama,
         // głęboka wnęka, zaokrąglone listwy w poprzek dłuższej osi (przegroda w środku dużych); v = 2: krata (Colossus)
         const hb = B.xy.mul(iD);
-        const sd = sdBox(lu, hb).toVar();
+        const sd = sdChamBox(lu, hb, min(U.modCh, min(hb.x, hb.y).mul(0.6))).toVar();
         If(sd.lessThan(0.8), () => {
           const inside = clamp(sd.negate().mul(2.0), 0.0, 1.0);
           If(B.w.lessThan(0.5), () => {
@@ -1394,12 +1397,12 @@ export class HullComposer {
         // dłuższych boków; v 1 — klapa z krzyżem wzmocnień): rama z pasem ostrzegawczym, bursztynowe lampy w rogach;
         // v 2 — stelaż kontenerów, v 3 — zasobniki (gałąź niżej)
         const hb = B.xy.mul(iD).toVar();
-        const sd = sdBox(lu, hb).toVar();
+        const sd = sdChamBox(lu, hb, min(U.modCh, min(hb.x, hb.y).mul(0.6))).toVar();
         If(sd.lessThan(1.0), () => {
           const inside = clamp(sd.negate().mul(2.0), 0.0, 1.0).toVar();
           If(B.w.lessThan(1.5), () => {
             const fw = clamp(min(hb.x, hb.y).mul(0.12), 1.2, 3.0).toVar();
-            const inner = sdBox(lu, hb.sub(vec2(fw))).toVar();
+            const inner = sdChamBox(lu, hb.sub(vec2(fw)), min(U.modCh.mul(0.7), min(hb.x, hb.y).sub(fw).mul(0.6))).toVar();
             const frame = inside.mul(step(0.0, inner)).toVar();
             const leaf = clamp(inner.negate().div(0.35), 0.0, 1.0).toVar();
             const hz = step(inner.negate(), 0.8).mul(leaf);
@@ -2419,6 +2422,7 @@ export class HullComposer {
     U.dome.value.set(Math.tan(L.domeTiltDeg * Math.PI / 180) * field.domeSigma / EDGE_GAIN, 0, 0, 0);
     U.style.value.set(design.round ?? (design.style === 'rounded' ? 1 : 0), opts.glowToAlbedo === false ? 0 : 1, opts.grime ?? 1, opts.wear ?? 1);
     U.bev.value = design.bevel ?? 1;
+    U.modCh.value = design.modCh ?? 0;
     U.grv.value.set(design.panels ?? 1, 0, 0, 0);
     U.cargo.value.set(design.cargoLoad ?? 1, 0, 0, 0);
     this.setColors(design, opts.paint !== undefined ? opts.paint : (field.packed?.paint || null));

@@ -43,11 +43,33 @@ test('normalizacja: brak / false / on:false → null, rytm z listy, zakresy obci
     hullDesignLookKey(normalizeHullDesign(withShell('bellator', { rhythm: 'pasy' }))));
 });
 
-test('flota TN bez skorupy (domyślnie wyłączona), drednot — ze skorupą', () => {
+// skorupa w presetach: drednot (2026-11-14) i Bellator (2026-11-22, docs/AUDYT-bellator-pancerz.md); reszta floty TN —
+// płyty z klocków (przeróbka okręt po okręcie, z planszą sprite / przed / po)
+const SHELL_PRESETS = new Set(['dreadnought', 'bellator']);
+test('skorupa tylko w drednocie i Bellatorze (reszta floty TN — płyty z klocków)', () => {
   for (const k of HD_PRESET_KEYS) {
     const d = normalizeHullDesign(hullDesignPreset(k));
-    assert.equal(!!d.shell, k === 'dreadnought', k);
+    assert.equal(!!d.shell, SHELL_PRESETS.has(k), k);
   }
+});
+
+test('clip: rytm skorupy przerwany nadbudówkami (Bellator); modCh tylko w wyglądzie', () => {
+  const on = hullDesignPreset('bellator');
+  const off = { ...hullDesignPreset('bellator'), shell: { rhythm: 'wzor' } };
+  const exOn = expandHullDesign(on), exOff = expandHullDesign(off);
+  const tops = exOn.shapes.filter((s) => s.op === 'add' && s.level >= 2 && s.pts);
+  const inTop = (x, y) => tops.some((s) => insideLoops([s.pts, ...(s.holes || [])], x, y));
+  const linesIn = (ex) => ex.grooves.filter((g) => g.shell)
+    .reduce((n, g) => n + g.pts.slice(1).filter((p, i) => inTop((p[0] + g.pts[i][0]) / 2, (p[1] + g.pts[i][1]) / 2)).length, 0);
+  assert.ok(linesIn(exOff) > 0, 'bez clip rytm biegnie pod nadbudówkami (inaczej test nic nie sprawdza)');
+  assert.equal(linesIn(exOn), 0, 'z clip żaden odcinek rytmu nie leży na nadbudówce');
+  // wpust przecięty nadbudówką zostaje zamkniętą pętlą z wypełnieniem (płyta w płycie na odsłoniętej skorupie)
+  const fills = exOn.grooves.filter((g) => Number.isFinite(g.fill));
+  assert.ok(fills.length > 0);
+  for (const g of fills) assert.deepEqual(g.pts[0], g.pts[g.pts.length - 1]);
+  // modCh: wygląd kompozytora — nie zmienia klucza kształtu, brak pola = brak w projekcie
+  assert.equal(normalizeHullDesign(hullDesignPreset('colossus')).modCh, undefined);
+  assert.equal(hullDesignLookKey(normalizeHullDesign(on)), hullDesignLookKey(normalizeHullDesign({ ...on, modCh: 0 })));
 });
 
 test('skorupa: jedna płyta w sylwetce, rowki z burty y ≤ 0 z kopią lustra, deterministyczna, każdy rytm z rowkami', () => {
