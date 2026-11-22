@@ -45,7 +45,7 @@ test('normalizacja: brak / false / on:false → null, rytm z listy, zakresy obci
 
 // skorupa w presetach: drednot (2026-11-14) i Bellator (2026-11-22, docs/AUDYT-bellator-pancerz.md); reszta floty TN —
 // płyty z klocków (przeróbka okręt po okręcie, z planszą sprite / przed / po)
-const SHELL_PRESETS = new Set(['dreadnought', 'bellator']);
+const SHELL_PRESETS = new Set(['dreadnought', 'bellator']);   // obie z `clip`
 test('skorupa tylko w drednocie i Bellatorze (reszta floty TN — płyty z klocków)', () => {
   for (const k of HD_PRESET_KEYS) {
     const d = normalizeHullDesign(hullDesignPreset(k));
@@ -53,20 +53,33 @@ test('skorupa tylko w drednocie i Bellatorze (reszta floty TN — płyty z klock
   }
 });
 
-test('clip: rytm skorupy przerwany nadbudówkami (Bellator); modCh tylko w wyglądzie', () => {
+test('clip: rytm skorupy przerwany nadbudówkami i gniazdem mostka (Bellator, drednot); modCh tylko w wyglądzie', () => {
   const on = hullDesignPreset('bellator');
   const off = { ...hullDesignPreset('bellator'), shell: { rhythm: 'wzor' } };
   const exOn = expandHullDesign(on), exOff = expandHullDesign(off);
   const tops = exOn.shapes.filter((s) => s.op === 'add' && s.level >= 2 && s.pts);
   const inTop = (x, y) => tops.some((s) => insideLoops([s.pts, ...(s.holes || [])], x, y));
+  // w głąb nadbudówki (≥ 0,5 j. od krawędzi) — brzeg przyciętego wpustu leży na krawędzi i się nie liczy
+  const deepTop = (x, y) => [[0.5, 0], [-0.5, 0], [0, 0.5], [0, -0.5]].every(([dx, dy]) => inTop(x + dx, y + dy));
   const linesIn = (ex) => ex.grooves.filter((g) => g.shell)
-    .reduce((n, g) => n + g.pts.slice(1).filter((p, i) => inTop((p[0] + g.pts[i][0]) / 2, (p[1] + g.pts[i][1]) / 2)).length, 0);
+    .reduce((n, g) => n + g.pts.slice(1).filter((p, i) => deepTop((p[0] + g.pts[i][0]) / 2, (p[1] + g.pts[i][1]) / 2)).length, 0);
   assert.ok(linesIn(exOff) > 0, 'bez clip rytm biegnie pod nadbudówkami (inaczej test nic nie sprawdza)');
   assert.equal(linesIn(exOn), 0, 'z clip żaden odcinek rytmu nie leży na nadbudówce');
   // wpust przecięty nadbudówką zostaje zamkniętą pętlą z wypełnieniem (płyta w płycie na odsłoniętej skorupie)
   const fills = exOn.grooves.filter((g) => Number.isFinite(g.fill));
   assert.ok(fills.length > 0);
   for (const g of fills) assert.deepEqual(g.pts[0], g.pts[g.pts.length - 1]);
+  // przycięty wpust zachowuje całą powierzchnię poza nadbudówkami (obieg pętli rytmu bywa ujemny — różnica wielokątów
+  // z odwrotnym obiegiem gubiła wpusty)
+  const insets = (ex) => ex.grooves.filter((g) => g.shell === 'inset' && !g.mirrorOf).map((g) => [g.pts]);
+  const before = insets(exOff), after = insets(exOn);
+  let miss = 0, n = 0;
+  for (let x = -300; x <= 310; x += 4) for (let y = -190; y <= 0; y += 4) {
+    if (!before.some((L) => insideLoops(L, x, y)) || inTop(x, y)) continue;
+    n++;
+    if (!after.some((L) => insideLoops(L, x, y))) miss++;
+  }
+  assert.ok(n > 50 && miss <= n * 0.03, `wpusty poza nadbudówkami zgubione: ${miss} / ${n} próbek`);
   // modCh: wygląd kompozytora — nie zmienia klucza kształtu, brak pola = brak w projekcie
   assert.equal(normalizeHullDesign(hullDesignPreset('colossus')).modCh, undefined);
   assert.equal(hullDesignLookKey(normalizeHullDesign(on)), hullDesignLookKey(normalizeHullDesign({ ...on, modCh: 0 })));

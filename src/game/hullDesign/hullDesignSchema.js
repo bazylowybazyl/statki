@@ -696,7 +696,9 @@ export function expandHullDesign(input) {
     }));
     shapes.splice(shellAt, 0, ...plates);
     // `clip`: rytm tylko na odsłoniętej skorupie — nadbudówki (bryły poziomu ≥ 2) przerywają rowki
-    const tops = shell.clip ? shapes.filter((s) => s.op === 'add' && s.level >= 2 && s.pts).map((s) => [s.pts, ...(s.holes || [])]) : [];
+    // (wielokąty i prostokąty — gniazdo mostka, na którym gra stawia cytadelę: ośmiokąt ze ścięciem `ch`)
+    const tops = !shell.clip ? [] : shapes.filter((s) => s.op === 'add' && s.level >= 2 && (s.pts || s.kind === 'rect'))
+      .map((s) => (s.pts ? [s.pts, ...(s.holes || [])] : [rectShapeLoop(s)]));
     shellGrooves = clipShellGrooves(sh.grooves, tops);
   }
   const decals = expandHullDecals(design, partDecals);
@@ -741,6 +743,16 @@ export function expandHullDecals(design, partDecals = []) {
 export function hullDesignShapeKey(design) {
   // `city` — miasto 3D nad kadłubem: osobny etap (płytka ostatniej pełnej budowy), nie obraz kadłuba
   return JSON.stringify(design, (k, v) => (k === 'palette' || k === 'paint' || k === 'decals' || k === 'name' || k === 'city' ? undefined : v));
+}
+
+/** Pętla bryły 'rect' (pół-wymiary w, h, faza `ch` rogów, obrót `rot`) w układzie projektu — obrys nadbudówki dla `clip`. */
+function rectShapeLoop(s) {
+  const w = s.w, h = s.h, c = Math.max(0, Math.min(s.ch || 0, w, h));
+  const loc = c > 0
+    ? [[-w + c, -h], [w - c, -h], [w, -h + c], [w, h - c], [w - c, h], [-w + c, h], [-w, h - c], [-w, -h + c]]
+    : [[-w, -h], [w, -h], [w, h], [-w, h]];
+  const co = Math.cos(s.rot || 0), si = Math.sin(s.rot || 0);
+  return loc.map(([x, y]) => [s.x + x * co - y * si, s.y + x * si + y * co]);
 }
 
 /**

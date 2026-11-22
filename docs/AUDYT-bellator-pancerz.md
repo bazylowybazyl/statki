@@ -16,15 +16,19 @@ nadal problem”.
 
 | miara | sprite | przed | przed + obwódka | po |
 |---|---|---|---|---|
-| płyty rozdzielone ciemnym (≥ 30 j²) | 43 | 49 | 43 | 29 |
-| **5 największych płyt — udział kadłuba** | **71,1 %** | **36,5 %** | 57,6 % | **69,6 %** |
-| przejścia na 100 j.: szwy (szarawe, ≤ 3 j.) | 2,51 | 1,99 | 1,57 | 1,61 |
-| szpary (ciemne, ≤ 3 j.) | 1,44 | 1,22 | 1,96 | 1,29 |
-| **rowy (ciemne, 3–12 j.)** | **0,94** | **1,28** | 1,75 | **1,06** |
-| otwarte (> 12 j.: maszynownia, prześwit) | 0,56 | 0,35 | 0,35 | 0,34 |
-| szerokość ciemnej przerwy (mediana / p90) | 2,2 / 8,1 j. | 3,2 / 8,6 j. | 2,7 / 7,5 j. | 2,7 / 7,5 j. |
-| ciemne piksele kadłuba | 25,0 % | 30,6 % | 25,1 % | 25,2 % |
+| płyty rozdzielone ciemnym (≥ 30 j²) | 43 | 49 | 43 | 33 |
+| **5 największych płyt — udział kadłuba** | **71,1 %** | **36,5 %** | 57,6 % | **54,4 %** |
+| przejścia na 100 j.: szwy (szarawe, ≤ 3 j.) | 2,51 | 1,99 | 1,57 | 1,67 |
+| szpary (ciemne, ≤ 3 j.) | 1,44 | 1,22 | 1,96 | 1,50 |
+| **rowy (ciemne, 3–12 j.)** | **0,94** | **1,28** | 1,75 | **1,27** |
+| otwarte (> 12 j.: maszynownia, prześwit) | 0,56 | 0,35 | 0,35 | 0,36 |
+| szerokość ciemnej przerwy (mediana / p90) | 2,2 / 8,1 j. | 3,2 / 8,6 j. | 2,7 / 7,5 j. | 2,7 / 7,0 j. |
+| ciemne piksele kadłuba | 25,0 % | 30,6 % | 25,1 % | 26,6 % |
 | bryły płyt (poziom 1 / 2) | — | 31 / 12 | 15 / 12 | 7 / 6 |
+
+Kolumna „po” — po poprawce obiegu w `clip` (połączenie, niżej): wpusty na odsłoniętej skorupie wróciły, więc „5
+największych płyt” spadło z 69,6 % (commit 7ca48ecf, wpusty zgubione) do 54,4 %, a rowy wzrosły z 1,06 do 1,27 na 100 j.
+Równo ze spritem jest udział ciemnego i szerokość przerwy; rytm wpustów to dalej obwódka, której sprite nie ma.
 
 Plansze (`.tmp/kreator/bellator-pancerz/`): `plansza-caly.png`, `plansza-rufa.png`, `plansza-dziob.png`,
 `plansza-krata.png` (wrota ładowni w kanale osi), `plansza-caly-klasy.png` (szwy żółte, szpary czerwone, rowy
@@ -66,3 +70,12 @@ pomarańczowe, otwarte niebieskie).
 - Pokrywy wyrzutni rakiet (gniazda z gry) to kwadraty z krzyżem; na spricie w tym miejscu jest okrągły pierścień.
 - Duże płyty klina i sponsonu gładsze niż na spricie (sprite ma gęstsze, urwane linie paneli).
 - Obwódka wokół otwarcia maszynowni idzie schodkiem (odległość ośmiokątna od rogów otwarcia).
+
+## Połączenie z mostkiem VII drednota (2026-11-22)
+
+- Gałąź scalona z `main` i `claude/drednot-mostek-9863eb` bez konfliktów; reguła `kreator-kadlubow` odchudzona do
+  ~42 300 znaków (szczegóły Stoczni i palet → `docs/KREATOR-KADLUBA.md` § „Stocznia — szczegóły dema”).
+- `clip` włączony na drednocie (decyzja orkiestratora); nadbudówki dla `clip` obejmują też gniazda mostka (bryły
+  'rect', ośmiokąt ze ścięciem). Poprawka: różnica wielokątów zależy od obiegu — pętle rytmu mają obieg ujemny,
+  przez co przycięte wpusty ginęły (Bellator w 7ca48ecf tracił 4 z 5 wpustów); teraz obieg wyrównany, test pilnuje
+  powierzchni wpustów poza nadbudówkami. A/B drednota: `.tmp/kreator/polaczenie/plansza-drednot-{caly,mostek,skrzydlo}.png`.

@@ -508,7 +508,9 @@ function computeShell(frame, cuts, modules, D, half, R) {
  */
 export function clipShellGrooves(grooves, tops, minArea = 1) {
   if (!tops.length || !grooves.length) return grooves;
-  const topLoops = tops.flat().filter((L) => L && L.length >= 3);
+  // obieg jak klocki (polygonDifference zależy od kierunku): obrys dodatni, otwory ujemne — kopie lustra mają odwrotny
+  const orient = (L, sign) => (Math.sign(loopArea(L)) === sign ? L : L.slice().reverse());
+  const topLoops = tops.flatMap((t) => t.filter((L) => L && L.length >= 3).map((L, i) => orient(L, i === 0 ? 1 : -1)));
   const loops = [];
   for (const t of tops) for (const L of t) if (L && L.length >= 3) {
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
@@ -561,10 +563,10 @@ export function clipShellGrooves(grooves, tops, minArea = 1) {
     if (Number.isFinite(g.fill) && P.length >= 4) {
       // wpust: pętla minus nadbudówki — zamknięte kawałki na odsłoniętej skorupie (rowek i wypełnienie razem; sam
       // stopień wypełnienia bez rowka dawał twardą, schodkową krawędź na nadbudówce)
-      const loop = P.slice(0, -1);
-      for (const part of polygonDifference([loop], topLoops)) {
+      const loop = P.slice(0, -1), sign = Math.sign(loopArea(loop)) || 1;
+      for (const part of polygonDifference([orient(loop, 1)], topLoops)) {
         if (Math.abs(loopArea(part.outer)) < minArea) continue;
-        const q = part.outer.map(([x, y]) => [R3(x), R3(y)]);
+        const q = orient(part.outer, sign).map(([x, y]) => [R3(x), R3(y)]);   // obieg jak wpust rytmu
         out.push({ ...g, pts: [...q, q[0]] });
       }
       continue;

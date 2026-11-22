@@ -122,10 +122,8 @@ pakiet co sprite (alfa → belki, albedo, mapa powierzchni HullSurface, emisja, 
   `renderColors()`, `bakeColors()`; gra (etap 3, niewpięte) — `bakeLiveries` (mapy raz, barwy po kolei).
 - Nowa barwa używana w passach map → przenieś ją do passu barw (jak okna: siła w mapie, barwa w ALB / EOUT), inaczej
   zmiana palety nie odświeży obrazu ścieżką barw.
-- Palety (`HD_PALETTES`): Terra Nova, frakcje gry (`HD_FACTION_PALETTE`: mars, inner, belt, outer, pirate), Atlas,
-  Atlas — czerń (`atlasDark`: grafit i szarość sprite'a Atlasa, emblemat `wing`), Cywilny, Frachtowiec, Roboczy (`work`). Żadna barwa poza oknami nie może zapalać `hullGlowMask` (test `hullDesignPaint`); `glowSafeLinear` ścisza
-  niebieski do 0,38 przy czerwonym < 0,25 (zgodnie z maską). Emblemat nacji `HD_PALETTE_EMBLEM` (piraci — `raider`,
-  bez czaszek), barwa `HD_PALETTE_EMBLEM_COLOR`; emblemat z wyboru palety ma `nation: true`.
+- Palety `HD_PALETTES` (lista: docs § „Stocznia — szczegóły dema”): żadna barwa poza oknami nie może zapalać
+  `hullGlowMask` (test `hullDesignPaint`, `glowSafeLinear`); piraci — emblemat `raider`, bez czaszek.
 - Pędzel: `paint` na klocku (nie wycięciu) albo kasztelu — slot `HD_PAINT_SLOTS` albo '#rrggbb' (`normalizeHullPaint`);
   płyty w tej barwie zamiast płyty / nadbudówki palety (`plateC`). Raster `hullPaintLayer` na siatce pola (2 × 2
   próbki; R — indeks w tabeli, A — pokrycie), barwy slotów rozwiązuje kompozytor z palety w chwili wypieku. Nowy
@@ -138,92 +136,19 @@ pakiet co sprite (alfa → belki, albedo, mapa powierzchni HullSurface, emisja, 
   wszystkie passy na polu i pakietach ostatniej budowy, albedo i mapę powierzchni kopiuje na GPU do skóry
   (`HullSurface._entries` — gdy wysłana; inaczej z odczytu). Pole i sieć od zera należą się tylko przy `detail`,
   gęstość sieci liczy samą sieć. Nowe pole czytane przez czyste moduły NIE może trafić do pomijanych.
-- Demo, ścieżka barw (`runColors`): ten sam klucz kształtu co POKAZANY pełny obraz (`S.shownShapeKey`; podgląd go
-  zeruje) i wolna budowa → passy barw, albedo z celu ALB kopiowane na GPU do tekstury skóry kadłuba
-  (`acquireHullVisualTexture` + `copyTextureToTexture`, mipmapy robi three), kanwa CPU odczytem w tle tylko poza
-  przeciąganiem. Obraz = pełna przebudowa (0 różnych bajtów — `kreator-barwy.mjs`, `zgodnosc`).
-
-- Drednoty (2026-10-21, `docs/BRIEF-drednot.md`): klasa VII ponad drabiną, TYLKO NPC — gracz jej nie wybierze; drednot
-  Terra Novy i piracki „Vengeance” w kreatorze z klocków (styl floty, „bez czitowania”, rama w jednym kawałku) do oceny.
-
-## Klocki
-
-- Format: bryła `{ kind: 'block', shape: 'rect' | 'trap' | 'tri' | 'arc', x, y (środek), w, h (PEŁNE wymiary — inaczej niż
-  'rect' i kasztele), rot (rad, przyciągany do 45°), flip, level (domyślnie 1), op, gap, mirror, c / a / b / arc / ri }`.
-  Mało rodzajów, wpis palety (`HD_BLOCK_PALETTE`) = ustawienie parametrów. Nowy kształt: wpis palety (z `group` —
-  `HD_BLOCK_PALETTE_GROUPS`) i rozpoznanie w `hullBlockPaletteId` (test: każdy wpis rozpoznaje się jako on sam); nowy
-  rodzaj — dopiero gdy parametry nie wystarczą (`normalizeBlock`, `blockLocalLoops`, `blockGridViolations`,
-  `hullBlockPaletteId`, test). Paleta: 22 kształty w grupach Proste / Skosy i kliny / Łuki — sześciokąt, romb i grot to
-  prostokąt z fazami do połowy krótszego boku, ośmiokąt — fazy ~0,29 boku, owal — elipsa w pudle, łuk i narożnik — łuk
-  z pierścieniem. `hullBlockPaletteId` patrzy też na proporcje (kwadrat, belka ≥ 4 : 1, kolec, owal), więc nazwa klocka
-  zmienia się z rozmiarem.
-- SIATKA: klocki w j. świata na siatce projektu `design.grid` — krok ustalany przy tworzeniu projektu
-  (`hullDesignGridStep(detail)`: ~4 jd, potęga dwójki), potem stały. Suwak `detail` zmienia detal (rowy, płyty, nity), nie
-  rozmiar okrętu. Strażnik: wymiary i parametry co krok, krawędzie pudła na siatce przy obrocie co 90°, środek co pół kroku
-  przy 45°.
-- Rozwinięcie (`expandHullBlocks`) w miejscu PIERWSZEGO klocka na liście brył: rama = suma pełnych obrysów, płyty poziomu L =
-  suma płyt klocków z poziomem ≥ L, wycięcia = suma klocków-wycięć (tną wszystkie klocki, kolejność między klockami nie gra
-  roli). Płyta klocka = obrys bez pasa `gap / 2` jd wokół SĄSIEDNICH klocków-płyt (różnica z poszerzonymi sąsiadami);
-  nachodzące klocki scalają się w jedną płytę, klocek ramy (poziom 0) nie jest sąsiadem (płyta dochodzi do niego); przy burcie
-  brzeg `rimDu` jd przez przycięcie do pola ramy (`clip: 0` + `clipIn`). Wartości domyślne z obrysu sprite'ów TN
-  (`HD_BLOCK_TUNE`: rów 12 jd, brzeg 1,5 jd).
-- **Pułapka: styk dwóch brył przez `min` pól daje SZEW** — na wspólnej krawędzi pole = 0 (kompozytor liczy profil płyty wprost
-  z pola: rowek w płycie, w alfie półprzezroczysta kreska). Dlatego klocki łączą się sumą geometryczną (`polygonUnion`:
-  kawałki krawędzi poza innymi wielokątami, wspólna krawędź o przeciwnym kierunku znika), a nie przez pole. Bryły spoza
-  klocków (wielokąty, części) łączą się dalej `min` — stykające się dokładnie dają szew.
-- Edytor warsztatu (narzędzie N): mysz i klawisze w sekcji „KLOCKI” na końcu `dema/kreator-kadluba-webgpu.js`; haki w kodzie
-  dema są jednolinijkowe (`blockDown` / `blockDrag` / `blockUp`, `drawBlocks`, `syncBlockPanel`). R / F / X / Del działają
-  tylko w narzędziu Klocki (poza nim R to rowek). Cofanie: zrzut JSON w `requestBuild` bez przeciągania — nowa ścieżka edycji
-  ma po zakończeniu zmiany wołać `requestBuild(false)` (inaczej nie trafi do historii).
+- Demo, ścieżka barw: obraz = pełna przebudowa (0 różnych bajtów — `kreator-barwy.mjs`, `zgodnosc`).
 
 ## Stocznia (przyjazny edytor dema)
 
-- `dema/kreator-kadluba-stocznia.js` (`installShipyard(api)`; `api` = `shipyardApi()` w demie — stan, budowa, historia,
-  `pick`, przekształcenia, fabryki elementów, `composerExclusive`). Domyślny interfejs; `?ui=warsztat` albo przycisk
-  „Warsztat” — dawny panel (wybór pamięta `localStorage` `kreator.ui`). Skrypt zrzutów ładuje warsztat, etap `stocznia`
-  przełącza sam (`__kreator.setUi`). Haki w demie: `installShipyard` przy starcie, `shipyard.draw(cam)` w `render()`,
-  `shipyard.insets()` w `fit()`, `shipyard.refresh()` w `loadPreset`, bramka `S.ui === 'stocznia'` na początku obsług
-  myszy i klawiszy warsztatu (`onDown`, `onMove`, `onUp`, `onWheel`, klawisze, `onBlockKey`) — nowa obsługa warsztatu
-  też ją dostaje.
-- Malowanie: „Barwy nacji” — klik: paleta + emblemat nacji (`applyNationEmblem`: emblematy z `nation` albo poprzedniej
-  nacji podmienione w miejscu z barwą nacji, bez nich — para na pancerzu za śródokręciem); „Pędzel” (karty `brush:*`:
-  sloty, Własna barwa = kolor naklejek, Gumka) — uzbrojona karta jak stempel, klik albo przeciągnięcie po klockach
-  i kasztelach (`paintTargetAt`: kasztel, potem wierzchni klocek pod modułami) maluje `paint`, w trakcie
-  `S.drag = { kind: 'stocznia-pedzel' }` + `requestBuild(true)` (ścieżka barw), na koniec jeden wpis cofania.
-- Z lewej paleta kart (Kształty, Systemy, Ładunek, Uzbrojenie, Detale, Malowanie): przeciągnięcie karty na okręt stawia element
-  (duch z kopią lustra w trakcie), klik w kartę — STEMPEL (klik na okręcie — kopia, przeciągnięcie — rząd stykających
-  się kopii), kółko przy stawianiu klocka — rozmiar ×1–×4. Na okręcie: element pod kursorem świeci, przeciągnięcie
-  przesuwa (Shift — kopia), upuszczenie na paletę usuwa, Esc przerywa; kółko nad zaznaczonym — rozmiar; Ctrl+D — powiel
-  (po przesunięciu kopii kolejne powtarza przesunięcie), Ctrl+C / V — schowek; tło — przesuw widoku, Ctrl / Shift —
-  ramka. Z prawej karta okrętu (klasa, rozmiar, gniazda, moc, wartość, lista kontrolna systemów, edytor gniazda),
-  „Od zera” — kadłub wybranej klasy z kilem na osi.
-- Bez siatki i obrysów poziomów (decyzja użytkownika): rysuje się tylko podświetlenie, zaznaczenie (akcent), duch,
-  uchwyty i ramka; „Kontury” (O) — cienkie białe obrysy wszystkich elementów. Uchwyty rozmiaru tylko na klocku,
-  który na ekranie ma ≥ 34 px krótszego boku — mniejszy chwyta się w całości (uchwyt zasłaniał środek: zamiast
-  przesuwać, rozciągał).
-- Wybór: moduły, części, kasztele i naklejki przed klockami, z klocków — wierzchni (ostatni na liście; `pick` dema
-  bierze pierwszy). Moduły, kasztele i naklejki stawia się tylko na kadłubie (pole ramy ostatniej budowy ≤ 0) —
-  upuszczone obok wracają; klocki wszędzie, z MAGNESEM: nowy klocek do 48 px od burty dosuwa się do niej po gradiencie
-  pola ramy z zakładką pół kroku siatki (rama w jednym kawałku), Alt — bez magnesu, wycięcia nie przywierają.
-- Nowy element palety: wpis w `buildCatalog` + fabryka w `makeObject` (moduły, kasztele, części i naklejki przez fabryki
-  dema `newModule` / `newCastle` / `newPart` / `newDecal` — wspólne z warsztatem) + projekt miniatury `thumbDesign`.
-  Zmiana z interfejsu kończy się `requestBuild(false)`; w trakcie przeciągania `S.drag = { kind: 'stocznia…' }`
-  i `requestBuild(true)`. Stan trzymający obiekty projektu czyści się przy nowym obiekcie `S.design` (cofanie, preset,
-  straż limitów mostka — `syncDesign`).
-- Miniatury kart: ten sam kompozytor co okręt (projekt z jednym elementem w detalu 0,6, bez sieci), w barwach i stylu
-  projektu, w tle — tylko przez `composerExclusive` (S.busy; zmiana projektu czeka w `S.pending`), wstrzymane
-  w trakcie przeciągania. Drugie `composer.setDesign` poza `runBuild` bez tej osłony = wyścig z budową okrętu.
-- Statki cywilne w Stoczni: lista presetów w grupach `HD_PRESET_GROUPS` (`presetOptionsHtml` — wspólny ze Warsztatem);
-  „Od zera” ma wiersz klas cywilnych (`newShip(lv, role)`: rola 'civil', paleta 'freight', długi wąski kil, detal
-  z typowej długości klasy `NEW_CIVIL_LENGTH`); karta okrętu — przełącznik „Wojskowy / Cywilny” (`setRole`, jeden wpis
-  cofania), nazwy klas wg roli, dla cywila „Ładowność” (S.recipe.cargo) i pozycja „Ładownia” na liście kontrolnej;
-  klucz karty `U.statsKey` zawiera rolę. Zakładka „Ładunek” (6 zakładek): karty `mod:cargo:v0..v3`,
-  `mod:cargo_tank:v0..v1` (makeObject ustawia v / n po `newModule`; karty ładunku powiększone `CARGO_CARD_SCALE`, bo
-  kontener ma stały rozmiar 16 × 8 j.), suwak „Załadunek” (`S.drag = { kind: 'stocznia-zaladunek' }` + `requestBuild(true)`
-  — ścieżka wyglądu, na koniec jeden wpis cofania). Malowanie: palety bez emblematu w grupie „Barwy cywilne”.
-  Warsztat: wiersz `#modvar-row` — wariant (v) i n ładowni / zbiornika ładunku (`S.moduleVar`, `applyModVariant`).
-  Haki zrzutów: `__kreator.load(projekt)`, `stocznia.role / load / card`, `harness.newShip(lv, role)`; etap `stocznia`
-  w `scripts/webgpu/kreator-kadluba-demo.mjs` sprawdza też część cywilną (raport → `stocznia.cywilne`).
+- `dema/kreator-kadluba-stocznia.js` (`installShipyard(api)`, `api` = `shipyardApi()` dema); domyślny interfejs,
+  `?ui=warsztat` — dawny panel. Szczegóły obsługi (karty, stempel, magnes, miniatury, malowanie, część cywilna, haki
+  zrzutów): `docs/KREATOR-KADLUBA.md` § „Stocznia — szczegóły dema”.
+- Bramka `S.ui === 'stocznia'` na początku obsług myszy i klawiszy warsztatu — nowa obsługa warsztatu też ją dostaje.
+- Bez siatki i obrysów poziomów (decyzja użytkownika): tylko podświetlenie, zaznaczenie, duch, uchwyty i ramka.
+- Nowy element palety: wpis w `buildCatalog` + fabryka w `makeObject` (fabryki dema wspólne z warsztatem) + miniatura
+  `thumbDesign`. Zmiana z interfejsu kończy się `requestBuild(false)`; w trakcie przeciągania `S.drag = { kind:
+  'stocznia…' }` i `requestBuild(true)`. Stan z obiektami projektu czyści się przy nowym `S.design` (`syncDesign`).
+- Miniatury tylko przez `composerExclusive` (drugie `composer.setDesign` poza `runBuild` = wyścig z budową okrętu).
 
 ## Flota TN z klocków — zasady
 
@@ -300,8 +225,8 @@ pakiet co sprite (alfa → belki, albedo, mapa powierzchni HullSurface, emisja, 
 - Pole projektu `shell` (`normalizeHullShell`; brak, `false` albo `on: false` — płyty z klocków jak dotąd): `{ rhythm:
   'wzor' | 'pasy' | 'zebra', rim, bands, bandStep, ribStep, inset: { lo, hi, step, cut, axis, ch, minW } | null, keel,
   grooveW, niche }` — wymiary w jd, zakresy `HD_SHELL_LIMITS`, rytmy `HD_SHELL_RHYTHMS` (A obwódka i wpusty, B pasy
-  wzdłuż burt, C pasy i żebra). Z floty TN mają go drednot i Bellator (test). `clip: true` — rytm przerwany nadbudówkami (poziom ≥ 2; wpust
-  — różnica wielokątów); bez pola jak dotąd.
+  wzdłuż burt, C pasy i żebra). Z floty TN mają go drednot i Bellator, oba z `clip` (test). `clip: true` — rytm przerwany nadbudówkami
+  i gniazdami mostka (poziom ≥ 2; wpust — różnica wielokątów, obieg pętli jak klocki); bez pola jak dotąd.
 - `expandHullDesign` przy skorupie: klocki poziomu 1 to tylko SYLWETKA (rama), wycięcia poziomu 1 to OTWARCIA (nie tną
   pól — nadbudówki stojące w rowie zostają), po modułach `hullShellGeometry` daje PŁYTĘ = rama − otwarcia − wnęki przy
   przyłączach paliwa (kanał serwisowy gondoli, dyszy SIDE i zbiornika + `niche` jd; inaczej przyłącze schowane pod
