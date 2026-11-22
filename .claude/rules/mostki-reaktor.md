@@ -12,6 +12,8 @@ paths:
   - "src/data/bridgeLevels.js"
   - "scripts/webgpu/mostki-gra.mjs"
   - "tests/bridgeLevels.test.mjs"
+  - "tests/bridge3DLean.test.mjs"
+  - "scripts/webgpu/mostek-drednota.mjs"
 ---
 
 # Mostki (zniszczenie mostka = kill) i rdzeń reaktora
@@ -41,6 +43,16 @@ paths:
 - Model wybiera `resolveBridgeModelKind`: strefa z `level` → `tn_<poziom>` (kadłub bez znaczenia — tak dostaną mostek projekty kreatora). Pole `level` przechodzi przez `normalizeBridgeDef` / `compactBridgeDef`, worker dostaje je w kopii `def` (`describeBridgeState`) — nowe pole strefy czytane przez model: tak samo przez `def`.
 - Modele: `buildTerranLevel` w `bridge3DShapes.js` — jeden język brył TN (pokład-ośmiokąt w obrysie, hala z oknami, wieża z koroną, kopuła, maszty, kopułki), wzrost piętrami, rzędami okien, antenami i lampami (tabela `TN_LEVEL_LOOK`); nic nie wystaje poza obrys. Skos z oknami ≥ ~50° (n.z > 0,5): skos hali = 0,72–0,78 jej wysokości. Wspólna paleta `TN_STYLE` (`bridge3D.js`). Modele okrętów 3D (tryb „Statki 3D”) stawiają model poziomu na strefie przez `bridgeModelOnHull`.
 - Narzędzie: `node scripts/webgpu/mostki-gra.mjs [--query renderWorker=1]` — flota TN (zbliżenie na mostek i okręt), zabicie mostka Bellatora (hulk → wrak z modelem), pirat, Atlas, pipeline'y sync strony i workera (0).
+
+## Mostek VII — cytadela drednota (tylko NPC; 2026-11-22, `docs/OPIS-mostek-VII-drednota.md`)
+
+- Zlecenie użytkownika (2026-11-22): „dobrze, dopracowujemy dalej 2d. Pusc sesje opusa ktora zrobi ogromny mostek dla drednota - akurat tutaj na srodku jest miesjce zeby to wymodelowal” — miejsce: biały klin pokładu w środku miasta 3D drednota (reguła `kreator-kadlubow`, § „Drednoty”, „Miasto 3D”).
+- Poziom VII stoi OBOK drabiny I–VI (jak klasa VII obok `SHIP_CLASSES`): `BRIDGE_LEVEL_NPC` w `src/data/bridgeLevels.js`, odczyt `bridgeLevelAny` (≥ 7 → VII); `BRIDGE_LEVELS`, `BRIDGE_LEVEL_MAX`, `bridgeLevel`, `clampBridgeLevel` zostają I–VI. Obrys = KLIN (wielokąt `outline`, pudło 1 152 × 840), `keepOut` — zatoki rdzeni R7 i dziedziniec projektora studni (model zostawia nad nimi otwarte miejsce; zgodność z modułami drednota — test), `curb` — krawężnik cokołu, `port` — przepust kabli dla sieci kreatora. Strefa VII = wielokąt klina (`poly` strefy; `normalizeBridgeDef` przyjmuje `level` ≤ 7).
+- Model `tn_7` (`buildTerranDreadnought`, `bridge3DShapes.js`) — język brył TN w skali drednota, zigurat do dominanty: cokół z zatokami i dziedzińcem, galeria, korpus z koroną okien, hala dowodzenia, dwustopniowa wieża z koronami okien, górny mostek (dach 324 j., maszty ~400 j.; miasto ≤ 166 j.), grzbiet osi z kopułą, radiatory, pylony projektora, dziób z posterunkiem, pomosty (pierścień w dziedzińcu, balkony nad zatokami). Okna tylko na skosach (n.z > 0,5) i w GRUPACH (`windowBays`) — oszczędnie, bez świateł na dachach. Wielokąty wklęsłe z otworami: `offsetPolygon`, `triangulateRegion`, `slab`.
+- Rodzaj `tn_7` jest na KOŃCU `KIND_DEFS` i ma OSOBNY atlas wysokości (`heightTex2`; atlas wybiera `interior.w` tablicy rodzajów) — atlas floty i indeksy I–VI bez zmian, obraz gry co do bitu (A/B Colossusa: 0 px). Cień na kadłubie VII pomija wnętrze obrysu (`recvSkip` → `surface.x`; inne rodzaje 0). Blok obrażeń do 8 wierszy (`DAMAGE_MAX_ROWS`; cytadela ~3 900 komórek siatki 15 j.). Nowy duży rodzaj NPC — tak samo: koniec listy, atlas 1.
+- POCHYLENIE „widoku gry” (generator kadłubów, demo miasta): `Bridge3D.update(…, { lean: { on, gain, byZoom } })` — wzór i liczby miasta 3D (`src/3d/tsl/pochylenieFg.js`); bryła w wierzchołku (select — wyłączone = dzisiejszy wierzchołek), okna FG na CPU (wysokość × g, okna zwrócone od kamery wirtualnej pominięte), cień na płaszczyźnie. Gra `lean` nie podaje. `drawOnHiddenSkin` — dema z bryłą kadłuba 3D (skóra ukryta, mostek stoi na bryle).
+- PUŁAPKA (strażnik `tests/bridge3DLean.test.mjs`): pozycja wierzchołka bryły ma własny węzeł — wspólny `mv` z gałęzią perspektywy wektora widoku budował się w tej gałęzi i w kamerze ortho wszystkie mostki znikały bez błędu (pułapka 39, reguła `webgpu-tsl`).
+- Zrzuty i koszt: `node scripts/webgpu/mostek-drednota.mjs [--kamery gra,plaska] [--koszt 1]` (A/B Colossusa tylko w tym samym przebiegu — okna i lampy zależą od czasu).
 
 ## Kadłuby ruchu v2: mostek, rdzeń, zbiornik (E13, 2026-10-22)
 

@@ -88,6 +88,10 @@ function kindSpec(index, o) {
 function levelKindSpec(index, o) {
   const lv = bridgeLevelAny(o.level);
   return Object.freeze({
+    // cień na kadłubie: bez marszu we wnętrzu obrysu (≥ recvSkip [j.] od brzegu — bryła zasłoni ten piksel); 0 — wszędzie
+    recvSkip: lv.npc ? 8 : 0,
+    // mapa wysokości w osobnym atlasie (1 — mostki NPC: atlas floty zostaje taki, jak był — ten sam obraz I–VI co do bitu)
+    atlas: lv.npc ? 1 : 0,
     index,
     label: o.label,
     hull: null,
@@ -1261,6 +1265,28 @@ function symSlopes(S, up, bow, stern) {
   out[S.stern] = stern;
   return out;
 }
+/**
+ * Okna w GRUPACH wzdłuż długiej ściany („pomieszczenia” zamiast ciągłego pasa — oszczędnie): `n` odcinków po `frac`
+ * długości ściany, równo rozstawionych; opcje jak windowRow.
+ */
+function windowBays(B, face, n, frac, o) {
+  for (let q = 0; q < n; q++) {
+    const c = (q + 0.5) / n;
+    windowRow(B, face, { ...o, from: Math.max(0, c - frac / 2), to: Math.min(1, c + frac / 2), seed: (o.seed || 0) + q * 7 });
+  }
+}
+/** Pół-szerokość wielokąta symetrycznego względem osi y = 0 na prostej x (największe y przecięcia; poza — 0). */
+function polyHalfAt(poly, x) {
+  let best = 0;
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i]; const b = poly[(i + 1) % poly.length];
+    if ((a[0] - x) * (b[0] - x) > 0 || a[0] === b[0]) continue;
+    const y = a[1] + (b[1] - a[1]) * (x - a[0]) / (b[0] - a[0]);
+    if (y > best) best = y;
+  }
+  return best;
+}
+
 /** Ośmiokąt foremny (boki na osiach i przekątnych) o apotemie a wokół (cx, cy), CCW. */
 function octagonRegular(cx, cy, a) {
   const c = a * 2 / (2 + Math.SQRT2);
@@ -1330,13 +1356,27 @@ function buildTerranDreadnought(B, W, H) {
   const plinth = slab(B, P0, 0, Z.plinth, { slope: 6, chamfer: [2.5, 2.5], sideMat: M.PANEL, chamferMat: M.PANEL, mat: M.PAINT, capMat: M.PAINT });
   B.end();
 
-  // ── GALERIA: dach cokołu odsunięty o przejście; skośne ściany (~55°) na zewnątrz i do dziedzińca ──────────────
+  // ── GALERIA: dach cokołu odsunięty o przejście; skośne ściany (~55°, okna widać z góry) z oknami w GRUPACH — ku
+  // burtom, nad zatokami rdzeni, ku rufie i do dziedzińca (oszczędnie: „pomieszczenia”, nie ciągły pas świateł) ───
+  const GS = 17;                                 // pochylenie ścian galerii (n.z ≈ 0,52 przy 28 j. wysokości)
   const G1 = regionOffset(plinth.top, L.walk);
+  const hpG = { paneW: 1.9 * s, paneH: 1.0 * s, pitch: 3.2 * s, margin: 2.4 * s, frameExtra: 0.35 * s };
   B.begin('galeria', 'Galeria');
-  const gallery = slab(B, G1, Z.plinth, Z.gallery, { slope: 15, chamfer: [2, 2], mat: M.PAINT, chamferMat: M.PANEL, capMat: M.PAINT });
+  const gallery = slab(B, G1, Z.plinth, Z.gallery, { slope: GS, chamfer: [2, 2], mat: M.PAINT, chamferMat: M.PANEL, capMat: M.PAINT });
+  for (const [r, at] of [[0, 0.36], [1, 0.72]]) {
+    windowBays(B, gallery.body[P0s.up[0]], 5, 0.11, { ...hpG, at, seed: L.seed + 100 + r * 3 });
+    windowBays(B, gallery.body[P0s.lo[0]], 5, 0.11, { ...hpG, at, seed: L.seed + 101 + r * 3 });
+  }
+  for (const j of [2, 3]) {
+    windowRow(B, gallery.body[P0s.up[j]], { ...hpG, at: 0.55, from: 0.12, to: 0.88, seed: L.seed + 110 + j });
+    windowRow(B, gallery.body[P0s.lo[j]], { ...hpG, at: 0.55, from: 0.12, to: 0.88, seed: L.seed + 114 + j });
+  }
+  windowBays(B, gallery.body[P0s.stern], 2, 0.22, { ...hpG, at: 0.55, seed: L.seed + 120 });
+  windowRow(B, gallery.body[P0s.bow], { ...hpG, at: 0.55, from: 0.2, to: 0.8, seed: L.seed + 122 });
+  // dziedziniec: ściany przekątne ku projektorowi (sale projektora)
+  gallery.holeBody[0].forEach((f, i) => { if (i % 2 === 1) windowRow(B, f, { ...hpG, at: 0.5, from: 0.15, to: 0.85, seed: L.seed + 130 + i }); });
   B.end();
-  const gTop = gallery.top;                      // dach galerii (P0 odsunięty o 41,5)
-  const gIn = 6 + 2.5 + L.walk + 15 + 2;         // odsunięcie dachu galerii od obrysu cokołu
+  const gIn = 6 + 2.5 + L.walk + GS + 2;         // odsunięcie dachu galerii od obrysu cokołu
 
   // ── KORPUS: między zatokami rdzeni, barki ku burtom (przekątna równoległa do ściany zatoki), czoło ku dziedzińcowi ──
   // granice: dach galerii − 12 j. (burta, rufa, zatoki); czoło przed pierścieniem dziedzińca
@@ -1360,11 +1400,19 @@ function buildTerranDreadnought(B, W, H) {
   ];
   const T1s = symPoly(bodyUpper);
   B.begin('korpus', 'Korpus cytadeli');
-  const body = slab(B, { outer: T1s.poly, holes: [] }, Z.gallery, Z.body, { slope: 9, chamfer: [3, 3], sideMat: M.PANEL, chamferMat: M.PANEL, mat: M.PAINT, capMat: M.PAINT });
+  const body = slab(B, { outer: T1s.poly, holes: [] }, Z.gallery, Z.body, { slope: 9, chamfer: [9, 8], sideMat: M.PANEL, chamferMat: M.PANEL, mat: M.PAINT, capMat: M.PAINT });
+  // korona okien korpusu (skos ~45° na szczycie ścian): burty i barki w grupach, czoło ku dziedzińcowi, rufa
+  const hpC = { paneW: 1.7 * s, paneH: 1.1 * s, pitch: 2.9 * s, margin: 1.6 * s, frameExtra: 0.3 * s };
+  for (const j of [1, 2]) {
+    windowBays(B, body.chamfer[T1s.up[j]], 3, 0.2, { ...hpC, at: 0.5, seed: L.seed + 140 + j });
+    windowBays(B, body.chamfer[T1s.lo[j]], 3, 0.2, { ...hpC, at: 0.5, seed: L.seed + 144 + j });
+  }
+  windowRow(B, body.chamfer[T1s.bow], { ...hpC, at: 0.5, from: 0.1, to: 0.9, seed: L.seed + 150 });
+  windowBays(B, body.chamfer[T1s.stern], 2, 0.26, { ...hpC, at: 0.5, seed: L.seed + 151 });
   B.end();
 
   // ── HALA DOWODZENIA: skośne ściany z dwoma rzędami okien na burtach, barkach i czole ─────────────────────────────
-  const m2 = 22;                                 // od obrysu korpusu (pochylenie 9 + faza 3 + 10 j. tarasu)
+  const m2 = 26;                                 // od obrysu korpusu (pochylenie 9 + korona 8 + 9 j. tarasu)
   const hallUpper = [
     [courtFront - m2 - 4, 92],
     [courtFront - 76, flankY(courtFront - 76, rim + m1 + m2)],
@@ -1491,6 +1539,7 @@ function buildTerranDreadnought(B, W, H) {
     const deg = Math.atan2(sy2, sx) * 180 / Math.PI;
     boxRot(B, cx, cy, Z.gallery, 16, 12, Z.pylon - 12 - Z.gallery, deg, { slope: 2.6, chamfer: [4, 2.2], mat: M.PANEL, chamferMat: M.DARK, capMat: M.PANEL });
     tube(B, [cx, cy, Z.pylon - 12], [cx, cy, Z.pylon + 6], 2.2, 0.5, { seg: 8, mat: M.BRIGHT });
+    beacon(B, cx, cy, Z.pylon + 6.5, 'beacon_amber', { period: 2.8, phase: (sx + 1) * 0.25 + (sy2 + 1) * 0.125, size: 0.5 * s + 0.1, core: 1.0 * s + 0.2 });
   }
   B.end();
 
@@ -1527,6 +1576,93 @@ function buildTerranDreadnought(B, W, H) {
   dome(B, (pc.x0 + pc.x1) * 0.5 + 8, 0, Z.post, 12, 9, { seg: 16, rings: 4, mat: M.BRIGHT });
   block(B, rectPoly(pc.x0 + 8 - ms, -ms, pc.x0 + 8 + ms, ms), Z.post, Z.post + 34, { mat: M.BRIGHT });
   beacon(B, pc.x0 + 8, 0, Z.post + 34 + 0.5 * s, 'beacon_red', { period: 1.6, phase: 0.75, size: 0.5 * s + 0.1, core: 1.1 * s + 0.2 });
+  B.end();
+
+  // ── WYPOSAŻENIE DACHÓW (bez kropek „okien” na dachach): pola radiatorów po bokach grzbietu osi na dachu hali,
+  // wywietrzniki obok wieży, kopułki czujników i właz na dziobie, skrzynki serwisowe przy pylonach ───────────────
+  B.begin('dachy', 'Wyposażenie dachów');
+  const hallTop = hall.top.outer;
+  const radX0 = tx1 + 14;
+  const radX1 = hb.x1 - 26;
+  if (radX1 - radX0 > 40) {
+    const radY0 = 34;
+    const radY1 = Math.min(polyHalfAt(hallTop, radX0), polyHalfAt(hallTop, radX1)) - 18;
+    if (radY1 - radY0 > 20) {
+      for (const sg of [-1, 1]) {
+        const y0 = sg > 0 ? radY0 : -radY1;
+        const y1 = sg > 0 ? radY1 : -radY0;
+        block(B, rectPoly(radX0, y0, radX1, y1), Z.hall, Z.hall + 1.6, { mat: M.DARK });
+        const nF = Math.max(4, Math.round((radX1 - radX0) / 7));
+        for (let q = 0; q < nF; q++) {
+          const fx = radX0 + (radX1 - radX0) * (q + 0.5) / nF;
+          boxRot(B, fx, (y0 + y1) * 0.5, Z.hall + 1.6, 1.8, (y1 - y0) - 4, 2.2, 0, { mat: M.PANEL, chamfer: [0.5, 0.4] });
+        }
+      }
+    }
+  }
+  // wywietrzniki na tarasie hali obok wieży (rufowa połowa)
+  for (const sg of [-1, 1]) {
+    const vy = sg * (ty + 16);
+    for (const vx of [tx0 + 30, tx0 + 74, tx0 + 118]) boxRot(B, vx, vy, Z.hall, 18, 9, 3.2, 0, { mat: M.PANEL, chamfer: [0.8, 0.8], capMat: M.DARK });
+  }
+  // dziób: kopułki czujników przy burtach i właz
+  const prowTop = prow.top.outer;
+  for (const fx of [prowX0 + 40, prowX0 + 110]) {
+    const yy = polyHalfAt(prowTop, fx) - 12;
+    if (yy < 14) continue;
+    for (const sg of [-1, 1]) {
+      cylinder(B, fx, sg * yy, Z.prow, Z.prow + 1.4, 6.2, 6, { seg: 12, mat: M.PANEL });
+      dome(B, fx, sg * yy, Z.prow + 1.4, 5.4, 4.2, { seg: 12, rings: 3, mat: M.BRIGHT });
+    }
+  }
+  block(B, octPoly(prowX0 + 60, -12, prowX0 + 90, 12, 4), Z.prow, Z.prow + 1.6, { slope: 0.6, mat: M.PANEL, capMat: M.DARK });
+  B.end();
+
+  // ── ANTENY przy dominancie: talerze łączności obok wieży (na dachu hali) i antena kratowa za górnym mostkiem ──────
+  B.begin('anteny', 'Anteny i talerze');
+  for (const sg of [-1, 1]) {
+    const ax = tx0 + 96;
+    const ay = sg * (ty + 15);
+    cylinder(B, ax, ay, Z.hall + 3.2, Z.hall + 12, 1.6, 1.3, { seg: 8, mat: M.DARK });
+    // talerz nachylony ku burcie: stożek ścięty z tarczą na krawędzi
+    tube(B, [ax, ay, Z.hall + 12], [ax, ay + sg * 2.4, Z.hall + 16.5], 2.6, 10, { seg: 16, mat: M.BRIGHT, capMat: M.PANEL });
+    tube(B, [ax, ay + sg * 2.4, Z.hall + 16.5], [ax, ay + sg * 7, Z.hall + 25], 0.5, 0.25, { seg: 6, mat: M.DARK });
+  }
+  // antena kratowa: dwa słupki z poprzeczkami na rufowej części dachu trzonu górnego
+  const lx = sb.x0 + 6;
+  for (const sg of [-1, 1]) block(B, rectPoly(lx - 0.6 * s, sg * 6 - 0.6 * s, lx + 0.6 * s, sg * 6 + 0.6 * s), Z.spire, Z.spire + 46, { mat: M.BRIGHT });
+  for (let q = 1; q <= 5; q++) block(B, rectPoly(lx - 0.4 * s, -6, lx + 0.4 * s, 6), Z.spire + q * 8, Z.spire + q * 8 + 0.6 * s, { mat: M.BRIGHT });
+  beacon(B, lx, 0, Z.spire + 47 + 0.5 * s, 'beacon_white', { period: 2.6, phase: 0.6, size: 0.5 * s + 0.1, core: 1.0 * s + 0.2 });
+  B.end();
+
+  // ── POMOSTY: pierścień-galeria w dziedzińcu wokół projektora (nad pokładem, nie zasłania projektora) i balkony
+  // nad zatokami rdzeni (wspornikowe, na podporach; obudowy reaktorów zostają odsłonięte) ─────────────────────────
+  B.begin('pomosty', 'Pomosty');
+  const ringZ = 15.5;
+  const ringOut = proj.r + 6 * (ringZ / (Z.plinth - 2.5)) + 1.5;   // wtopiony w skośną ścianę cokołu
+  const ringIn = proj.r - 7;
+  slab(B, { outer: octagonRegular(proj.x, proj.y, ringOut), holes: [octagonRegular(proj.x, proj.y, ringIn)] }, ringZ, ringZ + 2.2, { mat: M.PANEL, capMat: M.PANEL });
+  slab(B, { outer: octagonRegular(proj.x, proj.y, ringIn + 1.2), holes: [octagonRegular(proj.x, proj.y, ringIn)] }, ringZ + 2.2, ringZ + 4.6, { mat: M.DARK, capMat: M.DARK });
+  // balkony nad zatokami: wzdłuż przekątnej zatoki, 14 j. w głąb zatoki
+  const dA = [bayX, core.y - half];
+  const dB = [core.x + half, bayY];
+  const dl = Math.hypot(dB[0] - dA[0], dB[1] - dA[1]);
+  const ux = (dB[0] - dA[0]) / dl; const uy2 = (dB[1] - dA[1]) / dl;
+  const ox = uy2; const oy = -ux;                   // na zewnątrz cokołu (w głąb zatoki) — prawa strona krawędzi CCW
+  for (const sg of [1, -1]) {
+    const P = (t, d) => [dA[0] + ux * dl * t + ox * d, sg * (dA[1] + uy2 * dl * t + oy * d)];
+    const quad = [P(0.18, -6), P(0.82, -6), P(0.82, 14), P(0.18, 14)];
+    if (sg > 0) quad.reverse();
+    const bz = 17;
+    block(B, quad, bz, bz + 2.2, { mat: M.PANEL, capMat: M.PANEL });
+    const rail = [P(0.18, 12.8), P(0.82, 12.8), P(0.82, 14), P(0.18, 14)];
+    if (sg > 0) rail.reverse();
+    block(B, rail, bz + 2.2, bz + 4.4, { mat: M.DARK });
+    for (const t of [0.24, 0.76]) {
+      const q = P(t, 12);
+      tube(B, [q[0], q[1], 0.2], [q[0], q[1], bz], 0.9, 0.9, { seg: 6, mat: M.DARK });
+    }
+  }
   B.end();
 }
 

@@ -64,8 +64,8 @@ export const B3_SHADOW_STEPS = 32;
  *  [0] obrys mapy wysokości (x0, y0, 1/szer., 1/wys.) — dawne uB3HmBounds,
  *  [1] region w atlasie (u0, v0, du, dv) — uB3HmRegion,
  *  [2] (szczyt modelu, detal, rdza, niebo) — uB3HmTop, uB3Detail, uB3Coat,
- *  [3] (0, szwy, brud, nity) — uB3Surface,
- *  [4] (wnętrze r, g, b, 0) — uB3Interior,
+ *  [3] (cień na kadłubie: pominięcie wnętrza obrysu [j.], szwy, brud, nity) — uB3Surface,
+ *  [4] (wnętrze r, g, b, atlas mapy wysokości 0 / 1) — uB3Interior (+ wybór tekstury: 1 — mostki NPC),
  *  [5..12] paleta 8 materiałów (r, g, b, wykładnik połysku) — uB3Palette, uB3Spec.x,
  *  [13..20] (mnożnik połysku, 0, 0, 0) — uB3Spec.y.
  */
@@ -148,7 +148,7 @@ export const B3_SQUARE_FRAY = Object.freeze({ frayMax: 0.34, period: 0.62, rimMu
  * rodzajów, bufor obrażeń, atlas wysokości, uniformy (U).
  */
 function b3Library(ctx, V) {
-  const { kindTable, damage, heightTex, U } = ctx;
+  const { kindTable, damage, heightTex, heightTex2, U } = ctx;
   const kindBase = int(V.state.z.add(0.5)).mul(B3_KIND_STRIDE).toVar();
   const kindVec = (slot) => kindTable.element(kindBase.add(slot));
   // Bok komórki siatki belek w px obrazu kadłuba (state.w).
@@ -188,8 +188,14 @@ function b3Library(ctx, V) {
     const h = float(0.0).toVar();
     If(t.x.greaterThan(0.0).and(t.y.greaterThan(0.0)).and(t.x.lessThan(1.0)).and(t.y.lessThan(1.0)), () => {
       const rg = kindVec(B3_KIND_SLOT.region);
-      // Wysokość w atlasie normalizowana do szczytu rodzaju (8 bitów na model).
-      h.assign(texture(heightTex, rg.xy.add(t.mul(rg.zw))).level(0.0).x.mul(top()));
+      // Wysokość w atlasie normalizowana do szczytu rodzaju (8 bitów na model). Mostki NPC (VII) — osobny atlas
+      // (gałąź stała na instancję; atlas floty i jego próbka bez zmian).
+      const uvA = rg.xy.add(t.mul(rg.zw)).toVar();
+      If(kindVec(B3_KIND_SLOT.interior).w.greaterThan(0.5), () => {
+        h.assign(texture(heightTex2, uvA).level(0.0).x.mul(top()));
+      }).Else(() => {
+        h.assign(texture(heightTex, uvA).level(0.0).x.mul(top()));
+      });
       // Bez uszkodzeń nie szukamy komórki (typowy przypadek: 1 odczyt na krok).
       If(h.greaterThan(0.02).and(V.dmg.w.greaterThanEqual(0.5)), () => {
         If(cell(cellCoord(grid(m))).x.lessThanEqual(0.2), () => {
@@ -278,7 +284,7 @@ function sunInModel(inst, U) {
  * Wspólne węzły modułu (tworzy Bridge3D.attach): uniformy (grupa render — jeden
  * zapis na klatkę dla wszystkich rodzajów), tablica rodzajów, bufor obrażeń.
  */
-export function createBridge3DNodes({ kindCount, damageAttribute, damageCount, heightTex }) {
+export function createBridge3DNodes({ kindCount, damageAttribute, damageCount, heightTex, heightTex2 }) {
   const shared = (value) => uniform(value).setGroup(renderGroup);
   const D = LEAN_FG_DEFAULTS;
   const U = {
@@ -295,7 +301,7 @@ export function createBridge3DNodes({ kindCount, damageAttribute, damageCount, h
   for (let i = 0; i < kindCount * B3_KIND_STRIDE; i++) kindValues.push(new THREE.Vector4());
   const kindTable = uniformArray(kindValues, 'vec4');
   const damage = storage(damageAttribute, 'uint', damageCount).toReadOnly().setName('bridgeDamage');
-  return { U, kindTable, kindValues, damage, heightTex };
+  return { U, kindTable, kindValues, damage, heightTex, heightTex2 };
 }
 
 /** Bryła mostka: wspólny materiał wszystkich rodzajów (transparent, zapis głębi). */
@@ -548,6 +554,18 @@ export function createBridgeReceiverMaterial(ctx, receiverZ) {
     const L3 = b3Library(ctx, V);
     const p = vec3(vPos2, 0.0).toVar();
     const jit = b3Dither(p).toVar();
+    // Duży model (mostek VII): we wnętrzu obrysu piksel i tak zasłoni bryła — bez marszu cienia i AO (rodzaj z
+    // pominięciem > 0; cztery próbki mapy wysokości o `skip` od punktu). Inne rodzaje (0) — bez zmian.
+    const skip = L3.kindVec(B3_KIND_SLOT.surface).x.toVar();
+    If(skip.greaterThan(0.0), () => {
+      const hmin = min(
+        min(L3.height(p.xy.add(vec2(skip, 0.0))), L3.height(p.xy.sub(vec2(skip, 0.0)))),
+        min(L3.height(p.xy.add(vec2(0.0, skip))), L3.height(p.xy.sub(vec2(0.0, skip))))
+      );
+      If(hmin.greaterThan(1.0), () => {
+        Discard();
+      });
+    });
     const sh = L3.shadow(p, vSunDir, jit).toVar();
     const ao = L3.occlusion(p).toVar();
     // Bez słońca (cień planety — maska Core3D) mostek nie rzuca cienia, AO zostaje.

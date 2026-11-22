@@ -776,8 +776,9 @@ function buildHeightAtlas(kinds) {
     width = Math.max(width, k.model.heightField.width);
     height += k.model.heightField.height + 2;
   }
-  const W = Math.ceil(width / 4) * 4;
-  const H = Math.ceil(height / 4) * 4;
+  // pusta lista (atlas mostków NPC bez rodzaju) — tekstura 4 × 4; atlas floty ma dawny rozmiar
+  const W = Math.max(4, Math.ceil(width / 4) * 4);
+  const H = Math.max(4, Math.ceil(height / 4) * 4);
   const data = new Uint8Array(W * H);
   let ay = 1;
   for (const k of kinds) {
@@ -836,6 +837,7 @@ export const Bridge3D = {
   emitters: null,
   damage: null,
   heightTex: null,
+  heightTex2: null,
   uniforms: null,
   _frame: 0,
   _disabled: false,
@@ -856,9 +858,12 @@ export const Bridge3D = {
     this.kinds = BRIDGE3D_KIND_ORDER.map((name) => {
       const model = buildBridgeModel(name);
       const spec = BRIDGE3D_KINDS[name];
-      return { name, index: spec.index, model, emit: packEmitters(model), style: KIND_STYLE[name] || TN_STYLE, count: 0, capacity: spec.capacity, detail: spec.detail };
+      return { name, index: spec.index, model, emit: packEmitters(model), style: KIND_STYLE[name] || TN_STYLE, count: 0, capacity: spec.capacity, detail: spec.detail, recvSkip: spec.recvSkip || 0, atlas: spec.atlas || 0 };
     });
-    this.heightTex = buildHeightAtlas(this.kinds);
+    // Dwa atlasy map wysokości: flota (I–VI, piraci, Atlas, lokomotywa — układ jak przed mostkiem VII, ten sam obraz co
+    // do bitu) i mostki NPC (VII — duża mapa, osobna tekstura; rodzaj wybiera atlas w shaderze — interior.w).
+    this.heightTex = buildHeightAtlas(this.kinds.filter((K) => !K.atlas));
+    this.heightTex2 = buildHeightAtlas(this.kinds.filter((K) => K.atlas === 1));
 
     // Bufor obrażeń (storage u32 = RGBA8 w słowie, bajty jak dawna tekstura):
     // rekord dostaje ceil(komórki / DAMAGE_W) kolejnych wierszy. `data` to
@@ -872,7 +877,7 @@ export const Bridge3D = {
 
     // Węzły wspólne: uniformy (grupa render), tablica rodzajów, bufor obrażeń.
     const nodes = createBridge3DNodes({
-      kindCount: this.kinds.length, damageAttribute: attr, damageCount: words.length, heightTex: this.heightTex
+      kindCount: this.kinds.length, damageAttribute: attr, damageCount: words.length, heightTex: this.heightTex, heightTex2: this.heightTex2
     });
     this._nodes = nodes;
     this._fillKindTable(nodes.kindValues);
@@ -961,9 +966,9 @@ export const Bridge3D = {
       at(B3_KIND_SLOT.bounds).copy(K.hmBounds);
       at(B3_KIND_SLOT.region).copy(K.hmRegion);
       at(B3_KIND_SLOT.topDetailCoat).set(K.model.bounds.zMax, K.detail, style.rust, style.sky);
-      at(B3_KIND_SLOT.surface).set(0, style.seams, style.grime, style.rivets);
+      at(B3_KIND_SLOT.surface).set(K.recvSkip, style.seams, style.grime, style.rivets);
       const interior = hexToLinear(style.interior);
-      at(B3_KIND_SLOT.interior).set(interior[0], interior[1], interior[2], 0);
+      at(B3_KIND_SLOT.interior).set(interior[0], interior[1], interior[2], K.atlas);
       for (let i = 0; i < 8; i++) {
         const c = hexToLinear(style.palette[i]);
         const [e, mul] = MAT_SPEC[i];
@@ -1823,6 +1828,8 @@ export const Bridge3D = {
     this.receiver = null;
     this.emitters = null;
     this.heightTex?.dispose?.();
+    this.heightTex2?.dispose?.();
+    this.heightTex2 = null;
     this.damage = null;
     this.heightTex = null;
     this.uniforms = null;
