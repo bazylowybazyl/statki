@@ -30,6 +30,7 @@ Decyzje użytkownika (2026-11-13), wspólne dla wszystkich dzielnic:
 | `dema/ring-dzielnice/kit/sceny.js` | bryły: narzędzia `arcTools` / `xzTools`, korpusy, doki, wieże, nadproża, droga, zatoki, przystanki |
 | `dema/ring-dzielnice/kit/tworzywo.js`, `tworzywo3d.js` | TWORZYWO: bryły ruchome procesu (ruda, kopce, żar, wyroby, pojazdy) — rejestrator i partia w gospodarzu |
 | `dema/ring-dzielnice/kit/zlozenie.js` | złożenie dzielnic na jednym łuku: kolejność `RING_ORDER`, `chainOffsets`, `composeRing` |
+| `dema/ring-dzielnice/kit/kolej*.js` | KOLEJ RINGU (reguła `kolej-ringu`): sieć (`kolejSiec.js`), ruch z ludźmi i ładunkiem (`kolejRuch.js`), bryły (`kolejObraz.js`), klej gospodarza (`kolej3d.js`) — bocznica przy każdym `railStop`, kolej habitatu przez pylony; `api.kolej` = kolej działa (dworzec chowa wtedy własne składy) |
 | `dema/ring-dzielnice/port/index.js` | port ze stocznią (`dema/stocznia-ringu`) opakowany jako dzielnica |
 | `dema/ring-dzielnice/przyklad/index.js` | najmniejsza działająca wtyczka — wzór |
 | `tests/helpers/ringDzielnica.mjs` | wspólne testy układu dzielnicy |

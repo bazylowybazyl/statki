@@ -72,12 +72,13 @@ export default {
             opacity: Math.max(0, p.fade), vx: Math.cos(p.h) * sp, vz: Math.sin(p.h) * sp, throttle: docked || p.rev ? 0 : Math.min(0.7, p.speed / 420)
           });
         });
-        // kolej: skład = grupa ruchoma obracana wokół środka ringu
+        // kolej: skład = grupa ruchoma obracana wokół środka ringu; z koleją ringu gospodarza (kit/kolej3d.js — składy
+        // jeżdżą przez pylony do habitatu i stają przy obu przejściach) własne składy dworca są schowane
         const G = api.buildings[I_ROW].uniforms.uGroup.value;
         for (const t of trains) {
           t.plan.at(traffic.time, o);
           arcShiftElements(G[t.group].elements, o.s);
-          if (o.hidden) G[t.group].elements[15] = 0;
+          if (o.hidden || api.kolej) G[t.group].elements[15] = 0;
         }
         // radar wieży kontroli: obrót wokół osi wieży
         const R = terminal.rig.radar;

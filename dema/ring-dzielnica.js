@@ -33,6 +33,8 @@ import { buildRingPylonScene, pylonOutline, pylonPlan } from './ring-dzielnice/k
 import { ringPortElements, ringSlabSolids, ringTransitFit, sToTheta, transitOpening } from './ring-dzielnice/kit/ringGryUklad.js';
 import { buildPassageRoofScene, buildPassageScene, carveScene, carveSolids, passageAt, passagePlan } from './ring-dzielnice/kit/przejscieTranzytu.js';
 import { createRingSmoke } from './ring-dzielnice/kit/dym3d.js';
+import { createRingRail } from './ring-dzielnice/kit/kolej3d.js';
+import { planHabitatLine } from './ring-dzielnice/kit/kolejSiec.js';
 
 const params = new URLSearchParams(location.search);
 const shotMode = params.get('shot') === '1';
@@ -155,7 +157,7 @@ function ensureGameRing() {
   if (gameRing || gameRingPending) return gameRingPending;
   gameRingPending = createGameRing({
     P0, arcMin: ring.merged.roadMin, arcMax: ring.merged.roadMax, showPort: SHOW_RING_PORT, quality: RING_QUALITY, sun: window.SUN,
-    industry: RING_INDUSTRY ? { s0: ring.merged.sMin - 2000, s1: ring.merged.sMax + 2000 } : null
+    industry: RING_INDUSTRY ? railIndustryRange() : null
   }).then((g) => { gameRing = g; g.setOn(state.ringOn); g.setShip(ringShip); return g; })
     .catch((err) => { reportError(`Ring z gry: ${err.stack || err}`); return null; });
   return gameRingPending;
@@ -171,6 +173,9 @@ const gameRingShown = () => !!(gameRing && state.ringOn && gameRing.ready);
 // gdzie stoją kopuły i megabudowle habitatu), widoczne tylko z ringiem z gry.
 let pylonBuilding = null;
 let pylonList = [];
+// KOLEJ RINGU (2026-11-22, kit/kolej3d.js): pylony kolei habitatu rysuje kolej (dźwigar otwarty, portal w boku stopy) —
+// budowla pylonów je pomija; pylon kolei spoza złożenia (za ostatnią dzielnicą) dostaje tu zwykły obrys kolizji.
+let kolej = null;
 function buildPylons() {
   const g = gameRing;
   const fm = g.layout.radii.floorMid;
@@ -180,11 +185,12 @@ function buildPylons() {
   const obstacles = [...(g.ring.domes || []), ...(g.ring.landmarks || [])]
     .map((o) => ({ s: thetaToS(o.theta), halfS: (o.reachA || o.r || 600) * k, z: o.z, halfZ: o.reachQ || o.r || 600 }));
   pylonList = pylonPlan({ sMin: ring.merged.sMin, sMax: ring.merged.sMax, skip, obstacles });
-  pylonBuilding = mk(buildRingPylonScene(pylonList), 'Pylony ringu');
+  const railPylons = new Set((kolej?.railPylons || []).map(Math.round));
+  pylonBuilding = mk(buildRingPylonScene(pylonList.filter((s) => !railPylons.has(Math.round(s)))), 'Pylony ringu');
   // pylony stoją w habitacie, który z ringiem z gry jest wolny (kolizje: płyta ringu, nie pas zastępczy) — własne bryły
   const O = pylonOutline();
   const R0 = ring.merged.R0;
-  for (const s of pylonList) {
+  for (const s of [...pylonList, ...(kolej?.extraPylons || [])]) {
     for (const poly of O.polys) addRingCollision('PYLON RINGU', poly.map(([x, v]) => yardPoint(s + (x * R0) / (R0 + v), v)));
   }
   applyLayers();
@@ -376,6 +382,7 @@ function applyLayers() {
   for (const b of B.list) b.setLayers(LAYER_BG, fg);
   for (const t of tworzywa) t.view.setLayers(LAYER_BG, fg);
   smoke.setLayers(LAYER_BG, fg);
+  if (kolej) kolej.setLayers(LAYER_BG, fg);
   // (runda 3 huty) wtyczka z własnymi obiektami sceny (kompleks huty) dostaje te same warstwy
   for (const p of parts) if (p.built && p.built.layers) p.built.layers(LAYER_BG, fg);
   const cineOn = state.mode === 'cine';
@@ -455,6 +462,8 @@ function makeApi(p) {
     buildings: p.buildings,
     building: (name) => B.byName.get(name) || null,
     occupied: p.occupied,
+    /** Kolej ringu gospodarza działa (kit/kolej3d.js) — wtyczka chowa wtedy własne składy (dworzec). */
+    get kolej() { return !!(kolej && kolej.active); },
     get time() { return state.T; },
     /**
      * Rejestrator brył ruchomych procesu (bryłki rudy, kopce, żar, kręgi, pojazdy) w układzie dzielnicy — zapisuj co
@@ -553,6 +562,103 @@ const smoke = createRingSmoke({
   sunDir: () => B.list[0]?.uniforms.uSunDirW.value || null
 });
 const smokeView = { mode: 'top', cam: null, W: 0, H: 0, fov: 35, cineTarget: { x: 0, z: 0 }, cineDist: 0, cinePos: null };
+
+// ---------------------------------------------------------------------------
+// KOLEJ RINGU (2026-11-22, prośba użytkownika: system transportowy pociągowy; kit/kolejSiec.js, kolejRuch.js, kolejObraz.js,
+// kolej3d.js): magistrala na kratownicy pod drogą — pociągi towarowe między przystankami dzielnic, pętle nawrotne z halami
+// zdawczymi, obejście wózków stoczni; kolej habitatu przez pylony — skład obraca się w pylonie i wyjeżdża bokiem stopy na
+// podłogę ringu, zbiera ludzi na przystankach habitatu i wiezie na dworzec. Pociągi wtyczki dworca chowają się, gdy działa
+// kolej (`api.kolej`). ?kolej=0 — bez kolei.
+const RAIL_ON = params.get('kolej') !== '0';
+const railFollow = { id: -1, kind: '' };
+/** Siatka pylonów złożenia bez przeszkód ringu z gry (tranzyty i przejścia pominięte jak w buildPylons). */
+function railLattice() {
+  const skip = ringPortElements().filter((e) => e.kind === 'tranzyt').map((e) => [e.s0 - 600, e.s1 + 600]);
+  for (const pl of PASSAGES) skip.push([pl.rowCut[0] - 200, pl.rowCut[1] + 200]);
+  return pylonPlan({ sMin: ring.merged.sMin, sMax: ring.merged.sMax, skip });
+}
+/** Pas przemysłowy na podłodze habitatu: łuk dzielnic ± 2 000 i tor kolei habitatu (pylon wjazdowy bywa za ostatnią dzielnicą). */
+function railIndustryRange() {
+  const r = { s0: ring.merged.sMin - 2000, s1: ring.merged.sMax + 2000 };
+  if (!RAIL_ON) return r;
+  const hab = planHabitatLine({ merged: ring.merged, railStops: ring.merged.railStops, pylons: railLattice(), passages: PASSAGES });
+  if (hab) { r.s0 = Math.min(r.s0, hab.down - 1500); r.s1 = Math.max(r.s1, hab.up + 1500); }
+  return r;
+}
+/** s skrzyżowania ulicy stoczni z drogą ringu (węzeł toru wózków na osi drogi) — tam i dalej ku portowi obejście wózków. */
+function sledJunctionS() {
+  const port = partById.port;
+  const tri = port?.layout?.yard?.tri;
+  if (!tri?.sledNodes) return null;
+  let best = Infinity;
+  let s = null;
+  const a = {};
+  const w = [0, 0];
+  for (const n of tri.sledNodes) {
+    port.toWorld(n.x ?? n[0], n.z ?? n[1], w);
+    yardToArc(w[0], w[1], a);
+    const d = Math.abs(a.v - ring.merged.v.road);
+    if (d < best) { best = d; s = a.s; }
+  }
+  return best < 300 ? s : null;
+}
+function createRail() {
+  if (!RAIL_ON) return;
+  try {
+    kolej = createRingRail({
+      ring, passages: PASSAGES, pylons: railLattice(), mk, frame: FRAME, host, style,
+      sunDir: B.list[0].uniforms.uSunDirW.value, sledJunction: sledJunctionS(),
+      addCollision: (id, points) => addRingCollision(id, points)
+    });
+  } catch (err) { kolej = null; reportError(`Kolej ringu: ${err.stack || err}`); }
+}
+/** Liczniki promów dworca (wtyczka dworca): odloty zabierają ludzi z poczekalni, przyloty przywożą wracających. */
+function dworzecFerries() {
+  const p = partById.dworzec;
+  if (!p || !p.built.stats || !p.api) return null;
+  const st = p.built.stats(p.api);
+  return st && Number.isFinite(st.departures) ? st : null;
+}
+/** Kamera za pociągiem (kolejne wywołanie z tym samym rodzajem — następny skład). */
+function followRail(kind) {
+  const ids = kolej ? kolej.trainsOf(kind) : [];
+  if (!ids.length) return;
+  const i = railFollow.kind === kind ? (ids.indexOf(railFollow.id) + 1) % ids.length : 0;
+  railFollow.id = ids[i];
+  railFollow.kind = kind;
+  state.mode = 'game';
+  state.follow = false;
+  state.cam.zoom = Math.max(state.cam.zoom, 0.24);
+  applyLayers();
+}
+/** Panel „Kolej ringu”: miejsca kolei i kamera za składem. */
+function buildRailPanel() {
+  if (!kolej) return;
+  const h2 = document.createElement('h2');
+  h2.textContent = 'Kolej ringu';
+  const box = document.createElement('div');
+  box.className = 'views';
+  const hab = kolej.net.habitat;
+  const add = (name, sub, fn) => {
+    const b = document.createElement('button');
+    b.innerHTML = `${name}<small>${sub}</small>`;
+    b.addEventListener('click', () => { railFollow.id = -1; fn(); $('caption').textContent = `Kolej ringu — ${name}: ${sub}`; canvas2d.focus(); });
+    box.appendChild(b);
+  };
+  if (hab) {
+    add('Pylon zjazdowy — na ring', 'skład obraca się w pylonie i wyjeżdża bokiem stopy na podłogę ringu', () => { const [x, z] = yardPoint(hab.down + 250, -650); centerXZ(x, z, 0.3); });
+    add('Kolej habitatu', 'przystanki na podłodze ringu — ludzie wsiadają do składu', () => { const [x, z] = yardPoint(hab.stations[Math.min(1, hab.stations.length - 1)], -1150); centerXZ(x, z, 0.36); });
+    add('Pylon wjazdowy — z ringu', 'z podłogi przez pylon na magistralę, przed peronami dworca', () => { const [x, z] = yardPoint(hab.up - 300, 0); centerXZ(x, z, 0.2); });
+    add('Kino: obrót w pylonie', 'kamera z ukosa przy pylonie zjazdowym', () => { setCine(yardPoint(hab.down, -800)); cine.az = -Math.PI / 2 + hab.down / ring.merged.R0 + 0.9; cine.el = 0.55; cine.dist = 4200; });
+  }
+  const crew = ring.merged.railStops.filter((q) => q.goods === 'workforce');
+  if (crew.length) add('Dworzec — perony', 'ludzie z habitatu wysiadają, wracający z kontraktów wsiadają', () => { const s = crew.reduce((a, q) => a + q.s, 0) / crew.length; const [x, z] = yardPoint(s, 1600); centerXZ(x, z, 0.1); });
+  add('Za pociągiem osobowym', 'kamera za składem (kolejne kliknięcie — następny)', () => followRail('passenger'));
+  add('Za pociągiem towarowym', 'kamera za składem (kolejne kliknięcie — następny)', () => followRail('freight'));
+  if (kolej.net.bypassCore) add('Obejście stoczni', 'tory pod płozami wózków z kadłubami', () => { const [x, z] = yardPoint(kolej.net.bypassCore[0] - 600, ring.merged.v.road); centerXZ(x, z, 0.2); });
+  add('Hala zdawcza', 'pętla nawrotna — styk z resztą ringu (import, eksport)', () => { const [x, z] = yardPoint(kolej.net.sEast + 1900, ring.merged.v.road); centerXZ(x, z, 0.14); });
+  $('toggles').after(h2, box);
+}
 
 // ---------------------------------------------------------------------------
 // Miejsca (widoki): kadr albo teleport Atlasa (współrzędne wspólne)
@@ -704,6 +810,7 @@ function cineCamera() {
   return cine.cam;
 }
 function applyView(key) {
+  railFollow.id = -1;
   const v = VIEWS.find((q) => q.key === key) || VIEWS[0];
   if (!v.cine) cine.anchor = null;
   v.apply();
@@ -727,7 +834,8 @@ const TOGGLES = [
   ['znaczniki ringu: tranzyty, port gry — M', () => state.marks, (v) => setMarks(v)],
   ['statki w dokach', () => state.showShips, (v) => { state.showShips = v; }],
   ['dachy hangarów zdjęte', () => state.roofsOff, (v) => { state.roofsOff = v; }],
-  ['dym zakładów (kominy, uliczki)', () => smoke.visible, (v) => smoke.setVisible(v)]
+  ['dym zakładów (kominy, uliczki)', () => smoke.visible, (v) => smoke.setVisible(v)],
+  ['pociągi — kolej ringu', () => !!kolej?.visible, (v) => { if (kolej) kolej.setVisible(v); }]
 ];
 const toggleInputs = [];
 function syncToggles() { for (const [c, get] of toggleInputs) c.checked = get(); }
@@ -780,7 +888,7 @@ canvas2d.addEventListener('pointermove', (e) => {
     cine.el = Math.max(0.12, Math.min(1.45, cine.el + dy * 0.004));
     return;
   }
-  if (Math.abs(dx) + Math.abs(dy) > 0) state.follow = false;
+  if (Math.abs(dx) + Math.abs(dy) > 0) { state.follow = false; railFollow.id = -1; }
   state.cam.x -= dx / state.cam.zoom;
   state.cam.y -= dy / state.cam.zoom;
 });
@@ -830,12 +938,20 @@ function simulate(dt) {
   state.T += dt;
   stepPlayer(dt);
   for (const p of parts) if (p.built.step) p.built.step(dt * state.speed, p.api);
+  if (kolej) kolej.step(dt * state.speed, { ferryCounts: dworzecFerries() });
   if (state.mode === 'game' && state.follow) {
     const tx = P0.x + player.x + player.vx * 0.55;
     const ty = P0.y + player.z + player.vz * 0.55;
     const k = 1 - Math.exp(-4.5 * dt);
     state.cam.x += (tx - state.cam.x) * k;
     state.cam.y += (ty - state.cam.y) * k;
+  } else if (state.mode === 'game' && railFollow.id >= 0 && kolej) {
+    const h = kolej.headXZ(railFollow.id);
+    if (h) {
+      const k = 1 - Math.exp(-5 * dt);
+      state.cam.x += (P0.x + h[0] - state.cam.x) * k;
+      state.cam.y += (P0.y + h[1] - state.cam.y) * k;
+    }
   }
 }
 
@@ -887,6 +1003,7 @@ function render(realDt, simDt) {
   currentView(realDt, simDt);
   for (const p of parts) if (p.built.frame) p.built.frame(p.api);
   for (const t of tworzywa) t.view.commit();
+  if (kolej) kolej.frame({ ringShown: gameRingShown() });
   ShipProxyBatch3D.begin(cam);
   if (state.showShips) for (const p of parked) ShipProxyBatch3D.push(p.id, p.hullId, p.x, p.y, p.angle);
   for (const p of proxies) ShipProxyBatch3D.push(p.id, p.hullId, p.x, p.y, p.angle, p);
@@ -967,6 +1084,7 @@ function updateHud() {
   const q = p || (MULTI ? null : parts[0]);
   const extra = q && q.built.hud ? q.built.hud(q.api) : '';
   if (extra) lines.push(extra);
+  if (kolej) lines.push(kolej.hud());
   $('hud').innerHTML = lines.join('\n');
 }
 
@@ -1035,6 +1153,7 @@ window.__dzielnica = {
       gpuMs: Core3D.gpuFrameMs || 0, gpuComputeMs: Core3D.gpuComputeMs || 0, fps: state.fps,
       district: Object.fromEntries(parts.filter((p) => p.built.stats).map((p) => [p.id, p.built.stats(p.api)])),
       dym: smoke.stats(),
+      kolej: kolej ? kolej.stats() : null,
       errors: errors.slice()
     };
   },
@@ -1046,6 +1165,10 @@ window.__dzielnica = {
   ring, parts, B, player, state,
   /** Dym zakładów (kit/dym3d.js): `dym.chimneys`, `dym.stats()`, `dym.tune`, `dym.setVisible(v)`. */
   dym: smoke,
+  /** Kolej ringu (kit/kolej3d.js): `kolej.net` (sieć), `kolej.traffic` (składy, przystanki, bilans), `kolej.stats()`. */
+  get kolej() { return kolej; },
+  /** Kamera za składem: 'passenger' | 'freight' (kolejne wywołanie — następny skład). */
+  followRail: (kind = 'passenger') => followRail(kind),
   get layout() { return parts[0].layout; },
   get api() { return parts[0].api; }
 };
@@ -1059,6 +1182,10 @@ if (!(await Core3D.ready)) {
 if (state.ringOn) await ensureGameRing();
 hookPipelines();
 buildWorld();
+// kolej ringu: sieć, bryły, składy (przed rozgrzewką — tworzywo kolei rysuje się w klatkach pod kurtyną)
+createRail();
+buildRailPanel();
+syncToggles();
 // (runda 3 huty) wtyczki z własnymi obiektami sceny: budowa, rozgrzewka i rozbieg przed pierwszą klatką
 for (const p of parts) {
   if (!p.built.prepare) continue;
@@ -1090,6 +1217,7 @@ const texturesReady = () => atlas.texturesReady();
 // (runda 3 huty) klatki rozgrzewki wtyczek (`warm(true)`: np. kula komory rysowana przy pustej komorze, statek z ciągiem)
 // do chwili, gdy tekstury i obrazy kadłubów są wczytane; potem `ready` i licznik pipeline'ów „po starcie”
 for (const p of parts) if (p.built.warm) p.built.warm(true);
+if (kolej) kolej.warm(true);
 let warmLeft = 160;
 warmJets = true;
 const wait = () => {
@@ -1110,6 +1238,7 @@ const wait = () => {
     applyLayers();
     warmJets = false;
     for (const p of parts) if (p.built.warm) p.built.warm(false);
+    if (kolej) kolej.warm(false);
     if (shotMode) window.__dzielnica.renderFrames(3); else render(1 / 60, 0);
     pipes.atReady = pipes.list.length;
     window.__dzielnica.ready = true;
