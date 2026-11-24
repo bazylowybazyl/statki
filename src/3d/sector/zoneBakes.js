@@ -265,7 +265,38 @@ export class ZoneBakes {
       const s = this._steps[this._i++];
       (s.mark || s.apply)();
     }
-    if (this.done && this.stats.doneMs < 0) this.stats.doneMs = Math.round(nowMs() - this.stats.t0);
+    if (this.done && this.stats.doneMs < 0) {
+      this.stats.doneMs = Math.round(nowMs() - this.stats.t0);
+      this._releaseScratch();
+    }
+  }
+
+  /**
+   * Po wypieku: cele pośrednie wypiekaczy (passy stylu, eksport, cały wypiekacz mgławic — warianty są w nebTargets) i
+   * materiały pasów do zwolnienia — ~250 MB GPU (pomiar 2026-11-24: +340–375 MB z celami, szacunek samych tekstur
+   * wyświetlanych ~86 MB). Zostaje tekstura tła (`bgBaker.textureTarget`) i sześć celów wariantów mgławic.
+   */
+  _releaseScratch() {
+    if (this._released) return;
+    this._released = true;
+    const bg = this.bgBaker;
+    for (const p of bg.passes) {
+      if (p.borrowed) continue;
+      p.material.dispose();
+      p.target.dispose();
+      for (const m of p.strips || []) m.geometry.dispose();
+    }
+    bg.passes = [];
+    bg.exportTarget?.dispose();
+    bg._expQuad?.material.dispose();
+    bg._texQuad?.material.dispose();
+    bg.exportTarget = null;
+    this.nebBaker.dispose();
+    this._copyQuad.material.dispose();
+    for (const list of this._stripGeos.values()) for (const g of list) g.dispose();
+    this._stripGeos.clear();
+    this._stripMeshes.clear();
+    this._steps.length = Math.min(this._steps.length, this._i);
   }
 
   /** Reszta wypieku od razu (strefa włączona przed końcem pracy w tle). Obietnica — po pracy GPU. */
@@ -287,10 +318,13 @@ export class ZoneBakes {
   }
 
   dispose() {
+    if (!this._released) {
+      this.nebBaker.dispose();
+      this._copyQuad.material.dispose();
+      for (const list of this._stripGeos.values()) for (const g of list) g.dispose();
+    }
+    this.bgBaker.textureTarget?.dispose();
     this.bgBaker.dispose();
-    this.nebBaker.dispose();
     for (const t of this.nebTargets) t.dispose();
-    this._copyQuad.material.dispose();
-    for (const list of this._stripGeos.values()) for (const g of list) g.dispose();
   }
 }
