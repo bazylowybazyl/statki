@@ -18211,7 +18211,9 @@
       : Promise.resolve();
     /** Punkty skoku świata układu (rogi wejścia, strefa 60 tys. j.) — stałe obiekty (klucze śladów radaru, cele TRAVEL TO). */
     const ZONE_JUMP_POINTS = worldJumpPoints(SUN.x, SUN.y, Math.min(WORLD.w, WORLD.h) / 2);
-    for (const p of ZONE_JUMP_POINTS) { p.name = `PUNKT SKOKU ${p.key}`; p.jumpPoint = true; p.id = `jump:${p.key}`; }
+    for (const p of ZONE_JUMP_POINTS) { p.name = `PUNKT SKOKU ${p.key}`; p.nameRoute = `${p.name} · KURS`; p.jumpPoint = true; p.id = `jump:${p.key}`; }
+    // napisy znaczników punktów skoku pieczone przy zmianie (bez napisów w klatce): namiar rogu kursu, podpowiedź skoku
+    const _zoneMarkText = { routeK: NaN, route: '', promptK: NaN, prompt: '' };
     /** Zapis przed przeładowaniem przejścia (P2b): stan celu — `beforeunload` nie nadpisuje go stanem strony. */
     let zoneSaveOverride = null;
     /** Podgląd mapy otwarty z CIC (oddalenie poza najdalszy zoom) — zamknięcie wraca do CIC. */
@@ -18232,6 +18234,9 @@
     const zonePanKey = (a, b) => (_zonePanKeys.has(a) || _zonePanKeys.has(b) ? 1 : 0);
     const ZONE_KEYDOWN = buildKeydownMap(ZONE_KEYDOWN_ORDER);
     const ZONE_KEYS = { jump: 'Enter', map: 'M', scan: 'X', attack: 'F', route: 'R', autopilot: 'T' };
+    const ZONE_DASH_NONE = [];
+    const ZONE_DASH_WELL = [6, 8];
+    const ZONE_DASH_CIC = [4, 6];
     /** Przejście z poprzedniej strony (P2b): `przejscie=<kind>` + sessionStorage — wznowienie od `hold` po starcie gry. */
     const ZONE_PAGE_TRANSITION = (() => {
       const q = new URLSearchParams(location.search);
@@ -18751,11 +18756,11 @@
         const isRoute = p.corner === rc;
         if (onScreen) {
           g.strokeStyle = isRoute ? 'rgba(140, 240, 255, 0.7)' : 'rgba(140, 200, 255, 0.35)';
-          g.setLineDash([6, 8]);
+          g.setLineDash(ZONE_DASH_WELL);
           g.beginPath();
           g.arc(s.x, s.y, Math.max(8, rpx), 0, Math.PI * 2);
           g.stroke();
-          g.setLineDash([]);
+          g.setLineDash(ZONE_DASH_NONE);
           const r = 7;
           g.fillStyle = isRoute || p.corner === here ? 'rgba(150, 240, 255, 0.95)' : 'rgba(130, 200, 255, 0.65)';
           g.beginPath();
@@ -18765,7 +18770,7 @@
           g.font = '600 11px system-ui, sans-serif';
           g.textAlign = 'center';
           g.fillStyle = 'rgba(170, 225, 255, 0.9)';
-          g.fillText(isRoute ? `${p.name} · KURS` : p.name, s.x, s.y - 14);
+          g.fillText(isRoute ? p.nameRoute : p.name, s.x, s.y - 14);
         } else if (isRoute) {
           // namiar na róg kursu przy brzegu kadru
           const cx = W / 2;
@@ -18786,9 +18791,14 @@
           g.fill();
           const ri = zoneRouteIndex(zm.state);
           const d = Math.sqrt((p.x - ship.pos.x) ** 2 + (p.y - ship.pos.y) ** 2);
+          const rk = ri * 1e9 + p.corner * 1e8 + Math.round(d / 1000);
+          if (_zoneMarkText.routeK !== rk) {
+            _zoneMarkText.routeK = rk;
+            _zoneMarkText.route = `KURS: ${zoneSystemName(zm.state, ri).toUpperCase()} — ${p.name} · ${formatLocalDistance(Math.round(d / 1000) * 1000)}`;
+          }
           g.font = '600 11px system-ui, sans-serif';
           g.textAlign = Math.cos(a) > 0.3 ? 'right' : Math.cos(a) < -0.3 ? 'left' : 'center';
-          g.fillText(`KURS: ${zoneSystemName(zm.state, ri).toUpperCase()} — ${p.name} · ${formatLocalDistance(d)}`, x - Math.cos(a) * 18, y - Math.sin(a) * 18 + 4);
+          g.fillText(_zoneMarkText.route, x - Math.cos(a) * 18, y - Math.sin(a) * 18 + 4);
         }
       }
       if (here >= 0) {
@@ -18799,9 +18809,14 @@
         g.shadowColor = 'rgba(0, 0, 0, 0.9)';
         g.shadowBlur = 4;
         g.fillStyle = '#9ff5ff';
-        const waiting = zm.pendingDepart ? ' — CZEKAM NA FREGATĘ I ESKADRY' : '';
+        const pk = (here + 1) * 1e7 + (ri + 1) * 10 + (zm.pendingDepart ? 1 : 0);
+        if (_zoneMarkText.promptK !== pk) {
+          _zoneMarkText.promptK = pk;
+          const waiting = zm.pendingDepart ? ' — CZEKAM NA FREGATĘ I ESKADRY' : '';
+          _zoneMarkText.prompt = `${p.name} — ${ZONE_KEYS.jump}: SKOK W STREFĘ${ri >= 0 ? ` (KURS: ${zoneSystemName(zm.state, ri).toUpperCase()})` : ''}${waiting}`;
+        }
         // nad kadłubem, pod komunikatami — kokpit zajmuje dół ekranu
-        g.fillText(`${p.name} — ${ZONE_KEYS.jump}: SKOK W STREFĘ${ri >= 0 ? ` (KURS: ${zoneSystemName(zm.state, ri).toUpperCase()})` : ''}${waiting}`, W / 2, Math.round(H * 0.16));
+        g.fillText(_zoneMarkText.prompt, W / 2, Math.round(H * 0.16));
         g.shadowBlur = 0;
       }
       g.globalAlpha = 1;
@@ -18828,16 +18843,16 @@
         const rr = p.r * v.zoom;
         if (rr > 4) {
           g.strokeStyle = 'rgba(130, 200, 255, 0.35)';
-          g.setLineDash([4, 6]);
+          g.setLineDash(ZONE_DASH_CIC);
           g.beginPath();
           g.arc(sx, sy, rr, 0, Math.PI * 2);
           g.stroke();
-          g.setLineDash([]);
+          g.setLineDash(ZONE_DASH_NONE);
         }
         g.font = '10px monospace';
         g.textAlign = 'center';
         g.fillStyle = 'rgba(170, 225, 255, 0.9)';
-        g.fillText(isRoute ? `${p.name} · KURS` : p.name, sx, sy - 10);
+        g.fillText(isRoute ? p.nameRoute : p.name, sx, sy - 10);
       }
       g.restore();
     }

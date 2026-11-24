@@ -226,3 +226,41 @@ test('przegląd 1A (2): wyjątek haka w hold — przejście przerwane, tryb sprz
   assert.ok(log.includes('view:false') && log.includes('ui:true'));
   assert.ok(log.some((t) => /PRZEJŚCIE PRZERWANE/.test(t)));
 });
+
+test('przegląd 1A (9): nakładka strefy w ustalonej klatce nie formatuje liczb ani nie buduje tablic i napisów (HUD, karta mapy, dziennik)', async () => {
+  const { createZoneOverlay } = await import('../src/ui/zone/zoneOverlay.js');
+  const m = make(null);
+  m.zm.startFreshVoid();
+  m.zm.state.route = { targetId: 'alfa-centauri' };
+  m.zm.state.log.push({ t: 95, text: 'wpis', cls: '' });
+  const ov = createZoneOverlay(sector);
+  ov.nebulaCanvas = {}; ov._nebulaReady = true;
+  const noop = () => {};
+  const metrics = { width: 80 };
+  const texts = [];
+  const ctx = {
+    save: noop, restore: noop, setTransform: noop, fillRect: noop, strokeRect: noop, drawImage: noop, beginPath: noop,
+    moveTo: noop, lineTo: noop, closePath: noop, arc: noop, fill: noop, stroke: noop, setLineDash: noop, clearRect: noop,
+    fillText: (t) => { texts.push(t); }, measureText: () => metrics
+  };
+  const o = { W: 1600, H: 900, dpr: 1, gpuImage: false, mouseX: 700, mouseY: 400, keys: { jump: 'Enter', map: 'M', scan: 'X', attack: 'F', route: 'R', autopilot: 'T' } };
+  m.zm.state.ship.vx = 0; m.zm.state.ship.vy = 0;
+  // liczniki metod, które tworzą napisy i tablice (formatowanie, map / slice / join, padStart)
+  const counted = [[Number.prototype, 'toFixed'], [Number.prototype, 'toLocaleString'], [String.prototype, 'padStart'],
+    [String.prototype, 'replace'], [Array.prototype, 'map'], [Array.prototype, 'slice'], [Array.prototype, 'join']];
+  const steady = (label) => {
+    ov.draw(ctx, m.zm, o);   // klatka pieczenia
+    const calls = {};
+    const saved = counted.map(([obj, k]) => { const f = obj[k]; obj[k] = function (...a) { calls[k] = (calls[k] || 0) + 1; return f.apply(this, a); }; return f; });
+    try {
+      texts.length = 0;
+      for (let i = 0; i < 5; i++) ov.draw(ctx, m.zm, o);
+    } finally { counted.forEach(([obj, k], j) => { obj[k] = saved[j]; }); }
+    assert.deepEqual(calls, {}, `${label}: ${JSON.stringify(calls)}`);
+    assert.ok(texts.length > 5, `${label}: coś narysowano`);
+  };
+  steady('lot');
+  m.zm.toggleMap();
+  m.zm.select(sector.indexOf.get('tau-ceti'));
+  steady('mapa');
+});
