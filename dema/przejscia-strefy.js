@@ -15,7 +15,7 @@
 // Losowość: ziarna przejść z `fxRandom`; reszta deterministyczna (harness: scripts/webgpu/przejscia-demo.mjs).
 // ============================================================
 import * as THREE from 'three/webgpu';
-import { max, nodeObject, pass, screenUV, texture, vec3, vec4 } from 'three/tsl';
+import { abs, max, nodeObject, pass, screenUV, texture, vec2, vec3, vec4 } from 'three/tsl';
 import {
   generateSector, createFleets, stepFleets, advanceFleets, createShip, stepShip, createExploration, jumpPointPosition,
   zoneExitFromWorld, turnRateAt, EXPLORE, FLEET_MODE, JUMP_CORNERS, STAR_CLASSES, starColorRgb, SECTOR_FLIGHT, ZONE,
@@ -110,7 +110,8 @@ const sceneTex = scenePass.getTextureNode('output');
 const pipeline = new THREE.RenderPipeline(renderer);
 {
   // Refrakcja: próbka sceny z przesunięciem [px bufora] (w grze — warstwa DIST postu Core3D).
-  const col = texture(sceneTex, screenUV.add(fx.distortNode.div(fx.U.res)));
+  const uvD = screenUV.add(fx.distortNode.div(fx.U.res));
+  const col = texture(sceneTex, vec2(1.0).sub(abs(vec2(1.0).sub(abs(uvD)))));
   const bloom = nodeObject(new BloomGry(col, BLOOM_DEFAULTS.strength, BLOOM_DEFAULTS.radius, BLOOM_DEFAULTS.threshold));
   const lin = col.rgb.add(bloom.rgb);
   pipeline.outputNode = vec4(linearDoSrgb(acesGry(max(lin, vec3(0.0)))), 1.0);
@@ -425,7 +426,7 @@ function stageFrame(dt, look) {
         stage.light(ex - cx * (hl + en.len * 0.4), ey - cy * (hl + en.len * 0.4), en.a, hl, 5, 3 * (1 - 0.5 * p), 1.0, 0.24, 0.12);
       }
       const fl = p >= 0.9 ? Math.max(0, 1 - (p - 0.9) / 0.5) : 0;
-      if (fl > 0) stage.light(ex, ey, 0, en.len * 0.9, en.len * 0.9, 1.6 * fl, 1.0, 0.3, 0.16);
+      if (fl > 0) stage.light(ex, ey, 0, en.len * 1.3, en.len * 1.3, 1.5 * fl, 1.0, 0.2, 0.1, true);
       stage.sprite(1, ex, ey, en.a, en.len, sm(0.55, 1, p), lit, 1);
     }
   }
@@ -441,7 +442,7 @@ function stageFrame(dt, look) {
     const hl = SHIP_LEN * 3.4 * (1 - snap) + 12;
     stage.light(sternX - dirX * hl, sternY - dirY * hl, ang, hl, 9, 2.8, 0.62, 0.8, 1.0);
   }
-  if (stopFlash > 0) stage.light(sx + dirX * SHIP_LEN * 0.5, sy + dirY * SHIP_LEN * 0.5, 0, 170, 170, 2.2 * stopFlash, 0.7, 0.85, 1.0);
+  if (stopFlash > 0) stage.light(sx + dirX * SHIP_LEN * 0.5, sy + dirY * SHIP_LEN * 0.5, 0, 230, 230, 2.0 * stopFlash, 0.7, 0.85, 1.0, true);
   stage.sprite(0, sx, sy, ang, SHIP_LEN, 1, light, 0);
   stage.end();
 }
@@ -848,7 +849,8 @@ function drawStageHud(alpha) {
   if ('letterSpacing' in g) g.letterSpacing = '0px';
   g.font = '11px system-ui, sans-serif';
   g.fillStyle = 'rgba(150, 170, 200, 0.75)';
-  g.fillText(G.battle ? 'skok w strefę dostępny — brak wrogów w 30 km' : 'punkt skoku — strefa międzygwiezdna', W / 2, 72);
+  const foes = G.enemyClock >= 0 && G.enemies.length > 0;
+  g.fillText(G.battle ? (foes ? `kontakt: ${D.texts.bandName || 'banda piratów'}` : 'skok w strefę dostępny — brak wrogów w 30 km') : 'punkt skoku — strefa międzygwiezdna', W / 2, 72);
   // znacznik statku
   g.strokeStyle = 'rgba(140, 210, 255, 0.35)';
   g.lineWidth = 1;
@@ -863,17 +865,18 @@ function drawStageHud(alpha) {
 }
 
 /** Mapa układu (CIC) — zastępcza: gwiazda, orbity i planety z danych sektora; kurczy się do punktu gwiazdy. */
-function drawCic(alpha, scale) {
-  if (alpha <= 0.005) return;
+function drawCic(back, alpha, scale) {
+  if (back <= 0.005) return;
   const W = innerWidth;
   const H = innerHeight;
   const s = S0[D.sys];
   const cx = W / 2;
   const cy = H / 2;
   g.save();
-  g.globalAlpha = alpha;
-  g.fillStyle = 'rgba(3, 6, 13, 0.97)';
+  g.globalAlpha = back;
+  g.fillStyle = 'rgb(2, 4, 9)';
   g.fillRect(0, 0, W, H);
+  g.globalAlpha = back * alpha;
   g.translate(cx, cy);
   g.scale(scale, scale);
   const maxAu = Math.max(8, ...s.planets.map((p) => p.orbitAU));
@@ -922,7 +925,7 @@ function drawCic(alpha, scale) {
   g.restore();
   // tytuł (bez skali, gaśnie z mapą)
   g.save();
-  g.globalAlpha = alpha * clamp01((scale - 0.5) * 2);
+  g.globalAlpha = back * alpha * clamp01((scale - 0.5) * 2);
   g.textAlign = 'center';
   g.font = '600 12px system-ui, sans-serif';
   if ('letterSpacing' in g) g.letterSpacing = '3px';
@@ -943,7 +946,7 @@ function draw2D(look) {
   const isMap = tr && (tr.kind === 'mapOpen' || tr.kind === 'mapClose');
   if (D.mode === 'zone') drawZoneHud(hudA);
   else if (!D.cic) drawStageHud(isMap ? 1 : hudA);
-  if (D.cic) drawCic(D.cicFade * (isMap ? look.cic : 1), isMap ? look.cicScale : 1);
+  if (D.cic) drawCic(D.cicFade, isMap ? look.cic : 1, isMap ? look.cicScale : 1);
   // Ekran ładowania przejścia (wariant z przeładowaniem strony): kanwa 2D nad obrazem GPU.
   if (tr && tr.phase === 'hold' && tr.reload && ZoneLoadingLook[tr.kind]) {
     const th = driver.holdElapsed;

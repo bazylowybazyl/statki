@@ -208,6 +208,7 @@ export class SystemStage {
     this.lights = { geo, attrs, n: 0 };
     const vQ = varyingProperty('vec2', 'vPuLq');
     const vC = varyingProperty('vec4', 'vPuLc');
+    const vR = varyingProperty('float', 'vPuLr');
     const mat = new THREE.NodeMaterial();
     mat.name = 'PrzejsciaUklad:swiatla';
     mat.transparent = true;
@@ -222,6 +223,7 @@ export class SystemStage {
       const q = positionGeometry.xy;
       vQ.assign(q);
       vC.assign(vec4(attribute('lC', 'vec4').rgb, a.w));
+      vR.assign(b.z);
       return this._clip(this._quadPos(a.xy, a.z, b.x, b.y, q));
     })();
     mat.fragmentNode = Fn(() => {
@@ -231,7 +233,12 @@ export class SystemStage {
       const across = exp(vQ.y.mul(vQ.y).mul(-5.5));
       const hot = exp(vQ.y.mul(vQ.y).mul(-30.0)).mul(along);
       const k = across.mul(along).mul(step(abs(vQ.y), 1.0));
-      return vec4(vC.rgb.mul(k).add(vec3(hot.mul(0.7))).mul(vC.w), 1.0);
+      // Błysk okrągły (flaga instancji): gauss po promieniu.
+      const r2 = dot(vQ, vQ);
+      const round = exp(r2.mul(-4.5)).mul(float(1.0).sub(smoothstep(0.6, 1.0, r2)));
+      const cap = vC.rgb.mul(k).add(vec3(hot.mul(0.7)));
+      const disc = vC.rgb.mul(round).add(vec3(exp(r2.mul(-18.0)).mul(0.6)));
+      return vec4(mix(cap, disc, vR).mul(vC.w), 1.0);
     })();
     const mesh = new THREE.Mesh(geo, mat);
     mesh.frustumCulled = false;
@@ -272,12 +279,12 @@ export class SystemStage {
     s.n++;
   }
 
-  /** Światło addytywne: środek [px CSS], kąt, pół-długość i pół-szerokość [px], siła (HDR > 1), barwa. */
-  light(x, y, angle, halfL, halfW, intensity, r = 0.6, g = 0.8, b = 1.0) {
+  /** Światło addytywne: środek [px CSS], kąt, pół-długość i pół-szerokość [px], siła (HDR > 1), barwa, okrągłe. */
+  light(x, y, angle, halfL, halfW, intensity, r = 0.6, g = 0.8, b = 1.0, round = false) {
     const L = this.lights;
     if (L.n >= LIGHT_CAP || !(intensity > 0)) return;
     L.attrs.lA.array.set([x, y, angle, intensity], L.n * 4);
-    L.attrs.lB.array.set([halfL, halfW, 0, 0], L.n * 4);
+    L.attrs.lB.array.set([halfL, halfW, round ? 1 : 0, 0], L.n * 4);
     L.attrs.lC.array.set([r, g, b, 0], L.n * 4);
     L.n++;
   }

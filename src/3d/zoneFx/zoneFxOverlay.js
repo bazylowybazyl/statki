@@ -36,7 +36,11 @@ export const ZONE_FX_STREAK_LAYERS = Object.freeze([
   Object.freeze({ w: 104, period: 3100, len: 0.74, speed: 1.75, half: 1.6, gain: 1.15, occ: 0.4, salt: 37 })
 ]);
 /** Barwy: błysk skoku (biel-błękit, HDR), ciemna kurtyna mapy. */
-export const ZONE_FX_COLORS = Object.freeze({ flash: [1.75, 2.0, 2.5], dark: [0.002, 0.003, 0.006] });
+export const ZONE_FX_COLORS = Object.freeze({
+  flash: [1.75, 2.0, 2.5], dark: [0.002, 0.003, 0.006],
+  /** Błysk z barwą celu: brzeg = barwa² × tintGain, wnętrze = barwa × hotTint + hot, szerokość brzegu (jedn. kadru). */
+  tintGain: 1.6, hotTint: 1.3, hot: [1.25, 1.1, 0.95], rim: 0.4
+});
 /** Zerwanie: pasy w poprzek kursu [px CSS] — drobne (komórki) i grube. */
 const SHEAR = Object.freeze({ fine: 74, fineAcross: 420, coarse: 230 });
 /** Poszarpanie czoła: pasy wzdłuż kursu [px CSS] i zasięg (jednostki kadru). */
@@ -162,12 +166,13 @@ export class ZoneFxOverlay {
 
       // ── blask przy statku przed błyskiem: smuga światła wzdłuż kursu ──
       const gl = exp(sqrt(a.mul(a).mul(1.0 / 36.0).add(v.mul(v))).mul(-1.0 / 46.0));
-      add.addAssign(mix(vec3(0.7, 0.85, 1.0), tintHot, U.tone.y).mul(gl).mul(U.tone.z).mul(2.4));
+      add.addAssign(vec3(0.7, 0.85, 1.0).mul(gl).mul(U.tone.z).mul(2.4));
 
-      // ── alarm: winieta w barwie celu (pod progiem bloomu) ──
-      const e = abs(P.div(U.res).sub(0.5)).mul(2.0);
-      const edge = smoothstep(0.55, 1.0, max(e.x, e.y));
-      add.addAssign(U.tint.mul(edge).mul(edge).mul(U.tone.w).mul(0.7));
+      // ── alarm: wąska winieta w barwie celu przy krawędziach kadru (pod progiem bloomu; barwa do kwadratu —
+      //    jasna czerwień z zielenią po ACES wychodzi łososiowa) ──
+      const e = max(abs(P.div(U.res).sub(0.5)).mul(2.0).sub(0.74), vec2(0.0)).div(0.26);
+      const edge = clamp(length(e), 0.0, 1.0);
+      add.addAssign(U.tint.mul(U.tint).mul(edge.mul(edge).mul(edge)).mul(U.tone.w).mul(0.27));
 
       // ── czoło błysku ──
       const q0 = P.sub(U.front.xy);
@@ -182,7 +187,13 @@ export class ZoneFxOverlay {
       const R = U.front.z;
       const lit = step(1e-4, R);
       const cov = max(float(1.0).sub(smoothstep(R.sub(ZONE_FX_FRONT.soft), R, d)).mul(lit), U.frontB.w).toVar();
-      const flashCol = mix(vec3(...ZONE_FX_COLORS.flash), U.tint.mul(2.4).add(0.16), U.tone.y);
+      // Błysk w barwie celu: BRZEG czoła niesie barwę (do kwadratu — czysta, bez bieli: czerwień bandy zamiast
+      // łososiowego różu), WNĘTRZE jest rozżarzone do bieli z odcieniem — pełne zakrycie to zawsze jasny kadr.
+      const inner = smoothstep(0.0, ZONE_FX_COLORS.rim, R.sub(d));
+      const base = vec3(...ZONE_FX_COLORS.flash);
+      const rimCol = mix(base, U.tint.mul(U.tint).mul(ZONE_FX_COLORS.tintGain), U.tone.y);
+      const hotCol = mix(base, U.tint.mul(ZONE_FX_COLORS.hotTint).add(vec3(...ZONE_FX_COLORS.hot)), U.tone.y);
+      const flashCol = mix(rimCol, hotCol, inner);
       const coverCol = mix(flashCol, vec3(...ZONE_FX_COLORS.dark), U.tone.x);
       const rgb = coverCol.mul(cov).add(add.mul(float(1.0).sub(cov)));
       return vec4(max(rgb, vec3(0.0)), cov);

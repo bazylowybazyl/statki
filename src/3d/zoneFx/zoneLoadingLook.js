@@ -33,11 +33,19 @@ function hash01(a, b = 0) {
 const aces = (x) => clamp01((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14));
 const srgb = (x) => Math.round(255 * (x <= 0.0031308 ? x * 12.92 : 1.055 * Math.pow(x, 1 / 2.4) - 0.055));
 
-/** Barwa błysku po poście gry (ACES + sRGB) jako [r, g, b] 0…255 — `flashTint` jak w rekordzie wyglądu. */
+/**
+ * Barwa PEŁNEGO zakrycia błyskiem PO POŚCIE gry jako [r, g, b] 0…255 — `flashTint` jak w rekordzie wyglądu. Wzór
+ * wnętrza czoła z nakładki (`zoneFxOverlay.js`: biel-błękit ↔ barwa × 1,3 + (1,25; 1,1; 0,95)) + przybliżenie postu:
+ * bloom całego kadru (próg luminancji 0,9) mniej więcej potraja jasną barwę, potem ACES gry i sRGB.
+ */
 export function zoneFxFlashRgb(tint = ZONE_FX_TINT, flashTint = 0) {
   const base = [1.75, 2.0, 2.5];
+  const hot = [1.25, 1.1, 0.95];
   const k = clamp01(flashTint);
-  return base.map((b, i) => srgb(aces(b + (num(tint[i], 1) * 2.4 + 0.16 - b) * k)));
+  const c = base.map((b, i) => b + (num(tint[i], 1) * 1.3 + hot[i] - b) * k);
+  const lum = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+  const bloom = 1 + 2 * sm(0.9, 1.0, lum);
+  return c.map((v) => srgb(aces(v * bloom)));
 }
 export function zoneFxFlashCss(tint, flashTint) {
   const [r, g, b] = zoneFxFlashRgb(tint, flashTint);
@@ -46,14 +54,14 @@ export function zoneFxFlashCss(tint, flashTint) {
 
 /** Wygląd na rodzaj przejścia (rejestr `ZoneLoadingLook[kind]` gry). */
 export const ZoneLoadingLook = Object.freeze({
-  arrive: Object.freeze({ broken: false, flashTint: 0.4, streaks: 150, bg: [4, 9, 20], bgHot: [16, 34, 66] }),
-  intercept: Object.freeze({ broken: true, flashTint: 0.85, streaks: 120, bg: [14, 4, 5], bgHot: [58, 14, 12] })
+  arrive: Object.freeze({ broken: false, flashTint: 0.4, streaks: 190, tintMix: 0.45, bg: [4, 9, 20], bgHot: [18, 38, 74] }),
+  intercept: Object.freeze({ broken: true, flashTint: 1, streaks: 170, tintMix: 0.85, bg: [14, 4, 5], bgHot: [70, 16, 12] })
 });
 
 const LAYERS = [
-  { share: 0.5, width: 1, speed: 0.55, len: 0.28, alpha: 0.42 },
-  { share: 0.33, width: 1.7, speed: 1.0, len: 0.42, alpha: 0.62 },
-  { share: 0.17, width: 2.8, speed: 1.75, len: 0.6, alpha: 0.85 }
+  { share: 0.5, width: 1, speed: 0.55, len: 0.3, alpha: 0.55, glow: 0 },
+  { share: 0.33, width: 1.7, speed: 1.0, len: 0.46, alpha: 0.78, glow: 5 },
+  { share: 0.17, width: 2.8, speed: 1.75, len: 0.66, alpha: 1, glow: 9 }
 ];
 
 /**
@@ -121,24 +129,41 @@ export function drawZoneLoading(ctx, w, h, st) {
       let a = (h3 * period - flow * Y.speed * (0.8 + 0.4 * h2)) % period;
       if (a < 0) a += period;
       a -= period / 2;
+      // Barwa smugi: biel-błękit (cieplejsza dla jasnych) z udziałem barwy celu.
       const warm = h2 * h2;
-      const r = Math.round(150 + 105 * warm + (tr - 200) * 0.45);
-      const g = Math.round(190 + 60 * warm + (tg - 200) * 0.45);
-      const b = Math.round(255 - 20 * warm + (tb - 200) * 0.45);
-      const flick = L.broken ? 0.55 + 0.45 * Math.sin(t * (9 + 14 * h1) + h3 * 40) : 1;
-      ctx.strokeStyle = `rgb(${Math.max(0, Math.min(255, r))}, ${Math.max(0, Math.min(255, g))}, ${Math.max(0, Math.min(255, b))})`;
-      ctx.lineWidth = Y.width;
-      ctx.globalAlpha = Y.alpha * (0.35 + 0.65 * h2) * flick;
+      const m = L.tintMix;
+      const r = Math.round((150 + 105 * warm) * (1 - m) + Math.min(255, tr + 60 * warm) * m);
+      const g = Math.round((190 + 60 * warm) * (1 - m) + Math.min(255, tg + 70 * warm) * m);
+      const b = Math.round((255 - 20 * warm) * (1 - m) + Math.min(255, tb + 60 * warm) * m);
+      const flick = L.broken ? 0.6 + 0.4 * Math.sin(t * (9 + 14 * h1) + h3 * 40) : 1;
+      const style = `rgb(${Math.max(0, Math.min(255, r))}, ${Math.max(0, Math.min(255, g))}, ${Math.max(0, Math.min(255, b))})`;
+      const alpha = Y.alpha * (0.4 + 0.6 * h2) * flick;
       const segs = L.broken ? 3 + Math.floor(h1 * 3) : 1;
       for (let s = 0; s < segs; s++) {
         const f0 = s / segs;
-        const f1 = (s + (L.broken ? 0.72 : 1)) / segs;
-        const off = L.broken ? (hash01(idx * 7 + s, seed + 9) - 0.5) * 46 * sm(0, 0.6, t + 0.2) : 0;
+        const f1 = (s + (L.broken ? 0.7 : 1)) / segs;
+        const off = L.broken ? (hash01(idx * 7 + s, seed + 9) - 0.5) * 64 * sm(0, 0.6, t + 0.2) : 0;
         const a0 = a - len / 2 + len * f0;
         const a1 = a - len / 2 + len * f1;
+        const x0 = cx + dx * a0 + px * (v + off);
+        const y0 = cy + dy * a0 + py * (v + off);
+        const x1 = cx + dx * a1 + px * (v + off);
+        const y1 = cy + dy * a1 + py * (v + off);
+        ctx.strokeStyle = style;
+        // poświata (szeroka, słaba) pod jasnymi smugami + rdzeń
+        if (Y.glow > 0 && h2 > 0.45) {
+          ctx.lineWidth = Y.glow;
+          ctx.globalAlpha = alpha * 0.13;
+          ctx.beginPath();
+          ctx.moveTo(x0, y0);
+          ctx.lineTo(x1, y1);
+          ctx.stroke();
+        }
+        ctx.lineWidth = Y.width;
+        ctx.globalAlpha = alpha;
         ctx.beginPath();
-        ctx.moveTo(cx + dx * a0 + px * (v + off), cy + dy * a0 + py * (v + off));
-        ctx.lineTo(cx + dx * a1 + px * (v + off), cy + dy * a1 + py * (v + off));
+        ctx.moveTo(x0, y0);
+        ctx.lineTo(x1, y1);
         ctx.stroke();
       }
     }
@@ -193,13 +218,23 @@ export function drawZoneLoading(ctx, w, h, st) {
     ctx.globalAlpha = 1;
   }
 
-  // Błysk: start ekranu (po błysku końca `out`) i wyjście (przed fazą `in`).
-  const white = Math.max(1 - reveal, exit);
-  if (white > 0.002) {
-    ctx.globalAlpha = white;
-    ctx.fillStyle = zoneFxFlashCss(tint, L.flashTint);
+  // Błysk jako CZOŁO wzdłuż kursu (nie przenikanie przez szarość): na starcie ekranu barwa błysku spływa za rufę
+  // (`reveal`), przed fazą `in` nadchodzi od dziobu (`exit`).
+  const [fr, fg, fb] = zoneFxFlashRgb(tint, L.flashTint);
+  const soft = 0.7;
+  const sweep = (front, behind) => {
+    // `front` — położenie czoła wzdłuż kursu w jednostkach R (−1 rufa … +1 dziób); `behind`: błysk za czołem / przed nim
+    const ax = cx + dx * (front - soft) * R;
+    const ay = cy + dy * (front - soft) * R;
+    const bx = cx + dx * front * R;
+    const by = cy + dy * front * R;
+    const gr = ctx.createLinearGradient(ax, ay, bx, by);
+    gr.addColorStop(0, `rgba(${fr}, ${fg}, ${fb}, ${behind ? 1 : 0})`);
+    gr.addColorStop(1, `rgba(${fr}, ${fg}, ${fb}, ${behind ? 0 : 1})`);
+    ctx.fillStyle = gr;
     ctx.fillRect(0, 0, w, h);
-    ctx.globalAlpha = 1;
-  }
+  };
+  if (reveal < 1) sweep(1 + soft - reveal * (2 + soft), true);
+  if (exit > 0) sweep(1 + soft - exit * (2 + soft), false);
   ctx.restore();
 }

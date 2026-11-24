@@ -111,7 +111,7 @@ const PLANS = {
     ['03-out-smugi', 'Układ: lot — smugi gwiazd, blask przy dziobie rośnie', P('depart', 'out', 0.6)],
     ['04-out-blysk', 'Układ: czoło błysku wylewa się wzdłuż kursu', P('depart', 'out', 0.86)],
     ['05-in-odslona', 'Strefa: biel spływa za rufę ku gwieździe układu, smugi tunelu, zoom z 2000 px/ly', P('depart', 'in', 0.16)],
-    ['06-in-odjazd', 'Strefa: odjazd kamery, blask gwiazdy maleje, fala refrakcji, ogon się rozwija', P('depart', 'in', 0.36)],
+    ['06-in-odjazd', 'Strefa: odjazd kamery, blask gwiazdy maleje, fala refrakcji, ogon się rozwija', P('depart', 'in', 0.3)],
     ['07-in-koniec', 'Strefa: gwiazda schodzi do znaku mapy, zoom dochodzi do 190 px/ly', P('depart', 'in', 0.75)],
     ['08-lot', 'Strefa: po settle — HUD strefy, lot', { plus: 1.2 }]
   ] },

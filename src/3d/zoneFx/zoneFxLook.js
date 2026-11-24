@@ -249,7 +249,7 @@ function lookArrive(o, phase, u) {
 // ── P4. Przechwycenie (strefa → bitwa) ───────────────────────────────────────────────────────────────────────────
 // charge: alarm, kamera dojeżdża do Atlasa i bandy (420 px/ly). out: zerwanie tunelu — smugi wchodzą i łamią się
 // (pasy obrazu przesunięte w poprzek kursu — refrakcja), fala od punktu kontaktu, poszarpany błysk w barwie bandy.
-// in: bitwa — biel zbiega do statku, resztki złamanych smug gasną. settle: sterowanie wraca od razu.
+// in: bitwa — błysk zbiega do statku, resztki złamanych smug gasną. settle: sterowanie wraca od razu.
 function lookIntercept(o, phase, u) {
   if (phase === 'charge') {
     o.alarm = sm(0.0, 0.12, u) * (0.62 + 0.38 * Math.cos(u * Math.PI * 4));
@@ -271,17 +271,17 @@ function lookIntercept(o, phase, u) {
     o.frontR = FULL * x * x;
     o.frontAnchor = 1;
     o.frontJag = sm(0.0, 0.3, x);
-    o.flashTint = 0.85;
+    o.flashTint = 1;
   } else if (phase === 'hold') {
     o.hudFrom = 0;
     o.frontR = FULL;
-    o.flashTint = 0.85;
+    o.flashTint = 1;
   } else if (phase === 'in') {
     o.hudFrom = 0;
     const x = sm(0.0, 0.3, u);
     o.frontR = FULL * (1 - x) * Math.sqrt(1 - x);
     o.frontJag = 1 - x;
-    o.flashTint = 0.85;
+    o.flashTint = 1;
     const k = 1 - sm(0.05, 0.55, u);
     o.streak = 0.8 * k;
     o.streakLen = 0.6;
@@ -345,9 +345,9 @@ function lookMapOpen(o, phase, u) {
     o.cicScale = 0.03;
     o.hudFrom = 0;
   } else if (phase === 'in') {
-    o.flat = 1 - sm(0.0, 0.6, u);
-    o.zoomMul = Math.pow(Z_MAP, Math.pow(1 - u, 2.5));
-    o.star = 1 - sm(0.25, 1.0, u);
+    o.flat = 1 - sm(0.0, 0.4, u);
+    o.zoomMul = Math.pow(Z_MAP, 1 - sm(0, 1, u));
+    o.star = 1 - sm(0.3, 1.0, u);
     o.hudFrom = 0;
     o.hudTo = sm(0.5, 1.0, u);
     o.cicScale = 0.03;
@@ -361,10 +361,10 @@ function lookMapOpen(o, phase, u) {
 function lookMapClose(o, phase, u) {
   o.tone = 1;
   if (phase === 'out') {
-    o.zoomMul = Math.pow(Z_MAP, u * u);
-    o.focus = sm(0.0, 0.7, u);
-    o.star = sm(0.2, 1.0, u);
-    o.flat = sm(0.45, 1.0, u);
+    o.zoomMul = Math.pow(Z_MAP, sm(0, 1, u));
+    o.focus = sm(0.0, 0.6, u);
+    o.star = sm(0.1, 0.8, u);
+    o.flat = sm(0.6, 1.0, u);
     o.hudFrom = 1 - sm(0.0, 0.5, u);
     o.cicScale = 0.03;
   } else if (phase === 'hold') {
