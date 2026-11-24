@@ -16,8 +16,13 @@
 // Kroki gry tylko przez `__harness.step()` (zegar harnessu). Strażnik ciszy: start, gdy żaden inny harness
 // (`node scripts/….mjs`, Chrome z portem debugowania) nie działa przez `--cisza` s (domyślnie 20; 0 — bez czekania).
 //
+// GRA UŻYTKOWNIKA (decyzja 2026-11-24): mecz LoL (`League of Legends.exe`) albo `rs2client.exe` — przebieg nie rusza,
+// a w trakcie (sprawdzenie co 15 s) jest przerywany (kod 4); sam klient LoL nie blokuje. Domyślnie limit klatek gry 60
+// (`?limitKlatek=60`, `--limit 0` — bez) i Chrome z taktem monitora (`HULLFALL_HARNESS_TAKT=1`); zegar harnessu
+// (`__harness.step`) omija limit.
+//
 //   node scripts/webgpu/podroz-gra.mjs [--tryby worker,off] [--tag nazwa] [--out .tmp/podroz] [--port 5491]
-//        [--cel alfa-centauri] [--cisza 20]
+//        [--cel alfa-centauri] [--cisza 20] [--limit 60]
 import { writeFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { execFile } from 'node:child_process';
@@ -32,6 +37,17 @@ mkdirSync(out, { recursive: true });
 const INJECT = readFileSync(join(repo, 'scripts/webgpu/harness-strona.js'), 'utf8');
 const IGNORE = /favicon|powerPreference|\[vite\]|DevTools|Unable to decode audio|AudioSys/;
 const CISZA = Number(args.cisza ?? 20);
+const LIMIT = Number(args.limit ?? 60);
+if (process.env.HULLFALL_HARNESS_TAKT === undefined) process.env.HULLFALL_HARNESS_TAKT = '1';
+
+// ── mecz użytkownika (League of Legends.exe, rs2client.exe) — przebieg nie rusza albo przerywa się ─────────────
+function meczTrwa() {
+  return new Promise((ok) => execFile('tasklist', [], { windowsHide: true, timeout: 20000, maxBuffer: 16 << 20 }, (err, stdout) => {
+    ok(/League of Legends\.exe|rs2client\.exe/i.test(String(stdout || '')));
+  }));
+}
+let meczPrzerwal = false;
+let biezacaStrona = null;
 
 // ── strażnik ciszy (wzór scripts/webgpu/limit-klatek-gra.mjs) ─────────────────────────────────────────────────
 function obceProcesy() {
@@ -107,15 +123,25 @@ const RUNNING = "document.getElementById('loading')?.classList.contains('hidden'
 
 const report = { args, cel: TARGET, tryby: [], cisza: null };
 let failed = false;
+if (await meczTrwa()) { console.error('trwa mecz użytkownika (League of Legends.exe / rs2client.exe) — koniec bez przebiegu'); process.exit(4); }
+const straznikMeczu = setInterval(async () => {
+  if (meczPrzerwal || !(await meczTrwa())) return;
+  meczPrzerwal = true;
+  console.error('ruszył mecz użytkownika — przerywam przebieg');
+  try { await biezacaStrona?.chrome.close(); } catch { /* już zamknięta */ }
+}, 15000);
+straznikMeczu.unref?.();
 report.cisza = await czekajNaCisze();
 console.log('cisza:', JSON.stringify(report.cisza));
 if (report.cisza.zajete) { console.error('maszyna zajęta przez inne harnessy — koniec bez przebiegu'); process.exit(3); }
 
 for (const [mi, mode] of modes.entries()) {
-  const query = mode === 'off' ? '&renderWorker=0' : '&renderWorker=1';
+  if (meczPrzerwal) break;
+  const query = (mode === 'off' ? '&renderWorker=0' : '&renderWorker=1') + (LIMIT > 0 ? `&limitKlatek=${LIMIT}` : '');
   const r = { tryb: mode, kroki: [], zrzuty: [], bledy: [] };
   const t0 = Date.now();
   const page = await openPage(Number(args.port || 5491) + mi);
+  biezacaStrona = page;
   const { cdp, logs, workerLogs } = page;
   const ev = (e, t = 600000) => evaluate(cdp, e, t);
   const shot = async (name) => {
@@ -313,9 +339,11 @@ for (const [mi, mode] of modes.entries()) {
     for (const l of r.bledy.slice(0, 8)) console.log('   !', l.slice(0, 300));
     for (const l of (r.syncWorker || []).slice(0, 6)) console.log('   sync:', l.slice(0, 200));
     writeFileSync(join(out, 'wynik.json'), JSON.stringify(report, null, 1));
-    await page.chrome.close();
+    try { await page.chrome.close(); } catch { /* zamknięta przez strażnika meczu */ }
     await page.server.close();
   }
 }
+clearInterval(straznikMeczu);
+if (meczPrzerwal) { report.przerwane = 'mecz użytkownika'; writeFileSync(join(out, 'wynik.json'), JSON.stringify(report, null, 1)); console.error('PRZERWANE — mecz użytkownika'); process.exit(4); }
 console.log(`${failed ? 'SĄ PROBLEMY' : 'OK'} — ${join(out, 'wynik.json')}`);
 process.exit(failed ? 1 : 0);
