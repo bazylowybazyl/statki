@@ -2,36 +2,44 @@
 //
 // Efekty przejść strefy międzygwiezdnej — OŚ CZASU (moduł czysty: bez three, DOM, `window` i losowości).
 //
-// Efekt jest FUNKCJĄ stanu przejścia gry (docs/PLAN-mapa-gwiezdna.md § „Haki przejść (API)”):
+// Efekt jest FUNKCJĄ stanu przejścia gry (docs/PLAN-mapa-gwiezdna.md § „Haki przejść (API)”) — pola PŁASKIE:
 //
-//   transition = { kind, phase, u, t, seed, params }
-//   kind:  'depart' | 'arrive' | 'intercept' | 'disengage' | 'mapOpen' | 'mapClose'
-//   phase: 'charge' → 'out' → 'hold' → 'in' → 'settle'      (u = 0…1 w fazie, t = sekundy od startu)
+//   transition = { kind, phase, u, t, seed, cover, dirX, dirY, tintR, tintG, tintB, reload, p6, p7 }
+//   kind:  'depart' | 'arrive' | 'intercept' | 'disengage' | 'mapOpen' | 'mapClose'   (albo indeks `ZONE_FX_KINDS`)
+//   phase: 'charge' → 'out' → 'hold' → 'in' → 'settle'    (albo indeks `ZONE_FX_PHASES`; u = 0…1 w fazie, t = s od startu)
+//   p6, p7: liczby efektu — p6 = indeks układu-kotwicy w sektorze (gwiazda wylotu / celu / mapy; −1 — brak),
+//           p7 = indeks floty-kotwicy (banda w przechwyceniu; −1 — brak). Miejsce kotwicy na ekranie podaje widok.
 //
-// `zoneFxLook(transition, out)` wypełnia rekord WYGLĄDU (same liczby — bez alokacji): zakrycie `cover`
-// (gra przełącza scenę tylko w `hold` przy `cover = 1`), czoło błysku, smugi tunelu, blask gwiazdy,
-// fala refrakcji, zerwanie, alarm, mnożnik zoomu i udział celu w kadrze kamery, krycie HUD-ów i mapy
-// układu. Rekord czyta nakładka GPU (`zoneFxOverlay.js`), ekran ładowania (`zoneLoadingLook.js`),
-// kamera strefy i HUD — ten sam stan daje ten sam obraz na stronie i w workerze renderu.
+// ZAKRYCIE LICZY GRA: wpis rejestru niesie czystą funkcję `cover(phase, u)` → 0…1 (`ZONE_FX_TIMING[kind].cover`,
+// to samo co `zoneFxCoverAt`), automat gry wpisuje wynik do `transition.cover`, a obraz rysuje zgodnie z tą liczbą:
+// `cover = 1` = kadr zakryty w całości (wtedy gra przełącza scenę).
 //
-// CZASY FAZ (`ZONE_FX_TIMING`) to wpisy rejestru gry: `ZoneTransitionFx.register(kind, { durations, minHold })`
-// — `registerZoneFx(rejestr)` wpisuje wszystkie.
+// `zoneFxLook(transition, out)` wypełnia rekord WYGLĄDU (same liczby — bez alokacji): czoło błysku, smugi tunelu,
+// blask gwiazdy, fala refrakcji, zerwanie, alarm, mnożnik zoomu i udział celu w kadrze kamery, krycie HUD-ów i mapy
+// układu. Rekord czyta nakładka GPU (`zoneFxOverlay.js`), kamera strefy i HUD — ten sam stan daje ten sam obraz na
+// stronie i w workerze renderu.
+//
+// Wpisy rejestru gry: `ZoneTransitionFx.register(kind, { durations, minHold, cover })` — `registerZoneFx(rejestr)`.
 
 /** Zoom strefy [px CSS na ly]: lot, „z bardzo bliska” (wylot / przylot), kontakt z bandą, mapa przy gwieździe. */
 export const ZONE_FX_ZOOM = Object.freeze({ flight: 190, close: 2000, contact: 420, map: 420, leave: 1100 });
 
-/** Czasy faz [s] i najkrótsze `hold` — wartości strojone w demie `dema/przejscia-strefy.html`. */
-export const ZONE_FX_TIMING = Object.freeze({
-  depart: Object.freeze({ durations: Object.freeze({ charge: 2.5, out: 2.0, in: 2.0, settle: 0.5 }), minHold: 0.1 }),
-  arrive: Object.freeze({ durations: Object.freeze({ charge: 1.0, out: 1.5, in: 2.5, settle: 0.5 }), minHold: 0.1 }),
-  intercept: Object.freeze({ durations: Object.freeze({ charge: 1.2, out: 1.3, in: 2.5, settle: 5.0 }), minHold: 0.1 }),
-  disengage: Object.freeze({ durations: Object.freeze({ charge: 2.5, out: 1.5, in: 1.5, settle: 0.5 }), minHold: 0.1 }),
-  mapOpen: Object.freeze({ durations: Object.freeze({ charge: 0, out: 0.3, in: 0.4, settle: 0 }), minHold: 0.05 }),
-  mapClose: Object.freeze({ durations: Object.freeze({ charge: 0, out: 0.4, in: 0.3, settle: 0 }), minHold: 0.05 })
-});
-
-export const ZONE_FX_KINDS = Object.freeze(Object.keys(ZONE_FX_TIMING));
+/** Rodzaje i fazy — kolejność = indeksy w stanie renderu (blok migawki strefy). */
+export const ZONE_FX_KINDS = Object.freeze(['depart', 'arrive', 'intercept', 'disengage', 'mapOpen', 'mapClose']);
 export const ZONE_FX_PHASES = Object.freeze(['charge', 'out', 'hold', 'in', 'settle']);
+
+/** Wpis rejestru: czasy faz [s], najkrótsze `hold`, funkcja zakrycia `cover(phase, u)` — strojone w demie. */
+const entry = (kind, durations, minHold) => Object.freeze({
+  durations: Object.freeze(durations), minHold, cover: (phase, u) => zoneFxCoverAt(kind, phase, u)
+});
+export const ZONE_FX_TIMING = Object.freeze({
+  depart: entry('depart', { charge: 2.5, out: 2.0, in: 2.0, settle: 0.5 }, 0.1),
+  arrive: entry('arrive', { charge: 1.0, out: 1.5, in: 2.5, settle: 0.5 }, 0.1),
+  intercept: entry('intercept', { charge: 1.2, out: 1.3, in: 2.5, settle: 5.0 }, 0.1),
+  disengage: entry('disengage', { charge: 2.5, out: 1.5, in: 1.5, settle: 0.5 }, 0.1),
+  mapOpen: entry('mapOpen', { charge: 0, out: 0.3, in: 0.4, settle: 0 }, 0.05),
+  mapClose: entry('mapClose', { charge: 0, out: 0.4, in: 0.3, settle: 0 }, 0.05)
+});
 
 /** Czoło błysku: miękkość brzegu (w jednostkach „kadr = 1”) i promień pełnego zakrycia. */
 export const ZONE_FX_FRONT = Object.freeze({ soft: 0.4, full: 1.42 });
@@ -40,7 +48,7 @@ export const ZONE_FX_STREAK_SPEED = 1500;
 /** Barwa domyślna (biel-błękit skoku gracza), gdy `params.tint` nie ma. */
 export const ZONE_FX_TINT = Object.freeze([0.62, 0.8, 1.0]);
 
-/** Wpisy rejestru przejść gry (`ZoneTransitionFx.register`). */
+/** Wpisy rejestru przejść gry (`ZoneTransitionFx.register(kind, { durations, minHold, cover })`). */
 export function registerZoneFx(registry) {
   for (const kind of ZONE_FX_KINDS) registry.register(kind, ZONE_FX_TIMING[kind]);
 }
@@ -58,7 +66,7 @@ export function newZoneFxLook() {
   return {
     /** 1 — trwa przejście (nakładka rysuje). */
     active: 0,
-    /** ZAKRYCIE kadru 0…1 (najsłabiej zakryty piksel) — gra przełącza scenę przy 1. */
+    /** ZAKRYCIE kadru 0…1 (najsłabiej zakryty piksel): liczba z gry (`transition.cover`), a bez niej — ta sama funkcja. */
     cover: 0,
     /** Czoło błysku: promień (0 — brak, `ZONE_FX_FRONT.full` — cały kadr), kotwica (0 — statek, 1 — cel: gwiazda albo
      *  punkt kontaktu), wydłużenie wzdłuż kursu, poszarpanie brzegu (zerwanie tunelu). */
@@ -388,31 +396,55 @@ const LOOKS = {
   mapClose: lookMapClose
 };
 
+const kindName = (k) => (typeof k === 'number' ? ZONE_FX_KINDS[k] : k);
+const phaseName = (p) => (typeof p === 'number' ? ZONE_FX_PHASES[p] : p);
+
+/**
+ * ZAKRYCIE jako czysta funkcja (rodzaj, faza, u) → 0…1 — wpis rejestru gry (`cover(phase, u)`), liczona przez automat
+ * przejść na wątku gry. 1 = kadr zakryty w całości.
+ */
+const COVER_SCRATCH = newZoneFxLook();
+export function zoneFxCoverAt(kind, phase, u) {
+  const fn = LOOKS[kindName(kind)];
+  if (!fn) return 0;
+  const o = resetLook(COVER_SCRATCH);
+  fn(o, phaseName(phase), clamp01(Number(u) || 0));
+  return coverOf(o);
+}
+
 /**
  * Wygląd przejścia z jego stanu. `transition` = null albo nieznany rodzaj → rekord spoczynkowy (`active` 0).
- * @param {{ kind: string, phase: string, u: number, t: number, seed?: number, params?: object } | null} transition
+ * Zakrycie: `transition.cover` z gry, gdy jest; przy `cover` ≥ 1 kadr jest zakryty w całości bez względu na `u`
+ * (gra przełącza wtedy scenę).
+ * @param {{ kind: string | number, phase: string | number, u: number, t: number, seed?: number, cover?: number,
+ *   tintR?: number, tintG?: number, tintB?: number } | null} transition
  * @param {ReturnType<typeof newZoneFxLook>} out
  */
 export function zoneFxLook(transition, out) {
   const o = resetLook(out);
-  const fn = transition ? LOOKS[transition.kind] : null;
+  const fn = transition ? LOOKS[kindName(transition.kind)] : null;
   if (!fn) return o;
   o.active = 1;
   const u = clamp01(Number(transition.u) || 0);
-  fn(o, transition.phase, u);
+  fn(o, phaseName(transition.phase), u);
   o.streakPhase = (Number(transition.t) || 0) * ZONE_FX_STREAK_SPEED;
-  const tint = transition.params && transition.params.tint;
-  if (tint) {
-    o.tintR = clamp01(tint[0]);
-    o.tintG = clamp01(tint[1]);
-    o.tintB = clamp01(tint[2]);
+  if (Number.isFinite(transition.tintR) && Number.isFinite(transition.tintG) && Number.isFinite(transition.tintB)) {
+    o.tintR = clamp01(transition.tintR);
+    o.tintG = clamp01(transition.tintG);
+    o.tintB = clamp01(transition.tintB);
   }
   o.cover = coverOf(o);
+  if (Number.isFinite(transition.cover)) {
+    o.cover = clamp01(transition.cover);
+    if (o.cover >= 1) {
+      if (o.tone >= 0.5) o.flat = 1;
+      else o.frontR = FULL;
+    }
+  }
   return o;
 }
 
 /** Zakrycie kadru dla stanu przejścia (bez rekordu wołającego). */
-const SCRATCH = newZoneFxLook();
 export function zoneFxCover(transition) {
-  return zoneFxLook(transition, SCRATCH).cover;
+  return transition ? zoneFxCoverAt(transition.kind, transition.phase, transition.u) : 0;
 }

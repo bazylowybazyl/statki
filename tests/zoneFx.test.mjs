@@ -12,7 +12,7 @@ globalThis.window = globalThis.window || {};
 const THREE = await import('three/webgpu');
 const {
   ZONE_FX_TIMING, ZONE_FX_KINDS, ZONE_FX_PHASES, ZONE_FX_FRONT, ZONE_FX_ZOOM, newZoneFxLook, zoneFxLook, zoneFxCover,
-  zoneFxFrontCover, registerZoneFx
+  zoneFxFrontCover, zoneFxCoverAt, registerZoneFx
 } = await import('../src/3d/zoneFx/zoneFxLook.js');
 const { ZoneFxOverlay, frontReach } = await import('../src/3d/zoneFx/zoneFxOverlay.js');
 const { drawZoneLoading, ZoneLoadingLook } = await import('../src/3d/zoneFx/zoneLoadingLook.js');
@@ -20,7 +20,7 @@ delete globalThis.window;
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const code = (p) => read(p).replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/\/\/[^\n]*/g, ' ');
-const tr = (kind, phase, u, t = 1) => ({ kind, phase, u, t, seed: 7, params: {} });
+const tr = (kind, phase, u, t = 1) => ({ kind, phase, u, t, seed: 7 });
 const look = (kind, phase, u, t) => zoneFxLook(tr(kind, phase, u, t), newZoneFxLook());
 
 test('czasy faz: każdy rodzaj ma cztery czasy i minHold; rejestr dostaje wszystkie wpisy', () => {
@@ -32,6 +32,14 @@ test('czasy faz: każdy rodzaj ma cztery czasy i minHold; rejestr dostaje wszyst
     assert.deepEqual(Object.keys(entry.durations), ['charge', 'out', 'in', 'settle'], kind);
     for (const v of Object.values(entry.durations)) assert.ok(Number.isFinite(v) && v >= 0, kind);
     assert.ok(entry.minHold > 0, kind);
+    // zakrycie liczy GRA: czysta funkcja cover(phase, u) we wpisie — 1 w hold, 0 na początku i końcu
+    assert.equal(typeof entry.cover, 'function', kind);
+    assert.equal(entry.cover('hold', 0.3), 1, kind);
+    assert.equal(entry.cover('out', 1), 1, kind);
+    assert.equal(entry.cover('in', 0), 1, kind);
+    assert.equal(entry.cover('out', 0), 0, kind);
+    assert.equal(entry.cover('settle', 1), 0, kind);
+    assert.equal(entry.cover('in', 0.37), zoneFxCoverAt(kind, 'in', 0.37));
   }
   // mapa układu ↔ mapa gwiezdna: razem ~0,7 s
   for (const k of ['mapOpen', 'mapClose']) {
@@ -126,8 +134,8 @@ test('wygląd: błysk tylko jako czoło z HDR (ton 0), mapa — ciemna kurtyna; 
       assert.equal(o.alarm, 0, `${kind}/${phase}`);
     }
   }
-  // barwa z params.tint, faza smug z czasu przejścia
-  const o = zoneFxLook({ kind: 'arrive', phase: 'out', u: 0.5, t: 2, params: { tint: [1, 0.5, 0.25] } }, newZoneFxLook());
+  // barwa z pól płaskich stanu, faza smug z czasu przejścia
+  const o = zoneFxLook({ kind: 'arrive', phase: 'out', u: 0.5, t: 2, tintR: 1, tintG: 0.5, tintB: 0.25 }, newZoneFxLook());
   assert.deepEqual([o.tintR, o.tintG, o.tintB], [1, 0.5, 0.25]);
   assert.ok(o.streakPhase > 0 && look('arrive', 'out', 0.5, 4).streakPhase === 2 * o.streakPhase);
   // HUD: stary gaśnie przed błyskiem, nowy wchodzi dopiero w settle
@@ -157,6 +165,24 @@ test('czoło błysku: zakrycie piksela i zasięg kadru (kotwica w kadrze i poza 
   assert.ok(Math.abs(c.max - Math.hypot(1900, 1300)) < 1e-9);
   const d = frontReach(800, -200, 1, 0, 1, 1600, 900);
   assert.ok(Math.abs(d.min - 200) < 1e-9);
+});
+
+test('stan renderu: rodzaj i faza jako indeksy tabel; obraz rysuje zgodnie z cover z gry (1 = pełne zakrycie)', () => {
+  const a = zoneFxLook({ kind: 'intercept', phase: 'out', u: 0.6, t: 1.5 }, newZoneFxLook());
+  const b = zoneFxLook({ kind: ZONE_FX_KINDS.indexOf('intercept'), phase: ZONE_FX_PHASES.indexOf('out'), u: 0.6, t: 1.5 }, newZoneFxLook());
+  assert.deepEqual(b, a);
+  assert.equal(zoneFxCoverAt(2, 2, 0.5), 1);
+  // gra mówi cover = 1 (np. hold trwa, a u z migawki jest jeszcze stare) → kadr zakryty w całości
+  const c = zoneFxLook({ kind: 'depart', phase: 'out', u: 0.9, t: 4, cover: 1 }, newZoneFxLook());
+  assert.equal(c.cover, 1);
+  assert.equal(zoneFxFrontCover(c.frontR, 1), 1, 'czoło obejmuje najdalszy piksel');
+  const m = zoneFxLook({ kind: 'mapOpen', phase: 'out', u: 0.5, t: 0.1, cover: 1 }, newZoneFxLook());
+  assert.equal(m.flat, 1);
+  // liczba z gry jest przepisywana do rekordu; bez niej — ta sama funkcja
+  assert.equal(zoneFxLook({ kind: 'depart', phase: 'in', u: 0.2, t: 5, cover: 0.42 }, newZoneFxLook()).cover, 0.42);
+  for (const kind of ZONE_FX_KINDS) for (const phase of ZONE_FX_PHASES) for (const u of [0, 0.25, 0.5, 0.75, 1]) {
+    assert.equal(look(kind, phase, u).cover, zoneFxCoverAt(kind, phase, u), `${kind}/${phase}/${u}`);
+  }
 });
 
 // ── WGSL bez GPU ──────────────────────────────────────────────────────────────────────────────────────────────────
@@ -263,8 +289,8 @@ test('sterownik dema: fazy po kolei, fazy o czasie 0 pominięte, praca tylko w h
   let holds = 0;
   let coverAtHold = -1;
   let done = 0;
-  d.start('depart', { seed: 3, params: { a: 1 }, onHold: (st) => { holds++; coverAtHold = zoneFxCover(st); }, onDone: () => { done++; } });
-  assert.deepEqual(Object.keys(d.state), ['kind', 'phase', 'u', 't', 'seed', 'params']);
+  d.start('depart', { seed: 3, fields: { p6: 4 }, onHold: (st) => { holds++; coverAtHold = st.cover; }, onDone: () => { done++; } });
+  assert.deepEqual(Object.keys(d.state), ['kind', 'phase', 'u', 't', 'seed', 'cover', 'dirX', 'dirY', 'tintR', 'tintG', 'tintB', 'reload', 'p6', 'p7']);
   let prevT = 0;
   let coverMinInHold = 1;
   for (let i = 0; i < 2000 && d.active; i++) {
@@ -272,7 +298,8 @@ test('sterownik dema: fazy po kolei, fazy o czasie 0 pominięte, praca tylko w h
     if (!d.state) break;
     assert.ok(d.state.t >= prevT && d.state.u >= 0 && d.state.u <= 1);
     prevT = d.state.t;
-    if (d.state.phase === 'hold') coverMinInHold = Math.min(coverMinInHold, zoneFxCover(d.state));
+    assert.equal(d.state.cover, zoneFxCover(d.state), 'sterownik wpisuje zakrycie z funkcji efektu');
+    if (d.state.phase === 'hold') coverMinInHold = Math.min(coverMinInHold, d.state.cover);
   }
   assert.deepEqual(phases, ['depart:charge', 'depart:out', 'depart:hold', 'depart:in', 'depart:settle']);
   assert.equal(holds, 1);

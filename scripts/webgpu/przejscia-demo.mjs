@@ -7,15 +7,17 @@
 //        [--tylko p1,p2,p3,p4,p5,warianty] [--cisza 20] [--ciszaMaks 900] [--mimoGry 1]
 //
 // AGENT: rysunek tylko przez `__przejscia.draw()` — pass sceny three renderuje się RAZ na klatkę rAF (reguła
-// `mapa-gwiezdna`, „Obraz dema”); symulacja idzie krokami bez rysunku. Strażniki: gra użytkownika (League of Legends,
-// RuneScape) — koniec bez przebiegu; inny harness na maszynie — czekanie na ciszę.
+// `mapa-gwiezdna`, „Obraz dema”); symulacja idzie krokami bez rysunku (strona w ?test=1 nie kręci własnej pętli).
+// Strażniki: MECZ użytkownika (`League of Legends.exe`) albo RuneScape — koniec bez przebiegu, także w trakcie
+// (sprawdzane co ~15 s); sam klient LoL — przebieg w takcie monitora (HULLFALL_HARNESS_TAKT=1), najwyżej
+// 1920 × 1080; inny harness na maszynie — czekanie na ciszę.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { execFile } from 'node:child_process';
 import { join, resolve } from 'node:path';
 import { parseArgs, startVite, startChrome, attachLogs, waitFor, evaluate, screenshotPng, sleep, repo } from './wspolne.mjs';
 
 const args = parseArgs();
-const [W, H] = (args.rozmiar || '1600x900').split('x').map(Number);
+const [W, H] = (args.rozmiar || '1600x900').split('x').map(Number).map((v, i) => Math.min(v, i ? 1080 : 1920));
 const tag = String(args.tag || 'demo');
 const out = resolve(repo, args.out || `.tmp/przejscia/${tag}`);
 const seed = Number(args.seed || 1);
@@ -28,9 +30,18 @@ mkdirSync(out, { recursive: true });
 function ps(cmd) {
   return new Promise((ok) => execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', cmd], { maxBuffer: 64 << 20, windowsHide: true, timeout: 30000 }, (err, stdout) => ok(String(stdout || ''))));
 }
+/** Procesy gry użytkownika: `mecz` (LoL w meczu, RuneScape) — harness nie rusza; `klient` — tylko z taktem. */
 async function graUzytkownika() {
   const o = await ps(`Get-Process -Name 'League of Legends','LeagueClient','rs2client' -ErrorAction SilentlyContinue | ForEach-Object { $_.ProcessName }`);
-  return o.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+  const names = o.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+  return { mecz: names.filter((n) => /League of Legends|rs2client/i.test(n)), klient: names.some((n) => /LeagueClient/i.test(n)) };
+}
+let ostatniaKontrola = Date.now();
+async function przerwijGdyMecz() {
+  if (Date.now() - ostatniaKontrola < 15000) return;
+  ostatniaKontrola = Date.now();
+  const g = await graUzytkownika();
+  if (g.mecz.length && args.mimoGry !== '1') throw new Error(`MECZ: użytkownik zaczął grać (${g.mecz.join(', ')}) — przebieg przerwany`);
 }
 async function obceProcesy() {
   const stdout = await ps(`Get-CimInstance Win32_Process -Filter "Name='node.exe' OR Name='chrome.exe' OR Name='electron.exe'" | ForEach-Object { "$($_.ProcessId)|$($_.ParentProcessId)|$($_.Name)|$($_.CommandLine)" }`);
@@ -66,10 +77,12 @@ async function czekajNaCisze() {
 }
 
 const gra = await graUzytkownika();
-if (gra.length && args.mimoGry !== '1') {
-  console.error(`użytkownik gra (${gra.join(', ')}) — harness nie rusza`);
+if (gra.mecz.length && args.mimoGry !== '1') {
+  console.error(`użytkownik gra (${gra.mecz.join(', ')}) — harness nie rusza`);
   process.exit(3);
 }
+// Otwarty klient gry (bez meczu): Chrome w takcie monitora, bez wyłączania limitu klatek.
+if (gra.klient) process.env.HULLFALL_HARNESS_TAKT = '1';
 const cisza = await czekajNaCisze();
 console.log('cisza:', JSON.stringify(cisza));
 if (cisza.zajete) { console.error('maszyna zajęta przez inne harnessy — koniec bez przebiegu'); process.exit(3); }
@@ -146,11 +159,12 @@ const chrome = await startChrome({ width: W, height: H });
 const logs = await attachLogs(chrome);
 const { cdp } = chrome;
 const ev = (e, t = 240000) => evaluate(cdp, e, t);
-const report = { tag, rozmiar: `${W}x${H}`, seed, cisza, klatki: {} };
+const report = { tag, rozmiar: `${W}x${H}`, seed, cisza, takt: process.env.HULLFALL_HARNESS_TAKT === '1', klatki: {} };
 
 async function runPlan(id, plan, reload) {
   await ev(`window.__przejscia.play(${plan.index}, ${reload})`);
   for (const [name, opis, step] of plan.frames) {
+    await przerwijGdyMecz();
     let ok;
     if (step.plus !== undefined) {
       // „plus” po przejściu: najpierw do końca bieżącego przejścia, potem jeszcze `plus` sekund.
@@ -190,4 +204,4 @@ try {
 writeFileSync(join(out, 'raport.json'), JSON.stringify(report, null, 2) + '\n');
 console.log('klatki:', Object.keys(report.klatki).length, '→', out);
 console.log('błędy strony:', (report.bledy || []).length, (report.bledy || []).slice(0, 6).join(' | '));
-process.exit(report.blad || (report.bledy || []).length ? 1 : 0);
+process.exit(/^Error: MECZ/.test(report.blad || '') ? 3 : report.blad || (report.bledy || []).length ? 1 : 0);

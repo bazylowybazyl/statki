@@ -4,8 +4,9 @@
 // Co jest czym:
 //   • EFEKTY — moduły do gry: src/3d/zoneFx/ (`zoneFxLook` — oś czasu z stanu przejścia, `ZoneFxOverlay` — nakładka
 //     TSL i refrakcja, `drawZoneLoading` — ekran ładowania). Demo tylko podaje im stan przejścia i widok.
-//   • STEROWNIK — ./przejscia-strefy-sterownik.js: stan { kind, phase, u, t, seed, params } jak automat gry;
-//     scena przełącza się TYLKO w `hold` (hak `onHold`), gdy `cover` = 1.
+//   • STEROWNIK — ./przejscia-strefy-sterownik.js: stan płaski { kind, phase, u, t, seed, cover, dirX, dirY, tintR,
+//     tintG, tintB, reload, p6, p7 } jak automat gry; `cover` liczy sterownik funkcją efektu z rejestru, scena
+//     przełącza się TYLKO w `hold` (hak `onHold`), gdy `cover` = 1. Napisy (nazwa celu…) trzyma strona (`D.texts`).
 //   • STREFA — moduły dema mapy gwiezdnej (obraz, floty) + moduł danych sektora; kamera lotu jak w demie mapy,
 //     × `look.zoomMul`, z udziałem celu `look.focus`.
 //   • UKŁAD / BITWA — scena zastępcza (./przejscia-strefy-uklad.js) i jej ruch (`stageFrame`): udaje skok gracza gry.
@@ -148,6 +149,8 @@ const D = {
   /** Miejsce bitwy w strefie (powrót P5), kierunek smug ekranu ładowania (kurs z końca `out`), zapamiętana banda. */
   battleAt: null,
   loadDir: { x: 0, y: -1 },
+  /** Napisy przejścia (nazwa celu, klasa gwiazdy, właściciel, banda) — po stronie strony, nie w stanie renderu. */
+  texts: {},
   bandSaved: null
 };
 /** Scena zastępcza: stan „gry” (kurs, obrót kadru, kamera w polu gwiazd, wrogowie). */
@@ -275,7 +278,7 @@ function zoneAnchor() {
     anchor.y = (ship.y + D.chase.py) / 2;
     anchor.star = -1;
   } else {
-    const i = tr && tr.params.system != null ? tr.params.system : D.sys;
+    const i = tr && tr.p6 >= 0 ? tr.p6 : D.sys;
     anchor.x = S0[i].x;
     anchor.y = S0[i].y;
     anchor.star = i;
@@ -446,10 +449,15 @@ function stageFrame(dt, look) {
 // ── przejścia: start i praca w `hold` ─────────────────────────────────────────────────────────────
 const newSeed = () => Math.floor(fxRandom.next() * 4294967296) >>> 0;
 
+/** Liczby stanu przejścia: kurs na ekranie, barwa, przeładowanie, p6 = układ-kotwica, p7 = flota-kotwica. */
+const fields = (tint, dir, o = {}) => ({
+  dirX: Math.cos(dir), dirY: Math.sin(dir), tintR: tint[0], tintG: tint[1], tintB: tint[2], reload: o.reload ? 1 : 0, p6: o.system ?? -1, p7: o.fleet ?? -1
+});
+
 function startDepart() {
   const tint = linTint(S0[D.sys].star);
   driver.start('depart', {
-    seed: newSeed(), params: { tint, system: D.sys, dirX: Math.cos(exit0.heading), dirY: Math.sin(exit0.heading), targetName: 'strefa' },
+    seed: newSeed(), fields: fields(tint, exit0.heading, { system: D.sys }),
     onHold: () => {
       // Układ zamrożony, scena → strefa, statek w punkcie wyjścia, kurs na zewnątrz, prędkość przelotowa.
       D.mode = 'zone';
@@ -466,13 +474,11 @@ function startArrive() {
   const tint = linTint(sys.star);
   const course = Math.atan2(sys.y - ship.y, sys.x - ship.x);
   D.steer = course;
+  D.texts = { targetName: sys.name, starClass: STAR_CLASSES[sys.star].label, owner: FACTIONS[sys.faction]?.name || 'bez właściciela' };
   driver.start('arrive', {
     seed: newSeed(),
     holdTime: D.reload ? 4.4 : 0,
-    params: {
-      tint, system: TARGET, reload: D.reload, targetName: sys.name, starClass: STAR_CLASSES[sys.star].label,
-      owner: FACTIONS[sys.faction]?.name || 'bez właściciela'
-    },
+    fields: fields(tint, course, { system: TARGET, reload: D.reload }),
     onHold: () => {
       // Odmrożenie układu (albo nowa strona): Atlas w rogu, kurs na gwiazdę.
       D.loadDir = { x: Math.cos(ship.heading), y: Math.sin(ship.heading) };
@@ -489,10 +495,11 @@ function startIntercept() {
   const f = fleets.fleets[BAND];
   D.chase.to = 0.035;
   D.chase.rate = 1.55;
+  D.texts = { bandName: f.name };
   driver.start('intercept', {
     seed: newSeed(),
     holdTime: D.reload ? 3.6 : 0,
-    params: { tint: BAND_TINT, reload: D.reload, bandName: f.name },
+    fields: fields(BAND_TINT, ship.heading, { reload: D.reload, fleet: BAND }),
     onHold: () => {
       // Budowa spotkania: świat pustki, Atlas wychodzi z warpa swoim kursem, wróg od strony pościgu.
       D.battleAt = { x: ship.x, y: ship.y, heading: ship.heading };
@@ -526,7 +533,7 @@ function startDisengage() {
   G.h0 = G.heading;
   G.course = at.heading;
   driver.start('disengage', {
-    seed: newSeed(), params: {},
+    seed: newSeed(), fields: fields([0.62, 0.8, 1.0], at.heading),
     onHold: () => {
       // Wynik do flot sektora, sprzątnięcie świata bitwy; statek strefy nad miejscem bitwy, ten sam kurs.
       D.mode = 'zone';
@@ -542,14 +549,14 @@ function startDisengage() {
 function startMapOpen() {
   const tint = linTint(S0[D.sys].star);
   driver.start('mapOpen', {
-    seed: newSeed(), params: { tint, system: D.sys },
+    seed: newSeed(), fields: fields(tint, -Math.PI / 2, { system: D.sys }),
     onHold: () => { D.mode = 'zone'; D.preview = true; D.cic = false; cam.init = false; }
   });
 }
 function startMapClose() {
   const tint = linTint(S0[D.sys].star);
   driver.start('mapClose', {
-    seed: newSeed(), params: { tint, system: D.sys },
+    seed: newSeed(), fields: fields(tint, -Math.PI / 2, { system: D.sys }),
     onHold: () => { D.mode = 'system'; D.preview = false; D.cic = true; D.cicFade = 1; }
   });
 }
@@ -938,13 +945,12 @@ function draw2D(look) {
   else if (!D.cic) drawStageHud(isMap ? 1 : hudA);
   if (D.cic) drawCic(D.cicFade * (isMap ? look.cic : 1), isMap ? look.cicScale : 1);
   // Ekran ładowania przejścia (wariant z przeładowaniem strony): kanwa 2D nad obrazem GPU.
-  if (tr && tr.phase === 'hold' && tr.params.reload && ZoneLoadingLook[tr.kind]) {
+  if (tr && tr.phase === 'hold' && tr.reload && ZoneLoadingLook[tr.kind]) {
     const th = driver.holdElapsed;
     const T = driver.holdTime;
     drawZoneLoading(g, W, H, {
       kind: tr.kind, t: th, seed: tr.seed, progress: Math.pow(clamp01(th / (T - 0.55)), 0.8), reveal: sm(0, 0.5, th), exit: sm(T - 0.45, T - 0.05, th),
-      dirX: D.loadDir.x, dirY: D.loadDir.y, tint: tr.params.tint, targetName: tr.params.targetName, starClass: tr.params.starClass,
-      owner: tr.params.owner, bandName: tr.params.bandName
+      dirX: D.loadDir.x, dirY: D.loadDir.y, tint: [tr.tintR, tr.tintG, tr.tintB], ...D.texts
     });
   }
   if (D.curtain > 0.003) {
@@ -1044,7 +1050,7 @@ addEventListener('keydown', (e) => {
 // ── rozgrzewka: obie sceny raz przez pass (pipeline'y przed pierwszym przejściem), pod kurtyną ────
 async function warm() {
   const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
-  const lookW = zoneFxLook({ kind: 'intercept', phase: 'out', u: 0.5, t: 1, seed: 1, params: {} }, newZoneFxLook());
+  const lookW = zoneFxLook({ kind: 'intercept', phase: 'out', u: 0.5, t: 1, seed: 1 }, newZoneFxLook());
   setupSystem(HOME, { course: exit0.heading, heading: exit0.heading, battle: false });
   G.enemies = [{ x: 200, y: 0, a: 0, len: 76, t0: 0 }];
   G.enemyClock = 1;

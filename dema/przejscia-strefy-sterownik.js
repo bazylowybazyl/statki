@@ -2,17 +2,20 @@
 // Przejścia strefy — STEROWNIK DEMA (dema/przejscia-strefy.html). Zastępuje automat przejść gry
 // (`src/game/zone/zoneTransitions.js`, pisze go etap 1A) — ten sam KSZTAŁT stanu:
 //
-//   transition = { kind, phase, u, t, seed, params }       phase: charge → out → hold → in → settle
+//   transition = { kind, phase, u, t, seed, cover, dirX, dirY, tintR, tintG, tintB, reload, p6, p7 }   (pola płaskie)
+//   phase: charge → out → hold → in → settle
 //
-// Zasady jak w grze (docs/PLAN-mapa-gwiezdna.md § „Haki przejść (API)”): praca gry (przełączenie sceny, teleport,
-// „przeładowanie”) dzieje się TYLKO w `hold`, przy zakryciu 1 — `onHold(transition)` raz, na wejściu w `hold`;
+// Zasady jak w grze (docs/PLAN-mapa-gwiezdna.md § „Haki przejść (API)”): ZAKRYCIE liczy sterownik funkcją efektu z
+// wpisu rejestru (`cover(phase, u)`) i wpisuje do `transition.cover` — obraz dostaje gotową liczbę; praca gry
+// (przełączenie sceny, teleport, „przeładowanie”) dzieje się TYLKO w `hold`, przy zakryciu 1 —
+// `onHold(transition)` raz, na wejściu w `hold`;
 // `hold` trwa `holdTime` sekund (demo: udawane ładowanie), nie krócej niż `minHold`. Fazy o czasie 0 są pomijane.
 // `onPhase(kind, phase)` — hak dźwięku i kamery. Bez zegara ściany: czas tylko z `step(dt)`.
 // ============================================================
 const ORDER = ['charge', 'out', 'hold', 'in', 'settle'];
 
 export class TransitionDriver {
-  /** @param {Record<string, { durations: object, minHold: number }>} timing — np. ZONE_FX_TIMING */
+  /** @param {Record<string, { durations: object, minHold: number, cover: Function }>} timing — np. ZONE_FX_TIMING */
   constructor(timing) {
     this.timing = timing;
     /** Stan bieżącego przejścia albo null. */
@@ -35,7 +38,8 @@ export class TransitionDriver {
 
   /**
    * @param {string} kind
-   * @param {{ params?: object, seed?: number, holdTime?: number, onHold?: Function, onDone?: Function }} o
+   * @param {{ fields?: object, seed?: number, holdTime?: number, onHold?: Function, onDone?: Function }} o
+   *   — `fields`: liczby stanu (dirX, dirY, tintR, tintG, tintB, reload, p6, p7)
    */
   start(kind, o = {}) {
     const entry = this.timing[kind];
@@ -44,7 +48,12 @@ export class TransitionDriver {
     this._holdTime = Math.max(entry.minHold, o.holdTime || 0);
     this._onHold = o.onHold || null;
     this._onDone = o.onDone || null;
-    this.state = { kind, phase: 'charge', u: 0, t: 0, seed: (o.seed >>> 0) || 0, params: o.params || {} };
+    const f = o.fields || {};
+    this.state = {
+      kind, phase: 'charge', u: 0, t: 0, seed: (o.seed >>> 0) || 0, cover: 0,
+      dirX: f.dirX ?? 0, dirY: f.dirY ?? -1, tintR: f.tintR ?? 0.62, tintG: f.tintG ?? 0.8, tintB: f.tintB ?? 1,
+      reload: f.reload ? 1 : 0, p6: f.p6 ?? -1, p7: f.p7 ?? -1
+    };
     this._phaseT = 0;
     this._enter(0);
     return this.state;
@@ -67,6 +76,7 @@ export class TransitionDriver {
     const st = this.state;
     st.phase = ORDER[i];
     st.u = 0;
+    st.cover = this._entry.cover(st.phase, 0);
     this._phaseT = 0;
     if (this.onPhase) this.onPhase(st.kind, st.phase);
     if (st.phase === 'hold' && this._onHold) this._onHold(st);
@@ -84,6 +94,7 @@ export class TransitionDriver {
         st.t += left;
         left = 0;
         st.u = this._phaseT / dur;
+        st.cover = this._entry.cover(st.phase, st.u);
       } else {
         st.t += room;
         left -= room;
