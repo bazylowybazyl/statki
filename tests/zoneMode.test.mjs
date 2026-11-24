@@ -144,3 +144,26 @@ test('zaczep bitwy: przechwycenie i atak gracza wołają encounter (etap 2)', ()
   assert.ok(m.zm.attack());
   assert.ok(m.log.includes(`enc:${f.id}:player`));
 });
+
+test('styk 1B: fillZoneViewState wypełnia widok bez alokacji, pola spoza widoku pomija', async () => {
+  const { fillZoneViewState } = await import('../src/game/zone/zoneViewFill.js');
+  const m = make(null);
+  m.zm.startFreshVoid();
+  m.zm.frame(1 / 60, 1 / 60, { thrust: 1, turn: 0, burn: false, manual: true });
+  const n = m.zm.state.fleets.fleets.length;
+  const view = {
+    time: 0, camX: 0, camY: 0, zoom: 0, ship: { x: 0, y: 0, heading: 0, speed: 0, drive: 0, burn: 0, visible: 0 }, fleetCount: 0,
+    fleets: { x: new Float32Array(64), y: new Float32Array(64), mode: new Uint8Array(64), visible: new Uint8Array(64) },
+    explore: new Uint8Array(sector.systems.length), routeTarget: -1,
+    transition: { active: 0, kind: '', phase: '', cover: 0 }
+  };
+  const keys = Object.keys(view).sort();
+  fillZoneViewState(view, m.zm, 1600, 900, 1);
+  assert.deepEqual(Object.keys(view).sort(), keys, 'bez nowych pól');
+  assert.equal(view.fleetCount, n);
+  assert.equal(view.ship.visible, 1);
+  assert.ok(Math.abs(view.ship.x - m.zm.state.ship.x) < 1e-9);
+  assert.equal(view.fleets.x[3], Math.fround(m.zm.state.fleets.fleets[3].x));
+  assert.equal(view.explore[sector.indexOf.get('sol')], 3);
+  assert.equal(view.transition.active, 0);
+});
