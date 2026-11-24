@@ -523,7 +523,22 @@ params: dirX, dirY (kierunek lotu na ekranie), tint (barwa gwiazdy celu albo ban
     `ZoneView.frame(view)`;
   - pola `view`: `time`, `camX`, `camY`, `zoom` (px CSS na ly), `ship { x, y, heading, speed, drive, burn }`, floty
     (na flotę: x, y, kurs, prędkość, tryb, widoczna, pościg, `losses`), `explore` (poziom na układ), `nebula`, `storm`
-    (warunki przy statku), `routeTarget` (indeks układu albo −1), `transition`.
+    (warunki przy statku), `routeTarget` i `selected` (indeks układu albo −1). Floty jako tablice `Float32Array` na
+    flotę w kolejności `fleets.fleets`: `fleetX`, `fleetY` (z ekstrapolacją reszty kroku 10 Hz — liczy 1A),
+    `fleetHeading`, `fleetSpeed`, `fleetMode`, `fleetVisible`, `fleetChase`, `fleetLosses`;
+  - `ZoneView.setTransition(rec)` — co klatkę w KAŻDYM trybie (także `system`); `rec` jak w § „Haki przejść” (napisy
+    `kind` i `phase`, `u`, `t`, `seed`, `params`: dirX, dirY, tintR, tintG, tintB, reload, p6, p7), `null` = brak
+    przejścia. Zamianę napisów na indeksy robi ZoneView (tabele `ZONE_TRANSITION_KINDS` / `ZONE_TRANSITION_PHASES`
+    eksportowane — test zgodności z automatem po scaleniu). Render czyta `RenderWorld.zoneTransition`;
+  - tryb `off`: `frame(view)` rysuje `Core3D.renderZone`, kopię kanwy na kanwę 2D robi strona — `ZoneView.blit(ctx,
+    W, H)`; tryb worker: `frame(view)` zapisuje widok do `ZONE_PAGE` (`src/render/zoneFrame.js`), rysuje worker z
+    bloku `zone` (blok rejestruje sam `SnapshotPacker`; worker buduje sektor i floty z ziarna z bloku);
+  - strona w trybie `zone` wysyła LEKKĄ stronę: `renderSnapshot.packZonePage(f)` zamiast begin / finish, potem
+    `rwHost.postFrame()`; packer po powrocie do pełnych stron wysyła węzły i brud skóry ponownie. PODGLĄD mapy z
+    układu: strona PEŁNA (świat liczony dalej, jak przy CIC) z flagą `HEAD_FLAG.ZONE` — worker rysuje strefę zamiast
+    świata;
+  - wypieki strefy: w tle po starcie (po rozgrzewce `after` i po wypieku planet generatora), mały krok na klatkę,
+    kompilacja async; strefa włączona przed końcem — reszta od razu pod zakryciem przejścia.
 - Do scalenia 1B etap 1A rysuje strefę nakładką 2D (punkty, linie, podpisy) — tryb działa bez obrazu GPU.
 - 1B nie dotyka `index.html`; 1A nie dotyka `src/render/**`, `render.worker.js` ani `core3d.js`. Potrzeba po drugiej
   stronie granicy → wiadomość do sesji prowadzącej.
