@@ -384,7 +384,8 @@ export class SnapshotPacker {
    * flagi ZONE | LIGHT) i blok `zone`, publikacja. Listy, encje, węzły i reszta bloków zostają z dawnej strony bufora —
    * worker ich nie czyta (gałąź strefy w renderPage przed lustrami). Kolejki opisów puste (postFrame nic nie dosyła).
    * Pole `frame`: frameId, frameDt, wall, wallOrigin, W, H, dpr, paused, lastConsumed; `frame.zone` — stan strefy
-   * (domyślnie ZONE_PAGE). Pierwsza pełna strona po lekkich liczy odbiór sprzed nich (begin).
+   * (domyślnie ZONE_PAGE). Pierwsza pełna strona po lekkich liczy odbiór sprzed nich (begin). Zwraca numer strony `k`
+   * (strona: `rwHost.postFrame()`, potem `rwHost.commitOverlay(k)` — nakładka 2D tej klatki w parze z obrazem).
    */
   packZonePage(frame) {
     const t0 = this.now();
@@ -428,6 +429,7 @@ export class SnapshotPacker {
     ZONE_PAGE.lightPages++;
     this.stats.beginMs = this.now() - t0;
     this.stats.finishMs = 0;
+    return k;
   }
 
   /**

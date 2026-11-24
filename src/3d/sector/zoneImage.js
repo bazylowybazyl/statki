@@ -649,6 +649,8 @@ export class ZoneImage {
     }
     C.x = cx;
     C.y = cy;
+    // kadr z widoku (viewW / viewH, px CSS) — inaczej rozmiar kanwy Core3D
+    if (view.viewW > 0 && view.viewH > 0) { w = view.viewW; h = view.viewH; }
     const cam = this.camera;
     const hw = w / 2 / z;
     const hh = h / 2 / z;

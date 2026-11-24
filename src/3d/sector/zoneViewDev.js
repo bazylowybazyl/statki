@@ -149,6 +149,10 @@ const D = {
     v.camY = cyS + (cam.y - cyS) * wk + sh * (Math.sin(S.t * 23.3 + 0.7) * 0.6 + Math.sin(S.t * 11.9 + 2.1) * 0.4);
     const vs = v.ship;
     vs.x = ship.x; vs.y = ship.y; vs.heading = ship.heading; vs.speed = ship.speed; vs.drive = ship.drive; vs.burn = !!ship.burn;
+    vs.visible = 1;
+    const vsz = D._viewSize();
+    v.viewW = vsz.w;
+    v.viewH = vsz.h;
     const F = D.fleets;
     const acc = F.acc || 0;
     const list = F.fleets;

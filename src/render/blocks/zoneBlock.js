@@ -3,21 +3,21 @@
 //
 //   - nagłówek SEKTORA (ziarno, wersja, liczby układów i flot) — od ZoneView.init; worker buduje z niego własny sektor
 //     i floty (generateSector / createFleets z ziarna) i sprawdza liczby;
-//   - STAN PRZEJŚCIA (rodzaj, faza, u, t, ziarno, 8 liczb) — ZAWSZE, także w trybie `system` (efekty wylotu grają nad
+//   - STAN PRZEJŚCIA (rodzaj, faza, u, t, ziarno, zakrycie i 8 liczb — ZONE_TRANSITION_FIELDS) — ZAWSZE, także w trybie `system` (efekty wylotu grają nad
 //     sceną układu): `RenderWorld.zoneTransition` w workerze;
 //   - WIDOK KLATKI (kamera, statek, floty, eksploracja, warunki) — tylko przy aktywnej strefie (HEAD_FLAG.ZONE).
 // Rejestruje go sam SnapshotPacker (konstruktor) — strona nie woła addBlock. Czysty moduł (bez three, DOM i `window`).
 import {
-  ZONE_LIMITS, ZONE_PAGE, ZONE_TRANSITION_KINDS, ZONE_TRANSITION_PHASES, ZONE_TRANSITION_PARAMS, createZoneViewState
+  ZONE_LIMITS, ZONE_PAGE, ZONE_TRANSITION_KINDS, ZONE_TRANSITION_PHASES, ZONE_TRANSITION_FIELDS, createZoneViewState
 } from '../zoneFrame.js';
 
 const HEAD = Object.freeze({
   SEED: 0, VERSION: 1, N_SYS: 2, N_FLEETS: 3, ACTIVE: 4,
-  TR_KIND: 5, TR_PHASE: 6, TR_U: 7, TR_T: 8, TR_SEED: 9, TR_P: 10,   // TR_P … TR_P + 7
-  TIME: 18, CAM_X: 19, CAM_Y: 20, ZOOM: 21,
-  SHIP_X: 22, SHIP_Y: 23, SHIP_HEADING: 24, SHIP_SPEED: 25, SHIP_DRIVE: 26, SHIP_BURN: 27, SHIP_VIS: 28,
-  NEBULA: 29, STORM: 30, ROUTE: 31, SELECTED: 32, FLEETS_PACKED: 33, SYS_PACKED: 34,
-  STRIDE: 36
+  TR_KIND: 5, TR_PHASE: 6, TR_U: 7, TR_T: 8, TR_SEED: 9, TR_F: 10,   // TR_F … TR_F + 8 (ZONE_TRANSITION_FIELDS)
+  TIME: 19, CAM_X: 20, CAM_Y: 21, ZOOM: 22, VIEW_W: 23, VIEW_H: 24,
+  SHIP_X: 25, SHIP_Y: 26, SHIP_HEADING: 27, SHIP_SPEED: 28, SHIP_DRIVE: 29, SHIP_BURN: 30, SHIP_VIS: 31,
+  NEBULA: 32, STORM: 33, ROUTE: 34, SELECTED: 35, FLEETS_PACKED: 36, SYS_PACKED: 37,
+  STRIDE: 40
 });
 /** Rekord floty (f64): położenie, kurs, prędkość, tryb, widoczna, pościg, straty. */
 const FLEET = Object.freeze({ X: 0, Y: 1, HEADING: 2, SPEED: 3, MODE: 4, VISIBLE: 5, CHASE: 6, LOSSES: 7, STRIDE: 8 });
@@ -39,15 +39,15 @@ export function packZoneBlock(blk, z) {
   F[HEAD.TR_KIND] = k > 0 ? k : 0;
   F[HEAD.TR_PHASE] = ph > 0 ? ph : 0;
   F[HEAD.TR_U] = tr ? num(tr.u) : 0; F[HEAD.TR_T] = tr ? num(tr.t) : 0; F[HEAD.TR_SEED] = tr ? num(tr.seed) : 0;
-  const p = tr && tr.params;
-  for (let i = 0; i < ZONE_TRANSITION_PARAMS.length; i++) F[HEAD.TR_P + i] = p ? num(p[ZONE_TRANSITION_PARAMS[i]]) : 0;
+  for (let i = 0; i < ZONE_TRANSITION_FIELDS.length; i++) F[HEAD.TR_F + i] = tr ? num(tr[ZONE_TRANSITION_FIELDS[i]]) : 0;
   if (!active) return;
   const v = z.view;
   F[HEAD.TIME] = num(v.time); F[HEAD.CAM_X] = num(v.camX); F[HEAD.CAM_Y] = num(v.camY); F[HEAD.ZOOM] = num(v.zoom);
+  F[HEAD.VIEW_W] = num(v.viewW); F[HEAD.VIEW_H] = num(v.viewH);
   const s = v.ship;
   F[HEAD.SHIP_X] = num(s.x); F[HEAD.SHIP_Y] = num(s.y); F[HEAD.SHIP_HEADING] = num(s.heading);
   F[HEAD.SHIP_SPEED] = num(s.speed); F[HEAD.SHIP_DRIVE] = num(s.drive); F[HEAD.SHIP_BURN] = s.burn ? 1 : 0;
-  F[HEAD.SHIP_VIS] = v.shipVisible === 0 ? 0 : 1;
+  F[HEAD.SHIP_VIS] = s.visible === 0 || s.visible === false ? 0 : 1;
   F[HEAD.NEBULA] = num(v.nebula); F[HEAD.STORM] = num(v.storm);
   F[HEAD.ROUTE] = Number.isFinite(v.routeTarget) ? v.routeTarget : -1;
   F[HEAD.SELECTED] = Number.isFinite(v.selected) ? v.selected : -1;
@@ -88,14 +88,15 @@ export function applyZoneBlock(blk, mirror) {
   tr.kind = ZONE_TRANSITION_KINDS[F[HEAD.TR_KIND] | 0] || 'none';
   tr.phase = ZONE_TRANSITION_PHASES[F[HEAD.TR_PHASE] | 0] || 'none';
   tr.u = F[HEAD.TR_U]; tr.t = F[HEAD.TR_T]; tr.seed = F[HEAD.TR_SEED];
-  for (let i = 0; i < ZONE_TRANSITION_PARAMS.length; i++) tr.params[ZONE_TRANSITION_PARAMS[i]] = F[HEAD.TR_P + i];
+  for (let i = 0; i < ZONE_TRANSITION_FIELDS.length; i++) tr[ZONE_TRANSITION_FIELDS[i]] = F[HEAD.TR_F + i];
   if (!mirror.active) return mirror;
   const v = mirror.view;
   v.time = F[HEAD.TIME]; v.camX = F[HEAD.CAM_X]; v.camY = F[HEAD.CAM_Y]; v.zoom = F[HEAD.ZOOM];
+  v.viewW = F[HEAD.VIEW_W]; v.viewH = F[HEAD.VIEW_H];
   const s = v.ship;
   s.x = F[HEAD.SHIP_X]; s.y = F[HEAD.SHIP_Y]; s.heading = F[HEAD.SHIP_HEADING]; s.speed = F[HEAD.SHIP_SPEED];
   s.drive = F[HEAD.SHIP_DRIVE]; s.burn = F[HEAD.SHIP_BURN] === 1;
-  v.shipVisible = F[HEAD.SHIP_VIS];
+  s.visible = F[HEAD.SHIP_VIS];
   v.nebula = F[HEAD.NEBULA]; v.storm = F[HEAD.STORM]; v.routeTarget = F[HEAD.ROUTE]; v.selected = F[HEAD.SELECTED];
   const nf = Math.min(ZONE_LIMITS.fleets, F[HEAD.FLEETS_PACKED] | 0);
   v.fleetCount = nf;

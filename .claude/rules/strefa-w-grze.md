@@ -45,16 +45,20 @@ Stan: scena strefy w grze w obu trybach renderu — warstwy dema `dema/mapa-gwie
   DIST, gorącego powietrza i mgły wojny; rulon gaszony na czas klatki (wspólny uniform z passami świata). Scena gry
   stoi (`_syncSceneMatrices` po niej nie chodzi). Nieaktywna strefa = `renderZone` nie jest wołane: klatka gry bez zmian.
 - API (woła 1A): `ZoneView.init(sector, fleets)` raz, `setActive(on)`, `createViewState()` → obiekt STAŁY z tablicami
-  typowanymi (`createZoneViewState`: time, camX / camY / zoom [px CSS na ly], ship, shipVisible, fleetX / Y / Heading /
+  typowanymi (`createZoneViewState`: time, camX / camY / zoom [px CSS na ly], viewW / viewH [px CSS; 0 — kanwa Core3D],
+  ship { …, visible } (0 — podgląd z układu, bez Atlasa), fleetX / Y / Heading /
   Speed / Mode / Visible / Chase / Losses w kolejności `fleets.fleets`, explore, nebula, storm, routeTarget, selected,
   transition), `frame(view)` w klatce strefy zamiast `render()` świata, `setTransition(rec)` co klatkę w KAŻDYM trybie,
   `blit(ctx, w, h)` (tryb off — kopia obrazu na kanwę 2D w tym samym zadaniu JS). Tryb worker: strona bez urządzenia —
   ZoneView trzyma tylko stan, gra pakuje LEKKĄ STRONĘ `renderSnapshot.packZonePage(f)` (zamiast `begin` / `finish`) i woła
-  `rwHost.postFrame()`; obraz rysuje worker.
+  `rwHost.postFrame()` i `rwHost.commitOverlay(k)` (`packZonePage` zwraca `k`); obraz rysuje worker. PODGLĄD mapy z
+  układu: strona PEŁNA z aktywną strefą (świat liczony dalej) — flaga ZONE bez LIGHT.
 - BLOK `zone` rejestruje SAM `SnapshotPacker` (konstruktor) — strona nie woła `addBlock`. Niesie zawsze: sektor (ziarno,
   wersja, liczby układów i flot — worker buduje własny sektor i floty z ziarna, `generateSector` / `createFleets`, i
-  sprawdza liczby) i STAN PRZEJŚCIA (rodzaj, faza, u, t, ziarno, 8 liczb `ZONE_TRANSITION_PARAMS`; rodzaje i fazy jako
-  indeksy tabel `zoneFrame.js`) → `RenderWorld.zoneTransition` (off — `ZONE_PAGE.transition`, worker — lustro bloku).
+  sprawdza liczby) i STAN PRZEJŚCIA — pola PŁASKIE { kind, phase, u, t, seed, cover, dirX, dirY, tintR, tintG, tintB,
+  reload, p6, p7 } (liczby po kolei z `ZONE_TRANSITION_FIELDS`, rodzaje i fazy jako indeksy `ZONE_TRANSITION_KINDS` /
+  `ZONE_TRANSITION_PHASES`; zakrycie `cover` liczy GRA, napisy zostają po stronie gry) → `RenderWorld.zoneTransition`
+  (off — `ZONE_PAGE.transition`, worker — lustro bloku).
   Widok klatki — tylko przy aktywnej strefie. Nowe pole widoku = pole w `createZoneViewState`, `packZoneBlock`,
   `applyZoneBlock` i teście `tests/zoneView.test.mjs`.
 - FLAGI HEAD: `HEAD_FLAG.ZONE` — worker rysuje scenę strefy (gałąź `renderZonePage` w `renderPage` PRZED lustrami);
@@ -72,7 +76,8 @@ Stan: scena strefy w grze w obu trybach renderu — warstwy dema `dema/mapa-gwie
   Włączenie strefy przed końcem kolejki → `compileNow` (budowy teraz, pipeline'y w tle, osłona Core3D pomija rysunek).
 - WYPIEKI (tło 2560 × 1600, 6 mgławic 1280 × 800): W TLE, KROK NA KLATKĘ (`ZoneBakes.step` — pass wypiekacza albo
   jeden pas marszu promienia, kopia wariantu; krok Core3D.fx `strefa: wypieki` w klatkach gry, w klatkach strefy wprost),
-  każdy krok po skończonej pracy GPU poprzedniego, start dopiero po rozgrzewce materiałów (bramka `open`). Strefa
+  każdy krok po skończonej pracy GPU poprzedniego, start dopiero po rozgrzewce materiałów (bramka `open`), po całej
+  kolejce rozgrzewki (`Core3D.warmup.busy`, także `after`) i po wypieku planet generatora (`genPlanetsState`). Strefa
   włączona przed końcem (F5 w strefie) → `finishNow` pod zakryciem. Cele istnieją od startu — mgławice dochodzą bez
   przebudowy materiałów.
 - PUŁAPKI: harness zamraża `performance.now()` strony — pętle czekania w narzędziach liczą próby, nie zegar.

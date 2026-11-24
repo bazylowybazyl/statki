@@ -9,7 +9,7 @@ import { generateSector, createFleets } from '../src/game/sector/index.js';
 import { ZoneImage } from '../src/3d/sector/zoneImage.js';
 import { ZoneBakes } from '../src/3d/sector/zoneBakes.js';
 import {
-  ZONE_PAGE, ZONE_LIMITS, ZONE_TRANSITION_PARAMS, createZoneViewState, createZoneTransition, copyZoneTransition
+  ZONE_PAGE, ZONE_LIMITS, ZONE_TRANSITION_FIELDS, ZONE_TRANSITION_KINDS, ZONE_TRANSITION_PHASES, createZoneViewState, createZoneTransition, copyZoneTransition
 } from '../src/render/zoneFrame.js';
 import { createZoneBlock, packZoneBlock, applyZoneBlock, createZoneMirror } from '../src/render/blocks/zoneBlock.js';
 import { HEAD, HEAD_FLAG, createSnapshotViews } from '../src/render/snapshotLayout.js';
@@ -101,8 +101,8 @@ test('mgiełka rozgrywki: wzór jak nebulaDensityAt (stałe szumu i brzegu, skal
 });
 
 function fillView(v) {
-  v.time = 123.5; v.camX = 4.25; v.camY = -3.5; v.zoom = 190;
-  Object.assign(v.ship, { x: 4.1, y: -3.4, heading: 0.7, speed: 0.18, drive: 1, burn: true });
+  v.time = 123.5; v.camX = 4.25; v.camY = -3.5; v.zoom = 190; v.viewW = 1600; v.viewH = 900;
+  Object.assign(v.ship, { x: 4.1, y: -3.4, heading: 0.7, speed: 0.18, drive: 1, burn: true, visible: 0 });
   for (let i = 0; i < v.fleetX.length; i++) {
     v.fleetX[i] = i + 0.5; v.fleetY[i] = -i; v.fleetHeading[i] = i * 0.1; v.fleetSpeed[i] = 0.1;
     v.fleetMode[i] = i % 7; v.fleetVisible[i] = i & 1; v.fleetChase[i] = i % 3 === 0 ? 1 : 0; v.fleetLosses[i] = i % 4;
@@ -120,7 +120,7 @@ test('blok zone: przejście zawsze, widok tylko przy aktywnej strefie; lustro w 
     view: createZoneViewState(fleets.fleets.length, sector.systems.length), transition: createZoneTransition()
   };
   fillView(z.view);
-  copyZoneTransition(z.transition, { kind: 'depart', phase: 'out', u: 0.25, t: 3.5, seed: 77, params: { dirX: 0.6, dirY: -0.8, tint: [1, 0.5, 0.25], reload: true, p7: 9 } });
+  copyZoneTransition(z.transition, { kind: 'depart', phase: 'out', u: 0.25, t: 3.5, seed: 77, cover: 0.5, dirX: 0.6, dirY: -0.8, tintR: 1, tintG: 0.5, tintB: 0.25, reload: true, p7: 9, targetName: 'Tau Ceti' });
   packZoneBlock(blk, z);
   const m = createZoneMirror();
   applyZoneBlock(blk, m);
@@ -131,7 +131,11 @@ test('blok zone: przejście zawsze, widok tylko przy aktywnej strefie; lustro w 
   assert.equal(m.transition.phase, 'out');
   assert.equal(m.transition.u, 0.25);
   assert.equal(m.transition.seed, 77);
-  assert.deepEqual(ZONE_TRANSITION_PARAMS.map((k) => m.transition.params[k]), [0.6, -0.8, 1, 0.5, 0.25, 1, 0, 9]);
+  assert.deepEqual(ZONE_TRANSITION_FIELDS.map((k) => m.transition[k]), [0.5, 0.6, -0.8, 1, 0.5, 0.25, 1, 0, 9]);
+  assert.equal(m.transition.targetName, undefined, 'napisy zostają po stronie gry');
+  // tabele rodzajów i faz (SPEC § „Haki przejść”) — indeks 0 = brak
+  assert.deepEqual(ZONE_TRANSITION_KINDS.slice(1), ['depart', 'arrive', 'intercept', 'disengage', 'mapOpen', 'mapClose']);
+  assert.deepEqual(ZONE_TRANSITION_PHASES.slice(1), ['charge', 'out', 'hold', 'in', 'settle']);
   assert.equal(m.view.time, 0, 'strefa nieaktywna — widok nie idzie');
   z.active = true;
   packZoneBlock(blk, z);
@@ -139,7 +143,8 @@ test('blok zone: przejście zawsze, widok tylko przy aktywnej strefie; lustro w 
   assert.equal(m.active, true);
   const v = m.view;
   assert.equal(v.time, 123.5); assert.equal(v.camX, 4.25); assert.equal(v.camY, -3.5); assert.equal(v.zoom, 190);
-  assert.equal(v.ship.burn, true); assert.equal(v.ship.heading, 0.7);
+  assert.equal(v.ship.burn, true); assert.equal(v.ship.heading, 0.7); assert.equal(v.ship.visible, 0);
+  assert.equal(v.viewW, 1600); assert.equal(v.viewH, 900);
   assert.equal(v.fleetCount, fleets.fleets.length);
   for (let i = 0; i < fleets.fleets.length; i++) {
     assert.equal(v.fleetX[i], Math.fround(i + 0.5)); assert.equal(v.fleetVisible[i], i & 1); assert.equal(v.fleetLosses[i], i % 4);
@@ -194,7 +199,7 @@ test('lekka strona strefy: ZONE | LIGHT, blok zone; po lekkich stronach odbiór 
   assert.equal(reader.page.head[HEAD.FLAGS] & HEAD_FLAG.ZONE, 0, 'pełna strona bez strefy — bez ZONE');
   z.active = true;
   f.lastConsumed = 2; packer.packZonePage(f);
-  f.lastConsumed = 4; packer.packZonePage(f);
+  f.lastConsumed = 4; assert.equal(packer.packZonePage(f), 5, 'packZonePage zwraca numer strony');
   f.lastConsumed = 4; packer.packZonePage(f);
   assert.ok(reader.acquire());
   const h = reader.page.head;
@@ -202,6 +207,7 @@ test('lekka strona strefy: ZONE | LIGHT, blok zone; po lekkich stronach odbiór 
   assert.equal(h[HEAD.FLAGS] & (HEAD_FLAG.ZONE | HEAD_FLAG.LIGHT), HEAD_FLAG.ZONE | HEAD_FLAG.LIGHT);
   assert.equal(h[HEAD.W], 1600);
   const m = applyZoneBlock(reader.page.blocks.zone, createZoneMirror());
+  assert.equal(typeof packer.packZonePage, 'function');
   assert.equal(m.active, true);
   assert.equal(m.view.time, 123.5);
   // powrót do układu: worker potwierdził lekką stronę 6 — pakujący liczy odbiór sprzed lekkich (2)

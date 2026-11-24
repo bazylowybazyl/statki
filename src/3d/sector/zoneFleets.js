@@ -500,7 +500,7 @@ export class ZoneFleets {
     for (let r = n; r < L.length; r++) this._writeRow(r, 0, 0, 0, 0, 0, 0, 0, dt, t);
     const ship = view.ship;
     const thr = Math.min(1, (Number(ship.speed) || 0) / SECTOR_FLIGHT.cruise);
-    this._writeRow(this.playerRow, ship.x, ship.y, ship.heading, view.shipVisible === 0 ? 0 : 1, thr, ship.burn ? 1 : 0, 1, dt, t);
+    this._writeRow(this.playerRow, ship.x, ship.y, ship.heading, ship.visible === 0 || ship.visible === false ? 0 : 1, thr, ship.burn ? 1 : 0, 1, dt, t);
     this.sampleAcc += dt;
     if (this.sampleAcc >= TRAIL.every) {
       this.sampleAcc %= TRAIL.every;

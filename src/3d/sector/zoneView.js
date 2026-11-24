@@ -17,6 +17,7 @@
 // createFleets — te same funkcje co gra), ten sam obraz (ZoneImage) i ta sama ścieżka klatki (Core3D.renderZone).
 import { Core3D } from '../core3d.js';
 import { ZoneImage } from './zoneImage.js';
+import { genPlanetsState } from '../planetGenGame.js';
 import { generateSector, createFleets, SECTOR_VERSION } from '../../game/sector/index.js';
 import { ZONE_PAGE, createZoneViewState, copyZoneTransition } from '../../render/zoneFrame.js';
 import { createZoneMirror, applyZoneBlock } from '../../render/blocks/zoneBlock.js';
@@ -52,9 +53,18 @@ export function createZoneRenderer(core) {
         }
         Promise.all(proms).then(() => img.bakes.open(), () => img.bakes.open());
       } else img.bakes.open();
-      core.addFxStep({ name: 'strefa: wypieki', update: () => { if (!img.bakes.done) img.bakes.step(); } });
+      core.addFxStep({ name: 'strefa: wypieki', update: () => { if (R._bakeReady()) img.bakes.step(); } });
       if (R.active) R._warmNow();
       return img;
+    },
+    // Wypiek w tle rusza po rozgrzewce strefy (bramka ZoneBakes.open), po całej kolejce rozgrzewki (także `after`) i po
+    // wypieku planet generatora (układ proceduralny) — karta nie dostaje wypieku strefy obok pracy startu gry.
+    _bakeReady() {
+      const img = R.image;
+      if (!img || img.bakes.done || !img.bakes.isOpen) return false;
+      if (core.warmup && core.warmup.busy) return false;
+      const gs = genPlanetsState();
+      return !(gs && gs.stan === 'wypiek');
     },
     _warmNow() {
       const img = R.image;
@@ -75,7 +85,7 @@ export function createZoneRenderer(core) {
       const img = R.image;
       if (!img || !core.gpuReady) return false;
       const t0 = performance.now();
-      if (!img.bakes.done) img.bakes.step();
+      if (R._bakeReady()) img.bakes.step();
       const w = core._viewCssW();
       const h = core._viewCssH();
       img.update(view, w, h, core.pxScale || 1);

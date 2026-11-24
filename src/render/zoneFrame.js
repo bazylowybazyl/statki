@@ -8,54 +8,55 @@
 //     w trybie off czyta go `RenderWorld.zoneTransition`;
 //   - `createZoneViewState` — widok klatki: obiekt STAŁY z tablicami typowanymi (gra wypełnia go co klatkę bez
 //     alokacji); ten sam kształt ma lustro bloku w workerze;
-//   - stan przejścia { kind, phase, u, t, seed, params } — rodzaje i fazy jako napisy z tabel niżej (w bloku —
-//     indeksy), `params` — 8 liczb (nazwy w ZONE_TRANSITION_PARAMS).
+//   - stan przejścia { kind, phase, u, t, seed, cover, dirX, dirY, tintR, tintG, tintB, reload, p6, p7 } — pola PŁASKIE
+//     (SPEC § „Haki przejść”); rodzaje i fazy jako napisy z tabel niżej (w bloku — indeksy), liczby po kolei z
+//     ZONE_TRANSITION_FIELDS; `cover` (zakrycie 0…1) liczy GRA (czysta funkcja wpisu rejestru efektu), obraz rysuje
+//     według niej; napisy (targetName…) zostają po stronie gry.
 
 /** Rodzaje przejść (indeks = kod w bloku; 0 — brak przejścia). */
 export const ZONE_TRANSITION_KINDS = Object.freeze(['none', 'depart', 'arrive', 'intercept', 'disengage', 'mapOpen', 'mapClose']);
 /** Fazy przejścia (indeks = kod w bloku; 0 — brak). */
 export const ZONE_TRANSITION_PHASES = Object.freeze(['none', 'charge', 'out', 'hold', 'in', 'settle']);
-/** Parametry liczbowe przejścia (8 liczb w bloku): kierunek lotu na ekranie, barwa celu (liniowo), przeładowanie, 2 wolne. */
-export const ZONE_TRANSITION_PARAMS = Object.freeze(['dirX', 'dirY', 'tintR', 'tintG', 'tintB', 'reload', 'p6', 'p7']);
+/**
+ * Liczby przejścia (pola płaskie, w bloku po kolei): zakrycie kadru 0…1 (liczy gra), kierunek lotu na ekranie, barwa
+ * gwiazdy celu albo bandy (0…1), przeładowanie (0 / 1), dwie liczby efektu.
+ */
+export const ZONE_TRANSITION_FIELDS = Object.freeze(['cover', 'dirX', 'dirY', 'tintR', 'tintG', 'tintB', 'reload', 'p6', 'p7']);
 /** Pojemność bloku: floty i układy sektora (sektor ziarna 1: 44 floty, 160 układów). */
 export const ZONE_LIMITS = Object.freeze({ fleets: 96, systems: 256 });
 
-/** Nowy stan przejścia (obiekt do ponownego użycia). */
+/** Nowy stan przejścia (obiekt do ponownego użycia; pola płaskie). */
 export function createZoneTransition() {
-  const params = {};
-  for (const k of ZONE_TRANSITION_PARAMS) params[k] = 0;
-  return { kind: 'none', phase: 'none', u: 0, t: 0, seed: 0, params };
+  const tr = { kind: 'none', phase: 'none', u: 0, t: 0, seed: 0 };
+  for (const k of ZONE_TRANSITION_FIELDS) tr[k] = 0;
+  return tr;
 }
 
 const num = (v) => (typeof v === 'number' && v === v ? v : 0);
 
 /**
- * Kopia stanu przejścia gry (src/game/zone/zoneTransitions.js) do `dst` bez alokacji. `src` null / bez `kind` =
- * brak przejścia. Barwa: `params.tintR / G / B` albo `params.tint` jako [r, g, b] / { r, g, b }; `reload` — bool albo liczba.
+ * Kopia stanu przejścia gry (src/game/zone/zoneTransitions.js) do `dst` bez alokacji. `src` null / bez `kind` / `kind`
+ * 'none' = brak przejścia. Liczby z pól płaskich (`reload` — bool albo liczba); nieznany rodzaj albo faza → 'none'.
  */
 export function copyZoneTransition(dst, src) {
-  const p = dst.params;
   if (!src || !src.kind || src.kind === 'none') {
     dst.kind = 'none'; dst.phase = 'none'; dst.u = 0; dst.t = 0; dst.seed = 0;
-    for (const k of ZONE_TRANSITION_PARAMS) p[k] = 0;
+    for (const k of ZONE_TRANSITION_FIELDS) dst[k] = 0;
     return dst;
   }
   dst.kind = ZONE_TRANSITION_KINDS.includes(src.kind) ? src.kind : 'none';
   dst.phase = ZONE_TRANSITION_PHASES.includes(src.phase) ? src.phase : 'none';
   dst.u = num(src.u); dst.t = num(src.t); dst.seed = num(src.seed) >>> 0;
-  const sp = src.params || null;
-  for (const k of ZONE_TRANSITION_PARAMS) p[k] = sp ? (k === 'reload' ? (sp.reload === true ? 1 : num(sp.reload)) : num(sp[k])) : 0;
-  const tint = sp && sp.tint;
-  if (tint && typeof tint === 'object') {
-    p.tintR = num(tint[0] ?? tint.r); p.tintG = num(tint[1] ?? tint.g); p.tintB = num(tint[2] ?? tint.b);
-  }
+  for (const k of ZONE_TRANSITION_FIELDS) dst[k] = k === 'reload' ? (src.reload === true ? 1 : num(src.reload)) : num(src[k]);
   return dst;
 }
 
 /**
  * Widok klatki strefy (gra pisze co klatkę, obraz czyta). Jednostki: ly, s, px CSS na ly; osie jak gra (y w dół).
  *   time — zegar strefy (= czas flot), camX / camY / zoom — kamera (zoom = px CSS na ly; drżenie w burzy — w kamerze),
- *   ship — statek gracza (stan `stepShip`: x, y, heading, speed, drive, burn), shipVisible — 0 chowa Atlas i jego ogon,
+ *   viewW / viewH — kadr [px CSS] (0 — rozmiar kanwy Core3D),
+ *   ship — statek gracza (stan `stepShip`: x, y, heading, speed, drive, burn; visible — 0 chowa Atlas i jego ogon:
+ *     podgląd mapy z układu),
  *   fleet* — na flotę w kolejności `fleets.fleets`: położenie TERAZ (z ekstrapolacją reszty kroku 10 Hz), kurs,
  *     prędkość, tryb (FLEET_MODE), widoczna dla gracza (0 / 1 — obraz nie pokazuje nic ponad widoczność), pościg (0 / 1),
  *     straty `losses` (obraz rysuje skład bez strat),
@@ -68,9 +69,8 @@ export function createZoneViewState(nFleets = ZONE_LIMITS.fleets, nSystems = ZON
   const nf = Math.max(0, Math.min(ZONE_LIMITS.fleets, nFleets | 0));
   const ns = Math.max(0, Math.min(ZONE_LIMITS.systems, nSystems | 0));
   return {
-    time: 0, camX: 0, camY: 0, zoom: 190,
-    ship: { x: 0, y: 0, heading: 0, speed: 0, drive: 0, burn: false },
-    shipVisible: 1,
+    time: 0, camX: 0, camY: 0, zoom: 190, viewW: 0, viewH: 0,
+    ship: { x: 0, y: 0, heading: 0, speed: 0, drive: 0, burn: false, visible: 1 },
     fleetCount: nf,
     fleetX: new Float32Array(nf), fleetY: new Float32Array(nf), fleetHeading: new Float32Array(nf),
     fleetSpeed: new Float32Array(nf), fleetMode: new Float32Array(nf), fleetVisible: new Float32Array(nf),
