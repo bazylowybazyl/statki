@@ -13,7 +13,10 @@
 //        [--tylko start,sektor,rdzen,mglawica,burza,floty] [--demo 1] [--pomiar 1] [--uklady sol,tau-ceti,hf-0081]
 //        [--rozmiar 1600x900] [--port 5491] [--cisza 30]
 //
-// Harnessy tylko headless i po kolei (strażnik ciszy jak w limit-klatek-gra.mjs: --cisza 0 wyłącza).
+// Harnessy tylko headless i po kolei (strażnik ciszy jak w limit-klatek-gra.mjs: --cisza 0 wyłącza). `--query` — dodatkowe
+// parametry adresu gry (przy otwartym kliencie gry użytkownika: `--query limitKlatek=60` i HULLFALL_HARNESS_TAKT=1);
+// STRAŻNIK MECZU: przed przebiegiem i co scenę — proces meczu użytkownika (`League of Legends.exe`, `rs2client.exe`)
+// przerywa przebieg (kod wyjścia 4).
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { execFile } from 'node:child_process';
@@ -31,6 +34,18 @@ mkdirSync(out, { recursive: true });
 const INJECT = readFileSync(join(repo, 'scripts/webgpu/harness-strona.js'), 'utf8');
 const IGNORE = /favicon|powerPreference|\[vite\]|DevTools|Unable to decode audio|AudioSys/;
 const report = { args, rozmiar: [W, H], tryby: {}, demo: null, porownanie: {}, pomiar: null };
+const QUERY = args.query ? `&${args.query}` : '';
+function meczTrwa() {
+  return new Promise((ok) => execFile('tasklist', [], { windowsHide: true, timeout: 20000, maxBuffer: 16 << 20 }, (err, stdout) => {
+    ok(/League of Legends\.exe|rs2client\.exe/i.test(String(stdout || '')));
+  }));
+}
+let _meczT = 0;
+async function strazMeczu(force = false) {
+  if (!force && Date.now() - _meczT < 15000) return;
+  _meczT = Date.now();
+  if (await meczTrwa()) throw Object.assign(new Error('mecz użytkownika w toku — przebieg przerwany'), { mecz: true });
+}
 
 // ── strażnik ciszy (cudze harnessy: node scripts/….mjs, przeglądarki z portem debugowania) ─────────────────────
 const CISZA = Number(args.cisza ?? 30);
@@ -188,7 +203,7 @@ async function runMode(mode, idx) {
   const syncPage = () => ev(`(() => (window.__harness?.pipes?.list || []).filter((p) => p.sync && !p.compute && !p.budowa).map((p) => p.nazwa))()`);
   const pipeN = () => ev('(window.__harness?.pipes?.list || []).length');
   try {
-    await cdp.send('Page.navigate', { url: `${page.base}/index.html?dev=1&renderWorker=${mode === 'worker' ? 1 : 0}` });
+    await cdp.send('Page.navigate', { url: `${page.base}/index.html?dev=1&renderWorker=${mode === 'worker' ? 1 : 0}${QUERY}` });
     if (!await waitFor(cdp, READY, 240000, 400)) throw new Error('gra nie wstała');
     await waitFor(cdp, MENU, 240000, 500);
     const tStart = Date.now();
@@ -202,6 +217,38 @@ async function runMode(mode, idx) {
     const pipe0 = await pipeN();
     const wl0 = workerLogs.length;
     const err0 = logs.errors().length;
+    // WYPIEK W TLE (tylko off — Core3D strony): czas GPU klatek GRY bez wypieku i w trakcie (krok na klatkę), kroki wypieku
+    if (mode === 'off' && want('wypiek')) {
+      await strazMeczu(true);
+      r.wypiekWTle = await ev(`(async () => {
+        const H = window.__harness, C = window.Core3D;
+        const sample = async (n, during) => {
+          const ms = []; let seen = C.gpuFrameSamples;
+          for (let i = 0; i < n; i++) {
+            await H.frames(1);
+            if (C.gpuFrameSamples !== seen) { seen = C.gpuFrameSamples; ms.push(C.gpuFrameMs); }
+            if (during && during()) break;
+          }
+          ms.sort((a, b) => a - b);
+          const q = (p) => (ms.length ? +ms[Math.min(ms.length - 1, Math.floor(p * ms.length))].toFixed(3) : null);
+          return { probki: ms.length, p50: q(0.5), p90: q(0.9), maks: q(1) };
+        };
+        const przed = await sample(120);
+        const [{ ZoneView }, S] = await Promise.all([import('/src/3d/sector/zoneView.js'), import('/src/game/sector/index.js')]);
+        const sector = S.generateSector({ seed: 1 });
+        const fleets = S.createFleets(sector);
+        S.advanceFleets(fleets, sector, 90);
+        const t0 = H.realNow();
+        ZoneView.init(sector, fleets);
+        // rozgrzewka wpisów strefy w tle (bez klatek), potem wypiek krok na klatkę gry
+        for (let i = 0; i < 400 && C.warmup.busy; i++) await new Promise((res) => setTimeout(res, 25));
+        const rozgrzewkaMs = Math.round(H.realNow() - t0);
+        const img = ZoneView.image;
+        const w = await sample(3000, () => img && img.bakes.done);
+        return { przed, wTrakcie: w, rozgrzewkaMs, wypiek: img ? { ...img.bakes.stats, done: img.bakes.done } : null };
+      })()`);
+      console.log('wypiek w tle', JSON.stringify(r.wypiekWTle));
+    }
     // sterownik dev → strefa
     r.start = await ev(`import('/src/3d/sector/zoneViewDev.js').then((m) => m.default.start())`);
     if (mode === 'worker') {
@@ -226,6 +273,7 @@ async function runMode(mode, idx) {
     r.sylwetki = await ev('window.__strefa.waitShips()');
     await ev('window.__strefa.runFrames(4, 60)');
     const shot = async (name, frames) => {
+      await strazMeczu();
       const st = await ev(`window.__strefa.runFrames(${frames}, 60)`);
       const f = await shotPng(cdp, join(dir, `${name}.png`));
       r.zrzuty[name] = { plik: f, zoom: st.zoom, ship: st.ship, zone: st.zone, flot: st.fleetsVisible };
@@ -269,6 +317,7 @@ async function runMode(mode, idx) {
     r.warmupCiezkie = await ev('(window.Core3D?.warmup?.stats?.ciezkie || []).filter((c) => /strefa/.test(c.nazwa)).slice(0, 8)');
   } catch (e) {
     r.blad = String(e?.stack || e);
+    if (e && e.mecz) r.mecz = true;
     console.log(mode, 'BŁĄD', r.blad);
   } finally {
     writeFileSync(join(dir, 'worker.log'), workerLogs.join('\n'));
@@ -364,8 +413,9 @@ async function runPomiar(idx) {
     const page = await openPage(Number(args.port || 5491) + idx + i);
     const ev = (e, t = 600000) => evaluate(page.cdp, e, t);
     try {
+      await strazMeczu(true);
       const t0 = Date.now();
-      await page.cdp.send('Page.navigate', { url: `${page.base}/index.html?dev=1&renderWorker=1&uklad=${encodeURIComponent(sys)}` });
+      await page.cdp.send('Page.navigate', { url: `${page.base}/index.html?dev=1&renderWorker=1&uklad=${encodeURIComponent(sys)}${QUERY}` });
       if (!await waitFor(page.cdp, READY, 240000, 400)) throw new Error('gra nie wstała');
       await waitFor(page.cdp, MENU, 240000, 500);
       r.menuMs = Date.now() - t0;
@@ -410,7 +460,9 @@ if (report.cisza.zajete) { console.error('maszyna zajęta przez inne harnessy �
 let failed = false;
 let idx = 0;
 for (const mode of tryby) {
+  if (await meczTrwa()) { console.error('mecz użytkownika w toku — koniec'); process.exit(4); }
   const r = await runMode(mode, idx++);
+  if (r.mecz) { report.tryby[mode] = r; writeFileSync(join(out, 'wynik.json'), JSON.stringify(report, null, 2)); process.exit(4); }
   report.tryby[mode] = r;
   if (r.blad || r.bledy.length || r.bledyWorkera.length || (r.syncStrona || []).length || (r.syncWorker || []).length) failed = true;
   writeFileSync(join(out, 'wynik.json'), JSON.stringify(report, null, 2) + '\n');

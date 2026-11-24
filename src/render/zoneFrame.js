@@ -33,10 +33,12 @@ export function createZoneTransition() {
 }
 
 const num = (v) => (typeof v === 'number' && v === v ? v : 0);
+let _warned = false;
 
 /**
  * Kopia stanu przejścia gry (src/game/zone/zoneTransitions.js) do `dst` bez alokacji. `src` null / bez `kind` / `kind`
- * 'none' = brak przejścia. Liczby z pól płaskich (`reload` — bool albo liczba); nieznany rodzaj albo faza → 'none'.
+ * 'none' = brak przejścia. Liczby z pól płaskich (`reload` — bool albo liczba); nieznany rodzaj albo faza → 'none' i jedno
+ * ostrzeżenie w konsoli (automat gry nie importuje nic z src/render — napisy zamienia ten moduł).
  */
 export function copyZoneTransition(dst, src) {
   if (!src || !src.kind || src.kind === 'none') {
@@ -44,8 +46,14 @@ export function copyZoneTransition(dst, src) {
     for (const k of ZONE_TRANSITION_FIELDS) dst[k] = 0;
     return dst;
   }
-  dst.kind = ZONE_TRANSITION_KINDS.includes(src.kind) ? src.kind : 'none';
-  dst.phase = ZONE_TRANSITION_PHASES.includes(src.phase) ? src.phase : 'none';
+  const okKind = ZONE_TRANSITION_KINDS.includes(src.kind);
+  const okPhase = ZONE_TRANSITION_PHASES.includes(src.phase);
+  if ((!okKind || !okPhase) && !_warned) {
+    _warned = true;
+    console.warn(`[strefa] nieznany rodzaj albo faza przejścia: ${src.kind} / ${src.phase} — obraz bez przejścia`);
+  }
+  dst.kind = okKind && okPhase ? src.kind : 'none';
+  dst.phase = okKind && okPhase ? src.phase : 'none';
   dst.u = num(src.u); dst.t = num(src.t); dst.seed = num(src.seed) >>> 0;
   for (const k of ZONE_TRANSITION_FIELDS) dst[k] = k === 'reload' ? (src.reload === true ? 1 : num(src.reload)) : num(src[k]);
   return dst;
