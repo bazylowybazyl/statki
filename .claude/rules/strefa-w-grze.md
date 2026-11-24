@@ -1,6 +1,8 @@
 ---
 paths:
   - "docs/PLAN-mapa-gwiezdna.md"
+  - "src/game/zone/**"
+  - "tests/zone*.test.mjs"
 ---
 
 # Strefa międzygwiezdna w grze: tryby strony, przejścia, zapis, bitwa, obraz w Core3D

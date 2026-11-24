@@ -270,8 +270,22 @@ export function advanceFleets(state, sector, seconds, player = null) {
   return ticks;
 }
 
-function tickOnce(state, sector, player) {
-  const dt = FLEET_TICK;
+/**
+ * Przewinięcie RZADSZYM krokiem `tick` [s] (D10, docs/PLAN-mapa-gwiezdna.md § „Ekonomia wielu układów”: nieobecność
+ * ponad 10 min — krok 1 s): całe kroki `tick` z `seconds`, akumulator kroku stałego bez zmian. Zwraca resztę
+ * [s] (< `tick`), którą wołający dokańcza zwykłym `advanceFleets`. Ta sama długość nieobecności = ten sam krok
+ * (determinizm). Wołający: `advanceZoneClock` (src/game/zone/zoneState.js).
+ */
+export function advanceFleetsCoarse(state, sector, seconds, player = null, tick = 1) {
+  state._core = sector.core;
+  const s = Math.max(0, seconds);
+  const step = tick > FLEET_TICK ? tick : FLEET_TICK;
+  const ticks = Math.floor(s / step + 1e-9);
+  for (let i = 0; i < ticks; i++) tickOnce(state, sector, player, step);
+  return Math.max(0, s - ticks * step);
+}
+
+function tickOnce(state, sector, player, dt = FLEET_TICK) {
   state.t += dt;
   state.tick++;
   const S = sector.systems;
