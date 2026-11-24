@@ -131,6 +131,8 @@ export const ZoneView = {
    */
   init(sector, fleets, opts = {}) {
     if (!sector || !fleets) throw new Error('ZoneView.init: brak sektora albo flot');
+    // raz na stronę — drugie wołanie (np. sterownik dev przy już wpiętej strefie) nic nie zmienia
+    if (this.sector) return;
     const loading = opts.bake !== 'background';
     // A/B narzędzi: `?strefaObraz=0` — bez obrazu strefy (bez rozgrzewki i wypieku; ziarno nie idzie do bloku — worker też
     // nic nie buduje); gra pokazuje wtedy nakładkę 2D jak bez modułu
