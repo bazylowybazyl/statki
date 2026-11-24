@@ -18401,6 +18401,8 @@
     /** Obraz strefy zamiast świata: ZoneView (etap 1B) albo nakładka 2D na kanwie gry. */
     function zoneSetView(on) {
       zoneViewOn = !!on;
+      // podgląd mapy z układu: klawisze lotu przechodzą do mapy — trzymane puszczamy (Atlas nie leci dalej sam)
+      if (zoneViewOn && ZoneMode?.mode === 'system') releaseAllInput();
       if (ZoneView) { try { ZoneView.setActive(zoneViewOn); } catch (err) { console.error('[strefa] ZoneView.setActive:', err); } }
       zoneSyncDirectCanvas();
     }

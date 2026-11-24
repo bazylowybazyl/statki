@@ -167,8 +167,8 @@ export function createZoneOverlay(sector) {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       if (!o.gpuImage) drawBackdrop(ctx, zm, W, H);
       drawMarks(ctx, zm, W, H, o);
-      if (zm.mode === 'zone' && !zm.locked) drawHud(ctx, zm, W, H, o);
-      else if (zm.map.open) drawMapHud(ctx, zm, W, H, o);
+      if (zm.map.open) drawMapHud(ctx, zm, W, H, o);
+      else if (zm.mode === 'zone' && !zm.locked) drawHud(ctx, zm, W, H, o);
       drawLog(ctx, zm, W, H);
       ctx.restore();
     }

@@ -4,6 +4,7 @@ paths:
   - "src/game/zone/**"
   - "src/ui/zone/**"
   - "tests/zone*.test.mjs"
+  - "scripts/webgpu/podroz-gra.mjs"
 ---
 
 # Strefa międzygwiezdna w grze: tryby strony, przejścia, zapis, bitwa, obraz w Core3D
