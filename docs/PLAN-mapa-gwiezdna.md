@@ -497,7 +497,8 @@ transition = { kind, phase, u, t, seed, cover, dirX, dirY, tintR, tintG, tintB, 
 kind:   'depart' | 'arrive' | 'intercept' | 'disengage' | 'mapOpen' | 'mapClose'
 phase:  'charge' → 'out' → 'hold' → 'in' → 'settle'       // u = 0…1 w fazie, t = sekundy od startu
 pola:   płaskie; dirX, dirY (kierunek lotu na ekranie), tintR / G / B (barwa gwiazdy celu albo bandy, 0…1),
-        reload (0 / 1), p6, p7 (liczby efektu); napisy (targetName…) zostają po stronie gry — do renderu idą liczby
+        reload (0 / 1), p6 = indeks układu-kotwicy (gwiazda wylotu, celu albo mapy; −1 brak), p7 = indeks
+        floty-kotwicy (banda; −1 brak); napisy (targetName…) zostają po stronie gry — do renderu idą liczby
 ```
 
 - ZAKRYCIE liczy GRA: wpis rejestru niesie czystą funkcję `cover(phase, u)` → 0…1, automat wpisuje wynik do
@@ -547,8 +548,14 @@ pola:   płaskie; dirX, dirY (kierunek lotu na ekranie), tintR / G / B (barwa gw
     idzie w parze z obrazem; packer po powrocie do pełnych stron wysyła węzły i brud skóry ponownie. PODGLĄD mapy z
     układu: strona PEŁNA (świat liczony dalej, jak przy CIC) z flagą `HEAD_FLAG.ZONE` — worker rysuje strefę zamiast
     świata;
-  - wypieki strefy: w tle po starcie (po rozgrzewce `after` i po wypieku planet generatora), mały krok na klatkę,
-    kompilacja async; strefa włączona przed końcem — reszta od razu pod zakryciem przejścia.
+  - obrazy tła strefy (tło galaktyki, 6 wariantów mgławic) są GOTOWYMI PLIKAMI w `assets/` — wypiek offline
+    narzędziem (jak `sky-equirect.webp`; sektor ma stałe ziarno, więc obraz jest ten sam u każdego), gra wczytuje je na
+    ekranie ładowania (`ZoneView.init(sector, fleets)` PRZED `Core3D.warmup.flush()` w `startGame`, dekodowanie poza
+    wątkiem gry, wpisy rozgrzewki strefy w fazie `'loading'`), bez pipeline'ów wypieku w grze. Strażnik: stempel pliku
+    zgodny z ziarnem i wersją sektora oraz nastawami wypieku. Wypiek w grze zostaje tylko jako zapas przy braku pliku
+    (`bake: 'later'` — przy pierwszym włączeniu strefy pod pełnym zakryciem, `hold` czeka na `ZoneView.whenReady()`).
+    Pomiary 1B (2026-11-25): krok wypieku w tle 3–5 ms GPU na klatkę niezależnie od podziału; wypiek naraz na
+    ekranie ładowania +3,6 s startu układu proceduralnego (Słońce w szumie), +1,5 s wypieku planet generatora.
 - Do scalenia 1B etap 1A rysuje strefę nakładką 2D (punkty, linie, podpisy) — tryb działa bez obrazu GPU.
 - 1B nie dotyka `index.html`; 1A nie dotyka `src/render/**`, `render.worker.js` ani `core3d.js`. Potrzeba po drugiej
   stronie granicy → wiadomość do sesji prowadzącej.
