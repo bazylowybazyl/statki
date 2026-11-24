@@ -194,6 +194,10 @@ for (const [i, sys] of systems.entries()) {
         ok: saved.systemId === sys && afterReload.uklad === sys && afterReload.wczytaj && Math.abs(loaded.x - saved.x) < 50 && Math.abs(loaded.y - saved.y) < 50 && loaded.credits === 4321
       };
       void before;
+      // kadr po wczytaniu: kurtyna ładowania zjechała, kadłub z obrazem (wypiek skóry w tle)
+      for (let k = 0; k < 40 && !(await ev('window.__harness.scene.hullsReady ? window.__harness.scene.hullsReady() : true')); k++) await ev('window.__harness.frames(4)');
+      await ev('window.__harness.frames(90)');
+      await waitFor(cdp, 'window.__harness.scene.uploadsIdle()', 60000, 250);
       await shot('po-wczytaniu');
       if (!r.zapis.ok) failed = true;
     }
