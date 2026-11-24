@@ -67,8 +67,13 @@ Stan: scena strefy w grze w obu trybach renderu — warstwy dema `dema/mapa-gwie
   typowanymi (`createZoneViewState`: time, camX / camY / zoom [px CSS na ly], viewW / viewH [px CSS; 0 — kanwa Core3D],
   ship { …, visible } (0 — podgląd z układu, bez Atlasa), fleetX / Y / Heading /
   Speed / Mode / Visible / Chase / Losses w kolejności `fleets.fleets`, explore, nebula, storm, routeTarget, selected,
-  transition), `frame(view)` w klatce strefy zamiast `render()` świata, `setTransition(rec)` co klatkę w KAŻDYM trybie,
-  `blit(ctx, w, h)` (tryb off — kopia obrazu na kanwę 2D w tym samym zadaniu JS). Tryb worker: strona bez urządzenia —
+  transition), `frame(view)` — zapis widoku klatki (w trybie strefy zamiast `render()` świata, w podglądzie mapy obok
+  niego), `setTransition(rec)` co klatkę w KAŻDYM trybie, `blit(ctx, w, h)` — tryb off: RYSUNEK strefy
+  (`Core3D.renderZone`) i kopia na kanwę 2D w jednym kroku, więc kolejność klejonego podglądu frame → `render()` świata →
+  blit nie gubi obrazu; `ready` / `whenReady(ms)` — obraz gotowy (wypieki i rozgrzewka; tryb worker — flaga
+  `RET_FLAG.ZONE_READY` kanału zwrotnego, `RenderWorkerHost.zoneReady()`): faza `hold` przejścia czeka na to, gdy strefa
+  włącza się przed końcem wypieku. A/B: `?strefaObraz=0` — bez obrazu strefy (init nic nie buduje, ziarno nie idzie do
+  bloku). Tryb worker: strona bez urządzenia —
   ZoneView trzyma tylko stan, gra pakuje LEKKĄ STRONĘ `renderSnapshot.packZonePage(f)` (zamiast `begin` / `finish`) i woła
   `rwHost.postFrame()` i `rwHost.commitOverlay(k)` (`packZonePage` zwraca `k`); obraz rysuje worker. PODGLĄD mapy z
   układu: strona PEŁNA z aktywną strefą (świat liczony dalej) — flaga ZONE bez LIGHT.
@@ -90,15 +95,20 @@ Stan: scena strefy w grze w obu trybach renderu — warstwy dema `dema/mapa-gwie
   raz). Nowa ścieżka pakowania z pominięciem świata — przez `packZonePage` (inaczej brud skóry po powrocie z strefy ginie).
 - ROZGRZEWKA: wpis `strefa: obraz` (siatki sceny strefy, kamera strefy, scena strefy, cel `composerTarget`) i wpisy
   `strefa: wypiek …` (materiały wypiekacza na celach swoich passów) w fazie `'loading'` — NodeBuilder tła strefy
-  ~75–100 ms CPU, materiałów wypiekacza 10–40 ms każdy: w grze byłyby przestojem. `ZoneView.init` woła się więc PRZED
+  ~55–100 ms CPU, materiałów wypiekacza 10–45 ms każdy: w grze byłyby przestojem. `ZoneView.init` woła się więc PRZED
   `Core3D.warmup.flush()` ekranu ładowania (worker: obraz powstaje na klatce zero, `prepare` po niej dokańcza kolejkę).
   Włączenie strefy przed końcem kolejki → `compileNow` (budowy teraz, pipeline'y w tle, osłona Core3D pomija rysunek).
-- WYPIEKI (tło 2560 × 1600, 6 mgławic 1280 × 800): W TLE, KROK NA KLATKĘ (`ZoneBakes.step` — pass wypiekacza albo
-  jeden pas marszu promienia, kopia wariantu; krok Core3D.fx `strefa: wypieki` w klatkach gry, w klatkach strefy wprost),
-  każdy krok po skończonej pracy GPU poprzedniego, start dopiero po rozgrzewce materiałów (bramka `open`), po całej
-  kolejce rozgrzewki (`Core3D.warmup.busy`, także `after`) i po wypieku planet generatora (`genPlanetsState`). Strefa
-  włączona przed końcem (F5 w strefie) → `finishNow` pod zakryciem. Cele istnieją od startu — mgławice dochodzą bez
-  przebudowy materiałów.
+- WYPIEKI (tło 2560 × 1600, 6 mgławic 1280 × 800) — decyzja 2026-11-24 (SPEC): NARAZ NA EKRANIE ŁADOWANIA. Init przed
+  flush (worker: obraz z klatki zero) → `Core3D.warmup.track(rozgrzewka materiałów → ZoneBakes.finishNow())` — flush
+  czeka; plan NARAZ (`BAKE_STEP_PX_NARAZ`: passy w całości, marsz objętości mgławicy w 8 pasach jak SkyBaker; czekanie na
+  GPU tylko po pasach marszu i passach `sync`). Init w trakcie gry (`init(…, { bake: 'background' })`, worker: obraz
+  powstał po klatce zero) → ZAPAS: pasy z budżetu `BAKE_STEP_PX`, krok na klatkę (krok Core3D.fx `strefa: wypieki`, w
+  klatkach strefy wprost), każdy po skończonej pracy GPU poprzedniego, start po rozgrzewce (bramka `open`), po kolejce
+  rozgrzewki (`Core3D.warmup.busy`) i po planetach generatora (`genPlanetsState`). DLACZEGO nie w tle: marsz objętości
+  kosztuje ~3–5 ms GPU NA KROK niezależnie od wielkości pasa (długość marszu jednego wątku w środku masy — pas 1 wiersza
+  1280 px tyle samo co 3 czy 13; pomiar w grze, zegar GPU co klatkę) — ~5000 klatek gry z +3–5 ms. Strefa włączona przed
+  końcem → `finishNow` przełącza na plan NARAZ od początku bieżącej jednostki (tło albo wariant mgławicy). Cele istnieją
+  od startu — mgławice dochodzą bez przebudowy materiałów.
 - PUŁAPKI: harness zamraża `performance.now()` strony — pętle czekania w narzędziach liczą próby, nie zegar.
   `SkyBaker` jest w grafie gry — jego eksport PNG idzie przez `createCanvas2D` (bez DOM). Rodzaj mgławicy → warianty
   wypieku: `KIND_VARIANTS` w `zoneImage.js`; zmiana wzoru gęstości po stronie gry (`nebulaDensityAt`) = zmiana
@@ -106,6 +116,7 @@ Stan: scena strefy w grze w obu trybach renderu — warstwy dema `dema/mapa-gwie
 - JAK SPRAWDZIĆ: `node --test tests/zoneView.test.mjs` (WGSL w Node, blok, lekkie strony, getter przejścia);
   w grze `node scripts/webgpu/strefa-obraz-gra.mjs [--tryby off,worker] [--demo 1] [--pomiar 1]` — zrzuty scen dema
   w obu trybach (`.tmp/strefa-obraz/<tag>/`), porównanie z demem i off ↔ worker, powrót do układu, pipeline'y
-  synchroniczne i błędy (ma być 0), czas klatki; `--pomiar 1` — pamięć GPU i sterty z układem przed i po strefie, czas
-  startu (`sol`, `tau-ceti`, `hf-0081`). Sterownik dev w konsoli strony: `await import('/src/3d/sector/zoneViewDev.js')`,
+  synchroniczne i błędy (ma być 0), czas klatki, `--tylko wypiek` (tryb off) — koszt kroków wypieku w klatce gry i czas
+  planu NARAZ; `--pomiar 1 --start 3 --uklady sol,tau-ceti` — A/B startu z obrazem strefy i bez (`?strefaObraz=0`,
+  mediana od kliknięcia „Start” do pierwszej klatki), gotowość strefy przy starcie, planety generatora, pamięć GPU i sterty. Sterownik dev w konsoli strony: `await import('/src/3d/sector/zoneViewDev.js')`,
   potem `__strefa.start()`, `__strefa.runFrames(n)`, `teleport`, `setZoom`, `keys([...])`, `stop()`.
