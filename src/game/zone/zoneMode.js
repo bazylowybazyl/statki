@@ -1,0 +1,485 @@
+// src/game/zone/zoneMode.js
+//
+// TRYB STRONY (SPEC § „Tryby strony i granice przeładowań”, docs/PLAN-mapa-gwiezdna.md): `ZoneMode.mode` —
+// 'system' (świat układu), 'zone' (lot w strefie, świat strony ZAMROŻONY), 'battle' (etap 2). Kontroler czysty (bez
+// DOM i three): trzyma stan strefy (`zoneState.js`), automat przejść (`zoneTransitions.js`), kamerę strefy i mapy
+// gwiezdnej, a świat strony rusza przez HAKI podane przez klej (`index.html`, blok „STREFA MIĘDZYGWIEZDNA”):
+//
+//   hooks.departBlockers()      → { … } pola `departBlockReason` (zwykły lot, blokada masy, kampania…)
+//   hooks.craftAboard()         → true, gdy fregata zwiadu i eskadry są na pokładzie (charge czeka na powrót)
+//   hooks.recallCraft()         — rozkaz powrotu na pokład (fregata, eskadry)
+//   hooks.onDepartCharge(tr)    — HUD układu gaśnie, skrzydło dostaje POWRÓT
+//   hooks.freezeWorld(tr)       — `hold` wylotu: dźwięki świata, HUD, CIC, lina holownicza; Atlas stoi w rogu
+//   hooks.unfreezeWorld(c, tr)  — `hold` przylotu do układu strony: Atlas w rogu `c`, kamera, zegary bez skoku
+//   hooks.reloadInto(id, c, tr) — `hold` przylotu do INNEGO układu: zapis, rekord przejścia, przeładowanie
+//   hooks.setZoneView(on)       — obraz strefy (ZoneView / nakładka) zamiast świata
+//   hooks.showGameUi(on)        — HUD gry (DOM)
+//   hooks.message(text, s, tone), hooks.encounter(fleetId, initiator) — zaczep bitwy (etap 2; w 1A zaślepka)
+//
+// Gra przełącza scenę, zamraża, teleportuje, zapisuje i przeładowuje TYLKO w `hold` (cover = 1). Floty sektora liczą
+// się w każdym trybie (`stepZone(…, inZone)`).
+
+import { SECTOR_FLIGHT } from '../sector/sectorFlight.js';
+import { EXPLORE } from '../sector/sectorExploration.js';
+import { JUMP_CORNERS } from '../sector/sectorZone.js';
+import { createZoneTransitions, ZoneTransitionFx } from './zoneTransitions.js';
+import {
+  stepZone, departIntoZone, arriveInSystem, zoneSystemName, zoneLog, zoneActiveScan, zoneAttackCandidate,
+  setZoneAutopilotSystem, setZoneAutopilotPoint, zoneRouteIndex, setZoneRoute, placeShipAtSystem
+} from './zoneState.js';
+import { departBlockReason, arriveBlockReason } from './zoneRules.js';
+
+/** Kamera strefy (px CSS na ly): lot jak w demie, mapa — swobodna; zoom przejść (SPEC P1–P3). */
+export const ZONE_CAMERA = Object.freeze({
+  flight: 190,
+  near: 420,
+  close: 2000,
+  zoomMaxUser: 420,
+  omega: 2.6,
+  lead: 2.5,
+  leadMax: 0.22,
+  zoomSpeed: 0.1,
+  zoomBurn: 0.07,
+  zoomRate: 1.2,
+  zoomEase: 7,
+  panSpeed: 1.2
+});
+
+const ease = (u) => { const t = u < 0 ? 0 : u > 1 ? 1 : u; return t * t * (3 - 2 * t); };
+const logLerp = (a, b, u) => Math.exp(Math.log(a) + (Math.log(b) - Math.log(a)) * u);
+
+/**
+ * Kontroler trybu strony. `opts`: `sector`, `pageSystemId` (układ strony albo null na stronie pustki), `voidPage`,
+ * `hooks`, `fx` (rejestr efektów przejść — domyślnie wspólny).
+ */
+export function createZoneMode(opts) {
+  const sector = opts.sector;
+  const hooks = opts.hooks || {};
+  const call = (name, ...args) => (typeof hooks[name] === 'function' ? hooks[name](...args) : undefined);
+  const pageIndex = opts.pageSystemId ? sector.indexOf.get(opts.pageSystemId) : undefined;
+  const zm = {
+    sector,
+    pageSystemId: opts.pageSystemId || null,
+    pageIndex: pageIndex === undefined ? -1 : pageIndex,
+    voidPage: !!opts.voidPage,
+    mode: 'system',
+    state: null,
+    transitions: createZoneTransitions({ fx: opts.fx || ZoneTransitionFx }),
+    /** Kamera strefy: środek [ly], zoom [px CSS / ly], mnożnik lotu, swobodna (mapa). */
+    cam: { x: 0, y: 0, vx: 0, vy: 0, zoom: ZONE_CAMERA.flight, zoomTarget: ZONE_CAMERA.flight, zoomMul: 1, free: false, init: false, panX: 0, panY: 0 },
+    /** Mapa gwiezdna: otwarta (podgląd z układu albo mapa w strefie), wybrany układ. */
+    map: { open: false, selected: -1, from: 'system' },
+    /** Wylot czekający na powrót fregaty / eskadr na pokład. */
+    pendingDepart: null,
+    /** Róg ostatniego wejścia do układu strony (zapis `system`). */
+    entryCorner: null,
+    /** Przejście wznowione po przeładowaniu: klatki gry narysowane pod zakryciem. */
+    _resumeFrames: -1,
+    viewW: 1600,
+    viewH: 900,
+
+    setState(state) {
+      zm.state = state;
+      zm.cam.init = false;
+      return zm;
+    },
+
+    get worldFrozen() { return zm.mode === 'zone'; },
+    /** Wejście w kontekście 'zone': tryb strefy albo otwarta mapa gwiezdna. */
+    get inputZone() { return zm.mode === 'zone' || zm.map.open; },
+    /** Obraz strefy zamiast świata: tryb strefy albo podgląd mapy z układu. */
+    get showsZone() { return zm.mode === 'zone' || zm.map.open; },
+    get transition() { return zm.transitions.current; },
+    get locked() { return zm.transitions.locked; },
+
+    /** `systemId` zapisu gracza: układ strony, na stronie pustki — ostatnio opuszczony. */
+    saveSystemId() {
+      if (zm.voidPage || !zm.pageSystemId) return zm.state?.lastSystemId || 'sol';
+      return zm.pageSystemId;
+    },
+
+    /** Położenie gracza do bloku zapisu strefy. */
+    saveLocation() {
+      if (zm.mode === 'zone') return { kind: 'zone' };
+      return { kind: 'system', id: zm.saveSystemId(), corner: Number.isInteger(zm.entryCorner) ? zm.entryCorner : null };
+    },
+
+    /** Tryb strefy od startu strony (wczytany zapis w strefie, strona pustki bez zapisu). */
+    enterZoneDirect() {
+      zm.mode = 'zone';
+      zm.map.open = false;
+      zm.cam.init = false;
+      zm.cam.free = false;
+      zm.cam.zoom = zm.cam.zoomTarget = ZONE_CAMERA.flight;
+      call('setZoneView', true);
+      call('showGameUi', false);
+    },
+
+    /** Strona pustki bez zapisu strefy: Atlas za punktem NE Układu Słonecznego (jak po wylocie z gry). */
+    startFreshVoid() {
+      departIntoZone(zm.state, 'sol', 1, -1);
+      zm.state.ship.vx = 0; zm.state.ship.vy = 0; zm.state.ship.speed = 0; zm.state.ship.drive = 0;
+      zm.enterZoneDirect();
+    },
+
+    // ── wylot (P1) ──────────────────────────────────────────────────────────────────────────────────────────
+
+    /**
+     * Wylot z układu strony rogiem `corner` (punkt skoku świata). `world` — { x, y } Atlasa względem gwiazdy
+     * (ćwiartka = róg). Zwraca powód odmowy albo null (start albo czekanie na powrót fregaty / eskadr).
+     */
+    requestDepart(corner, world) {
+      const f = call('departBlockers') || {};
+      const reason = departBlockReason({ ...f, transition: zm.transitions.active || !!zm.pendingDepart });
+      if (reason) { call('message', reason, 2.2, 'warn'); return reason; }
+      if (zm.mode !== 'system' || zm.voidPage || zm.pageIndex < 0) {
+        const r = 'SKOK W STREFĘ: NIEDOSTĘPNY';
+        call('message', r, 2, 'warn');
+        return r;
+      }
+      zm.pendingDepart = { corner, wx: world.x, wy: world.y };
+      if (!call('craftAboard')) {
+        call('recallCraft');
+        call('message', 'SKOK W STREFĘ: CZEKAM NA POWRÓT FREGATY ZWIADU I ESKADR NA POKŁAD', 3, 'warn');
+        return null;
+      }
+      startDepart();
+      return null;
+    },
+
+    /** Przerwanie oczekiwania na wylot (np. gracz odleciał z punktu skoku). */
+    cancelPendingDepart(msg = null) {
+      if (!zm.pendingDepart) return;
+      zm.pendingDepart = null;
+      if (msg) call('message', msg, 1.6, 'warn');
+    },
+
+    // ── przylot (P2) ────────────────────────────────────────────────────────────────────────────────────────
+
+    /** Skok ze strefy do układu w punkcie skoku. Zwraca powód odmowy albo null. */
+    requestArrive() {
+      const st = zm.state;
+      const reason = arriveBlockReason({
+        transition: zm.transitions.active, atJumpPoint: zm.mode === 'zone' && st.jumpActive,
+        level: st.jumpActive ? st.exploration.level[st.jump.index] : 0
+      });
+      if (reason) { call('message', reason, 2, 'warn'); return reason; }
+      const index = st.jump.index;
+      const corner = st.jump.corner;
+      const sys = sector.systems[index];
+      const reload = zm.voidPage || index !== zm.pageIndex;
+      const c = JUMP_CORNERS[corner];
+      const inv = Math.SQRT1_2;
+      zm.transitions.start('arrive', {
+        seed: (st.clock * 1000) >>> 0,
+        params: {
+          systemId: sys.id, corner, reload, dirX: -c.dx * inv, dirY: -c.dy * inv,
+          targetName: zoneSystemName(st, index), spectral: sys.spectral || '', tint: '', starX: sys.x, starY: sys.y
+        }
+      });
+      return null;
+    },
+
+    // ── bitwa (zaczep etapu 2) ──────────────────────────────────────────────────────────────────────────────
+
+    /** Start spotkania z bandą (przechwycenie albo atak gracza). Etap 1A: zaślepka haka `encounter`. */
+    beginEncounter(fleetId, initiator) {
+      return call('encounter', fleetId, initiator);
+    },
+
+    /** Atak gracza (F) na widoczną bandę piratów bliżej niż 0,35 ly. */
+    attack() {
+      if (zm.mode !== 'zone' || zm.locked) return false;
+      const i = zoneAttackCandidate(zm.state);
+      if (i < 0) { call('message', 'ATAK: BRAK WIDOCZNEJ BANDY PIRATÓW BLIŻEJ NIŻ 0,35 LY', 2, 'warn'); return false; }
+      zm.beginEncounter(zm.state.fleets.fleets[i].id, 'player');
+      return true;
+    },
+
+    /** Skan aktywny (X). */
+    scan() {
+      if (zm.mode !== 'zone' || zm.locked) return -1;
+      const n = zoneActiveScan(zm.state);
+      if (n < 0) call('message', `SKAN: ŁADOWANIE (${Math.ceil(zm.state.scanCd)} s)`, 1.2, 'warn');
+      return n;
+    },
+
+    // ── mapa gwiezdna (P3) ──────────────────────────────────────────────────────────────────────────────────
+
+    /** Klawisz mapy: w układzie — podgląd (przejście mapOpen / mapClose), w strefie — kamera swobodna. */
+    toggleMap() {
+      if (zm.transitions.active) return zm.map.open;
+      if (zm.mode === 'zone') {
+        zm.map.open = !zm.map.open;
+        zm.map.from = 'zone';
+        zm.cam.free = zm.map.open;
+        if (zm.map.open) { zm.cam.panX = 0; zm.cam.panY = 0; zm.cam.zoomTarget = Math.max(fitZoom(), zm.cam.zoom * 0.5); }
+        else zm.cam.zoomTarget = ZONE_CAMERA.flight;
+        return zm.map.open;
+      }
+      if (zm.mode !== 'system') return false;
+      zm.transitions.start(zm.map.open ? 'mapClose' : 'mapOpen', { params: { systemId: zm.pageSystemId || '' } });
+      return !zm.map.open;
+    },
+
+    /** Wybór układu na mapie (LPM) — indeks albo −1. */
+    select(index) {
+      zm.map.selected = Number.isInteger(index) ? index : -1;
+    },
+
+    /** „WYZNACZ KURS” do wybranego (albo podanego) układu. */
+    plotRoute(index = zm.map.selected) {
+      const sys = sector.systems[index];
+      if (!sys) { call('message', 'MAPA: WYBIERZ UKŁAD (LPM)', 1.6, 'warn'); return null; }
+      if (index === zm.pageIndex && zm.mode === 'system') { call('message', 'MAPA: TO TEN UKŁAD', 1.4, 'warn'); return null; }
+      setZoneRoute(zm.state, sys.id);
+      zoneLog(zm.state, `Kurs wyznaczony: ${zoneSystemName(zm.state, index)}`);
+      call('message', `KURS: ${zoneSystemName(zm.state, index).toUpperCase()}`, 2, 'good');
+      call('routeChanged', sys.id);
+      return zm.state.route;
+    },
+
+    clearRoute() {
+      setZoneRoute(zm.state, null);
+      call('routeChanged', null);
+    },
+
+    /** Autopilot (T): do punktu skoku celu trasy, a bez trasy — wybranego układu. */
+    autopilotToRoute() {
+      if (zm.mode !== 'zone') return null;
+      const i = zoneRouteIndex(zm.state) >= 0 ? zoneRouteIndex(zm.state) : zm.map.selected;
+      if (i < 0) { call('message', 'AUTOPILOT: BRAK CELU (MAPA: LPM — UKŁAD, R — KURS)', 1.8, 'warn'); return null; }
+      return setZoneAutopilotSystem(zm.state, i);
+    },
+
+    /** PPM w strefie: układ → autopilot do jego najbliższego punktu skoku, pustka → do punktu. */
+    autopilotAt(index, x, y) {
+      if (zm.mode !== 'zone') return null;
+      if (index >= 0) { zm.map.selected = index; return setZoneAutopilotSystem(zm.state, index); }
+      return setZoneAutopilotPoint(zm.state, x, y);
+    },
+
+    // ── klatka ──────────────────────────────────────────────────────────────────────────────────────────────
+
+    /**
+     * Klatka kontrolera: `realDt` (przejścia, kamera), `gameDt` (czas gry: floty, lot; 0 w pauzie), `input` —
+     * { thrust, turn, burn, manual, panX, panY } z akcji (lot w strefie, przesuw mapy).
+     */
+    frame(realDt, gameDt, input) {
+      const st = zm.state;
+      if (!st) return;
+      zm.transitions.step(realDt);
+      if (zm.pendingDepart && zm.transitions.active === false && call('craftAboard')) startDepart();
+      const inZone = zm.mode === 'zone';
+      if (inZone) {
+        const lock = zm.locked;
+        const si = st.input;
+        if (lock) { si.thrust = 0; si.turn = 0; si.burn = false; }
+        else { si.thrust = input?.thrust || 0; si.turn = input?.turn || 0; si.burn = !!input?.burn; }
+        stepZone(st, gameDt, true, !lock && !!input?.manual);
+        if (st.encounter) {
+          const e = st.encounter;
+          st.encounter = null;
+          zm.beginEncounter(e.fleetId, e.initiator);
+        }
+      } else {
+        stepZone(st, gameDt, false);
+      }
+      stepCamera(realDt, input);
+      if (zm._resumeFrames >= 0 && zm.transitions.phase === 'hold') {
+        zm._resumeFrames++;
+        if (zm._resumeFrames >= 3) { zm._resumeFrames = -1; zm.transitions.release(); }
+      }
+    },
+
+    /** Przejście wznowione po przeładowaniu (strona układu po przylocie): od `hold`, `in` po pierwszych klatkach gry. */
+    resumeTransition(rec) {
+      if (!rec || zm.transitions.active) return false;
+      zm.transitions.start(rec.kind, { seed: rec.seed, params: rec.params, from: 'hold' });
+      zm._resumeFrames = 0;
+      return true;
+    },
+
+    /** Zoom kamery (kółko / akcje): czynnik × (> 1 — przybliżenie). */
+    zoomBy(f) {
+      const z = Math.max(fitZoom(), Math.min(ZONE_CAMERA.zoomMaxUser, zm.cam.zoomTarget * f));
+      zm.cam.zoomTarget = z;
+      if (zm.mode === 'zone' && !zm.map.open && z < ZONE_CAMERA.flight * 0.5) {
+        // oddalenie w locie daleko → mapa (kamera swobodna)
+        zm.map.open = true; zm.map.from = 'zone'; zm.cam.free = true; zm.cam.panX = 0; zm.cam.panY = 0;
+      }
+      return z;
+    },
+
+    /** Przesuw kamery mapy [ly]. */
+    panBy(dx, dy) {
+      zm.cam.panX += dx;
+      zm.cam.panY += dy;
+    },
+
+    fitZoom
+  };
+
+  function fitZoom() {
+    const B = sector.bounds;
+    return Math.min(zm.viewW / (B.x1 - B.x0 + 10), zm.viewH / (B.y1 - B.y0 + 8));
+  }
+
+  function startDepart() {
+    const p = zm.pendingDepart;
+    if (!p) return;
+    const c = JUMP_CORNERS[p.corner];
+    const inv = Math.SQRT1_2;
+    zm.transitions.start('depart', {
+      seed: (Date.now() >>> 0) ^ (p.corner * 2654435761),
+      params: { corner: p.corner, cornerKey: c.key, dirX: c.dx * inv, dirY: c.dy * inv, wx: p.wx, wy: p.wy, systemId: zm.pageSystemId, tint: '' }
+    });
+  }
+
+  // Słuchacz faz: tu gra robi pracę przejść (`hold`), zgłasza HUD i obraz.
+  zm.transitions.onPhase((kind, phase, tr) => {
+    const st = zm.state;
+    if (kind === 'depart') {
+      if (phase === 'charge') { call('onDepartCharge', tr); call('showGameUi', false); }
+      else if (phase === 'hold') {
+        const p = zm.pendingDepart || { corner: tr.params.corner, wx: tr.params.wx, wy: tr.params.wy };
+        zm.pendingDepart = null;
+        call('freezeWorld', tr);
+        departIntoZone(st, zm.pageSystemId, p.wx, p.wy);
+        zm.mode = 'zone';
+        zm.map.open = false;
+        zm.cam.free = false;
+        zm.cam.init = false;
+        call('setZoneView', true);
+        zoneLog(st, `Wylot z układu ${zoneSystemName(st, zm.pageIndex)} — punkt ${JUMP_CORNERS[p.corner].key}`);
+        zm.transitions.release();
+      } else if (phase === 'abort') {
+        zm.pendingDepart = null;
+        call('showGameUi', true);
+      }
+    } else if (kind === 'arrive') {
+      if (phase === 'charge') call('showGameUi', false);
+      else if (phase === 'hold' && !tr.resumed) {
+        const index = sector.indexOf.get(tr.params.systemId);
+        const r = arriveInSystem(st, index);
+        tr.params.first = !!r?.first;
+        if (tr.params.reload) {
+          // Przeładowanie strony w układ celu (P2b): zapis z położeniem `system` i rogiem, rekord przejścia.
+          call('reloadInto', tr.params.systemId, tr.params.corner, tr);
+          return;
+        }
+        zm.entryCorner = tr.params.corner;
+        placeShipAtSystem(st, index, tr.params.corner);
+        call('unfreezeWorld', tr.params.corner, tr);
+        zm.mode = 'system';
+        zm.map.open = false;
+        call('setZoneView', false);
+        zm.transitions.release();
+      } else if (phase === 'hold' && tr.resumed) {
+        // strona po przeładowaniu: przylot już rozliczony w zapisie; `in` po pierwszych klatkach (resumeTransition)
+        zm.entryCorner = tr.params.corner ?? null;
+      } else if (phase === 'settle') {
+        call('showGameUi', true);
+        if (tr.params.first || tr.resumed) call('arrived', tr.params);
+      }
+    } else if (kind === 'mapOpen') {
+      if (phase === 'hold') {
+        zm.map.open = true;
+        zm.map.from = 'system';
+        zm.cam.free = true;
+        zm.cam.panX = 0;
+        zm.cam.panY = 0;
+        if (zm.pageIndex >= 0) placeShipAtSystem(st, zm.pageIndex, Number.isInteger(zm.entryCorner) ? zm.entryCorner : 0);
+        const s = sector.systems[zm.pageIndex];
+        if (s) { zm.cam.x = s.x; zm.cam.y = s.y; }
+        zm.cam.init = true;
+        zm.cam.zoom = ZONE_CAMERA.near;
+        zm.cam.zoomTarget = ZONE_CAMERA.flight;
+        call('setZoneView', true);
+        call('showGameUi', false);
+        zm.transitions.release();
+      }
+    } else if (kind === 'mapClose') {
+      if (phase === 'hold') {
+        zm.map.open = false;
+        zm.cam.free = false;
+        call('setZoneView', false);
+        call('showGameUi', true);
+        zm.transitions.release();
+      }
+    }
+  });
+
+  function stepCamera(dt, input) {
+    const st = zm.state;
+    const cam = zm.cam;
+    const ship = st.ship;
+    const C = ZONE_CAMERA;
+    const tr = zm.transitions.current;
+    if (cam.free) {
+      if (dt > 0 && input) {
+        // przesuw klawiszami: `panSpeed` × 500 px CSS na sekundę przy każdym zoomie
+        const k = C.panSpeed * 500 / Math.max(1e-3, cam.zoom) * dt;
+        cam.panX += (input.panX || 0) * k;
+        cam.panY += (input.panY || 0) * k;
+      }
+      if (cam.panX || cam.panY) {
+        cam.x += cam.panX; cam.y += cam.panY; cam.panX = 0; cam.panY = 0;
+      }
+      const B = sector.bounds;
+      cam.x = Math.max(B.x0, Math.min(B.x1, cam.x));
+      cam.y = Math.max(B.y0, Math.min(B.y1, cam.y));
+    } else if (zm.mode === 'zone') {
+      let lx = ship.vx * C.lead;
+      let ly = ship.vy * C.lead;
+      const maxL = C.leadMax * Math.min(zm.viewW, zm.viewH) / Math.max(1, cam.zoom);
+      const ll = Math.sqrt(lx * lx + ly * ly);
+      if (ll > maxL) { lx *= maxL / ll; ly *= maxL / ll; }
+      const tx = ship.x + lx;
+      const ty = ship.y + ly;
+      if (!cam.init) {
+        cam.x = tx; cam.y = ty; cam.vx = 0; cam.vy = 0; cam.init = true;
+      } else if (dt > 0) {
+        const w = C.omega;
+        cam.vx += (w * w * (tx - cam.x) - 2 * w * cam.vx) * dt;
+        cam.vy += (w * w * (ty - cam.y) - 2 * w * cam.vy) * dt;
+        cam.x += cam.vx * dt;
+        cam.y += cam.vy * dt;
+      }
+      const zm0 = 1 - C.zoomSpeed * Math.min(1, ship.speed / SECTOR_FLIGHT.cruise) - (ship.burn ? C.zoomBurn : 0);
+      cam.zoomMul += (zm0 - cam.zoomMul) * (1 - Math.exp(-C.zoomRate * dt));
+    }
+    // zoom w logarytmie
+    if (dt > 0) {
+      const lz = Math.log(cam.zoom);
+      cam.zoom = Math.exp(lz + (Math.log(cam.zoomTarget) - lz) * (1 - Math.exp(-C.zoomEase * dt)));
+    }
+    // przejścia: zoom wymuszony (wylot `in`: 2000 → 190, przylot `out`: 190 → 2000 na gwieździe celu)
+    cam.view = cam.zoom * (cam.free ? 1 : cam.zoomMul);
+    if (tr && tr.kind === 'depart' && (tr.phase === 'in' || tr.phase === 'hold') && zm.mode === 'zone') {
+      cam.view = logLerp(C.close, C.flight * cam.zoomMul, tr.phase === 'hold' ? 0 : ease(tr.u));
+      if (!cam.init || tr.phase === 'hold') { cam.x = ship.x; cam.y = ship.y; cam.init = true; }
+    } else if (tr && tr.kind === 'arrive' && (tr.phase === 'out' || tr.phase === 'charge') && zm.mode === 'zone') {
+      const u = tr.phase === 'out' ? ease(tr.u) : 0;
+      cam.view = logLerp(cam.zoom * cam.zoomMul, C.close, u);
+      const sx = tr.params.starX ?? cam.x;
+      const sy = tr.params.starY ?? cam.y;
+      cam.x += (sx - cam.x) * Math.min(1, u * 1.2);
+      cam.y += (sy - cam.y) * Math.min(1, u * 1.2);
+    } else if (tr && tr.kind === 'mapOpen' && tr.phase === 'in') {
+      cam.view = logLerp(C.near, C.flight, ease(tr.u));
+    } else if (tr && tr.kind === 'mapClose' && tr.phase === 'out') {
+      const s = sector.systems[zm.pageIndex];
+      if (s) { cam.x += (s.x - cam.x) * ease(tr.u) * 0.2; cam.y += (s.y - cam.y) * ease(tr.u) * 0.2; }
+      cam.view = logLerp(cam.zoom, C.near, ease(tr.u));
+    }
+  }
+
+  return zm;
+}
+
+/** Krótki opis poziomu wiedzy (UI). */
+export function zoneKnowledge(state, index) {
+  const lv = state.exploration.level[index];
+  return lv >= EXPLORE.VISITED ? 'odwiedzony' : lv >= EXPLORE.SCANNED ? 'zeskanowany' : lv >= EXPLORE.SEEN ? 'gwiazda' : 'ukryty';
+}

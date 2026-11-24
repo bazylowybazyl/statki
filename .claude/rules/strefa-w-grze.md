@@ -2,6 +2,7 @@
 paths:
   - "docs/PLAN-mapa-gwiezdna.md"
   - "src/game/zone/**"
+  - "src/ui/zone/**"
   - "tests/zone*.test.mjs"
 ---
 

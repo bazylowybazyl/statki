@@ -615,6 +615,19 @@ function resolveContact(state, sector, f) {
 }
 
 /**
+ * Banda odskakuje od gracza (jak po przechwyceniu — `resolveContact`, bez zdarzenia): pościg za graczem wstrzymany
+ * na 60 s, powrót do kryjówki. Zaczep bitwy etapu 1A (atak gracza — src/game/zone/zoneMode.js) do czasu sceny walki.
+ */
+export function fleetBreakOffPlayer(state, sector, index) {
+  const f = state.fleets[index];
+  if (!f || f.kind !== 'pirate' || f.mode === MODE.GONE || f.mode === MODE.DOCKED) return false;
+  f.playerCooldown = state.t + 60;
+  f.cooldown = 20;
+  goHome(f, sector.systems);
+  return true;
+}
+
+/**
  * Czy gracz widzi flotę: nie w porcie i nie rozbita; w zasięgu przekaźników rdzenia albo czujników
  * (zasięg × mgławica przy graczu i przy flocie).
  */

@@ -3,12 +3,13 @@
 // stanu gry podaje klej (index.html, blok „WEJŚCIE / PAD”) raz na klatkę.
 //
 //   const ctx = createInputContext();
-//   ctx.update({ menu, split, started, story, paused, station, cic }, dev);   // po dev.update
-//   ctx.top                      // wierzchni kontekst: 'menu' | 'split' | 'story' | 'pause' | 'station' | 'cic' | 'game' | 'none'
+//   ctx.update({ menu, split, started, story, paused, station, zone, cic }, dev);   // po dev.update
+//   ctx.top                      // wierzchni kontekst: 'menu' | 'split' | 'story' | 'pause' | 'station' | 'zone' | 'cic' | 'game' | 'none'
 //   ctx.isEaten(slot, b)         // przycisk „zjedzony” — trzymany w chwili zmiany kontekstu, do puszczenia
 //
 // Stos od góry (pierwszy spełniony wygrywa): menu główne → nakładki podzielonego ekranu (przypisanie padów, wybór
-// statku) → fabuła blokująca (scena, podsumowanie, dok, kino) → pauza → panel stacji → CIC → gra. Przed startem gry
+// statku) → fabuła blokująca (scena, podsumowanie, dok, kino) → pauza → panel stacji → strefa międzygwiezdna (tryb
+// strefy albo mapa gwiezdna — reguła `strefa-w-grze`) → CIC → gra. Przed startem gry
 // bez menu (ekran ładowania, lot intro) — 'none'. Panel akcji fabuły (ODDOKUJ) bez blokady to nakładka w grze, nie
 // kontekst (zabiera tylko A — klej).
 // Zjadanie: przy KAŻDEJ zmianie wierzchniego kontekstu wszystkie trzymane przyciski padów są zjedzone do puszczenia —
@@ -18,11 +19,11 @@
 import { PAD_SLOTS, PAD_BUTTONS } from './padDevice.js';
 
 export const INPUT_CTX = Object.freeze({
-  NONE: 'none', MENU: 'menu', SPLIT: 'split', STORY: 'story', PAUSE: 'pause', STATION: 'station', CIC: 'cic', GAME: 'game'
+  NONE: 'none', MENU: 'menu', SPLIT: 'split', STORY: 'story', PAUSE: 'pause', STATION: 'station', ZONE: 'zone', CIC: 'cic', GAME: 'game'
 });
 
 /** Kolejność stosu od góry (dokumentacja i testy; rozstrzyga resolveInputContext). */
-export const INPUT_CTX_ORDER = Object.freeze(['menu', 'split', 'story', 'pause', 'station', 'cic', 'game']);
+export const INPUT_CTX_ORDER = Object.freeze(['menu', 'split', 'story', 'pause', 'station', 'zone', 'cic', 'game']);
 
 /** Wierzchni kontekst z flag gry. */
 export function resolveInputContext(f) {
@@ -33,6 +34,7 @@ export function resolveInputContext(f) {
   if (f.story) return INPUT_CTX.STORY;
   if (f.paused) return INPUT_CTX.PAUSE;
   if (f.station) return INPUT_CTX.STATION;
+  if (f.zone) return INPUT_CTX.ZONE;
   if (f.cic) return INPUT_CTX.CIC;
   return INPUT_CTX.GAME;
 }
