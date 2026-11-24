@@ -15,6 +15,16 @@
 //   7. zapis w strefie, strona INNEGO układu (`?uklad=sol`) → „Wczytaj” → `reloadIntoVoid` (`?strefa=1&wczytaj=1`)
 //      → tryb strefy w tym samym miejscu;
 //   8. strona pustki wprost (`?strefa=1`) z zapisem w strefie — „Wczytaj”, tryb strefy.
+// ETAP 2 — bitwa w strefie (`--bitwa 0` pomija; reguła `strefa-w-grze`, „Etap 2”):
+//   9. przechwycenie na stronie pustki (`ZoneDev.encounter(null, 'pirate')`, bez przeładowania) → tryb bitwy, Atlas w
+//      miejscu bitwy z pędem, fala piratów z warpa 8–14 km (uzbrojeni), wezwanie wsparcia w bitwie;
+//  10. F5 w bitwie: zapis z początku spotkania → spotkanie od początku (ten sam skład, 0 zniszczonych);
+//  11. zwycięstwo (`ZoneDev.killEnemies` — zwykła ścieżka śmierci, kolejne fale), łup wiązką do ładowni i ogniwa paliwa
+//      strefy, skok z pola (P5) → tryb strefy w miejscu bitwy, banda GONE, świat bitwy pusty;
+//  12. ucieczka: atak gracza na inną bandę, skok zablokowany < 30 km, zestrzelenie, odskok (`fleeEnemies`), skok → banda
+//      ze stratami (`losses`) i przerwą w pościgu;
+//  13. przechwycenie na stronie UKŁADU: zapis `battle`, przeładowanie `?strefa=1&wczytaj=1&przejscie=intercept`,
+//      przejście wznowione z sessionStorage, bitwa z tą bandą.
 // Warunki: 0 błędów konsoli strony i workera, 0 pipeline'ów synchronicznych (dziennik workera `[render.worker]
 // pipeline sync`, `__harness.pipes` strony) — liczone NA STRONĘ: przed każdą nawigacją i przeładowaniem przejścia
 // wynik strony (błędy, nazwy pipeline'ów) idzie do `strony[]` raportu. W trybie `off` cztery pipeline'y PMREM
@@ -31,11 +41,11 @@
 // LIMITY CZASU (2026-11-24 — przebieg wisiał godzinę na stronie, która przestała odpowiadać na CDP przy zerowym
 // procesorze): każde wołanie CDP ma limit po stronie node (`Runtime.evaluate` z `timeout` pilnuje tylko renderer —
 // zawieszony renderer nie odpowiada wcale), każdy krok — `--limitKroku` s (domyślnie 90; wczytanie strony 240), cały
-// przebieg jednego trybu — `--limitPrzebiegu` min (domyślnie 12). Po limicie: zrzut (jeśli strona odpowie), stan
+// przebieg jednego trybu — `--limitPrzebiegu` min (domyślnie 24 — z bitwą). Po limicie: zrzut (jeśli strona odpowie), stan
 // `ZoneDev.stats()`, raport częściowy z nazwą kroku, zamknięcie Chrome i kod wyjścia 1 — maszyna wolna dla innych.
 //
 //   node scripts/webgpu/podroz-gra.mjs [--tryby worker,off] [--tag nazwa] [--out .tmp/podroz] [--port 5491]
-//        [--cel alfa-centauri] [--cisza 20] [--limit 60] [--limitKroku 90] [--limitPrzebiegu 12]
+//        [--cel alfa-centauri] [--cisza 20] [--limit 60] [--limitKroku 90] [--limitPrzebiegu 24] [--bitwa 1]
 import { writeFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { execFile } from 'node:child_process';
@@ -53,7 +63,9 @@ const CISZA = Number(args.cisza ?? 20);
 const LIMIT = Number(args.limit ?? 60);
 const STEP_LIMIT = Math.max(10, Number(args.limitKroku ?? 90)) * 1000;
 const LOAD_LIMIT = Math.max(STEP_LIMIT, 240000);
-const RUN_LIMIT = Math.max(1, Number(args.limitPrzebiegu ?? 12)) * 60000;
+const RUN_LIMIT = Math.max(1, Number(args.limitPrzebiegu ?? 24)) * 60000;
+/** Kroki bitwy w strefie (etap 2): `--bitwa 0` — sam przebieg 1A. */
+const BITWA = Number(args.bitwa ?? 1) !== 0;
 let abortCurrent = null;   // przerwanie bieżącego trybu (limit, mecz) — odrzuca czekające wołania CDP
 if (process.env.HULLFALL_HARNESS_TAKT === undefined) process.env.HULLFALL_HARNESS_TAKT = '1';
 
@@ -478,6 +490,142 @@ for (const [mi, mode] of modes.entries()) {
     check('strona pustki: zapis w strefie wczytany, tryb strefy, miejsce sprzed F5', pageV.voidPage && pageV.wczytaj && sV.mode === 'zone' && sV.voidPage && dV < 0.05,
       { pageV, live: live8.ship, ship: sV.ship, dV });
     await shot('12-strona-pustki');
+
+    // ── ETAP 2: bitwa w strefie (strona pustki: przechwycenie bez przeładowania; strona układu — z przeładowaniem) ──
+    if (BITWA) {
+      const battle = () => ev('window.ZoneDev.battle()');
+      const fleetOf = (id) => ev(`(() => { const f = window.ZoneDev.state().fleets.fleets.find((x) => x.id === ${JSON.stringify(id)}); return f ? { id: f.id, mode: f.mode, losses: f.losses, playerCooldown: f.playerCooldown, t: window.ZoneDev.state().fleets.t } : null; })()`);
+      const cargoSum = () => ev('(() => { let n = 0; const c = window.PlayerSave.player().cargo; for (const k in c) n += Number(c[k]) || 0; return n; })()');
+      // fale wroga: kroki, aż na polu stoi `min` okrętów (wezwania warpa: zwiastun, rozdarcie, wyrzut)
+      const waitEnemies = async (min = 1, maxFrames = 1800) => runUntil(`(() => { const b = window.ZoneDev.battle(); return b.alive >= ${min} && b.pending === 0; })()`, maxFrames, 30);
+      // zestrzelenia (zwykła ścieżka śmierci) do końca składu — kolejne fale dochodzą z warpa
+      const killAll = async (maxFrames = 7200) => {
+        for (let n = 0; n < maxFrames; n += 30) {
+          const b = await battle();
+          if (b.cleared) return b;
+          if (b.alive > 0) await ev('window.ZoneDev.killEnemies()');
+          await step(30);
+        }
+        return battle();
+      };
+
+      // 9. Przechwycenie na stronie pustki (bez przeładowania) → bitwa
+      krok('9. przechwycenie na stronie pustki → bitwa');
+      await ev('window.__podrozStrona = "pustka-9"');
+      const z9 = await stats();
+      const fid9 = await ev('window.ZoneDev.encounter(null, "pirate")');
+      const ok9 = await runUntil('window.ZoneDev.mode === "battle" && !window.ZoneDev.stats().transition', 240);
+      const b9 = await battle();
+      const site9 = b9.site;
+      check('P4 na stronie pustki: przechwycenie → tryb bitwy bez przeładowania, Atlas w miejscu bitwy z pędem wzdłuż kursu ze strefy',
+        !!fid9 && ok9 && await ev('window.__podrozStrona === "pustka-9"') && b9.active && b9.fleetId === fid9 && b9.total > 0
+        && Math.hypot(b9.atlas.x - site9.x, b9.atlas.y - site9.y) < 20000 && b9.atlas.v > 50 && b9.hasSave,
+        { fid9, b9, zoneHeading: z9 && (await ev('window.ZoneDev.state().ship.heading')) });
+      const okE = await waitEnemies(1);
+      const b9b = await battle();
+      check('fala wroga z warpa w szyku 8–14 km od Atlasa (wezwania tunelem, uzbrojenie piratów)', okE && b9b.alive >= 1 && b9b.nearestKm > 3 && b9b.nearestKm < 20,
+        { alive: b9b.alive, total: b9b.total, spawned: b9b.spawned, waves: b9b.waves, nearestKm: b9b.nearestKm, failed: b9b.failed });
+      const armed = await ev(`(() => { const list = window.npcs || []; const e = list.find((n) => n && !n.dead && n.__zoneBattle); if (!e) return null; const w = e.weapons || {}; let n = 0; for (const k in w) n += Array.isArray(w[k]) ? w[k].length : 0; return { pirate: !!e.isPirate, weapons: n, type: e.type }; })()`);
+      check('okręty wroga: piraci z bronią (equipNpcWeapons)', armed && armed.pirate && armed.weapons > 0, armed);
+      await step(30);
+      await shot('13-bitwa-fala');
+      // wezwanie wsparcia w bitwie jak w układzie bez domu (od punktu skoku pustki) — sprawdzenie, bez przeróbek
+      const call9 = await ev(`(() => { const s = window.ship; const r = window.callInSupport('frigate_laser', { mode: 'friendly', spawnPos: { x: s.pos.x - Math.cos(s.angle) * 3000, y: s.pos.y - Math.sin(s.angle) * 3000 } }); return r ? { planned: !!r.planned, eta: r.eta, from: r.from } : null; })()`);
+      const okCall = await runUntil('(window.npcs || []).some((n) => n && !n.dead && !n.__zoneBattle && !n.isPirate && n.supportData)', 1800, 30);
+      check('wezwanie wsparcia w bitwie (układ bez domu — od punktu skoku strony pustki)', !!call9 && okCall, { call9 });
+
+      // 10. F5 w bitwie: zapis z początku spotkania → spotkanie od początku
+      krok('10. F5 w bitwie', LOAD_LIMIT);
+      await ev('window.ZoneDev.killEnemies(1)');
+      await step(30);
+      const b10a = await battle();
+      await navigate('&strefa=1', 'pustka: F5 w bitwie (zwycięstwo, ucieczka)');
+      const saved10 = await readSave();
+      await loadFromMenu();
+      await step(30);
+      const b10 = await battle();
+      check('F5 w bitwie: zapis z początku spotkania (położenie battle), po wczytaniu spotkanie od początku — ten sam skład, Atlas w miejscu bitwy',
+        saved10?.kind === 'battle' && b10.mode === 'battle' && b10.active && b10.fleetId === b10a.fleetId && b10.total === b10a.total
+        && b10.destroyed === 0 && Math.hypot(b10.atlas.x - b10.site.x, b10.atlas.y - b10.site.y) < 20000,
+        { saved10, before: { destroyed: b10a.destroyed, total: b10a.total }, after: { destroyed: b10.destroyed, total: b10.total, fleetId: b10.fleetId } });
+
+      // 11. Zwycięstwo: cały skład zniszczony (fale), łup do ładowni i paliwa strefy, skok z pola, banda GONE
+      krok('11. zwycięstwo, łup, skok z pola', 240000);
+      await waitEnemies(1);
+      const fuel0 = (await stats()).ship.fuel;
+      // paliwo strefy poniżej pełnego baku — ogniwa z łupu mają co dolać
+      await ev('(() => { window.ZoneDev.state().ship.fuel = 50; return true; })()');
+      const cargo0 = await cargoSum();
+      const b11 = await killAll();
+      await step(60);
+      const loot11 = (await battle()).loot;
+      check('zwycięstwo: cały skład bandy zniszczony (kolejne fale z warpa), kontenery-łup na polu', b11.cleared && b11.victory && b11.destroyed === b11.total && loot11 > 0,
+        { destroyed: b11.destroyed, total: b11.total, waves: b11.waves, failed: b11.failed, loot: loot11 });
+      await shot('14-bitwa-zwyciestwo-lup');
+      await ev('window.ZoneDev.pullLoot()');
+      await runUntil('window.ZoneDev.battle().loot === 0', 900, 30);
+      const b11b = await battle();
+      const cargo1 = await cargoSum();
+      const fuel1 = (await stats()).ship.fuel;
+      check('łup: towary w ładowni, ogniwa paliwa strefy +10 paliwa (bez ładowni)', cargo1 > cargo0 && b11b.fuelCells > 0 && fuel1 >= Math.min(100, 50 + 10 * b11b.fuelCells) - 0.5,
+        { cargo: [cargo0, cargo1], fuelCells: b11b.fuelCells, fuel: [fuel0, fuel1], loot: b11b.loot });
+      const pos11 = b11b.battle;
+      const dis11 = await ev('window.ZoneDev.disengage()');
+      const ok11 = await runUntil('window.ZoneDev.mode === "zone" && !window.ZoneDev.stats().transition', 360);
+      const z11 = await stats();
+      const f11 = await fleetOf(b11.fleetId);
+      const w11 = await battle();
+      check('P5 po zwycięstwie: skok z pola → tryb strefy w miejscu bitwy, banda rozbita (GONE), świat bitwy sprzątnięty',
+        dis11 === null && ok11 && z11.mode === 'zone' && f11?.mode === 6 && Math.hypot(z11.ship.x - pos11.x, z11.ship.y - pos11.y) < 0.6
+        && !w11.active && w11.npcs === 0 && w11.wrecks === 0 && w11.bullets === 0 && w11.loot === 0,
+        { dis11, f11, ship: z11.ship, at: { x: pos11.x, y: pos11.y }, world: { npcs: w11.npcs, wrecks: w11.wrecks, bullets: w11.bullets, loot: w11.loot } });
+      await shot('15-strefa-po-zwyciestwie');
+
+      // 12. Ucieczka: atak gracza na inną bandę, jedno zestrzelenie, odskok > 30 km, skok z pola → straty bandy
+      krok('12. ucieczka z pola', 240000);
+      await step(30);
+      const fid12 = await ev('window.ZoneDev.encounter(null, "player")');
+      await runUntil('window.ZoneDev.mode === "battle" && !window.ZoneDev.stats().transition', 240);
+      await waitEnemies(2);
+      const blocked = await ev('window.ZoneDev.disengage()');
+      await ev('window.ZoneDev.killEnemies(1)');
+      await step(60);
+      const b12 = await battle();
+      await ev('window.ZoneDev.fleeEnemies(60000)');
+      await step(10);
+      const pos12 = (await battle()).battle;
+      const dis12 = await ev('window.ZoneDev.disengage()');
+      const ok12 = await runUntil('window.ZoneDev.mode === "zone" && !window.ZoneDev.stats().transition', 360);
+      const z12 = await stats();
+      const f12 = await fleetOf(fid12);
+      check('P5 ucieczka: skok zablokowany przy wrogu < 30 km, po odskoku dostępny; banda zostaje ze stratami i przerwą w pościgu',
+        !!fid12 && /30 KM/.test(String(blocked)) && b12.destroyed === 1 && dis12 === null && ok12 && z12.mode === 'zone'
+        && f12 && f12.mode !== 6 && f12.losses === 1 && f12.playerCooldown > f12.t && Math.hypot(z12.ship.x - pos12.x, z12.ship.y - pos12.y) < 0.6,
+        { fid12, blocked, destroyed: b12.destroyed, dis12, f12 });
+
+      // 13. Przechwycenie na stronie UKŁADU (z przeładowaniem do pustki)
+      krok('13. przechwycenie na stronie układu (przeładowanie)', LOAD_LIMIT);
+      await navigate('', 'układ z zapisu w strefie (przechwycenie z przeładowaniem)');
+      const page13 = await ev('({ uklad: window.CURRENT_SYSTEM_ID, voidPage: !!window.VOID_PAGE })');
+      await loadFromMenu();
+      const s13a = await stats();
+      await collectPage('przeładowanie przechwycenia (hold)');
+      const fid13 = await ev('window.ZoneDev.encounter(null, "pirate")');
+      await ev('(() => { window.__harness.step(240); return true; })()');
+      pageLabel = 'pustka po przechwyceniu z układu';
+      if (!await waitFor(cdp, `window.VOID_PAGE === true && ${READY}`, 240000, 400)) throw new Error('przechwycenie: strona pustki nie wstała');
+      await waitRunning('przechwycenie P4 z przeładowaniem');
+      await step(60);
+      const s13 = await stats();
+      const b13 = await battle();
+      const url13 = await ev('location.search');
+      check('P4 na stronie układu: zapis battle, przeładowanie do pustki, przejście wznowione z sessionStorage, bitwa z tą bandą',
+        !page13.voidPage && s13a.mode === 'zone' && !!fid13 && s13.voidPage && s13.mode === 'battle' && b13.active && b13.fleetId === fid13
+        && s13.resumedFrom?.kind === 'intercept' && !s13.transition && !/przejscie|wczytaj/.test(url13),
+        { page13, fid13, resumedFrom: s13.resumedFrom, b13: { active: b13.active, fleetId: b13.fleetId, total: b13.total }, url13 });
+      await waitEnemies(1);
+      await shot('16-bitwa-po-przeladowaniu');
+    }
 
     krok('koniec: wynik ostatniej strony');
     await collectPage('koniec przebiegu');
