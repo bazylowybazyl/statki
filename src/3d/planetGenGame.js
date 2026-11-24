@@ -165,6 +165,11 @@ async function bakeWaiting() {
   const baked = await _baker.bakeSystem(list.map((it) => it.spec), { size: GEN_GAME_MAP_SIZE });
   _baker.releaseScratch();
   _state.wypiekMs = Math.round(performance.now() - t1);
+  // rozbicie wypieku (planetGenBaker: próby — odczyt GPU, spływ wody — odczyt + drzewo rzek na CPU, GPU przejść)
+  const m0 = baked[0] && baked[0].ms ? baked[0].ms : {};
+  _state.proby = Math.round(Number(m0.probe) || 0);
+  _state.splywMs = Math.round(Math.max(0, ...baked.map((b) => Number(b.ms && b.ms.drain) || 0)));
+  _state.splywCpuMs = Math.round(baked.reduce((a, b) => a + (Number(b.ms && b.ms.drainCpu) || 0), 0));
   const groups = [];
   for (let i = 0; i < list.length; i++) {
     const { ent, spec } = list[i];
@@ -198,6 +203,7 @@ async function bakeWaiting() {
   }
   _state.stan = 'gotowe';
   _state.ms = Math.round(performance.now() - t0);
-  console.info(`[planety generatora] ${list.length} planet (${_state.rodzaje.join(', ')}): kompilacja ${_state.kompilacjaMs} ms, wypiek ${_state.wypiekMs} ms, razem ${_state.ms} ms`);
+  console.info(`[planety generatora] ${list.length} planet (${_state.rodzaje.join(', ')}): kompilacja ${_state.kompilacjaMs} ms, wypiek ${_state.wypiekMs} ms`
+    + ` (próby ${_state.proby} ms, spływ wody ${_state.splywMs} ms, z tego drzewo rzek CPU ${_state.splywCpuMs} ms), razem ${_state.ms} ms`);
   return true;
 }
