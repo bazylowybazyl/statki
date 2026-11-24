@@ -548,8 +548,12 @@ pola:   płaskie; dirX, dirY (kierunek lotu na ekranie), tintR / G / B (barwa gw
     idzie w parze z obrazem; packer po powrocie do pełnych stron wysyła węzły i brud skóry ponownie. PODGLĄD mapy z
     układu: strona PEŁNA (świat liczony dalej, jak przy CIC) z flagą `HEAD_FLAG.ZONE` — worker rysuje strefę zamiast
     świata;
-  - wypieki strefy: w tle po starcie (po rozgrzewce `after` i po wypieku planet generatora), mały krok na klatkę,
-    kompilacja async; strefa włączona przed końcem — reszta od razu pod zakryciem przejścia.
+  - wypieki strefy: NARAZ na ekranie ładowania — `ZoneView.init(sector, fleets)` woła się PRZED
+    `Core3D.warmup.flush()` w `startGame`, wypiek idzie pod `Core3D.warmup.track`, wpisy rozgrzewki strefy mają fazę
+    `'loading'`. Tło odpada: krok marszu mgławicy kosztuje 3–5 ms GPU na klatkę niezależnie od podziału (pomiar 1B,
+    próg ~2 ms). `init(…, { bake: 'background' })` — drobne kroki tylko jako zapas przy init w trakcie gry; strefa
+    włączona przed końcem wypieku — reszta od razu pod zakryciem przejścia. Warunek: start strony nie wydłuża się o
+    więcej niż ~1 s (pomiar 1B); pamięć podręczna wypieku — osobne zadanie po scaleniu.
 - Do scalenia 1B etap 1A rysuje strefę nakładką 2D (punkty, linie, podpisy) — tryb działa bez obrazu GPU.
 - 1B nie dotyka `index.html`; 1A nie dotyka `src/render/**`, `render.worker.js` ani `core3d.js`. Potrzeba po drugiej
   stronie granicy → wiadomość do sesji prowadzącej.
