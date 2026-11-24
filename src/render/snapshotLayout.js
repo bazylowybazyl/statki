@@ -95,7 +95,9 @@ export const HEAD_FLAG = Object.freeze({
   SKIP_WORLD_3D: 8,   // CIC zakrywa ekran — bez renderu świata
   VIEW3D: 16,         // kamera 3D (View3D.active)
   FOG: 32,            // mgła wojny włączona
-  CULL_SET: 64        // pudło cullingu wpisane (faza końcowa)
+  CULL_SET: 64,       // pudło cullingu wpisane (faza końcowa)
+  ZONE: 128,          // tryb strefy międzygwiezdnej: worker rysuje scenę strefy zamiast passów układu
+  LIGHT: 256          // lekka strona strefy (packZonePage: HEAD + blok `zone`; listy, encje i węzły — nieaktualne)
 });
 
 // ── LISTS (Int32): nagłówek liczników + dane, każda lista z pojemnością = pojemność encji ────────────────────

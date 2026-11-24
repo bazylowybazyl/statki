@@ -33,6 +33,7 @@
 // Zasada jak w GameState: pola czytaj w chwili użycia, nie zapamiętuj przy imporcie modułu.
 // Czysty moduł: bez DOM i bez three; w workerze `globalThis` to zasięg workera (tryb `off` nie ma tam sensu).
 import { GameState } from '../game/gameState.js';
+import { ZONE_PAGE } from './zoneFrame.js';
 
 const G = globalThis;
 // Dawne `window.X` czytamy z `window` (w przeglądarce to samo co globalThis; testy w Node podkładają osobny obiekt
@@ -110,6 +111,13 @@ class RenderWorldFacade {
    * bierze dt klatki.
    */
   get frameClock() { const s = this._src; return s ? s.frameClock : null; }
+  /**
+   * Strefa międzygwiezdna (SPEC mapy gwiezdnej, src/render/zoneFrame.js): stan PRZEJŚCIA { kind, phase, u, t, seed,
+   * params } — w każdym trybie strony (efekty wylotu grają nad sceną układu); off — ZONE_PAGE strony (ZoneView.setTransition),
+   * worker — lustro bloku `zone`. `zoneActive` — scena strefy zamiast passów układu.
+   */
+  get zoneTransition() { const s = this._src; return s ? (s.zoneTransition || ZONE_PAGE.transition) : ZONE_PAGE.transition; }
+  get zoneActive() { const s = this._src; return s ? !!s.zoneActive : !!ZONE_PAGE.active; }
   /**
    * Znacznik klatki strony [ms] — znacznik rAF pętli gry (vsync), zegar efektów (Core3D.frameNowMs). Off / inline:
    * `window.__frameNowMs` strony (źródło luster go nie ma — wtedy też globale), poza pętlą gry — undefined.

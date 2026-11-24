@@ -30,6 +30,8 @@ import { createRenderIds } from './renderIds.js';
 import { describeEntity, describeCore, describeStation } from './describeEntity.js';
 import { describeBodyTopology } from './mirrorBody.js';
 import { packWarpWorld } from './warpWorldMirror.js';
+import { createZoneBlock, packZoneBlock } from './blocks/zoneBlock.js';
+import { ZONE_PAGE } from './zoneFrame.js';
 
 const EF = ENT.F64, EI = ENT.I32;
 const BF = BODY.F64, BI = BODY.I32;
@@ -129,7 +131,8 @@ export function createSnapshotFrame() {
     ringRoof: null,             // blok `ring`: nadpisanie dachu hali przez fabułę
     poseOf: null,               // (encja, out { x, y, a }) → true: poza RENDERU encji inna niż jej pola (RW-31, § 2.6 p. 27 —
                                 // holownik pod graczem na pokładzie: ServiceTugGame.renderPoseOf), bez zapisu w encji
-    lastConsumed: -1           // k ostatnio odebranej strony (RET.LAST_CONSUMED; inline: k − 1)
+    lastConsumed: -1,          // k ostatnio odebranej strony (RET.LAST_CONSUMED; inline: k − 1)
+    zone: null                 // blok `zone`: stan strefy (null — ZONE_PAGE strony, src/render/zoneFrame.js)
   };
 }
 
@@ -223,7 +226,16 @@ export class SnapshotPacker {
     this._coreLists = [[null, null], null, null, null];
     // historia klatek (raport RW-10): czas pakowania [ms], węzły i ciała w NODES, bajty zajęte na stronie
     this.hist = { n: 0, ms: new Float64Array(4096), nodes: new Int32Array(4096), bodies: new Int32Array(4096), bytes: new Int32Array(4096) };
-    this._setLayout(createSnapshotLayout(capacity, 0));
+    // blok STREFY MIĘDZYGWIEZDNEJ (blocks/zoneBlock.js) — zawsze: stan przejścia idzie w każdym trybie strony, widok
+    // strefy tylko przy aktywnej strefie (HEAD_FLAG.ZONE); strona go nie rejestruje
+    const zb = createZoneBlock();
+    this._blocks.push({ name: zb.name, f64: zb.f64 | 0, i32: zb.i32 | 0, u8: zb.u8 | 0, phase: zb.phase, pack: zb.pack });
+    // lekkie strony strefy (packZonePage): pierwsza lekka strona, największe `lastConsumed` sprzed niej, pierwsza
+    // pełna strona po nich (−1 — brak)
+    this._lightFirstK = -1;
+    this._lightCap = -1;
+    this._fullAfterK = -1;
+    this._setLayout(createSnapshotLayout(capacity, 0, this._blocks));
   }
 
   /**
@@ -304,6 +316,15 @@ export class SnapshotPacker {
     if (this._blocksDirty) this._regrow(this.layout.cap);
     this.k++;
     const k = this.k;
+    // Po serii lekkich stron strefy (packZonePage): worker potwierdza odbiór lekkiej strony, która NIE niosła węzłów ani
+    // brudu skóry — `lastConsumed` ≥ lekkiej strony nie znaczy, że odebrał ostatnią pełną. Do odbioru pierwszej pełnej
+    // strony po strefie pakujący liczy odbiór sprzed lekkich stron (węzły i brud skóry idą jeszcze raz).
+    if (this._lightFirstK >= 0) {
+      if (this._fullAfterK < 0) this._fullAfterK = k;
+      const lc = frame.lastConsumed;
+      if (typeof lc === 'number' && lc >= this._fullAfterK) this._lightFirstK = this._lightCap = this._fullAfterK = -1;
+      else frame.lastConsumed = Math.min(typeof lc === 'number' ? lc : -1, this._lightCap);
+    }
     // kolejki opisów i topologii: nowe z tej strony (worker — wysyłka między finish a następnym begin)
     this.descQueue.length = 0;
     this.topoQueue.length = 0;
@@ -356,6 +377,57 @@ export class SnapshotPacker {
     hs.bodies[i] = st.bodiesPacked;
     hs.bytes[i] = HEAD.COUNT * 8 + st.ents * (ENT.stride.f64 * 8 + ENT.stride.i32 * 4) + st.nodeF64Words * 8 + st.nodeU8Bytes +
       st.shots * (SHOT.stride.f64 * 8 + SHOT.stride.i32 * 4);
+  }
+
+  /**
+   * LEKKA STRONA trybu strefy (zamiast begin + finish; świat strony zamrożony): nagłówek (numer, zegary, rozmiar kanwy,
+   * flagi ZONE | LIGHT) i blok `zone`, publikacja. Listy, encje, węzły i reszta bloków zostają z dawnej strony bufora —
+   * worker ich nie czyta (gałąź strefy w renderPage przed lustrami). Kolejki opisów puste (postFrame nic nie dosyła).
+   * Pole `frame`: frameId, frameDt, wall, wallOrigin, W, H, dpr, paused, lastConsumed; `frame.zone` — stan strefy
+   * (domyślnie ZONE_PAGE). Pierwsza pełna strona po lekkich liczy odbiór sprzed nich (begin).
+   */
+  packZonePage(frame) {
+    const t0 = this.now();
+    if (this._blocksDirty) this._regrow(this.layout.cap);
+    this.k++;
+    const k = this.k;
+    const lc = typeof frame.lastConsumed === 'number' ? frame.lastConsumed : -1;
+    if (this._lightFirstK < 0) { this._lightFirstK = k; this._lightCap = lc; }
+    else if (lc < this._lightFirstK && lc > this._lightCap) this._lightCap = lc;
+    this._fullAfterK = -1;
+    this.descQueue.length = 0;
+    this.topoQueue.length = 0;
+    this.coreQueue.length = 0;
+    this.stationQueue.length = 0;
+    const v = this.view;
+    const h = v.head;
+    h[HEAD.VERSION] = SNAPSHOT_LAYOUT_VERSION;
+    h[HEAD.LAYOUT_GEN] = this.layout.gen;
+    h[HEAD.K] = k;
+    h[HEAD.FRAME_ID] = num(frame.frameId);
+    const dt = num(frame.frameDt);
+    this._tFrame += dt;
+    if (!frame.paused) this._tPlay += dt;
+    h[HEAD.T_FRAME] = this._tFrame;
+    h[HEAD.T_PLAY] = this._tPlay;
+    h[HEAD.T_GAME] = this._tGame;
+    h[HEAD.FRAME_DT] = raw(frame.frameDt);
+    h[HEAD.WALL] = num(frame.wall);
+    h[HEAD.WALL_ORIGIN] = num(frame.wallOrigin);
+    h[HEAD.W] = num(frame.W);
+    h[HEAD.H] = num(frame.H);
+    h[HEAD.DPR] = num(frame.dpr) || 1;
+    h[HEAD.FLAGS] = HEAD_FLAG.ZONE | HEAD_FLAG.LIGHT | (frame.paused ? HEAD_FLAG.PAUSED : 0) | HEAD_FLAG.WORLD_FROZEN;
+    const z = frame.zone || ZONE_PAGE;
+    packZoneBlock(v.blocks.zone, z);
+    v.world[WORLD.DICT_N] = this.dict.values.length;
+    this.writer.publish();
+    this.view = this.writer.page;
+    this.stats.packs++;
+    this.stats.lightPacks = (this.stats.lightPacks | 0) + 1;
+    ZONE_PAGE.lightPages++;
+    this.stats.beginMs = this.now() - t0;
+    this.stats.finishMs = 0;
   }
 
   /**
@@ -517,6 +589,10 @@ export class SnapshotPacker {
     if (f.skipWorld3D) flags |= HEAD_FLAG.SKIP_WORLD_3D;
     if (f.view3d) flags |= HEAD_FLAG.VIEW3D;
     if (f.fog) flags |= HEAD_FLAG.FOG;
+    // strefa aktywna na pełnej stronie (gra w trybie strefy pakuje jeszcze świat) — worker stosuje lustra i rysuje
+    // scenę strefy; zwykle tryb strefy idzie lekką stroną (packZonePage, + HEAD_FLAG.LIGHT)
+    const zp = f.zone || ZONE_PAGE;
+    if (zp.active && zp.view) flags |= HEAD_FLAG.ZONE;
     h[HEAD.FLAGS] = flags;
     const cam = f.cam;
     h[HEAD.CAM_X] = cam ? raw(cam.x) : NaN;
