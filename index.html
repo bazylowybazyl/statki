@@ -20589,7 +20589,8 @@
     };
 
     // Ekonomia ruchu v2 to rynki Układu Słonecznego (src/data/markets.js) — w układzie proceduralnym wyłączona, dopóki
-    // E19 (docs/PLAN-ekonomia-rynki.md) nie zbuduje rynków układu; zapis ekonomii (klucz `economy`) zostaje nietknięty.
+    // E19 (docs/PLAN-ekonomia-rynki.md) nie zbuduje rynków układu; bez ruchu v2 autozapis nie pisze klucza `economy` (Słońca),
+    // a wczytanie zapisu gracza go nie kasuje (beginEconomySession) — kasuje go tylko „Nowa gra”, jak zawsze.
     if (DevFlags.trafficV2 && SYSTEM_HANDMADE) {
       trafficV2 = initTrafficV2();
       window.TrafficV2 = trafficV2;
