@@ -268,12 +268,17 @@ async function runMode(mode, idx) {
         S.advanceFleets(fleets, sector, 90);
         const t0 = H.realNow();
         ZoneView.init(sector, fleets);
+        if (ZoneView.image) ZoneView.image.bakes.clock = () => H.realNow();
         // rozgrzewka wpisów strefy w tle (bez klatek), potem wypiek krok na klatkę gry
         for (let i = 0; i < 400 && C.warmup.busy; i++) await new Promise((res) => setTimeout(res, 25));
         const rozgrzewkaMs = Math.round(H.realNow() - t0);
         const img = ZoneView.image;
-        const w = await sample(3000, () => img && img.bakes.done);
-        return { przed, wTrakcie: w, rozgrzewkaMs, wypiek: img ? { ...img.bakes.stats, done: img.bakes.done } : null };
+        const tw = H.realNow();
+        const w = await sample(6000, () => img && img.bakes.done);
+        const passMs = {};
+        if (img) for (const [k, v] of Object.entries(img.bakes.stats.passMs)) passMs[k] = { n: v.n, sr: +(v.sum / v.n).toFixed(2), maks: +v.max.toFixed(2) };
+        return { przed, wTrakcie: w, rozgrzewkaMs, wypiekMs: Math.round(H.realNow() - tw), krokiGpu: passMs,
+          wypiek: img ? { kroki: img.bakes.stats.steps, z: img.bakes.stats.stepsTotal, kompilacje: img.bakes.stats.compiles, done: img.bakes.done } : null };
       })()`);
       console.log('wypiek w tle', JSON.stringify(r.wypiekWTle));
     }
