@@ -250,34 +250,65 @@ async function runMode(mode, idx) {
       await strazMeczu(true);
       r.wypiekWTle = await ev(`(async () => {
         const H = window.__harness, C = window.Core3D;
+        // zegar GPU co klatkę; koszt kroku wypieku = gpuFrameMs klatki z krokiem − mediana klatek bez wypieku
+        C.gpuTimerSampleEvery = 1;
+        let img = null;
+        const perStep = {};
+        let baza = 0;
         const sample = async (n, during) => {
-          const ms = []; let seen = C.gpuFrameSamples;
+          const ms = [];
           for (let i = 0; i < n; i++) {
+            const seen = C.gpuFrameSamples;
+            const s0 = img ? img.bakes.stats.steps : 0;
             await H.frames(1);
-            if (C.gpuFrameSamples !== seen) { seen = C.gpuFrameSamples; ms.push(C.gpuFrameMs); }
+            for (let k = 0; k < 40 && C.gpuFrameSamples === seen; k++) await new Promise((res) => setTimeout(res, 3));
+            if (C.gpuFrameSamples !== seen) {
+              ms.push(C.gpuFrameMs);
+              if (img && img.bakes.stats.steps !== s0) {
+                const k = img.bakes.lastStep || '?';
+                (perStep[k] || (perStep[k] = [])).push(C.gpuFrameMs - baza);
+              }
+            }
             if (during && during()) break;
           }
           ms.sort((a, b) => a - b);
           const q = (p) => (ms.length ? +ms[Math.min(ms.length - 1, Math.floor(p * ms.length))].toFixed(3) : null);
-          return { probki: ms.length, p50: q(0.5), p90: q(0.9), maks: q(1) };
+          return { probki: ms.length, p50: q(0.5), p90: q(0.9), p99: q(0.99), maks: q(1) };
         };
         const przed = await sample(120);
+        baza = przed.p50;
         const [{ ZoneView }, S] = await Promise.all([import('/src/3d/sector/zoneView.js'), import('/src/game/sector/index.js')]);
         const sector = S.generateSector({ seed: 1 });
         const fleets = S.createFleets(sector);
         S.advanceFleets(fleets, sector, 90);
         const t0 = H.realNow();
-        ZoneView.init(sector, fleets);
+        // wypiek W TLE (zapas — init w trakcie gry): krok na klatkę, koszt każdego kroku w klatce gry
+        ZoneView.init(sector, fleets, { bake: 'background' });
         if (ZoneView.image) ZoneView.image.bakes.clock = () => H.realNow();
         // rozgrzewka wpisów strefy w tle (bez klatek), potem wypiek krok na klatkę gry
         for (let i = 0; i < 400 && C.warmup.busy; i++) await new Promise((res) => setTimeout(res, 25));
         const rozgrzewkaMs = Math.round(H.realNow() - t0);
-        const img = ZoneView.image;
+        img = ZoneView.image;
         const tw = H.realNow();
-        const w = await sample(6000, () => img && img.bakes.done);
+        const w = await sample(12000, () => img && img.bakes.done);
+        const wypiekMs = Math.round(H.realNow() - tw);
+        const krokiWKlatce = {};
+        for (const [k, v] of Object.entries(perStep)) { v.sort((a, b) => a - b); krokiWKlatce[k] = { n: v.length, p50: +v[v.length >> 1].toFixed(2), p90: +v[Math.floor(v.length * 0.9)].toFixed(2), maks: +v[v.length - 1].toFixed(2) }; }
+        C.gpuTimerSampleEvery = 4;
+        // wypiek NARAZ (domyślny — ekran ładowania): cały plan na świeżym wypiekaczu, czas ściany (GPU zajęte)
+        const { ZoneBakes } = await import('/src/3d/sector/zoneBakes.js');
+        const nz = new ZoneBakes(C.renderer, sector);
+        nz.clock = () => H.realNow();
+        const tn = H.realNow();
+        await nz.finishNow();
+        const naraz = { ms: Math.round(H.realNow() - tn), kroki: nz.stats.steps, z: nz.stats.stepsTotal, kompilacje: nz.stats.compiles };
+        const nm = {};
+        for (const [k, v] of Object.entries(nz.stats.passMs)) nm[k] = { n: v.n, sr: +(v.sum / v.n).toFixed(2), maks: +v.max.toFixed(2) };
+        naraz.passy = nm;
+        nz.dispose();
         const passMs = {};
         if (img) for (const [k, v] of Object.entries(img.bakes.stats.passMs)) passMs[k] = { n: v.n, sr: +(v.sum / v.n).toFixed(2), maks: +v.max.toFixed(2) };
-        return { przed, wTrakcie: w, rozgrzewkaMs, wypiekMs: Math.round(H.realNow() - tw), krokiGpu: passMs,
+        return { przed, wTrakcie: w, rozgrzewkaMs, wypiekMs, naraz, krokiWKlatce, krokiGpu: passMs,
           wypiek: img ? { kroki: img.bakes.stats.steps, z: img.bakes.stats.stepsTotal, kompilacje: img.bakes.stats.compiles, done: img.bakes.done } : null };
       })()`);
       console.log('wypiek w tle', JSON.stringify(r.wypiekWTle));

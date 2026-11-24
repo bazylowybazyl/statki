@@ -849,7 +849,8 @@ if (isWorker) {
     // grają nad sceną układu) i sektor z ziarna (obraz strefy powstaje przed pierwszym wylotem). Tryb strefy
     // (HEAD_FLAG.ZONE) — scena strefy zamiast świata, gałąź PRZED lustrami (lekka strona nie niesie świata).
     try {
-      const zm = st.zone ? st.zone.page(v.blocks.zone) : null;
+      // pierwsza strona gry (klatka zero, pod kurtyną ładowania) — obraz strefy z wypiekiem naraz; później — w tle
+      const zm = st.zone ? st.zone.page(v.blocks.zone, { loading: !!st.firstPageWarm }) : null;
       st.players.zoneTransition = zm ? zm.transition : null;
       st.players.zoneActive = !!(zm && zm.active);
     } catch (e) { modFail('strefa: blok', e); }

@@ -36,9 +36,16 @@ export function createZoneRenderer(core) {
     warmedNow: false,
     frames: 0,
     lastMs: 0,
-    ensure(sector, fleets) {
+    /**
+     * Obraz strefy na gotowym urządzeniu. `opts.loading` (domyślnie true): wypiek NARAZ na ekranie ładowania —
+     * `Core3D.warmup.track` (flush ekranu ładowania czeka na niego); false — obraz powstaje w grze: wypiek w tle krok na
+     * klatkę (zapas — marsz objętości mgławicy dokłada ~3–5 ms GPU do klatki; zoneBakes.js).
+     */
+    ensure(sector, fleets, opts = {}) {
       if (R.image || !core.gpuReady || !core.renderer) return R.image;
-      const img = new ZoneImage(core.renderer, sector, fleets);
+      const loading = opts.loading !== false;
+      const img = new ZoneImage(core.renderer, sector, fleets, { bakeCoarse: loading });
+      R.bakeMode = loading ? 'naraz' : 'w tle';
       R.image = img;
       if (core.warmup) {
         R.warmEntry = core.warmup.add({
@@ -51,7 +58,9 @@ export function createZoneRenderer(core) {
         for (const s of img.bakes.compileList()) {
           proms.push(core.warmup.add({ name: `strefa: wypiek ${s.obj.material?.name || '?'}`, objects: s.obj, camera: s.cam, target: s.target, scene: null, split: false, phase: 'loading' }).promise);
         }
-        Promise.all(proms).then(() => img.bakes.open(), () => img.bakes.open());
+        const ready = Promise.all(proms).catch(() => false);
+        if (loading) core.warmup.track(ready.then(() => img.bakes.finishNow()).catch((e) => console.error('[strefa: wypieki]', e)));
+        else ready.then(() => img.bakes.open());
       } else img.bakes.open();
       core.addFxStep({ name: 'strefa: wypieki', update: () => { if (R._bakeReady()) img.bakes.step(); } });
       if (R.active) R._warmNow();
@@ -96,7 +105,7 @@ export function createZoneRenderer(core) {
     },
     stats() {
       const img = R.image;
-      return img ? { frames: R.frames, lastMs: +R.lastMs.toFixed(2), bakes: { ...img.bakes.stats, done: img.bakes.done }, meshes: img.meshes.length, shipsLoaded: img.fleets.loaded } : null;
+      return img ? { frames: R.frames, lastMs: +R.lastMs.toFixed(2), bakeMode: R.bakeMode, bakes: { ...img.bakes.stats, passMs: undefined, done: img.bakes.done }, meshes: img.meshes.length, shipsLoaded: img.fleets.loaded } : null;
     }
   };
   return R;
@@ -110,8 +119,13 @@ export const ZoneView = {
   proxy: false,
   zr: null,
 
-  init(sector, fleets) {
+  /**
+   * Raz, przed `Core3D.warmup.flush()` ekranu ładowania (rozgrzewka i wypiek strefy idą pod kurtyną ładowania).
+   * `opts.bake`: 'loading' (domyślnie) albo 'background' — init w trakcie gry (wypiek w tle, zapas).
+   */
+  init(sector, fleets, opts = {}) {
     if (!sector || !fleets) throw new Error('ZoneView.init: brak sektora albo flot');
+    const loading = opts.bake !== 'background';
     this.sector = sector;
     this.fleets = fleets;
     ZONE_PAGE.seed = sector.seed >>> 0;
@@ -121,8 +135,8 @@ export const ZoneView = {
     if (Core3D.noDevice) { this.proxy = true; return; }
     this.zr = createZoneRenderer(Core3D);
     this.zr.setActive(ZONE_PAGE.active);
-    if (Core3D.gpuReady) this.zr.ensure(sector, fleets);
-    else Promise.resolve(Core3D.ready).then((ok) => { if (ok) this.zr.ensure(sector, fleets); });
+    if (Core3D.gpuReady) this.zr.ensure(sector, fleets, { loading });
+    else Promise.resolve(Core3D.ready).then((ok) => { if (ok) this.zr.ensure(sector, fleets, { loading }); });
   },
 
   setActive(on) {
@@ -177,7 +191,8 @@ export function createZoneWorkerView(core) {
     fleets: null,
     zr: createZoneRenderer(core),
     error: null,
-    page(blk) {
+    /** `hint.loading` — strona pod kurtyną ładowania (klatka zero workera): wypiek naraz, inaczej w tle. */
+    page(blk, hint = null) {
       if (!blk || !blk.f64) return null;
       const m = applyZoneBlock(blk, W.mirror);
       if (!W.sector && m.seed > 0 && !W.error) {
@@ -195,7 +210,7 @@ export function createZoneWorkerView(core) {
         }
       }
       if (W.zr.active !== m.active) W.zr.setActive(m.active);
-      if (W.sector && !W.zr.image) W.zr.ensure(W.sector, W.fleets);
+      if (W.sector && !W.zr.image) W.zr.ensure(W.sector, W.fleets, { loading: !!(hint && hint.loading) });
       return m;
     },
     render() { return W.zr.frame(W.mirror.view); },

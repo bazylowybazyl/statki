@@ -1,13 +1,16 @@
 // src/3d/sector/zoneBakes.js — WYPIEKI STREFY: tło galaktyki 2560 × 1600 i sześć wariantów mgławic 1280 × 800
 // (style `src/3d/skybake/`, nastawy jak w demie `dema/mapa-gwiezdna-obraz.js`).
 //
-// Wypiek idzie W TLE, KROK NA KLATKĘ (pass wypiekacza albo jeden pas marszu promienia, kopia wariantu): każdy krok
-// czeka, aż GPU skończy poprzedni (`onSubmittedWorkDone`) — karta nie dostaje dwóch ciężkich zadań naraz i klatka gry
-// niesie najwyżej jeden kawałek wypieku. Materiał każdego passu kompiluje się ASYNCHRONICZNIE przed pierwszym
-// rysunkiem (`compileAsyncNaCelu` na celu passu) — zero pipeline'ów synchronicznych w klatce gry. Cele istnieją od
+// Dwa plany kroków (każdy krok czeka, aż GPU skończy poprzedni — `onSubmittedWorkDone`; materiał każdego passu
+// kompiluje się ASYNCHRONICZNIE przed pierwszym rysunkiem — `compileAsyncNaCelu` na celu passu, zero pipeline'ów
+// synchronicznych):
+//   - NARAZ (domyślny — ekran ładowania, `finishNow` pod `Core3D.warmup.track`): passy w całości, marsz objętości
+//     mgławicy w 8 pasach jak SkyBaker — ~0,3–0,6 s GPU razem (RTX), równolegle na całej karcie;
+//   - W TLE (`open` — gdy obraz powstał już w grze): pasy z budżetu `BAKE_STEP_PX`, krok na klatkę. Marsz objętości
+//     kosztuje ~3–5 ms GPU NA KROK niezależnie od wielkości pasa (długość marszu jednego wątku w środku masy, nie liczba
+//     pikseli — pomiar 2026-11-24), więc w tle klatki gry tracą rytm przez ~5000 klatek: tylko zapas.
+// `finishNow()` przełącza na plan NARAZ od początku bieżącej jednostki (tło albo wariant mgławicy). Cele istnieją od
 // startu (WebGPU zeruje teksturę), więc materiały strefy budują się raz, a mgławice dochodzą po kolei bez przebudowy.
-// `finishNow()` — reszta od razu (strefa włączona przed końcem wypieku, np. F5 w strefie — pod zakryciem przejścia
-// albo kurtyną ładowania).
 import * as THREE from 'three/webgpu';
 import { screenUV, texture, vec4 } from 'three/tsl';
 import { SkyBaker } from '../skybake/skyBaker.js';
@@ -42,11 +45,15 @@ const nowMs = () => (typeof performance !== 'undefined' ? performance.now() : Da
 
 /**
  * Krok wypieku = pas celu passu (czworokąt w NDC, jak pasy marszu SkyBakera): najwyżej tyle pikseli celu na krok —
- * nazwa passu stylu → budżet [px] (ciężkie passy marszu promienia — mniej). Strojenie: czas GPU kroku ≤ ~2 ms przy
- * klatce gry 1080p (SPEC; pomiar `scripts/webgpu/strefa-obraz-gra.mjs`, `stats.passMs`).
+ * nazwa passu stylu → budżet [px] (ciężkie passy marszu promienia — mniej). Strojenie: czas GPU kroku ≤ ~2 ms w klatce
+ * gry (SPEC; pomiar `scripts/webgpu/strefa-obraz-gra.mjs` — koszt każdego kroku w klatce, zegar GPU co klatkę). Koszt
+ * marszu objętości mgławicy jest NIERÓWNY: pas przez środek masy ~1,3–1,8 ms GPU na wiersz 1280 px (RTX, 2026-11-24),
+ * brzeg ~0 — stąd jeden wiersz na krok (~800 kroków na wariant).
  */
-export const BAKE_STEP_PX = Object.freeze({ default: 1 << 17, pola: 1 << 16, zasieg: 1 << 15, swiatlo1: 1 << 14, swiatlo2: 1 << 14, objetosc: 1 << 12 });
-const MAX_STRIPS = 512;
+export const BAKE_STEP_PX = Object.freeze({ default: 1 << 17, pola: 1 << 16, zasieg: 1 << 15, swiatlo1: 1 << 14, swiatlo2: 1 << 14, objetosc: 1280 });
+/** Plan NARAZ (ekran ładowania): passy w całości, marsz objętości w 8 pasach (osobne zgłoszenia — jak SkyBaker). */
+export const BAKE_STEP_PX_NARAZ = Object.freeze({ default: 1 << 24, objetosc: 1 << 17 });
+const MAX_STRIPS = 1024;
 
 function stripGeometry(i, n) {
   const y0 = -1 + 2 * i / n;
@@ -58,7 +65,7 @@ function stripGeometry(i, n) {
 }
 
 export class ZoneBakes {
-  constructor(renderer, sector) {
+  constructor(renderer, sector, { coarse = true } = {}) {
     this.renderer = renderer;
     this.sector = sector;
     this.bgBaker = new SkyBaker(renderer, { width: BG_BAKE_SIZE.width, height: BG_BAKE_SIZE.height });
@@ -84,7 +91,8 @@ export class ZoneBakes {
     /** Zegar pomiaru kroków (narzędzia podmieniają — harness zamraża performance.now). */
     this.clock = nowMs;
     this.stats.passMs = {};
-    this._steps = this._planSteps();
+    this.coarse = !!coarse;
+    this._steps = this._planSteps(this.coarse);
     this.stats.stepsTotal = this._steps.length;
     this._i = 0;
     this._busy = false;
@@ -127,29 +135,33 @@ export class ZoneBakes {
     return list;
   }
 
-  /** Kroki rysunku jednego passu (nazwa, materiał, cel) — pasy z budżetu BAKE_STEP_PX. */
-  _passSteps(steps, name, material, target) {
+  /** Kroki rysunku jednego passu (nazwa, materiał, cel) — pasy z budżetu planu (BAKE_STEP_PX / _NARAZ). */
+  _passSteps(steps, name, material, target, table) {
     const px = target.width * target.height;
-    const budget = BAKE_STEP_PX[name] || BAKE_STEP_PX.default;
+    const budget = table[name] || table.default;
     const n = Math.max(1, Math.min(MAX_STRIPS, Math.ceil(px / budget)));
     const cam = this._stripCamera;
     for (const mesh of this._strips(material, n)) steps.push({ name, obj: mesh, cam, target, run: (r) => { r.render(mesh, cam); } });
   }
 
   /** Kroki wypieku (nastawy stylu, pasy passów, kopie wariantów, znaczniki postępu). */
-  _planSteps() {
+  _planSteps(coarse) {
     const steps = [];
+    const table = coarse ? BAKE_STEP_PX_NARAZ : BAKE_STEP_PX;
     const seed = this.sector.seed;
+    /** Początki jednostek (tło, warianty mgławic) — przełączenie planu wraca do początku bieżącej. */
+    this._unitStart = [];
     const passSteps = (baker) => {
       for (const p of baker.passes) {
         if (p.borrowed) continue;
-        this._passSteps(steps, p.name, p.material, p.target);
+        this._passSteps(steps, p.name, p.material, p.target, table);
       }
-      this._passSteps(steps, 'tekstura', baker._texQuad.material, baker.textureTarget);
+      this._passSteps(steps, 'tekstura', baker._texQuad.material, baker.textureTarget, table);
     };
     // tło galaktyki: nastawa `gra`, bez gwiazd (gwiazdy rysuje obraz w rozdzielczości ekranu)
     const bg = this.bgStyle;
     const bgSeed = (hashU32(seed, 'tło') % 9999) + 1;
+    this._unitStart.push(steps.length);
     steps.push({ apply: () => bg.apply({ ...bg.defaults, ...(bg.presets.gra || {}), gwiazdy: 0 }, bgSeed, this.bgBaker) });
     passSteps(this.bgBaker);
     steps.push({ mark: () => { this.stats.bg = true; } });
@@ -157,12 +169,24 @@ export class ZoneBakes {
     for (let i = 0; i < NEBULA_VARIANTS.length; i++) {
       const v = NEBULA_VARIANTS[i];
       const vSeed = (hashU32(seed, 'mgławica-wypiek', i) % 9999) + 1;
+      this._unitStart.push(steps.length);
       steps.push({ apply: () => st.apply({ ...st.defaults, ...(st.presets[v.preset] || {}), ...SPRITE_COMPOSITION }, vSeed, this.nebBaker) });
       passSteps(this.nebBaker);
-      this._passSteps(steps, 'kopia', this._copyQuad.material, this.nebTargets[i]);
+      this._passSteps(steps, 'kopia', this._copyQuad.material, this.nebTargets[i], table);
       steps.push({ mark: () => { this.stats.nebulae++; } });
     }
     return steps;
+  }
+
+  /** Przełączenie na plan NARAZ (od początku bieżącej jednostki — tła albo wariantu mgławicy). Tylko poza krokiem. */
+  useCoarse() {
+    if (this.coarse || this._busy) return this.coarse;
+    const doneUnits = (this.stats.bg ? 1 : 0) + this.stats.nebulae;
+    this.coarse = true;
+    this._steps = this._planSteps(true);
+    this._i = doneUnits < this._unitStart.length ? this._unitStart[doneUnits] : this._steps.length;
+    this.stats.stepsTotal = this._steps.length;
+    return true;
   }
 
   _gpuIdle() {
@@ -213,6 +237,7 @@ export class ZoneBakes {
       }
       this._i++;
       this.stats.steps++;
+      this.lastStep = s.name;
       const ms = nowMs() - t0;
       this.stats.cpuMs += ms;
       if (ms > this.stats.maxStepMs) this.stats.maxStepMs = ms;
@@ -241,6 +266,9 @@ export class ZoneBakes {
 
   /** Reszta wypieku od razu (strefa włączona przed końcem pracy w tle). Obietnica — po pracy GPU. */
   async finishNow() {
+    while (this._busy) await new Promise((res) => setTimeout(res, 0));
+    this.useCoarse();
+    const t0 = this.clock();
     while (!this.done && !this._failed) {
       if (this._busy) { await new Promise((res) => setTimeout(res, 0)); continue; }
       const s = this._steps[this._i];
@@ -249,6 +277,7 @@ export class ZoneBakes {
       if (s && s.obj && this._busy) await this._gpuIdle();
     }
     await this._gpuIdle();
+    this.stats.narazMs = Math.round(this.clock() - t0);
     return this.stats;
   }
 

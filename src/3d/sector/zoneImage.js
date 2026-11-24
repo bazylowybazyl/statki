@@ -83,8 +83,9 @@ export class ZoneImage {
    * @param {THREE.WebGPURenderer} renderer — renderer Core3D (wypieki)
    * @param {object} sector — z generateSector
    * @param {object} fleets — stan z createFleets (skład flot; położenia przychodzą w `view`)
+   * @param {{ bakeCoarse?: boolean }} [opts] — plan wypieku: NARAZ (domyślnie — ekran ładowania) albo w tle
    */
-  constructor(renderer, sector, fleets) {
+  constructor(renderer, sector, fleets, opts = {}) {
     this.renderer = renderer;
     this.sector = sector;
     this.scene = new THREE.Scene();
@@ -110,7 +111,7 @@ export class ZoneImage {
     };
     /** Mnożniki warstw (A/B w narzędziach: ośrodek, gwiazdy paralaksy, pył). */
     this.mul = { ism: 1, layers: 1, dust: 1 };
-    this.bakes = new ZoneBakes(renderer, sector);
+    this.bakes = new ZoneBakes(renderer, sector, { coarse: opts.bakeCoarse !== false });
     this._cam = { x: 0, y: 0, vx: 0, vy: 0, t: NaN, init: false };
     this._sp = { x: 0, y: 0 };
     this._halfW = 1;
