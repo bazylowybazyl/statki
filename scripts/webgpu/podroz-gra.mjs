@@ -21,8 +21,14 @@
 // (`?limitKlatek=60`, `--limit 0` — bez) i Chrome z taktem monitora (`HULLFALL_HARNESS_TAKT=1`); zegar harnessu
 // (`__harness.step`) omija limit.
 //
+// LIMITY CZASU (2026-11-24 — przebieg wisiał godzinę na stronie, która przestała odpowiadać na CDP przy zerowym
+// procesorze): każde wołanie CDP ma limit po stronie node (`Runtime.evaluate` z `timeout` pilnuje tylko renderer —
+// zawieszony renderer nie odpowiada wcale), każdy krok — `--limitKroku` s (domyślnie 90; wczytanie strony 240), cały
+// przebieg jednego trybu — `--limitPrzebiegu` min (domyślnie 12). Po limicie: zrzut (jeśli strona odpowie), stan
+// `ZoneDev.stats()`, raport częściowy z nazwą kroku, zamknięcie Chrome i kod wyjścia 1 — maszyna wolna dla innych.
+//
 //   node scripts/webgpu/podroz-gra.mjs [--tryby worker,off] [--tag nazwa] [--out .tmp/podroz] [--port 5491]
-//        [--cel alfa-centauri] [--cisza 20] [--limit 60]
+//        [--cel alfa-centauri] [--cisza 20] [--limit 60] [--limitKroku 90] [--limitPrzebiegu 12]
 import { writeFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { execFile } from 'node:child_process';
@@ -38,6 +44,10 @@ const INJECT = readFileSync(join(repo, 'scripts/webgpu/harness-strona.js'), 'utf
 const IGNORE = /favicon|powerPreference|\[vite\]|DevTools|Unable to decode audio|AudioSys/;
 const CISZA = Number(args.cisza ?? 20);
 const LIMIT = Number(args.limit ?? 60);
+const STEP_LIMIT = Math.max(10, Number(args.limitKroku ?? 90)) * 1000;
+const LOAD_LIMIT = Math.max(STEP_LIMIT, 240000);
+const RUN_LIMIT = Math.max(1, Number(args.limitPrzebiegu ?? 12)) * 60000;
+let abortCurrent = null;   // przerwanie bieżącego trybu (limit, mecz) — odrzuca czekające wołania CDP
 if (process.env.HULLFALL_HARNESS_TAKT === undefined) process.env.HULLFALL_HARNESS_TAKT = '1';
 
 // ── mecz użytkownika (League of Legends.exe, rs2client.exe) — przebieg nie rusza albo przerywa się ─────────────
@@ -47,6 +57,15 @@ function meczTrwa() {
   }));
 }
 let meczPrzerwal = false;
+/** Zawieszony Chrome (zamknięcie nie wraca): zabicie drzewa Chrome — potomków tego procesu. */
+function killMyChrome() {
+  const cmd = `Get-CimInstance Win32_Process -Filter "ParentProcessId=${process.pid} AND Name='chrome.exe'" | ForEach-Object { $_.ProcessId }`;
+  return new Promise((ok) => execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', cmd], { windowsHide: true, timeout: 20000 }, (err, stdout) => {
+    const pids = String(stdout || '').split(/\s+/).map((x) => Number(x)).filter((x) => x > 0);
+    if (!pids.length) { ok(0); return; }
+    execFile('taskkill', ['/T', '/F', ...pids.flatMap((pid) => ['/PID', String(pid)])], { windowsHide: true, timeout: 20000 }, () => ok(pids.length));
+  }));
+}
 let biezacaStrona = null;
 
 // ── strażnik ciszy (reguła wspólna sesji strefy, 2026-11-24) ───────────────────────────────────────────────────
@@ -74,7 +93,7 @@ async function obceProcesy() {
   const myStart = me?.start || Date.now();
   const chromes = all.filter((p) => p.name !== 'node.exe' && /--remote-debugging-port=\d+/.test(p.c) && !ancestorOf(p.pid, process.pid));
   const harnesses = all.filter((p) => p.name === 'node.exe' && p.pid !== process.pid && !ancestorOf(p.pid, process.pid)
-    && /scripts[\/]webgpu[\/][^"'\s]*\.mjs/i.test(p.c));
+    && /scripts[\\/]webgpu[\\/][^"'\s]*\.mjs/i.test(p.c));
   // harness z własnym Chrome to „zajęte” (Chrome wyżej); czekający bez Chrome — pierwszeństwo tylko starszy
   const waitingOlder = harnesses.filter((h) => !chromes.some((c) => ancestorOf(c.pid, h.pid)) && h.start > 0 && h.start < myStart);
   return {
@@ -152,7 +171,7 @@ const straznikMeczu = setInterval(async () => {
   if (meczPrzerwal || !(await meczTrwa())) return;
   meczPrzerwal = true;
   console.error('ruszył mecz użytkownika — przerywam przebieg');
-  try { await biezacaStrona?.chrome.close(); } catch { /* już zamknięta */ }
+  abortCurrent?.(new Error('mecz użytkownika'));
 }, 15000);
 straznikMeczu.unref?.();
 report.cisza = await czekajNaCisze();
@@ -167,9 +186,36 @@ for (const [mi, mode] of modes.entries()) {
   const page = await openPage(Number(args.port || 5491) + mi);
   biezacaStrona = page;
   const { cdp, logs, workerLogs } = page;
-  const ev = (e, t = 600000) => evaluate(cdp, e, t);
+  // limity: przerwanie trybu (limit kroku / przebiegu, mecz) odrzuca każde czekające wołanie
+  let abortRej = null;
+  const abortP = new Promise((_, rej) => { abortRej = rej; });
+  abortP.catch(() => {});
+  abortCurrent = (err) => abortRej(err);
+  const race = (p, ms, what) => {
+    let t = null;
+    const lim = new Promise((_, rej) => { t = setTimeout(() => rej(new Error(`limit ${Math.round(ms / 1000)} s: ${what}`)), ms); });
+    return Promise.race([p, lim, abortP]).finally(() => clearTimeout(t));
+  };
+  let stepName = 'start';
+  let stepTimer = null;
+  const krok = (name, ms = STEP_LIMIT) => {
+    stepName = name;
+    clearTimeout(stepTimer);
+    stepTimer = setTimeout(() => abortRej(new Error(`limit kroku ${Math.round(ms / 1000)} s: ${name}`)), ms);
+    console.log(`  … ${name}`);
+  };
+  const runTimer = setTimeout(() => abortRej(new Error(`limit przebiegu ${Math.round(RUN_LIMIT / 60000)} min (krok: ${stepName})`)), RUN_LIMIT);
+  const ev = (e, t = 120000) => race(evaluate(cdp, e, t), t + 5000, e.slice(0, 70));
+  const waitFor = async (_cdp, expr, timeoutMs = 120000, stepMs = 250) => {
+    const tw = Date.now();
+    while (Date.now() - tw < timeoutMs) {
+      try { if (await race(evaluate(cdp, expr, 30000), 35000, expr.slice(0, 60))) return true; } catch (e) { if (/limit|mecz/.test(String(e?.message))) throw e; }
+      await race(sleep(stepMs), stepMs + 5000, 'sen');
+    }
+    return false;
+  };
   const shot = async (name) => {
-    const { data } = await cdp.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
+    const { data } = await race(cdp.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false }), 15000, `zrzut ${name}`);
     const f = join(out, `${mode}__${name}.png`);
     writeFileSync(f, Buffer.from(data, 'base64'));
     r.zrzuty.push(f);
@@ -189,7 +235,7 @@ for (const [mi, mode] of modes.entries()) {
   ];
   const navigate = async (q) => {
     // znacznik strony: przeżywa przejście bez przeładowania, ginie przy przeładowaniu
-    await cdp.send('Page.navigate', { url: `${page.base}/index.html?dev=1${q}${query}` });
+    await race(cdp.send('Page.navigate', { url: `${page.base}/index.html?dev=1${q}${query}` }), 30000, 'Page.navigate');
     if (!await waitFor(cdp, READY, 240000, 400)) throw new Error(`strona ${q} nie wstała`);
     await waitFor(cdp, MENU, 240000, 500);
   };
@@ -211,6 +257,7 @@ for (const [mi, mode] of modes.entries()) {
   };
   try {
     // 1. Słońce, nowa gra
+    krok('1. Słońce: wczytanie strony i nowa gra', LOAD_LIMIT);
     await navigate('&uklad=sol');
     await ev(`(() => { document.getElementById('btn-new-game')?.click(); return true; })()`);
     await sleep(700);
@@ -221,6 +268,7 @@ for (const [mi, mode] of modes.entries()) {
     const s0 = await stats();
     check('start w Słońcu: tryb układu, stan strefy z rozbiegiem flot', s0 && s0.mode === 'system' && s0.page === 'sol' && s0.fleetsT >= 89, s0);
     // Atlas w punkcie skoku NE
+    krok('1. punkt skoku NE, CIC, mapa gwiezdna i kurs');
     const corner = await ev('window.ZoneDev.toCorner(0)');
     await step(40);
     await ev('window.__harness.scene.uploadsIdle && 1');
@@ -252,6 +300,7 @@ for (const [mi, mode] of modes.entries()) {
     await shot('04-uklad-kurs-na-rog');
 
     // 2. Wylot P1 (bez przeładowania)
+    krok('2. wylot P1 i lot w strefie');
     const dep = await ev('window.ZoneDev.depart(0)');
     const okDep = await runUntil('window.ZoneDev.mode === "zone" && !window.ZoneDev.stats().transition', 240);
     const sZone = await stats();
@@ -272,6 +321,7 @@ for (const [mi, mode] of modes.entries()) {
     await step(10);
 
     // 3. F5 w strefie
+    krok('3. F5 w strefie', LOAD_LIMIT);
     // statek staje przed zapisem (inaczej po wczytaniu leci dalej i porównanie miejsca zależy od liczby klatek)
     await ev('(() => { const sh = window.ZoneDev.state().ship; sh.vx = 0; sh.vy = 0; sh.speed = 0; sh.drive = 0; window.ZoneMode.state.autopilot = null; return true; })()');
     await step(2);
@@ -288,6 +338,7 @@ for (const [mi, mode] of modes.entries()) {
     await shot('08-strefa-po-F5');
 
     // 4. Przylot P2b do innego układu (przeładowanie)
+    krok('4. przylot P2b z przeładowaniem', LOAD_LIMIT);
     await ev(`window.ZoneDev.toJumpPoint(${JSON.stringify(TARGET)}, 1)`);
     await step(20);
     const sJ = await stats();
@@ -310,6 +361,7 @@ for (const [mi, mode] of modes.entries()) {
     await shot('09-przylot-nowy-uklad');
 
     // 5. F5 w układzie
+    krok('5. F5 w układzie', LOAD_LIMIT);
     await ev('(() => { const s = window.ship; s.pos.x += 4000; s.vel.x = 0; s.vel.y = 0; window.PlayerSave.write(); return true; })()');
     const savedS = await ev('(() => { const g = JSON.parse(localStorage.getItem("game")); return { systemId: g.systemId, kind: g.zone?.location?.kind, corner: g.zone?.location?.corner, x: g.player.x, y: g.player.y }; })()');
     workerLogs.length = 0;
@@ -319,6 +371,7 @@ for (const [mi, mode] of modes.entries()) {
     check('F5 w układzie: ten sam układ i miejsce', savedS.kind === 'system' && posS.uklad === TARGET && posS.mode === 'system' && Math.abs(posS.x - savedS.x) < 60 && Math.abs(posS.y - savedS.y) < 60, { savedS, posS });
 
     // 6. Powrót do strefy i do układu strony bez przeładowania (P2a)
+    krok('6. wylot P1 i powrót P2a');
     await ev('window.__podrozStrona = "cel-1"');
     await ev('window.ZoneDev.toCorner(2)');
     await step(30);
@@ -335,6 +388,7 @@ for (const [mi, mode] of modes.entries()) {
     await shot('10-powrot-do-ukladu-strony');
 
     // 7. Strona pustki z zapisem w strefie
+    krok('7. strona pustki z zapisem w strefie', LOAD_LIMIT);
     await ev('window.ZoneDev.toCorner(2)');
     await step(10);
     await ev('window.ZoneDev.depart(2)');
@@ -348,13 +402,20 @@ for (const [mi, mode] of modes.entries()) {
     check('strona pustki: zapis w strefie wczytany, tryb strefy', pageV.voidPage && pageV.wczytaj && sV.mode === 'zone' && sV.voidPage, { pageV, sV });
     await shot('11-strona-pustki');
 
+    krok('koniec: pipeline\'y synchroniczne');
     r.syncWorker = syncWorker();
     r.syncStrona = await syncPage();
   } catch (e) {
     r.blad = String(e?.stack || e);
+    r.krok = stepName;
     failed = true;
-    try { await shot('blad'); } catch { /* bez zrzutu */ }
+    // stan i zrzut, jeśli strona jeszcze odpowiada (osobne limity — zawieszony renderer nie odpowie)
+    try { r.stanPrzyBledzie = await race(evaluate(cdp, 'window.ZoneDev?.stats?.() || null', 8000), 10000, 'stan'); } catch (e2) { r.stanPrzyBledzie = `brak odpowiedzi strony (${e2?.message || e2})`; }
+    try { await race(cdp.send('Page.captureScreenshot', { format: 'png' }).then(({ data }) => { const f = join(out, `${mode}__blad.png`); writeFileSync(f, Buffer.from(data, 'base64')); r.zrzuty.push(f); }), 12000, 'zrzut błędu'); } catch { /* bez zrzutu */ }
   } finally {
+    clearTimeout(stepTimer);
+    clearTimeout(runTimer);
+    abortCurrent = null;
     r.s = Math.round((Date.now() - t0) / 1000);
     r.bledy = errors().slice(0, 16);
     if (r.bledy.length || (r.syncWorker || []).length || (r.syncStrona || []).length) failed = true;
@@ -366,11 +427,15 @@ for (const [mi, mode] of modes.entries()) {
     for (const l of r.bledy.slice(0, 8)) console.log('   !', l.slice(0, 300));
     for (const l of (r.syncWorker || []).slice(0, 6)) console.log('   sync:', l.slice(0, 200));
     writeFileSync(join(out, 'wynik.json'), JSON.stringify(report, null, 1));
-    try { await page.chrome.close(); } catch { /* zamknięta przez strażnika meczu */ }
-    await page.server.close();
+    const hard = (ms) => new Promise((ok) => setTimeout(ok, ms));
+    let closed = false;
+    try { closed = await Promise.race([page.chrome.close().then(() => true), hard(15000).then(() => false)]); } catch { /* zamknięta */ }
+    if (!closed) await killMyChrome();
+    try { await Promise.race([page.server.close(), hard(10000)]); } catch { /* serwer zamknięty */ }
   }
 }
 clearInterval(straznikMeczu);
 if (meczPrzerwal) { report.przerwane = 'mecz użytkownika'; writeFileSync(join(out, 'wynik.json'), JSON.stringify(report, null, 1)); console.error('PRZERWANE — mecz użytkownika'); process.exit(4); }
 console.log(`${failed ? 'SĄ PROBLEMY' : 'OK'} — ${join(out, 'wynik.json')}`);
+// zawieszony Chrome mógł zostawić otwarte gniazda — wyjście bez czekania na pętlę zdarzeń
 process.exit(failed ? 1 : 0);
