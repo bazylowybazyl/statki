@@ -1,0 +1,238 @@
+// Strefa międzygwiezdna w Core3D (etap 1B, docs/PLAN-mapa-gwiezdna.md § „SPEC wdrożenia w grze”): grafy obrazu strefy
+// i wypieków budują się w Node (WGSL bez GPU), blok migawki `zone` (przejście zawsze, widok tylko przy aktywnej strefie),
+// lekka strona strefy i odbiór stron po niej, getter RenderWorld.zoneTransition, mgiełka = wzór rozgrywki.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import * as THREE from 'three/webgpu';
+import { generateSector, createFleets } from '../src/game/sector/index.js';
+import { ZoneImage } from '../src/3d/sector/zoneImage.js';
+import { ZoneBakes } from '../src/3d/sector/zoneBakes.js';
+import {
+  ZONE_PAGE, ZONE_LIMITS, ZONE_TRANSITION_PARAMS, createZoneViewState, createZoneTransition, copyZoneTransition
+} from '../src/render/zoneFrame.js';
+import { createZoneBlock, packZoneBlock, applyZoneBlock, createZoneMirror } from '../src/render/blocks/zoneBlock.js';
+import { HEAD, HEAD_FLAG, createSnapshotViews } from '../src/render/snapshotLayout.js';
+import { SnapshotPacker, createSnapshotFrame } from '../src/render/snapshotPack.js';
+import { TripleBufferReader } from '../src/render/tripleBuffer.js';
+import { RenderWorld } from '../src/render/renderWorld.js';
+
+const sector = generateSector({ seed: 1 });
+const fleets = createFleets(sector);
+
+function nodeRenderer() {
+  const canvas = { width: 1, height: 1, style: {}, addEventListener() {}, removeEventListener() {}, getContext() { return null; } };
+  const renderer = new THREE.WebGPURenderer({ canvas });
+  renderer.hasFeature = () => false;
+  return renderer;
+}
+
+function build(renderer, mesh, scene, camera) {
+  const b = renderer.backend.createNodeBuilder(mesh, renderer);
+  b.material = mesh.material;
+  b.scene = scene;
+  b.camera = camera;
+  b.context.material = mesh.material;
+  b.build();
+  return b;
+}
+
+test('obraz strefy: WGSL każdej warstwy buduje się w Node, ≤ 8 buforów wierzchołków, bez pow poza tłem', () => {
+  const renderer = nodeRenderer();
+  const img = new ZoneImage(renderer, sector, fleets);
+  const names = new Set();
+  for (const mesh of img.meshes) {
+    const b = build(renderer, mesh, img.scene, img.camera);
+    const name = mesh.material.name;
+    names.add(name);
+    assert.ok(b.vertexShader.length > 100 && b.fragmentShader.length > 100, name);
+    // tło: pow z biblioteki gwiazd nieba i ACES gry (dodatnia podstawa — jak tło gry); reszta — bez pow (NaN w HDR)
+    if (name !== 'Strefa:tlo') assert.doesNotMatch(b.fragmentShader, /\bpow\(/, `${name}: bez pow`);
+    const bufs = new Set();
+    for (const a of Object.values(mesh.geometry.attributes)) bufs.add(a.isInterleavedBufferAttribute ? a.data : a);
+    assert.ok(bufs.size <= 8, `${name}: bufory ${bufs.size}`);
+    // addytywne emitery: alfa 1 albo siła (pułapka 43) — materiały przezroczyste jednym przebiegiem
+    if (mesh.material.transparent) assert.equal(mesh.material.forceSinglePass, true, `${name}: forceSinglePass`);
+  }
+  for (const n of ['Strefa:tlo', 'Strefa:mgielka', 'Strefa:burze', 'Strefa:pioruny', 'Strefa:szlaki', 'Strefa:gwiazdy', 'Strefa:ogony', 'Strefa:sylwetki', 'Strefa:dysze', 'Strefa:pyl']) {
+    assert.ok(names.has(n), `warstwa ${n}`);
+  }
+  // scena strefy bez świateł (klucz materiałów gry bez zmian) i z kamerą ortho w ly
+  let lights = 0;
+  img.scene.traverse((o) => { if (o.isLight) lights++; });
+  assert.equal(lights, 0);
+  assert.ok(img.camera.isOrthographicCamera);
+});
+
+test('wypieki strefy: tło 2560 × 1600, 6 mgławic 1280 × 800; materiały wypiekacza budują się; kroki bez rysunku przed bramką', () => {
+  const renderer = nodeRenderer();
+  const bakes = new ZoneBakes(renderer, sector);
+  assert.equal(bakes.bgBaker.width, 2560);
+  assert.equal(bakes.bgBaker.height, 1600);
+  assert.equal(bakes.nebTargets.length, 6);
+  for (const t of bakes.nebTargets) { assert.equal(t.width, 1280); assert.equal(t.height, 800); }
+  const list = bakes.compileList();
+  assert.ok(list.length >= 10, `materiały wypiekacza: ${list.length}`);
+  for (const s of list) {
+    const b = build(renderer, s.obj, new THREE.Scene(), s.cam);
+    assert.ok(b.fragmentShader.length > 50, s.obj.material.name);
+    assert.ok(s.target && s.target.isRenderTarget, `${s.obj.material.name}: cel passu`);
+  }
+  // bramka zamknięta: krok nic nie robi (materiały nierozgrzane — żadnego rysunku w klatce gry)
+  assert.equal(bakes.isOpen, false);
+  assert.equal(bakes.step(), false);
+  assert.equal(bakes.stats.steps, 0);
+});
+
+test('mgiełka rozgrywki: wzór jak nebulaDensityAt (stałe szumu i brzegu, skala szumu z ZONE)', () => {
+  const game = readFileSync(new URL('../src/game/sector/sectorZone.js', import.meta.url), 'utf8');
+  const img = readFileSync(new URL('../src/3d/sector/zoneImage.js', import.meta.url), 'utf8');
+  const g = game.slice(game.indexOf('export function nebulaDensityAt'), game.indexOf('export function stormPosition'));
+  const h = img.slice(img.indexOf('_buildHaze()'), img.indexOf('// ── burze'));
+  assert.match(g, /x \* k \+ 17\.3, y \* k - 5\.1, n\.seed, 3/);
+  assert.match(h, /\.mul\(k\)\.add\(17\.3\)/);
+  assert.match(h, /\.mul\(k\)\.sub\(5\.1\)/);
+  assert.match(h, /fbmGame\(px, py, seed, 3\)/);
+  assert.match(g, /smooth\(0\.5, 1\.15, r \+ \(nz - 0\.5\) \* 0\.55\)/);
+  assert.match(h, /smoothstep\(0\.5, 1\.15, r\.add\(nz\.sub\(0\.5\)\.mul\(0\.55\)\)\)/);
+  assert.match(g, /n\.density \* edge \* \(0\.7 \+ 0\.6 \* nz\)/);
+  assert.match(h, /vB\.y\.mul\(edge\)\.mul\(nz\.mul\(0\.6\)\.add\(0\.7\)\)/);
+  assert.match(h, /const k = ZONE\.nebulaNoiseScale;/);
+});
+
+function fillView(v) {
+  v.time = 123.5; v.camX = 4.25; v.camY = -3.5; v.zoom = 190;
+  Object.assign(v.ship, { x: 4.1, y: -3.4, heading: 0.7, speed: 0.18, drive: 1, burn: true });
+  for (let i = 0; i < v.fleetX.length; i++) {
+    v.fleetX[i] = i + 0.5; v.fleetY[i] = -i; v.fleetHeading[i] = i * 0.1; v.fleetSpeed[i] = 0.1;
+    v.fleetMode[i] = i % 7; v.fleetVisible[i] = i & 1; v.fleetChase[i] = i % 3 === 0 ? 1 : 0; v.fleetLosses[i] = i % 4;
+  }
+  for (let i = 0; i < v.explore.length; i++) v.explore[i] = i % 4;
+  v.nebula = 0.4; v.storm = 0.2; v.routeTarget = 17; v.selected = 5;
+}
+
+test('blok zone: przejście zawsze, widok tylko przy aktywnej strefie; lustro w kształcie widoku', () => {
+  const def = createZoneBlock();
+  assert.equal(def.name, 'zone');
+  const blk = { f64: new Float64Array(def.f64), u8: new Uint8Array(def.u8) };
+  const z = {
+    seed: 1, version: 1, systems: sector.systems.length, fleets: fleets.fleets.length, active: false,
+    view: createZoneViewState(fleets.fleets.length, sector.systems.length), transition: createZoneTransition()
+  };
+  fillView(z.view);
+  copyZoneTransition(z.transition, { kind: 'depart', phase: 'out', u: 0.25, t: 3.5, seed: 77, params: { dirX: 0.6, dirY: -0.8, tint: [1, 0.5, 0.25], reload: true, p7: 9 } });
+  packZoneBlock(blk, z);
+  const m = createZoneMirror();
+  applyZoneBlock(blk, m);
+  assert.equal(m.seed, 1);
+  assert.equal(m.systems, sector.systems.length);
+  assert.equal(m.active, false);
+  assert.equal(m.transition.kind, 'depart');
+  assert.equal(m.transition.phase, 'out');
+  assert.equal(m.transition.u, 0.25);
+  assert.equal(m.transition.seed, 77);
+  assert.deepEqual(ZONE_TRANSITION_PARAMS.map((k) => m.transition.params[k]), [0.6, -0.8, 1, 0.5, 0.25, 1, 0, 9]);
+  assert.equal(m.view.time, 0, 'strefa nieaktywna — widok nie idzie');
+  z.active = true;
+  packZoneBlock(blk, z);
+  applyZoneBlock(blk, m);
+  assert.equal(m.active, true);
+  const v = m.view;
+  assert.equal(v.time, 123.5); assert.equal(v.camX, 4.25); assert.equal(v.camY, -3.5); assert.equal(v.zoom, 190);
+  assert.equal(v.ship.burn, true); assert.equal(v.ship.heading, 0.7);
+  assert.equal(v.fleetCount, fleets.fleets.length);
+  for (let i = 0; i < fleets.fleets.length; i++) {
+    assert.equal(v.fleetX[i], Math.fround(i + 0.5)); assert.equal(v.fleetVisible[i], i & 1); assert.equal(v.fleetLosses[i], i % 4);
+  }
+  assert.equal(v.systemCount, sector.systems.length);
+  for (let i = 0; i < sector.systems.length; i++) assert.equal(v.explore[i], i % 4);
+  assert.equal(v.routeTarget, 17); assert.equal(v.selected, 5);
+  // koniec przejścia
+  copyZoneTransition(z.transition, null);
+  packZoneBlock(blk, z);
+  applyZoneBlock(blk, m);
+  assert.equal(m.transition.kind, 'none');
+  assert.equal(m.transition.phase, 'none');
+});
+
+test('widok klatki: obiekt stały (tablice typowane, pojemność bloku), przejście wspólne z ZONE_PAGE', () => {
+  const v = createZoneViewState(fleets.fleets.length, sector.systems.length, ZONE_PAGE.transition);
+  assert.ok(v.fleetX instanceof Float32Array && v.fleetX.length === fleets.fleets.length);
+  assert.ok(v.explore instanceof Uint8Array && v.explore.length === sector.systems.length);
+  assert.equal(v.transition, ZONE_PAGE.transition);
+  const big = createZoneViewState(10_000, 10_000);
+  assert.equal(big.fleetX.length, ZONE_LIMITS.fleets);
+  assert.equal(big.explore.length, ZONE_LIMITS.systems);
+});
+
+function emptyFrame() {
+  const f = createSnapshotFrame();
+  f.cam = { x: 0, y: 0, zoom: 1 };
+  f.camNoShake = { x: 0, y: 0, zoom: 1 };
+  f.W = 1600; f.H = 900; f.dpr = 1;
+  f.npcs = []; f.wrecks = []; f.coldWrecks = []; f.stations = []; f.bullets = [];
+  return f;
+}
+
+test('lekka strona strefy: ZONE | LIGHT, blok zone; po lekkich stronach odbiór liczony sprzed nich', () => {
+  let reader = null;
+  const packer = new SnapshotPacker({
+    shared: false,
+    onLayout: (buf, layout) => { reader = new TripleBufferReader(buf, { views: (b, off) => createSnapshotViews(b, off, layout) }); }
+  });
+  assert.ok(packer.layout.blocks.some((b) => b.name === 'zone'), 'blok zone rejestruje sam pakujący');
+  const f = emptyFrame();
+  const z = {
+    seed: 1, version: 1, systems: sector.systems.length, fleets: fleets.fleets.length, active: false,
+    view: createZoneViewState(fleets.fleets.length, sector.systems.length), transition: createZoneTransition()
+  };
+  f.zone = z;
+  fillView(z.view);
+  // pełne strony 1–3 (odebrana 2), potem lekkie 4–6 (odebrane 4, 6), pełne 7…
+  for (let k = 1; k <= 3; k++) { f.lastConsumed = k - 1; packer.begin(f); packer.finish(f); }
+  assert.ok(reader.acquire());
+  assert.equal(reader.page.head[HEAD.FLAGS] & HEAD_FLAG.ZONE, 0, 'pełna strona bez strefy — bez ZONE');
+  z.active = true;
+  f.lastConsumed = 2; packer.packZonePage(f);
+  f.lastConsumed = 4; packer.packZonePage(f);
+  f.lastConsumed = 4; packer.packZonePage(f);
+  assert.ok(reader.acquire());
+  const h = reader.page.head;
+  assert.equal(h[HEAD.K], 6);
+  assert.equal(h[HEAD.FLAGS] & (HEAD_FLAG.ZONE | HEAD_FLAG.LIGHT), HEAD_FLAG.ZONE | HEAD_FLAG.LIGHT);
+  assert.equal(h[HEAD.W], 1600);
+  const m = applyZoneBlock(reader.page.blocks.zone, createZoneMirror());
+  assert.equal(m.active, true);
+  assert.equal(m.view.time, 123.5);
+  // powrót do układu: worker potwierdził lekką stronę 6 — pakujący liczy odbiór sprzed lekkich (2)
+  z.active = false;
+  f.lastConsumed = 6; packer.begin(f);
+  assert.equal(f.lastConsumed, 2, 'pierwsza pełna strona po strefie: odbiór sprzed lekkich stron');
+  packer.finish(f);
+  f.lastConsumed = 6; packer.begin(f);
+  assert.equal(f.lastConsumed, 2, 'pełna strona 7 jeszcze nieodebrana');
+  packer.finish(f);
+  f.lastConsumed = 7; packer.begin(f);
+  assert.equal(f.lastConsumed, 7, 'odebrana pełna strona po strefie — zwykły odbiór');
+  packer.finish(f);
+  assert.ok(reader.acquire());
+  assert.equal(reader.page.head[HEAD.FLAGS] & HEAD_FLAG.ZONE, 0);
+  // pełna strona przy aktywnej strefie (gra pakuje jeszcze świat) — ZONE bez LIGHT
+  z.active = true;
+  f.lastConsumed = 8; packer.begin(f); packer.finish(f);
+  assert.ok(reader.acquire());
+  assert.equal(reader.page.head[HEAD.FLAGS] & (HEAD_FLAG.ZONE | HEAD_FLAG.LIGHT), HEAD_FLAG.ZONE);
+});
+
+test('RenderWorld.zoneTransition: tryb off — ZONE_PAGE strony, źródło migawki — pole lustra', () => {
+  RenderWorld.setSource(null);
+  copyZoneTransition(ZONE_PAGE.transition, { kind: 'arrive', phase: 'hold', u: 1, t: 2, seed: 5 });
+  assert.equal(RenderWorld.zoneTransition, ZONE_PAGE.transition);
+  assert.equal(RenderWorld.zoneTransition.kind, 'arrive');
+  const mirror = createZoneMirror();
+  RenderWorld.setSource({ zoneTransition: mirror.transition, zoneActive: true });
+  assert.equal(RenderWorld.zoneTransition, mirror.transition);
+  assert.equal(RenderWorld.zoneActive, true);
+  RenderWorld.setSource(null);
+  copyZoneTransition(ZONE_PAGE.transition, null);
+});
