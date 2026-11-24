@@ -497,7 +497,8 @@ transition = { kind, phase, u, t, seed, cover, dirX, dirY, tintR, tintG, tintB, 
 kind:   'depart' | 'arrive' | 'intercept' | 'disengage' | 'mapOpen' | 'mapClose'
 phase:  'charge' → 'out' → 'hold' → 'in' → 'settle'       // u = 0…1 w fazie, t = sekundy od startu
 pola:   płaskie; dirX, dirY (kierunek lotu na ekranie), tintR / G / B (barwa gwiazdy celu albo bandy, 0…1),
-        reload (0 / 1), p6, p7 (liczby efektu); napisy (targetName…) zostają po stronie gry — do renderu idą liczby
+        reload (0 / 1), p6 = indeks układu-kotwicy (gwiazda wylotu, celu albo mapy; −1 brak), p7 = indeks
+        floty-kotwicy (banda; −1 brak); napisy (targetName…) zostają po stronie gry — do renderu idą liczby
 ```
 
 - ZAKRYCIE liczy GRA: wpis rejestru niesie czystą funkcję `cover(phase, u)` → 0…1, automat wpisuje wynik do
