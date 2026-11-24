@@ -4,7 +4,7 @@
 // przeładowania; raport: stan przejścia każdej klatki (faza, u, zakrycie, zoom), błędy konsoli (ma być 0).
 //
 //   node scripts/webgpu/przejscia-demo.mjs [--tag v1] [--out .tmp/przejscia/<tag>] [--rozmiar 1600x900] [--seed 1]
-//        [--tylko p1,p2,p3,p4,p5,warianty] [--cisza 20] [--ciszaMaks 900] [--mimoGry 1]
+//        [--tylko p1,p2,p3,p4,p5,warianty] [--cisza 20] [--ciszaMaks 900] [--mimoBezczynnego 1] [--mimoGry 1]
 //
 // AGENT: rysunek tylko przez `__przejscia.draw()` — pass sceny three renderuje się RAZ na klatkę rAF (reguła
 // `mapa-gwiezdna`, „Obraz dema”); symulacja idzie krokami bez rysunku (strona w ?test=1 nie kręci własnej pętli).
@@ -50,6 +50,21 @@ async function przerwijGdyMecz() {
  * wszystkie stały). Starszy czekający ma pierwszeństwo najwyżej `KOLEJKA_S` s; potem ten przebieg rusza.
  */
 const KOLEJKA_S = 60;
+/** Czas CPU [s] wszystkich procesów cudzego Chrome harnessu (headless z profilem `webgpu-cdp-…`). */
+async function cpuObcegoChrome() {
+  const o = await ps(`(Get-CimInstance Win32_Process -Filter "Name='chrome.exe'" | Where-Object { $_.CommandLine -match 'webgpu-cdp-|remote-debugging-port' } | ForEach-Object { (Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue).CPU } | Measure-Object -Sum).Sum`);
+  return Number(String(o).trim().replace(',', '.')) || 0;
+}
+/**
+ * Cudzy Chrome BEZCZYNNY: przyrost CPU wszystkich jego procesów < 0,3 s w 15 s (zawieszony harness — 2026-11-24
+ * jeden wisiał godzinę i blokował wszystkie sesje). Tylko z `--mimoBezczynnego 1`.
+ */
+async function obcyChromeBezczynny() {
+  const a = await cpuObcegoChrome();
+  await sleep(15000);
+  const b = await cpuObcegoChrome();
+  return { bezczynny: b - a < 0.3, cpu15s: Math.round((b - a) * 100) / 100 };
+}
 async function obceProcesy() {
   const stdout = await ps(`Get-CimInstance Win32_Process -Filter "Name='node.exe' OR Name='chrome.exe' OR Name='electron.exe'" | ForEach-Object { "$($_.ProcessId)|$($_.ParentProcessId)|$($_.Name)|$($_.CreationDate.Ticks)|$($_.CommandLine)" }`);
   const all = [];
@@ -78,6 +93,11 @@ async function czekajNaCisze() {
   for (;;) {
     const { chrome, starsze } = await obceProcesy();
     const kolejka = starsze.length > 0 && Date.now() - t0 < KOLEJKA_S * 1000;
+    if (chrome.length && !kolejka && args.mimoBezczynnego === '1') {
+      const idle = await obcyChromeBezczynny();
+      console.log(`cisza: cudzy Chrome — CPU ${idle.cpu15s} s w 15 s`);
+      if (idle.bezczynny) return { czekano_s: Math.round((Date.now() - t0) / 1000), zajete: false, obcyBezczynny: chrome.slice(0, 2) };
+    }
     if (chrome.length || kolejka) {
       const co = chrome.length ? chrome : starsze;
       console.log(`cisza: ${chrome.length ? 'zajęte' : 'kolejka'} (${co.length}) — ${co.slice(0, 2).map((o) => o.cmd.slice(0, 100)).join(' | ')}`);
