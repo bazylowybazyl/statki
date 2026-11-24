@@ -398,6 +398,18 @@ export function createWarpTraffic({ commands = null, cap = WARP_TRAFFIC_CAP, mom
       return plan.map((p) => this.planArrival({ ...ships[p.index], delay: p.startTime - this.time, heraldExtra: p.heraldExtra }));
     },
 
+    /**
+     * Zaplanowany przylot odwołany PRZED spawnem okrętu (bitwa w strefie: skok z pola z falą wroga w drodze) — rekord
+     * znika z puli (efekt gaśnie). Rekord z okrętem albo spoza puli — false.
+     */
+    cancelArrival(rec) {
+      if (!rec || rec.entity) return false;
+      const i = this.records.indexOf(rec);
+      if (i < 0) return false;
+      this._remove(i);
+      return true;
+    },
+
     /** Podpięcie okrętu do zaplanowanego przylotu (w chwili spawnu) — wymiary z kadłuba, gdy już jest. */
     attach(rec, entity) {
       if (!rec || !entity) return;

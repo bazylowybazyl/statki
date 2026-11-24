@@ -14,7 +14,16 @@
 //   hooks.reloadInto(id, c, tr) — `hold` przylotu do INNEGO układu: zapis, rekord przejścia, przeładowanie
 //   hooks.setZoneView(on)       — obraz strefy (ZoneView / nakładka) zamiast świata
 //   hooks.showGameUi(on)        — HUD gry (DOM)
-//   hooks.message(text, s, tone), hooks.encounter(fleetId, initiator) — zaczep bitwy (etap 2; w 1A zaślepka)
+//   hooks.message(text, s, tone)
+//   BITWA (etap 2, P4 / P5 — blok „BITWA W STREFIE” w index.html):
+//   hooks.battleBegin(battle, tr)     — `hold` przechwycenia na stronie pustki: świat bitwy (Atlas z pędem w miejscu
+//                                       bitwy, plan spotkania, fale wroga); false — spotkanie niemożliwe (lot dalej)
+//   hooks.reloadIntoBattle(battle, tr) — `hold` przechwycenia na stronie UKŁADU: zapis (`battle`), rekord przejścia,
+//                                       przeładowanie do `?strefa=1&wczytaj=1&przejscie=intercept`
+//   hooks.disengageBlockers()         → { dead, enemyNear } (skok w strefę z pola: żaden wróg bliżej niż 30 km)
+//   hooks.onDisengageCharge(tr)       — `charge` skoku z pola: skrzydło dostaje POWRÓT
+//   hooks.battleEnd(battle, tr)       → { outcome, destroyed, heading } — `hold` skoku z pola: wynik, sprzątnięcie świata
+//                                       bitwy (wrogowie, wraki, pociski, rakiety, niezebrane kontenery)
 //   hooks.arrived(params) — podpis przylotu (`settle`), hooks.mapClosed() — `hold` zamknięcia podglądu mapy
 //   hooks.viewReady()           → false, gdy obraz strefy (ZoneView, etap 1B) jeszcze nie gotowy (wypiek, rozgrzewka):
 //                                 `hold` przejść, które WŁĄCZAJĄ scenę strefy (wylot, podgląd mapy), trzyma zakrycie do
@@ -32,6 +41,7 @@ import {
   setZoneAutopilotSystem, setZoneAutopilotPoint, zoneRouteIndex, setZoneRoute, placeShipAtSystem
 } from './zoneState.js';
 import { departBlockReason, arriveBlockReason } from './zoneRules.js';
+import { applyPlayerBattle, FLEET_MODE } from '../sector/sectorFleets.js';
 
 /** Kamera strefy (px CSS na ly): lot jak w demie, mapa — swobodna; zoom przejść (SPEC P1–P3). */
 export const ZONE_CAMERA = Object.freeze({
@@ -84,6 +94,13 @@ export function createZoneMode(opts) {
     _resumeFrames: -1,
     /** `hold` czekający na obraz strefy: { tr, t } albo null. */
     _viewWait: null,
+    /**
+     * Spotkanie w toku (tryb 'battle'): { fleetId, initiator, x, y, heading, lastSystemId, name } — miejsce w strefie
+     * [ly] i kurs Atlasa z chwili przechwycenia (położenie `battle` zapisu) albo null.
+     */
+    battle: null,
+    /** Skok z pola bitwy czekający na powrót fregaty / eskadr na pokład. */
+    pendingDisengage: false,
     viewW: 1600,
     viewH: 900,
 
@@ -110,6 +127,7 @@ export function createZoneMode(opts) {
     /** Położenie gracza do bloku zapisu strefy. */
     saveLocation() {
       if (zm.mode === 'zone') return { kind: 'zone' };
+      if (zm.mode === 'battle' && zm.battle) return zm.battleLocation();
       return { kind: 'system', id: zm.saveSystemId(), corner: Number.isInteger(zm.entryCorner) ? zm.entryCorner : null };
     },
 
@@ -122,6 +140,37 @@ export function createZoneMode(opts) {
       zm.cam.zoom = zm.cam.zoomTarget = ZONE_CAMERA.flight;
       call('setZoneView', true);
       call('showGameUi', false);
+    },
+
+    /** Położenie `battle` zapisu (SPEC § „Zapis”: spotkanie od początku) dla spotkania `b`. */
+    battleLocation(b = zm.battle) {
+      if (!b) return null;
+      return {
+        kind: 'battle', x: b.x, y: b.y, heading: b.heading, fleetId: b.fleetId, initiator: b.initiator,
+        lastSystemId: b.lastSystemId || zm.state?.lastSystemId || null
+      };
+    },
+
+    /**
+     * Tryb bitwy od startu strony (zapis w bitwie — F5, „Wczytaj”, przeładowanie przechwycenia ze strony układu):
+     * spotkanie z położenia `battle`; świat bitwy buduje gra (`battleBegin` z kleju po `applyZoneSave`).
+     */
+    enterBattleDirect(loc) {
+      const st = zm.state;
+      const f = st?.fleets?.fleets?.find((x) => x.id === loc?.fleetId);
+      zm.battle = {
+        fleetId: loc?.fleetId || null, initiator: loc?.initiator === 'player' ? 'player' : 'pirate',
+        x: Number(loc?.x) || 0, y: Number(loc?.y) || 0, heading: Number(loc?.heading) || 0,
+        lastSystemId: loc?.lastSystemId || st?.lastSystemId || null, name: f ? String(f.name || '') : ''
+      };
+      zm.mode = 'battle';
+      zm.map.open = false;
+      zm.cam.free = false;
+      zm.pendingDisengage = false;
+      if (st) st.player.active = false;
+      call('setZoneView', false);
+      call('showGameUi', true);
+      return zm.battle;
     },
 
     /** Strona pustki bez zapisu strefy: Atlas za punktem NE Układu Słonecznego (jak po wylocie z gry). */
@@ -191,9 +240,52 @@ export function createZoneMode(opts) {
 
     // ── bitwa (zaczep etapu 2) ──────────────────────────────────────────────────────────────────────────────
 
-    /** Start spotkania z bandą (przechwycenie albo atak gracza). Etap 1A: zaślepka haka `encounter`. */
+    /**
+     * Start spotkania z bandą piratów (przechwycenie — zdarzenie floty, albo atak gracza): przejście `intercept` (P4).
+     * Kierunek bandy od Atlasa w strefie → strona przylotu wroga w bitwie. Zwraca true, gdy przejście ruszyło.
+     */
     beginEncounter(fleetId, initiator) {
-      return call('encounter', fleetId, initiator);
+      const st = zm.state;
+      if (!st || zm.mode !== 'zone' || zm.transitions.active) return false;
+      const f = st.fleets.fleets.find((x) => x.id === fleetId);
+      if (!f || f.kind !== 'pirate' || f.mode === FLEET_MODE.GONE || f.mode === FLEET_MODE.DOCKED) return false;
+      const sh = st.ship;
+      let dx = f.x - sh.x;
+      let dy = f.y - sh.y;
+      const d = Math.sqrt(dx * dx + dy * dy);
+      if (d > 1e-9) { dx /= d; dy /= d; } else { dx = 0; dy = 0; }
+      const who = initiator === 'player' ? 'player' : 'pirate';
+      zm.map.open = false;
+      zm.cam.free = false;
+      st.autopilot = null;
+      zoneLog(st, who === 'player' ? `Atak na bandę ${f.name}` : `Przechwycenie: banda ${f.name}`);
+      call('message', `${who === 'player' ? 'ATAK' : 'PRZECHWYCENIE'}: ${String(f.name).toUpperCase()} — WYJŚCIE Z NURTU`, 2.6, 'warn');
+      return zm.transitions.start('intercept', {
+        seed: ((st.clock * 1000) >>> 0) ^ 0x1e7c3a,
+        params: {
+          fleetId: f.id, initiator: who, x: sh.x, y: sh.y, heading: sh.heading, dirX: dx, dirY: dy,
+          tint: '#ff4b3a', reload: !zm.voidPage, targetName: String(f.name || '')
+        }
+      });
+    },
+
+    /**
+     * Skok w strefę z pola bitwy (P5, Enter): żaden wróg bliżej niż 30 km (po zwycięstwie zawsze), Atlas cały;
+     * fregata zwiadu i eskadry wracają na pokład przed skokiem. Zwraca powód odmowy albo null.
+     */
+    requestDisengage() {
+      if (zm.mode !== 'battle' || !zm.battle) return 'SKOK W STREFĘ: TYLKO Z POLA BITWY';
+      if (zm.transitions.active || zm.pendingDisengage) return 'SKOK W STREFĘ: TRWA';
+      const why = disengageRecheck();
+      if (why) { call('message', why, 2.2, 'warn'); return why; }
+      if (!call('craftAboard')) {
+        zm.pendingDisengage = true;
+        call('recallCraft');
+        call('message', 'SKOK W STREFĘ: CZEKAM NA POWRÓT FREGATY ZWIADU I ESKADR NA POKŁAD', 3, 'warn');
+        return null;
+      }
+      startDisengage();
+      return null;
     },
 
     /** Atak gracza (F) na widoczną bandę piratów bliżej niż 0,35 ly. */
@@ -305,6 +397,16 @@ export function createZoneMode(opts) {
         const why = departRecheck();
         if (why) { call('message', `SKOK W STREFĘ PRZERWANY — ${why}`, 2.4, 'warn'); zm.transitions.abort(); }
       }
+      // skok z pola bitwy: czekanie na pokład i fazy `charge` / `out` — warunki od nowa (wróg bliżej niż 30 km przerywa)
+      if (zm.pendingDisengage && !zm.transitions.active) {
+        const why = zm.mode === 'battle' ? disengageRecheck() : 'SKOK W STREFĘ: TYLKO Z POLA BITWY';
+        if (why) { zm.pendingDisengage = false; call('message', `SKOK W STREFĘ PRZERWANY — ${why}`, 2.4, 'warn'); }
+        else if (call('craftAboard')) startDisengage();
+      }
+      if (trd && trd.kind === 'disengage' && (trd.phase === 'charge' || trd.phase === 'out')) {
+        const why = disengageRecheck();
+        if (why) { call('message', `SKOK W STREFĘ PRZERWANY — ${why}`, 2.4, 'warn'); zm.transitions.abort(); }
+      }
       const inZone = zm.mode === 'zone';
       if (inZone) {
         const lock = zm.locked;
@@ -384,6 +486,22 @@ export function createZoneMode(opts) {
     zm.transitions.release();
   }
 
+  /** Powód odmowy skoku z pola bitwy teraz (hak `disengageBlockers`) albo null. */
+  function disengageRecheck() {
+    const f = call('disengageBlockers') || {};
+    if (f.dead) return 'SKOK W STREFĘ: ATLAS ZNISZCZONY';
+    if (f.enemyNear) return 'SKOK W STREFĘ: WRÓG BLIŻEJ NIŻ 30 KM';
+    return null;
+  }
+  function startDisengage() {
+    zm.pendingDisengage = false;
+    const b = zm.battle;
+    zm.transitions.start('disengage', {
+      seed: ((zm.state.clock * 1000) >>> 0) ^ 0x5e7d1,
+      params: { fleetId: b.fleetId, x: b.x, y: b.y, dirX: 0, dirY: 0, tint: '', reload: false, targetName: b.name }
+    });
+  }
+
   /** Powód odmowy wylotu teraz (warunki z haka `departBlockers`) albo null. */
   function departRecheck() {
     const f = call('departBlockers') || {};
@@ -414,6 +532,8 @@ export function createZoneMode(opts) {
     zm.map.open = prev.map;
     zm.cam.free = prev.free;
     zm.pendingDepart = null;
+    zm.pendingDisengage = false;
+    if (prev.mode !== 'battle') zm.battle = null;
     const safe = (name, ...a) => { try { call(name, ...a); } catch (e2) { if (typeof console !== 'undefined') console.error(`[strefa] ${name}:`, e2); } };
     safe('setZoneView', zm.showsZone);
     safe('showGameUi', !zm.showsZone);
@@ -477,6 +597,72 @@ export function createZoneMode(opts) {
       call('showGameUi', true);
       call('mapClosed');
       zm.transitions.release();
+    } else if (kind === 'intercept') {
+      // strona pustki po przeładowaniu (przechwycenie na stronie układu): bitwa już z zapisu (`enterBattleDirect`,
+      // świat w kleju po starcie) — `in` po pierwszych klatkach (resumeTransition)
+      if (tr.resumed) return;
+      const p = tr.params;
+      const b = {
+        fleetId: p.fleetId, initiator: p.initiator, x: p.x, y: p.y, heading: p.heading,
+        lastSystemId: st.lastSystemId || null, name: p.targetName || ''
+      };
+      zm.map.open = false;
+      zm.cam.free = false;
+      if (!zm.voidPage) {
+        // strona układu: zapis spotkania i przeładowanie w stronę pustki (świat strony stoi do końca — tryb `zone`)
+        zm.battle = b;
+        call('reloadIntoBattle', b, tr);
+        return;
+      }
+      zm.battle = b;
+      zm.mode = 'battle';
+      st.player.active = false;
+      st.autopilot = null;
+      if (call('battleBegin', b, tr) === false) {
+        // spotkanie niemożliwe (banda bez okrętów bojowych, zniknęła) — lot w strefie dalej
+        zm.battle = null;
+        zm.mode = 'zone';
+        st.player.active = true;
+        call('message', 'BANDA ODSKOCZYŁA — BEZ BITWY', 2.2, 'warn');
+        zm.transitions.release();
+        return;
+      }
+      call('setZoneView', false);
+      zm.transitions.release();
+    } else if (kind === 'disengage') {
+      const b = zm.battle;
+      const res = call('battleEnd', b, tr) || {};
+      const outcome = res.outcome === 'victory' ? 'victory' : 'escape';
+      const destroyed = Math.max(0, res.destroyed | 0);
+      if (b?.fleetId) applyPlayerBattle(st.fleets, sector, b.fleetId, { outcome, destroyed });
+      call('freezeWorld', tr);
+      // statek strefy nad miejscem bitwy, kurs Atlasa z pola, w nurcie (jak po wylocie z układu)
+      const sh = st.ship;
+      const heading = Number.isFinite(res.heading) ? res.heading : (b ? b.heading : sh.heading);
+      const v = SECTOR_FLIGHT.cruise;
+      if (b) { sh.x = b.x; sh.y = b.y; }
+      sh.heading = heading;
+      sh.vx = Math.cos(heading) * v;
+      sh.vy = Math.sin(heading) * v;
+      sh.speed = v;
+      sh.omega = 0;
+      sh.drive = 1;
+      sh.slide = 0;
+      st.player.x = sh.x;
+      st.player.y = sh.y;
+      st.player.active = true;
+      st.autopilot = null;
+      zm.battle = null;
+      zm.pendingDisengage = false;
+      zm.mode = 'zone';
+      zm.map.open = false;
+      zm.cam.free = false;
+      zm.cam.init = false;
+      zm.cam.zoom = zm.cam.zoomTarget = ZONE_CAMERA.flight;
+      call('setZoneView', true);
+      call('showGameUi', false);
+      zoneLog(st, `Bitwa${b?.name ? ` z bandą ${b.name}` : ''}: ${outcome === 'victory' ? 'zwycięstwo' : 'ucieczka'} — zniszczone okręty: ${destroyed}`);
+      releaseWhenViewReady(tr);
     } else if (typeof hooks.holdHook === 'function') {
       // rodzaje bez pracy tutaj (bitwa — etap 2): hak gry, który sam zwalnia `hold`
       hooks.holdHook(kind, tr, zm);
@@ -504,6 +690,14 @@ export function createZoneMode(opts) {
         call('showGameUi', true);
         if (tr.params.first || tr.resumed) call('arrived', tr.params);
       }
+    } else if (kind === 'intercept') {
+      if (phase === 'charge') call('showGameUi', false);
+      else if (phase === 'settle') {
+        call('showGameUi', true);
+        call('message', 'BITWA — ENTER: SKOK W STREFĘ, GDY ŻADEN WRÓG NIE JEST BLIŻEJ NIŻ 30 KM', 3.5, 'warn');
+      }
+    } else if (kind === 'disengage') {
+      if (phase === 'charge') call('onDisengageCharge', tr);
     } else if (typeof hooks.phaseHook === 'function') {
       hooks.phaseHook(kind, phase, tr, zm);
     }

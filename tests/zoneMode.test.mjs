@@ -135,15 +135,138 @@ test('mapa gwiezdna P3 z układu: mapOpen / mapClose przez fade, gra w trybie sy
   assert.equal(m.zm.state.route.targetId, 'tau-ceti');
 });
 
-test('zaczep bitwy: przechwycenie i atak gracza wołają encounter (etap 2)', () => {
-  const m = make(null);
+test('zaczep bitwy: atak gracza na bandę → przejście intercept (P4), na stronie pustki hold buduje bitwę', () => {
+  const calls = [];
+  const m = make(null, { hooks: { battleBegin: (b) => { calls.push(b); return true; } } });
   m.zm.startFreshVoid();
   assert.equal(m.zm.mode, 'zone');
   assert.equal(m.zm.saveSystemId(), 'sol');
   const f = m.zm.state.fleets.fleets.find((x) => x.kind === 'pirate');
   f.mode = 2; f.x = m.zm.state.ship.x + 0.1; f.y = m.zm.state.ship.y;
   assert.ok(m.zm.attack());
-  assert.ok(m.log.includes(`enc:${f.id}:player`));
+  assert.equal(m.zm.transitions.kind, 'intercept');
+  const tr = m.zm.transitions.current;
+  assert.ok(tr.dirX > 0.99 && Math.abs(tr.dirY) < 1e-6, 'kierunek bandy od Atlasa');
+  assert.ok(tr.tintR > 0.9 && tr.tintG < 0.4, 'barwa bandy');
+  assert.equal(tr.reload, 0);
+  frames(m.zm, 1);
+  assert.equal(m.zm.mode, 'battle');
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].fleetId, f.id);
+  assert.equal(calls[0].initiator, 'player');
+  assert.equal(m.zm.worldFrozen, false);
+  assert.equal(m.zm.state.player.active, false, 'gracz poza strefą — banda go nie goni');
+  assert.ok(m.log.includes('view:false'));
+  const loc = m.zm.saveLocation();
+  assert.equal(loc.kind, 'battle');
+  assert.equal(loc.fleetId, f.id);
+  assert.equal(loc.x, calls[0].x);
+  assert.equal(m.zm.transitions.active, false);
+});
+
+test('przechwycenie na stronie UKŁADU: hold zapisuje spotkanie i przeładowuje (świat strony stoi)', () => {
+  const reloads = [];
+  const m = make('sol', { hooks: { reloadIntoBattle: (b, tr) => reloads.push({ b, kind: tr.kind }) } });
+  m.zm.requestDepart(0, { x: 5.75e6, y: -5.75e6 });
+  frames(m.zm, 1);
+  assert.equal(m.zm.mode, 'zone');
+  const f = m.zm.state.fleets.fleets.find((x) => x.kind === 'pirate');
+  f.mode = 2; f.x = m.zm.state.ship.x; f.y = m.zm.state.ship.y - 0.05;
+  assert.equal(m.zm.beginEncounter(f.id, 'pirate'), true);
+  assert.equal(m.zm.transitions.current.reload, 1);
+  frames(m.zm, 1);
+  assert.equal(reloads.length, 1);
+  assert.equal(reloads[0].kind, 'intercept');
+  assert.equal(reloads[0].b.initiator, 'pirate');
+  assert.equal(m.zm.mode, 'zone', 'tryb strony bez zmian do przeładowania');
+  assert.deepEqual(m.zm.battleLocation(reloads[0].b).kind, 'battle');
+  // w trakcie przejścia drugi zaczep — odmowa
+  assert.equal(m.zm.beginEncounter(f.id, 'pirate'), false);
+});
+
+test('skok z pola bitwy (P5): odmowa przy wrogu < 30 km, czekanie na pokład, wynik do flot sektora, statek strefy nad miejscem bitwy', () => {
+  let near = true;
+  let aboard = true;
+  let end = { outcome: 'escape', destroyed: 2, heading: 1.2 };
+  const m = make(null, { hooks: {
+    battleBegin: () => true, disengageBlockers: () => ({ dead: false, enemyNear: near }), battleEnd: () => end,
+    craftAboard: () => aboard
+  } });
+  m.zm.startFreshVoid();
+  const f = m.zm.state.fleets.fleets.find((x) => x.kind === 'pirate');
+  f.mode = 2; f.x = m.zm.state.ship.x + 0.1; f.y = m.zm.state.ship.y;
+  const bx = m.zm.state.ship.x;
+  const by = m.zm.state.ship.y;
+  m.zm.attack();
+  frames(m.zm, 1);
+  assert.equal(m.zm.mode, 'battle');
+  assert.match(m.zm.requestDisengage(), /30 KM/);
+  assert.equal(m.zm.transitions.active, false);
+  near = false;
+  aboard = false;
+  assert.equal(m.zm.requestDisengage(), null);
+  assert.equal(m.zm.pendingDisengage, true);
+  assert.ok(m.log.includes('recall'));
+  frames(m.zm, 0.2);
+  assert.equal(m.zm.transitions.active, false);
+  aboard = true;
+  frames(m.zm, 0.05);
+  assert.equal(m.zm.transitions.kind, 'disengage');
+  // wróg wraca bliżej niż 30 km w fazie out — skok przerwany
+  near = true;
+  frames(m.zm, 0.1);
+  assert.equal(m.zm.transitions.active, false);
+  assert.equal(m.zm.mode, 'battle');
+  near = false;
+  m.zm.requestDisengage();
+  frames(m.zm, 1);
+  assert.equal(m.zm.mode, 'zone');
+  assert.equal(m.zm.battle, null);
+  assert.equal(m.zm.worldFrozen, true);
+  const sh = m.zm.state.ship;
+  // po hold statek leci nurtem (≤ ~0,7 s × 0,19 ly/s) — start nad miejscem bitwy
+  assert.ok(Math.hypot(sh.x - bx, sh.y - by) < 0.25, 'statek strefy nad miejscem bitwy');
+  assert.ok(Math.abs(Math.atan2(sh.vy, sh.vx) - 1.2) < 1e-6, 'kurs Atlasa z pola');
+  assert.equal(f.losses, 2, 'ucieczka: straty bandy');
+  assert.ok(f.playerCooldown > m.zm.state.fleets.t, 'ucieczka: banda nie goni od razu');
+  assert.ok(m.log.includes('freeze') && m.log.includes('view:true'));
+
+  // zwycięstwo: banda GONE, straty 0
+  const g = m.zm.state.fleets.fleets.find((x) => x.kind === 'pirate' && x !== f);
+  g.mode = 2; g.x = m.zm.state.ship.x + 0.1; g.y = m.zm.state.ship.y;
+  end = { outcome: 'victory', destroyed: 5, heading: 0 };
+  frames(m.zm, 0.5);
+  m.zm.attack();
+  frames(m.zm, 1);
+  assert.equal(m.zm.mode, 'battle');
+  m.zm.requestDisengage();
+  frames(m.zm, 1);
+  assert.equal(m.zm.mode, 'zone');
+  assert.equal(g.mode, 6, 'zwycięstwo: banda rozbita (GONE)');
+  assert.equal(g.losses, 0);
+});
+
+test('bitwa od startu strony (zapis w bitwie) i przechwycenie wznowione po przeładowaniu; banda bez bitwy — lot dalej', () => {
+  const m = make(null);
+  const f = m.zm.state.fleets.fleets.find((x) => x.kind === 'pirate');
+  const b = m.zm.enterBattleDirect({ kind: 'battle', x: 1, y: 2, heading: 0.5, fleetId: f.id, initiator: 'pirate', lastSystemId: 'sol' });
+  assert.equal(m.zm.mode, 'battle');
+  assert.equal(b.name, f.name);
+  assert.deepEqual(m.zm.saveLocation(), { kind: 'battle', x: 1, y: 2, heading: 0.5, fleetId: f.id, initiator: 'pirate', lastSystemId: 'sol' });
+  assert.ok(m.zm.resumeTransition({ kind: 'intercept', seed: 1, params: { fleetId: f.id } }));
+  frames(m.zm, 1);
+  assert.equal(m.zm.mode, 'battle', 'wznowione przechwycenie nie buduje bitwy drugi raz');
+  assert.equal(m.zm.transitions.active, false);
+
+  const n = make(null, { hooks: { battleBegin: () => false } });
+  n.zm.startFreshVoid();
+  const g = n.zm.state.fleets.fleets.find((x) => x.kind === 'pirate');
+  g.mode = 2; g.x = n.zm.state.ship.x + 0.1; g.y = n.zm.state.ship.y;
+  n.zm.attack();
+  frames(n.zm, 1);
+  assert.equal(n.zm.mode, 'zone');
+  assert.equal(n.zm.battle, null);
+  assert.ok(n.log.some((l) => /BEZ BITWY/.test(l)));
 });
 
 test('styk 1B: fillZoneViewState — płaskie tablice flot z ekstrapolacją reszty kroku, pola spoza widoku pominięte', async () => {
