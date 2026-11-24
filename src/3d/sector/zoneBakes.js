@@ -54,6 +54,8 @@ export const BAKE_STEP_PX = Object.freeze({ default: 1 << 17, pola: 1 << 16, zas
 /** Plan NARAZ (ekran ładowania): passy w całości, marsz objętości w 8 pasach (osobne zgłoszenia — jak SkyBaker). */
 export const BAKE_STEP_PX_NARAZ = Object.freeze({ default: 1 << 24, objetosc: 1 << 17 });
 const MAX_STRIPS = 1024;
+/** Passy stylu z `sync: true` (SkyBaker czeka po nich na GPU) — plan NARAZ też. */
+const SYNC_PASSES = new Set(['zasieg', 'swiatlo1', 'swiatlo2']);
 
 function stripGeometry(i, n) {
   const y0 = -1 + 2 * i / n;
@@ -141,7 +143,8 @@ export class ZoneBakes {
     const budget = table[name] || table.default;
     const n = Math.max(1, Math.min(MAX_STRIPS, Math.ceil(px / budget)));
     const cam = this._stripCamera;
-    for (const mesh of this._strips(material, n)) steps.push({ name, obj: mesh, cam, target, run: (r) => { r.render(mesh, cam); } });
+    const wait = name === 'objetosc' || SYNC_PASSES.has(name);
+    for (const mesh of this._strips(material, n)) steps.push({ name, obj: mesh, cam, target, wait, run: (r) => { r.render(mesh, cam); } });
   }
 
   /** Kroki wypieku (nastawy stylu, pasy passów, kopie wariantów, znaczniki postępu). */
@@ -198,7 +201,7 @@ export class ZoneBakes {
    * Jeden krok (wołany raz na klatkę): kroki bez rysunku (nastawy, znaczniki) idą od razu, rysunek — najwyżej jeden,
    * po skończonej pracy GPU poprzedniego i po asynchronicznej kompilacji jego materiału. Zwraca true, gdy coś zrobił.
    */
-  step(force = false) {
+  step(force = false, noWait = false) {
     if (this._busy || this._failed || this.done || (!this._open && !force)) return false;
     if (this.stats.t0 < 0) this.stats.t0 = nowMs();
     const r = this.renderer;
@@ -241,6 +244,7 @@ export class ZoneBakes {
       const ms = nowMs() - t0;
       this.stats.cpuMs += ms;
       if (ms > this.stats.maxStepMs) this.stats.maxStepMs = ms;
+      if (noWait && !this.done) return true;
       this._busy = true;
       const name = s.name;
       this._gpuIdle().then(() => {
@@ -272,8 +276,9 @@ export class ZoneBakes {
     while (!this.done && !this._failed) {
       if (this._busy) { await new Promise((res) => setTimeout(res, 0)); continue; }
       const s = this._steps[this._i];
-      // kompilacja i tak asynchroniczna — tu czekamy na nią od razu, bez kroku na klatkę
-      this.step(true);
+      // kompilacja i tak asynchroniczna — tu czekamy na nią od razu, bez kroku na klatkę; po rysunku czekanie na GPU
+      // tylko po pasach marszu objętości i passach `sync` stylu (jak SkyBaker.bake), reszta idzie jednym ciągiem
+      this.step(true, !!(s && !s.wait));
       if (s && s.obj && this._busy) await this._gpuIdle();
     }
     await this._gpuIdle();

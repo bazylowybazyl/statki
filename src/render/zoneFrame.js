@@ -100,5 +100,7 @@ export const ZONE_PAGE = {
   view: null,
   transition: createZoneTransition(),
   /** Licznik lekkich stron (narzędzia). */
-  lightPages: 0
+  lightPages: 0,
+  /** Tryb worker: odczyt gotowości obrazu strefy z kanału zwrotnego (ustawia host workera — RET_FLAG.ZONE_READY). */
+  readyProbe: null
 };

@@ -853,6 +853,7 @@ if (isWorker) {
       const zm = st.zone ? st.zone.page(v.blocks.zone, { loading: !!st.firstPageWarm }) : null;
       st.players.zoneTransition = zm ? zm.transition : null;
       st.players.zoneActive = !!(zm && zm.active);
+      if (st.zone && !st.zoneReadySent && st.zone.ready()) { st.zoneReadySent = true; st.mods.retMod.retSetFlag(st.ret, st.mods.retMod.RET_FLAG.ZONE_READY); }
     } catch (e) { modFail('strefa: blok', e); }
     if ((h[H.FLAGS] & layoutMod.HEAD_FLAG.ZONE) !== 0) { renderZonePage(v, k, h, tPage); return; }
     try {

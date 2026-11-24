@@ -16,6 +16,7 @@
 // Worker renderu: `createZoneWorkerView(Core3D)` — lustro bloku, sektor i floty z ziarna (generateSector /
 // createFleets — te same funkcje co gra), ten sam obraz (ZoneImage) i ta sama ścieżka klatki (Core3D.renderZone).
 import { Core3D } from '../core3d.js';
+import { RenderWorld } from '../../render/renderWorld.js';
 import { ZoneImage } from './zoneImage.js';
 import { genPlanetsState } from '../planetGenGame.js';
 import { generateSector, createFleets, SECTOR_VERSION } from '../../game/sector/index.js';
@@ -52,6 +53,7 @@ export function createZoneRenderer(core) {
           name: 'strefa: obraz', objects: () => img.meshes, camera: img.camera, scene: img.scene, ortho: true,
           phase: 'loading'
         });
+        Promise.resolve(R.warmEntry && R.warmEntry.promise).then(() => { R.warmDone = true; }, () => { R.warmDone = true; });
         // materiały wypiekacza (10–40 ms NodeBuildera każdy) — też na ekranie ładowania, każdy na celu swojego passu;
         // wypiek w tle rusza dopiero po nich (bramka ZoneBakes.open)
         const proms = [];
@@ -61,7 +63,7 @@ export function createZoneRenderer(core) {
         const ready = Promise.all(proms).catch(() => false);
         if (loading) core.warmup.track(ready.then(() => img.bakes.finishNow()).catch((e) => console.error('[strefa: wypieki]', e)));
         else ready.then(() => img.bakes.open());
-      } else img.bakes.open();
+      } else { img.bakes.open(); R.warmDone = true; }
       core.addFxStep({ name: 'strefa: wypieki', update: () => { if (R._bakeReady()) img.bakes.step(); } });
       if (R.active) R._warmNow();
       return img;
@@ -81,7 +83,7 @@ export function createZoneRenderer(core) {
       R.warmedNow = true;
       // włączenie strefy przed końcem kolejki rozgrzewki: budowy teraz, pipeline'y w tle (rysunek z pipeline'em
       // w budowie pomija osłona Core3D) — bez pipeline'ów synchronicznych
-      core.warmup.compileNow(img.meshes, { camera: img.camera, scene: img.scene, ortho: true });
+      Promise.resolve(core.warmup.compileNow(img.meshes, { camera: img.camera, scene: img.scene, ortho: true })).then(() => { R.warmDone = true; }, () => { R.warmDone = true; });
       // wypiek niedokończony (strefa przed końcem pracy w tle — F5 w strefie): reszta od razu, pod zakryciem
       if (!img.bakes.done) core.warmup.track(img.bakes.finishNow());
     },
@@ -89,7 +91,7 @@ export function createZoneRenderer(core) {
       R.active = !!on;
       if (R.active) R._warmNow();
     },
-    /** Klatka strefy: widok → obraz → Core3D.renderZone. */
+    /** Klatka strefy: widok → obraz → Core3D.renderZone (tryb off — z `ZoneView.blit`, worker — z `renderZonePage`). */
     frame(view) {
       const img = R.image;
       if (!img || !core.gpuReady) return false;
@@ -102,6 +104,10 @@ export function createZoneRenderer(core) {
       R.frames++;
       R.lastMs = performance.now() - t0;
       return true;
+    },
+    /** Gotowy: obraz zbudowany, wypieki skończone, rozgrzewka sceny strefy zakończona. */
+    ready() {
+      return !!(R.image && R.image.bakes.done && R.warmDone);
     },
     stats() {
       const img = R.image;
@@ -126,6 +132,9 @@ export const ZoneView = {
   init(sector, fleets, opts = {}) {
     if (!sector || !fleets) throw new Error('ZoneView.init: brak sektora albo flot');
     const loading = opts.bake !== 'background';
+    // A/B narzędzi: `?strefaObraz=0` — bez obrazu strefy (bez rozgrzewki i wypieku; ziarno nie idzie do bloku — worker też
+    // nic nie buduje); gra pokazuje wtedy nakładkę 2D jak bez modułu
+    if (/[?&]strefaObraz=0\b/.test(String(RenderWorld.pageSearch || ''))) { this.disabled = true; return; }
     this.sector = sector;
     this.fleets = fleets;
     ZONE_PAGE.seed = sector.seed >>> 0;
@@ -152,12 +161,15 @@ export const ZoneView = {
     return createZoneViewState(nf, ns, ZONE_PAGE.transition);
   },
 
-  /** Klatka strefy (gra woła w trybie strefy zamiast render() świata). Zwraca true, gdy obraz narysowano na stronie. */
+  /**
+   * Klatka strefy (gra woła w trybie strefy zamiast render() świata; w podglądzie mapy z układu — obok niego): zapis
+   * widoku. Rysunek: tryb off — w `blit` (render Core3D i kopia na kanwę 2D w JEDNYM kroku, więc kolejność
+   * frame → render() świata → blit nie gubi obrazu strefy), worker — z bloku `zone`.
+   */
   frame(view) {
     ZONE_PAGE.view = view;
     if (view && view.transition && view.transition !== ZONE_PAGE.transition) copyZoneTransition(ZONE_PAGE.transition, view.transition);
-    if (this.proxy || !this.zr) return false;
-    return this.zr.frame(view);
+    this._pendingView = view || null;
   },
 
   /** Stan przejścia gry (zoneTransitions.js) — co klatkę, w każdym trybie. */
@@ -167,10 +179,32 @@ export const ZoneView = {
   /** Tryb off: obraz Core3D na kanwę 2D (w tym samym zadaniu JS co frame — po `await` kanwa WebGPU bywa pusta). */
   blit(ctx, w, h) {
     const src = Core3D.canvas;
-    if (!ctx || !src || this.proxy) return false;
+    if (!ctx || !src || this.proxy || !this.zr) return false;
+    const view = this._pendingView || ZONE_PAGE.view;
+    if (!view || !this.zr.frame(view)) return false;
     ctx.clearRect(0, 0, w, h);
     ctx.drawImage(src, 0, 0, w, h);
     return true;
+  },
+
+  /** Obraz strefy gotowy (wypieki i rozgrzewka) — faza `hold` przejścia czeka na to, gdy strefa włącza się wcześnie. */
+  get ready() {
+    if (this.disabled) return true;
+    if (this.proxy) return typeof ZONE_PAGE.readyProbe === 'function' ? !!ZONE_PAGE.readyProbe() : false;
+    return !!(this.zr && this.zr.ready());
+  },
+  /** Obietnica gotowości (`timeoutMs` — limit awaryjny; false = minął). */
+  whenReady(timeoutMs = 30000) {
+    return new Promise((resolve) => {
+      let waited = 0;
+      const check = () => {
+        if (this.ready) return resolve(true);
+        if (waited >= timeoutMs) return resolve(false);
+        waited += 50;
+        setTimeout(check, 50);
+      };
+      check();
+    });
   },
 
   /** Wypieki gotowe (tryb off; worker — `stats()` z narzędzi workera). */
@@ -214,6 +248,7 @@ export function createZoneWorkerView(core) {
       return m;
     },
     render() { return W.zr.frame(W.mirror.view); },
+    ready() { return W.zr.ready(); },
     stats() { return { ...(W.zr.stats() || {}), active: W.mirror.active, seed: W.mirror.seed, error: W.error ? String(W.error.message || W.error) : null }; }
   };
   return W;
