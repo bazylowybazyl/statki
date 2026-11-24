@@ -176,3 +176,53 @@ test('rekord przejścia: pola płaskie dla obrazu (kierunek, barwa, przeładowan
   assert.deepEqual([tr.tintR, tr.tintG, tr.tintB, tr.reload], [1, 1, 1, 0]);
   assert.equal(typeof tr.cover, 'number');
 });
+
+test('przegląd 1A (1): warunki wylotu sprawdzane od nowa — w czekaniu na pokład i w fazie out; odmowa przerywa przejście', () => {
+  let blockers = { ...OK };
+  const m = make('sol', {});
+  // podmiana warunków w biegu (hak czyta zmienną)
+  const zm = createZoneMode({ sector, pageSystemId: 'sol', hooks: { departBlockers: () => blockers, craftAboard: () => aboard, message: (t) => msgs.push(t) }, fx: createTransitionFx() });
+  const msgs = [];
+  let aboard = false;
+  zm.setState(createZoneState(sector));
+  assert.equal(zm.requestDepart(0, { x: 5.75e6, y: -5.75e6 }), null);
+  assert.ok(zm.pendingDepart, 'czeka na pokład');
+  blockers = { ...OK, massLocked: true };
+  zm.frame(1 / 60, 1 / 60, null);
+  assert.equal(zm.pendingDepart, null);
+  assert.ok(msgs.some((t) => /PRZERWANY — .*BLOKADA MASY/.test(t)));
+  // w fazie out: start, potem zmiana warunków → abort, tryb układu
+  blockers = { ...OK };
+  aboard = true;
+  zm.requestDepart(0, { x: 5.75e6, y: -5.75e6 });
+  assert.equal(zm.transitions.phase, 'out');
+  blockers = { ...OK, stableFlight: false };
+  zm.frame(1 / 60, 1 / 60, null);
+  assert.equal(zm.transitions.active, false);
+  assert.equal(zm.mode, 'system');
+  assert.ok(m);
+});
+
+test('przegląd 1A (2): wyjątek haka w hold — przejście przerwane, tryb sprzed przejścia, zakrycie zdjęte', () => {
+  const log = [];
+  const zm = createZoneMode({
+    sector, pageSystemId: 'sol', fx: createTransitionFx(),
+    hooks: {
+      departBlockers: () => OK, craftAboard: () => true,
+      freezeWorld: () => { throw new Error('atrapa: zamrożenie padło'); },
+      setZoneView: (on) => log.push(`view:${on}`), showGameUi: (on) => log.push(`ui:${on}`), message: (t) => log.push(t)
+    }
+  });
+  zm.setState(createZoneState(sector));
+  const err = console.error;
+  console.error = () => {};
+  try {
+    zm.requestDepart(0, { x: 5.75e6, y: -5.75e6 });
+    frames(zm, 0.5);
+  } finally { console.error = err; }
+  assert.equal(zm.transitions.active, false);
+  assert.equal(zm.transitions.cover, 0);
+  assert.equal(zm.mode, 'system');
+  assert.ok(log.includes('view:false') && log.includes('ui:true'));
+  assert.ok(log.some((t) => /PRZEJŚCIE PRZERWANE/.test(t)));
+});

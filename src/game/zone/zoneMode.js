@@ -223,6 +223,20 @@ export function createZoneMode(opts) {
       return !zm.map.open;
     },
 
+    /**
+     * Podgląd mapy z układu zamknięty OD RAZU, bez przejścia (fabuła blokuje wejście albo zamraża świat — inaczej
+     * podgląd zasłaniałby scenę, a M i klik nie działają). Zwraca true, gdy był otwarty.
+     */
+    closeMapNow() {
+      const tr = zm.transitions.current;
+      if (tr && (tr.kind === 'mapOpen' || tr.kind === 'mapClose')) zm.transitions.abort();
+      if (zm.mode !== 'system' || !zm.map.open) return false;
+      zm.map.open = false;
+      zm.cam.free = false;
+      call('setZoneView', false);
+      return true;
+    },
+
     /** Wybór układu na mapie (LPM) — indeks albo −1. */
     select(index) {
       zm.map.selected = Number.isInteger(index) ? index : -1;
@@ -270,7 +284,17 @@ export function createZoneMode(opts) {
       const st = zm.state;
       if (!st) return;
       zm.transitions.step(realDt);
-      if (zm.pendingDepart && zm.transitions.active === false && call('craftAboard')) startDepart();
+      // wylot: warunki od nowa w każdej klatce czekania i faz `charge` / `out` — odmowa przerywa przejście
+      if (zm.pendingDepart && !zm.transitions.active) {
+        const why = departRecheck();
+        if (why) { zm.pendingDepart = null; call('message', `SKOK W STREFĘ PRZERWANY — ${why}`, 2.4, 'warn'); }
+        else if (call('craftAboard')) startDepart();
+      }
+      const trd = zm.transitions.current;
+      if (trd && trd.kind === 'depart' && (trd.phase === 'charge' || trd.phase === 'out')) {
+        const why = departRecheck();
+        if (why) { call('message', `SKOK W STREFĘ PRZERWANY — ${why}`, 2.4, 'warn'); zm.transitions.abort(); }
+      }
       const inZone = zm.mode === 'zone';
       if (inZone) {
         const lock = zm.locked;
@@ -326,9 +350,18 @@ export function createZoneMode(opts) {
     return Math.min(zm.viewW / (B.x1 - B.x0 + 10), zm.viewH / (B.y1 - B.y0 + 8));
   }
 
+  /** Powód odmowy wylotu teraz (warunki z haka `departBlockers`) albo null. */
+  function departRecheck() {
+    const f = call('departBlockers') || {};
+    return departBlockReason({ ...f, transition: false });
+  }
+
   function startDepart() {
     const p = zm.pendingDepart;
     if (!p) return;
+    // warunki mogły się zmienić od Enter (warp, blokada masy, śmierć) — wylot z kolejki sprawdza je od nowa
+    const reason = departRecheck();
+    if (reason) { zm.pendingDepart = null; call('message', reason, 2.2, 'warn'); return; }
     const c = JUMP_CORNERS[p.corner];
     const inv = Math.SQRT1_2;
     zm.transitions.start('depart', {
@@ -337,78 +370,108 @@ export function createZoneMode(opts) {
     });
   }
 
-  // Słuchacz faz: tu gra robi pracę przejść (`hold`), zgłasza HUD i obraz.
-  zm.transitions.onPhase((kind, phase, tr) => {
+  /**
+   * Błąd w pracy `hold` (hak gry rzucił): przejście przerwane, tryb i mapa jak przed przejściem, obraz i HUD według
+   * trybu, komunikat — bez tego zakrycie zostawało na 1 do F5.
+   */
+  function holdFailed(kind, err, prev) {
+    if (typeof console !== 'undefined') console.error(`[strefa] przejście ${kind}: błąd w fazie hold —`, err);
+    zm.mode = prev.mode;
+    zm.map.open = prev.map;
+    zm.cam.free = prev.free;
+    zm.pendingDepart = null;
+    const safe = (name, ...a) => { try { call(name, ...a); } catch (e2) { if (typeof console !== 'undefined') console.error(`[strefa] ${name}:`, e2); } };
+    safe('setZoneView', zm.showsZone);
+    safe('showGameUi', !zm.showsZone);
+    safe('message', 'PRZEJŚCIE PRZERWANE — BŁĄD (dziennik konsoli)', 3, 'warn');
+    if (zm.transitions.current) zm.transitions.abort();
+  }
+
+  // Praca gry w `hold` (scena, zamrożenie, teleport, zapis, przeładowanie) — wołana w osłonie `holdFailed`.
+  function holdWork(kind, tr) {
     const st = zm.state;
     if (kind === 'depart') {
+      const p = zm.pendingDepart || { corner: tr.params.corner, wx: tr.params.wx, wy: tr.params.wy };
+      zm.pendingDepart = null;
+      call('freezeWorld', tr);
+      departIntoZone(st, zm.pageSystemId, p.wx, p.wy);
+      zm.mode = 'zone';
+      zm.map.open = false;
+      zm.cam.free = false;
+      zm.cam.init = false;
+      call('setZoneView', true);
+      zoneLog(st, `Wylot z układu ${zoneSystemName(st, zm.pageIndex)} — punkt ${JUMP_CORNERS[p.corner].key}`);
+      zm.transitions.release();
+    } else if (kind === 'arrive' && !tr.resumed) {
+      const index = sector.indexOf.get(tr.params.systemId);
+      const r = arriveInSystem(st, index);
+      tr.params.first = !!r?.first;
+      if (tr.params.reload) {
+        // Przeładowanie strony w układ celu (P2b): zapis z położeniem `system` i rogiem, rekord przejścia.
+        call('reloadInto', tr.params.systemId, tr.params.corner, tr);
+        return;
+      }
+      zm.entryCorner = tr.params.corner;
+      placeShipAtSystem(st, index, tr.params.corner);
+      call('unfreezeWorld', tr.params.corner, tr);
+      zm.mode = 'system';
+      zm.map.open = false;
+      call('setZoneView', false);
+      zm.transitions.release();
+    } else if (kind === 'arrive') {
+      // strona po przeładowaniu: przylot już rozliczony w zapisie; `in` po pierwszych klatkach (resumeTransition)
+      zm.entryCorner = tr.params.corner ?? null;
+    } else if (kind === 'mapOpen') {
+      zm.map.open = true;
+      zm.map.from = 'system';
+      zm.cam.free = true;
+      zm.cam.panX = 0;
+      zm.cam.panY = 0;
+      if (zm.pageIndex >= 0) placeShipAtSystem(st, zm.pageIndex, Number.isInteger(zm.entryCorner) ? zm.entryCorner : 0);
+      const s = sector.systems[zm.pageIndex];
+      if (s) { zm.cam.x = s.x; zm.cam.y = s.y; }
+      zm.cam.init = true;
+      zm.cam.zoom = ZONE_CAMERA.near;
+      zm.cam.zoomTarget = ZONE_CAMERA.flight;
+      call('setZoneView', true);
+      call('showGameUi', false);
+      zm.transitions.release();
+    } else if (kind === 'mapClose') {
+      zm.map.open = false;
+      zm.cam.free = false;
+      call('setZoneView', false);
+      call('showGameUi', true);
+      call('mapClosed');
+      zm.transitions.release();
+    } else if (typeof hooks.holdHook === 'function') {
+      // rodzaje bez pracy tutaj (bitwa — etap 2): hak gry, który sam zwalnia `hold`
+      hooks.holdHook(kind, tr, zm);
+    } else {
+      zm.transitions.release();
+    }
+  }
+
+  // Słuchacz faz: tu gra robi pracę przejść (`hold`), zgłasza HUD i obraz.
+  zm.transitions.onPhase((kind, phase, tr) => {
+    if (phase === 'hold') {
+      const prev = { mode: zm.mode, map: zm.map.open, free: zm.cam.free };
+      try { holdWork(kind, tr); } catch (err) { holdFailed(kind, err, prev); }
+      return;
+    }
+    if (kind === 'depart') {
       if (phase === 'charge') { call('onDepartCharge', tr); call('showGameUi', false); }
-      else if (phase === 'hold') {
-        const p = zm.pendingDepart || { corner: tr.params.corner, wx: tr.params.wx, wy: tr.params.wy };
-        zm.pendingDepart = null;
-        call('freezeWorld', tr);
-        departIntoZone(st, zm.pageSystemId, p.wx, p.wy);
-        zm.mode = 'zone';
-        zm.map.open = false;
-        zm.cam.free = false;
-        zm.cam.init = false;
-        call('setZoneView', true);
-        zoneLog(st, `Wylot z układu ${zoneSystemName(st, zm.pageIndex)} — punkt ${JUMP_CORNERS[p.corner].key}`);
-        zm.transitions.release();
-      } else if (phase === 'abort') {
+      else if (phase === 'abort') {
         zm.pendingDepart = null;
         call('showGameUi', true);
       }
     } else if (kind === 'arrive') {
       if (phase === 'charge') call('showGameUi', false);
-      else if (phase === 'hold' && !tr.resumed) {
-        const index = sector.indexOf.get(tr.params.systemId);
-        const r = arriveInSystem(st, index);
-        tr.params.first = !!r?.first;
-        if (tr.params.reload) {
-          // Przeładowanie strony w układ celu (P2b): zapis z położeniem `system` i rogiem, rekord przejścia.
-          call('reloadInto', tr.params.systemId, tr.params.corner, tr);
-          return;
-        }
-        zm.entryCorner = tr.params.corner;
-        placeShipAtSystem(st, index, tr.params.corner);
-        call('unfreezeWorld', tr.params.corner, tr);
-        zm.mode = 'system';
-        zm.map.open = false;
-        call('setZoneView', false);
-        zm.transitions.release();
-      } else if (phase === 'hold' && tr.resumed) {
-        // strona po przeładowaniu: przylot już rozliczony w zapisie; `in` po pierwszych klatkach (resumeTransition)
-        zm.entryCorner = tr.params.corner ?? null;
-      } else if (phase === 'settle') {
+      else if (phase === 'settle') {
         call('showGameUi', true);
         if (tr.params.first || tr.resumed) call('arrived', tr.params);
       }
-    } else if (kind === 'mapOpen') {
-      if (phase === 'hold') {
-        zm.map.open = true;
-        zm.map.from = 'system';
-        zm.cam.free = true;
-        zm.cam.panX = 0;
-        zm.cam.panY = 0;
-        if (zm.pageIndex >= 0) placeShipAtSystem(st, zm.pageIndex, Number.isInteger(zm.entryCorner) ? zm.entryCorner : 0);
-        const s = sector.systems[zm.pageIndex];
-        if (s) { zm.cam.x = s.x; zm.cam.y = s.y; }
-        zm.cam.init = true;
-        zm.cam.zoom = ZONE_CAMERA.near;
-        zm.cam.zoomTarget = ZONE_CAMERA.flight;
-        call('setZoneView', true);
-        call('showGameUi', false);
-        zm.transitions.release();
-      }
-    } else if (kind === 'mapClose') {
-      if (phase === 'hold') {
-        zm.map.open = false;
-        zm.cam.free = false;
-        call('setZoneView', false);
-        call('showGameUi', true);
-        call('mapClosed');
-        zm.transitions.release();
-      }
+    } else if (typeof hooks.phaseHook === 'function') {
+      hooks.phaseHook(kind, phase, tr, zm);
     }
   });
 
