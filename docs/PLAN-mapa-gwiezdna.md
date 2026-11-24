@@ -422,6 +422,11 @@ Akcja „skok w strefę”: `charge` 2,5 s i `out` 1,5 s jak P1; `hold` — wyni
 
 - Lot, paliwo, czujniki, skan i mgła eksploracji 1:1 z modułu (`stepShip`, `SECTOR_FLIGHT`, `updateExploration`).
   Sterowanie przez akcje (`INPUT_ACTIONS`): ciąg, obrót, nurt, skok, skan, mapa, atak, autopilot do punktu skoku.
+- KLAWISZE (układy w `INPUT_ACTIONS`, podpowiedzi przy kursorze): `M` w układzie — cykl gra → CIC → mapa gwiezdna → gra
+  (pierwsze naciśnięcie jak dziś otwiera CIC; `Tab` — CIC bez zmian, z mapy gwiezdnej wraca do CIC); `M` w strefie —
+  mapa gwiezdna. `Enter` — skok (układ → strefa w punkcie skoku, strefa → układ). W strefie: `X` skan, `F` atak na
+  bandę, `T` autopilot do celu trasy, `R` „wyznacz kurs”, LPM — wybór układu, PPM — autopilot do najbliższego punktu
+  skoku.
 - HUD (kursor jako centrum informacji, bez ramek): paliwo i okrąg zasięgu, prędkość i poziom napędu, warunki (mgławica
   %, burza), cel trasy (czas, paliwo), alarm pościgu, podpis najbliższego układu i punktów skoku. Etykiety i znaczniki
   rysuje nakładka 2D strony; tło, mgławice, gwiazdy układów, szlaki, floty i ogony — Core3D.
@@ -488,13 +493,17 @@ zone: {
 Stan przejścia trzyma gra (`src/game/zone/zoneTransitions.js`, czysty automat):
 
 ```
-transition = { kind, phase, u, t, seed, params }
+transition = { kind, phase, u, t, seed, cover, dirX, dirY, tintR, tintG, tintB, reload, p6, p7, targetName, … }
 kind:   'depart' | 'arrive' | 'intercept' | 'disengage' | 'mapOpen' | 'mapClose'
 phase:  'charge' → 'out' → 'hold' → 'in' → 'settle'       // u = 0…1 w fazie, t = sekundy od startu
-params: dirX, dirY (kierunek lotu na ekranie), tint (barwa gwiazdy celu albo bandy), reload, targetName, …
+pola:   płaskie; dirX, dirY (kierunek lotu na ekranie), tintR / G / B (barwa gwiazdy celu albo bandy, 0…1),
+        reload (0 / 1), p6, p7 (liczby efektu); napisy (targetName…) zostają po stronie gry — do renderu idą liczby
 ```
 
-- Efekt = wpis rejestru: `ZoneTransitionFx.register(kind, { durations: { charge, out, in, settle }, minHold })`.
+- ZAKRYCIE liczy GRA: wpis rejestru niesie czystą funkcję `cover(phase, u)` → 0…1, automat wpisuje wynik do
+  `transition.cover`, a obraz efektu (także w workerze) rysuje zgodnie z tą liczbą — `cover = 1` znaczy kadr zakryty
+  w całości. Tak gra wie, kiedy wolno przełączyć scenę, bez odpowiedzi z renderu.
+- Efekt = wpis rejestru: `ZoneTransitionFx.register(kind, { durations: { charge, out, in, settle }, minHold, cover })`.
   Obraz efektu czyta stan przejścia (strona: `ZoneMode.transition`; render: `RenderWorld.zoneTransition` z bloku
   migawki) i oddaje ZAKRYCIE `cover` 0…1.
 - Gra przełącza scenę, zamraża, teleportuje, zapisuje i przeładowuje TYLKO w `hold`, przy `cover = 1`. `hold` trwa do
@@ -521,9 +530,25 @@ params: dirX, dirY (kierunek lotu na ekranie), tint (barwa gwiazdy celu albo ban
   - `ZoneView.setActive(on)` — scena strefy zamiast passów układu (oba tryby renderu);
   - `ZoneView.createViewState()` → obiekt STAŁY z tablicami typowanymi, który 1A wypełnia co klatkę bez alokacji, i
     `ZoneView.frame(view)`;
-  - pola `view`: `time`, `camX`, `camY`, `zoom` (px CSS na ly), `ship { x, y, heading, speed, drive, burn }`, floty
+  - pola `view`: `time`, `camX`, `camY`, `zoom` (px CSS na ly), `viewW`, `viewH` (px CSS), `ship { x, y, heading, speed, drive, burn, visible }` (`visible` 0 w podglądzie z układu), floty
     (na flotę: x, y, kurs, prędkość, tryb, widoczna, pościg, `losses`), `explore` (poziom na układ), `nebula`, `storm`
-    (warunki przy statku), `routeTarget` (indeks układu albo −1), `transition`.
+    (warunki przy statku), `routeTarget` i `selected` (indeks układu albo −1). Floty jako tablice `Float32Array` na
+    flotę w kolejności `fleets.fleets`: `fleetX`, `fleetY` (z ekstrapolacją reszty kroku 10 Hz — liczy 1A),
+    `fleetHeading`, `fleetSpeed`, `fleetMode`, `fleetVisible`, `fleetChase`, `fleetLosses`;
+  - `ZoneView.setTransition(rec)` — co klatkę w KAŻDYM trybie (także `system`); `rec` jak w § „Haki przejść” (napisy
+    `kind` i `phase`; liczby `u`, `t`, `seed`, `cover`, dirX, dirY, tintR, tintG, tintB, reload, p6, p7 — pola płaskie), `null` = brak
+    przejścia. Zamianę napisów na indeksy robi ZoneView (tabele `ZONE_TRANSITION_KINDS` / `ZONE_TRANSITION_PHASES`
+    eksportowane — test zgodności z automatem po scaleniu). Render czyta `RenderWorld.zoneTransition`;
+  - tryb `off`: `frame(view)` rysuje `Core3D.renderZone`, kopię kanwy na kanwę 2D robi strona — `ZoneView.blit(ctx,
+    W, H)`; tryb worker: `frame(view)` zapisuje widok do `ZONE_PAGE` (`src/render/zoneFrame.js`), rysuje worker z
+    bloku `zone` (blok rejestruje sam `SnapshotPacker`; worker buduje sektor i floty z ziarna z bloku);
+  - strona w trybie `zone` wysyła LEKKĄ stronę: `renderSnapshot.packZonePage(f)` zamiast begin / finish, potem
+    `rwHost.postFrame()` i `rwHost.commitOverlay(k)` — `packZonePage` zwraca numer strony `k`, nakładka 2D tej klatki
+    idzie w parze z obrazem; packer po powrocie do pełnych stron wysyła węzły i brud skóry ponownie. PODGLĄD mapy z
+    układu: strona PEŁNA (świat liczony dalej, jak przy CIC) z flagą `HEAD_FLAG.ZONE` — worker rysuje strefę zamiast
+    świata;
+  - wypieki strefy: w tle po starcie (po rozgrzewce `after` i po wypieku planet generatora), mały krok na klatkę,
+    kompilacja async; strefa włączona przed końcem — reszta od razu pod zakryciem przejścia.
 - Do scalenia 1B etap 1A rysuje strefę nakładką 2D (punkty, linie, podpisy) — tryb działa bez obrazu GPU.
 - 1B nie dotyka `index.html`; 1A nie dotyka `src/render/**`, `render.worker.js` ani `core3d.js`. Potrzeba po drugiej
   stronie granicy → wiadomość do sesji prowadzącej.
