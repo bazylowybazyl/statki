@@ -10,8 +10,11 @@
  *
  * Układ Słoneczny (`sol`) to ręcznie zrobiony rdzeń: geometria z `systemMap.js` (orbity rozgrywkowe, księżyce,
  * gigantyczne słońce), a jego treść — fabuła, ekonomia ruchu v2 (rynki `src/data/markets.js`), ringi „Halo”,
- * hala K-7, przelot NEA — jest przypięta do jego lokalnych id. Układy proceduralne (sesje „Mapa gwiezdna”
- * — `src/game/sector/`, „Generator planet” — `src/3d/planetGen/`) dołączą tu przez opis układu z tymi samymi polami.
+ * hala K-7, przelot NEA — jest przypięta do jego lokalnych id. UKŁADY PROCEDURALNE (2026-11-24) to wpisy z sektora
+ * mapy gwiezdnej (`src/game/sector/`: `generateSector({ seed: SECTOR_SEED })` → `sectorRegistryEntries`) — te same
+ * pola, planety `p<n>` z rodzajem i ziarnem generatora planet (`src/3d/planetGen/`), `home: null`, `handmade: false`.
+ * Sektor buduje się LENIWIE (pierwsze pytanie o układ spoza ręcznych, ~15 ms): worker ruchu i testy, które czytają
+ * tylko `SOL_SYSTEM`, go nie liczą.
  *
  * Pola układu:
  *  - `id`, `name` (UI), `label` (krótki podpis gwiazdy na radarze i w CIC);
@@ -19,11 +22,16 @@
  *  - `planets`, `moons` — tabele w formacie `systemMap.js` (`buildSystemMap(…, { planets })`);
  *  - `home` — dom gracza w tym układzie: `planetId` (port wezwań, POWRÓT, holownik), `stationId` (start gry swobodnej
  *    przy tej stacji), `berthIds` (stanowiska domowe gracza w ruchu v2) — null, gdy układ nie ma domu;
- *  - `handmade` — treść ręczna (fabuła, ekonomia z tabel, ringi) istnieje tylko dla tego układu.
+ *  - `handmade` — treść ręczna (fabuła, ekonomia z tabel, ringi) istnieje tylko dla tego układu;
+ *  - tylko układy z sektora: planety z `type` i `seed` (generator planet), `belts` (`{ id, kind: 'asteroid' | 'ice',
+ *    innerAU, outerAU }`), `companion` (gwiazda towarzysząca), `sector` (położenie, strefa, frakcja…).
  *
- * Bez importów poza `systemMap.js` — moduł czysty (strona, worker ruchu, testy node).
+ * Moduł czysty (strona, worker ruchu, testy node): importuje tylko `systemMap.js` i czyste moduły sektora (bez cyklu —
+ * sektor nie importuje rejestru).
  */
 import { SYSTEM_MAP_CONSTANTS, SYSTEM_MAP_PLANETS, SYSTEM_MAP_MOONS } from './systemMap.js';
+import { generateSector } from '../game/sector/sectorGen.js';
+import { sectorRegistryEntries } from '../game/sector/sectorRegistry.js';
 
 export const DEFAULT_STAR_SYSTEM_ID = 'sol';
 
@@ -48,12 +56,42 @@ export const SOL_SYSTEM = Object.freeze({
   handmade: true
 });
 
+/** Układy z treścią ręczną (dziś tylko Słońce) — wchodzą do rejestru sektora w swoje miejsca. */
 export const STAR_SYSTEMS = Object.freeze({ [SOL_SYSTEM.id]: SOL_SYSTEM });
 
-/** Układ po id albo null. */
+/**
+ * ZIARNO SEKTORA (decyzja 2026-11-24): stałe ziarno kampanii — każdy gracz ma ten sam sektor, a `systemId` z zapisu
+ * gracza (np. 'hf-0042') zawsze wskazuje ten sam układ. Zapis gracza nie niesie ziarna sektora; gdy strefa
+ * międzygwiezdna wejdzie do gry, zapis dostanie `sectorSeed` / `sectorVersion` (docs/PLAN-mapa-gwiezdna.md,
+ * „Wpięcie w grę” p. 5), a to ziarno zostanie domyślnym. Zmiana generatora sektora, która przenumerowuje układy
+ * (`SECTOR_VERSION` + 1), może zmienić treść układu pod tym samym id — id dalej się wczytuje.
+ */
+export const SECTOR_SEED = 1;
+
+let _sector = null;
+let _sectorSystems = null;
+
+/** Sektor mapy gwiezdnej (`generateSector({ seed: SECTOR_SEED })`) — liczony raz, leniwie. */
+export function starSector() {
+  if (!_sector) _sector = generateSector({ seed: SECTOR_SEED });
+  return _sector;
+}
+
+/** Cały rejestr: układy sektora (proceduralne) z ręcznymi w swoich miejscach — { id: wpis }, zamrożony. */
+export function allStarSystems() {
+  if (!_sectorSystems) _sectorSystems = sectorRegistryEntries(starSector(), { handmade: STAR_SYSTEMS });
+  return _sectorSystems;
+}
+
+const own = (table, key) => Object.prototype.hasOwnProperty.call(table, key);
+
+/** Układ po id (ręczny albo z sektora) albo null. */
 export function getStarSystem(id) {
   const key = String(id || '').trim().toLowerCase();
-  return Object.prototype.hasOwnProperty.call(STAR_SYSTEMS, key) ? STAR_SYSTEMS[key] : null;
+  if (!key) return null;
+  if (own(STAR_SYSTEMS, key)) return STAR_SYSTEMS[key];
+  const all = allStarSystems();
+  return own(all, key) ? all[key] : null;
 }
 
 /**
@@ -61,12 +99,15 @@ export function getStarSystem(id) {
  * potem domyślny. Nieznany id → domyślny, z polem `rejected` (do dziennika). Wynik: { id, source, rejected }.
  * `source`: 'url' | 'save' | 'default'.
  */
-export function resolveStarSystemId(search, savedSystemId, systems = STAR_SYSTEMS) {
+export function resolveStarSystemId(search, savedSystemId, systems = null) {
   let param = null;
   try { param = new URLSearchParams(String(search || '')).get('uklad'); } catch { param = null; }
+  // Domyślnie cały rejestr (ręczne + sektor, `getStarSystem`); `systems` — własna tabela (testy).
   const known = (id) => {
     const key = String(id || '').trim().toLowerCase();
-    return key && Object.prototype.hasOwnProperty.call(systems, key) ? key : null;
+    if (!key) return null;
+    if (systems) return own(systems, key) ? key : null;
+    return getStarSystem(key) ? key : null;
   };
   let rejected = null;
   if (param !== null && param !== '') {
