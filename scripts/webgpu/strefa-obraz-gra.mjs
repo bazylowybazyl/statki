@@ -25,7 +25,7 @@ import { readPng } from './png.mjs';
 
 const args = parseArgs();
 const [W, H] = String(args.rozmiar || '1600x900').split('x').map(Number);
-const tryby = String(args.tryby || 'off,worker').split(',').filter(Boolean);
+const tryby = String(args.tryby || 'off,worker').split(',').filter((t) => t && t !== '0');
 const tag = String(args.tag || 'strefa');
 const out = resolve(repo, args.out || '.tmp/strefa-obraz', tag);
 const only = args.tylko ? new Set(String(args.tylko).split(',')) : null;
@@ -118,6 +118,7 @@ async function openPage(port, size = [W, H]) {
   const logs = await attachLogs(chrome);
   const { cdp } = chrome;
   const workerLogs = [];
+  const workerLogT = [];   // { t: Date.now() przy odbiorze, l: wpis } — czasy wpisów workera (pomiar startu)
   const sessions = [];
   let msgId = 900000;
   const pendingS = new Map();
@@ -128,7 +129,9 @@ async function openPage(port, size = [W, H]) {
       for (const method of ['Runtime.enable', 'Runtime.runIfWaitingForDebugger']) cdp.ws.send(JSON.stringify({ id: ++msgId, method, sessionId }));
     }
     if (msg.sessionId && msg.method === 'Runtime.consoleAPICalled') {
-      workerLogs.push(`[${msg.params.type}] ${msg.params.args.map((a) => a.value ?? a.description ?? '').join(' ')}`.slice(0, 6000));
+      const line = `[${msg.params.type}] ${msg.params.args.map((a) => a.value ?? a.description ?? '').join(' ')}`.slice(0, 6000);
+      workerLogs.push(line);
+      workerLogT.push({ t: Date.now(), l: line });
     }
     if (msg.sessionId && msg.method === 'Runtime.exceptionThrown') {
       workerLogs.push(`[exception] ${msg.params.exceptionDetails?.exception?.description || msg.params.exceptionDetails?.text}`.slice(0, 4000));
@@ -149,7 +152,7 @@ async function openPage(port, size = [W, H]) {
   await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: `(() => { try {
     localStorage.setItem('sc_story_campaign', '0'); localStorage.setItem('sc_story_tutorial', '0');
   } catch {} })();\nwindow.__HARNESS_SEED__ = ${0x5eed4243};\n${INJECT}` });
-  return { server, base, chrome, cdp, logs, workerLogs, sessions, sendS };
+  return { server, base, chrome, cdp, logs, workerLogs, workerLogT, sessions, sendS };
 }
 
 const READY = '!!(window.Core3D && window.Core3D.isInitialized && window.ship && window.__harness && window.DevScene)';
@@ -469,50 +472,86 @@ function gpuPid() {
     ok(gpu ? gpu.pid : null);
   }));
 }
+// POMIAR A/B (SPEC § „Pomiar kosztu”, wypiek naraz na ekranie ładowania): na układ i powtórzenie dwa przebiegi —
+// „bez” (`?strefaObraz=0` — bez obrazu strefy) i „z” (domyślny: obraz strefy z rozgrzewką i wypiekiem pod kurtyną
+// ładowania) — tryb worker, każdy w świeżej przeglądarce: czas od kliknięcia „Start” do pierwszej klatki gry (kurtyna
+// zeszła), gotowość obrazu strefy przy starcie (RET_FLAG.ZONE_READY), wypiek planet generatora (wpis workera i jego
+// chwila względem startu), w pierwszym powtórzeniu pamięć procesu GPU i sterty po starcie; w „z” — także po
+// włączeniu strefy sterownikiem dev. Mediana startu z `--start` powtórzeń (domyślnie 3).
 async function runPomiar(idx) {
-  const res = [];
-  const systems = String(args.uklady || 'sol,tau-ceti,hf-0081').split(',').filter(Boolean);
-  for (const [i, sys] of systems.entries()) {
-    const r = { uklad: sys };
-    const page = await openPage(Number(args.port || 5491) + idx + i);
-    const ev = (e, t = 600000) => evaluate(page.cdp, e, t);
-    try {
-      await strazMeczu(true);
-      const t0 = Date.now();
-      await page.cdp.send('Page.navigate', { url: `${page.base}/index.html?dev=1&renderWorker=1&uklad=${encodeURIComponent(sys)}${QUERY}` });
-      if (!await waitFor(page.cdp, READY, 240000, 400)) throw new Error('gra nie wstała');
-      await waitFor(page.cdp, MENU, 240000, 500);
-      r.menuMs = Date.now() - t0;
-      const t1 = Date.now();
-      await newGame(page.cdp, ev);
-      r.startGryMs = Date.now() - t1;
-      await ev('window.__harness.frames(60)');
-      await sleep(3000);
-      const pid = await gpuPid();
-      r.gpuPid = pid;
-      r.przed = { gpuMB: pid ? await gpuDedicatedMB(pid) : null, sterty: await heaps(page) };
-      await ev('window.__harness.hold(true)');
-      await ev(`import('/src/3d/sector/zoneViewDev.js').then((m) => m.default.start())`);
-      for (let k = 0; k < 40; k++) { await ev('window.__strefa.runFrames(1, 60)'); await sleep(150); }
-      await sleep(3000);
-      r.strefa = { gpuMB: pid ? await gpuDedicatedMB(pid) : null, sterty: await heaps(page) };
-      await ev('(() => { window.__strefa.stop(); return true; })()');
-      await ev('window.__harness.hold(false)');
-      await ev('window.__harness.frames(60)');
-      await sleep(2000);
-      r.powrot = { gpuMB: pid ? await gpuDedicatedMB(pid) : null, sterty: await heaps(page) };
-      r.bledy = page.logs.errors().filter((l) => !IGNORE.test(l)).slice(0, 10);
-      r.bledyWorkera = page.workerLogs.filter((l) => /^\[(error|exception)\]/.test(l) && !IGNORE.test(l)).slice(0, 10);
-      r.syncWorker = page.workerLogs.filter((l) => l.includes('pipeline sync')).length;
-      console.log('pomiar', sys, JSON.stringify({ start: r.startGryMs, przed: r.przed.gpuMB, strefa: r.strefa.gpuMB }));
-    } catch (e) {
-      r.blad = String(e?.stack || e);
-      console.log('pomiar', sys, 'BŁĄD', r.blad);
-    } finally {
-      await page.chrome.close();
-      await page.server.close();
+  const res = { przebiegi: [], mediany: {} };
+  const systems = String(args.uklady || 'sol,tau-ceti').split(',').filter(Boolean);
+  const reps = Math.max(1, Number(args.start || 3));
+  const RUN = "document.getElementById('loading')?.classList.contains('hidden') && (window.__frameId || 0) > 0";
+  let port = Number(args.port || 5491) + idx;
+  for (const sys of systems) {
+    for (let k = 0; k < reps; k++) {
+      for (const wariant of (k % 2 ? ['z', 'bez'] : ['bez', 'z'])) {
+        const r = { uklad: sys, wariant, powtorzenie: k };
+        const page = await openPage(port++);
+        const ev = (e, t = 600000) => evaluate(page.cdp, e, t);
+        try {
+          await strazMeczu(true);
+          const t0 = Date.now();
+          await page.cdp.send('Page.navigate', { url: `${page.base}/index.html?dev=1&renderWorker=1&uklad=${encodeURIComponent(sys)}${wariant === 'bez' ? '&strefaObraz=0' : ''}${QUERY}` });
+          if (!await waitFor(page.cdp, READY, 240000, 400)) throw new Error('gra nie wstała');
+          await waitFor(page.cdp, MENU, 240000, 500);
+          await sleep(1500);
+          r.menuMs = Date.now() - t0;
+          await ev(`(() => { document.getElementById('btn-new-game')?.click(); return true; })()`);
+          await sleep(700);
+          const tClick = Date.now();
+          await ev(`(() => { document.querySelector('[data-story-campaign="0"]')?.click(); document.getElementById('btn-mode-single')?.click(); return true; })()`);
+          if (!await waitFor(page.cdp, RUN, 300000, 40)) throw new Error('gra nie ruszyła');
+          r.startMs = Date.now() - tClick;
+          r.strefaGotowaPrzyStarcie = await ev('!!(window.RenderWorkerHost && window.RenderWorkerHost.zoneReady && window.RenderWorkerHost.zoneReady())');
+          await sleep(2500);
+          r.strefaGotowaPo25s = await ev('!!(window.RenderWorkerHost && window.RenderWorkerHost.zoneReady && window.RenderWorkerHost.zoneReady())');
+          const pl = page.workerLogT.find((x) => x.l.includes('[planety generatora]'));
+          if (pl) {
+            const m = /razem (\d+) ms/.exec(pl.l);
+            r.planety = { razemMs: m ? Number(m[1]) : null, poKliknieciuMs: pl.t - tClick, przedStartem: pl.t - tClick <= r.startMs };
+          }
+          r.przygotowanie = page.workerLogT.filter((x) => /przygotowanie|flush/.test(x.l) && x.t >= tClick).map((x) => `${x.t - tClick} ms: ${x.l.slice(0, 160)}`).slice(0, 6);
+          if (k === 0) {
+            await ev('window.__harness.frames(60)');
+            await sleep(3000);
+            const pid = await gpuPid();
+            r.pamiec = { gpuMB: pid ? await gpuDedicatedMB(pid) : null, sterty: await heaps(page) };
+            if (wariant === 'z') {
+              await ev('window.__harness.hold(true)');
+              await ev(`import('/src/3d/sector/zoneViewDev.js').then((m) => m.default.start())`);
+              for (let q = 0; q < 30; q++) { await ev('window.__strefa.runFrames(1, 60)'); await sleep(100); }
+              await sleep(2000);
+              r.pamiecStrefa = { gpuMB: pid ? await gpuDedicatedMB(pid) : null, sterty: await heaps(page) };
+              const f = join(out, `pomiar-${sys}-strefa.png`);
+              await shotPng(page.cdp, f);
+              r.zrzut = f;
+              await ev('(() => { window.__strefa.stop(); return true; })()');
+              await ev('window.__harness.hold(false)');
+            }
+          }
+          r.bledy = page.logs.errors().filter((l) => !IGNORE.test(l)).slice(0, 10);
+          r.bledyWorkera = page.workerLogs.filter((l) => /^\[(error|exception)\]/.test(l) && !IGNORE.test(l)).slice(0, 10);
+          r.syncWorker = page.workerLogs.filter((l) => l.includes('pipeline sync')).map((l) => l.replace(/^.*pipeline sync #\d+ k=\d+: /, '')).slice(0, 10);
+          console.log('pomiar', sys, wariant, k, JSON.stringify({ start: r.startMs, gotowa: r.strefaGotowaPrzyStarcie, planety: r.planety, gpuMB: r.pamiec?.gpuMB, strefaMB: r.pamiecStrefa?.gpuMB, sync: r.syncWorker.length }));
+        } catch (e) {
+          r.blad = String(e?.stack || e);
+          console.log('pomiar', sys, wariant, 'BŁĄD', r.blad);
+          if (e && e.mecz) { res.przebiegi.push(r); return res; }
+        } finally {
+          await page.chrome.close();
+          await page.server.close();
+        }
+        res.przebiegi.push(r);
+      }
     }
-    res.push(r);
+    const med = (w) => {
+      const v = res.przebiegi.filter((x) => x.uklad === sys && x.wariant === w && Number.isFinite(x.startMs)).map((x) => x.startMs).sort((a, b) => a - b);
+      return v.length ? v[v.length >> 1] : null;
+    };
+    res.mediany[sys] = { bez: med('bez'), z: med('z'), narzutMs: med('z') != null && med('bez') != null ? med('z') - med('bez') : null };
+    console.log('mediana startu', sys, JSON.stringify(res.mediany[sys]));
   }
   return res;
 }
