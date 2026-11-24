@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { generateSector } from '../src/game/sector/sectorGen.js';
 import { jumpPointPosition } from '../src/game/sector/sectorZone.js';
 import { createZoneState, setZoneAutopilotSystem } from '../src/game/zone/zoneState.js';
-import { createZoneMode } from '../src/game/zone/zoneMode.js';
+import { createZoneMode, ZONE_VIEW_WAIT_S } from '../src/game/zone/zoneMode.js';
 import { createTransitionFx } from '../src/game/zone/zoneTransitions.js';
 
 const sector = generateSector({ seed: 1 });
@@ -26,7 +26,8 @@ function make(pageSystemId = 'sol', extra = {}) {
     showGameUi: (on) => log.push(`ui:${on}`),
     message: (t) => log.push(`msg:${t}`),
     encounter: (id, who) => log.push(`enc:${id}:${who}`),
-    arrived: (p) => log.push(`arrived:${p.systemId}`)
+    arrived: (p) => log.push(`arrived:${p.systemId}`),
+    ...(extra.hooks || {})
   };
   const zm = createZoneMode({ sector, pageSystemId, voidPage: !pageSystemId, hooks, fx: createTransitionFx() });
   zm.setState(createZoneState(sector, { lastSystemId: pageSystemId || 'sol' }));
@@ -263,4 +264,48 @@ test('przegląd 1A (9): nakładka strefy w ustalonej klatce nie formatuje liczb 
   m.zm.toggleMap();
   m.zm.select(sector.indexOf.get('tau-ceti'));
   steady('mapa');
+});
+
+test('obraz strefy niegotowy (ZoneView.ready === false): hold wylotu i otwarcia mapy trzyma zakrycie, limit awaryjny', () => {
+  let ready = false;
+  const m = make('sol', { hooks: { viewReady: () => ready } });
+  assert.equal(m.zm.requestDepart(0, { x: 5.75e6, y: -5.75e6 }), null);
+  frames(m.zm, 1.5);
+  // praca hold zrobiona (tryb strefy, scena włączona), zakrycie trzyma do gotowości obrazu
+  assert.equal(m.zm.mode, 'zone');
+  assert.ok(m.log.includes('view:true'));
+  assert.equal(m.zm.transitions.phase, 'hold');
+  assert.equal(m.zm.transitions.cover, 1);
+  ready = true;
+  frames(m.zm, 0.6);
+  assert.equal(m.zm.transitions.active, false);
+
+  // podgląd mapy z układu (mapOpen) — to samo
+  ready = false;
+  const p = make('sol', { hooks: { viewReady: () => ready } });
+  p.zm.toggleMap();
+  frames(p.zm, 1);
+  assert.equal(p.zm.map.open, true);
+  assert.equal(p.zm.transitions.kind, 'mapOpen');
+  assert.equal(p.zm.transitions.phase, 'hold');
+  ready = true;
+  frames(p.zm, 0.6);
+  assert.equal(p.zm.transitions.active, false);
+
+  // obraz nie wstaje wcale: po limicie zwolnienie (gra nie zostaje pod zakryciem)
+  const q = make('sol', { hooks: { viewReady: () => false } });
+  q.zm.requestDepart(0, { x: 5.75e6, y: -5.75e6 });
+  const warn = console.warn;
+  let warned = 0;
+  console.warn = () => { warned++; };
+  try { frames(q.zm, ZONE_VIEW_WAIT_S + 1, null, 1 / 20); } finally { console.warn = warn; }
+  assert.equal(q.zm.transitions.active, false);
+  assert.equal(q.zm.mode, 'zone');
+  assert.ok(warned >= 1);
+
+  // bez haka (albo bez pola `ready`) — gotowy od razu, jak dotąd
+  const r = make('sol', { hooks: { viewReady: undefined } });
+  r.zm.requestDepart(0, { x: 5.75e6, y: -5.75e6 });
+  frames(r.zm, 1);
+  assert.equal(r.zm.transitions.active, false);
 });

@@ -902,7 +902,7 @@
     import { systemEntrySpawn } from './src/game/systemEntry.js';
     // Strefa międzygwiezdna w grze (blok „STREFA MIĘDZYGWIEZDNA”, reguła `strefa-w-grze`).
     import { createZoneMode, ZONE_CAMERA } from './src/game/zone/zoneMode.js';
-    import { createZoneState, zoneRouteIndex, zoneSystemName, setZoneRoute } from './src/game/zone/zoneState.js';
+    import { zoneRouteIndex, zoneSystemName, setZoneRoute } from './src/game/zone/zoneState.js';
     import { parseZoneSave, restoreZoneState, buildZoneSave } from './src/game/zone/zoneSave.js';
     import { worldJumpPoints, worldJumpCornerAt, routeCornerToward } from './src/game/zone/zoneRules.js';
     import { transitionSessionRecord, parseTransitionSession, TRANSITION_SESSION_KEY } from './src/game/zone/zoneTransitions.js';
@@ -18272,25 +18272,48 @@
           message: zoneMessage,
           encounter: zoneEncounterStub,
           arrived: zoneArrived,
-          mapClosed: zoneMapClosed
+          mapClosed: zoneMapClosed,
+          viewReady: zoneViewIsReady
         }
       });
       // stan strefy daje applyZoneSave (zapis albo świeży — jeden rozbieg flot)
       zoneOverlay = createZoneOverlay(sector);
       window.ZoneMode = ZoneMode;
-      zoneViewReady.then(() => {
-        if (!ZoneView) return;
-        try {
-          if (!ZoneMode.state) ZoneMode.setState(createZoneState(sector, { lastSystemId: VOID_PAGE ? 'sol' : CURRENT_SYSTEM.id }));
-          ZoneView.init(sector, ZoneMode.state.fleets);
-          zoneViewState = ZoneView.createViewState();
-          if (zoneViewOn) ZoneView.setActive(true);
-        } catch (err) {
-          console.error('[strefa] ZoneView.init:', err);
-          ZoneView = null;
-        }
-      });
+      // ZoneView.init — w startGame przed Core3D.warmup.flush() (zoneViewInitBeforeFlush); moduł, którego import
+      // skończył się po czekaniu startu, dostaje init, gdy dojdzie
+      zoneViewReady.then(() => { if (_zoneViewWanted) zoneViewInit(); });
       return ZoneMode;
+    }
+
+    let _zoneViewWanted = false;
+    /** Obraz strefy (etap 1B): `ZoneView.init(sector, fleets)` RAZ — stan strefy już z zapisu (`applyZoneSave`). */
+    function zoneViewInit() {
+      if (!ZoneView || !ZoneMode?.state || zoneViewState) return;
+      try {
+        ZoneView.init(ZoneMode.sector, ZoneMode.state.fleets);
+        zoneViewState = ZoneView.createViewState();
+        if (zoneViewOn) ZoneView.setActive(true);
+      } catch (err) {
+        console.error('[strefa] ZoneView.init:', err);
+        ZoneView = null;
+        zoneViewState = null;
+      }
+      zoneSyncDirectCanvas();
+    }
+    /**
+     * Start gry: init obrazu strefy PRZED `Core3D.warmup.flush()` — rozgrzewka sceny strefy i obrazy tła idą pod kurtyną
+     * ładowania (worker: obraz powstaje na klatce zero). Import modułu zaczyna się przy imporcie strony (zwykle dawno
+     * skończony); limit — start gry nie czeka bez końca.
+     */
+    async function zoneViewInitBeforeFlush() {
+      _zoneViewWanted = true;
+      await Promise.race([zoneViewReady, new Promise((resolve) => setTimeout(resolve, 4000))]);
+      zoneViewInit();
+    }
+    /** Obraz strefy gotowy (hak `viewReady` kontrolera): bez modułu albo bez pola `ready` — gotowy. */
+    function zoneViewIsReady() {
+      if (!ZoneView) return true;
+      try { return ZoneView.ready !== false; } catch { return true; }
     }
 
     /** Stan strefy z bloku zapisu gracza (albo świeży); zapis w strefie — tryb strefy od startu strony. */
@@ -38980,6 +39003,8 @@
       // Rozgrzewka pipeline'ów (src/3d/rozgrzewka.js, zadanie 11): reszta kolejki z menu i wpisy „na start gry”
       // (dysze SIDE, światła pozycyjne, passy Core3D z tym, co już jest w scenie) — pierwsza klatka gry bez kompilacji.
       setLoadingProgress(90, 'Kompilacja shaderów');
+      // Obraz strefy (etap 1B): init RAZ, przed flush — rozgrzewka sceny strefy i wczytanie obrazów tła pod kurtyną
+      await zoneViewInitBeforeFlush();
       if (!RW_WORKER) await Core3D.warmup?.flush({ timeoutMs: 4000 });
       // tryb worker: scena workera gotowa (zaczęta przy kliknięciu — zwykle już jest)
       stepMark('flush');
@@ -39044,6 +39069,13 @@
       }
       requestAnimationFrame(loop);
       await firstFramePromise;
+      // Start w trybie strefy (zapis w strefie, strona pustki): kurtyna ładowania jest zakryciem — czeka na obraz strefy
+      // (wypiek / rozgrzewka 1B, tryb worker — flaga gotowości z kanału zwrotnego, więc pętla już biegnie)
+      if (ZoneMode?.showsZone && ZoneView && !zoneViewIsReady()) {
+        setLoadingProgress(100, 'Obraz strefy');
+        const ok = typeof ZoneView.whenReady === 'function' ? await ZoneView.whenReady(20000) : true;
+        if (!ok) console.warn('[strefa] obraz strefy niegotowy po 20 s — start bez czekania');
+      }
 
       // Ukryj loading overlay
       hideLoadingOverlay();

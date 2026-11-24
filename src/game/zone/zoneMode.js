@@ -16,6 +16,9 @@
 //   hooks.showGameUi(on)        — HUD gry (DOM)
 //   hooks.message(text, s, tone), hooks.encounter(fleetId, initiator) — zaczep bitwy (etap 2; w 1A zaślepka)
 //   hooks.arrived(params) — podpis przylotu (`settle`), hooks.mapClosed() — `hold` zamknięcia podglądu mapy
+//   hooks.viewReady()           → false, gdy obraz strefy (ZoneView, etap 1B) jeszcze nie gotowy (wypiek, rozgrzewka):
+//                                 `hold` przejść, które WŁĄCZAJĄ scenę strefy (wylot, podgląd mapy), trzyma zakrycie do
+//                                 gotowości (limit `ZONE_VIEW_WAIT_S`); brak haka / wartość inna niż false = gotowy
 //
 // Gra przełącza scenę, zamraża, teleportuje, zapisuje i przeładowuje TYLKO w `hold` (cover = 1). Floty sektora liczą
 // się w każdym trybie (`stepZone(…, inZone)`).
@@ -45,6 +48,9 @@ export const ZONE_CAMERA = Object.freeze({
   zoomEase: 7,
   panSpeed: 1.2
 });
+
+/** Najdłużej tyle [s] `hold` czeka na obraz strefy (`hooks.viewReady`) — potem zwolnienie z ostrzeżeniem. */
+export const ZONE_VIEW_WAIT_S = 20;
 
 const ease = (u) => { const t = u < 0 ? 0 : u > 1 ? 1 : u; return t * t * (3 - 2 * t); };
 const logLerp = (a, b, u) => Math.exp(Math.log(a) + (Math.log(b) - Math.log(a)) * u);
@@ -76,6 +82,8 @@ export function createZoneMode(opts) {
     entryCorner: null,
     /** Przejście wznowione po przeładowaniu: klatki gry narysowane pod zakryciem. */
     _resumeFrames: -1,
+    /** `hold` czekający na obraz strefy: { tr, t } albo null. */
+    _viewWait: null,
     viewW: 1600,
     viewH: 900,
 
@@ -284,6 +292,8 @@ export function createZoneMode(opts) {
       const st = zm.state;
       if (!st) return;
       zm.transitions.step(realDt);
+      // `hold` przejścia, które włączyło scenę strefy: zwolnienie po gotowości obrazu (ZoneView.ready)
+      if (zm._viewWait) stepViewWait(realDt);
       // wylot: warunki od nowa w każdej klatce czekania i faz `charge` / `out` — odmowa przerywa przejście
       if (zm.pendingDepart && !zm.transitions.active) {
         const why = departRecheck();
@@ -350,6 +360,30 @@ export function createZoneMode(opts) {
     return Math.min(zm.viewW / (B.x1 - B.x0 + 10), zm.viewH / (B.y1 - B.y0 + 8));
   }
 
+  /** Obraz strefy gotowy (hak `viewReady`; brak haka albo wartość inna niż false — gotowy). */
+  function viewReady() {
+    return typeof hooks.viewReady !== 'function' || hooks.viewReady() !== false;
+  }
+  /**
+   * Koniec pracy `hold` przejścia, które włącza scenę strefy: zwolnienie od razu albo po gotowości obrazu (krok w
+   * `frame`, `stepViewWait`) — zakrycie trzyma, póki wypiek i rozgrzewka strefy trwają.
+   */
+  function releaseWhenViewReady(tr) {
+    if (viewReady()) { zm.transitions.release(); return; }
+    zm._viewWait = { tr, t: 0 };
+  }
+  function stepViewWait(dt) {
+    const w = zm._viewWait;
+    if (!w) return;
+    if (zm.transitions.current !== w.tr) { zm._viewWait = null; return; }
+    w.t += dt > 0 ? dt : 0;
+    const ok = viewReady();
+    if (!ok && w.t < ZONE_VIEW_WAIT_S) return;
+    if (!ok && typeof console !== 'undefined') console.warn(`[strefa] obraz strefy niegotowy po ${ZONE_VIEW_WAIT_S} s — przejście ${w.tr.kind} zwolnione`);
+    zm._viewWait = null;
+    zm.transitions.release();
+  }
+
   /** Powód odmowy wylotu teraz (warunki z haka `departBlockers`) albo null. */
   function departRecheck() {
     const f = call('departBlockers') || {};
@@ -401,7 +435,7 @@ export function createZoneMode(opts) {
       zm.cam.init = false;
       call('setZoneView', true);
       zoneLog(st, `Wylot z układu ${zoneSystemName(st, zm.pageIndex)} — punkt ${JUMP_CORNERS[p.corner].key}`);
-      zm.transitions.release();
+      releaseWhenViewReady(tr);
     } else if (kind === 'arrive' && !tr.resumed) {
       const index = sector.indexOf.get(tr.params.systemId);
       const r = arriveInSystem(st, index);
@@ -435,7 +469,7 @@ export function createZoneMode(opts) {
       zm.cam.zoomTarget = ZONE_CAMERA.flight;
       call('setZoneView', true);
       call('showGameUi', false);
-      zm.transitions.release();
+      releaseWhenViewReady(tr);
     } else if (kind === 'mapClose') {
       zm.map.open = false;
       zm.cam.free = false;
