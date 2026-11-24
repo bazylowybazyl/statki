@@ -538,6 +538,41 @@ innego układu → F5 w strefie i w układzie → przechwycenie → bitwa → po
 synchronicznych, oba tryby renderu, zrzuty w `.tmp/podroz/<tag>/`. Słońce bez zmian obrazu wobec main
 (`scripts/webgpu/zrzuty.mjs` + `porownaj.mjs`, przebiegi po kolei).
 
-### Pomiar kosztu
+### Pomiar kosztu i wzory w kodzie (stan 2026-11-24)
 
-(wynik pomiaru pamięci i oceny zamrożenia dopisuje sesja prowadząca)
+- Pomiar w grze (pamięć procesu GPU, sterty, czas ładowania strony bez planet) NIE zrobiony — w czasie próby
+  użytkownik grał, harnessy stały. Robi go sesja 1B przy pierwszym własnym przebiegu w grze: `uklady-gra.mjs` w trybie
+  worker dla `sol`, `tau-ceti` i `hf-0081` (biały karzeł, 0 planet, 0 pasów — przybliżenie strony pustki); pamięć GPU:
+  `Get-Counter '\GPU Process Memory(pid_*)\Dedicated Usage'`; sterty: CDP `Runtime.getHeapUsage` (workery przez
+  `Target.attachToTarget`).
+- Szacunek z kodu: warstwa strefy to ok. 86 MiB tekstur (tło 2560 × 1600 RGBA16F 31 MiB, 6 mgławic 1280 × 800 47 MiB,
+  cel wypiekacza 8 MiB); świat układu zajmuje 3–8 GB karty (tekstury ~2,4 GB, bufory ~0,24 GB, sterta JS ~0,46 GB —
+  `docs/webgpu/WYDAJNOSC.md` § 7). Strefa dokłada kilka procent. Wylot z przeładowaniem kosztowałby ~11 s startu strony
+  (plus wypiek planet w układzie proceduralnym), powrót do tego samego układu — drugie tyle.
+- DECYZJA: wylot bez przeładowania PRZYJĘTY. Pomiar pamięci zostaje jako potwierdzenie; gdyby strona z układem i strefą
+  nie mieściła się w karcie 8 GB, wraca wariant zapasowy.
+- Core3D: osobna ścieżka klatki wzorem `Core3D.renderBackdrop(camera)` (tło menu: ta sama kanwa i post, bez klatki
+  `Core3D.fx`, maski słońca i passów gry) — `renderZone` z WŁASNĄ sceną strefy (bez świateł gry: klucz materiałów gry
+  bez zmian, `_syncSceneMatrices` nie chodzi po zamrożonej scenie gry). Do sprawdzenia zrzutem: stan postu przy
+  przełączaniu tam i z powrotem (nakładka, DIST, gorące powietrze).
+- Pętla: gałąź trybu strefy w `loop()` PRZED `beginRenderSlotsFrame()` — cykl slotów nie rusza, lustra encji w
+  workerze zostają; `rwHost.present()` i `frameLimitTick` zostają. Wzór: gałąź pauzy (`PAUSED ||
+  StoryGame.worldFrozen`), ale krótsza — bez `render()` świata.
+- Worker: flaga `HEAD_FLAG.ZONE` w migawce i blok strefy wzorem `src/render/blocks/warBackdropBlock.js`; w
+  `renderPage` gałąź zaraz po odczycie HEAD, przed `rm.apply` (precedens: `SKIP_WORLD_3D` dla CIC); strona w trybie
+  strefy wysyła lekką stronę (HEAD + blok strefy). Obraz i nakładka 2D składają się w tej samej klatce.
+- Do wstrzymania w trybie strefy: kroki fizyki i AI poza krokiem, `trafficV2.advance` / `setFocus` (worker ruchu stoi
+  bez wiadomości), `tickEconomyAutosave`, `tickPlayerCrew`, superbroń, `CanvasVFX`, rakiety `frameFx`,
+  `stepSupportWarp`, `StoryGame.tick` / `frame`, rig i reżyser kamery, `soundSceneFrame` (+ `SND.zatrzymajWszystko()`,
+  warstwa hali K-7), HUD DOM (`toggleGameUI(false)`), wejście — kontekst `zone` w `pumpInput`. `tickPlayerSave` i
+  `beforeunload` zostają, zapis zna `location.kind`.
+- Powrót do układu strony: teleport wzorem `DevScene.teleport` + `syncCamera` (`saveState()`, kamera i
+  `prevCameraState`, `camera.transition = null`, offset riga, `portDocks.constrainShip`); `FxPoolOrigin`, niebo i bańka
+  ruchu łapią skok same. Do testu: brud skóry i węzłów w workerze po serii lekkich stron.
+- Rozstrzygnięcia przy okazji:
+  - w strefie świat strony STOI (gospodarka ruchu v2, fabuła, NPC, pociski) i po powrocie nic się nie przewija;
+  - wylot dozwolony w zwykłym locie, bez blokady masy i poza kampanią (kampania aktywna i nieukończona → skok
+    zablokowany z komunikatem); fregata zwiadu i eskadry poza okrętem → `charge` czeka na ich powrót na pokład
+    (komunikat); lina holownicza puszcza wrak;
+  - wypieki strefy są gotowe PRZED pierwszym wylotem (ekran ładowania albo praca w tle w budżecie klatki) — nigdy w
+    chwili skoku.
