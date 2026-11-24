@@ -193,8 +193,8 @@ const D = {
     host.packer.packZonePage(f);
     host.postFrame();
     // czekanie na złożenie bitmapy tej strony (worker rysuje z wiadomości; limit awaryjny)
-    const t0 = performance.now();
-    while (host.composed === before && performance.now() - t0 < 5000) await new Promise((r) => setTimeout(r, 4));
+    // (harness zamraża performance.now — limit liczbą prób, nie zegarem)
+    for (let i = 0; i < 1250 && host.composed === before; i++) await new Promise((r) => setTimeout(r, 4));
   },
 
   /** n klatek z krokiem 1/fps (symulacja w każdej), rysunek ostatniej (każdy render Core3D rysuje — bez PassNode). */
@@ -221,16 +221,22 @@ const D = {
   },
   keys(list) { D.S.keys.clear(); for (const k of list || []) D.S.keys.add(k); },
   select(id) { D.S.selected = id == null ? -1 : D.sector.indexOf.get(id); },
-  waitBakes(timeoutMs = 60000) {
-    return new Promise((res) => {
-      const t0 = performance.now();
-      const check = () => {
-        const st = ZoneView.stats();
-        const done = ZoneView.proxy ? null : !!(st && st.bakes && st.bakes.done);
-        if (done || performance.now() - t0 > timeoutMs) res(st); else setTimeout(check, 100);
-      };
-      check();
-    });
+  /**
+   * Wypieki gotowe: tryb off — stan obrazu strony (krok wypieku co 10 ms, jak klatki); worker — stan wypisany przez
+   * worker do dziennika (`[strefa-stats] {…}` — narzędzie czyta dziennik workera), tu tylko prośba o wpis.
+   */
+  async waitBakes(tries = 6000) {
+    if (ZoneView.proxy) {
+      window.RenderWorkerHost?.dev({ eval: 'console.log("[strefa-stats]", JSON.stringify(st.zone ? st.zone.stats() : null))' });
+      return null;
+    }
+    for (let i = 0; i < tries; i++) {
+      const img = ZoneView.image;
+      if (img && img.bakes.done) break;
+      if (img) img.bakes.step();
+      await new Promise((r) => setTimeout(r, 10));
+    }
+    return ZoneView.stats();
   },
   waitShips() { return ZoneView.image ? ZoneView.image.fleets.loading.then(() => ZoneView.image.fleets.loaded) : Promise.resolve(null); },
 

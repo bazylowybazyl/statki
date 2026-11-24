@@ -1,0 +1,438 @@
+// OBRAZ STREFY MIĘDZYGWIEZDNEJ W PRAWDZIWEJ GRZE (etap 1B mapy gwiezdnej, reguła `strefa-w-grze`): gra swobodna
+// w Słońcu → sterownik dev `src/3d/sector/zoneViewDev.js` (import przez CDP; lot po strefie wyłącznie przez API
+// ZoneView) → sceny jak w `scripts/webgpu/mapa-gwiezdna-demo.mjs` (start, cały sektor, rdzeń, mgławica, burza, floty
+// z bliska) → zrzuty w obu trybach renderu (`off` — Core3D strony, `worker` — lekka strona i obraz z bloku `zone`) →
+// powrót do układu (scena układu rysuje się dalej) → pipeline'y synchroniczne (strona: __harness.pipes, worker:
+// dziennik `[render.worker] pipeline sync`) i błędy konsoli — ma być 0 → czas klatki sceny strefy (CPU strony,
+// GPU Core3D / workera). `--demo 1`: te same sceny w demie (nakładka 2D i HUD dema ukryte) do porównania
+// (średnia różnica pikseli i jasność). `--pomiar 1`: koszt strefy na stronie z układem (SPEC § „Pomiar kosztu”) —
+// czas ładowania strony, pamięć procesu GPU (Get-Counter „GPU Process Memory”) i sterty strony i workerów (CDP
+// Runtime.getHeapUsage) przed i po włączeniu strefy, dla `--uklady` (domyślnie sol, tau-ceti, hf-0081), tryb worker.
+//
+//   node scripts/webgpu/strefa-obraz-gra.mjs [--tryby off,worker] [--tag nazwa] [--out .tmp/strefa-obraz]
+//        [--tylko start,sektor,rdzen,mglawica,burza,floty] [--demo 1] [--pomiar 1] [--uklady sol,tau-ceti,hf-0081]
+//        [--rozmiar 1600x900] [--port 5491] [--cisza 30]
+//
+// Harnessy tylko headless i po kolei (strażnik ciszy jak w limit-klatek-gra.mjs: --cisza 0 wyłącza).
+import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { execFile } from 'node:child_process';
+import { parseArgs, startVite, startChrome, attachLogs, waitFor, evaluate, sleep, repo, osobneLosowanieUuid } from './wspolne.mjs';
+import { readPng } from './png.mjs';
+
+const args = parseArgs();
+const [W, H] = String(args.rozmiar || '1600x900').split('x').map(Number);
+const tryby = String(args.tryby || 'off,worker').split(',').filter(Boolean);
+const tag = String(args.tag || 'strefa');
+const out = resolve(repo, args.out || '.tmp/strefa-obraz', tag);
+const only = args.tylko ? new Set(String(args.tylko).split(',')) : null;
+const want = (k) => !only || only.has(k);
+mkdirSync(out, { recursive: true });
+const INJECT = readFileSync(join(repo, 'scripts/webgpu/harness-strona.js'), 'utf8');
+const IGNORE = /favicon|powerPreference|\[vite\]|DevTools|Unable to decode audio|AudioSys/;
+const report = { args, rozmiar: [W, H], tryby: {}, demo: null, porownanie: {}, pomiar: null };
+
+// ── strażnik ciszy (cudze harnessy: node scripts/….mjs, przeglądarki z portem debugowania) ─────────────────────
+const CISZA = Number(args.cisza ?? 30);
+function obceProcesy() {
+  const cmd = `Get-CimInstance Win32_Process -Filter "Name='node.exe' OR Name='chrome.exe' OR Name='electron.exe'" | ForEach-Object { "$($_.ProcessId)|$($_.ParentProcessId)|$($_.Name)|$($_.CommandLine)" }`;
+  return new Promise((ok) => execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', cmd], { maxBuffer: 64 << 20, windowsHide: true, timeout: 30000 }, (err, stdout) => {
+    const all = [];
+    const parent = new Map();
+    for (const line of String(stdout || '').split(/\r?\n/)) {
+      const p = line.split('|');
+      if (p.length < 4) continue;
+      const pid = Number(p[0]), ppid = Number(p[1]);
+      parent.set(pid, ppid);
+      all.push({ pid, name: p[2].toLowerCase(), c: p.slice(3).join('|') });
+    }
+    const mine = (pid) => { for (let i = 0; i < 4 && pid; i++) { if (pid === process.pid) return true; pid = parent.get(pid); } return false; };
+    ok(all.filter(({ pid, name, c }) => c && !mine(pid) && (name === 'node.exe' ? /scripts[\\/][^"'\s]*\.mjs/i.test(c) : /--remote-debugging-port=\d+/.test(c))).map((r) => r.c.slice(0, 140)));
+  }));
+}
+async function czekajNaCisze() {
+  if (!(CISZA > 0)) return { pominieta: true };
+  const t0 = Date.now();
+  let quietFrom = Date.now();
+  for (;;) {
+    const obce = await obceProcesy();
+    if (obce.length) {
+      console.log(`cisza: zajęte (${obce.length}) — ${obce[0]}`);
+      if (Date.now() - t0 > 1800 * 1000) return { zajete: true, obce };
+      await sleep(20000);
+      quietFrom = Date.now();
+      continue;
+    }
+    if (Date.now() - quietFrom >= CISZA * 1000) return { czekano_s: Math.round((Date.now() - t0) / 1000) };
+    await sleep(5000);
+  }
+}
+
+// ── strona gry ─────────────────────────────────────────────────────────────────────────────────────────────
+async function openPage(port, size = [W, H]) {
+  const { server, base } = await startVite(port);
+  const chrome = await startChrome({ width: size[0], height: size[1] });
+  const logs = await attachLogs(chrome);
+  const { cdp } = chrome;
+  const workerLogs = [];
+  const sessions = [];
+  let msgId = 900000;
+  const pendingS = new Map();
+  cdp.on((msg) => {
+    if (msg.method === 'Target.attachedToTarget') {
+      const sessionId = msg.params.sessionId;
+      sessions.push({ sessionId, type: msg.params.targetInfo?.type, url: msg.params.targetInfo?.url });
+      for (const method of ['Runtime.enable', 'Runtime.runIfWaitingForDebugger']) cdp.ws.send(JSON.stringify({ id: ++msgId, method, sessionId }));
+    }
+    if (msg.sessionId && msg.method === 'Runtime.consoleAPICalled') {
+      workerLogs.push(`[${msg.params.type}] ${msg.params.args.map((a) => a.value ?? a.description ?? '').join(' ')}`.slice(0, 6000));
+    }
+    if (msg.sessionId && msg.method === 'Runtime.exceptionThrown') {
+      workerLogs.push(`[exception] ${msg.params.exceptionDetails?.exception?.description || msg.params.exceptionDetails?.text}`.slice(0, 4000));
+    }
+  });
+  cdp.ws.addEventListener('message', (e) => {
+    const m = JSON.parse(e.data);
+    if (m.id && pendingS.has(m.id)) { pendingS.get(m.id)(m.result || null); pendingS.delete(m.id); }
+  });
+  const sendS = (method, params, sessionId) => new Promise((ok) => {
+    const id = ++msgId;
+    pendingS.set(id, ok);
+    cdp.ws.send(JSON.stringify({ id, method, params, sessionId }));
+    setTimeout(() => { if (pendingS.delete(id)) ok(null); }, 10000);
+  });
+  await cdp.send('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: false, flatten: true });
+  await osobneLosowanieUuid(cdp);
+  await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: `(() => { try {
+    localStorage.setItem('sc_story_campaign', '0'); localStorage.setItem('sc_story_tutorial', '0');
+  } catch {} })();\nwindow.__HARNESS_SEED__ = ${0x5eed4243};\n${INJECT}` });
+  return { server, base, chrome, cdp, logs, workerLogs, sessions, sendS };
+}
+
+const READY = '!!(window.Core3D && window.Core3D.isInitialized && window.ship && window.__harness && window.DevScene)';
+const MENU = 'document.readyState === "complete" && (!window.__menuBackdrop || !!window.__menuBackdrop.ready || !!window.RenderWorkerHost)';
+const RUNNING = "document.getElementById('loading')?.classList.contains('hidden') && (window.__frameId || 0) > 30";
+
+async function newGame(cdp, ev) {
+  await ev(`(() => { document.getElementById('btn-new-game')?.click(); return true; })()`);
+  await sleep(700);
+  await ev(`(() => { document.querySelector('[data-story-campaign="0"]')?.click(); document.getElementById('btn-mode-single')?.click(); return true; })()`);
+  if (!await waitFor(cdp, RUNNING, 300000, 400)) throw new Error('gra nie ruszyła');
+}
+
+async function shotPng(cdp, file) {
+  const { data } = await cdp.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
+  writeFileSync(file, Buffer.from(data, 'base64'));
+  return file;
+}
+
+// ── sceny (jak mapa-gwiezdna-demo.mjs; API __strefa ≡ __mapa dema) ────────────────────────────────────────────
+// `api` — nazwa obiektu w oknie; `shot(nazwa, klatki)` — klatki symulacji z rysunkiem ostatniej, zrzut
+async function scenes(ev, api, shot) {
+  const A = `window.${api}`;
+  const rec = {};
+  if (want('start')) {
+    await ev(`${A}.keys(["KeyW"])`);
+    rec.start = await shot('00-start-sol', 120);
+    await ev(`${A}.keys([])`);
+  }
+  if (want('sektor')) {
+    await ev(`${A}.setZoom("fit")`);
+    rec.sektor = await shot('01-caly-sektor', 4);
+  }
+  if (want('rdzen')) {
+    await ev(`${A}.setZoom(34)`);
+    await ev(`${A}.teleport(0, 0)`);
+    rec.rdzen = await shot('02-rdzen', 4);
+  }
+  if (want('mglawica') || want('burza')) {
+    const st = await ev(`(() => { const s = ${A}.sector; const st = s.storms[0]; const n = s.nebulaById.get(st.nebula); return { storm: st.id, nebula: n.id, kind: n.kind, x: n.x, y: n.y }; })()`);
+    rec.burzaDane = st;
+    await ev(`${A}.teleport(${st.x}, ${st.y})`);
+    if (want('mglawica')) {
+      await ev(`${A}.setZoom(16)`);
+      rec.mglawica = await shot('03-mglawica-calosc', 40);
+    }
+    if (want('burza')) {
+      await ev(`${A}.setZoom(70)`);
+      rec.burza = await shot('04-mglawica-burza', 60);
+      const sp = await ev(`(() => { const M = ${A}; const s = M.sector; const st = s.storms[0];
+        return import('/src/game/sector/sectorZone.js').then((m) => { const p = { x: 0, y: 0 }; m.stormPosition(s, st, M.S.t + 1, p); return { x: p.x + st.r * 0.5, y: p.y }; }); })()`);
+      await ev(`${A}.teleport(${sp.x}, ${sp.y})`);
+      await ev(`${A}.setZoom(55)`);
+      rec.wBurzy = await shot('04b-w-burzy', 60);
+    }
+  }
+  if (want('floty')) {
+    const f = await ev(`(() => { const M = ${A}; const S = M.sector.systems;
+      const far = (q) => q.hop >= 0 && (S[q.hop].x - q.x) ** 2 + (S[q.hop].y - q.y) ** 2 > 4;
+      const f = M.fleets.fleets.find((q) => q.kind === 'patrol' && q.mode === 1 && far(q)) || M.fleets.fleets.find((q) => q.mode === 1 && far(q));
+      return { id: f.id, name: f.name, x: f.x, y: f.y, vx: f.vx, vy: f.vy }; })()`);
+    rec.flotyDane = f;
+    await ev(`${A}.teleport(${f.x + f.vx * 4 - f.vy * 1.6}, ${f.y + f.vy * 4 + f.vx * 1.6})`);
+    await ev(`${A}.setZoom(300)`);
+    rec.floty = await shot('11-floty-z-bliska', 240);
+  }
+  return rec;
+}
+
+// ── tryb gry ───────────────────────────────────────────────────────────────────────────────────────────────
+async function runMode(mode, idx) {
+  const r = { tryb: mode, zrzuty: {}, bledy: [], bledyWorkera: [], syncStrona: [], syncWorker: [], czasKlatki: {} };
+  const dir = join(out, mode);
+  mkdirSync(dir, { recursive: true });
+  const page = await openPage(Number(args.port || 5491) + idx);
+  const { cdp, logs, workerLogs } = page;
+  const ev = (e, t = 600000) => evaluate(cdp, e, t);
+  const syncWorker = () => workerLogs.filter((l) => l.includes('pipeline sync')).map((l) => l.replace(/^.*pipeline sync #\d+ k=\d+: /, ''));
+  const syncPage = () => ev(`(() => (window.__harness?.pipes?.list || []).filter((p) => p.sync && !p.compute && !p.budowa).map((p) => p.nazwa))()`);
+  const pipeN = () => ev('(window.__harness?.pipes?.list || []).length');
+  try {
+    await cdp.send('Page.navigate', { url: `${page.base}/index.html?dev=1&renderWorker=${mode === 'worker' ? 1 : 0}` });
+    if (!await waitFor(cdp, READY, 240000, 400)) throw new Error('gra nie wstała');
+    await waitFor(cdp, MENU, 240000, 500);
+    const tStart = Date.now();
+    await newGame(cdp, ev);
+    r.startGryMs = Date.now() - tStart;
+    r.trybStrony = await ev('window.RenderWorkerHost ? "worker" : "off"');
+    await ev('window.__harness.frames(30)');
+    await ev('window.__harness.hold(true)');
+    await ev('window.__harness.scene.hideHud(true)');
+    r.syncPrzed = { strona: (await syncPage()).length, worker: syncWorker().length };
+    const pipe0 = await pipeN();
+    const wl0 = workerLogs.length;
+    const err0 = logs.errors().length;
+    // sterownik dev → strefa
+    r.start = await ev(`import('/src/3d/sector/zoneViewDev.js').then((m) => m.default.start())`);
+    if (mode === 'worker') {
+      // kanwy nakładek gry (pierścień) nad obrazem workera — ukryte (HUD gry nie należy do sceny strefy)
+      await ev(`(() => { const st = document.createElement('style'); st.id = 'strefa-hud'; st.textContent = '#game-root canvas:not(#rw-3d) { visibility: hidden !important; }'; document.head.appendChild(st); return true; })()`);
+    }
+    await ev('window.__strefa.runFrames(2, 60)');
+    // wypieki: off — stan obrazu strony; worker — wpis workera w dzienniku
+    if (mode === 'off') {
+      r.wypieki = await ev('window.__strefa.waitBakes()');
+    } else {
+      let st = null;
+      for (let i = 0; i < 240 && !(st && st.bakes && st.bakes.done); i++) {
+        await ev('window.__strefa.waitBakes()');
+        await ev('window.__strefa.runFrames(1, 60)');
+        await sleep(250);
+        const line = [...workerLogs].reverse().find((l) => l.includes('[strefa-stats]'));
+        if (line) { try { st = JSON.parse(line.slice(line.indexOf('{'))); } catch { /* */ } }
+      }
+      r.wypieki = st;
+    }
+    r.sylwetki = await ev('window.__strefa.waitShips()');
+    await ev('window.__strefa.runFrames(4, 60)');
+    const shot = async (name, frames) => {
+      const st = await ev(`window.__strefa.runFrames(${frames}, 60)`);
+      const f = await shotPng(cdp, join(dir, `${name}.png`));
+      r.zrzuty[name] = { plik: f, zoom: st.zoom, ship: st.ship, zone: st.zone, flot: st.fleetsVisible };
+      console.log(mode, 'zrzut', name.padEnd(20), JSON.stringify({ zoom: st.zoom, zone: st.zone, flot: st.fleetsVisible }));
+      return st;
+    };
+    r.sceny = await scenes(ev, '__strefa', shot);
+    // czas klatki sceny strefy (zegar rzeczywisty harnessu; 60 klatek po jednej, każda z rysunkiem)
+    r.czasKlatki = await ev(`(async () => {
+      const H = window.__harness, D = window.__strefa;
+      const ms = [];
+      for (let i = 0; i < 60; i++) { const t0 = H.realNow(); await D.runFrames(1, 60); ms.push(H.realNow() - t0); }
+      ms.sort((a, b) => a - b);
+      const host = window.RenderWorkerHost;
+      let ret = null;
+      if (host) {
+        host.readStats();
+        const { RET_F64 } = await import('/src/render/returnLayout.js');
+        ret = {}; for (const k of ['CPU_FRAME_MS', 'CPU_RENDER_MS', 'GPU_FRAME_MS', 'GPU_COMPUTE_MS', 'GPU_QUEUE_MS']) if (k in RET_F64) ret[k] = +Number(host.stats[RET_F64[k]]).toFixed(3);
+      }
+      return { klatkaStronyMs: { p50: +ms[30].toFixed(2), p90: +ms[54].toFixed(2), maks: +ms[59].toFixed(2) },
+        core3dStrony: window.RenderWorkerHost ? null : { gpuFrameMs: +Number(window.Core3D.gpuFrameMs || 0).toFixed(3), strefaMs: window.Core3D.lastFramePerf?.renderTotalMs },
+        worker: ret, widok: D.stats().view };
+    })()`);
+    r.syncStrefa = { strona: (await syncPage()).slice(r.syncPrzed.strona), worker: syncWorker().slice(r.syncPrzed.worker) };
+    r.budowyStrefa = await ev(`(window.__harness?.pipes?.list || []).slice(${pipe0}).filter((p) => p.budowa).map((p) => p.nazwa + ' ' + p.ms + ' ms').slice(0, 40)`);
+    r.dziennikWorkeraStrefa = workerLogs.slice(wl0).filter((l) => /strefa|Strefa|zone/i.test(l)).slice(0, 20);
+    // powrót do układu: strefa wyłączona, gra rysuje Słońce dalej
+    await ev('(() => { window.__strefa.stop(); document.getElementById("strefa-hud")?.remove(); return true; })()');
+    await ev('window.__harness.hold(false)');
+    await ev('window.__harness.frames(40)');
+    await ev('window.__harness.hold(true)');
+    await shotPng(cdp, join(dir, '20-powrot-uklad.png'));
+    r.zrzuty['20-powrot-uklad'] = { plik: join(dir, '20-powrot-uklad.png') };
+    await ev('window.__harness.frames(4)');
+    await sleep(1000);
+    r.syncStrona = await syncPage();
+    r.syncWorker = syncWorker();
+    r.bledy = logs.errors().slice(err0).filter((l) => !IGNORE.test(l)).slice(0, 20);
+    r.bledyWorkera = workerLogs.filter((l) => /^\[(error|exception)\]/.test(l) && !IGNORE.test(l)).slice(0, 20);
+    r.warmupCiezkie = await ev('(window.Core3D?.warmup?.stats?.ciezkie || []).filter((c) => /strefa/.test(c.nazwa)).slice(0, 8)');
+  } catch (e) {
+    r.blad = String(e?.stack || e);
+    console.log(mode, 'BŁĄD', r.blad);
+  } finally {
+    writeFileSync(join(dir, 'worker.log'), workerLogs.join('\n'));
+    await page.chrome.close();
+    await page.server.close();
+  }
+  return r;
+}
+
+// ── demo (te same sceny; nakładka 2D i HUD ukryte) ────────────────────────────────────────────────────────────
+async function runDemo(idx) {
+  const r = { zrzuty: {} };
+  const dir = join(out, 'demo');
+  mkdirSync(dir, { recursive: true });
+  const { server, base } = await startVite(Number(args.port || 5491) + idx);
+  const chrome = await startChrome({ width: W, height: H });
+  const logs = await attachLogs(chrome);
+  const { cdp } = chrome;
+  const ev = (e, t = 240000) => evaluate(cdp, e, t);
+  try {
+    await cdp.send('Page.navigate', { url: `${base}/dema/mapa-gwiezdna.html?test=1&seed=1` });
+    if (!await waitFor(cdp, '!!(window.__mapa && (window.__mapa.ready || window.__mapa.error))', 240000, 400)) throw new Error('demo nie wstało');
+    await ev(`(() => { const st = document.createElement('style'); st.textContent = '#hud, body > *:not(#root) { visibility: hidden !important; }'; document.head.appendChild(st); return true; })()`);
+    r.wypieki = await ev('window.__mapa.waitBakes()');
+    await ev('window.__mapa.waitShips()');
+    const shot = async (name, frames) => {
+      const st = await ev(`window.__mapa.runFrames(${frames}, 60)`);
+      r.zrzuty[name] = { plik: await shotPng(cdp, join(dir, `${name}.png`)), zoom: st.zoom };
+      return st;
+    };
+    await scenes(ev, '__mapa', shot);
+    r.bledy = logs.errors().filter((l) => !IGNORE.test(l)).slice(0, 10);
+  } catch (e) {
+    r.blad = String(e?.stack || e);
+  } finally {
+    await chrome.close();
+    await server.close();
+  }
+  return r;
+}
+
+function compare(fa, fb) {
+  if (!existsSync(fa) || !existsSync(fb)) return null;
+  const a = readPng(fa);
+  const b = readPng(fb);
+  if (a.width !== b.width || a.height !== b.height) return { rozmiar: [a.width, a.height, b.width, b.height] };
+  const n = a.width * a.height;
+  let sum = 0; let la = 0; let lb = 0; let d32 = 0;
+  for (let i = 0; i < n; i++) {
+    const o = i * 4;
+    const dr = Math.abs(a.data[o] - b.data[o]), dg = Math.abs(a.data[o + 1] - b.data[o + 1]), db = Math.abs(a.data[o + 2] - b.data[o + 2]);
+    sum += (dr + dg + db) / 3;
+    if (Math.max(dr, dg, db) > 32) d32++;
+    la += (a.data[o] + a.data[o + 1] + a.data[o + 2]) / 3;
+    lb += (b.data[o] + b.data[o + 1] + b.data[o + 2]) / 3;
+  }
+  return { srednia: +(sum / n).toFixed(3), roznePct32: +(100 * d32 / n).toFixed(3), jasnoscA: +(la / n).toFixed(2), jasnoscB: +(lb / n).toFixed(2) };
+}
+
+// ── pomiar kosztu (SPEC § „Pomiar kosztu”) ─────────────────────────────────────────────────────────────────────
+function gpuDedicatedMB(pid) {
+  const cmd = `(Get-Counter '\\GPU Process Memory(pid_${pid}*)\\Dedicated Usage' -ErrorAction SilentlyContinue).CounterSamples | Measure-Object -Property CookedValue -Sum | ForEach-Object { $_.Sum }`;
+  return new Promise((ok) => execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', cmd], { windowsHide: true, timeout: 60000 }, (err, stdout) => {
+    const v = Number(String(stdout || '').trim());
+    ok(Number.isFinite(v) ? +(v / 1048576).toFixed(1) : null);
+  }));
+}
+async function heaps(page) {
+  const outH = {};
+  const main = await page.cdp.send('Runtime.getHeapUsage').catch(() => null);
+  if (main) outH.strona = +(main.usedSize / 1048576).toFixed(1);
+  for (const s of page.sessions) {
+    const h = await page.sendS('Runtime.getHeapUsage', {}, s.sessionId);
+    if (h) outH[`${s.type}:${String(s.url || '').split('/').pop().slice(0, 40)}`] = +(h.usedSize / 1048576).toFixed(1);
+  }
+  return outH;
+}
+// proces GPU NASZEJ przeglądarki: chrome.exe z --type=gpu-process, którego rodzic to Chrome uruchomiony przez ten proces
+function gpuPid() {
+  const cmd = `Get-CimInstance Win32_Process -Filter "Name='chrome.exe'" | ForEach-Object { "$($_.ProcessId)|$($_.ParentProcessId)|$($_.CommandLine)" }`;
+  return new Promise((ok) => execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', cmd], { maxBuffer: 64 << 20, windowsHide: true, timeout: 30000 }, (err, stdout) => {
+    const rows = String(stdout || '').split(/\r?\n/).map((l) => l.split('|')).filter((p) => p.length >= 3).map((p) => ({ pid: Number(p[0]), ppid: Number(p[1]), c: p.slice(2).join('|') }));
+    const mine = new Set(rows.filter((r) => r.ppid === process.pid).map((r) => r.pid));
+    const gpu = rows.find((r) => mine.has(r.ppid) && /--type=gpu-process/.test(r.c));
+    ok(gpu ? gpu.pid : null);
+  }));
+}
+async function runPomiar(idx) {
+  const res = [];
+  const systems = String(args.uklady || 'sol,tau-ceti,hf-0081').split(',').filter(Boolean);
+  for (const [i, sys] of systems.entries()) {
+    const r = { uklad: sys };
+    const page = await openPage(Number(args.port || 5491) + idx + i);
+    const ev = (e, t = 600000) => evaluate(page.cdp, e, t);
+    try {
+      const t0 = Date.now();
+      await page.cdp.send('Page.navigate', { url: `${page.base}/index.html?dev=1&renderWorker=1&uklad=${encodeURIComponent(sys)}` });
+      if (!await waitFor(page.cdp, READY, 240000, 400)) throw new Error('gra nie wstała');
+      await waitFor(page.cdp, MENU, 240000, 500);
+      r.menuMs = Date.now() - t0;
+      const t1 = Date.now();
+      await newGame(page.cdp, ev);
+      r.startGryMs = Date.now() - t1;
+      await ev('window.__harness.frames(60)');
+      await sleep(3000);
+      const pid = await gpuPid();
+      r.gpuPid = pid;
+      r.przed = { gpuMB: pid ? await gpuDedicatedMB(pid) : null, sterty: await heaps(page) };
+      await ev('window.__harness.hold(true)');
+      await ev(`import('/src/3d/sector/zoneViewDev.js').then((m) => m.default.start())`);
+      for (let k = 0; k < 40; k++) { await ev('window.__strefa.runFrames(1, 60)'); await sleep(150); }
+      await sleep(3000);
+      r.strefa = { gpuMB: pid ? await gpuDedicatedMB(pid) : null, sterty: await heaps(page) };
+      await ev('(() => { window.__strefa.stop(); return true; })()');
+      await ev('window.__harness.hold(false)');
+      await ev('window.__harness.frames(60)');
+      await sleep(2000);
+      r.powrot = { gpuMB: pid ? await gpuDedicatedMB(pid) : null, sterty: await heaps(page) };
+      r.bledy = page.logs.errors().filter((l) => !IGNORE.test(l)).slice(0, 10);
+      r.bledyWorkera = page.workerLogs.filter((l) => /^\[(error|exception)\]/.test(l) && !IGNORE.test(l)).slice(0, 10);
+      r.syncWorker = page.workerLogs.filter((l) => l.includes('pipeline sync')).length;
+      console.log('pomiar', sys, JSON.stringify({ start: r.startGryMs, przed: r.przed.gpuMB, strefa: r.strefa.gpuMB }));
+    } catch (e) {
+      r.blad = String(e?.stack || e);
+      console.log('pomiar', sys, 'BŁĄD', r.blad);
+    } finally {
+      await page.chrome.close();
+      await page.server.close();
+    }
+    res.push(r);
+  }
+  return res;
+}
+
+// ── przebieg ───────────────────────────────────────────────────────────────────────────────────────────────
+report.cisza = await czekajNaCisze();
+console.log('cisza:', JSON.stringify(report.cisza));
+if (report.cisza.zajete) { console.error('maszyna zajęta przez inne harnessy — koniec bez przebiegu'); process.exit(3); }
+let failed = false;
+let idx = 0;
+for (const mode of tryby) {
+  const r = await runMode(mode, idx++);
+  report.tryby[mode] = r;
+  if (r.blad || r.bledy.length || r.bledyWorkera.length || (r.syncStrona || []).length || (r.syncWorker || []).length) failed = true;
+  writeFileSync(join(out, 'wynik.json'), JSON.stringify(report, null, 2) + '\n');
+}
+if (args.demo === '1') {
+  report.demo = await runDemo(idx++);
+  for (const mode of tryby) {
+    const z = report.tryby[mode]?.zrzuty || {};
+    const cmp = {};
+    for (const name of Object.keys(report.demo.zrzuty)) if (z[name]) cmp[name] = compare(report.demo.zrzuty[name].plik, z[name].plik);
+    report.porownanie[`demo-${mode}`] = cmp;
+  }
+  if (report.tryby.off && report.tryby.worker) {
+    const cmp = {};
+    for (const name of Object.keys(report.tryby.off.zrzuty)) if (report.tryby.worker.zrzuty[name]) cmp[name] = compare(report.tryby.off.zrzuty[name].plik, report.tryby.worker.zrzuty[name].plik);
+    report.porownanie['off-worker'] = cmp;
+  }
+}
+if (args.pomiar === '1') report.pomiar = await runPomiar(idx + 2);
+writeFileSync(join(out, 'wynik.json'), JSON.stringify(report, null, 2) + '\n');
+for (const [mode, r] of Object.entries(report.tryby)) {
+  console.log(`${mode}: zrzuty ${Object.keys(r.zrzuty).length}, błędy ${r.bledy.length}/${r.bledyWorkera.length}, sync strona ${(r.syncStrona || []).length} worker ${(r.syncWorker || []).length}, czas ${JSON.stringify(r.czasKlatki?.klatkaStronyMs)}${r.blad ? ' BŁĄD' : ''}`);
+}
+console.log('wynik:', join(out, 'wynik.json'));
+process.exit(failed ? 1 : 0);
