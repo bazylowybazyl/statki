@@ -18226,6 +18226,10 @@
     const _zoneScr = { x: 0, y: 0 };
     const _zoneScr2 = { x: 0, y: 0 };
     const _zoneDrag = { on: false, x: 0, y: 0, moved: false, button: 0 };
+    /** Podgląd mapy z układu: klawisze przesuwu mapy trzymane poza warstwą wejścia (lot Atlasa ich nie widzi). */
+    const ZONE_PAN_CODES = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
+    const _zonePanKeys = new Set();
+    const zonePanKey = (a, b) => (_zonePanKeys.has(a) || _zonePanKeys.has(b) ? 1 : 0);
     const ZONE_KEYDOWN = buildKeydownMap(ZONE_KEYDOWN_ORDER);
     const ZONE_KEYS = { jump: 'Enter', map: 'M', scan: 'X', attack: 'F', route: 'R', autopilot: 'T' };
     /** Przejście z poprzedniej strony (P2b): `przejscie=<kind>` + sessionStorage — wznowienie od `hold` po starcie gry. */
@@ -18341,6 +18345,12 @@
       try { HALL_SND?.zatrzymajWszystko?.(); } catch { /* bez hali */ }
       ship.vel.x = 0; ship.vel.y = 0; ship.angVel = 0;
       boost.state = 'idle';
+      // warp, kurs skoku i hipercruise nie przeżywają zamrożenia (po powrocie warp skakałby starym kursem)
+      if (warp.state === 'charging') { warp.state = 'idle'; warp.charge = 0; }
+      warpCourse.aim = null;
+      warpCourse.autoExit = false;
+      try { if (hypercruiseBusy(hypercruise)) stopPlayerHypercruise('zone', true); } catch { /* bez hipercruise'u */ }
+      ship.command = null;
       releaseAllInput();
       zoneOverlay?.resetTail();
       toggleGameUI(false);
@@ -18350,6 +18360,12 @@
       ship.pos.x = x; ship.pos.y = y; ship.x = x; ship.y = y;
       ship.vel.x = 0; ship.vel.y = 0; ship.angVel = 0;
       if (Number.isFinite(angle)) ship.angle = angle;
+      // rozkaz autopilota i stabilizator kursu sprzed wylotu nie ciągną Atlasa ku staremu punktowi i kątowi
+      ship.command = null;
+      const stab = getShipStabilizerState(ship);
+      stab.targetAngle = wrapAngle(ship.angle);
+      stab.lastAngle = ship.angle;
+      stab.targetOffset = 0;
       syncPortDocks();
       portDocks.constrainShip(ship);
       camera.x = camera.targetX = ship.pos.x;
@@ -18406,6 +18422,7 @@
       zoneViewOn = !!on;
       // podgląd mapy z układu: klawisze lotu przechodzą do mapy — trzymane puszczamy (Atlas nie leci dalej sam)
       if (zoneViewOn && ZoneMode?.mode === 'system') releaseAllInput();
+      _zonePanKeys.clear();
       if (ZoneView) { try { ZoneView.setActive(zoneViewOn); } catch (err) { console.error('[strefa] ZoneView.setActive:', err); } }
       zoneSyncDirectCanvas();
     }
@@ -18511,6 +18528,7 @@
     /** CIC: oddalenie poza najdalszy zoom → mapa gwiezdna (P3). */
     function zoneCicWheelOut(deltaY) {
       if (!ZoneMode || deltaY <= 0 || ZoneMode.mode !== 'system' || ZoneMode.transitions.active) return false;
+      if (splitScreenMode || StoryGame.blocksInput || StoryGame.worldFrozen) return false;
       if (CICDisplay.getView().zoom > CIC_ZONE_ZOOM_OUT) return false;
       CICDisplay.close();
       zoneMapFromCic = true;
@@ -18530,8 +18548,10 @@
       }
     }
     function zoneReadInput(o) {
-      const kT = Input.keyAxis('fly.thrust');
-      const kR = Input.keyAxis('fly.turn');
+      const preview = ZoneMode.mode !== 'zone';
+      // podgląd z układu: klawisze z własnego zbioru (nie z warstwy wejścia — tam trafiłyby do lotu Atlasa)
+      const kT = preview ? (zonePanKey('KeyW', 'ArrowUp') - zonePanKey('KeyS', 'ArrowDown')) : Input.keyAxis('fly.thrust');
+      const kR = preview ? (zonePanKey('KeyD', 'ArrowRight') - zonePanKey('KeyA', 'ArrowLeft')) : Input.keyAxis('fly.turn');
       const pT = Input.padAxis('fly.thrust', 0);
       const pR = Input.padAxis('fly.turn', 0);
       const thrust = Math.abs(pT) > Math.abs(kT) ? pT : kT;
@@ -18696,6 +18716,10 @@
     function drawZoneSystemOverlay(g) {
       const zm = ZoneMode;
       if (!zm || !gameStarted) return;
+      if (zm.map.open && zm.mode === 'system' && (StoryGame.blocksInput || StoryGame.worldFrozen) && zm.closeMapNow()) {
+        zoneMapFromCic = false;
+        toggleGameUI(!(StoryGame.active && StoryGame.hudHidden) && !isMainMenuVisible());
+      }
       g.save();
       g.setTransform(1, 0, 0, 1, 0, 0);
       if (zm.map.open) {
@@ -23889,7 +23913,15 @@
       // Fabuła: kino, sceny i dok K-7 — sterowanie i broń wyłączone (Esc zostaje — menu).
       if (StoryGame.blocksInput) return;
       // Strefa międzygwiezdna / mapa gwiezdna (kontekst 'zone'): akcje strefy, lot czyta klatka strefy z warstwy wejścia.
-      if (ZoneMode && ZoneMode.inputZone) { Input.keyDown(e.code); if (e.code === 'Tab' || e.code === 'Enter') e.preventDefault(); zoneKeyDown(e); return; }
+      if (ZoneMode && ZoneMode.inputZone) {
+        // podgląd mapy z układu: świat leci dalej — klawisze nie idą do lotu (ciąg, TRAVEL TO „kurs ręczny”), tylko
+        // przesuwają mapę; w trybie strefy (świat stoi) lot strefy czyta warstwa wejścia
+        if (ZoneMode.mode === 'system') { if (ZONE_PAN_CODES.has(e.code)) _zonePanKeys.add(e.code); }
+        else Input.keyDown(e.code);
+        if (e.code === 'Tab' || e.code === 'Enter') e.preventDefault();
+        zoneKeyDown(e);
+        return;
+      }
       Input.keyDown(e.code);
       const ids = KEYDOWN_ACTIONS.get(e.code);
       if (ids) {
@@ -23903,6 +23935,7 @@
     });
     function releaseGameKey(code) {
       Input.keyUp(code);
+      _zonePanKeys.delete(code);
       CICDisplay.onKeyUp(code);
       if ((code === 'ShiftLeft' || code === 'ShiftRight') && camera.mode !== 'rts') {
         handleShiftUp();
