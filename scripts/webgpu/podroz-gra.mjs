@@ -272,6 +272,9 @@ for (const [mi, mode] of modes.entries()) {
     await step(10);
 
     // 3. F5 w strefie
+    // statek staje przed zapisem (inaczej po wczytaniu leci dalej i porównanie miejsca zależy od liczby klatek)
+    await ev('(() => { const sh = window.ZoneDev.state().ship; sh.vx = 0; sh.vy = 0; sh.speed = 0; sh.drive = 0; window.ZoneMode.state.autopilot = null; return true; })()');
+    await step(2);
     const savedZ = await ev('(() => { window.PlayerSave.write(); const g = JSON.parse(localStorage.getItem("game")); return { systemId: g.systemId, kind: g.zone?.location?.kind, x: g.zone?.location?.x, y: g.zone?.location?.y, fuel: g.zone?.fuel, clock: g.zone?.clock }; })()');
     workerLogs.length = 0;
     await navigate('');

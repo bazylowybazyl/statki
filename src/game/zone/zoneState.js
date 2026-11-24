@@ -421,7 +421,10 @@ export function arriveInSystem(state, index) {
   state.player.active = false;
   state.jumpActive = false;
   state.pursuit = null;
-  return { first, refueled };
+  // cel trasy osiągnięty — kurs zdjęty (HUD układu nie wskazuje rogu ku układowi, w którym gracz już jest)
+  const routeDone = !!state.route && state.route.targetId === s.id;
+  if (routeDone) state.route = null;
+  return { first, refueled, routeDone };
 }
 
 /** Miejsce statku strefy przy układzie (podgląd mapy z układu, zapis `system`): punkt skoku rogu + odsunięcie. */

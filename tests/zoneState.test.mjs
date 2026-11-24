@@ -112,7 +112,10 @@ test('przylot: rdzeń z właścicielem napełnia bak, pogranicze nie; pierwszy p
   st.ship.fuel = 20;
   const tau = sector.indexOf.get('tau-ceti');
   assert.ok(systemRefuels(sector.systems[tau]));
+  setZoneRoute(st, 'tau-ceti');
   const r = arriveInSystem(st, tau);
+  assert.equal(st.route, null, 'cel trasy osiągnięty — kurs zdjęty');
+  assert.ok(r.routeDone);
   assert.equal(st.ship.fuel, SECTOR_FLIGHT.fuelMax);
   assert.ok(r.refueled);
   assert.equal(st.lastSystemId, 'tau-ceti');
