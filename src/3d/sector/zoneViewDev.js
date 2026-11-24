@@ -226,7 +226,7 @@ const D = {
   keys(list) { D.S.keys.clear(); for (const k of list || []) D.S.keys.add(k); },
   select(id) { D.S.selected = id == null ? -1 : D.sector.indexOf.get(id); },
   /**
-   * Wypieki gotowe: tryb off — stan obrazu strony (krok wypieku co 10 ms, jak klatki); worker — stan wypisany przez
+   * Obraz gotowy (obrazy tła z plików albo wypieku, rozgrzewka): tryb off — `ZoneView.ready`; worker — stan wypisany przez
    * worker do dziennika (`[strefa-stats] {…}` — narzędzie czyta dziennik workera), tu tylko prośba o wpis.
    */
   async waitBakes(tries = 6000) {
@@ -234,12 +234,7 @@ const D = {
       window.RenderWorkerHost?.dev({ eval: 'console.log("[strefa-stats]", JSON.stringify(st.zone ? st.zone.stats() : null))' });
       return null;
     }
-    for (let i = 0; i < tries; i++) {
-      const img = ZoneView.image;
-      if (img && img.bakes.done) break;
-      if (img) img.bakes.step();
-      await new Promise((r) => setTimeout(r, 10));
-    }
+    for (let i = 0; i < tries && !ZoneView.ready; i++) await new Promise((r) => setTimeout(r, 10));
     return ZoneView.stats();
   },
   waitShips() { return ZoneView.image ? ZoneView.image.fleets.loading.then(() => ZoneView.image.fleets.loaded) : Promise.resolve(null); },

@@ -27,7 +27,7 @@ import { fxRandom } from '../fx/fxRandom.js';
 import { starColorRgb, STAR_CLASSES, stormPosition, EXPLORE, ZONE } from '../../game/sector/index.js';
 import { cellHash, fbmImg, fbmGame } from './zoneTsl.js';
 import { ZoneFleets } from './zoneFleets.js';
-import { NEBULA_VARIANTS, ZoneBakes } from './zoneBakes.js';
+import { NEBULA_VARIANTS } from './zoneBakeStamp.js';
 
 /** Rodzaj mgławicy (dane sektora) → warianty wypieku (indeksy NEBULA_VARIANTS). */
 const KIND_VARIANTS = Object.freeze({
@@ -83,9 +83,8 @@ export class ZoneImage {
    * @param {THREE.WebGPURenderer} renderer — renderer Core3D (wypieki)
    * @param {object} sector — z generateSector
    * @param {object} fleets — stan z createFleets (skład flot; położenia przychodzą w `view`)
-   * @param {{ bakeCoarse?: boolean }} [opts] — plan wypieku: NARAZ (domyślnie — ekran ładowania) albo w tle
    */
-  constructor(renderer, sector, fleets, opts = {}) {
+  constructor(renderer, sector, fleets) {
     this.renderer = renderer;
     this.sector = sector;
     this.scene = new THREE.Scene();
@@ -111,7 +110,11 @@ export class ZoneImage {
     };
     /** Mnożniki warstw (A/B w narzędziach: ośrodek, gwiazdy paralaksy, pył). */
     this.mul = { ism: 1, layers: 1, dust: 1 };
-    this.bakes = new ZoneBakes(renderer, sector, { coarse: opts.bakeCoarse !== false });
+    // obrazy tła (tło galaktyki, 6 wariantów mgławic): węzły tekstur na ZASTĘPCZYCH teksturach 1 × 1 (osobny obiekt na
+    // wiązanie, filtr liniowy — ścieżka próbkowania z tekstury przy budowie); `setTextures` podmienia wartości węzłów
+    // bazowych (pliki albo cele wypieku) bez przebudowy grafu — klony `.sample(uv)` czytają wartość bazy
+    this._bgBase = texture(placeholderTexture(true), vec2(0));
+    this._nebBases = [];
     this._cam = { x: 0, y: 0, vx: 0, vy: 0, t: NaN, init: false };
     this._sp = { x: 0, y: 0 };
     this._halfW = 1;
@@ -141,7 +144,7 @@ export class ZoneImage {
   // ── 1. tło ──────────────────────────────────────────────────────────────────────────────────────
   _buildBackground() {
     const U = this.U;
-    const tex = this.bakes.bgTexture;
+    const bgBase = this._bgBase;
     const mat = new THREE.NodeMaterial();
     mat.name = 'Strefa:tlo';
     mat.depthTest = false;
@@ -156,7 +159,7 @@ export class ZoneImage {
       const sBg = max(U.pxPerLy.div(U.pxPerLy.mul(BG_PARALLAX.k).add(1.0)), BG_PARALLAX.sMin).toVar();
       const asp = vec2(1.0 / 1.6, 1.0);
       const uvB = vec2(0.5).add(U.cam.add(pix.div(sBg)).mul(BG_PARALLAX.uvPerLy).mul(asp)).toVar();
-      const smooth = acesGry(texture(tex, uvB).rgb).mul(U.bgGain).toVar();
+      const smooth = acesGry(bgBase.sample(uvB).rgb).mul(U.bgGain).toVar();
       // Gwiazdy w pikselach ekranu: komórki w tekselach tła 5120 × 3200 (jak tekstura tła gry).
       const p = uvB.mul(vec2(5120.0, 3200.0));
       const pxT = float(BG_PARALLAX.uvPerLy * 3200.0).div(sBg.mul(U.dpr));
@@ -254,11 +257,12 @@ export class ZoneImage {
         const gy = a.y.add(lu.mul(s)).add(lv.mul(c));
         return vec3(gx, gy.negate(), 0.0);
       })();
-      const tex = this.bakes.nebulaTexture(g.v);
+      const base = texture(placeholderTexture(false), vec2(0));
+      this._nebBases.push({ base, v: g.v });
       mat.fragmentNode = Fn(() => {
         const r = length(vQ);
         const mask = float(1.0).sub(smoothstep(0.62, 1.0, r));
-        const c = texture(tex, vUv).rgb;
+        const c = base.sample(vUv).rgb;
         // AdditiveBlending three = (SrcAlpha, One): alfa 1, inaczej nic nie dochodzi (pułapka 43).
         if (!g.dark) return vec4(c.mul(mask).mul(vG).mul(U.nebGain), 1.0);
         // Ciemna mgławica: pył zasłania tło (alfa z gęstości wypieku), brzeg lekko podświetlony.
@@ -686,8 +690,11 @@ export class ZoneImage {
     return dt;
   }
 
-  /** Czy cała strefa ma gotowe wypieki (tło i 6 mgławic). */
-  get baked() { return this.bakes.done; }
+  /** Obrazy tła: tło galaktyki i warianty mgławic (indeksy NEBULA_VARIANTS) — pliki albo cele wypieku. */
+  setTextures(bg, nebulae) {
+    this._bgBase.value = bg;
+    for (const n of this._nebBases) n.base.value = nebulae[n.v];
+  }
 
   dispose() {
     for (const m of this.meshes) {
@@ -695,8 +702,19 @@ export class ZoneImage {
       m.material?.dispose();
     }
     this.fleets.dispose();
-    this.bakes.dispose();
   }
+}
+
+/** Tekstura zastępcza 1 × 1 (czerń sRGB, filtr liniowy; tło — lustrzane zawijanie jak plik tła). */
+function placeholderTexture(mirror) {
+  const t = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.minFilter = THREE.LinearFilter;
+  t.magFilter = THREE.LinearFilter;
+  t.generateMipmaps = false;
+  if (mirror) { t.wrapS = THREE.MirroredRepeatWrapping; t.wrapT = THREE.MirroredRepeatWrapping; }
+  t.needsUpdate = true;
+  return t;
 }
 
 // Krok 0 / 1 z długości odcinka [px] (zdegenerowany odcinek — bez rysunku).

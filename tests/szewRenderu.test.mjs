@@ -96,6 +96,7 @@ const SUFITY = {
   'gpu:src/3d/shield3D.js': 2,
   'gpu:src/3d/tsl/zapisF16.js': 2,
   'gpu:src/3d/swarm/swarmSim.js': 1, // 2026-10-22 E12: odczyt stanu dronów dla wieży roju (SwarmReadback — pierścień MAP_READ, asynchronicznie, bez czekania w klatce; worker renderu)
+  'gpu:src/3d/sector/zoneBakes.js': 1, // 2026-11-24 strefa międzygwiezdna (etap 1B): eksport pikseli wypieku do plików public/assets/strefa (ZoneBakes.exportPixels — narzędzie scripts/webgpu/strefa-wypiek.mjs i porównanie w strefa-obraz-gra.mjs); gra go nie woła
   'gpu:src/3d/skybake/skyBaker.js': 1, // 2026-11-24 strefa międzygwiezdna (etap 1B): wypiekacz nieba w grze (tło i mgławice strefy, src/3d/sector/zoneBakes.js) — odczyt to eksport PNG narzędzia nieba (exportPixels), gra go nie woła
   'gpu:src/3d/planetGen/planetGenBaker.js': 3, // 2026-11-24 układy proceduralne w grze (planetGenGame.js): wypiek planet układu RAZ przy starcie — odczyt prób (kwantyle) i wejścia spływu wody (jeden na układ, asynchronicznie, na ekranie ładowania); trzeci (pole regionu) — tylko planeta z bliska, gra go nie woła
   // Math.random w renderze (RW-20)

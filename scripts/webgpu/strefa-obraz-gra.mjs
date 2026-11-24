@@ -248,73 +248,35 @@ async function runMode(mode, idx) {
     const pipe0 = await pipeN();
     const wl0 = workerLogs.length;
     const err0 = logs.errors().length;
-    // WYPIEK W TLE (tylko off — Core3D strony): czas GPU klatek GRY bez wypieku i w trakcie (krok na klatkę), kroki wypieku
+    // WYPIEK NARAZ (tylko off — Core3D strony): czas planu zapasu 'later' na świeżym wypiekaczu (czas ściany, GPU zajęte)
+    // i porównanie wypieku z plikami gry (średnia różnica bajtów po eksporcie). Obraz gry jest z plików.
     if (mode === 'off' && want('wypiek')) {
       await strazMeczu(true);
-      r.wypiekWTle = await ev(`(async () => {
+      r.wypiekNaraz = await ev(`(async () => {
         const H = window.__harness, C = window.Core3D;
-        // zegar GPU co klatkę; koszt kroku wypieku = gpuFrameMs klatki z krokiem − mediana klatek bez wypieku
-        C.gpuTimerSampleEvery = 1;
-        let img = null;
-        const perStep = {};
-        let baza = 0;
-        const sample = async (n, during) => {
-          const ms = [];
-          for (let i = 0; i < n; i++) {
-            const seen = C.gpuFrameSamples;
-            const s0 = img ? img.bakes.stats.steps : 0;
-            await H.frames(1);
-            for (let k = 0; k < 40 && C.gpuFrameSamples === seen; k++) await new Promise((res) => setTimeout(res, 3));
-            if (C.gpuFrameSamples !== seen) {
-              ms.push(C.gpuFrameMs);
-              if (img && img.bakes.stats.steps !== s0) {
-                const k = img.bakes.lastStep || '?';
-                (perStep[k] || (perStep[k] = [])).push(C.gpuFrameMs - baza);
-              }
-            }
-            if (during && during()) break;
-          }
-          ms.sort((a, b) => a - b);
-          const q = (p) => (ms.length ? +ms[Math.min(ms.length - 1, Math.floor(p * ms.length))].toFixed(3) : null);
-          return { probki: ms.length, p50: q(0.5), p90: q(0.9), p99: q(0.99), maks: q(1) };
-        };
-        const przed = await sample(120);
-        baza = przed.p50;
-        const [{ ZoneView }, S] = await Promise.all([import('/src/3d/sector/zoneView.js'), import('/src/game/sector/index.js')]);
+        const [{ ZoneBakes }, S, St] = await Promise.all([import('/src/3d/sector/zoneBakes.js'), import('/src/game/sector/index.js'), import('/src/3d/sector/zoneBakeStamp.js')]);
         const sector = S.generateSector({ seed: 1 });
-        const fleets = S.createFleets(sector);
-        S.advanceFleets(fleets, sector, 90);
-        const t0 = H.realNow();
-        // wypiek W TLE (zapas — init w trakcie gry): krok na klatkę, koszt każdego kroku w klatce gry
-        ZoneView.init(sector, fleets, { bake: 'background' });
-        if (ZoneView.image) ZoneView.image.bakes.clock = () => H.realNow();
-        // rozgrzewka wpisów strefy w tle (bez klatek), potem wypiek krok na klatkę gry
-        for (let i = 0; i < 400 && C.warmup.busy; i++) await new Promise((res) => setTimeout(res, 25));
-        const rozgrzewkaMs = Math.round(H.realNow() - t0);
-        img = ZoneView.image;
-        const tw = H.realNow();
-        const w = await sample(12000, () => img && img.bakes.done);
-        const wypiekMs = Math.round(H.realNow() - tw);
-        const krokiWKlatce = {};
-        for (const [k, v] of Object.entries(perStep)) { v.sort((a, b) => a - b); krokiWKlatce[k] = { n: v.length, p50: +v[v.length >> 1].toFixed(2), p90: +v[Math.floor(v.length * 0.9)].toFixed(2), maks: +v[v.length - 1].toFixed(2) }; }
-        C.gpuTimerSampleEvery = 4;
-        // wypiek NARAZ (domyślny — ekran ładowania): cały plan na świeżym wypiekaczu, czas ściany (GPU zajęte)
-        const { ZoneBakes } = await import('/src/3d/sector/zoneBakes.js');
         const nz = new ZoneBakes(C.renderer, sector);
         nz.clock = () => H.realNow();
         const tn = H.realNow();
         await nz.finishNow();
-        const naraz = { ms: Math.round(H.realNow() - tn), kroki: nz.stats.steps, z: nz.stats.stepsTotal, kompilacje: nz.stats.compiles };
-        const nm = {};
-        for (const [k, v] of Object.entries(nz.stats.passMs)) nm[k] = { n: v.n, sr: +(v.sum / v.n).toFixed(2), maks: +v.max.toFixed(2) };
-        naraz.passy = nm;
+        const naraz = { ms: Math.round(H.realNow() - tn), kroki: nz.stats.steps, kompilacje: nz.stats.compiles };
+        // wypiek w grze ↔ plik: piksele eksportu tej samej jednostki (dither tym samym ziarnem — ma wyjść bajt w bajt)
+        const units = St.zoneBakeUnits(1);
+        naraz.zgodnoscZPlikami = [];
+        for (let i = 0; i < units.length; i++) {
+          const { width, height, pixels } = await nz.exportPixels(i, 1);
+          const blob = await (await fetch('assets/strefa/' + units[i].file)).blob();
+          const bmp = await createImageBitmap(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+          const cv = new OffscreenCanvas(width, height); const c2 = cv.getContext('2d', { willReadFrequently: true }); c2.drawImage(bmp, 0, 0);
+          const f = c2.getImageData(0, 0, width, height).data;
+          let d = 0, mx = 0; for (let k = 0; k < pixels.length; k += 4) for (let q = 0; q < 3; q++) { const e = Math.abs(f[k + q] - pixels[k + q]); d += e; if (e > mx) mx = e; }
+          naraz.zgodnoscZPlikami.push({ plik: units[i].file, sredniaRoznica: +(d / (pixels.length * 0.75)).toFixed(4), maks: mx });
+        }
         nz.dispose();
-        const passMs = {};
-        if (img) for (const [k, v] of Object.entries(img.bakes.stats.passMs)) passMs[k] = { n: v.n, sr: +(v.sum / v.n).toFixed(2), maks: +v.max.toFixed(2) };
-        return { przed, wTrakcie: w, rozgrzewkaMs, wypiekMs, naraz, krokiWKlatce, krokiGpu: passMs,
-          wypiek: img ? { kroki: img.bakes.stats.steps, z: img.bakes.stats.stepsTotal, kompilacje: img.bakes.stats.compiles, done: img.bakes.done } : null };
+        return naraz;
       })()`);
-      console.log('wypiek w tle', JSON.stringify(r.wypiekWTle));
+      console.log('wypiek naraz', JSON.stringify(r.wypiekNaraz));
     }
     // sterownik dev → strefa
     r.start = await ev(`import('/src/3d/sector/zoneViewDev.js').then((m) => m.default.start())`);
@@ -328,7 +290,7 @@ async function runMode(mode, idx) {
       r.wypieki = await ev('window.__strefa.waitBakes()');
     } else {
       let st = null;
-      for (let i = 0; i < 240 && !(st && st.bakes && st.bakes.done); i++) {
+      for (let i = 0; i < 240 && !(st && st.texturesReady && st.warmDone); i++) {
         await ev('window.__strefa.waitBakes()');
         await ev('window.__strefa.runFrames(1, 60)');
         await sleep(250);

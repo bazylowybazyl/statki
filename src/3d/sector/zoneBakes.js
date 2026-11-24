@@ -12,26 +12,16 @@
 // `finishNow()` przełącza na plan NARAZ od początku bieżącej jednostki (tło albo wariant mgławicy). Cele istnieją od
 // startu (WebGPU zeruje teksturę), więc materiały strefy budują się raz, a mgławice dochodzą po kolei bez przebudowy.
 import * as THREE from 'three/webgpu';
-import { screenUV, texture, vec4 } from 'three/tsl';
+import { float, ivec2, screenCoordinate, screenUV, texture, textureLoad, uint, uniform, vec3, vec4 } from 'three/tsl';
 import { SkyBaker } from '../skybake/skyBaker.js';
 import { createGalaktykaStyle } from '../skybake/styleGalaktyka.js';
 import { createMglawicaStyle } from '../skybake/styleMglawica.js';
 import { compileAsyncNaCelu } from '../rozgrzewka.js';
-import { hashU32 } from '../../game/sector/index.js';
+import { NEBULA_VARIANTS, NEBULA_BAKE_SIZE, BG_BAKE_SIZE, zoneBakeUnits } from './zoneBakeStamp.js';
+import { skyHash } from '../skybake/skyBakeNoise.js';
+import { srgbEncode } from '../skybake/skyGameColor.js';
 
-/** Warianty wypieku mgławic: nastawa stylu „mgławica”. */
-export const NEBULA_VARIANTS = Object.freeze([
-  { name: 'gra', preset: 'gra' },
-  { name: 'kolorowa', preset: 'kolorowa' },
-  { name: 'rozeta', preset: 'rozeta' },
-  { name: 'filary', preset: 'filary' },
-  { name: 'fiolet', preset: 'fiolet' },
-  { name: 'pylowa', preset: 'pylowa' }
-]);
-export const NEBULA_BAKE_SIZE = Object.freeze({ width: 1280, height: 800 });
-export const BG_BAKE_SIZE = Object.freeze({ width: 2560, height: 1600 });
-/** Kompozycja duszka: masa główna w środku, wydłużona wzdłuż x (elipsa danych), bez mgiełki tła (brzegi czarne). */
-const SPRITE_COMPOSITION = Object.freeze({ srodekX: 0, srodekY: 0, kat: 0, wydluzenie: 1.45, rozmiar: 0.3, masyRozmiar: 0.55, mgielka: 0, gwiazdy: 0 });
+export { NEBULA_VARIANTS, NEBULA_BAKE_SIZE, BG_BAKE_SIZE } from './zoneBakeStamp.js';
 
 function makeCopyTarget(w, h) {
   const rt = new THREE.RenderTarget(w, h, { type: THREE.HalfFloatType, depthBuffer: false, stencilBuffer: false });
@@ -151,7 +141,7 @@ export class ZoneBakes {
   _planSteps(coarse) {
     const steps = [];
     const table = coarse ? BAKE_STEP_PX_NARAZ : BAKE_STEP_PX;
-    const seed = this.sector.seed;
+    const units = zoneBakeUnits(this.sector.seed);
     /** Początki jednostek (tło, warianty mgławic) — przełączenie planu wraca do początku bieżącej. */
     this._unitStart = [];
     const passSteps = (baker) => {
@@ -163,17 +153,16 @@ export class ZoneBakes {
     };
     // tło galaktyki: nastawa `gra`, bez gwiazd (gwiazdy rysuje obraz w rozdzielczości ekranu)
     const bg = this.bgStyle;
-    const bgSeed = (hashU32(seed, 'tło') % 9999) + 1;
+    const ub = units[0];
     this._unitStart.push(steps.length);
-    steps.push({ apply: () => bg.apply({ ...bg.defaults, ...(bg.presets.gra || {}), gwiazdy: 0 }, bgSeed, this.bgBaker) });
+    steps.push({ apply: () => bg.apply(ub.params, ub.seed, this.bgBaker) });
     passSteps(this.bgBaker);
     steps.push({ mark: () => { this.stats.bg = true; } });
     const st = this.nebStyle;
     for (let i = 0; i < NEBULA_VARIANTS.length; i++) {
-      const v = NEBULA_VARIANTS[i];
-      const vSeed = (hashU32(seed, 'mgławica-wypiek', i) % 9999) + 1;
+      const u = units[i + 1];
       this._unitStart.push(steps.length);
-      steps.push({ apply: () => st.apply({ ...st.defaults, ...(st.presets[v.preset] || {}), ...SPRITE_COMPOSITION }, vSeed, this.nebBaker) });
+      steps.push({ apply: () => st.apply(u.params, u.seed, this.nebBaker) });
       passSteps(this.nebBaker);
       this._passSteps(steps, 'kopia', this._copyQuad.material, this.nebTargets[i], table);
       steps.push({ mark: () => { this.stats.nebulae++; } });
@@ -268,6 +257,7 @@ export class ZoneBakes {
     if (this.done && this.stats.doneMs < 0) {
       this.stats.doneMs = Math.round(nowMs() - this.stats.t0);
       this._releaseScratch();
+      if (typeof this.onDone === 'function') this.onDone(this);
     }
   }
 
@@ -317,7 +307,61 @@ export class ZoneBakes {
     return this.stats;
   }
 
+  /** Tekstura jednostki `i` (0 — tło, 1… — warianty mgławic) po wypieku. */
+  unitTexture(i) { return i === 0 ? this.bgTexture : this.nebTargets[i - 1].texture; }
+
+  /**
+   * Piksele jednostki `i` do pliku (narzędzie `scripts/webgpu/strefa-wypiek.mjs`): wartość tekstury wypieku → sRGB 8 bit
+   * z ditheringiem trójkątnym ±1 LSB (jak eksport SkyBakera), RGBA8, wiersz 0 = góra. Wołać po wypieku.
+   */
+  async exportPixels(i, ditherSeed = 1) {
+    const r = this.renderer;
+    const tex = this.unitTexture(i);
+    const w = tex.image.width;
+    const h = tex.image.height;
+    if (!this._exp) {
+      const salt = uniform(1, 'int');
+      const ip = ivec2(screenCoordinate.xy);
+      // odczyt teksela bez filtrowania; tekstura jednostki podmieniana wartością węzła
+      const src = textureLoad(tex, ip);
+      const ix = uint(ip.x);
+      const iy = uint(ip.y);
+      const su = uint(salt);
+      const n = skyHash(ix, iy, su).add(skyHash(iy, ix, su.add(uint(7919)))).sub(1.0).div(255.0);
+      const m = new THREE.NodeMaterial();
+      m.name = 'Strefa:eksport';
+      m.fragmentNode = vec4(srgbEncode(src.rgb).add(vec3(n)), float(1.0));
+      m.depthTest = false;
+      m.depthWrite = false;
+      this._exp = { src, salt, quad: new THREE.QuadMesh(m), targets: new Map() };
+    }
+    const E = this._exp;
+    E.src.value = tex;
+    E.salt.value = ditherSeed | 0;
+    const key = `${w}x${h}`;
+    let rt = E.targets.get(key);
+    if (!rt) {
+      rt = new THREE.RenderTarget(w, h, { type: THREE.UnsignedByteType, depthBuffer: false, stencilBuffer: false });
+      E.targets.set(key, rt);
+    }
+    const prev = r.getRenderTarget();
+    r.setRenderTarget(rt);
+    await compileAsyncNaCelu(r, E.quad, E.quad.camera);
+    E.quad.render(r);
+    r.setRenderTarget(prev);
+    const raw = await r.readRenderTargetPixelsAsync(rt, 0, 0, w, h);
+    const stride = Math.ceil(w * 4 / 256) * 256;
+    const out = new Uint8ClampedArray(w * h * 4);
+    for (let y = 0; y < h; y++) out.set(raw.subarray(y * stride, y * stride + w * 4), y * w * 4);
+    for (let k = 3; k < out.length; k += 4) out[k] = 255;
+    return { width: w, height: h, pixels: out };
+  }
+
   dispose() {
+    if (this._exp) {
+      this._exp.quad.material.dispose();
+      for (const t of this._exp.targets.values()) t.dispose();
+    }
     if (!this._released) {
       this.nebBaker.dispose();
       this._copyQuad.material.dispose();

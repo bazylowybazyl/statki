@@ -17,62 +17,132 @@
 // createFleets — te same funkcje co gra), ten sam obraz (ZoneImage) i ta sama ścieżka klatki (Core3D.renderZone).
 import { Core3D } from '../core3d.js';
 import { RenderWorld } from '../../render/renderWorld.js';
+import * as THREE from 'three/webgpu';
 import { ZoneImage } from './zoneImage.js';
+import { ZoneBakes } from './zoneBakes.js';
+import { zoneBakeStamp, zoneBakeStampMatches, ZONE_BAKE_DIR } from './zoneBakeStamp.js';
+import { loadImageBitmap } from '../canvas2d.js';
 import { genPlanetsState } from '../planetGenGame.js';
 import { generateSector, createFleets, SECTOR_VERSION } from '../../game/sector/index.js';
 import { ZONE_PAGE, createZoneViewState, copyZoneTransition } from '../../render/zoneFrame.js';
 import { createZoneMirror, applyZoneBlock } from '../../render/blocks/zoneBlock.js';
 
 /**
- * Obraz strefy na jednym Core3D (strona w trybie off albo worker): budowa obrazu po gotowym urządzeniu, wpis
- * rozgrzewki (faza 'loading' — ekran ładowania: NodeBuilder tła strefy ~75–100 ms CPU, w grze byłby przestojem;
- * włączenie strefy przed końcem kolejki → compileNow), krok wypieku raz na klatkę (krok Core3D.fx w klatkach gry,
- * w klatkach strefy — wprost).
+ * Obraz strefy na jednym Core3D (strona w trybie off albo worker): budowa obrazu po gotowym urządzeniu, wpis rozgrzewki
+ * sceny strefy (faza 'loading' — NodeBuilder tła strefy ~55–100 ms CPU, w grze byłby przestojem; włączenie strefy przed
+ * końcem kolejki → compileNow) i ŹRÓDŁO obrazów tła (tło galaktyki + 6 wariantów mgławic):
+ *   'files' (domyślne, decyzja SPEC 2026-11-24) — gotowe pliki `public/assets/strefa/` (stempel zgodny z kodem —
+ *     zoneBakeStamp.js), dekodowanie ImageBitmap poza wątkiem, wgranie kolejką Core3D w wolnej chwili; brak pliku albo
+ *     stempel niezgodny → ostrzeżenie i 'later';
+ *   'later' — wypiek NARAZ przy pierwszym włączeniu strefy (pod pełnym zakryciem przejścia — `hold` czeka na
+ *     `ZoneView.whenReady()`);
+ *   'loading' — wypiek NARAZ na ekranie ładowania (`Core3D.warmup.track`; A/B narzędzi — +3,6 s startu na stronie układu
+ *     proceduralnego, pomiar 2026-11-24);
+ *   'background' — wypiek w tle krok na klatkę (narzędzia; marsz objętości dokłada ~3–5 ms GPU do klatki).
  */
 export function createZoneRenderer(core) {
   const R = {
     image: null,
+    bakes: null,
+    mode: 'files',
+    texturesReady: false,
     active: false,
     warmEntry: null,
     warmedNow: false,
+    warmDone: false,
     frames: 0,
     lastMs: 0,
-    /**
-     * Obraz strefy na gotowym urządzeniu. `opts.loading` (domyślnie true): wypiek NARAZ na ekranie ładowania —
-     * `Core3D.warmup.track` (flush ekranu ładowania czeka na niego); false — obraz powstaje w grze: wypiek w tle krok na
-     * klatkę (zapas — marsz objętości mgławicy dokłada ~3–5 ms GPU do klatki; zoneBakes.js).
-     */
+    error: null,
     ensure(sector, fleets, opts = {}) {
       if (R.image || !core.gpuReady || !core.renderer) return R.image;
-      const loading = opts.loading !== false;
-      const img = new ZoneImage(core.renderer, sector, fleets, { bakeCoarse: loading });
-      R.bakeMode = loading ? 'naraz' : 'w tle';
+      const img = new ZoneImage(core.renderer, sector, fleets);
       R.image = img;
+      R.sector = sector;
       if (core.warmup) {
         R.warmEntry = core.warmup.add({
           name: 'strefa: obraz', objects: () => img.meshes, camera: img.camera, scene: img.scene, ortho: true,
           phase: 'loading'
         });
         Promise.resolve(R.warmEntry && R.warmEntry.promise).then(() => { R.warmDone = true; }, () => { R.warmDone = true; });
-        // materiały wypiekacza (10–40 ms NodeBuildera każdy) — też na ekranie ładowania, każdy na celu swojego passu;
-        // wypiek w tle rusza dopiero po nich (bramka ZoneBakes.open)
-        const proms = [];
-        for (const s of img.bakes.compileList()) {
-          proms.push(core.warmup.add({ name: `strefa: wypiek ${s.obj.material?.name || '?'}`, objects: s.obj, camera: s.cam, target: s.target, scene: null, split: false, phase: 'loading' }).promise);
-        }
-        const ready = Promise.all(proms).catch(() => false);
-        if (loading) core.warmup.track(ready.then(() => img.bakes.finishNow()).catch((e) => console.error('[strefa: wypieki]', e)));
-        else ready.then(() => img.bakes.open());
-      } else { img.bakes.open(); R.warmDone = true; }
-      core.addFxStep({ name: 'strefa: wypieki', update: () => { if (R._bakeReady()) img.bakes.step(); } });
+      } else R.warmDone = true;
+      core.addFxStep({ name: 'strefa: wypieki', update: () => { if (R._bakeReady()) R.bakes.step(); } });
+      const mode = opts.bake || 'files';
+      if (mode === 'files') {
+        const job = R._loadFiles(sector).catch((e) => {
+          R.error = e;
+          console.warn(`[strefa] obrazy tła strefy z plików niedostępne (${e && e.message || e}) — wypiek przy pierwszym włączeniu strefy`);
+          R._startBakes('later');
+        });
+        if (core.warmup) core.warmup.track(job);
+      } else R._startBakes(mode);
       if (R.active) R._warmNow();
       return img;
     },
-    // Wypiek w tle rusza po rozgrzewce strefy (bramka ZoneBakes.open), po całej kolejce rozgrzewki (także `after`) i po
+
+    /** Pliki: stempel zgodny z kodem → 7 obrazów (ImageBitmap) → tekstury sRGB obrazu → wgranie w wolnej chwili. */
+    async _loadFiles(sector) {
+      const code = zoneBakeStamp(sector.seed, Number(sector.version) || SECTOR_VERSION);
+      const res = await fetch(`${ZONE_BAKE_DIR}stempel.json`);
+      if (!res.ok) throw new Error(`stempel: HTTP ${res.status}`);
+      const stamp = await res.json();
+      if (!zoneBakeStampMatches(stamp, code)) throw new Error('stempel plików niezgodny z kodem (ziarno, wersja sektora albo nastawy wypieku)');
+      const texs = await Promise.all(code.pliki.map(async (u, i) => {
+        const bmp = await loadImageBitmap(`${ZONE_BAKE_DIR}${u.file}`);
+        if (bmp.width !== u.width || bmp.height !== u.height) throw new Error(`${u.file}: rozmiar ${bmp.width}×${bmp.height}`);
+        const t = new THREE.Texture(bmp);
+        t.name = `strefa:${u.name}`;
+        t.colorSpace = THREE.SRGBColorSpace;
+        t.flipY = false;
+        t.minFilter = THREE.LinearFilter;
+        t.magFilter = THREE.LinearFilter;
+        t.generateMipmaps = false;
+        if (i === 0) { t.wrapS = THREE.MirroredRepeatWrapping; t.wrapT = THREE.MirroredRepeatWrapping; }
+        t.needsUpdate = true;
+        return t;
+      }));
+      R.image.setTextures(texs[0], texs.slice(1));
+      R.files = texs;
+      R.mode = 'files';
+      if (typeof core.queueTextureUpload === 'function') for (const t of texs) core.queueTextureUpload(t);
+      // gotowe, gdy kolejka wgrań je zdjęła (wgranie w wolnej chwili — ekran ładowania czeka na to przez track)
+      for (let k = 0; k < 2000 && core._textureUploadQueue && texs.some((t) => core._textureUploadQueue.includes(t)); k++) {
+        await new Promise((r) => setTimeout(r, 10));
+      }
+      R.texturesReady = true;
+    },
+
+    /** Wypiekacz (zapasy i A/B): 'later' — przy włączeniu strefy, 'loading' — teraz pod kurtyną, 'background' — w tle. */
+    _startBakes(mode) {
+      const img = R.image;
+      R.mode = mode;
+      R.bakes = new ZoneBakes(core.renderer, R.sector, { coarse: mode !== 'background' });
+      R.bakes.onDone = () => {
+        img.setTextures(R.bakes.bgTexture, R.bakes.nebTargets.map((t) => t.texture));
+        R.texturesReady = true;
+      };
+      if (mode === 'background' && core.warmup) {
+        const proms = [];
+        for (const s of R.bakes.compileList()) {
+          proms.push(core.warmup.add({ name: `strefa: wypiek ${s.obj.material?.name || '?'}`, objects: s.obj, camera: s.cam, target: s.target, scene: null, split: false, phase: 'loading' }).promise);
+        }
+        Promise.all(proms).then(() => R.bakes.open(), () => R.bakes.open());
+      } else if (mode === 'loading' && core.warmup) {
+        core.warmup.track(R.bakes.finishNow().catch((e) => console.error('[strefa: wypieki]', e)));
+      } else if (mode === 'later' && R.active) {
+        R._bakeNow();
+      }
+    },
+    _bakeNow() {
+      if (!R.bakes || R.bakes.done || R._baking) return;
+      R._baking = true;
+      const job = R.bakes.finishNow().catch((e) => console.error('[strefa: wypieki]', e));
+      if (core.warmup) core.warmup.track(job);
+    },
+    // Wypiek w tle (tylko 'background') rusza po rozgrzewce (bramka ZoneBakes.open), po całej kolejce rozgrzewki i po
     // wypieku planet generatora (układ proceduralny) — karta nie dostaje wypieku strefy obok pracy startu gry.
     _bakeReady() {
-      const img = R.image;
-      if (!img || img.bakes.done || !img.bakes.isOpen) return false;
+      const b = R.bakes;
+      if (!b || b.done || !b.isOpen) return false;
       if (core.warmup && core.warmup.busy) return false;
       const gs = genPlanetsState();
       return !(gs && gs.stan === 'wypiek');
@@ -84,19 +154,20 @@ export function createZoneRenderer(core) {
       // włączenie strefy przed końcem kolejki rozgrzewki: budowy teraz, pipeline'y w tle (rysunek z pipeline'em
       // w budowie pomija osłona Core3D) — bez pipeline'ów synchronicznych
       Promise.resolve(core.warmup.compileNow(img.meshes, { camera: img.camera, scene: img.scene, ortho: true })).then(() => { R.warmDone = true; }, () => { R.warmDone = true; });
-      // wypiek niedokończony (strefa przed końcem pracy w tle — F5 w strefie): reszta od razu, pod zakryciem
-      if (!img.bakes.done) core.warmup.track(img.bakes.finishNow());
     },
     setActive(on) {
       R.active = !!on;
-      if (R.active) R._warmNow();
+      if (!R.active) return;
+      R._warmNow();
+      // wypiek niedokończony (zapas 'later', w tle — F5 w strefie): reszta NARAZ, pod zakryciem przejścia
+      if (R.bakes && !R.bakes.done) R._bakeNow();
     },
     /** Klatka strefy: widok → obraz → Core3D.renderZone (tryb off — z `ZoneView.blit`, worker — z `renderZonePage`). */
     frame(view) {
       const img = R.image;
       if (!img || !core.gpuReady) return false;
       const t0 = performance.now();
-      if (R._bakeReady()) img.bakes.step();
+      if (R._bakeReady()) R.bakes.step();
       const w = core._viewCssW();
       const h = core._viewCssH();
       img.update(view, w, h, core.pxScale || 1);
@@ -105,13 +176,18 @@ export function createZoneRenderer(core) {
       R.lastMs = performance.now() - t0;
       return true;
     },
-    /** Gotowy: obraz zbudowany, wypieki skończone, rozgrzewka sceny strefy zakończona. */
+    /** Gotowy: obraz zbudowany, obrazy tła na miejscu (pliki wgrane albo wypiek skończony), rozgrzewka sceny zakończona. */
     ready() {
-      return !!(R.image && R.image.bakes.done && R.warmDone);
+      return !!(R.image && R.texturesReady && R.warmDone);
     },
     stats() {
       const img = R.image;
-      return img ? { frames: R.frames, lastMs: +R.lastMs.toFixed(2), bakeMode: R.bakeMode, bakes: { ...img.bakes.stats, passMs: undefined, done: img.bakes.done }, meshes: img.meshes.length, shipsLoaded: img.fleets.loaded } : null;
+      return img ? {
+        frames: R.frames, lastMs: +R.lastMs.toFixed(2), mode: R.mode, texturesReady: R.texturesReady, warmDone: R.warmDone,
+        error: R.error ? String(R.error.message || R.error) : null,
+        bakes: R.bakes ? { ...R.bakes.stats, passMs: undefined, done: R.bakes.done } : null,
+        meshes: img.meshes.length, shipsLoaded: img.fleets.loaded
+      } : null;
     }
   };
   return R;
@@ -126,14 +202,14 @@ export const ZoneView = {
   zr: null,
 
   /**
-   * Raz, przed `Core3D.warmup.flush()` ekranu ładowania (rozgrzewka i wypiek strefy idą pod kurtyną ładowania).
-   * `opts.bake`: 'loading' (domyślnie) albo 'background' — init w trakcie gry (wypiek w tle, zapas).
+   * Raz, przed `Core3D.warmup.flush()` ekranu ładowania (rozgrzewka sceny strefy i wczytanie obrazów tła idą pod kurtyną).
+   * `opts.bake`: 'files' (domyślnie — gotowe pliki, zapas 'later'), 'later', 'loading', 'background' (createZoneRenderer).
    */
   init(sector, fleets, opts = {}) {
     if (!sector || !fleets) throw new Error('ZoneView.init: brak sektora albo flot');
     // raz na stronę — drugie wołanie (np. sterownik dev przy już wpiętej strefie) nic nie zmienia
     if (this.sector) return;
-    const loading = opts.bake !== 'background';
+    const bake = opts.bake || 'files';
     // A/B narzędzi: `?strefaObraz=0` — bez obrazu strefy (bez rozgrzewki i wypieku; ziarno nie idzie do bloku — worker też
     // nic nie buduje); gra pokazuje wtedy nakładkę 2D jak bez modułu
     if (/[?&]strefaObraz=0\b/.test(String(RenderWorld.pageSearch || ''))) { this.disabled = true; return; }
@@ -146,8 +222,8 @@ export const ZoneView = {
     if (Core3D.noDevice) { this.proxy = true; return; }
     this.zr = createZoneRenderer(Core3D);
     this.zr.setActive(ZONE_PAGE.active);
-    if (Core3D.gpuReady) this.zr.ensure(sector, fleets, { loading });
-    else Promise.resolve(Core3D.ready).then((ok) => { if (ok) this.zr.ensure(sector, fleets, { loading }); });
+    if (Core3D.gpuReady) this.zr.ensure(sector, fleets, { bake });
+    else Promise.resolve(Core3D.ready).then((ok) => { if (ok) this.zr.ensure(sector, fleets, { bake }); });
   },
 
   setActive(on) {
@@ -209,8 +285,8 @@ export const ZoneView = {
     });
   },
 
-  /** Wypieki gotowe (tryb off; worker — `stats()` z narzędzi workera). */
-  get baked() { return !!this.zr?.image?.baked; },
+  /** Wypiekacz obrazów tła (zapasy i narzędzia) albo null — obrazy z plików. */
+  get bakes() { return this.zr?.bakes || null; },
   stats() { return this.zr ? this.zr.stats() : { proxy: this.proxy, lightPages: ZONE_PAGE.lightPages }; },
   /** Obraz (narzędzia, A/B warstw: `ZoneView.image.mul`). */
   get image() { return this.zr?.image || null; }
@@ -227,7 +303,7 @@ export function createZoneWorkerView(core) {
     fleets: null,
     zr: createZoneRenderer(core),
     error: null,
-    /** `hint.loading` — strona pod kurtyną ładowania (klatka zero workera): wypiek naraz, inaczej w tle. */
+    /** `hint.bake` — źródło obrazów tła (domyślnie pliki; createZoneRenderer). */
     page(blk, hint = null) {
       if (!blk || !blk.f64) return null;
       const m = applyZoneBlock(blk, W.mirror);
@@ -246,7 +322,7 @@ export function createZoneWorkerView(core) {
         }
       }
       if (W.zr.active !== m.active) W.zr.setActive(m.active);
-      if (W.sector && !W.zr.image) W.zr.ensure(W.sector, W.fleets, { loading: !!(hint && hint.loading) });
+      if (W.sector && !W.zr.image) W.zr.ensure(W.sector, W.fleets, { bake: (hint && hint.bake) || 'files' });
       return m;
     },
     render() { return W.zr.frame(W.mirror.view); },

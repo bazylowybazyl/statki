@@ -242,3 +242,38 @@ test('RenderWorld.zoneTransition: tryb off — ZONE_PAGE strony, źródło migaw
   RenderWorld.setSource(null);
   copyZoneTransition(ZONE_PAGE.transition, null);
 });
+
+test('obrazy tła strefy z plików: stempel public/assets/strefa zgodny z kodem (ziarno, wersja sektora, nastawy), pliki są', async () => {
+  const { zoneBakeStamp, zoneBakeStampMatches, zoneBakeUnits, ZONE_BAKE_VERSION } = await import('../src/3d/sector/zoneBakeStamp.js');
+  const { SECTOR_SEED } = await import('../src/data/starSystems.js');
+  const { SECTOR_VERSION } = await import('../src/game/sector/index.js');
+  const { existsSync, statSync } = await import('node:fs');
+  const dir = new URL('../public/assets/strefa/', import.meta.url);
+  const file = JSON.parse(readFileSync(new URL('stempel.json', dir), 'utf8'));
+  const code = zoneBakeStamp(SECTOR_SEED, SECTOR_VERSION);
+  assert.equal(file.v, ZONE_BAKE_VERSION);
+  assert.ok(zoneBakeStampMatches(file, code),
+    'stempel plików niezgodny z kodem — wypiecz od nowa: node scripts/webgpu/strefa-wypiek.mjs --zapisz 1 (zmiana nastaw stylu, ziarna albo wersji sektora)');
+  for (const u of zoneBakeUnits(SECTOR_SEED)) {
+    const f = new URL(u.file, dir);
+    assert.ok(existsSync(f) && statSync(f).size > 1000, `plik ${u.file}`);
+    // nagłówek RIFF / WEBP
+    const head = readFileSync(f).subarray(0, 12).toString('latin1');
+    assert.ok(head.startsWith('RIFF') && head.slice(8, 12) === 'WEBP', `${u.file}: WebP`);
+  }
+  // inna nastawa = inny hasz (stempel wykrywa zmianę stylu)
+  const other = zoneBakeStamp(SECTOR_SEED + 1, SECTOR_VERSION);
+  assert.notEqual(other.hash, code.hash);
+});
+
+test('obraz strefy: setTextures podmienia obrazy tła bez przebudowy grafu (klony próbek czytają wartość bazy)', () => {
+  const renderer = nodeRenderer();
+  const img = new ZoneImage(renderer, sector, fleets);
+  const bg = new THREE.Texture();
+  const neb = Array.from({ length: 6 }, () => new THREE.Texture());
+  const before = img.meshes.map((m) => m.material.fragmentNode);
+  img.setTextures(bg, neb);
+  assert.equal(img._bgBase.value, bg);
+  for (const n of img._nebBases) assert.equal(n.base.value, neb[n.v]);
+  assert.deepEqual(img.meshes.map((m) => m.material.fragmentNode), before, 'graf bez zmian');
+});
