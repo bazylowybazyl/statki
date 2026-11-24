@@ -49,6 +49,7 @@ paths:
   `rng` rekordu floty → ten sam sektor i te same wejścia gracza = te same floty. Rekord floty = liczby i napisy (migawka =
   JSON); nowe pole stanu floty → inicjalizacja w `createFleets` (kształt obiektu stały, migawka je niesie). Krok bez
   alokacji poza zdarzeniami (`pushEvent`, rzadkie); gorące funkcje strefy (`zoneAt`, `nebulaDensityAt`) piszą do `out`.
+- PRZEWIJANIE D10 i ZACZEP GRACZA (strefa w grze, reguła `strefa-w-grze`): `advanceFleetsCoarse(state, sector, s, player, tick)` — całe kroki `tick` (1 s) bez ruszania akumulatora, reszta zwykłym `advanceFleets`; woła go tylko `advanceZoneClock` (próg 10 min — ta sama długość, ten sam krok). `tickOnce` bierze krok z argumentu (domyślnie `FLEET_TICK` — bieg bit w bit). `fleetBreakOffPlayer(state, sector, i)` — banda odskakuje od gracza jak po przechwyceniu (etap 1A: atak gracza do czasu bitwy).
 - WPIS REJESTRU UKŁADÓW (`STAR_SYSTEMS`, `src/data/starSystems.js`, reguła `uklady-gwiezdne`) z opisu sektora:
   `systemRegistryEntry` / `sectorRegistryEntries` (`sectorRegistry.js`, funkcje czyste). Id planet w sektorze =
   `globalBodyId(idUkładu, idLokalny)` (lokalny `p<n>`, pas `pas<n>`), w grze id lokalne. Nazwy planet bez 'earth' / 'mars' /

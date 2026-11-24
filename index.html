@@ -897,9 +897,19 @@
     import { formatLocalDistance, formatVelocity, resolveWorldUnitsPerAu } from './src/config/units.js';
     import { BELT_DEFINITIONS, getOutermostBeltEdgeAu } from './src/data/asteroidTypes.js';
     import { buildSystemMap, SYSTEM_MAP_CONSTANTS, normalizeWorldSeed, resolveWorldSeed, systemMapAngleForSeed, sunWellRadius } from './src/data/systemMap.js';
-    import { getStarSystem, resolveStarSystemId, systemHome } from './src/data/starSystems.js';
+    import { getStarSystem, resolveStarSystemId, systemHome, VOID_SYSTEM, VOID_SYSTEM_ID, isVoidPageSearch, starSector } from './src/data/starSystems.js';
     import { systemBeltDefinitions, systemBeltOfKind, systemBeltWorldOptions } from './src/data/systemBelts.js';
     import { systemEntrySpawn } from './src/game/systemEntry.js';
+    // Strefa międzygwiezdna w grze (blok „STREFA MIĘDZYGWIEZDNA”, reguła `strefa-w-grze`).
+    import { createZoneMode, ZONE_CAMERA } from './src/game/zone/zoneMode.js';
+    import { createZoneState, zoneRouteIndex, zoneSystemName, setZoneRoute } from './src/game/zone/zoneState.js';
+    import { parseZoneSave, restoreZoneState, buildZoneSave } from './src/game/zone/zoneSave.js';
+    import { worldJumpPoints, worldJumpCornerAt, routeCornerToward } from './src/game/zone/zoneRules.js';
+    import { transitionSessionRecord, parseTransitionSession, TRANSITION_SESSION_KEY } from './src/game/zone/zoneTransitions.js';
+    import { fillZoneViewState } from './src/game/zone/zoneViewFill.js';
+    import { jumpPointPosition } from './src/game/sector/sectorZone.js';
+    import { fleetBreakOffPlayer } from './src/game/sector/sectorFleets.js';
+    import { createZoneOverlay, drawZoneTransitionCover } from './src/ui/zone/zoneOverlay.js';
     import { WORLD, setWorldSize } from './src/world/world.js';
     import { initShieldSystem, updateShieldFx, registerShieldImpact, resizeShieldSystem, triggerEnergyShot as applyEnergyShot, isEntityShieldBlocking, isShieldChargedEnoughToActivate, setEntityShieldForcedOff, getEntityShieldBaseRadius, getEntityShieldBlockingProgress, getEntityShieldRadiusTowards, getEntityShieldBlockingRadius, getEntityShieldRayEnter } from './shieldSystem.js';
     // DODANO IMPORT SHIP_PHYSICS
@@ -935,7 +945,7 @@
     } from "./src/game/shipModifiers.js";
     // Warstwa wejścia (docs/PLAN-pad.md, etap 1): pady, akcje, konteksty — klej w bloku „WEJŚCIE / PAD”.
     import { createInput } from "./src/input/input.js";
-    import { buildKeydownMap } from "./src/input/inputActions.js";
+    import { buildKeydownMap, ZONE_KEYDOWN_ORDER, ZONE_PAD_ACTIONS } from "./src/input/inputActions.js";
     import { PAD_FAMILY_IDS } from "./src/input/padDevice.js";
     import {
       applyNpcFlightVector,
@@ -2623,9 +2633,9 @@
     function hideMainMenu() {
       if (mainMenuEl) mainMenuEl.classList.add('hidden');
 
-      // POKAZ HUD GRY TYLKO JESLI GRA JEST ROZPOCZETA
+      // POKAZ HUD GRY TYLKO JESLI GRA JEST ROZPOCZETA (w strefie międzygwiezdnej i na mapie gwiezdnej — schowany)
       if (gameStarted) {
-        toggleGameUI(true);
+        toggleGameUI(!(ZoneMode && ZoneMode.showsZone));
         setPaused(false);
       }
     }
@@ -5715,6 +5725,8 @@
         env.travelTarget = null;
       }
       env.features = radarFeaturesWithPirateRock(hudRadarWorldFeatures);   // + planetoida pod bazą piratów (misja 1)
+      // punkty skoku świata (rogi) — strefa międzygwiezdna (blok „STREFA MIĘDZYGWIEZDNA”)
+      env.jumpPoints = ZoneMode && !ZoneMode.voidPage && ZoneMode.mode === 'system' ? ZONE_JUMP_POINTS : null;
       env.rings = haloWorld ? haloWorld.entries : null;
       env.belt = beltWorld || null;
       _neaRadarBodies.length = 0;
@@ -7139,16 +7151,20 @@
     // Strona buduje JEDEN układ przy starcie: `?uklad=<id>`, potem układ z zapisu gracza (`game`, playerSave.js), potem
     // Układ Słoneczny. Inny układ = przeładowanie strony. Ciała mają id lokalne dla układu ('earth') — drugi układ nigdy
     // nie jest załadowany obok.
+    // Strona pustki (`?strefa=1`, strefa międzygwiezdna — blok „STREFA MIĘDZYGWIEZDNA”): świat bez planet, pasów, stacji
+    // i treści ręcznej, gra w trybie strefy od startu. Zapis gracza nie wskazuje pustki (systemId = ostatni układ).
+    const VOID_PAGE = isVoidPageSearch(location.search);
+    window.VOID_PAGE = VOID_PAGE;
     const CURRENT_SYSTEM_INFO = (() => {
       let savedSystemId = null;
       try { savedSystemId = JSON.parse(localStorage.getItem(PLAYER_SAVE_KEY) || 'null')?.systemId ?? null; } catch { savedSystemId = null; }
       return resolveStarSystemId(location.search, savedSystemId);
     })();
-    const CURRENT_SYSTEM = getStarSystem(CURRENT_SYSTEM_INFO.id);
+    const CURRENT_SYSTEM = VOID_PAGE ? VOID_SYSTEM : getStarSystem(CURRENT_SYSTEM_INFO.id);
     // Dom gracza w układzie (start gry swobodnej, POWRÓT, port wezwań, holownik) — null w układzie bez domu.
     const SYSTEM_HOME = systemHome(CURRENT_SYSTEM);
     window.CURRENT_SYSTEM_ID = CURRENT_SYSTEM.id;
-    if (CURRENT_SYSTEM_INFO.rejected) console.warn(`[układ] nieznany układ „${CURRENT_SYSTEM_INFO.rejected}” — buduję ${CURRENT_SYSTEM.id}`);
+    if (CURRENT_SYSTEM_INFO.rejected && !VOID_PAGE) console.warn(`[układ] nieznany układ „${CURRENT_SYSTEM_INFO.rejected}” — buduję ${CURRENT_SYSTEM.id}`);
     // Układ z treścią ręczną (Układ Słoneczny): fabuła, ekonomia ruchu v2, ringi, doki, K-7, NEA, komety, małe ciała, baza
     // piratów. Układ proceduralny (wpis z sektora mapy gwiezdnej) ma tylko gwiazdę, planety z generatora i pasy z wpisu.
     const SYSTEM_HANDMADE = !!CURRENT_SYSTEM.handmade;
@@ -18031,11 +18047,16 @@
     }
 
     function buildCurrentPlayerSave() {
-      const spot = Number.isFinite(playerSaveSpot.x) ? playerSaveSpot : { x: ship.pos.x, y: ship.pos.y, angle: ship.angle };
+      // Przeładowanie przejścia (blok „STREFA MIĘDZYGWIEZDNA”, P2b): zapis CELU — układ, róg wejścia, Atlas w rogu.
+      const zo = zoneSaveOverride;
+      const spot = zo ? zo : Number.isFinite(playerSaveSpot.x) ? playerSaveSpot : { x: ship.pos.x, y: ship.pos.y, angle: ship.angle };
       const story = StoryGame.active || StoryGame.completed;
       return buildPlayerSave({
         worldSeed: WORLD_SEED,
-        systemId: CURRENT_SYSTEM.id,
+        // układ strony; w strefie na stronie pustki — ostatnio opuszczony (ZoneMode.saveSystemId)
+        systemId: zo ? zo.systemId : ZoneMode ? ZoneMode.saveSystemId() : CURRENT_SYSTEM.id,
+        // blok strefy (src/game/zone/zoneSave.js): położenie, paliwo, zegar, eksploracja, floty sektora, trasa
+        zone: ZoneMode?.state ? buildZoneSave(ZoneMode.state, zo ? zo.location : ZoneMode.saveLocation()) : null,
         savedAt: Date.now(),
         playTimeSec,
         player: {
@@ -18104,7 +18125,7 @@
     function readPlayerSave() {
       let raw = null;
       try { raw = localStorage.getItem(PLAYER_SAVE_KEY); } catch { return { save: null, reason: 'brak dostępu' }; }
-      return parsePlayerSave(raw, { worldSeed: WORLD_SEED, systemId: CURRENT_SYSTEM.id, bounds: { w: WORLD.w, h: WORLD.h } });
+      return parsePlayerSave(raw, { worldSeed: WORLD_SEED, systemId: CURRENT_SYSTEM.id, bounds: { w: WORLD.w, h: WORLD.h }, zonePage: VOID_PAGE });
     }
 
     /** Start gry: bez wczytanego zapisu stary zapis gracza znika (jak ekonomia — „Nowa gra” od zera). */
@@ -18162,6 +18183,685 @@
         playerSaveSpot.angle = p.angle;
       }
     }
+
+
+    // ============================================================
+    // STREFA MIĘDZYGWIEZDNA (etap 1A, 2026-11-24; docs/PLAN-mapa-gwiezdna.md § „SPEC wdrożenia w grze”, reguła
+    // `strefa-w-grze`) — tryb strony (`ZoneMode.mode`: 'system' | 'zone'; 'battle' — etap 2), lot Atlasa po mapie
+    // gwiezdnej, wylot rogiem świata (P1, bez przeładowania), powrót do układu strony (P2a) i przylot do innego układu
+    // (P2b — zapis, przeładowanie `?uklad=<id>&wczytaj=1&przejscie=arrive`), podgląd mapy gwiezdnej z układu (P3).
+    // Logika: src/game/zone/ (czysta), nakładka 2D: src/ui/zone/zoneOverlay.js. Obraz GPU strefy: src/3d/sector/zoneView.js
+    // (etap 1B) — bez modułu strefę rysuje nakładka (obraz zastępczy), w trybie worker na kanwie gry wprost.
+    // W trybie strefy świat strony STOI: gałąź `zoneLoopFrame` w loop() przed slotami renderu — bez physicsStep, ruchu
+    // v2, fabuły, dźwięków świata i render(); autozapis działa (blok `zone` zapisu gracza). Floty sektora liczą się na
+    // żywo w każdym trybie (`ZoneMode.frame` — w układzie z czasem gry kroków fizyki).
+    // ============================================================
+    /** Kontroler trybu strony (src/game/zone/zoneMode.js) — od startu gry (`ensureZoneMode`). */
+    let ZoneMode = null;
+    let zoneOverlay = null;
+    /** Obraz GPU strefy (etap 1B) albo null — import przez glob Vite (bez pliku: pusty słownik, bez błędu 404). */
+    let ZoneView = null;
+    let zoneViewState = null;
+    let zoneViewOn = false;
+    let _zoneViewMods = {};
+    try { _zoneViewMods = import.meta.glob('./src/3d/sector/zoneView.js'); } catch { _zoneViewMods = {}; }
+    const _zoneViewLoader = _zoneViewMods['./src/3d/sector/zoneView.js'] || null;
+    const zoneViewReady = _zoneViewLoader
+      ? _zoneViewLoader().then((m) => { ZoneView = m.ZoneView || m.default || null; }).catch((err) => { console.warn('[strefa] obraz strefy (zoneView) niedostępny — nakładka 2D:', err); })
+      : Promise.resolve();
+    /** Punkty skoku świata układu (rogi wejścia, strefa 60 tys. j.) — stałe obiekty (klucze śladów radaru, cele TRAVEL TO). */
+    const ZONE_JUMP_POINTS = worldJumpPoints(SUN.x, SUN.y, Math.min(WORLD.w, WORLD.h) / 2);
+    for (const p of ZONE_JUMP_POINTS) { p.name = `PUNKT SKOKU ${p.key}`; p.jumpPoint = true; p.id = `jump:${p.key}`; }
+    /** Zapis przed przeładowaniem przejścia (P2b): stan celu — `beforeunload` nie nadpisuje go stanem strony. */
+    let zoneSaveOverride = null;
+    /** Podgląd mapy otwarty z CIC (oddalenie poza najdalszy zoom) — zamknięcie wraca do CIC. */
+    let zoneMapFromCic = false;
+    /** Tryb worker po powrocie do układu: kanwa gry wprost, aż worker złoży nowe klatki (stara bitmapa sprzed wylotu). */
+    let _zoneDirectHold = 0;
+    /** Klatki pętli gry w trybie strefy (narzędzia: gra ruszyła, gdy świat stoi i `__frameId` nie rośnie). */
+    let zoneLoopFrames = 0;
+    /** Komunikat nakładki strefy (HUD kokpitu jest schowany w strefie). */
+    const zoneBanner = { text: '', until: 0, tone: '' };
+    const _zoneInput = { thrust: 0, turn: 0, burn: false, manual: false, panX: 0, panY: 0 };
+    const _zoneScr = { x: 0, y: 0 };
+    const _zoneScr2 = { x: 0, y: 0 };
+    const _zoneDrag = { on: false, x: 0, y: 0, moved: false, button: 0 };
+    const ZONE_KEYDOWN = buildKeydownMap(ZONE_KEYDOWN_ORDER);
+    const ZONE_KEYS = { jump: 'Enter', map: 'M', scan: 'X', attack: 'F', route: 'R', autopilot: 'T' };
+    /** Przejście z poprzedniej strony (P2b): `przejscie=<kind>` + sessionStorage — wznowienie od `hold` po starcie gry. */
+    const ZONE_PAGE_TRANSITION = (() => {
+      const q = new URLSearchParams(location.search);
+      const kind = q.get('przejscie');
+      if (!kind) return null;
+      let raw = null;
+      try { raw = sessionStorage.getItem(TRANSITION_SESSION_KEY); sessionStorage.removeItem(TRANSITION_SESSION_KEY); } catch { raw = null; }
+      q.delete('przejscie');
+      try { history.replaceState(history.state, '', `${location.pathname}${q.toString() ? `?${q}` : ''}${location.hash}`); } catch { /* adres bez zmian */ }
+      return parseTransitionSession(raw, kind);
+    })();
+
+    /** Kontroler strefy (sektor ze stałego ziarna, floty, eksploracja) — raz, przy starcie gry. */
+    function ensureZoneMode() {
+      if (ZoneMode) return ZoneMode;
+      const sector = starSector();
+      ZoneMode = createZoneMode({
+        sector,
+        pageSystemId: VOID_PAGE ? null : CURRENT_SYSTEM.id,
+        voidPage: VOID_PAGE,
+        hooks: {
+          departBlockers: zoneDepartBlockers,
+          craftAboard: zoneCraftAboard,
+          recallCraft: zoneRecallCraft,
+          onDepartCharge: zoneDepartCharge,
+          freezeWorld: zoneFreezeWorld,
+          unfreezeWorld: zoneUnfreezeWorld,
+          reloadInto: zoneReloadInto,
+          setZoneView: zoneSetView,
+          showGameUi: zoneShowGameUi,
+          message: zoneMessage,
+          encounter: zoneEncounterStub,
+          arrived: zoneArrived,
+          mapClosed: zoneMapClosed
+        }
+      });
+      // stan strefy daje applyZoneSave (zapis albo świeży — jeden rozbieg flot)
+      zoneOverlay = createZoneOverlay(sector);
+      window.ZoneMode = ZoneMode;
+      zoneViewReady.then(() => {
+        if (!ZoneView) return;
+        try {
+          if (!ZoneMode.state) ZoneMode.setState(createZoneState(sector, { lastSystemId: VOID_PAGE ? 'sol' : CURRENT_SYSTEM.id }));
+          ZoneView.init(sector, ZoneMode.state.fleets);
+          zoneViewState = ZoneView.createViewState();
+          if (zoneViewOn) ZoneView.setActive(true);
+        } catch (err) {
+          console.error('[strefa] ZoneView.init:', err);
+          ZoneView = null;
+        }
+      });
+      return ZoneMode;
+    }
+
+    /** Stan strefy z bloku zapisu gracza (albo świeży); zapis w strefie — tryb strefy od startu strony. */
+    function applyZoneSave(save) {
+      const zm = ensureZoneMode();
+      const { zone, reason } = parseZoneSave(save?.zone ?? null, zm.sector);
+      if (save?.zone && !zone) console.warn(`[strefa] blok strefy zapisu odrzucony (${reason}) — stan startowy`);
+      const { state } = restoreZoneState(zm.sector, zone);
+      if (!zone) state.lastSystemId = VOID_PAGE ? (save?.systemId || 'sol') : CURRENT_SYSTEM.id;
+      zm.setState(state);
+      const loc = zone?.location;
+      if (loc?.kind === 'system' && loc.id === CURRENT_SYSTEM.id) zm.entryCorner = loc.corner;
+      if (loc?.kind === 'zone') zm.enterZoneDirect();
+      // 'battle' — etap 2 (bitwa w strefie); do tego czasu spotkanie wraca do lotu w strefie w miejscu bitwy
+      else if (loc?.kind === 'battle') { console.warn('[strefa] zapis w bitwie — etap 2; lot w strefie w miejscu spotkania'); zm.enterZoneDirect(); }
+      else if (VOID_PAGE) zm.startFreshVoid();
+      return zm;
+    }
+
+    // ── haki świata ─────────────────────────────────────────────────────────────────────────────────────────────
+
+    /** Róg (indeks) w którego strefie stoi Atlas albo −1. */
+    function zoneJumpCornerAtShip() {
+      if (!ship?.pos) return -1;
+      return worldJumpCornerAt(ZONE_JUMP_POINTS, ship.pos.x, ship.pos.y);
+    }
+    function zoneDepartBlockers() {
+      return {
+        atJumpPoint: zoneJumpCornerAtShip() >= 0,
+        stableFlight: playerInStableFlight() && camera.mode !== 'rts',
+        massLocked: playerMassLocked(performance.now()),
+        campaign: !!(StoryGame.active && !StoryGame.completed),
+        dead: !ship || ship.destroyed,
+        split: !!splitScreenMode
+      };
+    }
+    /** Fregata zwiadu w ładowni (albo brak / stracona) i żadnej eskadry w powietrzu. */
+    function zoneCraftAboard() {
+      const ph = ScoutBay.phase;
+      const scoutHome = ph === SCOUT_PHASE.NONE || ph === SCOUT_PHASE.STOWED || ph === SCOUT_PHASE.LOST;
+      return scoutHome && pruneSquadList() === 0;
+    }
+    function zoneRecallCraft() {
+      try { ScoutBay.recall(); } catch { /* fregata w ładowni */ }
+      if (pruneSquadList() > 0) SQUAD.order = 'return';
+    }
+    /** `charge` wylotu: skrzydło dostaje POWRÓT, kurs TRAVEL TO gaśnie. */
+    function zoneDepartCharge() {
+      try { returnSupportWingToEarth(); } catch (err) { console.warn('[strefa] POWRÓT skrzydła:', err); }
+      if (travelNav.active) cancelTravel(null);
+    }
+    /** `hold` wylotu: świat strony staje (dźwięki, HUD, CIC, lina holownicza); Atlas stoi w rogu wylotu. */
+    function zoneFreezeWorld() {
+      releaseWreckTow('HOL: LINA PUSZCZONA — SKOK W STREFĘ');
+      if (CICDisplay.active) CICDisplay.close();
+      try { closeWorldCommandMenu(); } catch { /* menu zamknięte */ }
+      if (travelNav.active || travelNav.target) cancelTravel(null);
+      try { SND?.zatrzymajWszystko?.(); } catch { /* dźwięk wyłączony */ }
+      try { HALL_SND?.zatrzymajWszystko?.(); } catch { /* bez hali */ }
+      ship.vel.x = 0; ship.vel.y = 0; ship.angVel = 0;
+      boost.state = 'idle';
+      releaseAllInput();
+      zoneOverlay?.resetTail();
+      toggleGameUI(false);
+    }
+    /** Teleport Atlasa (wzór DevScene.teleport + syncCamera): kamera, stan poprzedni interpolacji, doki. */
+    function zoneTeleportShip(x, y, angle) {
+      ship.pos.x = x; ship.pos.y = y; ship.x = x; ship.y = y;
+      ship.vel.x = 0; ship.vel.y = 0; ship.angVel = 0;
+      if (Number.isFinite(angle)) ship.angle = angle;
+      syncPortDocks();
+      portDocks.constrainShip(ship);
+      camera.x = camera.targetX = ship.pos.x;
+      camera.y = camera.targetY = ship.pos.y;
+      camera.transition = null;
+      prevCameraState.x = camera.x;
+      prevCameraState.y = camera.y;
+      saveState();
+      playerSaveSpot.x = ship.pos.x;
+      playerSaveSpot.y = ship.pos.y;
+      playerSaveSpot.angle = ship.angle;
+    }
+    /** `hold` przylotu do układu strony (P2a): Atlas w rogu wejścia, kurs na gwiazdę, pęd bojowy wzdłuż kursu. */
+    function zoneUnfreezeWorld(corner) {
+      const e = systemEntrySpawn(CURRENT_SYSTEM, { sunX: SUN.x, sunY: SUN.y, worldHalf: Math.min(WORLD.w, WORLD.h) / 2, corner });
+      zoneTeleportShip(e.x, e.y, e.angle);
+      // wyjście z pędem (uproszczenie 1A): prędkość bojowa kadłuba wzdłuż kursu, bez ślizgu rampy warpa
+      const v = Number(resolveShipFlightSpec(ship)?.maxSpeed) || 0;
+      ship.vel.x = Math.cos(e.angle) * v;
+      ship.vel.y = Math.sin(e.angle) * v;
+      releaseAllInput();
+      zoneOverlay?.resetTail();
+      zoneShowGameUi(false);
+      _zoneDirectHold = rwHost ? (rwHost.composed | 0) + 3 : 0;
+    }
+    /** `hold` przylotu do INNEGO układu (P2b): zapis celu (położenie `system`, róg, Atlas w rogu), rekord przejścia, przeładowanie. */
+    function zoneReloadInto(systemId, corner, tr) {
+      const target = getStarSystem(systemId);
+      const e = systemEntrySpawn(target, { sunX: SUN.x, sunY: SUN.y, worldHalf: Math.min(WORLD.w, WORLD.h) / 2, corner });
+      zoneSaveOverride = { systemId, x: e.x, y: e.y, angle: e.angle, location: { kind: 'system', id: systemId, corner } };
+      writePlayerSave();
+      try { sessionStorage.setItem(TRANSITION_SESSION_KEY, JSON.stringify(transitionSessionRecord(tr))); } catch { /* bez wznowienia — sam fade nowej strony */ }
+      const q = new URLSearchParams(location.search);
+      q.delete('strefa');
+      q.delete('przejscie');
+      q.set('uklad', systemId);
+      q.set('wczytaj', '1');
+      q.set('przejscie', tr.kind);
+      console.info(`[strefa] przylot do ${systemId} (róg ${corner}) — przeładowanie strony`);
+      location.search = `?${q.toString()}`;
+    }
+    /** Strona pustki z zapisem w strefie („Wczytaj” na stronie innego układu). */
+    function reloadIntoVoid({ load = true } = {}) {
+      const q = new URLSearchParams(location.search);
+      q.delete('uklad');
+      q.set('strefa', '1');
+      if (load) q.set('wczytaj', '1'); else q.delete('wczytaj');
+      console.info('[strefa] przeładowanie strony w strefę międzygwiezdną (strona pustki)');
+      location.search = `?${q.toString()}`;
+    }
+    window.reloadIntoVoid = reloadIntoVoid;
+    /** Obraz strefy zamiast świata: ZoneView (etap 1B) albo nakładka 2D na kanwie gry. */
+    function zoneSetView(on) {
+      zoneViewOn = !!on;
+      // podgląd mapy z układu: klawisze lotu przechodzą do mapy — trzymane puszczamy (Atlas nie leci dalej sam)
+      if (zoneViewOn && ZoneMode?.mode === 'system') releaseAllInput();
+      if (ZoneView) { try { ZoneView.setActive(zoneViewOn); } catch (err) { console.error('[strefa] ZoneView.setActive:', err); } }
+      zoneSyncDirectCanvas();
+    }
+    // Tryb worker bez obrazu GPU strefy: worker nie dostaje stron, więc pierścień nakładek się nie przełącza — strefę
+    // pokazuje kanwa gry wprost (zwykle niewidoczna — cel zdarzeń myszy). Z ZoneView strony lekkie idą przez pierścień.
+    function zoneSyncDirectCanvas() {
+      if (!RW_WORKER) return;
+      const direct = !!(ZoneMode && ZoneMode.mode === 'zone' && zoneViewOn && !ZoneView)
+        || !!(rwHost && (rwHost.composed | 0) < _zoneDirectHold);
+      const want = direct ? '1' : '0';
+      if (canvas.style.opacity !== want) canvas.style.opacity = want;
+    }
+    function zoneShowGameUi(on) {
+      if (isMainMenuVisible()) return;
+      toggleGameUI(!!on && !(ZoneMode && ZoneMode.showsZone));
+    }
+    function zoneMessage(text, sec = 2, tone = '') {
+      if (ZoneMode && ZoneMode.showsZone) {
+        zoneBanner.text = text;
+        zoneBanner.until = performance.now() + sec * 1000;
+        zoneBanner.tone = tone;
+      } else pushZoneMessage(text, sec, tone ? { tone } : {});
+    }
+    /** Zaczep bitwy (etap 2): w 1A komunikat, a banda odskakuje jak w module (przechwycenie — sam moduł). */
+    function zoneEncounterStub(fleetId, initiator) {
+      const st = ZoneMode.state;
+      const i = st.fleets.fleets.findIndex((f) => f.id === fleetId);
+      const f = st.fleets.fleets[i];
+      if (!f) return false;
+      if (initiator === 'player') fleetBreakOffPlayer(st.fleets, ZoneMode.sector, i);
+      zoneMessage(`${initiator === 'player' ? 'ATAK' : 'PRZECHWYCENIE'}: ${f.name.toUpperCase()} — BITWA W STREFIE W ETAPIE 2, BANDA ODSKAKUJE`, 3.5, 'warn');
+      return true;
+    }
+    function zoneArrived(params) {
+      const name = String(params?.targetName || params?.systemId || '').toUpperCase();
+      pushZoneMessage(`UKŁAD ${name}${params?.first ? ' — PIERWSZY PRZYLOT' : ''}`, 3.2, { tone: 'good', label: 'STREFA' });
+    }
+
+    // ── akcje ───────────────────────────────────────────────────────────────────────────────────────────────────
+
+    /** Enter: w strefie — skok do układu w punkcie skoku; w układzie — wylot w punkcie skoku, poza nim TRAVEL TO kursem. */
+    function zoneJumpAction() {
+      const zm = ZoneMode;
+      if (!zm) return false;
+      if (zm.mode === 'zone') { zm.requestArrive(); return true; }
+      if (zm.map.open) return false;
+      const corner = zoneJumpCornerAtShip();
+      if (corner >= 0) { zm.requestDepart(corner, { x: ship.pos.x - SUN.x, y: ship.pos.y - SUN.y }); return true; }
+      const rc = zoneRouteCorner();
+      if (rc >= 0) { zoneTravelToCorner(rc); return true; }
+      return false;
+    }
+    /** Róg świata strony zwrócony ku celowi trasy („WYZNACZ KURS”) albo −1. */
+    function zoneRouteCorner() {
+      const zm = ZoneMode;
+      if (!zm || zm.voidPage || zm.pageIndex < 0) return -1;
+      const ri = zoneRouteIndex(zm.state);
+      if (ri < 0 || ri === zm.pageIndex) return -1;
+      return routeCornerToward(zm.sector.systems[zm.pageIndex], zm.sector.systems[ri]);
+    }
+    function zoneTravelToCorner(corner) {
+      const p = ZONE_JUMP_POINTS[corner];
+      if (!p || !setTravelTarget(p.x, p.y, p.name)) return false;
+      travelNav.jumpCorner = corner;
+      return true;
+    }
+    /** Koniec TRAVEL TO w punkcie skoku z wyznaczoną trasą → wylot (SPEC P1). */
+    function zoneTravelArrived(corner) {
+      const zm = ZoneMode;
+      if (!zm || !Number.isInteger(corner) || corner < 0 || !zm.state?.route) return;
+      if (zoneJumpCornerAtShip() !== corner) return;
+      zm.requestDepart(corner, { x: ship.pos.x - SUN.x, y: ship.pos.y - SUN.y });
+    }
+    /**
+     * Mapa gwiezdna: w strefie — kamera swobodna; w układzie — podgląd (przejście mapOpen / mapClose). `toCic` — zamknięcie
+     * podglądu wraca do CIC (Tab, przybliżenie mapy otwartej z CIC); M zamyka do gry (cykl gra → CIC → mapa → gra).
+     */
+    function zoneMapAction({ toCic = false } = {}) {
+      const zm = ZoneMode;
+      if (!zm) return false;
+      const wasOpen = zm.map.open;
+      if (zm.mode === 'system' && !wasOpen && CICDisplay.active) { CICDisplay.close(); zoneMapFromCic = true; }
+      if (zm.mode === 'system' && wasOpen) { _zoneMapToCic = !!toCic; zoneMapFromCic = false; }
+      const open = zm.toggleMap();
+      if (SND) soundSceneUi(open ? 'panelOtwarty' : 'panelZamkniety');
+      return open;
+    }
+    let _zoneMapToCic = false;
+    /** `hold` zamknięcia podglądu (hak kontrolera): powrót do CIC, gdy o to proszono. */
+    function zoneMapClosed() {
+      if (!_zoneMapToCic) return;
+      _zoneMapToCic = false;
+      if (!CICDisplay.active) CICDisplay.open();
+    }
+    /** Pad w kontekście 'zone' (pumpInput): akcje strefy z wiązaniem pada, zoom LB / RB, Menu. */
+    function padZoneStep(dt) {
+      for (let i = 0; i < ZONE_PAD_ACTIONS.length; i++) if (Input.padPressed(ZONE_PAD_ACTIONS[i])) runGameAction(ZONE_PAD_ACTIONS[i]);
+      const zin = Input.padHeld('cam.zoomIn') ? 1 : 0;
+      const zout = Input.padHeld('cam.zoomOut') ? 1 : 0;
+      if ((zin || zout) && ZoneMode) ZoneMode.zoomBy(Math.pow(PAD_ZOOM_STEP, (zin - zout) * dt * 60));
+      if (Input.padPressed('ui.menu')) runGameAction('ui.menu');
+    }
+    /** CIC: oddalenie poza najdalszy zoom → mapa gwiezdna (P3). */
+    function zoneCicWheelOut(deltaY) {
+      if (!ZoneMode || deltaY <= 0 || ZoneMode.mode !== 'system' || ZoneMode.transitions.active) return false;
+      if (CICDisplay.getView().zoom > CIC_ZONE_ZOOM_OUT) return false;
+      CICDisplay.close();
+      zoneMapFromCic = true;
+      ZoneMode.toggleMap();
+      return true;
+    }
+    const CIC_ZONE_ZOOM_OUT = 0.000102;   // CIC_CONFIG.zoomMin (src/ui/cicDisplay.js) + zapas wygładzenia
+
+    // ── wejście w kontekście 'zone' (tryb strefy, mapa gwiezdna) ────────────────────────────────────────────────
+
+    function zoneKeyDown(e) {
+      const ids = ZONE_KEYDOWN.get(e.code);
+      if (!ids) return;
+      for (let i = 0; i < ids.length; i++) {
+        const r = runGameAction(ids[i], e);
+        if (r === GA_STOP || r === GA_HALT) return;
+      }
+    }
+    function zoneReadInput(o) {
+      const kT = Input.keyAxis('fly.thrust');
+      const kR = Input.keyAxis('fly.turn');
+      const pT = Input.padAxis('fly.thrust', 0);
+      const pR = Input.padAxis('fly.turn', 0);
+      const thrust = Math.abs(pT) > Math.abs(kT) ? pT : kT;
+      const turn = Math.abs(pR) > Math.abs(kR) ? pR : kR;
+      if (ZoneMode.mode !== 'zone') {
+        // podgląd z układu: W / S / A / D przesuwają mapę (jak w CIC)
+        o.thrust = 0; o.turn = 0; o.burn = false; o.manual = false;
+        o.panX = turn; o.panY = -thrust;
+        return o;
+      }
+      o.thrust = thrust;
+      o.turn = turn;
+      o.burn = Input.keyHeld('fly.boost') || Input.padHeld('fly.boost');
+      o.manual = thrust !== 0 || turn !== 0;
+      o.panX = 0; o.panY = 0;
+      return o;
+    }
+    /** Mysz w trybie strefy / na mapie: LPM — wybór układu, WYZNACZ KURS, przeciągnięcie — przesuw; PPM — autopilot. */
+    function zoneMouseDown(e) {
+      if (!ZoneMode || !ZoneMode.inputZone || !zoneOverlay) return false;
+      e.preventDefault();
+      const px = e.clientX;
+      const py = e.clientY;
+      if (e.button === 0 && zoneOverlay.hitRoute(px, py)) { ZoneMode.plotRoute(); return true; }
+      _zoneDrag.on = true; _zoneDrag.x = px; _zoneDrag.y = py; _zoneDrag.moved = false; _zoneDrag.button = e.button;
+      return true;
+    }
+    function zoneMouseMove(e) {
+      if (!_zoneDrag.on || !ZoneMode?.inputZone) return;
+      const dx = e.clientX - _zoneDrag.x;
+      const dy = e.clientY - _zoneDrag.y;
+      if (!_zoneDrag.moved && dx * dx + dy * dy < 25) return;
+      if (_zoneDrag.button !== 0 || !ZoneMode.map.open) return;
+      _zoneDrag.moved = true;
+      const z = ZoneMode.cam.view || ZoneMode.cam.zoom;
+      ZoneMode.panBy(-dx / z, -dy / z);
+      _zoneDrag.x = e.clientX;
+      _zoneDrag.y = e.clientY;
+    }
+    function zoneMouseUp(e) {
+      if (!ZoneMode || !ZoneMode.inputZone || !zoneOverlay) { _zoneDrag.on = false; return false; }
+      const was = _zoneDrag.on && !_zoneDrag.moved;
+      _zoneDrag.on = false;
+      if (!was) return true;
+      const pick = zoneOverlay.pickSystem(ZoneMode, e.clientX, e.clientY);
+      if (e.button === 0) ZoneMode.select(pick);
+      else if (e.button === 2 && ZoneMode.mode === 'zone' && !ZoneMode.locked) {
+        const w = zoneOverlay.toWorld(e.clientX, e.clientY, _zoneScr);
+        ZoneMode.autopilotAt(pick, w.x, w.y);
+      }
+      return true;
+    }
+    function zoneWheel(e) {
+      if (!ZoneMode || !ZoneMode.inputZone) return false;
+      e.preventDefault();
+      const delta = clamp(wheelDeltaPx(e.deltaY, e.deltaMode, H), -240, 240);
+      const f = Math.exp(-delta * 0.0015);
+      // P3: przybliżenie na układ strony ponad najbliższy zoom zamyka podgląd (powrót do układu / CIC)
+      if (ZoneMode.mode === 'system' && ZoneMode.map.open && f > 1 && ZoneMode.cam.zoomTarget >= ZONE_CAMERA.zoomMaxUser * 0.999) {
+        zoneMapAction({ toCic: zoneMapFromCic });
+        return true;
+      }
+      ZoneMode.zoomBy(f);
+      return true;
+    }
+
+    // ── klatka ──────────────────────────────────────────────────────────────────────────────────────────────────
+
+    /** Gałąź trybu strefy w loop() (przed slotami renderu): świat stoi, liczy się lot, floty i przejścia. */
+    function zoneLoopFrame(frame, frameStartMs) {
+      const zm = ZoneMode;
+      zoneLoopFrames++;
+      const dt = PAUSED ? 0 : frame;
+      zm.viewW = W;
+      zm.viewH = H;
+      zm.frame(dt, dt, zoneReadInput(_zoneInput));
+      if (dt > 0) zoneOverlay.pushTail(zm.state.ship.x, zm.state.ship.y, dt);
+      tickPlayerSave(performance.now(), dt);
+      zoneSyncDirectCanvas();
+      zoneViewTransition();
+      zoneViewFrame();
+      // tryb worker z obrazem strefy: LEKKA strona (HEAD + blok strefy) zamiast pełnej migawki świata, nakładka w parze
+      let k = -1;
+      if (ZoneView && zoneViewOn && rwHost && renderSnapshot && typeof renderSnapshot.packZonePage === 'function') {
+        try { k = renderSnapshot.packZonePage(zoneSnapFrame(frame)); rwHost.postFrame(); } catch (err) { console.error('[strefa] packZonePage:', err); k = -1; }
+      }
+      zoneDrawScreen();
+      if (rwHost && Number.isInteger(k) && k >= 0) { rwHost.resize(W, H); rwHost.commitOverlay(k); }
+      if (firstFrameResolver) { firstFrameResolver(); firstFrameResolver = null; }
+      const frameEndMs = performance.now();
+      PerfHUD.recordFrameTime(frameEndMs - frameStartMs);
+      PerfHUD.flush(frameEndMs);
+      nextLoopFrame();
+    }
+    /** Klatka kontrolera w trybie układu (floty na żywo, przejścia, podgląd mapy) — czas gry kroków fizyki tej klatki. */
+    function zoneSystemFrame(frame, gameDt) {
+      const zm = ZoneMode;
+      if (!zm) return;
+      zm.viewW = W;
+      zm.viewH = H;
+      zm.frame(PAUSED ? 0 : frame, gameDt, zm.map.open ? zoneReadInput(_zoneInput) : null);
+      zoneViewTransition();
+      // wylot czeka na powrót fregaty / eskadr — gracz odleciał z punktu skoku: oczekiwanie przerwane
+      if (zm.pendingDepart && zoneJumpCornerAtShip() < 0) zm.cancelPendingDepart('SKOK W STREFĘ: PRZERWANY — POZA PUNKTEM SKOKU');
+      if (zm.map.open) zoneViewFrame();
+      if (_zoneDirectHold) zoneSyncDirectCanvas();
+    }
+    /** Widok strefy dla obrazu GPU (etap 1B): pola SPEC § „STYK 1A ↔ 1B” — bez alokacji. */
+    function zoneViewFrame() {
+      if (!ZoneView || !zoneViewState || !zoneViewOn) return;
+      fillZoneViewState(zoneViewState, ZoneMode, W, H);
+      try { ZoneView.frame(zoneViewState); } catch (err) { console.error('[strefa] ZoneView.frame:', err); }
+    }
+    /** Stan przejścia dla obrazu (ZoneView.setTransition) — co klatkę w każdym trybie; rekord automatu albo null. */
+    function zoneViewTransition() {
+      if (!ZoneView || typeof ZoneView.setTransition !== 'function') return;
+      try { ZoneView.setTransition(ZoneMode?.transition || null); } catch (err) { console.error('[strefa] ZoneView.setTransition:', err); }
+    }
+    /** Ramka lekkiej strony strefy (packZonePage): pola nagłówka jak w pełnej migawce (zegar klatki, rozmiar, pauza). */
+    function zoneSnapFrame(frame) {
+      const f = _snapFrame;
+      f.frameId = renderFrameId;
+      f.frameDt = frame;
+      f.alpha = 1;
+      f.physDt = PHYS_DT;
+      f.paused = !!PAUSED;
+      f.wall = lastTime;
+      f.wallOrigin = performance.timeOrigin;
+      f.W = W;
+      f.H = H;
+      f.dpr = window.devicePixelRatio || 1;
+      return f;
+    }
+    /** Ekran strefy (kanwa gry): obraz zastępczy albo przezroczyste tło nad obrazem GPU, nakładka, komunikat, zakrycie. */
+    function zoneDrawScreen() {
+      const gpu = !!(ZoneView && zoneViewOn);
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      // obraz GPU strefy: tryb off — kopia kanwy Core3D na kanwę gry (ZoneView.blit), worker — kanwa przezroczysta nad bitmapą
+      if (gpu) {
+        if (!RW_WORKER && typeof ZoneView.blit === 'function') { try { ZoneView.blit(ctx, W, H); } catch (err) { console.error('[strefa] ZoneView.blit:', err); ctx.clearRect(0, 0, W, H); } }
+        else ctx.clearRect(0, 0, W, H);
+      }
+      zoneOverlay.draw(ctx, ZoneMode, { W, H, dpr: 1, gpuImage: gpu, mouseX: mouse.x, mouseY: mouse.y, keys: ZONE_KEYS });
+      zoneDrawBanner(ctx);
+      drawZoneTransitionCover(ctx, ZoneMode.transition, W, H, 1);
+    }
+    function zoneDrawBanner(g) {
+      if (!zoneBanner.text || performance.now() > zoneBanner.until) return;
+      g.save();
+      g.font = '600 14px system-ui, sans-serif';
+      g.textAlign = 'center';
+      g.shadowColor = 'rgba(0, 0, 0, 0.9)';
+      g.shadowBlur = 5;
+      g.fillStyle = zoneBanner.tone === 'warn' ? '#ffb27a' : zoneBanner.tone === 'good' ? '#9ff5c4' : '#cfe6ff';
+      g.fillText(zoneBanner.text, W / 2, 56);
+      g.restore();
+    }
+    /**
+     * Koniec render() w trybie układu (przed B2cr): punkty skoku w świecie (znacznik, podpis, kurs, podpowiedź skoku),
+     * podgląd mapy gwiezdnej (P3) i zakrycie przejścia — na wierzchu kanwy gry (w workerze — przez pierścień nakładek).
+     */
+    function drawZoneSystemOverlay(g) {
+      const zm = ZoneMode;
+      if (!zm || !gameStarted) return;
+      g.save();
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      if (zm.map.open) {
+        const gpu = !!(ZoneView && zoneViewOn);
+        // podgląd z układu, tryb off: obraz strefy z Core3D na kanwę gry (worker — strona pełna z flagą strefy)
+        if (gpu && !RW_WORKER && typeof ZoneView.blit === 'function') { try { ZoneView.blit(g, W, H); } catch (err) { console.error('[strefa] ZoneView.blit:', err); } }
+        zoneOverlay.draw(g, zm, { W, H, dpr: 1, gpuImage: gpu, mouseX: mouse.x, mouseY: mouse.y, keys: ZONE_KEYS });
+        zoneDrawBanner(g);
+      } else if (!CICDisplay.active && zm.mode === 'system' && !StoryGame.cinematic && !splitScreenMode) {
+        drawZoneWorldJumpMarks(g);
+      }
+      drawZoneTransitionCover(g, zm.transition, W, H, 1);
+      g.restore();
+    }
+    /** Znaczniki punktów skoku w świecie układu: romb, okrąg strefy, podpis; róg kursu — namiar przy brzegu kadru. */
+    function drawZoneWorldJumpMarks(g) {
+      const zm = ZoneMode;
+      if (zm.voidPage) return;
+      const rc = zoneRouteCorner();
+      const here = zoneJumpCornerAtShip();
+      const hudA = typeof _hudLensAlpha === 'number' ? _hudLensAlpha : 1;
+      if (hudA <= 0.01) return;
+      g.globalAlpha = hudA;
+      for (const p of ZONE_JUMP_POINTS) {
+        const s = worldToScreenInto(p.x, p.y, camera, _zoneScr);
+        const e = worldToScreenInto(p.x + p.r, p.y, camera, _zoneScr2);
+        const rpx = Math.abs(e.x - s.x);
+        const onScreen = s.x > -rpx && s.x < W + rpx && s.y > -rpx && s.y < H + rpx;
+        const isRoute = p.corner === rc;
+        if (onScreen) {
+          g.strokeStyle = isRoute ? 'rgba(140, 240, 255, 0.7)' : 'rgba(140, 200, 255, 0.35)';
+          g.setLineDash([6, 8]);
+          g.beginPath();
+          g.arc(s.x, s.y, Math.max(8, rpx), 0, Math.PI * 2);
+          g.stroke();
+          g.setLineDash([]);
+          const r = 7;
+          g.fillStyle = isRoute || p.corner === here ? 'rgba(150, 240, 255, 0.95)' : 'rgba(130, 200, 255, 0.65)';
+          g.beginPath();
+          g.moveTo(s.x, s.y - r); g.lineTo(s.x + r, s.y); g.lineTo(s.x, s.y + r); g.lineTo(s.x - r, s.y);
+          g.closePath();
+          g.fill();
+          g.font = '600 11px system-ui, sans-serif';
+          g.textAlign = 'center';
+          g.fillStyle = 'rgba(170, 225, 255, 0.9)';
+          g.fillText(isRoute ? `${p.name} · KURS` : p.name, s.x, s.y - 14);
+        } else if (isRoute) {
+          // namiar na róg kursu przy brzegu kadru
+          const cx = W / 2;
+          const cy = H / 2;
+          const a = Math.atan2(s.y - cy, s.x - cx);
+          const m = 46;
+          const kx = Math.abs(Math.cos(a)) > 1e-6 ? (W / 2 - m) / Math.abs(Math.cos(a)) : Infinity;
+          const ky = Math.abs(Math.sin(a)) > 1e-6 ? (H / 2 - m) / Math.abs(Math.sin(a)) : Infinity;
+          const k = Math.min(kx, ky);
+          const x = cx + Math.cos(a) * k;
+          const y = cy + Math.sin(a) * k;
+          g.fillStyle = 'rgba(140, 240, 255, 0.9)';
+          g.beginPath();
+          g.moveTo(x + Math.cos(a) * 12, y + Math.sin(a) * 12);
+          g.lineTo(x + Math.cos(a + 2.5) * 9, y + Math.sin(a + 2.5) * 9);
+          g.lineTo(x + Math.cos(a - 2.5) * 9, y + Math.sin(a - 2.5) * 9);
+          g.closePath();
+          g.fill();
+          const ri = zoneRouteIndex(zm.state);
+          const d = Math.sqrt((p.x - ship.pos.x) ** 2 + (p.y - ship.pos.y) ** 2);
+          g.font = '600 11px system-ui, sans-serif';
+          g.textAlign = Math.cos(a) > 0.3 ? 'right' : Math.cos(a) < -0.3 ? 'left' : 'center';
+          g.fillText(`KURS: ${zoneSystemName(zm.state, ri).toUpperCase()} — ${p.name} · ${formatLocalDistance(d)}`, x - Math.cos(a) * 18, y - Math.sin(a) * 18 + 4);
+        }
+      }
+      if (here >= 0) {
+        const p = ZONE_JUMP_POINTS[here];
+        const ri = zoneRouteIndex(zm.state);
+        g.font = '600 13px system-ui, sans-serif';
+        g.textAlign = 'center';
+        g.shadowColor = 'rgba(0, 0, 0, 0.9)';
+        g.shadowBlur = 4;
+        g.fillStyle = '#9ff5ff';
+        const waiting = zm.pendingDepart ? ' — CZEKAM NA FREGATĘ I ESKADRY' : '';
+        // nad kadłubem, pod komunikatami — kokpit zajmuje dół ekranu
+        g.fillText(`${p.name} — ${ZONE_KEYS.jump}: SKOK W STREFĘ${ri >= 0 ? ` (KURS: ${zoneSystemName(zm.state, ri).toUpperCase()})` : ''}${waiting}`, W / 2, Math.round(H * 0.16));
+        g.shadowBlur = 0;
+      }
+      g.globalAlpha = 1;
+      g.textAlign = 'left';
+    }
+    /** CIC: punkty skoku (romb, podpis) w przekształceniu mapy CIC (`getView`: zoom, przesunięcie od statku). */
+    function drawZoneCicJumpMarks(g) {
+      if (!ZoneMode || ZoneMode.voidPage || !CICDisplay.active || !ship?.pos) return;
+      const v = CICDisplay.getView();
+      const rc = zoneRouteCorner();
+      g.save();
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      for (const p of ZONE_JUMP_POINTS) {
+        const sx = W / 2 + (p.x - (ship.pos.x + v.panX)) * v.zoom;
+        const sy = H / 2 + (p.y - (ship.pos.y + v.panY)) * v.zoom;
+        if (sx < -40 || sx > W + 40 || sy < -40 || sy > H + 40) continue;
+        const isRoute = p.corner === rc;
+        const r = 6;
+        g.fillStyle = isRoute ? 'rgba(150, 240, 255, 0.95)' : 'rgba(130, 200, 255, 0.75)';
+        g.beginPath();
+        g.moveTo(sx, sy - r); g.lineTo(sx + r, sy); g.lineTo(sx, sy + r); g.lineTo(sx - r, sy);
+        g.closePath();
+        g.fill();
+        const rr = p.r * v.zoom;
+        if (rr > 4) {
+          g.strokeStyle = 'rgba(130, 200, 255, 0.35)';
+          g.setLineDash([4, 6]);
+          g.beginPath();
+          g.arc(sx, sy, rr, 0, Math.PI * 2);
+          g.stroke();
+          g.setLineDash([]);
+        }
+        g.font = '10px monospace';
+        g.textAlign = 'center';
+        g.fillStyle = 'rgba(170, 225, 255, 0.9)';
+        g.fillText(isRoute ? `${p.name} · KURS` : p.name, sx, sy - 10);
+      }
+      g.restore();
+    }
+
+    // Konsola i narzędzia (scripts/webgpu/podroz-gra.mjs): stan, skoki, teleport w strefie, przejścia.
+    window.ZoneDev = {
+      get mode() { return ZoneMode?.mode || null; },
+      get frames() { return zoneLoopFrames; },
+      state: () => ZoneMode?.state || null,
+      jumpPoints: ZONE_JUMP_POINTS,
+      /** Atlas w strefie punktu skoku `corner` (0 NE, 1 NW, 2 SW, 3 SE) — wzór DevScene.teleport. */
+      toCorner(corner = 0) {
+        const p = ZONE_JUMP_POINTS[corner];
+        zoneTeleportShip(p.x - Math.sign(p.x - SUN.x) * 5000, p.y - Math.sign(p.y - SUN.y) * 5000, p.heading + Math.PI);
+        return { x: ship.pos.x, y: ship.pos.y, corner: zoneJumpCornerAtShip() };
+      },
+      depart(corner = zoneJumpCornerAtShip()) { return ZoneMode.requestDepart(corner, { x: ship.pos.x - SUN.x, y: ship.pos.y - SUN.y }); },
+      arrive() { return ZoneMode.requestArrive(); },
+      /** Statek strefy przy punkcie skoku układu `id` (róg `corner`) — prędkość 0. */
+      toJumpPoint(id, corner = 0) {
+        const st = ZoneMode.state;
+        const sys = st.sector.byId.get(id);
+        const p = { x: 0, y: 0 };
+        jumpPointPosition(sys, corner, p);
+        st.ship.x = p.x; st.ship.y = p.y; st.ship.vx = 0; st.ship.vy = 0; st.ship.speed = 0; st.ship.drive = 0;
+        ZoneMode.cam.init = false;
+        return { x: p.x, y: p.y };
+      },
+      route(id) { return setZoneRoute(ZoneMode.state, id); },
+      map() { return zoneMapAction(); },
+      select(id) { ZoneMode.select(id == null ? -1 : ZoneMode.sector.indexOf.get(id)); },
+      stats() {
+        const zm = ZoneMode;
+        if (!zm) return null;
+        const st = zm.state;
+        const tr = zm.transition;
+        return {
+          mode: zm.mode, map: zm.map.open, voidPage: zm.voidPage, page: zm.pageSystemId,
+          ship: { x: Math.round(st.ship.x * 1000) / 1000, y: Math.round(st.ship.y * 1000) / 1000, speed: Math.round(st.ship.speed * 1000) / 1000, fuel: Math.round(st.ship.fuel * 10) / 10 },
+          clock: Math.round(st.clock * 10) / 10, fleetsT: Math.round(st.fleets.t * 10) / 10,
+          jump: st.jumpActive ? { id: st.sector.systems[st.jump.index].id, corner: st.jump.corner } : null,
+          route: st.route?.targetId || null, lastSystemId: st.lastSystemId,
+          transition: tr ? { kind: tr.kind, phase: tr.phase, cover: Math.round(tr.cover * 100) / 100 } : null,
+          worldCorner: zoneJumpCornerAtShip(), zoneView: !!ZoneView, viewOn: zoneViewOn,
+          canvasOpacity: canvas.style.opacity, zoneFrames: zoneLoopFrames, log: st.log.map((l) => l.text)
+        };
+      }
+    };
 
     // ============================================================
     // STACJA GRACZA JAKO RYNEK (E7) — pamięć „imperium gracza”, scripts/tests/playerStation.test.mjs
@@ -22117,6 +22817,8 @@
       };
       travelNav.label = String(label || '');
       travelNav.active = true;
+      // róg świata celu (punkt skoku strefy) — koniec podróży z wyznaczoną trasą = wylot (zoneTravelArrived)
+      travelNav.jumpCorner = -1;
       travelNav.leg = null;
       travelNav.exitByNav = false;
       warpCourse.aim = null;
@@ -22188,8 +22890,11 @@
         const leg = nextTravelLeg();
         if (!leg) {
           const where = nav.label;
+          const jumpCorner = nav.jumpCorner;
           cancelTravel(null);
           pushZoneMessage(where ? `TRAVEL: NA MIEJSCU — ${where}` : 'TRAVEL: NA MIEJSCU', 2.0, { tone: 'good' });
+          // punkt skoku z wyznaczoną trasą — wylot w strefę (SPEC P1, blok „STREFA MIĘDZYGWIEZDNA”)
+          zoneTravelArrived(jumpCorner);
           return;
         }
         if (leg.kind === 'drive') {
@@ -22390,6 +23095,12 @@
         out.push({ x: body.x, y: body.y, r: well, snapR: warpBodyRadius(body), tx: p.x, ty: p.y,
           label: String(body.label || body.name || body.id || 'CIAŁO'), kind: 'body', ref: body });
       }
+      // Punkty skoku strefy międzygwiezdnej (rogi świata — blok „STREFA MIĘDZYGWIEZDNA”): cel podróży = sam punkt.
+      if (ZoneMode && !ZoneMode.voidPage) {
+        for (const p of ZONE_JUMP_POINTS) {
+          out.push({ x: p.x, y: p.y, r: 0, snapR: p.r, tx: p.x, ty: p.y, label: p.name, kind: 'jumpPoint', ref: p, corner: p.corner });
+        }
+      }
       for (const st of stations) {
         if (!st || !Number.isFinite(st.x) || !Number.isFinite(st.y) || st.dead || st.hp <= 0 || hides(st)) continue;
         const sr = Math.max(120, Number(st.hitR) || Number(st.r) || 0);
@@ -22535,10 +23246,11 @@
     function travelSnapAt(worldX, worldY, radius) {
       if (!ship) return null;
       const c = snapTravelTarget(worldX, worldY, collectTravelTargets(ship.pos), Math.max(0, Number(radius) || 0));
-      return c ? { x: c.tx ?? c.x, y: c.ty ?? c.y, label: c.label, kind: c.kind } : null;
+      return c ? { x: c.tx ?? c.x, y: c.ty ?? c.y, label: c.label, kind: c.kind, corner: c.corner } : null;
     }
     function travelToSnapped(worldX, worldY, radius) {
       const snap = travelSnapAt(worldX, worldY, radius);
+      if (snap && snap.kind === 'jumpPoint') return zoneTravelToCorner(snap.corner);
       if (snap) return setTravelTarget(snap.x, snap.y, snap.label);
       return setTravelTarget(worldX, worldY, 'PUNKT');
     }
@@ -22898,11 +23610,32 @@
       'wpn.special': { gate: gaFireControl, run() { tryFireSpecialMissiles(true); } },
       'wpn.lance': { gate: gaNoPanels, run() { if (ScoutBay.controlling) { scoutLongScanKey(); return; } tryFireMountedBuiltInWeapons(); } },
       'wpn.energy': { gate: gaNoPanels, run() { triggerEnergyShot(); } },
-      // M to stary skrót mapy sektora — mapa została usunięta, więc otwiera CIC.
+      // Strefa międzygwiezdna (blok „STREFA MIĘDZYGWIEZDNA”): Enter — w układzie wylot w punkcie skoku (róg świata), poza nim
+      // z wyznaczonym kursem TRAVEL TO do rogu kursu; w strefie (kontekst 'zone'): Enter / Y — skok do układu, M / View —
+      // mapa gwiezdna, X skan, F / RT atak na bandę, T / A autopilot do celu trasy, R wyznacz kurs (wybrany układ na mapie).
+      'nav.jump': {
+        gate: () => !!ZoneMode && gameStarted && !stationUI.open && ZoneMode.mode === 'system' && (zoneJumpCornerAtShip() >= 0 || zoneRouteCorner() >= 0),
+        run(ev) { ev?.preventDefault?.(); zoneJumpAction(); return GA_STOP; }
+      },
+      'zone.jump': { gate: () => !!ZoneMode?.inputZone, run(ev) { ev?.preventDefault?.(); zoneJumpAction(); return GA_STOP; } },
+      'zone.map': { gate: () => !!ZoneMode?.inputZone, run(ev) { ev?.preventDefault?.(); zoneMapAction(); return GA_STOP; } },
+      'zone.scan': { gate: () => !!ZoneMode?.inputZone, run() { ZoneMode.scan(); return GA_STOP; } },
+      'zone.attack': { gate: () => !!ZoneMode?.inputZone, run() { ZoneMode.attack(); return GA_STOP; } },
+      'zone.autopilot': { gate: () => !!ZoneMode?.inputZone, run() { ZoneMode.autopilotToRoute(); return GA_STOP; } },
+      'zone.route': { gate: () => !!ZoneMode?.inputZone, run() { ZoneMode.plotRoute(); return GA_STOP; } },
+      // M: cykl gra → CIC → mapa gwiezdna (blok „STREFA MIĘDZYGWIEZDNA”, SPEC P3) → gra; pierwsze naciśnięcie jak dawniej
+      // otwiera CIC. Bez strefy (przed startem gry, podzielony ekran) — samo CIC.
       'ui.cicMap': {
         gate: () => !stationUI.open,
         run() {
           closeWorldCommandMenu();
+          if (CICDisplay.active && ZoneMode && gameStarted && !splitScreenMode && ZoneMode.mode === 'system' && !ZoneMode.transitions.active) {
+            CICDisplay.close();
+            zoneMapFromCic = true;
+            ZoneMode.toggleMap();
+            if (SND) soundSceneUi('panelOtwarty');
+            return;
+          }
           const state = CICDisplay.toggle();
           if (SND) soundSceneUi(state ? 'panelOtwarty' : 'panelZamkniety');
           pushZoneMessage(state ? 'CIC: ONLINE' : 'CIC: OFFLINE', 1.5);
@@ -22974,9 +23707,11 @@
         }
       },
       'ui.cic': {
-        gate: () => !stationUI.open,
+        // w trybie strefy CIC zamrożonego układu nie ma (Tab nic nie robi); z podglądu mapy gwiezdnej — powrót do CIC
+        gate: () => !stationUI.open && !(ZoneMode && ZoneMode.mode === 'zone'),
         run(ev) {
           ev.preventDefault();
+          if (ZoneMode && ZoneMode.map.open) { zoneMapAction({ toCic: true }); return GA_STOP; }
           const state = CICDisplay.toggle();
           if (SND) soundSceneUi(state ? 'panelOtwarty' : 'panelZamkniety');
           pushZoneMessage(state ? 'CIC: ONLINE' : 'CIC: OFFLINE', 1.5);
@@ -23153,6 +23888,8 @@
       if (isMainMenuVisible()) return;
       // Fabuła: kino, sceny i dok K-7 — sterowanie i broń wyłączone (Esc zostaje — menu).
       if (StoryGame.blocksInput) return;
+      // Strefa międzygwiezdna / mapa gwiezdna (kontekst 'zone'): akcje strefy, lot czyta klatka strefy z warstwy wejścia.
+      if (ZoneMode && ZoneMode.inputZone) { Input.keyDown(e.code); if (e.code === 'Tab' || e.code === 'Enter') e.preventDefault(); zoneKeyDown(e); return; }
       Input.keyDown(e.code);
       const ids = KEYDOWN_ACTIONS.get(e.code);
       if (ids) {
@@ -25564,6 +26301,7 @@
       const { m } = _getMouseForScreen(e.clientX);
       m.x = e.clientX; m.y = e.clientY;
       m.overCanvas = true;
+      zoneMouseMove(e);
       Input.noteMouse();   // ostatnio użyte urządzenie (podpowiedzi — etap 5 planu padów)
       // CIC panning
       if (CICDisplay.active) {
@@ -25649,6 +26387,8 @@
     canvas.addEventListener('mousedown', e => {
       // Fabuła: kino, sceny i dok — mysz nie strzela (klik na oknie dialogu obsługuje nakładka).
       if (StoryGame.blocksInput) return;
+      // Strefa międzygwiezdna / mapa gwiezdna: wybór układu, WYZNACZ KURS, przesuw, autopilot (blok „STREFA MIĘDZYGWIEZDNA”).
+      if (zoneMouseDown(e)) return;
       if (LineSpawnState.active && e.button === 0) {
         if (LineSpawnState.selectedKey) beginLineSpawnDrag(e.clientX, e.clientY);
         e.preventDefault();
@@ -25787,6 +26527,7 @@
     canvas.addEventListener('mouseup', e => {
       // czujka żyje tylko przy trzymanym PPM — puszczenie gasi ją zawsze, przed resztą obsługi
       if (e.button === 2) czujkaInput.held = false;
+      if (ZoneMode && ZoneMode.inputZone) { zoneMouseUp(e); return; }
       if (LineSpawnState.active && e.button === 0) {
         if (LineSpawnState.dragging) finishLineSpawnDrag(e.clientX, e.clientY);
         e.preventDefault();
@@ -25874,7 +26615,9 @@
     canvas.addEventListener('wheel', e => {
       if (stationUI.open) return;
       e.preventDefault();
-      if (CICDisplay.active) { CICDisplay.onWheel(e.deltaY); return; }
+      // Strefa międzygwiezdna / mapa gwiezdna: zoom mapy; CIC oddalone poza najdalszy zoom → mapa gwiezdna (P3).
+      if (zoneWheel(e)) return;
+      if (CICDisplay.active) { if (zoneCicWheelOut(e.deltaY)) return; CICDisplay.onWheel(e.deltaY); return; }
       // deltaMode: Firefox potrafi podać linie (3 na ząbek) zamiast pikseli.
       const wheelDelta = clamp(wheelDeltaPx(e.deltaY, e.deltaMode, H), -240, 240);
       const f = Math.exp(-wheelDelta * camera.wheelSpeed);
@@ -25912,7 +26655,7 @@
     const PAD_ZOOM_STEP = 1.025;       // × na 1/60 s (dawne 2,5% na klatkę przy 60 Hz)
     const PAD_CIC_ZOOM_STEP = 0.21;    // CIC: dawne ±140 „ząbków” kółka na klatkę przy 60 Hz (× 1 ± 0,21)
     const PAD_FAMILY_LABEL = Object.freeze({ xbox: 'Xbox', playstation: 'PlayStation', nintendo: 'Nintendo', generic: 'pad' });
-    const _inputFlags = { menu: false, split: false, started: false, story: false, paused: false, station: false, cic: false };
+    const _inputFlags = { menu: false, split: false, started: false, story: false, paused: false, station: false, zone: false, cic: false };
     const _padVec = new Float32Array(2);
     const _padFlightWas = new Uint8Array(2);
     let _padChangesSeen = 0;
@@ -25939,6 +26682,7 @@
       f.story = gameStarted && storyBlocksPad();
       f.paused = PAUSED;
       f.station = !!stationUI.open;
+      f.zone = !!(ZoneMode && ZoneMode.inputZone);
       f.cic = !!CICDisplay.active;
       if (!Input.update(now, f)) return false;
       const dev = Input.device;
@@ -25955,15 +26699,19 @@
         case 'story': padStoryStep(); break;
         case 'pause': if (Input.padPressed('ui.menu')) runGameAction('ui.menu'); break;
         case 'station': if (Input.padPressed('station.close')) runGameAction('station.close'); break;
+        // strefa międzygwiezdna: lot gałką czyta klatka strefy (zoneReadInput); Y skok, View mapa, RT atak, A autopilot,
+        // LB / RB zoom, Menu — menu
+        case 'zone': padZoneStep(dt); break;
         case 'cic':
         case 'game': padGameStep(dt); break;
         default: break;
       }
       // Spust i dopalacz pada: poza kontekstem gry akcje dają fałsz — puszczają się same.
       fcTrigger.pad = Input.padHeld('wpn.fire');
-      padBoostStep(!ScoutBay.controlling && Input.padHeld('fly.boost'));
+      // w strefie (kontekst 'zone') dopalacz i gałka idą do lotu strefy, nie do zamrożonego Atlasa
+      padBoostStep(!ScoutBay.controlling && Input.ctx !== 'zone' && Input.padHeld('fly.boost'));
       padP2Step(dt);
-      padFlightStep();
+      if (Input.ctx !== 'zone') padFlightStep();
       return true;
     }
 
@@ -33070,6 +33818,9 @@
       scoutFrameInput();
       // Rozdzielczość dynamiczna (blok „OPCJE GRAFIKI”): skala renderu z czasu GPU — także w pauzie (render trwa).
       stepDynamicResolution(now);
+      // Strefa międzygwiezdna (blok „STREFA MIĘDZYGWIEZDNA”): świat strony ZAMROŻONY — przed slotami renderu (cykl slotów
+      // nie rusza, lustra workera zostają), bez fizyki, ruchu v2, fabuły, dźwięków świata i render(); lot, floty, zapis.
+      if (ZoneMode && ZoneMode.worldFrozen) { zoneLoopFrame(frame, frameStartMs); return; }
       // Sloty renderu (src/render/renderSlots.js): jeden cykl mark & sweep na klatkę — rozkazy z fizyki, migawka i RET
       // w tej samej epoce; koniec po renderze.
       beginRenderSlotsFrame();
@@ -33196,6 +33947,8 @@
       }
       // Zapis gracza (blok „ZAPIS GRACZA”): miejsce w zwykłym locie, czas gry, autozapis.
       tickPlayerSave(performance.now(), steps * PHYS_DT);
+      // Strefa międzygwiezdna: floty sektora na żywo (czas gry), przejścia (wylot, mapa gwiezdna), podgląd mapy.
+      zoneSystemFrame(frame, steps * PHYS_DT);
       // Załoga i kabiny (workforce W6): kontrakty wygasają z czasem gry, przeładowanie wież z załogi.
       tickPlayerCrew(steps * PHYS_DT);
 
@@ -36359,6 +37112,8 @@
       // === CIC DISPLAY ===
       if (CICDisplay.active) {
         CICDisplay.draw(ctx, W, H, ship, SensorSystem, null, gameTime);
+        // punkty skoku (rogi świata) na mapie CIC — blok „STREFA MIĘDZYGWIEZDNA”
+        drawZoneCicJumpMarks(ctx);
       }
 
       // === SPOTTER DRONE PiP ===
@@ -36414,6 +37169,8 @@
       }
       mouse.click = false;
       mouse2.click = false;
+      // Strefa międzygwiezdna: punkty skoku w świecie, podgląd mapy gwiezdnej, zakrycie przejścia — na wierzchu.
+      drawZoneSystemOverlay(ctx);
       // B2cr: nakładki klatki k do kanwy pierścienia (para z bitmapą 3D klatki k)
       if (rwHost && renderSnapshot) { rwHost.resize(W, H); rwHost.commitOverlay(renderSnapshot.k); }
     }
@@ -38022,6 +38779,9 @@
       const storyStartPhase = loadCheckpoint?.mode === 'campaign' ? loadCheckpoint.startPhase : StoryOptions.devStartPhase();
       // Gracz z zapisu PRZED przygotowaniem sceny workera (ringi przy statku) i skrzydłem (initFleet — przy Atlasie).
       if (loadedSave) applyPlayerSave(loadedSave, { place: !storyCampaign });
+      // Strefa międzygwiezdna (blok „STREFA MIĘDZYGWIEZDNA”): stan strefy z zapisu (albo świeży, rozbieg flot 90 s);
+      // zapis w strefie albo strona pustki — tryb strefy od startu.
+      applyZoneSave(loadedSave);
 
       // Tło menu: najazd kamery na Ziemię, menu zjeżdża; render tła trwa pod
       // ekranem ładowania aż do stopMenuBackdrop() przed pierwszą klatką gry.
@@ -38093,7 +38853,9 @@
       toggleGameUI(false);
 
       stepMark('menuZjechalo');
-      showLoadingOverlay(0, 'Przygotowanie świata');
+      showLoadingOverlay(0, ZONE_PAGE_TRANSITION?.params?.targetName
+        ? `Skok: ${ZONE_PAGE_TRANSITION.params.targetName}${ZONE_PAGE_TRANSITION.params.spectral ? ` · ${ZONE_PAGE_TRANSITION.params.spectral}` : ''}`
+        : (VOID_PAGE ? 'Strefa międzygwiezdna' : 'Przygotowanie świata'));
       setLoadingProgress(20, 'Inicjalizacja systemów');
       await nextFrame();
 
@@ -38225,6 +38987,8 @@
           restore: loadedSave ? { campaign: loadedSave.campaign } : null
         });
       }
+      // Przejście z poprzedniej strony (przylot P2b): od `hold` pod zakryciem, `in` po pierwszych klatkach gry.
+      if (ZONE_PAGE_TRANSITION && ZoneMode && !ZoneMode.worldFrozen) ZoneMode.resumeTransition(ZONE_PAGE_TRANSITION);
       requestAnimationFrame(loop);
       await firstFramePromise;
 
@@ -38286,13 +39050,20 @@
       let raw = null;
       try { raw = localStorage.getItem(PLAYER_SAVE_KEY); } catch { return null; }
       const { save } = parsePlayerSave(raw, { worldSeed: WORLD_SEED, bounds: { w: WORLD.w, h: WORLD.h } });
-      if (!save || save.systemId === CURRENT_SYSTEM.id) return null;
+      if (!save) return null;
+      // zapis w strefie albo w bitwie (blok `zone`): strona lastSystemId albo pustki — inna strona → pustka (SPEC § „Zapis”)
+      const zk = save.zone?.location?.kind;
+      const inZone = zk === 'zone' || zk === 'battle';
+      if (inZone && VOID_PAGE) return null;
+      if (save.systemId === CURRENT_SYSTEM.id) return null;
+      if (inZone) return { id: VOID_SYSTEM_ID, name: 'strefie międzygwiezdnej', void: true };
       return getStarSystem(save.systemId);
     }
 
     function reloadIntoSystem(systemId, { load = false } = {}) {
       const q = new URLSearchParams(location.search);
       q.set('uklad', systemId);
+      q.delete('strefa');
       if (load) q.set('wczytaj', '1'); else q.delete('wczytaj');
       console.info(`[układ] przeładowanie strony w układ ${systemId}${load ? ' (wczytanie zapisu)' : ''}`);
       location.search = `?${q.toString()}`;
@@ -38312,7 +39083,7 @@
       loadGameButton.dataset.hint = save
         ? `Zapis: ${describePlayerSave(save, { resume: CAMPAIGN_RESUME })}`
         : other
-          ? `Zapis w układzie ${other.name} — wczytanie przeładuje stronę`
+          ? (other.void ? 'Zapis w strefie międzygwiezdnej — wczytanie przeładuje stronę' : `Zapis w układzie ${other.name} — wczytanie przeładuje stronę`)
           : (gameStarted ? 'Wczytanie zapisu — z menu głównego po przeładowaniu strony (F5)' : 'Brak zapisu gry');
     }
 
@@ -38322,7 +39093,7 @@
       const { save, reason } = readPlayerSave();
       if (!save) {
         const other = playerSaveOtherSystem();
-        if (other) { reloadIntoSystem(other.id, { load: true }); return false; }
+        if (other) { if (other.void) reloadIntoVoid({ load: true }); else reloadIntoSystem(other.id, { load: true }); return false; }
         console.info(`[zapis] brak zapisu gracza do wczytania (${reason})`);
         refreshLoadGameButton();
         return false;
