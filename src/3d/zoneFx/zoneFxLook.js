@@ -184,7 +184,8 @@ function lookDepart(o, phase, u) {
     o.frontAnchor = 1;
     o.frontStretch = 1.5;
     o.star = 1 - sm(0.6, 1.0, u);
-    o.zoomMul = Math.pow(Z_CLOSE, Math.pow(1 - u, 2.2));
+    // Odjazd: wolny start pod bielą, najszybciej w środku fazy (wtedy kadr jest już odsłonięty), miękki koniec.
+    o.zoomMul = Math.pow(Z_CLOSE, 1 - sm(0, 1, u));
     o.streak = 1 - sm(0.12, 0.72, u);
     o.streakLen = 1 - 0.75 * sm(0.0, 0.7, u);
     const r = clamp01(u / 0.62);
@@ -304,7 +305,7 @@ function lookDisengage(o, phase, u) {
     const x = sm(0.0, 0.55, u);
     o.frontR = FULL * (1 - x) * Math.sqrt(1 - x);
     o.frontStretch = 1 + 1.6 * x;
-    o.zoomMul = Math.pow(Z_LEAVE, Math.pow(1 - u, 2.2));
+    o.zoomMul = Math.pow(Z_LEAVE, 1 - sm(0, 1, u));
     o.streak = 1 - sm(0.1, 0.8, u);
     o.streakLen = 0.8 - 0.55 * sm(0.0, 0.8, u);
     const r = clamp01(u / 0.7);

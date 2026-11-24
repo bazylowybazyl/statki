@@ -254,6 +254,48 @@ test('ekran ładowania: oba wyglądy rysują na podanej kanwie 2D tekst celu i p
   }
 });
 
+// ── sterownik dema (kształt stanu jak automat gry) ────────────────────────────────────────────────────────────────
+test('sterownik dema: fazy po kolei, fazy o czasie 0 pominięte, praca tylko w hold (raz), hold nie krótszy niż minHold', async () => {
+  const { TransitionDriver } = await import('../dema/przejscia-strefy-sterownik.js');
+  const d = new TransitionDriver(ZONE_FX_TIMING);
+  const phases = [];
+  d.onPhase = (kind, phase) => phases.push(`${kind}:${phase}`);
+  let holds = 0;
+  let coverAtHold = -1;
+  let done = 0;
+  d.start('depart', { seed: 3, params: { a: 1 }, onHold: (st) => { holds++; coverAtHold = zoneFxCover(st); }, onDone: () => { done++; } });
+  assert.deepEqual(Object.keys(d.state), ['kind', 'phase', 'u', 't', 'seed', 'params']);
+  let prevT = 0;
+  let coverMinInHold = 1;
+  for (let i = 0; i < 2000 && d.active; i++) {
+    d.step(1 / 60);
+    if (!d.state) break;
+    assert.ok(d.state.t >= prevT && d.state.u >= 0 && d.state.u <= 1);
+    prevT = d.state.t;
+    if (d.state.phase === 'hold') coverMinInHold = Math.min(coverMinInHold, zoneFxCover(d.state));
+  }
+  assert.deepEqual(phases, ['depart:charge', 'depart:out', 'depart:hold', 'depart:in', 'depart:settle']);
+  assert.equal(holds, 1);
+  assert.equal(coverAtHold, 1, 'praca gry w hold przy pełnym zakryciu');
+  assert.equal(coverMinInHold, 1);
+  assert.equal(done, 1);
+  const T = ZONE_FX_TIMING.depart;
+  assert.ok(Math.abs(prevT - (T.durations.charge + T.durations.out + T.minHold + T.durations.in + T.durations.settle)) < 0.05);
+  // mapa: charge i settle = 0 → pominięte; hold z udawanym ładowaniem trwa holdTime
+  phases.length = 0;
+  d.start('mapOpen');
+  for (let i = 0; i < 600 && d.active; i++) d.step(1 / 240);
+  assert.deepEqual(phases, ['mapOpen:out', 'mapOpen:hold', 'mapOpen:in']);
+  d.start('arrive', { holdTime: 4 });
+  let inHold = 0;
+  for (let i = 0; i < 3000 && d.active; i++) { d.step(1 / 100); if (d.state && d.state.phase === 'hold') inHold++; }
+  assert.ok(Math.abs(inHold / 100 - 4) < 0.05, `hold ${inHold / 100} s`);
+  // duży krok przechodzi przez kilka faz bez gubienia czasu
+  d.start('mapClose');
+  d.step(10);
+  assert.equal(d.active, false);
+});
+
 // ── strażnik szwu ─────────────────────────────────────────────────────────────────────────────────────────────────
 test('moduły zoneFx: bez window, DOM, Math.random, performance.now i importów gry', () => {
   const dir = new URL('../src/3d/zoneFx/', import.meta.url);

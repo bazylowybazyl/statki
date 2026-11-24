@@ -156,7 +156,9 @@ export class ZoneFxOverlay {
       const rs = length(P.sub(U.star.xy)).div(max(U.star.z, 1.0));
       const core = exp(rs.mul(rs).mul(-3.0)).mul(2.6);
       const halo = exp(rs.mul(-2.2)).mul(0.34);
-      add.addAssign(U.tint.mul(core.add(halo)).add(vec3(core.mul(0.55))).mul(U.star.w));
+      // Szeroka poświata: gwiazda poza kadrem (za rufą przy 2000 px/ly) nadal świeci w kadr.
+      const wide = exp(rs.mul(-0.5)).mul(0.11);
+      add.addAssign(U.tint.mul(core.add(halo).add(wide)).add(vec3(core.mul(0.55))).mul(U.star.w));
 
       // ── blask przy statku przed błyskiem: smuga światła wzdłuż kursu ──
       const gl = exp(sqrt(a.mul(a).mul(1.0 / 36.0).add(v.mul(v))).mul(-1.0 / 46.0));
