@@ -54,6 +54,7 @@ import {
 import { JupiterAtmosphere } from './jupiterAtmosphere.js';
 import { SaturnAtmosphere } from './saturnAtmosphere.js';
 import { starSunColors } from './starLook.js';
+import { requestGenPlanet } from './planetGenGame.js';
 
 if (!RenderWorld.dev) window.Dev = {};
 const PLANET_SIZE_MULTIPLIER = 4.5;
@@ -756,6 +757,9 @@ class DirectPlanet {
     }
     init() {
         if (!Core3D.isInitialized) return;
+        // Planeta z opisu generatora (układ proceduralny — `data.gen`): mapy z wypieku układu, materiały generatora
+        // (planetGenGame.js); siatki dochodzą po wypieku (_attachGen), do tego czasu grupa jest pusta.
+        if (this.data?.gen) { this._initGen(); return; }
         const geometry = new THREE.SphereGeometry(1, 128, 128); const name = this.name;
         if (name !== 'earth') { this.uniforms.uSpecular.value = 0.0; this.uniforms.uSunIntensity.value = 1.1; this.uniforms.uBrightness.value = 1.0; }
         if (name === 'jupiter') { this.uniforms.uSunIntensity.value = 0.92; this.uniforms.uBrightness.value = 0.92; }
@@ -913,6 +917,37 @@ class DirectPlanet {
         }
         if (name === 'earth') window.EARTH = this;
     }
+    // ── Planeta z opisu generatora (planetGenGame.js) ──
+    _initGen() {
+        this._gen = null;
+        this.basePlanetBloom = 0.2;
+        Core3D.scene.add(this.group);
+        enablePlanetLayer(this.group);
+        requestGenPlanet(this);
+    }
+    // Ciało po wypieku: uniformy w kształcie DirectPlanet (te same ścieżki update / soczewki / doby), siatki ukryte do
+    // końca rozgrzewki (_showGen). Olbrzym z pierścieniami: kula i pierścienie w grupie pochylonej ku kamerze.
+    _attachGen(body) {
+        this._gen = body;
+        this.uniforms = body.uniforms;
+        this.cloudUniforms = body.cloudUniforms;
+        this.mesh = body.mesh;
+        this.clouds = body.clouds;
+        this.atmosphere = body.atm;
+        this.genGas = body.gas;
+        this.basePlanetBloom = body.bloom;
+        this._genRingOuter = body.ring ? Number(body.spec.look.ring.outer) || 0 : 0;
+        this.visibleRadiusMul = Math.max(1.0, body.visibleRadiusMul);
+        for (const m of body.meshes()) m.visible = false;
+        this.group.add(body.tilt);
+        if (body.atm) this.group.add(body.atm);
+        enablePlanetLayer(body.tilt);
+        if (body.atm) enablePlanetHaloLayer(body.atm);
+    }
+    _showGen() {
+        if (!this._gen) return;
+        for (const m of this._gen.meshes()) m.visible = true;
+    }
     update(dt, cam, lensOn = false) {
         if (!this.group || !cam) return;
 
@@ -1047,6 +1082,9 @@ class DirectPlanet {
         // Atmosfera Jowisza w czasie GRY (SimClock — w pauzie stoi; dt tu to czas klatki).
         if (this.jupiterAtm) this.jupiterAtm.step();
         if (this.saturnAtm) this.saturnAtm.step();
+        // Planeta z generatora: atmosfera olbrzyma (ten sam silnik, czas gry), pulsowanie ruin — czas klatki obrazu.
+        if (this.genGas) this.genGas.step();
+        if (this._gen) this.uniforms.uGsMisc.value.x = (Core3D.frameNowMs() * 0.001) % 4096;
     }
     // Obroty bryły (doba, chmury, pierścień); q — obrót przelotu soczewki nałożony na nie (albo null),
     // base — obrót tarczy celu „pod kadr” (między przelotem a dobą; albo null).
@@ -1124,7 +1162,7 @@ class DirectPlanet {
         // cięciwa kursu przy przelocie nad ciałem (worldLens.js: warpLensChordAlong — tarcza z ringiem pod statkiem) i kieszeń
         // kadłuba ciała blisko statku na starcie (worldLens.js: pocket).
         b.rExt = this.isRingAnchored ? Math.max(scale, this._ringOuter || 0)
-            : (this.saturnRing ? scale * SATURN_VISUAL_RING.outerRadius : 0);
+            : (this.saturnRing ? scale * SATURN_VISUAL_RING.outerRadius : (this._genRingOuter ? scale * this._genRingOuter : 0));
         b.z = visualZ;
         b.flat = this.isRingAnchored ? L.zoom : L.focal / Math.max(1, L.camZ - visualZ);
         let gate = 1;
@@ -1196,7 +1234,8 @@ class DirectPlanet {
         // wejściu planeta się obraca, a powinna być taka sama, jak mi się pokazała”. Dawniej wracała z β do orientacji gry.
         // (obrót przelotu `turned` / _lensQ — wyżej, wspólny z ringiem)
         let base = this._lensFace;
-        if (o.isTarget && !this.saturnRing) {
+        // (planeta z pierścieniami — bez obrotu tarczy: cień pierścieni na tarczy liczy się w płaszczyźnie równika kuli)
+        if (o.isTarget && !this.saturnRing && !this._genRingOuter) {
             if (!this._lensFaceNow) this._lensFaceNow = new THREE.Quaternion();
             if (!(L.exitAge >= 0) || !this._lensWasTarget) {
                 lensFaceQuat(L.shipX - b.x, b.y - L.shipY, LENS_TARGET_FACE, _lensQo);

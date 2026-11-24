@@ -41,7 +41,7 @@ function plainLayout(layout) {
   try { return structuredClone(layout); } catch (_) { return JSON.parse(JSON.stringify(layout)); }
 }
 
-export function createRenderWorkerHost({ packer, slots, commands = null, gameCanvas, mainCanvas = null, W, H, dpr = 1, quality = null, autoGfx = null, onError = null, pacing: pacingDefault = true }) {
+export function createRenderWorkerHost({ packer, slots, commands = null, gameCanvas, mainCanvas = null, W, H, dpr = 1, quality = null, autoGfx = null, onError = null, pacing: pacingDefault = true, menu3d: menu3dOpt = true }) {
   const retBuffer = createReturnBuffer();
   const ret = createReturnViews(retBuffer);
   const worker = new Worker(new URL('./render.worker.js', import.meta.url), { type: 'module' });
@@ -255,8 +255,9 @@ export function createRenderWorkerHost({ packer, slots, commands = null, gameCan
     return bd;
   };
 
-  let menu3d = true;
-  try { menu3d = new URLSearchParams(location.search).get('menu3d') !== '0'; } catch (_) { menu3d = true; }
+  // `menu3d: false` (strona bez tła menu — układ proceduralny, `?menu3d=0`): worker nie czeka na tło menu
+  let menu3d = menu3dOpt !== false;
+  try { menu3d = menu3d && new URLSearchParams(location.search).get('menu3d') !== '0'; } catch (_) { /* zostaje */ }
   worker.postMessage({ type: 'init', W, H, dpr, retBuffer, quality, autoGfx, menu3d, pageBase: location.href });
   const sendLayout = (buffer, layout) => worker.postMessage({ type: 'layout', buffer, layout: plainLayout(layout) });
   sendLayout(packer.buffer, packer.layout);

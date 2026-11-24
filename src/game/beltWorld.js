@@ -58,18 +58,28 @@ export class BeltWorld {
    * @param {number} o.auToWorld
    * @param {() => object} [o.createBuilder] fabryka budowy SDF olbrzymów (domyślnie GiantBuilder — workery)
    * @param {object} [o.config] nadpisania BELT_WORLD_CONFIG
+   * @param {Array} [o.beltDefs] definicje pasów układu (format BELT_DEFINITIONS; układ proceduralny — src/data/systemBelts.js);
+   *   brak — pasy Układu Słonecznego
+   * @param {object} [o.fieldConfig] nadpisania BELT_FIELD_CONFIG pola (układ proceduralny: bez luk Kirkwooda i krawędzi
+   *   pasa głównego Słońca) — idą w `fieldArgs`, więc pole renderu i CIC dostają te same
+   * @param {object} [o.giants] olbrzymy pasa: `config` (nadpisania BELT_GIANTS_CONFIG — np. pas skanu `scanRAu`),
+   *   `sites` (gotowe miejsca; [] — bez olbrzymów)
    */
-  constructor({ planets = [], sun, auToWorld, createBuilder = null, config = null } = {}) {
+  constructor({ planets = [], sun, auToWorld, createBuilder = null, config = null, beltDefs = null, fieldConfig = null, giants = null } = {}) {
     this.cfg = { ...BELT_WORLD_CONFIG, ...(config || {}) };
     this.sun = { x: Number(sun?.x) || 0, y: Number(sun?.y) || 0 };
     this.au = auToWorld;
     // Argumenty pola (dane, bez referencji do obiektów gry) — render buduje z nich własną instancję.
-    this.fieldArgs = Object.freeze({ planets: snapshotPlanets(planets), sunX: this.sun.x, sunY: this.sun.y, auToWorld });
+    this.fieldArgs = Object.freeze({
+      planets: snapshotPlanets(planets), sunX: this.sun.x, sunY: this.sun.y, auToWorld,
+      ...(beltDefs ? { beltDefs } : {}), ...(fieldConfig ? { config: fieldConfig } : {})
+    });
     this.field = new AsteroidBeltField(this.fieldArgs);
     this.occlusion = new FieldSunOcclusion(this.field);
     this.giants = new BeltGiants({
       field: this.field, sunX: this.sun.x, sunY: this.sun.y, au: auToWorld,
-      createBuilder: createBuilder || (() => new GiantBuilder())
+      createBuilder: createBuilder || (() => new GiantBuilder()),
+      ...(giants?.config ? { config: giants.config } : {}), ...(giants?.sites ? { sites: giants.sites } : {})
     });
     this._fieldOps = [];
     this._fieldSubs = [];

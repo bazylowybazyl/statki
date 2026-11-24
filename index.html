@@ -898,6 +898,8 @@
     import { BELT_DEFINITIONS, getOutermostBeltEdgeAu } from './src/data/asteroidTypes.js';
     import { buildSystemMap, SYSTEM_MAP_CONSTANTS, normalizeWorldSeed, resolveWorldSeed, systemMapAngleForSeed, sunWellRadius } from './src/data/systemMap.js';
     import { getStarSystem, resolveStarSystemId, systemHome } from './src/data/starSystems.js';
+    import { systemBeltDefinitions, systemBeltOfKind, systemBeltWorldOptions } from './src/data/systemBelts.js';
+    import { systemEntrySpawn } from './src/game/systemEntry.js';
     import { WORLD, setWorldSize } from './src/world/world.js';
     import { initShieldSystem, updateShieldFx, registerShieldImpact, resizeShieldSystem, triggerEnergyShot as applyEnergyShot, isEntityShieldBlocking, isShieldChargedEnoughToActivate, setEntityShieldForcedOff, getEntityShieldBaseRadius, getEntityShieldBlockingProgress, getEntityShieldRadiusTowards, getEntityShieldBlockingRadius, getEntityShieldRayEnter } from './shieldSystem.js';
     // DODANO IMPORT SHIP_PHYSICS
@@ -2497,7 +2499,9 @@
     }
     function startMenuBackdrop() {
       if (menuBackdrop || gameStarted) return;
-      let enabled = !!haloRings;
+      // Tło menu = Ziemia z ringiem Układu Słonecznego (ring „Halo” ze świata strony): układ proceduralny Ziemi nie ma —
+      // menu na tle CSS (worker dostaje `menu3d: false` i nie czeka na tło przed bankiem skał i efektami).
+      let enabled = !!haloRings && SYSTEM_HANDMADE;
       try { enabled = enabled && new URLSearchParams(location.search).get('menu3d') !== '0'; } catch { }
       // tryb worker (RW-41c): tło rysuje worker (ring Ziemi piecze się tam raz — dla menu i gry), tu pełnomocnik
       const backdrop = !enabled ? null : rwHost ? rwHost.createMenuBackdrop() : new MenuBackdrop3D({ haloRings });
@@ -7145,6 +7149,14 @@
     const SYSTEM_HOME = systemHome(CURRENT_SYSTEM);
     window.CURRENT_SYSTEM_ID = CURRENT_SYSTEM.id;
     if (CURRENT_SYSTEM_INFO.rejected) console.warn(`[układ] nieznany układ „${CURRENT_SYSTEM_INFO.rejected}” — buduję ${CURRENT_SYSTEM.id}`);
+    // Układ z treścią ręczną (Układ Słoneczny): fabuła, ekonomia ruchu v2, ringi, doki, K-7, NEA, komety, małe ciała, baza
+    // piratów. Układ proceduralny (wpis z sektora mapy gwiezdnej) ma tylko gwiazdę, planety z generatora i pasy z wpisu.
+    const SYSTEM_HANDMADE = !!CURRENT_SYSTEM.handmade;
+    window.SYSTEM_HANDMADE = SYSTEM_HANDMADE;
+    // Pasy układu (format BELT_DEFINITIONS): Słońce — ręczne, układ z sektora — pierścienie z wpisu (src/data/systemBelts.js).
+    // Skala świata (AU → j.) zostaje skalą Słońca (krawędź Kuipera 140 AU — getOuterAsteroidEdgeAU).
+    const SYSTEM_BELT_DEFS = systemBeltDefinitions(CURRENT_SYSTEM);
+    if (!SYSTEM_HANDMADE) console.info(`[układ] ${CURRENT_SYSTEM.name} (${CURRENT_SYSTEM.id}, ${CURRENT_SYSTEM.star.spectral}): planet ${CURRENT_SYSTEM.planets.length}, pasów ${SYSTEM_BELT_DEFS.length}`);
 
     // =============== Słońce, planety i stacje ===============
     // r — promień tarczy (gwiazda układu: SOL — SYSTEM_MAP_CONSTANTS.sunRadius, 200 tys. j.): ten sam dla obrazu (DirectSun —
@@ -7177,9 +7189,11 @@
     const PLANET_3D_SIZE_MULTIPLIER = SYSTEM_MAP_CONSTANTS.planet3dSizeMultiplier;
 
     function getRingBeltDefinition(id) {
-      return BELT_DEFINITIONS.find(belt => belt.id === id && belt.shape === 'ring') || null;
+      return SYSTEM_BELT_DEFS.find(belt => belt.id === id && belt.shape === 'ring') || null;
     }
 
+    // Skala świata: krawędź pasów Słońca (140 AU) w każdym układzie — układ proceduralny w skali Słońca (orbity i pasy
+    // sektora mieszczą się w 0–140 AU mapy).
     function getOuterAsteroidEdgeAU() {
       return getOutermostBeltEdgeAu(BELT_DEFINITIONS);
     }
@@ -7222,6 +7236,16 @@
       });
       window.BASE_ORBIT = auInWorldUnits;
       window.WORLD_UNITS_PER_AU = auInWorldUnits;
+      // Układ proceduralny (wpis z sektora — src/data/starSystems.js): planety z generatora planet — opis `gen`
+      // (rodzaj + ziarno) jedzie z danymi planety do renderu (DirectPlanet z opisu, src/3d/planetGenGame.js).
+      if (!CURRENT_SYSTEM.handmade) {
+        for (const p of planets) {
+          const def = CURRENT_SYSTEM.planets.find((d) => d.id === p.id);
+          if (def && def.type && Number.isFinite(def.seed)) p.gen = { type: def.type, seed: def.seed >>> 0 };
+          // podpis jak w katalogach planet pozasłonecznych ('Tau Ceti b') — formatPlanetLabel podniósłby literę
+          if (def && def.name) p.label = def.name;
+        }
+      }
       return planets;
     }
 
@@ -7342,7 +7366,8 @@
           // tarcza słońca (DirectSun rysuje kulę o promieniu SUN.r w płaszczyźnie gry)
           radius: Math.max(100, Number(sun.r) || 0),
           outerRadius: Math.max(100, Number(sun.r) || 0),
-          color: '#ffb347'
+          // gwiazda układu proceduralnego — barwa tarczy z wpisu; Słońce bez zmian
+          color: SYSTEM_HANDMADE ? '#ffb347' : (SUN.color?.mid || '#ffb347')
         });
       }
 
@@ -7691,8 +7716,9 @@
         zones.push({
           key: 'kuiper-belt',
           id: 'kuiper_belt',
-          label: 'Kuiper Belt',
-          enteringLabel: 'Entering Kuiper Belt',
+          // układ proceduralny: zewnętrzny pas lodowy z wpisu (strefa jak Kuiper — warp × 0,8, niebo pasa)
+          label: SYSTEM_HANDMADE ? 'Kuiper Belt' : 'Ice Belt',
+          enteringLabel: SYSTEM_HANDMADE ? 'Entering Kuiper Belt' : 'Entering Ice Belt',
           edgeDist: inside ? -Math.min(sunDist - inner, outer - sunDist) : Math.min(Math.abs(sunDist - inner), Math.abs(sunDist - outer)),
           approachRange: ZONE_APPROACH_DISTANCE,
           priority: zonePriority.kuiper_belt
@@ -7863,7 +7889,9 @@
 
     const ASTEROID_BELT = (() => {
       const AU_TO_WORLD = getAuToWorldUnits();
-      const mainBelt = getRingBeltDefinition('main');
+      // Układ proceduralny: pierwszy pas skalny z wpisu (bez pasa — brak strefy, bez zastępczego pasa z planet).
+      const mainBelt = SYSTEM_HANDMADE ? getRingBeltDefinition('main') : systemBeltOfKind(SYSTEM_BELT_DEFS, 'asteroid');
+      if (!SYSTEM_HANDMADE && !mainBelt) return null;
       if (mainBelt && Number.isFinite(mainBelt.innerAU) && Number.isFinite(mainBelt.outerAU)) {
         const inner = Math.max(50, mainBelt.innerAU * AU_TO_WORLD);
         const outer = mainBelt.outerAU * AU_TO_WORLD;
@@ -7886,7 +7914,7 @@
     // Strefy HUD / warpa populacji małych ciał (strumień E, 2026-10-12): pas Kuipera — pierścień z definicji
     // (warp × 0,8, ciemne niebo jak pas), roje Trojańczyków — kształt regionów pola (bez kary warpa).
     const KUIPER_BELT_ZONE = (() => {
-      const def = getRingBeltDefinition('kuiper');
+      const def = SYSTEM_HANDMADE ? getRingBeltDefinition('kuiper') : systemBeltOfKind(SYSTEM_BELT_DEFS, 'ice');
       if (!def) return null;
       const au = getAuToWorldUnits();
       return { inner: def.innerAU * au, outer: def.outerAU * au };
@@ -7942,7 +7970,7 @@
         out.push({ x: planet.x, y: planet.y, r: reach + 40000 });
       }
       try {
-        const field = new AsteroidBeltField({ planets, sunX: SUN.x, sunY: SUN.y, auToWorld: AU_IN_WORLD_UNITS });
+        const field = new AsteroidBeltField({ planets, sunX: SUN.x, sunY: SUN.y, auToWorld: AU_IN_WORLD_UNITS, beltDefs: SYSTEM_BELT_DEFS });
         for (const g of planBeltGiantSites(field, { sunX: SUN.x, sunY: SUN.y, au: AU_IN_WORLD_UNITS, cfg: BELT_GIANTS_CONFIG })) {
           out.push({ x: g.x, y: g.y, r: 70000 });
         }
@@ -7953,8 +7981,9 @@
     }
 
     const _smallBodyReport = {};
-    const _smallBodyPath = smallBodyCampaignPath();
-    const SMALL_BODY_ANGLES = resolveSmallBodyAngles({
+    // Małe ciała (Ceres, Westa… — src/data/smallBodies.js) są treścią Układu Słonecznego: w układzie proceduralnym ich nie ma.
+    const _smallBodyPath = SYSTEM_HANDMADE ? smallBodyCampaignPath() : null;
+    const SMALL_BODY_ANGLES = !SYSTEM_HANDMADE ? {} : resolveSmallBodyAngles({
       origin: SUN,
       au: AU_IN_WORLD_UNITS,
       planetAngles: Object.fromEntries(planets.map(planet => [String(planet.id), planet.angle])),
@@ -7965,7 +7994,7 @@
     if (_smallBodyReport.failed?.length) console.warn('[małe ciała] bez wolnego miejsca (kąt preferowany):', _smallBodyReport.failed.join(', '));
 
     // Obiekty ciał w grze (pola jak planety: x, y, r, orbitZone, label — czytają je strefy, warp, radar, CIC, render).
-    const smallBodies = SMALL_BODIES.map(def => {
+    const smallBodies = (SYSTEM_HANDMADE ? SMALL_BODIES : []).map(def => {
       const p = smallBodyPosition(def, SUN, AU_IN_WORLD_UNITS, { x: 0, y: 0 }, SMALL_BODY_ANGLES);
       const zones = smallBodyZones(def);
       return {
@@ -8021,12 +8050,14 @@
     function applySmallBodyExclusions(world) {
       if (!world || typeof world.setExclusions !== 'function') return;
       const giants = typeof world.giants?.exclusions === 'function' ? world.giants.exclusions() : [];
-      world.setExclusions([...giants, ...smallBodyExclusions(SUN, AU_IN_WORLD_UNITS, 900, SMALL_BODY_ANGLES)]);
+      world.setExclusions(SYSTEM_HANDMADE ? [...giants, ...smallBodyExclusions(SUN, AU_IN_WORLD_UNITS, 900, SMALL_BODY_ANGLES)] : giants);
     }
 
     const STATION_STYLES = ['ringGate', 'hexHub', 'triRing', 'solarPetals', 'shipyard', 'tradeSpindle'];
 
-    let stations = planets.map(pl => {
+    // Stacje planet tylko w układzie z treścią ręczną: w układzie proceduralnym stacje (rynki, doki, frakcje) przyjdą
+    // z ekonomią układu (E19, docs/PLAN-ekonomia-rynki.md) — do tego czasu planety bez stacji.
+    let stations = (SYSTEM_HANDMADE ? planets : []).map(pl => {
       // Planeta z ringiem (Ziemia, Mars): port ringu zastępuje stację orbitalną
       // (decyzja użytkownika 2026-09-23). Punkt stacji = środek hali K-7 gracza
       // (handel, terminal w całej hali), porty frachtowców i brama warp na płycie
@@ -8117,6 +8148,20 @@
         camera.y = spawnPos.y;
         camera.targetX = spawnPos.x;
         camera.targetY = spawnPos.y;
+      } else if (!SYSTEM_HOME) {
+        // Układ bez domu (proceduralny): Atlas wchodzi w rogu świata jak z punktu skoku strefy międzygwiezdnej
+        // (worldEntryFromJump — róg zwrócony ku Słońcu, kurs na gwiazdę; src/game/systemEntry.js).
+        const entry = systemEntrySpawn(CURRENT_SYSTEM, { sunX: SUN.x, sunY: SUN.y, worldHalf: Math.min(WORLD.w, WORLD.h) / 2 });
+        ship.pos.x = entry.x;
+        ship.pos.y = entry.y;
+        ship.vel.x = 0;
+        ship.vel.y = 0;
+        ship.angle = entry.angle;
+        camera.x = entry.x;
+        camera.y = entry.y;
+        camera.targetX = entry.x;
+        camera.targetY = entry.y;
+        console.info(`[układ] start w rogu ${entry.key} (kurs na gwiazdę)`);
       }
     }
 
@@ -9165,9 +9210,23 @@
     // obraca się dziobami do Ziemi, ładuje skok i znika w szczelinach — wypada z gry bez wraku,
     // łupu i wybuchu.
     function getSupportWarpHome() {
-      // planeta domu gracza w układzie (SOL: Ziemia); bez domu — wsparcie bez portu macierzystego
-      const earth = SYSTEM_HOME ? planets.find(p => p?.id === SYSTEM_HOME.planetId) : null;
+      // planeta domu gracza w układzie (SOL: Ziemia); bez domu (układ proceduralny) — punkt skoku, którym gracz wszedł
+      // do układu (róg świata ku Słońcu, src/game/systemEntry.js): wezwania przylatują od niego, POWRÓT odlatuje ku niemu
+      if (!SYSTEM_HOME) return systemJumpPoint();
+      const earth = planets.find(p => p?.id === SYSTEM_HOME.planetId);
       return earth && Number.isFinite(earth.x) && Number.isFinite(earth.y) ? earth : null;
+    }
+    // Port macierzysty z halą K-7 (holownik wiezie statek „na pace” tylko tam) — w układzie bez domu brak.
+    function getSupportHomePort() {
+      return SYSTEM_HOME ? getSupportWarpHome() : null;
+    }
+    let _systemJumpPoint = null;
+    function systemJumpPoint() {
+      if (!_systemJumpPoint) {
+        const e = systemEntrySpawn(CURRENT_SYSTEM, { sunX: SUN.x, sunY: SUN.y, worldHalf: Math.min(WORLD.w, WORLD.h) / 2 });
+        _systemJumpPoint = { x: e.x, y: e.y, r: 0, id: `jump:${e.key}`, jumpPoint: true };
+      }
+      return _systemJumpPoint;
     }
 
     // Losowy punkt pasa głównego (równomiernie po powierzchni pierścienia), najchętniej w gęstym
@@ -9579,7 +9638,8 @@
       const pending = serviceTugPending = { target, t: warpTraffic.time };
       // „Paka” tylko dla gracza: skok z ładunkiem robi automat skoku gracza (AGENT: sojusznik bez napędu — odlot
       // tunelem razem z holownikiem albo własny skok holownika); sojusznika holownik tylko naprawia.
-      const missionOpts = { carry: opts.carry !== false && target === ship, repair: opts.repair !== false };
+      // Bez portu macierzystego (układ proceduralny) — tylko naprawa w polu, bez „paki” do hali K-7.
+      const missionOpts = { carry: opts.carry !== false && target === ship && !!getSupportHomePort(), repair: opts.repair !== false };
       const userSpawned = opts.onSpawned;
       const res = callInSupport('service_tug', {
         __tugCall: true,
@@ -10445,7 +10505,7 @@
 
     ServiceTugGame.init({
       player: () => ship,
-      earth: () => getSupportWarpHome(),
+      earth: () => getSupportHomePort(),
       berthId: () => 'C-01',
       planRoute: (from, to) => planCruiseRoute(from, to),
       wells: () => getTravelWells(),
@@ -13623,7 +13683,8 @@
       // Lagrange'a i Hildas = planety w tej chwili (jak dawne pole).
       if (!asteroidBelt) {
         try {
-          beltWorld = createBeltWorld({ planets, sun: SUN, auToWorld: getAuToWorldUnits() });
+          // układ proceduralny: pasy z wpisu, pole bez luk Kirkwooda Słońca, olbrzymy w pasie skalnym układu (systemBelts.js)
+          beltWorld = createBeltWorld({ planets, sun: SUN, auToWorld: getAuToWorldUnits(), ...systemBeltWorldOptions(CURRENT_SYSTEM, SYSTEM_BELT_DEFS) });
           window.__beltWorld = beltWorld;
           applySmallBodyExclusions(beltWorld);   // skały pola omijają małe ciała i stacje Unii (blok „MAŁE CIAŁA”)
           // Rodziny Westy i Hygiei przy ciałach tego świata (kąty z resolveSmallBodyAngles — A2, asteroidFamilies.js);
@@ -13769,7 +13830,7 @@
     const COMET_AVOID_BELTS = Object.freeze(['main', 'hildas', 'greeks', 'trojans', 'kuiper', 'plutinos', 'kuiper_cold', 'hungarias']);
     function cometAvoidBelts() {
       try {
-        const field = new AsteroidBeltField({ planets, sunX: SUN.x, sunY: SUN.y, auToWorld: AU_IN_WORLD_UNITS });
+        const field = new AsteroidBeltField({ planets, sunX: SUN.x, sunY: SUN.y, auToWorld: AU_IN_WORLD_UNITS, beltDefs: SYSTEM_BELT_DEFS });
         const pad = 1.5 * AU_IN_WORLD_UNITS;
         return (x, y, need) => field.penetrationOf(COMET_AVOID_BELTS, x, y) > -(need + pad);
       } catch (err) {
@@ -13779,7 +13840,8 @@
     }
 
     let cometField = null;
-    try {
+    // Komety (Halley, Hale–Bopp… — src/data/comets.js) to treść Układu Słonecznego: w układzie proceduralnym ich nie ma.
+    if (SYSTEM_HANDMADE) try {
       cometField = new CometField({ sun: SUN, au: AU_IN_WORLD_UNITS, keepOut: cometKeepOut(), avoid: cometAvoidBelts() });
       if (cometField.stats.blocked.length) console.warn('[Komety] bez wolnego miejsca (ostatni kąt):', cometField.stats.blocked.join(', '));
       cometField.build();
@@ -17921,8 +17983,10 @@
     }
 
     /** Start gry: bez wczytanego zapisu — gospodarka od zera, stary zapis znika (nowy zapisze autozapis). */
-    function beginEconomySession() {
+    function beginEconomySession(loaded = false) {
       if (economySessionLoaded) return 'load';
+      // Wczytany zapis gracza na stronie bez ruchu v2 (układ proceduralny, `?trafficV2=0`): zapis ekonomii zostaje.
+      if (loaded && !trafficV2) return 'keep';
       try { localStorage.removeItem(ECONOMY_SAVE_KEY); } catch { /* prywatne okno */ }
       economySaveCache = null;
       return 'new';
@@ -20524,7 +20588,9 @@
       }
     };
 
-    if (DevFlags.trafficV2) {
+    // Ekonomia ruchu v2 to rynki Układu Słonecznego (src/data/markets.js) — w układzie proceduralnym wyłączona, dopóki
+    // E19 (docs/PLAN-ekonomia-rynki.md) nie zbuduje rynków układu; zapis ekonomii (klucz `economy`) zostaje nietknięty.
+    if (DevFlags.trafficV2 && SYSTEM_HANDMADE) {
       trafficV2 = initTrafficV2();
       window.TrafficV2 = trafficV2;
       // Komputer handlowy w CIC (E7): agregat z workera na żądanie.
@@ -20547,6 +20613,8 @@
       // Narzędzia: zmierzona budowa kadłubów NPC ruchu [ms] (próg taranu — trafficRamLead).
       trafficPromotion.hullBuildMs = _trafficHullBuildMs;
       window.TrafficPromotion = trafficPromotion;
+    } else if (!SYSTEM_HANDMADE) {
+      console.info('[ruch v2] układ proceduralny — ekonomia wyłączona (E19), bez stacji i rynków');
     } else {
       console.warn('[ruch v2] wyłączony (?trafficV2=0) — stacje bez rynku, terminal nie handluje');
     }
@@ -33336,7 +33404,9 @@
           dpr: window.devicePixelRatio || 1, quality: { renderScale: Core3D.renderScale, msaa: Core3D.msaaBoot },
           autoGfx: window.__gfxAutoWorker || null,
           // VSync wył. (Electron, Opcje → Grafika): bez stałego wieku obrazu — złożenie od razu po przyjściu
-          pacing: !(window.hullfallApp && window.hullfallApp.vsync === false)
+          pacing: !(window.hullfallApp && window.hullfallApp.vsync === false),
+          // Tło menu = Ziemia z ringiem Układu Słonecznego; świat workera w układzie proceduralnym Ziemi nie ma
+          menu3d: SYSTEM_HANDMADE
         });
         window.RenderWorkerHost = rwHost;
         // RW-41c: strona bez urządzenia GPU — brak WebGPU w workerze = komunikat w menu; teren ringu Ziemi z mapy CPU
@@ -37942,7 +38012,7 @@
       const loadCheckpoint = loadedSave ? campaignCheckpoint(loadedSave.campaign, CAMPAIGN_RESUME) : null;
       beginPlayerSaveSession(loadedSave);
       // Gospodarka: nowa gra od zera (stary zapis znika), chyba że zapis wczytano przed startem.
-      beginEconomySession();
+      beginEconomySession(!!loadedSave);
       // Kampania (dok K-7, intro, misja 1 — src/game/story/) albo swobodna gra; z zapisu — jak w zapisie.
       // Fabuła istnieje tylko w układzie z treścią ręczną (src/data/starSystems.js — `handmade`: Układ Słoneczny).
       const storyCampaign = !!CURRENT_SYSTEM.handmade
@@ -38208,18 +38278,41 @@
 
     // „Wczytaj” (zapis gracza — blok „ZAPIS GRACZA”): aktywny w menu głównym, gdy jest zapis z tego układu planet
     // (ziarno świata); w trakcie gry (menu pauzy) wyłączony — wczytanie po przeładowaniu strony (F5).
+    // Zapis gracza z INNEGO układu niż zbudowany na tej stronie (strona z `?uklad=`): układ z rejestru albo null. Jeden
+    // układ na stronę — „Wczytaj” przeładowuje stronę w układ zapisu (`?uklad=<id>&wczytaj=1`) i wczytuje go po starcie.
+    function playerSaveOtherSystem() {
+      if (gameStarted) return null;
+      let raw = null;
+      try { raw = localStorage.getItem(PLAYER_SAVE_KEY); } catch { return null; }
+      const { save } = parsePlayerSave(raw, { worldSeed: WORLD_SEED, bounds: { w: WORLD.w, h: WORLD.h } });
+      if (!save || save.systemId === CURRENT_SYSTEM.id) return null;
+      return getStarSystem(save.systemId);
+    }
+
+    function reloadIntoSystem(systemId, { load = false } = {}) {
+      const q = new URLSearchParams(location.search);
+      q.set('uklad', systemId);
+      if (load) q.set('wczytaj', '1'); else q.delete('wczytaj');
+      console.info(`[układ] przeładowanie strony w układ ${systemId}${load ? ' (wczytanie zapisu)' : ''}`);
+      location.search = `?${q.toString()}`;
+    }
+    window.reloadIntoSystem = reloadIntoSystem;
+
     function refreshLoadGameButton() {
       if (!loadGameButton) return;
       const save = gameStarted ? null : readPlayerSave().save;
-      loadGameButton.disabled = !save;
+      const other = save ? null : playerSaveOtherSystem();
+      loadGameButton.disabled = !save && !other;
       const tag = loadGameButton.querySelector('.mm-tag, .mm-go');
       if (tag) {
-        tag.className = save ? 'mm-go' : 'mm-tag';
-        tag.textContent = save ? '▸' : (gameStarted ? 'po F5' : 'brak zapisu');
+        tag.className = (save || other) ? 'mm-go' : 'mm-tag';
+        tag.textContent = (save || other) ? '▸' : (gameStarted ? 'po F5' : 'brak zapisu');
       }
       loadGameButton.dataset.hint = save
         ? `Zapis: ${describePlayerSave(save, { resume: CAMPAIGN_RESUME })}`
-        : (gameStarted ? 'Wczytanie zapisu — z menu głównego po przeładowaniu strony (F5)' : 'Brak zapisu gry');
+        : other
+          ? `Zapis w układzie ${other.name} — wczytanie przeładuje stronę`
+          : (gameStarted ? 'Wczytanie zapisu — z menu głównego po przeładowaniu strony (F5)' : 'Brak zapisu gry');
     }
 
     /** Wczytanie zapisu z menu: ekonomia na świat ruchu, gracz w startGame (pendingPlayerSave). */
@@ -38227,6 +38320,8 @@
       if (gameStarted || gameLaunching) return false;
       const { save, reason } = readPlayerSave();
       if (!save) {
+        const other = playerSaveOtherSystem();
+        if (other) { reloadIntoSystem(other.id, { load: true }); return false; }
         console.info(`[zapis] brak zapisu gracza do wczytania (${reason})`);
         refreshLoadGameButton();
         return false;
@@ -38261,6 +38356,15 @@
     window.loadGameFromSave = loadGameFromSave;
     if (loadGameButton) loadGameButton.addEventListener('click', () => { loadGameFromSave(); });
     refreshLoadGameButton();
+    // Strona przeładowana przez „Wczytaj” zapisu z innego układu (`?wczytaj=1`): wczytanie raz, po załadowaniu strony;
+    // flaga znika z adresu (kolejne F5 zostaje w menu).
+    if (new URLSearchParams(location.search).get('wczytaj') === '1') {
+      const q = new URLSearchParams(location.search);
+      q.delete('wczytaj');
+      try { history.replaceState(history.state, '', `${location.pathname}${q.toString() ? `?${q}` : ''}${location.hash}`); } catch { /* adres bez zmian */ }
+      const autoLoad = () => setTimeout(() => { loadGameFromSave(); }, 0);
+      if (document.readyState === 'complete') autoLoad(); else window.addEventListener('load', autoLoad, { once: true });
+    }
 
     // ============== SPLIT SCREEN / GAME MODE LOGIC ==============
 

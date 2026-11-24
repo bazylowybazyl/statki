@@ -95,6 +95,7 @@ const SUFITY = {
   'gpu:src/3d/shield3D.js': 2,
   'gpu:src/3d/tsl/zapisF16.js': 2,
   'gpu:src/3d/swarm/swarmSim.js': 1, // 2026-10-22 E12: odczyt stanu dronów dla wieży roju (SwarmReadback — pierścień MAP_READ, asynchronicznie, bez czekania w klatce; worker renderu)
+  'gpu:src/3d/planetGen/planetGenBaker.js': 3, // 2026-11-24 układy proceduralne w grze (planetGenGame.js): wypiek planet układu RAZ przy starcie — odczyt prób (kwantyle) i wejścia spływu wody (jeden na układ, asynchronicznie, na ekranie ładowania); trzeci (pole regionu) — tylko planeta z bliska, gra go nie woła
   // Math.random w renderze (RW-20)
   'random:src/3d/planet3d.assets.js': 7 // 2026-10-25 nowy warp, etap W2: −1 — faza Luny z węzła gry (systemMap), nie z Math.random
 };
