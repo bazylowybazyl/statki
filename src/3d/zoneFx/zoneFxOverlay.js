@@ -31,9 +31,9 @@ import { ZONE_FX_FRONT } from './zoneFxLook.js';
 /** Warstwy smug: szerokość kolumny [px CSS], okres wzdłuż kursu [px], długość (ułamek okresu przy pełnej długości),
  *  prędkość względna, pół-szerokość smugi [px], jasność, zajętość kolumn. Daleka — cienka i wolna, bliska — gruba i szybka. */
 export const ZONE_FX_STREAK_LAYERS = Object.freeze([
-  Object.freeze({ w: 30, period: 1500, len: 0.5, speed: 0.55, half: 0.85, gain: 0.5, occ: 0.6, salt: 11 }),
-  Object.freeze({ w: 54, period: 2200, len: 0.62, speed: 1.0, half: 1.25, gain: 0.95, occ: 0.52, salt: 23 }),
-  Object.freeze({ w: 104, period: 3100, len: 0.74, speed: 1.75, half: 2.1, gain: 1.6, occ: 0.44, salt: 37 })
+  Object.freeze({ w: 30, period: 1500, len: 0.5, speed: 0.55, half: 0.8, gain: 0.45, occ: 0.55, salt: 11 }),
+  Object.freeze({ w: 54, period: 2200, len: 0.62, speed: 1.0, half: 1.1, gain: 0.8, occ: 0.48, salt: 23 }),
+  Object.freeze({ w: 104, period: 3100, len: 0.74, speed: 1.75, half: 1.6, gain: 1.15, occ: 0.4, salt: 37 })
 ]);
 /** Barwy: błysk skoku (biel-błękit, HDR), ciemna kurtyna mapy. */
 export const ZONE_FX_COLORS = Object.freeze({ flash: [1.75, 2.0, 2.5], dark: [0.002, 0.003, 0.006] });

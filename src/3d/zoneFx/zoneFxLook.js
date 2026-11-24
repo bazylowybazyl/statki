@@ -194,11 +194,12 @@ function lookDepart(o, phase, u) {
     o.star = 1 - sm(0.6, 1.0, u);
     // Odjazd: wolny start pod bielą, najszybciej w środku fazy (wtedy kadr jest już odsłonięty), miękki koniec.
     o.zoomMul = Math.pow(Z_CLOSE, 1 - sm(0, 1, u));
-    o.streak = 1 - sm(0.12, 0.72, u);
-    o.streakLen = 1 - 0.75 * sm(0.0, 0.7, u);
-    const r = clamp01(u / 0.62);
-    o.ringR = 0.04 + 1.05 * (1 - sq(1 - r));
-    o.ringAmp = 18 * sq(1 - r) * sm(0.0, 0.08, u);
+    o.streak = 1 - sm(0.1, 0.6, u);
+    o.streakLen = 1 - 0.75 * sm(0.0, 0.6, u);
+    // Fala refrakcji od statku: rusza, gdy biel schodzi z kadru, i gaśnie przed końcem odjazdu.
+    const r = clamp01((u - 0.1) / 0.75);
+    o.ringR = 0.06 + 0.95 * (1 - sq(1 - r));
+    o.ringAmp = 20 * (1 - r) * Math.sqrt(1 - r) * sm(0.1, 0.2, u);
   } else {
     o.hudFrom = 0;
     o.hudTo = sm(0.0, 1.0, u);

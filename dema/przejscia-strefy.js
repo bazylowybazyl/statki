@@ -324,11 +324,11 @@ function setupSystem(sysIndex, { course, heading, sunAhead = false, battle = fal
   G.enemies = [];
   G.enemyClock = -1;
   const s = S0[sysIndex];
-  const dist = sunAhead ? 2300 : 560;
+  const dist = sunAhead ? 2300 : 300;
   const sign = sunAhead ? 1 : -1;
   G.sun = battle ? null : {
-    wx: Math.cos(course) * dist * sign + (sunAhead ? 0 : Math.cos(course + 1.57) * 250),
-    wy: Math.sin(course) * dist * sign + (sunAhead ? 0 : Math.sin(course + 1.57) * 250),
+    wx: Math.cos(course) * dist * sign + (sunAhead ? 0 : Math.cos(course + 1.57) * 430),
+    wy: Math.sin(course) * dist * sign + (sunAhead ? 0 : Math.sin(course + 1.57) * 430),
     r: 70 * STAR_CLASSES[s.star].mapSize, tint: linTint(s.star)
   };
 }
@@ -362,10 +362,10 @@ function stageFrame(dt, look) {
       G.heading = G.course;
       G.roll = full;
       stretch = 14 + 560 * e;
-      gain = 1 + 1.2 * sm(0, 0.5, uu);
+      gain = 1 + 1.6 * sm(0, 0.5, uu);
       speed = 300 + 9000 * e;
       kick = uu * ZONE_FX_TIMING[tr.kind].durations.out;
-      light = 0.8 * sm(0, 0.15, uu);
+      light = 0.5 * sm(0, 0.15, uu);
       drive = 1;
       nudge = -46 * sm(0, 0.12, uu) * (1 - 0.5 * sm(0.3, 1, uu));
     }
@@ -376,10 +376,10 @@ function stageFrame(dt, look) {
     G.heading = G.course;
     G.roll = full * (1 - sm(0.6, 1, u));
     stretch = 560 * (1 - slow) * (1 - slow);
-    gain = 1 + 1.2 * (1 - slow);
+    gain = 1 + 1.6 * (1 - slow);
     speed = 9000 * (1 - slow) * (1 - slow) + 520 * (1 - sm(0.46, 1, u)) + G.idleSpeed;
     snap = clamp01((u - 0.3) / 0.16);
-    light = 1 - sm(0.44, 0.56, u);
+    light = 0.6 * (1 - sm(0.44, 0.56, u));
     drive = 0.3 + 0.7 * (1 - slow);
     stopFlash = u >= 0.46 ? Math.max(0, 1 - (u - 0.46) / 0.1) : 0;
     nudge = 60 * (1 - sm(0, 0.5, u));

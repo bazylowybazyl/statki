@@ -123,7 +123,8 @@ export class SystemStage {
         const da = max(abs(da0).sub(half), 0.0);
         const r = h2.mul(0.7).add(0.65).mul(L.r);
         const d2 = da.mul(da).add(dv.mul(dv)).div(r.mul(r));
-        const b = exp(d2.negate()).mul(h0.mul(h0).mul(h0).mul(0.85).add(0.15)).mul(L.gain);
+        // Smuga niesie mniej światła na piksel niż punkt (długie linie nie zalewają kadru).
+        const b = exp(d2.negate()).mul(h0.mul(h0).mul(h0).mul(0.85).add(0.15)).mul(L.gain).mul(r.div(r.add(half.mul(0.012))));
         col.addAssign(mix(vec3(0.7, 0.82, 1.0), vec3(1.0, 0.86, 0.68), h2).mul(b));
       }
       col.mulAssign(U.stretch.y);

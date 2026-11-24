@@ -43,35 +43,50 @@ async function przerwijGdyMecz() {
   const g = await graUzytkownika();
   if (g.mecz.length && args.mimoGry !== '1') throw new Error(`MECZ: użytkownik zaczął grać (${g.mecz.join(', ')}) — przebieg przerwany`);
 }
+/**
+ * Cudze harnessy: `chrome` — działający Chrome z --remote-debugging-port (maszyna ZAJĘTA), `starsze` — procesy
+ * `node scripts/….mjs` starsze od tego (kolejka). AGENT: sam czekający harness to nie zajętość — strażniki, które
+ * liczyły każdy `node scripts/….mjs`, zakleszczały się nawzajem (2026-11-24: trzy sesje ruszyły po meczu w 35 s i
+ * wszystkie stały). Starszy czekający ma pierwszeństwo najwyżej `KOLEJKA_S` s; potem ten przebieg rusza.
+ */
+const KOLEJKA_S = 60;
 async function obceProcesy() {
-  const stdout = await ps(`Get-CimInstance Win32_Process -Filter "Name='node.exe' OR Name='chrome.exe' OR Name='electron.exe'" | ForEach-Object { "$($_.ProcessId)|$($_.ParentProcessId)|$($_.Name)|$($_.CommandLine)" }`);
+  const stdout = await ps(`Get-CimInstance Win32_Process -Filter "Name='node.exe' OR Name='chrome.exe' OR Name='electron.exe'" | ForEach-Object { "$($_.ProcessId)|$($_.ParentProcessId)|$($_.Name)|$($_.CreationDate.Ticks)|$($_.CommandLine)" }`);
   const all = [];
   const parent = new Map();
+  let myTicks = Infinity;
   for (const line of stdout.split(/\r?\n/)) {
     const p = line.split('|');
-    if (p.length < 4) continue;
+    if (p.length < 5) continue;
     const pid = Number(p[0]);
     parent.set(pid, Number(p[1]));
-    all.push({ pid, name: p[2].toLowerCase(), c: p.slice(3).join('|') });
+    if (pid === process.pid) myTicks = Number(p[3]);
+    all.push({ pid, name: p[2].toLowerCase(), ticks: Number(p[3]), c: p.slice(4).join('|') });
   }
   const mine = (pid) => { for (let i = 0; i < 4 && pid; i++) { if (pid === process.pid) return true; pid = parent.get(pid); } return false; };
-  return all.filter(({ pid, name, c }) => c && !mine(pid)
-    && (name === 'node.exe' ? /scripts[\\/][^"'\s]*\.mjs/i.test(c) : /--remote-debugging-port=\d+/.test(c))).map(({ pid, c }) => ({ pid, cmd: c.slice(0, 160) }));
+  const row = ({ pid, c }) => ({ pid, cmd: c.slice(0, 160) });
+  const foreign = all.filter(({ pid, c }) => c && !mine(pid));
+  return {
+    chrome: foreign.filter(({ name, c }) => name !== 'node.exe' && /--remote-debugging-port=\d+/.test(c) && !/--type=/.test(c)).map(row),
+    starsze: foreign.filter(({ name, c, ticks }) => name === 'node.exe' && /scripts[\\/][^"'\s]*\.mjs/i.test(c) && ticks < myTicks).map(row)
+  };
 }
 async function czekajNaCisze() {
   if (!(CISZA > 0)) return { pominieta: true };
   const t0 = Date.now();
   let quietFrom = Date.now();
   for (;;) {
-    const obce = await obceProcesy();
-    if (obce.length) {
-      console.log(`cisza: zajęte (${obce.length}) — ${obce.slice(0, 2).map((o) => o.cmd.slice(0, 100)).join(' | ')}`);
-      if (Date.now() - t0 > CISZA_MAKS * 1000) return { czekano_s: Math.round((Date.now() - t0) / 1000), zajete: true, obce: obce.slice(0, 4) };
-      await sleep(20000);
-      quietFrom = Date.now();
+    const { chrome, starsze } = await obceProcesy();
+    const kolejka = starsze.length > 0 && Date.now() - t0 < KOLEJKA_S * 1000;
+    if (chrome.length || kolejka) {
+      const co = chrome.length ? chrome : starsze;
+      console.log(`cisza: ${chrome.length ? 'zajęte' : 'kolejka'} (${co.length}) — ${co.slice(0, 2).map((o) => o.cmd.slice(0, 100)).join(' | ')}`);
+      if (Date.now() - t0 > CISZA_MAKS * 1000) return { czekano_s: Math.round((Date.now() - t0) / 1000), zajete: true, obce: co.slice(0, 4) };
+      await sleep(chrome.length ? 15000 : 5000);
+      if (chrome.length) quietFrom = Date.now();
       continue;
     }
-    if (Date.now() - quietFrom >= CISZA * 1000) return { czekano_s: Math.round((Date.now() - t0) / 1000), zajete: false };
+    if (Date.now() - quietFrom >= CISZA * 1000) return { czekano_s: Math.round((Date.now() - t0) / 1000), zajete: false, wyprzedzone: starsze.length };
     await sleep(5000);
   }
 }
