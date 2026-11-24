@@ -18248,6 +18248,8 @@
       try { history.replaceState(history.state, '', `${location.pathname}${q.toString() ? `?${q}` : ''}${location.hash}`); } catch { /* adres bez zmian */ }
       return parseTransitionSession(raw, kind);
     })();
+    /** Przejście wznowione na tej stronie z rekordu sessionStorage (`ZoneDev.stats().resumedFrom` — narzędzia). */
+    let zoneResumedFrom = null;
 
     /** Kontroler strefy (sektor ze stałego ziarna, floty, eksploracja) — raz, przy starcie gry. */
     function ensureZoneMode() {
@@ -18897,7 +18899,7 @@
           route: st.route?.targetId || null, lastSystemId: st.lastSystemId,
           transition: tr ? { kind: tr.kind, phase: tr.phase, cover: Math.round(tr.cover * 100) / 100 } : null,
           worldCorner: zoneJumpCornerAtShip(), zoneView: !!ZoneView, viewOn: zoneViewOn,
-          canvasOpacity: canvas.style.opacity, zoneFrames: zoneLoopFrames, log: st.log.map((l) => l.text)
+          canvasOpacity: canvas.style.opacity, zoneFrames: zoneLoopFrames, resumedFrom: zoneResumedFrom, log: st.log.map((l) => l.text)
         };
       }
     };
@@ -39036,7 +39038,10 @@
         });
       }
       // Przejście z poprzedniej strony (przylot P2b): od `hold` pod zakryciem, `in` po pierwszych klatkach gry.
-      if (ZONE_PAGE_TRANSITION && ZoneMode && !ZoneMode.worldFrozen) ZoneMode.resumeTransition(ZONE_PAGE_TRANSITION);
+      if (ZONE_PAGE_TRANSITION && ZoneMode && !ZoneMode.worldFrozen && ZoneMode.resumeTransition(ZONE_PAGE_TRANSITION)) {
+        const pr = ZONE_PAGE_TRANSITION.params || {};
+        zoneResumedFrom = { kind: ZONE_PAGE_TRANSITION.kind, systemId: pr.systemId ?? null, corner: pr.corner ?? null };
+      }
       requestAnimationFrame(loop);
       await firstFramePromise;
 

@@ -4,15 +4,22 @@
 //   1. Słońce (`?uklad=sol`), „Nowa gra” (bez kampanii), Atlas w punkcie skoku NE (róg świata) — znaczniki w HUD-zie,
 //      CIC i na radarze, podgląd mapy gwiezdnej (P3, klawisz mapy), „WYZNACZ KURS” do Alfa Centauri;
 //   2. wylot rogiem (P1, bez przeładowania — znacznik strony przeżywa) → tryb strefy, lot autopilotem do celu trasy;
-//   3. F5 w strefie: zapis → strona bez `?uklad=` (układ z zapisu) → „Wczytaj” → tryb strefy od startu w tym samym
-//      miejscu (położenie, paliwo, zegar, floty);
+//   3. F5 w strefie: statek strefy przesunięty hakiem, zapis z `beforeunload` (jak F5 gracza) → strona bez `?uklad=`
+//      (układ z zapisu) → „Wczytaj” → tryb strefy od startu w miejscu sprzed F5 (położenie, paliwo, zegar);
 //   4. przylot do innego układu (P2b): punkt skoku Alfa Centauri → skok → przeładowanie `?uklad=alfa-centauri&
-//      wczytaj=1&przejscie=arrive` → Atlas w rogu wejścia, kurs na gwiazdę, pełny bak, układ odwiedzony;
-//   5. F5 w układzie: zapis → strona bez `?uklad=` → „Wczytaj” → ten sam układ i miejsce;
+//      wczytaj=1&przejscie=arrive` → przejście wznowione z sessionStorage (`ZoneDev.stats().resumedFrom`, rekord
+//      zdjęty), Atlas w rogu wejścia, kurs na gwiazdę, pełny bak, układ odwiedzony;
+//   5. F5 w układzie: Atlas przesunięty, zapis z `beforeunload` → strona bez `?uklad=` → „Wczytaj” → ten sam układ
+//      i miejsce sprzed F5;
 //   6. powrót do strefy (P1) i do układu strony bez przeładowania (P2a);
-//   7. strona pustki (`?strefa=1`) z zapisem w strefie — „Wczytaj”, tryb strefy.
+//   7. zapis w strefie, strona INNEGO układu (`?uklad=sol`) → „Wczytaj” → `reloadIntoVoid` (`?strefa=1&wczytaj=1`)
+//      → tryb strefy w tym samym miejscu;
+//   8. strona pustki wprost (`?strefa=1`) z zapisem w strefie — „Wczytaj”, tryb strefy.
 // Warunki: 0 błędów konsoli strony i workera, 0 pipeline'ów synchronicznych (dziennik workera `[render.worker]
-// pipeline sync`, `__harness.pipes` strony). Zrzuty: <out>/<tag>/<tryb>__<krok>.png, wynik: <out>/<tag>/wynik.json.
+// pipeline sync`, `__harness.pipes` strony) — liczone NA STRONĘ: przed każdą nawigacją i przeładowaniem przejścia
+// wynik strony (błędy, nazwy pipeline'ów) idzie do `strony[]` raportu. W trybie `off` cztery pipeline'y PMREM
+// (`ZNANE_SYNC_OFF`, istniejące — `shipModels3DGame.js`, decyzja 2026-11-24: zostają) są na liście `syncZnane` strony
+// i nie psują wyniku. Zrzuty: <out>/<tag>/<tryb>__<krok>.png, wynik: <out>/<tag>/wynik.json.
 // Kroki gry tylko przez `__harness.step()` (zegar harnessu). Strażnik ciszy: start, gdy żaden inny harness
 // (`node scripts/….mjs`, Chrome z portem debugowania) nie działa przez `--cisza` s (domyślnie 20; 0 — bez czekania).
 //
@@ -163,6 +170,10 @@ const MENU = 'document.readyState === "complete" && (!window.__menuBackdrop || !
 // gra ruszyła: kurtyna zjechała i harness liczy klatki pętli gry (w trybie strefy `__frameId` stoi — świat zamrożony)
 // (klatki menu się nie liczą: `__frameId` rośnie w klatkach świata, `ZoneDev.frames` — w klatkach pętli gry w strefie)
 const RUNNING = "document.getElementById('loading')?.classList.contains('hidden') && !!window.ZoneMode && ((window.__frameId || 0) > 30 || (window.ZoneDev.frames || 0) > 30)";
+const SYNC_PAGE = '(() => (window.__harness?.pipes?.list || []).filter((p) => p.sync && !p.compute && !p.budowa).map((p) => p.nazwa))()';
+// pipeline'y synchroniczne trybu `off` znane sprzed strefy (PMREM modeli statków w `shipModels3DGame.js`) — każda
+// nazwa najwyżej raz na stronę; reszta (i powtórki) psuje wynik
+const ZNANE_SYNC_OFF = ['MeshBasicMaterial:PMREM.Background @ Mesh', 'MeshBasicNodeMaterial @ Mesh', 'NodeMaterial:PMREM_blur @ Mesh', 'NodeMaterial:PMREM_ggx @ Mesh'];
 
 const report = { args, cel: TARGET, tryby: [], cisza: null };
 let failed = false;
@@ -181,7 +192,7 @@ if (report.cisza.zajete) { console.error('maszyna zajęta przez inne harnessy �
 for (const [mi, mode] of modes.entries()) {
   if (meczPrzerwal) break;
   const query = (mode === 'off' ? '&renderWorker=0' : '&renderWorker=1') + (LIMIT > 0 ? `&limitKlatek=${LIMIT}` : '');
-  const r = { tryb: mode, kroki: [], zrzuty: [], bledy: [] };
+  const r = { tryb: mode, kroki: [], zrzuty: [], bledy: [], strony: [] };
   const t0 = Date.now();
   const page = await openPage(Number(args.port || 5491) + mi);
   biezacaStrona = page;
@@ -228,17 +239,45 @@ for (const [mi, mode] of modes.entries()) {
     if (!ok) failed = true;
   };
   const syncWorker = () => workerLogs.filter((l) => l.includes('pipeline sync')).map((l) => l.replace(/^.*pipeline sync #\d+ k=\d+: /, ''));
-  const syncPage = () => ev(`(() => (window.__harness?.pipes?.list || []).filter((p) => p.sync && !p.compute && !p.budowa).map((p) => p.nazwa))()`);
-  const errors = () => [
-    ...logs.errors().filter((l) => !IGNORE.test(l)),
-    ...workerLogs.filter((l) => l.startsWith('[exception]') || l.startsWith('[error]'))
-  ];
-  const navigate = async (q) => {
+  const pageErrs = () => logs.errors().filter((l) => !IGNORE.test(l));
+  const workerErrs = () => workerLogs.filter((l) => l.startsWith('[exception]') || l.startsWith('[error]'));
+  // ── wynik NA STRONĘ (przegląd 1A, 7): pipeline'y strony giną z dokumentem, dziennik workera zerujemy na stronę —
+  // przed każdą nawigacją i przeładowaniem przejścia wynik bieżącej strony idzie do `r.strony`
+  const workerLogAll = [];
+  let pageErrMark = 0;
+  let pageLabel = null;
+  const hardRace = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error(`limit ${Math.round(ms / 1000)} s`)), ms))]);
+  const collectPage = async (why) => {
+    if (!pageLabel) return;
+    const pe = pageErrs();
+    const rec = { strona: pageLabel, koniec: why, bledy: [...pe.slice(pageErrMark), ...workerErrs()].slice(0, 16), syncWorker: syncWorker(), syncStrona: [], syncZnane: [] };
+    pageErrMark = pe.length;
+    let names = [];
+    // bez `race` (przerwanie trybu odrzuca je od razu) — własny limit, strona po błędzie mogła przestać odpowiadać
+    try { names = await hardRace(evaluate(cdp, SYNC_PAGE, 15000), 20000) || []; } catch (e) { rec.syncStronaBlad = String(e?.message || e); }
+    const known = mode === 'off' ? new Set(ZNANE_SYNC_OFF) : new Set();
+    for (const n of names) {
+      if (known.has(n)) { known.delete(n); rec.syncZnane.push(n); } else rec.syncStrona.push(n);
+    }
+    r.strony.push(rec);
+    workerLogAll.push(`── ${pageLabel} (${why}) ──`, ...workerLogs);
+    workerLogs.length = 0;
+    pageLabel = null;
+    console.log(`  [strona] ${rec.strona}: błędy ${rec.bledy.length}, sync worker ${rec.syncWorker.length}, strona ${rec.syncStrona.length}${rec.syncZnane.length ? ` (+${rec.syncZnane.length} znane PMREM)` : ''}`);
+  };
+  const navigate = async (q, label) => {
+    await collectPage(`nawigacja → ${q || '(bez ?uklad=)'}`);
     // znacznik strony: przeżywa przejście bez przeładowania, ginie przy przeładowaniu
     await race(cdp.send('Page.navigate', { url: `${page.base}/index.html?dev=1${q}${query}` }), 30000, 'Page.navigate');
+    pageLabel = label || q || '(bez ?uklad=)';
     if (!await waitFor(cdp, READY, 240000, 400)) throw new Error(`strona ${q} nie wstała`);
     await waitFor(cdp, MENU, 240000, 500);
   };
+  /** Statek strefy staje (autopilot zdjęty) i przeskakuje o (dx, dy) ly — położenie, które musi przeżyć F5. */
+  const zoneNudge = (dx, dy) => ev(`(() => { const sh = window.ZoneDev.state().ship; sh.vx = 0; sh.vy = 0; sh.speed = 0; sh.drive = 0;
+    window.ZoneMode.state.autopilot = null; sh.x += ${dx}; sh.y += ${dy}; return true; })()`);
+  const readSave = () => ev('(() => { const g = JSON.parse(localStorage.getItem("game") || "null"); return g && { systemId: g.systemId, kind: g.zone?.location?.kind, corner: g.zone?.location?.corner, zx: g.zone?.location?.x, zy: g.zone?.location?.y, fuel: g.zone?.fuel, clock: g.zone?.clock, x: g.player?.x, y: g.player?.y }; })()');
+  const zoneDist = (a, b) => Math.hypot(a.ship.x - b.ship.x, a.ship.y - b.ship.y);
   const waitRunning = async (what) => {
     if (!await waitFor(cdp, RUNNING, 300000, 400)) throw new Error(`${what}: gra nie ruszyła`);
     await ev('window.__harness.hold(true)');
@@ -258,7 +297,7 @@ for (const [mi, mode] of modes.entries()) {
   try {
     // 1. Słońce, nowa gra
     krok('1. Słońce: wczytanie strony i nowa gra', LOAD_LIMIT);
-    await navigate('&uklad=sol');
+    await navigate('&uklad=sol', 'Słońce (nowa gra, P3, P1, lot)');
     await ev(`(() => { document.getElementById('btn-new-game')?.click(); return true; })()`);
     await sleep(700);
     await ev(`(() => { document.querySelector('[data-story-campaign="0"]')?.click(); document.getElementById('btn-mode-single')?.click(); return true; })()`);
@@ -322,19 +361,22 @@ for (const [mi, mode] of modes.entries()) {
 
     // 3. F5 w strefie
     krok('3. F5 w strefie', LOAD_LIMIT);
-    // statek staje przed zapisem (inaczej po wczytaniu leci dalej i porównanie miejsca zależy od liczby klatek)
-    await ev('(() => { const sh = window.ZoneDev.state().ship; sh.vx = 0; sh.vy = 0; sh.speed = 0; sh.drive = 0; window.ZoneMode.state.autopilot = null; return true; })()');
-    await step(2);
-    const savedZ = await ev('(() => { window.PlayerSave.write(); const g = JSON.parse(localStorage.getItem("game")); return { systemId: g.systemId, kind: g.zone?.location?.kind, x: g.zone?.location?.x, y: g.zone?.location?.y, fuel: g.zone?.fuel, clock: g.zone?.clock }; })()');
-    workerLogs.length = 0;
-    await navigate('');
+    // statek staje (inaczej po wczytaniu leci dalej i porównanie zależy od liczby klatek) i przeskakuje hakiem w nowe
+    // miejsce — po F5 ma być TAM (położenie sprzed F5), nie w miejscu z autozapisu ani z wylotu
+    await zoneNudge(0.37, -0.23);
+    await step(10);
+    const liveZ = await stats();
+    // F5 jak u gracza: zapis robi `beforeunload` strony (bez PlayerSave.write)
+    await navigate('', 'układ z zapisu (F5 w strefie, przylot P2b)');
+    const savedZ = await readSave();
     const pageZ = await ev('({ uklad: window.CURRENT_SYSTEM_ID, wczytaj: !document.getElementById("btn-load-game").disabled })');
     await loadFromMenu();
     const sZ = await stats();
-    check('F5 w strefie: strona układu z zapisu, tryb strefy od startu, to samo miejsce',
-      savedZ.kind === 'zone' && pageZ.uklad === savedZ.systemId && pageZ.wczytaj && sZ.mode === 'zone'
-      && Math.abs(sZ.ship.x - savedZ.x) < 0.05 && Math.abs(sZ.ship.y - savedZ.y) < 0.05 && Math.abs(sZ.ship.fuel - savedZ.fuel) < 0.5,
-      { savedZ, pageZ, ship: sZ.ship });
+    const dZ = zoneDist(sZ, liveZ);
+    check('F5 w strefie: zapis z beforeunload, strona układu z zapisu, tryb strefy od startu, miejsce sprzed F5 (statek przesunięty)',
+      savedZ?.kind === 'zone' && pageZ.uklad === savedZ.systemId && pageZ.wczytaj && sZ.mode === 'zone'
+      && dZ < 0.05 && Math.abs(sZ.ship.fuel - liveZ.ship.fuel) < 0.5 && sZ.clock >= liveZ.clock - 0.5,
+      { live: { ship: liveZ.ship, clock: liveZ.clock }, savedZ, pageZ, ship: sZ.ship, clock: sZ.clock, dZ });
     await shot('08-strefa-po-F5');
 
     // 4. Przylot P2b do innego układu (przeładowanie)
@@ -343,32 +385,42 @@ for (const [mi, mode] of modes.entries()) {
     await step(20);
     const sJ = await stats();
     check(`punkt skoku ${TARGET} NW w zasięgu`, sJ.jump && sJ.jump.id === TARGET, sJ.jump);
-    workerLogs.length = 0;
+    // strona przeładuje się sama w `hold` przejścia — wynik strony przed skokiem
+    await collectPage('przeładowanie P2b (hold przejścia)');
     const arr = await ev('window.ZoneDev.arrive()');
     // kroki harnessu bez czekania na wynik — w `hold` przejścia strona się przeładowuje
     await ev('(() => { window.__harness.step(240); return true; })()');
+    pageLabel = `${TARGET} po P2b (F5 w układzie)`;
     // przejście fade → hold → zapis i przeładowanie strony
     if (!await waitFor(cdp, `window.CURRENT_SYSTEM_ID === ${JSON.stringify(TARGET)} && ${READY}`, 240000, 400)) throw new Error('przylot: strona celu nie wstała');
     await waitRunning('przylot P2b');
     await step(60);
     const sA = await stats();
     const posA = await ev(`(() => { const s = window.ship, S = window.SUN; const toSun = Math.atan2(S.y - s.pos.y, S.x - s.pos.x);
+      let ss = 'brak sessionStorage'; try { ss = sessionStorage.getItem('hullfall.przejscie'); } catch { /* bez */ }
       return { x: Math.round(s.pos.x - S.x), y: Math.round(s.pos.y - S.y), kurs: +Math.atan2(Math.sin(s.angle - toSun), Math.cos(s.angle - toSun)).toFixed(3),
-        lvl: window.ZoneMode.state.exploration.level[window.ZoneMode.sector.indexOf.get(${JSON.stringify(TARGET)})], url: location.search }; })()`);
-    check(`P2b: przylot do ${TARGET} z przeładowaniem — róg NW, kurs na gwiazdę, pełny bak, odwiedzony`,
-      arr === null && sA.mode === 'system' && sA.page === TARGET && posA.x < 0 && posA.y < 0 && Math.abs(posA.kurs) < 0.6 && sA.ship.fuel >= 99.9 && posA.lvl === 3 && !sA.transition,
-      { sA, posA });
+        lvl: window.ZoneMode.state.exploration.level[window.ZoneMode.sector.indexOf.get(${JSON.stringify(TARGET)})], url: location.search, ss }; })()`);
+    // przejście wznowione z rekordu sessionStorage (nie sam fade nowej strony): `resumedFrom`, rekord i `przejscie=` zdjęte
+    const res = sA.resumedFrom;
+    check(`P2b: przylot do ${TARGET} z przeładowaniem — przejście wznowione z sessionStorage, róg NW, kurs na gwiazdę, pełny bak, odwiedzony`,
+      arr === null && sA.mode === 'system' && sA.page === TARGET && posA.x < 0 && posA.y < 0 && Math.abs(posA.kurs) < 0.6 && sA.ship.fuel >= 99.9 && posA.lvl === 3 && !sA.transition
+      && res?.kind === 'arrive' && res.systemId === TARGET && res.corner === 1 && posA.ss === null && !/przejscie|wczytaj/.test(posA.url),
+      { sA: { ...sA, log: undefined }, posA });
     await shot('09-przylot-nowy-uklad');
 
     // 5. F5 w układzie
     krok('5. F5 w układzie', LOAD_LIMIT);
-    await ev('(() => { const s = window.ship; s.pos.x += 4000; s.vel.x = 0; s.vel.y = 0; window.PlayerSave.write(); return true; })()');
-    const savedS = await ev('(() => { const g = JSON.parse(localStorage.getItem("game")); return { systemId: g.systemId, kind: g.zone?.location?.kind, corner: g.zone?.location?.corner, x: g.player.x, y: g.player.y }; })()');
-    workerLogs.length = 0;
-    await navigate('');
+    // Atlas przesunięty i kilka klatek gry (miejsce zapisu śledzi `trackPlayerSaveSpot`); zapis z `beforeunload`
+    await ev('(() => { const s = window.ship; s.pos.x += 4000; s.pos.y -= 2500; s.vel.x = 0; s.vel.y = 0; return true; })()');
+    await step(10);
+    const liveS = await ev('({ x: window.ship.pos.x, y: window.ship.pos.y })');
+    await navigate('', `${TARGET} z zapisu (P1, P2a)`);
+    const savedS = await readSave();
     await loadFromMenu();
     const posS = await ev('({ uklad: window.CURRENT_SYSTEM_ID, x: window.ship.pos.x, y: window.ship.pos.y, mode: window.ZoneDev.mode })');
-    check('F5 w układzie: ten sam układ i miejsce', savedS.kind === 'system' && posS.uklad === TARGET && posS.mode === 'system' && Math.abs(posS.x - savedS.x) < 60 && Math.abs(posS.y - savedS.y) < 60, { savedS, posS });
+    check('F5 w układzie: zapis z beforeunload, ten sam układ i miejsce sprzed F5 (Atlas przesunięty)',
+      savedS?.kind === 'system' && posS.uklad === TARGET && posS.mode === 'system' && Math.abs(posS.x - liveS.x) < 60 && Math.abs(posS.y - liveS.y) < 60,
+      { liveS, savedS, posS });
 
     // 6. Powrót do strefy i do układu strony bez przeładowania (P2a)
     krok('6. wylot P1 i powrót P2a');
@@ -387,24 +439,48 @@ for (const [mi, mode] of modes.entries()) {
     await step(30);
     await shot('10-powrot-do-ukladu-strony');
 
-    // 7. Strona pustki z zapisem w strefie
-    krok('7. strona pustki z zapisem w strefie', LOAD_LIMIT);
+    // 7. Zapis w strefie, „Wczytaj” na stronie INNEGO układu → przeładowanie w stronę pustki (`reloadIntoVoid`)
+    krok('7. Wczytaj zapisu w strefie na stronie innego układu (reloadIntoVoid)', LOAD_LIMIT);
     await ev('window.ZoneDev.toCorner(2)');
     await step(10);
-    await ev('window.ZoneDev.depart(2)');
-    await runUntil('window.ZoneDev.mode === "zone" && !window.ZoneDev.stats().transition', 240);
-    await ev('(() => { window.PlayerSave.write(); return true; })()');
-    workerLogs.length = 0;
-    await navigate('&strefa=1');
+    const dep7 = await ev('window.ZoneDev.depart(2)');
+    const ok7 = await runUntil('window.ZoneDev.mode === "zone" && !window.ZoneDev.stats().transition', 240);
+    await zoneNudge(-0.21, 0.17);
+    await step(10);
+    const live7 = await stats();
+    await navigate('&uklad=sol', 'Słońce z zapisem w strefie z innego układu');
+    const page7 = await ev('({ uklad: window.CURRENT_SYSTEM_ID, voidPage: !!window.VOID_PAGE, wczytaj: !document.getElementById("btn-load-game").disabled })');
+    const saved7 = await readSave();
+    await collectPage('Wczytaj → reloadIntoVoid');
+    await ev('(() => { document.getElementById("btn-load-game").click(); return true; })()');
+    pageLabel = 'pustka po reloadIntoVoid';
+    if (!await waitFor(cdp, `window.VOID_PAGE === true && ${READY}`, 240000, 400)) throw new Error('reloadIntoVoid: strona pustki nie wstała');
+    await waitRunning('reloadIntoVoid');
+    const s7 = await stats();
+    const url7 = await ev('location.search');
+    const d7 = zoneDist(s7, live7);
+    check('Wczytaj na stronie Słońca (zapis w strefie z celu) → przeładowanie w stronę pustki (?strefa=1), tryb strefy, miejsce sprzed F5',
+      dep7 === null && ok7 && page7.uklad === 'sol' && !page7.voidPage && page7.wczytaj && saved7?.kind === 'zone' && saved7.systemId === TARGET
+      && s7.mode === 'zone' && s7.voidPage && d7 < 0.05 && /strefa=1/.test(url7) && !/uklad=|wczytaj/.test(url7),
+      { page7, saved7, live: live7.ship, ship: s7.ship, d7, url7 });
+    await shot('11-pustka-po-reloadIntoVoid');
+
+    // 8. Strona pustki wprost z zapisem w strefie
+    krok('8. strona pustki wprost z zapisem w strefie', LOAD_LIMIT);
+    await zoneNudge(0.11, 0.09);
+    await step(10);
+    const live8 = await stats();
+    await navigate('&strefa=1', 'pustka wprost (?strefa=1)');
     const pageV = await ev('({ uklad: window.CURRENT_SYSTEM_ID, voidPage: window.VOID_PAGE, wczytaj: !document.getElementById("btn-load-game").disabled })');
     await loadFromMenu();
     const sV = await stats();
-    check('strona pustki: zapis w strefie wczytany, tryb strefy', pageV.voidPage && pageV.wczytaj && sV.mode === 'zone' && sV.voidPage, { pageV, sV });
-    await shot('11-strona-pustki');
+    const dV = zoneDist(sV, live8);
+    check('strona pustki: zapis w strefie wczytany, tryb strefy, miejsce sprzed F5', pageV.voidPage && pageV.wczytaj && sV.mode === 'zone' && sV.voidPage && dV < 0.05,
+      { pageV, live: live8.ship, ship: sV.ship, dV });
+    await shot('12-strona-pustki');
 
-    krok('koniec: pipeline\'y synchroniczne');
-    r.syncWorker = syncWorker();
-    r.syncStrona = await syncPage();
+    krok('koniec: wynik ostatniej strony');
+    await collectPage('koniec przebiegu');
   } catch (e) {
     r.blad = String(e?.stack || e);
     r.krok = stepName;
@@ -417,13 +493,18 @@ for (const [mi, mode] of modes.entries()) {
     clearTimeout(runTimer);
     abortCurrent = null;
     r.s = Math.round((Date.now() - t0) / 1000);
-    r.bledy = errors().slice(0, 16);
-    if (r.bledy.length || (r.syncWorker || []).length || (r.syncStrona || []).length) failed = true;
-    writeFileSync(join(out, `${mode}.worker.log`), workerLogs.join('\n'));
+    // strona bieżąca po błędzie (wynik zebrany, jeśli jeszcze odpowiada) i suma po stronach
+    try { await collectPage(r.blad ? 'błąd przebiegu' : 'koniec przebiegu'); } catch { /* strona nie odpowiada */ }
+    r.bledy = r.strony.flatMap((p) => p.bledy.map((l) => `${p.strona}: ${l}`)).slice(0, 24);
+    r.syncWorker = r.strony.flatMap((p) => p.syncWorker.map((n) => `${p.strona}: ${n}`));
+    r.syncStrona = r.strony.flatMap((p) => p.syncStrona.map((n) => `${p.strona}: ${n}`));
+    r.syncZnane = r.strony.flatMap((p) => p.syncZnane.map((n) => `${p.strona}: ${n}`));
+    if (r.bledy.length || r.syncWorker.length || r.syncStrona.length) failed = true;
+    writeFileSync(join(out, `${mode}.worker.log`), [...workerLogAll, ...workerLogs].join('\n'));
     writeFileSync(join(out, `${mode}.strona.log`), page.logs.all().join('\n'));
     report.tryby.push(r);
     const ok = r.kroki.filter((k) => k.ok).length;
-    console.log(`${mode} (${r.trybRenderu || '?'}, ${r.s} s): kroki ${ok}/${r.kroki.length} | sync worker ${r.syncWorker?.length ?? '-'} strona ${r.syncStrona?.length ?? '-'} | błędy ${r.bledy.length}${r.blad ? ` | BŁĄD ${r.blad.slice(0, 300)}` : ''}`);
+    console.log(`${mode} (${r.trybRenderu || '?'}, ${r.s} s): kroki ${ok}/${r.kroki.length} | sync worker ${r.syncWorker?.length ?? "-"} strona ${r.syncStrona?.length ?? "-"} (znane ${r.syncZnane?.length ?? 0}) | błędy ${r.bledy.length}${r.blad ? ` | BŁĄD ${r.blad.slice(0, 300)}` : ''}`);
     for (const l of r.bledy.slice(0, 8)) console.log('   !', l.slice(0, 300));
     for (const l of (r.syncWorker || []).slice(0, 6)) console.log('   sync:', l.slice(0, 200));
     writeFileSync(join(out, 'wynik.json'), JSON.stringify(report, null, 1));
