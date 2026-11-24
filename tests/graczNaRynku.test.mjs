@@ -43,7 +43,7 @@ test('nowa gra: gospodarka od zera, zapis tylko po wyborze przed startem', async
   assert.ok(!/restore:/.test(init) && !init.includes('loadEconomySave'), 'initTrafficV2 nie wczytuje zapisu');
   // startGame: kasowanie przed pierwszym autozapisem, po sprawdzeniu WebGPU (bez gry zapis zostaje).
   const start = sliceFunction(src, 'async function startGame(opts = {}) {');
-  const at = start.indexOf('beginEconomySession();');
+  const at = start.indexOf('beginEconomySession(!!loadedSave);');
   assert.ok(at > start.indexOf('showWebGpuRequired()') && at < start.indexOf('gameStarted = true;'), 'startGame woła beginEconomySession');
 
   const removed = [];
@@ -51,9 +51,13 @@ test('nowa gra: gospodarka od zera, zapis tylko po wyborze przed startem', async
     localStorage: { removeItem: key => removed.push(key) },
     ECONOMY_SAVE_KEY: 'economy',
     economySessionLoaded: false,
-    economySaveCache: { stare: true }
+    economySaveCache: { stare: true },
+    trafficV2: null
   };
-  const begin = loadIndexFunction(src, 'function beginEconomySession()', 'beginEconomySession', scope);
+  const begin = loadIndexFunction(src, 'function beginEconomySession(loaded = false)', 'beginEconomySession', scope);
+  // wczytany zapis gracza na stronie bez ruchu v2 (układ proceduralny, ?trafficV2=0) — zapis ekonomii Słońca zostaje
+  assert.equal(begin(true), 'keep');
+  assert.deepEqual(removed, []);
   assert.equal(begin(), 'new');
   assert.deepEqual(removed, ['economy'], 'nowa gra kasuje zapis');
   assert.equal(scope.economySaveCache, null, '…i stan workera do zapisu');

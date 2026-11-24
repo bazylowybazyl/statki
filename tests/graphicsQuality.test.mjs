@@ -198,7 +198,7 @@ test('VSync w index.html: chipy, wybór z mostu Electrona przed startem, restart
   assert.match(html, /if \(save\) saveVsyncChoice\(gfxSettings\);/);
   assert.match(html, /Promise\.resolve\(hullfallApp\.relaunch\(\)\)/);
   assert.match(html, /pacing: !\(window\.hullfallApp && window\.hullfallApp\.vsync === false\)/);
-  assert.match(src('src/render/renderWorkerHost.js'), /pacing: pacingDefault = true \}\)/);
+  assert.match(src('src/render/renderWorkerHost.js'), /pacing: pacingDefault = true, menu3d: menu3dOpt = true \}\)/);
 });
 
 test('render w workerze: rekord obrazu z presetu (gfxRenderRecord) dochodzi do workera i jest tam stosowany (2026-10-28)', () => {

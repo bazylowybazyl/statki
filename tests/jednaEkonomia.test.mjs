@@ -43,7 +43,8 @@ test('index.html: bez starej produkcji, wyceny i vanów', () => {
 
 test('ruch v2 rusza bez flagi; ?trafficV2=0 to wyłącznik awaryjny', () => {
   assert.match(src, /trafficV2:\s*new URLSearchParams\(location\.search\)\.get\('trafficV2'\)\s*!==\s*'0'/);
-  assert.match(src, /if \(DevFlags\.trafficV2\) \{\s*trafficV2 = initTrafficV2\(\);/);
+  // układ proceduralny (src/data/starSystems.js — handmade: false): bez ruchu v2 do E19
+  assert.match(src, /if \(DevFlags\.trafficV2 && SYSTEM_HANDMADE\) \{\s*trafficV2 = initTrafficV2\(\);/);
   // Krok świata idzie z krokami fizyki, pojemności budynków przez most.
   assert.ok(src.includes('trafficV2.advance(steps * PHYS_DT)'));
   assert.ok(src.includes('if (trafficV2) syncTrafficV2Capacities(dt);'));

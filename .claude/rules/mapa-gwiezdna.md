@@ -15,8 +15,10 @@ paths:
 ## Stan
 
 - Strefa międzygwiezdna (jak nadprzestrzeń Starsectora): moduł danych `src/game/sector/` (czysty — bez three i DOM,
-  testy `tests/sector.test.mjs`) + demo `dema/mapa-gwiezdna.html` (obraz `dema/mapa-gwiezdna-obraz.js`). Do gry NIE
-  wpięte — plan wpięcia, liczby i decyzje czekające na użytkownika: `docs/PLAN-mapa-gwiezdna.md`.
+  testy `tests/sector.test.mjs`) + demo `dema/mapa-gwiezdna.html` (obraz `dema/mapa-gwiezdna-obraz.js`). Strefa
+  i lot do gry NIE wpięte — plan wpięcia, liczby i decyzje czekające na użytkownika: `docs/PLAN-mapa-gwiezdna.md`. Gra
+  bierze z sektora UKŁADY (2026-11-24): rejestr `starSystems.js` = wpisy `sectorRegistryEntries` przy stałym ziarnie
+  `SECTOR_SEED`, układ grywalny przez `?uklad=<id>`, wejście w rogu świata `worldEntryFromJump` (reguła `uklady-gwiezdne`).
 - Każdy układ ma własne pudło świata 0–12 mln j. (float32) — układy NIE leżą w jednej przestrzeni; przejście strefa ↔
   układ = przeładowanie strony z id układu (zapis gracza niesie położenie, paliwo, eksplorację i migawkę flot).
 
