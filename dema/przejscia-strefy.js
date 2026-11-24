@@ -15,7 +15,7 @@
 // Losowość: ziarna przejść z `fxRandom`; reszta deterministyczna (harness: scripts/webgpu/przejscia-demo.mjs).
 // ============================================================
 import * as THREE from 'three/webgpu';
-import { abs, max, nodeObject, pass, screenUV, texture, vec2, vec3, vec4 } from 'three/tsl';
+import { max, nodeObject, pass, screenUV, texture, vec3, vec4 } from 'three/tsl';
 import {
   generateSector, createFleets, stepFleets, advanceFleets, createShip, stepShip, createExploration, jumpPointPosition,
   zoneExitFromWorld, turnRateAt, EXPLORE, FLEET_MODE, JUMP_CORNERS, STAR_CLASSES, starColorRgb, SECTOR_FLIGHT, ZONE,
@@ -110,8 +110,7 @@ const sceneTex = scenePass.getTextureNode('output');
 const pipeline = new THREE.RenderPipeline(renderer);
 {
   // Refrakcja: próbka sceny z przesunięciem [px bufora] (w grze — warstwa DIST postu Core3D).
-  const uvD = screenUV.add(fx.distortNode.div(fx.U.res));
-  const col = texture(sceneTex, vec2(1.0).sub(abs(vec2(1.0).sub(abs(uvD)))));
+  const col = texture(sceneTex, screenUV.add(fx.distortNode.div(fx.U.res)));
   const bloom = nodeObject(new BloomGry(col, BLOOM_DEFAULTS.strength, BLOOM_DEFAULTS.radius, BLOOM_DEFAULTS.threshold));
   const lin = col.rgb.add(bloom.rgb);
   pipeline.outputNode = vec4(linearDoSrgb(acesGry(max(lin, vec3(0.0)))), 1.0);

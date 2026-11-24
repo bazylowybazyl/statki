@@ -23,7 +23,7 @@
 // refrakcja przez warstwę DIST — `createDistortMaterial()` (px w osiach sceny, gra próbkuje p − o).
 import * as THREE from 'three/webgpu';
 import {
-  Fn, abs, clamp, dot, exp, float, floor, int, length, max, mix, positionGeometry, screenCoordinate, smoothstep, sqrt,
+  Fn, abs, clamp, dot, exp, float, floor, int, length, max, min, mix, positionGeometry, screenCoordinate, smoothstep, sqrt,
   step, uint, uniform, vec2, vec3, vec4
 } from 'three/tsl';
 import { ZONE_FX_FRONT } from './zoneFxLook.js';
@@ -46,6 +46,8 @@ const SHEAR = Object.freeze({ fine: 74, fineAcross: 420, coarse: 230 });
 /** Poszarpanie czoła: pasy wzdłuż kursu [px CSS] i zasięg (jednostki kadru). */
 const JAG = Object.freeze({ fine: 38, coarse: 150, reach: 0.55 });
 export const ZONE_FX_RENDER_ORDER = 100000;
+/** Pas przy krawędzi kadru [px CSS], w którym refrakcja gaśnie — większy niż największe przesunięcie (30 px). */
+export const ZONE_FX_EDGE_FADE = 48;
 
 // lowbias32 na u32 (wejścia całkowite — wynik nie zależy od kompilatora).
 const mix32 = (x) => {
@@ -219,7 +221,10 @@ export class ZoneFxOverlay {
       const fi = int(floor(a.div(SHEAR.fine)));
       const fj = int(floor(v.div(SHEAR.fineAcross).add(float(0.37))));
       const k = hash2(fi, fj, 91, U.seed).sub(0.5).mul(1.2).add(hash1(int(floor(a.div(SHEAR.coarse))), 97, U.seed).sub(0.5).mul(0.8));
-      return ringOff.add(perp.mul(k.mul(U.shear)));
+      // Przy samej krawędzi kadru przesunięcie gaśnie (próbka spoza kadru rozciąga albo odbija brzeg obrazu).
+      const edgeD = min(min(P.x, U.res.x.sub(P.x)), min(P.y, U.res.y.sub(P.y)));
+      const edgeK = clamp(edgeD.div(U.px.mul(ZONE_FX_EDGE_FADE)), 0.0, 1.0);
+      return ringOff.add(perp.mul(k.mul(U.shear))).mul(edgeK);
     })();
   }
 
