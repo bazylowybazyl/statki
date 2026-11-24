@@ -51,9 +51,12 @@ export const INPUT_ACTIONS = Object.freeze([
   { id: 'fly.stabilizer', name: 'Stabilizator kursu', cat: 'lot', kind: 'edge', ctx: G },
   { id: 'nav.warp', name: 'Warp', cat: 'lot', kind: 'edge', ctx: GC },
   { id: 'nav.hypercruise', name: 'Hipercruise: rozruch / wyjście', cat: 'lot', kind: 'edge', ctx: G },
-  // Strefa międzygwiezdna: skok w strefę (w punkcie skoku — róg świata układu) i skok do układu (punkt skoku w strefie).
-  { id: 'nav.jump', name: 'Skok: strefa ↔ układ (w punkcie skoku)', cat: 'lot', kind: 'edge', ctx: GZ, shares: 'story.action' },
-  { id: 'nav.starMap', name: 'Mapa gwiezdna', cat: 'interfejs', kind: 'edge', ctx: GCZ },
+  // Strefa międzygwiezdna (reguła `strefa-w-grze`): w układzie — skok w strefę w punkcie skoku (róg świata); w strefie —
+  // skok do układu w punkcie skoku, mapa gwiezdna, skan, atak, autopilot, kurs. Pad w strefie: Y skok (jak warp),
+  // View mapa (jak CIC), RT atak (jak ogień), A autopilot do celu trasy.
+  { id: 'nav.jump', name: 'Skok w strefę (w punkcie skoku — róg świata)', cat: 'lot', kind: 'edge', ctx: G, shares: 'story.action' },
+  { id: 'zone.jump', name: 'Strefa: skok do układu (w punkcie skoku)', cat: 'strefa', kind: 'edge', ctx: Z },
+  { id: 'zone.map', name: 'Strefa: mapa gwiezdna', cat: 'strefa', kind: 'edge', ctx: Z },
   { id: 'zone.scan', name: 'Strefa: skan aktywny', cat: 'strefa', kind: 'edge', ctx: Z },
   { id: 'zone.attack', name: 'Strefa: atak na bandę piratów w zasięgu', cat: 'strefa', kind: 'edge', ctx: Z },
   { id: 'zone.autopilot', name: 'Strefa: autopilot do celu trasy (punkt skoku)', cat: 'strefa', kind: 'edge', ctx: Z },
@@ -107,6 +110,8 @@ export const INPUT_ACTIONS = Object.freeze([
   { id: 'cam.panRight', name: 'Flota: kamera w prawo', cat: 'kamera', kind: 'hold', ctx: ['rts'] },
   // --- interfejs ---
   { id: 'ui.cic', name: 'Mapa CIC', cat: 'interfejs', kind: 'edge', ctx: GC },
+  // M w układzie: cykl gra → CIC → mapa gwiezdna → gra (pierwsze naciśnięcie jak dawniej otwiera CIC)
+  { id: 'ui.cicMap', name: 'Mapa: CIC, potem mapa gwiezdna', cat: 'interfejs', kind: 'edge', ctx: GC, shares: 'ui.cic' },
   { id: 'cic.pan', name: 'CIC: przesuw mapy', cat: 'interfejs', kind: 'hold', ctx: ['cic'] },
   { id: 'cic.systemView', name: 'CIC: widok systemu / taktyczny', cat: 'interfejs', kind: 'edge', ctx: ['cic'] },
   { id: 'cic.trade', name: 'CIC: komputer handlowy (trasy, porty, okazje)', cat: 'interfejs', kind: 'edge', ctx: ['cic'] },
@@ -156,6 +161,8 @@ export const KEYBOARD_LAYOUT = Object.freeze({
   'nav.warp': ['CapsLock', 'Digit9', 'Numpad9'],
   'nav.hypercruise': ['KeyO'],
   'nav.jump': ['Enter', 'NumpadEnter'],
+  'zone.jump': ['Enter', 'NumpadEnter'],
+  'zone.map': ['KeyM'],
   'zone.scan': ['KeyX'],
   'zone.attack': ['KeyF'],
   'zone.autopilot': ['KeyT'],
@@ -205,7 +212,7 @@ export const KEYBOARD_LAYOUT = Object.freeze({
   'cam.panLeft': ['KeyA', 'ArrowLeft'],
   'cam.panRight': ['KeyD', 'ArrowRight'],
   'ui.cic': ['Tab'],
-  'nav.starMap': ['KeyM'],
+  'ui.cicMap': ['KeyM'],
   'cic.pan': ['KeyW', 'KeyA', 'KeyS', 'KeyD'],
   'cic.systemView': ['KeyV', 'Backquote'],
   'cic.trade': ['KeyH'],
@@ -302,11 +309,13 @@ export const PAD_LAYOUT = Object.freeze({
   'cam.panLeft': null,
   'cam.panRight': null,
   'ui.cic': { button: PB.VIEW },
-  'nav.starMap': null,
+  'ui.cicMap': null,
   'nav.jump': null,
+  'zone.jump': { button: PB.Y },
+  'zone.map': { button: PB.VIEW },
   'zone.scan': null,
-  'zone.attack': null,
-  'zone.autopilot': null,
+  'zone.attack': { button: PB.RT },
+  'zone.autopilot': { button: PB.A },
   'zone.route': null,
   'cic.pan': null,
   'cic.systemView': null,
@@ -349,7 +358,7 @@ export const KEYDOWN_ORDER = Object.freeze([
   'ship.cloak', 'mode.mining', 'mining.tractor', 'mining.charge', 'mining.detonate', 'mode.torpedo',
   'fly.boost', 'fly.gearDown', 'cam.next', 'cam.reset', 'nav.warp', 'fly.driveAuto', 'ui.perf',
   'wpn.group1', 'wpn.group2', 'wpn.group3', 'tgt.priority', 'tgt.queue', 'wpn.posture', 'wpn.special',
-  'wpn.lance', 'wpn.energy', 'nav.starMap', 'ui.journal', 'mode.fleet', 'fly.damper', 'ship.lights',
+  'wpn.lance', 'wpn.energy', 'ui.cicMap', 'ui.journal', 'mode.fleet', 'fly.damper', 'ship.lights',
   'fly.stabilizer', 'ui.pause', 'tgt.scan', 'ui.cic', 'cic.pan', 'cic.trade', 'cic.coverage', 'radar.look', 'ship.ram', 'wpn.rocketKey', 'ship.scout', 'tgt.drone',
   'cic.systemView', 'wpn.fighters', 'ship.repair', 'fly.driveMode', 'ship.engines', 'ship.power', 'ship.searchlight', 'nav.hypercruise', 'nav.jump'
 ]);
@@ -357,9 +366,13 @@ export const KEYDOWN_ORDER = Object.freeze([
 /**
  * Keydown w trybie strefy międzygwiezdnej i na mapie gwiezdnej (kontekst 'zone', index.html — blok „STREFA
  * MIĘDZYGWIEZDNA”): akcje strefy w tej kolejności; lot (W / S / A / D, Shift — nurt) czyta klej co klatkę z warstwy
- * wejścia, Esc ma własny słuchacz (ui.menu), Spacja — pauza.
+ * wejścia, Esc ma własny słuchacz (ui.menu), Spacja — pauza; Tab (`ui.cic`) — z podglądu mapy gwiezdnej w układzie
+ * wraca do CIC (w trybie strefy nic).
  */
-export const ZONE_KEYDOWN_ORDER = Object.freeze(['nav.jump', 'nav.starMap', 'zone.scan', 'zone.attack', 'zone.autopilot', 'zone.route', 'ui.pause', 'ui.perf']);
+export const ZONE_KEYDOWN_ORDER = Object.freeze(['zone.jump', 'zone.map', 'ui.cic', 'zone.scan', 'zone.attack', 'zone.autopilot', 'zone.route', 'ui.pause', 'ui.perf']);
+
+/** Pad w kontekście 'zone' (klej: `pumpInput`, przypadek 'zone') — akcje strefy z wiązaniem pada, w tej kolejności. */
+export const ZONE_PAD_ACTIONS = Object.freeze(['zone.jump', 'zone.map', 'zone.attack', 'zone.autopilot']);
 
 /** Kod klawisza → akcje głównego keydown (w kolejności KEYDOWN_ORDER). */
 export function buildKeydownMap(order = KEYDOWN_ORDER, layout = KEYBOARD_LAYOUT) {

@@ -15,6 +15,7 @@
 //   hooks.setZoneView(on)       — obraz strefy (ZoneView / nakładka) zamiast świata
 //   hooks.showGameUi(on)        — HUD gry (DOM)
 //   hooks.message(text, s, tone), hooks.encounter(fleetId, initiator) — zaczep bitwy (etap 2; w 1A zaślepka)
+//   hooks.arrived(params) — podpis przylotu (`settle`), hooks.mapClosed() — `hold` zamknięcia podglądu mapy
 //
 // Gra przełącza scenę, zamraża, teleportuje, zapisuje i przeładowuje TYLKO w `hold` (cover = 1). Floty sektora liczą
 // się w każdym trybie (`stepZone(…, inZone)`).
@@ -405,6 +406,7 @@ export function createZoneMode(opts) {
         zm.cam.free = false;
         call('setZoneView', false);
         call('showGameUi', true);
+        call('mapClosed');
         zm.transitions.release();
       }
     }

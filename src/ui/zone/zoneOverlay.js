@@ -570,7 +570,9 @@ export function createZoneOverlay(sector) {
     ctx.font = '600 13px system-ui, sans-serif';
     ctx.fillStyle = 'rgba(160, 220, 255, 0.85)';
     ctx.textAlign = 'center';
-    ctx.fillText(`MAPA GWIEZDNA · ${o.keys?.map || 'M'} — ${zm.mode === 'zone' ? 'powrót do lotu' : 'powrót do układu'} · LPM — wybór układu · ${o.keys?.route || 'R'} — wyznacz kurs`, W / 2, 28);
+    ctx.fillText(zm.mode === 'zone'
+      ? `MAPA GWIEZDNA · ${o.keys?.map || 'M'} — powrót do lotu · LPM — wybór układu · ${o.keys?.route || 'R'} — wyznacz kurs · ${o.keys?.autopilot || 'T'} — autopilot`
+      : `MAPA GWIEZDNA · ${o.keys?.map || 'M'} — powrót do gry · Tab — CIC · LPM — wybór układu · ${o.keys?.route || 'R'} — wyznacz kurs`, W / 2, 28);
     ctx.textAlign = 'left';
     const i = zm.map.selected;
     if (i < 0) return;

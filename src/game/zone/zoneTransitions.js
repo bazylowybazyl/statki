@@ -113,8 +113,11 @@ export function createZoneTransitions(opts = {}) {
         fx: spec.name,
         durations: spec.durations,
         minHold: spec.minHold,
-        _cover: spec.cover
+        _cover: spec.cover,
+        // pola PŁASKIE dla obrazu (`ZoneView.setTransition(rec)` — SPEC § „Haki przejść”): liczone raz na starcie
+        dirX: 0, dirY: 0, tintR: 1, tintG: 1, tintB: 1, reload: 0, p6: 0, p7: 0
       };
+      flattenParams(m.current);
       updateCover(m.current);
       emit(m.current, from);
       // fazy zerowe od razu (fade: charge 0 → out)
@@ -203,6 +206,32 @@ export function createZoneTransitions(opts = {}) {
   }
 
   return m;
+}
+
+const numOr = (v, d = 0) => (Number.isFinite(Number(v)) ? Number(v) : d);
+
+/** Barwa '#rrggbb' → [r, g, b] 0…1 (inna / brak — biel). */
+export function tintRgb(hex, out = [1, 1, 1]) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || '').trim());
+  if (!m) { out[0] = 1; out[1] = 1; out[2] = 1; return out; }
+  const v = parseInt(m[1], 16);
+  out[0] = ((v >> 16) & 255) / 255;
+  out[1] = ((v >> 8) & 255) / 255;
+  out[2] = (v & 255) / 255;
+  return out;
+}
+const _tint = [1, 1, 1];
+
+/** Parametry przejścia → pola płaskie rekordu (dirX, dirY, tintR / G / B, reload, p6, p7). */
+function flattenParams(c) {
+  const P = c.params;
+  c.dirX = numOr(P.dirX);
+  c.dirY = numOr(P.dirY);
+  tintRgb(P.tint, _tint);
+  c.tintR = _tint[0]; c.tintG = _tint[1]; c.tintB = _tint[2];
+  c.reload = P.reload ? 1 : 0;
+  c.p6 = numOr(P.p6);
+  c.p7 = numOr(P.p7);
 }
 
 function nextPhase(phase) {

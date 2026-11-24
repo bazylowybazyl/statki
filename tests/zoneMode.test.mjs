@@ -145,25 +145,34 @@ test('zaczep bitwy: przechwycenie i atak gracza wołają encounter (etap 2)', ()
   assert.ok(m.log.includes(`enc:${f.id}:player`));
 });
 
-test('styk 1B: fillZoneViewState wypełnia widok bez alokacji, pola spoza widoku pomija', async () => {
+test('styk 1B: fillZoneViewState — płaskie tablice flot z ekstrapolacją reszty kroku, pola spoza widoku pominięte', async () => {
   const { fillZoneViewState } = await import('../src/game/zone/zoneViewFill.js');
   const m = make(null);
   m.zm.startFreshVoid();
   m.zm.frame(1 / 60, 1 / 60, { thrust: 1, turn: 0, burn: false, manual: true });
-  const n = m.zm.state.fleets.fleets.length;
+  const st = m.zm.state;
+  const n = st.fleets.fleets.length;
   const view = {
-    time: 0, camX: 0, camY: 0, zoom: 0, ship: { x: 0, y: 0, heading: 0, speed: 0, drive: 0, burn: 0, visible: 0 }, fleetCount: 0,
-    fleets: { x: new Float32Array(64), y: new Float32Array(64), mode: new Uint8Array(64), visible: new Uint8Array(64) },
-    explore: new Uint8Array(sector.systems.length), routeTarget: -1,
-    transition: { active: 0, kind: '', phase: '', cover: 0 }
+    time: 0, camX: 0, camY: 0, zoom: 0, viewW: 0, viewH: 0, ship: { x: 0, y: 0, heading: 0, speed: 0, drive: 0, burn: 0, visible: 0 },
+    fleetX: new Float32Array(n), fleetY: new Float32Array(n), fleetMode: new Uint8Array(n), fleetVisible: new Uint8Array(n),
+    fleetChase: new Uint8Array(n), explore: new Uint8Array(sector.systems.length), routeTarget: -1, selected: -1
   };
   const keys = Object.keys(view).sort();
-  fillZoneViewState(view, m.zm, 1600, 900, 1);
+  fillZoneViewState(view, m.zm, 1600, 900);
   assert.deepEqual(Object.keys(view).sort(), keys, 'bez nowych pól');
-  assert.equal(view.fleetCount, n);
   assert.equal(view.ship.visible, 1);
-  assert.ok(Math.abs(view.ship.x - m.zm.state.ship.x) < 1e-9);
-  assert.equal(view.fleets.x[3], Math.fround(m.zm.state.fleets.fleets[3].x));
+  assert.equal(view.viewW, 1600);
+  const f = st.fleets.fleets.find((x) => x.vx !== 0) || st.fleets.fleets[3];
+  const i = st.fleets.fleets.indexOf(f);
+  assert.equal(view.fleetX[i], Math.fround(f.x + f.vx * st.fleets.acc));
   assert.equal(view.explore[sector.indexOf.get('sol')], 3);
-  assert.equal(view.transition.active, 0);
+});
+
+test('rekord przejścia: pola płaskie dla obrazu (kierunek, barwa, przeładowanie)', () => {
+  const m = make('sol');
+  m.zm.requestDepart(0, { x: 5.75e6, y: -5.75e6 });
+  const tr = m.zm.transition;
+  assert.ok(Math.abs(tr.dirX - Math.SQRT1_2) < 1e-9 && Math.abs(tr.dirY + Math.SQRT1_2) < 1e-9);
+  assert.deepEqual([tr.tintR, tr.tintG, tr.tintB, tr.reload], [1, 1, 1, 0]);
+  assert.equal(typeof tr.cover, 'number');
 });

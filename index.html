@@ -945,7 +945,7 @@
     } from "./src/game/shipModifiers.js";
     // Warstwa wejścia (docs/PLAN-pad.md, etap 1): pady, akcje, konteksty — klej w bloku „WEJŚCIE / PAD”.
     import { createInput } from "./src/input/input.js";
-    import { buildKeydownMap, ZONE_KEYDOWN_ORDER } from "./src/input/inputActions.js";
+    import { buildKeydownMap, ZONE_KEYDOWN_ORDER, ZONE_PAD_ACTIONS } from "./src/input/inputActions.js";
     import { PAD_FAMILY_IDS } from "./src/input/padDevice.js";
     import {
       applyNpcFlightVector,
@@ -18258,7 +18258,8 @@
           showGameUi: zoneShowGameUi,
           message: zoneMessage,
           encounter: zoneEncounterStub,
-          arrived: zoneArrived
+          arrived: zoneArrived,
+          mapClosed: zoneMapClosed
         }
       });
       // stan strefy daje applyZoneSave (zapis albo świeży — jeden rozbieg flot)
@@ -18476,18 +18477,34 @@
       if (zoneJumpCornerAtShip() !== corner) return;
       zm.requestDepart(corner, { x: ship.pos.x - SUN.x, y: ship.pos.y - SUN.y });
     }
-    /** M: podgląd mapy gwiezdnej z układu / mapa w strefie. */
-    function zoneMapAction() {
+    /**
+     * Mapa gwiezdna: w strefie — kamera swobodna; w układzie — podgląd (przejście mapOpen / mapClose). `toCic` — zamknięcie
+     * podglądu wraca do CIC (Tab, przybliżenie mapy otwartej z CIC); M zamyka do gry (cykl gra → CIC → mapa → gra).
+     */
+    function zoneMapAction({ toCic = false } = {}) {
       const zm = ZoneMode;
       if (!zm) return false;
-      if (zm.mode === 'system' && !zm.map.open && CICDisplay.active) { CICDisplay.close(); zoneMapFromCic = true; }
+      const wasOpen = zm.map.open;
+      if (zm.mode === 'system' && !wasOpen && CICDisplay.active) { CICDisplay.close(); zoneMapFromCic = true; }
+      if (zm.mode === 'system' && wasOpen) { _zoneMapToCic = !!toCic; zoneMapFromCic = false; }
       const open = zm.toggleMap();
-      if (zm.mode === 'system' && !open && zoneMapFromCic) {
-        zoneMapFromCic = false;
-        setTimeout(() => { if (!CICDisplay.active && !ZoneMode.map.open) CICDisplay.open(); }, 720);
-      }
       if (SND) soundSceneUi(open ? 'panelOtwarty' : 'panelZamkniety');
       return open;
+    }
+    let _zoneMapToCic = false;
+    /** `hold` zamknięcia podglądu (hak kontrolera): powrót do CIC, gdy o to proszono. */
+    function zoneMapClosed() {
+      if (!_zoneMapToCic) return;
+      _zoneMapToCic = false;
+      if (!CICDisplay.active) CICDisplay.open();
+    }
+    /** Pad w kontekście 'zone' (pumpInput): akcje strefy z wiązaniem pada, zoom LB / RB, Menu. */
+    function padZoneStep(dt) {
+      for (let i = 0; i < ZONE_PAD_ACTIONS.length; i++) if (Input.padPressed(ZONE_PAD_ACTIONS[i])) runGameAction(ZONE_PAD_ACTIONS[i]);
+      const zin = Input.padHeld('cam.zoomIn') ? 1 : 0;
+      const zout = Input.padHeld('cam.zoomOut') ? 1 : 0;
+      if ((zin || zout) && ZoneMode) ZoneMode.zoomBy(Math.pow(PAD_ZOOM_STEP, (zin - zout) * dt * 60));
+      if (Input.padPressed('ui.menu')) runGameAction('ui.menu');
     }
     /** CIC: oddalenie poza najdalszy zoom → mapa gwiezdna (P3). */
     function zoneCicWheelOut(deltaY) {
@@ -18572,7 +18589,7 @@
       const f = Math.exp(-delta * 0.0015);
       // P3: przybliżenie na układ strony ponad najbliższy zoom zamyka podgląd (powrót do układu / CIC)
       if (ZoneMode.mode === 'system' && ZoneMode.map.open && f > 1 && ZoneMode.cam.zoomTarget >= ZONE_CAMERA.zoomMaxUser * 0.999) {
-        zoneMapAction();
+        zoneMapAction({ toCic: zoneMapFromCic });
         return true;
       }
       ZoneMode.zoomBy(f);
@@ -18591,7 +18608,13 @@
       if (dt > 0) zoneOverlay.pushTail(zm.state.ship.x, zm.state.ship.y, dt);
       tickPlayerSave(performance.now(), dt);
       zoneSyncDirectCanvas();
-      const k = zoneViewFrame();
+      zoneViewTransition();
+      zoneViewFrame();
+      // tryb worker z obrazem strefy: LEKKA strona (HEAD + blok strefy) zamiast pełnej migawki świata, nakładka w parze
+      let k = -1;
+      if (ZoneView && zoneViewOn && rwHost && renderSnapshot && typeof renderSnapshot.packZonePage === 'function') {
+        try { k = renderSnapshot.packZonePage(zoneSnapFrame(frame)); rwHost.postFrame(); } catch (err) { console.error('[strefa] packZonePage:', err); k = -1; }
+      }
       zoneDrawScreen();
       if (rwHost && Number.isInteger(k) && k >= 0) { rwHost.resize(W, H); rwHost.commitOverlay(k); }
       if (firstFrameResolver) { firstFrameResolver(); firstFrameResolver = null; }
@@ -18607,22 +18630,47 @@
       zm.viewW = W;
       zm.viewH = H;
       zm.frame(PAUSED ? 0 : frame, gameDt, zm.map.open ? zoneReadInput(_zoneInput) : null);
+      zoneViewTransition();
       // wylot czeka na powrót fregaty / eskadr — gracz odleciał z punktu skoku: oczekiwanie przerwane
       if (zm.pendingDepart && zoneJumpCornerAtShip() < 0) zm.cancelPendingDepart('SKOK W STREFĘ: PRZERWANY — POZA PUNKTEM SKOKU');
       if (zm.map.open) zoneViewFrame();
       if (_zoneDirectHold) zoneSyncDirectCanvas();
     }
-    /** Widok strefy dla obrazu GPU (etap 1B): pola SPEC § „STYK 1A ↔ 1B” — bez alokacji. Zwraca wynik ZoneView.frame. */
+    /** Widok strefy dla obrazu GPU (etap 1B): pola SPEC § „STYK 1A ↔ 1B” — bez alokacji. */
     function zoneViewFrame() {
-      if (!ZoneView || !zoneViewState || !zoneViewOn) return null;
-      fillZoneViewState(zoneViewState, ZoneMode, W, H, window.devicePixelRatio || 1);
-      try { return ZoneView.frame(zoneViewState); } catch (err) { console.error('[strefa] ZoneView.frame:', err); return null; }
+      if (!ZoneView || !zoneViewState || !zoneViewOn) return;
+      fillZoneViewState(zoneViewState, ZoneMode, W, H);
+      try { ZoneView.frame(zoneViewState); } catch (err) { console.error('[strefa] ZoneView.frame:', err); }
+    }
+    /** Stan przejścia dla obrazu (ZoneView.setTransition) — co klatkę w każdym trybie; rekord automatu albo null. */
+    function zoneViewTransition() {
+      if (!ZoneView || typeof ZoneView.setTransition !== 'function') return;
+      try { ZoneView.setTransition(ZoneMode?.transition || null); } catch (err) { console.error('[strefa] ZoneView.setTransition:', err); }
+    }
+    /** Ramka lekkiej strony strefy (packZonePage): pola nagłówka jak w pełnej migawce (zegar klatki, rozmiar, pauza). */
+    function zoneSnapFrame(frame) {
+      const f = _snapFrame;
+      f.frameId = renderFrameId;
+      f.frameDt = frame;
+      f.alpha = 1;
+      f.physDt = PHYS_DT;
+      f.paused = !!PAUSED;
+      f.wall = lastTime;
+      f.wallOrigin = performance.timeOrigin;
+      f.W = W;
+      f.H = H;
+      f.dpr = window.devicePixelRatio || 1;
+      return f;
     }
     /** Ekran strefy (kanwa gry): obraz zastępczy albo przezroczyste tło nad obrazem GPU, nakładka, komunikat, zakrycie. */
     function zoneDrawScreen() {
       const gpu = !!(ZoneView && zoneViewOn);
       ctx.setTransform(1, 0, 0, 1, 0, 0);
-      if (gpu) ctx.clearRect(0, 0, W, H);
+      // obraz GPU strefy: tryb off — kopia kanwy Core3D na kanwę gry (ZoneView.blit), worker — kanwa przezroczysta nad bitmapą
+      if (gpu) {
+        if (!RW_WORKER && typeof ZoneView.blit === 'function') { try { ZoneView.blit(ctx, W, H); } catch (err) { console.error('[strefa] ZoneView.blit:', err); ctx.clearRect(0, 0, W, H); } }
+        else ctx.clearRect(0, 0, W, H);
+      }
       zoneOverlay.draw(ctx, ZoneMode, { W, H, dpr: 1, gpuImage: gpu, mouseX: mouse.x, mouseY: mouse.y, keys: ZONE_KEYS });
       zoneDrawBanner(ctx);
       drawZoneTransitionCover(ctx, ZoneMode.transition, W, H, 1);
@@ -18649,6 +18697,8 @@
       g.setTransform(1, 0, 0, 1, 0, 0);
       if (zm.map.open) {
         const gpu = !!(ZoneView && zoneViewOn);
+        // podgląd z układu, tryb off: obraz strefy z Core3D na kanwę gry (worker — strona pełna z flagą strefy)
+        if (gpu && !RW_WORKER && typeof ZoneView.blit === 'function') { try { ZoneView.blit(g, W, H); } catch (err) { console.error('[strefa] ZoneView.blit:', err); } }
         zoneOverlay.draw(g, zm, { W, H, dpr: 1, gpuImage: gpu, mouseX: mouse.x, mouseY: mouse.y, keys: ZONE_KEYS });
         zoneDrawBanner(g);
       } else if (!CICDisplay.active && zm.mode === 'system' && !StoryGame.cinematic && !splitScreenMode) {
@@ -23555,26 +23605,32 @@
       'wpn.special': { gate: gaFireControl, run() { tryFireSpecialMissiles(true); } },
       'wpn.lance': { gate: gaNoPanels, run() { if (ScoutBay.controlling) { scoutLongScanKey(); return; } tryFireMountedBuiltInWeapons(); } },
       'wpn.energy': { gate: gaNoPanels, run() { triggerEnergyShot(); } },
-      // Strefa międzygwiezdna (blok „STREFA MIĘDZYGWIEZDNA”): Enter — skok (w strefie do układu w punkcie skoku; w układzie
-      // wylot w punkcie skoku — róg świata, poza nim TRAVEL TO do rogu kursu), M — mapa gwiezdna, w strefie: X skan,
-      // F atak na bandę, T autopilot do celu trasy, R wyznacz kurs (wybrany układ na mapie).
+      // Strefa międzygwiezdna (blok „STREFA MIĘDZYGWIEZDNA”): Enter — w układzie wylot w punkcie skoku (róg świata), poza nim
+      // z wyznaczonym kursem TRAVEL TO do rogu kursu; w strefie (kontekst 'zone'): Enter / Y — skok do układu, M / View —
+      // mapa gwiezdna, X skan, F / RT atak na bandę, T / A autopilot do celu trasy, R wyznacz kurs (wybrany układ na mapie).
       'nav.jump': {
-        gate: () => !!ZoneMode && gameStarted && !stationUI.open && (ZoneMode.mode === 'zone' || zoneJumpCornerAtShip() >= 0 || zoneRouteCorner() >= 0),
+        gate: () => !!ZoneMode && gameStarted && !stationUI.open && ZoneMode.mode === 'system' && (zoneJumpCornerAtShip() >= 0 || zoneRouteCorner() >= 0),
         run(ev) { ev?.preventDefault?.(); zoneJumpAction(); return GA_STOP; }
       },
-      'nav.starMap': {
-        gate: () => !!ZoneMode && gameStarted && !stationUI.open && !StoryGame.blocksInput && !splitScreenMode,
-        run(ev) { ev?.preventDefault?.(); closeWorldCommandMenu(); zoneMapAction(); return GA_STOP; }
-      },
+      'zone.jump': { gate: () => !!ZoneMode?.inputZone, run(ev) { ev?.preventDefault?.(); zoneJumpAction(); return GA_STOP; } },
+      'zone.map': { gate: () => !!ZoneMode?.inputZone, run(ev) { ev?.preventDefault?.(); zoneMapAction(); return GA_STOP; } },
       'zone.scan': { gate: () => !!ZoneMode?.inputZone, run() { ZoneMode.scan(); return GA_STOP; } },
       'zone.attack': { gate: () => !!ZoneMode?.inputZone, run() { ZoneMode.attack(); return GA_STOP; } },
       'zone.autopilot': { gate: () => !!ZoneMode?.inputZone, run() { ZoneMode.autopilotToRoute(); return GA_STOP; } },
       'zone.route': { gate: () => !!ZoneMode?.inputZone, run() { ZoneMode.plotRoute(); return GA_STOP; } },
-      // Dawny skrót mapy sektora (M → CIC) — klawisz M ma mapa gwiezdna; akcja zostaje dla narzędzi (runGameAction).
+      // M: cykl gra → CIC → mapa gwiezdna (blok „STREFA MIĘDZYGWIEZDNA”, SPEC P3) → gra; pierwsze naciśnięcie jak dawniej
+      // otwiera CIC. Bez strefy (przed startem gry, podzielony ekran) — samo CIC.
       'ui.cicMap': {
         gate: () => !stationUI.open,
         run() {
           closeWorldCommandMenu();
+          if (CICDisplay.active && ZoneMode && gameStarted && !splitScreenMode && ZoneMode.mode === 'system' && !ZoneMode.transitions.active) {
+            CICDisplay.close();
+            zoneMapFromCic = true;
+            ZoneMode.toggleMap();
+            if (SND) soundSceneUi('panelOtwarty');
+            return;
+          }
           const state = CICDisplay.toggle();
           if (SND) soundSceneUi(state ? 'panelOtwarty' : 'panelZamkniety');
           pushZoneMessage(state ? 'CIC: ONLINE' : 'CIC: OFFLINE', 1.5);
@@ -23646,9 +23702,11 @@
         }
       },
       'ui.cic': {
-        gate: () => !stationUI.open,
+        // w trybie strefy CIC zamrożonego układu nie ma (Tab nic nie robi); z podglądu mapy gwiezdnej — powrót do CIC
+        gate: () => !stationUI.open && !(ZoneMode && ZoneMode.mode === 'zone'),
         run(ev) {
           ev.preventDefault();
+          if (ZoneMode && ZoneMode.map.open) { zoneMapAction({ toCic: true }); return GA_STOP; }
           const state = CICDisplay.toggle();
           if (SND) soundSceneUi(state ? 'panelOtwarty' : 'panelZamkniety');
           pushZoneMessage(state ? 'CIC: ONLINE' : 'CIC: OFFLINE', 1.5);
@@ -26636,8 +26694,9 @@
         case 'story': padStoryStep(); break;
         case 'pause': if (Input.padPressed('ui.menu')) runGameAction('ui.menu'); break;
         case 'station': if (Input.padPressed('station.close')) runGameAction('station.close'); break;
-        // strefa międzygwiezdna: lot gałką czyta klatka strefy (zoneReadInput), Menu — menu
-        case 'zone': if (Input.padPressed('ui.menu')) runGameAction('ui.menu'); break;
+        // strefa międzygwiezdna: lot gałką czyta klatka strefy (zoneReadInput); Y skok, View mapa, RT atak, A autopilot,
+        // LB / RB zoom, Menu — menu
+        case 'zone': padZoneStep(dt); break;
         case 'cic':
         case 'game': padGameStep(dt); break;
         default: break;
