@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Przejścia strefy międzygwiezdnej — efekty</title>
+<!--
+  Efekty przejść strefy międzygwiezdnej (three.js r183 przez Vite: `npm run dev`, /dema/przejscia-strefy.html) —
+  demo do oceny przed wpięciem w grę. Scenariusze: docs/PLAN-mapa-gwiezdna.md § „SPEC wdrożenia w grze”.
+
+    1 — P1 wylot (układ → strefa)            4 — P4 przechwycenie (strefa → bitwa)
+    2 — P2 przylot (strefa → układ)          5 — P5 powrót z bitwy do strefy
+    3 — P3 mapa układu ↔ mapa gwiezdna       0 — pętla wszystkich · spacja — pauza
+  Drugi raz ten sam klawisz 2 / 4 — wariant bez ekranu ładowania (przejście bez przeładowania strony) i z nim.
+
+  Efekty (moduły do przeniesienia do gry): src/3d/zoneFx/ — oś czasu `zoneFxLook` (funkcja stanu przejścia
+  { kind, phase, u, t, seed, params }, oddaje zakrycie `cover`), nakładka TSL `ZoneFxOverlay` (czoło błysku, smugi
+  tunelu, blask gwiazdy, refrakcja), ekran ładowania `drawZoneLoading` (kanwa 2D). Sterownik dema o kształcie
+  automatu gry: ./przejscia-strefy-sterownik.js. Mapa: moduły dema mapy gwiezdnej (./mapa-gwiezdna-obraz.js,
+  ./mapa-gwiezdna-floty.js). Scena „układ / bitwa” jest ZASTĘPCZA (./przejscia-strefy-uklad.js) — udaje skok gracza
+  „jak w Gwiezdnych Wojnach”, żeby było widać styk; w grze rysuje go gra.
+  Parametry: ?seed=1 (ziarno sektora), ?test=1 (klatki tylko z __przejscia — scripts/webgpu/przejscia-demo.mjs),
+  ?p=1…5 (jedno przejście w pętli).
+-->
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; color: #d8e2f0;
+    font: 13px/1.4 system-ui, "Segoe UI", sans-serif; user-select: none; }
+  #root canvas { display: block; }
+  #hud { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  #podpis { position: fixed; left: 0; right: 0; bottom: 9px; text-align: center; font-size: 11.5px; color: #5d6c84;
+    pointer-events: none; letter-spacing: .02em; }
+  #podpis b { color: #a9bad3; font-weight: 600; }
+  #podpis i { font-style: normal; color: #7f8ea6; }
+  #err { position: fixed; left: 12px; right: 12px; top: 12px; color: #ffc4c4; background: rgba(50, 0, 0, .92); padding: 10px;
+    border-radius: 6px; font: 12px ui-monospace, monospace; white-space: pre-wrap; display: none; z-index: 9; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<canvas id="hud"></canvas>
+<div id="podpis"></div>
+<div id="err"></div>
+<script type="module" src="./przejscia-strefy.js"></script>
+</body>
+</html>

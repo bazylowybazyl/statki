@@ -1,6 +1,10 @@
 ---
 paths:
   - "docs/PLAN-mapa-gwiezdna.md"
+  - "src/3d/zoneFx/**"
+  - "dema/przejscia-strefy*"
+  - "scripts/webgpu/przejscia-demo.mjs"
+  - "tests/zoneFx.test.mjs"
 ---
 
 # Strefa międzygwiezdna w grze: tryby strony, przejścia, zapis, bitwa, obraz w Core3D
