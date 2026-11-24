@@ -677,7 +677,19 @@ function buildRingAtmosphereGraph() {
 // na kuli) + GRANULACJA: komórki Worleya (jasny środek, ciemne szczeliny F2 − F1, jasność komórki) dwóch oktaw przenikanych
 // tak, że komórka ma na ekranie ~grainPx w każdym zoomie (bez migotania i bez przeskoków przy zoomie) × POCIEMNIENIE
 // BRZEGOWE I(μ) (brzeg czerwieńszy). Korona i płomienie nad brzegiem — osobny pierścień ('sunCorona').
-const SUN_KEYS = { uTime: 'float', uIsOcclusion: 'float', uSunLook: 'vec4' };
+// Barwy tarczy w uniformach (układy gwiezdne, 2026-11-24): `uSunDark` / `uSunMid` / `uSunHot` — plazma od chłodnej do
+// gorącej, `uSunLimb` — barwa brzegu; wartości Słońca gry = `SUN_COLORS` (DirectSun ustawia je z barw gwiazdy układu —
+// `src/3d/starLook.js`; bez nowego światła).
+const SUN_KEYS = { uTime: 'float', uIsOcclusion: 'float', uSunLook: 'vec4', uSunDark: 'vec3', uSunMid: 'vec3', uSunHot: 'vec3', uSunLimb: 'vec3' };
+/** Barwy Słońca gry (HDR, liniowe): plazma, brzeg tarczy, chromosfera i poświata korony — gwiazda G układu. */
+export const SUN_COLORS = Object.freeze({
+  dark: Object.freeze([0.45, 0.09, 0.02]),
+  mid: Object.freeze([1.05, 0.38, 0.07]),
+  hot: Object.freeze([1.55, 0.88, 0.25]),
+  limb: Object.freeze([1.0, 0.6, 0.4]),
+  chromo: Object.freeze([1.0, 0.38, 0.12]),
+  glow: Object.freeze([1.0, 0.72, 0.42])
+});
 /** Wzmocnienie nadmiaru ponad próg bloomu na kuli słońca (zadanie 25b: bloom bez ×3 — korona wraca). */
 export const SUN_BLOOM_NADMIAR = 3.0;
 /**
@@ -769,17 +781,14 @@ function buildSunGraph() {
       grain.addAssign(g.mul(select(sunGrain.equal(int(0)), float(1.0).sub(gt), gt)));
     });
     const heat = clamp(plasma.add(detail.mul(look.y).mul(S.detailAmp)), 0.0, 1.0).toVar();
-    const colorDark = vec3(0.45, 0.09, 0.02);
-    const colorMid = vec3(1.05, 0.38, 0.07);
-    const colorHot = vec3(1.55, 0.88, 0.25);
-    const finalColor = mix(colorDark, colorMid, smoothstep(0.0, 0.6, heat)).toVar();
-    finalColor.assign(mix(finalColor, colorHot, smoothstep(0.5, 1.0, heat)));
+    const finalColor = mix(U.uSunDark, U.uSunMid, smoothstep(0.0, 0.6, heat)).toVar();
+    finalColor.assign(mix(finalColor, U.uSunHot, smoothstep(0.5, 1.0, heat)));
     const mu = clamp(normalize(vNormal).z, 0.0, 1.0).toVar();
     finalColor.mulAssign(mix(float(1.0), grain, look.z.mul(grainOn).mul(smoothstep(S.grainLimb[0], S.grainLimb[1], mu))));
     // Pociemnienie brzegowe I(μ) = 0,38 + 0,62 √μ (μ = cos kąta do kamery; ważone look.w), brzeg czerwieńszy.
     const sm = sqrt(mu).toVar();
     const limb = mix(float(1.0), sm.mul(0.62).add(0.38), look.w);
-    finalColor.mulAssign(mix(vec3(1.0, 0.6, 0.4), vec3(1.0), sm).mul(limb).mul(look.x));
+    finalColor.mulAssign(mix(U.uSunLimb, vec3(1.0), sm).mul(limb).mul(look.x));
     // Bloom: nadmiar luminancji ponad próg × SUN_BLOOM_NADMIAR (L' = p + 3·(L − p)), pod progiem bez zmian.
     const lum = dot(finalColor, vec3(0.2126, 0.7152, 0.0722)).toVar();
     const nadmiar = max(lum.sub(BLOOM_DEFAULTS.threshold), 0.0);
@@ -798,7 +807,8 @@ function buildSunGraph() {
 // płynące w górę (oktawy gasną poniżej ~3 px okresu); KORONA ze smugami (streamery) — słaba poświata gasnąca do brzegu
 // pierścienia. Na tarczę zachodzi tylko ~2 px (wygładzenie sylwetki). HDR ponad próg bloomu tylko tuż nad brzegiem.
 // Mieszanie ONE/ONE jak poświata limbu (alfa = max(rgb)).
-const SUN_CORONA_KEYS = { uTime: 'float', uCoronaLook: 'vec4' };
+// `uCoronaChromo` — chromosfera i płomienie, `uCoronaGlow` — poświata korony (SUN_COLORS.chromo / .glow dla Słońca gry).
+const SUN_CORONA_KEYS = { uTime: 'float', uCoronaLook: 'vec4', uCoronaChromo: 'vec3', uCoronaGlow: 'vec3' };
 /** Pierścień korony [promienie słońca]; `uCoronaLook` materiału: x jasność, y zewnętrzny brzeg, z płomienie, w smugi. */
 export const SUN_CORONA = Object.freeze({ inner: 0.99, outer: 1.6, flameH: 0.004 });
 
@@ -838,7 +848,7 @@ function buildSunCoronaGraph() {
       .mul(clamp(st.mul(0.6).mul(look.w).add(1.0), 0.3, 1.8));
     const inner = smoothstep(float(1.0).sub(fp.mul(2.0)), 1.0, d);
     const outer = float(1.0).sub(smoothstep(look.y.mul(0.55), look.y, d));
-    const col = vec3(1.0, 0.38, 0.12).mul(chromo.add(flame.mul(1.1))).add(vec3(1.0, 0.72, 0.42).mul(corona))
+    const col = U.uCoronaChromo.mul(chromo.add(flame.mul(1.1))).add(U.uCoronaGlow.mul(corona))
       .mul(inner.mul(outer).mul(look.x)).toVar();
     return vec4(col, max(col.x, max(col.y, col.z)));
   })();

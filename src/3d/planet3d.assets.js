@@ -53,6 +53,7 @@ import {
 } from './planet3d.assets.tsl.js';
 import { JupiterAtmosphere } from './jupiterAtmosphere.js';
 import { SaturnAtmosphere } from './saturnAtmosphere.js';
+import { starSunColors } from './starLook.js';
 
 if (!RenderWorld.dev) window.Dev = {};
 const PLANET_SIZE_MULTIPLIER = 4.5;
@@ -1686,11 +1687,16 @@ class DirectSun {
         this.ambientLight = null;
         const L = SUN_LOOK;
         const C = SUN_CORONA_LOOK;
+        // Barwy tarczy z gwiazdy układu (SUN.color = star.color wpisu rejestru; Słońce gry — barwy grafu bez zmian).
+        const K = starSunColors(data?.color);
         this.uniforms = { uTime: { value: 0.0 }, uIsOcclusion: { value: 0 },
-            uSunLook: { value: new THREE.Vector4(L.brightness, L.detail, L.lanes, L.limb) } };
+            uSunLook: { value: new THREE.Vector4(L.brightness, L.detail, L.lanes, L.limb) },
+            uSunDark: { value: new THREE.Vector3(...K.dark) }, uSunMid: { value: new THREE.Vector3(...K.mid) },
+            uSunHot: { value: new THREE.Vector3(...K.hot) }, uSunLimb: { value: new THREE.Vector3(...K.limb) } };
         // ten sam zegar co kula (obiekt { value } wspólny)
         this.coronaUniforms = { uTime: this.uniforms.uTime,
-            uCoronaLook: { value: new THREE.Vector4(C.brightness, SUN_CORONA.outer, C.flames, C.streamers) } };
+            uCoronaLook: { value: new THREE.Vector4(C.brightness, SUN_CORONA.outer, C.flames, C.streamers) },
+            uCoronaChromo: { value: new THREE.Vector3(...K.chromo) }, uCoronaGlow: { value: new THREE.Vector3(...K.glow) } };
         this.mesh = null;
         this.corona = null;
         this.lensBody = newLensBody('sun', 'sun');

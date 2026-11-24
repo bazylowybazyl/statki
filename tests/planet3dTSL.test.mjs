@@ -11,7 +11,7 @@ import {
   PLANET_TSL_STATS, PLANET_GRAPH_KEYS, PLANET_MATERIAL_NAMES, STAR_PLANET_MASK_CAP, STAR_INSTANCE_STRIDE, STAR_INSTANCE_LAYOUT,
   createPlanetSurfaceMaterial, createPlanetCloudMaterial, createPlanetAtmosphereMaterial, createRingAtmosphereMaterial,
   createSunMaterial, createNebulaMaterial, createStarMaterial, createStarGeometry, packStarInstances, getPlanetGraph,
-  SUN_BLOOM_NADMIAR, SUN_SURFACE, SUN_CORONA, createSunCoronaMaterial
+  SUN_BLOOM_NADMIAR, SUN_SURFACE, SUN_CORONA, createSunCoronaMaterial, SUN_COLORS
 } from '../src/3d/planet3d.assets.tsl.js';
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
@@ -56,8 +56,11 @@ const atmosphereUniforms = () => ({
   uSunIntensity: { value: 1.1 }, sunPosition: { value: V3(0, 0, -50000) }, uSunShadowRecv: { value: 0 }
 });
 // Ten sam kształt co DirectSun (planet3d.assets.js): kula i korona dzielą zegar.
-const sunUniforms = (time = 0) => ({ uTime: { value: time }, uIsOcclusion: { value: 0 }, uSunLook: { value: new THREE.Vector4(1, 1, 1, 1) } });
-const sunCoronaUniforms = () => ({ uTime: { value: 1.5 }, uCoronaLook: { value: new THREE.Vector4(1, 1.6, 1, 1) } });
+const sunUniforms = (time = 0) => ({ uTime: { value: time }, uIsOcclusion: { value: 0 }, uSunLook: { value: new THREE.Vector4(1, 1, 1, 1) },
+  uSunDark: { value: new THREE.Vector3(...SUN_COLORS.dark) }, uSunMid: { value: new THREE.Vector3(...SUN_COLORS.mid) },
+  uSunHot: { value: new THREE.Vector3(...SUN_COLORS.hot) }, uSunLimb: { value: new THREE.Vector3(...SUN_COLORS.limb) } });
+const sunCoronaUniforms = () => ({ uTime: { value: 1.5 }, uCoronaLook: { value: new THREE.Vector4(1, 1.6, 1, 1) },
+  uCoronaChromo: { value: new THREE.Vector3(...SUN_COLORS.chromo) }, uCoronaGlow: { value: new THREE.Vector3(...SUN_COLORS.glow) } });
 const ringAtmosphereUniforms = () => ({
   uSunDir: { value: V3(1, 0, 0) }, uRa: { value: 1.033 }, uHs: { value: 0.0073 }, uDayColor: { value: V3(0.26, 0.5, 1) },
   uSunsetColor: { value: V3(1, 0.38, 0.12) }, uGain: { value: V3(1, 1, 1) }, uSunShadowRecv: { value: 1 },
