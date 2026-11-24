@@ -49,42 +49,65 @@ function meczTrwa() {
 let meczPrzerwal = false;
 let biezacaStrona = null;
 
-// ── strażnik ciszy (wzór scripts/webgpu/limit-klatek-gra.mjs) ─────────────────────────────────────────────────
-function obceProcesy() {
-  const cmd = `Get-CimInstance Win32_Process -Filter "Name='node.exe' OR Name='chrome.exe' OR Name='electron.exe'" | ForEach-Object { "$($_.ProcessId)|$($_.ParentProcessId)|$($_.Name)|$($_.CommandLine)" }`;
+// ── strażnik ciszy (reguła wspólna sesji strefy, 2026-11-24) ───────────────────────────────────────────────────
+// (1) maszyna ZAJĘTA tylko wtedy, gdy działa cudzy Chrome / Electron z `--remote-debugging-port` (nie potomek tego
+// procesu) — czekamy do jego końca; (2) cudzy harness, który tylko czeka (`node scripts/webgpu/….mjs` bez własnego
+// Chrome), ma pierwszeństwo wyłącznie, gdy jest STARSZY od tego procesu (czas startu), i najwyżej przez 60 s;
+// (3) mecz użytkownika — osobny strażnik (wyżej), przed wszystkim.
+function procesy() {
+  const cmd = `Get-CimInstance Win32_Process -Filter "Name='node.exe' OR Name='chrome.exe' OR Name='electron.exe'" | ForEach-Object { "$($_.ProcessId)|$($_.ParentProcessId)|$($_.Name)|$(if ($_.CreationDate) { $_.CreationDate.ToUniversalTime().ToString('o') } else { '' })|$($_.CommandLine)" }`;
   return new Promise((ok) => execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', cmd], { maxBuffer: 64 << 20, windowsHide: true, timeout: 30000 }, (err, stdout) => {
     const all = [];
-    const parent = new Map();
     for (const line of String(stdout || '').split(/\r?\n/)) {
       const p = line.split('|');
-      if (p.length < 4) continue;
-      const pid = Number(p[0]);
-      parent.set(pid, Number(p[1]));
-      all.push({ pid, name: p[2].toLowerCase(), c: p.slice(3).join('|') });
+      if (p.length < 5) continue;
+      all.push({ pid: Number(p[0]), ppid: Number(p[1]), name: p[2].toLowerCase(), start: Date.parse(p[3]) || 0, c: p.slice(4).join('|') });
     }
-    const mine = (pid) => { for (let i = 0; i < 4 && pid; i++) { if (pid === process.pid) return true; pid = parent.get(pid); } return false; };
-    const rows = [];
-    for (const { pid, name, c } of all) {
-      if (!c || mine(pid)) continue;
-      if (name === 'node.exe' ? /scripts[\\/][^"'\s]*\.mjs/i.test(c) : /--remote-debugging-port=\d+/.test(c)) rows.push({ pid, cmd: c.slice(0, 160) });
-    }
-    ok(rows);
+    ok(all);
   }));
+}
+async function obceProcesy() {
+  const all = await procesy();
+  const parent = new Map(all.map((p) => [p.pid, p.ppid]));
+  const ancestorOf = (pid, anc) => { for (let i = 0; i < 6 && pid; i++) { if (pid === anc) return true; pid = parent.get(pid); } return false; };
+  const me = all.find((p) => p.pid === process.pid);
+  const myStart = me?.start || Date.now();
+  const chromes = all.filter((p) => p.name !== 'node.exe' && /--remote-debugging-port=\d+/.test(p.c) && !ancestorOf(p.pid, process.pid));
+  const harnesses = all.filter((p) => p.name === 'node.exe' && p.pid !== process.pid && !ancestorOf(p.pid, process.pid)
+    && /scripts[\/]webgpu[\/][^"'\s]*\.mjs/i.test(p.c));
+  // harness z własnym Chrome to „zajęte” (Chrome wyżej); czekający bez Chrome — pierwszeństwo tylko starszy
+  const waitingOlder = harnesses.filter((h) => !chromes.some((c) => ancestorOf(c.pid, h.pid)) && h.start > 0 && h.start < myStart);
+  return {
+    busy: chromes.map((p) => ({ pid: p.pid, cmd: p.c.slice(0, 160) })),
+    older: waitingOlder.map((p) => ({ pid: p.pid, cmd: p.c.slice(0, 160) }))
+  };
 }
 async function czekajNaCisze() {
   if (!(CISZA > 0)) return { pominieta: true };
   const t0 = Date.now();
   let quietFrom = Date.now();
+  let olderSince = 0;
   for (;;) {
-    const obce = await obceProcesy();
-    if (obce.length) {
-      console.log(`cisza: zajęte (${obce.length}) — ${obce.slice(0, 2).map((o) => o.cmd.slice(0, 100)).join(' | ')}`);
+    const { busy, older } = await obceProcesy();
+    if (busy.length) {
+      console.log(`cisza: zajęte — cudzy Chrome (${busy.length}): ${busy.slice(0, 2).map((o) => o.cmd.slice(0, 100)).join(' | ')}`);
       if (Date.now() - t0 > 1800 * 1000) return { czekano_s: Math.round((Date.now() - t0) / 1000), zajete: true };
-      await sleep(20000);
+      await sleep(15000);
       quietFrom = Date.now();
       continue;
     }
-    if (Date.now() - quietFrom >= CISZA * 1000) return { czekano_s: Math.round((Date.now() - t0) / 1000), zajete: false };
+    if (older.length) {
+      if (!olderSince) olderSince = Date.now();
+      if (Date.now() - olderSince < 60000) {
+        console.log(`cisza: starszy czekający harness ma pierwszeństwo (do 60 s): ${older[0].cmd.slice(0, 100)}`);
+        await sleep(5000);
+        quietFrom = Date.now();
+        continue;
+      }
+    }
+    if (Date.now() - quietFrom >= CISZA * 1000 || (olderSince && Date.now() - olderSince >= 60000)) {
+      return { czekano_s: Math.round((Date.now() - t0) / 1000), zajete: false, pierwszenstwo_s: olderSince ? Math.round((Date.now() - olderSince) / 1000) : 0 };
+    }
     await sleep(5000);
   }
 }
