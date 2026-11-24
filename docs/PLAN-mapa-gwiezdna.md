@@ -548,12 +548,14 @@ pola:   płaskie; dirX, dirY (kierunek lotu na ekranie), tintR / G / B (barwa gw
     idzie w parze z obrazem; packer po powrocie do pełnych stron wysyła węzły i brud skóry ponownie. PODGLĄD mapy z
     układu: strona PEŁNA (świat liczony dalej, jak przy CIC) z flagą `HEAD_FLAG.ZONE` — worker rysuje strefę zamiast
     świata;
-  - wypieki strefy: NARAZ na ekranie ładowania — `ZoneView.init(sector, fleets)` woła się PRZED
-    `Core3D.warmup.flush()` w `startGame`, wypiek idzie pod `Core3D.warmup.track`, wpisy rozgrzewki strefy mają fazę
-    `'loading'`. Tło odpada: krok marszu mgławicy kosztuje 3–5 ms GPU na klatkę niezależnie od podziału (pomiar 1B,
-    próg ~2 ms). `init(…, { bake: 'background' })` — drobne kroki tylko jako zapas przy init w trakcie gry; strefa
-    włączona przed końcem wypieku — reszta od razu pod zakryciem przejścia. Warunek: start strony nie wydłuża się o
-    więcej niż ~1 s (pomiar 1B); pamięć podręczna wypieku — osobne zadanie po scaleniu.
+  - obrazy tła strefy (tło galaktyki, 6 wariantów mgławic) są GOTOWYMI PLIKAMI w `assets/` — wypiek offline
+    narzędziem (jak `sky-equirect.webp`; sektor ma stałe ziarno, więc obraz jest ten sam u każdego), gra wczytuje je na
+    ekranie ładowania (`ZoneView.init(sector, fleets)` PRZED `Core3D.warmup.flush()` w `startGame`, dekodowanie poza
+    wątkiem gry, wpisy rozgrzewki strefy w fazie `'loading'`), bez pipeline'ów wypieku w grze. Strażnik: stempel pliku
+    zgodny z ziarnem i wersją sektora oraz nastawami wypieku. Wypiek w grze zostaje tylko jako zapas przy braku pliku
+    (`bake: 'later'` — przy pierwszym włączeniu strefy pod pełnym zakryciem, `hold` czeka na `ZoneView.whenReady()`).
+    Pomiary 1B (2026-11-25): krok wypieku w tle 3–5 ms GPU na klatkę niezależnie od podziału; wypiek naraz na
+    ekranie ładowania +3,6 s startu układu proceduralnego (Słońce w szumie), +1,5 s wypieku planet generatora.
 - Do scalenia 1B etap 1A rysuje strefę nakładką 2D (punkty, linie, podpisy) — tryb działa bez obrazu GPU.
 - 1B nie dotyka `index.html`; 1A nie dotyka `src/render/**`, `render.worker.js` ani `core3d.js`. Potrzeba po drugiej
   stronie granicy → wiadomość do sesji prowadzącej.
