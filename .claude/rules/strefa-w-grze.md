@@ -1,13 +1,6 @@
 ---
 paths:
-  - "src/game/zone/**"
-  - "src/ui/zone/**"
-  - "src/3d/sector/**"
-  - "src/3d/zoneFx/**"
-  - "src/data/fleetHulls.js"
-  - "dema/przejscia-strefy*"
-  - "scripts/webgpu/podroz-gra.mjs"
-  - "tests/zone*.test.mjs"
+  - "docs/PLAN-mapa-gwiezdna.md"
 ---
 
 # Strefa międzygwiezdna w grze: tryby strony, przejścia, zapis, bitwa, obraz w Core3D
@@ -18,6 +11,7 @@ paths:
 
 - W BUDOWIE (od 2026-11-24) na gałęzi `strefa/integracja`. Ustalenia, scenariusze przejść, format zapisu, model walki, API haków i granice plików: `docs/PLAN-mapa-gwiezdna.md` § „SPEC wdrożenia w grze” — to źródło prawdy; zmiana ustaleń = poprawka SPEC. Moduł danych sektora i demo: reguła `mapa-gwiezdna`; układy w grze: reguła `uklady-gwiezdne`.
 - Każdy etap dopisuje tu swoją sekcję (stan, zasady, pułapki, jak sprawdzić), gdy jego kod wchodzi na gałąź integracyjną.
+- GLOBY `paths` tej reguły dochodzą razem z plikami (strażnik `tests/agentsMd.test.mjs`: każdy glob musi trafiać w śledzony plik). Docelowe: `src/game/zone/**`, `src/ui/zone/**`, `src/3d/sector/**`, `src/3d/zoneFx/**`, `src/data/fleetHulls.js`, `dema/przejscia-strefy*`, `scripts/webgpu/podroz-gra.mjs`, `tests/zone*.test.mjs` — sesja, która tworzy pierwszy plik katalogu, dopisuje jego glob (w cudzysłowie).
 
 ## Zasady (ze SPEC — skrót dla piszących kod)
 
