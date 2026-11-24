@@ -56,6 +56,38 @@ export const SOL_SYSTEM = Object.freeze({
   handmade: true
 });
 
+/**
+ * STRONA PUSTKI (`?strefa=1`, strefa międzygwiezdna w grze — docs/PLAN-mapa-gwiezdna.md § „SPEC wdrożenia w grze”,
+ * reguła `strefa-w-grze`): świat bez planet, pasów, stacji i treści ręcznej, w którym gra stoi w trybie strefy (lot po
+ * mapie gwiezdnej) albo bitwy po przechwyceniu. Gwiazda NIERYSOWANA (`star.hidden`; tarcza mała — bez studni i
+ * przeszkody w środku świata bitwy), światło kierunkowe zostaje (kadłuby oświetlone). Poza `allStarSystems()` i
+ * `getStarSystem` — zapis gracza nie wskazuje pustki (`systemId` = ostatnio opuszczony układ).
+ */
+export const VOID_SYSTEM_ID = 'pustka';
+export const VOID_SYSTEM = Object.freeze({
+  id: VOID_SYSTEM_ID,
+  name: 'Strefa międzygwiezdna',
+  label: 'STREFA',
+  star: Object.freeze({
+    id: 'sun',
+    spectral: '—',
+    r: 2000,
+    hidden: true,
+    color: Object.freeze({ core: '#ffe88a', mid: '#ffbe3b', rim: '#ff8c1a' })
+  }),
+  planets: Object.freeze([]),
+  moons: Object.freeze([]),
+  belts: Object.freeze([]),
+  home: null,
+  handmade: false,
+  void: true
+});
+
+/** Adres strony pustki: `?strefa=1`. */
+export function isVoidPageSearch(search) {
+  try { return new URLSearchParams(String(search || '')).get('strefa') === '1'; } catch { return false; }
+}
+
 /** Układy z treścią ręczną (dziś tylko Słońce) — wchodzą do rejestru sektora w swoje miejsca. */
 export const STAR_SYSTEMS = Object.freeze({ [SOL_SYSTEM.id]: SOL_SYSTEM });
 

@@ -270,8 +270,22 @@ export function advanceFleets(state, sector, seconds, player = null) {
   return ticks;
 }
 
-function tickOnce(state, sector, player) {
-  const dt = FLEET_TICK;
+/**
+ * Przewinięcie RZADSZYM krokiem `tick` [s] (D10, docs/PLAN-mapa-gwiezdna.md § „Ekonomia wielu układów”: nieobecność
+ * ponad 10 min — krok 1 s): całe kroki `tick` z `seconds`, akumulator kroku stałego bez zmian. Zwraca resztę
+ * [s] (< `tick`), którą wołający dokańcza zwykłym `advanceFleets`. Ta sama długość nieobecności = ten sam krok
+ * (determinizm). Wołający: `advanceZoneClock` (src/game/zone/zoneState.js).
+ */
+export function advanceFleetsCoarse(state, sector, seconds, player = null, tick = 1) {
+  state._core = sector.core;
+  const s = Math.max(0, seconds);
+  const step = tick > FLEET_TICK ? tick : FLEET_TICK;
+  const ticks = Math.floor(s / step + 1e-9);
+  for (let i = 0; i < ticks; i++) tickOnce(state, sector, player, step);
+  return Math.max(0, s - ticks * step);
+}
+
+function tickOnce(state, sector, player, dt = FLEET_TICK) {
   state.t += dt;
   state.tick++;
   const S = sector.systems;
@@ -598,6 +612,19 @@ function resolveContact(state, sector, f) {
   pushEvent(state, 'bitwa', `Bitwa: ${winner.name} rozbija ${loser.kind === 'pirate' ? 'piratów' : 'patrol'} (${loser.name})`, winner.id, loser.id, f.x, f.y);
   if (winner === f) endHunt(state, sector, f);
   else goHome(winner, sector.systems);
+}
+
+/**
+ * Banda odskakuje od gracza (jak po przechwyceniu — `resolveContact`, bez zdarzenia): pościg za graczem wstrzymany
+ * na 60 s, powrót do kryjówki. Zaczep bitwy etapu 1A (atak gracza — src/game/zone/zoneMode.js) do czasu sceny walki.
+ */
+export function fleetBreakOffPlayer(state, sector, index) {
+  const f = state.fleets[index];
+  if (!f || f.kind !== 'pirate' || f.mode === MODE.GONE || f.mode === MODE.DOCKED) return false;
+  f.playerCooldown = state.t + 60;
+  f.cooldown = 20;
+  goHome(f, sector.systems);
+  return true;
 }
 
 /**

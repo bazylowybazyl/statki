@@ -24,17 +24,17 @@ function fakePad() {
 
 const GAME = { started: true };
 
-test('stos kontekstów: menu > podzielony ekran > fabuła > pauza > stacja > CIC > gra', () => {
-  assert.deepEqual([...INPUT_CTX_ORDER], ['menu', 'split', 'story', 'pause', 'station', 'cic', 'game']);
-  const all = { menu: true, split: true, started: true, story: true, paused: true, station: true, cic: true };
+test('stos kontekstów: menu > podzielony ekran > fabuła > pauza > stacja > strefa > CIC > gra', () => {
+  assert.deepEqual([...INPUT_CTX_ORDER], ['menu', 'split', 'story', 'pause', 'station', 'zone', 'cic', 'game']);
+  const all = { menu: true, split: true, started: true, story: true, paused: true, station: true, zone: true, cic: true };
   const order = [];
   const f = { ...all };
-  for (const k of ['menu', 'split', 'story', 'paused', 'station', 'cic']) {
+  for (const k of ['menu', 'split', 'story', 'paused', 'station', 'zone', 'cic']) {
     order.push(resolveInputContext(f));
     f[k] = false;
   }
   order.push(resolveInputContext(f));
-  assert.deepEqual(order, ['menu', 'split', 'story', 'pause', 'station', 'cic', 'game']);
+  assert.deepEqual(order, ['menu', 'split', 'story', 'pause', 'station', 'zone', 'cic', 'game']);
   assert.equal(resolveInputContext({}), INPUT_CTX.NONE, 'przed startem gry bez menu (ładowanie, intro) — nic');
   assert.equal(resolveInputContext({ menu: true }), INPUT_CTX.MENU, 'menu przed startem gry');
   assert.equal(resolveInputContext(null), INPUT_CTX.NONE);
