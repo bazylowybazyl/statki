@@ -18218,6 +18218,8 @@
     let zoneMapFromCic = false;
     /** Tryb worker po powrocie do układu: kanwa gry wprost, aż worker złoży nowe klatki (stara bitmapa sprzed wylotu). */
     let _zoneDirectHold = 0;
+    /** Klatki pętli gry w trybie strefy (narzędzia: gra ruszyła, gdy świat stoi i `__frameId` nie rośnie). */
+    let zoneLoopFrames = 0;
     /** Komunikat nakładki strefy (HUD kokpitu jest schowany w strefie). */
     const zoneBanner = { text: '', until: 0, tone: '' };
     const _zoneInput = { thrust: 0, turn: 0, burn: false, manual: false, panX: 0, panY: 0 };
@@ -18601,6 +18603,7 @@
     /** Gałąź trybu strefy w loop() (przed slotami renderu): świat stoi, liczy się lot, floty i przejścia. */
     function zoneLoopFrame(frame, frameStartMs) {
       const zm = ZoneMode;
+      zoneLoopFrames++;
       const dt = PAUSED ? 0 : frame;
       zm.viewW = W;
       zm.viewH = H;
@@ -18773,7 +18776,8 @@
         g.shadowBlur = 4;
         g.fillStyle = '#9ff5ff';
         const waiting = zm.pendingDepart ? ' — CZEKAM NA FREGATĘ I ESKADRY' : '';
-        g.fillText(`${p.name} — ${ZONE_KEYS.jump}: SKOK W STREFĘ${ri >= 0 ? ` (KURS: ${zoneSystemName(zm.state, ri).toUpperCase()})` : ''}${waiting}`, W / 2, H - 150);
+        // nad kadłubem, pod komunikatami — kokpit zajmuje dół ekranu
+        g.fillText(`${p.name} — ${ZONE_KEYS.jump}: SKOK W STREFĘ${ri >= 0 ? ` (KURS: ${zoneSystemName(zm.state, ri).toUpperCase()})` : ''}${waiting}`, W / 2, Math.round(H * 0.16));
         g.shadowBlur = 0;
       }
       g.globalAlpha = 1;
@@ -18817,6 +18821,7 @@
     // Konsola i narzędzia (scripts/webgpu/podroz-gra.mjs): stan, skoki, teleport w strefie, przejścia.
     window.ZoneDev = {
       get mode() { return ZoneMode?.mode || null; },
+      get frames() { return zoneLoopFrames; },
       state: () => ZoneMode?.state || null,
       jumpPoints: ZONE_JUMP_POINTS,
       /** Atlas w strefie punktu skoku `corner` (0 NE, 1 NW, 2 SW, 3 SE) — wzór DevScene.teleport. */
@@ -18853,7 +18858,7 @@
           route: st.route?.targetId || null, lastSystemId: st.lastSystemId,
           transition: tr ? { kind: tr.kind, phase: tr.phase, cover: Math.round(tr.cover * 100) / 100 } : null,
           worldCorner: zoneJumpCornerAtShip(), zoneView: !!ZoneView, viewOn: zoneViewOn,
-          canvasOpacity: canvas.style.opacity, log: st.log.map((l) => l.text)
+          canvasOpacity: canvas.style.opacity, zoneFrames: zoneLoopFrames, log: st.log.map((l) => l.text)
         };
       }
     };

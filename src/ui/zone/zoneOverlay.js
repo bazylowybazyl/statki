@@ -579,8 +579,10 @@ export function createZoneOverlay(sector) {
     const s = S[i];
     const lv = st.exploration.level[i];
     ov.toScreen(s.x, s.y, ov._p);
-    const x = clamp(ov._p.x + 24, 12, W - 340);
-    const y = clamp(ov._p.y + 30, 40, H - 220);
+    // karta pod podpisem układu (nazwa, klasa, planety — do ~22 px pod gwiazdą)
+    const off = starSize(s.star) * 1.3 + 6;
+    const x = clamp(ov._p.x + off, 12, W - 340);
+    const y = clamp(ov._p.y + 44, 40, H - 220);
     const from = st.ship;
     const r = zoneRouteInfo(sector, from.x, from.y, from.fuel, i);
     const L = [];

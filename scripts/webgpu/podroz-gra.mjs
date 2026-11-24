@@ -142,7 +142,8 @@ async function openPage(port) {
 const READY = '!!(window.Core3D && window.Core3D.isInitialized && window.ship && window.__harness && window.DevScene && window.PlayerSave && window.ZoneDev)';
 const MENU = 'document.readyState === "complete" && (!window.__menuBackdrop || !!window.__menuBackdrop.ready || !!window.RenderWorkerHost)';
 // gra ruszyła: kurtyna zjechała i harness liczy klatki pętli gry (w trybie strefy `__frameId` stoi — świat zamrożony)
-const RUNNING = "document.getElementById('loading')?.classList.contains('hidden') && !!window.ZoneMode && ((window.__frameId || 0) > 30 || (window.ZoneDev.mode === 'zone' && (window.__harness?.clock?.gameFrames || 0) > 60))";
+// (klatki menu się nie liczą: `__frameId` rośnie w klatkach świata, `ZoneDev.frames` — w klatkach pętli gry w strefie)
+const RUNNING = "document.getElementById('loading')?.classList.contains('hidden') && !!window.ZoneMode && ((window.__frameId || 0) > 30 || (window.ZoneDev.frames || 0) > 30)";
 
 const report = { args, cel: TARGET, tryby: [], cisza: null };
 let failed = false;
@@ -231,7 +232,7 @@ for (const [mi, mode] of modes.entries()) {
     }))()`);
     check('punkt skoku NE: Atlas w strefie punktu, cel TRAVEL TO', marks.corner === 0 && marks.travel?.kind === 'jumpPoint', { corner, marks });
     // CIC z punktami skoku
-    await ev(`(() => { const C = window.CICDisplay; C.open(); C.setView({ zoom: 0.00012, panX: window.SUN.x - window.ship.pos.x, panY: window.SUN.y - window.ship.pos.y }); return true; })()`);
+    await ev(`(() => { const C = window.CICDisplay; C.open(); C.setView({ zoom: 0.00006, panX: window.SUN.x - window.ship.pos.x, panY: window.SUN.y - window.ship.pos.y }); return true; })()`);
     await step(20);
     await shot('02-cic-punkty-skoku');
     await ev('(() => { window.CICDisplay.close(); return true; })()');
