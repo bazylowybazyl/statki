@@ -1,7 +1,9 @@
 # Mapa gwiezdna — strefa międzygwiezdna (plan i stan, 2026-11-07)
 
-Stan: moduł danych `src/game/sector/` + demo `dema/mapa-gwiezdna.html` do oceny przez użytkownika. Do gry NIE wpięte
-(propozycja wpięcia — § „Wpięcie w grę”). Reguła obszaru: `.claude/rules/mapa-gwiezdna.md`.
+Stan: moduł danych `src/game/sector/` + demo `dema/mapa-gwiezdna.html`. Układy sektora są w grze od 2026-11-24
+(`?uklad=<id>`); strefa i lot — wdrożenie w toku według § „SPEC wdrożenia w grze” na końcu pliku (gałąź
+`strefa/integracja`). Reguły: `.claude/rules/mapa-gwiezdna.md` (moduł sektora i demo), `.claude/rules/strefa-w-grze.md`
+(strefa w grze).
 
 ## Po co (decyzje użytkownika 2026-11-07)
 
@@ -296,3 +298,246 @@ gwiezdnej albo za jej zgodą. Do czasu wdrożenia kod sektora działa jak w § �
     ruchu — `turn`, `turnAccel`, `slip`, `spoolUp`).
 14. Liczebność flot: patrol ~30, piraci 10–19, konwoje 6–19 (tak; siła w starciu nadal z `strength` — przeliczenie
     starcia na skład floty razem z modelem doku).
+
+## SPEC wdrożenia w grze (2026-11-24, sesja prowadząca)
+
+Stan: w budowie na gałęzi `strefa/integracja` (worktree `statki/strefa-integracja`); do main wchodzi na słowo
+użytkownika. Ta sekcja zastępuje punkty 2–7 § „Wpięcie w grę”; punkt 8 (gospodarka) zostaje dla E19–E21. Zmiana
+ustaleń w trakcie budowy → poprawka TUTAJ (sesje robocze czytają tę sekcję, nie rozmowę).
+
+### Rozstrzygnięcia
+
+- Otwarte decyzje 1–4, 6–9 i 12–14 przyjęte jak w rekomendacji. Bramy (5) i dok międzygwiezdny (11) — poza tym
+  wdrożeniem. Burze (6): w grze wiatr i paliwo jak w module; utrata gotowości — później.
+- PALIWO: bak 100, 2 jedn./ly, nurt × 2. Pełny bak przy każdym przylocie do układu rdzenia (układ z właścicielem);
+  na pograniczu tylko z łupu (ogniwa paliwa w kontenerach band). Pusty bak — dryf 0,03 ly/s.
+- SKRZYDŁO: Atlas leci po strefie sam. Skrzydło to okręty z wezwań wsparcia (`Fleet.ships`, na starcie puste) — przy
+  skoku w strefę dostają POWRÓT (odlot warpem), po drugiej stronie gracz wzywa je jak dziś w układzie bez domu (przylot
+  od punktu wejścia). To, co jest na pokładzie Atlasa (eskadry myśliwców, fregata zwiadu, drony), leci z nim. W bitwie
+  w strefie wezwania działają tak samo.
+- FLOTY LICZĄ SIĘ NA ŻYWO w każdym trybie (układ, strefa, bitwa): `stepFleets` w pętli gry (0,36 ms na sekundę gry);
+  gracz poza strefą = `player.active = false`. Podgląd mapy z układu pokazuje więc floty „teraz”, a powrót do strefy
+  niczego nie przewija. D10 (krok przewijania) obowiązuje tam, gdzie zegar strefy skacze: zapis bez bloku strefy
+  (rozbieg 90 s) i przyszłe przeskoki czasu — jedna funkcja `advanceZoneClock(sekundy)` z progiem 10 min.
+- Zapis gracza zostaje w wersji 1 — blok strefy jest opcjonalny (stare zapisy ważne).
+
+### Tryby strony i granice przeładowań
+
+STRONA — świat zbudowany przy starcie, stały do przeładowania:
+
+- strona UKŁADU: `?uklad=<id>` (jak dziś);
+- strona PUSTKI: `?strefa=1` — świat bez planet, pasów, stacji i treści ręcznej; gwiazda nierysowana, światło
+  kierunkowe zostaje (kadłuby oświetlone), niebo = tło strefy. Wpis `VOID_SYSTEM` (`id: 'pustka'`) w
+  `src/data/starSystems.js`, poza `allStarSystems()`.
+
+TRYB — zmienia się w biegu (`ZoneMode.mode`):
+
+| tryb | co liczy gra | co rysuje Core3D | strona |
+|---|---|---|---|
+| `system` | świat układu | passy układu | układu |
+| `zone` | lot w strefie i floty; świat strony ZAMROŻONY | scena strefy | układu albo pustki |
+| `battle` | świat pustki (zwykła gra) | passy układu z tłem strefy | pustki |
+
+PODGLĄD mapy gwiezdnej z układu nie jest trybem: gra liczy układ dalej (jak przy otwartym CIC), Core3D rysuje scenę
+strefy.
+
+| przejście | przeładowanie strony |
+|---|---|
+| wylot z układu → strefa | NIE |
+| strefa → układ strony (ten pod spodem) | NIE |
+| strefa → inny układ | TAK (`?uklad=<id>&wczytaj=1&przejscie=arrive`) |
+| strefa → bitwa, strona pustki | NIE |
+| strefa → bitwa, strona układu | TAK (`?strefa=1&wczytaj=1&przejscie=intercept`) |
+| bitwa → strefa | NIE |
+| mapa układu (CIC) ↔ mapa gwiezdna | NIE |
+| F5 albo „Wczytaj” w strefie | strona układu `lastSystemId` z trybem strefy od startu; strona pustki, gdy adres ją wskazuje |
+
+- Wylot bez przeładowania jest przyjęty POD WARUNKIEM pomiaru kosztu (pamięć GPU i CPU strony z układem i strefą,
+  wykonalność zamrożenia) — wynik w § „Pomiar kosztu”. Wariant zapasowy: wylot z przeładowaniem do strony pustki — te
+  same haki, faza `hold` przechodzi przez ekran ładowania. Dlatego etap 1A ZACZYNA od strony pustki i trybu strefy na
+  niej (potrzebne w obu wariantach), a zamrożenie układu robi po wyniku pomiaru.
+- ZAMROŻENIE świata strony w trybie `zone`: twarda gałąź na początku klatki — nie liczą się `physicsStep` ani
+  aktualizacje modułów świata; worker ruchu v2 wstrzymany; dźwięki świata wyciszone; autozapis działa; Atlas stoi w
+  rogu wylotu z prędkością 0. ODMROŻENIE: zegary bez skoku dt, Atlas w rogu wejścia (`systemEntrySpawn(…, { corner })`),
+  kamera i początek pul efektów na nowym miejscu.
+
+### Scenariusze przejść
+
+Czasy to wartości startowe — stroi je sesja efektów w demie. Sterowanie zablokowane od `charge` do początku `settle`.
+Każde przejście działa też z efektem domyślnym `fade` (§ „Haki przejść”).
+
+**P1. Wylot (układ → strefa), ~7 s, bez przeładowania.** Warunek: Atlas w strefie punktu skoku (okrąg 60 tys. j.
+wokół `worldEntryFromJump(róg)`), zwykły lot, bez blokady masy (wróg bliżej niż 12 km). Punkty skoku widać w CIC, na
+radarze i w HUD-zie. Start: akcja „skok w strefę” albo automatycznie na końcu TRAVEL TO do punktu skoku, gdy jest
+wyznaczona trasa.
+
+- `charge` 2,5 s — Atlas obraca się dziobem od gwiazdy, dysze WARP żarzą się, HUD układu gaśnie, skrzydło dostaje POWRÓT.
+- `out` 2 s — wylot „jak w Gwiezdnych Wojnach” (istniejący efekt skoku gracza), Atlas przyspiesza ku rogowi; na końcu
+  błysk zakrywa kadr.
+- `hold` ≥ 0,1 s — zamrożenie układu, scena Core3D → strefa, statek strefy w `zoneExitFromWorld`, kurs na zewnątrz,
+  prędkość przelotowa.
+- `in` 2 s — kamera odjeżdża z bardzo bliska (2000 px/ly) do zoomu lotu (190 px/ly); gwiazda układu maleje za rufą do
+  znaku na mapie, ogon Atlasa się rozwija.
+- `settle` 0,5 s — wchodzą HUD strefy, floty i etykiety; sterowanie wraca.
+
+**P2. Przylot (strefa → układ).** Warunek: statek w punkcie skoku układu (`jumpPointAt`, 0,14 ly), układ co najmniej
+`SEEN`; akcja „skok do układu”. Autopilot do punktu skoku jak w demie (PPM).
+
+- `charge` 1 s — kurs na gwiazdę, HUD strefy gaśnie.
+- `out` 1,5 s — kamera wjeżdża w gwiazdę układu (zoom do 2000 px/ly), smugi tunelu, błysk.
+- `hold` — (a) układ strony: odmrożenie, Atlas w rogu, ≥ 0,1 s; (b) inny układ: zapis (`location: system`),
+  przeładowanie, ekran ładowania w wyglądzie „tunel” (barwy i kierunek smug jak koniec `out`; nazwa celu, klasa
+  gwiazdy, właściciel, postęp) — ~10 s układ proceduralny, dłużej Słońce.
+- `in` 2,5 s — przylot „jak w Gwiezdnych Wojnach”: Atlas wychodzi z warpa w rogu z pędem (`warpExitMomentum`, ślizg),
+  kurs na gwiazdę.
+- `settle` 0,5 s — HUD układu; pierwszy przylot: eksploracja `VISITED`, podpis układu.
+
+Razem ~5,5 s bez przeładowania; z przeładowaniem 2,5 s + ładowanie + 3 s.
+
+**P3. Mapa układu (CIC) ↔ mapa gwiezdna, ~0,7 s, bez przeładowania.** Z CIC: oddalenie poza najdalszy zoom albo
+klawisz mapy gwiezdnej. Mapa układu kurczy się do punktu i gaśnie, mapa gwiezdna odjeżdża od gwiazdy tego układu
+(420 → 190 px/ly). Z powrotem: przybliżenie na układ strony ponad najbliższy zoom albo ten sam klawisz. Podgląd:
+kamera swobodna (przesuw, zoom do całego sektora), LPM — wybór układu (trasa, czas, paliwo, ostrzeżenie „bez powrotu”),
+„WYZNACZ KURS” zapisuje cel trasy; w układzie HUD wskazuje wtedy róg zwrócony ku celowi, a TRAVEL TO prowadzi do niego.
+W trybie strefy ta sama mapa otwiera się tym samym klawiszem (kamera odrywa się od statku, lot trwa).
+
+**P4. Przechwycenie albo atak → bitwa.** Ostrzeżenie: zdarzenie `poscig` z celem „gracz” — alarm w HUD-zie strefy
+(„Pościg: banda X, kontakt za ~N s”), czerwony ogon bandy. Gracz może uciec jeszcze w strefie: nurt (0,32 wobec
+0,19 ly/s), mgławica (czujniki), skok do układu. Start: zdarzenie `przechwycenie` albo atak gracza (akcja „atakuj” na
+widoczną bandę piratów bliżej niż 0,35 ly).
+
+- `charge` 1,2 s — alarm, kamera dojeżdża do Atlasa i bandy (420 px/ly), ogony zbiegają się.
+- `out` 1,3 s — zerwanie tunelu: smugi łamią się, błysk w barwie bandy.
+- `hold` — strona pustki: budowa spotkania, ≥ 0,1 s; strona układu: zapis (`location: battle`), przeładowanie do
+  pustki, ekran ładowania „tunel zerwany”.
+- `in` 2,5 s — Atlas wychodzi z warpa z pędem; tło strefy (z mgławicą, jeśli w niej jest).
+- `settle` ~5 s — okręty wroga wychodzą z warpa w szyku 8–14 km od Atlasa (`warpTraffic`, `noteCameraDirectorCue`),
+  kolejne fale później; sterowanie wraca na początku `settle`.
+
+**P5. Bitwa → strefa, ~6 s, bez przeładowania.** Warunek: żaden wrogi okręt bliżej niż 30 km (po zwycięstwie zawsze).
+Akcja „skok w strefę”: `charge` 2,5 s i `out` 1,5 s jak P1; `hold` — wynik do flot sektora, sprzątnięcie świata bitwy;
+`in` 1,5 s — odjazd kamery nad miejsce bitwy w strefie (to samo x, y, kurs Atlasa); `settle` 0,5 s.
+
+### Lot i HUD strefy w grze
+
+- Lot, paliwo, czujniki, skan i mgła eksploracji 1:1 z modułu (`stepShip`, `SECTOR_FLIGHT`, `updateExploration`).
+  Sterowanie przez akcje (`INPUT_ACTIONS`): ciąg, obrót, nurt, skok, skan, mapa, atak, autopilot do punktu skoku.
+- HUD (kursor jako centrum informacji, bez ramek): paliwo i okrąg zasięgu, prędkość i poziom napędu, warunki (mgławica
+  %, burza), cel trasy (czas, paliwo), alarm pościgu, podpis najbliższego układu i punktów skoku. Etykiety i znaczniki
+  rysuje nakładka 2D strony; tło, mgławice, gwiazdy układów, szlaki, floty i ogony — Core3D.
+- Widoczność flot i poziomy eksploracji jak w module — obraz i UI nie pokazują nic ponad poziom.
+
+### Zapis
+
+`buildPlayerSave` dostaje opcjonalny blok `zone`. Brak bloku = gracz w układzie `systemId`, pełny bak, eksploracja
+startowa, floty od zera z rozbiegiem 90 s.
+
+```
+zone: {
+  v: 1, sectorSeed, sectorVersion,        // inne niż w grze → blok odrzucony, reszta zapisu ważna
+  location:
+      { kind: 'system', id, corner }                                         // corner: róg ostatniego wejścia albo null
+    | { kind: 'zone', x, y, vx, vy, heading, omega, drive, lastSystemId }    // ly, stan `stepShip`
+    | { kind: 'battle', x, y, heading, fleetId, initiator, lastSystemId },   // spotkanie od początku
+  fuel, clock,                            // zegar strefy [s] = czas flot
+  exploration,                            // serializeExploration()
+  fleets,                                 // fleetSnapshot()
+  route: { targetId } | null
+}
+```
+
+- Pole główne `systemId` = układ strony albo ostatnio opuszczony (`lastSystemId`) — F5 bez adresu buduje ten układ;
+  `player.x / y` w trybie strefy = róg wylotu.
+- Wczytanie: `system` — jak dziś (inny układ niż strona → przeładowanie); `zone` — na stronie `lastSystemId` albo
+  pustki tryb strefy od startu, na innej stronie przeładowanie do `?strefa=1&wczytaj=1`; `battle` — strona pustki,
+  spotkanie od początku (skład wroga minus `losses`).
+- Autozapis razem z zapisem gracza; dodatkowo zapis przed każdym przeładowaniem przejścia. W trakcie bitwy zapis
+  trzyma stan z początku spotkania.
+- Zapis ekonomii (`economy`) bez zmian — Słońca.
+
+### Model walki
+
+- KTO PRZECHWYTUJE: bandy piratów (`kind: 'pirate'`) — zdarzenie `przechwycenie` po pościgu (wzrok 4,5 ly × mgławice,
+  pościg do 30 s, kontakt 0,18 ly). Patrole i konwoje gracza nie atakują.
+- ATAK GRACZA: w tej wersji tylko na bandy piratów. Atak na konwoje i patrole — później, z piractwem gracza i
+  reputacją.
+- SKŁAD WROGA: `fleetComposition(flota)` minus `losses`; klasy → kadłuby gry z tabeli `src/data/fleetHulls.js`
+  (piraci / frakcja × fregata, niszczyciel, pancernik, lotniskowiec; wybór z hasza id floty i indeksu), uzbrojenie
+  `equipNpcWeapons`. Na polu naraz najwyżej 12 okrętów wroga; reszta składu dochodzi falami z warpa, gdy na polu
+  zostaje mniej niż 8 (liczby do strojenia po bitwie próbnej).
+- ŚWIAT BITWY: strona pustki, okolica środka świata; Atlas wychodzi z warpa z pędem zgodnie ze swoim kursem ze strefy,
+  wróg — od strony, z której gonił.
+- UCIECZKA: skok w strefę dostępny, gdy żaden wrogi okręt nie jest bliżej niż 30 km (zerwanie kontaktu: dopalacz,
+  hipercruise po wyjściu z blokady masy 12 km). Ładowanie skoku = faza `charge` P5.
+- WYNIK → `applyPlayerBattle(state, sector, fleetId, { outcome, destroyed })` w `sectorFleets.js` (czyste,
+  deterministyczne, z testem):
+  - `victory` (cały skład zniszczony) — flota `GONE` z czasem powrotu jak przegrany starcia flot, `loot = false`,
+    `losses = 0` po powrocie z bazy;
+  - `escape` — flota zostaje w miejscu bitwy, `losses += destroyed`, `playerCooldown` 60 s, dalej jak dziś (powrót do
+    kryjówki);
+  - `defeat` (Atlas zniszczony) — zwykła śmierć gracza i „Wczytaj” (spotkanie od początku).
+- Nowe pole floty `losses` (zniszczone okręty): inicjalizacja w `createFleets`, obraz mapy rysuje skład bez strat, siła
+  w starciach flot × (1 − `losses` / liczebność).
+- ŁUP (D12 w wersji do czasu E19–E21): manifest bandy z hasza id floty — zapasy własne (ogniwa paliwa strefy,
+  amunicja, części) zawsze, ładunek zrabowany (towary z `resources.js`), gdy `loot === true`. Manifest dzielony na
+  okręty; zniszczony okręt wyrzuca swoją część jako kontenery-łup (reguła `kontenery-lup`, zbiórka wiązką albo dronami
+  do `PLAYER.cargo`). Podniesione ogniwo paliwa = paliwo strefy +10, bez miejsca w ładowni.
+
+### Haki przejść (API)
+
+Stan przejścia trzyma gra (`src/game/zone/zoneTransitions.js`, czysty automat):
+
+```
+transition = { kind, phase, u, t, seed, params }
+kind:   'depart' | 'arrive' | 'intercept' | 'disengage' | 'mapOpen' | 'mapClose'
+phase:  'charge' → 'out' → 'hold' → 'in' → 'settle'       // u = 0…1 w fazie, t = sekundy od startu
+params: dirX, dirY (kierunek lotu na ekranie), tint (barwa gwiazdy celu albo bandy), reload, targetName, …
+```
+
+- Efekt = wpis rejestru: `ZoneTransitionFx.register(kind, { durations: { charge, out, in, settle }, minHold })`.
+  Obraz efektu czyta stan przejścia (strona: `ZoneMode.transition`; render: `RenderWorld.zoneTransition` z bloku
+  migawki) i oddaje ZAKRYCIE `cover` 0…1.
+- Gra przełącza scenę, zamraża, teleportuje, zapisuje i przeładowuje TYLKO w `hold`, przy `cover = 1`. `hold` trwa do
+  końca pracy gry, nie krócej niż `minHold`.
+- Przeładowanie w `hold`: adres niesie `przejscie=<kind>`, a `sessionStorage['hullfall.przejscie']` — `{ kind, seed,
+  params }`. Nowa strona zaczyna przejście od `hold` (ekran ładowania w wyglądzie efektu: `ZoneLoadingLook[kind]`, DOM
+  albo kanwa 2D, bez Core3D) i wchodzi w `in`, gdy gra narysowała pierwszą klatkę pod zakryciem.
+- Efekt domyślny `fade` dla każdego rodzaju: `out` 0,35 s do czerni, `in` 0,35 s, pozostałe fazy 0, zwykły ekran
+  ładowania. Etapy 1A i 2 działają na `fade`; etap 3 podmienia wpisy rejestru.
+- Dźwięk i kamera słuchają `onPhase(kind, phase)`.
+
+### Etapy i granice plików
+
+| etap | sesja | własność |
+|---|---|---|
+| 1A tryb strefy | Opus | `index.html` (blok „STREFA MIĘDZYGWIEZDNA” i cały klej), `src/game/zone/**`, `src/ui/zone/**`, `src/game/playerSave.js`, strona pustki w `src/data/starSystems.js`, `src/game/systemEntry.js`, akcje wejścia, `scripts/webgpu/podroz-gra.mjs`, testy |
+| 1B obraz strefy | Opus | `src/3d/sector/**`, przełącznik sceny w `src/3d/core3d.js`, blok migawki strefy w `src/render/**` i `render.worker.js`, rozgrzewka, wypieki |
+| 2 bitwa (po 1A) | Opus | `src/game/zone/zoneBattle.js`, `src/data/fleetHulls.js`, blok „BITWA W STREFIE” w `index.html`, `applyPlayerBattle` i `losses` w `sectorFleets.js` |
+| 3 efekty przejść | Fable | `dema/przejscia-strefy.*`, `src/3d/zoneFx/**`, wygląd ekranu ładowania przejść |
+
+- STYK 1A ↔ 1B = moduł `src/3d/sector/zoneView.js` (pisze 1B, woła 1A z `index.html`):
+  - `ZoneView.init(sector, fleets)` — raz; rejestruje rozgrzewkę i wypieki, czyta rzeczy stałe (układy, mgławice,
+    szlaki, skład flot);
+  - `ZoneView.setActive(on)` — scena strefy zamiast passów układu (oba tryby renderu);
+  - `ZoneView.createViewState()` → obiekt STAŁY z tablicami typowanymi, który 1A wypełnia co klatkę bez alokacji, i
+    `ZoneView.frame(view)`;
+  - pola `view`: `time`, `camX`, `camY`, `zoom` (px CSS na ly), `ship { x, y, heading, speed, drive, burn }`, floty
+    (na flotę: x, y, kurs, prędkość, tryb, widoczna, pościg, `losses`), `explore` (poziom na układ), `nebula`, `storm`
+    (warunki przy statku), `routeTarget` (indeks układu albo −1), `transition`.
+- Do scalenia 1B etap 1A rysuje strefę nakładką 2D (punkty, linie, podpisy) — tryb działa bez obrazu GPU.
+- 1B nie dotyka `index.html`; 1A nie dotyka `src/render/**`, `render.worker.js` ani `core3d.js`. Potrzeba po drugiej
+  stronie granicy → wiadomość do sesji prowadzącej.
+- `src/game/sector/**` — zmiany tylko konieczne do wpięcia, według reguły `mapa-gwiezdna` (nowy strumień losowania na
+  nowy cel, nowe pole floty inicjowane w `createFleets`, `SECTOR_VERSION` + 1 przy zmianie mapy).
+  `src/3d/planetGen/**` — tylko odczyt. Ekonomia układów proceduralnych — poza zakresem.
+
+### Sprawdzenie całości
+
+`node scripts/webgpu/podroz-gra.mjs` (pisze 1A, rozszerza 2): Słońce → wylot rogiem → lot w strefie → przylot do
+innego układu → F5 w strefie i w układzie → przechwycenie → bitwa → powrót. Warunki: 0 błędów konsoli, 0 pipeline'ów
+synchronicznych, oba tryby renderu, zrzuty w `.tmp/podroz/<tag>/`. Słońce bez zmian obrazu wobec main
+(`scripts/webgpu/zrzuty.mjs` + `porownaj.mjs`, przebiegi po kolei).
+
+### Pomiar kosztu
+
+(wynik pomiaru pamięci i oceny zamrożenia dopisuje sesja prowadząca)
