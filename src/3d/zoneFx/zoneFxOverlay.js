@@ -39,7 +39,14 @@ export const ZONE_FX_STREAK_LAYERS = Object.freeze([
 export const ZONE_FX_COLORS = Object.freeze({
   flash: [1.75, 2.0, 2.5], dark: [0.002, 0.003, 0.006],
   /** Błysk z barwą celu: brzeg = barwa² × tintGain, wnętrze = barwa × hotTint + hot, szerokość brzegu (jedn. kadru). */
-  tintGain: 1.6, hotTint: 1.3, hot: [1.25, 1.1, 0.95], rim: 0.4
+  tintGain: 1.6, hotTint: 1.3, hot: [1.25, 1.1, 0.95], rim: 0.4,
+  /** Miękki blask gwiazdy (granica układu) — światło ze źródła, nie płaska zasłona: przy gwieździe JĄDRO (barwa ×
+   *  softCore + 0,05 — na progu bloomu), dalej ŚRODEK (barwa^p × softGain + barwa × softLift — nasycony, pod progiem;
+   *  p = 1 + softSat × najsłabsza składowa barwy: blada gwiazda ~3, mocno barwna ~1 — bez plamy czystej farby),
+   *  przy czole BRZEG (barwa^(p+1) × softRim — ciemny, nasycony). Potęgi: ACES rozjaśnia i odbarwia półtony — blada barwa
+   *  gwiazdy × 0,8 wychodziła kremową bielą na cały kadr („biała kurtyna”). `softCoreReach` — zasięg jądra w
+   *  jednostkach drogi czoła (0 przy kotwicy … 1 w najdalszym rogu). */
+  softCore: 1.0, softGain: 0.6, softLift: 0.06, softRim: 0.3, softCoreReach: 0.55, softSat: 2.7
 });
 /** Zerwanie: pasy w poprzek kursu [px CSS] — drobne (komórki) i grube. */
 const SHEAR = Object.freeze({ fine: 74, fineAcross: 420, coarse: 230 });
@@ -77,7 +84,7 @@ function newUniforms() {
     frontB: uniform(new THREE.Vector4(0, 1000, 0, 0)),
     /** Ton (0 — błysk, 1 — ciemna kurtyna), udział barwy celu w błysku, blask przy statku, alarm. */
     tone: uniform(new THREE.Vector4(0, 0, 0, 0)),
-    /** Smugi: siła, długość 0…1, faza [px CSS], —. */
+    /** Smugi: siła, długość 0…1, faza [px CSS]; w — miękki blask zamiast błysku (0 / 1). */
     streak: uniform(new THREE.Vector4(0, 0, 0, 0)),
     /** Gwiazda: xy [px bufora], promień [px bufora], siła. */
     star: uniform(new THREE.Vector4(960, 540, 100, 0)),
@@ -86,6 +93,8 @@ function newUniforms() {
     /** Zerwanie [px bufora]. */
     shear: uniform(0),
     tint: uniform(new THREE.Vector3(0.62, 0.8, 1.0)),
+    /** Barwa nasycona miękkiego blasku: barwa^p, p = 1 + softSat × najsłabsza składowa (liczona w `apply`). */
+    tintSat: uniform(new THREE.Vector3(0.3, 0.55, 1.0)),
     seed: uniform(0, 'uint')
   };
 }
@@ -195,7 +204,14 @@ export class ZoneFxOverlay {
       const base = vec3(...ZONE_FX_COLORS.flash);
       const rimCol = mix(base, U.tint.mul(U.tint).mul(ZONE_FX_COLORS.tintGain), U.tone.y);
       const hotCol = mix(base, U.tint.mul(ZONE_FX_COLORS.hotTint).add(vec3(...ZONE_FX_COLORS.hot)), U.tone.y);
-      const flashCol = mix(rimCol, hotCol, inner);
+      // Miękki blask gwiazdy (granica układu): jądro przy kotwicy → nasycony środek → ciemny brzeg czoła.
+      // barwa nasycona liczona na CPU (`apply`: barwa^p, p z najsłabszej składowej) — w shaderze bez pow()
+      const t3 = U.tintSat;
+      const softMid = t3.mul(ZONE_FX_COLORS.softGain).add(U.tint.mul(ZONE_FX_COLORS.softLift));
+      const softCore = U.tint.mul(ZONE_FX_COLORS.softCore).add(0.05);
+      const softBody = mix(softCore, softMid, smoothstep(0.0, ZONE_FX_COLORS.softCoreReach, d0));
+      const softCol = mix(t3.mul(U.tint).mul(ZONE_FX_COLORS.softRim), softBody, inner);
+      const flashCol = mix(mix(rimCol, hotCol, inner), softCol, U.streak.w);
       const coverCol = mix(flashCol, vec3(...ZONE_FX_COLORS.dark), U.tone.x);
       const rgb = coverCol.mul(cov).add(add.mul(float(1.0).sub(cov)));
       return vec4(max(rgb, vec3(0.0)), cov);
@@ -302,7 +318,7 @@ export class ZoneFxOverlay {
     U.front.value.set(fx * k, fy * k, look.frontR, st);
     U.frontB.value.set(reach.min * k, reach.max * k, look.frontJag, look.flat);
     U.tone.value.set(look.tone, look.flashTint, look.glow, look.alarm);
-    U.streak.value.set(look.streak, look.streakLen, look.streakPhase, 0);
+    U.streak.value.set(look.streak, look.streakLen, look.streakPhase, look.soft || 0);
     U.star.value.set((view.starX ?? ax) * k, (view.starY ?? ay) * k, Math.max(1, (view.starRadius || 0) * k), look.star);
     const rx = view.shipX + (ax - view.shipX) * look.ringAnchor;
     const ry = view.shipY + (ay - view.shipY) * look.ringAnchor;
@@ -310,6 +326,11 @@ export class ZoneFxOverlay {
     U.ring.value.set(rx * k, ry * k, look.ringR * halfDiag * k, look.ringAmp * k);
     U.shear.value = look.shear * k;
     U.tint.value.set(look.tintR, look.tintG, look.tintB);
+    const tr = Math.max(1e-4, look.tintR);
+    const tg = Math.max(1e-4, look.tintG);
+    const tb = Math.max(1e-4, look.tintB);
+    const sat = 1 + ZONE_FX_COLORS.softSat * Math.min(tr, tg, tb, 1);
+    U.tintSat.value.set(Math.pow(tr, sat), Math.pow(tg, sat), Math.pow(tb, sat));
     U.seed.value = (view.seed >>> 0) || 0;
     return on;
   }

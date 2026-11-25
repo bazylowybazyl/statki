@@ -182,7 +182,9 @@ Obowiązują w każdym obszarze — tu najczęściej psuje się grę „obok”.
 | `warp-efekty` | Efekty boków kadru w skoku gracza (W1 haze DIST, W2 smugi, W3 zorza): przepływ równoległy do kursu, `?warpFx=`; przylot i wylot „jak w Gwiezdnych Wojnach” (domyślnie, dawny wygląd `?warpSW=0`); niewrażliwe drobiny przylotów i odlotów NPC (bez ośrodka, `?warpDrobiny=0`) |
 | `hipercruise` | Obraz hipercruise'u: warstwa warpa w trybie `hyper`, opływ kadłuba (DIST), plazma dysz w locie, A/B `?hcStary=1` |
 | `mapa-gwiezdna` | Mapa gwiezdna — strefa międzygwiezdna między układami (jak nadprzestrzeń Starsectora; moduł `src/game/sector/` + demo, niewpięte): sektor z ziarna, punkty skoku = rogi świata, lot i paliwo, mgławice i burze, mgła eksploracji, floty kupieckie, patrole i piraci |
-| `strefa-w-grze` | Strefa międzygwiezdna w grze (w budowie): strona układu i pustki, tryby `system` / `zone` / `battle`, przejścia (wylot, przylot, CIC ↔ mapa gwiezdna, bitwa), blok `zone` zapisu, obraz strefy w Core3D |
+| `strefa-w-grze` | Strefa międzygwiezdna w grze (w budowie): strona układu i pustki, tryby `system` / `zone` / `battle`, logika przejść (granica układu, CIC ↔ mapa gwiezdna, bitwa), blok `zone` zapisu |
+| `strefa-obraz` | Obraz strefy międzygwiezdnej w Core3D: scena mapy gwiezdnej (`src/3d/sector/`), blok migawki `zone`, obrazy tła z plików |
+| `strefa-efekty` | Efekty przejść strefy (`src/3d/zoneFx/`): wpisy czasów i zakrycia, wygląd wylotu / przylotu / bitwy, choreografia skoku, ekran ładowania przylotu, demo |
 | `scena-wojna` | Scena „Wojna”: floty z warpa, bitwa w głębi (tłum nad i pod płaszczyzną, planeta w głębi), bohaterowie, ujęcia kamery |
 | `fregata-zwiadu` | Fregata zwiadu w ładowni Atlasa |
 | `holownik` | Uszkodzenie silników i holownik serwisowy |

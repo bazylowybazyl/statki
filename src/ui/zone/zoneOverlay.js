@@ -1,7 +1,7 @@
 // src/ui/zone/zoneOverlay.js
 //
 // NAKŁADKA 2D STREFY MIĘDZYGWIEZDNEJ (etap 1A, SPEC § „Lot i HUD strefy w grze”, reguła `strefa-w-grze`): etykiety
-// układów, punkty skoku, floty, trasa, zasięg czujników, fala skanu, HUD przy kursorze (kursor = centrum informacji,
+// układów, granice układów (okręgi), floty, trasa, zasięg czujników, fala skanu, HUD przy kursorze (kursor = centrum informacji,
 // bez ramek) i dziennik. Dopóki obrazu GPU strefy nie ma (moduł `src/3d/sector/zoneView.js` — etap 1B), nakładka
 // rysuje też OBRAZ ZASTĘPCZY: czarne tło, mgławice z gęstości rozgrywki (wypiek raz, `nebulaDensityAt`), szlaki,
 // gwiazdy układów (kropki w barwie klasy), floty (groty) i Atlas z ogonem. Nic ponad poziom eksploracji.
@@ -11,9 +11,13 @@
 // układu pieczone w pamięci wiersza przy zmianie wartości (klucz z zaokrąglonych liczb), podpisy klas gwiazd i flot
 // raz na układ / flotę, przezroczystość przez `globalAlpha` przy stałych barwach, stałe czcionki i wzory kresek,
 // liczby bez `Intl` (`fmtNum`).
+// ZNACZNIKI FLOT Z LICZB OBRAZU KLATKI: podpis, okrąg i linia pościgu floty oraz kamera nakładki idą z widoku obrazu
+// tej klatki (`o.view` — `fillZoneViewState`: `fleetX / fleetY` z ekstrapolacją reszty kroku 10 Hz, `camX / camY /
+// zoom`), a bez niego — tym samym wzorem (`zoneFleetDrawPos`, `zoneViewCamera`). Samo `f.x / f.y` floty to krok 10 Hz:
+// podpisy skakały 10 razy na sekundę względem płynnych sylwetek obrazu GPU.
 
 import { STAR_CLASSES } from '../../game/sector/sectorStars.js';
-import { nebulaDensityAt, jumpPointPosition, ZONE, JUMP_CORNERS } from '../../game/sector/sectorZone.js';
+import { nebulaDensityAt, ZONE } from '../../game/sector/sectorZone.js';
 import { EXPLORE, EXPLORE_LABELS } from '../../game/sector/sectorExploration.js';
 import { FLEET_MODE, FLEET_DEFAULTS } from '../../game/sector/sectorFleets.js';
 import { SECTOR_FLIGHT } from '../../game/sector/sectorFlight.js';
@@ -21,6 +25,7 @@ import { PLANET_TYPE_LABELS } from '../../game/sector/sectorBodies.js';
 import { FACTIONS } from '../../data/factions.js';
 import { zoneSystemName, zoneRouteInfo, zoneRouteIndex, zoneFleetVisible, ZONE_STATE } from '../../game/zone/zoneState.js';
 import { zoneFxLook, newZoneFxLook } from '../../render/zoneFxLook.js';
+import { zoneFleetExtrap, zoneFleetDrawPos, zoneViewCamera } from '../../game/zone/zoneViewFill.js';
 
 const _hudLook = newZoneFxLook();
 /**
@@ -96,7 +101,8 @@ const slot = () => ({ k: NaN, t: '', c: C_TEXT, b: false, on: false });
 
 /**
  * Nakładka strefy dla sektora `sector`. `draw(ctx, zm, o)` — o: { W, H (px CSS), dpr, gpuImage (obraz GPU pod
- * spodem — bez obrazu zastępczego), mouseX, mouseY, keys (etykiety klawiszy) }. `pickSystem(zm, px, py)` — indeks
+ * spodem — bez obrazu zastępczego), mouseX, mouseY, keys (etykiety klawiszy), view (widok obrazu WYPEŁNIONY W TEJ
+ * KLATCE — `fillZoneViewState`; kamera i położenia flot nakładki z niego; null — ten sam wzór ze stanu) }. `pickSystem(zm, px, py)` — indeks
  * układu pod kursorem albo −1; `hit` — prostokąty klikalne ostatniej klatki (WYZNACZ KURS).
  */
 export function createZoneOverlay(sector) {
@@ -140,6 +146,12 @@ export function createZoneOverlay(sector) {
     _p: { x: 0, y: 0 },
     _q: { x: 0, y: 0 },
     _jp: { x: 0, y: 0 },
+    /** Widok obrazu tej klatki (tylko w `draw`) i reszta kroku flot; położenia flot i kamera (bez alokacji). */
+    _vw: null,
+    _ext: 0,
+    _fp: { x: 0, y: 0 },
+    _tp: { x: 0, y: 0 },
+    _cam: { x: 0, y: 0, z: 0 },
     view: { x: 0, y: 0, z: 190, W: 1600, H: 900 },
 
     /** Mgławice z gęstości rozgrywki (ta sama funkcja co HUD) — wypiek raz, ~10 ms. */
@@ -235,9 +247,13 @@ export function createZoneOverlay(sector) {
       const W = o.W;
       const H = o.H;
       const dpr = o.dpr || 1;
-      const cam = zm.cam;
       const v = ov.view;
-      v.x = cam.x; v.y = cam.y; v.z = cam.view || cam.zoom; v.W = W; v.H = H;
+      // kamera i floty z widoku obrazu tej klatki (te same liczby co obraz GPU), bez niego — tym samym wzorem
+      const vw = o.view && o.view.fleetX ? o.view : null;
+      ov._vw = vw;
+      ov._ext = zoneFleetExtrap(st);
+      if (vw) { v.x = vw.camX; v.y = vw.camY; v.z = vw.zoom; } else { zoneViewCamera(zm, ov._cam); v.x = ov._cam.x; v.y = ov._cam.y; v.z = ov._cam.z; }
+      v.W = W; v.H = H;
       ctx.save();
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       if (!o.gpuImage) drawBackdrop(ctx, zm, W, H);
@@ -255,6 +271,7 @@ export function createZoneOverlay(sector) {
       }
       ctx.globalAlpha = 1;
       ov._la = 1;
+      ov._vw = null;
       ctx.restore();
     }
   };
@@ -262,6 +279,12 @@ export function createZoneOverlay(sector) {
   const inView = (x, y, m, W, H) => {
     ov.toScreen(x, y, ov._p);
     return ov._p.x > -m && ov._p.x < W + m && ov._p.y > -m && ov._p.y < H + m;
+  };
+  /** Położenie floty `i` w obrazie tej klatki (ly): z widoku obrazu albo tym samym wzorem ze stanu. */
+  const fleetAt = (st, i, out) => {
+    const vw = ov._vw;
+    if (vw && i < vw.fleetX.length) { out.x = vw.fleetX[i]; out.y = vw.fleetY[i]; return out; }
+    return zoneFleetDrawPos(st.fleets.fleets[i], ov._ext, out);
   };
   const starSize = (cls) => clamp(ov.view.z * ZONE_STAR_SIZE.k, ZONE_STAR_SIZE.min, ZONE_STAR_SIZE.max) * (STAR_CLASSES[cls]?.mapSize || 1);
   const factionColor = (id) => FACTIONS[id]?.color || '#94a3b8';
@@ -328,7 +351,8 @@ export function createZoneOverlay(sector) {
     for (let i = 0; i < fl.length; i++) {
       const f = fl[i];
       if (!zoneFleetVisible(st, f, st.ship, sense)) continue;
-      if (!inView(f.x, f.y, 20, W, H)) continue;
+      fleetAt(st, i, ov._fp);
+      if (!inView(ov._fp.x, ov._fp.y, 20, W, H)) continue;
       const sz = clamp(4 + z * 0.012, 4, 9);
       const c = Math.cos(f.heading);
       const sn = Math.sin(f.heading);
@@ -378,40 +402,36 @@ export function createZoneOverlay(sector) {
     const Q = ov._q;
     const z = ov.view.z;
     const exp = st.exploration;
-    // studnie i punkty skoku (z bliska)
-    const jpA = smooth01(45, 90, z);
-    if (jpA > 0) {
-      ctx.font = F_10;
-      ctx.textAlign = 'center';
+    // GRANICE UKŁADÓW (decyzja użytkownika 2026-11-25): okrąg `ZONE.jumpRadius` wokół każdej gwiazdy co najmniej SEEN —
+    // wlot do środka = wejście do układu (bez klawisza); okrąg przy statku (`jumpActive`) jaśniejszy i z podpisem
+    const r0 = ZONE.jumpRadius * z;
+    if (r0 >= 4) {
+      const wellA = 0.18 + 0.24 * smooth01(20, 90, z);
+      ctx.setLineDash(DASH_WELL);
       for (let i = 0; i < S.length; i++) {
         const s = S[i];
-        if (exp.level[i] === EXPLORE.HIDDEN || !inView(s.x, s.y, ZONE.jumpRadius * z + 20, W, H)) continue;
-        ov.toScreen(s.x, s.y, P);
-        ctx.strokeStyle = 'rgb(140, 200, 255)';
-        ctx.globalAlpha = (0.42 * jpA) * ov._la;
-        ctx.setLineDash(DASH_WELL);
+        if (exp.level[i] < EXPLORE.SEEN || !inView(s.x, s.y, r0 + 20, W, H)) continue;
+        const active = zm.mode === 'zone' && st.jumpActive && st.jump.index === i;
+        ctx.strokeStyle = active ? 'rgb(150, 240, 255)' : 'rgb(140, 200, 255)';
+        ctx.globalAlpha = (active ? 0.85 : wellA) * ov._la;
+        ctx.lineWidth = active ? 1.6 : 1;
         ctx.beginPath();
-        ctx.arc(P.x, P.y, ZONE.jumpRadius * z, 0, TAU);
+        ctx.arc(P.x, P.y, r0, 0, TAU);
         ctx.stroke();
-        ctx.setLineDash(DASH_NONE);
-        for (let c = 0; c < 4; c++) {
-          jumpPointPosition(s, c, ov._jp);
-          ov.toScreen(ov._jp.x, ov._jp.y, Q);
-          const active = zm.mode === 'zone' && st.jumpActive && st.jump.index === i && st.jump.corner === c;
-          const r = active ? 7 : 4.5;
-          ctx.fillStyle = active ? 'rgb(150, 240, 255)' : 'rgb(130, 200, 255)';
-          ctx.globalAlpha = (active ? 0.95 : 0.55 * jpA) * ov._la;
-          ctx.beginPath();
-          ctx.moveTo(Q.x, Q.y - r); ctx.lineTo(Q.x + r, Q.y); ctx.lineTo(Q.x, Q.y + r); ctx.lineTo(Q.x - r, Q.y);
-          ctx.closePath();
-          ctx.fill();
-          if (active || (jpA > 0.9 && z > 140)) {
-            ctx.fillStyle = 'rgb(150, 210, 255)';
-            ctx.globalAlpha = (active ? 1 : 0.55) * ov._la;
-            ctx.fillText(JUMP_CORNERS[c].key, Q.x, Q.y + (JUMP_CORNERS[c].dy > 0 ? 17 : -10));
-          }
+        if (active && z >= 60) {
+          // podpis granicy w punkcie okręgu najbliższym statku
+          const a = st.jump.angle;
+          ctx.setLineDash(DASH_NONE);
+          ctx.font = F_10;
+          ctx.textAlign = 'center';
+          ctx.fillStyle = 'rgb(150, 230, 255)';
+          ctx.globalAlpha = 0.9 * ov._la;
+          ctx.fillText('GRANICA UKŁADU', P.x + Math.cos(a) * (r0 + 14), P.y + Math.sin(a) * (r0 + 14));
+          ctx.setLineDash(DASH_WELL);
         }
       }
+      ctx.setLineDash(DASH_NONE);
+      ctx.lineWidth = 1;
       ctx.globalAlpha = ov._la;
     }
     // skan w toku: łuk wokół gwiazdy
@@ -498,7 +518,9 @@ export function createZoneOverlay(sector) {
     const sense = zm.mode === 'zone' ? st.ship.zone.sensorMul : 1;
     for (let i = 0; i < fl.length; i++) {
       const f = fl[i];
-      if (!zoneFleetVisible(st, f, st.ship, sense) || !inView(f.x, f.y, 60, W, H)) continue;
+      if (!zoneFleetVisible(st, f, st.ship, sense)) continue;
+      fleetAt(st, i, ov._fp);
+      if (!inView(ov._fp.x, ov._fp.y, 60, W, H)) continue;
       const hunting = f.mode === FLEET_MODE.HUNT;
       const r = clamp(6 + z * 0.02, 6, 18);
       ctx.globalAlpha = (hunting ? 0.8 : 0.16 + 0.18 * smooth01(20, 90, z)) * ov._la;
@@ -510,9 +532,11 @@ export function createZoneOverlay(sector) {
       ctx.lineWidth = 1;
       ctx.globalAlpha = ov._la;
       if (hunting) {
-        const tgt = f.target === -2 ? st.ship : fl[f.target];
-        if (tgt && (f.target !== -2 || zm.mode === 'zone')) {
-          ov.toScreen(tgt.x, tgt.y, Q);
+        const onShip = f.target === -2;
+        const tgt = onShip ? st.ship : f.target >= 0 ? fl[f.target] : null;
+        if (tgt && (!onShip || zm.mode === 'zone')) {
+          if (onShip) ov.toScreen(tgt.x, tgt.y, Q);
+          else { fleetAt(st, f.target, ov._tp); ov.toScreen(ov._tp.x, ov._tp.y, Q); }
           ctx.strokeStyle = 'rgba(255, 110, 90, 0.55)';
           ctx.setLineDash(DASH_CHASE);
           ctx.beginPath();
@@ -684,12 +708,12 @@ export function createZoneOverlay(sector) {
         H_CHASE.b = true;
       }
     }
-    // punkt skoku albo najbliższy układ
+    // granica układu (okrąg przy statku — wlot do środka wyzwala przylot) albo najbliższy układ
     if (st.jumpActive) {
-      k = -(1 + st.jump.index * 4 + st.jump.corner) - st.exploration.level[st.jump.index] * 1e6;
+      k = -(1 + st.jump.index) - st.exploration.level[st.jump.index] * 1e6;
       if (H_NEAR.k !== k) {
         H_NEAR.k = k;
-        H_NEAR.t = `PUNKT SKOKU ${JUMP_CORNERS[st.jump.corner].key} — ${zoneSystemName(st, st.jump.index)} · ${o.keys?.jump || 'Enter'}: skok`;
+        H_NEAR.t = `GRANICA UKŁADU — ${zoneSystemName(st, st.jump.index)} · lot do środka: wejście`;
         H_NEAR.c = '#9ff5ff';
         H_NEAR.b = true;
       }

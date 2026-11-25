@@ -12,6 +12,8 @@
 // przejścia → kanwa znika po schowaniu ekranu ładowania; limit awaryjny.
 import { drawZoneLoading, ZoneLoadingLook, zoneFxFlashCss } from '../../3d/zoneFx/zoneLoadingLook.js';
 
+export { zoneFxHoldCss } from '../../3d/zoneFx/zoneLoadingLook.js';
+
 const EXIT_S = 0.4;
 const HIDDEN_GRACE_S = 1.5;
 const LIMIT_S = 180;
@@ -38,7 +40,7 @@ export function startZoneLoadingScreen(rec, o = {}) {
   const dirY = heading !== null ? Math.sin(heading) : Number(P.dirY) || -1;
   const canvas = document.createElement('canvas');
   canvas.id = 'zone-loading';
-  canvas.style.cssText = `position:fixed;inset:0;width:100%;height:100%;z-index:2147483000;pointer-events:none;background:${zoneFxFlashCss(tint, ZoneLoadingLook[rec.kind].flashTint)}`;
+  canvas.style.cssText = `position:fixed;inset:0;width:100%;height:100%;z-index:2147483000;pointer-events:none;background:${zoneFxFlashCss(tint, ZoneLoadingLook[rec.kind].flashTint, ZoneLoadingLook[rec.kind].soft)}`;
   (document.body || document.documentElement).appendChild(canvas);
   const ctx = canvas.getContext('2d');
   const fill = () => document.getElementById('loading-fill');

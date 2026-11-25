@@ -5,14 +5,21 @@
 // DOM i three): trzyma stan strefy (`zoneState.js`), automat przejść (`zoneTransitions.js`), kamerę strefy i mapy
 // gwiezdnej, a świat strony rusza przez HAKI podane przez klej (`index.html`, blok „STREFA MIĘDZYGWIEZDNA”):
 //
-//   hooks.departBlockers()      → { … } pola `departBlockReason` (zwykły lot, blokada masy, kampania…)
-//   hooks.craftAboard()         → true, gdy fregata zwiadu i eskadry są na pokładzie (charge czeka na powrót)
+//   GRANICA UKŁADU (decyzja użytkownika 2026-11-25, docs/PLAN-mapa-gwiezdna.md § „Granica układu zamiast punktów
+//   skoku”): przejścia układ ↔ strefa BEZ KLAWISZA. W układzie klej woła co krok fizyki `boundaryStep(sonda)` —
+//   przekroczenie okręgu na zewnątrz rusza wylot, granica zamknięta → 'wall' (klej przycina Atlas na okrąg); w strefie
+//   wlot do okręgu znanego układu (`state.crossing`, `zoneState.js`) rusza przylot. Kąt θ wokół gwiazdy zostaje ten sam.
+//   `zoomFxLog` — człon przejściowy zoomu kamery strefy (log; pisze słuchacz faz efektów, zeruje koniec / przerwanie).
+//
+//   hooks.departBlockers()      → { … } pola `departBlockReason` (warunki twarde: blokada masy, kampania, ekran…)
+//   hooks.craftAboard()         → true, gdy fregata zwiadu i eskadry są na pokładzie (granica zamknięta do powrotu)
 //   hooks.recallCraft()         — rozkaz powrotu na pokład (fregata, eskadry)
+//   hooks.atlasAngle()          → kąt Atlasa wokół gwiazdy strony (podgląd mapy: statek strefy pod tym kątem)
 //   hooks.onDepartCharge(tr)    — HUD układu gaśnie, TRAVEL TO gaśnie (POWRÓT skrzydła — w `hold`, `freezeWorld`)
 //   hooks.freezeWorld(tr)       — `hold` wylotu i skoku z pola: POWRÓT skrzydła (pod zakryciem — przerwane przejście
 //                                 go nie wysyła), dźwięki świata, HUD, CIC, lina holownicza; Atlas stoi
-//   hooks.unfreezeWorld(c, tr)  — `hold` przylotu do układu strony: Atlas w rogu `c`, kamera, zegary bez skoku
-//   hooks.reloadInto(id, c, tr) — `hold` przylotu do INNEGO układu: zapis, rekord przejścia, przeładowanie
+//   hooks.unfreezeWorld(θ, tr)  — `hold` przylotu do układu strony: Atlas za granicą pod kątem θ (kurs `tr.params.heading`)
+//   hooks.reloadInto(id, θ, tr) — `hold` przylotu do INNEGO układu: zapis, rekord przejścia, przeładowanie
 //   hooks.setZoneView(on)       — obraz strefy (ZoneView / nakładka) zamiast świata
 //   hooks.showGameUi(on)        — HUD gry (DOM)
 //   hooks.message(text, s, tone)
@@ -38,13 +45,13 @@
 
 import { SECTOR_FLIGHT } from '../sector/sectorFlight.js';
 import { EXPLORE } from '../sector/sectorExploration.js';
-import { JUMP_CORNERS } from '../sector/sectorZone.js';
+import { cornerAngle, headingAcross } from '../sector/sectorZone.js';
 import { createZoneTransitions, ZoneTransitionFx } from './zoneTransitions.js';
 import {
   stepZone, departIntoZone, arriveInSystem, zoneSystemName, zoneLog, zoneActiveScan, zoneAttackCandidate,
   setZoneAutopilotSystem, setZoneAutopilotPoint, zoneRouteIndex, setZoneRoute, placeShipAtSystem
 } from './zoneState.js';
-import { departBlockReason, arriveBlockReason } from './zoneRules.js';
+import { departBlockReason, arriveBlockReason, BOUNDARY_CRAFT_MESSAGE, BOUNDARY_WARN_MESSAGE } from './zoneRules.js';
 import { applyPlayerBattle, FLEET_MODE } from '../sector/sectorFleets.js';
 import { ZONE_BATTLE } from './zoneBattle.js';
 
@@ -66,6 +73,8 @@ export const ZONE_CAMERA = Object.freeze({
 
 /** Najdłużej tyle [s] `hold` czeka na obraz strefy (`hooks.viewReady`) — potem zwolnienie z ostrzeżeniem. */
 export const ZONE_VIEW_WAIT_S = 20;
+/** Ten sam komunikat granicy zamkniętej najwyżej co tyle [s] (Atlas dociśnięty do ściany). */
+export const ZONE_BOUNDARY_MSG_S = 2.5;
 
 const ease = (u) => { const t = u < 0 ? 0 : u > 1 ? 1 : u; return t * t * (3 - 2 * t); };
 const logLerp = (a, b, u) => Math.exp(Math.log(a) + (Math.log(b) - Math.log(a)) * u);
@@ -91,10 +100,17 @@ export function createZoneMode(opts) {
     cam: { x: 0, y: 0, vx: 0, vy: 0, zoom: ZONE_CAMERA.flight, zoomTarget: ZONE_CAMERA.flight, zoomMul: 1, free: false, init: false, panX: 0, panY: 0 },
     /** Mapa gwiezdna: otwarta (podgląd z układu albo mapa w strefie), wybrany układ. */
     map: { open: false, selected: -1, from: 'system' },
-    /** Wylot czekający na powrót fregaty / eskadr na pokład. */
+    /** Wylot czekający na powrót fregaty / eskadr na pokład (żądanie narzędzi `requestDepart`). */
     pendingDepart: null,
-    /** Róg ostatniego wejścia do układu strony (zapis `system`). */
-    entryCorner: null,
+    /** Kąt θ ostatniego wejścia do układu strony przez granicę [rad] (zapis `system`) albo null. */
+    entryAngle: null,
+    /** Człon przejściowy zoomu kamery strefy (log; 0 — brak): pisze słuchacz faz efektów, zeruje koniec przejścia. */
+    zoomFxLog: 0,
+    /** Granica: odwołanie jednostek w pasie ostrzegawczym już wysłane; zegar i tekst ostatniego komunikatu ściany. */
+    _beltRecall: false,
+    _clock: 0,
+    _msgAt: -1e9,
+    _msgText: '',
     /** Przejście wznowione po przeładowaniu: klatki gry narysowane pod zakryciem. */
     _resumeFrames: -1,
     /** `hold` czekający na obraz strefy: { tr, t } albo null. */
@@ -140,7 +156,7 @@ export function createZoneMode(opts) {
       }
       if (zm.mode === 'zone') return { kind: 'zone' };
       if (zm.mode === 'battle' && zm.battle) return zm.battleLocation();
-      return { kind: 'system', id: zm.saveSystemId(), corner: Number.isInteger(zm.entryCorner) ? zm.entryCorner : null };
+      return { kind: 'system', id: zm.saveSystemId(), angle: Number.isFinite(zm.entryAngle) ? zm.entryAngle : null };
     },
 
     /** Tryb strefy od startu strony (wczytany zapis w strefie, strona pustki bez zapisu). */
@@ -185,9 +201,9 @@ export function createZoneMode(opts) {
       return zm.battle;
     },
 
-    /** Strona pustki bez zapisu strefy: Atlas za punktem NE Układu Słonecznego (jak po wylocie z gry). */
+    /** Strona pustki bez zapisu strefy: Atlas za granicą Układu Słonecznego pod kątem rogu NE (jak po wylocie z gry). */
     startFreshVoid() {
-      departIntoZone(zm.state, 'sol', 1, -1);
+      departIntoZone(zm.state, 'sol', cornerAngle(0), cornerAngle(0));
       zm.state.ship.vx = 0; zm.state.ship.vy = 0; zm.state.ship.speed = 0; zm.state.ship.drive = 0;
       zm.enterZoneDirect();
     },
@@ -195,29 +211,64 @@ export function createZoneMode(opts) {
     // ── wylot (P1) ──────────────────────────────────────────────────────────────────────────────────────────
 
     /**
-     * Wylot z układu strony rogiem `corner` (punkt skoku świata). `world` — { x, y } Atlasa względem gwiazdy
-     * (ćwiartka = róg). Zwraca powód odmowy albo null (start albo czekanie na powrót fregaty / eskadr).
+     * GRANICA UKŁADU w świecie strony — klej co krok fizyki w trybie układu. `b` — sonda Atlasa (`boundaryProbe`:
+     * dist, vr, theta) + { R (promień granicy), belt (pas ostrzegawczy), heading (kurs Atlasa) }. Zwraca 'depart'
+     * (przekroczenie na zewnątrz — wylot ruszył), 'wall' (granica zamknięta albo Atlas za okręgiem bez wylotu — klej
+     * przycina położenie i ruch na zewnątrz, `clampToBoundary`) albo null. W trakcie wylotu (`charge` / `out`) — null:
+     * Atlas leci dalej, okręgu po starcie się nie sprawdza (warunki twarde — `frame`).
      */
-    requestDepart(corner, world) {
+    boundaryStep(b) {
+      if (zm.mode !== 'system' || zm.voidPage || zm.pageIndex < 0 || !b) return null;
+      const tr = zm.transitions.current;
+      if (tr && tr.kind === 'depart') return null;
+      const R = Number(b.R) || 0;
+      const belt = Math.max(0, Number(b.belt) || 0);
+      const outward = b.vr > 0;
+      // daleko od granicy — nic (hak jednostek dopiero w pasie ostrzegawczym: krok fizyki bez przeglądu list)
+      if (b.dist <= R - belt) { zm._beltRecall = false; return null; }
+      if (b.dist <= R && !outward) return null;
+      // za okręgiem w ruchu do środka (przerwany wylot) — z powrotem na okrąg
+      if (b.dist > R && !outward) return 'wall';
+      const aboard = call('craftAboard') !== false;
+      // pas ostrzegawczy: jednostki poza okrętem, Atlas leci ku granicy — odwołanie raz na wejście w pas
+      if (!aboard && !zm._beltRecall) { zm._beltRecall = true; call('recallCraft'); boundaryMessage(BOUNDARY_WARN_MESSAGE, 'warn'); }
+      if (b.dist <= R) return null;
+      let why = null;
+      if (zm.transitions.active || zm.map.open || zm.pendingDepart) why = '';
+      else why = departRecheck();
+      if (why === null && !aboard) why = BOUNDARY_CRAFT_MESSAGE;
+      if (why !== null) { if (why) boundaryMessage(why, 'warn'); return 'wall'; }
+      zm.pendingDepart = { theta: b.theta, heading: Number.isFinite(b.heading) ? b.heading : b.theta };
+      startDepart();
+      const cur = zm.transitions.current;
+      return cur && cur.kind === 'depart' ? 'depart' : 'wall';
+    },
+
+    /**
+     * Wylot z układu strony przez granicę pod kątem θ z kursem `heading` (narzędzia, ZoneDev — bez okręgu: warunki
+     * twarde i powrót jednostek). Zwraca powód odmowy albo null (start albo czekanie na powrót fregaty / eskadr).
+     */
+    requestDepart(theta, heading = theta) {
       const f = call('departBlockers') || {};
       const reason = departBlockReason({ ...f, transition: zm.transitions.active || !!zm.pendingDepart });
       if (reason) { call('message', reason, 2.2, 'warn'); return reason; }
       if (zm.mode !== 'system' || zm.voidPage || zm.pageIndex < 0) {
-        const r = 'SKOK W STREFĘ: NIEDOSTĘPNY';
+        const r = 'GRANICA UKŁADU: WYLOT NIEDOSTĘPNY';
         call('message', r, 2, 'warn');
         return r;
       }
-      zm.pendingDepart = { corner, wx: world.x, wy: world.y };
+      const th = Number.isFinite(theta) ? theta : cornerAngle(0);
+      zm.pendingDepart = { theta: th, heading: Number.isFinite(heading) ? heading : th };
       if (!call('craftAboard')) {
         call('recallCraft');
-        call('message', 'SKOK W STREFĘ: CZEKAM NA POWRÓT FREGATY ZWIADU I ESKADR NA POKŁAD', 3, 'warn');
+        call('message', BOUNDARY_CRAFT_MESSAGE, 3, 'warn');
         return null;
       }
       startDepart();
       return null;
     },
 
-    /** Przerwanie oczekiwania na wylot (np. gracz odleciał z punktu skoku). */
+    /** Przerwanie oczekiwania na wylot (żądanie narzędzi czekające na powrót jednostek). */
     cancelPendingDepart(msg = null) {
       if (!zm.pendingDepart) return;
       zm.pendingDepart = null;
@@ -226,27 +277,18 @@ export function createZoneMode(opts) {
 
     // ── przylot (P2) ────────────────────────────────────────────────────────────────────────────────────────
 
-    /** Skok ze strefy do układu w punkcie skoku. Zwraca powód odmowy albo null. */
+    /**
+     * Wejście ze strefy do najbliższego układu pod bieżącym kątem statku (narzędzia, ZoneDev — bez wlotu do okręgu;
+     * w grze przylot rusza sam, `state.crossing`). Zwraca powód odmowy albo null.
+     */
     requestArrive() {
       const st = zm.state;
-      const reason = arriveBlockReason({
-        transition: zm.transitions.active, atJumpPoint: zm.mode === 'zone' && st.jumpActive,
-        level: st.jumpActive ? st.exploration.level[st.jump.index] : 0
-      });
+      if (zm.mode !== 'zone') { const r = 'WEJŚCIE DO UKŁADU: TYLKO W STREFIE'; call('message', r, 2, 'warn'); return r; }
+      const index = st.near.index;
+      const reason = arriveBlockReason({ transition: zm.transitions.active, level: index >= 0 ? st.exploration.level[index] : 0 });
       if (reason) { call('message', reason, 2, 'warn'); return reason; }
-      const index = st.jump.index;
-      const corner = st.jump.corner;
       const sys = sector.systems[index];
-      const reload = zm.voidPage || index !== zm.pageIndex;
-      const c = JUMP_CORNERS[corner];
-      const inv = Math.SQRT1_2;
-      zm.transitions.start('arrive', {
-        seed: (st.clock * 1000) >>> 0,
-        params: {
-          systemId: sys.id, corner, reload, dirX: -c.dx * inv, dirY: -c.dy * inv,
-          targetName: zoneSystemName(st, index), spectral: sys.spectral || '', tint: '', starX: sys.x, starY: sys.y
-        }
-      });
+      startArrive(index, Math.atan2(st.ship.y - sys.y, st.ship.x - sys.x), st.ship.heading);
       return null;
     },
 
@@ -371,7 +413,7 @@ export function createZoneMode(opts) {
       call('routeChanged', null);
     },
 
-    /** Autopilot (T): do punktu skoku celu trasy, a bez trasy — wybranego układu. */
+    /** Autopilot (T): do okręgu (granicy) układu celu trasy, a bez trasy — wybranego układu; wlot rusza przylot. */
     autopilotToRoute() {
       if (zm.mode !== 'zone') return null;
       const i = zoneRouteIndex(zm.state) >= 0 ? zoneRouteIndex(zm.state) : zm.map.selected;
@@ -379,7 +421,7 @@ export function createZoneMode(opts) {
       return setZoneAutopilotSystem(zm.state, i);
     },
 
-    /** PPM w strefie: układ → autopilot do jego najbliższego punktu skoku, pustka → do punktu. */
+    /** PPM w strefie: układ → autopilot przez jego granicę (okrąg), pustka → do punktu. */
     autopilotAt(index, x, y) {
       if (zm.mode !== 'zone') return null;
       if (index >= 0) { zm.map.selected = index; return setZoneAutopilotSystem(zm.state, index); }
@@ -395,6 +437,7 @@ export function createZoneMode(opts) {
     frame(realDt, gameDt, input) {
       const st = zm.state;
       if (!st) return;
+      if (realDt > 0) zm._clock += realDt;
       zm.transitions.step(realDt);
       // `hold` przejścia, które włączyło scenę strefy: zwolnienie po gotowości obrazu (ZoneView.ready)
       if (zm._viewWait) stepViewWait(realDt);
@@ -434,6 +477,14 @@ export function createZoneMode(opts) {
       // przechwycenia z kolejki — po trwającym przejściu (przegląd etapu 2, uwaga 7: dawniej zdarzenie ginęło, gdy
       // trwało inne przejście albo gdy w jednym kroku przyszły dwa; banda ma już wtedy przerwę w pościgu)
       if (st.encounters.length && !zm.transitions.active) takeEncounters();
+      // granica układu w strefie: wlot do okręgu znanego układu w ruchu do środka → przylot bez klawisza
+      if (inZone && st.crossing && !zm.transitions.active) {
+        const c = st.crossing;
+        st.crossing = null;
+        const why = arriveBlockReason({ transition: false, level: st.exploration.level[c.index] });
+        if (!why) startArrive(c.index, c.angle, c.heading);
+      }
+      if (!zm.transitions.current) zm.zoomFxLog = 0;
       stepCamera(realDt, input);
       if (zm._resumeFrames >= 0 && zm.transitions.phase === 'hold') {
         zm._resumeFrames++;
@@ -472,6 +523,36 @@ export function createZoneMode(opts) {
   function fitZoom() {
     const B = sector.bounds;
     return Math.min(zm.viewW / (B.x1 - B.x0 + 10), zm.viewH / (B.y1 - B.y0 + 8));
+  }
+
+  /** Komunikat granicy zamkniętej: ten sam tekst najwyżej co `ZONE_BOUNDARY_MSG_S` (Atlas dociśnięty do ściany). */
+  function boundaryMessage(text, tone = 'warn') {
+    if (text === zm._msgText && zm._clock - zm._msgAt < ZONE_BOUNDARY_MSG_S) return;
+    zm._msgText = text;
+    zm._msgAt = zm._clock;
+    call('message', text, 2.4, tone);
+  }
+
+  /**
+   * Przylot do układu `index` pod kątem θ (wlot do okręgu w strefie): kurs statku strefy odbity do środka, gdy prowadził
+   * na zewnątrz (`headingAcross`) — Atlas w świecie układu dostaje ten kurs i pęd bojowy wzdłuż niego.
+   */
+  function startArrive(index, theta, heading) {
+    const st = zm.state;
+    const sys = sector.systems[index];
+    if (!sys) return false;
+    const h = headingAcross(Number.isFinite(heading) ? heading : theta + Math.PI, theta, -1);
+    zm.map.open = false;
+    zm.cam.free = false;
+    st.autopilot = null;
+    return zm.transitions.start('arrive', {
+      seed: (st.clock * 1000) >>> 0,
+      params: {
+        systemId: sys.id, angle: theta, heading: h, corner: null, reload: zm.voidPage || index !== zm.pageIndex,
+        dirX: Math.cos(h), dirY: Math.sin(h), targetName: zoneSystemName(st, index), spectral: sys.spectral || '', tint: '',
+        starX: sys.x, starY: sys.y
+      }
+    });
   }
 
   /** Obraz strefy gotowy (hak `viewReady`; brak haka albo wartość inna niż false — gotowy). */
@@ -542,27 +623,24 @@ export function createZoneMode(opts) {
   }
 
   /**
-   * Powód odmowy wylotu teraz (warunki z haka `departBlockers`) albo null. `running` — wylot już w `charge` / `out`
-   * (decyzja sesji prowadzącej 2026-11-25): okrąg punktu skoku wymagany tylko przy STARCIE (żądanie i czekanie na
-   * pokład) — w trakcie sterowanie jest zablokowane, a Atlas przesuwa tylko choreografia skoku (rozbieg ku rogowi);
-   * reszta warunków (blokada masy, zwykły lot, kampania, podzielony ekran) — jak przy starcie.
+   * Powód odmowy wylotu teraz (warunki twarde z haka `departBlockers`) albo null — przy starcie i w `charge` / `out`
+   * (`running`, decyzja sesji prowadzącej 2026-11-25): okręgu granicy po starcie się nie sprawdza (Atlas leci dalej).
    */
   function departRecheck(running = false) {
     const f = call('departBlockers') || {};
-    return departBlockReason(running ? { ...f, atJumpPoint: true, transition: false } : { ...f, transition: false });
+    return departBlockReason({ ...f, transition: false, running: !!running });
   }
 
   function startDepart() {
     const p = zm.pendingDepart;
     if (!p) return;
-    // warunki mogły się zmienić od Enter (warp, blokada masy, śmierć) — wylot z kolejki sprawdza je od nowa
+    // warunki mogły się zmienić od żądania (blokada masy, śmierć) — wylot z kolejki sprawdza je od nowa
     const reason = departRecheck();
     if (reason) { zm.pendingDepart = null; call('message', reason, 2.2, 'warn'); return; }
-    const c = JUMP_CORNERS[p.corner];
-    const inv = Math.SQRT1_2;
+    const h = headingAcross(p.heading, p.theta, 1);
     zm.transitions.start('depart', {
-      seed: (Date.now() >>> 0) ^ (p.corner * 2654435761),
-      params: { corner: p.corner, cornerKey: c.key, dirX: c.dx * inv, dirY: c.dy * inv, wx: p.wx, wy: p.wy, systemId: zm.pageSystemId, tint: '' }
+      seed: (Date.now() >>> 0) ^ (Math.round(p.theta * 1e6) * 2654435761),
+      params: { angle: p.theta, heading: p.heading, corner: null, dirX: Math.cos(h), dirY: Math.sin(h), systemId: zm.pageSystemId, tint: '' }
     });
   }
 
@@ -590,43 +668,45 @@ export function createZoneMode(opts) {
   function holdWork(kind, tr) {
     const st = zm.state;
     if (kind === 'depart') {
-      const p = zm.pendingDepart || { corner: tr.params.corner, wx: tr.params.wx, wy: tr.params.wy };
+      const p = zm.pendingDepart || { theta: tr.params.angle, heading: tr.params.heading };
       zm.pendingDepart = null;
       call('freezeWorld', tr);
-      departIntoZone(st, zm.pageSystemId, p.wx, p.wy);
+      departIntoZone(st, zm.pageSystemId, p.theta, p.heading);
       zm.mode = 'zone';
       zm.map.open = false;
       zm.cam.free = false;
       zm.cam.init = false;
       call('setZoneView', true);
-      zoneLog(st, `Wylot z układu ${zoneSystemName(st, zm.pageIndex)} — punkt ${JUMP_CORNERS[p.corner].key}`);
+      zoneLog(st, `Wylot z układu ${zoneSystemName(st, zm.pageIndex)} — granica układu`);
       releaseWhenViewReady(tr);
     } else if (kind === 'arrive' && !tr.resumed) {
       const index = sector.indexOf.get(tr.params.systemId);
       const r = arriveInSystem(st, index);
       tr.params.first = !!r?.first;
       if (tr.params.reload) {
-        // Przeładowanie strony w układ celu (P2b): zapis z położeniem `system` i rogiem, rekord przejścia.
-        call('reloadInto', tr.params.systemId, tr.params.corner, tr);
+        // Przeładowanie strony w układ celu (P2b): zapis z położeniem `system` i kątem wejścia, rekord przejścia.
+        call('reloadInto', tr.params.systemId, tr.params.angle, tr);
         return;
       }
-      zm.entryCorner = tr.params.corner;
-      placeShipAtSystem(st, index, tr.params.corner);
-      call('unfreezeWorld', tr.params.corner, tr);
+      zm.entryAngle = tr.params.angle;
+      placeShipAtSystem(st, index, tr.params.angle);
+      call('unfreezeWorld', tr.params.angle, tr);
       zm.mode = 'system';
       zm.map.open = false;
       call('setZoneView', false);
       zm.transitions.release();
     } else if (kind === 'arrive') {
       // strona po przeładowaniu: przylot już rozliczony w zapisie; `in` po pierwszych klatkach (resumeTransition)
-      zm.entryCorner = tr.params.corner ?? null;
+      zm.entryAngle = Number.isFinite(tr.params.angle) ? tr.params.angle : null;
     } else if (kind === 'mapOpen') {
       zm.map.open = true;
       zm.map.from = 'system';
       zm.cam.free = true;
       zm.cam.panX = 0;
       zm.cam.panY = 0;
-      if (zm.pageIndex >= 0) placeShipAtSystem(st, zm.pageIndex, Number.isInteger(zm.entryCorner) ? zm.entryCorner : 0);
+      // statek strefy pod kątem Atlasa wokół gwiazdy (kierunek, w którym wyleci), bez Atlasa — kąt wejścia
+      const aa = call('atlasAngle');
+      if (zm.pageIndex >= 0) placeShipAtSystem(st, zm.pageIndex, Number.isFinite(aa) ? aa : zm.entryAngle);
       const s = sector.systems[zm.pageIndex];
       if (s) { zm.cam.x = s.x; zm.cam.y = s.y; }
       zm.cam.init = true;
@@ -726,6 +806,8 @@ export function createZoneMode(opts) {
 
   // Słuchacz faz: tu gra robi pracę przejść (`hold`), zgłasza HUD i obraz.
   zm.transitions.onPhase((kind, phase, tr) => {
+    // człon przejściowy zoomu kamery strefy (pisze słuchacz efektów) — zero na końcu i przy przerwaniu
+    if (phase === 'done' || phase === 'abort') zm.zoomFxLog = 0;
     if (phase === 'hold') {
       const prev = { mode: zm.mode, map: zm.map.open, free: zm.cam.free, battle: zm.battle };
       try { holdWork(kind, tr); } catch (err) { holdFailed(kind, err, prev); }
@@ -802,12 +884,15 @@ export function createZoneMode(opts) {
     }
     // przejścia: zoom wymuszony (wylot `in`: 2000 → 190, przylot `out`: 190 → 2000 na gwieździe celu)
     cam.view = cam.zoom * (cam.free ? 1 : cam.zoomMul);
+    // zoom przejść wylotu i przylotu: z wpisem efektu (`fxCurve`) prowadzi go człon `zoomFxLog` (sesja efektów), bez
+    // wpisu (`?przejscia=fade`) — dawne przejście zoomu
+    const legacyZoom = !(tr && tr.fxCurve);
     if (tr && tr.kind === 'depart' && (tr.phase === 'in' || tr.phase === 'hold') && zm.mode === 'zone') {
-      cam.view = logLerp(C.close, C.flight * cam.zoomMul, tr.phase === 'hold' ? 0 : ease(tr.u));
+      if (legacyZoom) cam.view = logLerp(C.close, C.flight * cam.zoomMul, tr.phase === 'hold' ? 0 : ease(tr.u));
       if (!cam.init || tr.phase === 'hold') { cam.x = ship.x; cam.y = ship.y; cam.init = true; }
     } else if (tr && tr.kind === 'arrive' && (tr.phase === 'out' || tr.phase === 'charge') && zm.mode === 'zone') {
       const u = tr.phase === 'out' ? ease(tr.u) : 0;
-      cam.view = logLerp(cam.zoom * cam.zoomMul, C.close, u);
+      if (legacyZoom) cam.view = logLerp(cam.zoom * cam.zoomMul, C.close, u);
       const sx = tr.params.starX ?? cam.x;
       const sy = tr.params.starY ?? cam.y;
       cam.x += (sx - cam.x) * Math.min(1, u * 1.2);
@@ -819,6 +904,9 @@ export function createZoneMode(opts) {
       if (s) { cam.x += (s.x - cam.x) * ease(tr.u) * 0.2; cam.y += (s.y - cam.y) * ease(tr.u) * 0.2; }
       cam.view = logLerp(cam.zoom, C.near, ease(tr.u));
     }
+    // człon przejściowy efektów (zoom rysowany i `view.zoom` = zoom gracza × exp(zoomFxLog)) — bez wygładzania tutaj
+    const fx = Number(zm.zoomFxLog);
+    if (fx && Number.isFinite(fx)) cam.view *= Math.exp(fx);
   }
 
   return zm;
