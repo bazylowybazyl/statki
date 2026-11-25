@@ -343,7 +343,17 @@ for (const [mi, mode] of modes.entries()) {
     await ev('(() => { window.CICDisplay.close(); return true; })()');
     // P3: podgląd mapy gwiezdnej, wybór celu, WYZNACZ KURS
     await ev('window.ZoneDev.map()');
-    await step(60);
+    // przejście mapOpen = PIERWSZE włączenie strefy na stronie: `hold` czeka na obraz strefy (zapasowy wypiek przy
+    // braku plików tła / złym stemplu — sekundy); zakrycie schodzi (`in`) dopiero przy gotowym obrazie
+    await runUntil('(() => { const t = window.ZoneDev.stats().transition; return !!t && (t.phase === "in" || t.phase === "settle"); })()', TR_FRAMES, 2);
+    const sMapIn = await stats();
+    check('podgląd mapy (pierwsze włączenie strefy): zakrycie schodzi przy gotowym obrazie (hold czeka na ZoneView.ready)',
+      !!sMapIn.transition && (sMapIn.zoneReady || !sMapIn.zoneGpu),
+      { transition: sMapIn.transition, zoneGpu: sMapIn.zoneGpu, zoneReady: sMapIn.zoneReady, image: sMapIn.zoneImage && { mode: sMapIn.zoneImage.mode, texturesReady: sMapIn.zoneImage.texturesReady, warmDone: sMapIn.zoneImage.warmDone, bakes: sMapIn.zoneImage.bakes, proxy: sMapIn.zoneImage.proxy } });
+    await step(2);
+    await shot('02b-mapa-pierwsze-klatki');
+    await runUntil('window.ZoneDev.stats().map === true && !window.ZoneDev.stats().transition', TR_FRAMES, 10);
+    await step(10);
     const sMap = await stats();
     check('P3: mapa gwiezdna z układu (świat liczy się dalej)', sMap.map === true && sMap.mode === 'system', sMap);
     if (r.trybRenderu === 'off') {
@@ -359,7 +369,8 @@ for (const [mi, mode] of modes.entries()) {
     await step(20);
     await shot('03-mapa-gwiezdna-kurs');
     await ev('window.ZoneDev.map()');
-    await step(60);
+    await runUntil('window.ZoneDev.stats().map === false && !window.ZoneDev.stats().transition', TR_FRAMES, 10);
+    await step(10);
     const sRoute = await stats();
     check('P3: mapa zamknięta, kurs wyznaczony', sRoute.map === false && sRoute.route === TARGET, sRoute);
     await step(10);
