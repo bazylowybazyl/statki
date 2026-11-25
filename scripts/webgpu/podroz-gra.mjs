@@ -683,6 +683,8 @@ for (const [mi, mode] of modes.entries()) {
       if (!await waitFor(cdp, `window.VOID_PAGE === true && ${READY}`, 240000, 400)) throw new Error('przechwycenie: strona pustki nie wstała');
       await waitRunning('przechwycenie P4 z przeładowaniem');
       await step(60);
+      // efekty przejść (etap 3): `in` 2,5 s + `settle` 5 s przechwycenia — czekamy na koniec przejścia
+      await runUntil('!window.ZoneDev.stats().transition', 900, 10);
       const s13 = await stats();
       const b13 = await battle();
       const url13 = await ev('location.search');
