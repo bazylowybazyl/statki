@@ -53,6 +53,7 @@ const SUFITY = {
   'import:src/game/shipBridgeRuntime.js': 1,
   'import:src/game/shipLightRuntime.js': 5,
   'import:src/game/hullPower.js': 1, // 2026-11-11 zasilanie z siatki belek: powerArcsFx3D.js — brzeg rany w części bez prądu z komory reaktora nie iskrzy (maska węzłów liczona tą samą czystą funkcją na lustrze ciała), klasa A
+  'import:src/game/sector/index.js': 4, // 2026-11-24 strefa międzygwiezdna w Core3D (etap 1B mapy gwiezdnej): src/3d/sector/ (zoneImage, zoneFleets, zoneBakes, zoneView) — sektor z ziarna w workerze (generateSector, createFleets — te same funkcje co gra), stałe obrazu (klasy gwiazd, położenie burzy, skład floty, poziomy eksploracji, ZONE) — czyste dane i matematyka sektora, klasa A
   'import:src/game/shipPower.js': 5, // 2026-11-11 łuki przy ranach (powerArcsFx3D.js): +1 — iskrzy tylko okręt w PRACY (shipPowerOn na lustrze `shipPower { state, t }`); 2026-11-11 lampki gotowości wież: +1 — src/vfx/turret2D.js (rekordy wież liczy GRA, RW-26) pyta shipPowerOn o kod lampki (wyłączony okręt — bez lampki, akcenty wież przygaszone), klasa A; 2026-11-11 stan zasilania okrętu: bridge3D.js (okna mostka i lampy awaryjne), engineVfxSystem.js (płomyk dyżurny i żar dysz wyłączonego okrętu), hexShips3D.js liczy kanały świateł kadłuba (fala od reaktora, lampy pokładowe, nawigacyjne, migotanie) z SAMEGO stanu i czasu fazy z lustra — czysta funkcja shipPowerLook, ta sama co w grze, klasa A
   'import:src/game/simClock.js': 15, // 2026-10-19: +1 — src/3d/pirateBaseVents3D.js (nośnik cząstek wyrw: czas pozy SimClock.sim jak Fx3D i wybuchy), klasa A
   'import:src/game/skyRegion.js': 1,
@@ -95,6 +96,8 @@ const SUFITY = {
   'gpu:src/3d/shield3D.js': 2,
   'gpu:src/3d/tsl/zapisF16.js': 2,
   'gpu:src/3d/swarm/swarmSim.js': 1, // 2026-10-22 E12: odczyt stanu dronów dla wieży roju (SwarmReadback — pierścień MAP_READ, asynchronicznie, bez czekania w klatce; worker renderu)
+  'gpu:src/3d/sector/zoneBakes.js': 1, // 2026-11-24 strefa międzygwiezdna (etap 1B): eksport pikseli wypieku do plików public/assets/strefa (ZoneBakes.exportPixels — narzędzie scripts/webgpu/strefa-wypiek.mjs i porównanie w strefa-obraz-gra.mjs); gra go nie woła
+  'gpu:src/3d/skybake/skyBaker.js': 1, // 2026-11-24 strefa międzygwiezdna (etap 1B): wypiekacz nieba w grze (tło i mgławice strefy, src/3d/sector/zoneBakes.js) — odczyt to eksport PNG narzędzia nieba (exportPixels), gra go nie woła
   'gpu:src/3d/planetGen/planetGenBaker.js': 3, // 2026-11-24 układy proceduralne w grze (planetGenGame.js): wypiek planet układu RAZ przy starcie — odczyt prób (kwantyle) i wejścia spływu wody (jeden na układ, asynchronicznie, na ekranie ładowania); trzeci (pole regionu) — tylko planeta z bliska, gra go nie woła
   // Math.random w renderze (RW-20)
   'random:src/3d/planet3d.assets.js': 7 // 2026-10-25 nowy warp, etap W2: −1 — faza Luny z węzła gry (systemMap), nie z Math.random

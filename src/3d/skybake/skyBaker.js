@@ -30,6 +30,7 @@ import * as THREE from 'three/webgpu';
 import { clamp, cos, float, ivec2, screenCoordinate, sin, texture, textureLoad, uint, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { skyHash } from './skyBakeNoise.js';
 import { acesGryInv, srgbEncode } from './skyGameColor.js';
+import { createCanvas2D } from '../canvas2d.js';
 
 /** Rozmiar tekstury tła gry (public/assets/nebula.png — mapowanie płaszczyzny NebulaSystem). */
 export const SKY_GAME_SIZE = Object.freeze({ width: 5120, height: 3200 });
@@ -356,10 +357,10 @@ export class SkyBaker {
   async exportBlob(seed = 1, type = 'image/png', quality = 0.92) {
     const px = await this.exportPixels(seed);
     for (let i = 3; i < px.length; i += 4) px[i] = 255;
-    const canvas = document.createElement('canvas');
-    canvas.width = this.width;
-    canvas.height = this.height;
+    // kanwa bez DOM (src/3d/canvas2d.js — OffscreenCanvas): wypiekacz jest też w grze (strefa, worker renderu)
+    const canvas = createCanvas2D(this.width, this.height);
     canvas.getContext('2d').putImageData(new ImageData(px, this.width, this.height), 0, 0);
+    if (typeof canvas.convertToBlob === 'function') return canvas.convertToBlob({ type, quality });
     return new Promise((ok) => canvas.toBlob(ok, type, quality));
   }
 
