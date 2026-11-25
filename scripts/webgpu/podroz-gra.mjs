@@ -375,6 +375,32 @@ for (const [mi, mode] of modes.entries()) {
     check('P3: mapa zamknięta, kurs wyznaczony', sRoute.map === false && sRoute.route === TARGET, sRoute);
     await step(10);
     await shot('04-uklad-kurs-na-rog');
+    // P3 z CIC (efekty etapu 3): mapa układu kurczy się do gwiazdy układu w `out` otwarcia i rośnie z niej w `in`
+    // zamknięcia (skala i krycie z osi czasu zoneFxLook) — po 3 zrzuty każdej z tych faz; CIC znika dopiero pod zakryciem
+    const phaseShots = async (kind, phase, tag) => {
+      // najpierw początek fazy (zamknięcie zaczyna od `out` i `hold`), potem klatki przy u 0,25 / 0,5 / 0,8
+      await runUntil(`(() => { const t = window.ZoneDev.stats().transition; return !t || t.kind !== ${JSON.stringify(kind)} || t.phase === ${JSON.stringify(phase)}; })()`, TR_FRAMES, 1);
+      for (const [k, at] of [[1, 0.25], [2, 0.5], [3, 0.8]]) {
+        await runUntil(`(() => { const t = window.ZoneDev.stats().transition; return !t || t.kind !== ${JSON.stringify(kind)} || t.phase !== ${JSON.stringify(phase)} || t.u >= ${at}; })()`, 240, 1);
+        const t = (await stats()).transition;
+        if (!t || t.kind !== kind || t.phase !== phase) break;
+        await shot(`${tag}-${k}`);
+      }
+    };
+    await ev('window.ZoneDev.mapFromCic()');
+    const sCic0 = await stats();
+    await phaseShots('mapOpen', 'out', '04b-cic-do-mapy');
+    await runUntil('window.ZoneDev.stats().map === true && !window.ZoneDev.stats().transition', TR_FRAMES, 10);
+    const sCic1 = await stats();
+    await ev('window.ZoneDev.mapToCic()');
+    await phaseShots('mapClose', 'in', '04c-mapa-do-cic');
+    await runUntil('window.ZoneDev.stats().map === false && !window.ZoneDev.stats().transition', TR_FRAMES, 10);
+    const sCic2 = await stats();
+    check('P3 z CIC: przy efektach CIC zostaje do hold otwarcia (kurczy się w out), mapa gwiezdna otwarta; zamknięcie (Tab) wraca do CIC',
+      sCic0.transition?.kind === 'mapOpen' && sCic0.cic === sCic0.fxOn && sCic1.map === true && sCic1.cic === false && sCic2.map === false && sCic2.cic === true,
+      { start: { transition: sCic0.transition, cic: sCic0.cic, fxOn: sCic0.fxOn }, otwarta: { map: sCic1.map, cic: sCic1.cic }, zamknieta: { map: sCic2.map, cic: sCic2.cic } });
+    await ev('(() => { window.CICDisplay.close(); return true; })()');
+    await step(10);
 
     // 2. Wylot P1 (bez przeładowania)
     krok('2. wylot P1 i lot w strefie');
