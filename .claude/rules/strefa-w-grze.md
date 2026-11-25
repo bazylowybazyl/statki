@@ -6,17 +6,6 @@ paths:
   - "tests/zone*.test.mjs"
   - "scripts/webgpu/podroz-gra.mjs"
   - "src/data/fleetHulls.js"
-  - "src/3d/sector/**"
-  - "src/render/zoneFrame.js"
-  - "src/render/blocks/zoneBlock.js"
-  - "scripts/webgpu/strefa-obraz-gra.mjs"
-  - "scripts/webgpu/strefa-wypiek.mjs"
-  - "public/assets/strefa/**"
-  - "src/3d/zoneFx/**"
-  - "src/render/zoneFxLook.js"
-  - "scripts/webgpu/przejscia-gra.mjs"
-  - "dema/przejscia-strefy*"
-  - "scripts/webgpu/przejscia-demo.mjs"
 ---
 
 # Strefa międzygwiezdna w grze: tryby strony, przejścia, zapis, bitwa, obraz w Core3D
@@ -24,6 +13,8 @@ paths:
 > Reguła obszaru. Claude Code wczytuje ją sam, gdy czytasz albo edytujesz plik pasujący do `paths`. Zasady przekrojowe i indeks reguł: `AGENTS.md`. Nową wiedzę o obszarze dopisuj tutaj: stan i zasady w czasie teraźniejszym, historię i wyniki pomiarów — do `docs/PLAN-mapa-gwiezdna.md`.
 
 ## Stan
+
+- PODZIAŁ REGUŁY (limit rozmiaru): obraz strefy w Core3D (etap 1B — `src/3d/sector/`, blok migawki `zone`, obrazy tła z plików) → reguła `strefa-obraz`; efekty przejść i choreografia skoku (etap 3 — `src/3d/zoneFx/`, `zoneFxSpecs`, `zoneJumpChoreo`, `zoneFxLook`) → reguła `strefa-efekty`. Tutaj: tryby strony, logika przejść, zapis, bitwa, granica układu.
 
 - W BUDOWIE (od 2026-11-24) na gałęzi `strefa/integracja`. Ustalenia, scenariusze przejść, format zapisu, model walki, API haków i granice plików: `docs/PLAN-mapa-gwiezdna.md` § „SPEC wdrożenia w grze” — to źródło prawdy; zmiana ustaleń = poprawka SPEC. Moduł danych sektora i demo: reguła `mapa-gwiezdna`; układy w grze: reguła `uklady-gwiezdne`.
 - Każdy etap dopisuje tu swoją sekcję (stan, zasady, pułapki, jak sprawdzić), gdy jego kod wchodzi na gałąź integracyjną.
@@ -69,96 +60,6 @@ Stan (2026-11-24): kod na gałęzi etapu (`claude/strefa-1a-tryb-886f62`), do sc
 - STYK Z SESJĄ EFEKTÓW: `depart` / `arrive` zostają tymi samymi rodzajami automatu (faza `charge` może mieć czas 0 — wyzwolenie w locie); jej pliki (`zoneFxSpecs.js`, `zoneJumpChoreo.js`, `src/render/zoneFxLook.js`, `src/3d/zoneFx/**`) i nasze (`zoneMode.js`, `zoneRules.js`, bloki strefy w `index.html`, nakładka) się nie krzyżują.
 - JAK SPRAWDZIĆ: `node --test tests/zoneRules.test.mjs tests/zoneMode.test.mjs tests/zoneState.test.mjs tests/zoneSave.test.mjs` (ściana i komunikaty, odwołanie jednostek w pasie, wylot bez klawisza z odbiciem kursu, wlot do okręgu, `zoomFxLog`, migracja zapisu).
 
-## Obraz strefy w Core3D (etap 1B)
-
-Stan: scena strefy w grze w obu trybach renderu — warstwy dema `dema/mapa-gwiezdna-obraz.js` i `-floty.js` przeniesione do
-`src/3d/sector/`, styk `ZoneView` (`zoneView.js`), blok migawki `zone`, sterownik dev i narzędzie zrzutów. Klej w
-`index.html` (wołanie API w trybie strefy) pisze etap 1A.
-
-- PLIKI: `zoneImage.js` (scena strefy: tło z wypieku + gwiazdy nieba + trzy warstwy paralaksy + ośrodek, mgławice z
-  wypieków, mgiełka rozgrywki, burze — wiry, błyski i PIORUNY jako kwady odcinków, szlaki, gwiazdy układów, pył przed
-  kamerą), `zoneFleets.js` (sylwetki z atlasu na OffscreenCanvas, ogony z historii w buforze storage, dysze, Atlas —
-  wiersz po flotach), `zoneBakes.js` (wypieki), `zoneTsl.js` (hasz u32, szum, fbm obrazu i `fbmGame` = `fbm2` rozgrywki),
-  `zoneView.js` (API strony + `createZoneRenderer` + `createZoneWorkerView`), `zoneViewDev.js` (sterownik dev — NIE w grze),
-  `src/render/zoneFrame.js` (czysty stan strony `ZONE_PAGE`, widok klatki, stan przejścia), `src/render/blocks/zoneBlock.js`.
-- KLATKA: `Core3D.renderZone(scena, kamera)` — wzór `renderBackdrop`: WŁASNA scena strefy (bez świateł — klucze
-  materiałów gry bez zmian), ten sam post (jeden bloom, ACES, sRGB), bez klatki `Core3D.fx`, maski słońca, nakładki,
-  DIST, gorącego powietrza i mgły wojny; rulon gaszony na czas klatki (wspólny uniform z passami świata). Scena gry
-  stoi (`_syncSceneMatrices` po niej nie chodzi). Nieaktywna strefa = `renderZone` nie jest wołane: klatka gry bez zmian.
-- API (woła 1A): `ZoneView.init(sector, fleets)` raz, `setActive(on)`, `createViewState()` → obiekt STAŁY z tablicami
-  typowanymi (`createZoneViewState`: time, camX / camY / zoom [px CSS na ly], viewW / viewH [px CSS; 0 — kanwa Core3D],
-  ship { …, visible } (0 — podgląd z układu, bez Atlasa), fleetX / Y / Heading /
-  Speed / Mode / Visible / Chase / Losses / Faction (indeks `CORE_FACTIONS`, −1 — barwa wiersza floty w kolumnie
-  bufora historii, `COLOR_COL`) w kolejności `fleets.fleets`, explore, nebula, storm, routeTarget, selected,
-  transition), `frame(view)` — zapis widoku klatki (w trybie strefy zamiast `render()` świata, w podglądzie mapy obok
-  niego), `setTransition(rec)` co klatkę w KAŻDYM trybie, `blit(ctx, w, h)` — tryb off: RYSUNEK strefy
-  (`Core3D.renderZone`) i kopia na kanwę 2D w jednym kroku, więc kolejność klejonego podglądu frame → `render()` świata →
-  blit nie gubi obrazu; `ready` / `whenReady(ms)` — obraz gotowy (wypieki i rozgrzewka; tryb worker — flaga
-  `RET_FLAG.ZONE_READY` kanału zwrotnego, `RenderWorkerHost.zoneReady()`): faza `hold` przejścia czeka na to, gdy strefa
-  włącza się przed końcem wypieku. A/B: `?strefaObraz=0` — bez obrazu strefy (init nic nie buduje, ziarno nie idzie do
-  bloku). `ZoneView.usable` — obraz strefy istnieje i działa (false przy `?strefaObraz=0`, bez sektora i przy błędzie
-  sektora / obrazu w workerze — `RET_FLAG.ZONE_ERROR`, `ZONE_PAGE.errorProbe`); false → 1A rysuje obraz zastępczy.
-  Tryb worker: strona bez urządzenia —
-  ZoneView trzyma tylko stan, gra pakuje LEKKĄ STRONĘ `renderSnapshot.packZonePage(f)` (zamiast `begin` / `finish`) i woła
-  `rwHost.postFrame()` i `rwHost.commitOverlay(k)` (`packZonePage` zwraca `k`); obraz rysuje worker. PODGLĄD mapy z
-  układu: strona PEŁNA z aktywną strefą (świat liczony dalej) — flaga ZONE bez LIGHT.
-- BLOK `zone` rejestruje SAM `SnapshotPacker` (konstruktor) — strona nie woła `addBlock`. Niesie zawsze: sektor (ziarno,
-  wersja, liczby układów i flot — worker buduje własny sektor i floty z ziarna, `generateSector` / `createFleets`, i
-  sprawdza liczby) i STAN PRZEJŚCIA — pola PŁASKIE { kind, phase, u, t, seed, cover, dirX, dirY, tintR, tintG, tintB,
-  reload, p6, p7 } (liczby po kolei z `ZONE_TRANSITION_FIELDS`, rodzaje i fazy jako indeksy `ZONE_TRANSITION_KINDS` /
-  `ZONE_TRANSITION_PHASES`; zakrycie `cover` liczy GRA, napisy zostają po stronie gry) → `RenderWorld.zoneTransition`
-  (off — `ZONE_PAGE.transition`, worker — lustro bloku).
-  Widok klatki — tylko przy aktywnej strefie. Nowe pole widoku = pole w `createZoneViewState`, `packZoneBlock`,
-  `applyZoneBlock` i teście `tests/zoneView.test.mjs`.
-- FLAGI HEAD: `HEAD_FLAG.ZONE` — worker rysuje scenę strefy (gałąź `renderZonePage` w `renderPage` PRZED lustrami);
-  `HEAD_FLAG.LIGHT` — lekka strona (listy, encje, węzły i reszta bloków nieaktualne — worker ich nie czyta). Pełna strona
-  przy aktywnej strefie dostaje ZONE bez LIGHT (worker stosuje lustra i rysuje strefę). Rozkazy workera drenują się
-  także w strefie.
-- ODBIÓR PO LEKKICH STRONACH: worker potwierdza odbiór lekkiej strony, która nie niosła węzłów ani brudu skóry, więc
-  `lastConsumed` ≥ lekkiej strony nie znaczy, że odebrał ostatnią pełną. Pakujący pamięta serię lekkich stron i do odbioru
-  pierwszej pełnej strony po nich podmienia `frame.lastConsumed` na odbiór sprzed serii (węzły i brud skóry idą jeszcze
-  raz). Nowa ścieżka pakowania z pominięciem świata — przez `packZonePage` (inaczej brud skóry po powrocie z strefy ginie).
-- ROZGRZEWKA: wpis `strefa: obraz` (siatki sceny strefy, kamera strefy, scena strefy, cel `composerTarget`) w fazie
-  `'loading'` — NodeBuilder tła strefy ~55–100 ms CPU: w grze byłby przestojem. `ZoneView.init` woła się więc PRZED
-  `Core3D.warmup.flush()` ekranu ładowania (worker: obraz powstaje na klatce zero, `prepare` po niej dokańcza kolejkę).
-  Włączenie strefy przed końcem kolejki → `compileNow` (budowy teraz, pipeline'y w tle, osłona Core3D pomija rysunek).
-- OBRAZY TŁA = GOTOWE PLIKI (decyzja SPEC 2026-11-24): `public/assets/strefa/` — `tlo.webp` 2560 × 1600 i
-  `mglawica-<wariant>.webp` 1280 × 800 (6), WebP bezstratny, wartość tekstury wypieku (po odwróceniu ACES gry, w [0, 1])
-  jako sRGB 8 bit z ditheringiem — jak `nebula.webp`; razem ~6,2 MB, na GPU ~40 MB (RGBA8, bez mipmap) + `stempel.json`.
-  Jednostki, nastawy, ziarna i stempel liczy JEDNO miejsce: `src/3d/sector/zoneBakeStamp.js` (wypiekacz gry i narzędzie
-  biorą z niego); stempel = ziarno i wersja sektora, `ZONE_BAKE_VERSION`, hasz nastaw, pliki z rozmiarami. Gra
-  (`createZoneRenderer`, tryb 'files'): stempel pliku == stempel z kodu → ImageBitmap (dekodowanie poza wątkiem) →
-  piksele z kanwy 2D → `DataTexture` sRGB → `ZoneImage.setTextures` (węzły bazowe tekstur na zastępczych 1 × 1 —
-  wartość podmieniana bez przebudowy grafu) → `renderer.initTexture` OD RAZU (ekran ładowania; `ready` przed pierwszą
-  klatką gry), potem tablice pikseli oddane (`image.data = null`); `Core3D.warmup.track` — ekran ładowania czeka.
-  NIE `copyExternalImageToTexture` z ImageBitmap (proces GPU trzymał dodatkowo ~127 MB do GC strony). Koszt stały
-  ~60 MB; przez ~20–40 s po wgraniu proces GPU ma jeszcze ~100 MB buforów pośrednich Dawn — oddaje je sam (pomiary
-  pamięci łapią je w próbkach tuż po starcie; `docs/PLAN-mapa-gwiezdna.md`, „POMIAR W GRZE”). Atlas sylwetek flot:
-  `Core3D.queueTextureUpload`, potem `releaseAtlasSource()`. Zmiana nastaw stylu
-  „galaktyka” / „mgławica”, kompozycji duszka, ziarna (`SECTOR_SEED`) albo wersji sektora = pliki NIEAKTUALNE:
-  `node scripts/webgpu/strefa-wypiek.mjs --zapisz 1` (renderer dema, kontrola bezstratności: plik dekodowany z
-  powrotem bajt w bajt) — strażnik `tests/zoneView.test.mjs` pada do czasu nowego wypieku.
-- WYPIEK W GRZE tylko jako zapas: brak pliku albo stempel niezgodny → jedno ostrzeżenie i tryb 'later' — wypiek NARAZ
-  (`BAKE_STEP_PX_NARAZ`: passy w całości, marsz objętości mgławicy w 8 pasach jak SkyBaker; czekanie na GPU tylko po
-  pasach marszu i passach `sync`; ~2,4 s ściany na RTX z kompilacją) przy pierwszym `setActive(true)`, pod pełnym
-  zakryciem — `hold` czeka na `ZoneView.whenReady()`. A/B narzędzi: `init(…, { bake: 'loading' })` — naraz pod kurtyną
-  (+3,6 s startu na stronie `tau-ceti`), `{ bake: 'background' }` — w tle krok na klatkę (`BAKE_STEP_PX`, bramka po
-  rozgrzewce, kolejce `Core3D.warmup` i planetach generatora). Dlaczego nie w tle: marsz objętości kosztuje ~3–5 ms GPU
-  NA KROK niezależnie od wielkości pasa (długość marszu jednego wątku w środku masy — pas 1 wiersza 1280 px tyle samo
-  co 3 czy 13; pomiar w grze, zegar GPU co klatkę). Po wypieku cele pośrednie wypiekaczy zwalniane (`_releaseScratch`,
-  ~250 MB). Cele istnieją od startu — obraz rysuje się bez przebudowy materiałów.
-- PUŁAPKI: harness zamraża `performance.now()` strony — pętle czekania w narzędziach liczą próby, nie zegar.
-  `SkyBaker` jest w grafie gry — jego eksport PNG idzie przez `createCanvas2D` (bez DOM). Rodzaj mgławicy → warianty
-  wypieku: `KIND_VARIANTS` w `zoneImage.js`; zmiana wzoru gęstości po stronie gry (`nebulaDensityAt`) = zmiana
-  `_buildHaze` (strażnik wzoru w `tests/zoneView.test.mjs`). Losowość obrazu (błyski, pioruny) — `fxRandom`.
-- JAK SPRAWDZIĆ: `node --test tests/zoneView.test.mjs` (WGSL w Node, blok, lekkie strony, getter przejścia);
-  w grze `node scripts/webgpu/strefa-obraz-gra.mjs [--tryby off,worker] [--demo 1] [--pomiar 1]` — zrzuty scen dema
-  w obu trybach (`.tmp/strefa-obraz/<tag>/`), porównanie z demem i off ↔ worker, powrót do układu, pipeline'y
-  synchroniczne i błędy (ma być 0), czas klatki, `--tylko wypiek` (tryb off) — czas planu NARAZ (zapas) i zgodność
-  wypieku w grze z plikami (eksport tym samym ziarnem ditheringu); `--pomiar 1 --start 3 --uklady sol,tau-ceti` — A/B startu z obrazem strefy i bez (`?strefaObraz=0`,
-  mediana od kliknięcia „Start” do pierwszej klatki), gotowość strefy przy starcie, planety generatora, pamięć GPU i sterty. Sterownik dev w konsoli strony: `await import('/src/3d/sector/zoneViewDev.js')`,
-  potem `__strefa.start()`, `__strefa.runFrames(n)`, `teleport`, `setZoom`, `keys([...])`, `stop()`.
-
 ## Etap 2: bitwa w strefie (przechwycenie, pole bitwy, skok z pola, łup, zapis)
 
 Stan (2026-11-25): kod na gałęzi etapu (`claude/strefa-1a-tryb-886f62`), do scalenia w `strefa/integracja`. Przejścia na `fade` (czasy faz SPEC — 1,2 s alarmu, 2,5 s ładowania skoku — przyjdą z wpisami efektów etapu 3 w `ZoneTransitionFx`).
@@ -173,25 +74,3 @@ Stan (2026-11-25): kod na gałęzi etapu (`claude/strefa-1a-tryb-886f62`), do sc
 - PUŁAPKI: (1) sprzątnięcie pola przy skoku jest konieczne — miejsce bitwy jest stałe, więc zostawione rakiety, pociski albo zaplanowane przyloty ożyłyby w następnej bitwie; (2) wezwanie spóźnione za koniec spotkania (`onSpawned` po skoku) — okręt znika od razu (`zoneBattleTrack` sprawdza plan); (3) zapis początku spotkania budowany PO ustawieniu trybu `battle` (położenie `battle` z kontrolera); (4) ogniwo paliwa ma masę 0 — chwyt liczy `fits` bez dzielenia przez masę (0 / 0 przy pełnej ładowni dawało NaN).
 - ZNANE / DO ZROBIENIA: czasy faz `intercept` / `disengage` z SPEC (alarm, ładowanie skoku 2,5 s, wyjście z warpa i fale w `settle`) — z efektami etapu 3; wyjście Atlasa z pędem bez rampy warpa (jak przylot P2a); atak na konwoje i patrole — później (SPEC).
 - JAK SPRAWDZIĆ: `node --test tests/zoneBattle.test.mjs tests/zoneMode.test.mjs tests/sector.test.mjs tests/lootContainers.test.mjs`; prawdziwa gra — `node scripts/webgpu/podroz-gra.mjs` kroki 9–13 (przechwycenie na stronie pustki, fala z warpa, wezwanie wsparcia, F5 w bitwie, zwycięstwo z łupem i skokiem, ucieczka ze stratami bandy, przechwycenie na stronie układu z przeładowaniem; `--bitwa 0` — sam 1A). Konsola: `ZoneDev.encounter(null, 'pirate' | 'player')`, `ZoneDev.battle()`, `ZoneDev.killEnemies(n)`, `ZoneDev.pullLoot()`, `ZoneDev.fleeEnemies(60000)`, `ZoneDev.disengage()`.
-## Etap 3 — efekty przejść (`src/3d/zoneFx/`, wpisy gry `src/game/zone/zoneFxSpecs.js`, demo `dema/przejscia-strefy.html`)
-
-- STAN (2026-11-25): efekty z dema WPIĘTE w grę w obu trybach renderu (decyzja użytkownika: ocenia je, grając); A/B i zapas — `?przejscia=fade` (dawne wygaszenie 0,35 s). Demo ma własny renderer i post (jak inne dema), moduły efektów — nie.
-- W GRZE — PODZIAŁ: (1) GRA: `installZoneFxSpecs(location.search)` (`zoneFxSpecs.js`, czysty) wpisuje do `ZoneTransitionFx` czasy faz i funkcję zakrycia z osi czasu `src/render/zoneFxLook.js` (warstwa szwu — ten sam plik liczy wygląd w renderze; `src/3d/zoneFx/zoneFxLook.js` to re-eksport). Nazwy efektów: skoki — `'tunel'` (zakrycie rysuje obraz, strona nie kładzie czerni), mapa układu ↔ mapa gwiezdna — `'fade'` (ciemną kurtynę rysuje strona `drawZoneTransitionCover` — także nad CIC, którego Core3D nie rysuje — z czasami i krzywą efektu). `?przejscia=fade` i `?strefaObraz=0` — bez wpisów. (2) OBRAZ: `createZoneFxGame(core)` (`zoneFxGame.js`) tworzy się razem z obrazem strefy (`createZoneRenderer.ensure` — strona w trybie off i worker) i czyta `RenderWorld.zoneTransition`; nowego kanału gra → render nie ma. (3) EKRAN ŁADOWANIA po przeładowaniu: `startZoneLoadingScreen(rekord, { phase })` (`src/ui/zone/zoneLoadingScreen.js`) — kanwa 2D nad zwykłym ekranem ładowania do wejścia gry w `in`.
-- NAD SCENĄ UKŁADU (i polem bitwy): siatka pełnoekranowa w scenie Core3D na warstwie passa FG (ostatni pass sceny, pod bloomem), ustawiana w kroku `Core3D.fx` „strefa: efekty przejść”; refrakcja — siatka na warstwie DIST zgłaszana z tego kroku. Widok: statek z `RenderWorld.playerPose`, kurs = kąt statku, kadr z obrotem kamery; bez kamer 3D i podzielonego ekranu. NAD SCENĄ STREFY: te same materiały na siatkach w scenie strefy, `zoneFrame(view, …)` przed `Core3D.renderZone`; refrakcja — zaczep `Core3D.zoneDistortActive` → `_renderZoneDistortion` (siatki sceny strefy na warstwie DIST do `distortionTarget`, potem `uDistLayerOn`). KOTWICA w strefie = najbliższy statkowi układ (gwiazda wylotu, celu, mapy — z atrybutów gwiazd obrazu strefy), w przechwyceniu — środek odcinka Atlas – najbliższa widoczna flota w pościgu; `p6` / `p7` rekordu nie są potrzebne.
-- BARWA Z GRY: rekord niesie barwę sRGB z `'#rrggbb'` (biel = „bez barwy”) — `zoneFxGame.js` zamienia ją na liniową, a przy bieli bierze barwę gwiazdy-kotwicy (strefa) albo biel-błękit skoku (układ).
-- KAMERĘ przejść prowadzi kontroler gry (`zoneMode.js: stepCamera` — zoom wylotu, przylotu i mapy); pola `zoomMul` / `focus` rekordu wyglądu używa tylko demo. HUD gasi kontroler; `hudFrom` / `hudTo` — tylko demo; `cic` / `cicScale` — w grze ZACZEP CIC (`zoneCicFxDraw` w `index.html`): przy wpiętych efektach CIC, z którego otwierasz mapę gwiezdną, zostaje do `hold` otwarcia (hak kontrolera `mapOpened` zamyka je pod zakryciem), a w `out` otwarcia i `in` zamknięcia treść CIC i znaczniki punktów skoku idą przez kanwę pomocniczą (CIC rysuje się z `resetTransform`) przeskalowaną wokół środka kadru (`cicScale`) z kryciem `cic` na nieprzezroczystym tle CIC; `?przejscia=fade` — CIC jak dawniej.
-- ROZGRZEWKA: wpisy `strefa: efekty przejść` (siatka FG), `strefa: refrakcja przejść (układ)` i `strefa: refrakcja przejść` (scena strefy, warstwa DIST); siatka nakładki strefy dochodzi do listy `img.meshes` wpisu `strefa: obraz`. Siatki są ukryte poza przejściem (zero rysunków). Refrakcja pisze do warstwy DIST B < 0 — „uber” nie rozszczepia jej barw (aberracja warstwy robiła z łamanych smug tęczę).
-- CHOREOGRAFIA SKOKU W STREFĘ (`src/game/zone/zoneJumpChoreo.js`; uwaga użytkownika 2026-11-25: „statki powinny się ustawić / odpalić napędy… rozpędzają się, kamera się oddala, aż się oddali tak mocno, że jest widoczna strefa”): w wylocie (`depart`) i skoku z pola bitwy (`disengage`) słuchacz faz automatu (`ZoneMode.transitions.onPhase` — kontroler bez zmian) daje Atlasowi ROZKAZ AUTOPILOTA: `charge` — `{ type: 'hold', faceAngle: kurs }` (wylot: kierunek rogu z rekordu, skok z pola: bieżący kurs), `out` — dolot (`createApproachCommand`) do punktu 600 tys. j. przed dziobem; ciąg, dysze i dźwięk robi zwykły lot (bez warpa i hipercruise'u — „zwykły lot” kontrolera zostaje; w 2 s Atlas dochodzi do ~200 j/s, więc okręgu punktu skoku 60 tys. j. nie opuszcza). `hold` / `abort` / `done` — rozkaz oddany, ale tylko gdy to nadal nasz. KAMERA odjeżdża TRZECIM CZŁONEM PRZEJŚCIOWYM log(zoom) (`camera.zoomImpulseLog` w `updateCameraWarpKick`, obok kopu warpa i reżysera kadru): `ZoneJumpChoreo.zoomLog(ZoneMode.transition, dt)` — `charge` × 1,12, `out` do × 0,14 zoomu gracza (podłoga pod limit kadłuba `zoomFloor` przez `camera.zoomImpulseMin`), wygładzony (przerwany skok wraca bez szarpnięcia), 0 w `hold`. PUŁAPKA: `camera.targetZoom` do tego się nie nadaje — gra co klatkę ustawia go na `defaultZoom` (gdy gracz nie zmieniał zoomu) i przycina do limitu kadłuba (`syncCameraZoomLimits`); zapis znika bez śladu. Skrzydło nie dostaje rozkazów (POWRÓT w `hold` daje kontroler). Wyłącznik razem z efektami (`?przejscia=fade`). Test `tests/zoneJumpChoreo.test.mjs`; w grze `przejscia-gra.mjs` zapisuje przy każdym zrzucie zoom, cel zoomu, rodzaj rozkazu i prędkość Atlasa.
-- ZNANE / DO ZROBIENIA: skok gracza „jak w Gwiezdnych Wojnach” (SPEC P1) w `out` wylotu nie jest odpalany — rozpęd robi zwykły napęd i odjazd kamery; mgła wojny w „uber” leży nad nakładką układu (przy dalekim zoomie brzeg kadru poza zasięgiem czujników przygasa także w błysku); po przeładowaniu strony między błyskiem starej strony a ekranem ładowania nowej jest czarna przerwa (dokument bez skryptów).
-- EFEKT = FUNKCJA STANU PRZEJŚCIA: `zoneFxLook(transition, out)` (`zoneFxLook.js`, moduł czysty — bez three) wypełnia rekord wyglądu ze stanu PŁASKIEGO `{ kind, phase, u, t, seed, cover, dirX, dirY, tintR, tintG, tintB, reload, p6, p7 }` (rodzaj i faza jako napis albo indeks `ZONE_FX_KINDS` / `ZONE_FX_PHASES`; `p6` = indeks układu-kotwicy w sektorze, `p7` = indeks floty-kotwicy — bandy; napisów w stanie nie ma, tekst rysuje strona): czoło błysku, smugi, blask gwiazdy, fala i zerwanie (refrakcja), alarm, `zoomMul` i `focus` kamery strefy, krycie HUD-ów (`hudFrom`, `hudTo`) i mapy układu (`cic`, `cicScale`). Ten sam stan = ten sam obraz na stronie i w workerze; czasu ściany, `Math.random` ani stanu między klatkami nie ma (faza smug = `t` × prędkość). Nowy element efektu = pole rekordu + krzywa w `look<Rodzaj>`, nie licznik w module obrazu.
-- CZASY FAZ I ZAKRYCIE DLA GRY: `ZONE_FX_TIMING[kind]` = `{ durations, minHold, cover }` — wpisy rejestru gry (`registerZoneFx(rejestr)`); `cover(phase, u)` to czysta funkcja (= `zoneFxCoverAt`), którą liczy automat gry i wpisuje do `transition.cover`. Obraz rysuje zgodnie z tą liczbą: przy `cover` ≥ 1 kadr jest zakryty w całości bez względu na `u`. Zmiana czasu = zmiana tutaj i wiersz w SPEC („Scenariusze przejść”).
-- ZAKRYCIE: `cover` to NAJSŁABIEJ zakryty piksel kadru — 1 dopiero, gdy czoło minęło najdalszy róg (`ZONE_FX_FRONT.full`). Poszarpanie czoła (zerwanie tunelu) sięga tylko W PRZÓD, więc pełne zakrycie zostaje pełne. Ton 0 = błysk HDR (biel-błękit skoku z udziałem `params.tint`), ton 1 = ciemna kurtyna (mapa układu ↔ mapa gwiezdna — bez błysku).
-- OBRAZ: `ZoneFxOverlay` (`zoneFxOverlay.js`) — JEDEN materiał pełnoekranowy (graf raz na egzemplarz, wartości w uniformach, `apply(look, widok)`), wyjście „premultiplied” z alfą = zakrycie, mieszanie (One, OneMinusSrcAlpha). Siatka leży w scenie PRZED postem (bloom łapie emitery > 1) — nie na warstwie nakładki HUD (`FX_OVERLAY_LAYER` jest bez bloomu). Smugi są RÓWNOLEGŁE do kursu w osiach ekranu (bez punktu zbiegu i współrzędnych biegunowych — jak boki kadru skoku gracza, reguła `warp-efekty`). Fala i zerwanie to sama refrakcja (`distortNode` — przesunięcie próbki w px bufora; w grze przez warstwę DIST: `createDistortMaterial()`, znak do sprawdzenia zrzutem przy wpięciu).
-- BARWA BŁYSKU (pułapki, sprawdzone na klatkach): jasna czerwień z domieszką bieli po bloomie i ACES wychodzi łososiowa, a czysta czerwień na cały kadr wygląda jak plama farby, nie światło. Dlatego BRZEG czoła niesie barwę celu do kwadratu (bez bieli), a WNĘTRZE jest rozżarzone do bieli z odcieniem (`ZONE_FX_COLORS`) — pełne zakrycie to zawsze jasny kadr. Alarm przechwycenia: wąska winieta przy krawędziach, barwa² i siła pod progiem bloomu. Barwa ekranu ładowania (`zoneFxFlashRgb`) liczy to samo wnętrze + przybliżenie postu — zmiana `ZONE_FX_COLORS` = zmiana tam.
-- REFRAKCJA gaśnie w pasie `ZONE_FX_EDGE_FADE` (48 px CSS) przy krawędzi kadru — próbka spoza kadru rozciąga albo odbija brzeg obrazu (prostokątne „ramki” w rogach); pas musi być szerszy niż największe przesunięcie (zerwanie 30 px).
-- KAMERA STREFY bierze z rekordu `zoomMul` (mnożnik zoomu lotu 190 px/ly) i `focus` (udział celu: gwiazda układu albo środek Atlas–banda) — efekt nie rusza kamery sam. Widok podaje nakładce miejsce statku, kurs na ekranie, kotwicę (cel) i promień blasku gwiazdy [px] = ly × zoom.
-- EKRAN ŁADOWANIA: `drawZoneLoading(ctx, w, h, stan)` (`zoneLoadingLook.js`) rysuje na kanwie 2D podanej przez stronę (moduł nie dotyka DOM): `arrive` — tunel, `intercept` — tunel zerwany; zaczyna i kończy barwą błysku (`reveal`, `exit`), kierunek smug = kurs z końca `out`. Rejestr wyglądów: `ZoneLoadingLook[kind]`; barwa błysku dla tła strony: `zoneFxFlashCss`.
-- SCENA „układ / bitwa” w demie (`dema/przejscia-strefy-uklad.js`) jest ZASTĘPCZA — udaje skok gracza gry, żeby było widać styk; do gry nie idzie. Sterownik dema (`przejscia-strefy-sterownik.js`) ma kształt automatu gry i woła pracę tylko w `hold`.
-- HARNESS dema (`scripts/webgpu/przejscia-demo.mjs`): maszyna jest ZAJĘTA tylko wtedy, gdy działa cudzy Chrome z `--remote-debugging-port`; cudzy harness, który sam czeka na ciszę, ma pierwszeństwo najwyżej 60 s (strażniki liczące każdy `node scripts/….mjs` zakleszczają się nawzajem). Mecz użytkownika (`League of Legends.exe`) albo RuneScape — przebieg nie rusza i przerywa się w trakcie; sam klient LoL — takt monitora (`HULLFALL_HARNESS_TAKT=1`), najwyżej 1920 × 1080.
-- Sprawdzenie w grze: `node --test tests/zoneFxSpecs.test.mjs` (wpisy, zakrycie, automat, przełącznik); zrzuty faz każdego przejścia z gry: `node scripts/webgpu/przejscia-gra.mjs [--tryby worker,off] [--query przejscia=fade]` → `.tmp/przejscia/gra/` + `wynik.json` (błędy, pipeline'y synchroniczne — 0; off — znana czwórka PMREM); cała trasa: `node scripts/webgpu/podroz-gra.mjs --tryby worker,off`.
-- Sprawdzenie: `node --test tests/zoneFx.test.mjs` (oś czasu, WGSL w Node, strażnik szwu, sterownik); klatki kluczowe: `node scripts/webgpu/przejscia-demo.mjs --tag <tag> [--tylko p1,p2,p3,p4,p5,warianty]` → `.tmp/przejscia/<tag>/` + `raport.json` (0 błędów konsoli; rysunek tylko przez `__przejscia.draw()` — pass sceny raz na klatkę rAF).

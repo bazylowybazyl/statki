@@ -720,3 +720,45 @@ czyli przekracza granicę — kamera się oddala i jest w układzie gwiezdnym”
 - ZAPIS: położenie `system` niesie kąt wejścia zamiast rogu (stary zapis z rogiem → kąt tego rogu).
 - BEZ ZMIAN: przeładowanie strony przy innym układzie (`location.replace`), paliwo, eksploracja, przechwycenie i bitwa
   (P4, P5), podgląd mapy z układu (P3), zapis w strefie i w bitwie.
+- STAN (czubek 6f4801a7): logika granicy (część 1 sesji 1A) i nowy wygląd (sesja efektów) są w integracji. Promień
+  granicy = 15 km wewnątrz zacisku krawędzi świata (w Układzie Słonecznym ≈ 5,90 mln j. — dalej fizyka i tak nie puszcza
+  statku), wejście 25 km w głąb, pas ostrzegawczy 120 km. Czasy faz: `depart` 0 / 1,3 / 1,6 / 0,3 s, `arrive` 0 / 1,4 /
+  1,5 / 0,3 s, `minHold` 0,05 s; zakrycie = miękki blask gwiazdy układu w jej barwie; kamera układu odjeżdża do
+  0,14 × zoom gracza, kamera strefy `zoomFxLog` 0 ↔ ln(2000 / 190). Próba w przeglądarce (worker, Alfa Centauri):
+  wylot i przylot w obie strony, 0 błędów. Zostaje: widoczność granicy (CIC, radar, okręgi w strefie), usunięcie
+  punktów skoku, HUD gasnący w `out`, barwa gwiazdy w rekordzie, narzędzie trasy na nowe wyzwalanie, tryb off,
+  przylot z przeładowaniem, granica zamknięta w grze, cztery testy `cameraRig` (wzorzec wiersza kopa warpa).
+
+### Straż graniczna — blokada granicy zamiast ściany (kierunek użytkownika 2026-11-25)
+
+Słowa użytkownika: „a blokować wylot gracza — myślę, że trzeba zaprojektować »pilnowanie« granicy: patrole krążące,
+zestaw czujników. Wykryją, że gracz się zbliża do granicy, to alerty, że ma zawrócić, bo jest blokada, granica
+zamknięta. Zignoruje — flota się koło niego zwarpuje i go przejmie / zniszczy”. Ustalenia sesji prowadzącej (wersja 1;
+liczby startowe do strojenia w grze):
+
+- KIEDY. Granica ma stan `open` albo `blockade`. Blokada to powód ze świata gry — dziś jeden: kampania w toku (układ z
+  treścią ręczną). Mechanizm jest ogólny (parametry: układ, frakcja straży, siła) — później blokady układów wrogich
+  frakcji i pilnowanie wlotu ze strefy; w tej wersji tylko wylot. Zamknięcia techniczne (podzielony ekran, widok RTS,
+  scena fabuły) zostają cichą miękką ścianą; jednostki poza okrętem i blokada masy — jak dotąd.
+- BEZ ŚCIANY. Przy blokadzie Atlas może lecieć przez okrąg dalej (do zacisku krawędzi świata 15 km za granicą), ale
+  wylot się nie wyzwala — egzekwuje to straż. Komunikat „GRANICA ZAMKNIĘTA — KAMPANIA W TOKU” znika.
+- STRAŻ = flota właściciela układu:
+  1. BOJE CZUJNIKOWE na okręgu granicy co stały kąt — liczone z kąta Atlasa (bez encji w całym układzie), jako obiekty
+     świata istnieją tylko najbliższe; widać je z bliska, na radarze i na CIC.
+  2. PATROLE krążące po granicy — położenie z zegara gry (kąt rośnie z czasem, prędkość z `src/data/driveModes.js`),
+     znacznik na CIC; okręty materializują się dopiero w pobliżu Atlasa.
+  3. FLOTA PRZECHWYTUJĄCA — przylot warpem przy Atlasie (rejestr `warpTraffic`, wyjście z pędem, zwiastun warpa).
+- WYKRYCIE modelem czujników gry (reguły `zasieg-czujnikow`, `kontakt-czujnikow`, `zasilanie-okretu`): zasięg boi i
+  patroli × sygnatura Atlasa × osłona — wyłączone zasilanie albo maskowanie pozwala podejść bliżej niezauważonym, a
+  strefy wykrycia straży widać istniejącą czujką. Sam okrąg wykrywa zawsze (sieć boi na linii).
+- ESKALACJA: spokój → OSTRZEŻENIE 1 (wykryty w pasie ~300 km w ruchu ku granicy: komunikat łączności, alarm w HUD-zie,
+  „zawróć”) → OSTRZEŻENIE 2 (pas ~120 km albo ~20 s bez zawrócenia: ostatnie ostrzeżenie, najbliższy patrol rusza ku
+  Atlasowi) → PRZECHWYCENIE (przekroczenie okręgu albo ~15 s po ostrzeżeniu 2 dalej ku granicy: flota wychodzi z warpa
+  wokół Atlasa i otwiera ogień). Zawrócenie i odejście ~150 km w głąb na każdym etapie = odwołanie (flota odprowadza i
+  odlatuje).
+- ROZSTRZYGNIĘCIE: Atlas unieruchomiony (silniki wyłączone albo kadłub poniżej ~30%) → PRZEJĘCIE: zakrycie kadru,
+  okręt odstawiony do portu domowego, kara w kredytach; Atlas zniszczony → zwykła śmierć gracza; gracz niszczy flotę →
+  następna, silniejsza fala (blokady kampanii nie da się przebić siłą).
+- ZAPIS: stan eskalacji nie idzie do zapisu (po wczytaniu spokój, flota przechwytująca znika jak wezwania w drodze).
+- OBRAZ: boje, patrole i flota z istniejących kadłubów i obiektów (bez nowych modeli w tej wersji); haki przekrojowe
+  `AGENTS.md` (mgła wojny, kotwice soczewki warpa, radar przez `radarFeed`, rozgrzewka).

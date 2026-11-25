@@ -21,12 +21,15 @@ import { RenderWorld } from '../../render/renderWorld.js';
 import { cameraRoll } from '../viewRoll.js';
 import { FX_DISTORT_LAYER } from '../fx/fxFrame.js';
 import { ZoneFxOverlay } from './zoneFxOverlay.js';
-import { zoneFxLook, newZoneFxLook, ZONE_FX_TINT } from './zoneFxLook.js';
+import { zoneFxLook, newZoneFxLook, ZONE_FX_TINT, ZONE_FX_STAR_TINT } from './zoneFxLook.js';
 
 /** Warstwa passa FG Core3D (ostatni pass sceny). */
 const FG_LAYER = 2;
 /** Promień blasku gwiazdy układu [ly] × rozmiar klasy gwiazdy na mapie. */
 export const ZONE_FX_GLARE_LY = 0.085;
+
+/** Barwa zastępcza gwiazdy układu (liniowa), gdy gra jej nie podała, a strefa jeszcze nie rysowała. */
+const WARM_STAR = Object.freeze({ r: ZONE_FX_STAR_TINT[0], g: ZONE_FX_STAR_TINT[1], b: ZONE_FX_STAR_TINT[2] });
 
 /** Rekord przejścia z barwą LINIOWĄ (gra podaje barwę sRGB 0…1 z '#rrggbb'; biel = „bez barwy”). */
 function linearRecord(dst, src, star) {
@@ -60,6 +63,8 @@ export function createZoneFxGame(core) {
   const rec = { kind: 'none', phase: 'none', u: 0, t: 0, seed: 0, cover: 0, tintR: 1, tintG: 1, tintB: 1 };
   const view = { width: 1, height: 1, pxScale: 1, shipX: 0, shipY: 0, anchorX: 0, anchorY: 0, dirX: 0, dirY: -1, starX: 0, starY: 0, starRadius: 0, seed: 0 };
   const star = { r: 1, g: 1, b: 1, x: 0, y: 0, size: 1, index: -1 };
+  /** Barwa gwiazdy układu strony (liniowa) — z ostatniej klatki strefy; bez niej ciepła biel. */
+  const pageStar = { on: false, r: 1, g: 1, b: 1 };
 
   const quad = () => new THREE.PlaneGeometry(2, 2);
   const distMesh = (name) => {
@@ -171,6 +176,8 @@ export function createZoneFxGame(core) {
       const z = v.zoom > 0 ? v.zoom : 190;
       const sh = v.ship;
       const hasStar = G._nearestStar(sh.x, sh.y);
+      // barwa gwiazdy układu zapamiętana dla sceny układu (wylot zaczyna się nad nią, zanim strefa narysuje klatkę)
+      if (hasStar) { pageStar.on = true; pageStar.r = star.r; pageStar.g = star.g; pageStar.b = star.b; }
       zoneFxLook(linearRecord(rec, tr, hasStar && tr.kind !== 'intercept' ? star : null), look);
       view.width = W;
       view.height = H;
@@ -217,7 +224,9 @@ export function createZoneFxGame(core) {
     systemFrame() {
       const tr = RenderWorld.zoneTransition;
       if (!G.enabled || !tr || tr.kind === 'none' || core.isFreePerspectiveCamera() || RenderWorld.splitScreenMode === true) { G._hide(); return; }
-      zoneFxLook(linearRecord(rec, tr, null), look);
+      // wylot i przylot: blask w barwie gwiazdy układu (z rekordu gry, a bez niej — zapamiętana z obrazu strefy albo ciepła biel)
+      const boundary = tr.kind === 'depart' || tr.kind === 'arrive';
+      zoneFxLook(linearRecord(rec, tr, boundary ? (pageStar.on ? pageStar : WARM_STAR) : null), look);
       const cam = core.activeCam1;
       const W = core._viewCssW();
       const H = core._viewCssH();
@@ -242,8 +251,17 @@ export function createZoneFxGame(core) {
       view.dirY = -s * hx + c * hy;
       view.anchorX = view.shipX;
       view.anchorY = view.shipY;
-      view.starX = view.shipX;
-      view.starY = view.shipY;
+      // wylot i przylot: kotwica blasku = gwiazda układu na ekranie (zwykle daleko poza kadrem — blask nadchodzi i
+      // schodzi od jej strony)
+      const sun = boundary ? RenderWorld.sun : null;
+      if (sun && Number.isFinite(sun.x) && Number.isFinite(sun.y)) {
+        const sx = sun.x - cam.x;
+        const sy = sun.y - cam.y;
+        view.anchorX = W * 0.5 + (c * sx + s * sy) * zoom;
+        view.anchorY = H * 0.5 + (-s * sx + c * sy) * zoom;
+      }
+      view.starX = view.anchorX;
+      view.starY = view.anchorY;
       view.starRadius = 0;
       const on = fx.apply(look, view);
       if (G.zoneMesh) G.zoneMesh.visible = false;
