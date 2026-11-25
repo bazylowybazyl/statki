@@ -394,6 +394,10 @@ for (const [mi, mode] of modes.entries()) {
     await ev('(() => { window.setFogOfWar?.(false); window.__podrozStrona = "sol-1"; return true; })()');
     const s0 = await stats();
     check('start w Słońcu: tryb układu, stan strefy z rozbiegiem flot', s0 && s0.mode === 'system' && s0.page === 'sol' && s0.fleetsT >= 89, s0);
+    // STRAŻ GRANICZNA bez `?blokada=1` (moduł `borderGuard.js`): spokój, granica otwarta — nic nie zmienia w przejściach
+    const g1 = await ev('window.ZoneDev.guard ? window.ZoneDev.guard() : null');
+    check('straż graniczna w nowej grze bez ?blokada=1: spokój (calm), bez blokady', !!g1 && !g1.blockade && g1.state === 'calm',
+      g1 && { blockade: g1.blockade, state: g1.state, reason: g1.reason, buoys: g1.buoys, patrols: g1.patrols, fleet: g1.fleet });
     // GRANICA UKŁADU (decyzja użytkownika 2026-11-25): Atlas 20 km przed granicą pod kątem rogu NE — łuk granicy z
     // podpisem w świecie, znacznik na radarze
     krok('1. granica układu NE, CIC, mapa gwiezdna i kurs');
@@ -692,9 +696,12 @@ for (const [mi, mode] of modes.entries()) {
         !!call && near && wall.mode === 'system' && !wall.tr && wall.b && wall.b.dist <= wall.b.R + 2 && /ZAMKNIĘTA — BLOKADA MASY/.test(wall.msg || ''),
         { scout, atSE, call, near, wall });
     }
+    const g6 = await ev('window.ZoneDev.guard ? window.ZoneDev.guard() : null');
     const x2 = await crossOut(2);
     const ok2 = await runUntil('window.ZoneDev.mode === "zone" && !window.ZoneDev.stats().transition', TR_FRAMES);
-    check('P1: wylot z celu przelotem przez granicę pod kątem SW (bez klawisza)', x2.ok && ok2 && angDiff(x2.tr?.angle, cornerTh(2)) < 0.02, { x2, s: await stats() });
+    check('P1: wylot z celu przelotem przez granicę pod kątem SW (bez klawisza; straż w spokoju, bez blokady)',
+      x2.ok && ok2 && angDiff(x2.tr?.angle, cornerTh(2)) < 0.02 && !!g6 && !g6.blockade && g6.state === 'calm',
+      { x2, straz: g6 && { blockade: g6.blockade, state: g6.state }, s: await stats() });
     await ev(`window.ZoneDev.toJumpPoint(${JSON.stringify(TARGET)}, 2, true)`);
     const ok3 = await runUntil('window.ZoneDev.mode === "system" && !window.ZoneDev.stats().transition', TR_FRAMES);
     const s3 = await stats();
