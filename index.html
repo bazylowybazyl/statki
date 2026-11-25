@@ -19375,6 +19375,8 @@
       get mode() { return ZoneMode?.mode || null; },
       get frames() { return zoneLoopFrames; },
       state: () => ZoneMode?.state || null,
+      /** Widok obrazu strefy ostatniej klatki (`fillZoneViewState`; null bez ZoneView) — sondy narzędzi. */
+      view: () => zoneViewState,
       jumpPoints: ZONE_JUMP_POINTS,
       /** Atlas w strefie punktu skoku `corner` (0 NE, 1 NW, 2 SW, 3 SE) — wzór DevScene.teleport. */
       toCorner(corner = 0) {

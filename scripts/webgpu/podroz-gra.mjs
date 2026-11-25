@@ -462,6 +462,53 @@ for (const [mi, mode] of modes.entries()) {
     await ev('window.ZoneDev.map()');
     await step(10);
 
+    // 2b. Sonda podpisów flot (zgłoszenie z gry 2026-11-25: podpisy „Konwój …” i kółka drżą): konwój w locie przy
+    // statku strefy, zoom 400, 60 klatek — podpis nakładki (fillText) = położenie floty w widoku obrazu tej klatki
+    // (`view.fleetX`, kamera widoku), kroki równe; `stary` — skok, jaki dałoby położenie z samego kroku 10 Hz (`f.x`)
+    krok('2b. sonda podpisów flot');
+    const probeSetup = await ev(`(() => {
+      const st = window.ZoneDev.state(); const fl = st.fleets.fleets;
+      let idx = -1, best = -1;
+      for (let i = 0; i < fl.length; i++) { const f = fl[i]; if (f.kind !== 'trade' || f.mode !== 1) continue; const sp = Math.hypot(f.vx, f.vy); if (sp > best) { best = sp; idx = i; } }
+      if (idx < 0 || !window.ZoneDev.view()) return null;
+      const f = fl[idx], sh = st.ship;
+      window.ZoneMode.state.autopilot = null;
+      sh.x = f.x - 0.3; sh.y = f.y; sh.vx = 0; sh.vy = 0; sh.speed = 0; sh.drive = 0;
+      const cam = window.ZoneMode.cam; cam.zoomTarget = 400; cam.zoom = 400; cam.init = false;
+      window.__sondaPodpisu = { idx, name: f.name, hunt: f.name + ' — pościg', last: null };
+      if (!window.__sondaHak) {
+        window.__sondaHak = true;
+        for (const C of [window.CanvasRenderingContext2D, window.OffscreenCanvasRenderingContext2D]) {
+          if (!C) continue;
+          const orig = C.prototype.fillText;
+          C.prototype.fillText = function (t, x, y, m) { const s = window.__sondaPodpisu; if (s && (t === s.name || t === s.hunt)) s.last = { x, y }; return m === undefined ? orig.call(this, t, x, y) : orig.call(this, t, x, y, m); };
+        }
+      }
+      return { idx, name: f.name, speed: +best.toFixed(3) };
+    })()`);
+    const probe = [];
+    if (probeSetup) {
+      await step(40);
+      for (let k = 0; k < 60; k++) {
+        await ev('(() => { window.__sondaPodpisu.last = null; return true; })()');
+        await step(1);
+        probe.push(await ev(`(() => { const s = window.__sondaPodpisu, v = window.ZoneDev.view(), f = window.ZoneDev.state().fleets.fleets[s.idx];
+          return { l: s.last, ex: (v.fleetX[s.idx] - v.camX) * v.zoom + v.viewW / 2, ey: (v.fleetY[s.idx] - v.camY) * v.zoom + v.viewH / 2,
+            kx: (f.x - v.camX) * v.zoom + v.viewW / 2 }; })()`));
+      }
+      await ev('(() => { window.__sondaPodpisu = null; return true; })()');
+    }
+    const pl = probe.filter((p) => p.l);
+    const secondDiff = (xs) => { let m = 0; for (let k = 2; k < xs.length; k++) m = Math.max(m, Math.abs(xs[k] - 2 * xs[k - 1] + xs[k - 2])); return m; };
+    const offX = pl.length ? Math.max(...pl.map((p) => Math.abs(p.l.x - p.ex))) : Infinity;
+    const offY = pl.length ? Math.max(...pl.map((p) => p.ey - p.l.y)) - Math.min(...pl.map((p) => p.ey - p.l.y)) : Infinity;
+    const jerk = secondDiff(pl.map((p) => p.l.x));
+    const jerkOld = secondDiff(pl.map((p) => p.kx));
+    const moved = pl.length > 1 ? pl[pl.length - 1].l.x - pl[0].l.x : 0;
+    check('sonda podpisów flot: podpis konwoju = położenie floty w widoku obrazu klatki (x, stały odstęp nad okręgiem), ruch równy — bez schodków kroku 10 Hz',
+      !!probeSetup && pl.length >= 55 && offX < 0.01 && offY < 0.01 && jerk < 0.5 && Math.abs(moved) > 1,
+      { probeSetup, klatki: pl.length, odchylenieX: +offX.toFixed(4), rozrzutY: +offY.toFixed(4), skokPodpisu: +jerk.toFixed(3), skokStary: +jerkOld.toFixed(3), ruchPx: +moved.toFixed(1) });
+
     // 3. F5 w strefie
     krok('3. F5 w strefie', LOAD_LIMIT);
     // statek staje (inaczej po wczytaniu leci dalej i porównanie zależy od liczby klatek) i przeskakuje hakiem w nowe
