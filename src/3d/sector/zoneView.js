@@ -111,10 +111,11 @@ export function createZoneRenderer(core) {
       R.image.setTextures(texs[0], texs.slice(1));
       R.files = texs;
       R.mode = 'files';
-      if (typeof core.queueTextureUpload === 'function') for (const t of texs) core.queueTextureUpload(t);
-      // gotowe, gdy kolejka wgrań je zdjęła (wgranie w wolnej chwili — ekran ładowania czeka na to przez track)
-      for (let k = 0; k < 2000 && core._textureUploadQueue && texs.some((t) => core._textureUploadQueue.includes(t)); k++) {
-        await new Promise((r) => setTimeout(r, 10));
+      // wgranie OD RAZU (kopia z ImageBitmap — milisekundy; zwykle na ekranie ładowania): `ready` przed pierwszą klatką gry.
+      // Kolejka „w wolnej chwili” (Core3D.queueTextureUpload — jedna tekstura na chwilę, do 2 s każda) spóźniała gotowość
+      // za limit flush ekranu ładowania (4 s) i faza `hold` wylotu czekała pod zakryciem (zgłoszenie 1A, 2026-11-25).
+      for (const t of texs) {
+        try { core.renderer.initTexture(t); } catch (e) { console.warn('[strefa] wgranie tekstury tła — przy rysunku:', e); }
       }
       // źródła po wgraniu: bitmapy zamknięte, w teksturze sam rozmiar (obraz się nie zmienia — three go nie czyta)
       for (const t of texs) {
