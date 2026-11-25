@@ -1245,7 +1245,7 @@
     } from "./src/data/lootGear.js";
     import {
       createEscapePods, launchEscapePods, stepEscapePods, setEscapePodRoute, escapePodsAllowed, POD_KIND,
-      fillEscapePodRenderFrame, escapePodCloakHidden, retargetEscapePods, bindEscapePodBays
+      fillEscapePodRenderFrame, escapePodCloakHidden, retargetEscapePods, bindEscapePodBays, clearEscapePods
     } from "./src/game/escapePods.js";
     import {
       createEscapePodRouter, syncEscapePodRouter, pickEscapePodStation, routeEscapePod, POD_PATH_STRIDE
@@ -19167,7 +19167,7 @@
     /**
      * Świat bitwy sprzątnięty (hold skoku z pola): wszystkie okręty strony pustki znikają bez wraku (wróg, skrzydło
      * w POWROCIE, myśliwce), wezwania w drodze odwołane, wraki (gorące i zimne), pociski, rakiety, zdarzenia rdzeni
-     * reaktorów, odroczone starty myśliwców i niezebrane kontenery przepadają — po powrocie do bitwy (to samo miejsce) nic nie zostaje ze starego pola.
+     * reaktorów, odroczone starty myśliwców, kapsuły ratunkowe (stracone — strona pustki nie ma stacji) i niezebrane kontenery przepadają — po powrocie do bitwy (to samo miejsce) nic nie zostaje ze starego pola.
      */
     function zoneBattleClearField() {
       zoneBattleCancelCalls();
@@ -19189,6 +19189,10 @@
       try { ReactorGame.clear(); } catch (err) { console.warn('[strefa] bitwa: rdzenie reaktorów', err); }
       __carrierSpawnQueue.length = 0;
       __fighterLaunchQueue.length = 0;
+      // kapsuły ratunkowe (okręty skrzydła gracza zniszczone w bitwie): strona pustki nie ma stacji — kapsuły bez celu
+      // dryfują do rozliczenia „stracona”; świat stoi w strefie, więc wisiałyby do następnej bitwy — stracone teraz
+      escapePods.stats.lost += escapePods.count;
+      clearEscapePods(escapePods);
       clearLootContainers(lootContainers);
     }
     /** Hak `battleEnd` (hold skoku z pola): wynik spotkania, kurs Atlasa, sprzątnięcie świata bitwy. */
