@@ -891,7 +891,8 @@ fazy w dzienniku workera.
 | koniec przejścia | **36 856 / 36 031** | **23 132** | **40 729 / 43 993** | **27 233** |
 | praca wątku workera (profil) | 24 215 / 23 687 | 10 601 | 26 987 / 29 197 | 13 657 |
 
-Pierwszy pomiar dnia (przed obiema rundami): hf-0004 38,1 s, Słońce 49,0 s. Graf modułów w przebiegu „po” szybszy
+Drugi przebieg „po” (bez profilu): hf-0004 22,9 s, Słońce 28,2 s. Pierwszy pomiar dnia (przed obiema rundami): hf-0004
+38,1 s, Słońce 49,0 s. Graf modułów w przebiegu „po” szybszy
 o ~1,3 s bez zmian w ładowaniu modułów — rozrzut maszyny (gra użytkownika obok).
 
 GRA 240 Hz: czasy nie zależą od taktu klatki (budowy grafów i czekanie na GPU — bez klatki i budzika), więc wynik
