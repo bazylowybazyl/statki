@@ -720,3 +720,11 @@ czyli przekracza granicę — kamera się oddala i jest w układzie gwiezdnym”
 - ZAPIS: położenie `system` niesie kąt wejścia zamiast rogu (stary zapis z rogiem → kąt tego rogu).
 - BEZ ZMIAN: przeładowanie strony przy innym układzie (`location.replace`), paliwo, eksploracja, przechwycenie i bitwa
   (P4, P5), podgląd mapy z układu (P3), zapis w strefie i w bitwie.
+- STAN (czubek 6f4801a7): logika granicy (część 1 sesji 1A) i nowy wygląd (sesja efektów) są w integracji. Promień
+  granicy = 15 km wewnątrz zacisku krawędzi świata (w Układzie Słonecznym ≈ 5,90 mln j. — dalej fizyka i tak nie puszcza
+  statku), wejście 25 km w głąb, pas ostrzegawczy 120 km. Czasy faz: `depart` 0 / 1,3 / 1,6 / 0,3 s, `arrive` 0 / 1,4 /
+  1,5 / 0,3 s, `minHold` 0,05 s; zakrycie = miękki blask gwiazdy układu w jej barwie; kamera układu odjeżdża do
+  0,14 × zoom gracza, kamera strefy `zoomFxLog` 0 ↔ ln(2000 / 190). Próba w przeglądarce (worker, Alfa Centauri):
+  wylot i przylot w obie strony, 0 błędów. Zostaje: widoczność granicy (CIC, radar, okręgi w strefie), usunięcie
+  punktów skoku, HUD gasnący w `out`, barwa gwiazdy w rekordzie, narzędzie trasy na nowe wyzwalanie, tryb off,
+  przylot z przeładowaniem, granica zamknięta w grze, cztery testy `cameraRig` (wzorzec wiersza kopa warpa).
