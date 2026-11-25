@@ -663,10 +663,14 @@ synchronicznych, oba tryby renderu, zrzuty w `.tmp/podroz/<tag>/`. Słońce bez 
   do × 0,14 (człon przejściowy log(zoom) w bloku kamery — `camera.targetZoom` gra nadpisuje co klatkę). Warunki skoku
   przy długich fazach: okrąg punktu skoku tylko przy starcie wylotu; skok z pola — start ≥ 30 km, przerwanie w
   `charge` / `out` dopiero < 25 km. Przejście CIC ↔ mapa: treść CIC skalowana wokół środka kadru (`zoneFxLook`).
-- OTWARTE (diagnoza — sesja 1B): w trybie worker przy czwartym wczytaniu strony w tej samej karcie brak pamięci na
-  obrazy gry (`ImageBitmap could not be allocated`, `nebula.webp` / `sky-equirect.webp`; 2 z 4 przebiegów z efektami,
-  przy grze użytkownika w tle) — przylot do innego układu to przeładowanie strony, więc trzeba ustalić, czy pamięć
-  rośnie z każdym wczytaniem i skąd.
+- PAMIĘĆ PRZY KOLEJNYCH WCZYTANIACH (rozstrzygnięte, czubek 185a0e9a): brak pamięci przy czwartym wczytaniu strony w
+  karcie (`ImageBitmap could not be allocated`) to bfcache Chrome — nawigacja z nowym wpisem historii zostawiała starą
+  stronę zamrożoną z workerem renderu i urządzeniem GPU (alfa-centauri sama 2,5 GB procesu GPU, z jedną zamrożoną
+  stroną 9,3 GB, z dwiema 11,1 GB; stan sprzed strefy — `main` rośnie tak samo, strefa tylko mnoży przeładowania).
+  Poprawka: przeładowania gry przez `location.replace` + zapas `pagehide` (worker renderu ginie) / `pageshow`
+  (przeładowanie); po niej 6 wczytań bez przyrostu. Zasada w regule `uklady-gwiezdne`, pomiar:
+  `scripts/webgpu/przeladowania-gra.mjs`. Osobny temat (nie ta praca): sama strona Słońca to ~7 GB procesu GPU i
+  ~9,3 GB rendererów w pomiarze 1B.
 - Zostaje: zaczep CIC dla przejścia CIC ↔ mapa (1A, kontrakt `zoneFxLook` → `cicScale`, `cic`), zrzuty faz z gry i
   przebieg off z efektami (sesja efektów), wspólny strażnik ciszy harnessów w
   `scripts/webgpu/wspolne.mjs` (dziś dwie kopie tej samej reguły w `podroz-gra.mjs` i `strefa-obraz-gra.mjs`),
