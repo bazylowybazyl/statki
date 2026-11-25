@@ -34469,6 +34469,16 @@
       r.enabled = cameraFrameRollAllowed() && !!ship && !ship.destroyed;
       stepCameraRigRoll(cameraRig, r, cameraRigTune);
     }
+    // Przejścia strefy (src/game/zone/zoneJumpChoreo.js): odjazd i dojazd kamery układu — wylot i przylot przez granicę
+    // układu, skok z pola bitwy. Trzeci człon przejściowy log(zoom) obok kopu warpa i reżysera kadru, z podłogą pod limit
+    // kadłuba na czas odjazdu (bez zatrzaśniętego kadru przylotu warpa). Woła `updateCameraWarpKick` po swojej sumie.
+    function zoneJumpCameraTerm(gameDt, suspended) {
+      const choreo = window.ZoneJumpChoreo;
+      if (!choreo || camera.mode !== 'ship' || suspended) return;
+      const log = choreo.zoomLog(ZoneMode ? ZoneMode.transition : null, gameDt);
+      if (log < 0 && !(camera.zoomImpulseMin > 0)) camera.zoomImpulseMin = choreo.zoomFloor(cameraZoomBase(camera));
+      camera.zoomImpulseLog += log;
+    }
     function updateCameraWarpKick(gameDt) {
       const w = _cameraWarpInput;
       w.dt = gameDt;
@@ -34564,12 +34574,10 @@
       // Reżyser kadru (cameraDirector.js): jego oddalenie to drugi człon log(zoom) — tylko kamera statku; przejście
       // prowadzące zoom i inne tryby zerują go od razu (wejście w RTS przenosi je wcześniej na zoom gracza).
       if (camera.mode !== 'ship' || w.suspend) resetCameraDirector(cameraDirector);
-      // Skok w strefę (src/game/zone/zoneJumpChoreo.js): odjazd kamery w `charge` / `out` wylotu i skoku z pola bitwy —
-      // trzeci człon log(zoom), z podłogą pod limit kadłuba na czas odjazdu (bez zatrzaśniętego kadru przylotu warpa).
-      const zoneJumpLog = window.ZoneJumpChoreo && camera.mode === 'ship' && !w.suspend
-        ? window.ZoneJumpChoreo.zoomLog(ZoneMode ? ZoneMode.transition : null, gameDt) : 0;
-      if (zoneJumpLog < 0 && !(camera.zoomImpulseMin > 0)) camera.zoomImpulseMin = window.ZoneJumpChoreo.zoomFloor(cameraZoomBase(camera));
-      camera.zoomImpulseLog = cameraRig.warpZoomLog + cameraDirector.zoomLog + zoneJumpLog;
+      camera.zoomImpulseLog = cameraRig.warpZoomLog + cameraDirector.zoomLog;
+      // Przejścia strefy: trzeci człon log(zoom) — osobna funkcja (strażnik `tests/cameraRig.test.mjs` ładuje tę funkcję
+      // bez kleju strefy, a wiersz kopa warpa wyżej zostaje dosłownie).
+      if (typeof zoneJumpCameraTerm === 'function') zoneJumpCameraTerm(gameDt, w.suspend);
     }
     // OŚ β SOCZEWKI ŚWIATA gracza (nowy warp, DECYZJE P1 — src/render/warpLensPhase.js): raz na klatkę renderu (render(),
     // przed migawką i klatką „Nurtu”), ZEGAREM GRY (SimClock.render — w pauzie stoi): ładowanie podnosi świat, kop domyka,

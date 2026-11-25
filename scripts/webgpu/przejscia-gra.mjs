@@ -66,6 +66,7 @@ const TR = `(() => { const t = window.ZoneMode && window.ZoneMode.transition; if
   const c = window.camera, sh = window.ship;
   return { kind: t.kind, phase: t.phase, u: Math.round(t.u * 1000) / 1000, cover: Math.round(t.cover * 1000) / 1000, fx: t.fx,
     zoom: c ? Math.round(c.zoom * 1000) / 1000 : null, zoomCel: c ? Math.round(c.targetZoom * 1000) / 1000 : null,
+    zoomStrefy: window.ZoneMode.cam ? Math.round(window.ZoneMode.cam.view) : null, zoomFxLog: Math.round((window.ZoneMode.zoomFxLog || 0) * 1000) / 1000,
     rozkaz: sh && sh.command ? sh.command.type : null, v: sh && sh.vel ? Math.round(Math.hypot(sh.vel.x, sh.vel.y)) : null }; })()`;
 const ORDER = ['charge', 'out', 'hold', 'in', 'settle'];
 
@@ -197,8 +198,12 @@ for (const [mi, mode] of modes.entries()) {
     await step(20);
     }
 
-    // ── P1: wylot ──
-    await ev('window.ZoneDev.depart()');
+    // ── P1: wylot (tryb `granica`: prawdziwe przekroczenie okręgu granicy lotem, bez klawisza) ──
+    if (granica) {
+      r.granica = await ev('window.ZoneDev.toBoundary(0.6, 1500)');
+      await step(20);
+      await ev('window.ZoneDev.crossBoundary(600)');
+    } else await ev('window.ZoneDev.depart()');
     if (await until('depart', 'out', 0.3)) await shot('p1-out-odjazd', 'P1 out: kamera układu odjeżdża');
     if (await until('depart', 'out', 0.65)) await shot('p1-out-blask', 'P1 out: blask gwiazdy nadchodzi od jej strony');
     if (await until('depart', 'out', 0.92)) await shot('p1-out-koniec', 'P1 out: blask prawie na całym kadrze');
@@ -214,9 +219,8 @@ for (const [mi, mode] of modes.entries()) {
     if (String(args.do || '') === 'p1') throw new Error('koniec na życzenie (--do p1)');
     if (granica) {
       // ── P2a: przylot do układu strony (bez przeładowania) ──
-      await ev('window.ZoneDev.toJumpPoint("sol", 0)');
-      await step(30);
-      r.p2a = await ev('window.ZoneDev.arrive()');
+      // wlot do okręgu układu w strefie (bez klawisza) — pod tym samym kątem co wylot
+      r.p2a = await ev('window.ZoneDev.toJumpPoint("sol", 0, true, 0.6)');
       if (await until('arrive', 'out', 0.3)) await shot('p2a-out-wjazd', 'P2a out: kamera strefy wjeżdża w gwiazdę');
       if (await until('arrive', 'out', 0.6)) await shot('p2a-out-blask', 'P2a out: blask gwiazdy rośnie');
       if (await until('arrive', 'out', 0.9)) await shot('p2a-out-koniec', 'P2a out: blask zalewa kadr');
