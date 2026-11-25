@@ -378,6 +378,8 @@ for (const [mi, mode] of modes.entries()) {
     // P3 z CIC (efekty etapu 3): mapa układu kurczy się do gwiazdy układu w `out` otwarcia i rośnie z niej w `in`
     // zamknięcia (skala i krycie z osi czasu zoneFxLook) — po 3 zrzuty każdej z tych faz; CIC znika dopiero pod zakryciem
     const phaseShots = async (kind, phase, tag) => {
+      // najpierw początek fazy (zamknięcie zaczyna od `out` i `hold`), potem klatki przy u 0,25 / 0,5 / 0,8
+      await runUntil(`(() => { const t = window.ZoneDev.stats().transition; return !t || t.kind !== ${JSON.stringify(kind)} || t.phase === ${JSON.stringify(phase)}; })()`, TR_FRAMES, 1);
       for (const [k, at] of [[1, 0.25], [2, 0.5], [3, 0.8]]) {
         await runUntil(`(() => { const t = window.ZoneDev.stats().transition; return !t || t.kind !== ${JSON.stringify(kind)} || t.phase !== ${JSON.stringify(phase)} || t.u >= ${at}; })()`, 240, 1);
         const t = (await stats()).transition;
