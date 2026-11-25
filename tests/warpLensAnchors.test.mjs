@@ -306,7 +306,8 @@ test('HUD (E4) i kropki (E2): ta sama oś — warpLensHudBeta / warpLensFrontBet
   // wpięcie strony: znaczniki świata × alfa, kontakty, podpisy planet, nakładki NPC; HUD kursu warpa bez zmian
   const html = read('index.html');
   assert.match(html, /_hudLensAlpha = warpLensOverlayAllowed\(\) \? 1 - warpLensHudBeta\(s\) : 1;/);
-  assert.match(html, /if \(_hudLensAlpha < 0\.999\) ctx\.globalAlpha \*= _hudLensAlpha;\s*ContactMarkers\.draw\(/);
+  // znaczniki kontaktów: alfa soczewki × krycie HUD-u układu w przejściu strefy (`_zoneSysHudA`, reguła `strefa-w-grze`)
+  assert.match(html, /const contactA = _hudLensAlpha \* _zoneSysHudA;\s*if \(contactA > 0\.01\) \{\s*ctx\.save\(\);\s*if \(contactA < 0\.999\) ctx\.globalAlpha \*= contactA;\s*ContactMarkers\.draw\(/);
   assert.match(html, /if \(hudLensA < 0\.999\) ctx\.globalAlpha \*= hudLensA;\s*drawPlanetLabels\(ctx, cam\);/);
   // absolutna alfa w rysunku (liny, zaznaczenie) — chowane od progu kropki (D1)
   assert.match(html, /function warpLensHudWorld\(\) \{ return _hudLensAlpha > 1 - WARP_LENS_DOT_SWAP; \}/);
