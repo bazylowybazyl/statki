@@ -81,6 +81,67 @@ export function zoneFxHoldCss(rec) {
   return zoneFxFlashCss(tint, L.flashTint, L.soft);
 }
 
+/** Napisy ekranu ładowania przejścia (kanwa `drawZoneLoading` i zakrycie strony przed modułami — `zoneLoadingCoverCss`). */
+export function zoneLoadingTexts(st) {
+  const L = ZoneLoadingLook[st?.kind] || ZoneLoadingLook.arrive;
+  return {
+    head: L.broken ? 'PRZECHWYCENIE' : 'PRZYLOT DO UKŁADU',
+    title: L.broken ? (st.bandName || 'Nieznana banda') : (st.targetName || 'Nieznany układ'),
+    sub: L.broken ? 'tunel zerwany — wyjście z warpa' : [st.starClass, st.owner].filter(Boolean).join('  ·  ')
+  };
+}
+
+/**
+ * Tło ekranu ładowania przejścia jako napisy CSS — dla ZAKRYCIA strony po przeładowaniu (skrypt inline `index.html`,
+ * od pierwszej klatki dokumentu, zanim moduły ruszą; liczy stara strona): `flash` — barwa błysku (początek ekranu,
+ * koniec `out` starej strony), `tone` — to, co kanwa rysuje po odsłonięciu (winieta pod napisy, blask gwiazdy albo pas
+ * tunelu, toń — bez smug), `base` — sama toń, `accent` — barwa napisu nagłówka i paska (przedrostek `rgba(r, g, b, `).
+ * Te same liczby co `drawZoneLoading` przy `reveal` = 1 (`w`, `h` — rozmiar kadru [px CSS]).
+ */
+export function zoneLoadingCoverCss(st, w, h) {
+  const L = ZoneLoadingLook[st?.kind] || ZoneLoadingLook.arrive;
+  const tint = st.tint || (L.glow ? ZONE_FX_STAR_TINT : ZONE_FX_TINT);
+  const [fr, fg, fb] = zoneFxFlashRgb(tint, L.flashTint, L.soft);
+  const tr = Math.round(255 * Math.pow(clamp01(num(tint[0], 1)), 1 / 2.2));
+  const tg = Math.round(255 * Math.pow(clamp01(num(tint[1], 1)), 1 / 2.2));
+  const tb = Math.round(255 * Math.pow(clamp01(num(tint[2], 1)), 1 / 2.2));
+  let dx = num(st.dirX);
+  let dy = num(st.dirY, -1);
+  const dl = Math.sqrt(dx * dx + dy * dy);
+  if (dl > 1e-6) { dx /= dl; dy /= dl; } else { dx = 0; dy = -1; }
+  const W = Math.max(1, num(w, 1280));
+  const H = Math.max(1, num(h, 720));
+  const cx = W / 2;
+  const cy = H / 2;
+  const R = 0.5 * Math.sqrt(W * W + H * H) + 40;
+  const px = (v) => `${Math.round(v)}px`;
+  const vig = `radial-gradient(circle ${px(Math.max(W, H) * 0.6)} at 50% 50%, rgba(0, 0, 0, 0.55) ${px(Math.min(W, H) * 0.08)}, rgba(0, 0, 0, 0) ${px(Math.max(W, H) * 0.6)})`;
+  let base;
+  let layer;
+  if (L.glow) {
+    base = `rgb(${Math.round(fr * 0.07 + 2)}, ${Math.round(fg * 0.07 + 2)}, ${Math.round(fb * 0.08 + 4)})`;
+    const core = (v) => Math.round(v + (255 - v) * 0.55);
+    const g = `rgba(${fr}, ${fg}, ${fb}, `;
+    layer = `radial-gradient(circle ${px(R * 2.05)} at ${px(cx + dx * R * 1.05)} ${px(cy + dy * R * 1.05)}, rgba(${core(fr)}, ${core(fg)}, ${core(fb)}, 1) 0%, ${g}0.9) 16%, ${g}0.34) 40%, ${g}0.1) 70%, ${g}0) 100%)`;
+  } else {
+    base = `rgb(${L.bg[0]}, ${L.bg[1]}, ${L.bg[2]})`;
+    // pas wzdłuż osi kursu: gradient w poprzek kursu, wzdłuż (−dy, dx) jak na kanwie (kąt CSS: 0deg = w górę, 90deg = w prawo)
+    const deg = Math.round(Math.atan2(-dy, -dx) * 180 / Math.PI);
+    const hot = `rgba(${L.bgHot[0]}, ${L.bgHot[1]}, ${L.bgHot[2]}, `;
+    layer = `linear-gradient(${deg}deg, ${hot}0.75) 0%, ${hot}0.2) 30%, ${hot}0.06) 50%, ${hot}0.2) 70%, ${hot}0.75) 100%)`;
+  }
+  return {
+    flash: `rgb(${fr}, ${fg}, ${fb})`,
+    tone: `${vig}, ${layer}, ${base}`,
+    base,
+    accent: `rgba(${Math.min(255, tr + 40)}, ${Math.min(255, tg + 40)}, ${Math.min(255, tb + 40)}, `
+  };
+}
+
+/** Bieg jasnego odcinka po pasku postępu [okresów na sekundę] — pasek nigdy nie stoi (postęp skacze rzadko: pas workera
+ *  ~20 s na jednym procencie); zakrycie strony (`index.html`, `hf-wz-bieg`) biegnie w tym samym tempie. */
+export const ZONE_LOADING_BAR_RUN_HZ = 0.45;
+
 /** Wygląd na rodzaj przejścia (rejestr `ZoneLoadingLook[kind]` gry). */
 export const ZoneLoadingLook = Object.freeze({
   arrive: Object.freeze({ glow: true, soft: 1, broken: false, flashTint: 1, streaks: 0, tintMix: 0.45, bg: [4, 9, 20], bgHot: [18, 38, 74] }),
@@ -236,11 +297,7 @@ export function drawZoneLoading(ctx, w, h, st) {
     const accent = `rgba(${Math.min(255, tr + 40)}, ${Math.min(255, tg + 40)}, ${Math.min(255, tb + 40)}, `;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'alphabetic';
-    const head = L.broken ? 'PRZECHWYCENIE' : 'PRZYLOT DO UKŁADU';
-    const title = L.broken ? (st.bandName || 'Nieznana banda') : (st.targetName || 'Nieznany układ');
-    const sub = L.broken
-      ? 'tunel zerwany — wyjście z warpa'
-      : [st.starClass, st.owner].filter(Boolean).join('  ·  ');
+    const { head, title, sub } = zoneLoadingTexts(st);
     ctx.globalAlpha = ta;
     ctx.fillStyle = accent + '0.85)';
     ctx.font = '600 12px system-ui, "Segoe UI", sans-serif';
@@ -264,6 +321,15 @@ export function drawZoneLoading(ctx, w, h, st) {
     ctx.fillRect(bx, by, bw, 2);
     ctx.fillStyle = accent + '0.95)';
     ctx.fillRect(bx, by, bw * progress, 2);
+    // bieg: jasny odcinek przez cały tor (także nad wypełnieniem) — postęp stoi długo w jednym miejscu
+    const run = (t * ZONE_LOADING_BAR_RUN_HZ) % 1;
+    const rw = bw * 0.18;
+    const r0 = Math.max(bx, bx - rw + run * (bw + rw));
+    const r1 = Math.min(bx + bw, bx + run * (bw + rw));
+    if (r1 > r0) {
+      ctx.fillStyle = accent + '0.6)';
+      ctx.fillRect(r0, by, r1 - r0, 2);
+    }
     ctx.fillStyle = 'rgba(170, 186, 210, 0.85)';
     ctx.font = '400 11px system-ui, "Segoe UI", sans-serif';
     ctx.fillText(`${Math.round(progress * 100)}%`, cx, by + 20);

@@ -84,6 +84,59 @@ const TR_FRAMES = 1500;
 const BITWA = Number(args.bitwa ?? 1) !== 0;
 /** `--tylkoStrony 1` — sam krok 0 (trzy strony startują bez błędów: Słońce, układ bez domu, pustka), bez trasy. */
 const ONLY_PAGES = Number(args.tylkoStrony ?? 0) !== 0;
+/**
+ * `--czasy 1` — sam POMIAR przylotu z przeładowaniem (zgłoszenie użytkownika 2026-11-25: „wlot do układu pokazuje main
+ * menu, potem ładowanie strasznie długie”): start na `--czasyStart` (alfa-centauri), przylot do układu proceduralnego
+ * `--czasyCel` (hf-0004) i do Słońca; oś czasu od `location.replace` starej strony (znaczniki `window.__pageT`, kroki
+ * `__startSteps`, nawigacja), zrzuty pierwszych klatek nowego dokumentu, dziennik przygotowania workera →
+ * `.tmp/strefa/ladowanie-przylotu.md` (+ `czasy.json` w katalogu wyniku).
+ */
+const CZASY = Number(args.czasy ?? 0) !== 0;
+const CZASY_START = String(args.czasyStart || 'alfa-centauri');
+const CZASY_PROC = String(args.czasyCel || 'hf-0004');
+const czasyMd = { started: false };
+const CZASY_NAZWY = Object.freeze({
+  stara: 'przeładowanie z gry (stara strona: location.replace)', nowy: 'nowy dokument (początek nawigacji)',
+  responseEnd: 'odpowiedź serwera (responseEnd)', naglowek: 'skrypt w <head>', domInteractive: 'DOM sparsowany (domInteractive)',
+  dcl: 'DOMContentLoaded', modul: 'moduł gry ruszył (graf importów wczytany i wykonany)', modulKoniec: 'koniec ciała modułu gry',
+  load: 'zdarzenie load', wczytanie: 'loadGameFromSave', ekonomia: 'ekonomia z zapisu gotowa (worker ruchu)',
+  startGame: 'startGame', zapis: 'zapis gracza i strefy zastosowany', krok_audio: 'dźwięk, modele broni',
+  krok_menuZjechalo: 'czekanie na zjazd menu', krok_npcFlota: 'NPC, flota', krok_cienPol: 'cień pól pasa',
+  krok_pas: 'pas (bank skał w workerze)', krok_wydobycie: 'wydobycie (platforma, fizyka skał)', krok_nea: 'przelot NEA',
+  krok_komety: 'komety (+ klatka po pasie)', krok_npcStep: 'wstępna symulacja NPC',
+  krok_planety: 'planety (tryb off)', krok_obrazStrefyInit: 'obraz strefy: init', krok_flush: 'rozgrzewka strony (tryb off)',
+  krok_workerScena: 'worker: scena gotowa (prepare)', krok_workerKlatkaZero: 'worker: klatka zero, passy, stacje (prepare)',
+  krok_fade: 'tło menu: najazd ≥ 2,2 s + wygaszenie', krok_petla: 'pętla gry ruszyła', krok_pierwszaKlatka: 'pierwsza klatka gry',
+  krok_koniecLadowania: 'ekran ładowania schowany', przejscie_hold: 'przejście wznowione (hold)', przejscie_in: 'faza in',
+  przejscie_settle: 'faza settle', przejscie_done: 'koniec przejścia', ekranPrzylotuZdjety: 'ekran ładowania przylotu zdjęty'
+});
+/** Oś czasu przylotu: znaczniki [ms od location.replace starej strony], posortowane, z odcinkami. */
+function czasyOs(rec) {
+  const T = rec.T || {};
+  const base = Number.isFinite(T.stara) ? T.stara : 0;
+  const ev = [];
+  const put = (k, v) => { if (Number.isFinite(v)) ev.push({ k, t: Math.round(v - base) }); };
+  put('stara', base);
+  put('nowy', 0);
+  for (const k of ['responseEnd', 'domInteractive', 'dcl', 'load']) put(k, rec.nav?.[k]);
+  for (const [k, v] of Object.entries(T)) if (k !== 'stara') put(k, v);
+  ev.sort((a, b) => a.t - b.t);
+  for (let i = 0; i < ev.length; i++) ev[i].d = i ? ev[i].t - ev[i - 1].t : 0;
+  return ev;
+}
+function czasyMarkdown(mode, list) {
+  const out = [`## Tryb ${mode}`, ''];
+  for (const rec of list) {
+    out.push(`### Przylot z przeładowaniem: ${rec.label} (\`${rec.target}\`)`, '', '| ms od przeładowania | odcinek [ms] | zdarzenie |', '|---:|---:|---|');
+    for (const e of czasyOs(rec)) out.push(`| ${e.t} | ${e.d} | ${CZASY_NAZWY[e.k] || e.k} |`);
+    if (rec.worker?.length) { out.push('', 'Worker renderu (dziennik):', ''); for (const l of rec.worker) out.push(`- \`${String(l).slice(0, 220)}\``); }
+    if (rec.pos) out.push('', `Atlas przy przygotowaniu sceny: ${JSON.stringify(rec.pos.prep)} (${rec.pos.sunDist} j. od gwiazdy), z zapisu: ${JSON.stringify(rec.pos.save)} (${rec.pos.saveSunDist} j.)`);
+    if (rec.res) out.push('', `Zasoby dokumentu: ${rec.res.n}, moduły JS przed startem modułu gry: ${rec.res.js} (${rec.res.jsKB} KB), ostatni do ${rec.res.jsEnd} ms od początku dokumentu`);
+    if (rec.zrzuty?.length) out.push('', `Zrzuty pierwszych klatek nowego dokumentu: ${rec.zrzuty.map((z) => `\`${z.plik}\` (${z.stan})`).join(', ')}`);
+    out.push('');
+  }
+  return out.join('\n');
+}
 /** Strony kroku 0: Słońce (dom), układ bez domu (cel trasy), strona pustki. */
 const START_PAGES = Object.freeze([
   ...(Number(args.stronySol ?? 0) ? [['&uklad=sol', 'start: Słońce']] : []),
@@ -364,6 +417,80 @@ for (const [mi, mode] of modes.entries()) {
     return !!(await ev(expr));
   };
   try {
+    if (CZASY) {
+      // POMIAR przylotu z przeładowaniem: dokumenty PRZYLOTU ruszają z zegarem RZECZYWISTYM harnessu (domyślnie stoi do
+      // kroków — wczytanie i przejście szłyby w czasie wirtualnym); strona startowa — zwykłe kroki narzędzia
+      let realClockOn = false;
+      krok('czasy: start na stronie układu bez domu', LOAD_LIMIT);
+      await navigate(`&uklad=${CZASY_START}`, `czasy: start (${CZASY_START})`);
+      await ev(`(() => { document.getElementById('btn-new-game')?.click(); return true; })()`);
+      await sleep(700);
+      await ev(`(() => { document.querySelector('[data-story-campaign="0"]')?.click(); document.getElementById('btn-mode-single')?.click(); return true; })()`);
+      await waitRunning('czasy: nowa gra');
+      r.czasy = [];
+      for (const [target, label] of [[CZASY_PROC, 'układ proceduralny'], ['sol', 'Słońce']]) {
+        krok(`czasy: przylot z przeładowaniem — ${label} (${target})`, LOAD_LIMIT);
+        const xo = await crossOut(0);
+        // pierwszy wylot na stronie = pierwsze włączenie obrazu strefy: `hold` czeka na jego gotowość (wypiek, rozgrzewka)
+        const okz = await runUntil('window.ZoneDev.mode === "zone" && !window.ZoneDev.stats().transition', 12000);
+        // start przejścia bywa przeoczony przy dłuższym `hold` (obraz strefy) — liczy się, że strefa jest osiągnięta
+        if (!okz) throw new Error(`czasy: wylot nie doszedł do strefy (${target}): ${JSON.stringify({ xo, okz })}`);
+        await zoneNudge(0, 0);
+        await step(10);
+        await collectPage(`czasy: przeładowanie do ${target}`);
+        if (!realClockOn) {
+          realClockOn = true;
+          await race(cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: 'if (window.__harness) window.__harness.clock.mode = "real";' }), 10000, 'zegar rzeczywisty');
+        }
+        await ev(`window.ZoneDev.toJumpPoint(${JSON.stringify(target)}, 1, true)`);
+        // stara strona: kroki do `hold` przylotu (zapis, location.replace) — bez czekania na wynik
+        const wl0 = workerLogs.length;
+        await ev('(() => { window.__harness.step(1200); return true; })()');
+        pageLabel = `czasy: ${label} (${target})`;
+        // pierwsze klatki NOWEGO dokumentu (co widać, zanim moduł gry ruszy) — zrzuty co ~150 ms
+        const zrzuty = [];
+        const tw = Date.now();
+        while (Date.now() - tw < 120000) {
+          let s = null;
+          try { s = await race(evaluate(cdp, '({ q: location.search, rs: document.readyState, mod: !!(window.__pageT && window.__pageT.modul), zak: document.documentElement.classList.contains("hf-wczytaj"), menu: !!(document.getElementById("main-menu") && !document.getElementById("main-menu").classList.contains("hidden") && getComputedStyle(document.getElementById("main-menu")).display !== "none") })', 3000), 4000, 'stan'); } catch { s = null; }
+          if (s && s.q.includes(`uklad=${target}`)) {
+            if (zrzuty.length < 3) {
+              try {
+                const png = await race(cdp.send('Page.captureScreenshot', { format: 'png' }), 8000, 'zrzut');
+                const plik = join(out, `${mode}__czasy-${target}-${zrzuty.length}.png`);
+                writeFileSync(plik, Buffer.from(png.data, 'base64'));
+                zrzuty.push({ plik, menu: !!s.menu, stan: `${s.rs}${s.mod ? ', moduł' : ''}${s.zak ? ', zakrycie' : ''}${s.menu ? ', MENU WIDAĆ' : ''}` });
+              } catch { /* zrzut nieudany */ }
+            }
+            if (s.mod) break;
+          }
+          await sleep(150);
+        }
+        if (!await waitFor(cdp, `window.CURRENT_SYSTEM_ID === ${JSON.stringify(target)} && ${READY}`, 240000, 300)) throw new Error(`czasy: strona ${target} nie wstała`);
+        const done = await waitFor(cdp, '!!(window.__pageT && (window.__pageT.przejscie_done || window.__pageT.przejscie_abort))', 120000, 300);
+        const tim = await ev(`(() => { const n = performance.getEntriesByType('navigation')[0]; return { T: window.__pageT || null, steps: window.__startSteps || null, pos: window.__startPrepPos || null,
+          nav: n ? { responseEnd: Math.round(n.responseEnd), domInteractive: Math.round(n.domInteractive), dcl: Math.round(n.domContentLoadedEventEnd), load: Math.round(n.loadEventEnd) } : null,
+          // zasoby dokumentu: moduły JS (dev Vite — każdy moduł osobnym żądaniem) i koniec ostatniego przed startem modułu gry
+          res: (() => { const e = performance.getEntriesByType('resource'); const js = e.filter((x) => /\\.(m?js|ts)(\\?|$)/.test(x.name) && x.startTime < ((window.__pageT && window.__pageT.modul) || Infinity));
+            return { n: e.length, js: js.length, jsEnd: js.length ? Math.round(Math.max(...js.map((x) => x.responseEnd))) : null, jsKB: Math.round(js.reduce((s, x) => s + (x.decodedBodySize || 0), 0) / 1024) }; })() }; })()`);
+        const worker = workerLogs.slice(wl0).filter((l) => /przygotowanie|wypiek|bank|niebo|planet|mgławic|pas:/i.test(l)).slice(0, 40);
+        const rec = { target, label, done, ...tim, worker, zrzuty };
+        r.czasy.push(rec);
+        const os = czasyOs(rec);
+        const last = os[os.length - 1];
+        check(`czasy: przylot do ${target} — przejście do końca, oś czasu zebrana (${last ? `${last.t} ms` : '?'})`, done && !!tim.T, { zrzuty: zrzuty.map((z) => z.stan), koniec: last, res: tim.res });
+        check(`czasy: przylot do ${target} — menu główne nie widać na zrzutach nowego dokumentu (${zrzuty.length})`, zrzuty.length > 0 && zrzuty.every((z) => !z.menu), zrzuty.map((z) => z.stan));
+        await waitRunning(`czasy: ${target}`);
+      }
+      writeFileSync(join(out, `${mode}__czasy.json`), JSON.stringify(r.czasy, null, 1));
+      try {
+        mkdirSync(resolve(repo, '.tmp/strefa'), { recursive: true });
+        const f = resolve(repo, '.tmp/strefa/ladowanie-przylotu.md');
+        const body = `${czasyMarkdown(mode, r.czasy)}\n`;
+        if (!czasyMd.started) { czasyMd.started = true; writeFileSync(f, `# Ładowanie przylotu z przeładowaniem — pomiar (${tag})\n\n${body}`); }
+        else writeFileSync(f, readFileSync(f, 'utf8') + body);
+      } catch (e) { console.warn('czasy: zapis .md', e?.message || e); }
+    } else {
     // 0. Trzy strony startują bez błędów (decyzja sesji prowadzącej 2026-11-25: błąd TDZ wywracał start stron bez domu)
     // — przed dłuższą trasą: nowa gra na każdej, kilkadziesiąt klatek, 0 błędów konsoli strony i workera
     krok('0. trzy strony: Słońce, układ bez domu, pustka — start bez błędów', LOAD_LIMIT);
@@ -919,6 +1046,7 @@ for (const [mi, mode] of modes.entries()) {
       await shot('16-bitwa-po-przeladowaniu');
     }
 
+    }
     }
     krok('koniec: wynik ostatniej strony');
     await collectPage('koniec przebiegu');

@@ -295,6 +295,14 @@ if (isWorker) {
       try { hex.prewarmHexShips3D({ canvas: st.canvas }); } catch (e) { report(e, 'prewarmHexShips3D'); }
       try { shields.prewarmShields3D(); } catch (e) { report(e, 'prewarmShields3D'); }
     };
+    // Przygotowanie sceny przy „Start” (nie po klatce zero), które przyszło przed gotowym GPU — teraz, jak w onmessage po
+    // gotowym GPU, nie po całym init efektów: strona z wczytaniem (`?wczytaj=1`, przylot z przeładowaniem) startuje grę,
+    // zanim worker ma urządzenie, i jej przygotowanie czekało w `early` na efekty (pomiar 2026-11-25, przylot do Słońca:
+    // start przygotowania ~44 s od init workera, klatka zero strony 15 s). Po `gamePrewarm` — przygotowanie je woła.
+    for (let i = 0; i < early.length;) {
+      const q = early[i];
+      if (q.type === 'prepare' && !q.afterFrame) { early.splice(i, 1); handle(q); } else i++;
+    }
     // efekty (pule GPU, fabryki wybuchów, mostki, rdzenie, pył, luk, rozpad, warp) — RW-41c: PO gotowości tła menu
     // (albo po 15 s), w porcjach z oddaniem wątku: synchroniczne kilka sekund stało przed budową ringu tła
     const yieldTask = () => new Promise((r) => setTimeout(r, 0));
@@ -619,7 +627,10 @@ if (isWorker) {
       const belt = createAsteroidBelt({ world });
       const tB = performance.now();
       await belt.initGpu();
-      console.log(`[render.worker] pas: initGpu ${Math.round(performance.now() - tB)} ms`);
+      // rozbicie (czasy przylotu z przeładowaniem, `podroz-gra.mjs --czasy 1`): od init workera do startu pasa, wypiek
+      // banku skał, reszta budowy do `ready`, rozgrzewka pipeline'ów pasa (`_prewarm`)
+      const bms = Math.round(belt.bank?.bakeMs || 0), ims = Math.round(belt.initMs || 0), gms = Math.round(belt.gpuMs || 0);
+      console.log(`[render.worker] pas: initGpu ${Math.round(performance.now() - tB)} ms (start ${Math.round(tB - st.t0)} ms od init; bank skał ${bms} ms, budowa ${ims - bms} ms, rozgrzewka ${gms - ims} ms)`);
       st.belt = belt;
       applyBeltGfx();
       postMessage({ type: 'beltReady', t: [tB - st.t0, performance.now() - st.t0] });
@@ -1372,11 +1383,14 @@ if (isWorker) {
     // kampania: baza piratów misji 1 pod kurtyną (bryła, kratownice, woksele w tle) — nie przy wylocie z hali K-7
     if (m.pirateBase && !m.afterFrame) await startPirateBasePrep();
     const waits = [];
+    const ringKeys = [];   // dziennik: które ringi przygotowanie budowało (klucz@odległość od statku [tys. j.])
     if (st.haloRings) {
       st.haloRings.syncEntries?.();
       for (const e of st.haloRings.entries || []) {
         const p = e.planet;
-        if (!p || Math.hypot((p.x || 0) - m.x, (p.y || 0) - m.y) > 420000) continue;
+        const pd = p ? Math.hypot((p.x || 0) - m.x, (p.y || 0) - m.y) : Infinity;
+        if (!p || pd > 420000) continue;
+        ringKeys.push(`${e.key}@${Math.round(pd / 1000)}`);
         const ring = e.ring || st.haloRings.showcaseRing(e.key);
         // ringi-archetypy budują się krokami w klatkach (pumpBuild w update) — tu krokami między zadaniami
         if (ring && ring.pumpBuild) waits.push((async () => { while (ring.pumpBuild()) await new Promise((r) => setTimeout(r, 4)); })());
@@ -1411,7 +1425,7 @@ if (isWorker) {
     await Promise.race([st.Core3D.warmup.flush({ timeoutMs: 4000 }), limit(6000)]);
     console.log(`[render.worker] przygotowanie (afterFrame ${!!m.afterFrame}): od init ${Math.round(t0 - st.t0)} ms, klatka 0 po ${Math.round(st.tFrame0 || 0)} ms, passy do ${Math.round(st.tPasses || 0)} ms, stacje do ${Math.round(st.tStations || 0)} ms, flush ${Math.round(performance.now() - tF)} ms`);
     st.ret && st.mods && st.mods.retMod.retSetFlag(st.ret, st.mods.retMod.RET_FLAG.WARM_FLUSHED);
-    console.log(`[render.worker] przygotowanie sceny: ringi ${waits.length} ${Math.round(tRing - t0)} ms, rozgrzewka ${Math.round(performance.now() - tRing)} ms`);
+    console.log(`[render.worker] przygotowanie sceny: ringi ${waits.length} ${Math.round(tRing - t0)} ms${ringKeys.length ? ` (${ringKeys.join(', ')}; statek ${Math.round(m.x)}, ${Math.round(m.y)})` : ''}, rozgrzewka ${Math.round(performance.now() - tRing)} ms`);
     return true;
   }
 
