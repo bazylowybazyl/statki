@@ -346,6 +346,15 @@ for (const [mi, mode] of modes.entries()) {
     await step(60);
     const sMap = await stats();
     check('P3: mapa gwiezdna z układu (świat liczy się dalej)', sMap.map === true && sMap.mode === 'system', sMap);
+    if (r.trybRenderu === 'off') {
+      // podgląd zakrywa świat: render świata pominięty (jak przy CIC), strefę rysuje sam renderZone (ZoneView.blit)
+      await ev('(() => { const C = window.Core3D; const o = C.render; let n = 0; C.render = function (...a) { n++; return o.apply(this, a); }; window.__podrozRenders = () => { C.render = o; return n; }; return true; })()');
+      const f0 = await ev('window.__frameId || 0');
+      await step(10);
+      const nRend = await ev('window.__podrozRenders()');
+      const f1 = await ev('window.__frameId || 0');
+      check('P3 w trybie off: przy otwartej mapie świat bez renderu 3D (Core3D.render 0 razy w 10 klatkach), świat liczy się dalej', nRend === 0 && f1 > f0, { nRend, klatki: f1 - f0 });
+    }
     await ev(`(() => { window.ZoneDev.select(${JSON.stringify(TARGET)}); return window.ZoneMode.plotRoute(); })()`);
     await step(20);
     await shot('03-mapa-gwiezdna-kurs');

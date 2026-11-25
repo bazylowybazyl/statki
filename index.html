@@ -18343,6 +18343,13 @@
       if (clearIfWorker) g.clearRect(0, 0, W, H);
       return zoneViewIsReady();
     }
+    /**
+     * Podgląd mapy gwiezdnej z układu otwarty (po `hold` przejścia mapOpen do `hold` mapClose) — zakrywa świat w całości;
+     * tryb off pomija wtedy render świata (świat liczy się dalej), worker dostaje stronę pełną z flagą strefy.
+     */
+    function zoneMapCoversWorld() {
+      return !!(ZoneMode && ZoneMode.map.open && ZoneMode.mode === 'system' && zoneViewOn);
+    }
     /** Obraz strefy gotowy (hak `viewReady` kontrolera): bez modułu albo bez pola `ready` — gotowy. */
     function zoneViewIsReady() {
       // bez modułu albo z obrazem niezdatnym (`usable` false) nie ma na co czekać — obraz zastępczy nakładki
@@ -36328,7 +36335,10 @@
       // Źródła zafalowań konsumuje Core3D.render — bez niego trzeba je zerować,
       // inaczej pierwsza klatka po zamknięciu pokazałaby stare.
       // (CICDisplay.draw bez statku nic nie rysuje — wtedy świat zostaje.)
-      const skipWorld3D = CICDisplay.active && !!ship;
+      // Podgląd mapy gwiezdnej z układu (blok „STREFA MIĘDZYGWIEZDNA”, tryb off) też zakrywa cały ekran: strefę rysuje
+      // ZoneView.blit (Core3D.renderZone) albo nieprzezroczysty obraz zastępczy nakładki — render świata pod nim byłby
+      // drugim pełnym renderem z postem na klatkę (i podwójnym czasem GPU dla rozdzielczości dynamicznej).
+      const skipWorld3D = (CICDisplay.active && !!ship) || zoneMapCoversWorld();
       if (skipWorld3D || RW_WORKER) {
         // RW-40a: obraz 3D z workera (B2cr — rwHost), kanwa gry niesie same nakładki
         ctx.clearRect(0, 0, W, H);
