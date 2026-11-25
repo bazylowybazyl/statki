@@ -202,6 +202,73 @@ export function worldEntryFromJump(corner, worldHalf = 6_000_000, margin = 250_0
   return { x: c.dx * h, y: c.dy * h, heading: Math.atan2(-c.dy, -c.dx), corner: c.key };
 }
 
+// ── GRANICA UKŁADU (decyzja użytkownika 2026-11-25, docs/PLAN-mapa-gwiezdna.md § „Granica układu zamiast punktów
+// skoku”): przejście układ ↔ strefa przez OKRĄG wokół gwiazdy — w świecie układu `SYSTEM_BOUNDARY_R` (zoneRules.js),
+// w strefie `ZONE.jumpRadius`. Kąt θ wokół gwiazdy (osie gry, y w dół) zostaje ten sam w obie strony; kurs statku bez
+// zmian, chyba że prowadzi z powrotem przez okrąg — wtedy odbity względem stycznej (statek po przejściu oddala się
+// od okręgu po właściwej stronie). Funkcje rogów wyżej (`JUMP_CORNERS`, `worldEntryFromJump`) zostają dla dema.
+
+/** Kąt rogu `corner` (0–3) wokół gwiazdy [rad] — przeliczenie starego zapisu z rogiem na kąt. */
+export function cornerAngle(corner) {
+  const c = JUMP_CORNERS[Math.max(0, Math.min(3, corner | 0))];
+  return Math.atan2(c.dy, c.dx);
+}
+
+/**
+ * Kurs `heading` z radialną składową najwyżej 0 (`sign` −1: do środka) albo najmniej 0 (`sign` +1: na zewnątrz)
+ * względem kąta θ — kurs prowadzący w drugą stronę odbity względem stycznej okręgu (składowa styczna bez zmian).
+ */
+export function headingAcross(heading, theta, sign) {
+  const hx = Math.cos(heading);
+  const hy = Math.sin(heading);
+  const ux = Math.cos(theta);
+  const uy = Math.sin(theta);
+  const r = hx * ux + hy * uy;
+  if (r * sign >= 0) return Math.atan2(hy, hx);
+  return Math.atan2(hy - 2 * r * uy, hx - 2 * r * ux);
+}
+
+/**
+ * Wyjście z układu przez granicę pod kątem θ → statek strefy: gwiazda + (`jumpRadius` + `exitOffset`) · (cos θ,
+ * sin θ), kurs `heading` (odbity na zewnątrz, gdy prowadzi do środka) → `out` { x, y, heading } albo null.
+ */
+export function zoneExitAtAngle(sys, theta, heading, out = { x: 0, y: 0, heading: 0 }) {
+  if (!sys) return null;
+  const r = ZONE.jumpRadius + ZONE.exitOffset;
+  out.x = sys.x + Math.cos(theta) * r;
+  out.y = sys.y + Math.sin(theta) * r;
+  out.heading = headingAcross(Number.isFinite(heading) ? heading : theta, theta, 1);
+  return out;
+}
+
+/**
+ * Wejście do układu przez granicę pod kątem θ → miejsce w świecie układu WZGLĘDEM GWIAZDY: (cos θ, sin θ) ·
+ * `radius` (granica minus margines wejścia), kurs `heading` (odbity do środka, gdy prowadzi na zewnątrz).
+ */
+export function worldEntryAtAngle(theta, heading, radius, out = { x: 0, y: 0, heading: 0 }) {
+  out.x = Math.cos(theta) * radius;
+  out.y = Math.sin(theta) * radius;
+  out.heading = headingAcross(Number.isFinite(heading) ? heading : theta + Math.PI, theta, -1);
+  return out;
+}
+
+/**
+ * Wlot do okręgu układu w strefie: statek (x, y, prędkość vx, vy) w okręgu `ZONE.jumpRadius` układu `near.index`
+ * (najbliższy — `nearestSystem`) i w ruchu do środka → `out` { index, angle, heading } albo null. `heading` — kurs
+ * statku (do odbicia przy wejściu).
+ */
+export function zoneBoundaryCrossing(sector, x, y, vx, vy, heading, near, out) {
+  if (!near || near.index < 0 || near.dist > ZONE.jumpRadius) return null;
+  const sys = sector.systems[near.index];
+  const dx = x - sys.x;
+  const dy = y - sys.y;
+  if (dx * vx + dy * vy >= 0) return null;
+  out.index = near.index;
+  out.angle = Math.atan2(dy, dx);
+  out.heading = heading;
+  return out;
+}
+
 /**
  * Wyjście z układu rogiem świata → miejsce w strefie: punkt skoku tego rogu + odsunięcie na zewnątrz,
  * kurs od gwiazdy. `worldX`, `worldY` — położenie statku w świecie układu (róg wybiera ćwiartka).

@@ -3,6 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { generateSector } from '../src/game/sector/sectorGen.js';
+import { cornerAngle } from '../src/game/sector/sectorZone.js';
 import { createFleets, advanceFleets, advanceFleetsCoarse, fleetSnapshot, FLEET_MODE, TARGET_PLAYER } from '../src/game/sector/sectorFleets.js';
 import { SECTOR_FLIGHT } from '../src/game/sector/sectorFlight.js';
 import { EXPLORE } from '../src/game/sector/sectorExploration.js';
@@ -57,7 +58,7 @@ test('floty na żywo poza strefą: gracz nieaktywny nie jest celem pościgu', ()
 
 test('lot w strefie: autopilot doprowadza do punktu skoku układu, punkt skoku w zasięgu', () => {
   const st = createZoneState(sector);
-  departIntoZone(st, 'sol', 5.9e6, -5.9e6);
+  departIntoZone(st, 'sol', cornerAngle(0));
   assert.equal(st.player.active, true);
   assert.ok(st.ship.speed > 0.19);
   const target = sector.indexOf.get('alfa-centauri');
@@ -127,14 +128,19 @@ test('przylot: rdzeń z właścicielem napełnia bak, pogranicze nie; pierwszy p
   assert.equal(st.exploration.level[fr], EXPLORE.VISITED);
 });
 
-test('wylot rogiem: statek za punktem skoku rogu, kurs od gwiazdy', () => {
+test('wylot przez granicę: statek strefy za okręgiem pod tym samym kątem, kurs Atlasa (do środka — odbity), ruch od okręgu', () => {
   const st = createZoneState(sector, { runUp: 0 });
-  const e = departIntoZone(st, 'tau-ceti', -5.9e6, 5.9e6);
-  assert.equal(e.key, 'SW');
+  const th = cornerAngle(2);
+  const e = departIntoZone(st, 'tau-ceti', th, th + 0.3);
+  assert.equal(e.system, 'tau-ceti');
   const tau = sector.byId.get('tau-ceti');
-  const p = jumpPointPosition(tau, 2, { x: 0, y: 0 });
-  const d = Math.hypot(st.ship.x - p.x, st.ship.y - p.y);
-  assert.ok(Math.abs(d - ZONE.exitOffset) < 1e-9);
+  const d = Math.hypot(st.ship.x - tau.x, st.ship.y - tau.y);
+  assert.ok(Math.abs(d - (ZONE.jumpRadius + ZONE.exitOffset)) < 1e-9);
+  assert.ok(Math.abs(Math.atan2(st.ship.y - tau.y, st.ship.x - tau.x) - th) < 1e-9);
+  assert.ok(Math.abs(st.ship.heading - (th + 0.3 - 2 * Math.PI)) < 1e-9 || Math.abs(Math.cos(st.ship.heading - th - 0.3) - 1) < 1e-12, 'kurs Atlasa');
+  departIntoZone(st, 'tau-ceti', th, th + Math.PI);
+  assert.ok(Math.abs(Math.cos(st.ship.heading - th) - 1) < 1e-9, 'kurs do środka → na zewnątrz');
+  assert.ok(st.ship.vx * Math.cos(th) + st.ship.vy * Math.sin(th) > 0, 'ruch od okręgu');
   assert.ok(st.ship.x < tau.x && st.ship.y > tau.y);
 });
 
@@ -165,7 +171,7 @@ test('atak: widoczna banda piratów w 0,35 ly', () => {
 
 test('krok strefy w strefie: przechwycenie gracza → kolejka encounters (zaczep etapu 2)', () => {
   const st = createZoneState(sector);
-  departIntoZone(st, 'sol', 5.9e6, -5.9e6);
+  departIntoZone(st, 'sol', cornerAngle(0));
   // banda tuż obok, w pościgu za graczem
   const f = st.fleets.fleets.find((x) => x.kind === 'pirate');
   f.mode = FLEET_MODE.HUNT; f.target = TARGET_PLAYER; f.hunt = 30; f.hop = -1;
