@@ -7,11 +7,12 @@
 // heading, speed, drive, burn, visible }` (`visible` 0 w podglądzie z układu), floty — PŁASKIE tablice na flotę w
 // kolejności `fleets.fleets`: `fleetX`, `fleetY` (położenie z ekstrapolacją reszty kroku 10 Hz: x + vx · acc — floty
 // ruszają się krokami 0,1 s, obraz płynnie), `fleetHeading`, `fleetSpeed`, `fleetMode`, `fleetVisible`, `fleetChase`
-// (pościg), `fleetLosses`; `explore` (poziomy eksploracji), `nebula`, `storm` (warunki przy statku), `routeTarget`,
+// (pościg), `fleetLosses`, `fleetFaction` (indeks frakcji w `CORE_FACTIONS`, −1 — bez; konwoje zmieniają frakcję z
+// kursem — barwa co klatkę, `fleetFactionIndex`); `explore` (poziomy eksploracji), `nebula`, `storm` (warunki przy statku), `routeTarget`,
 // `selected` (indeksy układów albo −1). Przejście NIE jest polem widoku — `ZoneView.setTransition(rec)` (klej).
 // Moduł czysty.
 
-import { FLEET_MODE } from '../sector/sectorFleets.js';
+import { FLEET_MODE, fleetFactionIndex } from '../sector/sectorFleets.js';
 import { zoneFleetVisible, zoneRouteIndex } from './zoneState.js';
 
 const has = (o, k) => o && Object.prototype.hasOwnProperty.call(o, k);
@@ -38,7 +39,7 @@ export function fillZoneViewState(view, zm, W, H) {
   const ext = Math.max(0, Math.min(0.1, Number(st.fleets.acc) || 0));
   const sense = inZone ? st.ship.zone.sensorMul : 1;
   const X = view.fleetX, Y = view.fleetY, HD = view.fleetHeading, SP = view.fleetSpeed;
-  const MD = view.fleetMode, VI = view.fleetVisible, CH = view.fleetChase, LS = view.fleetLosses;
+  const MD = view.fleetMode, VI = view.fleetVisible, CH = view.fleetChase, LS = view.fleetLosses, FA = view.fleetFaction;
   const n = Math.min(fl.length, X ? X.length : fl.length);
   for (let i = 0; i < n; i++) {
     const f = fl[i];
@@ -50,6 +51,7 @@ export function fillZoneViewState(view, zm, W, H) {
     if (VI) VI[i] = zoneFleetVisible(st, f, st.ship, sense) ? 1 : 0;
     if (CH) CH[i] = f.mode === FLEET_MODE.HUNT ? 1 : 0;
     if (LS) LS[i] = f.losses | 0;
+    if (FA) FA[i] = fleetFactionIndex(f);
   }
   const ex = view.explore;
   if (ex && ex.length) {

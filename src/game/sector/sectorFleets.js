@@ -21,6 +21,7 @@ import { FACTIONS, FACTION } from '../../data/factions.js';
 import { hashU32, rngStep } from './sectorRandom.js';
 import { zoneAt, createZoneSample, ZONE } from './sectorZone.js';
 import { SECTOR_FLIGHT } from './sectorFlight.js';
+import { CORE_FACTIONS } from './sectorGen.js';
 
 export const FLEET_TICK = 0.1;
 
@@ -669,6 +670,15 @@ export function applyPlayerBattle(state, sector, fleetId, { outcome, destroyed =
     return f;
   }
   return f;
+}
+
+/**
+ * Indeks frakcji floty w `CORE_FACTIONS` (barwa floty w obrazie strefy — `view.fleetFaction`, etap 1B), −1 = bez frakcji
+ * rdzenia (piraci, nieznana). Konwój zmienia frakcję z kursem (`f.faction` z układu startu), więc obraz czyta go co
+ * klatkę. Bez alokacji.
+ */
+export function fleetFactionIndex(f) {
+  return f ? CORE_FACTIONS.indexOf(f.faction) : -1;
 }
 
 /**

@@ -292,6 +292,32 @@ test('styk 1B: fillZoneViewState — płaskie tablice flot z ekstrapolacją resz
   assert.equal(view.explore[sector.indexOf.get('sol')], 3);
 });
 
+test('styk 1B: view.fleetFaction = fleetFactionIndex (indeks w CORE_FACTIONS, −1 bez frakcji) co klatkę', async () => {
+  const { fillZoneViewState } = await import('../src/game/zone/zoneViewFill.js');
+  const { fleetFactionIndex } = await import('../src/game/sector/sectorFleets.js');
+  const { CORE_FACTIONS } = await import('../src/game/sector/sectorGen.js');
+  const m = make(null);
+  m.zm.startFreshVoid();
+  const fl = m.zm.state.fleets.fleets;
+  const pirate = fl.find((x) => x.kind === 'pirate');
+  const trade = fl.find((x) => x.kind === 'trade' && CORE_FACTIONS.includes(x.faction));
+  assert.equal(fleetFactionIndex(pirate), -1);
+  assert.equal(fleetFactionIndex(null), -1);
+  assert.equal(fleetFactionIndex(trade), CORE_FACTIONS.indexOf(trade.faction));
+  const view = { fleetX: new Float32Array(fl.length), fleetFaction: new Int8Array(fl.length).fill(99) };
+  fillZoneViewState(view, m.zm, 1600, 900);
+  for (let i = 0; i < fl.length; i++) assert.equal(view.fleetFaction[i], fleetFactionIndex(fl[i]));
+  // konwój zmienia frakcję z kursem — następna klatka widoku ma nową barwę
+  const other = CORE_FACTIONS.find((x) => x !== trade.faction);
+  trade.faction = other;
+  fillZoneViewState(view, m.zm, 1600, 900);
+  assert.equal(view.fleetFaction[fl.indexOf(trade)], CORE_FACTIONS.indexOf(other));
+  // bez pola w widoku — nic nie dopisuje
+  const bare = { fleetX: new Float32Array(fl.length) };
+  fillZoneViewState(bare, m.zm, 1600, 900);
+  assert.deepEqual(Object.keys(bare), ['fleetX']);
+});
+
 test('rekord przejścia: pola płaskie dla obrazu (kierunek, barwa, przeładowanie)', () => {
   const m = make('sol');
   m.zm.requestDepart(0, { x: 5.75e6, y: -5.75e6 });
