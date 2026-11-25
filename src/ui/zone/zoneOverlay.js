@@ -1,0 +1,806 @@
+// src/ui/zone/zoneOverlay.js
+//
+// NAKŁADKA 2D STREFY MIĘDZYGWIEZDNEJ (etap 1A, SPEC § „Lot i HUD strefy w grze”, reguła `strefa-w-grze`): etykiety
+// układów, punkty skoku, floty, trasa, zasięg czujników, fala skanu, HUD przy kursorze (kursor = centrum informacji,
+// bez ramek) i dziennik. Dopóki obrazu GPU strefy nie ma (moduł `src/3d/sector/zoneView.js` — etap 1B), nakładka
+// rysuje też OBRAZ ZASTĘPCZY: czarne tło, mgławice z gęstości rozgrywki (wypiek raz, `nebulaDensityAt`), szlaki,
+// gwiazdy układów (kropki w barwie klasy), floty (groty) i Atlas z ogonem. Nic ponad poziom eksploracji.
+//
+// Moduł strony (kanwa 2D gry `#c`): bez three, bez stanu gry poza tym, co poda wołający (`zm` — kontroler trybu
+// `src/game/zone/zoneMode.js`). RYSUNEK BEZ ALOKACJI W KLATCE (przegląd 1A, 2026-11-24): napisy HUD-u i karty
+// układu pieczone w pamięci wiersza przy zmianie wartości (klucz z zaokrąglonych liczb), podpisy klas gwiazd i flot
+// raz na układ / flotę, przezroczystość przez `globalAlpha` przy stałych barwach, stałe czcionki i wzory kresek,
+// liczby bez `Intl` (`fmtNum`).
+
+import { STAR_CLASSES } from '../../game/sector/sectorStars.js';
+import { nebulaDensityAt, jumpPointPosition, ZONE, JUMP_CORNERS } from '../../game/sector/sectorZone.js';
+import { EXPLORE, EXPLORE_LABELS } from '../../game/sector/sectorExploration.js';
+import { FLEET_MODE, FLEET_DEFAULTS } from '../../game/sector/sectorFleets.js';
+import { SECTOR_FLIGHT } from '../../game/sector/sectorFlight.js';
+import { PLANET_TYPE_LABELS } from '../../game/sector/sectorBodies.js';
+import { FACTIONS } from '../../data/factions.js';
+import { zoneSystemName, zoneRouteInfo, zoneRouteIndex, zoneFleetVisible, ZONE_STATE } from '../../game/zone/zoneState.js';
+
+/** Rozmiar gwiazdy [px CSS] — jak shader dema (`STAR_SIZE`, dema/mapa-gwiezdna-obraz.js). */
+export const ZONE_STAR_SIZE = Object.freeze({ k: 0.075, min: 2.6, max: 20 });
+const NEBULA_PX_PER_LY = 2;
+const NEBULA_COLORS = Object.freeze({ emisyjna: [255, 96, 120], pylowa: [190, 140, 110], ciemna: [70, 60, 90], fioletowa: [170, 110, 255] });
+const PLANET_COLORS = Object.freeze({
+  terran: '#5cc77a', ocean: '#3f86e0', desert: '#dba65c', rocky: '#a0958b', ice: '#c4e6f2',
+  volcanic: '#e85f3c', barren: '#858585', toxic: '#bccd4c', gas: '#dcb88e', ice_giant: '#82bfe0'
+});
+const TAIL_N = 48;
+const TAU = Math.PI * 2;
+// stałe wzory kresek (setLineDash z literałem tablicy alokowałby co wywołanie)
+const DASH_NONE = Object.freeze([]);
+const DASH_EDGE = Object.freeze([6, 8]);
+const DASH_WELL = Object.freeze([3, 5]);
+const DASH_CHASE = Object.freeze([4, 4]);
+const DASH_ROUTE = Object.freeze([2, 6]);
+const DASH_RANGE = Object.freeze([10, 10]);
+// stałe czcionki
+const F_10 = '10px system-ui, sans-serif';
+const F_11 = '11px system-ui, sans-serif';
+const F_12 = '12px system-ui, sans-serif';
+const F_12B = '600 12px system-ui, sans-serif';
+const F_13B = '600 13px system-ui, sans-serif';
+const F_ATLAS = '600 11px system-ui, sans-serif';
+const F_SYS = Object.freeze(['500 11px system-ui, sans-serif', '500 12px system-ui, sans-serif', '600 11px system-ui, sans-serif', '600 12px system-ui, sans-serif']);
+const C_TEXT = 'rgba(215, 230, 250, 0.92)';
+const C_MUTED = 'rgba(150, 165, 190, 0.7)';
+const C_DIM = 'rgba(170, 185, 210, 0.9)';
+
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+const smooth01 = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+/** Liczba z przecinkiem dziesiętnym (bez Intl — wołane tylko przy zmianie napisu). */
+export function fmtNum(v, d = 1) {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return '—';
+  return n.toFixed(d).replace('.', ',');
+}
+export function fmtZoneTime(s) {
+  if (!Number.isFinite(s)) return '—';
+  const m = Math.floor(s / 60);
+  const r = Math.round(s - m * 60);
+  return m > 0 ? `${m} min ${String(r).padStart(2, '0')} s` : `${r} s`;
+}
+const clock = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+
+function makeCanvas(w, h) {
+  if (typeof OffscreenCanvas !== 'undefined') return new OffscreenCanvas(w, h);
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  return c;
+}
+
+/** Pamięć napisu wiersza: `k` — klucz wartości, `t` — napis, `c` — barwa, `b` — pogrubienie, `on` — rysować. */
+const slot = () => ({ k: NaN, t: '', c: C_TEXT, b: false, on: false });
+
+/**
+ * Nakładka strefy dla sektora `sector`. `draw(ctx, zm, o)` — o: { W, H (px CSS), dpr, gpuImage (obraz GPU pod
+ * spodem — bez obrazu zastępczego), mouseX, mouseY, keys (etykiety klawiszy) }. `pickSystem(zm, px, py)` — indeks
+ * układu pod kursorem albo −1; `hit` — prostokąty klikalne ostatniej klatki (WYZNACZ KURS).
+ */
+export function createZoneOverlay(sector) {
+  const S = sector.systems;
+  // podpisy stałe: klasa gwiazdy (z towarzyszem) na układ, nazwy flot (zwykła / w pościgu) na flotę
+  const classLabel = new Array(S.length).fill(null);
+  const starClassLabel = (i) => {
+    let t = classLabel[i];
+    if (t === null) {
+      const s = S[i];
+      t = (STAR_CLASSES[s.star]?.label || s.star) + (s.companion ? ` + ${STAR_CLASSES[s.companion]?.label || s.companion}` : '');
+      classLabel[i] = t;
+    }
+    return t;
+  };
+  const fleetLabels = new Map();
+  const fleetLabel = (f, hunting) => {
+    let l = fleetLabels.get(f);
+    if (!l) { l = { plain: f.name, hunt: `${f.name} — pościg` }; fleetLabels.set(f, l); }
+    return hunting ? l.hunt : l.plain;
+  };
+  // HUD lotu: wiersze stałe (pamięć napisu na wiersz)
+  const H_FUEL = slot(), H_SPEED = slot(), H_COND = slot(), H_ROUTE = slot(), H_CHASE = slot(), H_NEAR = slot(), H_AUTO = slot(), H_HINT = slot();
+  const HUD_ROWS = [H_FUEL, H_SPEED, H_COND, H_ROUTE, H_CHASE, H_NEAR, H_AUTO, H_HINT];
+  // karta układu na mapie: do 8 wierszy, klucz całej karty
+  const CARD = { k: NaN, rows: [slot(), slot(), slot(), slot(), slot(), slot(), slot(), slot()], n: 0, btn: '', btnRoute: false };
+  const TITLE = { zone: '', system: '', k: '' };
+  const route = { index: -1, id: '', dist: 0, time: 0, timeBurn: 0, fuel: 0, enough: true, noReturn: false, back: 0 };
+
+  const ov = {
+    sector,
+    nebulaCanvas: null,
+    _nebulaReady: false,
+    tail: new Float32Array(TAIL_N * 2),
+    tailN: 0,
+    tailHead: 0,
+    tailAcc: 0,
+    hit: { route: { x: 0, y: 0, w: 0, h: 0, on: false } },
+    _p: { x: 0, y: 0 },
+    _q: { x: 0, y: 0 },
+    _jp: { x: 0, y: 0 },
+    view: { x: 0, y: 0, z: 190, W: 1600, H: 900 },
+
+    /** Mgławice z gęstości rozgrywki (ta sama funkcja co HUD) — wypiek raz, ~10 ms. */
+    bakeNebulae() {
+      if (ov._nebulaReady) return ov.nebulaCanvas;
+      const B = sector.bounds;
+      const w = Math.ceil((B.x1 - B.x0) * NEBULA_PX_PER_LY);
+      const h = Math.ceil((B.y1 - B.y0) * NEBULA_PX_PER_LY);
+      const c = makeCanvas(w, h);
+      const g = c.getContext('2d');
+      const img = g.createImageData(w, h);
+      const d = img.data;
+      for (const n of sector.nebulae) {
+        const col = NEBULA_COLORS[n.kind] || NEBULA_COLORS.emisyjna;
+        const r = n.rx * 1.3;
+        const x0 = Math.max(0, Math.floor((n.x - r - B.x0) * NEBULA_PX_PER_LY));
+        const x1 = Math.min(w - 1, Math.ceil((n.x + r - B.x0) * NEBULA_PX_PER_LY));
+        const y0 = Math.max(0, Math.floor((n.y - r - B.y0) * NEBULA_PX_PER_LY));
+        const y1 = Math.min(h - 1, Math.ceil((n.y + r - B.y0) * NEBULA_PX_PER_LY));
+        for (let py = y0; py <= y1; py++) {
+          const wy = B.y0 + (py + 0.5) / NEBULA_PX_PER_LY;
+          for (let px = x0; px <= x1; px++) {
+            const wx = B.x0 + (px + 0.5) / NEBULA_PX_PER_LY;
+            const dens = nebulaDensityAt(n, wx, wy);
+            if (dens <= 0.01) continue;
+            const i = (py * w + px) * 4;
+            const a = Math.min(1, dens) * (n.kind === 'ciemna' ? 0.55 : 0.42);
+            // mieszanie z tym, co już jest (mgławice się nakładają)
+            const old = d[i + 3] / 255;
+            const na = a + old * (1 - a);
+            if (na <= 0) continue;
+            d[i] = (col[0] * a + d[i] * old * (1 - a)) / na;
+            d[i + 1] = (col[1] * a + d[i + 1] * old * (1 - a)) / na;
+            d[i + 2] = (col[2] * a + d[i + 2] * old * (1 - a)) / na;
+            d[i + 3] = na * 255;
+          }
+        }
+      }
+      g.putImageData(img, 0, 0);
+      ov.nebulaCanvas = c;
+      ov._nebulaReady = true;
+      return c;
+    },
+
+    toScreen(x, y, out) {
+      const v = ov.view;
+      out.x = (x - v.x) * v.z + v.W / 2;
+      out.y = (y - v.y) * v.z + v.H / 2;
+      return out;
+    },
+    toWorld(px, py, out) {
+      const v = ov.view;
+      out.x = v.x + (px - v.W / 2) / v.z;
+      out.y = v.y + (py - v.H / 2) / v.z;
+      return out;
+    },
+
+    /** Układ pod kursorem (bez ukrytych) — indeks albo −1. */
+    pickSystem(zm, px, py, radius = 16) {
+      const st = zm.state;
+      let best = -1;
+      let bd = radius * radius;
+      for (let i = 0; i < S.length; i++) {
+        if (st.exploration.level[i] === EXPLORE.HIDDEN) continue;
+        ov.toScreen(S[i].x, S[i].y, ov._p);
+        const d = (ov._p.x - px) ** 2 + (ov._p.y - py) ** 2;
+        if (d < bd) { bd = d; best = i; }
+      }
+      return best;
+    },
+
+    /** Klik w „WYZNACZ KURS” (prostokąt ostatniej klatki). */
+    hitRoute(px, py) {
+      const r = ov.hit.route;
+      return r.on && px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h;
+    },
+
+    /** Ogon Atlasa (obraz zastępczy): próbka co 0,06 s. */
+    pushTail(x, y, dt) {
+      ov.tailAcc += dt;
+      if (ov.tailAcc < 0.06 && ov.tailN > 0) return;
+      ov.tailAcc = 0;
+      ov.tailHead = (ov.tailHead + 1) % TAIL_N;
+      ov.tail[ov.tailHead * 2] = x;
+      ov.tail[ov.tailHead * 2 + 1] = y;
+      if (ov.tailN < TAIL_N) ov.tailN++;
+    },
+    resetTail() { ov.tailN = 0; },
+
+    draw(ctx, zm, o) {
+      const st = zm.state;
+      if (!st) return;
+      const W = o.W;
+      const H = o.H;
+      const dpr = o.dpr || 1;
+      const cam = zm.cam;
+      const v = ov.view;
+      v.x = cam.x; v.y = cam.y; v.z = cam.view || cam.zoom; v.W = W; v.H = H;
+      ctx.save();
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      if (!o.gpuImage) drawBackdrop(ctx, zm, W, H);
+      drawMarks(ctx, zm, W, H);
+      if (zm.map.open) drawMapHud(ctx, zm, W, H, o);
+      else if (zm.mode === 'zone' && !zm.locked) drawHud(ctx, zm, W, H, o);
+      drawLog(ctx, zm, W, H);
+      ctx.restore();
+    }
+  };
+
+  const inView = (x, y, m, W, H) => {
+    ov.toScreen(x, y, ov._p);
+    return ov._p.x > -m && ov._p.x < W + m && ov._p.y > -m && ov._p.y < H + m;
+  };
+  const starSize = (cls) => clamp(ov.view.z * ZONE_STAR_SIZE.k, ZONE_STAR_SIZE.min, ZONE_STAR_SIZE.max) * (STAR_CLASSES[cls]?.mapSize || 1);
+  const factionColor = (id) => FACTIONS[id]?.color || '#94a3b8';
+
+  function drawBackdrop(ctx, zm, W, H) {
+    const st = zm.state;
+    const P = ov._p;
+    const Q = ov._q;
+    const z = ov.view.z;
+    ctx.fillStyle = '#03050b';
+    ctx.fillRect(0, 0, W, H);
+    // mgławice (gęstość rozgrywki)
+    const neb = ov.bakeNebulae();
+    const B = sector.bounds;
+    ov.toScreen(B.x0, B.y0, P);
+    ov.toScreen(B.x1, B.y1, Q);
+    ctx.imageSmoothingEnabled = true;
+    ctx.globalAlpha = 0.9;
+    ctx.drawImage(neb, P.x, P.y, Q.x - P.x, Q.y - P.y);
+    ctx.globalAlpha = 1;
+    // brzeg sektora
+    ctx.strokeStyle = 'rgb(120, 150, 210)';
+    ctx.globalAlpha = 0.16;
+    ctx.setLineDash(DASH_EDGE);
+    ctx.lineWidth = 1;
+    ctx.strokeRect(P.x, P.y, Q.x - P.x, Q.y - P.y);
+    ctx.setLineDash(DASH_NONE);
+    // szlaki handlowe
+    ctx.strokeStyle = 'rgb(150, 175, 220)';
+    ctx.globalAlpha = 0.10 + 0.08 * smooth01(10, 60, z);
+    ctx.beginPath();
+    const lanes = sector.lanes;
+    for (let k = 0; k < lanes.length; k++) {
+      const l = lanes[k];
+      ov.toScreen(S[l[0]].x, S[l[0]].y, P);
+      ov.toScreen(S[l[1]].x, S[l[1]].y, Q);
+      ctx.moveTo(P.x, P.y);
+      ctx.lineTo(Q.x, Q.y);
+    }
+    ctx.stroke();
+    // gwiazdy układów
+    for (let i = 0; i < S.length; i++) {
+      const lv = st.exploration.level[i];
+      if (lv === EXPLORE.HIDDEN) continue;
+      const s = S[i];
+      const r = starSize(s.star) * 0.42;
+      if (!inView(s.x, s.y, r + 4, W, H)) continue;
+      ctx.fillStyle = STAR_CLASSES[s.star]?.color || '#fff';
+      ctx.globalAlpha = lv >= EXPLORE.SCANNED ? 1 : 0.7;
+      ctx.beginPath();
+      ctx.arc(P.x, P.y, r, 0, TAU);
+      ctx.fill();
+      if (r > 2.5) {
+        ctx.globalAlpha *= 0.25;
+        ctx.beginPath();
+        ctx.arc(P.x, P.y, r * 2.4, 0, TAU);
+        ctx.fill();
+      }
+    }
+    ctx.globalAlpha = 1;
+    // floty (groty w barwie frakcji, piraci czerwoni)
+    const sense = zm.mode === 'zone' ? st.ship.zone.sensorMul : 1;
+    const fl = st.fleets.fleets;
+    for (let i = 0; i < fl.length; i++) {
+      const f = fl[i];
+      if (!zoneFleetVisible(st, f, st.ship, sense)) continue;
+      if (!inView(f.x, f.y, 20, W, H)) continue;
+      const sz = clamp(4 + z * 0.012, 4, 9);
+      const c = Math.cos(f.heading);
+      const sn = Math.sin(f.heading);
+      ctx.fillStyle = f.kind === 'pirate' ? '#ff6a5a' : factionColor(f.faction);
+      ctx.beginPath();
+      ctx.moveTo(P.x + c * sz, P.y + sn * sz);
+      ctx.lineTo(P.x - c * sz * 0.7 - sn * sz * 0.55, P.y - sn * sz * 0.7 + c * sz * 0.55);
+      ctx.lineTo(P.x - c * sz * 0.7 + sn * sz * 0.55, P.y - sn * sz * 0.7 - c * sz * 0.55);
+      ctx.closePath();
+      ctx.fill();
+    }
+    // Atlas z ogonem
+    if (zm.mode === 'zone') {
+      const sh = st.ship;
+      if (ov.tailN > 1) {
+        ctx.strokeStyle = 'rgb(90, 230, 255)';
+        ctx.globalAlpha = 0.55;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        for (let k = 0; k < ov.tailN; k++) {
+          const j = (ov.tailHead - k + TAIL_N) % TAIL_N;
+          ov.toScreen(ov.tail[j * 2], ov.tail[j * 2 + 1], P);
+          if (k === 0) ctx.moveTo(P.x, P.y); else ctx.lineTo(P.x, P.y);
+        }
+        ctx.stroke();
+        ctx.lineWidth = 1;
+        ctx.globalAlpha = 1;
+      }
+      ov.toScreen(sh.x, sh.y, P);
+      const c = Math.cos(sh.heading);
+      const sn = Math.sin(sh.heading);
+      const sz = 9;
+      ctx.fillStyle = '#7ff0ff';
+      ctx.beginPath();
+      ctx.moveTo(P.x + c * sz, P.y + sn * sz);
+      ctx.lineTo(P.x - c * sz * 0.8 - sn * sz * 0.6, P.y - sn * sz * 0.8 + c * sz * 0.6);
+      ctx.lineTo(P.x - c * sz * 0.4, P.y - sn * sz * 0.4);
+      ctx.lineTo(P.x - c * sz * 0.8 + sn * sz * 0.6, P.y - sn * sz * 0.8 - c * sz * 0.6);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+
+  function drawMarks(ctx, zm, W, H) {
+    const st = zm.state;
+    const P = ov._p;
+    const Q = ov._q;
+    const z = ov.view.z;
+    const exp = st.exploration;
+    // studnie i punkty skoku (z bliska)
+    const jpA = smooth01(45, 90, z);
+    if (jpA > 0) {
+      ctx.font = F_10;
+      ctx.textAlign = 'center';
+      for (let i = 0; i < S.length; i++) {
+        const s = S[i];
+        if (exp.level[i] === EXPLORE.HIDDEN || !inView(s.x, s.y, ZONE.jumpRadius * z + 20, W, H)) continue;
+        ov.toScreen(s.x, s.y, P);
+        ctx.strokeStyle = 'rgb(140, 200, 255)';
+        ctx.globalAlpha = 0.42 * jpA;
+        ctx.setLineDash(DASH_WELL);
+        ctx.beginPath();
+        ctx.arc(P.x, P.y, ZONE.jumpRadius * z, 0, TAU);
+        ctx.stroke();
+        ctx.setLineDash(DASH_NONE);
+        for (let c = 0; c < 4; c++) {
+          jumpPointPosition(s, c, ov._jp);
+          ov.toScreen(ov._jp.x, ov._jp.y, Q);
+          const active = zm.mode === 'zone' && st.jumpActive && st.jump.index === i && st.jump.corner === c;
+          const r = active ? 7 : 4.5;
+          ctx.fillStyle = active ? 'rgb(150, 240, 255)' : 'rgb(130, 200, 255)';
+          ctx.globalAlpha = active ? 0.95 : 0.55 * jpA;
+          ctx.beginPath();
+          ctx.moveTo(Q.x, Q.y - r); ctx.lineTo(Q.x + r, Q.y); ctx.lineTo(Q.x, Q.y + r); ctx.lineTo(Q.x - r, Q.y);
+          ctx.closePath();
+          ctx.fill();
+          if (active || (jpA > 0.9 && z > 140)) {
+            ctx.fillStyle = 'rgb(150, 210, 255)';
+            ctx.globalAlpha = active ? 1 : 0.55;
+            ctx.fillText(JUMP_CORNERS[c].key, Q.x, Q.y + (JUMP_CORNERS[c].dy > 0 ? 17 : -10));
+          }
+        }
+      }
+      ctx.globalAlpha = 1;
+    }
+    // skan w toku: łuk wokół gwiazdy
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = 'rgba(150, 255, 200, 0.85)';
+    for (let i = 0; i < S.length; i++) {
+      if (exp.level[i] >= EXPLORE.SCANNED || exp.scan[i] <= 0) continue;
+      const s = S[i];
+      if (!inView(s.x, s.y, 40, W, H)) continue;
+      const r = Math.max(10, 0.25 * z);
+      ctx.beginPath();
+      ctx.arc(P.x, P.y, r, -Math.PI / 2, -Math.PI / 2 + TAU * Math.min(1, exp.scan[i] / SECTOR_FLIGHT.scanTime));
+      ctx.stroke();
+    }
+    ctx.lineWidth = 1;
+    // etykiety układów
+    ctx.textAlign = 'left';
+    const routeIdx = zoneRouteIndex(st);
+    for (let i = 0; i < S.length; i++) {
+      const lv = exp.level[i];
+      if (lv === EXPLORE.HIDDEN) continue;
+      const s = S[i];
+      if (!inView(s.x, s.y, 80, W, H)) continue;
+      const sel = i === zm.map.selected;
+      const isRoute = i === routeIdx;
+      const show = sel || isRoute || z >= 22 || (s.named && z >= 14) || s.id === 'sol' || i === zm.pageIndex;
+      if (!show) continue;
+      const off = starSize(s.star) * 1.3 + 6;
+      ctx.font = F_SYS[(sel ? 2 : 0) + (s.named || sel ? 1 : 0)];
+      ctx.globalAlpha = lv >= EXPLORE.SCANNED ? 0.92 : 0.5;
+      ctx.fillStyle = isRoute ? 'rgb(140, 240, 255)' : s.zone === 'core' ? 'rgb(225, 235, 255)' : 'rgb(200, 210, 230)';
+      ctx.fillText(zoneSystemName(st, i), P.x + off, P.y - 2);
+      ctx.globalAlpha = 1;
+      let lineY = P.y + 11;
+      if (z >= 70 && lv >= EXPLORE.SEEN) {
+        ctx.font = F_10;
+        ctx.fillStyle = 'rgba(150, 165, 190, 0.8)';
+        ctx.fillText(starClassLabel(i), P.x + off, lineY);
+        lineY += 12;
+      }
+      if (z >= 70 && lv >= EXPLORE.SCANNED) {
+        for (let k = 0; k < s.planets.length; k++) {
+          ctx.fillStyle = PLANET_COLORS[s.planets[k].type] || '#999';
+          ctx.beginPath();
+          ctx.arc(P.x + off + 4 + k * 9, lineY - 3, 3, 0, TAU);
+          ctx.fill();
+        }
+      }
+      if (lv >= EXPLORE.VISITED) {
+        if (s.faction && s.zone === 'core' && z >= 12) {
+          ctx.strokeStyle = factionColor(s.faction);
+          ctx.globalAlpha = 0.75;
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.arc(P.x, P.y, off - 2, Math.PI * 0.15, Math.PI * 0.85);
+          ctx.stroke();
+          ctx.globalAlpha = 1;
+          ctx.lineWidth = 1;
+        }
+        if (s.pirateBase) {
+          ctx.strokeStyle = 'rgba(255, 90, 80, 0.9)';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.moveTo(P.x, P.y - off); ctx.lineTo(P.x + off, P.y); ctx.lineTo(P.x, P.y + off); ctx.lineTo(P.x - off, P.y);
+          ctx.closePath();
+          ctx.stroke();
+          ctx.lineWidth = 1;
+        }
+      }
+      if (sel || isRoute) {
+        ctx.strokeStyle = isRoute ? 'rgba(140, 240, 255, 0.85)' : 'rgba(255, 255, 255, 0.8)';
+        ctx.beginPath();
+        ctx.arc(P.x, P.y, off + 4, 0, TAU);
+        ctx.stroke();
+      }
+      if (i === zm.pageIndex && zm.mode === 'system') {
+        ctx.font = '600 10px system-ui, sans-serif';
+        ctx.fillStyle = 'rgba(127, 240, 255, 0.9)';
+        ctx.fillText('TU JESTEŚ', P.x + off, P.y - 16);
+      }
+    }
+    // floty: kółko, pościg, nazwa (widoczne)
+    const fl = st.fleets.fleets;
+    const sense = zm.mode === 'zone' ? st.ship.zone.sensorMul : 1;
+    for (let i = 0; i < fl.length; i++) {
+      const f = fl[i];
+      if (!zoneFleetVisible(st, f, st.ship, sense) || !inView(f.x, f.y, 60, W, H)) continue;
+      const hunting = f.mode === FLEET_MODE.HUNT;
+      const r = clamp(6 + z * 0.02, 6, 18);
+      ctx.globalAlpha = hunting ? 0.8 : 0.16 + 0.18 * smooth01(20, 90, z);
+      ctx.strokeStyle = f.kind === 'pirate' ? '#ff6a5a' : factionColor(f.faction);
+      ctx.lineWidth = hunting ? 1.4 : 1;
+      ctx.beginPath();
+      ctx.arc(P.x, P.y, r, 0, TAU);
+      ctx.stroke();
+      ctx.lineWidth = 1;
+      ctx.globalAlpha = 1;
+      if (hunting) {
+        const tgt = f.target === -2 ? st.ship : fl[f.target];
+        if (tgt && (f.target !== -2 || zm.mode === 'zone')) {
+          ov.toScreen(tgt.x, tgt.y, Q);
+          ctx.strokeStyle = 'rgba(255, 110, 90, 0.55)';
+          ctx.setLineDash(DASH_CHASE);
+          ctx.beginPath();
+          ctx.moveTo(P.x, P.y);
+          ctx.lineTo(Q.x, Q.y);
+          ctx.stroke();
+          ctx.setLineDash(DASH_NONE);
+        }
+      }
+      if (z >= 80) {
+        ctx.font = F_10;
+        ctx.fillStyle = f.kind === 'pirate' ? 'rgba(255, 140, 125, 0.9)' : 'rgba(190, 205, 225, 0.75)';
+        ctx.textAlign = 'center';
+        ctx.fillText(fleetLabel(f, hunting), P.x, P.y - r - 5);
+        ctx.textAlign = 'left';
+      }
+    }
+    // trasa: linia do celu, wybrany układ, autopilot
+    const from = st.ship;
+    if (routeIdx >= 0) {
+      const s = S[routeIdx];
+      ov.toScreen(from.x, from.y, P);
+      ov.toScreen(s.x, s.y, Q);
+      ctx.strokeStyle = 'rgba(140, 240, 255, 0.45)';
+      ctx.setLineDash(DASH_ROUTE);
+      ctx.beginPath();
+      ctx.moveTo(P.x, P.y);
+      ctx.lineTo(Q.x, Q.y);
+      ctx.stroke();
+      ctx.setLineDash(DASH_NONE);
+    }
+    if (zm.map.selected >= 0 && zm.map.selected !== routeIdx) {
+      const s = S[zm.map.selected];
+      ov.toScreen(from.x, from.y, P);
+      ov.toScreen(s.x, s.y, Q);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.3)';
+      ctx.setLineDash(DASH_ROUTE);
+      ctx.beginPath();
+      ctx.moveTo(P.x, P.y);
+      ctx.lineTo(Q.x, Q.y);
+      ctx.stroke();
+      ctx.setLineDash(DASH_NONE);
+    }
+    if (zm.mode === 'zone' && st.autopilot) {
+      ov.toScreen(st.autopilot.x, st.autopilot.y, Q);
+      ctx.strokeStyle = 'rgba(140, 240, 255, 0.8)';
+      ctx.beginPath();
+      ctx.arc(Q.x, Q.y, 9, 0, TAU);
+      ctx.stroke();
+    }
+    // zasięg czujników i paliwa, fala skanu, podpis Atlasa
+    if (zm.mode === 'zone') {
+      ov.toScreen(st.ship.x, st.ship.y, P);
+      const sens = SECTOR_FLIGHT.sensorRange * st.ship.zone.sensorMul * z;
+      if (z >= 25 && sens < Math.max(W, H) * 1.5) {
+        ctx.strokeStyle = 'rgba(120, 220, 255, 0.12)';
+        ctx.beginPath();
+        ctx.arc(P.x, P.y, sens, 0, TAU);
+        ctx.stroke();
+      }
+      const range = st.ship.fuel / SECTOR_FLIGHT.fuelPerLy * z;
+      if (range > 20 && range < Math.max(W, H) * 3) {
+        ctx.strokeStyle = st.ship.fuel < 25 ? 'rgba(255, 150, 90, 0.22)' : 'rgba(255, 220, 140, 0.10)';
+        ctx.setLineDash(DASH_RANGE);
+        ctx.beginPath();
+        ctx.arc(P.x, P.y, range, 0, TAU);
+        ctx.stroke();
+        ctx.setLineDash(DASH_NONE);
+      }
+      const sp = st.scanPulse;
+      const age = sp.t >= 0 ? st.clock - sp.t : Infinity;
+      if (age < ZONE_STATE.scanWave) {
+        const u = age / ZONE_STATE.scanWave;
+        ov.toScreen(sp.x, sp.y, Q);
+        const reach = SECTOR_FLIGHT.sensorRange * st.ship.zone.sensorMul * ZONE_STATE.scanReach * z;
+        ctx.strokeStyle = 'rgb(150, 255, 200)';
+        ctx.globalAlpha = 0.7 * (1 - u);
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(Q.x, Q.y, reach * Math.sqrt(u), 0, TAU);
+        ctx.stroke();
+        ctx.lineWidth = 1;
+        ctx.globalAlpha = 1;
+      }
+      ctx.font = F_ATLAS;
+      ctx.fillStyle = 'rgba(200, 240, 255, 0.9)';
+      ctx.textAlign = 'center';
+      ctx.fillText('ATLAS', P.x, P.y + 22);
+      ctx.textAlign = 'left';
+    }
+  }
+
+  /** Wiersze HUD-u (pamięci napisów) od (x, y), 16 px odstępu; zwraca y za ostatnim. */
+  function drawRows(ctx, rows, n, x, y) {
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.85)';
+    ctx.shadowBlur = 4;
+    let yy = y;
+    for (let i = 0; i < n; i++) {
+      const r = rows[i];
+      if (!r.on) continue;
+      ctx.fillStyle = r.c;
+      ctx.font = r.b ? F_12B : F_12;
+      ctx.fillText(r.t, x, yy);
+      yy += 16;
+    }
+    ctx.shadowBlur = 0;
+    return yy;
+  }
+
+  // HUD lotu przy kursorze (bez ramek): paliwo i zasięg, prędkość i napęd, warunki, cel trasy, alarm, punkt skoku.
+  function drawHud(ctx, zm, W, H, o) {
+    const st = zm.state;
+    const sh = st.ship;
+    const F = SECTOR_FLIGHT;
+    const zs = sh.zone;
+    const x = clamp((o.mouseX ?? W * 0.6) + 22, 12, W - 330);
+    const y = clamp((o.mouseY ?? H * 0.6) + 26, 20, H - 190);
+    // paliwo i zasięg
+    let k = Math.round(sh.fuel);
+    if (H_FUEL.k !== k) {
+      H_FUEL.k = k;
+      H_FUEL.t = `PALIWO ${k} / ${F.fuelMax} · zasięg ${Math.round(sh.fuel / F.fuelPerLy)} ly`;
+      H_FUEL.c = sh.fuel < 25 ? '#ffae7a' : C_TEXT;
+      H_FUEL.b = true;
+    }
+    H_FUEL.on = true;
+    // prędkość, napęd, nurt, dryf
+    k = Math.round(sh.speed * 100) * 1000 + Math.round(sh.drive * 100) * 4 + (sh.burn ? 2 : 0) + (sh.fuel <= 0 ? 1 : 0);
+    if (H_SPEED.k !== k) {
+      H_SPEED.k = k;
+      H_SPEED.t = `${fmtNum(sh.speed, 2)} ly/s · napęd ${Math.round(sh.drive * 100)}%${sh.burn ? ' · NURT' : ''}${sh.fuel <= 0 ? ' · DRYF' : ''}`;
+      H_SPEED.c = C_TEXT;
+    }
+    H_SPEED.on = true;
+    // warunki: burza albo mgławica
+    const storm = zs.storm > 0.05;
+    const neb = !storm && zs.nebula > 0.05;
+    k = storm ? 1e6 + Math.round(zs.storm * 100) * 1000 + Math.round(zs.fuelMul * 100)
+      : neb ? 2e6 + Math.round(zs.nebula * 100) * 10000 + Math.round(zs.speedMul * 100) * 100 + Math.round(zs.sensorMul * 100) : 0;
+    if (H_COND.k !== k) {
+      H_COND.k = k;
+      H_COND.t = storm ? `BURZA ${Math.round(zs.storm * 100)}% — wiatr, paliwo ×${fmtNum(zs.fuelMul, 2)}`
+        : neb ? `mgławica ${Math.round(zs.nebula * 100)}% — prędkość ×${fmtNum(zs.speedMul, 2)}, czujniki ×${fmtNum(zs.sensorMul, 2)}` : '';
+      H_COND.c = storm ? '#ff8f8f' : '#e8c27a';
+    }
+    H_COND.on = storm || neb;
+    // cel trasy
+    const ri = zoneRouteIndex(st);
+    H_ROUTE.on = ri >= 0;
+    if (ri >= 0) {
+      zoneRouteInfo(sector, sh.x, sh.y, sh.fuel, ri, route);
+      k = ri * 1e7 + Math.round(route.dist * 10) * 1000 + Math.round(route.fuel) * 4 + (route.enough ? 0 : 2) + (route.noReturn ? 1 : 0)
+        + st.exploration.level[ri] * 1e10;
+      if (H_ROUTE.k !== k) {
+        H_ROUTE.k = k;
+        H_ROUTE.t = `KURS: ${zoneSystemName(st, ri)} · ${fmtNum(route.dist, 1)} ly · ${fmtZoneTime(route.time)} · paliwo ${Math.round(route.fuel)}${!route.enough ? ' — ZA MAŁO' : route.noReturn ? ' — BEZ POWROTU' : ''}`;
+        H_ROUTE.c = !route.enough || route.noReturn ? '#ff9b7a' : '#8ff0ff';
+      }
+    }
+    // pościg
+    const p = st.pursuit;
+    H_CHASE.on = !!p;
+    if (p) {
+      k = p.fleet * 1e7 + Math.round(p.dist * 100) * 1000 + (Number.isFinite(p.eta) ? Math.min(999, Math.max(1, Math.round(p.eta))) : 0);
+      if (H_CHASE.k !== k) {
+        H_CHASE.k = k;
+        H_CHASE.t = `POŚCIG: ${p.name}, ${fmtNum(p.dist, 2)} ly${Number.isFinite(p.eta) ? `, kontakt za ~${Math.max(1, Math.round(p.eta))} s` : ' — uciekasz'}`;
+        H_CHASE.c = '#ff6a5a';
+        H_CHASE.b = true;
+      }
+    }
+    // punkt skoku albo najbliższy układ
+    if (st.jumpActive) {
+      k = -(1 + st.jump.index * 4 + st.jump.corner) - st.exploration.level[st.jump.index] * 1e6;
+      if (H_NEAR.k !== k) {
+        H_NEAR.k = k;
+        H_NEAR.t = `PUNKT SKOKU ${JUMP_CORNERS[st.jump.corner].key} — ${zoneSystemName(st, st.jump.index)} · ${o.keys?.jump || 'Enter'}: skok`;
+        H_NEAR.c = '#9ff5ff';
+        H_NEAR.b = true;
+      }
+      H_NEAR.on = true;
+    } else if (st.near.index >= 0) {
+      k = st.near.index * 1e5 + Math.round(st.near.dist * 10) + st.exploration.level[st.near.index] * 1e9;
+      if (H_NEAR.k !== k) {
+        H_NEAR.k = k;
+        H_NEAR.t = `najbliżej: ${zoneSystemName(st, st.near.index)} · ${fmtNum(st.near.dist, 1)} ly`;
+        H_NEAR.c = 'rgba(170, 190, 215, 0.85)';
+        H_NEAR.b = false;
+      }
+      H_NEAR.on = true;
+    } else H_NEAR.on = false;
+    // autopilot
+    H_AUTO.on = !!st.autopilot;
+    if (H_AUTO.on && H_AUTO.k !== 1) { H_AUTO.k = 1; H_AUTO.t = 'AUTOPILOT — W / S / A / D przejmuje stery'; H_AUTO.c = '#e8c27a'; }
+    // podpowiedź klawiszy (ładowanie skanu)
+    k = Math.ceil(st.scanCd);
+    if (H_HINT.k !== k) {
+      H_HINT.k = k;
+      H_HINT.t = `${o.keys?.map || 'M'} mapa · ${o.keys?.scan || 'X'} skan${k > 0 ? ` (${k} s)` : ''} · ${o.keys?.attack || 'F'} atak · PPM autopilot`;
+      H_HINT.c = C_MUTED;
+    }
+    H_HINT.on = true;
+    drawRows(ctx, HUD_ROWS, HUD_ROWS.length, x, y);
+  }
+
+  /** Karta wybranego układu (napisy pieczone przy zmianie klucza karty). */
+  function bakeCard(zm, i, lv, from, o) {
+    const st = zm.state;
+    const s = S[i];
+    const showRoute = i !== zm.pageIndex || zm.mode === 'zone';
+    if (showRoute) zoneRouteInfo(sector, from.x, from.y, from.fuel, i, route);
+    const isRoute = zoneRouteIndex(st) === i;
+    const key = (i + 1) * 1e9 + lv * 1e8 + (showRoute ? Math.round(route.dist * 10) * 1000 + Math.round(from.fuel) * 2 : 0)
+      + (isRoute ? 1 : 0) + (zm.mode === 'zone' ? 5e8 : 0);
+    if (CARD.k === key) return;
+    CARD.k = key;
+    let n = 0;
+    const row = (t, c = C_TEXT, b = false) => { const r = CARD.rows[n++]; r.t = t; r.c = c; r.b = b; r.on = true; };
+    row(`${zoneSystemName(st, i)} · ${EXPLORE_LABELS[lv]}`, C_TEXT, true);
+    row(`${starClassLabel(i)} · ${s.zone === 'core' ? 'rdzeń' : 'pogranicze'}`, C_DIM);
+    if (lv >= EXPLORE.VISITED && s.faction) row(`właściciel: ${FACTIONS[s.faction]?.name || s.faction}${s.pirateBase ? ' — kryjówka' : ''}`, factionColor(s.faction));
+    if (lv >= EXPLORE.SCANNED) {
+      let kinds = '';
+      for (let k = 0; k < s.planets.length && k < 6; k++) kinds += (k ? ', ' : '') + (PLANET_TYPE_LABELS[s.planets[k].type] || s.planets[k].type);
+      row(`planet ${s.planets.length}${s.belts.length ? ` · pasy ${s.belts.length}` : ''}${kinds ? ` · ${kinds}` : ''}`, C_DIM);
+    } else row(`zawartość nieznana (skan ≤ ${fmtNum(SECTOR_FLIGHT.scanRange, 1)} ly)`, 'rgba(150, 160, 180, 0.8)');
+    if (showRoute) {
+      row(`${fmtNum(route.dist, 1)} ly · przelot ${fmtZoneTime(route.time)} · nurt ${fmtZoneTime(route.timeBurn)}`);
+      row(`paliwo na lot ${Math.round(route.fuel)} z ${Math.round(from.fuel)}${!route.enough ? ' — ZA MAŁO PALIWA' : ''}`, !route.enough ? '#ff9b7a' : C_TEXT);
+      if (route.enough && route.noReturn) row('BEZ POWROTU — po dolocie paliwa nie starczy do układu z tankowaniem', '#ff9b7a', true);
+      else if (s.zone === 'core' && s.faction) row('tankowanie: pełny bak po przylocie', 'rgba(150, 230, 170, 0.85)');
+    }
+    for (let r = n; r < CARD.rows.length; r++) CARD.rows[r].on = false;
+    CARD.n = n;
+    CARD.btn = showRoute ? (isRoute ? 'KURS WYZNACZONY' : `WYZNACZ KURS  (${o.keys?.route || 'R'})`) : '';
+    CARD.btnRoute = isRoute;
+  }
+
+  // Mapa gwiezdna (podgląd z układu albo mapa w strefie): karta wybranego układu przy nim, trasa, WYZNACZ KURS.
+  function drawMapHud(ctx, zm, W, H, o) {
+    const st = zm.state;
+    const hit = ov.hit.route;
+    hit.on = false;
+    // tytuł (dwa warianty, pieczone raz)
+    if (!TITLE.zone) {
+      TITLE.zone = `MAPA GWIEZDNA · ${o.keys?.map || 'M'} — powrót do lotu · LPM — wybór układu · ${o.keys?.route || 'R'} — wyznacz kurs · ${o.keys?.autopilot || 'T'} — autopilot`;
+      TITLE.system = `MAPA GWIEZDNA · ${o.keys?.map || 'M'} — powrót do gry · Tab — CIC · LPM — wybór układu · ${o.keys?.route || 'R'} — wyznacz kurs`;
+    }
+    ctx.font = F_13B;
+    ctx.fillStyle = 'rgba(160, 220, 255, 0.85)';
+    ctx.textAlign = 'center';
+    ctx.fillText(zm.mode === 'zone' ? TITLE.zone : TITLE.system, W / 2, 28);
+    ctx.textAlign = 'left';
+    const i = zm.map.selected;
+    if (i < 0) return;
+    const s = S[i];
+    const lv = st.exploration.level[i];
+    ov.toScreen(s.x, s.y, ov._p);
+    // karta pod podpisem układu (nazwa, klasa, planety — do ~22 px pod gwiazdą)
+    const off = starSize(s.star) * 1.3 + 6;
+    const x = clamp(ov._p.x + off, 12, W - 340);
+    const y = clamp(ov._p.y + 44, 40, H - 220);
+    bakeCard(zm, i, lv, st.ship, o);
+    const yy = drawRows(ctx, CARD.rows, CARD.n, x, y);
+    if (CARD.btn) {
+      ctx.font = F_12B;
+      const w = ctx.measureText(CARD.btn).width + 16;
+      hit.x = x - 8; hit.y = yy - 4; hit.w = w; hit.h = 22; hit.on = !CARD.btnRoute;
+      ctx.strokeStyle = CARD.btnRoute ? 'rgba(140, 240, 255, 0.4)' : 'rgba(140, 240, 255, 0.9)';
+      ctx.strokeRect(hit.x, hit.y, hit.w, hit.h);
+      ctx.fillStyle = CARD.btnRoute ? 'rgba(140, 240, 255, 0.6)' : '#9ff5ff';
+      ctx.fillText(CARD.btn, x, yy + 11);
+    }
+  }
+
+  function drawLog(ctx, zm, W, H) {
+    const st = zm.state;
+    if (!st.log.length || !zm.showsZone) return;
+    ctx.font = F_11;
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.85)';
+    ctx.shadowBlur = 3;
+    let y = H - 18;
+    for (let k = st.log.length - 1, n = 0; k >= 0 && n < 6; k--, n++) {
+      const l = st.log[k];
+      // napis wpisu pieczony raz na wpis (zegar strefy + tekst)
+      if (l._d === undefined) l._d = `${clock(l.t)}  ${l.text}`;
+      const age = st.clock - l.t;
+      ctx.globalAlpha = clamp(1 - (age - 12) / 8, 0.25, 1);
+      ctx.fillStyle = l.cls === 'hot' ? '#ff8f80' : l.cls === 'disc' ? '#9fe8c0' : 'rgba(200, 215, 235, 0.9)';
+      ctx.fillText(l._d, 16, y);
+      y -= 15;
+    }
+    ctx.globalAlpha = 1;
+    ctx.shadowBlur = 0;
+  }
+
+  return ov;
+}
+
+/** Zakrycie przejścia `fade` (czerń o alfie `cover`) — efekty z rejestru (etap 3) rysują własne. */
+export function drawZoneTransitionCover(ctx, tr, W, H, dpr = 1) {
+  if (!tr || !(tr.cover > 0.001) || tr.fx !== 'fade') return;
+  ctx.save();
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.globalAlpha = tr.cover;
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, 0, W, H);
+  ctx.globalAlpha = 1;
+  if (tr.phase === 'hold' && tr.params?.targetName && tr.kind === 'arrive') {
+    // napis pieczony raz na przejście
+    if (tr._coverText === undefined) tr._coverText = `SKOK: ${String(tr.params.targetName).toUpperCase()}`;
+    ctx.font = '600 16px system-ui, sans-serif';
+    ctx.fillStyle = 'rgba(200, 230, 255, 0.85)';
+    ctx.textAlign = 'center';
+    ctx.fillText(tr._coverText, W / 2, H / 2);
+  }
+  ctx.restore();
+}
+
+/** Margines przekaźników rdzenia (UI): flota w zasięgu przekaźników rdzenia. */
+export const ZONE_RELAY_MARGIN = FLEET_DEFAULTS.relayMargin;

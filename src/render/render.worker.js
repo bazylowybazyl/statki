@@ -104,6 +104,9 @@ if (isWorker) {
     st.cameraLead = { x: 0, y: 0, v: 0, w: 0 };
     // zegar klatek strony (HEAD.T_FRAME — suma dt klatek): czas między narysowanymi stronami z pominiętymi (niebo-sfera)
     Object.defineProperty(st.players, 'frameClock', { value: null, writable: true, enumerable: true });
+    // Strefa międzygwiezdna: stan przejścia i tryb strefy z bloku `zone` (RenderWorld.zoneTransition / zoneActive)
+    Object.defineProperty(st.players, 'zoneTransition', { value: null, writable: true, enumerable: true });
+    Object.defineProperty(st.players, 'zoneActive', { value: false, writable: true, enumerable: true });
     // poseOf modułów na lustrach (mostki, modele 3D, drony naprawcze) — jak bridgeRenderPose strony: gracz w pozie
     // interpolowanej, NPC i wraki mają ją już w ENT migawki (renderPoses)
     st.playerPoseOf = (e) => (e === st.players.ship ? st.players.playerPose : null);
@@ -320,6 +323,16 @@ if (isWorker) {
         st.warBdBlk = wbBlk;
         st.warBdMirror = wbBlk.createWarBackdropFrame();
       } catch (e) { report(e, 'bitwa w głębi'); }
+      // strefa międzygwiezdna (mapa gwiezdna): obraz i sektor z ziarna z bloku `zone` (src/3d/sector/zoneView.js) — obraz
+      // powstaje na pierwszej stronie z ziarnem (rozgrzewka 'loading', wypieki w tle przed pierwszym wylotem)
+      try {
+        const zoneMod = await import('../3d/sector/zoneView.js');
+        st.zone = zoneMod.createZoneWorkerView(Core3D);
+      } catch (e) {
+        report(e, 'strefa');
+        // strona pokaże obraz zastępczy (ZoneView.usable = false)
+        try { ret.retSetFlag(st.ret, ret.RET_FLAG.ZONE_ERROR); } catch (_) { /* kanał zwrotny jeszcze bez widoków */ }
+      }
       // mostki (model 3D, okna, wyrzut atmosfery) i obraz rdzeni reaktora — na lustrach (RW-11b)
       bridgeFx.BridgeFx3D.attach(Core3D.scene, { weaponFx: wfx.WeaponFx });
       bridge3d.Bridge3D.attach(Core3D.scene);
@@ -836,6 +849,20 @@ if (isWorker) {
     sun.x = v.world[WD.SUN_X]; sun.y = v.world[WD.SUN_Y]; sun.r = v.world[WD.SUN_R];
     const tPage = performance.now();
     const rm = st.rm;
+    // STREFA MIĘDZYGWIEZDNA: blok `zone` na każdej stronie — stan przejścia (RenderWorld.zoneTransition: efekty wylotu
+    // grają nad sceną układu) i sektor z ziarna (obraz strefy powstaje przed pierwszym wylotem). Tryb strefy
+    // (HEAD_FLAG.ZONE) — scena strefy zamiast świata, gałąź PRZED lustrami (lekka strona nie niesie świata).
+    try {
+      // pierwsza strona gry (klatka zero, pod kurtyną ładowania) — obraz strefy z wypiekiem naraz; później — w tle
+      const zm = st.zone ? st.zone.page(v.blocks.zone, { loading: !!st.firstPageWarm }) : null;
+      st.players.zoneTransition = zm ? zm.transition : null;
+      st.players.zoneActive = !!(zm && zm.active);
+      if (st.zone && !st.zoneReadySent && st.zone.ready()) { st.zoneReadySent = true; st.mods.retMod.retSetFlag(st.ret, st.mods.retMod.RET_FLAG.ZONE_READY); }
+      if (st.zone && st.zone.error && !st.zoneErrorSent) { st.zoneErrorSent = true; st.mods.retMod.retSetFlag(st.ret, st.mods.retMod.RET_FLAG.ZONE_ERROR); }
+    } catch (e) { modFail('strefa: blok', e); }
+    // lekka strona strefy — bez luster i bloków (świat zamrożony, strona ich nie niesie); pełna strona z ZONE (podgląd
+    // mapy z układu) idzie zwykłą drogą do rozkazów włącznie i odbija niżej, po `drain`
+    if ((h[H.FLAGS] & layoutMod.HEAD_FLAG.ZONE) !== 0 && (h[H.FLAGS] & layoutMod.HEAD_FLAG.LIGHT) !== 0) { renderZonePage(v, k, h, tPage, true); return; }
     try {
       rm.apply(v);
       cloak.applyCloakBlock(v.blocks.cloak, (slot, gen) => { const e = rm.entities[slot]; return e && e.gen === gen ? e : null; },
@@ -910,6 +937,11 @@ if (isWorker) {
     try { if (v.blocks.warp && v.blocks.warp.f64) st.mods.warpBlock.applyWarpBlock(v.blocks.warp, st.dict, st.warpMirror); } catch (e) { modFail('warp: blok', e); }
     // rozkazy klatek ≤ tej strony (pominięte strony też — efekty się sumują)
     if (st.cmd) { try { const ev = st.pageEv[k & 63]; st.cmd.drain(ev >= 0 ? ev : st.evFrame); } catch (e) { modFail('rozkazy', e); } }
+    // PEŁNA strona z flagą ZONE (podgląd mapy gwiezdnej z układu — świat liczy się dalej): lustra i wszystkie bloki, z
+    // których czytają dekodery (warp, rakiety, zagrożenia, drony…), zastosowane wyżej przed rozkazami jak na zwykłej
+    // stronie; zamiast aktualizacji modułów świata — scena strefy (przegląd 1B: dawniej gałąź przed lustrami gubiła blok
+    // `warp`, więc przylot / odlot NPC przy otwartej mapie czytał nieaktualne lustro)
+    if ((h[H.FLAGS] & layoutMod.HEAD_FLAG.ZONE) !== 0) { renderZonePage(v, k, h, tPage, false); return; }
     // przeszkody gazu wybuchów tej strony (hale K-7, budowle misji, kadłuby przy domenach) — krok efektów czyta je
     // w renderSingle; bez tego dym w workerze przenikał kadłuby i hale (strona woła setObstacleInput na swoim reżyserze)
     try { const ex = globalThis.__explosions; if (ex && st.gasObstBlk) ex.setObstacleInput(st.gasObstBlk.gasObstInputOf(v)); } catch (e) { modFail('przeszkody gazu', e); }
@@ -1173,8 +1205,15 @@ if (isWorker) {
     // bez bitmapy (wyjątek renderu) — to, co jest na kanwie: strona dostaje parę do nakładek tej klatki i idzie dalej
     if (!bmp) { try { bmp = st.canvas.transferToImageBitmap(); } catch (_) { const e1 = st.empty || (st.empty = new OffscreenCanvas(1, 1)); e1.getContext('2d'); bmp = e1.transferToImageBitmap(); } }
     const t2 = performance.now();
+    finishPage(k, bmp, t0, t1, t2, tPage, true);
+  }
+
+  // Koniec strony (świat albo strefa): bitmapa do strony, RET (czasy, zegar GPU, kolejka), pierścienie narzędzi.
+  function finishPage(k, bmp, t0, t1, t2, tPage, withDomains) {
+    const Core3D = st.Core3D;
+    const { retMod } = st.mods;
     // prostokąty domen gazu wybuchów (strona pakuje z nich przeszkody kadłubów — packGasObstacles, RW-41b)
-    const ex = globalThis.__explosions;
+    const ex = withDomains ? globalThis.__explosions : null;
     const dr = st.domRects || (st.domRects = new Float64Array(4 * 16));
     const nd = ex && typeof ex.domainRects === 'function' ? ex.domainRects(dr) : 0;
     st.drawnK = k;
@@ -1201,6 +1240,30 @@ if (isWorker) {
     const gs = Core3D.gpuFrameSamples;
     if (gs !== gpuTimes.seen) { gpuTimes.seen = gs; if (Core3D.gpuFrameMs > 0) { gpuTimes.ms[gpuTimes.n & 4095] = Core3D.gpuFrameMs; gpuTimes.n++; } }
     st.frames++;
+  }
+
+  // Strona trybu STREFY (HEAD_FLAG.ZONE), scena strefy przez Core3D.renderZone. `light` — lekka strona: tu zegar klatki i
+  // rozkazy (pierścień nie rośnie — świat zamrożony); pełna strona (podgląd mapy) przychodzi z renderPage po lustrach,
+  // blokach i rozkazach. Bez obrazu strefy (jeszcze nie zbudowany) — pusta klatka do pary z nakładkami strony.
+  function renderZonePage(v, k, h, tPage, light) {
+    const { layoutMod } = st.mods;
+    const H = layoutMod.HEAD;
+    const Core3D = st.Core3D;
+    if (light) {
+      if (Number.isFinite(h[H.WALL])) Core3D.fxNowMs = h[H.WALL];
+      st.curFrame = h[H.FRAME_ID];
+      if (st.cmd) { try { const ev = st.pageEv[k & 63]; st.cmd.drain(ev >= 0 ? ev : st.evFrame); } catch (e) { modFail('rozkazy', e); } }
+    }
+    const t0 = performance.now();
+    let bmp = null;
+    try { if (st.zone && st.zone.render()) bmp = st.canvas.transferToImageBitmap(); } catch (e) { modFail('strefa: render', e); }
+    if (!bmp) {
+      const e = st.empty || (st.empty = new OffscreenCanvas(1, 1));
+      e.getContext('2d');
+      bmp = e.transferToImageBitmap();
+    }
+    st.zonePages = (st.zonePages | 0) + 1;
+    finishPage(k, bmp, t0, t0, performance.now(), tPage, false);
   }
 
   // Operacje narzędzi (RW-44, harness strony): ziarno generatora efektów, reset pul broni, kod w workerze (dev).

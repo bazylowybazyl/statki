@@ -61,7 +61,9 @@ paths:
 
 - Alt + PPM (pusta przestrzeń albo cel) → DRON ZWIADU (odsłania mgłę wojny wokół siebie; mapa CIC → SEND DRONE)
 
-- `M` — mapa
+- `M` — cykl gra → CIC → mapa gwiezdna (podgląd z układu) → gra; w strefie — mapa gwiezdna (reguła `strefa-w-grze`); `Tab` — CIC (z mapy gwiezdnej wraca do CIC)
+
+- `Enter` — skok (w punkcie skoku: wylot w strefę / skok do układu; w układzie z wyznaczonym kursem poza punktem — TRAVEL TO do rogu kursu); w strefie (kontekst `zone`, `ZONE_KEYDOWN_ORDER`; pad: Y skok, View mapa, RT atak, A autopilot): `X` skan aktywny, `F` atak na bandę, `T` autopilot do celu trasy, `R` wyznacz kurs, W / S / A / D lot, `Shift` nurt
 
 - `X` — aktywny skan: impuls (fala), ramki i podpisy wyników na 10 s, ślady klasyfikowane na radarze (§ „Radar taktyczny kokpitu i skan X”)
 

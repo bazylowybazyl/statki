@@ -52,6 +52,14 @@ export const LOOT_TUNE = Object.freeze({
 // celami i nie odpada przez prędkość względną, mgłę ani brak miejsca (czeka przy luku jako HELD).
 export const LOOT_FLAG = Object.freeze({ TRACTOR: 1, HELD: 2, LOCK: 4 });
 
+/**
+ * OGNIWO PALIWA STREFY (bitwa w strefie, etap 2 — reguła `strefa-w-grze`; SPEC § „Model walki”, ŁUP): osobny rodzaj
+ * paczki, NIE towar ruchu v2 — indeks spoza tabeli towarów, masa sztuki 0 (bez miejsca w ładowni), klucz chwytu
+ * `LOOT_FUEL_CELL_KEY` (gra dolicza paliwo strefy). Obraz: wygląd zapasowy kontenera (indeks bez towaru).
+ */
+export const LOOT_FUEL_CELL_RES = -2;
+export const LOOT_FUEL_CELL_KEY = 'zone_fuel_cell';
+
 /** Pula paczek. `cap` — pojemność tablic. */
 export function createLootContainers(cap = LOOT_TUNE.cap) {
   const n = Math.max(1, cap | 0);
@@ -265,6 +273,34 @@ export function spillLootCargo(st, spec, tune = LOOT_TUNE) {
   return plan.length;
 }
 
+/**
+ * Zrzut ogniw paliwa strefy (bitwa w strefie): `spec` — x, y, vx, vy (ruch wraku), count (ogniwa — paczka na ogniwo),
+ * seed (rozrzut deterministyczny). Wszystkie ogniwa przetrwają (zapas własny bandy). Zwraca liczbę paczek.
+ */
+export function spillLootFuelCells(st, spec, tune = LOOT_TUNE) {
+  const n = Math.max(0, Math.min(16, Number(spec?.count) | 0));
+  if (!n) return 0;
+  const x0 = Number(spec.x) || 0;
+  const y0 = Number(spec.y) || 0;
+  const bvx = Number(spec.vx) || 0;
+  const bvy = Number(spec.vy) || 0;
+  const seed = Number(spec.seed) | 0;
+  const r0 = Math.max(20, Number(spec.radius) || 120);
+  for (let k = 0; k < n; k++) {
+    const t = cargoHash01(seed, k, 211) * Math.PI * 2;
+    const d = r0 * (0.3 + 0.7 * cargoHash01(seed, k, 223));
+    const burst = tune.burstMin + cargoHash01(seed, k, 227) * (tune.burstMax - tune.burstMin);
+    const c = Math.cos(t);
+    const s = Math.sin(t);
+    const sp = (cargoHash01(seed, k, 229) - 0.5) * 2 * tune.spinMax;
+    const ttl = tune.ttl * (0.9 + 0.2 * cargoHash01(seed, k, 233));
+    insert(st, LOOT_FUEL_CELL_RES, 1, 0, x0 + c * d, y0 + s * d, bvx + c * burst, bvy + s * burst, t, sp, ttl, seed, k);
+    st.stats.spawned++;
+    st.stats.spawnedUnits++;
+  }
+  return n;
+}
+
 /** Wstawienie celu wiązki do posortowanej listy najbliższych (bez alokacji). */
 function considerTarget(st, i, d2, max) {
   const list = st.targets;
@@ -403,8 +439,9 @@ function stepTractor(st, dt, env, gear) {
     const dx = st.x[i] - cx;
     const dy = st.y[i] - cy;
     if (dx * dx + dy * dy > capture2) continue;
-    const key = cargoResourceKey(st.res[i]);
-    const fits = Math.max(0, Math.min(st.units[i], Math.floor(free / st.mpu[i])));
+    const key = st.res[i] === LOOT_FUEL_CELL_RES ? LOOT_FUEL_CELL_KEY : cargoResourceKey(st.res[i]);
+    // ogniwo paliwa strefy: masa 0 — wchodzi zawsze, także przy pełnej ładowni (0 / 0 dałoby NaN)
+    const fits = st.mpu[i] > 0 ? Math.max(0, Math.min(st.units[i], Math.floor(free / st.mpu[i]))) : st.units[i];
     const taken = fits > 0 && key && typeof env.take === 'function' ? Math.max(0, Math.floor(env.take(key, fits)) || 0) : 0;
     if (taken > 0) {
       free -= taken * st.mpu[i];

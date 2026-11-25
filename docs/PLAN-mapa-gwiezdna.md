@@ -422,6 +422,11 @@ Akcja „skok w strefę”: `charge` 2,5 s i `out` 1,5 s jak P1; `hold` — wyni
 
 - Lot, paliwo, czujniki, skan i mgła eksploracji 1:1 z modułu (`stepShip`, `SECTOR_FLIGHT`, `updateExploration`).
   Sterowanie przez akcje (`INPUT_ACTIONS`): ciąg, obrót, nurt, skok, skan, mapa, atak, autopilot do punktu skoku.
+- KLAWISZE (układy w `INPUT_ACTIONS`, podpowiedzi przy kursorze): `M` w układzie — cykl gra → CIC → mapa gwiezdna → gra
+  (pierwsze naciśnięcie jak dziś otwiera CIC; `Tab` — CIC bez zmian, z mapy gwiezdnej wraca do CIC); `M` w strefie —
+  mapa gwiezdna. `Enter` — skok (układ → strefa w punkcie skoku, strefa → układ). W strefie: `X` skan, `F` atak na
+  bandę, `T` autopilot do celu trasy, `R` „wyznacz kurs”, LPM — wybór układu, PPM — autopilot do najbliższego punktu
+  skoku.
 - HUD (kursor jako centrum informacji, bez ramek): paliwo i okrąg zasięgu, prędkość i poziom napędu, warunki (mgławica
   %, burza), cel trasy (czas, paliwo), alarm pościgu, podpis najbliższego układu i punktów skoku. Etykiety i znaczniki
   rysuje nakładka 2D strony; tło, mgławice, gwiazdy układów, szlaki, floty i ogony — Core3D.
@@ -488,13 +493,18 @@ zone: {
 Stan przejścia trzyma gra (`src/game/zone/zoneTransitions.js`, czysty automat):
 
 ```
-transition = { kind, phase, u, t, seed, params }
+transition = { kind, phase, u, t, seed, cover, dirX, dirY, tintR, tintG, tintB, reload, p6, p7, targetName, … }
 kind:   'depart' | 'arrive' | 'intercept' | 'disengage' | 'mapOpen' | 'mapClose'
 phase:  'charge' → 'out' → 'hold' → 'in' → 'settle'       // u = 0…1 w fazie, t = sekundy od startu
-params: dirX, dirY (kierunek lotu na ekranie), tint (barwa gwiazdy celu albo bandy), reload, targetName, …
+pola:   płaskie; dirX, dirY (kierunek lotu na ekranie), tintR / G / B (barwa gwiazdy celu albo bandy, 0…1),
+        reload (0 / 1), p6 = indeks układu-kotwicy (gwiazda wylotu, celu albo mapy; −1 brak), p7 = indeks
+        floty-kotwicy (banda; −1 brak); napisy (targetName…) zostają po stronie gry — do renderu idą liczby
 ```
 
-- Efekt = wpis rejestru: `ZoneTransitionFx.register(kind, { durations: { charge, out, in, settle }, minHold })`.
+- ZAKRYCIE liczy GRA: wpis rejestru niesie czystą funkcję `cover(phase, u)` → 0…1, automat wpisuje wynik do
+  `transition.cover`, a obraz efektu (także w workerze) rysuje zgodnie z tą liczbą — `cover = 1` znaczy kadr zakryty
+  w całości. Tak gra wie, kiedy wolno przełączyć scenę, bez odpowiedzi z renderu.
+- Efekt = wpis rejestru: `ZoneTransitionFx.register(kind, { durations: { charge, out, in, settle }, minHold, cover })`.
   Obraz efektu czyta stan przejścia (strona: `ZoneMode.transition`; render: `RenderWorld.zoneTransition` z bloku
   migawki) i oddaje ZAKRYCIE `cover` 0…1.
 - Gra przełącza scenę, zamraża, teleportuje, zapisuje i przeładowuje TYLKO w `hold`, przy `cover = 1`. `hold` trwa do
@@ -521,9 +531,35 @@ params: dirX, dirY (kierunek lotu na ekranie), tint (barwa gwiazdy celu albo ban
   - `ZoneView.setActive(on)` — scena strefy zamiast passów układu (oba tryby renderu);
   - `ZoneView.createViewState()` → obiekt STAŁY z tablicami typowanymi, który 1A wypełnia co klatkę bez alokacji, i
     `ZoneView.frame(view)`;
-  - pola `view`: `time`, `camX`, `camY`, `zoom` (px CSS na ly), `ship { x, y, heading, speed, drive, burn }`, floty
+  - pola `view`: `time`, `camX`, `camY`, `zoom` (px CSS na ly), `viewW`, `viewH` (px CSS), `ship { x, y, heading, speed, drive, burn, visible }` (`visible` 0 w podglądzie z układu), floty
     (na flotę: x, y, kurs, prędkość, tryb, widoczna, pościg, `losses`), `explore` (poziom na układ), `nebula`, `storm`
-    (warunki przy statku), `routeTarget` (indeks układu albo −1), `transition`.
+    (warunki przy statku), `routeTarget` i `selected` (indeks układu albo −1). Floty jako tablice `Float32Array` na
+    flotę w kolejności `fleets.fleets`: `fleetX`, `fleetY` (z ekstrapolacją reszty kroku 10 Hz — liczy 1A),
+    `fleetHeading`, `fleetSpeed`, `fleetMode`, `fleetVisible`, `fleetChase`, `fleetLosses`, `fleetFaction` (indeks
+    frakcji floty w `CORE_FACTIONS`, −1 = bez frakcji — `fleetFactionIndex` w `sectorFleets.js`; konwoje zmieniają
+    frakcję z kursem, więc barwa idzie co klatkę, nie z konstruktora obrazu);
+  - `ZoneView.usable` — false, gdy obraz wyłączony (`?strefaObraz=0`) albo sektor workera się nie zgadza: klej rysuje
+    wtedy obraz zastępczy nakładką 2D, jak bez modułu;
+  - `ZoneView.setTransition(rec)` — co klatkę w KAŻDYM trybie (także `system`); `rec` jak w § „Haki przejść” (napisy
+    `kind` i `phase`; liczby `u`, `t`, `seed`, `cover`, dirX, dirY, tintR, tintG, tintB, reload, p6, p7 — pola płaskie), `null` = brak
+    przejścia. Zamianę napisów na indeksy robi ZoneView (tabele `ZONE_TRANSITION_KINDS` / `ZONE_TRANSITION_PHASES`
+    eksportowane — test zgodności z automatem po scaleniu). Render czyta `RenderWorld.zoneTransition`;
+  - tryb `off`: `frame(view)` rysuje `Core3D.renderZone`, kopię kanwy na kanwę 2D robi strona — `ZoneView.blit(ctx,
+    W, H)`; tryb worker: `frame(view)` zapisuje widok do `ZONE_PAGE` (`src/render/zoneFrame.js`), rysuje worker z
+    bloku `zone` (blok rejestruje sam `SnapshotPacker`; worker buduje sektor i floty z ziarna z bloku);
+  - strona w trybie `zone` wysyła LEKKĄ stronę: `renderSnapshot.packZonePage(f)` zamiast begin / finish, potem
+    `rwHost.postFrame()` i `rwHost.commitOverlay(k)` — `packZonePage` zwraca numer strony `k`, nakładka 2D tej klatki
+    idzie w parze z obrazem; packer po powrocie do pełnych stron wysyła węzły i brud skóry ponownie. PODGLĄD mapy z
+    układu: strona PEŁNA (świat liczony dalej, jak przy CIC) z flagą `HEAD_FLAG.ZONE` — worker rysuje strefę zamiast
+    świata;
+  - obrazy tła strefy (tło galaktyki, 6 wariantów mgławic) są GOTOWYMI PLIKAMI w `assets/` — wypiek offline
+    narzędziem (jak `sky-equirect.webp`; sektor ma stałe ziarno, więc obraz jest ten sam u każdego), gra wczytuje je na
+    ekranie ładowania (`ZoneView.init(sector, fleets)` PRZED `Core3D.warmup.flush()` w `startGame`, dekodowanie poza
+    wątkiem gry, wpisy rozgrzewki strefy w fazie `'loading'`), bez pipeline'ów wypieku w grze. Strażnik: stempel pliku
+    zgodny z ziarnem i wersją sektora oraz nastawami wypieku. Wypiek w grze zostaje tylko jako zapas przy braku pliku
+    (`bake: 'later'` — przy pierwszym włączeniu strefy pod pełnym zakryciem, `hold` czeka na `ZoneView.whenReady()`).
+    Pomiary 1B (2026-11-25): krok wypieku w tle 3–5 ms GPU na klatkę niezależnie od podziału; wypiek naraz na
+    ekranie ładowania +3,6 s startu układu proceduralnego (Słońce w szumie), +1,5 s wypieku planet generatora.
 - Do scalenia 1B etap 1A rysuje strefę nakładką 2D (punkty, linie, podpisy) — tryb działa bez obrazu GPU.
 - 1B nie dotyka `index.html`; 1A nie dotyka `src/render/**`, `render.worker.js` ani `core3d.js`. Potrzeba po drugiej
   stronie granicy → wiadomość do sesji prowadzącej.
@@ -540,7 +576,8 @@ synchronicznych, oba tryby renderu, zrzuty w `.tmp/podroz/<tag>/`. Słońce bez 
 
 ### Pomiar kosztu i wzory w kodzie (stan 2026-11-24)
 
-- Pomiar w grze (pamięć procesu GPU, sterty, czas ładowania strony bez planet) NIE zrobiony — w czasie próby
+- Pomiar w grze (pamięć procesu GPU, sterty, czas ładowania strony bez planet) NIE zrobiony przy pisaniu SPEC (wyniki etapu 1B — punkt
+  „POMIAR W GRZE” niżej) — w czasie próby
   użytkownik grał, harnessy stały. Robi go sesja 1B przy pierwszym własnym przebiegu w grze: `uklady-gra.mjs` w trybie
   worker dla `sol`, `tau-ceti` i `hf-0081` (biały karzeł, 0 planet, 0 pasów — przybliżenie strony pustki); pamięć GPU:
   `Get-Counter '\GPU Process Memory(pid_*)\Dedicated Usage'`; sterty: CDP `Runtime.getHeapUsage` (workery przez
@@ -549,6 +586,22 @@ synchronicznych, oba tryby renderu, zrzuty w `.tmp/podroz/<tag>/`. Słońce bez 
   cel wypiekacza 8 MiB); świat układu zajmuje 3–8 GB karty (tekstury ~2,4 GB, bufory ~0,24 GB, sterta JS ~0,46 GB —
   `docs/webgpu/WYDAJNOSC.md` § 7). Strefa dokłada kilka procent. Wylot z przeładowaniem kosztowałby ~11 s startu strony
   (plus wypiek planet w układzie proceduralnym), powrót do tego samego układu — drugie tyle.
+- POMIAR W GRZE (etap 1B, 2026-11-25; headless z taktem, tryb worker; szczegóły `.tmp/strefa/raport-1b.md`):
+  - pamięć procesu GPU (`--pamiec 2` w `scripts/webgpu/strefa-obraz-gra.mjs`: na wariant dwa przebiegi w świeżej
+    przeglądarce, po 5 próbek po starcie i 5 w strefie): tau-ceti bez obrazu 2055–2061 MB, z obrazem 2218–2230 MB
+    (+157–175 MB, w strefie tyle samo); przed poprawkami +250–270 MB. Sol — rozrzut przebiegów ±150 MB, liczba nie
+    rozstrzyga. Rzeczywisty koszt obrazu z rozbiórki krok po kroku ~60 MB (tekstury tła RGBA8 ~43 MB, atlas sylwetek
+    ~8 MB, reszta ~10 MB; stan ustalony po ~40 s: +~63 MB). Reszta nadwyżki jest przejściowa: bufory pośrednie
+    wgrywania Dawn (~104 MB) proces GPU oddaje sam po ~20–40 s (wymuszanie zniszczeniem zasobu nie działa pewnie —
+    nie ma go w kodzie); ścieżka `copyExternalImageToTexture` z ImageBitmap trzymała dodatkowo ~127 MB do GC strony —
+    zastąpiona wgraniem surowych pikseli (`DataTexture`);
+  - gotowość obrazu: `ZoneView.ready` przy pierwszej klatce gry na sol i alfa-centauri w obu trybach; wylot 1 s po
+    starcie czeka 18–26 ms (alfa-centauri off ~190 ms — pierwsze klatki strefy);
+  - czas klatki sceny strefy bez limitu klatek (p50): 1600 × 900 — off CPU strony 0,41 ms, GPU 0,25 ms; worker CPU
+    0,36 ms, GPU 0,25 ms (+0,06 compute); 5120 × 1440 — off CPU 0,47 ms, GPU 0,86 ms; worker CPU 0,26 ms, GPU
+    0,85 ms (+0,15 compute). 0 błędów, 0 pipeline'ów synchronicznych.
+  - Wniosek: obraz strefy kosztuje ~60 MB pamięci GPU na stałe (~+165 MB przez pierwsze ~30 s po starcie) —
+    wariant bez przeładowania zostaje.
 - DECYZJA: wylot bez przeładowania PRZYJĘTY. Pomiar pamięci zostaje jako potwierdzenie; gdyby strona z układem i strefą
   nie mieściła się w karcie 8 GB, wraca wariant zapasowy.
 - Core3D: osobna ścieżka klatki wzorem `Core3D.renderBackdrop(camera)` (tło menu: ta sama kanwa i post, bez klatki

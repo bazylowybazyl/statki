@@ -42,7 +42,8 @@ test('układ proceduralny: planety z opisu generatora, pasy i olbrzymy z wpisu, 
 });
 
 test('zapis: „Wczytaj” zapisu z innego układu przeładowuje stronę w jego układ; zapis ekonomii Słońca zostaje przy wczytaniu', () => {
-  has(/const other = playerSaveOtherSystem\(\);\s*if \(other\) \{ reloadIntoSystem\(other\.id, \{ load: true \}\); return false; \}/);
+  // zapis w strefie międzygwiezdnej z innej strony — strona pustki (reguła `strefa-w-grze`)
+  has(/const other = playerSaveOtherSystem\(\);\s*if \(other\) \{ if \(other\.void\) reloadIntoVoid\(\{ load: true \}\); else reloadIntoSystem\(other\.id, \{ load: true \}\); return false; \}/);
   has(/get\('wczytaj'\) === '1'/);
   has(/if \(loaded && !trafficV2\) return 'keep';/);
   has(/beginEconomySession\(!!loadedSave\);/);

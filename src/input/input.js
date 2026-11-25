@@ -180,13 +180,14 @@ export function createInput(opts = {}) {
       if (useKeys && (input.keyHeld('fly.forward') || input.keyHeld('fly.back') || input.keyHeld('fly.left')
         || input.keyHeld('fly.right') || input.keyHeld('fly.strafeLeft') || input.keyHeld('fly.strafeRight'))) return true;
       const slot = input.players[player];
-      return slot >= 0 && inCtx('fly.thrust') && device.stickActiveMs(slot) >= PAD_MANUAL_FLIGHT_MS;
+      // kontekst strefy (tryb strefy, podgląd mapy gwiezdnej): gałka lotu należy do strefy, nie do Atlasa
+      return slot >= 0 && input.ctx !== 'zone' && inCtx('fly.thrust') && device.stickActiveMs(slot) >= PAD_MANUAL_FLIGHT_MS;
     },
 
     /** Lewa gałka gracza daje wejście lotu w tej klatce (poza martwą strefą, w kontekście lotu). */
     padFlightActive(player = 0) {
       const slot = input.players[player];
-      return slot >= 0 && inCtx('fly.thrust') && device.stickMag[slot * 2] > 0;
+      return slot >= 0 && input.ctx !== 'zone' && inCtx('fly.thrust') && device.stickMag[slot * 2] > 0;
     },
 
     /** Utrata fokusu / ukrycie karty: klawisze puszczone (klej obsłużył keyup), pady od zera, trzymane zjedzone. */

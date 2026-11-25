@@ -12,6 +12,7 @@ import { OverlayRing, OVERLAY_RING_DEFAULT } from './overlayRing.js';
 import { FramePacer } from './framePacer.js';
 import { createReturnBuffer, createReturnViews, retRecentConsumed, retReadStats, RET_I32, RET_F64, RET_FLAG, retHasFlag } from './returnLayout.js';
 import { RW_WORKER_DISABLED } from './render.worker.js';
+import { ZONE_PAGE } from './zoneFrame.js';
 import { createEventRingBuffer, EventRingWriter } from './eventRing.js';
 import { createMiningPackState, packMiningFrame } from './miningSync.js';
 
@@ -278,6 +279,13 @@ export function createRenderWorkerHost({ packer, slots, commands = null, gameCan
 
   /** Ostatnio odebrana przez worker strona (reguła pakowania węzłów: zmiany od tej strony). */
   host.lastConsumed = () => Atomics.load(ret.i32, RET_I32.LAST_CONSUMED);
+  // pakujący strony (narzędzia: lekka strona strefy — src/3d/sector/zoneViewDev.js, packZonePage + postFrame)
+  host.packer = packer;
+  // obraz strefy w workerze gotowy (wypieki i rozgrzewka) — ZoneView.ready / whenReady strony
+  host.zoneReady = () => retHasFlag(ret, RET_FLAG.ZONE_READY);
+  ZONE_PAGE.readyProbe = host.zoneReady;
+  host.zoneError = () => retHasFlag(ret, RET_FLAG.ZONE_ERROR);
+  ZONE_PAGE.errorProbe = host.zoneError;
   host.gpuReady = () => retHasFlag(ret, RET_FLAG.GPU_READY);
   // znaczniki czasu GPU w workerze (Core3D strony nie ma urządzenia) — notka rozdzielczości dynamicznej, PerfHUD
   host.gpuTimerSupported = () => retHasFlag(ret, RET_FLAG.GPU_TIMER);
