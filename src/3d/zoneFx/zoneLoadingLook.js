@@ -44,9 +44,9 @@ export function zoneFxFlashRgb(tint = ZONE_FX_TINT, flashTint = 0, soft = 0) {
   const hot = [1.25, 1.1, 0.95];
   const k = clamp01(flashTint);
   const q = clamp01(soft);
-  // `soft` — miękki blask nakładki: środek = barwa^p × 0,6 + barwa × 0,06, p = 1 + 2 × najsłabsza składowa, pod progiem
+  // `soft` — miękki blask nakładki: środek = barwa^p × 0,6 + barwa × 0,06, p = 1 + 2,7 × najsłabsza składowa, pod progiem
   // bloomu (`ZONE_FX_COLORS.softGain`, `softLift`, `softSat` — zmiana tam = zmiana tutaj)
-  const p = 1 + 2 * Math.max(1e-4, Math.min(num(tint[0], 1), num(tint[1], 1), num(tint[2], 1)));
+  const p = 1 + 2.7 * Math.max(1e-4, Math.min(num(tint[0], 1), num(tint[1], 1), num(tint[2], 1), 1));
   const c = base.map((b, i) => {
     const v = Math.max(1e-4, num(tint[i], 1));
     const flash = b + (v * 1.3 + hot[i] - b) * k;

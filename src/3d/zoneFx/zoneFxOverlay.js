@@ -23,7 +23,7 @@
 // refrakcja przez warstwę DIST — `createDistortMaterial()` (px w osiach sceny, gra próbkuje p − o).
 import * as THREE from 'three/webgpu';
 import {
-  Fn, abs, clamp, dot, exp, float, floor, int, length, max, min, mix, positionGeometry, pow, screenCoordinate, smoothstep, sqrt,
+  Fn, abs, clamp, dot, exp, float, floor, int, length, max, min, mix, positionGeometry, screenCoordinate, smoothstep, sqrt,
   step, uint, uniform, vec2, vec3, vec4
 } from 'three/tsl';
 import { ZONE_FX_FRONT } from './zoneFxLook.js';
@@ -42,11 +42,11 @@ export const ZONE_FX_COLORS = Object.freeze({
   tintGain: 1.6, hotTint: 1.3, hot: [1.25, 1.1, 0.95], rim: 0.4,
   /** Miękki blask gwiazdy (granica układu) — światło ze źródła, nie płaska zasłona: przy gwieździe JĄDRO (barwa ×
    *  softCore + 0,05 — na progu bloomu), dalej ŚRODEK (barwa^p × softGain + barwa × softLift — nasycony, pod progiem;
-   *  p = 1 + softSat × najsłabsza składowa barwy: blada gwiazda ~2,5, mocno barwna ~1 — bez plamy czystej farby),
+   *  p = 1 + softSat × najsłabsza składowa barwy: blada gwiazda ~3, mocno barwna ~1 — bez plamy czystej farby),
    *  przy czole BRZEG (barwa^(p+1) × softRim — ciemny, nasycony). Potęgi: ACES rozjaśnia i odbarwia półtony — blada barwa
    *  gwiazdy × 0,8 wychodziła kremową bielą na cały kadr („biała kurtyna”). `softCoreReach` — zasięg jądra w
    *  jednostkach drogi czoła (0 przy kotwicy … 1 w najdalszym rogu). */
-  softCore: 1.0, softGain: 0.6, softLift: 0.06, softRim: 0.3, softCoreReach: 0.55, softSat: 2.0
+  softCore: 1.0, softGain: 0.6, softLift: 0.06, softRim: 0.3, softCoreReach: 0.55, softSat: 2.7
 });
 /** Zerwanie: pasy w poprzek kursu [px CSS] — drobne (komórki) i grube. */
 const SHEAR = Object.freeze({ fine: 74, fineAcross: 420, coarse: 230 });
@@ -93,6 +93,8 @@ function newUniforms() {
     /** Zerwanie [px bufora]. */
     shear: uniform(0),
     tint: uniform(new THREE.Vector3(0.62, 0.8, 1.0)),
+    /** Barwa nasycona miękkiego blasku: barwa^p, p = 1 + softSat × najsłabsza składowa (liczona w `apply`). */
+    tintSat: uniform(new THREE.Vector3(0.3, 0.55, 1.0)),
     seed: uniform(0, 'uint')
   };
 }
@@ -203,10 +205,8 @@ export class ZoneFxOverlay {
       const rimCol = mix(base, U.tint.mul(U.tint).mul(ZONE_FX_COLORS.tintGain), U.tone.y);
       const hotCol = mix(base, U.tint.mul(ZONE_FX_COLORS.hotTint).add(vec3(...ZONE_FX_COLORS.hot)), U.tone.y);
       // Miękki blask gwiazdy (granica układu): jądro przy kotwicy → nasycony środek → ciemny brzeg czoła.
-      // wykładnik nasycenia z najsłabszej składowej barwy: blada gwiazda (min ~0,7) → ~2,5, mocno barwna → ~1
-      const tp = max(U.tint, vec3(1e-4));
-      const sat = float(1.0).add(min(min(tp.x, tp.y), tp.z).mul(ZONE_FX_COLORS.softSat));
-      const t3 = pow(tp, vec3(sat));
+      // barwa nasycona liczona na CPU (`apply`: barwa^p, p z najsłabszej składowej) — w shaderze bez pow()
+      const t3 = U.tintSat;
       const softMid = t3.mul(ZONE_FX_COLORS.softGain).add(U.tint.mul(ZONE_FX_COLORS.softLift));
       const softCore = U.tint.mul(ZONE_FX_COLORS.softCore).add(0.05);
       const softBody = mix(softCore, softMid, smoothstep(0.0, ZONE_FX_COLORS.softCoreReach, d0));
@@ -326,6 +326,11 @@ export class ZoneFxOverlay {
     U.ring.value.set(rx * k, ry * k, look.ringR * halfDiag * k, look.ringAmp * k);
     U.shear.value = look.shear * k;
     U.tint.value.set(look.tintR, look.tintG, look.tintB);
+    const tr = Math.max(1e-4, look.tintR);
+    const tg = Math.max(1e-4, look.tintG);
+    const tb = Math.max(1e-4, look.tintB);
+    const sat = 1 + ZONE_FX_COLORS.softSat * Math.min(tr, tg, tb, 1);
+    U.tintSat.value.set(Math.pow(tr, sat), Math.pow(tg, sat), Math.pow(tb, sat));
     U.seed.value = (view.seed >>> 0) || 0;
     return on;
   }
