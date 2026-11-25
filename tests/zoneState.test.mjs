@@ -163,7 +163,7 @@ test('atak: widoczna banda piratów w 0,35 ly', () => {
   assert.equal(zoneAttackCandidate(st), -1);
 });
 
-test('krok strefy w strefie: przechwycenie gracza → encounter (zaczep etapu 2)', () => {
+test('krok strefy w strefie: przechwycenie gracza → kolejka encounters (zaczep etapu 2)', () => {
   const st = createZoneState(sector);
   departIntoZone(st, 'sol', 5.9e6, -5.9e6);
   // banda tuż obok, w pościgu za graczem
@@ -171,8 +171,8 @@ test('krok strefy w strefie: przechwycenie gracza → encounter (zaczep etapu 2)
   f.mode = FLEET_MODE.HUNT; f.target = TARGET_PLAYER; f.hunt = 30; f.hop = -1;
   f.x = st.ship.x + 0.1; f.y = st.ship.y; f.cooldown = 0;
   st.input.thrust = 0;
-  for (let i = 0; i < 120 && !st.encounter; i++) stepZone(st, 1 / 60, true);
-  assert.ok(st.encounter, 'przechwycenie');
-  assert.equal(st.encounter.fleetId, f.id);
+  for (let i = 0; i < 120 && !st.encounters.length; i++) stepZone(st, 1 / 60, true);
+  assert.equal(st.encounters.length, 1, 'przechwycenie w kolejce');
+  assert.equal(st.encounters[0].fleetId, f.id);
   assert.ok(st.log.some((l) => l.text.startsWith('Przechwycenie')));
 });
