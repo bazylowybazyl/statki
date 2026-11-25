@@ -90,9 +90,9 @@ export function createZoneRenderer(core) {
     /**
      * Pliki: stempel zgodny z kodem → 7 obrazów (ImageBitmap, dekodowanie poza wątkiem) → PIKSELE (kanwa 2D, odczyt
      * RGBA8) → DataTexture sRGB → wgranie OD RAZU (`writeTexture`; zwykle na ekranie ładowania — `ready` przed pierwszą
-     * klatką gry; zgłoszenie 1A 2026-11-25: kolejka „w wolnej chwili” spóźniała gotowość za limit flush). Wgranie przez
-     * `copyExternalImageToTexture` z ImageBitmap zostawiało w procesie GPU ~150 MB zamiast ~41 MB samych tekstur
-     * (pomiar 2026-11-25) — stąd droga przez surowe piksele; tablice i kanwy oddane po wgraniu.
+     * klatką gry; zgłoszenie 1A 2026-11-25: kolejka „w wolnej chwili” spóźniała gotowość za limit flush). Przy wgraniu przez
+     * `copyExternalImageToTexture` z ImageBitmap proces GPU trzymał dodatkowo ~127 MB aż do najbliższego GC strony
+     * (sonda rozbiórki 2026-11-25) — droga przez surowe piksele tego nie ma; tablice i kanwy oddane po wgraniu.
      */
     async _loadFiles(sector) {
       const code = zoneBakeStamp(sector.seed, Number(sector.version) || SECTOR_VERSION);
@@ -129,15 +129,10 @@ export function createZoneRenderer(core) {
       }
       // piksele po wgraniu do odśmiecenia: w teksturze sam rozmiar (obraz się nie zmienia — three go nie czyta)
       for (const t of texs) t.image = { width: t.image.width, height: t.image.height, data: null };
-      // Bufory pośrednie wgrywania (~100 MB po 41 MB tekstur) Dawn oddaje dopiero przy najbliższym zniszczeniu tekstury
-      // (pomiar 2026-11-25: zniszczenie tekstury 1 × 1 zwalnia ~106 MB) — po skończonym wgraniu wymuszone od razu.
-      try {
-        const dev = core.renderer.backend && core.renderer.backend.device;
-        if (dev && typeof GPUTextureUsage !== 'undefined') {
-          await dev.queue.onSubmittedWorkDone();
-          dev.createTexture({ size: [1, 1], format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING }).destroy();
-        }
-      } catch (_) { /* bez urządzenia (testy) */ }
+      // AGENT: po wgraniu proces GPU trzyma jeszcze ~100 MB buforów pośrednich Dawn — oddaje je sam po ~20–40 s
+      // (sonda rozbiórki na tau-ceti 2026-11-25: spadek ~104 MB przychodzi z czasem, niezależnie od tego, co strona
+      // robi; wymuszanie zniszczeniem tekstury albo bufora nie działa pewnie, więc go tu nie ma). Stały koszt obrazu
+      // strefy ~60 MB. Pomiar: `docs/PLAN-mapa-gwiezdna.md`, „POMIAR W GRZE”.
       R.texturesReady = true;
     },
 
