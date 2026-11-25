@@ -18512,7 +18512,7 @@
       q.set('wczytaj', '1');
       q.set('przejscie', tr.kind);
       console.info(`[strefa] przylot do ${systemId} (róg ${corner}) — przeładowanie strony`);
-      location.search = `?${q.toString()}`;
+      location.replace(`?${q.toString()}`);   // bez wpisu historii — stara strona nie zostaje w bfcache (blok „PAMIĘĆ PODRĘCZNA WSTECZ / DALEJ”)
     }
     /** Strona pustki z zapisem w strefie („Wczytaj” na stronie innego układu). */
     function reloadIntoVoid({ load = true } = {}) {
@@ -18521,7 +18521,7 @@
       q.set('strefa', '1');
       if (load) q.set('wczytaj', '1'); else q.delete('wczytaj');
       console.info('[strefa] przeładowanie strony w strefę międzygwiezdną (strona pustki)');
-      location.search = `?${q.toString()}`;
+      location.replace(`?${q.toString()}`);   // bez wpisu historii — stara strona nie zostaje w bfcache (blok „PAMIĘĆ PODRĘCZNA WSTECZ / DALEJ”)
     }
     window.reloadIntoVoid = reloadIntoVoid;
     /** Obraz strefy zamiast świata: ZoneView (etap 1B) albo nakładka 2D na kanwie gry. */
@@ -19314,7 +19314,7 @@
       q.set('wczytaj', '1');
       q.set('przejscie', tr.kind);
       console.info(`[strefa] przechwycenie przez ${battle.fleetId} — przeładowanie w stronę pustki`);
-      location.search = `?${q.toString()}`;
+      location.replace(`?${q.toString()}`);   // bez wpisu historii — stara strona nie zostaje w bfcache (blok „PAMIĘĆ PODRĘCZNA WSTECZ / DALEJ”)
     }
 
     /** Enter na polu bitwy: skok w strefę; niezebrane kontenery — najpierw ostrzeżenie (drugi Enter w 4 s skacze). */
@@ -34826,6 +34826,18 @@
         console.error('[render worker] start nieudany:', err);
       }
     }
+    // PAMIĘĆ PODRĘCZNA WSTECZ / DALEJ (bfcache): nawigacja do nowego wpisu historii (przeładowanie przylotu do innego
+    // układu `location.search = …`, „Wczytaj” zapisu z innego układu, adres w pasku) zostawia STARĄ stronę zamrożoną
+    // w karcie razem z workerem renderu i jego urządzeniem GPU — pomiar 2026-11-25 (`scripts/webgpu/przeladowania-gra.mjs`):
+    // +~2 GB procesu GPU i ~3 GB pamięci systemu na stronę, aż Chrome ją wyrzuci; przy grze w tle czwarte wczytanie nie
+    // dostawało pamięci na obrazy (`The ImageBitmap could not be allocated`), także na `main`. Strona chowana do pamięci
+    // podręcznej oddaje obraz od razu (worker renderu z urządzeniem GPU; tryb off — narzędzia — bez tego), a przywrócona
+    // — przeładowuje się (stan gry i tak poszedł dalej: zapis z `beforeunload`).
+    window.addEventListener('pagehide', (e) => {
+      if (!e.persisted) return;
+      try { rwHost?.release(); } catch { /* worker już nie żyje */ }
+    });
+    window.addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
     // RW-11c: bloki modułów świata (src/render/blocks/) — wejścia klatki modułów renderu w stronie migawki
     if (renderSnapshot) {
       renderSnapshot.addBlock(createGasObstBlock());
@@ -39721,7 +39733,7 @@
       q.delete('strefa');
       if (load) q.set('wczytaj', '1'); else q.delete('wczytaj');
       console.info(`[układ] przeładowanie strony w układ ${systemId}${load ? ' (wczytanie zapisu)' : ''}`);
-      location.search = `?${q.toString()}`;
+      location.replace(`?${q.toString()}`);   // bez wpisu historii — stara strona nie zostaje w bfcache (blok „PAMIĘĆ PODRĘCZNA WSTECZ / DALEJ”)
     }
     window.reloadIntoSystem = reloadIntoSystem;
 
