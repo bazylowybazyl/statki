@@ -78,6 +78,9 @@ export function startZoneLoadingScreen(rec, o = {}) {
   let exitT0 = -1;
   let hiddenT0 = -1;
   let seenHold = false;
+  // zwykły ekran ładowania pokazał się choć raz (strona z wczytaniem startuje grę po `load` — w trybie off nawet ~15 s
+  // po starcie kanwy; dawne „schowany po 1 s” zdejmowało kanwę, zanim gra zaczęła się ładować)
+  let seenLoading = false;
   let raf = 0;
   let alive = true;
   const stop = () => {
@@ -105,7 +108,8 @@ export function startZoneLoadingScreen(rec, o = {}) {
     if (phase === 'hold') seenHold = true;
     const le = loading();
     const hidden = !le || le.classList.contains('hidden');
-    if (hidden && t > 1) { if (hiddenT0 < 0) hiddenT0 = t; } else hiddenT0 = -1;
+    if (!hidden) seenLoading = true;
+    if (hidden && seenLoading && t > 1) { if (hiddenT0 < 0) hiddenT0 = t; } else hiddenT0 = -1;
     const ended = (seenHold && phase !== 'hold') || (phase && phase !== 'hold') || (hiddenT0 >= 0 && t - hiddenT0 > HIDDEN_GRACE_S) || t > LIMIT_S;
     if (ended && exitT0 < 0) {
       exitT0 = t;

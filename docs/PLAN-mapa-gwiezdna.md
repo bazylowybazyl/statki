@@ -804,3 +804,60 @@ liczby startowe do strojenia w grze):
   patroli), przerwanie przejścia w grze, pad (granica działa bez klawisza; wybór układu na mapie padem), F5 w trakcie
   przejścia gubi czekającą bandę, strojenie fal bitwy (12 / 8), wspólny strażnik ciszy harnessów w `wspolne.mjs`,
   pamięć strony Słońca (~7 GB procesu GPU — stan sprzed tej pracy, osobny temat).
+
+### Ładowanie przylotu z przeładowaniem — pomiar i skrócenia (2026-11-25)
+
+Zgłoszenie z gry (5450): „wlot do układu pokazuje main menu — jest błąd. Potem wraca ładowanie, ale jest strasznie
+długie”. Stan i zasady: reguła `strefa-w-grze`, „Start strony z wczytaniem”. Narzędzie: `HULLFALL_HARNESS_TAKT=1 node
+scripts/webgpu/podroz-gra.mjs --czasy 1 [--tryby worker,off]` (start na alfa-centauri, przylot przez granicę do hf-0004
+i do Słońca; tabela `.tmp/strefa/ladowanie-przylotu.md`).
+
+Warunki: headless w takcie, `?limitKlatek=30`, 1280×720, świeży profil Chrome (zimna pamięć shaderów), maszyna dzielona
+z grą użytkownika — rozrzut między przebiegami ±2 s, pojedyncze przebiegi do +15 s (graf modułów 13 s zamiast 5).
+Liczby — ms od `location.replace` starej strony, tryb worker (gracza):
+
+| odcinek | hf-0004 przed | hf-0004 po | Słońce przed | Słońce po |
+|---|---:|---:|---:|---:|
+| moduł gry ruszył (graf 826 modułów JS, 112 MB z mapami źródeł dev) | 6 771 | 5 742 | 5 644 | 5 217 |
+| `startGame` (po zdarzeniu `load`) | 7 677 | 6 601 | 6 797 | 6 342 |
+| czekanie na zjazd menu | 586 | 0 | 920 | 0 |
+| cień pól pasa (strona) | 1 149 | 1 061 | 4 458 | 4 483 |
+| pas — czekanie na worker (bank skał, budowa, rozgrzewka) | 22 070 | 23 494 | 28 989 | 20 861 |
+| po pasie (wydobycie, NEA, klatka) | 1 992 | 1 098 | 446 | 2 183 |
+| klatka zero workera (przygotowanie po klatce) | 2 630 | 1 028 | 4 517 | 7 904 |
+| pierwsza klatka gry | 36 227 | 33 530 | 47 019 | 41 967 |
+| koniec przejścia (`done`) | **38 067** | **35 369** | **48 983** | **43 876** |
+| menu główne na zrzutach pierwszych klatek nowego dokumentu | 3 z 3 | 0 z 3 | 3 z 3 | 0 z 3 |
+
+Tryb off po zmianach: hf-0004 36,8–37,0 s, Słońce 37,6–41,3 s (w Słońcu `load` dopiero ~21 s — `DOMContentLoaded`
+strony w trybie off buduje planety i ringi na wątku strony, ~14 s).
+
+Co skróciło (worker): bez czekania na zjazd menu (−0,6 / −0,9 s); Słońce bez tła menu w workerze (pas nie czeka na ring
+tła — krok pasa 29,0 → 20,9 s); bez przygotowania sceny „w wolnym czasie menu” na stronie z wczytaniem (budowało ring
+Ziemi przy hali K-7 — 10–12 s pracy workera obok banku skał, a ring na granicy jest niewidoczny); przygotowanie przy
+„Start”, które przyszło przed gotowym GPU workera, rusza od razu, nie po całym init efektów (Słońce: start przygotowania
+~44 s od init workera → razem z pasem); pas workera wysyłany na początku `startGame` (sam w sobie bez mierzalnego
+zysku — worker jest wtedy zajęty modułami i GPU). Razem: hf-0004 −2,7 s, Słońce −5,1 s.
+
+Gdzie jest reszta (dziennik workera, przebieg końcowy): `pas: initGpu` 18–20 s = bank skał 12,3–14,5 s + rozgrzewka pasa
+4,6–6,9 s; planety generatora (hf-0004) — kompilacja 13 s, wypiek 8–9,5 s (razem ~24 s, równolegle z pasem); pierwsze
+przygotowanie sceny w Słońcu — rozgrzewka 12,6 s. Worker robi to wszystko na JEDNYM wątku naraz; ten sam pas na stronie
+w trybie off (bez konkurencji) startuje w 3,0–3,6 s. W jednej sesji przeglądarki kolejne strony nie przyspieszają (bank
+skał 13,4 → 12,6 → 12,9 s), więc to nie jest zimna pamięć sterownika, tylko praca workera (budowa grafów TSL, kolejka GPU).
+
+Większe pomysły (niewdrożone, do decyzji):
+- START BEZ CZEKANIA NA PAS przy przylocie daleko od pasa (granica układu): ekran ładowania krótszy o ~20 s (cały krok
+  pasa), pas dochodzi w tle. Koszt: worker zajęty ~20 s już w grze — obraz workera stoi albo klatkuje w fazie `in`
+  i pierwszych sekundach lotu (do zmierzenia `przestoje-gra.mjs`), platforma wydobywcza później. Średni.
+- PAMIĘĆ WYPIEKÓW MIĘDZY STRONAMI (IndexedDB / Cache API po ziarnie i wersji): bank skał (wypiek 12–14 s pod obciążeniem,
+  ~3 s osobno) i mapy planet generatora (wypiek 8–9,5 s + kompilacja jego przejść) — przylot do znanego układu
+  szacunkowo −10…−20 s, pierwszy przylot bez zmian. Koszt: duży (format, wersje, odczyt tablic tekstur, ~50–200 MB
+  miejsca), `src/3d/planetGen/**` to obszar sesji generatora.
+- GRA Z PACZKI (`vite build`, podgląd albo Electron) zamiast serwera dev: graf 826 modułów (112 MB z mapami źródeł
+  inline) ładuje się 4,6–5,7 s na stronie i drugi raz w workerze (start pasa 4,4–5,3 s od init workera) — szacunkowo
+  −4…−8 s na każde przeładowanie. Koszt: mały–średni (skrypt „graj z paczki”), ale gracz traci podmianę kodu na żywo.
+- Ciepła pamięć shaderów u gracza — pomiar na stałym profilu Chrome (opcja `wspolne.mjs`): w jednej sesji nie pomaga,
+  zysk między sesjami nieznany.
+
+Znane: tryb off na stronie z wczytaniem trzyma 620 ms (bez nich partia skóry `hull:beamBatch` pierwszego kadłuba
+kompiluje się w klatce przylotu do układu proceduralnego — A/B 4 z 4; przyczyna do zbadania).

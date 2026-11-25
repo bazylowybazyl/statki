@@ -996,9 +996,11 @@
     // menu i bez przejścia przez czerń; zakrycie zdejmuje `endAutoLoadCover` (koniec ekranu ładowania, wczytanie nieudane).
     const AUTO_LOAD_PAGE = document.documentElement.classList.contains('hf-wczytaj');
     const AUTO_LOAD_COVER = (AUTO_LOAD_PAGE && window.__hfZakrycie) || null;
-    function endAutoLoadCover() {
+    function endAutoLoadCover({ failed = false } = {}) {
       document.documentElement.classList.remove('hf-wczytaj');
       document.getElementById('hf-wczytaj-zakrycie')?.remove();
+      // wczytanie nieudane: ekran ładowania przejścia (kanwa nad wszystkim) też schodzi — menu wraca
+      if (failed) { try { zoneLoadingScreen?.stop(); } catch { /* bez ekranu */ } }
     }
     import { DEFAULT_PLANET_SCALE, TIME_SCALE } from './src/config/constants.js';
     import { formatLocalDistance, formatVelocity, resolveWorldUnitsPerAu } from './src/config/units.js';
@@ -18417,7 +18419,7 @@
     let zoneResumedFrom = null;
     // Ekran ładowania w wyglądzie przejścia (tunel / tunel zerwany) nad zwykłym ekranem ładowania — do wejścia w `in`.
     // Zakrycie strony z wczytaniem pokazało już błysk i odsłonięcie tego przejścia (`revealed`) — kanwa bez drugiego błysku.
-    if (ZONE_FX_ON) startZoneLoadingScreen(ZONE_PAGE_TRANSITION, {
+    const zoneLoadingScreen = !ZONE_FX_ON ? null : startZoneLoadingScreen(ZONE_PAGE_TRANSITION, {
       phase: () => (zoneResumedFrom ? (ZoneMode?.transition?.phase || 'done') : null), onStop: () => pageMark('ekranPrzylotuZdjety'),
       revealed: !!(ZONE_PAGE_TRANSITION && AUTO_LOAD_COVER && AUTO_LOAD_COVER.kind === ZONE_PAGE_TRANSITION.kind)
     });
@@ -35800,8 +35802,12 @@
         rwHost.ringQuality = window.OPTIONS?.planetQuality || 'high';
         rwHost.syncPlanets(planets, SUN, window.smallBodies, null);
         // RW-41c: przygotowanie sceny (ringi przy statku, rozgrzewka gry) w menu — worker robi je dopiero w wolnym czasie,
-        // po tle menu, efektach i banku pasa (`idle`); „Start” czeka tylko na to, czego jeszcze nie skończył
-        rwHost.prepare(ship.pos.x, ship.pos.y, 120000, false, true);
+        // po tle menu, efektach i banku pasa (`idle`); „Start” czeka tylko na to, czego jeszcze nie skończył. Strona
+        // z wczytaniem (`?wczytaj=1`) menu nie ma, a statek stoi tu jeszcze w miejscu startowym (zapis wczytuje dopiero
+        // `startGame`): przygotowanie budowałoby ring Ziemi przy hali K-7 (pomiar przylotu do Słońca przez granicę
+        // 2026-11-25: 10–12 s pracy GPU workera obok banku skał, ringu na granicy nie widać) — przygotowanie z prawdziwym
+        // położeniem wysyła `startGame`.
+        if (!AUTO_LOAD_PAGE) rwHost.prepare(ship.pos.x, ship.pos.y, 120000, false, true);
       } catch (err) {
         console.error('[render worker] start nieudany:', err);
       }
@@ -40426,6 +40432,16 @@
       // zapis w strefie albo strona pustki — tryb strefy od startu.
       applyZoneSave(loadedSave);
       pageMark('zapis');
+      // Przylot z przeładowaniem (P2b): Atlas od razu za granicą TEJ strony (promień jej skali), nie w położeniu z zapisu —
+      // przygotowanie sceny workera (ringi i rozgrzewka przy statku — pomiar 2026-11-25: ring Ziemi 12 s, którego na
+      // granicy nie widać) i skrzydło (initFleet) liczą się przy prawdziwym miejscu przylotu; wznowienie przejścia przed
+      // pętlą stawia go tam jeszcze raz (to samo miejsce).
+      const startPos0 = { x: ship.pos.x, y: ship.pos.y };
+      const pageArrive = ZONE_PAGE_TRANSITION?.kind === 'arrive' && Number.isFinite(ZONE_PAGE_TRANSITION.params?.angle) ? ZONE_PAGE_TRANSITION.params : null;
+      if (pageArrive && ZoneMode && !ZoneMode.worldFrozen) zonePlaceAtBoundary(pageArrive.angle, pageArrive.heading);
+      // czasy startu (`podroz-gra.mjs --czasy`): położenie z zapisu i przy przygotowaniu sceny, odległość od gwiazdy
+      window.__startPrepPos = { save: [Math.round(startPos0.x), Math.round(startPos0.y)], prep: [Math.round(ship.pos.x), Math.round(ship.pos.y)],
+        sunDist: Math.round(Math.hypot(ship.pos.x - SUN.x, ship.pos.y - SUN.y)), saveSunDist: Math.round(Math.hypot(startPos0.x - SUN.x, startPos0.y - SUN.y)) };
 
       // Tło menu: najazd kamery na Ziemię, menu zjeżdża; render tła trwa pod
       // ekranem ładowania aż do stopMenuBackdrop() przed pierwszą klatką gry.
@@ -40495,8 +40511,11 @@
       // w menu pauzy „Nowa gra” zaczyna od nowa przez przeładowanie strony (blok „NOWA GRA W TRAKCIE GRY”)
       if (newGameButton) newGameButton.dataset.hint = 'Porzuca bieżącą grę i zaczyna nową (przeładowanie)';
 
-      // Menu zjeżdża z ekranu (is-launching, ~0,6 s) — dopiero potem je chowamy; strona z wczytaniem menu nie pokazuje.
-      const launchWaitMs = AUTO_LOAD_PAGE ? 0 : 620 - (performance.now() - launchT0);
+      // Menu zjeżdża z ekranu (is-launching, ~0,6 s) — dopiero potem je chowamy; strona z wczytaniem menu nie pokazuje
+      // (tryb worker — bez czekania). AGENT: tryb off zostaje przy 620 ms także tu — bez nich przylot na stronę układu
+      // proceduralnego kompilował w klatce partię skóry `hull:beamBatch` pierwszego kadłuba (A/B 2026-11-25, 4 z 4 przebiegów
+      // `podroz-gra.mjs --czasy 1 --tryby off`; z 620 ms — 0); przyczyna (czego rozgrzewka nie łapie) do zbadania.
+      const launchWaitMs = (AUTO_LOAD_PAGE && RW_WORKER) ? 0 : 620 - (performance.now() - launchT0);
       if (launchWaitMs > 0) await new Promise(resolve => setTimeout(resolve, launchWaitMs));
 
       // 1. Ręcznie ukryj menu i upewnij się, że HUD jest SCHOWANY podczas ładowania
@@ -40592,7 +40611,10 @@
       // Obraz strefy (etap 1B): init RAZ, przed flush — rozgrzewka sceny strefy i wczytanie obrazów tła pod kurtyną
       await zoneViewInitBeforeFlush();
       stepMark('obrazStrefyInit');
-      if (!RW_WORKER) await Core3D.warmup?.flush({ timeoutMs: 4000 });
+      // strona z wczytaniem (tryb off): bez zjazdu menu i przejścia przez czerń kolejka nie ma już ~0,6–3 s w tle przed
+      // pierwszą klatką — przylot pokazuje od razu nakładkę przejścia i skrzydło (pomiar 2026-11-25: przy limicie 4 s dwa
+      // pipeline'y w klatce) — dłuższy limit czekania na stan kolejki
+      if (!RW_WORKER) await Core3D.warmup?.flush({ timeoutMs: AUTO_LOAD_PAGE ? 8000 : 4000 });
       // tryb worker: scena workera gotowa (zaczęta przy kliknięciu — zwykle już jest)
       stepMark('flush');
       if (rwPrepare) {
@@ -40777,7 +40799,7 @@
         if (other) { if (other.void) reloadIntoVoid({ load: true }); else reloadIntoSystem(other.id, { load: true }); return false; }
         console.info(`[zapis] brak zapisu gracza do wczytania (${reason})`);
         refreshLoadGameButton();
-        endAutoLoadCover();   // strona z wczytaniem (`?wczytaj=1`): zapisu nie ma — menu wraca (na tle CSS)
+        endAutoLoadCover({ failed: true });   // strona z wczytaniem (`?wczytaj=1`): zapisu nie ma — menu wraca (na tle CSS)
         return false;
       }
       // Żeton startu od razu (synchronicznie) — kolejne kliki czekają na ten start.
@@ -40804,7 +40826,7 @@
           if (gameLaunching === launch) gameLaunching = null;
           pendingPlayerSave = null;
           refreshLoadGameButton();
-          endAutoLoadCover();
+          endAutoLoadCover({ failed: true });
         }
       }
       return gameStarted;

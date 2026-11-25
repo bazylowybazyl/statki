@@ -130,6 +130,7 @@ function czasyMarkdown(mode, list) {
     out.push(`### Przylot z przeładowaniem: ${rec.label} (\`${rec.target}\`)`, '', '| ms od przeładowania | odcinek [ms] | zdarzenie |', '|---:|---:|---|');
     for (const e of czasyOs(rec)) out.push(`| ${e.t} | ${e.d} | ${CZASY_NAZWY[e.k] || e.k} |`);
     if (rec.worker?.length) { out.push('', 'Worker renderu (dziennik):', ''); for (const l of rec.worker) out.push(`- \`${String(l).slice(0, 220)}\``); }
+    if (rec.pos) out.push('', `Atlas przy przygotowaniu sceny: ${JSON.stringify(rec.pos.prep)} (${rec.pos.sunDist} j. od gwiazdy), z zapisu: ${JSON.stringify(rec.pos.save)} (${rec.pos.saveSunDist} j.)`);
     if (rec.res) out.push('', `Zasoby dokumentu: ${rec.res.n}, moduły JS przed startem modułu gry: ${rec.res.js} (${rec.res.jsKB} KB), ostatni do ${rec.res.jsEnd} ms od początku dokumentu`);
     if (rec.zrzuty?.length) out.push('', `Zrzuty pierwszych klatek nowego dokumentu: ${rec.zrzuty.map((z) => `\`${z.plik}\` (${z.stan})`).join(', ')}`);
     out.push('');
@@ -467,7 +468,7 @@ for (const [mi, mode] of modes.entries()) {
         }
         if (!await waitFor(cdp, `window.CURRENT_SYSTEM_ID === ${JSON.stringify(target)} && ${READY}`, 240000, 300)) throw new Error(`czasy: strona ${target} nie wstała`);
         const done = await waitFor(cdp, '!!(window.__pageT && (window.__pageT.przejscie_done || window.__pageT.przejscie_abort))', 120000, 300);
-        const tim = await ev(`(() => { const n = performance.getEntriesByType('navigation')[0]; return { T: window.__pageT || null, steps: window.__startSteps || null,
+        const tim = await ev(`(() => { const n = performance.getEntriesByType('navigation')[0]; return { T: window.__pageT || null, steps: window.__startSteps || null, pos: window.__startPrepPos || null,
           nav: n ? { responseEnd: Math.round(n.responseEnd), domInteractive: Math.round(n.domInteractive), dcl: Math.round(n.domContentLoadedEventEnd), load: Math.round(n.loadEventEnd) } : null,
           // zasoby dokumentu: moduły JS (dev Vite — każdy moduł osobnym żądaniem) i koniec ostatniego przed startem modułu gry
           res: (() => { const e = performance.getEntriesByType('resource'); const js = e.filter((x) => /\\.(m?js|ts)(\\?|$)/.test(x.name) && x.startTime < ((window.__pageT && window.__pageT.modul) || Infinity));
