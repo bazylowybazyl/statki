@@ -503,6 +503,9 @@ for (const [mi, mode] of modes.entries()) {
     const flown = Math.hypot(after.ship.x - before.ship.x, after.ship.y - before.ship.y);
     check('lot w strefie: autopilot, paliwo, zegar', flown > 0.5 && after.ship.fuel < before.ship.fuel && after.clock > before.clock + 9, { flown, fuel: [before.ship.fuel, after.ship.fuel] });
     await shot('06-strefa-lot');
+    // statek staje: autopilot celuje W okrąg układu celu (granica układu) — dalszy lot przeciąłby ją i przylot z
+    // przeładowaniem ruszyłby sam w trakcie zrzutów i sondy
+    await zoneNudge(0, 0);
     // obraz GPU strefy (etap 1B): moduł z init i gotowy — obraz zastępczy nakładki gaśnie sam; etykiety nakładki
     // na gwiazdach i flotach obrazu przy każdym zoomie (zrzuty: bliski, lot, daleki, mapa)
     const img = await stats();
@@ -524,10 +527,19 @@ for (const [mi, mode] of modes.entries()) {
     // (`view.fleetX`, kamera widoku), kroki równe; `stary` — skok, jaki dałoby położenie z samego kroku 10 Hz (`f.x`)
     krok('2b. sonda podpisów flot');
     const probeSetup = await ev(`(() => {
-      const st = window.ZoneDev.state(); const fl = st.fleets.fleets;
+      const st = window.ZoneDev.state(); const fl = st.fleets.fleets; const S = st.sector.systems;
+      // konwój w drodze z dala od band piratów (przechwycenie przeładowałoby stronę układu) i od okręgów układów (wlot)
+      const far = (x, y) => {
+        for (const p of fl) if (p.kind === 'pirate' && p.mode !== 0 && p.mode !== 6 && Math.hypot(p.x - x, p.y - y) < 2.5) return false;
+        for (const s of S) if (Math.hypot(s.x - x, s.y - y) < 1.2) return false;
+        return true;
+      };
       let idx = -1, best = -1;
-      for (let i = 0; i < fl.length; i++) { const f = fl[i]; if (f.kind !== 'trade' || f.mode !== 1) continue; const sp = Math.hypot(f.vx, f.vy); if (sp > best) { best = sp; idx = i; } }
+      for (let i = 0; i < fl.length; i++) { const f = fl[i]; if (f.kind !== 'trade' || f.mode !== 1 || !far(f.x - 0.3, f.y)) continue; const sp = Math.hypot(f.vx, f.vy); if (sp > best) { best = sp; idx = i; } }
       if (idx < 0 || !window.ZoneDev.view()) return null;
+      // bandy bez pościgu za graczem na czas sondy (60 s czasu flot)
+      for (const p of fl) if (p.kind === 'pirate') p.playerCooldown = Math.max(p.playerCooldown || 0, st.fleets.t + 60);
+      st.encounters.length = 0;
       const f = fl[idx], sh = st.ship;
       window.ZoneMode.state.autopilot = null;
       sh.x = f.x - 0.3; sh.y = f.y; sh.vx = 0; sh.vy = 0; sh.speed = 0; sh.drive = 0;
@@ -547,7 +559,8 @@ for (const [mi, mode] of modes.entries()) {
     if (probeSetup) {
       await step(40);
       for (let k = 0; k < 60; k++) {
-        await ev('(() => { window.__sondaPodpisu.last = null; return true; })()');
+        // strona przeładowana (przejście) — sonda przerwana, bez wywrócenia przebiegu
+        if (!await ev('(() => { if (!window.__sondaPodpisu) return false; window.__sondaPodpisu.last = null; return true; })()')) break;
         await step(1);
         probe.push(await ev(`(() => { const s = window.__sondaPodpisu, v = window.ZoneDev.view(), f = window.ZoneDev.state().fleets.fleets[s.idx];
           return { l: s.last, ex: (v.fleetX[s.idx] - v.camX) * v.zoom + v.viewW / 2, ey: (v.fleetY[s.idx] - v.camY) * v.zoom + v.viewH / 2,
