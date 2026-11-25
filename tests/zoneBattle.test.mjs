@@ -105,16 +105,31 @@ test('plan spotkania: skład bez strat, fale (≤ 12 na polu, kolejna < 8), szyk
   assert.ok(pos.slice(1).every((p) => Math.hypot(p.x - 1000, p.y - 2000) > d0), 'klin za prowadzącym');
   const o = encounterOrigin(plan, 0, 0);
   assert.ok(Math.abs(o.x - 0.6 * ZONE_BATTLE.originDist) < 1e-6);
-  // łup: suma części = manifest; zrabowany ładunek tylko przy loot
+  // łup: bez strat suma części = manifest; zrabowany ładunek tylko przy loot
   const m = pirateLootManifest(f);
   assert.ok(m.fuelCells >= 3 && m.cargo.ammo_kinetic > 0);
-  const sum = { fuel: 0, cargo: {} };
-  for (const s of plan.ships) {
-    sum.fuel += s.loot.fuelCells;
-    for (const [k, v] of Object.entries(s.loot.cargo)) sum.cargo[k] = (sum.cargo[k] || 0) + v;
-  }
-  assert.equal(sum.fuel, m.fuelCells);
-  assert.deepEqual(sum.cargo, m.cargo);
+  const lootSum = (pl) => {
+    const sum = { fuel: 0, units: 0, cargo: {} };
+    for (const s of pl.ships) {
+      sum.fuel += s.loot.fuelCells;
+      for (const [k, v] of Object.entries(s.loot.cargo)) { sum.cargo[k] = (sum.cargo[k] || 0) + v; sum.units += v; }
+    }
+    return sum;
+  };
+  f.losses = 0;
+  const whole = lootSum(planEncounter(f, { initiator: 'pirate' }));
+  assert.equal(whole.fuel, m.fuelCells);
+  assert.deepEqual(whole.cargo, m.cargo);
+  // przegląd etapu 2 (1): łup raz na życie bandy — przy stratach żywe okręty niosą tylko swoje pierwotne części
+  f.losses = 2;
+  const part = lootSum(plan);
+  assert.ok(part.units < whole.units && part.fuel <= whole.fuel, 'suma łupu przy stratach < pełny manifest');
+  f.losses = fleetSizeOf(f) - 1;
+  const last = planEncounter(f, { initiator: 'pirate' });
+  assert.equal(last.total, 1);
+  const first = splitLootManifest(m, planEncounter({ ...f, losses: 0 }, {}).total)[0];
+  assert.deepEqual(last.ships[0].loot, first, 'ostatni ocalały niesie tylko swoją część, nie cały łup');
+  f.losses = 2;
   f.loot = false;
   const own = Object.keys(pirateLootManifest(f).cargo).sort();
   assert.deepEqual(own, ['ammo_kinetic', 'hull_plate', 'missile_round']);
