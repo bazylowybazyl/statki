@@ -861,3 +861,43 @@ Większe pomysły (niewdrożone, do decyzji):
 
 Znane: tryb off na stronie z wczytaniem trzyma 620 ms (bez nich partia skóry `hull:beamBatch` pierwszego kadłuba
 kompiluje się w klatce przylotu do układu proceduralnego — A/B 4 z 4; przyczyna do zbadania).
+
+#### Dlaczego pas w workerze budował się 19–20 s (pomiar 2026-11-25, druga runda)
+
+Narzędzie: `podroz-gra.mjs --czasy 1 --czasyProfil 1` — profil CPU workera renderu przez cały przylot (próbka 500 µs,
+`<tryb>__czasy-<cel>.cpuprofile`), kroki wypieku banku skał (CPU kontra czekanie na GPU) i CPU kolejki rozgrzewki wg
+fazy w dzienniku workera.
+
+- Bank skał: CPU 0,1 s (kompilacja przejść 36–110 ms, rysunki 9–16 ms), czekanie na `compileAsync` 11,7–14,2 s, odczyt
+  promienia 0,01–0,5 s. Generator planet: 0,4 s CPU na ~15 s „kompilacji”. Taktu klatką ani budzikiem w tych krokach nie
+  ma (hipoteza (a) odpada).
+- Wątek workera w tym czasie zajęty w 100% (praca 23,7 s z 29,9 s profilu hf-0004; 29,2 z 37,9 s w Słońcu): 11,0 s jednym
+  ciągiem w `ExplosionFx._warm` → `Core3D.prewarmPass` (rozgrzewka brył gazu wybuchów, ~20 brył × kamera z góry i 3D).
+  Obietnice GPU (`compileAsync`, `mapAsync`) wracają dopiero po zwolnieniu wątku — bank i generator planet czekały na
+  wątek, nie na GPU (hipoteza (b)). W trybie off ten sam koszt idzie na stronie (krok „cień pól” hf-0004 15–16 s).
+- Przyczyna kosztu: pułapka 40 (reguła `webgpu-tsl`) w `gasVolume.js` — `.toVar()` wyrażeń (`rd`, `ro`, `t`, gęstość)
+  czytanych setki razy w marszu: 8,6 mln wywołań `getNodeType`, ~0,9 s NodeBuildera na bryłę (Node). Po `gasVar(typ,
+  wyrażenie)` — 62 tys., ~0,03 s (strażnik `tests/gasVolumeBuild.test.mjs`). Obraz bez zmian (te same wyrażenia w WGSL;
+  A/B `wybuchy-demo.mjs` w szumie dema między przebiegami, ta sama średnia jasność kadrów).
+- Kolejka rozgrzewki w fazie `'after'` (rzeczy spoza pierwszej klatki) to w workerze 0,3–0,5 s CPU na ładowaniu —
+  przeniesienie za klatkę zero dałoby tyle, kosztem kompilacji w pierwszych sekundach gry; niezrobione.
+
+| ms od przeładowania (worker) | hf-0004 przed (2 przebiegi) | hf-0004 po | Słońce przed (2 przebiegi) | Słońce po |
+|---|---:|---:|---:|---:|
+| moduł gry ruszył | 5 402 / 5 434 | 4 068 | 5 046 / 5 479 | 4 170 |
+| pas — czekanie na worker | 25 163 / 24 118 | 14 088 | 18 103 / 21 548 | 12 146 |
+| klatka zero workera | 971 / 986 | 1 187 | 7 715 / 5 123 | 2 347 |
+| pierwsza klatka gry | 35 013 / 34 190 | 21 298 | 38 849 / 42 012 | 25 334 |
+| koniec przejścia | **36 856 / 36 031** | **23 132** | **40 729 / 43 993** | **27 233** |
+| praca wątku workera (profil) | 24 215 / 23 687 | 10 601 | 26 987 / 29 197 | 13 657 |
+
+Drugi przebieg „po” (bez profilu): hf-0004 22,9 s, Słońce 28,2 s. Pierwszy pomiar dnia (przed obiema rundami): hf-0004
+38,1 s, Słońce 49,0 s. Graf modułów w przebiegu „po” szybszy
+o ~1,3 s bez zmian w ładowaniu modułów — rozrzut maszyny (gra użytkownika obok).
+
+GRA 240 Hz: czasy nie zależą od taktu klatki (budowy grafów i czekanie na GPU — bez klatki i budzika), więc wynik
+z harnessu 30 kl/s przenosi się wprost; to ta sama maszyna (7800X3D, RTX 5080). U gracza dochodzi własne obciążenie
+przeglądarki, nie częstotliwość ekranu.
+
+Co dalej (do decyzji): reszta pasa w workerze to teraz czekanie na GPU (bank 3,8–4,1 s kompilacji, w hf-0004 odczyt
+3,5 s za wypiekiem planet), a wątek workera stoi ~40% czasu ładowania.

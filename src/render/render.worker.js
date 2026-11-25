@@ -630,7 +630,8 @@ if (isWorker) {
       // rozbicie (czasy przylotu z przeładowaniem, `podroz-gra.mjs --czasy 1`): od init workera do startu pasa, wypiek
       // banku skał, reszta budowy do `ready`, rozgrzewka pipeline'ów pasa (`_prewarm`)
       const bms = Math.round(belt.bank?.bakeMs || 0), ims = Math.round(belt.initMs || 0), gms = Math.round(belt.gpuMs || 0);
-      console.log(`[render.worker] pas: initGpu ${Math.round(performance.now() - tB)} ms (start ${Math.round(tB - st.t0)} ms od init; bank skał ${bms} ms, budowa ${ims - bms} ms, rozgrzewka ${gms - ims} ms)`);
+      const bs = belt.bank?.bakeSteps || {}, r = (v) => Math.round(v || 0);
+      console.log(`[render.worker] pas: initGpu ${Math.round(performance.now() - tB)} ms (start ${Math.round(tB - st.t0)} ms od init; bank skał ${bms} ms, budowa ${ims - bms} ms, rozgrzewka ${gms - ims} ms); bank: przygotowanie ${r(bs.prepMs)}, kompilacja CPU ${r(bs.compileCpuMs)} / czekanie ${r(bs.compileWaitMs)}, rysunki ${r(bs.procCpuMs)}, odczyt czekanie ${r(bs.readWaitMs)}, mapy ${r(bs.parseMs)}, normalne i maski ${r(bs.finishCpuMs)} ms`);
       st.belt = belt;
       applyBeltGfx();
       postMessage({ type: 'beltReady', t: [tB - st.t0, performance.now() - st.t0] });
@@ -1426,6 +1427,11 @@ if (isWorker) {
     console.log(`[render.worker] przygotowanie (afterFrame ${!!m.afterFrame}): od init ${Math.round(t0 - st.t0)} ms, klatka 0 po ${Math.round(st.tFrame0 || 0)} ms, passy do ${Math.round(st.tPasses || 0)} ms, stacje do ${Math.round(st.tStations || 0)} ms, flush ${Math.round(performance.now() - tF)} ms`);
     st.ret && st.mods && st.mods.retMod.retSetFlag(st.ret, st.mods.retMod.RET_FLAG.WARM_FLUSHED);
     console.log(`[render.worker] przygotowanie sceny: ringi ${waits.length} ${Math.round(tRing - t0)} ms${ringKeys.length ? ` (${ringKeys.join(', ')}; statek ${Math.round(m.x)}, ${Math.round(m.y)})` : ''}, rozgrzewka ${Math.round(performance.now() - tRing)} ms`);
+    // kolejka rozgrzewki: CPU budów wg fazy i najdroższe grupy (pomiar ładowania przylotu, `podroz-gra.mjs --czasy`)
+    try {
+      const ws = st.Core3D.warmup.stats, top = Object.entries(ws.grupyCpu || {}).sort((a, b) => b[1] - a[1]).slice(0, 14);
+      console.log(`[render.worker] rozgrzewka (${m.afterFrame ? 'po klatce zero' : m.idle ? 'menu' : 'start'}): CPU ${Math.round(ws.cpuMs)} ms, fazy ${JSON.stringify(ws.fazy || {})}; grupy ${top.map(([k, v]) => `${k} ${Math.round(v)}`).join(', ')}`);
+    } catch { /* bez statystyk */ }
     return true;
   }
 
