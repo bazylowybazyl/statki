@@ -1,7 +1,7 @@
 // src/ui/zone/zoneOverlay.js
 //
 // NAKŁADKA 2D STREFY MIĘDZYGWIEZDNEJ (etap 1A, SPEC § „Lot i HUD strefy w grze”, reguła `strefa-w-grze`): etykiety
-// układów, punkty skoku, floty, trasa, zasięg czujników, fala skanu, HUD przy kursorze (kursor = centrum informacji,
+// układów, granice układów (okręgi), floty, trasa, zasięg czujników, fala skanu, HUD przy kursorze (kursor = centrum informacji,
 // bez ramek) i dziennik. Dopóki obrazu GPU strefy nie ma (moduł `src/3d/sector/zoneView.js` — etap 1B), nakładka
 // rysuje też OBRAZ ZASTĘPCZY: czarne tło, mgławice z gęstości rozgrywki (wypiek raz, `nebulaDensityAt`), szlaki,
 // gwiazdy układów (kropki w barwie klasy), floty (groty) i Atlas z ogonem. Nic ponad poziom eksploracji.
@@ -17,7 +17,7 @@
 // podpisy skakały 10 razy na sekundę względem płynnych sylwetek obrazu GPU.
 
 import { STAR_CLASSES } from '../../game/sector/sectorStars.js';
-import { nebulaDensityAt, jumpPointPosition, ZONE, JUMP_CORNERS } from '../../game/sector/sectorZone.js';
+import { nebulaDensityAt, ZONE } from '../../game/sector/sectorZone.js';
 import { EXPLORE, EXPLORE_LABELS } from '../../game/sector/sectorExploration.js';
 import { FLEET_MODE, FLEET_DEFAULTS } from '../../game/sector/sectorFleets.js';
 import { SECTOR_FLIGHT } from '../../game/sector/sectorFlight.js';
@@ -402,40 +402,36 @@ export function createZoneOverlay(sector) {
     const Q = ov._q;
     const z = ov.view.z;
     const exp = st.exploration;
-    // studnie i punkty skoku (z bliska)
-    const jpA = smooth01(45, 90, z);
-    if (jpA > 0) {
-      ctx.font = F_10;
-      ctx.textAlign = 'center';
+    // GRANICE UKŁADÓW (decyzja użytkownika 2026-11-25): okrąg `ZONE.jumpRadius` wokół każdej gwiazdy co najmniej SEEN —
+    // wlot do środka = wejście do układu (bez klawisza); okrąg przy statku (`jumpActive`) jaśniejszy i z podpisem
+    const r0 = ZONE.jumpRadius * z;
+    if (r0 >= 4) {
+      const wellA = 0.18 + 0.24 * smooth01(20, 90, z);
+      ctx.setLineDash(DASH_WELL);
       for (let i = 0; i < S.length; i++) {
         const s = S[i];
-        if (exp.level[i] === EXPLORE.HIDDEN || !inView(s.x, s.y, ZONE.jumpRadius * z + 20, W, H)) continue;
-        ov.toScreen(s.x, s.y, P);
-        ctx.strokeStyle = 'rgb(140, 200, 255)';
-        ctx.globalAlpha = (0.42 * jpA) * ov._la;
-        ctx.setLineDash(DASH_WELL);
+        if (exp.level[i] < EXPLORE.SEEN || !inView(s.x, s.y, r0 + 20, W, H)) continue;
+        const active = zm.mode === 'zone' && st.jumpActive && st.jump.index === i;
+        ctx.strokeStyle = active ? 'rgb(150, 240, 255)' : 'rgb(140, 200, 255)';
+        ctx.globalAlpha = (active ? 0.85 : wellA) * ov._la;
+        ctx.lineWidth = active ? 1.6 : 1;
         ctx.beginPath();
-        ctx.arc(P.x, P.y, ZONE.jumpRadius * z, 0, TAU);
+        ctx.arc(P.x, P.y, r0, 0, TAU);
         ctx.stroke();
-        ctx.setLineDash(DASH_NONE);
-        for (let c = 0; c < 4; c++) {
-          jumpPointPosition(s, c, ov._jp);
-          ov.toScreen(ov._jp.x, ov._jp.y, Q);
-          const active = zm.mode === 'zone' && st.jumpActive && st.jump.index === i && st.jump.corner === c;
-          const r = active ? 7 : 4.5;
-          ctx.fillStyle = active ? 'rgb(150, 240, 255)' : 'rgb(130, 200, 255)';
-          ctx.globalAlpha = (active ? 0.95 : 0.55 * jpA) * ov._la;
-          ctx.beginPath();
-          ctx.moveTo(Q.x, Q.y - r); ctx.lineTo(Q.x + r, Q.y); ctx.lineTo(Q.x, Q.y + r); ctx.lineTo(Q.x - r, Q.y);
-          ctx.closePath();
-          ctx.fill();
-          if (active || (jpA > 0.9 && z > 140)) {
-            ctx.fillStyle = 'rgb(150, 210, 255)';
-            ctx.globalAlpha = (active ? 1 : 0.55) * ov._la;
-            ctx.fillText(JUMP_CORNERS[c].key, Q.x, Q.y + (JUMP_CORNERS[c].dy > 0 ? 17 : -10));
-          }
+        if (active && z >= 60) {
+          // podpis granicy w punkcie okręgu najbliższym statku
+          const a = st.jump.angle;
+          ctx.setLineDash(DASH_NONE);
+          ctx.font = F_10;
+          ctx.textAlign = 'center';
+          ctx.fillStyle = 'rgb(150, 230, 255)';
+          ctx.globalAlpha = 0.9 * ov._la;
+          ctx.fillText('GRANICA UKŁADU', P.x + Math.cos(a) * (r0 + 14), P.y + Math.sin(a) * (r0 + 14));
+          ctx.setLineDash(DASH_WELL);
         }
       }
+      ctx.setLineDash(DASH_NONE);
+      ctx.lineWidth = 1;
       ctx.globalAlpha = ov._la;
     }
     // skan w toku: łuk wokół gwiazdy
