@@ -20066,7 +20066,9 @@
           g.fill();
         }
       }
-      // patrole: trójkąt i podpis (także poza zasięgiem świata — z kąta i zegara straży)
+      // patrole: trójkąt i podpis (także poza zasięgiem świata — z kąta i zegara straży); przy małym okręgu (cały układ
+      // w kilkudziesięciu px) — bez podpisów, inaczej zlewają się nad gwiazdą
+      const labels = G.R * v.zoom >= 120;
       for (let i = 0; i < G.patrolN; i++) {
         patrolAt(G, i, _gp);
         const sx = W / 2 + (SUN.x + _gp.x - ox) * v.zoom;
@@ -20077,13 +20079,14 @@
         g.beginPath();
         g.moveTo(sx, sy - 6); g.lineTo(sx + 5, sy + 4); g.lineTo(sx - 5, sy + 4); g.closePath();
         g.stroke();
+        if (!labels) continue;
         g.fillStyle = 'rgba(200, 235, 255, 0.85)';
         g.fillText(`PATROL ${i + 1}${_gp.chasing ? ' · POŚCIG' : ''}`, sx, sy - 10);
       }
       g.lineWidth = 1;
       g.fillStyle = hot ? 'rgba(255, 120, 100, 0.95)' : 'rgba(255, 210, 120, 0.9)';
       g.textAlign = 'left';
-      g.fillText(`BLOKADA GRANICY — ${G.factionName} · BOJE ${G.buoyN} · PATROLE ${G.patrolN}`, 14, H - 18);
+      g.fillText(`BLOKADA GRANICY — ${G.factionName} · BOJE ${G.buoyN} · PATROLE ${G.patrolN}`, 14, 122);
       g.restore();
     }
     /** Krok straży (czas gry kroków fizyki tej klatki) — tryb układu, po klatce strefy. */
@@ -20104,7 +20107,11 @@
       I.vx = ship.vel.x;
       I.vy = ship.vel.y;
       I.alive = !ship.destroyed;
-      if (G.blockade && I.alive) {
+      // sygnatura (pole pasa, stan czujników) tylko przy granicy albo w eskalacji — daleko, w spokoju, nie ma czego wykryć
+      const near = G.state !== GUARD_STATE.CALM || zoneBoundaryR() - Math.sqrt(I.x * I.x + I.y * I.y) < BORDER_GUARD_TUNE.warn1Belt * 1.5;
+      I.sig = 0;
+      I.immobilized = false;
+      if (G.blockade && I.alive && near) {
         I.sig = borderGuardPlayerSignature();
         I.immobilized = borderGuardImmobilized();
       }

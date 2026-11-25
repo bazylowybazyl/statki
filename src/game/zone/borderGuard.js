@@ -28,8 +28,12 @@ import { detectionRange } from '../sensorDetection.js';
 export const BORDER_GUARD_TUNE = Object.freeze({
   /** Boja co tyle j. po okręgu granicy (w Układzie Słonecznym ~250 boi). */
   buoySpacing: 150000,
-  /** Moc czujników boi [j.] — × sygnatura Atlasa (klasa × stan) × osłona. Atlas (1,3) w spokoju: ~300 km. */
-  buoyStrength: 230000,
+  /**
+   * Moc czujników boi [j.] — × sygnatura Atlasa (klasa × stan) × osłona. Granica Układu Słonecznego leży w obrzeżu
+   * pasa Kuipera (osłona 0,6): Atlas (1,3) w spokoju — ~300 km, z wyłączonym zasilaniem (× 0,3) — ~90 km, zamaskowany
+   * — ~45 km; w otwartej przestrzeni ~500 km (ostrzeżenie i tak dopiero w pasie `warn1Belt`).
+   */
+  buoyStrength: 385000,
   /** Wzrok boi [j.] (identyfikacja — czujka; wykrycie straży liczy się z mocy). */
   buoyVision: 30000,
   /** Sieć boi na linii: Atlas bliżej okręgu niż tyle albo za nim — wykryty bez względu na sygnaturę. */

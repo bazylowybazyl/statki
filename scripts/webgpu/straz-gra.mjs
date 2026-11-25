@@ -43,7 +43,7 @@ const TR_FRAMES = 1500;
 /** Kroki bitwy w strefie (etap 2): `--bitwa 0` — sam przebieg 1A. */
 const STRONY = Number(args.strony ?? 1) !== 0;
 /** Kąt podejścia do granicy [rad] (osie gry). */
-const TH = Number(args.kat ?? 2.2);
+let TH = Number(args.kat ?? 2.2);
 /**
  * Kroki „F5”: `reload` (domyślnie) — `Page.reload` jak klawisz F5 gracza, bez nowego wpisu historii; `navigate` — dawne
  * zachowanie (nawigacja do adresu: nowy wpis historii, stara strona może zostać w bfcache razem z workerem renderu
@@ -345,6 +345,8 @@ for (const [mi, mode] of modes.entries()) {
     await step(30);
     const g0 = await guard();
     check('?blokada=1: blokada w nowej grze bez kampanii, spokój', !!g0 && g0.blockade === true && g0.state === 'calm' && /ROZKAZ/.test(g0.reason), g0);
+    // kąt podejścia = kąt boi najbliższej `--kat` (radar sięga ≤ 60 km, boje co ~150 km — przy granicy boja w zasięgu)
+    if (g0?.buoys > 0) { const st = (2 * Math.PI) / g0.buoys; TH = Math.round(TH / st) * st; }
 
     krok('2. podejście do granicy: spokój daleko, ostrzeżenie 1 w pasie 300 km');
     await placeAt(420000, 500);
@@ -357,12 +359,10 @@ for (const [mi, mode] of modes.entries()) {
     check('280 km, kurs ku granicy: OSTRZEŻENIE 1 (wykrycie boją)', g2.state === 'warn1' && g2.detected, g2);
     await step(5);
     await shot('01-ostrzezenie-1');
-    const radar = await ev(`(() => (window.radarFeed?.targets || []).slice(0, window.radarFeed?.count || 0).filter((t) => t.cls === 'BOJA' || t.cls === 'PATROL').map((t) => t.name))()`);
-    check('radar: boje straży jako rekordy radaru (radarFeed.collect)', radar.some((x) => /BOJA/.test(x)), radar);
     await ev(`(() => { const C = window.CICDisplay; C.open(); C.setView({ zoom: 0.00012, panX: 0, panY: 0 }); return true; })()`);
     await step(20);
     await shot('01b-cic-boje');
-    await ev(`(() => { const C = window.CICDisplay; C.setView({ zoom: 0.0000035, panX: window.SUN.x - window.ship.pos.x, panY: window.SUN.y - window.ship.pos.y }); return true; })()`);
+    await ev(`(() => { const C = window.CICDisplay; C.setView({ zoom: 0.00006, panX: window.SUN.x - window.ship.pos.x, panY: window.SUN.y - window.ship.pos.y }); return true; })()`);
     await step(20);
     await shot('01c-cic-patrole');
     await ev('(() => { window.CICDisplay.close(); return true; })()');
@@ -376,13 +376,15 @@ for (const [mi, mode] of modes.entries()) {
     await shot('02-ostrzezenie-2');
 
     krok('4. przekroczenie okręgu: bez ściany i bez wylotu, przechwycenie');
-    await placeAt(3000, 500);
+    await placeAt(-2000, 500);
     await hold(500, 60);
     const g4 = await guard();
     const s4 = await stats();
     check('za okręgiem: przechwycenie, tryb układu (bez wylotu), Atlas za granicą (bez ściany)',
       g4.state === 'intercept' && s4.mode === 'system' && !s4.transition && s4.boundary.dist > s4.boundary.R, { guard: g4, boundary: s4.boundary, transition: s4.transition });
     await shot('03-przechwycenie');
+    const radar = await ev(`(() => (window.radarFeed?.targets || []).slice(0, window.radarFeed?.count || 0).filter((t) => t.cls === 'BOJA' || t.cls === 'PATROL').map((t) => t.name + ':' + t.aff))()`);
+    check('radar: boja straży przy granicy jako rekord radaru (radarFeed.collect), wroga w przechwyceniu', radar.some((x) => /BOJA.*hostile/.test(x)), radar);
     const okFleet = await runUntil('(() => { const g = window.ZoneDev.guard(); return g.fleet.ships >= 2 && g.fleet.pending === 0; })()', 1500, 20);
     const g4b = await guard();
     check('przechwycenie: flota z warpa przy Atlasie, wroga graczowi', okFleet && g4b.fleet.hostile >= 2 && g4b.fleet.nearest < 20000, g4b.fleet);
@@ -424,7 +426,7 @@ for (const [mi, mode] of modes.entries()) {
 
     krok('7. przejęcie: przechwycenie, wyłączone zasilanie przy flocie → port domowy i kara');
     await ev('(() => { window.PlayerSave.set({ credits: 100000 }); return true; })()');
-    await placeAt(3000, 500);
+    await placeAt(-2000, 500);
     await hold(500, 30);
     const g8 = await guard();
     check('ponownie za okręgiem: przechwycenie', g8.state === 'intercept', { state: g8.state, wave: g8.wave });
@@ -447,7 +449,7 @@ for (const [mi, mode] of modes.entries()) {
 
     krok('8. blokada zdjęta: przekroczenie rusza wylot');
     await ev('window.ZoneDev.blockade(false)');
-    await placeAt(3000, 600);
+    await placeAt(-2000, 600);
     await hold(600, 40);
     const s7 = await stats();
     check('bez blokady: przekroczenie granicy rusza wylot (depart)', !!s7.transition && s7.transition.kind === 'depart' || s7.mode === 'zone', { transition: s7.transition, mode: s7.mode });
