@@ -7208,6 +7208,10 @@
     const WORLD_TARGET_DIAMETER = SYSTEM_MAP_CONSTANTS.worldTargetDiameter;
     const WORLD_SAFETY_MARGIN_AU = SYSTEM_MAP_CONSTANTS.safetyMarginAu;
     const WORLD_EDGE_MARGIN_AU = WORLD_SAFETY_MARGIN_AU;
+    // AGENT: pamięć promienia granicy układu (`zoneBoundaryR` w bloku „STREFA MIĘDZYGWIEZDNA”) — deklaracja TUTAJ, bo
+    // funkcję woła już start statku w układzie bez domu (wyżej niż blok strefy); `let` przy funkcji dawał błąd
+    // „before initialization” przy wczytaniu strony układu proceduralnego i strony pustki.
+    let _zoneBoundaryR = 0;
     const PLANET_3D_SIZE_MULTIPLIER = SYSTEM_MAP_CONSTANTS.planet3dSizeMultiplier;
 
     function getRingBeltDefinition(id) {
@@ -18222,7 +18226,6 @@
      * GRANICA UKŁADU [j.] (decyzja użytkownika 2026-11-25; zoneRules.systemBoundaryRadius): okrąg wokół gwiazdy
      * `boundaryInset` wewnątrz zacisku krawędzi świata (ten sam margines co zacisk pozycji gracza w fizyce — 2 AU mapy).
      */
-    let _zoneBoundaryR = 0;
     function zoneBoundaryR() {
       if (_zoneBoundaryR > 0) return _zoneBoundaryR;
       const au = getAuToWorldUnits();
