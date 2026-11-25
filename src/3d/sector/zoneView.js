@@ -26,6 +26,7 @@ import { genPlanetsState } from '../planetGenGame.js';
 import { generateSector, createFleets, SECTOR_VERSION } from '../../game/sector/index.js';
 import { ZONE_PAGE, createZoneViewState, copyZoneTransition } from '../../render/zoneFrame.js';
 import { createZoneMirror, applyZoneBlock } from '../../render/blocks/zoneBlock.js';
+import { createZoneFxGame } from '../zoneFx/zoneFxGame.js';
 
 /**
  * Obraz strefy na jednym Core3D (strona w trybie off albo worker): budowa obrazu po gotowym urządzeniu, wpis rozgrzewki
@@ -58,6 +59,15 @@ export function createZoneRenderer(core) {
       const img = new ZoneImage(core.renderer, sector, fleets);
       R.image = img;
       R.sector = sector;
+      // Efekty przejść (etap 3, src/3d/zoneFx/zoneFxGame.js): nakładka nad sceną układu i nad sceną strefy na tym
+      // samym Core3D; siatki strefy dochodzą do listy rozgrzewki obrazu (wpis niżej bierze `img.meshes` w chwili pracy).
+      try {
+        R.fx = createZoneFxGame(core);
+        R.fx.attachZone(img);
+      } catch (e) {
+        R.fx = null;
+        console.error('[strefa] efekty przejść:', e);
+      }
       if (core.warmup) {
         R.warmEntry = core.warmup.add({
           name: 'strefa: obraz', objects: () => img.meshes, camera: img.camera, scene: img.scene, ortho: true,
@@ -179,6 +189,7 @@ export function createZoneRenderer(core) {
       // włączenie strefy przed końcem kolejki rozgrzewki: budowy teraz, pipeline'y w tle (rysunek z pipeline'em
       // w budowie pomija osłona Core3D) — bez pipeline'ów synchronicznych
       Promise.resolve(core.warmup.compileNow(img.meshes, { camera: img.camera, scene: img.scene, ortho: true })).then(() => { R.warmDone = true; }, () => { R.warmDone = true; });
+      if (R.fx) R.fx.warmNow(img);
     },
     setActive(on) {
       R.active = !!on;
@@ -196,6 +207,9 @@ export function createZoneRenderer(core) {
       const w = core._viewCssW();
       const h = core._viewCssH();
       img.update(view, w, h, core.pxScale || 1);
+      // efekty przejść nad sceną strefy: uniformy nakładki z rekordu przejścia i widoku tej klatki; refrakcja — zaczep
+      // Core3D.zoneDistortActive (siatka sceny strefy na warstwie DIST)
+      core.zoneDistortActive = R.fx ? R.fx.zoneFrame(view, w, h, core.composerTarget ? core.composerTarget.width / Math.max(1, w) : 1) : false;
       core.renderZone(img.scene, img.camera);
       R.frames++;
       R.lastMs = performance.now() - t0;

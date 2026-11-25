@@ -451,6 +451,8 @@ for (const [mi, mode] of modes.entries()) {
     if (!await waitFor(cdp, `window.CURRENT_SYSTEM_ID === ${JSON.stringify(TARGET)} && ${READY}`, 240000, 400)) throw new Error('przylot: strona celu nie wstała');
     await waitRunning('przylot P2b');
     await step(60);
+    // efekty przejść (etap 3): faza `in` przylotu trwa 2,5 s + `settle` 0,5 s — czekamy na koniec przejścia
+    await runUntil('!window.ZoneDev.stats().transition', 600, 10);
     const sA = await stats();
     const posA = await ev(`(() => { const s = window.ship, S = window.SUN; const toSun = Math.atan2(S.y - s.pos.y, S.x - s.pos.x);
       let ss = 'brak sessionStorage'; try { ss = sessionStorage.getItem('hullfall.przejscie'); } catch { /* bez */ }
