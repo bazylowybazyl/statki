@@ -365,6 +365,16 @@ for (const [mi, mode] of modes.entries()) {
     const flown = Math.hypot(after.ship.x - before.ship.x, after.ship.y - before.ship.y);
     check('lot w strefie: autopilot, paliwo, zegar', flown > 0.5 && after.ship.fuel < before.ship.fuel && after.clock > before.clock + 9, { flown, fuel: [before.ship.fuel, after.ship.fuel] });
     await shot('06-strefa-lot');
+    // obraz GPU strefy (etap 1B): moduł z init i gotowy — obraz zastępczy nakładki gaśnie sam; etykiety nakładki
+    // na gwiazdach i flotach obrazu przy każdym zoomie (zrzuty: bliski, lot, daleki, mapa)
+    const img = await stats();
+    check('obraz GPU strefy (1B): ZoneView z init, gotowy — obraz zastępczy nakładki zgaszony', img.zoneGpu && img.zoneReady,
+      { zoneView: img.zoneView, zoneGpu: img.zoneGpu, zoneReady: img.zoneReady });
+    for (const [z, tag] of [[420, '06b-strefa-zoom-bliski'], [60, '06c-strefa-zoom-daleki'], [190, null]]) {
+      await ev(`(() => { window.ZoneMode.cam.zoomTarget = ${z}; return true; })()`);
+      await step(90);
+      if (tag) await shot(tag);
+    }
     await ev('window.ZoneDev.map()');
     await step(30);
     await shot('07-strefa-mapa');

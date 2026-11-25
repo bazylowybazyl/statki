@@ -18318,6 +18318,30 @@
       await Promise.race([zoneViewReady, new Promise((resolve) => setTimeout(resolve, 4000))]);
       zoneViewInit();
     }
+    /**
+     * Obraz GPU strefy w ogóle jest (moduł 1B z `init` i stanem widoku, nie wyłączony `?strefaObraz=0`). Bez niego —
+     * obraz zastępczy nakładki 2D (tryb worker: kanwa gry wprost, bez lekkich stron).
+     */
+    function zoneGpuImage() {
+      return !!(ZoneView && !ZoneView.disabled && zoneViewState);
+    }
+    /**
+     * Obraz GPU strefy narysowany na kanwie `g` tej klatki: tryb off — `ZoneView.blit` (false = obraz jeszcze
+     * niegotowy, kanwa czyszczona pod obraz zastępczy), worker — kanwa przezroczysta nad bitmapą workera, gdy obraz
+     * gotowy (`ready`); niegotowy — obraz zastępczy nakładki nad nią (lekkie strony idą dalej — worker kończy wypiek).
+     */
+    function zoneBlitGpu(g, clearIfWorker) {
+      if (!zoneGpuImage() || !zoneViewOn) return false;
+      if (!RW_WORKER) {
+        let drawn = false;
+        if (typeof ZoneView.blit === 'function') {
+          try { drawn = ZoneView.blit(g, W, H) !== false; } catch (err) { console.error('[strefa] ZoneView.blit:', err); }
+        }
+        return drawn;
+      }
+      if (clearIfWorker) g.clearRect(0, 0, W, H);
+      return zoneViewIsReady();
+    }
     /** Obraz strefy gotowy (hak `viewReady` kontrolera): bez modułu albo bez pola `ready` — gotowy. */
     function zoneViewIsReady() {
       if (!ZoneView) return true;
@@ -18476,7 +18500,7 @@
     // pokazuje kanwa gry wprost (zwykle niewidoczna — cel zdarzeń myszy). Z ZoneView strony lekkie idą przez pierścień.
     function zoneSyncDirectCanvas() {
       if (!RW_WORKER) return;
-      const direct = !!(ZoneMode && ZoneMode.mode === 'zone' && zoneViewOn && !ZoneView)
+      const direct = !!(ZoneMode && ZoneMode.mode === 'zone' && zoneViewOn && !zoneGpuImage())
         || !!(rwHost && (rwHost.composed | 0) < _zoneDirectHold);
       const want = direct ? '1' : '0';
       if (canvas.style.opacity !== want) canvas.style.opacity = want;
@@ -18672,7 +18696,7 @@
       zoneViewFrame();
       // tryb worker z obrazem strefy: LEKKA strona (HEAD + blok strefy) zamiast pełnej migawki świata, nakładka w parze
       let k = -1;
-      if (ZoneView && zoneViewOn && rwHost && renderSnapshot && typeof renderSnapshot.packZonePage === 'function') {
+      if (zoneGpuImage() && zoneViewOn && rwHost && renderSnapshot && typeof renderSnapshot.packZonePage === 'function') {
         try { k = renderSnapshot.packZonePage(zoneSnapFrame(frame)); rwHost.postFrame(); } catch (err) { console.error('[strefa] packZonePage:', err); k = -1; }
       }
       zoneDrawScreen();
@@ -18725,13 +18749,10 @@
     }
     /** Ekran strefy (kanwa gry): obraz zastępczy albo przezroczyste tło nad obrazem GPU, nakładka, komunikat, zakrycie. */
     function zoneDrawScreen() {
-      const gpu = !!(ZoneView && zoneViewOn);
       ctx.setTransform(1, 0, 0, 1, 0, 0);
-      // obraz GPU strefy: tryb off — kopia kanwy Core3D na kanwę gry (ZoneView.blit), worker — kanwa przezroczysta nad bitmapą
-      if (gpu) {
-        if (!RW_WORKER && typeof ZoneView.blit === 'function') { try { ZoneView.blit(ctx, W, H); } catch (err) { console.error('[strefa] ZoneView.blit:', err); ctx.clearRect(0, 0, W, H); } }
-        else ctx.clearRect(0, 0, W, H);
-      }
+      // obraz GPU strefy: tryb off — kopia kanwy Core3D na kanwę gry (ZoneView.blit), worker — kanwa przezroczysta nad
+      // bitmapą; obraz niegotowy (albo bez modułu) — obraz zastępczy nakładki (tło, mgławice, gwiazdy)
+      const gpu = zoneBlitGpu(ctx, true);
       zoneOverlay.draw(ctx, ZoneMode, { W, H, dpr: 1, gpuImage: gpu, mouseX: mouse.x, mouseY: mouse.y, keys: ZONE_KEYS });
       zoneDrawBanner(ctx);
       drawZoneTransitionCover(ctx, ZoneMode.transition, W, H, 1);
@@ -18761,9 +18782,9 @@
       g.save();
       g.setTransform(1, 0, 0, 1, 0, 0);
       if (zm.map.open) {
-        const gpu = !!(ZoneView && zoneViewOn);
-        // podgląd z układu, tryb off: obraz strefy z Core3D na kanwę gry (worker — strona pełna z flagą strefy)
-        if (gpu && !RW_WORKER && typeof ZoneView.blit === 'function') { try { ZoneView.blit(g, W, H); } catch (err) { console.error('[strefa] ZoneView.blit:', err); } }
+        // podgląd z układu, tryb off: obraz strefy z Core3D na kanwę gry (worker — strona pełna z flagą strefy; kanwa
+        // nakładki nad obrazem workera już czysta)
+        const gpu = zoneBlitGpu(g, false);
         zoneOverlay.draw(g, zm, { W, H, dpr: 1, gpuImage: gpu, mouseX: mouse.x, mouseY: mouse.y, keys: ZONE_KEYS });
         zoneDrawBanner(g);
       } else if (!CICDisplay.active && zm.mode === 'system' && !StoryGame.cinematic && !splitScreenMode) {
@@ -19331,7 +19352,7 @@
           jump: st.jumpActive ? { id: st.sector.systems[st.jump.index].id, corner: st.jump.corner } : null,
           route: st.route?.targetId || null, lastSystemId: st.lastSystemId,
           transition: tr ? { kind: tr.kind, phase: tr.phase, cover: Math.round(tr.cover * 100) / 100 } : null,
-          worldCorner: zoneJumpCornerAtShip(), zoneView: !!ZoneView, viewOn: zoneViewOn,
+          worldCorner: zoneJumpCornerAtShip(), zoneView: !!ZoneView, zoneGpu: zoneGpuImage(), zoneReady: zoneViewIsReady(), viewOn: zoneViewOn,
           canvasOpacity: canvas.style.opacity, zoneFrames: zoneLoopFrames, resumedFrom: zoneResumedFrom, log: st.log.map((l) => l.text)
         };
       }
