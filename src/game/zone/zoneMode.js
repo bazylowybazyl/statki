@@ -127,6 +127,13 @@ export function createZoneMode(opts) {
 
     /** Położenie gracza do bloku zapisu strefy. */
     saveLocation() {
+      // przechwycenie przed `hold` (charge / out — z efektami etapu 3 do ~2,5 s): banda ma już przerwę w pościgu, więc
+      // zapis `zone` gubiłby bitwę — F5 wraca do spotkania (przegląd etapu 2, uwaga 3)
+      const tr = zm.transitions.current;
+      if (tr && tr.kind === 'intercept' && (tr.phase === 'charge' || tr.phase === 'out')) {
+        const p = tr.params;
+        return zm.battleLocation({ fleetId: p.fleetId, initiator: p.initiator, x: p.x, y: p.y, heading: p.heading, lastSystemId: zm.state?.lastSystemId || null });
+      }
       if (zm.mode === 'zone') return { kind: 'zone' };
       if (zm.mode === 'battle' && zm.battle) return zm.battleLocation();
       return { kind: 'system', id: zm.saveSystemId(), corner: Number.isInteger(zm.entryCorner) ? zm.entryCorner : null };

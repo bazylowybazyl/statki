@@ -501,3 +501,48 @@ test('przegląd etapu 2 (5): wyjątek w hold skoku z pola — bitwa wraca w cał
   assert.equal(f.losses, 2, 'wynik do flot tylko raz');
   assert.equal(m.zm.battle, null);
 });
+
+// Efekty etapu 3 wydłużą fazy (alarm ~1,2 s, ładowanie skoku ~2,5 s) — rejestr z dłuższymi fazami.
+function longFx() {
+  const fx = createTransitionFx();
+  fx.register('intercept', { name: 'test-dlugi', durations: { charge: 1.2, out: 1.3, in: 0.5, settle: 0.5 } });
+  fx.register('depart', { name: 'test-dlugi', durations: { charge: 2.5, out: 1.5, in: 0.5, settle: 0.5 } });
+  fx.register('disengage', { name: 'test-dlugi', durations: { charge: 2.5, out: 1.5, in: 0.5, settle: 0.5 } });
+  return fx;
+}
+function makeLong(pageSystemId, hooks = {}) {
+  const log = [];
+  const all = {
+    departBlockers: () => ({ ...OK }), craftAboard: () => true, recallCraft: () => log.push('recall'),
+    onDepartCharge: () => log.push('charge'), freezeWorld: () => log.push('freeze'), unfreezeWorld: () => log.push('unfreeze'),
+    setZoneView: (on) => log.push(`view:${on}`), showGameUi: () => {}, message: (t) => log.push(`msg:${t}`),
+    battleBegin: () => true, battleResult: () => ({ outcome: 'escape', destroyed: 0, heading: 0 }), battleClear: () => log.push('clear'),
+    disengageBlockers: () => ({ dead: false, enemyNear: false }), ...hooks
+  };
+  const zm = createZoneMode({ sector, pageSystemId, voidPage: !pageSystemId, hooks: all, fx: longFx() });
+  zm.setState(createZoneState(sector, { lastSystemId: pageSystemId || 'sol' }));
+  return { zm, log };
+}
+
+test('przegląd etapu 2 (3): F5 w charge / out przechwycenia (długie fazy) — zapis `battle` z parametrów przejścia', () => {
+  const m = makeLong(null);
+  m.zm.startFreshVoid();
+  const f = m.zm.state.fleets.fleets.find((x) => x.kind === 'pirate');
+  f.mode = 2; f.x = m.zm.state.ship.x + 0.1; f.y = m.zm.state.ship.y;
+  const sx = m.zm.state.ship.x;
+  assert.ok(m.zm.beginEncounter(f.id, 'pirate'));
+  frames(m.zm, 0.6);
+  assert.equal(m.zm.transitions.phase, 'charge');
+  let loc = m.zm.saveLocation();
+  assert.equal(loc.kind, 'battle');
+  assert.equal(loc.fleetId, f.id);
+  assert.equal(loc.initiator, 'pirate');
+  assert.equal(loc.x, sx);
+  frames(m.zm, 1.0);
+  assert.equal(m.zm.transitions.phase, 'out');
+  loc = m.zm.saveLocation();
+  assert.equal(loc.kind, 'battle');
+  frames(m.zm, 1.5);
+  assert.equal(m.zm.mode, 'battle');
+  assert.equal(m.zm.saveLocation().kind, 'battle');
+});
