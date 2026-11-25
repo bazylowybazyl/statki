@@ -6,20 +6,20 @@
 // mapy. Uwaga użytkownika 2026-11-25: „statki powinny się ustawić / odpalić napędy… rozpędzają się, kamera się oddala,
 // aż się oddali tak mocno, że jest widoczna strefa”.
 //
-// Moduł czysty (bez DOM i three): słuchacz faz automatu przejść (`transitions.onPhase`) + haki gry w `deps`. Nie rusza
-// kontrolera strefy — pisze tylko ZAMIARY tymi samymi drogami co gracz: rozkaz autopilota okrętu (`ship.command`:
-// trzymanie kursu, potem dolot do punktu daleko przed dziobem — ciąg, dysze i dźwięk robi zwykły lot) i cel zoomu
-// kamery (`camera.targetZoom` — sprężyna kamery gry). W `hold` (świat staje, scena → strefa) i przy przerwaniu oddaje
-// rozkaz i zoom sprzed skoku.
-//
-//   charge — kurs: `hold` z `faceAngle` = kurs skoku (wylot: kierunek rogu; skok z pola: bieżący kurs Atlasa),
-//            kamera lekko dojeżdża (zapowiedź);
-//   out    — rozpęd: dolot do punktu `runway` j. przed dziobem, kamera odjeżdża do `outZoom` × zoom sprzed skoku
-//            (nie niżej niż `camera.minZoom`);
-//   hold / abort / done — sprzątanie.
+// Moduł czysty (bez DOM i three). Nie rusza kontrolera strefy — pisze tylko ZAMIARY drogami, które gra już ma:
+//   • ROZKAZ AUTOPILOTA okrętu (`ship.command`) ze słuchacza faz (`transitions.onPhase`): `charge` — trzymanie kursu
+//     skoku (`hold` z `faceAngle`; wylot: kierunek rogu, skok z pola: bieżący kurs Atlasa), `out` — dolot do punktu
+//     `runway` j. przed dziobem (ciąg, dysze i dźwięk robi zwykły lot — bez warpa i hipercruise'u, więc „zwykły lot”
+//     kontrolera zostaje); `hold` / przerwanie — rozkaz oddany (tylko gdy to nadal nasz).
+//   • KAMERA: trzeci CZŁON PRZEJŚCIOWY log(zoom) (`camera.zoomImpulseLog`, obok kopu warpa i reżysera kadru —
+//     `src/game/cameraZoom.js`), nie zoom gracza: `targetZoom` gra co klatkę ustawia na domyślny i przycina do limitu
+//     kadłuba. `zoomLog(transition, dt)` woła blok kamery raz na klatkę: `charge` — lekki dojazd, `out` — odjazd do
+//     `outZoom` × zoom gracza (pod limit kadłuba schodzi podłogą `zoomFloor`), wygładzone, więc przerwany skok wraca
+//     do zoomu gracza bez szarpnięcia; w `hold` (świat stoi, scena → strefa) człon zeruje się od razu.
 
-/** Nastawy: zoom w `charge` i `out` (mnożniki zoomu sprzed skoku), droga rozpędu [j. świata], promień dolotu [j.]. */
-export const ZONE_JUMP_CHOREO = Object.freeze({ chargeZoom: 1.12, outZoom: 0.14, runway: 600000, arrival: 2000 });
+/** Nastawy: zoom w `charge` i `out` (mnożniki zoomu gracza), droga rozpędu [j. świata], promień dolotu [j.], tempo
+ *  wygładzenia członu kamery [1/s]. */
+export const ZONE_JUMP_CHOREO = Object.freeze({ chargeZoom: 1.12, outZoom: 0.14, runway: 600000, arrival: 2000, zoomRate: 12 });
 
 /** Kurs skoku [rad]: kierunek z rekordu przejścia (pola płaskie `dirX`, `dirY`), a bez niego — kąt statku. */
 export function zoneJumpCourse(tr, shipAngle) {
@@ -30,57 +30,75 @@ export function zoneJumpCourse(tr, shipAngle) {
 }
 
 const KINDS = new Set(['depart', 'disengage']);
+const smooth01 = (x) => { const t = x < 0 ? 0 : x > 1 ? 1 : x; return t * t * (3 - 2 * t); };
+
+/**
+ * Człon log(zoom) kamery w chwili (rodzaj, faza, u) — czysta funkcja: `charge` 0 → ln(chargeZoom), `out`
+ * ln(chargeZoom) → ln(outZoom) (wolny start, najszybciej pod koniec — tuż przed błyskiem), poza tym 0.
+ */
+export function zoneJumpZoomLogAt(kind, phase, u, tune = ZONE_JUMP_CHOREO) {
+  if (!KINDS.has(kind)) return 0;
+  const a = Math.log(tune.chargeZoom);
+  if (phase === 'charge') return a * smooth01(u);
+  if (phase === 'out') {
+    const t = u < 0 ? 0 : u > 1 ? 1 : u;
+    return a + (Math.log(tune.outZoom) - a) * t * Math.sqrt(t);
+  }
+  return 0;
+}
 
 /**
  * @param {{ onPhase: Function }} transitions — automat przejść kontrolera (`ZoneMode.transitions`)
- * @param {{ ship: object, camera: object, setCommand: (cmd: object | null) => void, getCommand: () => object | null,
+ * @param {{ ship: object, setCommand: (cmd: object | null) => void, getCommand: () => object | null,
  *   approach: (x: number, y: number, arrival: number) => object, enabled?: () => boolean, tune?: object }} deps
- * @returns {{ state: object }} stan (narzędzia, testy)
+ * @returns {{ state: object, zoomLog: (tr: object | null, dt: number) => number, zoomFloor: (base: number) => number }}
  */
 export function installZoneJumpChoreo(transitions, deps) {
   const T = { ...ZONE_JUMP_CHOREO, ...(deps.tune || {}) };
-  const st = { active: false, zoom: 0, course: 0, cmd: null, phase: null };
-  const clampZoom = (z) => {
-    const cam = deps.camera;
-    const lo = Number.isFinite(cam.minZoom) ? cam.minZoom : 0.01;
-    const hi = Number.isFinite(cam.maxZoom) ? cam.maxZoom : 10;
-    return Math.max(lo, Math.min(hi, z));
-  };
+  const st = { active: false, course: 0, cmd: null, phase: null, zoomLog: 0 };
+  const on = () => typeof deps.enabled !== 'function' || !!deps.enabled();
   const give = (cmd) => { st.cmd = cmd; deps.setCommand(cmd); };
-  const end = (snap) => {
+  const end = () => {
     if (!st.active) return;
     st.active = false;
     // rozkaz oddany tylko, gdy to nadal nasz (gracz albo gra mogli dać inny)
     if (st.cmd && deps.getCommand() === st.cmd) deps.setCommand(null);
     st.cmd = null;
-    const cam = deps.camera;
-    cam.targetZoom = st.zoom;
-    // `hold`: świat stoi i znika spod kadru — zoom wraca od razu, żeby powrót do układu nie zaczynał od odjazdu
-    if (snap) cam.zoom = st.zoom;
   };
   transitions.onPhase((kind, phase, tr) => {
     if (!KINDS.has(kind)) return;
     st.phase = phase;
     if (phase === 'charge') {
-      if (typeof deps.enabled === 'function' && !deps.enabled()) return;
-      const ship = deps.ship;
-      const cam = deps.camera;
+      if (!on()) return;
       st.active = true;
-      st.zoom = Number.isFinite(cam.targetZoom) ? cam.targetZoom : cam.zoom;
-      st.course = zoneJumpCourse(tr, ship.angle);
+      st.course = zoneJumpCourse(tr, deps.ship.angle);
       give({ type: 'hold', faceAngle: st.course, zoneJump: true });
-      cam.targetZoom = clampZoom(st.zoom * T.chargeZoom);
     } else if (phase === 'out') {
       if (!st.active) return;
-      const ship = deps.ship;
-      const p = ship.pos || ship;
+      const p = deps.ship.pos || deps.ship;
       give(deps.approach(p.x + Math.cos(st.course) * T.runway, p.y + Math.sin(st.course) * T.runway, T.arrival));
-      deps.camera.targetZoom = clampZoom(st.zoom * T.outZoom);
     } else if (phase === 'hold') {
-      end(true);
+      end();
+      // świat stoi i znika spod kadru — człon kamery od razu 0 (powrót do układu nie zaczyna od odjazdu)
+      st.zoomLog = 0;
     } else if (phase === 'abort' || phase === 'done' || phase === 'in') {
-      end(false);
+      end();
     }
   });
-  return { state: st };
+  return {
+    state: st,
+    /** Człon log(zoom) tej klatki (blok kamery gry, raz na klatkę renderu): cel z przejścia, wygładzony tempem `zoomRate`. */
+    zoomLog(tr, dt) {
+      const target = tr && on() ? zoneJumpZoomLogAt(tr.kind, tr.phase, tr.u, T) : 0;
+      if (tr && tr.phase === 'hold') { st.zoomLog = 0; return 0; }
+      const k = dt > 0 ? 1 - Math.exp(-T.zoomRate * dt) : 0;
+      st.zoomLog += (target - st.zoomLog) * k;
+      if (target === 0 && Math.abs(st.zoomLog) < 1e-4) st.zoomLog = 0;
+      return st.zoomLog;
+    },
+    /** Podłoga zoomu na ekranie w czasie odjazdu (pod limit kadłuba): `base` — zoom gracza. */
+    zoomFloor(base) {
+      return base * T.outZoom * 0.9;
+    }
+  };
 }

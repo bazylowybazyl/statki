@@ -18296,9 +18296,10 @@
       zoneOverlay = createZoneOverlay(sector);
       window.ZoneMode = ZoneMode;
       // Choreografia skoku w strefę (etap 3, zoneJumpChoreo.js): słuchacz faz wylotu i skoku z pola — kurs, rozpęd,
-      // odjazd kamery; tylko zamiary (rozkaz autopilota Atlasa, cel zoomu kamery), sprzątanie w `hold` i przy przerwaniu.
+      // odjazd kamery; tylko zamiary (rozkaz autopilota Atlasa; kamera — człon przejściowy w updateCameraWarpKick),
+      // sprzątanie w `hold` i przy przerwaniu.
       window.ZoneJumpChoreo = installZoneJumpChoreo(ZoneMode.transitions, {
-        ship, camera, enabled: () => ZONE_FX_ON,
+        ship, enabled: () => ZONE_FX_ON,
         setCommand: (cmd) => { ship.command = cmd; }, getCommand: () => ship.command,
         approach: (x, y, arrival) => createApproachCommand({ point: { x, y }, arrival })
       });
@@ -34332,7 +34333,12 @@
       // Reżyser kadru (cameraDirector.js): jego oddalenie to drugi człon log(zoom) — tylko kamera statku; przejście
       // prowadzące zoom i inne tryby zerują go od razu (wejście w RTS przenosi je wcześniej na zoom gracza).
       if (camera.mode !== 'ship' || w.suspend) resetCameraDirector(cameraDirector);
-      camera.zoomImpulseLog = cameraRig.warpZoomLog + cameraDirector.zoomLog;
+      // Skok w strefę (src/game/zone/zoneJumpChoreo.js): odjazd kamery w `charge` / `out` wylotu i skoku z pola bitwy —
+      // trzeci człon log(zoom), z podłogą pod limit kadłuba na czas odjazdu (bez zatrzaśniętego kadru przylotu warpa).
+      const zoneJumpLog = window.ZoneJumpChoreo && camera.mode === 'ship' && !w.suspend
+        ? window.ZoneJumpChoreo.zoomLog(ZoneMode ? ZoneMode.transition : null, gameDt) : 0;
+      if (zoneJumpLog < 0 && !(camera.zoomImpulseMin > 0)) camera.zoomImpulseMin = window.ZoneJumpChoreo.zoomFloor(cameraZoomBase(camera));
+      camera.zoomImpulseLog = cameraRig.warpZoomLog + cameraDirector.zoomLog + zoneJumpLog;
     }
     // OŚ β SOCZEWKI ŚWIATA gracza (nowy warp, DECYZJE P1 — src/render/warpLensPhase.js): raz na klatkę renderu (render(),
     // przed migawką i klatką „Nurtu”), ZEGAREM GRY (SimClock.render — w pauzie stoi): ładowanie podnosi świat, kop domyka,
