@@ -2,8 +2,13 @@
 //
 // STREFA MIĘDZYGWIEZDNA W GRZE — stan gracza w strefie (etap 1A wdrożenia, docs/PLAN-mapa-gwiezdna.md § „SPEC wdrożenia
 // w grze”, reguła `strefa-w-grze`). Moduł czysty (bez three i DOM): lot Atlasa po mapie gwiezdnej (`stepShip`),
-// paliwo, zegar strefy, mgła eksploracji, floty sektora, trasa („WYZNACZ KURS”), autopilot do punktu skoku, skan
+// paliwo, zegar strefy, mgła eksploracji, floty sektora, trasa („WYZNACZ KURS”), autopilot do okręgu układu, skan
 // aktywny, zdarzenia flot widziane przez gracza (dziennik, alarm pościgu, przechwycenie).
+//
+// GRANICA UKŁADU (decyzja użytkownika 2026-11-25, docs/PLAN-mapa-gwiezdna.md § „Granica układu zamiast punktów skoku”):
+// wlot statku do okręgu `ZONE.jumpRadius` znanego układu (co najmniej `SEEN`) w ruchu do środka → `state.crossing`
+// { index, angle, heading } — kontroler (`zoneMode.js`) rusza z niego przylot bez klawisza; wylot z układu stawia
+// statek pod tym samym kątem θ za okręgiem w ruchu od niego (`departIntoZone`), więc przejście nie wraca.
 //
 // FLOTY LICZĄ SIĘ NA ŻYWO W KAŻDYM TRYBIE (układ, strefa, bitwa): `stepZone(state, dt, inZone)` w pętli gry — poza
 // strefą `player.active = false` (piraci nie gonią gracza, którego w strefie nie ma). Podgląd mapy z układu pokazuje
@@ -20,7 +25,7 @@ import {
   FLEET_DEFAULTS, TARGET_PLAYER
 } from '../sector/sectorFleets.js';
 import { createExploration, updateExploration, revealSystem, EXPLORE } from '../sector/sectorExploration.js';
-import { nearestSystem, jumpPointAt, jumpPointPosition, zoneExitFromWorld, ZONE, JUMP_CORNERS } from '../sector/sectorZone.js';
+import { nearestSystem, zoneExitAtAngle, zoneBoundaryCrossing, cornerAngle, ZONE } from '../sector/sectorZone.js';
 import { STAR_CLASSES } from '../sector/sectorStars.js';
 
 export const ZONE_STATE = Object.freeze({
@@ -40,7 +45,9 @@ export const ZONE_STATE = Object.freeze({
   scanWave: 1.6,
   /** Autopilot: koniec przy punkcie (odległość [ly], prędkość [ly/s]). */
   apDoneDist: 0.05,
-  apDoneSpeed: 0.02
+  apDoneSpeed: 0.02,
+  /** Autopilot do układu (T, PPM): punkt na promieniu okręgu × tyle — w środku, więc lot przecina okrąg w ruchu. */
+  apBoundaryIn: 0.75
 });
 
 const LOG_CLASS = Object.freeze({ poscig: 'hot', przechwycenie: 'hot', napad: 'hot' });
@@ -59,15 +66,21 @@ export function createZoneState(sector, opts = {}) {
     clock: 0,
     /** Cel trasy („WYZNACZ KURS”): { targetId } albo null. */
     route: null,
-    /** Autopilot: { x, y, system (indeks albo −1), corner } albo null. */
+    /** Autopilot: { x, y, system (indeks albo −1), corner (−1) } albo null. */
     autopilot: null,
     /** Wejście lotu (wypełnia klej z akcji; autopilot nadpisuje, gdy gracz nie steruje). */
     input: { thrust: 0, turn: 0, burn: false },
     player: { x: 0, y: 0, sensorMul: 1, active: false },
     near: { index: -1, dist: 0 },
-    /** Punkt skoku w zasięgu wejścia: { index, corner, dist } — `jumpActive` mówi, czy aktualny. */
-    jump: { index: -1, corner: -1, dist: 0 },
+    /**
+     * Okrąg układu przy statku (granica w strefie): { index, corner (−1 — punktów skoku już nie ma), dist (od okręgu
+     * [ly]), angle } — `jumpActive`: statek najwyżej `ZONE.jumpCapture` od okręgu znanego układu (HUD).
+     */
+    jump: { index: -1, corner: -1, dist: 0, angle: 0 },
     jumpActive: false,
+    /** Wlot do okręgu układu w tym kroku: { index, angle, heading } albo null (kontroler rusza przylot). */
+    crossing: null,
+    _crossOut: { index: -1, angle: 0, heading: 0 },
     lastSystemId: opts.lastSystemId || 'sol',
     lastEventSeq: fleets.eventSeq,
     log: [],
@@ -83,7 +96,6 @@ export function createZoneState(sector, opts = {}) {
     /** Fala skanu aktywnego: { t (zegar strefy startu albo −1), x, y }. */
     scanPulse: { t: -1, x: 0, y: 0 },
     _expEvents: [],
-    _jpOut: { index: -1, corner: -1, dist: 0 }
   };
   const runUp = opts.runUp ?? ZONE_STATE.runUp;
   if (runUp > 0) advanceZoneClock(state, runUp);
@@ -141,30 +153,28 @@ export function applyZoneAutopilot(ship, ap, input) {
   return d < ZONE_STATE.apDoneDist && ship.speed < ZONE_STATE.apDoneSpeed;
 }
 
-/** Najbliższy punkt skoku układu `index` do (x, y) → { x, y, corner }. */
-export function nearestJumpPoint(sector, index, x, y, out = { x: 0, y: 0, corner: 0 }) {
+/**
+ * Punkt autopilota przy układzie `index` (T, PPM): na kierunku od gwiazdy ku statkowi, `apBoundaryIn` × promień okręgu
+ * — w środku okręgu, więc lot przecina granicę w ruchu i przylot rusza sam (`state.crossing`) → `out` { x, y, angle }.
+ */
+export function boundaryApproachPoint(sector, index, x, y, out = { x: 0, y: 0, angle: 0 }) {
   const sys = sector.systems[index];
-  let best = 0;
-  let bd = Infinity;
-  const p = { x: 0, y: 0 };
-  for (let c = 0; c < 4; c++) {
-    jumpPointPosition(sys, c, p);
-    const d = (p.x - x) ** 2 + (p.y - y) ** 2;
-    if (d < bd) { bd = d; best = c; }
-  }
-  jumpPointPosition(sys, best, p);
-  out.x = p.x;
-  out.y = p.y;
-  out.corner = best;
+  const dx = x - sys.x;
+  const dy = y - sys.y;
+  const a = dx * dx + dy * dy > 1e-12 ? Math.atan2(dy, dx) : 0;
+  const r = ZONE.jumpRadius * ZONE_STATE.apBoundaryIn;
+  out.x = sys.x + Math.cos(a) * r;
+  out.y = sys.y + Math.sin(a) * r;
+  out.angle = a;
   return out;
 }
 
-/** Autopilot do najbliższego punktu skoku układu `index` (wejście do układu). */
+/** Autopilot do okręgu układu `index` (wejście do układu — przylot rusza przy przekroczeniu okręgu). */
 export function setZoneAutopilotSystem(state, index, burn = false) {
   const sys = state.sector.systems[index];
   if (!sys) { state.autopilot = null; return null; }
-  const p = nearestJumpPoint(state.sector, index, state.ship.x, state.ship.y);
-  state.autopilot = { x: p.x, y: p.y, system: index, corner: p.corner, burn: !!burn };
+  const p = boundaryApproachPoint(state.sector, index, state.ship.x, state.ship.y);
+  state.autopilot = { x: p.x, y: p.y, system: index, corner: -1, burn: !!burn };
   return state.autopilot;
 }
 
@@ -185,7 +195,7 @@ export function stepZone(state, dt, inZone, manual = false) {
     const input = state.input;
     if (manual) state.autopilot = null;
     else if (state.autopilot && applyZoneAutopilot(ship, state.autopilot, input)) {
-      zoneLog(state, state.autopilot.system >= 0 ? `Autopilot: punkt skoku ${JUMP_CORNERS[state.autopilot.corner].key} — ${zoneSystemName(state, state.autopilot.system)}` : 'Autopilot: na miejscu');
+      zoneLog(state, state.autopilot.system >= 0 ? `Autopilot: ${zoneSystemName(state, state.autopilot.system)}` : 'Autopilot: na miejscu');
       state.autopilot = null;
       input.thrust = 0;
       input.turn = 0;
@@ -201,18 +211,25 @@ export function stepZone(state, dt, inZone, manual = false) {
       for (const ev of evs) logExploration(state, ev);
     }
     nearestSystem(sector, ship.x, ship.y, state.near);
-    const jp = jumpPointAt(sector, ship.x, ship.y, state._jpOut, state.near);
-    const was = state.jumpActive ? state.jump.index * 4 + state.jump.corner : -1;
-    state.jumpActive = !!jp;
-    if (jp) {
-      state.jump.index = jp.index;
-      state.jump.corner = jp.corner;
-      state.jump.dist = jp.dist;
-      if (was !== jp.index * 4 + jp.corner) zoneLog(state, `Punkt skoku ${JUMP_CORNERS[jp.corner].key}: ${zoneSystemName(state, jp.index)}`);
+    // granica układu w strefie: okrąg `jumpRadius` najbliższego układu; znany (co najmniej SEEN) — HUD przy okręgu i
+    // wlot do środka (`crossing` — przylot bez klawisza); nieznany — statek przelatuje
+    const ni = state.near.index;
+    const known = ni >= 0 && state.exploration.level[ni] >= EXPLORE.SEEN;
+    const was = state.jumpActive ? state.jump.index : -1;
+    state.jumpActive = known && state.near.dist <= ZONE.jumpRadius + ZONE.jumpCapture;
+    if (state.jumpActive) {
+      const sys = sector.systems[ni];
+      state.jump.index = ni;
+      state.jump.corner = -1;
+      state.jump.dist = state.near.dist - ZONE.jumpRadius;
+      state.jump.angle = Math.atan2(ship.y - sys.y, ship.x - sys.x);
+      if (was !== ni) zoneLog(state, `Granica układu: ${zoneSystemName(state, ni)}`);
     }
+    state.crossing = known ? zoneBoundaryCrossing(sector, ship.x, ship.y, ship.vx, ship.vy, ship.heading, state.near, state._crossOut) : null;
   } else {
     player.active = false;
     state.jumpActive = false;
+    state.crossing = null;
   }
   state.clock += dt;
   stepFleets(fleets, sector, dt, player);
@@ -386,13 +403,17 @@ export function zoneRouteIndex(state) {
 }
 
 /**
- * Wylot z układu `systemId` rogiem (świat układu: x, y względem gwiazdy — ćwiartka wybiera róg): statek strefy w
- * `zoneExitFromWorld`, kurs na zewnątrz, prędkość przelotowa i napęd 1 (SPEC P1, faza `hold`). Zwraca wynik
- * `zoneExitFromWorld` albo null.
+ * Wylot z układu `systemId` przez granicę pod kątem θ (`theta` — położenie Atlasa wokół gwiazdy, osie gry; `heading` —
+ * kurs Atlasa): statek strefy za okręgiem (`zoneExitAtAngle`: gwiazda + (jumpRadius + exitOffset) · (cos θ, sin θ)),
+ * kurs Atlasa (odbity na zewnątrz, gdy prowadził do środka), prędkość przelotowa i napęd 1 (SPEC P1, faza `hold`).
+ * Zwraca { system, x, y, heading, angle } albo null.
  */
-export function departIntoZone(state, systemId, worldX, worldY) {
-  const e = zoneExitFromWorld(state.sector, systemId, worldX, worldY);
-  if (!e) return null;
+export function departIntoZone(state, systemId, theta, heading = null) {
+  const sys = state.sector.byId.get(systemId);
+  const th = Number.isFinite(theta) ? theta : cornerAngle(0);
+  const p = zoneExitAtAngle(sys, th, Number.isFinite(heading) ? heading : th);
+  if (!p) return null;
+  const e = { system: sys.id, x: p.x, y: p.y, heading: p.heading, angle: th };
   const ship = state.ship;
   const v = SECTOR_FLIGHT.cruise;
   ship.x = e.x;
@@ -431,6 +452,7 @@ export function arriveInSystem(state, index) {
   state.autopilot = null;
   state.player.active = false;
   state.jumpActive = false;
+  state.crossing = null;
   state.pursuit = null;
   // cel trasy osiągnięty — kurs zdjęty (HUD układu nie wskazuje rogu ku układowi, w którym gracz już jest)
   const routeDone = !!state.route && state.route.targetId === s.id;
@@ -438,16 +460,18 @@ export function arriveInSystem(state, index) {
   return { first, refueled, routeDone };
 }
 
-/** Miejsce statku strefy przy układzie (podgląd mapy z układu, zapis `system`): punkt skoku rogu + odsunięcie. */
-export function placeShipAtSystem(state, index, corner = 0) {
+/**
+ * Miejsce statku strefy przy układzie (podgląd mapy z układu, zapis `system`): za okręgiem pod kątem θ (kąt wejścia
+ * albo położenia Atlasa wokół gwiazdy; brak — kąt rogu NE), kurs od gwiazdy.
+ */
+export function placeShipAtSystem(state, index, theta = null) {
   const s = state.sector.systems[index];
   if (!s) return;
-  const c = JUMP_CORNERS[Math.max(0, Math.min(3, corner | 0))];
-  const p = jumpPointPosition(s, corner | 0, { x: 0, y: 0 });
-  const k = ZONE.exitOffset * Math.SQRT1_2;
-  state.ship.x = p.x + c.dx * k;
-  state.ship.y = p.y + c.dy * k;
-  state.ship.heading = Math.atan2(c.dy, c.dx);
+  const th = Number.isFinite(theta) ? theta : cornerAngle(0);
+  const p = zoneExitAtAngle(s, th, th);
+  state.ship.x = p.x;
+  state.ship.y = p.y;
+  state.ship.heading = p.heading;
   state.player.x = state.ship.x;
   state.player.y = state.ship.y;
 }

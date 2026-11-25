@@ -712,12 +712,12 @@ export function createZoneOverlay(sector) {
         H_CHASE.b = true;
       }
     }
-    // punkt skoku albo najbliższy układ
+    // granica układu (okrąg przy statku — wlot do środka wyzwala przylot) albo najbliższy układ
     if (st.jumpActive) {
-      k = -(1 + st.jump.index * 4 + st.jump.corner) - st.exploration.level[st.jump.index] * 1e6;
+      k = -(1 + st.jump.index) - st.exploration.level[st.jump.index] * 1e6;
       if (H_NEAR.k !== k) {
         H_NEAR.k = k;
-        H_NEAR.t = `PUNKT SKOKU ${JUMP_CORNERS[st.jump.corner].key} — ${zoneSystemName(st, st.jump.index)} · ${o.keys?.jump || 'Enter'}: skok`;
+        H_NEAR.t = `GRANICA UKŁADU — ${zoneSystemName(st, st.jump.index)} · lot do środka: wejście`;
         H_NEAR.c = '#9ff5ff';
         H_NEAR.b = true;
       }

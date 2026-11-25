@@ -3,13 +3,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { generateSector } from '../src/game/sector/sectorGen.js';
-import { jumpPointPosition } from '../src/game/sector/sectorZone.js';
+import { jumpPointPosition, cornerAngle, ZONE } from '../src/game/sector/sectorZone.js';
 import { createZoneState, setZoneAutopilotSystem } from '../src/game/zone/zoneState.js';
 import { createZoneMode, ZONE_VIEW_WAIT_S } from '../src/game/zone/zoneMode.js';
 import { createTransitionFx } from '../src/game/zone/zoneTransitions.js';
 
 const sector = generateSector({ seed: 1 });
-const OK = { atJumpPoint: true, stableFlight: true, massLocked: false, campaign: false };
+const OK = { massLocked: false, campaign: false };
+/** Kąty rogów NE / NW wokół gwiazdy (granica układu: wylot pod tym samym kątem). */
+const NE = cornerAngle(0);
+const NW = cornerAngle(1);
 
 function make(pageSystemId = 'sol', extra = {}) {
   const log = [];
@@ -35,12 +38,12 @@ function make(pageSystemId = 'sol', extra = {}) {
 }
 const frames = (zm, sec, input = null, dt = 1 / 60) => { for (let t = 0; t < sec; t += dt) zm.frame(dt, dt, input); };
 
-test('wylot P1: odmowa poza punktem skoku; w punkcie — fade, hold zamraża świat, tryb strefy za rogiem', () => {
-  const { zm, log } = make('sol', { blockers: { atJumpPoint: false } });
-  assert.match(zm.requestDepart(0, { x: 5.75e6, y: -5.75e6 }), /PUNKCIE SKOKU/);
+test('wylot P1 przez granicę: warunek twardy → odmowa; wylot — hold zamraża świat, tryb strefy za okręgiem pod tym samym kątem', () => {
+  const { zm, log } = make('sol', { blockers: { massLocked: true } });
+  assert.match(zm.requestDepart(NE, NE), /BLOKADA MASY/);
   assert.equal(zm.transitions.active, false);
   const m = make('sol');
-  assert.equal(m.zm.requestDepart(0, { x: 5.75e6, y: -5.75e6 }), null);
+  assert.equal(m.zm.requestDepart(NE, NE), null);
   assert.equal(m.zm.transitions.kind, 'depart');
   assert.deepEqual(m.log.slice(0, 2), ['charge', 'ui:false']);
   frames(m.zm, 0.5);
@@ -48,7 +51,11 @@ test('wylot P1: odmowa poza punktem skoku; w punkcie — fade, hold zamraża św
   assert.ok(m.log.includes('freeze') && m.log.includes('view:true'));
   assert.equal(m.zm.state.player.active, true);
   const sol = sector.byId.get('sol');
-  assert.ok(m.zm.state.ship.x > sol.x && m.zm.state.ship.y < sol.y, 'za punktem NE');
+  assert.ok(m.zm.state.ship.x > sol.x && m.zm.state.ship.y < sol.y, 'za granicą pod kątem NE');
+  const dx = m.zm.state.ship.x - sol.x;
+  const dy = m.zm.state.ship.y - sol.y;
+  assert.ok(Math.abs(Math.atan2(dy, dx) - NE) < 1e-9, 'ten sam kąt θ');
+  assert.ok(Math.hypot(dx, dy) > ZONE.jumpRadius, 'za okręgiem układu w strefie');
   assert.equal(m.zm.saveSystemId(), 'sol');
   assert.deepEqual(m.zm.saveLocation(), { kind: 'zone' });
   frames(m.zm, 0.5);
@@ -59,7 +66,7 @@ test('wylot P1: odmowa poza punktem skoku; w punkcie — fade, hold zamraża św
 test('wylot czeka na powrót fregaty / eskadr na pokład (charge po powrocie)', () => {
   const m = make('sol');
   m.setAboard(false);
-  assert.equal(m.zm.requestDepart(1, { x: -5.75e6, y: -5.75e6 }), null);
+  assert.equal(m.zm.requestDepart(NW, NW), null);
   assert.ok(m.log.includes('recall'));
   assert.equal(m.zm.transitions.active, false);
   frames(m.zm, 0.2);
@@ -69,38 +76,77 @@ test('wylot czeka na powrót fregaty / eskadr na pokład (charge po powrocie)', 
   assert.equal(m.zm.transitions.kind, 'depart');
 });
 
-test('powrót P2a do układu strony: bez przeładowania, Atlas w rogu wejścia, tryb system', () => {
+test('powrót P2a do układu strony BEZ KLAWISZA: wlot do okręgu Słońca → przylot, Atlas pod kątem wlotu, tryb system', () => {
   const m = make('sol');
-  m.zm.requestDepart(0, { x: 5.75e6, y: -5.75e6 });
+  m.zm.requestDepart(NE, NE);
   frames(m.zm, 1);
   const st = m.zm.state;
+  assert.equal(m.zm.mode, 'zone');
   setZoneAutopilotSystem(st, sector.indexOf.get('sol'));
-  // statek już tuż przy punkcie NE (wylot) — autopilot zawraca do najbliższego punktu skoku
-  for (let i = 0; i < 60 * 40 && !st.jumpActive; i++) m.zm.frame(1 / 60, 1 / 60, null);
-  assert.ok(st.jumpActive && sector.systems[st.jump.index].id === 'sol');
-  assert.equal(m.zm.requestArrive(), null);
-  frames(m.zm, 0.5);
+  // autopilot (T) zawraca do okręgu Słońca: punkt w środku okręgu — lot przecina granicę i przylot rusza sam
+  for (let i = 0; i < 60 * 60 && m.zm.mode !== 'system'; i++) m.zm.frame(1 / 60, 1 / 60, null);
   assert.equal(m.zm.mode, 'system');
-  assert.ok(m.log.some((l) => l.startsWith('unfreeze:')));
-  assert.equal(m.zm.state.player.active, false);
-  assert.equal(m.zm.saveLocation().kind, 'system');
-  assert.equal(m.zm.saveLocation().corner, st.jump.corner);
+  const u = m.log.find((l) => l.startsWith('unfreeze:'));
+  assert.ok(u, 'odmrożenie świata strony');
+  const th = Number(u.slice('unfreeze:'.length));
+  assert.ok(Math.abs(Math.atan2(Math.sin(th - NE), Math.cos(th - NE))) < 0.35, `wlot przy kącie wylotu (${th})`);
+  assert.equal(st.player.active, false);
+  const loc = m.zm.saveLocation();
+  assert.equal(loc.kind, 'system');
+  assert.equal(loc.angle, th);
+  assert.equal(m.zm.transition.params.angle, th);
+  assert.ok(Math.cos(m.zm.transition.params.heading - th) <= 1e-9, 'kurs Atlasa do środka');
+});
+
+test('granica w strefie: w okręgu w ruchu od niego — bez przylotu; wlot do środka — przylot bez klawisza pod kątem wlotu', async () => {
+  const { zoneBoundaryCrossing } = await import('../src/game/sector/sectorZone.js');
+  const m = make(null);
+  m.zm.startFreshVoid();
+  const st = m.zm.state;
+  const i = sector.systems.findIndex((s, k) => st.exploration.level[k] >= 1 && s.id !== 'sol');
+  const s = sector.systems[i];
+  const place = (inward) => {
+    const r = ZONE.jumpRadius - 0.01;
+    st.ship.x = s.x + r; st.ship.y = s.y; st.ship.heading = inward ? Math.PI : 0;
+    st.ship.vx = inward ? -0.05 : 0.05; st.ship.vy = 0; st.ship.speed = 0.05; st.ship.drive = 0; st.autopilot = null;
+  };
+  // wykrywanie wlotu: w okręgu i w ruchu do środka; poza okręgiem albo od środka — nic (nieznany układ wlotu nie
+  // daje — strefa sprawdza poziom eksploracji; w zasięgu okręgu czujniki i tak odsłaniają gwiazdę)
+  const near = { index: i, dist: ZONE.jumpRadius - 0.01 };
+  assert.ok(zoneBoundaryCrossing(sector, s.x + 0.59, s.y, -0.05, 0, Math.PI, near, {}));
+  assert.equal(zoneBoundaryCrossing(sector, s.x + 0.59, s.y, 0.05, 0, 0, near, {}), null);
+  assert.equal(zoneBoundaryCrossing(sector, s.x + 0.7, s.y, -0.05, 0, Math.PI, { index: i, dist: 0.7 }, {}), null);
+  place(false);
+  m.zm.frame(1 / 60, 1 / 60, null);
+  assert.equal(m.zm.transitions.active, false, 'ruch od okręgu — bez przylotu');
+  place(true);
+  m.zm.frame(1 / 60, 1 / 60, null);
+  assert.equal(m.zm.transitions.kind, 'arrive');
+  const p = m.zm.transition.params;
+  assert.equal(p.systemId, s.id);
+  assert.ok(Math.abs(p.angle) < 1e-6, 'kąt wlotu θ = 0');
+  assert.ok(Math.abs(Math.cos(p.heading) + 1) < 1e-9, 'kurs do środka');
+  assert.equal(p.reload, true, 'strona pustki — przeładowanie');
 });
 
 test('przylot P2b do innego układu: hold → zapis i przeładowanie (bez odmrożenia), pełny bak w rdzeniu', () => {
   const m = make('sol');
-  m.zm.requestDepart(0, { x: 5.75e6, y: -5.75e6 });
+  m.zm.requestDepart(NE, NE);
   frames(m.zm, 1);
   const st = m.zm.state;
   const ac = sector.byId.get('alfa-centauri');
-  const p = jumpPointPosition(ac, 1, { x: 0, y: 0 });
-  st.ship.x = p.x; st.ship.y = p.y; st.ship.vx = 0; st.ship.vy = 0;
+  // statek strefy tuż za okręgiem Alfa Centauri pod kątem rogu NW, w ruchu do środka — przylot bez klawisza
+  const r = ZONE.jumpRadius + 0.004;
+  st.ship.x = ac.x + Math.cos(NW) * r; st.ship.y = ac.y + Math.sin(NW) * r;
+  st.ship.heading = NW + Math.PI; st.ship.vx = Math.cos(NW + Math.PI) * 0.1; st.ship.vy = Math.sin(NW + Math.PI) * 0.1;
+  st.ship.speed = 0.1; st.autopilot = null;
   st.ship.fuel = 30;
   m.zm.frame(1 / 60, 1 / 60, null);
-  assert.ok(st.jumpActive);
-  m.zm.requestArrive();
-  frames(m.zm, 0.6);
-  assert.ok(m.log.includes('reload:alfa-centauri:1'));
+  assert.ok(st.jumpActive, 'przy granicy układu');
+  frames(m.zm, 0.8);
+  const rl = m.log.find((l) => l.startsWith('reload:alfa-centauri:'));
+  assert.ok(rl, 'przeładowanie w Alfa Centauri');
+  assert.ok(Math.abs(Number(rl.split(':')[2]) - NW) < 0.05, 'kąt wlotu ≈ NW');
   assert.ok(!m.log.some((l) => l.startsWith('unfreeze')));
   assert.equal(m.zm.transitions.phase, 'hold', 'hold trwa do przeładowania');
   assert.equal(st.ship.fuel, 100);
@@ -109,13 +155,14 @@ test('przylot P2b do innego układu: hold → zapis i przeładowanie (bez odmro�
 
 test('strona po przeładowaniu: przejście od hold, `in` po pierwszych klatkach, podpis przylotu', () => {
   const m = make('alfa-centauri');
-  m.zm.resumeTransition({ kind: 'arrive', seed: 3, params: { systemId: 'alfa-centauri', corner: 1, reload: true, targetName: 'Alfa Centauri' } });
+  m.zm.resumeTransition({ kind: 'arrive', seed: 3, params: { systemId: 'alfa-centauri', angle: 2.3, heading: -0.8, reload: true, targetName: 'Alfa Centauri' } });
   assert.equal(m.zm.transitions.phase, 'hold');
   assert.equal(m.zm.transitions.cover, 1);
   frames(m.zm, 1);
   assert.equal(m.zm.transitions.active, false);
   assert.ok(m.log.includes('arrived:alfa-centauri'));
-  assert.equal(m.zm.entryCorner, 1);
+  assert.equal(m.zm.entryAngle, 2.3);
+  assert.equal(m.zm.saveLocation().angle, 2.3);
   assert.equal(m.zm.mode, 'system');
 });
 
@@ -167,7 +214,7 @@ test('zaczep bitwy: atak gracza na bandę → przejście intercept (P4), na stro
 test('przechwycenie na stronie UKŁADU: hold zapisuje spotkanie i przeładowuje (świat strony stoi)', () => {
   const reloads = [];
   const m = make('sol', { hooks: { reloadIntoBattle: (b, tr) => reloads.push({ b, kind: tr.kind }) } });
-  m.zm.requestDepart(0, { x: 5.75e6, y: -5.75e6 });
+  m.zm.requestDepart(NE, NE);
   frames(m.zm, 1);
   assert.equal(m.zm.mode, 'zone');
   const f = m.zm.state.fleets.fleets.find((x) => x.kind === 'pirate');
@@ -320,7 +367,7 @@ test('styk 1B: view.fleetFaction = fleetFactionIndex (indeks w CORE_FACTIONS, �
 
 test('rekord przejścia: pola płaskie dla obrazu (kierunek, barwa, przeładowanie)', () => {
   const m = make('sol');
-  m.zm.requestDepart(0, { x: 5.75e6, y: -5.75e6 });
+  m.zm.requestDepart(NE, NE);
   const tr = m.zm.transition;
   assert.ok(Math.abs(tr.dirX - Math.SQRT1_2) < 1e-9 && Math.abs(tr.dirY + Math.SQRT1_2) < 1e-9);
   assert.deepEqual([tr.tintR, tr.tintG, tr.tintB, tr.reload], [1, 1, 1, 0]);
@@ -335,7 +382,7 @@ test('przegląd 1A (1): warunki wylotu sprawdzane od nowa — w czekaniu na pok�
   const msgs = [];
   let aboard = false;
   zm.setState(createZoneState(sector));
-  assert.equal(zm.requestDepart(0, { x: 5.75e6, y: -5.75e6 }), null);
+  assert.equal(zm.requestDepart(NE, NE), null);
   assert.ok(zm.pendingDepart, 'czeka na pokład');
   blockers = { ...OK, massLocked: true };
   zm.frame(1 / 60, 1 / 60, null);
@@ -344,9 +391,9 @@ test('przegląd 1A (1): warunki wylotu sprawdzane od nowa — w czekaniu na pok�
   // w fazie out: start, potem zmiana warunków → abort, tryb układu
   blockers = { ...OK };
   aboard = true;
-  zm.requestDepart(0, { x: 5.75e6, y: -5.75e6 });
+  zm.requestDepart(NE, NE);
   assert.equal(zm.transitions.phase, 'out');
-  blockers = { ...OK, stableFlight: false };
+  blockers = { ...OK, campaign: true };
   zm.frame(1 / 60, 1 / 60, null);
   assert.equal(zm.transitions.active, false);
   assert.equal(zm.mode, 'system');
@@ -367,7 +414,7 @@ test('przegląd 1A (2): wyjątek haka w hold — przejście przerwane, tryb sprz
   const err = console.error;
   console.error = () => {};
   try {
-    zm.requestDepart(0, { x: 5.75e6, y: -5.75e6 });
+    zm.requestDepart(NE, NE);
     frames(zm, 0.5);
   } finally { console.error = err; }
   assert.equal(zm.transitions.active, false);
@@ -418,7 +465,7 @@ test('przegląd 1A (9): nakładka strefy w ustalonej klatce nie formatuje liczb 
 test('obraz strefy niegotowy (ZoneView.ready === false): hold wylotu i otwarcia mapy trzyma zakrycie, limit awaryjny', () => {
   let ready = false;
   const m = make('sol', { hooks: { viewReady: () => ready } });
-  assert.equal(m.zm.requestDepart(0, { x: 5.75e6, y: -5.75e6 }), null);
+  assert.equal(m.zm.requestDepart(NE, NE), null);
   frames(m.zm, 1.5);
   // praca hold zrobiona (tryb strefy, scena włączona), zakrycie trzyma do gotowości obrazu
   assert.equal(m.zm.mode, 'zone');
@@ -450,7 +497,7 @@ test('obraz strefy niegotowy (ZoneView.ready === false): hold wylotu i otwarcia 
 
   // obraz nie wstaje wcale: po limicie zwolnienie (gra nie zostaje pod zakryciem)
   const q = make('sol', { hooks: { viewReady: () => false } });
-  q.zm.requestDepart(0, { x: 5.75e6, y: -5.75e6 });
+  q.zm.requestDepart(NE, NE);
   const warn = console.warn;
   let warned = 0;
   console.warn = () => { warned++; };
@@ -461,7 +508,7 @@ test('obraz strefy niegotowy (ZoneView.ready === false): hold wylotu i otwarcia 
 
   // bez haka (albo bez pola `ready`) — gotowy od razu, jak dotąd
   const r = make('sol', { hooks: { viewReady: undefined } });
-  r.zm.requestDepart(0, { x: 5.75e6, y: -5.75e6 });
+  r.zm.requestDepart(NE, NE);
   frames(r.zm, 1);
   assert.equal(r.zm.transitions.active, false);
 });
@@ -550,7 +597,7 @@ test('przegląd etapu 2 (3): F5 w charge / out przechwycenia (długie fazy) — 
 test('przegląd etapu 2 (6): POWRÓT skrzydła dopiero w hold (freezeWorld) — przerwany wylot / skok z pola w długim charge go nie wysyła', () => {
   let blocked = false;
   const a = makeLong('sol', { departBlockers: () => ({ ...OK, massLocked: blocked }) });
-  assert.equal(a.zm.requestDepart(0, { x: 5.75e6, y: -5.75e6 }), null);
+  assert.equal(a.zm.requestDepart(NE, NE), null);
   frames(a.zm, 1);
   assert.equal(a.zm.transitions.phase, 'charge');
   blocked = true;
@@ -641,25 +688,25 @@ test('nakładka strefy gaśnie z 1 − cover przejścia: w hold bez podpisów i 
   assert.equal(ctx.globalAlpha, 1);
 });
 
-test('wylot (długie fazy 2,5 / 2,0 s): okrąg punktu skoku tylko przy starcie — Atlas tuż przy brzegu, rozbieg choreografii wyprowadza go poza okrąg, skok przechodzi; inne warunki dalej przerywają', () => {
-  let inCircle = true;
+test('wylot (długie fazy 2,5 / 2,0 s): przekroczenie granicy rusza wylot, po starcie okręgu się nie sprawdza (Atlas leci dalej); warunki twarde dalej przerywają', () => {
   let massLocked = false;
-  const m = makeLong('sol', { departBlockers: () => ({ ...OK, atJumpPoint: inCircle, massLocked }) });
-  assert.equal(m.zm.requestDepart(0, { x: 5.75e6, y: -5.75e6 }), null);
+  const probe = (dist, vr) => ({ dist, vr, theta: NE, R: 5.9e6, belt: 120000, heading: NE });
+  const m = makeLong('sol', { departBlockers: () => ({ ...OK, massLocked }) });
+  assert.equal(m.zm.boundaryStep(probe(5.9e6 + 300, 500)), 'depart');
   frames(m.zm, 1);
   assert.equal(m.zm.transitions.phase, 'charge');
-  inCircle = false;   // rozbieg ku rogowi wyprowadził Atlasa poza okrąg 60 tys. j.
+  assert.equal(m.zm.boundaryStep(probe(5.95e6, 500)), null, 'w trakcie wylotu — bez ściany');
   frames(m.zm, 2);
-  assert.equal(m.zm.transitions.phase, 'out', 'charge bez przerwania mimo wyjścia z okręgu');
+  assert.equal(m.zm.transitions.phase, 'out');
   frames(m.zm, 2.5);
   assert.equal(m.zm.mode, 'zone', 'wylot doszedł do strefy');
-  // start poza okręgiem — odmowa jak dotąd
-  const n = makeLong('sol', { departBlockers: () => ({ ...OK, atJumpPoint: false }) });
-  assert.ok(n.zm.requestDepart(0, { x: 5.75e6, y: -5.75e6 }));
+  // start z wnętrza okręgu — nic
+  const n = makeLong('sol', { departBlockers: () => ({ ...OK }) });
+  assert.equal(n.zm.boundaryStep(probe(5.8e6, 500)), null);
   assert.equal(n.zm.transitions.active, false);
   // blokada masy w `out` — przerywa
   const b = makeLong('sol', { departBlockers: () => ({ ...OK, massLocked }) });
-  b.zm.requestDepart(0, { x: 5.75e6, y: -5.75e6 });
+  b.zm.requestDepart(NE, NE);
   frames(b.zm, 3);
   assert.equal(b.zm.transitions.phase, 'out');
   massLocked = true;
@@ -753,4 +800,105 @@ test('nakładka: w `in` / `settle` przejścia z wpisem efektu krycie podpisów =
   assert.equal(tf.fxCurve, 0);
   assert.equal(zoneHudAlpha(tf), Math.max(0, Math.min(1, 1 - tf.cover)));
   assert.equal(zoneHudAlpha(null), 1);
+});
+
+test('granica układu: ściana przy warunku twardym (komunikat najwyżej co 2,5 s), odwołanie jednostek w pasie ostrzegawczym, otwarcie po powrocie', () => {
+  let blockers = { ...OK, massLocked: true };
+  let aboard = true;
+  const msgs = [];
+  let recalls = 0;
+  const zm = createZoneMode({
+    sector, pageSystemId: 'sol', fx: createTransitionFx(),
+    hooks: { departBlockers: () => blockers, craftAboard: () => aboard, recallCraft: () => { recalls++; }, message: (t) => msgs.push(t) }
+  });
+  zm.setState(createZoneState(sector, { runUp: 0 }));
+  const R = 5.9e6;
+  const probe = (dist, vr) => ({ dist, vr, theta: NW, R, belt: 120000, heading: NW });
+  // w środku — nic
+  assert.equal(zm.boundaryStep(probe(5.0e6, 500)), null);
+  // za okręgiem w ruchu na zewnątrz, blokada masy — ściana z komunikatem
+  assert.equal(zm.boundaryStep(probe(R + 200, 500)), 'wall');
+  assert.equal(zm.boundaryStep(probe(R + 200, 500)), 'wall');
+  assert.equal(msgs.filter((t) => /BLOKADA MASY/.test(t)).length, 1, 'komunikat nie co krok');
+  for (let i = 0; i < 160; i++) zm.frame(1 / 60, 1 / 60, null);
+  zm.boundaryStep(probe(R + 200, 500));
+  assert.equal(msgs.filter((t) => /BLOKADA MASY/.test(t)).length, 2, 'po 2,5 s znów');
+  assert.equal(zm.transitions.active, false);
+  // za okręgiem w ruchu do środka (przerwany wylot) — ściana bez komunikatu
+  const n0 = msgs.length;
+  assert.equal(zm.boundaryStep(probe(R + 200, -50)), 'wall');
+  assert.equal(msgs.length, n0);
+  // jednostki poza okrętem: pas ostrzegawczy — odwołanie raz, granica zamknięta do powrotu
+  blockers = { ...OK };
+  aboard = false;
+  assert.equal(zm.boundaryStep(probe(R - 100000, 500)), null);
+  assert.equal(recalls, 1);
+  assert.ok(msgs.some((t) => /GRANICA UKŁADU BLISKO — JEDNOSTKI WRACAJĄ/.test(t)));
+  assert.equal(zm.boundaryStep(probe(R - 90000, 500)), null);
+  assert.equal(recalls, 1, 'odwołanie raz na wejście w pas');
+  assert.equal(zm.boundaryStep(probe(R + 100, 500)), 'wall');
+  assert.ok(msgs.some((t) => /GRANICA UKŁADU ZAMKNIĘTA — JEDNOSTKI WRACAJĄ/.test(t)));
+  // powrót na pokład — przekroczenie rusza wylot pod kątem położenia, kurs Atlasa w parametrach
+  aboard = true;
+  assert.equal(zm.boundaryStep(probe(R + 100, 500)), 'depart');
+  assert.equal(zm.transitions.kind, 'depart');
+  const p = zm.transition.params;
+  assert.equal(p.angle, NW);
+  assert.ok(Math.abs(zm.transition.dirX - Math.cos(NW)) < 1e-9 && Math.abs(zm.transition.dirY - Math.sin(NW)) < 1e-9);
+  // podgląd mapy otwarty / inne przejście — ściana bez komunikatu (wylot nie rusza z mapy)
+  const z2 = createZoneMode({ sector, pageSystemId: 'sol', fx: createTransitionFx(), hooks: { departBlockers: () => ({ ...OK }), craftAboard: () => true, message: (t) => msgs.push(t) } });
+  z2.setState(createZoneState(sector, { runUp: 0 }));
+  z2.map.open = true;
+  const n1 = msgs.length;
+  assert.equal(z2.boundaryStep(probe(R + 100, 500)), 'wall');
+  assert.equal(msgs.length, n1);
+  // strona pustki i tryb strefy — granica świata strony nie działa
+  const z3 = createZoneMode({ sector, pageSystemId: null, voidPage: true, fx: createTransitionFx(), hooks: {} });
+  z3.setState(createZoneState(sector, { runUp: 0 }));
+  assert.equal(z3.boundaryStep(probe(R + 100, 500)), null);
+});
+
+test('wylot przez granicę: kurs do środka przy przekroczeniu (dryf tyłem) — statek strefy odbity na zewnątrz, bez ponownego wlotu', () => {
+  const m = make('sol');
+  // Atlas przekracza granicę dryfem, dziobem do gwiazdy (kurs NW + π)
+  assert.equal(m.zm.boundaryStep({ dist: 5.9e6 + 50, vr: 30, theta: NW, R: 5.9e6, belt: 120000, heading: NW + Math.PI }), 'depart');
+  frames(m.zm, 0.5);
+  assert.equal(m.zm.mode, 'zone');
+  const st = m.zm.state;
+  const sol = sector.byId.get('sol');
+  const ux = Math.cos(NW), uy = Math.sin(NW);
+  assert.ok(st.ship.vx * ux + st.ship.vy * uy > 0, 'statek strefy oddala się od okręgu');
+  frames(m.zm, 2);
+  assert.equal(m.zm.mode, 'zone', 'bez ponownego wlotu');
+  assert.ok(Math.hypot(st.ship.x - sol.x, st.ship.y - sol.y) > ZONE.jumpRadius);
+});
+
+test('zoomFxLog: zoom kamery strefy (i view.zoom) × exp(zoomFxLog); zero na końcu i przy przerwaniu przejścia', async () => {
+  const { fillZoneViewState } = await import('../src/game/zone/zoneViewFill.js');
+  const { createZoneViewState } = await import('../src/render/zoneFrame.js');
+  const m = make(null);
+  m.zm.startFreshVoid();
+  frames(m.zm, 1);
+  const z0 = m.zm.cam.view;
+  const view = createZoneViewState();
+  // przejście z wpisem efektu nie jest potrzebne — człon działa zawsze, gdy niezerowy w trakcie przejścia
+  m.zm.toggleMap();
+  m.zm.toggleMap();
+  const f = m.zm.state.fleets.fleets.find((x) => x.kind === 'pirate');
+  f.mode = 2; f.x = m.zm.state.ship.x + 0.1; f.y = m.zm.state.ship.y;
+  m.zm.attack();
+  assert.ok(m.zm.transitions.active);
+  m.zm.zoomFxLog = Math.log(0.5);
+  m.zm.frame(1 / 60, 1 / 60, null);
+  fillZoneViewState(view, m.zm, 1600, 900);
+  assert.ok(Math.abs(view.zoom / m.zm.cam.view - 1) < 1e-12);
+  assert.ok(m.zm.cam.view < z0 * 0.6, `człon zmniejsza zoom (${m.zm.cam.view} vs ${z0})`);
+  m.zm.transitions.abort();
+  assert.equal(m.zm.zoomFxLog, 0, 'przerwanie zeruje człon');
+  // banda daleko, kolejka przechwyceń pusta — bez nowego przejścia
+  f.x += 50; f.mode = 0;
+  m.zm.state.encounters.length = 0;
+  m.zm.zoomFxLog = 1;
+  m.zm.frame(1 / 60, 1 / 60, null);
+  assert.equal(m.zm.zoomFxLog, 0, 'bez przejścia — zero');
 });
