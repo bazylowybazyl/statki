@@ -284,6 +284,8 @@ export function createRenderWorkerHost({ packer, slots, commands = null, gameCan
   // obraz strefy w workerze gotowy (wypieki i rozgrzewka) — ZoneView.ready / whenReady strony
   host.zoneReady = () => retHasFlag(ret, RET_FLAG.ZONE_READY);
   ZONE_PAGE.readyProbe = host.zoneReady;
+  host.zoneError = () => retHasFlag(ret, RET_FLAG.ZONE_ERROR);
+  ZONE_PAGE.errorProbe = host.zoneError;
   host.gpuReady = () => retHasFlag(ret, RET_FLAG.GPU_READY);
   // znaczniki czasu GPU w workerze (Core3D strony nie ma urządzenia) — notka rozdzielczości dynamicznej, PerfHUD
   host.gpuTimerSupported = () => retHasFlag(ret, RET_FLAG.GPU_TIMER);

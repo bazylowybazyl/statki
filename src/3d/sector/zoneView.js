@@ -66,6 +66,14 @@ export function createZoneRenderer(core) {
         Promise.resolve(R.warmEntry && R.warmEntry.promise).then(() => { R.warmDone = true; }, () => { R.warmDone = true; });
       } else R.warmDone = true;
       core.addFxStep({ name: 'strefa: wypieki', update: () => { if (R._bakeReady()) R.bakes.step(); } });
+      // atlas sylwetek: po złożeniu (w tle) wgranie w wolnej chwili, potem kanwa źródłowa zwolniona
+      img.fleets.loading.then(async () => {
+        if (!img.fleets.loaded || typeof core.queueTextureUpload !== 'function') return;
+        const tex = img.fleets.atlasTex;
+        core.queueTextureUpload(tex);
+        for (let k = 0; k < 2000 && core._textureUploadQueue && core._textureUploadQueue.includes(tex); k++) await new Promise((r) => setTimeout(r, 10));
+        img.fleets.releaseAtlasSource();
+      });
       const mode = opts.bake || 'files';
       if (mode === 'files') {
         const job = R._loadFiles(sector).catch((e) => {
@@ -107,6 +115,11 @@ export function createZoneRenderer(core) {
       // gotowe, gdy kolejka wgrań je zdjęła (wgranie w wolnej chwili — ekran ładowania czeka na to przez track)
       for (let k = 0; k < 2000 && core._textureUploadQueue && texs.some((t) => core._textureUploadQueue.includes(t)); k++) {
         await new Promise((r) => setTimeout(r, 10));
+      }
+      // źródła po wgraniu: bitmapy zamknięte, w teksturze sam rozmiar (obraz się nie zmienia — three go nie czyta)
+      for (const t of texs) {
+        const b = t.image;
+        if (b && typeof b.close === 'function') { t.image = { width: b.width, height: b.height }; b.close(); }
       }
       R.texturesReady = true;
     },
@@ -263,6 +276,17 @@ export const ZoneView = {
     ctx.clearRect(0, 0, w, h);
     ctx.drawImage(src, 0, 0, w, h);
     return true;
+  },
+
+  /**
+   * Obraz strefy RYSUJE (klej liczy z tego `gpu`; false → obraz zastępczy nakładką 2D, jak bez modułu): false przy
+   * `?strefaObraz=0`, przed `init`, bez obrazu na stronie w trybie off (urządzenie GPU niegotowe) i przy błędzie obrazu w
+   * workerze (moduł się nie wczytał, sektor workera inny niż strony — RET_FLAG.ZONE_ERROR).
+   */
+  get usable() {
+    if (this.disabled || !this.sector) return false;
+    if (this.proxy) return !(typeof ZONE_PAGE.errorProbe === 'function' && ZONE_PAGE.errorProbe());
+    return !!(this.zr && this.zr.image);
   },
 
   /** Obraz strefy gotowy (wypieki i rozgrzewka) — faza `hold` przejścia czeka na to, gdy strefa włącza się wcześnie. */
