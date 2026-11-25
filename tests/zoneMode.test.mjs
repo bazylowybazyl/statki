@@ -701,3 +701,56 @@ test('skok z pola (długie fazy 2,5 / 1,5 s): histereza — start ≥ 30 km, w c
   frames(m.zm, 3);
   assert.equal(m.zm.mode, 'zone');
 });
+
+test('nakładka: w `in` / `settle` przejścia z wpisem efektu krycie podpisów = zoneFxLook.hudTo (nie 1 − cover); bez wpisu (fade) — 1 − cover', async () => {
+  const { createZoneOverlay, zoneHudAlpha } = await import('../src/ui/zone/zoneOverlay.js');
+  const { registerZoneFx, zoneFxLook, newZoneFxLook } = await import('../src/render/zoneFxLook.js');
+  const run = (fx) => {
+    const zm = createZoneMode({ sector, pageSystemId: null, voidPage: true, hooks: {}, fx });
+    zm.setState(createZoneState(sector, { lastSystemId: 'sol' }));
+    zm.startFreshVoid();
+    zm.transitions.start('depart', { params: { corner: 0, dirX: 1, dirY: 0 }, from: 'hold' });
+    zm.transitions.release();
+    for (let i = 0; i < 600 && !(zm.transition?.phase === 'in' && zm.transition.u >= 0.3); i++) zm.transitions.step(1 / 60);
+    return zm;
+  };
+  const fxReg = createTransitionFx();
+  registerZoneFx(fxReg);
+  const zm = run(fxReg);
+  const tr = zm.transition;
+  assert.equal(tr.phase, 'in');
+  assert.equal(tr.fxCurve, 1, 'wpis efektu z własną krzywą');
+  const look = zoneFxLook(tr, newZoneFxLook());
+  const want = Math.max(0, Math.min(1, look.hudTo));
+  assert.equal(zoneHudAlpha(tr), want);
+  assert.ok(want < 1 - tr.cover - 0.05, `podpisy nie wyskakują nad błyskiem: hudTo ${want} < 1 − cover ${1 - tr.cover}`);
+  const ov = createZoneOverlay(sector);
+  ov.nebulaCanvas = {}; ov._nebulaReady = true;
+  const noop = () => {};
+  let maxTextAlpha = 0;
+  const ctx = {
+    globalAlpha: 1, save: noop, restore: noop, setTransform: noop, fillRect: noop, strokeRect: noop, drawImage: noop,
+    beginPath: noop, moveTo: noop, lineTo: noop, closePath: noop, arc: noop, fill: noop, stroke: noop, setLineDash: noop,
+    clearRect: noop, fillText() { if (this.globalAlpha > maxTextAlpha) maxTextAlpha = this.globalAlpha; }, measureText: () => ({ width: 80 })
+  };
+  zm.state.log.push({ t: 1, text: 'wpis', cls: '' });
+  const o = { W: 1600, H: 900, dpr: 1, gpuImage: false, mouseX: 700, mouseY: 400, keys: { jump: 'Enter', map: 'M', scan: 'X', attack: 'F', route: 'R', autopilot: 'T' } };
+  ov.draw(ctx, zm, o);
+  assert.ok(maxTextAlpha <= want + 1e-6, `in: krycie podpisów ${maxTextAlpha} ≤ hudTo ${want}`);
+  // `settle`: podpisy narastają z krzywą hudTo (bez skoku do pełnego krycia na starcie fazy)
+  for (let i = 0; i < 600 && !(zm.transition?.phase === 'settle' && zm.transition.u >= 0.4); i++) zm.transitions.step(1 / 60);
+  const ts = zm.transition;
+  assert.equal(ts.phase, 'settle');
+  const ws = Math.max(0, Math.min(1, zoneFxLook(ts, newZoneFxLook()).hudTo));
+  assert.ok(ws > 0.05 && ws < 0.95, `settle w połowie — hudTo ${ws}`);
+  assert.equal(zoneHudAlpha(ts), ws);
+  maxTextAlpha = 0;
+  ov.draw(ctx, zm, o);
+  assert.ok(maxTextAlpha > 0 && maxTextAlpha <= ws + 1e-6, `settle: krycie podpisów ${maxTextAlpha} ≤ hudTo ${ws}`);
+  // bez wpisu efektu (?przejscia=fade): 1 − cover
+  const zf = run(createTransitionFx());
+  const tf = zf.transition;
+  assert.equal(tf.fxCurve, 0);
+  assert.equal(zoneHudAlpha(tf), Math.max(0, Math.min(1, 1 - tf.cover)));
+  assert.equal(zoneHudAlpha(null), 1);
+});

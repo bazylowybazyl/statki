@@ -20,6 +20,24 @@ import { SECTOR_FLIGHT } from '../../game/sector/sectorFlight.js';
 import { PLANET_TYPE_LABELS } from '../../game/sector/sectorBodies.js';
 import { FACTIONS } from '../../data/factions.js';
 import { zoneSystemName, zoneRouteInfo, zoneRouteIndex, zoneFleetVisible, ZONE_STATE } from '../../game/zone/zoneState.js';
+import { zoneFxLook, newZoneFxLook } from '../../render/zoneFxLook.js';
+
+const _hudLook = newZoneFxLook();
+/**
+ * Krycie podpisów i HUD-u strefy (nakładka, baner strony) w bieżącym przejściu: `1 − cover`, a w fazach `in` i `settle`
+ * przejścia z wpisem efektu (`fxCurve`) — `hudTo` z osi czasu efektu (`cover` to NAJSŁABIEJ zakryty piksel: spada do 0,
+ * gdy biel błysku zakrywa jeszcze większość kadru — podpisy wyskakiwały nad błyskiem). `settle` też: krzywe skoków mają
+ * `hudTo` = 0 w `in` i narastanie dopiero w `settle` — bez tego podpisy wskakiwałyby na pełne krycie na jego starcie.
+ * Jeden rekord, bez alokacji.
+ */
+export function zoneHudAlpha(tr) {
+  if (!tr) return 1;
+  if ((tr.phase === 'in' || tr.phase === 'settle') && tr.fxCurve) {
+    zoneFxLook(tr, _hudLook);
+    return clamp(_hudLook.hudTo, 0, 1);
+  }
+  return clamp(1 - (Number(tr.cover) || 0), 0, 1);
+}
 
 /** Rozmiar gwiazdy [px CSS] — jak shader dema (`STAR_SIZE`, dema/mapa-gwiezdna-obraz.js). */
 export const ZONE_STAR_SIZE = Object.freeze({ k: 0.075, min: 2.6, max: 20 });
@@ -224,10 +242,9 @@ export function createZoneOverlay(sector) {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       if (!o.gpuImage) drawBackdrop(ctx, zm, W, H);
       // podpisy gwiazd, flot i punktów skoku, HUD strefy, karta mapy i dziennik gasną z zakryciem bieżącego przejścia
-      // (w `hold` niewidoczne, w `in` wchodzą razem z odsłanianym obrazem — nie leżą nad błyskiem efektu przejścia);
+      // (w `hold` niewidoczne, w `in` wchodzą razem z odsłanianym obrazem — `zoneHudAlpha`, nie nad błyskiem efektu);
       // obraz zastępczy wyżej to obraz, nie podpis — zostaje
-      const tr = zm.transition;
-      const la = tr ? clamp(1 - (Number(tr.cover) || 0), 0, 1) : 1;
+      const la = zoneHudAlpha(zm.transition);
       ov._la = la;
       if (la > 0.002) {
         ctx.globalAlpha = la;
