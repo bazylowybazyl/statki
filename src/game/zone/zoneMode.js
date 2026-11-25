@@ -12,6 +12,8 @@
 //   `zoomFxLog` — człon przejściowy zoomu kamery strefy (log; pisze słuchacz faz efektów, zeruje koniec / przerwanie).
 //
 //   hooks.departBlockers()      → { … } pola `departBlockReason` (warunki twarde: blokada masy, kampania, ekran…)
+//   hooks.borderGuard()         → true, gdy granicy pilnuje STRAŻ GRANICZNA (blokada): `boundaryStep` → 'guard' — bez
+//                                 ściany i bez wylotu (warunki techniczne: ekran, RTS, scena — klej zwraca false)
 //   hooks.craftAboard()         → true, gdy fregata zwiadu i eskadry są na pokładzie (granica zamknięta do powrotu)
 //   hooks.recallCraft()         — rozkaz powrotu na pokład (fregata, eskadry)
 //   hooks.atlasAngle()          → kąt Atlasa wokół gwiazdy strony (podgląd mapy: statek strefy pod tym kątem)
@@ -213,7 +215,7 @@ export function createZoneMode(opts) {
     /**
      * GRANICA UKŁADU w świecie strony — klej co krok fizyki w trybie układu. `b` — sonda Atlasa (`boundaryProbe`:
      * dist, vr, theta) + { R (promień granicy), belt (pas ostrzegawczy), heading (kurs Atlasa) }. Zwraca 'depart'
-     * (przekroczenie na zewnątrz — wylot ruszył), 'wall' (granica zamknięta albo Atlas za okręgiem bez wylotu — klej
+     * (przekroczenie na zewnątrz — wylot ruszył), 'guard' (blokada — pilnuje straż, bez ściany), 'wall' (granica zamknięta albo Atlas za okręgiem bez wylotu — klej
      * przycina położenie i ruch na zewnątrz, `clampToBoundary`) albo null. W trakcie wylotu (`charge` / `out`) — null:
      * Atlas leci dalej, okręgu po starcie się nie sprawdza (warunki twarde — `frame`).
      */
@@ -226,6 +228,9 @@ export function createZoneMode(opts) {
       const outward = b.vr > 0;
       // daleko od granicy — nic (hak jednostek dopiero w pasie ostrzegawczym: krok fizyki bez przeglądu list)
       if (b.dist <= R - belt) { zm._beltRecall = false; return null; }
+      // STRAŻ GRANICZNA (blokada — docs/PLAN-mapa-gwiezdna.md § „Straż graniczna”): bez ściany i bez wylotu, granicy
+      // pilnuje straż (src/game/zone/borderGuard.js, blok „STRAŻ GRANICZNA” w index.html); klej nie przycina Atlasa
+      if (call('borderGuard') === true) { zm._beltRecall = false; return 'guard'; }
       if (b.dist <= R && !outward) return null;
       // za okręgiem w ruchu do środka (przerwany wylot) — z powrotem na okrąg
       if (b.dist > R && !outward) return 'wall';
