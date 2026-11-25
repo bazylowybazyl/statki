@@ -914,6 +914,9 @@
     import { installZoneFxSpecs } from './src/game/zone/zoneFxSpecs.js';
     import { zoneFxLook, newZoneFxLook } from './src/render/zoneFxLook.js';
     import { installZoneJumpChoreo } from './src/game/zone/zoneJumpChoreo.js';
+    // Straż graniczna (blokada granicy układu zamiast ściany — blok „STRAŻ GRANICZNA”, reguła `straz-graniczna`).
+    import { createBorderGuard, setBlockade, stepBorderGuard, drainGuardEvents, resetBorderGuard, guardMessage, guardMessageTone, guardSnapshot, guardWaveSize, guardFine, nearestBuoyIndex, buoyAt, patrolAt, GUARD_STATE, GUARD_EVT, BORDER_GUARD_TUNE } from './src/game/zone/borderGuard.js';
+    import { createSensorState, entitySignature } from './src/game/sensorDetection.js';
     import { startZoneLoadingScreen, zoneFxHoldCss } from './src/ui/zone/zoneLoadingScreen.js';
     import { WORLD, setWorldSize } from './src/world/world.js';
     import { initShieldSystem, updateShieldFx, registerShieldImpact, resizeShieldSystem, triggerEnergyShot as applyEnergyShot, isEntityShieldBlocking, isShieldChargedEnoughToActivate, setEntityShieldForcedOff, getEntityShieldBaseRadius, getEntityShieldBlockingProgress, getEntityShieldRadiusTowards, getEntityShieldBlockingRadius, getEntityShieldRayEnter } from './shieldSystem.js';
@@ -5733,6 +5736,8 @@
       env.features = radarFeaturesWithPirateRock(hudRadarWorldFeatures);   // + planetoida pod bazą piratów (misja 1)
       // granica układu (strefa międzygwiezdna, blok „STREFA MIĘDZYGWIEZDNA”): punkt na kursie trasy i punkt najbliższy Atlasowi
       env.jumpPoints = ZoneMode && !ZoneMode.voidPage && ZoneMode.mode === 'system' ? zoneBoundaryRadarMarks() : null;
+      // straż graniczna (blok „STRAŻ GRANICZNA”): boje najbliższe Atlasowi i patrole w zasięgu
+      env.guardMarks = borderGuardMarks(range);
       env.rings = haloWorld ? haloWorld.entries : null;
       env.belt = beltWorld || null;
       _neaRadarBodies.length = 0;
@@ -18313,6 +18318,7 @@
         voidPage: VOID_PAGE,
         hooks: {
           departBlockers: zoneDepartBlockers,
+          borderGuard: borderGuardHoldsBoundary,
           craftAboard: zoneCraftAboard,
           recallCraft: zoneRecallCraft,
           onDepartCharge: zoneDepartCharge,
@@ -19723,6 +19729,587 @@
         };
       }
     };
+
+    // ============================================================
+    // STRAŻ GRANICZNA (2026-11-25; docs/PLAN-mapa-gwiezdna.md § „Straż graniczna — blokada granicy zamiast ściany”,
+    // reguła `straz-graniczna`). Blokada granicy układu (dziś: kampania w toku; `?blokada=1` i `ZoneDev.blockade(true)` —
+    // próby poza kampanią) nie jest ścianą: kontroler strefy dostaje hak `borderGuard` → 'guard' (bez przycięcia i bez
+    // wylotu), a granicy pilnuje straż — czysty automat `src/game/zone/borderGuard.js` (boje i patrole z kąta, wykrycie
+    // z sygnatury Atlasa, eskalacja: ostrzeżenie 1 → 2 → przechwycenie → odwołanie / przejęcie / kolejna fala).
+    // Tu: wejścia automatu (położenie względem gwiazdy, sygnatura ze stanem — zasilanie, maskowanie, ciąg, napęd,
+    // osłona), komunikaty łączności, wiersz alarmu w HUD-zie. Stan NIE idzie do zapisu (po wczytaniu spokój).
+    // ============================================================
+    const BORDER_GUARD_QUERY = new URLSearchParams(location.search).get('blokada');
+    /** Blokada z narzędzi: true / false — wymuszona, null — z gry (kampania, `?blokada=1`). */
+    let borderGuardDevBlockade = BORDER_GUARD_QUERY === '1' ? true : (BORDER_GUARD_QUERY === '0' ? false : null);
+    /** Mnożnik sygnatury zamaskowanego Atlasa wobec straży (boje widzą tylko z bliska; linia — zawsze). */
+    const BORDER_GUARD_CLOAK_MUL = 0.15;
+    let BorderGuard = null;
+    const _guardInp = { R: 0, x: 0, y: 0, vx: 0, vy: 0, sig: 0, alive: true, immobilized: false, fleetAlive: 0, fleetNear: Infinity };
+    const _guardSensor = createSensorState();
+    const _guardHud = { key: '', text: '', sub: '' };
+    function ensureBorderGuard() {
+      if (BorderGuard) return BorderGuard;
+      BorderGuard = createBorderGuard({
+        systemId: CURRENT_SYSTEM?.id || '',
+        faction: SYSTEM_HANDMADE ? 'terran' : '',
+        factionName: SYSTEM_HANDMADE ? 'TERRA NOVA' : `STRAŻ ${String(CURRENT_SYSTEM?.name || 'UKŁADU').toUpperCase()}`,
+        strength: 1
+      });
+      window.BorderGuard = BorderGuard;
+      return BorderGuard;
+    }
+    /** Powód blokady granicy teraz (napis łączności) albo '' — granica otwarta. */
+    function borderGuardReason() {
+      if (VOID_PAGE) return '';
+      if (borderGuardDevBlockade === false) return '';
+      if (StoryGame.active && !StoryGame.completed) return 'KAMPANIA W TOKU';
+      if (borderGuardDevBlockade === true) return 'ROZKAZ DOWÓDZTWA';
+      return '';
+    }
+    /**
+     * Hak kontrolera strefy (`ZoneMode.boundaryStep`): true — granicy pilnuje straż (bez ściany, bez wylotu).
+     * Zamknięcia techniczne (podzielony ekran, widok RTS, scena fabuły) zostają ścianą — wtedy false.
+     */
+    function borderGuardHoldsBoundary() {
+      const G = BorderGuard;
+      if (!G || !G.blockade) return false;
+      if (splitScreenMode || camera.mode === 'rts' || StoryGame.cinematic) return false;
+      return !!ship && !ship.destroyed;
+    }
+    /** Sygnatura Atlasa wobec straży: klasa × zasilanie × reflektor × stan (ciąg, napęd, ostrzał) × osłona × maskowanie. */
+    function borderGuardPlayerSignature() {
+      const A = radarRangeAdapters;
+      const s = _guardSensor;
+      A.writeState(ship, s, true);
+      const ps = sensorPicture ? sensorStateOf(sensorPicture, ship) : null;
+      s.fireHeat = ps ? ps.fireHeat : 0;
+      s.pingHeat = ps ? ps.pingHeat : 0;
+      let sig = entitySignature(A.baseSigOf(ship), s) * A.coverAt(ship.pos.x, ship.pos.y);
+      if (isCloakHidden(ship)) sig *= BORDER_GUARD_CLOAK_MUL;
+      return sig;
+    }
+    /** Atlas unieruchomiony (przejęcie): zasilanie wyłączone, silniki główne martwe albo kadłub poniżej progu. */
+    function borderGuardImmobilized() {
+      if (!playerPowered()) return true;
+      if (mainEngineFraction(ship) <= 0) return true;
+      const h = ship.hull;
+      return !!(h && h.max > 0 && h.val / h.max < BORDER_GUARD_TUNE.seizeHullFrac);
+    }
+    // ── FLOTA PRZECHWYTUJĄCA (część B): fale z warpa przy Atlasie, odprowadzenie, odlot, przejęcie ──────────────
+    // Okręty Terra Novy z wezwań (`callInSupport`, tryb 'dummy' — kadłuby i uzbrojenie frakcji, bez skrzydła i floty
+    // gracza) przestawione na wroga samego gracza (`playerGrudge`: mózg i wieże biją gracza i jego jednostki, nie ruch
+    // frakcji; bez frakcji — zestrzelenie nie zmienia reputacji). Tunel od strony gwiazdy (baza straży w głębi), szyk
+    // łukiem 9–13 km przed Atlasem po stronie granicy, wyjście z pędem jak każde wezwanie.
+    /** Kolejne kadłuby fali (klucze wezwań; od fali 2 z pancernikiem). */
+    const GUARD_WAVE_KEYS = Object.freeze(['destroyer', 'frigate_laser', 'frigate_pd', 'destroyer', 'frigate_laser', 'battleship', 'frigate_pd', 'destroyer', 'battleship']);
+    const GuardFleet = {
+      /** Okręty straży w świecie. */
+      ships: [],
+      /** Wezwania w drodze (przylot tunelem). */
+      pending: 0,
+      nearest: Infinity,
+      /** Przejęcie: 0 — brak, 1 — zakrycie narasta, 2 — zakrycie schodzi; `t` [s]. */
+      seize: 0,
+      seizeT: 0,
+      seizeFine: 0
+    };
+    const GUARD_SEIZE_FADE = 1.4;
+    /** Okręty straży żywe + wezwania w drodze; odległość najbliższego okrętu [j.]. */
+    function borderGuardFleetCount() {
+      const F = GuardFleet;
+      let w = 0;
+      let best = Infinity;
+      const px = ship.pos.x, py = ship.pos.y;
+      for (let i = 0; i < F.ships.length; i++) {
+        const e = F.ships[i];
+        if (!e || e.dead || e.removed || e.warpedOut) continue;
+        F.ships[w++] = e;
+        const dx = e.x - px, dy = e.y - py;
+        const d2 = dx * dx + dy * dy;
+        if (d2 < best) best = d2;
+      }
+      F.ships.length = w;
+      let pend = 0;
+      const P = supportCallIns.pending;
+      for (let i = 0; i < P.length; i++) if (P[i].req?.opts?.__borderGuard) pend++;
+      F.pending = pend;
+      F.nearest = Math.sqrt(best);
+      return w + pend;
+    }
+    /** Kierunek od gwiazdy do Atlasa (na zewnątrz) → `out` { x, y }. */
+    function borderGuardOutward(out) {
+      const dx = ship.pos.x - SUN.x, dy = ship.pos.y - SUN.y;
+      const d = Math.sqrt(dx * dx + dy * dy) || 1;
+      out.x = dx / d; out.y = dy / d;
+      return out;
+    }
+    const _guardDir = { x: 1, y: 0 };
+    /** Fala `G.wave`: wezwania tunelem warpa od strony gwiazdy, szyk łukiem przed Atlasem po stronie granicy. */
+    function borderGuardSpawnWave(G) {
+      const n = guardWaveSize(G, G.wave);
+      const u = borderGuardOutward(_guardDir);
+      const base = Math.atan2(u.y, u.x);
+      const px = ship.pos.x, py = ship.pos.y;
+      const origin = { x: px - u.x * 400000, y: py - u.y * 400000 };
+      const shift = Math.max(0, G.wave - 1) * 5;
+      let planned = 0;
+      for (let k = 0; k < n; k++) {
+        const key = GUARD_WAVE_KEYS[(k + shift) % GUARD_WAVE_KEYS.length];
+        const a = base + (k - (n - 1) / 2) * 0.3;
+        const d = 9000 + 2000 * (k % 3);
+        const spawnPos = { x: px + Math.cos(a) * d, y: py + Math.sin(a) * d };
+        let res = null;
+        try {
+          res = callInSupport(key, { mode: 'dummy', spawnPos, origin, __borderGuard: true, onSpawned: (list) => borderGuardTrack(list) });
+        } catch (err) { console.error('[straż] wezwanie', key, err); }
+        if (res) planned++;
+        else console.warn(`[straż] wezwanie ${key} nieudane — okręt pominięty`);
+      }
+      console.info(`[straż] fala ${G.wave}: ${planned}/${n} okrętów z warpa`);
+    }
+    /** Mózg walki okrętu straży (ten sam co wezwania) — tylko z urazą do gracza; bez — odprowadzenie. */
+    function borderGuardAI(e, dt) {
+      if (e.__guardEscort) { borderGuardEscortAI(e, dt); return; }
+      runCallInCombatAI(e, e.type, dt);
+    }
+    /** Odprowadzenie: okręt trzyma miejsce 6–9 km od Atlasa po stronie granicy, z prędkością Atlasa. */
+    function borderGuardEscortAI(e, dt) {
+      e.target = null;
+      e.forceTarget = null;
+      if (!(usesShipFlightModel(e) || npcHasPhysicalThrusters(e)) || !window.capitalArriveTo) return;
+      const u = borderGuardOutward(_guardDir);
+      const k = e.__guardSlot | 0;
+      const a = Math.atan2(u.y, u.x) + ((k % 5) - 2) * 0.35;
+      const d = 6000 + 1500 * (k % 3);
+      const tx = ship.pos.x + Math.cos(a) * d;
+      const ty = ship.pos.y + Math.sin(a) * d;
+      const dx = tx - e.x, dy = ty - e.y;
+      window.capitalArriveTo(e, tx, ty, {
+        dt, arrival: Math.max(120, (e.radius || 30) + 90),
+        matchVx: ship.vel.x, matchVy: ship.vel.y,
+        speedMode: dx * dx + dy * dy > 9e6 ? 'travel' : 'cruise',
+        combatFacing: Math.atan2(ship.pos.y - e.y, ship.pos.x - e.x)
+      });
+    }
+    /** Okręty wezwania fali → straż (wróg samego gracza). Spóźnione (blokada zdjęta, przejęcie) — znikają. */
+    function borderGuardTrack(list) {
+      const G = BorderGuard;
+      const live = G && (G.state === GUARD_STATE.INTERCEPT || G.state === GUARD_STATE.STANDDOWN);
+      for (const e of list || []) {
+        if (!e || e.dead) continue;
+        if (!live) { dematerializeSupportUnit(e); continue; }
+        if (e.fighter || e.isFighter) continue;
+        e.__borderGuard = true;
+        e.__guardSlot = GuardFleet.ships.length;
+        e.supportData = null;
+        e.combatDisabled = false;
+        borderGuardHostile(e, G.state === GUARD_STATE.INTERCEPT);
+        e.ai = (dt) => borderGuardAI(e, dt);
+        GuardFleet.ships.push(e);
+      }
+    }
+    /** Wrogość okrętu straży: true — uraza do gracza (walka), false — odprowadzenie (bez celu). */
+    function borderGuardHostile(e, on) {
+      e.playerGrudge = !!on;
+      e.friendly = !on;
+      e.__guardEscort = !on;
+      if (!on) { e.target = null; e.forceTarget = null; }
+    }
+    /** Odlot całej floty straży tunelem ku gwieździe; wezwania w drodze odwołane. `now` — bez odlotu (zakrycie). */
+    function borderGuardDismiss(now = false) {
+      const P = supportCallIns.pending;
+      let w = 0;
+      for (let i = 0; i < P.length; i++) {
+        if (P[i].req?.opts?.__borderGuard) { warpTraffic.cancelArrival?.(P[i].rec); continue; }
+        P[w++] = P[i];
+      }
+      P.length = w;
+      const list = GuardFleet.ships.filter((e) => e && !e.dead && !e.removed);
+      GuardFleet.ships.length = 0;
+      GuardFleet.pending = 0;
+      if (!list.length) return 0;
+      if (now) { for (const e of list) dematerializeSupportUnit(e); return list.length; }
+      for (const e of list) borderGuardHostile(e, false);
+      const u = borderGuardOutward(_guardDir);
+      return storyWarpOutUnits(list, { x: ship.pos.x - u.x * 600000, y: ship.pos.y - u.y * 600000 });
+    }
+    /** Przejęcie: zakrycie narasta (czas gry), pod pełnym — port domowy, kara, flota znika; potem zakrycie schodzi. */
+    function borderGuardSeizeStep(dt) {
+      const F = GuardFleet;
+      if (!F.seize) return;
+      F.seizeT += dt;
+      if (F.seize === 1) {
+        releaseAllInput();
+        if (F.seizeT < GUARD_SEIZE_FADE) return;
+        borderGuardSeizeApply();
+        F.seize = 2;
+        F.seizeT = 0;
+      } else if (F.seizeT >= GUARD_SEIZE_FADE) {
+        F.seize = 0;
+        F.seizeT = 0;
+      }
+    }
+    /** Miejsce odstawienia: tuż za studnią planety domu (jak start bez zapisu) albo wejście do układu bez domu. */
+    function borderGuardHomeSpot() {
+      const st = SYSTEM_HOME ? stations.find((s) => s.id === SYSTEM_HOME.stationId) : null;
+      const planet = st?.planet;
+      if (planet && Number.isFinite(planet.x)) {
+        const radii = window.planetOrbitRadii ? window.planetOrbitRadii(planet) : null;
+        const r = Number.isFinite(radii?.gravityWell) ? radii.gravityWell + 1500 : Math.max((planet.r || 0) + 900, (st.r || 0) + 200);
+        const a = planet.angle || 0;
+        return { x: planet.x + Math.cos(a) * r, y: planet.y + Math.sin(a) * r, angle: a + Math.PI };
+      }
+      const e = systemEntrySpawn(CURRENT_SYSTEM, { sunX: SUN.x, sunY: SUN.y, worldHalf: Math.min(WORLD.w, WORLD.h) / 2, radius: zoneBoundaryR() - ZONE_RULES.entryMargin - BORDER_GUARD_TUNE.recallDepth });
+      return { x: e.x, y: e.y, angle: e.angle };
+    }
+    function borderGuardSeizeApply() {
+      const G = BorderGuard;
+      const fine = GuardFleet.seizeFine;
+      borderGuardDismiss(true);
+      if (travelNav.active || travelNav.target) cancelTravel(null);
+      if (warp.state === 'charging') { warp.state = 'idle'; warp.charge = 0; }
+      else if (warp.state !== 'idle') { warp.state = 'idle'; exitWarp({ abrupt: true }); }
+      warp.exitRamp = null;
+      stopPlayerWarpSlide();
+      try { if (hypercruiseBusy(hypercruise)) stopPlayerHypercruise('zone', true); } catch { /* bez hipercruise'u */ }
+      ship.command = null;
+      const spot = borderGuardHomeSpot();
+      zoneTeleportShip(spot.x, spot.y, spot.angle);
+      ship.vel.x = 0; ship.vel.y = 0; ship.angVel = 0;
+      try { if (!playerPowered()) setEntityPower(ship, true); } catch { /* zasilanie bez zmian */ }
+      const paid = Math.min(Math.max(0, Number(PLAYER.credits) || 0), fine);
+      PLAYER.credits = (Number(PLAYER.credits) || 0) - paid;
+      if (G) { resetBorderGuard(G); drainGuardEvents(G, () => {}); }
+      pushZoneMessage(`OKRĘT ODHOLOWANY DO PORTU DOMOWEGO — KARA ${paid} CR`, 5, { label: `ŁĄCZNOŚĆ · ${G?.factionName || 'STRAŻ'}`, tone: 'warn' });
+      console.info(`[straż] przejęcie: port domowy, kara ${paid} CR`);
+    }
+    // ── WIDOCZNOŚĆ (część C): boje i patrole w świecie (znaczniki HUD), na radarze i na CIC ─────────────────────────
+    // Boje i patrole nie są bytami w całym układzie: położenie z kąta (boje) i z zegara straży (patrole) — automat
+    // `borderGuard.js`. W świecie rysują się tylko najbliższe (znak HUD w płaszczyźnie gry — boi jako bryły 3D nie ma
+    // w tej wersji: brak istniejącego obiektu, nowych modeli nie robimy), na radarze — rekordy `env.guardMarks`
+    // (`radarFeed.collect`, rodzaj 'station', klasy 'BOJA' / 'PATROL'), na CIC — wszystkie patrole i boje przy kadrze.
+    /** Pula rekordów radaru / znaczników (stałe obiekty — klucze śladów radaru). */
+    const GUARD_MARK_BUOYS = 5;
+    const _guardMarks = [];
+    const _guardMarkPool = [];
+    function _guardMark(i) {
+      let m = _guardMarkPool[i];
+      if (!m) { m = { x: 0, y: 0, name: '', cls: 'BOJA', aff: 'neutral', id: `straz:${i}`, guard: 'buoy', k: -1 }; _guardMarkPool[i] = m; }
+      return m;
+    }
+    const _gp = { x: 0, y: 0, angle: 0, chasing: false };
+    /**
+     * Znaczniki straży przy Atlasie (bez alokacji): `GUARD_MARK_BUOYS` boi najbliższych kątowi Atlasa (tylko w pasie
+     * `warn1Belt` × 1,5 od granicy) i patrole bliżej niż `range`. Wrogie barwy od przechwycenia.
+     */
+    function borderGuardMarks(range = 400000) {
+      _guardMarks.length = 0;
+      const G = BorderGuard;
+      const zm = ZoneMode;
+      if (!G || !G.blockade || !zm || zm.mode !== 'system' || zm.voidPage || !ship?.pos || !(G.R > 0)) return _guardMarks;
+      const hot = G.state === GUARD_STATE.INTERCEPT || G.state === GUARD_STATE.WARN2;
+      const aff = hot ? 'hostile' : 'neutral';
+      let n = 0;
+      if (G.depth < BORDER_GUARD_TUNE.warn1Belt * 1.5) {
+        const k0 = nearestBuoyIndex(G, G.theta);
+        const half = (GUARD_MARK_BUOYS - 1) >> 1;
+        for (let j = -half; j <= half; j++) {
+          buoyAt(G, k0 + j, _gp);
+          const m = _guardMark(n++);
+          m.x = SUN.x + _gp.x; m.y = SUN.y + _gp.y;
+          m.k = ((k0 + j) % G.buoyN + G.buoyN) % G.buoyN;
+          m.name = `BOJA ${m.k + 1}`; m.cls = 'BOJA'; m.aff = aff; m.guard = 'buoy';
+          _guardMarks.push(m);
+        }
+      }
+      const r2 = range * range;
+      for (let i = 0; i < G.patrolN; i++) {
+        patrolAt(G, i, _gp);
+        const x = SUN.x + _gp.x, y = SUN.y + _gp.y;
+        const dx = x - ship.pos.x, dy = y - ship.pos.y;
+        if (dx * dx + dy * dy > r2) continue;
+        const m = _guardMark(n++);
+        m.x = x; m.y = y; m.k = i;
+        m.name = `PATROL ${i + 1}${_gp.chasing ? ' · POŚCIG' : ''}`; m.cls = 'PATROL'; m.aff = aff; m.guard = 'patrol';
+        _guardMarks.push(m);
+      }
+      return _guardMarks;
+    }
+    const _guardScr = { x: 0, y: 0 };
+    const _guardScr2 = { x: 0, y: 0 };
+    /**
+     * Boje i patrole w świecie (HUD w płaszczyźnie gry): romb boi z migającą lampą, koło zasięgu wykrycia boi wobec
+     * Atlasa (moc × sygnatura), trójkąt patrolu z podpisem. Gasną z soczewką skoku (`_hudLensAlpha`).
+     */
+    function drawBorderGuardWorld(g) {
+      const G = BorderGuard;
+      if (!G || !G.blockade || GuardFleet.seize) return;
+      const zm = ZoneMode;
+      if (!zm || zm.mode !== 'system' || zm.map.open || CICDisplay.active || StoryGame.cinematic || splitScreenMode) return;
+      const list = borderGuardMarks();
+      if (!list.length) return;
+      const hudA = (typeof _hudLensAlpha === 'number' ? _hudLensAlpha : 1) * _zoneSysHudA;
+      if (hudA <= 0.01) return;
+      const hot = G.state === GUARD_STATE.INTERCEPT || G.state === GUARD_STATE.WARN2;
+      const blink = (Math.sin(G.clock * 5) > 0.2) ? 1 : 0.35;
+      g.save();
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.font = '600 11px system-ui, sans-serif';
+      g.textAlign = 'center';
+      for (let i = 0; i < list.length; i++) {
+        const m = list[i];
+        worldToScreenInto(m.x, m.y, camera, _guardScr);
+        const sx = _guardScr.x, sy = _guardScr.y;
+        if (m.guard === 'buoy') {
+          // zasięg wykrycia boi wobec Atlasa (tylko najbliższa — środkowa w liście)
+          if (i === ((GUARD_MARK_BUOYS - 1) >> 1) && G.detectR > 0) {
+            worldToScreenInto(m.x + G.detectR, m.y, camera, _guardScr2);
+            const rpx = Math.sqrt((_guardScr2.x - sx) ** 2 + (_guardScr2.y - sy) ** 2);
+            if (rpx > 20 && rpx < 40000) {
+              g.globalAlpha = hudA * 0.5;
+              g.strokeStyle = hot ? 'rgba(255, 90, 70, 0.7)' : 'rgba(255, 190, 80, 0.55)';
+              g.setLineDash(ZONE_DASH_CIC);
+              g.beginPath();
+              g.arc(sx, sy, rpx, 0, Math.PI * 2);
+              g.stroke();
+              g.setLineDash(ZONE_DASH_NONE);
+            }
+          }
+          if (sx < -40 || sy < -40 || sx > W + 40 || sy > H + 40) continue;
+          g.globalAlpha = hudA;
+          g.strokeStyle = hot ? 'rgba(255, 110, 90, 0.95)' : 'rgba(255, 200, 100, 0.9)';
+          g.beginPath();
+          g.moveTo(sx, sy - 7); g.lineTo(sx + 6, sy); g.lineTo(sx, sy + 7); g.lineTo(sx - 6, sy); g.closePath();
+          g.stroke();
+          g.globalAlpha = hudA * blink;
+          g.fillStyle = hot ? '#ff4a3a' : '#ffc860';
+          g.fillRect(sx - 1.5, sy - 1.5, 3, 3);
+          g.globalAlpha = hudA * 0.85;
+          g.fillStyle = 'rgba(255, 220, 160, 0.85)';
+          g.fillText(m.name, sx, sy - 12);
+        } else {
+          if (sx < -40 || sy < -40 || sx > W + 40 || sy > H + 40) continue;
+          g.globalAlpha = hudA;
+          g.strokeStyle = hot ? 'rgba(255, 110, 90, 0.95)' : 'rgba(150, 220, 255, 0.9)';
+          g.beginPath();
+          g.moveTo(sx, sy - 8); g.lineTo(sx + 7, sy + 6); g.lineTo(sx - 7, sy + 6); g.closePath();
+          g.stroke();
+          g.fillStyle = 'rgba(200, 235, 255, 0.9)';
+          g.fillText(m.name, sx, sy - 13);
+        }
+      }
+      g.restore();
+    }
+    /** Straż na mapie CIC (po `CICDisplay.draw`): patrole z kąta (wszystkie), boje przy kadrze, pościg. */
+    function drawBorderGuardCic(g) {
+      const G = BorderGuard;
+      if (!G || !G.blockade || !ZoneMode || ZoneMode.voidPage || ZoneMode.mode !== 'system' || !CICDisplay.active || !ship?.pos || !(G.R > 0)) return;
+      const v = CICDisplay.getView();
+      const ox = ship.pos.x + v.panX;
+      const oy = ship.pos.y + v.panY;
+      const hot = G.state === GUARD_STATE.INTERCEPT || G.state === GUARD_STATE.WARN2;
+      g.save();
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.font = '10px monospace';
+      g.textAlign = 'center';
+      // boje: tylko gdy odstęp na mapie ≥ 6 px (inaczej okrąg granicy już je pokazuje), w kadrze
+      const stepPx = G.buoyStep * G.R * v.zoom;
+      if (stepPx >= 6) {
+        const cx = W / 2 + (SUN.x - ox) * v.zoom;
+        const cy = H / 2 + (SUN.y - oy) * v.zoom;
+        const ta = Math.atan2(H / 2 - cy, W / 2 - cx);
+        const k0 = nearestBuoyIndex(G, ta);
+        const span = Math.min(G.buoyN >> 1, Math.ceil((Math.sqrt(W * W + H * H) / stepPx)) + 1);
+        g.fillStyle = hot ? 'rgba(255, 110, 90, 0.9)' : 'rgba(255, 200, 100, 0.85)';
+        for (let j = -span; j <= span; j++) {
+          buoyAt(G, k0 + j, _gp);
+          const sx = W / 2 + (SUN.x + _gp.x - ox) * v.zoom;
+          const sy = H / 2 + (SUN.y + _gp.y - oy) * v.zoom;
+          if (sx < -10 || sy < -10 || sx > W + 10 || sy > H + 10) continue;
+          g.beginPath();
+          g.moveTo(sx, sy - 4); g.lineTo(sx + 4, sy); g.lineTo(sx, sy + 4); g.lineTo(sx - 4, sy); g.closePath();
+          g.fill();
+        }
+      }
+      // patrole: trójkąt i podpis (także poza zasięgiem świata — z kąta i zegara straży); przy małym okręgu (cały układ
+      // w kilkudziesięciu px) — bez podpisów, inaczej zlewają się nad gwiazdą
+      const labels = G.R * v.zoom >= 120;
+      for (let i = 0; i < G.patrolN; i++) {
+        patrolAt(G, i, _gp);
+        const sx = W / 2 + (SUN.x + _gp.x - ox) * v.zoom;
+        const sy = H / 2 + (SUN.y + _gp.y - oy) * v.zoom;
+        if (sx < -20 || sy < -20 || sx > W + 20 || sy > H + 20) continue;
+        g.strokeStyle = _gp.chasing || hot ? 'rgba(255, 110, 90, 0.95)' : 'rgba(150, 220, 255, 0.9)';
+        g.lineWidth = 1.5;
+        g.beginPath();
+        g.moveTo(sx, sy - 6); g.lineTo(sx + 5, sy + 4); g.lineTo(sx - 5, sy + 4); g.closePath();
+        g.stroke();
+        if (!labels) continue;
+        g.fillStyle = 'rgba(200, 235, 255, 0.85)';
+        g.fillText(`PATROL ${i + 1}${_gp.chasing ? ' · POŚCIG' : ''}`, sx, sy - 10);
+      }
+      g.lineWidth = 1;
+      g.fillStyle = hot ? 'rgba(255, 120, 100, 0.95)' : 'rgba(255, 210, 120, 0.9)';
+      g.textAlign = 'left';
+      g.fillText(`BLOKADA GRANICY — ${G.factionName} · BOJE ${G.buoyN} · PATROLE ${G.patrolN}`, 14, 122);
+      g.restore();
+    }
+    /** Krok straży (czas gry kroków fizyki tej klatki) — tryb układu, po klatce strefy. */
+    function borderGuardFrame(dt) {
+      const zm = ZoneMode;
+      if (!gameStarted || !zm || zm.voidPage || zm.pageIndex < 0 || !ship?.pos) return;
+      const G = ensureBorderGuard();
+      borderGuardSeizeStep(dt > 0 ? dt : 0);
+      if (GuardFleet.seize === 1) return;
+      const reason = borderGuardReason();
+      if (!!reason !== G.blockade || (reason && reason !== G.reason)) setBlockade(G, !!reason, { reason });
+      if (zm.mode !== 'system' || zm.transitions.active) { drainGuardEvents(G, borderGuardEvent); return; }
+      if (!(dt > 0)) return;
+      const I = _guardInp;
+      I.R = zoneBoundaryR();
+      I.x = ship.pos.x - SUN.x;
+      I.y = ship.pos.y - SUN.y;
+      I.vx = ship.vel.x;
+      I.vy = ship.vel.y;
+      I.alive = !ship.destroyed;
+      // sygnatura (pole pasa, stan czujników) tylko przy granicy albo w eskalacji — daleko, w spokoju, nie ma czego wykryć
+      const near = G.state !== GUARD_STATE.CALM || zoneBoundaryR() - Math.sqrt(I.x * I.x + I.y * I.y) < BORDER_GUARD_TUNE.warn1Belt * 1.5;
+      I.sig = 0;
+      I.immobilized = false;
+      if (G.blockade && I.alive && near) {
+        I.sig = borderGuardPlayerSignature();
+        I.immobilized = borderGuardImmobilized();
+      }
+      I.fleetAlive = G.state === GUARD_STATE.INTERCEPT || G.state === GUARD_STATE.STANDDOWN || GuardFleet.ships.length ? borderGuardFleetCount() : 0;
+      I.fleetNear = GuardFleet.nearest;
+      stepBorderGuard(G, dt, I);
+      drainGuardEvents(G, borderGuardEvent);
+    }
+    /** Zdarzenie automatu: komunikat łączności (alarm — dźwięk komunikatu HUD), wpis dziennika. */
+    function borderGuardEvent(code) {
+      const G = BorderGuard;
+      if (!G) return;
+      // flota przechwytująca: fale, wrogość, odlot, przejęcie
+      if (code === GUARD_EVT.INTERCEPT || code === GUARD_EVT.REENGAGE) {
+        if (borderGuardFleetCount() === 0) borderGuardSpawnWave(G);
+        else for (const e of GuardFleet.ships) borderGuardHostile(e, true);
+      } else if (code === GUARD_EVT.WAVE) {
+        borderGuardSpawnWave(G);
+      } else if (code === GUARD_EVT.STANDDOWN) {
+        for (const e of GuardFleet.ships) borderGuardHostile(e, false);
+      } else if (code === GUARD_EVT.CALM || code === GUARD_EVT.LIFTED || code === GUARD_EVT.LOST || code === GUARD_EVT.RESET) {
+        if (GuardFleet.ships.length || GuardFleet.pending) borderGuardDismiss(false);
+      } else if (code === GUARD_EVT.SEIZE) {
+        GuardFleet.seize = 1;
+        GuardFleet.seizeT = 0;
+        GuardFleet.seizeFine = guardFine(G);
+      }
+      if (code === GUARD_EVT.RESET) return;
+      const text = guardMessage(G, code);
+      if (!text) return;
+      const tone = guardMessageTone(code);
+      pushZoneMessage(text, tone === 'warn' ? 5 : 3.5, { label: `ŁĄCZNOŚĆ · ${G.factionName}`, tone: tone === 'warn' ? 'warn' : 'status' });
+      console.info(`[straż] ${G.state}: ${text}`);
+    }
+    /** Wiersz alarmu blokady w HUD-zie (ostrzeżenia, przechwycenie, odprowadzenie); napis pieczony przy zmianie. */
+    function drawBorderGuardHud(g) {
+      const G = BorderGuard;
+      // przejęcie: zakrycie kadru (narasta, port domowy pod pełnym, schodzi)
+      if (GuardFleet.seize) {
+        const u = Math.min(1, GuardFleet.seizeT / GUARD_SEIZE_FADE);
+        g.save();
+        g.setTransform(1, 0, 0, 1, 0, 0);
+        g.globalAlpha = GuardFleet.seize === 1 ? u : 1 - u;
+        g.fillStyle = '#000';
+        g.fillRect(0, 0, W, H);
+        g.globalAlpha = 1;
+        g.restore();
+        return;
+      }
+      if (!G || !G.blockade || G.state === GUARD_STATE.CALM || G.state === GUARD_STATE.SEIZED) return;
+      const zm = ZoneMode;
+      if (!zm || zm.mode !== 'system' || zm.map.open || CICDisplay.active || StoryGame.cinematic || splitScreenMode) return;
+      const T = G.tune;
+      const km = Math.round(G.depth / 1000);
+      let key = '';
+      let left = 0;
+      if (G.state === GUARD_STATE.WARN1) { left = Math.max(0, Math.ceil(T.warn1Sec - G.pushT)); key = `1:${km}:${left}`; }
+      else if (G.state === GUARD_STATE.WARN2) { left = Math.max(0, Math.ceil(T.warn2Sec - G.pushT)); key = `2:${km}:${left}`; }
+      else if (G.state === GUARD_STATE.INTERCEPT) key = `3:${G.wave}`;
+      else if (G.state === GUARD_STATE.STANDDOWN) { left = Math.max(0, Math.ceil(T.standdownSec - G.t)); key = `4:${left}`; }
+      const H_ = _guardHud;
+      if (H_.key !== key) {
+        H_.key = key;
+        const where = km >= 0 ? `GRANICA ${km} KM` : `ZA GRANICĄ ${-km} KM`;
+        if (G.state === GUARD_STATE.WARN1) { H_.text = `BLOKADA GRANICY — ${G.factionName}: ZAWRÓĆ`; H_.sub = `${where} · OSTATNIE OSTRZEŻENIE ZA ${left} S`; }
+        else if (G.state === GUARD_STATE.WARN2) { H_.text = 'OSTATNIE OSTRZEŻENIE — ZAWRÓĆ'; H_.sub = `${where} · PRZECHWYCENIE ZA ${left} S`; }
+        else if (G.state === GUARD_STATE.INTERCEPT) { H_.text = `PRZECHWYCENIE — ${G.factionName} · FALA ${G.wave}`; H_.sub = `ZAWRÓĆ ${Math.round(T.recallDepth / 1000)} KM W GŁĄB ALBO WYŁĄCZ ZASILANIE (−), BY SIĘ PODDAĆ`; }
+        else { H_.text = 'ODPROWADZENIE OD GRANICY'; H_.sub = `FLOTA ODLATUJE ZA ${left} S`; }
+      }
+      const alarm = G.state === GUARD_STATE.WARN2 || G.state === GUARD_STATE.INTERCEPT;
+      const hudA = (typeof _hudLensAlpha === 'number' ? _hudLensAlpha : 1) * _zoneSysHudA;
+      const pulse = alarm ? 0.72 + 0.28 * Math.sin(G.clock * 7) : 1;
+      g.save();
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.globalAlpha = hudA * pulse;
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.font = '700 15px system-ui, sans-serif';
+      g.fillStyle = alarm ? 'rgba(255, 96, 80, 0.95)' : (G.state === GUARD_STATE.STANDDOWN ? 'rgba(150, 220, 255, 0.92)' : 'rgba(255, 200, 90, 0.95)');
+      g.fillText(H_.text, W / 2, Math.round(H * 0.12));
+      g.globalAlpha = hudA;
+      g.font = '600 12px system-ui, sans-serif';
+      g.fillStyle = 'rgba(235, 235, 240, 0.85)';
+      g.fillText(H_.sub, W / 2, Math.round(H * 0.12) + 20);
+      g.restore();
+    }
+    // Narzędzia (konsola, scripts/webgpu/straz-gra.mjs): blokada wymuszona i stan automatu.
+    if (window.ZoneDev) {
+      /** Blokada granicy: true — wymuszona (poza kampanią), false — zdjęta (też w kampanii: ściana), null — z gry. */
+      window.ZoneDev.blockade = (on = true) => {
+        borderGuardDevBlockade = on === null ? null : !!on;
+        const G = ensureBorderGuard();
+        const reason = borderGuardReason();
+        setBlockade(G, !!reason, { reason });
+        drainGuardEvents(G, borderGuardEvent);
+        return guardSnapshot(G);
+      };
+      /** Stan straży (migawka automatu) + flota przechwytująca i przejęcie. */
+      window.ZoneDev.guard = () => {
+        if (!BorderGuard) return null;
+        const snap = guardSnapshot(BorderGuard);
+        snap.fleet = { ships: GuardFleet.ships.filter((e) => e && !e.dead).length, pending: GuardFleet.pending, nearest: Number.isFinite(GuardFleet.nearest) ? Math.round(GuardFleet.nearest) : null,
+          hostile: GuardFleet.ships.filter((e) => e && !e.dead && e.playerGrudge).length, seize: GuardFleet.seize };
+        return snap;
+      };
+      /** Znaczniki straży przy Atlasie (boje, patrole) z miejscem na ekranie — sonda narzędzi. */
+      window.ZoneDev.guardMarks = () => borderGuardMarks().map((m) => {
+        const p = worldToScreenInto(m.x, m.y, camera, { x: 0, y: 0 });
+        return { name: m.name, cls: m.cls, aff: m.aff, d: Math.round(Math.hypot(m.x - ship.pos.x, m.y - ship.pos.y)), sx: Math.round(p.x), sy: Math.round(p.y) };
+      });
+      /** Rekordy radaru kokpitu z klasą straży (BOJA / PATROL) — sonda narzędzi (ostatnie zebranie radaru). */
+      window.ZoneDev.guardRadar = () => {
+        const f = hudRadarSnapshot;
+        if (!f) return null;
+        const out = [];
+        for (let i = 0; i < f.count; i++) { const t = f.targets[i]; if (t && (t.cls === 'BOJA' || t.cls === 'PATROL')) out.push(`${t.name}:${t.aff}`); }
+        return out;
+      };
+      /** Zestrzelenie okrętów straży (narzędzia: kolejna fala) — zwykła ścieżka śmierci. */
+      window.ZoneDev.guardKill = (n = 99) => {
+        let k = 0;
+        for (const e of GuardFleet.ships.slice()) {
+          if (k >= n || !e || e.dead) continue;
+          if (e.shield) e.shield.val = 0;
+          applyDamageToNPC(e, Math.max(1e5, (Number(e.maxHp) || Number(e.hp) || 1000) * 4), 'dev', { bypassShield: true }, true);
+          k++;
+        }
+        return k;
+      };
+      /** Spokój bez komunikatu (narzędzia). */
+      window.ZoneDev.guardReset = () => { if (BorderGuard) { resetBorderGuard(BorderGuard); drainGuardEvents(BorderGuard, () => {}); } return window.ZoneDev.guard(); };
+    }
 
     // ============================================================
     // STACJA GRACZA JAKO RYNEK (E7) — pamięć „imperium gracza”, scripts/tests/playerStation.test.mjs
@@ -34843,6 +35430,8 @@
       tickPlayerSave(performance.now(), steps * PHYS_DT);
       // Strefa międzygwiezdna: floty sektora na żywo (czas gry), przejścia (wylot, mapa gwiezdna), podgląd mapy.
       zoneSystemFrame(frame, steps * PHYS_DT);
+      // Straż graniczna: blokada granicy układu (ostrzeżenia, przechwycenie) — czas gry.
+      borderGuardFrame(steps * PHYS_DT);
       // Załoga i kabiny (workforce W6): kontrakty wygasają z czasem gry, przeładowanie wież z załogi.
       tickPlayerCrew(steps * PHYS_DT);
 
@@ -38023,6 +38612,8 @@
         CICDisplay.draw(ctx, W, H, ship, SensorSystem, null, gameTime);
         // punkty skoku (rogi świata) na mapie CIC — blok „STREFA MIĘDZYGWIEZDNA”
         drawZoneCicJumpMarks(ctx);
+        // straż graniczna: boje i patrole (z kąta) — blok „STRAŻ GRANICZNA”
+        drawBorderGuardCic(ctx);
       }
 
       // === SPOTTER DRONE PiP ===
@@ -38081,6 +38672,9 @@
       mouse.click = false;
       mouse2.click = false;
       // Strefa międzygwiezdna: punkty skoku w świecie, podgląd mapy gwiezdnej, zakrycie przejścia — na wierzchu.
+      // Straż graniczna: boje i patrole w świecie, wiersz alarmu blokady (pod zakryciem przejścia).
+      drawBorderGuardWorld(ctx);
+      drawBorderGuardHud(ctx);
       drawZoneSystemOverlay(ctx);
       // B2cr: nakładki klatki k do kanwy pierścienia (para z bitmapą 3D klatki k)
       if (rwHost && renderSnapshot) { rwHost.resize(W, H); rwHost.commitOverlay(renderSnapshot.k); }

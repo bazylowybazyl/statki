@@ -12,6 +12,8 @@
 //   `zoomFxLog` — człon przejściowy zoomu kamery strefy (log; pisze słuchacz faz efektów, zeruje koniec / przerwanie).
 //
 //   hooks.departBlockers()      → { … } pola `departBlockReason` (warunki twarde: blokada masy, kampania, ekran…)
+//   hooks.borderGuard()         → true, gdy granicy pilnuje STRAŻ GRANICZNA (blokada): `boundaryStep` → 'guard' — bez
+//                                 ściany i bez wylotu (warunki techniczne: ekran, RTS, scena — klej zwraca false)
 //   hooks.craftAboard()         → true, gdy fregata zwiadu i eskadry są na pokładzie (granica zamknięta do powrotu)
 //   hooks.recallCraft()         — rozkaz powrotu na pokład (fregata, eskadry)
 //   hooks.atlasAngle()          → kąt Atlasa wokół gwiazdy strony (podgląd mapy: statek strefy pod tym kątem)
@@ -55,6 +57,9 @@ import {
 import { departBlockReason, arriveBlockReason, BOUNDARY_CRAFT_MESSAGE, BOUNDARY_WARN_MESSAGE } from './zoneRules.js';
 import { applyPlayerBattle, FLEET_MODE } from '../sector/sectorFleets.js';
 import { ZONE_BATTLE } from './zoneBattle.js';
+
+/** Wynik `boundaryClosed`: granicy pilnuje straż graniczna (`boundaryStep` → 'guard'). */
+const BOUNDARY_GUARDED = Symbol('straż graniczna');
 
 /** Kamera strefy (px CSS na ly): lot jak w demie, mapa — swobodna; zoom przejść (SPEC P1–P3). */
 export const ZONE_CAMERA = Object.freeze({
@@ -214,7 +219,7 @@ export function createZoneMode(opts) {
     /**
      * GRANICA UKŁADU w świecie strony — klej co krok fizyki w trybie układu. `b` — sonda Atlasa (`boundaryProbe`:
      * dist, vr, theta) + { R (promień granicy), belt (pas ostrzegawczy), heading (kurs Atlasa) }. Zwraca 'depart'
-     * (przekroczenie na zewnątrz — wylot ruszył), 'wall' (granica zamknięta albo Atlas za okręgiem bez wylotu — klej
+     * (przekroczenie na zewnątrz — wylot ruszył), 'guard' (blokada — pilnuje straż, bez ściany), 'wall' (granica zamknięta albo Atlas za okręgiem bez wylotu — klej
      * przycina położenie i ruch na zewnątrz, `clampToBoundary`) albo null. W trakcie wylotu (`charge` / `out`) — null:
      * Atlas leci dalej, okręgu po starcie się nie sprawdza (warunki twarde — `frame`).
      */
@@ -227,6 +232,9 @@ export function createZoneMode(opts) {
       const outward = b.vr > 0;
       // daleko od granicy — nic (hak jednostek dopiero w pasie ostrzegawczym: krok fizyki bez przeglądu list)
       if (b.dist <= R - belt) { zm._beltRecall = false; return null; }
+      // STRAŻ GRANICZNA (blokada — `boundaryGuarded`, część decyzji `boundaryClosed`): już w pasie ostrzegawczym, przed
+      // odwołaniem jednostek i ścianą za okręgiem — bez ściany, bez wylotu; klej nie przycina Atlasa
+      if (boundaryGuarded()) { zm._beltRecall = false; return 'guard'; }
       if (b.dist <= R && !outward) return null;
       // za okręgiem w ruchu do środka (przerwany wylot) — z powrotem na okrąg
       if (b.dist > R && !outward) return 'wall';
@@ -235,6 +243,7 @@ export function createZoneMode(opts) {
       if (!aboard && !zm._beltRecall) { zm._beltRecall = true; call('recallCraft'); boundaryMessage(BOUNDARY_WARN_MESSAGE, 'warn'); }
       if (b.dist <= R) return null;
       const why = boundaryClosed(aboard);
+      if (why === BOUNDARY_GUARDED) return 'guard';
       if (why !== null) { if (why) boundaryMessage(why, 'warn'); return 'wall'; }
       zm.pendingDepart = { theta: b.theta, heading: Number.isFinite(b.heading) ? b.heading : b.theta };
       startDepart();
@@ -524,11 +533,21 @@ export function createZoneMode(opts) {
   }
 
   /**
+   * STRAŻ GRANICZNA (hak `borderGuard`, blok „STRAŻ GRANICZNA” w index.html): true — blokadę granicy egzekwuje straż
+   * (boje, patrole, flota), nie ściana; zamknięcia techniczne (ekran, RTS, scena fabuły) klej zgłasza jako false.
+   */
+  function boundaryGuarded() {
+    return call('borderGuard') === true;
+  }
+
+  /**
    * DECYZJA „GRANICA ZAMKNIĘTA” (jedno miejsce — zaczep straży granicznej, SPEC § „Straż graniczna”): powód (tekst
    * komunikatu ściany; '' — ściana bez komunikatu: podgląd mapy, inne przejście, żądanie narzędzi w toku) albo null —
    * granica otwarta. `aboard` — fregata zwiadu i eskadry na pokładzie (hak `craftAboard`).
    */
   function boundaryClosed(aboard) {
+    // straż graniczna (blokada pilnowana przez straż, src/game/zone/borderGuard.js): bez ściany i bez wylotu
+    if (boundaryGuarded()) return BOUNDARY_GUARDED;
     if (zm.transitions.active || zm.map.open || zm.pendingDepart) return '';
     const why = departRecheck();
     if (why !== null) return why;
