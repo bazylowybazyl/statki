@@ -912,6 +912,7 @@
     import { planEncounter, nextWave, waveFormation, encounterOrigin, encounterOutcome, ZONE_BATTLE } from './src/game/zone/zoneBattle.js';
     import { createZoneOverlay, drawZoneTransitionCover } from './src/ui/zone/zoneOverlay.js';
     import { installZoneFxSpecs } from './src/game/zone/zoneFxSpecs.js';
+    import { zoneFxLook, newZoneFxLook } from './src/render/zoneFxLook.js';
     import { installZoneJumpChoreo } from './src/game/zone/zoneJumpChoreo.js';
     import { startZoneLoadingScreen } from './src/ui/zone/zoneLoadingScreen.js';
     import { WORLD, setWorldSize } from './src/world/world.js';
@@ -18289,6 +18290,7 @@
           battleClear: zoneBattleClear,
           arrived: zoneArrived,
           mapClosed: zoneMapClosed,
+          mapOpened: zoneMapOpened,
           viewReady: zoneViewIsReady
         }
       });
@@ -18599,13 +18601,18 @@
       const zm = ZoneMode;
       if (!zm) return false;
       const wasOpen = zm.map.open;
-      if (zm.mode === 'system' && !wasOpen && CICDisplay.active) { CICDisplay.close(); zoneMapFromCic = true; }
+      // z CIC: przy wpiętych efektach CIC zostaje do `hold` (kurczy się do gwiazdy układu — zoneCicFxDraw), przy `fade` — jak dawniej
+      if (zm.mode === 'system' && !wasOpen && CICDisplay.active) { if (!ZONE_FX_ON) CICDisplay.close(); zoneMapFromCic = true; }
       if (zm.mode === 'system' && wasOpen) { _zoneMapToCic = !!toCic; zoneMapFromCic = false; }
       const open = zm.toggleMap();
       if (SND) soundSceneUi(open ? 'panelOtwarty' : 'panelZamkniety');
       return open;
     }
     let _zoneMapToCic = false;
+    /** `hold` otwarcia podglądu (hak kontrolera): CIC, z którego otwarto mapę gwiezdną, zamyka się pod zakryciem. */
+    function zoneMapOpened() {
+      if (CICDisplay.active) CICDisplay.close();
+    }
     /** `hold` zamknięcia podglądu (hak kontrolera): powrót do CIC, gdy o to proszono. */
     function zoneMapClosed() {
       if (!_zoneMapToCic) return;
@@ -18625,7 +18632,7 @@
       if (!ZoneMode || deltaY <= 0 || ZoneMode.mode !== 'system' || ZoneMode.transitions.active) return false;
       if (splitScreenMode || StoryGame.blocksInput || StoryGame.worldFrozen) return false;
       if (CICDisplay.getView().zoom > CIC_ZONE_ZOOM_OUT) return false;
-      CICDisplay.close();
+      if (!ZONE_FX_ON) CICDisplay.close();
       zoneMapFromCic = true;
       ZoneMode.toggleMap();
       return true;
@@ -18918,6 +18925,42 @@
       g.textAlign = 'left';
     }
     /** CIC: punkty skoku (romb, podpis) w przekształceniu mapy CIC (`getView`: zoom, przesunięcie od statku). */
+    // ── CIC ↔ mapa gwiezdna (P3, efekty etapu 3): mapa układu kurczy się do gwiazdy układu w `out` otwarcia i rośnie z
+    // niej w `in` zamknięcia. Krzywe (skala 1 ↔ 0,03, krycie) liczy oś czasu efektów `zoneFxLook` (pola `cicScale`, `cic`);
+    // CIC rysuje się sam (resetTransform, własne krycia), więc w tych fazach idzie na kanwę pomocniczą (raz, rozmiar
+    // kadru), a ta — przeskalowana wokół środka kadru (tam po `hold` stoi gwiazda układu strony) na nieprzezroczystym
+    // tle CIC. `?przejscia=fade` i bez przejścia — CIC jak zwykle (skala 1, krycie 1).
+    const ZONE_CIC_BG = 'rgba(4, 12, 24, 0.95)';   // = CIC_CONFIG.colors.bg (src/ui/cicDisplay.js)
+    const _zoneCicLook = newZoneFxLook();
+    let _zoneCicCanvas = null;
+    let _zoneCicCtx = null;
+    function zoneCicFxDraw(g) {
+      const tr = ZONE_FX_ON && ZoneMode ? ZoneMode.transition : null;
+      if (!tr || !((tr.kind === 'mapOpen' && tr.phase === 'out') || (tr.kind === 'mapClose' && tr.phase === 'in'))) return false;
+      zoneFxLook(tr, _zoneCicLook);
+      const s = Math.max(0.001, _zoneCicLook.cicScale);
+      const a = Math.min(1, Math.max(0, _zoneCicLook.cic));
+      if (!_zoneCicCanvas) { _zoneCicCanvas = document.createElement('canvas'); _zoneCicCtx = _zoneCicCanvas.getContext('2d'); }
+      if (_zoneCicCanvas.width !== W || _zoneCicCanvas.height !== H) { _zoneCicCanvas.width = W; _zoneCicCanvas.height = H; }
+      const c = _zoneCicCtx;
+      c.setTransform(1, 0, 0, 1, 0, 0);
+      c.clearRect(0, 0, W, H);
+      CICDisplay.draw(c, W, H, ship, SensorSystem, null, gameTime);
+      drawZoneCicJumpMarks(c);
+      g.save();
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.fillStyle = ZONE_CIC_BG;
+      g.fillRect(0, 0, W, H);
+      if (a > 0.002) {
+        g.globalAlpha = a;
+        g.translate(W / 2, H / 2);
+        g.scale(s, s);
+        g.translate(-W / 2, -H / 2);
+        g.drawImage(_zoneCicCanvas, 0, 0);
+      }
+      g.restore();
+      return true;
+    }
     function drawZoneCicJumpMarks(g) {
       if (!ZoneMode || ZoneMode.voidPage || !CICDisplay.active || !ship?.pos) return;
       const v = CICDisplay.getView();
@@ -19408,6 +19451,9 @@
       /** Skok w strefę z pola bitwy (bez ostrzeżenia o kontenerach). */
       disengage() { ZoneBattle.lootConfirmUntil = 0; return ZoneMode.requestDisengage(); },
       map() { return zoneMapAction(); },
+      /** Mapa gwiezdna z CIC (P3; CIC otwierane, gdy zamknięte) i powrót z mapy do CIC (Tab). */
+      mapFromCic() { if (!CICDisplay.active) CICDisplay.open(); return zoneMapAction(); },
+      mapToCic() { return zoneMapAction({ toCic: true }); },
       select(id) { ZoneMode.select(id == null ? -1 : ZoneMode.sector.indexOf.get(id)); },
       stats() {
         const zm = ZoneMode;
@@ -19420,7 +19466,8 @@
           clock: Math.round(st.clock * 10) / 10, fleetsT: Math.round(st.fleets.t * 10) / 10,
           jump: st.jumpActive ? { id: st.sector.systems[st.jump.index].id, corner: st.jump.corner } : null,
           route: st.route?.targetId || null, lastSystemId: st.lastSystemId,
-          transition: tr ? { kind: tr.kind, phase: tr.phase, cover: Math.round(tr.cover * 100) / 100 } : null,
+          transition: tr ? { kind: tr.kind, phase: tr.phase, u: Math.round(tr.u * 100) / 100, cover: Math.round(tr.cover * 100) / 100 } : null,
+          cic: !!CICDisplay.active, fxOn: !!ZONE_FX_ON,
           worldCorner: zoneJumpCornerAtShip(), zoneView: !!ZoneView, zoneGpu: zoneGpuImage(), zoneReady: zoneViewIsReady(), zoneImage: zoneGpuImage() && typeof ZoneView.stats === 'function' ? ZoneView.stats() : null, viewOn: zoneViewOn,
           canvasOpacity: canvas.style.opacity, zoneFrames: zoneLoopFrames, resumedFrom: zoneResumedFrom, log: st.log.map((l) => l.text)
         };
@@ -24204,7 +24251,7 @@
         run() {
           closeWorldCommandMenu();
           if (CICDisplay.active && ZoneMode && gameStarted && !splitScreenMode && ZoneMode.mode === 'system' && !ZoneMode.transitions.active) {
-            CICDisplay.close();
+            if (!ZONE_FX_ON) CICDisplay.close();
             zoneMapFromCic = true;
             ZoneMode.toggleMap();
             if (SND) soundSceneUi('panelOtwarty');
@@ -37696,7 +37743,7 @@
       }
 
       // === CIC DISPLAY ===
-      if (CICDisplay.active) {
+      if (CICDisplay.active && !zoneCicFxDraw(ctx)) {
         CICDisplay.draw(ctx, W, H, ship, SensorSystem, null, gameTime);
         // punkty skoku (rogi świata) na mapie CIC — blok „STREFA MIĘDZYGWIEZDNA”
         drawZoneCicJumpMarks(ctx);

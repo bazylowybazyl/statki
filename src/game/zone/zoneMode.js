@@ -26,7 +26,8 @@
 //   hooks.battleResult(battle, tr)    → { outcome, destroyed, heading } — `hold` skoku z pola: wynik (bez zmian świata)
 //   hooks.battleClear(battle, tr)     — `hold` skoku z pola, NA KOŃCU (po wyniku, trybie i zamrożeniu): sprzątnięcie
 //                                       świata bitwy (wrogowie, wraki, pociski, rakiety, niezebrane kontenery)
-//   hooks.arrived(params) — podpis przylotu (`settle`), hooks.mapClosed() — `hold` zamknięcia podglądu mapy
+//   hooks.arrived(params) — podpis przylotu (`settle`), hooks.mapClosed() — `hold` zamknięcia podglądu mapy,
+//   hooks.mapOpened() — `hold` otwarcia podglądu (mapa układu CIC zamyka się dopiero pod zakryciem)
 //   hooks.viewReady()           → false, gdy obraz strefy (ZoneView, etap 1B) jeszcze nie gotowy (wypiek, rozgrzewka):
 //                                 `hold` przejść, które WŁĄCZAJĄ scenę strefy (wylot, podgląd mapy), trzyma zakrycie do
 //                                 gotowości (limit `ZONE_VIEW_WAIT_S`); brak haka / wartość inna niż false = gotowy
@@ -618,6 +619,8 @@ export function createZoneMode(opts) {
       zm.cam.zoomTarget = ZONE_CAMERA.flight;
       call('setZoneView', true);
       call('showGameUi', false);
+      // mapa układu (CIC), z której otwarto mapę gwiezdną, znika dopiero pod zakryciem (efekt kurczy ją w `out`)
+      call('mapOpened');
       releaseWhenViewReady(tr);
     } else if (kind === 'mapClose') {
       zm.map.open = false;
