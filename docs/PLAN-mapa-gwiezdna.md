@@ -769,3 +769,17 @@ liczby startowe do strojenia w grze):
 - ZAPIS: stan eskalacji nie idzie do zapisu (po wczytaniu spokój, flota przechwytująca znika jak wezwania w drodze).
 - OBRAZ: boje, patrole i flota z istniejących kadłubów i obiektów (bez nowych modeli w tej wersji); haki przekrojowe
   `AGENTS.md` (mgła wojny, kotwice soczewki warpa, radar przez `radarFeed`, rozgrzewka).
+- STAN WERSJI 1 (czubek 451b7159; moduł `src/game/zone/borderGuard.js`, blok „STRAŻ GRANICZNA” w `index.html`, reguła
+  `straz-graniczna`, narzędzie `scripts/webgpu/straz-gra.mjs`): w grze w obu trybach renderu (próba: worker 17/17, off
+  17/17, trzy strony, 0 błędów). Włączenie: kampania w toku albo `?blokada=1` / `ZoneDev.blockade(true)` („ROZKAZ
+  DOWÓDZTWA”); działa też poza Słońcem. Nastawy (wszystkie w `BORDER_GUARD_TUNE`): boje co 150 km okręgu, moc czujników
+  boi 385 km (Atlas z sygnaturą 1,3 wykryty przy ~300 km, z wyłączonym zasilaniem ~90 km, zamaskowany ~45 km), sieć na
+  linii wykrywa zawsze 8 km od okręgu; 6 patroli 40 km wewnątrz granicy; ostrzeżenie 1 — 300 km, ostrzeżenie 2 — 120 km
+  albo 20 s, przechwycenie — przekroczenie albo 15 s dalej; odwołanie — 150 km w głąb przez 3 s, odprowadzenie 25 s;
+  fale 3 okręty + 2 na falę (najwyżej 9, od fali 2 z pancernikiem), okręty biją tylko gracza i jego jednostki;
+  przejęcie — zasilanie wyłączone albo silniki martwe albo kadłub < 30% przy okręcie straży ≤ 15 km przez 3 s, kara
+  25 000 CR + 10 000 za każdą kolejną falę, Atlas pod planetą domu (bez domu — 150 km w głąb od granicy).
+- BRAKI WERSJI 1: boje i patrole to znaczniki (HUD w świecie, radar, CIC) — bez bryły 3D i bez okrętów patroli w
+  świecie; czujka nie pokazuje stref wykrycia boi (obraz czujników nie zna wrogiego źródła bez bytu — zmiana w obszarze
+  `zasieg-czujnikow`). Pytanie zadane użytkownikowi 2026-11-25: czy wersja 2 ma dać bojom bryłę i zrobić z patroli
+  prawdziwe okręty (rekomendacja: najpierw próba w grze na wersji 1).
