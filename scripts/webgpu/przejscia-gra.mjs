@@ -232,6 +232,25 @@ for (const [mi, mode] of modes.entries()) {
       await step(40);
       await shot('p2a-uklad', 'P2a: układ po settle');
       await collect('Słońce (P2a)');
+      // ── P2b: drugi wylot i przylot do INNEGO układu (przeładowanie — ekran ładowania z blaskiem gwiazdy) ──
+      await ev('window.ZoneDev.toBoundary(0.6, 1500)');
+      await step(20);
+      await ev('window.ZoneDev.crossBoundary(600)');
+      await until('depart', 'in', 0.5);
+      await idle();
+      await step(30);
+      r.p2b = await ev(`window.ZoneDev.toJumpPoint(${JSON.stringify(TARGET)}, 0, true, 0.6)`);
+      if (await until('arrive', 'out', 0.7)) await shot('p2b-out-blask', 'P2b out: wjazd w gwiazdę celu, blask');
+      await until('arrive', 'hold', 0);
+      await collect('Słońce (P2b do przeładowania)');
+      await ev('window.__harness.hold(false)');
+      await afterReload('p2b', 'P2b przylot');
+      if (await until('arrive', 'in', 0.15)) await shot('p2b-in-odslona', 'P2b in: układ celu z daleka, blask schodzi ku gwieździe');
+      if (await until('arrive', 'in', 0.5)) await shot('p2b-in-dojazd', 'P2b in: kamera układu dojeżdża');
+      await idle();
+      await step(40);
+      await shot('p2b-uklad', 'P2b: układ celu po settle');
+      await collect(`${TARGET} (P2b po przeładowaniu)`);
       throw new Error('koniec na życzenie (--tylko granica)');
     }
 
