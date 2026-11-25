@@ -90,22 +90,34 @@ export function splitLootManifest(manifest, n) {
 }
 
 /**
- * Plan spotkania z flotą `fleet` (rekord floty sektora). `opts`: `initiator` ('pirate' — przechwycenie, 'player' —
+ * Plan spotkania z flotą `fleet` (rekord floty sektora). ŁUP raz na życie bandy (przegląd etapu 2, uwaga 1): manifest
+ * dzielony na PEŁNY skład bojowy (`fleetComposition`), a żywe okręty — straty zdejmują skład od końca, więc indeksy
+ * `< liczebność − losses` — niosą tylko swoje pierwotne części; łup zestrzelonych wcześniej (ucieczka gracza) nie wraca
+ * w następnym spotkaniu. `opts`: `initiator` ('pirate' — przechwycenie, 'player' —
  * atak), `dirX`, `dirY` — kierunek, z którego przychodzi wróg (od Atlasa do floty w strefie; zerowy — zza rufy przy
  * przechwyceniu, przed dziobem przy ataku), `heading` — kurs Atlasa w strefie. Zwraca { fleetId, name, kind, initiator,
  * ships: [{ i, cls, key, mode, loot }], total, dirX, dirY, heading, waves: [] (numery okrętów fal — `nextWave`),
  * spawned, lootTotal }.
  */
 export function planEncounter(fleet, opts = {}) {
-  const comp = fleetCompositionAlive(fleet).filter((c) => FLEET_COMBAT_CLASSES.includes(c));
-  const ships = [];
-  for (let i = 0; i < comp.length; i++) {
-    const hull = fleetHullFor(fleet, comp[i], i);
-    if (hull) ships.push({ i: ships.length, cls: comp[i], key: hull.key, mode: hull.mode, loot: null });
+  const full = fleetComposition(fleet);
+  const alive = full.length - Math.max(0, Math.min(full.length, fleet?.losses | 0));
+  // okręty bojowe pełnego składu (indeks w składzie — żywy, gdy < alive); kadłub z numeru okrętu bojowego
+  const all = [];
+  for (let i = 0; i < full.length; i++) {
+    const cls = full[i];
+    if (!FLEET_COMBAT_CLASSES.includes(cls)) continue;
+    const hull = fleetHullFor(fleet, cls, all.length);
+    if (hull) all.push({ at: i, cls, key: hull.key, mode: hull.mode });
   }
   const manifest = fleet?.kind === 'pirate' ? pirateLootManifest(fleet) : { fuelCells: 0, cargo: {} };
-  const parts = splitLootManifest(manifest, ships.length);
-  for (let i = 0; i < ships.length; i++) ships[i].loot = parts[i];
+  const parts = splitLootManifest(manifest, all.length);
+  const ships = [];
+  for (let k = 0; k < all.length; k++) {
+    const s = all[k];
+    if (s.at >= alive) continue;
+    ships.push({ i: ships.length, cls: s.cls, key: s.key, mode: s.mode, loot: parts[k] });
+  }
   const heading = Number(opts.heading) || 0;
   let dx = Number(opts.dirX) || 0;
   let dy = Number(opts.dirY) || 0;
@@ -132,18 +144,21 @@ export function planEncounter(fleet, opts = {}) {
   };
 }
 
+/** Brak fali — wspólna zamrożona tablica (klatka bitwy pyta o falę co klatkę; przegląd etapu 2, uwaga 9). */
+export const NO_WAVE = Object.freeze([]);
+
 /**
  * Następna fala: ile okrętów wezwać, gdy na polu żyje `alive` (0 — bez fali). Pierwsza fala — do `maxOnField`; kolejne,
  * gdy żywych < `waveBelow`, dopełniają do `maxOnField`. Zapisuje numery okrętów fali w `plan.waves` i przesuwa
- * `plan.spawned`; zwraca tablicę numerów (pustą — bez fali).
+ * `plan.spawned`; zwraca tablicę numerów (bez fali — wspólna `NO_WAVE`, bez alokacji).
  */
 export function nextWave(plan, alive) {
   const left = plan.total - plan.spawned;
-  if (left <= 0) return [];
-  if (plan.spawned > 0 && alive >= ZONE_BATTLE.waveBelow) return [];
+  if (left <= 0) return NO_WAVE;
+  if (plan.spawned > 0 && alive >= ZONE_BATTLE.waveBelow) return NO_WAVE;
   const room = Math.max(0, ZONE_BATTLE.maxOnField - Math.max(0, alive | 0));
   const n = Math.min(left, room);
-  if (n <= 0) return [];
+  if (n <= 0) return NO_WAVE;
   const list = [];
   for (let k = 0; k < n; k++) list.push(plan.spawned + k);
   plan.spawned += n;

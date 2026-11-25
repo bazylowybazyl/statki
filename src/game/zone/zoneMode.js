@@ -8,8 +8,9 @@
 //   hooks.departBlockers()      → { … } pola `departBlockReason` (zwykły lot, blokada masy, kampania…)
 //   hooks.craftAboard()         → true, gdy fregata zwiadu i eskadry są na pokładzie (charge czeka na powrót)
 //   hooks.recallCraft()         — rozkaz powrotu na pokład (fregata, eskadry)
-//   hooks.onDepartCharge(tr)    — HUD układu gaśnie, skrzydło dostaje POWRÓT
-//   hooks.freezeWorld(tr)       — `hold` wylotu: dźwięki świata, HUD, CIC, lina holownicza; Atlas stoi w rogu
+//   hooks.onDepartCharge(tr)    — HUD układu gaśnie, TRAVEL TO gaśnie (POWRÓT skrzydła — w `hold`, `freezeWorld`)
+//   hooks.freezeWorld(tr)       — `hold` wylotu i skoku z pola: POWRÓT skrzydła (pod zakryciem — przerwane przejście
+//                                 go nie wysyła), dźwięki świata, HUD, CIC, lina holownicza; Atlas stoi
 //   hooks.unfreezeWorld(c, tr)  — `hold` przylotu do układu strony: Atlas w rogu `c`, kamera, zegary bez skoku
 //   hooks.reloadInto(id, c, tr) — `hold` przylotu do INNEGO układu: zapis, rekord przejścia, przeładowanie
 //   hooks.setZoneView(on)       — obraz strefy (ZoneView / nakładka) zamiast świata
@@ -21,9 +22,10 @@
 //   hooks.reloadIntoBattle(battle, tr) — `hold` przechwycenia na stronie UKŁADU: zapis (`battle`), rekord przejścia,
 //                                       przeładowanie do `?strefa=1&wczytaj=1&przejscie=intercept`
 //   hooks.disengageBlockers()         → { dead, enemyNear } (skok w strefę z pola: żaden wróg bliżej niż 30 km)
-//   hooks.onDisengageCharge(tr)       — `charge` skoku z pola: skrzydło dostaje POWRÓT
-//   hooks.battleEnd(battle, tr)       → { outcome, destroyed, heading } — `hold` skoku z pola: wynik, sprzątnięcie świata
-//                                       bitwy (wrogowie, wraki, pociski, rakiety, niezebrane kontenery)
+//   hooks.onDisengageCharge(tr)       — `charge` skoku z pola: TRAVEL TO gaśnie (POWRÓT skrzydła — w `hold`)
+//   hooks.battleResult(battle, tr)    → { outcome, destroyed, heading } — `hold` skoku z pola: wynik (bez zmian świata)
+//   hooks.battleClear(battle, tr)     — `hold` skoku z pola, NA KOŃCU (po wyniku, trybie i zamrożeniu): sprzątnięcie
+//                                       świata bitwy (wrogowie, wraki, pociski, rakiety, niezebrane kontenery)
 //   hooks.arrived(params) — podpis przylotu (`settle`), hooks.mapClosed() — `hold` zamknięcia podglądu mapy
 //   hooks.viewReady()           → false, gdy obraz strefy (ZoneView, etap 1B) jeszcze nie gotowy (wypiek, rozgrzewka):
 //                                 `hold` przejść, które WŁĄCZAJĄ scenę strefy (wylot, podgląd mapy), trzyma zakrycie do
@@ -126,6 +128,13 @@ export function createZoneMode(opts) {
 
     /** Położenie gracza do bloku zapisu strefy. */
     saveLocation() {
+      // przechwycenie przed `hold` (charge / out — z efektami etapu 3 do ~2,5 s): banda ma już przerwę w pościgu, więc
+      // zapis `zone` gubiłby bitwę — F5 wraca do spotkania (przegląd etapu 2, uwaga 3)
+      const tr = zm.transitions.current;
+      if (tr && tr.kind === 'intercept' && (tr.phase === 'charge' || tr.phase === 'out')) {
+        const p = tr.params;
+        return zm.battleLocation({ fleetId: p.fleetId, initiator: p.initiator, x: p.x, y: p.y, heading: p.heading, lastSystemId: zm.state?.lastSystemId || null });
+      }
       if (zm.mode === 'zone') return { kind: 'zone' };
       if (zm.mode === 'battle' && zm.battle) return zm.battleLocation();
       return { kind: 'system', id: zm.saveSystemId(), corner: Number.isInteger(zm.entryCorner) ? zm.entryCorner : null };
@@ -416,14 +425,12 @@ export function createZoneMode(opts) {
         if (lock) { si.thrust = 0; si.turn = 0; si.burn = false; }
         else { si.thrust = input?.thrust || 0; si.turn = input?.turn || 0; si.burn = !!input?.burn; }
         stepZone(st, gameDt, true, !lock && !!input?.manual);
-        if (st.encounter) {
-          const e = st.encounter;
-          st.encounter = null;
-          zm.beginEncounter(e.fleetId, e.initiator);
-        }
       } else {
         stepZone(st, gameDt, false);
       }
+      // przechwycenia z kolejki — po trwającym przejściu (przegląd etapu 2, uwaga 7: dawniej zdarzenie ginęło, gdy
+      // trwało inne przejście albo gdy w jednym kroku przyszły dwa; banda ma już wtedy przerwę w pościgu)
+      if (st.encounters.length && !zm.transitions.active) takeEncounters();
       stepCamera(realDt, input);
       if (zm._resumeFrames >= 0 && zm.transitions.phase === 'hold') {
         zm._resumeFrames++;
@@ -488,6 +495,25 @@ export function createZoneMode(opts) {
     zm.transitions.release();
   }
 
+  /**
+   * Kolejka przechwyceń (`st.encounters`), wołana bez trwającego przejścia: w trybie strefy pierwsza banda, która może
+   * walczyć, dostaje bitwę (`beginEncounter`), reszta odpada JAWNIE — wpis w dzienniku; poza strefą (układ, bitwa)
+   * odpadają wszystkie. Bez cichej utraty.
+   */
+  function takeEncounters() {
+    const st = zm.state;
+    const q = st.encounters;
+    const nameOf = (id) => { const f = st.fleets.fleets.find((x) => x.id === id); return f ? f.name : id; };
+    let started = null;
+    for (let i = 0; i < q.length; i++) {
+      const e = q[i];
+      if (!started && zm.mode === 'zone' && zm.beginEncounter(e.fleetId, e.initiator)) { started = e; continue; }
+      const why = started ? `trwa bitwa z: ${nameOf(started.fleetId)}` : zm.mode !== 'zone' ? 'gracz poza strefą' : 'banda nie może walczyć';
+      zoneLog(st, `Przechwycenie: ${nameOf(e.fleetId)} — odpada (${why})`);
+    }
+    q.length = 0;
+  }
+
   /** Powód odmowy skoku z pola bitwy teraz (hak `disengageBlockers`) albo null. */
   function disengageRecheck() {
     const f = call('disengageBlockers') || {};
@@ -535,7 +561,8 @@ export function createZoneMode(opts) {
     zm.cam.free = prev.free;
     zm.pendingDepart = null;
     zm.pendingDisengage = false;
-    if (prev.mode !== 'battle') zm.battle = null;
+    // bitwa sprzed przejścia wraca w całości (skok z pola do ponowienia); poza bitwą — bez spotkania
+    zm.battle = prev.mode === 'battle' ? prev.battle : null;
     const safe = (name, ...a) => { try { call(name, ...a); } catch (e2) { if (typeof console !== 'undefined') console.error(`[strefa] ${name}:`, e2); } };
     safe('setZoneView', zm.showsZone);
     safe('showGameUi', !zm.showsZone);
@@ -632,11 +659,16 @@ export function createZoneMode(opts) {
       call('setZoneView', false);
       zm.transitions.release();
     } else if (kind === 'disengage') {
+      // przegląd etapu 2 (5): wynik, zastosowanie do flot, zamrożenie i tryb PRZED sprzątnięciem świata bitwy (na
+      // końcu) — wyjątek w środku (`holdFailed`) zostawia całą bitwę do ponowienia skoku; wynik stosowany raz (`applied`)
       const b = zm.battle;
-      const res = call('battleEnd', b, tr) || {};
+      const res = call('battleResult', b, tr) || {};
       const outcome = res.outcome === 'victory' ? 'victory' : 'escape';
       const destroyed = Math.max(0, res.destroyed | 0);
-      if (b?.fleetId) applyPlayerBattle(st.fleets, sector, b.fleetId, { outcome, destroyed });
+      if (b?.fleetId && !b.applied) {
+        applyPlayerBattle(st.fleets, sector, b.fleetId, { outcome, destroyed });
+        b.applied = true;
+      }
       call('freezeWorld', tr);
       // statek strefy nad miejscem bitwy, kurs Atlasa z pola, w nurcie (jak po wylocie z układu)
       const sh = st.ship;
@@ -654,7 +686,6 @@ export function createZoneMode(opts) {
       st.player.y = sh.y;
       st.player.active = true;
       st.autopilot = null;
-      zm.battle = null;
       zm.pendingDisengage = false;
       zm.mode = 'zone';
       zm.map.open = false;
@@ -664,6 +695,8 @@ export function createZoneMode(opts) {
       call('setZoneView', true);
       call('showGameUi', false);
       zoneLog(st, `Bitwa${b?.name ? ` (${b.name})` : ''}: ${outcome === 'victory' ? 'zwycięstwo' : 'ucieczka'} — zniszczone okręty: ${destroyed}`);
+      call('battleClear', b, tr);
+      zm.battle = null;
       releaseWhenViewReady(tr);
     } else if (typeof hooks.holdHook === 'function') {
       // rodzaje bez pracy tutaj (bitwa — etap 2): hak gry, który sam zwalnia `hold`
@@ -676,7 +709,7 @@ export function createZoneMode(opts) {
   // Słuchacz faz: tu gra robi pracę przejść (`hold`), zgłasza HUD i obraz.
   zm.transitions.onPhase((kind, phase, tr) => {
     if (phase === 'hold') {
-      const prev = { mode: zm.mode, map: zm.map.open, free: zm.cam.free };
+      const prev = { mode: zm.mode, map: zm.map.open, free: zm.cam.free, battle: zm.battle };
       try { holdWork(kind, tr); } catch (err) { holdFailed(kind, err, prev); }
       return;
     }

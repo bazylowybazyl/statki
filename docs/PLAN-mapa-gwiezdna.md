@@ -629,3 +629,30 @@ synchronicznych, oba tryby renderu, zrzuty w `.tmp/podroz/<tag>/`. Słońce bez 
     (komunikat); lina holownicza puszcza wrak;
   - wypieki strefy są gotowe PRZED pierwszym wylotem (ekran ładowania albo praca w tle w budżecie klatki) — nigdy w
     chwili skoku.
+
+### Stan wdrożenia (2026-11-25)
+
+- Na gałęzi `strefa/integracja` (czubek e959279b + ten wpis): etap 1A (tryb strefy, przejścia na `fade`, zapis, HUD),
+  1B (obraz strefy w Core3D, obrazy tła z plików, poprawki po przeglądzie), etap 2 (bitwa w strefie). Narzędzie
+  `scripts/webgpu/podroz-gra.mjs` na gałęzi 1A przed scaleniem: worker 28/28, off 29/29, 0 błędów, 0 pipeline'ów sync
+  (off — znana czwórka PMREM z `shipModels3DGame.js`, sprzed tej pracy). Test styku tabel przejść gra ↔ render:
+  `tests/zoneTransitionTables.test.mjs`.
+- Decyzja użytkownika 2026-11-25 („wepnij do gry, potestuję”): efekty przejść z dema wchodzą do gry w kształcie z dema
+  (bez osobnej oceny dema), użytkownik ocenia je w grze. Wpina sesja efektów (etap 3, część druga): czasy faz i funkcje
+  zakrycia w czystym module gry, obraz w `src/3d/zoneFx/`, przełącznik `?przejscia=fade` = dawne wygaszenie.
+- Przegląd etapu 2 (10 uwag — sesja 1A poprawia): łup dzielony na PEŁNY skład bandy, żywe okręty niosą tylko swoje
+  części (każda sztuka manifestu do zdobycia raz na życie bandy — ucieczka i ponowny atak nie dublują łupu);
+  sprzątnięcie pola obejmuje też zagrożenia rdzeni (`ReactorGame.clear()`), wszystkie wezwania w drodze i kapsuły
+  ratunkowe; zapis w fazach `charge` / `out` przechwycenia = położenie `battle`; POWRÓT skrzydła dopiero w `hold`
+  (wylot P1 i skok z pola P5); zdarzenie przechwycenia czeka na koniec trwającego przejścia; zestrzelenia z klatki
+  skoku wchodzą do wyniku.
+- Rozstrzygnięcia sesji prowadzącej po przeglądzie: warp w układzie strony pustki w czasie bitwy zostaje dozwolony
+  (ucieczka = wynik `escape`); ogniwo paliwa podniesione przy pełnym baku przepada; liczebność fal 12 / 8 zostaje do
+  bitwy próbnej użytkownika (bandy mają 11–18 okrętów — pierwsza fala to 12 okrętów naraz przeciw samemu Atlasowi).
+- Próby użytkownika: serwer Vite z worktree `strefa-integracja` na porcie 5450 (osobny zapis gry — inny adres niż
+  5173); `?strefa=1` + „Nowa gra” = start od razu w strefie przy Słońcu. Main bez zmian — scalenie na słowo użytkownika,
+  po poprawkach przeglądu i sprawdzeniu całości (§ „Sprawdzenie całości”).
+- Zostaje: wpięcie efektów (etap 3), poprawki przeglądu etapu 2, wspólny strażnik ciszy harnessów w
+  `scripts/webgpu/wspolne.mjs` (dziś dwie kopie tej samej reguły w `podroz-gra.mjs` i `strefa-obraz-gra.mjs`),
+  sprawdzenie całości w obu trybach renderu i obraz Słońca bez zmian względem main (`zrzuty.mjs` + `porownaj.mjs`, po
+  kolei), pad (skok w układzie, wybór układu na mapie).

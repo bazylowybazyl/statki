@@ -1248,7 +1248,7 @@
     } from "./src/data/lootGear.js";
     import {
       createEscapePods, launchEscapePods, stepEscapePods, setEscapePodRoute, escapePodsAllowed, POD_KIND,
-      fillEscapePodRenderFrame, escapePodCloakHidden, retargetEscapePods, bindEscapePodBays
+      fillEscapePodRenderFrame, escapePodCloakHidden, retargetEscapePods, bindEscapePodBays, clearEscapePods
     } from "./src/game/escapePods.js";
     import {
       createEscapePodRouter, syncEscapePodRouter, pickEscapePodStation, routeEscapePod, POD_PATH_STRIDE
@@ -18285,7 +18285,8 @@
           reloadIntoBattle: zoneReloadIntoBattle,
           disengageBlockers: zoneDisengageBlockers,
           onDisengageCharge: zoneDisengageCharge,
-          battleEnd: zoneBattleEnd,
+          battleResult: zoneBattleResult,
+          battleClear: zoneBattleClear,
           arrived: zoneArrived,
           mapClosed: zoneMapClosed,
           viewReady: zoneViewIsReady
@@ -18423,13 +18424,23 @@
       try { ScoutBay.recall(); } catch { /* fregata w ładowni */ }
       if (pruneSquadList() > 0) SQUAD.order = 'return';
     }
-    /** `charge` wylotu: skrzydło dostaje POWRÓT, kurs TRAVEL TO gaśnie. */
+    /** `charge` wylotu: kurs TRAVEL TO gaśnie (POWRÓT skrzydła — w `hold`, `zoneFreezeWorld`). */
     function zoneDepartCharge() {
-      try { returnSupportWingToEarth(); } catch (err) { console.warn('[strefa] POWRÓT skrzydła:', err); }
       if (travelNav.active) cancelTravel(null);
+    }
+    /**
+     * POWRÓT skrzydła POD ZAKRYCIEM (`hold` wylotu i skoku z pola — przegląd etapu 2, uwaga 6; dawniej w `charge`, więc
+     * przerwany wylot / skok zostawiał gracza bez skrzydła): rozkaz POWRÓT i od razu koniec skoku — świat zaraz staje,
+     * skrzydło nie wisi w pół skoku do powrotu na stronę.
+     */
+    function zoneWingHome() {
+      try { returnSupportWingToEarth(); } catch (err) { console.warn('[strefa] POWRÓT skrzydła:', err); }
+      for (const npc of npcs.slice()) if (npc && !npc.dead && npc.__warpReturn) dematerializeSupportUnit(npc);
+      try { supportReturn.clear(); } catch { /* bez powrotów w toku */ }
     }
     /** `hold` wylotu: świat strony staje (dźwięki, HUD, CIC, lina holownicza); Atlas stoi w rogu wylotu. */
     function zoneFreezeWorld() {
+      zoneWingHome();
       releaseWreckTow('HOL: LINA PUSZCZONA — SKOK W STREFĘ');
       if (CICDisplay.active) CICDisplay.close();
       try { closeWorldCommandMenu(); } catch { /* menu zamknięte */ }
@@ -19089,7 +19100,10 @@
     /** Odległość najbliższego wroga (żywe okręty i wezwania w drodze) i dostępność skoku z pola (≥ 30 km). */
     function zoneBattleCheckJump() {
       const B = ZoneBattle;
-      if (!B.plan || !ship) { B.canJump = false; return false; }
+      if (!ship) { B.canJump = false; return false; }
+      // tryb bitwy bez planu (sprzątnięcie przerwane wyjątkiem w `hold` skoku — przegląd etapu 2, uwaga 5): nie ma z kim
+      // walczyć — skok dostępny, inaczej wieczne „WRÓG BLIŻEJ NIŻ 30 KM”
+      if (!B.plan) { B.canJump = true; B.nearest = Infinity; return true; }
       const px = ship.pos.x;
       const py = ship.pos.y;
       let best = Infinity;
@@ -19119,11 +19133,12 @@
       return can;
     }
 
-    /** Klatka bitwy (po kroku świata, czas gry): śmierci i łup, fale, koniec spotkania, dostępność skoku z pola. */
-    function zoneBattleFrame(dt) {
+    /**
+     * Śmierci okrętów wroga od ostatniego przeglądu: licznik zestrzeleń (`spill` — z łupem i komunikatem; okręt zniknięty
+     * bez zniszczenia — pominięty). Zwraca liczbę żywych śledzonych okrętów.
+     */
+    function zoneBattleCountDeaths(spill) {
       const B = ZoneBattle;
-      if (!B.plan || !(dt > 0)) return;
-      B.t += dt;
       let alive = 0;
       for (let i = 0; i < B.tracked.length; i++) {
         const t = B.tracked[i];
@@ -19134,14 +19149,25 @@
           if (!t.rec) continue;
           if (e.warpedOut) { B.failed++; continue; }
           B.destroyed++;
-          zoneBattleSpillLoot(t);
-          pushZoneMessage(`WRÓG ZNISZCZONY: ${B.destroyed} / ${B.plan.total}`, 1.8, { tone: 'good', label: 'BITWA' });
+          if (spill) {
+            zoneBattleSpillLoot(t);
+            pushZoneMessage(`WRÓG ZNISZCZONY: ${B.destroyed} / ${B.plan.total}`, 1.8, { tone: 'good', label: 'BITWA' });
+          }
           continue;
         }
         alive++;
       }
+      return alive;
+    }
+    /** Klatka bitwy (po kroku świata, czas gry): śmierci i łup, fale, koniec spotkania, dostępność skoku z pola. */
+    function zoneBattleFrame(dt) {
+      const B = ZoneBattle;
+      if (!B.plan || !(dt > 0)) return;
+      B.t += dt;
+      const alive = zoneBattleCountDeaths(true);
       if (!ship || ship.destroyed) return;
-      if (B.t >= B.nextWaveAt) {
+      // fala: tylko póki skład nie jest cały wezwany (nextWave bez fali — wspólna pusta tablica, bez alokacji)
+      if (B.plan.spawned < B.plan.total && B.t >= B.nextWaveAt) {
         const wave = nextWave(B.plan, alive + B.pendingCalls);
         if (wave.length) {
           zoneBattleSpawnWave(wave);
@@ -19161,25 +19187,25 @@
     function zoneDisengageBlockers() {
       return { dead: !ship || !!ship.destroyed, enemyNear: !zoneBattleCheckJump() };
     }
-    /** `charge` skoku z pola: skrzydło (wezwania wsparcia w bitwie) dostaje POWRÓT, kurs TRAVEL TO gaśnie. */
+    /** `charge` skoku z pola: kurs TRAVEL TO gaśnie (POWRÓT skrzydła — w `hold`, `zoneFreezeWorld`). */
     function zoneDisengageCharge() {
-      try { returnSupportWingToEarth(); } catch (err) { console.warn('[strefa] POWRÓT skrzydła:', err); }
       if (travelNav.active) cancelTravel(null);
     }
-    /** Wezwania wroga w drodze (zaplanowane przyloty bez okrętu) odwołane — efekt przylotu gaśnie. */
+    /**
+     * WSZYSTKIE zaplanowane przyloty wezwań w drodze (wróg i wsparcie gracza — przegląd etapu 2, uwaga 4) odwołane, efekt
+     * przylotu gaśnie: strona pustki ma po skoku z pola zamrożony świat, a miejsce bitwy jest stałe — okręt wezwania
+     * przyleciałby w następnej bitwie.
+     */
     function zoneBattleCancelCalls() {
       const pend = supportCallIns.pending;
-      for (let i = pend.length - 1; i >= 0; i--) {
-        if (!pend[i].req?.opts?.__zoneBattle) continue;
-        warpTraffic.cancelArrival?.(pend[i].rec);
-        pend.splice(i, 1);
-      }
+      for (let i = pend.length - 1; i >= 0; i--) warpTraffic.cancelArrival?.(pend[i].rec);
+      pend.length = 0;
       ZoneBattle.pendingCalls = 0;
     }
     /**
      * Świat bitwy sprzątnięty (hold skoku z pola): wszystkie okręty strony pustki znikają bez wraku (wróg, skrzydło
-     * w POWROCIE, myśliwce), wezwania w drodze odwołane, wraki (gorące i zimne), pociski, rakiety i niezebrane kontenery
-     * przepadają — po powrocie do bitwy (to samo miejsce) nic nie zostaje ze starego pola.
+     * w POWROCIE, myśliwce), wezwania w drodze odwołane, wraki (gorące i zimne), pociski, rakiety, zdarzenia rdzeni
+     * reaktorów, odroczone starty myśliwców, kapsuły ratunkowe (stracone — strona pustki nie ma stacji) i niezebrane kontenery przepadają — po powrocie do bitwy (to samo miejsce) nic nie zostaje ze starego pola.
      */
     function zoneBattleClearField() {
       zoneBattleCancelCalls();
@@ -19195,17 +19221,32 @@
       coldWrecks.length = 0;
       bullets.length = 0;
       try { window.rocketSystem3D?.clearAll?.(); } catch (err) { console.warn('[strefa] bitwa: rakiety', err); }
+      // rdzenie reaktorów: strumienie, kule, wybuchy wtórne i detonacje odroczone (zegar stoi w strefie — ożyłyby w
+      // następnej bitwie w tym samym miejscu); odroczone starty myśliwców nosicieli. GameBlasts kolejki nie ma — wybuch
+      // idzie od razu rekordem do renderu.
+      try { ReactorGame.clear(); } catch (err) { console.warn('[strefa] bitwa: rdzenie reaktorów', err); }
+      __carrierSpawnQueue.length = 0;
+      __fighterLaunchQueue.length = 0;
+      // kapsuły ratunkowe (okręty skrzydła gracza zniszczone w bitwie): strona pustki nie ma stacji — kapsuły bez celu
+      // dryfują do rozliczenia „stracona”; świat stoi w strefie, więc wisiałyby do następnej bitwy — stracone teraz
+      escapePods.stats.lost += escapePods.count;
+      clearEscapePods(escapePods);
       clearLootContainers(lootContainers);
     }
-    /** Hak `battleEnd` (hold skoku z pola): wynik spotkania, kurs Atlasa, sprzątnięcie świata bitwy. */
-    function zoneBattleEnd() {
+    /** Hak `battleResult` (hold skoku z pola): wynik spotkania i kurs Atlasa — bez zmian świata. */
+    function zoneBattleResult() {
       const B = ZoneBattle;
+      // zestrzelenia z klatki `hold` (kontroler idzie przed klatką bitwy) — do wyniku, bez fal i łupu (przegląd
+      // etapu 2, uwaga 8: inaczej ostatni okręt zestrzelony tuż przed skokiem dawał `escape` zamiast `victory`)
+      if (B.plan) zoneBattleCountDeaths(false);
       const destroyed = B.destroyed;
       const outcome = B.plan ? encounterOutcome(B.plan, destroyed, false) : 'escape';
-      const heading = Number(ship?.angle) || 0;
+      return { outcome, destroyed, heading: Number(ship?.angle) || 0 };
+    }
+    /** Hak `battleClear` (hold skoku z pola, na końcu — po wyniku, trybie i zamrożeniu): sprzątnięcie świata bitwy. */
+    function zoneBattleClear() {
       zoneBattleClearField();
       zoneBattleReset();
-      return { outcome, destroyed, heading };
     }
     /** Hak `reloadIntoBattle` (przechwycenie na stronie UKŁADU): zapis spotkania, rekord przejścia, strona pustki. */
     function zoneReloadIntoBattle(battle, tr) {

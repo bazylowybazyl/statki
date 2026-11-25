@@ -189,7 +189,7 @@ test('skok z pola bitwy (P5): odmowa przy wrogu < 30 km, czekanie na pokład, wy
   let aboard = true;
   let end = { outcome: 'escape', destroyed: 2, heading: 1.2 };
   const m = make(null, { hooks: {
-    battleBegin: () => true, disengageBlockers: () => ({ dead: false, enemyNear: near }), battleEnd: () => end,
+    battleBegin: () => true, disengageBlockers: () => ({ dead: false, enemyNear: near }), battleResult: () => end,
     craftAboard: () => aboard
   } });
   m.zm.startFreshVoid();
@@ -464,4 +464,140 @@ test('obraz strefy niegotowy (ZoneView.ready === false): hold wylotu i otwarcia 
   r.zm.requestDepart(0, { x: 5.75e6, y: -5.75e6 });
   frames(r.zm, 1);
   assert.equal(r.zm.transitions.active, false);
+});
+
+test('przegląd etapu 2 (5): wyjątek w hold skoku z pola — bitwa wraca w całości, sprzątnięcie nie ruszyło, wynik do flot raz', () => {
+  let boom = true;
+  let cleared = 0;
+  const m = make(null, { hooks: {
+    battleBegin: () => true, disengageBlockers: () => ({ dead: false, enemyNear: false }),
+    battleResult: () => ({ outcome: 'escape', destroyed: 2, heading: 0.3 }),
+    battleClear: () => { cleared++; },
+    freezeWorld: () => { if (boom) throw new Error('hak zamrożenia'); }
+  } });
+  m.zm.startFreshVoid();
+  const f = m.zm.state.fleets.fleets.find((x) => x.kind === 'pirate');
+  f.mode = 2; f.x = m.zm.state.ship.x + 0.1; f.y = m.zm.state.ship.y;
+  m.zm.attack();
+  frames(m.zm, 1);
+  assert.equal(m.zm.mode, 'battle');
+  const battle = m.zm.battle;
+  const err = console.error;
+  console.error = () => {};
+  try {
+    m.zm.requestDisengage();
+    frames(m.zm, 1);
+  } finally { console.error = err; }
+  assert.equal(m.zm.mode, 'battle', 'tryb bitwy wraca');
+  assert.equal(m.zm.battle, battle, 'spotkanie w całości (skok do ponowienia)');
+  assert.equal(cleared, 0, 'sprzątnięcie świata nie ruszyło (idzie na końcu)');
+  assert.equal(m.zm.transitions.active, false);
+  assert.equal(f.losses, 2, 'wynik zastosowany przed wyjątkiem');
+  boom = false;
+  assert.equal(m.zm.requestDisengage(), null);
+  frames(m.zm, 1);
+  assert.equal(m.zm.mode, 'zone');
+  assert.equal(cleared, 1);
+  assert.equal(f.losses, 2, 'wynik do flot tylko raz');
+  assert.equal(m.zm.battle, null);
+});
+
+// Efekty etapu 3 wydłużą fazy (alarm ~1,2 s, ładowanie skoku ~2,5 s) — rejestr z dłuższymi fazami.
+function longFx() {
+  const fx = createTransitionFx();
+  fx.register('intercept', { name: 'test-dlugi', durations: { charge: 1.2, out: 1.3, in: 0.5, settle: 0.5 } });
+  fx.register('depart', { name: 'test-dlugi', durations: { charge: 2.5, out: 1.5, in: 0.5, settle: 0.5 } });
+  fx.register('disengage', { name: 'test-dlugi', durations: { charge: 2.5, out: 1.5, in: 0.5, settle: 0.5 } });
+  return fx;
+}
+function makeLong(pageSystemId, hooks = {}) {
+  const log = [];
+  const all = {
+    departBlockers: () => ({ ...OK }), craftAboard: () => true, recallCraft: () => log.push('recall'),
+    onDepartCharge: () => log.push('charge'), freezeWorld: () => log.push('freeze'), unfreezeWorld: () => log.push('unfreeze'),
+    setZoneView: (on) => log.push(`view:${on}`), showGameUi: () => {}, message: (t) => log.push(`msg:${t}`),
+    battleBegin: () => true, battleResult: () => ({ outcome: 'escape', destroyed: 0, heading: 0 }), battleClear: () => log.push('clear'),
+    disengageBlockers: () => ({ dead: false, enemyNear: false }), ...hooks
+  };
+  const zm = createZoneMode({ sector, pageSystemId, voidPage: !pageSystemId, hooks: all, fx: longFx() });
+  zm.setState(createZoneState(sector, { lastSystemId: pageSystemId || 'sol' }));
+  return { zm, log };
+}
+
+test('przegląd etapu 2 (3): F5 w charge / out przechwycenia (długie fazy) — zapis `battle` z parametrów przejścia', () => {
+  const m = makeLong(null);
+  m.zm.startFreshVoid();
+  const f = m.zm.state.fleets.fleets.find((x) => x.kind === 'pirate');
+  f.mode = 2; f.x = m.zm.state.ship.x + 0.1; f.y = m.zm.state.ship.y;
+  const sx = m.zm.state.ship.x;
+  assert.ok(m.zm.beginEncounter(f.id, 'pirate'));
+  frames(m.zm, 0.6);
+  assert.equal(m.zm.transitions.phase, 'charge');
+  let loc = m.zm.saveLocation();
+  assert.equal(loc.kind, 'battle');
+  assert.equal(loc.fleetId, f.id);
+  assert.equal(loc.initiator, 'pirate');
+  assert.equal(loc.x, sx);
+  frames(m.zm, 1.0);
+  assert.equal(m.zm.transitions.phase, 'out');
+  loc = m.zm.saveLocation();
+  assert.equal(loc.kind, 'battle');
+  frames(m.zm, 1.5);
+  assert.equal(m.zm.mode, 'battle');
+  assert.equal(m.zm.saveLocation().kind, 'battle');
+});
+
+test('przegląd etapu 2 (6): POWRÓT skrzydła dopiero w hold (freezeWorld) — przerwany wylot / skok z pola w długim charge go nie wysyła', () => {
+  let blocked = false;
+  const a = makeLong('sol', { departBlockers: () => ({ ...OK, atJumpPoint: !blocked }) });
+  assert.equal(a.zm.requestDepart(0, { x: 5.75e6, y: -5.75e6 }), null);
+  frames(a.zm, 1);
+  assert.equal(a.zm.transitions.phase, 'charge');
+  blocked = true;
+  frames(a.zm, 0.2);
+  assert.equal(a.zm.transitions.active, false, 'wylot przerwany w charge');
+  assert.ok(!a.log.includes('freeze'), 'skrzydło nie dostało POWROTU');
+  let near = false;
+  const b = makeLong(null, { disengageBlockers: () => ({ dead: false, enemyNear: near }) });
+  b.zm.startFreshVoid();
+  const f = b.zm.state.fleets.fleets.find((x) => x.kind === 'pirate');
+  f.mode = 2; f.x = b.zm.state.ship.x + 0.1; f.y = b.zm.state.ship.y;
+  b.zm.attack();
+  frames(b.zm, 4);
+  assert.equal(b.zm.mode, 'battle');
+  assert.equal(b.zm.requestDisengage(), null);
+  frames(b.zm, 1.5);
+  assert.equal(b.zm.transitions.phase, 'charge');
+  near = true;
+  frames(b.zm, 0.1);
+  assert.equal(b.zm.transitions.active, false, 'skok przerwany w charge');
+  assert.ok(!b.log.includes('freeze') && !b.log.includes('clear'), 'bitwa trwa ze skrzydłem');
+  near = false;
+  b.zm.requestDisengage();
+  frames(b.zm, 6);
+  assert.equal(b.zm.mode, 'zone');
+  assert.ok(b.log.indexOf('freeze') >= 0 && b.log.indexOf('freeze') < b.log.indexOf('clear'), 'POWRÓT w hold, sprzątnięcie na końcu');
+});
+
+test('przegląd etapu 2 (7): przechwycenie w trakcie przejścia czeka do jego końca; dwie bandy naraz — pierwsza bitwa, druga odpada jawnie', () => {
+  const begun = [];
+  const m = makeLong(null, { battleBegin: (b) => { begun.push(b.fleetId); return true; } });
+  m.zm.startFreshVoid();
+  const st = m.zm.state;
+  const [f1, f2] = st.fleets.fleets.filter((x) => x.kind === 'pirate');
+  for (const f of [f1, f2]) { f.mode = 2; f.x = st.ship.x + 0.1; f.y = st.ship.y; }
+  // inne przejście w toku (mapa w strefie nie jest przejściem — przechwycenie przez atak gracza na trzecią bandę
+  // zajmuje automat), w tej chwili zdarzenia floty dla dwóch band w jednym kroku
+  m.zm.transitions.start('depart', { params: { corner: 0 }, from: 'settle' });
+  assert.equal(m.zm.transitions.active, true);
+  st.encounters.push({ fleetId: f1.id, initiator: 'pirate' }, { fleetId: f2.id, initiator: 'pirate' });
+  frames(m.zm, 0.2);
+  assert.equal(st.encounters.length, 2, 'czekają na koniec trwającego przejścia — bez cichej utraty');
+  frames(m.zm, 0.6);
+  assert.equal(m.zm.transitions.kind, 'intercept');
+  assert.equal(m.zm.transitions.current.params.fleetId, f1.id, 'pierwsza banda — bitwa');
+  assert.equal(st.encounters.length, 0);
+  assert.ok(st.log.some((l) => l.text.includes(f2.name) && /odpada/.test(l.text)), 'druga banda odpada jawnie (dziennik)');
+  frames(m.zm, 4);
+  assert.deepEqual(begun, [f1.id]);
 });
