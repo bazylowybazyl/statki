@@ -1,9 +1,10 @@
 // STRAŻ GRANICZNA W PRAWDZIWEJ GRZE (2026-11-25; reguła `straz-graniczna`, docs/PLAN-mapa-gwiezdna.md § „Straż
 // graniczna — blokada granicy zamiast ściany”). Na tryb renderu (domyślnie oba po kolei: worker, off) świeża
 // przeglądarka i serwer Vite:
-//   0. strony bez blokady: układ bez domu (`?uklad=alfa-centauri`) i pustka (`?strefa=1`) — nowa gra, 0 błędów
-//      (`--strony 0` pomija);
-//   1. Słońce z `?blokada=1` — „Nowa gra” bez kampanii, blokada włączona, spokój;
+//   0. strony bez blokady: pustka (`?strefa=1`) i — z `--slonce 1` albo przy próbach na Słońcu — drugi układ; nowa gra,
+//      0 błędów (`--strony 0` pomija);
+//   1. układ prób `--uklad` (domyślnie Alfa Centauri; Słońce — kilka GB pamięci — tylko `--uklad sol`) z `?blokada=1` —
+//      „Nowa gra” bez kampanii, blokada włączona, spokój;
 //   2. podejście do granicy (teleport `ZoneDev.toBoundary` + ruch radialny `crossBoundary`): 420 km — spokój, 280 km —
 //      OSTRZEŻENIE 1 (wykrycie boją);
 //   3. 100 km — OSTRZEŻENIE 2, pościg patrolu;
@@ -18,7 +19,9 @@
 // Strażnik ciszy, mecz użytkownika, limity czasu i takt monitora — jak `podroz-gra.mjs` (kod skopiowany).
 //
 //   node scripts/webgpu/straz-gra.mjs [--tryby worker,off] [--tag nazwa] [--out .tmp/straz] [--port 5521]
-//        [--cisza 20] [--limit 60] [--limitKroku 90] [--limitPrzebiegu 15] [--strony 1]
+//        [--cisza 20] [--limit 30] [--limitKroku 90] [--limitPrzebiegu 15] [--strony 1] [--uklad alfa-centauri] [--slonce 0]
+// Obciążenie (2026-11-25, prośba użytkownika): headless z taktem, `?limitKlatek=30`, okno 1280×720, jeden harness naraz,
+// ≥ 2 min przerwy między przebiegami; mecz LoL / rs2client — przebieg nie rusza albo przerywa się (Chrome zamknięty).
 import { writeFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { execFile } from 'node:child_process';
@@ -33,7 +36,7 @@ mkdirSync(out, { recursive: true });
 const INJECT = readFileSync(join(repo, 'scripts/webgpu/harness-strona.js'), 'utf8');
 const IGNORE = /favicon|powerPreference|\[vite\]|DevTools|Unable to decode audio|AudioSys/;
 const CISZA = Number(args.cisza ?? 20);
-const LIMIT = Number(args.limit ?? 60);
+const LIMIT = Number(args.limit ?? 30);
 const STEP_LIMIT = Math.max(10, Number(args.limitKroku ?? 90)) * 1000;
 const LOAD_LIMIT = Math.max(STEP_LIMIT, 240000);
 const RUN_LIMIT = Math.max(1, Number(args.limitPrzebiegu ?? 15)) * 60000;
@@ -42,6 +45,10 @@ const RUN_LIMIT = Math.max(1, Number(args.limitPrzebiegu ?? 15)) * 60000;
 const TR_FRAMES = 1500;
 /** Kroki bitwy w strefie (etap 2): `--bitwa 0` — sam przebieg 1A. */
 const STRONY = Number(args.strony ?? 1) !== 0;
+/** Układ prób straży (`?uklad=<id>&blokada=1`): domyślnie Alfa Centauri — Słońce (kilka GB pamięci) tylko z `--uklad sol`. */
+const UKLAD = String(args.uklad || 'alfa-centauri');
+/** Strona Słońca bez blokady w kroku 0 (`--slonce 1`; domyślnie tylko gdy próby idą na Słońcu). */
+const SLONCE = Number(args.slonce ?? 0) !== 0;
 /** Kąt podejścia do granicy [rad] (osie gry). */
 let TH = Number(args.kat ?? 2.2);
 /**
@@ -136,7 +143,7 @@ async function czekajNaCisze() {
 
 async function openPage(port) {
   const { server, base } = await startVite(port);
-  const chrome = await startChrome({ width: 1600, height: 900 });
+  const chrome = await startChrome({ width: 1280, height: 720 });
   const logs = await attachLogs(chrome);
   const { cdp } = chrome;
   const workerLogs = [];
@@ -323,12 +330,15 @@ for (const [mi, mode] of modes.entries()) {
   try {
     // 0. strony bez blokady: układ bez domu i pustka — wczytanie i start gry z 0 błędów (kod modułu index.html)
     if (STRONY) {
-      krok('0a. Alfa Centauri: wczytanie i nowa gra', LOAD_LIMIT);
-      await navigate('&uklad=alfa-centauri', 'Alfa Centauri (bez blokady)');
-      await newGame();
-      await step(60);
-      const ga = await guard();
-      check('Alfa Centauri: gra ruszyła, granica otwarta (bez kampanii i ?blokada)', !!ga && ga.blockade === false && ga.state === 'calm', ga);
+      const plain = UKLAD === 'sol' ? 'alfa-centauri' : (SLONCE ? 'sol' : null);
+      if (plain) {
+        krok(`0a. ${plain}: wczytanie i nowa gra (bez blokady)`, LOAD_LIMIT);
+        await navigate(`&uklad=${plain}`, `${plain} (bez blokady)`);
+        await newGame();
+        await step(60);
+        const ga = await guard();
+        check(`${plain}: gra ruszyła, granica otwarta (bez kampanii i ?blokada)`, !!ga && ga.blockade === false && ga.state === 'calm', ga);
+      }
       krok('0b. strona pustki: wczytanie i nowa gra', LOAD_LIMIT);
       await navigate('&strefa=1', 'pustka (?strefa=1)');
       await newGame();
@@ -338,8 +348,8 @@ for (const [mi, mode] of modes.entries()) {
     }
 
     // 1. Słońce z ?blokada=1 — blokada bez kampanii
-    krok('1. Słońce ?blokada=1: wczytanie i nowa gra', LOAD_LIMIT);
-    await navigate('&uklad=sol&blokada=1', 'Słońce ?blokada=1 (straż graniczna)');
+    krok(`1. ${UKLAD} ?blokada=1: wczytanie i nowa gra`, LOAD_LIMIT);
+    await navigate(`&uklad=${UKLAD}&blokada=1`, `${UKLAD} ?blokada=1 (straż graniczna)`);
     await newGame();
     r.trybRenderu = await ev('window.RenderWorkerHost ? "worker" : "off"');
     await step(30);
@@ -439,8 +449,8 @@ for (const [mi, mode] of modes.entries()) {
     const g9 = await guard();
     const s9 = await stats();
     const cr = await ev('window.PlayerSave.player().credits');
-    check('przejęcie: Atlas w porcie domowym (daleko od granicy), kara pobrana, spokój, flota zniknęła',
-      okSeize && g9.state === 'calm' && g9.fleet.ships === 0 && s9.boundary.R - s9.boundary.dist > 1e6 && cr < 100000,
+    check('przejęcie: Atlas w porcie domowym (Słońce) albo 150 km w głąb (układ bez domu), kara pobrana, spokój, flota zniknęła',
+      okSeize && g9.state === 'calm' && g9.fleet.ships === 0 && s9.boundary.R - s9.boundary.dist >= 100000 && cr < 100000,
       { okSeize, state: g9.state, fleet: g9.fleet, boundary: s9.boundary, credits: cr });
     await step(30);
     await shot('06-port-domowy');
