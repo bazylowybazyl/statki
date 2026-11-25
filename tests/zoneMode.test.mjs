@@ -189,7 +189,7 @@ test('skok z pola bitwy (P5): odmowa przy wrogu < 30 km, czekanie na pokład, wy
   let aboard = true;
   let end = { outcome: 'escape', destroyed: 2, heading: 1.2 };
   const m = make(null, { hooks: {
-    battleBegin: () => true, disengageBlockers: () => ({ dead: false, enemyNear: near }), battleEnd: () => end,
+    battleBegin: () => true, disengageBlockers: () => ({ dead: false, enemyNear: near }), battleResult: () => end,
     craftAboard: () => aboard
   } });
   m.zm.startFreshVoid();
@@ -464,4 +464,40 @@ test('obraz strefy niegotowy (ZoneView.ready === false): hold wylotu i otwarcia 
   r.zm.requestDepart(0, { x: 5.75e6, y: -5.75e6 });
   frames(r.zm, 1);
   assert.equal(r.zm.transitions.active, false);
+});
+
+test('przegląd etapu 2 (5): wyjątek w hold skoku z pola — bitwa wraca w całości, sprzątnięcie nie ruszyło, wynik do flot raz', () => {
+  let boom = true;
+  let cleared = 0;
+  const m = make(null, { hooks: {
+    battleBegin: () => true, disengageBlockers: () => ({ dead: false, enemyNear: false }),
+    battleResult: () => ({ outcome: 'escape', destroyed: 2, heading: 0.3 }),
+    battleClear: () => { cleared++; },
+    freezeWorld: () => { if (boom) throw new Error('hak zamrożenia'); }
+  } });
+  m.zm.startFreshVoid();
+  const f = m.zm.state.fleets.fleets.find((x) => x.kind === 'pirate');
+  f.mode = 2; f.x = m.zm.state.ship.x + 0.1; f.y = m.zm.state.ship.y;
+  m.zm.attack();
+  frames(m.zm, 1);
+  assert.equal(m.zm.mode, 'battle');
+  const battle = m.zm.battle;
+  const err = console.error;
+  console.error = () => {};
+  try {
+    m.zm.requestDisengage();
+    frames(m.zm, 1);
+  } finally { console.error = err; }
+  assert.equal(m.zm.mode, 'battle', 'tryb bitwy wraca');
+  assert.equal(m.zm.battle, battle, 'spotkanie w całości (skok do ponowienia)');
+  assert.equal(cleared, 0, 'sprzątnięcie świata nie ruszyło (idzie na końcu)');
+  assert.equal(m.zm.transitions.active, false);
+  assert.equal(f.losses, 2, 'wynik zastosowany przed wyjątkiem');
+  boom = false;
+  assert.equal(m.zm.requestDisengage(), null);
+  frames(m.zm, 1);
+  assert.equal(m.zm.mode, 'zone');
+  assert.equal(cleared, 1);
+  assert.equal(f.losses, 2, 'wynik do flot tylko raz');
+  assert.equal(m.zm.battle, null);
 });

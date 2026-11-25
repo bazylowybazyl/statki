@@ -18278,7 +18278,8 @@
           reloadIntoBattle: zoneReloadIntoBattle,
           disengageBlockers: zoneDisengageBlockers,
           onDisengageCharge: zoneDisengageCharge,
-          battleEnd: zoneBattleEnd,
+          battleResult: zoneBattleResult,
+          battleClear: zoneBattleClear,
           arrived: zoneArrived,
           mapClosed: zoneMapClosed,
           viewReady: zoneViewIsReady
@@ -19075,7 +19076,10 @@
     /** Odległość najbliższego wroga (żywe okręty i wezwania w drodze) i dostępność skoku z pola (≥ 30 km). */
     function zoneBattleCheckJump() {
       const B = ZoneBattle;
-      if (!B.plan || !ship) { B.canJump = false; return false; }
+      if (!ship) { B.canJump = false; return false; }
+      // tryb bitwy bez planu (sprzątnięcie przerwane wyjątkiem w `hold` skoku — przegląd etapu 2, uwaga 5): nie ma z kim
+      // walczyć — skok dostępny, inaczej wieczne „WRÓG BLIŻEJ NIŻ 30 KM”
+      if (!B.plan) { B.canJump = true; B.nearest = Infinity; return true; }
       const px = ship.pos.x;
       const py = ship.pos.y;
       let best = Infinity;
@@ -19195,15 +19199,17 @@
       clearEscapePods(escapePods);
       clearLootContainers(lootContainers);
     }
-    /** Hak `battleEnd` (hold skoku z pola): wynik spotkania, kurs Atlasa, sprzątnięcie świata bitwy. */
-    function zoneBattleEnd() {
+    /** Hak `battleResult` (hold skoku z pola): wynik spotkania i kurs Atlasa — bez zmian świata. */
+    function zoneBattleResult() {
       const B = ZoneBattle;
       const destroyed = B.destroyed;
       const outcome = B.plan ? encounterOutcome(B.plan, destroyed, false) : 'escape';
-      const heading = Number(ship?.angle) || 0;
+      return { outcome, destroyed, heading: Number(ship?.angle) || 0 };
+    }
+    /** Hak `battleClear` (hold skoku z pola, na końcu — po wyniku, trybie i zamrożeniu): sprzątnięcie świata bitwy. */
+    function zoneBattleClear() {
       zoneBattleClearField();
       zoneBattleReset();
-      return { outcome, destroyed, heading };
     }
     /** Hak `reloadIntoBattle` (przechwycenie na stronie UKŁADU): zapis spotkania, rekord przejścia, strona pustki. */
     function zoneReloadIntoBattle(battle, tr) {
