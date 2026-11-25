@@ -181,6 +181,9 @@ function lookDepart(o, phase, u) {
     o.drive = 1;
     o.hudFrom = 0;
     o.glow = sq(sm(0.42, 0.86, u));
+    // smugi pędu wzdłuż kursu rosną z rozpędem okrętu (w grze Atlas rusza w `out`, kamera odjeżdża)
+    o.streak = 0.85 * sm(0.05, 0.6, u);
+    o.streakLen = 0.15 + 0.85 * u;
     const x = clamp01((u - 0.7) / 0.3);
     o.frontR = FULL * x * x;
     o.frontStretch = 1 + 3.2 * (1 - x);
@@ -305,6 +308,8 @@ function lookDisengage(o, phase, u) {
     o.drive = 1;
     o.hudFrom = 0;
     o.glow = sq(sm(0.36, 0.84, u));
+    o.streak = 0.85 * sm(0.05, 0.6, u);
+    o.streakLen = 0.15 + 0.85 * u;
     const x = clamp01((u - 0.66) / 0.34);
     o.frontR = FULL * x * x;
     o.frontStretch = 1 + 3.2 * (1 - x);

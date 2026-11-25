@@ -912,6 +912,7 @@
     import { planEncounter, nextWave, waveFormation, encounterOrigin, encounterOutcome, ZONE_BATTLE } from './src/game/zone/zoneBattle.js';
     import { createZoneOverlay, drawZoneTransitionCover } from './src/ui/zone/zoneOverlay.js';
     import { installZoneFxSpecs } from './src/game/zone/zoneFxSpecs.js';
+    import { installZoneJumpChoreo } from './src/game/zone/zoneJumpChoreo.js';
     import { startZoneLoadingScreen } from './src/ui/zone/zoneLoadingScreen.js';
     import { WORLD, setWorldSize } from './src/world/world.js';
     import { initShieldSystem, updateShieldFx, registerShieldImpact, resizeShieldSystem, triggerEnergyShot as applyEnergyShot, isEntityShieldBlocking, isShieldChargedEnoughToActivate, setEntityShieldForcedOff, getEntityShieldBaseRadius, getEntityShieldBlockingProgress, getEntityShieldRadiusTowards, getEntityShieldBlockingRadius, getEntityShieldRayEnter } from './shieldSystem.js';
@@ -18293,6 +18294,13 @@
       // stan strefy daje applyZoneSave (zapis albo świeży — jeden rozbieg flot)
       zoneOverlay = createZoneOverlay(sector);
       window.ZoneMode = ZoneMode;
+      // Choreografia skoku w strefę (etap 3, zoneJumpChoreo.js): słuchacz faz wylotu i skoku z pola — kurs, rozpęd,
+      // odjazd kamery; tylko zamiary (rozkaz autopilota Atlasa, cel zoomu kamery), sprzątanie w `hold` i przy przerwaniu.
+      window.ZoneJumpChoreo = installZoneJumpChoreo(ZoneMode.transitions, {
+        ship, camera, enabled: () => ZONE_FX_ON,
+        setCommand: (cmd) => { ship.command = cmd; }, getCommand: () => ship.command,
+        approach: (x, y, arrival) => createApproachCommand({ point: { x, y }, arrival })
+      });
       // ZoneView.init — w startGame przed Core3D.warmup.flush() (zoneViewInitBeforeFlush); moduł, którego import
       // skończył się po czekaniu startu, dostaje init, gdy dojdzie
       zoneViewReady.then(() => { if (_zoneViewWanted) zoneViewInit(); });
