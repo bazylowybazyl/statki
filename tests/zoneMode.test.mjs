@@ -578,3 +578,26 @@ test('przegląd etapu 2 (6): POWRÓT skrzydła dopiero w hold (freezeWorld) — 
   assert.equal(b.zm.mode, 'zone');
   assert.ok(b.log.indexOf('freeze') >= 0 && b.log.indexOf('freeze') < b.log.indexOf('clear'), 'POWRÓT w hold, sprzątnięcie na końcu');
 });
+
+test('przegląd etapu 2 (7): przechwycenie w trakcie przejścia czeka do jego końca; dwie bandy naraz — pierwsza bitwa, druga odpada jawnie', () => {
+  const begun = [];
+  const m = makeLong(null, { battleBegin: (b) => { begun.push(b.fleetId); return true; } });
+  m.zm.startFreshVoid();
+  const st = m.zm.state;
+  const [f1, f2] = st.fleets.fleets.filter((x) => x.kind === 'pirate');
+  for (const f of [f1, f2]) { f.mode = 2; f.x = st.ship.x + 0.1; f.y = st.ship.y; }
+  // inne przejście w toku (mapa w strefie nie jest przejściem — przechwycenie przez atak gracza na trzecią bandę
+  // zajmuje automat), w tej chwili zdarzenia floty dla dwóch band w jednym kroku
+  m.zm.transitions.start('depart', { params: { corner: 0 }, from: 'settle' });
+  assert.equal(m.zm.transitions.active, true);
+  st.encounters.push({ fleetId: f1.id, initiator: 'pirate' }, { fleetId: f2.id, initiator: 'pirate' });
+  frames(m.zm, 0.2);
+  assert.equal(st.encounters.length, 2, 'czekają na koniec trwającego przejścia — bez cichej utraty');
+  frames(m.zm, 0.6);
+  assert.equal(m.zm.transitions.kind, 'intercept');
+  assert.equal(m.zm.transitions.current.params.fleetId, f1.id, 'pierwsza banda — bitwa');
+  assert.equal(st.encounters.length, 0);
+  assert.ok(st.log.some((l) => l.text.includes(f2.name) && /odpada/.test(l.text)), 'druga banda odpada jawnie (dziennik)');
+  frames(m.zm, 4);
+  assert.deepEqual(begun, [f1.id]);
+});

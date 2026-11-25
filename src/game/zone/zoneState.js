@@ -74,8 +74,11 @@ export function createZoneState(sector, opts = {}) {
     /** Pościg bandy za graczem: { fleet (indeks), name, dist, eta } albo null. */
     pursuit: null,
     _pursuit: { fleet: -1, name: '', dist: 0, eta: 0 },
-    /** Przechwycenie do obsłużenia (etap 2 — bitwa): { fleetId, initiator } albo null. */
-    encounter: null,
+    /**
+     * Przechwycenia do obsłużenia (etap 2 — bitwa): KOLEJKA { fleetId, initiator } — czekają do końca trwającego
+     * przejścia, pierwsza banda dostaje bitwę, reszta odpada jawnie (dziennik; `zoneMode.js`).
+     */
+    encounters: [],
     scanCd: 0,
     /** Fala skanu aktywnego: { t (zegar strefy startu albo −1), x, y }. */
     scanPulse: { t: -1, x: 0, y: 0 },
@@ -239,7 +242,9 @@ function readFleetEvents(state, inZone) {
       || (inZone && (ev.x - ship.x) ** 2 + (ev.y - ship.y) ** 2 < sense * sense);
     if (!known) continue;
     zoneLog(state, ev.text, LOG_CLASS[ev.type] || '');
-    if (ev.type === 'przechwycenie' && aboutPlayer && inZone) state.encounter = { fleetId: ev.a, initiator: 'pirate' };
+    if (ev.type === 'przechwycenie' && aboutPlayer && inZone && !state.encounters.some((e) => e.fleetId === ev.a)) {
+      state.encounters.push({ fleetId: ev.a, initiator: 'pirate' });
+    }
   }
 }
 

@@ -425,14 +425,12 @@ export function createZoneMode(opts) {
         if (lock) { si.thrust = 0; si.turn = 0; si.burn = false; }
         else { si.thrust = input?.thrust || 0; si.turn = input?.turn || 0; si.burn = !!input?.burn; }
         stepZone(st, gameDt, true, !lock && !!input?.manual);
-        if (st.encounter) {
-          const e = st.encounter;
-          st.encounter = null;
-          zm.beginEncounter(e.fleetId, e.initiator);
-        }
       } else {
         stepZone(st, gameDt, false);
       }
+      // przechwycenia z kolejki — po trwającym przejściu (przegląd etapu 2, uwaga 7: dawniej zdarzenie ginęło, gdy
+      // trwało inne przejście albo gdy w jednym kroku przyszły dwa; banda ma już wtedy przerwę w pościgu)
+      if (st.encounters.length && !zm.transitions.active) takeEncounters();
       stepCamera(realDt, input);
       if (zm._resumeFrames >= 0 && zm.transitions.phase === 'hold') {
         zm._resumeFrames++;
@@ -495,6 +493,25 @@ export function createZoneMode(opts) {
     if (!ok && typeof console !== 'undefined') console.warn(`[strefa] obraz strefy niegotowy po ${ZONE_VIEW_WAIT_S} s — przejście ${w.tr.kind} zwolnione`);
     zm._viewWait = null;
     zm.transitions.release();
+  }
+
+  /**
+   * Kolejka przechwyceń (`st.encounters`), wołana bez trwającego przejścia: w trybie strefy pierwsza banda, która może
+   * walczyć, dostaje bitwę (`beginEncounter`), reszta odpada JAWNIE — wpis w dzienniku; poza strefą (układ, bitwa)
+   * odpadają wszystkie. Bez cichej utraty.
+   */
+  function takeEncounters() {
+    const st = zm.state;
+    const q = st.encounters;
+    const nameOf = (id) => { const f = st.fleets.fleets.find((x) => x.id === id); return f ? f.name : id; };
+    let started = null;
+    for (let i = 0; i < q.length; i++) {
+      const e = q[i];
+      if (!started && zm.mode === 'zone' && zm.beginEncounter(e.fleetId, e.initiator)) { started = e; continue; }
+      const why = started ? `trwa bitwa z: ${nameOf(started.fleetId)}` : zm.mode !== 'zone' ? 'gracz poza strefą' : 'banda nie może walczyć';
+      zoneLog(st, `Przechwycenie: ${nameOf(e.fleetId)} — odpada (${why})`);
+    }
+    q.length = 0;
   }
 
   /** Powód odmowy skoku z pola bitwy teraz (hak `disengageBlockers`) albo null. */
