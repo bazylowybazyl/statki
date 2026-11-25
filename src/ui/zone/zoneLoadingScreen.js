@@ -29,8 +29,9 @@ const hexLinear = (hex) => {
 
 /**
  * @param {{ kind: string, seed: number, params: object } | null} rec — rekord przejścia z poprzedniej strony
- * @param {{ phase?: () => string | null }} o — `phase()`: faza wznowionego przejścia gry ('hold', 'in'…), null przed
- *   wznowieniem; po końcu przejścia cokolwiek innego niż 'hold'
+ * @param {{ phase?: () => string | null, onStop?: () => void }} o — `phase()`: faza wznowionego przejścia gry ('hold',
+ *   'in'…), null przed wznowieniem; po końcu przejścia cokolwiek innego niż 'hold'; `onStop()` — kanwa zdjęta (czasy
+ *   startu strony, `podroz-gra.mjs --czasy`)
  * @returns {{ stop: Function } | null}
  */
 export function startZoneLoadingScreen(rec, o = {}) {
@@ -63,6 +64,7 @@ export function startZoneLoadingScreen(rec, o = {}) {
     alive = false;
     if (raf) cancelAnimationFrame(raf);
     canvas.remove();
+    if (typeof o.onStop === 'function') { try { o.onStop(); } catch { /* znacznik czasu */ } }
   };
   const frame = (now) => {
     if (!alive) return;

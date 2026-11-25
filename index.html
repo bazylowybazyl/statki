@@ -5,6 +5,19 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <title>HULLFALL</title>
+  <!-- CZASY STARTU STRONY (narzędzie `podroz-gra.mjs --czasy 1`): `window.__pageT` — znaczniki [ms od początku TEGO
+       dokumentu], `stara` — chwila `location.replace` poprzedniej strony (przeładowanie z gry; sessionStorage). -->
+  <script>
+    (function () {
+      // zegar rzeczywisty: harness narzędzi podmienia performance.now() na wirtualny (`__harness.realNow` — prawdziwy)
+      var now = function () { var h = window.__harness; return h && h.realNow ? h.realNow() : performance.now(); };
+      var T = window.__pageT = { naglowek: Math.round(now()) };
+      try {
+        var v = sessionStorage.getItem('hullfall.czasy.t0');
+        if (v) { sessionStorage.removeItem('hullfall.czasy.t0'); T.stara = Math.round(Number(v) - performance.timeOrigin); }
+      } catch (e) { /* bez sessionStorage */ }
+    })();
+  </script>
   <!-- ZEROWANIE ZAPISU — musi stac PRZED modulami, bo one czytaja localStorage juz przy imporcie.
        Ctrl+F5 czysci tylko cache HTTP, a "usuwanie ciastek" nie rusza localStorage, wiec stary
        uklad hardpointow z edytora (hpEditor.v1) przezywal kazde odswiezenie i wygrywal z nowym
@@ -893,6 +906,12 @@
 
   <script type="module">
     
+    // CZASY STARTU (narzędzie `podroz-gra.mjs --czasy 1`): znaczniki `window.__pageT` [ms od początku dokumentu] — ta
+    // linia wykonuje się, gdy cały graf importów modułu gry jest wczytany i wykonany (importy idą przed ciałem modułu)
+    // zegar rzeczywisty (harness narzędzi podmienia performance.now() na wirtualny — `__harness.realNow` to prawdziwy)
+    const pageRealNow = () => (window.__harness?.realNow ? window.__harness.realNow() : performance.now());
+    const pageMark = (k) => { const T = window.__pageT || (window.__pageT = {}); if (T[k] === undefined) T[k] = Math.round(pageRealNow()); };
+    pageMark('modul');
     import { DEFAULT_PLANET_SCALE, TIME_SCALE } from './src/config/constants.js';
     import { formatLocalDistance, formatVelocity, resolveWorldUnitsPerAu } from './src/config/units.js';
     import { BELT_DEFINITIONS, getOutermostBeltEdgeAu } from './src/data/asteroidTypes.js';
@@ -18306,7 +18325,7 @@
     /** Przejście wznowione na tej stronie z rekordu sessionStorage (`ZoneDev.stats().resumedFrom` — narzędzia). */
     let zoneResumedFrom = null;
     // Ekran ładowania w wyglądzie przejścia (tunel / tunel zerwany) nad zwykłym ekranem ładowania — do wejścia w `in`.
-    if (ZONE_FX_ON) startZoneLoadingScreen(ZONE_PAGE_TRANSITION, { phase: () => (zoneResumedFrom ? (ZoneMode?.transition?.phase || 'done') : null) });
+    if (ZONE_FX_ON) startZoneLoadingScreen(ZONE_PAGE_TRANSITION, { phase: () => (zoneResumedFrom ? (ZoneMode?.transition?.phase || 'done') : null), onStop: () => pageMark('ekranPrzylotuZdjety') });
 
     /** Kontroler strefy (sektor ze stałego ziarna, floty, eksploracja) — raz, przy starcie gry. */
     function ensureZoneMode() {
@@ -18344,6 +18363,8 @@
       // stan strefy daje applyZoneSave (zapis albo świeży — jeden rozbieg flot)
       zoneOverlay = createZoneOverlay(sector);
       window.ZoneMode = ZoneMode;
+      // czasy startu strony (podroz-gra --czasy): fazy przejścia (wznowionego po przeładowaniu — od `hold`)
+      ZoneMode.transitions.onPhase((kind, phase) => pageMark(`przejscie_${phase}`));
       // Choreografia skoku w strefę (etap 3, zoneJumpChoreo.js): słuchacz faz wylotu i skoku z pola — kurs, rozpęd,
       // odjazd kamery; tylko zamiary (rozkaz autopilota Atlasa; kamera — człon przejściowy w updateCameraWarpKick),
       // sprzątanie w `hold` i przy przerwaniu.
@@ -18636,7 +18657,12 @@
       q.set('wczytaj', '1');
       q.set('przejscie', tr.kind);
       console.info(`[strefa] przylot do ${systemId} (granica, kąt ${(theta * 180 / Math.PI).toFixed(1)}°) — przeładowanie strony`);
+      zoneMarkReloadT0();
       location.replace(`?${q.toString()}`);   // bez wpisu historii — stara strona nie zostaje w bfcache (blok „PAMIĘĆ PODRĘCZNA WSTECZ / DALEJ”)
+    }
+    /** Czasy startu (podroz-gra --czasy): chwila przeładowania z gry — nowa strona liczy od niej (`__pageT.stara`). */
+    function zoneMarkReloadT0() {
+      try { sessionStorage.setItem('hullfall.czasy.t0', String(performance.timeOrigin + pageRealNow())); } catch { /* bez sessionStorage */ }
     }
     /** Strona pustki z zapisem w strefie („Wczytaj” na stronie innego układu). */
     function reloadIntoVoid({ load = true } = {}) {
@@ -18645,6 +18671,7 @@
       q.set('strefa', '1');
       if (load) q.set('wczytaj', '1'); else q.delete('wczytaj');
       console.info('[strefa] przeładowanie strony w strefę międzygwiezdną (strona pustki)');
+      zoneMarkReloadT0();
       location.replace(`?${q.toString()}`);   // bez wpisu historii — stara strona nie zostaje w bfcache (blok „PAMIĘĆ PODRĘCZNA WSTECZ / DALEJ”)
     }
     window.reloadIntoVoid = reloadIntoVoid;
@@ -19538,6 +19565,7 @@
       q.set('wczytaj', '1');
       q.set('przejscie', tr.kind);
       console.info(`[strefa] przechwycenie przez ${battle.fleetId} — przeładowanie w stronę pustki`);
+      zoneMarkReloadT0();
       location.replace(`?${q.toString()}`);   // bez wpisu historii — stara strona nie zostaje w bfcache (blok „PAMIĘĆ PODRĘCZNA WSTECZ / DALEJ”)
     }
 
@@ -40262,6 +40290,7 @@
     // startGame (podwójne initNPCs / initFleet / pętla gry). `gameStarted` ustawia się dopiero po wczytaniu dźwięków.
     let gameLaunching = null;
     async function startGame(opts = {}) {
+      pageMark('startGame');
       if (gameStarted) return;
       // Tylko WebGPU: bez adaptera gra nie startuje (komunikat w menu).
       if (Core3D.gpuUnsupported || rwHost?.failed) { showWebGpuRequired(); return; }
@@ -40287,13 +40316,14 @@
       // Strefa międzygwiezdna (blok „STREFA MIĘDZYGWIEZDNA”): stan strefy z zapisu (albo świeży, rozbieg flot 90 s);
       // zapis w strefie albo strona pustki — tryb strefy od startu.
       applyZoneSave(loadedSave);
+      pageMark('zapis');
 
       // Tło menu: najazd kamery na Ziemię, menu zjeżdża; render tła trwa pod
       // ekranem ładowania aż do stopMenuBackdrop() przed pierwszą klatką gry.
       const launchT0 = performance.now();
       // kroki startu (ms od kliknięcia) — narzędzia: start-gry.mjs / render-worker-gra.mjs
       const startSteps = window.__startSteps = {};
-      const stepMark = (k) => { startSteps[k] = Math.round(performance.now() - launchT0); };
+      const stepMark = (k) => { startSteps[k] = Math.round(performance.now() - launchT0); pageMark(`krok_${k}`); };
       // RW-41: worker przygotowuje scenę (ringi przy statku, rozgrzewka) równolegle z ekranem ładowania strony.
       // Kampania: także bazę piratów misji 1 (bryła, kratownice, woksele) — dawniej worker budował ją przy wylocie z hali
       // K-7 i obraz stał ~0,6 s, potem jeszcze raz ~0,3 s (2026-11-15, render.worker.js: startPirateBasePrep).
@@ -40318,6 +40348,7 @@
       // tryb worker (RW-41): modele broni ładuje i rysuje worker — strona ich nie potrzebuje
       if (!RW_WORKER) await prepareShipModels3D();
       // --- AUDIO END ---
+      stepMark('audio');
 
       gameStarted = true;
       refreshLoadGameButton();
@@ -40429,14 +40460,17 @@
       stepMark('komety');
       for (let i = 0; i < 60; i++) npcStep(PHYS_DT);
       setLoadingProgress(80, 'Rozruch silników');
+      stepMark('npcStep');
 
       if (!RW_WORKER) await waitForPlanetsReady();
+      stepMark('planety');
 
       // Rozgrzewka pipeline'ów (src/3d/rozgrzewka.js, zadanie 11): reszta kolejki z menu i wpisy „na start gry”
       // (dysze SIDE, światła pozycyjne, passy Core3D z tym, co już jest w scenie) — pierwsza klatka gry bez kompilacji.
       setLoadingProgress(90, 'Kompilacja shaderów');
       // Obraz strefy (etap 1B): init RAZ, przed flush — rozgrzewka sceny strefy i wczytanie obrazów tła pod kurtyną
       await zoneViewInitBeforeFlush();
+      stepMark('obrazStrefyInit');
       if (!RW_WORKER) await Core3D.warmup?.flush({ timeoutMs: 4000 });
       // tryb worker: scena workera gotowa (zaczęta przy kliknięciu — zwykle już jest)
       stepMark('flush');
@@ -40476,6 +40510,7 @@
       // Lot intro startuje z NIERUCHOMEGO kadru (planeta już na środku) — bez skoku na pierwszej klatce toru.
       if (storyFlight) await waitForCondition(() => menuBackdrop.launchDone, 3500);
       if (fadeThroughBlack) await fadeScreen(true, 380);
+      stepMark('fade');
       if (storyFlight) await runStoryMenuFlight();
 
       // Fabuła bez lotu w menu: poza kamery tła (przed stop — potem ring wraca do gry) → lot kamery w grze.
@@ -40501,8 +40536,10 @@
         // przylot przez granicę (P2b): Atlas za granicą TEJ strony (promień zależy od skali układu), kurs i pęd ze strefy
         if (ZONE_PAGE_TRANSITION.kind === 'arrive' && Number.isFinite(pr.angle)) zonePlaceAtBoundary(pr.angle, pr.heading);
       }
+      stepMark('petla');
       requestAnimationFrame(loop);
       await firstFramePromise;
+      stepMark('pierwszaKlatka');
       // Start w trybie strefy (zapis w strefie, strona pustki): kurtyna ładowania jest zakryciem — czeka na obraz strefy
       // (wypiek / rozgrzewka 1B, tryb worker — flaga gotowości z kanału zwrotnego, więc pętla już biegnie)
       if (ZoneMode?.showsZone && ZoneView && !zoneViewIsReady()) {
@@ -40513,6 +40550,7 @@
 
       // Ukryj loading overlay
       hideLoadingOverlay();
+      stepMark('koniecLadowania');
 
       // 2. TERAZ, gdy gra jest gotowa, używamy hideMainMenu() logicznie,
       // aby włączyć HUD i odpauzować grę.
@@ -40585,6 +40623,7 @@
       q.delete('strefa');
       if (load) q.set('wczytaj', '1'); else q.delete('wczytaj');
       console.info(`[układ] przeładowanie strony w układ ${systemId}${load ? ' (wczytanie zapisu)' : ''}`);
+      zoneMarkReloadT0();
       location.replace(`?${q.toString()}`);   // bez wpisu historii — stara strona nie zostaje w bfcache (blok „PAMIĘĆ PODRĘCZNA WSTECZ / DALEJ”)
     }
     window.reloadIntoSystem = reloadIntoSystem;
@@ -40609,6 +40648,7 @@
     /** Wczytanie zapisu z menu: ekonomia na świat ruchu, gracz w startGame (pendingPlayerSave). */
     async function loadGameFromSave() {
       if (gameStarted || gameLaunching) return false;
+      pageMark('wczytanie');
       const { save, reason } = readPlayerSave();
       if (!save) {
         const other = playerSaveOtherSystem();
@@ -40628,6 +40668,7 @@
       } catch (error) {
         console.warn('[zapis] ekonomia z zapisu', error);
       }
+      pageMark('ekonomia');
       pendingPlayerSave = save;
       splitScreenMode = false;
       window.splitScreenMode = false;
@@ -41853,6 +41894,7 @@
 
     // Dawna opcja „Kierowanie ogniem” (Dowodzenie / Klasyczne) usunięta 2026-10-03 — zostaje tylko dowodzenie.
     try { localStorage.removeItem('sc_fire_control'); } catch { }
+    pageMark('modulKoniec');
 
   </script>
 
