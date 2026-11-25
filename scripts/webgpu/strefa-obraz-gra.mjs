@@ -440,6 +440,77 @@ function gpuPid() {
 // zeszła), gotowość obrazu strefy przy starcie (RET_FLAG.ZONE_READY), wypiek planet generatora (wpis workera i jego
 // chwila względem startu), w pierwszym powtórzeniu pamięć procesu GPU i sterty po starcie; w „z” — także po
 // włączeniu strefy sterownikiem dev. Mediana startu z `--start` powtórzeń (domyślnie 3).
+// PAMIĘĆ SERIAMI (`--pamiec N` — N przebiegów na wariant): tryb worker, świeża przeglądarka na przebieg, „bez”
+// (`?strefaObraz=0`) i „z”; po starcie gry 6 s ciszy, potem 5 próbek pamięci procesu GPU co 3 s (mediana, rozrzut);
+// w „z” — po włączeniu strefy sterownikiem dev i 30 klatkach strefy drugie 5 próbek; sterty strony i workerów raz.
+async function runPamiec(idx) {
+  const res = { przebiegi: [], podsumowanie: {} };
+  const systems = String(args.uklady || 'sol,tau-ceti').split(',').filter(Boolean);
+  const reps = Math.max(1, Number(args.pamiec || 2));
+  const RUN = "document.getElementById('loading')?.classList.contains('hidden') && (window.__frameId || 0) > 0";
+  const series = async (pid, n = 5) => {
+    const v = [];
+    for (let i = 0; i < n; i++) { const mb = await gpuDedicatedMB(pid); if (mb != null) v.push(mb); await sleep(3000); }
+    v.sort((a, b) => a - b);
+    return { mediana: v.length ? v[v.length >> 1] : null, min: v[0] ?? null, maks: v[v.length - 1] ?? null, probki: v };
+  };
+  let port = Number(args.port || 5491) + idx;
+  for (const sys of systems) {
+    for (let k = 0; k < reps; k++) {
+      for (const wariant of (k % 2 ? ['z', 'bez'] : ['bez', 'z'])) {
+        const r = { uklad: sys, wariant, powtorzenie: k };
+        const page = await openPage(port++);
+        const ev = (e, t = 600000) => evaluate(page.cdp, e, t);
+        try {
+          await strazMeczu(true);
+          await page.cdp.send('Page.navigate', { url: `${page.base}/index.html?dev=1&renderWorker=1&uklad=${encodeURIComponent(sys)}${wariant === 'bez' ? '&strefaObraz=0' : ''}${QUERY}` });
+          if (!await waitFor(page.cdp, READY, 240000, 400)) throw new Error('gra nie wstała');
+          await waitFor(page.cdp, MENU, 240000, 500);
+          await sleep(1500);
+          await ev(`(() => { document.getElementById('btn-new-game')?.click(); return true; })()`);
+          await sleep(700);
+          await ev(`(() => { document.querySelector('[data-story-campaign="0"]')?.click(); document.getElementById('btn-mode-single')?.click(); return true; })()`);
+          if (!await waitFor(page.cdp, RUN, 300000, 100)) throw new Error('gra nie ruszyła');
+          await sleep(6000);
+          const pid = await gpuPid();
+          r.gpuPid = pid;
+          r.poStarcie = await series(pid);
+          r.sterty = await heaps(page);
+          if (wariant === 'z') {
+            await ev('window.__harness.hold(true)');
+            await ev(`import('/src/3d/sector/zoneViewDev.js').then((m) => m.default.start())`);
+            for (let q = 0; q < 30; q++) { await ev('window.__strefa.runFrames(1, 60)'); await sleep(50); }
+            await sleep(3000);
+            r.wStrefie = await series(pid);
+            r.stertyStrefa = await heaps(page);
+            await ev('(() => { window.__strefa.stop(); return true; })()');
+            await ev('window.__harness.hold(false)');
+          }
+          r.bledy = page.logs.errors().filter((l) => !IGNORE.test(l)).slice(0, 5);
+          console.log('pamiec', sys, wariant, k, JSON.stringify({ poStarcie: r.poStarcie, wStrefie: r.wStrefie }));
+        } catch (e) {
+          r.blad = String(e?.stack || e);
+          console.log('pamiec', sys, wariant, 'BŁĄD', r.blad);
+          if (e && e.mecz) { res.przebiegi.push(r); return res; }
+        } finally {
+          await page.chrome.close();
+          await page.server.close();
+        }
+        res.przebiegi.push(r);
+      }
+    }
+    const med = (arr) => { const v = arr.filter((x) => x != null).sort((a, b) => a - b); return v.length ? v[v.length >> 1] : null; };
+    const pick = (w, key) => res.przebiegi.filter((x) => x.uklad === sys && x.wariant === w && x[key]).map((x) => x[key].mediana);
+    const bez = med(pick('bez', 'poStarcie'));
+    const z = med(pick('z', 'poStarcie'));
+    const strefa = med(pick('z', 'wStrefie'));
+    res.podsumowanie[sys] = { bez, z, wStrefie: strefa, narzutStartMB: z != null && bez != null ? +(z - bez).toFixed(1) : null, narzutStrefaMB: strefa != null && bez != null ? +(strefa - bez).toFixed(1) : null,
+      przebiegiBez: pick('bez', 'poStarcie'), przebiegiZ: pick('z', 'poStarcie'), przebiegiStrefa: pick('z', 'wStrefie') };
+    console.log('pamiec podsumowanie', sys, JSON.stringify(res.podsumowanie[sys]));
+  }
+  return res;
+}
+
 async function runPomiar(idx) {
   const res = { przebiegi: [], mediany: {} };
   const systems = String(args.uklady || 'sol,tau-ceti').split(',').filter(Boolean);
@@ -547,6 +618,7 @@ if (args.demo === '1') {
   }
 }
 if (args.pomiar === '1') report.pomiar = await runPomiar(idx + 2);
+if (Number(args.pamiec) > 0) report.pamiec = await runPamiec(idx + 40);
 writeFileSync(join(out, 'wynik.json'), JSON.stringify(report, null, 2) + '\n');
 for (const [mode, r] of Object.entries(report.tryby)) {
   console.log(`${mode}: zrzuty ${Object.keys(r.zrzuty).length}, błędy ${r.bledy.length}/${r.bledyWorkera.length}, sync strona ${(r.syncStrona || []).length} worker ${(r.syncWorker || []).length}, czas ${JSON.stringify(r.czasKlatki?.klatkaStronyMs)}${r.blad ? ' BŁĄD' : ''}`);
