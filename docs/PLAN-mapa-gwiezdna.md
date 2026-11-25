@@ -652,7 +652,15 @@ synchronicznych, oba tryby renderu, zrzuty w `.tmp/podroz/<tag>/`. Słońce bez 
 - Próby użytkownika: serwer Vite z worktree `strefa-integracja` na porcie 5450 (osobny zapis gry — inny adres niż
   5173); `?strefa=1` + „Nowa gra” = start od razu w strefie przy Słońcu. Main bez zmian — scalenie na słowo użytkownika,
   po poprawkach przeglądu i sprawdzeniu całości (§ „Sprawdzenie całości”).
-- Zostaje: wpięcie efektów (etap 3), poprawki przeglądu etapu 2, wspólny strażnik ciszy harnessów w
+- Później tego dnia na gałęzi (czubek 65918873): poprawki przeglądu etapu 2 (10 uwag; hak `battleEnd` zastąpiły
+  `battleResult` + `battleClear`, kolejka przechwyceń `st.encounters` — nie idzie do zapisu, F5 w trakcie przejścia
+  gubi czekającą bandę), nakładka strefy gasnąca z `1 − cover`, efekty przejść w grze (`src/game/zone/zoneFxSpecs.js`,
+  `src/render/zoneFxLook.js`, `src/3d/zoneFx/`) i choreografia skoku (`src/game/zone/zoneJumpChoreo.js`: Atlas na kurs,
+  rozpęd, odjazd kamery; `abort` oddaje sterowanie i zoom; życzenie użytkownika z prób). Czasy faz efektów: wylot
+  `charge` 2,5 s / `out` 2,0 s, skok z pola 2,5 / 1,5 s. Próba sesji efektów w trybie worker z bitwą: 27/28 kroków,
+  0 błędów, 0 pipeline'ów sync (nieudany krok — czekanie narzędzia).
+- Zostaje: zaczep CIC dla przejścia CIC ↔ mapa (1A, kontrakt `zoneFxLook` → `cicScale`, `cic`), zrzuty faz z gry i
+  przebieg off z efektami (sesja efektów), wspólny strażnik ciszy harnessów w
   `scripts/webgpu/wspolne.mjs` (dziś dwie kopie tej samej reguły w `podroz-gra.mjs` i `strefa-obraz-gra.mjs`),
   sprawdzenie całości w obu trybach renderu i obraz Słońca bez zmian względem main (`zrzuty.mjs` + `porownaj.mjs`, po
   kolei), pad (skok w układzie, wybór układu na mapie).
