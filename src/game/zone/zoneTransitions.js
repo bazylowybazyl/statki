@@ -111,6 +111,9 @@ export function createZoneTransitions(opts = {}) {
         released: false,
         resumed: from !== 'charge',
         fx: spec.name,
+        /** 1 — wpis efektu z własną krzywą zakrycia (efekty etapu 3; nakładka bierze wtedy krycie HUD-u z osi czasu
+         *  efektu), 0 — `fade` domyślny (`?przejscia=fade`, bez wpisu). */
+        fxCurve: spec.cover ? 1 : 0,
         durations: spec.durations,
         minHold: spec.minHold,
         _cover: spec.cover,
