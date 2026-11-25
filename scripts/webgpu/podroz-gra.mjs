@@ -95,6 +95,82 @@ const CZASY = Number(args.czasy ?? 0) !== 0;
 const CZASY_START = String(args.czasyStart || 'alfa-centauri');
 const CZASY_PROC = String(args.czasyCel || 'hf-0004');
 const czasyMd = { started: false };
+/**
+ * `--czasyProfil 1` (z `--czasy 1`): profil CPU WORKERA RENDERU przez cały przylot (Profiler CDP, próbka 500 µs, od
+ * podpięcia workera nowej strony do końca przejścia) → `<tryb>__czasy-<cel>.cpuprofile` i podział czasu wątku: praca
+ * kontra bezczynność, praca wg modułu gry (najgłębsza ramka spod `/src/` w stosie: pas, planety generatora, rozgrzewka,
+ * ring…), co 1 s — pytanie „wątek stoi czy jest zajęty” (budowa pasa w workerze 19–20 s, na stronie 3 s).
+ */
+const CZASY_PROFIL = CZASY && Number(args.czasyProfil ?? 0) !== 0;
+const WK_PROF = { arm: false, sid: null, cdp: null, id: 8000000, started: false };
+function wkProfSend(method, params = {}) {
+  const c = WK_PROF.cdp;
+  if (!c || !WK_PROF.sid) return Promise.reject(new Error('brak sesji workera renderu'));
+  const id = ++WK_PROF.id;
+  c.ws.send(JSON.stringify({ id, method, params, sessionId: WK_PROF.sid }));
+  return new Promise((ok, reject) => c.pending.set(id, { ok, reject }));
+}
+/** Kategoria ramki: moduł gry spod `/src/` (ścieżka względna), `three`, reszta — po nazwie. */
+function wkProfCat(cf) {
+  const u = String(cf.url || '');
+  const m = /\/src\/([^?#]+)/.exec(u);
+  if (!m) return null;
+  const p = m[1];
+  if (p.startsWith('3d/asteroids/') || p.startsWith('game/asteroid') || p.startsWith('game/beltWorld')) return 'pas';
+  if (p.startsWith('3d/planetGen') || p.startsWith('3d/planetGenGame')) return 'planety generatora';
+  if (p.startsWith('3d/haloRing/') || p.startsWith('game/haloRing')) return 'ring';
+  if (p.startsWith('3d/rozgrzewka')) return 'rozgrzewka (kolejka)';
+  if (p.startsWith('3d/planet3d')) return 'planety (ręczne)';
+  if (p.startsWith('3d/sector/') || p.startsWith('3d/zoneFx/')) return 'strefa';
+  if (p.startsWith('render/render.worker')) return 'worker (init, wiadomości)';
+  if (p.startsWith('3d/core3d')) return 'core3d';
+  return `inne: ${p.split('/').slice(0, 2).join('/')}`;
+}
+/** Podział profilu: praca / bezczynność, praca wg kategorii (cała i w oknach 1 s). */
+function wkProfSummary(profile) {
+  const byId = new Map();
+  for (const n of profile.nodes) byId.set(n.id, n);
+  const parent = new Map();
+  for (const n of profile.nodes) for (const c of n.children || []) parent.set(c, n.id);
+  const catOf = new Map();
+  const cat = (id) => {
+    if (catOf.has(id)) return catOf.get(id);
+    const n = byId.get(id);
+    const fn = n.callFrame.functionName;
+    let c;
+    if (fn === '(idle)') c = '(bezczynność)';
+    else if (fn === '(garbage collector)') c = '(GC)';
+    else if (fn === '(program)') c = '(program)';
+    else if (fn === '(root)') c = '(bezczynność)';
+    else {
+      c = null;
+      for (let k = id; k !== undefined && c === null; k = parent.get(k)) c = wkProfCat(byId.get(k).callFrame);
+      if (c === null) c = 'poza grą (three, przeglądarka)';
+    }
+    catOf.set(id, c);
+    return c;
+  };
+  const tot = {};
+  const sec = [];
+  let t = 0;
+  for (let i = 0; i < profile.samples.length; i++) {
+    const dt = (profile.timeDeltas[i] || 0) / 1000;
+    t += dt;
+    const c = cat(profile.samples[i]);
+    tot[c] = (tot[c] || 0) + dt;
+    const s = Math.floor(t / 1000);
+    const row = sec[s] || (sec[s] = {});
+    row[c] = (row[c] || 0) + dt;
+  }
+  const r = (v) => Math.round(v);
+  const total = Object.values(tot).reduce((a, b) => a + b, 0);
+  const idle = tot['(bezczynność)'] || 0;
+  return {
+    ms: r(total), idle: r(idle), busy: r(total - idle),
+    cat: Object.fromEntries(Object.entries(tot).sort((a, b) => b[1] - a[1]).map(([k, v]) => [k, r(v)])),
+    perSec: sec.map((row) => { const o = {}; for (const [k, v] of Object.entries(row || {})) if (v >= 20) o[k] = r(v); return o; })
+  };
+}
 const CZASY_NAZWY = Object.freeze({
   stara: 'przeładowanie z gry (stara strona: location.replace)', nowy: 'nowy dokument (początek nawigacji)',
   responseEnd: 'odpowiedź serwera (responseEnd)', naglowek: 'skrypt w <head>', domInteractive: 'DOM sparsowany (domInteractive)',
@@ -130,6 +206,14 @@ function czasyMarkdown(mode, list) {
     out.push(`### Przylot z przeładowaniem: ${rec.label} (\`${rec.target}\`)`, '', '| ms od przeładowania | odcinek [ms] | zdarzenie |', '|---:|---:|---|');
     for (const e of czasyOs(rec)) out.push(`| ${e.t} | ${e.d} | ${CZASY_NAZWY[e.k] || e.k} |`);
     if (rec.worker?.length) { out.push('', 'Worker renderu (dziennik):', ''); for (const l of rec.worker) out.push(`- \`${String(l).slice(0, 220)}\``); }
+    if (rec.prof && !rec.prof.blad) {
+      const p = rec.prof;
+      out.push('', `Profil CPU workera renderu (od podpięcia do końca przejścia): ${p.ms} ms, praca ${p.busy} ms, bezczynność ${p.idle} ms`, '',
+        '| kategoria | ms |', '|---|---:|', ...Object.entries(p.cat).map(([k, v]) => `| ${k} | ${v} |`), '',
+        'Co 1 s (ms pracy wg kategorii, bez bezczynności; ≥ 20 ms):', '');
+      p.perSec.forEach((row, i) => { const busy = Object.entries(row).filter(([k]) => k !== '(bezczynność)'); out.push(`- ${i} s: bezczynność ${row['(bezczynność)'] || 0} · ${busy.map(([k, v]) => `${k} ${v}`).join(', ')}`); });
+    }
+    if (rec.beltPage) { const b = rec.beltPage, s = b.steps || {}, r = (v) => Math.round(v || 0); out.push('', `Pas strony (tryb off): bank skał ${b.bakeMs} ms, budowa ${b.initMs - b.bakeMs} ms, rozgrzewka ${b.gpuMs - b.initMs} ms; bank: przygotowanie ${r(s.prepMs)}, kompilacja CPU ${r(s.compileCpuMs)} / czekanie ${r(s.compileWaitMs)}, rysunki ${r(s.procCpuMs)}, odczyt czekanie ${r(s.readWaitMs)}, mapy ${r(s.parseMs)}, normalne i maski ${r(s.finishCpuMs)} ms`); }
     if (rec.pos) out.push('', `Atlas przy przygotowaniu sceny: ${JSON.stringify(rec.pos.prep)} (${rec.pos.sunDist} j. od gwiazdy), z zapisu: ${JSON.stringify(rec.pos.save)} (${rec.pos.saveSunDist} j.)`);
     if (rec.res) out.push('', `Zasoby dokumentu: ${rec.res.n}, moduły JS przed startem modułu gry: ${rec.res.js} (${rec.res.jsKB} KB), ostatni do ${rec.res.jsEnd} ms od początku dokumentu`);
     if (rec.zrzuty?.length) out.push('', `Zrzuty pierwszych klatek nowego dokumentu: ${rec.zrzuty.map((z) => `\`${z.plik}\` (${z.stan})`).join(', ')}`);
@@ -243,6 +327,18 @@ async function openPage(port) {
     if (msg.method === 'Target.attachedToTarget') {
       const sessionId = msg.params.sessionId;
       for (const method of ['Runtime.enable', 'Runtime.runIfWaitingForDebugger']) cdp.ws.send(JSON.stringify({ id: ++msgId, method, sessionId }));
+      // `--czasyProfil`: worker renderu nowej strony — profil CPU od podpięcia
+      if (msg.params.targetInfo?.type === 'worker' && /render\.worker/.test(msg.params.targetInfo.url || '')) {
+        WK_PROF.sid = sessionId;
+        WK_PROF.cdp = cdp;
+        WK_PROF.started = false;
+        if (WK_PROF.arm) {
+          WK_PROF.started = true;
+          for (const [method, params] of [['Profiler.enable', {}], ['Profiler.setSamplingInterval', { interval: 500 }], ['Profiler.start', {}]]) {
+            cdp.ws.send(JSON.stringify({ id: ++msgId, method, params, sessionId }));
+          }
+        }
+      }
     }
     if (msg.sessionId && msg.method === 'Runtime.consoleAPICalled') {
       workerLogs.push(`[${msg.params.type}] ${msg.params.args.map((a) => a.value ?? a.description ?? '').join(' ')}`.slice(0, 4000));
@@ -445,6 +541,7 @@ for (const [mi, mode] of modes.entries()) {
         await ev(`window.ZoneDev.toJumpPoint(${JSON.stringify(target)}, 1, true)`);
         // stara strona: kroki do `hold` przylotu (zapis, location.replace) — bez czekania na wynik
         const wl0 = workerLogs.length;
+        WK_PROF.arm = CZASY_PROFIL;
         await ev('(() => { window.__harness.step(1200); return true; })()');
         pageLabel = `czasy: ${label} (${target})`;
         // pierwsze klatki NOWEGO dokumentu (co widać, zanim moduł gry ruszy) — zrzuty co ~150 ms
@@ -468,13 +565,25 @@ for (const [mi, mode] of modes.entries()) {
         }
         if (!await waitFor(cdp, `window.CURRENT_SYSTEM_ID === ${JSON.stringify(target)} && ${READY}`, 240000, 300)) throw new Error(`czasy: strona ${target} nie wstała`);
         const done = await waitFor(cdp, '!!(window.__pageT && (window.__pageT.przejscie_done || window.__pageT.przejscie_abort))', 120000, 300);
-        const tim = await ev(`(() => { const n = performance.getEntriesByType('navigation')[0]; return { T: window.__pageT || null, steps: window.__startSteps || null, pos: window.__startPrepPos || null,
+        const tim = await ev(`(() => { const n = performance.getEntriesByType('navigation')[0]; const ab = window.__asteroidBelt; return { T: window.__pageT || null, steps: window.__startSteps || null, pos: window.__startPrepPos || null,
+          // pas strony (tryb off — bank skał i rozgrzewka na stronie; worker — pasa strony nie ma)
+          beltPage: ab && ab.bank && ab.bank.bakeMs ? { bakeMs: Math.round(ab.bank.bakeMs), initMs: Math.round(ab.initMs || 0), gpuMs: Math.round(ab.gpuMs || 0), steps: ab.bank.bakeSteps || null } : null,
           nav: n ? { responseEnd: Math.round(n.responseEnd), domInteractive: Math.round(n.domInteractive), dcl: Math.round(n.domContentLoadedEventEnd), load: Math.round(n.loadEventEnd) } : null,
           // zasoby dokumentu: moduły JS (dev Vite — każdy moduł osobnym żądaniem) i koniec ostatniego przed startem modułu gry
           res: (() => { const e = performance.getEntriesByType('resource'); const js = e.filter((x) => /\\.(m?js|ts)(\\?|$)/.test(x.name) && x.startTime < ((window.__pageT && window.__pageT.modul) || Infinity));
             return { n: e.length, js: js.length, jsEnd: js.length ? Math.round(Math.max(...js.map((x) => x.responseEnd))) : null, jsKB: Math.round(js.reduce((s, x) => s + (x.decodedBodySize || 0), 0) / 1024) }; })() }; })()`);
-        const worker = workerLogs.slice(wl0).filter((l) => /przygotowanie|wypiek|bank|niebo|planet|mgławic|pas:/i.test(l)).slice(0, 40);
-        const rec = { target, label, done, ...tim, worker, zrzuty };
+        const worker = workerLogs.slice(wl0).filter((l) => /przygotowanie|wypiek|bank|niebo|planet|mgławic|pas:|zajętość|rozgrzewka \(/i.test(l)).slice(0, 40);
+        let prof = null;
+        if (CZASY_PROFIL && WK_PROF.started) {
+          WK_PROF.arm = false;
+          try {
+            const { profile } = await race(wkProfSend('Profiler.stop'), 60000, 'profil workera');
+            writeFileSync(join(out, `${mode}__czasy-${target}.cpuprofile`), JSON.stringify(profile));
+            prof = wkProfSummary(profile);
+          } catch (e) { prof = { blad: String(e?.message || e) }; }
+          WK_PROF.started = false;
+        }
+        const rec = { target, label, done, ...tim, worker, zrzuty, prof };
         r.czasy.push(rec);
         const os = czasyOs(rec);
         const last = os[os.length - 1];

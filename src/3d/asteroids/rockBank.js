@@ -709,6 +709,11 @@ export class RockShapeBankGPU {
   /** Pieczenie na GPU (asynchronicznie — odczyt promienia wraca przez mapAsync). */
   async bake(renderer) {
     const t0 = performance.now();
+    // kroki wypieku [ms] — sam pomiar (czasy przylotu, `podroz-gra.mjs --czasy`): praca wątku (CPU) kontra czekanie na
+    // GPU (kompilacja pipeline'ów, odczyt promienia)
+    const S = this.bakeSteps = { prepMs: 0, compileCpuMs: 0, compileWaitMs: 0, procCpuMs: 0, readWaitMs: 0, parseMs: 0, finishCpuMs: 0 };
+    let tLap = t0;
+    const lap = (k) => { const n = performance.now(); S[k] += n - tLap; tLap = n; };
     this.targetA = this._makeArrayTarget(THREE.HalfFloatType, true);
     this.targetB = this._makeArrayTarget(THREE.UnsignedByteType, true);
     const proc = this._makeArrayTarget(THREE.HalfFloatType, false);
@@ -727,9 +732,13 @@ export class RockShapeBankGPU {
       // mipmapami); potem generujemy je RAZ, po ostatniej warstwie.
       renderer.initRenderTarget(this.targetA);
       renderer.initRenderTarget(this.targetB);
+      lap('prepMs');
       // Pipeline'y czterech przejść w tle (compileAsync), zanim pierwszy rysunek utworzyłby je synchronicznie
       // (ekran ładowania strony w trybie off, klatki tła menu w workerze) — każde na celu swojego przejścia.
-      await compileBakePasses(renderer, quad, [[mats.proc, proc], [mats.readback, rb], [mats.normal, this.targetA], [mats.mask, this.targetB]]);
+      const compiled = compileBakePasses(renderer, quad, [[mats.proc, proc], [mats.readback, rb], [mats.normal, this.targetA], [mats.mask, this.targetB]]);
+      lap('compileCpuMs');
+      await compiled;
+      lap('compileWaitMs');
       quad.material = mats.proc;
       prevTarget = renderer.getRenderTarget();
       this.targetA.texture.generateMipmaps = false;
@@ -743,9 +752,13 @@ export class RockShapeBankGPU {
       quad.material = mats.readback;
       renderer.setRenderTarget(rb);
       quad.render(renderer);
-      const bytes = await renderer.readRenderTargetPixelsAsync(rb, 0, 0, R, R * this.count);
+      const read = renderer.readRenderTargetPixelsAsync(rb, 0, 0, R, R * this.count);
+      lap('procCpuMs');
+      const bytes = await read;
+      lap('readWaitMs');
       this.setRadiusMapsFromBytes(new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength));
       rb.dispose();
+      lap('parseMs');
       // Normalne (promień już przeskalowany) i maski.
       for (const [target, mat] of [[this.targetA, mats.normal], [this.targetB, mats.mask]]) {
         quad.material = mat;
@@ -765,6 +778,7 @@ export class RockShapeBankGPU {
       proc.dispose();
     }
     this.ensureGeometries();
+    lap('finishCpuMs');
     this.bakeMs = performance.now() - t0;
     return this;
   }

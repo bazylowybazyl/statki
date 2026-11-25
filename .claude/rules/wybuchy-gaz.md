@@ -98,6 +98,7 @@ paths:
   energia ruchu pod koniec +3…10 %; koszt GPU bez zmian). Dema z własnym strojeniem (`createGasTuning` bez
   `tuneGasForSpace`) dostały poprawny zapis bez przestrojenia — ich dym gaśnie odrobinę wolniej.
 
+- BUDOWA GRAFU BRYŁ (2026-11-25, pułapka 40): zmienne marszu (`rd`, `ro`, `t`, krok, gęstość, temperatura, światło) idą przez `gasVar(typ, wyrażenie)` (`gasVolume.js` — typ ze stałej, przypisanie w miejscu), nie `wyrażenie.toVar()`: NodeBuilder bryły 0,9 s → ~0,03 s (rozgrzewka wybuchów w workerze renderu — ~20 brył × kamera z góry i 3D — 11 s CPU na ekranie ładowania, przez które bank skał pasa i generator planet czekały na wyniki GPU). Nowa zmienna marszu czytana wiele razy → `gasVar`; strażnik `tests/gasVolumeBuild.test.mjs` (wywołania `getNodeType` na bryłę < 250 tys.). Obraz bez zmian: wyrażenia w WGSL te same (dochodzi przypisanie zera przy deklaracji); A/B `wybuchy-demo.mjs` (stary plik przez `HULLFALL_AB_DIR`) — różnice w szumie dema między przebiegami (kontrola A-A: 7–22% pikseli, ta sama średnia jasność kadrów).
 - ŚWIATŁO w dymie (`gasVolume.js`): siatka świateł `Core3D.fx.grid` w marszu (`grid.loop` co 3 gęste próbki, kolano 0,45,
   samocień z przepuszczalności nad próbką 0,85) — dysze, lufy, trafienia, reflektory, lampy hal, inne wybuchy; światło WŁASNEJ
   domeny (właściciel `GAS_LIGHT_OWNER_BASE` + indeks globalny domeny; błyski wylotu przez `FxLights.owner`) tylko w dalekim polu;

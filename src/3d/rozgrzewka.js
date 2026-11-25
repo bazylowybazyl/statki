@@ -240,6 +240,19 @@ export class Rozgrzewka {
     if (this.stats.flush) console.warn(`[Core3D.warmup] kompilacja w grze ${ms.toFixed(0)} ms: „${entry.name}” / ${list.find((r) => r.ms === +ms.toFixed(1))?.obiekt || '?'}`);
   }
 
+  /** CPU budów wg fazy wpisu i grupy (stats.fazy, stats.grupyCpu — od razu przy zadaniu, nie po pipeline'ach; pomiar
+   *  ładowania przylotu `podroz-gra.mjs --czasy`): 'loading', 'after', 'pilne' (now / compileNow), 'add'. */
+  _cpuByPhase(entry, ms) {
+    const ph = entry.spec?.phase || (entry.urgent ? 'pilne' : 'add');
+    const f = this.stats.fazy || (this.stats.fazy = {});
+    f[ph] = +((f[ph] || 0) + ms).toFixed(1);
+    const name = String(entry.name || '');
+    const cut = name.indexOf(':');
+    const key = `${cut > 0 ? name.slice(0, cut) : name} [${ph}]`;
+    const g = this.stats.grupyCpu || (this.stats.grupyCpu = {});
+    g[key] = +((g[key] || 0) + ms).toFixed(1);
+  }
+
   _list(row) {
     const list = this.stats.lista;
     list.push(row);
@@ -489,6 +502,7 @@ export class Rozgrzewka {
     entry.siatki++;
     this.stats.siatki++;
     this.stats.cpuMs += ms;
+    this._cpuByPhase(entry, ms);
     if (ms > this.stats.maksZadanieMs) this.stats.maksZadanieMs = +ms.toFixed(1);
     if (ms >= CIEZKIE_MS) this._heavy(entry, obj, ms);
     this._markDone(obj, this._doneShadow);
@@ -571,6 +585,7 @@ export class Rozgrzewka {
     entry.siatki++;
     this.stats.siatki++;
     this.stats.cpuMs += ms;
+    this._cpuByPhase(entry, ms);
     if (ms > this.stats.maksZadanieMs) this.stats.maksZadanieMs = +ms.toFixed(1);
     if (ms >= CIEZKIE_MS) this._heavy(entry, obj, ms);
     if (split && !spec.variant) this._markDone(obj, doneMap);
