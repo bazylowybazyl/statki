@@ -47,7 +47,10 @@
 // `ZoneDev.stats()`, raport częściowy z nazwą kroku, zamknięcie Chrome i kod wyjścia 1 — maszyna wolna dla innych.
 //
 //   node scripts/webgpu/podroz-gra.mjs [--tryby worker,off] [--tag nazwa] [--out .tmp/podroz] [--port 5491]
-//        [--cel alfa-centauri] [--cisza 20] [--limit 60] [--limitKroku 90] [--limitPrzebiegu 24] [--bitwa 1]
+//        [--cel alfa-centauri] [--cisza 20] [--limit 60] [--limitKroku 90] [--limitPrzebiegu 24] [--bitwa 1] [--f5 reload|navigate]
+// Kroki F5 (3, 5, 8, 10) idą przez `Page.reload` (klawisz F5 gracza, bez nowego wpisu historii; `--f5 navigate` — dawna
+// nawigacja); po każdym przeładowaniu z gry (P2b, „Wczytaj” → reloadIntoVoid, przechwycenie na stronie układu) długość
+// historii karty ma zostać ta sama — strażnik `location.replace` (bfcache: stara strona z workerem i urządzeniem GPU).
 import { writeFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { execFile } from 'node:child_process';
@@ -72,6 +75,12 @@ const RUN_LIMIT = Math.max(1, Number(args.limitPrzebiegu ?? 24)) * 60000;
 const TR_FRAMES = 1500;
 /** Kroki bitwy w strefie (etap 2): `--bitwa 0` — sam przebieg 1A. */
 const BITWA = Number(args.bitwa ?? 1) !== 0;
+/**
+ * Kroki „F5”: `reload` (domyślnie) — `Page.reload` jak klawisz F5 gracza, bez nowego wpisu historii; `navigate` — dawne
+ * zachowanie (nawigacja do adresu: nowy wpis historii, stara strona może zostać w bfcache razem z workerem renderu
+ * i urządzeniem GPU — wzór `przeladowania-gra.mjs`). Nawigacje, które w grze są zmianą adresu, zostają nawigacjami.
+ */
+const F5 = String(args.f5 || 'reload');
 let abortCurrent = null;   // przerwanie bieżącego trybu (limit, mecz) — odrzuca czekające wołania CDP
 if (process.env.HULLFALL_HARNESS_TAKT === undefined) process.env.HULLFALL_HARNESS_TAKT = '1';
 
@@ -291,6 +300,18 @@ for (const [mi, mode] of modes.entries()) {
     if (!await waitFor(cdp, READY, 240000, 400)) throw new Error(`strona ${q} nie wstała`);
     await waitFor(cdp, MENU, 240000, 500);
   };
+  /** F5 strony (`--f5 reload`: `Page.reload`; `navigate`: nawigacja do `navQ` jak dawniej) — wynik strony przed przeładowaniem. */
+  const f5 = async (navQ, label) => {
+    if (F5 === 'navigate') return navigate(navQ, label);
+    await collectPage('F5 (Page.reload)');
+    await ev('(() => { window.__przedF5 = true; return true; })()');
+    await race(cdp.send('Page.reload', { ignoreCache: false }), 30000, 'Page.reload');
+    pageLabel = label;
+    if (!await waitFor(cdp, `!window.__przedF5 && ${READY}`, 240000, 400)) throw new Error(`F5 (${label}): strona nie wstała`);
+    await waitFor(cdp, MENU, 240000, 500);
+  };
+  /** Strażnik `location.replace`: długość historii karty przed przeładowaniem z gry (porównanie po nowej stronie). */
+  const historyLen = () => ev('history.length');
   /** Statek strefy staje (autopilot zdjęty) i przeskakuje o (dx, dy) ly — położenie, które musi przeżyć F5. */
   const zoneNudge = (dx, dy) => ev(`(() => { const sh = window.ZoneDev.state().ship; sh.vx = 0; sh.vy = 0; sh.speed = 0; sh.drive = 0;
     window.ZoneMode.state.autopilot = null; sh.x += ${dx}; sh.y += ${dy}; return true; })()`);
@@ -448,8 +469,8 @@ for (const [mi, mode] of modes.entries()) {
     await zoneNudge(0.37, -0.23);
     await step(10);
     const liveZ = await stats();
-    // F5 jak u gracza: zapis robi `beforeunload` strony (bez PlayerSave.write)
-    await navigate('', 'układ z zapisu (F5 w strefie, przylot P2b)');
+    // F5 jak u gracza: zapis robi `beforeunload` strony (bez PlayerSave.write); `Page.reload` — bez nowego wpisu historii
+    await f5('', 'układ z zapisu (F5 w strefie, przylot P2b)');
     const savedZ = await readSave();
     const pageZ = await ev('({ uklad: window.CURRENT_SYSTEM_ID, wczytaj: !document.getElementById("btn-load-game").disabled })');
     await loadFromMenu();
@@ -467,7 +488,8 @@ for (const [mi, mode] of modes.entries()) {
     await step(20);
     const sJ = await stats();
     check(`punkt skoku ${TARGET} NW w zasięgu`, sJ.jump && sJ.jump.id === TARGET, sJ.jump);
-    // strona przeładuje się sama w `hold` przejścia — wynik strony przed skokiem
+    // strona przeładuje się sama w `hold` przejścia — wynik strony przed skokiem; długość historii (location.replace)
+    const hl4 = await historyLen();
     await collectPage('przeładowanie P2b (hold przejścia)');
     const arr = await ev('window.ZoneDev.arrive()');
     // kroki harnessu bez czekania na wynik — w `hold` przejścia strona się przeładowuje
@@ -486,10 +508,12 @@ for (const [mi, mode] of modes.entries()) {
         lvl: window.ZoneMode.state.exploration.level[window.ZoneMode.sector.indexOf.get(${JSON.stringify(TARGET)})], url: location.search, ss }; })()`);
     // przejście wznowione z rekordu sessionStorage (nie sam fade nowej strony): `resumedFrom`, rekord i `przejscie=` zdjęte
     const res = sA.resumedFrom;
-    check(`P2b: przylot do ${TARGET} z przeładowaniem — przejście wznowione z sessionStorage, róg NW, kurs na gwiazdę, pełny bak, odwiedzony`,
+    const hl4b = await historyLen();
+    check(`P2b: przylot do ${TARGET} z przeładowaniem (location.replace — historia karty bez nowego wpisu) — przejście wznowione z sessionStorage, róg NW, kurs na gwiazdę, pełny bak, odwiedzony`,
       arr === null && sA.mode === 'system' && sA.page === TARGET && posA.x < 0 && posA.y < 0 && Math.abs(posA.kurs) < 0.6 && sA.ship.fuel >= 99.9 && posA.lvl === 3 && !sA.transition
-      && res?.kind === 'arrive' && res.systemId === TARGET && res.corner === 1 && posA.ss === null && !/przejscie|wczytaj/.test(posA.url),
-      { sA: { ...sA, log: undefined }, posA });
+      && res?.kind === 'arrive' && res.systemId === TARGET && res.corner === 1 && posA.ss === null && !/przejscie|wczytaj/.test(posA.url)
+      && hl4b === hl4,
+      { sA: { ...sA, log: undefined }, posA, historia: [hl4, hl4b] });
     await shot('09-przylot-nowy-uklad');
 
     // 5. F5 w układzie
@@ -498,7 +522,7 @@ for (const [mi, mode] of modes.entries()) {
     await ev('(() => { const s = window.ship; s.pos.x += 4000; s.pos.y -= 2500; s.vel.x = 0; s.vel.y = 0; return true; })()');
     await step(10);
     const liveS = await ev('({ x: window.ship.pos.x, y: window.ship.pos.y })');
-    await navigate('', `${TARGET} z zapisu (P1, P2a)`);
+    await f5('', `${TARGET} z zapisu (P1, P2a)`);
     const savedS = await readSave();
     await loadFromMenu();
     const posS = await ev('({ uklad: window.CURRENT_SYSTEM_ID, x: window.ship.pos.x, y: window.ship.pos.y, mode: window.ZoneDev.mode })');
@@ -535,6 +559,7 @@ for (const [mi, mode] of modes.entries()) {
     await navigate('&uklad=sol', 'Słońce z zapisem w strefie z innego układu');
     const page7 = await ev('({ uklad: window.CURRENT_SYSTEM_ID, voidPage: !!window.VOID_PAGE, wczytaj: !document.getElementById("btn-load-game").disabled })');
     const saved7 = await readSave();
+    const hl7 = await historyLen();
     await collectPage('Wczytaj → reloadIntoVoid');
     await ev('(() => { document.getElementById("btn-load-game").click(); return true; })()');
     pageLabel = 'pustka po reloadIntoVoid';
@@ -542,19 +567,20 @@ for (const [mi, mode] of modes.entries()) {
     await waitRunning('reloadIntoVoid');
     const s7 = await stats();
     const url7 = await ev('location.search');
+    const hl7b = await historyLen();
     const d7 = zoneDist(s7, live7);
-    check('Wczytaj na stronie Słońca (zapis w strefie z celu) → przeładowanie w stronę pustki (?strefa=1), tryb strefy, miejsce sprzed F5',
+    check('Wczytaj na stronie Słońca (zapis w strefie z celu) → przeładowanie w stronę pustki (?strefa=1, location.replace — historia bez nowego wpisu), tryb strefy, miejsce sprzed F5',
       dep7 === null && ok7 && page7.uklad === 'sol' && !page7.voidPage && page7.wczytaj && saved7?.kind === 'zone' && saved7.systemId === TARGET
-      && s7.mode === 'zone' && s7.voidPage && d7 < 0.05 && /strefa=1/.test(url7) && !/uklad=|wczytaj/.test(url7),
-      { page7, saved7, live: live7.ship, ship: s7.ship, d7, url7 });
+      && s7.mode === 'zone' && s7.voidPage && d7 < 0.05 && /strefa=1/.test(url7) && !/uklad=|wczytaj/.test(url7) && hl7b === hl7,
+      { page7, saved7, live: live7.ship, ship: s7.ship, d7, url7, historia: [hl7, hl7b] });
     await shot('11-pustka-po-reloadIntoVoid');
 
     // 8. Strona pustki wprost z zapisem w strefie
-    krok('8. strona pustki wprost z zapisem w strefie', LOAD_LIMIT);
+    krok('8. F5 na stronie pustki z zapisem w strefie', LOAD_LIMIT);
     await zoneNudge(0.11, 0.09);
     await step(10);
     const live8 = await stats();
-    await navigate('&strefa=1', 'pustka wprost (?strefa=1)');
+    await f5('&strefa=1', 'pustka: F5 w strefie (?strefa=1)');
     const pageV = await ev('({ uklad: window.CURRENT_SYSTEM_ID, voidPage: window.VOID_PAGE, wczytaj: !document.getElementById("btn-load-game").disabled })');
     await loadFromMenu();
     const sV = await stats();
@@ -563,26 +589,30 @@ for (const [mi, mode] of modes.entries()) {
       { pageV, live: live8.ship, ship: sV.ship, dV });
     await shot('12-strona-pustki');
 
-    // 8b. Obraz strefy wyłączony (`?strefaObraz=0`, ZoneView.usable false): obraz zastępczy nakładki 2D, strefa nie czarna
-    krok('8b. strona pustki z ?strefaObraz=0', LOAD_LIMIT);
-    await navigate('&strefa=1&strefaObraz=0', 'pustka bez obrazu GPU (?strefaObraz=0)');
-    await loadFromMenu();
-    await step(30);
-    const s8b = await stats();
-    const png8b = await race(cdp.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false }), 15000, 'zrzut 8b');
-    writeFileSync(join(out, `${mode}__12b-pustka-bez-obrazu-gpu.png`), Buffer.from(png8b.data, 'base64'));
-    const img8b = decodePng(Buffer.from(png8b.data, 'base64'));
-    // czarna strefa = piksele (0, 0, 0); obraz zastępczy ma tło #03050b, mgławice i gwiazdy
-    let black = 0, lit = 0;
-    const px = img8b.width * img8b.height;
-    for (let i = 0; i < px; i++) {
-      const r = img8b.data[i * 4], g = img8b.data[i * 4 + 1], b = img8b.data[i * 4 + 2];
-      if (r === 0 && g === 0 && b === 0) black++;
-      if (r + g + b > 120) lit++;
-    }
-    check('?strefaObraz=0: tryb strefy, obraz GPU niezdatny (usable false) — obraz zastępczy nakładki, strefa nie czarna',
-      s8b.mode === 'zone' && s8b.zoneView && !s8b.zoneGpu && s8b.zoneReady && black / px < 0.2 && lit / px > 0.001,
-      { zoneView: s8b.zoneView, zoneGpu: s8b.zoneGpu, zoneReady: s8b.zoneReady, czarne: +(black / px).toFixed(3), jasne: +(lit / px).toFixed(4), canvasOpacity: s8b.canvasOpacity });
+    // 8b. Obraz strefy wyłączony (`?strefaObraz=0`, ZoneView.usable false): obraz zastępczy nakładki 2D, strefa nie czarna.
+    // Z bitwą — między krokiem 12 a 13 (F5 w bitwie przeładowuje stronę pustki, która ma mieć obraz GPU).
+    const step8b = async () => {
+      krok('8b. strona pustki z ?strefaObraz=0', LOAD_LIMIT);
+      await navigate('&strefa=1&strefaObraz=0', 'pustka bez obrazu GPU (?strefaObraz=0)');
+      await loadFromMenu();
+      await step(30);
+      const s8b = await stats();
+      const png8b = await race(cdp.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false }), 15000, 'zrzut 8b');
+      writeFileSync(join(out, `${mode}__12b-pustka-bez-obrazu-gpu.png`), Buffer.from(png8b.data, 'base64'));
+      const img8b = decodePng(Buffer.from(png8b.data, 'base64'));
+      // czarna strefa = piksele (0, 0, 0); obraz zastępczy ma tło #03050b, mgławice i gwiazdy
+      let black = 0, lit = 0;
+      const px = img8b.width * img8b.height;
+      for (let i = 0; i < px; i++) {
+        const r = img8b.data[i * 4], g = img8b.data[i * 4 + 1], b = img8b.data[i * 4 + 2];
+        if (r === 0 && g === 0 && b === 0) black++;
+        if (r + g + b > 120) lit++;
+      }
+      check('?strefaObraz=0: tryb strefy, obraz GPU niezdatny (usable false) — obraz zastępczy nakładki, strefa nie czarna',
+        s8b.mode === 'zone' && s8b.zoneView && !s8b.zoneGpu && s8b.zoneReady && black / px < 0.2 && lit / px > 0.001,
+        { zoneView: s8b.zoneView, zoneGpu: s8b.zoneGpu, zoneReady: s8b.zoneReady, czarne: +(black / px).toFixed(3), jasne: +(lit / px).toFixed(4), canvasOpacity: s8b.canvasOpacity });
+    };
+    if (!BITWA) await step8b();
 
     // ── ETAP 2: bitwa w strefie (strona pustki: przechwycenie bez przeładowania; strona układu — z przeładowaniem) ──
     if (BITWA) {
@@ -632,7 +662,7 @@ for (const [mi, mode] of modes.entries()) {
       await ev('window.ZoneDev.killEnemies(1)');
       await step(30);
       const b10a = await battle();
-      await navigate('&strefa=1', 'pustka: F5 w bitwie (zwycięstwo, ucieczka)');
+      await f5('&strefa=1', 'pustka: F5 w bitwie (zwycięstwo, ucieczka)');
       const saved10 = await readSave();
       await loadFromMenu();
       await step(30);
@@ -696,12 +726,15 @@ for (const [mi, mode] of modes.entries()) {
         && f12 && f12.mode !== 6 && f12.losses === 1 && f12.playerCooldown > f12.t && Math.hypot(z12.ship.x - pos12.x, z12.ship.y - pos12.y) < 0.6,
         { fid12, blocked, destroyed: b12.destroyed, dis12, f12 });
 
+      await step8b();
+
       // 13. Przechwycenie na stronie UKŁADU (z przeładowaniem do pustki)
       krok('13. przechwycenie na stronie układu (przeładowanie)', LOAD_LIMIT);
       await navigate('', 'układ z zapisu w strefie (przechwycenie z przeładowaniem)');
       const page13 = await ev('({ uklad: window.CURRENT_SYSTEM_ID, voidPage: !!window.VOID_PAGE })');
       await loadFromMenu();
       const s13a = await stats();
+      const hl13 = await historyLen();
       await collectPage('przeładowanie przechwycenia (hold)');
       const fid13 = await ev('window.ZoneDev.encounter(null, "pirate")');
       await ev('(() => { window.__harness.step(240); return true; })()');
@@ -714,10 +747,11 @@ for (const [mi, mode] of modes.entries()) {
       const s13 = await stats();
       const b13 = await battle();
       const url13 = await ev('location.search');
-      check('P4 na stronie układu: zapis battle, przeładowanie do pustki, przejście wznowione z sessionStorage, bitwa z tą bandą',
+      const hl13b = await historyLen();
+      check('P4 na stronie układu: zapis battle, przeładowanie do pustki (location.replace — historia bez nowego wpisu), przejście wznowione z sessionStorage, bitwa z tą bandą',
         !page13.voidPage && s13a.mode === 'zone' && !!fid13 && s13.voidPage && s13.mode === 'battle' && b13.active && b13.fleetId === fid13
-        && s13.resumedFrom?.kind === 'intercept' && !s13.transition && !/przejscie|wczytaj/.test(url13),
-        { page13, fid13, resumedFrom: s13.resumedFrom, b13: { active: b13.active, fleetId: b13.fleetId, total: b13.total }, url13 });
+        && s13.resumedFrom?.kind === 'intercept' && !s13.transition && !/przejscie|wczytaj/.test(url13) && hl13b === hl13,
+        { page13, fid13, resumedFrom: s13.resumedFrom, b13: { active: b13.active, fleetId: b13.fleetId, total: b13.total }, url13, historia: [hl13, hl13b] });
       await waitEnemies(1);
       await shot('16-bitwa-po-przeladowaniu');
     }
