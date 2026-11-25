@@ -2699,6 +2699,23 @@ export const Core3D = {
     wyslijZgloszenia(ZGLOSZENIE_POWOD.KADR);
   },
 
+  // Warstwa DIST sceny strefy (efekty przejść): jak _renderFxDistortion, ale siatki sceny strefy i jej kamera.
+  _renderZoneDistortion(scene, camera) {
+    const u = this._postUniforms;
+    const target = this.distortionTarget;
+    if (!u || !u.uDistLayerOn || !target) return;
+    const renderer = this.renderer;
+    const prevTarget = renderer.getRenderTarget();
+    const prevMask = camera.layers.mask;
+    renderer.setRenderTarget(target);
+    renderer.setClearColor(0x000000, 0.0);
+    camera.layers.set(FX_DISTORT_LAYER);
+    renderCzyszczac(renderer, scene, camera, true, false, false);
+    camera.layers.mask = prevMask;
+    renderer.setRenderTarget(prevTarget);
+    u.uDistLayerOn.value = 1;
+  },
+
   // Scena STREFY MIĘDZYGWIEZDNEJ (src/3d/sector/zoneView.js, SPEC wdrożenia mapy gwiezdnej): WŁASNA scena strefy
   // (bez świateł gry — klucze materiałów gry bez zmian), ta sama kanwa i post co gra (jeden bloom, ACES gry + sRGB).
   // Wzór renderBackdrop: bez klatki Core3D.fx, maski słońca, passów gry, nakładki, DIST, gorącego powietrza i mgły
@@ -2735,6 +2752,9 @@ export const Core3D = {
     if (this.bloomPass && this.perfToggles.bloom !== false) this._applyBloomPassConfig();
     this._renderOverlayLayer(true);
     this._renderFxDistortion(true);
+    // Efekty przejść strefy (src/3d/zoneFx/zoneFxGame.js): refrakcja nad sceną strefy — siatki TEJ sceny na warstwie
+    // DIST do distortionTarget (źródła gry zgaszone wyżej; „uber” czyta samą warstwę). Flagę ustawia klatka strefy.
+    if (this.zoneDistortActive === true) this._renderZoneDistortion(scene, camera);
     this._updatePostUniforms(false, 0);
     renderer.setRenderTarget(null);
     this._renderPost();

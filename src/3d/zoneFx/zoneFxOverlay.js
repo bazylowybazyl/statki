@@ -240,9 +240,9 @@ export class ZoneFxOverlay {
   }
 
   /**
-   * Materiał warstwy DIST gry: przesunięcie w px w osiach SCENY (x w prawo, y w górę), gra próbkuje p − o
-   * (`src/3d/tsl/postGry.js`) — stąd o = (−sx, +sy) dla przesunięcia próbki (sx, sy) w osiach ekranu.
-   * AGENT: znak do sprawdzenia zrzutem przy wpięciu w Core3D (demo stosuje `distortNode` wprost w swoim poście).
+   * Materiał warstwy DIST gry: przesunięcie w px w osiach SCENY (x w prawo, y w górę), „uber” próbkuje UV +
+   * (−o.x, +o.y) / rozmiar (`src/3d/tsl/postGry.js`, `layerOff`) — stąd o = (−sx, +sy) dla przesunięcia próbki
+   * (sx, sy) w osiach ekranu. Demo stosuje `distortNode` wprost w swoim poście.
    */
   createDistortMaterial() {
     if (this._distortMaterial) return this._distortMaterial;
@@ -258,7 +258,12 @@ export class ZoneFxOverlay {
     mat.blendDst = THREE.OneFactor;
     mat.premultipliedAlpha = false;
     mat.vertexNode = vec4(positionGeometry.xy, 0.0, 1.0);
-    mat.fragmentNode = vec4(this.distortNode.x.negate(), this.distortNode.y, 0.0, 0.0);
+    // B < 0: „uber” gry nie rozszczepia barw tej refrakcji (aberracja warstwy DIST ×0,12 robiła z łamanych smug tęczę;
+    // demo jej nie ma) — src/3d/tsl/postGry.js, `cloakRefract`.
+    mat.fragmentNode = Fn(() => {
+      const d = this.distortNode.toVar();
+      return vec4(d.x.negate(), d.y, step(1e-3, abs(d.x).add(abs(d.y))).mul(-0.01), 0.0);
+    })();
     this._distortMaterial = mat;
     return mat;
   }

@@ -911,6 +911,8 @@
     import { SECTOR_FLIGHT } from './src/game/sector/sectorFlight.js';
     import { planEncounter, nextWave, waveFormation, encounterOrigin, encounterOutcome, ZONE_BATTLE } from './src/game/zone/zoneBattle.js';
     import { createZoneOverlay, drawZoneTransitionCover } from './src/ui/zone/zoneOverlay.js';
+    import { installZoneFxSpecs } from './src/game/zone/zoneFxSpecs.js';
+    import { startZoneLoadingScreen } from './src/ui/zone/zoneLoadingScreen.js';
     import { WORLD, setWorldSize } from './src/world/world.js';
     import { initShieldSystem, updateShieldFx, registerShieldImpact, resizeShieldSystem, triggerEnergyShot as applyEnergyShot, isEntityShieldBlocking, isShieldChargedEnoughToActivate, setEntityShieldForcedOff, getEntityShieldBaseRadius, getEntityShieldBlockingProgress, getEntityShieldRadiusTowards, getEntityShieldBlockingRadius, getEntityShieldRayEnter } from './shieldSystem.js';
     // DODANO IMPORT SHIP_PHYSICS
@@ -18241,6 +18243,8 @@
     const ZONE_DASH_NONE = [];
     const ZONE_DASH_WELL = [6, 8];
     const ZONE_DASH_CIC = [4, 6];
+    /** Efekty przejść (etap 3): wpisy rejestru — czasy faz i funkcja zakrycia (zoneFxSpecs.js); `?przejscia=fade` — dawne wygaszenie. */
+    const ZONE_FX_ON = installZoneFxSpecs(location.search);
     /** Przejście z poprzedniej strony (P2b): `przejscie=<kind>` + sessionStorage — wznowienie od `hold` po starcie gry. */
     const ZONE_PAGE_TRANSITION = (() => {
       const q = new URLSearchParams(location.search);
@@ -18254,6 +18258,8 @@
     })();
     /** Przejście wznowione na tej stronie z rekordu sessionStorage (`ZoneDev.stats().resumedFrom` — narzędzia). */
     let zoneResumedFrom = null;
+    // Ekran ładowania w wyglądzie przejścia (tunel / tunel zerwany) nad zwykłym ekranem ładowania — do wejścia w `in`.
+    if (ZONE_FX_ON) startZoneLoadingScreen(ZONE_PAGE_TRANSITION, { phase: () => (zoneResumedFrom ? (ZoneMode?.transition?.phase || 'done') : null) });
 
     /** Kontroler strefy (sektor ze stałego ziarna, floty, eksploracja) — raz, przy starcie gry. */
     function ensureZoneMode() {
