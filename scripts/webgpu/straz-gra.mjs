@@ -393,8 +393,10 @@ for (const [mi, mode] of modes.entries()) {
     check('za okręgiem: przechwycenie, tryb układu (bez wylotu), Atlas za granicą (bez ściany)',
       g4.state === 'intercept' && s4.mode === 'system' && !s4.transition && s4.boundary.dist > s4.boundary.R, { guard: g4, boundary: s4.boundary, transition: s4.transition });
     await shot('03-przechwycenie');
-    const radar = await ev(`(() => (window.radarFeed?.targets || []).slice(0, window.radarFeed?.count || 0).filter((t) => t.cls === 'BOJA' || t.cls === 'PATROL').map((t) => t.name + ':' + t.aff))()`);
-    check('radar: boja straży przy granicy jako rekord radaru (radarFeed.collect), wroga w przechwyceniu', radar.some((x) => /BOJA.*hostile/.test(x)), radar);
+    await step(20);
+    const radar = await ev('window.ZoneDev.guardRadar()');
+    const marks = await ev('window.ZoneDev.guardMarks()');
+    check('radar: boja straży przy granicy jako rekord radaru (radarFeed.collect), wroga w przechwyceniu', Array.isArray(radar) && radar.some((x) => /BOJA.*hostile/.test(x)), { radar, marks });
     const okFleet = await runUntil('(() => { const g = window.ZoneDev.guard(); return g.fleet.ships >= 2 && g.fleet.pending === 0; })()', 1500, 20);
     const g4b = await guard();
     check('przechwycenie: flota z warpa przy Atlasie, wroga graczowi', okFleet && g4b.fleet.hostile >= 2 && g4b.fleet.nearest < 20000, g4b.fleet);

@@ -44,6 +44,27 @@ export function zoneHudAlpha(tr) {
   return clamp(1 - (Number(tr.cover) || 0), 0, 1);
 }
 
+/**
+ * Krycie HUD-u UKŁADU (kanwa gry: celownik, znaczniki, podpis granicy; kokpit DOM) w przejściu z wpisem efektu
+ * (`fxCurve`): wylot — `hudFrom` osi czasu efektów w `charge` / `out` (1 − smoothstep(0; 0,4; u)), od `hold` 0; przylot
+ * — 0 do `in`, w `in` / `settle` `hudTo` (0 w `in`, 0 → 1 w `settle`). Bez przejścia, inne rodzaje i bez wpisu
+ * (`?przejscia=fade`) — 1 (kokpit chowa i pokazuje słuchacz faz jak dotąd). Jeden rekord, bez alokacji.
+ */
+export function zoneSystemHudAlpha(tr) {
+  if (!tr || !tr.fxCurve) return 1;
+  if (tr.kind === 'depart') {
+    if (tr.phase !== 'charge' && tr.phase !== 'out') return 0;
+    zoneFxLook(tr, _hudLook);
+    return clamp(_hudLook.hudFrom, 0, 1);
+  }
+  if (tr.kind === 'arrive') {
+    if (tr.phase !== 'in' && tr.phase !== 'settle') return 0;
+    zoneFxLook(tr, _hudLook);
+    return clamp(_hudLook.hudTo, 0, 1);
+  }
+  return 1;
+}
+
 /** Rozmiar gwiazdy [px CSS] — jak shader dema (`STAR_SIZE`, dema/mapa-gwiezdna-obraz.js). */
 export const ZONE_STAR_SIZE = Object.freeze({ k: 0.075, min: 2.6, max: 20 });
 const NEBULA_PX_PER_LY = 2;
@@ -61,6 +82,7 @@ const DASH_WELL = Object.freeze([3, 5]);
 const DASH_CHASE = Object.freeze([4, 4]);
 const DASH_ROUTE = Object.freeze([2, 6]);
 const DASH_RANGE = Object.freeze([10, 10]);
+const DASH_BOUND = Object.freeze([10, 7]);
 // stałe czcionki
 const F_10 = '10px system-ui, sans-serif';
 const F_11 = '11px system-ui, sans-serif';
@@ -402,38 +424,44 @@ export function createZoneOverlay(sector) {
     const Q = ov._q;
     const z = ov.view.z;
     const exp = st.exploration;
-    // GRANICE UKŁADÓW (decyzja użytkownika 2026-11-25): okrąg `ZONE.jumpRadius` wokół każdej gwiazdy co najmniej SEEN —
-    // wlot do środka = wejście do układu (bez klawisza); okrąg przy statku (`jumpActive`) jaśniejszy i z podpisem
+    // GRANICE UKŁADÓW (decyzja użytkownika 2026-11-25): PEŁNY okrąg `ZONE.jumpRadius` wokół każdej gwiazdy co najmniej
+    // SEEN, przerywany i wyraźnie jaśniejszy od szlaków — wlot do środka = wejście do układu (bez klawisza). Przy statku
+    // (najbliższy układ w odległości 1 ly od okręgu) i przy celu trasy — mocniej, z podpisem w punkcie okręgu najbliższym
+    // statkowi. Promień ekranowy mniejszy niż poświata gwiazdy (mapa z daleka) — sam ZNAK: okrąg tuż za poświatą,
+    // przygaszony; wyzwolenie zostaje na prawdziwym promieniu (statek na mapie z daleka i tak jest kropką).
     const r0 = ZONE.jumpRadius * z;
-    if (r0 >= 4) {
-      const wellA = 0.18 + 0.24 * smooth01(20, 90, z);
-      ctx.setLineDash(DASH_WELL);
-      for (let i = 0; i < S.length; i++) {
-        const s = S[i];
-        if (exp.level[i] < EXPLORE.SEEN || !inView(s.x, s.y, r0 + 20, W, H)) continue;
-        const active = zm.mode === 'zone' && st.jumpActive && st.jump.index === i;
-        ctx.strokeStyle = active ? 'rgb(150, 240, 255)' : 'rgb(140, 200, 255)';
-        ctx.globalAlpha = (active ? 0.85 : wellA) * ov._la;
-        ctx.lineWidth = active ? 1.6 : 1;
-        ctx.beginPath();
-        ctx.arc(P.x, P.y, r0, 0, TAU);
-        ctx.stroke();
-        if (active && z >= 60) {
-          // podpis granicy w punkcie okręgu najbliższym statku
-          const a = st.jump.angle;
-          ctx.setLineDash(DASH_NONE);
-          ctx.font = F_10;
-          ctx.textAlign = 'center';
-          ctx.fillStyle = 'rgb(150, 230, 255)';
-          ctx.globalAlpha = 0.9 * ov._la;
-          ctx.fillText('GRANICA UKŁADU', P.x + Math.cos(a) * (r0 + 14), P.y + Math.sin(a) * (r0 + 14));
-          ctx.setLineDash(DASH_WELL);
-        }
+    const bRoute = zoneRouteIndex(st);
+    const nearI = zm.mode === 'zone' && st.near.dist < ZONE.jumpRadius + 1 ? st.near.index : -1;
+    ctx.setLineDash(DASH_BOUND);
+    for (let i = 0; i < S.length; i++) {
+      if (exp.level[i] < EXPLORE.SEEN) continue;
+      const s = S[i];
+      const glow = starSize(s.star) * 1.6 + 6;
+      const sign = r0 < glow;
+      const rr = sign ? glow : r0;
+      if (!inView(s.x, s.y, rr + 40, W, H)) continue;
+      const hot = i === nearI;
+      const isRoute = i === bRoute;
+      ctx.strokeStyle = hot || isRoute ? 'rgb(165, 240, 255)' : 'rgb(120, 200, 255)';
+      ctx.globalAlpha = (sign ? 0.35 : hot ? 0.95 : isRoute ? 0.8 : 0.55) * ov._la;
+      ctx.lineWidth = sign ? 1 : hot ? 2.4 : 1.6;
+      ctx.beginPath();
+      ctx.arc(P.x, P.y, rr, 0, TAU);
+      ctx.stroke();
+      if (!sign && (hot || isRoute) && z >= 30) {
+        const a = Math.atan2(st.ship.y - s.y, st.ship.x - s.x);
+        ctx.setLineDash(DASH_NONE);
+        ctx.font = F_10;
+        ctx.textAlign = 'center';
+        ctx.fillStyle = 'rgb(165, 235, 255)';
+        ctx.globalAlpha = 0.95 * ov._la;
+        ctx.fillText(hot ? 'GRANICA UKŁADU' : 'GRANICA · KURS', P.x + Math.cos(a) * (rr + 14), P.y + Math.sin(a) * (rr + 14) + 4);
+        ctx.setLineDash(DASH_BOUND);
       }
-      ctx.setLineDash(DASH_NONE);
-      ctx.lineWidth = 1;
-      ctx.globalAlpha = ov._la;
     }
+    ctx.setLineDash(DASH_NONE);
+    ctx.lineWidth = 1;
+    ctx.globalAlpha = ov._la;
     // skan w toku: łuk wokół gwiazdy
     ctx.lineWidth = 2;
     ctx.strokeStyle = 'rgba(150, 255, 200, 0.85)';

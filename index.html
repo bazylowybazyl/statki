@@ -910,14 +910,14 @@
     import { jumpPointPosition, cornerAngle, ZONE as SECTOR_ZONE } from './src/game/sector/sectorZone.js';
     import { SECTOR_FLIGHT } from './src/game/sector/sectorFlight.js';
     import { planEncounter, nextWave, waveFormation, encounterOrigin, encounterOutcome, ZONE_BATTLE } from './src/game/zone/zoneBattle.js';
-    import { createZoneOverlay, drawZoneTransitionCover, zoneHudAlpha } from './src/ui/zone/zoneOverlay.js';
+    import { createZoneOverlay, drawZoneTransitionCover, zoneHudAlpha, zoneSystemHudAlpha } from './src/ui/zone/zoneOverlay.js';
     import { installZoneFxSpecs } from './src/game/zone/zoneFxSpecs.js';
     import { zoneFxLook, newZoneFxLook } from './src/render/zoneFxLook.js';
     import { installZoneJumpChoreo } from './src/game/zone/zoneJumpChoreo.js';
     // Straż graniczna (blokada granicy układu zamiast ściany — blok „STRAŻ GRANICZNA”, reguła `straz-graniczna`).
     import { createBorderGuard, setBlockade, stepBorderGuard, drainGuardEvents, resetBorderGuard, guardMessage, guardMessageTone, guardSnapshot, guardWaveSize, guardFine, nearestBuoyIndex, buoyAt, patrolAt, GUARD_STATE, GUARD_EVT, BORDER_GUARD_TUNE } from './src/game/zone/borderGuard.js';
     import { createSensorState, entitySignature } from './src/game/sensorDetection.js';
-    import { startZoneLoadingScreen } from './src/ui/zone/zoneLoadingScreen.js';
+    import { startZoneLoadingScreen, zoneFxHoldCss } from './src/ui/zone/zoneLoadingScreen.js';
     import { WORLD, setWorldSize } from './src/world/world.js';
     import { initShieldSystem, updateShieldFx, registerShieldImpact, resizeShieldSystem, triggerEnergyShot as applyEnergyShot, isEntityShieldBlocking, isShieldChargedEnoughToActivate, setEntityShieldForcedOff, getEntityShieldBaseRadius, getEntityShieldBlockingProgress, getEntityShieldRadiusTowards, getEntityShieldBlockingRadius, getEntityShieldRayEnter } from './shieldSystem.js';
     // DODANO IMPORT SHIP_PHYSICS
@@ -13170,7 +13170,7 @@
       const vp = getViewportForCamera(cam);
       v.vpX = vp.x; v.vpY = vp.y; v.vpW = vp.w; v.vpH = vp.h;
       v.time = _rrRenderTime;
-      v.alpha = _hudLensAlpha;
+      v.alpha = _hudLensAlpha * _zoneSysHudA;
       v.player = ship;
       v.playerDestroyed = !!ship?.destroyed;
       radarRangeOverlay.draw(ctx, sensorPicture, v);
@@ -13246,7 +13246,7 @@
       // ślad względem klasy kadłuba (sigEff obrazu niesie już ciąg, napęd, ciszę, zasilanie i osłonę)
       const base = ship ? Math.max(0.1, Number(getEntitySizeModifier(ship)) || 1) : 1;
       I.sig = sensorPicture.ready ? sensorPicture.player.sigEff / base : 1;
-      I.alpha = _hudLensAlpha;
+      I.alpha = _hudLensAlpha * _zoneSysHudA;
       czujkaBodies();
       stepCzujkaView(czujkaView, frameDt, I);
       packCzujkaView(czujkaView, czujnikiIn, I);
@@ -18251,7 +18251,22 @@
     /** TRAVEL TO kursem trasy celuje tyle [j.] ZA granicę — przekroczenie rusza wylot (zacisk krawędzi świata: +15 km). */
     const ZONE_TRAVEL_PAST = 10000;
     // napisy znaczników granicy pieczone przy zmianie (bez napisów w klatce): namiar punktu kursu przy brzegu kadru
-    const _zoneMarkText = { routeK: NaN, route: '', labelK: NaN, label: '' };
+    const _zoneMarkText = { routeK: NaN, route: '', labelK: NaN, label: '', nearK: NaN, near: '' };
+    /**
+     * Krycie HUD-u UKŁADU w przejściu z wpisem efektu (`zoneSystemHudAlpha`: wylot gaśnie w `out` krzywą `hudFrom`,
+     * przylot wchodzi w `in` / `settle` krzywą `hudTo`) — mnożnik alfy HUD-u na kanwie (celownik, czujka, znaczniki,
+     * kontakty, granica) i krycie kokpitu DOM; 1 bez przejścia i przy `?przejscia=fade`. Liczy `zoneApplySystemHudAlpha`.
+     */
+    let _zoneSysHudA = 1;
+    let _zoneSysHudOpacity = 1;
+    function zoneApplySystemHudAlpha() {
+      const a = ZoneMode ? zoneSystemHudAlpha(ZoneMode.transition) : 1;
+      _zoneSysHudA = a;
+      const o = a >= 0.999 ? 1 : Math.round(a * 100) / 100;
+      if (o === _zoneSysHudOpacity) return;
+      _zoneSysHudOpacity = o;
+      for (const el of getGameUIElements()) if (el) el.style.opacity = o >= 1 ? '' : String(o);
+    }
     /** Zapis przed przeładowaniem przejścia (P2b): stan celu — `beforeunload` nie nadpisuje go stanem strony. */
     let zoneSaveOverride = null;
     /** Podgląd mapy otwarty z CIC (oddalenie poza najdalszy zoom) — zamknięcie wraca do CIC. */
@@ -18865,6 +18880,7 @@
       zoneViewTransition();
       if (zm.map.open) zoneViewFrame();
       if (_zoneDirectHold) zoneSyncDirectCanvas();
+      zoneApplySystemHudAlpha();
     }
     /** Widok strefy dla obrazu GPU (etap 1B): pola SPEC § „STYK 1A ↔ 1B” — bez alokacji. */
     let _zoneViewFresh = false;
@@ -18914,7 +18930,13 @@
       const gpu = zoneBlitGpu(ctx, true);
       const ov = _zoneOvDraw;
       ov.W = W; ov.H = H; ov.gpuImage = gpu; ov.mouseX = mouse.x; ov.mouseY = mouse.y; ov.view = zoneOverlayView();
-      zoneOverlay.draw(ctx, ZoneMode, ov);
+      const trz = ZoneMode.transition;
+      if (!gpu && trz && trz.phase === 'hold' && trz.fx && trz.fx !== 'fade') {
+        // `hold` efektu przy niegotowym obrazie strefy (pierwsze włączenie w sesji, worker): pełne zakrycie w barwie
+        // efektu zamiast obrazu zastępczego nakładki (obraz efektu nie ma jeszcze czym zakryć kadru)
+        ctx.fillStyle = zoneFxHoldCss(trz);
+        ctx.fillRect(0, 0, W, H);
+      } else zoneOverlay.draw(ctx, ZoneMode, ov);
       zoneDrawBanner(ctx);
       drawZoneTransitionCover(ctx, ZoneMode.transition, W, H, 1);
     }
@@ -18969,6 +18991,31 @@
      * odcinku ~3 przekątnych kadru) i podpis w punkcie najbliższym środka kadru — gdy granica jest w zasięgu kadru.
      */
     const _zoneArcP = { x: 0, y: 0 };
+    const ZONE_DASH_BOUND = Object.freeze([14, 10]);
+    /** Namiar na najbliższy punkt granicy przy brzegu kadru — Atlas bliżej granicy niż tyle [j.] (także bez trasy). */
+    const ZONE_BOUNDARY_NEAR_HINT = 300000;
+    /** Namiar przy brzegu kadru w stronę punktu ekranu `s` (strzałka) — zwraca kąt i miejsce podpisu w `_zoneEdge`. */
+    const _zoneEdge = { x: 0, y: 0, a: 0 };
+    function drawZoneEdgeArrow(g, s, color) {
+      const cx = W / 2;
+      const cy = H / 2;
+      const a = Math.atan2(s.y - cy, s.x - cx);
+      const m = 46;
+      const kx = Math.abs(Math.cos(a)) > 1e-6 ? (W / 2 - m) / Math.abs(Math.cos(a)) : Infinity;
+      const ky = Math.abs(Math.sin(a)) > 1e-6 ? (H / 2 - m) / Math.abs(Math.sin(a)) : Infinity;
+      const k = Math.min(kx, ky);
+      const x = cx + Math.cos(a) * k;
+      const y = cy + Math.sin(a) * k;
+      g.fillStyle = color;
+      g.beginPath();
+      g.moveTo(x + Math.cos(a) * 12, y + Math.sin(a) * 12);
+      g.lineTo(x + Math.cos(a + 2.5) * 9, y + Math.sin(a + 2.5) * 9);
+      g.lineTo(x + Math.cos(a - 2.5) * 9, y + Math.sin(a - 2.5) * 9);
+      g.closePath();
+      g.fill();
+      _zoneEdge.x = x; _zoneEdge.y = y; _zoneEdge.a = a;
+      return _zoneEdge;
+    }
     function drawZoneBoundaryArc(g) {
       const R = zoneBoundaryR();
       const c0 = worldToScreenInto(camera.x, camera.y, camera, _zoneScr);
@@ -18981,9 +19028,9 @@
       const th = Math.atan2(camera.y - SUN.y, camera.x - SUN.x);
       const span = Math.min(Math.PI, (half * 1.5) / R);
       g.save();
-      g.strokeStyle = 'rgba(140, 220, 255, 0.6)';
-      g.lineWidth = 2;
-      g.setLineDash(ZONE_DASH_WELL);
+      g.strokeStyle = 'rgba(150, 225, 255, 0.8)';
+      g.lineWidth = 2.5;
+      g.setLineDash(ZONE_DASH_BOUND);
       g.beginPath();
       for (let i = 0; i <= 64; i++) {
         const a = th - span + (2 * span * i) / 64;
@@ -19004,7 +19051,7 @@
     function drawZoneWorldJumpMarks(g) {
       const zm = ZoneMode;
       if (zm.voidPage) return;
-      const hudA = typeof _hudLensAlpha === 'number' ? _hudLensAlpha : 1;
+      const hudA = (typeof _hudLensAlpha === 'number' ? _hudLensAlpha : 1) * _zoneSysHudA;
       if (hudA <= 0.01) return;
       g.globalAlpha = hudA;
       drawZoneBoundaryArc(g);
@@ -19054,6 +19101,25 @@
           g.font = '600 11px system-ui, sans-serif';
           g.textAlign = Math.cos(a) > 0.3 ? 'right' : Math.cos(a) < -0.3 ? 'left' : 'center';
           g.fillText(_zoneMarkText.route, x - Math.cos(a) * 18, y - Math.sin(a) * 18 + 4);
+        }
+      }
+      // namiar na NAJBLIŻSZY punkt granicy przy brzegu kadru — Atlas bliżej niż 300 km, punkt poza kadrem (także bez trasy;
+      // z trasą pod tym samym kątem namiar kursu już jest)
+      const q = marks.near;
+      const dB = q.on && ship?.pos ? zoneBoundaryR() - Math.hypot(ship.pos.x - SUN.x, ship.pos.y - SUN.y) : Infinity;
+      if (q.on && dB < ZONE_BOUNDARY_NEAR_HINT && !(p.on && Math.abs(Math.atan2(Math.sin(p.theta - q.theta), Math.cos(p.theta - q.theta))) < 0.02)) {
+        const s = worldToScreenInto(q.x, q.y, camera, _zoneScr);
+        if (!(s.x > 0 && s.x < W && s.y > 0 && s.y < H)) {
+          const e = drawZoneEdgeArrow(g, s, 'rgba(150, 225, 255, 0.85)');
+          const nk = Math.round(Math.max(0, dB) / 1000);
+          if (_zoneMarkText.nearK !== nk) {
+            _zoneMarkText.nearK = nk;
+            _zoneMarkText.near = `GRANICA UKŁADU · ${formatLocalDistance(nk * 1000)}`;
+          }
+          g.font = '600 11px system-ui, sans-serif';
+          g.textAlign = Math.cos(e.a) > 0.3 ? 'right' : Math.cos(e.a) < -0.3 ? 'left' : 'center';
+          g.fillStyle = 'rgba(170, 230, 255, 0.9)';
+          g.fillText(_zoneMarkText.near, e.x - Math.cos(e.a) * 18, e.y - Math.sin(e.a) * 18 + 4);
         }
       }
       g.globalAlpha = 1;
@@ -19983,7 +20049,7 @@
       if (!zm || zm.mode !== 'system' || zm.map.open || CICDisplay.active || StoryGame.cinematic || splitScreenMode) return;
       const list = borderGuardMarks();
       if (!list.length) return;
-      const hudA = typeof _hudLensAlpha === 'number' ? _hudLensAlpha : 1;
+      const hudA = (typeof _hudLensAlpha === 'number' ? _hudLensAlpha : 1) * _zoneSysHudA;
       if (hudA <= 0.01) return;
       const hot = G.state === GUARD_STATE.INTERCEPT || G.state === GUARD_STATE.WARN2;
       const blink = (Math.sin(G.clock * 5) > 0.2) ? 1 : 0.35;
@@ -20182,7 +20248,7 @@
         else { H_.text = 'ODPROWADZENIE OD GRANICY'; H_.sub = `FLOTA ODLATUJE ZA ${left} S`; }
       }
       const alarm = G.state === GUARD_STATE.WARN2 || G.state === GUARD_STATE.INTERCEPT;
-      const hudA = typeof _hudLensAlpha === 'number' ? _hudLensAlpha : 1;
+      const hudA = (typeof _hudLensAlpha === 'number' ? _hudLensAlpha : 1) * _zoneSysHudA;
       const pulse = alarm ? 0.72 + 0.28 * Math.sin(G.clock * 7) : 1;
       g.save();
       g.setTransform(1, 0, 0, 1, 0, 0);
@@ -20216,6 +20282,19 @@
         snap.fleet = { ships: GuardFleet.ships.filter((e) => e && !e.dead).length, pending: GuardFleet.pending, nearest: Number.isFinite(GuardFleet.nearest) ? Math.round(GuardFleet.nearest) : null,
           hostile: GuardFleet.ships.filter((e) => e && !e.dead && e.playerGrudge).length, seize: GuardFleet.seize };
         return snap;
+      };
+      /** Znaczniki straży przy Atlasie (boje, patrole) z miejscem na ekranie — sonda narzędzi. */
+      window.ZoneDev.guardMarks = () => borderGuardMarks().map((m) => {
+        const p = worldToScreenInto(m.x, m.y, camera, { x: 0, y: 0 });
+        return { name: m.name, cls: m.cls, aff: m.aff, d: Math.round(Math.hypot(m.x - ship.pos.x, m.y - ship.pos.y)), sx: Math.round(p.x), sy: Math.round(p.y) };
+      });
+      /** Rekordy radaru kokpitu z klasą straży (BOJA / PATROL) — sonda narzędzi (ostatnie zebranie radaru). */
+      window.ZoneDev.guardRadar = () => {
+        const f = hudRadarSnapshot;
+        if (!f) return null;
+        const out = [];
+        for (let i = 0; i < f.count; i++) { const t = f.targets[i]; if (t && (t.cls === 'BOJA' || t.cls === 'PATROL')) out.push(`${t.name}:${t.aff}`); }
+        return out;
       };
       /** Zestrzelenie okrętów straży (narzędzia: kolejna fala) — zwykła ścieżka śmierci. */
       window.ZoneDev.guardKill = (n = 99) => {
@@ -37325,7 +37404,7 @@
         }
         // Znaczniki świata gasną w skoku z β soczewki (E4 — _hudLensAlpha; świat stoi w soczewce gdzie indziej). Liny
         // i zaznaczenie rysują z absolutną alfą (globalAlpha = stała) — chowane od progu kropki.
-        const hudLensA = _hudLensAlpha;
+        const hudLensA = _hudLensAlpha * _zoneSysHudA;
         const hudLensWorld = warpLensHudWorld();
         if (hudLensA > 0.01) {
           ctx.save();
@@ -38547,17 +38626,19 @@
         // Dolny margines znaczników nad paskiem broni i kopułą kokpitu (skala kokpitu, 1080p = 1).
         _contactMarkersLayout.bottom = Math.round(118 * (window.cockpitUI?.scale || 1));
         // znaczniki kontaktów gasną z β soczewki skoku (E4; prawdziwe pozycje nie odpowiadają kropkom soczewki)
-        if (_hudLensAlpha > 0.01) {
+        const contactA = _hudLensAlpha * _zoneSysHudA;
+        if (contactA > 0.01) {
           ctx.save();
-          if (_hudLensAlpha < 0.999) ctx.globalAlpha *= _hudLensAlpha;
+          if (contactA < 0.999) ctx.globalAlpha *= contactA;
           ContactMarkers.draw(ctx, W, H, ship, SensorSystem, gameTime, cam, mercMission, false, _contactMarkersLayout);
           ctx.restore();
         }
       }
       if (!CICDisplay.active && gameStarted && !stationUI.open && !ship.destroyed && !StoryGame.hudHidden && !StoryGame.letterbox) {
-        if (_hudLensAlpha > 0.01) {
+        const iffA = _hudLensAlpha * _zoneSysHudA;
+        if (iffA > 0.01) {
           ctx.save();
-          if (_hudLensAlpha < 0.999) ctx.globalAlpha *= _hudLensAlpha;
+          if (iffA < 0.999) ctx.globalAlpha *= iffA;
           drawIffMarkers(cam);
           drawStoryTargets(cam);
           drawFogHud(cam);

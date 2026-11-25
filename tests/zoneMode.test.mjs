@@ -365,13 +365,28 @@ test('styk 1B: view.fleetFaction = fleetFactionIndex (indeks w CORE_FACTIONS, �
   assert.deepEqual(Object.keys(bare), ['fleetX']);
 });
 
-test('rekord przejścia: pola płaskie dla obrazu (kierunek, barwa, przeładowanie)', () => {
+test('rekord przejścia: pola płaskie dla obrazu (kierunek, barwa gwiazdy układu, przeładowanie)', async () => {
+  const { STAR_CLASSES } = await import('../src/game/sector/sectorStars.js');
+  const { tintRgb } = await import('../src/game/zone/zoneTransitions.js');
   const m = make('sol');
   m.zm.requestDepart(NE, NE);
   const tr = m.zm.transition;
   assert.ok(Math.abs(tr.dirX - Math.SQRT1_2) < 1e-9 && Math.abs(tr.dirY + Math.SQRT1_2) < 1e-9);
-  assert.deepEqual([tr.tintR, tr.tintG, tr.tintB, tr.reload], [1, 1, 1, 0]);
+  // wylot: barwa gwiazdy układu strony
+  const sol = sector.byId.get('sol');
+  assert.equal(tr.params.tint, STAR_CLASSES[sol.star].color);
+  assert.deepEqual([tr.tintR, tr.tintG, tr.tintB], tintRgb(STAR_CLASSES[sol.star].color, [0, 0, 0]));
+  assert.equal(tr.reload, 0);
   assert.equal(typeof tr.cover, 'number');
+  // przylot do innego układu: barwa gwiazdy CELU (w parametrach — także w rekordzie sessionStorage)
+  const z = make(null);
+  z.zm.startFreshVoid();
+  const ac = sector.byId.get('alfa-centauri');
+  z.zm.state.ship.x = ac.x + ZONE.jumpRadius - 0.01; z.zm.state.ship.y = ac.y;
+  z.zm.state.ship.vx = -0.05; z.zm.state.ship.vy = 0; z.zm.state.ship.heading = Math.PI; z.zm.state.autopilot = null;
+  z.zm.frame(1 / 60, 1 / 60, null);
+  assert.equal(z.zm.transitions.kind, 'arrive');
+  assert.equal(z.zm.transition.params.tint, STAR_CLASSES[ac.star].color);
 });
 
 test('przegląd 1A (1): warunki wylotu sprawdzane od nowa — w czekaniu na pokład i w fazie out; odmowa przerywa przejście', () => {
@@ -901,4 +916,53 @@ test('zoomFxLog: zoom kamery strefy (i view.zoom) × exp(zoomFxLog); zero na ko�
   m.zm.zoomFxLog = 1;
   m.zm.frame(1 / 60, 1 / 60, null);
   assert.equal(m.zm.zoomFxLog, 0, 'bez przejścia — zero');
+});
+
+test('HUD układu w przejściu z wpisem efektu: wylot gaśnie w out (hudFrom), przylot wchodzi w settle (hudTo); fade — 1', async () => {
+  const { zoneSystemHudAlpha } = await import('../src/ui/zone/zoneOverlay.js');
+  const { installZoneFxSpecs } = await import('../src/game/zone/zoneFxSpecs.js');
+  const fx = createTransitionFx();
+  assert.equal(installZoneFxSpecs('', fx), true);
+  const ui = [];
+  const zm = createZoneMode({
+    sector, pageSystemId: 'sol', fx,
+    hooks: { departBlockers: () => ({ ...OK }), craftAboard: () => true, showGameUi: (on) => ui.push(on), setZoneView: () => {} }
+  });
+  zm.setState(createZoneState(sector, { runUp: 0 }));
+  assert.equal(zoneSystemHudAlpha(null), 1);
+  assert.equal(zm.requestDepart(NE, NE), null);
+  assert.equal(zm.transition.fxCurve, 1);
+  assert.ok(!ui.includes(false), 'kokpit nie znika skokiem w charge (wpis efektu)');
+  let a0 = 2;
+  for (let i = 0; i < 200 && zm.transition && zm.transition.phase !== 'hold'; i++) {
+    const tr = zm.transition;
+    if (tr.phase === 'out') {
+      const a = zoneSystemHudAlpha(tr);
+      const u = tr.u;
+      const sm = (x) => { const t = Math.max(0, Math.min(1, x / 0.4)); return t * t * (3 - 2 * t); };
+      assert.ok(Math.abs(a - (1 - sm(u))) < 1e-9, `out u=${u}: ${a}`);
+      assert.ok(a <= a0 + 1e-12, 'krycie maleje');
+      a0 = a;
+    }
+    zm.frame(1 / 60, 1 / 60, null);
+  }
+  assert.equal(zm.transition.phase, 'hold');
+  assert.equal(zoneSystemHudAlpha(zm.transition), 0);
+  assert.ok(ui.includes(false), 'kokpit schowany w hold');
+  // przylot (wznowiony po przeładowaniu): 0 w `in`, w `settle` rośnie do 1
+  const z2 = createZoneMode({ sector, pageSystemId: 'alfa-centauri', fx, hooks: { showGameUi: () => {}, setZoneView: () => {} } });
+  z2.setState(createZoneState(sector, { runUp: 0 }));
+  z2.resumeTransition({ kind: 'arrive', seed: 1, params: { systemId: 'alfa-centauri', angle: 1, heading: -2, reload: true } });
+  let sawIn = false, sawSettle = 0;
+  for (let i = 0; i < 400 && z2.transition; i++) {
+    const tr = z2.transition;
+    if (tr.phase === 'in') { sawIn = true; assert.equal(zoneSystemHudAlpha(tr), 0, 'in — HUD układu niewidoczny'); }
+    if (tr.phase === 'settle') sawSettle = Math.max(sawSettle, zoneSystemHudAlpha(tr));
+    z2.frame(1 / 60, 1 / 60, null);
+  }
+  assert.ok(sawIn && sawSettle > 0.5, `settle — HUD wchodzi (${sawSettle})`);
+  // bez wpisu (fade) — 1
+  const z3 = make('sol');
+  z3.zm.requestDepart(NE, NE);
+  assert.equal(zoneSystemHudAlpha(z3.zm.transition), 1);
 });
