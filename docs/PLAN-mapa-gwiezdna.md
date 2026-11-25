@@ -363,6 +363,10 @@ strefy.
 
 ### Scenariusze przejść
 
+> ZMIANA 2026-11-25 (decyzja użytkownika): wyzwalanie P1 i P2 — GRANICA UKŁADU zamiast punktów skoku i klawisza Enter;
+> obowiązuje § „Granica układu zamiast punktów skoku” na końcu tej sekcji. Opisy P1 / P2 niżej zostają jako zapis
+> pierwszej wersji (fazy `hold` / `settle`, przeładowanie i zapis — bez zmian). P3, P4, P5 bez zmian.
+
 Czasy to wartości startowe — stroi je sesja efektów w demie. Sterowanie zablokowane od `charge` do początku `settle`.
 Każde przejście działa też z efektem domyślnym `fade` (§ „Haki przejść”).
 
@@ -663,12 +667,56 @@ synchronicznych, oba tryby renderu, zrzuty w `.tmp/podroz/<tag>/`. Słońce bez 
   do × 0,14 (człon przejściowy log(zoom) w bloku kamery — `camera.targetZoom` gra nadpisuje co klatkę). Warunki skoku
   przy długich fazach: okrąg punktu skoku tylko przy starcie wylotu; skok z pola — start ≥ 30 km, przerwanie w
   `charge` / `out` dopiero < 25 km. Przejście CIC ↔ mapa: treść CIC skalowana wokół środka kadru (`zoneFxLook`).
-- OTWARTE (diagnoza — sesja 1B): w trybie worker przy czwartym wczytaniu strony w tej samej karcie brak pamięci na
-  obrazy gry (`ImageBitmap could not be allocated`, `nebula.webp` / `sky-equirect.webp`; 2 z 4 przebiegów z efektami,
-  przy grze użytkownika w tle) — przylot do innego układu to przeładowanie strony, więc trzeba ustalić, czy pamięć
-  rośnie z każdym wczytaniem i skąd.
+- PAMIĘĆ PRZY KOLEJNYCH WCZYTANIACH (rozstrzygnięte, czubek 185a0e9a): brak pamięci przy czwartym wczytaniu strony w
+  karcie (`ImageBitmap could not be allocated`) to bfcache Chrome — nawigacja z nowym wpisem historii zostawiała starą
+  stronę zamrożoną z workerem renderu i urządzeniem GPU (alfa-centauri sama 2,5 GB procesu GPU, z jedną zamrożoną
+  stroną 9,3 GB, z dwiema 11,1 GB; stan sprzed strefy — `main` rośnie tak samo, strefa tylko mnoży przeładowania).
+  Poprawka: przeładowania gry przez `location.replace` + zapas `pagehide` (worker renderu ginie) / `pageshow`
+  (przeładowanie); po niej 6 wczytań bez przyrostu. Zasada w regule `uklady-gwiezdne`, pomiar:
+  `scripts/webgpu/przeladowania-gra.mjs`. Osobny temat (nie ta praca): sama strona Słońca to ~7 GB procesu GPU i
+  ~9,3 GB rendererów w pomiarze 1B.
 - Zostaje: zaczep CIC dla przejścia CIC ↔ mapa (1A, kontrakt `zoneFxLook` → `cicScale`, `cic`), zrzuty faz z gry i
   przebieg off z efektami (sesja efektów), wspólny strażnik ciszy harnessów w
   `scripts/webgpu/wspolne.mjs` (dziś dwie kopie tej samej reguły w `podroz-gra.mjs` i `strefa-obraz-gra.mjs`),
   sprawdzenie całości w obu trybach renderu i obraz Słońca bez zmian względem main (`zrzuty.mjs` + `porownaj.mjs`, po
   kolei), pad (skok w układzie, wybór układu na mapie).
+
+### Granica układu zamiast punktów skoku (decyzja użytkownika 2026-11-25)
+
+Słowa użytkownika po próbach w grze: „teraz jest tak, że enter — wchodzisz, enter — wychodzisz. Trzeba zrobić inaczej —
+wyraźna granica, jak gracz ją przeleci, to kamera się przybliża i robi się układ solarny; z układu solarnego wylatuje —
+czyli przekracza granicę — kamera się oddala i jest w układzie gwiezdnym”. Ustalenia sesji prowadzącej:
+
+- GEOMETRIA. W układzie: okrąg wokół gwiazdy o promieniu `SYSTEM_BOUNDARY_R` = połowa świata − margines (~5,95 mln j.;
+  wszystkie orbity i pasy są w środku). W strefie: okrąg `ZONE.jumpRadius` wokół gwiazdy układu (ten sam, na którym
+  leżały punkty skoku). Cztery punkty skoku w rogach świata znikają z gry (HUD, radar, CIC, cele TRAVEL TO).
+- ODWZOROWANIE: kąt θ wokół gwiazdy (osie gry, y w dół) zostaje ten sam w obie strony. Wylot pod kątem θ → statek strefy
+  w gwiazda + (`jumpRadius` + `exitOffset`) · (cos θ, sin θ), kurs Atlasa bez zmian, nurt. Wlot do okręgu układu w
+  strefie pod kątem θ → Atlas w gwiazda + (`SYSTEM_BOUNDARY_R` − margines wejścia) · (cos θ, sin θ), kurs bez zmian (do
+  środka), pęd bojowy wzdłuż kursu. Nowe czyste funkcje kąta w `src/game/sector/` (funkcje rogów `JUMP_CORNERS` zostają
+  dla dema; mapa z ziarna bez zmian — `SECTOR_VERSION` bez podbicia).
+- WYZWOLENIE BEZ KLAWISZA. Układ → strefa: Atlas przekracza okrąg na zewnątrz (odległość > R i prędkość radialna > 0) —
+  przejście `depart` rusza samo. Strefa → układ: statek strefy przekracza okrąg układu do środka — przejście `arrive`
+  (inny układ niż strona — z przeładowaniem jak dotąd). Po przejściu statek stoi po właściwej stronie okręgu z zapasem
+  i ruchem od niego, więc przejście nie wyzwala się z powrotem. Wolno przekroczyć w zwykłym locie i w hipercruisie
+  (zamrożenie świata gasi hipercruise); warp w układzie (TRAVEL TO) kończy się tuż przed granicą, a pęd wyjścia
+  przenosi Atlas przez nią.
+- GRANICA ZAMKNIĘTA (miękka ściana: położenie przycięte do okręgu, ruch na zewnątrz wygaszony, komunikat z powodem):
+  kampania w toku, podzielony ekran, blokada masy; fregata zwiadu albo eskadry poza okrętem — odwołanie w pasie
+  ostrzegawczym przed granicą („JEDNOSTKI WRACAJĄ NA POKŁAD”), granica otwiera się, gdy są na pokładzie. Skrzydło
+  (wezwane wsparcie) dostaje POWRÓT w `hold` jak dotąd.
+- KLAWISZE. `Enter` nie skacze już ani w układzie, ani w strefie. W układzie `Enter` z wyznaczoną trasą = TRAVEL TO do
+  punktu granicy na kursie do celu (kąt kierunku do układu celu w strefie); w strefie `T` — autopilot do okręgu układu
+  celu. `Enter` na polu bitwy (skok z pola, P5) bez zmian.
+- WIDOCZNOŚĆ. Układ: wyraźna linia granicy w świecie (HUD w płaszczyźnie gry, podpis „GRANICA UKŁADU”), okrąg na CIC,
+  znacznik kierunku do granicy na kursie przy brzegu kadru i na radarze. Strefa: okrąg wokół każdej gwiazdy co najmniej
+  `SEEN` (zamiast czterech znaczników punktów skoku).
+- WYGLĄD PRZEJŚCIA (sesja efektów): bez fazy ustawiania okrętu — `charge` 0. Wylot: `out` — kamera układu odjeżdża
+  (człon przejściowy zoomu), blask gwiazdy układu w jej barwie zakrywa kadr; `hold`; `in` — kamera strefy odjeżdża z
+  bardzo bliska do zoomu lotu, blask kurczy się do znaku gwiazdy na mapie. Przylot — lustrzanie: kamera strefy wjeżdża
+  w gwiazdę, `hold` (z ekranem ładowania przy przeładowaniu), kamera układu dojeżdża z daleka do zoomu gracza. Ma to
+  wyglądać jak jeden ciągły ruch kamery między skalami, nie jak błysk skoku. Kamera strefy dostaje człon przejściowy
+  `zoomFxLog` (log, 0 = brak) w kontrolerze trybu — pisze go słuchacz faz efektów, zeruje koniec i przerwanie.
+- ZAPIS: położenie `system` niesie kąt wejścia zamiast rogu (stary zapis z rogiem → kąt tego rogu).
+- BEZ ZMIAN: przeładowanie strony przy innym układzie (`location.replace`), paliwo, eksploracja, przechwycenie i bitwa
+  (P4, P5), podgląd mapy z układu (P3), zapis w strefie i w bitwie.
