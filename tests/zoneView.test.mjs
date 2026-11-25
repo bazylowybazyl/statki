@@ -106,6 +106,7 @@ function fillView(v) {
   for (let i = 0; i < v.fleetX.length; i++) {
     v.fleetX[i] = i + 0.5; v.fleetY[i] = -i; v.fleetHeading[i] = i * 0.1; v.fleetSpeed[i] = 0.1;
     v.fleetMode[i] = i % 7; v.fleetVisible[i] = i & 1; v.fleetChase[i] = i % 3 === 0 ? 1 : 0; v.fleetLosses[i] = i % 4;
+    v.fleetFaction[i] = (i % 6) - 1;
   }
   for (let i = 0; i < v.explore.length; i++) v.explore[i] = i % 4;
   v.nebula = 0.4; v.storm = 0.2; v.routeTarget = 17; v.selected = 5;
@@ -148,6 +149,7 @@ test('blok zone: przejście zawsze, widok tylko przy aktywnej strefie; lustro w 
   assert.equal(v.fleetCount, fleets.fleets.length);
   for (let i = 0; i < fleets.fleets.length; i++) {
     assert.equal(v.fleetX[i], Math.fround(i + 0.5)); assert.equal(v.fleetVisible[i], i & 1); assert.equal(v.fleetLosses[i], i % 4);
+    assert.equal(v.fleetFaction[i], (i % 6) - 1);
   }
   assert.equal(v.systemCount, sector.systems.length);
   for (let i = 0; i < sector.systems.length; i++) assert.equal(v.explore[i], i % 4);
@@ -276,4 +278,29 @@ test('obraz strefy: setTextures podmienia obrazy tła bez przebudowy grafu (klon
   assert.equal(img._bgBase.value, bg);
   for (const n of img._nebBases) assert.equal(n.base.value, neb[n.v]);
   assert.deepEqual(img.meshes.map((m) => m.material.fragmentNode), before, 'graf bez zmian');
+});
+
+test('floty: barwa wiersza z widoku (fleetFaction — indeks CORE_FACTIONS) co klatkę, piraci czerwoni, bez frakcji — szara', async () => {
+  const { CORE_FACTIONS } = await import('../src/game/sector/index.js');
+  const { FACTIONS } = await import('../src/data/factions.js');
+  const renderer = nodeRenderer();
+  const img = new ZoneImage(renderer, sector, fleets);
+  const F = img.fleets;
+  const view = createZoneViewState(fleets.fleets.length, sector.systems.length);
+  const r = fleets.fleets.findIndex((f) => f.kind === 'trade');
+  const p = fleets.fleets.findIndex((f) => f.kind === 'pirate');
+  view.fleetFaction[r] = 2;
+  view.fleetFaction[p] = 1;
+  F.update(1 / 60, 1, view, 190);
+  assert.equal(F.rowColor[r], FACTIONS[CORE_FACTIONS[2]].color);
+  assert.equal(F.rowColor[p], '#ff5a4a', 'piraci czerwoni niezależnie od indeksu');
+  const col = (row) => { const o = (row * (F.hist.length / 4 / F.rows) + (F.hist.length / 4 / F.rows - 1)) * 4; return [F.hist[o], F.hist[o + 1], F.hist[o + 2]]; };
+  const c2 = new THREE.Color(FACTIONS[CORE_FACTIONS[2]].color);
+  assert.deepEqual(col(r).map((x) => +x.toFixed(4)), [c2.r, c2.g, c2.b].map((x) => +Math.fround(x).toFixed(4)));
+  view.fleetFaction[r] = 0;
+  F.update(1 / 60, 1.02, view, 190);
+  assert.equal(F.rowColor[r], FACTIONS[CORE_FACTIONS[0]].color, 'konwój zmienił frakcję — barwa za nim');
+  view.fleetFaction[r] = -1;
+  F.update(1 / 60, 1.04, view, 190);
+  assert.equal(F.rowColor[r], '#9fb4d0');
 });

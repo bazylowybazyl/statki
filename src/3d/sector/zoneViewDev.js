@@ -12,7 +12,7 @@
 import { ZoneView } from './zoneView.js';
 import {
   generateSector, createFleets, advanceFleets, stepFleets, createExploration, updateExploration, createShip, stepShip,
-  zoneExitFromWorld, fleetVisibleToPlayer, turnRateAt, SECTOR_FLIGHT, FLEET_MODE
+  zoneExitFromWorld, fleetVisibleToPlayer, turnRateAt, SECTOR_FLIGHT, FLEET_MODE, CORE_FACTIONS
 } from '../../game/sector/index.js';
 import { ZONE_PAGE } from '../../render/zoneFrame.js';
 
@@ -167,6 +167,7 @@ const D = {
       v.fleetVisible[i] = fleetVisibleToPlayer(f, D.sector, ship, ship.zone.sensorMul) ? 1 : 0;
       v.fleetChase[i] = 0;
       v.fleetLosses[i] = Number(f.losses) || 0;
+      if (v.fleetFaction) v.fleetFaction[i] = CORE_FACTIONS.indexOf(f.faction);
     }
     v.explore.set(D.exp.level.subarray ? D.exp.level.subarray(0, v.explore.length) : D.exp.level);
     v.nebula = ship.zone.nebula;
