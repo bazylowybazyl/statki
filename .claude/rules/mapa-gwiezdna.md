@@ -38,9 +38,13 @@ paths:
   `SYSTEM_MAP_PLANETS`, do 122; pas lodowy do 140), `r` w j. świata. Układ Słoneczny bierze orbity i promienie z
   `src/data/systemMap.js` (tylko odczyt — tabeli nie zmieniać stąd).
 - Jednostka strefy: rok świetlny; osie jak gra 2D (x w prawo, y w dół); scena dema: X = x, Y = −y.
-- PUNKTY SKOKU = ROGI ŚWIATA UKŁADU: cztery na okręgu `ZONE.jumpRadius` pod 45° (NE / NW / SW / SE, `JUMP_CORNERS`) —
-  wejście punktem K → róg K świata (`worldEntryFromJump`), wyjście rogiem K → punkt K strefy + `exitOffset` na zewnątrz
-  (`zoneExitFromWorld`). Kierunek zostaje ten sam w obie strony.
+- GRANICA UKŁADU (gra, decyzja użytkownika 2026-11-25): przejście strefa ↔ układ przez OKRĄG `ZONE.jumpRadius` wokół
+  gwiazdy pod dowolnym kątem θ — funkcje kąta `cornerAngle`, `headingAcross`, `zoneExitAtAngle`, `worldEntryAtAngle`,
+  `zoneBoundaryCrossing` (`sectorZone.js`; reguła `strefa-w-grze`, § „Granica układu”). Kąt θ i kurs zostają te same w
+  obie strony. Mapa z ziarna bez zmian (`SECTOR_VERSION` bez podbicia).
+- PUNKTY SKOKU = ROGI ŚWIATA UKŁADU (demo i stare zapisy): cztery na okręgu `ZONE.jumpRadius` pod 45° (NE / NW / SW /
+  SE, `JUMP_CORNERS`) — wejście punktem K → róg K świata (`worldEntryFromJump`), wyjście rogiem K → punkt K strefy +
+  `exitOffset` na zewnątrz (`zoneExitFromWorld`). Stary zapis z rogiem → kąt rogu (`cornerAngle`).
 - MGŁAWICE: rozgrywka liczy gęstość z elipsy i szumu (`nebulaDensityAt`, `fbm2`) — obraz to wypieki stylu „mgławica” w
   tej samej elipsie + MGIEŁKA ROZGRYWKI w TSL, port 1:1 `nebulaDensityAt` (hasz lowbias32 na u32, ziarno w dwóch
   połówkach 16-bitowych — float32 nie trzyma 32 bitów). Zmiana wzoru gęstości po stronie gry = ta sama zmiana w

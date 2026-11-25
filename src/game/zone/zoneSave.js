@@ -6,7 +6,8 @@
 //   zone: {
 //     v: 1, sectorSeed, sectorVersion,        // inne niż w grze → blok odrzucony, reszta zapisu ważna
 //     location:
-//         { kind: 'system', id, corner }                                         // corner: róg ostatniego wejścia albo null
+//         { kind: 'system', id, angle }                                          // angle: kąt θ ostatniego wejścia przez granicę
+//                                                                                 // albo null (stary zapis z rogiem `corner` → kąt rogu)
 //       | { kind: 'zone', x, y, vx, vy, heading, omega, drive, lastSystemId }    // ly, stan `stepShip`
 //       | { kind: 'battle', x, y, heading, fleetId, initiator, lastSystemId },   // spotkanie od początku
 //     fuel, clock,                            // zegar strefy [s] = czas flot
@@ -22,6 +23,7 @@ import { serializeExploration, restoreExploration } from '../sector/sectorExplor
 import { fleetSnapshot, restoreFleets } from '../sector/sectorFleets.js';
 import { SECTOR_FLIGHT } from '../sector/sectorFlight.js';
 import { createZoneState, placeShipAtSystem, advanceZoneClock, ZONE_STATE } from './zoneState.js';
+import { cornerAngle } from '../sector/sectorZone.js';
 
 export const ZONE_SAVE_V = 1;
 export const ZONE_LOCATION_KINDS = Object.freeze(['system', 'zone', 'battle']);
@@ -35,8 +37,11 @@ export function normalizeZoneLocation(loc, sector) {
   const known = (id) => typeof id === 'string' && sector.byId.has(id);
   if (loc.kind === 'system') {
     if (!known(loc.id)) return null;
-    const c = Number(loc.corner);
-    return { kind: 'system', id: loc.id, corner: Number.isInteger(c) && c >= 0 && c <= 3 ? c : null };
+    // granica układu (2026-11-25): kąt wejścia; stary zapis z rogiem (punkty skoku w rogach świata) → kąt tego rogu
+    const a = loc.angle == null ? NaN : Number(loc.angle);
+    const c = loc.corner == null ? NaN : Number(loc.corner);
+    const angle = Number.isFinite(a) ? r6(a) : Number.isInteger(c) && c >= 0 && c <= 3 ? r6(cornerAngle(c)) : null;
+    return { kind: 'system', id: loc.id, angle };
   }
   const last = known(loc.lastSystemId) ? loc.lastSystemId : null;
   if (!Number.isFinite(Number(loc.x)) || !Number.isFinite(Number(loc.y))) return null;
@@ -141,7 +146,7 @@ export function restoreZoneState(sector, zone) {
     state.player.y = loc.y;
   } else {
     state.lastSystemId = loc.id;
-    placeShipAtSystem(state, sector.indexOf.get(loc.id), loc.corner ?? 0);
+    placeShipAtSystem(state, sector.indexOf.get(loc.id), loc.angle);
   }
   return { state, fleetsRestored };
 }
