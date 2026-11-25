@@ -12,6 +12,8 @@
 // przejścia → kanwa znika po schowaniu ekranu ładowania; limit awaryjny.
 import { drawZoneLoading, ZoneLoadingLook, zoneFxFlashCss } from '../../3d/zoneFx/zoneLoadingLook.js';
 
+export { zoneFxHoldCss } from '../../3d/zoneFx/zoneLoadingLook.js';
+
 const EXIT_S = 0.4;
 const HIDDEN_GRACE_S = 1.5;
 const LIMIT_S = 180;

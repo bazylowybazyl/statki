@@ -190,15 +190,16 @@ function lookDepart(o, phase, u) {
   o.frontAnchor = 1;
   if (phase === 'out') {
     o.hudFrom = 1 - sm(0.0, 0.4, u);
-    o.frontR = FULL * u * Math.sqrt(u);
+    // czoło rusza późno i przyspiesza: większość `out` to czysty odjazd kamery, zakrycie zamyka ostatnie ~0,3 s
+    o.frontR = FULL * u * u * Math.sqrt(u);
   } else if (phase === 'hold') {
     o.hudFrom = 0;
     o.frontR = FULL;
     o.zoomMul = Z_CLOSE;
   } else if (phase === 'in') {
     o.hudFrom = 0;
-    const x = sm(0.0, 0.6, u);
-    o.frontR = FULL * (1 - x) * Math.sqrt(1 - x);
+    const x = sm(0.0, 0.55, u);
+    o.frontR = FULL * (1 - x) * (1 - x) * Math.sqrt(1 - x);
     o.star = 1 - sm(0.55, 1.0, u);
     // Odjazd: wolny start pod blaskiem, najszybciej w środku fazy (kadr już odsłonięty), miękki koniec.
     o.zoomMul = Math.pow(Z_CLOSE, 1 - sm(0, 1, u));
@@ -229,8 +230,8 @@ function lookArrive(o, phase, u) {
     o.focus = 1;
   } else if (phase === 'in') {
     o.hudFrom = 0;
-    const x = sm(0.0, 0.6, u);
-    o.frontR = FULL * (1 - x) * Math.sqrt(1 - x);
+    const x = sm(0.0, 0.55, u);
+    o.frontR = FULL * (1 - x) * (1 - x) * Math.sqrt(1 - x);
   } else if (phase === 'settle') {
     o.hudFrom = 0;
     o.hudTo = sm(0.0, 1.0, u);

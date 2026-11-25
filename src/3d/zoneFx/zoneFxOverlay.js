@@ -23,7 +23,7 @@
 // refrakcja przez warstwę DIST — `createDistortMaterial()` (px w osiach sceny, gra próbkuje p − o).
 import * as THREE from 'three/webgpu';
 import {
-  Fn, abs, clamp, dot, exp, float, floor, int, length, max, min, mix, positionGeometry, screenCoordinate, smoothstep, sqrt,
+  Fn, abs, clamp, dot, exp, float, floor, int, length, max, min, mix, positionGeometry, pow, screenCoordinate, smoothstep, sqrt,
   step, uint, uniform, vec2, vec3, vec4
 } from 'three/tsl';
 import { ZONE_FX_FRONT } from './zoneFxLook.js';
@@ -40,8 +40,13 @@ export const ZONE_FX_COLORS = Object.freeze({
   flash: [1.75, 2.0, 2.5], dark: [0.002, 0.003, 0.006],
   /** Błysk z barwą celu: brzeg = barwa² × tintGain, wnętrze = barwa × hotTint + hot, szerokość brzegu (jedn. kadru). */
   tintGain: 1.6, hotTint: 1.3, hot: [1.25, 1.1, 0.95], rim: 0.4,
-  /** Miękki blask: wnętrze = barwa × softGain + 0,03 (luminancja pod progiem bloomu 0,9), brzeg = barwa² × softRim. */
-  softGain: 0.82, softRim: 0.55
+  /** Miękki blask gwiazdy (granica układu) — światło ze źródła, nie płaska zasłona: przy gwieździe JĄDRO (barwa ×
+   *  softCore + 0,05 — na progu bloomu), dalej ŚRODEK (barwa^p × softGain + barwa × softLift — nasycony, pod progiem;
+   *  p = 1 + softSat × najsłabsza składowa barwy: blada gwiazda ~2,5, mocno barwna ~1 — bez plamy czystej farby),
+   *  przy czole BRZEG (barwa^(p+1) × softRim — ciemny, nasycony). Potęgi: ACES rozjaśnia i odbarwia półtony — blada barwa
+   *  gwiazdy × 0,8 wychodziła kremową bielą na cały kadr („biała kurtyna”). `softCoreReach` — zasięg jądra w
+   *  jednostkach drogi czoła (0 przy kotwicy … 1 w najdalszym rogu). */
+  softCore: 1.0, softGain: 0.6, softLift: 0.06, softRim: 0.3, softCoreReach: 0.55, softSat: 2.0
 });
 /** Zerwanie: pasy w poprzek kursu [px CSS] — drobne (komórki) i grube. */
 const SHEAR = Object.freeze({ fine: 74, fineAcross: 420, coarse: 230 });
@@ -197,8 +202,15 @@ export class ZoneFxOverlay {
       const base = vec3(...ZONE_FX_COLORS.flash);
       const rimCol = mix(base, U.tint.mul(U.tint).mul(ZONE_FX_COLORS.tintGain), U.tone.y);
       const hotCol = mix(base, U.tint.mul(ZONE_FX_COLORS.hotTint).add(vec3(...ZONE_FX_COLORS.hot)), U.tone.y);
-      // Miękki blask (granica układu): barwa celu bez rozżarzenia — brzeg nasycony, wnętrze jasne, pod progiem bloomu.
-      const softCol = mix(U.tint.mul(U.tint).mul(ZONE_FX_COLORS.softRim), U.tint.mul(ZONE_FX_COLORS.softGain).add(0.03), inner);
+      // Miękki blask gwiazdy (granica układu): jądro przy kotwicy → nasycony środek → ciemny brzeg czoła.
+      // wykładnik nasycenia z najsłabszej składowej barwy: blada gwiazda (min ~0,7) → ~2,5, mocno barwna → ~1
+      const tp = max(U.tint, vec3(1e-4));
+      const sat = float(1.0).add(min(min(tp.x, tp.y), tp.z).mul(ZONE_FX_COLORS.softSat));
+      const t3 = pow(tp, vec3(sat));
+      const softMid = t3.mul(ZONE_FX_COLORS.softGain).add(U.tint.mul(ZONE_FX_COLORS.softLift));
+      const softCore = U.tint.mul(ZONE_FX_COLORS.softCore).add(0.05);
+      const softBody = mix(softCore, softMid, smoothstep(0.0, ZONE_FX_COLORS.softCoreReach, d0));
+      const softCol = mix(t3.mul(U.tint).mul(ZONE_FX_COLORS.softRim), softBody, inner);
       const flashCol = mix(mix(rimCol, hotCol, inner), softCol, U.streak.w);
       const coverCol = mix(flashCol, vec3(...ZONE_FX_COLORS.dark), U.tone.x);
       const rgb = coverCol.mul(cov).add(add.mul(float(1.0).sub(cov)));

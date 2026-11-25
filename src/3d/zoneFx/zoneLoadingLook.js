@@ -13,7 +13,7 @@
 // Ciągłość z zakryciem: ekran zaczyna od barwy zakrycia (`reveal` 0 → 1 odsłania obraz) i kończy nią (`exit` 0 → 1),
 // zanim gra odsłoni pierwszą klatkę fazą `in`. Barwa zakrycia dla tła strony: `zoneFxFlashCss`.
 // Obraz jest funkcją stanu (czas ekranu `t`, ziarno) — bez `Math.random` i zegara.
-import { ZONE_FX_STREAK_SPEED, ZONE_FX_TINT, ZONE_FX_STAR_TINT } from './zoneFxLook.js';
+import { ZONE_FX_STREAK_SPEED, ZONE_FX_TINT, ZONE_FX_STAR_TINT, zoneFxLook, newZoneFxLook } from './zoneFxLook.js';
 
 const clamp01 = (x) => (x < 0 ? 0 : x > 1 ? 1 : x);
 const num = (x, d = 0) => (Number.isFinite(x) ? x : d);
@@ -44,10 +44,13 @@ export function zoneFxFlashRgb(tint = ZONE_FX_TINT, flashTint = 0, soft = 0) {
   const hot = [1.25, 1.1, 0.95];
   const k = clamp01(flashTint);
   const q = clamp01(soft);
-  // `soft` — miękki blask nakładki (wnętrze = barwa × 0,82 + 0,03, pod progiem bloomu; `ZONE_FX_COLORS.softGain`)
+  // `soft` — miękki blask nakładki: środek = barwa^p × 0,6 + barwa × 0,06, p = 1 + 2 × najsłabsza składowa, pod progiem
+  // bloomu (`ZONE_FX_COLORS.softGain`, `softLift`, `softSat` — zmiana tam = zmiana tutaj)
+  const p = 1 + 2 * Math.max(1e-4, Math.min(num(tint[0], 1), num(tint[1], 1), num(tint[2], 1)));
   const c = base.map((b, i) => {
-    const flash = b + (num(tint[i], 1) * 1.3 + hot[i] - b) * k;
-    return flash + (num(tint[i], 1) * 0.82 + 0.03 - flash) * q;
+    const v = Math.max(1e-4, num(tint[i], 1));
+    const flash = b + (v * 1.3 + hot[i] - b) * k;
+    return flash + (Math.pow(v, p) * 0.6 + v * 0.06 - flash) * q;
   });
   const lum = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
   const bloom = 1 + 2 * sm(0.9, 1.0, lum);
@@ -56,6 +59,26 @@ export function zoneFxFlashRgb(tint = ZONE_FX_TINT, flashTint = 0, soft = 0) {
 export function zoneFxFlashCss(tint, flashTint, soft) {
   const [r, g, b] = zoneFxFlashRgb(tint, flashTint, soft);
   return `rgb(${r}, ${g}, ${b})`;
+}
+
+const HOLD_LOOK = newZoneFxLook();
+const HOLD_REC = { kind: 'none', phase: 'hold', u: 0, t: 0, seed: 0, cover: 1, dirX: 0, dirY: -1, tintR: 1, tintG: 1, tintB: 1, reload: 0, p6: 0, p7: 0 };
+/**
+ * Barwa pełnego zakrycia przejścia w fazie `hold` jako napis CSS — dla STRONY, gdy obraz efektu nie ma jeszcze czym
+ * zakryć kadru (obraz strefy w workerze niegotowy przy pierwszym włączeniu: bez tego w `hold` widać obraz zastępczy).
+ * `rec` — rekord przejścia gry (pola płaskie; barwa sRGB 0…1, biel albo brak = bez barwy).
+ */
+export function zoneFxHoldCss(rec) {
+  if (!rec) return 'rgb(0, 0, 0)';
+  HOLD_REC.kind = rec.kind;
+  const L = zoneFxLook(HOLD_REC, HOLD_LOOK);
+  const white = rec.tintR > 0.995 && rec.tintG > 0.995 && rec.tintB > 0.995;
+  const none = !(rec.tintR > 0 || rec.tintG > 0 || rec.tintB > 0);
+  const tint = white || none
+    ? (L.soft > 0 ? ZONE_FX_STAR_TINT : ZONE_FX_TINT)
+    : [Math.pow(rec.tintR, 2.2), Math.pow(rec.tintG, 2.2), Math.pow(rec.tintB, 2.2)];
+  if (L.tone > 0.5) return 'rgb(2, 4, 9)';
+  return zoneFxFlashCss(tint, L.flashTint, L.soft);
 }
 
 /** Wygląd na rodzaj przejścia (rejestr `ZoneLoadingLook[kind]` gry). */
@@ -112,8 +135,9 @@ export function drawZoneLoading(ctx, w, h, st) {
     const gy = cy + dy * R * 1.05;
     const g = ctx.createRadialGradient(gx, gy, 0, gx, gy, R * 2.05 * breath);
     const glow = `rgba(${fr}, ${fg}, ${fb}, `;
-    g.addColorStop(0, glow + '1)');
-    g.addColorStop(0.16, glow + '0.82)');
+    const core = (v) => Math.round(v + (255 - v) * 0.55);
+    g.addColorStop(0, `rgba(${core(fr)}, ${core(fg)}, ${core(fb)}, 1)`);
+    g.addColorStop(0.16, glow + '0.9)');
     g.addColorStop(0.4, glow + '0.34)');
     g.addColorStop(0.7, glow + '0.1)');
     g.addColorStop(1, glow + '0)');

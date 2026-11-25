@@ -172,6 +172,14 @@ for (const [mi, mode] of modes.entries()) {
     await step(40);
 
     const granica = String(args.tylko || '') === 'granica';
+    if (granica) {
+      // bez kroku mapy (P3) wylot ruszałby, zanim worker pokaże pierwszą klatkę gry (na zrzutach zostawało tło menu)
+      await step(120);
+      await sleep(4000);
+      await step(60);
+      await sleep(1500);
+      r.gotowoscStrefy = await ev('window.ZoneDev.stats().zoneReady');
+    }
     // ── P3: mapa układu (CIC) ↔ mapa gwiezdna ──
     if (!granica) {
     await ev('(() => { window.CICDisplay.open(); return true; })()');
