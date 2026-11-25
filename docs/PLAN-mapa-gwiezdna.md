@@ -720,6 +720,13 @@ czyli przekracza granicę — kamera się oddala i jest w układzie gwiezdnym”
 - ZAPIS: położenie `system` niesie kąt wejścia zamiast rogu (stary zapis z rogiem → kąt tego rogu).
 - BEZ ZMIAN: przeładowanie strony przy innym układzie (`location.replace`), paliwo, eksploracja, przechwycenie i bitwa
   (P4, P5), podgląd mapy z układu (P3), zapis w strefie i w bitwie.
+- SPRAWDZENIE CAŁEJ TRASY PO ZMIANIE (czubek 00e66381, przebieg sesji 1A `podroz-gra.mjs --tryby worker,off` z bitwą):
+  worker 35/35, off 36/36, 0 błędów, 0 pipeline'ów sync (off — znane PMREM); pokryte: start trzech stron, wylot
+  Enterem (TRAVEL TO przez granicę) i przelotem, przylot z przeładowaniem i bez, F5 w strefie / układzie / bitwie,
+  `history.length` bez zmian, bitwa z łupem i ucieczką, sonda podpisów flot (0 px). Niepokryte w grze: granica
+  zamknięta (ściana, odwołanie jednostek) — tylko testy kontrolera; przerwanie przejścia. Widoczność: pełny
+  przerywany okrąg wokół gwiazd w strefie, grubszy łuk i namiar na najbliższy punkt granicy w układzie (< 300 km),
+  HUD układu z kryciem przejścia (`zoneSystemHudAlpha`), barwa gwiazdy w rekordzie, strażnik `tests/indexTdz.test.mjs`.
 - STAN (czubek 6f4801a7): logika granicy (część 1 sesji 1A) i nowy wygląd (sesja efektów) są w integracji. Promień
   granicy = 15 km wewnątrz zacisku krawędzi świata (w Układzie Słonecznym ≈ 5,90 mln j. — dalej fizyka i tak nie puszcza
   statku), wejście 25 km w głąb, pas ostrzegawczy 120 km. Czasy faz: `depart` 0 / 1,3 / 1,6 / 0,3 s, `arrive` 0 / 1,4 /
@@ -728,3 +735,51 @@ czyli przekracza granicę — kamera się oddala i jest w układzie gwiezdnym”
   wylot i przylot w obie strony, 0 błędów. Zostaje: widoczność granicy (CIC, radar, okręgi w strefie), usunięcie
   punktów skoku, HUD gasnący w `out`, barwa gwiazdy w rekordzie, narzędzie trasy na nowe wyzwalanie, tryb off,
   przylot z przeładowaniem, granica zamknięta w grze, cztery testy `cameraRig` (wzorzec wiersza kopa warpa).
+
+### Straż graniczna — blokada granicy zamiast ściany (kierunek użytkownika 2026-11-25)
+
+Słowa użytkownika: „a blokować wylot gracza — myślę, że trzeba zaprojektować »pilnowanie« granicy: patrole krążące,
+zestaw czujników. Wykryją, że gracz się zbliża do granicy, to alerty, że ma zawrócić, bo jest blokada, granica
+zamknięta. Zignoruje — flota się koło niego zwarpuje i go przejmie / zniszczy”. Ustalenia sesji prowadzącej (wersja 1;
+liczby startowe do strojenia w grze):
+
+- KIEDY. Granica ma stan `open` albo `blockade`. Blokada to powód ze świata gry — dziś jeden: kampania w toku (układ z
+  treścią ręczną). Mechanizm jest ogólny (parametry: układ, frakcja straży, siła) — później blokady układów wrogich
+  frakcji i pilnowanie wlotu ze strefy; w tej wersji tylko wylot. Zamknięcia techniczne (podzielony ekran, widok RTS,
+  scena fabuły) zostają cichą miękką ścianą; jednostki poza okrętem i blokada masy — jak dotąd.
+- BEZ ŚCIANY. Przy blokadzie Atlas może lecieć przez okrąg dalej (do zacisku krawędzi świata 15 km za granicą), ale
+  wylot się nie wyzwala — egzekwuje to straż. Komunikat „GRANICA ZAMKNIĘTA — KAMPANIA W TOKU” znika.
+- STRAŻ = flota właściciela układu:
+  1. BOJE CZUJNIKOWE na okręgu granicy co stały kąt — liczone z kąta Atlasa (bez encji w całym układzie), jako obiekty
+     świata istnieją tylko najbliższe; widać je z bliska, na radarze i na CIC.
+  2. PATROLE krążące po granicy — położenie z zegara gry (kąt rośnie z czasem, prędkość z `src/data/driveModes.js`),
+     znacznik na CIC; okręty materializują się dopiero w pobliżu Atlasa.
+  3. FLOTA PRZECHWYTUJĄCA — przylot warpem przy Atlasie (rejestr `warpTraffic`, wyjście z pędem, zwiastun warpa).
+- WYKRYCIE modelem czujników gry (reguły `zasieg-czujnikow`, `kontakt-czujnikow`, `zasilanie-okretu`): zasięg boi i
+  patroli × sygnatura Atlasa × osłona — wyłączone zasilanie albo maskowanie pozwala podejść bliżej niezauważonym, a
+  strefy wykrycia straży widać istniejącą czujką. Sam okrąg wykrywa zawsze (sieć boi na linii).
+- ESKALACJA: spokój → OSTRZEŻENIE 1 (wykryty w pasie ~300 km w ruchu ku granicy: komunikat łączności, alarm w HUD-zie,
+  „zawróć”) → OSTRZEŻENIE 2 (pas ~120 km albo ~20 s bez zawrócenia: ostatnie ostrzeżenie, najbliższy patrol rusza ku
+  Atlasowi) → PRZECHWYCENIE (przekroczenie okręgu albo ~15 s po ostrzeżeniu 2 dalej ku granicy: flota wychodzi z warpa
+  wokół Atlasa i otwiera ogień). Zawrócenie i odejście ~150 km w głąb na każdym etapie = odwołanie (flota odprowadza i
+  odlatuje).
+- ROZSTRZYGNIĘCIE: Atlas unieruchomiony (silniki wyłączone albo kadłub poniżej ~30%) → PRZEJĘCIE: zakrycie kadru,
+  okręt odstawiony do portu domowego, kara w kredytach; Atlas zniszczony → zwykła śmierć gracza; gracz niszczy flotę →
+  następna, silniejsza fala (blokady kampanii nie da się przebić siłą).
+- ZAPIS: stan eskalacji nie idzie do zapisu (po wczytaniu spokój, flota przechwytująca znika jak wezwania w drodze).
+- OBRAZ: boje, patrole i flota z istniejących kadłubów i obiektów (bez nowych modeli w tej wersji); haki przekrojowe
+  `AGENTS.md` (mgła wojny, kotwice soczewki warpa, radar przez `radarFeed`, rozgrzewka).
+- STAN WERSJI 1 (czubek 451b7159; moduł `src/game/zone/borderGuard.js`, blok „STRAŻ GRANICZNA” w `index.html`, reguła
+  `straz-graniczna`, narzędzie `scripts/webgpu/straz-gra.mjs`): w grze w obu trybach renderu (próba: worker 17/17, off
+  17/17, trzy strony, 0 błędów). Włączenie: kampania w toku albo `?blokada=1` / `ZoneDev.blockade(true)` („ROZKAZ
+  DOWÓDZTWA”); działa też poza Słońcem. Nastawy (wszystkie w `BORDER_GUARD_TUNE`): boje co 150 km okręgu, moc czujników
+  boi 385 km (Atlas z sygnaturą 1,3 wykryty przy ~300 km, z wyłączonym zasilaniem ~90 km, zamaskowany ~45 km), sieć na
+  linii wykrywa zawsze 8 km od okręgu; 6 patroli 40 km wewnątrz granicy; ostrzeżenie 1 — 300 km, ostrzeżenie 2 — 120 km
+  albo 20 s, przechwycenie — przekroczenie albo 15 s dalej; odwołanie — 150 km w głąb przez 3 s, odprowadzenie 25 s;
+  fale 3 okręty + 2 na falę (najwyżej 9, od fali 2 z pancernikiem), okręty biją tylko gracza i jego jednostki;
+  przejęcie — zasilanie wyłączone albo silniki martwe albo kadłub < 30% przy okręcie straży ≤ 15 km przez 3 s, kara
+  25 000 CR + 10 000 za każdą kolejną falę, Atlas pod planetą domu (bez domu — 150 km w głąb od granicy).
+- BRAKI WERSJI 1: boje i patrole to znaczniki (HUD w świecie, radar, CIC) — bez bryły 3D i bez okrętów patroli w
+  świecie; czujka nie pokazuje stref wykrycia boi (obraz czujników nie zna wrogiego źródła bez bytu — zmiana w obszarze
+  `zasieg-czujnikow`). Pytanie zadane użytkownikowi 2026-11-25: czy wersja 2 ma dać bojom bryłę i zrobić z patroli
+  prawdziwe okręty (rekomendacja: najpierw próba w grze na wersji 1).

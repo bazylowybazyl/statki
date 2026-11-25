@@ -15,6 +15,8 @@ import { drawZoneLoading, ZoneLoadingLook, zoneFxFlashCss } from '../../3d/zoneF
 export { zoneFxHoldCss } from '../../3d/zoneFx/zoneLoadingLook.js';
 
 const EXIT_S = 0.4;
+/** Wyjście przenikaniem w obraz gry (blask gwiazdy przylotu) — krótkie: zjada początek fazy `in`. */
+const EXIT_GLOW_S = 0.3;
 const HIDDEN_GRACE_S = 1.5;
 const LIMIT_S = 180;
 
@@ -82,10 +84,15 @@ export function startZoneLoadingScreen(rec, o = {}) {
     const hidden = !le || le.classList.contains('hidden');
     if (hidden && t > 1) { if (hiddenT0 < 0) hiddenT0 = t; } else hiddenT0 = -1;
     const ended = (seenHold && phase !== 'hold') || (phase && phase !== 'hold') || (hiddenT0 >= 0 && t - hiddenT0 > HIDDEN_GRACE_S) || t > LIMIT_S;
-    if (ended && exitT0 < 0) { exitT0 = t; st.progress = 1; }
+    if (ended && exitT0 < 0) {
+      exitT0 = t;
+      st.progress = 1;
+      // wyjście przenikaniem (blask gwiazdy): tło kanwy nie może zostać barwą zakrycia — pod spodem ma być gra
+      if (ZoneLoadingLook[rec.kind].glow) canvas.style.background = 'transparent';
+    }
     st.t = t;
     st.reveal = Math.min(1, t / 0.5);
-    st.exit = exitT0 >= 0 ? Math.min(1, (t - exitT0) / EXIT_S) : 0;
+    st.exit = exitT0 >= 0 ? Math.min(1, (t - exitT0) / (ZoneLoadingLook[rec.kind].glow ? EXIT_GLOW_S : EXIT_S)) : 0;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     drawZoneLoading(ctx, W, H, st);
     if (st.exit >= 1) { stop(); return; }

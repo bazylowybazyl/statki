@@ -10,8 +10,8 @@
 //   • 'intercept' — TUNEL ZERWANY: smugi połamane na odcinki przesunięte w bok, zwalniają i drgają, barwa bandy;
 //                   „PRZECHWYCENIE”, nazwa bandy, postęp.
 //
-// Ciągłość z zakryciem: ekran zaczyna od barwy zakrycia (`reveal` 0 → 1 odsłania obraz) i kończy nią (`exit` 0 → 1),
-// zanim gra odsłoni pierwszą klatkę fazą `in`. Barwa zakrycia dla tła strony: `zoneFxFlashCss`.
+// Ciągłość z zakryciem: ekran zaczyna od barwy zakrycia (`reveal` 0 → 1 odsłania obraz) i kończy nią (`exit` 0 → 1;
+// blask gwiazdy przylotu kończy przenikaniem w obraz gry — kanwa przezroczysta), gdy gra wchodzi w fazę `in`. Barwa zakrycia dla tła strony: `zoneFxFlashCss`.
 // Obraz jest funkcją stanu (czas ekranu `t`, ziarno) — bez `Math.random` i zegara.
 import { ZONE_FX_STREAK_SPEED, ZONE_FX_TINT, ZONE_FX_STAR_TINT, zoneFxLook, newZoneFxLook } from './zoneFxLook.js';
 
@@ -287,6 +287,15 @@ export function drawZoneLoading(ctx, w, h, st) {
     ctx.fillRect(0, 0, w, h);
   };
   if (reveal < 1) { if (L.glow) sweep(reveal * (2 + soft) - 1, false); else sweep(1 + soft - reveal * (2 + soft), true); }
-  if (exit > 0) sweep(1 + soft - exit * (2 + soft), false);
+  if (exit > 0) {
+    if (L.glow) {
+      // Blask gwiazdy: wyjście to PRZENIKANIE w obraz gry (kanwa robi się przezroczysta) — gra jest już w fazie `in`
+      // i sama rysuje blask schodzący ku gwieździe; zalanie kadru barwą, a potem zdjęcie kanwy dawało przeskok obrazu.
+      ctx.globalCompositeOperation = 'destination-out';
+      ctx.globalAlpha = sm(0, 1, exit);
+      ctx.fillStyle = '#000';
+      ctx.fillRect(0, 0, w, h);
+    } else sweep(1 + soft - exit * (2 + soft), false);
+  }
   ctx.restore();
 }
