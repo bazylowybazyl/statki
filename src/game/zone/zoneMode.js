@@ -46,6 +46,7 @@
 import { SECTOR_FLIGHT } from '../sector/sectorFlight.js';
 import { EXPLORE } from '../sector/sectorExploration.js';
 import { cornerAngle, headingAcross } from '../sector/sectorZone.js';
+import { STAR_CLASSES } from '../sector/sectorStars.js';
 import { createZoneTransitions, ZoneTransitionFx } from './zoneTransitions.js';
 import {
   stepZone, departIntoZone, arriveInSystem, zoneSystemName, zoneLog, zoneActiveScan, zoneAttackCandidate,
@@ -233,10 +234,7 @@ export function createZoneMode(opts) {
       // pas ostrzegawczy: jednostki poza okrętem, Atlas leci ku granicy — odwołanie raz na wejście w pas
       if (!aboard && !zm._beltRecall) { zm._beltRecall = true; call('recallCraft'); boundaryMessage(BOUNDARY_WARN_MESSAGE, 'warn'); }
       if (b.dist <= R) return null;
-      let why = null;
-      if (zm.transitions.active || zm.map.open || zm.pendingDepart) why = '';
-      else why = departRecheck();
-      if (why === null && !aboard) why = BOUNDARY_CRAFT_MESSAGE;
+      const why = boundaryClosed(aboard);
       if (why !== null) { if (why) boundaryMessage(why, 'warn'); return 'wall'; }
       zm.pendingDepart = { theta: b.theta, heading: Number.isFinite(b.heading) ? b.heading : b.theta };
       startDepart();
@@ -525,6 +523,25 @@ export function createZoneMode(opts) {
     return Math.min(zm.viewW / (B.x1 - B.x0 + 10), zm.viewH / (B.y1 - B.y0 + 8));
   }
 
+  /**
+   * DECYZJA „GRANICA ZAMKNIĘTA” (jedno miejsce — zaczep straży granicznej, SPEC § „Straż graniczna”): powód (tekst
+   * komunikatu ściany; '' — ściana bez komunikatu: podgląd mapy, inne przejście, żądanie narzędzi w toku) albo null —
+   * granica otwarta. `aboard` — fregata zwiadu i eskadry na pokładzie (hak `craftAboard`).
+   */
+  function boundaryClosed(aboard) {
+    if (zm.transitions.active || zm.map.open || zm.pendingDepart) return '';
+    const why = departRecheck();
+    if (why !== null) return why;
+    if (!aboard) return BOUNDARY_CRAFT_MESSAGE;
+    return null;
+  }
+
+  /** Barwa gwiazdy układu `index` (sRGB „#rrggbb”) dla rekordu przejścia albo '' (sesja efektów bierze wtedy swoją). */
+  function starTint(index) {
+    const s = sector.systems[index];
+    return (s && STAR_CLASSES[s.star]?.color) || '';
+  }
+
   /** Komunikat granicy zamkniętej: ten sam tekst najwyżej co `ZONE_BOUNDARY_MSG_S` (Atlas dociśnięty do ściany). */
   function boundaryMessage(text, tone = 'warn') {
     if (text === zm._msgText && zm._clock - zm._msgAt < ZONE_BOUNDARY_MSG_S) return;
@@ -549,7 +566,7 @@ export function createZoneMode(opts) {
       seed: (st.clock * 1000) >>> 0,
       params: {
         systemId: sys.id, angle: theta, heading: h, corner: null, reload: zm.voidPage || index !== zm.pageIndex,
-        dirX: Math.cos(h), dirY: Math.sin(h), targetName: zoneSystemName(st, index), spectral: sys.spectral || '', tint: '',
+        dirX: Math.cos(h), dirY: Math.sin(h), targetName: zoneSystemName(st, index), spectral: sys.spectral || '', tint: starTint(index),
         starX: sys.x, starY: sys.y
       }
     });
@@ -640,7 +657,7 @@ export function createZoneMode(opts) {
     const h = headingAcross(p.heading, p.theta, 1);
     zm.transitions.start('depart', {
       seed: (Date.now() >>> 0) ^ (Math.round(p.theta * 1e6) * 2654435761),
-      params: { angle: p.theta, heading: p.heading, corner: null, dirX: Math.cos(h), dirY: Math.sin(h), systemId: zm.pageSystemId, tint: '' }
+      params: { angle: p.theta, heading: p.heading, corner: null, dirX: Math.cos(h), dirY: Math.sin(h), systemId: zm.pageSystemId, tint: starTint(zm.pageIndex) }
     });
   }
 
@@ -671,6 +688,7 @@ export function createZoneMode(opts) {
       const p = zm.pendingDepart || { theta: tr.params.angle, heading: tr.params.heading };
       zm.pendingDepart = null;
       call('freezeWorld', tr);
+      call('showGameUi', false);
       departIntoZone(st, zm.pageSystemId, p.theta, p.heading);
       zm.mode = 'zone';
       zm.map.open = false;
@@ -813,14 +831,17 @@ export function createZoneMode(opts) {
       try { holdWork(kind, tr); } catch (err) { holdFailed(kind, err, prev); }
       return;
     }
+    // HUD układu przy wpisie efektu (`fxCurve`): wylot — gaśnie w `out` krzywą `hudFrom`, przylot — wchodzi w `in` /
+    // `settle` krzywą `hudTo` (krycie liczy klej co klatkę, `zoneSystemHudAlpha`); bez wpisu (`fade`) — skokiem jak dotąd
     if (kind === 'depart') {
-      if (phase === 'charge') { call('onDepartCharge', tr); call('showGameUi', false); }
+      if (phase === 'charge') { call('onDepartCharge', tr); if (!tr.fxCurve) call('showGameUi', false); }
       else if (phase === 'abort') {
         zm.pendingDepart = null;
         call('showGameUi', true);
       }
     } else if (kind === 'arrive') {
       if (phase === 'charge') call('showGameUi', false);
+      else if (phase === 'in' && tr.fxCurve && zm.mode === 'system') call('showGameUi', true);
       else if (phase === 'settle') {
         call('showGameUi', true);
         if (tr.params.first || tr.resumed) call('arrived', tr.params);

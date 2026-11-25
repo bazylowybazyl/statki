@@ -48,6 +48,9 @@
 //
 //   node scripts/webgpu/podroz-gra.mjs [--tryby worker,off] [--tag nazwa] [--out .tmp/podroz] [--port 5491]
 //        [--cel alfa-centauri] [--cisza 20] [--limit 60] [--limitKroku 90] [--limitPrzebiegu 24] [--bitwa 1] [--f5 reload|navigate]
+//        [--tylkoStrony 1]
+// Krok 0: trzy strony (Słońce, układ bez domu `--cel`, pustka) startują z nową grą bez błędów konsoli — przed trasą;
+// `--tylkoStrony 1` — sam ten krok (szybkie sprawdzenie przed zgłoszeniem do scalenia).
 // GRANICA UKŁADU (2026-11-25): wyloty przez przelot granicy (Enter = TRAVEL TO kursem; `ZoneDev.toBoundary` +
 // `crossBoundary`), przyloty przez wlot do okręgu układu w strefie (`ZoneDev.toJumpPoint(id, róg, true)`), granica
 // zamknięta — fregata zwiadu poza okrętem (ściana, komunikat, odwołanie, otwarcie po powrocie).
@@ -78,6 +81,10 @@ const RUN_LIMIT = Math.max(1, Number(args.limitPrzebiegu ?? 24)) * 60000;
 const TR_FRAMES = 1500;
 /** Kroki bitwy w strefie (etap 2): `--bitwa 0` — sam przebieg 1A. */
 const BITWA = Number(args.bitwa ?? 1) !== 0;
+/** `--tylkoStrony 1` — sam krok 0 (trzy strony startują bez błędów: Słońce, układ bez domu, pustka), bez trasy. */
+const ONLY_PAGES = Number(args.tylkoStrony ?? 0) !== 0;
+/** Strony kroku 0: Słońce (dom), układ bez domu (cel trasy), strona pustki. */
+const START_PAGES = Object.freeze([['&uklad=sol', 'start: Słońce'], [`&uklad=${String(args.cel || 'alfa-centauri')}`, 'start: układ bez domu'], ['&strefa=1', 'start: pustka (?strefa=1)']]);
 /**
  * Kroki „F5”: `reload` (domyślnie) — `Page.reload` jak klawisz F5 gracza, bez nowego wpisu historii; `navigate` — dawne
  * zachowanie (nawigacja do adresu: nowy wpis historii, stara strona może zostać w bfcache razem z workerem renderu
@@ -353,6 +360,25 @@ for (const [mi, mode] of modes.entries()) {
     return !!(await ev(expr));
   };
   try {
+    // 0. Trzy strony startują bez błędów (decyzja sesji prowadzącej 2026-11-25: błąd TDZ wywracał start stron bez domu)
+    // — przed dłuższą trasą: nowa gra na każdej, kilkadziesiąt klatek, 0 błędów konsoli strony i workera
+    krok('0. trzy strony: Słońce, układ bez domu, pustka — start bez błędów', LOAD_LIMIT);
+    for (const [q, label] of START_PAGES) {
+      await navigate(q, label);
+      await ev(`(() => { document.getElementById('btn-new-game')?.click(); return true; })()`);
+      await sleep(700);
+      await ev(`(() => { document.querySelector('[data-story-campaign="0"]')?.click(); document.getElementById('btn-mode-single')?.click(); return true; })()`);
+      await waitRunning(label);
+      await step(60);
+      const s0p = await stats();
+      const n0 = r.strony.length;
+      await collectPage(`koniec kroku 0 (${label})`);
+      const rec = r.strony[n0];
+      check(`${label}: strona wstaje, nowa gra rusza, 0 błędów konsoli`, !!rec && rec.bledy.length === 0 && !!s0p && !!s0p.mode,
+        { bledy: rec?.bledy, mode: s0p?.mode, page: s0p?.page, voidPage: s0p?.voidPage });
+    }
+    trasa: {
+    if (ONLY_PAGES) break trasa;
     // 1. Słońce, nowa gra
     krok('1. Słońce: wczytanie strony i nowa gra', LOAD_LIMIT);
     await navigate('&uklad=sol', 'Słońce (nowa gra, P3, P1, lot)');
@@ -849,6 +875,7 @@ for (const [mi, mode] of modes.entries()) {
       await shot('16-bitwa-po-przeladowaniu');
     }
 
+    }
     krok('koniec: wynik ostatniej strony');
     await collectPage('koniec przebiegu');
   } catch (e) {
