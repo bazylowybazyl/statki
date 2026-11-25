@@ -783,3 +783,24 @@ liczby startowe do strojenia w grze):
   świecie; czujka nie pokazuje stref wykrycia boi (obraz czujników nie zna wrogiego źródła bez bytu — zmiana w obszarze
   `zasieg-czujnikow`). Pytanie zadane użytkownikowi 2026-11-25: czy wersja 2 ma dać bojom bryłę i zrobić z patroli
   prawdziwe okręty (rekomendacja: najpierw próba w grze na wersji 1).
+
+### Sprawdzenie końcowe 2026-11-25 (czubek c632505e — stan do decyzji użytkownika o `main`)
+
+- Testy: `node --test --test-concurrency=2 "tests/*.test.mjs"` — 4878 testów, 7 porażek, wszystkie znane z bazy
+  (`demaIndex`, `hallGas`, `portBuildingSkinBake` ×2, `shadowShaftsQuality`, `warpBezSkal`, `weaponFeelParity`), nowych
+  brak; `npm test` — OK (1973 asercje).
+- Trasa `scripts/webgpu/podroz-gra.mjs --tryby worker,off` z bitwą (limit 30 kl/s, 1280×720): worker 35/35, off 36/36,
+  0 błędów konsoli, 0 pipeline'ów sync (off — znane PMREM z `shipModels3DGame.js`, sprzed tej pracy). Straż bez
+  blokady nie zmienia przejść. Zrzuty: worktree `strefa-1a-tryb-886f62`, `.tmp/podroz/koniec2/`.
+- Straż graniczna `scripts/webgpu/straz-gra.mjs`: worker 17/17, off 17/17 (worktree straży, `.tmp/straz/d1/`).
+- Wygląd przejść `scripts/webgpu/przejscia-gra.mjs --tylko granica`: worker i off, przylot z przeładowaniem — 0 błędów
+  (worktree `strefa-3-efekty-7156ee`, `.tmp/przejscia/granica5`, `granica6`).
+- Obraz Słońca względem bazy (`main` 213c71c3): bez różnic ponad szum bazy — off pełny zestaw (205 porównań), worker
+  6 scen (worktree `strefa-1b-obraz-8afaed`, `.tmp/webgpu/slonce-main/porownanie-z-baza/`).
+- `main` nie ma commitów spoza gałęzi (przewinięcie możliwe), ale folder `statki` ma niezacommitowaną pracę innych
+  sesji w dwóch plikach, które zmienia też ta gałąź: `AGENTS.md` i `dema/index.html` — przed przewinięciem `main` tamte
+  zmiany muszą być zacommitowane przez ich sesje (bez `git stash`).
+- OTWARTE: ocena użytkownika (płynność kamery w przejściu przez granicę; straż — wersja 2 z bryłą boi i okrętami
+  patroli), przerwanie przejścia w grze, pad (granica działa bez klawisza; wybór układu na mapie padem), F5 w trakcie
+  przejścia gubi czekającą bandę, strojenie fal bitwy (12 / 8), wspólny strażnik ciszy harnessów w `wspolne.mjs`,
+  pamięć strony Słońca (~7 GB procesu GPU — stan sprzed tej pracy, osobny temat).
