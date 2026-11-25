@@ -21,7 +21,7 @@ import * as THREE from 'three/webgpu';
 import { ZoneImage } from './zoneImage.js';
 import { ZoneBakes } from './zoneBakes.js';
 import { zoneBakeStamp, zoneBakeStampMatches, ZONE_BAKE_DIR } from './zoneBakeStamp.js';
-import { loadImageBitmap } from '../canvas2d.js';
+import { createCanvas2D, loadImageBitmap } from '../canvas2d.js';
 import { genPlanetsState } from '../planetGenGame.js';
 import { generateSector, createFleets, SECTOR_VERSION } from '../../game/sector/index.js';
 import { ZONE_PAGE, createZoneViewState, copyZoneTransition } from '../../render/zoneFrame.js';
@@ -87,7 +87,13 @@ export function createZoneRenderer(core) {
       return img;
     },
 
-    /** Pliki: stempel zgodny z kodem → 7 obrazów (ImageBitmap) → tekstury sRGB obrazu → wgranie w wolnej chwili. */
+    /**
+     * Pliki: stempel zgodny z kodem → 7 obrazów (ImageBitmap, dekodowanie poza wątkiem) → PIKSELE (kanwa 2D, odczyt
+     * RGBA8) → DataTexture sRGB → wgranie OD RAZU (`writeTexture`; zwykle na ekranie ładowania — `ready` przed pierwszą
+     * klatką gry; zgłoszenie 1A 2026-11-25: kolejka „w wolnej chwili” spóźniała gotowość za limit flush). Wgranie przez
+     * `copyExternalImageToTexture` z ImageBitmap zostawiało w procesie GPU ~150 MB zamiast ~41 MB samych tekstur
+     * (pomiar 2026-11-25) — stąd droga przez surowe piksele; tablice i kanwy oddane po wgraniu.
+     */
     async _loadFiles(sector) {
       const code = zoneBakeStamp(sector.seed, Number(sector.version) || SECTOR_VERSION);
       const res = await fetch(`${ZONE_BAKE_DIR}stempel.json`);
@@ -97,7 +103,14 @@ export function createZoneRenderer(core) {
       const texs = await Promise.all(code.pliki.map(async (u, i) => {
         const bmp = await loadImageBitmap(`${ZONE_BAKE_DIR}${u.file}`);
         if (bmp.width !== u.width || bmp.height !== u.height) throw new Error(`${u.file}: rozmiar ${bmp.width}×${bmp.height}`);
-        const t = new THREE.Texture(bmp);
+        const cv = createCanvas2D(u.width, u.height);
+        const cx = cv.getContext('2d', { willReadFrequently: true });
+        cx.drawImage(bmp, 0, 0);
+        const px = cx.getImageData(0, 0, u.width, u.height).data;
+        if (typeof bmp.close === 'function') bmp.close();
+        cv.width = 1;
+        cv.height = 1;
+        const t = new THREE.DataTexture(new Uint8Array(px.buffer, px.byteOffset, px.byteLength), u.width, u.height, THREE.RGBAFormat, THREE.UnsignedByteType);
         t.name = `strefa:${u.name}`;
         t.colorSpace = THREE.SRGBColorSpace;
         t.flipY = false;
@@ -111,17 +124,20 @@ export function createZoneRenderer(core) {
       R.image.setTextures(texs[0], texs.slice(1));
       R.files = texs;
       R.mode = 'files';
-      // wgranie OD RAZU (kopia z ImageBitmap — milisekundy; zwykle na ekranie ładowania): `ready` przed pierwszą klatką gry.
-      // Kolejka „w wolnej chwili” (Core3D.queueTextureUpload — jedna tekstura na chwilę, do 2 s każda) spóźniała gotowość
-      // za limit flush ekranu ładowania (4 s) i faza `hold` wylotu czekała pod zakryciem (zgłoszenie 1A, 2026-11-25).
       for (const t of texs) {
         try { core.renderer.initTexture(t); } catch (e) { console.warn('[strefa] wgranie tekstury tła — przy rysunku:', e); }
       }
-      // źródła po wgraniu: bitmapy zamknięte, w teksturze sam rozmiar (obraz się nie zmienia — three go nie czyta)
-      for (const t of texs) {
-        const b = t.image;
-        if (b && typeof b.close === 'function') { t.image = { width: b.width, height: b.height }; b.close(); }
-      }
+      // piksele po wgraniu do odśmiecenia: w teksturze sam rozmiar (obraz się nie zmienia — three go nie czyta)
+      for (const t of texs) t.image = { width: t.image.width, height: t.image.height, data: null };
+      // Bufory pośrednie wgrywania (~100 MB po 41 MB tekstur) Dawn oddaje dopiero przy najbliższym zniszczeniu tekstury
+      // (pomiar 2026-11-25: zniszczenie tekstury 1 × 1 zwalnia ~106 MB) — po skończonym wgraniu wymuszone od razu.
+      try {
+        const dev = core.renderer.backend && core.renderer.backend.device;
+        if (dev && typeof GPUTextureUsage !== 'undefined') {
+          await dev.queue.onSubmittedWorkDone();
+          dev.createTexture({ size: [1, 1], format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING }).destroy();
+        }
+      } catch (_) { /* bez urządzenia (testy) */ }
       R.texturesReady = true;
     },
 
