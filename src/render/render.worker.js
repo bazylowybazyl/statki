@@ -619,7 +619,10 @@ if (isWorker) {
       const belt = createAsteroidBelt({ world });
       const tB = performance.now();
       await belt.initGpu();
-      console.log(`[render.worker] pas: initGpu ${Math.round(performance.now() - tB)} ms`);
+      // rozbicie (czasy przylotu z przeładowaniem, `podroz-gra.mjs --czasy 1`): od init workera do startu pasa, wypiek
+      // banku skał, reszta budowy do `ready`, rozgrzewka pipeline'ów pasa (`_prewarm`)
+      const bms = Math.round(belt.bank?.bakeMs || 0), ims = Math.round(belt.initMs || 0), gms = Math.round(belt.gpuMs || 0);
+      console.log(`[render.worker] pas: initGpu ${Math.round(performance.now() - tB)} ms (start ${Math.round(tB - st.t0)} ms od init; bank skał ${bms} ms, budowa ${ims - bms} ms, rozgrzewka ${gms - ims} ms)`);
       st.belt = belt;
       applyBeltGfx();
       postMessage({ type: 'beltReady', t: [tB - st.t0, performance.now() - st.t0] });

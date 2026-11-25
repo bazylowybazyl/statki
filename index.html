@@ -18,6 +18,47 @@
       } catch (e) { /* bez sessionStorage */ }
     })();
   </script>
+  <!-- ZAKRYCIE STRONY Z WCZYTANIEM (zgłoszenie z gry 2026-11-25: „wlot do układu pokazuje main menu”): adres z
+       `wczytaj=1` (przeładowanie z gry — przylot do innego układu, bitwa, „Wczytaj” zapisu z innego układu) → klasa
+       `hf-wczytaj` na <html>: menu główne nie rysuje się ani razu, od pierwszej klatki dokumentu leży zakrycie
+       `#hf-wczytaj-zakrycie` (treść — skrypt na początku <body>, z rekordu `hullfall.zakrycie` starej strony). Zdejmuje
+       je gra (`endAutoLoadCover` — koniec ekranu ładowania albo wczytanie nieudane: menu wraca). Zwykła strona — bez
+       zmian (element ukryty). -->
+  <script>
+    (function () {
+      try { if (new URLSearchParams(location.search).get('wczytaj') === '1') document.documentElement.classList.add('hf-wczytaj'); } catch (e) { /* zwykła strona */ }
+    })();
+  </script>
+  <style>
+    html.hf-wczytaj #main-menu { display: none !important; }
+    #hf-wczytaj-zakrycie { display: none; }
+    html.hf-wczytaj #hf-wczytaj-zakrycie {
+      display: block; position: fixed; inset: 0; z-index: 10000; pointer-events: none; overflow: hidden;
+      background: #050505; color: #e6ebee; font-family: system-ui, "Segoe UI", sans-serif;
+    }
+    /* ekran przejścia (układ kanwy `drawZoneLoading`: nagłówek −34 px, nazwa +14, opis +42, pasek +74 od środka) */
+    #hf-wczytaj-zakrycie .hf-wz-blysk { position: absolute; inset: 0; animation: hf-wz-odslon 0.5s linear forwards; }
+    #hf-wczytaj-zakrycie .hf-wz-p { position: absolute; left: 0; right: 0; text-align: center; white-space: nowrap; opacity: 0; animation: hf-wz-napisy 0.5s linear forwards; }
+    #hf-wczytaj-zakrycie .hf-wz-n1 { top: calc(50% - 45px); font: 600 12px/12px system-ui, "Segoe UI", sans-serif; letter-spacing: 4px; }
+    #hf-wczytaj-zakrycie .hf-wz-n2 { top: calc(50% - 26px); font: 300 44px/44px system-ui, "Segoe UI", sans-serif; letter-spacing: 1px; color: rgba(240, 246, 255, 0.97); }
+    #hf-wczytaj-zakrycie .hf-wz-n3 { top: calc(50% + 29px); font: 400 14px/14px system-ui, "Segoe UI", sans-serif; color: rgba(190, 205, 228, 0.9); }
+    #hf-wczytaj-zakrycie .hf-wz-tor { left: calc(50% - min(180px, 20vw)); right: auto; top: calc(50% + 74px); width: min(360px, 40vw); height: 2px; background: rgba(255, 255, 255, 0.14); overflow: hidden; }
+    /* bieg odcinka po torze (`ZONE_LOADING_BAR_RUN_HZ` 0,45 — ten sam co na kanwie): odcinek 18% toru, od −100% do +555,6% */
+    #hf-wczytaj-zakrycie .hf-wz-tor span { position: absolute; left: 0; top: 0; height: 100%; width: 18%; animation: hf-wz-bieg 2.222s linear infinite; }
+    /* zwykły ekran ładowania (jak `#loading`; gdy `#loading` się pokaże, treść zakrycia ustępuje jego treści) */
+    #hf-wczytaj-zakrycie .hf-wz-std {
+      position: absolute; left: var(--mm-left, 48px); bottom: calc(70 * var(--mm-u, 1px)); width: min(calc(480 * var(--mm-u, 1px)), 80vw);
+      display: flex; flex-direction: column; gap: calc(12 * var(--mm-u, 1px));
+    }
+    #hf-wczytaj-zakrycie .hf-wz-std-t { font-family: var(--mm-display, system-ui); font-weight: 600; font-size: calc(30 * var(--mm-u, 1px)); letter-spacing: 0.2em; text-transform: uppercase; color: #fff; text-shadow: 0 2px 12px rgba(0, 0, 0, 0.8); }
+    #hf-wczytaj-zakrycie .hf-wz-std-tor { position: relative; height: 3px; background: rgba(255, 255, 255, 0.14); overflow: hidden; }
+    #hf-wczytaj-zakrycie .hf-wz-std-tor span { position: absolute; left: 0; top: 0; height: 100%; width: 18%; background: linear-gradient(90deg, #ff6a1a, #ffb347); animation: hf-wz-bieg 2.222s linear infinite; }
+    #hf-wczytaj-zakrycie .hf-wz-std-o { font-family: var(--mm-mono, monospace); font-size: calc(12.5 * var(--mm-u, 1px)); letter-spacing: 0.14em; text-transform: uppercase; color: #aeb9c0; }
+    html.hf-wczytaj:has(#loading:not(.hidden)) #hf-wczytaj-zakrycie .hf-wz-std { visibility: hidden; }
+    @keyframes hf-wz-odslon { from { opacity: 1; } to { opacity: 0; } }
+    @keyframes hf-wz-napisy { 0% { opacity: 0; } 35% { opacity: 0; } 100% { opacity: 1; } }
+    @keyframes hf-wz-bieg { from { transform: translateX(-100%); } to { transform: translateX(555.6%); } }
+  </style>
   <!-- ZEROWANIE ZAPISU — musi stac PRZED modulami, bo one czytaja localStorage juz przy imporcie.
        Ctrl+F5 czysci tylko cache HTTP, a "usuwanie ciastek" nie rusza localStorage, wiec stary
        uklad hardpointow z edytora (hpEditor.v1) przezywal kazde odswiezenie i wygrywal z nowym
@@ -130,6 +171,44 @@
 </head>
 
 <body>
+  <!-- ZAKRYCIE STRONY Z WCZYTANIEM (opis w <head>): treść z rekordu `hullfall.zakrycie` starej strony (`zoneStoreReloadCover`)
+       — przejście: barwa błysku przechodzi w toń ekranu ładowania przejścia z nazwą celu i biegiem paska (kanwa
+       `#zone-loading` przejmuje to samo, `revealed`); bez rekordu przejścia — zwykły ekran ładowania z biegiem paska. -->
+  <div id="hf-wczytaj-zakrycie" aria-hidden="true"></div>
+  <script>
+    (function () {
+      var root = document.documentElement;
+      if (!root.classList.contains('hf-wczytaj')) return;
+      var el = document.getElementById('hf-wczytaj-zakrycie');
+      var c = null;
+      var kind = null;
+      try { c = JSON.parse(sessionStorage.getItem('hullfall.zakrycie') || 'null'); sessionStorage.removeItem('hullfall.zakrycie'); } catch (e) { c = null; }
+      try { kind = new URLSearchParams(location.search).get('przejscie'); } catch (e) { kind = null; }
+      var add = function (parent, cls, text, css) {
+        var d = document.createElement(cls === 'span' ? 'span' : 'div');
+        if (cls !== 'span') d.className = cls;
+        if (text) d.textContent = String(text);
+        if (css) d.style.cssText = css;
+        parent.appendChild(d);
+        return d;
+      };
+      if (c && kind && c.kind === kind && typeof c.tone === 'string') {
+        el.style.background = c.tone;
+        add(el, 'hf-wz-blysk', '', 'background:' + c.flash);
+        add(el, 'hf-wz-p hf-wz-n1', c.head, 'color:' + c.accent + '0.85)');
+        add(el, 'hf-wz-p hf-wz-n2', c.title);
+        if (c.sub) add(el, 'hf-wz-p hf-wz-n3', c.sub);
+        add(add(el, 'hf-wz-p hf-wz-tor'), 'span', '', 'background:' + c.accent + '0.6)');
+        window.__hfZakrycie = { kind: c.kind };
+      } else {
+        var box = add(el, 'hf-wz-std');
+        add(box, 'hf-wz-std-t', 'Ładowanie');
+        add(add(box, 'hf-wz-std-tor'), 'span');
+        add(box, 'hf-wz-std-o', (c && c.sub) || 'Wczytywanie zapisu');
+        window.__hfZakrycie = { kind: null };
+      }
+    })();
+  </script>
   <!-- --- HUD TOP CONTAINER --- -->
   <div id="hud-top-container">
     <div class="hud-dock" id="hud-top-dock">
@@ -912,6 +991,15 @@
     const pageRealNow = () => (window.__harness?.realNow ? window.__harness.realNow() : performance.now());
     const pageMark = (k) => { const T = window.__pageT || (window.__pageT = {}); if (T[k] === undefined) T[k] = Math.round(pageRealNow()); };
     pageMark('modul');
+    // ZAKRYCIE STRONY Z WCZYTANIEM (skrypt inline w <head> i na początku <body>): strona z `wczytaj=1` startuje grę
+    // sama (`autoLoad` niżej) — bez tła menu (worker `menu3d: false`, bez `startMenuBackdrop`), bez czekania na zjazd
+    // menu i bez przejścia przez czerń; zakrycie zdejmuje `endAutoLoadCover` (koniec ekranu ładowania, wczytanie nieudane).
+    const AUTO_LOAD_PAGE = document.documentElement.classList.contains('hf-wczytaj');
+    const AUTO_LOAD_COVER = (AUTO_LOAD_PAGE && window.__hfZakrycie) || null;
+    function endAutoLoadCover() {
+      document.documentElement.classList.remove('hf-wczytaj');
+      document.getElementById('hf-wczytaj-zakrycie')?.remove();
+    }
     import { DEFAULT_PLANET_SCALE, TIME_SCALE } from './src/config/constants.js';
     import { formatLocalDistance, formatVelocity, resolveWorldUnitsPerAu } from './src/config/units.js';
     import { BELT_DEFINITIONS, getOutermostBeltEdgeAu } from './src/data/asteroidTypes.js';
@@ -936,7 +1024,7 @@
     // Straż graniczna (blokada granicy układu zamiast ściany — blok „STRAŻ GRANICZNA”, reguła `straz-graniczna`).
     import { createBorderGuard, setBlockade, stepBorderGuard, drainGuardEvents, resetBorderGuard, guardMessage, guardMessageTone, guardSnapshot, guardWaveSize, guardFine, nearestBuoyIndex, buoyAt, patrolAt, GUARD_STATE, GUARD_EVT, BORDER_GUARD_TUNE } from './src/game/zone/borderGuard.js';
     import { createSensorState, entitySignature } from './src/game/sensorDetection.js';
-    import { startZoneLoadingScreen, zoneFxHoldCss } from './src/ui/zone/zoneLoadingScreen.js';
+    import { startZoneLoadingScreen, zoneFxHoldCss, zoneLoadingCover } from './src/ui/zone/zoneLoadingScreen.js';
     import { WORLD, setWorldSize } from './src/world/world.js';
     import { initShieldSystem, updateShieldFx, registerShieldImpact, resizeShieldSystem, triggerEnergyShot as applyEnergyShot, isEntityShieldBlocking, isShieldChargedEnoughToActivate, setEntityShieldForcedOff, getEntityShieldBaseRadius, getEntityShieldBlockingProgress, getEntityShieldRadiusTowards, getEntityShieldBlockingRadius, getEntityShieldRayEnter } from './shieldSystem.js';
     // DODANO IMPORT SHIP_PHYSICS
@@ -2359,6 +2447,7 @@
 
     function hideLoadingOverlay() {
       if (loadingEl) loadingEl.classList.add('hidden');
+      endAutoLoadCover();
     }
 
     // Pełnoekranowa czerń do przejść (start gry z tła menu): on = zaciemnij.
@@ -2536,7 +2625,9 @@
       menuBackdrop.setActive(menuLaunching || (!gameStarted && isMainMenuVisible()));
     }
     function startMenuBackdrop() {
-      if (menuBackdrop || gameStarted) return;
+      // strona z wczytaniem (`?wczytaj=1`, blok „ZAKRYCIE STRONY Z WCZYTANIEM”): menu nie widać — bez tła menu (ring Ziemi
+      // i klatki tła w workerze dla menu, którego nikt nie zobaczy); wczytanie nieudane — menu na tle CSS
+      if (menuBackdrop || gameStarted || AUTO_LOAD_PAGE) return;
       // Tło menu = Ziemia z ringiem Układu Słonecznego (ring „Halo” ze świata strony): układ proceduralny Ziemi nie ma —
       // menu na tle CSS (worker dostaje `menu3d: false` i nie czeka na tło przed bankiem skał i efektami).
       let enabled = !!haloRings && SYSTEM_HANDMADE;
@@ -18325,7 +18416,11 @@
     /** Przejście wznowione na tej stronie z rekordu sessionStorage (`ZoneDev.stats().resumedFrom` — narzędzia). */
     let zoneResumedFrom = null;
     // Ekran ładowania w wyglądzie przejścia (tunel / tunel zerwany) nad zwykłym ekranem ładowania — do wejścia w `in`.
-    if (ZONE_FX_ON) startZoneLoadingScreen(ZONE_PAGE_TRANSITION, { phase: () => (zoneResumedFrom ? (ZoneMode?.transition?.phase || 'done') : null), onStop: () => pageMark('ekranPrzylotuZdjety') });
+    // Zakrycie strony z wczytaniem pokazało już błysk i odsłonięcie tego przejścia (`revealed`) — kanwa bez drugiego błysku.
+    if (ZONE_FX_ON) startZoneLoadingScreen(ZONE_PAGE_TRANSITION, {
+      phase: () => (zoneResumedFrom ? (ZoneMode?.transition?.phase || 'done') : null), onStop: () => pageMark('ekranPrzylotuZdjety'),
+      revealed: !!(ZONE_PAGE_TRANSITION && AUTO_LOAD_COVER && AUTO_LOAD_COVER.kind === ZONE_PAGE_TRANSITION.kind)
+    });
 
     /** Kontroler strefy (sektor ze stałego ziarna, floty, eksploracja) — raz, przy starcie gry. */
     function ensureZoneMode() {
@@ -18650,6 +18745,7 @@
       zoneSaveOverride = { systemId, x: e.x, y: e.y, angle: e.angle, location: { kind: 'system', id: systemId, angle: theta } };
       writePlayerSave();
       try { sessionStorage.setItem(TRANSITION_SESSION_KEY, JSON.stringify(transitionSessionRecord(tr))); } catch { /* bez wznowienia — sam fade nowej strony */ }
+      zoneStoreReloadCover(tr, `Skok: ${tr?.params?.targetName || systemId}`);
       const q = new URLSearchParams(location.search);
       q.delete('strefa');
       q.delete('przejscie');
@@ -18659,6 +18755,16 @@
       console.info(`[strefa] przylot do ${systemId} (granica, kąt ${(theta * 180 / Math.PI).toFixed(1)}°) — przeładowanie strony`);
       zoneMarkReloadT0();
       location.replace(`?${q.toString()}`);   // bez wpisu historii — stara strona nie zostaje w bfcache (blok „PAMIĘĆ PODRĘCZNA WSTECZ / DALEJ”)
+    }
+    /**
+     * Zakrycie nowej strony (skrypt inline w `index.html` — od pierwszej klatki dokumentu, zanim moduły ruszą): wygląd
+     * ekranu ładowania przejścia (`zoneLoadingCover` — barwa błysku, toń, napisy) albo zwykły ekran ładowania z opisem
+     * `sub` (`?przejscia=fade`, „Wczytaj” zapisu z innego układu). Klucz sessionStorage `hullfall.zakrycie`.
+     */
+    function zoneStoreReloadCover(tr, sub = '') {
+      let c = null;
+      try { c = ZONE_FX_ON && tr ? zoneLoadingCover(transitionSessionRecord(tr), innerWidth, innerHeight) : null; } catch { c = null; }
+      try { sessionStorage.setItem('hullfall.zakrycie', JSON.stringify(c || { kind: 'load', sub })); } catch { /* zakrycie bez rekordu — zwykły ekran */ }
     }
     /** Czasy startu (podroz-gra --czasy): chwila przeładowania z gry — nowa strona liczy od niej (`__pageT.stara`). */
     function zoneMarkReloadT0() {
@@ -18670,6 +18776,7 @@
       q.delete('uklad');
       q.set('strefa', '1');
       if (load) q.set('wczytaj', '1'); else q.delete('wczytaj');
+      if (load) zoneStoreReloadCover(null, 'Wczytywanie zapisu · strefa międzygwiezdna');
       console.info('[strefa] przeładowanie strony w strefę międzygwiezdną (strona pustki)');
       zoneMarkReloadT0();
       location.replace(`?${q.toString()}`);   // bez wpisu historii — stara strona nie zostaje w bfcache (blok „PAMIĘĆ PODRĘCZNA WSTECZ / DALEJ”)
@@ -19558,6 +19665,7 @@
       zoneSaveOverride = { systemId: zm.saveSystemId(), x: spot.x, y: spot.y, angle: spot.angle, location: zm.battleLocation(battle) };
       writePlayerSave();
       try { sessionStorage.setItem(TRANSITION_SESSION_KEY, JSON.stringify(transitionSessionRecord(tr))); } catch { /* bez wznowienia — sam fade nowej strony */ }
+      zoneStoreReloadCover(tr, 'Przechwycenie · strefa międzygwiezdna');
       const q = new URLSearchParams(location.search);
       q.delete('uklad');
       q.delete('przejscie');
@@ -35670,8 +35778,9 @@
           autoGfx: window.__gfxAutoWorker || null,
           // VSync wył. (Electron, Opcje → Grafika): bez stałego wieku obrazu — złożenie od razu po przyjściu
           pacing: !(window.hullfallApp && window.hullfallApp.vsync === false),
-          // Tło menu = Ziemia z ringiem Układu Słonecznego; świat workera w układzie proceduralnym Ziemi nie ma
-          menu3d: SYSTEM_HANDMADE
+          // Tło menu = Ziemia z ringiem Układu Słonecznego; świat workera w układzie proceduralnym Ziemi nie ma; strona
+          // z wczytaniem (`?wczytaj=1`) menu nie pokazuje — worker nie czeka na tło przed bankiem skał i efektami
+          menu3d: SYSTEM_HANDMADE && !AUTO_LOAD_PAGE
         });
         window.RenderWorkerHost = rwHost;
         // RW-41c: strona bez urządzenia GPU — brak WebGPU w workerze = komunikat w menu; teren ringu Ziemi z mapy CPU
@@ -40329,6 +40438,16 @@
       // K-7 i obraz stał ~0,6 s, potem jeszcze raz ~0,3 s (2026-11-15, render.worker.js: startPirateBasePrep).
       const rwPrepareExtra = storyCampaign ? { pirateBase: true } : null;
       const rwPrepare = rwHost ? rwHost.prepare(ship.pos.x, ship.pos.y, 25000, false, false, rwPrepareExtra) : null;
+      // Pas asteroid w workerze (bank skał, budowa, rozgrzewka — najdłuższy krok ekranu ładowania, ~19 s z zimną pamięcią
+      // shaderów; pomiar przylotu z przeładowaniem 2026-11-25, `podroz-gra.mjs --czasy 1`) rusza OD RAZU przy starcie, nie
+      // po cieniu pól strony i zjeździe menu: sektory cienia pól dochodzą do workera później (`beltWorld.onOcclusion`).
+      // Czekanie — w kroku pasa niżej (limit liczony od tej chwili, więc dłuższy niż dawne 30 s od cienia pól).
+      const beltOn = !!asteroidBelt;   // obraz pasa jest (krok pasa niżej)
+      let rwBeltReady = null;
+      if (beltOn && rwHost) {
+        beltWorld.onMining(() => wireAsteroidMining());
+        rwBeltReady = rwHost.attachBeltEarly(beltWorld, 45000);
+      }
       // Kampania z lotem intro w tle menu: kamera tła NIE dojeżdża do Ziemi (tylko planeta na środek kadru) — tor intro
       // leci jednym najazdem z tej pozy prosto na dok K-7 (dawniej: dojazd tu + tor „do Ziemi, odjazd, dok”).
       const storyFlightPlanned = storyCampaign && !!menuBackdrop && !storyStartPhase;
@@ -40376,8 +40495,8 @@
       // w menu pauzy „Nowa gra” zaczyna od nowa przez przeładowanie strony (blok „NOWA GRA W TRAKCIE GRY”)
       if (newGameButton) newGameButton.dataset.hint = 'Porzuca bieżącą grę i zaczyna nową (przeładowanie)';
 
-      // Menu zjeżdża z ekranu (is-launching, ~0,6 s) — dopiero potem je chowamy.
-      const launchWaitMs = 620 - (performance.now() - launchT0);
+      // Menu zjeżdża z ekranu (is-launching, ~0,6 s) — dopiero potem je chowamy; strona z wczytaniem menu nie pokazuje.
+      const launchWaitMs = AUTO_LOAD_PAGE ? 0 : 620 - (performance.now() - launchT0);
       if (launchWaitMs > 0) await new Promise(resolve => setTimeout(resolve, launchWaitMs));
 
       // 1. Ręcznie ukryj menu i upewnij się, że HUD jest SCHOWANY podczas ładowania
@@ -40436,19 +40555,21 @@
 
       // Pas asteroid (zadanie 21): cień pól całego układu (~1 s — potem żadnego liczenia
       // w locie) i start GPU pasa (bank kształtów, szumy, materiały, rozgrzewka pipeline'ów).
-      if (asteroidBelt) {
+      if (beltOn) {
         setLoadingProgress(72, 'Cień pól asteroid');
         await beltWorld.precompute((p) => setLoadingProgress(72 + p * 5, 'Cień pól asteroid'));
         stepMark('cienPol');
         setLoadingProgress(77, 'Pola asteroid');
         // tryb worker (RW-41): pas buduje worker (bank skał, rozgrzewka) — mapy promienia kształtów wracają do fizyki
         // wydobycia gry (beltWorld.onMining), strona nie piecze banku na drugim urządzeniu GPU
-        if (rwHost) { beltWorld.onMining(() => wireAsteroidMining()); await rwHost.attachBeltEarly(beltWorld); }
+        if (rwHost) await rwBeltReady;
         else await Core3D.warmup.run('pas asteroid: start GPU (asteroidBelt)', () => asteroidBelt.initGpu());
         // Platforma wydobywcza (zadanie 21b): urobek do ładowni, magazynek ładunków gracza.
         stepMark('pas');
         wireAsteroidMining();
+        stepMark('wydobycie');
         setupNeaFlyby3D();   // przelot NEA: skała z banku pasa (wpis rozgrzewki przed flush)
+        stepMark('nea');
         await nextFrame();
       }
 
@@ -40622,6 +40743,7 @@
       q.set('uklad', systemId);
       q.delete('strefa');
       if (load) q.set('wczytaj', '1'); else q.delete('wczytaj');
+      if (load) zoneStoreReloadCover(null, `Wczytywanie zapisu · ${getStarSystem(systemId)?.name || systemId}`);
       console.info(`[układ] przeładowanie strony w układ ${systemId}${load ? ' (wczytanie zapisu)' : ''}`);
       zoneMarkReloadT0();
       location.replace(`?${q.toString()}`);   // bez wpisu historii — stara strona nie zostaje w bfcache (blok „PAMIĘĆ PODRĘCZNA WSTECZ / DALEJ”)
@@ -40655,6 +40777,7 @@
         if (other) { if (other.void) reloadIntoVoid({ load: true }); else reloadIntoSystem(other.id, { load: true }); return false; }
         console.info(`[zapis] brak zapisu gracza do wczytania (${reason})`);
         refreshLoadGameButton();
+        endAutoLoadCover();   // strona z wczytaniem (`?wczytaj=1`): zapisu nie ma — menu wraca (na tle CSS)
         return false;
       }
       // Żeton startu od razu (synchronicznie) — kolejne kliki czekają na ten start.
@@ -40681,6 +40804,7 @@
           if (gameLaunching === launch) gameLaunching = null;
           pendingPlayerSave = null;
           refreshLoadGameButton();
+          endAutoLoadCover();
         }
       }
       return gameStarted;

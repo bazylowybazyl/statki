@@ -102,7 +102,8 @@ const CZASY_NAZWY = Object.freeze({
   load: 'zdarzenie load', wczytanie: 'loadGameFromSave', ekonomia: 'ekonomia z zapisu gotowa (worker ruchu)',
   startGame: 'startGame', zapis: 'zapis gracza i strefy zastosowany', krok_audio: 'dźwięk, modele broni',
   krok_menuZjechalo: 'czekanie na zjazd menu', krok_npcFlota: 'NPC, flota', krok_cienPol: 'cień pól pasa',
-  krok_pas: 'pas (bank skał w workerze)', krok_komety: 'komety', krok_npcStep: 'wstępna symulacja NPC',
+  krok_pas: 'pas (bank skał w workerze)', krok_wydobycie: 'wydobycie (platforma, fizyka skał)', krok_nea: 'przelot NEA',
+  krok_komety: 'komety (+ klatka po pasie)', krok_npcStep: 'wstępna symulacja NPC',
   krok_planety: 'planety (tryb off)', krok_obrazStrefyInit: 'obraz strefy: init', krok_flush: 'rozgrzewka strony (tryb off)',
   krok_workerScena: 'worker: scena gotowa (prepare)', krok_workerKlatkaZero: 'worker: klatka zero, passy, stacje (prepare)',
   krok_fade: 'tło menu: najazd ≥ 2,2 s + wygaszenie', krok_petla: 'pętla gry ruszyła', krok_pierwszaKlatka: 'pierwsza klatka gry',
@@ -129,6 +130,7 @@ function czasyMarkdown(mode, list) {
     out.push(`### Przylot z przeładowaniem: ${rec.label} (\`${rec.target}\`)`, '', '| ms od przeładowania | odcinek [ms] | zdarzenie |', '|---:|---:|---|');
     for (const e of czasyOs(rec)) out.push(`| ${e.t} | ${e.d} | ${CZASY_NAZWY[e.k] || e.k} |`);
     if (rec.worker?.length) { out.push('', 'Worker renderu (dziennik):', ''); for (const l of rec.worker) out.push(`- \`${String(l).slice(0, 220)}\``); }
+    if (rec.res) out.push('', `Zasoby dokumentu: ${rec.res.n}, moduły JS przed startem modułu gry: ${rec.res.js} (${rec.res.jsKB} KB), ostatni do ${rec.res.jsEnd} ms od początku dokumentu`);
     if (rec.zrzuty?.length) out.push('', `Zrzuty pierwszych klatek nowego dokumentu: ${rec.zrzuty.map((z) => `\`${z.plik}\` (${z.stan})`).join(', ')}`);
     out.push('');
   }
@@ -441,6 +443,7 @@ for (const [mi, mode] of modes.entries()) {
         }
         await ev(`window.ZoneDev.toJumpPoint(${JSON.stringify(target)}, 1, true)`);
         // stara strona: kroki do `hold` przylotu (zapis, location.replace) — bez czekania na wynik
+        const wl0 = workerLogs.length;
         await ev('(() => { window.__harness.step(1200); return true; })()');
         pageLabel = `czasy: ${label} (${target})`;
         // pierwsze klatki NOWEGO dokumentu (co widać, zanim moduł gry ruszy) — zrzuty co ~150 ms
@@ -448,14 +451,14 @@ for (const [mi, mode] of modes.entries()) {
         const tw = Date.now();
         while (Date.now() - tw < 120000) {
           let s = null;
-          try { s = await race(evaluate(cdp, '({ q: location.search, rs: document.readyState, mod: !!(window.__pageT && window.__pageT.modul), menu: !!(document.getElementById("main-menu") && !document.getElementById("main-menu").classList.contains("hidden") && getComputedStyle(document.getElementById("main-menu")).display !== "none") })', 3000), 4000, 'stan'); } catch { s = null; }
+          try { s = await race(evaluate(cdp, '({ q: location.search, rs: document.readyState, mod: !!(window.__pageT && window.__pageT.modul), zak: document.documentElement.classList.contains("hf-wczytaj"), menu: !!(document.getElementById("main-menu") && !document.getElementById("main-menu").classList.contains("hidden") && getComputedStyle(document.getElementById("main-menu")).display !== "none") })', 3000), 4000, 'stan'); } catch { s = null; }
           if (s && s.q.includes(`uklad=${target}`)) {
             if (zrzuty.length < 3) {
               try {
                 const png = await race(cdp.send('Page.captureScreenshot', { format: 'png' }), 8000, 'zrzut');
                 const plik = join(out, `${mode}__czasy-${target}-${zrzuty.length}.png`);
                 writeFileSync(plik, Buffer.from(png.data, 'base64'));
-                zrzuty.push({ plik, stan: `${s.rs}${s.mod ? ', moduł' : ''}${s.menu ? ', MENU WIDAĆ' : ''}` });
+                zrzuty.push({ plik, menu: !!s.menu, stan: `${s.rs}${s.mod ? ', moduł' : ''}${s.zak ? ', zakrycie' : ''}${s.menu ? ', MENU WIDAĆ' : ''}` });
               } catch { /* zrzut nieudany */ }
             }
             if (s.mod) break;
@@ -465,13 +468,17 @@ for (const [mi, mode] of modes.entries()) {
         if (!await waitFor(cdp, `window.CURRENT_SYSTEM_ID === ${JSON.stringify(target)} && ${READY}`, 240000, 300)) throw new Error(`czasy: strona ${target} nie wstała`);
         const done = await waitFor(cdp, '!!(window.__pageT && (window.__pageT.przejscie_done || window.__pageT.przejscie_abort))', 120000, 300);
         const tim = await ev(`(() => { const n = performance.getEntriesByType('navigation')[0]; return { T: window.__pageT || null, steps: window.__startSteps || null,
-          nav: n ? { responseEnd: Math.round(n.responseEnd), domInteractive: Math.round(n.domInteractive), dcl: Math.round(n.domContentLoadedEventEnd), load: Math.round(n.loadEventEnd) } : null }; })()`);
-        const worker = workerLogs.filter((l) => /przygotowanie|wypiek|bank|niebo|planet|mgławic/i.test(l)).slice(0, 40);
+          nav: n ? { responseEnd: Math.round(n.responseEnd), domInteractive: Math.round(n.domInteractive), dcl: Math.round(n.domContentLoadedEventEnd), load: Math.round(n.loadEventEnd) } : null,
+          // zasoby dokumentu: moduły JS (dev Vite — każdy moduł osobnym żądaniem) i koniec ostatniego przed startem modułu gry
+          res: (() => { const e = performance.getEntriesByType('resource'); const js = e.filter((x) => /\\.(m?js|ts)(\\?|$)/.test(x.name) && x.startTime < ((window.__pageT && window.__pageT.modul) || Infinity));
+            return { n: e.length, js: js.length, jsEnd: js.length ? Math.round(Math.max(...js.map((x) => x.responseEnd))) : null, jsKB: Math.round(js.reduce((s, x) => s + (x.decodedBodySize || 0), 0) / 1024) }; })() }; })()`);
+        const worker = workerLogs.slice(wl0).filter((l) => /przygotowanie|wypiek|bank|niebo|planet|mgławic|pas:/i.test(l)).slice(0, 40);
         const rec = { target, label, done, ...tim, worker, zrzuty };
         r.czasy.push(rec);
         const os = czasyOs(rec);
         const last = os[os.length - 1];
-        check(`czasy: przylot do ${target} — przejście do końca, oś czasu zebrana (${last ? `${last.t} ms` : '?'})`, done && !!tim.T, { zrzuty: zrzuty.map((z) => z.stan), koniec: last });
+        check(`czasy: przylot do ${target} — przejście do końca, oś czasu zebrana (${last ? `${last.t} ms` : '?'})`, done && !!tim.T, { zrzuty: zrzuty.map((z) => z.stan), koniec: last, res: tim.res });
+        check(`czasy: przylot do ${target} — menu główne nie widać na zrzutach nowego dokumentu (${zrzuty.length})`, zrzuty.length > 0 && zrzuty.every((z) => !z.menu), zrzuty.map((z) => z.stan));
         await waitRunning(`czasy: ${target}`);
       }
       writeFileSync(join(out, `${mode}__czasy.json`), JSON.stringify(r.czasy, null, 1));
