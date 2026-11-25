@@ -720,6 +720,13 @@ czyli przekracza granicę — kamera się oddala i jest w układzie gwiezdnym”
 - ZAPIS: położenie `system` niesie kąt wejścia zamiast rogu (stary zapis z rogiem → kąt tego rogu).
 - BEZ ZMIAN: przeładowanie strony przy innym układzie (`location.replace`), paliwo, eksploracja, przechwycenie i bitwa
   (P4, P5), podgląd mapy z układu (P3), zapis w strefie i w bitwie.
+- SPRAWDZENIE CAŁEJ TRASY PO ZMIANIE (czubek 00e66381, przebieg sesji 1A `podroz-gra.mjs --tryby worker,off` z bitwą):
+  worker 35/35, off 36/36, 0 błędów, 0 pipeline'ów sync (off — znane PMREM); pokryte: start trzech stron, wylot
+  Enterem (TRAVEL TO przez granicę) i przelotem, przylot z przeładowaniem i bez, F5 w strefie / układzie / bitwie,
+  `history.length` bez zmian, bitwa z łupem i ucieczką, sonda podpisów flot (0 px). Niepokryte w grze: granica
+  zamknięta (ściana, odwołanie jednostek) — tylko testy kontrolera; przerwanie przejścia. Widoczność: pełny
+  przerywany okrąg wokół gwiazd w strefie, grubszy łuk i namiar na najbliższy punkt granicy w układzie (< 300 km),
+  HUD układu z kryciem przejścia (`zoneSystemHudAlpha`), barwa gwiazdy w rekordzie, strażnik `tests/indexTdz.test.mjs`.
 - STAN (czubek 6f4801a7): logika granicy (część 1 sesji 1A) i nowy wygląd (sesja efektów) są w integracji. Promień
   granicy = 15 km wewnątrz zacisku krawędzi świata (w Układzie Słonecznym ≈ 5,90 mln j. — dalej fizyka i tak nie puszcza
   statku), wejście 25 km w głąb, pas ostrzegawczy 120 km. Czasy faz: `depart` 0 / 1,3 / 1,6 / 0,3 s, `arrive` 0 / 1,4 /
