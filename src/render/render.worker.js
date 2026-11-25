@@ -328,7 +328,11 @@ if (isWorker) {
       try {
         const zoneMod = await import('../3d/sector/zoneView.js');
         st.zone = zoneMod.createZoneWorkerView(Core3D);
-      } catch (e) { report(e, 'strefa'); }
+      } catch (e) {
+        report(e, 'strefa');
+        // strona pokaże obraz zastępczy (ZoneView.usable = false)
+        try { ret.retSetFlag(st.ret, ret.RET_FLAG.ZONE_ERROR); } catch (_) { /* kanał zwrotny jeszcze bez widoków */ }
+      }
       // mostki (model 3D, okna, wyrzut atmosfery) i obraz rdzeni reaktora — na lustrach (RW-11b)
       bridgeFx.BridgeFx3D.attach(Core3D.scene, { weaponFx: wfx.WeaponFx });
       bridge3d.Bridge3D.attach(Core3D.scene);
@@ -854,8 +858,11 @@ if (isWorker) {
       st.players.zoneTransition = zm ? zm.transition : null;
       st.players.zoneActive = !!(zm && zm.active);
       if (st.zone && !st.zoneReadySent && st.zone.ready()) { st.zoneReadySent = true; st.mods.retMod.retSetFlag(st.ret, st.mods.retMod.RET_FLAG.ZONE_READY); }
+      if (st.zone && st.zone.error && !st.zoneErrorSent) { st.zoneErrorSent = true; st.mods.retMod.retSetFlag(st.ret, st.mods.retMod.RET_FLAG.ZONE_ERROR); }
     } catch (e) { modFail('strefa: blok', e); }
-    if ((h[H.FLAGS] & layoutMod.HEAD_FLAG.ZONE) !== 0) { renderZonePage(v, k, h, tPage); return; }
+    // lekka strona strefy — bez luster i bloków (świat zamrożony, strona ich nie niesie); pełna strona z ZONE (podgląd
+    // mapy z układu) idzie zwykłą drogą do rozkazów włącznie i odbija niżej, po `drain`
+    if ((h[H.FLAGS] & layoutMod.HEAD_FLAG.ZONE) !== 0 && (h[H.FLAGS] & layoutMod.HEAD_FLAG.LIGHT) !== 0) { renderZonePage(v, k, h, tPage, true); return; }
     try {
       rm.apply(v);
       cloak.applyCloakBlock(v.blocks.cloak, (slot, gen) => { const e = rm.entities[slot]; return e && e.gen === gen ? e : null; },
@@ -930,6 +937,11 @@ if (isWorker) {
     try { if (v.blocks.warp && v.blocks.warp.f64) st.mods.warpBlock.applyWarpBlock(v.blocks.warp, st.dict, st.warpMirror); } catch (e) { modFail('warp: blok', e); }
     // rozkazy klatek ≤ tej strony (pominięte strony też — efekty się sumują)
     if (st.cmd) { try { const ev = st.pageEv[k & 63]; st.cmd.drain(ev >= 0 ? ev : st.evFrame); } catch (e) { modFail('rozkazy', e); } }
+    // PEŁNA strona z flagą ZONE (podgląd mapy gwiezdnej z układu — świat liczy się dalej): lustra i wszystkie bloki, z
+    // których czytają dekodery (warp, rakiety, zagrożenia, drony…), zastosowane wyżej przed rozkazami jak na zwykłej
+    // stronie; zamiast aktualizacji modułów świata — scena strefy (przegląd 1B: dawniej gałąź przed lustrami gubiła blok
+    // `warp`, więc przylot / odlot NPC przy otwartej mapie czytał nieaktualne lustro)
+    if ((h[H.FLAGS] & layoutMod.HEAD_FLAG.ZONE) !== 0) { renderZonePage(v, k, h, tPage, false); return; }
     // przeszkody gazu wybuchów tej strony (hale K-7, budowle misji, kadłuby przy domenach) — krok efektów czyta je
     // w renderSingle; bez tego dym w workerze przenikał kadłuby i hale (strona woła setObstacleInput na swoim reżyserze)
     try { const ex = globalThis.__explosions; if (ex && st.gasObstBlk) ex.setObstacleInput(st.gasObstBlk.gasObstInputOf(v)); } catch (e) { modFail('przeszkody gazu', e); }
@@ -1230,18 +1242,18 @@ if (isWorker) {
     st.frames++;
   }
 
-  // Strona trybu STREFY (HEAD_FLAG.ZONE): lustra tylko na pełnej stronie (bez HEAD_FLAG.LIGHT), rozkazy (pierścień nie
-  // rośnie — świat zamrożony), scena strefy przez Core3D.renderZone; bez obrazu strefy (jeszcze nie zbudowany) — pusta
-  // klatka do pary z nakładkami strony.
-  function renderZonePage(v, k, h, tPage) {
+  // Strona trybu STREFY (HEAD_FLAG.ZONE), scena strefy przez Core3D.renderZone. `light` — lekka strona: tu zegar klatki i
+  // rozkazy (pierścień nie rośnie — świat zamrożony); pełna strona (podgląd mapy) przychodzi z renderPage po lustrach,
+  // blokach i rozkazach. Bez obrazu strefy (jeszcze nie zbudowany) — pusta klatka do pary z nakładkami strony.
+  function renderZonePage(v, k, h, tPage, light) {
     const { layoutMod } = st.mods;
     const H = layoutMod.HEAD;
     const Core3D = st.Core3D;
-    const light = (h[H.FLAGS] & layoutMod.HEAD_FLAG.LIGHT) !== 0;
-    if (!light) { try { st.rm.apply(v); } catch (e) { modFail('lustra', e); } }
-    if (Number.isFinite(h[H.WALL])) Core3D.fxNowMs = h[H.WALL];
-    st.curFrame = h[H.FRAME_ID];
-    if (st.cmd) { try { const ev = st.pageEv[k & 63]; st.cmd.drain(ev >= 0 ? ev : st.evFrame); } catch (e) { modFail('rozkazy', e); } }
+    if (light) {
+      if (Number.isFinite(h[H.WALL])) Core3D.fxNowMs = h[H.WALL];
+      st.curFrame = h[H.FRAME_ID];
+      if (st.cmd) { try { const ev = st.pageEv[k & 63]; st.cmd.drain(ev >= 0 ? ev : st.evFrame); } catch (e) { modFail('rozkazy', e); } }
+    }
     const t0 = performance.now();
     let bmp = null;
     try { if (st.zone && st.zone.render()) bmp = st.canvas.transferToImageBitmap(); } catch (e) { modFail('strefa: render', e); }

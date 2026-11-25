@@ -67,7 +67,8 @@ export function copyZoneTransition(dst, src) {
  *     podgląd mapy z układu),
  *   fleet* — na flotę w kolejności `fleets.fleets`: położenie TERAZ (z ekstrapolacją reszty kroku 10 Hz), kurs,
  *     prędkość, tryb (FLEET_MODE), widoczna dla gracza (0 / 1 — obraz nie pokazuje nic ponad widoczność), pościg (0 / 1),
- *     straty `losses` (obraz rysuje skład bez strat),
+ *     straty `losses` (obraz rysuje skład bez strat), frakcja `fleetFaction` (indeks w `CORE_FACTIONS` sektora, −1 = bez
+ *     frakcji — piraci i inne; barwa floty idzie co klatkę: konwoje zmieniają frakcję z kursem),
  *   explore — poziom eksploracji na układ (EXPLORE; ukryty — gwiazda nie świeci),
  *   nebula / storm — warunki przy statku (gęstość pyłu przed kamerą), routeTarget — indeks układu celu trasy albo −1,
  *   selected — podświetlony układ (podgląd mapy, LPM) albo −1, transition — stan przejścia (ten sam obiekt co
@@ -82,7 +83,7 @@ export function createZoneViewState(nFleets = ZONE_LIMITS.fleets, nSystems = ZON
     fleetCount: nf,
     fleetX: new Float32Array(nf), fleetY: new Float32Array(nf), fleetHeading: new Float32Array(nf),
     fleetSpeed: new Float32Array(nf), fleetMode: new Float32Array(nf), fleetVisible: new Float32Array(nf),
-    fleetChase: new Float32Array(nf), fleetLosses: new Float32Array(nf),
+    fleetChase: new Float32Array(nf), fleetLosses: new Float32Array(nf), fleetFaction: new Float32Array(nf).fill(-1),
     systemCount: ns,
     explore: new Uint8Array(ns),
     nebula: 0, storm: 0, routeTarget: -1, selected: -1,
@@ -102,5 +103,7 @@ export const ZONE_PAGE = {
   /** Licznik lekkich stron (narzędzia). */
   lightPages: 0,
   /** Tryb worker: odczyt gotowości obrazu strefy z kanału zwrotnego (ustawia host workera — RET_FLAG.ZONE_READY). */
-  readyProbe: null
+  readyProbe: null,
+  /** Tryb worker: obraz strefy w workerze niedostępny (RET_FLAG.ZONE_ERROR) — `ZoneView.usable` strony. */
+  errorProbe: null
 };

@@ -45,7 +45,8 @@ export const RET_FLAG = Object.freeze({
   FX_READY: 16,        // kroki efektów rozgrzane
   WARM_FLUSHED: 32,    // Core3D.warmup.flush() skończony (ekran ładowania może zejść)
   GPU_TIMER: 64,       // znaczniki czasu GPU dostępne (Core3D.gpuTimerSupported — rozdzielczość dynamiczna)
-  ZONE_READY: 128      // obraz strefy międzygwiezdnej gotowy (wypieki i rozgrzewka — ZoneView.ready strony)
+  ZONE_READY: 128,     // obraz strefy międzygwiezdnej gotowy (wypieki i rozgrzewka — ZoneView.ready strony)
+  ZONE_ERROR: 256      // obraz strefy w workerze niedostępny (moduł się nie wczytał, sektor workera inny niż strony)
 });
 
 export const RET_F64 = Object.freeze({

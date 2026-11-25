@@ -19,8 +19,8 @@ const HEAD = Object.freeze({
   NEBULA: 32, STORM: 33, ROUTE: 34, SELECTED: 35, FLEETS_PACKED: 36, SYS_PACKED: 37,
   STRIDE: 40
 });
-/** Rekord floty (f64): położenie, kurs, prędkość, tryb, widoczna, pościg, straty. */
-const FLEET = Object.freeze({ X: 0, Y: 1, HEADING: 2, SPEED: 3, MODE: 4, VISIBLE: 5, CHASE: 6, LOSSES: 7, STRIDE: 8 });
+/** Rekord floty (f64): położenie, kurs, prędkość, tryb, widoczna, pościg, straty, frakcja (indeks CORE_FACTIONS, −1). */
+const FLEET = Object.freeze({ X: 0, Y: 1, HEADING: 2, SPEED: 3, MODE: 4, VISIBLE: 5, CHASE: 6, LOSSES: 7, FACTION: 8, STRIDE: 9 });
 export const ZONE_BLOCK = Object.freeze({ HEAD, FLEET });
 
 const F64_WORDS = HEAD.STRIDE + ZONE_LIMITS.fleets * FLEET.STRIDE;
@@ -58,6 +58,7 @@ export function packZoneBlock(blk, z) {
     F[o + FLEET.X] = v.fleetX[i]; F[o + FLEET.Y] = v.fleetY[i]; F[o + FLEET.HEADING] = v.fleetHeading[i];
     F[o + FLEET.SPEED] = v.fleetSpeed[i]; F[o + FLEET.MODE] = v.fleetMode[i]; F[o + FLEET.VISIBLE] = v.fleetVisible[i];
     F[o + FLEET.CHASE] = v.fleetChase[i]; F[o + FLEET.LOSSES] = v.fleetLosses[i];
+    F[o + FLEET.FACTION] = v.fleetFaction ? v.fleetFaction[i] : -1;
   }
   const ns = Math.min(ZONE_LIMITS.systems, v.explore ? v.explore.length : 0);
   F[HEAD.SYS_PACKED] = ns;
@@ -105,6 +106,7 @@ export function applyZoneBlock(blk, mirror) {
     v.fleetX[i] = F[o + FLEET.X]; v.fleetY[i] = F[o + FLEET.Y]; v.fleetHeading[i] = F[o + FLEET.HEADING];
     v.fleetSpeed[i] = F[o + FLEET.SPEED]; v.fleetMode[i] = F[o + FLEET.MODE]; v.fleetVisible[i] = F[o + FLEET.VISIBLE];
     v.fleetChase[i] = F[o + FLEET.CHASE]; v.fleetLosses[i] = F[o + FLEET.LOSSES];
+    v.fleetFaction[i] = F[o + FLEET.FACTION];
   }
   for (let i = nf; i < ZONE_LIMITS.fleets; i++) v.fleetVisible[i] = 0;
   const ns = Math.min(ZONE_LIMITS.systems, F[HEAD.SYS_PACKED] | 0);

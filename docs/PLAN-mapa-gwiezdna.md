@@ -576,7 +576,8 @@ synchronicznych, oba tryby renderu, zrzuty w `.tmp/podroz/<tag>/`. Słońce bez 
 
 ### Pomiar kosztu i wzory w kodzie (stan 2026-11-24)
 
-- Pomiar w grze (pamięć procesu GPU, sterty, czas ładowania strony bez planet) NIE zrobiony — w czasie próby
+- Pomiar w grze (pamięć procesu GPU, sterty, czas ładowania strony bez planet) NIE zrobiony przy pisaniu SPEC (wyniki etapu 1B — punkt
+  „POMIAR W GRZE” niżej) — w czasie próby
   użytkownik grał, harnessy stały. Robi go sesja 1B przy pierwszym własnym przebiegu w grze: `uklady-gra.mjs` w trybie
   worker dla `sol`, `tau-ceti` i `hf-0081` (biały karzeł, 0 planet, 0 pasów — przybliżenie strony pustki); pamięć GPU:
   `Get-Counter '\GPU Process Memory(pid_*)\Dedicated Usage'`; sterty: CDP `Runtime.getHeapUsage` (workery przez
@@ -585,6 +586,22 @@ synchronicznych, oba tryby renderu, zrzuty w `.tmp/podroz/<tag>/`. Słońce bez 
   cel wypiekacza 8 MiB); świat układu zajmuje 3–8 GB karty (tekstury ~2,4 GB, bufory ~0,24 GB, sterta JS ~0,46 GB —
   `docs/webgpu/WYDAJNOSC.md` § 7). Strefa dokłada kilka procent. Wylot z przeładowaniem kosztowałby ~11 s startu strony
   (plus wypiek planet w układzie proceduralnym), powrót do tego samego układu — drugie tyle.
+- POMIAR W GRZE (etap 1B, 2026-11-25; headless z taktem, tryb worker; szczegóły `.tmp/strefa/raport-1b.md`):
+  - pamięć procesu GPU (`--pamiec 2` w `scripts/webgpu/strefa-obraz-gra.mjs`: na wariant dwa przebiegi w świeżej
+    przeglądarce, po 5 próbek po starcie i 5 w strefie): tau-ceti bez obrazu 2055–2061 MB, z obrazem 2218–2230 MB
+    (+157–175 MB, w strefie tyle samo); przed poprawkami +250–270 MB. Sol — rozrzut przebiegów ±150 MB, liczba nie
+    rozstrzyga. Rzeczywisty koszt obrazu z rozbiórki krok po kroku ~60 MB (tekstury tła RGBA8 ~43 MB, atlas sylwetek
+    ~8 MB, reszta ~10 MB; stan ustalony po ~40 s: +~63 MB). Reszta nadwyżki jest przejściowa: bufory pośrednie
+    wgrywania Dawn (~104 MB) proces GPU oddaje sam po ~20–40 s (wymuszanie zniszczeniem zasobu nie działa pewnie —
+    nie ma go w kodzie); ścieżka `copyExternalImageToTexture` z ImageBitmap trzymała dodatkowo ~127 MB do GC strony —
+    zastąpiona wgraniem surowych pikseli (`DataTexture`);
+  - gotowość obrazu: `ZoneView.ready` przy pierwszej klatce gry na sol i alfa-centauri w obu trybach; wylot 1 s po
+    starcie czeka 18–26 ms (alfa-centauri off ~190 ms — pierwsze klatki strefy);
+  - czas klatki sceny strefy bez limitu klatek (p50): 1600 × 900 — off CPU strony 0,41 ms, GPU 0,25 ms; worker CPU
+    0,36 ms, GPU 0,25 ms (+0,06 compute); 5120 × 1440 — off CPU 0,47 ms, GPU 0,86 ms; worker CPU 0,26 ms, GPU
+    0,85 ms (+0,15 compute). 0 błędów, 0 pipeline'ów synchronicznych.
+  - Wniosek: obraz strefy kosztuje ~60 MB pamięci GPU na stałe (~+165 MB przez pierwsze ~30 s po starcie) —
+    wariant bez przeładowania zostaje.
 - DECYZJA: wylot bez przeładowania PRZYJĘTY. Pomiar pamięci zostaje jako potwierdzenie; gdyby strona z układem i strefą
   nie mieściła się w karcie 8 GB, wraca wariant zapasowy.
 - Core3D: osobna ścieżka klatki wzorem `Core3D.renderBackdrop(camera)` (tło menu: ta sama kanwa i post, bez klatki
