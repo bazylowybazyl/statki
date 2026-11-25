@@ -19153,14 +19153,15 @@
       try { returnSupportWingToEarth(); } catch (err) { console.warn('[strefa] POWRÓT skrzydła:', err); }
       if (travelNav.active) cancelTravel(null);
     }
-    /** Wezwania wroga w drodze (zaplanowane przyloty bez okrętu) odwołane — efekt przylotu gaśnie. */
+    /**
+     * WSZYSTKIE zaplanowane przyloty wezwań w drodze (wróg i wsparcie gracza — przegląd etapu 2, uwaga 4) odwołane, efekt
+     * przylotu gaśnie: strona pustki ma po skoku z pola zamrożony świat, a miejsce bitwy jest stałe — okręt wezwania
+     * przyleciałby w następnej bitwie.
+     */
     function zoneBattleCancelCalls() {
       const pend = supportCallIns.pending;
-      for (let i = pend.length - 1; i >= 0; i--) {
-        if (!pend[i].req?.opts?.__zoneBattle) continue;
-        warpTraffic.cancelArrival?.(pend[i].rec);
-        pend.splice(i, 1);
-      }
+      for (let i = pend.length - 1; i >= 0; i--) warpTraffic.cancelArrival?.(pend[i].rec);
+      pend.length = 0;
       ZoneBattle.pendingCalls = 0;
     }
     /**
