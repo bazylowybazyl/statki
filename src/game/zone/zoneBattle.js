@@ -24,8 +24,10 @@ export const ZONE_BATTLE = Object.freeze({
   wedgeSide: 1300,
   /** Tunel przylotu wroga zaczyna się tyle za szykiem [j.] (od strony pościgu). */
   originDist: 400000,
-  /** Ucieczka: żaden wrogi okręt bliżej niż tyle [j.]. */
+  /** Ucieczka: start skoku z pola — żaden wrogi okręt bliżej niż tyle [j.]. */
   disengageRange: 30000,
+  /** Histereza: w `charge` / `out` skoku z pola przerwanie dopiero, gdy wróg wejdzie bliżej niż tyle [j.]. */
+  disengageAbortRange: 25000,
   /** Ogniwo paliwa strefy z łupu: tyle paliwa przy podniesieniu (bez miejsca w ładowni). */
   fuelCellFuel: 10,
   /** Odstęp fal [s] (najkrócej) — bez wezwań co klatkę przy szybkich zestrzeleniach. */

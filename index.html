@@ -19233,7 +19233,8 @@
 
     /** Hak `disengageBlockers`: skok z pola — Atlas cały, żaden wróg bliżej niż 30 km. */
     function zoneDisengageBlockers() {
-      return { dead: !ship || !!ship.destroyed, enemyNear: !zoneBattleCheckJump() };
+      const can = zoneBattleCheckJump();
+      return { dead: !ship || !!ship.destroyed, enemyNear: !can, nearest: ZoneBattle.nearest };
     }
     /** `charge` skoku z pola: kurs TRAVEL TO gaśnie (POWRÓT skrzydła — w `hold`, `zoneFreezeWorld`). */
     function zoneDisengageCharge() {
