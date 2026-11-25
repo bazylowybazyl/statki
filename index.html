@@ -18318,7 +18318,7 @@
       // odjazd kamery; tylko zamiary (rozkaz autopilota Atlasa; kamera — człon przejściowy w updateCameraWarpKick),
       // sprzątanie w `hold` i przy przerwaniu.
       window.ZoneJumpChoreo = installZoneJumpChoreo(ZoneMode.transitions, {
-        ship, enabled: () => ZONE_FX_ON,
+        ship, zone: ZoneMode, enabled: () => ZONE_FX_ON,
         setCommand: (cmd) => { ship.command = cmd; }, getCommand: () => ship.command,
         approach: (x, y, arrival) => createApproachCommand({ point: { x, y }, arrival })
       });

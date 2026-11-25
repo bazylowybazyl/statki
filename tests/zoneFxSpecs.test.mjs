@@ -44,8 +44,8 @@ test('wpisy: każdy rodzaj przejścia gry ma czasy, minHold, nazwę i funkcję z
     }
   }
   // czasy SPEC (wartości z dema): wylot ~7 s, mapa ~0,7 s, sterowanie w przechwyceniu wraca na początku settle (5 s)
-  assert.deepEqual(specs.depart.durations, { charge: 2.5, out: 2, in: 2, settle: 0.5 });
-  assert.deepEqual(specs.arrive.durations, { charge: 1, out: 1.5, in: 2.5, settle: 0.5 });
+  assert.deepEqual(specs.depart.durations, { charge: 0, out: 1.3, in: 1.6, settle: 0.3 });
+  assert.deepEqual(specs.arrive.durations, { charge: 0, out: 1.4, in: 1.5, settle: 0.3 });
   assert.deepEqual(specs.intercept.durations, { charge: 1.2, out: 1.3, in: 2.5, settle: 5 });
   assert.deepEqual(specs.disengage.durations, { charge: 2.5, out: 1.5, in: 1.5, settle: 0.5 });
   assert.ok(Math.abs(specs.mapOpen.durations.out + specs.mapOpen.durations.in - 0.7) < 1e-9);

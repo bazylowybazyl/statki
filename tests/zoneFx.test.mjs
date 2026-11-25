@@ -301,7 +301,7 @@ test('sterownik dema: fazy po kolei, fazy o czasie 0 pominięte, praca tylko w h
     assert.equal(d.state.cover, zoneFxCover(d.state), 'sterownik wpisuje zakrycie z funkcji efektu');
     if (d.state.phase === 'hold') coverMinInHold = Math.min(coverMinInHold, d.state.cover);
   }
-  assert.deepEqual(phases, ['depart:charge', 'depart:out', 'depart:hold', 'depart:in', 'depart:settle']);
+  assert.deepEqual(phases, ['depart:out', 'depart:hold', 'depart:in', 'depart:settle'], 'wylot bez ładowania (charge 0)');
   assert.equal(holds, 1);
   assert.equal(coverAtHold, 1, 'praca gry w hold przy pełnym zakryciu');
   assert.equal(coverMinInHold, 1);
