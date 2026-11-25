@@ -535,7 +535,11 @@ pola:   płaskie; dirX, dirY (kierunek lotu na ekranie), tintR / G / B (barwa gw
     (na flotę: x, y, kurs, prędkość, tryb, widoczna, pościg, `losses`), `explore` (poziom na układ), `nebula`, `storm`
     (warunki przy statku), `routeTarget` i `selected` (indeks układu albo −1). Floty jako tablice `Float32Array` na
     flotę w kolejności `fleets.fleets`: `fleetX`, `fleetY` (z ekstrapolacją reszty kroku 10 Hz — liczy 1A),
-    `fleetHeading`, `fleetSpeed`, `fleetMode`, `fleetVisible`, `fleetChase`, `fleetLosses`;
+    `fleetHeading`, `fleetSpeed`, `fleetMode`, `fleetVisible`, `fleetChase`, `fleetLosses`, `fleetFaction` (indeks
+    frakcji floty w `CORE_FACTIONS`, −1 = bez frakcji — `fleetFactionIndex` w `sectorFleets.js`; konwoje zmieniają
+    frakcję z kursem, więc barwa idzie co klatkę, nie z konstruktora obrazu);
+  - `ZoneView.usable` — false, gdy obraz wyłączony (`?strefaObraz=0`) albo sektor workera się nie zgadza: klej rysuje
+    wtedy obraz zastępczy nakładką 2D, jak bez modułu;
   - `ZoneView.setTransition(rec)` — co klatkę w KAŻDYM trybie (także `system`); `rec` jak w § „Haki przejść” (napisy
     `kind` i `phase`; liczby `u`, `t`, `seed`, `cover`, dirX, dirY, tintR, tintG, tintB, reload, p6, p7 — pola płaskie), `null` = brak
     przejścia. Zamianę napisów na indeksy robi ZoneView (tabele `ZONE_TRANSITION_KINDS` / `ZONE_TRANSITION_PHASES`
