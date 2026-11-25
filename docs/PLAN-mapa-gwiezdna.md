@@ -658,7 +658,15 @@ synchronicznych, oba tryby renderu, zrzuty w `.tmp/podroz/<tag>/`. Słońce bez 
   `src/render/zoneFxLook.js`, `src/3d/zoneFx/`) i choreografia skoku (`src/game/zone/zoneJumpChoreo.js`: Atlas na kurs,
   rozpęd, odjazd kamery; `abort` oddaje sterowanie i zoom; życzenie użytkownika z prób). Czasy faz efektów: wylot
   `charge` 2,5 s / `out` 2,0 s, skok z pola 2,5 / 1,5 s. Próba sesji efektów w trybie worker z bitwą: 27/28 kroków,
-  0 błędów, 0 pipeline'ów sync (nieudany krok — czekanie narzędzia).
+  0 błędów, 0 pipeline'ów sync (nieudany krok — czekanie narzędzia); po poprawce czekania 28/28, off z bitwą 29/29.
+- Choreografia skoku (czubek 10080e48): `charge` — kurs skoku i kamera × 1,12 zoomu gracza, `out` — rozpęd i kamera
+  do × 0,14 (człon przejściowy log(zoom) w bloku kamery — `camera.targetZoom` gra nadpisuje co klatkę). Warunki skoku
+  przy długich fazach: okrąg punktu skoku tylko przy starcie wylotu; skok z pola — start ≥ 30 km, przerwanie w
+  `charge` / `out` dopiero < 25 km. Przejście CIC ↔ mapa: treść CIC skalowana wokół środka kadru (`zoneFxLook`).
+- OTWARTE (diagnoza — sesja 1B): w trybie worker przy czwartym wczytaniu strony w tej samej karcie brak pamięci na
+  obrazy gry (`ImageBitmap could not be allocated`, `nebula.webp` / `sky-equirect.webp`; 2 z 4 przebiegów z efektami,
+  przy grze użytkownika w tle) — przylot do innego układu to przeładowanie strony, więc trzeba ustalić, czy pamięć
+  rośnie z każdym wczytaniem i skąd.
 - Zostaje: zaczep CIC dla przejścia CIC ↔ mapa (1A, kontrakt `zoneFxLook` → `cicScale`, `cic`), zrzuty faz z gry i
   przebieg off z efektami (sesja efektów), wspólny strażnik ciszy harnessów w
   `scripts/webgpu/wspolne.mjs` (dziś dwie kopie tej samej reguły w `podroz-gra.mjs` i `strefa-obraz-gra.mjs`),
