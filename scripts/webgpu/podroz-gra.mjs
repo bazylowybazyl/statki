@@ -49,8 +49,9 @@
 //   node scripts/webgpu/podroz-gra.mjs [--tryby worker,off] [--tag nazwa] [--out .tmp/podroz] [--port 5491]
 //        [--cel alfa-centauri] [--cisza 20] [--limit 60] [--limitKroku 90] [--limitPrzebiegu 24] [--bitwa 1] [--f5 reload|navigate]
 //        [--tylkoStrony 1]
-// Krok 0: trzy strony (Słońce, układ bez domu `--cel`, pustka) startują z nową grą bez błędów konsoli — przed trasą;
-// `--tylkoStrony 1` — sam ten krok (szybkie sprawdzenie przed zgłoszeniem do scalenia).
+// Krok 0: strony układu bez domu `--cel` i pustki (Słońce z `--stronySol 1` — zajmuje kilka GB pamięci, trasa i tak
+// je wczytuje) startują z nową grą bez błędów konsoli — przed trasą; `--tylkoStrony 1` — sam ten krok (szybkie
+// sprawdzenie przed zgłoszeniem do scalenia). Nastawy obciążenia (2026-11-25): `?limitKlatek=30`, okno 1280 × 720.
 // GRANICA UKŁADU (2026-11-25): wyloty przez przelot granicy (Enter = TRAVEL TO kursem; `ZoneDev.toBoundary` +
 // `crossBoundary`), przyloty przez wlot do okręgu układu w strefie (`ZoneDev.toJumpPoint(id, róg, true)`), granica
 // zamknięta — fregata zwiadu poza okrętem (ściana, komunikat, odwołanie, otwarcie po powrocie).
@@ -72,7 +73,7 @@ mkdirSync(out, { recursive: true });
 const INJECT = readFileSync(join(repo, 'scripts/webgpu/harness-strona.js'), 'utf8');
 const IGNORE = /favicon|powerPreference|\[vite\]|DevTools|Unable to decode audio|AudioSys/;
 const CISZA = Number(args.cisza ?? 20);
-const LIMIT = Number(args.limit ?? 60);
+const LIMIT = Number(args.limit ?? 30);
 const STEP_LIMIT = Math.max(10, Number(args.limitKroku ?? 90)) * 1000;
 const LOAD_LIMIT = Math.max(STEP_LIMIT, 240000);
 const RUN_LIMIT = Math.max(1, Number(args.limitPrzebiegu ?? 24)) * 60000;
@@ -84,7 +85,9 @@ const BITWA = Number(args.bitwa ?? 1) !== 0;
 /** `--tylkoStrony 1` — sam krok 0 (trzy strony startują bez błędów: Słońce, układ bez domu, pustka), bez trasy. */
 const ONLY_PAGES = Number(args.tylkoStrony ?? 0) !== 0;
 /** Strony kroku 0: Słońce (dom), układ bez domu (cel trasy), strona pustki. */
-const START_PAGES = Object.freeze([['&uklad=sol', 'start: Słońce'], [`&uklad=${String(args.cel || 'alfa-centauri')}`, 'start: układ bez domu'], ['&strefa=1', 'start: pustka (?strefa=1)']]);
+const START_PAGES = Object.freeze([
+  ...(Number(args.stronySol ?? 0) ? [['&uklad=sol', 'start: Słońce']] : []),
+  [`&uklad=${String(args.cel || 'alfa-centauri')}`, 'start: układ bez domu'], ['&strefa=1', 'start: pustka (?strefa=1)']]);
 /**
  * Kroki „F5”: `reload` (domyślnie) — `Page.reload` jak klawisz F5 gracza, bez nowego wpisu historii; `navigate` — dawne
  * zachowanie (nawigacja do adresu: nowy wpis historii, stara strona może zostać w bfcache razem z workerem renderu
@@ -177,7 +180,8 @@ async function czekajNaCisze() {
 
 async function openPage(port) {
   const { server, base } = await startVite(port);
-  const chrome = await startChrome({ width: 1600, height: 900 });
+  // 1280 × 720 — limit obciążenia karty (użytkownik gra; decyzja sesji prowadzącej 2026-11-25)
+  const chrome = await startChrome({ width: 1280, height: 720 });
   const logs = await attachLogs(chrome);
   const { cdp } = chrome;
   const workerLogs = [];
@@ -666,7 +670,27 @@ for (const [mi, mode] of modes.entries()) {
       const home = await runUntil('window.ScoutBay.phase === "stowed"', 9000, 30);
       check('granica: fregata wróciła na pokład (odwołanie z granicy)', home, { scout: await ev('window.ScoutBay.phase') });
     } else {
-      check('granica zamknięta: fregata zwiadu niedostępna — przypadek pominięty', true, { scout });
+      // bez fregaty zwiadu (strona bez niej) — granica zamknięta BLOKADĄ MASY: piracka fregata 8 km od Atlasa przy
+      // granicy pod kątem SE (wezwanie tunelem warpa), przekroczenie → ściana z komunikatem; wylot dalej — pod kątem SW
+      const atSE = await ev('window.ZoneDev.toBoundary(3, 3000)');
+      await step(10);
+      const call = await ev(`(() => { const s = window.ship, S = window.SUN; const a = Math.atan2(s.pos.y - S.y, s.pos.x - S.x);
+        const r = window.callInSupport?.('frigate_laser', { mode: 'pirate', spawnPos: { x: s.pos.x - Math.cos(a) * 8000, y: s.pos.y - Math.sin(a) * 8000 } });
+        return r ? { planned: !!r.planned, eta: r.eta ?? null } : null; })()`);
+      const near = await runUntil(`(() => { const s = window.ship; return (window.npcs || []).some((n) => n && !n.dead && n.isPirate && Math.hypot((n.x ?? n.pos?.x) - s.pos.x, (n.y ?? n.pos?.y) - s.pos.y) < 12000); })()`, 3600, 30);
+      // Atlas 400 j. przed granicą (wróg dalej w zasięgu blokady), pchnięcie na zewnątrz powtarzane — aż ściana odpowie
+      await ev('window.ZoneDev.toBoundary(3, 400)');
+      await step(2);
+      for (let k = 0; k < 12; k++) {
+        await ev('window.ZoneDev.crossBoundary(600)');
+        await step(30);
+        if (await ev('/BLOKADA MASY/.test(window.ZoneMode._msgText || "") || !!window.ZoneMode.transition')) break;
+      }
+      await step(30);
+      const wall = await ev(`(() => { const s = window.ZoneDev.stats(); return { mode: s.mode, tr: s.transition, b: s.boundary, msg: window.ZoneMode._msgText }; })()`);
+      check('granica zamknięta (blokada masy — piracka fregata w 8 km): ściana — Atlas na okręgu, bez wylotu, komunikat „BLOKADA MASY”',
+        !!call && near && wall.mode === 'system' && !wall.tr && wall.b && wall.b.dist <= wall.b.R + 2 && /ZAMKNIĘTA — BLOKADA MASY/.test(wall.msg || ''),
+        { scout, atSE, call, near, wall });
     }
     const x2 = await crossOut(2);
     const ok2 = await runUntil('window.ZoneDev.mode === "zone" && !window.ZoneDev.stats().transition', TR_FRAMES);
