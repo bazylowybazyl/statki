@@ -4,15 +4,16 @@
 // przylot do innego układu, bitwa zaczęta na stronie układu). Core3D wtedy jeszcze nie działa, więc obraz rysuje
 // STRONA na kanwie 2D, którą podaje (moduł nie dotyka DOM): `drawZoneLoading(ctx, w, h, stan)`.
 //
-//   • 'arrive'    — TUNEL: smugi równoległe do kursu płyną przeciw niemu (barwy i kierunek jak koniec `out`:
-//                   biel-błękit z udziałem barwy gwiazdy celu); nazwa celu, klasa gwiazdy, właściciel, postęp.
+//   • 'arrive'    — BLASK GWIAZDY układu celu (przekroczenie granicy układu — ruch kamery między skalami, bez
+//                   tunelu): ciemna toń w barwie gwiazdy, blask od strony kursu (tam jest gwiazda); nazwa celu,
+//                   klasa gwiazdy, właściciel, postęp.
 //   • 'intercept' — TUNEL ZERWANY: smugi połamane na odcinki przesunięte w bok, zwalniają i drgają, barwa bandy;
 //                   „PRZECHWYCENIE”, nazwa bandy, postęp.
 //
-// Ciągłość z błyskiem: ekran zaczyna od barwy błysku (`reveal` 0 → 1 odsłania tunel) i kończy nią (`exit` 0 → 1),
-// zanim gra odsłoni pierwszą klatkę fazą `in`. Barwa błysku dla tła strony: `zoneFxFlashCss`.
+// Ciągłość z zakryciem: ekran zaczyna od barwy zakrycia (`reveal` 0 → 1 odsłania obraz) i kończy nią (`exit` 0 → 1),
+// zanim gra odsłoni pierwszą klatkę fazą `in`. Barwa zakrycia dla tła strony: `zoneFxFlashCss`.
 // Obraz jest funkcją stanu (czas ekranu `t`, ziarno) — bez `Math.random` i zegara.
-import { ZONE_FX_STREAK_SPEED, ZONE_FX_TINT } from './zoneFxLook.js';
+import { ZONE_FX_STREAK_SPEED, ZONE_FX_TINT, ZONE_FX_STAR_TINT } from './zoneFxLook.js';
 
 const clamp01 = (x) => (x < 0 ? 0 : x > 1 ? 1 : x);
 const num = (x, d = 0) => (Number.isFinite(x) ? x : d);
@@ -38,24 +39,29 @@ const srgb = (x) => Math.round(255 * (x <= 0.0031308 ? x * 12.92 : 1.055 * Math.
  * wnętrza czoła z nakładki (`zoneFxOverlay.js`: biel-błękit ↔ barwa × 1,3 + (1,25; 1,1; 0,95)) + przybliżenie postu:
  * bloom całego kadru (próg luminancji 0,9) mniej więcej potraja jasną barwę, potem ACES gry i sRGB.
  */
-export function zoneFxFlashRgb(tint = ZONE_FX_TINT, flashTint = 0) {
+export function zoneFxFlashRgb(tint = ZONE_FX_TINT, flashTint = 0, soft = 0) {
   const base = [1.75, 2.0, 2.5];
   const hot = [1.25, 1.1, 0.95];
   const k = clamp01(flashTint);
-  const c = base.map((b, i) => b + (num(tint[i], 1) * 1.3 + hot[i] - b) * k);
+  const q = clamp01(soft);
+  // `soft` — miękki blask nakładki (wnętrze = barwa × 0,82 + 0,03, pod progiem bloomu; `ZONE_FX_COLORS.softGain`)
+  const c = base.map((b, i) => {
+    const flash = b + (num(tint[i], 1) * 1.3 + hot[i] - b) * k;
+    return flash + (num(tint[i], 1) * 0.82 + 0.03 - flash) * q;
+  });
   const lum = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
   const bloom = 1 + 2 * sm(0.9, 1.0, lum);
   return c.map((v) => srgb(aces(v * bloom)));
 }
-export function zoneFxFlashCss(tint, flashTint) {
-  const [r, g, b] = zoneFxFlashRgb(tint, flashTint);
+export function zoneFxFlashCss(tint, flashTint, soft) {
+  const [r, g, b] = zoneFxFlashRgb(tint, flashTint, soft);
   return `rgb(${r}, ${g}, ${b})`;
 }
 
 /** Wygląd na rodzaj przejścia (rejestr `ZoneLoadingLook[kind]` gry). */
 export const ZoneLoadingLook = Object.freeze({
-  arrive: Object.freeze({ broken: false, flashTint: 0.4, streaks: 190, tintMix: 0.45, bg: [4, 9, 20], bgHot: [18, 38, 74] }),
-  intercept: Object.freeze({ broken: true, flashTint: 1, streaks: 170, tintMix: 0.85, bg: [14, 4, 5], bgHot: [70, 16, 12] })
+  arrive: Object.freeze({ glow: true, soft: 1, broken: false, flashTint: 1, streaks: 0, tintMix: 0.45, bg: [4, 9, 20], bgHot: [18, 38, 74] }),
+  intercept: Object.freeze({ glow: false, soft: 0, broken: true, flashTint: 1, streaks: 170, tintMix: 0.85, bg: [14, 4, 5], bgHot: [70, 16, 12] })
 });
 
 const LAYERS = [
@@ -78,7 +84,7 @@ export function drawZoneLoading(ctx, w, h, st) {
   const exit = clamp01(num(st.exit));
   const progress = clamp01(num(st.progress));
   const seed = (num(st.seed) | 0) >>> 0;
-  const tint = st.tint || ZONE_FX_TINT;
+  const tint = st.tint || (L.glow ? ZONE_FX_STAR_TINT : ZONE_FX_TINT);
   let dx = num(st.dirX);
   let dy = num(st.dirY, -1);
   const dl = Math.sqrt(dx * dx + dy * dy);
@@ -95,9 +101,29 @@ export function drawZoneLoading(ctx, w, h, st) {
   ctx.save();
   ctx.globalCompositeOperation = 'source-over';
   ctx.globalAlpha = 1;
-  // Tło: ciemna toń z jaśniejszym pasem wzdłuż osi kursu (materia tunelu).
-  ctx.fillStyle = `rgb(${L.bg[0]}, ${L.bg[1]}, ${L.bg[2]})`;
-  ctx.fillRect(0, 0, w, h);
+  const [fr, fg, fb] = zoneFxFlashRgb(tint, L.flashTint, L.soft);
+  if (L.glow) {
+    // Blask gwiazdy układu: ciemna toń w jej barwie, światło od strony kursu (gwiazda jest przed dziobem, daleko poza
+    // kadrem), wolny oddech — obraz „pod blaskiem”, w który wjechała kamera strefy.
+    ctx.fillStyle = `rgb(${Math.round(fr * 0.07 + 2)}, ${Math.round(fg * 0.07 + 2)}, ${Math.round(fb * 0.08 + 4)})`;
+    ctx.fillRect(0, 0, w, h);
+    const breath = 1 + 0.035 * Math.sin(t * 0.9);
+    const gx = cx + dx * R * 1.05;
+    const gy = cy + dy * R * 1.05;
+    const g = ctx.createRadialGradient(gx, gy, 0, gx, gy, R * 2.05 * breath);
+    const glow = `rgba(${fr}, ${fg}, ${fb}, `;
+    g.addColorStop(0, glow + '1)');
+    g.addColorStop(0.16, glow + '0.82)');
+    g.addColorStop(0.4, glow + '0.34)');
+    g.addColorStop(0.7, glow + '0.1)');
+    g.addColorStop(1, glow + '0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
+  } else {
+    // Tło: ciemna toń z jaśniejszym pasem wzdłuż osi kursu (materia tunelu).
+    ctx.fillStyle = `rgb(${L.bg[0]}, ${L.bg[1]}, ${L.bg[2]})`;
+    ctx.fillRect(0, 0, w, h);
+  }
   const band = ctx.createLinearGradient(cx - px * R, cy - py * R, cx + px * R, cy + py * R);
   const hot = `rgba(${L.bgHot[0]}, ${L.bgHot[1]}, ${L.bgHot[2]}, `;
   band.addColorStop(0, hot + '0.75)');
@@ -105,8 +131,10 @@ export function drawZoneLoading(ctx, w, h, st) {
   band.addColorStop(0.5, hot + '0.06)');
   band.addColorStop(0.7, hot + '0.2)');
   band.addColorStop(1, hot + '0.75)');
-  ctx.fillStyle = band;
-  ctx.fillRect(0, 0, w, h);
+  if (!L.glow) {
+    ctx.fillStyle = band;
+    ctx.fillRect(0, 0, w, h);
+  }
 
   // Smugi: przepływ przeciw kursowi; w tunelu zerwanym zwalniają do dryfu i łamią się na odcinki.
   const flow = L.broken ? ZONE_FX_STREAK_SPEED * (0.06 * t + 0.5 * (1 - Math.exp(-t * 1.6))) : ZONE_FX_STREAK_SPEED * t;
@@ -184,7 +212,7 @@ export function drawZoneLoading(ctx, w, h, st) {
     const accent = `rgba(${Math.min(255, tr + 40)}, ${Math.min(255, tg + 40)}, ${Math.min(255, tb + 40)}, `;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'alphabetic';
-    const head = L.broken ? 'PRZECHWYCENIE' : 'SKOK DO UKŁADU';
+    const head = L.broken ? 'PRZECHWYCENIE' : 'PRZYLOT DO UKŁADU';
     const title = L.broken ? (st.bandName || 'Nieznana banda') : (st.targetName || 'Nieznany układ');
     const sub = L.broken
       ? 'tunel zerwany — wyjście z warpa'
@@ -218,9 +246,9 @@ export function drawZoneLoading(ctx, w, h, st) {
     ctx.globalAlpha = 1;
   }
 
-  // Błysk jako CZOŁO wzdłuż kursu (nie przenikanie przez szarość): na starcie ekranu barwa błysku spływa za rufę
-  // (`reveal`), przed fazą `in` nadchodzi od dziobu (`exit`).
-  const [fr, fg, fb] = zoneFxFlashRgb(tint, L.flashTint);
+  // Zakrycie jako CZOŁO wzdłuż kursu (nie przenikanie przez szarość): na starcie ekranu barwa zakrycia spływa za rufę
+  // (`reveal`), przed fazą `in` nadchodzi od dziobu (`exit`). Blask gwiazdy (przylot): w obie strony od dziobu — tam
+  // jest gwiazda (`reveal` — blask cofa się ku niej, `exit` — znów zalewa kadr).
   const soft = 0.7;
   const sweep = (front, behind) => {
     // `front` — położenie czoła wzdłuż kursu w jednostkach R (−1 rufa … +1 dziób); `behind`: błysk za czołem / przed nim
@@ -234,7 +262,7 @@ export function drawZoneLoading(ctx, w, h, st) {
     ctx.fillStyle = gr;
     ctx.fillRect(0, 0, w, h);
   };
-  if (reveal < 1) sweep(1 + soft - reveal * (2 + soft), true);
+  if (reveal < 1) { if (L.glow) sweep(reveal * (2 + soft) - 1, false); else sweep(1 + soft - reveal * (2 + soft), true); }
   if (exit > 0) sweep(1 + soft - exit * (2 + soft), false);
   ctx.restore();
 }

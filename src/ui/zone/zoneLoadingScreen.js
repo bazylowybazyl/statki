@@ -38,7 +38,7 @@ export function startZoneLoadingScreen(rec, o = {}) {
   const dirY = heading !== null ? Math.sin(heading) : Number(P.dirY) || -1;
   const canvas = document.createElement('canvas');
   canvas.id = 'zone-loading';
-  canvas.style.cssText = `position:fixed;inset:0;width:100%;height:100%;z-index:2147483000;pointer-events:none;background:${zoneFxFlashCss(tint, ZoneLoadingLook[rec.kind].flashTint)}`;
+  canvas.style.cssText = `position:fixed;inset:0;width:100%;height:100%;z-index:2147483000;pointer-events:none;background:${zoneFxFlashCss(tint, ZoneLoadingLook[rec.kind].flashTint, ZoneLoadingLook[rec.kind].soft)}`;
   (document.body || document.documentElement).appendChild(canvas);
   const ctx = canvas.getContext('2d');
   const fill = () => document.getElementById('loading-fill');

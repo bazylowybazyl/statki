@@ -8,7 +8,7 @@
 // pipeline'y synchroniczne — ma być 0, w trybie off tylko znana czwórka PMREM).
 //
 //   node scripts/webgpu/przejscia-gra.mjs [--tryby worker,off] [--out .tmp/przejscia/gra] [--cel alfa-centauri]
-//        [--query przejscia=fade] [--limit 60] [--cisza 20] [--mimoBezczynnego 1] [--do p1]
+//        [--query przejscia=fade] [--limit 60] [--cisza 20] [--mimoBezczynnego 1] [--do p1] [--tylko granica]
 //
 // Strażniki jak `przejscia-demo.mjs`: mecz użytkownika (League of Legends.exe, rs2client.exe) — przebieg nie rusza i
 // przerywa się; Chrome w takcie monitora, `?limitKlatek=60`, najwyżej 1920 × 1080, jeden Chrome harnessu naraz.
@@ -171,7 +171,9 @@ for (const [mi, mode] of modes.entries()) {
     await ev('window.ZoneDev.toCorner(0)');
     await step(40);
 
+    const granica = String(args.tylko || '') === 'granica';
     // ── P3: mapa układu (CIC) ↔ mapa gwiezdna ──
+    if (!granica) {
     await ev('(() => { window.CICDisplay.open(); return true; })()');
     await step(20);
     await ev('window.ZoneDev.map()');
@@ -185,21 +187,41 @@ for (const [mi, mode] of modes.entries()) {
     await idle();
     await ev('(() => { window.CICDisplay.close(); return true; })()');
     await step(20);
+    }
 
     // ── P1: wylot ──
     await ev('window.ZoneDev.depart()');
-    if (await until('depart', 'charge', 0.6)) await shot('p1-charge', 'P1 ładowanie: układ, HUD gaśnie');
-    if (await until('depart', 'out', 0.6)) await shot('p1-out-blask', 'P1 out: blask przy dziobie');
-    if (await until('depart', 'out', 0.86)) await shot('p1-out-blysk', 'P1 out: czoło błysku wylewa się wzdłuż kursu');
-    if (await until('depart', 'hold', 0)) await shot('p1-hold', 'P1 hold: kadr zakryty');
-    if (await until('depart', 'in', 0.16)) await shot('p1-in-odslona', 'P1 in: strefa — biel spływa ku gwieździe, smugi');
-    if (await until('depart', 'in', 0.3)) await shot('p1-in-odjazd', 'P1 in: odjazd kamery, fala refrakcji');
-    if (await until('depart', 'in', 0.75)) await shot('p1-in-koniec', 'P1 in: gwiazda schodzi do znaku mapy');
+    if (await until('depart', 'out', 0.3)) await shot('p1-out-odjazd', 'P1 out: kamera układu odjeżdża');
+    if (await until('depart', 'out', 0.65)) await shot('p1-out-blask', 'P1 out: blask gwiazdy nadchodzi od jej strony');
+    if (await until('depart', 'out', 0.92)) await shot('p1-out-koniec', 'P1 out: blask prawie na całym kadrze');
+    if (await until('depart', 'hold', 0)) await shot('p1-hold', 'P1 hold: kadr zakryty blaskiem');
+    if (await until('depart', 'in', 0.12)) await shot('p1-in-odslona', 'P1 in: strefa z bliska — blask kurczy się do gwiazdy');
+    if (await until('depart', 'in', 0.35)) await shot('p1-in-odjazd', 'P1 in: kamera strefy odjeżdża');
+    if (await until('depart', 'in', 0.6)) await shot('p1-in-srodek', 'P1 in: odjazd w połowie');
+    if (await until('depart', 'in', 0.9)) await shot('p1-in-koniec', 'P1 in: zoom lotu, gwiazda jako znak mapy');
     await idle();
     await step(60);
     await shot('p1-lot', 'P1: lot w strefie po settle');
     await collect('Słońce (P3, P1)');
     if (String(args.do || '') === 'p1') throw new Error('koniec na życzenie (--do p1)');
+    if (granica) {
+      // ── P2a: przylot do układu strony (bez przeładowania) ──
+      await ev('window.ZoneDev.toJumpPoint("sol", 0)');
+      await step(30);
+      r.p2a = await ev('window.ZoneDev.arrive()');
+      if (await until('arrive', 'out', 0.3)) await shot('p2a-out-wjazd', 'P2a out: kamera strefy wjeżdża w gwiazdę');
+      if (await until('arrive', 'out', 0.6)) await shot('p2a-out-blask', 'P2a out: blask gwiazdy rośnie');
+      if (await until('arrive', 'out', 0.9)) await shot('p2a-out-koniec', 'P2a out: blask zalewa kadr');
+      if (await until('arrive', 'hold', 0)) await shot('p2a-hold', 'P2a hold: kadr zakryty blaskiem');
+      if (await until('arrive', 'in', 0.12)) await shot('p2a-in-odslona', 'P2a in: układ z daleka, blask schodzi ku gwieździe');
+      if (await until('arrive', 'in', 0.4)) await shot('p2a-in-dojazd', 'P2a in: kamera układu dojeżdża');
+      if (await until('arrive', 'in', 0.8)) await shot('p2a-in-koniec', 'P2a in: prawie zoom gracza');
+      await idle();
+      await step(40);
+      await shot('p2a-uklad', 'P2a: układ po settle');
+      await collect('Słońce (P2a)');
+      throw new Error('koniec na życzenie (--tylko granica)');
+    }
 
     // ── P4: przechwycenie na stronie układu → przeładowanie w stronę pustki ──
     const fid = await ev('window.ZoneDev.encounter(null, "pirate")');
@@ -236,14 +258,13 @@ for (const [mi, mode] of modes.entries()) {
     await ev(`window.ZoneDev.toJumpPoint(${JSON.stringify(TARGET)}, 1)`);
     await step(30);
     r.p2 = await ev('window.ZoneDev.arrive()');
-    if (await until('arrive', 'charge', 0.6)) await shot('p2-charge', 'P2 ładowanie: punkt skoku, kurs na gwiazdę');
-    if (await until('arrive', 'out', 0.5)) await shot('p2-out-wjazd', 'P2 out: kamera wjeżdża w gwiazdę, smugi tunelu');
-    if (await until('arrive', 'out', 0.86)) await shot('p2-out-blysk', 'P2 out: błysk wylewa się z gwiazdy');
+    if (await until('arrive', 'out', 0.4)) await shot('p2-out-wjazd', 'P2 out: kamera strefy wjeżdża w gwiazdę');
+    if (await until('arrive', 'out', 0.86)) await shot('p2-out-blask', 'P2 out: blask gwiazdy zalewa kadr');
     await until('arrive', 'hold', 0);
     await collect('pustka (P5, P2 do przeładowania)');
     await ev('window.__harness.hold(false)');
     await afterReload('p2', 'P2 przylot');
-    if (await until('arrive', 'in', 0.5)) await shot('p2-in', 'P2 in: róg układu — biel zbiega w smugę wzdłuż kursu');
+    if (await until('arrive', 'in', 0.4)) await shot('p2-in', 'P2 in: układ z daleka — blask schodzi ku gwieździe, kamera dojeżdża');
     await idle();
     await step(40);
     await shot('p2-uklad', 'P2: układ celu po settle');
