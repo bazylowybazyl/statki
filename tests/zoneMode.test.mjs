@@ -399,9 +399,16 @@ test('obraz strefy niegotowy (ZoneView.ready === false): hold wylotu i otwarcia 
   assert.ok(m.log.includes('view:true'));
   assert.equal(m.zm.transitions.phase, 'hold');
   assert.equal(m.zm.transitions.cover, 1);
+  // statek strefy stoi pod zakryciem (bez dryfu od miejsca wylotu), zegar strefy idzie
+  const sx = m.zm.state.ship.x;
+  const ck = m.zm.state.clock;
+  frames(m.zm, 1);
+  assert.equal(m.zm.state.ship.x, sx);
+  assert.ok(m.zm.state.clock > ck + 0.9);
   ready = true;
   frames(m.zm, 0.6);
   assert.equal(m.zm.transitions.active, false);
+  assert.ok(m.zm.state.ship.x !== sx, 'po zwolnieniu lot dalej');
 
   // podgląd mapy z układu (mapOpen) — to samo
   ready = false;

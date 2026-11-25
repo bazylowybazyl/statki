@@ -407,7 +407,9 @@ export function createZoneMode(opts) {
         const why = disengageRecheck();
         if (why) { call('message', `SKOK W STREFĘ PRZERWANY — ${why}`, 2.4, 'warn'); zm.transitions.abort(); }
       }
-      const inZone = zm.mode === 'zone';
+      // `hold` czekający na obraz strefy: statek strefy stoi pod zakryciem (miejsce wylotu / bitwy bez dryfu), floty
+      // i zegar idą dalej
+      const inZone = zm.mode === 'zone' && !zm._viewWait;
       if (inZone) {
         const lock = zm.locked;
         const si = st.input;

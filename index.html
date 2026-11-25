@@ -18782,9 +18782,9 @@
       g.save();
       g.setTransform(1, 0, 0, 1, 0, 0);
       if (zm.map.open) {
-        // podgląd z układu, tryb off: obraz strefy z Core3D na kanwę gry (worker — strona pełna z flagą strefy; kanwa
-        // nakładki nad obrazem workera już czysta)
-        const gpu = zoneBlitGpu(g, false);
+        // podgląd z układu: tryb off — obraz strefy z Core3D na kanwę gry (blit kryje świat), worker — strona pełna z flagą
+        // strefy, a kanwę nakładki (HUD świata narysowany wcześniej w tej klatce) czyścimy, by nie prześwitywał
+        const gpu = zoneBlitGpu(g, true);
         zoneOverlay.draw(g, zm, { W, H, dpr: 1, gpuImage: gpu, mouseX: mouse.x, mouseY: mouse.y, keys: ZONE_KEYS });
         zoneDrawBanner(g);
       } else if (!CICDisplay.active && zm.mode === 'system' && !StoryGame.cinematic && !splitScreenMode) {
@@ -19352,7 +19352,7 @@
           jump: st.jumpActive ? { id: st.sector.systems[st.jump.index].id, corner: st.jump.corner } : null,
           route: st.route?.targetId || null, lastSystemId: st.lastSystemId,
           transition: tr ? { kind: tr.kind, phase: tr.phase, cover: Math.round(tr.cover * 100) / 100 } : null,
-          worldCorner: zoneJumpCornerAtShip(), zoneView: !!ZoneView, zoneGpu: zoneGpuImage(), zoneReady: zoneViewIsReady(), viewOn: zoneViewOn,
+          worldCorner: zoneJumpCornerAtShip(), zoneView: !!ZoneView, zoneGpu: zoneGpuImage(), zoneReady: zoneViewIsReady(), zoneImage: zoneGpuImage() && typeof ZoneView.stats === 'function' ? ZoneView.stats() : null, viewOn: zoneViewOn,
           canvasOpacity: canvas.style.opacity, zoneFrames: zoneLoopFrames, resumedFrom: zoneResumedFrom, log: st.log.map((l) => l.text)
         };
       }

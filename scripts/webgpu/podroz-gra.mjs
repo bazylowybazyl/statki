@@ -64,6 +64,9 @@ const LIMIT = Number(args.limit ?? 60);
 const STEP_LIMIT = Math.max(10, Number(args.limitKroku ?? 90)) * 1000;
 const LOAD_LIMIT = Math.max(STEP_LIMIT, 240000);
 const RUN_LIMIT = Math.max(1, Number(args.limitPrzebiegu ?? 24)) * 60000;
+// Przejście, które włącza scenę strefy, trzyma `hold`, póki obraz strefy (1B) nie jest gotowy — w trybie off obrazy tła
+// wgrywa kolejka „w wolnej chwili” (do ~14 s po starcie strony); limit kontrolera 20 s = 1200 kroków harnessu
+const TR_FRAMES = 1500;
 /** Kroki bitwy w strefie (etap 2): `--bitwa 0` — sam przebieg 1A. */
 const BITWA = Number(args.bitwa ?? 1) !== 0;
 let abortCurrent = null;   // przerwanie bieżącego trybu (limit, mecz) — odrzuca czekające wołania CDP
@@ -353,7 +356,7 @@ for (const [mi, mode] of modes.entries()) {
     // 2. Wylot P1 (bez przeładowania)
     krok('2. wylot P1 i lot w strefie');
     const dep = await ev('window.ZoneDev.depart(0)');
-    const okDep = await runUntil('window.ZoneDev.mode === "zone" && !window.ZoneDev.stats().transition', 240);
+    const okDep = await runUntil('window.ZoneDev.mode === "zone" && !window.ZoneDev.stats().transition', TR_FRAMES);
     const sZone = await stats();
     check('P1: wylot rogiem NE bez przeładowania → tryb strefy', dep === null && okDep && await ev('window.__podrozStrona === "sol-1"'), { dep, sZone });
     await shot('05-strefa-po-wylocie');
@@ -450,12 +453,12 @@ for (const [mi, mode] of modes.entries()) {
     await ev('window.ZoneDev.toCorner(2)');
     await step(30);
     const dep2 = await ev('window.ZoneDev.depart(2)');
-    const ok2 = await runUntil('window.ZoneDev.mode === "zone" && !window.ZoneDev.stats().transition', 240);
+    const ok2 = await runUntil('window.ZoneDev.mode === "zone" && !window.ZoneDev.stats().transition', TR_FRAMES);
     check('P1: wylot z celu rogiem SW', dep2 === null && ok2, await stats());
     await ev(`window.ZoneDev.toJumpPoint(${JSON.stringify(TARGET)}, 2)`);
     await step(20);
     const arr2 = await ev('window.ZoneDev.arrive()');
-    const ok3 = await runUntil('window.ZoneDev.mode === "system" && !window.ZoneDev.stats().transition', 240);
+    const ok3 = await runUntil('window.ZoneDev.mode === "system" && !window.ZoneDev.stats().transition', TR_FRAMES);
     const s3 = await stats();
     check('P2a: powrót do układu strony bez przeładowania (róg SW)', arr2 === null && ok3 && await ev('window.__podrozStrona === "cel-1"') && s3.worldCorner === 2, s3);
     await step(30);
@@ -466,7 +469,7 @@ for (const [mi, mode] of modes.entries()) {
     await ev('window.ZoneDev.toCorner(2)');
     await step(10);
     const dep7 = await ev('window.ZoneDev.depart(2)');
-    const ok7 = await runUntil('window.ZoneDev.mode === "zone" && !window.ZoneDev.stats().transition', 240);
+    const ok7 = await runUntil('window.ZoneDev.mode === "zone" && !window.ZoneDev.stats().transition', TR_FRAMES);
     await zoneNudge(-0.21, 0.17);
     await step(10);
     const live7 = await stats();
@@ -524,7 +527,7 @@ for (const [mi, mode] of modes.entries()) {
       await ev('window.__podrozStrona = "pustka-9"');
       const z9 = await stats();
       const fid9 = await ev('window.ZoneDev.encounter(null, "pirate")');
-      const ok9 = await runUntil('window.ZoneDev.mode === "battle" && !window.ZoneDev.stats().transition', 240);
+      const ok9 = await runUntil('window.ZoneDev.mode === "battle" && !window.ZoneDev.stats().transition', TR_FRAMES);
       const b9 = await battle();
       const site9 = b9.site;
       check('P4 na stronie pustki: przechwycenie → tryb bitwy bez przeładowania, Atlas w miejscu bitwy z pędem wzdłuż kursu ze strefy',
@@ -581,7 +584,7 @@ for (const [mi, mode] of modes.entries()) {
         { cargo: [cargo0, cargo1], fuelCells: b11b.fuelCells, fuel: [fuel0, fuel1], loot: b11b.loot });
       const pos11 = b11b.battle;
       const dis11 = await ev('window.ZoneDev.disengage()');
-      const ok11 = await runUntil('window.ZoneDev.mode === "zone" && !window.ZoneDev.stats().transition', 360);
+      const ok11 = await runUntil('window.ZoneDev.mode === "zone" && !window.ZoneDev.stats().transition', TR_FRAMES);
       const z11 = await stats();
       const f11 = await fleetOf(b11.fleetId);
       const w11 = await battle();
@@ -595,7 +598,7 @@ for (const [mi, mode] of modes.entries()) {
       krok('12. ucieczka z pola', 240000);
       await step(30);
       const fid12 = await ev('window.ZoneDev.encounter(null, "player")');
-      await runUntil('window.ZoneDev.mode === "battle" && !window.ZoneDev.stats().transition', 240);
+      await runUntil('window.ZoneDev.mode === "battle" && !window.ZoneDev.stats().transition', TR_FRAMES);
       await waitEnemies(2);
       const blocked = await ev('window.ZoneDev.disengage()');
       await ev('window.ZoneDev.killEnemies(1)');
@@ -605,7 +608,7 @@ for (const [mi, mode] of modes.entries()) {
       await step(10);
       const pos12 = (await battle()).battle;
       const dis12 = await ev('window.ZoneDev.disengage()');
-      const ok12 = await runUntil('window.ZoneDev.mode === "zone" && !window.ZoneDev.stats().transition', 360);
+      const ok12 = await runUntil('window.ZoneDev.mode === "zone" && !window.ZoneDev.stats().transition', TR_FRAMES);
       const z12 = await stats();
       const f12 = await fleetOf(fid12);
       check('P5 ucieczka: skok zablokowany przy wrogu < 30 km, po odskoku dostępny; banda zostaje ze stratami i przerwą w pościgu',
