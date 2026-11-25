@@ -910,7 +910,7 @@
     import { jumpPointPosition } from './src/game/sector/sectorZone.js';
     import { SECTOR_FLIGHT } from './src/game/sector/sectorFlight.js';
     import { planEncounter, nextWave, waveFormation, encounterOrigin, encounterOutcome, ZONE_BATTLE } from './src/game/zone/zoneBattle.js';
-    import { createZoneOverlay, drawZoneTransitionCover } from './src/ui/zone/zoneOverlay.js';
+    import { createZoneOverlay, drawZoneTransitionCover, zoneHudAlpha } from './src/ui/zone/zoneOverlay.js';
     import { installZoneFxSpecs } from './src/game/zone/zoneFxSpecs.js';
     import { zoneFxLook, newZoneFxLook } from './src/render/zoneFxLook.js';
     import { installZoneJumpChoreo } from './src/game/zone/zoneJumpChoreo.js';
@@ -18803,7 +18803,7 @@
       if (!zoneBanner.text || performance.now() > zoneBanner.until) return;
       // komunikat strefy gaśnie z zakryciem przejścia, jak podpisy nakładki (nie leży nad błyskiem efektu)
       const tr = ZoneMode?.transition;
-      const a = tr ? 1 - Math.min(1, Math.max(0, Number(tr.cover) || 0)) : 1;
+      const a = zoneHudAlpha(tr);
       if (a <= 0.002) return;
       g.save();
       g.globalAlpha = a;
@@ -18904,7 +18904,8 @@
           g.fillText(_zoneMarkText.route, x - Math.cos(a) * 18, y - Math.sin(a) * 18 + 4);
         }
       }
-      if (here >= 0) {
+      // podpowiedź skoku: tylko bez przejścia (od `charge` wylotu schowana — wraca, gdy wylot zostanie przerwany)
+      if (here >= 0 && !zm.transitions.active) {
         const p = ZONE_JUMP_POINTS[here];
         const ri = zoneRouteIndex(zm.state);
         g.font = '600 13px system-ui, sans-serif';
@@ -19177,7 +19178,8 @@
       const can = !(B.nearest < ZONE_BATTLE.disengageRange);
       if (can !== B.canJump) {
         B.canJump = can;
-        if (can && B.t > 1) pushZoneMessage('ŻADEN WRÓG BLIŻEJ NIŻ 30 KM — ENTER: SKOK W STREFĘ', 3, { tone: 'good', label: 'BITWA' });
+        // bez podpowiedzi w trakcie skoku z pola (warunki sprawdza wtedy kontroler co klatkę)
+        if (can && B.t > 1 && !ZoneMode?.transitions.active) pushZoneMessage('ŻADEN WRÓG BLIŻEJ NIŻ 30 KM — ENTER: SKOK W STREFĘ', 3, { tone: 'good', label: 'BITWA' });
       }
       return can;
     }
@@ -19334,7 +19336,8 @@
     /** Wiersz HUD-u bitwy (pieczony przy zmianie: zniszczone, skład, dostępność skoku, odległość wroga w km). */
     function drawZoneBattleHud(g) {
       const B = ZoneBattle;
-      if (!B.plan || CICDisplay.active) return;
+      // w trakcie skoku z pola (charge / out) wiersz z podpowiedzią „ENTER: SKOK W STREFĘ” schowany — wraca po przerwaniu
+      if (!B.plan || CICDisplay.active || ZoneMode?.transitions.active) return;
       const km = B.canJump ? -1 : Math.round(B.nearest / 1000);
       const key = B.destroyed * 1e6 + B.plan.total * 1e3 + (B.canJump ? 999 : Math.min(998, Math.max(0, km)));
       if (B.hudKey !== key) {
