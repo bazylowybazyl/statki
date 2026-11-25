@@ -11,6 +11,10 @@
 // układu pieczone w pamięci wiersza przy zmianie wartości (klucz z zaokrąglonych liczb), podpisy klas gwiazd i flot
 // raz na układ / flotę, przezroczystość przez `globalAlpha` przy stałych barwach, stałe czcionki i wzory kresek,
 // liczby bez `Intl` (`fmtNum`).
+// ZNACZNIKI FLOT Z LICZB OBRAZU KLATKI: podpis, okrąg i linia pościgu floty oraz kamera nakładki idą z widoku obrazu
+// tej klatki (`o.view` — `fillZoneViewState`: `fleetX / fleetY` z ekstrapolacją reszty kroku 10 Hz, `camX / camY /
+// zoom`), a bez niego — tym samym wzorem (`zoneFleetDrawPos`, `zoneViewCamera`). Samo `f.x / f.y` floty to krok 10 Hz:
+// podpisy skakały 10 razy na sekundę względem płynnych sylwetek obrazu GPU.
 
 import { STAR_CLASSES } from '../../game/sector/sectorStars.js';
 import { nebulaDensityAt, jumpPointPosition, ZONE, JUMP_CORNERS } from '../../game/sector/sectorZone.js';
@@ -21,6 +25,7 @@ import { PLANET_TYPE_LABELS } from '../../game/sector/sectorBodies.js';
 import { FACTIONS } from '../../data/factions.js';
 import { zoneSystemName, zoneRouteInfo, zoneRouteIndex, zoneFleetVisible, ZONE_STATE } from '../../game/zone/zoneState.js';
 import { zoneFxLook, newZoneFxLook } from '../../render/zoneFxLook.js';
+import { zoneFleetExtrap, zoneFleetDrawPos, zoneViewCamera } from '../../game/zone/zoneViewFill.js';
 
 const _hudLook = newZoneFxLook();
 /**
@@ -96,7 +101,8 @@ const slot = () => ({ k: NaN, t: '', c: C_TEXT, b: false, on: false });
 
 /**
  * Nakładka strefy dla sektora `sector`. `draw(ctx, zm, o)` — o: { W, H (px CSS), dpr, gpuImage (obraz GPU pod
- * spodem — bez obrazu zastępczego), mouseX, mouseY, keys (etykiety klawiszy) }. `pickSystem(zm, px, py)` — indeks
+ * spodem — bez obrazu zastępczego), mouseX, mouseY, keys (etykiety klawiszy), view (widok obrazu WYPEŁNIONY W TEJ
+ * KLATCE — `fillZoneViewState`; kamera i położenia flot nakładki z niego; null — ten sam wzór ze stanu) }. `pickSystem(zm, px, py)` — indeks
  * układu pod kursorem albo −1; `hit` — prostokąty klikalne ostatniej klatki (WYZNACZ KURS).
  */
 export function createZoneOverlay(sector) {
@@ -140,6 +146,12 @@ export function createZoneOverlay(sector) {
     _p: { x: 0, y: 0 },
     _q: { x: 0, y: 0 },
     _jp: { x: 0, y: 0 },
+    /** Widok obrazu tej klatki (tylko w `draw`) i reszta kroku flot; położenia flot i kamera (bez alokacji). */
+    _vw: null,
+    _ext: 0,
+    _fp: { x: 0, y: 0 },
+    _tp: { x: 0, y: 0 },
+    _cam: { x: 0, y: 0, z: 0 },
     view: { x: 0, y: 0, z: 190, W: 1600, H: 900 },
 
     /** Mgławice z gęstości rozgrywki (ta sama funkcja co HUD) — wypiek raz, ~10 ms. */
@@ -235,9 +247,13 @@ export function createZoneOverlay(sector) {
       const W = o.W;
       const H = o.H;
       const dpr = o.dpr || 1;
-      const cam = zm.cam;
       const v = ov.view;
-      v.x = cam.x; v.y = cam.y; v.z = cam.view || cam.zoom; v.W = W; v.H = H;
+      // kamera i floty z widoku obrazu tej klatki (te same liczby co obraz GPU), bez niego — tym samym wzorem
+      const vw = o.view && o.view.fleetX ? o.view : null;
+      ov._vw = vw;
+      ov._ext = zoneFleetExtrap(st);
+      if (vw) { v.x = vw.camX; v.y = vw.camY; v.z = vw.zoom; } else { zoneViewCamera(zm, ov._cam); v.x = ov._cam.x; v.y = ov._cam.y; v.z = ov._cam.z; }
+      v.W = W; v.H = H;
       ctx.save();
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       if (!o.gpuImage) drawBackdrop(ctx, zm, W, H);
@@ -255,6 +271,7 @@ export function createZoneOverlay(sector) {
       }
       ctx.globalAlpha = 1;
       ov._la = 1;
+      ov._vw = null;
       ctx.restore();
     }
   };
@@ -262,6 +279,12 @@ export function createZoneOverlay(sector) {
   const inView = (x, y, m, W, H) => {
     ov.toScreen(x, y, ov._p);
     return ov._p.x > -m && ov._p.x < W + m && ov._p.y > -m && ov._p.y < H + m;
+  };
+  /** Położenie floty `i` w obrazie tej klatki (ly): z widoku obrazu albo tym samym wzorem ze stanu. */
+  const fleetAt = (st, i, out) => {
+    const vw = ov._vw;
+    if (vw && i < vw.fleetX.length) { out.x = vw.fleetX[i]; out.y = vw.fleetY[i]; return out; }
+    return zoneFleetDrawPos(st.fleets.fleets[i], ov._ext, out);
   };
   const starSize = (cls) => clamp(ov.view.z * ZONE_STAR_SIZE.k, ZONE_STAR_SIZE.min, ZONE_STAR_SIZE.max) * (STAR_CLASSES[cls]?.mapSize || 1);
   const factionColor = (id) => FACTIONS[id]?.color || '#94a3b8';
@@ -328,7 +351,8 @@ export function createZoneOverlay(sector) {
     for (let i = 0; i < fl.length; i++) {
       const f = fl[i];
       if (!zoneFleetVisible(st, f, st.ship, sense)) continue;
-      if (!inView(f.x, f.y, 20, W, H)) continue;
+      fleetAt(st, i, ov._fp);
+      if (!inView(ov._fp.x, ov._fp.y, 20, W, H)) continue;
       const sz = clamp(4 + z * 0.012, 4, 9);
       const c = Math.cos(f.heading);
       const sn = Math.sin(f.heading);
@@ -498,7 +522,9 @@ export function createZoneOverlay(sector) {
     const sense = zm.mode === 'zone' ? st.ship.zone.sensorMul : 1;
     for (let i = 0; i < fl.length; i++) {
       const f = fl[i];
-      if (!zoneFleetVisible(st, f, st.ship, sense) || !inView(f.x, f.y, 60, W, H)) continue;
+      if (!zoneFleetVisible(st, f, st.ship, sense)) continue;
+      fleetAt(st, i, ov._fp);
+      if (!inView(ov._fp.x, ov._fp.y, 60, W, H)) continue;
       const hunting = f.mode === FLEET_MODE.HUNT;
       const r = clamp(6 + z * 0.02, 6, 18);
       ctx.globalAlpha = (hunting ? 0.8 : 0.16 + 0.18 * smooth01(20, 90, z)) * ov._la;
@@ -510,9 +536,11 @@ export function createZoneOverlay(sector) {
       ctx.lineWidth = 1;
       ctx.globalAlpha = ov._la;
       if (hunting) {
-        const tgt = f.target === -2 ? st.ship : fl[f.target];
-        if (tgt && (f.target !== -2 || zm.mode === 'zone')) {
-          ov.toScreen(tgt.x, tgt.y, Q);
+        const onShip = f.target === -2;
+        const tgt = onShip ? st.ship : f.target >= 0 ? fl[f.target] : null;
+        if (tgt && (!onShip || zm.mode === 'zone')) {
+          if (onShip) ov.toScreen(tgt.x, tgt.y, Q);
+          else { fleetAt(st, f.target, ov._tp); ov.toScreen(ov._tp.x, ov._tp.y, Q); }
           ctx.strokeStyle = 'rgba(255, 110, 90, 0.55)';
           ctx.setLineDash(DASH_CHASE);
           ctx.beginPath();

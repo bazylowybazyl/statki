@@ -18764,10 +18764,22 @@
       if (_zoneDirectHold) zoneSyncDirectCanvas();
     }
     /** Widok strefy dla obrazu GPU (etap 1B): pola SPEC § „STYK 1A ↔ 1B” — bez alokacji. */
+    let _zoneViewFresh = false;
     function zoneViewFrame() {
       if (!ZoneView || !zoneViewState || !zoneViewOn) return;
       fillZoneViewState(zoneViewState, ZoneMode, W, H);
+      _zoneViewFresh = true;
       try { ZoneView.frame(zoneViewState); } catch (err) { console.error('[strefa] ZoneView.frame:', err); }
+    }
+    /**
+     * Widok obrazu wypełniony w TEJ klatce (albo null) dla nakładki strefy: podpisy, okręgi i linie pościgu flot oraz
+     * kamera nakładki z tych samych liczb co obraz klatki (położenia z ekstrapolacją reszty kroku flot 10 Hz) — bez tego
+     * podpisy „Konwój …” drżały względem sylwetek. Zużywa świeżość (nieodświeżony widok nie wraca w kolejnej klatce).
+     */
+    function zoneOverlayView() {
+      const v = _zoneViewFresh ? zoneViewState : null;
+      _zoneViewFresh = false;
+      return v;
     }
     /** Stan przejścia dla obrazu (ZoneView.setTransition) — co klatkę w każdym trybie; rekord automatu albo null. */
     function zoneViewTransition() {
@@ -18789,13 +18801,17 @@
       f.dpr = window.devicePixelRatio || 1;
       return f;
     }
+    /** Opcje rysunku nakładki strefy — jeden obiekt na klatki (bez alokacji). */
+    const _zoneOvDraw = { W: 0, H: 0, dpr: 1, gpuImage: false, mouseX: 0, mouseY: 0, keys: ZONE_KEYS, view: null };
     /** Ekran strefy (kanwa gry): obraz zastępczy albo przezroczyste tło nad obrazem GPU, nakładka, komunikat, zakrycie. */
     function zoneDrawScreen() {
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       // obraz GPU strefy: tryb off — kopia kanwy Core3D na kanwę gry (ZoneView.blit), worker — kanwa przezroczysta nad
       // bitmapą; obraz niegotowy (albo bez modułu) — obraz zastępczy nakładki (tło, mgławice, gwiazdy)
       const gpu = zoneBlitGpu(ctx, true);
-      zoneOverlay.draw(ctx, ZoneMode, { W, H, dpr: 1, gpuImage: gpu, mouseX: mouse.x, mouseY: mouse.y, keys: ZONE_KEYS });
+      const ov = _zoneOvDraw;
+      ov.W = W; ov.H = H; ov.gpuImage = gpu; ov.mouseX = mouse.x; ov.mouseY = mouse.y; ov.view = zoneOverlayView();
+      zoneOverlay.draw(ctx, ZoneMode, ov);
       zoneDrawBanner(ctx);
       drawZoneTransitionCover(ctx, ZoneMode.transition, W, H, 1);
     }
@@ -18832,7 +18848,9 @@
         // podgląd z układu: tryb off — obraz strefy z Core3D na kanwę gry (blit kryje świat), worker — strona pełna z flagą
         // strefy, a kanwę nakładki (HUD świata narysowany wcześniej w tej klatce) czyścimy, by nie prześwitywał
         const gpu = zoneBlitGpu(g, true);
-        zoneOverlay.draw(g, zm, { W, H, dpr: 1, gpuImage: gpu, mouseX: mouse.x, mouseY: mouse.y, keys: ZONE_KEYS });
+        const ov = _zoneOvDraw;
+        ov.W = W; ov.H = H; ov.gpuImage = gpu; ov.mouseX = mouse.x; ov.mouseY = mouse.y; ov.view = zoneOverlayView();
+        zoneOverlay.draw(g, zm, ov);
         zoneDrawBanner(g);
       } else if (!CICDisplay.active && zm.mode === 'system' && !StoryGame.cinematic && !splitScreenMode) {
         drawZoneWorldJumpMarks(g);
