@@ -343,8 +343,10 @@ export function systemRefuels(sys) {
 /**
  * Trasa do układu `index` z (x, y) przy paliwie `fuel`: odległość, czas (przelot / nurt), paliwo, wystarczy,
  * BEZ POWROTU (po dolocie do układu bez tankowania reszta paliwa nie starczy do najbliższego układu z tankowaniem).
+ * `out` — obiekt do wypełnienia (bez alokacji).
  */
-export function zoneRouteInfo(sector, x, y, fuel, index) {
+const _refuel = { index: -1, dist: Infinity };
+export function zoneRouteInfo(sector, x, y, fuel, index, out = null) {
   const s = sector.systems[index];
   if (!s) return null;
   const dist = Math.max(0, Math.sqrt((s.x - x) ** 2 + (s.y - y) ** 2) - ZONE.jumpRadius);
@@ -353,11 +355,15 @@ export function zoneRouteInfo(sector, x, y, fuel, index) {
   let noReturn = false;
   let back = 0;
   if (!systemRefuels(s)) {
-    const r = nearestRefuel(sector, s.x, s.y);
+    const r = nearestRefuel(sector, s.x, s.y, _refuel);
     back = r.index >= 0 ? fuelForDistance(Math.max(0, r.dist - ZONE.jumpRadius)) : Infinity;
     noReturn = fuel - need < back;
   }
-  return { index, id: s.id, dist, time: timeForDistance(dist), timeBurn: timeForDistance(dist, true), fuel: need, enough, noReturn, back };
+  // `out` — obiekt wołającego (HUD co klatkę bez alokacji); bez niego — nowy wynik
+  const o = out || {};
+  o.index = index; o.id = s.id; o.dist = dist; o.time = timeForDistance(dist); o.timeBurn = timeForDistance(dist, true);
+  o.fuel = need; o.enough = enough; o.noReturn = noReturn; o.back = back;
+  return o;
 }
 
 /** „WYZNACZ KURS”: cel trasy (id układu) albo null. */

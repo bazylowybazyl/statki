@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { generateSector } from '../src/game/sector/sectorGen.js';
 import { jumpPointPosition } from '../src/game/sector/sectorZone.js';
 import { createZoneState, setZoneAutopilotSystem } from '../src/game/zone/zoneState.js';
-import { createZoneMode } from '../src/game/zone/zoneMode.js';
+import { createZoneMode, ZONE_VIEW_WAIT_S } from '../src/game/zone/zoneMode.js';
 import { createTransitionFx } from '../src/game/zone/zoneTransitions.js';
 
 const sector = generateSector({ seed: 1 });
@@ -26,7 +26,8 @@ function make(pageSystemId = 'sol', extra = {}) {
     showGameUi: (on) => log.push(`ui:${on}`),
     message: (t) => log.push(`msg:${t}`),
     encounter: (id, who) => log.push(`enc:${id}:${who}`),
-    arrived: (p) => log.push(`arrived:${p.systemId}`)
+    arrived: (p) => log.push(`arrived:${p.systemId}`),
+    ...(extra.hooks || {})
   };
   const zm = createZoneMode({ sector, pageSystemId, voidPage: !pageSystemId, hooks, fx: createTransitionFx() });
   zm.setState(createZoneState(sector, { lastSystemId: pageSystemId || 'sol' }));
@@ -134,15 +135,138 @@ test('mapa gwiezdna P3 z układu: mapOpen / mapClose przez fade, gra w trybie sy
   assert.equal(m.zm.state.route.targetId, 'tau-ceti');
 });
 
-test('zaczep bitwy: przechwycenie i atak gracza wołają encounter (etap 2)', () => {
-  const m = make(null);
+test('zaczep bitwy: atak gracza na bandę → przejście intercept (P4), na stronie pustki hold buduje bitwę', () => {
+  const calls = [];
+  const m = make(null, { hooks: { battleBegin: (b) => { calls.push(b); return true; } } });
   m.zm.startFreshVoid();
   assert.equal(m.zm.mode, 'zone');
   assert.equal(m.zm.saveSystemId(), 'sol');
   const f = m.zm.state.fleets.fleets.find((x) => x.kind === 'pirate');
   f.mode = 2; f.x = m.zm.state.ship.x + 0.1; f.y = m.zm.state.ship.y;
   assert.ok(m.zm.attack());
-  assert.ok(m.log.includes(`enc:${f.id}:player`));
+  assert.equal(m.zm.transitions.kind, 'intercept');
+  const tr = m.zm.transitions.current;
+  assert.ok(tr.dirX > 0.99 && Math.abs(tr.dirY) < 1e-6, 'kierunek bandy od Atlasa');
+  assert.ok(tr.tintR > 0.9 && tr.tintG < 0.4, 'barwa bandy');
+  assert.equal(tr.reload, 0);
+  frames(m.zm, 1);
+  assert.equal(m.zm.mode, 'battle');
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].fleetId, f.id);
+  assert.equal(calls[0].initiator, 'player');
+  assert.equal(m.zm.worldFrozen, false);
+  assert.equal(m.zm.state.player.active, false, 'gracz poza strefą — banda go nie goni');
+  assert.ok(m.log.includes('view:false'));
+  const loc = m.zm.saveLocation();
+  assert.equal(loc.kind, 'battle');
+  assert.equal(loc.fleetId, f.id);
+  assert.equal(loc.x, calls[0].x);
+  assert.equal(m.zm.transitions.active, false);
+});
+
+test('przechwycenie na stronie UKŁADU: hold zapisuje spotkanie i przeładowuje (świat strony stoi)', () => {
+  const reloads = [];
+  const m = make('sol', { hooks: { reloadIntoBattle: (b, tr) => reloads.push({ b, kind: tr.kind }) } });
+  m.zm.requestDepart(0, { x: 5.75e6, y: -5.75e6 });
+  frames(m.zm, 1);
+  assert.equal(m.zm.mode, 'zone');
+  const f = m.zm.state.fleets.fleets.find((x) => x.kind === 'pirate');
+  f.mode = 2; f.x = m.zm.state.ship.x; f.y = m.zm.state.ship.y - 0.05;
+  assert.equal(m.zm.beginEncounter(f.id, 'pirate'), true);
+  assert.equal(m.zm.transitions.current.reload, 1);
+  frames(m.zm, 1);
+  assert.equal(reloads.length, 1);
+  assert.equal(reloads[0].kind, 'intercept');
+  assert.equal(reloads[0].b.initiator, 'pirate');
+  assert.equal(m.zm.mode, 'zone', 'tryb strony bez zmian do przeładowania');
+  assert.deepEqual(m.zm.battleLocation(reloads[0].b).kind, 'battle');
+  // w trakcie przejścia drugi zaczep — odmowa
+  assert.equal(m.zm.beginEncounter(f.id, 'pirate'), false);
+});
+
+test('skok z pola bitwy (P5): odmowa przy wrogu < 30 km, czekanie na pokład, wynik do flot sektora, statek strefy nad miejscem bitwy', () => {
+  let near = true;
+  let aboard = true;
+  let end = { outcome: 'escape', destroyed: 2, heading: 1.2 };
+  const m = make(null, { hooks: {
+    battleBegin: () => true, disengageBlockers: () => ({ dead: false, enemyNear: near }), battleEnd: () => end,
+    craftAboard: () => aboard
+  } });
+  m.zm.startFreshVoid();
+  const f = m.zm.state.fleets.fleets.find((x) => x.kind === 'pirate');
+  f.mode = 2; f.x = m.zm.state.ship.x + 0.1; f.y = m.zm.state.ship.y;
+  const bx = m.zm.state.ship.x;
+  const by = m.zm.state.ship.y;
+  m.zm.attack();
+  frames(m.zm, 1);
+  assert.equal(m.zm.mode, 'battle');
+  assert.match(m.zm.requestDisengage(), /30 KM/);
+  assert.equal(m.zm.transitions.active, false);
+  near = false;
+  aboard = false;
+  assert.equal(m.zm.requestDisengage(), null);
+  assert.equal(m.zm.pendingDisengage, true);
+  assert.ok(m.log.includes('recall'));
+  frames(m.zm, 0.2);
+  assert.equal(m.zm.transitions.active, false);
+  aboard = true;
+  frames(m.zm, 0.05);
+  assert.equal(m.zm.transitions.kind, 'disengage');
+  // wróg wraca bliżej niż 30 km w fazie out — skok przerwany
+  near = true;
+  frames(m.zm, 0.1);
+  assert.equal(m.zm.transitions.active, false);
+  assert.equal(m.zm.mode, 'battle');
+  near = false;
+  m.zm.requestDisengage();
+  frames(m.zm, 1);
+  assert.equal(m.zm.mode, 'zone');
+  assert.equal(m.zm.battle, null);
+  assert.equal(m.zm.worldFrozen, true);
+  const sh = m.zm.state.ship;
+  // po hold statek leci nurtem (≤ ~0,7 s × 0,19 ly/s) — start nad miejscem bitwy
+  assert.ok(Math.hypot(sh.x - bx, sh.y - by) < 0.25, 'statek strefy nad miejscem bitwy');
+  assert.ok(Math.abs(Math.atan2(sh.vy, sh.vx) - 1.2) < 1e-6, 'kurs Atlasa z pola');
+  assert.equal(f.losses, 2, 'ucieczka: straty bandy');
+  assert.ok(f.playerCooldown > m.zm.state.fleets.t, 'ucieczka: banda nie goni od razu');
+  assert.ok(m.log.includes('freeze') && m.log.includes('view:true'));
+
+  // zwycięstwo: banda GONE, straty 0
+  const g = m.zm.state.fleets.fleets.find((x) => x.kind === 'pirate' && x !== f);
+  g.mode = 2; g.x = m.zm.state.ship.x + 0.1; g.y = m.zm.state.ship.y;
+  end = { outcome: 'victory', destroyed: 5, heading: 0 };
+  frames(m.zm, 0.5);
+  m.zm.attack();
+  frames(m.zm, 1);
+  assert.equal(m.zm.mode, 'battle');
+  m.zm.requestDisengage();
+  frames(m.zm, 1);
+  assert.equal(m.zm.mode, 'zone');
+  assert.equal(g.mode, 6, 'zwycięstwo: banda rozbita (GONE)');
+  assert.equal(g.losses, 0);
+});
+
+test('bitwa od startu strony (zapis w bitwie) i przechwycenie wznowione po przeładowaniu; banda bez bitwy — lot dalej', () => {
+  const m = make(null);
+  const f = m.zm.state.fleets.fleets.find((x) => x.kind === 'pirate');
+  const b = m.zm.enterBattleDirect({ kind: 'battle', x: 1, y: 2, heading: 0.5, fleetId: f.id, initiator: 'pirate', lastSystemId: 'sol' });
+  assert.equal(m.zm.mode, 'battle');
+  assert.equal(b.name, f.name);
+  assert.deepEqual(m.zm.saveLocation(), { kind: 'battle', x: 1, y: 2, heading: 0.5, fleetId: f.id, initiator: 'pirate', lastSystemId: 'sol' });
+  assert.ok(m.zm.resumeTransition({ kind: 'intercept', seed: 1, params: { fleetId: f.id } }));
+  frames(m.zm, 1);
+  assert.equal(m.zm.mode, 'battle', 'wznowione przechwycenie nie buduje bitwy drugi raz');
+  assert.equal(m.zm.transitions.active, false);
+
+  const n = make(null, { hooks: { battleBegin: () => false } });
+  n.zm.startFreshVoid();
+  const g = n.zm.state.fleets.fleets.find((x) => x.kind === 'pirate');
+  g.mode = 2; g.x = n.zm.state.ship.x + 0.1; g.y = n.zm.state.ship.y;
+  n.zm.attack();
+  frames(n.zm, 1);
+  assert.equal(n.zm.mode, 'zone');
+  assert.equal(n.zm.battle, null);
+  assert.ok(n.log.some((l) => /BEZ BITWY/.test(l)));
 });
 
 test('styk 1B: fillZoneViewState — płaskie tablice flot z ekstrapolacją reszty kroku, pola spoza widoku pominięte', async () => {
@@ -168,6 +292,32 @@ test('styk 1B: fillZoneViewState — płaskie tablice flot z ekstrapolacją resz
   assert.equal(view.explore[sector.indexOf.get('sol')], 3);
 });
 
+test('styk 1B: view.fleetFaction = fleetFactionIndex (indeks w CORE_FACTIONS, −1 bez frakcji) co klatkę', async () => {
+  const { fillZoneViewState } = await import('../src/game/zone/zoneViewFill.js');
+  const { fleetFactionIndex } = await import('../src/game/sector/sectorFleets.js');
+  const { CORE_FACTIONS } = await import('../src/game/sector/sectorGen.js');
+  const m = make(null);
+  m.zm.startFreshVoid();
+  const fl = m.zm.state.fleets.fleets;
+  const pirate = fl.find((x) => x.kind === 'pirate');
+  const trade = fl.find((x) => x.kind === 'trade' && CORE_FACTIONS.includes(x.faction));
+  assert.equal(fleetFactionIndex(pirate), -1);
+  assert.equal(fleetFactionIndex(null), -1);
+  assert.equal(fleetFactionIndex(trade), CORE_FACTIONS.indexOf(trade.faction));
+  const view = { fleetX: new Float32Array(fl.length), fleetFaction: new Int8Array(fl.length).fill(99) };
+  fillZoneViewState(view, m.zm, 1600, 900);
+  for (let i = 0; i < fl.length; i++) assert.equal(view.fleetFaction[i], fleetFactionIndex(fl[i]));
+  // konwój zmienia frakcję z kursem — następna klatka widoku ma nową barwę
+  const other = CORE_FACTIONS.find((x) => x !== trade.faction);
+  trade.faction = other;
+  fillZoneViewState(view, m.zm, 1600, 900);
+  assert.equal(view.fleetFaction[fl.indexOf(trade)], CORE_FACTIONS.indexOf(other));
+  // bez pola w widoku — nic nie dopisuje
+  const bare = { fleetX: new Float32Array(fl.length) };
+  fillZoneViewState(bare, m.zm, 1600, 900);
+  assert.deepEqual(Object.keys(bare), ['fleetX']);
+});
+
 test('rekord przejścia: pola płaskie dla obrazu (kierunek, barwa, przeładowanie)', () => {
   const m = make('sol');
   m.zm.requestDepart(0, { x: 5.75e6, y: -5.75e6 });
@@ -175,4 +325,143 @@ test('rekord przejścia: pola płaskie dla obrazu (kierunek, barwa, przeładowan
   assert.ok(Math.abs(tr.dirX - Math.SQRT1_2) < 1e-9 && Math.abs(tr.dirY + Math.SQRT1_2) < 1e-9);
   assert.deepEqual([tr.tintR, tr.tintG, tr.tintB, tr.reload], [1, 1, 1, 0]);
   assert.equal(typeof tr.cover, 'number');
+});
+
+test('przegląd 1A (1): warunki wylotu sprawdzane od nowa — w czekaniu na pokład i w fazie out; odmowa przerywa przejście', () => {
+  let blockers = { ...OK };
+  const m = make('sol', {});
+  // podmiana warunków w biegu (hak czyta zmienną)
+  const zm = createZoneMode({ sector, pageSystemId: 'sol', hooks: { departBlockers: () => blockers, craftAboard: () => aboard, message: (t) => msgs.push(t) }, fx: createTransitionFx() });
+  const msgs = [];
+  let aboard = false;
+  zm.setState(createZoneState(sector));
+  assert.equal(zm.requestDepart(0, { x: 5.75e6, y: -5.75e6 }), null);
+  assert.ok(zm.pendingDepart, 'czeka na pokład');
+  blockers = { ...OK, massLocked: true };
+  zm.frame(1 / 60, 1 / 60, null);
+  assert.equal(zm.pendingDepart, null);
+  assert.ok(msgs.some((t) => /PRZERWANY — .*BLOKADA MASY/.test(t)));
+  // w fazie out: start, potem zmiana warunków → abort, tryb układu
+  blockers = { ...OK };
+  aboard = true;
+  zm.requestDepart(0, { x: 5.75e6, y: -5.75e6 });
+  assert.equal(zm.transitions.phase, 'out');
+  blockers = { ...OK, stableFlight: false };
+  zm.frame(1 / 60, 1 / 60, null);
+  assert.equal(zm.transitions.active, false);
+  assert.equal(zm.mode, 'system');
+  assert.ok(m);
+});
+
+test('przegląd 1A (2): wyjątek haka w hold — przejście przerwane, tryb sprzed przejścia, zakrycie zdjęte', () => {
+  const log = [];
+  const zm = createZoneMode({
+    sector, pageSystemId: 'sol', fx: createTransitionFx(),
+    hooks: {
+      departBlockers: () => OK, craftAboard: () => true,
+      freezeWorld: () => { throw new Error('atrapa: zamrożenie padło'); },
+      setZoneView: (on) => log.push(`view:${on}`), showGameUi: (on) => log.push(`ui:${on}`), message: (t) => log.push(t)
+    }
+  });
+  zm.setState(createZoneState(sector));
+  const err = console.error;
+  console.error = () => {};
+  try {
+    zm.requestDepart(0, { x: 5.75e6, y: -5.75e6 });
+    frames(zm, 0.5);
+  } finally { console.error = err; }
+  assert.equal(zm.transitions.active, false);
+  assert.equal(zm.transitions.cover, 0);
+  assert.equal(zm.mode, 'system');
+  assert.ok(log.includes('view:false') && log.includes('ui:true'));
+  assert.ok(log.some((t) => /PRZEJŚCIE PRZERWANE/.test(t)));
+});
+
+test('przegląd 1A (9): nakładka strefy w ustalonej klatce nie formatuje liczb ani nie buduje tablic i napisów (HUD, karta mapy, dziennik)', async () => {
+  const { createZoneOverlay } = await import('../src/ui/zone/zoneOverlay.js');
+  const m = make(null);
+  m.zm.startFreshVoid();
+  m.zm.state.route = { targetId: 'alfa-centauri' };
+  m.zm.state.log.push({ t: 95, text: 'wpis', cls: '' });
+  const ov = createZoneOverlay(sector);
+  ov.nebulaCanvas = {}; ov._nebulaReady = true;
+  const noop = () => {};
+  const metrics = { width: 80 };
+  const texts = [];
+  const ctx = {
+    save: noop, restore: noop, setTransform: noop, fillRect: noop, strokeRect: noop, drawImage: noop, beginPath: noop,
+    moveTo: noop, lineTo: noop, closePath: noop, arc: noop, fill: noop, stroke: noop, setLineDash: noop, clearRect: noop,
+    fillText: (t) => { texts.push(t); }, measureText: () => metrics
+  };
+  const o = { W: 1600, H: 900, dpr: 1, gpuImage: false, mouseX: 700, mouseY: 400, keys: { jump: 'Enter', map: 'M', scan: 'X', attack: 'F', route: 'R', autopilot: 'T' } };
+  m.zm.state.ship.vx = 0; m.zm.state.ship.vy = 0;
+  // liczniki metod, które tworzą napisy i tablice (formatowanie, map / slice / join, padStart)
+  const counted = [[Number.prototype, 'toFixed'], [Number.prototype, 'toLocaleString'], [String.prototype, 'padStart'],
+    [String.prototype, 'replace'], [Array.prototype, 'map'], [Array.prototype, 'slice'], [Array.prototype, 'join']];
+  const steady = (label) => {
+    ov.draw(ctx, m.zm, o);   // klatka pieczenia
+    const calls = {};
+    const saved = counted.map(([obj, k]) => { const f = obj[k]; obj[k] = function (...a) { calls[k] = (calls[k] || 0) + 1; return f.apply(this, a); }; return f; });
+    try {
+      texts.length = 0;
+      for (let i = 0; i < 5; i++) ov.draw(ctx, m.zm, o);
+    } finally { counted.forEach(([obj, k], j) => { obj[k] = saved[j]; }); }
+    assert.deepEqual(calls, {}, `${label}: ${JSON.stringify(calls)}`);
+    assert.ok(texts.length > 5, `${label}: coś narysowano`);
+  };
+  steady('lot');
+  m.zm.toggleMap();
+  m.zm.select(sector.indexOf.get('tau-ceti'));
+  steady('mapa');
+});
+
+test('obraz strefy niegotowy (ZoneView.ready === false): hold wylotu i otwarcia mapy trzyma zakrycie, limit awaryjny', () => {
+  let ready = false;
+  const m = make('sol', { hooks: { viewReady: () => ready } });
+  assert.equal(m.zm.requestDepart(0, { x: 5.75e6, y: -5.75e6 }), null);
+  frames(m.zm, 1.5);
+  // praca hold zrobiona (tryb strefy, scena włączona), zakrycie trzyma do gotowości obrazu
+  assert.equal(m.zm.mode, 'zone');
+  assert.ok(m.log.includes('view:true'));
+  assert.equal(m.zm.transitions.phase, 'hold');
+  assert.equal(m.zm.transitions.cover, 1);
+  // statek strefy stoi pod zakryciem (bez dryfu od miejsca wylotu), zegar strefy idzie
+  const sx = m.zm.state.ship.x;
+  const ck = m.zm.state.clock;
+  frames(m.zm, 1);
+  assert.equal(m.zm.state.ship.x, sx);
+  assert.ok(m.zm.state.clock > ck + 0.9);
+  ready = true;
+  frames(m.zm, 0.6);
+  assert.equal(m.zm.transitions.active, false);
+  assert.ok(m.zm.state.ship.x !== sx, 'po zwolnieniu lot dalej');
+
+  // podgląd mapy z układu (mapOpen) — to samo
+  ready = false;
+  const p = make('sol', { hooks: { viewReady: () => ready } });
+  p.zm.toggleMap();
+  frames(p.zm, 1);
+  assert.equal(p.zm.map.open, true);
+  assert.equal(p.zm.transitions.kind, 'mapOpen');
+  assert.equal(p.zm.transitions.phase, 'hold');
+  ready = true;
+  frames(p.zm, 0.6);
+  assert.equal(p.zm.transitions.active, false);
+
+  // obraz nie wstaje wcale: po limicie zwolnienie (gra nie zostaje pod zakryciem)
+  const q = make('sol', { hooks: { viewReady: () => false } });
+  q.zm.requestDepart(0, { x: 5.75e6, y: -5.75e6 });
+  const warn = console.warn;
+  let warned = 0;
+  console.warn = () => { warned++; };
+  try { frames(q.zm, ZONE_VIEW_WAIT_S + 1, null, 1 / 20); } finally { console.warn = warn; }
+  assert.equal(q.zm.transitions.active, false);
+  assert.equal(q.zm.mode, 'zone');
+  assert.ok(warned >= 1);
+
+  // bez haka (albo bez pola `ready`) — gotowy od razu, jak dotąd
+  const r = make('sol', { hooks: { viewReady: undefined } });
+  r.zm.requestDepart(0, { x: 5.75e6, y: -5.75e6 });
+  frames(r.zm, 1);
+  assert.equal(r.zm.transitions.active, false);
 });

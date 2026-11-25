@@ -21,6 +21,7 @@ import { FACTIONS, FACTION } from '../../data/factions.js';
 import { hashU32, rngStep } from './sectorRandom.js';
 import { zoneAt, createZoneSample, ZONE } from './sectorZone.js';
 import { SECTOR_FLIGHT } from './sectorFlight.js';
+import { CORE_FACTIONS } from './sectorGen.js';
 
 export const FLEET_TICK = 0.1;
 
@@ -167,6 +168,8 @@ export function createFleets(sector, opts = {}) {
       tx: 0, ty: 0, lx: 0, ly: 0, ang: 0,
       timer: 0, target: -1, hunt: 0, cooldown: 0,
       loot: kind === 'trade',
+      // zniszczone okręty składu (bitwa gracza w strefie — `applyPlayerBattle`); po powrocie z bazy 0
+      losses: 0,
       nebula: 0, sensorMul: 1, playerCooldown: 0,
       rng: hashU32(sector.seed, 'flota', kind, n),
       ...extra
@@ -298,7 +301,7 @@ function tickOnce(state, sector, player, dt = FLEET_TICK) {
     if (f.cooldown > 0) f.cooldown -= dt;
     if (f.mode === MODE.GONE) {
       f.timer -= dt;
-      if (f.timer <= 0) dockAt(f, f.home, rrange(f, 2, 8));
+      if (f.timer <= 0) { f.losses = 0; dockAt(f, f.home, rrange(f, 2, 8)); }
       continue;
     }
     if (f.mode === MODE.DOCKED) {
@@ -581,8 +584,8 @@ function resolveContact(state, sector, f) {
     return;
   }
   const t = fleets[f.target];
-  const a = f.strength + rnd(f) * 2;
-  const b = t.strength + rnd(t) * 2;
+  const a = fleetCombatStrength(f) + rnd(f) * 2;
+  const b = fleetCombatStrength(t) + rnd(t) * 2;
   if (f.kind === 'pirate') {
     if (a > b) {
       t.loot = false;
@@ -612,6 +615,70 @@ function resolveContact(state, sector, f) {
   pushEvent(state, 'bitwa', `Bitwa: ${winner.name} rozbija ${loser.kind === 'pirate' ? 'piratów' : 'patrol'} (${loser.name})`, winner.id, loser.id, f.x, f.y);
   if (winner === f) endHunt(state, sector, f);
   else goHome(winner, sector.systems);
+}
+
+/**
+ * Liczebność floty (długość `fleetComposition`) bez budowy listy — ten sam hasz i ten sam pierwszy los co skład.
+ */
+export function fleetSizeOf(f) {
+  const h = { rng: hashU32('skład floty', f.id, f.kind, f.strength) };
+  const s = f.strength | 0;
+  const [base, perS, spread] = FLEET_SIZE[f.kind] || FLEET_SIZE.pirate;
+  const n = base + perS * s + Math.floor(rngStep(h) * (spread + 1));
+  if (f.kind === 'trade') return n + 2 * Math.max(0, s - 1) + (s >= 3 ? 1 : 0);
+  return n;
+}
+
+/** Siła floty w starciach flot: `strength` × (1 − straty / liczebność). */
+export function fleetCombatStrength(f) {
+  const lost = f.losses | 0;
+  if (!lost) return f.strength;
+  const n = fleetSizeOf(f);
+  return n > 0 ? f.strength * Math.max(0, 1 - lost / n) : f.strength;
+}
+
+/**
+ * Wynik bitwy gracza z flotą `fleetId` (bitwa w strefie — src/game/zone/zoneBattle.js, docs/PLAN-mapa-gwiezdna.md
+ * § „Model walki”): `outcome` 'victory' — cały skład zniszczony: flota rozbita (`GONE`, powrót z bazy jak przegrany
+ * starcia flot, `loot = false`, straty zerują się po powrocie); 'escape' — gracz uciekł: flota zostaje w miejscu bitwy,
+ * `losses += destroyed`, pościg za graczem wstrzymany 60 s, dalej powrót do kryjówki; 'defeat' — bez zmian (zwykła
+ * śmierć gracza, wczytanie zaczyna spotkanie od początku). Deterministycznie (los tylko z `rng` floty). Zwraca rekord
+ * floty albo null.
+ */
+export function applyPlayerBattle(state, sector, fleetId, { outcome, destroyed = 0 } = {}) {
+  const f = state.fleets.find((x) => x.id === fleetId);
+  if (!f) return null;
+  if (outcome === 'victory') {
+    f.mode = MODE.GONE;
+    f.timer = rrange(f, state.opts.respawn[0], state.opts.respawn[1]);
+    f.target = -1;
+    f.hop = -1;
+    f.hunt = 0;
+    f.loot = false;
+    f.losses = 0;
+    f.vx = 0;
+    f.vy = 0;
+    return f;
+  }
+  if (outcome === 'escape') {
+    const n = fleetSizeOf(f);
+    f.losses = Math.max(0, Math.min(n, (f.losses | 0) + Math.max(0, destroyed | 0)));
+    if (f.losses >= n) return applyPlayerBattle(state, sector, fleetId, { outcome: 'victory' });
+    f.playerCooldown = state.t + 60;
+    f.cooldown = Math.max(f.cooldown, 20);
+    if (f.kind === 'pirate') goHome(f, sector.systems);
+    return f;
+  }
+  return f;
+}
+
+/**
+ * Indeks frakcji floty w `CORE_FACTIONS` (barwa floty w obrazie strefy — `view.fleetFaction`, etap 1B), −1 = bez frakcji
+ * rdzenia (piraci, nieznana). Konwój zmienia frakcję z kursem (`f.faction` z układu startu), więc obraz czyta go co
+ * klatkę. Bez alokacji.
+ */
+export function fleetFactionIndex(f) {
+  return f ? CORE_FACTIONS.indexOf(f.faction) : -1;
 }
 
 /**
