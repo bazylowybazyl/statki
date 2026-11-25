@@ -506,7 +506,7 @@ test('przegląd etapu 2 (5): wyjątek w hold skoku z pola — bitwa wraca w cał
 function longFx() {
   const fx = createTransitionFx();
   fx.register('intercept', { name: 'test-dlugi', durations: { charge: 1.2, out: 1.3, in: 0.5, settle: 0.5 } });
-  fx.register('depart', { name: 'test-dlugi', durations: { charge: 2.5, out: 1.5, in: 0.5, settle: 0.5 } });
+  fx.register('depart', { name: 'test-dlugi', durations: { charge: 2.5, out: 2.0, in: 0.5, settle: 0.5 } });
   fx.register('disengage', { name: 'test-dlugi', durations: { charge: 2.5, out: 1.5, in: 0.5, settle: 0.5 } });
   return fx;
 }
@@ -549,7 +549,7 @@ test('przegląd etapu 2 (3): F5 w charge / out przechwycenia (długie fazy) — 
 
 test('przegląd etapu 2 (6): POWRÓT skrzydła dopiero w hold (freezeWorld) — przerwany wylot / skok z pola w długim charge go nie wysyła', () => {
   let blocked = false;
-  const a = makeLong('sol', { departBlockers: () => ({ ...OK, atJumpPoint: !blocked }) });
+  const a = makeLong('sol', { departBlockers: () => ({ ...OK, massLocked: blocked }) });
   assert.equal(a.zm.requestDepart(0, { x: 5.75e6, y: -5.75e6 }), null);
   frames(a.zm, 1);
   assert.equal(a.zm.transitions.phase, 'charge');
@@ -639,4 +639,65 @@ test('nakładka strefy gaśnie z 1 − cover przejścia: w hold bez podpisów i 
   assert.ok(texts.length > 0);
   assert.ok(maxTextAlpha <= 1 - tr.cover + 1e-6 && maxTextAlpha > 0, `in — krycie podpisów ${maxTextAlpha} ≤ 1 − ${tr.cover}`);
   assert.equal(ctx.globalAlpha, 1);
+});
+
+test('wylot (długie fazy 2,5 / 2,0 s): okrąg punktu skoku tylko przy starcie — Atlas tuż przy brzegu, rozbieg choreografii wyprowadza go poza okrąg, skok przechodzi; inne warunki dalej przerywają', () => {
+  let inCircle = true;
+  let massLocked = false;
+  const m = makeLong('sol', { departBlockers: () => ({ ...OK, atJumpPoint: inCircle, massLocked }) });
+  assert.equal(m.zm.requestDepart(0, { x: 5.75e6, y: -5.75e6 }), null);
+  frames(m.zm, 1);
+  assert.equal(m.zm.transitions.phase, 'charge');
+  inCircle = false;   // rozbieg ku rogowi wyprowadził Atlasa poza okrąg 60 tys. j.
+  frames(m.zm, 2);
+  assert.equal(m.zm.transitions.phase, 'out', 'charge bez przerwania mimo wyjścia z okręgu');
+  frames(m.zm, 2.5);
+  assert.equal(m.zm.mode, 'zone', 'wylot doszedł do strefy');
+  // start poza okręgiem — odmowa jak dotąd
+  const n = makeLong('sol', { departBlockers: () => ({ ...OK, atJumpPoint: false }) });
+  assert.ok(n.zm.requestDepart(0, { x: 5.75e6, y: -5.75e6 }));
+  assert.equal(n.zm.transitions.active, false);
+  // blokada masy w `out` — przerywa
+  const b = makeLong('sol', { departBlockers: () => ({ ...OK, massLocked }) });
+  b.zm.requestDepart(0, { x: 5.75e6, y: -5.75e6 });
+  frames(b.zm, 3);
+  assert.equal(b.zm.transitions.phase, 'out');
+  massLocked = true;
+  frames(b.zm, 0.1);
+  assert.equal(b.zm.transitions.active, false);
+  assert.equal(b.zm.mode, 'system');
+});
+
+test('skok z pola (długie fazy 2,5 / 1,5 s): histereza — start ≥ 30 km, w charge / out wróg w 27 km nie przerywa, w 24 km przerywa', () => {
+  let nearest = 31000;
+  const m = makeLong(null, { disengageBlockers: () => ({ dead: false, enemyNear: nearest < 30000, nearest }) });
+  m.zm.startFreshVoid();
+  const f = m.zm.state.fleets.fleets.find((x) => x.kind === 'pirate');
+  f.mode = 2; f.x = m.zm.state.ship.x + 0.1; f.y = m.zm.state.ship.y;
+  m.zm.attack();
+  frames(m.zm, 4);
+  assert.equal(m.zm.mode, 'battle');
+  // start: wróg w 29 km — odmowa (30 km)
+  nearest = 29000;
+  assert.match(m.zm.requestDisengage(), /30 KM/);
+  nearest = 31000;
+  assert.equal(m.zm.requestDisengage(), null);
+  frames(m.zm, 1);
+  assert.equal(m.zm.transitions.phase, 'charge');
+  nearest = 27000;   // wróg dochodzi, ale ponad progiem przerwania 25 km
+  frames(m.zm, 1);
+  assert.equal(m.zm.transitions.kind, 'disengage', 'wróg w 27 km w charge — skok trwa');
+  nearest = 24000;
+  frames(m.zm, 0.1);
+  assert.equal(m.zm.transitions.active, false, 'wróg w 24 km — skok przerwany');
+  assert.equal(m.zm.mode, 'battle');
+  assert.ok(m.log.some((l) => /PRZERWANY — SKOK W STREFĘ: WRÓG BLIŻEJ NIŻ 30 KM/.test(l)), 'komunikat bez zmian');
+  // w `out` to samo: 27 km — skok dochodzi do strefy
+  nearest = 31000;
+  m.zm.requestDisengage();
+  frames(m.zm, 3);
+  assert.equal(m.zm.transitions.phase, 'out');
+  nearest = 27000;
+  frames(m.zm, 3);
+  assert.equal(m.zm.mode, 'zone');
 });

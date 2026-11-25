@@ -21,7 +21,8 @@
 //                                       bitwy, plan spotkania, fale wroga); false — spotkanie niemożliwe (lot dalej)
 //   hooks.reloadIntoBattle(battle, tr) — `hold` przechwycenia na stronie UKŁADU: zapis (`battle`), rekord przejścia,
 //                                       przeładowanie do `?strefa=1&wczytaj=1&przejscie=intercept`
-//   hooks.disengageBlockers()         → { dead, enemyNear } (skok w strefę z pola: żaden wróg bliżej niż 30 km)
+//   hooks.disengageBlockers()         → { dead, enemyNear, nearest } (skok w strefę z pola: start — żaden wróg bliżej
+//                                       niż 30 km; w `charge` / `out` przerwanie dopiero poniżej 25 km — `nearest` [j.])
 //   hooks.onDisengageCharge(tr)       — `charge` skoku z pola: TRAVEL TO gaśnie (POWRÓT skrzydła — w `hold`)
 //   hooks.battleResult(battle, tr)    → { outcome, destroyed, heading } — `hold` skoku z pola: wynik (bez zmian świata)
 //   hooks.battleClear(battle, tr)     — `hold` skoku z pola, NA KOŃCU (po wyniku, trybie i zamrożeniu): sprzątnięcie
@@ -45,6 +46,7 @@ import {
 } from './zoneState.js';
 import { departBlockReason, arriveBlockReason } from './zoneRules.js';
 import { applyPlayerBattle, FLEET_MODE } from '../sector/sectorFleets.js';
+import { ZONE_BATTLE } from './zoneBattle.js';
 
 /** Kamera strefy (px CSS na ly): lot jak w demie, mapa — swobodna; zoom przejść (SPEC P1–P3). */
 export const ZONE_CAMERA = Object.freeze({
@@ -404,7 +406,7 @@ export function createZoneMode(opts) {
       }
       const trd = zm.transitions.current;
       if (trd && trd.kind === 'depart' && (trd.phase === 'charge' || trd.phase === 'out')) {
-        const why = departRecheck();
+        const why = departRecheck(true);
         if (why) { call('message', `SKOK W STREFĘ PRZERWANY — ${why}`, 2.4, 'warn'); zm.transitions.abort(); }
       }
       // skok z pola bitwy: czekanie na pokład i fazy `charge` / `out` — warunki od nowa (wróg bliżej niż 30 km przerywa)
@@ -414,7 +416,7 @@ export function createZoneMode(opts) {
         else if (call('craftAboard')) startDisengage();
       }
       if (trd && trd.kind === 'disengage' && (trd.phase === 'charge' || trd.phase === 'out')) {
-        const why = disengageRecheck();
+        const why = disengageRecheck(true);
         if (why) { call('message', `SKOK W STREFĘ PRZERWANY — ${why}`, 2.4, 'warn'); zm.transitions.abort(); }
       }
       // `hold` czekający na obraz strefy: statek strefy stoi pod zakryciem (miejsce wylotu / bitwy bez dryfu), floty
@@ -516,10 +518,18 @@ export function createZoneMode(opts) {
   }
 
   /** Powód odmowy skoku z pola bitwy teraz (hak `disengageBlockers`) albo null. */
-  function disengageRecheck() {
+  /**
+   * `running` — skok już w `charge` / `out` (histereza, decyzja sesji prowadzącej 2026-11-25): start wymaga, żeby żaden
+   * wróg nie był bliżej niż 30 km (`ZONE_BATTLE.disengageRange`), a w trakcie przerywa dopiero wróg poniżej 25 km
+   * (`disengageAbortRange`). Hak bez `nearest` — sama flaga `enemyNear` (30 km) w obu przypadkach.
+   */
+  function disengageRecheck(running = false) {
     const f = call('disengageBlockers') || {};
     if (f.dead) return 'SKOK W STREFĘ: ATLAS ZNISZCZONY';
-    if (f.enemyNear) return 'SKOK W STREFĘ: WRÓG BLIŻEJ NIŻ 30 KM';
+    const near = Number.isFinite(f.nearest)
+      ? f.nearest < (running ? ZONE_BATTLE.disengageAbortRange : ZONE_BATTLE.disengageRange)
+      : !!f.enemyNear;
+    if (near) return 'SKOK W STREFĘ: WRÓG BLIŻEJ NIŻ 30 KM';
     return null;
   }
   function startDisengage() {
@@ -531,10 +541,15 @@ export function createZoneMode(opts) {
     });
   }
 
-  /** Powód odmowy wylotu teraz (warunki z haka `departBlockers`) albo null. */
-  function departRecheck() {
+  /**
+   * Powód odmowy wylotu teraz (warunki z haka `departBlockers`) albo null. `running` — wylot już w `charge` / `out`
+   * (decyzja sesji prowadzącej 2026-11-25): okrąg punktu skoku wymagany tylko przy STARCIE (żądanie i czekanie na
+   * pokład) — w trakcie sterowanie jest zablokowane, a Atlas przesuwa tylko choreografia skoku (rozbieg ku rogowi);
+   * reszta warunków (blokada masy, zwykły lot, kampania, podzielony ekran) — jak przy starcie.
+   */
+  function departRecheck(running = false) {
     const f = call('departBlockers') || {};
-    return departBlockReason({ ...f, transition: false });
+    return departBlockReason(running ? { ...f, atJumpPoint: true, transition: false } : { ...f, transition: false });
   }
 
   function startDepart() {
