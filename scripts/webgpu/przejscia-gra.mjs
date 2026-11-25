@@ -8,7 +8,7 @@
 // pipeline'y synchroniczne — ma być 0, w trybie off tylko znana czwórka PMREM).
 //
 //   node scripts/webgpu/przejscia-gra.mjs [--tryby worker,off] [--out .tmp/przejscia/gra] [--cel alfa-centauri]
-//        [--query przejscia=fade] [--limit 60] [--cisza 20] [--mimoBezczynnego 1]
+//        [--query przejscia=fade] [--limit 60] [--cisza 20] [--mimoBezczynnego 1] [--do p1]
 //
 // Strażniki jak `przejscia-demo.mjs`: mecz użytkownika (League of Legends.exe, rs2client.exe) — przebieg nie rusza i
 // przerywa się; Chrome w takcie monitora, `?limitKlatek=60`, najwyżej 1920 × 1080, jeden Chrome harnessu naraz.
@@ -62,7 +62,11 @@ if (cisza.zajete) { console.error('maszyna zajęta przez inny harness — koniec
 const READY = '!!(window.Core3D && window.Core3D.isInitialized && window.ship && window.__harness && window.DevScene && window.PlayerSave && window.ZoneDev)';
 const RUNNING = "document.getElementById('loading')?.classList.contains('hidden') && !!window.ZoneMode && ((window.__frameId || 0) > 30 || (window.ZoneDev.frames || 0) > 30)";
 const SYNC_PAGE = '(() => (window.__harness?.pipes?.list || []).filter((p) => p.sync && !p.compute && !p.budowa).map((p) => p.nazwa))()';
-const TR = '(() => { const t = window.ZoneMode && window.ZoneMode.transition; return t ? { kind: t.kind, phase: t.phase, u: Math.round(t.u * 1000) / 1000, cover: Math.round(t.cover * 1000) / 1000, fx: t.fx } : null; })()';
+const TR = `(() => { const t = window.ZoneMode && window.ZoneMode.transition; if (!t) return null;
+  const c = window.camera, sh = window.ship;
+  return { kind: t.kind, phase: t.phase, u: Math.round(t.u * 1000) / 1000, cover: Math.round(t.cover * 1000) / 1000, fx: t.fx,
+    zoom: c ? Math.round(c.zoom * 1000) / 1000 : null, zoomCel: c ? Math.round(c.targetZoom * 1000) / 1000 : null,
+    rozkaz: sh && sh.command ? sh.command.type : null, v: sh && sh.vel ? Math.round(Math.hypot(sh.vel.x, sh.vel.y)) : null }; })()`;
 const ORDER = ['charge', 'out', 'hold', 'in', 'settle'];
 
 const report = { args, cisza, tryby: [] };
@@ -195,6 +199,7 @@ for (const [mi, mode] of modes.entries()) {
     await step(60);
     await shot('p1-lot', 'P1: lot w strefie po settle');
     await collect('Słońce (P3, P1)');
+    if (String(args.do || '') === 'p1') throw new Error('koniec na życzenie (--do p1)');
 
     // ── P4: przechwycenie na stronie układu → przeładowanie w stronę pustki ──
     const fid = await ev('window.ZoneDev.encounter(null, "pirate")');
