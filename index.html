@@ -18319,11 +18319,12 @@
       zoneViewInit();
     }
     /**
-     * Obraz GPU strefy w ogóle jest (moduł 1B z `init` i stanem widoku, nie wyłączony `?strefaObraz=0`). Bez niego —
-     * obraz zastępczy nakładki 2D (tryb worker: kanwa gry wprost, bez lekkich stron).
+     * Obraz GPU strefy w ogóle jest: moduł 1B z `init` i stanem widoku, `ZoneView.usable !== false` (SPEC — false przy
+     * `?strefaObraz=0` albo niezgodnym sektorze workera; pole czytane co klatkę, bo niezgodność workera przychodzi później).
+     * Bez niego — obraz zastępczy nakładki 2D jak bez modułu (tryb worker: kanwa gry wprost, bez lekkich stron).
      */
     function zoneGpuImage() {
-      return !!(ZoneView && !ZoneView.disabled && zoneViewState);
+      return !!(ZoneView && ZoneView.usable !== false && !ZoneView.disabled && zoneViewState);
     }
     /**
      * Obraz GPU strefy narysowany na kanwie `g` tej klatki: tryb off — `ZoneView.blit` (false = obraz jeszcze
@@ -18344,7 +18345,8 @@
     }
     /** Obraz strefy gotowy (hak `viewReady` kontrolera): bez modułu albo bez pola `ready` — gotowy. */
     function zoneViewIsReady() {
-      if (!ZoneView) return true;
+      // bez modułu albo z obrazem niezdatnym (`usable` false) nie ma na co czekać — obraz zastępczy nakładki
+      if (!ZoneView || ZoneView.usable === false || ZoneView.disabled) return true;
       try { return ZoneView.ready !== false; } catch { return true; }
     }
 

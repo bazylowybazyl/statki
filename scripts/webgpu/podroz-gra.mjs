@@ -14,7 +14,9 @@
 //   6. powrót do strefy (P1) i do układu strony bez przeładowania (P2a);
 //   7. zapis w strefie, strona INNEGO układu (`?uklad=sol`) → „Wczytaj” → `reloadIntoVoid` (`?strefa=1&wczytaj=1`)
 //      → tryb strefy w tym samym miejscu;
-//   8. strona pustki wprost (`?strefa=1`) z zapisem w strefie — „Wczytaj”, tryb strefy.
+//   8. strona pustki wprost (`?strefa=1`) z zapisem w strefie — „Wczytaj”, tryb strefy;
+//  8b. strona pustki z `?strefaObraz=0` (ZoneView.usable false) — obraz zastępczy nakładki 2D, strefa nie czarna (zrzut).
+// Przy wylocie (krok 2) zakrycie ma schodzić dopiero przy gotowym obrazie strefy (`hold` czeka na ZoneView.ready).
 // ETAP 2 — bitwa w strefie (`--bitwa 0` pomija; reguła `strefa-w-grze`, „Etap 2”):
 //   9. przechwycenie na stronie pustki (`ZoneDev.encounter(null, 'pirate')`, bez przeładowania) → tryb bitwy, Atlas w
 //      miejscu bitwy z pędem, fala piratów z warpa 8–14 km (uzbrojeni), wezwanie wsparcia w bitwie;
@@ -50,6 +52,7 @@ import { writeFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { execFile } from 'node:child_process';
 import { parseArgs, startVite, startChrome, attachLogs, waitFor, evaluate, sleep, repo, osobneLosowanieUuid } from './wspolne.mjs';
+import { decodePng } from './png.mjs';
 
 const args = parseArgs();
 const modes = String(args.tryby || 'worker,off').split(',').map((s) => s.trim()).filter(Boolean);
@@ -356,6 +359,14 @@ for (const [mi, mode] of modes.entries()) {
     // 2. Wylot P1 (bez przeładowania)
     krok('2. wylot P1 i lot w strefie');
     const dep = await ev('window.ZoneDev.depart(0)');
+    // zakrycie schodzi (faza `in`) dopiero przy gotowym obrazie strefy: `hold` czeka na ZoneView.ready (także zapasowy
+    // wypiek przy pierwszym włączeniu strefy — brak plików tła / zły stempel)
+    await runUntil('(() => { const t = window.ZoneDev.stats().transition; return !!t && (t.phase === "in" || t.phase === "settle"); })()', TR_FRAMES, 2);
+    const sIn = await stats();
+    check('wylot: zakrycie schodzi przy gotowym obrazie strefy (hold czeka na ZoneView.ready)', !!sIn.transition && (sIn.zoneReady || !sIn.zoneGpu),
+      { transition: sIn.transition, zoneGpu: sIn.zoneGpu, zoneReady: sIn.zoneReady, image: sIn.zoneImage && { mode: sIn.zoneImage.mode, texturesReady: sIn.zoneImage.texturesReady, warmDone: sIn.zoneImage.warmDone, bakes: sIn.zoneImage.bakes } });
+    await step(2);
+    await shot('05a-strefa-pierwsze-klatki');
     const okDep = await runUntil('window.ZoneDev.mode === "zone" && !window.ZoneDev.stats().transition', TR_FRAMES);
     const sZone = await stats();
     check('P1: wylot rogiem NE bez przeładowania → tryb strefy', dep === null && okDep && await ev('window.__podrozStrona === "sol-1"'), { dep, sZone });
@@ -503,6 +514,27 @@ for (const [mi, mode] of modes.entries()) {
     check('strona pustki: zapis w strefie wczytany, tryb strefy, miejsce sprzed F5', pageV.voidPage && pageV.wczytaj && sV.mode === 'zone' && sV.voidPage && dV < 0.05,
       { pageV, live: live8.ship, ship: sV.ship, dV });
     await shot('12-strona-pustki');
+
+    // 8b. Obraz strefy wyłączony (`?strefaObraz=0`, ZoneView.usable false): obraz zastępczy nakładki 2D, strefa nie czarna
+    krok('8b. strona pustki z ?strefaObraz=0', LOAD_LIMIT);
+    await navigate('&strefa=1&strefaObraz=0', 'pustka bez obrazu GPU (?strefaObraz=0)');
+    await loadFromMenu();
+    await step(30);
+    const s8b = await stats();
+    const png8b = await race(cdp.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false }), 15000, 'zrzut 8b');
+    writeFileSync(join(out, `${mode}__12b-pustka-bez-obrazu-gpu.png`), Buffer.from(png8b.data, 'base64'));
+    const img8b = decodePng(Buffer.from(png8b.data, 'base64'));
+    // czarna strefa = piksele (0, 0, 0); obraz zastępczy ma tło #03050b, mgławice i gwiazdy
+    let black = 0, lit = 0;
+    const px = img8b.width * img8b.height;
+    for (let i = 0; i < px; i++) {
+      const r = img8b.data[i * 4], g = img8b.data[i * 4 + 1], b = img8b.data[i * 4 + 2];
+      if (r === 0 && g === 0 && b === 0) black++;
+      if (r + g + b > 120) lit++;
+    }
+    check('?strefaObraz=0: tryb strefy, obraz GPU niezdatny (usable false) — obraz zastępczy nakładki, strefa nie czarna',
+      s8b.mode === 'zone' && s8b.zoneView && !s8b.zoneGpu && s8b.zoneReady && black / px < 0.2 && lit / px > 0.001,
+      { zoneView: s8b.zoneView, zoneGpu: s8b.zoneGpu, zoneReady: s8b.zoneReady, czarne: +(black / px).toFixed(3), jasne: +(lit / px).toFixed(4), canvasOpacity: s8b.canvasOpacity });
 
     // ── ETAP 2: bitwa w strefie (strona pustki: przechwycenie bez przeładowania; strona układu — z przeładowaniem) ──
     if (BITWA) {
