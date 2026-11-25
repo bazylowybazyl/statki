@@ -258,7 +258,7 @@ export function createZoneMode(opts) {
       zm.map.open = false;
       zm.cam.free = false;
       st.autopilot = null;
-      zoneLog(st, who === 'player' ? `Atak na bandę ${f.name}` : `Przechwycenie: banda ${f.name}`);
+      zoneLog(st, who === 'player' ? `Atak: ${f.name}` : `Przechwycenie: ${f.name}`);
       call('message', `${who === 'player' ? 'ATAK' : 'PRZECHWYCENIE'}: ${String(f.name).toUpperCase()} — WYJŚCIE Z NURTU`, 2.6, 'warn');
       return zm.transitions.start('intercept', {
         seed: ((st.clock * 1000) >>> 0) ^ 0x1e7c3a,
@@ -663,7 +663,7 @@ export function createZoneMode(opts) {
       zm.cam.zoom = zm.cam.zoomTarget = ZONE_CAMERA.flight;
       call('setZoneView', true);
       call('showGameUi', false);
-      zoneLog(st, `Bitwa${b?.name ? ` z bandą ${b.name}` : ''}: ${outcome === 'victory' ? 'zwycięstwo' : 'ucieczka'} — zniszczone okręty: ${destroyed}`);
+      zoneLog(st, `Bitwa${b?.name ? ` (${b.name})` : ''}: ${outcome === 'victory' ? 'zwycięstwo' : 'ucieczka'} — zniszczone okręty: ${destroyed}`);
       releaseWhenViewReady(tr);
     } else if (typeof hooks.holdHook === 'function') {
       // rodzaje bez pracy tutaj (bitwa — etap 2): hak gry, który sam zwalnia `hold`
