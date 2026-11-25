@@ -18,7 +18,7 @@
 // A/B: `--query "&przejscia=fade"`, `--query "&strefaObraz=0"`, `--root` (inne drzewo gry — eksport `main`).
 //
 //   node scripts/webgpu/przeladowania-gra.mjs [--wczytania 6] [--trasa przejscia|strony] [--uklady sol,alfa-centauri]
-//     [--tryb worker|off] [--query "&…"] [--root <drzewo>] [--chrome "<flagi>"] [--tag x] [--cisza 20] [--odstep 3000]
+//     [--f5 reload|navigate] [--tryb worker|off] [--query "&…"] [--root <drzewo>] [--chrome "<flagi>"] [--tag x] [--cisza 20] [--odstep 3000]
 // Wynik: `.tmp/przeladowania/<tag>/wynik.json` + tabela w konsoli. Harness: headless z taktem, `?limitKlatek=60`,
 // strażnik meczu użytkownika i ciszy (jak podroz-gra).
 import { writeFileSync, mkdirSync, readFileSync } from 'node:fs';
@@ -38,6 +38,7 @@ const ROOT = args.root ? resolve(args.root) : repo;
 const CISZA = Number(args.cisza ?? 20);
 const ODSTEP = Number(args.odstep ?? 3000);
 const LIMIT = Number(args.limit ?? 60);
+const F5 = String(args.f5 || 'reload');
 mkdirSync(out, { recursive: true });
 if (process.env.HULLFALL_HARNESS_TAKT === undefined) process.env.HULLFALL_HARNESS_TAKT = '1';
 const INJECT = readFileSync(join(repo, 'scripts/webgpu/harness-strona.js'), 'utf8');
@@ -207,6 +208,16 @@ const navigate = async (q) => {
   await waitFor(cdp, MENU, 240000, 500);
   return t0;
 };
+const reload = async () => {
+  await przedNawigacja();
+  const t0 = Date.now();
+  await ev('(() => { window.__przedF5 = true; return true; })()');
+  await cdp.send('Page.reload', { ignoreCache: false });
+  const w = await waitOrAlloc(`!window.__przedF5 && ${READY}`, 240000);
+  if (!w.ok) { await blad('F5 (reload)', w); return null; }
+  await waitFor(cdp, MENU, 240000, 500);
+  return t0;
+};
 const startGry = async (jak, t0, how) => {
   if (how === 'nowa') {
     await ev(`(() => { document.getElementById('btn-new-game')?.click(); return true; })()`);
@@ -261,8 +272,10 @@ try {
     await wczytane(`przylot (przeładowanie przejścia)`, t0);
     await runUntil('!window.ZoneDev.stats().transition', 600);
     if (nr >= N) break;
-    // F5 w układzie: zapis z `beforeunload`, „Wczytaj”
-    t0 = await navigate('');
+    // F5 w układzie: zapis z `beforeunload`, „Wczytaj”. `--f5 reload` (domyślnie) — przeładowanie jak klawisz F5 gracza
+    // (bez nowego wpisu historii); `--f5 navigate` — nawigacja do adresu bez `?uklad=` jak podroz-gra (nowy wpis
+    // historii: stara strona może zostać w bfcache — jak przy wpisaniu adresu w pasek)
+    t0 = F5 === 'navigate' ? await navigate('') : await reload();
     ok = t0 != null && await startGry('F5 + Wczytaj', t0, 'wczytaj');
   }
   if (meczPrzerwal) report.przerwane = 'mecz użytkownika';
