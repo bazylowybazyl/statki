@@ -19165,8 +19165,8 @@
     }
     /**
      * Świat bitwy sprzątnięty (hold skoku z pola): wszystkie okręty strony pustki znikają bez wraku (wróg, skrzydło
-     * w POWROCIE, myśliwce), wezwania w drodze odwołane, wraki (gorące i zimne), pociski, rakiety i niezebrane kontenery
-     * przepadają — po powrocie do bitwy (to samo miejsce) nic nie zostaje ze starego pola.
+     * w POWROCIE, myśliwce), wezwania w drodze odwołane, wraki (gorące i zimne), pociski, rakiety, zdarzenia rdzeni
+     * reaktorów, odroczone starty myśliwców i niezebrane kontenery przepadają — po powrocie do bitwy (to samo miejsce) nic nie zostaje ze starego pola.
      */
     function zoneBattleClearField() {
       zoneBattleCancelCalls();
@@ -19182,6 +19182,12 @@
       coldWrecks.length = 0;
       bullets.length = 0;
       try { window.rocketSystem3D?.clearAll?.(); } catch (err) { console.warn('[strefa] bitwa: rakiety', err); }
+      // rdzenie reaktorów: strumienie, kule, wybuchy wtórne i detonacje odroczone (zegar stoi w strefie — ożyłyby w
+      // następnej bitwie w tym samym miejscu); odroczone starty myśliwców nosicieli. GameBlasts kolejki nie ma — wybuch
+      // idzie od razu rekordem do renderu.
+      try { ReactorGame.clear(); } catch (err) { console.warn('[strefa] bitwa: rdzenie reaktorów', err); }
+      __carrierSpawnQueue.length = 0;
+      __fighterLaunchQueue.length = 0;
       clearLootContainers(lootContainers);
     }
     /** Hak `battleEnd` (hold skoku z pola): wynik spotkania, kurs Atlasa, sprzątnięcie świata bitwy. */
