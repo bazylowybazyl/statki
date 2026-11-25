@@ -19109,11 +19109,12 @@
       return can;
     }
 
-    /** Klatka bitwy (po kroku świata, czas gry): śmierci i łup, fale, koniec spotkania, dostępność skoku z pola. */
-    function zoneBattleFrame(dt) {
+    /**
+     * Śmierci okrętów wroga od ostatniego przeglądu: licznik zestrzeleń (`spill` — z łupem i komunikatem; okręt zniknięty
+     * bez zniszczenia — pominięty). Zwraca liczbę żywych śledzonych okrętów.
+     */
+    function zoneBattleCountDeaths(spill) {
       const B = ZoneBattle;
-      if (!B.plan || !(dt > 0)) return;
-      B.t += dt;
       let alive = 0;
       for (let i = 0; i < B.tracked.length; i++) {
         const t = B.tracked[i];
@@ -19124,12 +19125,22 @@
           if (!t.rec) continue;
           if (e.warpedOut) { B.failed++; continue; }
           B.destroyed++;
-          zoneBattleSpillLoot(t);
-          pushZoneMessage(`WRÓG ZNISZCZONY: ${B.destroyed} / ${B.plan.total}`, 1.8, { tone: 'good', label: 'BITWA' });
+          if (spill) {
+            zoneBattleSpillLoot(t);
+            pushZoneMessage(`WRÓG ZNISZCZONY: ${B.destroyed} / ${B.plan.total}`, 1.8, { tone: 'good', label: 'BITWA' });
+          }
           continue;
         }
         alive++;
       }
+      return alive;
+    }
+    /** Klatka bitwy (po kroku świata, czas gry): śmierci i łup, fale, koniec spotkania, dostępność skoku z pola. */
+    function zoneBattleFrame(dt) {
+      const B = ZoneBattle;
+      if (!B.plan || !(dt > 0)) return;
+      B.t += dt;
+      const alive = zoneBattleCountDeaths(true);
       if (!ship || ship.destroyed) return;
       // fala: tylko póki skład nie jest cały wezwany (nextWave bez fali — wspólna pusta tablica, bez alokacji)
       if (B.plan.spawned < B.plan.total && B.t >= B.nextWaveAt) {
@@ -19202,6 +19213,9 @@
     /** Hak `battleResult` (hold skoku z pola): wynik spotkania i kurs Atlasa — bez zmian świata. */
     function zoneBattleResult() {
       const B = ZoneBattle;
+      // zestrzelenia z klatki `hold` (kontroler idzie przed klatką bitwy) — do wyniku, bez fal i łupu (przegląd
+      // etapu 2, uwaga 8: inaczej ostatni okręt zestrzelony tuż przed skokiem dawał `escape` zamiast `victory`)
+      if (B.plan) zoneBattleCountDeaths(false);
       const destroyed = B.destroyed;
       const outcome = B.plan ? encounterOutcome(B.plan, destroyed, false) : 'escape';
       return { outcome, destroyed, heading: Number(ship?.angle) || 0 };
