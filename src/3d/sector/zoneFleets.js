@@ -18,35 +18,40 @@ import {
 } from 'three/tsl';
 import { acesGryInv } from '../skybake/skyGameColor.js';
 import { createCanvas2D, loadImageBitmap } from '../canvas2d.js';
-import { fleetComposition, hashU32, FLEET_KINDS, SECTOR_FLIGHT } from '../../game/sector/index.js';
+import { fleetComposition, hashU32, FLEET_KINDS, SECTOR_FLIGHT, CORE_FACTIONS } from '../../game/sector/index.js';
 import { FACTIONS } from '../../data/factions.js';
-
-const url = (p) => new URL(p, import.meta.url).href;
 
 /**
  * Sylwetki: klucz → plik sprite'a gry i długość ikony [px CSS przy skali 1 — zoom lotu 190 px/ly]. Małe jak na mapie
  * Starsectora (uwaga użytkownika 2026-11-08: „statki wciąż za duże”). Nowa klasa w FLEET_HULL_CLASSES → wpis tutaj.
+ * Adres DOSŁOWNIE `new URL('…', import.meta.url)` — Vite przepisuje przy budowie (paczka Electrona) tylko taki zapis;
+ * opakowanie w funkcję liczyło adres względem chunku paczki → 404 i floty bez sylwetek (przegląd 1B).
  */
 export const MAP_HULLS = Object.freeze({
-  atlas: { src: url('../../../assets/capital_ship_rect_v1.png'), len: 24 },
-  'terra:fregata': { src: url('../../assets/ships/terranfrigate.png'), len: 7 },
-  'terra:niszczyciel': { src: url('../../assets/ships/terrandestroyer.png'), len: 9 },
-  'terra:pancernik': { src: url('../../assets/ships/terranbattleship.png'), len: 12 },
-  'terra:lotniskowiec': { src: url('../../assets/ships/terrancarrier.png'), len: 13 },
-  'piraci:fregata': { src: url('../../assets/ships/piratefrigate.png'), len: 7 },
-  'piraci:niszczyciel': { src: url('../../assets/ships/piratedestroyer.png'), len: 9 },
-  'piraci:pancernik': { src: url('../../assets/ships/piratebattleship.png'), len: 12 },
-  prom: { src: url('../../../assets/inter_station_shuttle.png'), len: 6 },
-  kontenerowiec: { src: url('../../../assets/container_ship.png'), len: 9 },
-  frachtowiec: { src: url('../../../assets/long_haul_freighter.png'), len: 9.5 },
-  ciezki: { src: url('../../../assets/ships/heavy_freighter.png'), len: 10.5 }
+  atlas: { src: new URL('../../../assets/capital_ship_rect_v1.png', import.meta.url).href, len: 24 },
+  'terra:fregata': { src: new URL('../../assets/ships/terranfrigate.png', import.meta.url).href, len: 7 },
+  'terra:niszczyciel': { src: new URL('../../assets/ships/terrandestroyer.png', import.meta.url).href, len: 9 },
+  'terra:pancernik': { src: new URL('../../assets/ships/terranbattleship.png', import.meta.url).href, len: 12 },
+  'terra:lotniskowiec': { src: new URL('../../assets/ships/terrancarrier.png', import.meta.url).href, len: 13 },
+  'piraci:fregata': { src: new URL('../../assets/ships/piratefrigate.png', import.meta.url).href, len: 7 },
+  'piraci:niszczyciel': { src: new URL('../../assets/ships/piratedestroyer.png', import.meta.url).href, len: 9 },
+  'piraci:pancernik': { src: new URL('../../assets/ships/piratebattleship.png', import.meta.url).href, len: 12 },
+  prom: { src: new URL('../../../assets/inter_station_shuttle.png', import.meta.url).href, len: 6 },
+  kontenerowiec: { src: new URL('../../../assets/container_ship.png', import.meta.url).href, len: 9 },
+  frachtowiec: { src: new URL('../../../assets/long_haul_freighter.png', import.meta.url).href, len: 9.5 },
+  ciezki: { src: new URL('../../../assets/ships/heavy_freighter.png', import.meta.url).href, len: 10.5 }
 });
 const HULL_KEYS = Object.keys(MAP_HULLS);
 const ATLAS = Object.freeze({ cols: 4, rows: 3, cellW: 512, cellH: 256, pad: 10 });
 
 /** Ogony: próbki historii, odstęp [s], życie [s], szerokość (× długość, najmniej `minHalfPx` px połowy), prędkość pełnego ogona [ly/s]. */
 export const TRAIL = Object.freeze({ samples: 32, every: 0.075, life: 2.3, widthK: 0.13, minHalfPx: 1.4, fullSpeed: 0.07 });
-const STRIDE = TRAIL.samples + 2;
+/**
+ * Wiersz bufora historii (vec4): 0 — info (widoczność, ciąg, nurt, okręty bez strat), 1 — teraz (x, y, kurs, t),
+ * 2 … samples + 1 — próbki, samples + 2 — BARWA wiersza (liniowo; frakcja z widoku co klatkę — konwoje zmieniają ją z kursem).
+ */
+const STRIDE = TRAIL.samples + 3;
+const COLOR_COL = TRAIL.samples + 2;
 
 const PLAYER_COLOR = '#79dcff';
 const PIRATE_COLOR = '#ff5a4a';
@@ -104,6 +109,13 @@ export function fleetHullKeys(f) {
   return fleetComposition(f).map((c) => (MAP_HULLS[`${fam}:${c}`] ? `${fam}:${c}` : c));
 }
 
+/** Kanwa do 1 × 1 (zwolnienie bufora od razu, bez czekania na odśmiecanie). */
+function releaseCanvas(c) {
+  if (!c) return;
+  c.width = 1;
+  c.height = 1;
+}
+
 function instancedQuad(n, attrs) {
   const base = new THREE.PlaneGeometry(2, 2);
   const geo = new THREE.InstancedBufferGeometry();
@@ -133,6 +145,10 @@ export class ZoneFleets {
     this.histAttr = new THREE.StorageBufferAttribute(this.hist, 4);
     this.histNode = storage(this.histAttr, 'vec4', this.rows * STRIDE).toReadOnly().setName('strefaFlotyHistoria');
     this.vis = new Float32Array(this.rows);
+    this._rowColorSet = new Uint8Array(this.rows);
+    /** Frakcja wiersza z rekordu przy budowie (widok bez `fleetFaction` — dawny klej). */
+    this._baseFaction = new Int16Array(this.rows).fill(-1);
+    fleets.fleets.forEach((f, r) => { this._baseFaction[r] = CORE_FACTIONS.indexOf(f.faction); });
     this.sampleAcc = 0;
     this.loaded = false;
     this.cells = new Map();
@@ -167,6 +183,7 @@ export class ZoneFleets {
     this.rowColor[this.playerRow] = PLAYER_COLOR;
     ships.push({ row: this.playerRow, idx: 0, key: 'atlas', ox: 0, oy: 0, color: PLAYER_COLOR, boost: 1.3, phase: 0.4 });
     this.ships = ships;
+    for (let r = 0; r < this.rows; r++) this._setRowColor(r, this.rowColor[r]);
   }
 
   // ── atlas sylwetek (składany w tle; do końca sylwetki są puste, ogony już są) ──────────────────────
@@ -239,6 +256,10 @@ export class ZoneFleets {
       mx.drawImage(img, bx, by, bw, bh, 0, 0, mid.width, mid.height);
       ctx.drawImage(mid, dx, dy, dw, dh);
       if (typeof img.close === 'function') img.close();
+      // kanwy pomocnicze od razu do 1 × 1: OffscreenCanvas 2D w workerze trzyma bufor w procesie GPU do odśmiecania
+      // (pomiar 2026-11-25: ~85 MB śmieci po starcie gry, zanim zebrał je GC)
+      releaseCanvas(c);
+      releaseCanvas(mid);
       Object.assign(cell, { u0: dx / W, v0: dy / H, u1: (dx + dw) / W, v1: (dy + dh) / H, aspect: bh / bw });
     }));
     this.atlasTex.needsUpdate = true;
@@ -251,6 +272,23 @@ export class ZoneFleets {
     this.shipBAttr.needsUpdate = true;
     this.shipCAttr.needsUpdate = true;
     this.loaded = true;
+  }
+
+  /** Barwa floty z frakcji (indeks CORE_FACTIONS, −1 — bez frakcji) i rodzaju: piraci czerwoni. */
+  _fleetHex(f, factionIdx) {
+    if (f.kind === 'pirate') return PIRATE_COLOR;
+    const id = factionIdx >= 0 ? CORE_FACTIONS[factionIdx] : null;
+    return (id && FACTIONS[id]?.color) || '#9fb4d0';
+  }
+
+  /** Barwa wiersza (kolumna COLOR_COL bufora i barwa kółka nakładki) — tylko przy zmianie frakcji. */
+  _setRowColor(r, hex) {
+    if (this.rowColor[r] === hex && this._rowColorSet[r]) return;
+    this.rowColor[r] = hex;
+    this._rowColorSet[r] = 1;
+    const [cr, cg, cb] = hexToLinear(hex);
+    const o = (r * STRIDE + COLOR_COL) * 4;
+    this.hist[o] = cr; this.hist[o + 1] = cg; this.hist[o + 2] = cb; this.hist[o + 3] = 1;
   }
 
   // ── wspólne węzły: punkt statku w chwili próbki ─────────────────────────────────────────────────────
@@ -274,21 +312,17 @@ export class ZoneFleets {
     const n = this.ships.length * K;
     const tA = new Float32Array(n * 4);
     const tB = new Float32Array(n * 4);
-    const tC = new Float32Array(n * 4);
     this.ships.forEach((s, si) => {
       const len = MAP_HULLS[s.key].len;
-      const [r, g, b] = hexToLinear(s.color);
       for (let i = 0; i < K; i++) {
         const o = (si * K + i) * 4;
         tA[o] = s.row; tA[o + 1] = s.ox; tA[o + 2] = s.oy; tA[o + 3] = len;
         tB[o] = i; tB[o + 1] = s.phase; tB[o + 2] = s.boost; tB[o + 3] = s.idx;
-        tC[o] = r; tC[o + 1] = g; tC[o + 2] = b; tC[o + 3] = 0;
       }
     });
     const geo = instancedQuad(n, [
       ['tA', new THREE.InstancedBufferAttribute(tA, 4)],
-      ['tB', new THREE.InstancedBufferAttribute(tB, 4)],
-      ['tC', new THREE.InstancedBufferAttribute(tC, 4)]
+      ['tB', new THREE.InstancedBufferAttribute(tB, 4)]
     ]);
     const H = this.histNode;
     const vAcross = varyingProperty('float', 'vOgQ');
@@ -337,7 +371,7 @@ export class ZoneFleets {
       vAcross.assign(q.y);
       vA.assign(fade.mul(fade).mul(moving).mul(info.x).mul(info.z.mul(0.7).add(1.0)).mul(alive));
       vHot.assign(fade.mul(fade).mul(fade).mul(fade));
-      vC.assign(vec4(attribute('tC', 'vec4').rgb, b.z));
+      vC.assign(vec4(H.element(base0.add(COLOR_COL)).rgb, b.z));
       return vec3(pos.x, pos.y.negate(), 0.0);
     })();
     mat.fragmentNode = Fn(() => {
@@ -360,20 +394,16 @@ export class ZoneFleets {
     const sA = new Float32Array(n * 4);
     this.shipB = new Float32Array(n * 4);
     this.shipC = new Float32Array(n * 4);
-    const sD = new Float32Array(n * 4);
     this.ships.forEach((s, i) => {
       sA[i * 4] = s.row; sA[i * 4 + 1] = s.ox; sA[i * 4 + 2] = s.oy; sA[i * 4 + 3] = MAP_HULLS[s.key].len;
       this.shipC[i * 4] = 0.4; this.shipC[i * 4 + 1] = s.phase; this.shipC[i * 4 + 2] = s.boost; this.shipC[i * 4 + 3] = s.idx;
-      const [r, g, b] = hexToLinear(s.color);
-      sD[i * 4] = r; sD[i * 4 + 1] = g; sD[i * 4 + 2] = b;
     });
     this.shipBAttr = new THREE.InstancedBufferAttribute(this.shipB, 4);
     this.shipCAttr = new THREE.InstancedBufferAttribute(this.shipC, 4);
     const geo = instancedQuad(n, [
       ['sA', new THREE.InstancedBufferAttribute(sA, 4)],
       ['sB', this.shipBAttr],
-      ['sC', this.shipCAttr],
-      ['sD', new THREE.InstancedBufferAttribute(sD, 4)]
+      ['sC', this.shipCAttr]
     ]);
     const H = this.histNode;
 
@@ -440,7 +470,7 @@ export class ZoneFleets {
         const p = this._shipPoint(live, loc);
         vQ.assign(q);
         vI.assign(info.x.mul(info.y.mul(0.8).add(0.2)).mul(c.z).mul(step(c.w.add(0.5), info.w)));
-        vCol.assign(attribute('sD', 'vec4').rgb);
+        vCol.assign(H.element(base0.add(COLOR_COL)).rgb);
         return vec3(p.x, p.y.negate(), 0.0);
       })();
       mat.fragmentNode = Fn(() => {
@@ -475,7 +505,7 @@ export class ZoneFleets {
     const dx = x - h[o + 8];
     const dy = y - h[o + 9];
     if ((h[o + 11] === 0 && h[o + 8] === 0 && h[o + 9] === 0) || dx * dx + dy * dy > 1 || h[o + 11] > t) {
-      for (let i = 2; i < STRIDE; i++) {
+      for (let i = 2; i < COLOR_COL; i++) {
         const p = o + i * 4;
         h[p] = x; h[p + 1] = y; h[p + 2] = hd; h[p + 3] = -1e6;
       }
@@ -494,6 +524,8 @@ export class ZoneFleets {
       const f = L[r];
       const sp = (Number(view.fleetSpeed[r]) || 0) / FLEET_KINDS[f.kind].speed;
       const losses = Math.max(0, Number(view.fleetLosses?.[r]) || 0);
+      const fi = view.fleetFaction ? view.fleetFaction[r] : this._baseFaction[r];
+      this._setRowColor(r, this._fleetHex(f, fi === fi ? fi : -1));
       this._writeRow(r, view.fleetX[r], view.fleetY[r], view.fleetHeading[r], view.fleetVisible[r] > 0 ? 1 : 0,
         Math.min(1, sp), 0, Math.max(0, this.rowCount[r] - losses), dt, t);
     }
@@ -507,7 +539,7 @@ export class ZoneFleets {
       const h = this.hist;
       for (let r = 0; r < this.rows; r++) {
         const o = r * STRIDE * 4;
-        h.copyWithin(o + 12, o + 8, o + STRIDE * 4 - 4);
+        h.copyWithin(o + 12, o + 8, o + COLOR_COL * 4 - 4);
         h[o + 8] = h[o + 4];
         h[o + 9] = h[o + 5];
         h[o + 10] = h[o + 6];
@@ -515,6 +547,18 @@ export class ZoneFleets {
       }
     }
     this.histAttr.needsUpdate = true;
+  }
+
+  /**
+   * Po wgraniu atlasu na GPU (właściciel — `Core3D.queueTextureUpload`): kanwa źródłowa do 1 × 1, w teksturze zostaje
+   * sam rozmiar (three nie czyta obrazu po wgraniu — atlas się nie zmienia).
+   */
+  releaseAtlasSource() {
+    const c = this.atlasCanvas;
+    if (!c || !this.loaded) return;
+    this.atlasTex.image = { width: c.width, height: c.height };
+    releaseCanvas(c);
+    this.atlasCanvas = null;
   }
 
   /** Położenie wiersza teraz [ly], widoczność i promień kółka [px CSS przy bieżącej skali] — dla nakładki 2D. */
