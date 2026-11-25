@@ -904,7 +904,7 @@
     import { createZoneMode, ZONE_CAMERA } from './src/game/zone/zoneMode.js';
     import { zoneRouteIndex, zoneSystemName, setZoneRoute } from './src/game/zone/zoneState.js';
     import { parseZoneSave, restoreZoneState, buildZoneSave } from './src/game/zone/zoneSave.js';
-    import { worldJumpPoints, worldJumpCornerAt, routeCornerToward, systemBoundaryRadius, boundaryProbe, clampToBoundary, systemBoundaryEntry, ZONE_RULES } from './src/game/zone/zoneRules.js';
+    import { systemBoundaryRadius, boundaryProbe, clampToBoundary, systemBoundaryEntry, ZONE_RULES } from './src/game/zone/zoneRules.js';
     import { transitionSessionRecord, parseTransitionSession, TRANSITION_SESSION_KEY } from './src/game/zone/zoneTransitions.js';
     import { fillZoneViewState } from './src/game/zone/zoneViewFill.js';
     import { jumpPointPosition, cornerAngle, ZONE as SECTOR_ZONE } from './src/game/sector/sectorZone.js';
@@ -5731,8 +5731,8 @@
         env.travelTarget = null;
       }
       env.features = radarFeaturesWithPirateRock(hudRadarWorldFeatures);   // + planetoida pod bazą piratów (misja 1)
-      // punkty skoku świata (rogi) — strefa międzygwiezdna (blok „STREFA MIĘDZYGWIEZDNA”)
-      env.jumpPoints = ZoneMode && !ZoneMode.voidPage && ZoneMode.mode === 'system' ? ZONE_JUMP_POINTS : null;
+      // granica układu (strefa międzygwiezdna, blok „STREFA MIĘDZYGWIEZDNA”): punkt na kursie trasy i punkt najbliższy Atlasowi
+      env.jumpPoints = ZoneMode && !ZoneMode.voidPage && ZoneMode.mode === 'system' ? zoneBoundaryRadarMarks() : null;
       env.rings = haloWorld ? haloWorld.entries : null;
       env.belt = beltWorld || null;
       _neaRadarBodies.length = 0;
@@ -18233,11 +18233,20 @@
       if (Number(au) > 0) _zoneBoundaryR = R;   // skala AU znana — promień stały dla strony
       return R;
     }
-    /** Punkty skoku świata układu (rogi wejścia, strefa 60 tys. j.) — stałe obiekty (klucze śladów radaru, cele TRAVEL TO). */
-    const ZONE_JUMP_POINTS = worldJumpPoints(SUN.x, SUN.y, Math.min(WORLD.w, WORLD.h) / 2);
-    for (const p of ZONE_JUMP_POINTS) { p.name = `PUNKT SKOKU ${p.key}`; p.nameRoute = `${p.name} · KURS`; p.jumpPoint = true; p.id = `jump:${p.key}`; }
-    // napisy znaczników punktów skoku pieczone przy zmianie (bez napisów w klatce): namiar rogu kursu, podpowiedź skoku
-    const _zoneMarkText = { routeK: NaN, route: '', promptK: NaN, prompt: '' };
+    /**
+     * ZNACZNIKI GRANICY UKŁADU — stałe obiekty (klucze śladów radaru, cel TRAVEL TO): `route` — punkt granicy na kursie
+     * trasy (kąt kierunku do układu celu w strefie; `on` — trasa wyznaczona), `near` — punkt granicy najbliższy Atlasowi.
+     * Odświeża `zoneUpdateBoundaryMarks()` (HUD, radar, CIC, cele TRAVEL TO) — bez alokacji.
+     */
+    const ZONE_BOUNDARY_MARKS = {
+      route: { x: 0, y: 0, theta: 0, r: 0, on: false, name: 'GRANICA UKŁADU · KURS', id: 'jump:kurs', jumpPoint: true, key: 'KURS' },
+      near: { x: 0, y: 0, theta: 0, r: 0, on: false, name: 'GRANICA UKŁADU', id: 'jump:granica-blisko', jumpPoint: true, key: 'GRANICA' }
+    };
+    const _zoneBoundaryRadar = [];
+    /** TRAVEL TO kursem trasy celuje tyle [j.] ZA granicę — przekroczenie rusza wylot (zacisk krawędzi świata: +15 km). */
+    const ZONE_TRAVEL_PAST = 10000;
+    // napisy znaczników granicy pieczone przy zmianie (bez napisów w klatce): namiar punktu kursu przy brzegu kadru
+    const _zoneMarkText = { routeK: NaN, route: '', labelK: NaN, label: '' };
     /** Zapis przed przeładowaniem przejścia (P2b): stan celu — `beforeunload` nie nadpisuje go stanem strony. */
     let zoneSaveOverride = null;
     /** Podgląd mapy otwarty z CIC (oddalenie poza najdalszy zoom) — zamknięcie wraca do CIC. */
@@ -18419,10 +18428,37 @@
 
     // ── haki świata ─────────────────────────────────────────────────────────────────────────────────────────────
 
-    /** Róg (indeks) w którego strefie stoi Atlas albo −1. */
-    function zoneJumpCornerAtShip() {
-      if (!ship?.pos) return -1;
-      return worldJumpCornerAt(ZONE_JUMP_POINTS, ship.pos.x, ship.pos.y);
+    /** Kąt granicy układu strony ku układowi celu trasy (kierunek w strefie) albo NaN (bez trasy, cel = strona, pustka). */
+    function zoneRouteAngle() {
+      const zm = ZoneMode;
+      if (!zm || zm.voidPage || zm.pageIndex < 0 || !zm.state) return NaN;
+      const ri = zoneRouteIndex(zm.state);
+      if (ri < 0 || ri === zm.pageIndex) return NaN;
+      const a = zm.sector.systems[zm.pageIndex];
+      const b = zm.sector.systems[ri];
+      return Math.atan2(b.y - a.y, b.x - a.x);
+    }
+    /** Znaczniki granicy (ZONE_BOUNDARY_MARKS) na tę chwilę: punkt kursu trasy i punkt najbliższy Atlasowi. */
+    function zoneUpdateBoundaryMarks() {
+      const R = zoneBoundaryR();
+      const m = ZONE_BOUNDARY_MARKS;
+      const th = zoneRouteAngle();
+      m.route.on = Number.isFinite(th);
+      if (m.route.on) { m.route.theta = th; m.route.x = SUN.x + Math.cos(th) * R; m.route.y = SUN.y + Math.sin(th) * R; m.route.r = R; }
+      m.near.on = !!ship?.pos;
+      if (m.near.on) {
+        const a = Math.atan2(ship.pos.y - SUN.y, ship.pos.x - SUN.x);
+        m.near.theta = a; m.near.x = SUN.x + Math.cos(a) * R; m.near.y = SUN.y + Math.sin(a) * R; m.near.r = R;
+      }
+      return m;
+    }
+    /** Rekordy radaru granicy (punkt kursu, punkt najbliższy) — tablica bez alokacji. */
+    function zoneBoundaryRadarMarks() {
+      const m = zoneUpdateBoundaryMarks();
+      _zoneBoundaryRadar.length = 0;
+      if (m.route.on) _zoneBoundaryRadar.push(m.route);
+      if (m.near.on) _zoneBoundaryRadar.push(m.near);
+      return _zoneBoundaryRadar;
     }
     /** Warunki twarde granicy układu (zoneRules.departBlockReason) — hipercruise i pęd wyjścia z warpa jej nie zamykają. */
     function zoneDepartBlockers() {
@@ -18459,6 +18495,8 @@
       }
       if (zm.boundaryStep(p) !== 'wall') return;
       clampToBoundary(ship.pos, ship.vel, SUN.x, SUN.y, R);
+      // granica zamknięta: TRAVEL TO za nią nie dojdzie (komunikat podał kontroler)
+      if (travelNav.active || travelNav.target) cancelTravel(null);
       ship.x = ship.pos.x;
       ship.y = ship.pos.y;
       if (hypercruiseDriving(hypercruise)) {
@@ -18635,22 +18673,22 @@
       if (zm.mode === 'zone') return false;
       if (zm.mode === 'battle') return zoneBattleJumpAction();
       if (zm.map.open) return false;
-      const rc = zoneRouteCorner();
-      if (rc >= 0) { zoneTravelToCorner(rc); return true; }
+      if (Number.isFinite(zoneRouteAngle())) { zoneTravelToBoundary(); return true; }
       return false;
     }
-    /** Róg świata strony zwrócony ku celowi trasy („WYZNACZ KURS”) albo −1. */
-    function zoneRouteCorner() {
-      const zm = ZoneMode;
-      if (!zm || zm.voidPage || zm.pageIndex < 0) return -1;
-      const ri = zoneRouteIndex(zm.state);
-      if (ri < 0 || ri === zm.pageIndex) return -1;
-      return routeCornerToward(zm.sector.systems[zm.pageIndex], zm.sector.systems[ri]);
-    }
-    function zoneTravelToCorner(corner) {
-      const p = ZONE_JUMP_POINTS[corner];
-      if (!p || !setTravelTarget(p.x, p.y, p.name)) return false;
-      travelNav.jumpCorner = corner;
+    /**
+     * TRAVEL TO kursem trasy: punkt `ZONE_TRAVEL_PAST` za granicą układu pod kątem kierunku do układu celu w strefie —
+     * warp kończy się na granicy (wyjście z pędem), hipercruise i autopilot ją przelatują; przekroczenie rusza wylot,
+     * granica zamknięta zrywa TRAVEL TO (`zoneBoundaryStep`).
+     */
+    function zoneTravelToBoundary() {
+      const th = zoneRouteAngle();
+      if (!Number.isFinite(th)) return false;
+      const R = zoneBoundaryR() + ZONE_TRAVEL_PAST;
+      const ri = zoneRouteIndex(ZoneMode.state);
+      const label = `GRANICA UKŁADU · KURS: ${zoneSystemName(ZoneMode.state, ri).toUpperCase()}`;
+      if (!setTravelTarget(SUN.x + Math.cos(th) * R, SUN.y + Math.sin(th) * R, label)) return false;
+      travelNav.jumpCorner = -1;
       return true;
     }
     /** Koniec TRAVEL TO kursem trasy — wylot rusza sam przy przekroczeniu granicy układu (`zoneBoundaryStep`). */
@@ -18960,37 +18998,31 @@
     function drawZoneWorldJumpMarks(g) {
       const zm = ZoneMode;
       if (zm.voidPage) return;
-      const rc = zoneRouteCorner();
-      const here = zoneJumpCornerAtShip();
       const hudA = typeof _hudLensAlpha === 'number' ? _hudLensAlpha : 1;
       if (hudA <= 0.01) return;
       g.globalAlpha = hudA;
       drawZoneBoundaryArc(g);
-      for (const p of ZONE_JUMP_POINTS) {
+      // punkt granicy na kursie trasy: romb z podpisem na łuku, poza kadrem — namiar przy brzegu kadru
+      const marks = zoneUpdateBoundaryMarks();
+      const p = marks.route;
+      if (p.on) {
         const s = worldToScreenInto(p.x, p.y, camera, _zoneScr);
-        const e = worldToScreenInto(p.x + p.r, p.y, camera, _zoneScr2);
-        const rpx = Math.abs(e.x - s.x);
-        const onScreen = s.x > -rpx && s.x < W + rpx && s.y > -rpx && s.y < H + rpx;
-        const isRoute = p.corner === rc;
-        if (onScreen) {
-          g.strokeStyle = isRoute ? 'rgba(140, 240, 255, 0.7)' : 'rgba(140, 200, 255, 0.35)';
-          g.setLineDash(ZONE_DASH_WELL);
-          g.beginPath();
-          g.arc(s.x, s.y, Math.max(8, rpx), 0, Math.PI * 2);
-          g.stroke();
-          g.setLineDash(ZONE_DASH_NONE);
+        const ri = zoneRouteIndex(zm.state);
+        if (s.x > 0 && s.x < W && s.y > 0 && s.y < H) {
           const r = 7;
-          g.fillStyle = isRoute || p.corner === here ? 'rgba(150, 240, 255, 0.95)' : 'rgba(130, 200, 255, 0.65)';
+          g.fillStyle = 'rgba(150, 240, 255, 0.95)';
           g.beginPath();
           g.moveTo(s.x, s.y - r); g.lineTo(s.x + r, s.y); g.lineTo(s.x, s.y + r); g.lineTo(s.x - r, s.y);
           g.closePath();
           g.fill();
+          const lk = ri;
+          if (_zoneMarkText.labelK !== lk) { _zoneMarkText.labelK = lk; _zoneMarkText.label = `KURS: ${zoneSystemName(zm.state, ri).toUpperCase()}`; }
           g.font = '600 11px system-ui, sans-serif';
           g.textAlign = 'center';
-          g.fillStyle = 'rgba(170, 225, 255, 0.9)';
-          g.fillText(isRoute ? p.nameRoute : p.name, s.x, s.y - 14);
-        } else if (isRoute) {
-          // namiar na róg kursu przy brzegu kadru
+          g.fillStyle = 'rgba(170, 240, 255, 0.95)';
+          g.fillText(_zoneMarkText.label, s.x, s.y + 20);
+        } else {
+          // namiar na punkt kursu przy brzegu kadru
           const cx = W / 2;
           const cy = H / 2;
           const a = Math.atan2(s.y - cy, s.x - cx);
@@ -19007,36 +19039,16 @@
           g.lineTo(x + Math.cos(a - 2.5) * 9, y + Math.sin(a - 2.5) * 9);
           g.closePath();
           g.fill();
-          const ri = zoneRouteIndex(zm.state);
           const d = Math.sqrt((p.x - ship.pos.x) ** 2 + (p.y - ship.pos.y) ** 2);
-          const rk = ri * 1e9 + p.corner * 1e8 + Math.round(d / 1000);
+          const rk = ri * 1e9 + Math.round(d / 1000) * 2 + (travelNav.active ? 1 : 0);
           if (_zoneMarkText.routeK !== rk) {
             _zoneMarkText.routeK = rk;
-            _zoneMarkText.route = `KURS: ${zoneSystemName(zm.state, ri).toUpperCase()} — ${p.name} · ${formatLocalDistance(Math.round(d / 1000) * 1000)}`;
+            _zoneMarkText.route = `KURS: ${zoneSystemName(zm.state, ri).toUpperCase()} — GRANICA UKŁADU · ${formatLocalDistance(Math.round(d / 1000) * 1000)}${travelNav.active ? '' : ` · ${ZONE_KEYS.jump}: TRAVEL TO`}`;
           }
           g.font = '600 11px system-ui, sans-serif';
           g.textAlign = Math.cos(a) > 0.3 ? 'right' : Math.cos(a) < -0.3 ? 'left' : 'center';
           g.fillText(_zoneMarkText.route, x - Math.cos(a) * 18, y - Math.sin(a) * 18 + 4);
         }
-      }
-      // podpowiedź skoku: tylko bez przejścia (od `charge` wylotu schowana — wraca, gdy wylot zostanie przerwany)
-      if (here >= 0 && !zm.transitions.active) {
-        const p = ZONE_JUMP_POINTS[here];
-        const ri = zoneRouteIndex(zm.state);
-        g.font = '600 13px system-ui, sans-serif';
-        g.textAlign = 'center';
-        g.shadowColor = 'rgba(0, 0, 0, 0.9)';
-        g.shadowBlur = 4;
-        g.fillStyle = '#9ff5ff';
-        const pk = (here + 1) * 1e7 + (ri + 1) * 10 + (zm.pendingDepart ? 1 : 0);
-        if (_zoneMarkText.promptK !== pk) {
-          _zoneMarkText.promptK = pk;
-          const waiting = zm.pendingDepart ? ' — CZEKAM NA FREGATĘ I ESKADRY' : '';
-          _zoneMarkText.prompt = `${p.name} — ${ZONE_KEYS.jump}: SKOK W STREFĘ${ri >= 0 ? ` (KURS: ${zoneSystemName(zm.state, ri).toUpperCase()})` : ''}${waiting}`;
-        }
-        // nad kadłubem, pod komunikatami — kokpit zajmuje dół ekranu
-        g.fillText(_zoneMarkText.prompt, W / 2, Math.round(H * 0.16));
-        g.shadowBlur = 0;
       }
       g.globalAlpha = 1;
       g.textAlign = 'left';
@@ -19081,33 +19093,58 @@
     function drawZoneCicJumpMarks(g) {
       if (!ZoneMode || ZoneMode.voidPage || !CICDisplay.active || !ship?.pos) return;
       const v = CICDisplay.getView();
-      const rc = zoneRouteCorner();
+      const R = zoneBoundaryR();
+      const ox = ship.pos.x + v.panX;
+      const oy = ship.pos.y + v.panY;
+      const cx = W / 2 + (SUN.x - ox) * v.zoom;
+      const cy = H / 2 + (SUN.y - oy) * v.zoom;
+      const rpx = R * v.zoom;
       g.save();
       g.setTransform(1, 0, 0, 1, 0, 0);
-      for (const p of ZONE_JUMP_POINTS) {
-        const sx = W / 2 + (p.x - (ship.pos.x + v.panX)) * v.zoom;
-        const sy = H / 2 + (p.y - (ship.pos.y + v.panY)) * v.zoom;
-        if (sx < -40 || sx > W + 40 || sy < -40 || sy > H + 40) continue;
-        const isRoute = p.corner === rc;
-        const r = 6;
-        g.fillStyle = isRoute ? 'rgba(150, 240, 255, 0.95)' : 'rgba(130, 200, 255, 0.75)';
-        g.beginPath();
-        g.moveTo(sx, sy - r); g.lineTo(sx + r, sy); g.lineTo(sx, sy + r); g.lineTo(sx - r, sy);
-        g.closePath();
-        g.fill();
-        const rr = p.r * v.zoom;
-        if (rr > 4) {
-          g.strokeStyle = 'rgba(130, 200, 255, 0.35)';
-          g.setLineDash(ZONE_DASH_CIC);
-          g.beginPath();
-          g.arc(sx, sy, rr, 0, Math.PI * 2);
-          g.stroke();
-          g.setLineDash(ZONE_DASH_NONE);
+      // okrąg granicy układu (przy dużym zbliżeniu — łamana przy kadrze: łuk o promieniu milionów px nie rysuje się dokładnie)
+      g.strokeStyle = 'rgba(140, 215, 255, 0.55)';
+      g.lineWidth = 1.5;
+      g.setLineDash(ZONE_DASH_CIC);
+      g.beginPath();
+      if (rpx < 20000) g.arc(cx, cy, rpx, 0, Math.PI * 2);
+      else {
+        const th = Math.atan2(H / 2 - cy, W / 2 - cx);
+        const span = Math.min(Math.PI, (Math.sqrt(W * W + H * H) * 1.5) / rpx);
+        for (let i = 0; i <= 64; i++) {
+          const a = th - span + (2 * span * i) / 64;
+          const x = cx + Math.cos(a) * rpx;
+          const y = cy + Math.sin(a) * rpx;
+          if (i === 0) g.moveTo(x, y); else g.lineTo(x, y);
         }
-        g.font = '10px monospace';
-        g.textAlign = 'center';
-        g.fillStyle = 'rgba(170, 225, 255, 0.9)';
-        g.fillText(isRoute ? p.nameRoute : p.name, sx, sy - 10);
+      }
+      g.stroke();
+      g.setLineDash(ZONE_DASH_NONE);
+      g.lineWidth = 1;
+      // podpis granicy w punkcie najbliższym środka planszy
+      const ta = Math.atan2(H / 2 - cy, W / 2 - cx);
+      const lx = cx + Math.cos(ta) * rpx;
+      const ly = cy + Math.sin(ta) * rpx;
+      g.font = '10px monospace';
+      g.textAlign = 'center';
+      if (lx > 0 && lx < W && ly > 0 && ly < H) {
+        g.fillStyle = 'rgba(170, 225, 255, 0.85)';
+        g.fillText('GRANICA UKŁADU', lx, ly - 8);
+      }
+      // punkt granicy na kursie trasy
+      const m = zoneUpdateBoundaryMarks().route;
+      if (m.on) {
+        const sx = W / 2 + (m.x - ox) * v.zoom;
+        const sy = H / 2 + (m.y - oy) * v.zoom;
+        if (sx > -40 && sx < W + 40 && sy > -40 && sy < H + 40) {
+          const r = 6;
+          g.fillStyle = 'rgba(150, 240, 255, 0.95)';
+          g.beginPath();
+          g.moveTo(sx, sy - r); g.lineTo(sx + r, sy); g.lineTo(sx, sy + r); g.lineTo(sx - r, sy);
+          g.closePath();
+          g.fill();
+          g.fillStyle = 'rgba(170, 240, 255, 0.95)';
+          g.fillText(m.name, sx, sy - 10);
+        }
       }
       g.restore();
     }
@@ -19474,7 +19511,7 @@
       state: () => ZoneMode?.state || null,
       /** Widok obrazu strefy ostatniej klatki (`fillZoneViewState`; null bez ZoneView) — sondy narzędzi. */
       view: () => zoneViewState,
-      jumpPoints: ZONE_JUMP_POINTS,
+      boundaryMarks: () => zoneUpdateBoundaryMarks(),
       /** Promień granicy układu strony [j.]. */
       boundaryR: () => zoneBoundaryR(),
       /**
@@ -23584,7 +23621,7 @@
       };
       travelNav.label = String(label || '');
       travelNav.active = true;
-      // róg świata celu (punkt skoku strefy) — koniec podróży z wyznaczoną trasą = wylot (zoneTravelArrived)
+      // dawny róg świata (punkt skoku strefy) — wylot rusza teraz przekroczenie granicy układu (zoneBoundaryStep)
       travelNav.jumpCorner = -1;
       travelNav.leg = null;
       travelNav.exitByNav = false;
@@ -23660,7 +23697,7 @@
           const jumpCorner = nav.jumpCorner;
           cancelTravel(null);
           pushZoneMessage(where ? `TRAVEL: NA MIEJSCU — ${where}` : 'TRAVEL: NA MIEJSCU', 2.0, { tone: 'good' });
-          // punkt skoku z wyznaczoną trasą — wylot w strefę (SPEC P1, blok „STREFA MIĘDZYGWIEZDNA”)
+          // wylot w strefę rusza przekroczenie granicy układu (blok „STREFA MIĘDZYGWIEZDNA”), nie koniec podróży
           zoneTravelArrived(jumpCorner);
           return;
         }
@@ -23862,11 +23899,10 @@
         out.push({ x: body.x, y: body.y, r: well, snapR: warpBodyRadius(body), tx: p.x, ty: p.y,
           label: String(body.label || body.name || body.id || 'CIAŁO'), kind: 'body', ref: body });
       }
-      // Punkty skoku strefy międzygwiezdnej (rogi świata — blok „STREFA MIĘDZYGWIEZDNA”): cel podróży = sam punkt.
+      // Granica układu na kursie trasy (strefa międzygwiezdna — blok „STREFA MIĘDZYGWIEZDNA”): cel podróży = punkt za granicą.
       if (ZoneMode && !ZoneMode.voidPage) {
-        for (const p of ZONE_JUMP_POINTS) {
-          out.push({ x: p.x, y: p.y, r: 0, snapR: p.r, tx: p.x, ty: p.y, label: p.name, kind: 'jumpPoint', ref: p, corner: p.corner });
-        }
+        const p = zoneUpdateBoundaryMarks().route;
+        if (p.on) out.push({ x: p.x, y: p.y, r: 0, snapR: 60000, tx: p.x, ty: p.y, label: p.name, kind: 'boundary', ref: p, corner: -1 });
       }
       for (const st of stations) {
         if (!st || !Number.isFinite(st.x) || !Number.isFinite(st.y) || st.dead || st.hp <= 0 || hides(st)) continue;
@@ -24017,7 +24053,7 @@
     }
     function travelToSnapped(worldX, worldY, radius) {
       const snap = travelSnapAt(worldX, worldY, radius);
-      if (snap && snap.kind === 'jumpPoint') return zoneTravelToCorner(snap.corner);
+      if (snap && snap.kind === 'boundary') return zoneTravelToBoundary();
       if (snap) return setTravelTarget(snap.x, snap.y, snap.label);
       return setTravelTarget(worldX, worldY, 'PUNKT');
     }
@@ -24377,12 +24413,12 @@
       'wpn.special': { gate: gaFireControl, run() { tryFireSpecialMissiles(true); } },
       'wpn.lance': { gate: gaNoPanels, run() { if (ScoutBay.controlling) { scoutLongScanKey(); return; } tryFireMountedBuiltInWeapons(); } },
       'wpn.energy': { gate: gaNoPanels, run() { triggerEnergyShot(); } },
-      // Strefa międzygwiezdna (blok „STREFA MIĘDZYGWIEZDNA”): Enter — w układzie wylot w punkcie skoku (róg świata), poza nim
-      // z wyznaczonym kursem TRAVEL TO do rogu kursu; w strefie (kontekst 'zone'): Enter / Y — skok do układu, M / View —
-      // mapa gwiezdna, X skan, F / RT atak na bandę, T / A autopilot do celu trasy, R wyznacz kurs (wybrany układ na mapie).
+      // Strefa międzygwiezdna (blok „STREFA MIĘDZYGWIEZDNA”; GRANICA UKŁADU — przejścia bez klawisza): Enter — w układzie z
+      // wyznaczonym kursem TRAVEL TO za granicę na kursie, na polu bitwy skok z pola; w strefie (kontekst 'zone') M / View —
+      // mapa gwiezdna, X skan, F / RT atak na bandę, T / A autopilot do okręgu układu celu, R wyznacz kurs.
       'nav.jump': {
         gate: () => !!ZoneMode && gameStarted && !stationUI.open && (ZoneMode.mode === 'battle'
-          || (ZoneMode.mode === 'system' && (zoneJumpCornerAtShip() >= 0 || zoneRouteCorner() >= 0))),
+          || (ZoneMode.mode === 'system' && Number.isFinite(zoneRouteAngle()))),
         run(ev) { ev?.preventDefault?.(); zoneJumpAction(); return GA_STOP; }
       },
       'zone.jump': { gate: () => !!ZoneMode?.inputZone, run(ev) { ev?.preventDefault?.(); zoneJumpAction(); return GA_STOP; } },

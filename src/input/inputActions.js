@@ -51,15 +51,16 @@ export const INPUT_ACTIONS = Object.freeze([
   { id: 'fly.stabilizer', name: 'Stabilizator kursu', cat: 'lot', kind: 'edge', ctx: G },
   { id: 'nav.warp', name: 'Warp', cat: 'lot', kind: 'edge', ctx: GC },
   { id: 'nav.hypercruise', name: 'Hipercruise: rozruch / wyjście', cat: 'lot', kind: 'edge', ctx: G },
-  // Strefa międzygwiezdna (reguła `strefa-w-grze`): w układzie — skok w strefę w punkcie skoku (róg świata); w strefie —
-  // skok do układu w punkcie skoku, mapa gwiezdna, skan, atak, autopilot, kurs. Pad w strefie: Y skok (jak warp),
-  // View mapa (jak CIC), RT atak (jak ogień), A autopilot do celu trasy.
-  { id: 'nav.jump', name: 'Skok w strefę (w punkcie skoku — róg świata)', cat: 'lot', kind: 'edge', ctx: G, shares: 'story.action' },
-  { id: 'zone.jump', name: 'Strefa: skok do układu (w punkcie skoku)', cat: 'strefa', kind: 'edge', ctx: Z },
+  // Strefa międzygwiezdna (reguła `strefa-w-grze`, § „Granica układu”): przejścia układ ↔ strefa BEZ klawisza —
+  // przekroczenie granicy układu. W układzie Enter z wyznaczonym kursem — TRAVEL TO za granicę na kursie, na polu bitwy —
+  // skok z pola; w strefie mapa gwiezdna, skan, atak, autopilot, kurs. Pad w strefie: View mapa (jak CIC), RT atak
+  // (jak ogień), A autopilot do okręgu układu celu.
+  { id: 'nav.jump', name: 'TRAVEL TO za granicę układu (kursem) / skok z pola bitwy', cat: 'lot', kind: 'edge', ctx: G, shares: 'story.action' },
+  { id: 'zone.jump', name: 'Strefa: (wejście do układu — przelot przez jego granicę)', cat: 'strefa', kind: 'edge', ctx: Z },
   { id: 'zone.map', name: 'Strefa: mapa gwiezdna', cat: 'strefa', kind: 'edge', ctx: Z },
   { id: 'zone.scan', name: 'Strefa: skan aktywny', cat: 'strefa', kind: 'edge', ctx: Z },
   { id: 'zone.attack', name: 'Strefa: atak na bandę piratów w zasięgu', cat: 'strefa', kind: 'edge', ctx: Z },
-  { id: 'zone.autopilot', name: 'Strefa: autopilot do celu trasy (punkt skoku)', cat: 'strefa', kind: 'edge', ctx: Z },
+  { id: 'zone.autopilot', name: 'Strefa: autopilot do granicy układu celu trasy', cat: 'strefa', kind: 'edge', ctx: Z },
   { id: 'zone.route', name: 'Mapa gwiezdna: wyznacz kurs do wybranego układu', cat: 'strefa', kind: 'edge', ctx: Z },
   // --- okręt i tryby ---
   { id: 'ship.ram', name: 'System okrętu: szarża / manewr (z Q, E, A, D) / zryw / szybki ogień', cat: 'okret', kind: 'edge', ctx: G },

@@ -417,13 +417,15 @@ test('recenzja T ust. 5/14: collectTravelTargets (prawdziwa) — ciała, stacje 
     npcs: [{ x: 9e5, y: 0, hp: 10, radius: 400, name: 'Rabuś', hostile: true }, { x: 9e5, y: 1, hp: 10, hostile: true, cloaked: true },
       { x: 9e5, y: 2, hp: 10, hostile: false }, { x: 9e5, y: 3, hp: 0, hostile: true }, { x: 9e5, y: 4, hp: 10, hostile: true, fogged: true }],
     isHostileNpc: (n) => !!n.hostile, isCloakHidden: (n) => !!n.cloaked, getTargetX: (n) => n.x, getTargetY: (n) => n.y,
-    // punkty skoku strefy międzygwiezdnej (rogi świata — blok „STREFA MIĘDZYGWIEZDNA”, reguła `strefa-w-grze`)
-    ZoneMode: { voidPage: false }, ZONE_JUMP_POINTS: [{ x: 5.75e6, y: -5.75e6, r: 60000, name: 'PUNKT SKOKU NE', corner: 0 }]
+    // granica układu na kursie trasy (blok „STREFA MIĘDZYGWIEZDNA”, reguła `strefa-w-grze`, § „Granica układu”)
+    ZoneMode: { voidPage: false },
+    zoneUpdateBoundaryMarks: () => ({ route: { on: true, x: 5.9e6, y: 0, name: 'GRANICA UKŁADU · KURS' }, near: { on: true } })
   };
   indexFns(sc, ['collectTravelTargets']);
   const out = sc.collectTravelTargets();
   const by = (k) => out.filter((c) => c.kind === k);
-  assert.deepEqual(by('jumpPoint').map((c) => [c.label, c.corner, c.snapR]), [['PUNKT SKOKU NE', 0, 60000]]);
+  assert.deepEqual(by('boundary').map((c) => [c.label, c.x, c.snapR]), [['GRANICA UKŁADU · KURS', 5.9e6, 60000]]);
+  assert.equal(by('jumpPoint').length, 0, 'rogów świata (dawnych punktów skoku) nie ma');
   assert.deepEqual(by('body').map((c) => c.label), ['Mars', 'Ceres']);
   const mars = by('body')[0];
   assert.equal(mars.r, 60000, 'stożek: studnia ciała');

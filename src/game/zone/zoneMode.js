@@ -268,7 +268,7 @@ export function createZoneMode(opts) {
       return null;
     },
 
-    /** Przerwanie oczekiwania na wylot (np. gracz odleciał z punktu skoku). */
+    /** Przerwanie oczekiwania na wylot (żądanie narzędzi czekające na powrót jednostek). */
     cancelPendingDepart(msg = null) {
       if (!zm.pendingDepart) return;
       zm.pendingDepart = null;
@@ -413,7 +413,7 @@ export function createZoneMode(opts) {
       call('routeChanged', null);
     },
 
-    /** Autopilot (T): do punktu skoku celu trasy, a bez trasy — wybranego układu. */
+    /** Autopilot (T): do okręgu (granicy) układu celu trasy, a bez trasy — wybranego układu; wlot rusza przylot. */
     autopilotToRoute() {
       if (zm.mode !== 'zone') return null;
       const i = zoneRouteIndex(zm.state) >= 0 ? zoneRouteIndex(zm.state) : zm.map.selected;
@@ -421,7 +421,7 @@ export function createZoneMode(opts) {
       return setZoneAutopilotSystem(zm.state, i);
     },
 
-    /** PPM w strefie: układ → autopilot do jego najbliższego punktu skoku, pustka → do punktu. */
+    /** PPM w strefie: układ → autopilot przez jego granicę (okrąg), pustka → do punktu. */
     autopilotAt(index, x, y) {
       if (zm.mode !== 'zone') return null;
       if (index >= 0) { zm.map.selected = index; return setZoneAutopilotSystem(zm.state, index); }
