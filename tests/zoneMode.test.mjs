@@ -546,3 +546,35 @@ test('przegląd etapu 2 (3): F5 w charge / out przechwycenia (długie fazy) — 
   assert.equal(m.zm.mode, 'battle');
   assert.equal(m.zm.saveLocation().kind, 'battle');
 });
+
+test('przegląd etapu 2 (6): POWRÓT skrzydła dopiero w hold (freezeWorld) — przerwany wylot / skok z pola w długim charge go nie wysyła', () => {
+  let blocked = false;
+  const a = makeLong('sol', { departBlockers: () => ({ ...OK, atJumpPoint: !blocked }) });
+  assert.equal(a.zm.requestDepart(0, { x: 5.75e6, y: -5.75e6 }), null);
+  frames(a.zm, 1);
+  assert.equal(a.zm.transitions.phase, 'charge');
+  blocked = true;
+  frames(a.zm, 0.2);
+  assert.equal(a.zm.transitions.active, false, 'wylot przerwany w charge');
+  assert.ok(!a.log.includes('freeze'), 'skrzydło nie dostało POWROTU');
+  let near = false;
+  const b = makeLong(null, { disengageBlockers: () => ({ dead: false, enemyNear: near }) });
+  b.zm.startFreshVoid();
+  const f = b.zm.state.fleets.fleets.find((x) => x.kind === 'pirate');
+  f.mode = 2; f.x = b.zm.state.ship.x + 0.1; f.y = b.zm.state.ship.y;
+  b.zm.attack();
+  frames(b.zm, 4);
+  assert.equal(b.zm.mode, 'battle');
+  assert.equal(b.zm.requestDisengage(), null);
+  frames(b.zm, 1.5);
+  assert.equal(b.zm.transitions.phase, 'charge');
+  near = true;
+  frames(b.zm, 0.1);
+  assert.equal(b.zm.transitions.active, false, 'skok przerwany w charge');
+  assert.ok(!b.log.includes('freeze') && !b.log.includes('clear'), 'bitwa trwa ze skrzydłem');
+  near = false;
+  b.zm.requestDisengage();
+  frames(b.zm, 6);
+  assert.equal(b.zm.mode, 'zone');
+  assert.ok(b.log.indexOf('freeze') >= 0 && b.log.indexOf('freeze') < b.log.indexOf('clear'), 'POWRÓT w hold, sprzątnięcie na końcu');
+});

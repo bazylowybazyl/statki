@@ -18410,13 +18410,23 @@
       try { ScoutBay.recall(); } catch { /* fregata w ładowni */ }
       if (pruneSquadList() > 0) SQUAD.order = 'return';
     }
-    /** `charge` wylotu: skrzydło dostaje POWRÓT, kurs TRAVEL TO gaśnie. */
+    /** `charge` wylotu: kurs TRAVEL TO gaśnie (POWRÓT skrzydła — w `hold`, `zoneFreezeWorld`). */
     function zoneDepartCharge() {
-      try { returnSupportWingToEarth(); } catch (err) { console.warn('[strefa] POWRÓT skrzydła:', err); }
       if (travelNav.active) cancelTravel(null);
+    }
+    /**
+     * POWRÓT skrzydła POD ZAKRYCIEM (`hold` wylotu i skoku z pola — przegląd etapu 2, uwaga 6; dawniej w `charge`, więc
+     * przerwany wylot / skok zostawiał gracza bez skrzydła): rozkaz POWRÓT i od razu koniec skoku — świat zaraz staje,
+     * skrzydło nie wisi w pół skoku do powrotu na stronę.
+     */
+    function zoneWingHome() {
+      try { returnSupportWingToEarth(); } catch (err) { console.warn('[strefa] POWRÓT skrzydła:', err); }
+      for (const npc of npcs.slice()) if (npc && !npc.dead && npc.__warpReturn) dematerializeSupportUnit(npc);
+      try { supportReturn.clear(); } catch { /* bez powrotów w toku */ }
     }
     /** `hold` wylotu: świat strony staje (dźwięki, HUD, CIC, lina holownicza); Atlas stoi w rogu wylotu. */
     function zoneFreezeWorld() {
+      zoneWingHome();
       releaseWreckTow('HOL: LINA PUSZCZONA — SKOK W STREFĘ');
       if (CICDisplay.active) CICDisplay.close();
       try { closeWorldCommandMenu(); } catch { /* menu zamknięte */ }
@@ -19163,9 +19173,8 @@
     function zoneDisengageBlockers() {
       return { dead: !ship || !!ship.destroyed, enemyNear: !zoneBattleCheckJump() };
     }
-    /** `charge` skoku z pola: skrzydło (wezwania wsparcia w bitwie) dostaje POWRÓT, kurs TRAVEL TO gaśnie. */
+    /** `charge` skoku z pola: kurs TRAVEL TO gaśnie (POWRÓT skrzydła — w `hold`, `zoneFreezeWorld`). */
     function zoneDisengageCharge() {
-      try { returnSupportWingToEarth(); } catch (err) { console.warn('[strefa] POWRÓT skrzydła:', err); }
       if (travelNav.active) cancelTravel(null);
     }
     /**

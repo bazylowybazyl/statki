@@ -8,8 +8,9 @@
 //   hooks.departBlockers()      → { … } pola `departBlockReason` (zwykły lot, blokada masy, kampania…)
 //   hooks.craftAboard()         → true, gdy fregata zwiadu i eskadry są na pokładzie (charge czeka na powrót)
 //   hooks.recallCraft()         — rozkaz powrotu na pokład (fregata, eskadry)
-//   hooks.onDepartCharge(tr)    — HUD układu gaśnie, skrzydło dostaje POWRÓT
-//   hooks.freezeWorld(tr)       — `hold` wylotu: dźwięki świata, HUD, CIC, lina holownicza; Atlas stoi w rogu
+//   hooks.onDepartCharge(tr)    — HUD układu gaśnie, TRAVEL TO gaśnie (POWRÓT skrzydła — w `hold`, `freezeWorld`)
+//   hooks.freezeWorld(tr)       — `hold` wylotu i skoku z pola: POWRÓT skrzydła (pod zakryciem — przerwane przejście
+//                                 go nie wysyła), dźwięki świata, HUD, CIC, lina holownicza; Atlas stoi
 //   hooks.unfreezeWorld(c, tr)  — `hold` przylotu do układu strony: Atlas w rogu `c`, kamera, zegary bez skoku
 //   hooks.reloadInto(id, c, tr) — `hold` przylotu do INNEGO układu: zapis, rekord przejścia, przeładowanie
 //   hooks.setZoneView(on)       — obraz strefy (ZoneView / nakładka) zamiast świata
@@ -21,7 +22,7 @@
 //   hooks.reloadIntoBattle(battle, tr) — `hold` przechwycenia na stronie UKŁADU: zapis (`battle`), rekord przejścia,
 //                                       przeładowanie do `?strefa=1&wczytaj=1&przejscie=intercept`
 //   hooks.disengageBlockers()         → { dead, enemyNear } (skok w strefę z pola: żaden wróg bliżej niż 30 km)
-//   hooks.onDisengageCharge(tr)       — `charge` skoku z pola: skrzydło dostaje POWRÓT
+//   hooks.onDisengageCharge(tr)       — `charge` skoku z pola: TRAVEL TO gaśnie (POWRÓT skrzydła — w `hold`)
 //   hooks.battleResult(battle, tr)    → { outcome, destroyed, heading } — `hold` skoku z pola: wynik (bez zmian świata)
 //   hooks.battleClear(battle, tr)     — `hold` skoku z pola, NA KOŃCU (po wyniku, trybie i zamrożeniu): sprzątnięcie
 //                                       świata bitwy (wrogowie, wraki, pociski, rakiety, niezebrane kontenery)
