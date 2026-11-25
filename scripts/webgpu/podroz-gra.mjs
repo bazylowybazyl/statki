@@ -48,6 +48,9 @@
 //
 //   node scripts/webgpu/podroz-gra.mjs [--tryby worker,off] [--tag nazwa] [--out .tmp/podroz] [--port 5491]
 //        [--cel alfa-centauri] [--cisza 20] [--limit 60] [--limitKroku 90] [--limitPrzebiegu 24] [--bitwa 1] [--f5 reload|navigate]
+// GRANICA UKŁADU (2026-11-25): wyloty przez przelot granicy (Enter = TRAVEL TO kursem; `ZoneDev.toBoundary` +
+// `crossBoundary`), przyloty przez wlot do okręgu układu w strefie (`ZoneDev.toJumpPoint(id, róg, true)`), granica
+// zamknięta — fregata zwiadu poza okrętem (ściana, komunikat, odwołanie, otwarcie po powrocie).
 // Kroki F5 (3, 5, 8, 10) idą przez `Page.reload` (klawisz F5 gracza, bez nowego wpisu historii; `--f5 navigate` — dawna
 // nawigacja); po każdym przeładowaniu z gry (P2b, „Wczytaj” → reloadIntoVoid, przechwycenie na stronie układu) długość
 // historii karty ma zostać ta sama — strażnik `location.replace` (bfcache: stara strona z workerem i urządzeniem GPU).
@@ -312,6 +315,22 @@ for (const [mi, mode] of modes.entries()) {
   };
   /** Strażnik `location.replace`: długość historii karty przed przeładowaniem z gry (porównanie po nowej stronie). */
   const historyLen = () => ev('history.length');
+  /** Kąt rogu `c` wokół gwiazdy (dawne punkty skoku — granica układu pod tym samym kątem). */
+  const cornerTh = (c) => Math.atan2([-1, -1, 1, 1][c], [1, -1, -1, 1][c]);
+  const angDiff = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+  /** Parametry bieżącego przejścia (rodzaj, kąt θ, kurs) albo null. */
+  const trParams = () => ev('(() => { const t = window.ZoneMode.transition; return t ? { kind: t.kind, phase: t.phase, angle: t.params.angle ?? null, heading: t.params.heading ?? null } : null; })()');
+  /**
+   * GRANICA UKŁADU (bez klawisza): Atlas `inside` j. przed granicą pod kątem rogu `corner`, prędkość `v` j/s na zewnątrz
+   * — kroki do startu wylotu (przekroczenie okręgu). Zwraca { ok, tr }.
+   */
+  const crossOut = async (corner, inside = 300, v = 600) => {
+    await ev(`window.ZoneDev.toBoundary(${corner}, ${inside})`);
+    await step(2);
+    await ev(`window.ZoneDev.crossBoundary(${v})`);
+    const ok = await runUntil('(() => { const t = window.ZoneMode.transition; return !!t && t.kind === "depart"; })()', 900, 1);
+    return { ok, tr: await trParams() };
+  };
   /** Statek strefy staje (autopilot zdjęty) i przeskakuje o (dx, dy) ly — położenie, które musi przeżyć F5. */
   const zoneNudge = (dx, dy) => ev(`(() => { const sh = window.ZoneDev.state().ship; sh.vx = 0; sh.vy = 0; sh.speed = 0; sh.drive = 0;
     window.ZoneMode.state.autopilot = null; sh.x += ${dx}; sh.y += ${dy}; return true; })()`);
@@ -345,22 +364,23 @@ for (const [mi, mode] of modes.entries()) {
     await ev('(() => { window.setFogOfWar?.(false); window.__podrozStrona = "sol-1"; return true; })()');
     const s0 = await stats();
     check('start w Słońcu: tryb układu, stan strefy z rozbiegiem flot', s0 && s0.mode === 'system' && s0.page === 'sol' && s0.fleetsT >= 89, s0);
-    // Atlas w punkcie skoku NE
-    krok('1. punkt skoku NE, CIC, mapa gwiezdna i kurs');
-    const corner = await ev('window.ZoneDev.toCorner(0)');
+    // GRANICA UKŁADU (decyzja użytkownika 2026-11-25): Atlas 20 km przed granicą pod kątem rogu NE — łuk granicy z
+    // podpisem w świecie, znacznik na radarze
+    krok('1. granica układu NE, CIC, mapa gwiezdna i kurs');
+    const atB = await ev('window.ZoneDev.toBoundary(0, 20000)');
     await step(40);
     await ev('window.__harness.scene.uploadsIdle && 1');
-    await shot('01-punkt-skoku-NE');
+    await shot('01-granica-ukladu-NE');
     const marks = await ev(`(() => ({
-      corner: window.ZoneDev.stats().worldCorner,
-      radar: (window.radarFeed?.targets || []).slice(0, window.radarFeed?.count || 0).filter((t) => t.cls === 'JP').map((t) => t.name),
-      travel: (window.travelSnapAt?.(${'window.ZoneDev.jumpPoints[0].x'}, ${'window.ZoneDev.jumpPoints[0].y'}, 1000) || null)
+      boundary: window.ZoneDev.stats().boundary, near: window.ZoneDev.boundaryMarks().near.on, mode: window.ZoneDev.mode,
+      radar: (window.radarFeed?.targets || []).slice(0, window.radarFeed?.count || 0).filter((t) => t.cls === 'JP').map((t) => t.name)
     }))()`);
-    check('punkt skoku NE: Atlas w strefie punktu, cel TRAVEL TO', marks.corner === 0 && marks.travel?.kind === 'jumpPoint', { corner, marks });
-    // CIC z punktami skoku
+    check('granica układu NE: Atlas 20 km przed granicą, tryb układu (bez wylotu), znacznik granicy',
+      !!marks.boundary && Math.abs(marks.boundary.R - marks.boundary.dist - 20000) < 100 && marks.near && marks.mode === 'system', { atB, marks });
+    // CIC z okręgiem granicy
     await ev(`(() => { const C = window.CICDisplay; C.open(); C.setView({ zoom: 0.00006, panX: window.SUN.x - window.ship.pos.x, panY: window.SUN.y - window.ship.pos.y }); return true; })()`);
     await step(20);
-    await shot('02-cic-punkty-skoku');
+    await shot('02-cic-granica-ukladu');
     await ev('(() => { window.CICDisplay.close(); return true; })()');
     // P3: podgląd mapy gwiezdnej, wybór celu, WYZNACZ KURS
     await ev('window.ZoneDev.map()');
@@ -394,8 +414,10 @@ for (const [mi, mode] of modes.entries()) {
     await step(10);
     const sRoute = await stats();
     check('P3: mapa zamknięta, kurs wyznaczony', sRoute.map === false && sRoute.route === TARGET, sRoute);
+    const tt = await ev(`(() => { const m = window.ZoneDev.boundaryMarks().route; const s = window.travelSnapAt?.(m.x, m.y, 1000); return { on: m.on, theta: m.theta, kind: s?.kind || null }; })()`);
+    check('kurs: punkt granicy na kursie do celu (znacznik, cel TRAVEL TO rodzaju „boundary”)', tt.on && tt.kind === 'boundary', tt);
     await step(10);
-    await shot('04-uklad-kurs-na-rog');
+    await shot('04-uklad-kurs-granica');
     // P3 z CIC (efekty etapu 3): mapa układu kurczy się do gwiazdy układu w `out` otwarcia i rośnie z niej w `in`
     // zamknięcia (skala i krycie z osi czasu zoneFxLook) — po 3 zrzuty każdej z tych faz; CIC znika dopiero pod zakryciem
     const phaseShots = async (kind, phase, tag) => {
@@ -423,9 +445,16 @@ for (const [mi, mode] of modes.entries()) {
     await ev('(() => { window.CICDisplay.close(); return true; })()');
     await step(10);
 
-    // 2. Wylot P1 (bez przeładowania)
-    krok('2. wylot P1 i lot w strefie');
-    const dep = await ev('window.ZoneDev.depart(0)');
+    // 2. Wylot P1 (bez przeładowania) przez granicę: Enter z trasą = TRAVEL TO 10 km za granicę na kursie — przekroczenie
+    // rusza wylot bez klawisza skoku
+    krok('2. wylot przez granicę (Enter: TRAVEL TO kursem) i lot w strefie');
+    await ev(`window.ZoneDev.toBoundary(${tt.theta}, 60000)`);
+    await step(10);
+    await ev('window.runGameAction("nav.jump")');
+    const tStart = await ev('({ active: !!window.travelNav?.active, label: window.travelNav?.label || "" })');
+    const okTr = await runUntil('(() => { const t = window.ZoneMode.transition; return window.ZoneDev.mode === "zone" || (!!t && t.kind === "depart"); })()', 6000, 10);
+    const trDep = await trParams();
+    const dep = okTr && (trDep?.kind === 'depart' || (await ev('window.ZoneDev.mode')) === 'zone') ? null : 'brak wylotu po TRAVEL TO kursem';
     // zakrycie schodzi (faza `in`) dopiero przy gotowym obrazie strefy: `hold` czeka na ZoneView.ready (także zapasowy
     // wypiek przy pierwszym włączeniu strefy — brak plików tła / zły stempel)
     await runUntil('(() => { const t = window.ZoneDev.stats().transition; return !!t && (t.phase === "in" || t.phase === "settle"); })()', TR_FRAMES, 2);
@@ -436,7 +465,9 @@ for (const [mi, mode] of modes.entries()) {
     await shot('05a-strefa-pierwsze-klatki');
     const okDep = await runUntil('window.ZoneDev.mode === "zone" && !window.ZoneDev.stats().transition', TR_FRAMES);
     const sZone = await stats();
-    check('P1: wylot rogiem NE bez przeładowania → tryb strefy', dep === null && okDep && await ev('window.__podrozStrona === "sol-1"'), { dep, sZone });
+    check('P1: wylot przez granicę (Enter: TRAVEL TO kursem) bez przeładowania → tryb strefy, kąt kursu',
+      dep === null && okDep && await ev('window.__podrozStrona === "sol-1"') && tStart.active && (!trDep || angDiff(trDep.angle, tt.theta) < 0.05),
+      { dep, tStart, trDep, kurs: tt.theta, sZone });
     await shot('05-strefa-po-wylocie');
     // lot: autopilot do punktu skoku celu trasy
     const before = await stats();
@@ -534,13 +565,15 @@ for (const [mi, mode] of modes.entries()) {
     await ev(`window.ZoneDev.toJumpPoint(${JSON.stringify(TARGET)}, 1)`);
     await step(20);
     const sJ = await stats();
-    check(`punkt skoku ${TARGET} NW w zasięgu`, sJ.jump && sJ.jump.id === TARGET, sJ.jump);
+    check(`granica ${TARGET} przy statku strefy (okrąg, kąt NW), bez przylotu na postoju`, sJ.jump && sJ.jump.id === TARGET && sJ.mode === 'zone' && !sJ.transition, sJ.jump);
     // strona przeładuje się sama w `hold` przejścia — wynik strony przed skokiem; długość historii (location.replace)
     const hl4 = await historyLen();
     await collectPage('przeładowanie P2b (hold przejścia)');
-    const arr = await ev('window.ZoneDev.arrive()');
+    // wlot do okręgu w ruchu do środka — przylot bez klawisza
+    await ev(`window.ZoneDev.toJumpPoint(${JSON.stringify(TARGET)}, 1, true)`);
+    const arr = null;
     // kroki harnessu bez czekania na wynik — w `hold` przejścia strona się przeładowuje
-    await ev('(() => { window.__harness.step(240); return true; })()');
+    await ev('(() => { window.__harness.step(1200); return true; })()');
     pageLabel = `${TARGET} po P2b (F5 w układzie)`;
     // przejście fade → hold → zapis i przeładowanie strony
     if (!await waitFor(cdp, `window.CURRENT_SYSTEM_ID === ${JSON.stringify(TARGET)} && ${READY}`, 240000, 400)) throw new Error('przylot: strona celu nie wstała');
@@ -556,9 +589,9 @@ for (const [mi, mode] of modes.entries()) {
     // przejście wznowione z rekordu sessionStorage (nie sam fade nowej strony): `resumedFrom`, rekord i `przejscie=` zdjęte
     const res = sA.resumedFrom;
     const hl4b = await historyLen();
-    check(`P2b: przylot do ${TARGET} z przeładowaniem (location.replace — historia karty bez nowego wpisu) — przejście wznowione z sessionStorage, róg NW, kurs na gwiazdę, pełny bak, odwiedzony`,
+    check(`P2b: wlot do okręgu ${TARGET} → przylot z przeładowaniem bez klawisza (location.replace — historia karty bez nowego wpisu) — przejście wznowione z sessionStorage, granica pod kątem NW, kurs na gwiazdę, pełny bak, odwiedzony`,
       arr === null && sA.mode === 'system' && sA.page === TARGET && posA.x < 0 && posA.y < 0 && Math.abs(posA.kurs) < 0.6 && sA.ship.fuel >= 99.9 && posA.lvl === 3 && !sA.transition
-      && res?.kind === 'arrive' && res.systemId === TARGET && res.corner === 1 && posA.ss === null && !/przejscie|wczytaj/.test(posA.url)
+      && res?.kind === 'arrive' && res.systemId === TARGET && Number.isFinite(res.angle) && angDiff(res.angle, cornerTh(1)) < 0.05 && posA.ss === null && !/przejscie|wczytaj/.test(posA.url)
       && hl4b === hl4,
       { sA: { ...sA, log: undefined }, posA, historia: [hl4, hl4b] });
     await shot('09-przylot-nowy-uklad');
@@ -580,25 +613,38 @@ for (const [mi, mode] of modes.entries()) {
     // 6. Powrót do strefy i do układu strony bez przeładowania (P2a)
     krok('6. wylot P1 i powrót P2a');
     await ev('window.__podrozStrona = "cel-1"');
-    await ev('window.ZoneDev.toCorner(2)');
-    await step(30);
-    const dep2 = await ev('window.ZoneDev.depart(2)');
+    // granica ZAMKNIĘTA: fregata zwiadu poza okrętem → miękka ściana z komunikatem i odwołanie; po powrocie — otwarta
+    await ev('window.ZoneDev.toBoundary(2, 3000)');
+    await step(10);
+    const scout = await ev('(() => { const b = window.ScoutBay; if (!b || !b.available?.()) return null; b.launch(); return b.phase; })()');
+    if (scout) {
+      await step(30);
+      await ev('window.ZoneDev.crossBoundary(600)');
+      await step(240);
+      const wall = await ev(`(() => { const s = window.ZoneDev.stats(); return { mode: s.mode, tr: s.transition, b: s.boundary, msg: window.ZoneMode._msgText, scout: window.ScoutBay.phase }; })()`);
+      check('granica zamknięta (fregata zwiadu poza okrętem): ściana — Atlas na okręgu, bez wylotu, komunikat i odwołanie fregaty',
+        wall.mode === 'system' && !wall.tr && wall.b && wall.b.dist <= wall.b.R + 2 && /JEDNOSTKI WRACAJĄ/.test(wall.msg || '') && wall.scout !== 'flight', wall);
+      const home = await runUntil('window.ScoutBay.phase === "stowed"', 9000, 30);
+      check('granica: fregata wróciła na pokład (odwołanie z granicy)', home, { scout: await ev('window.ScoutBay.phase') });
+    } else {
+      check('granica zamknięta: fregata zwiadu niedostępna — przypadek pominięty', true, { scout });
+    }
+    const x2 = await crossOut(2);
     const ok2 = await runUntil('window.ZoneDev.mode === "zone" && !window.ZoneDev.stats().transition', TR_FRAMES);
-    check('P1: wylot z celu rogiem SW', dep2 === null && ok2, await stats());
-    await ev(`window.ZoneDev.toJumpPoint(${JSON.stringify(TARGET)}, 2)`);
-    await step(20);
-    const arr2 = await ev('window.ZoneDev.arrive()');
+    check('P1: wylot z celu przelotem przez granicę pod kątem SW (bez klawisza)', x2.ok && ok2 && angDiff(x2.tr?.angle, cornerTh(2)) < 0.02, { x2, s: await stats() });
+    await ev(`window.ZoneDev.toJumpPoint(${JSON.stringify(TARGET)}, 2, true)`);
     const ok3 = await runUntil('window.ZoneDev.mode === "system" && !window.ZoneDev.stats().transition', TR_FRAMES);
     const s3 = await stats();
-    check('P2a: powrót do układu strony bez przeładowania (róg SW)', arr2 === null && ok3 && await ev('window.__podrozStrona === "cel-1"') && s3.worldCorner === 2, s3);
+    check('P2a: wlot do okręgu → powrót do układu strony bez przeładowania i bez klawisza (Atlas za granicą pod kątem SW)',
+      ok3 && await ev('window.__podrozStrona === "cel-1"') && Number.isFinite(s3.entryAngle) && angDiff(s3.entryAngle, cornerTh(2)) < 0.05
+      && s3.boundary && s3.boundary.dist < s3.boundary.R && angDiff(s3.boundary.theta, cornerTh(2)) < 0.05, s3);
     await step(30);
     await shot('10-powrot-do-ukladu-strony');
 
     // 7. Zapis w strefie, „Wczytaj” na stronie INNEGO układu → przeładowanie w stronę pustki (`reloadIntoVoid`)
     krok('7. Wczytaj zapisu w strefie na stronie innego układu (reloadIntoVoid)', LOAD_LIMIT);
-    await ev('window.ZoneDev.toCorner(2)');
-    await step(10);
-    const dep7 = await ev('window.ZoneDev.depart(2)');
+    const x7 = await crossOut(2);
+    const dep7 = x7.ok ? null : 'brak wylotu';
     const ok7 = await runUntil('window.ZoneDev.mode === "zone" && !window.ZoneDev.stats().transition', TR_FRAMES);
     await zoneNudge(-0.21, 0.17);
     await step(10);
