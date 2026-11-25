@@ -290,9 +290,11 @@ export function createRadarFeed(tune = RADAR_TUNE) {
         }
       }
 
-      // ---- punkty skoku strefy międzygwiezdnej (rogi świata układu — reguła `strefa-w-grze`): symbol stacji, podpis ----
-      const jumps = env.jumpPoints;
-      if (Array.isArray(jumps)) {
+      // ---- punkty skoku strefy międzygwiezdnej (rogi świata układu — reguła `strefa-w-grze`): symbol stacji, podpis;
+      // ---- boje i patrole straży granicznej (`env.guardMarks` — reguła `straz-graniczna`): klasa i strona z rekordu ----
+      for (let list = 0; list < 2; list++) {
+        const jumps = list === 0 ? env.jumpPoints : env.guardMarks;
+        if (!Array.isArray(jumps)) continue;
         for (let i = 0; i < jumps.length && n < tune.maxTracks; i++) {
           const jp = jumps[i];
           const dx = jp.x - ox;
@@ -301,8 +303,8 @@ export function createRadarFeed(tune = RADAR_TUNE) {
           const r = rec(n++);
           r.key = jp; r.src = RADAR_SRC.XY; r.kind = 'station';
           r.x = jp.x; r.y = jp.y; r.vx = 0; r.vy = 0; r.angle = 0;
-          r.aff = 'neutral';
-          r.cls = 'JP';
+          r.aff = jp.aff || 'neutral';
+          r.cls = jp.cls || 'JP';
           r.name = String(jp.name || 'PUNKT SKOKU');
           r.idKnown = true;
           r.capital = false;
