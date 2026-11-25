@@ -601,3 +601,42 @@ test('przegląd etapu 2 (7): przechwycenie w trakcie przejścia czeka do jego ko
   frames(m.zm, 4);
   assert.deepEqual(begun, [f1.id]);
 });
+
+test('nakładka strefy gaśnie z 1 − cover przejścia: w hold bez podpisów i HUD-u, w in wchodzi z obrazem; obraz zastępczy zostaje', async () => {
+  const { createZoneOverlay } = await import('../src/ui/zone/zoneOverlay.js');
+  const m = makeLong(null);
+  m.zm.startFreshVoid();
+  const ov = createZoneOverlay(sector);
+  ov.nebulaCanvas = {}; ov._nebulaReady = true;
+  const noop = () => {};
+  const texts = [];
+  let maxTextAlpha = 0;
+  let fills = 0;
+  const ctx = {
+    globalAlpha: 1,
+    save: noop, restore: noop, setTransform: noop, fillRect: () => { fills++; }, strokeRect: noop, drawImage: noop, beginPath: noop,
+    moveTo: noop, lineTo: noop, closePath: noop, arc: noop, fill: noop, stroke: noop, setLineDash: noop, clearRect: noop,
+    fillText(t) { texts.push(t); if (this.globalAlpha > maxTextAlpha) maxTextAlpha = this.globalAlpha; },
+    measureText: () => ({ width: 80 })
+  };
+  const o = { W: 1600, H: 900, dpr: 1, gpuImage: false, mouseX: 700, mouseY: 400, keys: { jump: 'Enter', map: 'M', scan: 'X', attack: 'F', route: 'R', autopilot: 'T' } };
+  const draw = () => { texts.length = 0; maxTextAlpha = 0; fills = 0; ov.draw(ctx, m.zm, o); };
+  draw();
+  assert.ok(texts.length > 3 && maxTextAlpha > 0.99, 'bez przejścia — pełne krycie');
+  // przejście w `hold` (cover 1): żadnego podpisu ani HUD-u, obraz zastępczy (tło) dalej rysowany
+  m.zm.transitions.start('depart', { params: { corner: 0 }, from: 'hold' });
+  assert.equal(m.zm.transition.cover, 1);
+  draw();
+  assert.equal(texts.length, 0, 'hold — podpisy niewidoczne');
+  assert.ok(fills > 0, 'obraz zastępczy zostaje');
+  assert.equal(ctx.globalAlpha, 1, 'krycie kontekstu przywrócone');
+  // `in` w połowie: podpisy z kryciem ≈ 1 − cover
+  m.zm.transitions.release();
+  frames(m.zm, 0.35);
+  const tr = m.zm.transition;
+  assert.equal(tr.phase, 'in');
+  draw();
+  assert.ok(texts.length > 0);
+  assert.ok(maxTextAlpha <= 1 - tr.cover + 1e-6 && maxTextAlpha > 0, `in — krycie podpisów ${maxTextAlpha} ≤ 1 − ${tr.cover}`);
+  assert.equal(ctx.globalAlpha, 1);
+});

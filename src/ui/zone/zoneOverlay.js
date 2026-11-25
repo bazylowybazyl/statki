@@ -117,6 +117,8 @@ export function createZoneOverlay(sector) {
     tailHead: 0,
     tailAcc: 0,
     hit: { route: { x: 0, y: 0, w: 0, h: 0, on: false } },
+    /** Krycie warstwy podpisów (znaczniki, HUD, karta mapy, dziennik) w tej klatce: 1 − zakrycie przejścia. */
+    _la: 1,
     _p: { x: 0, y: 0 },
     _q: { x: 0, y: 0 },
     _jp: { x: 0, y: 0 },
@@ -221,10 +223,21 @@ export function createZoneOverlay(sector) {
       ctx.save();
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       if (!o.gpuImage) drawBackdrop(ctx, zm, W, H);
-      drawMarks(ctx, zm, W, H);
-      if (zm.map.open) drawMapHud(ctx, zm, W, H, o);
-      else if (zm.mode === 'zone' && !zm.locked) drawHud(ctx, zm, W, H, o);
-      drawLog(ctx, zm, W, H);
+      // podpisy gwiazd, flot i punktów skoku, HUD strefy, karta mapy i dziennik gasną z zakryciem bieżącego przejścia
+      // (w `hold` niewidoczne, w `in` wchodzą razem z odsłanianym obrazem — nie leżą nad błyskiem efektu przejścia);
+      // obraz zastępczy wyżej to obraz, nie podpis — zostaje
+      const tr = zm.transition;
+      const la = tr ? clamp(1 - (Number(tr.cover) || 0), 0, 1) : 1;
+      ov._la = la;
+      if (la > 0.002) {
+        ctx.globalAlpha = la;
+        drawMarks(ctx, zm, W, H);
+        if (zm.map.open) drawMapHud(ctx, zm, W, H, o);
+        else if (zm.mode === 'zone' && !zm.locked) drawHud(ctx, zm, W, H, o);
+        drawLog(ctx, zm, W, H);
+      }
+      ctx.globalAlpha = 1;
+      ov._la = 1;
       ctx.restore();
     }
   };
@@ -358,7 +371,7 @@ export function createZoneOverlay(sector) {
         if (exp.level[i] === EXPLORE.HIDDEN || !inView(s.x, s.y, ZONE.jumpRadius * z + 20, W, H)) continue;
         ov.toScreen(s.x, s.y, P);
         ctx.strokeStyle = 'rgb(140, 200, 255)';
-        ctx.globalAlpha = 0.42 * jpA;
+        ctx.globalAlpha = (0.42 * jpA) * ov._la;
         ctx.setLineDash(DASH_WELL);
         ctx.beginPath();
         ctx.arc(P.x, P.y, ZONE.jumpRadius * z, 0, TAU);
@@ -370,19 +383,19 @@ export function createZoneOverlay(sector) {
           const active = zm.mode === 'zone' && st.jumpActive && st.jump.index === i && st.jump.corner === c;
           const r = active ? 7 : 4.5;
           ctx.fillStyle = active ? 'rgb(150, 240, 255)' : 'rgb(130, 200, 255)';
-          ctx.globalAlpha = active ? 0.95 : 0.55 * jpA;
+          ctx.globalAlpha = (active ? 0.95 : 0.55 * jpA) * ov._la;
           ctx.beginPath();
           ctx.moveTo(Q.x, Q.y - r); ctx.lineTo(Q.x + r, Q.y); ctx.lineTo(Q.x, Q.y + r); ctx.lineTo(Q.x - r, Q.y);
           ctx.closePath();
           ctx.fill();
           if (active || (jpA > 0.9 && z > 140)) {
             ctx.fillStyle = 'rgb(150, 210, 255)';
-            ctx.globalAlpha = active ? 1 : 0.55;
+            ctx.globalAlpha = (active ? 1 : 0.55) * ov._la;
             ctx.fillText(JUMP_CORNERS[c].key, Q.x, Q.y + (JUMP_CORNERS[c].dy > 0 ? 17 : -10));
           }
         }
       }
-      ctx.globalAlpha = 1;
+      ctx.globalAlpha = ov._la;
     }
     // skan w toku: łuk wokół gwiazdy
     ctx.lineWidth = 2;
@@ -411,10 +424,10 @@ export function createZoneOverlay(sector) {
       if (!show) continue;
       const off = starSize(s.star) * 1.3 + 6;
       ctx.font = F_SYS[(sel ? 2 : 0) + (s.named || sel ? 1 : 0)];
-      ctx.globalAlpha = lv >= EXPLORE.SCANNED ? 0.92 : 0.5;
+      ctx.globalAlpha = (lv >= EXPLORE.SCANNED ? 0.92 : 0.5) * ov._la;
       ctx.fillStyle = isRoute ? 'rgb(140, 240, 255)' : s.zone === 'core' ? 'rgb(225, 235, 255)' : 'rgb(200, 210, 230)';
       ctx.fillText(zoneSystemName(st, i), P.x + off, P.y - 2);
-      ctx.globalAlpha = 1;
+      ctx.globalAlpha = ov._la;
       let lineY = P.y + 11;
       if (z >= 70 && lv >= EXPLORE.SEEN) {
         ctx.font = F_10;
@@ -433,12 +446,12 @@ export function createZoneOverlay(sector) {
       if (lv >= EXPLORE.VISITED) {
         if (s.faction && s.zone === 'core' && z >= 12) {
           ctx.strokeStyle = factionColor(s.faction);
-          ctx.globalAlpha = 0.75;
+          ctx.globalAlpha = (0.75) * ov._la;
           ctx.lineWidth = 1.5;
           ctx.beginPath();
           ctx.arc(P.x, P.y, off - 2, Math.PI * 0.15, Math.PI * 0.85);
           ctx.stroke();
-          ctx.globalAlpha = 1;
+          ctx.globalAlpha = ov._la;
           ctx.lineWidth = 1;
         }
         if (s.pirateBase) {
@@ -471,14 +484,14 @@ export function createZoneOverlay(sector) {
       if (!zoneFleetVisible(st, f, st.ship, sense) || !inView(f.x, f.y, 60, W, H)) continue;
       const hunting = f.mode === FLEET_MODE.HUNT;
       const r = clamp(6 + z * 0.02, 6, 18);
-      ctx.globalAlpha = hunting ? 0.8 : 0.16 + 0.18 * smooth01(20, 90, z);
+      ctx.globalAlpha = (hunting ? 0.8 : 0.16 + 0.18 * smooth01(20, 90, z)) * ov._la;
       ctx.strokeStyle = f.kind === 'pirate' ? '#ff6a5a' : factionColor(f.faction);
       ctx.lineWidth = hunting ? 1.4 : 1;
       ctx.beginPath();
       ctx.arc(P.x, P.y, r, 0, TAU);
       ctx.stroke();
       ctx.lineWidth = 1;
-      ctx.globalAlpha = 1;
+      ctx.globalAlpha = ov._la;
       if (hunting) {
         const tgt = f.target === -2 ? st.ship : fl[f.target];
         if (tgt && (f.target !== -2 || zm.mode === 'zone')) {
@@ -559,13 +572,13 @@ export function createZoneOverlay(sector) {
         ov.toScreen(sp.x, sp.y, Q);
         const reach = SECTOR_FLIGHT.sensorRange * st.ship.zone.sensorMul * ZONE_STATE.scanReach * z;
         ctx.strokeStyle = 'rgb(150, 255, 200)';
-        ctx.globalAlpha = 0.7 * (1 - u);
+        ctx.globalAlpha = (0.7 * (1 - u)) * ov._la;
         ctx.lineWidth = 2;
         ctx.beginPath();
         ctx.arc(Q.x, Q.y, reach * Math.sqrt(u), 0, TAU);
         ctx.stroke();
         ctx.lineWidth = 1;
-        ctx.globalAlpha = 1;
+        ctx.globalAlpha = ov._la;
       }
       ctx.font = F_ATLAS;
       ctx.fillStyle = 'rgba(200, 240, 255, 0.9)';
@@ -770,12 +783,12 @@ export function createZoneOverlay(sector) {
       // napis wpisu pieczony raz na wpis (zegar strefy + tekst)
       if (l._d === undefined) l._d = `${clock(l.t)}  ${l.text}`;
       const age = st.clock - l.t;
-      ctx.globalAlpha = clamp(1 - (age - 12) / 8, 0.25, 1);
+      ctx.globalAlpha = (clamp(1 - (age - 12) / 8, 0.25, 1)) * ov._la;
       ctx.fillStyle = l.cls === 'hot' ? '#ff8f80' : l.cls === 'disc' ? '#9fe8c0' : 'rgba(200, 215, 235, 0.9)';
       ctx.fillText(l._d, 16, y);
       y -= 15;
     }
-    ctx.globalAlpha = 1;
+    ctx.globalAlpha = ov._la;
     ctx.shadowBlur = 0;
   }
 

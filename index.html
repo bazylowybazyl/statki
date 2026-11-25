@@ -18779,7 +18779,12 @@
     }
     function zoneDrawBanner(g) {
       if (!zoneBanner.text || performance.now() > zoneBanner.until) return;
+      // komunikat strefy gaśnie z zakryciem przejścia, jak podpisy nakładki (nie leży nad błyskiem efektu)
+      const tr = ZoneMode?.transition;
+      const a = tr ? 1 - Math.min(1, Math.max(0, Number(tr.cover) || 0)) : 1;
+      if (a <= 0.002) return;
       g.save();
+      g.globalAlpha = a;
       g.font = '600 14px system-ui, sans-serif';
       g.textAlign = 'center';
       g.shadowColor = 'rgba(0, 0, 0, 0.9)';
