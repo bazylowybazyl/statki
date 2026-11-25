@@ -9,7 +9,7 @@ import {
 } from '../src/game/sector/sectorFleets.js';
 import { FLEET_HULLS, fleetHullFor } from '../src/data/fleetHulls.js';
 import {
-  ZONE_BATTLE, fleetCompositionAlive, pirateLootManifest, splitLootManifest, planEncounter, nextWave, waveFormation,
+  ZONE_BATTLE, NO_WAVE, fleetCompositionAlive, pirateLootManifest, splitLootManifest, planEncounter, nextWave, waveFormation,
   encounterOrigin, canDisengage, encounterOutcome
 } from '../src/game/zone/zoneBattle.js';
 
@@ -94,6 +94,8 @@ test('plan spotkania: skład bez strat, fale (≤ 12 na polu, kolejna < 8), szyk
   const w1 = nextWave(plan, 0);
   assert.equal(w1.length, Math.min(12, plan.total));
   assert.deepEqual(nextWave(plan, 9), [], 'na polu 9 — bez fali');
+  assert.equal(nextWave(plan, 9), NO_WAVE, 'bez fali — wspólna tablica (bez alokacji w klatce)');
+  assert.ok(Object.isFrozen(NO_WAVE));
   if (plan.total > 12) {
     const w2 = nextWave(plan, 7);
     assert.ok(w2.length > 0 && w2.length <= 5 && w2[0] === 12);

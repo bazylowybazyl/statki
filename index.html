@@ -19127,7 +19127,8 @@
         alive++;
       }
       if (!ship || ship.destroyed) return;
-      if (B.t >= B.nextWaveAt) {
+      // fala: tylko póki skład nie jest cały wezwany (nextWave bez fali — wspólna pusta tablica, bez alokacji)
+      if (B.plan.spawned < B.plan.total && B.t >= B.nextWaveAt) {
         const wave = nextWave(B.plan, alive + B.pendingCalls);
         if (wave.length) {
           zoneBattleSpawnWave(wave);

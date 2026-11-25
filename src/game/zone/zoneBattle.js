@@ -144,18 +144,21 @@ export function planEncounter(fleet, opts = {}) {
   };
 }
 
+/** Brak fali — wspólna zamrożona tablica (klatka bitwy pyta o falę co klatkę; przegląd etapu 2, uwaga 9). */
+export const NO_WAVE = Object.freeze([]);
+
 /**
  * Następna fala: ile okrętów wezwać, gdy na polu żyje `alive` (0 — bez fali). Pierwsza fala — do `maxOnField`; kolejne,
  * gdy żywych < `waveBelow`, dopełniają do `maxOnField`. Zapisuje numery okrętów fali w `plan.waves` i przesuwa
- * `plan.spawned`; zwraca tablicę numerów (pustą — bez fali).
+ * `plan.spawned`; zwraca tablicę numerów (bez fali — wspólna `NO_WAVE`, bez alokacji).
  */
 export function nextWave(plan, alive) {
   const left = plan.total - plan.spawned;
-  if (left <= 0) return [];
-  if (plan.spawned > 0 && alive >= ZONE_BATTLE.waveBelow) return [];
+  if (left <= 0) return NO_WAVE;
+  if (plan.spawned > 0 && alive >= ZONE_BATTLE.waveBelow) return NO_WAVE;
   const room = Math.max(0, ZONE_BATTLE.maxOnField - Math.max(0, alive | 0));
   const n = Math.min(left, room);
-  if (n <= 0) return [];
+  if (n <= 0) return NO_WAVE;
   const list = [];
   for (let k = 0; k < n; k++) list.push(plan.spawned + k);
   plan.spawned += n;
