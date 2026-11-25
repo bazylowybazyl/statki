@@ -510,6 +510,12 @@ export function createRenderWorkerHost({ packer, slots, commands = null, gameCan
     host._gfxKey = key;
     worker.postMessage({ type: 'gfx', gfx: rec });
   };
+  /** Strona idzie do pamięci podręcznej wstecz / dalej (`pagehide` z `persisted`): worker renderu (urządzenie GPU,
+   *  sterta obrazu — kilka GB) ginie od razu, bez ruszania DOM; strona przy powrocie przeładowuje się (index.html). */
+  host.release = () => {
+    dropQueue();
+    worker.terminate();
+  };
   host.stop = () => {
     dropQueue();
     worker.terminate();
