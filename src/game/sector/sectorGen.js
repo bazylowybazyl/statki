@@ -20,7 +20,7 @@ import { FACTION } from '../../data/factions.js';
 import { STAR_CLASSES, BINARY_CHANCE, pickStarClass, pickCompanionClass, spectralFor } from './sectorStars.js';
 import { generateSystemBodies, solBodies } from './sectorBodies.js';
 import { SectorRng, hashU32 } from './sectorRandom.js';
-import { NEBULA_FIELD, nebulaFieldAt } from './sectorZone.js';
+import { CLOUD_FIELD, cloudFieldAt } from './sectorZone.js';
 
 /** Wersja układu danych sektora — zapis gracza trzyma ją obok ziarna (inna wersja = inna mapa). */
 export const SECTOR_VERSION = 2;
@@ -41,6 +41,8 @@ export const SECTOR_DEFAULTS = Object.freeze({
   /** Zamieszkany rdzeń: proceduralne układy bliżej Słońca niż tyle [ly] (nazwani sąsiedzi — zawsze). */
   coreRadius: 21,
   nebulae: 14,
+  /** Skupiska chmur — teren strefy (wolniej, trudniej wykryć). */
+  clouds: 14,
   pirateBases: 7,
   /** Najdłuższy szlak handlowy rdzenia [ly]. */
   laneMaxLength: 12.5
@@ -82,6 +84,8 @@ const NAME_B = ['ra', 'li', 'no', 've', 'sa', 'ta', 'ri', 'ma', 'lo', 'de', 'ka'
 const NAME_C = ['n', 's', 'r', 'th', 'x', 'ra', 'ia', 'on', 'us', 'ar', 'is', 'el', 'or', 'um', 'ae', 'ek', 'ys', 'an', 'et'];
 const NAME_SUFFIX = ['', '', '', '', ' Prima', ' Minor', ' Major', ' II', ' Vel'];
 const NEBULA_KINDS = Object.freeze([['emisyjna', 0.42], ['pylowa', 0.24], ['ciemna', 0.16], ['fioletowa', 0.18]]);
+/** Chmura trzyma się od mgławicy-ozdoby: odstęp środków ≥ r chmury · tyle + półoś mgławicy. */
+const CLOUD_NEBULA_GAP = 0.62;
 /** Formy skupisk chmur po kolei (płaty — makeCloudLobes): każda forma jest na mapie, kłąb najczęściej. */
 const CLOUD_FORMS = Object.freeze(['luk', 'klab', 'pasmo', 'klab', 'pierscien', 'luk', 'pasmo']);
 
@@ -270,49 +274,91 @@ export function generateSector(opts = {}) {
     }
   }
 
-  // ── 4. skupiska chmur (teren strefy: wolniej i trudniej wykryć) i burze ─────────────────────────
-  // Skupisko = płaty (koła) w jednej z form `CLOUD_FORMS`; gęstość liczy `nebulaDensityAt` (sectorZone.js). Część
-  // skupisk ma w sercu MGŁAWICĘ (`heart` — sama ozdoba obrazu, rodzaj `kind`), burze krążą wokół płatów.
+  // ── 4a. mgławice — OZDOBA mapy (te same miejsca, rozmiary i rodzaje co przed chmurami; bez wpływu na grę) ──
   const nebulae = [];
-  const storms = [];
-  const rngNeb = new SectorRng(hashU32(seed, 'chmury'));
-  const formShift = rngNeb.int(0, CLOUD_FORMS.length - 1);
-  for (let i = 0, tries = 0; i < O.nebulae && tries < 6000; tries++) {
+  const rngNeb = new SectorRng(hashU32(seed, 'mgławice'));
+  for (let i = 0, tries = 0; i < O.nebulae && tries < 4000; tries++) {
     const big = i === 0;
-    const rT = big ? rngNeb.range(21, 25) : i === 1 ? rngNeb.range(11, 14) : rngNeb.chance(0.6) ? rngNeb.range(10, 15) : rngNeb.range(7, 10);
+    const rx = big ? rngNeb.range(15, 20) : rngNeb.range(4.5, 12);
+    const ry = rx * rngNeb.range(0.48, 0.82);
+    const x = rngNeb.range(B.x0 + rx * 0.5, B.x1 - rx * 0.5);
+    const y = rngNeb.range(B.y0 + ry * 0.5, B.y1 - ry * 0.5);
+    const dSol = Math.sqrt(x * x + y * y);
+    // Rdzeń czysty (szlaki handlowe), jedna mgławica graniczna widoczna od startu (i = 1).
+    if (dSol - rx < (i === 1 ? 14 : 22)) continue;
+    if (i === 1 && dSol > 40) continue;
+    // Mgławice w ramionach częściej (gęstość gwiazd jako szansa).
+    if (rngNeb.next() * 2.2 > starDensityAt(layout, x, y) + 0.3) continue;
+    let overlap = false;
+    for (const n of nebulae) {
+      const d = Math.sqrt((n.x - x) ** 2 + (n.y - y) ** 2);
+      if (d < (n.rx + rx) * 0.72) { overlap = true; break; }
+    }
+    if (overlap) continue;
+    const kind = rngNeb.weighted(NEBULA_KINDS);
+    const id = `mg-${i + 1}`;
+    const neb = {
+      id,
+      name: `Mgławica ${makeName(rngName)}`,
+      kind,
+      x: round3(x),
+      y: round3(y),
+      rx: round3(rx),
+      ry: round3(ry),
+      angle: round3(rngNeb.range(0, Math.PI)),
+      density: round3(kind === 'ciemna' ? rngNeb.range(0.8, 1.0) : rngNeb.range(0.6, 0.95)),
+      seed: hashU32(seed, id),
+      storms: []
+    };
+    // Dawniej burze mgławicy (dziś burze należą do chmur): losowania zostają — rozmieszczenie mgławic jak w wersji 1.
+    if (kind !== 'ciemna' && rx > 7 && rngNeb.chance(0.65)) {
+      const ns = rngNeb.int(1, big ? 3 : 2);
+      for (let k = 0; k < ns * 7; k++) rngNeb.next();
+    }
+    neb.storms = Object.freeze(neb.storms);
+    nebulae.push(Object.freeze(neb));
+    i++;
+  }
+
+  // ── 4b. skupiska chmur (teren strefy: wolniej i trudniej wykryć) i burze ────────────────────────
+  // Skupisko = płaty (koła) w jednej z form `CLOUD_FORMS`; gęstość liczy `cloudDensityAt` (sectorZone.js). Chmury
+  // omijają mgławice (ozdoba ma być widać), burze krążą wokół gęstych płatów.
+  const clouds = [];
+  const storms = [];
+  const rngCl = new SectorRng(hashU32(seed, 'chmury'));
+  const formShift = rngCl.int(0, CLOUD_FORMS.length - 1);
+  for (let i = 0, tries = 0; i < O.clouds && tries < 8000; tries++) {
+    const big = i === 0;
+    const rT = big ? rngCl.range(21, 25) : i === 1 ? rngCl.range(11, 14) : rngCl.chance(0.6) ? rngCl.range(10, 15) : rngCl.range(7, 10);
     const form = big ? 'klab' : CLOUD_FORMS[(i + formShift) % CLOUD_FORMS.length];
     // kształt z WŁASNEGO strumienia próby — strojenie płatów nie przesuwa rozmieszczenia
     const shape = makeCloudLobes(new SectorRng(hashU32(seed, 'chmury-płaty', tries)), form, rT);
     const r = shape.r;
-    const x = rngNeb.range(B.x0 + r * 0.6, B.x1 - r * 0.6);
-    const y = rngNeb.range(B.y0 + r * 0.6, B.y1 - r * 0.6);
+    const x = rngCl.range(B.x0 + r * 0.6, B.x1 - r * 0.6);
+    const y = rngCl.range(B.y0 + r * 0.6, B.y1 - r * 0.6);
     const dSol = Math.sqrt(x * x + y * y);
     // Rdzeń czysty (szlaki handlowe), jedno skupisko graniczne widoczne od startu (i = 1).
     if (dSol - r < (i === 1 ? 14 : 22)) continue;
     if (i === 1 && dSol > 40) continue;
     // Chmury w ramionach częściej (gęstość gwiazd jako szansa).
-    if (rngNeb.next() * 2.2 > starDensityAt(layout, x, y) + 0.3) continue;
+    if (rngCl.next() * 2.2 > starDensityAt(layout, x, y) + 0.3) continue;
     let overlap = false;
-    for (const n of nebulae) {
+    for (const n of clouds) {
       const d = Math.sqrt((n.x - x) ** 2 + (n.y - y) ** 2);
       if (d < (n.r + r) * 0.66) { overlap = true; break; }
     }
+    // mgławica nie pod chmurą: okrąg chmury z dala od elipsy mgławicy
+    for (const n of nebulae) {
+      const d = Math.sqrt((n.x - x) ** 2 + (n.y - y) ** 2);
+      if (d < r * CLOUD_NEBULA_GAP + n.rx) { overlap = true; break; }
+    }
     if (overlap) continue;
-    const kind = rngNeb.weighted(NEBULA_KINDS);
-    const id = `mg-${i + 1}`;
+    const id = `ch-${i + 1}`;
     const lobes = [];
     for (const l of shape.lobes) lobes.push(round3(x + l.x), round3(y + l.y), round3(l.r), round3(l.w));
-    // Serce: mgławica-ozdoba w zatoce / pustce (łuk, pierścień) albo na głównym płacie; ciemne skupisko — bez serca.
-    const h = shape.heart;
-    const heartRy = h.r * rngNeb.range(0.55, 0.8);
-    const heartAngle = rngNeb.range(0, Math.PI);
-    const heart = kind === 'ciemna' ? null : Object.freeze({
-      x: round3(x + h.x), y: round3(y + h.y), rx: round3(h.r), ry: round3(heartRy), angle: round3(heartAngle)
-    });
     const neb = {
       id,
       name: `Obłok ${makeName(rngName)}`,
-      kind,
       form,
       x: round3(x),
       y: round3(y),
@@ -322,14 +368,13 @@ export function generateSector(opts = {}) {
       rx: round3(shape.rx),
       ry: round3(shape.ry),
       angle: round3(shape.angle),
-      density: round3(rngNeb.range(0.78, 1.0)),
+      density: round3(rngCl.range(0.78, 1.0)),
       seed: hashU32(seed, id),
       lobes: Object.freeze(lobes),
-      heart,
       storms: []
     };
-    if (r > 7 && rngNeb.chance(0.7)) {
-      const ns = rngNeb.int(big ? 2 : 1, big ? 4 : 2);
+    if (r > 7 && rngCl.chance(0.7)) {
+      const ns = rngCl.int(big ? 2 : 1, big ? 4 : 2);
       const c = Math.cos(neb.angle);
       const s = Math.sin(neb.angle);
       // środki burz tylko na płatach, których środek leży w gęstych chmurach (pustka obok nie zjada pola)
@@ -346,25 +391,25 @@ export function generateSector(opts = {}) {
       for (let k = 0; k < ns; k++) {
         const sid = `burza-${storms.length + 1}`;
         // Burza krąży wokół środka jednego z płatów (zawsze w chmurach).
-        const l = pos[rngNeb.int(0, pos.length - 1)];
+        const l = pos[rngCl.int(0, pos.length - 1)];
         const st = {
           id: sid,
-          nebula: id,
+          cloud: id,
           // Środek krążenia w układzie skupiska (u, v — ułamki półosi obwiedni), promień i okres krążenia.
           u: round3((l.x * c + l.y * s) / neb.rx),
           v: round3((-l.x * s + l.y * c) / neb.ry),
-          r: round3(Math.min(l.r * 0.85, rngNeb.range(1.6, big ? 3.8 : 3.0))),
-          orbit: round3(l.r * rngNeb.range(0.2, 0.5)),
-          period: round3(rngNeb.range(70, 190)),
-          phase: round3(rngNeb.range(0, Math.PI * 2)),
-          spin: rngNeb.chance(0.5) ? 1 : -1
+          r: round3(Math.min(l.r * 0.85, rngCl.range(1.6, big ? 3.8 : 3.0))),
+          orbit: round3(l.r * rngCl.range(0.2, 0.5)),
+          period: round3(rngCl.range(70, 190)),
+          phase: round3(rngCl.range(0, Math.PI * 2)),
+          spin: rngCl.chance(0.5) ? 1 : -1
         };
         storms.push(Object.freeze(st));
         neb.storms.push(sid);
       }
     }
     neb.storms = Object.freeze(neb.storms);
-    nebulae.push(Object.freeze(neb));
+    clouds.push(Object.freeze(neb));
     i++;
   }
 
@@ -385,6 +430,7 @@ export function generateSector(opts = {}) {
   // ── 6. ciała, mgławica układu ───────────────────────────────────────────────────────────────
   const systems = raw.map((s) => {
     const bodies = s.id === 'sol' ? solBodies() : generateSystemBodies(seed, s);
+    // mgławica-ozdoba przy gwieździe (informacja na karcie układu) i skupisko chmur (rozgrywka: czujniki)
     let nebula = null;
     let nd = 0;
     for (const n of nebulae) {
@@ -392,6 +438,13 @@ export function generateSector(opts = {}) {
       if (d > nd) { nd = d; nebula = n.id; }
     }
     if (nd < 0.2) nebula = null;
+    let cloud = null;
+    let cd = 0;
+    for (const n of clouds) {
+      const d = cloudDensityRaw(n, s.x, s.y);
+      if (d > cd) { cd = d; cloud = n.id; }
+    }
+    if (cd < 0.2) cloud = null;
     const cls = STAR_CLASSES[s.star];
     const tradeWeight = s.zone !== 'core' ? 0 : s.id === 'sol' ? 5 : s.named ? 2.5 : 1;
     return Object.freeze({
@@ -414,7 +467,10 @@ export function generateSector(opts = {}) {
       gate: !!s.gate,
       tradeWeight,
       nebula,
-      nebulaDensity: round3(nd),
+      cloud,
+      cloudDensity: round3(cd),
+      // nazwa sprzed chmur (czyta ją stan strefy gry): gęstość TERENU przy gwieździe = chmury
+      nebulaDensity: round3(cd),
       planets: bodies.planets,
       belts: bodies.belts
     });
@@ -436,6 +492,7 @@ export function generateSector(opts = {}) {
     bounds: Object.freeze({ ...B }),
     systems: Object.freeze(systems),
     nebulae: Object.freeze(nebulae),
+    clouds: Object.freeze(clouds),
     storms: Object.freeze(storms),
     lanes: Object.freeze(lanes.map((l) => Object.freeze(l))),
     gates: Object.freeze(gates),
@@ -446,6 +503,7 @@ export function generateSector(opts = {}) {
     indexOf,
     laneNext,
     nebulaById: new Map(nebulae.map((n) => [n.id, n])),
+    cloudById: new Map(clouds.map((n) => [n.id, n])),
     stormById: new Map(storms.map((s) => [s.id, s])),
     placedProcedural: placed
   });
@@ -453,20 +511,30 @@ export function generateSector(opts = {}) {
 
 function round3(v) { return Math.round(v * 1000) / 1000; }
 
-/** Gęstość skupiska bez szumu (pole płatów z miękkim progiem) — przy generacji (chmury układu). */
+/** Gęstość mgławicy bez szumu (elipsa z miękkim brzegiem) — przy generacji (mgławica układu). */
 function nebulaDensityRaw(n, x, y) {
-  return n.density * smooth(NEBULA_FIELD.edge0, NEBULA_FIELD.edge1, nebulaFieldAt(n, x, y));
+  const c = Math.cos(n.angle);
+  const s = Math.sin(n.angle);
+  const dx = x - n.x;
+  const dy = y - n.y;
+  const u = (dx * c + dy * s) / n.rx;
+  const v = (-dx * s + dy * c) / n.ry;
+  const r = Math.sqrt(u * u + v * v);
+  return n.density * (1 - smooth(0.55, 1.1, r));
+}
+
+/** Gęstość skupiska chmur bez szumu (pole płatów z miękkim progiem) — przy generacji (chmury układu). */
+function cloudDensityRaw(n, x, y) {
+  return n.density * smooth(CLOUD_FIELD.edge0, CLOUD_FIELD.edge1, cloudFieldAt(n, x, y));
 }
 
 /**
  * Płaty skupiska chmur w formie `form` o promieniu docelowym `rT` [ly] → { lobes: [{ x, y, r, w }] względem środka
- * okręgu opisanego, r (promień opisany), rx / ry / angle (obwiednia w osi głównej), heart { x, y, r } (miejsce
- * mgławicy-ozdoby) }. Formy: kłąb (zwarta masa), łuk (półksiężyc z zatoką), pierścień (bańka z pustką), pasmo (ściana).
- * Najwyżej `NEBULA_FIELD.lobesMax` płatów.
+ * okręgu opisanego, r (promień opisany), rx / ry / angle (obwiednia w osi głównej) }. Formy: kłąb (zwarta masa), łuk (półksiężyc z zatoką), pierścień (bańka z pustką), pasmo (ściana).
+ * Najwyżej `CLOUD_FIELD.lobesMax` płatów.
  */
 function makeCloudLobes(rng, form, rT) {
   const L = [];
-  let heart;
   if (form === 'luk') {
     const n = rng.int(8, 10);
     const span = rng.range(2.5, 3.9);
@@ -478,7 +546,6 @@ function makeCloudLobes(rng, form, rT) {
       L.push({ x: Math.cos(a) * rr, y: Math.sin(a) * rr, r: rT * (0.31 + 0.14 * Math.sin(Math.PI * t)) * rng.range(0.74, 1.26), w: rng.range(0.8, 1) });
     }
     L.push({ x: rT * 0.05, y: 0, r: rT * 0.44, w: -0.8 });
-    heart = { x: rT * 0.12, y: 0, r: rT * 0.34 };
   } else if (form === 'pierscien') {
     const n = rng.int(9, 10);
     const gap = rng.chance(0.55) ? rng.int(0, n - 1) : -1;
@@ -492,7 +559,6 @@ function makeCloudLobes(rng, form, rT) {
       if (i !== gap) L.push({ x: Math.cos(a) * rr, y: Math.sin(a) * rr * squash, r: lr, w });
     }
     L.push({ x: 0, y: 0, r: rT * 0.36, w: -1 });
-    heart = { x: 0, y: 0, r: rT * 0.36 };
   } else if (form === 'pasmo') {
     const n = rng.int(7, 9);
     const f = rng.range(0.6, 1.1);
@@ -508,8 +574,6 @@ function makeCloudLobes(rng, form, rT) {
       const side = rng.chance(0.5) ? 1 : -1;
       L.push({ x: src.x + rT * rng.range(-0.08, 0.08), y: src.y + side * rT * rng.range(0.22, 0.3), r: rT * rng.range(0.2, 0.28), w: rng.range(0.7, 0.95) });
     }
-    const m = L[(n - 1) >> 1];
-    heart = { x: m.x, y: m.y, r: rT * 0.3 };
   } else {
     // kłąb: płat środkowy i wieniec mniejszych, czasem wyrwa
     const n = rng.int(6, 9);
@@ -524,10 +588,9 @@ function makeCloudLobes(rng, form, rT) {
       const a = rng.range(0, Math.PI * 2);
       L.push({ x: Math.cos(a) * rT * 0.34, y: Math.sin(a) * rT * 0.34, r: rT * rng.range(0.16, 0.22), w: -0.9 });
     }
-    heart = { x: 0, y: 0, r: rT * 0.38 };
   }
   // kłębki przy brzegu (osobne chmurki wokół skupiska), póki jest miejsce w limicie płatów
-  const sats = Math.min(NEBULA_FIELD.lobesMax - L.length, rng.int(1, 2));
+  const sats = Math.min(CLOUD_FIELD.lobesMax - L.length, rng.int(1, 2));
   for (let k = 0; k < sats; k++) {
     const src = L[rng.int(0, L.length - 1)];
     const a = rng.range(0, Math.PI * 2);
@@ -540,7 +603,6 @@ function makeCloudLobes(rng, form, rT) {
   const s = Math.sin(angle);
   const rot = (p) => { const x = p.x * c - p.y * s; const y = p.x * s + p.y * c; p.x = x; p.y = y; };
   for (const l of L) rot(l);
-  rot(heart);
   let x0 = Infinity;
   let x1 = -Infinity;
   let y0 = Infinity;
@@ -562,8 +624,7 @@ function makeCloudLobes(rng, form, rT) {
     rx = Math.max(rx, Math.abs(l.x * c + l.y * s) + l.r);
     ry = Math.max(ry, Math.abs(-l.x * s + l.y * c) + l.r);
   }
-  heart.x -= cx; heart.y -= cy;
-  return { lobes: L, r, rx, ry, angle, heart };
+  return { lobes: L, r, rx, ry, angle };
 }
 
 /** Szlaki: graf Gabriela na układach rdzenia (krawędź, gdy w kole na niej nie ma innej gwiazdy) ≤ maxLen, + MST. */
@@ -683,6 +744,7 @@ export function sectorSummary(sector) {
     binaries,
     classes,
     nebulae: sector.nebulae.length,
+    clouds: sector.clouds.length,
     storms: sector.storms.length,
     lanes: sector.lanes.length,
     gates: sector.gates.length,

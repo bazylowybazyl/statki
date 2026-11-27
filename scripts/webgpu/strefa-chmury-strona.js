@@ -78,8 +78,9 @@ try {
   api.info = () => ({
     seed,
     bounds: sector.bounds,
-    clouds: sector.nebulae.map((n) => ({ id: n.id, form: n.form, kind: n.kind, x: n.x, y: n.y, r: n.r, heart: n.heart, storms: n.storms })),
-    storms: sector.storms.map((s) => ({ id: s.id, nebula: s.nebula, r: s.r, ...stormPosition(sector, s, 0, sp) }))
+    clouds: sector.clouds.map((n) => ({ id: n.id, form: n.form, x: n.x, y: n.y, r: n.r, storms: n.storms })),
+    nebulae: sector.nebulae.map((n) => ({ id: n.id, kind: n.kind, x: n.x, y: n.y, rx: n.rx, ry: n.ry })),
+    storms: sector.storms.map((s) => ({ id: s.id, cloud: s.cloud, r: s.r, ...stormPosition(sector, s, 0, sp) }))
   });
   /** Kadr: środek (x, y) [ly], zoom [px/ly], czas strefy t [s]; `frames` klatek co 1/30 s (rysunek ostatniej). */
   api.shot = async ({ x = 0, y = 0, zoom = 190, t = 0, frames = 3 } = {}) => {

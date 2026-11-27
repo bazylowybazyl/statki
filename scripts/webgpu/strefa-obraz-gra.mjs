@@ -192,7 +192,7 @@ async function scenes(ev, api, shot) {
     rec.rdzen = await shot('02-rdzen', 4);
   }
   if (want('mglawica') || want('burza')) {
-    const st = await ev(`(() => { const s = ${A}.sector; const st = s.storms[0]; const n = s.nebulaById.get(st.nebula); return { storm: st.id, nebula: n.id, kind: n.kind, x: n.x, y: n.y }; })()`);
+    const st = await ev(`(() => { const s = ${A}.sector; const st = s.storms[0]; const n = s.cloudById.get(st.cloud); return { storm: st.id, cloud: n.id, form: n.form, x: n.x, y: n.y }; })()`);
     rec.burzaDane = st;
     await ev(`${A}.teleport(${st.x}, ${st.y})`);
     if (want('mglawica')) {

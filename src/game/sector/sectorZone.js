@@ -4,9 +4,10 @@
 // strefa ↔ układ. Moduł czysty; gorące funkcje (`zoneAt`, `nebulaDensityAt`) bez alokacji — wynik do
 // podanego `out`.
 //
-// MGŁAWICA (rozgrywka): elipsa z miękkim brzegiem × szum fraktalny z ziarna mgławicy (gęstość d ∈ [0, 1]).
-// Spowalnia (prędkość × (1 − 0,5 d)) i zasłania (zasięg czujników × (1 − 0,7 d) — patrzącego i celu).
-// BURZA: komórka krążąca w mgławicy (okres 70–190 s); w burzy wiatr pcha statek po okręgu burzy
+// CHMURY (teren strefy, decyzja użytkownika 2026-11-27): skupisko = płaty-koła + szum brzegu z ziarna (gęstość
+// d ∈ [0, 1]). Spowalniają (prędkość × (1 − 0,5 d)) i zasłaniają (zasięg czujników × (1 − 0,7 d) — patrzącego i celu).
+// MGŁAWICE (`sector.nebulae`) to OZDOBA mapy — nie wpływają na lot ani czujniki.
+// BURZA: komórka krążąca w skupisku chmur (okres 70–190 s); w burzy wiatr pcha statek po okręgu burzy
 // (do 0,12 ly/s), paliwo × (1 + 0,8 s), czujniki dodatkowo × (1 − 0,5 s), `hazard` = s (w grze: zużycie
 // gotowości bojowej / uszkodzenia — do decyzji). Obraz mgławic (demo) to wypieki stylu „mgławica”
 // w tej samej elipsie — kształt w detalu nie musi się zgadzać z szumem rozgrywki.
@@ -30,8 +31,10 @@ export const ZONE = Object.freeze({
   stormWind: 0.12,
   stormFuel: 0.8,
   stormSensor: 0.5,
-  /** Skala szumu kształtu mgławicy [1/ly]. */
-  nebulaNoiseScale: 0.22
+  /** Skala szumu kształtu mgławicy-ozdoby [1/ly]. */
+  nebulaNoiseScale: 0.22,
+  /** Skala szumu brzegu chmur [1/ly]. */
+  cloudNoiseScale: 0.22
 });
 
 /** Rogi świata układu ↔ punkty skoku (osie gry: x w prawo, y w dół). */
@@ -54,7 +57,7 @@ const smooth = (a, b, x) => {
  * pole płatów q = Σ w · (1 − d²/r²)² (płat = koło; w < 0 — pustka), brzeg poszarpany szumem tylko tam, gdzie pole
  * istnieje (q = 0 → gęstość 0: nic poza płatami), próg miękki `edge0`…`edge1`.
  */
-export const NEBULA_FIELD = Object.freeze({
+export const CLOUD_FIELD = Object.freeze({
   /** Najwięcej płatów skupiska (obraz ma stałą pętlę tej długości). */
   lobesMax: 12,
   /** Siła szumu brzegu i pole, od którego szum działa w pełni (q · noiseRamp ≥ 1). */
@@ -65,7 +68,7 @@ export const NEBULA_FIELD = Object.freeze({
 });
 
 /** Pole płatów skupiska w punkcie (bez szumu): Σ w · (1 − d²/r²)². `n.lobes` — płaska tablica [x, y, r, w, …]. */
-export function nebulaFieldAt(n, x, y) {
+export function cloudFieldAt(n, x, y) {
   const L = n.lobes;
   let q = 0;
   for (let i = 0; i < L.length; i += 4) {
@@ -82,15 +85,15 @@ export function nebulaFieldAt(n, x, y) {
 }
 
 /** Gęstość chmur skupiska w punkcie [0, 1] (rozgrywka). */
-export function nebulaDensityAt(n, x, y) {
+export function cloudDensityAt(n, x, y) {
   const dx = x - n.x;
   const dy = y - n.y;
   // Szybkie odrzucenie: poza okręgiem opisanym na płatach.
   if (dx * dx + dy * dy > n.r * n.r) return 0;
-  const q = nebulaFieldAt(n, x, y);
+  const q = cloudFieldAt(n, x, y);
   if (q <= 0) return 0;
-  const k = ZONE.nebulaNoiseScale;
-  const F = NEBULA_FIELD;
+  const k = ZONE.cloudNoiseScale;
+  const F = CLOUD_FIELD;
   const nz = fbm2(x * k + 17.3, y * k - 5.1, n.seed, 3);
   const ramp = q * F.noiseRamp;
   const edge = smooth(F.edge0, F.edge1, q + (nz - 0.5) * F.noise * (ramp < 1 ? ramp : 1));
@@ -98,9 +101,32 @@ export function nebulaDensityAt(n, x, y) {
   return d < 0 ? 0 : d > 1 ? 1 : d;
 }
 
-/** Położenie burzy w chwili t [s] → out { x, y } (krąży wokół swojego środka w mgławicy). */
+/**
+ * Gęstość MGŁAWICY-OZDOBY w punkcie [0, 1] (elipsa z miękkim brzegiem × szum) — sam obraz (nakładka 2D, demo);
+ * rozgrywka liczy z chmur (`cloudDensityAt`).
+ */
+export function nebulaDensityAt(n, x, y) {
+  const dx = x - n.x;
+  const dy = y - n.y;
+  // Szybkie odrzucenie: poza okręgiem opisanym na elipsie × 1,3.
+  const rMax = n.rx * 1.3;
+  if (dx * dx + dy * dy > rMax * rMax) return 0;
+  const c = Math.cos(n.angle);
+  const s = Math.sin(n.angle);
+  const u = (dx * c + dy * s) / n.rx;
+  const v = (-dx * s + dy * c) / n.ry;
+  const r = Math.sqrt(u * u + v * v);
+  if (r > 1.3) return 0;
+  const k = ZONE.nebulaNoiseScale;
+  const nz = fbm2(x * k + 17.3, y * k - 5.1, n.seed, 3);
+  const edge = 1 - smooth(0.5, 1.15, r + (nz - 0.5) * 0.55);
+  const d = n.density * edge * (0.7 + 0.6 * nz);
+  return d < 0 ? 0 : d > 1 ? 1 : d;
+}
+
+/** Położenie burzy w chwili t [s] → out { x, y } (krąży wokół swojego środka w skupisku chmur). */
 export function stormPosition(sector, storm, t, out) {
-  const n = sector.nebulaById.get(storm.nebula);
+  const n = sector.cloudById.get(storm.cloud);
   const c = Math.cos(n.angle);
   const s = Math.sin(n.angle);
   const lu = storm.u * n.rx;
@@ -117,18 +143,20 @@ const _sp = { x: 0, y: 0 };
 
 /** Pusty wynik `zoneAt` (do wielokrotnego użycia). */
 export function createZoneSample() {
-  return { nebula: 0, nebulaId: null, storm: 0, stormId: null, speedMul: 1, sensorMul: 1, fuelMul: 1, windX: 0, windY: 0, hazard: 0 };
+  return { cloud: 0, cloudId: null, nebula: 0, nebulaId: null, storm: 0, stormId: null, speedMul: 1, sensorMul: 1, fuelMul: 1, windX: 0, windY: 0, hazard: 0 };
 }
 
 /**
- * Warunki strefy w punkcie (x, y) w chwili t → `out` (bez alokacji). Mgławice nie sumują się — liczy się
- * najgęstsza; burza — najsilniejsza w zasięgu.
+ * Warunki strefy w punkcie (x, y) w chwili t → `out` (bez alokacji). Teren = CHMURY (`sector.clouds`): skupiska nie
+ * sumują się — liczy się najgęstsze; burza — najsilniejsza w zasięgu. `out.cloud` / `cloudId` — gęstość i id skupiska;
+ * `out.nebula` / `nebulaId` — te same wartości pod nazwami sprzed chmur (czyta je klej gry i HUD). Mgławice
+ * (`sector.nebulae`) są ozdobą i nie wpływają na wynik.
  */
 export function zoneAt(sector, x, y, t, out) {
   let nd = 0;
   let nid = null;
-  for (const n of sector.nebulae) {
-    const d = nebulaDensityAt(n, x, y);
+  for (const n of sector.clouds) {
+    const d = cloudDensityAt(n, x, y);
     if (d > nd) { nd = d; nid = n.id; }
   }
   let ss = 0;
@@ -137,7 +165,7 @@ export function zoneAt(sector, x, y, t, out) {
   let wy = 0;
   if (nd > 0.05) {
     for (const st of sector.storms) {
-      if (st.nebula !== nid) continue;
+      if (st.cloud !== nid) continue;
       stormPosition(sector, st, t, _sp);
       const dx = x - _sp.x;
       const dy = y - _sp.y;
@@ -155,6 +183,8 @@ export function zoneAt(sector, x, y, t, out) {
       }
     }
   }
+  out.cloud = nd;
+  out.cloudId = nid;
   out.nebula = nd;
   out.nebulaId = nid;
   out.storm = ss;

@@ -94,16 +94,16 @@ test('wypieki strefy: tło 2560 × 1600, 6 mgławic 1280 × 800; materiały wypi
   assert.equal(bakes.stats.steps, 0);
 });
 
-test('chmury: wzór w shaderze jak nebulaDensityAt (pole płatów, szum rozgrywki, stałe z NEBULA_FIELD i ZONE)', () => {
+test('chmury: wzór w shaderze jak cloudDensityAt (pole płatów, szum rozgrywki, stałe z CLOUD_FIELD i ZONE)', () => {
   const game = readFileSync(new URL('../src/game/sector/sectorZone.js', import.meta.url), 'utf8');
   const img = readFileSync(new URL('../src/3d/sector/zoneClouds.js', import.meta.url), 'utf8');
-  const g = game.slice(game.indexOf('export function nebulaFieldAt'), game.indexOf('export function stormPosition'));
+  const g = game.slice(game.indexOf('export function cloudFieldAt'), game.indexOf('export function nebulaDensityAt'));
   // pole płatów: Σ w · max(1 − d²/r², 0)²
   assert.match(g, /const t = \(dx \* dx \+ dy \* dy\) \/ \(r \* r\);/);
   assert.match(g, /q \+= L\[i \+ 3\] \* k \* k;/);
   assert.match(img, /const k = max\(float\(1\.0\)\.sub\(dot\(d, d\)\.mul\(inv\)\), 0\.0\)\.toVar\(\);/);
   assert.match(img, /q\.addAssign\(L\.w\.mul\(k\)\.mul\(k\)\);/);
-  assert.match(img, /Loop\(NEBULA_FIELD\.lobesMax,/);
+  assert.match(img, /Loop\(CLOUD_FIELD\.lobesMax,/);
   // szum rozgrywki i brzeg
   assert.match(g, /x \* k \+ 17\.3, y \* k - 5\.1, n\.seed, 3/);
   assert.match(img, /\.mul\(k\)\.add\(17\.3\)/);
@@ -111,11 +111,12 @@ test('chmury: wzór w shaderze jak nebulaDensityAt (pole płatów, szum rozgrywk
   assert.match(img, /fbmGame\(px, py, seed, 3\)/);
   assert.match(g, /q \+ \(nz - 0\.5\) \* F\.noise \* \(ramp < 1 \? ramp : 1\)/);
   assert.match(img, /s\.assign\(q\.add\(nz\.sub\(0\.5\)\.mul\(F\.noise\)\.mul\(min\(q\.mul\(F\.noiseRamp\), 1\.0\)\)\)\);/);
-  assert.match(img, /const k = ZONE\.nebulaNoiseScale;/);
-  assert.match(img, /const F = NEBULA_FIELD;/);
+  assert.match(g, /const k = ZONE\.cloudNoiseScale;/);
+  assert.match(img, /const k = ZONE\.cloudNoiseScale;/);
+  assert.match(img, /const F = CLOUD_FIELD;/);
   // stałe wzoru podaje zoneImage.js z modułu rozgrywki (moduł chmur sam nie importuje gry — szew renderu)
   const zi = readFileSync(new URL('../src/3d/sector/zoneImage.js', import.meta.url), 'utf8');
-  assert.match(zi, /buildZoneClouds\(sector, this\.U, this\._noiseA, this\._noiseB, \{ ZONE, NEBULA_FIELD \}\)/);
+  assert.match(zi, /buildZoneClouds\(sector, this\.U, this\._noiseA, this\._noiseB, \{ ZONE, CLOUD_FIELD \}\)/);
   assert.doesNotMatch(img, /from '\.\.\/\.\.\/game\//);
 });
 
@@ -134,17 +135,17 @@ test('chmury: przełącznik A/B `?chmury=stare` czytany z adresu strony (wyraże
 
 test('chmury: płaty każdego skupiska w tablicy uniformów jak w danych, brakujące — płat zerowy; burze po kolei', async () => {
   const { buildZoneClouds, STORMS_PER_CLOUD } = await import('../src/3d/sector/zoneClouds.js');
-  const { NEBULA_FIELD, nebulaFieldAt } = await import('../src/game/sector/index.js');
+  const { CLOUD_FIELD, cloudFieldAt } = await import('../src/game/sector/index.js');
   const { uniform, texture, vec2 } = await import('three/tsl');
   const { cloudNoisePlaceholder } = await import('../src/3d/sector/zoneClouds.js');
   const U = { pxPerLy: uniform(100), time: uniform(0), cloudLod: uniform(0), cloudGain: uniform(1) };
   const { ZONE } = await import('../src/game/sector/index.js');
-  const c = buildZoneClouds(sector, U, texture(cloudNoisePlaceholder(), vec2(0)), texture(cloudNoisePlaceholder(), vec2(0)), { ZONE, NEBULA_FIELD });
-  const M = NEBULA_FIELD.lobesMax;
+  const c = buildZoneClouds(sector, U, texture(cloudNoisePlaceholder(), vec2(0)), texture(cloudNoisePlaceholder(), vec2(0)), { ZONE, CLOUD_FIELD });
+  const M = CLOUD_FIELD.lobesMax;
   const arr = c.lobes.array;
-  assert.equal(arr.length, sector.nebulae.length * M);
+  assert.equal(arr.length, sector.clouds.length * M);
   // pole z tablicy uniformów (wzór shadera liczony tu w JS) = pole rozgrywki w punktach próbnych
-  sector.nebulae.forEach((n, i) => {
+  sector.clouds.forEach((n, i) => {
     assert.ok(n.lobes.length / 4 <= M, `${n.id}: płatów ${n.lobes.length / 4}`);
     for (const [px, py] of [[n.x, n.y], [n.x + n.r * 0.4, n.y - n.r * 0.3], [n.lobes[0], n.lobes[1]]]) {
       let q = 0;
@@ -155,12 +156,12 @@ test('chmury: płaty każdego skupiska w tablicy uniformów jak w danych, brakuj
         const kk = Math.max(1 - (dx * dx + dy * dy) / (L.z * L.z), 0);
         q += L.w * kk * kk;
       }
-      assert.ok(Math.abs(q - nebulaFieldAt(n, px, py)) < 1e-9, `${n.id}: pole`);
+      assert.ok(Math.abs(q - cloudFieldAt(n, px, py)) < 1e-9, `${n.id}: pole`);
     }
     // burze skupiska leżą w sector.storms jedna za drugą (shader bierze indeks pierwszej i liczbę)
     assert.ok(n.storms.length <= STORMS_PER_CLOUD, `${n.id}: burz ${n.storms.length}`);
     if (n.storms.length) {
-      const first = sector.storms.findIndex((s) => s.nebula === n.id);
+      const first = sector.storms.findIndex((s) => s.cloud === n.id);
       n.storms.forEach((sid, k) => assert.equal(sector.storms[first + k].id, sid));
     }
   });

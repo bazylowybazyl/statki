@@ -24,7 +24,7 @@ import { acesGryInv } from '../skybake/skyGameColor.js';
 import { acesGry } from '../tsl/kolorGry.js';
 import { skyStarField } from '../skyStars.tsl.js';
 import { fxRandom } from '../fx/fxRandom.js';
-import { starColorRgb, STAR_CLASSES, stormPosition, EXPLORE, ZONE, NEBULA_FIELD } from '../../game/sector/index.js';
+import { starColorRgb, STAR_CLASSES, stormPosition, EXPLORE, ZONE, CLOUD_FIELD } from '../../game/sector/index.js';
 import { cellHash, fbmImg, fbmGame } from './zoneTsl.js';
 import { ZoneFleets } from './zoneFleets.js';
 import { NEBULA_VARIANTS } from './zoneBakeStamp.js';
@@ -38,8 +38,8 @@ const KIND_VARIANTS = Object.freeze({
   pylowa: [3, 5],
   ciemna: [5]
 });
-/** Wygląd „chmury”: tło galaktyki przygaszone (pasma tylko ledwie widoczne), ośrodek prawie zgaszony, siła serc. */
-export const ZONE_LOOK = Object.freeze({ bgGain: 0.16, ism: 0.12, heartGain: 0.9 });
+/** Wygląd „chmury”: tło galaktyki przygaszone (pasma tylko ledwie widoczne), ośrodek prawie zgaszony. */
+export const ZONE_LOOK = Object.freeze({ bgGain: 0.16, ism: 0.12 });
 /** Duszek sięga 1,3 × półosi elipsy (miękki brzeg poza elipsą rozgrywki). */
 const SPRITE_EXTENT = 1.3;
 const FLASH_CAP = 24;
@@ -87,8 +87,8 @@ export class ZoneImage {
    * @param {THREE.WebGPURenderer} renderer — renderer Core3D (wypieki)
    * @param {object} sector — z generateSector
    * @param {object} fleets — stan z createFleets (skład flot; położenia przychodzą w `view`)
-   * @param {object} [opts] — `look`: 'chmury' (domyślnie — skupiska chmur, spokojne tło) albo 'stare' (A/B: wygląd
-   *   sprzed chmur — duszki mgławic w obwiedni skupiska, pełne tło galaktyki i ośrodek)
+   * @param {object} [opts] — `look`: 'chmury' (domyślnie — chmury nad mapą, spokojne tło) albo 'stare' (A/B: wygląd
+   *   sprzed chmur — same mgławice z mgiełką, pełne tło galaktyki i ośrodek)
    */
   constructor(renderer, sector, fleets, opts = {}) {
     this.renderer = renderer;
@@ -111,7 +111,7 @@ export class ZoneImage {
       layersGain: uniform(1.0),
       dust: uniform(1.0),
       bgGain: uniform(clouds ? ZONE_LOOK.bgGain : 0.42),
-      nebGain: uniform(clouds ? ZONE_LOOK.heartGain : 1.0),
+      nebGain: uniform(1.0),
       hazeGain: uniform(0.04),
       // chmury: poziom mipmapy kafla szumu przy skali 1 uv/ly (log2 texeli na piksel bufora), krycie warstwy
       cloudLod: uniform(0),
@@ -137,7 +137,7 @@ export class ZoneImage {
     this._buildBackground();
     this._buildNebulae();
     if (clouds) {
-      const c = buildZoneClouds(sector, this.U, this._noiseA, this._noiseB, { ZONE, NEBULA_FIELD });
+      const c = buildZoneClouds(sector, this.U, this._noiseA, this._noiseB, { ZONE, CLOUD_FIELD });
       this.clouds = this._add(c.mesh, -850);
       this._cloudStorms = c.storms;
     } else this._buildHaze();
@@ -234,19 +234,15 @@ export class ZoneImage {
     const U = this.U;
     const S = this.sector;
     // Przydział wariantu każdej mgławicy (z ziarna mgławicy) → grupy instancji na wariant (i osobno ciemne).
-    // Wygląd „chmury”: duszek = SERCE skupiska (mgławica-ozdoba, `n.heart`; ciemne skupiska bez serca), wygląd
-    // „stare” (A/B): duszek w obwiedni skupiska jak przed chmurami.
-    const clouds = this.look === 'chmury';
+    // Mgławice = OZDOBA mapy (te same miejsca i rozmiary co przed chmurami) — w obu wyglądach rysowane tak samo.
     const groups = new Map();
     for (const n of S.nebulae) {
-      if (clouds && !n.heart) continue;
       const list = KIND_VARIANTS[n.kind] || KIND_VARIANTS.emisyjna;
       const v = list[n.seed % list.length];
       const dark = n.kind === 'ciemna';
       const key = `${v}:${dark ? 1 : 0}`;
       if (!groups.has(key)) groups.set(key, { v, dark, list: [] });
-      const e = clouds ? n.heart : n;
-      groups.get(key).list.push({ x: e.x, y: e.y, rx: e.rx, ry: e.ry, angle: e.angle, density: n.density, seed: n.seed });
+      groups.get(key).list.push(n);
     }
     this.nebMeshes = [];
     for (const g of groups.values()) {

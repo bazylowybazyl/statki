@@ -1,15 +1,16 @@
 // src/3d/sector/zoneClouds.js — CHMURY STREFY (teren mapy gwiezdnej: w chmurach wolniej i trudniej wykryć; decyzja
-// użytkownika 2026-11-27 — „skupiska chmur jak w nadprzestrzeni Starsectora, z o wiele lepszą grafiką”).
+// użytkownika 2026-11-27 — „skupiska chmur jak w nadprzestrzeni Starsectora, z o wiele lepszą grafiką”). Chmury to
+// OSOBNA warstwa mapy (`sector.clouds`); mgławice (`sector.nebulae`) zostają ozdobą rysowaną jak dotąd.
 //
 // Jedna siatka: kwad na skupisko (okrąg opisany na płatach), jeden materiał. Kształt = WZÓR ROZGRYWKI liczony w
-// shaderze 1:1 jak `nebulaDensityAt` (src/game/sector/sectorZone.js): pole płatów z tablicy uniformów + fbm rozgrywki
+// shaderze 1:1 jak `cloudDensityAt` (src/game/sector/sectorZone.js): pole płatów z tablicy uniformów + fbm rozgrywki
 // (hasz u32) — brzeg widoczny pokrywa się z brzegiem działania przy każdym przybliżeniu. Wygląd kłębów (relief, erozja
 // brzegów, drobny detal) z dwóch kafli szumu z plików (`zoneCloudNoise.js`; poziom mipmapy liczony wprost z przybliżenia
 // — próbki bez pochodnych, więc ciężka część siedzi w gałęzi „pole > 0”):
 //   wysokość kłębów H (trzy skale, wolny dryf) → WELON (szeroka ciemna otoczka od progu działania) i MASA (próg pola
 //   przesunięty kłębami — brzeg faluje wokół wartości rozgrywki) → relief ze światłem z gradientu z kafla (bez
 //   dodatkowych próbek) + gradient pola płatów (zaokrąglenie brzegu), jaśniejszy środek, chmura burzowa w promieniu
-//   burzy, iskry w gęstych częściach, światło barwne od serca (mgławicy); chmura zasłania gwiazdy tła (mieszanie z
+//   burzy, iskry w gęstych częściach; chmura zasłania gwiazdy tła (mieszanie z
 //   alfą premultiplied — One, OneMinusSrcAlpha).
 // Moduł renderu: bez window, DOM i stanu gry; graf RAZ; dane per skupisko w atrybutach instancji i tablicach uniformów.
 import * as THREE from 'three/webgpu';
@@ -54,10 +55,7 @@ export const CLOUD_LOOK = Object.freeze({
   deep: 1.3,
   alpha: [0.6, 0.96],
   relief: [2.6, 1.3, 0.3],
-  edgeRound: 0.45,
-  heartLight: 0.14,
-  /** Rodzaj serca (mgławicy) → barwa światła padającego na chmury wokół. */
-  heart: Object.freeze({ emisyjna: [0.95, 0.3, 0.75], fioletowa: [0.62, 0.3, 1.0], pylowa: [1.0, 0.62, 0.26], ciemna: [0, 0, 0] })
+  edgeRound: 0.45
 });
 
 /** Najwięcej burz jednego skupiska w obrazie (generator daje do 4). */
@@ -84,13 +82,13 @@ export function configureCloudNoiseTexture(t) {
 }
 
 /**
- * Pole płatów skupiska w TSL — port 1:1 `nebulaFieldAt`: q = Σ w · max(1 − d²/r², 0)², oraz jego gradient po (x, y).
- * `NEBULA_FIELD` — stałe wzoru rozgrywki (podaje wołający: moduł chmur nie importuje modułów gry — szew renderu),
+ * Pole płatów skupiska w TSL — port 1:1 `cloudFieldAt`: q = Σ w · max(1 − d²/r², 0)², oraz jego gradient po (x, y).
+ * `CLOUD_FIELD` — stałe wzoru rozgrywki (podaje wołający: moduł chmur nie importuje modułów gry — szew renderu),
  * `lobes` — tablica uniformów vec4 (x, y, r, w), `base` — indeks pierwszego płata skupiska (int), `w` — punkt [ly].
  * Zapis do zmiennych `q` (float) i `gq` (vec2) podanych przez wołającego.
  */
-export function cloudFieldTsl(NEBULA_FIELD, lobes, base, w, q, gq) {
-  Loop(NEBULA_FIELD.lobesMax, ({ i }) => {
+export function cloudFieldTsl(CLOUD_FIELD, lobes, base, w, q, gq) {
+  Loop(CLOUD_FIELD.lobesMax, ({ i }) => {
     const L = lobes.element(base.add(i));
     const d = w.sub(L.xy).toVar();
     const inv = float(1.0).div(L.z.mul(L.z)).toVar();
@@ -102,12 +100,12 @@ export function cloudFieldTsl(NEBULA_FIELD, lobes, base, w, q, gq) {
 
 /**
  * Siatka chmur strefy. `U` — uniformy obrazu (pxPerLy, time, cloudLod, cloudGain), `texA` / `texB` — węzły bazowe
- * kafli szumu (wartość podmieniana po wczytaniu plików), `ZONE` / `NEBULA_FIELD` — stałe wzoru rozgrywki
+ * kafli szumu (wartość podmieniana po wczytaniu plików), `ZONE` / `CLOUD_FIELD` — stałe wzoru rozgrywki
  * (`src/game/sector/sectorZone.js`; podaje `zoneImage.js`).
  */
-export function buildZoneClouds(sector, U, texA, texB, { ZONE, NEBULA_FIELD }) {
-  const N = sector.nebulae;
-  const M = NEBULA_FIELD.lobesMax;
+export function buildZoneClouds(sector, U, texA, texB, { ZONE, CLOUD_FIELD }) {
+  const N = sector.clouds;
+  const M = CLOUD_FIELD.lobesMax;
   // płaty: stała liczba na skupisko, brakujące = płat zerowy (r 1, w 0)
   const lobeVecs = [];
   for (const n of N) {
@@ -126,21 +124,18 @@ export function buildZoneClouds(sector, U, texA, texB, { ZONE, NEBULA_FIELD }) {
   for (let i = 0; i < Math.max(1, sector.storms.length); i++) stormVecs.push(new THREE.Vector4(0, 0, 1, 0));
   const storms = uniformArray(stormVecs, 'vec4').setName('strefaChmuryBurze');
   const stormBase = new Map();
-  sector.storms.forEach((st, i) => { if (!stormBase.has(st.nebula)) stormBase.set(st.nebula, i); });
+  sector.storms.forEach((st, i) => { if (!stormBase.has(st.cloud)) stormBase.set(st.cloud, i); });
 
   const count = N.length;
   const A = new Float32Array(Math.max(1, count) * 4);
   const B = new Float32Array(Math.max(1, count) * 4);
   const C = new Float32Array(Math.max(1, count) * 4);
-  const D = new Float32Array(Math.max(1, count) * 4);
   N.forEach((n, i) => {
     A.set([n.x, n.y, n.r, n.density], i * 4);
     // ziarno u32 w dwóch połówkach 16-bitowych (float32 nie trzyma 32 bitów), indeks pierwszego płata
     B.set([n.seed >>> 16, n.seed & 0xffff, i * M, stormBase.get(n.id) || 0], i * 4);
-    const h = n.heart;
-    const hc = CLOUD_LOOK.heart[n.kind] || CLOUD_LOOK.heart.emisyjna;
-    C.set(h ? [h.x, h.y, h.rx, 1] : [n.x, n.y, 1, 0], i * 4);
-    D.set([hc[0], hc[1], hc[2], Math.min(STORMS_PER_CLOUD, n.storms.length)], i * 4);
+    // liczba burz skupiska (reszta pól wolna — barwa skupiska w kolejnym kroku)
+    C.set([Math.min(STORMS_PER_CLOUD, n.storms.length), 0, 0, 0], i * 4);
   });
   const base = new THREE.PlaneGeometry(2, 2);
   const geo = new THREE.InstancedBufferGeometry();
@@ -149,14 +144,12 @@ export function buildZoneClouds(sector, U, texA, texB, { ZONE, NEBULA_FIELD }) {
   geo.setAttribute('cA', new THREE.InstancedBufferAttribute(A, 4));
   geo.setAttribute('cB', new THREE.InstancedBufferAttribute(B, 4));
   geo.setAttribute('cC', new THREE.InstancedBufferAttribute(C, 4));
-  geo.setAttribute('cD', new THREE.InstancedBufferAttribute(D, 4));
   geo.instanceCount = count;
 
   const vW = varyingProperty('vec2', 'vChW');
   const vA = varyingProperty('vec4', 'vChA');
   const vB = varyingProperty('vec4', 'vChB');
   const vC = varyingProperty('vec4', 'vChC');
-  const vD = varyingProperty('vec4', 'vChD');
 
   const mat = new THREE.NodeMaterial();
   mat.name = 'Strefa:chmury';
@@ -179,7 +172,6 @@ export function buildZoneClouds(sector, U, texA, texB, { ZONE, NEBULA_FIELD }) {
     vA.assign(a);
     vB.assign(attribute('cB', 'vec4'));
     vC.assign(attribute('cC', 'vec4'));
-    vD.assign(attribute('cD', 'vec4'));
     const gx = a.x.add(q.x.mul(a.z));
     // y gry w dół: +Y kwadu idzie w −y gry (kwad zostaje przodem do kamery po odbiciu y sceny = −y gry)
     const gy = a.y.sub(q.y.mul(a.z));
@@ -188,8 +180,8 @@ export function buildZoneClouds(sector, U, texA, texB, { ZONE, NEBULA_FIELD }) {
     return vec3(gx, gy.negate(), 0.0);
   })();
 
-  const F = NEBULA_FIELD;
-  const k = ZONE.nebulaNoiseScale;
+  const F = CLOUD_FIELD;
+  const k = ZONE.cloudNoiseScale;
   const S = CLOUD_SCALES;
   const HM = CLOUD_NOISE.meanH;
   const L = CLOUD_LOOK;
@@ -202,9 +194,9 @@ export function buildZoneClouds(sector, U, texA, texB, { ZONE, NEBULA_FIELD }) {
     w.assign(vW);
     const q = float(0.0).toVar();
     const gq = vec2(0.0).toVar();
-    cloudFieldTsl(NEBULA_FIELD, lobes, int(vB.z.add(0.5)), w, q, gq);
+    cloudFieldTsl(CLOUD_FIELD, lobes, int(vB.z.add(0.5)), w, q, gq);
     If(q.greaterThan(0.0), () => {
-      // ── wzór rozgrywki (jak nebulaDensityAt) ──
+      // ── wzór rozgrywki (jak cloudDensityAt) ──
       const seed = uint(vB.x.add(0.5)).mul(uint(65536)).add(uint(vB.y.add(0.5))).toVar();
       const px = w.x.mul(k).add(17.3).toVar();
       const py = w.y.mul(k).sub(5.1).toVar();
@@ -255,17 +247,10 @@ export function buildZoneClouds(sector, U, texA, texB, { ZONE, NEBULA_FIELD }) {
       // zagłębienia między kłębami ciemniejsze (miękko)
       const ao = smoothstep(0.42, 0.86, H).toVar();
 
-      // ── światło od serca (mgławicy w skupisku): barwne, gaśnie z odległością ──
-      const hv = vC.xy.sub(w).toVar();
-      const hl = max(length(hv), 1e-3).toVar();
-      const hd = hl.div(vC.z);
-      const hAtt = vC.w.div(hd.mul(hd).mul(0.9).add(1.0));
-      const hLit = clamp(dot(nrm, normalize(vec3(hv.div(hl), 0.5))).mul(0.7).add(0.3), 0.0, 1.0).mul(hAtt).toVar();
-
       // ── burze skupiska: 1 w oku → 0 na brzegu burzy (jak wzór rozgrywki: pełna do 0,35 r) ──
       const stormK = float(0.0).toVar();
       const sBase = int(vB.w.add(0.5));
-      const sCount = int(vD.w.add(0.5));
+      const sCount = int(vC.x.add(0.5));
       Loop(STORMS_PER_CLOUD, ({ i }) => {
         const st = storms.element(sBase.add(min(i, max(sCount.sub(1), int(0)))));
         const dd = length(w.sub(st.xy)).div(st.z);
@@ -288,11 +273,10 @@ export function buildZoneClouds(sector, U, texA, texB, { ZONE, NEBULA_FIELD }) {
       col.assign(mix(col, sCol, stormK.mul(0.9)));
       // poświata własna w głębi (jaśniejszy środek skupiska)
       col.addAssign(vec3(...L.glow).mul(thick.mul(thick).mul(ao.mul(0.5).add(0.5))));
-      col.addAssign(vD.rgb.mul(hLit.mul(L.heartLight)));
       // cienki brzeg masy przepuszcza światło
       col.addAssign(vec3(...L.rim).mul(cov.mul(float(1.0).sub(thick)).mul(key.mul(0.7).add(0.3))));
       // welon: ciemny granat, lekko jaśniejszy tam, gdzie kłąb jest wyższy
-      const veilCol = vec3(...L.veilCol).mul(a0.r.mul(0.8).add(0.6)).add(vD.rgb.mul(hAtt.mul(L.heartLight * 0.35)));
+      const veilCol = vec3(...L.veilCol).mul(a0.r.mul(0.8).add(0.6));
 
       // ── iskry w gęstych częściach (komórki 0,3 ly; gasną z dala) ──
       const cs = 0.3;
