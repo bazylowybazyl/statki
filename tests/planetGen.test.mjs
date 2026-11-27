@@ -290,3 +290,48 @@ test('ruiny: z ziarna (część planet bez ruin), nadpisanie z danych gry, puste
   assert.equal(u.uRuin0.value.w, 0.02);
   for (let i = 1; i < RUIN_CAP; i++) assert.equal(u[`uRuin${i * 2}`].value.w, 0, `miejsce ${i}`);
 });
+
+test('prowincje roślinności: zestawy poboczne i barwy kęp z osobnego strumienia, bez zmiany reszty planety', () => {
+  const COMMON = ['zielona', 'oliwkowa', 'morska'];
+  let withList = 0;
+  let exotic = 0;
+  const warmAccents = new Set();
+  for (let seed = 1; seed <= 120; seed++) {
+    const a = describePlanet({ type: 'terran', seed });
+    const b = describePlanet({ type: 'terran', seed, provinces: false });
+    const pr = a.look.provinces;
+    assert.ok(pr && Array.isArray(pr.list) && pr.list.length <= 2, `ziarno ${seed}: 0–2 prowincje`);
+    assert.equal(b.look.provinces, undefined, 'provinces: false — opis bez prowincji (dawny wygląd)');
+    // reszta wyglądu z ziarna bez zmian (prowincje mają własny strumień losowy)
+    const { provinces: _p, ...rest } = a.look;
+    assert.deepEqual(rest, b.look, `ziarno ${seed}: prowincje nie ruszają reszty planety`);
+    assert.deepEqual(describePlanet({ type: 'terran', seed }).look.provinces, pr, 'ten sam wynik z tego samego ziarna');
+    let sum = 0;
+    for (const x of pr.list) {
+      assert.notEqual(x.vegetation, a.look.vegetation, 'prowincja ma inny zestaw niż dominujący');
+      assert.ok(x.share >= 0.05 && x.share <= 0.3, `udział ${x.share}`);
+      assert.ok(x.palette.forest.length === 3 && x.accents.warm.length === 3);
+      assert.notEqual(x.accents.warmName, pr.accents.warmName, 'kępy prowincji w innej barwie niż w zestawie dominującym');
+      if (x.vegetation === 'morska') assert.notEqual(x.accents.warmName, 'morski', 'morski akcent ginie w morskim lesie');
+      if (!COMMON.includes(x.vegetation)) exotic++;
+      sum += x.share;
+    }
+    assert.ok(sum <= 0.45, `prowincje razem ${sum} — zestaw dominujący zostaje dominujący`);
+    assert.ok(pr.list.length < 2 || pr.list[0].vegetation !== pr.list[1].vegetation);
+    assert.ok(pr.freq >= 1 && pr.freq <= 1.7 && pr.offset.every((v) => Math.abs(v) <= 4), 'szum prowincji: skala kontynentów, małe przesunięcie dziedziny');
+    if (pr.list.length) withList++;
+    warmAccents.add(pr.accents.warmName);
+  }
+  assert.ok(withList > 80, `większość planet ma prowincje (${withList} / 120)`);
+  assert.ok(exotic > 15 && exotic < 90, `egzotyczne prowincje bywają, ale nie wszędzie (${exotic})`);
+  assert.ok(warmAccents.size >= 4, `kępy w kilku barwach, nie tylko czerwone (${[...warmAccents].join(', ')})`);
+  // roślinność wprost (demo): prowincje dobrane do podanego zestawu; planeta oceaniczna — bez prowincji
+  const red = describePlanet({ type: 'terran', seed: 7, vegetation: 'czerwona' });
+  assert.equal(red.look.vegetation, 'czerwona');
+  assert.ok(red.look.provinces.list.every((x) => x.vegetation !== 'czerwona'));
+  assert.equal(describePlanet({ type: 'ocean', seed: 7 }).look.provinces, undefined);
+  // opis z gotowym polem `look.provinces` (planeta z pliku) zostaje nietknięty
+  const kept = describePlanet({ type: 'terran', seed: 7, look: { provinces: a7() } });
+  assert.deepEqual(kept.look.provinces, a7());
+  function a7() { return { list: [], accents: null, freq: 1, offset: [0, 0, 0] }; }
+});

@@ -693,8 +693,15 @@ function earthField(type) {
   return { U, material: bakeMaterial(`PlanetGenField_${type}`, node), drain: D, drain2: D2 };
 }
 
+// barwy roślinności z kompletem na PROWINCJĘ (dominujący bez przyrostka, poboczne z przyrostkiem 2 i 3)
+const VEG_UNIFORMS = ['uRain', 'uForest', 'uTaiga', 'uSteppe', 'uTundra', 'uFenA', 'uFenB', 'uFenWetA', 'uFenWetB',
+  'uGrassA', 'uGrassB', 'uMeadowA', 'uMeadowB', 'uAccentA', 'uAccentB'];
 const EARTH_COLOR_DEFS = {
   ...COMMON_DEFS, uK: 'vec4', uK2: 'vec4', uK3: 'vec4',
+  // PROWINCJE ROŚLINNOŚCI: uPv = (częstość szumu prowincji, próg prowincji 2, próg prowincji 3, szerokość przejścia),
+  // uPvO — przesunięcie dziedziny szumu; uK3b / uK3c — jak uK3 dla kompletów 2 i 3
+  uPv: 'vec4', uPvO: 'vec4', uK3b: 'vec4', uK3c: 'vec4',
+  ...Object.fromEntries(VEG_UNIFORMS.flatMap((n) => [[`${n}2`, 'vec3'], [`${n}3`, 'vec3']])),
   // barwy krajobrazu wspólne z mapą terenu (planetGenTerrainMap.js): A — klimat chłodny, B — ciepły
   uFenA: 'vec3', uFenB: 'vec3', uFenWetA: 'vec3', uFenWetB: 'vec3', uGrassA: 'vec3', uGrassB: 'vec3', uMeadowA: 'vec3', uMeadowB: 'vec3',
   uWDark: 'vec3', uWMud: 'vec3', uWIce: 'vec3', uSilt: 'vec3', uSandB: 'vec3', uAccentA: 'vec3', uAccentB: 'vec3',
@@ -755,6 +762,19 @@ function earthColor(type) {
       const st = C.stN;
       const nV = pgFbm(ps.mul(11.0).add(wq), 5).toVar();
       const nF = pgFbm(ps.mul(34.0), 4).toVar();
+      // ── PROWINCJE ROŚLINNOŚCI: szum w skali kontynentów na dziedzinie klimatu (trzy stałe oktawy — ten sam na każdym
+      // poziomie zbliżenia), brzeg postrzępiony płatami roślinności. Prowincja 2 = wysokie wartości szumu, 3 = niskie;
+      // każda barwa roślinności jest mieszana z trzech kompletów (dominujący, 2, 3) przed użyciem.
+      const pvN = pgFbm(ps.mul(U.uPv.x).add(U.uPvO.xyz).add(wq.mul(1.4)), 3).add(nP.mul(0.07)).toVar();
+      const pw2 = smoothstep(U.uPv.y, U.uPv.y.add(U.uPv.w), pvN).toVar();
+      const pw3 = smoothstep(U.uPv.z, U.uPv.z.add(U.uPv.w), pvN.negate()).toVar();
+      const PV = (n) => vec3(mix(mix(U[n], U[`${n}2`], pw2), U[`${n}3`], pw3)).toVar();
+      const vRain = PV('uRain');
+      const vForest = PV('uForest');
+      const vTaiga = PV('uTaiga');
+      const vSteppe = PV('uSteppe');
+      const vTundra = PV('uTundra');
+      const vK3 = vec4(mix(mix(U.uK3, U.uK3b, pw2), U.uK3c, pw3)).toVar();
       // kanały pola: woda słodka / wilgotność doliny (y), pasma gór / starorzecza (z)
       const mtn = max(f.z, 0.0).toVar();
       const zNeg = max(f.z.negate(), 0.0).toVar();
@@ -786,16 +806,16 @@ function earthColor(type) {
       const Mv = M.add(wetV.mul(0.3)).sub(smoothstep(0.12, 0.5, sl.s).mul(0.08)).toVar();
       // ── barwy klas ──
       const desertC = mix(U.uDesert, U.uDesertRed, smoothstep(0.0, 0.6, nV.add(nP.mul(0.5))).mul(0.6));
-      const forestC = vec3(mix(mix(U.uTaiga, U.uForest, smoothstep(0.36, 0.55, T)), U.uRain, smoothstep(0.72, 0.9, T))).toVar();
-      const meadowC = vec3(mix(U.uSteppe, forestC, 0.42).mul(vec3(1.3, 1.75, 1.1))).toVar();
+      const forestC = vec3(mix(mix(vTaiga, vForest, smoothstep(0.36, 0.55, T)), vRain, smoothstep(0.72, 0.9, T))).toVar();
+      const meadowC = vec3(mix(vSteppe, forestC, 0.42).mul(vec3(1.3, 1.75, 1.1))).toVar();
       // barwy krajobrazu z palet MAPY TERENU (ten sam las, torfowisko i dolina co na mapie miejsca): chłodny
       // klimat — paleta A (tajga), ciepły — B (las równikowy); przejście jak wybór palety w planetGenPlace.js
       const warmK = smoothstep(0.5, 0.74, T).toVar();
-      const fenC = vec3(mix(U.uFenA, U.uFenB, warmK)).toVar();
-      const fenWetC = vec3(mix(U.uFenWetA, U.uFenWetB, warmK)).toVar();
-      const grassC = vec3(mix(U.uGrassA, U.uGrassB, warmK)).toVar();
-      const meadowT = vec3(mix(U.uMeadowA, U.uMeadowB, warmK)).toVar();
-      const bogC = mix(fenC, U.uSteppe, 0.25);
+      const fenC = vec3(mix(PV('uFenA'), PV('uFenB'), warmK)).toVar();
+      const fenWetC = vec3(mix(PV('uFenWetA'), PV('uFenWetB'), warmK)).toVar();
+      const grassC = vec3(mix(PV('uGrassA'), PV('uGrassB'), warmK)).toVar();
+      const meadowT = vec3(mix(PV('uMeadowA'), PV('uMeadowB'), warmK)).toVar();
+      const bogC = mix(fenC, vSteppe, 0.25);
       const sandC = U.uSandB;
       // ── PUSTYNIA: morza piasku z wydmami (dwie skale grzbietów, widoczne dopiero gdy teksel je rozdziela),
       //    kamienista hamada w ciemniejszych płatach o wyraźnym brzegu ──
@@ -824,7 +844,7 @@ function earthColor(type) {
       const dry = smoothstep(0.15, 0.27, Mv.add(nMo.mul(0.07))).toVar();
       // płaty o innym odcieniu (wyschnięta / świeża trawa) i ziarno — równa barwa na nizinie wygląda jak plama
       const tone = smoothstep(-0.22, 0.22, nMo.add(nF.mul(0.6))).toVar();
-      land.assign(mix(land, U.uSteppe.mul(mix(vec3(1.12, 1.02, 0.84), vec3(0.86, 0.94, 1.0), tone)).mul(float(1.0).add(nP.mul(0.12)).add(nD.mul(0.2))), dry));
+      land.assign(mix(land, vSteppe.mul(mix(vec3(1.12, 1.02, 0.84), vec3(0.86, 0.94, 1.0), tone)).mul(float(1.0).add(nP.mul(0.12)).add(nD.mul(0.2))), dry));
       const green = smoothstep(0.3, 0.42, Mv.add(nMo.mul(0.06)).add(nD.mul(0.02))).mul(smoothstep(0.12, 0.22, T)).toVar();
       land.assign(mix(land, meadowC.mul(mix(vec3(1.1, 1.0, 0.8), vec3(0.88, 1.04, 0.98), tone)).mul(float(1.0).add(nD.mul(0.22))), green));
       // ── LAS: ostra granica z szumu płatów (mozaika las / łąka), górna granica lasu z temperatury, bez lasu na
@@ -854,7 +874,7 @@ function earthColor(type) {
       // wilgotnym i chłodnym, całe krainy mają pól więcej albo mniej (`nFen`, `nV`). Warstwa, której teksel celu
       // jeszcze nie rozdziela, wchodzi ŚREDNIĄ (udział pola `cov` jako rozjaśnienie lasu), więc kraina torfowisk
       // ma z daleka tę samą jasność co z bliska, a zbliżenie rozbija ją na coraz drobniejsze pola.
-      const fenAmt = mix(float(0.3), float(1.0), bogP).mul(mix(U.uK3.x, U.uK3.y, warmK)).mul(mix(float(0.35), float(1.0), flat)).toVar();
+      const fenAmt = mix(float(0.3), float(1.0), bogP).mul(mix(vK3.x, vK3.y, warmK)).mul(mix(float(0.35), float(1.0), flat)).toVar();
       const fenD = clamp(fenAmt.mul(float(0.6).add(nFen.mul(5.0)).add(nV.mul(2.0))), 0.0, 1.0).toVar();
       // próg warstwy (szum trzech oktaw, odchylenie ~0,18): 0,30 ≈ 2% pola, 0,20 ≈ 13%; warstwy drobne + 0,08 (~4%)
       const fenT = mix(float(0.30), float(0.20), fenD).toVar();
@@ -937,8 +957,8 @@ function earthColor(type) {
         return mix(float(0.045), edge(n.add(nD.mul(0.2)).sub(0.3), 0.003), on);
       };
       const accent = float(1.0).sub(float(1.0).sub(accLayer(260.0, vec3(6.6, -2.4, 3.1))).mul(float(1.0).sub(accLayer(1500.0, vec3(-4.2, 7.7, 1.5)))))
-        .mul(mix(U.uK3.z, U.uK3.w, warmK)).toVar();
-      const accentC = vec3(mix(U.uAccentA, U.uAccentB, warmK)).toVar();
+        .mul(mix(vK3.z, vK3.w, warmK)).toVar();
+      const accentC = vec3(mix(PV('uAccentA'), PV('uAccentB'), warmK)).toVar();
       const crownsH = crA.y.mul(crB.y).mul(crC.y).toVar();
       const canopy = mix(vec3(0.95, 1.0, 1.02), vec3(1.4, 1.3, 0.95), stand).mul(float(1.0).add(nD.mul(0.6)).add(nMo.mul(0.9)))
         .mul(mix(float(1.0), float(0.8).add(float(0.6).sub(cB.x).mul(0.5)).mul(float(0.9).add(cB.z.mul(0.2))), onB)).mul(crowns);
@@ -951,7 +971,7 @@ function earthColor(type) {
       land.assign(mix(land, sandC, bar.mul(0.9)));
       // ── TUNDRA: płaty z szumu, drobne ciemne oczka na płaskim ──
       const tun = inv(0.15, 0.25, T.add(nMo.mul(0.04))).toVar();
-      land.assign(mix(land, U.uTundra.mul(float(1.0).add(nP.mul(0.15)).add(nD.mul(0.22))), tun));
+      land.assign(mix(land, vTundra.mul(float(1.0).add(nP.mul(0.15)).add(nD.mul(0.22))), tun));
       land.assign(mix(land, U.uOcean.mul(1.6), smoothstep(0.36, 0.42, nD).mul(tun).mul(flat).mul(smoothstep(-0.04, 0.03, T)).mul(0.7)));
       // krzywizna w barwie tylko lekko (światło i cień terenu liczy materiał z mapy rzeźby — mocna krzywizna
       // w albedo dawała „słoje drewna” na całym lądzie)
@@ -990,6 +1010,31 @@ function earthColor(type) {
       const beach = inv(beachW.mul(0.4), beachW, abs(h).div(sl.s.add(2e-4))).mul(inv(0.0, 0.03, abs(h))).mul(shore)
         .mul(smoothstep(0.1, 0.22, T)).mul(smoothstep(-0.1, 0.2, nV.add(nMo.mul(0.5)))).mul(beachCov);
       land.assign(mix(land, U.uSandB, beach.mul(0.7)));
+      // ── DNO MORZA: pod wodą nie ma lasu ani łąk — jasne dno płycizny, głębiej barwa wody. Materiał pokazuje dno przez
+      // płytką wodę (waga e^(−28 · głębokość)), więc mozaika lądu pod płycizną laguny wyglądała jak podtopiony
+      // kontynent. Dno wchodzi dopiero 1–3 teksele celu od linii brzegu (odległość ≈ głębokość / nachylenie): teksel
+      // tuż przy brzegu zostaje z barwą lądu — inaczej z daleka, gdzie brzeg wypada między tekselami, ląd dostawał
+      // jasną obwódkę. Na płaskim dnie laguny odległość rośnie od razu, więc całe dno jest piaskiem.
+      const bedDist = h.negate().div(sl.s.add(2e-4)).div(max(U.uGeo.y, 1e-6));
+      // (zapas tekseli dotyczy tylko jasnego PIASKU przy samym brzegu: od ~3 m głębokości dno ma barwę wody
+      // i obwódki nie daje — a barwa lądu pod wodą na stromym dnie była widać plamami, zwłaszcza przy barwnej roślinności)
+      // Dno wchodzi też wszędzie tam, gdzie w promieniu 3 tekseli nie ma lądu (`hHigh` < 0) — rozległa mielizna
+      // głęboka na metr miała barwę lądu.
+      const bed = step(h, 0.0).mul(max(max(smoothstep(1.0, 3.0, bedDist), smoothstep(0.002, 0.004, h.negate())), step(hHigh, 0.0))).toVar();
+      // Barwa dna liczona od tego, co ma być WIDAĆ przez wodę, i dzielona przez zabarwienie dna w materiale
+      // (planetGenSurface*.tsl.js: dzień × mix(1, (0,42, 0,66, 0,70), 1 − e^(−600 · głębokość))): do ~1 m PIASEK,
+      // ~2,5 m jasna woda nad piaskiem, ~9 m żywy turkus laguny, od ~40 m barwa płycizny palety. ŁACHY: płaty szumu,
+      // w których dno jaśnieje jak pod czterokrotnie płytszą wodą (piaszczyste języki i mielizny w lagunie).
+      const bedD = h.negate().toVar();
+      const shoal = smoothstep(-0.15, 0.45, nD.add(nMo.mul(0.5)));
+      const bedV = bedD.mul(mix(float(1.0), float(0.25), shoal)).toVar();
+      const aqua = mix(U.uShallow, vec3(0.10, 0.56, 0.52), 0.8);
+      const bedSeen = mix(U.uSandB.mul(vec3(0.92, 0.98, 0.95)), mix(aqua, vec3(0.55, 0.80, 0.72), 0.55), smoothstep(0.0006, 0.0025, bedV)).toVar();
+      bedSeen.assign(mix(bedSeen, aqua, smoothstep(0.0025, 0.009, bedV)));
+      bedSeen.assign(mix(bedSeen, U.uShallow, smoothstep(0.012, 0.04, bedV)));
+      const bedTint = mix(vec3(1.0), vec3(0.42, 0.66, 0.70), float(1.0).sub(exp(bedD.mul(-600.0))));
+      const bedC = min(bedSeen.div(bedTint), vec3(1.0));
+      land.assign(mix(land, bedC, bed));
       // woda słodka (barwy jak na mapie terenu): ciemna woda leśnych rzek i jezior, mętna wielkich rzek niosących
       // muł, mleczny błękit rzek z lodowców w górach; połysk i fale dokłada materiał zbliżenia
       const glac = smoothstep(0.9, 2.0, h).mul(float(1.0).sub(mudW)).toVar();
@@ -1027,9 +1072,20 @@ export const EARTH_CANOPY_KM = 0.12;
 const EARTH_RIDGE_FREQ = 12;
 // Barwy krajobrazu z palet mapy terenu (sRGB 0–255 → liniowe) dla roślinności planety: [klimat chłodny, ciepły].
 const lin255 = (c) => c.map((v) => { const s = v / 255; return s <= 0.04045 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4); });
-function landscapeUniforms(L) {
-  const [a, b] = (PLANET_VEGETATION[L.vegetation] || PLANET_VEGETATION.zielona).map(terrainLandscape);
-  const W = TERRAIN_WATER;
+// Szum prowincji (pgFbm, 3 oktawy + płaty roślinności) ma rozkład zbliżony do normalnego — próg prowincji z jej udziału.
+const PROV_SIGMA = 0.19;
+const PROV_EDGE = 0.04;
+// kwantyl rozkładu normalnego (Abramowitz–Stegun 26.2.23, błąd < 0,0005)
+const probit = (p) => {
+  const t = Math.sqrt(-2 * Math.log(Math.min(p, 1 - p)));
+  const x = t - (2.515517 + 0.802853 * t + 0.010328 * t * t) / (1 + 1.432788 * t + 0.189269 * t * t + 0.001308 * t * t * t);
+  return p < 0.5 ? -x : x;
+};
+// Komplet barw roślinności jednego zestawu → uniformy z przyrostkiem ('' — dominujący, '2' i '3' — prowincje).
+// `set` = { vegetation, palette: { rain, forest, taiga, steppe, tundra }, accents?: { warm, cold } (sRGB 0–255 albo null) }.
+function vegUniforms(set, sfx, k3) {
+  const [a, b] = (PLANET_VEGETATION[set.vegetation] || PLANET_VEGETATION.zielona).map(terrainLandscape);
+  const P = set.palette;
   // odcień: barwy palety mapy terenu przesunięte lekko (stosunek^0,25, w granicach 0,8–1,25) ku barwie lasu TEJ planety —
   // torfowiska i łęgi zostają w rodzinie barw planety (tak samo mapa terenu dostaje odcień planety, planetGenPlace.js)
   const tint = (pal, forestPlanet) => {
@@ -1037,14 +1093,31 @@ function landscapeUniforms(L) {
     const k = f.map((v, i) => Math.min(1.25, Math.max(0.8, Math.pow((forestPlanet[i] + 0.004) / (v + 0.004), 0.25))));
     return (c) => lin255(c).map((v, i) => v * k[i]);
   };
-  const ta = tint(a, L.palette.taiga);
-  const tb = tint(b, L.palette.rain);
+  const ta = tint(a, P.taiga);
+  const tb = tint(b, P.rain);
+  // barwa kęp drugiego gatunku: z opisu planety (`accents`); bez niego — z palety mapy terenu (planety sprzed prowincji)
+  const accA = set.accents ? set.accents.cold : a.accent;
+  const accB = set.accents ? set.accents.warm : b.accent;
   return {
-    // z, w — udział kęp drugiego gatunku (0 — paleta bez kęp); barwa kęp bez odcienia planety (ma odstawać od lasu)
-    uK3: [a.fenAmount, b.fenAmount, a.accent ? 1 : 0, b.accent ? 1 : 0],
-    uAccentA: lin255(a.accent || a.forest), uAccentB: lin255(b.accent || b.forest),
-    uFenA: ta(a.fen), uFenB: tb(b.fen), uFenWetA: ta(a.fenWet), uFenWetB: tb(b.fenWet),
-    uGrassA: ta(a.grass), uGrassB: tb(b.grass), uMeadowA: ta(a.meadow), uMeadowB: tb(b.meadow),
+    // z, w — udział kęp drugiego gatunku (0 — bez kęp); barwa kęp bez odcienia planety (ma odstawać od lasu)
+    // (kępy w klimacie chłodnym o połowę rzadsze — pełna gęstość na wielkiej tajdze wyglądała jak wysypka)
+    [k3]: [a.fenAmount, b.fenAmount, accA ? (set.accents ? 0.45 : 1) : 0, accB ? 1 : 0],
+    [`uAccentA${sfx}`]: lin255(accA || a.forest), [`uAccentB${sfx}`]: lin255(accB || b.forest),
+    [`uFenA${sfx}`]: ta(a.fen), [`uFenB${sfx}`]: tb(b.fen), [`uFenWetA${sfx}`]: ta(a.fenWet), [`uFenWetB${sfx}`]: tb(b.fenWet),
+    [`uGrassA${sfx}`]: ta(a.grass), [`uGrassB${sfx}`]: tb(b.grass), [`uMeadowA${sfx}`]: ta(a.meadow), [`uMeadowB${sfx}`]: tb(b.meadow),
+    [`uRain${sfx}`]: P.rain, [`uForest${sfx}`]: P.forest, [`uTaiga${sfx}`]: P.taiga, [`uSteppe${sfx}`]: P.steppe, [`uTundra${sfx}`]: P.tundra
+  };
+}
+function landscapeUniforms(L) {
+  const W = TERRAIN_WATER;
+  const pr = L.provinces || null;
+  const list = pr ? pr.list : [];
+  const dom = { vegetation: L.vegetation, palette: L.palette, accents: pr ? pr.accents : null };
+  const thr = (set) => (set && set.share > 0 ? PROV_SIGMA * probit(1 - set.share) : 9);
+  return {
+    ...vegUniforms(dom, '', 'uK3'), ...vegUniforms(list[0] || dom, '2', 'uK3b'), ...vegUniforms(list[1] || dom, '3', 'uK3c'),
+    uPv: [pr ? pr.freq : 1, thr(list[0]), thr(list[1]), PROV_EDGE],
+    uPvO: [...(pr ? pr.offset : [0, 0, 0]), 0],
     uWDark: lin255(W.dark), uWMud: lin255(W.mud), uWIce: lin255(W.ice), uSilt: lin255(W.silt), uSandB: lin255(W.sand)
   };
 }
@@ -1077,7 +1150,7 @@ function earthUniforms(spec, ctx) {
     uK: [L.temp, L.wet, L.axisTilt, pgOctavesFor(ctx.size, 110, 2.03, 3, 12)],
     uK2: [pgOctavesFor(ctx.size, 46, 2.03, 6, 12), pgOctavesFor(ctx.size, 140, 2.1, 6, 8), pgOctavesFor(ctx.size, 30, 2.03, 5, 13), 0],
     ...landscapeUniforms(L),
-    uRain: P.rain, uForest: P.forest, uTaiga: P.taiga, uSteppe: P.steppe, uTundra: P.tundra, uDesert: P.desert, uDesertRed: P.desertRed,
+    uDesert: P.desert, uDesertRed: P.desertRed,
     uRock: P.rock, uSnow: P.snow, uIce: P.ice, uShallow: P.shallow, uOcean: P.ocean, uDeep: P.deep
   };
   return {

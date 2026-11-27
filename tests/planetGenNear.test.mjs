@@ -17,7 +17,8 @@ import { PLANET_GEN_TYPE_IDS } from '../src/3d/planetGen/planetGenTypes.js';
 import { mix32, makeRng } from '../src/3d/planetGen/planetGenRng.js';
 import { PlanetGenBaker } from '../src/3d/planetGen/planetGenBaker.js';
 import {
-  PATCH_FRAMES, PATCH_SNAP, patchFrameFor, dirToPatch, patchToDir, patchViewBounds, planPatch, patchCovers, PlanetGenPatches
+  PATCH_FRAMES, PATCH_SNAP, PATCH_STEPS, PATCH_FULL, PATCH_BOX, PATCH_SOFT, patchFrameFor, dirToPatch, patchToDir, patchViewBounds, patchFocusBox,
+  planPatch, patchCovers, PlanetGenPatches
 } from '../src/3d/planetGen/planetGenPatch.js';
 import { nearSurfaceUniforms, nearCloudUniforms, bindPatches, lavaLookFor, plumeLookFor } from '../src/3d/planetGen/planetGenNear.js';
 import { createGenNearSurfaceMaterial, GEN_NEAR_UNIFORM_KEYS, GEN_NEAR_DATA_KEYS } from '../src/3d/planetGen/planetGenSurfaceNear.tsl.js';
@@ -126,6 +127,70 @@ test('plan okna: siatka stała (początek co PATCH_SNAP tekseli), poziom z kadru
   assert.equal(planPatch(patchViewBounds(viewDirs(c, 1e-5)), { ...opt, maxLevel: 5 }).level, 5);
 });
 
+test('ostrość: poziom okna z piksela ekranu (teksel ≤ piksel, kroki ćwierć oktawy), okno wokół punktu skupienia', () => {
+  // (okno kwadratowe: pomocnik `viewDirs` daje kadr kwadratowy)
+  const opt = { globalWidth: 4096, width: 7680, height: 7680, maxLevel: 10 };
+  const stG = 2 * Math.PI / 4096;
+  const c = [0.8, 0.2, 0.566];
+  const l = Math.hypot(...c);
+  const focus = c.map((v) => v / l);
+  // kadr 5120 × 1440 pikseli przy różnych zbliżeniach: teksel zawsze w (piksel / 2^(1/4), piksel]
+  for (const pixel of [stG / 1.2, stG / 3.7, stG / 16, stG / 100, stG / 700]) {
+    const half = pixel * 2560;
+    const b = patchViewBounds(viewDirs(c, Math.min(half, 0.6)), -1, focus);
+    const p = planPatch(b, { ...opt, view: { pixel, focus } });
+    assert.ok(p, `okno przy pikselu ${pixel}`);
+    // teksel ≤ piksel; grubszy (najwyżej o PATCH_SOFT kroków) tylko po to, żeby objąć cały kadr — łuk kadru na kuli
+    // bywa szerszy, niż wynika z piksela
+    assert.ok(p.st <= pixel * 2 ** (PATCH_SOFT / PATCH_STEPS) * (1 + 1e-9) && p.st > pixel / 2 ** (1 / PATCH_STEPS) * (1 - 1e-9), `teksel ${p.st / pixel} piksela`);
+    if (p.st > pixel * (1 + 1e-9)) assert.ok(patchCovers(p, b, opt.width, opt.height, 0.0), 'okno grubsze niż piksel obejmuje cały kadr');
+    // mały kadr wokół tego samego punktu: zawsze teksel ≤ piksel
+    const small = planPatch(patchViewBounds(viewDirs(c, Math.min(pixel * 600, 0.3)), -1, focus), { ...opt, view: { pixel, focus } });
+    assert.ok(small.st <= pixel * (1 + 1e-9), `mały kadr: teksel ${small.st / pixel} piksela`);
+    assert.ok(Math.abs(p.st - stG / 2 ** p.level) < 1e-15 && Math.abs(p.level * PATCH_STEPS - Math.round(p.level * PATCH_STEPS)) < 1e-9, 'poziom co ćwierć oktawy');
+    for (const v of [p.a0, p.b0]) assert.ok(Math.abs(v / (PATCH_SNAP * p.st) - Math.round(v / (PATCH_SNAP * p.st))) < 1e-6, 'siatka PATCH_SNAP');
+    // punkt skupienia leży w oknie, z dala od brzegu
+    const t = dirToPatch(PATCH_FRAMES[p.frame], focus);
+    assert.ok(t.a > p.a0 + 0.1 * opt.width * p.st && t.a < p.a0 + 0.9 * opt.width * p.st);
+    assert.ok(t.b > p.b0 + 0.1 * opt.height * p.st && t.b < p.b0 + 0.9 * opt.height * p.st);
+  }
+  // kadr szerszy na kuli, niż wynika z piksela (tu: okno niskie, kadr wysoki na 2150 pikseli): okno grubsze o najwyżej
+  // PATCH_SOFT kroków obejmuje CAŁY kadr; jeszcze większy kadr — okno z piksela wokół punktu skupienia
+  {
+    const px = stG / 2 ** (10.5 / PATCH_STEPS);
+    const low = { ...opt, height: 2176 };
+    const b25 = patchViewBounds(viewDirs(c, px * 1100), -1, focus);
+    const soft = planPatch(b25, { ...low, view: { pixel: px, focus } });
+    assert.ok(soft.st > px && soft.st <= px * 2 ** ((PATCH_SOFT + 1) / PATCH_STEPS), `teksel ${soft.st / px} piksela`);
+    assert.ok(b25.bMax - b25.bMin <= low.height * soft.st * PATCH_FULL * (1 + 1e-9), 'cały kadr w oknie');
+    assert.ok(patchCovers(soft, b25, low.width, low.height, 0.02));
+    const b60 = patchViewBounds(viewDirs(c, px * 3000), -1, focus);
+    const boxed = planPatch(b60, { ...low, view: { pixel: px, focus } });
+    assert.ok(boxed.st <= px * (1 + 1e-9), 'kadr dużo większy niż okno: poziom z piksela');
+    assert.ok(!patchCovers(boxed, b60, low.width, low.height, 0.0));
+  }
+  // dawny dobór (bez `view`) dla tego samego kadru: teksel wyraźnie większy niż piksel
+  const pixel = stG / 16;
+  const b = patchViewBounds(viewDirs(c, pixel * 2560));
+  const old = planPatch(b, { ...opt, width: 6144, height: 3072, margin: 1.5 });
+  assert.ok(old.st > pixel * 1.2, `dawny dobór: teksel ${old.st / pixel} piksela`);
+  // sufit poziomu i dół: widok całej planety (piksel ≥ teksel mapy planety) — bez okna
+  assert.equal(planPatch(b, { ...opt, maxLevel: 3, view: { pixel, focus } }).level, 3);
+  assert.equal(planPatch(b, { ...opt, view: { pixel: stG * 1.01, focus } }), null);
+  // kadr z brzegiem tarczy: kierunki z tylnej półkuli układu pomijane, okno wokół punktu skupienia
+  const wide = [...viewDirs(c, 0.3), [-0.9, 0.1, -0.42], [-focus[0], -focus[1], -focus[2]]];
+  assert.equal(patchViewBounds(wide), null, 'bez punktu skupienia: kadr sięga tylnej półkuli — brak okna');
+  assert.ok(patchViewBounds(wide, -1, focus), 'z punktem skupienia: okno jest');
+  // pudełko: mały kadr — cały; kadr większy niż PATCH_FULL okna — pudełko PATCH_BOX okna wokół punktu skupienia
+  const bb = patchViewBounds(viewDirs(c, 0.3), -1, focus);
+  assert.equal(patchFocusBox(bb, focus, 2.0, 2.0), bb);
+  assert.ok((bb.aMax - bb.aMin) > 0.2 * PATCH_FULL);
+  const box = patchFocusBox(bb, focus, 0.2, 0.1);
+  const tf = dirToPatch(PATCH_FRAMES[bb.frame], focus);
+  assert.ok(Math.abs(box.aMax - box.aMin - 0.2 * PATCH_BOX) < 1e-12 && Math.abs(box.bMax - box.bMin - 0.1 * PATCH_BOX) < 1e-12);
+  assert.ok(Math.abs((box.aMin + box.aMax) / 2 - tf.a) < 1e-9 && Math.abs((box.bMin + box.bMax) / 2 - tf.b) < 1e-9, 'pudełko wokół punktu skupienia');
+});
+
 // wypiekacz-atrapa: zapisuje kroki, kroki z prawdziwego `patchSteps`
 function fakeBaker() {
   const log = [];
@@ -134,9 +199,107 @@ function fakeBaker() {
     createPatchTargets: (w, h) => ({ width: w, height: h, bytes: w * h * 16, day: { texture: {} }, relief: { texture: {} }, mask: { texture: {} }, dispose() {} }),
     createCloudPatchTarget: (w, h) => ({ width: w, height: h, bytes: w * h * 4, clouds: { texture: {} }, dispose() {} }),
     patchSteps: PlanetGenBaker.prototype.patchSteps,
+    patchSlideSteps: PlanetGenBaker.prototype.patchSlideSteps,
     bakePatchStep(base, win, set, tu, step, wx) { log.push({ ...step, a0: win.a0, st: win.st, wx }); return tu || { id: 1 }; }
   };
 }
+
+test('stos okien (dobór z piksela): wypiek do wolnego miejsca, widoczne okno nie znika, okno-zapas po bezruchu', () => {
+  const baker = fakeBaker();
+  const base = { size: 4096, spec: { type: 'terran', seed: 1 } };
+  const P = new PlanetGenPatches(baker, base, { width: 2048, height: 2048, fade: 0.3, maxLevel: 10 });
+  const stG = 2 * Math.PI / 4096;
+  const c = [0.8, 0.2, 0.566];
+  const l = Math.hypot(...c);
+  const focus = c.map((v) => v / l);
+  const dt = 1 / 60;
+  // kadr 1400 × 700 pikseli (68% okna); `holes` — klatki, w których żadne widoczne okno nie obejmuje całego kadru
+  let pixel = stG / 16;
+  let holes = 0;
+  const frame = (cc = c, px = pixel, f = focus) => {
+    const dirs = viewDirs(cc, px * 350);
+    const done = P.update(dirs, dt, false, { pixel: px, focus: f });
+    if (P.active >= 0) {
+      const b = patchViewBounds(dirs, P.slots[P.active].win.frame, f);
+      if (!P.slots.some((sl) => sl.win && sl.mix >= 0.999 && patchCovers(sl.win, b, P.width, P.height, 0))) holes++;
+    }
+    return done;
+  };
+  const run = (n, ...a) => { for (let i = 0; i < n; i++) frame(...a); };
+  let guard = 0;
+  while (P.active < 0 && guard++ < 200) frame();
+  assert.ok(P.active >= 0 && P.stack, 'okno główne w stosie');
+  assert.equal(P.slots.length, 3, 'trzecie miejsce — cel wypieku');
+  const main0 = P.slots[P.active].win;
+  assert.ok(main0.st <= pixel * (1 + 1e-9) && main0.st > pixel / 2 ** 0.25 * (1 - 1e-9), 'teksel okna głównego z piksela');
+  // bezruch: dopiekane okno-zapas (oktawę grubsze, obejmuje okno główne z zapasem), okno główne na wierzchu
+  run(90);
+  assert.ok(P.under >= 0 && P.stats.wides === 1, 'okno-zapas po bezruchu');
+  const wide0 = P.slots[P.under].win;
+  assert.ok(Math.abs(wide0.st / main0.st - 2) < 1e-9, 'zapas oktawę grubszy');
+  assert.ok(wide0.a0 < main0.a0 && wide0.a0 + 2048 * wide0.st > main0.a0 + 2048 * main0.st, 'zapas szerszy niż okno główne');
+  assert.equal(P.top, P.active, 'okno drobniejsze na wierzchu');
+  assert.deepEqual([...P.visible].sort(), [P.active, P.under].sort(), 'oba okna pod literami materiału');
+  assert.ok(P.slots[P.active].mix === 1 && P.slots[P.under].mix === 1);
+  const n0 = baker.log.length;
+  run(60);
+  assert.equal(baker.log.length, n0, 'stos kompletny i kadr w oknie — bez wypieku');
+  holes = 0;
+  // zbliżenie o oktawę: okno drobniejsze wchodzi z przenikaniem NAD dotychczasowe okno główne (zostaje pod spodem)
+  pixel /= 2;
+  guard = 0;
+  while (P.slots[P.active].win.key === main0.key && guard++ < 200) frame();
+  const main1 = P.slots[P.active].win;
+  assert.ok(main1.st < main0.st, 'nowe okno główne drobniejsze');
+  assert.equal(P.slots[P.under].win.key, main0.key, 'poprzednie okno główne zostaje pod spodem');
+  assert.ok(P.slots[P.active].mix < 0.5 && P.slots[P.under].mix === 1, 'nowe wchodzi z przenikaniem, stare widać w całości');
+  assert.equal(P.top, P.active);
+  run(120);
+  assert.ok(Math.abs(P.slots[P.under].win.st / P.slots[P.active].win.st - 2) < 1e-9, 'po bezruchu znów okno-zapas');
+  assert.equal(holes, 0, 'zbliżanie: kadr cały czas w widocznym oknie');
+  // przesunięcie kadru: okno główne przesunięte (kopia + paski) wchodzi od razu, zapas zostaje
+  // (okno główne przed przesunięciem — po skoku zbliżenia bywa drobniejsze niż piksel i pierwszy ruch je przepieka)
+  let mainP = P.slots[P.active].win;
+  let underP = P.slots[P.under].win;
+  const slides0 = P.stats.slides;
+  const step = pixel * 14;     // 14 pikseli na klatkę (840 pikseli na sekundę)
+  let cc = c;
+  const tangent = [-c[2], 0, c[0]].map((v) => v / Math.hypot(c[0], c[2]));
+  guard = 0;
+  while (P.stats.slides === slides0 && guard++ < 300) {
+    mainP = P.slots[P.active].win;
+    underP = P.slots[P.under].win;
+    cc = cc.map((v, i) => v + tangent[i] * step * l);
+    const ll = Math.hypot(...cc);
+    frame(cc, pixel, cc.map((v) => v / ll));
+  }
+  assert.ok(P.stats.slides > slides0, 'przesuwanie: okno przesunięte, nie pieczone od zera');
+  assert.ok(baker.log.some((e) => e.pass === 'copy'), 'przesunięcie zaczyna od kopii części wspólnej');
+  assert.equal(P.slots[P.active].win.st, mainP.st);
+  assert.notEqual(P.slots[P.active].win.key, mainP.key);
+  assert.equal(P.slots[P.active].mix, 1, 'okno przesunięte wchodzi od razu');
+  assert.equal(P.slots[P.under].win.key, underP.key, 'drugie okno zostaje');
+  assert.equal(holes, 0, 'przesuwanie: kadr cały czas w widocznym oknie');
+  const ll = Math.hypot(...cc);
+  const f2 = cc.map((v) => v / ll);
+  run(120, cc, pixel, f2);
+  holes = 0;
+  // oddalenie o 1,3×: kadr wychodzi poza okno główne — brzegi rysuje zapas, okno szersze wchodzi POD dotychczasowe
+  const mainZ = P.slots[P.active].win;
+  pixel *= 1.3;
+  guard = 0;
+  while (P.slots[P.active].win.key === mainZ.key && guard++ < 200) frame(cc, pixel, f2);
+  assert.ok(P.slots[P.active].win.st > mainZ.st, 'nowe okno główne grubsze');
+  assert.equal(P.slots[P.under].win.key, mainZ.key, 'dotychczasowe (drobniejsze) zostaje na wierzchu');
+  assert.equal(P.top, P.under);
+  assert.equal(P.slots[P.active].mix, 1, 'okno szersze wchodzi pod spód od razu (w miejsce zapasu)');
+  run(120, cc, pixel, f2);
+  assert.equal(holes, 0, 'oddalanie: kadr cały czas w widocznym oknie');
+  // bez punktu skupienia: powrót do dwóch miejsc z przenikaniem
+  P.update(viewDirs(cc, pixel * 350), dt);
+  assert.ok(!P.stack && P.top === -1 && P.visible[0] === 0 && P.visible[1] === 1);
+  assert.ok(!baker.log.some((e) => /Math\.random/.test(String(e))));
+});
 
 test('kroki wypieku: całe pole przed dniem, rzeźbą i maskami; liczba pasów z rozmiaru celu; chmury osobno', () => {
   const steps = PlanetGenBaker.prototype.patchSteps({ width: 4096, height: 2048 });

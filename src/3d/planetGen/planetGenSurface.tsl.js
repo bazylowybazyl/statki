@@ -109,7 +109,9 @@ function genSolidSurface({ U, uv: vUv, local, worldPos, dayTex, specTex }) {
   const wAA = max(hW.mul(0.75), 1e-4);
   const land = mix(float(1.0), smoothstep(wAA.negate(), wAA, hC.sub(U.uGsSea.y)), hasSea).toVar();
   const depth = max(U.uGsSea.y.sub(hC), 0.0).toVar();
-  const seabed = day.rgb.mul(vec3(0.42, 0.66, 0.70));
+  // zabarwienie dna rośnie z głębokością: do ~1 m dno widać w jego barwie (piasek plaży i łach), od ~4 m pełne
+  // (to samo w planetGenSurface.tsl.js i planetGenSurfaceNear.tsl.js; barwy dna w planetGenSolid.tsl.js dzielą przez nie)
+  const seabed = day.rgb.mul(mix(vec3(1.0), vec3(0.42, 0.66, 0.70), float(1.0).sub(exp(depth.mul(-600.0)))));
   const water = mix(seabed, U.uGsShallow, float(1.0).sub(exp(depth.mul(-28.0)))).toVar();
   water.assign(mix(water, U.uGsOcean, float(1.0).sub(exp(depth.mul(-3.2)))));
   water.assign(mix(water, U.uGsDeep, float(1.0).sub(exp(depth.mul(-0.45))).mul(0.85)));

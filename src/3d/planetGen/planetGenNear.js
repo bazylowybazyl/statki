@@ -68,10 +68,14 @@ export function nearSurfaceUniforms(spec, maps, { lava = 0, size = 0 } = {}) {
 
 /** Przepisuje stan wycinków (PlanetGenPatches) do uniformów materiału zbliżenia — co klatkę po `patches.update`. */
 export function bindPatches(U, patches) {
+  // litery A i B materiału = miejsca WIDOCZNE (stos okien: dwa z trzech miejsc; bez stosu — oba miejsca po kolei)
+  const vis = patches.visible;
+  const top = patches.top;
   for (let i = 0; i < 2; i++) {
     const s = i === 0 ? 'A' : 'B';
-    const slot = patches.slots[i];
-    const w = slot.win;
+    const idx = vis[i];
+    const slot = patches.slots[idx >= 0 ? idx : i];
+    const w = idx >= 0 ? slot.win : null;
     U[GEN_NEAR_DATA_KEYS[`day${s}`]].value = slot.set.day.texture;
     U[GEN_NEAR_DATA_KEYS[`relief${s}`]].value = slot.set.relief.texture;
     U[GEN_NEAR_DATA_KEYS[`mask${s}`]].value = slot.set.mask.texture;
@@ -80,7 +84,8 @@ export function bindPatches(U, patches) {
     U[`uGn${s}Y`].value.fromArray(w.axes.y);
     U[`uGn${s}Z`].value.fromArray(w.axes.z);
     U[`uGn${s}W`].value.set(w.a0, w.b0, 1 / (patches.width * w.st), 1 / (patches.height * w.st));
-    U[`uGn${s}T`].value.set(w.st, slot.mix, 0, 0);
+    // z — okno na wierzchu stosu (przykrywa drugie); bez stosu 0 w obu (wagi przenikają się, suma 1)
+    U[`uGn${s}T`].value.set(w.st, slot.mix, idx === top ? 1 : 0, 0);
   }
 }
 
@@ -363,9 +368,13 @@ export function createGenNearBody(spec, baked, baker, { segments = 384, halo = t
       atm.visible = !!on;
       U.uHazeColor.value.copy(hazeBase).multiplyScalar(on ? HAZE_WITH_SHELL : 1.0);
     },
-    /** Wycinki: `dirs` — kierunki planety (układ obiektu) widoczne w kadrze. Zwraca true przy wypieku w tej klatce. */
-    updatePatches(dirs, dt, force = false) {
-      let baked2 = patches.update(dirs, dt, force);
+    /**
+     * Wycinki: `dirs` — kierunki planety (układ obiektu) widoczne w kadrze; `view` = { pixel — kąt piksela ekranu
+     * w punkcie skupienia [rad], focus — kierunek punktu skupienia (układ obiektu) }: okno gruntu dobierane do
+     * piksela (ostrość — planetGenPatch.js); bez `view` okno obejmuje cały kadr. Zwraca true przy wypieku w tej klatce.
+     */
+    updatePatches(dirs, dt, force = false, view = null) {
+      let baked2 = patches.update(dirs, dt, force, view);
       bindPatches(U, patches);
       if (region) region.update();
       if (cloudPatches) {

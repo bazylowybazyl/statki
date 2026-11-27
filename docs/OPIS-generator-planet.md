@@ -1160,3 +1160,175 @@ Czego brakuje: nie ma widocznych kanałów wyładowań (tylko rozbłyski w chmur
 oświetla gruntu ani sąsiednich chmur poza swoją poświatą, nie ma deszczu ani ciemnej podstawy widocznej z boku,
 burze nie powstają i nie zanikają (stała lista), chmury płaskie (`?bryla=0`, dalsze planety) burz nie pokazują,
 w półprzezroczystych częściach kowadła zostaje ziarno; styl „pokład” nie był oglądany.
+
+### 10.25. Ostrość planety: okno z piksela ekranu, stos okien (2026-11-25, demo)
+
+Uwaga użytkownika po propozycji „najpierw miasto do ostrzału”: „co nam po mieście, skoro nadal planeta jest
+spikselowana i nieostra” oraz „PLANETA, nie dwuklik na planetę — dopieszczamy PLANETĘ”. Cel etapu: obraz samej
+planety ostry w obu widokach (z góry i orbitalnym), także w ruchu kamery; osobna mapa terenu (dwuklik) nie jest
+odpowiedzią.
+
+Diagnoza (5120 × 1440, miejsce startowe): dawny dobór okna dawał teksel 1,8–5,8 piksela ekranu (widok z góry: zoom
+0,3 — 5,80, zoom 1 — 2,42, zoom 3 — 1,81; widok orbitalny: 1,62 R — 2,59, 1,3 R — 5,35). Przyczyny: okno 2 : 1
+obejmowało cały kadr z zapasem ×1,5, poziom szedł co oktawę w dół, a kadr z brzegiem tarczy nie dostawał okna wcale.
+Szczegół w grafach wypieku był — nie trafiał na ekran.
+
+Co jest teraz (`planetGenPatch.js`, `update(dirs, dt, force, view = { pixel, focus })`):
+
+- **Poziom z piksela.** `view.pixel` — kąt jednego piksela urządzenia w punkcie skupienia (`viewFocus()` dema: widok
+  z góry — środek kadru, widok orbitalny — grunt pod środkiem ekranu). Teksel okna ≤ piksel, w krokach ćwierć oktawy
+  (`PATCH_STEPS`); okno w proporcji ekranu (demo: 1,3 × ekran w pikselach urządzenia — 6656 × 1920 przy 5120 × 1440).
+  Kadr do 96% okna (`PATCH_FULL`) jest obejmowany cały; gdy do objęcia brakuje jednego kroku, okno jest o krok grubsze
+  (`PATCH_SOFT` = 1); większy kadr (brzeg tarczy, horyzont) — okno z piksela wokół punktu skupienia
+  (`patchFocusBox`), resztę rysuje okno-zapas.
+- **Stos okien.** Trzy miejsca wypieku: dwa WIDOCZNE — okno główne i drugie (okno-zapas oktawę grubsze i dwa razy
+  szersze albo poprzednie okno główne) — oraz jedno wolne, do którego idzie wypiek. W materiale okno drobniejsze leży
+  na wierzchu (`top`, waga w `uGn?T.z`), grubsze rysuje to, czego drobniejsze nie obejmuje; próbki pobiera tylko
+  okno z wagą końcową > 0 (środek okna: jedno okno na piksel). Widoczne okno nie znika na czas wypieku nowego —
+  gotowe zastępuje to, które jest zbędne (`_pickDrop`: okno nie drobniejsze i w kadrze całe objęte przez nowe; przy
+  zbliżaniu — grubsze, gdy drobniejsze trzyma kadr; przy oddalaniu — najdrobniejsze).
+- **Ruch.** `_motion` — tempo zbliżania [oktawy / s] i prędkość punktu skupienia, wygładzone (~0,12 s). Okno planowane
+  na 0,5 s naprzód (`PATCH_LEAD`: poziom, rozmiar kadru, środek w stronę ruchu). Zbliżanie: okno drobniejsze wchodzi
+  z przenikaniem (0,2 s) NAD poprzednie. Oddalanie: „drabinka” — głównym zostaje okno oktawę grubsze (istniejący
+  zapas: zamiana ról bez wypieku), dotychczasowe zostaje na wierzchu. Przesuwanie: to samo okno przesunięte bierze
+  część wspólną kopią (`copyTextureToTexture`) i piecze tylko odsłonięte paski (`patchSlideSteps`, `_copyPatch`,
+  `_drawRect` wypiekacza); zapas, z którego kadr zaraz wyjdzie, przesuwa się przed oknem głównym. Bezruch: po
+  0,25 s dopiekany jest zapas. Kroki wypieku idą według czasu (240 na sekundę), nie na klatkę.
+- Bez `view` (wycinki chmur, `?okno=stare`) działa dawna ścieżka: dwa miejsca z przenikaniem, okno = cały kadr.
+
+Wynik w bezruchu (5120 × 1440, teksel okna w pikselach ekranu; czas GPU klatki bez chmur): widok z góry zoom 0,3 —
+0,86 (2,0 ms), zoom 1 — 1,02 (2,2 ms), zoom 3 — 1,08 (2,5 ms); widok orbitalny 1,6 R — 0,95 (1,6 ms), 1,3 R —
+0,56 (2,2 ms), 1,12 R — 0,99 (2,4 ms). Dawny dobór w tych samych kadrach: 2,42 (zoom 1), 1,81 (zoom 3, 2,5 ms),
+5,35 (1,3 R, 2,5 ms). Pamięć okien: 780 MB (trzy miejsca 6656 × 1920) wobec 768 MB (dwa miejsca 6144 × 3072).
+
+Wynik w ruchu (`scripts/webgpu/planeta-ostrosc-ruch.mjs`, 60 klatek / s, zbliżanie i oddalanie ×2 na sekundę,
+przesuwanie pół ekranu na sekundę w stronę brzegu tarczy):
+
+| Ruch | Teksel w środku kadru [px] mediana / p90 | Kadr w całości w oknach | Kroków wypieku na klatkę |
+|---|---|---|---|
+| zbliżanie 0,3 → 20 | 0,97 / 1,12 (dawniej 3,91 / 6,66) | 100% (dawniej 86,8% w jednym oknie) | 0,64 |
+| oddalanie 20 → 0,3 | 0,81 / 1,07 (dawniej 1,41 / 2,57) | 99,7% (dawniej 72,8%) | 0,40 |
+| przesuwanie przy zoomie 2 | 0,85 / 1,02 (dawniej 2,42 / 4,83) | 92,8% (dawniej 67,5%) | 0,91 (dawniej 0,49) |
+
+Najgorszy teksel w kadrze (okno, które rysuje brzeg): mediana 1,22 / 1,48 / 1,71 px. Okno przesunięte paskami ma te
+same teksele co pieczone od zera (`scripts/webgpu/planeta-okno-pasek.mjs`: różnice 0,002–0,027% wartości — ostatni
+bit liczb zmiennoprzecinkowych przy innym prostokącie rysunku).
+
+Błędy po drodze (zapis, żeby ich nie powtarzać):
+
+- Okno dobrane tylko do piksela nie obejmowało kadru z dala od środka tarczy (łuk kadru na kuli rośnie jak 1 / cos
+  kąta) — stąd zmiękczenie o krok i okno-zapas.
+- Dwa miejsca to za mało: wypiek nowego okna zabierał miejsce widocznemu i na czas wypieku brzeg kadru (albo środek)
+  spadał na mapę planety — stąd trzecie miejsce.
+- Wyprzedzenie poziomu bez wyprzedzenia ROZMIARU kadru: przy zbliżaniu planista zmiękczał okno do kadru bieżącego
+  (teksel stale 1,2 px), przy oddalaniu okno było od razu za małe (`view.grow`).
+- Oddalanie planowane „z piksela” dawało 11 wypieków na oktawę (drobne zmiany poziomu i przesunięcia) — drabinka
+  co oktawę: 8 wypieków na 6 oktaw.
+- Okno-zapas przerywane przez każdy wypiek okna głównego nie powstawało przy ciągłym przesuwaniu; zapas z luzem
+  „dookoła” kłócił się z ustawieniem w stronę ruchu (ciągłe przepiekanie) — dwa osobne warunki: w ruchu kadr za
+  0,2 s, w bezruchu luz 1,25×.
+- Każde przesunięcie okna kopiuje całe okno (ok. 270 MB przy 6656 × 1920) i odnawia mipmapy — przesuwanie co parę
+  klatek było drogie; wyzwalanie tuż przed wyjściem kadru (`PATCH_AHEAD` = 0,06 s) i przesunięcie o cały wolny zapas.
+
+Czego brakuje: przy bardzo szybkim przesuwaniu przy brzegu tarczy 7% klatek ma jeszcze brzeg kadru z mapy planety
+(zmiana poziomu zapasu, zmiana ściany sześcianu); przesuwanie nadal kopiuje okno (przewijanie w miejscu z adresem
+zawijanym zdjęłoby kopię); czas GPU samego kroku paska i klatki w ruchu nie był mierzony; widok orbitalny w ruchu
+nie ma osobnego pomiaru; skok zbliżenia kółkiem zostawia na chwilę okno drobniejsze niż trzeba (po bezruchu wraca
+okno z piksela); chmury mają dawny dobór okna. Treść obrazu przy tekselu 1 px (materiały biomów, obiekty) to
+osobny etap — ten dotyczył rozdzielczości.
+
+### 10.26. Dno płytkiej wody: laguna zamiast „podtopionego kontynentu” (2026-11-25, demo)
+
+Uwaga użytkownika po sprawdzeniu ostrości (zrzut z niskiej orbity, cieśnina między lądem a długą wyspą przy miejscu
+startowym): „a tutaj coś ci się zbugowało? »podtopione« kontynenty — to miały być laguny?”. Na zrzucie szeroki pas
+przy brzegu wyglądał jak ląd pod półprzezroczystą wodą: las, łąki i czerwona roślinność widoczne przez taflę,
+z białą linią brzegu od strony lądu.
+
+Przyczyna (nie okna — to samo widać w oknach pieczonych od zera, bez ruchu kamery, i w dawnym doborze okna, tylko
+mniej ostro): morze liczy materiał z wysokości, a mapa dnia ma WSZĘDZIE barwę gruntu — pod wodą to dno, które
+materiał pokazuje przez płytką wodę z wagą e^(−28 · głębokość [km]) (10 m: 76%, 50 m: 25%). Przepis barw terrańskiej
+malował dno tą samą mozaiką biomów co ląd. Na stromym brzegu pas płycizny ma kilka tekseli i tego nie widać; laguna
+i szelf wyspy są płytkie na dziesiątkach kilometrów.
+
+Poprawka (`planetGenSolid.tsl.js`, barwy terrańskiej / oceanicznej, po plaży): poniżej poziomu morza barwa gruntu
+przechodzi w DNO — jasny turkus płycizny nad piaskiem (1–5 m), od ~30 m barwa płycizny palety. Barwa liczona od
+tego, co ma być widać, i dzielona przez stałe zabarwienie dna w materiale (dzień × (0,42, 0,66, 0,70) w
+`planetGenSurface.tsl.js` i `planetGenSurfaceNear.tsl.js`) — pierwsza wersja (sam piasek) dawała mleczno-szarą
+łachę zamiast wody. Dno wchodzi dopiero 1–3 teksele celu od linii brzegu (odległość ≈ głębokość / nachylenie):
+teksel tuż przy brzegu zostaje z barwą lądu, bo z daleka brzeg wypada między tekselami i sąsiad z barwą dna dawał
+jasną obwódkę lądu (ta sama pułapka co przy plaży); na płaskim dnie laguny odległość rośnie od razu.
+
+Sprawdzone na zrzutach przed / po (bez chmur): niska orbita 1,06 R i 1,08 R, widok z góry zoom 3 (cieśnina:
+turkusowa płycizna bez wzoru lądu), widok z góry zoom 0,3 i orbita 1,6 R (bez obwódek, zatoki i szelfy jaśniejsze).
+Jeziora słodkie bez zmian (barwa wody słodkiej wchodzi po dnie). Przepis jest wspólny dla wszystkich planet
+terrańskich generatora, więc płycizny zmieniają się wszędzie, gdzie taka planeta jest rysowana.
+
+Po drodze: błąd szukany najpierw w oknach (przesunięta kopia brzegu po kopii okna, mipmapy, wiązania tekstur przy
+podmianie okien między miejscami) — sprawdzenie `scripts/webgpu/planeta-okno-duch.mjs` (ruch kamery z rysowaniem
+każdej klatki: 100 wypieków, 53 przesunięcia, potem porównanie z oknami od zera) nie wykazało różnic poza
+iskrzeniem fal. Narzędzie zostaje jako strażnik zgodności obrazu po ruchu.
+
+Druga uwaga użytkownika po obejrzeniu („Wygląda dobrze”, potem): „jak dla mnie nie widać piasku — trochę za mało,
+gdzieniegdzie można podkręcić lagunę”. Zmiana: (1) zabarwienie dna w materiale rośnie z głębokością — dzień ×
+mix(1, (0,42, 0,66, 0,70), 1 − e^(−600 · głębokość [km])): do ~1 m dno widać w jego barwie, od ~4 m pełne
+zabarwienie (stałe zabarwienie obcinało czerwień do 0,42 i piasek nie mógł wyglądać jak piasek); wzór jest ten sam
+w obu materiałach, a przepis barw dzieli przez niego. (2) Barwa dna z głębokości: do ~1 m piasek, ~2,5 m jasna woda
+nad piaskiem, ~9 m żywy turkus (jaśniejszy i bardziej nasycony niż w pierwszej wersji), od ~40 m barwa płycizny
+palety. (3) ŁACHY: płaty szumu, w których dno jaśnieje jak pod czterokrotnie płytszą wodą — piaszczyste języki
+i mielizny w lagunie; sama głębokość w polu wysokości się nie zmienia (linia brzegu zostaje ta sama).
+
+Czego brakuje: łachy są miękkimi plamami bez drobnej struktury (zmarszczki, kanały pływowe, trawy morskie), pas
+1–3 tekseli przy samym brzegu ma dalej barwę lądu pod wodą, zatoki bez dopływu oceanu i jeziora poniżej poziomu
+morza wyglądają jak morze; dno przy stromym brzegu zaczyna się od ~100 m głębokości, więc plaża pod wodą jest tylko
+tam, gdzie szum dna podchodzi pod powierzchnię.
+
+### 10.27. Prowincje roślinności: zestawy mieszane na jednej planecie, kępy w kilku barwach (2026-11-27, demo)
+
+Pytanie użytkownika (po przyjęciu laguny: „laguny, piaski są ok”): „z różnych kolorów roślinności — czemu mamy tylko
+czerwień przy zielonej roślinności? zastanawiam się, czy te »wybory« nie powinny się mieszać na planecie. Co
+uważasz?”. Odpowiedź (przyjęta przez „Tak, zrób”): tak, ale nie po równo — zestaw dominujący i jeden lub dwa
+poboczne jako duże regiony; mieszanie wszystkiego w drobnej skali zabiera planecie charakter i czytelność biomów.
+
+Skąd była sama czerwień: planeta dostawała z ziarna JEDEN zestaw roślinności, a „drugi gatunek” rosnący kępami w lesie
+miał jedną barwę przypisaną do zestawu (przy zielonej czerwoną, i tylko w klimacie ciepłym; morska i oliwkowa jechały
+na tej samej parze palet co zielona).
+
+Co jest teraz:
+
+- **Opis planety** (`planetGenSpec.js`, `look.provinces` — tylko rodzaj terrański): `{ list, accents, freq, offset }`.
+  `list` — 0–2 zestawy poboczne z udziałem 5–30% i własnymi barwami lasu, stepu i tundry; zestawy zwykłe (zielona,
+  oliwkowa, morska) mieszają się ze sobą często (80% planet ma drugi zwykły zestaw), egzotyczne (czerwona, purpurowa,
+  złota) wchodzą rzadziej jako mała prowincja albo jako dominujące z zieloną mniejszością. `accents` — barwa kęp
+  drugiego gatunku losowana dla każdego zestawu z puli (czerwony, złoty, purpurowy, kremowy, morski, rdzawy; pula
+  dobrana tak, żeby akcent odstawał od lasu), w klimacie chłodnym kępy ma ~40% zestawów i są o połowę rzadsze.
+  Losowanie idzie z OSOBNEGO strumienia (`<rodzaj>:prowincje`) — kształt lądów, klimat i reszta palety planety z ziarna
+  zostają te same. `describePlanet({ …, provinces: false })` daje opis bez prowincji i z dawną barwą kęp; opis bez
+  pola `provinces` (planeta z pliku sprzed tej zmiany) rysuje się jak dawniej.
+- **Przepis barw** (`planetGenSolid.tsl.js`): maska prowincji to szum w skali kontynentów na dziedzinie klimatu (trzy
+  stałe oktawy — ta sama na każdym poziomie zbliżenia, częstość 1,0–1,7), z brzegiem postrzępionym płatami roślinności;
+  prowincja 2 zajmuje wysokie wartości szumu, prowincja 3 niskie, progi liczone z udziału (rozkład zbliżony do
+  normalnego, σ ≈ 0,19). Każda barwa roślinności (las równikowy / umiarkowany / tajga, step, tundra, torfowiska,
+  trawy, łąki, kępy) jest mieszana z trzech kompletów uniformów przed użyciem (`PV()`); komplety 2 i 3 mają przyrostki
+  w nazwach uniformów.
+- **Demo**: linia stanu wypisuje roślinność planety z udziałami prowincji; `?prowincje=0` — dawny wygląd do porównań.
+  Lista „roślinność” wybiera zestaw dominujący, prowincje dobierają się do niego.
+
+Uwaga do pierwotnej propozycji: granice prowincji NIE idą po płytach tektonicznych (pole wypieku nie niesie numeru
+płyty do przepisu barw, a wartość płyty jest związana z podziałem na ląd i ocean) — są z szumu, więc cieśnina nie
+rozdziela prowincji z zasady; osobny kontynent ma własną roślinność tylko wtedy, gdy trafi w inną część szumu.
+
+Sprawdzone na zrzutach (orbita 3,4 R i 1,6 R, bez chmur): planeta startowa (oliwkowa + morska 21% + zielona 12%,
+kępy purpurowe i złote zamiast czerwonych), ziarna 2, 5, 8 (m.in. purpurowa prowincja na północy kontynentu z brzegiem
+postrzępionym płatami). Po drodze: pełna gęstość kęp w klimacie chłodnym wyglądała na wielkiej tajdze jak wysypka
+(stąd × 0,45); reguła dna morza rozszerzona — dno wchodzi także od ~3 m głębokości i wszędzie tam, gdzie w promieniu
+3 tekseli nie ma lądu (pod płytką wodą na stromym dnie zostawała barwa lądu). Różowe plamy w morzu przy ziarnie 8 to
+wyspy w barwach purpurowej prowincji, nie dno.
+
+Czego brakuje: udział prowincji na LĄDZIE nie jest mierzony (próg dotyczy szumu na całej kuli — prowincja może wypaść
+w oceanie), granice nie znają gór ani mórz, mapa terenu miejsca (`describePlace`) nie zna prowincji (bierze zestaw
+dominujący), planety z plików trzeba wypalić od nowa, żeby dostały prowincje i nowe dno.
+
+Reguła obszaru podzielona 2026-11-27 (na prośbę użytkownika, po dojściu do limitu 50 000 znaków): `generator-planet`
+(generator, przepisy rodzajów, dno morza, prowincje, zasady i pułapki wypieku — wczytuje się przy każdym pliku
+`src/3d/planetGen/`) i `planeta-z-bliska` (okna pod kamerą i stos okien, widok orbitalny, pogoda, burze, głębokie
+poziomy okna, mapa terenu, narzędzia ostrości).

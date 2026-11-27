@@ -116,12 +116,15 @@ function slotAt(s, U, p, pixL) {
   const rel = vec4(0.0).toVar();
   const day = vec4(0.0).toVar();
   const msk = vec4(0.0).toVar();
-  If(w.greaterThan(0.001), () => {
-    rel.assign(SLOT_TEX[s].relief.sample(uvS).level(lod));
-    day.assign(SLOT_TEX[s].day.sample(uvS).level(lod));
-    msk.assign(SLOT_TEX[s].mask.sample(uvS).level(lod));
-  });
-  return { w, uvS, e, n, st, rel, day, msk, cosB: max(sqrt(max(float(1.0).sub(sb.mul(sb)), 0.0)), 0.05), W, mixT: T.y, tex: SLOT_TEX[s] };
+  // próbki dopiero dla wagi KOŃCOWEJ (po złożeniu stosu okien): miejsce przykryte w całości drugim nie próbkuje
+  const load = (wf) => {
+    If(wf.greaterThan(0.001), () => {
+      rel.assign(SLOT_TEX[s].relief.sample(uvS).level(lod));
+      day.assign(SLOT_TEX[s].day.sample(uvS).level(lod));
+      msk.assign(SLOT_TEX[s].mask.sample(uvS).level(lod));
+    });
+  };
+  return { w, top: T.z, load, uvS, e, n, st, rel, day, msk, cosB: max(sqrt(max(float(1.0).sub(sb.mul(sb)), 0.0)), 0.05), W, mixT: T.y, tex: SLOT_TEX[s] };
 }
 
 // Barwa żaru z temperatury 0…1 (ciemna czerwień → pomarańcz → żółtobiały; HDR — próg bloomu ~0,9).
@@ -156,8 +159,13 @@ function genNearSurface({ U, uv: vUv, local, worldPos, dayTex, specTex, nightTex
   // ── mapa planety + wycinki: wagi i złożenie ──
   const A = slotAt('A', U, p, pixL);
   const B = slotAt('B', U, p, pixL);
-  const wA = A.w;
-  const wB = B.w;
+  // STOS okien (dobór z piksela ekranu): miejsce „na wierzchu” (T.z = 1 — okno drobniejsze) przykrywa drugie, a to
+  // zostaje pod spodem jako zapas brzegów kadru (zamiast mapy planety); bez stosu (T.z = 0 w obu miejscach) wagi
+  // przenikają się jak dawniej (suma 1)
+  const wA = A.w.mul(float(1.0).sub(B.w.mul(B.top))).toVar();
+  const wB = B.w.mul(float(1.0).sub(A.w.mul(A.top))).toVar();
+  A.load(wA);
+  B.load(wB);
   const wG = max(float(1.0).sub(wA).sub(wB), 0.0).toVar();
   const stG = U.uGsGeo.y;                                  // kąt teksela mapy planety [rad]
   const hMap = relG.x.mul(wG).add(A.rel.x.mul(wA)).add(B.rel.x.mul(wB)).toVar();
@@ -208,7 +216,9 @@ function genNearSurface({ U, uv: vUv, local, worldPos, dayTex, specTex, nightTex
   const wAA = max(hW.mul(0.75), 1e-4);
   const land = mix(float(1.0), smoothstep(wAA.negate(), wAA, hC.sub(U.uGsSea.y)), hasSea).toVar();
   const depth = max(U.uGsSea.y.sub(hC), 0.0).toVar();
-  const seabed = day.rgb.mul(vec3(0.42, 0.66, 0.70));
+  // zabarwienie dna rośnie z głębokością: do ~1 m dno widać w jego barwie (piasek plaży i łach), od ~4 m pełne
+  // (to samo w planetGenSurface.tsl.js i planetGenSurfaceNear.tsl.js; barwy dna w planetGenSolid.tsl.js dzielą przez nie)
+  const seabed = day.rgb.mul(mix(vec3(1.0), vec3(0.42, 0.66, 0.70), float(1.0).sub(exp(depth.mul(-600.0)))));
   const water = mix(seabed, U.uGsShallow, float(1.0).sub(exp(depth.mul(-28.0)))).toVar();
   water.assign(mix(water, U.uGsOcean, float(1.0).sub(exp(depth.mul(-3.2)))));
   water.assign(mix(water, U.uGsDeep, float(1.0).sub(exp(depth.mul(-0.45))).mul(0.85)));

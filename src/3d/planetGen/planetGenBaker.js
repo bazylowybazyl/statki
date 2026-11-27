@@ -71,6 +71,10 @@ export function weightedQuantiles(values, weights, qs) {
   return out;
 }
 
+/** Okno przesunięte (`patchSlideSteps`): pasek sięga tyle tekseli w treść skopiowaną; pole — dodatkowo o tyle (sąsiedztwo operatorów). */
+export const PATCH_SLIDE_EDGE = 4;
+export const PATCH_SLIDE_FIELD = 8;
+
 export class PlanetGenBaker {
   constructor(renderer) {
     this.renderer = renderer;
@@ -567,6 +571,91 @@ export class PlanetGenBaker {
     return steps;
   }
 
+  /**
+   * Kroki wypieku okna PRZESUNIĘTEGO o (dx, dy) tekseli względem okna już upieczonego w innych celach (ten sam układ
+   * i teksel; + = ku rosnącym kolumnom / wierszom celu): treść wspólna KOPIOWANA (krok `copy` — wołający dopisuje
+   * `from`: cele starego okna), wypiek tylko odsłoniętych pasków. Siatka okien jest stała, więc teksele wspólne są te
+   * same — przesuwanie kadru kosztuje pasek, nie całe okno. Paski sięgają SLIDE_EDGE tekseli w treść skopiowaną
+   * (teksele dawnego brzegu okna liczyły nachylenia z sąsiadów przyciętych do okna), pole — dodatkowo o sąsiedztwo.
+   * Kroki: [{ pass: 'copy', dx, dy }, { pass, rect: [x, y, w, h], last }…].
+   */
+  patchSlideSteps(set, dx, dy, mpPerStep = 2.2) {
+    const W = set.width;
+    const H = set.height;
+    const E = PATCH_SLIDE_EDGE;
+    const clip = (x, y, w, h) => {
+      const x0 = Math.max(0, x); const y0 = Math.max(0, y);
+      return [x0, y0, Math.min(W, x + w) - x0, Math.min(H, y + h) - y0];
+    };
+    // odsłonięte prostokąty nowego okna (y od góry celu)
+    const strips = [];
+    if (dx > 0) strips.push([W - dx - E, 0, dx + E, H]); else if (dx < 0) strips.push([0, 0, -dx + E, H]);
+    if (dy > 0) strips.push([0, H - dy - E, W, dy + E]); else if (dy < 0) strips.push([0, 0, W, -dy + E]);
+    const steps = [{ pass: 'copy', dx, dy }];
+    const add = (pass, grow, mp) => {
+      const list = [];
+      for (const s of strips) {
+        const [x, y, w, h] = clip(s[0] - grow, s[1] - grow, s[2] + 2 * grow, s[3] + 2 * grow);
+        if (w <= 0 || h <= 0) continue;
+        // prostokąt w poziomych kawałkach po ~mp megapikseli
+        const n = Math.max(1, Math.ceil(w * h / 1e6 / mp));
+        for (let i = 0; i < n; i++) {
+          const y0 = y + Math.round(h * i / n);
+          list.push({ pass, rect: [x, y0, w, y + Math.round(h * (i + 1) / n) - y0], last: false });
+        }
+      }
+      if (list.length) list[list.length - 1].last = true;
+      steps.push(...list);
+    };
+    add('field', PATCH_SLIDE_FIELD, mpPerStep / 1.4);
+    add('day', 0, mpPerStep / 0.7);
+    add('relief', 0, mpPerStep * 3);
+    add('mask', 0, mpPerStep * 4);
+    return steps;
+  }
+
+  // Kopia wspólnej części okna z celów `from` do `set` z przesunięciem (dx, dy) — bez mipmap (robi je ostatni pasek).
+  _copyPatch(from, set, dx, dy) {
+    const W = set.width;
+    const H = set.height;
+    const sx = Math.max(0, dx); const sy = Math.max(0, dy);
+    const w = W - Math.abs(dx); const h = H - Math.abs(dy);
+    if (w <= 0 || h <= 0) return;
+    const region = new THREE.Box2(new THREE.Vector2(sx, sy), new THREE.Vector2(sx + w, sy + h));
+    const at = new THREE.Vector2(Math.max(0, -dx), Math.max(0, -dy));
+    for (const k of ['day', 'relief', 'mask']) {
+      const dst = set[k].texture;
+      const mips = dst.generateMipmaps;
+      dst.generateMipmaps = false;
+      try { this.renderer.copyTextureToTexture(from[k].texture, dst, region, at); } finally { dst.generateMipmaps = mips; }
+    }
+  }
+
+  // Rysunek prostokąta przejścia do celu (nożyce, bez czyszczenia); mipmapy tylko przy `mips`.
+  _drawRect(graphKey, target, values, rect, mips) {
+    const g = this.graph(graphKey);
+    setBakeUniforms(g.U, values);
+    this.quad.material = g.material;
+    const r = this.renderer;
+    const tex = target.texture;
+    const gm = tex.generateMipmaps;
+    const auto = r.autoClear;
+    const st = r.getScissorTest();
+    target.scissor.set(rect[0], rect[1], rect[2], rect[3]);
+    if (!mips) tex.generateMipmaps = false;
+    r.autoClear = false;
+    r.setScissorTest(true);
+    try {
+      r.setRenderTarget(target);
+      this.quad.render(r);
+    } finally {
+      r.setScissorTest(st);
+      r.autoClear = auto;
+      tex.generateMipmaps = gm;
+      target.scissor.set(0, 0, target.width, target.height);
+    }
+  }
+
   // Rysunek jednego pasa przejścia do celu: nożyce na pas, bez czyszczenia celu (czyszczenie w WebGPU nie zna nożyc —
   // starłoby pasy już wypieczone), mipmapy dopiero po ostatnim pasie.
   _drawBand(graphKey, target, values, band, bands) {
@@ -619,18 +708,24 @@ export class PlanetGenBaker {
         this._drawBand('clouds', set.clouds, { ...frame, ...cloudUniforms(spec, ctx, wx) }, step.band, step.bands);
         return null;
       }
+      if (step.pass === 'copy') {
+        this._copyPatch(step.from, set, step.dx, step.dy);
+        return tu;
+      }
       const t = tu || SOLID_TYPES[spec.type].uniformsFor(spec, ctx);
       const common = {
         ...frame, uLevels: [t.water ? 0 : -1e3, t.landTop || 3, t.water ? 1 : 0, 0], uQ: base.levels.uQ, uQ2: base.levels.uQ2,
         uOct: [t.octaves.x, t.octaves.y, t.octaves.z, t.octaves.w]
       };
+      // pas całego celu (`band`) albo prostokąt paska okna przesuniętego (`rect`)
+      const draw = (key, target, values) => (step.rect ? this._drawRect(key, target, values, step.rect, step.last) : this._drawBand(key, target, values, step.band, step.bands));
       if (step.pass === 'field') {
         this._ensureField(W, H);
-        this._drawBand(`field:${spec.type}`, this.field, { ...common, ...t.field, uDr: this._bindDrain(spec.type, base.drainage), ...this._regionU(spec.type, base, win) }, step.band, step.bands);
-      } else if (step.pass === 'day') this._drawBand(`day:${spec.type}`, set.day, { ...common, ...t.color }, step.band, step.bands);
-      else if (step.pass === 'relief') this._drawBand('relief', set.relief, { ...common, uRel: this._reliefU(spec, set.day.texture) }, step.band, step.bands);
-      else this._drawBand('mask', set.mask, common, step.band, step.bands);
-      if (step.band === step.bands - 1 && step.pass === 'mask') this.stats.patches = (this.stats.patches || 0) + 1;
+        draw(`field:${spec.type}`, this.field, { ...common, ...t.field, uDr: this._bindDrain(spec.type, base.drainage), ...this._regionU(spec.type, base, win) });
+      } else if (step.pass === 'day') draw(`day:${spec.type}`, set.day, { ...common, ...t.color });
+      else if (step.pass === 'relief') draw('relief', set.relief, { ...common, uRel: this._reliefU(spec, set.day.texture) });
+      else draw('mask', set.mask, common);
+      if ((step.rect ? step.last : step.band === step.bands - 1) && step.pass === 'mask') this.stats.patches = (this.stats.patches || 0) + 1;
       return t;
     } finally {
       r.setRenderTarget(prev);

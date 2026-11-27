@@ -141,6 +141,10 @@ const S = {
   mapW: pickNum('mapa', [2048, 4096, 8192], ULTRA ? 4096 : 2048),
   drainW: pickNum('rzeki', [1024, 2048, 4096], ULTRA ? 4096 : 2048),
   patchW: pickNum('wycinek', [2048, 4096, 6144, 8192], ULTRA ? 6144 : (innerWidth * DPR > 3000 ? 4096 : 2048)),
+  // OSTROŚĆ (domyślnie): okno pod kamerą w proporcji ekranu (1,3 × ekran w pikselach urządzenia), poziom okna
+  // dobierany do piksela, okna w stosie (główne + zapas oktawę grubszy; trzy miejsca wypieku). `?okno=stare` — dawny dobór (okno 2:1 obejmujące cały kadr, poziom co oktawę) do porównań;
+  // `?wycinek=` — jawna szerokość okna 2:1
+  sharp: params.get('okno') !== 'stare',
   body: null, baked: null, spec: null, vents: [], ventIdx: 0, lavaStrength: 1,
   busy: 0, paused: false, frameNo: 0, gen: 0, volcanic: true,
   stats: { bakeMs: 0, fps: 0, gpuMs: null, frameMs: 0 }
@@ -291,7 +295,11 @@ async function build(style = S.style, seed = null) {
     const lookO = {};
     if (params.has('wilg')) lookO.wet = num('wilg', 0.7);
     if (params.has('temp')) lookO.temp = num('temp', 0);
-    const vegO = { ...(S.veg && type === 'terran' ? { vegetation: S.veg } : {}), ...(type === 'terran' && Object.keys(lookO).length ? { look: lookO } : {}) };
+    // `?prowincje=0` — bez prowincji roślinności i z dawną barwą kęp (porównania)
+    const vegO = {
+      ...(S.veg && type === 'terran' ? { vegetation: S.veg } : {}), ...(type === 'terran' && Object.keys(lookO).length ? { look: lookO } : {}),
+      ...(params.get('prowincje') === '0' ? { provinces: false } : {})
+    };
     const spec0 = describePlanet({ type, seed: S.seed, ...vegO });
     // wulkaniczna — noc bez lawy: żar daje materiał zbliżenia (w dzień i w nocy), mapa nocy zostaje dla świateł kolonii
     // bohater dema (domyślne ziarno planety z wodą): zachmurzenie ze środka zakresu generatora (0,26–0,48; z ziarna
@@ -314,7 +322,7 @@ async function build(style = S.style, seed = null) {
     if (S.view === null) S.view = 'orbit';
     const body = createGenNearBody(spec, baked, baker, {
       // (najgłębszy poziom okna: 10 — teksel ~8 m przy mapie 4096; kadr ~30 km, skala mapy terenu, jest ostry)
-      lava: S.lavaStrength, patch: { width: S.patchW, height: S.patchW / 2, maxLevel: pickNum('poziom', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], 10) },
+      lava: S.lavaStrength, patch: { ...patchSize(), maxLevel: pickNum('poziom', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], 10) },
       // strumienie regionu pod kamerą (`?strumienie=0` — bez; `?region=2048` — większa siatka)
       streams: params.get('strumienie') === '0' ? false : { size: pickNum('region', [512, 1024, 1536, 2048], 1024) },
       weather: { speed: S.wx, time: num('czas', 0), size: Number(params.get('mapaPogody')) === 2048 ? 2048 : 1024 }
@@ -454,6 +462,57 @@ function viewDirsOrbit() {
     }
   }
   return out;
+}
+// Rozmiar okna pod kamerą: 1,3 × ekran w pikselach urządzenia (zaokrąglony w górę do 64, najwyżej 8192 szerokości) —
+// przy tekselu ≤ piksel okno obejmuje cały kadr widoku z góry z zapasem na przesuwanie (dalej sięga okno-zapas). Z `?wycinek=` albo
+// `?okno=stare`: okno 2:1 o podanej szerokości.
+function patchSize() {
+  if (!S.sharp || params.has('wycinek')) return { width: S.patchW, height: S.patchW / 2 };
+  const up = (v) => Math.ceil(v / 64) * 64;
+  const k = Math.min(1.3, 8192 / (innerWidth * DPR));
+  S.patchFor = [innerWidth * DPR, innerHeight * DPR];
+  _lastFocus = null;
+  return { width: up(innerWidth * DPR * k), height: up(innerHeight * DPR * k) };
+}
+// Punkt skupienia kadru i kąt jednego piksela urządzenia w tym punkcie [rad] — pod dobór okna do piksela. Widok
+// z góry: środek kadru (rzut prostokątny: piksel = 1 / (zoom · R) na środku tarczy). Widok orbitalny: punkt gruntu
+// pod środkiem ekranu, piksel = mniejszy z kątów do sąsiedniego piksela w poziomie i w pionie. Null — środek kadru
+// nie trafia w planetę (okno jak dawniej: cały kadr).
+const _f0 = new THREE.Vector3();
+const _f1 = new THREE.Vector3();
+function viewFocus() {
+  const b = S.body;
+  _inv.copy(b.mesh.quaternion).invert();
+  if (S.view !== 'orbit') {
+    const r2 = S.cx * S.cx + S.cy * S.cy;
+    if (r2 >= 0.98) return null;
+    _f0.set(S.cx, S.cy, Math.sqrt(1 - r2)).applyQuaternion(_inv);
+    return { pixel: 1 / (S.zoom * R_GAME * DPR), focus: [_f0.x, _f0.y, _f0.z] };
+  }
+  _o.setFromMatrixPosition(orb.matrixWorld);
+  const hit = (nx, ny, out) => {
+    _r.set(nx, ny, 0.5).unproject(orb).sub(_o).normalize();
+    const bq = _o.dot(_r);
+    const disc = bq * bq - (_o.lengthSq() - 1);
+    if (disc <= 0 || -bq - Math.sqrt(disc) <= 0) return false;
+    out.copy(_o).addScaledVector(_r, -bq - Math.sqrt(disc)).normalize();
+    return true;
+  };
+  if (!hit(0, 0, _f0)) return null;
+  const W = innerWidth * DPR; const H = innerHeight * DPR;
+  let px = Infinity;
+  if (hit(2 / W, 0, _f1)) px = Math.min(px, _f0.angleTo(_f1));
+  if (hit(0, 2 / H, _f1)) px = Math.min(px, _f0.angleTo(_f1));
+  if (!(px < Infinity) || !(px > 0)) return null;
+  _f0.applyQuaternion(_inv);
+  return { pixel: px, focus: [_f0.x, _f0.y, _f0.z] };
+}
+// (środek kadru chwilowo poza planetą — zostaje ostatni punkt skupienia: bez przeskoku na okno „cały kadr”)
+let _lastFocus = null;
+function viewFocusStable() {
+  const f = viewFocus();
+  if (f) _lastFocus = f;
+  return f || _lastFocus;
 }
 function viewDirs() {
   if (S.view === 'orbit') return viewDirsOrbit();
@@ -663,7 +722,7 @@ function simulate(dt) {
   if (b.aurora) b.aurora.visible = S.auroraOn;
   b.setAtmosphere(S.atmOn);
   const t0 = performance.now();
-  const baked = b.updatePatches(viewDirs(), dt);
+  const baked = b.updatePatches(viewDirs(), dt, false, S.sharp ? viewFocusStable() : null);
   if (baked) S.stats.bakeMs = performance.now() - t0;
   return baked;
 }
@@ -673,6 +732,13 @@ function frame(now) {
   const W = innerWidth;
   const H = innerHeight;
   if (canvas.width !== Math.round(W * DPR) || canvas.height !== Math.round(H * DPR)) renderer.setSize(W, H, false);
+  // okno pod kamerą ma rozmiar z ekranu — po trwałej zmianie rozmiaru karty (ponad 12%) planeta buduje się od nowa
+  if (S.sharp && S.body && S.patchFor && !S.paused) {
+    const off = Math.abs(W * DPR - S.patchFor[0]) / S.patchFor[0] > 0.12 || Math.abs(H * DPR - S.patchFor[1]) / S.patchFor[1] > 0.12;
+    if (!off) S.resizeAt = 0;
+    else if (!S.resizeAt) S.resizeAt = now;
+    else if (now - S.resizeAt > 800) { S.resizeAt = 0; S.patchFor = null; rebuild(S.style, S.seed); }
+  }
   // przesuw klawiszami: pół kadru na sekundę
   const hh = H / (2 * S.zoom * R_GAME);
   const hw = W / (2 * S.zoom * R_GAME);
@@ -749,11 +815,15 @@ function updateStat() {
   $('scale').querySelector('span').textContent = `${len.toLocaleString('pl')} j.`;
   if (!b) { $('stat').textContent = ''; return; }
   const P = b.patches;
-  const act = P.active >= 0 ? P.slots[P.active].win : null;
-  const texPx = (act ? act.st : 2 * Math.PI / S.baked.size) * R_GAME * S.zoom;
+  // (stos okien: teksel okna na wierzchu — tego, które rysuje środek kadru; `wide` — okno pod spodem)
+  const topI = P.top >= 0 ? P.top : P.active;
+  const act = topI >= 0 ? P.slots[topI].win : null;
+  const wide = P.stack ? P.visible.map((i) => (i >= 0 && i !== topI ? P.slots[i].win : null)).find(Boolean) : null;
+  const vf = viewFocus();
+  const texPx = (act ? act.st : 2 * Math.PI / S.baked.size) / (vf ? vf.pixel : 1 / (R_GAME * S.zoom * DPR));
   const lines = [
-    `${S.view === 'orbit' ? `widok orbitalny, ${(S.orb.dist - 1).toFixed(2)} R nad powierzchnią` : `1 px = ${(1 / S.zoom).toFixed(2)} j.`} · planeta R = ${R_GAME.toLocaleString('pl')} j. · ${b.spec.look.style || b.spec.name}, ziarno ${b.spec.seed}`,
-    `${act ? `wycinek ${P.width} × ${P.height}, poziom ${act.level}` : `mapa planety ${S.baked.size}${S.baked.fromFiles ? ' z plików' : ''}`}${S.view === 'orbit' ? '' : ` · teksel ${texPx.toFixed(1)} px`} · wypieków ${P.stats.bakes}, ostatni ${S.stats.bakeMs.toFixed(1)} ms`
+    `${S.view === 'orbit' ? `widok orbitalny, ${(S.orb.dist - 1).toFixed(2)} R nad powierzchnią` : `1 px = ${(1 / S.zoom).toFixed(2)} j.`} · planeta R = ${R_GAME.toLocaleString('pl')} j. · ${b.spec.look.style || b.spec.name}, ziarno ${b.spec.seed}${b.spec.look.vegetation ? ` · roślinność: ${[b.spec.look.vegetation, ...((b.spec.look.provinces && b.spec.look.provinces.list) || []).map((p) => `${p.vegetation} ${Math.round(p.share * 100)}%`)].join(' + ')}` : ''}`,
+    `${act ? `wycinek ${P.width} × ${P.height}, poziom ${Number(act.level.toFixed(2))}${wide ? ` (pod spodem ${Number(wide.level.toFixed(2))})` : ''}` : `mapa planety ${S.baked.size}${S.baked.fromFiles ? ' z plików' : ''}`} · teksel ${texPx.toFixed(2)} px · wypieków ${P.stats.bakes}, ostatni ${S.stats.bakeMs.toFixed(1)} ms`
       + ` · ${S.stats.fps.toFixed(0)} kl/s${S.stats.gpuMs != null ? ` · GPU ${S.stats.gpuMs.toFixed(2)} ms` : ''}`
   ];
   $('stat').textContent = lines.join('\n');
@@ -832,7 +902,7 @@ $('terenX').addEventListener('click', closePlace);
 window.__zbl = {
   S, baker, renderer, scene, cam, orb, R_GAME, setViewMode, uBloomOn, guardStats,
   ready: () => S.busy === 0 && !!S.body,
-  build, rebuild, goVent, orbitAt, viewAll, toggleEruption, nearestVent, seedForStyle, viewDirs,
+  build, rebuild, goVent, orbitAt, viewAll, toggleEruption, nearestVent, seedForStyle, viewDirs, viewFocus,
   /** Mapa terenu miejsca: `openPlace(kierunek planety)` / `pickDir(x, y ekranu)`; stan w `terrain` (place, ready, stats). */
   openPlace, closePlace, pickDir, terrain: TER,
   /** Zapis planety do plików (planetGenFiles.js): `exportPlanet(nazwa)` → lista { name, size }; dane kawałkami base64 przez `exportChunk`. */

@@ -246,7 +246,9 @@ test('planeta z daleka: barwy krajobrazu z palet mapy terenu, woda słodka ciemn
   const src = fs.readFileSync(new URL('../src/3d/planetGen/planetGenSolid.tsl.js', import.meta.url), 'utf8');
   // rzeki nie są już malowane barwą morza; barwy pól i wody idą z uniformów palety mapy terenu
   assert.ok(!/mix\(U\.uShallow, U\.uOcean, 0\.75\)/.test(src), 'woda słodka bez barwy morza');
-  for (const u of ['uFenA', 'uFenB', 'uGrassA', 'uMeadowB', 'uWDark', 'uWMud', 'uWIce', 'uSilt', 'uSandB']) assert.ok(src.includes(`U.${u}`), u);
+  // (barwy roślinności przechodzą przez mieszanie prowincji `PV('nazwa')` — trzy komplety uniformów; woda wprost)
+  for (const u of ['uFenA', 'uFenB', 'uGrassA', 'uMeadowB']) assert.ok(src.includes(`PV('${u}')`), u);
+  for (const u of ['uWDark', 'uWMud', 'uWIce', 'uSilt', 'uSandB']) assert.ok(src.includes(`U.${u}`), u);
   // warstwa pól, której cel nie rozdziela, wchodzi średnią (jasność krainy ta sama na każdym poziomie zbliżenia)
   assert.match(src, /return vec2\(mix\(mean, edge\(v, 0\.003\), on\)/);
   // smuga osadu: głębokość z widoczności dna, bez wynoszenia nad wodę; barwa tylko pod wodą

@@ -59,6 +59,60 @@ const VEGETATION = {
   rdzawa: ['#4a2416', '#5a3420', '#3a2a22', '#8a6440', '#5e5248']
 };
 
+// PROWINCJE ROŚLINNOŚCI: obok zestawu dominującego planeta ma 0–2 zestawy poboczne w dużych regionach (maska z szumu
+// w skali kontynentów — planetGenSolid.tsl.js). Zestawy „zwykłe” mieszają się ze sobą często, „egzotyczne” rzadko.
+// Barwa KĘP drugiego gatunku (akcent) jest losowana osobno dla każdego zestawu — nie tylko czerwień przy zieleni.
+const VEG_COMMON = ['zielona', 'oliwkowa', 'morska'];
+const VEG_EXOTIC = ['czerwona', 'purpurowa', 'zlota'];
+const hex255 = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+const VEG_ACCENTS = {
+  czerwony: hex255('#a23a46'), zloty: hex255('#d39a2e'), purpurowy: hex255('#7c3f8e'), morski: hex255('#2f968f'),
+  kremowy: hex255('#d9cfae'), rdzawy: hex255('#8f2a1e')
+};
+// akcent ma odstawać od lasu swojego zestawu: [nazwa, waga]
+const VEG_ACCENT_POOL = {
+  czerwona: [['zloty', 0.5], ['kremowy', 0.25], ['morski', 0.25]],
+  purpurowa: [['morski', 0.45], ['zloty', 0.35], ['kremowy', 0.2]],
+  zlota: [['rdzawy', 0.45], ['purpurowy', 0.3], ['morski', 0.25]]
+};
+const VEG_ACCENT_GREEN = [['czerwony', 0.3], ['zloty', 0.25], ['purpurowy', 0.17], ['kremowy', 0.16], ['morski', 0.12]];
+VEG_ACCENT_POOL.morska = VEG_ACCENT_GREEN.filter(([n]) => n !== 'morski');   // morski akcent ginie w morskim lesie
+// barwy kęp zestawu: w klimacie ciepłym zawsze, w chłodnym w ~40% zestawów (inna barwa); `avoid` — barwa zajęta
+function vegAccents(rng, veg, avoid = null) {
+  const all = VEG_ACCENT_POOL[veg] || VEG_ACCENT_GREEN;
+  const pool = all.filter(([n]) => n !== avoid);
+  const warm = rng.weighted(pool);
+  const cold = rng.next() < 0.4 ? rng.weighted(pool.filter(([n]) => n !== warm)) : null;
+  return { warmName: warm, coldName: cold, warm: VEG_ACCENTS[warm], cold: cold ? VEG_ACCENTS[cold] : null };
+}
+/**
+ * Prowincje roślinności planety z zestawem dominującym `veg`: { list: [{ vegetation, share (udział szumu prowincji),
+ * palette: { rain, forest, taiga, steppe, tundra }, accents }], accents (zestaw dominujący), freq, offset }.
+ */
+function vegProvinces(rng, veg) {
+  const list = [];
+  const add = (name, share) => {
+    const v = VEGETATION[name].map((h) => jitter(rng, srgb(h), 0.1, 0.05));
+    list.push({ vegetation: name, share: round(share, 3), palette: { rain: v[0], forest: v[1], taiga: v[2], steppe: v[3], tundra: v[4] } });
+  };
+  if (VEG_COMMON.includes(veg)) {
+    const others = VEG_COMMON.filter((n) => n !== veg);
+    if (rng.next() < 0.8) add(rng.pick(others), rng.range(0.14, 0.28));
+    const r = rng.next();
+    if (r < 0.45) add(rng.pick(VEG_EXOTIC), rng.range(0.06, 0.13));
+    else if (r < 0.7 && list.length) add(others.find((n) => n !== list[0].vegetation), rng.range(0.08, 0.16));
+  } else {
+    if (rng.next() < 0.85) add(rng.pick(VEG_COMMON), rng.range(0.14, 0.26));
+    if (rng.next() < 0.35) add(rng.pick(VEG_EXOTIC.filter((n) => n !== veg)), rng.range(0.06, 0.12));
+  }
+  const accents = vegAccents(rng, veg);
+  for (const pr of list) pr.accents = vegAccents(rng, pr.vegetation, accents.warmName);
+  return {
+    list, accents, freq: round(rng.range(1.0, 1.7), 3),
+    offset: [round(rng.range(-4, 4), 3), round(rng.range(-4, 4), 3), round(rng.range(-4, 4), 3)]
+  };
+}
+
 function lookTerran(rng) {
   const water = rng.range(0.52, 0.8);
   // (nowe zestawy dzielą dawny udział rdzawej — progi wcześniejszych pozycji bez zmian, więc planety zielone,
@@ -657,6 +711,12 @@ export function describePlanet(desc) {
     const v = VEGETATION[desc.vegetation].map((h) => srgb(h));
     look.vegetation = desc.vegetation;
     look.palette = { ...look.palette, rain: v[0], forest: v[1], taiga: v[2], steppe: v[3], tundra: v[4] };
+  }
+  // PROWINCJE ROŚLINNOŚCI (planety terrańskie): zestawy poboczne i barwy kęp z OSOBNEGO strumienia losowego — reszta
+  // planety z ziarna zostaje ta sama. `desc.provinces === false` — bez prowincji i z dawną barwą kęp (porównania);
+  // opis bez pola `provinces` (planeta z pliku sprzed prowincji) rysuje się jak dawniej.
+  if (type === 'terran' && look.palette && look.palette.forest && !look.provinces && desc.provinces !== false) {
+    look.provinces = vegProvinces(rngFor(seed, `${type}:prowincje`), look.vegetation);
   }
   const rKm = Number(desc.rKm) || round(rngGeo.range(T.rKm[0], T.rKm[1]), 0);
   // AGENT: przesunięcie dziedziny MAŁE (|kierunek + przesunięcie| < 8): float32 ma tam krok ~5·10⁻⁷ rad. Przy
