@@ -4,6 +4,7 @@
 // node --test tests/zoneScreen.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import {
   ZONE_SCREEN, zoneScreenUnit, zoneTextScale, ZONE_STAR_SIZE, zoneStarSize, zoneShipScale, zoneShipUp
 } from '../src/render/zoneScreen.js';
@@ -64,6 +65,16 @@ test('rozmiary docelowe na 1440 px wysokości (zgłoszenie 2026-11-27) i wzrost 
   assert.equal(zoneShipUp(100), 1);
   assert.ok(Math.abs(zoneShipUp(380) - Math.pow(2, 0.85)) < 1e-12);
   assert.equal(OV_STAR, ZONE_STAR_SIZE, 'nakładka i obraz GPU liczą gwiazdę tą samą stałą');
+});
+
+test('niewidoczny dialog fabuły nie zabiera kliknięć (karta mapy gwiezdnej na dole ekranu)', () => {
+  // Strona pustki: warstwa fabuły nie dostaje `hidden` (strefa nie woła storyOverlay.update), a panel dialogu sceny
+  // z pointer-events: auto przy opacity 0 zjadał klik w „WYZNACZ KURS” (pomiar `podroz-gra.mjs --skala 1`, 2026-11-27).
+  const css = readFileSync(new URL('../assets/css/story.css', import.meta.url), 'utf8');
+  const block = /\.st-dialogue\.scene\s*\{([^}]*)\}/.exec(css);
+  assert.ok(block, 'reguła .st-dialogue.scene');
+  assert.ok(!/pointer-events\s*:\s*auto/.test(block[1]), 'mysz tylko przy .on');
+  assert.ok(/\.st-dialogue\.scene\.on\s*\{[^}]*pointer-events\s*:\s*auto/.test(css));
 });
 
 function makeMode() {

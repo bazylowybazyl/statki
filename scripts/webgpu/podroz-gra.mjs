@@ -544,7 +544,7 @@ for (const [mi, mode] of modes.entries()) {
       const measure = async (name) => ev(`(async () => { const Z = ${ZS}; const zm = window.ZoneMode, v = window.ZoneDev.view();
         const u = zm.unit, zoom = v ? v.zoom : zm.cam.view, zl = zoom / u, ts = Z.zoneTextScale(zm.viewH);
         const r1 = (x) => Math.round(x * 10) / 10;
-        return { zoom: name, unit: u, pxPerLy: r1(zoom), pxPerLyLogical: r1(zl), textScale: Math.round(ts * 100) / 100,
+        return { zoom: ${JSON.stringify(name)}, unit: u, pxPerLy: r1(zoom), pxPerLyLogical: r1(zl), textScale: Math.round(ts * 100) / 100,
           gwiazda: r1(Z.zoneStarSize(zl) * u), atlas: r1(24 * Z.zoneShipScale(zl) * u), fregata: r1(7 * Z.zoneShipScale(zl) * u),
           granica: r1(0.6 * zoom), napisMin: r1(10 * ts), kadrLy: r1(zm.viewH / zoom) }; })()`, 30000);
       const setZoom = async (name) => {
@@ -574,6 +574,8 @@ for (const [mi, mode] of modes.entries()) {
         let best = -1, bd = Infinity;
         for (let i = 0; i < S.length; i++) { if (st.exploration.level[i] < 1 || i === zm.pageIndex) continue; const d = (S[i].x - v.camX) ** 2 + (S[i].y - v.camY) ** 2; if (d < bd) { bd = d; best = i; } }
         return best < 0 ? null : { i: best, id: S[best].id, x: (S[best].x - v.camX) * v.zoom + zm.viewW / 2, y: (S[best].y - v.camY) * v.zoom + zm.viewH / 2 }; })()`);
+      const under = (x, y) => ev(`(() => { const e = document.elementFromPoint(${x}, ${y}); if (!e) return null;
+        const cs = getComputedStyle(e); return { tag: e.tagName, id: e.id || '', cls: String(e.className || '').slice(0, 60), op: cs.opacity, pe: cs.pointerEvents }; })()`);
       const click = async (x, y) => {
         for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) {
           await race(cdp.send('Input.dispatchMouseEvent', { type, x, y, button: type === 'mouseMoved' ? 'none' : 'left', buttons: type === 'mousePressed' ? 1 : 0, clickCount: type === 'mouseMoved' ? 0 : 1 }), 10000, 'klik');
@@ -590,11 +592,17 @@ for (const [mi, mode] of modes.entries()) {
         await step(10);
         await shot(`skala-${OKNO.w}x${OKNO.h}-karta`);
         const rr = await ev('window.ZoneDev.overlayRoute()');
+        let pod = null;
         if (rr && rr.on) {
-          await click(Math.round(rr.x + rr.w / 2), Math.round(rr.y + rr.h / 2));
+          const bx = Math.round(rr.x + rr.w / 2);
+          const by = Math.round(rr.y + rr.h / 2);
+          pod = { uklad: await under(Math.round(tgt.x), Math.round(tgt.y)), przycisk: await under(bx, by) };
+          await ev(`(() => { window.__skalaKlik = []; addEventListener('mousedown', (e) => window.__skalaKlik.push({ cel: e.target.id || e.target.tagName, x: e.clientX, y: e.clientY, b: e.button, hit: window.ZoneDev.overlayRoute() }), { capture: true, once: true }); return true; })()`);
+          await click(bx, by);
+          pod.zdarzenie = await ev('window.__skalaKlik');
           routed = (await ev('window.ZoneDev.stats().route')) === tgt.id;
         }
-        r.skala.klik = { cel: tgt, przycisk: rr, wybrany: picked, kurs: routed };
+        r.skala.klik = { cel: tgt, przycisk: rr, wybrany: picked, kurs: routed, pod };
       }
       check(`skala ${OKNO.w}x${OKNO.h}: klik w układ wybiera go`, picked, r.skala.klik || null);
       check(`skala ${OKNO.w}x${OKNO.h}: klik w „WYZNACZ KURS” wyznacza kurs`, routed, r.skala.klik?.przycisk || null);
