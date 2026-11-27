@@ -119,6 +119,19 @@ test('chmury: wzór w shaderze jak nebulaDensityAt (pole płatów, szum rozgrywk
   assert.doesNotMatch(img, /from '\.\.\/\.\.\/game\//);
 });
 
+test('chmury: przełącznik A/B `?chmury=stare` czytany z adresu strony (wyrażenie bez znaków sterujących)', () => {
+  const src = readFileSync(new URL('../src/3d/sector/zoneView.js', import.meta.url), 'utf8');
+  const m = src.match(/const look = (\/.+?\/)\.test\(String\(RenderWorld\.pageSearch \|\| ''\)\) \? 'stare' : 'chmury';/);
+  assert.ok(m, 'wyrażenie przełącznika');
+  // eslint-disable-next-line no-control-regex
+  assert.doesNotMatch(m[1], /[\x00-\x1f]/, 'znak sterujący w wyrażeniu');
+  const re = new RegExp(m[1].slice(1, -1));
+  assert.ok(re.test('?dev=1&renderWorker=1&chmury=stare'));
+  assert.ok(re.test('?chmury=stare&limitKlatek=30'));
+  assert.ok(!re.test('?dev=1&chmury=stareX'));
+  assert.ok(!re.test('?dev=1'));
+});
+
 test('chmury: płaty każdego skupiska w tablicy uniformów jak w danych, brakujące — płat zerowy; burze po kolei', async () => {
   const { buildZoneClouds, STORMS_PER_CLOUD } = await import('../src/3d/sector/zoneClouds.js');
   const { NEBULA_FIELD, nebulaFieldAt } = await import('../src/game/sector/index.js');

@@ -60,7 +60,7 @@ export function createZoneRenderer(core) {
     ensure(sector, fleets, opts = {}) {
       if (R.image || !core.gpuReady || !core.renderer) return R.image;
       // A/B do czasu oceny użytkownika: `?chmury=stare` — wygląd sprzed chmur (duszki mgławic w obwiedni, pełne tło)
-      const look = /[?&]chmury=stare/.test(String(RenderWorld.pageSearch || '')) ? 'stare' : 'chmury';
+      const look = /[?&]chmury=stare\b/.test(String(RenderWorld.pageSearch || '')) ? 'stare' : 'chmury';
       const img = new ZoneImage(core.renderer, sector, fleets, { look });
       R.image = img;
       R.sector = sector;
