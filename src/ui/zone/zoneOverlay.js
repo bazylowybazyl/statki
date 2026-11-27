@@ -26,6 +26,7 @@ import { FACTIONS } from '../../data/factions.js';
 import { zoneSystemName, zoneRouteInfo, zoneRouteIndex, zoneFleetVisible, ZONE_STATE } from '../../game/zone/zoneState.js';
 import { zoneFxLook, newZoneFxLook } from '../../render/zoneFxLook.js';
 import { zoneFleetExtrap, zoneFleetDrawPos, zoneViewCamera } from '../../game/zone/zoneViewFill.js';
+import { ZONE_STAR_SIZE as STAR_SIZE_SHARED, zoneStarSize, zoneTextScale, zoneShipUp } from '../../render/zoneScreen.js';
 
 const _hudLook = newZoneFxLook();
 /**
@@ -65,8 +66,10 @@ export function zoneSystemHudAlpha(tr) {
   return 1;
 }
 
-/** Rozmiar gwiazdy [px CSS] — jak shader dema (`STAR_SIZE`, dema/mapa-gwiezdna-obraz.js). */
-export const ZONE_STAR_SIZE = Object.freeze({ k: 0.075, min: 2.6, max: 20 });
+/** Rozmiar gwiazdy [px logiczne] — ten sam co obraz GPU (`src/render/zoneScreen.js`, `STAR_SIZE` w zoneImage.js). */
+export const ZONE_STAR_SIZE = STAR_SIZE_SHARED;
+/** Skala napisów strefy (HUD, karta, dziennik, komunikat) z wysokości okna — klej rysuje komunikat tą samą. */
+export { zoneTextScale };
 const NEBULA_PX_PER_LY = 2;
 const NEBULA_COLORS = Object.freeze({ emisyjna: [255, 96, 120], pylowa: [190, 140, 110], ciemna: [70, 60, 90], fioletowa: [170, 110, 255] });
 const PLANET_COLORS = Object.freeze({
@@ -91,6 +94,22 @@ const F_12B = '600 12px system-ui, sans-serif';
 const F_13B = '600 13px system-ui, sans-serif';
 const F_ATLAS = '600 11px system-ui, sans-serif';
 const F_SYS = Object.freeze(['500 11px system-ui, sans-serif', '500 12px system-ui, sans-serif', '600 11px system-ui, sans-serif', '600 12px system-ui, sans-serif']);
+/**
+ * Czcionki warstwy MAPY (podpisy gwiazd, flot, granic, Atlasa): mapa rysuje się w px logicznych × jednostka ekranu, a
+ * napis ma rosnąć jak HUD (skala tekstu), nie × jednostka — rozmiar w px logicznych = px napisu × skala tekstu / jednostka.
+ * Napisy pieczone przy zmianie stosunku (okno), nie co klatkę.
+ */
+const MAP_FONT = { k: NaN, f10: F_10, f10b: '600 10px system-ui, sans-serif', atlas: F_ATLAS, sys: F_SYS.slice() };
+function mapFontsFor(k) {
+  if (MAP_FONT.k === k) return MAP_FONT;
+  MAP_FONT.k = k;
+  const px = (n) => `${(n * k).toFixed(2)}px system-ui, sans-serif`;
+  MAP_FONT.f10 = px(10);
+  MAP_FONT.f10b = `600 ${px(10)}`;
+  MAP_FONT.atlas = `600 ${px(11)}`;
+  MAP_FONT.sys[0] = `500 ${px(11)}`; MAP_FONT.sys[1] = `500 ${px(12)}`; MAP_FONT.sys[2] = `600 ${px(11)}`; MAP_FONT.sys[3] = `600 ${px(12)}`;
+  return MAP_FONT;
+}
 const C_TEXT = 'rgba(215, 230, 250, 0.92)';
 const C_MUTED = 'rgba(150, 165, 190, 0.7)';
 const C_DIM = 'rgba(170, 185, 210, 0.9)';
@@ -174,7 +193,10 @@ export function createZoneOverlay(sector) {
     _fp: { x: 0, y: 0 },
     _tp: { x: 0, y: 0 },
     _cam: { x: 0, y: 0, z: 0 },
-    view: { x: 0, y: 0, z: 190, W: 1600, H: 900 },
+    /** Widok MAPY w px logicznych (jednostka ekranu `_mu`: kadr i zoom ÷ jednostka); HUD — skala napisów `_hs`. */
+    view: { x: 0, y: 0, z: 190, W: 1280, H: 720 },
+    _mu: 1,
+    _hs: 1,
 
     /** Mgławice z gęstości rozgrywki (ta sama funkcja co HUD) — wypiek raz, ~10 ms. */
     bakeNebulae() {
@@ -224,15 +246,18 @@ export function createZoneOverlay(sector) {
       out.y = (y - v.y) * v.z + v.H / 2;
       return out;
     },
+    /** Punkt mapy [ly] pod pikselem ekranu (`px`, `py` — px CSS kanwy, jak mysz). */
     toWorld(px, py, out) {
       const v = ov.view;
-      out.x = v.x + (px - v.W / 2) / v.z;
-      out.y = v.y + (py - v.H / 2) / v.z;
+      out.x = v.x + (px / ov._mu - v.W / 2) / v.z;
+      out.y = v.y + (py / ov._mu - v.H / 2) / v.z;
       return out;
     },
 
-    /** Układ pod kursorem (bez ukrytych) — indeks albo −1. */
+    /** Układ pod kursorem (bez ukrytych) — indeks albo −1; `px`, `py` — px CSS, promień [px logiczne — × jednostka]. */
     pickSystem(zm, px, py, radius = 16) {
+      px /= ov._mu;
+      py /= ov._mu;
       const st = zm.state;
       let best = -1;
       let bd = radius * radius;
@@ -245,8 +270,10 @@ export function createZoneOverlay(sector) {
       return best;
     },
 
-    /** Klik w „WYZNACZ KURS” (prostokąt ostatniej klatki). */
+    /** Klik w „WYZNACZ KURS” (prostokąt ostatniej klatki — w px HUD-u; `px`, `py` — px CSS). */
     hitRoute(px, py) {
+      px /= ov._hs;
+      py /= ov._hs;
       const r = ov.hit.route;
       return r.on && px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h;
     },
@@ -275,10 +302,20 @@ export function createZoneOverlay(sector) {
       ov._vw = vw;
       ov._ext = zoneFleetExtrap(st);
       if (vw) { v.x = vw.camX; v.y = vw.camY; v.z = vw.zoom; } else { zoneViewCamera(zm, ov._cam); v.x = ov._cam.x; v.y = ov._cam.y; v.z = ov._cam.z; }
-      v.W = W; v.H = H;
+      // JEDNOSTKA EKRANU STREFY (src/render/zoneScreen.js): mapa w px LOGICZNYCH (kadr i zoom ÷ jednostka, transformacja
+      // × jednostka — gwiazdy, okręgi, linie, odstępy i promienie trafień rosną z oknem jak obraz GPU), napisy mapy —
+      // skala tekstu (`mapFontsFor`); HUD lotu, karta mapy i dziennik — transformacja × skala tekstu
+      const u = vw && vw.unit > 0 ? vw.unit : (zm.unit > 0 ? zm.unit : 1);
+      const ts = zoneTextScale(H);
+      ov._mu = u;
+      ov._hs = ts;
+      mapFontsFor(ts / u);
+      v.z /= u;
+      v.W = W / u; v.H = H / u;
+      const MW = v.W, MH = v.H;
       ctx.save();
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      if (!o.gpuImage) drawBackdrop(ctx, zm, W, H);
+      ctx.setTransform(dpr * u, 0, 0, dpr * u, 0, 0);
+      if (!o.gpuImage) drawBackdrop(ctx, zm, MW, MH);
       // podpisy gwiazd, flot i punktów skoku, HUD strefy, karta mapy i dziennik gasną z zakryciem bieżącego przejścia
       // (w `hold` niewidoczne, w `in` wchodzą razem z odsłanianym obrazem — `zoneHudAlpha`, nie nad błyskiem efektu);
       // obraz zastępczy wyżej to obraz, nie podpis — zostaje
@@ -286,10 +323,11 @@ export function createZoneOverlay(sector) {
       ov._la = la;
       if (la > 0.002) {
         ctx.globalAlpha = la;
-        drawMarks(ctx, zm, W, H);
-        if (zm.map.open) drawMapHud(ctx, zm, W, H, o);
-        else if (zm.mode === 'zone' && !zm.locked) drawHud(ctx, zm, W, H, o);
-        drawLog(ctx, zm, W, H);
+        drawMarks(ctx, zm, MW, MH);
+        ctx.setTransform(dpr * ts, 0, 0, dpr * ts, 0, 0);
+        if (zm.map.open) drawMapHud(ctx, zm, W / ts, H / ts, o);
+        else if (zm.mode === 'zone' && !zm.locked) drawHud(ctx, zm, W / ts, H / ts, o);
+        drawLog(ctx, zm, W / ts, H / ts);
       }
       ctx.globalAlpha = 1;
       ov._la = 1;
@@ -308,7 +346,7 @@ export function createZoneOverlay(sector) {
     if (vw && i < vw.fleetX.length) { out.x = vw.fleetX[i]; out.y = vw.fleetY[i]; return out; }
     return zoneFleetDrawPos(st.fleets.fleets[i], ov._ext, out);
   };
-  const starSize = (cls) => clamp(ov.view.z * ZONE_STAR_SIZE.k, ZONE_STAR_SIZE.min, ZONE_STAR_SIZE.max) * (STAR_CLASSES[cls]?.mapSize || 1);
+  const starSize = (cls) => zoneStarSize(ov.view.z) * (STAR_CLASSES[cls]?.mapSize || 1);
   const factionColor = (id) => FACTIONS[id]?.color || '#94a3b8';
 
   function drawBackdrop(ctx, zm, W, H) {
@@ -375,7 +413,7 @@ export function createZoneOverlay(sector) {
       if (!zoneFleetVisible(st, f, st.ship, sense)) continue;
       fleetAt(st, i, ov._fp);
       if (!inView(ov._fp.x, ov._fp.y, 20, W, H)) continue;
-      const sz = clamp(4 + z * 0.012, 4, 9);
+      const sz = (4 + 0.012 * Math.min(z, 190)) * zoneShipUp(z);
       const c = Math.cos(f.heading);
       const sn = Math.sin(f.heading);
       ctx.fillStyle = f.kind === 'pirate' ? '#ff6a5a' : factionColor(f.faction);
@@ -406,7 +444,7 @@ export function createZoneOverlay(sector) {
       ov.toScreen(sh.x, sh.y, P);
       const c = Math.cos(sh.heading);
       const sn = Math.sin(sh.heading);
-      const sz = 9;
+      const sz = 9 * zoneShipUp(z);
       ctx.fillStyle = '#7ff0ff';
       ctx.beginPath();
       ctx.moveTo(P.x + c * sz, P.y + sn * sz);
@@ -451,11 +489,11 @@ export function createZoneOverlay(sector) {
       if (!sign && (hot || isRoute) && z >= 30) {
         const a = Math.atan2(st.ship.y - s.y, st.ship.x - s.x);
         ctx.setLineDash(DASH_NONE);
-        ctx.font = F_10;
+        ctx.font = MAP_FONT.f10;
         ctx.textAlign = 'center';
         ctx.fillStyle = 'rgb(165, 235, 255)';
         ctx.globalAlpha = 0.95 * ov._la;
-        ctx.fillText(hot ? 'GRANICA UKŁADU' : 'GRANICA · KURS', P.x + Math.cos(a) * (rr + 14), P.y + Math.sin(a) * (rr + 14) + 4);
+        ctx.fillText(hot ? 'GRANICA UKŁADU' : 'GRANICA · KURS', P.x + Math.cos(a) * (rr + 14), P.y + Math.sin(a) * (rr + 14) + 4 * MAP_FONT.k);
         ctx.setLineDash(DASH_BOUND);
       }
     }
@@ -488,23 +526,24 @@ export function createZoneOverlay(sector) {
       const show = sel || isRoute || z >= 22 || (s.named && z >= 14) || s.id === 'sol' || i === zm.pageIndex;
       if (!show) continue;
       const off = starSize(s.star) * 1.3 + 6;
-      ctx.font = F_SYS[(sel ? 2 : 0) + (s.named || sel ? 1 : 0)];
+      const tk = MAP_FONT.k;   // odstępy wierszy napisów — w skali tekstu
+      ctx.font = MAP_FONT.sys[(sel ? 2 : 0) + (s.named || sel ? 1 : 0)];
       ctx.globalAlpha = (lv >= EXPLORE.SCANNED ? 0.92 : 0.5) * ov._la;
       ctx.fillStyle = isRoute ? 'rgb(140, 240, 255)' : s.zone === 'core' ? 'rgb(225, 235, 255)' : 'rgb(200, 210, 230)';
       ctx.fillText(zoneSystemName(st, i), P.x + off, P.y - 2);
       ctx.globalAlpha = ov._la;
-      let lineY = P.y + 11;
+      let lineY = P.y + 11 * tk;
       if (z >= 70 && lv >= EXPLORE.SEEN) {
-        ctx.font = F_10;
+        ctx.font = MAP_FONT.f10;
         ctx.fillStyle = 'rgba(150, 165, 190, 0.8)';
         ctx.fillText(starClassLabel(i), P.x + off, lineY);
-        lineY += 12;
+        lineY += 12 * tk;
       }
       if (z >= 70 && lv >= EXPLORE.SCANNED) {
         for (let k = 0; k < s.planets.length; k++) {
           ctx.fillStyle = PLANET_COLORS[s.planets[k].type] || '#999';
           ctx.beginPath();
-          ctx.arc(P.x + off + 4 + k * 9, lineY - 3, 3, 0, TAU);
+          ctx.arc(P.x + off + (4 + k * 9) * tk, lineY - 3 * tk, 3 * tk, 0, TAU);
           ctx.fill();
         }
       }
@@ -536,9 +575,9 @@ export function createZoneOverlay(sector) {
         ctx.stroke();
       }
       if (i === zm.pageIndex && zm.mode === 'system') {
-        ctx.font = '600 10px system-ui, sans-serif';
+        ctx.font = MAP_FONT.f10b;
         ctx.fillStyle = 'rgba(127, 240, 255, 0.9)';
-        ctx.fillText('TU JESTEŚ', P.x + off, P.y - 16);
+        ctx.fillText('TU JESTEŚ', P.x + off, P.y - 16 * tk);
       }
     }
     // floty: kółko, pościg, nazwa (widoczne)
@@ -550,7 +589,8 @@ export function createZoneOverlay(sector) {
       fleetAt(st, i, ov._fp);
       if (!inView(ov._fp.x, ov._fp.y, 60, W, H)) continue;
       const hunting = f.mode === FLEET_MODE.HUNT;
-      const r = clamp(6 + z * 0.02, 6, 18);
+      // kółko floty rośnie jak sylwetki GPU (do lotu jak dawniej, wyżej × (z / 190)^0,85 — bez sufitu)
+      const r = (6 + 0.02 * Math.min(z, 190)) * zoneShipUp(z);
       ctx.globalAlpha = (hunting ? 0.8 : 0.16 + 0.18 * smooth01(20, 90, z)) * ov._la;
       ctx.strokeStyle = f.kind === 'pirate' ? '#ff6a5a' : factionColor(f.faction);
       ctx.lineWidth = hunting ? 1.4 : 1;
@@ -575,7 +615,7 @@ export function createZoneOverlay(sector) {
         }
       }
       if (z >= 80) {
-        ctx.font = F_10;
+        ctx.font = MAP_FONT.f10;
         ctx.fillStyle = f.kind === 'pirate' ? 'rgba(255, 140, 125, 0.9)' : 'rgba(190, 205, 225, 0.75)';
         ctx.textAlign = 'center';
         ctx.fillText(fleetLabel(f, hunting), P.x, P.y - r - 5);
@@ -649,10 +689,10 @@ export function createZoneOverlay(sector) {
         ctx.lineWidth = 1;
         ctx.globalAlpha = ov._la;
       }
-      ctx.font = F_ATLAS;
+      ctx.font = MAP_FONT.atlas;
       ctx.fillStyle = 'rgba(200, 240, 255, 0.9)';
       ctx.textAlign = 'center';
-      ctx.fillText('ATLAS', P.x, P.y + 22);
+      ctx.fillText('ATLAS', P.x, P.y + 22 * zoneShipUp(z));
       ctx.textAlign = 'left';
     }
   }
@@ -680,8 +720,9 @@ export function createZoneOverlay(sector) {
     const sh = st.ship;
     const F = SECTOR_FLIGHT;
     const zs = sh.zone;
-    const x = clamp((o.mouseX ?? W * 0.6) + 22, 12, W - 330);
-    const y = clamp((o.mouseY ?? H * 0.6) + 26, 20, H - 190);
+    // W, H, położenia — px HUD-u (transformacja × skala tekstu); mysz w px CSS
+    const x = clamp((o.mouseX != null ? o.mouseX / ov._hs : W * 0.6) + 22, 12, W - 330);
+    const y = clamp((o.mouseY != null ? o.mouseY / ov._hs : H * 0.6) + 26, 20, H - 190);
     // paliwo i zasięg
     let k = Math.round(sh.fuel);
     if (H_FUEL.k !== k) {
@@ -823,10 +864,12 @@ export function createZoneOverlay(sector) {
     const s = S[i];
     const lv = st.exploration.level[i];
     ov.toScreen(s.x, s.y, ov._p);
-    // karta pod podpisem układu (nazwa, klasa, planety — do ~22 px pod gwiazdą)
-    const off = starSize(s.star) * 1.3 + 6;
-    const x = clamp(ov._p.x + off, 12, W - 340);
-    const y = clamp(ov._p.y + 44, 40, H - 220);
+    // karta pod podpisem układu (nazwa, klasa, planety — do ~22 px pod gwiazdą); gwiazda w px logicznych mapy →
+    // px HUD-u (× jednostka / skala tekstu)
+    const m2h = ov._mu / ov._hs;
+    const off = (starSize(s.star) * 1.3 + 6) * m2h;
+    const x = clamp(ov._p.x * m2h + off, 12, W - 340);
+    const y = clamp(ov._p.y * m2h + 44, 40, H - 220);
     bakeCard(zm, i, lv, st.ship, o);
     const yy = drawRows(ctx, CARD.rows, CARD.n, x, y);
     if (CARD.btn) {
@@ -876,7 +919,7 @@ export function drawZoneTransitionCover(ctx, tr, W, H, dpr = 1) {
   if (tr.phase === 'hold' && tr.params?.targetName && tr.kind === 'arrive') {
     // napis pieczony raz na przejście
     if (tr._coverText === undefined) tr._coverText = `SKOK: ${String(tr.params.targetName).toUpperCase()}`;
-    ctx.font = '600 16px system-ui, sans-serif';
+    ctx.font = `600 ${Math.round(16 * zoneTextScale(H))}px system-ui, sans-serif`;
     ctx.fillStyle = 'rgba(200, 230, 255, 0.85)';
     ctx.textAlign = 'center';
     ctx.fillText(tr._coverText, W / 2, H / 2);

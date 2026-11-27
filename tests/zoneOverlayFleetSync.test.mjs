@@ -2,6 +2,7 @@
 // położenie z ekstrapolacją reszty kroku flot 10 Hz, kamera i zoom widoku). Zgłoszenie z gry (2026-11-25): podpisy
 // „Konwój …” i kółka flot drżały — nakładka brała `f.x / f.y` z kroku 10 Hz, sylwetki obrazu szły płynnie.
 import test from 'node:test';
+import { zoneShipUp } from '../src/render/zoneScreen.js';
 import assert from 'node:assert/strict';
 import { generateSector } from '../src/game/sector/sectorGen.js';
 import { FLEET_MODE, FLEET_TICK } from '../src/game/sector/sectorFleets.js';
@@ -59,7 +60,8 @@ function recorder(names) {
     moveTo: noop, closePath: noop, fill: noop, stroke: noop, clearRect: noop, measureText: () => ({ width: 80 }),
     setLineDash: (d) => { rec.dash = d; },
     lineTo: (x, y) => { if (rec.dash && rec.dash[0] === 4 && rec.dash[1] === 4) rec.chaseTo = { x, y }; },
-    arc: (x, y, r) => { if (r === Math.min(18, 6 + ZOOM * 0.02) && rec.label === null) rec.circle = { x, y }; },
+    // kółko floty: (6 + 0,02 · min(zoom, 190)) × wzrost ponad zoom lotu (src/render/zoneScreen.js — jak sylwetki GPU)
+    arc: (x, y, r) => { if (Math.abs(r - (6 + 0.02 * Math.min(ZOOM, 190)) * zoneShipUp(ZOOM)) < 1e-9 && rec.label === null) rec.circle = { x, y }; },
     fillText: (t, x, y) => { if (names.includes(t)) rec.label = { x, y }; }
   };
   return { ctx, rec };

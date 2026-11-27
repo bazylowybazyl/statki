@@ -28,6 +28,7 @@ import { starColorRgb, STAR_CLASSES, stormPosition, EXPLORE, ZONE } from '../../
 import { cellHash, fbmImg, fbmGame } from './zoneTsl.js';
 import { ZoneFleets } from './zoneFleets.js';
 import { NEBULA_VARIANTS } from './zoneBakeStamp.js';
+import { ZONE_STAR_SIZE } from '../../render/zoneScreen.js';
 
 /** Rodzaj mgławicy (dane sektora) → warianty wypieku (indeksy NEBULA_VARIANTS). */
 const KIND_VARIANTS = Object.freeze({
@@ -51,8 +52,8 @@ export const PARALLAX_LAYERS = Object.freeze([
 ]);
 /** Pył przed kamerą: krotność ruchu mapy, komórka [jedn.], zajętość, ekspozycja smugi [s]. */
 export const MOTES = Object.freeze({ m: 1.35, cell: 0.42, occ: 0.34, exposure: 0.15, gain: 0.22 });
-/** Rozmiar gwiazdy układu [px CSS] = clamp(px na ly × k, min, max) × rozmiar klasy (nakładka 2D liczy to samo). */
-export const STAR_SIZE = Object.freeze({ k: 0.075, min: 2.6, max: 20 });
+/** Rozmiar gwiazdy układu [px logiczne] = `zoneStarSize(px na ly)` × rozmiar klasy — `ZONE_STAR_SIZE` (src/render/zoneScreen.js; nakładka 2D liczy to samo). */
+export const STAR_SIZE = ZONE_STAR_SIZE;
 /** Kamera: wygładzenie prędkości (smugi pyłu) [1/s], sufit prędkości [ly/s]. */
 const CAM_VEL = Object.freeze({ rate: 8, max: 1 });
 
@@ -404,8 +405,11 @@ export class ZoneImage {
       vQ.assign(q);
       vC.assign(attribute('sC', 'vec4'));
       vV.assign(attribute('sV', 'float'));
-      // Rozmiar w px CSS (STAR_SIZE — nakładka 2D liczy tak samo): rośnie z przybliżeniem, z podłogą i sufitem.
-      const sizePx = clamp(U.pxPerLy.mul(STAR_SIZE.k), STAR_SIZE.min, STAR_SIZE.max).mul(a.z);
+      // Rozmiar w px logicznych (STAR_SIZE = `zoneStarSize`, nakładka 2D liczy tak samo): do lotu liniowo z podłogą, wyżej
+      // potęgą — rośnie do końca przybliżenia, bez sufitu.
+      const sizePx = U.pxPerLy.mul(STAR_SIZE.k)
+        .min(U.pxPerLy.div(STAR_SIZE.flight).pow(STAR_SIZE.upExp).mul(STAR_SIZE.flight * STAR_SIZE.k))
+        .max(STAR_SIZE.min).mul(a.z);
       // Kwad = 3,5 × rozmiar (poświata), w latach świetlnych.
       const half = sizePx.mul(3.5).div(U.pxPerLy);
       const sel = a.w.equal(U.selected).select(float(1.25), float(1.0));
@@ -641,7 +645,10 @@ export class ZoneImage {
     if (!(dt > 0)) dt = 0;
     if (dt > 0.05) dt = 0.05;
     C.t = t;
-    const z = Math.max(1e-3, Number(view.zoom) || 190);
+    // JEDNOSTKA EKRANU STREFY (`view.unit` — wysokość okna / 720, src/render/zoneScreen.js): obraz liczy w px LOGICZNYCH
+    // (zoom i kadr ÷ jednostka, px bufora na px logiczny × jednostka) — rozmiary w px (gwiazdy, okręty, szyk, linie) rosną z oknem
+    const unit = Number(view.unit) > 0 ? Number(view.unit) : 1;
+    const z = Math.max(1e-3, Number(view.zoom) || 190) / unit;
     const cx = Number(view.camX) || 0;
     const cy = Number(view.camY) || 0;
     if (!C.init) { C.x = cx; C.y = cy; C.vx = 0; C.vy = 0; C.init = true; }
@@ -656,6 +663,8 @@ export class ZoneImage {
     C.y = cy;
     // kadr z widoku (viewW / viewH, px CSS) — inaczej rozmiar kanwy Core3D
     if (view.viewW > 0 && view.viewH > 0) { w = view.viewW; h = view.viewH; }
+    w /= unit;
+    h /= unit;
     const cam = this.camera;
     const hw = w / 2 / z;
     const hh = h / 2 / z;
@@ -669,7 +678,7 @@ export class ZoneImage {
     cam.updateProjectionMatrix();
     cam.updateMatrixWorld();
     U.pxPerLy.value = z;
-    U.dpr.value = dpr;
+    U.dpr.value = dpr * unit;
     U.time.value = t;
     U.screenW.value = w;
     U.screenH.value = h;

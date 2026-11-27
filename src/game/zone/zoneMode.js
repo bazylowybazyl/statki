@@ -56,17 +56,23 @@ import {
 } from './zoneState.js';
 import { departBlockReason, arriveBlockReason, BOUNDARY_CRAFT_MESSAGE, BOUNDARY_WARN_MESSAGE } from './zoneRules.js';
 import { applyPlayerBattle, FLEET_MODE } from '../sector/sectorFleets.js';
+import { zoneScreenUnit } from '../../render/zoneScreen.js';
 import { ZONE_BATTLE } from './zoneBattle.js';
 
 /** Wynik `boundaryClosed`: granicy pilnuje straż graniczna (`boundaryStep` → 'guard'). */
 const BOUNDARY_GUARDED = Symbol('straż graniczna');
 
-/** Kamera strefy (px CSS na ly): lot jak w demie, mapa — swobodna; zoom przejść (SPEC P1–P3). */
+/**
+ * Kamera strefy: lot jak w demie, mapa — swobodna; zoom przejść (SPEC P1–P3). Liczby w JEDNOSTKACH NA LY (px logiczne —
+ * klatka 720 px; `src/render/zoneScreen.js`): zoom kamery [px CSS / ly] = stała × `zm.unit` (wysokość okna / 720), więc
+ * kadr w ly jest ten sam w każdym oknie. `fitZoom` (cała mapa) — z prawdziwych px. Najbliższe przybliżenie gracza
+ * (`zoomMaxUser`) = 4 × lot (zgłoszenie 2026-11-27: „przybliżenie zablokowane za bardzo” — dawniej 420, 2,2 × lot).
+ */
 export const ZONE_CAMERA = Object.freeze({
   flight: 190,
   near: 420,
   close: 2000,
-  zoomMaxUser: 420,
+  zoomMaxUser: 760,
   omega: 2.6,
   lead: 2.5,
   leadMax: 0.22,
@@ -103,7 +109,7 @@ export function createZoneMode(opts) {
     state: null,
     transitions: createZoneTransitions({ fx: opts.fx || ZoneTransitionFx }),
     /** Kamera strefy: środek [ly], zoom [px CSS / ly], mnożnik lotu, swobodna (mapa). */
-    cam: { x: 0, y: 0, vx: 0, vy: 0, zoom: ZONE_CAMERA.flight, zoomTarget: ZONE_CAMERA.flight, zoomMul: 1, free: false, init: false, panX: 0, panY: 0 },
+    cam: { x: 0, y: 0, vx: 0, vy: 0, zoom: ZONE_CAMERA.flight, zoomTarget: ZONE_CAMERA.flight, zoomMul: 1, free: false, init: false, panX: 0, panY: 0 },   // zoom [px CSS / ly] (jednostka 1 — klatka 720)
     /** Mapa gwiezdna: otwarta (podgląd z układu albo mapa w strefie), wybrany układ. */
     map: { open: false, selected: -1, from: 'system' },
     /** Wylot czekający na powrót fregaty / eskadr na pokład (żądanie narzędzi `requestDepart`). */
@@ -128,8 +134,10 @@ export function createZoneMode(opts) {
     battle: null,
     /** Skok z pola bitwy czekający na powrót fregaty / eskadr na pokład. */
     pendingDisengage: false,
-    viewW: 1600,
-    viewH: 900,
+    /** Kadr strefy [px CSS] (`setViewport`) i jednostka ekranu strefy (wysokość / 720 — `zoneScreenUnit`). */
+    viewW: 1280,
+    viewH: 720,
+    unit: 1,
 
     setState(state) {
       zm.state = state;
@@ -171,7 +179,7 @@ export function createZoneMode(opts) {
       zm.map.open = false;
       zm.cam.init = false;
       zm.cam.free = false;
-      zm.cam.zoom = zm.cam.zoomTarget = ZONE_CAMERA.flight;
+      zm.cam.zoom = zm.cam.zoomTarget = ZONE_CAMERA.flight * zm.unit;
       call('setZoneView', true);
       call('showGameUi', false);
     },
@@ -376,7 +384,7 @@ export function createZoneMode(opts) {
         zm.map.from = 'zone';
         zm.cam.free = zm.map.open;
         if (zm.map.open) { zm.cam.panX = 0; zm.cam.panY = 0; zm.cam.zoomTarget = Math.max(fitZoom(), zm.cam.zoom * 0.5); }
-        else zm.cam.zoomTarget = ZONE_CAMERA.flight;
+        else zm.cam.zoomTarget = ZONE_CAMERA.flight * zm.unit;
         return zm.map.open;
       }
       if (zm.mode !== 'system') return false;
@@ -444,6 +452,7 @@ export function createZoneMode(opts) {
     frame(realDt, gameDt, input) {
       const st = zm.state;
       if (!st) return;
+      syncUnit();
       if (realDt > 0) zm._clock += realDt;
       zm.transitions.step(realDt);
       // `hold` przejścia, które włączyło scenę strefy: zwolnienie po gotowości obrazu (ZoneView.ready)
@@ -509,13 +518,26 @@ export function createZoneMode(opts) {
 
     /** Zoom kamery (kółko / akcje): czynnik × (> 1 — przybliżenie). */
     zoomBy(f) {
-      const z = Math.max(fitZoom(), Math.min(ZONE_CAMERA.zoomMaxUser, zm.cam.zoomTarget * f));
+      syncUnit();
+      const z = Math.max(fitZoom(), Math.min(ZONE_CAMERA.zoomMaxUser * zm.unit, zm.cam.zoomTarget * f));
       zm.cam.zoomTarget = z;
-      if (zm.mode === 'zone' && !zm.map.open && z < ZONE_CAMERA.flight * 0.5) {
+      if (zm.mode === 'zone' && !zm.map.open && z < ZONE_CAMERA.flight * zm.unit * 0.5) {
         // oddalenie w locie daleko → mapa (kamera swobodna)
         zm.map.open = true; zm.map.from = 'zone'; zm.cam.free = true; zm.cam.panX = 0; zm.cam.panY = 0;
       }
       return z;
+    },
+
+    /** Kadr strefy [px CSS] (klej co klatkę): rozmiar okna i jednostka ekranu (`zm.unit`). */
+    setViewport(W, H) {
+      if (W > 0) zm.viewW = W;
+      if (H > 0) zm.viewH = H;
+      syncUnit();
+    },
+
+    /** Przybliżenie gracza na końcu zakresu (najbliżej) — z jednostką ekranu. */
+    atZoomMax() {
+      return zm.cam.zoomTarget >= ZONE_CAMERA.zoomMaxUser * zm.unit * 0.999;
     },
 
     /** Przesuw kamery mapy [ly]. */
@@ -526,6 +548,21 @@ export function createZoneMode(opts) {
 
     fitZoom
   };
+
+  /**
+   * Jednostka ekranu z bieżącej wysokości kadru; przy zmianie (okno, rozdzielczość) zoom kamery [px CSS / ly] idzie
+   * za nią — kadr w ly zostaje.
+   */
+  function syncUnit() {
+    const u = zoneScreenUnit(zm.viewH);
+    if (u === zm.unit) return;
+    const k = u / zm.unit;
+    zm.unit = u;
+    const cam = zm.cam;
+    cam.zoom *= k;
+    cam.zoomTarget *= k;
+    if (cam.view) cam.view *= k;
+  }
 
   function fitZoom() {
     const B = sector.bounds;
@@ -747,8 +784,8 @@ export function createZoneMode(opts) {
       const s = sector.systems[zm.pageIndex];
       if (s) { zm.cam.x = s.x; zm.cam.y = s.y; }
       zm.cam.init = true;
-      zm.cam.zoom = ZONE_CAMERA.near;
-      zm.cam.zoomTarget = ZONE_CAMERA.flight;
+      zm.cam.zoom = ZONE_CAMERA.near * zm.unit;
+      zm.cam.zoomTarget = ZONE_CAMERA.flight * zm.unit;
       call('setZoneView', true);
       call('showGameUi', false);
       // mapa układu (CIC), z której otwarto mapę gwiezdną, znika dopiero pod zakryciem (efekt kurczy ją w `out`)
@@ -826,7 +863,7 @@ export function createZoneMode(opts) {
       zm.map.open = false;
       zm.cam.free = false;
       zm.cam.init = false;
-      zm.cam.zoom = zm.cam.zoomTarget = ZONE_CAMERA.flight;
+      zm.cam.zoom = zm.cam.zoomTarget = ZONE_CAMERA.flight * zm.unit;
       call('setZoneView', true);
       call('showGameUi', false);
       zoneLog(st, `Bitwa${b?.name ? ` (${b.name})` : ''}: ${outcome === 'victory' ? 'zwycięstwo' : 'ucieczka'} — zniszczone okręty: ${destroyed}`);
@@ -883,11 +920,12 @@ export function createZoneMode(opts) {
     const cam = zm.cam;
     const ship = st.ship;
     const C = ZONE_CAMERA;
+    const u = zm.unit;
     const tr = zm.transitions.current;
     if (cam.free) {
       if (dt > 0 && input) {
-        // przesuw klawiszami: `panSpeed` × 500 px CSS na sekundę przy każdym zoomie
-        const k = C.panSpeed * 500 / Math.max(1e-3, cam.zoom) * dt;
+        // przesuw klawiszami: `panSpeed` × 500 px LOGICZNYCH na sekundę przy każdym zoomie (× jednostka ekranu)
+        const k = C.panSpeed * 500 * u / Math.max(1e-3, cam.zoom) * dt;
         cam.panX += (input.panX || 0) * k;
         cam.panY += (input.panY || 0) * k;
       }
@@ -928,21 +966,21 @@ export function createZoneMode(opts) {
     // wpisu (`?przejscia=fade`) — dawne przejście zoomu
     const legacyZoom = !(tr && tr.fxCurve);
     if (tr && tr.kind === 'depart' && (tr.phase === 'in' || tr.phase === 'hold') && zm.mode === 'zone') {
-      if (legacyZoom) cam.view = logLerp(C.close, C.flight * cam.zoomMul, tr.phase === 'hold' ? 0 : ease(tr.u));
+      if (legacyZoom) cam.view = logLerp(C.close * u, C.flight * u * cam.zoomMul, tr.phase === 'hold' ? 0 : ease(tr.u));
       if (!cam.init || tr.phase === 'hold') { cam.x = ship.x; cam.y = ship.y; cam.init = true; }
     } else if (tr && tr.kind === 'arrive' && (tr.phase === 'out' || tr.phase === 'charge') && zm.mode === 'zone') {
       const u = tr.phase === 'out' ? ease(tr.u) : 0;
-      if (legacyZoom) cam.view = logLerp(cam.zoom * cam.zoomMul, C.close, u);
+      if (legacyZoom) cam.view = logLerp(cam.zoom * cam.zoomMul, C.close * zm.unit, u);
       const sx = tr.params.starX ?? cam.x;
       const sy = tr.params.starY ?? cam.y;
       cam.x += (sx - cam.x) * Math.min(1, u * 1.2);
       cam.y += (sy - cam.y) * Math.min(1, u * 1.2);
     } else if (tr && tr.kind === 'mapOpen' && tr.phase === 'in') {
-      cam.view = logLerp(C.near, C.flight, ease(tr.u));
+      cam.view = logLerp(C.near * u, C.flight * u, ease(tr.u));
     } else if (tr && tr.kind === 'mapClose' && tr.phase === 'out') {
       const s = sector.systems[zm.pageIndex];
       if (s) { cam.x += (s.x - cam.x) * ease(tr.u) * 0.2; cam.y += (s.y - cam.y) * ease(tr.u) * 0.2; }
-      cam.view = logLerp(cam.zoom, C.near, ease(tr.u));
+      cam.view = logLerp(cam.zoom, C.near * u, ease(tr.u));
     }
     // człon przejściowy efektów (zoom rysowany i `view.zoom` = zoom gracza × exp(zoomFxLog)) — bez wygładzania tutaj
     const fx = Number(zm.zoomFxLog);

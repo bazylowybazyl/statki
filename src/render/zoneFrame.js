@@ -78,7 +78,9 @@ export function createZoneViewState(nFleets = ZONE_LIMITS.fleets, nSystems = ZON
   const nf = Math.max(0, Math.min(ZONE_LIMITS.fleets, nFleets | 0));
   const ns = Math.max(0, Math.min(ZONE_LIMITS.systems, nSystems | 0));
   return {
-    time: 0, camX: 0, camY: 0, zoom: 190, viewW: 0, viewH: 0,
+    // zoom [px CSS / ly], unit — jednostka ekranu strefy (wysokość okna / 720, `src/render/zoneScreen.js`): obraz rysuje
+    // w px logicznych (zoom / unit), rozmiary w px rosną z oknem
+    time: 0, camX: 0, camY: 0, zoom: 190, viewW: 0, viewH: 0, unit: 1,
     ship: { x: 0, y: 0, heading: 0, speed: 0, drive: 0, burn: false, visible: 1 },
     fleetCount: nf,
     fleetX: new Float32Array(nf), fleetY: new Float32Array(nf), fleetHeading: new Float32Array(nf),

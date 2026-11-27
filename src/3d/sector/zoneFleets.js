@@ -20,6 +20,7 @@ import { acesGryInv } from '../skybake/skyGameColor.js';
 import { createCanvas2D, loadImageBitmap } from '../canvas2d.js';
 import { fleetComposition, hashU32, FLEET_KINDS, SECTOR_FLIGHT, CORE_FACTIONS } from '../../game/sector/index.js';
 import { FACTIONS } from '../../data/factions.js';
+import { zoneShipScale } from '../../render/zoneScreen.js';
 
 /**
  * Sylwetki: klucz → plik sprite'a gry i długość ikony [px CSS przy skali 1 — zoom lotu 190 px/ly]. Małe jak na mapie
@@ -56,9 +57,9 @@ const COLOR_COL = TRAIL.samples + 2;
 const PLAYER_COLOR = '#79dcff';
 const PIRATE_COLOR = '#ff5a4a';
 
-/** Skala ikon statków z przybliżenia (px na ly): lot 190 → 1, cały sektor → 0,42, najbliżej → 1,35. */
+/** Skala ikon statków z przybliżenia (px LOGICZNE na ly) — `zoneShipScale` (src/render/zoneScreen.js): do lotu jak dawniej, wyżej prawie liniowo, bez sufitu. */
 export function shipScaleFor(pxPerLy) {
-  return Math.min(1.35, Math.max(0.42, Math.sqrt(pxPerLy / 190)));
+  return zoneShipScale(pxPerLy);
 }
 
 function hexToLinear(hex) {
