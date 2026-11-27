@@ -26,7 +26,7 @@ const INJECT = readFileSync(join(repo, 'scripts/webgpu/harness-strona.js'), 'utf
 const raport = { start: new Date().toISOString(), kadry: [], stan: [], bledy: [] };
 const zapisz = () => writeFileSync(join(wyDir, 'raport.json'), JSON.stringify(raport, null, 1) + '\n');
 
-const GRY = /^(League of Legends|LeagueClient|RuneScape.*|.*Dragonwilds.*|RSDragon.*|osclient.*|G1R-Win64-Shipping)$/i;
+const GRY = /^(League of Legends|LeagueClient|RuneScape.*|.*Dragonwilds.*|RSDragon.*|osclient.*|G1R-Win64-Shipping|forzahorizon6)$/i;
 const ps = () => new Promise((ok) => execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', 'Get-Process | ForEach-Object { $_.ProcessName } | Sort-Object -Unique'], { windowsHide: true, timeout: 60000 }, (e, o) => ok(e ? null : String(o))));
 for (let t0 = Date.now(); ;) {
   const out = await ps();

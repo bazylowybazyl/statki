@@ -32,7 +32,7 @@ mkdirSync(out, { recursive: true });
 const sh = (cmd, a) => new Promise((ok) => execFile(cmd, a, { windowsHide: true, maxBuffer: 1 << 22 }, (e, so) => ok(e ? '' : String(so))));
 const obce = async () => {
   const ps = await sh('powershell', ['-NoProfile', '-Command',
-    "Get-Process -Name 'League of Legends','LeagueClient' -ErrorAction SilentlyContinue | ForEach-Object { 'gra|' + $_.Name };" +
+    "Get-Process -Name 'League of Legends','LeagueClient','forzahorizon6' -ErrorAction SilentlyContinue | ForEach-Object { 'gra|' + $_.Name };" +
     "Get-CimInstance Win32_Process -Filter \"Name='node.exe'\" | Where-Object { $_.CommandLine -like '*scripts*webgpu*' -or $_.CommandLine -like '*scripts*profil*' } | ForEach-Object { '' + $_.ProcessId + '|' + $_.CommandLine }"]);
   return ps.split(/\r?\n/).filter(Boolean).filter((l) => !l.startsWith(`${process.pid}|`)).map((l) => l.slice(0, 160));
 };

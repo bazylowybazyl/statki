@@ -48,7 +48,7 @@ const ALLOC = /could not be allocated|could not be decoded|out of memory|Array b
 const ps = (cmd, timeout = 60000) => new Promise((ok) => execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', cmd],
   { maxBuffer: 64 << 20, windowsHide: true, timeout }, (err, stdout) => ok(String(stdout || ''))));
 const meczTrwa = () => new Promise((ok) => execFile('tasklist', [], { windowsHide: true, timeout: 20000, maxBuffer: 16 << 20 },
-  (err, stdout) => ok(/League of Legends\.exe|rs2client\.exe/i.test(String(stdout || '')))));
+  (err, stdout) => ok(/League of Legends\.exe|rs2client\.exe|forzahorizon6\.exe/i.test(String(stdout || '')))));
 
 /** Cudzy Chrome / Electron z portem debugowania = maszyna zajęta (reguła ciszy sesji strefy). */
 async function czekajNaCisze() {

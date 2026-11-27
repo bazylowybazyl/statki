@@ -27,7 +27,7 @@ const raport = { start: new Date().toISOString(), adapter: null, testy: {}, pora
 const porazka = (t) => { raport.porazki.push(t); console.log('PORAŻKA', t); };
 
 // ── Gra w toku ── Własny test, nie gryUzytkownika(): tamten łapie sam klient League i nie łapie Gothic 1 Remake.
-const GRY = /^(League of Legends|RuneScape.*|.*Dragonwilds.*|RSDragon.*|osclient.*|G1R-Win64-Shipping)$/i;
+const GRY = /^(League of Legends|RuneScape.*|.*Dragonwilds.*|RSDragon.*|osclient.*|G1R-Win64-Shipping|forzahorizon6)$/i;
 // AGENT: nieudane odpytanie to „gra jest”, nie „gry nie ma”. Pod obciążeniem PowerShell na BelowNormal potrafi przekroczyć 30 s: 2026-11-05 pusty wynik po limicie puścił przebiegi GPU w czasie meczu użytkownika.
 const powershell = (cmd) => new Promise((ok) => execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', cmd],
   { maxBuffer: 16 << 20, windowsHide: true, timeout: 60000 }, (err, stdout) => ok(err ? null : String(stdout || ''))));

@@ -32,9 +32,9 @@ function ps(cmd) {
 }
 /** Procesy gry użytkownika: `mecz` (LoL w meczu, RuneScape) — harness nie rusza; `klient` — tylko z taktem. */
 async function graUzytkownika() {
-  const o = await ps(`Get-Process -Name 'League of Legends','LeagueClient','rs2client' -ErrorAction SilentlyContinue | ForEach-Object { $_.ProcessName }`);
+  const o = await ps(`Get-Process -Name 'League of Legends','LeagueClient','rs2client','forzahorizon6' -ErrorAction SilentlyContinue | ForEach-Object { $_.ProcessName }`);
   const names = o.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
-  return { mecz: names.filter((n) => /League of Legends|rs2client/i.test(n)), klient: names.some((n) => /LeagueClient/i.test(n)) };
+  return { mecz: names.filter((n) => /League of Legends|rs2client|forzahorizon6/i.test(n)), klient: names.some((n) => /LeagueClient/i.test(n)) };
 }
 let ostatniaKontrola = Date.now();
 async function przerwijGdyMecz() {

@@ -35,7 +35,7 @@
 // Kroki gry tylko przez `__harness.step()` (zegar harnessu). Strażnik ciszy: start, gdy żaden inny harness
 // (`node scripts/….mjs`, Chrome z portem debugowania) nie działa przez `--cisza` s (domyślnie 20; 0 — bez czekania).
 //
-// GRA UŻYTKOWNIKA (decyzja 2026-11-24): mecz LoL (`League of Legends.exe`) albo `rs2client.exe` — przebieg nie rusza,
+// GRA UŻYTKOWNIKA (decyzja 2026-11-24): mecz LoL (`League of Legends.exe`) albo `rs2client.exe`, Forza Horizon 6 (`forzahorizon6.exe`) — przebieg nie rusza,
 // a w trakcie (sprawdzenie co 15 s) jest przerywany (kod 4); sam klient LoL nie blokuje. Domyślnie limit klatek gry 60
 // (`?limitKlatek=60`, `--limit 0` — bez) i Chrome z taktem monitora (`HULLFALL_HARNESS_TAKT=1`); zegar harnessu
 // (`__harness.step`) omija limit.
@@ -243,10 +243,10 @@ const F5 = String(args.f5 || 'reload');
 let abortCurrent = null;   // przerwanie bieżącego trybu (limit, mecz) — odrzuca czekające wołania CDP
 if (process.env.HULLFALL_HARNESS_TAKT === undefined) process.env.HULLFALL_HARNESS_TAKT = '1';
 
-// ── mecz użytkownika (League of Legends.exe, rs2client.exe) — przebieg nie rusza albo przerywa się ─────────────
+// ── mecz użytkownika (League of Legends.exe, rs2client.exe, forzahorizon6.exe) — przebieg nie rusza albo przerywa się ─────────────
 function meczTrwa() {
   return new Promise((ok) => execFile('tasklist', [], { windowsHide: true, timeout: 20000, maxBuffer: 16 << 20 }, (err, stdout) => {
-    ok(/League of Legends\.exe|rs2client\.exe/i.test(String(stdout || '')));
+    ok(/League of Legends\.exe|rs2client\.exe|forzahorizon6\.exe/i.test(String(stdout || '')));
   }));
 }
 let meczPrzerwal = false;
@@ -376,7 +376,7 @@ const ZNANE_SYNC_OFF = ['MeshBasicMaterial:PMREM.Background @ Mesh', 'MeshBasicN
 
 const report = { args, cel: TARGET, tryby: [], cisza: null };
 let failed = false;
-if (await meczTrwa()) { console.error('trwa mecz użytkownika (League of Legends.exe / rs2client.exe) — koniec bez przebiegu'); process.exit(4); }
+if (await meczTrwa()) { console.error('trwa mecz użytkownika (League of Legends.exe / rs2client.exe / forzahorizon6.exe) — koniec bez przebiegu'); process.exit(4); }
 const straznikMeczu = setInterval(async () => {
   if (meczPrzerwal || !(await meczTrwa())) return;
   meczPrzerwal = true;
