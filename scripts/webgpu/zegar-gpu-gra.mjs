@@ -38,7 +38,7 @@ const nvidia = async () => (await sh('nvidia-smi', ['--query-gpu=utilization.gpu
 // cudze harnessy (node scripts/…mjs poza tym procesem) i gra usera
 const obce = async () => {
   const ps = await sh('powershell', ['-NoProfile', '-Command',
-    "Get-CimInstance Win32_Process | Where-Object { ($_.Name -eq 'node.exe' -and $_.CommandLine -match 'scripts[/\\\\]') -or $_.Name -match '^(League of Legends|RuneScape|rs2client)' } | ForEach-Object { \"$($_.ProcessId)|$($_.Name)|$($_.CommandLine)\" }"]);
+    "Get-CimInstance Win32_Process | Where-Object { ($_.Name -eq 'node.exe' -and $_.CommandLine -match 'scripts[/\\\\]') -or $_.Name -match '^(League of Legends|RuneScape|rs2client|forzahorizon)' } | ForEach-Object { \"$($_.ProcessId)|$($_.Name)|$($_.CommandLine)\" }"]);
   return ps.split(/\r?\n/).filter(Boolean).filter((l) => !l.startsWith(`${process.pid}|`)).map((l) => l.split('|').slice(1).join(' ').slice(0, 160));
 };
 

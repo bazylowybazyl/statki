@@ -33,7 +33,7 @@ const KAM = {
 const raport = { start: new Date().toISOString(), adapter: null, sceny: {}, koszt: {}, pipeline: {}, bledy: [] };
 const zapisz = () => writeFileSync(join(wyDir, 'raport.json'), JSON.stringify(raport, null, 1) + '\n');
 
-const GRY = /^(League of Legends|LeagueClient|RuneScape.*|.*Dragonwilds.*|RSDragon.*|osclient.*|G1R-Win64-Shipping)$/i;
+const GRY = /^(League of Legends|LeagueClient|RuneScape.*|.*Dragonwilds.*|RSDragon.*|osclient.*|G1R-Win64-Shipping|forzahorizon6)$/i;
 const powershell = (cmd) => new Promise((ok) => execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', cmd], { maxBuffer: 16 << 20, windowsHide: true, timeout: 60000 }, (err, out) => ok(err ? null : String(out || ''))));
 async function czekajNaCisze(gdzie) {
   const t0 = Date.now();

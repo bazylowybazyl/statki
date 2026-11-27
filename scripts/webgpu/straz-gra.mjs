@@ -60,10 +60,10 @@ const F5 = String(args.f5 || 'reload');
 let abortCurrent = null;   // przerwanie bieżącego trybu (limit, mecz) — odrzuca czekające wołania CDP
 if (process.env.HULLFALL_HARNESS_TAKT === undefined) process.env.HULLFALL_HARNESS_TAKT = '1';
 
-// ── mecz użytkownika (League of Legends.exe, rs2client.exe) — przebieg nie rusza albo przerywa się ─────────────
+// ── mecz użytkownika (League of Legends.exe, rs2client.exe, forzahorizon6.exe) — przebieg nie rusza albo przerywa się ─────────────
 function meczTrwa() {
   return new Promise((ok) => execFile('tasklist', [], { windowsHide: true, timeout: 20000, maxBuffer: 16 << 20 }, (err, stdout) => {
-    ok(/League of Legends\.exe|rs2client\.exe/i.test(String(stdout || '')));
+    ok(/League of Legends\.exe|rs2client\.exe|forzahorizon6\.exe/i.test(String(stdout || '')));
   }));
 }
 let meczPrzerwal = false;
@@ -180,7 +180,7 @@ const ZNANE_SYNC_OFF = ['MeshBasicMaterial:PMREM.Background @ Mesh', 'MeshBasicN
 
 const report = { args, tryby: [], cisza: null };
 let failed = false;
-if (await meczTrwa()) { console.error('trwa mecz użytkownika (League of Legends.exe / rs2client.exe) — koniec bez przebiegu'); process.exit(4); }
+if (await meczTrwa()) { console.error('trwa mecz użytkownika (League of Legends.exe / rs2client.exe / forzahorizon6.exe) — koniec bez przebiegu'); process.exit(4); }
 const straznikMeczu = setInterval(async () => {
   if (meczPrzerwal || !(await meczTrwa())) return;
   meczPrzerwal = true;

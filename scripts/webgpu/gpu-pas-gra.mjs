@@ -437,7 +437,7 @@ function ligaProcesy() {
   return new Promise((ok) => {
     execFile('tasklist', ['/FO', 'CSV', '/NH'], { windowsHide: true, maxBuffer: 16 << 20, timeout: 15000 }, (err, stdout) => {
       const s = String(stdout || '');
-      ok({ mecz: /"League of Legends\.exe"/i.test(s), klient: /"LeagueClient(Ux)?(Render)?\.exe"/i.test(s) });
+      ok({ mecz: /"(League of Legends|forzahorizon6)\.exe"/i.test(s), klient: /"LeagueClient(Ux)?(Render)?\.exe"/i.test(s) });
     });
   });
 }

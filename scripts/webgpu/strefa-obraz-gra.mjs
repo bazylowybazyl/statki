@@ -37,7 +37,7 @@ const report = { args, rozmiar: [W, H], tryby: {}, demo: null, porownanie: {}, p
 const QUERY = args.query ? `&${args.query}` : '';
 function meczTrwa() {
   return new Promise((ok) => execFile('tasklist', [], { windowsHide: true, timeout: 20000, maxBuffer: 16 << 20 }, (err, stdout) => {
-    ok(/League of Legends\.exe|rs2client\.exe/i.test(String(stdout || '')));
+    ok(/League of Legends\.exe|rs2client\.exe|forzahorizon6\.exe/i.test(String(stdout || '')));
   }));
 }
 let _meczT = 0;
