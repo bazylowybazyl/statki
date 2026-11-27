@@ -950,8 +950,18 @@ NARZĘDZIE WYGLĄDU: `node scripts/webgpu/strefa-chmury.mjs` — sam `ZoneImage`
 (~20 s na przebieg, zrzuty: sektor, skupisko w trzech przybliżeniach, burza, `--wszystkie 1`); wynik w grze sprawdza
 `strefa-obraz-gra.mjs`.
 
+POMIAR W GRZE (2026-11-27, `strefa-obraz-gra.mjs`, headless 1920 × 1080, takt 30 kl/s, RTX 5080; kadr „w burzy” —
+chmura na ~połowie ekranu, przybliżenie 55 px / ly; ten sam kadr z `?chmury=stare`): klatka strefy na GPU — tryb off
+0,36 ms (dawny wygląd) → 0,43 ms (chmury), tryb worker 0,40 → 0,40 ms; CPU klatki workera 0,33 → 0,44 ms. Błędy konsoli
+0, pipeline'y synchroniczne strefy 0 w obu trybach (tryb off przy starcie strony — znana czwórka PMREM z
+`shipModels3DGame.js`, raz jest, raz nie; sprzed tej pracy). Trzy strony (`podroz-gra.mjs --tylkoStrony 1`: Słońce,
+układ bez domu, pustka) startują bez błędów w obu trybach. Pamięć GPU: 41,0 MB obrazów tła i mgławic (bez zmian) +
+2,8 MB kafli szumu. Pomiar w 5120 × 1440 — do zrobienia, gdy na maszynie nie działa gra użytkownika (szacunek z liczby
+pikseli: ~1,5 ms GPU w najgorszym kadrze).
+
 DO ZROBIENIA (kolejne kroki tego etapu): rodzaje i barwy skupisk (dziś wszystkie granatowe), ruch chmur burzowych
-(wir), głębia z paralaksy drugiej warstwy, strojenie widoku całego sektora, pomiar kosztu klatki w 5120 × 1440.
+(wir), głębia z paralaksy drugiej warstwy, strojenie widoku całego sektora (z daleka chmury wyglądają jeszcze zbyt
+gładko), cienkie łuki na brzegach kopuł kafla (profil kopuły), pomiar kosztu klatki w 5120 × 1440.
 SPRAWY POZA OBRAZEM (dla sesji prowadzącej): napis HUD „mgławica N%” → „chmury N%” (klej 1A), uszkodzenia od burzy
 (`zoneAt().hazard` jest, nikt go nie zużywa — `src/game/zone/**`), demo `dema/mapa-gwiezdna*` rysuje teren po staremu
 (duszki w obwiedni, dawny wzór mgiełki — obraz dema starszy niż gra).

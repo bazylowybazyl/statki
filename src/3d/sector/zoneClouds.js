@@ -22,7 +22,7 @@ import { acesGryInv } from '../skybake/skyGameColor.js';
 import { CLOUD_NOISE } from './zoneCloudNoise.js';
 
 /** Skale kafla szumu [uv na ly]: kłęby duże, średnie, drobne; erozja; `warpLy` — przesunięcie dziedziny [ly]. */
-export const CLOUD_SCALES = Object.freeze({ a0: 1 / 23, a1: 1 / 7.1, a2: 1 / 2.3, warpLy: 1.4, erode: 1 / 1.35 });
+export const CLOUD_SCALES = Object.freeze({ a0: 1 / 23, a1: 1 / 7.1, a2: 1 / 2.3, warpLy: 0.75, erode: 1 / 1.35 });
 /**
  * Wygląd chmur. Barwy w wartościach EKRANU (liniowo; shader odwraca ACES gry): cień, masa, grzbiet w świetle,
  * poświata własna w głębi, srebrny brzeg, iskry. `puff` / `fray` — o ile kłęby i strzępy przesuwają próg pola
