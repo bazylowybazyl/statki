@@ -53,6 +53,7 @@ export function fillZoneViewState(view, zm, W, H) {
   put(view, 'zoom', _cam.z);
   put(view, 'viewW', W);
   put(view, 'viewH', H);
+  put(view, 'unit', zm.unit || 1);
   const s = view.ship;
   if (s) {
     const sh = st.ship;

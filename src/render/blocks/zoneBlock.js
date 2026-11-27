@@ -17,6 +17,7 @@ const HEAD = Object.freeze({
   TIME: 19, CAM_X: 20, CAM_Y: 21, ZOOM: 22, VIEW_W: 23, VIEW_H: 24,
   SHIP_X: 25, SHIP_Y: 26, SHIP_HEADING: 27, SHIP_SPEED: 28, SHIP_DRIVE: 29, SHIP_BURN: 30, SHIP_VIS: 31,
   NEBULA: 32, STORM: 33, ROUTE: 34, SELECTED: 35, FLEETS_PACKED: 36, SYS_PACKED: 37,
+  UNIT: 38,   // jednostka ekranu strefy (view.unit — src/render/zoneScreen.js)
   STRIDE: 40
 });
 /** Rekord floty (f64): położenie, kurs, prędkość, tryb, widoczna, pościg, straty, frakcja (indeks CORE_FACTIONS, −1). */
@@ -43,7 +44,7 @@ export function packZoneBlock(blk, z) {
   if (!active) return;
   const v = z.view;
   F[HEAD.TIME] = num(v.time); F[HEAD.CAM_X] = num(v.camX); F[HEAD.CAM_Y] = num(v.camY); F[HEAD.ZOOM] = num(v.zoom);
-  F[HEAD.VIEW_W] = num(v.viewW); F[HEAD.VIEW_H] = num(v.viewH);
+  F[HEAD.VIEW_W] = num(v.viewW); F[HEAD.VIEW_H] = num(v.viewH); F[HEAD.UNIT] = num(v.unit) || 1;
   const s = v.ship;
   F[HEAD.SHIP_X] = num(s.x); F[HEAD.SHIP_Y] = num(s.y); F[HEAD.SHIP_HEADING] = num(s.heading);
   F[HEAD.SHIP_SPEED] = num(s.speed); F[HEAD.SHIP_DRIVE] = num(s.drive); F[HEAD.SHIP_BURN] = s.burn ? 1 : 0;
@@ -93,7 +94,7 @@ export function applyZoneBlock(blk, mirror) {
   if (!mirror.active) return mirror;
   const v = mirror.view;
   v.time = F[HEAD.TIME]; v.camX = F[HEAD.CAM_X]; v.camY = F[HEAD.CAM_Y]; v.zoom = F[HEAD.ZOOM];
-  v.viewW = F[HEAD.VIEW_W]; v.viewH = F[HEAD.VIEW_H];
+  v.viewW = F[HEAD.VIEW_W]; v.viewH = F[HEAD.VIEW_H]; v.unit = F[HEAD.UNIT] > 0 ? F[HEAD.UNIT] : 1;
   const s = v.ship;
   s.x = F[HEAD.SHIP_X]; s.y = F[HEAD.SHIP_Y]; s.heading = F[HEAD.SHIP_HEADING]; s.speed = F[HEAD.SHIP_SPEED];
   s.drive = F[HEAD.SHIP_DRIVE]; s.burn = F[HEAD.SHIP_BURN] === 1;

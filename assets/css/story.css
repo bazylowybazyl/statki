@@ -58,9 +58,11 @@
   bottom: calc(11.5vh + 22 * var(--st-u));
   width: min(940px, calc(100vw - 32px));
   margin-left: calc(min(940px, calc(100vw - 32px)) / -2);
-  pointer-events: auto;
   cursor: pointer;
 }
+/* Mysz tylko przy widocznym dialogu (jak .st-cmd / .st-summary-wrap): niewidoczny panel (opacity 0) zabierał kliki
+   z dołu ekranu — m.in. „WYZNACZ KURS” mapy gwiezdnej na stronie pustki, gdzie warstwa fabuły nie dostaje `hidden`. */
+.st-dialogue.scene.on { pointer-events: auto; }
 #story-root:not(.cinematic) .st-dialogue.scene { bottom: calc(40 * var(--st-u) + 18vh); }
 .st-dialogue.radio {
   left: max(16px, calc(28 * var(--st-u)));

@@ -1010,7 +1010,7 @@
     import { systemBeltDefinitions, systemBeltOfKind, systemBeltWorldOptions } from './src/data/systemBelts.js';
     import { systemEntrySpawn } from './src/game/systemEntry.js';
     // Strefa międzygwiezdna w grze (blok „STREFA MIĘDZYGWIEZDNA”, reguła `strefa-w-grze`).
-    import { createZoneMode, ZONE_CAMERA } from './src/game/zone/zoneMode.js';
+    import { createZoneMode } from './src/game/zone/zoneMode.js';
     import { zoneRouteIndex, zoneSystemName, setZoneRoute } from './src/game/zone/zoneState.js';
     import { parseZoneSave, restoreZoneState, buildZoneSave } from './src/game/zone/zoneSave.js';
     import { systemBoundaryRadius, boundaryProbe, clampToBoundary, systemBoundaryEntry, ZONE_RULES } from './src/game/zone/zoneRules.js';
@@ -1019,7 +1019,7 @@
     import { jumpPointPosition, cornerAngle, ZONE as SECTOR_ZONE } from './src/game/sector/sectorZone.js';
     import { SECTOR_FLIGHT } from './src/game/sector/sectorFlight.js';
     import { planEncounter, nextWave, waveFormation, encounterOrigin, encounterOutcome, ZONE_BATTLE } from './src/game/zone/zoneBattle.js';
-    import { createZoneOverlay, drawZoneTransitionCover, zoneHudAlpha, zoneSystemHudAlpha } from './src/ui/zone/zoneOverlay.js';
+    import { createZoneOverlay, drawZoneTransitionCover, zoneHudAlpha, zoneSystemHudAlpha, zoneTextScale } from './src/ui/zone/zoneOverlay.js';
     import { installZoneFxSpecs } from './src/game/zone/zoneFxSpecs.js';
     import { zoneFxLook, newZoneFxLook } from './src/render/zoneFxLook.js';
     import { installZoneJumpChoreo } from './src/game/zone/zoneJumpChoreo.js';
@@ -18969,7 +18969,7 @@
       const delta = clamp(wheelDeltaPx(e.deltaY, e.deltaMode, H), -240, 240);
       const f = Math.exp(-delta * 0.0015);
       // P3: przybliżenie na układ strony ponad najbliższy zoom zamyka podgląd (powrót do układu / CIC)
-      if (ZoneMode.mode === 'system' && ZoneMode.map.open && f > 1 && ZoneMode.cam.zoomTarget >= ZONE_CAMERA.zoomMaxUser * 0.999) {
+      if (ZoneMode.mode === 'system' && ZoneMode.map.open && f > 1 && ZoneMode.atZoomMax()) {
         zoneMapAction({ toCic: zoneMapFromCic });
         return true;
       }
@@ -18984,8 +18984,7 @@
       const zm = ZoneMode;
       zoneLoopFrames++;
       const dt = PAUSED ? 0 : frame;
-      zm.viewW = W;
-      zm.viewH = H;
+      zm.setViewport(W, H);   // kadr [px CSS] i jednostka ekranu strefy (wysokość / 720 — src/render/zoneScreen.js)
       zm.frame(dt, dt, zoneReadInput(_zoneInput));
       if (dt > 0) zoneOverlay.pushTail(zm.state.ship.x, zm.state.ship.y, dt);
       tickPlayerSave(performance.now(), dt);
@@ -19009,8 +19008,7 @@
     function zoneSystemFrame(frame, gameDt) {
       const zm = ZoneMode;
       if (!zm) return;
-      zm.viewW = W;
-      zm.viewH = H;
+      zm.setViewport(W, H);
       zm.frame(PAUSED ? 0 : frame, gameDt, zm.map.open ? zoneReadInput(_zoneInput) : null);
       if (zm.mode === 'battle') zoneBattleFrame(gameDt);
       zoneViewTransition();
@@ -19084,12 +19082,14 @@
       if (a <= 0.002) return;
       g.save();
       g.globalAlpha = a;
-      g.font = '600 14px system-ui, sans-serif';
+      // skala napisów strefy (wysokość okna — src/render/zoneScreen.js), jak HUD strefy w nakładce
+      const ts = zoneTextScale(H);
+      g.font = `600 ${Math.round(14 * ts)}px system-ui, sans-serif`;
       g.textAlign = 'center';
       g.shadowColor = 'rgba(0, 0, 0, 0.9)';
       g.shadowBlur = 5;
       g.fillStyle = zoneBanner.tone === 'warn' ? '#ffb27a' : zoneBanner.tone === 'good' ? '#9ff5c4' : '#cfe6ff';
-      g.fillText(zoneBanner.text, W / 2, 56);
+      g.fillText(zoneBanner.text, W / 2, 56 * ts);
       g.restore();
     }
     /**
@@ -19717,6 +19717,12 @@
     // Konsola i narzędzia (scripts/webgpu/podroz-gra.mjs): stan, skoki, teleport w strefie, przejścia.
     window.ZoneDev = {
       get mode() { return ZoneMode?.mode || null; },
+      /** Prostokąt „WYZNACZ KURS” karty mapy ostatniej klatki w px CSS (HUD strefy rysuje się × skala napisów). */
+      overlayRoute() {
+        const r = zoneOverlay?.hit?.route;
+        const k = zoneOverlay?._hs || 1;
+        return r ? { on: !!r.on, x: r.x * k, y: r.y * k, w: r.w * k, h: r.h * k } : null;
+      },
       get frames() { return zoneLoopFrames; },
       state: () => ZoneMode?.state || null,
       /** Widok obrazu strefy ostatniej klatki (`fillZoneViewState`; null bez ZoneView) — sondy narzędzi. */

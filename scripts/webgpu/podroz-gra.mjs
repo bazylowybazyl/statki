@@ -92,6 +92,15 @@ const ONLY_PAGES = Number(args.tylkoStrony ?? 0) !== 0;
  * `.tmp/strefa/ladowanie-przylotu.md` (+ `czasy.json` w katalogu wyniku).
  */
 const CZASY = Number(args.czasy ?? 0) !== 0;
+/**
+ * `--skala 1` — SKALA EKRANU STREFY (zgłoszenie 2026-11-27: „na mapie gwiezdnej wszystko za małe, przybliżenie
+ * zablokowane”; jednostka ekranu `src/render/zoneScreen.js`): strona pustki, nowa gra (tryb strefy), Atlas przy
+ * widocznej flocie, trzy zoomy (cała mapa, lot, najbliżej) — zrzuty `<tryb>__skala-<W>x<H>-<zoom>.png`, rozmiary w px
+ * z liczb gry (gwiazda, Atlas, fregata, promień granicy, najmniejszy napis) i kliknięcia (wybór układu na mapie,
+ * „WYZNACZ KURS”) przez CDP. `--okno 5120x1440` — rozmiar okna (domyślnie 1280 × 720).
+ */
+const SKALA = Number(args.skala ?? 0) !== 0;
+const OKNO = (() => { const m = /^(\d+)x(\d+)$/.exec(String(args.okno || '1280x720')); return m ? { w: +m[1], h: +m[2] } : { w: 1280, h: 720 }; })();
 const CZASY_START = String(args.czasyStart || 'alfa-centauri');
 const CZASY_PROC = String(args.czasyCel || 'hf-0004');
 const czasyMd = { started: false };
@@ -318,7 +327,7 @@ async function czekajNaCisze() {
 async function openPage(port) {
   const { server, base } = await startVite(port);
   // 1280 × 720 — limit obciążenia karty (użytkownik gra; decyzja sesji prowadzącej 2026-11-25)
-  const chrome = await startChrome({ width: 1280, height: 720 });
+  const chrome = await startChrome({ width: OKNO.w, height: OKNO.h });
   const logs = await attachLogs(chrome);
   const { cdp } = chrome;
   const workerLogs = [];
@@ -513,7 +522,92 @@ for (const [mi, mode] of modes.entries()) {
     return !!(await ev(expr));
   };
   try {
-    if (CZASY) {
+    if (SKALA) {
+      krok('skala: strona pustki, nowa gra', LOAD_LIMIT);
+      await navigate('&strefa=1', `skala ${OKNO.w}x${OKNO.h}: pustka`);
+      await ev(`(() => { document.getElementById('btn-new-game')?.click(); return true; })()`);
+      await sleep(700);
+      await ev(`(() => { document.querySelector('[data-story-campaign="0"]')?.click(); document.getElementById('btn-mode-single')?.click(); return true; })()`);
+      await waitRunning('skala: nowa gra');
+      if (!await runUntil('window.ZoneDev.mode === "zone" && !window.ZoneDev.stats().transition', 3000)) throw new Error('skala: tryb strefy nie ruszył');
+      // Atlas 0,25 ly od najbliższej widocznej floty (fregata w kadrze lotu i z bliska), bez ruchu
+      const near = await ev(`(() => { const st = window.ZoneMode.state, v = window.ZoneDev.view(); const sh = st.ship;
+        let best = -1, bd = Infinity;
+        for (let i = 0; i < st.fleets.fleets.length; i++) { const f = st.fleets.fleets[i]; const d = (f.x - sh.x) ** 2 + (f.y - sh.y) ** 2; if (d < bd) { bd = d; best = i; } }
+        const f = st.fleets.fleets[best];
+        sh.x = f.x + 0.25; sh.y = f.y + 0.05; sh.vx = 0; sh.vy = 0; sh.speed = 0; sh.drive = 0; st.autopilot = null;
+        window.ZoneMode.cam.init = false;
+        return { fleet: f.name, kind: f.kind, d: Math.sqrt(bd) }; })()`);
+      await step(30);
+      r.skala = { okno: OKNO, flota: near, zoomy: [] };
+      const ZS = `await import('/src/render/zoneScreen.js')`;
+      const measure = async (name) => ev(`(async () => { const Z = ${ZS}; const zm = window.ZoneMode, v = window.ZoneDev.view();
+        const u = zm.unit, zoom = v ? v.zoom : zm.cam.view, zl = zoom / u, ts = Z.zoneTextScale(zm.viewH);
+        const r1 = (x) => Math.round(x * 10) / 10;
+        return { zoom: ${JSON.stringify(name)}, unit: u, pxPerLy: r1(zoom), pxPerLyLogical: r1(zl), textScale: Math.round(ts * 100) / 100,
+          gwiazda: r1(Z.zoneStarSize(zl) * u), atlas: r1(24 * Z.zoneShipScale(zl) * u), fregata: r1(7 * Z.zoneShipScale(zl) * u),
+          granica: r1(0.6 * zoom), napisMin: r1(10 * ts), kadrLy: r1(zm.viewH / zoom) }; })()`, 30000);
+      const setZoom = async (name) => {
+        if (name === 'mapa') {
+          await ev(`(() => { const zm = window.ZoneMode; if (!zm.map.open) zm.toggleMap(); zm.cam.zoom = zm.cam.zoomTarget = zm.fitZoom(); return true; })()`);
+        } else {
+          await ev(`(() => { const zm = window.ZoneMode; if (zm.map.open) zm.toggleMap(); zm.cam.free = false;
+            for (let i = 0; i < 60; i++) zm.zoomBy(${name === 'blisko' ? 1.3 : 1});
+            if (${JSON.stringify(name)} === 'lot') zm.cam.zoomTarget = 190 * zm.unit;
+            zm.cam.zoom = zm.cam.zoomTarget; return true; })()`);
+        }
+        await step(45);
+      };
+      for (const name of ['mapa', 'lot', 'blisko']) {
+        krok(`skala: zoom ${name}`, LOAD_LIMIT);
+        await setZoom(name);
+        await shot(`skala-${OKNO.w}x${OKNO.h}-${name}`);
+        const m = await measure(name);
+        r.skala.zoomy.push(m);
+        check(`skala ${OKNO.w}x${OKNO.h}: ${name} — rozmiary z liczb gry`, m.unit > 0 && m.gwiazda > 0, m);
+      }
+      // KLIKNIĘCIA (px CSS przez CDP): mapa otwarta, przybliżenie × 3 całości — układ znany najbliżej środka kadru
+      krok('skala: kliknięcia', LOAD_LIMIT);
+      await ev(`(() => { const zm = window.ZoneMode; if (!zm.map.open) zm.toggleMap(); zm.cam.zoom = zm.cam.zoomTarget = zm.fitZoom() * 3; zm.map.selected = -1; return true; })()`);
+      await step(30);
+      const tgt = await ev(`(() => { const zm = window.ZoneMode, st = zm.state, v = window.ZoneDev.view(); const S = st.sector.systems;
+        let best = -1, bd = Infinity;
+        for (let i = 0; i < S.length; i++) { if (st.exploration.level[i] < 1 || i === zm.pageIndex) continue; const d = (S[i].x - v.camX) ** 2 + (S[i].y - v.camY) ** 2; if (d < bd) { bd = d; best = i; } }
+        return best < 0 ? null : { i: best, id: S[best].id, x: (S[best].x - v.camX) * v.zoom + zm.viewW / 2, y: (S[best].y - v.camY) * v.zoom + zm.viewH / 2 }; })()`);
+      const under = (x, y) => ev(`(() => { const e = document.elementFromPoint(${x}, ${y}); if (!e) return null;
+        const cs = getComputedStyle(e); return { tag: e.tagName, id: e.id || '', cls: String(e.className || '').slice(0, 60), op: cs.opacity, pe: cs.pointerEvents }; })()`);
+      const click = async (x, y) => {
+        for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) {
+          await race(cdp.send('Input.dispatchMouseEvent', { type, x, y, button: type === 'mouseMoved' ? 'none' : 'left', buttons: type === 'mousePressed' ? 1 : 0, clickCount: type === 'mouseMoved' ? 0 : 1 }), 10000, 'klik');
+        }
+        await step(6);
+      };
+      let picked = false;
+      let routed = false;
+      if (tgt) {
+        // klik 8 px logicznych obok gwiazdy (promień trafienia 16 px logicznych × jednostka)
+        const u = await ev('window.ZoneMode.unit');
+        await click(Math.round(tgt.x + 8 * u), Math.round(tgt.y));
+        picked = (await ev('window.ZoneMode.map.selected')) === tgt.i;
+        await step(10);
+        await shot(`skala-${OKNO.w}x${OKNO.h}-karta`);
+        const rr = await ev('window.ZoneDev.overlayRoute()');
+        let pod = null;
+        if (rr && rr.on) {
+          const bx = Math.round(rr.x + rr.w / 2);
+          const by = Math.round(rr.y + rr.h / 2);
+          pod = { uklad: await under(Math.round(tgt.x), Math.round(tgt.y)), przycisk: await under(bx, by) };
+          await ev(`(() => { window.__skalaKlik = []; addEventListener('mousedown', (e) => window.__skalaKlik.push({ cel: e.target.id || e.target.tagName, x: e.clientX, y: e.clientY, b: e.button, hit: window.ZoneDev.overlayRoute() }), { capture: true, once: true }); return true; })()`);
+          await click(bx, by);
+          pod.zdarzenie = await ev('window.__skalaKlik');
+          routed = (await ev('window.ZoneDev.stats().route')) === tgt.id;
+        }
+        r.skala.klik = { cel: tgt, przycisk: rr, wybrany: picked, kurs: routed, pod };
+      }
+      check(`skala ${OKNO.w}x${OKNO.h}: klik w układ wybiera go`, picked, r.skala.klik || null);
+      check(`skala ${OKNO.w}x${OKNO.h}: klik w „WYZNACZ KURS” wyznacza kurs`, routed, r.skala.klik?.przycisk || null);
+      writeFileSync(join(out, `${mode}__skala-${OKNO.w}x${OKNO.h}.json`), JSON.stringify(r.skala, null, 1));
+    } else if (CZASY) {
       // POMIAR przylotu z przeładowaniem: dokumenty PRZYLOTU ruszają z zegarem RZECZYWISTYM harnessu (domyślnie stoi do
       // kroków — wczytanie i przejście szłyby w czasie wirtualnym); strona startowa — zwykłe kroki narzędzia
       let realClockOn = false;

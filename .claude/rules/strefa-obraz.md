@@ -30,6 +30,8 @@ Stan: scena strefy w grze w obu trybach renderu — warstwy dema `dema/mapa-gwie
   stoi (`_syncSceneMatrices` po niej nie chodzi). Nieaktywna strefa = `renderZone` nie jest wołane: klatka gry bez zmian.
 - API (woła 1A): `ZoneView.init(sector, fleets)` raz, `setActive(on)`, `createViewState()` → obiekt STAŁY z tablicami
   typowanymi (`createZoneViewState`: time, camX / camY / zoom [px CSS na ly], viewW / viewH [px CSS; 0 — kanwa Core3D],
+  unit (jednostka ekranu strefy: obraz dzieli zoom i kadr przez nią, `dpr` × unit — rozmiary shaderów w px logicznych;
+  reguła `strefa-w-grze`, „Skala ekranu strefy”),
   ship { …, visible } (0 — podgląd z układu, bez Atlasa), fleetX / Y / Heading /
   Speed / Mode / Visible / Chase / Losses / Faction (indeks `CORE_FACTIONS`, −1 — barwa wiersza floty w kolumnie
   bufora historii, `COLOR_COL`) w kolejności `fleets.fleets`, explore, nebula, storm, routeTarget, selected,

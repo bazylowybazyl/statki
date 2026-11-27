@@ -194,7 +194,7 @@ test('chmury: kafle szumu w plikach = wzór z kodu bajt w bajt, średnia wysoko�
 });
 
 function fillView(v) {
-  v.time = 123.5; v.camX = 4.25; v.camY = -3.5; v.zoom = 190; v.viewW = 1600; v.viewH = 900;
+  v.time = 123.5; v.camX = 4.25; v.camY = -3.5; v.zoom = 190; v.viewW = 1600; v.viewH = 900; v.unit = 1.25;
   Object.assign(v.ship, { x: 4.1, y: -3.4, heading: 0.7, speed: 0.18, drive: 1, burn: true, visible: 0 });
   for (let i = 0; i < v.fleetX.length; i++) {
     v.fleetX[i] = i + 0.5; v.fleetY[i] = -i; v.fleetHeading[i] = i * 0.1; v.fleetSpeed[i] = 0.1;
@@ -239,6 +239,7 @@ test('blok zone: przejście zawsze, widok tylko przy aktywnej strefie; lustro w 
   assert.equal(v.time, 123.5); assert.equal(v.camX, 4.25); assert.equal(v.camY, -3.5); assert.equal(v.zoom, 190);
   assert.equal(v.ship.burn, true); assert.equal(v.ship.heading, 0.7); assert.equal(v.ship.visible, 0);
   assert.equal(v.viewW, 1600); assert.equal(v.viewH, 900);
+  assert.equal(v.unit, 1.25, 'jednostka ekranu strefy (src/render/zoneScreen.js) idzie do workera');
   assert.equal(v.fleetCount, fleets.fleets.length);
   for (let i = 0; i < fleets.fleets.length; i++) {
     assert.equal(v.fleetX[i], Math.fround(i + 0.5)); assert.equal(v.fleetVisible[i], i & 1); assert.equal(v.fleetLosses[i], i % 4);
