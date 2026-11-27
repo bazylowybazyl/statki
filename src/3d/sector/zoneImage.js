@@ -45,7 +45,7 @@ export const ZONE_LOOK = Object.freeze({ bgGain: 0.16, ism: 0.12 });
  * Faktura mgławic z bliska: zakres przybliżenia [px logiczne na ly], w którym wchodzi, siła i skale kafla szumu
  * [uv na ly, waga, przesunięcie uv].
  */
-const NEB_FINE = Object.freeze({ zoom0: 60, zoom1: 320, gain: 1.2, scales: Object.freeze([[1 / 2.6, 0.5, 0.11, 0.73], [1 / 0.7, 0.32, 0.57, 0.29], [1 / 0.19, 0.18, 0.83, 0.41]]) });
+const NEB_FINE = Object.freeze({ zoom0: 60, zoom1: 260, gain: 3.0, floor: 0.42, scales: Object.freeze([[1 / 2.6, 0.5, 0.11, 0.73], [1 / 0.7, 0.32, 0.57, 0.29], [1 / 0.19, 0.18, 0.83, 0.41]]) });
 /** Duszek sięga 1,3 × półosi elipsy (miękki brzeg poza elipsą rozgrywki). */
 const SPRITE_EXTENT = 1.3;
 const FLASH_CAP = 24;
@@ -305,7 +305,8 @@ export class ZoneImage {
             sampleCloudTile(this._noiseA, uv, U.cloudLod.add(Math.log2(s)), o);
             d.addAssign(o.r.sub(CLOUD_NOISE.meanH).mul(wgt));
           }
-          c.mulAssign(max(d.mul(kz).mul(NEB_FINE.gain).add(1.0), 0.0));
+          // podłoga: żyłki przyciemniają, ale nie wycinają czarnych dziur w gazie
+          c.mulAssign(max(d.mul(kz).mul(NEB_FINE.gain).add(1.0), NEB_FINE.floor));
         }
         // AdditiveBlending three = (SrcAlpha, One): alfa 1, inaczej nic nie dochodzi (pułapka 43).
         if (!g.dark) return vec4(c.mul(mask).mul(vG).mul(U.nebGain), 1.0);
