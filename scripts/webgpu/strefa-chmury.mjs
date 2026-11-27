@@ -67,7 +67,8 @@ try {
   const nb = info.nebulae.find((n) => n.id === (args.mglawica || 'mg-2')) || info.nebulae[0];
   await shot(`25-${nb.id}-calosc`, { x: nb.x, y: nb.y, zoom: Math.min(W, H) / (nb.rx * 3.2) / U });
   await shot(`26-${nb.id}-lot-190`, { x: nb.x, y: nb.y, zoom: 190 });
-  await shot(`27-${nb.id}-najblizej-760`, { x: nb.x, y: nb.y, zoom: 760 });
+  await shot(`27-${nb.id}-blisko-380`, { x: nb.x, y: nb.y + nb.ry * 0.3, zoom: 380 });
+  await shot(`28-${nb.id}-najblizej-760`, { x: nb.x + nb.rx * 0.2, y: nb.y + nb.ry * 0.3, zoom: 760 });
   if (args.wszystkie === '1') {
     for (const c of info.clouds) await shot(`30-${c.id}-${c.form}`, { x: c.x, y: c.y, zoom: whole(c) });
     // mgławice-ozdoby na swoich miejscach (z otoczeniem — czy chmury ich nie zasłaniają)

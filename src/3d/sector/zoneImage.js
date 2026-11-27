@@ -45,7 +45,7 @@ export const ZONE_LOOK = Object.freeze({ bgGain: 0.16, ism: 0.12 });
  * Faktura mgławic z bliska: zakres przybliżenia [px logiczne na ly], w którym wchodzi, siła i skale kafla szumu
  * [uv na ly, waga, przesunięcie uv].
  */
-const NEB_FINE = Object.freeze({ zoom0: 110, zoom1: 420, gain: 1.0, scales: Object.freeze([[1 / 2.6, 0.5, 0.11, 0.73], [1 / 0.7, 0.32, 0.57, 0.29], [1 / 0.19, 0.18, 0.83, 0.41]]) });
+const NEB_FINE = Object.freeze({ zoom0: 60, zoom1: 320, gain: 1.2, scales: Object.freeze([[1 / 2.6, 0.5, 0.11, 0.73], [1 / 0.7, 0.32, 0.57, 0.29], [1 / 0.19, 0.18, 0.83, 0.41]]) });
 /** Duszek sięga 1,3 × półosi elipsy (miękki brzeg poza elipsą rozgrywki). */
 const SPRITE_EXTENT = 1.3;
 const FLASH_CAP = 24;

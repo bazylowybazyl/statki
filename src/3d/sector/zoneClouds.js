@@ -60,7 +60,7 @@ export const CLOUD_LOOK = Object.freeze({
   cover: [0.4, 0.6],
   deep: 1.3,
   alpha: [0.6, 0.96],
-  relief: [2.6, 1.3, 0.3, 0.2, 0.12],
+  relief: [2.6, 1.3, 0.42, 0.4, 0.3],
   edgeRound: 0.45
 });
 
