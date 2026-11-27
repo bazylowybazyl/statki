@@ -1037,6 +1037,6 @@ SKALA EKRANU I DETAL Z BLISKA (2026-11-27, po scaleniu jednostki ekranu H / 720 
 poziom mipmapy kafli chmur liczony z px BUFORA na ly (wcześniej z zoomu w px okna — błąd przy jednostce ≠ 1); kłęby
 dostały dwie drobniejsze skale kafla (razem pięć) i próbkowanie B-spline przy powiększeniu kafla; mgławice-ozdoby —
 fakturę z kafla szumu wchodzącą między 60 a 260 jednostek / ly (duszek 1280 × 800 był z bliska gładką plamą). Zrzuty
-strony roboczej: 1280 × 720 () i 5120 × 1440 ( — sprzed wzmocnienia
-faktury mgławic; chmury aktualne): przy 760 jednostkach / ly bez kratki, pasm i rozmycia. W grze (, 1280 × 720, oba tryby): 0 błędów, 0 pipeline'ów synchronicznych strefy, klatka strefy na GPU 0,20 ms
+strony roboczej: 1280 × 720 (`.tmp/chmury/unit-720d/`) i 5120 × 1440 (`.tmp/chmury/unit-1440b/` — sprzed wzmocnienia
+faktury mgławic; chmury aktualne): przy 760 jednostkach / ly bez kratki, pasm i rozmycia. W grze (`strefa-obraz-gra.mjs --tylko burza`, 1280 × 720, oba tryby): 0 błędów, 0 pipeline'ów synchronicznych strefy, klatka strefy na GPU 0,20 ms
 (off) / 0,19 ms (worker). Koszt klatki w 5120 × 1440 w grze — nadal niezmierzony.
