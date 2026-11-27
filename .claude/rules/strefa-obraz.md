@@ -119,6 +119,15 @@ Stan: scena strefy w grze w obu trybach renderu — warstwy dema `dema/mapa-gwie
   zagłębieniach; jaśniejszy środek) + iskry; barwy w wartościach EKRANU (shader odwraca ACES gry — `acesGryInv`), iskry
   w HDR. Mieszanie premultiplied (One, OneMinusSrcAlpha): chmura zasłania gwiazdy tła. Ciężka część w gałęzi
   „pole > 0” — próbki kafli z jawnym poziomem mipmapy (`U.cloudLod` + log2 skali; bez pochodnych w gałęzi).
+- SKALA I DETAL: obraz liczy w px LOGICZNYCH (jednostka ekranu = wysokość okna / 720, reguła `strefa-w-grze`, „Skala
+  ekranu strefy”): `U.pxPerLy` to jednostki na ly, `U.dpr` = px bufora na jednostkę. Poziom mipmapy kafli bierze px BUFORA
+  na ly (`U.cloudLod` z `z · U.dpr`) — nie zależy od jednostki; progi „z bliska / z daleka” w shaderach podawaj w
+  jednostkach (`U.pxPerLy`), nigdy w px okna. Gracz przybliża do 760 jednostek / ly (~1500 px bufora / ly na ekranie
+  1440 px): kłęby mają pięć skal kafla (`CLOUD_SCALES` a0…a4, wagi `CLOUD_HEIGHT_WEIGHTS`; dwie najdrobniejsze niosą
+  detal z bliska, z dala mipmapa uśrednia je do stałej), a kafel POWIĘKSZANY próbkuje `sampleCloudTile` — B-spline z
+  czterech próbek dwuliniowych (bez kratki texeli i załamań światła na ich brzegach), wchodzący płynnie w lod 0 … −1.
+  Mgławice-ozdoby (duszki 1280 × 800 — z bliska powiększane kilkadziesiąt razy) dostają z przybliżeniem fakturę z
+  tego samego kafla (`NEB_FINE` w `zoneImage.js`; wygląd „stare” bez niej).
 - BURZE W CHMURACH: tablica uniformów `strefaChmuryBurze` (x, y, r) pisana co klatkę w `_updateStorms`; skupisko niesie
   indeks pierwszej burzy i liczbę (burze skupiska leżą w `sector.storms` jedna za drugą — strażnik w testach sektora),
   najwyżej `STORMS_PER_CLOUD`. Wiry, błyski i pioruny rysują się nad chmurami jak dotąd.
@@ -128,8 +137,10 @@ Stan: scena strefy w grze w obu trybach renderu — warstwy dema `dema/mapa-gwie
 - TŁO przy chmurach: `ZONE_LOOK` — wypiek galaktyki `bgGain` 0,16 (pasma ledwie widoczne), ośrodek × 0,12.
 - A/B: `?chmury=stare` (`ZoneImage` `look: 'stare'`) — obraz sprzed chmur (mgławice z mgiełką, pełne tło, bez warstwy
   chmur), do usunięcia po ocenie użytkownika.
-- SZYBKIE ZRZUTY WYGLĄDU: `node scripts/webgpu/strefa-chmury.mjs --out .tmp/chmury/<tag> [--skupisko ch-1]
-  [--wszystkie 1] [--look stare]` — sam obraz strefy z postem jak gra, ~20 s; nie zastępuje sprawdzenia w grze.
+- SZYBKIE ZRZUTY WYGLĄDU: `node scripts/webgpu/strefa-chmury.mjs --out .tmp/chmury/<tag> [--rozmiar 5120x1440]
+  [--skupisko ch-1] [--mglawica mg-2] [--wszystkie 1] [--look stare]` — sam obraz strefy z postem jak gra, ~20 s;
+  przybliżenia w jednostkach ekranu (lot 190, najbliżej 760 — ten sam kadr w każdym rozmiarze okna); strażnik gry
+  użytkownika (`STRAZ_GRY`: przed startem i przed każdym kadrem, kod 4). Nie zastępuje sprawdzenia w grze.
 - JAK SPRAWDZIĆ: `node --test tests/zoneView.test.mjs` (WGSL w Node, blok, lekkie strony, getter przejścia, wzór chmur, kafle szumu);
   w grze `node scripts/webgpu/strefa-obraz-gra.mjs [--tryby off,worker] [--demo 1] [--pomiar 1]` — zrzuty scen dema
   w obu trybach (`.tmp/strefa-obraz/<tag>/`), porównanie z demem i off ↔ worker, powrót do układu, pipeline'y
