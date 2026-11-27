@@ -1,7 +1,8 @@
 // Strona robocza narzędzia `scripts/webgpu/strefa-chmury.mjs`: SAM obraz strefy (`ZoneImage` — ten sam moduł co gra)
 // na własnym WebGPURenderer, z postem jak gra (bloom gry → ACES gry → sRGB; wzór dema mapy gwiezdnej) — szybkie zrzuty
 // wyglądu chmur bez startu całej gry. Nie jest częścią gry ani demem; wynik końcowy sprawdza `strefa-obraz-gra.mjs`.
-//   ?look=chmury|stare  ?seed=<ziarno>   API: window.__chmury.shot({ x, y, zoom, t, frames })
+//   ?look=chmury|stare  ?seed=<ziarno>   API: window.__chmury.shot({ x, y, zoom, t, frames }) — `zoom` w JEDNOSTKACH
+//   EKRANU na ly (jednostka = wysokość okna / 720, `src/render/zoneScreen.js`: lot 190, najbliżej 760)
 import * as THREE from 'three/webgpu';
 import { pass, vec3, vec4, max, nodeObject } from 'three/tsl';
 import { ZoneImage } from '/src/3d/sector/zoneImage.js';
@@ -11,6 +12,7 @@ import { zoneBakeUnits, ZONE_BAKE_DIR } from '/src/3d/sector/zoneBakeStamp.js';
 import { generateSector, createFleets, stormPosition, zoneAt, createZoneSample } from '/src/game/sector/index.js';
 import { SECTOR_SEED } from '/src/data/starSystems.js';
 import { createZoneViewState } from '/src/render/zoneFrame.js';
+import { zoneScreenUnit } from '/src/render/zoneScreen.js';
 import { BloomGry } from '/src/3d/tsl/postGry.js';
 import { BLOOM_DEFAULTS } from '/src/3d/bloomConfig.js';
 import { acesGry, linearDoSrgb } from '/src/3d/tsl/kolorGry.js';
@@ -71,24 +73,28 @@ try {
   const view = createZoneViewState(fleets.fleets.length, sector.systems.length);
   view.explore.fill(2);
   view.ship.visible = 0;
+  const unit = zoneScreenUnit(innerHeight);
+  view.unit = unit;
+  api.unit = unit;
   const zs = createZoneSample();
   const sp = { x: 0, y: 0 };
   api.sector = sector;
   api.image = image;
   api.info = () => ({
     seed,
+    unit,
     bounds: sector.bounds,
     clouds: sector.clouds.map((n) => ({ id: n.id, form: n.form, x: n.x, y: n.y, r: n.r, storms: n.storms })),
     nebulae: sector.nebulae.map((n) => ({ id: n.id, kind: n.kind, x: n.x, y: n.y, rx: n.rx, ry: n.ry })),
     storms: sector.storms.map((s) => ({ id: s.id, cloud: s.cloud, r: s.r, ...stormPosition(sector, s, 0, sp) }))
   });
-  /** Kadr: środek (x, y) [ly], zoom [px/ly], czas strefy t [s]; `frames` klatek co 1/30 s (rysunek ostatniej). */
+  /** Kadr: środek (x, y) [ly], zoom [jednostki ekranu / ly], czas strefy t [s]; `frames` klatek co 1/30 s (rysunek ostatniej). */
   api.shot = async ({ x = 0, y = 0, zoom = 190, t = 0, frames = 3 } = {}) => {
     for (let i = 0; i < frames; i++) {
       view.time = t + i / 30;
       view.camX = x;
       view.camY = y;
-      view.zoom = zoom;
+      view.zoom = zoom * unit;
       zoneAt(sector, x, y, view.time, zs);
       view.nebula = zs.nebula;
       view.storm = zs.storm;

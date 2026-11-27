@@ -28,7 +28,7 @@ import { starColorRgb, STAR_CLASSES, stormPosition, EXPLORE, ZONE, CLOUD_FIELD }
 import { cellHash, fbmImg, fbmGame } from './zoneTsl.js';
 import { ZoneFleets } from './zoneFleets.js';
 import { NEBULA_VARIANTS } from './zoneBakeStamp.js';
-import { buildZoneClouds, cloudNoisePlaceholder } from './zoneClouds.js';
+import { buildZoneClouds, cloudNoisePlaceholder, sampleCloudTile } from './zoneClouds.js';
 import { CLOUD_NOISE } from './zoneCloudNoise.js';
 import { ZONE_STAR_SIZE } from '../../render/zoneScreen.js';
 
@@ -41,6 +41,11 @@ const KIND_VARIANTS = Object.freeze({
 });
 /** Wygląd „chmury”: tło galaktyki przygaszone (pasma tylko ledwie widoczne), ośrodek prawie zgaszony. */
 export const ZONE_LOOK = Object.freeze({ bgGain: 0.16, ism: 0.12 });
+/**
+ * Faktura mgławic z bliska: zakres przybliżenia [px logiczne na ly], w którym wchodzi, siła i skale kafla szumu
+ * [uv na ly, waga, przesunięcie uv].
+ */
+const NEB_FINE = Object.freeze({ zoom0: 110, zoom1: 420, gain: 1.0, scales: Object.freeze([[1 / 2.6, 0.5, 0.11, 0.73], [1 / 0.7, 0.32, 0.57, 0.29], [1 / 0.19, 0.18, 0.83, 0.41]]) });
 /** Duszek sięga 1,3 × półosi elipsy (miękki brzeg poza elipsą rozgrywki). */
 const SPRITE_EXTENT = 1.3;
 const FLASH_CAP = 24;
@@ -259,6 +264,7 @@ export class ZoneImage {
       const vQ = varyingProperty('vec2', 'vNebQ');
       const vUv = varyingProperty('vec2', 'vNebUv');
       const vG = varyingProperty('float', 'vNebG');
+      const vNW = varyingProperty('vec2', 'vNebW');
       const mat = emitterMaterial(`Strefa:mglawica:${NEBULA_VARIANTS[g.v].name}${g.dark ? ':ciemna' : ''}`,
         g.dark ? THREE.NormalBlending : THREE.AdditiveBlending);
       mat.positionNode = Fn(() => {
@@ -275,14 +281,32 @@ export class ZoneImage {
         const s = sin(b.x);
         const gx = a.x.add(lu.mul(c)).sub(lv.mul(s));
         const gy = a.y.add(lu.mul(s)).add(lv.mul(c));
+        vNW.assign(vec2(gx, gy));
         return vec3(gx, gy.negate(), 0.0);
       })();
       const base = texture(placeholderTexture(false), vec2(0));
       this._nebBases.push({ base, v: g.v });
+      const fine = this.look === 'chmury';
       mat.fragmentNode = Fn(() => {
         const r = length(vQ);
         const mask = float(1.0).sub(smoothstep(0.62, 1.0, r));
-        const c = base.sample(vUv).rgb;
+        const c = vec3(0.0).toVar();
+        c.assign(base.sample(vUv).rgb);
+        if (fine) {
+          // FAKTURA Z BLISKA: duszek 1280 × 800 na kilkanaście–kilkadziesiąt ly jest przy locie i dalszym przybliżeniu
+          // powiększany wielokrotnie (rozmyty) — kłęby z kafla szumu w dwóch skalach modulują jasność (ciemne żyłki w
+          // zagłębieniach, jaśniejsze grzbiety); wchodzą z przybliżeniem (z dala wyłączone — obraz jak z wypieku)
+          const kz = smoothstep(NEB_FINE.zoom0, NEB_FINE.zoom1, U.pxPerLy);
+          const d = float(0.0).toVar();
+          for (const [s, wgt, ox, oy] of NEB_FINE.scales) {
+            const uv = vec2(0.0).toVar();
+            uv.assign(vNW.mul(s).add(vec2(ox, oy)));
+            const o = vec4(0.0).toVar();
+            sampleCloudTile(this._noiseA, uv, U.cloudLod.add(Math.log2(s)), o);
+            d.addAssign(o.r.sub(CLOUD_NOISE.meanH).mul(wgt));
+          }
+          c.mulAssign(max(d.mul(kz).mul(NEB_FINE.gain).add(1.0), 0.0));
+        }
         // AdditiveBlending three = (SrcAlpha, One): alfa 1, inaczej nic nie dochodzi (pułapka 43).
         if (!g.dark) return vec4(c.mul(mask).mul(vG).mul(U.nebGain), 1.0);
         // Ciemna mgławica: pył zasłania tło (alfa z gęstości wypieku), brzeg lekko podświetlony.

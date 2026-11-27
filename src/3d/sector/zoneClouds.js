@@ -22,13 +22,19 @@ import { cellHash, fbmGame } from './zoneTsl.js';
 import { acesGryInv } from '../skybake/skyGameColor.js';
 import { CLOUD_NOISE } from './zoneCloudNoise.js';
 
-/** Skale kafla szumu [uv na ly]: kłęby duże, średnie, drobne; erozja; `warpLy` — przesunięcie dziedziny [ly]. */
-export const CLOUD_SCALES = Object.freeze({ a0: 1 / 23, a1: 1 / 7.1, a2: 1 / 2.3, warpLy: 0.75, erode: 1 / 1.35 });
+/**
+ * Skale kafla szumu [uv na ly]: kłęby duże, średnie, drobne i dwie skale detalu (gracz przybliża do 760 jednostek
+ * ekranu na ly — do ~1500 px bufora na ly; bez nich chmura z bliska to rozmyty kafel); erozja; `warpLy` — przesunięcie
+ * dziedziny [ly].
+ */
+export const CLOUD_SCALES = Object.freeze({ a0: 1 / 23, a1: 1 / 7.1, a2: 1 / 2.3, a3: 1 / 0.62, a4: 1 / 0.17, warpLy: 0.75, erode: 1 / 1.35 });
+/** Udział skal w wysokości kłębów H (suma 1): duże → najdrobniejsze (dwie ostatnie niosą detal najbliższego przybliżenia). */
+export const CLOUD_HEIGHT_WEIGHTS = Object.freeze([0.46, 0.3, 0.14, 0.07, 0.03]);
 /**
  * Wygląd chmur. Barwy w wartościach EKRANU (liniowo; shader odwraca ACES gry): cień, masa, grzbiet w świetle,
  * poświata własna w głębi, srebrny brzeg, iskry. `puff` / `fray` — o ile kłęby i strzępy przesuwają próg pola
  * (falowanie brzegu), `cover` — próg miękki pokrycia, `deep` — pole pełnej grubości, `alpha` — krycie brzeg / głębia,
- * `relief` — siła reliefu skali dużej / średniej / drobnej, `edgeRound` — zaokrąglenie brzegu skupiska.
+ * `relief` — siła reliefu pięciu skal kłębów (duża → najdrobniejsza), `edgeRound` — zaokrąglenie brzegu skupiska.
  */
 export const CLOUD_LOOK = Object.freeze({
   shadow: [0.006, 0.011, 0.055],
@@ -54,9 +60,41 @@ export const CLOUD_LOOK = Object.freeze({
   cover: [0.4, 0.6],
   deep: 1.3,
   alpha: [0.6, 0.96],
-  relief: [2.6, 1.3, 0.3],
+  relief: [2.6, 1.3, 0.3, 0.2, 0.12],
   edgeRound: 0.45
 });
+
+/**
+ * Próbka kafla szumu z jawnym poziomem mipmapy `lod` (= log2 texeli na piksel bufora; ujemny = POWIĘKSZENIE). Kafel
+ * pomniejszany — zwykła próbka trójliniowa. Kafel powiększany — B-spline z czterech próbek dwuliniowych (gładka
+ * pierwsza i druga pochodna: bez kratki texeli i załamań światła na ich brzegach przy dużym przybliżeniu), wchodzi
+ * płynnie w przedziale lod 0 … −1 (bez skoku ostrości przy zoomie). Zapis do zmiennej `out` (vec4) wołającego;
+ * `uv` — zmienna vec2. Gałąź po wartości z uniformu — bez pochodnych w środku.
+ */
+export function sampleCloudTile(tex, uv, lod, out) {
+  If(lod.lessThan(0.0), () => {
+    const N = CLOUD_NOISE.size;
+    const st = uv.mul(N).sub(0.5).toVar();
+    const i = floor(st).toVar();
+    const f = st.sub(i).toVar();
+    const f2 = f.mul(f).toVar();
+    const f3 = f2.mul(f).toVar();
+    // wagi B-spline: w0 = (1 − f)³ / 6, w1 = (3f³ − 6f² + 4) / 6, w2 = (−3f³ + 3f² + 3f + 1) / 6, w3 = f³ / 6
+    const w0 = float(1.0).sub(f).mul(float(1.0).sub(f)).mul(float(1.0).sub(f)).div(6.0).toVar();
+    const w1 = f3.mul(3.0).sub(f2.mul(6.0)).add(4.0).div(6.0).toVar();
+    const w3 = f3.div(6.0).toVar();
+    const g0 = w0.add(w1).toVar();
+    const g1 = float(1.0).sub(g0).toVar();
+    const p0 = i.add(w1.div(g0)).sub(0.5).div(N).toVar();
+    const p1 = i.add(w3.div(g1)).add(1.5).div(N).toVar();
+    const bs = vec4(0.0).toVar();
+    bs.assign(tex.sample(vec2(p0.x, p0.y)).level(0.0).mul(g0.x).add(tex.sample(vec2(p1.x, p0.y)).level(0.0).mul(g1.x)).mul(g0.y)
+      .add(tex.sample(vec2(p0.x, p1.y)).level(0.0).mul(g0.x).add(tex.sample(vec2(p1.x, p1.y)).level(0.0).mul(g1.x)).mul(g1.y)));
+    out.assign(mix(tex.sample(uv).level(0.0), bs, min(lod.negate(), 1.0)));
+  }).Else(() => {
+    out.assign(tex.sample(uv).level(lod));
+  });
+}
 
 /** Najwięcej burz jednego skupiska w obrazie (generator daje do 4). */
 export const STORMS_PER_CLOUD = 4;
@@ -185,8 +223,17 @@ export function buildZoneClouds(sector, U, texA, texB, { ZONE, CLOUD_FIELD }) {
   const S = CLOUD_SCALES;
   const HM = CLOUD_NOISE.meanH;
   const L = CLOUD_LOOK;
-  // poziom mipmapy skali s: log2(texele kafla na piksel bufora) = cloudLod + log2(s), nie mniej niż 0
-  const lodOf = (s) => max(U.cloudLod.add(Math.log2(s)), 0.0);
+  // poziom mipmapy skali s: log2(texele kafla na piksel bufora) = cloudLod + log2(s); ujemny = kafel powiększany
+  const lodRaw = (s) => U.cloudLod.add(Math.log2(s));
+  const HW = CLOUD_HEIGHT_WEIGHTS;
+  // próbka kafla w skali s z przesunięciem (dryf) → zmienna vec4
+  const tile = (tex, pos, s, off) => {
+    const uv = vec2(0.0).toVar();
+    uv.assign(pos.mul(s).add(off));
+    const o = vec4(0.0).toVar();
+    sampleCloudTile(tex, uv, lodRaw(s), o);
+    return o;
+  };
 
   mat.fragmentNode = Fn(() => {
     const out = vec4(0.0).toVar();
@@ -216,16 +263,20 @@ export function buildZoneClouds(sector, U, texA, texB, { ZONE, CLOUD_FIELD }) {
       ).toVar();
       const wd = vec2(0.0).toVar();
       wd.assign(w.add(wp.mul(S.warpLy)));
-      const a0 = texA.sample(wd.mul(S.a0).add(vec2(t.mul(0.0006), t.mul(0.0004)))).level(lodOf(S.a0)).rgb.toVar();
-      const a1 = texA.sample(wd.mul(S.a1).add(vec2(0.37, 0.61)).add(vec2(t.mul(-0.0022), t.mul(0.0015)))).level(lodOf(S.a1)).rgb.toVar();
-      const a2 = texA.sample(wd.mul(S.a2).add(vec2(0.83, 0.19)).add(vec2(t.mul(0.006), t.mul(0.0045)))).level(lodOf(S.a2)).rgb.toVar();
-      const er = texB.sample(wd.mul(S.erode).add(vec2(t.mul(-0.009), t.mul(0.006)))).level(lodOf(S.erode)).r.toVar();
+      const a0 = tile(texA, wd, S.a0, vec2(t.mul(0.0006), t.mul(0.0004)));
+      const a1 = tile(texA, wd, S.a1, vec2(0.37, 0.61).add(vec2(t.mul(-0.0022), t.mul(0.0015))));
+      const a2 = tile(texA, wd, S.a2, vec2(0.83, 0.19).add(vec2(t.mul(0.006), t.mul(0.0045))));
+      // detal najbliższego przybliżenia (z dala mipmapa uśrednia go do stałej)
+      const a3 = tile(texA, wd, S.a3, vec2(0.21, 0.47).add(vec2(t.mul(-0.011), t.mul(0.008))));
+      const a4 = tile(texA, wd, S.a4, vec2(0.59, 0.13).add(vec2(t.mul(0.02), t.mul(-0.015))));
+      const er = tile(texB, wd, S.erode, vec2(t.mul(-0.009), t.mul(0.006))).r.toVar();
       // wysokość kłębów: duże + średnie + drobne
       const H = float(0.0).toVar();
-      H.assign(a0.r.mul(0.5).add(a1.r.mul(0.33)).add(a2.r.mul(0.17)));
+      H.assign(a0.r.mul(HW[0]).add(a1.r.mul(HW[1])).add(a2.r.mul(HW[2])).add(a3.r.mul(HW[3])).add(a4.r.mul(HW[4])));
       // gradient reliefu po (x, y): kłęby wysokie w proporcji do rozmiaru (duże niosą światło, drobne tylko fakturę)
       const gH = vec2(0.0).toVar();
-      gH.assign(a0.gb.sub(0.5).mul(L.relief[0]).add(a1.gb.sub(0.5).mul(L.relief[1])).add(a2.gb.sub(0.5).mul(L.relief[2])));
+      gH.assign(a0.gb.sub(0.5).mul(L.relief[0]).add(a1.gb.sub(0.5).mul(L.relief[1])).add(a2.gb.sub(0.5).mul(L.relief[2]))
+        .add(a3.gb.sub(0.5).mul(L.relief[3])).add(a4.gb.sub(0.5).mul(L.relief[4])));
 
       // ── pokrycie: pole rozgrywki przesunięte kłębami (brzeg faluje wokół progu rozgrywki) ──
       const ramp = min(q.mul(F.noiseRamp), 1.0).toVar();
