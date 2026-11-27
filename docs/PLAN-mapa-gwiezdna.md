@@ -1032,3 +1032,11 @@ ekranu o połowę mniejsze); najbliższe przybliżenie 420 px / ly (2,2 × lot),
   strefy w px CSS × 1,25 (ten sam kadr w ly); 0 pipeline'ów synchronicznych. NIESPRAWDZONE (maszyna zajęta — gra
   użytkownika): 2 błędy konsoli w kroku „Słońce (P2b do przeładowania)” tego przebiegu (treści nie zapisano — przebieg
   skończył się w trybie off bez `wynik.json`; z `crossBoundary(600)` ten krok miał 0 błędów) i cały tryb off przejść.
+
+SKALA EKRANU I DETAL Z BLISKA (2026-11-27, po scaleniu jednostki ekranu H / 720 i przybliżenia do 760 jednostek / ly):
+poziom mipmapy kafli chmur liczony z px BUFORA na ly (wcześniej z zoomu w px okna — błąd przy jednostce ≠ 1); kłęby
+dostały dwie drobniejsze skale kafla (razem pięć) i próbkowanie B-spline przy powiększeniu kafla; mgławice-ozdoby —
+fakturę z kafla szumu wchodzącą między 60 a 260 jednostek / ly (duszek 1280 × 800 był z bliska gładką plamą). Zrzuty
+strony roboczej: 1280 × 720 () i 5120 × 1440 ( — sprzed wzmocnienia
+faktury mgławic; chmury aktualne): przy 760 jednostkach / ly bez kratki, pasm i rozmycia. W grze (, 1280 × 720, oba tryby): 0 błędów, 0 pipeline'ów synchronicznych strefy, klatka strefy na GPU 0,20 ms
+(off) / 0,19 ms (worker). Koszt klatki w 5120 × 1440 w grze — nadal niezmierzony.
