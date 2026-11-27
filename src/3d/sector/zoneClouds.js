@@ -6,17 +6,17 @@
 // (hasz u32) — brzeg widoczny pokrywa się z brzegiem działania przy każdym przybliżeniu. Wygląd kłębów (relief, erozja
 // brzegów, drobny detal) z dwóch kafli szumu z plików (`zoneCloudNoise.js`; poziom mipmapy liczony wprost z przybliżenia
 // — próbki bez pochodnych, więc ciężka część siedzi w gałęzi „pole > 0”):
-//   wysokość kłębów H (trzy skale, wolny dryf) → pokrycie (pole rozgrywki zjadane przez H i drobne komórki) → relief ze
-//   światłem z gradientu z kafla (bez dodatkowych próbek) + gradient pola płatów (zaokrąglenie brzegu skupiska),
-//   poświata własna rosnąca ku środkowi, srebrny brzeg, iskry w gęstych częściach, światło barwne od serca (mgławicy),
-//   krycie: chmura zasłania gwiazdy tła (mieszanie z alfą premultiplied — One, OneMinusSrcAlpha).
+//   wysokość kłębów H (trzy skale, wolny dryf) → WELON (szeroka ciemna otoczka od progu działania) i MASA (próg pola
+//   przesunięty kłębami — brzeg faluje wokół wartości rozgrywki) → relief ze światłem z gradientu z kafla (bez
+//   dodatkowych próbek) + gradient pola płatów (zaokrąglenie brzegu), jaśniejszy środek, chmura burzowa w promieniu
+//   burzy, iskry w gęstych częściach, światło barwne od serca (mgławicy); chmura zasłania gwiazdy tła (mieszanie z
+//   alfą premultiplied — One, OneMinusSrcAlpha).
 // Moduł renderu: bez window, DOM i stanu gry; graf RAZ; dane per skupisko w atrybutach instancji i tablicach uniformów.
 import * as THREE from 'three/webgpu';
 import {
-  Fn, If, Loop, attribute, clamp, cos, dot, exp, float, floor, int, length, max, min, mix, normalize, positionGeometry,
-  sin, smoothstep, texture, uint, uniformArray, varyingProperty, vec2, vec3, vec4
+  Fn, If, Loop, attribute, clamp, dot, exp, float, floor, int, length, max, min, mix, normalize, positionGeometry,
+  sin, smoothstep, uint, uniformArray, varyingProperty, vec2, vec3, vec4
 } from 'three/tsl';
-import { ZONE, NEBULA_FIELD } from '../../game/sector/index.js';
 import { cellHash, fbmGame } from './zoneTsl.js';
 import { acesGryInv } from '../skybake/skyGameColor.js';
 import { CLOUD_NOISE } from './zoneCloudNoise.js';
@@ -85,10 +85,11 @@ export function configureCloudNoiseTexture(t) {
 
 /**
  * Pole płatów skupiska w TSL — port 1:1 `nebulaFieldAt`: q = Σ w · max(1 − d²/r², 0)², oraz jego gradient po (x, y).
+ * `NEBULA_FIELD` — stałe wzoru rozgrywki (podaje wołający: moduł chmur nie importuje modułów gry — szew renderu),
  * `lobes` — tablica uniformów vec4 (x, y, r, w), `base` — indeks pierwszego płata skupiska (int), `w` — punkt [ly].
  * Zapis do zmiennych `q` (float) i `gq` (vec2) podanych przez wołającego.
  */
-export function cloudFieldTsl(lobes, base, w, q, gq) {
+export function cloudFieldTsl(NEBULA_FIELD, lobes, base, w, q, gq) {
   Loop(NEBULA_FIELD.lobesMax, ({ i }) => {
     const L = lobes.element(base.add(i));
     const d = w.sub(L.xy).toVar();
@@ -101,9 +102,10 @@ export function cloudFieldTsl(lobes, base, w, q, gq) {
 
 /**
  * Siatka chmur strefy. `U` — uniformy obrazu (pxPerLy, time, cloudLod, cloudGain), `texA` / `texB` — węzły bazowe
- * kafli szumu (wartość podmieniana po wczytaniu plików).
+ * kafli szumu (wartość podmieniana po wczytaniu plików), `ZONE` / `NEBULA_FIELD` — stałe wzoru rozgrywki
+ * (`src/game/sector/sectorZone.js`; podaje `zoneImage.js`).
  */
-export function buildZoneClouds(sector, U, texA, texB) {
+export function buildZoneClouds(sector, U, texA, texB, { ZONE, NEBULA_FIELD }) {
   const N = sector.nebulae;
   const M = NEBULA_FIELD.lobesMax;
   // płaty: stała liczba na skupisko, brakujące = płat zerowy (r 1, w 0)
@@ -200,7 +202,7 @@ export function buildZoneClouds(sector, U, texA, texB) {
     w.assign(vW);
     const q = float(0.0).toVar();
     const gq = vec2(0.0).toVar();
-    cloudFieldTsl(lobes, int(vB.z.add(0.5)), w, q, gq);
+    cloudFieldTsl(NEBULA_FIELD, lobes, int(vB.z.add(0.5)), w, q, gq);
     If(q.greaterThan(0.0), () => {
       // ── wzór rozgrywki (jak nebulaDensityAt) ──
       const seed = uint(vB.x.add(0.5)).mul(uint(65536)).add(uint(vB.y.add(0.5))).toVar();

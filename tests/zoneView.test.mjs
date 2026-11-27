@@ -113,6 +113,10 @@ test('chmury: wzór w shaderze jak nebulaDensityAt (pole płatów, szum rozgrywk
   assert.match(img, /s\.assign\(q\.add\(nz\.sub\(0\.5\)\.mul\(F\.noise\)\.mul\(min\(q\.mul\(F\.noiseRamp\), 1\.0\)\)\)\);/);
   assert.match(img, /const k = ZONE\.nebulaNoiseScale;/);
   assert.match(img, /const F = NEBULA_FIELD;/);
+  // stałe wzoru podaje zoneImage.js z modułu rozgrywki (moduł chmur sam nie importuje gry — szew renderu)
+  const zi = readFileSync(new URL('../src/3d/sector/zoneImage.js', import.meta.url), 'utf8');
+  assert.match(zi, /buildZoneClouds\(sector, this\.U, this\._noiseA, this\._noiseB, \{ ZONE, NEBULA_FIELD \}\)/);
+  assert.doesNotMatch(img, /from '\.\.\/\.\.\/game\//);
 });
 
 test('chmury: płaty każdego skupiska w tablicy uniformów jak w danych, brakujące — płat zerowy; burze po kolei', async () => {
@@ -121,7 +125,8 @@ test('chmury: płaty każdego skupiska w tablicy uniformów jak w danych, brakuj
   const { uniform, texture, vec2 } = await import('three/tsl');
   const { cloudNoisePlaceholder } = await import('../src/3d/sector/zoneClouds.js');
   const U = { pxPerLy: uniform(100), time: uniform(0), cloudLod: uniform(0), cloudGain: uniform(1) };
-  const c = buildZoneClouds(sector, U, texture(cloudNoisePlaceholder(), vec2(0)), texture(cloudNoisePlaceholder(), vec2(0)));
+  const { ZONE } = await import('../src/game/sector/index.js');
+  const c = buildZoneClouds(sector, U, texture(cloudNoisePlaceholder(), vec2(0)), texture(cloudNoisePlaceholder(), vec2(0)), { ZONE, NEBULA_FIELD });
   const M = NEBULA_FIELD.lobesMax;
   const arr = c.lobes.array;
   assert.equal(arr.length, sector.nebulae.length * M);

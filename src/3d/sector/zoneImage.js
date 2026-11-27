@@ -24,7 +24,7 @@ import { acesGryInv } from '../skybake/skyGameColor.js';
 import { acesGry } from '../tsl/kolorGry.js';
 import { skyStarField } from '../skyStars.tsl.js';
 import { fxRandom } from '../fx/fxRandom.js';
-import { starColorRgb, STAR_CLASSES, stormPosition, EXPLORE, ZONE } from '../../game/sector/index.js';
+import { starColorRgb, STAR_CLASSES, stormPosition, EXPLORE, ZONE, NEBULA_FIELD } from '../../game/sector/index.js';
 import { cellHash, fbmImg, fbmGame } from './zoneTsl.js';
 import { ZoneFleets } from './zoneFleets.js';
 import { NEBULA_VARIANTS } from './zoneBakeStamp.js';
@@ -137,7 +137,7 @@ export class ZoneImage {
     this._buildBackground();
     this._buildNebulae();
     if (clouds) {
-      const c = buildZoneClouds(sector, this.U, this._noiseA, this._noiseB);
+      const c = buildZoneClouds(sector, this.U, this._noiseA, this._noiseB, { ZONE, NEBULA_FIELD });
       this.clouds = this._add(c.mesh, -850);
       this._cloudStorms = c.storms;
     } else this._buildHaze();
