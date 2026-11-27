@@ -901,3 +901,57 @@ przeglądarki, nie częstotliwość ekranu.
 
 Co dalej (do decyzji): reszta pasa w workerze to teraz czekanie na GPU (bank 3,8–4,1 s kompilacji, w hf-0004 odczyt
 3,5 s za wypiekiem planet), a wątek workera stoi ~40% czasu ładowania.
+
+### Skupiska chmur zamiast mgławic-plam (decyzja użytkownika 2026-11-27)
+
+Słowa użytkownika: „na mapie gwiezdnej powinny być skupiska chmur — w które jak wlecisz, to masz mniejszy zasięg radaru
+(ciężej cię wykryć) i wolniej lecisz. Zobacz, jak to wygląda w Starsectorze. Niektóre chmury są burzowe i uszkadzają
+statek.” oraz „mgławice są nawet ładne”. Wcześniej: „obecnie są to jakieś paski rozsiane wszędzie, potrzebuję skupiska
+z o wiele lepszą grafiką”. Wniosek: terenem strefy są CHMURY (czytelny kształt = obszar działania), kolorowe mgławice
+zostają jako ozdoba, a szarobrązowe pasma tła (wypiek galaktyki, sieć ośrodka) schodzą do ledwie widocznych.
+
+ROZPOZNANIE (zrzuty `.tmp/strefa-obraz/przed/off/`, 1920 × 1080): pasma „wszędzie” = wypiek galaktyki `tlo.webp` przy
+`bgGain` 0,42 (ukośna Droga Mleczna z pasami pyłu przez cały sektor) + turkusowa sieć włókien ośrodka międzygwiezdnego
+z bliska; mgławice rozgrywki = duszki z sześciu wspólnych wypieków 1280 × 800 w elipsie (rozmyte z bliska: ~30–50 px
+na ly przy locie 190 px / ly), mgiełka wzoru rozgrywki przy `hazeGain` 0,04 praktycznie niewidoczna — gracz nie widział,
+gdzie teren działa.
+
+DANE (SECTOR_VERSION 2 — układy i szlaki bez zmian; zmienia się opis i rozmieszczenie terenu):
+- `sector.nebulae` (nazwa pola sprzed chmur) = 14 SKUPISK CHMUR: płaty-koła (do 12; `lobes` — płaska tablica x, y, r, w;
+  w < 0 = pustka) w formach po kolei: kłąb, łuk z zatoką, pasmo, pierścień z pustką (+ 1–2 kłębki przy brzegu). Pola:
+  `form`, `r` (okrąg opisany — poza nim gęstość 0), `rx` / `ry` / `angle` (obwiednia — układ burz i starszych narzędzi),
+  `heart` (elipsa mgławicy-ozdoby; `kind` „ciemna” → brak), `density`, `seed`, `storms`.
+- Gęstość: `nebulaDensityAt` = `density` · próg(q + (szum − 0,5) · 1,1 · min(3q, 1)) · (0,7 + 0,6 · szum), q = Σ w ·
+  (1 − d²/r²)² (`NEBULA_FIELD`). Udział pola w sektorze 14,6% (przed zmianą ~14%) — spowolnienie i osłona czujników
+  działają jak dotąd, w innych miejscach i kształtach. Rdzeń czysty (okrąg opisany ≥ 22 ly od Słońca; skupisko graniczne
+  ≥ 14 ly, ≤ 40 ly), 20 burz na gęstych płatach (najwyżej 4 w skupisku, po kolei w `sector.storms`), 35 układów w chmurach.
+- Koszt `zoneAt` 0,31 µs na punkt (przed: tego samego rzędu); młoda sterta V8 rośnie jak przed zmianą (pakowanie u32
+  haszy `fbm2` — nie obiekty; pomiar tym samym skryptem na obu wersjach: 1,45 → 1,49 MB na 4000 wywołań).
+
+OBRAZ (`src/3d/sector/zoneClouds.js`, kafle `zoneCloudNoise.js`): wzór rozgrywki liczony w shaderze 1:1 (płaty z
+tablicy uniformów, fbm na u32) — brzeg chmury = brzeg działania przy każdym przybliżeniu, bez tekstur na skupisko.
+Wygląd z dwóch kafli szumu 512 × 512 z plików (`chmury-a.png`: wysokość kłębów z kopuł Worleya w czterech skalach +
+gradient → światło reliefu bez dodatkowych próbek; `chmury-b.png`: drobne komórki i dwa gładkie szumy), trzy skale
+kłębów z wolnym dryfem, poziom mipmapy liczony z przybliżenia (próbki bez pochodnych — ciężka część tylko tam, gdzie pole
+> 0). Warstwy: welon (ciemna miękka otoczka od progu działania) → masa (kłęby ze światłem z lewej-góry, cieniem w
+zagłębieniach, jaśniejszym środkiem) → iskry; chmura zasłania gwiazdy tła (mieszanie premultiplied). Burze: fioletowa
+masa z pulsującą poświatą w promieniu burzy (położenia co klatkę w tablicy uniformów) + dotychczasowe wiry, błyski i
+pioruny. Mgławice z sześciu wypieków rysują się jako SERCA skupisk (zatoka łuku, pustka pierścienia, środek kłębu).
+Tło: `bgGain` 0,42 → 0,16, ośrodek × 0,12 (`ZONE_LOOK`).
+
+PLIKI I PAMIĘĆ: + `chmury-a.png` 0,78 MB, `chmury-b.png` 0,82 MB (razem katalog 8,0 MB); GPU + 2 × 512² RGBA8 z
+mipmapami ≈ 2,8 MB; tablice uniformów 168 + 20 vec4. Kafle liczy `node scripts/strefa-szum.mjs` (czysty JS, ~0,45 s;
+w grze tylko zapas przy braku pliku). Obrazy tła i mgławic bez nowego wypieku (zależą od ziarna sektora, nie wersji).
+
+A/B: `?chmury=stare` — dawny wygląd na nowych danych (duszki mgławic w obwiedni skupiska, pełne tło i ośrodek, bez
+chmur) do czasu oceny użytkownika; potem dawna gałąź i jej mgiełka do usunięcia.
+
+NARZĘDZIE WYGLĄDU: `node scripts/webgpu/strefa-chmury.mjs` — sam `ZoneImage` na własnym rendererze z postem jak gra
+(~20 s na przebieg, zrzuty: sektor, skupisko w trzech przybliżeniach, burza, `--wszystkie 1`); wynik w grze sprawdza
+`strefa-obraz-gra.mjs`.
+
+DO ZROBIENIA (kolejne kroki tego etapu): rodzaje i barwy skupisk (dziś wszystkie granatowe), ruch chmur burzowych
+(wir), głębia z paralaksy drugiej warstwy, strojenie widoku całego sektora, pomiar kosztu klatki w 5120 × 1440.
+SPRAWY POZA OBRAZEM (dla sesji prowadzącej): napis HUD „mgławica N%” → „chmury N%” (klej 1A), uszkodzenia od burzy
+(`zoneAt().hazard` jest, nikt go nie zużywa — `src/game/zone/**`), demo `dema/mapa-gwiezdna*` rysuje teren po staremu
+(duszki w obwiedni, dawny wzór mgiełki — obraz dema starszy niż gra).

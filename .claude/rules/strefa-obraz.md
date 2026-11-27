@@ -93,8 +93,39 @@ Stan: scena strefy w grze w obu trybach renderu — warstwy dema `dema/mapa-gwie
 - PUŁAPKI: harness zamraża `performance.now()` strony — pętle czekania w narzędziach liczą próby, nie zegar.
   `SkyBaker` jest w grafie gry — jego eksport PNG idzie przez `createCanvas2D` (bez DOM). Rodzaj mgławicy → warianty
   wypieku: `KIND_VARIANTS` w `zoneImage.js`; zmiana wzoru gęstości po stronie gry (`nebulaDensityAt`) = zmiana
-  `_buildHaze` (strażnik wzoru w `tests/zoneView.test.mjs`). Losowość obrazu (błyski, pioruny) — `fxRandom`.
-- JAK SPRAWDZIĆ: `node --test tests/zoneView.test.mjs` (WGSL w Node, blok, lekkie strony, getter przejścia);
+  w `zoneClouds.js` (§ „Chmury strefy”). Losowość obrazu (błyski, pioruny) — `fxRandom`.
+- PUŁAPKA KWADU W OSIACH GRY: siatka liczona w osiach strefy (y w dół) i odbijana do sceny (Y = −y) ma odwrócony zwrot
+  trójkątów — kwad znika BEZ błędu (culling tyłu). Pozycja wierzchołka: `gy = y − q.y · r` (wzór chmur i duszków mgławic).
+
+## Chmury strefy (teren: wolniej i trudniej wykryć; decyzja użytkownika 2026-11-27)
+
+- CO TO JEST: skupiska chmur jak w nadprzestrzeni Starsectora — czytelny kształt na mapie = obszar działania
+  (`nebulaDensityAt`: spowolnienie, osłona czujników), część chmur burzowa. Kolorowe mgławice z wypieków zostają jako
+  ozdoba — SERCE skupiska (`n.heart`). Dane: reguła `mapa-gwiezdna` („CHMURY”), liczby i decyzje: `docs/PLAN-mapa-gwiezdna.md`
+  § „Skupiska chmur”.
+- PLIKI: `zoneClouds.js` (siatka i materiał `Strefa:chmury`, `CLOUD_LOOK` — wszystkie nastawy wyglądu, `CLOUD_SCALES`),
+  `zoneCloudNoise.js` (kafle szumu — czysty JS), `public/assets/strefa/chmury-a.png` / `-b.png`, narzędzia
+  `scripts/strefa-szum.mjs` i `scripts/webgpu/strefa-chmury.mjs` (+ strona `strefa-chmury-strona.*`).
+- KSZTAŁT = WZÓR ROZGRYWKI W SHADERZE: pole płatów (`cloudFieldTsl` — tablica uniformów `strefaChmuryPlaty`, stała
+  pętla `NEBULA_FIELD.lobesMax`, brakujące płaty zerowe) + `fbmGame` na u32 — port 1:1 `nebulaFieldAt` /
+  `nebulaDensityAt`. Zmiana wzoru po stronie gry = ta sama zmiana tu (strażnik tekstu i liczb w `tests/zoneView.test.mjs`).
+  Wygląd przesuwa próg pola kłębami WOKÓŁ wartości rozgrywki (`puff` · (H − średnia H)) — brzeg faluje, średnio zostaje.
+- WYGLĄD: wysokość kłębów H z kafla A w trzech skalach (wolny dryf — życie chmur) → welon (szeroka ciemna otoczka od
+  progu działania) + masa (światło kluczowe z lewej-góry z normalnej: gradient z kafla, bez dodatkowych próbek; cień w
+  zagłębieniach; jaśniejszy środek) + iskry; barwy w wartościach EKRANU (shader odwraca ACES gry — `acesGryInv`), iskry
+  w HDR. Mieszanie premultiplied (One, OneMinusSrcAlpha): chmura zasłania gwiazdy tła. Ciężka część w gałęzi
+  „pole > 0” — próbki kafli z jawnym poziomem mipmapy (`U.cloudLod` + log2 skali; bez pochodnych w gałęzi).
+- BURZE W CHMURACH: tablica uniformów `strefaChmuryBurze` (x, y, r) pisana co klatkę w `_updateStorms`; skupisko niesie
+  indeks pierwszej burzy i liczbę (burze skupiska leżą w `sector.storms` jedna za drugą — strażnik w testach sektora),
+  najwyżej `STORMS_PER_CLOUD`. Wiry, błyski i pioruny rysują się nad chmurami jak dotąd.
+- KAFLE SZUMU: 512 × 512, RGB dane LINIOWE (`NoColorSpace`), zawijanie, mipmapy; pliki PNG bezstratne = wzór z kodu bajt
+  w bajt (strażnik), część `szum` stempla; gra bez pliku liczy ten sam wzór sama (~0,45 s, ostrzeżenie). Zmiana wzoru →
+  `CLOUD_NOISE.version` + 1, `node scripts/strefa-szum.mjs`, `meanH` ze średniej nowego kafla.
+- TŁO przy chmurach: `ZONE_LOOK` — wypiek galaktyki `bgGain` 0,16 (pasma ledwie widoczne), ośrodek × 0,12, serca × 0,9.
+- A/B: `?chmury=stare` (`ZoneImage` `look: 'stare'`) — dawny wygląd na nowych danych, do usunięcia po ocenie użytkownika.
+- SZYBKIE ZRZUTY WYGLĄDU: `node scripts/webgpu/strefa-chmury.mjs --out .tmp/chmury/<tag> [--skupisko mg-2]
+  [--wszystkie 1] [--look stare]` — sam obraz strefy z postem jak gra, ~20 s; nie zastępuje sprawdzenia w grze.
+- JAK SPRAWDZIĆ: `node --test tests/zoneView.test.mjs` (WGSL w Node, blok, lekkie strony, getter przejścia, wzór chmur, kafle szumu);
   w grze `node scripts/webgpu/strefa-obraz-gra.mjs [--tryby off,worker] [--demo 1] [--pomiar 1]` — zrzuty scen dema
   w obu trybach (`.tmp/strefa-obraz/<tag>/`), porównanie z demem i off ↔ worker, powrót do układu, pipeline'y
   synchroniczne i błędy (ma być 0), czas klatki, `--tylko wypiek` (tryb off) — czas planu NARAZ (zapas) i zgodność

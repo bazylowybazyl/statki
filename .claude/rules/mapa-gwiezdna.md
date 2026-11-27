@@ -45,10 +45,15 @@ paths:
 - PUNKTY SKOKU = ROGI ŚWIATA UKŁADU (demo i stare zapisy): cztery na okręgu `ZONE.jumpRadius` pod 45° (NE / NW / SW /
   SE, `JUMP_CORNERS`) — wejście punktem K → róg K świata (`worldEntryFromJump`), wyjście rogiem K → punkt K strefy +
   `exitOffset` na zewnątrz (`zoneExitFromWorld`). Stary zapis z rogiem → kąt rogu (`cornerAngle`).
-- MGŁAWICE: rozgrywka liczy gęstość z elipsy i szumu (`nebulaDensityAt`, `fbm2`) — obraz to wypieki stylu „mgławica” w
-  tej samej elipsie + MGIEŁKA ROZGRYWKI w TSL, port 1:1 `nebulaDensityAt` (hasz lowbias32 na u32, ziarno w dwóch
-  połówkach 16-bitowych — float32 nie trzyma 32 bitów). Zmiana wzoru gęstości po stronie gry = ta sama zmiana w
-  `_buildHaze` (`dema/mapa-gwiezdna-obraz.js`), inaczej HUD („mgławica 60%”) rozjedzie się z obrazem.
+- CHMURY (teren strefy; pole danych nadal `sector.nebulae` — nazwa sprzed chmur): skupisko = płaty-koła (`lobes`,
+  do `NEBULA_FIELD.lobesMax`, w < 0 — pustka) w formie kłąb / łuk / pasmo / pierścień; gęstość `nebulaDensityAt` =
+  pole płatów (`nebulaFieldAt`) + szum `fbm2` tylko tam, gdzie pole istnieje (poza okręgiem `n.r` zawsze 0). Burze krążą
+  wokół gęstych płatów, burze jednego skupiska leżą w `sector.storms` jedna za drugą (obraz na tym polega). `n.heart` —
+  mgławica-ozdoba (sam obraz). Obraz gry liczy TEN SAM wzór w shaderze (`src/3d/sector/zoneClouds.js`: hasz lowbias32
+  na u32, ziarno w dwóch połówkach 16-bitowych) — zmiana wzoru albo stałych `NEBULA_FIELD` = ta sama zmiana tam
+  (strażnik `tests/zoneView.test.mjs`), inaczej HUD rozjedzie się z obrazem. Kształt płatów losuje WŁASNY strumień
+  próby (`'chmury-płaty'`) — strojenie form nie przesuwa rozmieszczenia. Demo `dema/mapa-gwiezdna*` rysuje teren po
+  staremu (duszki mgławic w obwiedni `rx` / `ry` / `angle`, dawny wzór mgiełki) — obraz dema jest starszy niż gra.
 - FLOTY: krok STAŁY `FLEET_TICK` 0,1 s (`stepFleets` zbiera czas klatek, `advanceFleets` — przewijanie), decyzje tylko z
   `rng` rekordu floty → ten sam sektor i te same wejścia gracza = te same floty. Rekord floty = liczby i napisy (migawka =
   JSON); nowe pole stanu floty → inicjalizacja w `createFleets` (kształt obiektu stały, migawka je niesie). Krok bez

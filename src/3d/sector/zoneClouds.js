@@ -21,8 +21,8 @@ import { cellHash, fbmGame } from './zoneTsl.js';
 import { acesGryInv } from '../skybake/skyGameColor.js';
 import { CLOUD_NOISE } from './zoneCloudNoise.js';
 
-/** Skale kafla szumu [uv na ly]: kłęby duże, średnie, drobne; przesunięcie dziedziny; erozja. */
-export const CLOUD_SCALES = Object.freeze({ a0: 1 / 23, a1: 1 / 7.1, a2: 1 / 2.3, warp: 1 / 31, erode: 1 / 1.35 });
+/** Skale kafla szumu [uv na ly]: kłęby duże, średnie, drobne; erozja; `warpLy` — przesunięcie dziedziny [ly]. */
+export const CLOUD_SCALES = Object.freeze({ a0: 1 / 23, a1: 1 / 7.1, a2: 1 / 2.3, warpLy: 1.4, erode: 1 / 1.35 });
 /**
  * Wygląd chmur. Barwy w wartościach EKRANU (liniowo; shader odwraca ACES gry): cień, masa, grzbiet w świetle,
  * poświata własna w głębi, srebrny brzeg, iskry. `puff` / `fray` — o ile kłęby i strzępy przesuwają próg pola
@@ -213,9 +213,15 @@ export function buildZoneClouds(sector, U, texA, texB) {
 
       // ── kłęby z kafli (wolny dryf, przesunięcie dziedziny) ──
       const t = U.time;
-      const wp = texB.sample(w.mul(S.warp).add(vec2(t.mul(0.0011), t.mul(-0.0007)))).level(lodOf(S.warp)).gb.sub(0.5).toVar();
+      // przesunięcie dziedziny liczone wprost (sinusy; faza z ziarna skupiska) — z kafla 8-bitowego dawało schodki
+      // przesunięcia widoczne jako warstwice na kłębach
+      const ph = vB.y.mul(0.0007).add(t.mul(0.004)).toVar();
+      const wp = vec2(
+        sin(w.y.mul(0.23).add(sin(w.x.mul(0.11).add(ph)).mul(1.7)).add(ph.mul(1.3))).add(sin(w.y.mul(0.61).sub(w.x.mul(0.37)).add(ph)).mul(0.45)),
+        sin(w.x.mul(0.21).add(sin(w.y.mul(0.13).sub(ph)).mul(1.9)).add(ph.mul(0.7))).add(sin(w.x.mul(0.57).add(w.y.mul(0.41)).add(ph.mul(2.1))).mul(0.45))
+      ).toVar();
       const wd = vec2(0.0).toVar();
-      wd.assign(w.add(wp.mul(3.2)));
+      wd.assign(w.add(wp.mul(S.warpLy)));
       const a0 = texA.sample(wd.mul(S.a0).add(vec2(t.mul(0.0006), t.mul(0.0004)))).level(lodOf(S.a0)).rgb.toVar();
       const a1 = texA.sample(wd.mul(S.a1).add(vec2(0.37, 0.61)).add(vec2(t.mul(-0.0022), t.mul(0.0015)))).level(lodOf(S.a1)).rgb.toVar();
       const a2 = texA.sample(wd.mul(S.a2).add(vec2(0.83, 0.19)).add(vec2(t.mul(0.006), t.mul(0.0045)))).level(lodOf(S.a2)).rgb.toVar();
