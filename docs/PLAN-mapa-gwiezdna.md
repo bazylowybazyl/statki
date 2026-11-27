@@ -901,3 +901,54 @@ przeglądarki, nie częstotliwość ekranu.
 
 Co dalej (do decyzji): reszta pasa w workerze to teraz czekanie na GPU (bank 3,8–4,1 s kompilacji, w hf-0004 odczyt
 3,5 s za wypiekiem planet), a wątek workera stoi ~40% czasu ładowania.
+
+### Skala ekranu strefy — jednostka z wysokości okna (zgłoszenie użytkownika 2026-11-27)
+
+Zgłoszenie: „na mapie gwiezdnej wszystko wydaje mi się za małe, przybliżenie też jest zablokowane za bardzo”. Przyczyna:
+rozmiary strefy dobierano na klatkach 1280 × 720, a zoom był w px CSS na ly bez związku z oknem — na ekranie 1440 px
+wysokości kadr lotu obejmował 7,6 ly zamiast 3,8, a gwiazdy, okręty, linie i napisy miały te same px co w 720 (względem
+ekranu o połowę mniejsze); najbliższe przybliżenie 420 px / ly (2,2 × lot), gwiazda i okręty z sufitem (20 px przy 267 px
+/ ly, skala 1,35 przy 346 px / ly). Zasady i pliki: reguła `strefa-w-grze`, „Skala ekranu strefy”.
+
+- Jednostka `unit` = clamp(H / 720; 0,75; 3) — stałe kamery, rozmiary gwiazd i okrętów, linie, odsunięcia i trafienia myszą
+  w px logicznych × `unit`; napisy w skali HUD-u gry (clamp(H / 1080; 0,85; 1,4) × 1,05, najmniej 1); najbliższe
+  przybliżenie 760 px logicznych / ly = 4 × lot; krzywe bez sufitów (gwiazda powyżej lotu potęga 0,84, okręty 0,85, ikony
+  × 1,15).
+- Pomiar w grze (`HULLFALL_HARNESS_TAKT=1 node scripts/webgpu/podroz-gra.mjs --skala 1 [--okno 5120x1440]`, strona pustki,
+  liczby z gry; gwiazda klasy o rozmiarze 1, Atlas — sylwetka 24 px przy skali 1, fregata 7 px; granica = promień
+  okręgu 0,6 ly). „Przed” — wzory sprzed zmiany przy tych samych zoomach:
+
+| zoom | wielkość | 720 przed | 720 po | 1440 przed | 1440 po |
+|---|---|---:|---:|---:|---:|
+| cała mapa (`fitZoom`: 6,7 / 13,3 px CSS / ly) | gwiazda | 3 | 3 | 3 | 6 |
+| | Atlas | 10,1 | 11,6 | 10,1 | 23,2 |
+| | fregata | 2,9 | 3,4 | 2,9 | 6,8 |
+| | promień granicy | 4 | 4 | 8 | 8 |
+| lot (190 px / ly; po zmianie × jednostka: 190 / 380) | gwiazda | 14,3 | 14,3 | 14,3 | 28,5 |
+| | Atlas | 24 | 27,6 | 24 | 55,2 |
+| | fregata | 7 | 8,0 | 7 | 16,1 |
+| | promień granicy | 114 | 114 | 114 | 228 |
+| | kadr w pionie | 3,8 ly | 3,8 ly | 7,6 ly | 3,8 ly |
+| najbliżej (420 px / ly; po zmianie 760 / 1520) | gwiazda | 20 | 45,7 | 20 | 91,3 |
+| | Atlas | 32,4 | 89,7 | 32,4 | 179,3 |
+| | fregata | 9,5 | 26,2 | 9,5 | 52,3 |
+| | promień granicy | 252 | 456 | 252 | 912 |
+| | kadr w pionie | 1,7 ly | 0,95 ly | 3,4 ly | 0,95 ly |
+| — | najmniejszy napis | 10 | 10 | 10 | 14 |
+
+- Kliknięcia przez CDP (px CSS): wybór układu i „WYZNACZ KURS” — w 1280 × 720 (worker, off) i 5120 × 1440 (worker) działają.
+  Pierwszy przebieg znalazł starszy błąd: niewidoczny panel dialogu fabuły (`.st-dialogue.scene`, opacity 0,
+  `pointer-events: auto`) zjadał kliki z dołu środka ekranu — na stronie pustki warstwa fabuły nie dostaje `hidden`
+  (strefa nie woła `storyOverlay.update`); mysz panelu teraz tylko z `.on` (`assets/css/story.css`, strażnik
+  w `tests/zoneScreen.test.mjs`).
+- Zrzuty: `.tmp/podroz/skala-720b/<tryb>__skala-1280x720-{mapa,lot,blisko,karta}.png`,
+  `.tmp/podroz/skala-1440/worker__skala-5120x1440-{mapa,lot,blisko,karta}.png`; liczby w `<tryb>__skala-<W>x<H>.json`.
+- Trzy strony (`podroz-gra.mjs --tylkoStrony 1 --stronySol 1`, worker i off): 0 błędów, 0 pipeline'ów synchronicznych.
+- Przejścia przez granicę (`przejscia-gra.mjs --tylko granica`, okno 1600 × 900 — jednostka 1,25): narzędzie z
+  `crossBoundary(600)` nie łapie faz wylotu — stabilizator wyhamowuje Atlas ~960 j. przed okręgiem, wylot rusza dużo później
+  albo wcale (tak samo na `35c2bdb9` sprzed zmiany: bez zrzutów `out` / `hold`); do poprawki w narzędziu sesji efektów.
+  Przebieg z lokalnym `crossBoundary(3000)` (bez commita), tryb worker: wylot, przylot do Słońca i przylot z przeładowaniem
+  do alfa-centauri — wszystkie fazy złapane, `zoomFxLog` jak na bazie (`in` wylotu 2,236 / 1,643 / 0,779 / 0,058), zoom
+  strefy w px CSS × 1,25 (ten sam kadr w ly); 0 pipeline'ów synchronicznych. NIESPRAWDZONE (maszyna zajęta — gra
+  użytkownika): 2 błędy konsoli w kroku „Słońce (P2b do przeładowania)” tego przebiegu (treści nie zapisano — przebieg
+  skończył się w trybie off bez `wynik.json`; z `crossBoundary(600)` ten krok miał 0 błędów) i cały tryb off przejść.
