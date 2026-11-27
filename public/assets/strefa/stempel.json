@@ -1,7 +1,7 @@
 {
   "v": 1,
   "sectorSeed": 1,
-  "sectorVersion": 1,
+  "sectorVersion": 2,
   "kodowanie": "srgb8-dither-acesGryInv",
   "hash": 4254512494,
   "pliki": [
@@ -49,5 +49,13 @@
     }
   ],
   "narzedzie": "scripts/webgpu/strefa-wypiek.mjs",
-  "wypieczono": "2026-11-24"
+  "wypieczono": "2026-11-24",
+  "szum": {
+    "v": 2,
+    "size": 512,
+    "pliki": [
+      "chmury-a.png",
+      "chmury-b.png"
+    ]
+  }
 }

@@ -7,7 +7,7 @@ import {
   generateSector, sectorSummary, lanePath, starDensityAt, SECTOR_DEFAULTS, NAMED_CORE,
   PLANET_TYPES, MAX_ORBIT_AU,
   zoneAt, createZoneSample, stormPosition, jumpPointsOf, jumpPointAt, nearestSystem, worldEntryFromJump,
-  zoneExitFromWorld, ZONE, nebulaDensityAt,
+  zoneExitFromWorld, ZONE, nebulaDensityAt, nebulaFieldAt, NEBULA_FIELD,
   createShip, stepShip, SECTOR_FLIGHT, turnRateAt,
   createExploration, updateExploration, serializeExploration, restoreExploration, EXPLORE,
   createFleets, stepFleets, advanceFleets, fleetSnapshot, restoreFleets, FLEET_MODE, fleetVisibleToPlayer,
@@ -169,6 +169,58 @@ test('ciała układów: rodzaje z listy generatora, orbity rosną i mieszczą si
   // Zawartość układu nie zależy od liczby układów (ziarno ciał = sektor + id).
   const small = generateSector({ seed: 1, count: 60 });
   assert.deepEqual(small.byId.get('tau-ceti').planets, sector.byId.get('tau-ceti').planets);
+});
+
+test('skupiska chmur: płaty w limicie, gęstość 0 poza okręgiem opisanym, rdzeń czysty, burze w chmurach, formy i serca', () => {
+  for (const seed of [1, 7, 42]) {
+    const sec = seed === 1 ? sector : generateSector({ seed });
+    assert.equal(sec.nebulae.length, sec.options.nebulae, `ziarno ${seed}: liczba skupisk`);
+    const forms = new Set();
+    for (const n of sec.nebulae) {
+      forms.add(n.form);
+      assert.ok(n.lobes.length % 4 === 0 && n.lobes.length / 4 <= NEBULA_FIELD.lobesMax, `${n.id}: płaty`);
+      assert.ok(Object.isFrozen(n.lobes));
+      // okrąg opisany: każdy płat dodatni w środku, na okręgu i poza nim gęstość 0
+      for (let i = 0; i < n.lobes.length; i += 4) {
+        if (n.lobes[i + 3] <= 0) continue;
+        assert.ok(Math.hypot(n.lobes[i] - n.x, n.lobes[i + 1] - n.y) + n.lobes[i + 2] <= n.r + 1e-6, `${n.id}: płat w okręgu`);
+      }
+      for (let k = 0; k < 24; k++) {
+        const a = k / 24 * Math.PI * 2;
+        assert.equal(nebulaDensityAt(n, n.x + Math.cos(a) * n.r * 1.001, n.y + Math.sin(a) * n.r * 1.001), 0);
+        assert.equal(nebulaFieldAt(n, n.x + Math.cos(a) * n.r * 1.001, n.y + Math.sin(a) * n.r * 1.001), 0);
+      }
+      // w chmurach coś jest: środek któregoś płata dodatniego ma gęstość > 0,3
+      let best = 0;
+      for (let i = 0; i < n.lobes.length; i += 4) if (n.lobes[i + 3] > 0) best = Math.max(best, nebulaDensityAt(n, n.lobes[i], n.lobes[i + 1]));
+      assert.ok(best > 0.3, `${n.id}: gęstość w płacie ${best}`);
+      // serce (mgławica-ozdoba): ciemne skupisko bez serca, reszta w okręgu skupiska
+      if (n.kind === 'ciemna') assert.equal(n.heart, null);
+      else assert.ok(n.heart && Math.hypot(n.heart.x - n.x, n.heart.y - n.y) < n.r && n.heart.rx > 0 && n.heart.ry > 0, `${n.id}: serce`);
+      // rdzeń czysty: okrąg opisany nie wchodzi bliżej Słońca niż 14 ly
+      assert.ok(Math.hypot(n.x, n.y) - n.r >= 14 - 0.01, `${n.id}: rdzeń`);
+    }
+    assert.ok(forms.size >= 3, `ziarno ${seed}: formy ${[...forms]}`);
+    // skupisko graniczne widoczne od startu
+    assert.ok(Math.hypot(sec.nebulae[1].x, sec.nebulae[1].y) <= 40);
+    // burze: środek krążenia w chmurach (na płacie), burze skupiska po kolei w sector.storms
+    for (const st of sec.storms) {
+      const n = sec.nebulaById.get(st.nebula);
+      const c = Math.cos(n.angle);
+      const s = Math.sin(n.angle);
+      const cx = n.x + st.u * n.rx * c - st.v * n.ry * s;
+      const cy = n.y + st.u * n.rx * s + st.v * n.ry * c;
+      assert.ok(nebulaFieldAt(n, cx, cy) > 0.5, `${st.id}: środek burzy w polu ${nebulaFieldAt(n, cx, cy)}`);
+    }
+    for (const n of sec.nebulae) {
+      if (!n.storms.length) continue;
+      const first = sec.storms.findIndex((q) => q.nebula === n.id);
+      n.storms.forEach((sid, k) => assert.equal(sec.storms[first + k].id, sid));
+      assert.ok(n.storms.length <= 4);
+    }
+    // układy: pole `nebula` wskazuje skupisko, w którym układ leży
+    for (const q of sec.systems) if (q.nebula) assert.ok(nebulaFieldAt(sec.nebulaById.get(q.nebula), q.x, q.y) > 0);
+  }
 });
 
 test('strefa: mgławica spowalnia i zasłania, burza krąży okresowo, poza mgławicą czysto', () => {

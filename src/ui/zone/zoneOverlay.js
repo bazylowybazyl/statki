@@ -188,7 +188,7 @@ export function createZoneOverlay(sector) {
       const d = img.data;
       for (const n of sector.nebulae) {
         const col = NEBULA_COLORS[n.kind] || NEBULA_COLORS.emisyjna;
-        const r = n.rx * 1.3;
+        const r = n.r;
         const x0 = Math.max(0, Math.floor((n.x - r - B.x0) * NEBULA_PX_PER_LY));
         const x1 = Math.min(w - 1, Math.ceil((n.x + r - B.x0) * NEBULA_PX_PER_LY));
         const y0 = Math.max(0, Math.floor((n.y - r - B.y0) * NEBULA_PX_PER_LY));

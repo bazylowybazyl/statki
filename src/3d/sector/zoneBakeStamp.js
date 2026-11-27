@@ -11,6 +11,7 @@
 import { GALAKTYKA_DEFAULTS, GALAKTYKA_PRESETS } from '../skybake/styleGalaktyka.js';
 import { MGLAWICA_DEFAULTS, MGLAWICA_PRESETS } from '../skybake/styleMglawica.js';
 import { hashU32 } from '../../game/sector/index.js';
+import { CLOUD_NOISE } from './zoneCloudNoise.js';
 
 /** Wersja wypieku (zmiana kodowania, kompozycji albo stylu poza nastawami → +1, pliki do wypieku od nowa). */
 export const ZONE_BAKE_VERSION = 1;
@@ -60,7 +61,9 @@ export function zoneBakeStamp(seed, version) {
     sectorVersion: version,
     kodowanie: 'srgb8-dither-acesGryInv',
     hash: hashU32(key) >>> 0,
-    pliki: units.map((u) => ({ name: u.name, file: u.file, width: u.width, height: u.height }))
+    pliki: units.map((u) => ({ name: u.name, file: u.file, width: u.width, height: u.height })),
+    // kafle szumu chmur (`zoneCloudNoise.js`, narzędzie `scripts/strefa-szum.mjs`) — osobna wersja wzoru
+    szum: { v: CLOUD_NOISE.version, size: CLOUD_NOISE.size, pliki: [...CLOUD_NOISE.files] }
   };
 }
 
@@ -69,4 +72,9 @@ export function zoneBakeStampMatches(fileStamp, codeStamp) {
   if (!fileStamp || !codeStamp) return false;
   for (const k of ['v', 'sectorSeed', 'sectorVersion', 'kodowanie', 'hash']) if (fileStamp[k] !== codeStamp[k]) return false;
   return JSON.stringify(fileStamp.pliki) === JSON.stringify(codeStamp.pliki);
+}
+
+/** Czy kafle szumu chmur w plikach pasują do wzoru z kodu (wersja, rozmiar, nazwy). */
+export function zoneCloudNoiseStampMatches(fileStamp, codeStamp) {
+  return !!(fileStamp && codeStamp) && JSON.stringify(fileStamp.szum || null) === JSON.stringify(codeStamp.szum);
 }

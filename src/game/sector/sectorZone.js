@@ -49,22 +49,51 @@ const smooth = (a, b, x) => {
   return t * t * (3 - 2 * t);
 };
 
-/** Gęstość mgławicy w punkcie [0, 1] (rozgrywka). */
+/**
+ * Wzór SKUPISKA CHMUR (rozgrywka i obraz — port 1:1 w `src/3d/sector/zoneClouds.js`, strażnik `tests/zoneView.test.mjs`):
+ * pole płatów q = Σ w · (1 − d²/r²)² (płat = koło; w < 0 — pustka), brzeg poszarpany szumem tylko tam, gdzie pole
+ * istnieje (q = 0 → gęstość 0: nic poza płatami), próg miękki `edge0`…`edge1`.
+ */
+export const NEBULA_FIELD = Object.freeze({
+  /** Najwięcej płatów skupiska (obraz ma stałą pętlę tej długości). */
+  lobesMax: 12,
+  /** Siła szumu brzegu i pole, od którego szum działa w pełni (q · noiseRamp ≥ 1). */
+  noise: 1.1,
+  noiseRamp: 3,
+  edge0: 0.18,
+  edge1: 0.62
+});
+
+/** Pole płatów skupiska w punkcie (bez szumu): Σ w · (1 − d²/r²)². `n.lobes` — płaska tablica [x, y, r, w, …]. */
+export function nebulaFieldAt(n, x, y) {
+  const L = n.lobes;
+  let q = 0;
+  for (let i = 0; i < L.length; i += 4) {
+    const dx = x - L[i];
+    const dy = y - L[i + 1];
+    const r = L[i + 2];
+    const t = (dx * dx + dy * dy) / (r * r);
+    if (t < 1) {
+      const k = 1 - t;
+      q += L[i + 3] * k * k;
+    }
+  }
+  return q;
+}
+
+/** Gęstość chmur skupiska w punkcie [0, 1] (rozgrywka). */
 export function nebulaDensityAt(n, x, y) {
   const dx = x - n.x;
   const dy = y - n.y;
-  // Szybkie odrzucenie: poza okręgiem opisanym na elipsie × 1,3.
-  const rMax = n.rx * 1.3;
-  if (dx * dx + dy * dy > rMax * rMax) return 0;
-  const c = Math.cos(n.angle);
-  const s = Math.sin(n.angle);
-  const u = (dx * c + dy * s) / n.rx;
-  const v = (-dx * s + dy * c) / n.ry;
-  const r = Math.sqrt(u * u + v * v);
-  if (r > 1.3) return 0;
+  // Szybkie odrzucenie: poza okręgiem opisanym na płatach.
+  if (dx * dx + dy * dy > n.r * n.r) return 0;
+  const q = nebulaFieldAt(n, x, y);
+  if (q <= 0) return 0;
   const k = ZONE.nebulaNoiseScale;
+  const F = NEBULA_FIELD;
   const nz = fbm2(x * k + 17.3, y * k - 5.1, n.seed, 3);
-  const edge = 1 - smooth(0.5, 1.15, r + (nz - 0.5) * 0.55);
+  const ramp = q * F.noiseRamp;
+  const edge = smooth(F.edge0, F.edge1, q + (nz - 0.5) * F.noise * (ramp < 1 ? ramp : 1));
   const d = n.density * edge * (0.7 + 0.6 * nz);
   return d < 0 ? 0 : d > 1 ? 1 : d;
 }

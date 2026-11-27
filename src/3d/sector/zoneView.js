@@ -20,7 +20,9 @@ import { RenderWorld } from '../../render/renderWorld.js';
 import * as THREE from 'three/webgpu';
 import { ZoneImage } from './zoneImage.js';
 import { ZoneBakes } from './zoneBakes.js';
-import { zoneBakeStamp, zoneBakeStampMatches, ZONE_BAKE_DIR } from './zoneBakeStamp.js';
+import { zoneBakeStamp, zoneBakeStampMatches, zoneCloudNoiseStampMatches, ZONE_BAKE_DIR } from './zoneBakeStamp.js';
+import { configureCloudNoiseTexture } from './zoneClouds.js';
+import { buildCloudNoise, CLOUD_NOISE } from './zoneCloudNoise.js';
 import { createCanvas2D, loadImageBitmap } from '../canvas2d.js';
 import { genPlanetsState } from '../planetGenGame.js';
 import { generateSector, createFleets, SECTOR_VERSION } from '../../game/sector/index.js';
@@ -47,6 +49,7 @@ export function createZoneRenderer(core) {
     bakes: null,
     mode: 'files',
     texturesReady: false,
+    noiseReady: false,
     active: false,
     warmEntry: null,
     warmedNow: false,
@@ -56,7 +59,9 @@ export function createZoneRenderer(core) {
     error: null,
     ensure(sector, fleets, opts = {}) {
       if (R.image || !core.gpuReady || !core.renderer) return R.image;
-      const img = new ZoneImage(core.renderer, sector, fleets);
+      // A/B do czasu oceny użytkownika: `?chmury=stare` — wygląd sprzed chmur (duszki mgławic w obwiedni, pełne tło)
+      const look = /[?&]chmury=stare/.test(String(RenderWorld.pageSearch || '')) ? 'stare' : 'chmury';
+      const img = new ZoneImage(core.renderer, sector, fleets, { look });
       R.image = img;
       R.sector = sector;
       // Efekty przejść (etap 3, src/3d/zoneFx/zoneFxGame.js): nakładka nad sceną układu i nad sceną strefy na tym
@@ -93,6 +98,15 @@ export function createZoneRenderer(core) {
         });
         if (core.warmup) core.warmup.track(job);
       } else R._startBakes(mode);
+      // kafle szumu chmur: pliki ze stemplem, zapas — ten sam wzór liczony w grze (~0,5 s CPU, raz)
+      if (img.look === 'chmury') {
+        const noiseJob = R._loadCloudNoise(sector).catch((e) => {
+          console.warn(`[strefa] kafle szumu chmur z plików niedostępne (${e && e.message || e}) — liczę w grze`);
+          const N = buildCloudNoise();
+          R._setCloudNoise([N.a, N.b], N.size);
+        }).then(() => { R.noiseReady = true; });
+        if (core.warmup) core.warmup.track(noiseJob);
+      } else R.noiseReady = true;
       if (R.active) R._warmNow();
       return img;
     },
@@ -144,6 +158,39 @@ export function createZoneRenderer(core) {
       // robi; wymuszanie zniszczeniem tekstury albo bufora nie działa pewnie, więc go tu nie ma). Stały koszt obrazu
       // strefy ~60 MB. Pomiar: `docs/PLAN-mapa-gwiezdna.md`, „POMIAR W GRZE”.
       R.texturesReady = true;
+    },
+
+    /** Kafle szumu chmur z plików (stempel `szum` zgodny z kodem) → piksele → tekstury z mipmapami, wgrane od razu. */
+    async _loadCloudNoise(sector) {
+      const code = zoneBakeStamp(sector.seed, Number(sector.version) || SECTOR_VERSION);
+      const res = await fetch(`${ZONE_BAKE_DIR}stempel.json`);
+      if (!res.ok) throw new Error(`stempel: HTTP ${res.status}`);
+      if (!zoneCloudNoiseStampMatches(await res.json(), code)) throw new Error('stempel szumu niezgodny z kodem');
+      const px = await Promise.all(CLOUD_NOISE.files.map(async (f) => {
+        const bmp = await loadImageBitmap(`${ZONE_BAKE_DIR}${f}`);
+        if (bmp.width !== CLOUD_NOISE.size || bmp.height !== CLOUD_NOISE.size) throw new Error(`${f}: rozmiar ${bmp.width}×${bmp.height}`);
+        const cv = createCanvas2D(bmp.width, bmp.height);
+        const cx = cv.getContext('2d', { willReadFrequently: true });
+        cx.drawImage(bmp, 0, 0);
+        const d = cx.getImageData(0, 0, bmp.width, bmp.height).data;
+        if (typeof bmp.close === 'function') bmp.close();
+        cv.width = 1;
+        cv.height = 1;
+        return new Uint8Array(d.buffer, d.byteOffset, d.byteLength);
+      }));
+      R._setCloudNoise(px, CLOUD_NOISE.size);
+    },
+    _setCloudNoise(px, size) {
+      const texs = px.map((data, i) => {
+        const t = new THREE.DataTexture(data, size, size, THREE.RGBAFormat, THREE.UnsignedByteType);
+        t.name = `strefa:chmury-szum-${i}`;
+        return configureCloudNoiseTexture(t);
+      });
+      R.image.setCloudNoise(texs[0], texs[1]);
+      R.noise = texs;
+      for (const t of texs) {
+        try { core.renderer.initTexture(t); } catch (e) { console.warn('[strefa] wgranie kafla szumu — przy rysunku:', e); }
+      }
     },
 
     /** Wypiekacz (zapasy i A/B): 'later' — przy włączeniu strefy, 'loading' — teraz pod kurtyną, 'background' — w tle. */
@@ -217,12 +264,12 @@ export function createZoneRenderer(core) {
     },
     /** Gotowy: obraz zbudowany, obrazy tła na miejscu (pliki wgrane albo wypiek skończony), rozgrzewka sceny zakończona. */
     ready() {
-      return !!(R.image && R.texturesReady && R.warmDone);
+      return !!(R.image && R.texturesReady && R.noiseReady && R.warmDone);
     },
     stats() {
       const img = R.image;
       return img ? {
-        frames: R.frames, lastMs: +R.lastMs.toFixed(2), mode: R.mode, texturesReady: R.texturesReady, warmDone: R.warmDone,
+        frames: R.frames, lastMs: +R.lastMs.toFixed(2), mode: R.mode, look: img.look, texturesReady: R.texturesReady, noiseReady: R.noiseReady, warmDone: R.warmDone,
         error: R.error ? String(R.error.message || R.error) : null,
         bakes: R.bakes ? { ...R.bakes.stats, passMs: undefined, done: R.bakes.done } : null,
         meshes: img.meshes.length, shipsLoaded: img.fleets.loaded
