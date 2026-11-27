@@ -24,10 +24,12 @@ import { acesGryInv } from '../skybake/skyGameColor.js';
 import { acesGry } from '../tsl/kolorGry.js';
 import { skyStarField } from '../skyStars.tsl.js';
 import { fxRandom } from '../fx/fxRandom.js';
-import { starColorRgb, STAR_CLASSES, stormPosition, EXPLORE, ZONE } from '../../game/sector/index.js';
+import { starColorRgb, STAR_CLASSES, stormPosition, EXPLORE, ZONE, CLOUD_FIELD } from '../../game/sector/index.js';
 import { cellHash, fbmImg, fbmGame } from './zoneTsl.js';
 import { ZoneFleets } from './zoneFleets.js';
 import { NEBULA_VARIANTS } from './zoneBakeStamp.js';
+import { buildZoneClouds, cloudNoisePlaceholder, sampleCloudTile } from './zoneClouds.js';
+import { CLOUD_NOISE } from './zoneCloudNoise.js';
 import { ZONE_STAR_SIZE } from '../../render/zoneScreen.js';
 
 /** Rodzaj mgławicy (dane sektora) → warianty wypieku (indeksy NEBULA_VARIANTS). */
@@ -37,6 +39,13 @@ const KIND_VARIANTS = Object.freeze({
   pylowa: [3, 5],
   ciemna: [5]
 });
+/** Wygląd „chmury”: tło galaktyki przygaszone (pasma tylko ledwie widoczne), ośrodek prawie zgaszony. */
+export const ZONE_LOOK = Object.freeze({ bgGain: 0.16, ism: 0.12 });
+/**
+ * Faktura mgławic z bliska: zakres przybliżenia [px logiczne na ly], w którym wchodzi, siła i skale kafla szumu
+ * [uv na ly, waga, przesunięcie uv].
+ */
+const NEB_FINE = Object.freeze({ zoom0: 60, zoom1: 260, gain: 3.0, floor: 0.42, scales: Object.freeze([[1 / 2.6, 0.5, 0.11, 0.73], [1 / 0.7, 0.32, 0.57, 0.29], [1 / 0.19, 0.18, 0.83, 0.41]]) });
 /** Duszek sięga 1,3 × półosi elipsy (miękki brzeg poza elipsą rozgrywki). */
 const SPRITE_EXTENT = 1.3;
 const FLASH_CAP = 24;
@@ -84,10 +93,14 @@ export class ZoneImage {
    * @param {THREE.WebGPURenderer} renderer — renderer Core3D (wypieki)
    * @param {object} sector — z generateSector
    * @param {object} fleets — stan z createFleets (skład flot; położenia przychodzą w `view`)
+   * @param {object} [opts] — `look`: 'chmury' (domyślnie — chmury nad mapą, spokojne tło) albo 'stare' (A/B: wygląd
+   *   sprzed chmur — same mgławice z mgiełką, pełne tło galaktyki i ośrodek)
    */
-  constructor(renderer, sector, fleets) {
+  constructor(renderer, sector, fleets, opts = {}) {
     this.renderer = renderer;
     this.sector = sector;
+    this.look = opts.look === 'stare' ? 'stare' : 'chmury';
+    const clouds = this.look === 'chmury';
     this.scene = new THREE.Scene();
     this.scene.name = 'strefa';
     this.camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 100);
@@ -103,19 +116,25 @@ export class ZoneImage {
       ismGain: uniform(1.0),
       layersGain: uniform(1.0),
       dust: uniform(1.0),
-      bgGain: uniform(0.42),
+      bgGain: uniform(clouds ? ZONE_LOOK.bgGain : 0.42),
       nebGain: uniform(1.0),
       hazeGain: uniform(0.04),
+      // chmury: poziom mipmapy kafla szumu przy skali 1 uv/ly (log2 texeli na piksel bufora), krycie warstwy
+      cloudLod: uniform(0),
+      cloudGain: uniform(1.0),
       selected: uniform(-1),
       lanesGain: uniform(0.6)
     };
     /** Mnożniki warstw (A/B w narzędziach: ośrodek, gwiazdy paralaksy, pył). */
-    this.mul = { ism: 1, layers: 1, dust: 1 };
+    this.mul = { ism: clouds ? ZONE_LOOK.ism : 1, layers: 1, dust: 1 };
     // obrazy tła (tło galaktyki, 6 wariantów mgławic): węzły tekstur na ZASTĘPCZYCH teksturach 1 × 1 (osobny obiekt na
     // wiązanie, filtr liniowy — ścieżka próbkowania z tekstury przy budowie); `setTextures` podmienia wartości węzłów
     // bazowych (pliki albo cele wypieku) bez przebudowy grafu — klony `.sample(uv)` czytają wartość bazy
     this._bgBase = texture(placeholderTexture(true), vec2(0));
     this._nebBases = [];
+    // kafle szumu chmur (pliki `chmury-*.png` albo zapas liczony w grze) — węzły bazowe na kaflach zastępczych
+    this._noiseA = texture(cloudNoisePlaceholder(), vec2(0));
+    this._noiseB = texture(cloudNoisePlaceholder(), vec2(0));
     this._cam = { x: 0, y: 0, vx: 0, vy: 0, t: NaN, init: false };
     this._sp = { x: 0, y: 0 };
     this._halfW = 1;
@@ -123,7 +142,11 @@ export class ZoneImage {
     this.meshes = [];
     this._buildBackground();
     this._buildNebulae();
-    this._buildHaze();
+    if (clouds) {
+      const c = buildZoneClouds(sector, this.U, this._noiseA, this._noiseB, { ZONE, CLOUD_FIELD });
+      this.clouds = this._add(c.mesh, -850);
+      this._cloudStorms = c.storms;
+    } else this._buildHaze();
     this._buildStorms();
     this._buildLanes();
     this._buildStars();
@@ -217,6 +240,7 @@ export class ZoneImage {
     const U = this.U;
     const S = this.sector;
     // Przydział wariantu każdej mgławicy (z ziarna mgławicy) → grupy instancji na wariant (i osobno ciemne).
+    // Mgławice = OZDOBA mapy (te same miejsca i rozmiary co przed chmurami) — w obu wyglądach rysowane tak samo.
     const groups = new Map();
     for (const n of S.nebulae) {
       const list = KIND_VARIANTS[n.kind] || KIND_VARIANTS.emisyjna;
@@ -240,6 +264,7 @@ export class ZoneImage {
       const vQ = varyingProperty('vec2', 'vNebQ');
       const vUv = varyingProperty('vec2', 'vNebUv');
       const vG = varyingProperty('float', 'vNebG');
+      const vNW = varyingProperty('vec2', 'vNebW');
       const mat = emitterMaterial(`Strefa:mglawica:${NEBULA_VARIANTS[g.v].name}${g.dark ? ':ciemna' : ''}`,
         g.dark ? THREE.NormalBlending : THREE.AdditiveBlending);
       mat.positionNode = Fn(() => {
@@ -256,14 +281,33 @@ export class ZoneImage {
         const s = sin(b.x);
         const gx = a.x.add(lu.mul(c)).sub(lv.mul(s));
         const gy = a.y.add(lu.mul(s)).add(lv.mul(c));
+        vNW.assign(vec2(gx, gy));
         return vec3(gx, gy.negate(), 0.0);
       })();
       const base = texture(placeholderTexture(false), vec2(0));
       this._nebBases.push({ base, v: g.v });
+      const fine = this.look === 'chmury';
       mat.fragmentNode = Fn(() => {
         const r = length(vQ);
         const mask = float(1.0).sub(smoothstep(0.62, 1.0, r));
-        const c = base.sample(vUv).rgb;
+        const c = vec3(0.0).toVar();
+        c.assign(base.sample(vUv).rgb);
+        if (fine) {
+          // FAKTURA Z BLISKA: duszek 1280 × 800 na kilkanaście–kilkadziesiąt ly jest przy locie i dalszym przybliżeniu
+          // powiększany wielokrotnie (rozmyty) — kłęby z kafla szumu w dwóch skalach modulują jasność (ciemne żyłki w
+          // zagłębieniach, jaśniejsze grzbiety); wchodzą z przybliżeniem (z dala wyłączone — obraz jak z wypieku)
+          const kz = smoothstep(NEB_FINE.zoom0, NEB_FINE.zoom1, U.pxPerLy);
+          const d = float(0.0).toVar();
+          for (const [s, wgt, ox, oy] of NEB_FINE.scales) {
+            const uv = vec2(0.0).toVar();
+            uv.assign(vNW.mul(s).add(vec2(ox, oy)));
+            const o = vec4(0.0).toVar();
+            sampleCloudTile(this._noiseA, uv, U.cloudLod.add(Math.log2(s)), o);
+            d.addAssign(o.r.sub(CLOUD_NOISE.meanH).mul(wgt));
+          }
+          // podłoga: żyłki przyciemniają, ale nie wycinają czarnych dziur w gazie
+          c.mulAssign(max(d.mul(kz).mul(NEB_FINE.gain).add(1.0), NEB_FINE.floor));
+        }
         // AdditiveBlending three = (SrcAlpha, One): alfa 1, inaczej nic nie dochodzi (pułapka 43).
         if (!g.dark) return vec4(c.mul(mask).mul(vG).mul(U.nebGain), 1.0);
         // Ciemna mgławica: pył zasłania tło (alfa z gęstości wypieku), brzeg lekko podświetlony.
@@ -542,6 +586,8 @@ export class ZoneImage {
       this.stormA[k * 4 + 1] = this._sp.y;
       this.stormA[k * 4 + 2] = st.r;
       this.stormA[k * 4 + 3] = st.spin;
+      // chmury: położenie burzy tej klatki (barwa chmury burzowej)
+      if (this._cloudStorms) this._cloudStorms[k].set(this._sp.x, this._sp.y, st.r, st.spin);
     }
     this.stormAttr.needsUpdate = true;
     for (let k = 0; k < storms.length; k++) {
@@ -692,6 +738,8 @@ export class ZoneImage {
     U.ismGain.value = (0.25 + 0.75 * Math.min(1, Math.max(0, (z - 15) / 80))) * this.mul.ism;
     // Szlaki: wyraźne na mapie sektora, przygaszone z bliska (lot) — krycie × 0,55 jak materiał dema.
     U.lanesGain.value = (0.6 - 0.42 * Math.min(1, Math.max(0, (z - 20) / 120))) * 0.55;
+    // px BUFORA na ly = zoom logiczny × (px bufora na px logiczny) — niezależne od jednostki ekranu
+    U.cloudLod.value = Math.log2(CLOUD_NOISE.size / (z * Math.max(0.25, U.dpr.value)));
     U.selected.value = Number.isFinite(view.selected) ? view.selected : -1;
     this.setExploration(view.explore);
     this._updateStorms(dt, t, cx, cy);
@@ -703,6 +751,12 @@ export class ZoneImage {
   setTextures(bg, nebulae) {
     this._bgBase.value = bg;
     for (const n of this._nebBases) n.base.value = nebulae[n.v];
+  }
+
+  /** Kafle szumu chmur (tekstury skonfigurowane `configureCloudNoiseTexture`). */
+  setCloudNoise(a, b) {
+    this._noiseA.value = a;
+    this._noiseB.value = b;
   }
 
   dispose() {
