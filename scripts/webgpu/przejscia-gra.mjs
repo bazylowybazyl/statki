@@ -10,7 +10,7 @@
 //   node scripts/webgpu/przejscia-gra.mjs [--tryby worker,off] [--out .tmp/przejscia/gra] [--cel alfa-centauri]
 //        [--query przejscia=fade] [--limit 60] [--cisza 20] [--mimoBezczynnego 1] [--do p1] [--tylko granica]
 //
-// Strażniki jak `przejscia-demo.mjs`: mecz użytkownika (League of Legends.exe, rs2client.exe) — przebieg nie rusza i
+// Strażniki jak `przejscia-demo.mjs`: mecz użytkownika (League of Legends.exe, rs2client.exe, forzahorizon6.exe) — przebieg nie rusza i
 // przerywa się; Chrome w takcie monitora, `?limitKlatek=60`, najwyżej 1920 × 1080, jeden Chrome harnessu naraz.
 import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { execFile } from 'node:child_process';
@@ -31,7 +31,7 @@ const ZNANE_SYNC_OFF = ['MeshBasicMaterial:PMREM.Background @ Mesh', 'MeshBasicN
 if (process.env.HULLFALL_HARNESS_TAKT === undefined) process.env.HULLFALL_HARNESS_TAKT = '1';
 
 const ps = (cmd) => new Promise((ok) => execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', cmd], { maxBuffer: 64 << 20, windowsHide: true, timeout: 30000 }, (err, stdout) => ok(String(stdout || ''))));
-const meczTrwa = async () => /League of Legends|rs2client/i.test(await ps(`Get-Process -Name 'League of Legends','rs2client' -ErrorAction SilentlyContinue | ForEach-Object { $_.ProcessName }`));
+const meczTrwa = async () => /League of Legends|rs2client|forzahorizon6/i.test(await ps(`Get-Process -Name 'League of Legends','rs2client','forzahorizon6' -ErrorAction SilentlyContinue | ForEach-Object { $_.ProcessName }`));
 async function obcyChrome() {
   const o = await ps(`Get-CimInstance Win32_Process -Filter "Name='chrome.exe'" | Where-Object { $_.CommandLine -match 'remote-debugging-port' -and $_.CommandLine -notmatch '--type=' } | ForEach-Object { "$($_.ProcessId)|$($_.ParentProcessId)" }`);
   return o.split(/\r?\n/).map((l) => l.trim().split('|').map(Number)).filter((p) => p[0] > 0 && p[1] !== process.pid);
@@ -72,12 +72,26 @@ const ORDER = ['charge', 'out', 'hold', 'in', 'settle'];
 
 const report = { args, cisza, tryby: [] };
 let failed = false;
+// STRAŻNIK GRY W TRAKCIE (co 15 s): gra użytkownika ruszyła → wynik częściowy, Chrome i serwer zamknięte, kod 4
+let biezacy = null;
+const straznikMeczu = setInterval(async () => {
+  if (!(await meczTrwa())) return;
+  clearInterval(straznikMeczu);
+  console.error('ruszyła gra użytkownika — przerywam przebieg');
+  report.przerwane = 'gra użytkownika';
+  try { writeFileSync(join(out, 'wynik.json'), JSON.stringify(report, null, 2) + '\n'); } catch { /* bez wyniku */ }
+  await Promise.race([biezacy?.chrome.close(), sleep(15000)]);
+  await Promise.race([biezacy?.server.close(), sleep(5000)]);
+  process.exit(4);
+}, 15000);
+straznikMeczu.unref?.();
 
 for (const [mi, mode] of modes.entries()) {
   const r = { tryb: mode, zrzuty: [], strony: [], bledy: [] };
   report.tryby.push(r);
   const { server, base } = await startVite(Number(args.port || 5531) + mi);
   const chrome = await startChrome({ width: 1600, height: 900 });
+  biezacy = { chrome, server };
   const logs = await attachLogs(chrome);
   const { cdp } = chrome;
   const workerLogs = [];
@@ -145,6 +159,7 @@ for (const [mi, mode] of modes.entries()) {
     r.strony.push(rec);
     if (rec.bledy.length || rec.syncStrona.length || rec.syncWorker.length) failed = true;
     console.log(`  [strona] ${label}: błędy ${rec.bledy.length}, sync strona ${rec.syncStrona.length}, sync worker ${rec.syncWorker.length}${rec.syncZnane.length ? ` (+${rec.syncZnane.length} znane PMREM)` : ''}`);
+    for (const l of [...rec.bledy, ...rec.syncStrona, ...rec.syncWorker].slice(0, 6)) console.log(`      ${String(l).slice(0, 400)}`);
   };
   /** Po przeładowaniu przejścia: dwa zrzuty ekranu ładowania (czas ściany), potem gra pod zegarem harnessu. */
   const afterReload = async (name, what) => {
@@ -199,10 +214,12 @@ for (const [mi, mode] of modes.entries()) {
     }
 
     // ── P1: wylot (tryb `granica`: prawdziwe przekroczenie okręgu granicy lotem, bez klawisza) ──
+    // AGENT: przekroczenie z prędkością 3000 j./s (jak wyjście z pędem po TRAVEL TO): przy 600 stabilizator wyhamowuje
+    // Atlas ~960 j. przed okręgiem (1500 j. w głąb) — wylot nie rusza, narzędzie nie łapało faz (2026-11-27, także na 35c2bdb9).
     if (granica) {
       r.granica = await ev('window.ZoneDev.toBoundary(0.6, 1500)');
       await step(20);
-      await ev('window.ZoneDev.crossBoundary(600)');
+      await ev('window.ZoneDev.crossBoundary(3000)');
     } else await ev('window.ZoneDev.depart()');
     if (await until('depart', 'out', 0.3)) await shot('p1-out-odjazd', 'P1 out: kamera układu odjeżdża');
     if (await until('depart', 'out', 0.65)) await shot('p1-out-blask', 'P1 out: blask gwiazdy nadchodzi od jej strony');
@@ -235,7 +252,7 @@ for (const [mi, mode] of modes.entries()) {
       // ── P2b: drugi wylot i przylot do INNEGO układu (przeładowanie — ekran ładowania z blaskiem gwiazdy) ──
       await ev('window.ZoneDev.toBoundary(0.6, 1500)');
       await step(20);
-      await ev('window.ZoneDev.crossBoundary(600)');
+      await ev('window.ZoneDev.crossBoundary(3000)');
       await until('depart', 'in', 0.5);
       await idle();
       await step(30);
@@ -310,6 +327,7 @@ for (const [mi, mode] of modes.entries()) {
     await Promise.race([chrome.close(), sleep(15000)]);
     await Promise.race([server.close(), sleep(5000)]);
   }
+  writeFileSync(join(out, 'wynik.json'), JSON.stringify(report, null, 2) + '\n');   // wynik po każdym trybie (przerwany przebieg zostawia część)
   if (await meczTrwa()) { console.error('ruszył mecz użytkownika — koniec'); break; }
 }
 writeFileSync(join(out, 'wynik.json'), JSON.stringify(report, null, 2) + '\n');

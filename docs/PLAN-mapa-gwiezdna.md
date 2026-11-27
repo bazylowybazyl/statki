@@ -945,10 +945,11 @@ ekranu o połowę mniejsze); najbliższe przybliżenie 420 px / ly (2,2 × lot),
   `.tmp/podroz/skala-1440/worker__skala-5120x1440-{mapa,lot,blisko,karta}.png`; liczby w `<tryb>__skala-<W>x<H>.json`.
 - Trzy strony (`podroz-gra.mjs --tylkoStrony 1 --stronySol 1`, worker i off): 0 błędów, 0 pipeline'ów synchronicznych.
 - Przejścia przez granicę (`przejscia-gra.mjs --tylko granica`, okno 1600 × 900 — jednostka 1,25): narzędzie z
-  `crossBoundary(600)` nie łapie faz wylotu — stabilizator wyhamowuje Atlas ~960 j. przed okręgiem, wylot rusza dużo później
-  albo wcale (tak samo na `35c2bdb9` sprzed zmiany: bez zrzutów `out` / `hold`); do poprawki w narzędziu sesji efektów.
-  Przebieg z lokalnym `crossBoundary(3000)` (bez commita), tryb worker: wylot, przylot do Słońca i przylot z przeładowaniem
-  do alfa-centauri — wszystkie fazy złapane, `zoomFxLog` jak na bazie (`in` wylotu 2,236 / 1,643 / 0,779 / 0,058), zoom
-  strefy w px CSS × 1,25 (ten sam kadr w ly); 0 pipeline'ów synchronicznych. NIESPRAWDZONE (maszyna zajęta — gra
-  użytkownika): 2 błędy konsoli w kroku „Słońce (P2b do przeładowania)” tego przebiegu (treści nie zapisano — przebieg
-  skończył się w trybie off bez `wynik.json`; z `crossBoundary(600)` ten krok miał 0 błędów) i cały tryb off przejść.
+  `crossBoundary(600)` nie łapało faz wylotu — stabilizator wyhamowuje Atlas ~960 j. przed okręgiem (1500 j. w głąb),
+  wylot rusza dużo później albo wcale (tak samo na `35c2bdb9` sprzed zmiany skali). Narzędzie przekracza granicę z
+  3000 j./s (jak wyjście z pędem po TRAVEL TO). Wynik, worker i off: wylot, przylot do Słońca i przylot z przeładowaniem
+  do alfa-centauri — po 25 zrzutów faz, `zoomFxLog` jak na bazie (`in` wylotu 2,236 / 1,643 / 0,779 / 0,058), zoom
+  strefy w px CSS × 1,25 (ten sam kadr w ly), 0 błędów konsoli, pipeline'y synchroniczne: worker 0, off — znana czwórka
+  PMREM (`.tmp/przejscia/odtw3000/`). Dwa błędy konsoli w kroku „Słońce (P2b do przeładowania)” z wcześniejszego
+  przebiegu się nie powtórzyły (ten sam przebieg, ta sama prędkość); tamten szedł w trakcie gry użytkownika w Forza
+  Horizon 6 i przerwano go z zewnątrz przed zapisem treści — najpewniej skutek obciążenia karty grą, nie kodu.
