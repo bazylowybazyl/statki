@@ -19,8 +19,13 @@ import { fbmGame } from './zoneTsl.js';
 import { acesGryInv } from '../skybake/skyGameColor.js';
 import { cloudFieldTsl, STORMS_PER_CLOUD } from './zoneClouds.js';
 
-/** Skale kafla faktury [uv na ly]: budowa skupiska → pasma → kłęby gazu → włókna → drobne włókna z bliska. */
-export const GAS_SCALES = Object.freeze([1 / 27, 1 / 8.3, 1 / 2.6, 1 / 0.8, 1 / 0.23]);
+/**
+ * Skale kafla faktury [uv na ly] przy skali skupiska 1 (dzielone przez `CLOUD_SCALE`): budowa skupiska (zatoki i ramiona ~0,5 ly) → kłęby
+ * → pasma gazu → włókna → drobne włókna najbliższego przybliżenia.
+ */
+export const GAS_SCALES = Object.freeze([1 / 1.7, 1 / 0.62, 1 / 0.23, 1 / 0.085, 1 / 0.032]);
+/** Przepływ (wolne falowanie dziedziny): częstość względem ly i amplituda [ly], barwa odmiany [uv na ly] — przy skali 1. */
+export const GAS_FLOW = Object.freeze({ freq: 7, amp: 0.14, hue: 1 / 6 });
 /** Warstwy głębi (od tylnej): skala dziedziny, paralaksa (część ruchu kamery; > 0 — za płaszczyzną mapy), przesunięcie, siła. */
 export const GAS_LAYERS = Object.freeze([
   Object.freeze({ scale: 0.81, par: 0.1, off: [0.31, 0.67], gain: 0.6 }),
@@ -69,9 +74,9 @@ export const GAS_VARIANTS = Object.freeze({
 
 /**
  * Siatka chmur-gazu. `U` — uniformy obrazu (pxPerLy, time, cloudLod, cloudGain, cam), `texB` / `texC` — węzły bazowe
- * kafli szumu, `ZONE` / `CLOUD_FIELD` — stałe wzoru rozgrywki (podaje `zoneImage.js`), `key` — wariant.
+ * kafli szumu, `ZONE` / `CLOUD_FIELD` / `CLOUD_SCALE` — stałe wzoru i skali rozgrywki (podaje `zoneImage.js`), `key` — wariant.
  */
-export function buildZoneGas(sector, U, texB, texC, { ZONE, CLOUD_FIELD }, key) {
+export function buildZoneGas(sector, U, texB, texC, { ZONE, CLOUD_FIELD, CLOUD_SCALE = 1 }, key) {
   const V = GAS_VARIANTS[key] || GAS_VARIANTS.b;
   const N = sector.clouds;
   const M = CLOUD_FIELD.lobesMax;
@@ -102,7 +107,9 @@ export function buildZoneGas(sector, U, texB, texC, { ZONE, CLOUD_FIELD }, key) 
     A.set([n.x, n.y, n.r, n.density], i * 4);
     B.set([n.seed >>> 16, n.seed & 0xffff, i * M, stormBase.get(n.id) || 0], i * 4);
     C.set([Math.min(STORMS_PER_CLOUD, n.storms.length), frac(n.seed, 1) * Math.PI * 2, frac(n.seed, 2) * 40, frac(n.seed, 3) * 40], i * 4);
-    D.set([frac(n.seed, 4), frac(n.seed, 5), 0.85 + 0.3 * frac(n.seed, 6), 0], i * 4);
+    // barwa wspólna dla ławicy (ziarno ławicy) z małą odmianą skupiska
+    const hs = n.shoalSeed === undefined ? n.seed : n.shoalSeed;
+    D.set([Math.min(1, Math.max(0, frac(hs, 4) + 0.16 * (frac(n.seed, 5) - 0.5))), frac(hs, 5), 0.85 + 0.3 * frac(n.seed, 6), 0], i * 4);
   });
   const base = new THREE.PlaneGeometry(2, 2);
   const geo = new THREE.InstancedBufferGeometry();
@@ -180,14 +187,15 @@ export function buildZoneGas(sector, U, texB, texC, { ZONE, CLOUD_FIELD }, key) 
       const p = v2(vec2(rel.x.mul(cs).sub(rel.y.mul(sn)), rel.x.mul(sn).add(rel.y.mul(cs))).add(vC.zw));
       const camR = v2(vec2(U.cam.x.mul(cs).sub(U.cam.y.mul(sn)), U.cam.x.mul(sn).add(U.cam.y.mul(cs))));
       const ph = f1(vB.y.mul(0.0007).add(t.mul(0.004)));
+      const pf = v2(p.mul(GAS_FLOW.freq / CLOUD_SCALE));
       const flow = v2(vec2(
-        sin(p.y.mul(0.23).add(sin(p.x.mul(0.11).add(ph)).mul(1.7)).add(ph.mul(1.3))).add(sin(p.y.mul(0.61).sub(p.x.mul(0.37)).add(ph)).mul(0.45)),
-        sin(p.x.mul(0.21).add(sin(p.y.mul(0.13).sub(ph)).mul(1.9)).add(ph.mul(0.7))).add(sin(p.x.mul(0.57).add(p.y.mul(0.41)).add(ph.mul(2.1))).mul(0.45))
+        sin(pf.y.mul(0.23).add(sin(pf.x.mul(0.11).add(ph)).mul(1.7)).add(ph.mul(1.3))).add(sin(pf.y.mul(0.61).sub(pf.x.mul(0.37)).add(ph)).mul(0.45)),
+        sin(pf.x.mul(0.21).add(sin(pf.y.mul(0.13).sub(ph)).mul(1.9)).add(ph.mul(0.7))).add(sin(pf.x.mul(0.57).add(pf.y.mul(0.41)).add(ph.mul(2.1))).mul(0.45))
       ));
-      const pw = v2(p.add(flow.mul(1.1)));
+      const pw = v2(p.add(flow.mul(GAS_FLOW.amp * CLOUD_SCALE)));
       // odmiana barwy: szum skali skupiska + ziarno
-      const hue = f1(texB.sample(pw.mul(1 / 43).add(vec2(0.17, 0.53))).level(lodOf(1 / 43)).g);
-      const altK = f1(smoothstep(0.3, 0.7, hue.mul(0.75).add(vD.x.mul(0.5))));
+      const hue = f1(texB.sample(pw.mul(GAS_FLOW.hue / CLOUD_SCALE).add(vec2(0.17, 0.53))).level(lodOf(GAS_FLOW.hue / CLOUD_SCALE)).g);
+      const altK = f1(smoothstep(0.3, 0.7, hue.mul(0.45).add(vD.x.mul(0.8))));
 
       // ── burze skupiska ──
       const stormK = float(0.0).toVar();
@@ -207,7 +215,9 @@ export function buildZoneGas(sector, U, texB, texC, { ZONE, CLOUD_FIELD }, key) 
       const cMid = vec3(V.mid[0], V.mid[1], V.mid[2]);
       const cBright = vec3(V.bright[0], V.bright[1], V.bright[2]);
       const cAlt = vec3(V.alt[0], V.alt[1], V.alt[2]);
-      const SC = GAS_SCALES;
+      const SC = GAS_SCALES.map((v) => v / CLOUD_SCALE);
+      // wygładzenie progu pola o ślad piksela (mapa: kłąb ma kilka px — bez tego brzegi migoczą przy przesuwie)
+      const aa = f1(length(gq).div(U.pxPerLy).mul(0.9));
       // przybliżenie: 0 — mapa, 1 — lot i bliżej (px logiczne na ly); z bliska gaz rzadszy i ciemniejszy (gwiazdy tła zostają)
       const kz = f1(smoothstep(50.0, 380.0, U.pxPerLy));
       const nearDim = f1(mix(float(1.0), float(V.nearDim), kz));
@@ -237,8 +247,8 @@ export function buildZoneGas(sector, U, texB, texC, { ZONE, CLOUD_FIELD }, key) 
         const dust = f1(c0.b.mul(0.5).add(c1.b.mul(0.32)).add(c2.b.mul(0.18)));
         // masa: próg pola rozgrywki strzępiony fakturą; welon wokół — szerszy i słabszy
         // (duża skala c0 wycina zatoki i wypuszcza ramiona — obrys przestaje być zwartą plamą)
-        const body = f1(smoothstep(V.soft[0], V.soft[1], s.add(veil.sub(0.5).mul(V.puff).add(c0.g.sub(0.5).mul(V.arms)).mul(ramp))));
-        const halo = f1(smoothstep(V.halo[0], V.halo[1], s.add(c0.g.sub(0.5).mul(V.puff * 0.8).mul(ramp))));
+        const body = f1(smoothstep(float(V.soft[0]).sub(aa), float(V.soft[1]).add(aa), s.add(veil.sub(0.5).mul(V.puff).add(c0.g.sub(0.5).mul(V.arms)).mul(ramp))));
+        const halo = f1(smoothstep(float(V.halo[0]).sub(aa), float(V.halo[1]).add(aa), s.add(c0.g.sub(0.5).mul(V.puff * 0.8).mul(ramp))));
         // budowa w skali skupiska: prześwity i zagęszczenia (c0, c1), nie jednolita plama
         const big = f1(smoothstep(0.28, 0.72, c0.g.mul(0.62).add(c1.g.mul(0.38))));
         // prześwity głębsze na obrzeżach niż w jądrach
@@ -271,10 +281,11 @@ export function buildZoneGas(sector, U, texB, texC, { ZONE, CLOUD_FIELD }, key) 
         alpha.assign(aL.add(alpha.mul(float(1.0).sub(aL))));
       });
 
-      // ── linia progu działania (gęstość rozgrywki ~0,1): cienka, wyraźniejsza na mapie niż w locie ──
+      // ── linia progu działania (gęstość rozgrywki ~0,1): tylko na mapie sektora (kłąb ma tam kilka px i obrys pomaga
+      // odczytać ławicę); od ~60 jednostek / ly gaśnie — z bliska zakres pokazuje sama gęstość gazu, obrys robił naklejkę ──
       const sLine = F.edge0 + (F.edge1 - F.edge0) * 0.3;
       const dpx = s.sub(sLine).abs().div(max(length(gq), 0.05)).mul(U.pxPerLy);
-      const line = float(1.0).sub(smoothstep(0.3, 1.2, dpx)).mul(mix(float(1.0), float(0.3), smoothstep(40.0, 200.0, U.pxPerLy))).mul(V.line);
+      const line = float(1.0).sub(smoothstep(0.3, 1.2, dpx)).mul(mix(float(1.0), float(0.0), smoothstep(14.0, 60.0, U.pxPerLy))).mul(V.line);
       rgb.addAssign(vec3(V.lineCol[0], V.lineCol[1], V.lineCol[2]).mul(line.mul(0.1)));
 
       out.assign(vec4(rgb.mul(vD.z), alpha).mul(U.cloudGain));

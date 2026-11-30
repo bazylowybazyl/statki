@@ -1057,6 +1057,40 @@ zmian (`SECTOR_VERSION` 2). Kadry strony roboczej: `.tmp/chmury/g5-zestaw/` (trz
 Do zrobienia po wyborze: dopracowanie wybranego wariantu (barwy na skupisko, burze — dziś okrągłe wiry dawnej warstwy
 `Strefa:burze` leżą na gazie jak krążki), usunięcie pozostałych wariantów i pianki.
 
+### Chmury w skali lotu — ławice małych skupisk (decyzja użytkownika 2026-11-30)
+
+Ocena użytkownika (cytat): „myślę, że coś jest nie tak z instrukcją, bo agent i ty rozkazujecie / tworzycie ogromne
+skupiska chmur à la nebula. To miały być mniejsze skupiska na warstwie gameplayowej”. Na opis skali lotu: „Tak, przerób”.
+Błąd był w zleceniu („kilka–kilkanaście skupisk czytelnych z całej mapy”): 14 skupisk o średnicy 14–50 ly przy kadrze
+lotu 13,5 × 3,8 ly i przelocie 0,2 ly/s to minuty lotu przez jedno — skala mgławicy, nie terenu.
+
+DANE (`SECTOR_VERSION` 3; układy, szlaki, piraci, mgławice bez zmian — sprawdzone dla ziaren 1, 7, 42):
+- 14 ŁAWIC (`sector.cloudShoals`; promień docelowy 4,5–8,5 ly, największa 10–12,5, graniczna przy starcie 5,5–7,5 i
+  ≤ 40 ly od Słońca; rdzeń czysty jak dotąd — 22 ly, graniczna 14), w każdej 4–36 SKUPISK (`sector.clouds`) losowanych
+  w płatach formy ławicy z odstępem środków ≥ 0,72 · (r1 + r2) + 0,3 ly. Ziarno 1: 216 skupisk, 2056 kłębów, 52 burze
+  (ziarna 7 / 42: 238 / 232 skupiska).
+- Średnica skupiska (okrąg opisany; widoczna chmura jest mniejsza): p10 1,44 / mediana 1,80 / p90 3,03 / maks 5,42 ly.
+  Średnica kłębu: p10 0,34 / mediana 0,62 / p90 1,04 ly.
+- Pod chmurą (gęstość > 0,1) 1,8% sektora (ziarna 7 / 42: 2,2%); przed zmianą 13,9%. Cel orientacyjny 4–8% nie jest
+  osiągnięty świadomie: przy tej skali wymagałby 500+ skupisk albo większych skupisk; do oceny w grze (skala i gęstość
+  to dwie liczby: `CLOUD_SCALE`, `CLOUD_GEN.perR2`).
+- Burze: co piąte skupisko (co czwarte z nich ma dwie), promień 1,1–1,7 promienia kłębu (~0,4–1 ly), okres 45–120 s.
+- Układy „w chmurach” (pole `cloud`): gwiazda w skupisku albo do 1,6 ly od jego okręgu — 13 układów (przed: 19),
+  9 ukrytych na starcie.
+- Wzór gęstości: szum brzegu 1,4 / ly (fala ~0,7 ly; było 0,22 / ly), siła szumu 0,7 (było 1,1) — kłąb 0,3 ly nie
+  rozpada się w szum, brzeg zostaje czytelny.
+- Jedna tabela `CLOUD_GEN` + mnożnik `CLOUD_SCALE` (dziś 1): skala chmur zmienia się jedną liczbą.
+
+ROZGRYWKA (liczby `ZONE` bez zmian: spowolnienie 0,5, czujniki 0,7; pomiar `stepShip`, przelot 0,2 ly/s): przelot przez
+środek skupiska — mediana 8,3 s w chmurze (p90 14,2 s), przecięcie największego kłębu po średnicy ~7 s, objazd skupiska
+półokręgiem — mediana 14,2 s (p90 23,8 s). Wlot w kłąb: prędkość spada do ~0,107 ly/s w ~1 s (zwalnianie ≤ 0,107 ly/s²
+— ogranicza je hamowanie statku, nie ma skoku). Koszt `zoneAt` 0,23 µs na punkt (odrzucanie całych ławic okręgiem;
+bez niego ~2 µs przy 216 skupiskach).
+
+OBRAZ: te same warianty gazu (`?chmury=a|b|c|pianka|stare`, domyślny c) ze skalami faktury dla małych skupisk; jedna
+siatka instancji; burze osadzone w gazie; barwa wspólna dla ławicy. HUD strefy: „chmura N% — …”. Kadry:
+`.tmp/raport/male/`.
+
 ### Tło strefy — warianty do wyboru (2026-11-30)
 
 Słowa użytkownika (2026-11-30): „no i te tło. obecne ma za dużo gwiazd — trzeba to dopracować — i nawet z mniejszą

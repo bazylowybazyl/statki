@@ -748,7 +748,7 @@ export function createZoneOverlay(sector) {
     if (H_COND.k !== k) {
       H_COND.k = k;
       H_COND.t = storm ? `BURZA ${Math.round(zs.storm * 100)}% — wiatr, paliwo ×${fmtNum(zs.fuelMul, 2)}`
-        : neb ? `mgławica ${Math.round(zs.nebula * 100)}% — prędkość ×${fmtNum(zs.speedMul, 2)}, czujniki ×${fmtNum(zs.sensorMul, 2)}` : '';
+        : neb ? `chmura ${Math.round(zs.nebula * 100)}% — prędkość ×${fmtNum(zs.speedMul, 2)}, czujniki ×${fmtNum(zs.sensorMul, 2)}` : '';
       H_COND.c = storm ? '#ff8f8f' : '#e8c27a';
     }
     H_COND.on = storm || neb;

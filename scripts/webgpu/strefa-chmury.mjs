@@ -1,12 +1,12 @@
 // SZYBKIE ZRZUTY CHMUR STREFY (reguła `strefa-obraz`): strona robocza `strefa-chmury-strona.html` — sam obraz strefy
-// (`ZoneImage`, ten sam moduł co gra) z postem jak gra, bez startu całej gry. Kadry: cały sektor, skupisko w całości,
-// przy locie (190 jednostek ekranu / ly) i najbliżej (760), mgławica-ozdoba w tych samych przybliżeniach, burza;
-// `--wszystkie 1` — każde skupisko i każda mgławica. Przybliżenia w JEDNOSTKACH EKRANU (wysokość okna / 720): ten sam
+// (`ZoneImage`, ten sam moduł co gra) z postem jak gra, bez startu całej gry. Kadry: cały sektor, cała ławica, zoom
+// lotu (190 jednostek ekranu / ly) w środku ławicy, w przesmyku i na skraju, najbliżej (760), burza, mgławica-ozdoba;
+// `--wszystkie 1` — każda ławica i każda mgławica. Przybliżenia w JEDNOSTKACH EKRANU (wysokość okna / 720): ten sam
 // kadr w 1280 × 720 i 5120 × 1440. Headless, jeden przebieg ~20 s. Wynik końcowy w grze sprawdza `strefa-obraz-gra.mjs`.
 // STRAŻNIK GRY: przed startem i przed każdym kadrem — działająca gra użytkownika (`STRAZ_GRY`) przerywa przebieg (kod 4).
 //
 //   node scripts/webgpu/strefa-chmury.mjs [--out .tmp/chmury/<tag>] [--rozmiar 1920x1080] [--look a|b|c|pianka|stare] [--daleko 1]
-//        [--skupisko ch-1] [--mglawica mg-2] [--wszystkie 1] [--port 5527] [--czas 12]
+//        [--lawica law-1] [--mglawica mg-2] [--wszystkie 1] [--port 5527] [--czas 12]
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -46,25 +46,33 @@ try {
   const B = info.bounds;
   const fit = Math.min(W / (B.x1 - B.x0), H / (B.y1 - B.y0)) / U;
   await shot('00-sektor', { x: (B.x0 + B.x1) / 2, y: (B.y0 + B.y1) / 2, zoom: fit });
-  const pick = info.clouds.find((c) => c.id === (args.skupisko || 'ch-1')) || info.clouds[0];
-  const whole = (c) => Math.min(W, H) / (c.r * 2.3) / U;
-  const px = pick.x + pick.r * 0.3;
-  const py = pick.y - pick.r * 0.25;
-  await shot(`10-${pick.id}-calosc`, { x: pick.x, y: pick.y, zoom: whole(pick) });
-  // `--daleko 1`: tylko widok z daleka (cała mapa, całe skupisko, dwa inne skupiska) — szybka ocena budowy
-  if (args.daleko === '1') {
-    for (const c of info.clouds.filter((c) => c.id !== pick.id).slice(0, 3)) await shot(`10-${c.id}-calosc`, { x: c.x, y: c.y, zoom: whole(c) });
-    await shot(`12-${pick.id}-lot-190`, { x: px, y: py, zoom: 190 });
-    throw Object.assign(new Error('daleko'), { koniec: true });
+  // ŁAWICA (`--lawica law-1`) i jej skupiska: środek ławicy, przesmyk między dwoma skupiskami, skraj
+  const shoal = info.shoals.find((q) => q.id === (args.lawica || 'law-1')) || info.shoals[0];
+  const mine = info.clouds.filter((q) => q.shoal === shoal.id);
+  const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+  const mid = mine.slice().sort((a, b) => dist(a, shoal) - dist(b, shoal))[0];
+  const far = mine.slice().sort((a, b) => dist(b, shoal) - dist(a, shoal))[0];
+  let pair = null;
+  for (const a of mine) for (const b of mine) {
+    if (a === b) continue;
+    const gapLy = dist(a, b) - a.r - b.r;
+    if (!pair || gapLy < pair.gap) pair = { a, b, gap: gapLy };
   }
-  await shot(`11-${pick.id}-srednio`, { x: px, y: py, zoom: 80 });
-  await shot(`12-${pick.id}-lot-190`, { x: px, y: py, zoom: 190 });
-  await shot(`13-${pick.id}-blisko-380`, { x: px, y: py, zoom: 380 });
-  await shot(`14-${pick.id}-najblizej-760`, { x: px, y: py, zoom: 760 });
-  // brzeg chmury: pierwszy punkt na promieniu od środka, gdzie gęstość spada poniżej połowy
-  await shot(`15-${pick.id}-brzeg-190`, { x: pick.x + pick.r * 0.62, y: pick.y, zoom: 190 });
-  await shot(`16-${pick.id}-brzeg-760`, { x: pick.x + pick.r * 0.62, y: pick.y, zoom: 760 });
-  const st = info.storms.find((s) => s.cloud === pick.id) || info.storms[0];
+  const strait = pair ? { x: pair.a.x + (pair.b.x - pair.a.x) * (pair.a.r + pair.gap / 2) / dist(pair.a, pair.b), y: pair.a.y + (pair.b.y - pair.a.y) * (pair.a.r + pair.gap / 2) / dist(pair.a, pair.b) } : mid;
+  const fd = Math.max(1e-6, dist(far, shoal));
+  const edge = { x: far.x + (far.x - shoal.x) / fd * far.r * 0.9, y: far.y + (far.y - shoal.y) / fd * far.r * 0.9 };
+  // najgęstszy kłąb skupiska środkowego (największy dodatni)
+  let lobe = { x: mid.x, y: mid.y, r: mid.r };
+  for (let i = 0; i < mid.lobes.length; i += 4) if (mid.lobes[i + 3] > 0 && (lobe.r === mid.r || mid.lobes[i + 2] > lobe.r)) lobe = { x: mid.lobes[i], y: mid.lobes[i + 1], r: mid.lobes[i + 2] };
+  await shot(`05-${shoal.id}-lawica`, { x: shoal.x, y: shoal.y, zoom: Math.min(W, H) / (shoal.r * 2.3) / U });
+  await shot('10-lot-srodek', { x: mid.x, y: mid.y, zoom: 190 });
+  if (args.daleko === '1') throw Object.assign(new Error('daleko'), { koniec: true });
+  await shot('11-lot-przesmyk', { x: strait.x, y: strait.y, zoom: 190 });
+  await shot('12-lot-skraj', { x: edge.x, y: edge.y, zoom: 190 });
+  await shot('13-blisko-380', { x: lobe.x, y: lobe.y, zoom: 380 });
+  await shot('14-najblizej-760', { x: lobe.x, y: lobe.y, zoom: 760 });
+  await shot('15-brzeg-760', { x: lobe.x + lobe.r * 0.8, y: lobe.y, zoom: 760 });
+  const st = info.storms.find((q) => mine.some((m) => m.id === q.cloud)) || info.storms[0];
   if (st) {
     await shot('20-burza-190', { x: st.x, y: st.y, zoom: 190, frames: 40 });
     await shot('21-burza-760', { x: st.x, y: st.y, zoom: 760, frames: 40 });
@@ -76,7 +84,7 @@ try {
   await shot(`27-${nb.id}-blisko-380`, { x: nb.x, y: nb.y + nb.ry * 0.3, zoom: 380 });
   await shot(`28-${nb.id}-najblizej-760`, { x: nb.x + nb.rx * 0.2, y: nb.y + nb.ry * 0.3, zoom: 760 });
   if (args.wszystkie === '1') {
-    for (const c of info.clouds) await shot(`30-${c.id}-${c.form}`, { x: c.x, y: c.y, zoom: whole(c) });
+    for (const q of info.shoals) await shot(`30-${q.id}-${q.form}`, { x: q.x, y: q.y, zoom: Math.min(W, H) / (q.r * 2.3) / U });
     // mgławice-ozdoby na swoich miejscach (z otoczeniem — czy chmury ich nie zasłaniają)
     for (const n of info.nebulae) await shot(`40-${n.id}-${n.kind}`, { x: n.x, y: n.y, zoom: Math.min(W, H) / (n.rx * 3.2) / U });
   }
