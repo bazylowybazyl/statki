@@ -84,7 +84,8 @@ try {
     seed,
     unit,
     bounds: sector.bounds,
-    clouds: sector.clouds.map((n) => ({ id: n.id, form: n.form, x: n.x, y: n.y, r: n.r, storms: n.storms })),
+    clouds: sector.clouds.map((n) => ({ id: n.id, shoal: n.shoal, form: n.form, x: n.x, y: n.y, r: n.r, lobes: [...n.lobes], storms: n.storms })),
+    shoals: sector.cloudShoals.map((q) => ({ id: q.id, form: q.form, x: q.x, y: q.y, r: q.r, clouds: [...q.clouds] })),
     nebulae: sector.nebulae.map((n) => ({ id: n.id, kind: n.kind, x: n.x, y: n.y, rx: n.rx, ry: n.ry })),
     storms: sector.storms.map((s) => ({ id: s.id, cloud: s.cloud, r: s.r, ...stormPosition(sector, s, 0, sp) }))
   });

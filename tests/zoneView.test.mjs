@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three/webgpu';
-import { generateSector, createFleets } from '../src/game/sector/index.js';
+import { generateSector, createFleets, CLOUD_FIELD, CLOUD_GEN } from '../src/game/sector/index.js';
 import { ZoneImage, ZONE_LOOKS, ZONE_LOOK_DEFAULT, zoneLookOf, zoneLookFromSearch } from '../src/3d/sector/zoneImage.js';
 import { ZoneBakes } from '../src/3d/sector/zoneBakes.js';
 import {
@@ -117,7 +117,20 @@ test('chmury: wzór w shaderze jak cloudDensityAt (pole płatów, szum rozgrywki
   // stałe wzoru podaje zoneImage.js z modułu rozgrywki (moduł chmur sam nie importuje gry — szew renderu)
   const zi = readFileSync(new URL('../src/3d/sector/zoneImage.js', import.meta.url), 'utf8');
   assert.match(zi, /buildZoneClouds\(sector, this\.U, this\._noiseA, this\._noiseB, \{ ZONE, CLOUD_FIELD \}\)/);
+  // gaz dostaje też skalę skupisk (faktura i przepływ dzielone przez CLOUD_SCALE)
+  assert.match(zi, /buildZoneGas\(sector, this\.U, this\._noiseB, this\._noiseC, \{ ZONE, CLOUD_FIELD, CLOUD_SCALE \}, this\.look\)/);
+  assert.match(zi, /import \{[^}]*\bCLOUD_SCALE\b[^}]*\} from '\.\.\/\.\.\/game\/sector\/index\.js';/);
   assert.doesNotMatch(img, /from '\.\.\/\.\.\/game\//);
+});
+
+test('chmury: tablica uniformów płatów (skupiska × lobesMax × 16 B) mieści się w 64 KB dla ziaren 1, 7, 42', () => {
+  for (const seed of [1, 7, 42]) {
+    const sec = seed === 1 ? sector : generateSector({ seed });
+    const bytes = sec.clouds.length * CLOUD_FIELD.lobesMax * 16;
+    assert.ok(bytes <= 65536, `ziarno ${seed}: ${sec.clouds.length} skupisk → ${bytes} B`);
+  }
+  // sufit generatora też się mieści (maxClouds dobrane pod ten bufor)
+  assert.ok(CLOUD_GEN.maxClouds * CLOUD_FIELD.lobesMax * 16 <= 65536);
 });
 
 test('chmury: wygląd z adresu strony (`?chmury=a | b | c | pianka | stare`), każdy wariant buduje WGSL', () => {

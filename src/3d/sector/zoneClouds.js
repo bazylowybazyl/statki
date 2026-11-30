@@ -27,7 +27,7 @@ import { CLOUD_NOISE } from './zoneCloudNoise.js';
  * ekranu na ly — do ~1500 px bufora na ly; bez nich chmura z bliska to rozmyty kafel); erozja; `warpLy` — przesunięcie
  * dziedziny [ly].
  */
-export const CLOUD_SCALES = Object.freeze({ a0: 1 / 23, a1: 1 / 7.1, a2: 1 / 2.3, a3: 1 / 0.62, a4: 1 / 0.17, warpLy: 0.75, erode: 1 / 1.35 });
+export const CLOUD_SCALES = Object.freeze({ a0: 1 / 2.9, a1: 1 / 0.9, a2: 1 / 0.29, a3: 1 / 0.08, a4: 1 / 0.03, warpLy: 0.09, erode: 1 / 0.17 });
 /** Udział skal w wysokości kłębów H (suma 1): duże → najdrobniejsze (dwie ostatnie niosą detal najbliższego przybliżenia). */
 export const CLOUD_HEIGHT_WEIGHTS = Object.freeze([0.46, 0.3, 0.14, 0.07, 0.03]);
 /**
