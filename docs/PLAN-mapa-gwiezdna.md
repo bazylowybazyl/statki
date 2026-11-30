@@ -1056,3 +1056,49 @@ zmian (`SECTOR_VERSION` 2). Kadry strony roboczej: `.tmp/chmury/g5-zestaw/` (trz
 `.tmp/chmury/g5-a|b|c/`, `.tmp/chmury/g5-1440-*`. Pliki: + `chmury-c.png` 0,84 MB (katalog ~8,9 MB); GPU + 1,4 MB.
 Do zrobienia po wyborze: dopracowanie wybranego wariantu (barwy na skupisko, burze — dziś okrągłe wiry dawnej warstwy
 `Strefa:burze` leżą na gazie jak krążki), usunięcie pozostałych wariantów i pianki.
+
+### Tło strefy — warianty do wyboru (2026-11-30)
+
+Słowa użytkownika (2026-11-30): „no i te tło. obecne ma za dużo gwiazd — trzeba to dopracować — i nawet z mniejszą
+ilością gwiazd jest dobre do latania po układzie słonecznym. W galaktyce trzeba zrobić inne tło — w końcu widzimy
+układy słoneczne, trzeba to przerobić.”
+
+Odczytanie sesji prowadzącej (interpretacja, nie słowa użytkownika): na mapie gwiezdnej gwiazdy to układy, do których
+się lata; tło z dywanem punktów konkuruje z nimi i wygląda jak tło lotu w układzie. Tło lotu WEWNĄTRZ układu
+(`sky3D.js`, `skySphere.tsl.js`, `skyStars.tsl.js`) nie zostało zmienione — pytanie, czy ma dostać mniej gwiazd, czeka
+na odpowiedź użytkownika.
+
+Warianty adresem `?tlo=` (moduł `src/3d/sector/zoneBackdrop.js`, niezależne od `?chmury=`; `?chmury=stare` ma zawsze
+tło `stare`):
+- `a` — „ramię galaktyki” (domyślny): gładka, prawie biała poświata nierozdzielonych gwiazd w pasach ramienia, ledwie
+  widoczne ziarno zamiast punktów, ciemne pasma pyłu wydłużone wzdłuż ramienia na trzech głębokościach (bliższe dwie
+  wchodzą dopiero z przybliżeniem).
+- `b` — „głęboka pustka”: prawie czerń z wielkimi plamami barwy (indygo, umbra, stal), rzadkie dalekie galaktyki jako
+  wydłużone smużki i blade włókna pyłu na dwóch głębokościach.
+- `c` — zachowawczy: dawne tło z gwiazdami paralaksy przerzedzonymi o ~2/3, słabszymi i mniejszymi; gwiazdy nieba bez
+  halo i bez najjaśniejszej siatki.
+- `stare` — tło sprzed zmiany, ten sam graf i WGSL (do porównania).
+
+Wspólne dla a i b: pył prędkości (drobiny pod mapą widoczne tylko w ruchu kamery — stojąca mapa jest czysta) i dither
+wartości ekranu (post gry nie ma ditheru — bez niego ciemne gradienty pasmują). Wszystko liczone w shaderze z kafli
+szumu chmur B i C i haszy komórek — bez nowych plików, wypieków i zmiany stempla.
+
+Przebieg oceny kadrów: pierwsza wersja wariantu a — ciepła poświata z kłębami z progu szumu — wyszła jak brązowy dym
+i została przerobiona na gładką, prawie białą poświatę z pasmami pyłu wzdłuż ramienia. Na całej mapie drobne pasma
+i ziarno poniżej 2 px bufora wyglądały jak rysy i piasek — bliższe pasma wchodzą teraz dopiero z przybliżeniem, a
+komórka ziarna ma stałą liczbę px bufora. W wariancie b jądra galaktyk tła mocniejsze niż dysk wyglądały jak rozmyte
+gwiazdy — jądra osłabione, galaktyki to smużki. Zasady wyglądu i warunki dobrego tła: reguła `strefa-obraz`
+§ „Tło strefy”.
+
+Narzędzie: `node scripts/webgpu/strefa-tlo.mjs [--out .tmp/tlo/<tag>] [--rozmiar 1280x720] [--tla stare,a,b,c]
+[--look c] [--gpu 1]` (strona robocza z samym `ZoneImage` i postem jak gra; kadry: cała mapa, lot w trzech miejscach
+w ruchu i w bezruchu, zoom 80, najbliżej), zestawienia `python scripts/webgpu/strefa-tlo-zestaw.py`. Test:
+`node --test tests/zoneBackdrop.test.mjs`.
+
+Do zrobienia po wyborze: zostaje jeden wariant, reszta i `stare` do usunięcia; jeśli wygra a albo b — plik `tlo.webp`
+(2,6 MB, ~16 MB GPU) i jednostka `tlo` wypieku przestają być potrzebne (usunięcie razem ze stemplem — osobny krok);
+odpowiedź użytkownika w sprawie tła lotu w układzie.
+
+**Liczby (pomiar strony roboczej, 5120 × 1440):** DO UZUPEŁNIENIA
+
+**Kadry:** DO UZUPEŁNIENIA
