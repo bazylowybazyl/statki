@@ -107,6 +107,27 @@ Stan: scena strefy w grze w obu trybach renderu — warstwy dema `dema/mapa-gwie
   na grę; chmury ich nie zasłaniają (generator trzyma odstęp). Nie zastępować mgławic chmurami ani odwrotnie — decyzja
   użytkownika 2026-11-27. Dane: reguła `mapa-gwiezdna` („CHMURY”), liczby i decyzje: `docs/PLAN-mapa-gwiezdna.md`
   § „Skupiska chmur”.
+- WYGLĄD = GAZ, NIE POWIERZCHNIA (ocena użytkownika 2026-11-29: chmury cieniowane jak relief „wyglądają jak pianka”,
+  z daleka „jak zbita masa”; „z bliska jeszcze w miarę”): chmury rysuje `zoneGas.js` — świecenie + pochłanianie liczone
+  z GĘSTOŚCI (rzadkie partie przejrzyste, gwiazdy tła prześwitują), bez normalnych i światła z boku. Nie wracać do
+  cieniowania pola wysokości, jednolitej barwy, pełnego krycia ani twardego obrysu. Najważniejszy jest widok Z DALEKA
+  (cała mapa, całe skupisko w kadrze): budowa w skali skupiska — jaśniejsze jądra, rzadsze obrzeża, prześwity, zatoki
+  i ramiona, ciemne żyły — każdą zmianę oceniaj najpierw tam, potem z bliska.
+- WARIANTY (`?chmury=`, `ZONE_LOOKS` w `zoneImage.js`; wybór użytkownika czeka): `a` — welony i włókna, `b` — gęsty gaz
+  z żyłami pyłu, `c` — świecąca mgła z jądrami (domyślny, `ZONE_LOOK_DEFAULT`); `pianka` — dawne chmury z reliefem
+  (`zoneClouds.js`, do porównania), `stare` — obraz sprzed chmur. Warianty a / b / c to NASTAWY jednego grafu
+  (`GAS_VARIANTS`); graf budowany raz dla wariantu z adresu. Po wyborze: zostaje jeden wariant, reszta i `pianka`
+  (z kaflem A i `sampleCloudTile` — używa go jeszcze faktura mgławic) do usunięcia.
+- GAZ — BUDOWA (`zoneGas.js`): kształt = wzór rozgrywki jak niżej; faktura z kafla C (`chmury-c.png`: R włókna,
+  G welony, B żyły pyłu) w pięciu skalach (`GAS_SCALES`, 27 ly … 0,23 ly) — wagi skal przechodzą z przybliżeniem od
+  dużych do drobnych (`kz` z `U.pxPerLy`); dziedzina faktury obrócona i przesunięta NA SKUPISKO (ziarno → atrybut
+  instancji; dwa skupiska nie mają tego samego wzoru); próg masy strzępiony fakturą, a dużą skalą wycinany w zatoki
+  i ramiona (`arms`); prześwity głębsze na obrzeżach (`patch`); jądra = pole płatów ponad `coreAt` (HDR — bloom);
+  dwie warstwy głębi z paralaksą (`GAS_LAYERS`: przesunięcie dziedziny o część położenia kamery); barwa w wartościach
+  EKRANU z nasyceniem jasności (`1 − exp(−gęstość)`) i dopiero potem odwrócenie ACES gry — składanie barw liniowych
+  × gęstość przepalało wszystko do bieli; z bliska gaz rzadszy i ciemniejszy (`nearDim` / `nearThin`). Zakres działania:
+  gęstość gazu rośnie z gęstością rozgrywki + cienka linia progu (gęstość rozgrywki ~0,1), wyraźniejsza na mapie.
+  10 próbek kafli na piksel (pianka: do 36).
 - PLIKI: `zoneClouds.js` (siatka i materiał `Strefa:chmury`, `CLOUD_LOOK` — wszystkie nastawy wyglądu, `CLOUD_SCALES`),
   `zoneCloudNoise.js` (kafle szumu — czysty JS), `public/assets/strefa/chmury-a.png` / `-b.png`, narzędzia
   `scripts/strefa-szum.mjs` i `scripts/webgpu/strefa-chmury.mjs` (+ strona `strefa-chmury-strona.*`).
@@ -131,14 +152,14 @@ Stan: scena strefy w grze w obu trybach renderu — warstwy dema `dema/mapa-gwie
 - BURZE W CHMURACH: tablica uniformów `strefaChmuryBurze` (x, y, r) pisana co klatkę w `_updateStorms`; skupisko niesie
   indeks pierwszej burzy i liczbę (burze skupiska leżą w `sector.storms` jedna za drugą — strażnik w testach sektora),
   najwyżej `STORMS_PER_CLOUD`. Wiry, błyski i pioruny rysują się nad chmurami jak dotąd.
-- KAFLE SZUMU: 512 × 512, RGB dane LINIOWE (`NoColorSpace`), zawijanie, mipmapy; pliki PNG bezstratne = wzór z kodu bajt
+- KAFLE SZUMU (trzy: A — kłęby pianki, B — komórki i gładkie szumy, C — faktura gazu): 512 × 512, RGB dane LINIOWE (`NoColorSpace`), zawijanie, mipmapy; pliki PNG bezstratne = wzór z kodu bajt
   w bajt (strażnik), część `szum` stempla; gra bez pliku liczy ten sam wzór sama (~0,45 s, ostrzeżenie). Zmiana wzoru →
   `CLOUD_NOISE.version` + 1, `node scripts/strefa-szum.mjs`, `meanH` ze średniej nowego kafla.
 - TŁO przy chmurach: `ZONE_LOOK` — wypiek galaktyki `bgGain` 0,16 (pasma ledwie widoczne), ośrodek × 0,12.
 - A/B: `?chmury=stare` (`ZoneImage` `look: 'stare'`) — obraz sprzed chmur (mgławice z mgiełką, pełne tło, bez warstwy
   chmur), do usunięcia po ocenie użytkownika.
 - SZYBKIE ZRZUTY WYGLĄDU: `node scripts/webgpu/strefa-chmury.mjs --out .tmp/chmury/<tag> [--rozmiar 5120x1440]
-  [--skupisko ch-1] [--mglawica mg-2] [--wszystkie 1] [--look stare]` — sam obraz strefy z postem jak gra, ~20 s;
+  [--skupisko ch-1] [--mglawica mg-2] [--wszystkie 1] [--look a|b|c|pianka|stare] [--daleko 1]` — sam obraz strefy z postem jak gra, ~20 s;
   przybliżenia w jednostkach ekranu (lot 190, najbliżej 760 — ten sam kadr w każdym rozmiarze okna); strażnik gry
   użytkownika (`STRAZ_GRY`: przed startem i przed każdym kadrem, kod 4). Nie zastępuje sprawdzenia w grze.
 - JAK SPRAWDZIĆ: `node --test tests/zoneView.test.mjs` (WGSL w Node, blok, lekkie strony, getter przejścia, wzór chmur, kafle szumu);

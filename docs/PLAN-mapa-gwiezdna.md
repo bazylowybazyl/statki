@@ -1041,3 +1041,18 @@ fakturę z kafla szumu wchodzącą między 60 a 260 jednostek / ly (duszek 1280 
 strony roboczej: 1280 × 720 (`.tmp/chmury/unit-720d/`) i 5120 × 1440 (`.tmp/chmury/unit-1440b/` — sprzed wzmocnienia
 faktury mgławic; chmury aktualne): przy 760 jednostkach / ly bez kratki, pasm i rozmycia. W grze (`strefa-obraz-gra.mjs --tylko burza`, 1280 × 720, oba tryby): 0 błędów, 0 pipeline'ów synchronicznych strefy, klatka strefy na GPU 0,20 ms
 (off) / 0,19 ms (worker). Koszt klatki w 5120 × 1440 w grze — nadal niezmierzony.
+
+### Chmury jako gaz — trzy warianty do wyboru (2026-11-30, po ocenie użytkownika z 2026-11-29)
+
+Ocena z gry: skala — „znacznie lepsza”; chmury — „nie podobają mi się, wyglądają jak jakaś pianka”, potem: „z bliska
+jeszcze w miarę — z daleka słabo, jak zbita masa”. Przyczyna: chmura była nieprzezroczystą powierzchnią w jednej barwie
+z cieniowanym reliefem i twardym obrysem. Nowy wygląd (`src/3d/sector/zoneGas.js`): świecenie i pochłanianie z gęstości,
+budowa z kafla faktury gazu (`chmury-c.png` — włókna, welony, żyły pyłu; kafel liczony w czystym JS, nie z wypieku
+objętościowego: wypieki mgławic są duszkami z czarnym brzegiem, nie kaflami), dwie warstwy z paralaksą, jądra w HDR.
+Warianty adresem `?chmury=`: `a` welony i włókna (najbardziej przejrzysty, sieć jasnych nitek), `b` gęsty gaz z żyłami
+pyłu (masywne obłoki zasłaniające tło, ciemne pasma, ciepłe jądra), `c` świecąca mgła z jądrami (miękka poświata
+rozchodząca się w nic — domyślny), `pianka` — dawny relief, `stare` — bez chmur. Wzór rozgrywki i rozmieszczenie bez
+zmian (`SECTOR_VERSION` 2). Kadry strony roboczej: `.tmp/chmury/g5-zestaw/` (trzy warianty obok siebie, 1280 × 720),
+`.tmp/chmury/g5-a|b|c/`, `.tmp/chmury/g5-1440-*`. Pliki: + `chmury-c.png` 0,84 MB (katalog ~8,9 MB); GPU + 1,4 MB.
+Do zrobienia po wyborze: dopracowanie wybranego wariantu (barwy na skupisko, burze — dziś okrągłe wiry dawnej warstwy
+`Strefa:burze` leżą na gazie jak krążki), usunięcie pozostałych wariantów i pianki.

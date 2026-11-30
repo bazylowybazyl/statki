@@ -63,7 +63,7 @@ export const GAS_VARIANTS = Object.freeze({
     soft: [0.1, 1.7], halo: [0.0, 0.8], puff: 0.8, arms: 0.9, altMix: 0.55, patch: 0.45, filAt: [0.12, 0.62],
     gas: 0.85, fil: 0.32, filPow: 1.2, haze: 0.24, emis: 1.3, abs: 0.7,
     vein: [0.5, 0.78], veinDark: 0.35, veinAbs: 0.3,
-    coreAt: [0.8, 1.6], coreGlow: 1.2, line: 0.45, tex: 1.2, texFil: 0.6, nearDim: 0.6, nearThin: 0.75
+    coreAt: [0.9, 1.75], coreGlow: 0.85, line: 0.45, tex: 1.2, texFil: 0.6, nearDim: 0.6, nearThin: 0.75
   })
 });
 
