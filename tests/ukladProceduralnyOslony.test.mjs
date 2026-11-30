@@ -27,7 +27,8 @@ test('treść Słońca osłonięta: ruch v2, stacje planet, małe ciała, komety
   has(/const SMALL_BODY_ANGLES = !SYSTEM_HANDMADE \? \{\} : resolveSmallBodyAngles\(/);
   has(/if \(SYSTEM_HANDMADE\) try \{\s*cometField = new CometField\(/, 'komety tylko w Słońcu');
   has(/let enabled = !!haloRings && SYSTEM_HANDMADE;/, 'tło menu (Ziemia z ringiem) tylko w Słońcu');
-  has(/menu3d: SYSTEM_HANDMADE\s*\}\);/, 'worker nie czeka na tło menu w układzie proceduralnym');
+  // strona z wczytaniem (`?wczytaj=1`, `AUTO_LOAD_PAGE`) też nie pokazuje menu — warunek doszedł z poprawką ładowania przylotu
+  has(/menu3d: SYSTEM_HANDMADE(?: && !AUTO_LOAD_PAGE)?\s*\}\);/, 'worker nie czeka na tło menu w układzie proceduralnym');
   assert.match(host, /menu3d: menu3dOpt = true/);
   has(/const storyCampaign = !!CURRENT_SYSTEM\.handmade/, 'fabuła tylko w Słońcu');
 });
