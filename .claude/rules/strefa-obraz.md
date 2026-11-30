@@ -113,13 +113,23 @@ Stan: scena strefy w grze w obu trybach renderu — warstwy dema `dema/mapa-gwie
   cieniowania pola wysokości, jednolitej barwy, pełnego krycia ani twardego obrysu. Najważniejszy jest widok Z DALEKA
   (cała mapa, całe skupisko w kadrze): budowa w skali skupiska — jaśniejsze jądra, rzadsze obrzeża, prześwity, zatoki
   i ramiona, ciemne żyły — każdą zmianę oceniaj najpierw tam, potem z bliska.
+- SKALA LOTU (decyzja użytkownika 2026-11-30): chmury to ~200 małych skupisk w ławicach (reguła `mapa-gwiezdna`), nie
+  kilkanaście obłoków wielkości mgławic. Jedna siatka instancjonowana — kwad na skupisko, jeden rysunek; skupiska poza
+  kadrem obcina karta (koszt klatki rośnie z pikselami chmur w kadrze, nie z liczbą skupisk). Kłęby wszystkich skupisk
+  w JEDNEJ tablicy uniformów (skupiska × 12 × 16 B ≤ 64 KB — sufit `CLOUD_GEN.maxClouds`, strażnik w testach). Skale
+  faktury (`GAS_SCALES`, `GAS_FLOW`, `CLOUD_SCALES` pianki) są podane dla skali skupiska 1 i dzielone przez
+  `CLOUD_SCALE` (podaje `zoneImage.js`). Na mapie sektora kłąb ma kilka px: próg masy i welonu poszerzany o ślad piksela
+  (`aa` z gradientu pola / `U.pxPerLy`) — bez tego brzegi migoczą przy przesuwie. Barwa: odmiana wspólna dla ŁAWICY
+  (`shoalSeed` → atrybut instancji) z małą różnicą skupisk. Burze: barwa i puls samego gazu w promieniu burzy; krążek
+  wiru dawnej warstwy `Strefa:burze` przy gazie tylko jako ślad obrotu (`U.stormSwirl` 0,3 — pełny wyglądał jak
+  naklejka).
 - WARIANTY (`?chmury=`, `ZONE_LOOKS` w `zoneImage.js`; wybór użytkownika czeka): `a` — welony i włókna, `b` — gęsty gaz
   z żyłami pyłu, `c` — świecąca mgła z jądrami (domyślny, `ZONE_LOOK_DEFAULT`); `pianka` — dawne chmury z reliefem
   (`zoneClouds.js`, do porównania), `stare` — obraz sprzed chmur. Warianty a / b / c to NASTAWY jednego grafu
   (`GAS_VARIANTS`); graf budowany raz dla wariantu z adresu. Po wyborze: zostaje jeden wariant, reszta i `pianka`
   (z kaflem A i `sampleCloudTile` — używa go jeszcze faktura mgławic) do usunięcia.
 - GAZ — BUDOWA (`zoneGas.js`): kształt = wzór rozgrywki jak niżej; faktura z kafla C (`chmury-c.png`: R włókna,
-  G welony, B żyły pyłu) w pięciu skalach (`GAS_SCALES`, 27 ly … 0,23 ly) — wagi skal przechodzą z przybliżeniem od
+  G welony, B żyły pyłu) w pięciu skalach (`GAS_SCALES`, 1,7 ly … 0,03 ly przy skali 1) — wagi skal przechodzą z przybliżeniem od
   dużych do drobnych (`kz` z `U.pxPerLy`); dziedzina faktury obrócona i przesunięta NA SKUPISKO (ziarno → atrybut
   instancji; dwa skupiska nie mają tego samego wzoru); próg masy strzępiony fakturą, a dużą skalą wycinany w zatoki
   i ramiona (`arms`); prześwity głębsze na obrzeżach (`patch`); jądra = pole płatów ponad `coreAt` (HDR — bloom);
@@ -159,7 +169,8 @@ Stan: scena strefy w grze w obu trybach renderu — warstwy dema `dema/mapa-gwie
 - A/B: `?chmury=stare` (`ZoneImage` `look: 'stare'`) — obraz sprzed chmur (mgławice z mgiełką, pełne tło, bez warstwy
   chmur), do usunięcia po ocenie użytkownika.
 - SZYBKIE ZRZUTY WYGLĄDU: `node scripts/webgpu/strefa-chmury.mjs --out .tmp/chmury/<tag> [--rozmiar 5120x1440]
-  [--skupisko ch-1] [--mglawica mg-2] [--wszystkie 1] [--look a|b|c|pianka|stare] [--daleko 1]` — sam obraz strefy z postem jak gra, ~20 s;
+  [--lawica law-1] [--mglawica mg-2] [--wszystkie 1] [--look a|b|c|pianka|stare] [--daleko 1]` (kadry: cała
+  mapa, cała ławica, lot w środku ławicy / w przesmyku / na skraju, najbliżej, burza) — sam obraz strefy z postem jak gra, ~20 s;
   przybliżenia w jednostkach ekranu (lot 190, najbliżej 760 — ten sam kadr w każdym rozmiarze okna); strażnik gry
   użytkownika (`STRAZ_GRY`: przed startem i przed każdym kadrem, kod 4). Nie zastępuje sprawdzenia w grze.
 - JAK SPRAWDZIĆ: `node --test tests/zoneView.test.mjs` (WGSL w Node, blok, lekkie strony, getter przejścia, wzór chmur, kafle szumu);
