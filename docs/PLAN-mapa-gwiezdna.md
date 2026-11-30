@@ -1090,3 +1090,60 @@ bez niego ~2 µs przy 216 skupiskach).
 OBRAZ: te same warianty gazu (`?chmury=a|b|c|pianka|stare`, domyślny c) ze skalami faktury dla małych skupisk; jedna
 siatka instancji; burze osadzone w gazie; barwa wspólna dla ławicy. HUD strefy: „chmura N% — …”. Kadry:
 `.tmp/raport/male/`.
+
+### Tło strefy — warianty do wyboru (2026-11-30)
+
+Słowa użytkownika (2026-11-30): „no i te tło. obecne ma za dużo gwiazd — trzeba to dopracować — i nawet z mniejszą
+ilością gwiazd jest dobre do latania po układzie słonecznym. W galaktyce trzeba zrobić inne tło — w końcu widzimy
+układy słoneczne, trzeba to przerobić.”
+
+Odczytanie sesji prowadzącej (interpretacja, nie słowa użytkownika): na mapie gwiezdnej gwiazdy to układy, do których
+się lata; tło z dywanem punktów konkuruje z nimi i wygląda jak tło lotu w układzie. Tło lotu WEWNĄTRZ układu
+(`sky3D.js`, `skySphere.tsl.js`, `skyStars.tsl.js`) nie zostało zmienione — pytanie, czy ma dostać mniej gwiazd, czeka
+na odpowiedź użytkownika.
+
+Warianty adresem `?tlo=` (moduł `src/3d/sector/zoneBackdrop.js`, niezależne od `?chmury=`; `?chmury=stare` ma zawsze
+tło `stare`):
+- `a` — „ramię galaktyki” (domyślny): gładka, prawie biała poświata nierozdzielonych gwiazd w pasach ramienia, ledwie
+  widoczne ziarno zamiast punktów, ciemne pasma pyłu wydłużone wzdłuż ramienia na trzech głębokościach (bliższe dwie
+  wchodzą dopiero z przybliżeniem).
+- `b` — „głęboka pustka”: prawie czerń z wielkimi plamami barwy (indygo, umbra, stal), rzadkie dalekie galaktyki jako
+  wydłużone smużki i blade włókna pyłu na dwóch głębokościach.
+- `c` — zachowawczy: dawne tło z gwiazdami paralaksy przerzedzonymi o ~2/3, słabszymi i mniejszymi; gwiazdy nieba bez
+  halo i bez najjaśniejszej siatki.
+- `stare` — tło sprzed zmiany, ten sam graf i WGSL (do porównania).
+
+Wspólne dla a i b: pył prędkości (drobiny pod mapą widoczne tylko w ruchu kamery — stojąca mapa jest czysta) i dither
+wartości ekranu (post gry nie ma ditheru — bez niego ciemne gradienty pasmują). Wszystko liczone w shaderze z kafli
+szumu chmur B i C i haszy komórek — bez nowych plików, wypieków i zmiany stempla.
+
+Przebieg oceny kadrów: pierwsza wersja wariantu a — ciepła poświata z kłębami z progu szumu — wyszła jak brązowy dym
+i została przerobiona na gładką, prawie białą poświatę z pasmami pyłu wzdłuż ramienia. Na całej mapie drobne pasma
+i ziarno poniżej 2 px bufora wyglądały jak rysy i piasek — bliższe pasma wchodzą teraz dopiero z przybliżeniem, a
+komórka ziarna ma stałą liczbę px bufora. W wariancie b jądra galaktyk tła mocniejsze niż dysk wyglądały jak rozmyte
+gwiazdy — jądra osłabione, galaktyki to smużki. Zasady wyglądu i warunki dobrego tła: reguła `strefa-obraz`
+§ „Tło strefy”.
+
+Narzędzie: `node scripts/webgpu/strefa-tlo.mjs [--out .tmp/tlo/<tag>] [--rozmiar 1280x720] [--tla stare,a,b,c]
+[--look c] [--gpu 1]` (strona robocza z samym `ZoneImage` i postem jak gra; kadry: cała mapa, lot w trzech miejscach
+w ruchu i w bezruchu, zoom 80, najbliżej), zestawienia `python scripts/webgpu/strefa-tlo-zestaw.py`. Test:
+`node --test tests/zoneBackdrop.test.mjs`.
+
+Do zrobienia po wyborze: zostaje jeden wariant, reszta i `stare` do usunięcia; jeśli wygra a albo b — plik `tlo.webp`
+(2,6 MB, ~16 MB GPU) i jednostka `tlo` wypieku przestają być potrzebne (usunięcie razem ze stemplem — osobny krok);
+odpowiedź użytkownika w sprawie tła lotu w układzie.
+
+**Liczby (pomiar strony roboczej, 5120 × 1440):** czas GPU całej klatki strony roboczej (pass sceny strefy z MSAA 4 +
+bloom + wyjście; znaczniki czasu renderera, mediana z 24 klatek, RTX 5080, wygląd chmur `c`, stan po scaleniu chmur w
+skali lotu) — lot w pustym miejscu / lot przy chmurze i mgławicy / cała mapa [ms]: `stare` 1,18 / 1,23–1,30 / 1,24–1,34;
+`a` 0,59 / 0,81 / 0,73; `b` 0,57 / 0,70 / 0,62; `c` 0,99 / 1,10 / 1,09. Tło a i b jest tańsze od dawnego o ~0,5–0,6 ms
+(7–9 próbek kafli zamiast 26 komórek gwiazd nieba, trzech warstw gwiazd i pięciu szumów ośrodka liczonych haszem), c —
+o ~0,15–0,2 ms. Budowa grafu materiału tła w Node (NodeBuilder, CPU): `stare` ~105–115 ms, `c` ~100–130 ms, `a` ~42 ms,
+`b` ~42–48 ms — rozgrzewka strefy na ekranie ładowania krótsza o ~60 ms dla a i b. Nowych plików, wypieków i tekstur
+nie ma (stempel bez zmian), więc start strefy nie czeka na nic więcej; czasu startu w grze osobno nie mierzono.
+To pomiar strony roboczej, nie `Core3D.gpuFrameMs` gry — do porównania wariantów między sobą.
+
+**Kadry:** `.tmp/raport/tlo/720/` i `.tmp/raport/tlo/1440/` (`<wariant>-<kadr>.png`: `00-mapa`, `10-lot-pusto`,
+`11-lot-pusto-stop`, `20-lot-uklad`, `30-lot-chmura`, `40-srednio-80`, `50-najblizej-uklad`, `51-najblizej-pusto`),
+zestawienia stare | a | b | c: `.tmp/raport/tlo/zestawienia-720/` (siatka 2 × 2) i `zestawienia-1440/` (jeden pod
+drugim, skala 0,5); w grze (wariant domyślny, oba tryby renderu, z nakładką): `.tmp/raport/tlo/gra/tlo-a/`.
