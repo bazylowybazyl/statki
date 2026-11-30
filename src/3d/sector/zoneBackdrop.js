@@ -53,12 +53,16 @@ export const BACKDROP_A = Object.freeze({
   deepK: 0.05, deepMin: 10,
   // pasy ramienia: okres w poprzek [jedn.], kąt osi [rad], środek (pas przez środek sektora), falowanie osi [jedn.]
   armPeriod: 150, armAngle: 0.42, armCenter: [80, 50], warpScale: 190, warpAmp: 46, warp2Scale: 67, warp2Amp: 15,
-  // obłoki gwiazd: dwie skale welonów [jedn. na kafel], udział poza ramieniem
-  veilScale: 41, veil2Scale: 12.5, field: 0.16,
-  // poświata: podłoga nieba, jasność obłoków, barwa chłodna (rzadko) → ciepła (gęsto)
-  floor: [0.0035, 0.0042, 0.0062], glow: 0.05, cool: [0.5, 0.62, 0.95], warm: [1.0, 0.84, 0.64],
-  // ziarno nierozdzielonych gwiazd: teksele siatki na jedn. głębi, nastawy `skyStarField` (same drobne, bez halo)
-  grainTex: 19,
+  // obłoki gwiazd: łagodna zmienność gęstości w dwóch skalach [jedn. na kafel], udział poza ramieniem
+  veilScale: 64, veil2Scale: 17, field: 0.14,
+  // poświata: podłoga nieba, jasność, barwa chłodna (rzadko) → prawie biała (gęsto) — nie brąz: ciemny pomarańcz
+  // czyta się jak dym
+  floor: [0.0032, 0.004, 0.0062], glow: 0.036, cool: [0.48, 0.64, 1.0], warm: [1.0, 0.9, 0.76],
+  // cała mapa: poświata słabsza (czytelność), bliższe warstwy pyłu wchodzą dopiero z przybliżeniem (z dala — rysy)
+  mapDim: 0.7, laneZoom: [14, 70],
+  // ziarno nierozdzielonych gwiazd: „teksele” siatki na jedn. głębi i px bufora na jednostkę (komórka 1,6 teksela =
+  // 2 px bufora na całej mapie, ~3,6 w locie — w każdym oknie), nastawy `skyStarField` (same drobne, bez halo)
+  grainTex: 8,
   grain: Object.freeze({
     ...SKY_STARS_TUNE,
     grids: Object.freeze([
@@ -67,13 +71,15 @@ export const BACKDROP_A = Object.freeze({
     ]),
     densBg: 0.02, lumSky: 0.004, lumCore: 0.034, densMax: 1.0, tintMix: 0.6, gain: 1.0
   }),
-  // pasma pyłu: wielkie w głębi + dwie warstwy bliższe (głębokość, jedn. na kafel, kąt, przesunięcie, grubość optyczna)
-  deepLane: Object.freeze({ scale: 66, ang: -0.31, off: [0.37, 0.11], tau: 1.5 }),
+  // pasma pyłu: wielkie w głębi + dwie warstwy bliższe (głębokość, jedn. na kafel w poprzek ramienia, odchylenie od osi
+  // ramienia [rad], przesunięcie, grubość optyczna); `laneStretch` — wydłużenie wzdłuż ramienia (pasma, nie plamy)
+  laneStretch: 2.6,
+  deepLane: Object.freeze({ scale: 52, ang: 0.1, off: [0.37, 0.11], tau: 2.2 }),
   lanes: Object.freeze([
-    Object.freeze({ k: 0.013, scale: 23, ang: 0.52, off: [0.21, 0.63], tau: 1.25 }),
-    Object.freeze({ k: 0.0045, scale: 10.5, ang: -0.83, off: [0.77, 0.29], tau: 0.9 })
+    Object.freeze({ k: 0.013, scale: 19, ang: -0.16, off: [0.21, 0.63], tau: 1.7 }),
+    Object.freeze({ k: 0.0045, scale: 8.5, ang: 0.22, off: [0.77, 0.29], tau: 1.1 })
   ]),
-  vein: [0.3, 0.72], body: [0.56, 0.92], dustTint: [0.3, 0.2, 0.15]
+  vein: [0.3, 0.75], body: [0.52, 0.8], dustTint: [0.13, 0.1, 0.09]
 });
 
 /** Wariant b — głęboka pustka. */
@@ -81,11 +87,11 @@ export const BACKDROP_B = Object.freeze({
   deepK: 0.07, deepMin: 8,
   // plamy barwy: jedn. na kafel trzech pól, barwy (indygo, umbra, stal), podłoga i jasność plam
   washScale: [310, 150, 84], colA: [0.2, 0.26, 0.62], colB: [0.5, 0.3, 0.2], colC: [0.24, 0.42, 0.56],
-  floor: [0.0022, 0.0026, 0.0042], wash: 0.02,
+  floor: [0.0022, 0.0026, 0.0042], wash: 0.032,
   // włókna pyłu (blade, szaroniebieskie): głębokość, jedn. na kafel, kąt, przesunięcie, jasność
   cirrus: Object.freeze([
-    Object.freeze({ k: 0.016, scale: 31, ang: 0.37, off: [0.11, 0.57], gain: 0.016 }),
-    Object.freeze({ k: 0.005, scale: 13, ang: -0.71, off: [0.69, 0.23], gain: 0.012 })
+    Object.freeze({ k: 0.016, scale: 31, ang: 0.37, off: [0.11, 0.57], gain: 0.02 }),
+    Object.freeze({ k: 0.005, scale: 13, ang: -0.71, off: [0.69, 0.23], gain: 0.013 })
   ]),
   cirrusCol: [0.62, 0.72, 1.0],
   // dalekie galaktyki: komórka [jedn. głębi], zajętość, półoś wielka [px logiczne], jasność; przygaszenie na całej mapie
@@ -179,17 +185,17 @@ function farGalaxies(U, pix, seed, sD, gD, G) {
   const ca = fv(cos(ang));
   const sa = fv(sin(ang));
   const size = fv(mix(float(G.size0), float(G.size1), h[4].mul(h[4])));
-  const ratio = fv(mix(float(0.26), float(0.9), h[5]));
+  const ratio = fv(mix(float(0.22), float(0.72), h[5]));
   const u = fv(d.x.mul(ca).add(d.y.mul(sa)).div(size));
   const v = fv(d.y.mul(ca).sub(d.x.mul(sa)).div(size.mul(ratio)));
   const rr = fv(sqrt(u.mul(u).add(v.mul(v))));
   const core = exp(rr.mul(rr).mul(-11.0));
   const disk = exp(rr.mul(-2.7));
   // ramiona spiralne tylko u galaktyk widzianych z góry (mało spłaszczonych); atan z zapasem (środek: rr = 0)
-  const face = smoothstep(0.5, 0.8, ratio);
+  const face = smoothstep(0.45, 0.68, ratio);
   const arms = cos(atan(v, u.add(1e-5)).mul(2.0).sub(sqrt(rr).mul(7.0)).add(h[0].mul(40.0))).mul(0.5).add(0.5);
   const edge = float(1.0).sub(smoothstep(1.5, 2.1, rr));
-  const b = core.mul(0.5).add(disk.mul(float(0.42).add(arms.mul(face).mul(0.4)))).mul(edge);
+  const b = core.mul(0.2).add(disk.mul(float(0.5).add(arms.mul(face).mul(0.45)))).mul(edge);
   const on = float(1.0).sub(smoothstep(G.occ * 0.96, G.occ, h[0]));
   const tint = mix(vec3(1.0, 0.86, 0.7), vec3(0.76, 0.86, 1.0), h[2]);
   // cała mapa: słabsze (czytelność układów), lot i bliżej: pełne
@@ -220,30 +226,35 @@ function backdropA(U, seed, texB, texC) {
     const across = gD.x.sub(P.armCenter[0]).mul(nx).add(gD.y.sub(P.armCenter[1]).mul(ny))
       .add(w1.sub(0.5).mul(P.warpAmp)).add(w2.sub(0.5).mul(P.warp2Amp));
     const arm = fv(cos(across.mul(2 * Math.PI / P.armPeriod)).mul(0.5).add(0.5));
-    // OBŁOKI GWIAZD: welony w dwóch skalach
-    const veil = texC.sample(gD.div(P.veilScale).add(vec2(0.31, 0.07))).g;
+    // GĘSTOŚĆ GWIAZD: gładka — ramię × łagodna zmienność w dwóch skalach (bez progów: kłęby czytały się jak dym)
+    const veil = texB.sample(gD.div(P.veilScale).add(vec2(0.31, 0.07))).g;
     const veil2 = texC.sample(rot(gD, -0.47).div(P.veil2Scale).add(vec2(0.83, 0.41))).g;
-    const cloud = fv(smoothstep(0.28, 0.82, veil.mul(0.66).add(veil2.mul(0.34))));
-    const dens = fv(clamp(arm.mul(arm).mul(cloud.mul(0.7).add(0.3)).add(cloud.mul(P.field)), 0.0, 1.0));
-    // PASMA PYŁU: żyły (cienkie) + masy (welon ponad progiem); wielkie w głębi, dwie warstwy bliżej kamery
+    const dens = fv(clamp(arm.mul(arm).mul(veil.mul(0.55).add(0.45)).mul(veil2.mul(0.3).add(0.85)).add(veil.mul(P.field)), 0.0, 1.0));
+    // PASMA PYŁU: szerokie masy (welon ponad progiem) z nitkami w środku, WYDŁUŻONE wzdłuż ramienia; wielkie w głębi,
+    // dwie warstwy bliżej kamery
     const tau = float(0.0).toVar();
     const lane = (g, L) => {
-      const t = texC.sample(rot(g, L.ang).div(L.scale).add(vec2(L.off[0], L.off[1])));
-      const vein = smoothstep(P.vein[0], P.vein[1], t.b);
+      const q = rot(g, -P.armAngle);
+      const uv = rot(vec2(q.x.div(L.scale * P.laneStretch), q.y.div(L.scale)), L.ang).add(vec2(L.off[0], L.off[1]));
+      const t = texC.sample(uv);
       const body = smoothstep(P.body[0], P.body[1], t.g);
-      tau.addAssign(vein.mul(0.55).add(body.mul(vein.mul(0.6).add(0.4)).mul(0.75)).mul(L.tau));
+      const fil = smoothstep(P.vein[0], P.vein[1], t.b);
+      tau.addAssign(body.mul(fil.mul(0.5).add(0.75)).add(fil.mul(0.1)).mul(L.tau));
     };
     lane(gD, P.deepLane);
+    const tauDeep = fv(tau);
     for (const L of P.lanes) {
       const s = layerScale(U, L.k);
       lane(v2(U.cam.add(pix.div(s))), L);
     }
+    const zoomK = fv(smoothstep(P.laneZoom[0], P.laneZoom[1], U.pxPerLy));
+    tau.assign(mix(tauDeep, tau, zoomK));
     // pył trzyma się ramion (między ramionami rzadszy)
     const T = fv(exp(tau.mul(arm.mul(0.75).add(0.25)).negate()));
-    const glow = v3(mix(vec3(...P.cool), vec3(...P.warm), smoothstep(0.1, 0.75, dens)).mul(dens.mul(dens.mul(0.6).add(0.4))).mul(P.glow));
+    const glow = v3(mix(vec3(...P.cool), vec3(...P.warm), smoothstep(0.1, 0.75, dens)).mul(dens.mul(dens.mul(0.65).add(0.35))).mul(mix(float(P.mapDim), float(1.0), zoomK)).mul(P.glow));
     // ZIARNO nierozdzielonych gwiazd: siatki w „tekselach” głębi, gęstość z poświaty (w pustce prawie nic)
-    const p = gD.mul(P.grainTex);
-    const pxT = float(P.grainTex).div(sD.mul(U.dpr));
+    const p = gD.mul(U.dpr.mul(P.grainTex));
+    const pxT = float(P.grainTex).div(sD);
     const grain = skyStarField(p, pxT, glow, uint(11), P.grain);
     // pył zasłania poświatę (resztka ciepła — pasmo brunatne, nie czarna dziura) i gwiazdy za nim
     const lit = glow.mul(mix(vec3(...P.dustTint), vec3(1.0), T)).add(grain.mul(T.mul(T)));
