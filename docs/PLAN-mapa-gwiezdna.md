@@ -1100,6 +1100,10 @@ style na jednej mapie. Nie skupiamy kilku chmur, jedna duża o nieregularnym ksz
 ujednolicić.” Ławice z poprzedniej sekcji (wersja 3) są więc WYCOFANE; liczby rozmiarów i rozmieszczenia niżej to
 interpretacja sesji prowadzącej i strojenie, nie słowa użytkownika.
 
+PRZYJĘTE PRZEZ UŻYTKOWNIKA 2026-11-30 (po kadrach kroku 1: cała mapa, trasa, duża i mała chmura; cytat: „Pasuje,
+dopracuj”): rozmiar, liczba i rozmieszczenie chmur z listy niżej — także chmury w rdzeniu przy szlakach i czysta
+okolica startu 6 ly. Skali ani rozkładu nie zmieniać bez nowej decyzji; dalsza praca to wygląd.
+
 DANE (`SECTOR_VERSION` 4; układy, szlaki, piraci, mgławice bez zmian — sprawdzone dla ziaren 1, 7, 42):
 - `sector.clouds` — POJEDYNCZE chmury, cel 40 (`SECTOR_DEFAULTS.clouds`); ziarno gry: 34 (26 dużych, 8 małych — trzy
   duże na jedną małą), ziarna 7 / 42: 40 / 38. `sector.cloudShoals` nie istnieje.
