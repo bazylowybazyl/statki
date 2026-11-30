@@ -29,6 +29,7 @@ import { cellHash, fbmImg, fbmGame } from './zoneTsl.js';
 import { ZoneFleets } from './zoneFleets.js';
 import { NEBULA_VARIANTS } from './zoneBakeStamp.js';
 import { buildZoneClouds, cloudNoisePlaceholder, sampleCloudTile } from './zoneClouds.js';
+import { buildZoneGas, GAS_VARIANTS } from './zoneGas.js';
 import { CLOUD_NOISE } from './zoneCloudNoise.js';
 import { ZONE_STAR_SIZE } from '../../render/zoneScreen.js';
 
@@ -39,6 +40,22 @@ const KIND_VARIANTS = Object.freeze({
   pylowa: [3, 5],
   ciemna: [5]
 });
+/**
+ * Wyglądy obrazu strefy (adres `?chmury=`): chmury jako gaz — 'a' (welony i włókna), 'b' (gęsty gaz z żyłami pyłu),
+ * 'c' (świecąca mgła z jądrami); 'pianka' — dawne chmury z cieniowanym reliefem; 'stare' — obraz sprzed chmur.
+ */
+export const ZONE_LOOKS = Object.freeze(['a', 'b', 'c', 'pianka', 'stare']);
+/** Wygląd domyślny (bez parametru w adresie). */
+export const ZONE_LOOK_DEFAULT = 'b';
+/** Wygląd z nazwy ('chmury' — dawna nazwa domyślnego; nieznana → domyślny). */
+export function zoneLookOf(name) {
+  return ZONE_LOOKS.includes(name) ? name : ZONE_LOOK_DEFAULT;
+}
+/** Wygląd z adresu strony (`location.search`). */
+export function zoneLookFromSearch(search) {
+  const m = /[?&]chmury=([a-z]+)(?:&|$)/.exec(String(search || ''));
+  return zoneLookOf(m ? m[1] : '');
+}
 /** Wygląd „chmury”: tło galaktyki przygaszone (pasma tylko ledwie widoczne), ośrodek prawie zgaszony. */
 export const ZONE_LOOK = Object.freeze({ bgGain: 0.16, ism: 0.12 });
 /**
@@ -93,14 +110,14 @@ export class ZoneImage {
    * @param {THREE.WebGPURenderer} renderer — renderer Core3D (wypieki)
    * @param {object} sector — z generateSector
    * @param {object} fleets — stan z createFleets (skład flot; położenia przychodzą w `view`)
-   * @param {object} [opts] — `look`: 'chmury' (domyślnie — chmury nad mapą, spokojne tło) albo 'stare' (A/B: wygląd
-   *   sprzed chmur — same mgławice z mgiełką, pełne tło galaktyki i ośrodek)
+   * @param {object} [opts] — `look`: wygląd z `ZONE_LOOKS` (domyślnie `ZONE_LOOK_DEFAULT`; 'stare' — obraz sprzed chmur:
+   *   same mgławice z mgiełką, pełne tło galaktyki i ośrodek)
    */
   constructor(renderer, sector, fleets, opts = {}) {
     this.renderer = renderer;
     this.sector = sector;
-    this.look = opts.look === 'stare' ? 'stare' : 'chmury';
-    const clouds = this.look === 'chmury';
+    this.look = zoneLookOf(opts.look);
+    const clouds = this.look !== 'stare';
     this.scene = new THREE.Scene();
     this.scene.name = 'strefa';
     this.camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 100);
@@ -135,6 +152,7 @@ export class ZoneImage {
     // kafle szumu chmur (pliki `chmury-*.png` albo zapas liczony w grze) — węzły bazowe na kaflach zastępczych
     this._noiseA = texture(cloudNoisePlaceholder(), vec2(0));
     this._noiseB = texture(cloudNoisePlaceholder(), vec2(0));
+    this._noiseC = texture(cloudNoisePlaceholder(), vec2(0));
     this._cam = { x: 0, y: 0, vx: 0, vy: 0, t: NaN, init: false };
     this._sp = { x: 0, y: 0 };
     this._halfW = 1;
@@ -143,7 +161,10 @@ export class ZoneImage {
     this._buildBackground();
     this._buildNebulae();
     if (clouds) {
-      const c = buildZoneClouds(sector, this.U, this._noiseA, this._noiseB, { ZONE, CLOUD_FIELD });
+      // wygląd chmur: gaz (a / b / c — `zoneGas.js`) albo dawna „pianka” (relief cieniowany, `zoneClouds.js`)
+      const c = GAS_VARIANTS[this.look]
+        ? buildZoneGas(sector, this.U, this._noiseB, this._noiseC, { ZONE, CLOUD_FIELD }, this.look)
+        : buildZoneClouds(sector, this.U, this._noiseA, this._noiseB, { ZONE, CLOUD_FIELD });
       this.clouds = this._add(c.mesh, -850);
       this._cloudStorms = c.storms;
     } else this._buildHaze();
@@ -286,7 +307,7 @@ export class ZoneImage {
       })();
       const base = texture(placeholderTexture(false), vec2(0));
       this._nebBases.push({ base, v: g.v });
-      const fine = this.look === 'chmury';
+      const fine = this.look !== 'stare';
       mat.fragmentNode = Fn(() => {
         const r = length(vQ);
         const mask = float(1.0).sub(smoothstep(0.62, 1.0, r));
@@ -754,9 +775,10 @@ export class ZoneImage {
   }
 
   /** Kafle szumu chmur (tekstury skonfigurowane `configureCloudNoiseTexture`). */
-  setCloudNoise(a, b) {
+  setCloudNoise(a, b, c) {
     this._noiseA.value = a;
     this._noiseB.value = b;
+    if (c) this._noiseC.value = c;
   }
 
   dispose() {
