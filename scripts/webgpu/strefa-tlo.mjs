@@ -7,10 +7,10 @@
 // STRAŻNIK GRY: przed startem i przed każdym kadrem — działająca gra użytkownika (`STRAZ_GRY`) przerywa przebieg (kod 4).
 //
 //   node scripts/webgpu/strefa-tlo.mjs [--out .tmp/tlo/<tag>] [--rozmiar 1280x720] [--tla stare,a,b,c] [--look c]
-//        [--gpu 1] [--kadry 0] [--port 5531] [--czas 12]
+//        [--gpu 1] [--kadry 0] [--port 5531] [--czas 12] [--cisza 120] [--ciszaMaks 2400]
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { parseArgs, startVite, startChrome, waitFor, evaluate, screenshotPng, repo } from './wspolne.mjs';
 
 /** Procesy gier użytkownika, przy których narzędzie nie obciąża karty. */
@@ -25,6 +25,45 @@ const [W, H] = String(args.rozmiar || '1280x720').split('x').map(Number);
 const out = resolve(repo, args.out || '.tmp/tlo/proba');
 mkdirSync(out, { recursive: true });
 const tla = String(args.tla || 'stare,a,b,c').split(',').filter(Boolean);
+
+// CISZA MASZYNY (jeden harness naraz, przerwa między przebiegami): czekanie, aż przez `--cisza` sekund (domyślnie 120)
+// nie działa żaden cudzy `node scripts/….mjs` ani przeglądarka z portem debugowania; `--ciszaMaks` [s] — potem koniec (kod 3)
+const CISZA = Number(args.cisza ?? 120);
+const CISZA_MAKS = Number(args.ciszaMaks ?? 2400);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+function obceProcesy() {
+  const cmd = `Get-CimInstance Win32_Process -Filter "Name='node.exe' OR Name='chrome.exe' OR Name='electron.exe'" | ForEach-Object { "$($_.ProcessId)|$($_.ParentProcessId)|$($_.Name)|$($_.CommandLine)" }`;
+  return new Promise((ok) => execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', cmd], { maxBuffer: 64 << 20, windowsHide: true, timeout: 30000 }, (err, stdout) => {
+    const all = [];
+    const parent = new Map();
+    for (const line of String(stdout || '').split(/\r?\n/)) {
+      const p = line.split('|');
+      if (p.length < 4) continue;
+      const pid = Number(p[0]);
+      parent.set(pid, Number(p[1]));
+      all.push({ pid, name: p[2].toLowerCase(), c: p.slice(3).join('|') });
+    }
+    const mine = (pid) => { for (let i = 0; i < 4 && pid; i++) { if (pid === process.pid) return true; pid = parent.get(pid); } return false; };
+    ok(all.filter(({ pid, name, c }) => c && !mine(pid) && (name === 'node.exe' ? /scripts[\\/][^"'\s]*\.mjs/i.test(c) : /--remote-debugging-port=\d+/.test(c))));
+  }));
+}
+if (CISZA > 0) {
+  const t0 = Date.now();
+  let quietFrom = Date.now();
+  for (;;) {
+    if (graDziala()) { console.log('gra użytkownika działa — przebieg nie rusza'); process.exit(4); }
+    const obce = await obceProcesy();
+    if (obce.length) {
+      if (Date.now() - t0 > CISZA_MAKS * 1000) { console.log('maszyna zajęta przez inne harnessy — koniec bez przebiegu'); process.exit(3); }
+      await sleep(15000);
+      quietFrom = Date.now();
+      continue;
+    }
+    if (Date.now() - quietFrom >= CISZA * 1000) break;
+    await sleep(5000);
+  }
+  console.log(`cisza: czekano ${Math.round((Date.now() - t0) / 1000)} s`);
+}
 const { server, base } = await startVite(Number(args.port || 5531));
 const chrome = await startChrome({ width: W, height: H, takt: true });
 const { cdp, logs } = chrome;
