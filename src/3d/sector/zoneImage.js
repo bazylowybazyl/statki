@@ -46,7 +46,7 @@ const KIND_VARIANTS = Object.freeze({
  */
 export const ZONE_LOOKS = Object.freeze(['a', 'b', 'c', 'pianka', 'stare']);
 /** Wygląd domyślny (bez parametru w adresie). */
-export const ZONE_LOOK_DEFAULT = 'b';
+export const ZONE_LOOK_DEFAULT = 'c';
 /** Wygląd z nazwy ('chmury' — dawna nazwa domyślnego; nieznana → domyślny). */
 export function zoneLookOf(name) {
   return ZONE_LOOKS.includes(name) ? name : ZONE_LOOK_DEFAULT;

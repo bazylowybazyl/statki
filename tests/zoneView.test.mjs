@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three/webgpu';
 import { generateSector, createFleets } from '../src/game/sector/index.js';
-import { ZoneImage } from '../src/3d/sector/zoneImage.js';
+import { ZoneImage, ZONE_LOOKS, ZONE_LOOK_DEFAULT, zoneLookOf, zoneLookFromSearch } from '../src/3d/sector/zoneImage.js';
 import { ZoneBakes } from '../src/3d/sector/zoneBakes.js';
 import {
   ZONE_PAGE, ZONE_LIMITS, ZONE_TRANSITION_FIELDS, ZONE_TRANSITION_KINDS, ZONE_TRANSITION_PHASES, createZoneViewState, createZoneTransition, copyZoneTransition
@@ -54,14 +54,14 @@ test('obraz strefy: WGSL każdej warstwy buduje się w Node, ≤ 8 buforów wier
     // addytywne emitery: alfa 1 albo siła (pułapka 43) — materiały przezroczyste jednym przebiegiem
     if (mesh.material.transparent) assert.equal(mesh.material.forceSinglePass, true, `${name}: forceSinglePass`);
   }
-  for (const n of ['Strefa:tlo', 'Strefa:chmury', 'Strefa:burze', 'Strefa:pioruny', 'Strefa:szlaki', 'Strefa:gwiazdy', 'Strefa:ogony', 'Strefa:sylwetki', 'Strefa:dysze', 'Strefa:pyl']) {
+  for (const n of ['Strefa:tlo', `Strefa:chmury:gaz-${ZONE_LOOK_DEFAULT}`, 'Strefa:burze', 'Strefa:pioruny', 'Strefa:szlaki', 'Strefa:gwiazdy', 'Strefa:ogony', 'Strefa:sylwetki', 'Strefa:dysze', 'Strefa:pyl']) {
     assert.ok(names.has(n), `warstwa ${n}`);
   }
   assert.ok(!names.has('Strefa:mgielka'), 'wygląd chmur: bez dawnej mgiełki');
   // A/B `?chmury=stare`: dawny wygląd — mgiełka zamiast chmur, materiały też się budują
   const old = new ZoneImage(renderer, sector, fleets, { look: 'stare' });
   const oldNames = new Set(old.meshes.map((m) => m.material.name));
-  assert.ok(oldNames.has('Strefa:mgielka') && !oldNames.has('Strefa:chmury'));
+  assert.ok(oldNames.has('Strefa:mgielka') && ![...oldNames].some((n) => n.startsWith('Strefa:chmury')));
   for (const mesh of old.meshes) {
     if (!/mgielka|mglawica/.test(mesh.material.name)) continue;
     const b = build(renderer, mesh, old.scene, old.camera);
@@ -120,17 +120,48 @@ test('chmury: wzór w shaderze jak cloudDensityAt (pole płatów, szum rozgrywki
   assert.doesNotMatch(img, /from '\.\.\/\.\.\/game\//);
 });
 
-test('chmury: przełącznik A/B `?chmury=stare` czytany z adresu strony (wyrażenie bez znaków sterujących)', () => {
-  const src = readFileSync(new URL('../src/3d/sector/zoneView.js', import.meta.url), 'utf8');
-  const m = src.match(/const look = (\/.+?\/)\.test\(String\(RenderWorld\.pageSearch \|\| ''\)\) \? 'stare' : 'chmury';/);
-  assert.ok(m, 'wyrażenie przełącznika');
+test('chmury: wygląd z adresu strony (`?chmury=a | b | c | pianka | stare`), każdy wariant buduje WGSL', () => {
+  assert.deepEqual([...ZONE_LOOKS], ['a', 'b', 'c', 'pianka', 'stare']);
+  assert.ok(['a', 'b', 'c'].includes(ZONE_LOOK_DEFAULT));
+  assert.equal(zoneLookFromSearch('?dev=1&renderWorker=1&chmury=stare'), 'stare');
+  assert.equal(zoneLookFromSearch('?chmury=a&limitKlatek=30'), 'a');
+  assert.equal(zoneLookFromSearch('?chmury=pianka'), 'pianka');
+  assert.equal(zoneLookFromSearch('?dev=1&chmury=stareX'), ZONE_LOOK_DEFAULT);
+  assert.equal(zoneLookFromSearch('?dev=1'), ZONE_LOOK_DEFAULT);
+  assert.equal(zoneLookFromSearch(undefined), ZONE_LOOK_DEFAULT);
+  assert.equal(zoneLookOf('chmury'), ZONE_LOOK_DEFAULT);
+  // wyrażenie w źródle bez znaków sterujących (błąd z 2026-11-27: znak cofania zamiast \b)
+  const src = readFileSync(new URL('../src/3d/sector/zoneImage.js', import.meta.url), 'utf8');
+  const fn = src.slice(src.indexOf('export function zoneLookFromSearch'), src.indexOf('export function zoneLookFromSearch') + 300);
   // eslint-disable-next-line no-control-regex
-  assert.doesNotMatch(m[1], /[\x00-\x1f]/, 'znak sterujący w wyrażeniu');
-  const re = new RegExp(m[1].slice(1, -1));
-  assert.ok(re.test('?dev=1&renderWorker=1&chmury=stare'));
-  assert.ok(re.test('?chmury=stare&limitKlatek=30'));
-  assert.ok(!re.test('?dev=1&chmury=stareX'));
-  assert.ok(!re.test('?dev=1'));
+  assert.doesNotMatch(fn, /[\x00-\x08\x0b\x0c\x0e-\x1f]/, 'znak sterujący w wyrażeniu');
+  const view = readFileSync(new URL('../src/3d/sector/zoneView.js', import.meta.url), 'utf8');
+  assert.match(view, /const look = zoneLookFromSearch\(RenderWorld\.pageSearch\);/);
+  const renderer = nodeRenderer();
+  for (const look of ['a', 'b', 'c', 'pianka']) {
+    const img = new ZoneImage(renderer, sector, fleets, { look });
+    assert.equal(img.look, look);
+    const mesh = img.clouds;
+    assert.equal(mesh.material.name, look === 'pianka' ? 'Strefa:chmury' : `Strefa:chmury:gaz-${look}`);
+    const b = build(renderer, mesh, img.scene, img.camera);
+    assert.ok(b.fragmentShader.length > 1000, look);
+    assert.doesNotMatch(b.fragmentShader, /\bpow\(/, `${look}: bez pow`);
+    assert.equal(mesh.material.forceSinglePass, true);
+  }
+});
+
+test('chmury-gaz: kształt z wzoru rozgrywki (pole płatów, szum na u32, stałe z CLOUD_FIELD i ZONE), bez cieniowania reliefu', () => {
+  const img = readFileSync(new URL('../src/3d/sector/zoneGas.js', import.meta.url), 'utf8');
+  assert.match(img, /cloudFieldTsl\(CLOUD_FIELD, lobes, int\(vB\.z\.add\(0\.5\)\), w, q, gq\);/);
+  assert.match(img, /const kN = ZONE\.cloudNoiseScale;/);
+  assert.match(img, /w\.x\.mul\(kN\)\.add\(17\.3\)/);
+  assert.match(img, /w\.y\.mul\(kN\)\.sub\(5\.1\)/);
+  assert.match(img, /fbmGame\(px, py, seed, 3\)/);
+  assert.match(img, /q\.add\(nz\.sub\(0\.5\)\.mul\(F\.noise\)\.mul\(ramp\)\)/);
+  assert.match(img, /const ramp = f1\(min\(q\.mul\(F\.noiseRamp\), 1\.0\)\);/);
+  // gaz = świecenie i pochłanianie z gęstości: żadnych normalnych ani światła padającego z boku
+  assert.doesNotMatch(img, /normalize\(|\bnrm\b/);
+  assert.doesNotMatch(img, /from '\.\.\/\.\.\/game\//);
 });
 
 test('chmury: płaty każdego skupiska w tablicy uniformów jak w danych, brakujące — płat zerowy; burze po kolei', async () => {
@@ -179,7 +210,7 @@ test('chmury: kafle szumu w plikach = wzór z kodu bajt w bajt, średnia wysoko�
   const N = buildCloudNoise();
   assert.equal(N.size, CLOUD_NOISE.size);
   const msg = 'kafle szumu chmur nieaktualne — policz od nowa: node scripts/strefa-szum.mjs';
-  [N.a, N.b].forEach((px, i) => {
+  [N.a, N.b, N.c].forEach((px, i) => {
     const png = readPng(fileURLToPath(new URL(CLOUD_NOISE.files[i], dir)));
     assert.equal(png.width, N.size, msg);
     assert.equal(png.height, N.size, msg);

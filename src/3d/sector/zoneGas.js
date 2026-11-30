@@ -34,7 +34,8 @@ export const GAS_LAYERS = Object.freeze([
  * (zatoki i ramiona obrysu), `altMix` — udział barwy odmiany, `patch` — kontrast budowy w
  * skali skupiska (0 — jednolicie, 1 — prześwity do zera), `gas` / `fil` / `haze` — udział masy, włókien i mgiełki w
  * gęstości, `filPow` — ostrość włókien, `filAt` — próg włókien w fakturze, `emis` — świecenie, `abs` — pochłanianie tła, `vein*` — żyły pyłu (próg,
- * przyciemnienie świecenia, pochłanianie), `core*` — jądra (próg pola, świecenie HDR), `line` — linia progu działania.
+ * przyciemnienie świecenia, pochłanianie), `core*` — jądra (próg pola, świecenie HDR), `line` — linia progu działania, `tex` / `texFil` — faktura jasności z drobnych
+ * welonów i nitek, `nearDim` / `nearThin` — jasność i krycie z bliska względem mapy.
  */
 export const GAS_VARIANTS = Object.freeze({
   // a — WELONY I WŁÓKNA: przejrzysta sieć jasnych nitek na rzadkiej mgiełce, najwięcej gwiazd tła
@@ -44,7 +45,7 @@ export const GAS_VARIANTS = Object.freeze({
     soft: [0.2, 1.6], halo: [0.02, 0.6], puff: 1.15, arms: 1.0, altMix: 0.5, patch: 0.85, filAt: [0.2, 0.68],
     gas: 0.5, fil: 2.1, filPow: 1.6, haze: 0.07, emis: 1.05, abs: 0.85,
     vein: [0.42, 0.7], veinDark: 0.55, veinAbs: 0.5,
-    coreAt: [0.8, 1.6], coreGlow: 0.9, line: 0.55
+    coreAt: [0.8, 1.6], coreGlow: 0.9, line: 0.55, tex: 1.7, texFil: 0.9, nearDim: 0.7, nearThin: 0.8
   }),
   // b — GĘSTY GAZ Z ŻYŁAMI PYŁU: masywne obłoki zasłaniające tło, pocięte ciemnymi pasmami, ciepłe jądra
   b: Object.freeze({
@@ -53,7 +54,7 @@ export const GAS_VARIANTS = Object.freeze({
     soft: [0.2, 1.6], halo: [0.05, 0.55], puff: 1.0, arms: 1.1, altMix: 0.45, patch: 0.65, filAt: [0.12, 0.62],
     gas: 1.7, fil: 0.55, filPow: 1.3, haze: 0.1, emis: 1.0, abs: 2.4,
     vein: [0.34, 0.6], veinDark: 0.92, veinAbs: 2.6,
-    coreAt: [0.8, 1.6], coreGlow: 0.8, line: 0.3
+    coreAt: [0.8, 1.6], coreGlow: 0.8, line: 0.3, tex: 1.5, texFil: 0.45, nearDim: 0.6, nearThin: 0.85
   }),
   // c — ŚWIECĄCA MGŁA Z JĄDRAMI: miękka poświata rozchodząca się w nic, mało faktury, mocne jądra w HDR
   c: Object.freeze({
@@ -62,7 +63,7 @@ export const GAS_VARIANTS = Object.freeze({
     soft: [0.1, 1.7], halo: [0.0, 0.8], puff: 0.8, arms: 0.9, altMix: 0.55, patch: 0.45, filAt: [0.12, 0.62],
     gas: 0.85, fil: 0.32, filPow: 1.2, haze: 0.24, emis: 1.3, abs: 0.7,
     vein: [0.5, 0.78], veinDark: 0.35, veinAbs: 0.3,
-    coreAt: [0.8, 1.6], coreGlow: 1.2, line: 0.45
+    coreAt: [0.8, 1.6], coreGlow: 1.2, line: 0.45, tex: 1.2, texFil: 0.6, nearDim: 0.6, nearThin: 0.75
   })
 });
 
@@ -207,6 +208,10 @@ export function buildZoneGas(sector, U, texB, texC, { ZONE, CLOUD_FIELD }, key) 
       const cBright = vec3(V.bright[0], V.bright[1], V.bright[2]);
       const cAlt = vec3(V.alt[0], V.alt[1], V.alt[2]);
       const SC = GAS_SCALES;
+      // przybliżenie: 0 — mapa, 1 — lot i bliżej (px logiczne na ly); z bliska gaz rzadszy i ciemniejszy (gwiazdy tła zostają)
+      const kz = f1(smoothstep(50.0, 380.0, U.pxPerLy));
+      const nearDim = f1(mix(float(1.0), float(V.nearDim), kz));
+      const nearThin = f1(mix(float(1.0), float(V.nearThin), kz));
       GAS_LAYERS.forEach((L, li) => {
         const pl = v2(pw.sub(camR.mul(L.par)).mul(L.scale).add(vec2(L.off[0] * 40, L.off[1] * 40)));
         const smp = (k, dx, dy) => v3(texC.sample(pl.mul(SC[k]).add(vec2(t.mul(dx), t.mul(dy)))).level(lodOf(SC[k] * L.scale)).rgb);
@@ -217,9 +222,18 @@ export function buildZoneGas(sector, U, texB, texC, { ZONE, CLOUD_FIELD }, key) 
         // najdrobniejsza skala tylko w przedniej warstwie (z dala mipmapa i tak ją uśrednia)
         const c4 = li === GAS_LAYERS.length - 1 ? smp(4, 0.02, -0.014) : null;
         // welon (miękka gęstość), włókna, żyły pyłu — złożenie skal
-        const veil = f1(c0.g.mul(0.42).add(c1.g.mul(0.3)).add(c2.g.mul(0.18)).add(c3.g.mul(0.1)));
-        const filE = c0.r.mul(0.36).add(c1.r.mul(0.3)).add(c2.r.mul(0.2)).add(c3.r.mul(c4 ? 0.09 : 0.14));
-        const fil = f1(c4 ? filE.add(c4.r.mul(0.05)) : filE);
+        // (wagi skal przechodzą z przybliżeniem od dużych do drobnych — z bliska gaz ma fakturę, nie jednolitą barwę)
+        const cf = c4 || c3;
+        const veil = f1(mix(
+          c0.g.mul(0.42).add(c1.g.mul(0.3)).add(c2.g.mul(0.18)).add(c3.g.mul(0.1)),
+          c0.g.mul(0.24).add(c1.g.mul(0.22)).add(c2.g.mul(0.22)).add(c3.g.mul(0.2)).add(cf.g.mul(0.12)), kz));
+        const fil = f1(mix(
+          c0.r.mul(0.36).add(c1.r.mul(0.3)).add(c2.r.mul(0.2)).add(c3.r.mul(0.14)),
+          c0.r.mul(0.2).add(c1.r.mul(0.2)).add(c2.r.mul(0.24)).add(c3.r.mul(0.22)).add(cf.r.mul(0.14)), kz));
+        // faktura jasności niezależna od nasycenia gęstości: drobne welony (±) i jasne nitki
+        const dm = f1(c2.g.mul(0.4).add(c3.g.mul(0.35)).add(cf.g.mul(0.25)).sub(0.5));
+        const fd = f1(smoothstep(0.3, 0.8, c2.r.mul(0.4).add(c3.r.mul(0.35)).add(cf.r.mul(0.25))));
+        const texK = f1(clamp(dm.mul(V.tex).add(fd.mul(V.texFil)).mul(kz.mul(0.65).add(0.35)).add(1.0), 0.25, 1.7));
         const dust = f1(c0.b.mul(0.5).add(c1.b.mul(0.32)).add(c2.b.mul(0.18)));
         // masa: próg pola rozgrywki strzępiony fakturą; welon wokół — szerszy i słabszy
         // (duża skala c0 wycina zatoki i wypuszcza ramiona — obrys przestaje być zwartą plamą)
@@ -245,13 +259,13 @@ export function buildZoneGas(sector, U, texB, texC, { ZONE, CLOUD_FIELD }, key) 
         const pulse = sin(t.mul(1.9).add(c1.g.mul(9.0))).mul(0.5).add(0.5);
         const stormT = f1(stormK.mul(veil.mul(0.9).add(0.25)));
         base3.assign(mix(base3, vec3(0.3, 0.08, 0.58).mul(tone.mul(1.2).add(0.5)), clamp(stormT.mul(1.1), 0.0, 0.85)));
-        const lit = f1(float(1.0).sub(exp(dens.mul(V.emis).negate())).mul(float(1.0).sub(veins.mul(V.veinDark))));
+        const lit = f1(float(1.0).sub(exp(dens.mul(V.emis).negate())).mul(float(1.0).sub(veins.mul(V.veinDark))).mul(texK).mul(nearDim));
         const em = v3(acesGryInv(base3.mul(lit)));
         // jądra: światło od środka (HDR ponad biel ekranu), mocniejsze na włóknach; burza dokłada puls
         const glow = f1(coreF.mul(coreF).mul(filK.mul(0.75).add(0.25)).mul(big.mul(0.7).add(0.3)).mul(V.coreGlow));
         em.addAssign(vec3(V.core[0], V.core[1], V.core[2]).mul(glow.mul(0.6)));
         em.addAssign(vec3(0.7, 0.3, 1.0).mul(stormT.mul(filK).mul(pulse).mul(body).mul(0.8)));
-        const aL = f1(float(1.0).sub(exp(dens.mul(V.abs).add(veins.mul(V.veinAbs)).negate())).mul(L.gain));
+        const aL = f1(float(1.0).sub(exp(dens.mul(V.abs).add(veins.mul(V.veinAbs)).negate())).mul(L.gain).mul(nearThin));
         // złożenie warstw od tylnej: nowa nad dotychczasowymi
         rgb.assign(em.mul(L.gain).add(rgb.mul(float(1.0).sub(aL))));
         alpha.assign(aL.add(alpha.mul(float(1.0).sub(aL))));
