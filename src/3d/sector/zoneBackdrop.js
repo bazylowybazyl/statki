@@ -93,7 +93,8 @@ export const BACKDROP_B = Object.freeze({
     Object.freeze({ k: 0.016, scale: 31, ang: 0.37, off: [0.11, 0.57], gain: 0.02 }),
     Object.freeze({ k: 0.005, scale: 13, ang: -0.71, off: [0.69, 0.23], gain: 0.013 })
   ]),
-  cirrusCol: [0.62, 0.72, 1.0],
+  // cała mapa: włókna prawie zgaszone (z dala drobne plamy czytają się jak zabrudzenia) — wchodzą z przybliżeniem
+  cirrusCol: [0.62, 0.72, 1.0], cirrusMap: 0.15, cirrusZoom: [14, 70],
   // dalekie galaktyki: komórka [jedn. głębi], zajętość, półoś wielka [px logiczne], jasność; przygaszenie na całej mapie
   gal: Object.freeze({ cell: 27, occ: 0.5, size0: 5, size1: 17, gain: 0.2, mapDim: 0.55 })
 });
@@ -279,13 +280,14 @@ function backdropB(U, seed, texB, texC) {
     const lum = fv(smoothstep(0.22, 0.9, b.mul(0.45).add(w.mul(0.55))));
     const c = vec3(...P.floor).add(col.mul(lum.mul(lum)).mul(P.wash)).toVar();
     // WŁÓKNA PYŁU na dwóch głębokościach (paralaksa): welon ponad progiem, rozjaśniony nitkami
+    const cirK = fv(mix(float(P.cirrusMap), float(1.0), smoothstep(P.cirrusZoom[0], P.cirrusZoom[1], U.pxPerLy)));
     for (const L of P.cirrus) {
       const s = layerScale(U, L.k);
       const g = v2(U.cam.add(pix.div(s)));
       const t = texC.sample(rot(g, L.ang).div(L.scale).add(vec2(L.off[0], L.off[1])));
       const m = texB.sample(rot(g, L.ang + 0.8).div(L.scale * 5.3).add(vec2(L.off[1], L.off[0]))).g;
       const k = smoothstep(0.5, 0.95, t.g).mul(t.r.mul(0.9).add(0.35)).mul(smoothstep(0.4, 0.72, m));
-      c.addAssign(vec3(...P.cirrusCol).mul(k).mul(L.gain));
+      c.addAssign(vec3(...P.cirrusCol).mul(k).mul(cirK).mul(L.gain));
     }
     c.addAssign(farGalaxies(U, pix, seed, sD, gD, P.gal));
     const dust = float(0.0).toVar();
