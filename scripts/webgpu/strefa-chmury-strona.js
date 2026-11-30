@@ -1,7 +1,7 @@
 // Strona robocza narzędzia `scripts/webgpu/strefa-chmury.mjs`: SAM obraz strefy (`ZoneImage` — ten sam moduł co gra)
 // na własnym WebGPURenderer, z postem jak gra (bloom gry → ACES gry → sRGB; wzór dema mapy gwiezdnej) — szybkie zrzuty
 // wyglądu chmur bez startu całej gry. Nie jest częścią gry ani demem; wynik końcowy sprawdza `strefa-obraz-gra.mjs`.
-//   ?look=a|b|c|pianka|stare  ?seed=<ziarno>   API: window.__chmury.shot({ x, y, zoom, t, frames }) — `zoom` w JEDNOSTKACH
+//   ?look=mieszane|a|b|c|pianka|stare  ?tlo=a|b|c|stare  ?seed=<ziarno>   API: window.__chmury.shot({ x, y, zoom, t, frames }) — `zoom` w JEDNOSTKACH
 //   EKRANU na ly (jednostka = wysokość okna / 720, `src/render/zoneScreen.js`: lot 190, najbliżej 760)
 import * as THREE from 'three/webgpu';
 import { pass, vec3, vec4, max, nodeObject } from 'three/tsl';
@@ -42,7 +42,7 @@ try {
   const seed = Number(Q.get('seed')) || SECTOR_SEED;
   const sector = generateSector({ seed });
   const fleets = createFleets(sector);
-  const image = new ZoneImage(renderer, sector, fleets, { look: Q.get('look') || '' });
+  const image = new ZoneImage(renderer, sector, fleets, { look: Q.get('look') || '', backdrop: Q.get('tlo') || '' });
   // obrazy tła i mgławic z plików gry
   const units = zoneBakeUnits(seed);
   const texs = await Promise.all(units.map(async (u, i) => {
@@ -84,8 +84,10 @@ try {
     seed,
     unit,
     bounds: sector.bounds,
-    clouds: sector.clouds.map((n) => ({ id: n.id, shoal: n.shoal, form: n.form, x: n.x, y: n.y, r: n.r, lobes: [...n.lobes], storms: n.storms })),
-    shoals: sector.cloudShoals.map((q) => ({ id: q.id, form: q.form, x: q.x, y: q.y, r: q.r, clouds: [...q.clouds] })),
+    clouds: sector.clouds.map((n) => ({
+      id: n.id, size: n.size, look: n.look, region: n.region, x: n.x, y: n.y, r: n.r, rx: n.rx, ry: n.ry, angle: n.angle, lobes: [...n.lobes], storms: n.storms,
+      between: n.between.map((id) => { const q = sector.byId.get(id); return { id, x: q.x, y: q.y }; })
+    })),
     nebulae: sector.nebulae.map((n) => ({ id: n.id, kind: n.kind, x: n.x, y: n.y, rx: n.rx, ry: n.ry })),
     storms: sector.storms.map((s) => ({ id: s.id, cloud: s.cloud, r: s.r, ...stormPosition(sector, s, 0, sp) }))
   });

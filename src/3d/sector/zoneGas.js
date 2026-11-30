@@ -20,12 +20,12 @@ import { acesGryInv } from '../skybake/skyGameColor.js';
 import { cloudFieldTsl, STORMS_PER_CLOUD } from './zoneClouds.js';
 
 /**
- * Skale kafla faktury [uv na ly] przy skali skupiska 1 (dzielone przez `CLOUD_SCALE`): budowa skupiska (zatoki i ramiona ~0,5 ly) → kłęby
+ * Skale kafla faktury [uv na ly] przy skali skupiska 1 (dzielone przez `CLOUD_SCALE`): budowa masy (zatoki i zagęszczenia ~1–2 ly) → kłęby
  * → pasma gazu → włókna → drobne włókna najbliższego przybliżenia.
  */
-export const GAS_SCALES = Object.freeze([1 / 1.7, 1 / 0.62, 1 / 0.23, 1 / 0.085, 1 / 0.032]);
+export const GAS_SCALES = Object.freeze([1 / 4.2, 1 / 1.5, 1 / 0.5, 1 / 0.17, 1 / 0.06]);
 /** Przepływ (wolne falowanie dziedziny): częstość względem ly i amplituda [ly], barwa odmiany [uv na ly] — przy skali 1. */
-export const GAS_FLOW = Object.freeze({ freq: 7, amp: 0.14, hue: 1 / 6 });
+export const GAS_FLOW = Object.freeze({ freq: 3, amp: 0.3, hue: 1 / 12 });
 /** Warstwy głębi (od tylnej): skala dziedziny, paralaksa (część ruchu kamery; > 0 — za płaszczyzną mapy), przesunięcie, siła. */
 export const GAS_LAYERS = Object.freeze([
   Object.freeze({ scale: 0.81, par: 0.1, off: [0.31, 0.67], gain: 0.6 }),
@@ -50,7 +50,7 @@ export const GAS_VARIANTS = Object.freeze({
     soft: [0.2, 1.6], halo: [0.02, 0.6], puff: 1.15, arms: 1.0, altMix: 0.5, patch: 0.85, filAt: [0.2, 0.68],
     gas: 0.5, fil: 2.1, filPow: 1.6, haze: 0.07, emis: 1.05, abs: 0.85,
     vein: [0.42, 0.7], veinDark: 0.55, veinAbs: 0.5,
-    coreAt: [0.8, 1.6], coreGlow: 0.9, line: 0.55, tex: 1.7, texFil: 0.9, nearDim: 0.7, nearThin: 0.8
+    coreAt: [1.25, 2.3], coreGlow: 0.6, line: 0.55, tex: 1.7, texFil: 0.9, nearDim: 0.7, nearThin: 0.8
   }),
   // b — GĘSTY GAZ Z ŻYŁAMI PYŁU: masywne obłoki zasłaniające tło, pocięte ciemnymi pasmami, ciepłe jądra
   b: Object.freeze({
@@ -59,16 +59,16 @@ export const GAS_VARIANTS = Object.freeze({
     soft: [0.2, 1.6], halo: [0.05, 0.55], puff: 1.0, arms: 1.1, altMix: 0.45, patch: 0.65, filAt: [0.12, 0.62],
     gas: 1.7, fil: 0.55, filPow: 1.3, haze: 0.1, emis: 1.0, abs: 2.4,
     vein: [0.34, 0.6], veinDark: 0.92, veinAbs: 2.6,
-    coreAt: [0.8, 1.6], coreGlow: 0.8, line: 0.3, tex: 1.5, texFil: 0.45, nearDim: 0.6, nearThin: 0.85
+    coreAt: [1.25, 2.3], coreGlow: 0.55, line: 0.3, tex: 1.5, texFil: 0.45, nearDim: 0.6, nearThin: 0.85
   }),
   // c — ŚWIECĄCA MGŁA Z JĄDRAMI: miękka poświata rozchodząca się w nic, mało faktury, mocne jądra w HDR
   c: Object.freeze({
     name: 'swiecaca mgla z jadrami',
     outer: [0.006, 0.04, 0.1], mid: [0.035, 0.25, 0.42], bright: [0.36, 0.82, 0.88], alt: [0.1, 0.1, 0.46], core: [0.85, 0.95, 1.0], lineCol: [0.25, 0.7, 0.75],
     soft: [0.1, 1.7], halo: [0.0, 0.8], puff: 0.8, arms: 0.9, altMix: 0.55, patch: 0.45, filAt: [0.12, 0.62],
-    gas: 0.85, fil: 0.32, filPow: 1.2, haze: 0.24, emis: 1.3, abs: 0.7,
+    gas: 0.8, fil: 0.32, filPow: 1.2, haze: 0.22, emis: 1.0, abs: 0.7,
     vein: [0.5, 0.78], veinDark: 0.35, veinAbs: 0.3,
-    coreAt: [0.9, 1.75], coreGlow: 0.85, line: 0.45, tex: 1.2, texFil: 0.6, nearDim: 0.6, nearThin: 0.75
+    coreAt: [1.3, 2.4], coreGlow: 0.5, line: 0.45, tex: 1.2, texFil: 0.6, nearDim: 0.6, nearThin: 0.75
   })
 });
 
@@ -76,9 +76,11 @@ export const GAS_VARIANTS = Object.freeze({
  * Siatka chmur-gazu. `U` — uniformy obrazu (pxPerLy, time, cloudLod, cloudGain, cam), `texB` / `texC` — węzły bazowe
  * kafli szumu, `ZONE` / `CLOUD_FIELD` / `CLOUD_SCALE` — stałe wzoru i skali rozgrywki (podaje `zoneImage.js`), `key` — wariant.
  */
-export function buildZoneGas(sector, U, texB, texC, { ZONE, CLOUD_FIELD, CLOUD_SCALE = 1 }, key) {
+export function buildZoneGas(sector, U, texB, texC, { ZONE, CLOUD_FIELD, CLOUD_SCALE = 1 }, key, opts = {}) {
   const V = GAS_VARIANTS[key] || GAS_VARIANTS.b;
-  const N = sector.clouds;
+  // `opts.clouds` — chmury tego stylu (style mieszane na jednej mapie: siatka na styl), `opts.storms` — wspólna
+  // tablica położeń burz (pisana co klatkę raz dla wszystkich siatek)
+  const N = opts.clouds || sector.clouds;
   const M = CLOUD_FIELD.lobesMax;
   const lobeVecs = [];
   for (const n of N) {
@@ -89,10 +91,13 @@ export function buildZoneGas(sector, U, texB, texC, { ZONE, CLOUD_FIELD, CLOUD_S
     }
   }
   if (!lobeVecs.length) lobeVecs.push(new THREE.Vector4(0, 0, 1, 0));
-  const lobes = uniformArray(lobeVecs, 'vec4').setName('strefaChmuryPlaty');
-  const stormVecs = [];
-  for (let i = 0; i < Math.max(1, sector.storms.length); i++) stormVecs.push(new THREE.Vector4(0, 0, 1, 0));
-  const storms = uniformArray(stormVecs, 'vec4').setName('strefaChmuryBurze');
+  const lobes = uniformArray(lobeVecs, 'vec4').setName(`strefaChmuryPlaty_${key}`);
+  let stormVecs = opts.storms;
+  if (!stormVecs) {
+    stormVecs = [];
+    for (let i = 0; i < Math.max(1, sector.storms.length); i++) stormVecs.push(new THREE.Vector4(0, 0, 1, 0));
+  }
+  const storms = uniformArray(stormVecs, 'vec4').setName(`strefaChmuryBurze_${key}`);
   const stormBase = new Map();
   sector.storms.forEach((st, i) => { if (!stormBase.has(st.cloud)) stormBase.set(st.cloud, i); });
 
@@ -107,8 +112,8 @@ export function buildZoneGas(sector, U, texB, texC, { ZONE, CLOUD_FIELD, CLOUD_S
     A.set([n.x, n.y, n.r, n.density], i * 4);
     B.set([n.seed >>> 16, n.seed & 0xffff, i * M, stormBase.get(n.id) || 0], i * 4);
     C.set([Math.min(STORMS_PER_CLOUD, n.storms.length), frac(n.seed, 1) * Math.PI * 2, frac(n.seed, 2) * 40, frac(n.seed, 3) * 40], i * 4);
-    // barwa wspólna dla ławicy (ziarno ławicy) z małą odmianą skupiska
-    const hs = n.shoalSeed === undefined ? n.seed : n.shoalSeed;
+    // barwa wspólna dla regionu mapy (ziarno regionu) z małą odmianą chmury
+    const hs = n.regionSeed === undefined ? n.seed : n.regionSeed;
     D.set([Math.min(1, Math.max(0, frac(hs, 4) + 0.16 * (frac(n.seed, 5) - 0.5))), frac(hs, 5), 0.85 + 0.3 * frac(n.seed, 6), 0], i * 4);
   });
   const base = new THREE.PlaneGeometry(2, 2);

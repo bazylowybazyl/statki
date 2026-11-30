@@ -46,28 +46,33 @@ paths:
   SE, `JUMP_CORNERS`) — wejście punktem K → róg K świata (`worldEntryFromJump`), wyjście rogiem K → punkt K strefy +
   `exitOffset` na zewnątrz (`zoneExitFromWorld`). Stary zapis z rogiem → kąt rogu (`cornerAngle`).
 - CHMURY I MGŁAWICE (decyzje użytkownika: 2026-11-27 — chmury DODANE do mapy, mgławice zostają ozdobą; 2026-11-30 —
-  chmury w SKALI LOTU: „mniejsze skupiska na warstwie gameplayowej”, nie obłoki wielkości mgławic). Teren strefy
-  (wolniej, trudniej wykryć, burze) to `sector.clouds` — małe SKUPISKA (średnica ~1,4–5,5 ly: mieszczą się w kadrze
-  lotu; ~200–240 na sektor, sufit `CLOUD_GEN.maxClouds`) zebrane w ŁAWICE `sector.cloudShoals` (14; forma kłąb / łuk /
-  pasmo / pierścień rozmieszcza skupiska, między nimi przesmyki ~0,5–1,5 ly; skupiska ławicy leżą w `sector.clouds`
-  jedno za drugim — `first`, `count`; `bound` — okrąg ławicy, którym `zoneAt` odrzuca całą ławicę). Skupisko = kłęby-koła
-  (`lobes`, do `CLOUD_FIELD.lobesMax`, w < 0 — pustka); gęstość `cloudDensityAt` = pole kłębów (`cloudFieldAt`) + szum
-  `fbm2` tylko tam, gdzie pole istnieje (poza okręgiem `n.r` zawsze 0). WSZYSTKIE liczby w `CLOUD_GEN` (`sectorGen.js`),
-  a skala w JEDNEJ liczbie `CLOUD_SCALE` (`sectorZone.js`): mnoży promienie skupisk, kłębów i burz oraz przesmyki,
-  dzieli skalę szumu brzegu (`ZONE.cloudNoiseScale`) i skale faktury obrazu — zmiana skali = ta liczba +
-  `SECTOR_VERSION` + 1. Burze (`st.cloud`, najwyżej 2 na skupisko, co piąte skupisko) krążą w gęstych kłębach, burze
-  jednego skupiska leżą w `sector.storms` jedna za drugą (obraz na tym polega). `sector.nebulae` — OZDOBA: strumień
-  `'mgławice'` bez zmian względem wersji 1 (losowania dawnych burz zostają — inaczej mgławice się przesuną), bez wpływu
-  na `zoneAt`; skupiska omijają mgławice. `zoneAt`: `cloud` / `cloudId` (+ `nebula` / `nebulaId` — te same wartości pod
-  nazwami sprzed chmur, dla kleju gry); układ: `cloud`, `cloudDensity` = „cień” skupiska (pełny w jego okręgu, zanik
-  `CLOUD_GEN.systemShade` ly dalej — gwiazda rzadko leży w samym kłębie; start ukryty i trudniejsze wykrycie układu),
-  `nebulaDensity` — dawna nazwa tej samej liczby, `nebula` — mgławica przy gwieździe (karta). Obraz gry liczy TEN SAM
-  wzór chmur w shaderze (`src/3d/sector/zoneGas.js`, `zoneClouds.js`: hasz lowbias32 na u32, ziarno w dwóch połówkach
-  16-bitowych) — zmiana wzoru albo stałych `CLOUD_FIELD` = ta sama zmiana tam (strażnik `tests/zoneView.test.mjs`),
-  inaczej HUD rozjedzie się z obrazem. Strumienie: `'chmury'` (ławice), `'chmury-ławica'` (kształt, na próbę),
-  `'chmury-skupiska'` (na ławicę), `'chmury-burze'` (na skupisko) — strojenie jednej części nie przesuwa pozostałych.
-  Test z położeniem na sztywno (lot, floty) stawiaj w czystym rdzeniu — chmury spowalniają. Demo `dema/mapa-gwiezdna*`
-  nie rysuje chmur (mgławice jak dotąd; HUD dema pokazuje warunki z chmur) — obraz dema jest starszy niż gra.
+  chmura to „PRZESZKODA NA DRODZE”, POJEDYNCZY obiekt: „nie skupiamy kilku chmur, jedna duża o nieregularnym kształcie,
+  gdzieniegdzie małe też spoko — ujednolicić”; grupowanie to rola mgławic). Teren strefy (wolniej, trudniej wykryć,
+  burze) to `sector.clouds` — ok. 35–40 osobnych chmur, każda JEDNĄ ciągłą masą (`makeCloudBody`: kłęby-koła wzdłuż
+  krętego grzbietu co `spacing` promienia + krótkie odnogi; bez kłębków-satelitów i bez pustek — NIE wracać do ławic,
+  skupisk ani „kilku plam obok siebie”); duża (najdłuższy wymiar ~5–9 ly) i mała (~1,5–3 ly) to ten sam obiekt w dwóch
+  rozmiarach, trzy duże na jedną małą (`smallEvery`). „Na drodze”: środek chmury leży na odcinku między sąsiednimi
+  układami (`between`), oś długa w poprzek trasy; chmury stoją osobno (`gapEdge` brzeg–brzeg), w CAŁYM sektorze także
+  w rdzeniu — czysta tylko okolica startu (`clearStart` ly od Słońca; jedna stała, gdyby rdzeń miał wrócić do
+  czystego); gwiazda nie w środku masy (`starMaxField`), mgławice omijane. Gęstość `cloudDensityAt` = pole kłębów
+  (`cloudFieldAt`) + szum `fbm2` tylko tam, gdzie pole istnieje (poza okręgiem `n.r` zawsze 0). WSZYSTKIE liczby w
+  `CLOUD_GEN` (`sectorGen.js`), skala w JEDNEJ liczbie `CLOUD_SCALE` (`sectorZone.js`): mnoży wymiary chmur, kłębów
+  i burz oraz odstępy, dzieli skalę szumu brzegu (`ZONE.cloudNoiseScale`) i skale faktury obrazu — zmiana skali = ta
+  liczba + `SECTOR_VERSION` + 1. STYL WYGLĄDU z części mapy: `n.region` = najbliższa mgławica-ozdoba, `n.look` (indeks
+  `CLOUD_LOOKS` a / b / c) wspólny dla regionu, rozdany regionom tak, żeby każdy styl miał podobną liczbę chmur;
+  `n.regionSeed` — barwa regionu w obrazie. Burze (`st.cloud`): w dużej chmurze 1–3 (na kłębach grzbietu), w małej
+  rzadko jedna; burze jednej chmury leżą w `sector.storms` jedna za drugą (obraz na tym polega). `sector.nebulae` —
+  OZDOBA: strumień `'mgławice'` bez zmian względem wersji 1 (losowania dawnych burz zostają — inaczej mgławice się
+  przesuną), bez wpływu na `zoneAt`. `zoneAt`: `cloud` / `cloudId` (+ `nebula` / `nebulaId` — te same wartości pod
+  nazwami sprzed chmur, dla kleju gry); układ: `cloud`, `cloudDensity` = „cień” chmury (pełny w masie, zanik
+  `CLOUD_GEN.systemShade` ly od jej brzegu; start ukryty i trudniejsze wykrycie układu), `nebulaDensity` — dawna nazwa
+  tej samej liczby, `nebula` — mgławica przy gwieździe (karta). Obraz gry liczy TEN SAM wzór chmur w shaderze
+  (`src/3d/sector/zoneGas.js`, `zoneClouds.js`: hasz lowbias32 na u32, ziarno w dwóch połówkach 16-bitowych) — zmiana
+  wzoru albo stałych `CLOUD_FIELD` = ta sama zmiana tam (strażnik `tests/zoneView.test.mjs`), inaczej HUD rozjedzie się
+  z obrazem. Strumienie: `'chmury'` (rozmieszczenie), `'chmury-kształt'` (masa, na próbę), `'chmury-burze'` (na
+  chmurę) — strojenie jednej części nie przesuwa pozostałych. Test z położeniem na sztywno (lot, floty) sprawdź, czy
+  nie stoi w chmurze — chmury są teraz także w rdzeniu. Demo `dema/mapa-gwiezdna*` nie rysuje chmur (mgławice jak
+  dotąd; HUD dema pokazuje warunki z chmur) — obraz dema jest starszy niż gra.
 - FLOTY: krok STAŁY `FLEET_TICK` 0,1 s (`stepFleets` zbiera czas klatek, `advanceFleets` — przewijanie), decyzje tylko z
   `rng` rekordu floty → ten sam sektor i te same wejścia gracza = te same floty. Rekord floty = liczby i napisy (migawka =
   JSON); nowe pole stanu floty → inicjalizacja w `createFleets` (kształt obiektu stały, migawka je niesie). Krok bez

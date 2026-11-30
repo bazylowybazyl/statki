@@ -45,9 +45,11 @@ const KIND_VARIANTS = Object.freeze({
  * Wyglądy obrazu strefy (adres `?chmury=`): chmury jako gaz — 'a' (welony i włókna), 'b' (gęsty gaz z żyłami pyłu),
  * 'c' (świecąca mgła z jądrami); 'pianka' — dawne chmury z cieniowanym reliefem; 'stare' — obraz sprzed chmur.
  */
-export const ZONE_LOOKS = Object.freeze(['a', 'b', 'c', 'pianka', 'stare']);
-/** Wygląd domyślny (bez parametru w adresie). */
-export const ZONE_LOOK_DEFAULT = 'c';
+export const ZONE_LOOKS = Object.freeze(['mieszane', 'a', 'b', 'c', 'pianka', 'stare']);
+/** Wygląd domyślny (bez parametru w adresie): style a / b / c na jednej mapie, wg części mapy (`cloud.look`). */
+export const ZONE_LOOK_DEFAULT = 'mieszane';
+/** Style gazu w kolejności indeksu `cloud.look` (`CLOUD_LOOKS` sektora). */
+export const ZONE_GAS_KEYS = Object.freeze(['a', 'b', 'c']);
 /** Wygląd z nazwy ('chmury' — dawna nazwa domyślnego; nieznana → domyślny). */
 export function zoneLookOf(name) {
   return ZONE_LOOKS.includes(name) ? name : ZONE_LOOK_DEFAULT;
@@ -144,7 +146,7 @@ export class ZoneImage {
       cloudLod: uniform(0),
       cloudGain: uniform(1.0),
       // wir burzy (ramiona krążka): przy chmurach-gazie tylko ślad obrotu — burzę niesie barwa i puls samego gazu
-      stormSwirl: uniform(GAS_VARIANTS[this.look] ? 0.3 : 1.0),
+      stormSwirl: uniform(this.look === 'pianka' || this.look === 'stare' ? 1.0 : 0.3),
       selected: uniform(-1),
       lanesGain: uniform(0.6)
     };
@@ -167,12 +169,28 @@ export class ZoneImage {
     this._buildBackground();
     this._buildNebulae();
     if (clouds) {
-      // wygląd chmur: gaz (a / b / c — `zoneGas.js`) albo dawna „pianka” (relief cieniowany, `zoneClouds.js`)
-      const c = GAS_VARIANTS[this.look]
-        ? buildZoneGas(sector, this.U, this._noiseB, this._noiseC, { ZONE, CLOUD_FIELD, CLOUD_SCALE }, this.look)
-        : buildZoneClouds(sector, this.U, this._noiseA, this._noiseB, { ZONE, CLOUD_FIELD });
-      this.clouds = this._add(c.mesh, -850);
-      this._cloudStorms = c.storms;
+      // wygląd chmur: gaz (`zoneGas.js`) — domyślnie style MIESZANE (każda chmura w stylu swojej części mapy,
+      // `n.look`; siatka i materiał na styl), `?chmury=a | b | c` wymusza jeden styl na całej mapie; 'pianka' — dawny
+      // relief cieniowany (`zoneClouds.js`)
+      const consts = { ZONE, CLOUD_FIELD, CLOUD_SCALE };
+      this.cloudMeshes = [];
+      if (this.look === 'pianka') {
+        const c = buildZoneClouds(sector, this.U, this._noiseA, this._noiseB, { ZONE, CLOUD_FIELD });
+        this.cloudMeshes.push(this._add(c.mesh, -850));
+        this._cloudStorms = c.storms;
+      } else {
+        const storms = [];
+        for (let i = 0; i < Math.max(1, sector.storms.length); i++) storms.push(new THREE.Vector4(0, 0, 1, 0));
+        this._cloudStorms = storms;
+        const keys = GAS_VARIANTS[this.look] ? [this.look] : ZONE_GAS_KEYS;
+        keys.forEach((key, k) => {
+          const list = keys.length === 1 ? sector.clouds : sector.clouds.filter((n) => (n.look | 0) % keys.length === k);
+          if (!list.length) return;
+          const c = buildZoneGas(sector, this.U, this._noiseB, this._noiseC, consts, key, { clouds: list, storms });
+          this.cloudMeshes.push(this._add(c.mesh, -850));
+        });
+      }
+      this.clouds = this.cloudMeshes[0] || null;
     } else this._buildHaze();
     this._buildStorms();
     this._buildLanes();

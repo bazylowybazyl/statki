@@ -39,8 +39,8 @@ export const ZONE = Object.freeze({
   stormSensor: 0.5,
   /** Skala szumu kształtu mgławicy-ozdoby [1/ly]. */
   nebulaNoiseScale: 0.22,
-  /** Skala szumu brzegu chmur [1/ly] — fala ~0,7 ly przy skali 1 (kłąb 0,3–1,2 ly nie rozpada się w szum). */
-  cloudNoiseScale: 1.4 / CLOUD_SCALE
+  /** Skala szumu brzegu chmur [1/ly] — fala ~1,7 ly przy skali 1 (nieregularny obrys dużej masy; mała się nie rozpada). */
+  cloudNoiseScale: 0.6 / CLOUD_SCALE
 });
 
 /** Rogi świata układu ↔ punkty skoku (osie gry: x w prawo, y w dół). */
@@ -161,18 +161,11 @@ export function createZoneSample() {
 export function zoneAt(sector, x, y, t, out) {
   let nd = 0;
   let nid = null;
-  // ławice: cała ławica odrzucana jednym testem okręgu (skupisk jest ~200 — bez tego każdy punkt sprawdza wszystkie)
+  // chmur jest kilkadziesiąt, każda z szybkim odrzuceniem po okręgu opisanym
   const C = sector.clouds;
-  const S = sector.cloudShoals;
-  for (let k = 0; k < S.length; k++) {
-    const sh = S[k];
-    const sx = x - sh.x;
-    const sy = y - sh.y;
-    if (sx * sx + sy * sy > sh.bound * sh.bound) continue;
-    for (let i = sh.first, e = sh.first + sh.count; i < e; i++) {
-      const d = cloudDensityAt(C[i], x, y);
-      if (d > nd) { nd = d; nid = C[i].id; }
-    }
+  for (let i = 0; i < C.length; i++) {
+    const d = cloudDensityAt(C[i], x, y);
+    if (d > nd) { nd = d; nid = C[i].id; }
   }
   let ss = 0;
   let sid = null;

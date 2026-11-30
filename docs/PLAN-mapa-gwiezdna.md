@@ -1091,6 +1091,46 @@ OBRAZ: te same warianty gazu (`?chmury=a|b|c|pianka|stare`, domyślny c) ze skal
 siatka instancji; burze osadzone w gazie; barwa wspólna dla ławicy. HUD strefy: „chmura N% — …”. Kadry:
 `.tmp/raport/male/`.
 
+### Chmury jako pojedyncze przeszkody na drodze, style na jednej mapie (decyzja użytkownika 2026-11-30)
+
+Słowa użytkownika po obejrzeniu ławic w grze (cytat w całości): „kolejny błąd — są to skupiska, a mają być »przeszkodą
+na drodze«, nie skupiskami. Skupiska to już nebule. Poprawić. Zachować różne style chmur na jednej mapie — tamta sesja
+proponuje mi kilka styli i mam wybrać — w innej części mapy obok innej nebuli niech da po prostu inny styl, czyli różne
+style na jednej mapie. Nie skupiamy kilku chmur, jedna duża o nieregularnym kształcie. Gdzieniegdzie małe też spoko —
+ujednolicić.” Ławice z poprzedniej sekcji (wersja 3) są więc WYCOFANE; liczby rozmiarów i rozmieszczenia niżej to
+interpretacja sesji prowadzącej i strojenie, nie słowa użytkownika.
+
+PRZYJĘTE PRZEZ UŻYTKOWNIKA 2026-11-30 (po kadrach kroku 1: cała mapa, trasa, duża i mała chmura; cytat: „Pasuje,
+dopracuj”): rozmiar, liczba i rozmieszczenie chmur z listy niżej — także chmury w rdzeniu przy szlakach i czysta
+okolica startu 6 ly. Skali ani rozkładu nie zmieniać bez nowej decyzji; dalsza praca to wygląd.
+
+DANE (`SECTOR_VERSION` 4; układy, szlaki, piraci, mgławice bez zmian — sprawdzone dla ziaren 1, 7, 42):
+- `sector.clouds` — POJEDYNCZE chmury, cel 40 (`SECTOR_DEFAULTS.clouds`); ziarno gry: 34 (26 dużych, 8 małych — trzy
+  duże na jedną małą), ziarna 7 / 42: 40 / 38. `sector.cloudShoals` nie istnieje.
+- Jedna ciągła masa (`makeCloudBody`): kłęby wzdłuż krętego grzbietu co 0,62 promienia + do 3 odnóg; bez satelitów i
+  pustek. Widoczna masa (gęstość > 0,1): duża — długość 5,5–8,6 ly (mediana ~7), szerokość z ramionami 2,6–6,6 ly
+  (mediana ~4,6); mała — długość 1,7–3,0 ly.
+- „Na drodze”: środek na odcinku między układem a jednym z jego dwóch najbliższych sąsiadów (odcinki 3,5–16 ly, w
+  35–65% długości), oś długa w poprzek trasy ± 0,6 rad. Chmury w całym sektorze, także w rdzeniu (7 chmur bliżej niż
+  22 ly od Słońca); czysta tylko okolica startu — 6 ly (`CLOUD_GEN.clearStart`; decyzja o czystym rdzeniu należy do
+  użytkownika). Przerwa brzeg–brzeg między chmurami ≥ 5 ly. Gwiazda nie w środku masy (pole kłębów ≤ 0,75).
+- Pod chmurą 3,5% sektora (ławice: 1,8%; pierwsza wersja dużych skupisk: 13,9%).
+- Burze: duża chmura 1–3 (80% dużych), mała jedna (15% małych); 45 burz; promień 0,55–0,85 promienia kłębu, okres
+  60–160 s.
+- Style: region = najbliższa mgławica-ozdoba; a / b / c = 12 / 11 / 11 chmur (ziarna 7 / 42: 14 / 13 / 13 i
+  11 / 11 / 10).
+- Układy „w chmurach”: gwiazda w masie albo do 1,0 ly od jej brzegu — 23 układy, 14 ukrytych na starcie.
+- Wzór gęstości: szum brzegu 0,6 / ly (fala ~1,7 ly), siła 0,7.
+
+ROZGRYWKA (liczby `ZONE` bez zmian: spowolnienie 0,5, czujniki 0,7; pomiar `stepShip`, przelot 0,2 ly/s, lot w poprzek
+osi długiej przez środek, od 1 ly przed masą do 1 ly za nią): duża chmura — przelot 54,5 s (p90 73 s), z tego 32 s w
+chmurze; objazd krótszym końcem 57,8 s (p90 63 s); strata względem lotu bez chmury ~13 s przez i ~17 s naokoło; w 11
+z 26 dużych chmur objazd jest szybszy. Mała — przelot 30 s (17 s w chmurze), objazd 29 s. Wybór „przez czy naokoło”
+jest więc wyrównany bez zmiany liczb rozgrywki.
+
+OBRAZ: style gazu a / b / c mieszane na jednej mapie (siatka i materiał na styl), `?chmury=a|b|c` wymusza jeden,
+`pianka` i `stare` zostają do porównań. Kadry: `.tmp/raport/pojedyncze/`.
+
 ### Tło strefy — warianty do wyboru (2026-11-30)
 
 Słowa użytkownika (2026-11-30): „no i te tło. obecne ma za dużo gwiazd — trzeba to dopracować — i nawet z mniejszą
