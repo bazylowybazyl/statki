@@ -136,7 +136,8 @@ Stan: scena strefy w grze w obu trybach renderu — warstwy dema `dema/mapa-gwie
   dwie warstwy głębi z paralaksą (`GAS_LAYERS`: przesunięcie dziedziny o część położenia kamery); barwa w wartościach
   EKRANU z nasyceniem jasności (`1 − exp(−gęstość)`) i dopiero potem odwrócenie ACES gry — składanie barw liniowych
   × gęstość przepalało wszystko do bieli; z bliska gaz rzadszy i ciemniejszy (`nearDim` / `nearThin`). Zakres działania:
-  gęstość gazu rośnie z gęstością rozgrywki + cienka linia progu (gęstość rozgrywki ~0,1), wyraźniejsza na mapie.
+  gęstość gazu rośnie z gęstością rozgrywki; cienka linia progu (gęstość rozgrywki ~0,1) TYLKO na mapie sektora —
+  od ~60 jednostek / ly gaśnie (z bliska obrys robił z chmury naklejkę).
   10 próbek kafli na piksel (pianka: do 36).
 - PLIKI: `zoneClouds.js` (siatka i materiał `Strefa:chmury`, `CLOUD_LOOK` — wszystkie nastawy wyglądu, `CLOUD_SCALES`),
   `zoneCloudNoise.js` (kafle szumu — czysty JS), `public/assets/strefa/chmury-a.png` / `-b.png`, narzędzia

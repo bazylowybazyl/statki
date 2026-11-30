@@ -281,10 +281,11 @@ export function buildZoneGas(sector, U, texB, texC, { ZONE, CLOUD_FIELD, CLOUD_S
         alpha.assign(aL.add(alpha.mul(float(1.0).sub(aL))));
       });
 
-      // ── linia progu działania (gęstość rozgrywki ~0,1): cienka, wyraźniejsza na mapie niż w locie ──
+      // ── linia progu działania (gęstość rozgrywki ~0,1): tylko na mapie sektora (kłąb ma tam kilka px i obrys pomaga
+      // odczytać ławicę); od ~60 jednostek / ly gaśnie — z bliska zakres pokazuje sama gęstość gazu, obrys robił naklejkę ──
       const sLine = F.edge0 + (F.edge1 - F.edge0) * 0.3;
       const dpx = s.sub(sLine).abs().div(max(length(gq), 0.05)).mul(U.pxPerLy);
-      const line = float(1.0).sub(smoothstep(0.3, 1.2, dpx)).mul(mix(float(1.0), float(0.3), smoothstep(40.0, 200.0, U.pxPerLy))).mul(V.line);
+      const line = float(1.0).sub(smoothstep(0.3, 1.2, dpx)).mul(mix(float(1.0), float(0.0), smoothstep(14.0, 60.0, U.pxPerLy))).mul(V.line);
       rgb.addAssign(vec3(V.lineCol[0], V.lineCol[1], V.lineCol[2]).mul(line.mul(0.1)));
 
       out.assign(vec4(rgb.mul(vD.z), alpha).mul(U.cloudGain));
