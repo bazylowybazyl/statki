@@ -50,7 +50,7 @@ export const GAS_VARIANTS = Object.freeze({
     soft: [0.2, 1.6], halo: [0.02, 0.6], puff: 1.15, arms: 1.0, altMix: 0.5, patch: 0.85, filAt: [0.2, 0.68],
     gas: 0.5, fil: 2.1, filPow: 1.6, haze: 0.07, emis: 1.05, abs: 0.85,
     vein: [0.42, 0.7], veinDark: 0.55, veinAbs: 0.5,
-    coreAt: [0.8, 1.6], coreGlow: 0.9, line: 0.55, tex: 1.7, texFil: 0.9, nearDim: 0.7, nearThin: 0.8
+    coreAt: [1.25, 2.3], coreGlow: 0.6, line: 0.55, tex: 1.7, texFil: 0.9, nearDim: 0.7, nearThin: 0.8
   }),
   // b — GĘSTY GAZ Z ŻYŁAMI PYŁU: masywne obłoki zasłaniające tło, pocięte ciemnymi pasmami, ciepłe jądra
   b: Object.freeze({
@@ -59,16 +59,16 @@ export const GAS_VARIANTS = Object.freeze({
     soft: [0.2, 1.6], halo: [0.05, 0.55], puff: 1.0, arms: 1.1, altMix: 0.45, patch: 0.65, filAt: [0.12, 0.62],
     gas: 1.7, fil: 0.55, filPow: 1.3, haze: 0.1, emis: 1.0, abs: 2.4,
     vein: [0.34, 0.6], veinDark: 0.92, veinAbs: 2.6,
-    coreAt: [0.8, 1.6], coreGlow: 0.8, line: 0.3, tex: 1.5, texFil: 0.45, nearDim: 0.6, nearThin: 0.85
+    coreAt: [1.25, 2.3], coreGlow: 0.55, line: 0.3, tex: 1.5, texFil: 0.45, nearDim: 0.6, nearThin: 0.85
   }),
   // c — ŚWIECĄCA MGŁA Z JĄDRAMI: miękka poświata rozchodząca się w nic, mało faktury, mocne jądra w HDR
   c: Object.freeze({
     name: 'swiecaca mgla z jadrami',
     outer: [0.006, 0.04, 0.1], mid: [0.035, 0.25, 0.42], bright: [0.36, 0.82, 0.88], alt: [0.1, 0.1, 0.46], core: [0.85, 0.95, 1.0], lineCol: [0.25, 0.7, 0.75],
     soft: [0.1, 1.7], halo: [0.0, 0.8], puff: 0.8, arms: 0.9, altMix: 0.55, patch: 0.45, filAt: [0.12, 0.62],
-    gas: 0.85, fil: 0.32, filPow: 1.2, haze: 0.24, emis: 1.3, abs: 0.7,
+    gas: 0.8, fil: 0.32, filPow: 1.2, haze: 0.22, emis: 1.0, abs: 0.7,
     vein: [0.5, 0.78], veinDark: 0.35, veinAbs: 0.3,
-    coreAt: [0.9, 1.75], coreGlow: 0.85, line: 0.45, tex: 1.2, texFil: 0.6, nearDim: 0.6, nearThin: 0.75
+    coreAt: [1.3, 2.4], coreGlow: 0.5, line: 0.45, tex: 1.2, texFil: 0.6, nearDim: 0.6, nearThin: 0.75
   })
 });
 

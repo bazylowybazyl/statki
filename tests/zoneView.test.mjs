@@ -5,8 +5,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three/webgpu';
-import { generateSector, createFleets, CLOUD_FIELD, CLOUD_GEN } from '../src/game/sector/index.js';
-import { ZoneImage, ZONE_LOOKS, ZONE_LOOK_DEFAULT, zoneLookOf, zoneLookFromSearch } from '../src/3d/sector/zoneImage.js';
+import { generateSector, createFleets, CLOUD_FIELD, CLOUD_LOOKS, SECTOR_DEFAULTS } from '../src/game/sector/index.js';
+import { ZoneImage, ZONE_LOOKS, ZONE_LOOK_DEFAULT, ZONE_GAS_KEYS, zoneLookOf, zoneLookFromSearch } from '../src/3d/sector/zoneImage.js';
 import { ZoneBakes } from '../src/3d/sector/zoneBakes.js';
 import {
   ZONE_PAGE, ZONE_LIMITS, ZONE_TRANSITION_FIELDS, ZONE_TRANSITION_KINDS, ZONE_TRANSITION_PHASES, createZoneViewState, createZoneTransition, copyZoneTransition
@@ -54,7 +54,9 @@ test('obraz strefy: WGSL każdej warstwy buduje się w Node, ≤ 8 buforów wier
     // addytywne emitery: alfa 1 albo siła (pułapka 43) — materiały przezroczyste jednym przebiegiem
     if (mesh.material.transparent) assert.equal(mesh.material.forceSinglePass, true, `${name}: forceSinglePass`);
   }
-  for (const n of ['Strefa:tlo', `Strefa:chmury:gaz-${ZONE_LOOK_DEFAULT}`, 'Strefa:burze', 'Strefa:pioruny', 'Strefa:szlaki', 'Strefa:gwiazdy', 'Strefa:ogony', 'Strefa:sylwetki', 'Strefa:dysze', 'Strefa:pyl']) {
+  // wygląd domyślny 'mieszane': siatka chmur na każdy styl obecny na mapie (ziarno 1 — wszystkie trzy)
+  assert.equal(ZONE_LOOK_DEFAULT, 'mieszane');
+  for (const n of ['Strefa:tlo', ...ZONE_GAS_KEYS.map((k) => `Strefa:chmury:gaz-${k}`), 'Strefa:burze', 'Strefa:pioruny', 'Strefa:szlaki', 'Strefa:gwiazdy', 'Strefa:ogony', 'Strefa:sylwetki', 'Strefa:dysze', 'Strefa:pyl']) {
     assert.ok(names.has(n), `warstwa ${n}`);
   }
   assert.ok(!names.has('Strefa:mgielka'), 'wygląd chmur: bez dawnej mgiełki');
@@ -117,25 +119,29 @@ test('chmury: wzór w shaderze jak cloudDensityAt (pole płatów, szum rozgrywki
   // stałe wzoru podaje zoneImage.js z modułu rozgrywki (moduł chmur sam nie importuje gry — szew renderu)
   const zi = readFileSync(new URL('../src/3d/sector/zoneImage.js', import.meta.url), 'utf8');
   assert.match(zi, /buildZoneClouds\(sector, this\.U, this\._noiseA, this\._noiseB, \{ ZONE, CLOUD_FIELD \}\)/);
-  // gaz dostaje też skalę skupisk (faktura i przepływ dzielone przez CLOUD_SCALE)
-  assert.match(zi, /buildZoneGas\(sector, this\.U, this\._noiseB, this\._noiseC, \{ ZONE, CLOUD_FIELD, CLOUD_SCALE \}, this\.look\)/);
+  // gaz dostaje też skalę chmur (faktura i przepływ dzielone przez CLOUD_SCALE); siatka na styl z listą chmur stylu
+  assert.match(zi, /const consts = \{ ZONE, CLOUD_FIELD, CLOUD_SCALE \};/);
+  assert.match(zi, /buildZoneGas\(sector, this\.U, this\._noiseB, this\._noiseC, consts, key, \{ clouds: list, storms \}\)/);
   assert.match(zi, /import \{[^}]*\bCLOUD_SCALE\b[^}]*\} from '\.\.\/\.\.\/game\/sector\/index\.js';/);
   assert.doesNotMatch(img, /from '\.\.\/\.\.\/game\//);
 });
 
-test('chmury: tablica uniformów płatów (skupiska × lobesMax × 16 B) mieści się w 64 KB dla ziaren 1, 7, 42', () => {
+test('chmury: tablica uniformów kłębów (chmury × lobesMax × 16 B) mieści się w 64 KB dla ziaren 1, 7, 42', () => {
   for (const seed of [1, 7, 42]) {
     const sec = seed === 1 ? sector : generateSector({ seed });
     const bytes = sec.clouds.length * CLOUD_FIELD.lobesMax * 16;
-    assert.ok(bytes <= 65536, `ziarno ${seed}: ${sec.clouds.length} skupisk → ${bytes} B`);
+    assert.ok(bytes <= 65536, `ziarno ${seed}: ${sec.clouds.length} chmur → ${bytes} B`);
   }
-  // sufit generatora też się mieści (maxClouds dobrane pod ten bufor)
-  assert.ok(CLOUD_GEN.maxClouds * CLOUD_FIELD.lobesMax * 16 <= 65536);
+  // cel generatora (opcja `clouds`) też się mieści — generator stawia najwyżej tyle
+  assert.ok(SECTOR_DEFAULTS.clouds * CLOUD_FIELD.lobesMax * 16 <= 65536);
 });
 
-test('chmury: wygląd z adresu strony (`?chmury=a | b | c | pianka | stare`), każdy wariant buduje WGSL', () => {
-  assert.deepEqual([...ZONE_LOOKS], ['a', 'b', 'c', 'pianka', 'stare']);
-  assert.ok(['a', 'b', 'c'].includes(ZONE_LOOK_DEFAULT));
+test('chmury: wygląd z adresu strony (`?chmury=mieszane | a | b | c | pianka | stare`), każdy wariant buduje WGSL', () => {
+  assert.deepEqual([...ZONE_LOOKS], ['mieszane', 'a', 'b', 'c', 'pianka', 'stare']);
+  assert.equal(ZONE_LOOK_DEFAULT, 'mieszane');
+  // style gazu w kolejności indeksu `cloud.look` sektora
+  assert.deepEqual([...ZONE_GAS_KEYS], [...CLOUD_LOOKS]);
+  assert.equal(zoneLookFromSearch('?chmury=mieszane'), 'mieszane');
   assert.equal(zoneLookFromSearch('?dev=1&renderWorker=1&chmury=stare'), 'stare');
   assert.equal(zoneLookFromSearch('?chmury=a&limitKlatek=30'), 'a');
   assert.equal(zoneLookFromSearch('?chmury=pianka'), 'pianka');
@@ -151,15 +157,41 @@ test('chmury: wygląd z adresu strony (`?chmury=a | b | c | pianka | stare`), ka
   const view = readFileSync(new URL('../src/3d/sector/zoneView.js', import.meta.url), 'utf8');
   assert.match(view, /const look = zoneLookFromSearch\(RenderWorld\.pageSearch\);/);
   const renderer = nodeRenderer();
+  const checkMesh = (img, mesh, tag) => {
+    const b = build(renderer, mesh, img.scene, img.camera);
+    assert.ok(b.fragmentShader.length > 1000, tag);
+    assert.doesNotMatch(b.fragmentShader, /\bpow\(/, `${tag}: bez pow`);
+    assert.equal(mesh.material.forceSinglePass, true, tag);
+  };
+  // 'mieszane' (domyślny): siatka na styl, każda z chmurami swojego stylu, razem wszystkie chmury sektora
+  {
+    const img = new ZoneImage(renderer, sector, fleets);
+    assert.equal(img.look, 'mieszane');
+    const byLook = ZONE_GAS_KEYS.map((_, k) => sector.clouds.filter((n) => n.look === k).length);
+    const present = ZONE_GAS_KEYS.filter((_, k) => byLook[k] > 0);
+    assert.equal(img.cloudMeshes.length, present.length);
+    assert.equal(img.clouds, img.cloudMeshes[0]);
+    let total = 0;
+    for (const mesh of img.cloudMeshes) {
+      const m = /^Strefa:chmury:gaz-([abc])$/.exec(mesh.material.name);
+      assert.ok(m, `nazwa ${mesh.material.name}`);
+      const k = ZONE_GAS_KEYS.indexOf(m[1]);
+      assert.equal(mesh.geometry.instanceCount, byLook[k], `${mesh.material.name}: chmury stylu`);
+      total += mesh.geometry.instanceCount;
+      checkMesh(img, mesh, mesh.material.name);
+    }
+    assert.equal(total, sector.clouds.length);
+    assert.deepEqual(img.cloudMeshes.map((x) => x.material.name).sort(), present.map((k) => `Strefa:chmury:gaz-${k}`).sort());
+  }
   for (const look of ['a', 'b', 'c', 'pianka']) {
     const img = new ZoneImage(renderer, sector, fleets, { look });
     assert.equal(img.look, look);
+    // wymuszony styl: jedna siatka ze wszystkimi chmurami
+    assert.equal(img.cloudMeshes.length, 1, look);
     const mesh = img.clouds;
     assert.equal(mesh.material.name, look === 'pianka' ? 'Strefa:chmury' : `Strefa:chmury:gaz-${look}`);
-    const b = build(renderer, mesh, img.scene, img.camera);
-    assert.ok(b.fragmentShader.length > 1000, look);
-    assert.doesNotMatch(b.fragmentShader, /\bpow\(/, `${look}: bez pow`);
-    assert.equal(mesh.material.forceSinglePass, true);
+    if (look !== 'pianka') assert.equal(mesh.geometry.instanceCount, sector.clouds.length, look);
+    checkMesh(img, mesh, look);
   }
 });
 

@@ -7,7 +7,7 @@ import {
   generateSector, sectorSummary, lanePath, starDensityAt, SECTOR_DEFAULTS, NAMED_CORE,
   PLANET_TYPES, MAX_ORBIT_AU,
   zoneAt, createZoneSample, stormPosition, jumpPointsOf, jumpPointAt, nearestSystem, worldEntryFromJump,
-  zoneExitFromWorld, ZONE, nebulaDensityAt, cloudDensityAt, cloudFieldAt, CLOUD_FIELD, CLOUD_GEN,
+  zoneExitFromWorld, ZONE, nebulaDensityAt, cloudDensityAt, cloudFieldAt, CLOUD_FIELD, CLOUD_GEN, CLOUD_LOOKS,
   createShip, stepShip, SECTOR_FLIGHT, turnRateAt,
   createExploration, updateExploration, serializeExploration, restoreExploration, EXPLORE,
   createFleets, stepFleets, advanceFleets, fleetSnapshot, restoreFleets, FLEET_MODE, fleetVisibleToPlayer,
@@ -67,7 +67,6 @@ test('id unikalne w całym sektorze (układy, planety, pasy, mgławice, burze, b
     }
     for (const n of sec.nebulae) add(n.id);
     for (const n of sec.clouds) add(n.id);
-    for (const n of sec.cloudShoals) add(n.id);
     for (const st of sec.storms) add(st.id);
     for (const g of sec.gates) add(g.id);
     // Nazwy układów też bez powtórzeń.
@@ -192,97 +191,149 @@ test('mgławice: ozdoba na miejscach sprzed chmur (ziarno 1 jak w wersji 1), bez
   }
 });
 
-test('chmury w skali lotu: ławice → skupiska po kolei, okrąg `bound`, rozmiary, rdzeń czysty, burze, układy w cieniu, zoneAt = pełny przegląd', () => {
-  assert.equal(CLOUD_GEN.coreClearNear, 14);
-  assert.equal(CLOUD_GEN.coreClear, 22);
-  assert.equal(CLOUD_GEN.nearMaxDist, 40);
+test('chmury — pojedyncze przeszkody na trasach: duże / małe po kolei, jedna ciągła masa, osobno, czysty start, style wg części mapy, burze, układy w cieniu, zoneAt = pełny przegląd', () => {
+  const G = CLOUD_GEN;
+  const sc = G.scale;
+  /** Najmniejsze pole kłębów na odcinku między środkami kłębów i, j. */
+  const minFieldOn = (n, i, j) => {
+    const L = n.lobes;
+    let m = Infinity;
+    for (let s = 0; s <= 32; s++) {
+      const t = s / 32;
+      m = Math.min(m, cloudFieldAt(n, L[i] + (L[j] - L[i]) * t, L[i + 1] + (L[j + 1] - L[i + 1]) * t));
+    }
+    return m;
+  };
   for (const seed of [1, 7, 42]) {
     const sec = seed === 1 ? sector : generateSector({ seed });
     const tag = `ziarno ${seed}`;
-    // ławice: liczba z opcji, skupiska ławicy leżą w sector.clouds jedno za drugim
-    assert.equal(sec.cloudShoals.length, sec.options.cloudShoals, `${tag}: liczba ławic`);
-    assert.ok(sec.clouds.length <= CLOUD_GEN.maxClouds, `${tag}: skupisk ${sec.clouds.length}`);
-    let covered = 0;
-    for (const sh of sec.cloudShoals) {
-      assert.ok(sh.count >= CLOUD_GEN.minPerShoal, `${sh.id}: skupisk ${sh.count}`);
-      assert.deepEqual([...sh.clouds], sec.clouds.slice(sh.first, sh.first + sh.count).map((n) => n.id), `${sh.id}: kolejność`);
-      for (let i = sh.first; i < sh.first + sh.count; i++) {
-        const n = sec.clouds[i];
-        assert.equal(n.shoal, sh.id, `${n.id}: ławica`);
-        assert.ok(Math.hypot(n.x - sh.x, n.y - sh.y) + n.r <= sh.bound + 1e-6, `${n.id}: w okręgu ${sh.id}`);
+    // bez ławic: chmury to pojedyncze obiekty
+    assert.equal(sec.cloudShoals, undefined, `${tag}: ławice`);
+    assert.ok(sec.clouds.length >= 25 && sec.clouds.length <= sec.options.clouds, `${tag}: chmur ${sec.clouds.length}`);
+    const sysById = new Map(sec.systems.map((q) => [q.id, q]));
+    const lookCount = CLOUD_LOOKS.map(() => 0);
+    const regionLook = new Map();
+    sec.clouds.forEach((n, i) => {
+      assert.equal(n.id, `ch-${i + 1}`);
+      assert.equal(typeof n.name, 'string');
+      // duże / małe po kolei: co `smallEvery`-ta mała
+      const small = i % G.smallEvery === G.smallEvery - 1;
+      assert.equal(n.size, small ? 'mala' : 'duza', `${n.id}: rozmiar po kolei`);
+      // rozmiary (średnica okręgu opisanego)
+      if (small) assert.ok(2 * n.r <= G.smallLength[1] * 1.6 * sc, `${n.id}: mała, średnica ${2 * n.r}`);
+      else assert.ok(2 * n.r >= G.bigLength[0] * 0.8 * sc && 2 * n.r <= (G.bigLength[1] + G.bigWidth[1]) * sc, `${n.id}: duża, średnica ${2 * n.r}`);
+      // kłęby: w limicie, zamrożone, bez pustek
+      const L = n.lobes;
+      const k = L.length / 4;
+      assert.ok(L.length % 4 === 0 && k >= 2 && k <= CLOUD_FIELD.lobesMax, `${n.id}: kłębów ${k}`);
+      assert.ok(Object.isFrozen(L));
+      for (let a = 0; a < L.length; a += 4) {
+        assert.ok(L[a + 3] > 0 && L[a + 2] > 0, `${n.id}: kłąb ${a / 4} (w ${L[a + 3]})`);
+        assert.ok(Math.hypot(L[a] - n.x, L[a + 1] - n.y) + L[a + 2] <= n.r + 1e-6, `${n.id}: kłąb w okręgu`);
+        // czysta okolica startu
+        assert.ok(Math.hypot(L[a], L[a + 1]) - L[a + 2] >= G.clearStart - 0.01, `${n.id}: kłąb przy Słońcu`);
       }
-      covered += sh.count;
-    }
-    assert.equal(covered, sec.clouds.length, `${tag}: każde skupisko w ławicy`);
-    const nearId = sec.cloudShoals[1].id;
-    // ławica graniczna widoczna od startu
-    assert.ok(Math.hypot(sec.cloudShoals[1].x, sec.cloudShoals[1].y) <= 40, `${tag}: ławica graniczna`);
-    // rozmiary w skali lotu: średnica ≤ 6,5 ly · scale, mediana 1,2–3,5 ly
-    const diam = sec.clouds.map((n) => 2 * n.r).sort((a, b) => a - b);
-    assert.ok(diam[diam.length - 1] <= 6.5 * CLOUD_GEN.scale, `${tag}: największa średnica ${diam[diam.length - 1]}`);
-    const med = diam[diam.length >> 1];
-    assert.ok(med >= 1.2 && med <= 3.5, `${tag}: mediana średnicy ${med}`);
-    const forms = new Set();
-    for (const n of sec.clouds) {
-      forms.add(n.form);
-      assert.ok(n.lobes.length % 4 === 0 && n.lobes.length / 4 <= CLOUD_FIELD.lobesMax, `${n.id}: płaty`);
-      assert.ok(Object.isFrozen(n.lobes));
-      // okrąg opisany: każdy płat dodatni w środku, na okręgu i poza nim gęstość 0
-      for (let i = 0; i < n.lobes.length; i += 4) {
-        if (n.lobes[i + 3] <= 0) continue;
-        assert.ok(Math.hypot(n.lobes[i] - n.x, n.lobes[i + 1] - n.y) + n.lobes[i + 2] <= n.r + 1e-6, `${n.id}: płat w okręgu`);
+      // CIĄGŁOŚĆ MASY: graf kłębów zachodzących na siebie (odległość środków < 0,7 · (r1 + r2)) jest spójny, a pole
+      // na odcinku między sąsiadami nie spada poniżej progu widocznej masy `edge1`
+      const par = Array.from({ length: k }, (_, q) => q);
+      const root = (q) => (par[q] === q ? q : (par[q] = root(par[q])));
+      for (let a = 0; a < k; a++) {
+        for (let b = a + 1; b < k; b++) {
+          const d = Math.hypot(L[4 * a] - L[4 * b], L[4 * a + 1] - L[4 * b + 1]);
+          if (d >= 0.7 * (L[4 * a + 2] + L[4 * b + 2])) continue;
+          const f = minFieldOn(n, 4 * a, 4 * b);
+          assert.ok(f >= CLOUD_FIELD.edge1, `${n.id}: pole między kłębami ${a} i ${b} = ${f}`);
+          par[root(a)] = root(b);
+        }
       }
-      for (let k = 0; k < 24; k++) {
-        const a = k / 24 * Math.PI * 2;
+      const roots = new Set();
+      for (let a = 0; a < k; a++) roots.add(root(a));
+      assert.equal(roots.size, 1, `${n.id}: masa rozpada się na ${roots.size} części`);
+      // tuż za okręgiem `r` nic
+      for (let s = 0; s < 24; s++) {
+        const a = s / 24 * Math.PI * 2;
         assert.equal(cloudDensityAt(n, n.x + Math.cos(a) * n.r * 1.001, n.y + Math.sin(a) * n.r * 1.001), 0);
         assert.equal(cloudFieldAt(n, n.x + Math.cos(a) * n.r * 1.001, n.y + Math.sin(a) * n.r * 1.001), 0);
       }
-      // w chmurach coś jest: środek któregoś płata dodatniego ma gęstość > 0,3
+      // w masie coś jest: środek najgęstszego kłębu > 0,3
       let best = 0;
-      for (let i = 0; i < n.lobes.length; i += 4) if (n.lobes[i + 3] > 0) best = Math.max(best, cloudDensityAt(n, n.lobes[i], n.lobes[i + 1]));
-      assert.ok(best > 0.3, `${n.id}: gęstość w płacie ${best}`);
-      // chmura nie zasłania mgławicy-ozdoby: w środku każdej mgławicy pole skupiska jest zerowe
+      for (let a = 0; a < L.length; a += 4) best = Math.max(best, cloudDensityAt(n, L[a], L[a + 1]));
+      assert.ok(best > 0.3, `${n.id}: gęstość w kłębie ${best}`);
+      // mgławice-ozdoby nie pod chmurą
       for (const m of sec.nebulae) assert.equal(cloudFieldAt(n, m.x, m.y), 0, `${n.id} nad ${m.id}`);
-      // rdzeń czysty: 14 ly dla ławicy granicznej (druga), 22 ly dla reszty
-      const clear = n.shoal === nearId ? 14 : 22;
-      assert.ok(Math.hypot(n.x, n.y) - n.r >= clear - 0.01, `${n.id}: rdzeń (${Math.hypot(n.x, n.y) - n.r} < ${clear})`);
-      // burze skupiska: najwyżej 2, po kolei w sector.storms
-      assert.ok(n.storms.length <= 2, `${n.id}: burz ${n.storms.length}`);
+      // na drodze: między dwoma istniejącymi układami, środek przy odcinku
+      assert.equal(n.between.length, 2);
+      const A = sysById.get(n.between[0]);
+      const B = sysById.get(n.between[1]);
+      assert.ok(A && B && A !== B, `${n.id}: układy ${n.between}`);
+      const ex = B.x - A.x;
+      const ey = B.y - A.y;
+      const t = Math.max(0, Math.min(1, ((n.x - A.x) * ex + (n.y - A.y) * ey) / (ex * ex + ey * ey)));
+      const off = Math.hypot(n.x - A.x - ex * t, n.y - A.y - ey * t);
+      assert.ok(off < 0.05, `${n.id}: ${off} ly od odcinka ${n.between}`);
+      // styl: indeks w CLOUD_LOOKS, jeden na region
+      assert.ok(Number.isInteger(n.look) && n.look >= 0 && n.look < CLOUD_LOOKS.length, `${n.id}: look ${n.look}`);
+      if (n.region !== null) {
+        assert.ok(sec.nebulaById.has(n.region), `${n.id}: region ${n.region}`);
+        if (regionLook.has(n.region)) assert.equal(n.look, regionLook.get(n.region), `${n.id}: styl regionu ${n.region}`);
+        else regionLook.set(n.region, n.look);
+      }
+      lookCount[n.look]++;
+      // burze: duża 0 albo 1…stormBigCount[1], mała 0 albo 1; po kolei w sector.storms
+      assert.ok(n.storms.length <= (small ? 1 : G.stormBigCount[1]), `${n.id}: burz ${n.storms.length}`);
+      if (!small && n.storms.length) assert.ok(n.storms.length >= G.stormBigCount[0]);
       if (n.storms.length) {
         const first = sec.storms.findIndex((q) => q.cloud === n.id);
-        n.storms.forEach((sid, k) => assert.equal(sec.storms[first + k].id, sid));
+        n.storms.forEach((sid, q) => assert.equal(sec.storms[first + q].id, sid));
+        assert.equal(sec.storms.filter((q) => q.cloud === n.id).length, n.storms.length);
+      }
+    });
+    // chmury osobno: przerwa brzeg–brzeg (min po parach kłębów: odległość − 0,8 · (r1 + r2)) ≥ gapEdge · scale
+    for (let i = 0; i < sec.clouds.length; i++) {
+      const P = sec.clouds[i].lobes;
+      for (let j = i + 1; j < sec.clouds.length; j++) {
+        const Q = sec.clouds[j].lobes;
+        let gap = Infinity;
+        for (let a = 0; a < P.length; a += 4) {
+          for (let b = 0; b < Q.length; b += 4) gap = Math.min(gap, Math.hypot(P[a] - Q[b], P[a + 1] - Q[b + 1]) - 0.8 * (P[a + 2] + Q[b + 2]));
+        }
+        assert.ok(gap >= G.gapEdge * sc - 0.01, `${tag}: ${sec.clouds[i].id} i ${sec.clouds[j].id} za blisko (${gap})`);
       }
     }
-    assert.ok(forms.size >= 3, `${tag}: formy ${[...forms]}`);
-    // burze: środek krążenia w chmurach (na płacie)
+    // style: każdy występuje, liczby podobne
+    assert.ok(lookCount.every((c) => c > 0), `${tag}: style ${lookCount}`);
+    assert.ok(Math.max(...lookCount) - Math.min(...lookCount) <= 4, `${tag}: style ${lookCount}`);
+    // burze: środek krążenia w gęstej masie
     assert.ok(sec.storms.length > 0, `${tag}: burze`);
     for (const st of sec.storms) {
       const n = sec.cloudById.get(st.cloud);
+      assert.ok(n, `${st.id}: chmura ${st.cloud}`);
       const c = Math.cos(n.angle);
       const s = Math.sin(n.angle);
       const cx = n.x + st.u * n.rx * c - st.v * n.ry * s;
       const cy = n.y + st.u * n.rx * s + st.v * n.ry * c;
       assert.ok(cloudFieldAt(n, cx, cy) > 0.5, `${st.id}: środek burzy w polu ${cloudFieldAt(n, cx, cy)}`);
     }
-    // układy: `cloud` — skupisko, w którego cieniu leży gwiazda (do `systemShade` ly za okręgiem), `nebula` — mgławica-ozdoba
+    // układy: gwiazda nie w środku masy; `cloud` — chmura, w której cieniu leży gwiazda (do `systemShade` ly za okręgiem)
     for (const q of sec.systems) {
+      for (const n of sec.clouds) assert.ok(cloudFieldAt(n, q.x, q.y) <= G.starMaxField + 0.02, `${q.id}: w środku masy ${n.id}`);
       if (q.cloud) {
         const n = sec.cloudById.get(q.cloud);
-        assert.ok(n, `${q.id}: skupisko ${q.cloud}`);
-        assert.ok(Math.hypot(q.x - n.x, q.y - n.y) <= n.r + CLOUD_GEN.systemShade + 1e-6, `${q.id}: za daleko od ${n.id}`);
+        assert.ok(n, `${q.id}: chmura ${q.cloud}`);
+        assert.ok(Math.hypot(q.x - n.x, q.y - n.y) <= n.r + G.systemShade + 1e-6, `${q.id}: za daleko od ${n.id}`);
         assert.ok(q.cloudDensity > 0, `${q.id}: gęstość cienia`);
       }
       if (q.nebula) assert.ok(sec.nebulaById.has(q.nebula));
       assert.equal(q.nebulaDensity, q.cloudDensity);
     }
-    // zoneAt (odrzucanie ławic okręgiem `bound`) = maksimum po WSZYSTKICH skupiskach
+    // zoneAt = maksimum po WSZYSTKICH chmurach (siatka + środki kłębów)
     const z = createZoneSample();
     const pts = [];
-    const B = sec.bounds;
-    for (let gx = 0; gx <= 24; gx++) for (let gy = 0; gy <= 15; gy++) pts.push([B.x0 + (B.x1 - B.x0) * gx / 24, B.y0 + (B.y1 - B.y0) * gy / 15]);
+    const Bx = sec.bounds;
+    for (let gx = 0; gx <= 24; gx++) for (let gy = 0; gy <= 15; gy++) pts.push([Bx.x0 + (Bx.x1 - Bx.x0) * gx / 24, Bx.y0 + (Bx.y1 - Bx.y0) * gy / 15]);
     for (const n of sec.clouds) {
       pts.push([n.x, n.y]);
-      for (let i = 0; i < n.lobes.length; i += 4) if (n.lobes[i + 3] > 0) { pts.push([n.lobes[i], n.lobes[i + 1]]); break; }
+      for (let a = 0; a < n.lobes.length; a += 4) pts.push([n.lobes[a], n.lobes[a + 1]]);
     }
     let inside = 0;
     for (const [x, y] of pts) {
@@ -292,11 +343,11 @@ test('chmury w skali lotu: ławice → skupiska po kolei, okrąg `bound`, rozmia
       assert.equal(z.cloud, m, `${tag}: zoneAt w (${x}, ${y})`);
       if (m > 0) inside++;
     }
-    assert.ok(pts.length >= 300 && inside >= sec.clouds.length / 2, `${tag}: punktów ${pts.length}, w chmurach ${inside}`);
+    assert.ok(pts.length >= 300 && inside >= sec.clouds.length * 2, `${tag}: punktów ${pts.length}, w chmurach ${inside}`);
   }
 });
 
-test('chmury: udział pola sektora (gęstość > 0,1) 0,8–6% dla ziarna 1', () => {
+test('chmury: udział pola sektora (gęstość > 0,1) 1,5–8% dla ziarna 1', () => {
   const step = 0.2;
   const seen = new Set();
   const z = createZoneSample();
@@ -318,7 +369,7 @@ test('chmury: udział pola sektora (gęstość > 0,1) 0,8–6% dla ziarna 1', ()
   const B = sector.bounds;
   assert.equal((B.x1 - B.x0) * (B.y1 - B.y0), 160 * 100);
   const share = hit * step * step / (160 * 100);
-  assert.ok(share >= 0.008 && share <= 0.06, `udział chmur ${(share * 100).toFixed(2)}%`);
+  assert.ok(share >= 0.015 && share <= 0.08, `udział chmur ${(share * 100).toFixed(2)}%`);
 });
 
 test('strefa: chmura spowalnia i zasłania, burza krąży okresowo, poza chmurami czysto', () => {
