@@ -73,7 +73,7 @@ export const BACKDROP_A = Object.freeze({
   }),
   // pasma pyłu: wielkie w głębi + dwie warstwy bliższe (głębokość, jedn. na kafel w poprzek ramienia, odchylenie od osi
   // ramienia [rad], przesunięcie, grubość optyczna); `laneStretch` — wydłużenie wzdłuż ramienia (pasma, nie plamy)
-  laneStretch: 2.6,
+  laneStretch: 2.6, laneFine: [3.7, 0.3],
   deepLane: Object.freeze({ scale: 52, ang: 0.1, off: [0.37, 0.11], tau: 2.2 }),
   lanes: Object.freeze([
     Object.freeze({ k: 0.013, scale: 19, ang: -0.16, off: [0.21, 0.63], tau: 1.7 }),
@@ -234,19 +234,21 @@ function backdropA(U, seed, texB, texC) {
     // PASMA PYŁU: szerokie masy (welon ponad progiem) z nitkami w środku, WYDŁUŻONE wzdłuż ramienia; wielkie w głębi,
     // dwie warstwy bliżej kamery
     const tau = float(0.0).toVar();
-    const lane = (g, L) => {
+    const lane = (g, L, fine) => {
       const q = rot(g, -P.armAngle);
-      const uv = rot(vec2(q.x.div(L.scale * P.laneStretch), q.y.div(L.scale)), L.ang).add(vec2(L.off[0], L.off[1]));
+      const uv = v2(rot(vec2(q.x.div(L.scale * P.laneStretch), q.y.div(L.scale)), L.ang).add(vec2(L.off[0], L.off[1])));
       const t = texC.sample(uv);
-      const body = smoothstep(P.body[0], P.body[1], t.g);
+      // warstwy bliższe: brzeg masy strzępiony drobniejszym welonem (ostry detal w locie i najbliżej, bez nowych kafli)
+      const edge = fine ? t.g.add(texC.sample(uv.mul(P.laneFine[0]).add(vec2(0.19, 0.47))).g.sub(0.5).mul(P.laneFine[1])) : t.g;
+      const body = smoothstep(P.body[0], P.body[1], edge);
       const fil = smoothstep(P.vein[0], P.vein[1], t.b);
       tau.addAssign(body.mul(fil.mul(0.5).add(0.75)).add(fil.mul(0.1)).mul(L.tau));
     };
-    lane(gD, P.deepLane);
+    lane(gD, P.deepLane, false);
     const tauDeep = fv(tau);
     for (const L of P.lanes) {
       const s = layerScale(U, L.k);
-      lane(v2(U.cam.add(pix.div(s))), L);
+      lane(v2(U.cam.add(pix.div(s))), L, true);
     }
     const zoomK = fv(smoothstep(P.laneZoom[0], P.laneZoom[1], U.pxPerLy));
     tau.assign(mix(tauDeep, tau, zoomK));
