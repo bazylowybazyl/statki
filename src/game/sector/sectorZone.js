@@ -19,6 +19,12 @@
 
 import { fbm2 } from './sectorRandom.js';
 
+/**
+ * Mnożnik skali skupiska chmur (jedna liczba zmienia skalę: promienie skupisk, kłębów i burz, przesmyki, szum brzegu —
+ * `CLOUD_GEN` w sectorGen.js; zmiana = `SECTOR_VERSION` + 1).
+ */
+export const CLOUD_SCALE = 1;
+
 export const ZONE = Object.freeze({
   /** Promień „studni” układu w strefie [ly] — na nim leżą punkty skoku; flota w nim = flota w układzie. */
   jumpRadius: 0.6,
@@ -33,8 +39,8 @@ export const ZONE = Object.freeze({
   stormSensor: 0.5,
   /** Skala szumu kształtu mgławicy-ozdoby [1/ly]. */
   nebulaNoiseScale: 0.22,
-  /** Skala szumu brzegu chmur [1/ly]. */
-  cloudNoiseScale: 0.22
+  /** Skala szumu brzegu chmur [1/ly] — fala ~0,7 ly przy skali 1 (kłąb 0,3–1,2 ly nie rozpada się w szum). */
+  cloudNoiseScale: 1.4 / CLOUD_SCALE
 });
 
 /** Rogi świata układu ↔ punkty skoku (osie gry: x w prawo, y w dół). */
@@ -61,7 +67,7 @@ export const CLOUD_FIELD = Object.freeze({
   /** Najwięcej płatów skupiska (obraz ma stałą pętlę tej długości). */
   lobesMax: 12,
   /** Siła szumu brzegu i pole, od którego szum działa w pełni (q · noiseRamp ≥ 1). */
-  noise: 1.1,
+  noise: 0.7,
   noiseRamp: 3,
   edge0: 0.18,
   edge1: 0.62
@@ -155,9 +161,18 @@ export function createZoneSample() {
 export function zoneAt(sector, x, y, t, out) {
   let nd = 0;
   let nid = null;
-  for (const n of sector.clouds) {
-    const d = cloudDensityAt(n, x, y);
-    if (d > nd) { nd = d; nid = n.id; }
+  // ławice: cała ławica odrzucana jednym testem okręgu (skupisk jest ~200 — bez tego każdy punkt sprawdza wszystkie)
+  const C = sector.clouds;
+  const S = sector.cloudShoals;
+  for (let k = 0; k < S.length; k++) {
+    const sh = S[k];
+    const sx = x - sh.x;
+    const sy = y - sh.y;
+    if (sx * sx + sy * sy > sh.bound * sh.bound) continue;
+    for (let i = sh.first, e = sh.first + sh.count; i < e; i++) {
+      const d = cloudDensityAt(C[i], x, y);
+      if (d > nd) { nd = d; nid = C[i].id; }
+    }
   }
   let ss = 0;
   let sid = null;

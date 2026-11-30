@@ -24,7 +24,7 @@ import { acesGryInv } from '../skybake/skyGameColor.js';
 import { acesGry } from '../tsl/kolorGry.js';
 import { skyStarField } from '../skyStars.tsl.js';
 import { fxRandom } from '../fx/fxRandom.js';
-import { starColorRgb, STAR_CLASSES, stormPosition, EXPLORE, ZONE, CLOUD_FIELD } from '../../game/sector/index.js';
+import { starColorRgb, STAR_CLASSES, stormPosition, EXPLORE, ZONE, CLOUD_FIELD, CLOUD_SCALE } from '../../game/sector/index.js';
 import { cellHash, fbmImg, fbmGame } from './zoneTsl.js';
 import { ZoneFleets } from './zoneFleets.js';
 import { NEBULA_VARIANTS } from './zoneBakeStamp.js';
@@ -163,7 +163,7 @@ export class ZoneImage {
     if (clouds) {
       // wygląd chmur: gaz (a / b / c — `zoneGas.js`) albo dawna „pianka” (relief cieniowany, `zoneClouds.js`)
       const c = GAS_VARIANTS[this.look]
-        ? buildZoneGas(sector, this.U, this._noiseB, this._noiseC, { ZONE, CLOUD_FIELD }, this.look)
+        ? buildZoneGas(sector, this.U, this._noiseB, this._noiseC, { ZONE, CLOUD_FIELD, CLOUD_SCALE }, this.look)
         : buildZoneClouds(sector, this.U, this._noiseA, this._noiseB, { ZONE, CLOUD_FIELD });
       this.clouds = this._add(c.mesh, -850);
       this._cloudStorms = c.storms;
