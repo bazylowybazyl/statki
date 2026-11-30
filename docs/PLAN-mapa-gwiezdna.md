@@ -1133,6 +1133,17 @@ Do zrobienia po wyborze: zostaje jeden wariant, reszta i `stare` do usunięcia; 
 (2,6 MB, ~16 MB GPU) i jednostka `tlo` wypieku przestają być potrzebne (usunięcie razem ze stemplem — osobny krok);
 odpowiedź użytkownika w sprawie tła lotu w układzie.
 
-**Liczby (pomiar strony roboczej, 5120 × 1440):** DO UZUPEŁNIENIA
+**Liczby (pomiar strony roboczej, 5120 × 1440):** czas GPU całej klatki strony roboczej (pass sceny strefy z MSAA 4 +
+bloom + wyjście; znaczniki czasu renderera, mediana z 24 klatek, RTX 5080, wygląd chmur `c`, stan po scaleniu chmur w
+skali lotu) — lot w pustym miejscu / lot przy chmurze i mgławicy / cała mapa [ms]: `stare` 1,18 / 1,23–1,30 / 1,24–1,34;
+`a` 0,59 / 0,81 / 0,73; `b` 0,57 / 0,70 / 0,62; `c` 0,99 / 1,10 / 1,09. Tło a i b jest tańsze od dawnego o ~0,5–0,6 ms
+(7–9 próbek kafli zamiast 26 komórek gwiazd nieba, trzech warstw gwiazd i pięciu szumów ośrodka liczonych haszem), c —
+o ~0,15–0,2 ms. Budowa grafu materiału tła w Node (NodeBuilder, CPU): `stare` ~105–115 ms, `c` ~100–130 ms, `a` ~42 ms,
+`b` ~42–48 ms — rozgrzewka strefy na ekranie ładowania krótsza o ~60 ms dla a i b. Nowych plików, wypieków i tekstur
+nie ma (stempel bez zmian), więc start strefy nie czeka na nic więcej; czasu startu w grze osobno nie mierzono.
+To pomiar strony roboczej, nie `Core3D.gpuFrameMs` gry — do porównania wariantów między sobą.
 
-**Kadry:** DO UZUPEŁNIENIA
+**Kadry:** `.tmp/raport/tlo/720/` i `.tmp/raport/tlo/1440/` (`<wariant>-<kadr>.png`: `00-mapa`, `10-lot-pusto`,
+`11-lot-pusto-stop`, `20-lot-uklad`, `30-lot-chmura`, `40-srednio-80`, `50-najblizej-uklad`, `51-najblizej-pusto`),
+zestawienia stare | a | b | c: `.tmp/raport/tlo/zestawienia-720/` (siatka 2 × 2) i `zestawienia-1440/` (jeden pod
+drugim, skala 0,5); w grze (wariant domyślny, oba tryby renderu, z nakładką): `.tmp/raport/tlo/gra/tlo-a/`.

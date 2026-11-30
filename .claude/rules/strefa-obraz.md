@@ -118,10 +118,12 @@ Stan: scena strefy w grze w obu trybach renderu — warstwy dema `dema/mapa-gwie
   prawie biała w gęstych miejscach, chłodna w rzadkich; zamiast punktów ledwie widoczne ziarno z `skyStarField` na dwóch
   drobnych siatkach bez halo; pocięta ciemnymi pasmami pyłu wydłużonymi wzdłuż ramienia (`laneStretch`) na trzech
   głębokościach: wielkie w głębi (`deepLane`) + dwie bliższe warstwy (`lanes`), które wchodzą dopiero z przybliżeniem
-  (`laneZoom`); na całej mapie poświata przygaszona (`mapDim`).
+  (`laneZoom`) i mają brzeg strzępiony drobniejszym welonem (`laneFine` — detal w locie i najbliżej); na całej mapie
+  poświata przygaszona (`mapDim`).
 - BUDOWA b — „głęboka pustka” (`BACKDROP_B`): prawie czerń z wielkimi plamami barwy (indygo, umbra, stal), rzadkie dalekie
   galaktyki (`gal`: wydłużone smużki w px logicznych, jedna na komórkę głębi, słabe jądro, przygaszone na całej mapie) i
-  blade włókna pyłu na dwóch głębokościach (`cirrus`).
+  blade włókna pyłu na dwóch głębokościach (`cirrus`; na całej mapie prawie zgaszone — `cirrusMap`: z dala drobne plamy
+  czytają się jak zabrudzenia).
 - WSPÓLNE a i b: PYŁ PRĘDKOŚCI (`DUST_LAYERS`, `speedDust`) — drobiny pod mapą widoczne tylko w ruchu kamery (bramka
   prędkości ekranowej warstwy z `U.camVel`, smużka za drobiną; w bezruchu zero — stojąca mapa jest czysta), × `U.layersGain`.
   DITHER wartości ekranu (`ditherDisplay`: ±0,5 stopnia 8 bitów sRGB przeliczone na światło, hasz piksela bufora) —
