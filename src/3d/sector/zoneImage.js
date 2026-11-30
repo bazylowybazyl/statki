@@ -139,6 +139,8 @@ export class ZoneImage {
       // chmury: poziom mipmapy kafla szumu przy skali 1 uv/ly (log2 texeli na piksel bufora), krycie warstwy
       cloudLod: uniform(0),
       cloudGain: uniform(1.0),
+      // wir burzy (ramiona krążka): przy chmurach-gazie tylko ślad obrotu — burzę niesie barwa i puls samego gazu
+      stormSwirl: uniform(GAS_VARIANTS[this.look] ? 0.3 : 1.0),
       selected: uniform(-1),
       lanesGain: uniform(0.6)
     };
@@ -414,7 +416,7 @@ export class ZoneImage {
       const th = atan(vQ.y.negate(), vQ.x);
       const arms = sin(th.mul(3.0).add(r.mul(9.0).mul(vS)).sub(U.time.mul(0.9).mul(vS))).mul(0.5).add(0.5);
       const disc = float(1.0).sub(smoothstep(0.35, 1.0, r)).mul(smoothstep(0.0, 0.2, r));
-      const kk = disc.mul(arms.mul(arms).mul(0.75).add(0.25)).mul(0.12);
+      const kk = disc.mul(arms.mul(arms).mul(0.75).add(0.25)).mul(0.12).mul(U.stormSwirl);
       return vec4(vec3(0.45, 0.32, 1.0).mul(kk), 1.0);
     })();
     this.storms = this._add(new THREE.Mesh(geo, mat), -760);
