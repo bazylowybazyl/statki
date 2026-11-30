@@ -51,11 +51,12 @@
   "narzedzie": "scripts/webgpu/strefa-wypiek.mjs",
   "wypieczono": "2026-11-24",
   "szum": {
-    "v": 2,
+    "v": 3,
     "size": 512,
     "pliki": [
       "chmury-a.png",
-      "chmury-b.png"
+      "chmury-b.png",
+      "chmury-c.png"
     ]
   }
 }

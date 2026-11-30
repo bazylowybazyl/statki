@@ -5,7 +5,7 @@
 // kadr w 1280 × 720 i 5120 × 1440. Headless, jeden przebieg ~20 s. Wynik końcowy w grze sprawdza `strefa-obraz-gra.mjs`.
 // STRAŻNIK GRY: przed startem i przed każdym kadrem — działająca gra użytkownika (`STRAZ_GRY`) przerywa przebieg (kod 4).
 //
-//   node scripts/webgpu/strefa-chmury.mjs [--out .tmp/chmury/<tag>] [--rozmiar 1920x1080] [--look chmury|stare]
+//   node scripts/webgpu/strefa-chmury.mjs [--out .tmp/chmury/<tag>] [--rozmiar 1920x1080] [--look a|b|c|pianka|stare] [--daleko 1]
 //        [--skupisko ch-1] [--mglawica mg-2] [--wszystkie 1] [--port 5527] [--czas 12]
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -29,7 +29,7 @@ const { cdp, logs } = chrome;
 const ev = (e) => evaluate(cdp, e, 120000);
 let failed = false;
 try {
-  await cdp.send('Page.navigate', { url: `${base}/scripts/webgpu/strefa-chmury-strona.html?look=${args.look || 'chmury'}` });
+  await cdp.send('Page.navigate', { url: `${base}/scripts/webgpu/strefa-chmury-strona.html?look=${args.look || ''}` });
   if (!await waitFor(cdp, '!!(window.__chmury && (window.__chmury.ready || window.__chmury.error))', 180000, 300)) throw new Error('strona nie wstała');
   const err = await ev('window.__chmury.error');
   if (err) throw new Error(err);
@@ -51,6 +51,12 @@ try {
   const px = pick.x + pick.r * 0.3;
   const py = pick.y - pick.r * 0.25;
   await shot(`10-${pick.id}-calosc`, { x: pick.x, y: pick.y, zoom: whole(pick) });
+  // `--daleko 1`: tylko widok z daleka (cała mapa, całe skupisko, dwa inne skupiska) — szybka ocena budowy
+  if (args.daleko === '1') {
+    for (const c of info.clouds.filter((c) => c.id !== pick.id).slice(0, 3)) await shot(`10-${c.id}-calosc`, { x: c.x, y: c.y, zoom: whole(c) });
+    await shot(`12-${pick.id}-lot-190`, { x: px, y: py, zoom: 190 });
+    throw Object.assign(new Error('daleko'), { koniec: true });
+  }
   await shot(`11-${pick.id}-srednio`, { x: px, y: py, zoom: 80 });
   await shot(`12-${pick.id}-lot-190`, { x: px, y: py, zoom: 190 });
   await shot(`13-${pick.id}-blisko-380`, { x: px, y: py, zoom: 380 });
@@ -79,10 +85,12 @@ try {
   if (bad.length) { failed = true; console.log('BŁĘDY KONSOLI:\n' + bad.slice(0, 12).join('\n')); }
   console.log('katalog', out);
 } catch (e) {
-  failed = true;
+  failed = !(e && e.koniec);
   if (e && e.gra) process.exitCode = 4;
-  console.log('BŁĄD', e?.stack || e);
-  console.log(logs.slice(-15).join('\n'));
+  if (!(e && e.koniec)) {
+    console.log('BŁĄD', e?.stack || e);
+    console.log(logs.slice(-15).join('\n'));
+  }
 } finally {
   await chrome.close();
   await server.close();

@@ -1,5 +1,5 @@
 // KAFLE SZUMU CHMUR STREFY DO PLIKÓW (reguła `strefa-obraz`): `src/3d/sector/zoneCloudNoise.js` (czysty JS, bez GPU)
-// → `public/assets/strefa/chmury-a.png`, `chmury-b.png` (PNG bezstratny, RGB dane liniowe). Gra wczytuje pliki; ten sam
+// → `public/assets/strefa/chmury-a.png`, `-b`, `-c` (PNG bezstratny, RGB dane liniowe). Gra wczytuje pliki; ten sam
 // wzór liczy sama tylko jako zapas. Strażnik `tests/zoneView.test.mjs` porównuje pliki z kodem bajt w bajt.
 //
 //   node scripts/strefa-szum.mjs [--out .tmp/strefa-szum]     (bez --out: public/assets/strefa)
@@ -16,8 +16,7 @@ mkdirSync(dir, { recursive: true });
 const t0 = performance.now();
 const N = buildCloudNoise();
 console.log(`szum ${N.size}×${N.size}: ${Math.round(performance.now() - t0)} ms, gradient przycięty w ${(N.stats.clipped * 100).toFixed(3)}% tekseli`);
-writePng(join(dir, CLOUD_NOISE.files[0]), { width: N.size, height: N.size, data: N.a });
-writePng(join(dir, CLOUD_NOISE.files[1]), { width: N.size, height: N.size, data: N.b });
+[N.a, N.b, N.c].forEach((data, k) => writePng(join(dir, CLOUD_NOISE.files[k]), { width: N.size, height: N.size, data }));
 // stempel: pola wypieku obrazów tła zostają (pliki tła zależą tylko od ziarna sektora, nie od jego wersji), część `szum`
 // i wersja sektora z kodu — po zmianie nastaw wypieku tła i tak trzeba `scripts/webgpu/strefa-wypiek.mjs --zapisz 1`
 const { zoneBakeStamp } = await import('../src/3d/sector/zoneBakeStamp.js');

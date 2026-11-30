@@ -18,7 +18,7 @@
 import { Core3D } from '../core3d.js';
 import { RenderWorld } from '../../render/renderWorld.js';
 import * as THREE from 'three/webgpu';
-import { ZoneImage } from './zoneImage.js';
+import { ZoneImage, zoneLookFromSearch } from './zoneImage.js';
 import { ZoneBakes } from './zoneBakes.js';
 import { zoneBakeStamp, zoneBakeStampMatches, zoneCloudNoiseStampMatches, ZONE_BAKE_DIR } from './zoneBakeStamp.js';
 import { configureCloudNoiseTexture } from './zoneClouds.js';
@@ -59,8 +59,8 @@ export function createZoneRenderer(core) {
     error: null,
     ensure(sector, fleets, opts = {}) {
       if (R.image || !core.gpuReady || !core.renderer) return R.image;
-      // A/B do czasu oceny użytkownika: `?chmury=stare` — wygląd sprzed chmur (duszki mgławic w obwiedni, pełne tło)
-      const look = /[?&]chmury=stare\b/.test(String(RenderWorld.pageSearch || '')) ? 'stare' : 'chmury';
+      // warianty do wyboru użytkownika: `?chmury=a | b | c` (gaz), `pianka` (dawny relief), `stare` (obraz sprzed chmur)
+      const look = zoneLookFromSearch(RenderWorld.pageSearch);
       const img = new ZoneImage(core.renderer, sector, fleets, { look });
       R.image = img;
       R.sector = sector;
@@ -99,11 +99,11 @@ export function createZoneRenderer(core) {
         if (core.warmup) core.warmup.track(job);
       } else R._startBakes(mode);
       // kafle szumu chmur: pliki ze stemplem, zapas — ten sam wzór liczony w grze (~0,5 s CPU, raz)
-      if (img.look === 'chmury') {
+      if (img.look !== 'stare') {
         const noiseJob = R._loadCloudNoise(sector).catch((e) => {
           console.warn(`[strefa] kafle szumu chmur z plików niedostępne (${e && e.message || e}) — liczę w grze`);
           const N = buildCloudNoise();
-          R._setCloudNoise([N.a, N.b], N.size);
+          R._setCloudNoise([N.a, N.b, N.c], N.size);
         }).then(() => { R.noiseReady = true; });
         if (core.warmup) core.warmup.track(noiseJob);
       } else R.noiseReady = true;
@@ -186,7 +186,7 @@ export function createZoneRenderer(core) {
         t.name = `strefa:chmury-szum-${i}`;
         return configureCloudNoiseTexture(t);
       });
-      R.image.setCloudNoise(texs[0], texs[1]);
+      R.image.setCloudNoise(texs[0], texs[1], texs[2]);
       R.noise = texs;
       for (const t of texs) {
         try { core.renderer.initTexture(t); } catch (e) { console.warn('[strefa] wgranie kafla szumu — przy rysunku:', e); }
