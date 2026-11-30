@@ -32,6 +32,7 @@ import { buildZoneClouds, cloudNoisePlaceholder, sampleCloudTile } from './zoneC
 import { buildZoneGas, GAS_VARIANTS } from './zoneGas.js';
 import { CLOUD_NOISE } from './zoneCloudNoise.js';
 import { ZONE_STAR_SIZE } from '../../render/zoneScreen.js';
+import { BACKDROP_C, buildZoneBackdropFragment, zoneBackdropOf } from './zoneBackdrop.js';
 
 /** Rodzaj mgławicy (dane sektora) → warianty wypieku (indeksy NEBULA_VARIANTS). */
 const KIND_VARIANTS = Object.freeze({
@@ -113,13 +114,16 @@ export class ZoneImage {
    * @param {object} sector — z generateSector
    * @param {object} fleets — stan z createFleets (skład flot; położenia przychodzą w `view`)
    * @param {object} [opts] — `look`: wygląd z `ZONE_LOOKS` (domyślnie `ZONE_LOOK_DEFAULT`; 'stare' — obraz sprzed chmur:
-   *   same mgławice z mgiełką, pełne tło galaktyki i ośrodek)
+   *   same mgławice z mgiełką, pełne tło galaktyki i ośrodek); `backdrop`: wariant TŁA z `ZONE_BACKDROPS`
+   *   (`zoneBackdrop.js`, adres `?tlo=`; wygląd 'stare' ma zawsze tło 'stare')
    */
   constructor(renderer, sector, fleets, opts = {}) {
     this.renderer = renderer;
     this.sector = sector;
     this.look = zoneLookOf(opts.look);
     const clouds = this.look !== 'stare';
+    /** Wariant tła (`?tlo=a | b | c | stare`); obraz sprzed chmur (`?chmury=stare`) zostaje w całości dawny. */
+    this.backdrop = clouds ? zoneBackdropOf(opts.backdrop) : 'stare';
     this.scene = new THREE.Scene();
     this.scene.name = 'strefa';
     this.camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 100);
@@ -216,6 +220,15 @@ export class ZoneImage {
     mat.depthWrite = false;
     mat.vertexNode = vec4(positionGeometry.xy, 0.0, 1.0);
     const seed = this.sector.seed >>> 0;
+    // WARIANTY TŁA (`zoneBackdrop.js`): a / b — własny graf (poświata ramienia / głęboka pustka), c — graf dawny z
+    // przerzedzonymi gwiazdami, stare — graf dawny bez zmian
+    if (this.backdrop === 'a' || this.backdrop === 'b') {
+      mat.fragmentNode = buildZoneBackdropFragment(this.backdrop, U, seed, this._noiseB, this._noiseC);
+      this.bgMesh = this._add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat), -1000);
+      return;
+    }
+    const thin = this.backdrop === 'c';
+    const layers = thin ? BACKDROP_C.layers : PARALLAX_LAYERS;
     mat.fragmentNode = Fn(() => {
       // Piksel [px CSS] od środka ekranu, y w dół (jak gra); punkt mapy pod pikselem [ly].
       const pix = screenUV.sub(0.5).mul(vec2(U.screenW, U.screenH)).toVar();
@@ -228,10 +241,10 @@ export class ZoneImage {
       // Gwiazdy w pikselach ekranu: komórki w tekselach tła 5120 × 3200 (jak tekstura tła gry).
       const p = uvB.mul(vec2(5120.0, 3200.0));
       const pxT = float(BG_PARALLAX.uvPerLy * 3200.0).div(sBg.mul(U.dpr));
-      const stars = skyStarField(p, pxT, smooth, uint(7));
+      const stars = thin ? skyStarField(p, pxT, smooth, uint(7), BACKDROP_C.stars) : skyStarField(p, pxT, smooth, uint(7));
       // Warstwy gwiazd paralaksy (jedna gwiazda na komórkę, w środkowych 70% komórki).
       const lay = vec3(0.0).toVar();
-      for (const L of PARALLAX_LAYERS) {
+      for (const L of layers) {
         const s = U.pxPerLy.div(U.pxPerLy.mul(L.k).add(1.0)).toVar();
         const g = U.cam.add(pix.div(s)).div(L.cell).toVar();
         const ci = floor(g).toVar();

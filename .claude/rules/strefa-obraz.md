@@ -5,6 +5,7 @@ paths:
   - "src/render/blocks/zoneBlock.js"
   - "scripts/webgpu/strefa-obraz-gra.mjs"
   - "scripts/webgpu/strefa-wypiek.mjs"
+  - "scripts/webgpu/strefa-tlo.mjs"
   - "public/assets/strefa/**"
 ---
 
@@ -20,7 +21,8 @@ Stan: scena strefy w grze w obu trybach renderu — warstwy dema `dema/mapa-gwie
 
 - PLIKI: `zoneImage.js` (scena strefy: tło z wypieku + gwiazdy nieba + trzy warstwy paralaksy + ośrodek, mgławice z
   wypieków, mgiełka rozgrywki, burze — wiry, błyski i PIORUNY jako kwady odcinków, szlaki, gwiazdy układów, pył przed
-  kamerą), `zoneFleets.js` (sylwetki z atlasu na OffscreenCanvas, ogony z historii w buforze storage, dysze, Atlas —
+  kamerą; tło w wariantach `?tlo=` — § „Tło strefy”), `zoneBackdrop.js` (warianty tła a / b i nastawy c),
+  `zoneFleets.js` (sylwetki z atlasu na OffscreenCanvas, ogony z historii w buforze storage, dysze, Atlas —
   wiersz po flotach), `zoneBakes.js` (wypieki), `zoneTsl.js` (hasz u32, szum, fbm obrazu i `fbmGame` = `fbm2` rozgrywki),
   `zoneView.js` (API strony + `createZoneRenderer` + `createZoneWorkerView`), `zoneViewDev.js` (sterownik dev — NIE w grze),
   `src/render/zoneFrame.js` (czysty stan strony `ZONE_PAGE`, widok klatki, stan przejścia), `src/render/blocks/zoneBlock.js`.
@@ -99,6 +101,54 @@ Stan: scena strefy w grze w obu trybach renderu — warstwy dema `dema/mapa-gwie
 - PUŁAPKA KWADU W OSIACH GRY: siatka liczona w osiach strefy (y w dół) i odbijana do sceny (Y = −y) ma odwrócony zwrot
   trójkątów — kwad znika BEZ błędu (culling tyłu). Pozycja wierzchołka: `gy = y − q.y · r` (wzór chmur i duszków mgławic).
 
+## Tło strefy (warianty do wyboru; słowa użytkownika 2026-11-30)
+
+- CO TO JEST: tło pod mapą gwiezdną (materiał `Strefa:tlo` we wszystkich wariantach — wpis rozgrzewki `strefa: obraz`
+  obejmuje go bez zmian). Użytkownik: dawne tło ma za dużo gwiazd, w galaktyce trzeba innego tła, bo „widzimy układy
+  słoneczne”. Na mapie gwiezdnej gwiazdy to UKŁADY, do których się lata — tło nie może być dywanem punktów. Tło lotu
+  wewnątrz układu (`sky3D.js`, `skySphere.tsl.js`, `skyStars.tsl.js`) jest bez zmian; czy ma mieć mniej gwiazd — pytanie
+  do użytkownika. Słowa i przebieg: `docs/PLAN-mapa-gwiezdna.md` § „Tło strefy — warianty do wyboru”.
+- WARIANTY: adres `?tlo=a|b|c|stare` (`zoneBackdropFromSearch`, `ZONE_BACKDROPS`, domyślny `ZONE_BACKDROP_DEFAULT` = `a`),
+  niezależny od `?chmury=`; wyjątek: `?chmury=stare` ma zawsze tło `stare`. Wariant wybierany przy starcie strony (graf
+  raz na wariant), w obu trybach renderu (adres czyta `RenderWorld.pageSearch` w `zoneView.js`); `ZoneImage`
+  `opts.backdrop`, pole `img.backdrop`, `stats().backdrop`. `c` — dawny graf (`_buildBackground`) z nastawami `BACKDROP_C`:
+  warstwy gwiazd paralaksy przerzedzone o ~2/3, słabsze i mniejsze, gwiazdy nieba na trzech siatkach bez halo (bez
+  najjaśniejszej); `stare` — graf sprzed zmiany BEZ ZMIAN (ten sam WGSL — strażnik w teście).
+- BUDOWA a — „ramię galaktyki” (`BACKDROP_A`): poświata nierozdzielonych gwiazd — pasy ramienia na warstwie głębi,
+  prawie biała w gęstych miejscach, chłodna w rzadkich; zamiast punktów ledwie widoczne ziarno z `skyStarField` na dwóch
+  drobnych siatkach bez halo; pocięta ciemnymi pasmami pyłu wydłużonymi wzdłuż ramienia (`laneStretch`) na trzech
+  głębokościach: wielkie w głębi (`deepLane`) + dwie bliższe warstwy (`lanes`), które wchodzą dopiero z przybliżeniem
+  (`laneZoom`) i mają brzeg strzępiony drobniejszym welonem (`laneFine` — detal w locie i najbliżej); na całej mapie
+  poświata przygaszona (`mapDim`).
+- BUDOWA b — „głęboka pustka” (`BACKDROP_B`): prawie czerń z wielkimi plamami barwy (indygo, umbra, stal), rzadkie dalekie
+  galaktyki (`gal`: wydłużone smużki w px logicznych, jedna na komórkę głębi, słabe jądro, przygaszone na całej mapie) i
+  blade włókna pyłu na dwóch głębokościach (`cirrus`; na całej mapie prawie zgaszone — `cirrusMap`: z dala drobne plamy
+  czytają się jak zabrudzenia).
+- WSPÓLNE a i b: PYŁ PRĘDKOŚCI (`DUST_LAYERS`, `speedDust`) — drobiny pod mapą widoczne tylko w ruchu kamery (bramka
+  prędkości ekranowej warstwy z `U.camVel`, smużka za drobiną; w bezruchu zero — stojąca mapa jest czysta), × `U.layersGain`.
+  DITHER wartości ekranu (`ditherDisplay`: ±0,5 stopnia 8 bitów sRGB przeliczone na światło, hasz piksela bufora) —
+  post gry nie ma ditheru, bez niego ciemne gradienty pasmują. Wszystko z kafli szumu chmur B i C (już wgrywane) i haszy
+  komórek — bez nowych plików, wypieków i zmian stempla. Warstwy głębi w modelu perspektywy s = z / (1 + k·z)
+  (`layerScale`): skala warstwy głębi zmienia się z przybliżeniem tylko ~10 → 19,5 px logicznych na jednostkę, więc
+  kafle nie są powiększane ponad kilka px bufora na teksel. Próbki kafli z pochodnymi — przed gałęziami ziarna gwiazd.
+- ZASADY WYGLĄDU (z oceny kadrów): ciemna barwa ciepła (brąz, pomarańcz) i kłęby z progu szumu czytają się jak dym / gaz —
+  poświata gładka i prawie biała, struktura z pasm pyłu; izotropowe żyły na całej mapie wyglądają jak spękana ziemia,
+  drobne wydłużone pasma — jak rysy: z dala tylko wielkie pasma; jądro galaktyki tła mocniejsze niż dysk wygląda jak
+  rozmyta gwiazda — galaktyka to smużka; ziarno w stałej liczbie px bufora (komórka < 2 px bufora = „piasek”).
+  Warunki dobrego tła (kolejność ważności): układy są jedynymi „gwiazdami” w kadrze (punkt tła wyraźnie mniejszy, słabszy,
+  bez poświaty); mapa czytelna na całej mapie, w locie i najbliżej; ruch niesie coś innego niż gwiazdy udające układy;
+  bez tekseli i pasmowania; tło nie jaśniejsze ani bardziej „gazowe” od chmur-terenu; mgławice-ozdoby na swoich miejscach.
+- PO WYBORZE: zostaje jeden wariant, reszta i `stare` do usunięcia. Wygrywa a albo b → `tlo.webp` (2,6 MB, ~16 MB GPU)
+  i jednostka `tlo` wypieku niepotrzebne — usunięcie razem ze stemplem osobnym krokiem.
+- JAK SPRAWDZIĆ: `node --test tests/zoneBackdrop.test.mjs` (lista i adres, WGSL każdego wariantu, `stare` = dawny graf,
+  ten sam graf = ten sam kod, koszt fragmentu, nastawy „nic nie wygląda jak układ”, klej i szew). Zrzuty:
+  `node scripts/webgpu/strefa-tlo.mjs [--out .tmp/tlo/<tag>] [--rozmiar 1280x720] [--tla stare,a,b,c] [--look c] [--gpu 1]
+  [--kadry 0] [--cisza 120]` — strona robocza `strefa-tlo-strona.html` (sam `ZoneImage` z postem jak gra, Atlas i floty);
+  kadry: cała mapa, lot w miejscu pustym / przy układzie ze szlakiem / przy chmurze z mgławicą (w ruchu 0,2 ly/s i w
+  bezruchu), zoom 80, najbliżej; strażnik gry użytkownika i strażnik ciszy; `--gpu 1` — mediana czasu GPU klatki.
+  Zestawienia: `python scripts/webgpu/strefa-tlo-zestaw.py <kadry> <wynik> [--uklad siatka|pion|poziom] [--skala 0.5]`.
+  Nie zastępuje sprawdzenia w grze (`strefa-obraz-gra.mjs --query tlo=a`).
+
 ## Chmury strefy (teren: wolniej i trudniej wykryć; decyzja użytkownika 2026-11-27)
 
 - CO TO JEST: skupiska chmur jak w nadprzestrzeni Starsectora — OSOBNA warstwa mapy (`sector.clouds`), czytelny
@@ -164,7 +214,8 @@ Stan: scena strefy w grze w obu trybach renderu — warstwy dema `dema/mapa-gwie
 - KAFLE SZUMU (trzy: A — kłęby pianki, B — komórki i gładkie szumy, C — faktura gazu): 512 × 512, RGB dane LINIOWE (`NoColorSpace`), zawijanie, mipmapy; pliki PNG bezstratne = wzór z kodu bajt
   w bajt (strażnik), część `szum` stempla; gra bez pliku liczy ten sam wzór sama (~0,45 s, ostrzeżenie). Zmiana wzoru →
   `CLOUD_NOISE.version` + 1, `node scripts/strefa-szum.mjs`, `meanH` ze średniej nowego kafla.
-- TŁO przy chmurach: `ZONE_LOOK` — wypiek galaktyki `bgGain` 0,16 (pasma ledwie widoczne), ośrodek × 0,12.
+- TŁO przy chmurach: `ZONE_LOOK` — wypiek galaktyki `bgGain` 0,16 (pasma ledwie widoczne), ośrodek × 0,12. Dotyczy
+  tylko tła `c` i `stare` — warianty `a` i `b` mają własny graf (§ „Tło strefy”).
 - A/B: `?chmury=stare` (`ZoneImage` `look: 'stare'`) — obraz sprzed chmur (mgławice z mgiełką, pełne tło, bez warstwy
   chmur), do usunięcia po ocenie użytkownika.
 - SZYBKIE ZRZUTY WYGLĄDU: `node scripts/webgpu/strefa-chmury.mjs --out .tmp/chmury/<tag> [--rozmiar 5120x1440]
