@@ -5,7 +5,7 @@
 // kadr w 1280 × 720 i 5120 × 1440. Headless, jeden przebieg ~20 s. Wynik końcowy w grze sprawdza `strefa-obraz-gra.mjs`.
 // STRAŻNIK GRY: przed startem i przed każdym kadrem — działająca gra użytkownika (`STRAZ_GRY`) przerywa przebieg (kod 4).
 //
-//   node scripts/webgpu/strefa-chmury.mjs [--out .tmp/chmury/<tag>] [--rozmiar 1920x1080] [--look a|b|c|pianka|stare] [--daleko 1]
+//   node scripts/webgpu/strefa-chmury.mjs [--out .tmp/chmury/<tag>] [--rozmiar 1920x1080] [--look a|b|c|pianka|stare] [--tlo a|b|c|stare] [--daleko 1]
 //        [--duza ch-N] [--mala ch-N] [--mglawica mg-2] [--wszystkie 1] [--port 5527] [--czas 12]
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -29,7 +29,7 @@ const { cdp, logs } = chrome;
 const ev = (e) => evaluate(cdp, e, 120000);
 let failed = false;
 try {
-  await cdp.send('Page.navigate', { url: `${base}/scripts/webgpu/strefa-chmury-strona.html?look=${args.look || ''}` });
+  await cdp.send('Page.navigate', { url: `${base}/scripts/webgpu/strefa-chmury-strona.html?look=${args.look || ''}&tlo=${args.tlo || ''}` });
   if (!await waitFor(cdp, '!!(window.__chmury && (window.__chmury.ready || window.__chmury.error))', 180000, 300)) throw new Error('strona nie wstała');
   const err = await ev('window.__chmury.error');
   if (err) throw new Error(err);
