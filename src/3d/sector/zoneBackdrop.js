@@ -57,7 +57,7 @@ export const BACKDROP_A = Object.freeze({
   veilScale: 64, veil2Scale: 17, field: 0.14,
   // poświata: podłoga nieba, jasność, barwa chłodna (rzadko) → prawie biała (gęsto) — nie brąz: ciemny pomarańcz
   // czyta się jak dym
-  floor: [0.0032, 0.004, 0.0062], glow: 0.036, cool: [0.48, 0.64, 1.0], warm: [1.0, 0.9, 0.76],
+  floor: [0.0032, 0.004, 0.0062], glow: 0.036, cool: [0.48, 0.64, 1.0], warm: [1.0, 0.92, 0.8],
   // cała mapa: poświata słabsza (czytelność), bliższe warstwy pyłu wchodzą dopiero z przybliżeniem (z dala — rysy)
   mapDim: 0.7, laneZoom: [14, 70],
   // ziarno nierozdzielonych gwiazd: „teksele” siatki na jedn. głębi i px bufora na jednostkę (komórka 1,6 teksela =

@@ -130,7 +130,8 @@ try {
     const kadry = {
       '00-mapa': { x: M.srodek.x, y: M.srodek.y, zoom: fit },
       '10-lot-pusto': { x: M.pusty.x, y: M.pusty.y, zoom: 190, ...lot },
-      '11-lot-pusto-stop': { x: M.pusty.x, y: M.pusty.y, zoom: 190, ship: true },
+      // bezruch: 60 klatek — wygładzona prędkość kamery z poprzedniego kadru wygasa (pył prędkości znika)
+      '11-lot-pusto-stop': { x: M.pusty.x, y: M.pusty.y, zoom: 190, ship: true, frames: 60 },
       '20-lot-uklad': { x: M.uklad.x + 0.9, y: M.uklad.y + 0.35, zoom: 190, ...lot },
       '30-lot-chmura': { x: M.chmura.x, y: M.chmura.y, zoom: 190, ...lot },
       '40-srednio-80': { x: M.uklad.x, y: M.uklad.y, zoom: 80, ...lot },
