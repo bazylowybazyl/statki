@@ -19,6 +19,7 @@ import { Core3D } from '../core3d.js';
 import { RenderWorld } from '../../render/renderWorld.js';
 import * as THREE from 'three/webgpu';
 import { ZoneImage, zoneLookFromSearch } from './zoneImage.js';
+import { zoneBackdropFromSearch } from './zoneBackdrop.js';
 import { ZoneBakes } from './zoneBakes.js';
 import { zoneBakeStamp, zoneBakeStampMatches, zoneCloudNoiseStampMatches, ZONE_BAKE_DIR } from './zoneBakeStamp.js';
 import { configureCloudNoiseTexture } from './zoneClouds.js';
@@ -61,7 +62,8 @@ export function createZoneRenderer(core) {
       if (R.image || !core.gpuReady || !core.renderer) return R.image;
       // warianty do wyboru użytkownika: `?chmury=a | b | c` (gaz), `pianka` (dawny relief), `stare` (obraz sprzed chmur)
       const look = zoneLookFromSearch(RenderWorld.pageSearch);
-      const img = new ZoneImage(core.renderer, sector, fleets, { look });
+      // tło strefy: `?tlo=a | b | c | stare` (warianty do wyboru użytkownika — `zoneBackdrop.js`)
+      const img = new ZoneImage(core.renderer, sector, fleets, { look, backdrop: zoneBackdropFromSearch(RenderWorld.pageSearch) });
       R.image = img;
       R.sector = sector;
       // Efekty przejść (etap 3, src/3d/zoneFx/zoneFxGame.js): nakładka nad sceną układu i nad sceną strefy na tym
@@ -269,7 +271,7 @@ export function createZoneRenderer(core) {
     stats() {
       const img = R.image;
       return img ? {
-        frames: R.frames, lastMs: +R.lastMs.toFixed(2), mode: R.mode, look: img.look, texturesReady: R.texturesReady, noiseReady: R.noiseReady, warmDone: R.warmDone,
+        frames: R.frames, lastMs: +R.lastMs.toFixed(2), mode: R.mode, look: img.look, backdrop: img.backdrop, texturesReady: R.texturesReady, noiseReady: R.noiseReady, warmDone: R.warmDone,
         error: R.error ? String(R.error.message || R.error) : null,
         bakes: R.bakes ? { ...R.bakes.stats, passMs: undefined, done: R.bakes.done } : null,
         meshes: img.meshes.length, shipsLoaded: img.fleets.loaded
