@@ -19,14 +19,28 @@
 import { STAR_CLASSES } from '../../game/sector/sectorStars.js';
 import { nebulaDensityAt, ZONE } from '../../game/sector/sectorZone.js';
 import { EXPLORE, EXPLORE_LABELS } from '../../game/sector/sectorExploration.js';
-import { FLEET_MODE, FLEET_DEFAULTS } from '../../game/sector/sectorFleets.js';
+import { FLEET_MODE, FLEET_DEFAULTS, fleetComposition } from '../../game/sector/sectorFleets.js';
 import { SECTOR_FLIGHT } from '../../game/sector/sectorFlight.js';
 import { PLANET_TYPE_LABELS } from '../../game/sector/sectorBodies.js';
 import { FACTIONS } from '../../data/factions.js';
 import { zoneSystemName, zoneRouteInfo, zoneRouteIndex, zoneFleetVisible, ZONE_STATE } from '../../game/zone/zoneState.js';
 import { zoneFxLook, newZoneFxLook } from '../../render/zoneFxLook.js';
 import { zoneFleetExtrap, zoneFleetDrawPos, zoneViewCamera } from '../../game/zone/zoneViewFill.js';
-import { ZONE_STAR_SIZE as STAR_SIZE_SHARED, zoneStarSize, zoneTextScale, zoneShipUp } from '../../render/zoneScreen.js';
+import { ZONE_STAR_SIZE as STAR_SIZE_SHARED, zoneStarSize, zoneTextScale, zoneShipUp, zoneShipScale } from '../../render/zoneScreen.js';
+import { createFormationRadiusCache, zoneFormationFromSearch } from '../../render/zoneFleetMotion.js';
+
+/** Kółko floty obejmuje luźniejszy szyk ruchu okrętów (promień szyku z jej składu); `?szyk=stary` — dawne kółko. */
+const _formR = createFormationRadiusCache(fleetComposition);
+const _szykStary = typeof location !== 'undefined' && zoneFormationFromSearch(location.search) === 'stary';
+const _smooth01 = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+/**
+ * Promień kółka floty [px logiczne] przy zoomie logicznym `z`: dawne kółko znacznika, a od ~zoomu 40 rośnie do promienia
+ * szyku ruchu okrętów (u × skala ikon); `stary` — dawne kółko (`?szyk=stary`).
+ */
+export function zoneFleetCircleR(f, z, stary = _szykStary) {
+  const r0 = (6 + 0.02 * Math.min(z, 190)) * zoneShipUp(z);
+  return stary ? r0 : Math.max(r0, r0 + (_formR.get(f) * zoneShipScale(z) - r0) * _smooth01(40, 120, z));
+}
 
 const _hudLook = newZoneFxLook();
 /**
@@ -590,7 +604,7 @@ export function createZoneOverlay(sector) {
       if (!inView(ov._fp.x, ov._fp.y, 60, W, H)) continue;
       const hunting = f.mode === FLEET_MODE.HUNT;
       // kółko floty rośnie jak sylwetki GPU (do lotu jak dawniej, wyżej × (z / 190)^0,85 — bez sufitu)
-      const r = (6 + 0.02 * Math.min(z, 190)) * zoneShipUp(z);
+      const r = zoneFleetCircleR(f, z);
       ctx.globalAlpha = (hunting ? 0.8 : 0.16 + 0.18 * smooth01(20, 90, z)) * ov._la;
       ctx.strokeStyle = f.kind === 'pirate' ? '#ff6a5a' : factionColor(f.faction);
       ctx.lineWidth = hunting ? 1.4 : 1;

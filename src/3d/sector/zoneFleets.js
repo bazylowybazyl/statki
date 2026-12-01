@@ -11,6 +11,14 @@
 //     statku w szyku obrócone kursem z tej chwili (px → ly przez BIEŻĄCY zoom).
 //   • POŚWIATA DYSZ — kwad addytywny za rufą, siła z ciągu (HDR → bloom).
 // Wiersz gracza (Atlas) po flotach sektora. Losowość obrazu — brak (fazy z indeksów).
+//
+// RUCH OKRĘTÓW (domyślnie, słowa użytkownika 2026-12-01: „latają jako zbita kupa — da się zrobić, żeby były trochę
+// bardziej »fizyczne«?”): każdy okręt floty to własne ciało względem punktu floty (`src/render/zoneFleetMotion.js` —
+// bezwładność wg klasy, szyk wg rodzaju floty, odpychanie, dryf na postoju). Bufor storage OKRĘTÓW `(1 + samples) ×
+// okręty` vec4 (ox, oy [u — px logiczne przy skali ikon 1], kurs, ciąg): przedział 0 — teraz, 1…samples — pierścień
+// próbek (głowa `ringHead`, próbki razem z historią wiersza); punkt ogona = położenie floty w chwili próbki + przesunięcie
+// okrętu z tej próbki × (skala ikon / zoom). Wysyłka: przedział „teraz” co klatkę, próbka — jej przedział (zakresy).
+// `?szyk=stary` — dawny sztywny szyk `fleetFormation` (ten sam graf i bufor co przed zmianą).
 import * as THREE from 'three/webgpu';
 import {
   Fn, attribute, clamp, cos, exp, float, int, max, min, mix, positionGeometry, sin, smoothstep, storage, texture,
@@ -21,26 +29,29 @@ import { createCanvas2D, loadImageBitmap } from '../canvas2d.js';
 import { fleetComposition, hashU32, FLEET_KINDS, SECTOR_FLIGHT, CORE_FACTIONS } from '../../game/sector/index.js';
 import { FACTIONS } from '../../data/factions.js';
 import { zoneShipScale } from '../../render/zoneScreen.js';
+import { FleetMotion, MAP_HULL_LEN, formationMarkRadius } from '../../render/zoneFleetMotion.js';
+import { zbierzZakres, zbierzCaly } from '../zakresyWysylki.js';
 
 /**
  * Sylwetki: klucz → plik sprite'a gry i długość ikony [px CSS przy skali 1 — zoom lotu 190 px/ly]. Małe jak na mapie
- * Starsectora (uwaga użytkownika 2026-11-08: „statki wciąż za duże”). Nowa klasa w FLEET_HULL_CLASSES → wpis tutaj.
+ * Starsectora (uwaga użytkownika 2026-11-08: „statki wciąż za duże”). Nowa klasa w FLEET_HULL_CLASSES → wpis tutaj
+ * i długość w `MAP_HULL_LEN` (`src/render/zoneFleetMotion.js` — czysty moduł ruchu i nakładka liczą z niej szyk).
  * Adres DOSŁOWNIE `new URL('…', import.meta.url)` — Vite przepisuje przy budowie (paczka Electrona) tylko taki zapis;
  * opakowanie w funkcję liczyło adres względem chunku paczki → 404 i floty bez sylwetek (przegląd 1B).
  */
 export const MAP_HULLS = Object.freeze({
-  atlas: { src: new URL('../../../assets/capital_ship_rect_v1.png', import.meta.url).href, len: 24 },
-  'terra:fregata': { src: new URL('../../assets/ships/terranfrigate.png', import.meta.url).href, len: 7 },
-  'terra:niszczyciel': { src: new URL('../../assets/ships/terrandestroyer.png', import.meta.url).href, len: 9 },
-  'terra:pancernik': { src: new URL('../../assets/ships/terranbattleship.png', import.meta.url).href, len: 12 },
-  'terra:lotniskowiec': { src: new URL('../../assets/ships/terrancarrier.png', import.meta.url).href, len: 13 },
-  'piraci:fregata': { src: new URL('../../assets/ships/piratefrigate.png', import.meta.url).href, len: 7 },
-  'piraci:niszczyciel': { src: new URL('../../assets/ships/piratedestroyer.png', import.meta.url).href, len: 9 },
-  'piraci:pancernik': { src: new URL('../../assets/ships/piratebattleship.png', import.meta.url).href, len: 12 },
-  prom: { src: new URL('../../../assets/inter_station_shuttle.png', import.meta.url).href, len: 6 },
-  kontenerowiec: { src: new URL('../../../assets/container_ship.png', import.meta.url).href, len: 9 },
-  frachtowiec: { src: new URL('../../../assets/long_haul_freighter.png', import.meta.url).href, len: 9.5 },
-  ciezki: { src: new URL('../../../assets/ships/heavy_freighter.png', import.meta.url).href, len: 10.5 }
+  atlas: { src: new URL('../../../assets/capital_ship_rect_v1.png', import.meta.url).href, len: MAP_HULL_LEN['atlas'] },
+  'terra:fregata': { src: new URL('../../assets/ships/terranfrigate.png', import.meta.url).href, len: MAP_HULL_LEN['terra:fregata'] },
+  'terra:niszczyciel': { src: new URL('../../assets/ships/terrandestroyer.png', import.meta.url).href, len: MAP_HULL_LEN['terra:niszczyciel'] },
+  'terra:pancernik': { src: new URL('../../assets/ships/terranbattleship.png', import.meta.url).href, len: MAP_HULL_LEN['terra:pancernik'] },
+  'terra:lotniskowiec': { src: new URL('../../assets/ships/terrancarrier.png', import.meta.url).href, len: MAP_HULL_LEN['terra:lotniskowiec'] },
+  'piraci:fregata': { src: new URL('../../assets/ships/piratefrigate.png', import.meta.url).href, len: MAP_HULL_LEN['piraci:fregata'] },
+  'piraci:niszczyciel': { src: new URL('../../assets/ships/piratedestroyer.png', import.meta.url).href, len: MAP_HULL_LEN['piraci:niszczyciel'] },
+  'piraci:pancernik': { src: new URL('../../assets/ships/piratebattleship.png', import.meta.url).href, len: MAP_HULL_LEN['piraci:pancernik'] },
+  prom: { src: new URL('../../../assets/inter_station_shuttle.png', import.meta.url).href, len: MAP_HULL_LEN['prom'] },
+  kontenerowiec: { src: new URL('../../../assets/container_ship.png', import.meta.url).href, len: MAP_HULL_LEN['kontenerowiec'] },
+  frachtowiec: { src: new URL('../../../assets/long_haul_freighter.png', import.meta.url).href, len: MAP_HULL_LEN['frachtowiec'] },
+  ciezki: { src: new URL('../../../assets/ships/heavy_freighter.png', import.meta.url).href, len: MAP_HULL_LEN['ciezki'] }
 });
 const HULL_KEYS = Object.keys(MAP_HULLS);
 const ATLAS = Object.freeze({ cols: 4, rows: 3, cellW: 512, cellH: 256, pad: 10 });
@@ -134,7 +145,9 @@ export class ZoneFleets {
    * @param {object} fleets — stan z createFleets (kind, faction, skład); położenia co klatkę z `view`
    * @param {object} U — uniformy obrazu (pxPerLy, time)
    */
-  constructor(scene, sector, fleets, U) {
+  constructor(scene, sector, fleets, U, opts = {}) {
+    /** 'nowy' — ruch okrętów (domyślnie), 'stary' — dawny sztywny szyk (`?szyk=stary`). */
+    this.szyk = opts.szyk === 'stary' ? 'stary' : 'nowy';
     this.scene = scene;
     this.sector = sector;
     this.list = fleets.fleets;
@@ -156,8 +169,14 @@ export class ZoneFleets {
     this.meshes = [];
     this._buildShipList();
     this._buildAtlas();
-    this._buildTrails();
-    this._buildShips();
+    if (this.szyk === 'stary') {
+      this._buildTrails();
+      this._buildShips();
+    } else {
+      this._buildMotion(fleets.fleets);
+      this._buildTrailsV2();
+      this._buildShipsV2();
+    }
   }
 
   // ── skład i szyk ───────────────────────────────────────────────────────────────────────────────────
@@ -305,6 +324,293 @@ export class ZoneFleets {
     const c = cos(s.z);
     const sn = sin(s.z);
     return vec2(s.x.add(l.x.mul(c)).sub(l.y.mul(sn)), s.y.add(l.x.mul(sn)).add(l.y.mul(c)));
+  }
+
+  // ── RUCH OKRĘTÓW (szyk 'nowy') ───────────────────────────────────────────────────────────────────────
+  /** Model ruchu (czysty moduł), bufor storage okrętów i promienie kółek z luźniejszego szyku. */
+  _buildMotion(list) {
+    const rows = list.map((f) => {
+      const keys = fleetHullKeys(f);
+      const K = FLEET_KINDS[f.kind] || FLEET_KINDS.patrol;
+      return { kind: f.kind, keys, seeds: keys.map((_, i) => hashU32('szyk ruch', f.id, i)), speed: K.speed, accel: K.accel, turn: K.turn };
+    });
+    this.motion = new FleetMotion(rows);
+    for (let r = 0; r < list.length; r++) this.rowRadius[r] = formationMarkRadius(this.motion.radius[r]);
+    /** Okręty: floty po kolei (jak `motion.rowStart`), Atlas ostatni. */
+    this.shipCount = this.ships.length;
+    this.atlasShip = this.shipCount - 1;
+    this.shipHist = new Float32Array((TRAIL.samples + 1) * this.shipCount * 4);
+    this.shipHistAttr = new THREE.StorageBufferAttribute(this.shipHist, 4);
+    this.shipHistNode = storage(this.shipHistAttr, 'vec4', (TRAIL.samples + 1) * this.shipCount).toReadOnly().setName('strefaFlotyOkrety');
+    this.ringHead = uniform(0);
+    this._head = 0;
+    const R = this.list.length;
+    this._act = new Uint8Array(R);
+    this._alive = new Int32Array(R);
+    this._fullUpload = true;
+  }
+
+  /** Punkt [ly, osie strefy]: położenie wiersza `s` (x, y) + przesunięcie okrętu `loc` [u] × (skala ikon / zoom). */
+  _shipPointV2(s, loc) {
+    return s.xy.add(loc.mul(this.shipScale.div(this.U.pxPerLy)));
+  }
+
+  /** Obrót wektora `v` o kąt `a` (osie gry). */
+  _rot(v, a) {
+    const c = cos(a);
+    const sn = sin(a);
+    return vec2(v.x.mul(c).sub(v.y.mul(sn)), v.x.mul(sn).add(v.y.mul(c)));
+  }
+
+  /** Element bufora okrętów: okręt `ship` (int), próbka historii `idx` (0 — teraz, 1…samples — pierścień od głowy). */
+  _shipSample(ship, idx) {
+    const K = TRAIL.samples;
+    const slot = int(this.ringHead).sub(idx).add(1 + K).mod(int(K)).add(1).mul(min(idx, int(1)));
+    return this.shipHistNode.element(slot.mul(this.shipCount).add(ship));
+  }
+
+  _buildTrailsV2() {
+    const K = TRAIL.samples;
+    const n = this.ships.length * K;
+    const tA = new Float32Array(n * 4);
+    const tB = new Float32Array(n * 4);
+    this.ships.forEach((s, si) => {
+      const len = MAP_HULLS[s.key].len;
+      for (let i = 0; i < K; i++) {
+        const o = (si * K + i) * 4;
+        tA[o] = s.row; tA[o + 1] = si; tA[o + 2] = 0; tA[o + 3] = len;
+        tB[o] = i; tB[o + 1] = s.phase; tB[o + 2] = s.boost; tB[o + 3] = s.idx;
+      }
+    });
+    const geo = instancedQuad(n, [
+      ['tA', new THREE.InstancedBufferAttribute(tA, 4)],
+      ['tB', new THREE.InstancedBufferAttribute(tB, 4)]
+    ]);
+    const H = this.histNode;
+    const vAcross = varyingProperty('float', 'vOgQ');
+    const vA = varyingProperty('float', 'vOgA');
+    const vHot = varyingProperty('float', 'vOgH');
+    const vC = varyingProperty('vec4', 'vOgC');
+    const mat = new THREE.NodeMaterial();
+    mat.name = 'Strefa:ogony';
+    mat.side = THREE.DoubleSide;
+    mat.transparent = true;
+    mat.depthWrite = false;
+    mat.depthTest = false;
+    mat.forceSinglePass = true;
+    mat.blending = THREE.AdditiveBlending;
+    mat.positionNode = Fn(() => {
+      const a = attribute('tA', 'vec4');
+      const b = attribute('tB', 'vec4');
+      const q = positionGeometry.xy;
+      const base0 = int(a.x).mul(STRIDE).toVar();
+      const ship = int(a.y).toVar();
+      const info = H.element(base0).toVar();
+      const idx = int(b.x).add(int(q.x.mul(0.5).add(0.5))).toVar();
+      const iP = max(idx.sub(1), int(0)).toVar();
+      const iN = min(idx.add(1), int(K)).toVar();
+      const s0 = H.element(base0.add(1).add(idx)).toVar();
+      const sP = H.element(base0.add(1).add(iP)).toVar();
+      const sN = H.element(base0.add(1).add(iN)).toVar();
+      const g0 = this._shipSample(ship, idx).toVar();
+      const gP = this._shipSample(ship, iP).toVar();
+      const gN = this._shipSample(ship, iN).toVar();
+      // rufa okrętu: jego przesunięcie od punktu floty z chwili próbki − pół długości wzdłuż JEGO kursu
+      const rear = vec2(a.w.mul(-0.47), 0.0);
+      const p0 = this._shipPointV2(s0, g0.xy.add(this._rot(rear, g0.z))).toVar();
+      const pP = this._shipPointV2(sP, gP.xy.add(this._rot(rear, gP.z))).toVar();
+      const pN = this._shipPointV2(sN, gN.xy.add(this._rot(rear, gN.z))).toVar();
+      const tg = pN.sub(pP).toVar();
+      const tl = length(tg);
+      const nrm = vec2(tg.y.negate(), tg.x).div(max(tl, 1e-7)).toVar();
+      const age = this.U.time.sub(s0.w);
+      const fade = clamp(float(1.0).sub(age.div(TRAIL.life)), 0.0, 1.0).toVar();
+      const dtS = max(s0.w.sub(sN.w), 1e-3);
+      // prędkość WŁASNA okrętu (droga rufy między próbkami)
+      const spd = length(p0.sub(pN)).div(dtS);
+      const moving = smoothstep(TRAIL.fullSpeed * 0.12, TRAIL.fullSpeed, spd);
+      const alive = step(b.w.add(0.5), info.w);
+      const halfW = max(a.w.mul(TRAIL.widthK).mul(this.shipScale), TRAIL.minHalfPx).mul(fade.mul(0.65).add(0.35)).div(this.U.pxPerLy);
+      const pos = p0.add(nrm.mul(q.y).mul(halfW));
+      vAcross.assign(q.y);
+      vA.assign(fade.mul(fade).mul(moving).mul(info.x).mul(info.z.mul(0.7).add(1.0)).mul(alive).mul(g0.w.mul(0.5).add(0.5)));
+      vHot.assign(fade.mul(fade).mul(fade).mul(fade));
+      vC.assign(vec4(H.element(base0.add(COLOR_COL)).rgb, b.z));
+      return vec3(pos.x, pos.y.negate(), 0.0);
+    })();
+    mat.fragmentNode = Fn(() => {
+      const x = abs(vAcross);
+      const prof = exp(x.mul(x).mul(-2.6)).mul(float(1.0).sub(smoothstep(0.75, 1.0, x)));
+      const core = exp(x.mul(x).mul(-14.0)).mul(vHot).mul(0.45);
+      const rgb = vC.rgb.mul(prof).add(vec3(core)).mul(vC.w).mul(vA);
+      return vec4(rgb, 1.0);
+    })();
+    this.trails = new THREE.Mesh(geo, mat);
+    this.trails.frustumCulled = false;
+    this.trails.renderOrder = -400;
+    this.scene.add(this.trails);
+    this.meshes.push(this.trails);
+  }
+
+  _buildShipsV2() {
+    const n = this.ships.length;
+    const sA = new Float32Array(n * 4);
+    this.shipB = new Float32Array(n * 4);
+    this.shipC = new Float32Array(n * 4);
+    this.ships.forEach((s, i) => {
+      sA[i * 4] = s.row; sA[i * 4 + 1] = i; sA[i * 4 + 2] = 0; sA[i * 4 + 3] = MAP_HULLS[s.key].len;
+      this.shipC[i * 4] = 0.4; this.shipC[i * 4 + 1] = s.phase; this.shipC[i * 4 + 2] = s.boost; this.shipC[i * 4 + 3] = s.idx;
+    });
+    this.shipBAttr = new THREE.InstancedBufferAttribute(this.shipB, 4);
+    this.shipCAttr = new THREE.InstancedBufferAttribute(this.shipC, 4);
+    const geo = instancedQuad(n, [
+      ['sA', new THREE.InstancedBufferAttribute(sA, 4)],
+      ['sB', this.shipBAttr],
+      ['sC', this.shipCAttr]
+    ]);
+    const H = this.histNode;
+    const SH = this.shipHistNode;
+
+    // Sylwetka: kwad długość × (długość · proporcja), obrócony WŁASNYM kursem okrętu.
+    {
+      const vUv = varyingProperty('vec2', 'vStUv');
+      const vV = varyingProperty('float', 'vStV');
+      const mat = new THREE.NodeMaterial();
+      mat.name = 'Strefa:sylwetki';
+      mat.transparent = true;
+      mat.depthWrite = false;
+      mat.depthTest = false;
+      mat.forceSinglePass = true;
+      mat.blending = THREE.NormalBlending;
+      mat.positionNode = Fn(() => {
+        const a = attribute('sA', 'vec4');
+        const b = attribute('sB', 'vec4');
+        const c = attribute('sC', 'vec4');
+        const q = positionGeometry.xy;
+        const base0 = int(a.x).mul(STRIDE).toVar();
+        const info = H.element(base0).toVar();
+        const live = H.element(base0.add(1)).toVar();
+        const g = SH.element(int(a.y)).toVar();
+        // y lokalny gry w dół: góra kwadu (q.y = +1, scena w górę) = −y gry.
+        const corner = vec2(q.x.mul(a.w).mul(0.5), q.y.negate().mul(a.w).mul(c.x).mul(0.5));
+        const p = this._shipPointV2(live, g.xy.add(this._rot(corner, g.z)));
+        vUv.assign(vec2(mix(b.x, b.z, q.x.mul(0.5).add(0.5)), mix(b.y, b.w, float(0.5).sub(q.y.mul(0.5)))));
+        vV.assign(info.x.mul(step(c.w.add(0.5), info.w)));
+        return vec3(p.x, p.y.negate(), 0.0);
+      })();
+      mat.fragmentNode = Fn(() => {
+        const t = texture(this.atlasTex, vUv);
+        const rgb = acesGryInv(min(t.rgb.mul(1.1), vec3(0.82)));
+        return vec4(rgb, t.a.mul(vV));
+      })();
+      this.shipMesh = new THREE.Mesh(geo, mat);
+      this.shipMesh.frustumCulled = false;
+      this.shipMesh.renderOrder = -380;
+      this.scene.add(this.shipMesh);
+      this.meshes.push(this.shipMesh);
+    }
+
+    // Poświata dysz: kwad za rufą, siła z WŁASNEGO ciągu okrętu (HDR → bloom).
+    {
+      const vQ = varyingProperty('vec2', 'vDyQ');
+      const vI = varyingProperty('float', 'vDyI');
+      const vCol = varyingProperty('vec3', 'vDyC');
+      const mat = new THREE.NodeMaterial();
+      mat.name = 'Strefa:dysze';
+      mat.transparent = true;
+      mat.depthWrite = false;
+      mat.depthTest = false;
+      mat.forceSinglePass = true;
+      mat.blending = THREE.AdditiveBlending;
+      mat.positionNode = Fn(() => {
+        const a = attribute('sA', 'vec4');
+        const c = attribute('sC', 'vec4');
+        const q = positionGeometry.xy;
+        const base0 = int(a.x).mul(STRIDE).toVar();
+        const info = H.element(base0).toVar();
+        const live = H.element(base0.add(1)).toVar();
+        const g = SH.element(int(a.y)).toVar();
+        const r = a.w.mul(g.w.mul(0.1).add(0.09)).mul(info.z.mul(0.35).add(1.0)).toVar();
+        const loc = this._rot(vec2(a.w.mul(-0.5), 0.0), g.z).add(vec2(q.x, q.y.negate()).mul(r));
+        const p = this._shipPointV2(live, g.xy.add(loc));
+        vQ.assign(q);
+        vI.assign(info.x.mul(g.w.mul(0.8).add(0.2)).mul(c.z).mul(step(c.w.add(0.5), info.w)));
+        vCol.assign(H.element(base0.add(COLOR_COL)).rgb);
+        return vec3(p.x, p.y.negate(), 0.0);
+      })();
+      mat.fragmentNode = Fn(() => {
+        const r2 = vQ.x.mul(vQ.x).add(vQ.y.mul(vQ.y));
+        const k = exp(r2.mul(-5.0)).mul(float(1.0).sub(smoothstep(0.6, 1.0, r2)));
+        const hot = exp(r2.mul(-22.0));
+        return vec4(vCol.mul(k).add(vec3(hot.mul(0.6))).mul(vI).mul(0.55), 1.0);
+      })();
+      this.glowMesh = new THREE.Mesh(geo, mat);
+      this.glowMesh.frustumCulled = false;
+      this.glowMesh.renderOrder = -390;
+      this.scene.add(this.glowMesh);
+      this.meshes.push(this.glowMesh);
+    }
+  }
+
+  /** Zapis okrętu `i` do przedziału `slot` bufora okrętów. */
+  _putShip(slot, i, ox, oy, hd, thr) {
+    const o = (slot * this.shipCount + i) * 4;
+    const b = this.shipHist;
+    b[o] = ox; b[o + 1] = oy; b[o + 2] = hd; b[o + 3] = thr;
+  }
+
+  /**
+   * Klatka ruchu: wiersze w kadrze (z zapasem na szyk i ogon) liczone modelem, zimne stają na miejscach przy wejściu;
+   * przedział „teraz” bufora okrętów; wiersz, który stanął na miejscach, dostaje bieżące przesunięcia we WSZYSTKICH
+   * próbkach (bez ogonów ze starego szyku).
+   */
+  _updateMotion(t, view, n, camX, camY, hw, hh) {
+    const M = this.motion;
+    const k = this.shipScale.value / Math.max(1e-6, this.U.pxPerLy.value);
+    const act = this._act;
+    const camOk = Number.isFinite(camX) && hw > 0;
+    for (let r = 0; r < n; r++) {
+      const m = M.radius[r] * k * 1.6 + 0.6;
+      act[r] = !camOk || (Math.abs(view.fleetX[r] - camX) < hw + m && Math.abs(view.fleetY[r] - camY) < hh + m) ? 1 : 0;
+      this._alive[r] = this.hist[r * STRIDE * 4 + 3];
+    }
+    for (let r = n; r < act.length; r++) act[r] = 0;
+    M.update(t, view.fleetX, view.fleetY, view.fleetHeading, view.fleetSpeed, act, this._alive, n);
+    let snap = false;
+    for (let r = 0; r < n; r++) {
+      if (!act[r]) continue;
+      const i1 = M.rowStart[r + 1];
+      for (let i = M.rowStart[r]; i < i1; i++) this._putShip(0, i, M.ox[i], M.oy[i], M.hd[i], M.thr[i]);
+      if (M.snapped[r]) {
+        snap = true;
+        // próbki położenia wiersza też od nowa (martwe): skok krótszy niż próg `_writeRow` (1 ly — np. flota po nawrocie,
+        // przewinięcie o chwilę) zostawiał ogony-kreski od starych miejsc do nowych
+        const o = r * STRIDE * 4;
+        const hb = this.hist;
+        for (let c = 2; c < COLOR_COL; c++) {
+          const p = o + c * 4;
+          hb[p] = hb[o + 4]; hb[p + 1] = hb[o + 5]; hb[p + 2] = hb[o + 6]; hb[p + 3] = -1e6;
+        }
+        for (let sl = 1; sl <= TRAIL.samples; sl++) {
+          for (let i = M.rowStart[r]; i < i1; i++) this._putShip(sl, i, M.ox[i], M.oy[i], M.hd[i], M.thr[i]);
+        }
+      }
+    }
+    const ship = view.ship;
+    const thr = Math.min(1, (Number(ship.speed) || 0) / SECTOR_FLIGHT.cruise);
+    this._putShip(0, this.atlasShip, 0, 0, Number(ship.heading) || 0, thr);
+    if (snap || this._fullUpload) { zbierzCaly(this.shipHistAttr); this._fullUpload = false; } else zbierzZakres(this.shipHistAttr, 0, this.shipCount * 4);
+  }
+
+  /** Próbka historii okrętów: głowa pierścienia o jeden, przedział głowy = „teraz”. */
+  _sampleShips() {
+    const K = TRAIL.samples;
+    this._head = (this._head + 1) % K;
+    this.ringHead.value = this._head;
+    const S = this.shipCount * 4;
+    const dst = (1 + this._head) * S;
+    this.shipHist.copyWithin(dst, 0, S);
+    zbierzZakres(this.shipHistAttr, dst, S);
   }
 
   // ── ogony ──────────────────────────────────────────────────────────────────────────────────────────
@@ -517,8 +823,9 @@ export class ZoneFleets {
    * Wiersze z widoku klatki: floty (położenie teraz, kurs, prędkość, widoczność, straty) i statek gracza; próbka
    * historii co `TRAIL.every` s (przesunięcie kolumn).
    */
-  update(dt, t, view, pxPerLy) {
+  update(dt, t, view, pxPerLy, camX, camY, halfW, halfH) {
     this.shipScale.value = shipScaleFor(pxPerLy);
+    const motion = this.szyk === 'nowy';
     const L = this.list;
     const n = Math.min(L.length, view.fleetX ? view.fleetX.length : 0);
     for (let r = 0; r < n; r++) {
@@ -531,6 +838,7 @@ export class ZoneFleets {
         Math.min(1, sp), 0, Math.max(0, this.rowCount[r] - losses), dt, t);
     }
     for (let r = n; r < L.length; r++) this._writeRow(r, 0, 0, 0, 0, 0, 0, 0, dt, t);
+    if (motion) this._updateMotion(t, view, n, camX, camY, halfW, halfH);
     const ship = view.ship;
     const thr = Math.min(1, (Number(ship.speed) || 0) / SECTOR_FLIGHT.cruise);
     this._writeRow(this.playerRow, ship.x, ship.y, ship.heading, ship.visible === 0 || ship.visible === false ? 0 : 1, thr, ship.burn ? 1 : 0, 1, dt, t);
@@ -546,6 +854,7 @@ export class ZoneFleets {
         h[o + 10] = h[o + 6];
         h[o + 11] = h[o + 7];
       }
+      if (motion) this._sampleShips();
     }
     this.histAttr.needsUpdate = true;
   }
