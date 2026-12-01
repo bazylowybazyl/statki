@@ -1226,6 +1226,22 @@ Model (reguła `strefa-obraz` § „Ruch okrętów flot” — stan i zasady; st
   floty w nakładce obejmuje szyk (od zoomu ~40).
 - `?szyk=stary` — dawny sztywny szyk bit w bit (ten sam WGSL i atrybuty, sprawdzone budową w Node).
 
+Pomiar (2026-12-01, `strefa-szyk.mjs --koszt 1`, strona robocza: cały sektor 44 floty / 738 okrętów w ruchu, mediana
+z 40 klatek; nowy / `?szyk=stary`):
+
+| kadr | CPU `ZoneImage.update` | GPU klatki obrazu strefy |
+|---|---|---|
+| 1280 × 720, cała mapa (przed progiem `simZoomMin`) | 0,305 / 0,035 ms | 0,176 / 0,186 ms |
+| 1280 × 720, zoom lotu | 0,030 / 0,025 ms | 0,167 / 0,168 ms |
+| 5120 × 1440, cała mapa (z progiem — ruch nie liczony) | 0,030 / 0,025 ms | 0,767 / 0,771 ms |
+| 5120 × 1440, zoom lotu | 0,035 / 0,020 ms | 0,695 / 0,696 ms |
+
+Krok modelu w Node: cały sektor w kadrze ~0,06 ms na klatkę przy 240 Hz (~0,27 ms przy 60 Hz stron — dwa kroki
+1/120 s). Bufor okrętów 33 × 739 × 16 B ≈ 390 KB; wysyłka 11,8 KB na klatkę + 11,8 KB co próbkę ogona (0,075 s).
+Rysunki bez zmian (3). W grze (`strefa-obraz-gra.mjs --tylko sektor,floty`, scalony stan): off i worker — 0 błędów,
+0 pipeline'ów synchronicznych. Serie klatek: `.tmp/raport/szyk/` worktree gałęzi szyku (zakręt, ruszanie, hamowanie,
+postój; patrol, konwój, piraci; zoom lotu i najbliżej; nowy i stary).
+
 ### Spotkania flot — rozmowa przed walką (słowa użytkownika 2026-12-01)
 
 Słowa użytkownika: „oraz spotkania flot — najpierw dolatujemy do floty i możemy z nimi gadać.”
