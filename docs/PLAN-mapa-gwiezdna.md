@@ -467,9 +467,10 @@ zone: {
 ### Model walki
 
 - KTO PRZECHWYTUJE: bandy piratów (`kind: 'pirate'`) — zdarzenie `przechwycenie` po pościgu (wzrok 4,5 ly × mgławice,
-  pościg do 30 s, kontakt 0,18 ly). Patrole i konwoje gracza nie atakują.
-- ATAK GRACZA: w tej wersji tylko na bandy piratów. Atak na konwoje i patrole — później, z piractwem gracza i
-  reputacją.
+  pościg do 30 s, kontakt 0,18 ly). Patrole i konwoje gracza nie atakują. Od 2026-12-01 przechwycenie otwiera ROZMOWĘ
+  (walka dopiero z wyboru „Walcz”) — § „Spotkania flot — rozmowa przed walką” niżej.
+- ATAK GRACZA: w tej wersji tylko na bandy piratów — z rozmowy (kontakt F → „Atakuj”). Atak na konwoje i patrole —
+  później, z piractwem gracza i reputacją.
 - SKŁAD WROGA: `fleetComposition(flota)` minus `losses`; klasy → kadłuby gry z tabeli `src/data/fleetHulls.js`
   (piraci / frakcja × fregata, niszczyciel, pancernik, lotniskowiec; wybór z hasza id floty i indeksu), uzbrojenie
   `equipNpcWeapons`. Na polu naraz najwyżej 12 okrętów wroga; reszta składu dochodzi falami z warpa, gdy na polu
@@ -1191,3 +1192,67 @@ To pomiar strony roboczej, nie `Core3D.gpuFrameMs` gry — do porównania warian
 `11-lot-pusto-stop`, `20-lot-uklad`, `30-lot-chmura`, `40-srednio-80`, `50-najblizej-uklad`, `51-najblizej-pusto`),
 zestawienia stare | a | b | c: `.tmp/raport/tlo/zestawienia-720/` (siatka 2 × 2) i `zestawienia-1440/` (jeden pod
 drugim, skala 0,5); w grze (wariant domyślny, oba tryby renderu, z nakładką): `.tmp/raport/tlo/gra/tlo-a/`.
+
+### Spotkania flot — rozmowa przed walką (słowa użytkownika 2026-12-01)
+
+Słowa użytkownika: „oraz spotkania flot — najpierw dolatujemy do floty i możemy z nimi gadać.”
+
+ODCZYTANIE (sesja prowadząca, nie słowa użytkownika; wzór — okno spotkania floty w kampanii Starsectora): gracz podlatuje
+do floty i otwiera rozmowę; banda, która dopadła Atlasa, odzywa się pierwsza; walka zaczyna się dopiero z wyboru w
+rozmowie. Atak na konwoje i patrole oraz handel z konwojem — poza zakresem (bez martwych przycisków).
+
+MODEL SPOTKANIA (`src/game/zone/zoneContact.js` — czysty, testy `tests/zoneContact.test.mjs`; kontroler — `zm.contact`
+w `zoneMode.js`; panel — `zoneOverlay.js`; kwestie — `src/data/zone/contactLines.js`):
+
+- KONTAKT: flota widoczna (mgła wojny strefy), w drodze (nie w porcie, nie rozbita), bliżej niż `ZONE_CONTACT.range`
+  0,35 ly (dawny zasięg ataku) — klawisz F (akcja `zone.attack`, dziś „kontakt z flotą”), pad RT. HUD lotu pokazuje
+  „F: KONTAKT — <flota>”, gdy taka flota jest. Bez floty w zasięgu — komunikat.
+- PRZECHWYCENIE: zdarzenie floty `przechwycenie` (banda dogoniła Atlasa, < 0,18 ly) otwiera rozmowę zamiast
+  natychmiastowego przejścia `intercept`. Banda, która goni Atlasa, zagadnięta przez gracza — też stawia warunki.
+- W ROZMOWIE czas strefy stoi (zegar, floty, lot; autopilot zdjęty, klawisze lotu puszczone), mapa, skan, kurs i
+  autopilot nie działają; kamera trzyma Atlasa i flotę w lewej części kadru (zoom: odstęp ~35% krótszego boku, w
+  granicach lotu i najbliższego zoomu), panel — po prawej. Po rozmowie zoom wraca.
+- PANEL: nazwa floty, rodzaj, frakcja, nastawienie (banda — wrogie, konwój — przyjazne, patrol — neutralne), skład
+  w sylwetkach klas (rysunki floty z mapy, liczba na klasę, skład minus straty), 1–3 linie floty, wybory z numerami,
+  podpowiedź klawiszy. Wybór niedostępny — szary, z powodem.
+- KWESTIE: kilka wariantów na sytuację, wybór wariantu z hasza id floty i sytuacji (ta sama flota mówi to samo).
+- WEJŚCIE: cyfry 1–4, strzałki ↑ ↓ + Enter, Esc = „Odleć”, gdy jest w wyborach (wtedy menu się nie otwiera); banda, która stawia warunki, „Odleć” nie daje — Esc otwiera menu (czas stoi, rozmowa czeka), mysz
+  (podświetlenie i klik w wiersz), pad: krzyżak ↑ ↓, A — zatwierdź, B — odleć. Akcje `zone.talkUp / talkDown /
+  talkPick / talkOk / talkLeave` (kontekst `zone`, bramka — rozmowa otwarta; Enter i A dzielą wejście ze skokiem i
+  autopilotem strefy — `shares`).
+
+WYBORY I SKUTKI (liczby w `ZONE_CONTACT`):
+
+| Sytuacja | Wybór | Skutek |
+|---|---|---|
+| banda dopadła Atlasa (albo go goni) | Walcz | bitwa — przejście `intercept` jak dotąd (inicjator: banda) |
+| | Zapłać N kr | N = 300 kr × okręty bandy (skład minus straty), w górę do 100 kr (banda 10–19 okrętów: 3000–5700 kr); kredyty gracza − N; banda wraca do kryjówki, nie goni gracza przez 300 s zegara strefy (`fleetBreakOffPlayer(…, 300)`); niedostępne, gdy kredytów mniej niż N |
+| | Uciekaj nurtem | paliwo strefy − 10 (także przy nieudanej); szansa = 0,5 + 0,8 · (vA / vB − 1,5), zacisk 10–90%, vA = nurt Atlasa 0,32 ly/s × prędkość strefy przy Atlasie, vB = pościg bandy 0,213 ly/s × prędkość strefy przy bandzie (otwarta przestrzeń: 50%; Atlas w chmurze — mniej, banda w chmurze — więcej); rzut z hasza stanu losowania floty (bez przesuwania strumienia); udana — Atlas w nurcie od bandy, banda wraca do kryjówki z przerwą 60 s; nieudana — bitwa; niedostępne przy paliwie < 10 |
+| gracz zagaduje bandę | Atakuj | bitwa (inicjator: gracz) |
+| | Odleć | koniec rozmowy |
+| konwój kupiecki | Zapytaj o wieści | układ pogranicza poniżej ZESKANOWANY najwyżej 8 ly od konwoju (najbliższy) — poziom eksploracji wyżej; bez niego — banda najwyżej 12 ly od konwoju (miejsce w tej chwili); znacznik na mapie, wpis w dzienniku; ta sama flota pytana w ciągu 120 s — „nic nowego” |
+| | Odleć | koniec rozmowy |
+| patrol | Zgłoś się | banda najwyżej 15 ly od patrolu (miejsce, kierunek i odległość od Atlasa); bez niej — kryjówka piratów najbliższa patrolowi (odsłonięta co najmniej do GWIAZDA); znacznik, dziennik; powtórka w 120 s — „nic nowego” |
+| | Odleć | koniec rozmowy |
+
+Po wyborze bez walki panel pokazuje odpowiedź floty, w wyborach zostaje „Odleć” (Enter, Esc). Znaczniki z rozmów:
+najwyżej 6, żyją 600 s zegara strefy (nie w zapisie).
+
+KOLEJKA PRZECHWYCEŃ (`st.encounters`): banda, która dopadła, dostaje rozmowę; kolejne czekają na koniec rozmowy. Okup
+albo udana ucieczka — następna banda w kolejce dostaje swoją rozmowę; walka — przejście `intercept`, a reszta kolejki
+odpada jawnie po przejściu (gracz poza strefą), jak dotąd.
+
+ZAPIS: rozmowa nie jest stanem zapisu. Położenie w zapisie to `zone` (statek stoi, bo czas stoi). Banda, która dopadła
+Atlasa, ma w grze już odskok z przerwą 60 s (`resolveContact` w `sectorFleets.js`) — w migawce flot zapisu jej rekord
+dostaje łatkę pościgu (`HUNT`, cel — gracz, bez przerwy w pościgu; `contactSaveFleetPatch`, `buildZoneSave(…,
+{ fleetPatch })`; stan gry bez zmian), więc F5 w rozmowie wraca do chwili sprzed kontaktu: banda stoi obok i dopada
+gracza od nowa w pierwszym kroku flot. Rozmowa otwarta przez gracza nie zmienia zapisu. Okup i ucieczka zdejmują łatkę.
+
+DETERMINIZM: kwestie z id floty, rzut ucieczki z hasza `f.rng` (bez przesuwania strumienia), informacje bez losowania —
+ten sam sektor i te same decyzje gracza dają ten sam wynik. `fleetBreakOffPlayer(state, sector, i, seconds = 60)` —
+nowy argument czasu, domyślnie jak dotąd.
+
+DECYZJE SESJI ROBOCZEJ (do potwierdzenia przez grę): okup 300 kr / okręt (nagroda misji 1 to 40 000 kr), spokój po
+okupie 300 s, koszt ucieczki 10 paliwa (5 ly przelotu), szansa ucieczki z prędkości (bez wpływu składu bandy), wieści
+konwoju — najpierw układ, potem banda; zgłoszenie patrolu — najpierw banda, potem kryjówka; banda, która goni, zagadnięta
+przez gracza stawia warunki (bez „Odleć”).

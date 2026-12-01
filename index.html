@@ -1062,7 +1062,7 @@
     } from "./src/game/shipModifiers.js";
     // Warstwa wejścia (docs/PLAN-pad.md, etap 1): pady, akcje, konteksty — klej w bloku „WEJŚCIE / PAD”.
     import { createInput } from "./src/input/input.js";
-    import { buildKeydownMap, ZONE_KEYDOWN_ORDER, ZONE_PAD_ACTIONS } from "./src/input/inputActions.js";
+    import { buildKeydownMap, ZONE_KEYDOWN_ORDER, ZONE_PAD_ACTIONS, ZONE_TALK_PAD_ACTIONS } from "./src/input/inputActions.js";
     import { PAD_FAMILY_IDS } from "./src/input/padDevice.js";
     import {
       applyNpcFlightVector,
@@ -18184,7 +18184,8 @@
         // układ strony; w strefie na stronie pustki — ostatnio opuszczony (ZoneMode.saveSystemId)
         systemId: zo ? zo.systemId : ZoneMode ? ZoneMode.saveSystemId() : CURRENT_SYSTEM.id,
         // blok strefy (src/game/zone/zoneSave.js): położenie, paliwo, zegar, eksploracja, floty sektora, trasa
-        zone: ZoneMode?.state ? buildZoneSave(ZoneMode.state, zo ? zo.location : ZoneMode.saveLocation()) : null,
+        // rozmowa z flotą nie jest stanem zapisu: banda, która dopadła Atlasa, w zapisie wraca do pościgu (`saveFleetPatch`)
+        zone: ZoneMode?.state ? buildZoneSave(ZoneMode.state, zo ? zo.location : ZoneMode.saveLocation(), zo ? null : { fleetPatch: ZoneMode.saveFleetPatch() }) : null,
         savedAt: Date.now(),
         playTimeSec,
         player: {
@@ -18454,7 +18455,11 @@
           mapClosed: zoneMapClosed,
           mapOpened: zoneMapOpened,
           viewReady: zoneViewIsReady,
-          atlasAngle: zoneAtlasAngle
+          atlasAngle: zoneAtlasAngle,
+          // spotkania flot (rozmowa — src/game/zone/zoneContact.js): kredyty gracza (okup)
+          credits: () => PLAYER.credits,
+          addCredits: zoneContactCredits,
+          contactOpened: zoneContactOpened
         }
       });
       // stan strefy daje applyZoneSave (zapis albo świeży — jeden rozbieg flot)
@@ -18876,8 +18881,30 @@
       _zoneMapToCic = false;
       if (!CICDisplay.active) CICDisplay.open();
     }
-    /** Pad w kontekście 'zone' (pumpInput): akcje strefy z wiązaniem pada, zoom LB / RB, Menu. */
+    /** Okup z rozmowy z bandą (hak `addCredits`): kredyty gracza, najmniej 0. */
+    function zoneContactCredits(delta) {
+      const d = Number(delta) || 0;
+      PLAYER.credits = Math.max(0, (Number(PLAYER.credits) || 0) + d);
+      if (d < 0) zoneMessage(`OKUP: ${-d} KR`, 2.2, 'warn');
+    }
+    /** Rozmowa otwarta (hak `contactOpened`): trzymane klawisze lotu puszczone — po rozmowie Atlas nie rusza sam. */
+    function zoneContactOpened() {
+      releaseAllInput();
+      _zoneDrag.on = false;
+    }
+    /** Wybór rozmowy z klawisza cyfry (`Digit1` / `Numpad1` → 0). */
+    function zoneTalkDigit(code) {
+      const m = /^(?:Digit|Numpad)(\d)$/.exec(String(code || ''));
+      return m ? Number(m[1]) - 1 : -1;
+    }
+    /** Pad w kontekście 'zone' (pumpInput): akcje strefy z wiązaniem pada, zoom LB / RB, Menu; w rozmowie — tylko jej akcje. */
     function padZoneStep(dt) {
+      if (ZoneMode?.contact) {
+        for (let i = 0; i < ZONE_TALK_PAD_ACTIONS.length; i++) {
+          if (Input.padPressed(ZONE_TALK_PAD_ACTIONS[i])) { runGameAction(ZONE_TALK_PAD_ACTIONS[i]); break; }
+        }
+        return;
+      }
       for (let i = 0; i < ZONE_PAD_ACTIONS.length; i++) if (Input.padPressed(ZONE_PAD_ACTIONS[i])) runGameAction(ZONE_PAD_ACTIONS[i]);
       const zin = Input.padHeld('cam.zoomIn') ? 1 : 0;
       const zout = Input.padHeld('cam.zoomOut') ? 1 : 0;
@@ -18934,11 +18961,19 @@
       e.preventDefault();
       const px = e.clientX;
       const py = e.clientY;
+      // rozmowa z flotą: LPM w wybór — wybór; reszta kliknięć nic nie robi (mapa i autopilot stoją)
+      if (ZoneMode.contact) {
+        const k = e.button === 0 ? zoneOverlay.hitContact(px, py) : -1;
+        if (k >= 0) ZoneMode.contactChoose(k);
+        return true;
+      }
       if (e.button === 0 && zoneOverlay.hitRoute(px, py)) { ZoneMode.plotRoute(); return true; }
       _zoneDrag.on = true; _zoneDrag.x = px; _zoneDrag.y = py; _zoneDrag.moved = false; _zoneDrag.button = e.button;
       return true;
     }
     function zoneMouseMove(e) {
+      // rozmowa z flotą: wybór pod kursorem podświetlony
+      if (ZoneMode?.contact && zoneOverlay) { const k = zoneOverlay.hitContact(e.clientX, e.clientY); if (k >= 0) ZoneMode.contactSelect(k); return; }
       if (!_zoneDrag.on || !ZoneMode?.inputZone) return;
       const dx = e.clientX - _zoneDrag.x;
       const dy = e.clientY - _zoneDrag.y;
@@ -19792,6 +19827,46 @@
        * Spotkanie (narzędzia): banda piratów `id` (albo najbliższa) tuż przy statku strefy — zza rufy przy przechwyceniu,
        * przed dziobem przy ataku — i przejście `intercept`. Zwraca id bandy albo null.
        */
+      /**
+       * Spotkania flot (narzędzia): flota `id` (albo najbliższa w drodze; `kind` — rodzaj, gdy bez id) tuż przed dziobem
+       * statku strefy (`dist` ly) i rozmowa — `initiator` 'pirate' jak przechwycenie (banda stawia warunki). Zwraca stan
+       * rozmowy (`contactState`) albo null.
+       */
+      contact(id = null, initiator = 'player', kind = null, dist = 0.12) {
+        const st = ZoneMode?.state;
+        if (!st || ZoneMode.mode !== 'zone') return null;
+        const list = st.fleets.fleets;
+        let f = id ? list.find((x) => x.id === id) : null;
+        if (!f) {
+          let bd = Infinity;
+          for (const x of list) {
+            if ((kind && x.kind !== kind) || x.mode === 6 || x.mode === 0) continue;
+            const d = (x.x - st.ship.x) ** 2 + (x.y - st.ship.y) ** 2;
+            if (d < bd) { bd = d; f = x; }
+          }
+        }
+        if (!f) return null;
+        f.x = st.ship.x + Math.cos(st.ship.heading) * dist;
+        f.y = st.ship.y + Math.sin(st.ship.heading) * dist;
+        if (!ZoneMode.openContact(list.indexOf(f), initiator === 'pirate' ? 'pirate' : 'player', 'dev')) return null;
+        return window.ZoneDev.contactState();
+      },
+      /** Wybór `n` w rozmowie (indeks od 0 albo id: 'fight', 'pay', 'flee', 'attack', 'leave', 'news', 'report'). */
+      choose(n) {
+        const r = ZoneMode?.contactChoose(n);
+        return r ? { ...r, contact: window.ZoneDev.contactState() } : null;
+      },
+      /** Rozmowa: stan (bez funkcji) albo null; `hits` — prostokąty wyborów w px CSS ostatniej klatki. */
+      contactState() {
+        const c = ZoneMode?.contact;
+        if (!c) return null;
+        return {
+          fleetId: c.fleetId, kind: c.kind, initiator: c.initiator, demands: c.demands, name: c.name, ships: c.ships,
+          classes: c.classes.map((g) => `${g.n}×${g.cls}`), lines: c.lines.slice(), ransom: c.ransom, escape: c.escape ? { ...c.escape } : null,
+          choices: c.choices.map((x) => ({ id: x.id, label: x.label, enabled: x.enabled, why: x.why })), selected: c.selected,
+          hits: zoneOverlay ? zoneOverlay.contactHitRects() : [], credits: PLAYER.credits, fuel: ZoneMode.state.ship.fuel
+        };
+      },
       encounter(id = null, initiator = 'player') {
         const st = ZoneMode?.state;
         if (!st) return null;
@@ -25221,7 +25296,16 @@
       'zone.jump': { gate: () => !!ZoneMode?.inputZone, run(ev) { ev?.preventDefault?.(); zoneJumpAction(); return GA_STOP; } },
       'zone.map': { gate: () => !!ZoneMode?.inputZone, run(ev) { ev?.preventDefault?.(); zoneMapAction(); return GA_STOP; } },
       'zone.scan': { gate: () => !!ZoneMode?.inputZone, run() { ZoneMode.scan(); return GA_STOP; } },
-      'zone.attack': { gate: () => !!ZoneMode?.inputZone, run() { ZoneMode.attack(); return GA_STOP; } },
+      'zone.attack': { gate: () => !!ZoneMode?.inputZone, run() { ZoneMode.hail(); return GA_STOP; } },
+      // rozmowa z flotą (spotkania flot): bramka — rozmowa otwarta; inaczej klawisz idzie dalej (Enter — skok, A — autopilot)
+      'zone.talkOk': { gate: () => !!ZoneMode?.contact, run(ev) { ev?.preventDefault?.(); ZoneMode.contactConfirm(); return GA_STOP; } },
+      'zone.talkUp': { gate: () => !!ZoneMode?.contact, run(ev) { ev?.preventDefault?.(); ZoneMode.contactMove(-1); return GA_STOP; } },
+      'zone.talkDown': { gate: () => !!ZoneMode?.contact, run(ev) { ev?.preventDefault?.(); ZoneMode.contactMove(1); return GA_STOP; } },
+      'zone.talkPick': {
+        gate: () => !!ZoneMode?.contact,
+        run(ev) { const k = zoneTalkDigit(ev?.code); if (k >= 0 && k < ZoneMode.contact.choices.length) ZoneMode.contactChoose(k); return GA_STOP; }
+      },
+      'zone.talkLeave': { gate: () => !!ZoneMode?.contact, run(ev) { ev?.preventDefault?.(); ZoneMode.contactLeave(); return GA_STOP; } },
       'zone.autopilot': { gate: () => !!ZoneMode?.inputZone, run() { ZoneMode.autopilotToRoute(); return GA_STOP; } },
       'zone.route': { gate: () => !!ZoneMode?.inputZone, run() { ZoneMode.plotRoute(); return GA_STOP; } },
       // M: cykl gra → CIC → mapa gwiezdna (blok „STREFA MIĘDZYGWIEZDNA”, SPEC P3) → gra; pierwsze naciśnięcie jak dawniej
@@ -25428,7 +25512,9 @@
       'fly.driveMode': { gate: () => !CICDisplay.active, run() { cyclePlayerDriveMode(1); } },
       // --- spoza głównego keydown: Esc (osobny słuchacz wyżej) i pad ---
       'ui.menu': {
-        gate: () => !stationUI.open,
+        // rozmowa z flotą: Esc to „Odleć” (akcja 'zone.talkLeave'), gdy jest w wyborach; banda, która stawia warunki
+        // (bez „Odleć”) — Esc otwiera menu jak zwykle (czas strefy i tak stoi, rozmowa czeka)
+        gate: () => !stationUI.open && !ZoneMode?.contactCanLeave,
         run(ev) {
           if (worldCommandMenu.open) {
             closeWorldCommandMenu();

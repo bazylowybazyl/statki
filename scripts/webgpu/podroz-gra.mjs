@@ -100,6 +100,15 @@ const CZASY = Number(args.czasy ?? 0) !== 0;
  * „WYZNACZ KURS”) przez CDP. `--okno 5120x1440` — rozmiar okna (domyślnie 1280 × 720).
  */
 const SKALA = Number(args.skala ?? 0) !== 0;
+/**
+ * `--kontakt 1` — SPOTKANIA FLOT (rozmowa z flotą; słowa użytkownika 2026-12-01: „najpierw dolatujemy do floty i możemy
+ * z nimi gadać”; reguła `strefa-w-grze`, § „Spotkania flot”): strona pustki, nowa gra, banda dopada Atlasa → panel
+ * rozmowy (czas strefy stoi), okup (kredyty, banda odpuszcza), konwój (wieści — klik myszą w wybór), patrol (zgłoszenie),
+ * Esc w rozmowie (odlot, nie menu), F5 w rozmowie (banda dopada od nowa), ucieczka, „Walcz” klawiszem 1 → bitwa.
+ * Zrzuty `<tryb>__kontakt-*.png`. `--kontaktZrzut 1` — sam panel bandy (zrzut w oknie `--okno`) i koniec.
+ */
+const KONTAKT = Number(args.kontakt ?? 0) !== 0;
+const KONTAKT_ZRZUT = Number(args.kontaktZrzut ?? 0) !== 0;
 const OKNO = (() => { const m = /^(\d+)x(\d+)$/.exec(String(args.okno || '1280x720')); return m ? { w: +m[1], h: +m[2] } : { w: 1280, h: 720 }; })();
 const CZASY_START = String(args.czasyStart || 'alfa-centauri');
 const CZASY_PROC = String(args.czasyCel || 'hf-0004');
@@ -607,6 +616,123 @@ for (const [mi, mode] of modes.entries()) {
       check(`skala ${OKNO.w}x${OKNO.h}: klik w układ wybiera go`, picked, r.skala.klik || null);
       check(`skala ${OKNO.w}x${OKNO.h}: klik w „WYZNACZ KURS” wyznacza kurs`, routed, r.skala.klik?.przycisk || null);
       writeFileSync(join(out, `${mode}__skala-${OKNO.w}x${OKNO.h}.json`), JSON.stringify(r.skala, null, 1));
+    } else if (KONTAKT) {
+      // SPOTKANIA FLOT: rozmowy w prawdziwej grze (strona pustki, nowa gra)
+      const cs = () => ev('window.ZoneDev.contactState()');
+      const key = async (code, k) => {
+        for (const type of ['keyDown', 'keyUp']) await race(cdp.send('Input.dispatchKeyEvent', { type, code, key: k, windowsVirtualKeyCode: k.length === 1 ? k.toUpperCase().charCodeAt(0) : k === 'Escape' ? 27 : k === 'Enter' ? 13 : 0 }), 10000, `klawisz ${code}`);
+        await step(4);
+      };
+      const click = async (x, y) => {
+        for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) {
+          await race(cdp.send('Input.dispatchMouseEvent', { type, x, y, button: type === 'mouseMoved' ? 'none' : 'left', buttons: type === 'mousePressed' ? 1 : 0, clickCount: type === 'mouseMoved' ? 0 : 1 }), 10000, 'klik');
+        }
+        await step(4);
+      };
+      const newVoidGame = async (label) => {
+        await navigate('&strefa=1', label);
+        await ev(`(() => { document.getElementById('btn-new-game')?.click(); return true; })()`);
+        await sleep(700);
+        await ev(`(() => { document.querySelector('[data-story-campaign="0"]')?.click(); document.getElementById('btn-mode-single')?.click(); return true; })()`);
+        await waitRunning(label);
+        if (!await runUntil('window.ZoneDev.mode === "zone" && !window.ZoneDev.stats().transition', 3000)) throw new Error(`${label}: tryb strefy nie ruszył`);
+      };
+      krok('kontakt: strona pustki, nowa gra', LOAD_LIMIT);
+      await newVoidGame(`kontakt ${OKNO.w}x${OKNO.h}: pustka`);
+      await ev('(() => { window.DevEconomy.addCredits(20000); return true; })()');
+      // K1. Banda dopada Atlasa → rozmowa (warunki), czas strefy stoi
+      krok('kontakt: banda dopada Atlasa — rozmowa');
+      const c1 = await ev('window.ZoneDev.contact(null, "pirate", "pirate")');
+      await step(10);
+      const clk0 = (await stats()).clock;
+      await step(60);
+      const clk1 = (await stats()).clock;
+      await shot(`kontakt-banda-warunki-${OKNO.w}x${OKNO.h}`);
+      const c1b = await cs();
+      check('banda dopada Atlasa: rozmowa (Walcz / Zapłać / Uciekaj), panel z prostokątami wyborów, czas strefy stoi',
+        !!c1 && c1.demands && c1b.choices.map((x) => x.id).join() === 'fight,pay,flee' && c1b.hits.length === 3 && clk1 === clk0,
+        { name: c1?.name, classes: c1?.classes, lines: c1?.lines, choices: c1b?.choices, hits: c1b?.hits?.length, clock: [clk0, clk1] });
+      if (!KONTAKT_ZRZUT) {
+        // K2. Okup klawiszem 2 → kredyty, odpowiedź, Enter — odlot, czas rusza
+        krok('kontakt: okup');
+        const cr0 = c1b.credits;
+        await key('Digit2', '2');
+        const c2 = await cs();
+        await shot('kontakt-banda-okup');
+        const f2 = await ev(`(() => { const st = window.ZoneDev.state(); const f = st.fleets.fleets.find((x) => x.id === ${JSON.stringify(c1b.fleetId)}); return { mode: f.mode, cd: f.playerCooldown - st.fleets.t }; })()`);
+        await key('Enter', 'Enter');
+        const c2b = await cs();
+        await step(30);
+        const clk2 = (await stats()).clock;
+        check('okup (klawisz 2): kredyty − okup, banda wraca do kryjówki z przerwą 300 s w pościgu, Enter zamyka rozmowę, czas rusza',
+          c2 && c2.credits === cr0 - c1b.ransom && c2.choices.map((x) => x.id).join() === 'leave' && f2.mode === 4 && Math.abs(f2.cd - 300) < 1
+          && c2b === null && clk2 > clk1,
+          { ransom: c1b.ransom, credits: [cr0, c2?.credits], f2, lines: c2?.lines });
+        // K3. Konwój: klik myszą w „Zapytaj o wieści”, potem Esc — odlot bez menu
+        krok('kontakt: konwój — wieści (mysz), Esc');
+        const c3 = await ev('window.ZoneDev.contact(null, "player", "trade")');
+        await step(6);
+        const c3h = (await cs()).hits;
+        await click(Math.round(c3h[0].x + c3h[0].w / 2), Math.round(c3h[0].y + c3h[0].h / 2));
+        const c3b = await cs();
+        await shot('kontakt-konwoj-wiesci');
+        const marks3 = await ev('window.ZoneDev.state().contactMarks.length');
+        await key('Escape', 'Escape');
+        const menu3 = await ev('(() => { const m = document.getElementById("main-menu"); return !!m && !m.classList.contains("hidden"); })()');
+        const c3c = await cs();
+        check('konwój: klik w „Zapytaj o wieści” — odpowiedź (informacja albo nic nowego), Esc odlatuje, menu się nie otwiera',
+          !!c3 && c3.kind === 'trade' && c3b && c3b.choices.map((x) => x.id).join() === 'leave' && c3c === null && !menu3,
+          { name: c3?.name, lines: c3b?.lines, marks: marks3, menu: menu3 });
+        // K4. Patrol: zgłoszenie
+        krok('kontakt: patrol — zgłoszenie');
+        const c4 = await ev('window.ZoneDev.contact(null, "player", "patrol")');
+        const r4 = await ev('window.ZoneDev.choose("report")');
+        await step(4);
+        await shot('kontakt-patrol-zgloszenie');
+        await ev('window.ZoneDev.choose("leave")');
+        check('patrol: „Zgłoś się” — informacja o piratach (banda albo kryjówka, znacznik) albo nic', !!c4 && c4.kind === 'patrol' && r4?.action === 'reply',
+          { name: c4?.name, info: r4?.info, lines: r4?.contact?.lines });
+        // K5. F5 w rozmowie z bandą, która dopadła → po wczytaniu banda dopada od nowa
+        krok('kontakt: F5 w rozmowie', LOAD_LIMIT);
+        // floty postawione obok we wcześniejszych krokach (konwój, patrol — patrol rozbiłby bandę, zanim ta dopadnie
+        // Atlasa) odsunięte o 40 ly
+        await ev(`(() => { const st = window.ZoneDev.state(); for (const g of st.fleets.fleets) if ((g.x - st.ship.x) ** 2 + (g.y - st.ship.y) ** 2 < 9) { g.x += 40; g.y += 40; } return true; })()`);
+        const c5 = await ev('window.ZoneDev.contact(null, "pirate", "pirate", 0.1)');
+        await step(4);
+        const fleet5 = (id) => ev(`(() => { const st = window.ZoneDev.state(); const f = st.fleets.fleets.find((x) => x.id === ${JSON.stringify(id)}); return f ? { mode: f.mode, target: f.target, d: Math.round(Math.hypot(f.x - st.ship.x, f.y - st.ship.y) * 1000) / 1000 } : null; })()`);
+        await f5('&strefa=1', 'kontakt: F5 w rozmowie');
+        const saved5 = await ev(`(() => { const g = JSON.parse(localStorage.getItem("game") || "null"); const f = g?.zone?.fleets?.fleets?.find((x) => x.id === ${JSON.stringify(c5?.fleetId)}); return f ? { mode: f.mode, target: f.target, playerCooldown: f.playerCooldown, loc: g.zone.location?.kind } : null; })()`);
+        await loadFromMenu();
+        const ok5 = await runUntil('!!window.ZoneDev.contactState()', 600, 10);
+        const c5b = await cs();
+        check('F5 w rozmowie z bandą: zapis bez rozmowy (banda w pościgu) — po wczytaniu banda dopada od nowa i rozmowa wraca',
+          !!c5 && ok5 && c5b?.fleetId === c5.fleetId && c5b.demands, { przed: c5?.fleetId, po: c5b?.fleetId, zapis: saved5, flotaPo: c5 ? await fleet5(c5.fleetId) : null });
+        // K6. Ucieczka (nurt): reguła jawna, wynik z hasza floty — udana: odpowiedź; nieudana: bitwa
+        krok('kontakt: ucieczka');
+        if (!c5b) await ev('window.ZoneDev.contact(null, "pirate", "pirate")');
+        const c6 = await cs();
+        const fuel6 = c6.fuel;
+        const r6 = await ev('window.ZoneDev.choose("flee")');
+        const fled = r6?.action === 'reply';
+        if (fled) await ev('window.ZoneDev.choose("leave")');
+        await step(4);
+        const fuel6b = (await stats()).ship.fuel;
+        check(`ucieczka (szansa ${Math.round((c6.escape?.chance || 0) * 100)}%): paliwo −10, wynik ${fled ? 'udana — banda zostaje w tyle' : 'nieudana — bitwa'}`,
+          r6 && (fled || r6.action === 'battle') && Math.abs(fuel6 - 10 - fuel6b) < 0.5, { r6: r6 && { action: r6.action, escapeFailed: r6.escapeFailed }, fuel: [fuel6, fuel6b] });
+        // K7. „Walcz” klawiszem 1 (banda dopada) → bitwa; po nieudanej ucieczce bitwa już trwa
+        krok('kontakt: Walcz → bitwa', LOAD_LIMIT);
+        if (fled) {
+          await step(30);
+          await ev('window.ZoneDev.contact(null, "pirate", "pirate")');
+          await step(4);
+          await key('Digit1', '1');
+        }
+        const ok7 = await runUntil('window.ZoneDev.mode === "battle" && !window.ZoneDev.stats().transition', TR_FRAMES);
+        const b7 = await ev('window.ZoneDev.battle()');
+        await step(60);
+        await shot('kontakt-bitwa-z-rozmowy');
+        check('„Walcz” (klawisz 1) / nieudana ucieczka → przejście intercept → tryb bitwy z tą bandą', ok7 && b7.active, { fleetId: b7.fleetId, total: b7.total });
+      }
     } else if (CZASY) {
       // POMIAR przylotu z przeładowaniem: dokumenty PRZYLOTU ruszają z zegarem RZECZYWISTYM harnessu (domyślnie stoi do
       // kroków — wczytanie i przejście szłyby w czasie wirtualnym); strona startowa — zwykłe kroki narzędzia
@@ -1129,7 +1255,9 @@ for (const [mi, mode] of modes.entries()) {
       krok('9. przechwycenie na stronie pustki → bitwa');
       await ev('window.__podrozStrona = "pustka-9"');
       const z9 = await stats();
-      const fid9 = await ev('window.ZoneDev.encounter(null, "pirate")');
+      // spotkania flot: banda dopada Atlasa → rozmowa → „Walcz” (walka dopiero z rozmowy)
+      const c9 = await ev('window.ZoneDev.contact(null, "pirate", "pirate")');
+      const fid9 = c9 && (await ev('window.ZoneDev.choose("fight")'))?.action === 'battle' ? c9.fleetId : null;
       const ok9 = await runUntil('window.ZoneDev.mode === "battle" && !window.ZoneDev.stats().transition', TR_FRAMES);
       const b9 = await battle();
       const site9 = b9.site;
@@ -1200,7 +1328,10 @@ for (const [mi, mode] of modes.entries()) {
       // 12. Ucieczka: atak gracza na inną bandę, jedno zestrzelenie, odskok > 30 km, skok z pola → straty bandy
       krok('12. ucieczka z pola', 240000);
       await step(30);
-      const fid12 = await ev('window.ZoneDev.encounter(null, "player")');
+      // spotkania flot: gracz zagaduje bandę → „Atakuj” (banda, która goni, stawia warunki — wtedy „Walcz”)
+      const c12 = await ev('window.ZoneDev.contact(null, "player", "pirate")');
+      const r12 = c12 ? await ev(`window.ZoneDev.choose(${c12.demands ? '"fight"' : '"attack"'})`) : null;
+      const fid12 = r12?.action === 'battle' ? c12.fleetId : null;
       await runUntil('window.ZoneDev.mode === "battle" && !window.ZoneDev.stats().transition', TR_FRAMES);
       await waitEnemies(2);
       const blocked = await ev('window.ZoneDev.disengage()');
