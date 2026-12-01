@@ -270,3 +270,34 @@ test('kontroler: F otwiera rozmowę, czas strefy stoi, Esc odlatuje; okup przez 
   zm.contact.selected = 0;
   assert.equal(zm.contactMove(1), 2);
 });
+
+test('nakładka: panel rozmowy (kto, skład, linie, wybory) zamiast HUD-u lotu; klik w wybór (px CSS ÷ skala napisów)', async () => {
+  const { createZoneOverlay } = await import('../src/ui/zone/zoneOverlay.js');
+  const zm = createZoneMode({ sector, pageSystemId: null, voidPage: true, fx: createTransitionFx(), hooks: { credits: () => 0, departBlockers: () => ({}) } });
+  zm.setState(createZoneState(sector, { lastSystemId: 'sol' }));
+  zm.startFreshVoid();
+  const st = zm.state;
+  const i = place(st, 'pirate');
+  zm.frame(1 / 60, 1 / 60, null);
+  assert.ok(zm.openContact(i, 'pirate'));
+  const ov = createZoneOverlay(sector);
+  ov.nebulaCanvas = {}; ov._nebulaReady = true;
+  const noop = () => {};
+  const texts = [];
+  const ctx = {
+    globalAlpha: 1, save: noop, restore: noop, setTransform: noop, fillRect: noop, strokeRect: noop, drawImage: noop, beginPath: noop,
+    moveTo: noop, lineTo: noop, closePath: noop, arc: noop, fill: noop, stroke: noop, setLineDash: noop, clearRect: noop,
+    fillText(t) { texts.push(t); }, measureText: (t) => ({ width: String(t).length * 7 })
+  };
+  const o = { W: 2560, H: 1440, dpr: 1, gpuImage: false, mouseX: 700, mouseY: 400, keys: { attack: 'F', map: 'M', scan: 'X', route: 'R' } };
+  ov.draw(ctx, zm, o);
+  assert.ok(texts.some((t) => t.startsWith('KONTAKT · ')), 'nagłówek');
+  assert.ok(texts.some((t) => /nastawienie: wrogie/.test(t)));
+  assert.ok(texts.some((t) => /^1 {2}Walcz/.test(t)) && texts.some((t) => /^3 {2}Uciekaj/.test(t)));
+  assert.ok(!texts.some((t) => /^PALIWO/.test(t)), 'HUD lotu schowany w rozmowie');
+  const hits = ov.contactHitRects();
+  assert.equal(hits.length, 3);
+  const h = hits[2];
+  assert.equal(ov.hitContact(h.x + h.w / 2, h.y + h.h / 2), 2);
+  assert.equal(ov.hitContact(1, 1), -1);
+});
