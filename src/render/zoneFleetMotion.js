@@ -63,14 +63,14 @@ export const MOTION_LY_PER_U = zoneShipScale(ZONE_SHIP_SCALE.flight) / ZONE_SHIP
  */
 export const SHIP_MOTION = Object.freeze({
   fregata: Object.freeze({ agi: 2.4, w: 1.4, turn: 2.4, ff: 0.7 }),
-  niszczyciel: Object.freeze({ agi: 2.1, w: 1.15, turn: 1.7, ff: 0.6 }),
-  pancernik: Object.freeze({ agi: 1.8, w: 0.85, turn: 0.95, ff: 0.3 }),
-  lotniskowiec: Object.freeze({ agi: 1.7, w: 0.8, turn: 0.85, ff: 0.25 }),
-  prom: Object.freeze({ agi: 2.0, w: 1.1, turn: 1.6, ff: 0.55 }),
-  kontenerowiec: Object.freeze({ agi: 1.8, w: 0.9, turn: 1.0, ff: 0.4 }),
-  frachtowiec: Object.freeze({ agi: 1.75, w: 0.85, turn: 0.95, ff: 0.35 }),
-  ciezki: Object.freeze({ agi: 1.65, w: 0.78, turn: 0.85, ff: 0.3 }),
-  atlas: Object.freeze({ agi: 1.8, w: 0.85, turn: 1.0, ff: 0.35 })
+  niszczyciel: Object.freeze({ agi: 2.1, w: 1.1, turn: 1.7, ff: 0.45 }),
+  pancernik: Object.freeze({ agi: 1.8, w: 0.75, turn: 0.95, ff: 0.15 }),
+  lotniskowiec: Object.freeze({ agi: 1.7, w: 0.7, turn: 0.85, ff: 0.1 }),
+  prom: Object.freeze({ agi: 2.0, w: 1.1, turn: 1.6, ff: 0.5 }),
+  kontenerowiec: Object.freeze({ agi: 1.8, w: 0.85, turn: 1.0, ff: 0.25 }),
+  frachtowiec: Object.freeze({ agi: 1.75, w: 0.8, turn: 0.95, ff: 0.2 }),
+  ciezki: Object.freeze({ agi: 1.65, w: 0.72, turn: 0.85, ff: 0.15 }),
+  atlas: Object.freeze({ agi: 1.8, w: 0.85, turn: 1.0, ff: 0.3 })
 });
 
 /**

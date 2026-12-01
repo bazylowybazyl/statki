@@ -583,6 +583,14 @@ export class ZoneFleets {
       for (let i = M.rowStart[r]; i < i1; i++) this._putShip(0, i, M.ox[i], M.oy[i], M.hd[i], M.thr[i]);
       if (M.snapped[r]) {
         snap = true;
+        // próbki położenia wiersza też od nowa (martwe): skok krótszy niż próg `_writeRow` (1 ly — np. flota po nawrocie,
+        // przewinięcie o chwilę) zostawiał ogony-kreski od starych miejsc do nowych
+        const o = r * STRIDE * 4;
+        const hb = this.hist;
+        for (let c = 2; c < COLOR_COL; c++) {
+          const p = o + c * 4;
+          hb[p] = hb[o + 4]; hb[p + 1] = hb[o + 5]; hb[p + 2] = hb[o + 6]; hb[p + 3] = -1e6;
+        }
         for (let sl = 1; sl <= TRAIL.samples; sl++) {
           for (let i = M.rowStart[r]; i < i1; i++) this._putShip(sl, i, M.ox[i], M.oy[i], M.hd[i], M.thr[i]);
         }
