@@ -20,6 +20,7 @@ import { RenderWorld } from '../../render/renderWorld.js';
 import * as THREE from 'three/webgpu';
 import { ZoneImage, zoneLookFromSearch } from './zoneImage.js';
 import { zoneBackdropFromSearch } from './zoneBackdrop.js';
+import { zoneFormationFromSearch } from '../../render/zoneFleetMotion.js';
 import { ZoneBakes } from './zoneBakes.js';
 import { zoneBakeStamp, zoneBakeStampMatches, zoneCloudNoiseStampMatches, ZONE_BAKE_DIR } from './zoneBakeStamp.js';
 import { configureCloudNoiseTexture } from './zoneClouds.js';
@@ -63,7 +64,7 @@ export function createZoneRenderer(core) {
       // warianty do wyboru użytkownika: `?chmury=a | b | c` (gaz), `pianka` (dawny relief), `stare` (obraz sprzed chmur)
       const look = zoneLookFromSearch(RenderWorld.pageSearch);
       // tło strefy: `?tlo=a | b | c | stare` (warianty do wyboru użytkownika — `zoneBackdrop.js`)
-      const img = new ZoneImage(core.renderer, sector, fleets, { look, backdrop: zoneBackdropFromSearch(RenderWorld.pageSearch) });
+      const img = new ZoneImage(core.renderer, sector, fleets, { look, backdrop: zoneBackdropFromSearch(RenderWorld.pageSearch), szyk: zoneFormationFromSearch(RenderWorld.pageSearch) });
       R.image = img;
       R.sector = sector;
       // Efekty przejść (etap 3, src/3d/zoneFx/zoneFxGame.js): nakładka nad sceną układu i nad sceną strefy na tym

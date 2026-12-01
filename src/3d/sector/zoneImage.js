@@ -197,7 +197,8 @@ export class ZoneImage {
     this._buildStars();
     this._buildFlashes();
     this._buildBolts();
-    this.fleets = new ZoneFleets(this.scene, sector, fleets, this.U);
+    // `opts.szyk`: 'stary' — dawny sztywny szyk flot (`?szyk=stary`), inaczej ruch okrętów (src/render/zoneFleetMotion.js)
+    this.fleets = new ZoneFleets(this.scene, sector, fleets, this.U, { szyk: opts.szyk });
     for (const m of this.fleets.meshes) this.meshes.push(m);
     this._buildMotes();
   }
@@ -797,7 +798,7 @@ export class ZoneImage {
     U.selected.value = Number.isFinite(view.selected) ? view.selected : -1;
     this.setExploration(view.explore);
     this._updateStorms(dt, t, cx, cy);
-    this.fleets.update(dt, t, view, z);
+    this.fleets.update(dt, t, view, z, cx, cy, hw, hh);
     return dt;
   }
 

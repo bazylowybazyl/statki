@@ -2,7 +2,6 @@
 // położenie z ekstrapolacją reszty kroku flot 10 Hz, kamera i zoom widoku). Zgłoszenie z gry (2026-11-25): podpisy
 // „Konwój …” i kółka flot drżały — nakładka brała `f.x / f.y` z kroku 10 Hz, sylwetki obrazu szły płynnie.
 import test from 'node:test';
-import { zoneShipUp } from '../src/render/zoneScreen.js';
 import assert from 'node:assert/strict';
 import { generateSector } from '../src/game/sector/sectorGen.js';
 import { FLEET_MODE, FLEET_TICK } from '../src/game/sector/sectorFleets.js';
@@ -11,7 +10,7 @@ import { createZoneMode } from '../src/game/zone/zoneMode.js';
 import { createTransitionFx } from '../src/game/zone/zoneTransitions.js';
 import { fillZoneViewState } from '../src/game/zone/zoneViewFill.js';
 import { createZoneViewState } from '../src/render/zoneFrame.js';
-import { createZoneOverlay } from '../src/ui/zone/zoneOverlay.js';
+import { createZoneOverlay, zoneFleetCircleR } from '../src/ui/zone/zoneOverlay.js';
 
 const sector = generateSector({ seed: 1 });
 const W = 1600, H = 900, ZOOM = 400, HZ = 240;
@@ -52,7 +51,7 @@ function advance(st, fleets, dt) {
   }
 }
 
-function recorder(names) {
+function recorder(names, circleR) {
   const noop = () => {};
   const rec = { label: null, circle: null, chaseTo: null, dash: null };
   const ctx = {
@@ -60,8 +59,8 @@ function recorder(names) {
     moveTo: noop, closePath: noop, fill: noop, stroke: noop, clearRect: noop, measureText: () => ({ width: 80 }),
     setLineDash: (d) => { rec.dash = d; },
     lineTo: (x, y) => { if (rec.dash && rec.dash[0] === 4 && rec.dash[1] === 4) rec.chaseTo = { x, y }; },
-    // kółko floty: (6 + 0,02 · min(zoom, 190)) × wzrost ponad zoom lotu (src/render/zoneScreen.js — jak sylwetki GPU)
-    arc: (x, y, r) => { if (Math.abs(r - (6 + 0.02 * Math.min(ZOOM, 190)) * zoneShipUp(ZOOM)) < 1e-9 && rec.label === null) rec.circle = { x, y }; },
+    // kółko floty: promień z `zoneFleetCircleR` (znacznik, a od zoomu ~40 promień szyku ruchu okrętów — src/render/zoneFleetMotion.js)
+    arc: (x, y, r) => { if (circleR.some((c) => Math.abs(r - c) < 1e-9) && rec.label === null) rec.circle = { x, y }; },
     fillText: (t, x, y) => { if (names.includes(t)) rec.label = { x, y }; }
   };
   return { ctx, rec };
@@ -73,7 +72,8 @@ function run(withView) {
   const view = createZoneViewState();
   const ov = createZoneOverlay(sector);
   ov.nebulaCanvas = {}; ov._nebulaReady = true;
-  const { ctx, rec } = recorder([A.name, `${A.name} — pościg`]);
+  const unit = zm.unit || 1;
+  const { ctx, rec } = recorder([A.name, `${A.name} — pościg`], [zoneFleetCircleR(A, ZOOM), zoneFleetCircleR(A, ZOOM / unit)]);
   const o = { W, H, dpr: 1, gpuImage: true, mouseX: 700, mouseY: 400, keys: {}, view: null };
   const out = [];
   for (let k = 0; k < HZ; k++) {
