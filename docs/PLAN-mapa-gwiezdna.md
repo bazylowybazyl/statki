@@ -1216,7 +1216,7 @@ w `zoneMode.js`; panel — `zoneOverlay.js`; kwestie — `src/data/zone/contactL
   w sylwetkach klas (rysunki floty z mapy, liczba na klasę, skład minus straty), 1–3 linie floty, wybory z numerami,
   podpowiedź klawiszy. Wybór niedostępny — szary, z powodem.
 - KWESTIE: kilka wariantów na sytuację, wybór wariantu z hasza id floty i sytuacji (ta sama flota mówi to samo).
-- WEJŚCIE: cyfry 1–4, strzałki ↑ ↓ + Enter, Esc = „Odleć” (gdy jest w wyborach; menu w rozmowie się nie otwiera), mysz
+- WEJŚCIE: cyfry 1–4, strzałki ↑ ↓ + Enter, Esc = „Odleć”, gdy jest w wyborach (wtedy menu się nie otwiera); banda, która stawia warunki, „Odleć” nie daje — Esc otwiera menu (czas stoi, rozmowa czeka), mysz
   (podświetlenie i klik w wiersz), pad: krzyżak ↑ ↓, A — zatwierdź, B — odleć. Akcje `zone.talkUp / talkDown /
   talkPick / talkOk / talkLeave` (kontekst `zone`, bramka — rozmowa otwarta; Enter i A dzielą wejście ze skokiem i
   autopilotem strefy — `shares`).

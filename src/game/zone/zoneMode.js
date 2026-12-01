@@ -165,6 +165,8 @@ export function createZoneMode(opts) {
     get showsZone() { return zm.mode === 'zone' || zm.map.open; },
     get transition() { return zm.transitions.current; },
     get locked() { return zm.transitions.locked; },
+    /** Rozmowa z flotą otwarta i „Odleć” jest w wyborach (Esc = odlot; bez niego Esc otwiera menu). */
+    get contactCanLeave() { return !!zm.contact && zm.contact.choices.some((x) => x.id === CONTACT_CHOICE.LEAVE && x.enabled); },
 
     /** `systemId` zapisu gracza: układ strony, na stronie pustki — ostatnio opuszczony. */
     saveSystemId() {

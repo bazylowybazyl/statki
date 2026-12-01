@@ -25512,8 +25512,9 @@
       'fly.driveMode': { gate: () => !CICDisplay.active, run() { cyclePlayerDriveMode(1); } },
       // --- spoza głównego keydown: Esc (osobny słuchacz wyżej) i pad ---
       'ui.menu': {
-        // rozmowa z flotą: Esc to „Odleć” (akcja 'zone.talkLeave'), nie menu
-        gate: () => !stationUI.open && !ZoneMode?.contact,
+        // rozmowa z flotą: Esc to „Odleć” (akcja 'zone.talkLeave'), gdy jest w wyborach; banda, która stawia warunki
+        // (bez „Odleć”) — Esc otwiera menu jak zwykle (czas strefy i tak stoi, rozmowa czeka)
+        gate: () => !stationUI.open && !ZoneMode?.contactCanLeave,
         run(ev) {
           if (worldCommandMenu.open) {
             closeWorldCommandMenu();
