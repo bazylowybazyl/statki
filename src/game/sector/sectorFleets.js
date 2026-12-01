@@ -683,12 +683,13 @@ export function fleetFactionIndex(f) {
 
 /**
  * Banda odskakuje od gracza (jak po przechwyceniu — `resolveContact`, bez zdarzenia): pościg za graczem wstrzymany
- * na 60 s, powrót do kryjówki. Zaczep bitwy etapu 1A (atak gracza — src/game/zone/zoneMode.js) do czasu sceny walki.
+ * na `seconds` [s] (domyślnie 60 — jak po przechwyceniu), powrót do kryjówki. Woła go rozmowa z bandą w strefie
+ * (src/game/zone/zoneContact.js: okup — 300 s, udana ucieczka — 60 s).
  */
-export function fleetBreakOffPlayer(state, sector, index) {
+export function fleetBreakOffPlayer(state, sector, index, seconds = 60) {
   const f = state.fleets[index];
   if (!f || f.kind !== 'pirate' || f.mode === MODE.GONE || f.mode === MODE.DOCKED) return false;
-  f.playerCooldown = state.t + 60;
+  f.playerCooldown = state.t + (Number.isFinite(seconds) && seconds > 0 ? seconds : 60);
   f.cooldown = 20;
   goHome(f, sector.systems);
   return true;

@@ -106,6 +106,8 @@ const F_11 = '11px system-ui, sans-serif';
 const F_12 = '12px system-ui, sans-serif';
 const F_12B = '600 12px system-ui, sans-serif';
 const F_13B = '600 13px system-ui, sans-serif';
+const F_13 = '13px system-ui, sans-serif';
+const F_15B = '600 15px system-ui, sans-serif';
 const F_ATLAS = '600 11px system-ui, sans-serif';
 const F_SYS = Object.freeze(['500 11px system-ui, sans-serif', '500 12px system-ui, sans-serif', '600 11px system-ui, sans-serif', '600 12px system-ui, sans-serif']);
 /**
@@ -144,6 +146,49 @@ export function fmtZoneTime(s) {
 }
 const clock = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
+/**
+ * SYLWETKI OKRĘTÓW w panelu rozmowy (zamiast portretów): te same rysunki co obraz floty na mapie (`MAP_HULLS` w
+ * src/3d/sector/zoneFleets.js — moduł obrazu, więc ścieżki tu osobno), wczytane raz przy pierwszym panelu; `len` —
+ * długość względna (fregata 7 … lotniskowiec 13). Wszystkie rysunki leżą poziomo (dziób w prawo).
+ */
+const CONTACT_HULLS = Object.freeze({
+  'terra:fregata': { src: '../../assets/ships/terranfrigate.png', len: 7 },
+  'terra:niszczyciel': { src: '../../assets/ships/terrandestroyer.png', len: 9 },
+  'terra:pancernik': { src: '../../assets/ships/terranbattleship.png', len: 12 },
+  'terra:lotniskowiec': { src: '../../assets/ships/terrancarrier.png', len: 13 },
+  'piraci:fregata': { src: '../../assets/ships/piratefrigate.png', len: 7 },
+  'piraci:niszczyciel': { src: '../../assets/ships/piratedestroyer.png', len: 9 },
+  'piraci:pancernik': { src: '../../assets/ships/piratebattleship.png', len: 12 },
+  prom: { src: '../../../assets/inter_station_shuttle.png', len: 6 },
+  kontenerowiec: { src: '../../../assets/container_ship.png', len: 9 },
+  frachtowiec: { src: '../../../assets/long_haul_freighter.png', len: 9.5 },
+  ciezki: { src: '../../../assets/ships/heavy_freighter.png', len: 10.5 }
+});
+const _hullImg = new Map();
+/** Rysunek klasy `cls` floty rodzaju `kind` (Image po wczytaniu albo null — wtedy znak zastępczy). */
+function contactHullImage(kind, cls) {
+  const key = CONTACT_HULLS[cls] ? cls : `${kind === 'pirate' && cls !== 'lotniskowiec' ? 'piraci' : 'terra'}:${cls}`;
+  const def = CONTACT_HULLS[key];
+  if (!def) return { img: null, len: 8 };
+  let rec = _hullImg.get(key);
+  if (!rec) {
+    rec = { img: null, ok: false, len: def.len };
+    _hullImg.set(key, rec);
+    if (typeof Image !== 'undefined') {
+      try {
+        const im = new Image();
+        im.onload = () => { rec.ok = true; };
+        im.src = new URL(def.src, import.meta.url).href;
+        rec.img = im;
+      } catch { rec.img = null; }
+    }
+  }
+  return { img: rec.ok ? rec.img : null, len: rec.len };
+}
+/** Krótkie nazwy klas w siatce panelu (kolumna ~120 px). */
+const CONTACT_CLASS_SHORT = Object.freeze({ frachtowiec: 'frachtowiec', ciezki: 'ciężki frachtowiec' });
+const C_TONE = Object.freeze({ hot: '#ff8f80', good: '#9ff5c4', '': 'rgba(170, 210, 255, 0.95)' });
+
 function makeCanvas(w, h) {
   if (typeof OffscreenCanvas !== 'undefined') return new OffscreenCanvas(w, h);
   const c = document.createElement('canvas');
@@ -180,8 +225,14 @@ export function createZoneOverlay(sector) {
     return hunting ? l.hunt : l.plain;
   };
   // HUD lotu: wiersze stałe (pamięć napisu na wiersz)
-  const H_FUEL = slot(), H_SPEED = slot(), H_COND = slot(), H_ROUTE = slot(), H_CHASE = slot(), H_NEAR = slot(), H_AUTO = slot(), H_HINT = slot();
-  const HUD_ROWS = [H_FUEL, H_SPEED, H_COND, H_ROUTE, H_CHASE, H_NEAR, H_AUTO, H_HINT];
+  const H_FUEL = slot(), H_SPEED = slot(), H_COND = slot(), H_ROUTE = slot(), H_CHASE = slot(), H_NEAR = slot(), H_AUTO = slot(), H_TALK = slot(), H_HINT = slot();
+  const HUD_ROWS = [H_FUEL, H_SPEED, H_COND, H_ROUTE, H_CHASE, H_NEAR, H_AUTO, H_TALK, H_HINT];
+  // panel rozmowy z flotą: napisy pieczone przy zmianie treści (`c.rev`) i szerokości; prostokąty wyborów (mysz)
+  const TALK = {
+    c: null, rev: -1, w: 0, keys: '',
+    head: '', sub: '', ships: '', lines: [], choices: [], cls: [], hint: '', headColor: C_TEXT, stanceColor: C_TEXT,
+    hits: [{ x: 0, y: 0, w: 0, h: 0, on: false }, { x: 0, y: 0, w: 0, h: 0, on: false }, { x: 0, y: 0, w: 0, h: 0, on: false }, { x: 0, y: 0, w: 0, h: 0, on: false }]
+  };
   // karta układu na mapie: do 8 wierszy, klucz całej karty
   const CARD = { k: NaN, rows: [slot(), slot(), slot(), slot(), slot(), slot(), slot(), slot()], n: 0, btn: '', btnRoute: false };
   const TITLE = { zone: '', system: '', k: '' };
@@ -292,6 +343,25 @@ export function createZoneOverlay(sector) {
       return r.on && px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h;
     },
 
+    /**
+     * Wybór rozmowy pod kursorem (prostokąty ostatniej klatki — px HUD-u; `px`, `py` — px CSS): indeks wyboru albo −1.
+     */
+    hitContact(px, py) {
+      if (!TALK.c) return -1;
+      px /= ov._hs;
+      py /= ov._hs;
+      for (let k = 0; k < TALK.hits.length; k++) {
+        const r = TALK.hits[k];
+        if (r.on && px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h) return k;
+      }
+      return -1;
+    },
+    /** Prostokąty wyborów rozmowy ostatniej klatki w px CSS (narzędzia: klik przez CDP). */
+    contactHitRects() {
+      const s = ov._hs;
+      return TALK.hits.filter((r) => r.on).map((r) => ({ x: r.x * s, y: r.y * s, w: r.w * s, h: r.h * s }));
+    },
+
     /** Ogon Atlasa (obraz zastępczy): próbka co 0,06 s. */
     pushTail(x, y, dt) {
       ov.tailAcc += dt;
@@ -338,8 +408,12 @@ export function createZoneOverlay(sector) {
       if (la > 0.002) {
         ctx.globalAlpha = la;
         drawMarks(ctx, zm, MW, MH);
+        drawContactMap(ctx, zm, MW, MH);
         ctx.setTransform(dpr * ts, 0, 0, dpr * ts, 0, 0);
+        for (let k = 0; k < TALK.hits.length; k++) TALK.hits[k].on = false;
+        if (!zm.contact) TALK.c = null;
         if (zm.map.open) drawMapHud(ctx, zm, W / ts, H / ts, o);
+        else if (zm.mode === 'zone' && zm.contact) drawContact(ctx, zm, W / ts, H / ts, o);
         else if (zm.mode === 'zone' && !zm.locked) drawHud(ctx, zm, W / ts, H / ts, o);
         drawLog(ctx, zm, W / ts, H / ts);
       }
@@ -814,11 +888,24 @@ export function createZoneOverlay(sector) {
     // autopilot
     H_AUTO.on = !!st.autopilot;
     if (H_AUTO.on && H_AUTO.k !== 1) { H_AUTO.k = 1; H_AUTO.t = 'AUTOPILOT — W / S / A / D przejmuje stery'; H_AUTO.c = '#e8c27a'; }
+    // flota w zasięgu kontaktu (spotkania flot): klawisz kontaktu i nazwa
+    const ci = zm.contactNear;
+    const cf = ci >= 0 ? st.fleets.fleets[ci] : null;
+    H_TALK.on = !!cf;
+    if (cf) {
+      k = ci + 1;
+      if (H_TALK.k !== k) {
+        H_TALK.k = k;
+        H_TALK.t = `${o.keys?.attack || 'F'}: KONTAKT — ${cf.name}`;
+        H_TALK.c = cf.kind === 'pirate' ? '#ff9b8a' : '#9ff5ff';
+        H_TALK.b = true;
+      }
+    }
     // podpowiedź klawiszy (ładowanie skanu)
     k = Math.ceil(st.scanCd);
     if (H_HINT.k !== k) {
       H_HINT.k = k;
-      H_HINT.t = `${o.keys?.map || 'M'} mapa · ${o.keys?.scan || 'X'} skan${k > 0 ? ` (${k} s)` : ''} · ${o.keys?.attack || 'F'} atak · PPM autopilot`;
+      H_HINT.t = `${o.keys?.map || 'M'} mapa · ${o.keys?.scan || 'X'} skan${k > 0 ? ` (${k} s)` : ''} · ${o.keys?.attack || 'F'} kontakt z flotą · PPM autopilot`;
       H_HINT.c = C_MUTED;
     }
     H_HINT.on = true;
@@ -895,6 +982,190 @@ export function createZoneOverlay(sector) {
       ctx.fillStyle = CARD.btnRoute ? 'rgba(140, 240, 255, 0.6)' : '#9ff5ff';
       ctx.fillText(CARD.btn, x, yy + 11);
     }
+  }
+
+  /**
+   * Warstwa mapy: znaczniki informacji z rozmów (romb + podpis, gasną z wiekiem) i — w rozmowie — linia Atlas ↔ flota z
+   * okręgiem wokół floty rozmówcy.
+   */
+  function drawContactMap(ctx, zm, W, H) {
+    const st = zm.state;
+    const marks = st.contactMarks;
+    const P = ov._p;
+    const z = ov.view.z;
+    if (marks && marks.length) {
+      ctx.font = MAP_FONT.f10b;
+      ctx.textAlign = 'center';
+      for (let i = 0; i < marks.length; i++) {
+        const m = marks[i];
+        if (!inView(m.x, m.y, 60, W, H)) continue;
+        ov.toScreen(m.x, m.y, P);
+        const age = st.clock - m.t;
+        ctx.globalAlpha = ov._la * clamp(1 - (age - 400) / 200, 0.35, 1);
+        const col = m.kind === 'band' || m.kind === 'hideout' ? '#ff9b8a' : '#9fe8c0';
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(P.x, P.y - 7); ctx.lineTo(P.x + 7, P.y); ctx.lineTo(P.x, P.y + 7); ctx.lineTo(P.x - 7, P.y);
+        ctx.closePath();
+        ctx.stroke();
+        ctx.fillStyle = col;
+        ctx.fillText(m.label, P.x, P.y - 12);
+      }
+      ctx.globalAlpha = ov._la;
+      ctx.textAlign = 'left';
+    }
+    const c = zm.contact;
+    if (!c || zm.mode !== 'zone') return;
+    const f = st.fleets.fleets[c.index];
+    if (!f || f.id !== c.fleetId) return;
+    fleetAt(st, c.index, ov._fp);
+    ov.toScreen(ov._fp.x, ov._fp.y, P);
+    ov.toScreen(st.ship.x, st.ship.y, ov._q);
+    const col = c.stanceTone === 'hot' ? 'rgba(255, 120, 100, 0.85)' : c.stanceTone === 'good' ? 'rgba(150, 240, 190, 0.85)' : 'rgba(160, 210, 255, 0.85)';
+    ctx.strokeStyle = col;
+    ctx.lineWidth = 1.2;
+    ctx.setLineDash(DASH_CHASE);
+    ctx.beginPath();
+    ctx.moveTo(ov._q.x, ov._q.y);
+    ctx.lineTo(P.x, P.y);
+    ctx.stroke();
+    ctx.setLineDash(DASH_NONE);
+    ctx.beginPath();
+    ctx.arc(P.x, P.y, 26 * zoneShipUp(z), 0, TAU);
+    ctx.stroke();
+  }
+
+  /** Napisy panelu rozmowy przy zmianie treści (`c.rev`), szerokości albo klawiszy — zawijanie po `measureText`. */
+  function bakeContact(ctx, c, w, o) {
+    const keysK = `${o.keys?.attack || 'F'}`;
+    if (TALK.c === c && TALK.rev === c.rev && TALK.w === w && TALK.keys === keysK) return;
+    TALK.c = c; TALK.rev = c.rev; TALK.w = w; TALK.keys = keysK;
+    TALK.head = `KONTAKT · ${c.name}`;
+    TALK.headColor = c.kind === 'pirate' ? '#ff9b8a' : c.kind === 'trade' ? '#9ff5c4' : (FACTIONS[c.faction]?.color || '#a8d8ff');
+    TALK.sub = `${c.kindLabel}${c.factionName ? ` · ${c.factionName}` : ''} · nastawienie: ${c.stance}`;
+    TALK.cls.length = 0;
+    for (const g of c.classes) TALK.cls.push(`${g.n} × ${CONTACT_CLASS_SHORT[g.cls] || g.label}`);
+    TALK.stanceColor = C_TONE[c.stanceTone] || C_TEXT;
+    TALK.ships = `okrętów: ${c.ships} · odległość ${fmtNum(c.dist, 2)} ly`;
+    // linie floty w cudzysłowie, zawijane do szerokości panelu
+    ctx.font = F_13;
+    TALK.lines.length = 0;
+    for (const line of c.lines) {
+      const words = String(line).split(' ');
+      let cur = '';
+      for (const wd of words) {
+        const t = cur ? `${cur} ${wd}` : wd;
+        if (cur && ctx.measureText(t).width > w) { TALK.lines.push(cur); cur = wd; } else cur = t;
+      }
+      if (cur) TALK.lines.push(cur);
+    }
+    if (TALK.lines.length) { TALK.lines[0] = `„${TALK.lines[0]}`; TALK.lines[TALK.lines.length - 1] += '”'; }
+    TALK.choices.length = 0;
+    for (let k = 0; k < c.choices.length; k++) {
+      const ch = c.choices[k];
+      TALK.choices.push({ t: `${k + 1}  ${ch.label}`, why: ch.why ? `(${ch.why})` : '', enabled: ch.enabled, tone: ch.tone });
+    }
+    const leave = c.choices.some((x) => x.id === 'leave' && x.enabled);
+    TALK.hint = `${c.choices.length > 1 ? `1–${c.choices.length} albo ↑ ↓ i Enter` : 'Enter'}${leave ? ' · Esc — odleć' : ''} · pad: krzyżak, A${leave ? ', B' : ''}`;
+  }
+
+  /**
+   * PANEL ROZMOWY z flotą (warstwa HUD — skala napisów): kto (nazwa, rodzaj, frakcja, nastawienie), skład w sylwetkach
+   * klas, linie floty, wybory (cyfry / strzałki + Enter / mysz / pad), podpowiedź klawiszy. Prawa część kadru — kamera
+   * trzyma Atlasa i flotę w lewej.
+   */
+  function drawContact(ctx, zm, W, H, o) {
+    const c = zm.contact;
+    const PW = 400;
+    const pad = 16;
+    const x = Math.max(12, W - PW - 28);
+    let y = Math.max(46, H * 0.12);
+    bakeContact(ctx, c, PW - 2 * pad, o);
+    // wysokość panelu: nagłówek 2 wiersze, siatka sylwetek (3 kolumny, rząd 50 px), wiersz liczby okrętów, linie, wybory,
+    // podpowiedź
+    const COLS = 3;
+    const colW = (PW - 2 * pad) / COLS;
+    const rowsShips = Math.max(1, Math.ceil(c.classes.length / COLS));
+    const hPanel = pad + 13 + 18 + 8 + rowsShips * 50 + 8 + 28 + TALK.lines.length * 18 + 10 + TALK.choices.length * 28 + 4 + pad;
+    ctx.fillStyle = 'rgba(5, 10, 20, 0.84)';
+    ctx.fillRect(x, y, PW, hPanel);
+    ctx.strokeStyle = TALK.headColor;
+    ctx.globalAlpha = ov._la * 0.55;
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x + 0.5, y + 0.5, PW - 1, hPanel - 1);
+    ctx.globalAlpha = ov._la;
+    let yy = y + pad + 13;
+    const tx = x + pad;
+    ctx.textAlign = 'left';
+    ctx.font = F_15B;
+    ctx.fillStyle = TALK.headColor;
+    ctx.fillText(TALK.head, tx, yy);
+    yy += 18;
+    ctx.font = F_12;
+    ctx.fillStyle = TALK.stanceColor;
+    ctx.fillText(TALK.sub, tx, yy);
+    yy += 8;
+    // sylwetki klas w siatce: rysunek (długość ∝ klasa, w granicach kolumny) nad podpisem „N × klasa”
+    for (let g = 0; g < c.classes.length; g++) {
+      const cl = c.classes[g];
+      const h = contactHullImage(c.kind, cl.cls);
+      const L = Math.min(colW - 10, 30 + (h.len - 6) * 6);
+      const sx = tx + (g % COLS) * colW;
+      const top = yy + Math.floor(g / COLS) * 50;
+      const cy = top + 16;
+      if (h.img) {
+        const ar = h.img.naturalHeight / Math.max(1, h.img.naturalWidth);
+        const hh = Math.min(26, L * ar);
+        ctx.drawImage(h.img, sx, cy - hh / 2, hh / ar, hh);
+      } else {
+        // znak zastępczy (rysunek się wczytuje): grot
+        ctx.fillStyle = TALK.headColor;
+        ctx.beginPath();
+        ctx.moveTo(sx + L, cy); ctx.lineTo(sx, cy - L * 0.18); ctx.lineTo(sx + L * 0.12, cy); ctx.lineTo(sx, cy + L * 0.18);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.font = F_11;
+      ctx.fillStyle = C_DIM;
+      ctx.fillText(TALK.cls[g] || '', sx, top + 42);
+    }
+    yy += rowsShips * 50 + 8;
+    ctx.font = F_11;
+    ctx.fillStyle = C_MUTED;
+    ctx.fillText(TALK.ships, tx, yy);
+    yy += 28;
+    // linie floty
+    ctx.font = F_13;
+    ctx.fillStyle = C_TEXT;
+    for (let i = 0; i < TALK.lines.length; i++) { ctx.fillText(TALK.lines[i], tx, yy); yy += 18; }
+    yy += 10;
+    // wybory
+    for (let k = 0; k < TALK.choices.length; k++) {
+      const ch = TALK.choices[k];
+      const hit = TALK.hits[k];
+      if (!hit) break;
+      hit.x = x + 8; hit.y = yy - 17; hit.w = PW - 16; hit.h = 24; hit.on = true;
+      if (k === c.selected && ch.enabled) {
+        ctx.fillStyle = 'rgba(120, 190, 255, 0.16)';
+        ctx.fillRect(hit.x, hit.y, hit.w, hit.h);
+        ctx.strokeStyle = 'rgba(150, 215, 255, 0.75)';
+        ctx.strokeRect(hit.x + 0.5, hit.y + 0.5, hit.w - 1, hit.h - 1);
+      }
+      ctx.font = F_13B;
+      ctx.fillStyle = !ch.enabled ? C_MUTED : ch.tone === 'hot' ? '#ffab9a' : C_TEXT;
+      ctx.fillText(ch.t, tx, yy);
+      if (ch.why) {
+        const wT = ctx.measureText(ch.t).width;
+        ctx.font = F_11;
+        ctx.fillStyle = C_MUTED;
+        ctx.fillText(ch.why, tx + wT + 8, yy);
+      }
+      yy += 28;
+    }
+    ctx.font = F_11;
+    ctx.fillStyle = C_MUTED;
+    ctx.fillText(TALK.hint, tx, yy + 2);
   }
 
   function drawLog(ctx, zm, W, H) {

@@ -61,9 +61,11 @@ export function normalizeZoneLocation(loc, sector) {
 
 /**
  * Blok `zone` zapisu z bieżącego stanu strefy (`createZoneState`) i położenia gracza (`location` — postać jak wyżej;
- * `zone` — z rekordu statku, gdy `location.kind === 'zone'` bez pól).
+ * `zone` — z rekordu statku, gdy `location.kind === 'zone'` bez pól). `opts.fleetPatch` — { [fleetId]: pola } nadpisane w
+ * migawce flot (rozmowa z bandą, która dopadła Atlasa: w zapisie banda wraca do pościgu — `contactSaveFleetPatch`,
+ * src/game/zone/zoneContact.js; stan gry bez zmian).
  */
-export function buildZoneSave(state, location) {
+export function buildZoneSave(state, location, opts = null) {
   const { sector, ship } = state;
   let loc = location;
   if (loc && loc.kind === 'zone' && !Number.isFinite(Number(loc.x))) {
@@ -77,9 +79,16 @@ export function buildZoneSave(state, location) {
     fuel: Math.round(fin(ship.fuel, SECTOR_FLIGHT.fuelMax) * 100) / 100,
     clock: Math.round(fin(state.clock) * 1000) / 1000,
     exploration: serializeExploration(state.exploration),
-    fleets: fleetSnapshot(state.fleets),
+    fleets: patchFleets(fleetSnapshot(state.fleets), opts?.fleetPatch),
     route: state.route && typeof state.route.targetId === 'string' ? { targetId: state.route.targetId } : null
   };
+}
+
+/** Łatki rekordów flot w migawce zapisu (kopie rekordów — stan gry bez zmian). */
+function patchFleets(snap, patch) {
+  if (!patch || typeof patch !== 'object') return snap;
+  for (const f of snap.fleets) if (patch[f.id]) Object.assign(f, patch[f.id]);
+  return snap;
 }
 
 /**

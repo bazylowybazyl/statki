@@ -37,6 +37,24 @@ function make(pageSystemId = 'sol', extra = {}) {
   return { zm, log, setAboard: (v) => { aboard = v; } };
 }
 const frames = (zm, sec, input = null, dt = 1 / 60) => { for (let t = 0; t < sec; t += dt) zm.frame(dt, dt, input); };
+/**
+ * Atak gracza przez rozmowę (spotkania flot — src/game/zone/zoneContact.js): kontakt z najbliższą bandą w drodze i
+ * wybór „Atakuj” (banda, która goni — „Walcz”). Zwraca true, gdy wybór ruszył bitwę.
+ */
+function attackViaContact(zm, fleet = null) {
+  const st = zm.state;
+  let best = fleet ? st.fleets.fleets.indexOf(fleet) : -1;
+  let bd = Infinity;
+  if (!fleet) st.fleets.fleets.forEach((f, i) => {
+    if (f.kind !== 'pirate' || f.mode === 0 || f.mode === 6) return;
+    const d = (f.x - st.ship.x) ** 2 + (f.y - st.ship.y) ** 2;
+    if (d < bd) { bd = d; best = i; }
+  });
+  // banda mogła dopaść Atlasa sama (przechwycenie → rozmowa już otwarta) — wtedy „Walcz” w tej rozmowie
+  if (!zm.contact && (best < 0 || !zm.openContact(best, 'player'))) return false;
+  const r = zm.contactChoose(zm.contact.demands ? 'fight' : 'attack');
+  return !!r && r.action === 'battle';
+}
 
 test('wylot P1 przez granicę: warunek twardy → odmowa; wylot — hold zamraża świat, tryb strefy za okręgiem pod tym samym kątem', () => {
   const { zm, log } = make('sol', { blockers: { massLocked: true } });
@@ -190,7 +208,7 @@ test('zaczep bitwy: atak gracza na bandę → przejście intercept (P4), na stro
   assert.equal(m.zm.saveSystemId(), 'sol');
   const f = m.zm.state.fleets.fleets.find((x) => x.kind === 'pirate');
   f.mode = 2; f.x = m.zm.state.ship.x + 0.1; f.y = m.zm.state.ship.y;
-  assert.ok(m.zm.attack());
+  assert.ok(attackViaContact(m.zm));
   assert.equal(m.zm.transitions.kind, 'intercept');
   const tr = m.zm.transitions.current;
   assert.ok(tr.dirX > 0.99 && Math.abs(tr.dirY) < 1e-6, 'kierunek bandy od Atlasa');
@@ -244,7 +262,7 @@ test('skok z pola bitwy (P5): odmowa przy wrogu < 30 km, czekanie na pokład, wy
   f.mode = 2; f.x = m.zm.state.ship.x + 0.1; f.y = m.zm.state.ship.y;
   const bx = m.zm.state.ship.x;
   const by = m.zm.state.ship.y;
-  m.zm.attack();
+  attackViaContact(m.zm);
   frames(m.zm, 1);
   assert.equal(m.zm.mode, 'battle');
   assert.match(m.zm.requestDisengage(), /30 KM/);
@@ -283,7 +301,7 @@ test('skok z pola bitwy (P5): odmowa przy wrogu < 30 km, czekanie na pokład, wy
   g.mode = 2; g.x = m.zm.state.ship.x + 0.1; g.y = m.zm.state.ship.y;
   end = { outcome: 'victory', destroyed: 5, heading: 0 };
   frames(m.zm, 0.5);
-  m.zm.attack();
+  attackViaContact(m.zm, g);
   frames(m.zm, 1);
   assert.equal(m.zm.mode, 'battle');
   m.zm.requestDisengage();
@@ -309,7 +327,7 @@ test('bitwa od startu strony (zapis w bitwie) i przechwycenie wznowione po prze�
   n.zm.startFreshVoid();
   const g = n.zm.state.fleets.fleets.find((x) => x.kind === 'pirate');
   g.mode = 2; g.x = n.zm.state.ship.x + 0.1; g.y = n.zm.state.ship.y;
-  n.zm.attack();
+  attackViaContact(n.zm);
   frames(n.zm, 1);
   assert.equal(n.zm.mode, 'zone');
   assert.equal(n.zm.battle, null);
@@ -540,7 +558,7 @@ test('przegląd etapu 2 (5): wyjątek w hold skoku z pola — bitwa wraca w cał
   m.zm.startFreshVoid();
   const f = m.zm.state.fleets.fleets.find((x) => x.kind === 'pirate');
   f.mode = 2; f.x = m.zm.state.ship.x + 0.1; f.y = m.zm.state.ship.y;
-  m.zm.attack();
+  attackViaContact(m.zm);
   frames(m.zm, 1);
   assert.equal(m.zm.mode, 'battle');
   const battle = m.zm.battle;
@@ -624,7 +642,7 @@ test('przegląd etapu 2 (6): POWRÓT skrzydła dopiero w hold (freezeWorld) — 
   b.zm.startFreshVoid();
   const f = b.zm.state.fleets.fleets.find((x) => x.kind === 'pirate');
   f.mode = 2; f.x = b.zm.state.ship.x + 0.1; f.y = b.zm.state.ship.y;
-  b.zm.attack();
+  attackViaContact(b.zm);
   frames(b.zm, 4);
   assert.equal(b.zm.mode, 'battle');
   assert.equal(b.zm.requestDisengage(), null);
@@ -641,7 +659,7 @@ test('przegląd etapu 2 (6): POWRÓT skrzydła dopiero w hold (freezeWorld) — 
   assert.ok(b.log.indexOf('freeze') >= 0 && b.log.indexOf('freeze') < b.log.indexOf('clear'), 'POWRÓT w hold, sprzątnięcie na końcu');
 });
 
-test('przegląd etapu 2 (7): przechwycenie w trakcie przejścia czeka do jego końca; dwie bandy naraz — pierwsza bitwa, druga odpada jawnie', () => {
+test('przegląd etapu 2 (7) + spotkania flot: przechwycenie w trakcie przejścia czeka do jego końca; dwie bandy naraz — pierwsza rozmowa, druga czeka na jej koniec; „Walcz” — bitwa, druga odpada jawnie', () => {
   const begun = [];
   const m = makeLong(null, { battleBegin: (b) => { begun.push(b.fleetId); return true; } });
   m.zm.startFreshVoid();
@@ -656,11 +674,24 @@ test('przegląd etapu 2 (7): przechwycenie w trakcie przejścia czeka do jego ko
   frames(m.zm, 0.2);
   assert.equal(st.encounters.length, 2, 'czekają na koniec trwającego przejścia — bez cichej utraty');
   frames(m.zm, 0.6);
+  // banda, która dopadła, otwiera ROZMOWĘ (bez „Odleć”); druga czeka w kolejce, czas strefy stoi
+  assert.ok(m.zm.contact, 'rozmowa zamiast natychmiastowej bitwy');
+  assert.equal(m.zm.contact.fleetId, f1.id);
+  assert.equal(m.zm.contact.demands, true);
+  assert.deepEqual(m.zm.contact.choices.map((c) => c.id), ['fight', 'pay', 'flee']);
+  assert.equal(st.encounters.length, 1, 'druga banda czeka na koniec rozmowy');
+  const clock = st.clock;
+  frames(m.zm, 1);
+  assert.equal(st.clock, clock, 'w rozmowie zegar strefy stoi');
+  assert.equal(m.zm.transitions.active, false);
+  assert.equal(m.zm.contactLeave(), null, 'banda stawia warunki — Esc nie odlatuje');
+  m.zm.contactChoose('fight');
+  assert.equal(m.zm.contact, null);
   assert.equal(m.zm.transitions.kind, 'intercept');
   assert.equal(m.zm.transitions.current.params.fleetId, f1.id, 'pierwsza banda — bitwa');
-  assert.equal(st.encounters.length, 0);
-  assert.ok(st.log.some((l) => l.text.includes(f2.name) && /odpada/.test(l.text)), 'druga banda odpada jawnie (dziennik)');
   frames(m.zm, 4);
+  assert.equal(st.encounters.length, 0);
+  assert.ok(st.log.some((l) => l.text.includes(f2.name) && /odpada/.test(l.text)), 'druga banda odpada jawnie po przejściu w bitwę (dziennik)');
   assert.deepEqual(begun, [f1.id]);
 });
 
@@ -736,7 +767,7 @@ test('skok z pola (długie fazy 2,5 / 1,5 s): histereza — start ≥ 30 km, w c
   m.zm.startFreshVoid();
   const f = m.zm.state.fleets.fleets.find((x) => x.kind === 'pirate');
   f.mode = 2; f.x = m.zm.state.ship.x + 0.1; f.y = m.zm.state.ship.y;
-  m.zm.attack();
+  attackViaContact(m.zm);
   frames(m.zm, 4);
   assert.equal(m.zm.mode, 'battle');
   // start: wróg w 29 km — odmowa (30 km)
@@ -901,7 +932,7 @@ test('zoomFxLog: zoom kamery strefy (i view.zoom) × exp(zoomFxLog); zero na ko�
   m.zm.toggleMap();
   const f = m.zm.state.fleets.fleets.find((x) => x.kind === 'pirate');
   f.mode = 2; f.x = m.zm.state.ship.x + 0.1; f.y = m.zm.state.ship.y;
-  m.zm.attack();
+  attackViaContact(m.zm);
   assert.ok(m.zm.transitions.active);
   m.zm.zoomFxLog = Math.log(0.5);
   m.zm.frame(1 / 60, 1 / 60, null);

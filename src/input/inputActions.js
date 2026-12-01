@@ -56,10 +56,17 @@ export const INPUT_ACTIONS = Object.freeze([
   // skok z pola; w strefie mapa gwiezdna, skan, atak, autopilot, kurs. Pad w strefie: View mapa (jak CIC), RT atak
   // (jak ogień), A autopilot do okręgu układu celu.
   { id: 'nav.jump', name: 'TRAVEL TO za granicę układu (kursem) / skok z pola bitwy', cat: 'lot', kind: 'edge', ctx: G, shares: 'story.action' },
-  { id: 'zone.jump', name: 'Strefa: (wejście do układu — przelot przez jego granicę)', cat: 'strefa', kind: 'edge', ctx: Z },
+  { id: 'zone.jump', name: 'Strefa: (wejście do układu — przelot przez jego granicę)', cat: 'strefa', kind: 'edge', ctx: Z, shares: 'zone.talkOk' },
   { id: 'zone.map', name: 'Strefa: mapa gwiezdna', cat: 'strefa', kind: 'edge', ctx: Z },
   { id: 'zone.scan', name: 'Strefa: skan aktywny', cat: 'strefa', kind: 'edge', ctx: Z },
-  { id: 'zone.attack', name: 'Strefa: atak na bandę piratów w zasięgu', cat: 'strefa', kind: 'edge', ctx: Z },
+  { id: 'zone.attack', name: 'Strefa: kontakt z flotą w zasięgu (rozmowa)', cat: 'strefa', kind: 'edge', ctx: Z },
+  // Rozmowa z flotą (spotkania flot, src/game/zone/zoneContact.js): bramki działają tylko przy otwartej rozmowie —
+  // Enter / pad A (te same wejścia co skok i autopilot strefy, rozłączne stanem), Esc / pad B — „Odleć”.
+  { id: 'zone.talkUp', name: 'Rozmowa z flotą: wybór wyżej', cat: 'strefa', kind: 'edge', ctx: Z },
+  { id: 'zone.talkDown', name: 'Rozmowa z flotą: wybór niżej', cat: 'strefa', kind: 'edge', ctx: Z },
+  { id: 'zone.talkPick', name: 'Rozmowa z flotą: wybór numerem', cat: 'strefa', kind: 'edge', ctx: Z },
+  { id: 'zone.talkOk', name: 'Rozmowa z flotą: zatwierdź wybór', cat: 'strefa', kind: 'edge', ctx: Z, shares: 'zone.autopilot' },
+  { id: 'zone.talkLeave', name: 'Rozmowa z flotą: odleć', cat: 'strefa', kind: 'edge', ctx: Z },
   { id: 'zone.autopilot', name: 'Strefa: autopilot do granicy układu celu trasy', cat: 'strefa', kind: 'edge', ctx: Z },
   { id: 'zone.route', name: 'Mapa gwiezdna: wyznacz kurs do wybranego układu', cat: 'strefa', kind: 'edge', ctx: Z },
   // --- okręt i tryby ---
@@ -166,6 +173,11 @@ export const KEYBOARD_LAYOUT = Object.freeze({
   'zone.map': ['KeyM'],
   'zone.scan': ['KeyX'],
   'zone.attack': ['KeyF'],
+  'zone.talkUp': ['ArrowUp'],
+  'zone.talkDown': ['ArrowDown'],
+  'zone.talkPick': ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Numpad1', 'Numpad2', 'Numpad3', 'Numpad4'],
+  'zone.talkOk': ['Enter', 'NumpadEnter'],
+  'zone.talkLeave': ['Escape'],          // słuchacz Esc (index.html) — 'ui.menu' ustępuje przy otwartej rozmowie
   'zone.autopilot': ['KeyT'],
   'zone.route': ['KeyR'],
   'ship.ram': ['KeyF'],
@@ -316,6 +328,11 @@ export const PAD_LAYOUT = Object.freeze({
   'zone.map': { button: PB.VIEW },
   'zone.scan': null,
   'zone.attack': { button: PB.RT },
+  'zone.talkUp': { button: PB.UP },
+  'zone.talkDown': { button: PB.DOWN },
+  'zone.talkPick': null,
+  'zone.talkOk': { button: PB.A },
+  'zone.talkLeave': { button: PB.B },
   'zone.autopilot': { button: PB.A },
   'zone.route': null,
   'cic.pan': null,
@@ -370,10 +387,12 @@ export const KEYDOWN_ORDER = Object.freeze([
  * wejścia, Esc ma własny słuchacz (ui.menu), Spacja — pauza; Tab (`ui.cic`) — z podglądu mapy gwiezdnej w układzie
  * wraca do CIC (w trybie strefy nic).
  */
-export const ZONE_KEYDOWN_ORDER = Object.freeze(['zone.jump', 'zone.map', 'ui.cic', 'zone.scan', 'zone.attack', 'zone.autopilot', 'zone.route', 'ui.pause', 'ui.perf']);
+export const ZONE_KEYDOWN_ORDER = Object.freeze(['zone.talkOk', 'zone.talkUp', 'zone.talkDown', 'zone.talkPick', 'zone.talkLeave', 'zone.jump', 'zone.map', 'ui.cic', 'zone.scan', 'zone.attack', 'zone.autopilot', 'zone.route', 'ui.pause', 'ui.perf']);
 
 /** Pad w kontekście 'zone' (klej: `pumpInput`, przypadek 'zone') — akcje strefy z wiązaniem pada, w tej kolejności. */
 export const ZONE_PAD_ACTIONS = Object.freeze(['zone.jump', 'zone.map', 'zone.attack', 'zone.autopilot']);
+/** Pad w rozmowie z flotą (klej: `padZoneStep` — przy otwartej rozmowie tylko te, bez akcji lotu strefy). */
+export const ZONE_TALK_PAD_ACTIONS = Object.freeze(['zone.talkUp', 'zone.talkDown', 'zone.talkOk', 'zone.talkLeave']);
 
 /** Kod klawisza → akcje głównego keydown (w kolejności KEYDOWN_ORDER). */
 export function buildKeydownMap(order = KEYDOWN_ORDER, layout = KEYBOARD_LAYOUT) {
