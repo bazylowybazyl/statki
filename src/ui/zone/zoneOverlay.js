@@ -1032,7 +1032,7 @@ export function createZoneOverlay(sector) {
     ctx.stroke();
     ctx.setLineDash(DASH_NONE);
     ctx.beginPath();
-    ctx.arc(P.x, P.y, 26 * zoneShipUp(z), 0, TAU);
+    ctx.arc(P.x, P.y, zoneFleetCircleR(f, z) + 4, 0, TAU);   // wokół kółka floty (szyk ruchu okrętów), nie w nim
     ctx.stroke();
   }
 
