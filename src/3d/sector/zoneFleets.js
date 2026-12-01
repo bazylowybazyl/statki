@@ -578,6 +578,8 @@ export class ZoneFleets {
       this._alive[r] = this.hist[r * STRIDE * 4 + 3];
     }
     for (let r = n; r < act.length; r++) act[r] = 0;
+    const sh = view.ship;
+    M.setAtlas(Number(sh.x) || 0, Number(sh.y) || 0, sh.visible === 0 || sh.visible === false ? 0 : 1);
     M.update(t, view.fleetX, view.fleetY, view.fleetHeading, view.fleetSpeed, act, this._alive, n);
     let snap = false;
     for (let r = 0; r < n; r++) {
