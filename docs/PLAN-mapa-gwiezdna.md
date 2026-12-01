@@ -1191,3 +1191,36 @@ To pomiar strony roboczej, nie `Core3D.gpuFrameMs` gry — do porównania warian
 `11-lot-pusto-stop`, `20-lot-uklad`, `30-lot-chmura`, `40-srednio-80`, `50-najblizej-uklad`, `51-najblizej-pusto`),
 zestawienia stare | a | b | c: `.tmp/raport/tlo/zestawienia-720/` (siatka 2 × 2) i `zestawienia-1440/` (jeden pod
 drugim, skala 0,5); w grze (wariant domyślny, oba tryby renderu, z nakładką): `.tmp/raport/tlo/gra/tlo-a/`.
+
+### Ruch okrętów flot — osobne ciała zamiast zbitej grupy (2026-12-01)
+
+Słowa użytkownika (2026-12-01): „a same statki — obecnie latają jako zbita kupa — da się zrobić, żeby były trochę
+bardziej »fizyczne«?”
+
+Stan przed zmianą: okręty floty rysowały się w sztywnym szyku `fleetFormation` (odstęp ≈ średnia długość ikony × 1,05 —
+burta w burtę), cała grupa obracała się naraz kursem punktu floty, ogon każdego okrętu był historią PUNKTU floty z
+przesunięciem w szyku.
+
+Odczytanie sesji prowadzącej (interpretacja, nie słowa użytkownika): każdy okręt jest własnym ciałem (położenie,
+prędkość, kurs), goni swoje miejsce w szyku z bezwładnością swojej klasy (fregata zwinna, pancernik ciężki); w zakręcie
+szyk się rozciąga i składa, przy ruszaniu ciężkie zostają z tyłu; okręty nie nachodzą na siebie, odstępy większe niż
+dotąd; szyk zależy od rodzaju floty (konwój — kolumna z eskortą na skrzydłach, patrol — klin, piraci — luźna wataha);
+flota stojąca przy układzie dryfuje; ogon i dysze idą za własną drogą i ciągiem okrętu. Ruch czytelny i spokojny.
+
+Model (reguła `strefa-obraz` § „Ruch okrętów flot” — stan i zasady; stałe w tabelach `SHIP_MOTION`, `FLEET_MOTION`,
+`MOTION` w `src/render/zoneFleetMotion.js`):
+- Rozgrywka bez zmian: flota zostaje punktem w `src/game/sector/` (zasięg ataku i kontaktu od punktu); ruch okrętów to
+  wyłącznie obraz liczony po stronie renderu z położeń, kursu i prędkości punktu floty w widoku klatki (pola widoku już
+  były — łańcuch widok → blok migawki bez zmian).
+- Okręt = przesunięcie i prędkość względem punktu floty [u — px logiczne przy skali ikon 1, dynamika w skali lotu].
+  Zmiana prędkości floty działa na okręty jak siła bezwładności; okręt przewiduje część `ff` przyspieszenia floty
+  (fregata 0,7, pancernik 0,3, lotniskowiec 0,25) — reszta zostaje uchybem sprężyny (A / w²): przy ruszaniu ciężkie
+  zostają z tyłu, przy hamowaniu wychodzą do przodu, w zakręcie wychodzą na zewnątrz. Przyspieszenie okrętu = `agi` ×
+  manewr rodzaju floty (większe z przyspieszenia rodzaju i prędkość · obrót — inaczej ciężkie odpadały w najostrzejszym
+  zakręcie floty), bok i hamowanie — części, kurs za prędkością z limitem obrotu. Odpychanie okrętów floty; postój —
+  szyk luźniejszy i powolne krążenie wokół miejsc.
+- Okręty na miejscach od razu przy skoku położenia (pierwsza klatka, przerwa zegara > 0,25 s, cofnięcie czasu, skok
+  punktu floty, flota wchodząca w kadr) — bez lotu przez mapę i bez ogonów-kresek. Floty poza kadrem nie są liczone.
+- Szyk w locie ≤ ~45 u (~52 px przy zoomie lotu) — wyraźnie wewnątrz zasięgu ataku / kontaktu 0,35 ly (66 px); kółko
+  floty w nakładce obejmuje szyk (od zoomu ~40).
+- `?szyk=stary` — dawny sztywny szyk bit w bit (ten sam WGSL i atrybuty, sprawdzone budową w Node).
