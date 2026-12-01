@@ -1139,8 +1139,12 @@ układy słoneczne, trzeba to przerobić.”
 
 Odczytanie sesji prowadzącej (interpretacja, nie słowa użytkownika): na mapie gwiezdnej gwiazdy to układy, do których
 się lata; tło z dywanem punktów konkuruje z nimi i wygląda jak tło lotu w układzie. Tło lotu WEWNĄTRZ układu
-(`sky3D.js`, `skySphere.tsl.js`, `skyStars.tsl.js`) nie zostało zmienione — pytanie, czy ma dostać mniej gwiazd, czeka
-na odpowiedź użytkownika.
+(`sky3D.js`, `skySphere.tsl.js`, `skyStars.tsl.js`) nie zostało zmienione — na pytanie, czy ma dostać mniej gwiazd,
+użytkownik odpowiedział (2026-11-30): „Zostaw jak jest”.
+
+DECYZJA UŻYTKOWNIKA (2026-12-01, po obejrzeniu zestawień i gry na 5450; sesja prowadząca polecała `b`, sesja tła `a`):
+„a — ramię galaktyki”. Tło `a` zostaje domyślne (`ZONE_BACKDROP_DEFAULT`); `b`, `c` i `stare` zostają pod adresem do
+porównań (dodajemy, nie zastępujemy).
 
 Warianty adresem `?tlo=` (moduł `src/3d/sector/zoneBackdrop.js`, niezależne od `?chmury=`; `?chmury=stare` ma zawsze
 tło `stare`):

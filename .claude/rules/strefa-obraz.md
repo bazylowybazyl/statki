@@ -106,8 +106,9 @@ Stan: scena strefy w grze w obu trybach renderu — warstwy dema `dema/mapa-gwie
 - CO TO JEST: tło pod mapą gwiezdną (materiał `Strefa:tlo` we wszystkich wariantach — wpis rozgrzewki `strefa: obraz`
   obejmuje go bez zmian). Użytkownik: dawne tło ma za dużo gwiazd, w galaktyce trzeba innego tła, bo „widzimy układy
   słoneczne”. Na mapie gwiezdnej gwiazdy to UKŁADY, do których się lata — tło nie może być dywanem punktów. Tło lotu
-  wewnątrz układu (`sky3D.js`, `skySphere.tsl.js`, `skyStars.tsl.js`) jest bez zmian; czy ma mieć mniej gwiazd — pytanie
-  do użytkownika. Słowa i przebieg: `docs/PLAN-mapa-gwiezdna.md` § „Tło strefy — warianty do wyboru”.
+  wewnątrz układu (`sky3D.js`, `skySphere.tsl.js`, `skyStars.tsl.js`) jest bez zmian i tak zostaje (użytkownik 2026-11-30:
+  „Zostaw jak jest”). Tło `a` (ramię galaktyki) WYBRAŁ użytkownik (2026-12-01) — jest domyślne; `b`, `c`, `stare` tylko do
+  porównań. Słowa i przebieg: `docs/PLAN-mapa-gwiezdna.md` § „Tło strefy — warianty do wyboru”.
 - WARIANTY: adres `?tlo=a|b|c|stare` (`zoneBackdropFromSearch`, `ZONE_BACKDROPS`, domyślny `ZONE_BACKDROP_DEFAULT` = `a`),
   niezależny od `?chmury=`; wyjątek: `?chmury=stare` ma zawsze tło `stare`. Wariant wybierany przy starcie strony (graf
   raz na wariant), w obu trybach renderu (adres czyta `RenderWorld.pageSearch` w `zoneView.js`); `ZoneImage`
