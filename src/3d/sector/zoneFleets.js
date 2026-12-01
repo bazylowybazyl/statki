@@ -30,7 +30,7 @@ import { createCanvas2D, loadImageBitmap } from '../canvas2d.js';
 import { fleetComposition, hashU32, FLEET_KINDS, SECTOR_FLIGHT, CORE_FACTIONS } from '../../game/sector/index.js';
 import { FACTIONS } from '../../data/factions.js';
 import { zoneShipScale } from '../../render/zoneScreen.js';
-import { FleetMotion, MAP_HULL_LEN, formationMarkRadius } from '../../render/zoneFleetMotion.js';
+import { FleetMotion, MAP_HULL_LEN, MOTION, formationMarkRadius } from '../../render/zoneFleetMotion.js';
 import { zbierzZakresy, zbierzZakresyCaly } from '../zakresyWysylki.js';
 
 /**
@@ -570,9 +570,11 @@ export class ZoneFleets {
     const k = this.shipScale.value / Math.max(1e-6, this.U.pxPerLy.value);
     const act = this._act;
     const camOk = Number.isFinite(camX) && hw > 0;
+    // mapa z daleka (`MOTION.simZoomMin`): ruchu nie widać — wiersze zimne, okręty zostają na ostatnich przesunięciach
+    const sim = this.U.pxPerLy.value >= MOTION.simZoomMin;
     for (let r = 0; r < n; r++) {
       const m = M.radius[r] * k * 1.6 + 0.6;
-      act[r] = !camOk || (Math.abs(view.fleetX[r] - camX) < hw + m && Math.abs(view.fleetY[r] - camY) < hh + m) ? 1 : 0;
+      act[r] = sim && (!camOk || (Math.abs(view.fleetX[r] - camX) < hw + m && Math.abs(view.fleetY[r] - camY) < hh + m)) ? 1 : 0;
       this._alive[r] = this.hist[r * STRIDE * 4 + 3];
     }
     for (let r = n; r < act.length; r++) act[r] = 0;

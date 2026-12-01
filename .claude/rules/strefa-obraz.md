@@ -128,7 +128,9 @@ Stan: scena strefy w grze w obu trybach renderu — warstwy dema `dema/mapa-gwie
   (`view.time` — worker pomija strony, przyrost liczy się od ostatniej przetworzonej). Na miejscach od razu (`snapped`):
   pierwsza klatka, przerwa > `maxGap` (otwarcie mapy, przejście), cofnięcie czasu, skok punktu floty (przewinięcie,
   teleport), wiersz wchodzący w kadr (wiersze poza kadrem + zapas szyku i ogona są ZIMNE — nie liczone). Wiersz, który
-  stanął na miejscach, dostaje bieżące przesunięcia we wszystkich próbkach ogona (bez kresek ze starego szyku).
+  stanął na miejscach, dostaje bieżące przesunięcia we wszystkich próbkach ogona i martwe próbki położenia (bez kresek
+  ze starego szyku). Mapa z daleka (zoom < `MOTION.simZoomMin` 30 jednostek / ly) — ruch nie jest liczony (wszystkie
+  wiersze zimne; okręty po kilka px, a cały sektor kosztował ~0,27 ms CPU klatki przy 60 Hz).
 - BUFOR OKRĘTÓW (szyk `nowy`): storage `strefaFlotyOkrety` (1 + `TRAIL.samples`) × okręty vec4 (ox, oy [u], kurs, ciąg):
   przedział 0 — teraz, 1…samples — pierścień próbek (głowa `ringHead`, przesuwana razem z historią wiersza). Punkt
   sylwetki i ogona = położenie wiersza (teraz / próbka) + przesunięcie okrętu × (skala ikon / zoom); ogon i dysze z

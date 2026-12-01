@@ -120,7 +120,13 @@ export const MOTION = Object.freeze({
   snapR: 4,
   snapAdd: 30,
   /** Ciąg (poświata dysz, ogon): wygładzanie [1/s]. */
-  thrRate: 4
+  thrRate: 4,
+  /**
+   * Zoom logiczny [jednostki ekranu / ly], poniżej którego obraz nie liczy ruchu (wszystkie wiersze zimne — okręty po
+   * kilka px, cały sektor w kadrze: ~0,27 ms CPU klatki przy 60 Hz za ruch, którego nie widać); powyżej — okręty od razu
+   * na miejscach. Zoom lotu 190, cała mapa ~7.
+   */
+  simZoomMin: 30
 });
 
 const ESCORTS = new Set(['fregata', 'niszczyciel', 'pancernik', 'lotniskowiec']);
