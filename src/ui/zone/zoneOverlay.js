@@ -1073,7 +1073,7 @@ export function createZoneOverlay(sector) {
     const COLS = 3;
     const colW = (PW - 2 * pad) / COLS;
     const rowsShips = Math.max(1, Math.ceil(c.classes.length / COLS));
-    const hPanel = pad + 20 + 18 + 8 + rowsShips * 50 + 18 + 10 + TALK.lines.length * 18 + 12 + TALK.choices.length * 28 + 26 + pad;
+    const hPanel = pad + 13 + 18 + 8 + rowsShips * 50 + 8 + 28 + TALK.lines.length * 18 + 10 + TALK.choices.length * 28 + 4 + pad;
     ctx.fillStyle = 'rgba(5, 10, 20, 0.84)';
     ctx.fillRect(x, y, PW, hPanel);
     ctx.strokeStyle = TALK.headColor;
