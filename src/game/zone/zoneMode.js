@@ -51,13 +51,18 @@ import { cornerAngle, headingAcross } from '../sector/sectorZone.js';
 import { STAR_CLASSES } from '../sector/sectorStars.js';
 import { createZoneTransitions, ZoneTransitionFx } from './zoneTransitions.js';
 import {
-  stepZone, departIntoZone, arriveInSystem, zoneSystemName, zoneLog, zoneActiveScan, zoneAttackCandidate,
+  stepZone, departIntoZone, arriveInSystem, zoneSystemName, zoneLog, zoneActiveScan,
   setZoneAutopilotSystem, setZoneAutopilotPoint, zoneRouteIndex, setZoneRoute, placeShipAtSystem
 } from './zoneState.js';
 import { departBlockReason, arriveBlockReason, BOUNDARY_CRAFT_MESSAGE, BOUNDARY_WARN_MESSAGE } from './zoneRules.js';
 import { applyPlayerBattle, FLEET_MODE } from '../sector/sectorFleets.js';
 import { zoneScreenUnit } from '../../render/zoneScreen.js';
 import { ZONE_BATTLE } from './zoneBattle.js';
+import {
+  contactCandidate, openContact, applyContactChoice, contactSaveFleetPatch, pruneContactMarks, fleetHuntsPlayer,
+  CONTACT_CHOICE, ZONE_CONTACT
+} from './zoneContact.js';
+import { zoneFleetVisible } from './zoneState.js';
 
 /** Wynik `boundaryClosed`: granicy pilnuje straż graniczna (`boundaryStep` → 'guard'). */
 const BOUNDARY_GUARDED = Symbol('straż graniczna');
@@ -134,6 +139,14 @@ export function createZoneMode(opts) {
     battle: null,
     /** Skok z pola bitwy czekający na powrót fregaty / eskadr na pokład. */
     pendingDisengage: false,
+    /**
+     * ROZMOWA Z FLOTĄ (spotkania flot — src/game/zone/zoneContact.js): rekord rozmowy albo null. W rozmowie czas strefy
+     * stoi (floty, zegar, lot), autopilot wyłączony, kamera trzyma obie strony w kadrze; kolejka przechwyceń czeka.
+     */
+    contact: null,
+    /** Flota w zasięgu kontaktu (indeks albo −1) — podpowiedź HUD-u „F: kontakt”, liczona co klatkę w strefie. */
+    contactNear: -1,
+    _contactZoom: 0,
     /** Kadr strefy [px CSS] (`setViewport`) i jednostka ekranu strefy (wysokość / 720 — `zoneScreenUnit`). */
     viewW: 1280,
     viewH: 720,
@@ -316,6 +329,7 @@ export function createZoneMode(opts) {
     beginEncounter(fleetId, initiator) {
       const st = zm.state;
       if (!st || zm.mode !== 'zone' || zm.transitions.active) return false;
+      if (zm.contact) closeContact();
       const f = st.fleets.fleets.find((x) => x.id === fleetId);
       if (!f || f.kind !== 'pirate' || f.mode === FLEET_MODE.GONE || f.mode === FLEET_MODE.DOCKED) return false;
       const sh = st.ship;
@@ -357,18 +371,111 @@ export function createZoneMode(opts) {
       return null;
     },
 
-    /** Atak gracza (F) na widoczną bandę piratów bliżej niż 0,35 ly. */
-    attack() {
-      if (zm.mode !== 'zone' || zm.locked) return false;
-      const i = zoneAttackCandidate(zm.state);
-      if (i < 0) { call('message', 'ATAK: BRAK WIDOCZNEJ BANDY PIRATÓW BLIŻEJ NIŻ 0,35 LY', 2, 'warn'); return false; }
-      zm.beginEncounter(zm.state.fleets.fleets[i].id, 'player');
-      return true;
+    /** Dawny atak (F) — dziś kontakt z flotą (`hail`); walka zaczyna się z rozmowy. */
+    attack() { return zm.hail(); },
+
+    // ── spotkania flot: kontakt i rozmowa (src/game/zone/zoneContact.js) ─────────────────────────────────────────
+
+    /**
+     * Kontakt (F / pad RT): najbliższa widoczna flota w drodze bliżej niż `ZONE_CONTACT.range` — rozmowa. Banda, która
+     * goni Atlasa, stawia warunki jak przy przechwyceniu. Zwraca rekord rozmowy albo null.
+     */
+    hail() {
+      if (zm.mode !== 'zone' || zm.locked || zm.contact) return null;
+      const st = zm.state;
+      const i = contactCandidate(st, (f) => zoneFleetVisible(st, f));
+      if (i < 0) { call('message', `KONTAKT: BRAK FLOTY BLIŻEJ NIŻ ${String(ZONE_CONTACT.range).replace('.', ',')} LY`, 2, 'warn'); return null; }
+      const f = st.fleets.fleets[i];
+      return zm.openContact(i, fleetHuntsPlayer(f) ? 'pirate' : 'player', 'hail');
+    },
+
+    /** Rozmowa z flotą `index` (`initiator` 'pirate' — banda dopadła Atlasa). Zwraca rekord albo null. */
+    openContact(index, initiator = 'player', source = 'hail') {
+      const st = zm.state;
+      if (!st || zm.mode !== 'zone' || zm.transitions.active || zm.contact) return null;
+      const c = openContact(st, index, initiator, { credits: Number(call('credits')) || 0 });
+      if (!c) return null;
+      c.source = source;
+      zm.contact = c;
+      zm.map.open = false;
+      zm.cam.free = false;
+      st.autopilot = null;
+      st.input.thrust = 0; st.input.turn = 0; st.input.burn = false;
+      zm._contactZoom = zm.cam.zoomTarget;
+      zoneLog(st, `${c.demands && c.initiator === 'pirate' ? 'Przechwycenie' : 'Kontakt'}: ${c.name}`, c.demands ? 'hot' : '');
+      call('contactOpened', c);
+      return c;
+    },
+
+    /** Wybór w rozmowie: strzałki (`d` = ±1, z pominięciem niedostępnych). */
+    contactMove(d) {
+      const c = zm.contact;
+      if (!c || !c.choices.length) return -1;
+      const n = c.choices.length;
+      let k = c.selected;
+      for (let s = 0; s < n; s++) {
+        k = (k + (d > 0 ? 1 : -1) + n) % n;
+        if (c.choices[k].enabled) break;
+      }
+      c.selected = k;
+      return k;
+    },
+
+    /** Zaznaczenie wyboru `k` (mysz nad wierszem). */
+    contactSelect(k) {
+      const c = zm.contact;
+      if (c && k >= 0 && k < c.choices.length && c.choices[k].enabled) c.selected = k;
+    },
+
+    /** Enter / pad A: zaznaczony wybór. */
+    contactConfirm() {
+      const c = zm.contact;
+      return c ? zm.contactChoose(c.selected) : null;
+    },
+
+    /** Esc / pad B: „Odleć”, gdy jest w wyborach (banda, która stawia warunki, go nie daje). */
+    contactLeave() {
+      const c = zm.contact;
+      if (!c) return null;
+      const k = c.choices.findIndex((x) => x.id === CONTACT_CHOICE.LEAVE && x.enabled);
+      if (k < 0) { call('message', 'KONTAKT: NIE DA SIĘ ODLECIEĆ — WYBIERZ', 1.6, 'warn'); return null; }
+      return zm.contactChoose(k);
+    },
+
+    /**
+     * Wybór `k` (indeks wyboru albo id) w rozmowie: skutki z `applyContactChoice`; bitwa — rozmowa zamyka się i rusza
+     * przejście `intercept`; okup — kredyty przez hak `addCredits`. Zwraca wynik albo null.
+     */
+    contactChoose(k) {
+      const c = zm.contact;
+      if (!c) return null;
+      const st = zm.state;
+      const ch = typeof k === 'string' ? c.choices.find((x) => x.id === k) : c.choices[k];
+      if (!ch) return null;
+      if (!ch.enabled) { call('message', `${ch.label.toUpperCase()}: NIEDOSTĘPNE${ch.why ? ` — ${ch.why.toUpperCase()}` : ''}`, 1.8, 'warn'); return null; }
+      const r = applyContactChoice(st, c, ch.id, { credits: Number(call('credits')) || 0 }, (text, cls) => zoneLog(st, text, cls));
+      if (r.action === 'none') return r;
+      if (r.credits) call('addCredits', r.credits);
+      if (r.action === 'battle') {
+        closeContact();
+        if (r.escapeFailed) call('message', `UCIECZKA NIEUDANA — ${String(c.name).toUpperCase()} ODCINA DROGĘ`, 2.6, 'warn');
+        zm.beginEncounter(c.fleetId, r.initiator);
+      } else if (r.action === 'close') closeContact();
+      call('contactChanged', c, r);
+      return r;
+    },
+
+    /**
+     * Łatki migawki flot do zapisu w trakcie rozmowy (rozmowa nie jest stanem zapisu: banda, która dopadła Atlasa, w
+     * zapisie wraca do pościgu — F5 w rozmowie = chwila sprzed kontaktu) albo null.
+     */
+    saveFleetPatch() {
+      return contactSaveFleetPatch(zm.contact);
     },
 
     /** Skan aktywny (X). */
     scan() {
-      if (zm.mode !== 'zone' || zm.locked) return -1;
+      if (zm.mode !== 'zone' || zm.locked || zm.contact) return -1;
       const n = zoneActiveScan(zm.state);
       if (n < 0) call('message', `SKAN: ŁADOWANIE (${Math.ceil(zm.state.scanCd)} s)`, 1.2, 'warn');
       return n;
@@ -378,7 +485,7 @@ export function createZoneMode(opts) {
 
     /** Klawisz mapy: w układzie — podgląd (przejście mapOpen / mapClose), w strefie — kamera swobodna. */
     toggleMap() {
-      if (zm.transitions.active) return zm.map.open;
+      if (zm.transitions.active || zm.contact) return zm.map.open;
       if (zm.mode === 'zone') {
         zm.map.open = !zm.map.open;
         zm.map.from = 'zone';
@@ -413,6 +520,7 @@ export function createZoneMode(opts) {
 
     /** „WYZNACZ KURS” do wybranego (albo podanego) układu. */
     plotRoute(index = zm.map.selected) {
+      if (zm.contact) return null;
       const sys = sector.systems[index];
       if (!sys) { call('message', 'MAPA: WYBIERZ UKŁAD (LPM)', 1.6, 'warn'); return null; }
       if (index === zm.pageIndex && zm.mode === 'system') { call('message', 'MAPA: TO TEN UKŁAD', 1.4, 'warn'); return null; }
@@ -430,7 +538,7 @@ export function createZoneMode(opts) {
 
     /** Autopilot (T): do okręgu (granicy) układu celu trasy, a bez trasy — wybranego układu; wlot rusza przylot. */
     autopilotToRoute() {
-      if (zm.mode !== 'zone') return null;
+      if (zm.mode !== 'zone' || zm.contact) return null;
       const i = zoneRouteIndex(zm.state) >= 0 ? zoneRouteIndex(zm.state) : zm.map.selected;
       if (i < 0) { call('message', 'AUTOPILOT: BRAK CELU (MAPA: LPM — UKŁAD, R — KURS)', 1.8, 'warn'); return null; }
       return setZoneAutopilotSystem(zm.state, i);
@@ -438,7 +546,7 @@ export function createZoneMode(opts) {
 
     /** PPM w strefie: układ → autopilot przez jego granicę (okrąg), pustka → do punktu. */
     autopilotAt(index, x, y) {
-      if (zm.mode !== 'zone') return null;
+      if (zm.mode !== 'zone' || zm.contact) return null;
       if (index >= 0) { zm.map.selected = index; return setZoneAutopilotSystem(zm.state, index); }
       return setZoneAutopilotPoint(zm.state, x, y);
     },
@@ -481,20 +589,28 @@ export function createZoneMode(opts) {
       // `hold` czekający na obraz strefy: statek strefy stoi pod zakryciem (miejsce wylotu / bitwy bez dryfu), floty
       // i zegar idą dalej
       const inZone = zm.mode === 'zone' && !zm._viewWait;
+      // rozmowa z flotą zamknięta, gdy gracz wyszedł ze strefy (przejście inną drogą — narzędzia, błąd)
+      if (zm.contact && zm.mode !== 'zone') closeContact();
+      // ROZMOWA: czas strefy stoi (floty, zegar, lot) — `stepZone` z dt 0 nic nie liczy
+      const talking = !!zm.contact;
       if (inZone) {
-        const lock = zm.locked;
+        const lock = zm.locked || talking;
         const si = st.input;
         if (lock) { si.thrust = 0; si.turn = 0; si.burn = false; }
         else { si.thrust = input?.thrust || 0; si.turn = input?.turn || 0; si.burn = !!input?.burn; }
-        stepZone(st, gameDt, true, !lock && !!input?.manual);
+        stepZone(st, talking ? 0 : gameDt, true, !lock && !!input?.manual);
       } else {
         stepZone(st, gameDt, false);
       }
-      // przechwycenia z kolejki — po trwającym przejściu (przegląd etapu 2, uwaga 7: dawniej zdarzenie ginęło, gdy
-      // trwało inne przejście albo gdy w jednym kroku przyszły dwa; banda ma już wtedy przerwę w pościgu)
-      if (st.encounters.length && !zm.transitions.active) takeEncounters();
+      // przechwycenia z kolejki — po trwającym przejściu i rozmowie (przegląd etapu 2, uwaga 7: dawniej zdarzenie
+      // ginęło, gdy trwało inne przejście albo gdy w jednym kroku przyszły dwa; banda ma już wtedy przerwę w pościgu)
+      if (st.encounters.length && !zm.transitions.active && !zm.contact) takeEncounters();
+      if (inZone && !zm.contact && !zm.transitions.active) {
+        zm.contactNear = contactCandidate(st, (f) => zoneFleetVisible(st, f));
+        pruneContactMarks(st);
+      } else if (!zm.contact) zm.contactNear = -1;
       // granica układu w strefie: wlot do okręgu znanego układu w ruchu do środka → przylot bez klawisza
-      if (inZone && st.crossing && !zm.transitions.active) {
+      if (inZone && st.crossing && !zm.transitions.active && !zm.contact) {
         const c = st.crossing;
         st.crossing = null;
         const why = arriveBlockReason({ transition: false, level: st.exploration.level[c.index] });
@@ -661,14 +777,26 @@ export function createZoneMode(opts) {
     const st = zm.state;
     const q = st.encounters;
     const nameOf = (id) => { const f = st.fleets.fleets.find((x) => x.id === id); return f ? f.name : id; };
-    let started = null;
-    for (let i = 0; i < q.length; i++) {
-      const e = q[i];
-      if (!started && zm.mode === 'zone' && zm.beginEncounter(e.fleetId, e.initiator)) { started = e; continue; }
-      const why = started ? `trwa bitwa z: ${nameOf(started.fleetId)}` : zm.mode !== 'zone' ? 'gracz poza strefą' : 'banda nie może walczyć';
+    // SPOTKANIA FLOT: banda, która dopadła Atlasa, otwiera ROZMOWĘ (walka dopiero z wyboru „Walcz”); kolejne bandy
+    // czekają w kolejce na koniec rozmowy (okup / ucieczka — następna dostaje swoją rozmowę; bitwa — po przejściu poza
+    // strefą odpadają jawnie jak dotąd)
+    while (q.length) {
+      const e = q.shift();
+      if (zm.mode === 'zone') {
+        const idx = st.fleets.fleets.findIndex((x) => x.id === e.fleetId);
+        if (idx >= 0 && zm.openContact(idx, e.initiator, 'event')) return;
+      }
+      const why = zm.mode !== 'zone' ? 'gracz poza strefą' : 'banda nie może walczyć';
       zoneLog(st, `Przechwycenie: ${nameOf(e.fleetId)} — odpada (${why})`);
     }
-    q.length = 0;
+  }
+
+  /** Koniec rozmowy: kamera wraca do zoomu sprzed niej. */
+  function closeContact() {
+    if (!zm.contact) return;
+    zm.contact = null;
+    if (zm._contactZoom > 0 && !zm.cam.free) zm.cam.zoomTarget = zm._contactZoom;
+    zm._contactZoom = 0;
   }
 
   /** Powód odmowy skoku z pola bitwy teraz (hak `disengageBlockers`) albo null. */
@@ -941,8 +1069,19 @@ export function createZoneMode(opts) {
       const maxL = C.leadMax * Math.min(zm.viewW, zm.viewH) / Math.max(1, cam.zoom);
       const ll = Math.sqrt(lx * lx + ly * ly);
       if (ll > maxL) { lx *= maxL / ll; ly *= maxL / ll; }
-      const tx = ship.x + lx;
-      const ty = ship.y + ly;
+      let tx = ship.x + lx;
+      let ty = ship.y + ly;
+      // ROZMOWA: obie strony w kadrze — środek między Atlasem a flotą, przesunięty w lewo od panelu rozmowy (prawa
+      // część kadru), zoom tak, by odstęp zajął ~35% krótszego boku (w granicach lotu i najbliższego zoomu)
+      const ct = zm.contact;
+      const cf = ct ? st.fleets.fleets[ct.index] : null;
+      if (cf && cf.id === ct.fleetId) {
+        const d = Math.sqrt((cf.x - ship.x) ** 2 + (cf.y - ship.y) ** 2);
+        const want = (0.35 * Math.min(zm.viewW, zm.viewH)) / Math.max(0.02, d);
+        cam.zoomTarget = Math.max(C.flight * u, Math.min(C.zoomMaxUser * u, want));
+        tx = (ship.x + cf.x) / 2 + (0.16 * zm.viewW) / Math.max(1, cam.zoom);
+        ty = (ship.y + cf.y) / 2;
+      }
       if (!cam.init) {
         cam.x = tx; cam.y = ty; cam.vx = 0; cam.vy = 0; cam.init = true;
       } else if (dt > 0) {

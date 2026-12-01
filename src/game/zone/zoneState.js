@@ -92,6 +92,12 @@ export function createZoneState(sector, opts = {}) {
      * przejścia, pierwsza banda dostaje bitwę, reszta odpada jawnie (dziennik; `zoneMode.js`).
      */
     encounters: [],
+    /**
+     * Spotkania flot (rozmowa — src/game/zone/zoneContact.js): znaczniki informacji z rozmów na mapie
+     * { x, y, label, kind, t } i chwila ostatniego pytania floty o wieści (id → zegar strefy). Nie w zapisie.
+     */
+    contactMarks: [],
+    contactAsked: {},
     scanCd: 0,
     /** Fala skanu aktywnego: { t (zegar strefy startu albo −1), x, y }. */
     scanPulse: { t: -1, x: 0, y: 0 },
