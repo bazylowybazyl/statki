@@ -20,7 +20,8 @@
 import { FACTIONS } from '../../data/factions.js';
 import { CONTACT_LINES, CONTACT_DIRECTIONS, CONTACT_STANCE } from '../../data/zone/contactLines.js';
 import {
-  FLEET_KINDS, FLEET_MODE, FLEET_HULL_CLASSES, TARGET_PLAYER, fleetComposition, fleetSizeOf, fleetBreakOffPlayer
+  FLEET_KINDS, FLEET_MODE, FLEET_HULL_CLASSES, TARGET_PLAYER, fleetComposition, fleetSizeOf, fleetBreakOffPlayer,
+  fleetVisibleToPlayer
 } from '../sector/sectorFleets.js';
 import { SECTOR_FLIGHT } from '../sector/sectorFlight.js';
 import { hashU32 } from '../sector/sectorRandom.js';
@@ -159,9 +160,13 @@ export function contactEscapeRoll(f) {
   return hashU32('ucieczka', f.id, f.rng >>> 0) / 4294967296;
 }
 
+/** Frakcja floty do panelu ('' — bandy piratów: rodzaj „banda piratów” mówi wszystko). */
 function factionName(f) {
-  return FACTIONS[f.faction]?.name || (f.kind === 'pirate' ? 'piraci' : '—');
+  if (f.kind === 'pirate') return '';
+  return FACTIONS[f.faction]?.name || '—';
 }
+/** Rodzaj floty do panelu. */
+const KIND_LABEL = Object.freeze({ trade: 'konwój kupiecki', patrol: 'patrol', pirate: 'banda piratów' });
 
 function fmtTime(s) {
   return s >= 60 ? `${Math.round(s / 60)} min` : `${Math.round(s)} s`;
@@ -189,7 +194,7 @@ export function openContact(state, index, initiator, ctx = {}) {
     name: f.name,
     faction: f.faction || null,
     factionName: factionName(f),
-    kindLabel: FLEET_KINDS[f.kind]?.label || f.kind,
+    kindLabel: KIND_LABEL[f.kind] || FLEET_KINDS[f.kind]?.label || f.kind,
     stance: stance.label,
     stanceTone: stance.tone,
     classes: cls.groups,
@@ -283,14 +288,20 @@ export function pruneContactMarks(state) {
   m.length = k;
 }
 
-/** Najbliższa banda w drodze do (x, y) w promieniu `range` [ly] (indeks albo −1). */
+/**
+ * Najbliższa banda w drodze do (x, y) w promieniu `range` [ly] (indeks albo −1), której gracz NIE widzi (czujniki,
+ * przekaźniki rdzenia) — informacja z rozmowy daje coś nowego, nie to, co i tak jest na mapie.
+ */
 function nearestBand(state, x, y, range, skipId = null) {
   let best = -1;
   let bd = range * range;
   const list = state.fleets.fleets;
+  const sh = state.ship;
+  const sm = Number.isFinite(sh.zone?.sensorMul) ? sh.zone.sensorMul : 1;
   for (let i = 0; i < list.length; i++) {
     const p = list[i];
     if (p.kind !== 'pirate' || !fleetContactable(p) || p.id === skipId) continue;
+    if (fleetVisibleToPlayer(p, state.sector, sh, sm)) continue;
     const d = (p.x - x) ** 2 + (p.y - y) ** 2;
     if (d < bd) { bd = d; best = i; }
   }

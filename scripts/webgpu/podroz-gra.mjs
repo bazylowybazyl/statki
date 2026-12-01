@@ -694,15 +694,19 @@ for (const [mi, mode] of modes.entries()) {
           { name: c4?.name, info: r4?.info, lines: r4?.contact?.lines });
         // K5. F5 w rozmowie z bandą, która dopadła → po wczytaniu banda dopada od nowa
         krok('kontakt: F5 w rozmowie', LOAD_LIMIT);
+        // floty postawione obok we wcześniejszych krokach (konwój, patrol — patrol rozbiłby bandę, zanim ta dopadnie
+        // Atlasa) odsunięte o 40 ly
+        await ev(`(() => { const st = window.ZoneDev.state(); for (const g of st.fleets.fleets) if ((g.x - st.ship.x) ** 2 + (g.y - st.ship.y) ** 2 < 9) { g.x += 40; g.y += 40; } return true; })()`);
         const c5 = await ev('window.ZoneDev.contact(null, "pirate", "pirate", 0.1)');
         await step(4);
-
+        const fleet5 = (id) => ev(`(() => { const st = window.ZoneDev.state(); const f = st.fleets.fleets.find((x) => x.id === ${JSON.stringify(id)}); return f ? { mode: f.mode, target: f.target, d: Math.round(Math.hypot(f.x - st.ship.x, f.y - st.ship.y) * 1000) / 1000 } : null; })()`);
         await f5('&strefa=1', 'kontakt: F5 w rozmowie');
+        const saved5 = await ev(`(() => { const g = JSON.parse(localStorage.getItem("game") || "null"); const f = g?.zone?.fleets?.fleets?.find((x) => x.id === ${JSON.stringify(c5?.fleetId)}); return f ? { mode: f.mode, target: f.target, playerCooldown: f.playerCooldown, loc: g.zone.location?.kind } : null; })()`);
         await loadFromMenu();
         const ok5 = await runUntil('!!window.ZoneDev.contactState()', 600, 10);
         const c5b = await cs();
         check('F5 w rozmowie z bandą: zapis bez rozmowy (banda w pościgu) — po wczytaniu banda dopada od nowa i rozmowa wraca',
-          !!c5 && ok5 && c5b?.fleetId === c5.fleetId && c5b.demands, { przed: c5?.fleetId, po: c5b?.fleetId });
+          !!c5 && ok5 && c5b?.fleetId === c5.fleetId && c5b.demands, { przed: c5?.fleetId, po: c5b?.fleetId, zapis: saved5, flotaPo: c5 ? await fleet5(c5.fleetId) : null });
         // K6. Ucieczka (nurt): reguła jawna, wynik z hasza floty — udana: odpowiedź; nieudana: bitwa
         krok('kontakt: ucieczka');
         if (!c5b) await ev('window.ZoneDev.contact(null, "pirate", "pirate")');

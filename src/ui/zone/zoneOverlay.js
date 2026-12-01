@@ -171,6 +171,8 @@ function contactHullImage(kind, cls) {
   }
   return { img: rec.ok ? rec.img : null, len: rec.len };
 }
+/** Krótkie nazwy klas w siatce panelu (kolumna ~120 px). */
+const CONTACT_CLASS_SHORT = Object.freeze({ frachtowiec: 'frachtowiec', ciezki: 'ciężki frachtowiec' });
 const C_TONE = Object.freeze({ hot: '#ff8f80', good: '#9ff5c4', '': 'rgba(170, 210, 255, 0.95)' });
 
 function makeCanvas(w, h) {
@@ -214,7 +216,7 @@ export function createZoneOverlay(sector) {
   // panel rozmowy z flotą: napisy pieczone przy zmianie treści (`c.rev`) i szerokości; prostokąty wyborów (mysz)
   const TALK = {
     c: null, rev: -1, w: 0, keys: '',
-    head: '', sub: '', ships: '', lines: [], choices: [], hint: '', headColor: C_TEXT, stanceColor: C_TEXT,
+    head: '', sub: '', ships: '', lines: [], choices: [], cls: [], hint: '', headColor: C_TEXT, stanceColor: C_TEXT,
     hits: [{ x: 0, y: 0, w: 0, h: 0, on: false }, { x: 0, y: 0, w: 0, h: 0, on: false }, { x: 0, y: 0, w: 0, h: 0, on: false }, { x: 0, y: 0, w: 0, h: 0, on: false }]
   };
   // karta układu na mapie: do 8 wierszy, klucz całej karty
@@ -1027,9 +1029,11 @@ export function createZoneOverlay(sector) {
     TALK.c = c; TALK.rev = c.rev; TALK.w = w; TALK.keys = keysK;
     TALK.head = `KONTAKT · ${c.name}`;
     TALK.headColor = c.kind === 'pirate' ? '#ff9b8a' : c.kind === 'trade' ? '#9ff5c4' : (FACTIONS[c.faction]?.color || '#a8d8ff');
-    TALK.sub = `${c.kindLabel} · ${c.factionName} · nastawienie: ${c.stance}`;
+    TALK.sub = `${c.kindLabel}${c.factionName ? ` · ${c.factionName}` : ''} · nastawienie: ${c.stance}`;
+    TALK.cls.length = 0;
+    for (const g of c.classes) TALK.cls.push(`${g.n} × ${CONTACT_CLASS_SHORT[g.cls] || g.label}`);
     TALK.stanceColor = C_TONE[c.stanceTone] || C_TEXT;
-    TALK.ships = `okrętów: ${c.ships} · ${fmtNum(c.dist, 2)} ly`;
+    TALK.ships = `okrętów: ${c.ships} · odległość ${fmtNum(c.dist, 2)} ly`;
     // linie floty w cudzysłowie, zawijane do szerokości panelu
     ctx.font = F_13;
     TALK.lines.length = 0;
@@ -1064,9 +1068,12 @@ export function createZoneOverlay(sector) {
     const x = Math.max(12, W - PW - 28);
     let y = Math.max(46, H * 0.12);
     bakeContact(ctx, c, PW - 2 * pad, o);
-    // wysokość panelu: nagłówek 2 wiersze, sylwetki (rzędy po ~5 klas), linie, wybory, podpowiedź
-    const rowsShips = Math.max(1, Math.ceil(c.classes.length / 4));
-    const hPanel = pad + 20 + 18 + rowsShips * 40 + 20 + TALK.lines.length * 18 + 12 + TALK.choices.length * 28 + 26 + pad;
+    // wysokość panelu: nagłówek 2 wiersze, siatka sylwetek (3 kolumny, rząd 50 px), wiersz liczby okrętów, linie, wybory,
+    // podpowiedź
+    const COLS = 3;
+    const colW = (PW - 2 * pad) / COLS;
+    const rowsShips = Math.max(1, Math.ceil(c.classes.length / COLS));
+    const hPanel = pad + 20 + 18 + 8 + rowsShips * 50 + 18 + 10 + TALK.lines.length * 18 + 12 + TALK.choices.length * 28 + 26 + pad;
     ctx.fillStyle = 'rgba(5, 10, 20, 0.84)';
     ctx.fillRect(x, y, PW, hPanel);
     ctx.strokeStyle = TALK.headColor;
@@ -1084,19 +1091,19 @@ export function createZoneOverlay(sector) {
     ctx.font = F_12;
     ctx.fillStyle = TALK.stanceColor;
     ctx.fillText(TALK.sub, tx, yy);
-    yy += 12;
-    // sylwetki klas: rysunek (długość ∝ klasa) i liczba
-    let sx = tx;
-    let col = 0;
+    yy += 8;
+    // sylwetki klas w siatce: rysunek (długość ∝ klasa, w granicach kolumny) nad podpisem „N × klasa”
     for (let g = 0; g < c.classes.length; g++) {
       const cl = c.classes[g];
       const h = contactHullImage(c.kind, cl.cls);
-      const L = 26 + (h.len - 6) * 4.2;
-      if (col === 4) { col = 0; sx = tx; yy += 40; }
-      const cy = yy + 18;
+      const L = Math.min(colW - 10, 30 + (h.len - 6) * 6);
+      const sx = tx + (g % COLS) * colW;
+      const top = yy + Math.floor(g / COLS) * 50;
+      const cy = top + 16;
       if (h.img) {
         const ar = h.img.naturalHeight / Math.max(1, h.img.naturalWidth);
-        ctx.drawImage(h.img, sx, cy - (L * ar) / 2, L, L * ar);
+        const hh = Math.min(26, L * ar);
+        ctx.drawImage(h.img, sx, cy - hh / 2, hh / ar, hh);
       } else {
         // znak zastępczy (rysunek się wczytuje): grot
         ctx.fillStyle = TALK.headColor;
@@ -1107,15 +1114,13 @@ export function createZoneOverlay(sector) {
       }
       ctx.font = F_11;
       ctx.fillStyle = C_DIM;
-      ctx.fillText(`${cl.n} × ${cl.label}`, sx, cy + 20);
-      sx += Math.max(L, 80) + 12;
-      col++;
+      ctx.fillText(TALK.cls[g] || '', sx, top + 42);
     }
-    yy += 40;
+    yy += rowsShips * 50 + 8;
     ctx.font = F_11;
     ctx.fillStyle = C_MUTED;
-    ctx.fillText(TALK.ships, tx, yy + 4);
-    yy += 22;
+    ctx.fillText(TALK.ships, tx, yy);
+    yy += 28;
     // linie floty
     ctx.font = F_13;
     ctx.fillStyle = C_TEXT;

@@ -182,15 +182,23 @@ test('patrol: zgłoszenie — banda w rejonie (znacznik) albo kryjówka piratów
   assert.ok(sector.pirateBases.includes(r.info.index));
   assert.ok(st.exploration.level[r.info.index] >= EXPLORE.SEEN);
   assert.equal(st.contactMarks.at(-1).kind, 'hideout');
-  // banda w rejonie patrolu
+  // banda w rejonie patrolu, poza czujnikami Atlasa i przekaźnikami rdzenia (na pograniczu) — informacja nowa
   const st2 = fresh();
+  const base = sector.systems[sector.pirateBases[0]];
+  st2.ship.x = base.x + 1.5; st2.ship.y = base.y;
   const j = place(st2, 'patrol');
   const band = st2.fleets.fleets.find((x) => x.kind === 'pirate');
-  band.mode = FLEET_MODE.LOITER; band.x = st2.fleets.fleets[j].x + 4; band.y = st2.fleets.fleets[j].y;
+  for (const g of st2.fleets.fleets) if (g.kind === 'pirate' && g !== band) { g.mode = FLEET_MODE.GONE; g.timer = 1e9; }
+  band.mode = FLEET_MODE.LOITER; band.x = st2.ship.x + 10; band.y = st2.ship.y;
+  assert.equal(zoneFleetVisible(st2, band), false, 'banda poza czujnikami');
   const r2 = applyContactChoice(st2, openContact(st2, j, 'player'), 'report');
   assert.equal(r2.info.kind, 'band');
   assert.equal(r2.info.fleetId, band.id);
   assert.equal(st2.contactMarks.at(-1).kind, 'band');
+  // banda, którą gracz i tak widzi — nie jest informacją (kryjówka zamiast niej)
+  band.x = st2.ship.x + 2;
+  st2.contactAsked = {};
+  assert.equal(applyContactChoice(st2, openContact(st2, j, 'player'), 'report').info.kind, 'hideout');
   void p;
 });
 

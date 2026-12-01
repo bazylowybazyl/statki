@@ -46,7 +46,7 @@ export const CONTACT_LINES = Object.freeze({
   /** Konwój: wieści — banda w pobliżu. */
   tradeNewsPirates: Object.freeze([
     Object.freeze(['Uważaj na {banda}, {kierunek} stąd, około {dist} ly.', 'Zaznaczamy na twojej mapie.']),
-    Object.freeze(['Banda {banda} krąży {kierunek}, jakieś {dist} ly.', 'Omijamy ją szerokim łukiem.'])
+    Object.freeze(['{banda} krąży {kierunek}, jakieś {dist} ly stąd.', 'Omijamy ją szerokim łukiem.'])
   ]),
   /** Konwój: nic nowego. */
   tradeNothing: Object.freeze([
@@ -61,7 +61,7 @@ export const CONTACT_LINES = Object.freeze({
   ]),
   /** Patrol: banda w rejonie. */
   patrolPirates: Object.freeze([
-    Object.freeze(['Banda {banda} była widziana {kierunek}, około {dist} ly stąd.', 'Zaznaczamy na twojej mapie.']),
+    Object.freeze(['{banda} była widziana {kierunek}, około {dist} ly stąd.', 'Zaznaczamy na twojej mapie.']),
     Object.freeze(['Mamy kontakt z {banda}: {kierunek}, {dist} ly.', 'Nie wchodź im w drogę sam.'])
   ]),
   /** Patrol: kierunek do kryjówki. */
