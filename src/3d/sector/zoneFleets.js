@@ -17,7 +17,8 @@
 // bezwładność wg klasy, szyk wg rodzaju floty, odpychanie, dryf na postoju). Bufor storage OKRĘTÓW `(1 + samples) ×
 // okręty` vec4 (ox, oy [u — px logiczne przy skali ikon 1], kurs, ciąg): przedział 0 — teraz, 1…samples — pierścień
 // próbek (głowa `ringHead`, próbki razem z historią wiersza); punkt ogona = położenie floty w chwili próbki + przesunięcie
-// okrętu z tej próbki × (skala ikon / zoom). Wysyłka: przedział „teraz” co klatkę, próbka — jej przedział (zakresy).
+// okrętu z tej próbki × (skala ikon / zoom). Wysyłka: przedział „teraz” co klatkę, próbka — jej przedział (dwa rozłączne
+// zakresy `zbierzZakresy`, nie jeden od zera do głowy — ten wysyłał średnio pół bufora co próbkę).
 // `?szyk=stary` — dawny sztywny szyk `fleetFormation` (ten sam graf i bufor co przed zmianą).
 import * as THREE from 'three/webgpu';
 import {
@@ -29,8 +30,8 @@ import { createCanvas2D, loadImageBitmap } from '../canvas2d.js';
 import { fleetComposition, hashU32, FLEET_KINDS, SECTOR_FLIGHT, CORE_FACTIONS } from '../../game/sector/index.js';
 import { FACTIONS } from '../../data/factions.js';
 import { zoneShipScale } from '../../render/zoneScreen.js';
-import { FleetMotion, MAP_HULL_LEN, formationMarkRadius } from '../../render/zoneFleetMotion.js';
-import { zbierzZakres, zbierzCaly } from '../zakresyWysylki.js';
+import { FleetMotion, MAP_HULL_LEN, MOTION, formationMarkRadius } from '../../render/zoneFleetMotion.js';
+import { zbierzZakresy, zbierzZakresyCaly } from '../zakresyWysylki.js';
 
 /**
  * Sylwetki: klucz → plik sprite'a gry i długość ikony [px CSS przy skali 1 — zoom lotu 190 px/ly]. Małe jak na mapie
@@ -569,12 +570,16 @@ export class ZoneFleets {
     const k = this.shipScale.value / Math.max(1e-6, this.U.pxPerLy.value);
     const act = this._act;
     const camOk = Number.isFinite(camX) && hw > 0;
+    // mapa z daleka (`MOTION.simZoomMin`): ruchu nie widać — wiersze zimne, okręty zostają na ostatnich przesunięciach
+    const sim = this.U.pxPerLy.value >= MOTION.simZoomMin;
     for (let r = 0; r < n; r++) {
       const m = M.radius[r] * k * 1.6 + 0.6;
-      act[r] = !camOk || (Math.abs(view.fleetX[r] - camX) < hw + m && Math.abs(view.fleetY[r] - camY) < hh + m) ? 1 : 0;
+      act[r] = sim && (!camOk || (Math.abs(view.fleetX[r] - camX) < hw + m && Math.abs(view.fleetY[r] - camY) < hh + m)) ? 1 : 0;
       this._alive[r] = this.hist[r * STRIDE * 4 + 3];
     }
     for (let r = n; r < act.length; r++) act[r] = 0;
+    const sh = view.ship;
+    M.setAtlas(Number(sh.x) || 0, Number(sh.y) || 0, sh.visible === 0 || sh.visible === false ? 0 : 1);
     M.update(t, view.fleetX, view.fleetY, view.fleetHeading, view.fleetSpeed, act, this._alive, n);
     let snap = false;
     for (let r = 0; r < n; r++) {
@@ -599,7 +604,7 @@ export class ZoneFleets {
     const ship = view.ship;
     const thr = Math.min(1, (Number(ship.speed) || 0) / SECTOR_FLIGHT.cruise);
     this._putShip(0, this.atlasShip, 0, 0, Number(ship.heading) || 0, thr);
-    if (snap || this._fullUpload) { zbierzCaly(this.shipHistAttr); this._fullUpload = false; } else zbierzZakres(this.shipHistAttr, 0, this.shipCount * 4);
+    if (snap || this._fullUpload) { zbierzZakresyCaly(this.shipHistAttr); this._fullUpload = false; } else zbierzZakresy(this.shipHistAttr, 0, this.shipCount * 4);
   }
 
   /** Próbka historii okrętów: głowa pierścienia o jeden, przedział głowy = „teraz”. */
@@ -610,7 +615,7 @@ export class ZoneFleets {
     const S = this.shipCount * 4;
     const dst = (1 + this._head) * S;
     this.shipHist.copyWithin(dst, 0, S);
-    zbierzZakres(this.shipHistAttr, dst, S);
+    zbierzZakresy(this.shipHistAttr, dst, S);
   }
 
   // ── ogony ──────────────────────────────────────────────────────────────────────────────────────────

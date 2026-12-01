@@ -1,7 +1,8 @@
 // SERIE KLATEK RUCHU OKRĘTÓW FLOT NA MAPIE STREFY (reguła `strefa-obraz` § „Ruch okrętów flot”): strona robocza
 // `strefa-szyk-strona.html` — sam obraz strefy (`ZoneImage`, ten sam moduł co gra) z postem jak gra, jedna flota prowadzona
-// scenariuszem. Ruchu nie ocenisz z jednego zrzutu: każda seria to kadry co `every` s (kamera za flotą albo stoi w miejscu
-// hamowania), na końcu zestawienie kadrów (`strefa-szyk-zestaw.py`: wycinek wokół floty, podpis czasu). `--stary 1` —
+// scenariuszem (spotkanie — dwie floty i Atlas, z postojem zegara strefy jak w rozmowie). Ruchu nie ocenisz z
+// jednego zrzutu: każda seria to kadry co `every` s (kamera za flotą albo stoi w miejscu hamowania), na końcu
+// zestawienie kadrów (`strefa-szyk-zestaw.py`: wycinek wokół floty, podpis czasu). `--stary 1` —
 // to samo z `?szyk=stary` (dawny sztywny szyk) do porównania; `--koszt 1` — CPU `update` i GPU klatki obrazu przy całym
 // sektorze w ruchu (cała mapa i zoom lotu), nowy i stary szyk.
 // STRAŻNIK GRY: przed startem i przed każdą serią — działająca gra użytkownika (`STRAZ_GRY`) przerywa przebieg (kod 4);
@@ -73,7 +74,10 @@ const SERIE = {
   'zakret-konwoj-190': { kind: 'trade', scenario: 'zakret', zoom: 190, every: 1 },
   'zakret-piraci-190': { kind: 'pirate', scenario: 'zakret', zoom: 190, every: 0.6 },
   'postoj-piraci-760': { kind: 'pirate', scenario: 'postoj', zoom: 760, every: 2 },
-  'postoj-patrol-190': { kind: 'patrol', scenario: 'postoj', zoom: 190, every: 2 }
+  'postoj-patrol-190': { kind: 'patrol', scenario: 'postoj', zoom: 190, every: 2 },
+  // spotkanie: banda i konwój naprzeciw, Atlas obok; od 9 do 12 s czas strefy stoi (rozmowa)
+  'spotkanie-190': { kind: 'pirate', scenario: 'spotkanie', zoom: 190, every: 1, follow: false },
+  'spotkanie-500': { kind: 'pirate', scenario: 'spotkanie', zoom: 500, every: 1, follow: false }
 };
 const names = args.serie ? String(args.serie).split(',') : Object.keys(SERIE);
 const warianty = args.stary === '1' ? ['nowy', 'stary'] : ['nowy'];

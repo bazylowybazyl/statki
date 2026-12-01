@@ -6,6 +6,8 @@ paths:
   - "scripts/webgpu/strefa-obraz-gra.mjs"
   - "scripts/webgpu/strefa-wypiek.mjs"
   - "scripts/webgpu/strefa-tlo.mjs"
+  - "scripts/webgpu/strefa-szyk.mjs"
+  - "src/render/zoneFleetMotion.js"
   - "public/assets/strefa/**"
 ---
 
@@ -100,6 +102,61 @@ Stan: scena strefy w grze w obu trybach renderu — warstwy dema `dema/mapa-gwie
   w `zoneClouds.js` (§ „Chmury strefy”). Losowość obrazu (błyski, pioruny) — `fxRandom`.
 - PUŁAPKA KWADU W OSIACH GRY: siatka liczona w osiach strefy (y w dół) i odbijana do sceny (Y = −y) ma odwrócony zwrot
   trójkątów — kwad znika BEZ błędu (culling tyłu). Pozycja wierzchołka: `gy = y − q.y · r` (wzór chmur i duszków mgławic).
+
+## Ruch okrętów flot (słowa użytkownika 2026-12-01: „obecnie latają jako zbita kupa — da się zrobić, żeby były trochę bardziej »fizyczne«?”)
+
+- CO TO JEST: OBRAZ, nie rozgrywka. Flota w grze zostaje jednym punktem (`src/game/sector/` — siła, wykrycie,
+  przechwycenie, zasięg ataku i kontaktu od punktu, zapis); każdy okręt na mapie to własne ciało liczone po stronie
+  renderu z widoku klatki (`fleetX / Y / Heading / Speed`). Model: czysty moduł `src/render/zoneFleetMotion.js`
+  (`FleetMotion`, bez three i DOM), obraz: `zoneFleets.js` (szyk `nowy`). Kółko floty w nakładce, podpis i linia
+  pościgu — na PUNKCIE floty (`zoneFleetCircleR` w `zoneOverlay.js`: od zoomu ~40 promień szyku z jego składu).
+- MODEL: jednostka `u` = px logiczny przy skali ikon 1 (jak `MAP_HULL_LEN`); dynamika w skali lotu (`MOTION_LY_PER_U`
+  = `zoneShipScale(190) / 190` ly). Stan okrętu = przesunięcie i prędkość WZGLĘDEM punktu floty; zmiana prędkości floty
+  działa jak siła bezwładności, okręt przewiduje jej część `ff` swojej klasy (reszta = uchyb sprężyny A / w²). Miejsce w
+  szyku obraca się kursem floty; sprężyna krytyczna do miejsca (z prędkością miejsca), przyspieszenie przycięte w osiach
+  okrętu (`agi` × manewr rodzaju floty, hamowanie i bok — części), prędkość ≤ `vMaxMul` × prędkość rodzaju, kurs za
+  prędkością (limit `turn`), odpychanie żywych okrętów floty (`sepK`, `sepAcc`). Postój (prędkość floty / prędkość
+  rodzaju < 0,35): szyk luźniejszy (`idleLoose`), okręty krążą wokół miejsc (`wander`, zwrot wspólny dla floty).
+- SPOTKANIE FLOT (kontakt ≤ 0,35 ly — prośba sesji prowadzącej 2026-12-01: „dwie grupy naprzeciw siebie, a nie jedna
+  kupa”): floty w kadrze, których szyki nachodzą (punkty bliżej niż R_a + R_b, R — promień szyku), przesuwają CAŁE
+  miejsca szyku od siebie (`gx / gy`, cel z `_groupTargets`: mniejsza flota ustępuje bardziej, od Atlasa odsuwa się
+  sama flota; najwyżej `groupMax` × R, dojście `groupRate`), a pojedyncze okręty odpychają się od sylwetki Atlasa
+  (`setAtlas` — punkt statku gracza, nieruchomy). Punkty flot, kółka i zasięgi zostają; w skrajnym przypadku (dwie floty
+  w jednym punkcie) okręty sięgają ~1,85 R od punktu (~68 px przy zoomie lotu).
+- CZAS STREFY STOI (rozmowa z flotą, pauza): `view.time` się nie zmienia → przyrost 0, zero kroków, krążenie liczone z
+  zegara też stoi — okręty stoją dokładnie w miejscu (test); to nie przerwa — bez stawiania na miejscach.
+- STAŁE — trzy nazwane tabele w `zoneFleetMotion.js`: `SHIP_MOTION` (klasa okrętu: `agi`, `w`, `turn`, `ff`),
+  `FLEET_MOTION` (rodzaj floty: odstępy, rozrzut, luz i krążenie na postoju, `vMaxMul`), `MOTION` (krok, progi skoku,
+  promień szyku, odpychanie). Długości ikon `MAP_HULL_LEN` (wpis obrazu okrętu `MAP_HULLS` bierze je stąd).
+- SZYK (`formationLayout`): konwój — kolumna frachtowców (dwie przy > 4) z niszczycielem na czele i fregatami parami na
+  skrzydłach, patrol — klin (prowadzący na czele, rzędy do √(1,1 n)), piraci — luźna wataha (spirala z rozrzutem);
+  miejsca rozsunięte do odległości odpychania (bez wiecznego przepychania), promień najwyżej `radiusMax` (ściśnięcie
+  do `minSquash`). Promień w locie ≤ ~45 u (~52 px przy zoomie lotu; atak / kontakt 0,35 ly = 66 px) — strażnik w teście.
+- CZAS I SKOKI: krok stały `MOTION.h` (1/120 s) z akumulatorem i interpolacją do chwili klatki; czas z zegara strefy
+  (`view.time` — worker pomija strony, przyrost liczy się od ostatniej przetworzonej). Na miejscach od razu (`snapped`):
+  pierwsza klatka, przerwa > `maxGap` (otwarcie mapy, przejście), cofnięcie czasu, skok punktu floty (przewinięcie,
+  teleport), wiersz wchodzący w kadr (wiersze poza kadrem + zapas szyku i ogona są ZIMNE — nie liczone). Wiersz, który
+  stanął na miejscach, dostaje bieżące przesunięcia we wszystkich próbkach ogona i martwe próbki położenia (bez kresek
+  ze starego szyku). Mapa z daleka (zoom < `MOTION.simZoomMin` 30 jednostek / ly) — ruch nie jest liczony (wszystkie
+  wiersze zimne; okręty po kilka px, a cały sektor kosztował ~0,27 ms CPU klatki przy 60 Hz).
+- BUFOR OKRĘTÓW (szyk `nowy`): storage `strefaFlotyOkrety` (1 + `TRAIL.samples`) × okręty vec4 (ox, oy [u], kurs, ciąg):
+  przedział 0 — teraz, 1…samples — pierścień próbek (głowa `ringHead`, przesuwana razem z historią wiersza). Punkt
+  sylwetki i ogona = położenie wiersza (teraz / próbka) + przesunięcie okrętu × (skala ikon / zoom); ogon i dysze z
+  WŁASNEJ drogi i ciągu okrętu. Wysyłka zakresami: przedział „teraz” co klatkę, przedział próbki co `TRAIL.every` — dwa
+  rozłączne zakresy (`zbierzZakresy`), całość tylko przy `snapped`. Rysunki bez zmian (trzy, te same instancje). Atlas =
+  ostatni okręt, przesunięcie 0.
+- A/B: `?szyk=stary` (`zoneFormationFromSearch`, `ZoneImage` `opts.szyk`) — dawny sztywny szyk `fleetFormation`: ten sam
+  WGSL i te same atrybuty co przed zmianą, kółko nakładki dawne.
+- PUŁAPKA: w pętli kroku liczby double NIE idą argumentami wywołań metod (V8 pakuje je w HeapNumber, gdy nie wklei
+  wywołania — ~1,4 KB na klatkę przy całym sektorze); parametry kroku i miejsca przez tablice `_p` / `_s`.
+- JAK SPRAWDZIĆ: `node --test tests/zoneFleetMotion.test.mjs tests/zoneOverlayFleetSync.test.mjs` (szyk w zasięgu, na
+  miejscach przy skokach, ciężkie z tyłu przy ruszaniu i z przodu przy hamowaniu, zakręt bez rozpadu, odpychanie i
+  dryf, determinizm i pomijanie stron, bez alokacji, `?szyk=stary`, pierścień jak w shaderze); serie klatek:
+  `HULLFALL_HARNESS_TAKT=1 node scripts/webgpu/strefa-szyk.mjs [--out .tmp/raport/szyk] [--serie zakret-patrol-190,…]
+  [--stary 1] [--koszt 1]` (strona robocza `strefa-szyk-strona.html` — jedna flota prowadzona scenariuszem: zakręt,
+  ruszanie, hamowanie, postój, a w serii `spotkanie-*` banda i konwój naprzeciw przy Atlasie z postojem zegara; zoom
+  lotu i najbliżej; `--koszt 1` — CPU `update` i GPU klatki przy całym sektorze w ruchu), zestawienie `python scripts/webgpu/strefa-szyk-zestaw.py <seria> <wynik.png> [--w 480 --h 360 --dx 0 --dy 0]`.
+  W grze: `strefa-obraz-gra.mjs --tylko sektor,floty` (oba tryby, 0 błędów, 0 pipeline'ów sync).
 
 ## Tło strefy (warianty do wyboru; słowa użytkownika 2026-11-30)
 

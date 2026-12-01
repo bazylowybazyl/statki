@@ -43,7 +43,10 @@ const SCEN = {
   // przelot 2 s, hamowanie z przyspieszeniem rodzaju do zera (przy układzie), postój
   hamowanie: { T: 14, plan: (t, k, s) => ({ v: t < 2 ? k.speed : Math.max(0, s.v - k.accel / 60), w: 0 }) },
   // flota stojąca przy układzie — dryf okrętów
-  postoj: { T: 24, plan: () => ({ v: 0, w: 0 }) }
+  postoj: { T: 24, plan: () => ({ v: 0, w: 0 }) },
+  // SPOTKANIE (kontakt ≤ 0,35 ly): banda i konwój lecą naprzeciw, hamują 0,1 ly od siebie obok Atlasa; od 9 s czas
+  // strefy STOI (rozmowa), od 12 s rusza dalej
+  spotkanie: { T: 16, meet: true, plan: (t, k, s) => ({ v: t < 4 ? k.speed : Math.max(0, s.v - k.accel / 60), w: 0 }) }
 };
 
 try {
@@ -93,11 +96,33 @@ try {
     view.fleetFaction[i] = CORE_FACTIONS.indexOf(f.faction);
     view.fleetMode[i] = 1;
   });
-  const S = { fi: 0, x: 0, y: 0, h: 0, v: 0, t: 0, t0: 0, scen: null, k: null, zoom: 190, follow: true, camX: 0, camY: 0 };
+  const S = { fi: 0, x: 0, y: 0, h: 0, v: 0, t: 0, t0: 0, scen: null, k: null, zoom: 190, follow: true, camX: 0, camY: 0, meet: null };
   let clock = 100;
 
   function frame(dt) {
-    clock += dt;
+    // spotkanie: zegar strefy stoi od 9 do 12 s scenariusza (rozmowa), klatki obrazu idą dalej
+    const stand = S.meet && S.t >= 9 && S.t < 12;
+    if (!stand) clock += dt;
+    if (S.meet) {
+      const M = S.meet;
+      for (const f of M.fl) {
+        const p = S.scen.plan(S.t, f.k, f);
+        if (!stand) {
+          f.v = p.v;
+          f.x += Math.cos(f.h) * f.v * dt;
+          f.y += Math.sin(f.h) * f.v * dt;
+        }
+        view.fleetX[f.i] = f.x; view.fleetY[f.i] = f.y; view.fleetHeading[f.i] = f.h; view.fleetSpeed[f.i] = stand ? 0 : f.v;
+      }
+      S.t += dt;
+      view.time = clock;
+      view.camX = S.camX; view.camY = S.camY;
+      view.zoom = S.zoom * unit;
+      const sh = view.ship;
+      sh.visible = 1; sh.x = M.ax; sh.y = M.ay; sh.heading = -1.2; sh.speed = 0; sh.drive = 0; sh.burn = false;
+      image.update(view, innerWidth, innerHeight, 1);
+      return;
+    }
     if (S.scen) {
       const p = S.scen.plan(S.t, S.k, S);
       S.v = p.v;
@@ -133,6 +158,25 @@ try {
     S.camX = f.x + Math.cos(S.h) * stop * 0.8;
     S.camY = f.y + Math.sin(S.h) * stop * 0.8;
     for (let i = 0; i < F.length; i++) view.fleetVisible[i] = i === S.fi ? 1 : 0;
+    S.meet = null;
+    if (S.scen.meet) {
+      // banda (ten rodzaj) z lewej, konwój z prawej; spotkanie w punkcie floty A, Atlas 0,12 ly obok
+      const ib = F.findIndex((g) => g.kind === 'trade');
+      const cx = f.x;
+      const cy = f.y;
+      const kb = FLEET_KINDS.trade;
+      const run = (k) => k.speed * 4 + (k.speed * k.speed) / (2 * k.accel);
+      const A = { i: S.fi, k: S.k, x: cx - 0.05 - run(S.k), y: cy, h: 0, v: S.k.speed };
+      const B = { i: ib, k: kb, x: cx + 0.05 + run(kb), y: cy + 0.02, h: Math.PI, v: kb.speed };
+      S.meet = { fl: [A, B], ax: cx + 0.01, ay: cy + 0.12 };
+      view.fleetVisible[ib] = 1;
+      S.camX = cx; S.camY = cy + 0.04; S.follow = false;
+      for (const g of S.meet.fl) { view.fleetX[g.i] = g.x; view.fleetY[g.i] = g.y; view.fleetHeading[g.i] = g.h; view.fleetSpeed[g.i] = g.v; }
+      clock += 5;
+      S.t = 0;
+      frame(0);
+      return { fleet: S.fi, ships: null, T: S.scen.T, szyk: image.fleets.szyk };
+    }
     view.fleetX[S.fi] = S.x; view.fleetY[S.fi] = S.y; view.fleetHeading[S.fi] = S.h; view.fleetSpeed[S.fi] = S.v;
     // przerwa zegara: okręty stają na miejscach (wejście floty w kadr)
     clock += 5;

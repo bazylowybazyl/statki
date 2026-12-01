@@ -322,3 +322,65 @@ test('obraz: `?szyk=stary` — dawny graf bez bufora okrętów; nowy — bufor (
   // kółko floty obejmuje luźniejszy szyk (promień z modelu ruchu)
   for (let r = 0; r < fl.fleets.length; r++) assert.ok(neu.rowRadius[r] >= neu.motion.radius[r]);
 });
+
+test('czas strefy stoi (rozmowa z flotą, pauza): okręty stoją w miejscu — nie odpływają ani się nie zbijają', () => {
+  const r = firstOf('patrol');
+  const { M, io, n } = rig(list, r);
+  // flota w ruchu, potem zegar strefy staje (ten sam `t` w kolejnych klatkach), punkt floty też stoi
+  const t = fly(M, io, n, r, 5, () => ({ v: FLEET_KINDS.patrol.speed, w: 0.3 }));
+  const x0 = Float32Array.from(M.ox);
+  const y0 = Float32Array.from(M.oy);
+  const h0 = Float32Array.from(M.hd);
+  for (let k = 0; k < 600; k++) M.update(t, io.X, io.Y, io.HD, io.SP, io.act, io.alive, n);
+  assert.deepEqual(Array.from(M.ox), Array.from(x0));
+  assert.deepEqual(Array.from(M.oy), Array.from(y0));
+  assert.deepEqual(Array.from(M.hd), Array.from(h0));
+  assert.equal(M.snapped[r], 0, 'stojący czas to nie przerwa — bez stawiania na miejscach');
+  // zegar rusza dalej po 10 s ściany: krok zwykły, bez skoku
+  M.update(t + 1 / 240, io.X, io.Y, io.HD, io.SP, io.act, io.alive, n);
+  let d = 0;
+  for (let i = M.rowStart[r]; i < M.rowStart[r + 1]; i++) d = Math.max(d, Math.hypot(M.ox[i] - x0[i], M.oy[i] - y0[i]));
+  assert.ok(d < 0.5, `po wznowieniu bez skoku (${d.toFixed(3)} u)`);
+});
+
+test('spotkanie: dwie floty i Atlas w jednym miejscu — grupy rozsunięte naprzeciw siebie, Atlas wolny, punkty bez zmian', () => {
+  const a = firstOf('pirate');
+  const b = firstOf('trade');
+  const { M, io, n } = rig(list, a);
+  io.act[b] = 1;
+  // obie floty stoją 0,05 ly od siebie (kontakt ≤ 0,35 ly), Atlas między nimi
+  io.X[a] = 10; io.Y[a] = 5; io.X[b] = 10.05; io.Y[b] = 5;
+  io.HD[a] = 0; io.HD[b] = Math.PI;
+  const ax = 10.025;
+  const ay = 5;
+  M.setAtlas(ax, ay, 1);
+  let t = 50;
+  for (let k = 0; k < 240 * 8; k++) {
+    t += 1 / 240;
+    M.update(t, io.X, io.Y, io.HD, io.SP, io.act, io.alive, n);
+  }
+  const K = MOTION_LY_PER_U;
+  const centroid = (r) => {
+    let x = 0; let y = 0; const c = M.rowStart[r + 1] - M.rowStart[r];
+    for (let i = M.rowStart[r]; i < M.rowStart[r + 1]; i++) { x += io.X[r] / K + M.ox[i]; y += io.Y[r] / K + M.oy[i]; }
+    return [x / c, y / c];
+  };
+  const [cax, cay] = centroid(a);
+  const [cbx, cby] = centroid(b);
+  const gap = Math.hypot(cax - cbx, cay - cby);
+  assert.ok(gap > (M.radius[a] + M.radius[b]) * 0.8, `grupy naprzeciw siebie: środki ${gap.toFixed(1)} u, promienie ${M.radius[a].toFixed(1)} + ${M.radius[b].toFixed(1)}`);
+  // przy Atlasie (punkt gracza) wolne miejsce: żaden okręt nie leży na sylwetce Atlasa
+  let near = Infinity;
+  for (const r of [a, b]) {
+    for (let i = M.rowStart[r]; i < M.rowStart[r + 1]; i++) near = Math.min(near, Math.hypot(io.X[r] / K + M.ox[i] - ax / K, io.Y[r] / K + M.oy[i] - ay / K));
+  }
+  assert.ok(near > MAP_HULL_LEN.atlas * 0.5, `Atlas wolny (najbliższy okręt ${near.toFixed(1)} u)`);
+  // przesunięcie grupy ograniczone (`groupMax`), punkty flot (rozgrywka) nietknięte
+  for (const r of [a, b]) assert.ok(Math.hypot(M.gx[r], M.gy[r]) <= M.radius[r] * MOTION.groupMax + 1e-9);
+  assert.equal(io.X[a], 10);
+  // floty daleko od siebie — bez przesunięcia
+  io.X[b] = 14;
+  M.setAtlas(0, 0, 0);
+  for (let k = 0; k < 240 * 6; k++) { t += 1 / 240; M.update(t, io.X, io.Y, io.HD, io.SP, io.act, io.alive, n); }
+  assert.ok(Math.hypot(M.gx[a], M.gy[a]) < 0.5, 'po rozejściu grupa wraca na punkt');
+});

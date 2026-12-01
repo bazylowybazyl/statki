@@ -1193,6 +1193,60 @@ To pomiar strony roboczej, nie `Core3D.gpuFrameMs` gry — do porównania warian
 zestawienia stare | a | b | c: `.tmp/raport/tlo/zestawienia-720/` (siatka 2 × 2) i `zestawienia-1440/` (jeden pod
 drugim, skala 0,5); w grze (wariant domyślny, oba tryby renderu, z nakładką): `.tmp/raport/tlo/gra/tlo-a/`.
 
+### Ruch okrętów flot — osobne ciała zamiast zbitej grupy (2026-12-01)
+
+Słowa użytkownika (2026-12-01): „a same statki — obecnie latają jako zbita kupa — da się zrobić, żeby były trochę
+bardziej »fizyczne«?”
+
+Stan przed zmianą: okręty floty rysowały się w sztywnym szyku `fleetFormation` (odstęp ≈ średnia długość ikony × 1,05 —
+burta w burtę), cała grupa obracała się naraz kursem punktu floty, ogon każdego okrętu był historią PUNKTU floty z
+przesunięciem w szyku.
+
+Odczytanie sesji prowadzącej (interpretacja, nie słowa użytkownika): każdy okręt jest własnym ciałem (położenie,
+prędkość, kurs), goni swoje miejsce w szyku z bezwładnością swojej klasy (fregata zwinna, pancernik ciężki); w zakręcie
+szyk się rozciąga i składa, przy ruszaniu ciężkie zostają z tyłu; okręty nie nachodzą na siebie, odstępy większe niż
+dotąd; szyk zależy od rodzaju floty (konwój — kolumna z eskortą na skrzydłach, patrol — klin, piraci — luźna wataha);
+flota stojąca przy układzie dryfuje; ogon i dysze idą za własną drogą i ciągiem okrętu. Ruch czytelny i spokojny.
+
+Model (reguła `strefa-obraz` § „Ruch okrętów flot” — stan i zasady; stałe w tabelach `SHIP_MOTION`, `FLEET_MOTION`,
+`MOTION` w `src/render/zoneFleetMotion.js`):
+- Rozgrywka bez zmian: flota zostaje punktem w `src/game/sector/` (zasięg ataku i kontaktu od punktu); ruch okrętów to
+  wyłącznie obraz liczony po stronie renderu z położeń, kursu i prędkości punktu floty w widoku klatki (pola widoku już
+  były — łańcuch widok → blok migawki bez zmian).
+- Okręt = przesunięcie i prędkość względem punktu floty [u — px logiczne przy skali ikon 1, dynamika w skali lotu].
+  Zmiana prędkości floty działa na okręty jak siła bezwładności; okręt przewiduje część `ff` przyspieszenia floty
+  (fregata 0,7, pancernik 0,3, lotniskowiec 0,25) — reszta zostaje uchybem sprężyny (A / w²): przy ruszaniu ciężkie
+  zostają z tyłu, przy hamowaniu wychodzą do przodu, w zakręcie wychodzą na zewnątrz. Przyspieszenie okrętu = `agi` ×
+  manewr rodzaju floty (większe z przyspieszenia rodzaju i prędkość · obrót — inaczej ciężkie odpadały w najostrzejszym
+  zakręcie floty), bok i hamowanie — części, kurs za prędkością z limitem obrotu. Odpychanie okrętów floty; postój —
+  szyk luźniejszy i powolne krążenie wokół miejsc.
+- Okręty na miejscach od razu przy skoku położenia (pierwsza klatka, przerwa zegara > 0,25 s, cofnięcie czasu, skok
+  punktu floty, flota wchodząca w kadr) — bez lotu przez mapę i bez ogonów-kresek. Floty poza kadrem nie są liczone.
+- Szyk w locie ≤ ~45 u (~52 px przy zoomie lotu) — wyraźnie wewnątrz zasięgu ataku / kontaktu 0,35 ly (66 px); kółko
+  floty w nakładce obejmuje szyk (od zoomu ~40).
+- `?szyk=stary` — dawny sztywny szyk bit w bit (ten sam WGSL i atrybuty, sprawdzone budową w Node).
+
+Spotkanie flot (prośba sesji prowadzącej po zrzutach sesji kontaktu, 2026-12-01 — banda, konwój i Atlas nachodziły na
+siebie): szyki flot, które w kadrze nachodzą na siebie, przesuwają się całe od siebie (mniejsza flota bardziej, od
+Atlasa — sama flota, najwyżej 0,85 promienia szyku, dojście ~1 s), pojedyncze okręty odpychają się od sylwetki Atlasa.
+Punkty flot, kółka i zasięgi bez zmian. Przy stojącym czasie strefy (rozmowa, pauza) okręty stoją dokładnie w miejscu.
+
+Pomiar (2026-12-01, `strefa-szyk.mjs --koszt 1`, strona robocza: cały sektor 44 floty / 738 okrętów w ruchu, mediana
+z 40 klatek; nowy / `?szyk=stary`):
+
+| kadr | CPU `ZoneImage.update` | GPU klatki obrazu strefy |
+|---|---|---|
+| 1280 × 720, cała mapa (przed progiem `simZoomMin`) | 0,305 / 0,035 ms | 0,176 / 0,186 ms |
+| 1280 × 720, zoom lotu | 0,030 / 0,025 ms | 0,167 / 0,168 ms |
+| 5120 × 1440, cała mapa (z progiem — ruch nie liczony) | 0,030 / 0,025 ms | 0,767 / 0,771 ms |
+| 5120 × 1440, zoom lotu | 0,035 / 0,020 ms | 0,695 / 0,696 ms |
+
+Krok modelu w Node: cały sektor w kadrze ~0,06 ms na klatkę przy 240 Hz (~0,27 ms przy 60 Hz stron — dwa kroki
+1/120 s). Bufor okrętów 33 × 739 × 16 B ≈ 390 KB; wysyłka 11,8 KB na klatkę + 11,8 KB co próbkę ogona (0,075 s).
+Rysunki bez zmian (3). W grze (`strefa-obraz-gra.mjs --tylko sektor,floty`, scalony stan): off i worker — 0 błędów,
+0 pipeline'ów synchronicznych. Serie klatek: `.tmp/raport/szyk/` worktree gałęzi szyku (zakręt, ruszanie, hamowanie,
+postój; patrol, konwój, piraci; zoom lotu i najbliżej; nowy i stary).
+
 ### Spotkania flot — rozmowa przed walką (słowa użytkownika 2026-12-01)
 
 Słowa użytkownika: „oraz spotkania flot — najpierw dolatujemy do floty i możemy z nimi gadać.”

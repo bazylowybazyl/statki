@@ -120,7 +120,24 @@ export const MOTION = Object.freeze({
   snapR: 4,
   snapAdd: 30,
   /** Ciąg (poświata dysz, ogon): wygładzanie [1/s]. */
-  thrRate: 4
+  thrRate: 4,
+  /**
+   * Zoom logiczny [jednostki ekranu / ly], poniżej którego obraz nie liczy ruchu (wszystkie wiersze zimne — okręty po
+   * kilka px, cały sektor w kadrze: ~0,27 ms CPU klatki przy 60 Hz za ruch, którego nie widać); powyżej — okręty od razu
+   * na miejscach. Zoom lotu 190, cała mapa ~7.
+   */
+  simZoomMin: 30,
+  /**
+   * Grupy rozsunięte (spotkanie flot: kontakt ≤ 0,35 ly ≈ 58 u — dwie floty i Atlas lądowały w jednej kupie): floty w
+   * kadrze, których szyki nachodzą (odległość punktów < (R_a + R_b) · `groupSepK`, R — promień szyku), przesuwają CAŁE
+   * miejsca szyku od siebie — mniejsza flota bardziej, od Atlasa (promień `groupAtlasR` u, nieruchomy — punkt gracza)
+   * odsuwa się sama flota; przesunięcie najwyżej `groupMax` × R, dochodzi do celu z szybkością `groupRate` [1/s].
+   * Punkty flot (rozgrywka, kółka nakładki) bez zmian — przesuwa się tylko obraz okrętów.
+   */
+  groupSepK: 1.0,
+  groupMax: 0.85,
+  groupRate: 1.2,
+  groupAtlasR: 16
 });
 
 const ESCORTS = new Set(['fregata', 'niszczyciel', 'pancernik', 'lotniskowiec']);
@@ -330,14 +347,18 @@ export class FleetMotion {
     this.idle = new Float64Array(R);
     this.omega = new Float64Array(R);
     this.fAx = new Float64Array(R); this.fAy = new Float64Array(R);
+    /** Przesunięcie grupy [u, osie strefy] i jego cel (`MOTION.groupSepK`); Atlas: x, y [ly], widoczny. */
+    this.gx = new Float64Array(R); this.gy = new Float64Array(R);
+    this.gtx = new Float64Array(R); this.gty = new Float64Array(R);
+    this.obs = new Float64Array(3);
     this.alive = new Int32Array(R);
     /**
      * Wymiana liczb z metodami kroku przez tablice (argument double wywołania niewklejonego V8 pakuje w HeapNumber —
      * alokacja na okręt i krok): `_s` — miejsce z `_slot` (x, y, vx, vy [u, u/s]), `_p` — kurs floty H, cos H, sin H,
-     * chwila kroku t, prędkość floty Vx, Vy [u/s].
+     * chwila kroku t, prędkość floty Vx, Vy [u/s], Atlas względem punktu floty ax, ay [u] i flaga (odpychanie okrętów).
      */
     this._s = new Float64Array(4);
-    this._p = new Float64Array(6);
+    this._p = new Float64Array(9);
     this.t = NaN;
     this.accT = 0;
     this.steps = 0;
@@ -392,8 +413,8 @@ export class FleetMotion {
     const cw = Math.cos(ph);
     const sw = Math.sin(ph);
     const o = this._s;
-    o[0] = sx + A * cw;
-    o[1] = sy + A * 0.8 * sw;
+    o[0] = sx + A * cw + this.gx[r];
+    o[1] = sy + A * 0.8 * sw + this.gy[r];
     o[2] = -om * sy - A * sw * this.ww[i];
     o[3] = om * sx + A * 0.8 * cw * this.ww[i];
   }
@@ -411,6 +432,62 @@ export class FleetMotion {
       this.th[i] = 0.4 * (1 - this.idle[r]);
     }
     this.snapped[r] = 1;
+  }
+
+  /** Atlas (punkt statku gracza [ly]) jako przeszkoda dla grup flot; `on` = 0 — brak (podgląd mapy z układu). */
+  setAtlas(x, y, on) {
+    const o = this.obs;
+    o[0] = x; o[1] = y; o[2] = on ? 1 : 0;
+  }
+
+  /** Cele przesunięć grup (`gtx / gty`) z punktów flot w kadrze i Atlasa — bez alokacji. */
+  _groupTargets(X, Y, act, m) {
+    const K = MOTION_LY_PER_U;
+    const gtx = this.gtx;
+    const gty = this.gty;
+    gtx.fill(0);
+    gty.fill(0);
+    const R = this.radius;
+    for (let a = 0; a < m; a++) {
+      if (!act[a]) continue;
+      for (let b = a + 1; b < m; b++) {
+        if (!act[b]) continue;
+        const dx = (X[b] - X[a]) / K;
+        const dy = (Y[b] - Y[a]) / K;
+        const sep = (R[a] + R[b]) * MOTION.groupSepK;
+        const d2 = dx * dx + dy * dy;
+        if (d2 >= sep * sep) continue;
+        const d = Math.sqrt(d2);
+        let nx;
+        let ny;
+        if (d > 1e-6) { nx = dx / d; ny = dy / d; } else { const an = (a * 7 + b * 13) * 2.39996; nx = Math.cos(an); ny = Math.sin(an); }
+        const ov = sep - d;
+        // mniejsza flota ustępuje bardziej
+        const sa = R[b] / (R[a] + R[b]);
+        gtx[a] -= nx * ov * sa; gty[a] -= ny * ov * sa;
+        gtx[b] += nx * ov * (1 - sa); gty[b] += ny * ov * (1 - sa);
+      }
+    }
+    const o = this.obs;
+    for (let r = 0; r < m; r++) {
+      if (!act[r]) continue;
+      if (o[2]) {
+        const dx = (X[r] - o[0]) / K;
+        const dy = (Y[r] - o[1]) / K;
+        const sep = (R[r] + MOTION.groupAtlasR) * MOTION.groupSepK;
+        const d2 = dx * dx + dy * dy;
+        if (d2 < sep * sep) {
+          const d = Math.sqrt(d2);
+          let nx;
+          let ny;
+          if (d > 1e-6) { nx = dx / d; ny = dy / d; } else { const an = r * 2.39996; nx = Math.cos(an); ny = Math.sin(an); }
+          gtx[r] += nx * (sep - d); gty[r] += ny * (sep - d);
+        }
+      }
+      const g = Math.sqrt(gtx[r] * gtx[r] + gty[r] * gty[r]);
+      const gm = R[r] * MOTION.groupMax;
+      if (g > gm) { gtx[r] *= gm / g; gty[r] *= gm / g; }
+    }
   }
 
   /**
@@ -436,6 +513,8 @@ export class FleetMotion {
     this.steps = steps;
     const al = this.accT / h;
     const K = MOTION_LY_PER_U;
+    this._groupTargets(X, Y, act, m);
+    const kg = 1 - Math.exp(-dtRaw * MOTION.groupRate);
     for (let r = 0; r < m; r++) {
       if (alive) this.alive[r] = Math.max(0, alive[r] | 0);
       const x = X[r];
@@ -457,6 +536,8 @@ export class FleetMotion {
         this.omega[r] = 0;
         this.fAx[r] = 0;
         this.fAy[r] = 0;
+        this.gx[r] = this.gtx[r];
+        this.gy[r] = this.gty[r];
         const P = this._p;
         P[0] = H; P[1] = Math.cos(H); P[2] = Math.sin(H); P[3] = t;
         this._snapRow(r);
@@ -474,9 +555,15 @@ export class FleetMotion {
           this.fAy[r] += ((Vy - this.lastVy[r]) / dtRaw - this.fAy[r]) * ka;
         }
         if (dtRaw > 0) this.idle[r] += (idleT - this.idle[r]) * (1 - Math.exp(-dtRaw * 0.6));
+        this.gx[r] += (this.gtx[r] - this.gx[r]) * kg;
+        this.gy[r] += (this.gty[r] - this.gy[r]) * kg;
         const tc = t - this.accT - steps * h;
         const P = this._p;
         P[0] = H; P[1] = Math.cos(H); P[2] = Math.sin(H); P[4] = Vx; P[5] = Vy;
+        const ob = this.obs;
+        P[6] = (ob[0] - x) / K; P[7] = (ob[1] - y) / K;
+        const reach = this.radius[r] * 2 + MOTION.groupAtlasR;
+        P[8] = ob[2] && P[6] * P[6] + P[7] * P[7] < reach * reach ? 1 : 0;
         for (let k = 0; k < steps; k++) {
           P[3] = tc + (k + 1) * h;
           this._stepRow(r);
@@ -541,6 +628,25 @@ export class FleetMotion {
         const wa = this.len[b] / (this.len[a] + this.len[b]);
         this.ax[a] -= nx * f * wa * 2; this.ay[a] -= ny * f * wa * 2;
         this.ax[b] += nx * f * (1 - wa) * 2; this.ay[b] += ny * f * (1 - wa) * 2;
+      }
+    }
+    // odpychanie od Atlasa (nieruchomy punkt gracza; długość sylwetki `MAP_HULL_LEN.atlas`)
+    if (P[8]) {
+      const ax = P[6];
+      const ay = P[7];
+      for (let i = i0; i < i0 + nAlive; i++) {
+        const dx = this.px[i] - ax;
+        const dy = this.py[i] - ay;
+        const dmin = (this.len[i] + MAP_HULL_LEN.atlas) * 0.5 * MOTION.sepK;
+        const d2 = dx * dx + dy * dy;
+        if (d2 >= dmin * dmin) continue;
+        const d = Math.sqrt(d2);
+        const nx = d > 1e-6 ? dx / d : Math.cos(i * 2.4);
+        const ny = d > 1e-6 ? dy / d : Math.sin(i * 2.4);
+        const q = 1 - d / dmin;
+        const f = (q + 2 * q * q) * MOTION.sepAcc * 2;
+        this.ax[i] += nx * f;
+        this.ay[i] += ny * f;
       }
     }
     // całkowanie: przyspieszenie w osiach okrętu, prędkość względem przestrzeni, kurs za prędkością
