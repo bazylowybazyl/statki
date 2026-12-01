@@ -117,6 +117,14 @@ Stan: scena strefy w grze w obu trybach renderu — warstwy dema `dema/mapa-gwie
   okrętu (`agi` × manewr rodzaju floty, hamowanie i bok — części), prędkość ≤ `vMaxMul` × prędkość rodzaju, kurs za
   prędkością (limit `turn`), odpychanie żywych okrętów floty (`sepK`, `sepAcc`). Postój (prędkość floty / prędkość
   rodzaju < 0,35): szyk luźniejszy (`idleLoose`), okręty krążą wokół miejsc (`wander`, zwrot wspólny dla floty).
+- SPOTKANIE FLOT (kontakt ≤ 0,35 ly — prośba sesji prowadzącej 2026-12-01: „dwie grupy naprzeciw siebie, a nie jedna
+  kupa”): floty w kadrze, których szyki nachodzą (punkty bliżej niż R_a + R_b, R — promień szyku), przesuwają CAŁE
+  miejsca szyku od siebie (`gx / gy`, cel z `_groupTargets`: mniejsza flota ustępuje bardziej, od Atlasa odsuwa się
+  sama flota; najwyżej `groupMax` × R, dojście `groupRate`), a pojedyncze okręty odpychają się od sylwetki Atlasa
+  (`setAtlas` — punkt statku gracza, nieruchomy). Punkty flot, kółka i zasięgi zostają; w skrajnym przypadku (dwie floty
+  w jednym punkcie) okręty sięgają ~1,85 R od punktu (~68 px przy zoomie lotu).
+- CZAS STREFY STOI (rozmowa z flotą, pauza): `view.time` się nie zmienia → przyrost 0, zero kroków, krążenie liczone z
+  zegara też stoi — okręty stoją dokładnie w miejscu (test); to nie przerwa — bez stawiania na miejscach.
 - STAŁE — trzy nazwane tabele w `zoneFleetMotion.js`: `SHIP_MOTION` (klasa okrętu: `agi`, `w`, `turn`, `ff`),
   `FLEET_MOTION` (rodzaj floty: odstępy, rozrzut, luz i krążenie na postoju, `vMaxMul`), `MOTION` (krok, progi skoku,
   promień szyku, odpychanie). Długości ikon `MAP_HULL_LEN` (wpis obrazu okrętu `MAP_HULLS` bierze je stąd).
@@ -146,8 +154,8 @@ Stan: scena strefy w grze w obu trybach renderu — warstwy dema `dema/mapa-gwie
   dryf, determinizm i pomijanie stron, bez alokacji, `?szyk=stary`, pierścień jak w shaderze); serie klatek:
   `HULLFALL_HARNESS_TAKT=1 node scripts/webgpu/strefa-szyk.mjs [--out .tmp/raport/szyk] [--serie zakret-patrol-190,…]
   [--stary 1] [--koszt 1]` (strona robocza `strefa-szyk-strona.html` — jedna flota prowadzona scenariuszem: zakręt,
-  ruszanie, hamowanie, postój; zoom lotu i najbliżej; `--koszt 1` — CPU `update` i GPU klatki przy całym sektorze w
-  ruchu), zestawienie `python scripts/webgpu/strefa-szyk-zestaw.py <seria> <wynik.png> [--w 480 --h 360 --dx 0 --dy 0]`.
+  ruszanie, hamowanie, postój, a w serii `spotkanie-*` banda i konwój naprzeciw przy Atlasie z postojem zegara; zoom
+  lotu i najbliżej; `--koszt 1` — CPU `update` i GPU klatki przy całym sektorze w ruchu), zestawienie `python scripts/webgpu/strefa-szyk-zestaw.py <seria> <wynik.png> [--w 480 --h 360 --dx 0 --dy 0]`.
   W grze: `strefa-obraz-gra.mjs --tylko sektor,floty` (oba tryby, 0 błędów, 0 pipeline'ów sync).
 
 ## Tło strefy (warianty do wyboru; słowa użytkownika 2026-11-30)

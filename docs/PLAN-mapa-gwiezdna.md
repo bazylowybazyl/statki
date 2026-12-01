@@ -1226,6 +1226,11 @@ Model (reguła `strefa-obraz` § „Ruch okrętów flot” — stan i zasady; st
   floty w nakładce obejmuje szyk (od zoomu ~40).
 - `?szyk=stary` — dawny sztywny szyk bit w bit (ten sam WGSL i atrybuty, sprawdzone budową w Node).
 
+Spotkanie flot (prośba sesji prowadzącej po zrzutach sesji kontaktu, 2026-12-01 — banda, konwój i Atlas nachodziły na
+siebie): szyki flot, które w kadrze nachodzą na siebie, przesuwają się całe od siebie (mniejsza flota bardziej, od
+Atlasa — sama flota, najwyżej 0,85 promienia szyku, dojście ~1 s), pojedyncze okręty odpychają się od sylwetki Atlasa.
+Punkty flot, kółka i zasięgi bez zmian. Przy stojącym czasie strefy (rozmowa, pauza) okręty stoją dokładnie w miejscu.
+
 Pomiar (2026-12-01, `strefa-szyk.mjs --koszt 1`, strona robocza: cały sektor 44 floty / 738 okrętów w ruchu, mediana
 z 40 klatek; nowy / `?szyk=stary`):
 
