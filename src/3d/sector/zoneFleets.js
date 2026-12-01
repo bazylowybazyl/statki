@@ -17,7 +17,8 @@
 // bezwładność wg klasy, szyk wg rodzaju floty, odpychanie, dryf na postoju). Bufor storage OKRĘTÓW `(1 + samples) ×
 // okręty` vec4 (ox, oy [u — px logiczne przy skali ikon 1], kurs, ciąg): przedział 0 — teraz, 1…samples — pierścień
 // próbek (głowa `ringHead`, próbki razem z historią wiersza); punkt ogona = położenie floty w chwili próbki + przesunięcie
-// okrętu z tej próbki × (skala ikon / zoom). Wysyłka: przedział „teraz” co klatkę, próbka — jej przedział (zakresy).
+// okrętu z tej próbki × (skala ikon / zoom). Wysyłka: przedział „teraz” co klatkę, próbka — jej przedział (dwa rozłączne
+// zakresy `zbierzZakresy`, nie jeden od zera do głowy — ten wysyłał średnio pół bufora co próbkę).
 // `?szyk=stary` — dawny sztywny szyk `fleetFormation` (ten sam graf i bufor co przed zmianą).
 import * as THREE from 'three/webgpu';
 import {
@@ -30,7 +31,7 @@ import { fleetComposition, hashU32, FLEET_KINDS, SECTOR_FLIGHT, CORE_FACTIONS } 
 import { FACTIONS } from '../../data/factions.js';
 import { zoneShipScale } from '../../render/zoneScreen.js';
 import { FleetMotion, MAP_HULL_LEN, formationMarkRadius } from '../../render/zoneFleetMotion.js';
-import { zbierzZakres, zbierzCaly } from '../zakresyWysylki.js';
+import { zbierzZakresy, zbierzZakresyCaly } from '../zakresyWysylki.js';
 
 /**
  * Sylwetki: klucz → plik sprite'a gry i długość ikony [px CSS przy skali 1 — zoom lotu 190 px/ly]. Małe jak na mapie
@@ -599,7 +600,7 @@ export class ZoneFleets {
     const ship = view.ship;
     const thr = Math.min(1, (Number(ship.speed) || 0) / SECTOR_FLIGHT.cruise);
     this._putShip(0, this.atlasShip, 0, 0, Number(ship.heading) || 0, thr);
-    if (snap || this._fullUpload) { zbierzCaly(this.shipHistAttr); this._fullUpload = false; } else zbierzZakres(this.shipHistAttr, 0, this.shipCount * 4);
+    if (snap || this._fullUpload) { zbierzZakresyCaly(this.shipHistAttr); this._fullUpload = false; } else zbierzZakresy(this.shipHistAttr, 0, this.shipCount * 4);
   }
 
   /** Próbka historii okrętów: głowa pierścienia o jeden, przedział głowy = „teraz”. */
@@ -610,7 +611,7 @@ export class ZoneFleets {
     const S = this.shipCount * 4;
     const dst = (1 + this._head) * S;
     this.shipHist.copyWithin(dst, 0, S);
-    zbierzZakres(this.shipHistAttr, dst, S);
+    zbierzZakresy(this.shipHistAttr, dst, S);
   }
 
   // ── ogony ──────────────────────────────────────────────────────────────────────────────────────────

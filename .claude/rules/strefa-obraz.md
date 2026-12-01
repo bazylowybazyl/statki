@@ -132,9 +132,9 @@ Stan: scena strefy w grze w obu trybach renderu — warstwy dema `dema/mapa-gwie
 - BUFOR OKRĘTÓW (szyk `nowy`): storage `strefaFlotyOkrety` (1 + `TRAIL.samples`) × okręty vec4 (ox, oy [u], kurs, ciąg):
   przedział 0 — teraz, 1…samples — pierścień próbek (głowa `ringHead`, przesuwana razem z historią wiersza). Punkt
   sylwetki i ogona = położenie wiersza (teraz / próbka) + przesunięcie okrętu × (skala ikon / zoom); ogon i dysze z
-  WŁASNEJ drogi i ciągu okrętu. Wysyłka zakresami (`zbierzZakres`): przedział „teraz” co klatkę, przedział próbki co
-  `TRAIL.every`, całość tylko przy `snapped`. Rysunki bez zmian (trzy, te same instancje). Atlas = ostatni okręt,
-  przesunięcie 0.
+  WŁASNEJ drogi i ciągu okrętu. Wysyłka zakresami: przedział „teraz” co klatkę, przedział próbki co `TRAIL.every` — dwa
+  rozłączne zakresy (`zbierzZakresy`), całość tylko przy `snapped`. Rysunki bez zmian (trzy, te same instancje). Atlas =
+  ostatni okręt, przesunięcie 0.
 - A/B: `?szyk=stary` (`zoneFormationFromSearch`, `ZoneImage` `opts.szyk`) — dawny sztywny szyk `fleetFormation`: ten sam
   WGSL i te same atrybuty co przed zmianą, kółko nakładki dawne.
 - PUŁAPKA: w pętli kroku liczby double NIE idą argumentami wywołań metod (V8 pakuje je w HeapNumber, gdy nie wklei
