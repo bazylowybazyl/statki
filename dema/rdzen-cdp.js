@@ -74,7 +74,7 @@ export async function startChrome(o = {}) {
   const args = [
     '--headless=new', `--remote-debugging-port=${dbgPort}`, `--user-data-dir=${profile}`,
     ...gpuFlags, '--enable-webgl', '--disable-gpu-vsync', '--disable-frame-rate-limit',
-    '--hide-scrollbars', '--autoplay-policy=no-user-gesture-required',
+    '--hide-scrollbars', '--autoplay-policy=no-user-gesture-required', '--mute-audio',
     ...(o.webgpu !== false ? ['--enable-unsafe-webgpu', '--enable-features=Vulkan,WebGPU'] : []),
     `--window-size=${W},${H}`, 'about:blank'
   ];
