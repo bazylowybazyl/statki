@@ -1250,6 +1250,9 @@
     import { sharedLootContainers3D } from "./src/3d/cargo/lootContainers3D.js";
     import { createEscapePodBlock, createEscapePodFrame } from "./src/render/blocks/escapePodBlock.js";
     import { sharedEscapePods3D } from "./src/3d/escapePods/escapePods3D.js";
+    import { createFighterBlock, createFighterFrame } from "./src/render/blocks/fighterBlock.js";
+    import { fillFighterRenderFrame, fillFighterBombFrame } from "./src/game/fighterRenderFrame.js";
+    import { sharedFighters3D } from "./src/3d/fighters/fighters3D.js";
     import { MARKET_KIND, MARKET_POSITION, DOCK_LAYOUT } from "./src/data/markets.js";
     import { PerfHUD, mountPerfHudDom, setPerfHudWorldSource } from "./src/ui/perfHud.js";
     import {
@@ -26152,6 +26155,162 @@
       };
     }
 
+    // === MYŚLIWCE 3D — OBRAZ (etap E2, reguła `mysliwce`, „OBRAZ 3D”) ===
+    // Gra składa ramkę obrazu maszyn i bomb (src/game/fighterRenderFrame.js) raz na klatkę renderu, PRZED obrazem 3D:
+    // blok `fighters` migawki (worker) albo ta sama ramka do sharedFighters3D() na stronie (off). Mgłę wojny, kropki
+    // soczewki skoku, maskowanie i kadr rozstrzyga gra — render dostaje tylko maszyny do narysowania. Kanwa rysuje paski
+    // HP na wysokości maszyny i wskazówkę wysokości (drawFighterAltitudeMarks). `?mysliwce2d=1` — dawny rysunek kanwy
+    // (sprite, wieżyczka kanonierki, bomby) zamiast obrazu 3D: porównania A/B i zapas.
+    let FIGHTERS_2D = (() => {
+      try { return new URLSearchParams(window.location.search).get('mysliwce2d') === '1'; } catch (_) { return false; }
+    })();
+    const _fighterRender = createFighterFrame();
+    const _fighterScr = { x: 0, y: 0, depth: 1 };
+    let _fighterCam = null;
+    let _fighterCull = false;
+    let _fighterCullW = 0;
+    let _fighterCullH = 0;
+    const _fighterEnv = {
+      lerp: 1, tickId: 0, dt: 0,
+      isFighter: (e) => isFighterUnit(e),
+      hidden: (e) => SensorSystem.hides(e) || e.__lensDot === true,
+      cloakVis(e, x, y, z) {
+        // maszyna nisko przy kadłubie maskowanego okrętu (start z hangaru) gaśnie z nim — wzór kapsuł (K5)
+        if (z < 40 && z > -40 && escapePodCloakHidden(CLOAK_LOOK_FRAME.list, x, y)) return 0;
+        return cloakLightGain(e);
+      },
+      onScreen(x, y, z, r) {
+        if (!_fighterCull) return true;
+        // rzut z wysokością (pochylenie kamery: maszyna na z wychodzi o z · sin w górę kadru)
+        const s = worldToScreenInto(x, y, _fighterCam, _fighterScr, z);
+        const m = r * 1.6 * Math.max(0.0001, Number(_fighterCam.zoom) || 1) + 32;
+        return s.x > -m && s.y > -m && s.x < _fighterCullW + m && s.y < _fighterCullH + m;
+      },
+      fallbackPose(e, out) {
+        if (!npcRenderLerpOn) return false;
+        const rp = renderPoses.poseOf(e);
+        if (rp === null || !rp.live) return false;
+        out.x = rp.x; out.y = rp.y; out.angle = rp.angle;
+        return true;
+      }
+    };
+    const _fighterBombEnv = {
+      // poza celu w renderze: gracz — poza z interpolacji, NPC — poza renderu (ta sama co kadłub 3D)
+      renderPose(t, out) {
+        if (t === window.ship && window.__interpShipPose) {
+          out.x = window.__interpShipPose.x; out.y = window.__interpShipPose.y; out.angle = window.__interpShipPose.angle;
+          return true;
+        }
+        if (!npcRenderLerpOn) return false;
+        const rp = renderPoses.poseOf(t);
+        if (rp === null || !rp.live) return false;
+        out.x = rp.x; out.y = rp.y; out.angle = rp.angle;
+        return true;
+      },
+      visible: (x, y) => SensorSystem.pointVisible(x, y, 0) && !lensDotAt(x, y)
+    };
+    // Koszt (narzędzia: FightersView.takeTimes()): składanie ramki i obraz w trybie off — sumy od ostatniego odczytu.
+    const _fighterTimes = { n: 0, frame: 0, view: 0, count: 0 };
+    function fighterRenderFrame(alpha, frameDt, cam) {
+      const fr = _fighterRender;
+      const tF = performance.now();
+      _fighterTimes.n++;
+      if (FIGHTERS_2D) { fr.count = 0; fr.bombCount = 0; return fr; }
+      _fighterEnv.lerp = clamp(Number(alpha) || 0, 0, 1);
+      _fighterEnv.tickId = physicsTickId;
+      _fighterEnv.dt = (PAUSED || StoryGame.worldFrozen) ? 0 : frameDt;
+      _fighterCam = cam;
+      _fighterCullW = W;
+      _fighterCullH = H;
+      // podzielony ekran i kamery 3D — bez cięcia kadrem gracza 1
+      _fighterCull = !splitScreenMode && !View3D.active;
+      fillFighterRenderFrame(npcs, fr, _fighterEnv);
+      fillFighterBombFrame(FighterBombs, fr, _fighterBombEnv);
+      _fighterTimes.frame += performance.now() - tF;
+      _fighterTimes.count += fr.count;
+      return fr;
+    }
+    window.FightersView = {
+      get frame() { return _fighterRender; },
+      get canvas2d() { return FIGHTERS_2D; },
+      // średnie na klatkę od ostatniego odczytu [ms]: składanie ramki (gra), obraz 3D w trybie off (moduł), maszyny w ramce
+      takeTimes() {
+        const T = _fighterTimes, n = Math.max(1, T.n);
+        const r = { klatek: T.n, ramkaMs: +(T.frame / n).toFixed(4), obrazMs: +(T.view / n).toFixed(4), maszyn: +(T.count / n).toFixed(1) };
+        T.n = 0; T.frame = 0; T.view = 0; T.count = 0;
+        return r;
+      },
+      // narzędzia (`?dev`): przełączenie dawnego rysunku kanwy w biegu — A/B miejsca i skali w tej samej klatce
+      set canvas2d(on) { if (_portCargoQuery.has('dev')) FIGHTERS_2D = !!on; }
+    };
+
+    // Wskazówka wysokości myśliwców (kanwa HUD): kreska od punktu na płaszczyźnie (x, y, 0) do maszyny (x, y, z) i
+    // spłaszczony pierścień u stopy, barwa strony, niska alfa; z < 0 — kreska przerywana (maszyna pod płaszczyzną).
+    // Zbierane w pętli NPC (punkty ekranu), rysowane jedną ścieżką na barwę i styl (najwyżej 6 obrysów na klatkę).
+    // Przy wielu maszynach w kadrze kreski bledną (alfa × √(crowd / n), nie mniej niż minAlphaK) — kadr bitwy bez lasu kresek.
+    const FIGHTER_ALT_MARK = { minZ: 15, minPx: 3, alpha: 0.32, cap: 512, crowd: 12, minAlphaK: 0.5 };
+    const _altMark = {
+      n: 0,
+      fx: new Float64Array(FIGHTER_ALT_MARK.cap), fy: new Float64Array(FIGHTER_ALT_MARK.cap),
+      tx: new Float64Array(FIGHTER_ALT_MARK.cap), ty: new Float64Array(FIGHTER_ALT_MARK.cap),
+      r: new Float64Array(FIGHTER_ALT_MARK.cap), side: new Uint8Array(FIGHTER_ALT_MARK.cap), neg: new Uint8Array(FIGHTER_ALT_MARK.cap)
+    };
+    const _altFoot = { x: 0, y: 0, depth: 1 };
+    function collectFighterAltitudeMark(npc, x, y, z, s, cam, zoom) {
+      const A = _altMark;
+      if (A.n >= FIGHTER_ALT_MARK.cap || !(Math.abs(z) >= FIGHTER_ALT_MARK.minZ)) return;
+      const rpx = (Number(npc.radius) || 12) * 0.75 * zoom;
+      if (rpx < FIGHTER_ALT_MARK.minPx) return;
+      const f = worldToScreenInto(x, y, cam, _altFoot, 0);
+      const i = A.n++;
+      A.fx[i] = f.x; A.fy[i] = f.y; A.tx[i] = s.x; A.ty[i] = s.y; A.r[i] = rpx;
+      A.side[i] = npc.friendly === true ? 1 : 0;
+      A.neg[i] = z < 0 ? 1 : 0;
+    }
+    const _ALT_CSS = ['rgba(255,96,86,' + FIGHTER_ALT_MARK.alpha + ')', 'rgba(96,200,255,' + FIGHTER_ALT_MARK.alpha + ')'];
+    const _ALT_DASH = [3, 3];
+    const _ALT_NODASH = [];
+    function drawFighterAltitudeMarks(ctx, cam) {
+      const A = _altMark;
+      if (A.n === 0) return;
+      const tilt = isView3DCamera(cam) ? 0 : cameraTilt(cam);
+      const squash = Math.cos(tilt);
+      ctx.save();
+      ctx.lineWidth = 1;
+      if (A.n > FIGHTER_ALT_MARK.crowd) ctx.globalAlpha *= Math.max(FIGHTER_ALT_MARK.minAlphaK, Math.sqrt(FIGHTER_ALT_MARK.crowd / A.n));
+      for (let side = 0; side < 2; side++) {
+        ctx.strokeStyle = _ALT_CSS[side];
+        for (let neg = 0; neg < 2; neg++) {
+          let any = false;
+          ctx.beginPath();
+          for (let i = 0; i < A.n; i++) {
+            if (A.side[i] !== side || A.neg[i] !== neg) continue;
+            const dx = A.tx[i] - A.fx[i], dy = A.ty[i] - A.fy[i];
+            if (dx * dx + dy * dy < 1) continue;   // z góry (`?izo=0`) kreska ma długość 0 — sam pierścień
+            ctx.moveTo(A.fx[i], A.fy[i]);
+            ctx.lineTo(A.tx[i], A.ty[i]);
+            any = true;
+          }
+          if (any) {
+            if (neg) ctx.setLineDash(_ALT_DASH);
+            ctx.stroke();
+            if (neg) ctx.setLineDash(_ALT_NODASH);
+          }
+        }
+        let anyRing = false;
+        ctx.beginPath();
+        for (let i = 0; i < A.n; i++) {
+          if (A.side[i] !== side) continue;
+          const rx = A.r[i];
+          ctx.moveTo(A.fx[i] + rx, A.fy[i]);
+          ctx.ellipse(A.fx[i], A.fy[i], rx, Math.max(0.5, rx * squash), 0, 0, Math.PI * 2);
+          anyRing = true;
+        }
+        if (anyRing) ctx.stroke();
+      }
+      ctx.restore();
+    }
+
     function pickSquadTargets() {
       // Zwraca wszystkich żywych wrogów (nie-friendly)
       return npcs.filter(n => !n.friendly && !n.dead);
@@ -33154,6 +33313,8 @@
       // kontenery-łup (K2): paczki, lampki i wiązka (src/3d/cargo/lootContainers3D.js w workerze)
       if (RW_WORKER) renderSnapshot.addBlock(createLootBlock());
       if (RW_WORKER) renderSnapshot.addBlock(createEscapePodBlock());
+      // myśliwce 3D (E2): maszyny i bomby lotnicze (src/3d/fighters/fighters3D.js w workerze)
+      if (RW_WORKER) renderSnapshot.addBlock(createFighterBlock());
       // E24: górnicy i złomiarze NPC w pracy (src/3d/trafficWork3D.js w workerze; drony i lasery — MiningView pasa)
       if (RW_WORKER) renderSnapshot.addBlock(createTrafficWorkBlock());
       // RW-40b: strumienie i kule plazmy rdzeni (rekordy RX_* niosą id — worker rozwiązuje je lustrami)
@@ -33351,6 +33512,7 @@
       f.cargoOps = RW_WORKER && PORT_CARGO_ON ? _portCargoFrame : null;
       f.loot = RW_WORKER ? _lootRender : null;
       f.pods = RW_WORKER ? _podRender : null;
+      f.fighters = RW_WORKER ? _fighterRender : null;
       f.trafficWork = RW_WORKER && trafficSalvage ? trafficSalvage.frame : null;
       f.worldBodies = RW_WORKER ? worldBodies : null;
       f.worldPieces = RW_WORKER ? worldBodies.renderEntities() : null;
@@ -34016,6 +34178,8 @@
 
       if (isFighterUnit(npc)) {
         const size = Math.max(4, (npc.radius || 12) * _zoom);
+        // Myśliwce 3D (E2): maszynę rysuje Core3D (src/3d/fighters/) — kanwa tylko paski HP; dawny sprite za `?mysliwce2d=1`.
+        if (!FIGHTERS_2D) { drawNpcStatusBars(ctx, npc, s, size); return; }
         const drawAngle = screenAngleFor(Number.isFinite(_npcDrawAngle) ? _npcDrawAngle : (npc.angle || 0), _currentCam);
         ctx.save();
         ctx.translate(s.x, s.y);
@@ -34589,6 +34753,9 @@
       // Kapsuły ratunkowe (E22): kapsuły w chwili klatki — blok `pods` (worker) albo rysunek tutaj (off); po pozach renderu
       // (zatoki kapsuł w kadłubie jadą z wrakiem w jego pozie renderu — podBayRenderAt).
       escapePodRenderFrame(alpha);
+      // Myśliwce 3D (E2): maszyny i bomby w chwili klatki — blok `fighters` (worker) albo rysunek tutaj (off); po pozach
+      // renderu (bomby jadą z kadłubem celu w jego pozie renderu).
+      fighterRenderFrame(alpha, frameDt, cam);
 
       tRender3dSub = performance.now();
       if (renderDbgEnabled) tRenderSection = tRender3dSub;
@@ -34684,6 +34851,12 @@
           bridgeMirrorsToGame(renderMirror, renderMirror.lists[SNAP_LIST.RENDER]);
         } else if (!RW_WORKER) {
           syncShipModels3D({ entities: renderSeenCold, poseOf: bridgeRenderPose, turrets: Turret2D, inView: shipModel3DInView, zoom: cam.zoom, zoomAt: View3D.active ? shipModel3DZoomAt : null, dt: PAUSED ? 0 : frameDt });
+        }
+        // Myśliwce 3D (E2): partie maszyn na rodzaj i bomby (worker — z bloku `fighters`).
+        if (!RW_WORKER) {
+          const tF = performance.now();
+          sharedFighters3D().update(_fighterRender, cam, (typeof SUN !== 'undefined' && SUN) ? SUN : null);
+          _fighterTimes.view += performance.now() - tF;
         }
         // Drony naprawcze (src/3d/repair/repairDrones3D.js): jedna partia, iskry i łuk spawania, zestrzelone — wybuch.
         _repairDronesSync.dt = PAUSED ? 0 : frameDt;
@@ -34889,13 +35062,14 @@
         npcDrawList.sort((a, b) => (a.drawLayer || 0) - (b.drawLayer || 0));
         const npcDrawZoom = Math.max(0.0001, Number(cam.zoom) || 1);
         const fighterLerp = clamp(Number(alpha) || 0, 0, 1);
+        _altMark.n = 0;
         for (const npc of npcDrawList) {
           // Myśliwce: poza między dwoma krokami fizyki (krok 60 Hz, ekran 144 Hz — bez tego szybki myśliwiec
           // skakał co 2–3 klatki o ~40 j.). Poza zapisana w npcStep w tym kroku — inaczej bieżąca.
           let drawX = npc.x;
           let drawY = npc.y;
-          // Myśliwce 3D (E1, rysunek tymczasowy do obrazu 3D w E2): wysokość nad płaszczyzną gry — sprite, paski HP
-          // i kadr (culling) idą za nią przez rzut z wysokością.
+          // Myśliwce 3D (E1, E2): wysokość nad płaszczyzną gry — paski HP, wskazówka wysokości, kadr (culling) i dawny sprite
+          // (`?mysliwce2d=1`) idą za nią przez rzut z wysokością; bryłę 3D rysuje Core3D z bloku `fighters`.
           let drawZ = npc.fighter && Number.isFinite(npc.z) ? npc.z : 0;
           _npcDrawAngle = NaN;
           if (npc.fighter && npc.__pTick === physicsTickId && Number.isFinite(npc.__px)) {
@@ -34916,11 +35090,15 @@
           // od którego zależą kolizje i obrażenia kadłuba także poza ekranem.
           if ((npc.beamHull || isFighterUnit(npc)) && !isNpcOverlayOnScreen(npc, s, npcDrawZoom, W, H)) continue;
           _npcFogQuiet = SensorSystem.hides(npc) || npc.__lensDot === true || _hudLensAlpha < 0.01;
+          // wskazówka wysokości myśliwca (kreska do płaszczyzny i pierścień u stopy) — rysunek zbiorczy po pętli
+          if (drawZ !== 0 && !_npcFogQuiet && isFighterUnit(npc)) collectFighterAltitudeMark(npc, drawX, drawY, drawZ, s, cam, npcDrawZoom);
           drawNPCPretty(ctx, npc, s);
           _npcFogQuiet = false;
         }
         // Bomby lotnicze po myśliwcach (maleją i bledną w drodze na kadłub; poza celu z interpolacji — gracz).
-        if (FighterBombs.count > 0) drawFighterBombs(ctx, FighterBombs, _bombToScreen, npcDrawZoom, _bombRenderPose);
+        // Myśliwce 3D (E2): bomby rysuje Core3D; kanwa — tylko przy `?mysliwce2d=1`. Wskazówki wysokości maszyn — zbiorczo.
+        if (FIGHTERS_2D && FighterBombs.count > 0) drawFighterBombs(ctx, FighterBombs, _bombToScreen, npcDrawZoom, _bombRenderPose);
+        drawFighterAltitudeMarks(ctx, cam);
         ctx.restore();
         PerfHUD.addTiming('render2dNpcTime', performance.now() - tRender2dSection);
         tRender2dSection = performance.now();

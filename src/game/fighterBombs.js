@@ -80,7 +80,9 @@ function makeBomb() {
     relVx: 0,
     relVy: 0,
     /** Cel zniknął w trakcie spadania — bomba stoi w świecie i gaśnie bez wybuchu. */
-    orphan: false
+    orphan: false,
+    /** Wysokość bombowca nad płaszczyzną gry w chwili zrzutu [j.] (obraz 3D: bomba schodzi z z₀ do 0; rozgrywka jej nie czyta). */
+    z0: 0
   };
 }
 
@@ -204,6 +206,7 @@ export function createFighterBombs(env = {}) {
       b.t = 0;
       b.radius = Number(def.bombRadius) > 0 ? Number(def.bombRadius) : 5;
       b.orphan = false;
+      b.z0 = Number.isFinite(bomber.z) ? bomber.z : 0;
       const c = Math.cos(_pose.angle);
       const s = Math.sin(_pose.angle);
       const dx = bx - _pose.x;

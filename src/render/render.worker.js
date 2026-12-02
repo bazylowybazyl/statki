@@ -172,6 +172,9 @@ if (isWorker) {
     // kapsuły ratunkowe (E22): blok `pods` → kadłubki, lampy, płomienie (import rejestruje rozgrzewkę)
     st.podMods = { blk: await import('./blocks/escapePodBlock.js'), shared: (await import('../3d/escapePods/escapePods3D.js')).sharedEscapePods3D };
     st.podFrame = st.podMods.blk.createEscapePodFrame();
+    // myśliwce 3D (E2): blok `fighters` → partie maszyn na rodzaj i bomby (import rejestruje rozgrzewkę)
+    st.fighterMods = { blk: await import('./blocks/fighterBlock.js'), shared: (await import('../3d/fighters/fighters3D.js')).sharedFighters3D };
+    st.fighterFrame = st.fighterMods.blk.createFighterFrame();
     // górnicy i złomiarze NPC w bańce (E24): blok `trafficWork` → drony i lasery w pasie, palniki, iskry, wiązka holu
     // (import rejestruje rozgrzewkę wiązek)
     st.workMods = { blk: await import('./blocks/trafficWorkBlock.js'), view: (await import('../3d/trafficWork3D.js')).TrafficWork3D };
@@ -1084,6 +1087,14 @@ if (isWorker) {
         st.podMods.shared().update(fr, cam, st.sun, h[H.VFX_TIME], st.Core3D.width || 1920, st.Core3D.height || 1080);
       }
     } catch (e) { modFail('kapsuły ratunkowe', e); }
+    // myśliwce 3D (E2): maszyny i bomby lotnicze (mgła, soczewka, maskowanie i kadr — rozstrzygnięte przez grę)
+    try {
+      const fblk = v.blocks.fighters;
+      if (fblk && fblk.f64 && st.fighterMods) {
+        const fr = st.fighterMods.blk.applyFighterBlock(fblk, st.fighterFrame);
+        st.fighterMods.shared().update(fr, cam, st.sun);
+      }
+    } catch (e) { modFail('myśliwce 3D', e); }
     // górnicy i złomiarze NPC (E24): przed Core3D.render — pas rysuje drony i lasery w swoim kroku efektów
     try {
       const wblk = v.blocks.trafficWork;

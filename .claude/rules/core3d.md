@@ -120,7 +120,9 @@ paths:
   spoza `billboard3D` (struga MAIN z = −5, dysze SIDE, wiązki z = 16, płomienie i dym rakiet, drobiny warpa), źródła
   zniekształceń i gorące powietrze (rzut px / zoom bez pochylenia), soczewka świata i warp „Nurt”, pył kosmiczny i gwiazdy
   (paralaksa ekranowa), gaz przestrzeni (dwie płaszczyzny), tarcze ciał w masce (`_resolveShaftDiscs`), koła i promienie
-  HUD-u (× zoom — powinny być elipsami), `Core3D.viewZoom` (jedna liczba), resztki kanwy 2D (myśliwce, bomby, platformy).
+  HUD-u (× zoom — powinny być elipsami), `Core3D.viewZoom` (jedna liczba), resztki kanwy 2D (platformy; myśliwce i bomby
+  lotnicze są od etapu E2 bryłami 3D w Core3D — `src/3d/fighters/`, reguła `mysliwce`, „OBRAZ 3D”; dawny sprite kanwy
+  tylko za `?mysliwce2d=1`).
   Strażnik: `tests/kameraPochylona.test.mjs` (piksel three = piksel HUD-u, bez pochylenia macierze bit w bit).
 
 - Efekty GPU (`src/3d/fx/`, opis `docs/webgpu/FX-INFRA.md`): `Core3D.fx` (`fxFrame.js`) raz na klatkę rAF na starcie
