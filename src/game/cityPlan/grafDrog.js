@@ -308,3 +308,86 @@ export function aGwiazdka(wezly, krawedzie, adj, start, cel, waga = null) {
   wz.reverse(); kr.reverse();
   return { wezly: wz, krawedzie: kr, koszt: g[cel] };
 }
+
+/**
+ * A* z karą za zakręt: stan = (krawędź, kierunek przejazdu), koszt przejścia = długość / prędkość klasy × `waga(e)`
+ * + `kara` · (1 − cos kąta skrętu) w węźle. Trasa woli długie proste odcinki od schodków po kracie ulic (kolej
+ * na estakadzie). Wynik jak `aGwiazdka`: { wezly, krawedzie, koszt } albo null.
+ */
+export function aGwiazdkaZakretami(wezly, krawedzie, adj, start, cel, waga = null, kara = 0) {
+  if (start === cel) return { wezly: [start], krawedzie: [], koszt: 0 };
+  const vMax = KLASY_DROG.autostrada.v;
+  const S = krawedzie.length * 2;
+  const g = new Float64Array(S).fill(Infinity);
+  const skad = new Int32Array(S).fill(-1);
+  const zamk = new Uint8Array(S);
+  const cx = wezly[cel].x, cy = wezly[cel].y;
+  const hz = (n) => odl(wezly[n].x, wezly[n].y, cx, cy) / vMax;
+  // stan s = 2e + k: krawędź e przejechana a → b (k = 0, koniec w b) albo b → a (k = 1, koniec w a)
+  const koniec = (s) => (s & 1 ? krawedzie[s >> 1].a : krawedzie[s >> 1].b);
+  const poczatek = (s) => (s & 1 ? krawedzie[s >> 1].b : krawedzie[s >> 1].a);
+  const kf = [], kn = [];
+  const wloz = (f, n) => {
+    let i = kf.length; kf.push(f); kn.push(n);
+    while (i > 0) { const p = (i - 1) >> 1; if (kf[p] <= kf[i]) break; [kf[p], kf[i]] = [kf[i], kf[p]]; [kn[p], kn[i]] = [kn[i], kn[p]]; i = p; }
+  };
+  const zdejmij = () => {
+    const n = kn[0];
+    const lf = kf.pop(), ln = kn.pop();
+    if (kf.length) {
+      kf[0] = lf; kn[0] = ln;
+      let i = 0;
+      for (;;) {
+        const l = 2 * i + 1, r = l + 1;
+        let m = i;
+        if (l < kf.length && kf[l] < kf[m]) m = l;
+        if (r < kf.length && kf[r] < kf[m]) m = r;
+        if (m === i) break;
+        [kf[m], kf[i]] = [kf[i], kf[m]]; [kn[m], kn[i]] = [kn[i], kn[m]]; i = m;
+      }
+    }
+    return n;
+  };
+  const kosztKrawedzi = (e) => {
+    const k = krawedzie[e];
+    const w = waga ? waga(k) : 1;
+    if (!(w < Infinity)) return Infinity;
+    const A = wezly[k.a], B = wezly[k.b];
+    return odl(A.x, A.y, B.x, B.y) / KLASY_DROG[k.klasa].v * w;
+  };
+  const kier = (s) => {
+    const a = wezly[poczatek(s)], b = wezly[koniec(s)];
+    const l = odl(a.x, a.y, b.x, b.y) || 1;
+    return [(b.x - a.x) / l, (b.y - a.y) / l];
+  };
+  for (const { e, n } of adj[start]) {
+    const s = 2 * e + (krawedzie[e].a === start ? 0 : 1);
+    const c = kosztKrawedzi(e);
+    if (!(c < Infinity) || c >= g[s]) continue;
+    g[s] = c; wloz(c + hz(n), s);
+  }
+  let wynik = -1;
+  while (kf.length) {
+    const s = zdejmij();
+    if (zamk[s]) continue;
+    zamk[s] = 1;
+    const n = koniec(s);
+    if (n === cel) { wynik = s; break; }
+    const [dx, dy] = kier(s);
+    for (const { e, n: m } of adj[n]) {
+      if (e === (s >> 1)) continue;
+      const t = 2 * e + (krawedzie[e].a === n ? 0 : 1);
+      if (zamk[t]) continue;
+      const c0 = kosztKrawedzi(e);
+      if (!(c0 < Infinity)) continue;
+      const [ex, ey] = kier(t);
+      const c = g[s] + c0 + kara * (1 - (dx * ex + dy * ey));
+      if (c < g[t]) { g[t] = c; skad[t] = s; wloz(c + hz(m), t); }
+    }
+  }
+  if (wynik < 0) return null;
+  const wz = [cel], kr = [];
+  for (let s = wynik; s >= 0; s = skad[s]) { kr.push(s >> 1); wz.push(poczatek(s)); }
+  wz.reverse(); kr.reverse();
+  return { wezly: wz, krawedzie: kr, koszt: g[wynik] };
+}

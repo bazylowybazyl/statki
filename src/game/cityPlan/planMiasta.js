@@ -33,7 +33,7 @@ import {
   odl, odlOdOdcinka, rzutNaOdcinek, przeciecie, dlugoscLamanej, punktNaLamanej, uproszczona, ominOkregi,
   obetnijPolplaszczyzna, prostokatZaokraglony, przecieciaLamanych, wycinekLamanej, odlLamanejOdPunktu
 } from './geometria.js';
-import { GrafDrog, KLASY_DROG, aGwiazdka } from './grafDrog.js';
+import { GrafDrog, KLASY_DROG, aGwiazdkaZakretami } from './grafDrog.js';
 
 export { KLASY_DROG } from './grafDrog.js';
 export { KWARTAL, ULICA, OCZKO, BLOK } from './siatkaMiasta.js';
@@ -71,6 +71,10 @@ export const ZAKAZ_LOTOW = Object.freeze({ bateria: 700, oslona: 450, baza: 450,
 export const KOLEJ_H = 24;
 /** Zapas drogi od pola celu [m] (oś jezdni dalej niż promień pola + połowa jezdni + zapas). */
 const ZAPAS_CELU = 30;
+/** Najdłuższe przedłużenie ślepego końca alei do szerokiej drogi [m] (~2 bloki wzdłuż u). */
+const PRZEDLUZENIE_ALEI = 1600;
+/** Kara kolei za zakręt (czas trasy przy 90°; ~600 m arterii) — linia biegnie prosto, nie schodkuje po ulicach. */
+const KARA_ZAKRETU_KOLEI = 7.5;
 /** Promień rzutu węzła wielopoziomowego [m] wg typu. */
 export const WEZEL_R = Object.freeze({ koniczyna: 300, turbina: 330, polkoniczyna: 220 });
 /**
@@ -592,6 +596,8 @@ export function planMiasta(miasto, cele = [], opcje = {}) {
     return false;
   };
   const rogOk = (x, y) => rhoP(x, y) <= 1 && naLadzie(x, y, NABRZEZE.gl + 30) && !celeM.some((c) => odl(x, y, c.x, c.y) < c.r + ULICA / 2 + 5);
+  // koło węzła wielopoziomowego należy do łącznic (estakady i pętle w warstwie gruntu) — bez ulic i alei w poziomie
+  const wKoleWezla = (ax, ay, bx, by, pol) => wezlyDrogowe.some((w) => odlOdOdcinka(w.x, w.y, ax, ay, bx, by) < w.r + pol);
   const wezlyRogow = new Map();
   const wezelRogu = (ca, cb) => {
     const kk = `${ca},${cb}`;
@@ -610,6 +616,7 @@ export function planMiasta(miasto, cele = [], opcje = {}) {
         if (!rogOk(ax, ay) || !rogOk(bx, by)) continue;
         if (celeM.some((c) => odlOdOdcinka(c.x, c.y, ax, ay, bx, by) < c.r + ULICA / 2 + 5)) continue;
         if (wDzialce((ax + bx) / 2, (ay + by) / 2)) continue;
+        if (wKoleWezla(ax, ay, bx, by, ULICA / 2)) continue;
         const a = wezelRogu(ca, cb), b = wezelRogu(ca + da, cb + db);
         if (a >= 0 && b >= 0) G.dodajKrawedz(a, b, 'ulica');
       }
@@ -650,6 +657,7 @@ export function planMiasta(miasto, cele = [], opcje = {}) {
     if (!naLadzie(mx, my, NABRZEZE.gl + 30) || rhoP(mx, my) > 1) continue;
     if (celeM.some((c) => odlOdOdcinka(c.x, c.y, pts[0][0], pts[0][1], pts[1][0], pts[1][1]) < c.r + KLASY_DROG.aleja.szer / 2)) continue;
     if (wDzialce(mx, my)) continue;
+    if (wKoleWezla(pts[0][0], pts[0][1], pts[1][0], pts[1][1], KLASY_DROG.aleja.szer / 2)) continue;
     // wzdłuż szerokiej drogi (równolegle, < 40 m) — pomiń
     let wzdluz = false;
     for (const id of G.krawedzieWPoblizu(mx - 40, my - 40, mx + 40, my + 40)) {
@@ -662,6 +670,69 @@ export function planMiasta(miasto, cele = [], opcje = {}) {
     odcinkiAlei.push(pts);
   }
   for (const pts of odcinkiAlei) G.wstawLamana(pts, 'aleja', { laczy: naziemne, linia: -4 });
+  // PRZEDŁUŻENIA ALEI: koniec łańcucha alei, który wchodzi w samą ulicę (60 m jezdni kończy się na 26 m — w 3D ślepy
+  // koniec), biegnie dalej tym samym rzędem oczek do najbliższej szerokiej drogi naziemnej (aleja, arteria, droga placu,
+  // nabrzeżna) w zasięgu `PRZEDLUZENIE_ALEI` — o ile po drodze nie ma pola celu, działki, placu, koła węzła ani brzegu.
+  // Rząd oczek pod przedłużeniem → „droga” (jak aleja dzielnic: blok oddaje skrajny rząd).
+  const przedluzeniaAlei = [];
+  {
+    const konce = new Map();
+    const kl = (x, y) => `${Math.round(x)},${Math.round(y)}`;
+    for (const pts of odcinkiAlei) for (let k = 0; k < 2; k++) {
+      const p = pts[k], q = pts[1 - k], key = kl(p[0], p[1]);
+      const z = konce.get(key);
+      if (z) z.n++; else konce.set(key, { p, q, n: 1 });
+    }
+    const adjA = G.sasiedztwo();
+    const szeroka = (e) => !e.usunieta && (e.klasa === 'arteria' || e.klasa === 'aleja');
+    const halfA = KLASY_DROG.aleja.szer / 2;
+    for (const { p, q, n } of konce.values()) {
+      if (n !== 1) continue;
+      const w = G.wezelW(p[0], p[1], 2);
+      // koniec już na szerokiej drodze (poza samym łańcuchem: inna aleja pod kątem, arteria, droga placu, nabrzeżna)
+      if (w >= 0 && adjA[w] && adjA[w].some(({ e }) => {
+        const k = G.krawedzie[e];
+        if (!szeroka(k)) return false;
+        const A = G.wezly[k.a], B = G.wezly[k.b];
+        // krawędź tego samego łańcucha (współliniowa z odcinkiem p–q) się nie liczy
+        return odlOdOdcinka(A.x, A.y, p[0], p[1], q[0], q[1]) > 1 || odlOdOdcinka(B.x, B.y, p[0], p[1], q[0], q[1]) > 1;
+      })) continue;
+      const L0 = odl(p[0], p[1], q[0], q[1]) || 1;
+      const dx = (p[0] - q[0]) / L0, dy = (p[1] - q[1]) / L0;
+      const ex = p[0] + dx * PRZEDLUZENIE_ALEI, ey = p[1] + dy * PRZEDLUZENIE_ALEI;
+      let hit = null;
+      for (const id of G.krawedzieWPoblizu(p[0], p[1], ex, ey, 1)) {
+        const k = G.krawedzie[id];
+        if (!szeroka(k)) continue;
+        const A = G.wezly[k.a], B = G.wezly[k.b];
+        const X = przeciecie(p[0], p[1], ex, ey, A.x, A.y, B.x, B.y, 1e-7);
+        if (!X || X.s * PRZEDLUZENIE_ALEI < 40) continue;
+        if (!hit || X.s < hit.s) hit = X;
+      }
+      if (!hit) continue;
+      const hx = hit.x, hy = hit.y;
+      let ok = true;
+      for (let s = 0; s <= 1 && ok; s += 0.05) {
+        const x = p[0] + (hx - p[0]) * s, y = p[1] + (hy - p[1]) * s;
+        if (rhoP(x, y) > 1 || !naLadzie(x, y, NABRZEZE.gl + 30)) ok = false;
+      }
+      if (!ok) continue;
+      if (celeM.some((c) => odlOdOdcinka(c.x, c.y, p[0], p[1], hx, hy) < c.r + halfA + ZAPAS_CELU)) continue;
+      if (wKoleWezla(p[0], p[1], hx, hy, halfA)) continue;
+      // oczka pod pasem: tylko zabudowa i drogi (bez działek, placu, celów)
+      pasOczek([p, [hx, hy]], halfA + 10, (i, j) => {
+        const k = idx(i, j);
+        if (k < 0) return;
+        if (dzialkaR[k] >= 0 || uzycie[k] === U_.plac || uzycie[k] === U_.cel) ok = false;
+      });
+      if (!ok) continue;
+      przedluzeniaAlei.push([[p[0], p[1]], [hx, hy]]);
+    }
+    for (const pts of przedluzeniaAlei) {
+      pasOczek(pts, halfA + 10, (i, j) => ustaw(i, j, U_.droga, [U_.zabudowa]));
+      G.wstawLamana(pts, 'aleja', { laczy: naziemne, linia: -4 });
+    }
+  }
   // obwodnica: łączy się tylko z arteriami (węzły), nad resztą wiadukty
   if (obwodnica) G.wstawLamana(obwodnica, 'autostrada', { laczy: (e) => e.klasa === 'arteria' && e.linia >= 0, linia: -5, typWezla: 'wezel' });
   // autostrady wylotowe: od węzła na obwodnicy (początek łamanej) w teren, bez skrzyżowań w poziomie
@@ -724,7 +795,7 @@ export function planMiasta(miasto, cele = [], opcje = {}) {
     return best;
   };
   const trasaKolei = (A, B) => {
-    const r = aGwiazdka(G.wezly, G.krawedzie, adj, A, B, wagaKolei);
+    const r = aGwiazdkaZakretami(G.wezly, G.krawedzie, adj, A, B, wagaKolei, KARA_ZAKRETU_KOLEI);
     return r ? r.wezly.map((n) => [G.wezly[n].x, G.wezly[n].y]) : null;
   };
   const linie = [];
@@ -737,7 +808,15 @@ export function planMiasta(miasto, cele = [], opcje = {}) {
   {
     const A = kosmodrom ? [kosmodrom.x, kosmodrom.y] : zUV(-0.75 * R, 0);
     const B = srodekPortu || srodekPrzemyslu || [C[0] - (A[0] - C[0]), C[1] - (A[1] - C[1])];
-    const p1 = trasaKolei(wezelPrzy(...A), nC), p2 = trasaKolei(nC, wezelPrzy(...B));
+    // początek M1 przy kosmodromie: węzeł ramienia arterii / autostrady wylotowej (kosmodrom stoi przy wylocie), gdy jest blisko
+    const szerokiePrzy = (x, y, maks) => {
+      const szer = new Uint8Array(G.wezly.length);
+      for (const e of G.krawedzie) if (!e.teren && e.linia >= 0 && (e.klasa === 'arteria' || e.klasa === 'autostrada')) { szer[e.a] = 1; szer[e.b] = 1; }
+      let best = -1, bd = maks;
+      for (const w of G.wezly) { if (!szer[w.id]) continue; const d = odl(x, y, w.x, w.y); if (d < bd) { bd = d; best = w.id; } }
+      return best >= 0 ? best : wezelPrzy(x, y);
+    };
+    const p1 = trasaKolei(kosmodrom ? szerokiePrzy(...A, 2500) : wezelPrzy(...A), nC), p2 = trasaKolei(nC, wezelPrzy(...B));
     if (p1 && p2) linie.push({ nazwa: 'M1', rodzaj: 'pasazerska', punkty: uproszczona(p1.concat(p2.slice(1)), 1), zamknieta: false });
     // M2: w poprzek M1
     const kat = Math.atan2(A[1] - C[1], A[0] - C[0]) + Math.PI / 2;
@@ -805,6 +884,8 @@ export function planMiasta(miasto, cele = [], opcje = {}) {
     let best = null, bd = Infinity;
     for (const o of oczka.values()) {
       if (!przemysl.has(dzielnicaR[idx(o.i, o.j)])) continue;
+      // trzy oczka jednego bloku (zajezdnia nie leży w poprzek ulicy między blokami)
+      if (Math.round(o.i / BLOK) !== Math.round((o.i + 2) / BLOK)) continue;
       if (!wolneProstokat(o.i, o.j, 3, 1)) continue;
       const [x, y] = srodekProstokata(o.i, o.j, 3, 1);
       let d = Infinity;

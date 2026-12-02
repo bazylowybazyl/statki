@@ -1,0 +1,134 @@
+// Zrzuty headless pokazu GRUNTU I DRÓG MIASTA (dema/drogi-miasta.html): kadry centrum, węzła autostrady i skrzyżowania
+// w dzień i w nocy. Własny serwer Vite na wolnym porcie 5610–5690 (nigdy 5173 — tam gra użytkownika), JEDNA przeglądarka
+// headless z WebGPU w takcie monitora (wzór: scripts/webgpu/budynki-zrzuty.mjs).
+//
+//   node scripts/webgpu/drogi-zrzuty.mjs [--out .tmp/drogi-miasta/zrzuty] [--rozm 1600x1000]
+//        [--kadry centrum-dzien,centrum-noc,wezel-dzien,wezel-noc,skrzyzowanie-dzien,skrzyzowanie-noc]
+//        [--query 'styl=ziemski&r=11'] [--widok '{"zoom":3}'] [--klatki 12] [--czekaj 600] [--mimoGry]
+//
+// Wynik: <out>/<kadr>.png + <out>/raport.json (błędy konsoli, stats() strony: czasy budowy planu i gruntu, trójkąty,
+// rysunki na kadr). NIEUDANE (kod 1): błąd konsoli albo strony, pusty kadr, pipeline skompilowany w klatce po
+// odsłonięciu. Kody: 0 dobrze, 1 błąd, 2 złe argumenty, 3 użytkownik gra (bez Chrome), 4 cudza przeglądarka headless.
+// Po zrzucie OBEJRZYJ pliki PNG.
+import { mkdirSync, writeFileSync, unlinkSync } from 'node:fs';
+import { join, relative, resolve } from 'node:path';
+import { startVite, startChrome, attachLogs, evaluate, sleep, parseArgs, repo } from './wspolne.mjs';
+import { gryUzytkownika, obceProcesy } from './sondaGpuWorkera.mjs';
+import { decodePng } from './png.mjs';
+
+const KOD = { OK: 0, BLAD: 1, UZYCIE: 2, GRA: 3, KOLEJKA: 4 };
+const STRONA = 'dema/drogi-miasta.html';
+const HAK = 'window.__drogi';
+const KADRY = {
+  'centrum-dzien': { kadr: 'centrum', pora: 'dzien' },
+  'centrum-noc': { kadr: 'centrum', pora: 'noc' },
+  'wezel-dzien': { kadr: 'wezel', pora: 'dzien' },
+  'wezel-noc': { kadr: 'wezel', pora: 'noc' },
+  'skrzyzowanie-dzien': { kadr: 'skrzyzowanie', pora: 'dzien' },
+  'skrzyzowanie-noc': { kadr: 'skrzyzowanie', pora: 'noc' }
+};
+class Blad extends Error { constructor(m, kod = KOD.BLAD) { super(m); this.kod = kod; } }
+const args = parseArgs();
+const czytajJson = (s) => { s = String(s).trim(); try { return JSON.parse(s); } catch { return JSON.parse(s.replace(/([{,]\s*)([A-Za-z_]\w*)\s*:/g, '$1"$2":')); } };
+
+function statystykiObrazu(png) {
+  const { width, height, data } = decodePng(png);
+  const n = width * height, r0 = data[0], g0 = data[1], b0 = data[2];
+  let suma = 0, jasne = 0, jednolity = true;
+  for (let i = 0; i < n * 4; i += 4) {
+    const r = data[i], g = data[i + 1], b = data[i + 2];
+    suma += 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    if (r >= 250 && g >= 250 && b >= 250) jasne++;
+    if (jednolity && (r !== r0 || g !== g0 || b !== b0)) jednolity = false;
+  }
+  return { szer: width, wys: height, jasnosc: +(suma / (n * 255)).toFixed(3), przepalone: +(jasne / n).toFixed(4), jednolity };
+}
+
+const raport = { narzedzie: 'scripts/webgpu/drogi-zrzuty.mjs', start: new Date().toISOString(), ok: false, kadry: {}, bledy: [] };
+let vite = null, chrome = null, logs = null, blokada = null, out = null;
+async function zakoncz(kod, blad) {
+  if (logs) {
+    const bledy = logs.errors().filter((l) => !/favicon\.ico/.test(l));
+    raport.bledy = [...new Set(bledy)].slice(0, 60);
+    if (kod === KOD.OK && bledy.length) { kod = KOD.BLAD; blad = new Error(`błędy konsoli: ${bledy.length}`); }
+  }
+  raport.kod = kod; raport.ok = kod === KOD.OK;
+  if (blad) raport.blad = String(blad.message || blad);
+  if (out) { try { mkdirSync(out, { recursive: true }); writeFileSync(join(out, 'raport.json'), JSON.stringify(raport, null, 2) + '\n'); } catch { /* bez raportu */ } }
+  if (chrome) { try { await Promise.race([chrome.close(), sleep(15000)]); } catch { /* */ } }
+  if (vite) { try { await Promise.race([vite.server.close(), sleep(8000)]); } catch { /* */ } }
+  if (blokada) { try { unlinkSync(blokada); } catch { /* */ } }
+  if (kod === KOD.OK) console.log(`gotowe: ${Object.keys(raport.kadry).join(', ')} w ${relative(repo, out).replace(/\\/g, '/')} — obejrzyj pliki PNG`);
+  else { console.error(`NIEUDANE (kod ${kod}): ${raport.blad}`); for (const l of raport.bledy.slice(0, 12)) console.error(`  ${l}`); }
+  process.exit(kod);
+}
+process.on('unhandledRejection', (e) => zakoncz(KOD.BLAD, e));
+
+async function przebieg() {
+  const rozm = /^(\d{3,5})x(\d{3,5})$/i.exec(String(args.rozm || '1600x1000'));
+  if (!rozm) throw new Blad('--rozm: <szer>x<wys>', KOD.UZYCIE);
+  const kadry = String(args.kadry || Object.keys(KADRY).join(',')).split(',').map((s) => s.trim()).filter(Boolean);
+  if (kadry.some((k) => !KADRY[k])) throw new Blad(`--kadry: znane ${Object.keys(KADRY).join(', ')}`, KOD.UZYCIE);
+  out = resolve(repo, String(args.out || '.tmp/drogi-miasta/zrzuty'));
+  const widokDod = args.widok !== undefined ? czytajJson(args.widok) : {};
+  const gry = args.mimoGry ? [] : await gryUzytkownika();
+  if (gry.length) throw new Blad(`użytkownik gra — zrzuty wstrzymane (${gry.join(', ')})`, KOD.GRA);
+  const t0c = Date.now();
+  for (;;) {
+    const obce = (await obceProcesy()).filter((p) => /remote-debugging-port/.test(p.cmd));
+    if (!obce.length) break;
+    if ((Date.now() - t0c) / 1000 > Number(args.czekaj || 600)) throw new Blad('cudza przeglądarka headless dalej działa', KOD.KOLEJKA);
+    await sleep(3000);
+  }
+  mkdirSync(resolve(repo, '.tmp/drogi-miasta'), { recursive: true });
+  blokada = resolve(repo, '.tmp/drogi-miasta/zrzuty.lock');
+  try { writeFileSync(blokada, String(process.pid), { flag: 'wx' }); } catch { blokada = null; throw new Blad('blokada .tmp/drogi-miasta/zrzuty.lock zajęta', KOD.KOLEJKA); }
+
+  vite = await startVite(5610);
+  if (Number(new URL(vite.base).port) === 5173) throw new Blad('Vite wstał na porcie gry');
+  chrome = await startChrome({ width: Number(rozm[1]), height: Number(rozm[2]), takt: true });
+  logs = await attachLogs(chrome);
+  const { cdp } = chrome;
+  const ev = (w, limit = 120000) => evaluate(cdp, w, limit);
+  const wolaj = (w) => ev(`(async () => { await ${HAK}.${w}; return true; })()`);
+  const q = ['panel=0'];
+  if (args.query) q.push(String(args.query).replace(/^[?&]+/, ''));
+  const adres = `${vite.base}/${STRONA}?${q.join('&')}`;
+  raport.adres = adres;
+  console.log(`strona ${adres}`);
+  const nav = await cdp.send('Page.navigate', { url: adres });
+  if (nav.errorText) throw new Blad(`nawigacja: ${nav.errorText}`);
+  const t0 = Date.now();
+  for (;;) {
+    let s = null;
+    try { s = await ev(`(() => { const h = ${HAK}; return h ? JSON.stringify({ ready: !!h.ready, error: h.error ? String(h.error) : null }) : null; })()`, 30000); } catch { /* ładuje się */ }
+    if (s) { const o = JSON.parse(s); if (o.error) throw new Blad(`strona zgłosiła błąd: ${o.error}`); if (o.ready) break; }
+    if (Date.now() - t0 > 180000) throw new Blad('strona nie zgłosiła gotowości w 180 s');
+    await sleep(250);
+  }
+  raport.gotowoscMs = Date.now() - t0;
+  await wolaj('runFrames(6)');
+  raport.statsStart = JSON.parse(await ev(`JSON.stringify(${HAK}.stats())`));
+  const s0 = raport.statsStart;
+  console.log(`plan ${s0.czasy.planMs} ms, grunt ${s0.czasy.gruntMs} ms, rozgrzewka ${s0.czasy.rozgrzewkaMs} ms, siatki ${s0.siatki}, trójkąty ${s0.trojkatySiatek}`);
+  mkdirSync(out, { recursive: true });
+  for (const nazwa of kadry) {
+    const widok = { ...KADRY[nazwa], ...widokDod };
+    await wolaj(`setView(${JSON.stringify(widok)})`);
+    await wolaj(`runFrames(${Math.max(2, Number(args.klatki || 12) | 0)})`);
+    const { data } = await cdp.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
+    const png = Buffer.from(data, 'base64');
+    writeFileSync(join(out, `${nazwa}.png`), png);
+    const obraz = statystykiObrazu(png);
+    const st = JSON.parse(await ev(`JSON.stringify(${HAK}.stats())`));
+    raport.kadry[nazwa] = { plik: `${nazwa}.png`, widok, obraz, klatka: st.klatka };
+    console.log(`zrzut ${nazwa}: jasność ${obraz.jasnosc}, rysunki ${st.klatka.rysunki}, trójkąty ${st.klatka.trojkaty}, CPU renderu ${st.klatka.renderCpuMs} ms`);
+    if (obraz.jednolity) throw new Blad(`kadr ${nazwa} jednolity (pusty obraz)`);
+  }
+  const st = JSON.parse(await ev(`JSON.stringify(${HAK}.stats())`));
+  raport.stats = st;
+  if (st.bledy?.length) throw new Blad(`stats().bledy: ${JSON.stringify(st.bledy).slice(0, 600)}`);
+  if (st.pipelineSync > 0) throw new Blad(`pipeline'y skompilowane w klatce: ${st.pipelineSync} (${st.pipelineSyncNazwy.join('; ')})`);
+}
+
+przebieg().then(() => zakoncz(KOD.OK), (e) => { if (!(e instanceof Blad)) console.error(e); return zakoncz(e?.kod || KOD.BLAD, e); });
