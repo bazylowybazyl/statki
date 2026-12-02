@@ -1696,6 +1696,8 @@
     } from "./src/game/fighterLaunch.js";
     // Pilot myśliwca (2026-10-14): mózg ustawia zamiar, krok fizyki liczy ruch z ograniczonym przeciążeniem.
     import { stepFighterFlight, FIGHTER_FLIGHT_TUNE, bumpFighterFlightTune } from "./src/game/flight/fighterFlight.js";
+    // Pionowy pas kadłuba (myśliwce 3D, E3): prześwit AI myśliwców, separacja myśliwiec–okręt; E4 — pas trafień.
+    import { hullBandOf } from "./src/data/hullBands.js";
     import {
       getCallInHullFrame,
       getCallInSpawnPolicy,
@@ -2888,8 +2890,10 @@
         // szyk o 90°: eskadry wisiały 1400 u z BOKU i ciągnęły się wzdłuż kadłuba.
         const leaderRotated = rotate(leaderLocal, leaderAng);
 
+        // Myśliwce 3D (E3): eskadry skrzydła piętrami (±40 j. na eskadrę), skrzydłowi klina schodkami ±15 j.
+        const squadZ = (squadIndex - (squadCount - 1) * 0.5) * 40;
         if (squadMateIndex === 0) {
-          return { x: leaderPos.x + leaderRotated.x, y: leaderPos.y + leaderRotated.y };
+          return { x: leaderPos.x + leaderRotated.x, y: leaderPos.y + leaderRotated.y, z: squadZ };
         }
 
         const offsets = SUPPORT_FORMATION.fighterOffsets || [];
@@ -2897,7 +2901,8 @@
         const rotatedOffset = rotate(formationOffset, leaderAng);
         return {
           x: leaderPos.x + leaderRotated.x + rotatedOffset.x,
-          y: leaderPos.y + leaderRotated.y + rotatedOffset.y
+          y: leaderPos.y + leaderRotated.y + rotatedOffset.y,
+          z: squadZ + ((squadMateIndex % 2) ? 1 : -1) * Math.ceil(squadMateIndex / 2) * 15
         };
       }
 
@@ -3050,6 +3055,7 @@
         const wantSpeed = npc.maxSpeed * (0.25 + 0.65 * depth);
         if (npc.fighter && window.steerFighter) {
           window.steerFighter(npc, dir.x * wantSpeed, dir.y * wantSpeed, dt, 360);
+          window.holdFighterAltitude?.(npc, slot.z || 0, dt);   // myśliwce 3D (E3): wysokość szyku z prześwitem
         } else {
           const turned = window.clampTurnVec(npc.vx, npc.vy, dir.x * wantSpeed, dir.y * wantSpeed, dt, 360);
           npc.vx = turned.vx;
@@ -3092,6 +3098,7 @@
         // Myśliwce: ten sam model przyspieszenia co w walce, żeby powrót do
         // formacji nie był skokiem 0 → maxSpeed w jednej klatce.
         window.steerFighter(npc, dir.x * wantSpeed + (sep?.ax || 0) * 0.5, dir.y * wantSpeed + (sep?.ay || 0) * 0.5, dt, 220);
+        window.holdFighterAltitude?.(npc, slot.z || 0, dt);     // myśliwce 3D (E3): wysokość szyku z prześwitem
       } else {
         const turned = window.clampTurnVec(npc.vx, npc.vy, dir.x * wantSpeed, dir.y * wantSpeed, dt, 220);
         npc.vx = turned.vx + (sep?.ax || 0) * dt;
@@ -3229,6 +3236,12 @@
       const inCombat = isNpcCombatActive(npc);
       const myFighter = !!npc.fighter;
       const myCapital = !!npc.isCapitalShip || !myFighter;
+      // Myśliwce 3D (E3): pary myśliwców w 3D (odległość z wysokością), para myśliwiec–okręt tylko, gdy maszyna jest
+      // w pionowym pasie kadłuba ± SEP_BAND_MARGIN (maszyna wysoko nad okrętem nie jest odpychana marginesem tarczy).
+      // Przy z = 0 (płasko, ?mysliwcePlasko=1) arytmetyka bit w bit jak dawniej (pas zawiera 0, dz = 0).
+      const myZ = myFighter ? (Number(npc.z) || 0) : 0;
+      const bandOf = window.hullBandOf;
+      const SEP_BAND_MARGIN = 80;
 
       // Siła separacji jako AKCELERACJA. Dawny podział przez pełną masę zerował
       // separację capitali (masa 10k-50k → ~0 u/s² — stąd taranowanie).
@@ -3271,6 +3284,7 @@
       // z taktu AI (raz na byt), bez niej z obiektów; własny dopiero przy pierwszej parze.
       let myShield = 0;
       let myShieldRead = false;
+      const snapZ = snap ? snap.z : null;
 
       for (let __si = 0; __si < __sepCandCount; __si++) {
         let other;
@@ -3282,6 +3296,7 @@
         let otherFighter;
         let otherCapFlag;
         let oShield;
+        let oz = 0;
         if (__sepCandidates) {
           other = __sepCandidates[__si];
           if (!other || other === npc || other.dead) continue;
@@ -3295,6 +3310,7 @@
           otherFighter = !!other.fighter;
           otherCapFlag = !!other.isCapitalShip;
           oShield = shieldPairStandoff(other, null);
+          oz = otherFighter ? (Number(other.z) || 0) : 0;
         } else {
           const slot = snap.cand[__si];
           other = snap.refs[slot];
@@ -3308,12 +3324,22 @@
           otherFighter = (flags & snap.FIGHTER) !== 0;
           otherCapFlag = (flags & snap.CAPITAL) !== 0;
           oShield = snap.shieldOf(slot, shieldPairStandoff);
+          oz = (otherFighter && snapZ) ? snapZ[slot] : 0;
         }
         const otherCapital = otherCapFlag || !otherFighter;
 
         const dx = npc.x - ox;
         const dy = npc.y - oy;
-        const distSq = dx * dx + dy * dy;
+        let dzPair = 0;
+        if (myFighter && otherFighter) dzPair = myZ - oz;
+        else if (myFighter !== otherFighter) {
+          const fz = myFighter ? myZ : oz;
+          if (fz !== 0 && bandOf) {
+            const band = bandOf(myFighter ? other : npc);
+            if (fz > band.zTop + SEP_BAND_MARGIN || fz < band.zBot - SEP_BAND_MARGIN) continue;
+          }
+        }
+        const distSq = dx * dx + dy * dy + dzPair * dzPair;
         const otherRadius = oRadius || 20;
         const pairRadius = myRadius + otherRadius;
         const bigPair = myCapital || otherCapital;
@@ -3421,7 +3447,10 @@
       }
 
       // --- Separacja od gracza / capitala ---
-      if (window.ship && !window.ship.destroyed && npc !== window.ship &&
+      // Myśliwce 3D (E3): maszyna poza pasem kadłuba gracza ± zapas — bez odpychania i bez uniku.
+      const playerBandOk = !(myFighter && myZ !== 0 && bandOf && window.ship
+        && (myZ > bandOf(window.ship).zTop + SEP_BAND_MARGIN || myZ < bandOf(window.ship).zBot - SEP_BAND_MARGIN));
+      if (playerBandOk && window.ship && !window.ship.destroyed && npc !== window.ship &&
           !HullBodies.hasContact(npc, window.ship)) {
         const player = window.ship;
         const dx = npc.x - player.pos.x;
@@ -8204,8 +8233,8 @@
             const row = Math.floor((idx + 1) / 2);
             const side = (idx % 2 === 0) ? 1 : -1; // 1 = Prawa, -1 = Lewa
 
-            // Offsety: troche szerzej niż wcześniej, żeby się nie zderzali
-            u.formationOffset = { x: -row * 60, y: side * row * 45 };
+            // Offsety: troche szerzej niż wcześniej, żeby się nie zderzali; z — piętrowanie skrzydłowych (myśliwce 3D)
+            u.formationOffset = { x: -row * 60, y: side * row * 45, z: side * row * 18 };
           }
           // Zabezpieczenie kompatybilności (niektóre funkcje mogą szukać formationSlot)
           u.formationSlot = u.formationOffset;
@@ -8541,7 +8570,7 @@
       } else {
         const side = (idx % 2 === 0) ? 1 : -1;
         const row = Math.floor(idx / 2) + 1;
-        f.formationOffset = { x: -row * 60, y: side * row * 45 };
+        f.formationOffset = { x: -row * 60, y: side * row * 45, z: side * row * 18 };
         f.vx = carrier.vx || 0;
         f.vy = carrier.vy || 0;
         f.angle = carrier.angle || 0;
@@ -26052,12 +26081,19 @@
     // żyją w src/ai/fighterAI.js i src/data/fighterSquadrons.js — tutaj nic nie duplikujemy.
     // Strojenie pilota na żywo: FighterFlightTune.latAccelMul = 0.8; bumpFighterFlightTune() (karty lotu od nowa).
     window.FighterFlightTune = FIGHTER_FLIGHT_TUNE;
+    // Pionowy pas kadłuba (src/data/hullBands.js) — separacja myśliwiec–okręt i narzędzia pomiaru.
+    window.hullBandOf = hullBandOf;
     window.bumpFighterFlightTune = bumpFighterFlightTune;
-    // Myśliwce 3D (E1): `?mysliwceAlt=<j.>` — wysokość przelotowa myśliwców (pokrętło deweloperskie
-    // FighterAITune.cruiseAlt z src/ai/fighterAI.js; 0 — płaszczyzna gry, zachowanie bez zmian).
+    // Myśliwce 3D (E3): domyślnie myśliwce latają w 3D (wysokość — rozgrywka AI, reguła `mysliwce`, „WYSOKOŚĆ W MÓZGU”).
+    // `?mysliwcePlasko=1` — GŁÓWNY WYŁĄCZNIK (FighterAITune.flat): wszystkie wysokości 0, lot i decyzje jak przed E3;
+    // `?mysliwceAlt=<j.>` — nadpisanie wysokości przelotowej (FighterAITune.cruiseAlt).
     {
-      const alt = Number(new URLSearchParams(location.search).get('mysliwceAlt'));
+      const q = new URLSearchParams(location.search);
+      const alt = Number(q.get('mysliwceAlt'));
       if (Number.isFinite(alt) && alt !== 0 && window.FighterAITune) window.FighterAITune.cruiseAlt = alt;
+      if (q.get('mysliwcePlasko') === '1' && window.FighterAITune) window.FighterAITune.flat = true;
+      // `?mysliwceBramka=0` — bramka ognia 3D wyłączona (dawna 2D; pomiar A/B wpływu bramki na trafienia).
+      if (q.get('mysliwceBramka') === '0' && window.FighterAITune) window.FighterAITune.fireGate = false;
     }
 
     const SQUAD = {
@@ -26377,6 +26413,9 @@
       fighter.vy = launch.vy;
       fighter.z = 0;     // wyrzut z hangaru w płaszczyźnie gry (myśliwce 3D, E1)
       fighter.vz = 0;
+      // Myśliwce 3D (E3): wznoszenie dopiero poza obrysem nosiciela; nosiciel przy starcie bez prześwitu i wypychania.
+      fighter.__launchFrom = carrier;
+      fighter.__launchT = 0;
       fighter.angle = launch.angle;
       fighter.desiredAngle = launch.angle;
       if (SND) soundSceneAreaEvent('mysliwiecWyrzut', launch.x, launch.y);

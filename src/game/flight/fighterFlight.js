@@ -21,8 +21,17 @@
 // jest szerszy). Pozycję `z` całkuje npcStep. BRAMKA: zamiar 0, z = 0 i vz = 0 (albo brak pól) — kod pionowy się
 // nie wykonuje, lot poziomy jest bit w bit jak przed kanałem pionowym.
 //
+// SUFIT: wysokość docelowa i wypchnięcie najwyżej ±altCeil (600 j.) — pilot nie wyprowadzi maszyny dalej.
+//
+// PRZEŚWIT KADŁUBA (etap E3): myśliwiec nie rozbija się o kadłub (decyzja użytkownika). Mózg trzyma prześwit nad /
+// pod pionowym pasem kadłuba (src/data/hullBands.js) i w swoim takcie zapamiętuje maszynie NAJBLIŻSZĄ przeszkodę-
+// kadłub LICZBAMI (setFighterHullObstacle: środek, prędkość, oś, półosie obrysu, pas). Pilot w każdym kroku sprawdza
+// tylko ją: maszyna w pasie nad obrysem (prostokąt w układzie kadłuba, środek przesuwany prędkością kadłuba od taktu
+// mózgu) → AWARYJNE WYPCHNIĘCIE w pionie najkrótszą drogą (nad zTop albo pod zBot), bez zmiany toru w poziomie
+// (wypchnięcie nie zabiera budżetu przeciążenia ani prędkości poziomej), bez obrażeń i odbić. Licznik `__flPushN`.
+//
 // Czysty moduł: bez window i DOM. Gra woła stepFighterFlight w npcStep (krok fizyki), mózg — setFighterIntent
-// (i setFighterAltitude).
+// (i setFighterAltitude, setFighterHullObstacle).
 
 import { getFighterSquadronDef } from '../../data/fighterSquadrons.js';
 
@@ -50,7 +59,13 @@ export const FIGHTER_FLIGHT_TUNE = {
   latKeepFrac: 0.3,
   /** Domknięcie wysokości: |z − cel| i |vz| poniżej tych progów [j., j/s] → z = cel, vz = 0. */
   altSnap: 0.25,
-  vzSnap: 1
+  vzSnap: 1,
+  /** Sufit wysokości [j.]: zamiar wysokości i wypchnięcie najwyżej ±altCeil (twardy zakres lotu myśliwców 3D). */
+  altCeil: 600,
+  /** Awaryjne wypchnięcie z pasa kadłuba: przyspieszenie pionowe = vertAccel × ten mnożnik, sufit |vz| = climbRate. */
+  pushAccelMul: 1.6,
+  /** Wypchnięcie kończy się tyle j. poza pasem (pas poszerzony o promień maszyny). */
+  pushExit: 20
 };
 
 const DEG = Math.PI / 180;
@@ -132,6 +147,67 @@ export function setFighterAltitude(npc, wantZ, climbMax = Infinity) {
   npc.__flVzMax = (Number.isFinite(climbMax) && climbMax >= 0) ? climbMax : Infinity;
 }
 
+/**
+ * Przeszkoda-kadłub do awaryjnego wypchnięcia (mózg, raz na takt): środek (x, y) i prędkość kadłuba [j/s], kurs osi
+ * długiej [rad], półosie obrysu wzdłuż / w poprzek osi [j.] (pilot dokłada promień maszyny), pas [zBot, zTop].
+ * Pilot przesuwa środek prędkością kadłuba o czas od wywołania. Bez alokacji (pola encji).
+ */
+export function setFighterHullObstacle(npc, x, y, vx, vy, axis, halfLen, halfWid, zBot, zTop) {
+  npc.__obOn = true;
+  npc.__obX = x;
+  npc.__obY = y;
+  npc.__obVx = Number.isFinite(vx) ? vx : 0;
+  npc.__obVy = Number.isFinite(vy) ? vy : 0;
+  npc.__obC = Math.cos(axis);
+  npc.__obS = Math.sin(axis);
+  npc.__obHL = halfLen;
+  npc.__obHW = halfWid;
+  npc.__obZb = zBot;
+  npc.__obZt = zTop;
+  npc.__obAge = 0;
+}
+
+/** Brak przeszkody-kadłuba w pobliżu (pilot nie sprawdza pasa). */
+export function clearFighterHullObstacle(npc) {
+  if (npc.__obOn) npc.__obOn = false;
+}
+
+/**
+ * Awaryjne wypchnięcie z pasa kadłuba (krok pilota): zwraca kierunek wypchnięcia (+1 w górę, −1 w dół, 0 — brak).
+ * Start: maszyna (z promieniem) w pasie nad obrysem przeszkody; koniec: poza pasem o `pushExit` albo poza obrysem.
+ * Kierunek ustalony na starcie (najbliższe wyjście) trzyma się do końca — bez przerzucania w połowie.
+ */
+function hullPushDir(npc, dt) {
+  if (!npc.__obOn) {
+    if (npc.__flPushDir) npc.__flPushDir = 0;
+    return 0;
+  }
+  const age = (npc.__obAge || 0) + dt;
+  npc.__obAge = age;
+  const r = Number(npc.radius) || 12;
+  const dx = npc.x - (npc.__obX + npc.__obVx * age);
+  const dy = npc.y - (npc.__obY + npc.__obVy * age);
+  const c = npc.__obC;
+  const s = npc.__obS;
+  const lx = dx * c + dy * s;
+  const ly = -dx * s + dy * c;
+  const inside = (lx < 0 ? -lx : lx) < npc.__obHL + r && (ly < 0 ? -ly : ly) < npc.__obHW + r;
+  let z = npc.z;
+  if (!Number.isFinite(z)) z = 0;
+  const zb = npc.__obZb - r;
+  const zt = npc.__obZt + r;
+  let dir = npc.__flPushDir || 0;
+  if (dir !== 0) {
+    const out = dir > 0 ? z >= zt + FIGHTER_FLIGHT_TUNE.pushExit : z <= zb - FIGHTER_FLIGHT_TUNE.pushExit;
+    if (!inside || out) dir = 0;
+  } else if (inside && z > zb && z < zt) {
+    dir = (zt - z) <= (z - zb) ? 1 : -1;
+    npc.__flPushN = (npc.__flPushN || 0) + 1;
+  }
+  npc.__flPushDir = dir;
+  return dir;
+}
+
 /** Kurs nosa na najbliższy krok (NaN — wzdłuż prędkości). */
 export function setFighterFace(npc, face) {
   npc.__flFace = face;
@@ -143,6 +219,10 @@ export function setFighterFace(npc, face) {
  * (m — całe kroki, f ∈ [0, 1)): D = h·dt·(m + 1)·(m / 2 + f); tu odwrotność. Kolejne kroki zjeżdżają po profilu
  * dokładnie o h, a ostatni ląduje w celu (dla małego dt → √(2·a·d)).
  */
+// Wyniki pomocników pionu w tablicy (zwrot liczby z funkcji niewchłoniętej przez kompilator pakuje ją na stercie —
+// pilot liczy się w każdym kroku każdego myśliwca): [0] — prędkość profilu hamowania, [1] — przyspieszenie pionowe.
+const _vOut = new Float64Array(2);
+
 function brakeSpeed(d, h, dt) {
   const u = d / (h * dt);
   let m = Math.floor((Math.sqrt(1 + 8 * u) - 1) * 0.5);
@@ -150,16 +230,16 @@ function brakeSpeed(d, h, dt) {
   if ((m + 1) * (m + 2) * 0.5 <= u) m++;            // poprawka zaokrągleń pierwiastka
   else if (m > 0 && m * (m + 1) * 0.5 > u) m--;
   const f = (u - m * (m + 1) * 0.5) / (m + 1);
-  return h * (m + f);
+  _vOut[0] = h * (m + f);
 }
 
 /**
- * Kanał pionowy jednego kroku: dociąga npc.vz do prędkości żądanej, zwraca użyte przyspieszenie pionowe [j/s²].
+ * Kanał pionowy jednego kroku: dociąga npc.vz do prędkości żądanej, użyte przyspieszenie pionowe [j/s²] — w _vOut[1].
  * Prędkość żądana = znak(dz) · min(climbRate, climbMax, v_ham(|dz|), |dz| / dt), v_ham — profil hamowania
  * z przyspieszeniem vertAccel (brakeSpeed): wysokość dochodzi do celu bez przestrzelenia i bez drgań.
  * Pozycji nie całkuje (npcStep: z += vz · dt); tylko domyka z do celu, gdy zostały ułamki jednostki.
  */
-function stepFighterVertical(npc, spec, dt) {
+function stepFighterVertical(npc, spec, dt, push) {
   const T = FIGHTER_FLIGHT_TUNE;
   let z = npc.z;
   let vz = npc.vz;
@@ -167,6 +247,16 @@ function stepFighterVertical(npc, spec, dt) {
   if (!Number.isFinite(vz)) vz = 0;
   let wz = npc.__flWz;
   if (!Number.isFinite(wz)) wz = 0;
+  let vertAccel = spec.vertAccel;
+  if (push !== 0) {
+    // Awaryjne wypchnięcie: cel poza pasem (najbliższe wyjście), bez sufitu mózgu, mocniejsze przyspieszenie.
+    const r = Number(npc.radius) || 12;
+    wz = push > 0 ? npc.__obZt + r + T.pushExit * 1.5 : npc.__obZb - r - T.pushExit * 1.5;
+    vertAccel *= T.pushAccelMul;
+  }
+  const ceil = T.altCeil;
+  if (wz > ceil) wz = ceil;
+  else if (wz < -ceil) wz = -ceil;
   const dz = wz - z;
   const adz = dz < 0 ? -dz : dz;
   const avz = vz < 0 ? -vz : vz;
@@ -174,19 +264,21 @@ function stepFighterVertical(npc, spec, dt) {
     // Domknięcie: cel osiągnięty — z na cel, vz = 0 (przy celu 0 bramka wyłącza kanał od następnego kroku).
     npc.z = wz;
     npc.vz = 0;
-    return avz / dt;
+    _vOut[1] = avz / dt;
+    return;
   }
-  const h = spec.vertAccel * dt;
+  const h = vertAccel * dt;
   let cap = spec.climbRate;
   const vzMax = npc.__flVzMax;
-  if (vzMax < cap) cap = vzMax;                     // brak zamiaru (undefined) — porównanie false, sam climbRate
-  const brake = brakeSpeed(adz, h, dt);
+  if (push === 0 && vzMax < cap) cap = vzMax;       // brak zamiaru (undefined) — porównanie false, sam climbRate
+  brakeSpeed(adz, h, dt);
+  const brake = _vOut[0];
   if (brake < cap) cap = brake;
   if (adz / dt < cap) cap = adz / dt;               // nie mijaj celu w tym kroku
   const nvz = clamp(dz > 0 ? cap : -cap, vz - h, vz + h);
   npc.vz = nvz;
   const dv = nvz - vz;
-  return (dv < 0 ? -dv : dv) / dt;
+  _vOut[1] = (dv < 0 ? -dv : dv) / dt;
 }
 
 /**
@@ -204,17 +296,25 @@ export function stepFighterFlight(npc, dt) {
   const zOn = npc.z;
   const vzOn = npc.vz;
   const wzOn = npc.__flWz;
-  const vertOn = (wzOn !== undefined && wzOn !== 0) || (zOn !== undefined && zOn !== 0) || (vzOn !== undefined && vzOn !== 0);
+  // Przeszkoda-kadłub tylko od mózgu w 3D (setFighterHullObstacle) — bez niej sprawdzenie pasa się nie wykonuje.
+  const push = (npc.__obOn || npc.__flPushDir) ? hullPushDir(npc, dt) : 0;
+  const vertOn = push !== 0 || (wzOn !== undefined && wzOn !== 0) || (zOn !== undefined && zOn !== 0) || (vzOn !== undefined && vzOn !== 0);
+  let pushed = false;
   if (vertOn) {
-    // Wspólny budżet przeciążenia: na skręt zostaje √(latAccel² − a_z²), nie mniej niż latKeepFrac · latAccel.
-    const az = stepFighterVertical(npc, spec, dt);
-    const keep = latAccel * T.latKeepFrac;
-    const rest = latAccel * latAccel - az * az;
-    latAccel = rest > keep * keep ? Math.sqrt(rest) : keep;
-    // Wspólny sufit prędkości: |v_poziom|² + vz² ≤ maxSpeed².
-    const vzNow = npc.vz;
-    const r2 = hCap * hCap - vzNow * vzNow;
-    hCap = r2 > 0 ? Math.sqrt(r2) : 0;
+    stepFighterVertical(npc, spec, dt, push);
+    const az = _vOut[1];
+    pushed = push !== 0;
+    // Awaryjne wypchnięcie nie zmienia toru w poziomie (bez wspólnego budżetu przeciążenia i sufitu prędkości).
+    if (!pushed) {
+      // Wspólny budżet przeciążenia: na skręt zostaje √(latAccel² − a_z²), nie mniej niż latKeepFrac · latAccel.
+      const keep = latAccel * T.latKeepFrac;
+      const rest = latAccel * latAccel - az * az;
+      latAccel = rest > keep * keep ? Math.sqrt(rest) : keep;
+      // Wspólny sufit prędkości: |v_poziom|² + vz² ≤ maxSpeed².
+      const vzNow = npc.vz;
+      const r2 = hCap * hCap - vzNow * vzNow;
+      hCap = r2 > 0 ? Math.sqrt(r2) : 0;
+    }
   }
   let vx = Number(npc.vx) || 0;
   let vy = Number(npc.vy) || 0;
@@ -238,6 +338,13 @@ export function stepFighterFlight(npc, dt) {
     const prev = Number(npc.__flOmega) || 0;
     const dw = spec.rollAccel * dt;
     omega = clamp(omega, prev - dw, prev + dw);
+    // Kanał pionowy: budżet przeciążenia może spaść w jednym kroku (hamowanie wznoszenia) — skręt z poprzedniego
+    // kroku nie może go przekroczyć (bez kanału pionowego — dawny lot bit w bit).
+    // Prędkość po kroku (sufit rośnie, gdy |vz| maleje) — najwyżej speed + accel · dt.
+    if (vertOn) {
+      const limV = Math.min(lim, latAccel / Math.max(speed + spec.accel * dt, T.minTurnSpeed));
+      omega = clamp(omega, -limV, limV);
+    }
     // Nie przekręć celu w tym kroku (mały błąd przy dużym poprzednim ω).
     if (Math.abs(omega * dt) > Math.abs(err) && Math.sign(omega) === Math.sign(err)) omega = err / dt;
     psi += omega * dt;

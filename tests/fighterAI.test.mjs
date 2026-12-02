@@ -440,12 +440,12 @@ test('a fighter closes on its target, gets it in the gun cone and fires', () => 
   resetWorld();
 });
 
-test('cruise altitude knob (E1): 0 — the brain never sets a vertical intent; 300 — fighters climb, hold it and still fire', () => {
-  for (const alt of [0, 300]) {
+test('altitude (E3): master switch flat — the brain never sets a vertical intent; default 3D — fighters climb to cruise, hold it and still fire', () => {
+  for (const flat of [true, false]) {
     resetWorld();
-    FIGHTER_AI_TUNE.cruiseAlt = alt;
+    FIGHTER_AI_TUNE.flat = flat;
     const npc = makeFighter('multirole', { x: 0, y: 0, vx: 300, vy: 0, z: 0, vz: 0 });
-    const target = makeEnemyFighter(6000, 1500, { vx: 900, vy: 0 });
+    const target = makeEnemyFighter(6000, 1500, { vx: 900, vy: 0, z: 300, vz: 0 });
     world.npcs = [npc, target];
     npc.target = target;
     npc.targetCommitT = 30;
@@ -455,18 +455,18 @@ test('cruise altitude knob (E1): 0 — the brain never sets a vertical intent; 3
     let lateMax = -Infinity;
     simulate([npc], 8, { others: [target], onTick: (t) => {
       target.angle = 0;
-      if (t > 3) { lateMin = Math.min(lateMin, npc.z); lateMax = Math.max(lateMax, npc.z); }
+      if (t > 4) { lateMin = Math.min(lateMin, npc.z); lateMax = Math.max(lateMax, npc.z); }
     } });
-    if (alt === 0) {
+    if (flat) {
       assert.equal(npc.__flWz, undefined, 'bez zamiaru pionowego');
       assert.equal(npc.z, 0);
       assert.equal(npc.vz, 0);
     } else {
-      assert.ok(lateMin === alt && lateMax === alt, `wysokość trzymana: ${lateMin}–${lateMax}`);
+      assert.ok(lateMin > 150 && lateMax < 560, `wysokość w pościgu celu na 300 j.: ${lateMin.toFixed(0)}–${lateMax.toFixed(0)}`);
     }
     assert.ok(world.shots.some((s) => s.owner === npc && s.target === target), 'strzela do celu');
   }
-  FIGHTER_AI_TUNE.cruiseAlt = 0;
+  FIGHTER_AI_TUNE.flat = false;
   resetWorld();
 });
 

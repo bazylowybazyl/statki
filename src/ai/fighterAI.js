@@ -21,11 +21,26 @@
 //   orbit            — kanonierka: orbita wokół celu, wieżyczka bije bez przerwy,
 //   rearm            — bez amunicji (bomby, torpedy): powrót do nosiciela i przezbrojenie,
 //   rtb              — rozkaz POWRÓT (eskadry gracza): lądowanie w hangarze (window.landFighter).
+//
+// WYSOKOŚĆ (myśliwce 3D, etap E3, 2026-12-02 — okręty płaskie, myśliwce w 3D): każda gałąź mózgu podaje wysokość
+// docelową (`wantAlt`), a koniec taktu (`commitAltitude`) wybiera maszynie najbliższą przeszkodę-kadłub (pilot
+// sprawdza ją co krok — awaryjne wypchnięcie z pasa), trzyma PRZEŚWIT nad / pod pionowym pasem kadłuba
+// (src/data/hullBands.js) i daje zamiar `setFighterAltitude`. Przelot ~300 j. nad płaszczyzną (eskadry na różnych
+// wysokościach z ziarna), przelot nad okrętem z nurkowaniem i co któreś podejście od dołu, bombowiec nad zTop + zapas,
+// torpedowiec schodzi do zrzutu, kanonierka na stałej wysokości, kocioł w 3D (pościg z prowadzeniem w pionie, mijanka
+// z przesunięciem w pionie, unik wznoszeniem / nurkowaniem, dolot z góry), POWRÓT i przezbrojenie — zejście do z = 0
+// obok nosiciela. BRAMKA OGNIA: działko strzela, gdy nos w 3D (kurs + pochylenie z vz) wskazuje cel — okręt to pas
+// [zBot, zTop] i obrys, myśliwiec — kula. WYŁĄCZNIK `FIGHTER_AI_TUNE.flat` (`?mysliwcePlasko=1`): wszystkie wysokości
+// 0, lot i decyzje bit w bit jak przed E3 (strażnik: tests/fighterFlat.test.mjs).
 
 import { getLeadAim, scoreAiTarget } from './aiUtils.js';
 import { isCloakHidden } from '../game/cloak.js';
-import { setFighterIntent, setFighterFace, setFighterAltitude, fighterFlightSpec, fighterTurnRadius } from '../game/flight/fighterFlight.js';
+import {
+  setFighterIntent, setFighterFace, setFighterAltitude, fighterFlightSpec, fighterTurnRadius,
+  setFighterHullObstacle, clearFighterHullObstacle, FIGHTER_FLIGHT_TUNE
+} from '../game/flight/fighterFlight.js';
 import { getFighterSquadronDef, STRIKE_CRAFT_DOCTRINES } from '../data/fighterSquadrons.js';
+import { hullBandOf } from '../data/hullBands.js';
 
 const _leadScratch = { x: 0, y: 0 };
 const _lead2Scratch = { x: 0, y: 0 };
@@ -70,9 +85,55 @@ export const FIGHTER_AI_TUNE = {
   /** Przezbrojenie przy nosicielu [s] i bez nosiciela (krążenie z dala) [s]. */
   rearmTime: 8,
   rearmTimeAlone: 22,
-  /** Myśliwce 3D (E1): wysokość przelotowa nad płaszczyzną gry [j.] — pokrętło deweloperskie (`?mysliwceAlt=`),
-   *  zalążek wysokości w mózgu (E3). 0 — mózg nie daje zamiaru pionowego, lot jak w płaszczyźnie gry. */
-  cruiseAlt: 0
+  // --- Myśliwce 3D (etap E3) ---
+  /** GŁÓWNY WYŁĄCZNIK (`?mysliwcePlasko=1`): wszystkie wysokości 0, lot i decyzje jak przed E3. */
+  flat: false,
+  /** Wysokość przelotowa nad płaszczyzną gry [j.] (`?mysliwceAlt=` nadpisuje). */
+  cruiseAlt: 300,
+  /** Rozrzut wysokości eskadr (z ziarna eskadry) i pojedynczej maszyny [± j.] — tłum nie leci jedną taflą. */
+  squadAltSpread: 45,
+  craftAltJitter: 10,
+  /** Mózg nie celuje bliżej sufitu pilota (FighterFlightTune.altCeil) niż o tyle [j.]. */
+  altMargin: 40,
+  /** PRZEŚWIT: nad zTop / pod zBot pasa kadłuba [j.], gdy maszyna leci nad obrysem albo do niego dolatuje. */
+  hullClear: 60,
+  /** Przelot nad okrętem: prześwit wyrównania nad / pod pasem w nurkowaniu [j.] (mniejszy niż hullClear — promień
+   *  nosa po wyrównaniu ociera się o pancerz w dalszej części kadłuba, ogień trwa do końca przelotu). */
+  strafeClear: 35,
+  /** Wyprzedzenie prześwitu: czas [s] ponad czas wyjścia z pasa przy climbRate, i zapas [j.]. */
+  hullLead: 0.3,
+  hullMargin: 180,
+  /** Przelot nad okrętem: kąt nurkowania [°], najmniejsze zejście nurkowania [j.], co które podejście od dołu,
+   *  wysokość podejścia od dołu [j. pod płaszczyzną]. */
+  diveDeg: 15,
+  diveMinDrop: 150,
+  belowEvery: 3,
+  underAlt: 280,
+  /** Bombowiec: wysokość bombardowania nad zTop [j.]. */
+  bombClear: 90,
+  /** Torpedowiec: wysokość zrzutu [j.] i tolerancja przy zrzucie [j.]. */
+  torpDropAlt: 100,
+  torpDropTol: 70,
+  /** Kanonierka: orbita nad zTop [j.]. */
+  orbitClear: 130,
+  /** Kocioł: dolot do myśliwca z góry [j.], mijanka — przesunięcie w pionie [j.], unik pionowy [j.], przestrzelenie —
+   *  wznoszenie nad cel [j.]. */
+  climbAdv: 140,
+  /** Kocioł: zakres wysokości walki myśliwców [± j.] — dolot z góry i uniki nie wyścigują się do sufitu. */
+  dogAltMax: 420,
+  mergeZ: 90,
+  defendJinkZ: 200,
+  yoyoZ: 140,
+  /** POWRÓT: punkt podejścia za burtą wyrzutni [j.] (tam zejście do z = 0), lądowanie tylko przy |z| < landAlt [j.]. */
+  landApproach: 500,
+  landAlt: 20,
+  /** Start z hangaru: wznoszenie dopiero tyle [j.] poza obrysem nosiciela (najdłużej `launchHoldMax` s). */
+  launchClear: 150,
+  launchHoldMax: 6,
+  /** BRAMKA OGNIA 3D: działko strzela, gdy nos w 3D wskazuje cel (`false` — dawna bramka 2D, do pomiaru A/B);
+   *  tolerancja pionowa [rad] na okręt — o ile promień nosa może minąć pas kadłuba (myśliwiec — stożek jak w poziomie). */
+  fireGate: true,
+  gunConeV: 0.05
 };
 
 const norm = (vX, vY, out = _normScratch) => {
@@ -91,6 +152,8 @@ const wrapPi = (a) => {
 };
 
 const clamp = (v, lo, hi) => (v < lo ? lo : (v > hi ? hi : v));
+// Długość wektora bez Math.hypot (ten alokuje w pętli) — nowy kod 3D; dawne ścieżki (płasko bit w bit) — bez zmian.
+const len2 = (x, y) => Math.sqrt(x * x + y * y);
 
 // Deterministyczny ułamek z id i numeru (zamiast Math.random w decyzjach geometrii — powtarzalne przeloty).
 function hashUnit(npc, salt) {
@@ -125,6 +188,13 @@ function targetVy(t) {
 }
 function distTo(npc, t) {
   if (!t) return Infinity;
+  // Myśliwce 3D: odległość myśliwiec ↔ myśliwiec w 3D (okręt — w płaszczyźnie, jak dotąd).
+  if (!FIGHTER_AI_TUNE.flat && isCraft(t)) {
+    const dx = targetX(t) - npc.x;
+    const dy = targetY(t) - npc.y;
+    const dz = (Number(t.z) || 0) - (Number(npc.z) || 0);
+    return Math.sqrt(dx * dx + dy * dy + dz * dz);
+  }
   return Math.hypot(targetX(t) - npc.x, targetY(t) - npc.y);
 }
 
@@ -284,7 +354,7 @@ function noseOff(npc, x, y) {
  * pocisk przelatuje przez własne jednostki), a test po sojusznikach w gęstym przelocie eskadry blokował
  * większość strzałów (pomiar 2026-10-14).
  */
-function tryFireGun(npc, target, dt, cone = GUN_CONE, extraRange = 0) {
+function tryFireGun(npc, target, dt, cone = GUN_CONE, extraRange = 0, hHalf = 0) {
   if (!target || target.dead) return false;
   if ((npc.gunCD || 0) > 0) return false;
   const MASTER_WEAPONS = (typeof window !== 'undefined' && window.MASTER_WEAPONS) || {};
@@ -294,11 +364,80 @@ function tryFireGun(npc, target, dt, cone = GUN_CONE, extraRange = 0) {
   const ty = targetY(target);
   const dist = Math.hypot(tx - npc.x, ty - npc.y);
   const gunRange = (gunDef.baseRange || 400) * 0.95 + extraRange;
-  if (dist >= gunRange) return false;
-  if (cone < Math.PI && noseOff(npc, tx, ty) >= cone) return false;
+  const T = FIGHTER_AI_TUNE;
+  if (cone < Math.PI && !T.flat && T.fireGate) {
+    // BRAMKA OGNIA 3D: nos (kurs + pochylenie z vz) na celu — okręt: pas [zBot, zTop] i obrys, myśliwiec: kula.
+    if (!noseOnTarget3D(npc, target, tx, ty, dist, cone, hHalf, gunRange)) return false;
+  } else {
+    if (dist >= gunRange) return false;
+    if (cone < Math.PI && noseOff(npc, tx, ty) >= cone + hHalf) return false;
+  }
   window.spawnBulletAdapter?.(npc, target, gunDef, { type: gunDef.category });
   npc.gunCD = nextGunCooldown(npc.gunCD || 0, gunDef.cooldown || 0.2, dt);
   return true;
+}
+
+/**
+ * BRAMKA OGNIA 3D (myśliwce 3D, E3 — pod broń 3D z E4: działka strzelają wzdłuż nosa). Nos maszyny w 3D: kurs `angle`
+ * i pochylenie atan2(vz, |v_poziom|) (to samo, co rysuje obraz). Cel-okręt zajmuje pas [zBot, zTop] na odcinku
+ * linii celowania ± jego głębokość wzdłuż tej linii (obrys), cel-myśliwiec — kulę o swoim promieniu. Błąd w poziomie:
+ * odchyłka nosa ponad kątowy pół-rozmiar celu `hHalf`; w pionie: kąt, o który promień nosa mija pas / kulę. Strzał,
+ * gdy (poziom / cone)² + (pion / tolerancja pionowa)² < 1 (okręt — gunConeV, myśliwiec — cone: stożek 3D) i cel
+ * (najbliższy punkt pasa / kuli) w zasięgu. Bez alokacji.
+ */
+function noseOnTarget3D(npc, target, tx, ty, dh, cone, hHalf, gunRange) {
+  const z = Number(npc.z) || 0;
+  let zLo;
+  let zHi;
+  let depth;
+  // Tolerancja pionowa: cel-myśliwiec — stożek 3D o tym samym kącie co w poziomie (pocisk leci na wyprzedzenie);
+  // cel-okręt — wąsko (gunConeV): pas to już cała wysokość celu, poziomy nos nad pokładem nie strzela.
+  let coneV = FIGHTER_AI_TUNE.gunConeV;
+  if (isCraft(target)) {
+    coneV = cone;
+    const tz = Number(target.z) || 0;
+    const r = Math.max(8, Number(target.radius) || 12);
+    zLo = tz - r;
+    zHi = tz + r;
+    depth = r;
+  } else {
+    const band = hullBandOf(target._realEntity || target);
+    zLo = band.zBot;
+    zHi = band.zTop;
+    const g = hullGeomOf(target);
+    // Głębokość obrysu wzdłuż linii celowania (prostokąt półosi w układzie kadłuba).
+    const los = Math.atan2(ty - npc.y, tx - npc.x);
+    const d = los - g.axis;
+    const cd = Math.cos(d);
+    const sd = Math.sin(d);
+    depth = g.halfLen * (cd < 0 ? -cd : cd) + g.halfWid * (sd < 0 ? -sd : sd);
+  }
+  // Zasięg do najbliższego punktu celu w pionie.
+  const dzR = z > zHi ? z - zHi : (z < zLo ? zLo - z : 0);
+  if (dh * dh + dzR * dzR >= gunRange * gunRange) return false;
+  let hErr = noseOff(npc, tx, ty) - hHalf;
+  if (hErr < 0) hErr = 0;
+  if (hErr >= cone) return false;
+  const vx = Number(npc.vx) || 0;
+  const vy = Number(npc.vy) || 0;
+  const vh = Math.sqrt(vx * vx + vy * vy);
+  let tanP = (Number(npc.vz) || 0) / Math.max(vh, 1);
+  if (tanP > 6) tanP = 6;
+  else if (tanP < -6) tanP = -6;
+  // Wysokość promienia nosa na odcinku [s0, s1] wokół celu.
+  const s0 = Math.max(1, dh - depth);
+  const s1 = dh + depth;
+  const a0 = z + s0 * tanP;
+  const a1 = z + s1 * tanP;
+  const lo = a0 < a1 ? a0 : a1;
+  const hi = a0 < a1 ? a1 : a0;
+  let vErr = 0;
+  if (hi < zLo) vErr = Math.atan2(zLo - hi, a0 < a1 ? s1 : s0);
+  else if (lo > zHi) vErr = Math.atan2(lo - zHi, a0 < a1 ? s0 : s1);
+  // Elipsa tolerancji: w poziomie dawny stożek (pocisk leci na wyprzedzenie), w pionie wąsko — cel to już cały pas.
+  const kh = hErr / cone;
+  const kv = vErr / coneV;
+  return kh * kh + kv * kv < 1;
 }
 
 /**
@@ -352,7 +491,8 @@ function nearestEnemyFighter(npc, range) {
     if (isCloakHidden(o)) continue;
     const dx = o.x - npc.x;
     const dy = o.y - npc.y;
-    const d = dx * dx + dy * dy;
+    let d = dx * dx + dy * dy;
+    if (!FIGHTER_AI_TUNE.flat) { const dz = (Number(o.z) || 0) - (Number(npc.z) || 0); d += dz * dz; }   // 3D
     if (d < bestD) { bestD = d; best = o; }
   }
   return best;
@@ -361,6 +501,7 @@ function nearestEnemyFighter(npc, range) {
 // Najgroźniejszy myśliwiec na naszym ogonie: w zasięgu swojego działka (+30%), za nami, nosem w nas.
 function tailThreat(npc, range) {
   if (typeof window === 'undefined' || !window.queryAIGrid) return null;
+  if (!FIGHTER_AI_TUNE.flat) return tailThreat3D(npc, range);
   const q = window.queryAIGrid(npc.x, npc.y, range);
   const buf = q.buffer;
   const n = q.count;
@@ -381,6 +522,53 @@ function tailThreat(npc, range) {
     // Nosem w nas (kurs napastnika ≤ 30° od linii do nas).
     const oHead = Number.isFinite(o.angle) ? o.angle : Math.atan2(o.vy || 0, o.vx || 0);
     if (Math.abs(wrapPi(Math.atan2(dy, dx) - oHead)) > 0.52) continue;
+    bestD = d;
+    best = o;
+  }
+  return best;
+}
+
+// To samo w 3D (myśliwce 3D, E3): za nami — kąt od wektora naszej prędkości do napastnika > 110°, nosem w nas — nos
+// napastnika (kurs + pochylenie z vz) ≤ 30° od linii do nas; odległość w 3D.
+const COS_BEHIND = Math.cos(1.9);
+const COS_NOSE_ON = Math.cos(0.52);
+function tailThreat3D(npc, range) {
+  const q = window.queryAIGrid(npc.x, npc.y, range);
+  const buf = q.buffer;
+  const n = q.count;
+  const vx = Number(npc.vx) || 0;
+  const vy = Number(npc.vy) || 0;
+  const vz = Number(npc.vz) || 0;
+  const vl = Math.sqrt(vx * vx + vy * vy + vz * vz);
+  const mz = Number(npc.z) || 0;
+  let best = null;
+  let bestD = range * range;
+  for (let i = 0; i < n; i++) {
+    const o = buf[i];
+    if (!o || o === npc || o.dead || !(o.fighter || o.type === 'fighter' || o.type === 'interceptor')) continue;
+    if (window.isEnemyUnit && !window.isEnemyUnit(npc, o)) continue;
+    const dx = npc.x - o.x;
+    const dy = npc.y - o.y;
+    const dz = mz - (Number(o.z) || 0);
+    const d = dx * dx + dy * dy + dz * dz;
+    if (d >= bestD || d < 1) continue;
+    const dl = Math.sqrt(d);
+    // Za nami: (o − my) · v < cos(110°) · |o − my| · |v| (bez prędkości — kurs nosa).
+    if (vl > 1) {
+      if (-(dx * vx + dy * vy + dz * vz) >= COS_BEHIND * dl * vl) continue;
+    } else {
+      const a = Number(npc.angle) || 0;
+      if (-(dx * Math.cos(a) + dy * Math.sin(a)) >= COS_BEHIND * dl) continue;
+    }
+    // Nosem w nas: nos napastnika ku nam.
+    const oa = Number.isFinite(o.angle) ? o.angle : Math.atan2(o.vy || 0, o.vx || 0);
+    const ovx = Number(o.vx) || 0;
+    const ovy = Number(o.vy) || 0;
+    const ovh = Math.sqrt(ovx * ovx + ovy * ovy);
+    const ovz = Number(o.vz) || 0;
+    const ol = Math.sqrt(ovh * ovh + ovz * ovz) || 1;
+    const ch = ovh / ol;
+    if ((dx * Math.cos(oa) * ch + dy * Math.sin(oa) * ch + dz * (ovz / ol)) < COS_NOSE_ON * dl) continue;
     bestD = d;
     best = o;
   }
@@ -517,8 +705,211 @@ function carrierOf(npc) {
   return null;
 }
 
+// --- WYSOKOŚĆ (myśliwce 3D, E3) ---------------------------------------------
+// Takt mózgu: gałąź podaje wysokość docelową (wantAlt), commitAltitude dokłada prześwit kadłuba, sufit i daje zamiar.
+let _altWant = NaN;
+let _altClimb = Infinity;
+let _altExempt = null;     // własny nosiciel przy starcie i lądowaniu — bez prześwitu i bez wypychania
+let _altClear = NaN;       // prześwit tego taktu (NaN — hullClear; przelot nad okrętem — strafeClear)
+function wantAlt(z, climbMax = Infinity) {
+  _altWant = z;
+  _altClimb = climbMax;
+}
+
+function strHash(s) {
+  let h = 0;
+  if (typeof s !== 'string') return 0;
+  for (let i = 0; i < s.length; i++) h = ((h << 5) - h + s.charCodeAt(i)) | 0;
+  return h;
+}
+
+// Ziarno eskadry [0, 1): lider (eskadra NPC, nosiciel, Atlas), karta i numer eskadry — wszystkie maszyny eskadry
+// lecą na jednej wysokości bazowej, różne eskadry — na różnych (tłum nie leci jedną taflą).
+function squadSeedUnit(npc) {
+  const L = npc.squad?.leader || npc.supportData?.leader || npc.__carrierParent || null;
+  let h = (_npcIdNum(L?.id) * 374761393) ^ (strHash(npc.squadronId || npc.type) * 668265263)
+    ^ (((npc.squadronIndex | 0) + 1) * 2246822519) ^ (((npc.supportData?.squadIndex | 0) + 1) * 3266489917);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  h ^= h >>> 16;
+  return ((h >>> 0) % 10000) / 10000;
+}
+
+/** Wysokość przelotowa maszyny: pokrętło + rozrzut eskadry + drobny rozrzut maszyny [j.]. */
+export function fighterBaseAlt(npc) {
+  const T = FIGHTER_AI_TUNE;
+  if (npc.__altSeedOn !== true) {
+    npc.__altSq = squadSeedUnit(npc);
+    npc.__altOwn = hashUnit(npc, 91);
+    npc.__altSeedOn = true;
+  }
+  return T.cruiseAlt + (npc.__altSq * 2 - 1) * T.squadAltSpread + (npc.__altOwn * 2 - 1) * T.craftAltJitter;
+}
+
+// Geometria kadłuba (półosie, oś) raz na takt AI na kadłub — prześwit, przeszkoda, bramka ognia. Rekord w WeakMap
+// (bez nowych pól na encjach okrętów); w testach bez zegara taktów — za każdym razem od nowa.
+const _hullGeom = new WeakMap();
+const _hullGeomOut = { r: 50, halfLen: 50, halfWid: 50, axis: 0 };
+function hullGeomOf(t) {
+  const tick = (typeof window !== 'undefined') ? window.__aiDecisionTickId : undefined;
+  let rec = _hullGeom.get(t);
+  if (!rec) {
+    rec = { tick: NaN, r: 50, halfLen: 50, halfWid: 50, axis: 0, c: 1, s: 0 };
+    _hullGeom.set(t, rec);
+  }
+  if (!(Number.isFinite(tick) && rec.tick === tick)) {
+    const g = targetGeom(t);
+    rec.r = g.r; rec.halfLen = g.halfLen; rec.halfWid = g.halfWid; rec.axis = g.axis;
+    rec.c = Math.cos(g.axis); rec.s = Math.sin(g.axis);
+    rec.tick = Number.isFinite(tick) ? tick : NaN;
+  }
+  const out = _hullGeomOut;
+  out.r = rec.r; out.halfLen = rec.halfLen; out.halfWid = rec.halfWid; out.axis = rec.axis;
+  out.c = rec.c; out.s = rec.s;
+  return out;
+}
+
+/** Odległość punktu od prostokąta obrysu kadłuba (półosie w układzie kadłuba) [j.]; 0 — nad obrysem. */
+function hullBoxDist(t, g, px, py) {
+  const dx = px - targetX(t);
+  const dy = py - targetY(t);
+  let lx = dx * g.c + dy * g.s;
+  let ly = -dx * g.s + dy * g.c;
+  if (lx < 0) lx = -lx;
+  if (ly < 0) ly = -ly;
+  const ex = lx > g.halfLen ? lx - g.halfLen : 0;
+  const ey = ly > g.halfWid ? ly - g.halfWid : 0;
+  return Math.sqrt(ex * ex + ey * ey);
+}
+
+const isHullCandidate = (o) => !!o && !o.dead && !o.destroyed && !isCraft(o) && !o.isWreck
+  && (o.isCapitalShip || o.beamHull || (typeof window !== 'undefined' && o === window.ship));
+
+// Najbliższa przeszkoda-kadłub (okręt, gracz) — do pilota liczbami (awaryjne wypchnięcie) i do prześwitu mózgu.
+const _ob = { on: false, d: Infinity, zBot: 0, zTop: 0 };
+function considerHull(npc, o, exempt) {
+  if (o === exempt || !isHullCandidate(o)) return;
+  const g = hullGeomOf(o);
+  const dx = targetX(o) - npc.x;
+  const dy = targetY(o) - npc.y;
+  const reach = g.halfLen + g.halfWid + _ob.d;
+  if (dx * dx + dy * dy > reach * reach) return;
+  const d = hullBoxDist(o, g, npc.x, npc.y);
+  if (d >= _ob.d) return;
+  const band = hullBandOf(o._realEntity || o);
+  _ob.on = true;
+  _ob.d = d;
+  _ob.zBot = band.zBot;
+  _ob.zTop = band.zTop;
+  setFighterHullObstacle(npc, targetX(o), targetY(o), targetVx(o), targetVy(o), g.axis, g.halfLen, g.halfWid, band.zBot, band.zTop);
+}
+
+function updateHullObstacle(npc, exempt) {
+  _ob.on = false;
+  _ob.d = Infinity;
+  const w = (typeof window !== 'undefined') ? window : null;
+  const sp = Math.sqrt((npc.vx || 0) * (npc.vx || 0) + (npc.vy || 0) * (npc.vy || 0));
+  // Zasięg szukania: największy kadłub (~1,5 km pół-długości) + droga w czasie wyprzedzenia prześwitu.
+  const R = 1500 + sp * (FIGHTER_AI_TUNE.hullLead + 0.6) + FIGHTER_AI_TUNE.hullMargin;
+  _ob.d = R;
+  if (w && w.ship && !w.ship.destroyed) considerHull(npc, w.ship, exempt);
+  if (npc.target) considerHull(npc, npc.target, exempt);
+  if (w && w.queryAIGrid) {
+    const q = w.queryAIGrid(npc.x, npc.y, R);
+    const buf = q.buffer;
+    for (let i = 0, n = q.count; i < n; i++) {
+      const o = buf[i];
+      if (!o || o === npc || o.fighter) continue;
+      considerHull(npc, o, exempt);
+    }
+  } else if (w && Array.isArray(w.npcs)) {
+    const list = w.npcs;
+    for (let i = 0; i < list.length; i++) { const o = list[i]; if (o && o !== npc && !o.fighter) considerHull(npc, o, exempt); }
+  }
+  if (!_ob.on) clearFighterHullObstacle(npc);
+}
+
+// PRZEŚWIT: maszyna, która leci nad obrysem albo do niego dolatuje (zdąży wyjść z pasa przy climbRate z zapasem),
+// zostaje po swojej stronie pasa — nad zTop + hullClear albo pod zBot − hullClear; przejście przez płaszczyznę
+// tylko z dala od kadłuba.
+function applyHullClearance(npc, want, spec) {
+  if (!_ob.on) return want;
+  const T = FIGHTER_AI_TUNE;
+  const z = Number(npc.z) || 0;
+  const clr = Number.isFinite(_altClear) ? _altClear : T.hullClear;
+  const top = _ob.zTop + clr;
+  const bot = _ob.zBot - clr;
+  const above = z >= (_ob.zBot + _ob.zTop) * 0.5;
+  const span = top - bot;
+  let need = above ? Math.max(top - z, top - want) : Math.max(z - bot, want - bot);
+  if (!(need > 0)) return want;
+  if (need > span) need = span;
+  const sp = Math.sqrt((npc.vx || 0) * (npc.vx || 0) + (npc.vy || 0) * (npc.vy || 0));
+  const lead = sp * (need / Math.max(50, spec.climbRate) + T.hullLead) + T.hullMargin;
+  if (_ob.d >= lead) return want;
+  return above ? (want < top ? top : want) : (want > bot ? bot : want);
+}
+
+function commitAltitude(npc, dt, spec) {
+  const T = FIGHTER_AI_TUNE;
+  let want = Number.isFinite(_altWant) ? _altWant : fighterBaseAlt(npc);
+  let climb = _altClimb;
+  let exempt = _altExempt;
+  // START Z HANGARU: w płaszczyźnie, dopóki maszyna nie wyjdzie poza obrys nosiciela (nosiciel bez prześwitu).
+  const lf = npc.__launchFrom;
+  if (lf) {
+    npc.__launchT = (npc.__launchT || 0) + dt;
+    if (lf.dead || lf.destroyed || npc.__launchT > T.launchHoldMax
+      || hullBoxDist(lf, hullGeomOf(lf), npc.x, npc.y) > T.launchClear) {
+      npc.__launchFrom = null;
+    } else {
+      want = 0;
+      climb = Infinity;
+      exempt = lf;
+    }
+  }
+  updateHullObstacle(npc, exempt);
+  want = applyHullClearance(npc, want, spec);
+  const ceil = FIGHTER_FLIGHT_TUNE.altCeil - T.altMargin;
+  if (want > ceil) want = ceil;
+  else if (want < -ceil) want = -ceil;
+  setFighterAltitude(npc, want, climb);
+}
+
+/**
+ * Wysokość dla ścieżek spoza mózgu (szyk skrzydła wsparcia — supportGuardBehavior w index.html): przelotowa
+ * + przesunięcie szyku `offZ`, z prześwitem kadłuba. Przy wyłączniku — jak mózg (zejście do płaszczyzny).
+ */
+export function holdFighterAltitude(npc, offZ = 0, dt = 0.05) {
+  if (FIGHTER_AI_TUNE.flat) {
+    if (npc.__flWz !== undefined && npc.__flWz !== 0) setFighterAltitude(npc, 0);
+    clearFighterHullObstacle(npc);
+    return;
+  }
+  _altWant = fighterBaseAlt(npc) + (Number(offZ) || 0);
+  _altClimb = Infinity;
+  _altExempt = null;
+  _altClear = NaN;
+  commitAltitude(npc, dt, fighterFlightSpec(npc));
+}
+
 // --- GŁÓWNY MÓZG ------------------------------------------------------------
 export function runAdvancedFighterAI(npc, dt) {
+  if (FIGHTER_AI_TUNE.flat) {
+    // WYŁĄCZNIK: jak przed E3 przy pokrętle 0 — zejście do płaszczyzny po wyłączeniu w biegu, bez przeszkody.
+    if (npc.__flWz !== undefined && npc.__flWz !== 0) setFighterAltitude(npc, 0);
+    clearFighterHullObstacle(npc);
+    runFighterBrain(npc, dt);
+    return;
+  }
+  _altWant = NaN;
+  _altClimb = Infinity;
+  _altExempt = null;
+  _altClear = NaN;
+  runFighterBrain(npc, dt);
+  commitAltitude(npc, dt, fighterFlightSpec(npc));
+}
+
+function runFighterBrain(npc, dt) {
   const order = squadOrderOf(npc);
   const doctrine = fighterDoctrineOf(npc);
   const strikeCraft = STRIKE_CRAFT_DOCTRINES.has(doctrine);
@@ -534,13 +925,6 @@ export function runAdvancedFighterAI(npc, dt) {
   npc.__defCd = Math.max(0, (npc.__defCd || 0) - dt);
   npc.targetCommitT = Math.max(0, (npc.targetCommitT || 0) - dt);
   npc.subT = (npc.subT || 0) + dt;
-
-  // WYSOKOŚĆ (myśliwce 3D, E1): zamiar pionowy tylko przy cruiseAlt ≠ 0 albo zamiarze ≠ 0 z poprzedniego taktu
-  // (zejście do płaszczyzny po wyzerowaniu pokrętła); powrót do hangaru — w płaszczyźnie gry.
-  const cruiseAlt = FIGHTER_AI_TUNE.cruiseAlt;
-  if (cruiseAlt !== 0 || (npc.__flWz !== undefined && npc.__flWz !== 0)) {
-    setFighterAltitude(npc, order === 'return' ? 0 : cruiseAlt);
-  }
 
   // ROZKAZ POWRÓT (eskadry gracza): lądowanie w hangarze, cel nieistotny.
   if (order === 'return') {
@@ -612,7 +996,7 @@ export function runAdvancedFighterAI(npc, dt) {
   if (target) {
     tx = targetX(target);
     ty = targetY(target);
-    distToTarget = Math.hypot(tx - npc.x, ty - npc.y);
+    distToTarget = distTo(npc, target);
     targetKind = window.getUnitKind?.(target) || 'unknown';
   }
 
@@ -664,6 +1048,8 @@ export function runAdvancedFighterAI(npc, dt) {
     // Pościg z wyprzedzeniem (myśliwce) albo prosty dolot (maszyny uderzeniowe — oszczędzają energię na nalot).
     const aim = getLeadAim(npc, target, env.gunSpeed, _leadScratch);
     flyTo(npc, aim.x, aim.y, spec.maxSpeed, Infinity, NaN, true);
+    // Dolot do myśliwca z góry (przewaga wysokości), do okrętu — na wysokości przelotowej.
+    if (targetKind === 'fighter') wantAlt(dogAlt((Number(target.z) || 0) + FIGHTER_AI_TUNE.climbAdv));
     if (!strikeCraft && distToTarget < env.gunRange * 1.1) tryFireGun(npc, target, dt);
     if (!strikeCraft) tryFireMissile(npc, target, dt);
     return;
@@ -720,7 +1106,16 @@ function runDogfight(npc, target, tx, ty, dist, env, spec, dt) {
   const aspect = Math.abs(wrapPi(tHead - losAng));             // 0 — cel ucieka od nas (siedzimy mu na ogonie)
   const relVx = tvx - vx;
   const relVy = tvy - vy;
-  const closing = -((tx - npc.x) * relVx + (ty - npc.y) * relVy) / Math.max(1, dist);
+  const flat = FIGHTER_AI_TUNE.flat;
+  const T = FIGHTER_AI_TUNE;
+  let closing = -((tx - npc.x) * relVx + (ty - npc.y) * relVy) / Math.max(1, dist);
+  const mz = Number(npc.z) || 0;
+  const tz = Number(target.z) || 0;
+  const tvz = Number(target.vz) || 0;
+  if (!flat) {
+    // Myśliwce 3D: zbliżanie w 3D (dist — odległość 3D).
+    closing = -((tx - npc.x) * relVx + (ty - npc.y) * relVy + (tz - mz) * (tvz - (Number(npc.vz) || 0))) / Math.max(1, dist);
+  }
 
   // Obrona: ktoś siedzi nam na ogonie.
   if (npc.sub !== 'defend' && npc.__defCd <= 0) {
@@ -733,17 +1128,26 @@ function runDogfight(npc, target, tx, ty, dist, env, spec, dt) {
       const cross = vx * (threat.y - npc.y) - vy * (threat.x - npc.x);
       npc.__defSide = cross >= 0 ? 1 : -1;
       npc.__jinkAt = 0.5 + hashUnit(npc, 11) * 0.5;
+      if (!flat) {
+        // Unik w pionie: wznoszenie albo nurkowanie (strona z id), od napastnika — gdy jest nad nami, w dół; jeden
+        // kierunek na cały unik (zmiana strony co 0,5–1 s tylko w poziomie — bez huśtawki w pionie).
+        const up = (Number(threat.z) || 0) > mz + 40 ? -1 : ((Number(threat.z) || 0) < mz - 40 ? 1 : (hashUnit(npc, 13) < 0.5 ? 1 : -1));
+        npc.__defZ = jinkAltitude(mz, up);
+      }
     }
   }
 
   if (npc.sub === 'defend') {
     const threat = npc.__threat;
-    const stillThreat = threat && !threat.dead && Math.hypot(threat.x - npc.x, threat.y - npc.y) < env.gunRange * 1.5;
+    const stillThreat = threat && !threat.dead && (flat
+      ? Math.hypot(threat.x - npc.x, threat.y - npc.y) < env.gunRange * 1.5
+      : distTo(npc, threat) < env.gunRange * 1.5);
     if (npc.subT >= npc.__jinkAt) {
       // Unik: zmiana strony skrętu co 0,5–1 s (napastnik musi przestawiać wyprzedzenie).
       npc.__defSide = -npc.__defSide;
       npc.__jinkAt = npc.subT + 0.55 + hashUnit(npc, Math.floor(npc.subT * 10)) * 0.5;
     }
+    if (!flat && Number.isFinite(npc.__defZ)) wantAlt(npc.__defZ);
     const breakAng = myHead + npc.__defSide * (Math.PI * 0.55);
     flyHeading(npc, breakAng, Math.max(spec.cornerSpeed, sp * 0.85), Infinity, NaN, true);
     tryFireGun(npc, target, dt);
@@ -763,6 +1167,8 @@ function runDogfight(npc, target, tx, ty, dist, env, spec, dt) {
     npc.__mergeSide = hashUnit(npc, 3) < 0.5 ? 1 : -1;
   }
   if (npc.sub === 'merge') {
+    // 3D: mijanka z przesunięciem także w pionie (strona z id).
+    if (!flat) wantAlt(dogAlt(tz + (hashUnit(npc, 5) < 0.5 ? 1 : -1) * T.mergeZ));
     const px = -Math.sin(losAng) * npc.__mergeSide;
     const py = Math.cos(losAng) * npc.__mergeSide;
     const off = Math.max(120, (npc.radius || 12) * 8);
@@ -779,6 +1185,8 @@ function runDogfight(npc, target, tx, ty, dist, env, spec, dt) {
     npc.subT = 0;
   }
   if (npc.sub === 'overshoot') {
+    // 3D: przestrzelenie — wznoszenie nad cel (zamiana prędkości na wysokość, ciaśniejszy nawrót).
+    if (!flat) wantAlt(dogAlt(tz + T.yoyoZ));
     const lag = 0.7;
     flyTo(npc, tx - tvx * lag, ty - tvy * lag, Math.max(spec.cornerSpeed * 1.1, sp), Infinity, NaN, true);
     tryFireGun(npc, target, dt);
@@ -798,9 +1206,50 @@ function runDogfight(npc, target, tx, ty, dist, env, spec, dt) {
     // Cel z boku (duży kąt) — zwolnij do prędkości narożnej, żeby ciaśniej zakręcić.
     if (ata > 0.9) speed = Math.min(speed, spec.cornerSpeed * 1.05);
   }
+  if (!flat) {
+    // Pościg z prowadzeniem w pionie: wysokość celu + vz celu × czas lotu pocisku; tempo wznoszenia proporcjonalne
+    // do nachylenia linii celowania (nos — pochylenie z vz — idzie za celem, nie skacze do climbRate).
+    const dh = Math.max(150, len2(tx - npc.x, ty - npc.y));
+    const tLead = Math.min(0.8, dist / Math.max(400, env.gunSpeed));
+    const zLead = dogAlt(tz + tvz * tLead);
+    const dzL = zLead - mz;
+    wantAlt(zLead, Math.max(120, Math.max(sp, speed) * (dzL < 0 ? -dzL : dzL) / dh + (tvz < 0 ? -tvz : tvz)));
+  }
   flyTo(npc, aim.x, aim.y, speed, Infinity, Math.atan2(aim.y - npc.y, aim.x - npc.x), true);
   tryFireGun(npc, target, dt);
   tryFireMissile(npc, target, dt);
+}
+
+// Wysokość uniku w kotle: o defendJinkZ w stronę `dir`, a przy suficie — w drugą.
+function dogAlt(z) {
+  const m = FIGHTER_AI_TUNE.dogAltMax;
+  return z > m ? m : (z < -m ? -m : z);
+}
+function jinkAltitude(z, dir) {
+  const T = FIGHTER_AI_TUNE;
+  const lim = T.dogAltMax;
+  let w = z + dir * T.defendJinkZ;
+  if (w > lim || w < -lim) w = z - dir * T.defendJinkZ;
+  return w;
+}
+
+// Przelot nad okrętem w 3D: co które podejście od DOŁU (numer przelotu + ziarno maszyny).
+function strafeBelow(npc, pass) {
+  const k = FIGHTER_AI_TUNE.belowEvery | 0;
+  if (k <= 0) return false;
+  return ((pass + Math.floor(hashUnit(npc, 53) * k)) % k) === 0;
+}
+// Wysokość podejścia przelotu: nurkowanie zaczyna się mniej więcej na zasięgu działka (ścieżka pod kątem diveDeg na
+// pancerz w punkcie celowania), więc podejście jest o zasięg × tg(diveDeg) nad zTop (nie niżej niż przelotowa i
+// prześwit + diveMinDrop); od dołu — lustrzanie pod zBot (nie płycej niż underAlt). W granicy sufitu.
+function strafeApproachAlt(npc, band, below, env) {
+  const T = FIGHTER_AI_TUNE;
+  const lim = FIGHTER_FLIGHT_TUNE.altCeil - T.altMargin;
+  const glide = env.gunRange * Math.tan(T.diveDeg * Math.PI / 180);
+  let z;
+  if (below) z = Math.min(-T.underAlt, band.zBot - T.hullClear - T.diveMinDrop, band.zBot - glide);
+  else z = Math.max(fighterBaseAlt(npc), band.zTop + T.hullClear + T.diveMinDrop, band.zTop + glide);
+  return z > lim ? lim : (z < -lim ? -lim : z);
 }
 
 // === PRZELOT NAD OKRĘTEM (myśliwiec, przechwytujący, szturmowy) ===========
@@ -817,11 +1266,15 @@ function runStrafe(npc, target, tx, ty, dist, env, spec, dt, doctrine) {
     npc.__strPass = (npc.__strPass || 0) + 1;
     // Każda maszyna celuje w inny punkt kadłuba (wzdłuż osi) — rój rozkłada się po długości okrętu.
     npc.__strOff = hashUnit(npc, 17 + npc.__strPass) * 2 - 1;
+    // 3D: to podejście od dołu (pod pasem kadłuba, ogień w górę)?
+    npc.__strBelow = !FIGHTER_AI_TUNE.flat && strafeBelow(npc, npc.__strPass);
   }
   const vx = npc.vx || 0;
   const vy = npc.vy || 0;
   const sp = Math.hypot(vx, vy);
   const myHead = sp > 50 ? Math.atan2(vy, vx) : (npc.angle || 0);
+  const flat = FIGHTER_AI_TUNE.flat;
+  const band = flat ? null : hullBandOf(target._realEntity || target);
 
   if (npc.sub === 'in') {
     const lead = getLeadAim(npc, target, env.gunSpeed + sp * 0.5, _leadScratch);
@@ -832,8 +1285,26 @@ function runStrafe(npc, target, tx, ty, dist, env, spec, dt, doctrine) {
     const aimY = lead.y + ay * off;
     const aimAng = Math.atan2(aimY - npc.y, aimX - npc.x);
     flyTo(npc, aimX, aimY, spec.maxSpeed * FIGHTER_AI_TUNE.strafeSpeed, Infinity, aimAng, true);
+    if (!flat) {
+      // NURKOWANIE: ścieżka schodzenia pod kątem diveDeg na punkt celowania na kadłubie — wyrównanie tuż nad pasem
+      // (zTop + prześwit) nad tym punktem; nos w dół, promień nosa trafia w pancerz; od dołu — lustrzanie (wznoszenie
+      // pod pas, ogień w górę).
+      const T = FIGHTER_AI_TUNE;
+      const dEdge = Math.max(0, len2(aimX - npc.x, aimY - npc.y) - sp * 0.1);
+      const tanD = Math.tan(T.diveDeg * Math.PI / 180);
+      const app = strafeApproachAlt(npc, band, npc.__strBelow, env);
+      // Ścieżka celuje w pancerz (zTop / zBot) w punkcie celowania; wyrównanie na prześwicie tuż przed nim.
+      _altClear = T.strafeClear;
+      if (npc.__strBelow) {
+        const pull = band.zBot - T.strafeClear;
+        wantAlt(Math.max(app, Math.min(pull, band.zBot - dEdge * tanD)));
+      } else {
+        const pull = band.zTop + T.strafeClear;
+        wantAlt(Math.min(app, Math.max(pull, band.zTop + dEdge * tanD)));
+      }
+    }
     // Stożek ognia na okręt: nos na KADŁUBIE wystarcza (pocisk i tak leci na wyprzedzenie środka celu).
-    tryFireGun(npc, target, dt, GUN_CONE + Math.atan2(g.halfWid + g.halfLen * 0.35, Math.max(dist, 1)), g.r * 0.5);
+    tryFireGun(npc, target, dt, GUN_CONE, g.r * 0.5, Math.atan2(g.halfWid + g.halfLen * 0.35, Math.max(dist, 1)));
     if (doctrine === 'strike' || doctrine === 'fighter') tryFireMissile(npc, target, dt);
     // Minięcie: blisko kadłuba albo cel już za nami.
     const relVx = targetVx(target) - vx;
@@ -850,6 +1321,9 @@ function runStrafe(npc, target, tx, ty, dist, env, spec, dt, doctrine) {
   }
 
   if (npc.sub === 'out') {
+    // 3D: wyjście za celem na wysokość następnego podejścia (górą; przed podejściem od dołu — pod pasem;
+    // przez płaszczyznę dopiero z dala od kadłuba — prześwit w commitAltitude).
+    if (!flat) wantAlt(strafeApproachAlt(npc, band, strafeBelow(npc, (npc.__strPass || 0) + 1), env));
     flyHeading(npc, npc.__outAng, spec.maxSpeed, Infinity, NaN, true);
     if ((dist > g.r + env.extend && npc.subT > 0.8) || npc.subT > 6) {
       npc.sub = 'turn';
@@ -868,6 +1342,7 @@ function runStrafe(npc, target, tx, ty, dist, env, spec, dt, doctrine) {
   const py = losX * npc.__turnSide;
   const off = g.r + env.cornerR * 0.9;
   const speed = Math.min(spec.maxSpeed, spec.cornerSpeed * 1.15);
+  if (!flat) wantAlt(strafeApproachAlt(npc, band, strafeBelow(npc, (npc.__strPass || 0) + 1), env));
   flyTo(npc, tx + px * off, ty + py * off, speed, Infinity, NaN, true);
   const headErr = Math.abs(wrapPi(Math.atan2(ty - npc.y, tx - npc.x) - myHead));
   if ((headErr < 0.6 && dist > g.r + env.gunRange * 0.8) || npc.subT > 7) {
@@ -908,6 +1383,9 @@ function runBombRun(npc, target, tx, ty, dist, env, spec, dt) {
   const ax = npc.__runDx;
   const ay = npc.__runDy;
   const half = npc.__runHalf;
+  // 3D: stała wysokość bombardowania nad pasem kadłuba (zTop + bombClear) przez cały nalot (ustawienie na osi,
+  // przelot, dobieg) — bez manewrów w pionie w pętlach ustawienia (wspólny budżet przeciążenia poszerzał je).
+  const bombAlt = T.flat ? 0 : hullBandOf(target._realEntity || target).zTop + T.bombClear;
   const sp = Math.hypot(npc.vx || 0, npc.vy || 0);
   const myHead = sp > 50 ? Math.atan2(npc.vy, npc.vx) : (npc.angle || 0);
   const runAng = Math.atan2(ay, ax);
@@ -934,6 +1412,7 @@ function runBombRun(npc, target, tx, ty, dist, env, spec, dt) {
       npc.__runInit = false;
       return;
     }
+    if (!T.flat) wantAlt(bombAlt);
     const heading = npc.__setupAway ? runAng + Math.PI + corr : runAng - corr;
     // Zawrót z prędkością narożną (ciaśniejsza pętla — promień ~0,75 tego przy pełnej prędkości).
     const turning = Math.abs(wrapPi(heading - myHead)) > 0.7;
@@ -953,6 +1432,7 @@ function runBombRun(npc, target, tx, ty, dist, env, spec, dt) {
     const corr = clamp(lat / Math.max(250, half * 0.9), -0.5, 0.5);
     const h = runAng - corr;
     const runSpeed = spec.maxSpeed * T.bombSpeed;
+    if (!T.flat) wantAlt(bombAlt);
     setFighterIntent(npc, Math.cos(h) * runSpeed + targetVx(target), Math.sin(h) * runSpeed + targetVy(target), T.bombRunTurnDeg, NaN);
     if (npc.__bombCd <= 0 && npc.mslAmmo > 0 && npc.__bombsPass < T.bombsPerPass && overHull(target, npc.x, npc.y)) {
       const MASTER_WEAPONS = (typeof window !== 'undefined' && window.MASTER_WEAPONS) || {};
@@ -971,6 +1451,7 @@ function runBombRun(npc, target, tx, ty, dist, env, spec, dt) {
   }
 
   // 'out': dobieg prosto, potem nowy nalot (w poprzek poprzedniego).
+  if (!T.flat) wantAlt(bombAlt);
   flyHeading(npc, runAng, spec.maxSpeed, Infinity, NaN, true);
   if ((dist > g.r + env.extend + 600 && npc.subT > 1.0) || npc.subT > 7) {
     npc.__runInit = false;
@@ -1006,8 +1487,10 @@ function runTorpedoRun(npc, target, tx, ty, dist, env, spec, dt) {
   }
   const sp = Math.hypot(npc.vx || 0, npc.vy || 0);
   const myHead = sp > 50 ? Math.atan2(npc.vy, npc.vx) : (npc.angle || 0);
+  const T = FIGHTER_AI_TUNE;
 
   if (npc.sub === 'setup') {
+    // 3D: dolot na wysokości przelotowej (commitAltitude — domyślna).
     const ipR = g.halfWid + launch + env.turnR * 0.6;
     const ipX = tx + npc.__beamX * ipR;
     const ipY = ty + npc.__beamY * ipR;
@@ -1025,7 +1508,14 @@ function runTorpedoRun(npc, target, tx, ty, dist, env, spec, dt) {
     const leadAng = Math.atan2(lead.y - npc.y, lead.x - npc.x);
     flyTo(npc, lead.x, lead.y, spec.maxSpeed * 0.85, Infinity, leadAng, true);
     const off = noseOff(npc, lead.x, lead.y);
-    if (npc.mslAmmo > 0 && dist < g.r * 0.6 + launch && off < 0.14 && (npc.mslCD || 0) <= 0 && def) {
+    // 3D: zejście nisko do zrzutu (torpeda sama zejdzie do pasa celu — E4); zrzut dopiero na wysokości zrzutu.
+    let low = true;
+    if (!T.flat) {
+      wantAlt(T.torpDropAlt);
+      const dz = (Number(npc.z) || 0) - T.torpDropAlt;
+      low = (dz < 0 ? -dz : dz) < T.torpDropTol;
+    }
+    if (low && npc.mslAmmo > 0 && dist < g.r * 0.6 + launch && off < 0.14 && (npc.mslCD || 0) <= 0 && def) {
       window.spawnBulletAdapter?.(npc, target, def, { type: def.category || 'torpedo' });
       npc.mslAmmo--;
       npc.mslCD = Math.max(0.6, Number(def.cooldown) || 1);
@@ -1041,7 +1531,7 @@ function runTorpedoRun(npc, target, tx, ty, dist, env, spec, dt) {
     return;
   }
 
-  // 'break': odwrót od celu po łuku w bok, dobieg poza zasięg, nowe podejście z tej samej burty.
+  // 'break': odwrót od celu po łuku w bok ze wznoszeniem (wysokość przelotowa), dobieg poza zasięg, nowe podejście.
   const awayX = (npc.x - tx) / Math.max(1, dist);
   const awayY = (npc.y - ty) / Math.max(1, dist);
   const bx = awayX * 0.6 - awayY * 0.8 * npc.__breakSide;
@@ -1079,6 +1569,8 @@ function runOrbit(npc, target, tx, ty, dist, env, spec, dt) {
   const w = want(tanX * vOrb + rx * radial + targetVx(target), tanY * vOrb + ry * radial + targetVy(target));
   addSeparation(npc, w);
   setFighterIntent(npc, w.x, w.y, Infinity, NaN);
+  // 3D: orbita na STAŁEJ wysokości nad pasem kadłuba (zTop + orbitClear).
+  if (!T.flat) wantAlt(hullBandOf(target._realEntity || target).zTop + T.orbitClear);
 
   // Wieżyczka: wyprzedzenie z ruchu celu względem nas.
   _velScratch.x = npc.vx || 0;
@@ -1113,9 +1605,11 @@ function runRearm(npc, dt, spec) {
   if (carrier) {
     const cx = targetX(carrier);
     const cy = targetY(carrier);
-    const cr = Math.max(150, Number(carrier.radius) || 150);
+    // 3D: krąg przy nosicielu poza jego obrysem (z = 0 — obok kadłuba, nie nad nim); płasko — jak dawniej.
+    const cr = T.flat ? Math.max(150, Number(carrier.radius) || 150) : Math.max(150, Number(carrier.radius) || 150, hullGeomOf(carrier).r);
     const d = Math.hypot(cx - npc.x, cy - npc.y);
     const near = cr + 900;
+    if (!T.flat && d < near + 1500) wantAlt(0);
     if (d > near) {
       flyTo(npc, cx, cy, Math.min(spec.maxSpeed, d * 1.2 + 300), Infinity, NaN, true);
     } else {
@@ -1183,6 +1677,10 @@ function runReturnToBay(npc, dt, spec) {
   }
   const cvx = targetVx(carrier);
   const cvy = targetVy(carrier);
+  if (!FIGHTER_AI_TUNE.flat && tube && Number.isFinite(tube.x) && Number.isFinite(tube.y)) {
+    runReturnToBay3D(npc, spec, carrier, cx, cy, bx, by, cvx, cvy, tube);
+    return;
+  }
   const dx = bx - npc.x;
   const dy = by - npc.y;
   const d = Math.hypot(dx, dy);
@@ -1191,6 +1689,45 @@ function runReturnToBay(npc, dt, spec) {
   setFighterIntent(npc, w.x, w.y, Infinity, NaN);
   const rel = Math.hypot((npc.vx || 0) - cvx, (npc.vy || 0) - cvy);
   if (d < Math.max(70, (npc.radius || 12) * 4) + rel * 0.05) {
+    if (FIGHTER_AI_TUNE.flat || Math.abs(Number(npc.z) || 0) < FIGHTER_AI_TUNE.landAlt) window.landFighter?.(npc);
+  }
+}
+
+// POWRÓT w 3D (fazy `__rtbPh`): 0 — dolot na wysokości przelotowej (nad kadłubem z prześwitem) do punktu podejścia
+// `landApproach` j. za burtą wyrzutni; 1 — przy punkcie podejścia, już poza obrysem, zejście do z = 0 (krążenie z
+// nosicielem); 2 — dolot w płaszczyźnie do wyrzutni i lądowanie (tylko przy |z| < landAlt). Nosiciel zwolniony
+// z prześwitu i wypychania w fazach 1–2; maszyna, która w nich wejdzie nad kadłub, wraca do fazy 0.
+function runReturnToBay3D(npc, spec, carrier, cx, cy, bx, by, cvx, cvy, tube) {
+  const T = FIGHTER_AI_TUNE;
+  const a = Number(carrier.angle) || 0;
+  const c = Math.cos(a);
+  const s = Math.sin(a);
+  const side = tube.y >= 0 ? 1 : -1;
+  // Współrzędna boczna maszyny w układzie nosiciela (> |tube.y| — za burtą po stronie wyrzutni).
+  const ly = (-(npc.x - cx) * s + (npc.y - cy) * c) * side;
+  const px = bx - s * side * T.landApproach;
+  const py = by + c * side * T.landApproach;
+  let ph = npc.__rtbPh | 0;
+  if (ph > 0 && ly < Math.abs(tube.y) - 120) ph = 0;            // nad kadłubem — od nowa, górą
+  const dP = len2(px - npc.x, py - npc.y);
+  if (ph === 0 && dP < 260 && ly > Math.abs(tube.y) + 150) ph = 1;
+  const z = Number(npc.z) || 0;
+  if (ph === 1 && (z < 0 ? -z : z) < T.landAlt) ph = 2;
+  npc.__rtbPh = ph;
+  const gx = ph === 2 ? bx : px;
+  const gy = ph === 2 ? by : py;
+  const dx = gx - npc.x;
+  const dy = gy - npc.y;
+  const d = len2(dx, dy);
+  const approach = Math.min(spec.maxSpeed, d * (ph === 2 ? 1.0 : 1.3) + (ph === 2 ? 80 : 120));
+  const w = want((dx / Math.max(1, d)) * approach + cvx, (dy / Math.max(1, d)) * approach + cvy);
+  setFighterIntent(npc, w.x, w.y, Infinity, NaN);
+  if (ph === 0) return;             // wysokość przelotowa (domyślna) do punktu podejścia
+  wantAlt(0);
+  _altExempt = carrier;
+  if (ph !== 2) return;
+  const rel = len2((npc.vx || 0) - cvx, (npc.vy || 0) - cvy);
+  if (d < Math.max(70, (npc.radius || 12) * 4) + rel * 0.05 && (z < 0 ? -z : z) < T.landAlt) {
     window.landFighter?.(npc);
   }
 }
@@ -1241,6 +1778,8 @@ function runGuard(npc, dt, spec) {
   }
   else if (leader && !isLeader) {
     const offset = npc.formationOffset || { x: 0, y: 0 };
+    // 3D: piętrowanie skrzydłowych (składowa z miejsca w szyku) nad wysokością eskadry.
+    if (!FIGHTER_AI_TUNE.flat) wantAlt(fighterBaseAlt(npc) + (Number(offset.z) || 0));
     const la = leader.angle || 0;
     const c = Math.cos(la);
     const s = Math.sin(la);
@@ -1288,4 +1827,6 @@ if (typeof window !== 'undefined') {
   window.steerFighter = steerFighter;
   window.fighterEnvelope = fighterEnvelope;
   window.FighterAITune = FIGHTER_AI_TUNE;
+  // Szyk skrzydła wsparcia (supportGuardBehavior w index.html): wysokość szyku z prześwitem kadłuba (myśliwce 3D, E3).
+  window.holdFighterAltitude = holdFighterAltitude;
 }

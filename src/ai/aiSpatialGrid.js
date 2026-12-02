@@ -98,6 +98,8 @@ class AINeighborSnapshot {
     this.y = new Float64Array(256);
     this.vx = new Float64Array(256);
     this.vy = new Float64Array(256);
+    // Wysokość myśliwca nad płaszczyzną gry (myśliwce 3D, E3 — separacja par myśliwców w 3D); okręty — 0.
+    this.z = new Float64Array(256);
     this.r = new Float64Array(256);
     this.m = new Float64Array(256);
     this.flags = new Uint8Array(256);
@@ -133,6 +135,7 @@ class AINeighborSnapshot {
     this.y = grownFloat64(this.y, need);
     this.vx = grownFloat64(this.vx, need);
     this.vy = grownFloat64(this.vy, need);
+    this.z = grownFloat64(this.z, need);
     this.r = grownFloat64(this.r, need);
     this.m = grownFloat64(this.m, need);
     this.flags = grownUint8(this.flags, need);
@@ -156,13 +159,15 @@ class AINeighborSnapshot {
   refreshKinematics() {
     const refs = this.refs;
     const n = this.n;
-    const X = this.x, Y = this.y, VX = this.vx, VY = this.vy, D = this.dead;
+    const X = this.x, Y = this.y, VX = this.vx, VY = this.vy, Z = this.z, D = this.dead;
     for (let i = 0; i < n; i++) {
       const e = refs[i];
       X[i] = e.x;
       Y[i] = e.y;
       VX[i] = e.vx;
       VY[i] = e.vy;
+      const z = e.fighter ? e.z : 0;
+      Z[i] = (typeof z === 'number' && z === z) ? z : 0;
       D[i] = e.dead ? 1 : 0;
     }
   }

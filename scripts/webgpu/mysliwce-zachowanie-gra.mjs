@@ -5,6 +5,7 @@
 //   obrona — pirackie eskadry (przechwytujące, myśliwce) na Atlasa, bez myśliwców gracza,
 //   kociol — eskadry gracza na pirackie eskadry (myśliwiec na myśliwca), bez okrętów,
 //   role   — wezwane bombowce, torpedowce i kanonierki Terra Novy na piracki pancernik (miary per rola, bomby),
+//   powrot — eskadry gracza startują z hangarów, po 8 s rozkaz POWRÓT (lądowania: liczba i wysokość, E3),
 //   torpedy — same torpedowce na pancernik: los każdej torpedy (trafiona, w tarczę, zestrzelona, koniec zasięgu
 //            z najmniejszą odległością od celu); `--celBezPd 1` — cel bez broni aux (A/B obrony punktowej).
 // Sonda w npcStep (CDP Fetch, repo bez zmian) zapisuje KAŻDY krok fizyki każdego myśliwca: położenie, prędkość,
@@ -12,11 +13,15 @@
 // i wiązek. Wynik: raport.json (prędkość, tempo skrętu wektora prędkości, przeciążenie boczne, obrót kadłuba, lot bokiem,
 // zawrotki, zmiany stanów i celów, odległość od celu, czas nad kadłubem, strzały i trafienia), tory-<scen>.png
 // (tory w układzie celu), <scen>-*.png (zrzuty); wysokość nad płaszczyzną gry (p10 / p50 / p90) i tempo wznoszenia |vz|.
+// Myśliwce 3D (etap E3): profil wysokości per rola i stan (p10 / p50 / p90), kąt nosa przy ogniu w przelocie nad okrętem
+// (nurkowanie z góry / wznoszenie spod kadłuba), kroki w pasie kadłuba nad jego obrysem (pas — window.hullBandOf, obrys —
+// window.fighterOverHull; poza startem i lądowaniem ma być ~0), najmniejszy prześwit nad obrysem, awaryjne wypchnięcia
+// pilota, zmiany znaku vz na minutę (ping-pong w pionie), czas przy suficie (|z| > 580), starty z hangaru i lądowania.
 // Sonda, która się nie wpięła (zmieniona sygnatura w index.html), albo scenariusz bez torów — błąd (kod wyjścia 1).
 // Gra użytkownika albo cudzy harness w tle — przerwanie przed startem (kod 3; `--mimoGry 1` — mimo to).
 //   node scripts/webgpu/mysliwce-zachowanie-gra.mjs [--scen atak,obrona,kociol,role,torpedy] [--czas 40]
 //        [--niesmiertelne 1] [--celBezPd 0] [--zoom 0.22] [--port 5297] [--out katalog] [--tag nazwa]
-//        [--query mysliwceAlt=300&renderWorker=1] [--mimoGry 0]
+//        [--query mysliwcePlasko=1&renderWorker=1] [--mimoGry 0]
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -49,7 +54,7 @@ if (!MIMO_GRY) {
   }
 }
 
-const F = 18; // liczb na próbkę
+const F = 22; // liczb na próbkę
 // [szukany fragment (tekst albo wyrażenie regularne), zamiana] — każdy musi trafić dokładnie raz w skrypcie gry.
 // npcStep — wyrażenie regularne na całą listę parametrów (sygnatura rośnie: brainTick itd.), sonda na początku ciała.
 const SONDY = [
@@ -110,7 +115,7 @@ await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: `(() => {
     on: false, tick: 0, ox: 0, oy: 0,
     ids: new Map(), meta: [], tids: new WeakMap(), tidN: 0,
     data: new Float32Array(F * 600000), n: 0,
-    shots: [], hits: [], beams: [],
+    shots: [], hits: [], beams: [], landings: [], hulls: [], hullsTick: -1,
     idOf(n) {
       let id = fp.ids.get(n);
       if (id === undefined) {
@@ -122,7 +127,7 @@ await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: `(() => {
     },
     tidOf(t) { if (!t) return -1; let k = fp.tids.get(t); if (k === undefined) { k = ++fp.tidN; fp.tids.set(t, k); } return k; },
     kindOf(t) { if (!t) return 0; if (t === window.ship) return 3; return isF(t) ? 1 : 2; },
-    reset() { fp.ids = new Map(); fp.meta = []; fp.tids = new WeakMap(); fp.tidN = 0; fp.n = 0; fp.tick = 0; fp.shots = []; fp.hits = []; fp.beams = [];
+    reset() { fp.ids = new Map(); fp.meta = []; fp.tids = new WeakMap(); fp.tidN = 0; fp.n = 0; fp.tick = 0; fp.shots = []; fp.hits = []; fp.beams = []; fp.landings = [];
       fp.torps = new Map(); fp.torpStats = { odpalone: 0, trafione: 0, wTarcze: 0, zestrzelone: 0, zasieg: 0, inne: 0, minOdlChybionych: [] }; },
     // Los każdej torpedy myśliwca: trafienie (kadłub / tarcza), zestrzelenie przez obronę punktową, koniec zasięgu.
     torps: new Map(), torpStats: { odpalone: 0, trafione: 0, wTarcze: 0, zestrzelone: 0, zasieg: 0, inne: 0, minOdlChybionych: [] },
@@ -150,6 +155,37 @@ await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: `(() => {
         fp.torps.delete(b);
       }
     },
+    // Kadłuby (okręty i gracz) raz na krok — pas i obrys do miar prześwitu.
+    hullList() {
+      if (fp.hullsTick === fp.tick) return fp.hulls;
+      fp.hullsTick = fp.tick;
+      const out = fp.hulls; out.length = 0;
+      const s = window.ship; if (s && !s.destroyed) out.push(s);
+      const list = window.npcs || [];
+      for (let i = 0; i < list.length; i++) { const o = list[i]; if (o && !o.dead && !isF(o) && (o.isCapitalShip || o.beamHull)) out.push(o); }
+      return out;
+    },
+    // [w pasie nad obrysem 0/1, prześwit nad obrysem (j., poza obrysem 1e9)]
+    clearance(n, out) {
+      out[0] = 0; out[1] = 1e9;
+      if (!window.hullBandOf || !window.fighterOverHull) return;
+      const hs = fp.hullList();
+      const r = n.radius || 12;
+      const z = Number.isFinite(n.z) ? n.z : 0;
+      for (let i = 0; i < hs.length; i++) {
+        const h = hs[i];
+        const hx = h.pos ? h.pos.x : h.x, hy = h.pos ? h.pos.y : h.y;
+        const dx = n.x - hx, dy = n.y - hy;
+        const R = (h.radius || 300) * 6 + 2000;
+        if (dx * dx + dy * dy > R * R) continue;
+        if (!window.fighterOverHull(h, n.x, n.y)) continue;
+        const b = window.hullBandOf(h._realEntity || h);
+        const c = z >= (b.zBot + b.zTop) * 0.5 ? z - b.zTop : b.zBot - z;
+        if (c < out[1]) out[1] = c;
+        if (z > b.zBot - r && z < b.zTop + r) out[0] = 1;
+      }
+    },
+    _cl: [0, 0],
     sample(dt) {
       fp.tick++;
       fp.trackTorps();
@@ -172,6 +208,9 @@ await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: `(() => {
         } else { d[o + 10] = 0; d[o + 11] = 0; d[o + 12] = 0; d[o + 13] = 0; d[o + 14] = -1; }
         d[o + 15] = (t && !isF(t) && window.fighterOverHull) ? (window.fighterOverHull(t, n.x, n.y) ? 1 : 0) : 0;
         d[o + 16] = Number.isFinite(n.z) ? n.z : 0; d[o + 17] = Number.isFinite(n.vz) ? n.vz : 0;
+        fp.clearance(n, fp._cl);
+        d[o + 18] = fp._cl[0]; d[o + 19] = fp._cl[1];
+        d[o + 20] = n.__flPushDir || 0; d[o + 21] = n.__launchFrom ? 1 : 0;
         fp.n += F;
       }
     },
@@ -231,6 +270,13 @@ function miary(data, meta, physHz, gunRanges, shots, hits, beams, ograniczDo) {
   }
   const W = Math.max(1, Math.round(0.1 * physHz)); // okno tempa: 0,1 s
   const speed = [], psiRate = [], latAcc = [], spriteRate = [], misalign = [], dist = [], alt = [], climb = [];
+  // Myśliwce 3D (E3)
+  let inBand = 0, inBandLaunch = 0, pushes = 0, pushSteps = 0, vzFlips = 0, ceilSteps = 0, launchTracks = 0;
+  let minClear = Infinity;
+  const clearOver = [];
+  const altBy = new Map();          // 'rola/stan' → wysokości
+  const at = new Map();             // id → Map(tick → offset) (kąt nosa przy strzale)
+  const STN = ['guard', 'dolot', 'kociol', 'przelot', 'bomb_run', 'torp_run', 'orbita', 'przezbrojenie', 'powrot', 'inne'];
   let samples = 0, sideways = 0, backwards = 0, overHull = 0, inGun = 0, inGunSolution = 0, withTarget = 0;
   let stateChanges = 0, subChanges = 0, targetChanges = 0, reversals = 0, trackTime = 0;
   const stateTime = new Array(10).fill(0);
@@ -240,6 +286,9 @@ function miary(data, meta, physHz, gunRanges, shots, hits, beams, ograniczDo) {
     const gr = gunRanges[m.gun] || 1500;
     trackTime += tr.length * DT;
     let lastRevT = -1e9;
+    let lastSign = 0;
+    let launched = false;
+    const byTick = new Map(); at.set(id, byTick);
     for (let k = 0; k < tr.length; k++) {
       const o = tr[k];
       const vx = data[o + 4], vy = data[o + 5];
@@ -250,6 +299,19 @@ function miary(data, meta, physHz, gunRanges, shots, hits, beams, ograniczDo) {
       speed.push(sp);
       alt.push(data[o + 16]);
       climb.push(Math.abs(data[o + 17]));
+      byTick.set(data[o], o);
+      {
+        const key = (m.sq || '?') + '/' + STN[data[o + 7]];
+        let a = altBy.get(key); if (!a) { a = []; altBy.set(key, a); } a.push(data[o + 16]);
+        const lau = data[o + 21] > 0;
+        if (lau) launched = true;
+        if (data[o + 18] > 0) { if (lau || data[o + 7] === 8) inBandLaunch++; else inBand++; }
+        if (data[o + 19] < 1e8 && !lau && data[o + 7] !== 8) { minClear = Math.min(minClear, data[o + 19]); clearOver.push(data[o + 19]); }
+        if (data[o + 20] !== 0) { pushSteps++; if (k === 0 || data[tr[k - 1] + 20] === 0) pushes++; }
+        if (Math.abs(data[o + 16]) > 580) ceilSteps++;
+        const vz = data[o + 17];
+        if (Math.abs(vz) > 30) { const sg = vz > 0 ? 1 : -1; if (lastSign !== 0 && sg !== lastSign) vzFlips++; lastSign = sg; }
+      }
       stateTime[data[o + 7]] += DT;
       subTime[data[o + 8]] += DT;
       if (sp > 80) {
@@ -301,7 +363,21 @@ function miary(data, meta, physHz, gunRanges, shots, hits, beams, ograniczDo) {
       }
     }
   }
+  for (const [, tr] of tracks) if (tr.some((o) => data[o + 21] > 0)) launchTracks++;
   const perMin = (x) => trackTime > 0 ? r1(x / (trackTime / 60)) : NaN;
+  // Kąt nosa (pochylenie z vz) przy strzałach działka w okręt w przelocie (stan 3): z góry (z > 0) i spod kadłuba.
+  const pitchTop = [], pitchBelow = [];
+  for (let i = 0; i < shots.length; i += 4) {
+    if (shots[i + 2] === 3 || shots[i + 3] === 1) continue;
+    const id = shots[i + 1];
+    if (ograniczDo && !ograniczDo(meta[id])) continue;
+    const o = at.get(id)?.get(shots[i]);
+    if (o === undefined || data[o + 7] !== 3) continue;
+    const pdeg = Math.atan2(data[o + 17], Math.hypot(data[o + 4], data[o + 5])) * 180 / Math.PI;
+    (data[o + 16] >= 0 ? pitchTop : pitchBelow).push(pdeg);
+  }
+  const prof = {};
+  for (const [k, a] of [...altBy].sort()) if (a.length > physHz) prof[k] = `${Math.round(pct(a, 0.1))}/${Math.round(pct(a, 0.5))}/${Math.round(pct(a, 0.9))}`;
   const nShots = { gun: 0, beam: 0, missile: 0 };
   const shotsByKind = { 1: 0, 2: 0, 3: 0 };
   for (let i = 0; i < shots.length; i += 4) {
@@ -340,7 +416,19 @@ function miary(data, meta, physHz, gunRanges, shots, hits, beams, ograniczDo) {
     strzaly: nShots, strzalyNaMysliwiecS: r1((nShots.gun + nShots.beam) / Math.max(1e-9, trackTime)),
     strzalyWg: { mysliwce: shotsByKind[1] || 0, okrety: shotsByKind[2] || 0, gracz: shotsByKind[3] || 0 },
     trafienia: { mysliwce: hitsBy[1] || 0, okrety: hitsBy[2] || 0, gracz: hitsBy[3] || 0, wTarcze: hitsBy.shield },
-    celnosc_proc: r1(100 * ((hitsBy[1] || 0) + (hitsBy[2] || 0) + (hitsBy[3] || 0)) / Math.max(1, nShots.gun + nShots.beam + nShots.missile))
+    celnosc_proc: r1(100 * ((hitsBy[1] || 0) + (hitsBy[2] || 0) + (hitsBy[3] || 0)) / Math.max(1, nShots.gun + nShots.beam + nShots.missile)),
+    // Myśliwce 3D (E3)
+    wysokoscRolaStan_p10_p50_p90: prof,
+    katNosaPrzyOgniu_deg: {
+      zGory: pitchTop.length ? { n: pitchTop.length, p10: r1(pct(pitchTop, 0.1)), p50: r1(pct(pitchTop, 0.5)), p90: r1(pct(pitchTop, 0.9)) } : null,
+      odDolu: pitchBelow.length ? { n: pitchBelow.length, p10: r1(pct(pitchBelow, 0.1)), p50: r1(pct(pitchBelow, 0.5)), p90: r1(pct(pitchBelow, 0.9)) } : null
+    },
+    krokiWPasieNadObrysem: inBand, krokiWPasieStartLadowanie: inBandLaunch,
+    prześwitNadObrysem: Number.isFinite(minClear) ? { min: Math.round(minClear), p10: Math.round(pct(clearOver, 0.1)), p50: Math.round(pct(clearOver, 0.5)) } : null,
+    wypchniecia: pushes, krokiWypchniecia: pushSteps,
+    zmianyZnakuVzNaMin: perMin(vzFlips),
+    przySuficie_proc: r1(100 * ceilSteps / S),
+    startyZHangaru: launchTracks
   };
 }
 
@@ -432,6 +520,11 @@ const SETUP = {
     const plan = window.launchMountedFighterSquadrons() || [];
     return { zaplanowane: plan.length };
   })()`,
+  // POWRÓT (myśliwce 3D, E3): start eskadr gracza z hangarów, po 8 s rozkaz POWRÓT — lądowania (liczba, |z|).
+  powrot: `(() => {
+    const plan = window.launchMountedFighterSquadrons() || [];
+    return { zaplanowane: plan.length };
+  })()`,
   // Role (2026-10-14): bombowce, torpedowce i kanonierki Terra Novy (wezwane — skrzydło wsparcia) na piracki pancernik.
   role: `(() => {
     const s = window.ship, a = s.angle, c = Math.cos(a), n = Math.sin(a);
@@ -510,6 +603,9 @@ try {
       }
       return orig.apply(this, arguments);
     };
+    // Lądowania (POWRÓT): liczba i wysokość przy lądowaniu.
+    const land = window.landFighter;
+    if (land) window.landFighter = function (npc) { const z = npc && npc.z; const ok = land.apply(this, arguments); if (ok && fp.on) fp.landings.push(Number(z) || 0); return ok; };
     const W = window.MASTER_WEAPONS || {};
     const gunRanges = {}; for (const k of Object.keys(W)) gunRanges[k] = W[k].baseRange;
     return { hangars, physHz: window.PHYS_HZ, gunRanges, origin: { x: window.ship.pos.x, y: window.ship.pos.y } };
@@ -524,6 +620,7 @@ try {
     setup.a = await ev(SETUP[scen]);
     if (scen === 'atak') { await sleep(2500); setup.mysliwceGracza = await ev('window.SQUAD.list.length'); setup.b = await ev(SETUP.atakCel); }
     if (scen === 'kociol') { await sleep(3500); setup.mysliwceGracza = await ev('window.SQUAD.list.length'); setup.b = await ev(SETUP.kociolWrog); }
+    if (scen === 'powrot') { await sleep(8000); setup.mysliwceGracza = await ev('window.SQUAD.list.length'); await ev("(() => { window.SQUAD.order = 'return'; return true; })()"); }
     if (scen === 'role' || scen === 'torpedy') { setup.b = await ev(SETUP.atakCel); }
     console.log(scen, JSON.stringify(setup));
     const zrzuty = [];
@@ -566,7 +663,7 @@ try {
       gracz: (m) => m.friendly,
       piraci: (m) => !m.friendly
     };
-    const res = { setup, zrzuty, probek: data.length / F, torpedy: await ev('window.__fp.torpStats') };
+    const res = { setup, zrzuty, probek: data.length / F, torpedy: await ev('window.__fp.torpStats'), ladowania: await ev('window.__fp.landings') };
     if (!res.probek || !meta.length) {
       bledy.push(`${scen}: tory puste (sonda npcStep nic nie zapisała)`);
       console.error(scen, 'TORY PUSTE');

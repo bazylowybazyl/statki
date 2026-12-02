@@ -75,7 +75,7 @@ function climbRun(squadronId, hz, wantZ, { seconds = 4, climbMax = Infinity, vx 
 }
 
 test('climb reaches the requested altitude without overshoot, within the climb rate and vertical acceleration', () => {
-  for (const [sq, wantZ] of [['multirole', 300], ['bomber', 300], ['interceptor', 2500], ['gunship', -800]]) {
+  for (const [sq, wantZ] of [['multirole', 300], ['bomber', 300], ['interceptor', 580], ['gunship', -560]]) {
     for (const hz of [60, 120]) {
       const r = climbRun(sq, hz, wantZ, { seconds: 5 });
       assert.ok(r.overshoot <= 1e-9, `${sq} ${hz} Hz: przestrzelenie ${r.overshoot}`);
@@ -83,6 +83,20 @@ test('climb reaches the requested altitude without overshoot, within the climb r
       assert.ok(r.maxAz <= r.spec.vertAccel * (1 + 1e-9), `${sq}: |a_z| ${r.maxAz} > vertAccel ${r.spec.vertAccel}`);
       assert.equal(r.npc.z, wantZ, `${sq} ${hz} Hz: wysokość domknięta na celu`);
       assert.equal(r.npc.vz, 0, `${sq} ${hz} Hz: bez drgań przy celu`);
+    }
+  }
+});
+
+test('hard altitude ceiling (E3): the pilot never takes a fighter beyond ±altCeil, whatever the intent', () => {
+  const ceil = FIGHTER_FLIGHT_TUNE.altCeil;
+  assert.equal(ceil, 600);
+  for (const [sq, wantZ] of [['interceptor', 2500], ['gunship', -800], ['multirole', 1e9]]) {
+    for (const hz of [60, 120]) {
+      const r = climbRun(sq, hz, wantZ, { seconds: 5 });
+      const worst = Math.max(...r.zs.map((z) => Math.abs(z)));
+      assert.ok(worst <= ceil + 1e-9, `${sq} ${hz} Hz: |z| ${worst}`);
+      assert.equal(r.npc.z, Math.sign(wantZ) * ceil, `${sq} ${hz} Hz: domknięcie na suficie`);
+      assert.equal(r.npc.vz, 0);
     }
   }
 });

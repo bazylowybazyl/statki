@@ -13,7 +13,7 @@
 // synchronicznie w klatkach od pojawienia się maszyn — strona i dziennik workera; ma być 0 — błędy strony i workera).
 // Gra użytkownika albo cudzy harness w tle — przerwanie przed startem (kod 3; `--mimoGry 1` — mimo to).
 //   node scripts/webgpu/mysliwce-obraz-gra.mjs [--alt 300] [--query renderWorker=1&izo=0] [--etapy porownanie,bitwa]
-//        [--seria 10] [--co 0.25] [--rozbieg 8] [--out .tmp/mysliwce-3d/e2/<tag>] [--tag nazwa] [--port 5471]
+//        [--seria 10] [--co 0.25] [--rozbieg 8] [--zblizenie 1700] [--out .tmp/mysliwce-3d/e2/<tag>] [--tag nazwa] [--port 5471]
 import { readFileSync, mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parseArgs, startVite, startChrome, attachLogs, waitFor, evaluate, screenshotPng, repo, writeJson, sleep } from './wspolne.mjs';
@@ -30,6 +30,8 @@ const STAGES = new Set(String(args.etapy || 'porownanie,bitwa').split(','));
 const SERIA = Number(args.seria || 10);
 const CO = Number(args.co || 0.25);
 const ROZBIEG = Number(args.rozbieg || 8);
+// Wysokość kadru serii zbliżeń [j.] (`--zblizenie 700` — bliżej: nurkowanie i przelot nad pancernikiem).
+const ZBLIZENIE = Number(args.zblizenie || 1700);
 const INJECT = readFileSync(join(repo, 'scripts/webgpu/harness-strona.js'), 'utf8');
 
 if (args.mimoGry !== '1') {
@@ -270,10 +272,10 @@ try {
     console.log('bitwa', JSON.stringify(st.setup), JSON.stringify(st.poRozbiegu));
     const seria = [];
     // dojazd kamery fabularnej i sprężyna zoomu (czas gry) — przed pierwszym kadrem serii
-    await ev(`(() => { const t = window.__e2Target; return t && !t.dead ? ${LOOK('t.x', 't.y', 1700)} : false; })()`);
+    await ev(`(() => { const t = window.__e2Target; return t && !t.dead ? ${LOOK('t.x', 't.y', ZBLIZENIE)} : false; })()`);
     await waitGame(1.2);
     for (let i = 0; i < SERIA; i++) {
-      await ev(`(() => { const t = window.__e2Target; if (!t || t.dead) return false; return ${LOOK('t.x', 't.y', 1700)}; })()`);
+      await ev(`(() => { const t = window.__e2Target; if (!t || t.dead) return false; return ${LOOK('t.x', 't.y', ZBLIZENIE)}; })()`);
       // przejście kamery fabularnej (0,05 s) idzie czasem gry — pierwszy kadr też po krótkim kroku
       await waitGame(i > 0 ? CO : 1 / 60);
       await settle(WORKER);
