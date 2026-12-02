@@ -290,7 +290,7 @@ export class PlanetGenPatches {
   }
 
   /** Okno do przepieczenia przy tym samym kadrze (po kroku na klatkę, z przenikaniem jak zmiana okna). */
-  refresh() { this._refresh = true; }
+  refresh() { this._refresh = true; this._refreshWide = true; }
 
   /** Bajty GPU obu miejsc (bez celu pola wypiekacza: szerokość × wysokość × 16). */
   get bytes() { return this.slots.reduce((a, sl) => a + sl.set.bytes, 0); }
@@ -458,14 +458,15 @@ export class PlanetGenPatches {
           const ahead = !!w && patchCovers(w, { frame: box.frame, aMin: box.aMin + va, aMax: box.aMax + va, bMin: box.bMin + vb, bMax: box.bMax + vb }, W, H, 0.0);
           const roomy = !!w && patchCovers(w, patchScaleBounds(box, view.focus, 1.25), W, H, 0.0);
           const zooming = !!mv && Math.abs(mv.r) > 0.3;
-          if (w && wide.key === w.key) wideNeed = 0;
+          // (`_refreshWide`: treść okien się zmieniła — `refresh()`; zapas pieczony od nowa także przy tym samym kadrze)
+          if (w && wide.key === w.key && !this._refreshWide) wideNeed = 0;
           else if (!ahead && !zooming && !patchCovers(main.win, bounds, W, H, 0.0)) wideNeed = 2;
-          else if (moving ? !ahead : (!roomy || w.st > wide.st * 1.5)) wideNeed = 1;
+          else if (this._refreshWide || (moving ? !ahead : (!roomy || w.st > wide.st * 1.5))) wideNeed = 1;
         }
       }
       // (pilny zapas przed oknem głównym, ale nie dwa razy z rzędu — okno główne nie może czekać bez końca)
       if (wideNeed === 2 && main.mix >= 1 && !(need && this._lastRole === 'wide')) {
-        this._startStack(wide, 'wide', true);
+        this._startStack(wide, 'wide', !this._refreshWide);
       } else if (need) {
         this._startStack(target, 'main', slide);
         this._idle = 0;
@@ -478,7 +479,7 @@ export class PlanetGenPatches {
           // zapas tego samego poziomu, tylko odsunięty (przesuwanie kadru) — przesuwany od razu; nowy zapas (po
           // zmianie poziomu okna głównego) — po PATCH_IDLE s bez wypieku okna głównego i bez zmiany zbliżenia
           const same = !!second && !!second.win && second.win.frame === wide.frame && second.win.st === wide.st;
-          if (same || (this._idle >= PATCH_IDLE && !(mv && Math.abs(mv.r) > 0.3))) this._startStack(wide, 'wide', true);
+          if (same || this._refreshWide || (this._idle >= PATCH_IDLE && !(mv && Math.abs(mv.r) > 0.3))) this._startStack(wide, 'wide', !this._refreshWide);
         }
       }
     }
@@ -575,6 +576,7 @@ export class PlanetGenPatches {
     s.mix = 0;
     s.win = null;
     if (role === 'main') this._refresh = false;
+    else this._refreshWide = false;
     this._lastRole = role;
     const srcIdx = role === 'wide' ? this.under : this.active;
     const src = srcIdx >= 0 ? this.slots[srcIdx] : null;

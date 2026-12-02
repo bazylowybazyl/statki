@@ -1,10 +1,21 @@
 // HUTA — wytop: WSPÓLNE WĘZŁY TSL (uniformy elementu, szumy, światło komory). Funkcje wklejane (bez layoutu).
 //
 // Wszystkie materiały wytopu (kula, wyposażenie komory, ziarna, nitka i granulki żużla, iskry) czytają JEDEN zestaw uniformów
-// (`createWytopUniforms`) i liczą światło w UKŁADZIE KOMORY (początek = środek kuli, y w górę; liczby małe — bez
-// kłopotów z precyzją świata 7 mln j.): słońce z cieniem obrzeża studni i cieniem kuli, niebo z otwartej góry,
-// światło kuli (barwa metalu × moc z temperatury × (R / d)²).
+// i liczą światło w UKŁADZIE KOMORY (początek = środek kuli, y w górę; liczby małe — bez kłopotów z precyzją świata
+// 7 mln j.): słońce z cieniem obrzeża studni i cieniem kuli, niebo z otwartej góry, światło kuli (barwa metalu × moc
+// z temperatury × (R / d)²).
+//
+// EGZEMPLARZE (bateria trzech pieców, etap 0): WĘZŁY uniformów powstają RAZ na moduł (`wytopNodes()` — jeden graf
+// i jeden komplet pipeline'ów niezależnie od liczby kotłów), a każdy egzemplarz ma własny ZESTAW WARTOŚCI
+// (`createWytopValues()` — uchwyty `{ value }` / `{ array }`; kod klatki pisze `U.x.value` jak dawniej). Węzeł czyta
+// wartość egzemplarza siatki, która się rysuje (`uniform().onObjectUpdate`; tablice — aktualizacja OBJECT z kopią
+// tablicy egzemplarza): stan wisi w `userData.wytop` siatki albo przodka (`wytopStateOf`), siatka bez stanu dostaje
+// wartości domyślne. Ten sam WGSL co przy uniformach wbudowanych w graf (tablice ze stałą nazwą — pułapka 25).
+// PODZIAŁ WARTOŚCI: `WYTOP_SCENA` (słońce, niebo, strojenie — wspólne), kamera (`cam`, `frame` — w układzie egzemplarza),
+// reszta to stan KOTŁA; materiały LINII czytają zestaw linii (osobny egzemplarz): metal linii `WYTOP_METAL_LINII`
+// (`setLineMetal`) i stan kotła widziany z linii `WYTOP_KOCIOL_DLA_LINII` (`syncLineValues` — strona jednego kotła).
 import * as THREE from 'three';
+import { NodeUpdateType } from 'three/webgpu';
 import {
   If, Loop, abs, clamp, dot, exp, float, floor, fract, int, length, max, min, mix, mod, pow, sin, smoothstep,
   sqrt, step, uniform, uniformArray, vec2, vec3, vec4
@@ -19,60 +30,186 @@ export const LUMA = vec3(0.2126, 0.7152, 0.0722);
 const v4 = () => new THREE.Vector4(0, 0, 0, 0);
 const v3 = () => new THREE.Vector3(0, 0, 0);
 
-/** Uniformy elementu (jeden zestaw na stronę). Wektory od zer (pułapka 46), tablice ze stałą nazwą (pułapka 25). */
-export function createWytopUniforms() {
-  return {
-    ball: uniform(v4()),            // promień (≥ 0,5 także bez kuli), kąt obrotu, temperatura, czas symulacji
-    ball2: uniform(v4()),           // prędkość zmarszczek [rad/s], tempo wtopień 0…1, stożek czapy pod nitką: wysokość [ułamek R], szerokość [rad]
-    off: uniform(v3()),             // środek kupy / kuli (kołysanie w polu; przy zrzucie — spadek do leja)
-    port: uniform(v4()),            // 0, 0, żużel w rurociągu i dzwonie ssawy 0…1, chłód strefy wsadu 0…1
-    slag2: uniform(v4()),           // liczba wysp żużla w tablicy, stożek pod nitką 0…1, „ogon” spadającej kuli 0…1, 0
-    thr0: uniform(v4()),            // nitka żużla: korzeń xyz (komora), początek narysowanego odcinka 0…1
-    thr1: uniform(v4()),            // … wylot dzwonu xyz, koniec narysowanego odcinka 0…1
-    thr2: uniform(v4()),            // … punkt kontrolny łuku xyz, grubość z przepływu 0…1
-    mach: uniform(v4()),            // maszyneria: dosunięcie segmentów cewek ku osi [j.], promień pierścienia segmentów, zjazd segmentów prowadnicą ku równikowi [j.], wysokość osi segmentów [j.]
-    cage: uniform(v3()),            // środek klatki cewek (idzie za kołysaniem bryły w polu)
-    grav: uniform(v4()),            // pierścień bramy 0 g: faza świateł [obroty], obieg 0…1 (generator pracuje), grawitacja 0…1 (szewrony w dół), brama otwarta
-    disp: uniform(v4()),            // WYŚWIETLACZ GRAWITACJI: faza obiegu szewronów [komórki, ułamek], obrót 0…1, faza spływu w dół [ułamek], jasność
-    dcol: uniform(v3()),            // barwa × jasność wyświetlacza = światło robocze komory
-    vor: uniform(v4()),             // ZASYSANIE: siła wiru 0…1, kąt skręcenia [rad], wgłębienie nad gardzielą [j.], promień lustra w spoczynku [j.]
-    fun: uniform(v4()),             // lej: poziom metalu [y], najwyższy poziom [y], żar ścian 0…1, żar gardzieli 0…1
-    fall: uniform(v4()),            // zrzut: wydłużenie bryły w pionie, zwężenie w poziomie, wlanie kuli w masę 0…1, czas od zetknięcia [s] (−1 — przed)
-    mass: uniform(v4()),            // masa w leju: promień odwzorowania wzoru powierzchni [j.], płaskość 0…1 (kula → jezioro), oś kuli w chwili zetknięcia x, z
-    mass2: uniform(v4()),           // masa w leju: średnia grubość rysowana w pierwszym pierścieniu pola (przy gardzieli), odwzorowanie wzoru płaskie 0…1, kołysanie masy 0…1, jezioro ustalone 0…1
-    heap: uniform(v4()),            // kupa: promień obrysu, średni żar 0…1, promień źródła światła, promień cienia
-    limb: uniform(v4()),            // domieszka barwy przy brzegu tarczy (miedź: zielonkawa poświata), siła
-    cam: uniform(v3()),             // kamera w układzie komory
-    frame: uniform(v4()),           // postęp kroku 0…1, px na jednostkę × odległość, najmniejszy rozmiar ziarna [px], kąt piksela na kuli
-    sunDir: uniform(v3()),          // kierunek ku słońcu (komora)
-    sunColor: uniform(v3()),
-    ambient: uniform(v3()),         // niebo z otwartej góry
-    light: uniform(v4()),           // barwa światła kuli (rgb), moc
-    glow: uniform(v4()),            // żar cewek, radiatorów, wylotu odbieralnika, kula czysta 0…1
-    work: uniform(v4()),            // światło robocze komory (chłodne, gaśnie z żarem bryły) 0…1; żar nitki żużla przy dzwonie 0…1; 0; 0
-    ramp0: uniform(v3()), ramp1: uniform(v3()), ramp2: uniform(v3()), ramp3: uniform(v3()),
-    slag: uniform(v3()), slagHot: uniform(v3()), spark: uniform(v3()),
-    shade0: uniform(v3()), shade1: uniform(v3()), shade2: uniform(v3()), vein: uniform(v3()),
-    grain: uniform(v4()),           // promień bryłki, połysk żyłek, jasność rudy, przepływ przez granicę 0 g (0…1)
-    // ODCIĄG I TLEN (`odciag.js`): faza impulsów w rurze [przedziały], napełniany zbiornik, przepływ odciągu 0…1,
-    // otwarcie żaluzji okapów | napełnienie zbiorników 0…2, opróżniany (numer + postęp; −1 — żaden) | długość drogi
-    // do napełnianego zbiornika [j.], z jego odgałęzienia, okapy ssą 0…1 (wentylacja 0 g), dopływ do zbiorników 0…1
-    oxy: uniform(v4()), oxy2: uniform(v4()), oxy3: uniform(v4()),
-    // strojenie wyglądu (demo: `__wytop.tune`)
-    t1: uniform(new THREE.Vector4(0.5, 0.32, 5.5, 1.0)),      // jasność żaru, emisyjność (reszta = odbicie komory), gęstość komórek, kontrast komórek
-    t2: uniform(new THREE.Vector4(0.55, 1.0, 1.0, 0.0042)),    // żar odbitego nieba (0 = czerń), moc odbić jasnych, moc słońca, amplituda zmarszczek
-    t3: uniform(new THREE.Vector4(0.9, 0.62, 0.6, 1.0)),      // pociemnienie brzegu: wykładnik, głębokość; moc światła kuli na komorze (kula 2,5 × większa powierzchnią: 0,6 trzyma komorę w jasności sprzed rundy 4); żar ziaren
-    t4: uniform(new THREE.Vector4(1.0, 1.0, 1.0, 1.0)),       // mnożnik pokrycia kadru, jasność cewek, jasność lamp, jasność iskier
-    t5: uniform(new THREE.Vector4(1.0, 1.0, 1.0, 1.0)),       // kontrast mapy temperatury, pasy grzania cewek, żar nitki żużla, żar granulek
-    t6: uniform(new THREE.Vector4(0.008, 1.0, 0.13, 1.0)),    // żużel: miękkość brzegu [rad], żar, menisk metalu przy brzegu, połysk
-    modes: uniformArray(Array.from({ length: MODES / 4 }, v4), 'vec4').setName('WytopMody'),
-    ripples: uniformArray(Array.from({ length: POOL.ripples }, v4), 'vec4').setName('WytopZmarszczki'),
-    floes: uniformArray(Array.from({ length: POOL.floes * 2 }, v4), 'vec4').setName('WytopKry'),
-    // MASA W LEJU: komórki pola grubości (`masa.js`) — grubość rysowana [j.], ostygnięcie 0…1, 0, 0
-    masa: uniformArray(Array.from({ length: MASA_CELLS }, v4), 'vec4').setName('WytopMasa'),
-    // gaz w przedziałach rury zbiorczej [t] (`view.gazRura`, po cztery w wektorze; wlot → separator)
-    duct: uniformArray(Array.from({ length: GAZ_PROCES.ductBuckets / 4 }, v4), 'vec4').setName('WytopRura')
+/**
+ * Uniformy elementu: [nazwa, rodzaj] (v4 / v3 — od zer, pułapka 46). Opis:
+ *   ball      promień (≥ 0,5 także bez kuli), kąt obrotu, temperatura, czas symulacji
+ *   ball2     prędkość zmarszczek [rad/s], tempo wtopień 0…1, stożek czapy pod nitką: wysokość [ułamek R], szerokość [rad]
+ *   off       środek kupy / kuli (kołysanie w polu; przy zrzucie — spadek do leja)
+ *   port      0, 0, żużel w rurociągu i dzwonie ssawy 0…1, chłód strefy wsadu 0…1
+ *   slag2     liczba wysp żużla w tablicy, stożek pod nitką 0…1, „ogon” spadającej kuli 0…1, 0
+ *   thr0…2    nitka żużla: korzeń xyz + początek odcinka | wylot dzwonu + koniec odcinka | punkt kontrolny + grubość
+ *   mach      maszyneria: dosunięcie segmentów cewek ku osi [j.], promień pierścienia, zjazd segmentów [j.], wysokość osi [j.]
+ *   cage      środek klatki cewek (idzie za kołysaniem bryły w polu)
+ *   grav      pierścień bramy 0 g: faza świateł [obroty], obieg 0…1 (generator pracuje), grawitacja 0…1, brama otwarta
+ *   disp      WYŚWIETLACZ GRAWITACJI: faza obiegu szewronów [ułamek komórki], obrót 0…1, faza spływu [ułamek], jasność
+ *   dcol      barwa × jasność wyświetlacza = światło robocze komory
+ *   vor       ZASYSANIE: siła wiru 0…1, kąt skręcenia [rad], wgłębienie nad gardzielą [j.], promień lustra w spoczynku [j.]
+ *   fun       lej: poziom metalu [y], najwyższy poziom [y], żar ścian 0…1, żar gardzieli 0…1
+ *   fall      zrzut: wydłużenie w pionie, zwężenie w poziomie, wlanie kuli w masę 0…1, czas od zetknięcia [s] (−1 — przed)
+ *   mass      masa w leju: promień odwzorowania wzoru [j.], płaskość 0…1, oś kuli w chwili zetknięcia x, z
+ *   mass2     masa w leju: średnia grubość w pierwszym pierścieniu, odwzorowanie płaskie 0…1, kołysanie 0…1, jezioro ustalone 0…1
+ *   heap      kupa: promień obrysu, średni żar 0…1, promień źródła światła, promień cienia
+ *   limb      domieszka barwy przy brzegu tarczy (miedź: zielonkawa poświata), siła
+ *   cam       kamera w układzie komory
+ *   frame     postęp kroku 0…1, px na jednostkę × odległość, najmniejszy rozmiar ziarna [px], kąt piksela na kuli
+ *   sunDir    kierunek ku słońcu (komora); sunColor; ambient — niebo z otwartej góry
+ *   light     barwa światła kuli (rgb), moc
+ *   glow      żar cewek, radiatorów, wylotu odbieralnika, kula czysta 0…1
+ *   work      światło robocze komory 0…1; żar nitki żużla przy dzwonie 0…1; 0; 0
+ *   ramp0…3, slag, slagHot, spark, shade0…2, vein — barwy metalu i rudy
+ *   grain     promień bryłki, połysk żyłek, jasność rudy, przepływ przez granicę 0 g (0…1)
+ *   mlook     (bateria, etap 1) WYGLĄD METALU KOTŁA poza barwą: przygaszenie żaru 0…1 (1 − moc żaru; glin „Realnie,
+ *             ciemniejszy”), srebrne lustro 0…1 (ciekły glin odbija komorę), jasność kożucha tlenku, (K2-W) odbarwienie światła
+ *             roboczego na rudzie kotła 0…1 (boksyt pod cyjanem — ochra, nie oliwka) — stal i miedź: zera
+ *   oxy, oxy2, oxy3   ODCIĄG I TLEN (`odciag.js`): faza impulsów [przedziały], napełniany zbiornik, przepływ odciągu 0…1,
+ *             otwarcie żaluzji | napełnienie zbiorników 0…2, opróżniany | droga do napełnianego [j.], z odgałęzienia,
+ *             okapy ssą 0…1, dopływ do zbiorników 0…1
+ */
+const VEC_KEYS = Object.freeze([
+  ['ball', 4], ['ball2', 4], ['off', 3], ['port', 4], ['slag2', 4], ['thr0', 4], ['thr1', 4], ['thr2', 4], ['mach', 4],
+  ['cage', 3], ['grav', 4], ['disp', 4], ['dcol', 3], ['vor', 4], ['fun', 4], ['fall', 4], ['mass', 4], ['mass2', 4],
+  ['heap', 4], ['limb', 4], ['cam', 3], ['frame', 4], ['sunDir', 3], ['sunColor', 3], ['ambient', 3], ['light', 4],
+  ['glow', 4], ['work', 4], ['ramp0', 3], ['ramp1', 3], ['ramp2', 3], ['ramp3', 3], ['slag', 3], ['slagHot', 3],
+  ['spark', 3], ['shade0', 3], ['shade1', 3], ['shade2', 3], ['vein', 3], ['grain', 4], ['oxy', 4], ['oxy2', 4], ['oxy3', 4],
+  ['mlook', 4]
+]);
+/** Strojenie wyglądu (demo: `__wytop.tune`) — wartości początkowe. */
+const TUNE = Object.freeze({
+  t1: [0.5, 0.32, 5.5, 1.0],       // jasność żaru, emisyjność (reszta = odbicie komory), gęstość komórek, kontrast komórek
+  t2: [0.55, 1.0, 1.0, 0.0042],    // żar odbitego nieba (0 = czerń), moc odbić jasnych, moc słońca, amplituda zmarszczek
+  t3: [0.9, 0.62, 0.6, 1.0],       // pociemnienie brzegu: wykładnik, głębokość; moc światła kuli na komorze; żar ziaren
+  t4: [1.0, 1.0, 1.0, 1.0],        // mnożnik pokrycia kadru, jasność cewek, jasność lamp, jasność iskier
+  t5: [1.0, 1.0, 1.0, 1.0],        // kontrast mapy temperatury, pasy grzania cewek, żar nitki żużla, żar granulek
+  t6: [0.008, 1.0, 0.13, 1.0]      // żużel: miękkość brzegu [rad], żar, menisk metalu przy brzegu, połysk
+});
+/**
+ * Tablice uniformów: [długość (vec4), stała nazwa bufora]. `masa` — komórki pola grubości (`masa.js`): grubość rysowana [j.],
+ * ostygnięcie 0…1; `duct` — gaz w przedziałach rury zbiorczej [t] (`view.gazRura`, po cztery w wektorze).
+ */
+const ARRAYS = Object.freeze({
+  modes: [MODES / 4, 'WytopMody'],
+  ripples: [POOL.ripples, 'WytopZmarszczki'],
+  floes: [POOL.floes * 2, 'WytopKry'],
+  masa: [MASA_CELLS, 'WytopMasa'],
+  duct: [GAZ_PROCES.ductBuckets / 4, 'WytopRura']
+});
+
+/** Wartości SCENY (słońce, niebo, strojenie wyglądu) — w baterii jednakowe dla wszystkich zestawów. */
+export const WYTOP_SCENA = Object.freeze(['sunDir', 'sunColor', 'ambient', 't1', 't2', 't3', 't5', 't6']);
+/** Kamera egzemplarza (każdy zestaw w swoim układzie: kocioł — układ komory, linia — układ linii). */
+export const WYTOP_KAMERA = Object.freeze(['cam', 'frame']);
+/** Metal LINII (paleta żaru światła linii i zgorzeliny, iskry linii, barwa żaru wylewki) — `setLineMetal`. */
+export const WYTOP_METAL_LINII = Object.freeze(['ramp0', 'ramp1', 'ramp2', 'ramp3', 'spark', 'light', 'mlook']);
+/**
+ * Stan KOTŁA czytany przez materiały linii: `ball.w` (czas — migotanie strugi w wylewce), `fun.w` (żar gardzieli),
+ * `grav.y` (generator 0 g na makiecie naczynia), `t4` (mnożnik pokrycia kadru kulą i jasności lamp, iskier).
+ */
+export const WYTOP_KOCIOL_DLA_LINII = Object.freeze(['ball', 'fun', 'grav', 't4']);
+
+/**
+ * Zestaw WARTOŚCI egzemplarza (kocioł albo linia): `{ klucz: { value } }` (wektory od zer — pułapka 46; strojenie
+ * `t1…t6` z wartości początkowych) i tablice `{ array: Vector4[] }`. Kod klatki pisze `U.x.value` / `U.x.array[i]`.
+ */
+export function createWytopValues() {
+  const U = {};
+  for (const [k, n] of VEC_KEYS) U[k] = { value: n === 4 ? v4() : v3() };
+  for (const [k, t] of Object.entries(TUNE)) U[k] = { value: new THREE.Vector4(t[0], t[1], t[2], t[3]) };
+  for (const [k, [n]] of Object.entries(ARRAYS)) U[k] = { array: Array.from({ length: n }, v4) };
+  U.isWytopValues = true;
+  return U;
+}
+/** (zgodność z etapem U) — zestaw wartości egzemplarza. */
+export const createWytopUniforms = createWytopValues;
+
+const DEFAULT_STATE = createWytopValues();
+/** Zestaw wartości dla obiektu: `userData.wytop` obiektu albo najbliższego przodka; brak — wartości domyślne. */
+export function wytopStateOf(object) {
+  for (let o = object; o; o = o.parent) {
+    const s = o.userData && o.userData.wytop;
+    if (s) return s;
+  }
+  return DEFAULT_STATE;
+}
+/** Przypina zestaw wartości do siatek (lista albo jedna). */
+export function tagWytop(meshes, values) {
+  for (const m of Array.isArray(meshes) ? meshes : [meshes]) if (m) m.userData.wytop = values;
+  return meshes;
+}
+
+/** Tablica uniformów czytana per obiekt: przed rysunkiem siatki kopia tablicy jej egzemplarza do bufora węzła. */
+function objectArray(key, n, name) {
+  const node = uniformArray(Array.from({ length: n }, v4), 'vec4').setName(name);
+  const base = Object.getPrototypeOf(node).update;
+  node.updateType = NodeUpdateType.OBJECT;
+  node.update = function (frame) {
+    if (frame && frame.object) this.array = wytopStateOf(frame.object)[key].array;
+    // (bufor węzła powstaje przy budowie — `setup`; przed nią tylko tablica źródłowa)
+    if (this.value) base.call(this, frame);
   };
+  return node;
+}
+
+let _nodes = null;
+/**
+ * WĘZŁY uniformów elementu — jeden komplet na moduł (wszystkie egzemplarze, wszystkie materiały wytopu, linii, dzielenia
+ * i światło linii pod kotłem). Węzeł bierze wartość z zestawu rysowanej siatki (`wytopStateOf`).
+ */
+export function wytopNodes() {
+  if (_nodes) return _nodes;
+  const N = { isWytopNodes: true };
+  for (const [k, n] of VEC_KEYS) N[k] = uniform(n === 4 ? v4() : v3()).onObjectUpdate((f) => wytopStateOf(f.object)[k].value);
+  for (const k of Object.keys(TUNE)) N[k] = uniform(v4()).onObjectUpdate((f) => wytopStateOf(f.object)[k].value);
+  for (const [k, [n, name]] of Object.entries(ARRAYS)) N[k] = objectArray(k, n, name);
+  _nodes = N;
+  return N;
+}
+/** Węzły dla fabryk materiałów: komplet węzłów (podany wprost) albo — dla zestawu wartości / braku — węzły modułu. */
+export const wytopNodesOf = (U) => (U && U.isWytopNodes ? U : wytopNodes());
+
+/** Kopia wartości `keys` z zestawu `src` do `dst`. */
+export function copyWytopValues(dst, src, keys) {
+  for (const k of keys) dst[k].value.copy(src[k].value);
+  return dst;
+}
+/**
+ * Zestaw LINII z jedynego kotła (strony z jednym kotłem: dema wytopu i kompleksu): scena, kamera i stan kotła czytany
+ * przez linię — obraz linii jak przy wspólnym zestawie. Metal linii ustawia `setLineMetal` (nie kopiuje się z kotła).
+ */
+export function syncLineValues(line, kettle) {
+  if (line === kettle) return line;
+  copyWytopValues(line, kettle, WYTOP_SCENA);
+  copyWytopValues(line, kettle, WYTOP_KAMERA);
+  return copyWytopValues(line, kettle, WYTOP_KOCIOL_DLA_LINII);
+}
+/** Metal linii (barwy z `metale.js`): paleta żaru, iskry, barwa światła wylewki (moc 0 — linia jej nie czyta). */
+export function setLineMetal(U, M) {
+  U.ramp0.value.set(...M.ramp[0]);
+  U.ramp1.value.set(...M.ramp[1]);
+  U.ramp2.value.set(...M.ramp[2]);
+  U.ramp3.value.set(...M.ramp[3]);
+  U.spark.value.set(...M.spark);
+  U.light.value.set(M.light[0], M.light[1], M.light[2], 0);
+  // (bateria, etap 1) moc żaru linii: × `zar` metalu (glin słabszy o klasę) — w składowej `mlook.x` (1 − moc; stal, miedź 0)
+  U.mlook.value.set(1 - (M.zar ?? 1), 0, 0, 0);
+  return U;
+}
+const _mixC = [0, 0, 0];
+/**
+ * (bateria, etap 1) METAL LINII ZE SKŁADU (udział miedzi `cu`, glinu `al`, stal — reszta): barwy `METALE` mieszane liniowo,
+ * jak paleta pasma; czysty metal — wprost jego wiersz (`setLineMetal`, bit w bit). `METALE` podaje wołający (moduł TSL nie
+ * importuje tabeli metali drugi raz). Bez alokacji.
+ */
+export function setLineComposition(U, METALE, cu, al) {
+  if (al <= 0 && (cu <= 0 || cu >= 1)) return setLineMetal(U, METALE[cu >= 1 ? 1 : 0]);
+  if (al >= 1) return setLineMetal(U, METALE[2]);
+  const S = METALE[0]; const C = METALE[1]; const A = METALE[2];
+  const mixK = (s, c, a) => { for (let i = 0; i < 3; i++) _mixC[i] = s[i] + (c[i] - s[i]) * cu + (a[i] - s[i]) * al; return _mixC; };
+  for (let k = 0; k < 4; k++) U[`ramp${k}`].value.set(...mixK(S.ramp[k], C.ramp[k], A.ramp[k]));
+  U.spark.value.set(...mixK(S.spark, C.spark, A.spark));
+  const L = mixK(S.light, C.light, A.light);
+  U.light.value.set(L[0], L[1], L[2], 0);
+  U.mlook.value.set(1 - (1 + ((C.zar ?? 1) - 1) * cu + ((A.zar ?? 1) - 1) * al), 0, 0, 0);
+  return U;
 }
 
 // ---------------------------------------------------------------------------

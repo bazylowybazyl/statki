@@ -9,10 +9,15 @@
 // TRYBY: `?d=huta` — kompleks NA ŻYWO (`?hutaZywa=0` — bryły bez symulacji); całe złożenie ringu (strona bez `?d`) —
 // BRYŁY BEZ SYMULACJI (`?hutaZywa=1` — na żywo także w złożeniu): pracujący kompleks kosztuje krok strony ~2–3 ms i rozbieg
 // 8–10 s pod kurtyną, a z kadru całego ringu (zoom ~0,01) nie widać ani ziaren, ani linii.
+//
+// (etap 4b-b baterii, D-1) WARIANT DOMYŚLNY to BATERIA TRZECH PIECÓW (`HUTA_BATERIA_DOMYSLNIE` w `dzielnica.js`; wtyczka
+// baterii: `wtyczkaBaterii.js`, montaż `kompleks/montazBaterii.js`); `?bateria=0` — kompleks z jednym kotłem (kod niżej,
+// bez zmian), `?bateria=1` — bateria niezależnie od stałej. Te same tryby (`?hutaZywa`) w obu wariantach.
 import { PB_FX, PB_MAT, newScene, sceneOf, xzTools } from '../kit/sceny.js';
 import { RING_V } from '../kit/uklad.js';
 import { buildHutaRowsScene } from './sceny.js';
-import { HUTA_DZIELNICA, TRUCK, buildHutaDistrictLayout } from './dzielnica.js';
+import { HUTA_BATERIA_DOMYSLNIE, HUTA_DZIELNICA, TRUCK, buildHutaDistrictLayout } from './dzielnica.js';
+import { BATERIA_SUB, buildBatteryPlugin } from './wtyczkaBaterii.js';
 import { KOMPLEKS, MAGAZYN, OBRYS, HALA_K } from './kompleks/uklad.js';
 import { PHASE_NAMES, STAN } from './wytop/komora.js';
 import { ML } from './kompleks/magazyn.js';
@@ -54,13 +59,23 @@ function buildBaysScene(layout, style) {
   return sceneOf(f, plates, labels, lamps);
 }
 
+/** Wariant wtyczki z adresu: `?bateria=0` — jeden kocioł, `?bateria=1` — bateria, bez parametru — `HUTA_BATERIA_DOMYSLNIE`. */
+export function hutaBateriaZAdresu(params) {
+  const b = params ? params.get('bateria') : null;
+  return b === '0' ? false : b === '1' ? true : HUTA_BATERIA_DOMYSLNIE;
+}
+const SUB_JEDEN = 'Kompleks huty za rzędem zewnętrznym: statek rudy od strony kosmosu → ssawa → kopiec → taśma estakadą pod górę → kocioł z kulą metalu → struga → rękaw pola → walcownia → nóż i zwijarki → magazyn wyrobów (skład kaset K przy drodze, skład kręgów R od przestrzeni); ciężarówki odbierają wyroby spod posadzek składów.';
+const pageParams = () => (typeof location !== 'undefined' && location.search !== undefined ? new URLSearchParams(location.search) : null);
+
 export default {
   id: 'huta',
   name: 'Huta',
-  sub: 'Kompleks huty za rzędem zewnętrznym: statek rudy od strony kosmosu → ssawa → kopiec → taśma estakadą pod górę → kocioł z kulą metalu → struga → rękaw pola → walcownia → nóż i zwijarki → magazyn wyrobów (skład kaset K przy drodze, skład kręgów R od przestrzeni); ciężarówki odbierają wyroby spod posadzek składów.',
+  /** Opis dzielnicy w panelu gospodarza: wariant z adresu strony (w Node — wariant domyślny). */
+  get sub() { return hutaBateriaZAdresu(pageParams()) ? BATERIA_SUB : SUB_JEDEN; },
   note: 'Kompleks to ta sama symulacja i ten sam obraz co strona /dema/huta.html (wspólny moduł montażu). Bilans masy całości jest liczony po każdym kroku. Zatoki ciężarówek stoją pod posadzkami składów — ciężarówek, ulicy za rzędem i windy jeszcze nie ma (transport buduje inna sesja).',
   build({ style, whole = false, params = new URLSearchParams() }) {
-    const layout = buildHutaDistrictLayout();
+    if (hutaBateriaZAdresu(params)) return buildBatteryPlugin({ style, whole, params });
+    const layout = buildHutaDistrictLayout({ bateria: false });
     const Hd = layout.huta;
     const DX = Hd.DX;
     const q = params.get('hutaZywa');

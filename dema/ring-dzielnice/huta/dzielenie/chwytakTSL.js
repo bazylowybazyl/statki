@@ -10,7 +10,7 @@
 import * as THREE from 'three';
 import { NodeMaterial } from 'three/webgpu';
 import { Fn, abs, attribute, cameraProjectionMatrix, clamp, dot, float, floor, fract, max, min, mix, modelViewMatrix, normalize, pow, reflect, sign, smoothstep, varyingProperty, vec3, vec4 } from 'three/tsl';
-import { LUMA } from '../wytop/wspolneTSL.js';
+import { LUMA, wytopNodesOf } from '../wytop/wspolneTSL.js';
 import { lineLight, vesselShadow } from '../formowanie/swiatloLinii.js';
 import { HALA } from '../formowanie/geometria.js';
 
@@ -48,7 +48,8 @@ export function createGripperGeometry() {
  * Materiał partii chwytaków. `U` — uniformy wytopu (kamera, słońce, niebo), `LU` — blok świateł linii (`zl.LU`), `buf` —
  * `InstancedInterleavedBuffer` (krok `CHW_STRIDE`).
  */
-export function createGripperMaterial(U, LU, buf) {
+export function createGripperMaterial(U0, LU, buf) {
+  const U = wytopNodesOf(U0);
   const iA = new THREE.InterleavedBufferAttribute(buf, 4, 0);
   const iB = new THREE.InterleavedBufferAttribute(buf, 4, 4);
   const iC = new THREE.InterleavedBufferAttribute(buf, 4, 8);

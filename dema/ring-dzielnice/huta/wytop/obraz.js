@@ -12,6 +12,11 @@
 // Dane instancji: tablice widoku symulacji WPROST jako bufory z przeplotem (bez kopii), wysyłka do liczby żywych.
 // Światło wszystkich materiałów w układzie komory (`wspolneTSL.js`). Wszystkie siatki idą do rozgrzewki
 // (`warmupMeshes`): partie instancji z wariantem licznika ≥ 2.
+// EGZEMPLARZE (bateria, etap 0): materiały i geometrie stałe powstają RAZ na moduł (`sharedWytop`) na węzłach
+// `wytopNodes()`; egzemplarz to siatki na nich z własnym zestawem wartości `U` (`userData.wytop`) i własnymi buforami
+// instancji (tablice widoku jego symulacji) — trzy kotły = jeden graf, jeden komplet pipeline'ów. Siatki bez treści
+// w danym stanie nie rysują się (kula bez kuli, masa poza zrzutem, nitka bez odcinka, partie bez instancji, błyski bez
+// żywego błysku).
 import * as THREE from 'three';
 import { NodeMaterial } from 'three/webgpu';
 import {
@@ -27,15 +32,16 @@ import { MODES } from './kula.js';
 import { EVENT_STRIDE, FLOE_STRIDE, GRAIN_STRIDE, GRANULE_STRIDE, LICZNIK, PART_STRIDE, POOL, PROCES, STAN, STAN_N, UNITS_PER_TON } from './komora.js';
 import { createBallGeometry, createMassGeometry, createMetalMaterials } from './kulaTSL.js';
 import { MASA, MASA_CELLS, MASA_STRIDE } from './masa.js';
-import { Budowniczy, buildChamberDynamic, buildChamberStatic, createEquipmentMaterial, meshFromBuilder } from './wyposazenie.js';
+import { Budowniczy, buildChamberDynamic, buildChamberDynamicBase, buildChamberStatic, buildHoodLouvers, createEquipmentMaterial, meshFromBuilder } from './wyposazenie.js';
 import { DISPLAY_COOL, DISPLAY_WARM, createDisplayGeometry, createDisplayMaterial } from './wyswietlacz.js';
-import { createOxygenMesh, oxyRouteLength } from './odciag.js';
+import { createOxygenMaterial, createOxygenMesh, oxyRouteLength } from './odciag.js';
 
 /** Przepływ odciągu, przy którym wskaźniki tlenu świecą pełną jasnością [t/s] (dokarmianie stali: ~1,2 t/s). */
 const OXY_FLOW_REF = 1.2;
-import { LUMA, ballLight, createWytopUniforms, heatColor, heatPower, skyLight, sunVis } from './wspolneTSL.js';
+import { LUMA, ballLight, createWytopValues, heatColor, heatPower, skyLight, sunVis, tagWytop, wytopNodes } from './wspolneTSL.js';
 
 const TAU = Math.PI * 2;
+const ZERO4 = Object.freeze([0, 0, 0, 0]);
 /**
  * Skala rysunku bryłek w komorze wytopu względem dema rudy: ziarna kupy stykają się w odległości `PROCES.heapStick`
  * (10,2 j. środek–środek) — bryłka o średnicy 8–10 j. dotyka sąsiadów (kupa zwarta, bez prześwitów).
@@ -239,8 +245,12 @@ function grainMaterial(U) {
     // światło robocze komory (poświata wyświetlacza grawitacji na ścianach i w leju): dochodzi z boków i od dołu — spód kupy
     // nie ginie w czerni; ziarna w głębi kupy dostają go mniej
     const workK = float(0.9).sub(N.y.mul(0.3)).mul(mix(float(1.0), float(1.55).sub(vH.w.mul(0.75)), isHeap));
+    // (K2-W, W3) światło robocze widziane przez rudę: odbarwione o `mlook.w` kotła (boksyt — ochra zamiast oliwki pod
+    // cyjanem wyświetlacza; stal i miedź: 0 — mix(a, b, 0) = a, piksel w piksel jak dotąd)
+    const dW = vec3(0.0).toVar();
+    dW.assign(mix(U.dcol, vec3(dot(U.dcol, LUMA)), U.mlook.w));
     lightv.assign(U.sunColor.mul(ndl.mul(0.94).add(0.03)).mul(sv).mul(sunK).add(skyLight(U, P, N).mul(skyK)).add(ballLight(U, P, N))
-      .add(U.dcol.mul(U.work.x.mul(workK))));
+      .add(dW.mul(U.work.x.mul(workK))));
     // żar ziarna: od ciemnej wiśni do jasnego pomarańczu tuż przed wtopieniem. Emisja jest mnożona przez cieniowanie
     // ścianek (każda ścianka bryłki ma inną jasność — bryłka zostaje bryłką, nie płaską plamą), ścianki widziane pod
     // kątem (krawędzie sylwetki) są jaśniejsze; rozżarzone ziarno gasi swoją barwę
@@ -252,7 +262,8 @@ function grainMaterial(U) {
     const facet = float(0.0).toVar();
     facet.assign(clamp(dot(N, vec3(0.35, 0.8, 0.48)).mul(0.5).add(0.5), 0.0, 1.0));
     const rimG = float(1.0).sub(clamp(dot(N, Vg), 0.0, 1.0));
-    const ember = heatColor(U, glowT.sub(float(1.0).sub(facet).mul(0.18))).mul(e.mul(e).mul(1.2).mul(U.t3.w)).mul(facet.mul(facet).mul(0.85).add(0.22).add(rimG.mul(rimG).mul(0.55)));
+    // (bateria, etap 1: × (1 − przygaszenie żaru metalu `mlook.x`) — glin wtapia się ciemną wiśnią; stal i miedź × 1)
+    const ember = heatColor(U, glowT.sub(float(1.0).sub(facet).mul(0.18))).mul(e.mul(e).mul(1.2).mul(U.t3.w)).mul(facet.mul(facet).mul(0.85).add(0.22).add(rimG.mul(rimG).mul(0.55))).mul(float(1.0).sub(U.mlook.x));
     const cold = float(1.0).sub(e.mul(0.9));
     const lit = vec3(0.0).toVar();
     lit.assign(vC.mul(lightv).mul(cold));
@@ -374,9 +385,9 @@ function threadMaterial(U) {
     const round = float(0.0).toVar();
     round.assign(mu.mul(0.55).add(0.45));
     const col = vec3(0.0).toVar();
-    col.assign(heatColor(U, Tt).mul(heatPower(Tt).mul(U.t1.x).mul(U.t5.z).mul(round).mul(1.15)));
+    col.assign(heatColor(U, Tt).mul(heatPower(Tt).mul(U.t1.x).mul(U.t5.z).mul(round).mul(1.15)).mul(float(1.0).sub(U.mlook.x)));
     // rdzeń przy korzeniu: świeży żużel prosto z czapy
-    col.addAssign(heatColor(U, T.mul(0.92)).mul(exp(s.div(-0.07)).mul(mu.mul(mu)).mul(0.5).mul(U.t5.z)));
+    col.addAssign(heatColor(U, T.mul(0.92)).mul(exp(s.div(-0.07)).mul(mu.mul(mu)).mul(0.5).mul(U.t5.z)).mul(float(1.0).sub(U.mlook.x)));
     // połysk: szeroki od otwartej góry, wąski od słońca, ciepły od rozżarzonej kuli pod spodem (Fresnel)
     const r = vec3(0.0).toVar();
     r.assign(reflect(V.negate(), Nn));
@@ -431,7 +442,7 @@ function granuleMaterial(U) {
     const T = U.ball.z;
     const Tg = float(0.0).toVar();
     Tg.assign(T.mul(heat.mul(heat).mul(0.72).add(0.2)));
-    const em = heatColor(U, Tg).mul(heatPower(Tg).mul(U.t1.x).mul(U.t5.w).mul(2.2)).mul(dot(N, V).mul(0.4).add(0.6));
+    const em = heatColor(U, Tg).mul(heatPower(Tg).mul(U.t1.x).mul(U.t5.w).mul(2.2)).mul(dot(N, V).mul(0.4).add(0.6)).mul(float(1.0).sub(U.mlook.x));
     // szklisty, ciemny żużel: słaby połysk na ściankach
     const spec = pow(max(dot(reflect(V.negate(), N), U.sunDir), 0.0), 30.0).mul(0.35).mul(sv);
     const lit = vec3(0.0).toVar();
@@ -506,7 +517,7 @@ function dropMaterial(U) {
     const mask = max(head, thread);
     const core = float(1.0).sub(clamp(x.mul(x).div(rad.mul(rad)), 0.0, 1.0));
     const T = U.ball.z.add(0.1);
-    const col = heatColor(U, T.sub(float(1.0).sub(core).mul(0.2))).mul(heatPower(T).mul(U.t1.x).mul(core.mul(0.6).add(0.75)).mul(1.5));
+    const col = heatColor(U, T.sub(float(1.0).sub(core).mul(0.2))).mul(heatPower(T).mul(U.t1.x).mul(core.mul(0.6).add(0.75)).mul(1.5)).mul(float(1.0).sub(U.mlook.x));
     return vec4(col.mul(mask), mask);
   })();
   const m = nodeMaterial('WytopKropla', vertex, fragment, { side: THREE.DoubleSide });
@@ -627,6 +638,49 @@ function batch(name, base, data, stride, attrs, material) {
   return { mesh, buf, g, stride };
 }
 
+let _shared = null;
+/**
+ * Zasoby wspólne wszystkich egzemplarzy obrazu komory: materiały (jeden graf na rodzaj, węzły `wytopNodes()`) i geometrie
+ * stałe (wyposażenie stałe, wyświetlacz, wskaźniki tlenu, kula, masa, nitka, błona, bryłki ziaren i granulek, kwad).
+ */
+function sharedWytop() {
+  if (_shared) return _shared;
+  const N = wytopNodes();
+  const st = new Budowniczy(260000);
+  buildChamberStatic(st);
+  if (st.over) throw new Error(`wytop: za mała pojemność siatki stałej (brakuje ${st.over} wierzchołków)`);
+  const eq = createEquipmentMaterial(N);
+  const metal = createMetalMaterials(N);
+  const B = KOMORA.belt;
+  const mg = new THREE.BufferGeometry();
+  const mp = [];
+  const mu = [];
+  const zc = B.pts[B.pts.length - 1][2];
+  for (let k = 0; k < 40; k++) {
+    const a0 = (k / 40) * TAU;
+    const a1 = ((k + 1) / 40) * TAU;
+    mp.push(B.boundaryX, B.ringY, zc, B.boundaryX, B.ringY + Math.sin(a0) * B.ringR, zc + Math.cos(a0) * B.ringR, B.boundaryX, B.ringY + Math.sin(a1) * B.ringR, zc + Math.cos(a1) * B.ringR);
+    mu.push(0, 0, Math.cos(a0), Math.sin(a0), Math.cos(a1), Math.sin(a1));
+  }
+  mg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(mp), 3));
+  mg.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(mu), 2));
+  const staticMesh = meshFromBuilder(st, eq, 'Wytop_komora');
+  _shared = {
+    N, staticVerts: st.n, staticGeometry: staticMesh.geometry,
+    mat: {
+      eq, display: createDisplayMaterial(N), oxygen: createOxygenMaterial(N), ball: metal.ball, mass: metal.mass,
+      grain: grainMaterial(N), thread: threadMaterial(N), granule: granuleMaterial(N), drop: dropMaterial(N),
+      spark: sparkMaterial(N), flash: flashMaterial(N), membrane: membraneMaterial(N)
+    },
+    geo: {
+      display: createDisplayGeometry(), ball: createBallGeometry(88), mass: createMassGeometry(), thread: threadGeometry(), membrane: mg,
+      chunk: chunkBase(11, 4242), pebble: new THREE.BufferAttribute(chunkShape(5151, 10, [1.0, 0.86, 0.94]), 3),
+      quad: new THREE.BufferAttribute(QUAD, 3)
+    }
+  };
+  return _shared;
+}
+
 const lerp = (a, b, t) => a + (b - a) * t;
 const heatPowerJs = (T) => {
   const t = Math.max(0, Math.min(1.5, T));
@@ -642,36 +696,40 @@ export class WytopObraz {
    */
   constructor({ root, sim }) {
     this.root = root;
-    this.U = createWytopUniforms();
+    // zestaw WARTOŚCI egzemplarza (węzły grafu wspólne — `wytopNodes()`); przypięty do każdej siatki (`userData.wytop`)
+    this.U = createWytopValues();
     const U = this.U;
     U.sunColor.value.set(...PORT_SPACE_LIGHT.sunColor);
     U.ambient.value.set(0.1, 0.12, 0.165);
     U.sunDir.value.set(-0.6, 0.6, 0.3).normalize();
+    const SH = sharedWytop();
+    const M = SH.mat;
+    const G = SH.geo;
     this.S = new Float64Array(STAN_N);          // stan wymieszany prev → cur
     this.meshes = [];
     this.instanced = [];
     const add = (mesh, order = 0, instanced = false) => {
       mesh.renderOrder = order;
+      mesh.userData.wytop = U;
       root.add(mesh);
       this.meshes.push(mesh);
       if (instanced) this.instanced.push(mesh);
       return mesh;
     };
-    // wyposażenie: część stała i ruchoma na jednym materiale
-    this.eqMaterial = createEquipmentMaterial(U);
-    const st = new Budowniczy(260000);
-    buildChamberStatic(st);
-    if (st.over) throw new Error(`wytop: za mała pojemność siatki stałej (brakuje ${st.over} wierzchołków)`);
-    this.staticVerts = st.n;
-    this.static = add(meshFromBuilder(st, this.eqMaterial, 'Wytop_komora'));
+    // wyposażenie: część stała (geometria wspólna egzemplarzy) i ruchoma na jednym materiale
+    this.eqMaterial = M.eq;
+    this.staticVerts = SH.staticVerts;
+    this.static = add(new THREE.Mesh(SH.staticGeometry, M.eq));
+    this.static.name = 'Wytop_komora';
+    this.static.frustumCulled = false;
     this.dyn = new Budowniczy(24000);
-    this.dynamic = add(meshFromBuilder(this.dyn, this.eqMaterial, 'Wytop_maszyny', true));
+    this.dynamic = add(meshFromBuilder(this.dyn, M.eq, 'Wytop_maszyny', true));
     // wyświetlacz grawitacji: jedna bryła (pas ekranów na ścianie), jeden materiał
-    this.display = add(new THREE.Mesh(createDisplayGeometry(), createDisplayMaterial(U)));
+    this.display = add(new THREE.Mesh(G.display, M.display));
     this.display.name = 'Wytop_wyswietlacz';
     this.display.frustumCulled = false;
     // wskaźniki tlenu (odciąg gazu): jedna siatka pasów, jeden materiał
-    this.oxygen = add(createOxygenMesh(U));
+    this.oxygen = add(createOxygenMesh(U, M.oxygen));
     this.oxyLen = KOMORA.gaz.tanks.z.map((_, k) => oxyRouteLength(k));
     // taśma
     this.beltLight = {
@@ -681,54 +739,41 @@ export class WytopObraz {
     this.belt = createConveyor3D({ track: sim.track, light: this.beltLight, name: 'Wytop_tasma' });
     add(this.belt.mesh);
     // kula i masa w leju: ten sam metal (wspólny fragment), dwie siatki — nigdy obie naraz
-    const metal = createMetalMaterials(U);
-    this.ball = add(new THREE.Mesh(createBallGeometry(88), metal.ball));
+    this.ball = add(new THREE.Mesh(G.ball, M.ball));
     this.ball.name = 'Wytop_kula';
     this.ball.frustumCulled = false;
-    this.mass = add(new THREE.Mesh(createMassGeometry(), metal.mass));
+    this.mass = add(new THREE.Mesh(G.mass, M.mass));
     this.mass.name = 'Wytop_masa';
     this.mass.frustumCulled = false;
     this.mass.visible = false;
     // ziarna: bufor = tablica widoku symulacji
     const V = sim.view;
-    const chunk = chunkBase(11, 4242);
+    const chunk = G.chunk;
     this.grains = batch('Wytop_ziarna', { position: chunk.position, aP1: chunk.p1, aP2: chunk.p2, aP3: chunk.p3 }, V.ziarna, GRAIN_STRIDE,
-      [['iCur', 3, 0], ['iPrev', 3, 3], ['iA', 4, 6], ['iB', 2, 10]], grainMaterial(U));
+      [['iCur', 3, 0], ['iPrev', 3, 3], ['iA', 4, 6], ['iB', 2, 10]], M.grain);
     add(this.grains.mesh, 0, true);
     // nitka żużla (czapa → dzwon ssawy) i granulki żużla w odbieralniku
-    this.thread = add(new THREE.Mesh(threadGeometry(), threadMaterial(U)));
+    this.thread = add(new THREE.Mesh(G.thread, M.thread));
     this.thread.name = 'Wytop_nitka';
     this.thread.frustumCulled = false;
-    const pebble = chunkShape(5151, 10, [1.0, 0.86, 0.94]);
-    this.granules = batch('Wytop_granulki', { position: new THREE.BufferAttribute(pebble, 3) }, V.granulki, GRANULE_STRIDE,
-      [['iCur', 4, 0], ['iPrev', 4, 4], ['iS', 2, 8]], granuleMaterial(U));
+    this.granules = batch('Wytop_granulki', { position: G.pebble }, V.granulki, GRANULE_STRIDE,
+      [['iCur', 4, 0], ['iPrev', 4, 4], ['iS', 2, 8]], M.granule);
     add(this.granules.mesh, 0, true);
-    const quad = () => ({ position: new THREE.BufferAttribute(QUAD, 3) });
-    this.drops = batch('Wytop_krople', quad(), V.krople, PART_STRIDE, [['iCur', 4, 0], ['iPrev', 4, 4]], dropMaterial(U));
+    const quad = () => ({ position: G.quad });
+    this.drops = batch('Wytop_krople', quad(), V.krople, PART_STRIDE, [['iCur', 4, 0], ['iPrev', 4, 4]], M.drop);
     add(this.drops.mesh, 30, true);
-    this.sparks = batch('Wytop_iskry', quad(), V.iskry, PART_STRIDE, [['iCur', 4, 0], ['iPrev', 4, 4]], sparkMaterial(U));
+    this.sparks = batch('Wytop_iskry', quad(), V.iskry, PART_STRIDE, [['iCur', 4, 0], ['iPrev', 4, 4]], M.spark);
     add(this.sparks.mesh, 32, true);
-    this.flashes = batch('Wytop_blyski', quad(), V.blyski, EVENT_STRIDE, [['iA', 4, 0], ['iB', 4, 4]], flashMaterial(U));
+    this.flashes = batch('Wytop_blyski', quad(), V.blyski, EVENT_STRIDE, [['iA', 4, 0], ['iB', 4, 4]], M.flash);
     this.flashes.g.instanceCount = POOL.flashes;
     add(this.flashes.mesh, 31, true);
     // błona granicy 0 g
-    const B = KOMORA.belt;
-    const mg = new THREE.BufferGeometry();
-    const mp = [];
-    const mu = [];
-    const zc = B.pts[B.pts.length - 1][2];
-    for (let k = 0; k < 40; k++) {
-      const a0 = (k / 40) * TAU;
-      const a1 = ((k + 1) / 40) * TAU;
-      mp.push(B.boundaryX, B.ringY, zc, B.boundaryX, B.ringY + Math.sin(a0) * B.ringR, zc + Math.cos(a0) * B.ringR, B.boundaryX, B.ringY + Math.sin(a1) * B.ringR, zc + Math.cos(a1) * B.ringR);
-      mu.push(0, 0, Math.cos(a0), Math.sin(a0), Math.cos(a1), Math.sin(a1));
-    }
-    mg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(mp), 3));
-    mg.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(mu), 2));
-    this.membrane = add(new THREE.Mesh(mg, membraneMaterial(U)), 28);
+    this.membrane = add(new THREE.Mesh(G.membrane, M.membrane), 28);
     this.membrane.name = 'Wytop_blona';
     this.membrane.frustumCulled = false;
     this.counts = { grains: 0, heap: 0, granules: 0, drops: 0, sparks: 0, floes: 0 };
+    /** (etap 0, E) siatki bez treści w danym stanie nie rysują się; `false` — rysowanie jak przed etapem 0 (A/B) */
+    this.cullEmpty = true;
     this.setMetal(sim.metal);
     this.apply(V);
   }
@@ -753,6 +798,10 @@ export class WytopObraz {
     U.spark.value.set(...M.spark);
     U.light.value.set(M.light[0], M.light[1], M.light[2], 0);
     U.limb.value.set(M.limb[0], M.limb[1], M.limb[2], M.limbGain);
+    // (bateria, etap 1) wygląd poza barwą: przygaszenie żaru, srebrne lustro, kożuch tlenku (stal, miedź — zera)
+    // (K2-W, W3) `mlook.w` = look[3] — odbarwienie światła roboczego na rudzie kotła (glin 0,9; stal, miedź — 0, jak dotąd)
+    const L = M.look || ZERO4;
+    U.mlook.value.set(L[0], L[1], L[2], L[3]);
     const ore = ORES[M.ore] || ORES[0];
     U.shade0.value.set(...ore.shades[0]);
     U.shade1.value.set(...ore.shades[1]);
@@ -769,8 +818,11 @@ export class WytopObraz {
 
   /** Po kroku symulacji: wysyłka rekordów instancji (tablice widoku są buforami — bez kopii). */
   apply(V) {
+    const cull = this.cullEmpty !== false;
     const up = (b, n, stride) => {
       b.g.instanceCount = n;
+      // (etap 0, E) partia bez instancji nie rysuje się (bez rysunku z licznikiem 0)
+      b.mesh.visible = n > 0 || !cull;
       if (n > 0) zbierzZakres(b.buf, 0, n * stride);
     };
     up(this.grains, V.nZiarna, GRAIN_STRIDE);
@@ -923,10 +975,13 @@ export class WytopObraz {
     const rHeap = 0.7 * heapR * heapHeat;
     const eHeap = 3.0 * rHeap * rHeap;
     const lightR = Math.max(1, rBall, rHeap);
-    U.light.value.w = Math.max(eBall, eHeap) / (lightR * lightR);
+    // (bateria, etap 1) moc światła kuli × `lightGain` metalu (glin — słabe, wiśniowe; stal i miedź × 1)
+    const lightGain = this.metal && this.metal.lightGain !== undefined ? this.metal.lightGain : 1;
+    U.light.value.w = Math.max(eBall, eHeap) / (lightR * lightR) * lightGain;
     // światło robocze komory: pełne w fazach bez żaru (pusta, zbieranie, docisk), gaśnie płynnie, gdy rośnie żar bryły
     {
-      const flux = Math.max(eBall, eHeap) / 56000;
+      // (bateria, etap 1: strumień światła kuli z `lightGain` — przy glinie światło robocze komory gaśnie później)
+      const flux = Math.max(eBall, eHeap) / 56000 * lightGain;
       const k = Math.max(0, Math.min(1, (flux - 0.15) / 2.6));
       U.work.value.x = 1 - k * k * (3 - 2 * k);
     }
@@ -993,14 +1048,63 @@ export class WytopObraz {
         fa[i * 2 + 1].set(kr[o + 5], kr[o + 4], kr[o + 7], kr[o + 6]);
       } else if (fa[i * 2].w !== 0) fa[i * 2].set(0, 1, 0, 0);
     }
-    // maszyny ze stanu
-    buildChamberDynamic(this.dyn, S);
+    // (etap 0, E) błyski: partia rysuje się tylko z żywym błyskiem (wiek w [0; 0,14] s — jak w shaderze); błona granicy
+    // 0 g gaśnie z generatorem (jasność × `grav.y` = 0 — nic nie dokłada)
+    if (this.cullEmpty !== false) {
+      const bl = V.blyski;
+      let live = false;
+      for (let i = 0; i < POOL.flashes && !live; i++) {
+        const age = time - bl[i * EVENT_STRIDE + 3];
+        live = age >= 0 && age <= 0.14;
+      }
+      this.flashes.mesh.visible = live || this.forceBall === true;
+      this.membrane.visible = U.grav.value.y > 0 || this.forceBall === true;
+    } else {
+      this.flashes.mesh.visible = true;
+      this.membrane.visible = true;
+    }
+    // maszyny ze stanu (etap 8 baterii: bryła ruchoma `buildChamberDynamic` zależy tylko od `headX`, `mouthX`, `mouthY`,
+    // `trayDump` i `hood` (żaluzje okapów) — przy tych samych liczbach ta sama geometria, więc bez przebudowy i bez wysyłki
+    // 4 atrybutów; przebudowa ok. 0,8 ms CPU + wysyłka na komorę; `dynCache = false` — co klatkę jak dawniej)
+    // Żaluzje okapów (`hood`) są na KOŃCU bryły: gdy zmienia się tylko `hood`, przebudowa i wysyłka samego końca;
+    // wysyłka zakresem [od, n) zamiast całej tablicy o pojemności 24 tys. wierzchołków (poza zakresem rysunku nic się nie liczy)
+    const dk = this._dynKey || (this._dynKey = new Float64Array(5).fill(NaN));
     const g = this.dynamic.geometry;
-    g.setDrawRange(0, this.dyn.n);
-    g.attributes.position.needsUpdate = true;
-    g.attributes.aN.needsUpdate = true;
-    g.attributes.aC.needsUpdate = true;
-    g.attributes.aK.needsUpdate = true;
+    if (this.dynCache === false) {
+      buildChamberDynamic(this.dyn, S);
+      g.setDrawRange(0, this.dyn.n);
+      g.attributes.position.needsUpdate = true;
+      g.attributes.aN.needsUpdate = true;
+      g.attributes.aC.needsUpdate = true;
+      g.attributes.aK.needsUpdate = true;
+      dk.fill(NaN);
+      this.dynBuilds = (this.dynBuilds || 0) + 1;
+    } else {
+      let from = -1;
+      if (dk[0] !== S[STAN.headX] || dk[1] !== S[STAN.mouthX] || dk[2] !== S[STAN.mouthY] || dk[3] !== S[STAN.trayDump]) {
+        dk[0] = S[STAN.headX]; dk[1] = S[STAN.mouthX]; dk[2] = S[STAN.mouthY]; dk[3] = S[STAN.trayDump];
+        buildChamberDynamicBase(this.dyn, S);
+        this._dynBaseN = this.dyn.n;
+        buildHoodLouvers(this.dyn, S);
+        dk[4] = S[STAN.hood];
+        from = 0;
+        this.dynBuilds = (this.dynBuilds || 0) + 1;
+      } else if (dk[4] !== S[STAN.hood]) {
+        dk[4] = S[STAN.hood];
+        this.dyn.n = this._dynBaseN;
+        buildHoodLouvers(this.dyn, S);
+        from = this._dynBaseN;
+        this.dynHoods = (this.dynHoods || 0) + 1;
+      }
+      if (from >= 0) {
+        const n = this.dyn.n;
+        g.setDrawRange(0, n);
+        zbierzZakres(g.attributes.position, from * 3, (n - from) * 3);
+        zbierzZakres(g.attributes.aN, from * 3, (n - from) * 3);
+        zbierzZakres(g.attributes.aC, from * 3, (n - from) * 3);
+        zbierzZakres(g.attributes.aK, from * 2, (n - from) * 2);
+      }
+    }
     this.belt.setTravel(S[STAN.beltTravel]);
     this.lightR = lightR;
   }

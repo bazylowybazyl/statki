@@ -39,6 +39,21 @@ paths:
 
 - MIEJSCA PODŁOGI SPOZA SZABLONU (opcja ringu `floorSites`, tylko ring Halo — Ziemia; podaje ją demo dzielnic ringu, gra nie): `createHaloRing({ floorSites: [{ theta0, theta1, zMin, zMax, zoneInd, zoneRes, pad, shield }] })` albo `new HaloRingGame({ ringOptions: { earth: { floorSites } } })` — łuk w kątach lokalnych ringu (przed obrotem grupy), pas w poprzek podłogi (z świata), wokół niego pas fabryczny i osady jak przy miejscach portu, `pad` — płaska płyta bez zabudowy (domyślnie nie), `shield` — teren niski od pasa do górnej ściany (domyślnie tak); najwyżej `HALO_FLOOR_SITES_MAX` (8). Znormalizowane w `layout.floorSites` (`haloNormalizeFloorSites` / `haloFloorSites`, `haloRingConfig.js`); czyta je wypiek map (`haloFloorSiteUniforms` → wpisy `uFloorSiteA` / `uFloorSiteZ` bloku wypieku, pętla w `haloPortSitesTSL` — miejsce bez kafla, ds zawinięte obwodem), wybór kawałków miasta (`haloRingCity.js`) i rozstawianie megabudowli i kopuł (`haloCivicContext` — omijają pas i jego strefy). Bez opcji gałąź nie wchodzi do grafu: WGSL wypieku, biblioteka ringu, mapa, miasto, megabudowle i kopuły jak bez niej (strażnik `tests/haloRingFloorSites.test.mjs` — z opcją WGSL wypieku różni się tylko dopisanymi wierszami i rozmiarem bloku). Uniformy ringu (powierzchnia, chmury) jej nie znają — nad pasem bez przejaśnienia chmur. Kolider gry (`haloRingLayoutFor`) jej nie zna.
 
+- DACH NAD KADŁUBEM (górna ściana Ziemi w kamerze gry; zgłoszenie 2026-11-20 „przy zoomie pustka i latające wieżowce”):
+  bryła ringu to sama POWŁOKA (podłoga = teren bez tylnej strony, reszta profilu = pasy konstrukcji), środek kadłuba jest
+  pusty. Z zoomem gry znika tylko dach nad WĄWOZEM habitatu (`HALO_FG.troughMag`, krawędź `uFgFade.z`; `fadeMag` / `uFgFade.x`
+  gasi już tylko tę część) — dach nad pełną bryłą kadłuba (między podłogą a tyłem kadłuba, d < 0 w `haloFgVisibility`)
+  zostaje zawsze: pod nim nie ma płaszczyzny lotu (płyta = przeszkoda, a z kamerą przy okręcie dach rzuca się od niego na
+  zewnątrz), a bez niego kadr zaglądał w pustą powłokę — wieżowce „od spodu” przez podłogę i gwiazdy. Siatki dachu
+  (`structureTop`, bryły dachu FG) idą bez rysunku dopiero z kamerą gry pod spodem górnej ściany (z < `z.topIn` — cała
+  ściana za kamerą). Tam, gdzie powłoka jest przecięta (bok płyty górnej ściany przy schowanym wąwozie, wycięcia nad
+  graczem i halą, dach za płaszczyzną bliską, kamera w kadłubie), widać WNĘTRZE KADŁUBA: `HaloStructure` część `'inner'`
+  (`HaloStructure_hullInterior`, BG, `renderOrder` 1) — tylne strony profilu bez górnej ściany (jej spód nad wąwozem
+  zakryłby habitat), z podłogą; ciemna stal z pokładami co 300 j. i lampami (`makeHaloHullInteriorNodes`, z daleka
+  średnia), tranzyt wycina podłogę i kadłub jak w terenie. Z zewnątrz zawsze za przednią ścianą powłoki, koszt GPU ~0–0,2 ms
+  (pomiar 1600×900). Nowa rzecz, która przecina powłokę ringu albo odsłania jej środek — to samo wnętrze (albo własna
+  bryła z podłożem), nigdy pusta powłoka. Testy: `tests/haloRingAsync.test.mjs`, `tests/haloRingStructureTSL.test.mjs`.
+
 - Stacja Ziemi, Marsa i Jowisza = stacja-port w hali K-7 (`ringPort`, `isCollidable: false`, `terminalRange`) — wyglądem stacji jest ring: nie rysuj dla niej brył ani ikon stacji.
 
 - Doki portu (hale K-7, zatoki) stoją `HALO_PORT.dockGap` (2 500 j.) za krawędzią ścian ringu na dwóch pylonach od płyty portu na podłodze (poprawka użytkownika 2026-10-05: „za mocno wciśnięte w ring”) — położenie daje JEDNA ramka `k7Frame` (`frame.floorZ` < 0 w hubie, `frame.standoff` = długość pylonów; zatoka: `baseZ` = płaszczyzna tylna, nie podłoga). Pylony wystają wprost ze ściany tylnej doku, na jego wysokości, i są PRZESZKODĄ lotu — geometria tylko z `k7DockArms` (`k7HallArms` / `bayArms`: te same wielokąty dla brył i kolizji). Nie przypinaj doków z powrotem do podłogi ani nie chowaj pylonów pod dok; budowle Z7 poza grą — `k7FloorFrame`. Opis: `docs/PORT-halo-ring.md` § „Odsunięcie doków”.

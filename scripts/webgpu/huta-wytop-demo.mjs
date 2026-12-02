@@ -1,7 +1,7 @@
 // Zrzuty dema „wytop” huty — cykl v2: kupa rudy → docisk i topienie → kula → zrzut grawitacyjny do leja
 // (headless Chrome z GPU przez CDP, własny Vite 5458).
 //
-//   node scripts/webgpu/huta-wytop-demo.mjs [--out .tmp/huta/wytop/cykl2] [--metal 0,1] [--rozmiar 1600x900]
+//   node scripts/webgpu/huta-wytop-demo.mjs [--out .tmp/huta/wytop/cykl2] [--metal 0,1,2] [--rozmiar 1600x900 … 5120x1440]
 //        [--tylko start,zbieranie,docisk,topienie,dokarmianie,rafinacja,zrzut,pusta,panel]
 //        [--plan plik.json] [--kod "wyrażenie JS przed zrzutem"] [--query drganie=0] [--raport nazwa.json] [--prefiks nazwa]
 //        [--koszt "gaz=0;gazJakosc=0;gazJakosc=1;gazJakosc=2" [--kosztFaza dokarmianie] [--kosztCzas 6]]
@@ -37,13 +37,14 @@ import { parseArgs, startVite, startChrome, attachLogs, waitFor, evaluate, sleep
 
 const args = parseArgs();
 const [W, H] = (args.rozmiar || '1600x900').split('x').map(Number);
-if (W > 1600 || H > 900) throw new Error('kadr najwyżej 1600 × 900');
+// (bateria, etap 1) kadry kamery gry do 5120 × 1440 (32:9 — użytkownik gra w tej rozdzielczości)
+if (W > 5120 || H > 1440) throw new Error('kadr najwyżej 5120 × 1440');
 const out = resolve(repo, args.out || '.tmp/huta/wytop/cykl2');
 mkdirSync(out, { recursive: true });
-const metals = String(args.metal === undefined ? '0,1' : args.metal).split(',').map(Number).filter((n) => n >= 0 && n <= 1);
+const metals = String(args.metal === undefined ? '0,1' : args.metal).split(',').map(Number).filter((n) => n >= 0 && n <= 2);
 const only = args.tylko ? String(args.tylko).split(',') : null;
 const want = (k) => !only || only.includes(k);
-const METAL_ID = ['stal', 'miedz'];
+const METAL_ID = ['stal', 'miedz', 'glin'];
 const pre = args.prefiks ? `${args.prefiks}-` : '';
 const userPlan = args.plan ? JSON.parse(readFileSync(resolve(repo, String(args.plan)), 'utf8')) : null;
 

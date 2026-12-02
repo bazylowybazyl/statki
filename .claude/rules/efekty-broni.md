@@ -36,4 +36,6 @@ paths:
 
 - Demo `dema/bronie-webgpu` ma KOPIE modułów (`recipes.js`, `projectiles.js`, `trails.js`, `beams.js`, `gunnery.js` jako sterownik strzałów) — dogonione do gry 2026-11-10 (`docs/webgpu/DEMO-BRONIE.md`, „Stan z gry”): nowa broń, receptura, wygląd pocisku albo wiązki w grze → przenieś też do dema (API paczek dema: obiekt opcji `E(pula, rodzaj, n, P, D, { v, life, s0, s1, l, w, c0, c1, a, … })`).
 
+- Rodzina Yamato ma w demie osobny efekt trafienia. Płyty poszycia (`dema/bronie-webgpu/yamatoArmor.js`) dzielą jedną siatkę na celu. Bliskie trafienia odginają i odrywają tę samą płytę. Naprawa celu czyści płaty i mapę ran. Opis i ujęcie w `docs/webgpu/DEMO-BRONIE.md`.
+
 - Mapa ran (18-C) z mechaniką 18-B: `ctx.stamp` → `HullDamageMap.stampRecipe`. Kratery stempluje hak `HullBodies.onImpact` ze źródłem z `applyHexImpact(…, pocisk, wariant)`: wejście `impact`, rykoszet `ricochet` (płytkie osmalenie Vulcana / Gatlinga, `hullDamageStamps.js`), wylot `exit`, zakleszczenie `stuck` (receptura `stuck` z encją kadłuba — duplikat z tej klatki pomijany). Pas rzazu przebicia stempluje gra (`HullDamageMap.stampKerf` w `applyBulletHullPass`, każdy krok w materiale, bez bramki kadru efektu), a receptura `kerf` w `WeaponFx.kerf` dostaje kadłub `null` — bez drugiego stempla.

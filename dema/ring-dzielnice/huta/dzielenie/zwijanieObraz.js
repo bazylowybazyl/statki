@@ -15,16 +15,22 @@ import { MANDREL_READY_X, S_TAN, TWIST_FRAMES, ZWIJ, coilAngle, sAtTwistX, twist
 import { RIB_CAP, RIB_STRIDE, createRibbonFrames, createRibbonGeometry, createRibbonMaterial } from './tasmaKreguTSL.js';
 import { KREG_CAP, KREG_RODZAJ, KREG_STRIDE, createCoilGeometry, createCoilMaterial } from './kregTSL.js';
 import { POLE_RODZAJ } from './poleTSL.js';
+import { wytopNodes } from '../wytop/wspolneTSL.js';
 
 const MS = METAL_FIZ[0];
 const MC = METAL_FIZ[1];
+const MA = METAL_FIZ[2];
+// (bateria, etap 1) różnice glin − stal jako stałe modułu (bez odczytu pól zamrożonego wiersza `METAL_FIZ` w pętlach)
+const A_T0 = MA.T0 - MS.T0, A_T1 = MA.T1 - MS.T1, A_KMETAL = MA.kMetal - MS.kMetal;
+/** (bateria, etap 1) udział glinu bieżącego rekordu (wstęga, ogon, krąg) — czytają go `tNorm`, `dTn`, `kMetal`; przy 0 bez zmian. */
+let AL = 0;
 const PC_K = VOL_UNIT / PASMO.A0;
 const WRAP = 1048576;
 const TAU = Math.PI * 2;
 const C = ZWIJ.coil;
-const tNorm = (Tk, cu) => { const T0 = MS.T0 + (MC.T0 - MS.T0) * cu; const T1 = MS.T1 + (MC.T1 - MS.T1) * cu; return (Tk - T0) / (T1 - T0); };
-const dTn = (cu) => (MS.T1 + (MC.T1 - MS.T1) * cu) - (MS.T0 + (MC.T0 - MS.T0) * cu);
-const kMetal = (cu) => MS.kMetal + (MC.kMetal - MS.kMetal) * cu;
+const tNorm = (Tk, cu) => { const T0 = MS.T0 + (MC.T0 - MS.T0) * cu + A_T0 * AL; const T1 = MS.T1 + (MC.T1 - MS.T1) * cu + A_T1 * AL; return (Tk - T0) / (T1 - T0); };
+const dTn = (cu) => (MS.T1 + (MC.T1 - MS.T1) * cu + A_T1 * AL) - (MS.T0 + (MC.T0 - MS.T0) * cu + A_T0 * AL);
+const kMetal = (cu) => MS.kMetal + (MC.kMetal - MS.kMetal) * cu + A_KMETAL * AL;
 /** Szybkość skrętu odniesienia (szczyt na środku skrętarki) [rad/j.]. */
 const PSI_REF = (Math.PI / 2) * 1.875 / (ZWIJ.twist.x1 - ZWIJ.twist.x0);
 const TWIST_S = Float64Array.from(TWIST_FRAMES, (x) => sAtTwistX(x));
@@ -40,8 +46,10 @@ export class ZwijanieObraz {
    * @param {object} o.LM                    uniformy metalu linii
    * @param {object} o.zl                    obraz otoczenia (`OU.pole`, `OU.ruch`)
    */
-  constructor({ root, U, LM, zl }) {
+  constructor({ root, U: U0, LM, zl }) {
     this.zl = zl;
+    this.U = U0;
+    const U = wytopNodes();
     this.frames = createRibbonFrames();
     this.rData = new Float32Array(RIB_CAP * RIB_STRIDE);
     this.rBuf = new THREE.InstancedInterleavedBuffer(this.rData, RIB_STRIDE);
@@ -63,6 +71,7 @@ export class ZwijanieObraz {
     this.coils.name = 'Zwijanie_kregi';
     this.coils.frustumCulled = false;
     root.add(this.coils);
+    for (const m of [this.ribbon, this.coils]) m.userData.wytop = U0;
     this.nr = 0;
     this.nc = 0;
     // stan dla harnessu: koniec taśmy wstęgi i krąg na stycznej (wzór, T) w ostatniej klatce — test „bez szwu”
@@ -80,6 +89,7 @@ export class ZwijanieObraz {
     d[o + 4] = Tb; d[o + 5] = Ta; d[o + 6] = cu; d[o + 7] = xi;
     d[o + 8] = eF; d[o + 9] = sF; d[o + 10] = kF; d[o + 11] = capF;
     d[o + 12] = eR; d[o + 13] = sR; d[o + 14] = kR; d[o + 15] = capR;
+    d[o + 16] = AL; d[o + 17] = 0; d[o + 18] = 0; d[o + 19] = 0;
   }
   _coil(k, x, y, z, phi, r0, Th, H, kind, mK, dK, cu, xi, Tin, L, eH, sH, eT, sT, field, rOut, KS, q) {
     const d = this.cData;
@@ -91,6 +101,8 @@ export class ZwijanieObraz {
     d[o + 16] = eT; d[o + 17] = sT; d[o + 18] = field; d[o + 19] = rOut;
     for (let b = 0; b < 12; b++) d[o + 20 + b] = KS && q >= 0 && b < C.bins ? tNorm(KS[q + KR.T0 + b] > 0 ? KS[q + KR.T0 + b] : 300, cu) : 0;
     for (let b = 32; b < KREG_STRIDE; b++) d[o + b] = 0;
+    // (bateria, etap 1) iI.x — udział glinu kręgu (trzpień i piasta: 0)
+    d[o + 32] = KS ? AL : 0;
   }
 
   /**
@@ -98,6 +110,7 @@ export class ZwijanieObraz {
    * strony [s]. Zwraca liczbę dopisanych pól ruchomych (`field` — wołający: obraz dzielenia, kaptury pola kręgów).
    */
   frame(model, line, alpha, dt) {
+    AL = 0;
     const Z = model.coiler.view;
     const ZS = Z.zw;
     const KS = Z.kr;
@@ -121,6 +134,7 @@ export class ZwijanieObraz {
       const sa = ZWIJ.x0;
       if (sb > sa + 0.5) {
         const cu = SL[o0 + PL.x];
+        AL = SL[o0 + PL.al];
         const dens = SL[o0 + PL.m] / Math.max(1e-6, sF - line.sliceTop(0));
         const m = SL[o0 + PL.m0] + (winding ? uF * adv * dens : 0);
         // T przy s_a (3610): plaster pod tym miejscem
@@ -132,7 +146,7 @@ export class ZwijanieObraz {
           // brzeg cięcia na czole (jak czoło pasma w obrazie dzielenia: wiek w środku brzegu i zmiana wzdłuż brzegu)
           const NZ = model.view.noz;
           eF = LS[LIN_STAN.cutDT0] / dTn(cu);
-          sFa = edgeAge(tNow - LS[LIN_STAN.cutT] + 0.5 * NZ[NOZ.swT], cu);
+          sFa = edgeAge(tNow - LS[LIN_STAN.cutT] + 0.5 * NZ[NOZ.swT], cu, AL);
           kF = -kMetal(cu) * NZ[NOZ.swD] * NZ[NOZ.swT] / (200 * DZIEL.edge.tau);
         }
         this._rib(nr++, sa, sb, (m * PC_K) % WRAP, dens * PC_K, tNorm(SL[o0 + PL.T], cu), tNorm(Ta, cu), cu, SL[o0 + PL.xi], eF, sFa, kF, winding ? 0 : 1, 0, 0, 0, 0);
@@ -146,6 +160,7 @@ export class ZwijanieObraz {
       if (c < 0) continue;
       const q = c * KR_N;
       const cu = ZS[o + ZW.tailCu];
+      AL = Z.zwAl ? Z.zwAl[k] : 0;
       const v = ZS[o + ZW.tailV];
       const sb = S_TAN[k];
       const sa = Math.min(sb - 0.5, ZS[o + ZW.tailS] + v * adv);
@@ -154,7 +169,7 @@ export class ZwijanieObraz {
       const f = 1 - ZS[o + ZW.tailL] / Math.max(1e-6, ZS[o + ZW.tailLen0]);
       const Tb = ZS[o + ZW.tailT0] + (ZS[o + ZW.tailT1] - ZS[o + ZW.tailT0]) * f;
       const eR = ZS[o + ZW.tailDT] / dTn(cu);
-      const sR = edgeAge(tNow - ZS[o + ZW.tailTc], cu);
+      const sR = edgeAge(tNow - ZS[o + ZW.tailTc], cu, AL);
       this._rib(nr++, sa, sb, (m * PC_K) % WRAP, dens * PC_K, tNorm(Tb, cu), tNorm(ZS[o + ZW.tailT1], cu), cu, ZS[o + ZW.tailXi], 0, 0, 0, 0, eR, sR, 0, 1);
     }
     this.nr = nr;
@@ -170,6 +185,7 @@ export class ZwijanieObraz {
       const k = KS[q + KR.zw];
       const o = k * ZW_N;
       const cu = KS[q + KR.cu];
+      AL = Z.krAl ? Z.krAl[c] : 0;
       const onM = st === KR_ST.TRZPIEN;
       const zst = ZS[o + ZW.st];
       const wind = onM && (zst === ZW_ST.ZWIJA || zst === ZW_ST.OGON);
@@ -183,9 +199,9 @@ export class ZwijanieObraz {
       const x = KS[q + KR.x] + KS[q + KR.vx] * adv;
       const z = KS[q + KR.z] + KS[q + KR.vz] * adv;
       const eH = KS[q + KR.tHead] >= 0 ? KS[q + KR.dTHead] / dTn(cu) : 0;
-      const sH = KS[q + KR.tHead] >= 0 ? edgeAge(tNow - KS[q + KR.tHead], cu) : 0;
+      const sH = KS[q + KR.tHead] >= 0 ? edgeAge(tNow - KS[q + KR.tHead], cu, AL) : 0;
       const eT = KS[q + KR.tTail] > 0 ? KS[q + KR.dTTail] / dTn(cu) : 0;
-      const sTl = KS[q + KR.tTail] > 0 ? edgeAge(tNow - KS[q + KR.tTail], cu) : 0;
+      const sTl = KS[q + KR.tTail] > 0 ? edgeAge(tNow - KS[q + KR.tTail], cu, AL) : 0;
       const Tin = wind ? tNorm(KS[q + KR.Tin], cu) : 0;
       this._coil(nc++, x, C.y0, z, phi, C.r0, Th, C.y1 - C.y0, KREG_RODZAJ.KRAG, ((KS[q + KR.m0End] + dl * dens) * PC_K) % WRAP, dens * PC_K, cu, KS[q + KR.xi],
         Tin, L, eH, sH, eT, sTl, onM ? Math.max(0.15, ZS[o + ZW.field]) : 0, 0, KS, q);

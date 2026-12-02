@@ -35,7 +35,7 @@ import { CARGO_LIGHT, CargoBayTable, setCargoSun } from './cargoLight.tsl.js';
 import { CARGO_LIGHT_VIEW } from './drones.tsl.js';
 import { SWARM_LOOK } from '../swarm/swarmDrones.tsl.js';
 import { SWARM_POOL_TUNE, createSwarmBerthPool } from '../swarm/swarmBerthPool.js';
-import { cameraRoll, rolledHalfExtents } from '../viewRoll.js';
+import { cameraRoll, cameraTilt, rolledHalfExtents } from '../viewRoll.js';
 import { BERTH_TRANSFER_TUNE, berthDoorAt, berthTransferTiming, berthYardGeometry, shipInBerth } from '../../game/swarm/berthTransfer.js';
 import {
   CARGO_CONTAINER, TRAFFIC_CARGO_BAY_HULLS, cargoBayDoorTimeline, cargoBayHull, cargoBaySlots, cargoHullBays, cargoModuleContainer, cargoShipToWorld
@@ -307,7 +307,7 @@ export function createPortCargo3D(Core3D) {
       sceneOriginNearCamera(origin, Core3D.activeCam1);
       const zoom = Math.max(1e-4, Number(cam?.zoom) || 1);
       // obrót kadru (hipercruise — viewRoll.js): pudło osi świata wokół obróconego kadru
-      const rh = rolledHalfExtents(viewW * 0.5 / zoom, viewH * 0.5 / zoom, cameraRoll(cam), _rollHalf);
+      const rh = rolledHalfExtents(viewW * 0.5 / zoom, viewH * 0.5 / zoom, cameraRoll(cam), _rollHalf, cameraTilt(cam));
       const halfW = rh.hw;
       const halfH = rh.hh;
       const camG = _camG;

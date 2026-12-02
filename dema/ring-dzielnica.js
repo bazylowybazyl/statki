@@ -301,9 +301,66 @@ if (PASSAGES.length) {
 // (2026-11-22, zgłoszenie użytkownika: „statek wlatuje w podłogę ringu, a nie w dziurę — dziury mają złą lokalizację”).
 const collision = new K7CollisionWorld();
 const bandItems = [];
+// bryły dzielnic po id złożenia („dzielnica: id bryły”) — hak `api.moveSolid` (bryła zmieniająca kształt, np. skrzydło wrót)
+const solidItems = new Map();
 for (const s of ring.solids) {
   const item = collision.addPolygon(s.id, s.points.map(([x, z]) => ({ x, z })), 0, 150);
   if (s.zone === 'RING') bandItems.push(item);
+  if (s.part) { const list = solidItems.get(s.id); if (list) list.push(item); else solidItems.set(s.id, [item]); }
+}
+const _moveSolidPt = [0, 0];
+const _moveSolidWarned = new Set();
+/**
+ * Nowy kształt bryły kolizji dzielnicy `p` (api.moveSolid): `points` — wielokąt wypukły w układzie dzielnicy
+ * ([[x, z], …], jak `layout.solids`) albo null (bryła wyłączona). Punkty pozycji kolizji przepisane w miejscu (te same
+ * obiekty { x, z }), obwiednia przeliczona. Tylko kolizje Atlasa — obraz i `ring.solids` (raster przeszkód dymu, testy)
+ * zostają przy układzie z `build()`. Bryła rozcięta przy przejściu do tranzytu nie ma już tego id — ostrzeżenie raz.
+ */
+function moveSolid(p, id, points) {
+  const key = `${p.id}: ${id}`;
+  const list = solidItems.get(key);
+  if (!list || list.length !== 1) {
+    if (!_moveSolidWarned.has(key)) { _moveSolidWarned.add(key); console.warn(`[dzielnica] moveSolid: ${list ? 'kilka brył' : 'brak bryły'} „${key}”`); }
+    return false;
+  }
+  const item = list[0];
+  if (points) {
+    const poly = item.polygon;
+    while (poly.length < points.length) poly.push({ x: 0, z: 0 });
+    poly.length = points.length;
+    for (let i = 0; i < points.length; i++) {
+      p.toWorld(points[i][0], points[i][1], _moveSolidPt);
+      poly[i].x = _moveSolidPt[0];
+      poly[i].z = _moveSolidPt[1];
+    }
+  }
+  collision.refresh(item, !points);
+  return true;
+}
+const _movingPt = [0, 0];
+/**
+ * (etap 4b-b huty) RUCHOMA bryła kolizji dzielnicy `p` (api.movingSolid — np. statek rudy w manewrze): wielokąt wypukły
+ * o `n` wierzchołkach POZA `layout.solids` (tylko kolizje Atlasa — bez rastra przeszkód dymu, pokrywy głębi i testów
+ * układu); na starcie wyłączona. `set(points)` — wierzchołki w układzie dzielnicy ([[x, z], …], bez alokacji),
+ * `off()` — wyłączona. Dzielnice, które jej nie wołają, liczą kolizje jak dotąd.
+ */
+function movingSolid(p, id, n) {
+  const poly = [];
+  for (let i = 0; i < n; i++) poly.push({ x: 0, z: 0 });
+  const item = collision.addPolygon(`${p.id}: ${id}`, poly, 0, 150);
+  collision.refresh(item, true);
+  return {
+    item,
+    set(points) {
+      for (let i = 0; i < n; i++) {
+        p.toWorld(points[i][0], points[i][1], _movingPt);
+        poly[i].x = _movingPt[0];
+        poly[i].z = _movingPt[1];
+      }
+      collision.refresh(item, false);
+    },
+    off() { if (!item.off) collision.refresh(item, true); }
+  };
 }
 const TRANSIT_FIT = ringTransitFit();
 const ringCollision = { items: [], game: null, built: false };
@@ -462,6 +519,13 @@ function makeApi(p) {
     buildings: p.buildings,
     building: (name) => B.byName.get(name) || null,
     occupied: p.occupied,
+    /**
+     * Bryła kolizji dzielnicy zmieniająca kształt (np. skrzydło wrót): `id` jak w `layout.solids`, `points` — wielokąt
+     * wypukły w układzie dzielnicy ([[x, z], …]) albo null (bryła wyłączona); true, gdy bryła jest. Tylko kolizje Atlasa.
+     */
+    moveSolid: (id, points) => moveSolid(p, id, points),
+    /** (etap 4b-b huty) Ruchoma bryła kolizji poza układem (statek w manewrze): `{ set(points), off() }`, opis przy `movingSolid`. */
+    movingSolid: (id, n = 4) => movingSolid(p, id, n),
     /** Kolej ringu gospodarza działa (kit/kolej3d.js) — wtyczka chowa wtedy własne składy (dworzec). */
     get kolej() { return !!(kolej && kolej.active); },
     get time() { return state.T; },

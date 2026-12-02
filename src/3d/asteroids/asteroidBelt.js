@@ -66,7 +66,7 @@ import { BeltVeil } from './beltVeil.js';
 import { MinedRocks } from './minedRocks.js';
 import { MiningView } from './miningView.js';
 import { WARP_STARS } from '../warp/stars.js';
-import { cameraRoll, rolledHalfExtents } from '../viewRoll.js';
+import { cameraRoll, cameraTilt, rolledHalfExtents } from '../viewRoll.js';
 import { warpLensExtraBody, setWarpLensExtra, WARP_WORLD_LENS } from '../warp/worldLens.js';
 import { WARP_LENS_DOT_SWAP, warpFieldVisibility, stepWarpFieldFade } from '../../render/warpLensPhase.js';
 
@@ -218,7 +218,8 @@ export class AsteroidBelt {
     this._gpuPromise = null;
     // Wejście klatki z index.html (render): dt gry (0 w pauzie), statki do świateł.
     this._in = { time: 0, dt: 0, ship: null, player2: null, npcs: null, prepared: false };
-    this._view = { x: 0, y: 0, zoom: 1 };
+    // tiltKx / tiltKy — pochylona kamera (`?izo=`, rockLayers.js tiltShift): przesunięcie skały pasma gry na j. głębokości
+    this._view = { x: 0, y: 0, zoom: 1, tiltKx: 0, tiltKy: 0 };
     this._box3D = { x: 0, y: 0, halfW: 1, halfH: 1 };
     this._frame = { cam: this._view, viewW: 1, viewH: 1, focalPx: 1, time: 0, budgetMs: 0, fadeMinPx: 0 };
     this._mapFrame = { cam: this._view, viewW: 1, viewH: 1, focalPx: 1, originX: 0, originY: 0, sunT: null, field: this.field };
@@ -630,7 +631,7 @@ export class AsteroidBelt {
     let zoom = z1;
     // Obrócony kadr (cam.roll — viewRoll.js, obrót kursem w skoku): pole liczy pudło osi świata obejmujące go
     // (warstwy, mapa pola, mgła, zasłona) — bez tego rogi kadru zostawały bez skał, a brzeg zasłony wchodził w kadr.
-    const rh = rolledHalfExtents(bufW * 0.5, bufH * 0.5, cameraRoll(cam1), this._rollHalf || (this._rollHalf = { hw: 0, hh: 0 }));
+    const rh = rolledHalfExtents(bufW * 0.5, bufH * 0.5, cameraRoll(cam1), this._rollHalf || (this._rollHalf = { hw: 0, hh: 0 }), cameraTilt(cam1));
     let viewW = rh.hw * 2;
     let viewH = rh.hh * 2;
     const split = !!RenderWorld.splitScreenMode;
@@ -652,6 +653,13 @@ export class AsteroidBelt {
     v.x = x;
     v.y = y;
     v.zoom = zoom;
+    // Pochylona kamera (`?izo=` — src/render/viewRoll.js): skała pasma gry ma środek pod płaszczyzną (beltPlayZ), więc
+    // jej sylwetka stoi w miejscu z rozgrywki (kolizja, wydobycie), gdy leży przesunięta o −z·tg(tilt) ku „górze kadru”.
+    const tilt1 = cam2 ? 0 : cameraTilt(cam1);
+    const tk = tilt1 ? Math.tan(tilt1) : 0;
+    const roll1 = cameraRoll(cam1);
+    v.tiltKx = tk * Math.sin(roll1);
+    v.tiltKy = tk * Math.cos(roll1);
     const fovDeg = Number(Core3D.cameraPersp?.fov) || 35;
     const focal = (bufH * 0.5) / Math.tan((fovDeg * Math.PI / 180) * 0.5);
     const f = this._frame;
@@ -677,6 +685,8 @@ export class AsteroidBelt {
     const h = Math.max(1, b.halfH * 2);
     const zoom = Math.max(1e-4, Math.min(bufW / w, bufH / h));
     const v = this._view;
+    v.tiltKx = 0;
+    v.tiltKy = 0;
     v.x = b.x;
     v.y = b.y;
     v.zoom = zoom;

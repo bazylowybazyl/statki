@@ -341,3 +341,28 @@ test('dach: klasa sektora z tablicy uSectorClass (wklejana), reguły z bloku rin
   assert.match(main, new RegExp(`haloRoofIndCell\\( [^;]*haloRingU\\.value\\[ ${idx('uRoofOcc')}u \\], haloRingU\\.value\\[ ${idx('uRoofKinds')}u \\]`));
   assert.match(main, new RegExp(`haloRoofPlot\\( [^;]*haloRingU\\.value\\[ ${idx('uRoofPlotEmpty')}u \\]`));
 });
+
+// Wnętrze kadłuba (część 'inner'): tylne strony profilu bez górnej ściany, z podłogą — widać je tylko w przekroju
+// powłoki (dach nad wąwozem schowany z zoomem, wycięcia, kamera pod dachem nad kadłubem; reguła ring-halo,
+// „DACH NAD KADŁUBEM”). Tranzyt wycina podłogę (0) i kadłub (4) jak teren i konstrukcja; bez zaniku FG i bez
+// ciężkiego cieniowania konstrukcji (dach, powietrze).
+test('wnętrze kadłuba: tylne strony profilu bez górnej ściany, wycięcie tranzytu, lekki fragment', () => {
+  const { layout, uniforms, terrain, domain } = makeParts();
+  const inner = new HaloStructure({ layout, uniforms, surfaceUniforms: terrain.surfaceUniforms, domain, part: 'inner' });
+  assert.equal(inner.mesh.name, 'HaloStructure_hullInterior');
+  assert.equal(inner.material.side, THREE.BackSide);
+  assert.equal(inner.mesh.renderOrder, 1, 'po przedniej powłoce — przesłonięte odpadają na teście głębi');
+  const topSet = new Set(HALO_TOP_WALL_EDGES);
+  const kinds = [...new Set(Array.from(inner.geometry.getAttribute('aEdge').array).filter((_, i) => i % 4 === 0))].sort();
+  const want = layout.profile.edges.filter((e) => !topSet.has(e.kind)).map((e) => HALO_EDGE_KIND[e.kind]);
+  assert.deepEqual(kinds, [...new Set(want)].sort());
+  assert.ok(kinds.includes(HALO_EDGE_KIND.floor), 'podłoga od spodu (teren nie ma tylnej strony)');
+  const lay = uniforms[HALO_UNIFORM_BLOCK].layout;
+  const idx = (k) => lay.find((e) => e.key === k).index;
+  const main = mainBody(buildWGSL(inner.mesh).fragment);
+  assert.match(main, /haloInTransitCut\(/);
+  assert.match(main, /discard;/);
+  assert.doesNotMatch(main, new RegExp(`haloRingU\.value\[ ${idx('uFgFade')}u \]`), 'bez zaniku FG');
+  assert.doesNotMatch(main, /haloRoofIndCell\(|haloApplyAir/, 'bez dachu i powietrza');
+  inner.dispose();
+});

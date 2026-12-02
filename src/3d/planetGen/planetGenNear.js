@@ -55,7 +55,8 @@ export function nearSurfaceUniforms(spec, maps, { lava = 0, size = 0 } = {}) {
     // burze bryły chmur (ustawia ciało co klatkę); „brak” niezerowy jako wektor (pułapka 46 reguły webgpu-tsl)
     ...Object.fromEntries(Array.from({ length: STORM_MAX }, (_, i) => [`uGnStorm${i}`, { value: new THREE.Vector4(0, 1, 0, 0) }])),
     // sieci świateł miast (planety z miastami): siła, częstość arterii, pół szerokości nitki [rad]
-    uGnCity: { value: new THREE.Vector4(spec.night?.cities > 0 ? 1.1 + 1.3 * spec.night.cities : 0, 34, 0, 0) },
+    // (z — siła świateł MIAST z listy planety: kanał B masek mapy planety i okien pod kamerą, planetGenCity.tsl.js)
+    uGnCity: { value: new THREE.Vector4(spec.night?.cities > 0 ? 1.1 + 1.3 * spec.night.cities : 0, 34, 1.25, 0) },
     [GEN_NEAR_DATA_KEYS.cloudShadow]: { value: maps.clouds || null },
     [GEN_NEAR_DATA_KEYS.mask]: { value: maps.mask || null },
     [GEN_NEAR_DATA_KEYS.dayA]: { value: null }, [GEN_NEAR_DATA_KEYS.reliefA]: { value: null }, [GEN_NEAR_DATA_KEYS.maskA]: { value: null },

@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<!-- Ścieżki tekstur gry (assets/…) są względne do katalogu głównego. -->
+<base href="/">
+<link rel="icon" href="data:,">
+<title>Huta — bateria trzech pieców</title>
+<!-- (K1) styl, panel, tytuł i opis kanwy wkłada `huta-bateria.js` z `huta-bateria-panel.js` (to samo źródło dla huta.html) -->
+<style id="styl"></style>
+</head>
+<body>
+<div id="root">
+  <canvas id="webgl-layer"></canvas>
+  <canvas id="c" tabindex="0" aria-label="Bateria trzech pieców huty"></canvas>
+</div>
+<div id="panel"></div>
+<div id="load"></div>
+<div id="errors"></div>
+<script type="module" src="/dema/huta-bateria.js"></script>
+</body>
+</html>

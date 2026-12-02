@@ -61,9 +61,13 @@ aberracją → bloom (`bloomConfig.js`) → ACES gry → sRGB.
   wystrzał Hexlance'a = ~40 paczek, kilka tysięcy cząstek, zero alokacji po stronie cząstek. Pojemności:
   iskry 2¹⁸, blask 2¹⁷, dym 2¹⁵, odłamki 2¹⁴.
 - **Przeniesione 1:1 w liczbach:** armata i Yamato (`fireCannon`, `muzzleFx3D.js`), Hexlance
-  (`railgunFx3D.js`: charge / fire / impact / kerf), smuga pocisków (`slugTrail3D.js`), trafienie Yamato
-  (`effects3d/yamato.js`, w skali ekranu gry). To, co w grze wycięto dla kosztu draw calli, wraca:
+  (`railgunFx3D.js`: charge / fire / impact / kerf), smuga pocisków (`slugTrail3D.js`). To, co w grze wycięto dla kosztu draw calli, wraca:
   płatki sabotu Hexlance'a jako bryły, światła błysków (siatka świateł zamiast „rozlania” — kwadu na poszyciu).
+- **Yamato i Yamato L** mają w demie odginane płyty pancerza (`yamatoArmor.js`). Błękitny błysk trwa
+  40 ms. Po 45 ms blacha odsłania spód i gorącą krawędź. Kolejne trafienie w promieniu 52 j. podświetla
+  tę samą płytę, trzecie ją odrywa. Wyrwa zostaje na mapie ran. R naprawia cel razem z płytami.
+  Przełącznik „dźwięk trafień Yamato” włącza trzask kontaktu i metaliczny odgłos odgięcia lub zerwania.
+  [Salwa jednej wieży w zwolnieniu](http://localhost:5173/dema/bronie-webgpu.html?bron=special_yamato_cannon&kam=target&gniazda=one&tempo=0.4&pokaz=0).
 - **Tempest Ion od nowa** (w grze: `fireIon`, S = skala wieżyczki 0,76 — mało i płasko): 30 ms sekwencji
   cewek wzdłuż lufy przed strzałem, strumień jonów z diamentami uderzeniowymi, łuki z wylotu i po lufie,
   ogon wyrzutu (gasnący strumień, rozgrzana lufa, dogasające łuki), igła z helisą łuków w locie, ślad

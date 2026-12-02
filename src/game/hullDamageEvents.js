@@ -150,13 +150,14 @@ export function createHullDamageEvents(writer) {
     },
 
     /** Odłamek zniszczonego węzła (HullBodies.onDebris) — losowanie skali i kształtownika robi render. */
-    debris(x, y, vx, vy, r, g, b, cell, struct, solid, z, vz) {
+    debris(x, y, vx, vy, r, g, b, cell, struct, solid, z, vz, heading = NaN) {
       const D = HULL_DEBRIS;
       const o = writer._begin(HC.HULL_DEBRIS, D.WORDS);
       const d = writer.ring.data;
       d[o + D.X] = x; d[o + D.Y] = y; d[o + D.VX] = vx; d[o + D.VY] = vy;
       d[o + D.R] = r; d[o + D.G] = g; d[o + D.B] = b; d[o + D.CELL] = cell;
       d[o + D.STRUCT] = struct; d[o + D.SOLID] = solid; d[o + D.Z] = z; d[o + D.VZ] = vz;
+      d[o + D.HEADING] = heading;
       writer._commit();
     },
 

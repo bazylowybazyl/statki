@@ -61,6 +61,7 @@
 import * as THREE from 'three/webgpu';
 import { RenderWorld } from '../render/renderWorld.js';
 import { Core3D } from './core3d.js';
+import { billboard3DUniforms } from './tsl/billboard3D.js';
 import {
   BRIDGE_KILL_TIMELINE,
   BRIDGE_LAYOUT_PROPOSALS,
@@ -1274,6 +1275,13 @@ export const Bridge3D = {
       const vh = Number(Core3D.height) || (RenderWorld.viewHeight ?? 900) || 900;
       ctx.pxAtUnit = (vh * 0.5) / Math.tan(fov * 0.5 * DEG);
     }
+    // Pochylona kamera (`?izo=`, pass FG kamerą gry — Core3D.tiltPasses): okna i lampy na prawdziwej wysokości bryły,
+    // lampy-billboardy twarzą do kamery (osie kwadów efektów z Core3D.syncCamera — tsl/billboard3D.js).
+    ctx.tiltZ = !ctx.free && Core3D.tiltPasses === true && Core3D.viewTilt > 0;
+    if (ctx.tiltZ) {
+      _camR.copy(billboard3DUniforms.uCamRight.value);
+      _camU.copy(billboard3DUniforms.uCamUp.value);
+    }
 
     // Słońce jak w hexShips3D (window.SUN); bez niego — z lewej od góry.
     const sun = RenderWorld.sun;
@@ -1549,7 +1557,7 @@ export const Bridge3D = {
     const C = Em.attrs.color.array;
     const Sh = Em.attrs.shape.array;
     const st = rec.st;
-    const zMode = ctx.free ? 1 : 0;
+    const zMode = ctx.free || ctx.tiltZ ? 1 : 0;
     // widok gry z pochyleniem: okno na wysokości g · z w kamerze FG (perspektywa z Hc) leży tam, gdzie pochylona bryła
     // (s = 1 − g · z / Hc); okno zwrócone od kamery „wirtualnej” (środek kadru, Hc / g) — za bryłą, bez rysunku
     const leanG = zMode ? 0 : ctx.leanG;

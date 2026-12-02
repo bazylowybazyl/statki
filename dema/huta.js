@@ -2,7 +2,8 @@
 // i zwijanie) w jednej scenie, jeden Core3D, jedna pętla.
 //   /dema/huta.html   (?metal=0|1, ?view=1|2|3|X|Q|W|E|R|T|4…0|A|S|D|Z, ?tempo=0.25|1|2, ?shot=1 — bez panelu i pętli:
 //                      klatki z API `window.__huta`, ?worker=0 — stanowisko rudy na wątku strony, ?gaz=0 — bez pola gazu,
-//                      ?slonce=ruda — A/B: część rudy w słońcu dema rudy, ?program=arkusze|kregi|zmiana)
+//                      ?slonce=ruda — A/B: część rudy w słońcu dema rudy, ?program=arkusze|kregi|zmiana,
+//                      ?kociol=stary — makieta kotła i pomostu zamiast wzorca wyglądu `ring-dzielnice/huta/kociol/`)
 // Etap 2 złączenia (`.tmp/huta/kompleks/PROJEKT-zlaczenie.md`): stanowisko rudy (worker, tryb kroków na zamówienie)
 // idzie L = 6 kroków przed stroną; ziarno z końca taśmy rudy wchodzi do komory przez PRZESYP (`kompleks/przesyp.js`,
 // `feed(n, cechy)`), sterownik wsadu zamawia kupę i resztę na zasuwach kopca, zator zatrzymuje taśmę rudy, jedna księga
@@ -209,6 +210,10 @@ const X = createComplexMount({
   gasPreset: params.get('gazJakosc') === null ? 1 : Number(params.get('gazJakosc')) | 0,
   plume: params.get('smuga') !== '0', heat: params.get('drganie') !== '0', tanksFromChamber, heightVariant,
   rozbieg: params.get('rozbieg') !== '0',
+  // WZORZEC WYGLĄDU KOTŁA (domyślnie); `?kociol=stary` — makieta kotła i pomostu (porównanie)
+  kociol: params.get('kociol') === 'stary' ? 'stary' : 'nowy',
+  // (O1) obudowa kotła do oceny kształtu (`?obudowa=1|2`), domyślnie bez
+  obudowa: Math.max(0, Math.min(2, Number(params.get('obudowa')) | 0)),
   // świat gry ↔ układ kompleksu: środek komory w P0
   toWorld: (x, z, out) => { out[0] = P0.x + x - XC; out[1] = P0.y + z - ZC; return out; },
   toLocal: (gx, gy, out) => { out[0] = gx - P0.x + XC; out[1] = gy - P0.y + ZC; return out; },

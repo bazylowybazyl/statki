@@ -67,6 +67,9 @@ const SP = WALC.stands;
 const ROLL = SP.map((s, k) => rollCenters(k));
 const MS = METAL_FIZ[0];
 const MC = METAL_FIZ[1];
+const MA = METAL_FIZ[2];
+// (bateria, etap 1) różnice glin − stal jako stałe modułu (bez odczytu pól zamrożonego wiersza `METAL_FIZ` w pętlach)
+const A_T0 = MA.T0 - MS.T0, A_T1 = MA.T1 - MS.T1;
 const PY = HALA.passY;
 const PIT = LINIA.pit;
 // (runda 9) pole ściągające iskry i krople szczeliny pod osią — obszar dawnej rynny odpadu rundy 8 (zasada G: tor iskier
@@ -125,8 +128,9 @@ export function createScaleDebris(seed = 31) {
         const top = t === 2 ? -1e9 : t === 1 ? SL[o + PL.ts] : (i + 1 < nn ? SL[((r0 + i + 1) & (SLICE_CAP - 1)) * SLICE_STRIDE + PL.s] : -1e9);
         if (top > e) continue;
         const x = SL[o + PL.x];
-        const T0 = MS.T0 + (MC.T0 - MS.T0) * x;
-        const T1 = MS.T1 + (MC.T1 - MS.T1) * x;
+        const y = SL[o + PL.al];
+        const T0 = MS.T0 + (MC.T0 - MS.T0) * x + A_T0 * y;
+        const T1 = MS.T1 + (MC.T1 - MS.T1) * x + A_T1 * y;
         // (lico w łuku styku chłodzi walec — zgorzelina pęka z taśmy o temperaturze rdzenia lica tuż przed nim)
         biteT[k] = (SL[o + PL.Ts] - SL[o + PL.dTs] - T0) / (T1 - T0);
         break;
@@ -235,8 +239,9 @@ export function createScaleDebris(seed = 31) {
       const o = ((r0 + i) & (SLICE_CAP - 1)) * SLICE_STRIDE;
       if (SL[o + PL.s] < ODZG.xf) break;
       const x = SL[o + PL.x];
-      const T0 = MS.T0 + (MC.T0 - MS.T0) * x;
-      const T1 = MS.T1 + (MC.T1 - MS.T1) * x;
+      const y = SL[o + PL.al];
+      const T0 = MS.T0 + (MC.T0 - MS.T0) * x + A_T0 * y;
+      const T1 = MS.T1 + (MC.T1 - MS.T1) * x + A_T1 * y;
       accD[4] = (SL[o + PL.Ts] - T0) / (T1 - T0);
       accD[5] = SL[o + PL.u];
     }

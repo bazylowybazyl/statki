@@ -7,7 +7,7 @@
 <base href="/">
 <link rel="icon" href="data:,">
 <title>Huta — cały kompleks</title>
-<style>
+<style id="styl">
   :root { --ink: #dfe6ea; --muted: #7f8f99; --line: #f0a02033; --panel: #0a0d11e8; --accent: #f0a020; }
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; background: #030406; overflow: hidden; color: var(--ink); font: 12px/1.35 "Segoe UI", system-ui, sans-serif; }
@@ -57,6 +57,14 @@
 </div>
 <div id="load">Kompleks rusza…</div>
 <div id="errors"></div>
-<script type="module" src="/dema/huta.js"></script>
+<script type="module">
+  // (etap 4b-b baterii, D-1) STAN DOMYŚLNY STRONY: BATERIA TRZECH PIECÓW — moduł `huta-bateria.js` (API `window.__bateria`,
+  // parametry jak na `huta-bateria.html`) sam wkłada swój panel, styl i tytuł (`huta-bateria-panel.js` — jedno źródło dla obu
+  // stron; K1: bez pobierania i wstrzykiwania drugiego dokumentu). `?bateria=0` — kompleks z jednym kotłem jak dotąd
+  // (`huta.js`, API `window.__huta`; panel niżej).
+  const q = new URLSearchParams(location.search);
+  if (q.get('bateria') === '0') await import('/dema/huta.js');
+  else await import('/dema/huta-bateria.js');
+</script>
 </body>
 </html>

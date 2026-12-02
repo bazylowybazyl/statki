@@ -204,10 +204,6 @@ const PERF_PANEL_HTML = `
     <div class="perf-bar" id="barHardpoints" style="width:0%;background:#34d399"></div>
   </div>
 
-  <div class="perf-row"><span class="perf-label"> |- HUD/nav</span><span class="perf-val" id="perfHudNav">--</span></div>
-  <div class="perf-bar-bg">
-    <div class="perf-bar" id="barHudNav" style="width:0%;background:#a3e635"></div>
-  </div>
 
   <div class="perf-row" title="Praca decyzyjna wyjęta z kroku fizyki do klatek bez kroku (mózgi AI, skan i czujniki, integralność) — ms na klatkę"><span class="perf-label">Poza krokiem</span><span class="perf-val" id="perfOffStep">--</span></div>
 
@@ -458,7 +454,6 @@ export const PerfHUD = {
       projectileTime: 0,
       destructiblePrepTime: 0,
       hardpointTime: 0,
-      hudNavTime: 0,
       offStepTime: 0,
       worldZoneTime: 0,
       playerSystemsTime: 0,
@@ -559,8 +554,6 @@ export const PerfHUD = {
       destructiblePrepPerStep: 0,
       hardpointTime: 0,
       hardpointPerStep: 0,
-      hudNavTime: 0,
-      hudNavPerStep: 0,
       offStepTime: 0,
       worldZoneTime: 0,
       worldZonePerStep: 0,
@@ -661,7 +654,7 @@ export const PerfHUD = {
       'perfBulletNpcHit', 'perfBulletAsteroids', 'perfBulletRing',
       'perfBulletMiscHits', 'perfNpcFire', 'perfNpcFireScan',
       'perfNpcFireSpawn', 'perfDestructiblePrep',
-      'perfHardpoints', 'perfHudNav', 'perfOffStep'
+      'perfHardpoints', 'perfOffStep'
     ],
     ai: [
       'perfAiSquads', 'perfAiSupportWing', 'perfAiNpcStep',
@@ -721,7 +714,6 @@ export const PerfHUD = {
       projectiles: document.getElementById('perfProjectiles'),
       destructiblePrep: document.getElementById('perfDestructiblePrep'),
       hardpoints: document.getElementById('perfHardpoints'),
-      hudNav: document.getElementById('perfHudNav'),
       offStep: document.getElementById('perfOffStep'),
       worldZone: document.getElementById('perfWorldZone'),
       playerSystems: document.getElementById('perfPlayerSystems'),
@@ -806,7 +798,6 @@ export const PerfHUD = {
       barProjectiles: document.getElementById('barProjectiles'),
       barDestructiblePrep: document.getElementById('barDestructiblePrep'),
       barHardpoints: document.getElementById('barHardpoints'),
-      barHudNav: document.getElementById('barHudNav'),
       barWorldZone: document.getElementById('barWorldZone'),
       barPlayerSystems: document.getElementById('barPlayerSystems'),
       barScanUi: document.getElementById('barScanUi'),
@@ -1102,8 +1093,6 @@ export const PerfHUD = {
     this.display.destructiblePrepPerStep = this.accum.destructiblePrepTime / Math.max(1, this.accum.physicsSteps);
     this.display.hardpointTime = this.accum.hardpointTime / frames;
     this.display.hardpointPerStep = this.accum.hardpointTime / Math.max(1, this.accum.physicsSteps);
-    this.display.hudNavTime = this.accum.hudNavTime / frames;
-    this.display.hudNavPerStep = this.accum.hudNavTime / Math.max(1, this.accum.physicsSteps);
     this.display.offStepTime = this.accum.offStepTime / frames;
     this.display.worldZoneTime = this.accum.worldZoneTime / frames;
     this.display.worldZonePerStep = this.accum.worldZoneTime / Math.max(1, this.accum.physicsSteps);
@@ -1417,7 +1406,6 @@ export const PerfHUD = {
     setMsWithStep(e.npcFireSpawn, d.npcFireSpawnTime, d.npcFireSpawnPerStep);
     setMsWithStep(e.destructiblePrep, d.destructiblePrepTime, d.destructiblePrepPerStep);
     setMsWithStep(e.hardpoints, d.hardpointTime, d.hardpointPerStep);
-    setMsWithStep(e.hudNav, d.hudNavTime, d.hudNavPerStep);
     if (e.offStep) e.offStep.textContent = `${d.offStepTime.toFixed(2)} ms`;
     setMs(e.draw, d.drawTime);
     setMs(e.renderPrep, d.renderPrepTime);
@@ -1481,7 +1469,6 @@ export const PerfHUD = {
     setBar(e.barNpcFireSpawn, d.npcFireSpawnTime);
     setBar(e.barDestructiblePrep, d.destructiblePrepTime);
     setBar(e.barHardpoints, d.hardpointTime);
-    setBar(e.barHudNav, d.hudNavTime);
     setBar(e.barDraw, d.drawTime);
     setBar(e.barRenderPrep, d.renderPrepTime);
     setBar(e.barRender3dUpdate, d.render3dUpdateTime);
@@ -1648,7 +1635,6 @@ export const PerfHUD = {
     this.accum.projectileTime = 0;
     this.accum.destructiblePrepTime = 0;
     this.accum.hardpointTime = 0;
-    this.accum.hudNavTime = 0;
     this.accum.offStepTime = 0;
     this.accum.worldZoneTime = 0;
     this.accum.playerSystemsTime = 0;

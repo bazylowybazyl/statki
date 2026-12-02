@@ -25,11 +25,23 @@
 // CIENIE: ziarno w locie i ziarno toczące się rzuca plamkę cienia na stos pod sobą (`shadowMaterial`: prześwit pod
 // ciałem niesie rekord ruchomego ziarna), dzwon — krążek cienia na ładunku; dno pod ziarnami i przy podstawie kopca
 // jest ściemnione (cień kontaktowy w podkładzie).
+//
+// EGZEMPLARZE (bateria trzech pieców, etap 5b — wzór etapu 0 `wytop/wspolneTSL.js`): WĘZŁY uniformów i MATERIAŁY powstają
+// RAZ na moduł (`rudaNodes()`, `rudaMaterials()` — jeden graf, ten sam WGSL i ten sam pipeline dla każdego stanowiska),
+// a każdy `RudaObraz` ma własny ZESTAW WARTOŚCI (`createRudaValues` — uchwyty `{ value }`; kod klatki pisze `U.x.value`
+// jak dawniej). Węzeł czyta wartość stanowiska rysowanej siatki (`uniform().onObjectUpdate`): stan wisi w `userData.ruda`
+// siatki albo przodka (`rudaStateOf`). Graf pojedynczego stanowiska jest bit w bit ten sam co przy uniformach wbudowanych.
+// PARTIA STANOWISK (`RudaPartia`, tylko bateria): stosy obu krat, ziarna w ruchu z cieniami trzech stanowisk w JEDNYM
+// rysunku na rodzaj — wspólny bufor instancji z zakresem na stanowisko, numer stanowiska z indeksu instancji (granice
+// w uniformie obiektu), wartości stanowiska (barwy i wielkość rudy, przekształcenie: przesunięcie stanowiska, poza statku
+// dla kraty ładowni, widoczność) w tablicy `rudaSlots`. To osobny wariant grafu (budowany raz); strony z jednym
+// stanowiskiem go nie używają.
 import * as THREE from 'three';
 import { NodeMaterial } from 'three/webgpu';
 import {
   Discard, Fn, If, abs, attribute, cameraProjectionMatrix, cameraViewMatrix, clamp, cross, dFdx, dFdy, dot, float, floor, fract,
-  length, max, min, mix, mod, modelViewMatrix, normalize, pow, sign, sin, smoothstep, step, uniform, varyingProperty, vec2, vec3, vec4
+  instanceIndex, int, length, max, min, mix, mod, modelViewMatrix, normalize, pow, sign, sin, smoothstep, step, uniform, uniformArray,
+  varyingProperty, vec2, vec3, vec4
 } from 'three/tsl';
 import { scalZakresy, zbierzZakres, zbierzZakresy, zbierzZakresyCaly } from '../../../../src/3d/zakresyWysylki.js';
 import { PORT_SPACE_LIGHT } from '../../../../src/3d/portBuildings/portBuildings3D.js';
@@ -42,6 +54,144 @@ const COL_STRIDE = 32;            // instancja kolumny: x, z, y wierzchu, n | ot
 const UNDER_DROP = 3.6;           // podkład leży tyle pod środkiem wierzchniego ziarna
 const OFF_XZ = 3 / 127;
 const OFF_Y = 2.55 / 127;
+
+// ---------------------------------------------------------------------------
+// Wartości egzemplarza (stanowisko) i węzły raz na moduł
+
+/** Klucze wartości: [nazwa, wymiar] (1 — float, 3 — vec3, 4 — vec4) — typ węzła jak przy dawnych `uniform(…)`. */
+const U_KEYS = Object.freeze([
+  ['sunDir', 3], ['sunColor', 3], ['ambient', 3], ['light', 4], ['shade0', 3], ['shade1', 3], ['shade2', 3], ['vein', 3], ['dust', 3],
+  ['sheen', 1], ['grain', 4], ['frame', 4], ['sunSt', 3], ['shadow', 4], ['bell', 4], ['bellA', 4]
+]);
+const F_KEYS = Object.freeze([['colA', 3], ['colB', 3], ['pitch', 4], ['cut0', 4], ['cut1', 4], ['stain', 4], ['zone', 1]]);
+const H_KEYS = Object.freeze([['box', 4], ['y', 4], ['colA', 3], ['colB', 3]]);
+const zeroOf = (n) => (n === 1 ? 0 : n === 3 ? new THREE.Vector3(0, 0, 0) : new THREE.Vector4(0, 0, 0, 0));
+const v3o = (x, y, z) => ({ value: new THREE.Vector3(x, y, z) });
+const v4o = (x, y, z, w) => ({ value: new THREE.Vector4(x, y, z, w) });
+
+/**
+ * ZESTAW WARTOŚCI stanowiska: { U, F: { bunker, hold }, H } — uchwyty `{ value }` z wartościami jak dawne `uniform(…)`
+ * (`geo` — geometria stanowiska: szczelina taśmy, cel strugi, ładownia; bez — wartości obojętne; `sunDir` — żywy
+ * `THREE.Vector3` kierunku słońca budowli).
+ */
+export function createRudaValues(geo = null, sunDir = null) {
+  const sun = PORT_SPACE_LIGHT.sunColor;
+  const U = {
+    sunDir: { value: sunDir || new THREE.Vector3(0, 0, 1) },
+    sunColor: v3o(sun[0], sun[1], sun[2]),
+    ambient: v3o(0.11, 0.118, 0.14),
+    light: v4o(1.0, 1.0, 1.0, 0.0),                 // mnożniki: słońce, niebo, odbicie
+    shade0: v3o(0.3, 0.1, 0.05),
+    shade1: v3o(0.5, 0.18, 0.1),
+    shade2: v3o(0.66, 0.3, 0.17),
+    vein: v3o(0.6, 0.6, 0.6),
+    dust: v3o(0.5, 0.3, 0.2),
+    sheen: { value: 0.5 },
+    grain: v4o(3.5, 0.1, 0.86, 0.9),                // promień bryłki, rozjaśnienie w locie, jasność barwy, siła nachylenia stosu
+    frame: v4o(1, 1000, 1.5, 1),                    // alfa kroku, px na j. × odległość, min px, siła połysku
+    sunSt: v3o(-0.6, 0.75, 0.25),                   // kierunek ku słońcu w układzie stanowiska (x, y w górę, z)
+    shadow: v4o(0.8, -0.3, 3.2, 0.34),              // cień ziarna: przesunięcie x, z na jednostkę prześwitu, uniesienie nad stos, krycie
+    bell: v4o(0, 0, 0, 34),                         // cień dzwonu: x, wysokość powierzchni, z, promień
+    bellA: v4o(0, 0, 0, 0)                          // krycie cienia dzwonu
+  };
+  const slot = geo ? geo.belt.slot : null;          // szczelina w posadzce, którą taśma wychodzi spod dna
+  const F = {
+    bunker: {
+      colA: v3o(0.04, 0.043, 0.05), colB: v3o(0.062, 0.065, 0.072),
+      pitch: v4o(142, 1.1, 0.12, 0.5),
+      cut0: slot ? v4o(slot.x0, slot.z0, slot.x1, slot.z1) : v4o(1, 1, -1, -1),
+      cut1: v4o(1, 1, -1, -1),
+      // nalot rudy na posadzce: środek (cel strugi), promień pełnego nalotu, promień zaniku
+      stain: geo ? v4o(geo.spout.target.x, geo.spout.target.z, 260, 760) : v4o(0, 0, 0, 0),
+      zone: { value: 0 }
+    },
+    hold: {
+      colA: v3o(0.075, 0.083, 0.098), colB: v3o(0.105, 0.114, 0.13),
+      pitch: v4o(63, 0.9, 0.16, 0.5),
+      cut0: v4o(1, 1, -1, -1), cut1: v4o(1, 1, -1, -1),
+      stain: v4o(0, 0, 0, 0),
+      zone: { value: 1 }
+    }
+  };
+  const Hd = geo ? geo.hold : null;
+  const H = {
+    box: Hd ? v4o(Hd.x0, Hd.z0, Hd.x1, Hd.z1) : v4o(0, 0, 0, 0),
+    y: Hd ? v4o(Hd.floorY, Hd.coamingY, geo.ship.deck, 0) : v4o(0, 0, 0, 0),
+    colA: v3o(0.085, 0.095, 0.112), colB: v3o(0.125, 0.136, 0.155)
+  };
+  return { U, F, H };
+}
+
+const DEFAULT_STATE = createRudaValues();
+/** Zestaw wartości dla obiektu: `userData.ruda` obiektu albo najbliższego przodka; brak — wartości domyślne. */
+export function rudaStateOf(object) {
+  for (let o = object; o; o = o.parent) {
+    const s = o.userData && o.userData.ruda;
+    if (s) return s;
+  }
+  return DEFAULT_STATE;
+}
+
+let _nodes = null;
+/** WĘZŁY uniformów obrazu rudy — jeden komplet na moduł; węzeł bierze wartość z zestawu rysowanej siatki. */
+export function rudaNodes() {
+  if (_nodes) return _nodes;
+  const N = { U: {}, F: { bunker: {}, hold: {} }, H: {} };
+  for (const [k, n] of U_KEYS) N.U[k] = uniform(zeroOf(n)).onObjectUpdate((f) => rudaStateOf(f.object).U[k].value);
+  for (const kind of ['bunker', 'hold']) for (const [k, n] of F_KEYS) N.F[kind][k] = uniform(zeroOf(n)).onObjectUpdate((f) => rudaStateOf(f.object).F[kind][k].value);
+  for (const [k, n] of H_KEYS) N.H[k] = uniform(zeroOf(n)).onObjectUpdate((f) => rudaStateOf(f.object).H[k].value);
+  _nodes = N;
+  return N;
+}
+
+// ---- partia stanowisk: tablica wartości stanowisk i granice zakresów w buforze partii
+/** Najwięcej stanowisk w partii; wpisów vec4 na stanowisko w `rudaSlots`. */
+export const RUDA_SLOTS = 3;
+export const SLOT_W = 8;
+/**
+ * Wpisy tablicy stanowiska (vec4): 0 — odcień 0 + połysk, 1 — odcień 1 + promień bryłki, 2 — odcień 2, 3 — żyłka,
+ * 4 — przekształcenie zasieku i ziaren w ruchu (cos, sin, tx, tz: przesunięcie stanowiska), 5 — przekształcenie kraty
+ * ładowni (poza statku), 6 — wolny, 7 — widoczność (ładownia, 1).
+ */
+export const SLOT_E = Object.freeze({ shade0: 0, shade1: 1, shade2: 2, vein: 3, xfBunker: 4, xfHold: 5, vis: 7 });
+let _slotNodes = null;
+/** Węzły partii: tablica stanowisk (stała nazwa bufora — pułapka 25) i granice zakresów w siatce partii (`userData.rudaSlotB`). */
+export function rudaSlotNodes() {
+  if (_slotNodes) return _slotNodes;
+  const values = [];
+  for (let i = 0; i < RUDA_SLOTS * SLOT_W; i++) values.push(new THREE.Vector4(0, 0, 0, 0));
+  const arr = uniformArray(values, 'vec4').setName('rudaSlots');
+  // (granica stanowiska 1, granica stanowiska 2 [instancje], wpis przekształcenia (4 / 5), widoczność: 0 — wpis 7.x, 1 — 7.y)
+  const bounds = uniform(new THREE.Vector4(0, 0, 0, 0)).onObjectUpdate((f) => f.object.userData.rudaSlotB);
+  _slotNodes = { arr, values, bounds };
+  return _slotNodes;
+}
+
+/**
+ * Kontekst stanowiska w wierzchołkach siatki partii (wołać w `Fn`): numer stanowiska z indeksu instancji, wartości
+ * stanowiska w zmiennych przypisanych przed użyciem (pułapki 36 / 39), zestaw `U` z barwami i wielkością rudy stanowiska,
+ * przekształcenie punktu układu stanowiska (`place`) i widoczność.
+ */
+function slotContext(U) {
+  const S = rudaSlotNodes();
+  const fi = float(0.0).toVar();
+  fi.assign(float(instanceIndex));
+  const slot = float(0.0).toVar();
+  slot.assign(step(S.bounds.x, fi).add(step(S.bounds.y, fi)));
+  const at = (k) => S.arr.element(int(slot.mul(SLOT_W).add(k)));
+  const e0 = vec4(0.0).toVar(); e0.assign(at(SLOT_E.shade0));
+  const e1 = vec4(0.0).toVar(); e1.assign(at(SLOT_E.shade1));
+  const e2 = vec4(0.0).toVar(); e2.assign(at(SLOT_E.shade2));
+  const e3 = vec4(0.0).toVar(); e3.assign(at(SLOT_E.vein));
+  const xf = vec4(0.0).toVar(); xf.assign(S.arr.element(int(slot.mul(SLOT_W).add(S.bounds.z))));
+  const e7 = vec4(0.0).toVar(); e7.assign(at(SLOT_E.vis));
+  const vis = float(0.0).toVar();
+  vis.assign(mix(e7.x, e7.y, S.bounds.w));
+  const Us = { ...U, shade0: e0.xyz, shade1: e1.xyz, shade2: e2.xyz, vein: e3.xyz, sheen: e0.w, grain: vec4(e1.w, U.grain.y, U.grain.z, U.grain.w) };
+  /** Punkt układu stanowiska (x, wysokość, z) → układ partii: obrót w planie i przesunięcie. */
+  const place = (p) => vec3(xf.x.mul(p.x).sub(xf.y.mul(p.z)).add(xf.z), p.y, xf.y.mul(p.x).add(xf.x.mul(p.z)).add(xf.w));
+  return { U: Us, place, vis, sheen: e0.w };
+}
 
 // ---------------------------------------------------------------------------
 // Kształty bryłek
@@ -279,12 +429,17 @@ function nodeMaterial(name, vertex, fragment) {
   return m;
 }
 
-/** Ziarna w ruchu: iCur / iPrev (pozycje stanowiska), iQ (kwaternion), iM (cechy, rodzaj). */
-function movingMaterial(U) {
+/**
+ * Ziarna w ruchu: iCur / iPrev (pozycje stanowiska), iQ (kwaternion), iM (cechy, rodzaj). `slots` — wariant partii
+ * stanowisk (wartości rudy i przesunięcie stanowiska z `rudaSlots`, połysk do fragmentu w `vL.w`).
+ */
+function movingMaterial(U0, slots = false) {
   const vP = varyingProperty('vec3', 'vRuP');
   const vC = varyingProperty('vec3', 'vRuC');
   const vL = varyingProperty('vec4', 'vRuL');
   const vertex = Fn(() => {
+    const SC = slots ? slotContext(U0) : null;
+    const U = SC ? SC.U : U0;
     const iCur = attribute('iCur', 'vec3');
     const iPrev = attribute('iPrev', 'vec3');
     const iQ = attribute('iQ', 'vec4');
@@ -320,29 +475,36 @@ function movingMaterial(U) {
     const ch = vec3(0.0).toVar();
     ch.assign(vec3(c.x, heightOf(c.y, zone), c.z));
     const mvC = vec4(0.0).toVar();
-    mvC.assign(modelViewMatrix.mul(vec4(ch, 1.0)));
+    mvC.assign(modelViewMatrix.mul(vec4(SC ? SC.place(ch) : ch, 1.0)));
     const ppu = float(0.0).toVar();
     ppu.assign(U.frame.y.div(max(mvC.z.negate(), 1.0)));
     const boost = float(0.0).toVar();
     boost.assign(max(float(1.0), U.frame.z.div(max(sc.mul(1.7).mul(ppu), 1e-4))));
     const mv = vec4(0.0).toVar();
-    mv.assign(modelViewMatrix.mul(vec4(ch.add(r.mul(sc).mul(boost)), 1.0)));
+    const pl = ch.add(r.mul(sc).mul(boost));
+    mv.assign(modelViewMatrix.mul(vec4(SC ? SC.place(pl) : pl, 1.0)));
     vP.assign(mv.xyz);
     vC.assign(grainColor(U, tr));
     // w locie ziarno łapie pełne słońce i nieco pyłu wokół — odcina się od stosu
-    vL.assign(vec4(flying.mul(U.grain.y).add(1.0), mix(float(1.0), float(0.8), step(3.5, kind)), tr.vein, 0.0));
+    vL.assign(vec4(flying.mul(U.grain.y).add(1.0), mix(float(1.0), float(0.8), step(3.5, kind)), tr.vein, SC ? SC.sheen : 0.0));
     return cameraProjectionMatrix.mul(mv);
   })();
-  const fragment = Fn(() => vec4(grainLight(U, vP, vC, vL), 1.0))();
-  return nodeMaterial('RudaZiarnoRuch', vertex, fragment);
+  const fragment = Fn(() => vec4(grainLight(slots ? { ...U0, sheen: vL.w } : U0, vP, vC, vL), 1.0))();
+  return nodeMaterial(slots ? 'RudaZiarnoRuchPartia' : 'RudaZiarnoRuch', vertex, fragment);
 }
 
-/** Ziarna stosu: iCol (x, z, y wierzchu, n), iSh (otwarcie szczelin, cień, nachylenie ku słońcu, wklęsłość), iSlot (przesunięcie, cechy + 256 · głębokość), iQ. */
-function pileMaterial(U) {
+/**
+ * Ziarna stosu: iCol (x, z, y wierzchu, n), iSh (otwarcie szczelin, cień, nachylenie ku słońcu, wklęsłość), iSlot
+ * (przesunięcie, cechy + 256 · głębokość), iQ. `slots` — wariant partii stanowisk (jak `movingMaterial`; krata ładowni
+ * jedzie pozą statku stanowiska, niewidoczna ładownia nie rysuje się).
+ */
+function pileMaterial(U0, slots = false) {
   const vP = varyingProperty('vec3', 'vRsP');
   const vC = varyingProperty('vec3', 'vRsC');
   const vL = varyingProperty('vec4', 'vRsL');
   const vertex = Fn(() => {
+    const SC = slots ? slotContext(U0) : null;
+    const U = SC ? SC.U : U0;
     const iCol = attribute('iCol', 'vec4');
     const iSh = attribute('iSh', 'vec4');
     const iSlot = attribute('iSlot', 'vec4');
@@ -366,26 +528,27 @@ function pileMaterial(U) {
     const ch = vec3(0.0).toVar();
     ch.assign(vec3(iCol.x.add(iSlot.x), heightOf(iCol.z.add(iSlot.y), zone), iCol.y.add(iSlot.z)));
     const mvC = vec4(0.0).toVar();
-    mvC.assign(modelViewMatrix.mul(vec4(ch, 1.0)));
+    mvC.assign(modelViewMatrix.mul(vec4(SC ? SC.place(ch) : ch, 1.0)));
     const ppu = float(0.0).toVar();
     ppu.assign(U.frame.y.div(max(mvC.z.negate(), 1.0)));
     const boost = float(0.0).toVar();
     boost.assign(max(float(1.0), U.frame.z.div(max(sc.mul(1.7).mul(ppu), 1e-4))));
     const mv = vec4(0.0).toVar();
-    mv.assign(modelViewMatrix.mul(vec4(ch.add(r.mul(sc).mul(boost)), 1.0)));
+    const pl = ch.add(r.mul(sc).mul(boost));
+    mv.assign(modelViewMatrix.mul(vec4(SC ? SC.place(pl) : pl, 1.0)));
     vP.assign(mv.xyz);
     vC.assign(grainColor(U, tr));
     // głębsze ziarno kolumny: mniej słońca i mniej nieba (widać je tylko przez szczeliny)
     const deep = float(0.0).toVar();
     deep.assign(float(1.0).div(depth.mul(1.1).add(1.0)));
-    vL.assign(vec4(iSh.y.mul(deep).mul(clamp(iSh.z.sub(1.0).mul(U.grain.w).add(1.0), 0.1, 1.45)).mul(mix(float(1.0), iSh.w, 0.6)), iSh.x.mul(mix(float(0.55), float(1.0), deep)).mul(iSh.w), tr.vein, 0.0));
+    vL.assign(vec4(iSh.y.mul(deep).mul(clamp(iSh.z.sub(1.0).mul(U.grain.w).add(1.0), 0.1, 1.45)).mul(mix(float(1.0), iSh.w, 0.6)), iSh.x.mul(mix(float(0.55), float(1.0), deep)).mul(iSh.w), tr.vein, SC ? SC.sheen : 0.0));
     const clip = vec4(0.0).toVar();
     clip.assign(cameraProjectionMatrix.mul(mv));
-    If(present.lessThan(0.5), () => { clip.assign(vec4(2.0, 2.0, 2.0, 1.0)); });
+    If(SC ? present.mul(SC.vis).lessThan(0.5) : present.lessThan(0.5), () => { clip.assign(vec4(2.0, 2.0, 2.0, 1.0)); });
     return clip;
   })();
-  const fragment = Fn(() => vec4(grainLight(U, vP, vC, vL), 1.0))();
-  return nodeMaterial('RudaZiarnoStos', vertex, fragment);
+  const fragment = Fn(() => vec4(grainLight(slots ? { ...U0, sheen: vL.w } : U0, vP, vC, vL), 1.0))();
+  return nodeMaterial(slots ? 'RudaZiarnoStosPartia' : 'RudaZiarnoStos', vertex, fragment);
 }
 
 /**
@@ -484,10 +647,12 @@ function underlayMaterial(U, F, name) {
  * leży pod ziarnem na wysokości powierzchni (prześwit z rekordu), przesunięty od słońca; im wyżej ziarno, tym plamka
  * większa i słabsza. Ziarna rury i taśmy cienia nie rzucają (jadą w rurze / po taśmie).
  */
-function shadowMaterial(U) {
+function shadowMaterial(U0, slots = false) {
   const vUv = varyingProperty('vec2', 'vRcU');
   const vA = varyingProperty('float', 'vRcA');
   const vertex = Fn(() => {
+    const SC = slots ? slotContext(U0) : null;
+    const U = SC ? SC.U : U0;
     const p = attribute('position', 'vec3');
     const iCur = attribute('iCur', 'vec3');
     const iPrev = attribute('iPrev', 'vec3');
@@ -509,7 +674,7 @@ function shadowMaterial(U) {
     const g = vec3(0.0).toVar();
     g.assign(vec3(c.x.add(U.shadow.x.mul(reach)).add(p.x.mul(r)), heightOf(c.y.sub(3.0).sub(h).add(U.shadow.z), K.zone), c.z.add(U.shadow.y.mul(reach)).add(p.z.mul(r))));
     const mv = vec4(0.0).toVar();
-    mv.assign(modelViewMatrix.mul(vec4(g, 1.0)));
+    mv.assign(modelViewMatrix.mul(vec4(SC ? SC.place(g) : g, 1.0)));
     vUv.assign(p.xz);
     // wysoko nad stosem (struga tuż za wylotem) cienia nie ma: plamka pojawia się, gdy ziarno schodzi ku powierzchni
     vA.assign(on.mul(U.shadow.w).div(h.mul(0.022).add(1.0)).mul(float(1.0).sub(smoothstep(110.0, 200.0, h))));
@@ -523,7 +688,7 @@ function shadowMaterial(U) {
     d.assign(length(vUv));
     return vec4(0.0, 0.0, 0.0, clamp(float(1.0).sub(smoothstep(0.25, 1.0, d)).mul(vA), 0.0, 1.0));
   })();
-  const m = nodeMaterial('RudaCienZiarna', vertex, fragment);
+  const m = nodeMaterial(slots ? 'RudaCienZiarnaPartia' : 'RudaCienZiarna', vertex, fragment);
   m.transparent = true;
   m.depthWrite = false;
   m.side = THREE.DoubleSide;
@@ -652,7 +817,11 @@ function depthOnlyMaterial(name, erase) {
 // Krata w obrazie: bufor instancji kolumn + podkład
 
 class GridView {
-  constructor({ nx, nz, x0, z0, floorY, group, mats, bases, name, underMat, zone = 0 }) {
+  /**
+   * `shared` — (partia stanowisk) { data, buf, base }: kolumny kraty piszą się w zakres bufora partii od instancji `base`
+   * (siatki stosu rysuje partia), bez własnych siatek stosu.
+   */
+  constructor({ nx, nz, x0, z0, floorY, group, mats, bases, name, underMat, zone = 0, shared = null, double = false }) {
     this.sun = [-0.6, 0.75, 0.25];
     this.zoneAdd = zone ? 1024 : 0;       // znacznik strefy ładowni w liczbie ziaren kolumny (shader: wysokość 1:1)
     this.nx = nx;
@@ -661,7 +830,15 @@ class GridView {
     this.name = name;
     const N = this.N;
     const a = GRAIN.cell;
-    this.inst = new Float32Array(N * COL_STRIDE);
+    this.off = shared ? shared.base * COL_STRIDE : 0;
+    // (K2-P, `double` — tylko partia) PODWÓJNY BUFOR KRATY: `inst` / `under` to kopia robocza (tu liczy się migawka —
+    // `prepare`, także przed klatką końca kroku), `gpu` / `underGpu` — tablice źródłowe wysyłki; `commit` przepisuje
+    // zmienione kolumny z kopii roboczej do źródła i dopiero wtedy zgłasza zakresy (te same, w tej samej kolejności co
+    // `apply`). Między `prepare` a `commit` na GPU zostaje stan poprzedniej migawki (zakresy innych stanowisk wspólnego
+    // bufora wysyłają ze źródła, nie z kopii roboczej).
+    this.double = !!(double && shared);
+    this.gpu = shared ? shared.data.subarray(this.off, this.off + N * COL_STRIDE) : new Float32Array(N * COL_STRIDE);
+    this.inst = this.double ? new Float32Array(N * COL_STRIDE) : this.gpu;
     this.floor = new Float32Array(N);
     this.cnt = new Uint8Array(N);          // liczba ziaren kolumny (bez znacznika strefy)
     for (let c = 0; c < N; c++) {
@@ -677,11 +854,13 @@ class GridView {
       this.inst[o + 6] = 1;
       this.inst[o + 7] = 1;
     }
-    this.buf = new THREE.InstancedInterleavedBuffer(this.inst, COL_STRIDE);
+    if (this.double) this.gpu.set(this.inst);
+    this.shared = !!shared;
+    this.buf = shared ? shared.buf : new THREE.InstancedInterleavedBuffer(this.inst, COL_STRIDE);
     this.slots = [];
     this.meshes = [];
     // trzy głębokości × dwie szczegółowości bryłki (z bliska 14 ścian, z daleka 8)
-    for (const lod of ['near', 'far']) {
+    for (const lod of (shared ? [] : ['near', 'far'])) {
       for (let s = 0; s < 3; s++) {
         if (lod === 'far' && s === 2) continue;
         const g = instancedGeometry(bases[lod]);
@@ -711,6 +890,12 @@ class GridView {
     }
     this.under = new Float32Array(N * 4);
     for (let c = 0; c < N; c++) { this.under[c * 4] = this.inst[c * COL_STRIDE + 2]; this.under[c * 4 + 1] = 1; this.under[c * 4 + 2] = 1; }
+    this.underGpu = this.double ? Float32Array.from(this.under) : this.under;
+    // kolumny migawki przygotowanej, a jeszcze niewysłanej (`prepare` → `commit`)
+    this.pendCols = this.double ? new Int32Array(N) : null;
+    this.pendN = 0;
+    this.pendAll = false;
+    this.pending = false;
     const idx = new Uint32Array((nx - 1) * (nz - 1) * 6);
     let w = 0;
     for (let j = 0; j < nz - 1; j++) {
@@ -722,7 +907,7 @@ class GridView {
     }
     const ug = new THREE.BufferGeometry();
     ug.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    this.underAttr = new THREE.BufferAttribute(this.under, 4);
+    this.underAttr = new THREE.BufferAttribute(this.underGpu, 4);
     ug.setAttribute('aU', this.underAttr);
     ug.setIndex(new THREE.BufferAttribute(idx, 1));
     this.underMesh = new THREE.Mesh(ug, underMat);
@@ -844,20 +1029,79 @@ class GridView {
     inst[c * COL_STRIDE + 7] = cav;
   }
 
+  /**
+   * (K2-P, podwójny bufor) Migawka do kopii roboczej — te same obliczenia co `apply`, bez zakresów wysyłki; kolumny
+   * zapamiętane do `commit`. Zwraca liczbę kolumn.
+   */
+  prepare(all, count, cols, rec, recF) {
+    if (this.pending) throw new Error(`ruda ${this.name}: prepare przed commit poprzedniej migawki`);
+    const N = this.N;
+    const inst = this.inst;
+    const under = this.under;
+    this.pending = true;
+    if (all) {
+      for (let c = 0; c < N; c++) this._column(c, rec, recF, c * 8);
+      for (let c = 0; c < N; c++) { this._slope(c); this._under(c); under[c * 4 + 2] = inst[c * COL_STRIDE + 4] * Math.min(1, inst[c * COL_STRIDE + 7]); }
+      this.pendAll = true;
+      this.pendN = 0;
+      return N;
+    }
+    const P = this.pendCols;
+    for (let q = 0; q < count; q++) { const c = cols[q]; P[q] = c; this._column(c, rec, recF, q * 8); }
+    for (let q = 0; q < count; q++) {
+      const c = cols[q];
+      this._slope(c);
+      this._under(c);
+      under[c * 4 + 2] = inst[c * COL_STRIDE + 4] * Math.min(1, inst[c * COL_STRIDE + 7]);
+    }
+    this.pendAll = false;
+    this.pendN = count;
+    return count;
+  }
+  /** (K2-P) Przygotowana migawka → źródło wysyłki (zmienione kolumny) i zakresy — ta sama wysyłka co `apply`. */
+  commit() {
+    if (!this.pending) return;
+    this.pending = false;
+    const inst = this.inst;
+    const gpu = this.gpu;
+    const under = this.under;
+    const ug = this.underGpu;
+    if (this.pendAll) {
+      gpu.set(inst);
+      ug.set(under);
+      zbierzZakresy(this.buf, this.off, this.N * COL_STRIDE);
+      zbierzZakresyCaly(this.underAttr);
+      return;
+    }
+    const P = this.pendCols;
+    const off = this.off;
+    for (let q = 0; q < this.pendN; q++) {
+      const c = P[q];
+      const o = c * COL_STRIDE;
+      for (let k = 0; k < COL_STRIDE; k++) gpu[o + k] = inst[o + k];
+      const u = c * 4;
+      ug[u] = under[u]; ug[u + 1] = under[u + 1]; ug[u + 2] = under[u + 2]; ug[u + 3] = under[u + 3];
+      zbierzZakresy(this.buf, off + o, COL_STRIDE);
+      zbierzZakresy(this.underAttr, u, 4);
+    }
+  }
+
   /** `recF` — te same bajty co `rec` jako f32 (widok z migawki, bez tworzenia tablicy przy każdym wpisie). */
   apply(all, count, cols, rec, recF) {
+    if (this.double) { const n = this.prepare(all, count, cols, rec, recF); this.commit(); return n; }
     if (all) {
       const N = this.N;
       for (let c = 0; c < N; c++) this._column(c, rec, recF, c * 8);
       for (let c = 0; c < N; c++) { this._slope(c); this._under(c); this.under[c * 4 + 2] = this.inst[c * COL_STRIDE + 4] * Math.min(1, this.inst[c * COL_STRIDE + 7]); }
-      zbierzZakresyCaly(this.buf);
+      if (this.shared) zbierzZakresy(this.buf, this.off, N * COL_STRIDE); else zbierzZakresyCaly(this.buf);
       zbierzZakresyCaly(this.underAttr);
       return N;
     }
+    const off = this.off;
     for (let q = 0; q < count; q++) {
       const c = cols[q];
       this._column(c, rec, recF, q * 8);
-      zbierzZakresy(this.buf, c * COL_STRIDE, COL_STRIDE);
+      zbierzZakresy(this.buf, off + c * COL_STRIDE, COL_STRIDE);
       zbierzZakresy(this.underAttr, c * 4, 4);
     }
     for (let q = 0; q < count; q++) {
@@ -871,7 +1115,7 @@ class GridView {
 
   /** Scal zakresy przed rysunkiem (raz na klatkę po zapisach). */
   flush() {
-    scalZakresy(this.buf, COL_STRIDE * 24);
+    if (!this.shared) scalZakresy(this.buf, COL_STRIDE * 24);       // bufor partii scala partia (raz na klatkę)
     scalZakresy(this.underAttr, 4 * 48);
   }
 
@@ -881,64 +1125,83 @@ class GridView {
 }
 
 // ---------------------------------------------------------------------------
+// Materiały i geometrie bryłek — RAZ na moduł (wszystkie stanowiska)
 
-const v3 = (a) => new THREE.Vector3(a[0], a[1], a[2]);
+let _mats = null;
+/** Materiały obrazu rudy (jeden graf na rodzaj, wspólny dla stanowisk): ziarna, podkłady, cienie, wykładzina, głębia. */
+export function rudaMaterials() {
+  if (_mats) return _mats;
+  const N = rudaNodes();
+  _mats = {
+    moving: movingMaterial(N.U), pile: pileMaterial(N.U), shadow: shadowMaterial(N.U), bellShadow: bellShadowMaterial(N.U),
+    underBunker: underlayMaterial(N.U, N.F.bunker, 'RudaPodkladZasiek'), underHold: underlayMaterial(N.U, N.F.hold, 'RudaPodkladLadownia'),
+    liner: linerMaterial(N.U, N.H), erase: depthOnlyMaterial('RudaLukGlebia', true), deck: depthOnlyMaterial('RudaPokladGlebia', false)
+  };
+  return _mats;
+}
+let _slotMats = null;
+/** Materiały PARTII stanowisk (wariant grafu z `rudaSlots`, budowany raz): ziarna w ruchu, stosy, cienie ziaren. */
+export function rudaSlotMaterials() {
+  if (_slotMats) return _slotMats;
+  const N = rudaNodes();
+  _slotMats = { moving: movingMaterial(N.U, true), pile: pileMaterial(N.U, true), shadow: shadowMaterial(N.U, true) };
+  return _slotMats;
+}
+let _bases = null;
+/** Geometrie bryłek (z bliska 11 punktów otoczki, z daleka 6) — raz na moduł. */
+function chunkBases() {
+  if (!_bases) _bases = { near: chunkGeometry(11, 20261114), far: chunkGeometry(6, 20261115) };
+  return _bases;
+}
+const SHADOW_QUAD = new Float32Array([-1, 0, -1, 1, 0, -1, 1, 0, 1, -1, 0, -1, 1, 0, 1, -1, 0, 1]);
+
+/**
+ * PRZEKSZTAŁCENIE KRATY ŁADOWNI pozą statku (ciało sztywne; raport 5a): punkt p układu stanowiska przy pirsie →
+ * R(kurs + π/2) · (p − (0, berthZ)) + (x, z). `out` = [cos, sin, tx, tz]: x' = cos·px − sin·pz + tx, z' = sin·px + cos·pz + tz.
+ */
+export function holdPoseXform(x, z, heading, berthZ, out = new Float64Array(4)) {
+  const th = heading + Math.PI / 2;
+  const c = Math.cos(th);
+  const s = Math.sin(th);
+  out[0] = c; out[1] = s; out[2] = x + berthZ * s; out[3] = z - berthZ * c;
+  return out;
+}
+/** Punkt kraty ładowni (układ stanowiska przy pirsie) → układ stanowiska przy pozie statku (`holdPoseXform`). */
+export function holdPointAt(px, pz, xf, out = [0, 0]) {
+  out[0] = xf[0] * px - xf[1] * pz + xf[2];
+  out[1] = xf[1] * px + xf[0] * pz + xf[3];
+  return out;
+}
 
 export class RudaObraz {
   /**
    * @param {object} o  root — grupa w układzie „hub” (macierz jak budowle portowe), geo — geometria stanowiska,
    *                    tune — TUNE stanowiska (pojemności pul), sunDir — THREE.Vector3 kierunku słońca w scenie
-   *                    (żywy obiekt budowli), layout — układ migawki (`snapLayout`)
+   *                    (żywy obiekt budowli), layout — układ migawki (`snapLayout`); (bateria) `belt: false` — bez własnej
+   *                    bryły taśmy (taśmę rysuje montaż), `partia` + `slot` — stosy i ziarna w ruchu w partii stanowisk
    */
-  constructor({ root, geo, tune, sunDir, layout, beltTrueHeight = false }) {
+  constructor({ root, geo, tune, sunDir, layout, beltTrueHeight = false, belt = true, partia = null, slot = 0, double = false }) {
     this.geo = geo;
     this.root = root;
+    // (K2-P, tylko z partią) PODWÓJNY BUFOR MIGAWKI: `prepareSnapshot` liczy migawkę do kopii roboczych (ziarna w ruchu —
+    // drugi bufor, kraty — kopia robocza `GridView`), `commitSnapshot` zamienia bufory i zgłasza wysyłkę; obraz zmienia się
+    // dopiero w `commitSnapshot`. `applySnapshot` = oba naraz (ta sama wysyłka co bez opcji).
+    this.double = !!(double && partia);
     // (runda 2 kompleksu, opcja domyślnie wyłączona) taśma 1:1 nad płaszczyzną gry — wznosi się do pieca rysowanego 1:1
     // (ziarna na niej: opcja stanowiska `beltTrueHeight`, znacznik strefy 1:1 w rekordzie); pod płaszczyzną bez różnicy
     this.beltTrueHeight = !!beltTrueHeight;
-    this.U = {
-      sunDir: uniform(sunDir),
-      sunColor: uniform(v3(PORT_SPACE_LIGHT.sunColor)),
-      ambient: uniform(new THREE.Vector3(0.11, 0.118, 0.14)),
-      light: uniform(new THREE.Vector4(1.0, 1.0, 1.0, 0.0)),            // mnożniki: słońce, niebo, odbicie
-      shade0: uniform(new THREE.Vector3(0.3, 0.1, 0.05)),
-      shade1: uniform(new THREE.Vector3(0.5, 0.18, 0.1)),
-      shade2: uniform(new THREE.Vector3(0.66, 0.3, 0.17)),
-      vein: uniform(new THREE.Vector3(0.6, 0.6, 0.6)),
-      dust: uniform(new THREE.Vector3(0.5, 0.3, 0.2)),
-      sheen: uniform(0.5),
-      grain: uniform(new THREE.Vector4(3.5, 0.1, 0.86, 0.9)),           // promień bryłki, rozjaśnienie w locie, jasność barwy, siła nachylenia stosu
-      frame: uniform(new THREE.Vector4(1, 1000, 1.5, 1)),               // alfa kroku, px na j. × odległość, min px, siła połysku
-      sunSt: uniform(new THREE.Vector3(-0.6, 0.75, 0.25)),              // kierunek ku słońcu w układzie stanowiska (x, y w górę, z)
-      shadow: uniform(new THREE.Vector4(0.8, -0.3, 3.2, 0.34)),         // cień ziarna: przesunięcie x, z na jednostkę prześwitu, uniesienie nad stos, krycie
-      bell: uniform(new THREE.Vector4(0, 0, 0, 34)),                    // cień dzwonu: x, wysokość powierzchni, z, promień
-      bellA: uniform(new THREE.Vector4(0, 0, 0, 0))                     // krycie cienia dzwonu
-    };
-    const U = this.U;
-    this.bases = { near: chunkGeometry(11, 20261114), far: chunkGeometry(6, 20261115) };
-    this.mats = { moving: movingMaterial(U), pile: pileMaterial(U), shadow: shadowMaterial(U), bellShadow: bellShadowMaterial(U) };
+    this.partia = partia;
+    this.slot = slot;
+    // zestaw wartości stanowiska (węzły i materiały wspólne — `rudaNodes`, `rudaMaterials`)
+    this.V = createRudaValues(geo, sunDir);
+    this.U = this.V.U;
+    this.F = this.V.F;
+    this.H = this.V.H;
+    root.userData.ruda = this.V;
+    this.bases = chunkBases();
+    this.mats = rudaMaterials();
+    this.underMats = { bunker: this.mats.underBunker, hold: this.mats.underHold };
     const B = geo.bunker;
-    const Bt = geo.belt;
-    const slot = Bt.slot;                 // szczelina w posadzce, którą taśma wychodzi spod dna
-    this.F = {
-      bunker: {
-        colA: uniform(new THREE.Vector3(0.04, 0.043, 0.05)), colB: uniform(new THREE.Vector3(0.062, 0.065, 0.072)),
-        pitch: uniform(new THREE.Vector4(142, 1.1, 0.12, 0.5)),
-        cut0: uniform(new THREE.Vector4(slot.x0, slot.z0, slot.x1, slot.z1)),
-        cut1: uniform(new THREE.Vector4(1, 1, -1, -1)),
-        // nalot rudy na posadzce: środek (cel strugi), promień pełnego nalotu, promień zaniku
-        stain: uniform(new THREE.Vector4(geo.spout.target.x, geo.spout.target.z, 260, 760)),
-        zone: uniform(0)
-      },
-      hold: {
-        colA: uniform(new THREE.Vector3(0.075, 0.083, 0.098)), colB: uniform(new THREE.Vector3(0.105, 0.114, 0.13)),
-        pitch: uniform(new THREE.Vector4(63, 0.9, 0.16, 0.5)),
-        cut0: uniform(new THREE.Vector4(1, 1, -1, -1)), cut1: uniform(new THREE.Vector4(1, 1, -1, -1)),
-        stain: uniform(new THREE.Vector4(0, 0, 0, 0)),
-        zone: uniform(1)
-      }
-    };
-    this.underMats = { bunker: underlayMaterial(U, this.F.bunker, 'RudaPodkladZasiek'), hold: underlayMaterial(U, this.F.hold, 'RudaPodkladLadownia') };
 
     this.bgGroup = new THREE.Group();
     this.bgGroup.name = 'Ruda zasiek';
@@ -948,17 +1211,18 @@ export class RudaObraz {
     this.fgGroup.name = 'Ruda FG';
     root.add(this.bgGroup, this.holdGroup, this.fgGroup);
 
-    this.bunker = new GridView({ nx: B.nx, nz: B.nz, x0: B.x0, z0: B.z0, floorY: B.floor, group: this.bgGroup, mats: this.mats, bases: this.bases, name: 'zasiek', underMat: this.underMats.bunker });
+    this.bunker = new GridView({ nx: B.nx, nz: B.nz, x0: B.x0, z0: B.z0, floorY: B.floor, group: this.bgGroup, mats: this.mats, bases: this.bases, name: 'zasiek', underMat: this.underMats.bunker, shared: partia ? partia.gridShare('bunker', slot) : null, double: this.double });
     const Hd = geo.hold;
-    this.hold = new GridView({ nx: Hd.nx, nz: Hd.nz, x0: Hd.x0, z0: Hd.z0, floorY: Hd.floorY, group: this.holdGroup, mats: this.mats, bases: this.bases, name: 'ladownia', underMat: this.underMats.hold, zone: 1 });
+    this.hold = new GridView({ nx: Hd.nx, nz: Hd.nz, x0: Hd.x0, z0: Hd.z0, floorY: Hd.floorY, group: this.holdGroup, mats: this.mats, bases: this.bases, name: 'ladownia', underMat: this.underMats.hold, zone: 1, shared: partia ? partia.gridShare('hold', slot) : null, double: this.double });
 
-    // ziarna w ruchu: FG = ciała ładowni + rura w oknach, BG = ciała zasieku + taśma
+    // ziarna w ruchu: FG = ciała ładowni + rura w oknach, BG = ciała zasieku + taśma (partia: tylko dane — rysuje partia)
     const total = layout.movingLen / MOVING_STRIDE;
     const capFg = tune.bodiesHold + tune.pipeCap;
     const capBg = total - capFg;
     this.moving = {};
     for (const [key, cap, group] of [['fg', capFg, this.fgGroup], ['bg', capBg, this.bgGroup]]) {
       const data = new Float32Array(cap * MOVING_STRIDE);
+      if (partia) { this.moving[key] = { data, buf: null, meshes: null, shadow: null, count: 0, cap, back: this.double ? new Float32Array(cap * MOVING_STRIDE) : null, backCount: 0 }; continue; }
       const buf = new THREE.InstancedInterleavedBuffer(data, MOVING_STRIDE);
       const meshes = {};
       for (const lod of ['near', 'far']) {
@@ -976,7 +1240,7 @@ export class RudaObraz {
       }
       // cień ziaren w ruchu: kwadrat w płaszczyźnie poziomej na tym samym buforze instancji
       const sg = new THREE.InstancedBufferGeometry();
-      sg.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, 0, -1, 1, 0, -1, 1, 0, 1, -1, 0, -1, 1, 0, 1, -1, 0, 1]), 3));
+      sg.setAttribute('position', new THREE.BufferAttribute(SHADOW_QUAD, 3));
       sg.setAttribute('iCur', new THREE.InterleavedBufferAttribute(buf, 3, 0));
       sg.setAttribute('iPrev', new THREE.InterleavedBufferAttribute(buf, 3, 3));
       sg.setAttribute('iM', new THREE.InterleavedBufferAttribute(buf, 2, 10));
@@ -995,7 +1259,7 @@ export class RudaObraz {
     // cień dzwonu na ładunku (stoi w układzie stanowiska — dzwon pracuje tylko przy zacumowanym statku)
     {
       const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, 0, -1, 1, 0, -1, 1, 0, 1, -1, 0, -1, 1, 0, 1, -1, 0, 1]), 3));
+      g.setAttribute('position', new THREE.BufferAttribute(SHADOW_QUAD, 3));
       this.bellShadow = new THREE.Mesh(g, this.mats.bellShadow);
       this.bellShadow.name = 'Ruda_cien_dzwonu';
       this.bellShadow.frustumCulled = false;
@@ -1003,30 +1267,28 @@ export class RudaObraz {
       this.fgGroup.add(this.bellShadow);
     }
 
-    // taśma: jedna bryła taśmociągu po całym torze (tunel pod dnem, wyjście szczeliną, łuk, brama w murze, galeria)
-    this.beltMesh = this._beltMesh();
-    this.bgGroup.add(this.beltMesh);
+    // taśma: jedna bryła taśmociągu po całym torze (tunel pod dnem, wyjście szczeliną, łuk, brama w murze, galeria);
+    // (bateria) bez — taśmy stanowisk rysuje montaż, droga taśmy z migawki idzie do nich
+    this.beltMesh = belt ? this._beltMesh() : null;
+    if (this.beltMesh) this.bgGroup.add(this.beltMesh);
+    else this.conveyor = null;
 
     this.lodFar = false;
     this.deep = 3;
     this.counts = { fg: 0, bg: 0, hold: 0, bunker: 0, uploads: 0 };
+    this.prepared = false;
+    this._pendH = 0;
+    this._pendB = 0;
+    this._xf = new Float64Array(4);
     this.setLayers(1, 2);
     this.setLod(false);
+    if (partia) partia.attach(slot, this);
   }
 
   /** Ładownia jako otwór w pokładzie: wykładzina ścian (od środka), gumka głębi w luku, znaczek głębi pokładu. */
   _holdPit() {
     const Hd = this.geo.hold;
-    const U = this.U;
-    const deck = this.geo.ship.deck;
-    this.H = {
-      box: uniform(new THREE.Vector4(Hd.x0, Hd.z0, Hd.x1, Hd.z1)),
-      y: uniform(new THREE.Vector4(Hd.floorY, Hd.coamingY, deck, 0)),
-      colA: uniform(new THREE.Vector3(0.085, 0.095, 0.112)), colB: uniform(new THREE.Vector3(0.125, 0.136, 0.155))
-    };
-    this.mats.liner = linerMaterial(U, this.H);
-    this.mats.erase = depthOnlyMaterial('RudaLukGlebia', true);
-    this.mats.deck = depthOnlyMaterial('RudaPokladGlebia', false);
+    // (wartości ładowni — `this.H` z `createRudaValues`; materiały wykładziny i głębi wspólne — `rudaMaterials`)
     // wykładzina: cztery ściany 0,5 j. przed blachą zrębnicy
     const e = 0.5;
     const P = [];
@@ -1113,16 +1375,19 @@ export class RudaObraz {
     U.dust.value.set(...ore.dustColor);
     U.sheen.value = ore.sheen;
     U.grain.value.x = 3.55 * ore.grainScale;
+    if (this.partia) this.partia.setOre(this.slot, this);
   }
 
   setLayers(bg, fg) {
     for (const m of this.bunker.meshes) m.layers.set(bg);
     for (const m of this.hold.meshes) m.layers.set(fg);
-    for (const m of Object.values(this.moving.bg.meshes)) m.layers.set(bg);
-    for (const m of Object.values(this.moving.fg.meshes)) m.layers.set(fg);
-    this.moving.bg.shadow.layers.set(bg);
-    this.moving.fg.shadow.layers.set(fg);
-    this.beltMesh.layers.set(bg);
+    if (this.moving.bg.meshes) {
+      for (const m of Object.values(this.moving.bg.meshes)) m.layers.set(bg);
+      for (const m of Object.values(this.moving.fg.meshes)) m.layers.set(fg);
+      this.moving.bg.shadow.layers.set(bg);
+      this.moving.fg.shadow.layers.set(fg);
+    }
+    if (this.beltMesh) this.beltMesh.layers.set(bg);
     for (const m of [this.liner, this.eraser, this.deckStamp, this.bellShadow]) m.layers.set(fg);
   }
 
@@ -1133,6 +1398,7 @@ export class RudaObraz {
     this.hold.setLod(this.lodFar, this.lodFar ? 2 : 3);
     for (const key of ['fg', 'bg']) {
       const M = this.moving[key];
+      if (!M.meshes) continue;
       M.meshes.near.visible = !this.lodFar && M.count > 0;
       M.meshes.far.visible = this.lodFar && M.count > 0;
     }
@@ -1140,13 +1406,16 @@ export class RudaObraz {
 
   /** Siatki do rozgrzewki (wszystkie warianty szczegółowości; `WARIANT_INSTANCJI` daje licznik ≥ 2). */
   warmupMeshes() {
-    const out = [...this.bunker.meshes, ...this.hold.meshes, this.beltMesh, this.liner, this.eraser, this.deckStamp, this.bellShadow];
-    for (const key of ['fg', 'bg']) out.push(this.moving[key].meshes.near, this.moving[key].meshes.far, this.moving[key].shadow);
+    const out = [...this.bunker.meshes, ...this.hold.meshes];
+    if (this.beltMesh) out.push(this.beltMesh);
+    out.push(this.liner, this.eraser, this.deckStamp, this.bellShadow);
+    for (const key of ['fg', 'bg']) if (this.moving[key].meshes) out.push(this.moving[key].meshes.near, this.moving[key].meshes.far, this.moving[key].shadow);
     return out;
   }
 
   _count(M, n, S) {
     M.count = n;
+    if (!M.meshes) return;                     // partia: składa zakresy stanowisk raz na klatkę (`RudaPartia.flush`)
     M.meshes.near.geometry.instanceCount = n;
     M.meshes.far.geometry.instanceCount = n;
     M.shadow.geometry.instanceCount = n;
@@ -1156,8 +1425,75 @@ export class RudaObraz {
     if (n) zbierzZakres(M.buf, 0, n * S);
   }
 
+  /**
+   * (K2-P, podwójny bufor) Migawka do kopii roboczych — obraz bez zmian do `commitSnapshot`. Te same zapisy co
+   * `applySnapshot` (ziarna w ruchu do drugiego bufora, kraty do kopii roboczych), bez alokacji.
+   */
+  prepareSnapshot(snap) {
+    if (!this.double) throw new Error('ruda: prepareSnapshot bez podwójnego bufora');
+    if (this.prepared) throw new Error('ruda: prepareSnapshot przed commitSnapshot poprzedniej migawki');
+    const x = snap.extra;
+    const nHold = x[SNAP.nHold];
+    const nBunker = x[SNAP.nBunker];
+    const nPipe = x[SNAP.nPipe];
+    const nBelt = x[SNAP.nBelt];
+    const mv = snap.moving;
+    const S = MOVING_STRIDE;
+    const fg = this.moving.fg;
+    const bg = this.moving.bg;
+    const fd = fg.back;
+    const bd = bg.back;
+    let fgN = Math.min(fg.cap, nHold);
+    let bgN = Math.min(bg.cap, nBunker + nBelt);
+    // (kopie pętlą — bez widoków `subarray`; ten sam wynik co `set` w `applySnapshot`, także wyjątek przy przepełnieniu)
+    if (nHold) {
+      if (nHold * S > fd.length) throw new RangeError('ruda: ziarna ładowni ponad pojemność obrazu');
+      for (let k = 0, e = nHold * S; k < e; k++) fd[k] = mv[k];
+      const end = Math.min(nHold, fg.cap) * S;
+      for (let o = 11; o < end; o += S) fd[o] += 8;
+    }
+    if ((nBunker + nBelt) * S > bd.length) throw new RangeError('ruda: ziarna zasieku ponad pojemność obrazu');
+    if (nBunker) for (let k = 0, s0 = nHold * S, e = nBunker * S; k < e; k++) bd[k] = mv[s0 + k];
+    if (nBelt) for (let k = 0, s0 = (nHold + nBunker + nPipe) * S, d0 = nBunker * S, e = nBelt * S; k < e; k++) bd[d0 + k] = mv[s0 + k];
+    const p0 = (nHold + nBunker) * S;
+    for (let q = 0; q < nPipe; q++) {
+      const src = p0 + q * S;
+      const toFg = mv[src + 1] > 400;
+      const M = toFg ? fg : bg;
+      const n = toFg ? fgN : bgN;
+      if (n >= M.cap) continue;
+      const d = M.back;
+      const dst = n * S;
+      for (let k = 0; k < S; k++) d[dst + k] = mv[src + k];
+      if (toFg) fgN++; else bgN++;
+    }
+    fg.backCount = fgN;
+    bg.backCount = bgN;
+    this._pendH = this.hold.prepare(x[SNAP.holdAll] > 0.5, x[SNAP.holdCount], snap.hold.cols, snap.hold.rec, snap.hold.recF);
+    this._pendB = this.bunker.prepare(x[SNAP.bunkerAll] > 0.5, x[SNAP.bunkerCount], snap.bunker.cols, snap.bunker.rec, snap.bunker.recF);
+    this.prepared = true;
+  }
+  /** (K2-P) Przygotowana migawka → obraz: zamiana buforów ziaren w ruchu, wysyłka zmienionych kolumn krat. */
+  commitSnapshot() {
+    if (!this.prepared) return;
+    this.prepared = false;
+    const F = this.moving.fg;
+    const G = this.moving.bg;
+    let t = F.data; F.data = F.back; F.back = t; F.count = F.backCount;
+    t = G.data; G.data = G.back; G.back = t; G.count = G.backCount;
+    this.hold.commit();
+    this.bunker.commit();
+    this.counts.fg = this.moving.fg.count;
+    this.counts.bg = this.moving.bg.count;
+    this.counts.hold = this._pendH;
+    this.counts.bunker = this._pendB;
+    this.counts.uploads++;
+    this.partia.markMoving();
+  }
+
   /** Migawka symulacji (`snapViews`) → bufory instancji. */
   applySnapshot(snap) {
+    if (this.double) { this.prepareSnapshot(snap); this.commitSnapshot(); return; }
     const x = snap.extra;
     const nHold = x[SNAP.nHold];
     const nBunker = x[SNAP.nBunker];
@@ -1201,6 +1537,7 @@ export class RudaObraz {
     this.counts.hold = h;
     this.counts.bunker = b;
     this.counts.uploads++;
+    if (this.partia) this.partia.markMoving();
   }
 
   /**
@@ -1208,22 +1545,258 @@ export class RudaObraz {
    * × odległość od kamery (perspektywa: (wys. / 2) / tg(fov / 2)), `shipOff` — przesunięcie statku (ładownia jedzie
    * z nim), `beltTravel` — droga taśmy, `minPx` — najmniejsza średnica ziarna na ekranie, `shipVisible` — statek jest
    * w kadrze świata (bez statku ładownia się nie rysuje), `bellX / bellSurf / bellZ / bellOn` — oś dzwonu, wysokość
-   * powierzchni ładunku pod nim i krycie cienia dzwonu 0…1.
+   * powierzchni ładunku pod nim i krycie cienia dzwonu 0…1. (bateria) `shipPose` — { x, z, heading } statku w układzie
+   * stanowiska (pas dokowy): ładownia (krata, wykładzina, głębia luku) jedzie pozą statku jak ciało sztywne zamiast
+   * przesunięcia `shipOff` (`holdPoseXform`).
    */
-  frame({ alpha, pxK, shipOff, beltTravel, minPx = 1.5, shipVisible = true, bellX = 0, bellSurf = 0, bellZ = 0, bellOn = 0 }) {
+  frame({ alpha, pxK, shipOff, beltTravel, minPx = 1.5, shipVisible = true, bellX = 0, bellSurf = 0, bellZ = 0, bellOn = 0, shipPose = null }) {
     const f = this.U.frame.value;
     f.x = alpha;
     f.y = pxK;
     f.z = minPx;
     f.w = this.lodFar ? 0.3 : 1;
-    this.conveyor.setTravel(beltTravel);
+    if (this.conveyor) this.conveyor.setTravel(beltTravel);
     this.holdGroup.visible = shipVisible;
     const sh = this.U.shadow.value;
     this.U.bell.value.set(bellX + sh.x * 10, bellSurf + sh.z, bellZ + sh.y * 10, this.geo.bell.r + 5);
     this.U.bellA.value.x = bellOn * 0.5;
     this.bellShadow.visible = bellOn > 0.01;
-    this.holdGroup.position.set(0, 0, shipOff);
+    if (shipPose) {
+      const xf = holdPoseXform(shipPose.x, shipPose.z, shipPose.heading, this.geo.berthZ, this._xf);
+      const g = this.holdGroup;
+      g.matrixAutoUpdate = false;
+      // x' = c·x − s·z + tx, z' = s·x + c·z + tz (wysokość bez zmian)
+      g.matrix.set(xf[0], 0, -xf[1], xf[2], 0, 1, 0, 0, xf[1], 0, xf[0], xf[3], 0, 0, 0, 1);
+      g.matrixWorldNeedsUpdate = true;
+      if (this.partia) this.partia.setHold(this.slot, xf, shipVisible);
+    } else {
+      this.holdGroup.position.set(0, 0, shipOff);
+      if (this.partia) this.partia.setHold(this.slot, holdPoseXform(0, this.geo.berthZ + shipOff, -Math.PI / 2, this.geo.berthZ, this._xf), shipVisible);
+    }
     this.hold.flush();
     this.bunker.flush();
+  }
+}
+
+// ---------------------------------------------------------------------------
+// PARTIA STANOWISK (bateria): stosy obu krat, ziarna w ruchu i ich cienie trzech stanowisk — jeden rysunek na rodzaj
+
+const PARTIA_LODS = Object.freeze([['near', 0], ['near', 1], ['near', 2], ['far', 0], ['far', 1]]);
+
+export class RudaPartia {
+  /**
+   * @param {object} o  root — grupa w układzie „hub” kompleksu (przesunięcie stanowiska w tablicy `rudaSlots`), geo —
+   *                    geometria stanowiska (wymiary krat — te same w każdym stanowisku), caps — pojemności ziaren w ruchu
+   *                    na stanowisko { fg, bg } (z układu migawki), slots — liczba stanowisk
+   */
+  constructor({ root, geo, caps, slots = RUDA_SLOTS }) {
+    if (slots > RUDA_SLOTS) throw new Error(`partia rudy: najwyżej ${RUDA_SLOTS} stanowiska`);
+    this.root = root;
+    this.slots = slots;
+    this.obr = new Array(slots).fill(null);
+    this.dx = new Float64Array(RUDA_SLOTS);
+    this.S = rudaSlotNodes();
+    this.mats = rudaSlotMaterials();
+    this.bases = chunkBases();
+    this.bgGroup = new THREE.Group();
+    this.bgGroup.name = 'Ruda partia BG';
+    this.fgGroup = new THREE.Group();
+    this.fgGroup.name = 'Ruda partia FG';
+    root.add(this.bgGroup, this.fgGroup);
+    this.lodFar = false;
+    this.deep = 3;
+    this.dirty = true;
+    this.topOnly = false;
+    // kraty: jeden bufor na rodzaj, zakres [slot · N, (slot + 1) · N) na stanowisko
+    this.grids = {};
+    for (const [kind, G, group, xf, visK] of [['bunker', geo.bunker, this.bgGroup, SLOT_E.xfBunker, 1], ['hold', geo.hold, this.fgGroup, SLOT_E.xfHold, 0]]) {
+      const N = G.nx * G.nz;
+      const data = new Float32Array(slots * N * COL_STRIDE);
+      const buf = new THREE.InstancedInterleavedBuffer(data, COL_STRIDE);
+      const meshes = [];
+      for (const [lod, s] of PARTIA_LODS) {
+        const g = instancedGeometry(this.bases[lod]);
+        g.setAttribute('iCol', new THREE.InterleavedBufferAttribute(buf, 4, 0));
+        g.setAttribute('iSh', new THREE.InterleavedBufferAttribute(buf, 4, 4));
+        g.setAttribute('iSlot', new THREE.InterleavedBufferAttribute(buf, 4, 8 + s * 8));
+        g.setAttribute('iQ', new THREE.InterleavedBufferAttribute(buf, 4, 12 + s * 8));
+        g.instanceCount = slots * N;
+        const mesh = new THREE.Mesh(g, this.mats.pile);
+        mesh.name = `Ruda_partia_${kind}_stos_${lod}_${s}`;
+        mesh.frustumCulled = false;
+        mesh.visible = false;
+        mesh.userData.rudaSlotB = new THREE.Vector4(N, 2 * N, xf, visK);
+        group.add(mesh);
+        meshes.push({ mesh, lod, s });
+      }
+      this.grids[kind] = { N, data, buf, meshes };
+    }
+    // ziarna w ruchu: zakresy stanowisk po kolei bez przerw (składane raz na klatkę), granice w `userData.rudaSlotB`
+    this.moving = {};
+    for (const [key, group] of [['fg', this.fgGroup], ['bg', this.bgGroup]]) {
+      const cap = caps[key] * slots;
+      const data = new Float32Array(cap * MOVING_STRIDE);
+      const buf = new THREE.InstancedInterleavedBuffer(data, MOVING_STRIDE);
+      const bounds = new THREE.Vector4(0, 0, SLOT_E.xfBunker, 1);
+      const meshes = {};
+      for (const lod of ['near', 'far']) {
+        const g = instancedGeometry(this.bases[lod]);
+        g.setAttribute('iCur', new THREE.InterleavedBufferAttribute(buf, 3, 0));
+        g.setAttribute('iPrev', new THREE.InterleavedBufferAttribute(buf, 3, 3));
+        g.setAttribute('iQ', new THREE.InterleavedBufferAttribute(buf, 4, 6));
+        g.setAttribute('iM', new THREE.InterleavedBufferAttribute(buf, 2, 10));
+        const mesh = new THREE.Mesh(g, this.mats.moving);
+        mesh.name = `Ruda_partia_ruch_${key}_${lod}`;
+        mesh.frustumCulled = false;
+        mesh.visible = false;
+        mesh.userData.rudaSlotB = bounds;
+        group.add(mesh);
+        meshes[lod] = mesh;
+      }
+      const sg = new THREE.InstancedBufferGeometry();
+      sg.setAttribute('position', new THREE.BufferAttribute(SHADOW_QUAD, 3));
+      sg.setAttribute('iCur', new THREE.InterleavedBufferAttribute(buf, 3, 0));
+      sg.setAttribute('iPrev', new THREE.InterleavedBufferAttribute(buf, 3, 3));
+      sg.setAttribute('iM', new THREE.InterleavedBufferAttribute(buf, 2, 10));
+      sg.instanceCount = 0;
+      const shadow = new THREE.Mesh(sg, this.mats.shadow);
+      shadow.name = `Ruda_partia_cien_${key}`;
+      shadow.frustumCulled = false;
+      shadow.visible = false;
+      shadow.renderOrder = 20;
+      shadow.userData.rudaSlotB = bounds;
+      group.add(shadow);
+      this.moving[key] = { data, buf, meshes, shadow, bounds, count: 0, cap };
+    }
+    for (let i = 0; i < slots; i++) { this._e(i, SLOT_E.xfBunker).set(1, 0, 0, 0); this._e(i, SLOT_E.xfHold).set(1, 0, 0, 0); this._e(i, SLOT_E.vis).set(0, 1, 0, 0); }
+    this.counts = { fg: 0, bg: 0, composeMs: 0 };
+    this.setLayers(1, 2);
+    this.setLod(false);
+  }
+
+  _e(slot, k) { return this.S.values[slot * SLOT_W + k]; }
+
+  /** Zakres kraty stanowiska w buforze partii (dla `GridView`). */
+  gridShare(kind, slot) {
+    const G = this.grids[kind];
+    return { data: G.data, buf: G.buf, base: slot * G.N };
+  }
+
+  /** Stanowisko `slot` (obraz `RudaObraz`): przesunięcie stanowiska `dx` w układzie partii (x „hub”). */
+  attach(slot, obraz) {
+    this.obr[slot] = obraz;
+    this._e(slot, SLOT_E.xfBunker).set(1, 0, this.dx[slot], 0);
+    this.setOre(slot, obraz);
+    // dane kraty po budowie (położenia kolumn) — pierwsza wysyłka całego bufora
+    for (const kind of ['bunker', 'hold']) zbierzZakresyCaly(this.grids[kind].buf);
+  }
+  setOffset(slot, dx) {
+    this.dx[slot] = dx;
+    this._e(slot, SLOT_E.xfBunker).set(1, 0, dx, 0);
+  }
+
+  /** Barwy i wielkość rudy stanowiska z jego zestawu wartości (`RudaObraz.setOre`). */
+  setOre(slot, obraz) {
+    const U = obraz.U;
+    this._e(slot, SLOT_E.shade0).set(U.shade0.value.x, U.shade0.value.y, U.shade0.value.z, U.sheen.value);
+    this._e(slot, SLOT_E.shade1).set(U.shade1.value.x, U.shade1.value.y, U.shade1.value.z, U.grain.value.x);
+    this._e(slot, SLOT_E.shade2).set(U.shade2.value.x, U.shade2.value.y, U.shade2.value.z, 0);
+    this._e(slot, SLOT_E.vein).set(U.vein.value.x, U.vein.value.y, U.vein.value.z, 0);
+  }
+
+  /** Krata ładowni stanowiska: przekształcenie pozą statku (`holdPoseXform`, układ stanowiska) i widoczność. */
+  setHold(slot, xf, visible) {
+    const dx = this.dx[slot];
+    this._e(slot, SLOT_E.xfHold).set(xf[0], xf[1], xf[2] + dx, xf[3]);
+    this._e(slot, SLOT_E.vis).x = visible ? 1 : 0;
+  }
+
+  /** Któreś stanowisko wpisało nową migawkę ziaren w ruchu. */
+  markMoving() { this.dirty = true; }
+
+  /** Złożenie zakresów ziaren w ruchu (gdy przyszła migawka) i scalenie zakresów krat — raz na klatkę, po zapisach. */
+  flush() {
+    if (this.dirty) {
+      const t0 = performance.now();
+      const S = MOVING_STRIDE;
+      for (const key of ['fg', 'bg']) {
+        const M = this.moving[key];
+        let off = 0;
+        for (let i = 0; i < this.slots; i++) {
+          const o = this.obr[i];
+          const src = o ? o.moving[key] : null;
+          const n = src ? Math.min(src.count, M.cap / this.slots) : 0;
+          if (n > 0) M.data.set(src.data.subarray(0, n * S), off * S);
+          off += n;
+          if (i === 0) M.bounds.x = off;
+          else if (i === 1) M.bounds.y = off;
+        }
+        if (this.slots < 2) M.bounds.x = off;
+        if (this.slots < 3) M.bounds.y = off;
+        M.count = off;
+        M.meshes.near.geometry.instanceCount = off;
+        M.meshes.far.geometry.instanceCount = off;
+        M.shadow.geometry.instanceCount = off;
+        M.meshes.near.visible = !this.lodFar && off > 0;
+        M.meshes.far.visible = this.lodFar && off > 0;
+        M.shadow.visible = off > 0;
+        if (off) zbierzZakres(M.buf, 0, off * S);
+        this.counts[key] = off;
+      }
+      this.dirty = false;
+      this.counts.composeMs = performance.now() - t0;
+    }
+    for (const kind of ['bunker', 'hold']) scalZakresy(this.grids[kind].buf, COL_STRIDE * 24);
+  }
+
+  setLod(far) {
+    this.lodFar = !!far;
+    const deep = this.lodFar ? 2 : 3;
+    for (const G of Object.values(this.grids)) for (const q of G.meshes) q.mesh.visible = (q.lod === 'far') === this.lodFar && q.s < deep && !(this.topOnly && G === this.grids.bunker && q.lod === 'far' && q.s > 0);
+    for (const M of Object.values(this.moving)) {
+      M.meshes.near.visible = !this.lodFar && M.count > 0;
+      M.meshes.far.visible = this.lodFar && M.count > 0;
+    }
+  }
+
+  /**
+   * (K2-P, D-20 — opcja `?kopceDal=1`, domyślnie wyłączona) Stosy ZASIEKÓW z daleka tylko wierzchnią warstwą: w LOD
+   * dalekim siatka drugiej warstwy (`far_1`) nie rysuje się. Te same materiały i siatki (bez nowego pipeline'u); z bliska
+   * (LOD bliski) i ładownie bez zmian. Zwraca, czy zmieniono.
+   */
+  setTopOnly(on) {
+    on = !!on;
+    if (on === this.topOnly) return false;
+    this.topOnly = on;
+    this.setLod(this.lodFar);
+    return true;
+  }
+  /**
+   * (K2-P, opcja `?kopceGora=1`, domyślnie wyłączona) Stosy zasieków PRZED resztą nieprzezroczystych rysunków passa
+   * (`renderOrder` −8; warstwy między sobą dalej w kolejności id: wierzchnia pierwsza) — test głębi odrzuca wcześnie to,
+   * co leży pod kopcem (dno i ściany zasieku, podkład). Ładownie bez zmian (gumka głębi luku ma `renderOrder` −60 w tym
+   * samym passie). `renderOrder` nie wchodzi do klucza pipeline'u.
+   */
+  setStacksFirst(on) {
+    for (const q of this.grids.bunker.meshes) q.mesh.renderOrder = on ? -8 : 0;
+  }
+
+  setLayers(bg, fg) {
+    for (const q of this.grids.bunker.meshes) q.mesh.layers.set(bg);
+    for (const q of this.grids.hold.meshes) q.mesh.layers.set(fg);
+    for (const [key, layer] of [['bg', bg], ['fg', fg]]) {
+      const M = this.moving[key];
+      M.meshes.near.layers.set(layer);
+      M.meshes.far.layers.set(layer);
+      M.shadow.layers.set(layer);
+    }
+  }
+
+  /** Siatki partii do rozgrzewki (`WARIANT_INSTANCJI`). */
+  warmupMeshes() {
+    const out = [];
+    for (const G of Object.values(this.grids)) for (const q of G.meshes) out.push(q.mesh);
+    for (const M of Object.values(this.moving)) out.push(M.meshes.near, M.meshes.far, M.shadow);
+    return out;
   }
 }

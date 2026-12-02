@@ -30,6 +30,8 @@ paths:
 
 ## Kadłuby na belkach (`hullBodies.js`, `docs/PORT-silnik-belek.md`)
 
+- **Odginanie i odrywanie paneli.** Obraz płyty wynika z lokalnego ubytku HP, zgniotu i utraty pobliskich podpór (`src/render/hullPlateFold.js`). Wolna krawędź unosi się wokół zawiasu przypisanego do komórki kratownicy, także po obrocie okrętu i podziale na wraki. Naprawa wyrównuje poszycie. Skóra sprite’a zachowuje UV blachy, model okrętu czyta ugięcie z pola skóry 3D. Dopiero `destroyNode` oddaje kawałek do istniejącej puli `HullDebris3D` z barwą, orientacją i pędem komórki. Wyrwę pogłębia materiał na dalszym odcinku lotu albo w zasięgu wybuchu. Martwa komórka nie generuje kolejnych odłamków. Testy w `hullTear`, `hullSkinField` i `hullDamageCommands`.
+
 - Encja z kadłubem ma `beamHull` (heksowego `hexGrid` już nie ma — strażnik `tests/graBezHeksow.test.mjs`). Budowa: `HullBodies.createHull(entity, obraz, { visualImage })` z obrazu fizyki kadłuba (sprite w rozmiarze renderu); zwolnienie: `HullBodies.release`.
 
 - Układ silnika = układ renderu Core3D: `X = x`, `Y = −y`, `θ = −(angle + spriteRotation)`. Kotwica encji: statek = środek sprite'a, wrak = środek masy (`anchorMode: 'com'`, `hull.pivot`).

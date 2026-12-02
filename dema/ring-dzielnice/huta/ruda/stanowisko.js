@@ -29,6 +29,7 @@ import { GRAIN, grainHalfMax, oreOf, tonsToGrains, traitFromHash } from './rudy.
 import { PIPE_POINTS, createStationGeometry } from './geometria.js';
 import { REC_WORDS, createGrid, hash2 } from './krata.js';
 import { FLAG, SUCK, bodyParams, createBodies } from './ciala.js';
+import { evalRamp, planRamp } from '../kompleks/ruchMasy.js';
 
 export const TUNE = Object.freeze({
   shipLoad: 360,            // t na statek (46 080 ziaren)
@@ -152,6 +153,326 @@ const VRZ = 41;
 const REG_COUNT = 42;
 const INV30 = 1 / 1073741824;
 
+// ======================================================================================================================
+// STATEK NA PASIE DOKOWYM (bateria pieców, opcja `shipPath` — domyślnie wyłączona: podejście przesunięciem o `reach`)
+//
+// Statek z rudą to CIAŁO Z MASĄ (kadłub `geo.ship` 1 800 × 720 j.; masa pusta `massEmpty` + ładunek): jedzie pasem
+// dokowym wzdłuż ringu (oś `laneZ`), na wprost swojego pirsu staje, obraca się o 90° w miejscu (wokół środka kadłuba —
+// okrąg obrysu r = ½ przekątnej) i dochodzi do nabrzeża DZIOBEM; po rozładunku cofa się na pas, obraca i odjeżdża pasem.
+// Każdy ruch to plan ANALITYCZNY z profilem S (`kompleks/ruchMasy.js`, rampa S5: ograniczona prędkość, przyspieszenie
+// i zryw; zryw 0 na końcach ramp) — położenie, prędkość i przyspieszenie z jednego wzoru, więc między ruchami nie ma
+// skoku położenia, prędkości, kursu ani przyspieszenia. Granice przyspieszeń wynikają z MASY: a = ciąg / m (ograniczone
+// `aCap`), α = moment dysz / I (I = m (L² + W²) / 12, ograniczone `alphaCap`) — statek z ładunkiem 360 t rusza i obraca
+// się wolniej niż pusty. Statek wjeżdża na pas z prędkością pasa (`vLane`, przychodzi z węzła autostrady poza dzielnicą)
+// i hamuje do zera dokładnie na osi obrotu; przy nabrzeżu staje z prędkością 0 (ruch od spoczynku do spoczynku).
+// Fizyka ładowni, ssawy i zasieku liczy się w układzie statku PRZY PIRSIE jak dotąd: ładunek w manewrze leży w kracie
+// ładowni w spoczynku (jedzie ze statkiem jako ciało sztywne — obraz przenosi kratę pozą statku), a ssawa pracuje tylko
+// przy pirsie; statek odjeżdża dopiero pusty. Bilans ziaren nie zależy od manewru.
+// PAS jest wspólny dla trzech stanowisk: statek wchodzi na pas (podejście) i z niego wyjeżdża (odjazd) tylko ZA ZGODĄ
+// (`laneGrant: 'external'` → `grantLane()`; domyślnie 'auto' — zgoda od razu). Stanowisko zgłasza potrzebę (`wantsLane`)
+// i REZERWACJĘ pasa (`lanePlan(kind)`): bloki [t0, t1, x0, x1] — w jakich chwilach (od zgody) i na jakim odcinku x
+// (układ stanowiska) obrys statku z luzem leży w pasie. Plan nie zależy od stanu symulacji (tylko od rodzaju ruchu), więc
+// sterownik baterii może go policzyć sam (`buildShipManeuver` + `laneReservation`) bez pytania workera.
+// ======================================================================================================================
+
+/** Statek rudy jako ciało z masą (bateria; `shipPath.tune` nadpisuje). */
+export const SHIP_TUNE = Object.freeze({
+  massEmpty: 240,          // t — kadłub pusty (z ładunkiem 360 t: 600 t)
+  thrust: 84000,           // t·j./s² — ciąg główny: z ładunkiem 140 j./s², pusty 350 → `aCap`
+  reverse: 0.6,            // ciąg wsteczny / główny (cofanie od nabrzeża — statek pusty)
+  aCap: 200,               // j./s² — największe przyspieszenie liniowe (konstrukcja kadłuba, załoga)
+  jerk: 300,               // j./s³ — zryw (narastanie ciągu)
+  torque: 3.0e7,           // t·j.²/s² — moment dysz manewrowych: z ładunkiem α = 0,16 rad/s², pusty 0,4 → `alphaCap`
+  alphaCap: 0.25,          // rad/s² (koniec kadłuba r = 969 j.: 242 j./s²)
+  angJerk: 0.6,            // rad/s³
+  vLane: 600,              // j./s — prędkość na pasie
+  vBerth: 350,             // j./s — największa prędkość dojścia do nabrzeża i cofania
+  omega: 0.4,              // rad/s — największa prędkość obrotu (koniec kadłuba 388 j./s)
+  pause: 0.8,              // s — postój między ruchami (przełączenie dysz)
+  clearOut: 200,           // j. — wjazd zaczyna się / odjazd kończy, gdy cały kadłub jest tyle za granicą dzielnicy
+  luz: 60,                 // j. — luz obrysu w rezerwacji pasa
+  resDt: 0.1,              // s — próbkowanie rezerwacji
+  resBlock: 1              // s — blok rezerwacji
+});
+/** Wiersz odcinka manewru (Float64): rodzaj, początek, czas, poza startu, kierunek ruchu, plan rampy (5 liczb), tryb. */
+export const SEG = Object.freeze({ type: 0, t0: 1, T: 2, x: 3, z: 4, h: 5, ux: 6, uz: 7, sgn: 8, P: 9, mode: 14, leg: 15, W: 16 });
+/** Rodzaje odcinków manewru. */
+export const SEG_TYPE = Object.freeze({ HOLD: 0, LINE: 1, ROT: 2 });
+/** Etapy manewru (pole `leg` pozy): pas do obrotu, obrót, dojście do nabrzeża, cofanie, obrót, pas do granicy; 0 postój. */
+export const SHIP_LEG = Object.freeze({ none: 0, laneIn: 1, turnIn: 2, berthIn: 3, backOut: 4, turnOut: 5, laneOut: 6, pause: 7 });
+export const SHIP_LEG_NAMES = Object.freeze(['postój', 'pas (wjazd)', 'obrót', 'dojście do nabrzeża', 'cofanie', 'obrót', 'pas (odjazd)', 'przerwa']);
+/** Rodzaj ruchu na pasie: podejście (wjazd pasem, obrót, dojście) i odjazd (cofanie, obrót, pas). */
+export const LANE = Object.freeze({ none: 0, in: 1, out: 2 });
+export const SHIP_SEGS = 6;
+/** Wiersz rezerwacji pasa: [t0, t1, x0, x1] (czas od zgody [s], odcinek x w układzie stanowiska). */
+export const RES_W = 4;
+/**
+ * Poza statku w migawce (Float64, `snap.ship`): położenie środka kadłuba (x, z) i kurs (kierunek dziobu (cos, sin) w
+ * płaszczyźnie x–z; przy pirsie −π/2, na pasie 0 albo −π — kurs ciągły, bez zawijania), prędkości, przyspieszenia, stan (SHIP_STATES), etap (SHIP_LEG), czas w etapie,
+ * zgłoszenie pasa (LANE), tryb (0 — dawne podejście przesunięciem, 1 — pas dokowy), widoczny (0 — poza dzielnicą).
+ */
+export const SHIP_POSE = Object.freeze({ x: 0, z: 1, heading: 2, vx: 3, vz: 4, omega: 5, ax: 6, az: 7, alpha: 8, state: 9, leg: 10, legT: 11, lane: 12, mode: 13, visible: 14, size: 16 });
+
+const PI = Math.PI;
+const SHIP_INERTIA_K = (L, W) => (L * L + W * W) / 12;
+/** Granice ruchu statku o masie `m` [t]: [a naprzód, a wstecz, α] (z ciągu / momentu, z sufitami). */
+export function shipLimits(m, geoShip, tune, out = new Float64Array(3)) {
+  const a = tune.thrust / m;
+  out[0] = a < tune.aCap ? a : tune.aCap;
+  const r = tune.reverse * a;
+  out[1] = r < tune.aCap ? r : tune.aCap;
+  const al = tune.torque / (m * SHIP_INERTIA_K(geoShip.length, geoShip.width));
+  out[2] = al < tune.alphaCap ? al : tune.alphaCap;
+  return out;
+}
+
+/**
+ * MANEWR statku jako ciąg odcinków (`seg`: SHIP_SEGS × SEG.W, Float64Array). `kind` — LANE.in (pas → obrót → dojście
+ * dziobem do nabrzeża, z ładunkiem `cargoT`) albo LANE.out (cofanie → obrót → pas, pusty). `path` — { laneZ, entryX,
+ * exitX, turnX (0) } w układzie stanowiska; `geo` — geometria stanowiska (statek przy pirsie: `geo.ship`, `geo.berthZ`).
+ * Zwraca { n, total, legs: [[etap, t0, T], …] }. Alokuje (wołane raz, przy budowie stanowiska albo w sterowniku).
+ */
+export function buildShipManeuver(kind, geo, path, tune = SHIP_TUNE, cargoT = 0, seg = new Float64Array(SHIP_SEGS * SEG.W)) {
+  const L = geo.ship.length;
+  const berthZ = geo.berthZ;
+  const laneZ = path.laneZ;
+  const turnX = path.turnX === undefined ? 0 : path.turnX;
+  const lim = shipLimits(tune.massEmpty + cargoT, geo.ship, tune);
+  const P = new Float64Array(5);
+  const dBerth = laneZ - berthZ;
+  if (!(dBerth > 0)) throw new Error('stanowisko: pas dokowy musi leżeć za stoiskiem statku (laneZ > berthZ)');
+  seg.fill(0);
+  let n = 0;
+  let t = 0;
+  const legs = [];
+  const put = (type, leg, T, x, z, h, ux, uz, sgn, mode) => {
+    const o = n * SEG.W;
+    seg[o + SEG.type] = type; seg[o + SEG.t0] = t; seg[o + SEG.T] = T;
+    seg[o + SEG.x] = x; seg[o + SEG.z] = z; seg[o + SEG.h] = h; seg[o + SEG.ux] = ux; seg[o + SEG.uz] = uz; seg[o + SEG.sgn] = sgn;
+    for (let k = 0; k < 5; k++) seg[o + SEG.P + k] = P[k];
+    seg[o + SEG.mode] = mode; seg[o + SEG.leg] = leg;
+    if (leg !== SHIP_LEG.pause) legs.push([leg, t, T]);
+    t += T;
+    n++;
+  };
+  const pause = (x, z, h) => { P.fill(0); put(SEG_TYPE.HOLD, SHIP_LEG.pause, tune.pause, x, z, h, 0, 0, 0, 0); };
+  if (kind === LANE.in) {
+    const dir = turnX >= path.entryX ? 1 : -1;
+    // kurs CIĄGŁY w całym manewrze (bez zawijania): na pasie 0 (ku +x) albo −π (ku −x), przy pirsie −π/2
+    const hLane = dir > 0 ? 0 : -PI;
+    // pas: wjazd z prędkością pasa, hamowanie rampą S do zera na osi obrotu; start — cały kadłub `clearOut` za granicą
+    // (dalej, jeśli droga hamowania jest dłuższa: statek zaczyna hamować przed granicą)
+    planRamp(1e12, tune.vLane, lim[0], tune.jerk, P);
+    const V = P[0];
+    const Ta = P[1];
+    const dMin = 0.5 * V * Ta;
+    // (bateria, K1) DOLOT: `path.farX` — punkt startu środka kadłuba poza kadrem; statek leci pasem ze stałą prędkością pasa od
+    // niego (ten sam odcinek planu: bieg ustalony, potem hamowanie) — wlatuje w kadr, zamiast pojawić się przy granicy
+    const dIn = Math.abs(turnX - path.entryX) + L / 2 + tune.clearOut;
+    const dFar = path.farX === undefined ? 0 : Math.abs(turnX - path.farX);
+    const D = Math.max(dIn, dFar, dMin);
+    const Tc = (D - dMin) / V;
+    P[2] = Tc; P[3] = 2 * Ta + Tc; P[4] = V * (Ta + Tc);
+    put(SEG_TYPE.LINE, SHIP_LEG.laneIn, Ta + Tc, turnX - dir * D, laneZ, hLane, dir, 0, 1, 1);
+    pause(turnX, laneZ, hLane);
+    const dh = -PI / 2 - hLane;
+    planRamp(Math.abs(dh), tune.omega, lim[2], tune.angJerk, P);
+    put(SEG_TYPE.ROT, SHIP_LEG.turnIn, P[3], turnX, laneZ, hLane, 0, 0, dh < 0 ? -1 : 1, 0);
+    pause(turnX, laneZ, -PI / 2);
+    planRamp(dBerth, tune.vBerth, lim[0], tune.jerk, P);
+    put(SEG_TYPE.LINE, SHIP_LEG.berthIn, P[3], turnX, laneZ, -PI / 2, 0, -1, 1, 0);
+  } else {
+    const exitX = path.exitX === undefined ? path.entryX : path.exitX;
+    const dir = exitX >= turnX ? 1 : -1;
+    const hLane = dir > 0 ? 0 : -PI;
+    planRamp(dBerth, tune.vBerth, lim[1], tune.jerk, P);
+    put(SEG_TYPE.LINE, SHIP_LEG.backOut, P[3], turnX, berthZ, -PI / 2, 0, 1, 1, 0);
+    pause(turnX, laneZ, -PI / 2);
+    const dh = hLane + PI / 2;
+    planRamp(Math.abs(dh), tune.omega, lim[2], tune.angJerk, P);
+    put(SEG_TYPE.ROT, SHIP_LEG.turnOut, P[3], turnX, laneZ, -PI / 2, 0, 0, dh < 0 ? -1 : 1, 0);
+    pause(turnX, laneZ, hLane);
+    // pas: rozpęd rampą S do prędkości pasa, bieg ustalony, koniec — cały kadłub `clearOut` za granicą
+    planRamp(1e12, tune.vLane, lim[0], tune.jerk, P);
+    const V = P[0];
+    const Ta = P[1];
+    // (bateria, K1) ODLOT: z `path.farX` statek leci pasem do punktu poza kadrem (koniec manewru dopiero tam)
+    const D = Math.max(Math.abs(exitX - turnX) + L / 2 + tune.clearOut, path.farX === undefined ? 0 : Math.abs(path.farX - turnX));
+    let T;
+    if (D >= 0.5 * V * Ta) T = Ta + (D - 0.5 * V * Ta) / V;
+    else {
+      const e = new Float64Array(4);
+      let lo = 0;
+      let hi = Ta;
+      for (let it = 0; it < 60; it++) { const m = 0.5 * (lo + hi); if (evalRamp(P, m, e)[0] < D) lo = m; else hi = m; }
+      T = hi;
+    }
+    put(SEG_TYPE.LINE, SHIP_LEG.laneOut, T, turnX, laneZ, hLane, dir, 0, 1, 2);
+  }
+  return { n, total: t, legs, limits: Array.from(lim), seg };
+}
+
+/**
+ * Rampa S5 planu `P` (`kompleks/ruchMasy.js` `planRamp` — te same wzory co `evalRamp`) w chwili `tw[1]` → ev[0…2]
+ * (droga, prędkość, przyspieszenie). Czas przez tablicę: liczba ułamkowa w argumencie wywołania alokuje (V8 ją pakuje).
+ */
+function rampAt(P, tw, ev) {
+  const t = tw[1];
+  const V = P[0];
+  const Ta = P[1];
+  const Tc = P[2];
+  const T = P[3];
+  if (t <= 0 || T <= 0) { ev[0] = 0; ev[1] = 0; ev[2] = 0; return; }
+  if (t >= T) { ev[0] = P[4]; ev[1] = 0; ev[2] = 0; return; }
+  if (t < Ta) {
+    const u = t / Ta;
+    const u2 = u * u;
+    ev[0] = V * Ta * u2 * u2 * (u * (u - 3) + 2.5); ev[1] = V * u2 * u * (u * (6 * u - 15) + 10); ev[2] = V * 30 * u2 * (u - 1) * (u - 1) / Ta;
+    return;
+  }
+  if (t < Ta + Tc) { ev[0] = 0.5 * V * Ta + V * (t - Ta); ev[1] = V; ev[2] = 0; return; }
+  const u = (t - Ta - Tc) / Ta;
+  const u2 = u * u;
+  ev[0] = 0.5 * V * Ta + V * Tc + V * Ta * (u - u2 * u2 * (u * (u - 3) + 2.5));
+  ev[1] = V * (1 - u2 * u * (u * (6 * u - 15) + 10)); ev[2] = -V * 30 * u2 * (u - 1) * (u - 1) / Ta;
+}
+
+/**
+ * Poza statku w chwili `tw[0]` od początku manewru → `pose` (układ SHIP_POSE: x, z, kurs, prędkości, przyspieszenia,
+ * etap, czas w etapie). `P5` — tablice planów odcinków (widoki `seg`), `tw` — Float64Array(2) (czas wejściowy i roboczy),
+ * `ev` — Float64Array(4). Bez alokacji. Zwraca true, gdy manewr się skończył (poza końcowa).
+ */
+export function evalShipManeuverAt(seg, n, P5, tw, ev, pose) {
+  const tau = tw[0];
+  let k = 0;
+  while (k < n - 1 && tau >= seg[(k + 1) * SEG.W + SEG.t0]) k++;
+  const o = k * SEG.W;
+  const T = seg[o + SEG.T];
+  let tl = tau - seg[o + SEG.t0];
+  const done = k === n - 1 && tl >= T - 1e-9;          // (suma czasów odcinków — zaokrąglenie)
+  if (tl > T) tl = T;
+  if (tl < 0) tl = 0;
+  const type = seg[o + SEG.type];
+  const mode = seg[o + SEG.mode];
+  ev[0] = 0; ev[1] = 0; ev[2] = 0;
+  if (type !== SEG_TYPE.HOLD) {
+    const P = P5[k];
+    if (mode === 1) {
+      // wjazd z prędkością pasa: druga połowa planu (od końca rozpędu), droga od początku odcinka
+      tw[1] = P[1] + tl;
+      rampAt(P, tw, ev);
+      ev[0] -= 0.5 * P[0] * P[1];
+    } else if (mode === 2 && tl >= P[1]) {
+      // rozpęd i bieg ustalony bez końca planu (koniec odcinka — wyjazd za granicę)
+      ev[0] = 0.5 * P[0] * P[1] + P[0] * (tl - P[1]); ev[1] = P[0]; ev[2] = 0;
+    } else {
+      tw[1] = tl;
+      rampAt(P, tw, ev);
+    }
+  }
+  const s = ev[0];
+  const v = ev[1];
+  const a = ev[2];
+  const ux = seg[o + SEG.ux];
+  const uz = seg[o + SEG.uz];
+  pose[SHIP_POSE.legT] = tl;
+  pose[SHIP_POSE.leg] = seg[o + SEG.leg];
+  if (type === SEG_TYPE.ROT) {
+    const sg = seg[o + SEG.sgn];
+    pose[SHIP_POSE.x] = seg[o + SEG.x]; pose[SHIP_POSE.z] = seg[o + SEG.z];
+    pose[SHIP_POSE.heading] = seg[o + SEG.h] + sg * s;
+    pose[SHIP_POSE.vx] = 0; pose[SHIP_POSE.vz] = 0; pose[SHIP_POSE.ax] = 0; pose[SHIP_POSE.az] = 0;
+    pose[SHIP_POSE.omega] = sg * v; pose[SHIP_POSE.alpha] = sg * a;
+  } else {
+    pose[SHIP_POSE.x] = seg[o + SEG.x] + ux * s; pose[SHIP_POSE.z] = seg[o + SEG.z] + uz * s;
+    pose[SHIP_POSE.heading] = seg[o + SEG.h];
+    pose[SHIP_POSE.vx] = ux * v; pose[SHIP_POSE.vz] = uz * v; pose[SHIP_POSE.ax] = ux * a; pose[SHIP_POSE.az] = uz * a;
+    pose[SHIP_POSE.omega] = 0; pose[SHIP_POSE.alpha] = 0;
+  }
+  return done;
+}
+const _tw = new Float64Array(2);           // (wołania z zewnątrz: czas przez tablicę, użyta tylko w czasie wywołania)
+/** Jak `evalShipManeuverAt`, z czasem `tau` w argumencie (narzędzia, testy, sterownik — nie gorąca pętla). */
+export function evalShipManeuver(seg, n, P5, tau, ev, pose) {
+  _tw[0] = tau;
+  return evalShipManeuverAt(seg, n, P5, _tw, ev, pose);
+}
+
+/**
+ * Odcinek x pasa zajęty przez obrys statku (prostokąt L × W powiększony o `luz`) w pozie (x, z, kurs): część obrysu
+ * w pasie z ∈ [zLo, zHi] → out[0…1] (x0, x1); zwraca false, gdy obrys nie sięga pasa. Bez alokacji.
+ */
+export function footprintInBand(x, z, h, hl, hw, zLo, zHi, out) {
+  const c = Math.cos(h);
+  const s = Math.sin(h);
+  let x0 = Infinity;
+  let x1 = -Infinity;
+  for (let k = 0; k < 4; k++) {
+    // narożniki w kolejności obwodu: (+,+), (−,+), (−,−), (+,−); krawędź k → k + 1
+    const ua = k === 0 || k === 3 ? hl : -hl;
+    const va = k < 2 ? hw : -hw;
+    const kb = (k + 1) & 3;
+    const ub = kb === 0 || kb === 3 ? hl : -hl;
+    const vb = kb < 2 ? hw : -hw;
+    const ax = x + c * ua - s * va;
+    const az = z + s * ua + c * va;
+    const bx = x + c * ub - s * vb;
+    const bz = z + s * ub + c * vb;
+    if (az >= zLo && az <= zHi) { if (ax < x0) x0 = ax; if (ax > x1) x1 = ax; }
+    // przecięcia krawędzi z brzegami pasa
+    for (let q = 0; q < 2; q++) {
+      const zq = q === 0 ? zLo : zHi;
+      if ((az - zq) * (bz - zq) < 0) {
+        const xq = ax + (bx - ax) * (zq - az) / (bz - az);
+        if (xq < x0) x0 = xq;
+        if (xq > x1) x1 = xq;
+      }
+    }
+  }
+  if (!(x1 >= x0)) return false;
+  out[0] = x0; out[1] = x1;
+  return true;
+}
+
+/**
+ * REZERWACJA PASA dla manewru (`buildShipManeuver`): bloki `tune.resBlock` s, w każdym odcinek x (układ stanowiska), na
+ * którym obrys statku z luzem `tune.luz` leży w pasie z ∈ laneZ ± (laneHalf + luz); próbki co `resDt` s, odcinek
+ * poszerzony o drogę końca kadłuba między próbkami. → Float64Array wierszy [t0, t1, x0, x1] (czas od początku
+ * manewru). Bloki, w których statek nie sięga pasa, pomija. Alokuje (raz na rodzaj manewru).
+ */
+export function laneReservation(man, geo, path, tune = SHIP_TUNE) {
+  const P5 = [];
+  for (let k = 0; k < man.n; k++) P5.push(man.seg.subarray(k * SEG.W + SEG.P, k * SEG.W + SEG.P + 5));
+  const ev = new Float64Array(4);
+  const pose = new Float64Array(SHIP_POSE.size);
+  const fp = new Float64Array(2);
+  const hl = geo.ship.length / 2 + tune.luz;
+  const hw = geo.ship.width / 2 + tune.luz;
+  const rr = Math.sqrt(hl * hl + hw * hw);
+  const half = path.laneHalf === undefined ? geo.ship.width / 2 : path.laneHalf;
+  const zLo = path.laneZ - half - tune.luz;
+  const zHi = path.laneZ + half + tune.luz;
+  const rows = [];
+  const nb = Math.ceil(man.total / tune.resBlock - 1e-9);
+  const sub = Math.max(1, Math.round(tune.resBlock / tune.resDt));
+  for (let b = 0; b < nb; b++) {
+    let x0 = Infinity;
+    let x1 = -Infinity;
+    for (let q = 0; q <= sub; q++) {
+      let tau = (b + q / sub) * tune.resBlock;
+      if (tau > man.total) tau = man.total;
+      evalShipManeuver(man.seg, man.n, P5, tau, ev, pose);
+      if (!footprintInBand(pose[SHIP_POSE.x], pose[SHIP_POSE.z], pose[SHIP_POSE.heading], hl, hw, zLo, zHi, fp)) continue;
+      const sp = Math.sqrt(pose[SHIP_POSE.vx] * pose[SHIP_POSE.vx] + pose[SHIP_POSE.vz] * pose[SHIP_POSE.vz]) + Math.abs(pose[SHIP_POSE.omega]) * rr;
+      const pad = sp * tune.resDt * 0.5;
+      if (fp[0] - pad < x0) x0 = fp[0] - pad;
+      if (fp[1] + pad > x1) x1 = fp[1] + pad;
+    }
+    if (x1 >= x0) rows.push(b * tune.resBlock, Math.min(man.total, (b + 1) * tune.resBlock), x0, x1);
+  }
+  return Float64Array.from(rows);
+}
+
 /**
  * @param {object} opts
  *   ore — indeks 0…4, id albo obiekt rudy (rudy.js); seed — ziarno losowości
@@ -170,6 +491,13 @@ const INV30 = 1 / 1073741824;
  *   beltTrueHeight — (runda 2 kompleksu) ziarna na taśmie rysują się 1:1 nad płaszczyzną gry (znacznik strefy 1:1 w
  *            rodzaju rekordu, jak ładownia): taśma kompleksu wznosi się nad płaszczyznę do pieca rysowanego 1:1;
  *            pod płaszczyzną bez różnicy
+ *   (BATERIA pieców; domyślnie wyłączone):
+ *   shipPath — PAS DOKOWY zamiast podejścia przesunięciem: { laneZ, laneHalf, entryX, exitX, turnX, tune } w układzie
+ *            stanowiska (`entryX` / `exitX` — granica dzielnicy po stronie wjazdu / odjazdu; `tune` nadpisuje SHIP_TUNE);
+ *            statek jedzie pasem, obraca się o 90° nad osią pirsu i dochodzi dziobem do nabrzeża (opis nad SHIP_TUNE);
+ *            (K1) `farX` — DOLOT i ODLOT: środek kadłuba startuje / kończy manewr w tym punkcie pasa (poza kadrem), lot
+ *            ze stałą prędkością pasa; statek jest widoczny na całej drodze (bez `farX` — od granicy dzielnicy jak dotąd)
+ *   laneGrant — 'auto' (domyślnie: wjazd i odjazd od razu) albo 'external' (czeka na `grantLane()` sterownika baterii)
  */
 export function createOreStation(opts = {}) {
   const ore = oreOf(opts.ore);
@@ -430,8 +758,13 @@ export function createOreStation(opts = {}) {
   let want = 0;             // zamówione, jeszcze niewypuszczone ziarna
   let gateTurn = 0;
   const BELT_M = opts.beltCells === undefined ? 512 : opts.beltCells | 0;
-  if (BELT_M < 512 || (BELT_M & (BELT_M - 1)) !== 0) throw new Error('stanowisko: pierścień taśmy musi być potęgą 2 ≥ 512');
+  if (!(BELT_M >= 512)) throw new Error('stanowisko: pierścień taśmy musi mieć ≥ 512 komórek');
+  // (bateria) pierścień dowolnej wielkości (1 536 — taśmy baterii): potęga 2 — maska (jak dotąd, te same skróty),
+  // inna liczba — reszta z dzielenia (`ringCell`)
   const BELT_MASK = BELT_M - 1;
+  const BELT_POW2 = (BELT_M & BELT_MASK) === 0;
+  /** Komórka pierścienia dla indeksu komórki taśmy J (także ujemnego). */
+  const ringCell = (J) => (BELT_POW2 ? J & BELT_MASK : ((J % BELT_M) + BELT_M) % BELT_M);
   const BELT_KIND = opts.beltTrueHeight ? 4 + 8 : 4;      // rodzaj rekordu ziarna na taśmie (+ 8: strefa 1:1 obrazu)
   const SLOTS = geo.belt.slots;
   const beltCell = geo.belt.cell;
@@ -482,7 +815,7 @@ export function createOreStation(opts = {}) {
         const k = gateTurn;
         gateTurn = gateTurn + 1 === NG ? 0 : gateTurn + 1;
         if (gateOpen[k] < 0.9) continue;
-        const m = Math.floor((gateS[k] - reg[BTRAVEL]) / beltCell) & BELT_MASK;
+        const m = ringCell(Math.floor((gateS[k] - reg[BTRAVEL]) / beltCell));
         if (bCount[m] >= SLOTS) continue;                       // komórka taśmy pod zasuwą pełna
         const cols = gateCols[k];
         let best = -1;
@@ -514,7 +847,7 @@ export function createOreStation(opts = {}) {
     if (!beltRun) return;
     reg[BTRAVEL] += T.beltSpeed * h;
     while (beltHead * beltCell + reg[BTRAVEL] >= beltLen) {
-      const m = beltHead & BELT_MASK;
+      const m = ringCell(beltHead);
       const k = bCount[m];
       if (k > 0) {
         if (outlet) for (let i = 0; i < k; i++) outTr[(outHead + furnace + i) & OUT_MASK] = bTrait[m * SLOTS + i];
@@ -623,6 +956,43 @@ export function createOreStation(opts = {}) {
   // ------------------------------------------------------------------ statek
   const ship = { state: AWAY, trips: 0 };
   reg[SHOFF] = geo.ship.reach;
+  // (bateria) PAS DOKOWY: manewry policzone raz (plan nie zależy od stanu symulacji), stan w tablicy `sreg`
+  const path = opts.shipPath || null;
+  const shipT = path ? Object.freeze({ ...SHIP_TUNE, ...(path.tune || {}) }) : null;
+  const laneExternal = !!path && opts.laneGrant === 'external';
+  const SR_TSTART = 0;      // chwila początku manewru [s czasu stanowiska]
+  const SR_WANT = 1;        // zgłoszenie pasa (LANE)
+  const SR_GRANT = 2;       // zgoda na zgłoszenie (0 / 1)
+  const SR_KIND = 3;        // trwający manewr (LANE)
+  const SR_REQT = 4;        // chwila zgłoszenia [s]
+  const SR_WAIT = 5;        // łączne czekanie na zgodę [s] (podejścia i odjazdy)
+  const SR_WAITMAX = 6;     // najdłuższe czekanie na zgodę [s]
+  const sreg = new Float64Array(8);
+  const pose = new Float64Array(SHIP_POSE.size);
+  const shipEv = new Float64Array(4);
+  const shipTw = new Float64Array(2);         // czas manewru (przez tablicę — bez pakowania liczby w wywołaniu)
+  let manIn = null;
+  let manOut = null;
+  let resIn = null;
+  let resOut = null;
+  const P5in = [];
+  const P5out = [];
+  if (path) {
+    manIn = buildShipManeuver(LANE.in, geo, path, shipT, T.shipLoad);
+    manOut = buildShipManeuver(LANE.out, geo, path, shipT, 0);
+    for (let k = 0; k < manIn.n; k++) P5in.push(manIn.seg.subarray(k * SEG.W + SEG.P, k * SEG.W + SEG.P + 5));
+    for (let k = 0; k < manOut.n; k++) P5out.push(manOut.seg.subarray(k * SEG.W + SEG.P, k * SEG.W + SEG.P + 5));
+    resIn = laneReservation(manIn, geo, path, shipT);
+    resOut = laneReservation(manOut, geo, path, shipT);
+  }
+  /** Poza przy pirsie (koniec podejścia, początek odjazdu). */
+  function poseAtBerth() {
+    pose.fill(0);
+    pose[SHIP_POSE.x] = path && path.turnX !== undefined ? path.turnX : 0;
+    pose[SHIP_POSE.z] = geo.berthZ;
+    pose[SHIP_POSE.heading] = -PI / 2;
+  }
+  poseAtBerth();
   let shipSerial = 0;
   const heights = new Uint8Array(holdGrid.N);
   /**
@@ -698,13 +1068,84 @@ export function createOreStation(opts = {}) {
    */
   function callShip() {
     if (ship.state !== AWAY) return false;
+    if (path) {
+      // (bateria) statek czeka za granicą dzielnicy na zgodę wjazdu na pas (`laneGrant` 'auto' — od razu)
+      if (sreg[SR_WANT] !== LANE.none) return false;
+      if (holdGrid.count === 0 && !loadShip()) return false;
+      laneRequest(LANE.in);
+      return true;
+    }
     if (holdGrid.count === 0 && !loadShip()) return false;
     ship.state = APPROACH;
     reg[SHT] = 0;
     ship.trips++;
     return true;
   }
+  // ---- (bateria) pas dokowy: zgłoszenie, zgoda, manewr
+  function laneRequest(kind) {
+    sreg[SR_WANT] = kind;
+    sreg[SR_GRANT] = 0;
+    sreg[SR_REQT] = reg[TIME];
+    if (kind === LANE.in) evalShipManeuver(manIn.seg, manIn.n, P5in, 0, shipEv, pose);      // poza startu (za granicą)
+  }
+  /**
+   * Zgoda z zewnątrz na zgłoszony ruch po pasie (`laneGrant: 'external'`): manewr rusza w najbliższym podkroku, w chwili
+   * bieżącej stanowiska (rezerwacja `lanePlan` liczy się od niej). Zwraca false, gdy nic nie czeka.
+   */
+  function grantLane() {
+    if (!path || sreg[SR_WANT] === LANE.none) return false;
+    sreg[SR_GRANT] = 1;
+    return true;
+  }
+  /** Rusza zgłoszony manewr: początek w chwili sprzed podkroku `h` (pierwsza poza już po jednym podkroku ruchu). */
+  function laneStart(h) {
+    const kind = sreg[SR_WANT];
+    const w = reg[TIME] - h - sreg[SR_REQT];
+    sreg[SR_WAIT] += w;
+    if (w > sreg[SR_WAITMAX]) sreg[SR_WAITMAX] = w;
+    sreg[SR_KIND] = kind;
+    sreg[SR_TSTART] = reg[TIME] - h;
+    sreg[SR_WANT] = LANE.none;
+    sreg[SR_GRANT] = 0;
+    reg[SHT] = 0;
+    if (kind === LANE.in) { ship.state = APPROACH; ship.trips++; } else ship.state = DEPART;
+  }
+  /** Krok manewru; zwraca true na jego końcu. */
+  function laneAdvance(h) {
+    reg[SHT] += h;
+    const m = sreg[SR_KIND] === LANE.in ? manIn : manOut;
+    shipTw[0] = reg[TIME] - sreg[SR_TSTART];
+    const done = evalShipManeuverAt(m.seg, m.n, sreg[SR_KIND] === LANE.in ? P5in : P5out, shipTw, shipEv, pose);
+    reg[SHOFF] = pose[SHIP_POSE.z] - geo.berthZ;
+    return done;
+  }
+  const laneMay = () => sreg[SR_GRANT] === 1 || !laneExternal;
+  function stepShipPath(h) {
+    if (ship.state === AWAY) {
+      if (sreg[SR_WANT] === LANE.none) {
+        if (!autoShips) return;
+        reg[SHTIMER] -= h;
+        if (reg[SHTIMER] <= 0 && roomForShip()) callShip();
+      }
+      if (sreg[SR_WANT] === LANE.in && laneMay()) { laneStart(h); laneAdvance(h); }
+    } else if (ship.state === APPROACH) {
+      if (laneAdvance(h)) {
+        ship.state = DOCK; reg[SHOFF] = 0; reg[SHT] = 0; reg[SHUSTART] = reg[TIME]; sreg[SR_KIND] = LANE.none;
+        poseAtBerth();
+      }
+    } else if (ship.state === DOCK) {
+      reg[SHT] += h;
+      if (holdGrid.count + holdBodies.count === 0) {
+        if (reg[SHUSTART] >= 0) { reg[SHUTIME] = reg[TIME] - reg[SHUSTART]; reg[SHUSTART] = -1; }
+        if (reg[VBELL] >= geo.bell.parkY - 6 && sreg[SR_WANT] === LANE.none) laneRequest(LANE.out);
+        if (sreg[SR_WANT] === LANE.out && laneMay()) { laneStart(h); laneAdvance(h); }
+      }
+    } else if (laneAdvance(h)) {
+      ship.state = AWAY; reg[SHTIMER] = T.shipGap; sreg[SR_KIND] = LANE.none;
+    }
+  }
   function stepShip(h) {
+    if (path) { stepShipPath(h); return; }
     if (ship.state === AWAY) {
       if (!autoShips) return;
       reg[SHTIMER] -= h;
@@ -1236,7 +1677,7 @@ export function createOreStation(opts = {}) {
     let k = 0;
     const jLow = Math.ceil(-reg[BTRAVEL] / beltCell);
     for (let J = beltHead; J >= jLow; J--) {
-      const m = J & BELT_MASK;
+      const m = ringCell(J);
       const cnt = bCount[m];
       if (cnt === 0) continue;
       const sBase = J * beltCell + reg[BTRAVEL] + beltCell * 0.5;
@@ -1289,8 +1730,28 @@ export function createOreStation(opts = {}) {
       nHold: 0, nBunker: 0, nPipe: 0, nBelt: 0,
       events: new Float32Array(EV_CAP * EVENT_STRIDE), nEvents: 0,
       state: new Float64Array(STATE.size), counters: new Float64Array(COUNTER.size),
-      hold: gridPart(holdGrid), bunker: gridPart(bunkerGrid)
+      hold: gridPart(holdGrid), bunker: gridPart(bunkerGrid),
+      ship: new Float64Array(SHIP_POSE.size)
     };
+  }
+  /**
+   * Poza statku (układ SHIP_POSE) → `out`. Pas dokowy: z manewru (położenie, kurs, prędkości, przyspieszenia, etap);
+   * dawne podejście: środek kadłuba na osi toru przesunięty o `shipOff` po z, kurs −π/2 (prędkości 0).
+   */
+  function writeShipPose(out) {
+    if (path) {
+      for (let k = 0; k < SHIP_POSE.size; k++) out[k] = pose[k];
+      out[SHIP_POSE.mode] = 1;
+      out[SHIP_POSE.lane] = sreg[SR_WANT];
+    } else {
+      out.fill(0);
+      out[SHIP_POSE.z] = geo.berthZ + reg[SHOFF];
+      out[SHIP_POSE.heading] = -PI / 2;
+      out[SHIP_POSE.mode] = 0;
+    }
+    out[SHIP_POSE.state] = ship.state;
+    out[SHIP_POSE.visible] = ship.state === AWAY ? 0 : 1;
+    return out;
   }
   function snapGrid(g, part) {
     const k = g.flushRender();
@@ -1337,6 +1798,7 @@ export function createOreStation(opts = {}) {
     cn[COUNTER.loaded] = loaded; cn[COUNTER.hold] = holdGrid.count; cn[COUNTER.suction] = holdBodies.count; cn[COUNTER.pipe] = pCount;
     cn[COUNTER.air] = bunkerBodies.count; cn[COUNTER.bunker] = bunkerGrid.count; cn[COUNTER.belt] = beltCount;
     cn[COUNTER.furnace] = furnace; cn[COUNTER.taken] = taken; cn[COUNTER.delivered] = delivered; cn[COUNTER.live] = liveG;
+    if (snap.ship) writeShipPose(snap.ship);
     return snap;
   }
   /** Kierunek ku słońcu (układ stanowiska) dla cienia własnego obu krat. */
@@ -1344,7 +1806,7 @@ export function createOreStation(opts = {}) {
 
   const S = {
     time: 0, tick: 0, fast: false, ore: ore.index,
-    ship: { state: 'away', code: 0, off: 0, t: 0, trips: 0, unloadTime: 0 },
+    ship: { state: 'away', code: 0, off: 0, t: 0, trips: 0, unloadTime: 0, pose: new Float64Array(SHIP_POSE.size), lane: 0, leg: 0 },
     vac: { gz: 0, tx: 0, bellY: 0, on: false, sweep: false, field: 0, flow: 0, throatY: 0 },
     spout: { yaw: 0, flow: 0, dir: jd },
     gates: gateOpen,
@@ -1358,6 +1820,7 @@ export function createOreStation(opts = {}) {
   function state() {
     S.time = reg[TIME]; S.tick = tick; S.fast = fast;
     S.ship.state = SHIP_STATES[ship.state]; S.ship.code = ship.state; S.ship.off = reg[SHOFF]; S.ship.t = reg[SHT]; S.ship.trips = ship.trips; S.ship.unloadTime = reg[SHUTIME];
+    writeShipPose(S.ship.pose); S.ship.lane = S.ship.pose[SHIP_POSE.lane]; S.ship.leg = S.ship.pose[SHIP_POSE.leg];
     S.vac.gz = reg[VGZ]; S.vac.tx = reg[VTX]; S.vac.bellY = reg[VBELL]; S.vac.on = vac.on; S.vac.sweep = vac.sweep; S.vac.field = vac.field; S.vac.flow = reg[VFLOW]; S.vac.throatY = reg[VBELL] + geo.bell.throatH;
     S.spout.yaw = reg[YAW]; S.spout.flow = reg[FLOW];
     S.belt.travel = reg[BTRAVEL]; S.belt.run = beltRun;
@@ -1373,6 +1836,8 @@ export function createOreStation(opts = {}) {
   const regBits = u32(reg);
   const gateBits = u32(gateOpen);
   const pipeBits = u32(pR);
+  const sregBits = u32(sreg);
+  const poseBits = u32(pose);
   /**
    * Skrót stanu symulacji (FNV-1a, 32 bity): liczniki, losowość, WSZYSTKIE rejestry zmiennoprzecinkowe (bit w bit),
    * statek, ssawa, zasuwy, obie kraty (wysokości, cechy ziaren w stosach, zdjęte z dołu, przesunięcia i obroty
@@ -1423,6 +1888,8 @@ export function createOreStation(opts = {}) {
     }
     // (kompleks) wylot i zator — tylko gdy włączone: skrót stanowiska z opcjami domyślnymi bez zmian
     if (outlet) { mix(outHead | (hold ? 1 << 30 : 0)); for (let q = 0; q < furnace; q++) mix(outTr[(outHead + q) & OUT_MASK]); }
+    // (bateria) pas dokowy — tylko gdy włączony
+    if (path) { for (let q = 0; q < sregBits.length; q++) mix(sregBits[q]); for (let q = 0; q < poseBits.length; q++) mix(poseBits[q]); }
     return h >>> 0;
   }
 
@@ -1482,10 +1949,19 @@ export function createOreStation(opts = {}) {
     reg[VTX] = fields[0].x;
   } else {
     reg[SHTIMER] = opts.shipDelay === undefined ? 0 : opts.shipDelay;
+    if (path) { reg[SHOFF] = 0; evalShipManeuver(manOut.seg, manOut.n, P5out, manOut.total, shipEv, pose); }
   }
   updateSpout();
   updatePipe();
   reachable();                       // licznik zapasu dostępnego od pierwszej migawki
+  /** Plan ruchu po pasie rodzaju `kind` (LANE.in / LANE.out): rezerwacja (wiersze RES_W), czas, etapy, odcinki. */
+  const lanePlanOf = (kind) => {
+    if (!path) return null;
+    const m = kind === LANE.in ? manIn : manOut;
+    return { kind, rows: kind === LANE.in ? resIn : resOut, n: (kind === LANE.in ? resIn : resOut).length / RES_W, total: m.total, legs: m.legs, limits: m.limits, seg: m.seg, segN: m.n };
+  };
+  const planIn = lanePlanOf(LANE.in);
+  const planOut = lanePlanOf(LANE.out);
 
   return {
     ore, geo, TUNE: T, seed: seed0,
@@ -1502,6 +1978,17 @@ export function createOreStation(opts = {}) {
     get hold() { return hold; },
     get want() { return want; },
     get gatesDry() { return reg[GATEDRY]; },
+    /** (bateria, `shipPath`) zgłoszenie pasa (LANE: 0 nic, 1 podejście, 2 odjazd), zgoda na nie, trwający manewr, czekanie. */
+    get wantsLane() { return sreg[SR_WANT]; },
+    get laneGranted() { return sreg[SR_GRANT] === 1; },
+    get laneActive() { return sreg[SR_KIND]; },
+    get laneWait() { return { total: sreg[SR_WAIT], max: sreg[SR_WAITMAX], since: sreg[SR_WANT] !== LANE.none ? reg[TIME] - sreg[SR_REQT] : 0 }; },
+    /** Plan ruchu po pasie (rezerwacja od chwili zgody, czas, etapy) — `lanePlan(LANE.in)` / `lanePlan(LANE.out)`; bez pasa null. */
+    lanePlan: (kind) => (kind === LANE.in ? planIn : kind === LANE.out ? planOut : null),
+    grantLane,
+    /** Poza statku (SHIP_POSE) → `out` (Float64Array(SHIP_POSE.size)). */
+    shipPose: (out = new Float64Array(SHIP_POSE.size)) => writeShipPose(out),
+    shipTune: shipT,
     loadShip, callShip, roomForShip, step, setFast, order, take, drainOutlet, setHold,
     counters, balance, stock, liveStock, reachable, massInside, moving,
     state, setSun, writePipe, writeBelt, drainEvents, createSnapshot, snapshot, hash,

@@ -91,6 +91,51 @@ test('skóra: rozdarcie narożników przy martwym węźle (0,5 / 0,75 / 1 z licz
   }
 });
 
+test('panel odgina się od skumulowanych obrażeń, a kolejny strzał przez wyrwę zrywa dalszą krawędź tylko raz', () => {
+  const e = npcAt(0, 0);
+  HullBodies.createHull(e, plate(600, 300));
+  const oldDebris = HullBodies.onDebris;
+  let fragments = 0;
+  HullBodies.onDebris = () => { fragments++; };
+  try {
+    const h = e.beamHull, b = h.body, s = b.nodeStore, cs = b.cellSize;
+    const i = s.ix.findIndex((ix, j) => ix === (b.dims.x >> 1) && s.iy[j] === (b.dims.y >> 1));
+    assert.ok(i >= 0);
+    const p = HullBodies.nodeWorld(h, i, {});
+    const topo = buildHullSkinTopology(b), n = topo.count * 4;
+    const pos = new Float32Array(n * 3), shade = new Float32Array(n), heat = new Float32Array(n * 2);
+    const height = (j) => {
+      writeHullSkin(b, topo, pos, shade, heat);
+      return Math.max(...[0, 1, 2, 3].map(k => pos[j * 12 + k * 3 + 2]));
+    };
+    const damage = 0.32 * s.maxHp[i] / 0.9;
+    assert.equal(height(i), 0);
+    HullBodies.impact(e, p.x, p.y, damage);
+    const first = height(i);
+    HullBodies.impact(e, p.x, p.y, damage, { x: 100, y: 0 });
+    assert.ok(first > 0 && height(i) > first);
+    assert.equal(fragments, 0);
+    HullBodies.restoreHull(e);
+    assert.equal(height(i), 0);
+    const initial = b.activeNodes;
+    HullBodies.impact(e, p.x, p.y, 3000, null, { craterRadius: 3 * cs });
+    assert.equal(height(i), 0);
+    assert.equal(s.active[i], 0);
+    assert.equal(fragments, initial - b.activeNodes);
+    const oldFragments = fragments;
+    assert.equal(HullBodies.sweep(e, p.x - cs, p.y, p.x + cs, p.y), null);
+    assert.equal(HullBodies.cutSegment(e, p.x - cs, p.y, p.x + cs, p.y, cs * 0.2), 0);
+    assert.equal(fragments, oldFragments);
+    const rim = HullBodies.sweep(e, p.x, p.y, p.x + 8 * cs, p.y).node;
+    assert.ok(height(rim) > 0);
+    const r = HullBodies.nodeWorld(h, rim, {});
+    assert.ok(HullBodies.cutSegment(e, p.x, p.y, r.x, r.y, cs * 0.55, { push: true }) > 0);
+    assert.equal(s.active[rim], 0);
+    assert.equal(fragments, initial - b.activeNodes);
+    assert.ok(fragments > oldFragments);
+  } finally { HullBodies.onDebris = oldDebris; HullBodies.release(e); }
+});
+
 test('mapa ran: węzeł zniszczony poza bronią → stempel rozdarcia z dziurą ~1 komórki; trafienie broni — tylko krater', async () => {
   const { craterOptsFor } = await import('../src/game/hullCraters.js');
   fresh();

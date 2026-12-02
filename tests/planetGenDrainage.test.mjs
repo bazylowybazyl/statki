@@ -284,7 +284,8 @@ test('głębokie zbliżenie: rzeka o ostrym brzegu i gładkich łączeniach, dro
   assert.match(src, /return mix\(float\(0\.06\), step\(0\.72, c\.z\)/);
   // wysokość koron: alfa mapy dnia na lądzie → graf rzeźby (na morzu alfa to lód)
   assert.equal(EARTH_CANOPY_KM, 0.12);
-  assert.match(src, /const alpha = mix\(seaIce, clamp\(canopyM\.div\(EARTH_CANOPY_KM \* 1000\), 0\.0, 1\.0\), step\(0\.0, h\)\)/);
+  // (do koron dochodzi wysokość zabudowy miasta — planetGenCity.tsl.js)
+  assert.match(src, /const alpha = mix\(seaIce, clamp\(canopyM\.add\(CT\.heightM\)\.div\(EARTH_CANOPY_KM \* 1000\), 0\.0, 1\.0\), step\(0\.0, h\)\)/);
   const bake = read('planetGenBake.tsl.js');
   assert.match(bake, /h0\.add\(day\.load\(ivec2\(x, y\)\)\.a\.mul\(U\.uRel\.w\)\.mul\(step\(0\.0, h0\)\)\)/);
   const baker = read('planetGenBaker.js');

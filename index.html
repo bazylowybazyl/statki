@@ -1085,7 +1085,7 @@
     // Bryły 3D (wieża habitatu, dysk): rozdarcie po zgniocie — rany w komórkach kratownicy (src/3d/solidWounds.js).
     HullBodies.onSolidNodeLost = (e, hull, ix, iy, iz, x, y, z) => { HullDamageEvents.solidNodeLost(e, hull, ix, iy, iz, x, y); atmoNodeLost(e, hull, x, y, z); };
     // Odłamki zniszczonych węzłów (rekord HULL_DEBRIS; skala i kształtownik losuje render — strumień efektów).
-    HullBodies.onDebris = (x, y, vx, vy, r, g, b, cell, st, solid, z, vz) => HullDamageEvents.debris(x, y, vx, vy, r, g, b, cell, st, solid, z, vz);
+    HullBodies.onDebris = HullDamageEvents.debris;
     // Rój dronów naprawczych okrętów (src/game/repairRig.js, rejestr src/game/repairSwarm.js, dane src/data/repairDrones.js,
     // obraz src/3d/repair/): R wypuszcza i odwołuje drony gracza, holownik serwisowy ma własny rig (nosiciel ≠ cel).
     // Strojenie z konsoli: RepairTune (weldTime, maxSpeed, cellsPerUnit…), RepairDroneLook (iskry, palnik).
@@ -1159,7 +1159,7 @@
       projectileClockOf,
       setRenderPosedEntity
     } from "./src/game/carrierVelocity.js";
-    import { createBulletStepBounds, computeBulletStepBounds, filterCirclesTouchingBounds, stationCollisionRadius, platformCollisionRadius } from "./src/game/bulletStepFilters.js";
+    import { createBulletStepBounds, computeBulletStepBounds, filterCirclesTouchingBounds, stationCollisionRadius } from "./src/game/bulletStepFilters.js";
     // Gospodarka stacji, przewozy i ceny liczą się w ruchu v2 (blok „RUCH v2”, most src/game/trafficBridge.js);
     // gra trzyma tylko kopię rynku z mostu. Stara ekonomia (vany cargoFleet, tranzyt przez bramy, produkcja
     // w grze, wycena z marżą doku) usunięta 2026-10-22 — E2, docs/PLAN-ekonomia-rynki.md § 3.2.
@@ -1193,7 +1193,7 @@
       normalizeCameraWarpKickMode, createCameraKick, addCameraKick, stepCameraKick, stepCameraRigRoll,
       normalizeCameraHyperRollMode
     } from "./src/game/cameraRig.js";
-    import { cameraRoll, rollToScreen, rollToWorld, rolledHalfExtents } from "./src/render/viewRoll.js";
+    import { cameraRoll, cameraTilt, cameraTiltFromSearch, rollToScreen, rollToWorld, rolledHalfExtents } from "./src/render/viewRoll.js";
     import {
       cameraDirectorTune, createCameraDirector, stepCameraDirector, beginCameraDirectorPoints, pushCameraDirectorPoint,
       noteCameraDirectorCue, noteCameraDirectorWheel, foldCameraDirectorZoom, resetCameraDirector,
@@ -5466,16 +5466,9 @@
 
     window.addEventListener('beforeunload', saveLoadout);
 
-    // =============== Floating HUD state ===============
-    const HUD = {
-      navArrows: [], // niebieskie strzałki po X: {x,y,age,life}
-    };
-
-
     function hudPingNpcStations() {
       // Namiary stacji przy impulsie X (nakładka skanu, src/ui/radar/scanOverlay.js): najbliższe stacje
       // nie-misyjne (4) poza kadrem — grot na pierścieniu wokół okrętu z nazwą i odległością, gasną po 6 s.
-      // (Dawne niebieskie strzałki HUD.navArrows zastąpione.)
       if (!ship?.pos) return;
       const list = [];
       for (const s of stations) {
@@ -5486,36 +5479,6 @@
       if (list.length > 4) list.length = 4;
       scanOverlay.navBearings(list, scanOverlayClock);
     }
-    function hudUpdateNav(dt) {
-      for (const p of HUD.navArrows) p.age += dt;
-      HUD.navArrows = HUD.navArrows.filter(p => p.age < p.life);
-    }
-
-    function drawArrowOnRing(cx, cy, R, ang, size, color) {
-      const x = cx + Math.cos(ang) * R, y = cy + Math.sin(ang) * R;
-      ctx.save(); ctx.translate(x, y); ctx.rotate(ang);
-      ctx.fillStyle = color;
-      ctx.beginPath();
-      ctx.moveTo(size, 0);
-      ctx.lineTo(-size * 0.6, size * 0.6);
-      ctx.lineTo(-size * 0.2, 0);
-      ctx.lineTo(-size * 0.6, -size * 0.6);
-      ctx.closePath(); ctx.fill();
-      ctx.restore();
-    }
-    function hudRenderNav(ship, cam) {
-      if (!HUD.navArrows.length) return;
-      const s = worldToScreen(ship.pos.x, ship.pos.y, cam);
-      const R = Math.max(ship.w, ship.h) * camera.zoom * 0.6 + 30;
-      for (const p of HUD.navArrows) {
-        const ang = screenAngleFor(Math.atan2(p.y - ship.pos.y, p.x - ship.pos.x), cam);
-        const a = Math.max(0, 1 - p.age / p.life);
-        ctx.save(); ctx.globalAlpha = 0.3 + 0.7 * a;
-        drawArrowOnRing(s.x, s.y, R, ang, 12, '#60a5fa');
-        ctx.restore();
-      }
-    }
-
     function drawStabilizerHeadingMarker(ship, cam, renderPos = null, renderAngle = null) {
       if (!flightAssist?.stabilizer || !ship || ship.destroyed) return;
       const st = ship.__stabilizerState;
@@ -6740,7 +6703,6 @@
     window.triggerReactorBlow3D = triggerReactorBlow3D;
 
     // === Ship sprite ===
-    const USE_SHIP_SPRITE = true;
     const shipSprite = new Image();
     const capitalShipSpriteCache = {};
     const hullSpriteCache = new Map();
@@ -8111,7 +8073,6 @@
     stations.push(...createSmallBodyStations());   // stacje Unii Pasa (blok „MAŁE CIAŁA”)
     window.stations = stations;
     publishGameState({ stations });
-    window.USE_STATION_3D = true;
     if (window.__setStation3DScale) {
       window.__lastStationScale = 1;
       if (window.Dev && typeof Dev.station3DScale === 'number') {
@@ -11389,10 +11350,9 @@
       return dx * dx + dy * dy <= r * r;
     };
 
-    function classifyBeamHitEntity(pt, stationList, platformList, wreckList) {
+    function classifyBeamHitEntity(pt, stationList, wreckList) {
       if (pt === window.ship) return 'player';
       if (stationList && stationList.includes(pt)) return 'station';
-      if (platformList && platformList.includes(pt)) return 'platform';
       if (wreckList && wreckList.includes(pt)) return 'wreck';
       if (pt?.hp !== undefined && pt?.maxHp !== undefined) return 'npc';
       return 'world';
@@ -11462,10 +11422,7 @@
       let hitBreach = false;
       let hitWorld = null;   // ciało budowli (kawałek doku w bańce) — ciepło wiązki przy obrażeniach
 
-      const mercCtx = window.mercMission || (typeof mercMission !== 'undefined' ? mercMission : null);
-
       const stationList = Array.isArray(window.stations) ? window.stations : null;
-      const platformList = Array.isArray(mercCtx?.weaponPlatforms) ? mercCtx.weaponPlatforms : null;
       const wreckList = Array.isArray(window.wrecks) ? window.wrecks : null;
       const beamEndX = muzzleX + dirX * range;
       const beamEndY = muzzleY + dirY * range;
@@ -11492,11 +11449,6 @@
       if (stationList) {
         for (let k = 0; k < stationList.length; k++) {
           pushBeamTarget(stationList[k], shooter, beamFrameId, beamBoundCacheable, beamMinX, beamMaxX, beamMinY, beamMaxY);
-        }
-      }
-      if (platformList) {
-        for (let k = 0; k < platformList.length; k++) {
-          pushBeamTarget(platformList[k], shooter, beamFrameId, beamBoundCacheable, beamMinX, beamMaxX, beamMinY, beamMaxY);
         }
       }
       if (wreckList) {
@@ -11592,7 +11544,7 @@
         if (hit.hasShield) {
           hitDist = hit.tEnter;
           hitEntity = pt;
-          hitType = classifyBeamHitEntity(pt, stationList, platformList, wreckList);
+          hitType = classifyBeamHitEntity(pt, stationList, wreckList);
           hitShield = true;
           hitBreach = false;
           hitWorld = null;
@@ -11610,7 +11562,7 @@
           if (sweep) {
             hitDist = tA + (tB - tA) * sweep.t;
             hitEntity = pt;
-            hitType = classifyBeamHitEntity(pt, stationList, platformList, wreckList);
+            hitType = classifyBeamHitEntity(pt, stationList, wreckList);
             hitShield = false;
             hitBreach = hit.breach;
             hitWorld = null;
@@ -11618,7 +11570,7 @@
         } else {
           hitDist = hit.tEnter;
           hitEntity = pt;
-          hitType = classifyBeamHitEntity(pt, stationList, platformList, wreckList);
+          hitType = classifyBeamHitEntity(pt, stationList, wreckList);
           hitShield = false;
           hitBreach = hit.breach;
           hitWorld = hit.world || null;
@@ -11847,7 +11799,6 @@
             const applyPlayerDamage = window.applyDamageToPlayer || applyDamageToPlayer;
             const applyNpcDamage = window.applyDamageToNPC || applyDamageToNPC;
             const applyStationDamage = window.applyDamageToStation || applyDamageToStation;
-            const applyPlatformDamage = window.applyDamageToPlatform || applyDamageToPlatform;
             const aggro = window.triggerMercAggro || triggerMercAggro;
 
             const shooterFriendlyFlag = shooter?.friendly === true;
@@ -11895,10 +11846,6 @@
                 if (beamHit.world) worldBodies.heatAt(beamHit.world, finalEndX, finalEndY, damage, dirX, dirY);
                 applyStationDamage(hitEntity, damage);
                 if (mercCtx?.station === hitEntity && typeof aggro === 'function') aggro('station_hit');
-              }
-              else if (hitType === 'platform') {
-                applyPlatformDamage(hitEntity, damage);
-                if (typeof aggro === 'function') aggro('platform_hit');
               }
             }
 
@@ -13962,7 +13909,8 @@
       // obrót kadru (hipercruise): przesunięcie do osi ekranu (src/render/viewRoll.js)
       const off = rollToScreen(x - (Number(cam.x) || 0), y - (Number(cam.y) || 0), cameraRoll(cam), _impactRollOff);
       const sx = off.x * zoom + vpX + vpW * 0.5;
-      const sy = off.y * zoom + H * 0.5;
+      // pochylenie kamery (`cam.tilt`, `?izo=`): oś „góra kadru” skrócona o cos
+      const sy = off.y * Math.cos(cameraTilt(cam)) * zoom + H * 0.5;
       const reach = IMPACT_FX_MARGIN_PX + sizeWorld * zoom;
       if (sx < vpX - reach || sx > vpX + vpW + reach || sy < -reach || sy > H + reach) return 0;
       return sizeWorld * zoom;
@@ -20689,7 +20637,6 @@
         npcsSpawned: false,
         alertStage: 'idle',
         guardConfigured: false,
-        weaponPlatforms: [],
         // --- SWARM control ---
         swarm: {
           active: false,
@@ -20771,9 +20718,6 @@
 
     function resetMercMission() {
       if (!mercMission) return;
-      if (mercMission.weaponPlatforms) {
-        mercMission.weaponPlatforms.length = 0;
-      }
       mercMission = null;
       window.mercMission = null;
     }
@@ -23230,7 +23174,7 @@
     function applyP1Flight(keyEvent) {
       const useKeys = keyboardOwnsP1();
       if (!useKeys && Input.pad(0) < 0 && !ScoutBay.controlling) return;   // podzielony ekran: gracz 1 na padzie, którego nie ma
-      if (ship.destroyed || camera.mode === 'rts' || (ship.agility && ship.agility.active)) {
+      if (ship.destroyed || camera.mode === 'rts') {
         applyPlayerInput(ship, zeroFlightControl('player'), input);
         return;
       }
@@ -23270,12 +23214,6 @@
       if (ship.destroyed) {
         enginePower.target = 0;
         enginePower.current = 0;
-        input.main = 0;
-        return;
-      }
-      if (ship.agility && ship.agility.active) {
-        enginePower.target = 0;
-        enginePower.current = approachValue(enginePower.current, 0, 6.0 * dt);
         input.main = 0;
         return;
       }
@@ -23324,118 +23262,14 @@
       input.main = enginePower.current;
     }
 
-    function updateAgilityLogic(dt, mouseWorld) {
+    // Odnowienie manewrów (cooldowns.dash — szarża; strafe, arc). Manewr „łuku” (ag.active) nie miał wyzwalacza —
+    // jego logika usunięta 2026-12-02 (czyszczenie po 2D).
+    function updateAgilityLogic(dt) {
       const ag = ship.agility;
       if (!ag) return;
-
-      // 1. Zmniejszanie cooldownów
       if (ag.cooldowns.dash > 0) ag.cooldowns.dash -= dt;
       if (ag.cooldowns.strafe > 0) ag.cooldowns.strafe -= dt;
       if (ag.cooldowns.arc > 0) ag.cooldowns.arc -= dt;
-
-      if (!ag.active) {
-        ag.arcCharge = 0;
-        ag.lastPivot = null;
-        return;
-      }
-
-      // Wyznaczanie punktu obrotu (Pivot)
-      let currentPivot = null;
-      if (isTargetAlive(lockedTarget)) {
-        const lockPoint = scannerTargetPoint(lockedTarget);
-        currentPivot = { x: lockPoint.x, y: lockPoint.y, isEntity: true, ref: lockedTarget };
-      } else if (mouseWorld) {
-        currentPivot = { x: mouseWorld.x, y: mouseWorld.y, isEntity: false, ref: null };
-      }
-
-      // 2. Jeśli trwa aktywny manewr łuku (Arc Maneuver) - ZARZĄDZAJ LOTEM
-      if (ag.maneuver) {
-        const m = ag.maneuver;
-
-        // Przerwij manewr, jeśli zakotwiczyliśmy go na statku, a ten wybuchł
-        if (m.isEntity && m.target && !isTargetAlive(m.target)) {
-          ag.maneuver = null;
-          return;
-        }
-
-        m.elapsed += dt;
-        let t = m.elapsed / m.duration;
-        if (t >= 1) {
-          t = 1;
-          ag.maneuver = null; // Zakończ manewr
-        }
-
-        // Płynne przyspieszanie i zwalnianie (Ease In/Out)
-        const easeT = t * t * (3 - 2 * t);
-        const currentAngle = m.startAngle + m.totalAngle * easeT;
-
-        // Aktualizuj punkt docelowy
-        const pivotX = m.isEntity ? m.target.x : m.staticX;
-        const pivotY = m.isEntity ? m.target.y : m.staticY;
-
-        const targetX = pivotX + Math.cos(currentAngle) * m.radius;
-        const targetY = pivotY + Math.sin(currentAngle) * m.radius;
-
-        // Kinematyczne przejęcie pędu - teraz statek porusza się dostojniej
-        ship.vel.x = (targetX - ship.pos.x) / dt;
-        ship.vel.y = (targetY - ship.pos.y) / dt;
-
-        // Zawsze patrz nosem w punkt obrotu
-        ship.angle = Math.atan2(pivotY - ship.pos.y, pivotX - ship.pos.x);
-        ship.angVel = 0;
-
-        // Mniej agresywne efekty dymu (bo statek leci wolniej)
-        spawnParticle(ship.pos, { x: -ship.vel.x * 0.15, y: -ship.vel.y * 0.15 }, 0.3, '#66ffcc', 3, true);
-        return;
-      }
-
-      if (isRtsModeActive()) {
-        ag.arcCharge = 0;
-        ag.lastPivot = null;
-        return;
-      }
-
-      // 3. Ladowanie umiejetnosci luku (A / D)
-      if ((Input.keyHeld('fly.left') || Input.keyHeld('fly.right')) && ag.cooldowns.arc <= 0 && currentPivot) {
-        ag.arcDir = Input.keyHeld('fly.right') ? 1 : -1;
-
-        // ZWOLNIONE LADOWANIE: zajmie ok. 1.25s, zeby zaladowac maksa
-        const chargeRate = Math.PI * 0.8;
-
-        // LIMIT 180 STOPNI (Math.PI to dokładnie pół okręgu)
-        ag.arcCharge = Math.min(Math.PI, ag.arcCharge + chargeRate * dt);
-        ag.lastPivot = currentPivot;
-      } else if (ag.arcCharge > 0) {
-        // Puszczono klawisz - WYKONAJ MANEWR
-        const finalPivot = ag.lastPivot || currentPivot;
-
-        if (finalPivot) {
-          const dx = ship.pos.x - finalPivot.x;
-          const dy = ship.pos.y - finalPivot.y;
-          const radius = Math.hypot(dx, dy);
-
-          if (radius > 20) {
-            ag.maneuver = {
-              isEntity: finalPivot.isEntity,
-              target: finalPivot.ref,
-              staticX: finalPivot.x,
-              staticY: finalPivot.y,
-              startAngle: Math.atan2(dy, dx),
-              totalAngle: ag.arcCharge * ag.arcDir,
-              radius: radius,
-              elapsed: 0,
-              // ZWOLNIONY FIZYCZNIE LOT (pełne 180 stopni potrwa ~1.8 sekundy)
-              duration: Math.max(0.4, Math.abs(ag.arcCharge) / (Math.PI * 0.55))
-            };
-
-            ag.cooldowns.arc = ag.maxCooldowns.arc;
-            spawnShockwave(ship.pos.x, ship.pos.y, { maxR: 400, color: 'rgba(100,255,200,' });
-          }
-        }
-
-        ag.arcCharge = 0;
-        ag.lastPivot = null;
-      }
     }
 
     // targeting / scanning
@@ -23754,14 +23588,6 @@
       for (const contact of buildScannerStationDirectoryContacts()) {
         if (!contact?.target || !inRange(contact.target) || SensorSystem.hides(contact.target)) continue;
         contacts.push(contact);
-      }
-
-      if (mercMission && mercMission.weaponPlatforms) {
-        for (const platform of mercMission.weaponPlatforms) {
-          if (!platform || platform.destroyed || platform.removed || !inRange(platform)) continue;
-          const dist = Math.hypot(getTargetX(platform) - ship.pos.x, getTargetY(platform) - ship.pos.y);
-          pushScannerContact(platform, 'platform', 'hostile', dist, contacts);
-        }
       }
 
       // Asteroidy jako kontakty skanera (surowce) szły ze starego pola (usunięte w zadaniu 21);
@@ -24138,20 +23964,6 @@
         if (distSq <= hitR * hitR && distSq < bestDistSq) {
           bestDistSq = distSq;
           best = npc;
-        }
-      }
-      if (mercMission && mercMission.weaponPlatforms) {
-        for (const platform of mercMission.weaponPlatforms) {
-          if (!platform || platform.destroyed || platform.removed) continue;
-          const dx = platform.x - worldPoint.x;
-          const dy = platform.y - worldPoint.y;
-          const distSq = dx * dx + dy * dy;
-        const hitR = (platform.radius || 28) + 20;
-        if (distSq <= hitR * hitR && distSq < bestDistSq) {
-          bestDistSq = distSq;
-          platform.__scannerContactType = 'platform';
-          best = platform;
-        }
         }
       }
       return best;
@@ -26933,13 +26745,6 @@
         put(e, -1);
       };
       for (let i = 0; i < npcs.length; i++) if (isHostileNpc(npcs[i]) && !isBridgeHulk(npcs[i])) consider(npcs[i]);
-      const platforms = mercMission?.weaponPlatforms;
-      if (Array.isArray(platforms)) {
-        for (let i = 0; i < platforms.length; i++) {
-          const p = platforms[i];
-          if (p && !p.destroyed && !p.removed) consider(p);
-        }
-      }
       for (let i = n; i < list.length; i++) list[i].e = null;
       fireControl.candidateCount = n;
     }
@@ -28140,28 +27945,6 @@
     // Hexlance (src/game/superweapon.js) i inne moduły poza tym skryptem trafiają stacje tą samą drogą.
     window.applyDamageToStation = applyDamageToStation;
 
-    function applyDamageToPlatform(platform, amount) {
-      if (!platform || platform.destroyed) return 0;
-      let dmg = amount || 0;
-      if (dmg <= 0) return 0;
-      if (isEntityShieldBlocking(platform)) {
-        platform.shield.regenTimer = platform.shield.regenDelay;
-        const absorbed = Math.min(platform.shield.val, dmg);
-        platform.shield.val -= absorbed;
-        dmg -= absorbed;
-      }
-      if (dmg > 0) {
-        platform.hp = Math.max(0, platform.hp - dmg);
-      }
-      platform.hitFlash = 0.18;
-      if (platform.hp <= 0 && !platform.destroyed) {
-        platform.destroyed = true;
-        platform.deathTimer = 0;
-        CanvasVFX.spawnExplosionPlasma(platform.x, platform.y, 1.4);
-        spawnShockwave(platform.x, platform.y, { maxR: 420, maxLife: 0.6, color: 'rgba(255,140,120,' });
-      }
-      return dmg;
-    }
     // Mała komórka ogranicza liczbę kandydatów per pocisk. Duże okręty są
     // wpisywane do wszystkich komórek pokrytych ich promieniem kolizji.
     const SpatialGrid = new BulletSpatialGrid();
@@ -28314,11 +28097,10 @@
     // Prędkość kandydata na trafienie — początek odcinka pocisku w układzie celu (ruch względny w kroku).
     const _bulletTargetVel = { x: 0, y: 0 };
 
-    // Stacje i platformy, których okrąg przecina pudło pocisków kroku
+    // Stacje, których okrąg przecina pudło pocisków kroku
     // (src/game/bulletStepFilters.js) — liczone raz na krok, nie per pocisk.
     const _bulletStepBounds = createBulletStepBounds();
     const _bulletStepStations = [];
-    const _bulletStepPlatforms = [];
     const _dockBulletHit = { t: 0, x: 0, y: 0, chunk: null };
 
     // Drony naprawcze (src/game/repairSwarm.js): pocisk strony przeciwnej na odcinku ruchu trafia drona w powietrzu —
@@ -28441,13 +28223,10 @@
 
       // Smugi tylko w pierwszym kroku klatki (emitTrails), porcje wg frameLogicDt.
       const trailCount = emitTrails ? bulletTrailCount(trailDt) : 0;
-      // Stacje/platformy w zasięgu chmury pocisków — raz na krok zamiast pętli
+      // Stacje w zasięgu chmury pocisków — raz na krok zamiast pętli
       // po wszystkich stacjach dla każdego pocisku.
       computeBulletStepBounds(bullets, dt, _bulletStepBounds);
       const stepStationCount = filterCirclesTouchingBounds(stations, _bulletStepBounds, stationCollisionRadius, _bulletStepStations);
-      const stepPlatformCount = mercMission?.weaponPlatforms
-        ? filterCirclesTouchingBounds(mercMission.weaponPlatforms, _bulletStepBounds, platformCollisionRadius, _bulletStepPlatforms)
-        : 0;
 
       // Sekcje mierzone lokalnymi akumulatorami i raportowane RAZ po pętli.
       // Wcześniej addTiming + performance.now() leciały per pocisk per sekcja —
@@ -28947,34 +28726,6 @@
 
         tBulletSection0 = profileBullet ? performance.now() : 0;
         // --- KOLIZJE Z INNYMI OBIEKTAMI ---
-        if (stepPlatformCount > 0) {
-          let hitPlatform = false;
-          for (let pi = 0; pi < stepPlatformCount; pi++) {
-            const p = _bulletStepPlatforms[pi];
-            if (p && !p.destroyed && b.source !== p) {
-              const pdx = p.x - b.x;
-              const pdy = p.y - b.y;
-              const pr = p.radius + b.r;
-              if (pdx * pdx + pdy * pdy >= pr * pr) continue;
-              const platShielded = isEntityShieldBlocking(p);
-              applyDamageToPlatform(p, b.damage || 0);
-              triggerMercAggro('platform_hit');
-              if (platShielded) registerShieldImpact(p, b.x, b.y, b.damage || 0, shieldFxClassForBullet(b));
-              else {
-                writeImpactHit(_impactHit, p, b.x, b.y, b.vx - (Number(b.ivx) || 0), b.vy - (Number(b.ivy) || 0), 'platform');
-                spawnBulletImpactEffect(b, b.x, b.y, 1.0, _impactHit);
-              }
-              removeBulletAt(i);
-              hitPlatform = true;
-              break;
-            }
-          }
-          // Pocisk zdjęty — nie sprawdzaj stacji tym samym (usuniętym) pociskiem.
-          if (hitPlatform) {
-            if (profileBullet) secMisc += (performance.now() - tBulletSection0) * bulletProfileScale;
-            continue;
-          }
-        }
         for (let si = 0; si < stepStationCount; si++) {
           const st = _bulletStepStations[si];
           if (st.hitShapes && st.hp && !st._destroyed3D && b.source !== st && st.isCollidable !== false) {
@@ -29355,83 +29106,7 @@
       // --- ZMIANA: Usunięto updatePirateGuardBehavior ---
       // To naprawia konflikt sterowników. Teraz tylko runAdvancedFighterAI steruje ruchem.
 
-      // --- Platformy Obronne ---
       PirateSim.time = (PirateSim.time || 0) + dt;
-
-      const platforms = mercMission.weaponPlatforms || [];
-      const target = { x: ship.pos.x, y: ship.pos.y, vx: ship.vel.x, vy: ship.vel.y };
-      for (const platform of platforms) {
-        if (!platform) continue;
-        platform.hitFlash = Math.max(0, platform.hitFlash - dt);
-        if (platform.destroyed) {
-          platform.deathTimer += dt;
-          if (platform.deathTimer > 3) {
-            platform.removed = true;
-          }
-          continue;
-        }
-
-        platform.angle += platform.orbitSpeed * dt;
-        platform.rotation = wrapAngle(platform.rotation + platform.spin * dt);
-        platform.x = st.x + Math.cos(platform.angle) * platform.orbitRadius;
-        platform.y = st.y + Math.sin(platform.angle) * platform.orbitRadius;
-
-        const tangentialVel = {
-          x: -Math.sin(platform.angle) * platform.orbitRadius * platform.orbitSpeed,
-          y: Math.cos(platform.angle) * platform.orbitRadius * platform.orbitSpeed
-        };
-
-        if (platform.shield) {
-          if (platform.shield.regenTimer > 0) {
-            platform.shield.regenTimer = Math.max(0, platform.shield.regenTimer - dt);
-          } else {
-            platform.shield.val = clamp(platform.shield.val + platform.shield.regenRate * dt, 0, platform.shield.max);
-          }
-        }
-
-        platform.rail.cd = Math.max(0, platform.rail.cd - dt);
-        platform.missile.cd = Math.max(0, platform.missile.cd - dt);
-
-        const distToPlayerPlat = Math.hypot(target.x - platform.x, target.y - platform.y);
-
-        if (platform.rail.cd === 0 && distToPlayerPlat < 2200) {
-          const lead = leadTarget({ x: platform.x, y: platform.y }, tangentialVel, target, RAIL_SPEED * 0.9);
-          const aim = Math.atan2(lead.y - platform.y, lead.x - platform.x);
-          const jitter = (Math.random() - 0.5) * platform.rail.scatter;
-          const dir = { x: Math.cos(aim + jitter), y: Math.sin(aim + jitter) };
-          const muzzle = muzzlePosFor(platform, dir, 14);
-          // Pocisk dziedziczy ruch orbitalny platformy — z nim liczy wyprzedzenie leadTarget.
-          window.bullets.push({
-            x: muzzle.x, y: muzzle.y,
-            vx: dir.x * (RAIL_SPEED * 0.9) + tangentialVel.x, vy: dir.y * (RAIL_SPEED * 0.9) + tangentialVel.y,
-            ivx: tangentialVel.x, ivy: tangentialVel.y, clock: projectileClockOf(platform), bornSim: SimClock.sim,
-            life: 2.0, r: 4, owner: 'npc', damage: platform.rail.damage, type: 'rail', penetration: 2,
-            source: platform, spawnGrace: 0.08
-          });
-          spawnParticle({ x: muzzle.x, y: muzzle.y }, { x: 0, y: 0 }, 0.10, '#bfe7ff', 6, true);
-          platform.rail.cd = platform.rail.cdMax;
-        }
-
-        if (platform.missile.cd === 0 && distToPlayerPlat < 2600) {
-          const lead = leadTarget({ x: platform.x, y: platform.y }, tangentialVel, target, SIDE_BULLET_SPEED);
-          const aim = Math.atan2(lead.y - platform.y, lead.x - platform.x);
-          const dir = { x: Math.cos(aim), y: Math.sin(aim) };
-          const muzzleR = muzzlePosFor(platform, dir, 16);
-          window.bullets.push({
-            x: muzzleR.x, y: muzzleR.y, px: muzzleR.x, py: muzzleR.y,
-            vx: dir.x * SIDE_BULLET_SPEED + tangentialVel.x, vy: dir.y * SIDE_BULLET_SPEED + tangentialVel.y,
-            ivx: tangentialVel.x, ivy: tangentialVel.y, clock: projectileClockOf(platform), bornSim: SimClock.sim,
-            life: 2.6, r: 5, owner: 'npc', damage: platform.missile.damage,
-            type: 'rocket', explodeRadius: SIDE_PLASMA_EXPLODE_RADIUS,
-            homingDelay: SIDE_ROCKET_HOMING_DELAY,
-            source: platform, spawnGrace: 0.12
-          });
-          platform.missile.cd = platform.missile.cdMax;
-        }
-      }
-      if (platforms.length) {
-        mercMission.weaponPlatforms = platforms.filter(p => p && !p.removed);
-      }
 
       if (mercMission.alertStage !== 'engage') return;
 
@@ -30354,21 +30029,6 @@
             hoverType = 'station';
           }
         }
-        if (mercMission && mercMission.weaponPlatforms) {
-          const platformMargin = 18;
-          for (const platform of mercMission.weaponPlatforms) {
-            if (!platform || platform.removed) continue;
-            const radius = (platform.radius || 0) + platformMargin;
-            const dx = platform.x - mouseWorld.x;
-            const dy = platform.y - mouseWorld.y;
-            const distSq = dx * dx + dy * dy;
-            if (distSq <= radius * radius && distSq < bestDistSq) {
-              bestDistSq = distSq;
-              hover = platform;
-              hoverType = 'platform';
-            }
-          }
-        }
         // Wraki na końcu — nie mają przejmować kursora nad żywym celem.
         // Zimne (coldWrecks) też: kursor ich nie budzi, dopiero rozkaz/holowanie.
         for (let pass = 0; pass < 2; pass++) {
@@ -30591,7 +30251,7 @@
       }
       // mouse world position
       const mouseWorld = screenToWorld(mouse.x, mouse.y);
-      updateAgilityLogic(dt, mouseWorld);
+      updateAgilityLogic(dt);
       const hasMissilesEquipped = (Game.player.weapons?.[HP.MISSILE]?.length || 0) > 0;
 
       PerfHUD.addTiming('playerSystemsTime', performance.now() - tPreSection0);
@@ -31504,9 +31164,6 @@
       }
       PerfHUD.addTiming('hardpointTime', performance.now() - tPhysSection0);
 
-      tPhysSection0 = performance.now();
-      hudUpdateNav(dt);
-      PerfHUD.addTiming('hudNavTime', performance.now() - tPhysSection0);
       PerfHUD.addTiming('physicsTime', performance.now() - tPhysics0);
     }
     // Debug/profiling: pojedynczy krok fizyki z konsoli (działa też przy wstrzymanym rAF).
@@ -32849,6 +32506,14 @@
     function cameraFrameRoll() {
       return cameraFrameRollAllowed() ? (Number(cameraRig.roll) || 0) : 0;
     }
+    // POCHYLENIE KAMERY (rzut „izometryczny”, DOMYŚLNY od 2026-12-02 — src/render/viewRoll.js: 40°, `?izo=<stopnie od
+    // pionu>` zmienia kąt, `?izo=0` — dawny widok z góry): kamera gry pochylona o stały kąt; niesie go `camera.tilt` i kamery
+    // klatki (`cam`, `camNoShake`) — Core3D, migawka workera, rzuty HUD-u i myszy, pudła cullingu. Podzielony ekran i kamery
+    // 3D — bez pochylenia. Rozgrywka bez zmian.
+    const CAMERA_TILT_URL = cameraTiltFromSearch(location.search);
+    function cameraFrameTilt() {
+      return CAMERA_TILT_URL && !splitScreenMode && !View3D.active ? CAMERA_TILT_URL : 0;
+    }
     // Kamera skoku warpa gracza (obrót, ujednolicony zoom, kadr przylotu): ładowanie, lot, rampa wyjścia (do jej zdjęcia po
     // `WARP_EXIT.settle` w updateCameraWarpKick) i ślizg z pędem.
     function playerWarpCameraBusy() {
@@ -33330,7 +32995,7 @@
       const cullCamY = (camY + cam2Y) / 2;
       const cullExtra = (splitScreenMode && camera2) ? Math.hypot(camX - cam2X, camY - cam2Y) / 2 : 0;
       // obrót kadru (hipercruise): pudło osi świata wokół obróconego kadru (src/render/viewRoll.js)
-      const rh = rolledHalfExtents((W * 0.5) / zoomNow, (H * 0.5) / zoomNow, cameraRoll(cam), _cullRollHalf);
+      const rh = rolledHalfExtents((W * 0.5) / zoomNow, (H * 0.5) / zoomNow, cameraRoll(cam), _cullRollHalf, cameraTilt(cam));
       const viewHalfW = rh.hw + cullExtra;
       const viewHalfH = rh.hh + cullExtra;
 
@@ -33711,6 +33376,9 @@
       let dx = wx - camX;
       let dy = wy - camY;
       if (roll) { const c = Math.cos(roll), s = Math.sin(roll); const rx = c * dx + s * dy; dy = -s * dx + c * dy; dx = rx; }
+      // Pochylenie kamery (`cam.tilt`, `?izo=`): oś „góra kadru” skrócona o cos, wysokość nad płaszczyzną w górę ekranu.
+      const tilt = cameraTilt(cam);
+      if (tilt) dy = dy * Math.cos(tilt) - (Number(wz) || 0) * Math.sin(tilt);
       out.x = dx * zoomNow + vp.x + vp.w / 2;
       out.y = dy * zoomNow + vp.y + vp.h / 2;
       return out;
@@ -33718,7 +33386,10 @@
     window.worldToScreenInto = worldToScreenInto;
     // Kąt w osiach świata → kąt na ekranie kamery (obrót kadru; kamery 3D — bez zmian, rzut liczy View3D).
     function screenAngleFor(angle, cam) {
-      return isView3DCamera(cam) ? angle : angle - cameraRoll(cam);
+      if (isView3DCamera(cam)) return angle;
+      const a = angle - cameraRoll(cam);
+      const tilt = cameraTilt(cam);
+      return tilt ? Math.atan2(Math.sin(a) * Math.cos(tilt), Math.cos(a)) : a;
     }
 
     function worldToScreen(wx, wy, cam, wz = 0) {
@@ -33993,7 +33664,7 @@
       o.simTime = SimClock.sim; o.renderTime = SimClock.render;
       o.physTick = physicsTickId; o.physHz = PHYS_HZ;
       // obrót kadru: pudło osi świata wokół obróconego kadru
-      const rh = rolledHalfExtents(W * 0.5 / zoom, H * 0.5 / zoom, cameraRoll(cam), _spaceGasRollHalf);
+      const rh = rolledHalfExtents(W * 0.5 / zoom, H * 0.5 / zoom, cameraRoll(cam), _spaceGasRollHalf, cameraTilt(cam));
       o.halfW = rh.hw; o.halfH = rh.hh;
       const belt = beltWorld ? beltWorld.field : null;
       const reach = Math.max(SPACE_GAS_TUNE.windowCells * 32, o.halfW, o.halfH) * SPACE_GAS_INPUT_TUNE.envMargin;
@@ -34636,10 +34307,12 @@
       // go `camera` i kamery klatki (`cam`, `camNoShake`) — Core3D, migawka workera, worldToScreen / screenToWorld.
       const camRoll = cameraFrameRoll();
       camera.roll = camRoll;
-      let camNoShake = { x: camBaseX, y: camBaseY, zoom: camBaseZoom, roll: camRoll };
+      const camTilt = cameraFrameTilt();
+      camera.tilt = camTilt;
+      let camNoShake = { x: camBaseX, y: camBaseY, zoom: camBaseZoom, roll: camRoll, tilt: camTilt };
       let camShakePxX = 0;
       let camShakePxY = 0;
-      let cam = { x: camBaseX, y: camBaseY, zoom: camBaseZoom, roll: camRoll };
+      let cam = { x: camBaseX, y: camBaseY, zoom: camBaseZoom, roll: camRoll, tilt: camTilt };
       // Wstrząs w PX EKRANU (dawniej w jednostkach świata: 18 j. to 3 px przy
       // zoomie 0,15 i 58 px przy 3,2), gładkim szumem zamiast białego co klatkę.
       // camera.addShake + wstrząs strzałów z WeaponFx ruszają CAŁĄ klatką
@@ -35131,14 +34804,11 @@
           ctx.rect(vpOffX, 0, vpW, H);
           ctx.clip();
 
-          // Debug: draw viewport border
+          // Ramka połówki ekranu w barwie gracza (P1 niebieska, P2 pomarańczowa)
           ctx.save();
           ctx.strokeStyle = isP2 ? 'rgba(255,100,60,0.5)' : 'rgba(60,160,255,0.5)';
           ctx.lineWidth = 4;
           ctx.strokeRect(vpOffX + 2, 2, vpW - 4, H - 4);
-          ctx.fillStyle = isP2 ? 'rgba(255,100,60,0.8)' : 'rgba(60,160,255,0.8)';
-          ctx.font = '16px monospace';
-          ctx.fillText(isP2 ? 'P2 CAM: ' + cam.x.toFixed(0) + ',' + cam.y.toFixed(0) : 'P1 CAM: ' + cam.x.toFixed(0) + ',' + cam.y.toFixed(0), vpOffX + 10, 24);
           ctx.restore();
         }
 
@@ -35170,57 +34840,6 @@
           if (hudLensWorld) drawTowRopes(ctx, cam);
           drawPlayerStations2D(ctx, cam);
           ctx.restore();
-        }
-
-        if (!window.USE_STATION_3D) {
-          for (const st of stations) {
-            const s = worldToScreen(st.x, st.y, cam);
-            const visR = (st.baseR || st.r) * stationScaleFor(st);
-            const rr = visR * cam.zoom;
-
-            for (let i = 0; i < st.ports.length; i++) {
-              const pw = stationPortWorld(st, i);
-              const ps = worldToScreen(pw.x, pw.y, cam);
-              ctx.fillStyle = '#60a5fa';
-              ctx.beginPath(); ctx.arc(ps.x, ps.y, 4 * cam.zoom, 0, Math.PI * 2); ctx.fill();
-            }
-            ctx.fillStyle = '#dfe7ff'; ctx.font = `${12 * cam.zoom}px monospace`;
-            ctx.fillText('ST' + st.id, s.x - rr * 0.35, s.y + 4 * cam.zoom);
-          }
-        }
-
-        if (mercMission && mercMission.weaponPlatforms) {
-          for (const platform of mercMission.weaponPlatforms) {
-            if (!platform || platform.removed) continue;
-            const s = worldToScreen(platform.x, platform.y, cam);
-            const size = platform.radius * 2 * cam.zoom;
-            const baseAlpha = platform.destroyed ? Math.max(0, 1 - platform.deathTimer / 1.5) : 1;
-            if (baseAlpha <= 0) continue;
-            ctx.save();
-            ctx.translate(s.x, s.y);
-            ctx.rotate(screenAngleFor(platform.rotation, cam));
-            ctx.globalAlpha = baseAlpha;
-            ctx.drawImage(platform.canvas, -size / 2, -size / 2, size, size);
-            if (platform.hitFlash > 0) {
-              const flash = clamp(platform.hitFlash / 0.18, 0, 1);
-              ctx.globalAlpha = flash * baseAlpha;
-              const flashR = size * 0.34;
-              ctx.fillStyle = 'rgba(255,215,150,0.6)';
-              ctx.beginPath(); ctx.arc(0, 0, flashR, 0, Math.PI * 2); ctx.fill();
-            }
-            ctx.restore();
-
-            if (platform.shield && !platform.destroyed && platform.shield.val > 0) {
-              const frac = clamp(platform.shield.val / platform.shield.max, 0, 1);
-              ctx.save();
-              ctx.translate(s.x, s.y);
-              ctx.globalAlpha = 0.45 + 0.35 * frac;
-              ctx.lineWidth = Math.max(1.2, 2.4 * cam.zoom);
-              ctx.strokeStyle = 'rgba(120,200,255,0.8)';
-              ctx.beginPath(); ctx.arc(0, 0, size * 0.62, 0, Math.PI * 2); ctx.stroke();
-              ctx.restore();
-            }
-          }
         }
 
         PerfHUD.addTiming('render2dWorldTime', performance.now() - tRender2dSection);
@@ -35353,155 +34972,6 @@
           ctx.restore();
         }
 
-        if (!splitScreenMode) {
-          // ======= STATEK =======
-          const shipS = worldToScreen(interpPos.x, interpPos.y, cam);
-          const spriteScale = ship.visual?.spriteScale || 1;
-          const visualW = ship.w * spriteScale;
-          const visualH = ship.h * spriteScale;
-          ctx.imageSmoothingEnabled = true;
-          ctx.imageSmoothingQuality = 'high';
-          ctx.save();
-          ctx.translate(shipS.x, shipS.y);
-          ctx.scale(camera.zoom, camera.zoom);
-          ctx.rotate(screenAngleFor(interpAngle, cam));
-
-          // --- 1. OBLICZANIE ACTIVE THRUSTERS ---
-          // Gdy statek gracza jest renderowany w 3D, pomijamy 2D exhausty, bo nakładają się na kadłub.
-          // --- 2. Ładowanie warpa: bez dawnego świecącego pierścienia na kanwie 2D — bańkę
-          // pokazuje ośrodek warpa „Nurt” (src/3d/warp/, zadanie 22).
-
-          // --- 3. Rysowanie KADLUBA ---
-          if (ship.beamHull) {
-            if (ship.hp < ship.maxHp) {
-              const zoom = camera.zoom;
-              const size = (ship.radius || 20); // Usunąłem * zoom, bo ctx jest już wyskalowany w linii 2010
-              const hpPct = Math.max(0, ship.hp / ship.maxHp);
-              ctx.save();
-              // Rysujemy lokalnie względem statku
-              ctx.fillStyle = '#ef4444';
-              ctx.fillRect(-size, -size - 10, size * 2, 4);
-              ctx.fillStyle = '#22c55e';
-              ctx.fillRect(-size, -size - 10, size * 2 * hpPct, 4);
-              ctx.restore();
-            }
-            // Nie robimy return, żeby silniki i efekty (rysowane dalej) się wykonały
-          }
-          else if (USE_SHIP_SPRITE && ship.spriteReady) {
-            const spriteImg = ship.renderSpriteImage || shipSprite;
-            const scale = (ship.h / ship.spriteH) * spriteScale;
-            const drawW = ship.spriteW * scale;
-            const drawH = ship.spriteH * scale;
-
-            ctx.save();
-            ctx.globalAlpha = 0.33;
-            ctx.drawImage(spriteImg, -drawW / 2 + 6, -drawH / 2 + 8, drawW, drawH);
-            ctx.restore();
-
-            ctx.drawImage(spriteImg, -drawW / 2, -drawH / 2, drawW, drawH);
-          } else {
-            // Fallback proceduralny (gdy brak sprite'a)
-            ctx.fillStyle = 'rgba(3,8,18,0.8)';
-            ctx.fillRect(-visualW / 2 + 6 * spriteScale, -visualH / 2 + 8 * spriteScale, visualW, visualH);
-            const g = ctx.createLinearGradient(-visualW / 2, -visualH / 2, visualW / 2, visualH / 2);
-            g.addColorStop(0, '#1d2740'); g.addColorStop(1, '#2d3b55');
-            ctx.fillStyle = g;
-            roundRect(ctx, -visualW / 2, -visualH / 2, visualW, visualH, 10 * spriteScale);
-            ctx.fill();
-
-            ctx.save();
-            ctx.strokeStyle = 'rgba(255,255,255,0.06)';
-            ctx.lineWidth = 1.5;
-            roundRect(ctx, -visualW / 2, -visualH / 2, visualW, visualH, 10 * spriteScale);
-            ctx.stroke();
-            ctx.globalAlpha = 0.25;
-            ctx.beginPath();
-            ctx.moveTo(-visualW * 0.35, -visualH * 0.20); ctx.lineTo(visualW * 0.35, -visualH * 0.20);
-            ctx.moveTo(-visualW * 0.35, visualH * 0.20); ctx.lineTo(visualW * 0.35, visualH * 0.20);
-            ctx.stroke();
-            ctx.globalAlpha = 1;
-            ctx.restore();
-
-            ctx.fillStyle = '#a8d1ff';
-            ctx.beginPath();
-            ctx.ellipse(0, -6 * spriteScale, visualW * 0.22, visualH * 0.22, 0, 0, Math.PI * 2);
-            ctx.fill();
-
-            ctx.save();
-            ctx.rotate(-screenAngleFor(interpAngle, cam));
-            const glare = ctx.createRadialGradient(0, -visualH * 0.18, 6 * spriteScale, 0, -visualH * 0.18, visualW * 0.5);
-            glare.addColorStop(0, 'rgba(255,255,255,0.25)');
-            glare.addColorStop(1, 'rgba(255,255,255,0)');
-            ctx.fillStyle = glare;
-            ctx.beginPath();
-            ctx.ellipse(0, -6 * spriteScale, visualW * 0.22, visualH * 0.22, 0, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.restore();
-          }
-
-          // --- 4. Rysowanie ELEMENTÓW PROCEDURALNYCH (gdy brak sprite'a) ---
-          if (!(USE_SHIP_SPRITE && ship.spriteReady)) {
-            for (const pod of ship.pods) {
-              ctx.save();
-              ctx.translate(pod.offset.x, pod.offset.y);
-              const pg = ctx.createLinearGradient(-pod.w / 2, -pod.h / 2, pod.w / 2, pod.h / 2);
-              pg.addColorStop(0, '#1d2740'); pg.addColorStop(1, '#2d3b55');
-              ctx.fillStyle = pg;
-              roundRect(ctx, -pod.w / 2, -pod.h / 2, pod.w, pod.h, 6 * spriteScale);
-              ctx.fill();
-              ctx.restore();
-            }
-
-            const mainE = ship.engines.main;
-            ctx.save();
-            const mainVisual = mainE.visualOffset || mainE.offset;
-            ctx.translate(mainVisual.x, mainVisual.y);
-            ctx.fillStyle = '#2a3a56';
-            roundRect(ctx, -14 * spriteScale, -9 * spriteScale, 28 * spriteScale, 18 * spriteScale, 6 * spriteScale);
-            ctx.fill();
-            ctx.save();
-            ctx.globalAlpha = 0.8;
-            ctx.shadowBlur = 20;
-            ctx.shadowColor = 'rgba(150,200,255,0.9)';
-            ctx.fillStyle = 'rgba(160,210,255,0.75)';
-            roundRect(ctx, -8 * spriteScale, -6 * spriteScale, 16 * spriteScale, 12 * spriteScale, 4 * spriteScale);
-            ctx.fill();
-            ctx.restore();
-            ctx.restore();
-
-            for (const k of ['sideLeft', 'sideRight', 'torqueLeft', 'torqueRight']) {
-              const e = ship.engines[k];
-              ctx.save();
-              const vis = e.visualOffset || e.offset;
-              ctx.translate(vis.x, vis.y);
-              ctx.fillStyle = '#2f3b57';
-              roundRect(ctx, -6 * spriteScale, -6 * spriteScale, 12 * spriteScale, 12 * spriteScale, 3 * spriteScale);
-              ctx.fill();
-              ctx.restore();
-            }
-
-            // Działka boczne
-            ctx.fillStyle = '#cbd6ff';
-            for (const off of ship.sideGunsLeft) {
-              ctx.save();
-              ctx.translate(off.x, off.y);
-              roundRect(ctx, -12 * spriteScale, -3 * spriteScale, 8 * spriteScale, 6 * spriteScale, 3 * spriteScale);
-              ctx.fill();
-              ctx.restore();
-            }
-            for (const off of ship.sideGunsRight) {
-              ctx.save();
-              ctx.translate(off.x, off.y);
-              roundRect(ctx, 4 * spriteScale, -3 * spriteScale, 8 * spriteScale, 6 * spriteScale, 3 * spriteScale);
-              ctx.fill();
-              ctx.restore();
-            }
-          }
-
-          ctx.restore(); // ship
-        }
-
-
         PerfHUD.addTiming('render2dPlayerTime', performance.now() - tRender2dSection);
         tRender2dSection = performance.now();
 
@@ -35536,7 +35006,6 @@
         // === UI / HUD Pass ===
         // Rysuj HUD na Canvasie TYLKO jeśli nie jesteśmy w menu
         if (!isMainMenuVisible()) {
-          hudRenderNav(ship, cam);
           drawStabilizerHeadingMarker(ship, cam, interpPos, interpAngle);
         }
 
@@ -36325,34 +35794,6 @@
         ctx.fillStyle = '#ef4444';
         ctx.fillRect(bx, y + 15, barW * hullFrac, barH);
         y += 32;
-        const platforms = mercMission.weaponPlatforms || [];
-        if (platforms.length) {
-          ctx.fillStyle = '#ffd1d1';
-          ctx.fillText('Platformy obronne', xRight, y);
-          y += 8;
-          for (const platform of platforms) {
-            const label = platform.label || 'Platforma';
-            const entryBx = xRight - barW;
-            if (platform.shield && platform.shield.max > 0) {
-              const shieldFrac = clamp(platform.shield.val / platform.shield.max, 0, 1);
-              ctx.fillStyle = '#dfe7ff';
-              ctx.fillText(`${label}: osłony ${Math.round(platform.shield.val)}/${platform.shield.max}`, xRight, y + 10);
-              ctx.strokeStyle = 'rgba(255,255,255,0.12)';
-              ctx.strokeRect(entryBx - 1, y + 14, barW + 2, barH + 2);
-              ctx.fillStyle = '#60a5fa';
-              ctx.fillRect(entryBx, y + 15, barW * shieldFrac, barH);
-              y += 26;
-            }
-            const hpFrac = (platform.maxHp > 0) ? clamp(Math.max(0, platform.hp) / platform.maxHp, 0, 1) : 0;
-            ctx.fillStyle = '#dfe7ff';
-            ctx.fillText(`${label}: kadłub ${Math.max(0, Math.round(platform.hp))}/${platform.maxHp}`, xRight, y + 10);
-            ctx.strokeStyle = 'rgba(255,255,255,0.12)';
-            ctx.strokeRect(entryBx - 1, y + 14, barW + 2, barH + 2);
-            ctx.fillStyle = platform.destroyed ? '#4b5563' : '#f97316';
-            ctx.fillRect(entryBx, y + 15, barW * hpFrac, barH);
-            y += 28;
-          }
-        }
         ctx.restore();
       }
 
@@ -36481,7 +35922,8 @@
       const vp = getViewportForCamera(camRef);
       // Obrót kadru: świat = kamera + R(roll)·ekran / zoom (src/render/viewRoll.js).
       const ex = (sx - (vp.x + vp.w / 2)) / zoomNow;
-      const ey = (sy - (vp.y + vp.h / 2)) / zoomNow;
+      // pochylenie kamery (`cam.tilt`): punkt płaszczyzny gry (z = 0) pod kursorem
+      const ey = (sy - (vp.y + vp.h / 2)) / zoomNow / Math.cos(cameraTilt(camRef));
       const roll = cameraRoll(camRef);
       if (!roll) return { x: camX + ex, y: camY + ey };
       const c = Math.cos(roll), s = Math.sin(roll);

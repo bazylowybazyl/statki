@@ -18,9 +18,15 @@ export const STER = Object.freeze({ heapRelease: 13.3, lead: 18, heapDelay: 0 })
 export const PLAN = Object.freeze({ HEAP: 0, GAP: 1, WAIT: 2, DROP: 3 });
 export const PLAN_NAMES = Object.freeze(['kupa', 'przerwa', 'reszta w drodze', 'czeka na zrzut']);
 
-export function createChargeController({ lead = STER.lead, heapDelay = STER.heapDelay } = {}) {
+/**
+ * (bateria, etap 2+3) `external` — kupę zamawia sterownik baterii („na czas”: `request()`, z wyprzedzeniem na taśmę),
+ * nie zrzut tej komory; resztę wsadu — jak dotąd `heapRelease + lead` s po kupie. Domyślnie wyłączone (kompleks bez zmian).
+ */
+export function createChargeController({ lead = STER.lead, heapDelay = STER.heapDelay, external = false } = {}) {
   // [plan, chwila zamówienia kupy, zamówiono kupę (0/1), zamówień, chwila wejścia w plan kupy, początek odsuwu (−1 brak)]
   const R = new Float64Array(6);
+  // (bateria) [0] żądanie kupy z zewnątrz czeka (0 / 1), [1] chwila żądania [s]
+  const E = new Float64Array(2);
   R[0] = PLAN.HEAP;
   R[5] = -1;
   /** Zamówienie kupy w chwili `t`: plan przerwy przed resztą. */
@@ -35,7 +41,9 @@ export function createChargeController({ lead = STER.lead, heapDelay = STER.heap
   function step(t, phase, first) {
     const plan = R[0];
     if (plan === PLAN.HEAP) {
-      if ((phase === PHASE.EMPTY || phase === PHASE.DROP || phase === PHASE.GATHER || first) && R[2] === 0 && (first || t - R[4] >= heapDelay)) return orderHeap(t);
+      if (external) {
+        if (E[0] > 0 && R[2] === 0) { E[0] = 0; return orderHeap(t); }
+      } else if ((phase === PHASE.EMPTY || phase === PHASE.DROP || phase === PHASE.GATHER || first) && R[2] === 0 && (first || t - R[4] >= heapDelay)) return orderHeap(t);
     } else if (plan === PLAN.GAP) {
       if (t - R[1] >= STER.heapRelease + lead) { R[0] = PLAN.WAIT; R[3]++; return PROCES.chargeTons - PROCES.heapTons; }
     } else if (plan === PLAN.WAIT) {
@@ -43,7 +51,7 @@ export function createChargeController({ lead = STER.lead, heapDelay = STER.heap
     }
     if (R[0] === PLAN.DROP) {
       // kupa przed zrzutem: w odsuwie, |heapDelay| s przed jego końcem (= początkiem zrzutu)
-      if (heapDelay < 0 && phase === PHASE.CLEAR) {
+      if (!external && heapDelay < 0 && phase === PHASE.CLEAR) {
         if (R[5] < 0) R[5] = t;
         if (t - R[5] >= PROCES.clearTime + heapDelay - 1e-9) return orderHeap(t);
       }
@@ -55,6 +63,15 @@ export function createChargeController({ lead = STER.lead, heapDelay = STER.heap
     step, reg: R,
     get plan() { return R[0]; },
     get orders() { return R[3]; },
-    hash() { let h = 2166136261; for (let k = 0; k < R.length; k++) h = Math.imul(h ^ (Math.round(R[k] * 1000) >>> 0), 16777619); return h >>> 0; }
+    /** (bateria) Żądanie kupy „na czas” (tryb `external`): zamówienie w najbliższym kroku planu kupy. */
+    request(t) { if (E[0] === 0) { E[0] = 1; E[1] = t; } },
+    /** (bateria) Czeka żądanie albo kupa zamówiona, a wsad jeszcze nie przeszedł do zrzutu. */
+    get busy() { return E[0] > 0 || R[0] !== PLAN.HEAP; },
+    hash() {
+      let h = 2166136261;
+      for (let k = 0; k < R.length; k++) h = Math.imul(h ^ (Math.round(R[k] * 1000) >>> 0), 16777619);
+      if (external) for (let k = 0; k < E.length; k++) h = Math.imul(h ^ (Math.round(E[k] * 1000) >>> 0), 16777619);
+      return h >>> 0;
+    }
   };
 }

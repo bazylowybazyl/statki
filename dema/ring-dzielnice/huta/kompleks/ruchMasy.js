@@ -76,6 +76,28 @@ export function evalRamp(P, t, out) {
 }
 
 /**
+ * (bateria, etap 7a) HAMOWANIE od prędkości v0 > 0 do spoczynku na drodze D > 0 (pole kosza złomu łapie kawałek lecący
+ * z tunelu PRZETOP): v(t) = v0 · (1 − S5(t / T)), T = 2D / v0 (droga hamowania = v0 · T / 2); a_max = 1,875 v0 / T,
+ * |j|_max = 5,7735 v0 / T². Prędkość względna 0 na końcu, bez cofania, przyspieszenie 0 na początku i na końcu (zryw
+ * ciągły — bez skoku siły pola w chwili chwytu). Plan: P = [v0, T, D]. Zwraca T [s]. Bez alokacji.
+ */
+export function planBrake(D, v0, P) {
+  P[0] = v0; P[2] = D;
+  P[1] = v0 > 1e-9 && D > 1e-9 ? 2 * D / v0 : 0;
+  return P[1];
+}
+/** Stan hamowania w chwili t od chwytu: out = [s, v, a, j] (po T — D w spoczynku). Bez alokacji. */
+export function evalBrake(P, t, out) {
+  const v0 = P[0];
+  const T = P[1];
+  if (T <= 0 || t >= T) { out[0] = P[2]; out[1] = 0; out[2] = 0; out[3] = 0; return out; }
+  if (t <= 0) { out[0] = 0; out[1] = v0; out[2] = 0; out[3] = 0; return out; }
+  const u = t / T;
+  out[0] = v0 * T * (u - IS5(u)); out[1] = v0 * (1 - S5(u)); out[2] = -v0 * S5d(u) / T; out[3] = -v0 * S5dd(u) / (T * T);
+  return out;
+}
+
+/**
  * Ruch po prostej w płaszczyźnie z granicami osi (a — oś mostu, b — oś wózka): ruch (da, db) → plan na długości L
  * z granicami takimi, że każda oś mieści się w swoich (v, a, j osi ≤ granica osi). `lim` = [vA, aA, jA, vB, aB, jB].
  * P — plan (`planRamp`), P[5] = cos (oś a), P[6] = sin (oś b) kierunku. Zwraca T.

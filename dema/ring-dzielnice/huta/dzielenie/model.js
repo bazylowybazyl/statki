@@ -24,7 +24,7 @@
 // rynna + przetopLot + przetop + [etap 2: zwoj + kregi + odebraneKregi + kieszen] po KAŻDYM podkroku (`audit()`), plus
 // zgodność kont z ciałami.
 import { UNITS_PER_TON } from '../wytop/komora.js';
-import { KAW, KAW_N, LIN_LICZNIK, LIN_STAN, METAL_FIZ, PASMO, PL, SLICE_CAP, SLICE_STRIDE, VOL_TON, VOL_UNIT } from '../formowanie/linia.js';
+import { KAW, KAW_N, LIN_LICZNIK, LIN_STAN, METAL_FIZ, PASMO, PL, SLICE_CAP, SLICE_STRIDE, VOL_TON, VOL_UNIT, metalShare } from '../formowanie/linia.js';
 import { LINIA } from '../formowanie/geometria.js';
 import { WALC } from '../formowanie/walcownia.js';
 import { CHWYT, DZIEL, HALF_T, KASETA, PASS_Y, PRZETOP, STOJAK, U_HOME, WOZEK, XB, camGp, camGpp, camX } from './geometria.js';
@@ -53,6 +53,10 @@ const TREF = PASMO.Tref;
 const ENV4 = (PASMO.Tenv / TREF) ** 4;
 const MS = METAL_FIZ[0];
 const MC = METAL_FIZ[1];
+const MA = METAL_FIZ[2];
+// (bateria, etap 1) różnice glin − stal jako stałe modułu (odczyt pól zamrożonego wiersza w gorących funkcjach alokuje w V8)
+const A_ES = MA.es - MS.es; const A_KM = MA.kMetal - MS.kMetal; const A_T0 = MA.T0 - MS.T0; const A_T1 = MA.T1 - MS.T1;
+const A_TSOL = MA.Tsol - MS.Tsol; const A_CV1 = MA.cv - 1;
 const PERIOD_U = 1 + D.U_CUT - U_HOME;      // faza od tylnego zawrotu do rozdzielenia (0,316)
 /** Ściana arkusza zwrócona do sąsiada w kasecie (24 j. podziałki, 15 j. szczeliny przy 200 j. wysokości): widzi halę w tym
  *  ułamku (współczynnik widzenia szczeliny ok. 2 · 15 / 200 z odbiciami), reszta to wymiana z sąsiadem o tej samej T. */
@@ -153,29 +157,34 @@ export function classifyPiece(out) {
   if (out[KAW.cutF] === 0) return -(RODZAJ.CZOLO + 1);
   const T = D.tol;
   const cu = out[KAW.cu];
+  const al = out[KAW.al];
   let cause = 0;
   if (Math.abs(out[KAW.len] - D.L) > T.len) cause |= PRZYCZYNA.dlugosc;
   if (out[KAW.wMin] < T.w0 || out[KAW.wMax] > T.w1) cause |= PRZYCZYNA.szerokosc;
   if (out[KAW.tMin] < T.t0 || out[KAW.tMax] > T.t1) cause |= PRZYCZYNA.grubosc;
-  if (cu > T.cu && cu < 1 - T.cu) cause |= PRZYCZYNA.metal;
+  // (bateria, etap 1) METAL MIESZANY: udział metalu głównego < 95 % (próg 95 / 5); bez glinu — dawny warunek stal ↔ miedź
+  if (al === 0) { if (cu > T.cu && cu < 1 - T.cu) cause |= PRZYCZYNA.metal; } else if (metalShare(cu, al, SHARE)[1] < 1 - T.cu) cause |= PRZYCZYNA.metal;
   return cause;
 }
+const SHARE = new Float64Array(2);
+const SHARE2 = new Float64Array(2);
 
 /**
  * Wiek brzegu w jednostkach τ: s = t · k_metal / τ (t — czas od przejścia ogniska przez to miejsce brzegu [s]). Obraz
  * liczy nadwyżkę i pas z s (`krawedzTSL.js`: E = E0 / √(1 + s), w = w0 (1 + √s)), także zmienne wzdłuż brzegu.
+ * (bateria, etap 1) `al` — udział glinu (k_metal mieszanki trzech metali).
  */
-export function edgeAge(t, cu) {
-  const km = MS.kMetal + (MC.kMetal - MS.kMetal) * cu;
+export function edgeAge(t, cu, al = 0) {
+  const km = MS.kMetal + (MC.kMetal - MS.kMetal) * cu + A_KM * al;
   return Math.max(0, t) * km / D.edge.tau;
 }
 /** Nadwyżka temperatury brzegu cięcia [K] po czasie t od cięcia (ΔT0 — w chwili cięcia; miedź τ / k_metal). */
-export function edgeExcess(dT0, t, cu) {
-  return dT0 / Math.sqrt(1 + edgeAge(t, cu));
+export function edgeExcess(dT0, t, cu, al = 0) {
+  return dT0 / Math.sqrt(1 + edgeAge(t, cu, al));
 }
 /** Szerokość pasa żaru brzegu [j.] po czasie t od cięcia (w0 + 2√(α t) = w0 (1 + √(t/τ)), τ = w0² / 4α). */
-export function edgeWidth(t, cu) {
-  return D.edge.w0 * (1 + Math.sqrt(edgeAge(t, cu)));
+export function edgeWidth(t, cu, al = 0) {
+  return D.edge.w0 * (1 + Math.sqrt(edgeAge(t, cu, al)));
 }
 /** Czas przemiatania ogniska przez szerokość taśmy [s] przy prędkości taśmy v (faza U_SW0…U_SW1 krzywki). */
 export function sweepTime(v) {
@@ -195,7 +204,18 @@ export function sweepTime(v) {
  */
 export const ZR = Object.freeze({ route: 0, target: 1, Mnext: 2, armed: 3, winder: 4, switches: 5, coilCuts: 6, fallback: 7, Mcut: 8 });
 
-export function createDivider({ seed = 17, odbior = 'auto', chwyt = true, chwytKregu = true } = {}) {
+/**
+ * (bateria, etap 2+3 — D-13) `metale` — ZMIANA METALU (domyślnie wyłączona; jeden metal — bez zmian): przed wejściem
+ * pasma przejściowego (arkusz metalu mieszanego, metal główny < 95 %) kaseta w załadunku zamyka się NIEPEŁNA, gdy
+ * wylądują w niej arkusze starego metalu, i odjeżdża; arkusz innego metalu niż kaseta czeka na następną; bieżący KRĄG
+ * jest odcinany przed granicą (nóż tnie koniec kręgu na drodze, na której granica pasma mieszanego dochodzi do noża);
+ * pasmo przejściowe idzie zawsze w arkusze do przetopu (także w programie KRĘGI); nowy metal zaczyna nową kasetę / nowy
+ * krąg. PROGRAM WYROBU na metal (`setMetalProgram`): na granicy cięcia wybierany z metalu taśmy pod nożem.
+ */
+/** (D-13) Liczniki zmiany metalu (`view.metale`): wczesne cięcia końca kręgu, spóźnione (granica minęła nóż), zamknięcia niepełnych kaset,
+ *  metal kręgu w zwijaniu, żądanie zamknięcia kasety i jego granica (numer cięcia), arkusze metalu mieszanego (masa [jedn.], sztuk). */
+export const MZ = Object.freeze({ early: 0, late: 1, closed: 2, coilMetal: 3, closeReq: 4, closeSeq: 5, zleU: 6, zle: 7, splits: 8, fallback: 9, fallbackU: 10, size: 12 });
+export function createDivider({ seed = 17, odbior = 'auto', chwyt = true, chwytKregu = true, metale = false } = {}) {
   const B = new Float64Array(ARK_CAP * ARK_N);
   const MVR = new Float64Array(ARK_CAP * MV_N);
   const FV = [];
@@ -210,7 +230,12 @@ export function createDivider({ seed = 17, odbior = 'auto', chwyt = true, chwytK
   const PD = new Float64Array(9);
   const LW = new Float64Array(LISTWA_N);
   const OUT = new Float64Array(KAW_N);
-  const TQ = new Float64Array(6);
+  // (TQ[6] — bateria, etap 1: pojemność cieplna mieszanki względem stali)
+  const TQ = new Float64Array(8);
+  // (bateria, etap 1) UDZIAŁ GLINU ciała (osobna tablica: rekord `ARK` i hasz bez zmian — w haszu tylko wartości ≠ 0)
+  const BA = new Float64Array(ARK_CAP);
+  // skład ostatniej odebranej kasety: udział miedzi, glinu, metal główny (indeks), jego udział
+  const lastCasMetal = new Float64Array(4);
   const RB = new Float64Array(3);
   const MX = new Float64Array(4);
   const ML = new Float64Array(9);
@@ -238,19 +263,44 @@ export function createDivider({ seed = 17, odbior = 'auto', chwyt = true, chwytK
   const WC = createCarriages();
   const FP = new Float64Array(9);
   const CM = new Float64Array(2);
+  const DAUD = new Float64Array(4);          // (K1) wynik `audit()` (bez alokacji: `auditInto`)
+  const DSUM = new Float64Array(2);
+  // (D-13) zmiana metalu: program na metal (−1 — program zadany `setProgram`), liczniki i stan (`MZ`), brudnopis składu
+  const MET = metale ? 1 : 0;
+  const PM = Float64Array.of(-1, -1, -1);
+  const MZS = new Float64Array(MZ.size);
+  MZS[MZ.coilMetal] = -1;
+  const SHM = new Float64Array(2);
+  const SHARE_MIN = 1 - D.tol.cu;
+  const BD = new Float64Array(2);
+  /** (D-13) Skład czoła kawałka przy cięciu (metal główny, udział); udział 1 — brak (kawałek nie z cięcia). */
+  const HD = Float64Array.of(-1, 1);
+  /** (D-13) Najkrótsza reszta pasma jednego metalu na osobny krąg [j. drogi] (krótsza — dwa równe kręgi). */
+  const MIN_COIL = 0.4 * COIL_LEN;
+  /**
+   * (D-13) Najkrótszy krąg [j. drogi]: czoło kręgu musi dojść od noża do stycznej zwijarki, zanim nóż utnie jego koniec
+   * (inaczej koniec szedłby jako ogon do zwijarki poprzedniego kręgu) — z zapasem 400 j.; nie krócej niż pół `MIN_COIL`.
+   */
+  const MIN_START = Math.max(0.5 * MIN_COIL, Math.max(S_TAN[0], S_TAN[1]) - XB + 400);
+  /** (D-13) Reszta za zwykłym końcem kręgu krótsza od tego — dzieli się na dwa równe kręgi (oba ≥ `MIN_START`). */
+  const MIN_SPLIT = Math.max(MIN_COIL, MIN_START) + 200;
 
   // --- pomocnicze (bez alokacji) -----------------------------------------------------------------------------------
   function freeBody() {
     for (let i = 0; i < ARK_CAP; i++) if (B[i * ARK_N + ARK.st] === ARK_ST.WOLNY) return i;
     return -1;
   }
-  /** Własności metalu przy udziale miedzi → TQ: [ε, k_metal, T0, T1, T_sol]. */
-  function metal(cu) {
-    TQ[0] = MS.es + (MC.es - MS.es) * cu;
-    TQ[1] = MS.kMetal + (MC.kMetal - MS.kMetal) * cu;
-    TQ[2] = MS.T0 + (MC.T0 - MS.T0) * cu;
-    TQ[3] = MS.T1 + (MC.T1 - MS.T1) * cu;
-    TQ[4] = MS.Tsol + (MC.Tsol - MS.Tsol) * cu;
+  /**
+   * Własności metalu przy składzie (udział miedzi, glinu) → TQ: [ε, k_metal, T0, T1, T_sol, —, c_v]. Przy glinie 0 — bit
+   * w bit jak dawna mieszanka stal ↔ miedź.
+   */
+  function metal(cu, al) {
+    TQ[0] = MS.es + (MC.es - MS.es) * cu + A_ES * al;
+    TQ[1] = MS.kMetal + (MC.kMetal - MS.kMetal) * cu + A_KM * al;
+    TQ[2] = MS.T0 + (MC.T0 - MS.T0) * cu + A_T0 * al;
+    TQ[3] = MS.T1 + (MC.T1 - MS.T1) * cu + A_T1 * al;
+    TQ[4] = MS.Tsol + (MC.Tsol - MS.Tsol) * cu + A_TSOL * al;
+    TQ[6] = 1 + A_CV1 * al;
   }
   function stateSum(st) {
     let s = 0;
@@ -273,6 +323,9 @@ export function createDivider({ seed = 17, odbior = 'auto', chwyt = true, chwytK
   // --- STOJAK (grzebień i kasety) ---
   const rack = createRack({
     B, MV: MVR, CV, cfg: CFG, UT,
+    // (D-13) metal główny arkusza i (indeks; skład z rekordu i udziału glinu)
+    metale: MET,
+    metalOf(i) { metalShare(B[i * ARK_N + ARK.cu], BA[i], SHM); return SHM[0]; },
     A: { ARK, ARK_N, M: MV, MV_N, ST: ARK_ST },
     units: (i) => B[i * ARK_N + ARK.units],
     move,
@@ -300,6 +353,14 @@ export function createDivider({ seed = 17, odbior = 'auto', chwyt = true, chwytK
     },
     lastCassette(c) {
       const o = c * KAS_N;
+      // (bateria, etap 1) skład kasety: średnia arkuszy ważona masą, metal główny
+      {
+        let u = 0; let cu = 0; let al = 0;
+        for (let j = 0; j < KASETA.n; j++) { const i = rack.KL[c * KAS_LIST + j]; if (i >= 0) { const w = B[i * ARK_N + ARK.units]; u += w; cu += B[i * ARK_N + ARK.cu] * w; al += BA[i] * w; } }
+        lastCasMetal[0] = u > 0 ? cu / u : 0; lastCasMetal[1] = u > 0 ? al / u : 0;
+        metalShare(lastCasMetal[0], lastCasMetal[1], SHARE2);
+        lastCasMetal[2] = SHARE2[0]; lastCasMetal[3] = SHARE2[1];
+      }
       lastCas[0] = rack.KS[o + KAS.k]; lastCas[1] = rack.KS[o + KAS.units]; lastCas[2] = rack.KS[o + KAS.Tpick];
       lastCas[3] = rack.KS[o + KAS.Tout]; lastCas[4] = TT[0] - rack.KS[o + KAS.tFull]; lastCas[5] = rack.KS[o + KAS.id];
       lastCas[6] = TT[0];
@@ -418,13 +479,29 @@ export function createDivider({ seed = 17, odbior = 'auto', chwyt = true, chwytK
     for (let k = 0; k < ARK_N; k++) B[o + k] = 0;
     for (let k = 0; k < MV_N; k++) MVR[m + k] = 0;
     const cu = OUT[KAW.cu];
-    const cause = classifyPiece(OUT);
+    const al = OUT[KAW.al];
+    let cause = classifyPiece(OUT);
     // (runda 9, SPEC § 12.1 F) odpad to tylko czoło, ogon i metal mieszany — wymiar poza tolerancją po zmianie przepływu
     // jest zapisem (`cause`, licznik), arkusz idzie do kasety
     let kind = cause < 0 ? -cause - 1 : (cause & PRZYCZYNA.metal) ? RODZAJ.ZLY : RODZAJ.DOBRY;
+    // (D-13) arkusz metalu programu KRĘGI, który ZACZYNA SIĘ w paśmie przejściowym (czoło kawałka < 95 % metalu głównego) —
+    // do przetopu, choć średnio przeszedłby próg: pierwszy dobry kawałek takiego metalu zaczyna się od czystego czoła, więc
+    // nowy krąg rusza na jego cięciu, a kaseta metalu kręgów nie dostaje samotnego arkusza z granicy (metal programu ARKUSZE
+    // — taki arkusz zaczyna nową kasetę swojego metalu)
+    if (MET && kind === RODZAJ.DOBRY && HD[1] < SHARE_MIN) { metalShare(cu, al, SHM); if (PM[SHM[0]] === PROGRAM.KREGI) { kind = RODZAJ.ZLY; cause |= PRZYCZYNA.metal; } }
+    HD[1] = 1;
+    // (D-13) dobry arkusz metalu programu KRĘGI (zwijarka nie zdążyła na granicy cięcia, przed pasmem przejściowym nie ma
+    // już miejsca na krąg) — idzie do kasety swojego metalu (kaseta zamknie się, gdy program wróci do kręgów); liczony osobno
+    if (MET && kind === RODZAJ.DOBRY) { metalShare(cu, al, SHM); if (PM[SHM[0]] === PROGRAM.KREGI) { MZS[MZ.fallbackU] += units; MZS[MZ.fallback]++; } }
     let grab = 0;
     let wz = -1;
     const seqCut = NZ[NOZ.cuts] + 1;
+    // (D-13) pasmo przejściowe wchodzi pod nóż: kaseta w załadunku zamknie się niepełna po arkuszach starego metalu
+    // (wyciętych przed tym kawałkiem — numer cięcia niższy niż ten)
+    if (MET && kind === RODZAJ.ZLY) {
+      MZS[MZ.zleU] += units; MZS[MZ.zle]++;
+      if (MZS[MZ.closeReq] === 0) { MZS[MZ.closeReq] = 1; MZS[MZ.closeSeq] = CH[0] + 1; }
+    }
     if (kind === RODZAJ.DOBRY) {
       if (cause > 0) L[LICZ.poTolerancji]++;
       if (CFG[1] > 0 && CFG[2] === PROGRAM.ARKUSZE && !entryBlocked() && rack.canGrab(pendingGrab())) {
@@ -468,9 +545,10 @@ export function createDivider({ seed = 17, odbior = 'auto', chwyt = true, chwytK
     for (let q = 0; q < 4; q++) B[o + ARK.T0 + q] = OUT[KAW.T0 + q];
     B[o + ARK.xi] = OUT[KAW.xi];
     B[o + ARK.cu] = cu;
+    BA[i] = al;
     B[o + ARK.m0F] = OUT[KAW.m0F];
     B[o + ARK.dens] = OUT[KAW.dens];
-    metal(cu);
+    metal(cu, al);
     if (OUT[KAW.tail] > 0) { B[o + ARK.tcB] = -1; B[o + ARK.dTB] = 0; } else { B[o + ARK.tcB] = TT[0]; B[o + ARK.dTB] = Math.max(0, TQ[4] - OUT[KAW.T3]); B[o + ARK.swB] = swTail; }
     if (OUT[KAW.cutF] > 0) { B[o + ARK.tcF] = OUT[KAW.tcF]; B[o + ARK.dTF] = OUT[KAW.dTF]; B[o + ARK.swF] = NZ[NOZ.swD] * NZ[NOZ.swT]; } else { B[o + ARK.tcF] = -1; B[o + ARK.dTF] = 0; }
     B[o + ARK.tongue] = OUT[KAW.cutF] > 0 ? 0 : 1;
@@ -488,6 +566,102 @@ export function createDivider({ seed = 17, odbior = 'auto', chwyt = true, chwytK
     return i;
   }
 
+  /**
+   * (D-13) Zamknięcie kasety przy zmianie metalu: gdy żaden dobry arkusz starego metalu (cięty przed pasmem przejściowym)
+   * nie jest już w locie ani w kolejce grzebienia bez slotu — kaseta w załadunku zamyka się niepełna (po wylądowaniu
+   * arkuszy już do niej przypisanych). Pusta kaseta zostaje (metal od nowa).
+   */
+  function closeCheck() {
+    const sq = MZS[MZ.closeSeq];
+    for (let i = 0; i < ARK_CAP; i++) {
+      const o = i * ARK_N;
+      const st = B[o + ARK.st];
+      if (B[o + ARK.seq] >= sq) continue;
+      if (st === ARK_ST.LOT && MVR[i * MV_N + MV.grab] > 0) return;
+      if (st === ARK_ST.GRZEBIEN && B[o + ARK.kas] < 0) return;
+    }
+    const c = rack.loading();
+    if (c >= 0 && rack.KS[c * KAS_N + KAS.asg] > 0) { rack.KCL[c] = 1; MZS[MZ.closed]++; }
+    MZS[MZ.closeReq] = 0;
+  }
+  /**
+   * (D-13) GRANICA PASMA PRZEJŚCIOWEGO przed nożem: pierwszy plaster pasma (od noża ku wylotowi G0), którego metal główny
+   * ≠ `metal` albo udział < 95 % → BD[0] = droga noża M, na której jego dolna granica dojdzie do noża (10 j. wcześniej; −1 —
+   * brak). Droga z WSPÓŁRZĘDNEJ MASY (przed F3 pasmo jest grubsze — po walcowaniu przejdzie z przekrojem taśmy pod nożem),
+   * więc granica jest znana już od wylotu G0. BD[1] = 1 — metal inny niż `metal` już za nożem (w drodze do zwijarki).
+   */
+  function boundaryAhead(metal) {
+    BD[0] = -1; BD[1] = 0;
+    const SL = line.view.slices;
+    const ring = line.view.ring;
+    const n = ring[1];
+    let iK = -1;
+    for (let i = 0; i < n; i++) {
+      const o = ((ring[0] + i) & MASK) * SLICE_STRIDE;
+      if (SL[o + PL.s] <= XB) { iK = i; break; }
+      metalShare(SL[o + PL.x], SL[o + PL.al], SHM);
+      if (SHM[0] !== metal || SHM[1] < SHARE_MIN) BD[1] = 1;
+      if (SL[o + PL.tail] === 1) return;
+    }
+    if (iK < 0 || n < 2) return;
+    // plaster przy nożu (zawiera XB) i współrzędna masy w miejscu noża; czoło pasma jeszcze przed nożem (tuż po cięciu —
+    // ostrze stoi o kilka jednostek za XB) — miejsce noża na czole, droga do niego doliczona
+    let i0 = iK - 1;
+    let lead = 0;
+    if (iK === 0) { i0 = 0; lead = XB - SL[(ring[0] & MASK) * SLICE_STRIDE + PL.s]; }
+    const oa = ((ring[0] + i0) & MASK) * SLICE_STRIDE;
+    const sa = SL[oa + PL.s];
+    const len = sa - SL[((ring[0] + i0 + 1) & MASK) * SLICE_STRIDE + PL.s];
+    if (!(len > 1e-6) || SL[oa + PL.m] <= 0) return;
+    const mu = SL[oa + PL.m] / len;
+    const mk = lead > 0 ? SL[oa + PL.m0] : SL[oa + PL.m0] + SL[oa + PL.m] * (sa - XB) / len;
+    for (let i = i0; i < n; i++) {
+      const o = ((ring[0] + i) & MASK) * SLICE_STRIDE;
+      metalShare(SL[o + PL.x], SL[o + PL.al], SHM);
+      if (SHM[0] !== metal || SHM[1] < SHARE_MIN) {
+        const mb = i === i0 ? mk : SL[o + PL.m0];
+        BD[0] = NZ[NOZ.M] + lead + (mb - mk) / mu - 10;
+        return;
+      }
+      if (SL[o + PL.tail] === 1) return;
+    }
+  }
+  /**
+   * (D-13) KONIEC KRĘGU PRZED ZMIANĄ METALU (program KRĘGI, krąg w zwijaniu): granica pasma przejściowego przed zwykłym
+   * końcem kręgu — koniec kręgu na granicy (krąg krótszy); granica tuż za zwykłym końcem (reszta < `MIN_SPLIT` drogi) —
+   * reszta dzieli się na DWA RÓWNE KRĘGI (ten kończy się w połowie drogi do granicy, następny — na granicy), zamiast
+   * kręgu-skrawka albo kręgu ze skrawkiem metalu mieszanego. Pasmo przejściowe idzie arkuszami do przetopu.
+   */
+  function coilEnd() {
+    boundaryAhead(MZS[MZ.coilMetal]);
+    if (BD[1] > 0) { MZS[MZ.late]++; MZS[MZ.coilMetal] = -2; return; }
+    const Mb = BD[0];
+    if (Mb < 0) return;
+    const Mn = ZRA[ZR.Mnext];
+    let target = -1;
+    if (Mb < Mn) target = Mb;
+    else if (Mb - Mn < MIN_SPLIT) {
+      // dwa równe kręgi — tylko gdy druga zwijarka zdąży na czoło drugiego (inaczej zwykły koniec, a reszta przed pasmem
+      // przejściowym idzie arkuszami do przetopu: `MIN_START`, `fallback`)
+      const mid = 0.5 * (ZRA[ZR.Mcut] + Mb);
+      const w = ZRA[ZR.winder] >= 0 ? ZRA[ZR.winder] : ZRA[ZR.target];
+      const k2 = w === 0 ? 1 : 0;
+      const v = NZ[NOZ.vs] > 1 ? NZ[NOZ.vs] : 1;
+      if (coiler.readyIn(k2) + 1.0 <= (mid - NZ[NOZ.M]) / v + (S_TAN[k2] - XB) / v) target = mid;
+    }
+    if (target < 0 || target >= Mn - 1e-6) return;
+    // krąg nie krótszy niż droga czoła od noża do zwijarki (z zapasem) — granica tuż za czołem kręgu: kawałek kręgu z metalem
+    // mieszanym zostaje (zdarzenie `late`; nie powinno się zdarzać — nowy krąg rusza tylko z granicą dalej niż `MIN_START`)
+    if (target - ZRA[ZR.Mcut] < MIN_START) { if (target === Mb) { MZS[MZ.late]++; MZS[MZ.coilMetal] = -2; } return; }
+    // krzywka potrzebuje 0,316 P drogi od ruszenia do rozdzielenia — za późno: krąg kończy się zwykłym cięciem
+    if (target - PERIOD_U * P < NZ[NOZ.M]) { if (target === Mb) { MZS[MZ.late]++; MZS[MZ.coilMetal] = -2; } return; }
+    if (ZRA[ZR.armed] === 0) ZRA[ZR.Mnext] = target;
+    else if (NZ[NOZ.st] === NOZ_ST.UZBROJONY && NZ[NOZ.one] > 0) {
+      NZ[NOZ.Mon] = target - PERIOD_U * P; NZ[NOZ.M1] = target; NZ[NOZ.nextCut] = target; ZRA[ZR.Mnext] = target;
+    } else { if (target === Mb) { MZS[MZ.late]++; MZS[MZ.coilMetal] = -2; } return; }
+    if (target === Mb) { MZS[MZ.early]++; MZS[MZ.coilMetal] = -2; } else MZS[MZ.splits]++;
+  }
+
   /** Serwo pola jednej osi: przyspieszenie (zadane + PD), ograniczenie — wynik w TQ[5]. */
   function servo(x, v, xt, vt, at, om, ze, amax) {
     let a = at + om * om * (xt - x) + 2 * ze * om * (vt - v);
@@ -497,8 +671,8 @@ export function createDivider({ seed = 17, odbior = 'auto', chwyt = true, chwytK
 
   /** Ciepło jednego ciała (4 węzły) przez h: wystawienie `e` [1/j.] (powierzchnia / objętość). */
   function coolBody(o, e, h) {
-    metal(B[o + ARK.cu]);
-    const k = KR * TQ[0] * e * h;
+    metal(B[o + ARK.cu], BA[o / ARK_N]);
+    const k = KR * TQ[0] * e * h / TQ[6];
     for (let q = 0; q < 4; q++) {
       const T = B[o + ARK.T0 + q];
       const tr = T / TREF;
@@ -688,7 +862,7 @@ export function createDivider({ seed = 17, odbior = 'auto', chwyt = true, chwytK
           NZ[NOZ.sparkZ] = NZ[NOZ.zF];
           NZ[NOZ.sparkDir] = dir;
           NZ[NOZ.sparkEnd] = sw > 0.85 ? 1 : 0;
-          metal(LS[LIN_STAN.resX]);
+          metal(LS[LIN_STAN.resX], LS[LIN_STAN.resAl]);
           NZ[NOZ.sparkT] = Math.min(1.1, (TQ[4] - TQ[2]) / (TQ[3] - TQ[2]) + 0.1);
         }
         // synchronizacja: prędkość ostrza względem taśmy w czasie przemiatania (test)
@@ -699,6 +873,8 @@ export function createDivider({ seed = 17, odbior = 'auto', chwyt = true, chwytK
     if (NZ[NOZ.st] === NOZ_ST.PRACA && NZ[NOZ.M] >= NZ[NOZ.nextCut] && hasStrip) {
       const xc = NZ[NOZ.x];
       const fb = xF;
+      // (D-13) skład czoła kawałka (najstarszy plaster przed cięciem)
+      if (MET) { const o0 = (ring[0] & MASK) * SLICE_STRIDE; metalShare(SL[o0 + PL.x], SL[o0 + PL.al], HD); }
       line.cutAt(xc, D.WK, OUT);
       if (OUT[KAW.units] + OUT[KAW.kerf] > 0) {
         const len = OUT[KAW.len];
@@ -736,6 +912,20 @@ export function createDivider({ seed = 17, odbior = 'auto', chwyt = true, chwytK
         const wasOne = NZ[NOZ.one] > 0;
         const Mcut = NZ[NOZ.nextCut];
         let prog = CFG[3];
+        // (D-13) program z metalu taśmy pod nożem (nowe czoło po cięciu): pasmo mieszane — zawsze arkusze (do przetopu)
+        if (MET && ring[1] > 0) {
+          const oh = (ring[0] & MASK) * SLICE_STRIDE;
+          metalShare(SL[oh + PL.x], SL[oh + PL.al], SHM);
+          if (SHM[1] < SHARE_MIN) prog = PROGRAM.ARKUSZE;
+          else if (PM[SHM[0]] >= 0) prog = PM[SHM[0]];
+          // krąg-skrawek przed pasmem przejściowym (granica bliżej niż pół `MIN_COIL`) — reszta arkuszami
+          if (prog === PROGRAM.KREGI) {
+            const hm = SHM[0];
+            boundaryAhead(hm);
+            if (BD[0] >= 0 && BD[0] - Mcut < MIN_START) prog = PROGRAM.ARKUSZE;
+            metalShare(SL[oh + PL.x], SL[oh + PL.al], SHM);
+          }
+        }
         let kNew = -1;
         if (prog === PROGRAM.KREGI && NZ[NOZ.st] === NOZ_ST.PRACA && ring[1] > 0 && LS[LIN_STAN.cutFront] > 0) {
           const busyK = ZRA[ZR.route] === 1 ? ZRA[ZR.winder] : -1;
@@ -748,10 +938,17 @@ export function createDivider({ seed = 17, odbior = 'auto', chwyt = true, chwytK
           }
           if (kNew < 0) { prog = PROGRAM.ARKUSZE; ZRA[ZR.fallback]++; }
         } else if (prog === PROGRAM.KREGI) prog = PROGRAM.ARKUSZE;
-        if (prog !== CFG[2]) { CFG[2] = prog; ZRA[ZR.switches]++; if (onProgramChange) onProgramChange(CFG[2], NZ[NOZ.cuts]); }
+        if (prog !== CFG[2]) {
+          CFG[2] = prog; ZRA[ZR.switches]++; if (onProgramChange) onProgramChange(CFG[2], NZ[NOZ.cuts]);
+          // (D-13) arkusze się skończyły (program wraca do kręgów) — kaseta w załadunku zamknie się niepełna po arkuszach już
+          // wyciętych, zamiast czekać z kilkoma arkuszami do następnej zmiany metalu
+          if (MET && prog === PROGRAM.KREGI && MZS[MZ.closeReq] === 0) { MZS[MZ.closeReq] = 1; MZS[MZ.closeSeq] = CH[0] + 1; }
+        }
         if (prog === PROGRAM.KREGI) {
           // nowe czoło idzie skrętarką do zwijarki kNew; cięcie końca kręgu po `COIL_LEN` drogi od tego cięcia
           ZRA[ZR.route] = 1; ZRA[ZR.target] = kNew; ZRA[ZR.Mnext] = Mcut + COIL_LEN; ZRA[ZR.armed] = 0; ZRA[ZR.Mcut] = Mcut;
+          // (D-13) metal kręgu = metal czoła
+          if (MET) MZS[MZ.coilMetal] = SHM[1] >= SHARE_MIN ? SHM[0] : -1;
           coiler.arm(kNew);
           line.setStripExit(S_END + 40);
           NZ[NOZ.one] = 0;
@@ -788,6 +985,8 @@ export function createDivider({ seed = 17, odbior = 'auto', chwyt = true, chwytK
     }
     WC.IN[0] = time;
     WC.step();
+    // (D-13) krąg odcinany przed pasmem przejściowym (wcześniejsze cięcie końca kręgu)
+    if (MET && ZRA[ZR.route] === 1 && MZS[MZ.coilMetal] >= 0 && LS[LIN_STAN.cutFront] > 0) coilEnd();
     // (runda 9) program KRĘGI: krzywka zaparkowana — jeden obieg na cięcie końca kręgu po `COIL_LEN` drogi od czoła kręgu
     if (ZRA[ZR.route] === 1 && ZRA[ZR.armed] === 0 && NZ[NOZ.st] === NOZ_ST.SPOCZYNEK && LS[LIN_STAN.cutFront] > 0) {
       if (api.armOneCut(ZRA[ZR.Mnext])) ZRA[ZR.armed] = 1;
@@ -921,6 +1120,7 @@ export function createDivider({ seed = 17, odbior = 'auto', chwyt = true, chwytK
       B[o + ARK.vy] = MVR[m + MV.lvy];
     }
     // --- STOJAK: kasety, kolejka grzebienia, sloty ---
+    if (MET && MZS[MZ.closeReq] > 0) closeCheck();
     rack.step(time, h);
     // --- (runda 9) ZWIJARKI: ogon, hamowanie, zdjęcie kręgu, wózki, sanie, stygnięcie kręgów ---
     {
@@ -1053,6 +1253,12 @@ export function createDivider({ seed = 17, odbior = 'auto', chwyt = true, chwytK
      */
     setProgram(p) { CFG[3] = p; },
     get program() { return CFG[2]; },
+    /**
+     * (D-13, opcja `metale`) Program wyrobu metalu m (`PROGRAM`; −1 — program zadany `setProgram`): wybierany na granicy
+     * cięcia z metalu taśmy pod nożem (pasmo mieszane — zawsze ARKUSZE do przetopu).
+     */
+    setMetalProgram(m, p) { PM[m] = p; },
+    get metale() { return MET === 1; },
     set onProgramChange(fn) { onProgramChange = fn; },
     /**
      * (Styk zwijarki) Jeden obieg krzywki z zaparkowanego tylnego zawrotu: rozdzielenie na drodze taśmy `Mcut` (≥ obecna
@@ -1073,6 +1279,14 @@ export function createDivider({ seed = 17, odbior = 'auto', chwyt = true, chwytK
      * linii (`line`); pęd: |Σ ciał + ram + konstrukcja + wyniesiony − wniesiony| / Σ|wniesiony| (`ped`).
      */
     audit() {
+      const o = api.auditInto(DAUD, true);
+      return { balance: o[0], mismatch: o[1], line: o[2], ped: o[3] };
+    },
+    /**
+     * (bateria K1) `audit()` bez alokacji: o[0] — bilans, o[1] — niezgodność, o[2] — wejście kontra wyjście linii,
+     * o[3] — pęd (tylko z `withPed`; bez — 0: księga baterii co krok go nie potrzebuje).
+     */
+    auditInto(o, withPed = false) {
       const sum = L[LICZ.lot] + L[LICZ.grzebien] + L[LICZ.kasety] + L[LICZ.odbior] + L[LICZ.wyjazd] + L[LICZ.odebrane] + L[LICZ.szczelina] +
         L[LICZ.rynna] + L[LICZ.przetopLot] + L[LICZ.przetop] + L[LICZ.zwoj] + L[LICZ.kregi] + L[LICZ.odebraneKregi] + L[LICZ.kieszen];
       const balance = L[LICZ.wejscie] - sum;
@@ -1085,7 +1299,7 @@ export function createDivider({ seed = 17, odbior = 'auto', chwyt = true, chwytK
         Math.abs(stateSum(ARK_ST.WYJAZD) - L[LICZ.wyjazd]) + Math.abs(stateSum(ARK_ST.PRZETOP) - L[LICZ.przetopLot]) +
         Math.abs(kq - L[LICZ.szczelina]) + Math.abs(kr - L[LICZ.rynna]);
       // (runda 9) zwijarki: masa na trzpieniach i w ogonach, na wózkach i saniach
-      { const cs = coiler.sums(); mismatch += Math.abs(cs.zw - L[LICZ.zwoj]) + Math.abs(cs.kr - L[LICZ.kregi]); }
+      { const cs = coiler.sumsInto(DSUM); mismatch += Math.abs(cs[0] - L[LICZ.zwoj]) + Math.abs(cs[1] - L[LICZ.kregi]); }
       // masa kasety = suma arkuszy w jej slotach
       for (let c = 0; c < KAS_CAP; c++) {
         const o = c * KAS_N;
@@ -1095,6 +1309,8 @@ export function createDivider({ seed = 17, odbior = 'auto', chwyt = true, chwytK
         mismatch += Math.abs(u - rack.KS[o + KAS.units]);
       }
       const lineIn = line ? L[LICZ.wejscie] - line.counters[LIN_LICZNIK.exited] : 0;
+      o[0] = balance; o[1] = mismatch; o[2] = lineIn; o[3] = 0;
+      if (!withPed) return o;
       // pęd
       let sx = PD[PED.kx] + PD[PED.ox]; let sy = PD[PED.ky] + PD[PED.oy]; let sz = PD[PED.kz] + PD[PED.oz];
       for (let i = 0; i < ARK_CAP; i++) { if (B[i * ARK_N + ARK.st] === ARK_ST.WOLNY) continue; const m = i * MV_N; sx += MVR[m + MV.px]; sy += MVR[m + MV.py]; sz += MVR[m + MV.pz]; }
@@ -1102,8 +1318,8 @@ export function createDivider({ seed = 17, odbior = 'auto', chwyt = true, chwytK
       for (let c = 0; c < KAS_CAP; c++) { const o = c * KAS_N; if (rack.KS[o + KAS.st] === KAS_ST.WOLNA) continue; sx += rack.KS[o + KAS.px]; sz += rack.KS[o + KAS.pz]; }
       coiler.momentum(CM); sx += CM[0]; sz += CM[1];
       const ref = Math.max(1, Math.abs(PD[PED.wx]) + Math.abs(PD[PED.wy]) + Math.abs(PD[PED.wz]));
-      const ped = (Math.abs(sx - PD[PED.wx]) + Math.abs(sy - PD[PED.wy]) + Math.abs(sz - PD[PED.wz])) / ref;
-      return { balance, mismatch, line: lineIn, ped };
+      o[3] = (Math.abs(sx - PD[PED.wx]) + Math.abs(sy - PD[PED.wy]) + Math.abs(sz - PD[PED.wz])) / ref;
+      return o;
     },
     /** Hasz stanu (powtarzalność z ziarna). */
     hash() {
@@ -1114,9 +1330,17 @@ export function createDivider({ seed = 17, odbior = 'auto', chwyt = true, chwytK
       for (let k = 0; k < LICZ_N; k++) mix(L[k]);
       for (let k = 0; k < KAS_CAP * KAS_N; k++) mix(rack.KS[k]);
       for (let i = 0; i < ARK_CAP * ARK_N; i++) if (B[i] !== 0) mix(B[i] + i);
+      // (bateria, etap 1) udział glinu ciał — tylko ≠ 0 (stare wejście: ten sam hasz)
+      for (let i = 0; i < ARK_CAP; i++) if (BA[i] !== 0) mix(BA[i] + ARK_CAP * ARK_N + i);
       mix(rs[0]);
       coiler.hashInto(mix);
       for (let k = 0; k < ZRA.length; k++) mix(ZRA[k]);
+      // (D-13) zmiana metalu — tylko z opcją (bez niej: ten sam hasz co dotąd)
+      if (MET) {
+        for (let k = 0; k < 3; k++) mix(PM[k]);
+        for (let k = 0; k < MZ.size; k++) mix(MZS[k]);
+        for (let c = 0; c < KAS_CAP; c++) { mix(rack.KM[c]); mix(rack.KCL[c]); }
+      }
       return (hh >>> 0).toString(16);
     },
     /** Iskry szczeliny do wypuszczenia (strona woła po kroku linii): liczba całkowita, zeruje licznik. */
@@ -1132,6 +1356,8 @@ export function createDivider({ seed = 17, odbior = 'auto', chwyt = true, chwytK
       return {
         arkusz: { dlugosc: NZ[NOZ.lastLen], masaT: t(NZ[NOZ.lastUnits]), rytmS: NZ[NOZ.prevCutT] >= 0 ? NZ[NOZ.tCut] - NZ[NOZ.prevCutT] : null },
         kaseta: { arkuszy: lastCas[0], masaT: t(lastCas[1]), Todbior: lastCas[2], Twyjazd: lastCas[3], odZaladunku: lastCas[4], id: lastCas[5], czas: lastCas[6] },
+        // (bateria, etap 1) skład i metal główny ostatniej odebranej kasety (magazyn trzech metali — etap 7)
+        kasetaSklad: { cu: lastCasMetal[0], al: lastCasMetal[1], metal: lastCasMetal[2], udzial: lastCasMetal[3] },
         ciecia: L[LICZ.ciecia], dobre: L[LICZ.dobre], kaset: L[LICZ.kaset]
       };
     },
@@ -1152,7 +1378,9 @@ export function createDivider({ seed = 17, odbior = 'auto', chwyt = true, chwytK
     coiler,
     /** Zwijarki chwytają czoło (A/B `?chwytKregu=0`). */
     setCoilGrab(on) { coiler.setGrab(on); },
-    view: { woz: WC.W, bodies: B, mov: MVR, plan: CV, flight: FV, noz: NZ, licz: L, ped: PD, listwa: LW, kas: rack.KS, kasList: rack.KL, kolejka: rack.Q, kolejkaN: rack.QN, cfg: CFG, lastCas, zr: ZRA }
+    view: { woz: WC.W, bodies: B, bodiesAl: BA, mov: MVR, plan: CV, flight: FV, noz: NZ, licz: L, ped: PD, listwa: LW, kas: rack.KS, kasList: rack.KL, kolejka: rack.Q, kolejkaN: rack.QN, cfg: CFG, lastCas, zr: ZRA,
+      // (D-13) metal kasety (indeks metalu głównego; −1 — jeszcze żaden), zamknięcie niepełnej, liczniki `MZ`, program na metal
+      kasMetal: rack.KM, kasClose: rack.KCL, metale: MZS, metalProgram: PM, lastCasMetal }
   };
   return api;
 }

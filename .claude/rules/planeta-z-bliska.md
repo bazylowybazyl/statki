@@ -13,6 +13,7 @@ paths:
   - "src/3d/planetGen/planetGenRegion*.js"
   - "src/3d/planetGen/planetGenTerrainMap.js"
   - "src/3d/planetGen/planetGenPlace.js"
+  - "src/3d/planetGen/planetGenC*.js"
   - "dema/planeta-zblizenie.html"
   - "dema/planeta-zblizenie.js"
   - "dema/mapa-terenu.html"
@@ -27,7 +28,7 @@ paths:
   - "tests/planetGenTerrainMap.test.mjs"
 ---
 
-# Planeta generatora z bliska (okna mapy pod kamerą, widok orbitalny, pogoda, mapa terenu)
+# Planeta generatora z bliska (okna mapy pod kamerą, widok orbitalny, pogoda, miasta, mapa terenu)
 
 > Reguła obszaru. Claude Code wczytuje ją sam, gdy czytasz albo edytujesz plik pasujący do `paths`. Zasady przekrojowe
 > i indeks reguł: `AGENTS.md`. Generator, przepisy rodzajów (pole, barwy, rzeki, prowincje roślinności, dno morza)
@@ -205,6 +206,100 @@ paths:
   (brzeg z szumu jest postrzępiony, piana obrysowuje każdy ząbek), pozostałe biomy; strumienie poza regionem
   (poziomy płytsze niż ~7) nie istnieją.
 
+## Miasta na planecie (demo, niewpięte; opis, pomiary i błędy po drodze: `docs/OPIS-generator-planet.md` § 10.28)
+
+- Cel: miasto na SAMEJ planecie w obu widokach, ostre na każdym zbliżeniu i to samo między poziomami. Miasto jest
+  SCENĄ rozgrywki (plan użytkownika 2026-11-30): ostrzał z orbity niszczy armaty, działa i osłony chroniące punkty
+  krytyczne i wojskowe → desant (kapsuły i statki z nieba) → RTS na powierzchni w stylu Empire at War, cel —
+  przejęcie kapitolu, bez rozbudowy bazy. Cele ostrzału mają być jawnymi obiektami na CPU (jak miasta i burze).
+- Ocena użytkownika: wygląd „do przyjęcia”, ale „zbyt mało futurystyczny — żadnych neonów, żadnego cyberpunk”;
+  „różne style, zależne od frakcji”. STYL należy do miasta (rekord `style`, `CITY_STYLES`: `ziemski` — współczesny,
+  `neon` — megamiasto: wieże w całym śródmieściu, arkologie o trzech tarasach, ciemne dachy; nocą oświetlone
+  NORMALNIE (ciepłe latarnie i okna) z neonami jako akcentem — co dziesiąty szyld i obrysy tarasów arkologii
+  w magencie / cyjanie (decyzja użytkownika: dzielnice w barwach neonu były „zbyt kolorowe”), `monument` — jedna siatka ulic, bulwary do placu centralnego, jasny kamień, zimne światło) i wynika
+  z frakcji (`cityStyleFor`, tabela `CITY_STYLE_BY_FACTION`); domyślny `neon`. Styl zmienia tylko wygląd — miejsca,
+  rozmiary i ziarna miast te same. Nowy styl = wpis w `CITY_STYLES` + flaga w `cityAt` + wiersz tabeli frakcji.
+- MIEJSCA (`planetGenCities.js`, czysty JS): `planetCities(baked, { hero?, count? })` — jawne rekordy (kierunek,
+  promień, strona morza `sea`, kąt siatki `rot`, ziarno) z danych spływu planety: ujścia rzek (przepływ ≥
+  `CITY_MOUTH_FLOW` komórek) i wybrzeże, klimat bez mrozu, nisko, część koła ~30 km to morze; kilka na planetę
+  (2 + 6 · `spec.night.cities`; planeta dzika — bez miast), odstęp ≥ `CITY_SEPARATION`, pierwsze = stolica
+  (promień 18–22 km, pozostałe 5–12,5 km). Wartości miasta to HASZE (ziarno planety, „miasta”, komórka siatki) —
+  osobny strumień, reszta planety bez zmian, miasto w danym miejscu takie samo niezależnie od wyboru pozostałych.
+  `hero` — stolica przy wskazanym kierunku (najlepsze miejsce w `CITY_HERO_KM` = 150 km, ujście rzeki przed gołym
+  wybrzeżem). `nearestCity`, `cityCandidates` — dla gry i narzędzi.
+- Lista jest przy wyniku wypieku: `bakeSystem(…, { cities })` → `baked.cities` (po policzeniu spływu, przed mapami
+  planety); zmiana po wypieku — `baker.setCities(baked, lista)` (piecze od nowa dzień, rzeźbę i maski planety;
+  okna odświeża wołający; nie w trakcie wypieku okna — wspólny cel pola). Pliki planety: `meta.cities`.
+- GRAF (`planetGenCity.tsl.js`): `cityAt(U, C, { h, wet, slope })` woła graf DNIA terrańskiej (barwy: grunt
+  utwardzony, dachy, jezdnie, mosty, pola uprawne; ALFA = wysokość zabudowy razem z koronami — rzeźba i cień
+  budynków z materiału) i wspólny graf MASEK (kanał B = światła nocy, kanał A = BARWA świateł 0…1 — paleta
+  w materiale: sód → bursztyn → magenta → fiolet → cyjan → biel; materiał z bliska świeci nimi po nocnej stronie,
+  siła `uGnCity.z`). Teksel nieoświetlony niesie barwę swojej dzielnicy (próbka dwuliniowa na brzegu światła nie
+  zmienia odcienia). Graf POLA woła `cityBodyAt` — w zwartej zabudowie cieki regionu są skanalizowane.
+  Rekordy miast: uniformy `uCt{k}` / `uCt{k}b` (`CITY_DEFS`, `cityUniforms`; puste = zera) we wszystkich trzech
+  przejściach — wypiekacz dokłada je przez `_cityU(baked)`; nowe przejście czytające miasto też.
+- Układ lokalny: kilometry w płaszczyźnie stycznej w środku miasta (wschód, północ) z różnicy kierunków; wzór
+  zależy tylko od nich i ziarna miasta — ten sam w mapie planety i w oknie każdego poziomu. Bramki z teksela
+  (`uGeo.y` [km]): linia węższa niż ~1,3 teksela ma 1,3 teksela i pokrycie (szerokość / teksel)^0,7 (`line`);
+  siatka, kwartały, działki, pola — rysunek, gdy okres ≥ 4 teksele, ŚREDNIA (udział jezdni, średni dach, średnia
+  wysokość, średnie światło), gdy ≤ 2. Każda skala świateł (aleje, ulice, okna) ma własną bramkę — z orbity widać
+  sieć alej na łunie kwartałów, nie jednolitą plamę; okna to co czwarta działka jako jasny punkt (każda działka
+  świecąca słabo dawała z bliska kremowy, prześwietlony kadr).
+- Wzór: obrys = koło spłaszczone wzdłuż brzegu z płatami szumu (stały na każdym poziomie), płaty przedmieść do
+  ~1,9 promienia; dzielnice = komórki ~3,6 km z własnym kątem siatki (granica dzielnic = aleja); aleje co
+  0,76–1,08 km, ulice co 1/4 i 1/8; kwartał z haszu: park, plac, wieże (centrum), hale (dzielnica przemysłowa
+  i NABRZEŻE — niski ląd przy morzu w środkowej części miasta), kontenery; drogi wylotowe (6 promieni do ~3–5,6
+  promienia zabudowy) i obwodnica; pola uprawne do ~2,7 promienia (regiony ~3 km, pola 320–620 m w czterech
+  barwach z palety roślinności planety, granica pól po miedzach, zagajniki).
+- Rzeźba zabudowy: `CITY_RELIEF` = 0,06 prawdziwej wysokości dla domów, `CITY_RELIEF_TOWER` = 0,2 dla wież
+  centrum. Materiał przesadza rzeźbę lądu (cień × 3,6, normalne × 5): przy pełnej wysokości (także × 0,3) co
+  drugi teksel to krawędź domu odwrócona od słońca i całe miasto było ciemne i sine zamiast w barwie dachów.
+- Maski terenu pod zabudowę luźne (woda słodka od pokrycia 0,15–0,5, stromizna 0,3–0,6): ślad małego cieku
+  i ścianki jego dolinki wycinały w zabudowie wijące się szare pasy.
+- Jasność świateł nocy trzymaj nisko (`uGnCity.z` = 1,25; płaszczyzny — tarasy arkologii — świecą pasami na
+  krawędziach): suma świateł z bloomem bieliła nocne zbliżenie do pastelowej plamy, w której akcenty neonów ginęły.
+- Wzory, które wyglądały źle (nie wracać): hale w dwóch jasnościach po równo = szachownica (jasne z lekkim
+  rozrzutem, co ósma ciemna); zagajniki w polach gęsto i w jednej skali = „skóra lamparta”; światła liczone
+  jedną średnią do poziomu działek = prześwietlona plama bez struktury; gęstość spadająca od 0,3 promienia =
+  miasto wyglądało jak siatka ulic na łące.
+- Testy czytające ŹRÓDŁO grafu (`tests/planetGenDrainage.test.mjs`) dopasowują dokładne linie — po zmianie zapisu
+  w `earthField` / `earthColor` uruchom je i popraw wzorzec albo zapis.
+- Demo: start na stolicy (`S.start` — dawne miejsce startowe → `planetCities(…, { hero })` → `setCities`), widok
+  orbitalny z niskiej orbity ukośnie na miasto (`startOrbit`, `CITY_ORBIT`), przycisk „Miasto” (kolejne miasta),
+  `?miasta=0` — bez miast, lista „miasta” i `?miasto=ziemski|neon|monument` — styl (przebudowa planety); najgłębszy
+  poziom okna 11 (teksel ~4 m). Bliska płaszczyzna kamery orbitalnej zależy
+  od wysokości (stała 0,02 R cięła grunt przy ukośnym spojrzeniu z 0,025 R — czarny klin). Kółko: widok orbitalny do
+  `ORBIT_MIN` = 1,003 R ze zbliżaniem do punktu w środku kadru (`orbitZoom` — zachowuje punkt i kąt spojrzenia), widok
+  z góry do `TOP_ZOOM_MAX` = 120 px / j.; granica kółka nie może być ciaśniejsza niż kadr startowy (dawne 1,06 R i 3 px / j.
+  — pierwszy ruch kółka oddalał i blokował zbliżenie: zgłoszenie użytkownika).
+- OBLĘŻENIE (`planetGenSiege.js`, czysty JS; opis § 10.29): stan na CPU przy wyniku wypieku — `baked.siege =
+  createSiege(cities, rKm)` = { targets, hits, rev }. CELE z ziarna miasta (`cityTargets`): stolica — kapitol,
+  2 generatory osłon, 2 bazy, 4 baterie (układ sztywny, odbity / obrócony z haszu; kapitol i jedna baza z baterią
+  pod osłonami, reszta odsłonięta), inne miasta — generator i bateria, razem ≤ `TARGET_MAX` = 16. `siegeHit(siege,
+  dir)`: pod stojącą osłoną trafienie POCHŁONIĘTE (bez krateru; sam emiter odsłonięty), inaczej krater + szkody
+  w zasięgu; kapitol nie pada (cel desantu). `siegeStatus` → `landingOpen` (żadna bateria ani generator nie stoi),
+  `nextTarget` (kolejność ostrzału). Pamiętane `HIT_MAX` = 24 ostatnie trafienia.
+- Obraz oblężenia: uniformy `uTg{j}` / `uTg{j}b` / `uHit{j}` / `uHitB` są w `CITY_DEFS` (pole, dzień, maski);
+  wypiekacz bierze je z `baked.siege` (`_cityU`, klucz `siege.rev`). `cityAt` rysuje budowlę celu (plac, wieża
+  z lufą / kopuła / lądowiska / gmach na planie krzyża; zniszczona — rumowisko bez świateł) i pierścień granicy
+  osłony; `hitsAt` daje krater w POLU (misa − 0,14 promienia, wał; dno nie niżej niż 1,5 m nad morze — materiał
+  rysuje morze poniżej zera), gruz, wypaloną ziemię i szkliste wnętrze w barwach, a w maskach gasi światła (do 6,5
+  promienia) i dokłada żar pożarów. Cele w km LOKALNYCH miasta (float32 nie rozdzieli kilkuset metrów iloczynem
+  skalarnym kierunków), trafienia jako kierunki z odległością z RÓŻNICY kierunków; pętla trafień tylko w stożku
+  `uHitB`. Po trafieniu `patches.refresh()` — odświeża okno główne i zapas (`_refreshWide`), ~0,1 s.
+- Demo: przycisk „Ogień” (następny cel wybranego miasta), `F` — strzał pod kursor, linia stanu obrony i desantu;
+  narzędzie `node scripts/webgpu/planeta-ostrzal.mjs` (zrzuty przed / po, dzień i noc).
+- NIE zrobione: pocisk, błysk i fala trafienia, rozbłysk osłony przy pochłonięciu (trafienie pojawia się od razu),
+  dym; odpowiedź baterii ogniem; desant i RTS; znaczniki celów (z orbity budowle są małe); mapy planety nie znają
+  trafień (dalsze planety); trafień ponad 24 — najstarsze znikają (docelowo trwała mapa zniszczeń); zapis stanu;
+  styl monumentalny jest
+  szkicem (bez gmachów o własnym kształcie); style dla pozostałych frakcji (stocznie, pas, piraci); ruch
+  na ulicach (światła stoją); pirsy i falochrony (port to pas hal i kontenerów na brzegu — pole nie
+  zna odległości od morza); nabrzeża rzek, mosty tylko w ciągu alej; styl dla innych biomów i rodzajów planet
+  (pustynia, lód), mniejsze miasteczka i wsie; mapa nocy planety (`night`) nie zna miast z listy — dalsze planety
+  (`'genSolid'`) ich nie świecą, a plamy świateł z mapy nocy nie mają w dzień zabudowy; lotnisko, kosmoport;
+  planety z plików trzeba wypalić od nowa; współrzędne lokalne z float32 (~0,5 m) — dokładniejsze z kątów okna.
+
 ## Mapa terenu — trzeci poziom (prototyp; opis, wzorzec i różnice: `docs/OPIS-generator-planet.md` § 10.13–10.15)
 
 - CEL użytkownika: ostrzał miast z orbity i desant (minigra RTS o miasta) — wokół miasta ma być krajobraz jak na
@@ -282,4 +377,12 @@ paths:
   `planeta-okno-pasek.mjs` (okno przesunięte paskami = pieczone od zera, odczyt GPU), `planeta-okno-duch.mjs` (obraz po
   ruchu kamery z rysowaniem każdej klatki = obraz z okien od zera). Wada przy brzegu albo w barwach → najpierw zrzut
   z okien od zera: wada przepisu wygląda tak samo bez ruchu kamery (tak było z „podtopionym” lądem — § 10.26).
-- Użytkownik ocenia SERIĄ zbliżeń jednego miejsca przy 5120 × 1440 i ogląda demo na żywo w trakcie pracy.
+- Oblężenie: testy `node --test tests/planetGenSiege.test.mjs`.
+- Miasta: `node scripts/webgpu/planeta-miasta.mjs [--q "ultra=1"]` (lista miast prawdziwego wypieku: miejsce, promień,
+  rodzaj, odległość bohatera od miejsca startowego); seria bez `--cel` staje na stolicy; `--wypiek 1` (z `--gpu 1`) —
+  czas GPU wypieku całego okna po przejściach (`__zbl.measureBake`); noc: `--slonce -30`; testy
+  `node --test tests/planetGenCities.test.mjs`.
+- Użytkownik ocenia SERIĄ zbliżeń jednego miejsca przy 5120 × 1440 i ogląda demo na żywo w trakcie pracy — zapis
+  pliku przeładowuje jego kartę z demem (planeta piecze się u niego od nowa, także w trakcie przebiegu narzędzia).
+- Edycja plików: `sed -i` w Git Bash zamienia końce linii CRLF na LF w całym pliku — poprawki skryptem, który
+  zachowuje końce linii, albo narzędziem edycji.

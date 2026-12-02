@@ -20,6 +20,7 @@
 
 import { DestructorBeams3D as D, createBeamConfig, pinBeamNodes, BEAM_TYPE } from './destructorBeams3D.js';
 import { getHullCollisionArmor } from '../data/hullArmor.js';
+import { plateFoldDirection } from '../render/hullPlateFold.js';
 import { buildSpriteBeamStructure } from './beamSprite2D.js';
 import { computeStoreInertia } from './beamBody3D.js';
 import { defineLazyViews, BeamNodeStore, BeamLinkStore, BeamNodeView, buildAdjacency, cachedNodeViews,
@@ -2481,6 +2482,7 @@ function repairBody(body, dt) {
     if (disp > maxDisp) maxDisp = disp;
     if (s.hp[i] < s.maxHp[i]) {
       s.hp[i] = Math.min(s.maxHp[i], s.hp[i] + s.maxHp[i] * step * REPAIR_HP_RATE);
+      mark(i);
       changed = true;
     }
   }
@@ -2587,6 +2589,7 @@ function straightenRegion(body, cx, cy, opts, res) {
       if (s.hp[i] < cap && hpStep > 0) {
         const gain = Math.min(cap - s.hp[i], s.maxHp[i] * hpStep);
         s.hp[i] += gain;
+        mark(i);
         res.hp += gain;
         res.hpUnits += gain / Math.max(1e-9, s.maxHp[i]);
         changed = true;
@@ -3477,15 +3480,27 @@ function onNodeDebris(body, i, wx, wy, wz, vx, vy, vz) {
     writeSpriteUv(hull, i, s.x[i], s.y[i], _lostUv);
     HullBodies.onNodeLost(hull.entity, hull, _lostUv.u, _lostUv.v, wx, -wy);
   }
+  // Prędkość odrzutu względem kadłuba. Składowa nad pokład dotyczy tylko
+  // obrazu oderwanej blachy; płaski węzeł nie ma fizycznego pędu w z.
+  const heading = hull.world ? NaN : 2 * Math.atan2(body.quat.z, body.quat.w) + plateFoldDirection(s.ix[i], s.iy[i]) * Math.PI / 2;
+  const kick = Math.sqrt(s.vx[i] * s.vx[i] + s.vy[i] * s.vy[i]);
+  const lift = hull.world ? 0 : body.cellSize * 2.5 + Math.min(160, kick * 0.55);
+  if (!hull.world && kick < body.cellSize * 1.5) {
+    // Przy powolnym kruszeniu puszcza ostatni spaw. W rzucie z góry
+    // blacha wysuwa się z wyrwy także wtedy, gdy węzeł stał w miejscu.
+    const release = body.cellSize * 1.5 - kick;
+    vx += Math.cos(heading) * release;
+    vy += Math.sin(heading) * release;
+  }
   if (typeof HullBodies.onDebris === 'function') {
-    HullBodies.onDebris(wx, -wy, vx, -vy, s.r[i], s.g[i], s.b[i], body.cellSize, s.beamCount[i] > s.localBeamCount[i] ? 1 : 0, 0, 0, 0);
+    HullBodies.onDebris(wx, -wy, vx, -vy, s.r[i], s.g[i], s.b[i], body.cellSize, s.beamCount[i] > s.localBeamCount[i] ? 1 : 0, 0, 0, lift, heading);
     return;
   }
   if (typeof window === 'undefined' || typeof window.spawnHullDebris !== 'function') return;
   // Rozmiar jak odłamki dema: ~0,9–1,8 komórki (siatka gry = siatka dema, 15 j.).
   const scale = body.cellSize * (0.9 + fxRandom.next() * 0.9);
   const structural = s.beamCount[i] > s.localBeamCount[i] && fxRandom.next() < 0.4;
-  window.spawnHullDebris(wx, -wy, vx, -vy, s.r[i], s.g[i], s.b[i], scale, structural);
+  window.spawnHullDebris(wx, -wy, vx, -vy, s.r[i], s.g[i], s.b[i], scale, structural, 0, lift, heading);
 }
 
 // Masa gry na jednostkę masy zderzeń rodzica. Rozpad dzieje się w kroku silnika, przed syncOut,

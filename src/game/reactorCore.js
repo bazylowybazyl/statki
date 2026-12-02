@@ -39,7 +39,7 @@
 // kierunek wyrzutu i rozpad są powtarzalne przy tym samym ziarnie.
 
 import { HullBodies, hullImpactResult, hullSpriteRotation } from './hullBodies.js';
-import { activateNode } from './beamActiveRegion3D.js';
+import { activateNode, markSkinDirty } from './beamActiveRegion3D.js';
 import { reactorModelParams } from '../data/reactorCores.js';
 import {
   CORE_STATE, CORE_STATE_RANK, CORE_STATE_LABEL, coreStateRank, CORE_KILL_MODE, CORE_PROBE_CONFIG,
@@ -1123,6 +1123,10 @@ function shockChambers(e, blast, bx, by) {
       if (i < 0) continue;
       s.hp[i] -= dmg;
       if (s.hp[i] <= 0) { D.destroyNode(hull.body, i); killed++; }
+      else if (dmg > 0) {
+        hull.body.meshDirty = true;
+        if (D.config.localSolver) markSkinDirty(hull.body, i);
+      }
     }
     if (killed > 0 && !hull.body.noSplit && D.splitQueue.indexOf(hull.body) === -1) D.splitQueue.push(hull.body);
     core.probeTimer = 0; // ocena w najbliższym kroku

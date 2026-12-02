@@ -130,6 +130,9 @@ export const KOM = Object.freeze({
   tankDrain: 27,    // opróżniany: numer + postęp (−1 — żaden)
   oparFlow: 28,     // dopływ oparu do zbiorników [t/s] (wygładzony 0,25 s)
   sepDym: 29,       // udział dymu w gazie przy separatorze (lustro rury komory)
+  // (bateria, etap 2+3) RURA ZBIORCZA przed separatorem (`preLen`) i opar oddany WSPÓLNYM zbiornikom (`tanks: 'shared'`)
+  pre: 30,          // gaz w rurze zbiorczej kotła (przed separatorem) [jedn.]
+  oparOut: 31,      // opar oddany wspólnym zbiornikom w ostatnim kroku [jedn.] (zabiera bateria)
   size: 32
 });
 
@@ -137,10 +140,20 @@ export const KOM = Object.freeze({
  * Model kanału, wentylatora i komina. `chamber` — komora (`counters`), `gasBuf` — bufor rekordów źródeł gazu kroku
  * (`takeGas` kompleksu); `dt` — krok [s]. `step()` woła kompleks raz na krok strony, PO kroku komory i `takeGas`.
  */
-export function createStack({ chamber, gasBuf, dt = KOMPLEKS.DT, separator = false }) {
+/**
+ * (bateria, etap 2+3) Opcje baterii (domyślnie wyłączone — komin jednego kotła bez zmian):
+ *   ductLen  droga kanału od separatora do skrzyni filtra [j.] (domyślnie `KOMIN_KANAL_LEN`)
+ *   preLen   RURA ZBIORCZA od kotła do separatora [j.] (przepływ tłokowy z prędkością `ductSpeed`; 0 — brak)
+ *   tanks    'shared' — opar nie idzie do własnych zbiorników komina, tylko do WSPÓLNYCH zbiorników separatora baterii
+ *            (`createSeparatorTanks`): w kroku trafia do `st[KOM.oparOut]` (konto `toTanks` rośnie), zabiera go bateria
+ */
+export function createStack({ chamber, gasBuf, dt = KOMPLEKS.DT, separator = false, ductLen = KOMIN_KANAL_LEN, preLen = 0, tanks = null }) {
   const F = KOMIN_FIZ;
   const C = chamber.counters;
   const st = new Float64Array(KOM.size);
+  const SHARED = tanks === 'shared';
+  const NP = preLen > 0 ? Math.max(1, Math.round(preLen / F.ductSpeed / dt)) : 0;
+  const pre = new Float64Array(Math.max(1, NP) * 3);
   // (runda 2, etap 4) SEPARATOR: zbiorniki tlenu przy rozdzielaczu (liczba, pojemność i czas oddania do sieci ringu jak
   // w komorze — `GAZ_PROCES.tanks`, `tankTons`, `tankDrain`); napełniany po kolei, pełny oddaje opar do sieci (jeden naraz)
   const NT = GAZ_PROCES.tanks;
@@ -154,7 +167,7 @@ export function createStack({ chamber, gasBuf, dt = KOMPLEKS.DT, separator = fal
   const LAG = Math.round(GAZ_PROCES.ductDelay / dt);
   const lag = new Float64Array(LAG * 3);
   // kanał i trzon: przepływ tłokowy (jednostki całkowite na krok + Σ T, Σ dym)
-  const ND = Math.max(1, Math.round(KOMIN_KANAL_LEN / F.ductSpeed / dt));
+  const ND = Math.max(1, Math.round(ductLen / F.ductSpeed / dt));
   const NS = Math.max(1, Math.round(F.stackTime / dt));
   const duct = new Float64Array(ND * 3);
   const stk = new Float64Array(NS * 3);
@@ -254,20 +267,41 @@ export function createStack({ chamber, gasBuf, dt = KOMPLEKS.DT, separator = fal
     X[3] = arr;
     st[KOM.inflow] += ain;
     st[KOM.sepDym] = X[5];
-    const Ta = F.Tamb + (X[4] - F.Tamb) * eDuct0;
+    let Ta = F.Tamb + (X[4] - F.Tamb) * eDuct0;
+    // --- (bateria, etap 2+3) RURA ZBIORCZA kotła do separatora: przepływ tłokowy NP kroków (cechy idą z masą)
+    let g = ain;
+    let gD = X[5];
+    if (NP > 0) {
+      const pi = (n % NP) * 3;
+      const pOut = pre[pi];
+      if (pOut > 0) { gD = pre[pi + 1] / pOut; Ta = pre[pi + 2] / pOut; }
+      pre[pi] = ain; pre[pi + 1] = ain * X[5]; pre[pi + 2] = ain * (F.Tamb + (X[4] - F.Tamb) * eDuct0);
+      st[KOM.pre] += ain - pOut;
+      g = pOut;
+    }
     // --- (runda 2, etap 4) SEPARATOR: dym (udział `dym` gazu przy separatorze) do kanału, opar do zbiorników; jednostki
     // całkowite (akumulator ułamka dymu)
-    let a = ain;
-    let dymK = X[5];
+    let a = g;
+    let dymK = gD;
+    st[KOM.oparOut] = 0;
     if (separator) {
-      SX[0] += ain * X[5];
+      SX[0] += g * gD;
       let d = Math.floor(SX[0]);
-      if (d > ain) d = ain;
+      if (d > g) d = g;
       SX[0] -= d;
-      // opar ponad wolne miejsce wszystkich zbiorników (nie zdarza się przy oddawaniu pełnego w 4 s) — upust do kanału
-      const over = tanksStep(ain - d);
-      a = d + over;
-      dymK = a > 0 ? d / a : 1;
+      if (SHARED) {
+        // (bateria) opar do WSPÓLNYCH zbiorników separatora (zabiera bateria — `oparOut`)
+        st[KOM.oparOut] = g - d;
+        st[KOM.toTanks] += g - d;
+        st[KOM.oparFlow] += ((g - d) / dt / UNITS_PER_TON - st[KOM.oparFlow]) * kFlow;
+        a = d;
+        dymK = a > 0 ? 1 : gD;
+      } else {
+        // opar ponad wolne miejsce wszystkich zbiorników (nie zdarza się przy oddawaniu pełnego w 4 s) — upust do kanału
+        const over = tanksStep(g - d);
+        a = d + over;
+        dymK = a > 0 ? d / a : 1;
+      }
     }
     st[KOM.toFlue] += a;
     // --- kanał: przepływ tłokowy ND kroków
@@ -317,7 +351,11 @@ export function createStack({ chamber, gasBuf, dt = KOMPLEKS.DT, separator = fal
   }
 
   /** Bilans modelu: weszło − (kanał + skrzynia + trzon + emisja) — ma być 0. */
-  function balance() { return st[KOM.inflow] - st[KOM.duct] - st[KOM.fan] - st[KOM.stack] - st[KOM.emitted] - st[KOM.tanks] - st[KOM.oxyOut]; }
+  function balance() {
+    // (bateria) rura zbiorcza i opar oddany wspólnym zbiornikom — na kontach baterii
+    if (SHARED) return st[KOM.inflow] - st[KOM.pre] - st[KOM.duct] - st[KOM.fan] - st[KOM.stack] - st[KOM.emitted] - st[KOM.toTanks];
+    return st[KOM.inflow] - st[KOM.pre] - st[KOM.duct] - st[KOM.fan] - st[KOM.stack] - st[KOM.emitted] - st[KOM.tanks] - st[KOM.oxyOut];
+  }
 
   return {
     view: { st },
@@ -325,11 +363,89 @@ export function createStack({ chamber, gasBuf, dt = KOMPLEKS.DT, separator = fal
     /** (runda 2, etap 4) Opar w zbiornikach separatora [jedn.] i oddany z nich do sieci ringu (wyjście) [jedn.]. */
     get tanks() { return st[KOM.tanks]; },
     get oxygenOut() { return st[KOM.oxyOut]; },
-    /** Gaz za separatorem w drodze (kanał + skrzynia + trzon) [jedn.]. */
-    get flue() { return st[KOM.duct] + st[KOM.fan] + st[KOM.stack]; },
+    /** Gaz za separatorem w drodze (kanał + skrzynia + trzon; bateria — z rurą zbiorczą przed separatorem) [jedn.]. */
+    get flue() { return st[KOM.duct] + st[KOM.fan] + st[KOM.stack] + st[KOM.pre]; },
     get emitted() { return st[KOM.emitted]; },
     get inflow() { return st[KOM.inflow]; },
-    /** Czasy drogi [s]: rura komory, kanał, skrzynia (stała), trzon. */
-    delays: Object.freeze({ chamberDuct: GAZ_PROCES.ductDelay, duct: ND * dt, fanTau: F.fanTau, stack: NS * dt })
+    /** (bateria) Opar oddany wspólnym zbiornikom od startu [jedn.] (tryb `tanks: 'shared'`). */
+    get sentToTanks() { return SHARED ? st[KOM.toTanks] : 0; },
+    /** Czasy drogi [s]: rura komory, (bateria) rura zbiorcza, kanał, skrzynia (stała), trzon. */
+    delays: Object.freeze({ chamberDuct: GAZ_PROCES.ductDelay, pre: NP * dt, duct: ND * dt, fanTau: F.fanTau, stack: NS * dt })
+  };
+}
+
+/**
+ * (bateria, etap 2+3) WSPÓLNE ZBIORNIKI SEPARATORA BATERII (trzy po `GAZ_PROCES.tankTons`): opar z trzech kominów
+ * (`put`, w kolejności), napełniany po kolei, pełny oddaje do sieci ringu w `GAZ_PROCES.tankDrain` s (jeden naraz —
+ * `drain` raz na krok); gdy wszystkie pełne — upust do sieci (konto `vent`, nie zdarza się). Ta sama arytmetyka co
+ * zbiorniki komina jednego kotła. Stan w `st` (pola `KOM.tanks`, `oxyOut`, `tank0…2`, `tankFill`, `tankDrain`,
+ * `oparFlow`, `toTanks` — przyjęte). Bez alokacji.
+ */
+export function createSeparatorTanks({ dt = KOMPLEKS.DT } = {}) {
+  const NT = GAZ_PROCES.tanks;
+  const TCAP = GAZ_PROCES.tankTons * UNITS_PER_TON;
+  const st = new Float64Array(KOM.size);
+  const tank = new Float64Array(NT);
+  const tankFull = new Uint8Array(NT);
+  const SX = new Float64Array(4);     // [1] ułamek oddania do sieci, [2] upust (wyjście), [3] przyjęte w kroku
+  const kFlow = 1 - Math.exp(-dt / 0.25);
+  st[KOM.tankDrain] = -1;
+  /** Opar u [jedn.] do napełnianego zbiornika (pełny — następny); nadmiar (wszystkie pełne) — upust do sieci. */
+  function put(u) {
+    let rest = u;
+    for (let guard = 0; rest > 0 && guard <= NT; guard++) {
+      let f = st[KOM.tankFill] | 0;
+      if (tankFull[f]) {
+        let nf = -1;
+        for (let k = 1; k <= NT; k++) { const q = (f + k) % NT; if (!tankFull[q]) { nf = q; break; } }
+        if (nf < 0) break;
+        f = nf;
+        st[KOM.tankFill] = f;
+      }
+      const room = TCAP - tank[f];
+      const p = rest < room ? rest : room;
+      tank[f] += p;
+      rest -= p;
+      if (tank[f] >= TCAP) tankFull[f] = 1;
+    }
+    st[KOM.tanks] += u - rest;
+    st[KOM.toTanks] += u;
+    SX[2] += rest;
+    SX[3] += u;
+  }
+  /** Raz na krok: przepływ oparu (wygładzony), oddanie pełnego zbiornika do sieci ringu. */
+  function drain() {
+    st[KOM.oparFlow] += (SX[3] / dt / UNITS_PER_TON - st[KOM.oparFlow]) * kFlow;
+    SX[3] = 0;
+    if (st[KOM.tankDrain] < 0) {
+      const f = st[KOM.tankFill] | 0;
+      for (let k = 1; k <= NT; k++) { const q = (f + k) % NT; if (tankFull[q]) { st[KOM.tankDrain] = q; SX[1] = 0; break; } }
+    }
+    if (st[KOM.tankDrain] >= 0) {
+      const k = Math.floor(st[KOM.tankDrain]);
+      SX[1] += TCAP * dt / GAZ_PROCES.tankDrain;
+      let m = Math.floor(SX[1]);
+      if (m > tank[k]) m = tank[k];
+      SX[1] -= m;
+      tank[k] -= m;
+      st[KOM.tanks] -= m;
+      st[KOM.oxyOut] += m;
+      if (tank[k] === 0) { tankFull[k] = 0; st[KOM.tankDrain] = -1; SX[1] = 0; }
+      else st[KOM.tankDrain] = k + 0.999 * (1 - tank[k] / TCAP);
+    }
+    st[KOM.tank0] = tank[0] / TCAP;
+    st[KOM.tank1] = NT > 1 ? tank[1] / TCAP : 0;
+    st[KOM.tank2] = NT > 2 ? tank[2] / TCAP : 0;
+  }
+  return {
+    view: { st, tank },
+    put, drain,
+    /** Przyjęte − (w zbiornikach + oddane do sieci + upust) — ma być 0. */
+    balance() { return st[KOM.toTanks] - st[KOM.tanks] - st[KOM.oxyOut] - SX[2]; },
+    get received() { return st[KOM.toTanks]; },
+    get tanks() { return st[KOM.tanks]; },
+    get oxygenOut() { return st[KOM.oxyOut]; },
+    get vented() { return SX[2]; },
+    hash() { let h = 2166136261; for (let k = 0; k < KOM.size; k++) h = Math.imul(h ^ (Math.round(st[k] * 1000) >>> 0), 16777619); for (let k = 0; k < NT; k++) h = Math.imul(h ^ tank[k], 16777619); return h >>> 0; }
   };
 }

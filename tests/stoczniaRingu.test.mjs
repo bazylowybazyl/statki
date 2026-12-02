@@ -95,7 +95,12 @@ test('bez szpar: z przestrzeni do drogi wchodzi się tylko pasami wjazdu', () =>
 });
 
 test('stanowisk każdej klasy jest nie mniej niż w dzisiejszym kompleksie (cywilne i flota osobno)', () => {
-  for (const k of Object.keys(YARD_TODAY.civil)) assert.ok(L.counts.civil[k] >= YARD_TODAY.civil[k], `cywilne ${k}: ${L.counts.civil[k]}`);
+  // pas MEGA za suchym dokiem floty ustąpił wrotom stelaży (2026-11-22) — nowe miejsce czeka na decyzję użytkownika
+  const MEGA_BEZ_MIEJSCA = 1;
+  for (const k of Object.keys(YARD_TODAY.civil)) {
+    const need = YARD_TODAY.civil[k] - (k === 'mega' ? MEGA_BEZ_MIEJSCA : 0);
+    assert.ok(L.counts.civil[k] >= need, `cywilne ${k}: ${L.counts.civil[k]}`);
+  }
   // flota: stanowisko mniejszej klasy może zająć większe (nosiciele i capital liczone razem z L)
   const n = L.counts.navy;
   const t = YARD_TODAY.navy;
@@ -104,6 +109,13 @@ test('stanowisk każdej klasy jest nie mniej niż w dzisiejszym kompleksie (cywi
   assert.ok(n.capital + n.carrier + n.l + n.m >= t.capital + t.l + t.m, 'M floty');
   const all = (o) => o.s + o.m + o.l + o.carrier + o.capital;
   assert.ok(all(n) >= all(t) - 2, `flota razem: ${all(n)} wobec ${all(t)}`);
+  // suchy dok floty (2026-11-23): stelaże — 12 pancerników (L), 8 nosicieli, Atlas; rząd dyżurny — 18 fregat (S)
+  // i 8 niszczycieli (M) w wnękach skośnych przy drodze (dawniej 10 S i 4 M w belce otwartej ku hali) — razem 47
+  const duty = L.berths.filter((b) => b.kind === 'duty');
+  assert.equal(duty.filter((b) => b.cls === 's').length, 18, 'fregaty dyżurne');
+  assert.equal(duty.filter((b) => b.cls === 'm').length, 8, 'niszczyciele dyżurne');
+  assert.ok(duty.every((b) => b.navy && b.zone === 'B'));
+  assert.deepEqual({ s: n.s, m: n.m, l: n.l, carrier: n.carrier, capital: n.capital }, { s: 18, m: 8, l: 12, carrier: 8, capital: 1 });
 });
 
 test('pole każdego stanowiska leży poza bryłami (z luzem 30 j.)', () => {
@@ -113,20 +125,19 @@ test('pole każdego stanowiska leży poza bryłami (z luzem 30 j.)', () => {
   }
 });
 
-test('Atlas stoi w dokach capital i na stanowiskach capital floty, a w doku L się nie mieści', () => {
+test('Atlas stoi w dokach capital i na kołysce stelaża w suchym doku floty, a w doku L się nie mieści', () => {
   const caps = L.berths.filter((b) => b.cls === 'capital');
-  assert.ok(caps.length >= 9);
+  assert.ok(caps.length >= 7);
   assert.equal(caps.filter((b) => b.kind === 'refit').length, 3, 'doki refitu capital w hali stoczni');
   for (const b of caps) assert.equal(hit(atlas(b.x, b.z, b.heading)), null, `Atlas nie mieści się w ${b.id}`);
-  assert.ok(L.home && L.home.kind === 'slip', 'stanowisko domowe w suchym doku floty');
-  const l = L.berths.find((b) => b.cls === 'l');
+  assert.ok(L.home && L.home.kind === 'rack' && L.home.berth.cls === 'capital', 'stanowisko domowe na stelażu w suchym doku floty');
+  const l = L.berths.find((b) => b.cls === 'l' && b.kind !== 'rack');
   assert.ok(hit(atlas(l.x, l.z, l.heading)), 'Atlas nie powinien mieścić się w doku L');
 });
 
-test('Atlas obraca się w miejscu na drodze i na placu suchego doku floty', () => {
+test('Atlas obraca się w miejscu na drodze (w suchym doku floty placu już nie ma — hala przyjęć nad stelażami)', () => {
   const spots = [];
   for (const s of [-24000, -16000, -9000, -3000, 0, 4000, 10000, 16000]) spots.push([s, L.v.road]);
-  for (const s of [L.basin.in0 + 2200, L.basin.mouthC, L.basin.in1 - 2200]) spots.push([s, L.basin.laneV]);
   for (const [s, v] of spots) {
     const [x, z] = yardPoint(s, v);
     for (let a = 0; a < 360; a += 5) assert.equal(hit(atlas(x, z, (a * Math.PI) / 180)), null, `s=${s} v=${v} kąt ${a}`);
@@ -159,8 +170,18 @@ test('opis miejsca: droga, wjazd, suchy dok floty, doki, przestrzeń', () => {
   const hang = L.pits.find((p) => p.kind === 'hangar');
   assert.equal(at(dock.sc, dock.vc).place, 'drydock');
   assert.equal(at(hang.sc, hang.vc).pit.id, hang.id);
-  const side = L.pits.find((p) => p.orient === 'rad');
-  assert.equal(at(side.sc, side.vc).pit.id, side.id);
+  const rb = L.berths.find((b) => b.kind === 'rack' && !b.home);
+  assert.equal(at(rb.s, rb.v).place, 'navy');
+  assert.equal(at(rb.s, rb.v).pit.id, rb.id);
+  // rząd dyżurny: wnęka skośna (wielokąt), obok niej — ząb pasa, nie dok
+  for (const db of L.basin.dutyBerths) {
+    const q = yardLocate(L, db.x, db.z, {});
+    assert.equal(q.place, 'duty', db.id);
+    assert.equal(q.pit.id, db.id);
+  }
+  // za zamkniętymi wrotami — przestrzeń, w ich skrzydle — nie dok
+  assert.notEqual(at(L.basin.mouthC, L.basin.v1 - 100).place, 'basin');
+  assert.equal(at(L.basin.mouthC, L.basin.v1 + 600).place, 'space');
   const back = yardToArc(...yardPoint(1234, 567), {});
   assert.ok(Math.abs(back.s - 1234) < 1e-6 && Math.abs(back.v - 567) < 1e-6);
   assert.ok(YARD_RING.roadW >= 2000);

@@ -23,7 +23,7 @@ import {
   Fn, abs, attribute, cameraProjectionMatrix, clamp, cos, dot, exp, float, floor, fract, max, min, mix, modelViewMatrix, normalize, pow,
   reflect, sign, sin, smoothstep, sqrt, uniform, varyingProperty, vec2, vec3, vec4
 } from 'three/tsl';
-import { LUMA, cells3, heatPower, noise3 } from '../wytop/wspolneTSL.js';
+import { LUMA, cells3, heatPower, noise3, wytopNodesOf } from '../wytop/wspolneTSL.js';
 import { METALE } from '../wytop/metale.js';
 import { vesselShadow } from '../formowanie/swiatloLinii.js';
 import { blendAddytywnePremul } from '../../../../src/3d/tsl/mieszanie.js';
@@ -89,22 +89,31 @@ export function createBladeUniforms() {
   };
 }
 
-/** Barwa żaru stali / miedzi (palety `METALE`, unormowana do luminancji 1), mieszana udziałem miedzi — jak taśma. */
-export function heatColorX(T, x) {
+/**
+ * Barwa żaru stali / miedzi (palety `METALE`, unormowana do luminancji 1), mieszana udziałem miedzi — jak taśma.
+ * (bateria, etap 1) `xal` — udział glinu: paleta glinu × `METALE[2].zar` (jak `heatColorMix` taśmy); bez niego — graf
+ * sprzed etapu 1, przy xal = 0 bit w bit.
+ */
+export function heatColorX(T, x, xal = null) {
   const ramp = (m, k) => vec3(...METALE[m].ramp[k]);
   const a = clamp(T.sub(0.35).div(0.27), 0.0, 1.0);
   const b = clamp(T.sub(0.62).div(0.33), 0.0, 1.0);
   const cc = clamp(T.sub(0.95).div(0.35), 0.0, 1.0);
   const cs = V3(mix(mix(mix(ramp(0, 0), ramp(0, 1), a), ramp(0, 2), b), ramp(0, 3), cc));
   const cu = V3(mix(mix(mix(ramp(1, 0), ramp(1, 1), a), ramp(1, 2), b), ramp(1, 3), cc));
-  return V3(mix(cs.div(max(dot(cs, LUMA), 1e-3)), cu.div(max(dot(cu, LUMA), 1e-3)), clamp(x, 0.0, 1.0)));
+  if (!xal) return V3(mix(cs.div(max(dot(cs, LUMA), 1e-3)), cu.div(max(dot(cu, LUMA), 1e-3)), clamp(x, 0.0, 1.0)));
+  const csN = V3(cs.div(max(dot(cs, LUMA), 1e-3)));
+  const col = V3(mix(csN, cu.div(max(dot(cu, LUMA), 1e-3)), clamp(x, 0.0, 1.0)));
+  const ca = V3(mix(mix(mix(ramp(2, 0), ramp(2, 1), a), ramp(2, 2), b), ramp(2, 3), cc));
+  return V3(col.add(ca.div(max(dot(ca, LUMA), 1e-3)).mul(METALE[2].zar).sub(csN).mul(xal)));
 }
 
 /**
  * Materiał partii arkuszy. `U` — uniformy wytopu (kamera, słońce, otoczenie, jasność), `LM` — uniformy metalu linii
  * (`look.x` — jasność żaru: ten sam mnożnik co taśma), `buf` — `InstancedInterleavedBuffer` (krok `ARK_STRIDE`).
  */
-export function createSheetMaterial(U, LM, buf) {
+export function createSheetMaterial(U0, LM, buf) {
+  const U = wytopNodesOf(U0);
   const iA = new THREE.InterleavedBufferAttribute(buf, 4, 0);
   const iB = new THREE.InterleavedBufferAttribute(buf, 4, 4);
   const iC = new THREE.InterleavedBufferAttribute(buf, 4, 8);
@@ -157,7 +166,8 @@ export function createSheetMaterial(U, LM, buf) {
     vF.assign(Fq);
     // (runda 9, poprawki) vS.z — ściana BRZEGU płyty (normalna lokalna w poprzek): na sztorc z góry widać właśnie ją
     const Gq = V4(attribute('iG', 'vec4'));
-    vS.assign(vec4(Gq.x, Gq.y, abs(n0.z), 0.0));
+    // (bateria, etap 1) vS.w — udział glinu arkusza (iG.z)
+    vS.assign(vec4(Gq.x, Gq.y, abs(n0.z), Gq.z));
     vG.assign(vec4(A.w, hw, Bq.z, 0.0));
     return cameraProjectionMatrix.mul(modelViewMatrix.mul(vec4(P, 1.0)));
   })();
@@ -188,6 +198,7 @@ export function createSheetMaterial(U, LM, buf) {
     const pc = F1(vW.x.add(dFr.mul(vW.y)).negate());
     const xi = F1(vW.z);
     const xcu = F1(vW.w);
+    const xal = F1(clamp(vS.w, 0.0, 1.0));
     const gQ = V3(vec3(pc.mul(0.5), latJ, upJ.add(3.7)).mul(0.17));
     const grain = F1(noise3(gQ).mul(0.6).add(noise3(gQ.mul(2.9)).mul(0.4)));
     const fQ0 = V3(vec3(pc.mul(0.14), latJ.mul(0.12), upJ.mul(0.12).add(11.3)));
@@ -229,7 +240,7 @@ export function createSheetMaterial(U, LM, buf) {
     // strony — zostaje słaby spadek jasności przy samym ślizgu (dla płyty płaskiej z góry μ ≈ 1 — bez zmian)
     const TsV = F1(Ts);
     const limb = F1(pow(max(mu, 1e-4), 0.9).mul(0.1).add(0.9));
-    const hc = V3(heatColorX(TsV, xcu));
+    const hc = V3(heatColorX(TsV, xcu, xal));
     const gainE = F1(U.t1.x.mul(LM.look.x).mul(U.t4.x).mul(float(0.46).sub(scaleM.mul(0.03))).mul(limb).mul(float(1.0).sub(isBand)));
     const hp = F1(heatPower(TsV).mul(gainE));
     // ŻAR BRZEGÓW CIĘCIA (tył, przód): nadwyżka i szerokość pasa z modelu (√t), świecenie = różnica mocy żaru nad licem,
@@ -241,7 +252,7 @@ export function createSheetMaterial(U, LM, buf) {
     const eF = edgeAt(vE.z, vE.w.add(vS.y.mul(latJ)));
     const gB = edgeGlow(TsV, eB.E, eB.w, dB, px);
     const gF = edgeGlow(TsV, eF.E, eF.w, dFr, px);
-    const edgeE = V3(heatColorX(gB.T, xcu).mul(gB.P).add(heatColorX(gF.T, xcu).mul(gF.P)).mul(gainE));
+    const edgeE = V3(heatColorX(gB.T, xcu, xal).mul(gB.P).add(heatColorX(gF.T, xcu, xal).mul(gF.P)).mul(gainE));
     // światło: słońce z cieniem naczynia, otoczenie, odblask pokładu; (poprawki rundy 8) w rynnie odpadu — tylko przez
     // szczelinę między koronami (`rynnaTSL.js`: dno w głębokim cieniu, jak dno pod kawałkiem)
     const ndl = F1(max(dot(N, U.sunDir), 0.0));
@@ -260,12 +271,13 @@ export function createSheetMaterial(U, LM, buf) {
     const outc = vec3(0.0).toVar();
     // (runda 9) CZYSTE LICO: waga z tlenku arkusza (ξ z chwili cięcia + łuska wwalcowana z obrazu taśmy) — arkusz z taśmy
     // za stacją odzgorzania jest czysty także po ostygnięciu (w osłonie argonu tlenek nie rośnie); opaski bez zmian
-    const clK = clK0;
-    const clean = cleanMetal(U, N, V, P, Tl0, xcu, strk, grain, shadow, vec3(0.0), float(0.5));
+    // (bateria, etap 1) glin bez łuski — lico czyste (ξ ≈ 0) także z taśmy sprzed stacji; przy xal = 0 bez zmian
+    const clK = F1(clK0.add(cleanWeight(vW.z).mul(float(1.0).sub(isBand)).sub(clK0).mul(xal)));
+    const clean = cleanMetal(U, N, V, P, Tl0, xcu, strk, grain, shadow, vec3(0.0), float(0.5), xal);
     // (runda 9, dopracowanie) ŻAR CZYSTEGO LICA: wspólna funkcja temperatury (`cleanGlow`) — ta sama dla płyty płaskiej,
     // na sztorc i w kasecie (ściana brzegu z T rdzenia, `ZAR_BRZEG`), co taśma, wstęga i krąg
     const TsG = F1(Tl0.add(grain.sub(0.5).mul(0.008)).add(mott.mul(0.25 * MOTT_CLEAN)).sub(mix(edgeW.mul(edgeW).mul(edgeW).mul(ZAR_BRZEG.edgeDT), float(ZAR_BRZEG.sideDT), sideA)));
-    const glowC = V3(cleanGlow(TsG, xcu).mul(cleanGlowGain(U, LM)).mul(cleanLimb(mu)).mul(float(1.0).sub(isBand)));
+    const glowC = V3(cleanGlow(TsG, xcu, xal).mul(cleanGlowGain(U, LM)).mul(cleanLimb(mu)).mul(float(1.0).sub(isBand)));
     outc.assign(mix(hc.mul(hp), glowC, clK).add(edgeE).add(mix(diffuse, clean.diffuse.mul(chS.y.mul(0.5).add(0.5)), clK)).add(mix(U.sunColor.mul(specS.mul(chS.x)), clean.spec.mul(chS.x), clK)));
     const lum = dot(outc, LUMA);
     outc.mulAssign(min(float(1.0), float(2.4).div(max(lum, 1e-3))));
@@ -306,7 +318,8 @@ const BLADE_EXT = 16;
  * (`krawedzTSL.js`, ten sam co tył arkusza i czoło pasma po rozdzieleniu). Jasność pola = moc ostrza z modelu × obecność
  * pasa z fazy krzywki (pas istnieje tylko od zrównania wózków z taśmą do zwinięcia po rozdzieleniu).
  */
-export function createBladeMaterial(U, OB, LM) {
+export function createBladeMaterial(U0, OB, LM) {
+  const U = wytopNodesOf(U0);
   const vQ = varyingProperty('vec3', 'vOsQ');
   const vertex = Fn(() => {
     const p0 = attribute('position', 'vec3');
@@ -334,6 +347,8 @@ export function createBladeMaterial(U, OB, LM) {
     const Tb = F1(OB.C.x);
     const E0 = F1(OB.C.y);
     const xcu = F1(OB.C.z);
+    // (bateria, etap 1) udział glinu taśmy pod ostrzem (E.z)
+    const xal = F1(clamp(OB.E.z, 0.0, 1.0));
     const onSweep = F1(step01(sw.add(0.5)));
     // kreska o szerokości wd [j.] w odległości dd — rozciągnięta do piksela z zachowaniem energii (bez migotania)
     const kreska = (dd, wd) => {
@@ -372,14 +387,14 @@ export function createBladeMaterial(U, OB, LM) {
     const sK = F1(max(zF.sub(z).mul(dir), 0.0).mul(OB.C.w));
     const eK = edgeAt(E0, sK);
     const gK = edgeGlow(Tb, eK.E, eK.w, dK, px);
-    const kerf = V3(heatColorX(gK.T, xcu).mul(gK.P.mul(gainE).mul(float(1.0).sub(inSlot.mul(0.5)))).mul(behind.mul(onSweep).mul(onStrip)));
+    const kerf = V3(heatColorX(gK.T, xcu, xal).mul(gK.P.mul(gainE).mul(float(1.0).sub(inSlot.mul(0.5)))).mul(behind.mul(onSweep).mul(onStrip)));
     // --- OGNISKO (HDR): kropla ciekłego metalu w ognisku pola (T̃ ponad likwidusem — pole grzeje), r ≈ 3 j. ---
     const dzF = F1(z.sub(zF));
     const r = F1(sqrt(dx.mul(dx).add(dzF.mul(dzF))));
     const rv = F1(max(float(3.0), px.mul(1.1)));
     const core = F1(exp(r.div(rv).mul(r.div(rv)).negate()).mul(float(3.0).div(rv)).mul(float(3.0).div(rv)));
     const Tf = F1(Tb.add(E0).add(0.12));
-    const focus = V3(heatColorX(Tf, xcu).mul(heatPower(Tf).mul(gainE).mul(1.6)).add(vec3(0.75, 0.92, 1.0).mul(min(pw, 1.5).mul(0.9)))
+    const focus = V3(heatColorX(Tf, xcu, xal).mul(heatPower(Tf).mul(gainE).mul(1.6)).add(vec3(0.75, 0.92, 1.0).mul(min(pw, 1.5).mul(0.9)))
       .mul(core.mul(onSweep).mul(onStrip)));
     // --- SZCZELINA PO ROZDZIELENIU (wąska): między licem czoła pasma a licem tyłu arkusza patrzymy z góry w wąską wnękę
     // o ściankach w temperaturze brzegu (model √t) — dopóki szczelina jest wąska (≤ grubość taśmy), widać lica jak w
@@ -391,7 +406,7 @@ export function createBladeMaterial(U, OB, LM) {
     const cav = F1(float(1.0).sub(smoothstep(2.0, 12.0, gw)).mul(0.5).mul(step01(OB.D.w.sub(0.5))));
     const eG = edgeAt(OB.D.z, OB.E.x.add(OB.E.y.mul(z)));
     const Tg = F1(Tb.add(eG.E));
-    const gap = V3(heatColorX(Tg, xcu).mul(max(heatPower(Tg).sub(heatPower(Tb)), 0.0).mul(gainE).mul(cav).mul(inGap).mul(onStrip)));
+    const gap = V3(heatColorX(Tg, xcu, xal).mul(max(heatPower(Tg).sub(heatPower(Tb)), 0.0).mul(gainE).mul(cav).mul(inGap).mul(onStrip)));
     const c = V3(field.add(kerf).add(focus).add(gap));
     return vec4(c, max(max(c.x, c.y), c.z));
   })();

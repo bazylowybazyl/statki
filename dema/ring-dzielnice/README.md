@@ -72,7 +72,9 @@ export default {
 Wtyczka zawsze pracuje we WŁASNYM układzie (środek dzielnicy s = 0); w złożeniu gospodarz obraca dzielnicę wokół środka
 ringu i sam przelicza pozy z `api.proxy` / `api.drone` oraz widoki. `api`: `layout`, `style`, `buildings`, `building(name)`, `time`, `state`, `hash(n)`, `yardPoint(s, v)`, `THREE`,
 `YardHull` (kadłub w budowie w ramce `{ at(wzdłuż, w poprzek) }`), `hullBuildFront`, `trafficHullRenderSize`,
-`occupied` (zbiór id zajętych stanowisk), `tworzywo` — rejestrator brył ruchomych procesu (`kit/tworzywo.js`): we
+`occupied` (zbiór id zajętych stanowisk), `moveSolid(id, punkty)` — nowy kształt bryły kolizji z `layout.solids`
+(wielokąt wypukły w układzie dzielnicy albo null — bryła wyłączona; np. otwarte skrzydło wrót; tylko kolizje Atlasa,
+obraz rysuje wtyczka), `tworzywo` — rejestrator brył ruchomych procesu (`kit/tworzywo.js`): we
 `frame(api)` zapisz co klatkę `api.tworzywo.box / cyl / roll / cone('bg' | 'fg', x, y, z, …, barwa [r, g, b], żar, tryb)`
 w układzie dzielnicy (y — wysokość K-7; 'fg' — nad statkami); żar 0…1 to żar ciała (1 = ciekły metal), tryb 0 mat,
 1 metal, 2 lampa. Tym rysuje się wszystko, co zmienia położenie, wielkość, barwę albo żar. Grupy ruchome budowli: `api.buildings[i].uniforms.uGroup.value[g]`

@@ -372,12 +372,15 @@ export class RockLayer {
   _compact(f, zoom, camZ, minPx) {
     const B = this._built;
     const viewWorldW = f.viewW / zoom;
+    // pochylona kamera (`?izo=`): przesunięcie skały pasma gry o −z · (tiltKx, tiltKy) — sylwetka w miejscu z rozgrywki
+    const tkx = this.perspective ? 0 : (f.cam.tiltKx || 0);
+    const tky = this.perspective ? 0 : (f.cam.tiltKy || 0);
     if (B.version === this._version
       && Math.abs(f.cam.x - B.x) < viewWorldW * REBUILD_MOVE
       && Math.abs(f.cam.y - B.y) < viewWorldW * REBUILD_MOVE
       && Math.abs(zoom - B.zoom) < B.zoom * 0.03
-      && minPx === B.minPx) return;
-    B.x = f.cam.x; B.y = f.cam.y; B.zoom = zoom; B.version = this._version; B.minPx = minPx;
+      && minPx === B.minPx && tkx === (B.tkx || 0) && tky === (B.tky || 0)) return;
+    B.x = f.cam.x; B.y = f.cam.y; B.zoom = zoom; B.version = this._version; B.minPx = minPx; B.tkx = tkx; B.tky = tky;
     const buckets = this.buckets;
     buckets.begin();
     const M = this.minerals;
@@ -416,6 +419,7 @@ export class RockLayer {
         if (dst < 0) continue;
         const out = lods[lod].data;
         for (let i = 0; i < FLOATS; i++) out[dst + i] = d[b + i];
+        if (tkx !== 0 || tky !== 0) { out[dst] -= tkx * d[b + 2]; out[dst + 1] -= tky * d[b + 2]; }
         if (M) M.appendRock(out, dst, rPx);
       }
     }
@@ -474,6 +478,8 @@ export class RockLayer {
       if (b < 0) continue;
       const d = lods[lod].data;
       d[b] = x; d[b + 1] = y; d[b + 2] = z; d[b + 3] = m.r;
+      // pochylona kamera (`?izo=`, _compact): przesunięcie o −z · tg(tilt) ku „górze kadru”
+      if (!persp && (f.cam.tiltKx || f.cam.tiltKy)) { d[b] -= (f.cam.tiltKx || 0) * z; d[b + 1] -= (f.cam.tiltKy || 0) * z; }
       d[b + 4] = m.qx; d[b + 5] = m.qy; d[b + 6] = m.qz; d[b + 7] = m.qw;
       d[b + 8] = m.nx; d[b + 9] = m.ny; d[b + 10] = m.nz; d[b + 11] = m.w;
       d[b + 12] = m.shape; d[b + 13] = m.type; d[b + 14] = m.seed; d[b + 15] = m.phase;
@@ -683,9 +689,14 @@ export class RockSet {
     L.pxScale.value = this.perspective ? f.focalPx : zoom;
     L.camZ.value = this.perspective ? camZ : 0;
     const px = this.perspective ? f.focalPx / camZ : zoom;
-    if (!this._dirty && Math.abs(px - this._lastPx) <= this._lastPx * 0.15) return;
+    // pochylona kamera (`?izo=`, RockLayer._compact): przesunięcie skały o −z · (tkx, tky)
+    const tkx = this.perspective ? 0 : (f.cam.tiltKx || 0);
+    const tky = this.perspective ? 0 : (f.cam.tiltKy || 0);
+    if (!this._dirty && Math.abs(px - this._lastPx) <= this._lastPx * 0.15 && tkx === (this._tkx || 0) && tky === (this._tky || 0)) return;
     this._dirty = false;
     this._lastPx = px;
+    this._tkx = tkx;
+    this._tky = tky;
     const B = this.buckets;
     B.begin();
     const M = this.minerals;
@@ -706,6 +717,7 @@ export class RockSet {
       d[b + 8] = rock.ax; d[b + 9] = rock.ay; d[b + 10] = rock.az; d[b + 11] = rock.spin;
       d[b + 12] = rock.shape; d[b + 13] = rock.type; d[b + 14] = rock.seed; d[b + 15] = rock.phase;
       d[b + 16] = rock.sx; d[b + 17] = rock.sy; d[b + 18] = rock.sz; d[b + 19] = this.sunT(rock.x, rock.y);
+      if (tkx !== 0 || tky !== 0) { d[b] -= tkx * d[b + 2]; d[b + 1] -= tky * d[b + 2]; }
       if (M) M.appendRock(d, b, rPx);
     }
     const res = B.commit();

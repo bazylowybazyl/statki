@@ -1219,6 +1219,7 @@ function rebuildBeamSkinGeometry(data) {
   data.topo = topo;
   setBeamSkinHeatClock(topo);
   data.visibleQuads = writeHullSkin(body, topo, data.positions, data.shade, data.heat, data.tear);
+  if (body.__skin3D) body.__skin3D.wroteSleep = false;
   clearHullSkinDirty(body);
   data.needsFullWrite = false;
   body.meshDirty = false;
@@ -1244,6 +1245,9 @@ function updateBeamSkinGeometry(data) {
     return;
   }
   if (!body.meshDirty && !data.needsFullWrite) return;
+  // W trybie off obie skóry czytają to samo ciało. Model musi zobaczyć
+  // także naprawę śpiącego okrętu, zanim zdejmiemy wspólną flagę brudu.
+  if (body.__skin3D) body.__skin3D.wroteSleep = false;
   setBeamSkinHeatClock(topo);
   const region = body._region;
   if (!data.needsFullWrite && region && region.store === body.nodeStore && !region.dirtyAll) {

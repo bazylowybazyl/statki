@@ -67,6 +67,21 @@ test('cały ring: Atlas przejeżdża drogę przez wszystkie dzielnice (oba pasy 
   }
 });
 
+// (etap 4b-b) złożenie domyślne ma hutę z BATERIĄ TRZECH PIECÓW (D-1); `?bateria=0` — kompleks z jednym kotłem, ta sama
+// długość dzielnicy (złożenie bez przesunięć)
+test('cały ring: huta w złożeniu domyślnym to bateria trzech pieców (bryły baterii w wycinku huty); jeden kocioł — ta sama długość', async () => {
+  assert.equal(layouts.huta.huta.bateria, true);
+  const ids3 = ring.solids.filter((s) => s.part === 'huta').map((s) => s.id);
+  for (const k of ['K-N', 'K-S', 'K-P']) assert.ok(ids3.includes(`huta: HUTA kocioł ${k} z pomostem`), `brak kotła ${k}`);
+  assert.equal(ring.berths.filter((b) => b.part === 'huta' && b.kind === 'ore').length, 3);
+  const plugin = (await import('../dema/ring-dzielnice/huta/index.js')).default;
+  const one = (await plugin.build({ style, whole: true, params: new URLSearchParams('bateria=0') })).layout;
+  assert.equal(one.huta.bateria, undefined);
+  assert.equal(one.sMax - one.sMin, layouts.huta.sMax - layouts.huta.sMin);
+  const S1 = chainOffsets({ ...layouts, huta: one }, RING_ORDER);
+  for (const id of ids) assert.ok(Math.abs(S1[id] - S[id]) < 1e-9, `${id}: przesunięcie w złożeniu`);
+});
+
 test('cały ring: zatoki ciężarówek i przystanki kolei wszystkich dzielnic są na wspólnej drodze', () => {
   assert.ok(ring.merged.truckBays.length >= 30, `zatok: ${ring.merged.truckBays.length}`);
   assert.ok(ring.merged.railStops.length >= 12, `peronów: ${ring.merged.railStops.length}`);

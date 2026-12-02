@@ -33,7 +33,7 @@ import { haloXfPoint } from './haloPortBays.js';
 import { resolveRingPlanetWorldRadius } from '../ringScale.js';
 import { HALO_RING_PLANETS, haloGameToLocal } from '../../game/haloRingPlanets.js';
 import { WARP_RING_LENS } from '../warp/worldLens.js';
-import { cameraRoll, rolledHalfExtents } from '../viewRoll.js';
+import { cameraRoll, cameraTilt, rolledHalfExtents } from '../viewRoll.js';
 import { RoofCover } from '../roofCover.js';
 
 const _zAxis = new THREE.Vector3(0, 0, 1);
@@ -314,7 +314,9 @@ export class HaloRingGame {
   // Kamera persp passów Core3D (syncCamera): FOV 35°, wysokość z rozmiaru
   // bufora sceny i zoomu, patrzy pionowo w dół na (x, −y, 0). Obrót kadru (cam.roll — viewRoll.js) jak Core3D:
   // `up` = (sin roll, cos roll, 0) — bryła widzenia ringu (LOD, odcinanie części) obraca się z kadrem.
-  _syncCamera(x, y, zoom, vw, vh, roll = 0) {
+  // Pochylenie kamery (cam.tilt, prototyp `?izo=`): ta sama macierz rzutu ze ścięciem co Core3D.cameraPersp
+  // (Core3D.syncCamera idzie przed ringiem w tej klatce).
+  _syncCamera(x, y, zoom, vw, vh, roll = 0, tilt = 0) {
     const cam = this.camera;
     const src = Core3D.cameraPersp;
     cam.fov = src?.fov || 35;
@@ -326,6 +328,10 @@ export class HaloRingGame {
     cam.position.set(x, -y, h);
     cam.up.set(Math.sin(roll), Math.cos(roll), 0);
     cam.lookAt(x, -y, 0);
+    if (tilt && src) {
+      cam.projectionMatrix.copy(src.projectionMatrix);
+      cam.projectionMatrixInverse.copy(src.projectionMatrixInverse);
+    }
     cam.updateMatrixWorld(true);
   }
 
@@ -364,10 +370,11 @@ export class HaloRingGame {
     // Core3D.syncCamera przed ringiem); bez wycięć i zaniku dachu z kamery gry (gameView).
     const free3d = Core3D.isFreePerspectiveCamera(cam);
     const roll = free3d ? 0 : cameraRoll(cam);
+    const tilt = free3d ? 0 : cameraTilt(cam);
     if (free3d) this._copyFreeCamera(vw, vh);
-    else this._syncCamera(cx, cy, zoom, vw, vh, roll);
+    else this._syncCamera(cx, cy, zoom, vw, vh, roll, tilt);
     // Kadr w osiach świata: pudło obejmujące obrócony kadr (viewRoll.js; bez obrotu — dokładnie dawne pół kadru).
-    const rh = rolledHalfExtents((vw * 0.5) / zoom, (vh * 0.5) / zoom, roll, this._rollHalf);
+    const rh = rolledHalfExtents((vw * 0.5) / zoom, (vh * 0.5) / zoom, roll, this._rollHalf, tilt);
     const halfW = rh.hw;
     const halfH = rh.hh;
     const eye = this.camera.position;

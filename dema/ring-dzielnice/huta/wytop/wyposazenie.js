@@ -24,7 +24,7 @@ import {
 } from 'three/tsl';
 import { KOMORA, gasPipeRoute, pathSample } from './geometria.js';
 import { STAN } from './komora.js';
-import { LUMA, ballLight, hash21, skyLight, sunVis } from './wspolneTSL.js';
+import { LUMA, ballLight, hash21, skyLight, sunVis, wytopNodesOf } from './wspolneTSL.js';
 
 const DEG = Math.PI / 180;
 const TAU = Math.PI * 2;
@@ -947,7 +947,7 @@ function buildHoods(B) {
  * Żaluzje we wlotach okapów (część RUCHOMA): `slats` płytek wzdłuż łuku; otwarcie `STAN.hood` obraca je od położenia
  * w płaszczyźnie wlotu (zamknięte) ku gardłu (otwarte, 72°).
  */
-function buildHoodLouvers(B, S) {
+export function buildHoodLouvers(B, S) {
   const H = KOMORA.gaz.hoods;
   const pr = H.profile;
   const m0r = pr[H.mouth[0]][0];
@@ -1370,7 +1370,7 @@ export function buildChamberStatic(B) {
  * Ssawa: dwa człony teleskopu wysięgnika wysuwające się z tulei w ścianie, głowica z kolanem, wahliwa teleskopowa
  * szyja z dzwonem (ceramiczny lej z kołnierzem i osłoną termiczną), siłowniki wahania, rurociąg żużla pod wysięgnikiem.
  */
-export function buildChamberDynamic(B, S) {
+export function buildChamberDynamicBase(B, S) {
   B.reset();
   B.move(0, 0);
   const K = KOMORA;
@@ -1530,13 +1530,23 @@ export function buildChamberDynamic(B, S) {
     B.paint(k % 2 ? 0.05 : 0.058, k % 2 ? 0.052 : 0.06, k % 2 ? 0.058 : 0.066, RODZAJ.stal);
     B.box(c * rm, T.floorY - 2, s2 * rm, c * (r1 - r0) / 2, 0, s2 * (r1 - r0) / 2, -s2 * hw * cp, -hw * sp, c * hw * cp, -s2 * sp * 1.3, cp * 1.3, c * sp * 1.3);
   }
+  return B.n;
+}
+/**
+ * Część RUCHOMA ze stanu `S`: ssawa żużla, żaluzje dna odbieralnika (`buildChamberDynamicBase` — zależy od `headX`,
+ * `mouthX`, `mouthY`, `trayDump`) i NA KOŃCU żaluzje we wlotach okapów odciągu (`buildHoodLouvers` — zależy od `hood`;
+ * etap 8 baterii: obraz przebudowuje i wysyła sam koniec, gdy zmienia się tylko otwarcie żaluzji okapów).
+ */
+export function buildChamberDynamic(B, S) {
+  buildChamberDynamicBase(B, S);
   // --- żaluzje we wlotach okapów odciągu (otwarcie `STAN.hood`) ---
   buildHoodLouvers(B, S);
   return B.n;
 }
 
 /** Materiał wyposażenia (jeden graf; siatka stała i ruchoma mają te same atrybuty). */
-export function createEquipmentMaterial(U) {
+export function createEquipmentMaterial(U0) {
+  const U = wytopNodesOf(U0);
   const vP = varyingProperty('vec3', 'vWyP');
   const vN = varyingProperty('vec3', 'vWyN');
   const vC = varyingProperty('vec3', 'vWyC');

@@ -99,7 +99,8 @@ export function installHullDamageCommands(reader) {
     }
     const scale = cell * (0.9 + fxRandom.next() * 0.9);
     const structural = d[o + D.STRUCT] === 1 && fxRandom.next() < 0.4;
-    spawn(d[o + D.X], d[o + D.Y], d[o + D.VX], d[o + D.VY], d[o + D.R], d[o + D.G], d[o + D.B], scale, structural);
+    spawn(d[o + D.X], d[o + D.Y], d[o + D.VX], d[o + D.VY], d[o + D.R], d[o + D.G], d[o + D.B], scale, structural,
+      d[o + D.Z], d[o + D.VZ], d[o + D.HEADING]);
   });
 
   // Iskry kadłubów (budżet policzony w grze): snop i szew → SparkSystem3D (te same argumenty co dawne wywołania).

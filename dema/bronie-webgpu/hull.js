@@ -433,10 +433,15 @@ export class FxHull {
     this.U.stampC.array[i].set(lx, ly, dl > 1e-6 ? elong : 1, Math.random() * 100);
   }
 
-  resetDamage() { this._reset = true; }
+  resetDamage() {
+    this._reset = true;
+    this._stamps = 0;
+    this.yamatoArmor?.reset();
+  }
 
   /** Stygnięcie i stemple — raz na klatkę. */
   update(dt) {
+    this.yamatoArmor?.update(dt);
     const U = this.U;
     U.dt.value = dt;
     U.stampCount.value = this._stamps;

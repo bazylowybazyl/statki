@@ -42,6 +42,12 @@ export function createRack(ctx) {
   const { ARK, ARK_N, M, MV_N, ST } = A;
   const KS = new Float64Array(KAS_CAP * KAS_N);
   const KL = new Int32Array(KAS_CAP * KAS_LIST).fill(-1);
+  // (bateria, etap 2+3 — D-13) ZMIANA METALU (`ctx.metale`, domyślnie wyłączona): METAL KASETY (metal główny pierwszego
+  // arkusza; −1 — jeszcze żaden) i ZAMKNIĘCIE NIEPEŁNEJ (1 — kaseta odjeżdża, gdy wylądują arkusze już do niej przypisane):
+  // arkusz innego metalu nie dostaje slotu tej kasety (czeka w buforze na następną), a kaseta zamyka się niepełna
+  const MET = ctx.metale ? 1 : 0;
+  const KM = new Int8Array(KAS_CAP).fill(-1);
+  const KCL = new Uint8Array(KAS_CAP);
   const Q = new Int32Array(Q_CAP).fill(-1);
   const QN = new Int32Array(4);              // [0] długość kolejki, [1] seq kasety, [2] przepełnienia (zdarzenia), [3] —
   const REL = new Int32Array(1);
@@ -190,7 +196,14 @@ export function createRack(ctx) {
       const o = i * ARK_N;
       if (B[o + ARK.kas] >= 0) continue;
       let zt;
-      if (c >= 0 && KS[c * KAS_N + KAS.asg] < KASETA.n) {
+      // (D-13) inny metal niż kaseta → kaseta zamyka się niepełna, arkusz czeka w buforze na następną
+      let fits = true;
+      if (MET && c >= 0) {
+        if (KCL[c]) fits = false;
+        else if (KM[c] >= 0 && ctx.metalOf(i) !== KM[c]) { KCL[c] = 1; fits = false; }
+      }
+      if (fits && c >= 0 && KS[c * KAS_N + KAS.asg] < KASETA.n) {
+        if (MET && KM[c] < 0) KM[c] = ctx.metalOf(i);
         const k = KS[c * KAS_N + KAS.asg]++;
         B[o + ARK.kas] = c;
         B[o + ARK.slot] = k;
@@ -205,8 +218,10 @@ export function createRack(ctx) {
   }
 
   const api = {
-    KS, KL, Q, QN,
+    KS, KL, Q, QN, KM, KCL,
     freeSlots, bufTargeted, loading,
+    /** (D-13) Zamknięcie niepełnej kasety w załadunku (gdy wylądują arkusze już do niej przypisane); false — brak kasety. */
+    closeLoading() { const c = loading(); if (c < 0) return false; KCL[c] = 1; return true; },
     /**
      * Czy listwa może złapać nowy arkusz: kolejka grzebienia ma miejsce na rekord (przepełnienie w sensie fizycznym — wejście
      * zajęte przez arkusz, który nie mógł zejść podziałką — rozstrzyga `model.js`, § 2.7 projektu).
@@ -291,9 +306,12 @@ export function createRack(ctx) {
         } else if (st === KAS_ST.WJAZD) {
           s5(KS[o + KAS.dx0], KASETA.in.dx, t, KASETA.in.t);
           KS[o + KAS.dx] = SK[0]; vx = SK[1]; ax = SK[2];
-          if (t >= KASETA.in.t) { KS[o + KAS.dx] = 0; vx = 0; ax = 0; KS[o + KAS.st] = KAS_ST.ZALADUNEK; KS[o + KAS.t] = 0; KS[o + KAS.asg] = 0; KS[o + KAS.k] = 0; }
+          if (t >= KASETA.in.t) { KS[o + KAS.dx] = 0; vx = 0; ax = 0; KS[o + KAS.st] = KAS_ST.ZALADUNEK; KS[o + KAS.t] = 0; KS[o + KAS.asg] = 0; KS[o + KAS.k] = 0; KM[c] = -1; KCL[c] = 0; }
         } else if (st === KAS_ST.ZALADUNEK) {
-          if (KS[o + KAS.k] >= KASETA.n && !busyPick) {
+          // (D-13) zamknięcie niepełnej: wszystkie przypisane arkusze wylądowały; pusta — nic do zamknięcia (metal od nowa)
+          const shut = MET && KCL[c] && KS[o + KAS.k] > 0 && KS[o + KAS.k] === KS[o + KAS.asg];
+          if (MET && KCL[c] && KS[o + KAS.asg] === 0) { KCL[c] = 0; KM[c] = -1; }
+          if ((KS[o + KAS.k] >= KASETA.n || shut) && !busyPick) {
             KS[o + KAS.st] = KAS_ST.ODJAZD; KS[o + KAS.t] = 0; KS[o + KAS.dz0] = KS[o + KAS.dz]; KS[o + KAS.tFull] = time;
             for (let j = 0; j < KASETA.n; j++) { const i = KL[c * KAS_LIST + j]; if (i >= 0) ctx.move(i, ST.ODBIOR); }
           }

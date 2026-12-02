@@ -55,7 +55,7 @@ export const GEN_NEAR_UNIFORM_KEYS = Object.freeze({
   uGnCloudVol3: 'vec4', // pogoda: czas mapy pogody w użyciu [s]; rodzaje chmur bryły: wieże burzowe (0…1), przesunięcie rodzaju, —
   // burze bryły chmur (jak uCvSt materiału bryły): kierunek środka w układzie kuli chmur, promień tarczy [rad]
   ...Object.fromEntries(Array.from({ length: STORM_MAX }, (_, i) => [`uGnStorm${i}`, 'vec4'])),
-  uGnCity: 'vec4',      // sieci świateł miast: siła (0 — brak), częstość pierwszej oktawy żyłek [1 / R], —, —
+  uGnCity: 'vec4',      // sieci świateł miast: siła (0 — brak), częstość pierwszej oktawy żyłek [1 / R], siła świateł miast z listy planety (kanał B masek), —
   ...PLUME_UNIFORM_KEYS
 });
 /** Klucze tekstur w `material.uniforms`: maski mapy planety i mapy obu miejsc wycinka. */
@@ -473,6 +473,24 @@ function genNearSurface({ U, uv: vUv, local, worldPos, dayTex, specTex, nightTex
       const cityOn = float(1.0).sub(smoothstep(-0.1, 0.06, sinE));
       emit.addAssign(vec3(1.0, 0.68, 0.24).mul(web.mul(1.6).add(dens.mul(0.5)).mul(cityOn).mul(U.uGnCity.x)).mul(land));
     });
+  });
+
+  // ── światła MIAST z listy planety (kanał B masek: latarnie ulic i okna z grafu miasta — planetGenCity.tsl.js): po
+  // nocnej stronie i o zmierzchu; ciepłe światło ulic, w gęstym centrum bielsze; jasność ponad progiem bloomu ──
+  If(U.uGnCity.z.greaterThan(0.001).and(sinE.lessThan(0.1)).and(msk.b.greaterThan(0.002)), () => {
+    const cityOn = float(1.0).sub(smoothstep(-0.1, 0.06, sinE));
+    // barwa z kanału A masek (styl miasta): 0,06 sód → 0,2 bursztyn → 0,45 magenta → 0,62 fiolet → 0,82 cyjan → 1 biel lodowa;
+    // najjaśniejsze światła lekko bieleją
+    const hue = msk.a;
+    const lampC = vec3(1.0, 0.62, 0.28).toVar();
+    lampC.assign(mix(lampC, vec3(1.0, 0.76, 0.32), smoothstep(0.08, 0.2, hue)));
+    lampC.assign(mix(lampC, vec3(1.0, 0.16, 0.72), smoothstep(0.24, 0.45, hue)));
+    lampC.assign(mix(lampC, vec3(0.56, 0.26, 1.0), smoothstep(0.48, 0.62, hue)));
+    lampC.assign(mix(lampC, vec3(0.12, 0.86, 1.0), smoothstep(0.66, 0.82, hue)));
+    lampC.assign(mix(lampC, vec3(0.78, 0.9, 1.0), smoothstep(0.88, 1.0, hue)));
+    // (bieleją tylko światła sodowe — neon ma zostać nasycony)
+    lampC.assign(mix(lampC, vec3(1.0, 0.92, 0.8), smoothstep(0.55, 1.0, msk.b).mul(0.3).mul(float(1.0).sub(smoothstep(0.2, 0.4, hue)))));
+    emit.addAssign(lampC.mul(msk.b.mul(U.uGnCity.z).mul(cityOn)).mul(land));
   });
 
   // ── ruiny (świecą w dzień i w nocy; z bliska — zarys miasta) ──

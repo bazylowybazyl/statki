@@ -25,7 +25,7 @@ const g = (r, k) => r[ci[k]] || 0;
 // Kubełki rozłączne (ms na krok)
 function parts(r) {
   const pre = g(r, 'preAiTime'), ai = g(r, 'aiTime'), proj = g(r, 'projectileTime'), dp = g(r, 'destructiblePrepTime'), de = g(r, 'destructorTime');
-  const hp = g(r, 'hardpointTime'), hn = g(r, 'hudNavTime'), tot = g(r, 'physicsTime');
+  const hp = g(r, 'hardpointTime'), tot = g(r, 'physicsTime');
   const npcStep = g(r, 'aiNpcStepTime');
   const brains = g(r, 'aiNpcEnemyBrainTime') + g(r, 'aiNpcFriendlyBrainTime');
   return {
@@ -46,14 +46,13 @@ function parts(r) {
     'PD gracza (ciwsStep)': g(r, 'ciwsTime'),
     'pociski i trafienia': proj - g(r, 'ciwsTime') - g(r, 'npcFireTime'),
     'strzały NPC (npcShootingStep)': g(r, 'npcFireTime'),
-    'kolizje: pas, komety, ring, wydobycie, holowanie': tot - pre - ai - proj - dp - de - hp - hn,
+    'kolizje: pas, komety, ring, wydobycie, holowanie': tot - pre - ai - proj - dp - de - hp,
     'listy ciał, budzenie wraków': dp,
     'silnik belek (HullBodies.step)': g(r, 'hbStep'),
     '  w tym kolizje belek': g(r, 'collisionTime'),
     'ciała świata (worldBodies.step)': g(r, 'wbStep'),
     'naprawa, baza, rdzenie': de - g(r, 'hbStep') - g(r, 'wbStep'),
-    'integralność gniazd (co 3. krok)': hp,
-    'HUD nawigacji': hn
+    'integralność gniazd (co 3. krok)': hp
   };
 }
 

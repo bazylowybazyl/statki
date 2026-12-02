@@ -22,6 +22,12 @@ import { abs, clamp, dot, float, max, mix, pow, reflect, smoothstep, vec3 } from
  */
 export const CZYSTA = Object.freeze({
   steel: Object.freeze([0.28, 0.29, 0.31]), copper: Object.freeze([0.45, 0.2, 0.12]),
+  // (bateria, etap 1) GLIN: walcowany glin odbija ok. 85–90 % światła widzialnego (stal ok. 55 %), barwa prawie obojętna,
+  // lekko zimna — po ostygnięciu jasny, białosrebrny, wyraźnie jaśniejszy od stali; połysk mocniejszy (`alSpec`), żar
+  // czystego lica słabszy o emisyjność (`alEmis` — ε glinu z tlenkiem 0,25 wobec ok. 0,8 stali; przy T_fin 620 K i tak 0)
+  // `alHot` [K] — odbicie przejmuje na glinie o tyle wcześniej (żar glinu słabszy o emisyjność: przy 800 K lico jest już
+  // srebrne, nie wiśniowe)
+  alu: Object.freeze([0.56, 0.58, 0.62]), alSpec: 0.6, alEmis: 0.3, alHot: 160,
   // (runda 9, dopracowanie) udział odbicia z TEMPERATURY W KELWINACH (ta sama dla stali i miedzi — jak żar): rośnie,
   // gdy żar gaśnie (`ZAR_CZYSTY`: od ok. 840 K w dół), pełny przy ok. 690 K — przejście ciągłe, bez martwego pasma;
   // na żarzącym się licu zostaje lekki połysk gładkiego metalu (`hotSpec`), rozproszenie słońca słabe (`hot`)
@@ -48,30 +54,38 @@ export const ZAR_CZYSTY = Object.freeze({
  * Skala temperatury barwy (T̃ = (T − T0) / (T1 − T0) — `formowanie/linia.js`, `METAL_FIZ`): stal, miedź. Kopia liczb
  * modelu (test pilnuje zgodności) — moduł TSL nie importuje modelu linii.
  */
-export const ZAR_SKALA = Object.freeze({ s: Object.freeze([750, 1850]), c: Object.freeze([700, 1450]) });
+export const ZAR_SKALA = Object.freeze({ s: Object.freeze([750, 1850]), c: Object.freeze([700, 1450]), a: Object.freeze([450, 1020]) });
 
 const C = CZYSTA;
 const Z = ZAR_CZYSTY;
 
-/** T̃ (skala metalu) → kelwiny; `xcu` — udział miedzi. */
-export function cleanKelvin(T, xcu) {
+/**
+ * T̃ (skala metalu) → kelwiny; `xcu` — udział miedzi, `xal` — (bateria, etap 1) udział glinu (węzeł; bez niego — graf
+ * sprzed etapu 1). Glin dokłada (K_glin − K_stal) · xal — przy xal = 0 wynik bit w bit jak stal ↔ miedź.
+ */
+export function cleanKelvin(T, xcu, xal = null) {
   const S = ZAR_SKALA;
   const ks = T.mul(S.s[1] - S.s[0]).add(S.s[0]);
   const kc = T.mul(S.c[1] - S.c[0]).add(S.c[0]);
-  return mix(ks, kc, clamp(xcu, 0.0, 1.0));
+  const k = mix(ks, kc, clamp(xcu, 0.0, 1.0));
+  if (!xal) return k;
+  const ka = T.mul(S.a[1] - S.a[0]).add(S.a[0]);
+  return k.add(ka.sub(ks).mul(clamp(xal, 0.0, 1.0)));
 }
 
 /**
  * ŻAR CZYSTEGO LICA z T̃ lica (skala metalu) i udziału miedzi: vec3 HDR przy jasności sceny 1 (materiał wołający mnoży
  * przez `cleanGlowGain` i swój mnożnik kąta / wnęki). Łamana po kelwinach (`ZAR_CZYSTY`).
  */
-export function cleanGlow(T, xcu) {
-  const K = cleanKelvin(T, xcu);
+export function cleanGlow(T, xcu, xal = null) {
+  const K = cleanKelvin(T, xcu, xal);
   let c = vec3(Z.R[0], Z.G[0], Z.B[0]);
   for (let i = 0; i + 1 < Z.K.length; i++) {
     const w = clamp(K.sub(Z.K[i]).div(Z.K[i + 1] - Z.K[i]), 0.0, 1.0);
     c = c.add(vec3(Z.R[i + 1] - Z.R[i], Z.G[i + 1] - Z.G[i], Z.B[i + 1] - Z.B[i]).mul(w));
   }
+  // (bateria, etap 1) glin świeci słabiej o emisyjność lica (× 1 − (1 − alEmis) · xal; stal i miedź × 1)
+  if (xal) c = c.mul(float(1.0).sub(clamp(xal, 0.0, 1.0).mul(1.0 - C.alEmis)));
   return c;
 }
 
@@ -95,11 +109,13 @@ export function cleanLimb(mu) {
  */
 export const ZAR_BRZEG = Object.freeze({ edgeDT: 0.06, sideDT: 0.0 });
 
-/** Lustro CPU `cleanKelvin`. */
-export function cleanKelvinCpu(T, xcu) {
+/** Lustro CPU `cleanKelvin` (`xal` — udział glinu). */
+export function cleanKelvinCpu(T, xcu, xal = 0) {
   const S = ZAR_SKALA;
   const x = Math.max(0, Math.min(1, xcu));
-  return (1 - x) * (S.s[0] + T * (S.s[1] - S.s[0])) + x * (S.c[0] + T * (S.c[1] - S.c[0]));
+  const y = Math.max(0, Math.min(1, xal));
+  const ks = S.s[0] + T * (S.s[1] - S.s[0]);
+  return (1 - x) * ks + x * (S.c[0] + T * (S.c[1] - S.c[0])) + y * (S.a[0] + T * (S.a[1] - S.a[0]) - ks);
 }
 /** Lustro CPU `cleanGlow` przy temperaturze w kelwinach → [R, G, B] (do `out`, bez alokacji). */
 export function cleanGlowCpu(K, out = [0, 0, 0]) {
@@ -128,11 +144,14 @@ export function cleanWeight(xi) {
  * `xcu` — udział miedzi, `strk` — smugi walcowania (−0,5…0,5), `grain` — ziarno 0…1, `shadow` — cień naczynia, `envL` —
  * jasne źródła odbite (emitery pola, słońce — z materiału wołającego), `fres` — Fresnel. → { diffuse, spec } (vec3).
  */
-export function cleanMetal(U, N, V, P, T, xcu, strk, grain, shadow, envL, fres) {
+export function cleanMetal(U, N, V, P, T, xcu, strk, grain, shadow, envL, fres, xal = null) {
   void P;
-  const tint = mix(vec3(...C.steel), vec3(...C.copper), clamp(xcu, 0.0, 1.0));
+  const tint0 = mix(vec3(...C.steel), vec3(...C.copper), clamp(xcu, 0.0, 1.0));
+  // (bateria, etap 1) glin: jasny, białosrebrny (+ (glin − stal) · xal — przy xal = 0 bez zmian)
+  const tint = xal ? tint0.add(vec3(C.alu[0] - C.steel[0], C.alu[1] - C.steel[1], C.alu[2] - C.steel[2]).mul(clamp(xal, 0.0, 1.0))) : tint0;
   // udział odbicia z temperatury w kelwinach: na żarzącym się licu tło dla żaru (połysk lekki), po ostygnięciu pełne
-  const cool = float(1.0).sub(smoothstep(C.hotK0, C.hotK1, cleanKelvin(T, xcu)));
+  const Kc = cleanKelvin(T, xcu, xal);
+  const cool = float(1.0).sub(smoothstep(C.hotK0, C.hotK1, xal ? Kc.sub(clamp(xal, 0.0, 1.0).mul(C.alHot)) : Kc));
   const wv = mix(float(C.hot), float(1.0), cool);
   const ws = mix(float(C.hotSpec), float(1.0), cool);
   const albedo = tint.mul(strk.mul(C.streakK).add(1.0)).mul(grain.mul(C.grainK).add(1.0 - C.grainK * 0.5));
@@ -144,6 +163,8 @@ export function cleanMetal(U, N, V, P, T, xcu, strk, grain, shadow, envL, fres) 
   const sd = max(dot(rS, U.sunDir), 0.0);
   const lobe = pow(sd, C.wideExp).mul(C.wideK).mul(abs(strk).mul(0.8).add(0.6)).add(pow(sd, C.sharpExp).mul(C.sharpK));
   const metalTint = mix(vec3(1.0), tint.div(max(dot(tint, vec3(0.2126, 0.7152, 0.0722)), 1e-3)).mul(0.85), clamp(xcu, 0.0, 1.0));
-  const spec = U.sunColor.mul(lobe).mul(shadow).mul(metalTint).add(envL.mul(fres.mul(0.65).add(0.35)).mul(C.envK).mul(metalTint)).mul(ws);
+  const spec0 = U.sunColor.mul(lobe).mul(shadow).mul(metalTint).add(envL.mul(fres.mul(0.65).add(0.35)).mul(C.envK).mul(metalTint)).mul(ws);
+  // (bateria, etap 1) glin — lustro mocniejsze (× 1 + alSpec · xal)
+  const spec = xal ? spec0.mul(float(1.0).add(clamp(xal, 0.0, 1.0).mul(C.alSpec))) : spec0;
   return { diffuse, spec };
 }

@@ -53,7 +53,7 @@ import {
   float, int, uint, vec2, vec3, vec4, mat4, nodeObject,
   uniform, attribute, storage, varying, texture,
   positionGeometry, positionLocal, modelWorldMatrix, uv,
-  abs, clamp, cos, sin, dFdx, dFdy, dot, exp, floor, fract, fwidth, length, max, min, mix, normalize, pow, round, select, smoothstep, sqrt, step,
+  abs, clamp, cos, sin, cross, dFdx, dFdy, dot, exp, floor, fract, fwidth, length, max, min, mix, normalize, pow, round, select, smoothstep, sqrt, step,
   renderGroup
 } from 'three/tsl';
 import { MAX_SHADER_SHIP_LIGHTS } from '../game/shipLightRuntime.js';
@@ -785,6 +785,11 @@ function hullFragmentNode(opts) {
       });
       // Łata: nowa płyta jest płaska (relief paneli sprite'a jej nie dotyczy).
       if (patchK) localNormal.assign(normalize(mix(localNormal, vec3(0.0, 0.0, 1.0), patchK.mul(HULL_PATCH_LOOK.flatten))));
+      if (opts.damage) {
+        const face = cross(dFdx(positionGeometry), dFdy(positionGeometry)).toVar();
+        const up = select(face.z.lessThan(0), face.negate(), face);
+        localNormal.xy.addAssign(clamp(up.xy.div(max(up.z, 1e-6)), -3, 3));
+      }
 
       const c = (P.uRotCS ? P.uRotCS.x : cos(P.uRotation)).toVar();
       const s = (P.uRotCS ? P.uRotCS.y : sin(P.uRotation)).toVar();

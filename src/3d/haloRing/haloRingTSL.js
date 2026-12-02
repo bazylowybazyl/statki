@@ -748,7 +748,12 @@ export function haloRingTSL(u) {
     if (!enabled) return float(1.0);
     const pp = vec3(p).toVar();
     const d = U.uHabitat.x.mul(length(pp.xy).sub(U.uFgFade.w));
-    const vis = U.uFgFade.x.mul(float(1.0).sub(smoothstep(U.uFgFade.z.sub(30.0), U.uFgFade.z.add(30.0), d))).toVar();
+    // Dach nad wąwozem habitatu (d > 0) chowa się od krawędzi ścian ku podłodze i znika z uFgFade.x; dach nad
+    // PEŁNĄ bryłą kadłuba (d < 0, między podłogą a tyłem kadłuba) zostaje zawsze — pod nim nie ma płaszczyzny lotu
+    // (płyta = przeszkoda), a bryła jest tylko powłoką: bez dachu kamera zaglądała do jej pustego wnętrza
+    // (wieżowce „od spodu” przez podłogę i gwiazdy; reguła ring-halo, „DACH NAD KADŁUBEM”).
+    const trough = U.uFgFade.x.mul(float(1.0).sub(smoothstep(U.uFgFade.z.sub(30.0), U.uFgFade.z.add(30.0), d)));
+    const vis = max(float(1.0).sub(smoothstep(-30.0, 30.0, d)), trough).toVar();
     If(U.uFgFade.y.greaterThan(0.5), () => {
       const dz = U.uCamLocal.z.sub(pp.z).toVar();
       const P = U.uCamLocal.xy.add(pp.xy.sub(U.uCamLocal.xy).mul(U.uCamLocal.z.div(max(dz, 1.0)))).toVar();

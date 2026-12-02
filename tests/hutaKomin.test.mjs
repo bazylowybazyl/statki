@@ -386,3 +386,53 @@ test('kompleks/smuga — WGSL partii smugi buduje się w Node (jeden materiał, 
   }
   assert.ok(ok, 'kłęby od najdalszego');
 });
+
+// ======================================================================================================================
+// (bateria, etap 2+3) TRZY KOMINY: rura zbiorcza kotła do separatora (`preLen`), własny kanał do jednostki komina
+// (`ductLen`), WSPÓLNY separator i trzy zbiorniki oparu (`tanks: 'shared'` + `createSeparatorTanks`). Komin jednego kotła —
+// testy wyżej bez zmian.
+import { createSeparatorTanks } from '../dema/ring-dzielnice/huta/kompleks/komin.js';
+import { DROGI_GAZU } from '../dema/ring-dzielnice/huta/kompleks/ukladBaterii.js';
+
+test('bateria/kominy — emisja komina idzie za gazem SWOJEGO kotła (rura zbiorcza, kanał, wentylator, trzon), opar do wspólnych zbiorników, bilans 0, bez alokacji', async () => {
+  const F = [fakeChamber(), fakeChamber(), fakeChamber()];
+  const S = F.map((f, i) => createStack({ chamber: f.chamber, gasBuf: f.gasBuf, separator: true, tanks: 'shared', preLen: DROGI_GAZU[i].zbiorcza, ductLen: DROGI_GAZU[i].kanal }));
+  const T = createSeparatorTanks();
+  // opóźnienia z długości dróg (prędkość gazu w rurach 1 000 j./s)
+  for (let i = 0; i < 3; i++) {
+    assert.ok(Math.abs(S[i].delays.pre - DROGI_GAZU[i].zbiorcza / KOMIN_FIZ.ductSpeed) < DT, `rura zbiorcza ${i}: ${S[i].delays.pre.toFixed(2)} s`);
+    assert.ok(Math.abs(S[i].delays.duct - DROGI_GAZU[i].kanal / KOMIN_FIZ.ductSpeed) < DT);
+  }
+  assert.ok(S[0].delays.pre > S[1].delays.pre && S[1].delays.pre > S[2].delays.pre, 'K-N najdalej od separatora, K-P najbliżej');
+  const em = [[], [], []];
+  let bad = 0;
+  // kocioł 1 (K-S) gazuje od 2 s przez 3 s, kocioł 0 (K-N) od 10 s przez 2 s, kocioł 2 (K-P) wcale
+  const on = (i, t) => (i === 1 && t >= 2 && t < 5) || (i === 0 && t >= 10 && t < 12);
+  for (let k = 0; k < 60 * 40; k++) {
+    const t = k * DT;
+    for (let i = 0; i < 3; i++) { F[i].source(on(i, t) ? 26 : 0, 0.6, 0.4); F[i].arrive(on(i, t) ? 26 : 0); S[i].step(); }
+    for (let i = 0; i < 3; i++) { const u = S[i].view.st[KOM.oparOut]; if (u > 0) T.put(u); }
+    T.drain();
+    for (let i = 0; i < 3; i++) { em[i].push(S[i].view.st[KOM.emitStep]); if (S[i].balance() !== 0) bad++; }
+    if (T.balance() !== 0) bad++;
+  }
+  assert.equal(bad, 0, 'bilans kominów i zbiorników ≠ 0');
+  // komin K-P stoi (jego kocioł nie gazował); K-S i K-N dymią po opóźnieniu swojej drogi
+  assert.equal(em[2].reduce((s, v) => s + v, 0), 0, 'komin K-P bez gazu swojego kotła');
+  for (const [i, t0] of [[1, 2], [0, 10]]) {
+    const first = em[i].findIndex((v) => v > 0) * DT;
+    const D = S[i].delays;
+    assert.ok(first - t0 >= D.pre + D.duct + D.stack - 2 * DT, `komin ${i}: emisja ${(first - t0).toFixed(2)} s po gazie (droga ${(D.pre + D.duct + D.stack).toFixed(2)} s)`);
+    assert.equal(S[i].emitted + S[i].flue + S[i].sentToTanks, S[i].inflow, `komin ${i}: gaz = emisja + w drodze + opar`);
+    assert.ok(Math.abs(S[i].emitted / S[i].inflow - 0.4) < 0.01, `komin ${i}: dym do komina ${(S[i].emitted / S[i].inflow).toFixed(3)}`);
+  }
+  // opar dwóch kotłów we wspólnych zbiornikach
+  assert.equal(T.received, S[0].sentToTanks + S[1].sentToTanks + S[2].sentToTanks);
+  assert.equal(T.tanks + T.oxygenOut + T.vented, T.received);
+  assert.ok(T.view.st[KOM.tank0] > 0, 'zbiornik napełniany');
+  // bez alokacji
+  let i = 0;
+  const step = () => { for (let q = 0; q < 3; q++) { F[q].source(i % 7 === q ? 40 : 0, 0.6, 0.5); F[q].arrive(i % 5 === q ? 30 : 0); S[q].step(); const u = S[q].view.st[KOM.oparOut]; if (u > 0) T.put(u); } T.drain(); i++; };
+  const b = await untilSteady(() => allocatedBytes(step, 600), (v) => v < 4096, { warm: () => { for (let k = 0; k < 600; k++) step(); }, rounds: 40, pauseMs: 30 });
+  assert.ok(b < 4096, `krok trzech kominów i zbiorników alokuje ${b} B na 600 kroków`);
+});

@@ -972,8 +972,16 @@ test('kompleks/magazyn — krok bez alokacji (stan ustalony JIT: suwnice wydają
   const h = KOMPLEKS.DT;
   for (let k = 0; k < 60 * 70; k++) M.step(D, h);
   const busy = () => { let n = 0; for (let k = 0; k < SW_CAP; k++) if (M.view.sw[k * SW_N + SW.ph] !== SW_PH.WOLNA) n++; return n; };
-  const bytes = await untilSteady(() => allocatedBytes(() => M.step(D, h), 600), (b) => b < 2048, { warm: () => { for (let k = 0; k < 120; k++) M.step(D, h); } });
-  assert.ok(bytes < 2048, `magazyn: ${bytes} B na 600 kroków`);
+  // (bateria K1) warunek testu (suwnice pracują) zapewniony przed pomiarem: w pełnym pliku test bywał czerwony z komunikatem
+  // „suwnice pracowały w pomiarze” (osobno zielony) — rozgrzewka trwa, aż suwnica coś wyda (najwyżej 240 s)
+  for (let k = 0; k < 60 * 240 && M.view.l[ML.nWydK] + M.view.l[ML.nWydR] === 0; k++) M.step(D, h);
+  // (etap 0 baterii) NARZUT SAMEGO POMIARU odjęty: `v8.getHeapSpaceStatistics()` w `allocatedBytes` tworzy tablicę obiektów
+  // (ok. 2,3–2,5 KB w Node 22 — tyle mierzy pusta funkcja), więc próg 2 KB na sam krok był poniżej narzutu i test oblewał
+  // bez żadnej alokacji kroku; najmniejszy narzut z kilku prób pustej funkcji, próg bez zmian
+  let overhead = Infinity;
+  for (let k = 0; k < 6; k++) overhead = Math.min(overhead, allocatedBytes(() => {}, 600));
+  const bytes = await untilSteady(() => allocatedBytes(() => M.step(D, h), 600) - overhead, (b) => b < 2048, { warm: () => { for (let k = 0; k < 120; k++) M.step(D, h); } });
+  assert.ok(bytes < 2048, `magazyn: ${bytes} B na 600 kroków (ponad narzut pomiaru ${overhead} B)`);
   assert.ok(M.view.l[ML.nWydK] + M.view.l[ML.nWydR] > 0 || busy() > 0, 'suwnice pracowały w pomiarze');
 });
 

@@ -36,8 +36,10 @@ import {
   buildYardLinesScene, buildYardScene
 } from './stocznia-ringu/scene.js';
 import { buildYardStreetScene, buildYardTriScene } from './stocznia-ringu/sceneTri.js';
-import { SLED_PAD, createSledTraffic, planSled } from './stocznia-ringu/yardSleds.js';
+import { SLED_PAD, createSledTraffic, planSled, wrapPi } from './stocznia-ringu/yardSleds.js';
 import { createSupplyTraffic, supplyZones } from './stocznia-ringu/yardSupply.js';
+import { createFleetDock, fleetAlarmPhase } from './stocznia-ringu/fleetRacks.js';
+import { fieldLevel, fleetDockMatrices } from './stocznia-ringu/sceneRacks.js';
 
 const params = new URLSearchParams(location.search);
 const shotMode = params.get('shot') === '1';
@@ -162,8 +164,8 @@ const CIVIL = {
 };
 const NAVY = { s: 'terran_frigate', m: 'terran_destroyer', l: 'terran_battleship', carrier: 'terran_carrier' };
 const FIXED = {
-  'OR-D1': 'heavy_freighter', 'OL-MG1': 'megafreighter', 'OR-MG1': 'megafreighter', 'B-MG1': 'megafreighter',
-  'B-C1': 'terran_carrier', 'YH-R1': 'heavy_freighter', 'YH-R3': 'terran_carrier'
+  'OR-D1': 'heavy_freighter', 'OL-MG1': 'megafreighter', 'OR-MG1': 'megafreighter',
+  'YH-R1': 'heavy_freighter', 'YH-R3': 'terran_carrier'
 };
 // doki refitu stoczni: okręty floty i statki cywilne na zmianę
 const REFIT = {
@@ -180,6 +182,9 @@ const hash = (n) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return
 const parked = [];
 const occupied = new Set();
 for (const b of layout.berths) {
+  // stanowiska na stelażach i w rzędzie dyżurnym suchego doku floty rysuje przebieg doku (blok „Suchy dok floty”) —
+  // okręty jadą ze stelażem albo wylatują drogą przez wjazd K-7
+  if (b.kind === 'rack' || b.kind === 'duty') continue;
   let hullId = FIXED[b.id] || null;
   if (!hullId && b.navy && b.cls !== 'capital') hullId = hash(b.s * 0.017 + b.v * 0.05) < 0.86 ? NAVY[b.cls] : null;
   const yardPool = b.zone === 'YT' ? SUPPLY : REFIT;
@@ -207,7 +212,7 @@ function buildWorld() {
   mk(buildOuterRowScene(layout, 'OL', style, { occupied }), 'Doki cywilne (lewe)');
   mk(buildOuterRowScene(layout, 'OR', style, { occupied }), 'Doki cywilne (prawe)');
   mk(buildGateScene(layout, style), 'Wjazd K-7');
-  mk(buildBasinScene(layout, style, { occupied }), 'Suchy dok floty');
+  initFleet(mk(buildBasinScene(layout, style, { occupied }), 'Suchy dok floty'));
   mk(buildRoadScene(layout, style), 'Droga i kręgosłup');
   mk(buildYardScene(layout, style, { occupied }), 'Hala stoczni');
   if (layout.yard.tri) initTri(mk(buildYardTriScene(layout, style, { occupied }), 'Stocznia: suchy dok'), mk(buildYardStreetScene(layout, style), 'Stocznia: ulica i kratownica'));
@@ -496,6 +501,142 @@ function pushTriDrones() {
   }
   TRI.drones = n;
 }
+
+// ---------------------------------------------------------------------------
+// Suchy dok floty — STELAŻE (propozycja 2026-11-22, druga wersja): przebieg doku (fleetRacks.js — `createFleetDock`:
+// alarm → wrota → salwa stelaży → zwolnienie okrętów za wrotami → stelaże hamują i zjeżdżają pod płaszczyznę lotu;
+// przylot okrętu na wolne stanowisko), bryły i macierze grup — sceneRacks.js; okręty na stelażach to proxy ruchu.
+// Kołyska A to dom gracza: Atlas stojący na niej przy alarmie wylatuje ze stelażem i odzyskuje stery w chwili zwolnienia.
+// Rząd dyżurny (fleetDuty.js — wnęki skośne w belce przy drodze): na sygnał alarmu fregaty i niszczyciele wylatują
+// drogą ringu przez pas wyjazdu K-7 (pozy z tego samego przebiegu — `dock.dutyPose`).
+const FLEET_EMPTY = ['A', 'PP-3P', 'NL1-1', 'NL2-1'];
+const FLEET_PARK = ['battleship', 'carrier'];
+const FLEET = { dock: createFleetDock(layout.basin.racks, { empty: FLEET_EMPTY, duty: layout.basin.duty }), building: null, rig: null, doors: [], doorU: -1, speed: 1, carry: null, ships: 0, duty: 0, parkNext: 0 };
+const _fp = {};
+const _fq = {};
+const _fxz = [0, 0];
+function initFleet(building) {
+  FLEET.building = building;
+  FLEET.rig = building.scene.rig.fleet;
+  // stelaże i okręty wylatują daleko za plecy doku — budowla basenu bez odcinania po kuli
+  for (const list of Object.values(building.meshes)) for (const m of list) m.frustumCulled = false;
+  FLEET.doors = layout.basin.doors.map((d) => ({ id: d.id, leaf: d.leaf, item: collision.items.find((it) => it.id === d.id) || null }));
+}
+/** Alarm: pole siłowe gaśnie, salwa stelaży; Atlas na kołysce A (blisko środka, wolno, dziobem ku plecom doku) leci ze stelażem. */
+function fleetAlarm() {
+  const dock = FLEET.dock;
+  if (!dock.alarm()) return false;
+  const R = dock.R;
+  const A = dock.slotById.get('A');
+  const q = R.frame.toLocal(player.x, player.z, _fq);
+  const dh = Math.abs(wrapPi(player.angle - R.frame.headingToWorld(A.h)));
+  FLEET.carry = Math.hypot(q.x - A.x, q.y - A.y) < 320 && Math.hypot(player.vx, player.vz) < 80 && dh < 0.35 ? A : null;
+  return true;
+}
+function fleetReset() {
+  FLEET.dock.reset();
+  FLEET.carry = null;
+}
+/** Przylot okrętu: `kind` — klasa ('battleship' | 'carrier'); bez — na zmianę, pierwsza z wolnym stanowiskiem. */
+function fleetPark(kind) {
+  if (kind) return FLEET.dock.park(kind);
+  for (let i = 0; i < FLEET_PARK.length; i++) {
+    const slot = FLEET.dock.park(FLEET_PARK[FLEET.parkNext++ % FLEET_PARK.length]);
+    if (slot) return slot;
+  }
+  return null;
+}
+function stepFleet(dt) {
+  FLEET.dock.step(dt * FLEET.speed);
+  syncFleetDoors();
+}
+/** Kolizje pola siłowego: wielokąty brył 'door' z pozy zasłony (pole stoi = układ, schowane — kikut przy emiterze). */
+function syncFleetDoors() {
+  const u = FLEET.dock.doorU();
+  if (u === FLEET.doorU) return;
+  FLEET.doorU = u;
+  const R = FLEET.dock.R;
+  for (const d of FLEET.doors) {
+    if (!d.item) continue;
+    R.doors.pose(d.leaf, u, _fp);
+    for (let i = 0; i < 4; i++) {
+      R.frame.at(_fp.poly[i][0], _fp.poly[i][1], _fxz);
+      d.item.polygon[i].x = _fxz[0];
+      d.item.polygon[i].z = _fxz[1];
+    }
+    collision.refresh(d.item);
+  }
+}
+/** Atlas niesiony przez stelaż A: poza z kołyski do chwili zwolnienia, potem prędkość zwolnienia i stery gracza. */
+function carryPlayer() {
+  const A = FLEET.carry;
+  if (!A) return false;
+  const dock = FLEET.dock;
+  const R = dock.R;
+  const F = R.frame;
+  const tau = Math.max(0, dock.tau);
+  R.shipPose(A, tau, _fp);
+  R.shipPose(A, Math.max(0, tau - 0.05), _fq);
+  F.at(_fp.x, _fp.y, _fxz);
+  player.x = _fxz[0];
+  player.z = _fxz[1];
+  player.angle = F.headingToWorld(_fp.h);
+  const vx = (_fp.x - _fq.x) / 0.05;
+  const vy = (_fp.y - _fq.y) / 0.05;
+  player.vx = F.tx * vx + F.rx * vy;
+  player.vz = F.tz * vx + F.rz * vy;
+  player.angVel = 0;
+  if (!_fp.attached) FLEET.carry = null;      // zwolniony: dalej leci gracz, z prędkością zwolnienia
+  return true;
+}
+/** Okręty stelaży i rzędu dyżurnego jako proxy, macierze grup (zasłona pola, stelaże, wózki), kanały alarmu i pola. */
+function renderFleet() {
+  if (!FLEET.building) return;
+  const dock = FLEET.dock;
+  const R = dock.R;
+  const F = R.frame;
+  fleetDockMatrices(FLEET.building.uniforms.uGroup.value, FLEET.rig, dock);
+  FLEET.building._setChan(FLEET.rig.alarmCh, dock.S.alarm ? 1 : 0);
+  FLEET.building._setChan(FLEET.rig.fieldCh, fieldLevel(dock));
+  let n = 0;
+  for (const slot of R.slots) {
+    if (slot.hullId === 'atlas' || !dock.shipPose(slot, _fp)) continue;
+    F.at(_fp.x, _fp.y, _fxz);
+    n++;
+    YARD.proxies.push({
+      id: `fl-${slot.id}`, hullId: slot.hullId, x: P0.x + _fxz[0], y: P0.y + _fxz[1], angle: F.headingToWorld(_fp.h),
+      vx: F.tx * _fp.vx + F.rx * _fp.vy, vy: F.tz * _fp.vx + F.rz * _fp.vy, throttle: _fp.throttle || 0, opacity: _fp.fade ?? 1
+    });
+  }
+  FLEET.ships = n;
+  // rząd dyżurny: w wnękach albo w drodze przez wjazd K-7
+  let k = 0;
+  for (const ship of dock.duty) {
+    if (!dock.dutyPose(ship, _fp)) continue;
+    F.at(_fp.x, _fp.y, _fxz);
+    k++;
+    YARD.proxies.push({
+      id: `fd-${ship.id}`, hullId: ship.hullId, x: P0.x + _fxz[0], y: P0.y + _fxz[1], angle: F.headingToWorld(_fp.h),
+      vx: F.tx * _fp.vx + F.rx * _fp.vy, vy: F.tz * _fp.vx + F.rz * _fp.vy, throttle: _fp.throttle || 0, opacity: _fp.fade ?? 1
+    });
+  }
+  FLEET.duty = k;
+}
+function fleetHud() {
+  const dock = FLEET.dock;
+  const S = dock.S;
+  if (S.alarm) {
+    return `<b>suchy dok</b> <span style="color:#ff6a5a">ALARM ${S.alarm.t.toFixed(1)} s</span> · ${fleetAlarmPhase(dock)} · okrętów ${FLEET.ships}${FLEET.carry ? ' · Atlas na kołysce' : ''} (O — od nowa)`;
+  }
+  if (S.parking) return `<b>suchy dok</b> przylot: ${S.parking.slot.C.label} → ${S.parking.slot.id} (${arrivalPhaseLabel(dock)})`;
+  return `<b>suchy dok</b> stelaże w doku · okrętów ${FLEET.ships} · dyżurnych ${FLEET.duty} · L — alarm, P — przylot`;
+}
+function arrivalPhaseLabel(dock) {
+  const P = dock.S.parking;
+  let ph = P.plan.phases[0];
+  for (const p of P.plan.phases) if (P.t >= p.t0) ph = p;
+  return { fly: 'wlot z drogi', strafe: 'bokiem nad kołyskę', clamp: 'klamry', ride: 'wózek na stanowisko' }[ph.kind] || ph.kind;
+}
 const SHIFT_PART = 0.22;           // część taktu na przesuw kadłubów
 const smooth = (t) => t * t * (3 - 2 * t);
 const mod = (a, n) => ((a % n) + n) % n;
@@ -669,6 +810,14 @@ function stepPlayer(dt) {
   inp.torque = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0);
   inp.brake = keys.has('Space') ? 1 : 0;
   inp.boost = keys.has('ShiftLeft') || keys.has('ShiftRight') ? 1 : 0;
+  // alarm suchego doku: Atlas na kołysce A jedzie ze stelażem do chwili zwolnienia (stery wracają z prędkością stelaża)
+  if (carryPlayer()) {
+    accumulator = 0;
+    yardLocate(layout, player.x, player.z, where);
+    thrustMain *= 0.9;
+    thrustRetro *= 0.9;
+    return;
+  }
   accumulator = Math.min(accumulator + dt, 0.25);
   while (accumulator >= STEP) {
     yardLocate(layout, player.x, player.z, where);
@@ -758,8 +907,14 @@ const VIEWS = [
     apply: () => { const p = startPose(); goto(p.s, p.v, yardRadial(p.s) + Math.PI, 0.17); } },
   { key: 3, name: 'Droga', sub: 'środek nad kręgosłupem z rurami, doki po obu stronach', caption: 'Droga 2600 j. (dwa pasy): przy ringu wnęki S / M / L, po stronie przestrzeni doki L, suche doki i hangary',
     apply: () => { goto(-2600, V.road - 650, yardTangent(-2600) + Math.PI, 0.2); } },
-  { key: 4, name: 'Suchy dok floty', sub: 'basen wojskowy: capital, nosiciele, krążowniki, niszczyciele, fregaty', caption: 'Suchy dok floty: wylot z drogi, plac manewrowy, przy ścianie tylnej stanowiska capital (domowe Atlasa w osi) i nosicieli',
-    apply: () => { const b = layout.basin; goto(b.mouthC, b.front1 + 500, yardRadial(b.mouthC), 0.115); } },
+  { key: 4, name: 'Suchy dok floty', sub: 'stelaże z okrętami, rząd dyżurny przy drodze, pole siłowe w plecach doku — L: alarm', caption: 'Suchy dok floty: pięć stelaży (jodełki pancerników, nosiciele, kołyska Atlasa w osi) i rząd dyżurny w belce przy drodze (fregaty i niszczyciele w wnękach skośnych); L — alarm: dyżurne drogą przez wyjazd K-7, pole siłowe w plecach doku gaśnie, stelaże wysuwają się za plecy doku i wypuszczają okręty; P — przylot okrętu na wolne stanowisko, O — dok od nowa',
+    apply: () => {
+      // Atlas w domu (kołyska A): przy alarmie wylatuje ze swoim stelażem; kadr — dok i przestrzeń za plecami doku
+      const b = layout.basin;
+      const h = layout.home.berth;
+      teleport(h.x, h.z, h.heading);
+      frameBox([yardPoint(b.s0, b.v0), yardPoint(b.s1, b.v0), yardPoint(b.s0 - 2500, b.v1 + 6500), yardPoint(b.s1 + 2500, b.v1 + 6500)], 1.03);
+    } },
   yardKind === 'earth'
     ? { key: 5, name: 'Stocznia: suchy dok', sub: 'ulica z kratownicą od drogi ringu obiega trójkątny dok; z zewnątrz zamknięta', caption: 'Stocznia Ziemi: kadłuby rosną na pochylniach przy bokach trójkątnego doku (żurawie i drony), gotowy wyjeżdża na kratownicę ulicy i jedzie nią do doków; surowce przywożą statki ulicą',
       apply: () => {
@@ -873,6 +1028,20 @@ for (const [kind, query, text] of KINDS) {
   });
   $('yardKind').appendChild(b);
 }
+const FLEET_BUTTONS = [
+  ['Alarm — wyrzut floty (L)', () => fleetAlarm(), true],
+  ['Przylot pancernika (P)', () => fleetPark('battleship')],
+  ['Przylot nosiciela', () => fleetPark('carrier')],
+  ['Dok od nowa (O)', () => fleetReset()]
+];
+for (const [text, act, alarm] of FLEET_BUTTONS) {
+  const b = document.createElement('button');
+  b.textContent = text;
+  if (alarm) b.classList.add('alarm');
+  b.addEventListener('click', () => { act(); canvas2d.focus(); });
+  $('fleetBtns').appendChild(b);
+}
+$('fleetInfo').textContent = `Stelaże (propozycja, druga wersja): ${layout.basin.racks.racks.length} stelaży, ${layout.basin.racks.slots.length} miejsc — dwie jodełki pancerników, kolumny nosicieli, kołyska Atlasa w osi (dom gracza; Atlas stojący na niej wylatuje ze stelażem). Rząd dyżurny: ${layout.basin.dutyBerths.length} wnęk skośnych od strony drogi (fregaty i niszczyciele). Alarm: dyżurne od razu drogą przez wyjazd K-7, pole siłowe w plecach doku gaśnie w ${layout.basin.racks.doors.time} s, stelaże wysuwają się za plecy doku i wypuszczają okręty.`;
 const SPEEDS = [1, 4, 12];
 const speedButtons = SPEEDS.map((k) => {
   const b = document.createElement('button');
@@ -952,6 +1121,9 @@ addEventListener('keydown', (e) => {
     return;
   }
   if (/^Digit[1-9]$/.test(e.code)) applyView(Number(e.code.slice(5)));
+  if (e.code === 'KeyL') fleetAlarm();
+  if (e.code === 'KeyP') fleetPark();
+  if (e.code === 'KeyO') fleetReset();
   if (e.code === 'KeyF') { state.mode = 'game'; state.follow = true; applyLayers(); }
   if (e.code === 'KeyC') { if (state.mode === 'cine') { state.mode = 'game'; state.follow = true; applyLayers(); } else setCine(); }
 });
@@ -967,6 +1139,7 @@ let lastInfo = { calls: 0, triangles: 0 };
 
 function simulate(dt) {
   state.T += dt;
+  stepFleet(dt);
   stepPlayer(dt);
   stepYard(dt);
   if (state.mode === 'game' && state.follow) {
@@ -998,6 +1171,7 @@ function render(realDt, simDt) {
   }
 
   renderYard();
+  renderFleet();
   ShipProxyBatch3D.begin(cam);
   if (state.showShips) for (const p of parked) ShipProxyBatch3D.push(p.id, p.hullId, p.x, p.y, p.angle);
   for (const p of YARD.proxies) ShipProxyBatch3D.push(p.id, p.hullId, p.x, p.y, p.angle, p);
@@ -1068,7 +1242,8 @@ function updateHud() {
     `<b>FPS</b> ${state.fps.toFixed(0).padStart(3)}   <b>rysunki</b> ${lastInfo.calls}   <b>zoom</b> ${state.cam.zoom.toFixed(3)}`,
     TRI.dock
       ? `<b>stocznia</b> w budowie ${YARD.inBuild || 0} · gotowe ${TRI.ready} · na kratownicy ${TRI.onTruss} (na obrotnicy ${TRI.turning}) · żurawie ${TRI.cranesBusy} · drony ${TRI.drones} · tempo ×${YARD.speed}`
-      : `<b>stocznia</b> w budowie ${YARD.inBuild || 0} kadłubów · odlatuje ${YARD.launched.length} · tempo ×${YARD.speed}`
+      : `<b>stocznia</b> w budowie ${YARD.inBuild || 0} kadłubów · odlatuje ${YARD.launched.length} · tempo ×${YARD.speed}`,
+    fleetHud()
   ].join('\n');
 }
 
@@ -1097,6 +1272,7 @@ window.__stocznia = {
       buildings: B.list.map((b) => ({ name: b.root.name, drawCalls: b.drawCalls, instances: b.scene.instances })),
       roof: B.roofs.map((b) => b.roofFade),
       parked: parked.length,
+      fleet: { alarm: FLEET.dock.alarmT, doorU: FLEET.dock.doorU(), ships: FLEET.ships, carry: !!FLEET.carry, parking: FLEET.dock.S.parking?.slot.id || null, duty: { shown: FLEET.duty, ...FLEET.dock.dutyCounts() } },
       yard: {
         kind: yardKind, inBuild: YARD.inBuild || 0, launched: YARD.launched.length, proxies: YARD.proxies.length, speed: YARD.speed,
         ready: TRI.ready, onTruss: TRI.onTruss, turning: TRI.turning, queued: TRI.traffic.queue.length, supplyWaiting: TRI.supply ? TRI.supply.stats.waiting : 0, delivered: TRI.done, sledsFree: TRI.sledFree.length, cranesBusy: TRI.cranesBusy, drones: TRI.drones
@@ -1106,7 +1282,32 @@ window.__stocznia = {
   },
   layout, B, player, state,
   /** Ruch stoczni Ziemi (wózki: `tri.traffic`, statki dostaw: `tri.supply`, pochylnie: `tri.slips`). */
-  get tri() { return TRI; }
+  get tri() { return TRI; },
+  /**
+   * Suchy dok floty — stelaże: `alarm()`, `park(klasa | id)`, `reset()`, `speed(k)`, `seek(t)` (chwila alarmu [s] od
+   * nowa, bez rysowania), przebieg `dock` (fleetRacks.js — `createFleetDock`), `state()`.
+   */
+  fleet: {
+    alarm: () => fleetAlarm(),
+    park: (which) => fleetPark(which)?.id || null,
+    reset: () => fleetReset(),
+    speed: (k) => { FLEET.speed = k; },
+    seek(t) { fleetReset(); fleetAlarm(); FLEET.dock.step(t); syncFleetDoors(); return FLEET.dock.alarmT; },
+    get dock() { return FLEET.dock; },
+    state() {
+      const d = FLEET.dock;
+      return { alarm: d.alarmT, tau: d.tau, doorU: d.doorU(), done: d.done, ships: FLEET.ships, duty: FLEET.duty, carry: !!FLEET.carry, parking: d.S.parking ? { slot: d.S.parking.slot.id, t: d.S.parking.t, T: d.S.parking.plan.T } : null, times: { ...d.T } };
+    },
+    /** Rząd dyżurny: poza okrętu `id` (układ kompleksu: x, z, kurs) w bieżącej chwili albo null (stanowisko puste / odleciał). */
+    dutyAt(id) {
+      const d = FLEET.dock;
+      const s = d.duty.find((q) => q.id === id);
+      const o = {};
+      if (!s || !d.dutyPose(s, o)) return null;
+      const p = d.R.frame.at(o.x, o.y, [0, 0]);
+      return { x: p[0], z: p[1], heading: d.R.frame.headingToWorld(o.h), phase: o.phase, throttle: o.throttle };
+    }
+  }
 };
 
 // ---------------------------------------------------------------------------

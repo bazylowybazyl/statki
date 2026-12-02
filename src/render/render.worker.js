@@ -26,7 +26,7 @@ if (isWorker) {
     renderMode: 'msg', ticks: 0, waits: 0, abandoned: 0, rendered: 0, msgRenders: 0, msgLagSum: 0, msgN: 0,
     descriptors: [], topologies: [], coreDescs: new Map(), stationDescs: [], resources: [],
     dict: { values: [], value(c) { return c >= 0 ? this.values[c] : undefined; } },
-    cam: { x: 0, y: 0, zoom: 1, roll: 0 }, cull: { x: 0, y: 0, halfW: 0, halfH: 0, drawHalfW: 0, drawHalfH: 0 },
+    cam: { x: 0, y: 0, zoom: 1, roll: 0, tilt: 0 }, cull: { x: 0, y: 0, halfW: 0, halfH: 0, drawHalfW: 0, drawHalfH: 0 },
     sun: { x: 0, y: 0, r: 0 }, frames: 0, errors: 0,
     // strumień rozkazów (RW-40b): czytelnik pierścienia strony, pociski-lustra po slocie (SHOTS)
     cmd: null, cmdBuf: null, evFrame: -1, pageEv: new Float64Array(64).fill(-1), shots: [], shotList: [],
@@ -915,12 +915,13 @@ if (isWorker) {
     try { const ex = globalThis.__explosions; if (ex && st.gasObstBlk) ex.setObstacleInput(st.gasObstBlk.gasObstInputOf(v)); } catch (e) { modFail('przeszkody gazu', e); }
     const cam = st.cam;
     cam.x = h[H.CAM_X]; cam.y = h[H.CAM_Y]; cam.zoom = h[H.CAM_ZOOM]; cam.roll = h[H.CAM_ROLL] || 0;   // obrót kadru (hipercruise — viewRoll.js)
+    cam.tilt = h[H.CAM_TILT] || 0;   // pochylenie kamery (prototyp `?izo=` — viewRoll.js)
     // kamera gry BEZ wstrząsu jako `RenderWorld.camera` workera (strona: window.camera; getter fasady czyta globalThis):
     // LOD strug MAIN za kadrem (prepareMainLod liczy ruch kadru z tej kamery — bez niej worker nie ciął strug nigdy),
     // kierunek słońca odłamków (hullDebris3D), tempo pasm olbrzymów gazowych (gasGiantAtmosphere) — jak w trybie off
     // (2026-11-02, klatka workera pod 240 Hz)
-    const cns = st.camNs || (st.camNs = { x: 0, y: 0, zoom: 1, roll: 0 });
-    cns.x = h[H.CAMNS_X]; cns.y = h[H.CAMNS_Y]; cns.zoom = h[H.CAMNS_ZOOM]; cns.roll = h[H.CAMNS_ROLL] || 0;
+    const cns = st.camNs || (st.camNs = { x: 0, y: 0, zoom: 1, roll: 0, tilt: 0 });
+    cns.x = h[H.CAMNS_X]; cns.y = h[H.CAMNS_Y]; cns.zoom = h[H.CAMNS_ZOOM]; cns.roll = h[H.CAMNS_ROLL] || 0; cns.tilt = h[H.CAMNS_TILT] || 0;
     globalThis.camera = cns;
     const c = st.cull;
     c.x = h[H.CULL_X]; c.y = h[H.CULL_Y]; c.halfW = h[H.CULL_HALF_W]; c.halfH = h[H.CULL_HALF_H];
@@ -943,7 +944,7 @@ if (isWorker) {
       const { warpMod } = st.mods;
       const mir = st.warpMirror;   // lustro bloku tej strony — zastosowane przed rozkazami (wyżej)
       const cns = st.camNs || (st.camNs = { x: 0, y: 0, zoom: 1 });
-      cns.x = h[H.CAMNS_X]; cns.y = h[H.CAMNS_Y]; cns.zoom = h[H.CAMNS_ZOOM]; cns.roll = h[H.CAMNS_ROLL] || 0;
+      cns.x = h[H.CAMNS_X]; cns.y = h[H.CAMNS_Y]; cns.zoom = h[H.CAMNS_ZOOM]; cns.roll = h[H.CAMNS_ROLL] || 0; cns.tilt = h[H.CAMNS_TILT] || 0;
       const wf = st.warpFrame;
       // warp gracza: lustro WORLD (pełna rampa, ślizg, kurs, cel — jak obiekt gry w trybie off)
       wf.warp = st.warpMir.hasWarp ? st.warpMir.warp : null;
@@ -961,7 +962,7 @@ if (isWorker) {
     } } catch (e) { modFail('warp', e); }
     try { if (st.planets && globalThis.updatePlanets3D) {
       const cns = st.camNs || (st.camNs = { x: 0, y: 0, zoom: 1 });
-      cns.x = h[H.CAMNS_X]; cns.y = h[H.CAMNS_Y]; cns.zoom = h[H.CAMNS_ZOOM]; cns.roll = h[H.CAMNS_ROLL] || 0;
+      cns.x = h[H.CAMNS_X]; cns.y = h[H.CAMNS_Y]; cns.zoom = h[H.CAMNS_ZOOM]; cns.roll = h[H.CAMNS_ROLL] || 0; cns.tilt = h[H.CAMNS_TILT] || 0;
       if (globalThis.setSkyZone) globalThis.setSkyZone(st.skyZone || null);
       globalThis.updatePlanets3D(h[H.FRAME_DT], cns);
     } } catch (e) { modFail('planety', e); }
@@ -1008,7 +1009,7 @@ if (isWorker) {
     // obraz czujników: wejście = blok `czujniki` (kopia CZUJNIKI_IN strony); krok Core3D.fx rzutuje je kamerą renderu
     try { if (st.czujniki) st.czujniki.submit(st.czujnikiBlk.czujnikiInputOf(v)); } catch (e) { modFail('czujniki', e); }
     try { if (st.dust) {
-      const cns = st.camNs || (st.camNs = { x: h[H.CAMNS_X], y: h[H.CAMNS_Y], zoom: h[H.CAMNS_ZOOM], roll: h[H.CAMNS_ROLL] || 0 });
+      const cns = st.camNs || (st.camNs = { x: h[H.CAMNS_X], y: h[H.CAMNS_Y], zoom: h[H.CAMNS_ZOOM], roll: h[H.CAMNS_ROLL] || 0, tilt: h[H.CAMNS_TILT] || 0 });
       st.dust.frame(dt, cns, null, st.dustOn !== false);
     } } catch (e) { modFail('pył', e); }
     try { stations.updateStations3D(rm.stations); } catch (e) { modFail('stacje', e); }

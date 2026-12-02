@@ -87,7 +87,7 @@ export const EXPLOSION = Object.freeze({
 // Odłamek węzła: punkt i prędkość (świat gry), kolor blachy, komórka, kształtownik możliwy, bryła, wysokość i prędkość
 // pionowa (bryła 3D).
 export const HULL_DEBRIS = Object.freeze({
-  X: 0, Y: 1, VX: 2, VY: 3, R: 4, G: 5, B: 6, CELL: 7, STRUCT: 8, SOLID: 9, Z: 10, VZ: 11, WORDS: 12
+  X: 0, Y: 1, VX: 2, VY: 3, R: 4, G: 5, B: 6, CELL: 7, STRUCT: 8, SOLID: 9, Z: 10, VZ: 11, HEADING: 12, WORDS: 13
 });
 
 // Iskry kadłubów (budżet — tempo z prędkości styku — liczy gra: src/vfx/collisionSparks.js, strumień gry).

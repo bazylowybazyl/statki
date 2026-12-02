@@ -107,17 +107,21 @@ test('HaloRingGame: kolizje z terenem i stanowiska K-7 dopiero po ready (nigdy p
   game.dispose();
 });
 
-// Zadanie 23 portu WebGPU: dach nad płaszczyzną gry całkiem wygaszony (uFgFade.x = 0) — każdy fragment
-// górnej ściany i brył dachu odpada w haloFgClip, ale `discard` w WGSL nie kończy cieniowania (Tint:
-// demote-to-helper), więc ring nie rysuje wtedy tych siatek; przy powrocie dachu wracają z widocznością
-// sprzed zaniku (setVisible części, bryły bez instancji zostają ukryte).
-test('update: dach przy pełnym zaniku (uFgFade.x = 0) bez rysunku, wraca z widocznością sprzed zaniku', async () => {
+// Górna ściana nad płaszczyzną gry: dach nad wąwozem habitatu znika z zoomem gry (uFgFade.x → 0), ale dach nad
+// pełną bryłą kadłuba zostaje (bez niego kamera zaglądała do pustego wnętrza powłoki — wieżowce „od spodu”, gwiazdy;
+// reguła ring-halo, „DACH NAD KADŁUBEM”), więc siatki dachu rysują się dalej. Bez rysunku (zadanie 23: `discard`
+// w WGSL nie kończy cieniowania) dopiero, gdy kamera gry zejdzie pod spód górnej ściany — cała ściana jest za nią;
+// przy powrocie siatki wracają z widocznością sprzed ukrycia (setVisible części, bryły bez instancji zostają ukryte).
+test('update: dach nad kadłubem zostaje przy pełnym zaniku, siatki dachu bez rysunku dopiero pod górną ścianą', async () => {
   const THREE = await import('three');
   const ring = createHaloRing({ renderer: fakeRenderer(), planetRadius: 37800, seed: 1337, quality: 'low' });
   assert.equal(await ring.ready, true);
   const L = ring.layout;
   const top = ring.group.children.find((o) => o.name === 'HaloStructure_topWall');
   assert.ok(top, 'górna ściana (FG) w grupie');
+  const inner = ring.group.children.find((o) => o.name === 'HaloStructure_hullInterior');
+  assert.ok(inner, 'wnętrze kadłuba w grupie');
+  assert.equal(inner.material.side, THREE.BackSide, 'wnętrze = tylne strony powłoki');
   // dach FG megastruktury: bryły detalu, pociągi, światła dachu (doki i ich światła to BG — bez zmian)
   const fgMega = [];
   ring.group.traverse((o) => { if (/^HaloMega_(detail_|trains$|lights$)/.test(o.name)) fgMega.push(o); });
@@ -132,18 +136,27 @@ test('update: dach przy pełnym zaniku (uFgFade.x = 0) bez rysunku, wraca z wido
   assert.equal(ring.uniforms.uFgFade.value.x, 1);
   const before = new Map(fgMega.map((m) => [m, m.visible]));
   assert.equal(top.visible, true);
-  at(L.z.top * 1.2); // tuż nad dachem: m = 6 > fadeMag[1] — zanik pełny
+  at(L.z.top * 1.2); // tuż nad dachem: m = 6 > fadeMag[1] — dach nad wąwozem schowany, nad kadłubem zostaje
   assert.equal(ring.uniforms.uFgFade.value.x, 0);
-  assert.equal(top.visible, false, 'górna ściana bez rysunku przy pełnym zaniku');
-  for (const m of fgMega) assert.equal(m.visible, false, `${m.name} bez rysunku przy pełnym zaniku`);
+  assert.equal(top.visible, true, 'górna ściana rysuje się dalej (dach nad kadłubem)');
+  for (const m of fgMega) assert.equal(m.visible, before.get(m), `${m.name} rysuje się dalej`);
+  at(L.z.topIn - 200); // pod spodem górnej ściany: cała ściana za kamerą
+  assert.equal(top.visible, false, 'górna ściana bez rysunku pod jej spodem');
+  for (const m of fgMega) assert.equal(m.visible, false, `${m.name} bez rysunku pod górną ścianą`);
   assert.deepEqual(bg.map((m) => m.visible), bgBefore, 'doki (BG) bez zmian');
+  assert.equal(inner.visible, true, 'wnętrze kadłuba zostaje');
   at(L.z.top * 4);
   assert.equal(top.visible, true, 'ściana wraca');
-  for (const m of fgMega) assert.equal(m.visible, before.get(m), `${m.name}: widoczność sprzed zaniku`);
+  for (const m of fgMega) assert.equal(m.visible, before.get(m), `${m.name}: widoczność sprzed ukrycia`);
   // część wyłączona przez hosta zostaje wyłączona po powrocie dachu
   ring.setVisible('structureTop', false);
-  at(L.z.top * 1.2);
+  at(L.z.topIn - 200);
   at(L.z.top * 4);
   assert.equal(top.visible, false, 'setVisible(structureTop, false) ma pierwszeństwo');
+  // wnętrze idzie za konstrukcją
+  ring.setVisible('structure', false);
+  assert.equal(inner.visible, false, 'setVisible(structure, false) chowa też wnętrze kadłuba');
+  ring.setVisible('structure', true);
+  assert.equal(inner.visible, true);
   ring.dispose();
 });

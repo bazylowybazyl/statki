@@ -14,7 +14,7 @@ import { WarpPlayerFx, hyperMediumOn, warpMediumOn, setWarpMedium } from '../src
 import { setHyperLegacyLook } from '../src/3d/warp/hyperLook.js';
 import { WarpFrame, newWarpSlot } from '../src/3d/warp/frame.js';
 import { createCameraRig, cameraRigTune, stepCameraRigRoll, normalizeCameraHyperRollMode } from '../src/game/cameraRig.js';
-import { cameraRoll, rollToScreen, rollToWorld, rolledHalfExtents } from '../src/render/viewRoll.js';
+import { cameraRoll, cameraTilt, rollToScreen, rollToWorld, rolledHalfExtents } from '../src/render/viewRoll.js';
 import * as viewRoll3d from '../src/3d/viewRoll.js';
 import { HYPERCRUISE_TUNE } from '../src/data/driveModes.js';
 import { writeDustUniforms, SPACE_DUST_TUNE } from '../src/3d/dust/spaceDust.js';
@@ -486,7 +486,7 @@ test('HUD i mysz: worldToScreenInto / screenToWorld z obrotem — punkt przed dz
     _currentCam: null,
     W: 1600, H: 900, _wtsVpW: 0, _wtsVpH: 0, _wtsVpOffX: 0, _wtsVpOffY: 0,
     _vpScratch: { x: 0, y: 0, w: 0, h: 0 },
-    cameraRoll
+    cameraRoll, cameraTilt
   };
   scope.getViewportForCamera = loadIndexFunction(html, 'function getViewportForCamera(cam) {', 'getViewportForCamera', scope);
   scope.isView3DCamera = loadIndexFunction(html, 'function isView3DCamera(cam) {', 'isView3DCamera', scope);
@@ -515,17 +515,38 @@ test('HUD i mysz: worldToScreenInto / screenToWorld z obrotem — punkt przed dz
   assert.equal(out.y, -25 * 2 + 450);
   assert.deepEqual(stw(900, 400, flat), { x: 150, y: 175 });
   assert.equal(angleFor(1.25, flat), 1.25);
+  // pochylenie kamery (`cam.tilt`, prototyp `?izo=`): oś „góra kadru” skrócona o cos, wysokość w górę ekranu,
+  // mysz → punkt płaszczyzny gry, kąty na ekranie z rzutu
+  const t = 40 * Math.PI / 180;
+  const tilted = { x: 100, y: 200, zoom: 2, tilt: t };
+  wts(150, 175, tilted, out);
+  assert.equal(out.x, 50 * 2 + 800);
+  assert.ok(Math.abs(out.y - (450 - 25 * 2 * Math.cos(t))) < 1e-9, `pochylenie: ${out.y}`);
+  const yPlane = out.y;
+  wts(150, 175, tilted, out, 100);
+  assert.ok(Math.abs(out.y - (yPlane - 100 * 2 * Math.sin(t))) < 1e-9, 'wysokość nad płaszczyzną — wyżej na ekranie');
+  const both = { x: 5_000_000, y: -3_000_000, zoom: 0.5, roll: 0.9, tilt: t };
+  for (const [sx, sy] of [[10, 20], [1590, 880], [800, 450], [333, 777]]) {
+    const w = stw(sx, sy, both);
+    wts(w.x, w.y, both, out);
+    assert.ok(Math.abs(out.x - sx) < 1e-6 && Math.abs(out.y - sy) < 1e-6, `pochylenie + obrót ${sx},${sy} → ${out.x},${out.y}`);
+  }
+  for (const a of [0, 0.4, 1.3, 2.5, -2]) {
+    const p0 = wts(both.x, both.y, both, { x: 0, y: 0 });
+    const p1 = wts(both.x + Math.cos(a) * 100, both.y + Math.sin(a) * 100, both, { x: 0, y: 0 });
+    assert.ok(Math.abs(wrapPi(angleFor(a, both) - Math.atan2(p1.y - p0.y, p1.x - p0.x))) < 1e-9, `kąt ${a}`);
+  }
 });
 
 test('rig w render(): wejścia ze świata obrócone do osi ekranu, offset i wstrząs z powrotem do świata; roll w kamerach klatki', () => {
   assert.match(html, /const camRoll = cameraFrameRoll\(\);\s*camera\.roll = camRoll;/);
   assert.match(html, /const rigRoll = cameraFrameRoll\(\);/);
   assert.match(html, /const roll = cameraFrameRoll\(\);/);
-  assert.match(html, /let camNoShake = \{ x: camBaseX, y: camBaseY, zoom: camBaseZoom, roll: camRoll \};/);
-  assert.match(html, /let cam = \{ x: camBaseX, y: camBaseY, zoom: camBaseZoom, roll: camRoll \};/);
+  assert.match(html, /let camNoShake = \{ x: camBaseX, y: camBaseY, zoom: camBaseZoom, roll: camRoll, tilt: camTilt \};/);
+  assert.match(html, /let cam = \{ x: camBaseX, y: camBaseY, zoom: camBaseZoom, roll: camRoll, tilt: camTilt \};/);
   assert.match(html, /const sw = rollToWorld\(_cameraShakePx\.x, _cameraShakePx\.y, camRoll, _rollTmp\);/);
   // pudło cullingu kadłubów i bramka efektów trafień z obróconego kadru
-  assert.match(html, /rolledHalfExtents\(\(W \* 0\.5\) \/ zoomNow, \(H \* 0\.5\) \/ zoomNow, cameraRoll\(cam\), _cullRollHalf\)/);
+  assert.match(html, /rolledHalfExtents\(\(W \* 0\.5\) \/ zoomNow, \(H \* 0\.5\) \/ zoomNow, cameraRoll\(cam\), _cullRollHalf, cameraTilt\(cam\)\)/);
 });
 
 test('pył kosmiczny: obrót kadru w uniformach (G4.yz) i kontener wzoru z obróconego kadru', () => {

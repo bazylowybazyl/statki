@@ -24,7 +24,7 @@
 //   • kłęby smugi — mnożnik wysokości w shaderze (`SmugaObraz` above / dustAbove; kłąb zostaje okrągły).
 // Elementy (ZASADA G): bez zmian.
 import * as THREE from 'three/webgpu';
-import { Fn, If, cameraProjectionMatrix, cameraProjectionMatrixInverse, cameraViewMatrix, cameraWorldMatrix, max, uniform, vec4 } from 'three/tsl';
+import { Fn, If, abs, cameraProjectionMatrix, cameraProjectionMatrixInverse, cameraViewMatrix, cameraWorldMatrix, max, uniform, vec4 } from 'three/tsl';
 import { K7_ABOVE_SCALE } from '../../../../src/3d/haloRing/haloPortK7Layout.js';
 import { KOMORA } from '../wytop/geometria.js';
 import { MAGAZYN, PRZESYP, KOMPLEKS } from './uklad.js';
@@ -126,7 +126,10 @@ const uHutaZ = uniform(1).setName('uHutaZ').onObjectUpdate(({ object }) => hutaZ
 function squeezeClip(clipNode) {
   return Fn(() => {
     const c = vec4(clipNode).toVar('hutaClip');
-    If(uHutaZ.notEqual(1.0).and(c.w.greaterThan(1e-6)), () => {
+    // (wierzchołek, który w 1:1 leży ZA płaszczyzną kamery — w ≤ 0 — też trzeba ścisnąć: przy zoomie 3,2 i oknie 1 440 px
+    // kamera stoi 714 j. nad płaszczyzną gry, a wierzch kotła w 1:1 ma 760 j.; odwzorowanie odwrotne jest dokładne dla
+    // każdego w ≠ 0. Z warunkiem w > 0 korona kotła znikała z kadru przy największym zbliżeniu)
+    If(uHutaZ.notEqual(1.0).and(abs(c.w).greaterThan(1e-6)), () => {
       const v = vec4(cameraProjectionMatrixInverse.mul(c)).toVar('hutaView');
       const p = v.xyz.div(v.w).toVar('hutaViewP');
       const wz = cameraWorldMatrix.mul(vec4(p, 1.0)).z.toVar('hutaWz');

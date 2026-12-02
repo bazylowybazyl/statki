@@ -22,6 +22,7 @@ import { bakeUniforms, bakeCoords, fieldAt, bakeMaterial, drainNode, COMMON_DEFS
 import { rngFor } from './planetGenRng.js';
 import { DRAIN_JITTER, DRAIN_CODE_STEP, DRAIN_FLOW_K, DRAIN_SEA_K } from './planetGenDrainage.js';
 import { terrainLandscape, TERRAIN_WATER, PLANET_VEGETATION } from './planetGenTerrainMap.js';
+import { CITY_DEFS, CITY_COLORS, cityAt, cityBodyAt, hitsAt } from './planetGenCity.tsl.js';
 
 const PI = Math.PI;
 export const CRATER_OCTAVES = 7;
@@ -466,6 +467,8 @@ function earthField(type) {
   const U = bakeUniforms({
     // uK — klimat jak w barwach (temperatura, wilgotność, nachylenie osi): pustynia w polu = rzeźba wydm, suche koryta
     ...COMMON_DEFS, uE1: 'vec4', uE2: 'vec4', uE3: 'vec4', uE4: 'vec4', uDr: 'vec4', uDr2: 'vec4', uRg: 'vec4', uRg2: 'vec4', uK: 'vec4',
+    // MIASTA: w zwartej zabudowie drobne cieki regionu są skanalizowane (planetGenCity.tsl.js)
+    ...CITY_DEFS,
     ...(ocean ? slotDefs('uChain') : {})
   });
   const D = drainNode();
@@ -573,9 +576,11 @@ function earthField(type) {
             .mul(float(1.0).sub(smoothstep(0.05, 0.4, R.wet))).toVar();
           const R2 = riverNet(D2, { uDr: U.uDr2 }, g2.add(warp2), float(1.0), stC2, flatK, { ox: int(U.uRg2.x), oy: int(U.uRg2.y) });
           // (w pustyni cieki regionu są SUCHE: dolina zostaje w rzeźbie — wadi — ale bez wody)
-          fresh.assign(max(fresh, R2.line.mul(inR).mul(float(1.0).sub(smoothstep(2.6, 4.6, hLand))).mul(float(1.0).sub(desertK))));
-          hLand.subAssign(min(R2.carve.mul(U.uRg.w).mul(inR).mul(landW), max(hLand.sub(0.16), 0.0)));
-          wetV.assign(max(wetV, R2.wet.mul(inR).mul(0.8).mul(float(1.0).sub(desertK.mul(0.92)))));
+          // (w zwartej zabudowie miasta strumyki płyną pod ziemią: bez wody, dolinki i pasa wilgotności)
+          const inC = inR.mul(float(1.0).sub(cityBodyAt(U, C))).toVar();
+          fresh.assign(max(fresh, R2.line.mul(inC).mul(float(1.0).sub(smoothstep(2.6, 4.6, hLand))).mul(float(1.0).sub(desertK))));
+          hLand.subAssign(min(R2.carve.mul(U.uRg.w).mul(inC).mul(landW), max(hLand.sub(0.16), 0.0)));
+          wetV.assign(max(wetV, R2.wet.mul(inC).mul(0.8).mul(float(1.0).sub(desertK.mul(0.92)))));
         });
       });
       // SMUGI OSADU w morzu przy ujściach rzek (kanał A siatki spływu — planetGenDrainage.js): próbka dwuliniowa
@@ -684,6 +689,10 @@ function earthField(type) {
     // y: woda (> 0) albo −wilgotność doliny; z: pasma gór (> 0), −0,49 · łuki dawnych koryt (0…−0,49) albo
     // −(0,5 + 0,5 · łacha) (−0,5…−1) — tylko na lądzie
     const onLand = step(0.0, d);
+    // KRATERY po ostrzale z orbity (planetGenCity.tsl.js, `hitsAt`): misa i wał na lądzie; dno nie schodzi poniżej
+    // ~1,5 m nad morze (materiał rysuje morze wszędzie poniżej zera — krater w nadmorskim mieście byłby stawem)
+    const HT = hitsAt(U, C);
+    h.assign(mix(h, max(h.add(HT.dh), min(h, 0.0015)), onLand));
     // (na MORZU y = −smuga osadu; w pikselu WODY słodkiej z = −0,49 · muł — barwy czytają to zamiast łuków)
     const yOut = mix(plume.negate(), mix(wetV.negate(), clamp(fresh, 0.0, 1.0), step(0.02, fresh)), onLand);
     const zLand = mix(mix(belt.mul(ridge), scar.mul(-0.49), step(0.02, scar).mul(onLand)), bar.mul(0.5).add(0.5).negate(), step(0.05, bar).mul(onLand));
@@ -701,6 +710,8 @@ const EARTH_COLOR_DEFS = {
   // PROWINCJE ROŚLINNOŚCI: uPv = (częstość szumu prowincji, próg prowincji 2, próg prowincji 3, szerokość przejścia),
   // uPvO — przesunięcie dziedziny szumu; uK3b / uK3c — jak uK3 dla kompletów 2 i 3
   uPv: 'vec4', uPvO: 'vec4', uK3b: 'vec4', uK3c: 'vec4',
+  // MIASTA (planetGenCity.tsl.js): rekordy miejsc z listy miast planety (zera — brak)
+  ...CITY_DEFS,
   ...Object.fromEntries(VEG_UNIFORMS.flatMap((n) => [[`${n}2`, 'vec3'], [`${n}3`, 'vec3']])),
   // barwy krajobrazu wspólne z mapą terenu (planetGenTerrainMap.js): A — klimat chłodny, B — ciepły
   uFenA: 'vec3', uFenB: 'vec3', uFenWetA: 'vec3', uFenWetB: 'vec3', uGrassA: 'vec3', uGrassB: 'vec3', uMeadowA: 'vec3', uMeadowB: 'vec3',
@@ -804,6 +815,11 @@ function earthColor(type) {
       // wilgotność miejsca: klimat + dolina rzeki (lasy łęgowe w stepie, zielona wstęga w pustyni) − suche stoki
       // (bez członów zależnych od skali teksela, np. krzywizny — płaty lasu mają być te same na każdym poziomie)
       const Mv = M.add(wetV.mul(0.3)).sub(smoothstep(0.12, 0.5, sl.s).mul(0.08)).toVar();
+      // MIASTO (planetGenCity.tsl.js): zabudowa, ulice, drogi wylotowe i pola uprawne w miejscach z listy miast planety
+      const CT = cityAt(U, C, { h, wet: water, slope: () => sl.s });
+      // ŚLADY OSTRZAŁU z orbity: gruzowisko, wypalona ziemia, wnętrze krateru (rzeźbę krateru daje pole)
+      const HT = hitsAt(U, C);
+      CT.heightM.mulAssign(float(1.0).sub(HT.rubble.mul(0.9)));
       // ── barwy klas ──
       const desertC = mix(U.uDesert, U.uDesertRed, smoothstep(0.0, 0.6, nV.add(nP.mul(0.5))).mul(0.6));
       const forestC = vec3(mix(mix(vTaiga, vForest, smoothstep(0.36, 0.55, T)), vRain, smoothstep(0.72, 0.9, T))).toVar();
@@ -863,6 +879,8 @@ function earthColor(type) {
         .add(float(0.516).sub(cB.x).add(nD.mul(0.3)).mul(onB).mul(0.06)).toVar();
       const forest = edge(Mv.sub(0.44).add(nMo.mul(0.17)).add(clump)).mul(treeT)
         .mul(float(1.0).sub(smoothstep(0.45, 0.8, sl.s))).toVar();
+      // (miasto i pola uprawne zabierają las — także z wysokości koron; wypalona ziemia też)
+      forest.mulAssign(float(1.0).sub(CT.clear).mul(float(1.0).sub(HT.scorch)));
       const bogP = flat.mul(smoothstep(0.4, 0.75, M)).mul(inv(0.45, 0.7, T));
       // polany i torfowiska (wzór ze zdjęcia: jasne, ROZGAŁĘZIONE pasma w ciemnym lesie): pasma wzdłuż drobnych
       // cieków (wilgotność doliny strumyka — rozgałęziają się jak sieć rzeczna, przerywane szumem) i drobne płaty
@@ -976,6 +994,10 @@ function earthColor(type) {
       // krzywizna w barwie tylko lekko (światło i cień terenu liczy materiał z mapy rzeźby — mocna krzywizna
       // w albedo dawała „słoje drewna” na całym lądzie)
       land.mulAssign(float(1.0).add(clamp(curv.mul(-2.5), -0.05, 0.05)));
+      // POLA UPRAWNE wokół miast: zieleń upraw i zboże w barwach roślinności planety, ziemia orna, ugór
+      const cropC = meadowC.mul(vec3(1.05, 1.2, 0.95)).mul(CT.farmW.x).add(vSteppe.mul(vec3(1.45, 1.3, 0.8)).mul(CT.farmW.y))
+        .add(vec3(...CITY_COLORS.soil).mul(CT.farmW.z)).add(mix(vSteppe, U.uSandB, 0.45).mul(CT.farmW.w));
+      land.assign(mix(land, cropC.mul(CT.farmV).mul(float(1.0).add(nD.mul(0.12))), CT.farm));
       // ── GÓRY: piętra z temperatury (spada z wysokością): las → hale (tundra górska — wyżej, `tun`) → skała
       //    i piarg (jaśniejsze niż skała urwisk) → śnieg. Skała także na urwiskach niezależnie od wysokości. ──
       const alpine = inv(0.05, 0.15, T.add(nMo.mul(0.03))).mul(smoothstep(0.5, 1.3, h)).toVar();
@@ -1010,6 +1032,18 @@ function earthColor(type) {
       const beach = inv(beachW.mul(0.4), beachW, abs(h).div(sl.s.add(2e-4))).mul(inv(0.0, 0.03, abs(h))).mul(shore)
         .mul(smoothstep(0.1, 0.22, T)).mul(smoothstep(-0.1, 0.2, nV.add(nMo.mul(0.5)))).mul(beachCov);
       land.assign(mix(land, U.uSandB, beach.mul(0.7)));
+      // ZABUDOWA MIASTA: grunt utwardzony między budynkami, dachy, jezdnie
+      land.assign(mix(land, vec3(...CITY_COLORS.pave).mul(float(1.0).add(nD.mul(0.1))), CT.ground));
+      land.assign(mix(land, CT.roof, CT.built));
+      land.assign(mix(land, CT.roadC, CT.road));
+      // cele oblężenia (bateria, generator osłony, baza, kapitol) i granica osłony na gruncie
+      land.assign(mix(land, CT.tgtC, CT.tgt));
+      land.assign(mix(land, vec3(0.42, 0.72, 0.82), CT.ring.mul(0.55)));
+      // zgliszcza po trafieniu: gruz, popiół z jaśniejszymi smugami, szkliste wnętrze krateru (ciemne w środku)
+      const hitLand = step(0.0, h).toVar();
+      land.assign(mix(land, vec3(0.17, 0.16, 0.15).mul(float(1.0).add(nD.mul(0.35))), HT.rubble.mul(0.8).mul(hitLand)));
+      land.assign(mix(land, vec3(0.045, 0.04, 0.038).mul(float(1.0).add(nMo.mul(0.5)).add(nD.mul(0.4))), HT.scorch.mul(0.82).mul(hitLand)));
+      land.assign(mix(land, mix(vec3(0.1, 0.09, 0.08), vec3(0.02, 0.018, 0.02), smoothstep(0.1, 0.9, HT.bowl)), step(0.001, HT.bowl).mul(hitLand)));
       // ── DNO MORZA: pod wodą nie ma lasu ani łąk — jasne dno płycizny, głębiej barwa wody. Materiał pokazuje dno przez
       // płytką wodę (waga e^(−28 · głębokość)), więc mozaika lądu pod płycizną laguny wyglądała jak podtopiony
       // kontynent. Dno wchodzi dopiero 1–3 teksele celu od linii brzegu (odległość ≈ głębokość / nachylenie): teksel
@@ -1040,6 +1074,8 @@ function earthColor(type) {
       const glac = smoothstep(0.9, 2.0, h).mul(float(1.0).sub(mudW)).toVar();
       const waterC = mix(mix(U.uWDark, U.uWIce, glac), U.uWMud, mudW);
       land.assign(mix(land, waterC, water.mul(inv(-0.05, 0.02, T).oneMinus())));
+      // mosty: aleje i drogi wylotowe nad rzeką
+      land.assign(mix(land, vec3(...CITY_COLORS.bridge), CT.bridge));
       // dno morza w smudze osadu: jasny muł (materiał pokazuje go przez płytką wodę)
       land.assign(mix(land, U.uSilt.mul(float(1.0).add(nMo.mul(0.3))), smoothstep(0.0, 0.1, plume)));
       // MORZE liczy shader (planetGenSurface.tsl.js: brzeg z wysokości i detalu, barwa wody z głębokości), więc mapa
@@ -1057,7 +1093,8 @@ function earthColor(type) {
       const canopyM = forest.mul(float(1.0).sub(rocky.mul(0.85))).mul(float(1.0).sub(clamp(snow, 0.0, 1.0)))
         .mul(mix(float(17.0), float(27.0), stand)).mul(crownsH).add(fenRim.mul(smoothstep(0.36, 0.48, Mv)).mul(treeT).mul(5.0))
         .mul(float(1.0).sub(clamp(water, 0.0, 1.0)));
-      const alpha = mix(seaIce, clamp(canopyM.div(EARTH_CANOPY_KM * 1000), 0.0, 1.0), step(0.0, h));
+      // (wysokość zabudowy miasta tak samo — budynki rzucają cień i mają oświetlone ściany)
+      const alpha = mix(seaIce, clamp(canopyM.add(CT.heightM).div(EARTH_CANOPY_KM * 1000), 0.0, 1.0), step(0.0, h));
       return vec4(mix(mix(land, U.uIce, seaIce), land, isLand), alpha);
     })();
     return { U, material: bakeMaterial(`PlanetGenDay_${type}`, node) };

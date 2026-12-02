@@ -55,6 +55,10 @@ export function convexHull(points) {
 }
 const rectPts = (x0, z0, x1, z1) => [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
 const grow = (r, m) => [r[0] - m, r[1] - m, r[2] + m, r[3] + m];
+/** Wielokąt prostokąta [x0, z0, x1, z1] (bateria pieców — te same bryły co `complexSolids`). */
+export const rectPoints = (r) => rectPts(r[0], r[1], r[2], r[3]);
+/** Prostokąt powiększony o `m` z każdej strony. */
+export const growRect = grow;
 
 /**
  * KOCIOŁ Z POMOSTEM (plan): największy promień naczynia w pasie lotu i nad nim — kołnierz `NACZYNIE.flange.rOut`,
@@ -64,16 +68,34 @@ const grow = (r, m) => [r[0] - m, r[1] - m, r[2] + m, r[3] + m];
  * doku na pokładzie hali (`DOK_ZUZLA`: azymut `az`, pion na promieniu `r1` — `formowanie/otoczenie.js` slagChutePath).
  */
 export function vesselOutline() {
+  return vesselOutlineAt(XC, ZC);
+}
+/** (bateria pieców) Obrys kotła z pomostem jak `vesselOutline`, dla kotła o środku (x, z) w układzie kompleksu. */
+export function vesselOutlineAt(x, z) {
   const r = Math.max(NACZYNIE.flange.rOut, NACZYNIE.ring.r1, NACZYNIE.legs.rHead);
   const P = KOMORA.gaz.pipe;
   const a = P.az * DEG;
   const D = KOMORA.deck;
   return {
-    x: XC, z: ZC, r,
-    deck: [D.x0 + XC, D.z0 + ZC, D.x1 + XC, D.z1 + ZC],
-    pipe: { x: XC + Math.cos(a) * P.r1, z: ZC + Math.sin(a) * P.r1, r: P.rh },
-    chute: { x: XC + Math.cos(DOK_ZUZLA.az * DEG) * DOK_ZUZLA.r1, z: ZC + Math.sin(DOK_ZUZLA.az * DEG) * DOK_ZUZLA.r1, r: DOK_ZUZLA.pipeR }
+    x, z, r,
+    deck: [D.x0 + x, D.z0 + z, D.x1 + x, D.z1 + z],
+    pipe: { x: x + Math.cos(a) * P.r1, z: z + Math.sin(a) * P.r1, r: P.rh },
+    chute: { x: x + Math.cos(DOK_ZUZLA.az * DEG) * DOK_ZUZLA.r1, z: z + Math.sin(DOK_ZUZLA.az * DEG) * DOK_ZUZLA.r1, r: DOK_ZUZLA.pipeR }
   };
+}
+/** Wielokąt „kocioł z pomostem” (otoczka: okrąg naczynia, pomost, pion rury gazu, pion rury żużla) z zapasem `M`. */
+export function vesselSolidPoints(V, M = KOLIZJE.margin) {
+  const deck = grow(V.deck, M);
+  return convexHull([
+    ...circlePoly(V.x, V.z, V.r + M),
+    ...rectPts(deck[0], deck[1], deck[2], deck[3]),
+    ...circlePoly(V.pipe.x, V.pipe.z, V.pipe.r + M, 8),
+    ...circlePoly(V.chute.x, V.chute.z, V.chute.r + M, 8)
+  ]);
+}
+/** Wielokąt trzonu komina (pierścień przy płaszczyźnie gry `rBase` + 6) o środku (x, z) — wielokąt opisany. */
+export function stackSolidPoints(x, z, rBase, M = KOLIZJE.margin) {
+  return circlePoly(x, z, rBase + 6 + M, KOLIZJE.stackSides);
 }
 
 /** Obwiednia składu magazynu [x0, z0, x1, z1]: posadzka (`bayFloor`) i suwnice (dźwigary, nogi, wózki — jak `widoki.js`). */
@@ -96,13 +118,7 @@ export function complexSolids(dx = 0, dz = 0) {
   const out = [];
   const add = (id, part, points) => out.push({ id, tag: 'bar', part, points: points.map(([x, z]) => [x + dx, z + dz]) });
   // kocioł z pomostem i pionem rury gazu — jedna otoczka wypukła
-  const deck = grow(V.deck, M);
-  add('HUTA kocioł z pomostem', 'kociol', convexHull([
-    ...circlePoly(V.x, V.z, V.r + M),
-    ...rectPts(deck[0], deck[1], deck[2], deck[3]),
-    ...circlePoly(V.pipe.x, V.pipe.z, V.pipe.r + M, 8),
-    ...circlePoly(V.chute.x, V.chute.z, V.chute.r + M, 8)
-  ]));
+  add('HUTA kocioł z pomostem', 'kociol', vesselSolidPoints(V, M));
   // estakada taśmy rudy: kozły (nogi ±100 j. od osi) i dźwigar — pas pokładu pod estakadą (`POKLAD` ±150 j.)
   for (const id of ['estakada-z', 'estakada-x']) {
     const r = POKLAD.pieces.find((p) => p.id === id).r;
@@ -121,7 +137,7 @@ export function complexSolids(dx = 0, dz = 0) {
   // komin: trzon (pierścień przy płaszczyźnie gry rBase + 6) — wielokąt opisany
   {
     const ST = KOMIN.stack;
-    add('HUTA komin', 'komin', circlePoly(ST.x, ST.z, ST.rBase + 6 + M, KOLIZJE.stackSides));
+    add('HUTA komin', 'komin', stackSolidPoints(ST.x, ST.z, ST.rBase, M));
   }
   // magazyny wyrobów K i R: posadzka z suwnicami (nogi, dźwigary) i wyroby na miejscach
   for (const B of [MAGAZYN.K, MAGAZYN.R]) {

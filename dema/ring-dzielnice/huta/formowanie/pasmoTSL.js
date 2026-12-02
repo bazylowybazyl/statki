@@ -21,7 +21,7 @@ import {
   vec3, vec4
 } from 'three/tsl';
 import { METALE } from '../wytop/metale.js';
-import { LUMA, cells3, heatPower, noise3 } from '../wytop/wspolneTSL.js';
+import { LUMA, cells3, heatPower, noise3, wytopNodesOf } from '../wytop/wspolneTSL.js';
 import { BLONA, HALA, LINIA, ZACISK } from './geometria.js';
 import { BRAMY, CHLODNICE, STACJE } from './stacje.js';
 import { STRUGA_WZOR } from './strugaWzor.js';
@@ -130,6 +130,29 @@ const V3 = (e) => { const v = vec3(0.0).toVar(); v.assign(e); return v; };
 const V4 = (e) => { const v = vec4(0.0).toVar(); v.assign(e); return v; };
 
 /**
+ * (bateria, etap 1) ŻAR TRZECH METALI: palety stali, miedzi i glinu (`METALE[m].ramp`) w tych samych węzłach T̃, każda
+ * unormowana do luminancji 1, mieszane składem; glin × `zar` (moc żaru glinu słabsza o klasę — „Realnie, ciemniejszy”).
+ * Bez glinu (`xal` = 0) — bit w bit dawna mieszanka stal ↔ miedź (dodane (g − s) · 0). Wklejana (bez layoutu).
+ */
+export const heatColorMix = (T, x, xal) => {
+  const ramp = (m, k) => vec3(...METALE[m].ramp[k]);
+  const a = clamp(T.sub(0.35).div(0.27), 0.0, 1.0);
+  const b = clamp(T.sub(0.62).div(0.33), 0.0, 1.0);
+  const cc = clamp(T.sub(0.95).div(0.35), 0.0, 1.0);
+  const cs = V3(mix(mix(mix(ramp(0, 0), ramp(0, 1), a), ramp(0, 2), b), ramp(0, 3), cc));
+  const cu = V3(mix(mix(mix(ramp(1, 0), ramp(1, 1), a), ramp(1, 2), b), ramp(1, 3), cc));
+  const csN = V3(cs.div(max(dot(cs, LUMA), 1e-3)));
+  const col = V3(mix(csN, cu.div(max(dot(cu, LUMA), 1e-3)), clamp(x, 0.0, 1.0)));
+  if (!xal) return col;
+  const ca = V3(mix(mix(mix(ramp(2, 0), ramp(2, 1), a), ramp(2, 2), b), ramp(2, 3), cc));
+  return V3(col.add(ca.div(max(dot(ca, LUMA), 1e-3)).mul(METALE[2].zar).sub(csN).mul(xal)));
+};
+/** (bateria, etap 1) glin: lico chłodniejsze od rdzenia słabiej (`METAL_FIZ.kSkin` 0,15 — kopia; test pilnuje). */
+export const GLIN_KSKIN = 0.15;
+/** (bateria, etap 1) lustro ciekłego glinu: dodatkowe odbicie jasnych źródeł (× L) i srebrne tło hali. */
+export const GLIN_LUSTRO = Object.freeze({ L: 1.4, hala: 0.3 });
+
+/**
  * Wierzchołek rury stacji (wspólny dla metalu i powłoki pola; wklejany w `Fn` — bez layoutu). `shell` — powłoka pola:
  * półosie przekroju z v5 (metal + warstwa pola albo zapadnięty rękaw bez metalu), metal: z v1. Zwraca punkt, normalną,
  * dane stacji, położenie w przekroju i parametr obwodu.
@@ -225,7 +248,8 @@ const jetZoneMeanV = (ST, LM, kind, lx, ly) => {
  * Materiał metalu linii. `U` — uniformy wytopu (kamera, słońce, jasność), `LM` — uniformy linii, `ST` — węzeł stacji,
  * `pole` — kanały siły pola (`uniformArray` 4 × vec4 materiału otoczenia).
  */
-export function createMetalLineMaterial(U, LM, ST, pole) {
+export function createMetalLineMaterial(U0, LM, ST, pole) {
+  const U = wytopNodesOf(U0);
   const vP = varyingProperty('vec3', 'vLnP');
   const vN = varyingProperty('vec3', 'vLnN');
   const vA = varyingProperty('vec4', 'vLnA');
@@ -234,6 +258,8 @@ export function createMetalLineMaterial(U, LM, ST, pole) {
   const vD = varyingProperty('vec4', 'vLnD');
   const vG = varyingProperty('vec4', 'vLnG');
   const vH = varyingProperty('vec4', 'vLnH');
+  // (bateria, etap 1) SKŁAD: v7 stacji — udział glinu (udział miedzi w v3.y)
+  const vI = varyingProperty('vec4', 'vLnI');
 
   const vertex = Fn(() => {
     const t = tubeVertex(ST, false, LM.gate.z);
@@ -252,20 +278,11 @@ export function createMetalLineMaterial(U, LM, ST, pole) {
     vG.assign(ST.element(t.i.mul(SV).add(6)));
     // (runda 7) strefa walcowni: zgorzelina wwalcowana, wydłużenie (v4.z, v4.w); poza nią — pole powłoki bram
     vH.assign(c.v4);
+    vI.assign(ST.element(t.i.mul(SV).add(7)));
     return cameraProjectionMatrix.mul(modelViewMatrix.mul(vec4(c.P, 1.0)));
   })();
 
-  // --- żar: palety stali i miedzi (stałe z `METALE`), mieszane udziałem miedzi ---------------------------------------
-  const ramp = (m, k) => vec3(...METALE[m].ramp[k]);
-  const heatColorX = (T, x) => {
-    const a = clamp(T.sub(0.35).div(0.27), 0.0, 1.0);
-    const b = clamp(T.sub(0.62).div(0.33), 0.0, 1.0);
-    const cc = clamp(T.sub(0.95).div(0.35), 0.0, 1.0);
-    const cs = V3(mix(mix(mix(ramp(0, 0), ramp(0, 1), a), ramp(0, 2), b), ramp(0, 3), cc));
-    const cu = V3(mix(mix(mix(ramp(1, 0), ramp(1, 1), a), ramp(1, 2), b), ramp(1, 3), cc));
-    const col = V3(mix(cs.div(max(dot(cs, LUMA), 1e-3)), cu.div(max(dot(cu, LUMA), 1e-3)), clamp(x, 0.0, 1.0)));
-    return col;
-  };
+  // --- żar: palety stali, miedzi i (bateria, etap 1) glinu (stałe z `METALE`), mieszane składem — `heatColorMix`
 
   /**
    * Otoczenie odbite w metalu (promień r z punktu P): { c — ile żaru wraca z tego kierunku (ciepły pokład pod spodem,
@@ -332,6 +349,8 @@ export function createMetalLineMaterial(U, LM, ST, pole) {
     const xi = vA.w;
     const pc = vB.x;
     const xcu = vB.y;
+    // (bateria, etap 1) udział glinu w miejscu (paleta, skala temperatury, lustro, lico)
+    const xal = F1(clamp(vI.x, 0.0, 1.0));
     const tcell = vB.z;
     const aux = vB.w;
     const kind = vC.x;
@@ -386,7 +405,7 @@ export function createMetalLineMaterial(U, LM, ST, pole) {
     const chillHere = F1(max(mix(chanF(ci.add(CH.kanal)), chanF(min(ci.add(1), int(CH.n - 1)).add(CH.kanal)), fract(cxf)), 0.0)
       .mul(smoothstep(CH.x0 - 30, CH.x0 + 10, P.x)).mul(float(1.0).sub(smoothstep(CH.x1 - 10, CH.x1 + 30, P.x))));
     const psi = F1(clamp(abs(latA).sub(wpool).div(max(float(1.0).sub(wpool), 0.08)), 0.0, 1.0));
-    const kSkM = F1(mix(float(1.0), float(0.08), clamp(xcu, 0.0, 1.0)));
+    const kSkM = F1(mix(float(1.0), float(0.08), clamp(xcu, 0.0, 1.0)).add(xal.mul(GLIN_KSKIN - 1)));
     const dShell = F1(float(SK.dT).add(chillHere.mul(SK.dTchill)).mul(kSkM).mul(sqrt(psi)).mul(smoothstep(SK.Toff, SK.Ton, Tl0)).mul(isStrip).mul(LM.gate.y));
     const Tskin = F1(Tskin0.sub(dShell));
     // strefa jeziorka i świeżej skóry przy froncie (lico T̃ > 0,84…0,9) — tylko tu zmiany rundy 7 dotykają ciała stałego;
@@ -456,13 +475,16 @@ export function createMetalLineMaterial(U, LM, ST, pole) {
     const limb = F1(pow(max(mu, 1e-4), 0.9).mul(0.55).add(0.45));
     const om = F1(float(1.0).sub(mu));
     const fres = F1(om.mul(om).mul(om).mul(om).mul(om).mul(0.5).add(0.5));
-    const hcL = V3(heatColorX(Tliq, xcu));
+    const hcL = V3(heatColorMix(Tliq, xcu, xal));
     const hpL = F1(heatPower(Tliq).mul(U.t1.x).mul(LM.look.x).mul(U.t4.x));
     // (runda 7, pasmo: jeziorko świeci co najmniej jak matowa skóra przy tej samej temperaturze — jasność cieczy i skóry
     // wynika z temperatury, a różni je połysk, wzór i ruch; inaczej lustro odbijające czarną górę hali dawało jeziorko
     // ciemniejsze od skóry przy końcu klina, gdzie rdzeń i lico mają prawie tę samą temperaturę)
     const emLq = F1(max(eps.add(float(1.0).sub(eps).mul(E.c)), isStrip.mul(0.46)));
     const liquid = V3(hcL.mul(hpL.mul(emLq).mul(limb)).add(E.L.mul(fres).mul(LM.look.z)));
+    // (bateria, etap 1) GLIN — ciecz to lustro: mocniejsze odbicie jasnych źródeł i srebrne tło odbitej hali (żar ledwie
+    // wiśniowy); przy xal = 0 dodatek 0
+    liquid.addAssign(E.L.mul(fres).mul(LM.look.z).mul(GLIN_LUSTRO.L).add(U.ambient.add(vec3(0.04, 0.042, 0.046)).mul(GLIN_LUSTRO.hala).mul(fres.add(0.2)).mul(E.c.add(0.2))).mul(xal));
     // (poprawki rundy 7) ODBLASKI SŁOŃCA na lustrze cieczy pasma: ostry szczyt (HDR — tylko tu, w ciekłym jądrze) i węższa
     // poświata; leżą na kopułach komórek i zmarszczkach, więc płyną z metalem i znikają, gdy lico łapie skórę (mat)
     liquid.addAssign(U.sunColor.mul(pow(E.sd, LC.sunSharp).mul(LC.sunK).add(pow(E.sd, LC.sunWide).mul(LC.sunWideK))
@@ -566,7 +588,7 @@ export function createMetalLineMaterial(U, LM, ST, pole) {
     // (ta sama zależność od kąta patrzenia co ciecz — przyciemnienie brzegu bryły; bez niej lico zakrzepłe przy froncie
     // świeciło jaśniej niż ciecz tuż przed nim i front czytał się jak kapturek nad taśmą)
     const TsolV = F1(Tsol.sub(float(1.0).sub(mu).mul(float(1.0).sub(mu)).mul(0.22)));
-    const hcS = V3(heatColorX(TsolV, xcu));
+    const hcS = V3(heatColorMix(TsolV, xcu, xal));
     // (poprawki rundy 6: mnożnik świecenia lica 0,8 → 0,46 × przyciemnienie brzegu — tyle, ile ciecz widziana z góry przy tej samej temperaturze (emisyjność i
     // odbicie otoczenia ~0,5); zakrzepła część na froncie nie jest jaśniejsza od ciekłej, dalej przygasa z temperaturą)
     // świeża skóra tuż za frontem świeci i lśni jak ciecz (ta sama emisyjność i odbicie otoczenia), a matowieje, gdy
@@ -585,7 +607,7 @@ export function createMetalLineMaterial(U, LM, ST, pole) {
     const cutK = F1(step01(LM.cut.x).mul(isStrip));
     const eC = edgeAt(LM.cut.y.mul(cutK), LM.cut.z.add(LM.cut.w.mul(P.z)));
     const gC = edgeGlow(TsolV, eC.E, eC.w, max(LM.cut.x.sub(P.x), 0.0), pxWorld(U.cam, P));
-    const cutE = V3(heatColorX(gC.T, xcu).mul(gC.P.mul(gainS).mul(cutK)));
+    const cutE = V3(heatColorMix(gC.T, xcu, xal).mul(gC.P.mul(gainS).mul(cutK)));
     const ndl = F1(max(dot(N, U.sunDir), 0.0));
     const shadow = F1(vesselShadow(U, P.add(N.mul(6.0))));
     const albedo = V3(mix(vec3(0.06, 0.058, 0.057), vec3(0.034, 0.033, 0.034), scaleM).mul(grain.mul(0.16).add(0.92)).mul(strk.mul(0.4).add(1.0)));
@@ -600,13 +622,14 @@ export function createMetalLineMaterial(U, LM, ST, pole) {
     const specS = F1(pow(max(dot(rS, U.sunDir), 0.0), mix(float(7.0), float(30.0), fresh)).mul(mix(float(0.035), float(0.22), fresh)).mul(shadow).mul(float(1.0).sub(scaleM.mul(0.6))));
     // (runda 9) CZYSTA STAL za stacją odzgorzania (pas od początku strefy; waga z ξ lica — bez stacji, A/B, ξ zostaje i
     // lico jak dotąd): jednolity metal ze smugami walcowania, odbicie słońca, emiterów i hali zamiast matowej łuski
-    const clK = clK0;
-    const clean = cleanMetal(U, N, V, P, Tl0, xcu, strk, grain, shadow, E.L, fres);
+    // (bateria, etap 1) GLIN nie ma łuski: lico czyste od frontu krzepnięcia (tlenek kilka nm — ξ ≈ 0), także przed stacją
+    const clK = F1(clK0.add(cleanWeight(xi).mul(isStrip).sub(clK0).mul(xal)));
+    const clean = cleanMetal(U, N, V, P, Tl0, xcu, strk, grain, shadow, E.L, fres, xal);
     const diffuseX = V3(mix(diffuse, clean.diffuse, clK));
     const specX = V3(mix(U.sunColor.mul(specS), clean.spec, clK));
     // (runda 9, dopracowanie) ŻAR CZYSTEGO LICA za stacją: wspólna funkcja temperatury (`cleanGlow`) — pole zdjęło ciemną
     // skorupę i odsłoniło jasny, rozżarzony metal; przed stacją (clK = 0) dawny żar bez zmian
-    const glowC = V3(cleanGlow(Tsol, xcu).mul(cleanGlowGain(U, LM)).mul(cleanLimb(mu)));
+    const glowC = V3(cleanGlow(Tsol, xcu, xal).mul(cleanGlowGain(U, LM)).mul(cleanLimb(mu)));
     const solid = V3(mix(hcS.mul(hpS), glowC, clK).add(cutE).add(diffuseX).add(specX).add(E.L.mul(fres).mul(mix(LM.look.z.mul(0.7), float(0.04), matte)).mul(float(1.0).sub(scaleM.mul(0.5))).mul(float(1.0).sub(clK))));
     const outc = vec3(0.0).toVar();
     outc.assign(mix(liquid, solid, skin));
@@ -638,7 +661,8 @@ function step01(x) { return clamp(x.mul(1e6), 0.0, 1.0); }
  * sił biegną wzdłuż osi (od prasy ku gardzieli — zbiegają się w gardzieli formującej); fala η (`v4.w`) skręca je i
  * rozjaśnia. Wzór stoi w układzie błony (kąt obwodu) — rusza się z błoną, nie jest zapętloną animacją.
  */
-export function createFieldShellMaterial(U, LM, ST) {
+export function createFieldShellMaterial(U0, LM, ST) {
+  const U = wytopNodesOf(U0);
   const vP = varyingProperty('vec3', 'vPlP');
   const vN = varyingProperty('vec3', 'vPlN');
   const vD = varyingProperty('vec4', 'vPlD');

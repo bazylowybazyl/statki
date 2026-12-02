@@ -118,7 +118,9 @@ export async function exportPlanet(renderer, baked, { name = '' } = {}) {
   const files = [];
   const meta = {
     format: PLANET_FILES_FORMAT, name, size: baked.size, rows: 'south-first', heightStepKm: HEIGHT_STEP_KM,
-    spec: JSON.parse(JSON.stringify(baked.spec)), levels: JSON.parse(JSON.stringify(baked.levels)), maps: {}, height: null, drainage: null
+    spec: JSON.parse(JSON.stringify(baked.spec)), levels: JSON.parse(JSON.stringify(baked.levels)), maps: {}, height: null, drainage: null,
+    // miasta narysowane w mapach (planetGenCities.js) — okna pod kamerą rysują te same
+    cities: JSON.parse(JSON.stringify(baked.cities || []))
   };
   const read = async (rt) => {
     const px = await renderer.readRenderTargetPixelsAsync(rt, 0, 0, rt.width, rt.height);
@@ -244,7 +246,7 @@ export async function loadPlanet(baker, baseUrl) {
   }
   await Promise.all(jobs);
   const tDecode = performance.now();
-  const baked = baker.importPlanet({ spec: meta.spec, size: meta.size, levels: meta.levels, drainage, images, height, maps: meta.maps });
+  const baked = baker.importPlanet({ spec: meta.spec, size: meta.size, levels: meta.levels, drainage, images, height, maps: meta.maps, cities: meta.cities || [] });
   const device = baker.renderer.backend?.device;
   if (device?.queue?.onSubmittedWorkDone) await device.queue.onSubmittedWorkDone();
   for (const s of sources) { s.t.dispose(); if (s.bmp.close) s.bmp.close(); }

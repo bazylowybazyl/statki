@@ -21,7 +21,9 @@ const V3 = (e) => { const v = vec3(0.0).toVar(); v.assign(e); return v; };
  * od osi [j.] (−100…100; brzeg ±100), `upJ` — po grubości [j.], `xi` — tlenek, `xcu` — udział miedzi, `cav` — mnożnik
  * emisji (wnęka przerwy pola: > 1), `refl` — mnożnik światła odbitego (cień w przerwie). → { col, TsV, gainE }.
  */
-export function stripLico(U, LM, P, N, V, T, pc, latJ, upJ, xi, xcu, cav, refl, side = float(0.0)) {
+export function stripLico(U, LM, P, N, V, T, pc, latJ, upJ, xi, xcu0, cav, refl, side = float(0.0)) {
+  // (bateria, etap 1) skład: `xcu0` — udział miedzi albo para [udział miedzi, udział glinu] (glin: paleta, lico, żar czysty)
+  const [xcu, xal] = Array.isArray(xcu0) ? xcu0 : [xcu0, null];
   const gQ = V3(vec3(pc.mul(0.5), latJ, upJ.add(3.7)).mul(0.17));
   const grain = F1(noise3(gQ).mul(0.6).add(noise3(gQ.mul(2.9)).mul(0.4)));
   const mott = F1(noise3(vec3(pc.mul(0.028), latJ.mul(0.042), 2.3)).mul(0.7).add(noise3(vec3(pc.mul(0.061), latJ.mul(0.09), 7.9)).mul(0.3)).sub(0.5).mul(1.5));
@@ -39,7 +41,8 @@ export function stripLico(U, LM, P, N, V, T, pc, latJ, upJ, xi, xcu, cav, refl, 
   const Ts = F1(T.add(grain.sub(0.5).mul(0.008)).sub(scaleDT).sub(mix(edgeW.mul(edgeW).mul(edgeW).mul(0.06), float(0.015), sd)));
   const TsV = F1(Ts);
   const limb = F1(pow(max(mu, 1e-4), 0.9).mul(0.1).add(0.9));
-  const hc = V3(heatColorX(TsV, xcu));
+  // (bateria, etap 1) `xal` — udział glinu (paleta, lico, żar czysty); bez niego — graf sprzed etapu 1
+  const hc = V3(heatColorX(TsV, xcu, xal));
   const gainE = F1(U.t1.x.mul(LM.look.x).mul(U.t4.x).mul(0.46).mul(limb));
   const hp = F1(heatPower(TsV).mul(gainE).mul(cav));
   const ndl = F1(max(dot(N, U.sunDir), 0.0));
@@ -50,11 +53,11 @@ export function stripLico(U, LM, P, N, V, T, pc, latJ, upJ, xi, xcu, cav, refl, 
     .mul(mix(float(0.35), float(1.0), smoothstep(0.0, 0.35, cold))));
   const rS = V3(reflect(V.negate(), N));
   const specS = F1(pow(max(dot(rS, U.sunDir), 0.0), 7.0).mul(0.035).mul(shadow));
-  const clean = cleanMetal(U, N, V, P, T, xcu, strk, grain, shadow, vec3(0.0), float(0.5));
+  const clean = cleanMetal(U, N, V, P, T, xcu, strk, grain, shadow, vec3(0.0), float(0.5), xal);
   // (runda 9, dopracowanie) ŻAR CZYSTEGO LICA: wspólna funkcja temperatury (`cleanGlow`) — ta sama co taśma za stacją i
   // arkusze; ściana brzegu (wstęga na sztorc, czoło zwoju) z T rdzenia (`ZAR_BRZEG`)
   const TsG = F1(T.add(grain.sub(0.5).mul(0.008)).add(mott.mul(0.25 * MOTT_CLEAN)).sub(mix(edgeW.mul(edgeW).mul(edgeW).mul(ZAR_BRZEG.edgeDT), float(ZAR_BRZEG.sideDT), sd)));
-  const glowC = V3(cleanGlow(TsG, xcu).mul(cleanGlowGain(U, LM)).mul(cleanLimb(mu)).mul(cav));
+  const glowC = V3(cleanGlow(TsG, xcu, xal).mul(cleanGlowGain(U, LM)).mul(cleanLimb(mu)).mul(cav));
   const col = V3(mix(hc.mul(hp), glowC, clK).add(mix(diffuse, clean.diffuse, clK).add(mix(U.sunColor.mul(specS), clean.spec, clK)).mul(refl)));
   return { col, TsV, gainE };
 }
