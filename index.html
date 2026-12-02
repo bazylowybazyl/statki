@@ -897,7 +897,7 @@
     import { formatLocalDistance, formatVelocity, resolveWorldUnitsPerAu } from './src/config/units.js';
     import { BELT_DEFINITIONS, getOutermostBeltEdgeAu } from './src/data/asteroidTypes.js';
     import { buildSystemMap, SYSTEM_MAP_CONSTANTS, normalizeWorldSeed, resolveWorldSeed, systemMapAngleForSeed, sunWellRadius } from './src/data/systemMap.js';
-    import { getStarSystem, resolveStarSystemId, systemHome } from './src/data/starSystems.js';
+    import { DEFAULT_STAR_SYSTEM_ID, getStarSystem, resolveStarSystemId, systemHome } from './src/data/starSystems.js';
     import { systemBeltDefinitions, systemBeltOfKind, systemBeltWorldOptions } from './src/data/systemBelts.js';
     import { systemEntrySpawn } from './src/game/systemEntry.js';
     import { WORLD, setWorldSize } from './src/world/world.js';
@@ -38676,11 +38676,19 @@
     const NEW_GAME_RELAUNCH_KEY = 'hullfall.newGameRelaunch';
     const NEW_GAME_RELAUNCH_MAX_AGE_MS = 120000;
     let newGameRelaunching = false;
-    function relaunchForNewGame(mode) {
+    // `systemId` — przeładowanie w ten układ (`reloadIntoSystem`), zamiast F5 w układzie tej strony.
+    function relaunchForNewGame(mode, systemId = null) {
       if (newGameRelaunching) return;
       newGameRelaunching = true;
       try { sessionStorage.setItem(NEW_GAME_RELAUNCH_KEY, JSON.stringify({ mode, at: Date.now() })); } catch { }
-      fadeScreen(true, 260).then(() => location.reload());
+      fadeScreen(true, 260).then(() => { if (systemId) reloadIntoSystem(systemId); else location.reload(); });
+    }
+    // Nowa gra startuje w układzie domowym („Start przy Ziemi”). Strona zbudowana w innym układzie Z ZAPISU gracza
+    // (`game.systemId` w localStorage — np. po przelocie przez strefę międzygwiezdną) zaczynałaby nową grę tam: bez
+    // kampanii (fabuła tylko w układzie `handmade`), a nowy zapis znów wskazywałby ten układ — każde F5 wracało w to samo
+    // miejsce (2026-12-02). Wtedy nowa gra przeładowuje stronę w układ domowy; układ z `?uklad=` (narzędzia, A/B) zostaje.
+    function newGameSystemReload() {
+      return CURRENT_SYSTEM_INFO.source === 'save' && CURRENT_SYSTEM.id !== DEFAULT_STAR_SYSTEM_ID ? DEFAULT_STAR_SYSTEM_ID : null;
     }
     /** Znacznik z poprzedniej strony: 'single' | 'split' albo null (zdejmowany przy odczycie — działa raz). */
     function takeNewGameRelaunch() {
@@ -38709,14 +38717,16 @@
 
     // ============== GAME MODE BUTTON HANDLERS ==============
     document.getElementById('btn-mode-single')?.addEventListener('click', () => {
-      if (gameStarted) { relaunchForNewGame('single'); return; }
+      const homeReload = newGameSystemReload();
+      if (gameStarted || homeReload) { relaunchForNewGame('single', homeReload); return; }
       splitScreenMode = false;
       window.splitScreenMode = false;
       setMenuView('home');
       startGame();
     });
     document.getElementById('btn-mode-split')?.addEventListener('click', () => {
-      if (gameStarted) { relaunchForNewGame('split'); return; }
+      const homeReload = newGameSystemReload();
+      if (gameStarted || homeReload) { relaunchForNewGame('split', homeReload); return; }
       splitScreenMode = true;
       window.splitScreenMode = true;
       if (mainMenuEl) mainMenuEl.classList.add('hidden');
