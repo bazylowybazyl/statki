@@ -14,7 +14,15 @@
 // boczne 7–22 tys. j/s² przy przyspieszeniu 2000), a kadłub obracał się do 690°/s osobno: tor był łamaną,
 // myśliwiec połowę czasu leciał bokiem i zawracał co ~1,3 s (pomiar scripts/webgpu/mysliwce-zachowanie-gra.mjs).
 //
-// Czysty moduł: bez window i DOM. Gra woła stepFighterFlight w npcStep (krok fizyki), mózg — setFighterIntent.
+// KANAŁ PIONOWY (myśliwce 3D, etap E1, 2026-12-02): myśliwiec ma wysokość `z` nad płaszczyzną gry i prędkość
+// pionową `vz` (okręty zostają płaskie). Zamiar mózgu `setFighterAltitude` (wysokość docelowa, sufit |vz|), pilot
+// dociąga `vz` do prędkości żądanej z przyspieszeniem `vertAccel` (profil hamowania — dojście bez przestrzelenia),
+// sufit |vz| = `climbRate`; prędkość całkowita ≤ maxSpeed i wspólny budżet przeciążenia (skręt ze wznoszeniem
+// jest szerszy). Pozycję `z` całkuje npcStep. BRAMKA: zamiar 0, z = 0 i vz = 0 (albo brak pól) — kod pionowy się
+// nie wykonuje, lot poziomy jest bit w bit jak przed kanałem pionowym.
+//
+// Czysty moduł: bez window i DOM. Gra woła stepFighterFlight w npcStep (krok fizyki), mózg — setFighterIntent
+// (i setFighterAltitude).
 
 import { getFighterSquadronDef } from '../../data/fighterSquadrons.js';
 
@@ -33,7 +41,16 @@ export const FIGHTER_FLIGHT_TUNE = {
   /** Obrót kadłuba = maxTurn × ten mnożnik (dogania nos po zmianie zamiaru `face`). */
   spriteTurnMul: 1.7,
   /** Obrót wieżyczki kanonierki [rad/s]. */
-  turretTurn: 4.5
+  turretTurn: 4.5,
+  /** Kanał pionowy: sufit |vz| = ten ułamek maxSpeed (karta bez `flight.climbRate`). */
+  climbRateFrac: 0.5,
+  /** Kanał pionowy: przyspieszenie pionowe = ten ułamek latAccel (karta bez `flight.vertAccel`). */
+  vertAccelFrac: 0.8,
+  /** Najmniejsza część przeciążenia bocznego, która zostaje na skręt przy pełnym przyspieszeniu pionowym. */
+  latKeepFrac: 0.3,
+  /** Domknięcie wysokości: |z − cel| i |vz| poniżej tych progów [j., j/s] → z = cel, vz = 0. */
+  altSnap: 0.25,
+  vzSnap: 1
 };
 
 const DEG = Math.PI / 180;
@@ -60,7 +77,8 @@ export function fighterFlightSpec(npc) {
   if (!s) {
     s = npc.__flSpec = {
       rev: 0, sq: null, ms: 0,
-      maxSpeed: 0, accel: 0, decel: 0, latAccel: 0, maxTurn: 0, rollAccel: 0, spriteTurn: 0, cornerSpeed: 0
+      maxSpeed: 0, accel: 0, decel: 0, latAccel: 0, maxTurn: 0, rollAccel: 0, spriteTurn: 0, cornerSpeed: 0,
+      climbRate: 0, vertAccel: 0
     };
   }
   const def = npc.squadronId ? getFighterSquadronDef(npc.squadronId) : null;
@@ -79,6 +97,10 @@ export function fighterFlightSpec(npc) {
   s.rollAccel = Math.max(0.5, (Number(flight?.rollAccel) || 8) * T.rollAccelMul);
   s.spriteTurn = s.maxTurn * T.spriteTurnMul;
   s.cornerSpeed = s.latAccel / s.maxTurn;
+  // Kanał pionowy: sufit |vz| [j/s] i przyspieszenie pionowe [j/s²] — z karty (`flight.climbRate`, `flight.vertAccel`)
+  // albo wyprowadzone z karty (ułamek maxSpeed i latAccel).
+  s.climbRate = Math.min(maxSpeed, Math.max(50, Number(flight?.climbRate) || maxSpeed * T.climbRateFrac));
+  s.vertAccel = Math.max(100, Number(flight?.vertAccel) || s.latAccel * T.vertAccelFrac);
   return s;
 }
 
@@ -101,9 +123,70 @@ export function setFighterIntent(npc, wantVx, wantVy, turnDeg = Infinity, face =
   npc.__flFace = face;
 }
 
+/**
+ * Zamiar pionowy mózgu: wysokość docelowa `wantZ` nad płaszczyzną gry [j.] i sufit |vz| z gałęzi mózgu [j/s]
+ * (Infinity: tylko karta). Obowiązuje do następnego wywołania. Zamiar 0 przy z = 0 i vz = 0 wyłącza kanał.
+ */
+export function setFighterAltitude(npc, wantZ, climbMax = Infinity) {
+  npc.__flWz = Number.isFinite(wantZ) ? wantZ : 0;
+  npc.__flVzMax = (Number.isFinite(climbMax) && climbMax >= 0) ? climbMax : Infinity;
+}
+
 /** Kurs nosa na najbliższy krok (NaN — wzdłuż prędkości). */
 export function setFighterFace(npc, face) {
   npc.__flFace = face;
+}
+
+/**
+ * Profil hamowania w krokach dt: największa prędkość v, z której ciąg v, v − h, v − 2h, … (h = a·dt — najwięcej, ile
+ * pilot zdejmie w kroku; ruch v·dt po kroku pilota) przejedzie najwyżej d. Droga hamowania z v = h·(m + f)
+ * (m — całe kroki, f ∈ [0, 1)): D = h·dt·(m + 1)·(m / 2 + f); tu odwrotność. Kolejne kroki zjeżdżają po profilu
+ * dokładnie o h, a ostatni ląduje w celu (dla małego dt → √(2·a·d)).
+ */
+function brakeSpeed(d, h, dt) {
+  const u = d / (h * dt);
+  let m = Math.floor((Math.sqrt(1 + 8 * u) - 1) * 0.5);
+  if (m < 0) m = 0;
+  if ((m + 1) * (m + 2) * 0.5 <= u) m++;            // poprawka zaokrągleń pierwiastka
+  else if (m > 0 && m * (m + 1) * 0.5 > u) m--;
+  const f = (u - m * (m + 1) * 0.5) / (m + 1);
+  return h * (m + f);
+}
+
+/**
+ * Kanał pionowy jednego kroku: dociąga npc.vz do prędkości żądanej, zwraca użyte przyspieszenie pionowe [j/s²].
+ * Prędkość żądana = znak(dz) · min(climbRate, climbMax, v_ham(|dz|), |dz| / dt), v_ham — profil hamowania
+ * z przyspieszeniem vertAccel (brakeSpeed): wysokość dochodzi do celu bez przestrzelenia i bez drgań.
+ * Pozycji nie całkuje (npcStep: z += vz · dt); tylko domyka z do celu, gdy zostały ułamki jednostki.
+ */
+function stepFighterVertical(npc, spec, dt) {
+  const T = FIGHTER_FLIGHT_TUNE;
+  let z = npc.z;
+  let vz = npc.vz;
+  if (!Number.isFinite(z)) { z = 0; npc.z = 0; }
+  if (!Number.isFinite(vz)) vz = 0;
+  let wz = npc.__flWz;
+  if (!Number.isFinite(wz)) wz = 0;
+  const dz = wz - z;
+  const adz = dz < 0 ? -dz : dz;
+  const avz = vz < 0 ? -vz : vz;
+  if (adz <= T.altSnap && avz <= T.vzSnap) {
+    // Domknięcie: cel osiągnięty — z na cel, vz = 0 (przy celu 0 bramka wyłącza kanał od następnego kroku).
+    npc.z = wz;
+    npc.vz = 0;
+    return avz / dt;
+  }
+  const h = spec.vertAccel * dt;
+  let cap = spec.climbRate;
+  const vzMax = npc.__flVzMax;
+  if (vzMax < cap) cap = vzMax;                     // brak zamiaru (undefined) — porównanie false, sam climbRate
+  const brake = brakeSpeed(adz, h, dt);
+  if (brake < cap) cap = brake;
+  if (adz / dt < cap) cap = adz / dt;               // nie mijaj celu w tym kroku
+  const nvz = clamp(dz > 0 ? cap : -cap, vz - h, vz + h);
+  npc.vz = nvz;
+  const dv = nvz - vz;
+  return (dv < 0 ? -dv : dv) / dt;
 }
 
 /**
@@ -114,13 +197,32 @@ export function stepFighterFlight(npc, dt) {
   if (!npc.__flOn || !(dt > 0)) return false;
   const spec = fighterFlightSpec(npc);
   const T = FIGHTER_FLIGHT_TUNE;
+  // Kanał pionowy tylko, gdy jest zamiar ≠ 0 albo myśliwiec jest poza płaszczyzną / w ruchu pionowym (BRAMKA:
+  // inaczej lot poziomy bit w bit jak przed kanałem — te same latAccel i maxSpeed, bez dodatkowych działań).
+  let latAccel = spec.latAccel;
+  let hCap = spec.maxSpeed;
+  const zOn = npc.z;
+  const vzOn = npc.vz;
+  const wzOn = npc.__flWz;
+  const vertOn = (wzOn !== undefined && wzOn !== 0) || (zOn !== undefined && zOn !== 0) || (vzOn !== undefined && vzOn !== 0);
+  if (vertOn) {
+    // Wspólny budżet przeciążenia: na skręt zostaje √(latAccel² − a_z²), nie mniej niż latKeepFrac · latAccel.
+    const az = stepFighterVertical(npc, spec, dt);
+    const keep = latAccel * T.latKeepFrac;
+    const rest = latAccel * latAccel - az * az;
+    latAccel = rest > keep * keep ? Math.sqrt(rest) : keep;
+    // Wspólny sufit prędkości: |v_poziom|² + vz² ≤ maxSpeed².
+    const vzNow = npc.vz;
+    const r2 = hCap * hCap - vzNow * vzNow;
+    hCap = r2 > 0 ? Math.sqrt(r2) : 0;
+  }
   let vx = Number(npc.vx) || 0;
   let vy = Number(npc.vy) || 0;
   let speed = Math.sqrt(vx * vx + vy * vy);
   const wx = npc.__flWx;
   const wy = npc.__flWy;
   let wantSpeed = Math.sqrt(wx * wx + wy * wy);
-  if (wantSpeed > spec.maxSpeed) wantSpeed = spec.maxSpeed;
+  if (wantSpeed > hCap) wantSpeed = hCap;
 
   let psi;
   if (speed > 1) psi = Math.atan2(vy, vx);
@@ -130,7 +232,7 @@ export function stepFighterFlight(npc, dt) {
   let omega = 0;
   if (wantSpeed > 1e-6 && speed > 1) {
     const err = wrap(Math.atan2(wy, wx) - psi);
-    const lim = Math.min(spec.maxTurn, npc.__flTurn, spec.latAccel / Math.max(speed, T.minTurnSpeed));
+    const lim = Math.min(spec.maxTurn, npc.__flTurn, latAccel / Math.max(speed, T.minTurnSpeed));
     omega = clamp(err * T.headingGain, -lim, lim);
     // Przyspieszenie kątowe: skręt narasta / gaśnie łagodnie — łuk zamiast załamania.
     const prev = Number(npc.__flOmega) || 0;
@@ -144,6 +246,7 @@ export function stepFighterFlight(npc, dt) {
 
   if (wantSpeed > speed) speed = Math.min(wantSpeed, speed + spec.accel * dt);
   else speed = Math.max(wantSpeed, speed - spec.decel * dt);
+  if (vertOn && speed > hCap) speed = hCap;          // twardy sufit prędkości całkowitej (wznoszenie rośnie)
 
   const c = Math.cos(psi);
   const s = Math.sin(psi);

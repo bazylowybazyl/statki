@@ -142,6 +142,7 @@ function simulate(fighters, seconds, { hz = 60, others = [], onTick = null, brai
       stepFighterFlight(f, dt);
       f.x += f.vx * dt;
       f.y += f.vy * dt;
+      if (f.vz !== undefined) f.z = (Number(f.z) || 0) + f.vz * dt;   // myśliwce 3D (E1): jak npcStep
     }
     for (const o of others) {
       if (o.dead || o.fighter) continue;
@@ -436,6 +437,36 @@ test('a fighter closes on its target, gets it in the gun cone and fires', () => 
   const env = fighterEnvelope(npc);
   assert.ok(closest < env.gunRange, `myśliwiec musi wejść w zasięg ognia (najbliżej ${Math.round(closest)} u)`);
   assert.ok(world.shots.some((s) => s.owner === npc && s.target === target), 'strzela do celu');
+  resetWorld();
+});
+
+test('cruise altitude knob (E1): 0 — the brain never sets a vertical intent; 300 — fighters climb, hold it and still fire', () => {
+  for (const alt of [0, 300]) {
+    resetWorld();
+    FIGHTER_AI_TUNE.cruiseAlt = alt;
+    const npc = makeFighter('multirole', { x: 0, y: 0, vx: 300, vy: 0, z: 0, vz: 0 });
+    const target = makeEnemyFighter(6000, 1500, { vx: 900, vy: 0 });
+    world.npcs = [npc, target];
+    npc.target = target;
+    npc.targetCommitT = 30;
+    npc.retargetTimer = 30;
+    window.aiPickBestTarget = () => target;
+    let lateMin = Infinity;
+    let lateMax = -Infinity;
+    simulate([npc], 8, { others: [target], onTick: (t) => {
+      target.angle = 0;
+      if (t > 3) { lateMin = Math.min(lateMin, npc.z); lateMax = Math.max(lateMax, npc.z); }
+    } });
+    if (alt === 0) {
+      assert.equal(npc.__flWz, undefined, 'bez zamiaru pionowego');
+      assert.equal(npc.z, 0);
+      assert.equal(npc.vz, 0);
+    } else {
+      assert.ok(lateMin === alt && lateMax === alt, `wysokość trzymana: ${lateMin}–${lateMax}`);
+    }
+    assert.ok(world.shots.some((s) => s.owner === npc && s.target === target), 'strzela do celu');
+  }
+  FIGHTER_AI_TUNE.cruiseAlt = 0;
   resetWorld();
 });
 

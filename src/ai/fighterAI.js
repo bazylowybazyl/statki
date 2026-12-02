@@ -24,7 +24,7 @@
 
 import { getLeadAim, scoreAiTarget } from './aiUtils.js';
 import { isCloakHidden } from '../game/cloak.js';
-import { setFighterIntent, setFighterFace, fighterFlightSpec, fighterTurnRadius } from '../game/flight/fighterFlight.js';
+import { setFighterIntent, setFighterFace, setFighterAltitude, fighterFlightSpec, fighterTurnRadius } from '../game/flight/fighterFlight.js';
 import { getFighterSquadronDef, STRIKE_CRAFT_DOCTRINES } from '../data/fighterSquadrons.js';
 
 const _leadScratch = { x: 0, y: 0 };
@@ -69,7 +69,10 @@ export const FIGHTER_AI_TUNE = {
   orbitSpeed: 0.72,
   /** Przezbrojenie przy nosicielu [s] i bez nosiciela (krążenie z dala) [s]. */
   rearmTime: 8,
-  rearmTimeAlone: 22
+  rearmTimeAlone: 22,
+  /** Myśliwce 3D (E1): wysokość przelotowa nad płaszczyzną gry [j.] — pokrętło deweloperskie (`?mysliwceAlt=`),
+   *  zalążek wysokości w mózgu (E3). 0 — mózg nie daje zamiaru pionowego, lot jak w płaszczyźnie gry. */
+  cruiseAlt: 0
 };
 
 const norm = (vX, vY, out = _normScratch) => {
@@ -531,6 +534,13 @@ export function runAdvancedFighterAI(npc, dt) {
   npc.__defCd = Math.max(0, (npc.__defCd || 0) - dt);
   npc.targetCommitT = Math.max(0, (npc.targetCommitT || 0) - dt);
   npc.subT = (npc.subT || 0) + dt;
+
+  // WYSOKOŚĆ (myśliwce 3D, E1): zamiar pionowy tylko przy cruiseAlt ≠ 0 albo zamiarze ≠ 0 z poprzedniego taktu
+  // (zejście do płaszczyzny po wyzerowaniu pokrętła); powrót do hangaru — w płaszczyźnie gry.
+  const cruiseAlt = FIGHTER_AI_TUNE.cruiseAlt;
+  if (cruiseAlt !== 0 || (npc.__flWz !== undefined && npc.__flWz !== 0)) {
+    setFighterAltitude(npc, order === 'return' ? 0 : cruiseAlt);
+  }
 
   // ROZKAZ POWRÓT (eskadry gracza): lądowanie w hangarze, cel nieistotny.
   if (order === 'return') {

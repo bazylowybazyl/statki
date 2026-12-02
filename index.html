@@ -8373,6 +8373,10 @@
     function applyFighterSquadronLoadout(npc, squadronId) {
       const squadron = getFighterSquadronDef(squadronId);
       npc.fighter = true;
+      // Myśliwce 3D (E1): wysokość nad płaszczyzną gry i prędkość pionowa — start w płaszczyźnie (kanał pionowy pilota
+      // src/game/flight/fighterFlight.js; z całkuje npcStep).
+      npc.z = 0;
+      npc.vz = 0;
       npc.squadronId = squadron.id;
       npc.squadronName = squadron.name;
       npc.fighterDoctrine = squadron.doctrine || 'fighter';
@@ -9262,6 +9266,7 @@
         e.vx = 0;
         e.vy = 0;
         if (e.vel) { e.vel.x = 0; e.vel.y = 0; }
+        if (e.fighter) { e.z = 0; e.vz = 0; }   // myśliwce 3D (E1): przylot w płaszczyźnie gry
       }
       // Fabuła: fale odwetu i wsparcia liczą swoje okręty (StoryGame._makeGroup).
       if (typeof req?.opts?.onSpawned === 'function') req.opts.onSpawned(list);
@@ -26045,6 +26050,12 @@
     // Strojenie pilota na żywo: FighterFlightTune.latAccelMul = 0.8; bumpFighterFlightTune() (karty lotu od nowa).
     window.FighterFlightTune = FIGHTER_FLIGHT_TUNE;
     window.bumpFighterFlightTune = bumpFighterFlightTune;
+    // Myśliwce 3D (E1): `?mysliwceAlt=<j.>` — wysokość przelotowa myśliwców (pokrętło deweloperskie
+    // FighterAITune.cruiseAlt z src/ai/fighterAI.js; 0 — płaszczyzna gry, zachowanie bez zmian).
+    {
+      const alt = Number(new URLSearchParams(location.search).get('mysliwceAlt'));
+      if (Number.isFinite(alt) && alt !== 0 && window.FighterAITune) window.FighterAITune.cruiseAlt = alt;
+    }
 
     const SQUAD = {
       id: 'player_squad',
@@ -26076,6 +26087,8 @@
         window.spawnParticle({ x: npc.x, y: npc.y }, { x: vx, y: vy }, 0.3, '#cfe8ff', 4, true);
       }
       if (SND) soundSceneAreaEvent('mysliwiecLadowanie', npc.x, npc.y);
+      npc.z = 0;     // myśliwce 3D (E1): w hangarze — płaszczyzna gry
+      npc.vz = 0;
       dematerializeSupportUnit(npc);
       npc.__landed = true;
       const left = pruneSquadList();
@@ -26203,6 +26216,8 @@
       fighter.y = launch.y;
       fighter.vx = launch.vx;
       fighter.vy = launch.vy;
+      fighter.z = 0;     // wyrzut z hangaru w płaszczyźnie gry (myśliwce 3D, E1)
+      fighter.vz = 0;
       fighter.angle = launch.angle;
       fighter.desiredAngle = launch.angle;
       if (SND) soundSceneAreaEvent('mysliwiecWyrzut', launch.x, launch.y);
@@ -26232,6 +26247,8 @@
         separationRange: squadron.separationRange
       });
       f.fighter = true;
+      f.z = 0;      // myśliwce 3D (E1): wysokość i prędkość pionowa — start w płaszczyźnie gry
+      f.vz = 0;
       f.type = 'fighter';
       f.mission = true;
       f.squadronId = squadron.id;
@@ -29047,8 +29064,13 @@
           // bocznym (src/game/flight/fighterFlight.js). Dawniej mózg co 50 ms obracał sam wektor prędkości.
           let fighterPiloted = false;
           if (npc.fighter) {
+            // Myśliwce 3D (E1): wysokość `z` nad płaszczyzną gry i prędkość pionowa `vz` (pilot — kanał pionowy);
+            // odzysk po NaN i brak pól (maszyna spoza ścieżek tworzenia) → płaszczyzna gry.
+            if (!Number.isFinite(npc.z)) npc.z = 0;
+            if (!Number.isFinite(npc.vz)) npc.vz = 0;
             npc.__px = npc.x;
             npc.__py = npc.y;
+            npc.__pz = npc.z;
             npc.__pa = npc.angle;
             npc.__pTick = physicsTickId + 1;
             // Pilot tylko pod mózgiem: maszyna bez AI (powrót skrzydła tunelem, rozkazy spoza mózgu) ma ruch
@@ -29060,6 +29082,10 @@
           if (!Number.isFinite(npc.vy)) npc.vy = 0;
           npc.x += npc.vx * dt;
           npc.y += npc.vy * dt;
+          if (npc.fighter) {
+            if (!Number.isFinite(npc.vz)) npc.vz = 0;
+            npc.z += npc.vz * dt;
+          }
 
           // --- FIZYKA PEDU (FRICTION) ---
           // Używamy friction z szablonu (np. 0.995 dla Destroyera - płynie długo)
@@ -29070,6 +29096,7 @@
 
           npc.vx *= friction;
           npc.vy *= friction;
+          if (npc.fighter) npc.vz *= friction;
 
           // 4. Obrót (obrót z limitem przyspieszenia, jak "wciśnięcie A/D") — myśliwiec z pilotem ma kurs nosa z pilota.
           if (!fighterPiloted) npcRotationStep(npc, dt, frameNorm);
@@ -34867,17 +34894,21 @@
           // skakał co 2–3 klatki o ~40 j.). Poza zapisana w npcStep w tym kroku — inaczej bieżąca.
           let drawX = npc.x;
           let drawY = npc.y;
+          // Myśliwce 3D (E1, rysunek tymczasowy do obrazu 3D w E2): wysokość nad płaszczyzną gry — sprite, paski HP
+          // i kadr (culling) idą za nią przez rzut z wysokością.
+          let drawZ = npc.fighter && Number.isFinite(npc.z) ? npc.z : 0;
           _npcDrawAngle = NaN;
           if (npc.fighter && npc.__pTick === physicsTickId && Number.isFinite(npc.__px)) {
             drawX = npc.__px + (npc.x - npc.__px) * fighterLerp;
             drawY = npc.__py + (npc.y - npc.__py) * fighterLerp;
+            if (Number.isFinite(npc.__pz)) drawZ = npc.__pz + (drawZ - npc.__pz) * fighterLerp;
             if (Number.isFinite(npc.__pa)) _npcDrawAngle = interpAngleShort(npc.__pa, npc.angle || 0, fighterLerp);
           } else if (npcRenderLerpOn) {
             // nakładki okrętu w tej samej pozie co kadłub 3D (migawka z pozą renderu — renderPoses)
             const rp = renderPoses.poseOf(npc);
             if (rp !== null && rp.live) { drawX = rp.x; drawY = rp.y; _npcDrawAngle = rp.angle; }
           }
-          const s = worldToScreenInto(drawX, drawY, cam, _npcScreenScratch);
+          const s = worldToScreenInto(drawX, drawY, cam, _npcScreenScratch, drawZ);
           npc.shadowFactor = 0;
           // Kadr: pętla szła po WSZYSTKICH NPC świata. Myśliwce i nakładki
           // kadłubów poza ekranem odpadają; NPC bez kadłuba na belkach
