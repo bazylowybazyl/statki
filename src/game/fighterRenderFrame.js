@@ -9,7 +9,8 @@
 // __pa` (zapis w `npcStep` w tym kroku), inaczej poza zapasowa z `env.fallbackPose` (pozy renderu NPC) albo bieżąca.
 // PRZECHYŁ z pilota: przeciążenie boczne ω · v (ω — `__flOmega`, tempo skrętu wektora prędkości) względem
 // `latAccel` karty, sufit `FIGHTER_RENDER_TUNE.maxBank`, wygładzony stałą czasu `bankTau` w czasie klatki (pauza stoi).
-// POCHYLENIE nosa = atan2(vz, |v_poziom|). Ciąg z prędkości względem `maxSpeed` karty.
+// POCHYLENIE nosa = atan2(vz, |v_poziom|). Ciąg z prędkości względem `maxSpeed` karty. MALOWANIE: maszyna piratów
+// (frakcja piratów — gra podaje `env.isPirate` z resolveEntityFaction; bez niego flaga `isPirate`) — 1, reszta — 0.
 //
 // Moduł CZYSTY (bez three, DOM i `window`); bez alokacji na klatkę (ramka z typowanymi tablicami, wspólne skrawki).
 import { FIGHTER_BLOCK, fighterKindIndex } from '../render/blocks/fighterBlock.js';
@@ -79,7 +80,8 @@ export function fighterBankTarget(omega, speed, latAccel, T = FIGHTER_RENDER_TUN
  *   hidden(e)          — mgła wojny albo kropka soczewki skoku (nie rysować),
  *   cloakVis(e, x, y, z) → 0…1 (opcjonalnie; bez — 1),
  *   onScreen(x, y, z, r) → bool (opcjonalnie; bez — bez cięcia kadrem),
- *   fallbackPose(e, out) → bool (opcjonalnie — poza renderu NPC).
+ *   fallbackPose(e, out) → bool (opcjonalnie — poza renderu NPC),
+ *   isPirate(e) → bool (opcjonalnie — malowanie piratów; bez — flaga `isPirate` encji).
  * Zwraca liczbę maszyn.
  */
 export function fillFighterRenderFrame(list, frame, env) {
@@ -94,6 +96,7 @@ export function fillFighterRenderFrame(list, frame, env) {
   const cloakVis = env.cloakVis || null;
   const onScreen = env.onScreen || null;
   const fallback = env.fallbackPose || null;
+  const isPirate = env.isPirate || null;
   const cap = Math.min(frame.cap, FIGHTER_BLOCK.CAP);
   let n = 0;
   for (let i = 0; i < list.length; i++) {
@@ -131,6 +134,7 @@ export function fillFighterRenderFrame(list, frame, env) {
     frame.thrust[n] = Math.min(1, T.thrustBase + T.thrustSpeed * (sp < 1 ? sp : 1));
     frame.kind[n] = kind;
     frame.side[n] = e.friendly === true ? 1 : 0;
+    frame.paint[n] = (isPirate !== null ? isPirate(e) : e.isPirate === true) ? 1 : 0;
     frame.turret[n] = kind === 5 && Number.isFinite(e.turretAngle) ? wrap(e.turretAngle - p.angle) : 0;
     frame.cloak[n] = vis < 1 ? vis : 1;
     frame.seed[n] = e.__fxSeed;

@@ -122,7 +122,7 @@ export function createFighters3D(Core3D) {
         const r = frame.radius[i] > 0 ? frame.radius[i] : b.radius;
         const scale = (r > minR ? r : minR) / b.radius;
         if (b.push(frame.x[i] - ox, -frame.y[i] - oy, frame.z[i], scale, fx, fy, fz, lx, ly, lz,
-          frame.thrust[i], frame.side[i], frame.cloak[i], -frame.turret[i], frame.seed[i] & 1023)) {
+          frame.thrust[i], frame.side[i], frame.cloak[i], -frame.turret[i], frame.seed[i] & 1023, frame.paint ? frame.paint[i] : 0)) {
           stats.byKind[k]++;
           drawn++;
         }

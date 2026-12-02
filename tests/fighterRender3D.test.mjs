@@ -71,7 +71,7 @@ function filledFrame() {
   for (let i = 0; i < 3; i++) {
     f.x[i] = X0 + i * 37.25; f.y[i] = Y0 - i * 11.5; f.z[i] = 300 - i * 150.5; f.yaw[i] = 0.3 * i - 1;
     f.roll[i] = 0.7 - i * 0.6; f.pitch[i] = 0.12 * i; f.thrust[i] = 0.25 + 0.3 * i; f.kind[i] = i * 2;
-    f.side[i] = i & 1; f.turret[i] = i === 2 ? 1.1 : 0; f.cloak[i] = 1 - 0.3 * i; f.seed[i] = 1234567 * (i + 1);
+    f.side[i] = i & 1; f.paint[i] = i === 2 ? 1 : 0; f.turret[i] = i === 2 ? 1.1 : 0; f.cloak[i] = 1 - 0.3 * i; f.seed[i] = 1234567 * (i + 1);
     f.radius[i] = 12 + 4 * i;
   }
   f.bombCount = 2;
@@ -82,7 +82,7 @@ function filledFrame() {
   return f;
 }
 
-const FIELDS = ['x', 'y', 'z', 'yaw', 'roll', 'pitch', 'thrust', 'kind', 'side', 'turret', 'cloak', 'seed', 'radius'];
+const FIELDS = ['x', 'y', 'z', 'yaw', 'roll', 'pitch', 'thrust', 'kind', 'side', 'paint', 'turret', 'cloak', 'seed', 'radius'];
 const BOMB_FIELDS = ['bx', 'by', 'bz', 'bHeading', 'bT', 'bRadius', 'bAge', 'bSide'];
 
 test('blok `fighters`: pakowanie ↔ odczyt bit w bit (worker = off), pusty blok bez ramki, limity CAP', () => {
@@ -196,6 +196,31 @@ test('ramka: mgła i soczewka, kadr, maskowanie, rodzaj, strona, wieżyczka, zia
   assert.notEqual(frame.seed[0], frame.seed[1]);
 });
 
+test('malowanie piratów: maszyna piratów (isPirate) — 1, reszta 0; strona i malowanie w jednym polu bloku (off = worker)', () => {
+  const list = [
+    fighter({ friendly: false, isPirate: true }),
+    fighter({ friendly: false }),
+    fighter({ friendly: true })
+  ];
+  const frame = createFighterFrame(8);
+  fillFighterRenderFrame(list, frame, { lerp: 1, tickId: 0, dt: 0, isFighter: (e) => !!e.fighter });
+  assert.equal(frame.count, 3);
+  assert.deepEqual([...frame.paint.slice(0, 3)], [1, 0, 0]);
+  assert.deepEqual([...frame.side.slice(0, 3)], [0, 0, 1]);
+  // blok: pole SIDE = strona | malowanie << 1 — bez nowej kolumny rekordu
+  assert.equal(FIGHTER_BLOCK.ITEM.STRIDE, 13);
+  const blk = { f64: new Float64Array(fighterBlockSize()) };
+  createFighterBlock().pack(blk, { fighters: frame });
+  assert.equal(blk.f64[FIGHTER_BLOCK.HEAD + FIGHTER_BLOCK.ITEM.SIDE], 2, 'pirat: strona 0, malowanie 1');
+  const out = applyFighterBlock(blk, createFighterFrame(8));
+  assert.deepEqual([...out.paint.slice(0, 3)], [1, 0, 0]);
+  assert.deepEqual([...out.side.slice(0, 3)], [0, 0, 1]);  // kryterium gry (env.isPirate — w index.html resolveEntityFaction): frakcja piratów bez dawnej flagi
+  const byFaction = [fighter({ friendly: false, factionId: 'pirates' }), fighter({ friendly: false, factionId: 'mars' })];
+  fillFighterRenderFrame(byFaction, frame, { lerp: 1, tickId: 0, dt: 0, isFighter: (e) => !!e.fighter,
+    isPirate: (e) => e.factionId === 'pirates' || e.isPirate === true });
+  assert.deepEqual([...frame.paint.slice(0, 2)], [1, 0]);
+});
+
 test('bomby: poza celu w renderze, wysokość z₀ bombowca (0 → 60 j.) maleje do 0, mgła punktu', () => {
   const target = { x: X0, y: Y0, angle: 0, pos: { x: X0, y: Y0 }, vel: { x: 0, y: 0 } };
   const bombs = createFighterBombs({});
@@ -303,6 +328,8 @@ test('obraz: partia na rodzaj (rodzaj bez maszyn nie rysuje), bomby osobno, pocz
   // rekord 2 (rodzaj 4) niesie kąt wieżyczki 1,1 — partia podaje go do iS.y (obraca tylko część TURRET bryły)
   const d4 = meshes[4].geometry.getAttribute('iS').data.array;
   assert.ok(Math.abs(d4[13] - -1.1) < 1e-6, 'kąt wieżyczki w scenie = −kąt gry');
+  assert.equal(d4[15], 1, 'malowanie piratów w wolnym polu instancji (iS.w)');
+  assert.equal(meshes[0].geometry.getAttribute('iS').data.array[15], 0, 'zwykłe malowanie — 0');
   // daleki zoom: promień na ekranie nie mniejszy niż 4 px (jak dawny sprite), bomba — 2,2 px
   mod.update(frame, { x: X0, y: Y0, zoom: 0.05 }, null);
   assert.ok(Math.abs(meshes[0].geometry.getAttribute('iPos').data.array[3] - (4 / 0.05) / 12) < 1e-4, 'skala z progu px');
@@ -346,6 +373,7 @@ test('WGSL partii buduje się w Node: jeden materiał, najwyżej 8 buforów wier
   const w = buildWGSL(meshes[0]);
   assert.ok(w.vertex.length > 0 && w.fragment.length > 0);
   assert.ok(/discard/.test(w.fragment), 'rozpad maskowania (discard)');
+  assert.ok(/vFtPaint/.test(w.fragment) && /vFtPaint/.test(w.vertex), 'malowanie piratów z instancji (varying), bez wariantu materiału');
   const again = createFighters3D(fakeCore()).meshes();
   assert.equal(buildWGSL(again[3]).fragment, w.fragment, 'ten sam WGSL przy każdej budowie');
   assert.equal(buildWGSL(again[3]).vertex, w.vertex);

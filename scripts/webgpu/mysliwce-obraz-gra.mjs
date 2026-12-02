@@ -12,8 +12,9 @@
 // Wynik w --out: zrzuty PNG, raport.json (porównanie, liczby maszyn i bomb w obrazie, pipeline'y kompilowane
 // synchronicznie w klatkach od pojawienia się maszyn — strona i dziennik workera; ma być 0 — błędy strony i workera).
 // Gra użytkownika albo cudzy harness w tle — przerwanie przed startem (kod 3; `--mimoGry 1` — mimo to).
-//   node scripts/webgpu/mysliwce-obraz-gra.mjs [--alt 300] [--query renderWorker=1&izo=0] [--etapy porownanie,bitwa]
-//        [--seria 10] [--co 0.25] [--rozbieg 8] [--zblizenie 1700] [--out .tmp/mysliwce-3d/e2/<tag>] [--tag nazwa] [--port 5471]
+//   malowanie  — dwa rzędy sześciu rodzajów: zwykłe i z frakcją piratów (malowanie zastępcze), zrzut malowanie.png;
+//   node scripts/webgpu/mysliwce-obraz-gra.mjs [--alt 300] [--query renderWorker=1&izo=0] [--etapy porownanie,malowanie,bitwa]
+//        [--seria 10] [--co 0.25] [--rozbieg 8] [--zblizenie 1700] [--kadr cel|piraci] [--out .tmp/mysliwce-3d/e2/<tag>] [--tag nazwa] [--port 5471]
 import { readFileSync, mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parseArgs, startVite, startChrome, attachLogs, waitFor, evaluate, screenshotPng, repo, writeJson, sleep } from './wspolne.mjs';
@@ -32,6 +33,9 @@ const CO = Number(args.co || 0.25);
 const ROZBIEG = Number(args.rozbieg || 8);
 // Wysokość kadru serii zbliżeń [j.] (`--zblizenie 700` — bliżej: nurkowanie i przelot nad pancernikiem).
 const ZBLIZENIE = Number(args.zblizenie || 1700);
+// Środek serii zbliżeń: `cel` (pancernik, domyślnie) albo `piraci` — środek najbliższej pary maszyn piratów i swoich
+// (obie barwy w kadrze: malowanie piratów obok zwykłego).
+const KADR = String(args.kadr || 'cel');
 const INJECT = readFileSync(join(repo, 'scripts/webgpu/harness-strona.js'), 'utf8');
 
 if (args.mimoGry !== '1') {
@@ -239,6 +243,49 @@ try {
     await waitGame(0.5);
   }
 
+  if (STAGES.has('malowanie')) {
+    // Malowanie piratów (znak zastępczy): dwa rzędy po sześć rodzajów na wysokości ALT — wyżej zwykłe (sojusznicy),
+    // niżej z frakcją piratów (ten sam materiał, wartość instancji); świat stoi. Zrzut: malowanie.png.
+    const KINDS = ['fighter', 'interceptor', 'strike', 'bomber', 'torpedo', 'gunship'];
+    await ev(`(() => {
+      const s = window.ship, a = s.angle;
+      const cx = s.pos.x + Math.cos(a) * 2600, cy = s.pos.y + Math.sin(a) * 2600;
+      const pos = { x: cx, y: cy };
+      const got = [];
+      for (let k = 0; k < 4; k++) got.push(...[].concat(window.spawnCallInShip('fighter', { mode: 'friendly', spawnPos: pos, pos, spawnAngle: 0 }) || []));
+      const K = ${JSON.stringify(KINDS)};
+      const list = [];
+      got.forEach((f, i) => { if (i >= 12) { f.dead = true; return; } f.fighterDoctrine = K[i % 6]; f.__e2Keep = true; list.push(f); });
+      window.__e2Paint = list; window.__e2PaintC = { x: cx, y: cy };
+      return list.length;
+    })()`);
+    await waitGame(2);
+    const placeP = () => `(() => {
+      const c = window.__e2PaintC;
+      window.__e2Paint.forEach((f, i) => {
+        const pir = i >= 6;
+        f.isPirate = pir; f.factionId = pir ? 'pirates' : f.factionId; f.friendly = !pir;
+        f.x = c.x + ((i % 6) - 2.5) * 150; f.y = c.y + (pir ? 110 : -110); f.z = ${ALT}; f.vx = 0; f.vy = 0; f.vz = 0; f.angle = 0.5;
+        f.__flOmega = 0; f.__flOn = false; f.__flWz = ${ALT}; if (f.pos) { f.pos.x = f.x; f.pos.y = f.y; }
+        if (f.__fxBank) f.__fxBank[0] = 0;
+      });
+      return true;
+    })()`;
+    await ev(placeP());
+    await ev(LOOK('window.__e2PaintC.x', 'window.__e2PaintC.y', Number(args.malowanieKadr || 320)));
+    await waitGame(0.5);
+    await ev(placeP());
+    await ev('window.__harness.step(1).then(() => true)');
+    await settle(WORKER);
+    const fp = join(out, 'malowanie.png');
+    await screenshotPng(cdp, fp);
+    report.etapy.malowanie = { plik: fp, malowaniePiratow: await ev('[...window.FightersView.frame.paint.slice(0, window.FightersView.frame.count)].filter((p) => p === 1).length'),
+      wObrazie: await ev('window.FightersView.frame.count') };
+    console.log('malowanie', JSON.stringify(report.etapy.malowanie));
+    await ev(`(() => { for (const f of window.__e2Paint) f.dead = true; window.PortCargo.lookEnd(); return true; })()`);
+    await waitGame(0.5);
+  }
+
   if (STAGES.has('bitwa')) {
     const st = {};
     st.setup = await ev(`(() => {
@@ -266,16 +313,26 @@ try {
     const STATE = `(() => { const fr = window.FightersView.frame; let wys = 0, n3 = 0;
       const all = (window.npcs || []).filter((n) => n && !n.dead && (n.fighter || n.type === 'fighter' || n.type === 'interceptor'));
       for (const f of all) { wys += Math.abs(f.z || 0); n3++; }
-      return { maszyn: all.length, wObrazie: fr.count, bomb: fr.bombCount, sredniaWysokosc: n3 ? Math.round(wys / n3) : 0,
+      return { maszyn: all.length, piraci: all.filter((f) => f.isPirate === true || f.factionId === 'pirates' || f.faction === 'pirates').length, malowaniePiratow: [...fr.paint.slice(0, fr.count)].filter((p) => p === 1).length, wObrazie: fr.count, bomb: fr.bombCount, sredniaWysokosc: n3 ? Math.round(wys / n3) : 0,
         rodzaje: [...fr.kind.slice(0, fr.count)].reduce((m, k) => (m[k] = (m[k] || 0) + 1, m), {}) }; })()`;
     st.poRozbiegu = await ev(STATE);
     console.log('bitwa', JSON.stringify(st.setup), JSON.stringify(st.poRozbiegu));
     const seria = [];
     // dojazd kamery fabularnej i sprężyna zoomu (czas gry) — przed pierwszym kadrem serii
-    await ev(`(() => { const t = window.__e2Target; return t && !t.dead ? ${LOOK('t.x', 't.y', ZBLIZENIE)} : false; })()`);
+    const FOCUS = `(() => { const t = window.__e2Target; let fx = t && !t.dead ? t.x : NaN, fy = t && !t.dead ? t.y : NaN;
+      if (${JSON.stringify(KADR)} === 'piraci') {
+        const fs = (window.npcs || []).filter((n) => n && !n.dead && (n.fighter || n.type === 'fighter' || n.type === 'interceptor'));
+        let best = Infinity;
+        const pir = (e) => e.isPirate === true || e.factionId === 'pirates' || e.faction === 'pirates';
+        for (const a of fs) { if (!pir(a)) continue; for (const b of fs) { if (pir(b) || b.friendly !== true) continue;
+          const d = (a.x - b.x) ** 2 + (a.y - b.y) ** 2; if (d < best) { best = d; fx = (a.x + b.x) / 2; fy = (a.y + b.y) / 2; } } }
+      }
+      if (!Number.isFinite(fx)) return false;
+      return ${LOOK('fx', 'fy', ZBLIZENIE)}; })()`;
+    await ev(FOCUS);
     await waitGame(1.2);
     for (let i = 0; i < SERIA; i++) {
-      await ev(`(() => { const t = window.__e2Target; if (!t || t.dead) return false; return ${LOOK('t.x', 't.y', ZBLIZENIE)}; })()`);
+      await ev(FOCUS);
       // przejście kamery fabularnej (0,05 s) idzie czasem gry — pierwszy kadr też po krótkim kroku
       await waitGame(i > 0 ? CO : 1 / 60);
       await settle(WORKER);

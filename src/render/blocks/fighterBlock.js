@@ -3,7 +3,7 @@
 //
 // Gra (src/game/fighterRenderFrame.js: `fillFighterRenderFrame`, `fillFighterBombFrame`) składa ramkę obrazu maszyn:
 // poza w chwili klatki renderu (x, y, z z interpolacji między krokami fizyki, kurs), przechył, pochylenie nosa, ciąg,
-// rodzaj (doktryna), strona, kąt wieżyczki kanonierki, widoczność maskowania, stałe ziarno i promień; tylko maszyny
+// rodzaj (doktryna), strona i malowanie (bit 1 pola strony: 1 — piraci), kąt wieżyczki kanonierki, widoczność maskowania, stałe ziarno i promień; tylko maszyny
 // widoczne — mgłę wojny, kropki soczewki skoku i maskowanie rozstrzyga gra. Bomby: punkt upadku w pozie renderu celu,
 // wysokość, kurs, postęp spadania. Worker renderu (i tryb `off` na stronie) rysuje z niej partie
 // src/3d/fighters/fighters3D.js.
@@ -69,6 +69,8 @@ export function createFighterFrame(cap = B.CAP, bombCap = B.BOMB_CAP) {
     kind: new Uint8Array(n),
     /** Strona: 1 — gracz i sojusznicy, 0 — reszta. */
     side: new Uint8Array(n),
+    /** Malowanie kadłuba: 0 — zwykłe, 1 — piraci (znak zastępczy do czasu własnych modeli piratów). */
+    paint: new Uint8Array(n),
     seed: new Int32Array(n),
     bombCap: m,
     bombCount: 0,
@@ -94,7 +96,8 @@ export function packFighterBlock(F, frame) {
   for (let i = 0; i < n; i++, o += I.STRIDE) {
     F[o + I.X] = frame.x[i]; F[o + I.Y] = frame.y[i]; F[o + I.Z] = frame.z[i]; F[o + I.YAW] = frame.yaw[i];
     F[o + I.ROLL] = frame.roll[i]; F[o + I.PITCH] = frame.pitch[i]; F[o + I.THRUST] = frame.thrust[i];
-    F[o + I.KIND] = frame.kind[i]; F[o + I.SIDE] = frame.side[i]; F[o + I.TURRET] = frame.turret[i];
+    // Pole SIDE niesie stronę (bit 0) i malowanie (bit 1) — bez nowej kolumny rekordu.
+    F[o + I.KIND] = frame.kind[i]; F[o + I.SIDE] = (frame.side[i] & 1) | ((frame.paint[i] & 1) << 1); F[o + I.TURRET] = frame.turret[i];
     F[o + I.CLOAK] = frame.cloak[i]; F[o + I.SEED] = frame.seed[i]; F[o + I.RADIUS] = frame.radius[i];
   }
   const m = Math.min(frame?.bombCount | 0, B.BOMB_CAP, frame?.bombCap | 0);
@@ -131,7 +134,8 @@ export function applyFighterBlock(blk, out) {
   for (let i = 0; i < n; i++, o += I.STRIDE) {
     out.x[i] = F[o + I.X]; out.y[i] = F[o + I.Y]; out.z[i] = F[o + I.Z]; out.yaw[i] = F[o + I.YAW];
     out.roll[i] = F[o + I.ROLL]; out.pitch[i] = F[o + I.PITCH]; out.thrust[i] = F[o + I.THRUST];
-    out.kind[i] = F[o + I.KIND]; out.side[i] = F[o + I.SIDE]; out.turret[i] = F[o + I.TURRET];
+    const sp = F[o + I.SIDE] | 0;
+    out.kind[i] = F[o + I.KIND]; out.side[i] = sp & 1; out.paint[i] = (sp >> 1) & 1; out.turret[i] = F[o + I.TURRET];
     out.cloak[i] = F[o + I.CLOAK]; out.seed[i] = F[o + I.SEED]; out.radius[i] = F[o + I.RADIUS];
   }
   out.count = n;

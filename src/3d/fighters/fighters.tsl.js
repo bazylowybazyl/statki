@@ -37,6 +37,8 @@ export const FIGHTER_PART = Object.freeze({
 export const FIGHTER_PAINT = Object.freeze(['#d3d8de', '#2e333a', '#ffffff', '#174656', '#3b3d40', '#59626c', '#d9d6cc', '#1d2024', '#a4adb6']);
 /** Akcent strony: [wróg, swój] (barwy dawnych sprite'ów: #ff5555 / #55ccff). */
 export const FIGHTER_ACCENT = Object.freeze(['#ff4a40', '#3cc0ff']);
+/** Malowanie piratów (znak zastępczy do czasu własnych modeli): lakier i panele — grafit z brunatno-rdzawym odcieniem. */
+export const FIGHTER_PIRATE_PAINT = Object.freeze({ hull: '#6b5446', panel: '#8f5f43' });
 /** Żar dysz i lampa bomby (liniowe, HDR mnoży emisja instancji): [wróg, swój]. */
 const ENGINE_RGB = [[1.0, 0.5, 0.2], [0.45, 0.78, 1.0]];
 
@@ -419,6 +421,7 @@ function linearRow(hex) {
 export function buildFighterMaterial() {
   const rows = FIGHTER_PAINT.map(linearRow);
   rows.push(linearRow(FIGHTER_ACCENT[0]), linearRow(FIGHTER_ACCENT[1]));
+  rows.push(linearRow(FIGHTER_PIRATE_PAINT.hull), linearRow(FIGHTER_PIRATE_PAINT.panel));   // 11, 12
   const palette = uniformArray(rows, 'vec4').setName('fighterPaint');
   const m = new THREE.NodeMaterial();
   m.name = 'Mysliwce:bryla';
@@ -431,6 +434,7 @@ export function buildFighterMaterial() {
   const vN = varyingProperty('vec3', 'vFtN');
   const vState = varyingProperty('vec4', 'vFtState');
   const vPart = varyingProperty('float', 'vFtPart');
+  const vPaint = varyingProperty('float', 'vFtPaint');
   m.positionNode = Fn(() => {
     const iPos = attribute('iPos', 'vec4');
     const iF = attribute('iF', 'vec4');
@@ -452,6 +456,7 @@ export function buildFighterMaterial() {
     vN.assign(f.mul(ln.x).add(l.mul(ln.y)).add(u.mul(ln.z)));
     vState.assign(vec4(iF.w, iL.w, iS.x, fract(iS.z.mul(0.6180339))));
     vPart.assign(part);
+    vPaint.assign(iS.w);
     return iPos.xyz.add(f.mul(lp.x)).add(l.mul(lp.y)).add(u.mul(lp.z));
   })();
   const engF = vec3(...ENGINE_RGB[1]);
@@ -467,7 +472,10 @@ export function buildFighterMaterial() {
     If(mi.equal(P.ACCENT), () => {
       albedo.assign(mix(palette.element(9).rgb, palette.element(10).rgb, side));
     }).ElseIf(mi.equal(P.HULL), () => {
-      albedo.mulAssign(float(0.94).add(vState.w.mul(0.1)));
+      // malowanie piratów — wartość instancji (mix po atrybucie, ten sam graf i pipeline)
+      albedo.assign(mix(albedo, palette.element(11).rgb, vPaint).mul(float(0.94).add(vState.w.mul(0.1))));
+    }).ElseIf(mi.equal(P.PANEL), () => {
+      albedo.assign(mix(albedo, palette.element(12).rgb, vPaint));
     });
     const specK = float(0.35).toVar();
     const specPow = float(20.0).toVar();
@@ -532,16 +540,17 @@ export class FighterBatch {
 
   /**
    * Instancja: środek (x, y, z) w scenie względem początku siatki, skala, nos (fx, fy, fz) i lewe skrzydło (lx, ly, lz)
-   * — jednostkowe, prostopadłe; emisja (ciąg / lampa), strona 0 / 1, widoczność maskowania, kąt wieżyczki (scena), ziarno.
+   * — jednostkowe, prostopadłe; emisja (ciąg / lampa), strona 0 / 1, widoczność maskowania, kąt wieżyczki (scena), ziarno,
+   * malowanie 0 / 1 (piraci).
    */
-  push(x, y, z, scale, fx, fy, fz, lx, ly, lz, emit, side, cloak, turret, seed) {
+  push(x, y, z, scale, fx, fy, fz, lx, ly, lz, emit, side, cloak, turret, seed, paint = 0) {
     if (this.count >= this.capacity) return false;
     const o = this.count++ * FIGHTER_FLOATS;
     const d = this.data;
     d[o] = x; d[o + 1] = y; d[o + 2] = z; d[o + 3] = scale;
     d[o + 4] = fx; d[o + 5] = fy; d[o + 6] = fz; d[o + 7] = emit;
     d[o + 8] = lx; d[o + 9] = ly; d[o + 10] = lz; d[o + 11] = side;
-    d[o + 12] = cloak; d[o + 13] = turret; d[o + 14] = seed; d[o + 15] = 0;
+    d[o + 12] = cloak; d[o + 13] = turret; d[o + 14] = seed; d[o + 15] = paint;
     return true;
   }
 

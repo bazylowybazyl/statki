@@ -26209,6 +26209,17 @@
     const _fighterEnv = {
       lerp: 1, tickId: 0, dt: 0,
       isFighter: (e) => isFighterUnit(e),
+      // Malowanie piratów (znak zastępczy do własnych modeli): frakcja z resolveEntityFaction — jak reszta gry
+      // (factionId / faction, dawne isPirate); wynik w polach maszyny, przeliczany przy zmianie tych pól.
+      isPirate(e) {
+        const f = e.factionId ?? e.faction;
+        if (e.__fxPirF !== f || e.__fxPirP !== e.isPirate || e.__fxPir === undefined) {
+          e.__fxPirF = f;
+          e.__fxPirP = e.isPirate;
+          e.__fxPir = resolveEntityFaction(e) === FACTION.PIRATES;
+        }
+        return e.__fxPir;
+      },
       hidden: (e) => SensorSystem.hides(e) || e.__lensDot === true,
       cloakVis(e, x, y, z) {
         // maszyna nisko przy kadłubie maskowanego okrętu (start z hangaru) gaśnie z nim — wzór kapsuł (K5)
