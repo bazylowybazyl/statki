@@ -1,0 +1,641 @@
+{
+  "neon stolica z morzem i rzeką": [
+    {
+      "id": 0,
+      "city": 0,
+      "kind": "kapitol",
+      "local": [
+        0,
+        0
+      ],
+      "dir": [
+        0,
+        0,
+        1
+      ],
+      "radiusKm": 0.6,
+      "rot": 5.8144,
+      "shieldKm": 0,
+      "hp": "Infinity",
+      "alive": true
+    },
+    {
+      "id": 1,
+      "city": 0,
+      "kind": "oslona",
+      "local": [
+        -1.0692,
+        0.1526
+      ],
+      "dir": [
+        -0.00017819,
+        0.00002543,
+        0.99999998
+      ],
+      "radiusKm": 0.34,
+      "rot": 2.7826,
+      "shieldKm": 1.8,
+      "hp": 2,
+      "alive": true
+    },
+    {
+      "id": 2,
+      "city": 0,
+      "kind": "baza",
+      "local": [
+        -4.0824,
+        -1.8931
+      ],
+      "dir": [
+        -0.0006804,
+        -0.00031552,
+        0.99999972
+      ],
+      "radiusKm": 0.55,
+      "rot": 5.8134,
+      "shieldKm": 0,
+      "hp": 2,
+      "alive": true
+    },
+    {
+      "id": 3,
+      "city": 0,
+      "kind": "oslona",
+      "local": [
+        -4.3195,
+        -3.2406
+      ],
+      "dir": [
+        -0.00071992,
+        -0.00054011,
+        0.9999996
+      ],
+      "radiusKm": 0.34,
+      "rot": 6.2636,
+      "shieldKm": 1.8,
+      "hp": 2,
+      "alive": true
+    },
+    {
+      "id": 4,
+      "city": 0,
+      "kind": "bateria",
+      "local": [
+        -2.9595,
+        -3.3899
+      ],
+      "dir": [
+        -0.00049325,
+        -0.00056499,
+        0.99999972
+      ],
+      "radiusKm": 0.26,
+      "rot": 5.4282,
+      "shieldKm": 0,
+      "hp": 1,
+      "alive": true
+    },
+    {
+      "id": 5,
+      "city": 0,
+      "kind": "baza",
+      "local": [
+        1.2209,
+        4.518
+      ],
+      "dir": [
+        0.00020348,
+        0.00075299,
+        0.9999997
+      ],
+      "radiusKm": 0.55,
+      "rot": 1.6497,
+      "shieldKm": 0,
+      "hp": 2,
+      "alive": true
+    },
+    {
+      "id": 6,
+      "city": 0,
+      "kind": "bateria",
+      "local": [
+        6.147,
+        3.3903
+      ],
+      "dir": [
+        0.00102451,
+        0.00056505,
+        0.99999932
+      ],
+      "radiusKm": 0.26,
+      "rot": 3.7147,
+      "shieldKm": 0,
+      "hp": 1,
+      "alive": true
+    },
+    {
+      "id": 7,
+      "city": 0,
+      "kind": "bateria",
+      "local": [
+        -6.5189,
+        3.0567
+      ],
+      "dir": [
+        -0.00108649,
+        0.00050945,
+        0.99999928
+      ],
+      "radiusKm": 0.26,
+      "rot": 2.524,
+      "shieldKm": 0,
+      "hp": 1,
+      "alive": true
+    },
+    {
+      "id": 8,
+      "city": 0,
+      "kind": "bateria",
+      "local": [
+        1.2941,
+        -4.871
+      ],
+      "dir": [
+        0.00021568,
+        -0.00081184,
+        0.99999965
+      ],
+      "radiusKm": 0.26,
+      "rot": 3.7852,
+      "shieldKm": 0,
+      "hp": 1,
+      "alive": true
+    }
+  ],
+  "ziemski stolica bez morza": [
+    {
+      "id": 0,
+      "city": 0,
+      "kind": "kapitol",
+      "local": [
+        "-0",
+        0
+      ],
+      "dir": [
+        0,
+        0,
+        1
+      ],
+      "radiusKm": 0.6,
+      "rot": 5.8144,
+      "shieldKm": 0,
+      "hp": "Infinity",
+      "alive": true
+    },
+    {
+      "id": 1,
+      "city": 0,
+      "kind": "oslona",
+      "local": [
+        -0.9469,
+        -0.5194
+      ],
+      "dir": [
+        -0.00015781,
+        -0.00008657,
+        0.99999998
+      ],
+      "radiusKm": 0.34,
+      "rot": 2.7826,
+      "shieldKm": 1.8,
+      "hp": 2,
+      "alive": true
+    },
+    {
+      "id": 2,
+      "city": 0,
+      "kind": "baza",
+      "local": [
+        -2.1301,
+        -3.9639
+      ],
+      "dir": [
+        -0.00035501,
+        -0.00066066,
+        0.99999972
+      ],
+      "radiusKm": 0.55,
+      "rot": 5.8134,
+      "shieldKm": 0,
+      "hp": 2,
+      "alive": true
+    },
+    {
+      "id": 3,
+      "city": 0,
+      "kind": "oslona",
+      "local": [
+        -1.5112,
+        -5.1842
+      ],
+      "dir": [
+        -0.00025187,
+        -0.00086404,
+        0.9999996
+      ],
+      "radiusKm": 0.34,
+      "rot": 6.2636,
+      "shieldKm": 1.8,
+      "hp": 2,
+      "alive": true
+    },
+    {
+      "id": 4,
+      "city": 0,
+      "kind": "bateria",
+      "local": [
+        -0.3336,
+        -4.4876
+      ],
+      "dir": [
+        -0.0000556,
+        -0.00074794,
+        0.99999972
+      ],
+      "radiusKm": 0.26,
+      "rot": 5.4282,
+      "shieldKm": 0,
+      "hp": 1,
+      "alive": true
+    },
+    {
+      "id": 5,
+      "city": 0,
+      "kind": "baza",
+      "local": [
+        -1.7341,
+        4.3469
+      ],
+      "dir": [
+        -0.00028901,
+        0.00072448,
+        0.9999997
+      ],
+      "radiusKm": 0.55,
+      "rot": 1.6497,
+      "shieldKm": 0,
+      "hp": 2,
+      "alive": true
+    },
+    {
+      "id": 6,
+      "city": 0,
+      "kind": "bateria",
+      "local": [
+        2.8834,
+        6.4005
+      ],
+      "dir": [
+        0.00048057,
+        0.00106675,
+        0.99999932
+      ],
+      "radiusKm": 0.26,
+      "rot": 3.7147,
+      "shieldKm": 0,
+      "hp": 1,
+      "alive": true
+    },
+    {
+      "id": 7,
+      "city": 0,
+      "kind": "bateria",
+      "local": [
+        -7.0492,
+        -1.466
+      ],
+      "dir": [
+        -0.00117486,
+        -0.00024433,
+        0.99999928
+      ],
+      "radiusKm": 0.26,
+      "rot": 2.524,
+      "shieldKm": 0,
+      "hp": 1,
+      "alive": true
+    },
+    {
+      "id": 8,
+      "city": 0,
+      "kind": "bateria",
+      "local": [
+        3.9579,
+        -3.1204
+      ],
+      "dir": [
+        0.00065965,
+        -0.00052006,
+        0.99999965
+      ],
+      "radiusKm": 0.26,
+      "rot": 3.7852,
+      "shieldKm": 0,
+      "hp": 1,
+      "alive": true
+    }
+  ],
+  "monument stolica z morzem": [
+    {
+      "id": 0,
+      "city": 0,
+      "kind": "kapitol",
+      "local": [
+        0,
+        0
+      ],
+      "dir": [
+        0,
+        0,
+        1
+      ],
+      "radiusKm": 0.6,
+      "rot": 5.7656,
+      "shieldKm": 0,
+      "hp": "Infinity",
+      "alive": true
+    },
+    {
+      "id": 1,
+      "city": 0,
+      "kind": "oslona",
+      "local": [
+        -0.3565,
+        -1.1461
+      ],
+      "dir": [
+        -0.00005941,
+        -0.00019101,
+        0.99999998
+      ],
+      "radiusKm": 0.34,
+      "rot": 0.7057,
+      "shieldKm": 2,
+      "hp": 2,
+      "alive": true
+    },
+    {
+      "id": 2,
+      "city": 0,
+      "kind": "baza",
+      "local": [
+        -3.8465,
+        -3.196
+      ],
+      "dir": [
+        -0.00064108,
+        -0.00053267,
+        0.99999965
+      ],
+      "radiusKm": 0.55,
+      "rot": 1.8857,
+      "shieldKm": 0,
+      "hp": 2,
+      "alive": true
+    },
+    {
+      "id": 3,
+      "city": 0,
+      "kind": "oslona",
+      "local": [
+        -5.3123,
+        -2.7918
+      ],
+      "dir": [
+        -0.00088538,
+        -0.00046529,
+        0.9999995
+      ],
+      "radiusKm": 0.34,
+      "rot": 5.0174,
+      "shieldKm": 2,
+      "hp": 2,
+      "alive": true
+    },
+    {
+      "id": 4,
+      "city": 0,
+      "kind": "bateria",
+      "local": [
+        -4.8139,
+        -1.3552
+      ],
+      "dir": [
+        -0.00080231,
+        -0.00022587,
+        0.99999965
+      ],
+      "radiusKm": 0.26,
+      "rot": 1.5518,
+      "shieldKm": 0,
+      "hp": 1,
+      "alive": true
+    },
+    {
+      "id": 5,
+      "city": 0,
+      "kind": "baza",
+      "local": [
+        5.1176,
+        -0.9279
+      ],
+      "dir": [
+        0.00085293,
+        -0.00015465,
+        0.99999962
+      ],
+      "radiusKm": 0.55,
+      "rot": 4.4002,
+      "shieldKm": 0,
+      "hp": 2,
+      "alive": true
+    },
+    {
+      "id": 6,
+      "city": 0,
+      "kind": "bateria",
+      "local": [
+        6.3337,
+        4.5551
+      ],
+      "dir": [
+        0.00105561,
+        0.00075918,
+        0.99999915
+      ],
+      "radiusKm": 0.26,
+      "rot": 1.139,
+      "shieldKm": 0,
+      "hp": 1,
+      "alive": true
+    },
+    {
+      "id": 7,
+      "city": 0,
+      "kind": "bateria",
+      "local": [
+        -0.0387,
+        -8.0015
+      ],
+      "dir": [
+        -0.00000644,
+        -0.00133358,
+        0.99999911
+      ],
+      "radiusKm": 0.26,
+      "rot": 4.9596,
+      "shieldKm": 0,
+      "hp": 1,
+      "alive": true
+    },
+    {
+      "id": 8,
+      "city": 0,
+      "kind": "bateria",
+      "local": [
+        -4.2733,
+        3.621
+      ],
+      "dir": [
+        -0.00071221,
+        0.0006035,
+        0.99999956
+      ],
+      "radiusKm": 0.26,
+      "rot": 2.8742,
+      "shieldKm": 0,
+      "hp": 1,
+      "alive": true
+    }
+  ],
+  "neon miasto 6 km": [
+    {
+      "id": 0,
+      "city": 0,
+      "kind": "oslona",
+      "local": [
+        -0.3688,
+        -0.8824
+      ],
+      "dir": [
+        -0.00006147,
+        -0.00014707,
+        0.99999999
+      ],
+      "radiusKm": 0.34,
+      "rot": 2.0661,
+      "shieldKm": 1.2,
+      "hp": 2,
+      "alive": true
+    },
+    {
+      "id": 1,
+      "city": 0,
+      "kind": "bateria",
+      "local": [
+        3.6728,
+        -0.4955
+      ],
+      "dir": [
+        0.00061213,
+        -0.00008258,
+        0.99999981
+      ],
+      "radiusKm": 0.26,
+      "rot": 2.6476,
+      "shieldKm": 0,
+      "hp": 1,
+      "alive": true
+    }
+  ],
+  "ziemski miasto 11 km": [
+    {
+      "id": 0,
+      "city": 0,
+      "kind": "oslona",
+      "local": [
+        1.6849,
+        0.4929
+      ],
+      "dir": [
+        0.00028081,
+        0.00008215,
+        0.99999996
+      ],
+      "radiusKm": 0.34,
+      "rot": 3.4503,
+      "shieldKm": 2.2,
+      "hp": 2,
+      "alive": true
+    },
+    {
+      "id": 1,
+      "city": 0,
+      "kind": "bateria",
+      "local": [
+        -3.5348,
+        5.8121
+      ],
+      "dir": [
+        -0.00058913,
+        0.00096868,
+        0.99999936
+      ],
+      "radiusKm": 0.26,
+      "rot": 3.5121,
+      "shieldKm": 0,
+      "hp": 1,
+      "alive": true
+    }
+  ],
+  "monument miasto 5 km bez morza": [
+    {
+      "id": 0,
+      "city": 0,
+      "kind": "oslona",
+      "local": [
+        -0.781,
+        0.1732
+      ],
+      "dir": [
+        -0.00013017,
+        0.00002887,
+        0.99999999
+      ],
+      "radiusKm": 0.34,
+      "rot": 2.1977,
+      "shieldKm": 1,
+      "hp": 2,
+      "alive": true
+    },
+    {
+      "id": 1,
+      "city": 0,
+      "kind": "bateria",
+      "local": [
+        0.135,
+        -3.0971
+      ],
+      "dir": [
+        0.0000225,
+        -0.00051618,
+        0.99999987
+      ],
+      "radiusKm": 0.26,
+      "rot": 1.0286,
+      "shieldKm": 0,
+      "hp": 1,
+      "alive": true
+    }
+  ]
+}

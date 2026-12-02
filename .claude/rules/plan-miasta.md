@@ -1,0 +1,146 @@
+---
+paths:
+  - "src/game/cityPlan/**"
+  - "dema/plan-miasta.html"
+  - "dema/plan-miasta.js"
+  - "tests/cityPlan.test.mjs"
+  - "tests/helpers/cityPlanCele.json"
+---
+# Plan miasta na planecie: strefy, drogi, kolej, korytarze powietrzne (moduł niewpięty)
+
+> Reguła obszaru. Zasady przekrojowe i indeks: `AGENTS.md`. Stan i zasady w czasie teraźniejszym; historia i pomiary — do `docs/`.
+
+## Stan (2026-12-02)
+
+- PLAN miasta przyszłości jako DANE: czysty moduł `src/game/cityPlan/` (bez three, DOM, `Math.random`; przeglądarka
+  i Node) + płaska mapa kontrolna `dema/plan-miasta.html` (Canvas 2D). Niewpięty: układ brył
+  (`dema/budynki-miasta/uklad.js`) ani mapa planety (`src/3d/planetGen/planetGenCity.tsl.js`) go jeszcze nie czytają.
+- Cel użytkownika: miasto jest sceną rozgrywki — ostrzał z orbity (baterie, osłony, bazy) → desant → RTS „w stylu
+  Empire at War”, przejęcie kapitolu, bez rozbudowy bazy (reguła `planeta-z-bliska`, „Miasta na planecie”). Prośba
+  o plan, dosłownie: „cala infrastruktura - drogi, skrzyzowania, rozmieszczenie(centrum, obrzeza), dzielnica
+  fabryczna, autostrady, drogi "powietrzne" dla latajacych samochodow”.
+- Decyzje użytkownika, które plan respektuje: miasto z OSIEDLI jak na ringu (plan nie przesuwa osiedli, oddaje im
+  oczka „zabudowa”); każdy budynek z własnego ziarna; style frakcji (Terra Nova białe czyste, Mars czerwony
+  cyberpunk, złomiarze ze złomu); wymiary z gotowych rzeczy — plan stoi na siatce układu brył, nie wprowadza nowej.
+- Role stref w rozgrywce (przemysł = cel ostrzału, energetyka gasi dzielnice i osłony, kosmodrom = desant) to
+  PROPOZYCJA sesji zlecającej, nie decyzja — plan daje pod nie dane (`energia`, działka kosmodromu), nic nie wymusza.
+
+## Pliki
+
+- `siatkaMiasta.js` — podstawa wspólna z `ukladMiasta`: obrys (64 promienie z harmonik ziarna), brzeg (cięciwa za
+  najdalszym ku morzu celem), oczka 250 × 180 m obrócone o `rot`, bloki 3 × 3, pola celów, aleja monumentu, punkty
+  i typy dzielnic, aleje między dzielnicami. Odtwarza KROK W KROK reguły `uklad.js` — zmiana tam = ta sama zmiana
+  tutaj (test zgodności niżej). Jedyna różnica: rekord z `sea: null` (albo [0, 0]) to miasto BEZ morza
+  (`brzeg.d` = null); `ukladMiasta` dziś zawsze stawia brzeg, a miasta `planetCities` zawsze mają morze.
+- `geometria.js` — odcinki, łamane, objazd okręgów (`ominOkregi`: łuk po okręgu od wejścia do wyjścia; okręgi
+  nachodzące na siebie łączy okrąg je obejmujący; łamana cała w okręgu → pusta), obcięcie półpłaszczyzną,
+  prostokąt z zaokrąglonymi rogami w układzie siatki.
+- `grafDrog.js` — `GrafDrog`: węzły, krawędzie z klasą, kratka indeksu, `wstawLamana(pts, klasa, { laczy })`
+  (przecięcie z krawędzią e: `laczy(e)` → wspólny węzeł, inaczej przejazd bezkolizyjny w `przejazdy`), składowa
+  spójna, `aGwiazdka` (koszt = długość / prędkość klasy × waga). `KLASY_DROG`: ulica 26 m 50 km/h, aleja 60 m,
+  arteria 70 m, autostrada 90 m 130 km/h (estakada), dojazd 14 m.
+- `planMiasta.js` — `planMiasta(miasto, cele, { rzeka })` i tabele (`STREFY`, `UZYCIA`, `STYLE_PLANU`,
+  `POZIOMY_POWIETRZA`, `ZAKAZ_LOTOW`, `WEZEL_R`, `DZIALKI`).
+- `zapytaniaPlanu.js` — `strefaW`, `uzycieW`, `dzielnicaW`, `dzialkaW`, `oczkoW`, `najblizszaDroga`,
+  `trasa(plan, x0, y0, x1, y1, { klasy, waga })` → { punkty, dl, czas, krawedzie }; indeks w `WeakMap` (plan zostaje
+  czystymi danymi, da się go serializować).
+- Wejście jak w `ukladMiasta`: rekord `planetCities` (`radiusKm`, `sea`, `rot`, `seed`, `style`, `capital`,
+  opcjonalnie `kind`) i `cityTargets([rekord], rKm)`. Wyjście w METRACH, x = wschód, y = północ, środek miasta = 0.
+
+## Wynik planu (pola)
+
+- `oczka` { N, W, uzycie, strefa, dzielnica, dzialka } — raster (2N + 1)² oczek, indeks `(i + N) · W + (j + N)`;
+  `UZYCIA`: poza, zabudowa, cel, droga, dzialka, plac, woda, brzeg. Tylko „zabudowa” idzie pod osiedla układu brył.
+  `STREFY`: poza, centrum, srodmiescie, osiedla, przemysl, energetyka, kosmodrom, port, obrzeza.
+- `dzielnice` (te same id, typ i środek co w układzie brył + `strefa`), `strefy` (oczek, środek), `przemysl` (id
+  dzielnic), `port` (odcinek brzegu), `plac` (środek, promień placu, drogi placu, centrum).
+- `drogi` { wezly [{ id, x, y, typ: skrzyzowanie | swiatla | wezel | brama | wylot | punkt | koniec }], krawedzie
+  [{ id, a, b, klasa, szer, dl, poziom, linia, most, teren }] } — graf spójny (składowa ze środkiem miasta).
+- `obwodnica`, `arterie` [{ typ siatka | przekatna | os, punkty, wylot }], `wezly` (węzły wielopoziomowe: typ
+  koniczyna / turbina / polkoniczyna, promień rzutu, `ramiona` [{ krawedz, klasa, kat }], działka), `wyloty`,
+  `mosty` [{ typ most | wiadukt, … }], `rzeka`.
+- `kolej` { h: 24, linie [{ nazwa M1 | M2 | M3 | T1, rodzaj, zamknieta, punkty, dl }], stacje [{ x, y, linie, typ
+  zwykla | przesiadkowa | centralna, dzialka }] }.
+- `powietrze` { poziomy, korytarze [{ poziom, h, szer, rola, punkty, zamknieta }], ladowiska [{ typ hub | kosmodrom |
+  port | przemysl | stacja | dach, korytarz, dolot }], zakazane [{ cel, kind, x, y, r }] }.
+- `dzialki` [{ id, rodzaj, strefa, i0, j0, ni, nj, x, y, obrot, dl, gl, oczek, dojazd, … }] — prostokąt oczek;
+  rzut = ni · 250 − 26 × nj · 180 − 26 m (ulice brzegowe poza działką), długi bok wzdłuż u (`obrot` = `rot`).
+  Kosmodrom ma `pady`, węzeł — `r` i `typWezla`, stacja — `stacja`.
+- `energia` { elektrownia, podstacje [{ dzialka, zasila [dzielnice], cele [id celów] }] } — każda dzielnica z jednej
+  podstacji (grupy ~4 dzielnic), cel z najbliższej.
+- `cele` (jak w układzie + `dojazd` — węzeł grafu, `brama` — węzeł na skraju pola).
+
+## Zasady planu (rozstrzygnięcia sesji, nie decyzje użytkownika)
+
+- ULICE to linie między BLOKAMI (co 750 m w u, 540 m w v), graf na rogach bloków. Ulice między oczkami w bloku
+  należą do osiedla (kompleks przykrywa je podium) i nie są w grafie.
+- SZEROKIE drogi zajmują całe RZĘDY OCZEK (jak aleja dzielnic w układzie brył — rząd oddany przez dalszą dzielnicę):
+  arteria wzdłuż siatki — rząd / kolumna skrajna bloku (±1), obwodnica — wewnętrzna kolumna / rząd bloku
+  zewnętrznego (3k + 2: blok wewnątrz zostaje pełny). Odcinki poza siatką (przekątne, łuki rogów obwodnicy, objazdy
+  pól, droga nabrzeżna) zajmują oczka dotknięte pasem jezdni. Pas szerokiej drogi = `uzycie` „droga”.
+- CENTRUM: plac wokół kapitolu (miasto bez kapitolu — plac ratusza w środku) i droga placu (aleja) — z niej wychodzą
+  ARTERIE: cztery wzdłuż siatki, przekątne wg stylu (neon 4, ziemski 2, monument 0; miasto do 12 km najwyżej 2),
+  w monumencie oś od przodu kapitolu (aleja układu brył, 320 m). Arteria nie wchodzi w kąt < 40° od osi.
+- OBWODNICA: prostokąt siatki z zaokrąglonymi rogami ~0,7 promienia obrysu (bok z najmniejszą liczbą pól celów
+  w pobliżu), od morza obcięta przed nabrzeżem; łączy się z arteriami w WĘZŁACH, nad resztą — wiadukty.
+  Za węzłem arteria przechodzi w AUTOSTRADĘ WYLOTOWĄ (bez skrzyżowań w poziomie) do obrysu i 900 m w teren
+  (krawędzie `teren`, węzeł `wylot`). Arteria, która trafia w drogę nabrzeżną, kończy się na niej (bez wylotu).
+- DROGA NABRZEŻNA (aleja) biegnie 13 m za pasem nabrzeży (`brzeg.d` − 153 m); ulice z rogów na lądzie dochodzą do niej
+  łącznikami.
+- POLA CELÓW zostają tam, gdzie daje je `cityTargets`: drogi je omijają (zapas: połowa jezdni + 30 m), do każdego celu
+  prowadzi dojazd z bramą na skraju pola. Działki i ulice nie wchodzą na pola.
+- STREFY: z typu dzielnicy układu (śródmieście / osiedla / obrzeża), PRZEMYSŁ — dzielnice poza śródmieściem przy
+  morzu (bez morza — z wiatrem z ziarna), ~7–13% dzielnic wg stylu, spójna grupa; PORT — pas 750 m od brzegu na
+  odcinku najbliżej przemysłu; CENTRUM — do max(plac + 700 m, 0,1 R) od środka; KOSMODROM i ENERGETYKA — działki.
+- DZIAŁKI (kolejność, każda tylko na oczkach „zabudowa”): węzły (koło rzutu), kosmodrom (3 × 2 bloki w stolicy,
+  2 × 2 w mieście, mniejsze jako zapas; na zewnątrz, od strony lądu, przy autostradzie wylotowej), elektrownia (pełny
+  blok na skraju przemysłu, przy morzu), przemysł i terminale portu (blok albo prostokąt 3 × 2 / 2 × 3 w bloku),
+  obrzeża (odsalarnia / stacja wody, recykling przy przemyśle, farmy pod szkłem), podstacje, stacje kolei (oczko
+  najbliżej stacji), zajezdnia (3 × 1 w przemyśle przy linii).
+- KOLEJ magnetyczna jedzie ESTAKADĄ NAD szerokimi drogami (trasa A* z wagami: arteria 1, autostrada 1,15, aleja 1,3,
+  ulica 6) — nad zabudową nie ma miejsca (podia 16 m, wieże do 675 m). M1: kosmodrom → centrum → port (albo
+  przemysł); M2: w poprzek, między węzłami obwodnicy; M3: obwodowa nad obwodnicą (stolica albo od `kolejObwodowa`);
+  T1: towarowa port → przemysł. Stacje co `stacjaCo` (neon 1,2 km, ziemski 1,4, monument 1,6; obwodowa × 1,4), wspólne
+  przy przecięciach linii. Gdzie arterii brak, trasa schodkuje ulicami (widać na mapie) — do poprawy przy wpięciu.
+- KORYTARZE powietrzne: poziom 1 (90 m) nad alejami — między wieżami, poziom 2 (220 m) nad arteriami, poziom 3 (750 m,
+  ponad wieżami do 675 m) — tranzyt z placu do kosmodromu, portu i przemysłu oraz obwodowy nad obwodnicą. Style:
+  neon 1 + 2 + 3, ziemski 1 + 3 (arterie na 1), monument 2 + 3. Omijają strefy ZAKAZANE wokół celów (pole +
+  bateria 700 m, osłona i baza 450 m, kapitol 150 m). Lądowiska łączą się dolotem z najbliższym korytarzem.
+- RZEKA: miasto u ujścia (`kind: 'ujscie'`) dostaje kanał od brzegu w głąb lądu z ziarna (`opcje.rzeka` — łamana [km]
+  podana przez wołającego zastępuje go); oczka „woda”, każda droga przez rzekę — most. Kanał z ziarna NIE jest rzeką
+  z mapy spływu planety — przy wpięciu łamaną daje wypiek planety.
+
+## Jak plan mają czytać układ brył i mapa planety (propozycja, niezrobione)
+
+- `ukladMiasta(miasto, cele, { plan })`: oczko wolne ⇔ `plan.oczka.uzycie` = zabudowa (powody siatki są te same, plan
+  dokłada drogi, działki, plac i wodę), dzielnice z planu (te same id); strefa wybiera zestaw klocków (przemysł —
+  hale i warsztaty, port — magazyny przy nabrzeżach, obrzeża — niska zabudowa); działki → bryły budowli w `x, y,
+  obrot`. Grunt (ulice, pasy dróg, plac, nabrzeża) — warstwa gruntu z grafu i rastra planu.
+- `planetGenCity.tsl.js`: CPU wypieka z planu mapę miasta (klasa drogi / użycie / strefa, ~20 m na teksel, jedna
+  tekstura na miasto albo atlas) i `cityAt` próbkuje ją w układzie lokalnym [km] zamiast własnego wzoru ulic
+  w obrysie; drogi wylotowe z `plan.wyloty` zamiast sześciu kątów z haszu; poza obrysem wzór pól bez zmian.
+
+## Weryfikacja
+
+- Testy: `node --test "tests/cityPlan.test.mjs"` — sześć miast (trzy style, z morzem i bez, stolice i miasta 5–11 km):
+  powtarzalność (serializacja), graf spójny, dojazd do celów, działek i stref, działki bez kolizji z celami i sobą,
+  drogi poza polami (autostrady z zapasem połowy jezdni), plan w obrysie (poza wylotami), węzły, kolej, korytarze poza
+  strefami zakazanymi, zasilanie wszystkich dzielnic, zapytania (trasa z kosmodromu do każdego celu) oraz zgodność
+  z `ukladMiasta` (R, obrys, brzeg, siatka, dzielnice, aleje) — gdy plik dema istnieje.
+- CELE W TESTACH: żywe `cityTargets`, gdy `src/3d/planetGen/planetGenSiege.js` istnieje, inaczej nagrane
+  `tests/helpers/cityPlanCele.json` (czyste pobranie repo bez pracy sesji miasta). `CITYPLAN_CELE=nagrane` wymusza
+  nagranie, `CITYPLAN_CELE=zapisz` odświeża je z żywego modułu. Mapa dema ładuje moduł celów dynamicznie — bez niego
+  rysuje plan bez celów.
+- Mapa: `dema/plan-miasta.html?styl=neon|ziemski|monument&r=9&morze=1|0&kat=-37&rot=0.35&ziarno=417.3&stolica=1|0&rzeka=1|0`
+  (`&zoom=3&x=600&y=0` — kadr startowy). Zrzuty bez Vite: serwer statyczny + `chrome --headless=new --screenshot`
+  (Canvas 2D, bez WebGPU).
+
+## Pułapki
+
+- `ominOkregi` z okręgami nachodzącymi na siebie bez łączenia „odbijał” łamaną między nimi (korytarz między bazą
+  a osłoną wchodził w obie strefy) — łączenie w okrąg obejmujący jest konieczne; łamana całkiem w okręgu wraca pusta,
+  wołający ją pomija (ramię arterii, rzeka, obwodnica, droga nabrzeżna).
+- Wierzchołek łamanej wstawianej bez łączenia (autostrada) nie może przyklejać się do cudzego węzła w pobliżu — byłby
+  skrzyżowaniem w poziomie; `wstawLamana` tworzy dla wierzchołków nowe węzły (wyjątek: węzeł przecięcia dodany chwilę
+  wcześniej).
+- Droga nabrzeżna bez łączników z ulicami odpadała od grafu przy obcięciu do składowej spójnej.
