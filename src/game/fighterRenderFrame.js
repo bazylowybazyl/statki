@@ -149,7 +149,8 @@ export function fillFighterRenderFrame(list, frame, env) {
  * Bomby lotnicze → ramka (`frame.bombCount`): `bombs` — pula z `createFighterBombs` (list + count). env:
  *   renderPose(target, out) → bool — poza celu W RENDERZE { x, y, angle } (kadłub interpolowany; bez — z kroku fizyki),
  *   visible(x, y) → bool          — punkt widoczny (mgła wojny, soczewka); bez — wszystkie.
- * Wysokość: z₀ · (1 − t), z₀ — wysokość bombowca przy zrzucie (`bomb.z0`), przy 0 — `bombDropZ`.
+ * Wysokość: z₀ · (1 − t), z₀ — wysokość bombowca przy zrzucie (`bomb.z0`), przy 0 — `bombDropZ`. Bomba spadku 3D
+ * (`bomb.mode3`, myśliwce 3D E4) leci w świecie: położenie rozgrywki (px → x, pz → z) interpolowane alfą `env.lerp`.
  */
 export function fillFighterBombFrame(bombs, frame, env = null) {
   frame.bombCount = 0;
@@ -168,6 +169,24 @@ export function fillFighterBombFrame(bombs, frame, env = null) {
     let wx = b.x;
     let wy = b.y;
     let h = Number(b.heading) || 0;
+    if (b.mode3 === true) {
+      // Spadek 3D (E4): bomba leci w świecie — położenie rozgrywki interpolowane między krokami fizyki (alfa klatki).
+      const a = env && Number.isFinite(env.lerp) ? env.lerp : 1;
+      wx = b.px + (b.x - b.px) * a;
+      wy = b.py + (b.y - b.py) * a;
+      if (!Number.isFinite(wx) || !Number.isFinite(wy)) continue;
+      if (visible !== null && !visible(wx, wy)) continue;
+      frame.bx[m] = wx;
+      frame.by[m] = wy;
+      frame.bz[m] = b.pz + (b.z - b.pz) * a;
+      frame.bHeading[m] = h;
+      frame.bT[m] = t;
+      frame.bRadius[m] = Number(b.radius) > 0 ? Number(b.radius) : 5;
+      frame.bAge[m] = Number(b.age) || 0;
+      frame.bSide[m] = b.friendly ? 1 : 0;
+      m++;
+      continue;
+    }
     if (renderPose !== null && !b.orphan && b.target && renderPose(b.target, _rp) === true) {
       const rc = Math.cos(_rp.angle);
       const rs = Math.sin(_rp.angle);

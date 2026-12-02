@@ -191,7 +191,7 @@ function createPulse() {
   return {
     active: false, style: BEAM.PULSE, family: null, x0: 0, y0: 0, x1: 0, y1: 0, cvx: 0, cvy: 0, ct0: 0, cclock: CLOCK_SIM,
     width: 7, col: HDR_FALLBACK, life: 0.15, age: 0, hitAt: 0, hitDone: false, hit: false, hnx: 0, hny: 0,
-    hitEntity: null, seed: 0
+    hitEntity: null, seed: 0, z0: 0, z1: 0
   };
 }
 function createRicochet() {
@@ -718,7 +718,8 @@ export const WeaponFx = {
     const sx = Number(beam.startX); const sy = Number(beam.startY);
     const ex = Number(beam.endX); const ey = Number(beam.endY);
     if (!Number.isFinite(sx + sy + ex + ey)) return;
-    this._firePulse(w, recipe, style, sx, sy, ex, ey, shooter, beam.hitEntity || null, beam.nx, beam.ny, Number(beam.width) || 5, pre);
+    this._firePulse(w, recipe, style, sx, sy, ex, ey, shooter, beam.hitEntity || null, beam.nx, beam.ny, Number(beam.width) || 5, pre,
+      Number(beam.startZ) || 0, Number(beam.endZ) || 0);
   },
 
   /**
@@ -726,7 +727,7 @@ export const WeaponFx = {
    * (PULSE_SPEED), trafienie po dojściu — sam obraz (obrażenia liczy gra). Pierścień o stałej
    * pojemności — najstarszy nadpisywany.
    */
-  _firePulse(w, recipe, style, sx, sy, ex, ey, shooter, hitEntity, nx, ny, gameWidth, pre = undefined) {
+  _firePulse(w, recipe, style, sx, sy, ex, ey, shooter, hitEntity, nx, ny, gameWidth, pre = undefined, z0 = 0, z1 = 0) {
     const inView = this._inView(sx, sy) || this._inView(ex, ey);
     // wylot (błysk, odrzut wieżyczki) — też poza kadrem: odrzut prowadzi Turret2D
     const dx = ex - sx; const dy = ey - sy;
@@ -741,6 +742,8 @@ export const WeaponFx = {
     P.style = style;
     P.family = w.fx;
     P.x0 = sx; P.y0 = sy; P.x1 = ex; P.y1 = ey;
+    // Myśliwce 3D (E4): wysokość wylotu i końca (laser PD do maszyny w powietrzu, laser myśliwca); płaskie — 0.
+    P.z0 = z0; P.z1 = z1;
     writeCarrier(shooter, sx, sy, false, _carrier2);
     P.cvx = _carrier2.vx; P.cvy = _carrier2.vy; P.ct0 = _carrier2.t0; P.cclock = _carrier2.clock;
     P.width = cfg.width * (style === BEAM.PULSE ? Math.max(0.6, gameWidth / 5) : 1);
@@ -761,12 +764,12 @@ export const WeaponFx = {
    * Laser obrony punktowej gracza (ciwsStep): wylot z wieżyczki p_aux, impuls do celu, trafienie.
    * Rakietę zestrzeloną laserem obsługuje dodatkowo spawnBulletImpactEffect (wybuch).
    */
-  pdLaser(weaponId, x0, y0, x1, y1, shooter, target, pre = undefined) {
+  pdLaser(weaponId, x0, y0, x1, y1, shooter, target, pre = undefined, z0 = 0, z1 = 0) {
     if (!this.available) return false;
     const w = weaponCtx(weaponId);
     const recipe = RECIPES[w.fx] || RECIPES.laserPD;
     this.stats.shots++;
-    this._firePulse(w, recipe, BEAM.PD, x0, y0, x1, y1, shooter, target || null, x0 - x1, y0 - y1, 5, pre);
+    this._firePulse(w, recipe, BEAM.PD, x0, y0, x1, y1, shooter, target || null, x0 - x1, y0 - y1, 5, pre, Number(z0) || 0, Number(z1) || 0);
     return true;
   },
 
@@ -860,7 +863,7 @@ export const WeaponFx = {
       const T = SimClock.now(p.cclock) - p.ct0;
       const ax = p.x0 + p.cvx * T; const ay = p.y0 + p.cvy * T;
       const bx = p.x1 + p.cvx * T; const by = p.y1 + p.cvy * T;
-      beams.addRgb(ax - ox, -ay - oy, bx - ox, -by - oy, p.style, wdt, p.col[0], p.col[1], p.col[2], power, p.seed, p.age);
+      beams.addRgb(ax - ox, -ay - oy, bx - ox, -by - oy, p.style, wdt, p.col[0], p.col[1], p.col[2], power, p.seed, p.age, p.z0, 1, 1, p.z1);
       if (p.hit && p.style === BEAM.PULSE && p.age >= p.hitAt) this.ctx.lights.point(bx, by, 1.0, 0.3, 0.3, 2 * power, 180, 30);
     }
     // promienie śmierci i ich ładowanie (ten sam bufor wiązek tej klatki)

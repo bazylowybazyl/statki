@@ -31,6 +31,32 @@ export function ciwsShotHitsRocket(b, bx0, by0, rb, span, reach) {
   return cx * cx + cy * cy <= hitR * hitR;
 }
 
+/**
+ * To samo w 3D (myśliwce 3D, E4): rakieta z rozgrywką 3D (`rb.z3` — torpeda lotnicza zrzucona z wysokości) i pocisk
+ * obrony punktowej — wysokość pocisku na końcu kroku `bz1` (pocisk płaski: 0), jego prędkość pionowa `bvz`.
+ */
+export function ciwsShotHitsRocket3D(b, bx0, by0, bz1, bvz, rb, span, reach) {
+  const ex = b.x - rb.x;
+  const ey = b.y - rb.y;
+  if (ex > reach || ex < -reach || ey > reach || ey < -reach) return false;
+  const hitR = (b.r || 2) + (rb.r || 5);
+  const rz = Number(rb.z) || 0;
+  const ez = bz1 - rz;
+  const sx = bx0 - rb.x + (Number(rb.vx) || 0) * span;
+  const sy = by0 - rb.y + (Number(rb.vy) || 0) * span;
+  const sz = (bz1 - bvz * span) - rz + (Number(rb.vz) || 0) * span;
+  const segX = ex - sx;
+  const segY = ey - sy;
+  const segZ = ez - sz;
+  const segL2 = segX * segX + segY * segY + segZ * segZ;
+  let u = segL2 > 1e-9 ? -(sx * segX + sy * segY + sz * segZ) / segL2 : 1;
+  u = u < 0 ? 0 : (u > 1 ? 1 : u);
+  const cx = sx + segX * u;
+  const cy = sy + segY * u;
+  const cz = sz + segZ * u;
+  return cx * cx + cy * cy + cz * cz <= hitR * hitR;
+}
+
 /** Wstępne odrzucenie dla pocisku: droga względna w kroku (pocisk + najszybsza rakieta ~6000 j/s) + zapas. */
 export function ciwsRocketReach(b, span) {
   return (Math.abs(b.vx) + Math.abs(b.vy) + 6000) * span + 24;

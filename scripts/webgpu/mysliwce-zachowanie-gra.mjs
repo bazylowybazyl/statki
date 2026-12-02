@@ -17,6 +17,10 @@
 // (nurkowanie z góry / wznoszenie spod kadłuba), kroki w pasie kadłuba nad jego obrysem (pas — window.hullBandOf, obrys —
 // window.fighterOverHull; poza startem i lądowaniem ma być ~0), najmniejszy prześwit nad obrysem, awaryjne wypchnięcia
 // pilota, zmiany znaku vz na minutę (ping-pong w pionie), czas przy suficie (|z| > 580), starty z hangaru i lądowania.
+// Myśliwce 3D (etap E4 — broń w 3D): liczniki rozgrywki 3D z window.Weapons3DStats (trafienia pocisków 3D w kadłub /
+// tarczę w pasie, w myśliwca — kula, wejścia w pas nad pokładem, przeloty nad / pod pasem, maszyny pominięte przez broń
+// płaską), trafienia obrony punktowej i flaku w myśliwce (z wysokością celu: p10 / p50 / p90), torpedy zestrzelone
+// (z wysokością przy zestrzeleniu), bomby: zrzucone / na kadłub / w tarczę / chybione. Kod sprzed E4 — liczniki 3D null.
 // Sonda, która się nie wpięła (zmieniona sygnatura w index.html), albo scenariusz bez torów — błąd (kod wyjścia 1).
 // Gra użytkownika albo cudzy harness w tle — przerwanie przed startem (kod 3; `--mimoGry 1` — mimo to).
 //   node scripts/webgpu/mysliwce-zachowanie-gra.mjs [--scen atak,obrona,kociol,role,torpedy] [--czas 40]
@@ -63,11 +67,12 @@ const SONDY = [
   ['applyDamageToNPC(hitNPC, npcDamage * entryK.hp,', 'window.__fp.hit(b, hitNPC, 0), applyDamageToNPC(hitNPC, npcDamage * entryK.hp,'],
   ['registerShieldImpact(hitNPC, hitX, hitY, npcDamage, shieldFxClassForBullet(b));', 'window.__fp.hit(b, hitNPC, 1); registerShieldImpact(hitNPC, hitX, hitY, npcDamage, shieldFxClassForBullet(b));'],
   ['if (hitType === \'player\') applyPlayerDamage(damage, beamDmgOpts);', 'window.__fp.beamHit(shooter, hitEntity, beamHitShield); if (hitType === \'player\') applyPlayerDamage(damage, beamDmgOpts);'],
+  // Obrażenia NPC: trafienia obrony punktowej i flaku w myśliwce (E4 — z wysokością celu), potem nieśmiertelność scen.
   ['function applyDamageToNPC(npc, dmg, cause = \'default\', opts = {}, byPlayer = false) {',
-    'function applyDamageToNPC(npc, dmg, cause = \'default\', opts = {}, byPlayer = false) { if (window.__fpInvul && npc && npc.mission) return;'],
-  // Obrona punktowa strąca rakietę / torpedę kanwy (los torped myśliwców).
+    'function applyDamageToNPC(npc, dmg, cause = \'default\', opts = {}, byPlayer = false) { if (window.__fp) window.__fp.dmg(npc, cause); if (window.__fpInvul && npc && npc.mission) return;'],
+  // Obrona punktowa strąca rakietę / torpedę kanwy (los torped myśliwców; E4 — wysokość torpedy przy trafieniu PD).
   ['function killRocketThreat(rb, cause, fxScale, damage) {',
-    'function killRocketThreat(rb, cause, fxScale, damage) { if (rb && rb.life > 0) rb.__fpKilled = cause || 1;']
+    'function killRocketThreat(rb, cause, fxScale, damage) { if (rb && rb.life > 0) { rb.__fpKilled = cause || 1; if (window.__fp) window.__fp.pdTorp(rb, cause); }']
 ];
 
 const { server, base } = await startVite(PORT);
@@ -116,6 +121,18 @@ await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: `(() => {
     ids: new Map(), meta: [], tids: new WeakMap(), tidN: 0,
     data: new Float32Array(F * 600000), n: 0,
     shots: [], hits: [], beams: [], landings: [], hulls: [], hullsTick: -1,
+    // E4: trafienia PD / flak w myśliwce [przyczyna, strona celu (1 — gracza), z] i w torpedy [przyczyna, z]
+    pd: [], pdT: [],
+    dmg(npc, cause) {
+      if (!fp.on || !npc || !isF(npc)) return;
+      const c = cause === 'ciws' ? 1 : (cause === 'flak' ? 2 : (cause === 'laser_pd' ? 3 : 0));
+      if (c) fp.pd.push(c, npc.friendly === true ? 1 : 0, Number(npc.z) || 0);
+    },
+    pdTorp(rb, cause) {
+      if (!fp.on || !rb || rb.type !== 'torpedo') return;
+      const c = cause === 'ciws' ? 1 : (cause === 'flak' ? 2 : (cause === 'laser' ? 3 : 0));
+      fp.pdT.push(c, Number(rb.z) || 0);
+    },
     idOf(n) {
       let id = fp.ids.get(n);
       if (id === undefined) {
@@ -128,6 +145,9 @@ await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: `(() => {
     tidOf(t) { if (!t) return -1; let k = fp.tids.get(t); if (k === undefined) { k = ++fp.tidN; fp.tids.set(t, k); } return k; },
     kindOf(t) { if (!t) return 0; if (t === window.ship) return 3; return isF(t) ? 1 : 2; },
     reset() { fp.ids = new Map(); fp.meta = []; fp.tids = new WeakMap(); fp.tidN = 0; fp.n = 0; fp.tick = 0; fp.shots = []; fp.hits = []; fp.beams = []; fp.landings = [];
+      fp.pd = []; fp.pdT = [];
+      if (window.Weapons3DStats && window.Weapons3DStats.reset) window.Weapons3DStats.reset();
+      if (window.FighterBombs && window.FighterBombs.stats) for (const k of Object.keys(window.FighterBombs.stats)) window.FighterBombs.stats[k] = 0;
       fp.torps = new Map(); fp.torpStats = { odpalone: 0, trafione: 0, wTarcze: 0, zestrzelone: 0, zasieg: 0, inne: 0, minOdlChybionych: [] }; },
     // Los każdej torpedy myśliwca: trafienie (kadłub / tarcza), zestrzelenie przez obronę punktową, koniec zasięgu.
     torps: new Map(), torpStats: { odpalone: 0, trafione: 0, wTarcze: 0, zestrzelone: 0, zasieg: 0, inne: 0, minOdlChybionych: [] },
@@ -221,7 +241,10 @@ await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: `(() => {
       fp.hits.push(fp.tick, fp.idOf(b.source), fp.kindOf(t), shield ? 1 : 0);
     },
     beamHit(shooter, target, shield) {
-      if (!fp.on || !isF(shooter)) return;
+      if (!fp.on) return;
+      // E4: laser PD okrętu NPC w myśliwca (z wysokością celu)
+      if (!isF(shooter) && target && isF(target._realEntity || target)) { const t = target._realEntity || target; fp.pd.push(4, t.friendly === true ? 1 : 0, Number(t.z) || 0); }
+      if (!isF(shooter)) return;
       const t = target && (target._realEntity || target);
       fp.beams.push(fp.tick, fp.idOf(shooter), fp.kindOf(t), shield ? 1 : 0);
     }
@@ -664,6 +687,32 @@ try {
       piraci: (m) => !m.friendly
     };
     const res = { setup, zrzuty, probek: data.length / F, torpedy: await ev('window.__fp.torpStats'), ladowania: await ev('window.__fp.landings') };
+    // E4: broń w 3D — liczniki rozgrywki 3D, obrona punktowa w myśliwce i torpedy (z wysokością celu), bomby.
+    res.bron3D = await ev('window.Weapons3DStats ? Object.fromEntries(Object.entries(window.Weapons3DStats).filter(([, v]) => typeof v === "number")) : null');
+    {
+      const pd = await ev('window.__fp.pd');
+      const pdT = await ev('window.__fp.pdT');
+      const NAZWY = { 1: 'ciws', 2: 'flak', 3: 'laserGracza', 4: 'laserNpc' };
+      const out = {};
+      for (const [strona, sv] of [['wMysliwceGracza', 1], ['wMysliwcePiratow', 0]]) {
+        const zs = [];
+        const by = {};
+        for (let i = 0; i < pd.length; i += 3) {
+          if (pd[i + 1] !== sv) continue;
+          by[NAZWY[pd[i]]] = (by[NAZWY[pd[i]]] || 0) + 1;
+          zs.push(pd[i + 2]);
+        }
+        if (zs.length) out[strona] = { n: zs.length, wg: by, z_p10_p50_p90: [Math.round(pct(zs, 0.1)), Math.round(pct(zs, 0.5)), Math.round(pct(zs, 0.9))] };
+      }
+      if (pdT.length) {
+        const zs = []; const by = {};
+        for (let i = 0; i < pdT.length; i += 2) { by[NAZWY[pdT[i]] || 'inne'] = (by[NAZWY[pdT[i]] || 'inne'] || 0) + 1; zs.push(pdT[i + 1]); }
+        out.wTorpedy = { n: zs.length, wg: by, z_p10_p50_p90: [Math.round(pct(zs, 0.1)), Math.round(pct(zs, 0.5)), Math.round(pct(zs, 0.9))] };
+      }
+      res.obronaPunktowa = out;
+    }
+    res.bomby = await ev('window.FighterBombs ? { ...(window.FighterBombs.stats || {}) } : null');
+    console.log(scen, 'bron3D', JSON.stringify(res.bron3D), 'PD', JSON.stringify(res.obronaPunktowa), 'bomby', JSON.stringify(res.bomby));
     if (!res.probek || !meta.length) {
       bledy.push(`${scen}: tory puste (sonda npcStep nic nie zapisała)`);
       console.error(scen, 'TORY PUSTE');
@@ -681,7 +730,6 @@ try {
           okno: 10, ile: 4, zakres: 5000, filtr: (q) => q.friendly && q.sq === sq
         });
       }
-      res.bomby = await ev('window.FighterBombs ? { ...(window.FighterBombs.stats || {}) } : null');
       wyniki.scen[scen] = res;
       console.log(scen, JSON.stringify({ bomber: res.bomber, torpedo: res.torpedo, gunship: res.gunship, bomby: res.bomby }, null, 1));
       continue;

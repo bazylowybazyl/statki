@@ -13,7 +13,7 @@ import {
 
 // Widoki wielokrotnego użytku (WeaponFx czyta je w trakcie wywołania i nie zatrzymuje).
 const _detail = { weaponId: null, shooter: null, x: 0, y: 0, isBeam: false, beamMode: null, beam: null, dirX: 0, dirY: 0 };
-const _beam = { kind: undefined, mode: undefined, startX: 0, startY: 0, endX: 0, endY: 0, width: 0, hitEntity: null, nx: 0, ny: 0, emitterUid: undefined };
+const _beam = { kind: undefined, mode: undefined, startX: 0, startY: 0, endX: 0, endY: 0, width: 0, hitEntity: null, nx: 0, ny: 0, emitterUid: undefined, startZ: 0, endZ: 0 };
 const _shot = { x: 0, y: 0, angle: 0, scale: 1, shake: 0, entity: null };
 const _bullet = { vfxKey: undefined, type: undefined, vx: 0, vy: 0, ivx: 0, ivy: 0, z: 0, owner: undefined, weaponSize: undefined, flakBurstRadius: 0, __ref: null };
 const _hit = { nx: 0, ny: 0, relVx: 0, relVy: 0, entity: null, kind: undefined, through: false, ric: false, ricDirX: 0, ricDirY: 0, ricSpeed: 0, ricLife: 0 };
@@ -74,6 +74,7 @@ function onShot(r, d, o) {
     b.width = d[o + S.B_WIDTH];
     b.hitEntity = r.ent(d, o + S.B_HIT);
     b.nx = d[o + S.B_NX]; b.ny = d[o + S.B_NY];
+    b.startZ = d[o + S.B_SZ]; b.endZ = d[o + S.B_EZ];
     det.beam = b;
   } else {
     det.beam = null;
@@ -89,7 +90,7 @@ function onPdLaser(r, d, o) {
   const P = PD_LASER;
   const pre = readMuzzle(r, d, o + P.MUZZLE);
   WeaponFx.pdLaser(r.str(d[o + P.WEAPON]), d[o + P.X0], d[o + P.Y0], d[o + P.X1], d[o + P.Y1],
-    r.ent(d, o + P.SHOOTER), r.ent(d, o + P.TARGET), pre);
+    r.ent(d, o + P.SHOOTER), r.ent(d, o + P.TARGET), pre, d[o + P.Z0], d[o + P.Z1]);
   _shot.entity = null;
 }
 

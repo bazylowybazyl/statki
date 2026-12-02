@@ -41,6 +41,7 @@ import {
 } from '../game/flight/fighterFlight.js';
 import { getFighterSquadronDef, STRIKE_CRAFT_DOCTRINES } from '../data/fighterSquadrons.js';
 import { hullBandOf } from '../data/hullBands.js';
+import { bombFallTime, FIGHTER_BOMB_FALL_ACCEL } from '../game/fighterBombs.js';
 
 const _leadScratch = { x: 0, y: 0 };
 const _lead2Scratch = { x: 0, y: 0 };
@@ -72,6 +73,8 @@ const GUN_CONE = 0.28;
 export const FIGHTER_AI_TUNE = {
   /** Prędkość podejścia nad okręt (ułamek maks.) — wolniej = dłuższe okno ognia w przelocie. */
   strafeSpeed: 0.78,
+  /** To samo w 3D (E4): nurkowanie z ogniem tylko, póki nos jest na pasie kadłuba — wolniejsze podejście = dłuższe okno ognia. */
+  strafeSpeed3D: 0.66,
   /** Bombowiec nad kadłubem — prędkość i sufit skrętu (prosty, spokojny przelot). */
   bombSpeed: 0.78,
   bombRunTurnDeg: 45,
@@ -103,14 +106,16 @@ export const FIGHTER_AI_TUNE = {
   /** Wyprzedzenie prześwitu: czas [s] ponad czas wyjścia z pasa przy climbRate, i zapas [j.]. */
   hullLead: 0.3,
   hullMargin: 180,
-  /** Przelot nad okrętem: kąt nurkowania [°], najmniejsze zejście nurkowania [j.], co które podejście od dołu,
-   *  wysokość podejścia od dołu [j. pod płaszczyzną]. */
+  /** Przelot nad okrętem: kąt nurkowania [°], początek nurkowania [× zasięg działka przed punktem celowania — E4],
+   *  najmniejsze zejście nurkowania [j.], co które podejście od dołu, wysokość podejścia od dołu [j. pod płaszczyzną]. */
   diveDeg: 15,
+  diveLead: 1.3,
   diveMinDrop: 150,
   belowEvery: 3,
   underAlt: 280,
-  /** Bombowiec: wysokość bombardowania nad zTop [j.]. */
+  /** Bombowiec: wysokość bombardowania nad zTop [j.]; zapas punktu upadku w głąb obrysu wzdłuż drogi bomby [j.] (E4). */
   bombClear: 90,
+  bombInset: 35,
   /** Torpedowiec: wysokość zrzutu [j.] i tolerancja przy zrzucie [j.]. */
   torpDropAlt: 100,
   torpDropTol: 70,
@@ -219,6 +224,27 @@ function targetGeom(t) {
   const r = Math.max(20, Number(t?.radius) || 50);
   out.r = r; out.halfLen = r; out.halfWid = r * 0.6; out.axis = Number(t?.angle) || 0;
   return out;
+}
+
+// BOMBA 3D (E4): punkt upadku bomby zrzuconej teraz (prawdziwy spadek — bomba niesie prędkość bombowca względem celu,
+// src/game/fighterBombs.js impactPoint); bez puli bomb — punkt pod maszyną.
+const _bombImpact = { x: 0, y: 0, t: 0 };
+function bombLandsOnHull(npc, target, def) {
+  const fb = (typeof window !== 'undefined') ? window.FighterBombs : null;
+  if (fb && typeof fb.impactPoint === 'function' && fb.impactPoint(npc, target, _bombImpact, def)) {
+    const ix = _bombImpact.x;
+    const iy = _bombImpact.y;
+    if (!overHull(target, ix, iy)) return false;
+    // Zapas wzdłuż drogi bomby (bombInset): punkt upadku co najmniej tyle w głąb obrysu od strony nadlotu i przed
+    // drugim brzegiem — cel obraca się i przyspiesza w czasie spadku, a takt mózgu (20 Hz) łapie brzeg z opóźnieniem.
+    const dx = ix - npc.x;
+    const dy = iy - npc.y;
+    const L = Math.sqrt(dx * dx + dy * dy);
+    if (!(L > 1)) return true;
+    const m = FIGHTER_AI_TUNE.bombInset / L;
+    return overHull(target, ix - dx * m, iy - dy * m) && overHull(target, ix + dx * m, iy + dy * m);
+  }
+  return overHull(target, npc.x, npc.y);
 }
 
 /** Czy punkt leży nad kadłubem celu (bomba spadnie na pancerz). */
@@ -1245,7 +1271,9 @@ function strafeBelow(npc, pass) {
 function strafeApproachAlt(npc, band, below, env) {
   const T = FIGHTER_AI_TUNE;
   const lim = FIGHTER_FLIGHT_TUNE.altCeil - T.altMargin;
-  const glide = env.gunRange * Math.tan(T.diveDeg * Math.PI / 180);
+  // E4: nurkowanie zaczyna się diveLead × zasięgu działka przed punktem celowania — w zasięgu nos jest już w dół na pasie
+  // (bramka ognia 3D), nie dopiero w trakcie przejścia z lotu poziomego.
+  const glide = env.gunRange * T.diveLead * Math.tan(T.diveDeg * Math.PI / 180);
   let z;
   if (below) z = Math.min(-T.underAlt, band.zBot - T.hullClear - T.diveMinDrop, band.zBot - glide);
   else z = Math.max(fighterBaseAlt(npc), band.zTop + T.hullClear + T.diveMinDrop, band.zTop + glide);
@@ -1284,7 +1312,7 @@ function runStrafe(npc, target, tx, ty, dist, env, spec, dt, doctrine) {
     const aimX = lead.x + ax * off;
     const aimY = lead.y + ay * off;
     const aimAng = Math.atan2(aimY - npc.y, aimX - npc.x);
-    flyTo(npc, aimX, aimY, spec.maxSpeed * FIGHTER_AI_TUNE.strafeSpeed, Infinity, aimAng, true);
+    flyTo(npc, aimX, aimY, spec.maxSpeed * (flat ? FIGHTER_AI_TUNE.strafeSpeed : FIGHTER_AI_TUNE.strafeSpeed3D), Infinity, aimAng, true);
     if (!flat) {
       // NURKOWANIE: ścieżka schodzenia pod kątem diveDeg na punkt celowania na kadłubie — wyrównanie tuż nad pasem
       // (zTop + prześwit) nad tym punktem; nos w dół, promień nosa trafia w pancerz; od dołu — lustrzanie (wznoszenie
@@ -1386,6 +1414,9 @@ function runBombRun(npc, target, tx, ty, dist, env, spec, dt) {
   // 3D: stała wysokość bombardowania nad pasem kadłuba (zTop + bombClear) przez cały nalot (ustawienie na osi,
   // przelot, dobieg) — bez manewrów w pionie w pętlach ustawienia (wspólny budżet przeciążenia poszerzał je).
   const bombAlt = T.flat ? 0 : hullBandOf(target._realEntity || target).zTop + T.bombClear;
+  // 3D (E4): bomba spada bombClear j. przez czas spadku i niesie prędkość bombowca — upada o tyle PRZED punktem zrzutu.
+  // Nalot zaczyna się (i kończy) wcześniej o tę drogę; zrzut, gdy punkt UPADKU jest nad kadłubem (bombLandsOnHull).
+  const lead = T.flat ? 0 : spec.maxSpeed * T.bombSpeed * bombFallTime(T.bombClear, 0, FIGHTER_BOMB_FALL_ACCEL);
   const sp = Math.hypot(npc.vx || 0, npc.vy || 0);
   const myHead = sp > 50 ? Math.atan2(npc.vy, npc.vx) : (npc.angle || 0);
   const runAng = Math.atan2(ay, ax);
@@ -1404,10 +1435,10 @@ function runBombRun(npc, target, tx, ty, dist, env, spec, dt) {
     const corr = Math.min(Math.PI / 2, Math.abs(lat) / Math.max(300, env.turnR * 1.1)) * Math.sign(lat);
     const aligned = Math.abs(wrapPi(myHead - runAng)) < 0.45;
     // Miejsce na zawrót (≈ promień) i zbieganie na oś (≈ 3 promienie) przed punktem wejścia.
-    const room = half + env.ipDist + env.turnR;
+    const room = half + env.ipDist + env.turnR + lead;
     if (npc.__setupAway === undefined) npc.__setupAway = !aligned && along > -room;
     if (npc.__setupAway && along < -(room + env.turnR)) npc.__setupAway = false;
-    if (!npc.__setupAway && along > -half - 200 && npc.subT > 0.5) {
+    if (!npc.__setupAway && along > -half - 200 - lead && npc.subT > 0.5) {
       // Wejście minięte bez wyrównania — nowy nalot z tej strony, po której maszyna jest teraz.
       npc.__runInit = false;
       return;
@@ -1417,7 +1448,7 @@ function runBombRun(npc, target, tx, ty, dist, env, spec, dt) {
     // Zawrót z prędkością narożną (ciaśniejsza pętla — promień ~0,75 tego przy pełnej prędkości).
     const turning = Math.abs(wrapPi(heading - myHead)) > 0.7;
     flyHeading(npc, heading, turning ? spec.cornerSpeed : spec.maxSpeed, Infinity, NaN, true);
-    if ((Math.abs(wrapPi(myHead - runAng)) < 0.3 && along < -half - 200 && Math.abs(lat) < Math.max(g.halfWid, 200)) || npc.subT > 25) {
+    if ((Math.abs(wrapPi(myHead - runAng)) < 0.3 && along < -half - 200 - lead && Math.abs(lat) < Math.max(g.halfWid, 200)) || npc.subT > 25) {
       npc.sub = 'in';
       npc.subT = 0;
       npc.__setupAway = undefined;
@@ -1434,16 +1465,20 @@ function runBombRun(npc, target, tx, ty, dist, env, spec, dt) {
     const runSpeed = spec.maxSpeed * T.bombSpeed;
     if (!T.flat) wantAlt(bombAlt);
     setFighterIntent(npc, Math.cos(h) * runSpeed + targetVx(target), Math.sin(h) * runSpeed + targetVy(target), T.bombRunTurnDeg, NaN);
-    if (npc.__bombCd <= 0 && npc.mslAmmo > 0 && npc.__bombsPass < T.bombsPerPass && overHull(target, npc.x, npc.y)) {
+    if (npc.__bombCd <= 0 && npc.mslAmmo > 0 && npc.__bombsPass < T.bombsPerPass) {
       const MASTER_WEAPONS = (typeof window !== 'undefined' && window.MASTER_WEAPONS) || {};
       const def = MASTER_WEAPONS[npc.msl || 'fighter_bomb'];
-      if (def && window.FighterBombs?.drop?.(npc, target, def)) {
+      if (def && (T.flat ? overHull(target, npc.x, npc.y) : bombLandsOnHull(npc, target, def))
+        && window.FighterBombs?.drop?.(npc, target, def)) {
         npc.mslAmmo--;
         npc.__bombsPass++;
-        npc.__bombCd = Math.max(0.12, Number(def.cooldown) || 0.25);
+        // 3D (E4): seria bomb gęściej — kolejne punkty upadku co ~1/3 drogi nad kadłubem (przy dawnym odstępie 0,25 s
+        // druga bomba upadała już za kadłubem: okno zrzutu zaczyna się o drogę spadku wcześniej, a kończy na brzegu).
+        npc.__bombCd = T.flat ? Math.max(0.12, Number(def.cooldown) || 0.25)
+          : Math.max(0.05, Math.min(Number(def.cooldown) || 0.25, half / (T.bombsPerPass * runSpeed)));
       }
     }
-    if (along > half + 250 || npc.subT > 10) {
+    if (along > half + 250 - lead || npc.subT > 10) {
       npc.sub = 'out';
       npc.subT = 0;
     }

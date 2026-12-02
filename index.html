@@ -1143,7 +1143,7 @@
     } from "./src/game/shipChips.js";
     import { resolveNpcSpecFrameId, selectSpecSlots } from "./src/game/npcWeaponSpec.js";
     import { isPointDefenseWeapon } from "./src/ai/pointDefenseTargeting.js";
-    import { createPdBeamHit, resolvePdBeamHit } from "./src/game/pdBeamFastPath.js";
+    import { createPdBeamHit, resolvePdBeamHit, resolvePdBeamHit3D } from "./src/game/pdBeamFastPath.js";
     import { spatialCellKey } from "./src/game/spatialCellKey.js";
     import { WeaponShotBus } from "./src/game/weaponShotBus.js";
     import { continuousBeamState, continuousBeamAngle } from "./src/game/continuousBeam.js";
@@ -1183,7 +1183,7 @@
     } from "./src/game/megafreighterTrain.js";
     import { BulletSpatialGrid } from "./src/game/bulletSpatialGrid.js";
     import { shouldRemoveProjectileAfterImpact, stepProjectileKinematics, projectileStepSpan, segmentCircleToi } from "./src/game/projectileTrajectory.js";
-    import { ciwsShotHitsRocket, ciwsRocketReach, RocketThreatGrid } from "./src/game/rocketIntercept.js";
+    import { ciwsShotHitsRocket, ciwsShotHitsRocket3D, ciwsRocketReach, RocketThreatGrid } from "./src/game/rocketIntercept.js";
     import { FixedStepCadence } from "./src/game/fixedStepCadence.js";
     import { stepDecay120 } from "./src/game/stepDecay.js";
     import { stepCameraZoom, cameraZoomBase, wheelDeltaPx, syncCameraZoomLimits, cameraZoomFloor } from "./src/game/cameraZoom.js";
@@ -1698,6 +1698,12 @@
     import { stepFighterFlight, FIGHTER_FLIGHT_TUNE, bumpFighterFlightTune } from "./src/game/flight/fighterFlight.js";
     // Pionowy pas kadłuba (myśliwce 3D, E3): prześwit AI myśliwców, separacja myśliwiec–okręt; E4 — pas trafień.
     import { hullBandOf } from "./src/data/hullBands.js";
+    // Broń w 3D (myśliwce 3D, E4): pocisk z rozgrywką 3D (pas kadłuba, kula myśliwca), wyprzedzenie 3D, torpeda lotnicza.
+    import {
+      WEAPONS3D_TUNE, WEAPONS3D_STATS, isCraft, craftZ, flatShotReaches, bandSpan, segmentSphereToi, leadAim3D,
+      shipAimHeight, torpedoDescentVz
+    } from "./src/game/weapons3D.js";
+    import { FIGHTER_AI_TUNE } from "./src/ai/fighterAI.js";
     import {
       getCallInHullFrame,
       getCallInSpawnPolicy,
@@ -6857,8 +6863,10 @@
     // gotowość renderu dla bramek gry i reguły __renderedByThree.
     installWeaponFxCommands(RenderCommands.reader);
     RenderCommands.setReady(() => WeaponFx.available, () => WeaponFx._ready === true);
-    // Kamery 3D: pocisk startuje na wysokości lufy strzelca (b.visZ0, raz — przy pierwszym rysowaniu) i schodzi
+    // Kamery 3D: pocisk PŁASKI startuje na wysokości lufy strzelca (b.visZ0, raz — przy pierwszym rysowaniu) i schodzi
     // do płaszczyzny gry (połowa drogi w ~0,17 s), więc trafia w burtę celu; SAM WYGLĄD — lot i trafienia 2D.
+    // AGENT: pole `b.z` ma dwa znaczenia — pocisk z rozgrywką 3D (`b.z3`, broń myśliwców, PD / flak do celu w powietrzu)
+    // niesie w nim wysokość rozgrywki i tu jest pomijany; nie nadpisuj `b.z` pocisku `z3` z obrazu.
     const SHOT3D_DROP_TAU = 0.25;
     function syncShotVisualHeights() {
       const list = window.bullets;
@@ -6867,6 +6875,9 @@
       const now = SimClock.sim;
       for (let i = 0; i < list.length; i++) {
         const b = list[i];
+        // Broń w 3D (E4): wysokość pocisku `z3` to rozgrywka (b.z, b.vz) — obraz jej nie nadpisuje, rysuje się tam,
+        // gdzie pocisk jest. Wysokość obrazu dostają tylko pociski płaskie.
+        if (b.z3 === true) continue;
         if (b.visZ0 === undefined) b.visZ0 = view ? turretMuzzleZ(b.source, b.x, b.y) : 0;
         if (!(b.visZ0 > 0)) continue;
         const age = Math.max(0, now - (Number(b.bornSim) || now));
@@ -11412,7 +11423,7 @@
     // hitEntity + nx, ny — trafiony kadłub i normalna powierzchni (tylko dla efektu).
     const _beamEventScratch = {
       startX: 0, startY: 0, endX: 0, endY: 0, width: 5, mode: 'pulse', kind: 'pulse', emitterUid: null,
-      hitEntity: null, nx: 0, ny: 0
+      hitEntity: null, nx: 0, ny: 0, startZ: 0, endZ: 0
     };
     const PD_BEAM_DEPS = {
       shieldRayEnter: getEntityShieldRayEnter,
@@ -11420,6 +11431,8 @@
         ? HullBodies.sweep(entity, x0, y0, x1, y1, radius)
         : null),
       hullRadius: getBeamTargetRadius,
+      // Broń w 3D (E4): pionowy pas kadłuba — wiązka nad / pod pasem mija okręt (resolvePdBeamHit3D).
+      bandOf: hullBandOf,
       get playerShip() { return window.ship; }
     };
 
@@ -11501,6 +11514,9 @@
         if (pt === shooter) continue;
         // Wiązka myśliwca (laser PD przechwytujących) przechodzi przez swoich (src/game/friendlyFire.js).
         if (beamPassesAlly(shooter, pt, playerShip)) continue;
+        // Myśliwce 3D (E4): wiązka płaska (z = 0) mija maszynę nad / pod płaszczyzną (laser myśliwca i PD do celu
+        // w powietrzu idą przez resolvePdBeamHit3D).
+        if (pt.fighter === true && !flatShotReaches(pt)) continue;
         // Blokująca tarcza: wiązka kończy się na wejściu w jej OBRYS (shieldSystem —
         // ten sam kształt co efekt tarczy i test pocisków). Dawniej przy `shield.val > 0`
         // (także z tarczą wyłączoną) był to okrąg max(w, h) · 0,75 wokół środka — laser
@@ -11676,6 +11692,101 @@
       window.rocketSystem3D.planNextSalvo(targets);
     }
 
+    // === BROŃ W 3D (myśliwce 3D, etap E4 — src/game/weapons3D.js, reguła `mysliwce`, „Broń w 3D”) ===
+    // Strzał z ROZGRYWKĄ 3D: myśliwiec (z jego wysokości; okręt — wzdłuż nosa, wysokość celowania w pasie kadłuba;
+    // myśliwiec i torpeda — wyprzedzenie 3D) albo obrona punktowa / flak do celu w powietrzu (maszyna nad płaszczyzną,
+    // torpeda lotnicza). Wynik: kąt w poziomie, cos / sin pochylenia, wysokość wylotu, odziedziczona vz i odległość do
+    // punktu celowania (zapalnik flaku). Null — strzał płaski jak dotąd (działa główne, rakiety, `?mysliwcePlasko=1`).
+    // Wiązki: speed = Infinity (bez wyprzedzenia). Bez alokacji.
+    window.Weapons3DTune = WEAPONS3D_TUNE;
+    window.Weapons3DStats = WEAPONS3D_STATS;
+    function fighters3DOn() { return FIGHTER_AI_TUNE.flat !== true; }
+    // Cel w powietrzu w rozgrywce: maszyna nad / pod płaszczyzną albo pocisk z rozgrywką 3D (torpeda lotnicza).
+    function isAirTarget(t) {
+      if (!t) return false;
+      if (t.z3 === true) return true;
+      return t.fighter === true && craftZ(t) !== 0;
+    }
+    function airTargetZ(t) { return t.z3 === true ? (Number(t.z) || 0) : craftZ(t); }
+    // Broń, która celuje w prawdziwe z celu w powietrzu (obrona punktowa — CIWS i laser PD — i flak).
+    function isAntiAirWeapon(weapon) { return !!weapon && (isPointDefenseWeapon(weapon) || isFlakWeapon(weapon)); }
+    const _shot3D = { z0: 0, ivz: 0, angle: 0, cp: 1, sp: 0, dist: 0 };
+    const _lead3D = new Float64Array(4);   // x, y, z, t — leadAim3D
+    const _shot3DVel = { x: 0, y: 0 };
+    function planShot3D(shooter, target, weapon, muzzle, speed, aimPoint, baseAngle, range) {
+      if (!fighters3DOn()) return null;
+      const craftShooter = isCraft(shooter);
+      const live = isTargetAlive(target) && target._isPositionTarget !== true ? (target._realEntity || target) : null;
+      const air = live !== null && (isAirTarget(live) || (live.fighter === true && craftShooter));
+      if (!craftShooter && !(air && isAntiAirWeapon(weapon))) return null;
+      const s = _shot3D;
+      const z0 = craftShooter ? craftZ(shooter) : 0;
+      const ivz = craftShooter ? (Number(shooter.vz) || 0) : 0;
+      s.z0 = z0;
+      s.ivz = ivz;
+      const mx = muzzle.pos.x;
+      const my = muzzle.pos.y;
+      let ax;
+      let ay;
+      let az;
+      if (air) {
+        // Myśliwiec / torpeda: wyprzedzenie 3D w układzie strzelca (pocisk dziedziczy jego prędkość w 100%).
+        writeEntityVelocity(live, _shot3DVel);
+        const bvx = Number(muzzle.baseVel?.x) || 0;
+        const bvy = Number(muzzle.baseVel?.y) || 0;
+        leadAim3D(getTargetX(target) - mx, getTargetY(target) - my, airTargetZ(live) - z0,
+          _shot3DVel.x - bvx, _shot3DVel.y - bvy, (Number(live.vz) || 0) - ivz, speed, _lead3D);
+        ax = _lead3D[0];
+        ay = _lead3D[1];
+        az = _lead3D[2];
+        s.angle = Math.atan2(ay, ax);
+      } else {
+        // Okręt (albo strzał bez celu): w poziomie jak dotąd (punkt celowania z wyprzedzeniem 2D), w pionie wzdłuż nosa
+        // (pochylenie z vz), a przy celu — wysokość celowania w pasie kadłuba (src/data/hullBands.js). Kanonierka
+        // (wieżyczka 360°, bez nosa) celuje w najbliższą część pasa.
+        ax = aimPoint.x - mx;
+        ay = aimPoint.y - my;
+        let dh = Math.sqrt(ax * ax + ay * ay);
+        if (!(dh > 1)) { dh = range; ax = Math.cos(baseAngle) * dh; ay = Math.sin(baseAngle) * dh; }
+        let tanP = 0;
+        if (shooter.fighterDoctrine !== 'gunship') {
+          const svx = Number(shooter.vx) || 0;
+          const svy = Number(shooter.vy) || 0;
+          const vh = Math.sqrt(svx * svx + svy * svy);
+          tanP = ivz / (vh > 1 ? vh : 1);
+          if (tanP > 6) tanP = 6;
+          else if (tanP < -6) tanP = -6;
+        }
+        if (live !== null) {
+          const band = hullBandOf(live);
+          // Wysokość celowania z promienia nosa w ŚWIECIE (pocisk dziedziczy prędkość maszyny — leci wzdłuż nosa także
+          // w świecie): odległość do miejsca celu po czasie lotu (punkt celowania 2D leży w układzie strzelca).
+          writeEntityVelocity(live, _shot3DVel);
+          const tf0 = speed < Infinity ? dh / Math.max(1, speed) : 0;
+          const wx = getTargetX(target) + _shot3DVel.x * tf0 - mx;
+          const wy = getTargetY(target) + _shot3DVel.y * tf0 - my;
+          const zAim = shipAimHeight(z0, Math.sqrt(wx * wx + wy * wy), tanP, band.zBot, band.zTop);
+          // Okręt stoi w pionie, strzelec nie: w jego układzie cel jedzie o −vz przez czas lotu.
+          const tf = speed < Infinity ? Math.sqrt(dh * dh + (zAim - z0) * (zAim - z0)) / Math.max(1, speed) : 0;
+          az = zAim - z0 - ivz * tf;
+        } else {
+          az = dh * tanP;
+        }
+        s.angle = baseAngle;
+      }
+      const dh2 = ax * ax + ay * ay;
+      const d3 = Math.sqrt(dh2 + az * az);
+      if (d3 > 1e-6) {
+        s.cp = Math.sqrt(dh2) / d3;
+        s.sp = az / d3;
+      } else {
+        s.cp = 1;
+        s.sp = 0;
+      }
+      s.dist = d3;
+      return s;
+    }
+
     window.fireWeaponCore = function (shooter, target, weaponId, muzzleData) {
       const weapon = MASTER_WEAPONS[weaponId];
       if (!weapon) return null;
@@ -11753,11 +11864,17 @@
           aimPoint.x, aimPoint.y);
       }
 
+      // Broń w 3D (E4): strzał myśliwca albo obrony punktowej / flaku do celu w powietrzu — kierunek z pochyleniem,
+      // pocisk z rozgrywką 3D (`z3`). Rakiety zostają 2D (wysokość rakiety to obraz). Cel w powietrzu prowadzi też kąt.
+      const shot3D = (rocket3D || weapon.category === 'rocket' || beamCycle) ? null
+        : planShot3D(shooter, effectiveTarget, weapon, muzzleData, weapon.category === 'beam' ? Infinity : speed, aimPoint, baseAngle, range);
+      if (shot3D) baseAngle = shot3D.angle;
+
       // FLAK: zapalnik nastawiamy raz na salwę, na dystans do punktu wyprzedzenia.
       // Pocisk ma pęknąć TAM, gdzie cel będzie, a nie tam, gdzie jest teraz.
       const flakProfile = isFlakWeapon(weapon) ? resolveFlakProfile(weapon) : null;
       const flakAimDist = flakProfile
-        ? Math.min(range, Math.hypot(aimPoint.x - muzzleData.pos.x, aimPoint.y - muzzleData.pos.y))
+        ? Math.min(range, shot3D ? shot3D.dist : Math.hypot(aimPoint.x - muzzleData.pos.x, aimPoint.y - muzzleData.pos.y))
         : 0;
 
       // Prędkość odziedziczona przez pocisk: 100% prędkości lufy (ruch okrętu +
@@ -11771,17 +11888,29 @@
       let beamEventData = null;
       for (let i = 0; i < burstCount; i++) {
         const finalAngle = baseAngle + (Math.random() - 0.5) * spreadRad;
-        const dirX = Math.cos(finalAngle);
-        const dirY = Math.sin(finalAngle);
+        let dirX = Math.cos(finalAngle);
+        let dirY = Math.sin(finalAngle);
+        // Broń w 3D: kierunek jednostkowy w 3D (poziom × cos pochylenia, pion = sin pochylenia).
+        let dirZ = 0;
+        if (shot3D) {
+          dirX *= shot3D.cp;
+          dirY *= shot3D.cp;
+          dirZ = shot3D.sp;
+        }
 
         if (weapon.category === 'beam') {
           // PD z celem od AI (processAutonomousWeapons → spawnBulletAdapter):
           // test samego celu, bez skanu świata (src/game/pdBeamFastPath.js).
           // Linię ognia na sojuszników AI sprawdziło przed strzałem.
+          // Broń w 3D (laser myśliwca, laser PD do celu w powietrzu): wiązka w 3D testuje tylko swój cel (maszyna — kula,
+          // okręt — pas kadłuba; broń myśliwców ma IFF, więc skan świata po sojusznikach jest zbędny).
           const pdBeam = isPointDefenseWeapon(weapon);
-          const beamHit = (pdBeam && muzzleData.pdTarget)
-            ? resolvePdBeamHit(_pdBeamHit, muzzleData.pos.x, muzzleData.pos.y, dirX, dirY, range, muzzleData.pdTarget, PD_BEAM_DEPS)
-            : resolveBeamWorldHit(shooter, weapon, muzzleData.pos.x, muzzleData.pos.y, dirX, dirY, range, _beamWorldHit);
+          const beamHit = shot3D
+            ? resolvePdBeamHit3D(_pdBeamHit, muzzleData.pos.x, muzzleData.pos.y, shot3D.z0, dirX, dirY, dirZ, range,
+              muzzleData.pdTarget || (isTargetAlive(effectiveTarget) ? effectiveTarget : null), PD_BEAM_DEPS)
+            : (pdBeam && muzzleData.pdTarget)
+              ? resolvePdBeamHit(_pdBeamHit, muzzleData.pos.x, muzzleData.pos.y, dirX, dirY, range, muzzleData.pdTarget, PD_BEAM_DEPS)
+              : resolveBeamWorldHit(shooter, weapon, muzzleData.pos.x, muzzleData.pos.y, dirX, dirY, range, _beamWorldHit);
           // Dron naprawczy wroga na linii wiązki przed celem — wiązka kończy się na dronie (src/game/repairSwarm.js).
           if (RepairSwarm.out > 0) clipBeamAtRepairDrone(beamHit, shooter, muzzleData.pos.x, muzzleData.pos.y, dirX, dirY, damage);
           // Laser PD NPC na rakiecie (resolvePdBeamHit → kind 'rocket'): wiązka kończy się na niej, rakieta
@@ -11811,6 +11940,9 @@
           eventBeam.startY = muzzleData.pos.y;
           eventBeam.endX = finalEndX;
           eventBeam.endY = finalEndY;
+          // Broń w 3D: wysokość wylotu i końca wiązki (płaska — 0, 0).
+          eventBeam.startZ = shot3D ? shot3D.z0 : 0;
+          eventBeam.endZ = shot3D ? shot3D.z0 + dirZ * hitDist : 0;
           eventBeam.width = weapon.size === 'L' ? 12 : 5;
           eventBeam.mode = weapon.beamMode || 'pulse';
           eventBeam.kind = pdBeam ? 'pd' : eventBeam.mode;
@@ -11985,7 +12117,15 @@
               // pen — stan przejścia przez materiał (tworzy go resolveHullHit).
               serial: nextProjectileSerial(),
               mech: hasHullMechanics(weapon) ? weapon : null,
-              pen: null
+              pen: null,
+              // Broń w 3D (myśliwce 3D, E4 — src/game/weapons3D.js): `z3` — wysokość pocisku jest rozgrywką (z, vz, ivz —
+              // odziedziczona prędkość pionowa strzelca; pas kadłuba, kula myśliwca) i obraz jej nie nadpisuje
+              // (syncShotVisualHeights). Pocisk płaski: z = vz = 0 (obraz kamer 3D pisze wysokość tylko płaskim).
+              z3: shot3D !== null,
+              z: shot3D ? shot3D.z0 : 0,
+              pz: shot3D ? shot3D.z0 : 0,
+              vz: shot3D ? dirZ * speed + shot3D.ivz : 0,
+              ivz: shot3D ? shot3D.ivz : 0
             };
             // --- FLAK: dane zapalnika (obsługa w bulletsAndCollisionsStep) ---
             // Zwykłe przypisania zamiast spreadu obiektu tymczasowego per pocisk.
@@ -26178,7 +26318,10 @@
         if (RenderCommands.ready) RenderCommands.writer.bombDud(x, y, 1);
       },
       // Rozrzut punktu upadku to rozgrywka (gdzie trafi bomba) — generator gry.
-      random: () => Math.random()
+      random: () => Math.random(),
+      // Myśliwce 3D (E4): prawdziwy spadek z wysokości zrzutu ku pasowi kadłuba celu (poza ?mysliwcePlasko=1).
+      fall3D: fighters3DOn,
+      bandOf: hullBandOf
     });
     window.FighterBombs = FighterBombs;
     // Dźwięk zrzutu bomby (warstwa dźwięku): opakowanie metody — moduł bomb bez zależności od dźwięku.
@@ -26242,6 +26385,8 @@
       }
     };
     const _fighterBombEnv = {
+      // spadek 3D (E4): bomba w świecie — interpolacja między krokami fizyki jak maszyny (alfa klatki)
+      lerp: 1,
       // poza celu w renderze: gracz — poza z interpolacji, NPC — poza renderu (ta sama co kadłub 3D)
       renderPose(t, out) {
         if (t === window.ship && window.__interpShipPose) {
@@ -26272,6 +26417,7 @@
       // podzielony ekran i kamery 3D — bez cięcia kadrem gracza 1
       _fighterCull = !splitScreenMode && !View3D.active;
       fillFighterRenderFrame(npcs, fr, _fighterEnv);
+      _fighterBombEnv.lerp = _fighterEnv.lerp;
       fillFighterBombFrame(FighterBombs, fr, _fighterBombEnv);
       _fighterTimes.frame += performance.now() - tF;
       _fighterTimes.count += fr.count;
@@ -26886,6 +27032,10 @@
       lead: (base, target, speed, vel) => window.getLeadAim(base, target, speed, _fcLead, vel),
       speedOf: (weapon) => (weapon.baseSpeed || 1000) * weaponSpeedMul(ship, weapon),
       rangeOf: (weapon) => getPlayerWeaponRange(weapon),
+      // Myśliwce 3D (E4): działa główne i specjalne gracza strzelają płasko — maszyny nad / pod pasem nie biorą (flak
+      // i obrona punktowa celują w 3D, rakiety zostają 2D).
+      reach: (weapon, e) => e.fighter !== true || isAntiAirWeapon(weapon) || weapon.category === 'rocket'
+        || weapon.category === 'torpedo' || flatShotReaches(e),
       chargeTime: chargeTimeOf,
       // Hexlance ma własną ścieżkę; gniazdo w części kadłuba bez zasilania z komory reaktora (src/game/hullPower.js)
       // nie strzela (stan zasilania okrętu — decyzja użytkownika 2026-11-11).
@@ -27214,6 +27364,12 @@
     // życia obrony punktowej (`pdHp` z karty broni — torpeda lotnicza, 2026-10-14) traci je jak rakieta 3D
     // (te same mnożniki przyczyny, model V3); dopiero przy zerze zestrzelenie. Pomiar: torpedy torpedowców ginęły
     // od jednego trafienia działka obrony punktowej — 79% strąconych przez jeden piracki pancernik.
+    // Nośnik efektu trafienia rakiety / torpedy kanwy: układ wyrzutni, wysokość torpedy lotniczej z rozgrywki (E4).
+    function rocketThreatCarrier(rb) {
+      const c = writeCarrierVelocity(rb.ivx, rb.ivy, rb.clock, SimClock.sim, _impactCarrier);
+      if (rb.z3 === true) c.z = Number(rb.z) || 0;
+      return c;
+    }
     function killRocketThreat(rb, cause, fxScale, damage) {
       if (rb.rocket3d === true) return (window.rocketSystem3D?.pdHit(rb, cause, damage) || 0) > 0;
       if (!(rb.life > 0)) return false;
@@ -27223,13 +27379,13 @@
         rb.pdHp -= Math.max(0, Number(damage) || 0) * k;
         if (rb.pdHp > 0) {
           // Trafiona, leci dalej: iskra trafienia (mniejsza), pocisk obrony zużyty.
-          ActiveCarrier.set(writeCarrierVelocity(rb.ivx, rb.ivy, rb.clock, SimClock.sim, _impactCarrier));
+          ActiveCarrier.set(rocketThreatCarrier(rb));
           spawnBulletImpactEffect(rb, rb.x, rb.y, fxScale * 0.45);
           ActiveCarrier.clear();
           return true;
         }
       }
-      ActiveCarrier.set(writeCarrierVelocity(rb.ivx, rb.ivy, rb.clock, SimClock.sim, _impactCarrier));
+      ActiveCarrier.set(rocketThreatCarrier(rb));
       spawnBulletImpactEffect(rb, rb.x, rb.y, fxScale);
       ActiveCarrier.clear();
       rb.life = -1;
@@ -27302,7 +27458,9 @@
           const rb = _pdEnemyRocketBuffer[bi];
           if (rb.life <= 0) continue;
           const ddx = rb.x - base.x, ddy = rb.y - base.y;
-          const d2 = ddx * ddx + ddy * ddy;
+          // Broń w 3D (E4): torpeda lotnicza z rozgrywką 3D — zasięg w 3D (działko w płaszczyźnie, z = 0).
+          const ddz = rb.z3 === true ? (Number(rb.z) || 0) : 0;
+          const d2 = ddx * ddx + ddy * ddy + ddz * ddz;
           if (d2 < rocketDistSq) { rocketDistSq = d2; target = rb; }
         }
         if (target) bestDistSq = rocketDistSq;
@@ -27330,7 +27488,9 @@
           for (let ni = 0; ni < _pdEnemyFighterBuffer.length; ni++) {
             const npc = _pdEnemyFighterBuffer[ni];
             const ddx = npc.x - base.x, ddy = npc.y - base.y;
-            const d2 = ddx * ddx + ddy * ddy;
+            // Broń w 3D (E4): maszyna w powietrzu — zasięg w 3D (myśliwiec wysoko poza zasięgiem nie jest celem).
+            const ddz = craftZ(npc);
+            const d2 = ddx * ddx + ddy * ddy + ddz * ddz;
             if (d2 < bestDistSq) { bestDistSq = d2; target = npc; }
           }
         }
@@ -27349,8 +27509,17 @@
         const isRocketTarget = target.type === 'rocket' || target.type === 'torpedo';
 
         // Lead targeting z prędkością z definicji broni
-        const aimPoint = isLaser ? { x: target.x, y: target.y }
-          : leadTarget(base, baseVel, target, bulletSpeed);
+        // Broń w 3D (E4): cel w powietrzu (maszyna, torpeda lotnicza) — wyprzedzenie 3D; kąt wieży z jego rzutu,
+        // pochylenie strzału liczy fireCIWSGun / fireFlakSalvo z tego samego punktu (_pdAim3D).
+        const air3D = fighters3DOn() && isAirTarget(target);
+        let aimPoint;
+        if (isLaser) aimPoint = { x: target.x, y: target.y };
+        else if (air3D) {
+          writeEntityVelocity(target, _shot3DVel);
+          leadAim3D(target.x - base.x, target.y - base.y, airTargetZ(target), _shot3DVel.x - baseVel.x, _shot3DVel.y - baseVel.y,
+            Number(target.vz) || 0, isFlak ? resolveFlakProfile(wDef).speed : bulletSpeed, _pdAim3D);
+          aimPoint = { x: base.x + _pdAim3D[0], y: base.y + _pdAim3D[1] };
+        } else aimPoint = leadTarget(base, baseVel, target, bulletSpeed);
         let desired = Math.atan2(aimPoint.y - base.y, aimPoint.x - base.x);
 
         // --- Barrage sweep: CIWS oscyluje po łuku wokół celu ---
@@ -27381,7 +27550,7 @@
 
         const fireInterval = stats?.rps ? (1 / stats.rps) : (wDef.cooldown || (isLaser ? LASER_PD_FIRE_INTERVAL : CIWS_FIRE_INTERVAL));
         if (isFlak) {
-          fireFlakSalvo(gun, base, baseVel, target, wDef, fireInterval);
+          fireFlakSalvo(gun, base, baseVel, target, wDef, fireInterval, air3D ? _pdAim3D : null);
         } else if (isLaser) {
           if (isRocketTarget) {
             // Laser niszczy rakietę natychmiast (kanwa i 3D — killRocketThreat; life = -1 zdejmuje ją
@@ -27391,7 +27560,8 @@
               // impuls do rakiety, trafienie.
               const lcx = Math.cos(gun.angle);
               const lcy = Math.sin(gun.angle);
-              RenderCommands.writer.pdLaser(weaponId, base.x + lcx * 6, base.y + lcy * 6, target.x, target.y, ship, null);
+              RenderCommands.writer.pdLaser(weaponId, base.x + lcx * 6, base.y + lcy * 6, target.x, target.y, ship, null,
+                0, target.z3 === true ? (Number(target.z) || 0) : 0);
               killRocketThreat(target, 'laser', 1.2, (stats?.dmg ?? wDef.baseDamage) || LASER_PD_DAMAGE);
             }
             gun.cd = fireInterval;
@@ -27400,15 +27570,30 @@
             npcTargetsReady = false;
           }
         } else {
-          fireCIWSGun(gun, base, baseVel, wDef, fireInterval);
+          fireCIWSGun(gun, base, baseVel, wDef, fireInterval, air3D ? _pdAim3D : null);
         }
       }
     }
+    // Punkt celowania 3D obrony punktowej gracza (względem działka) — ciwsStep → fireCIWSGun / fireFlakSalvo.
+    const _pdAim3D = new Float64Array(4);   // x, y, z, t — leadAim3D
+    // Pochylenie strzału obrony punktowej do celu w powietrzu: sin / cos z punktu celowania 3D (null — płasko).
+    const _pdPitch = { cp: 1, sp: 0, dist: 0 };
+    function pdShotPitch(aim3D, out) {
+      if (!aim3D) { out.cp = 1; out.sp = 0; out.dist = 0; return false; }
+      const dh = Math.sqrt(aim3D[0] * aim3D[0] + aim3D[1] * aim3D[1]);
+      const d3 = Math.sqrt(dh * dh + aim3D[2] * aim3D[2]);
+      out.cp = d3 > 1e-6 ? dh / d3 : 1;
+      out.sp = d3 > 1e-6 ? aim3D[2] / d3 : 0;
+      out.dist = d3;
+      return true;
+    }
 
-    function fireCIWSGun(gun, base, baseVel, wDef, fireInterval) {
+    function fireCIWSGun(gun, base, baseVel, wDef, fireInterval, aim3D = null) {
       const spread = wDef?.spread || 0.05;
       const shotAngle = gun.angle + (Math.random() - 0.5) * spread;
       const dir = { x: Math.cos(shotAngle), y: Math.sin(shotAngle) };
+      // Broń w 3D (E4): cel w powietrzu — pochylenie z punktu celowania 3D, pocisk z rozgrywką 3D (z3).
+      const s3 = pdShotPitch(aim3D, _pdPitch);
       const px = base.x + dir.x * 6;
       const py = base.y + dir.y * 6;
       const damage = wDef?.baseDamage ?? CIWS_DAMAGE;
@@ -27417,8 +27602,8 @@
       window.bullets.push({
         x: px,
         y: py,
-        vx: dir.x * speed + baseVel.x,
-        vy: dir.y * speed + baseVel.y,
+        vx: dir.x * speed * _pdPitch.cp + baseVel.x,
+        vy: dir.y * speed * _pdPitch.cp + baseVel.y,
         // Znaczniki jak w fireWeaponCore: prędkość odziedziczona, zegar gracza,
         // czas pozy (CIWS strzela z pozy po kroku — pocisk czeka na następny).
         ivx: baseVel.x,
@@ -27431,7 +27616,12 @@
         source: ship,
         damage,
         color: wDef?.vfxColor,
-        type: 'ciws'
+        type: 'ciws',
+        z3: s3,
+        z: 0,
+        pz: 0,
+        vz: s3 ? speed * _pdPitch.sp : 0,
+        ivz: 0
       });
       // Błysk wylotu z receptury CIWS (WeaponFx, zadanie 17 — dawniej cząstka kanwy): lufa
       // z rekordu wieżyczki p_aux, nośnik — wieżyczka. Odrzut wieży — strona gry (RW-26).
@@ -27446,6 +27636,8 @@
       const muzzle = { x: base.x + dir.x * 6, y: base.y + dir.y * 6 };
       const toTarget = { x: target.x - muzzle.x, y: target.y - muzzle.y };
       const range = stats?.range ?? LASER_PD_RANGE;
+      // Broń w 3D (E4): koniec impulsu na wysokości maszyny (wybór celu już w 3D — ciwsStep).
+      const laserZ = fighters3DOn() ? craftZ(target) : 0;
 
       // Laser_pd: 100% vs myśliwce, 20% vs hull/tarcza statków
       const _laserFighter = !!(target.fighter || target.type === 'fighter');
@@ -27456,7 +27648,7 @@
       // Laser PD w 3D (WeaponFx, zadanie 17 — decyzja 2026-09-27: PD z kanwy do 3D, efekty
       // z dema bronie-webgpu): wylot z wieżyczki, impuls do celu, trafienie. Wiązka jedzie
       // z wieżyczką (nośnik), trafienie — z celem.
-      RenderCommands.writer.pdLaser(weaponId, muzzle.x, muzzle.y, beamEnd.x, beamEnd.y, ship, target);
+      RenderCommands.writer.pdLaser(weaponId, muzzle.x, muzzle.y, beamEnd.x, beamEnd.y, ship, target, 0, laserZ);
       if (SND) soundScenePdShot('laser', muzzle.x, muzzle.y, weaponId);
       applyDamageToNPC(target, damage, 'laser_pd');
       gun.cd = fireInterval ?? LASER_PD_FIRE_INTERVAL;
@@ -27466,14 +27658,16 @@
     //
     // Jak fireCIWSGun, automatyczna obrona punktowa zachowuje własny cel
     // wybrany przez ciwsStep i własny zapalnik salwy.
-    function fireFlakSalvo(gun, base, baseVel, target, wDef, fireInterval) {
+    function fireFlakSalvo(gun, base, baseVel, target, wDef, fireInterval, aim3D = null) {
       const profile = resolveFlakProfile(wDef);
       const dir = { x: Math.cos(gun.angle), y: Math.sin(gun.angle) };
       const muzzle = { x: base.x + dir.x * 10, y: base.y + dir.y * 10 };
 
       // Zapalnik nastawiony na punkt wyprzedzenia, nie na aktualną pozycję celu.
-      const aim = leadTarget(base, baseVel, target, profile.speed);
-      const aimDist = Math.min(profile.range, Math.hypot(aim.x - muzzle.x, aim.y - muzzle.y));
+      // Broń w 3D (E4): cel w powietrzu — punkt wyprzedzenia 3D, zapalnik na odległość 3D, salwa z pochyleniem.
+      const s3 = pdShotPitch(aim3D, _pdPitch);
+      const aim = s3 ? null : leadTarget(base, baseVel, target, profile.speed);
+      const aimDist = Math.min(profile.range, s3 ? _pdPitch.dist : Math.hypot(aim.x - muzzle.x, aim.y - muzzle.y));
       const spread = wDef.spread || 0;
       const life = profile.range / profile.speed;
 
@@ -27482,8 +27676,8 @@
         const sx = Math.cos(ang), sy = Math.sin(ang);
         window.bullets.push({
           x: muzzle.x, y: muzzle.y,
-          vx: sx * profile.speed + baseVel.x,
-          vy: sy * profile.speed + baseVel.y,
+          vx: sx * profile.speed * _pdPitch.cp + baseVel.x,
+          vy: sy * profile.speed * _pdPitch.cp + baseVel.y,
           ivx: baseVel.x,
           ivy: baseVel.y,
           clock: CLOCK_RENDER,
@@ -27504,7 +27698,12 @@
           flakArmTime: profile.armTime,
           flakBurstRadius: profile.burstRadius,
           flakFalloff: profile.falloff,
-          flakHullFactor: profile.hullFactor
+          flakHullFactor: profile.hullFactor,
+          z3: s3,
+          z: 0,
+          pz: 0,
+          vz: s3 ? profile.speed * _pdPitch.sp : 0,
+          ivz: 0
         });
       }
 
@@ -27544,6 +27743,9 @@
 
       collectFlakBurstHits({
         x: b.x, y: b.y, radius,
+        // Broń w 3D (E4): pęknięcie na wysokości pocisku z3 (maszyny w kuli 3D, kadłuby z odstępem od pasa).
+        z: b.z3 === true ? b.z : 0,
+        bandOf: hullBandOf,
         damage: Number(b.damage) || 0,
         falloff: b.flakFalloff,
         hullFactor: b.flakHullFactor,
@@ -27578,7 +27780,9 @@
         const rbFriendly = (rb.owner === 'player' || rb.owner === 'player2');
         if (rbFriendly === shooterFriendly) continue;        // własnej salwy nie zestrzeliwujemy
         const ddx = rb.x - b.x, ddy = rb.y - b.y;
-        const d2 = ddx * ddx + ddy * ddy;
+        // Torpeda lotnicza z rozgrywką 3D (E4) — odległość 3D; rakiety 2D — w płaszczyźnie (wysokość to obraz).
+        const ddz = rb.z3 === true ? (Number(rb.z) || 0) - (b.z3 === true ? b.z : 0) : 0;
+        const d2 = ddx * ddx + ddy * ddy + ddz * ddz;
         if (d2 > radiusSq) continue;
         // Odłamki ze spadkiem jak w collectFlakBurstHits (pełne w środku, `flakFalloff` na brzegu kuli).
         const fall = Number.isFinite(b.flakFalloff) ? b.flakFalloff : 0.35;
@@ -27592,7 +27796,9 @@
       // z pędzącego okrętu pęka tak, jak z nieruchomego.
       const shellIvx = Number(b.ivx) || 0;
       const shellIvy = Number(b.ivy) || 0;
-      ActiveCarrier.set(writeCarrierVelocity(shellIvx, shellIvy, b.clock, SimClock.sim, _impactCarrier));
+      writeCarrierVelocity(shellIvx, shellIvy, b.clock, SimClock.sim, _impactCarrier);
+      if (b.z3 === true) _impactCarrier.z = b.z;   // pęknięcie na wysokości pocisku (broń w 3D)
+      ActiveCarrier.set(_impactCarrier);
       RenderCommands.writer.flakBurst(b, b.x, b.y, radius);
       if (SND) soundSceneFlakBurst(b.x, b.y);
       ActiveCarrier.clear();
@@ -28384,6 +28590,147 @@
       b.vy = ivy + Math.sin(newAng) * speed;
     }
 
+    // === BROŃ W 3D W PĘTLI POCISKÓW (myśliwce 3D, E4 — src/game/weapons3D.js) ===
+    // Kandydat dla pocisku z rozgrywką 3D (`b.z3`) albo maszyny w powietrzu (także pocisk płaski: z = 0 mija ją):
+    //   • maszyna — kula 3D (promień encji + pocisku) na odcinku kroku w ruchu względnym (z: −vz_maszyny · span),
+    //   • kadłub — PAS [zBot − r, zTop + r]: odcinek kroku przycięty do części w pasie idzie dawną drogą 2D (tarcza,
+    //     sweep belek); pocisk nad / pod pasem mija okręt, pocisk wchodzący w pas nad obrysem trafia w punkcie wejścia.
+    // Wynik w _z3Cand (t — ułamek całego odcinka [segX0 → b.x], jak w pętli kandydatów). Bez alokacji.
+    const _z3Cand = { t: -1, x: 0, y: 0, z: 0, shield: false, hex: false, node: -1, breach: false, deck: false };
+    const _z3Span = new Float64Array(2);
+    function bullet3DCandidate(b, npc, realNpc, craft, segX0, segY0, span, fromStepStart, hitT) {
+      const c = _z3Cand;
+      const bulletR = Number(b.r) || 0;
+      const z1 = b.z3 === true ? b.z : 0;
+      const z0 = (b.z3 === true && fromStepStart) ? z1 - b.vz * span : z1;
+      if (craft) {
+        const cz = craftZ(realNpc);
+        const sz0 = fromStepStart ? z0 + (Number(realNpc.vz) || 0) * span : z0;
+        const t = segmentSphereToi(segX0, segY0, sz0, b.x, b.y, z1, npc.x, npc.y, cz, (Number(npc.radius) || 0) + bulletR);
+        if (t < 0 || t >= hitT) return false;
+        c.t = t;
+        c.x = segX0 + (b.x - segX0) * t;
+        c.y = segY0 + (b.y - segY0) * t;
+        c.z = sz0 + (z1 - sz0) * t;
+        c.shield = false; c.hex = false; c.node = -1; c.breach = false; c.deck = false;
+        return true;
+      }
+      const band = hullBandOf(realNpc);
+      if (!bandSpan(z0, z1, band.zBot - bulletR, band.zTop + bulletR, _z3Span)) {
+        // Licznik narzędzi: przelot nad / pod pasem, gdy w 2D odcinek trafiałby obwiednię.
+        if (segmentCircleToi(segX0, segY0, b.x, b.y, npc.x, npc.y, (npc._blkMaxR || Number(npc.radius) || 0) + bulletR) >= 0) {
+          if (z1 > band.zTop) WEAPONS3D_STATS.overBand++;
+          else WEAPONS3D_STATS.underBand++;
+        }
+        return false;
+      }
+      const ta = _z3Span[0];
+      const tl = _z3Span[1] - ta;
+      if (ta >= hitT) return false;
+      const dx = b.x - segX0;
+      const dy = b.y - segY0;
+      const sx0 = segX0 + dx * ta;
+      const sy0 = segY0 + dy * ta;
+      const sx1 = sx0 + dx * tl;
+      const sy1 = sy0 + dy * tl;
+      // Granica najlepszego dotąd trafienia w ułamkach odcinka w pasie.
+      const lim = hitT < 1 ? (tl > 1e-12 ? (hitT - ta) / tl : 1) : 1;
+      const hullR = (Number(npc.radius) || 0) + bulletR;
+      const hullBroadT = segmentCircleToi(sx0, sy0, sx1, sy1, npc.x, npc.y, hullR);
+      const shieldR = npc._blkShieldR || 0;
+      let shieldT = -1;
+      let breach = false;
+      if (b.shieldPassed === realNpc) breach = true;
+      else if (shieldR > 0) {
+        const dirShieldR = getEntityShieldRadiusTowards(realNpc, b.x, b.y) * (npc._blkShieldProg || 0);
+        if (dirShieldR > 0) {
+          shieldT = segmentCircleToi(sx0, sy0, sx1, sy1, npc.x, npc.y, dirShieldR + bulletR);
+          if (shieldT >= 0 && realNpc.__shieldBreach
+            && isShieldBreachedAt(realNpc, sx0 + (sx1 - sx0) * shieldT, sy0 + (sy1 - sy0) * shieldT)) {
+            shieldT = -1;
+            breach = true;
+            b.shieldPassed = realNpc;
+          }
+        }
+      }
+      let hullT = hullBroadT;
+      let hex = false;
+      let node = -1;
+      let hx = hullT >= 0 ? sx0 + (sx1 - sx0) * hullT : sx1;
+      let hy = hullT >= 0 ? sy0 + (sy1 - sy0) * hullT : sy1;
+      if (hullBroadT >= 0 && realNpc.beamHull) {
+        let sweepLimit = lim < 1 ? lim : 1;
+        if (shieldT >= 0 && shieldT < sweepLimit) sweepLimit = shieldT;
+        let sw = null;
+        if (sweepLimit >= 1) sw = hullSweepImpact(realNpc, sx0, sy0, sx1, sy1, bulletR);
+        else if (sweepLimit > 0) {
+          sw = hullSweepImpact(realNpc, sx0, sy0, sx0 + (sx1 - sx0) * sweepLimit, sy0 + (sy1 - sy0) * sweepLimit, bulletR);
+        }
+        hullT = sw ? (sweepLimit >= 1 ? sw.t : sw.t * sweepLimit) : -1;
+        hex = hullT >= 0;
+        if (sw) {
+          hx = sw.worldX;
+          hy = sw.worldY;
+          node = Number.isInteger(sw.node) ? sw.node : -1;
+        }
+      }
+      let ct = hullT;
+      let shield = false;
+      if (shieldT >= 0 && (ct < 0 || shieldT <= ct)) {
+        ct = shieldT;
+        shield = true;
+        hx = sx0 + (sx1 - sx0) * shieldT;
+        hy = sy0 + (sy1 - sy0) * shieldT;
+      }
+      if (ct < 0) return false;
+      const tg = ta + tl * ct;
+      if (tg >= hitT) return false;
+      c.t = tg;
+      c.x = hx;
+      c.y = hy;
+      c.z = z0 + (z1 - z0) * tg;
+      c.shield = shield;
+      c.hex = !shield && hex;
+      c.node = c.hex ? node : -1;
+      c.breach = breach;
+      c.deck = ta > 0 && ct === 0;
+      return true;
+    }
+    // Pocisk 3D nad / pod pasem płaskich przeszkód świata (ring, doki, stacje, olbrzymy pasa, drony, statki ruchu).
+    function bulletAboveWorld(b) {
+      if (b.z3 !== true) return false;
+      const w = WEAPONS3D_TUNE.worldBand;
+      return b.z > w || b.z < -w;
+    }
+    // Zapalnik i pęknięcie flaku w 3D: odstęp w pionie od maszyny (pocisk płaski — z = 0) albo od pasa kadłuba
+    // (tylko pocisk `z3`; płaski leży w pasie każdego kadłuba). Przy z = 0 wszędzie — 0 (dawny wynik 2D).
+    function flakFuseDz(b, e) {
+      if (e.fighter === true) return craftZ(e) - (b.z3 === true ? b.z : 0);
+      if (b.z3 !== true) return 0;
+      const band = hullBandOf(e);
+      const z = b.z;
+      return z > band.zTop ? z - band.zTop : (z < band.zBot ? band.zBot - z : 0);
+    }
+    // Torpeda lotnicza (pocisk `z3` z celem): profil zejścia do pasa celu PRZED celem (src/game/weapons3D.js).
+    const _torpGeom = { r: 50, halfLen: 50, halfWid: 50, axis: 0 };
+    const _torpTv = { x: 0, y: 0 };
+    function stepTorpedoDescent(b, dt) {
+      const t = b.target;
+      if (!isTargetAlive(t)) { b.vz = 0; return; }
+      const real = t._realEntity || t;
+      const band = hullBandOf(real);
+      const dx = getTargetX(t) - b.x;
+      const dy = getTargetY(t) - b.y;
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      const gr = window.getFighterTargetGeom && window.getFighterTargetGeom(t, _torpGeom) ? _torpGeom.r : (Number(real.radius) || 50);
+      writeEntityVelocity(real, _torpTv);
+      const closing = dist > 1e-6 ? ((b.vx - _torpTv.x) * dx + (b.vy - _torpTv.y) * dy) / dist : 0;
+      const rvx = b.vx - b.ivx;
+      const rvy = b.vy - b.ivy;
+      // Prędkość pionowa w świecie (silnik torpedy prowadzi wysokość sam — pęd pionowy zrzutu wygasa w pierwszym kroku).
+      b.vz = torpedoDescentVz(b.z, dist - gr, closing, band.zBot, band.zTop, Math.sqrt(rvx * rvx + rvy * rvy), dt);
+    }
+
     function bulletsAndCollisionsStep(dt, emitTrails = true, trailDt = dt) {
       const tBulletGrid0 = performance.now();
       // 1. Budowa SpatialGrid
@@ -28496,6 +28843,8 @@
             && isTargetAlive(b.target)) {
           steerHomingBullet(b, b.target, b.turnRate, dt);
         }
+        // Torpeda lotnicza zrzucona z wysokości (broń w 3D, E4): profil zejścia do pasa celu przed celem.
+        if (b.z3 === true && b.type === 'torpedo') stepTorpedoDescent(b, dt);
         if (profileBullet) secMoveVfx += (performance.now() - tBulletSection0) * bulletProfileScale;
 
         // --- FLAK: zapalnik czasowo-zbliżeniowy ---
@@ -28520,7 +28869,9 @@
               if ((e.friendly === true) === shooterFriendly) continue;  // zapalnik reaguje tylko na wrogów
               const ddx = e.x - b.x, ddy = e.y - b.y;
               const reach = fuseR + (Number(e.radius) || 0);
-              if (ddx * ddx + ddy * ddy <= reach * reach) { proximityHit = true; break; }
+              // Broń w 3D (E4): odległość do maszyny w 3D (pocisk płaski — z = 0), do kadłuba — z odstępem od pasa.
+              const ddz = flakFuseDz(b, e._realEntity || e);
+              if (ddx * ddx + ddy * ddy + ddz * ddz <= reach * reach) { proximityHit = true; break; }
             }
           }
           if (flakDetonationReason(b, proximityHit ? 0 : Infinity)) {
@@ -28533,7 +28884,7 @@
         if (b.life <= 0) { removeBulletAt(i); continue; }
 
         // Drony naprawcze w powietrzu (src/game/repairSwarm.js): pocisk wroga trafia drona na odcinku ruchu i znika.
-        if (RepairSwarm.out > 0 && !b.pen && repairDroneBulletHit(b)) { removeBulletAt(i); continue; }
+        if (RepairSwarm.out > 0 && !b.pen && !bulletAboveWorld(b) && repairDroneBulletHit(b)) { removeBulletAt(i); continue; }
 
         tBulletSection0 = profileBullet ? performance.now() : 0;
         // --- CIWS INTERCEPT RAKIET ---
@@ -28561,7 +28912,10 @@
             const j = big ? cand[jj] : jj;
             const rb = threats[j];
             if (!rb || rb === b || rb.life <= 0) continue;
-            if (!ciwsShotHitsRocket(b, bx0, by0, rb, span, reach)) continue;
+            // Torpeda lotnicza z rozgrywką 3D (E4): test w 3D (pocisk płaski — z = 0); rakiety 2D — dawny test.
+            if (rb.z3 === true
+              ? !ciwsShotHitsRocket3D(b, bx0, by0, b.z3 === true ? b.z : 0, b.z3 === true ? b.vz : 0, rb, span, reach)
+              : !ciwsShotHitsRocket(b, bx0, by0, rb, span, reach)) continue;
             // Trafiono rakietę! Kanwa: zniknie w swojej iteracji pętli na checku life<=0, jej odłamki lecą
             // w układzie wyrzutni (ivx/ivy); 3D: rocketSystem3D.intercept.
             if (!killRocketThreat(rb, 'ciws', 1.3, b.damage)) continue;
@@ -28618,6 +28972,10 @@
         // Pocisk przeleciał przez przebicie tarczy trafionej encji (shield3D.js — dziura w polu).
         let hitBreach = false;
         hitNPC = null;
+        // Broń w 3D: zwycięski kandydat z bullet3DCandidate (1 — pas kadłuba, 2 — wejście w pas nad obrysem, 3 — kula
+        // maszyny; 0 — dawna droga 2D) i wysokość trafienia.
+        let hit3D = 0;
+        let hitZ3 = 0;
 
         const targetsCount = SpatialGrid.getPotentialTargetsAlongSegment(
           candX0,
@@ -28661,6 +29019,24 @@
             writeEntityVelocity(realNpc, _bulletTargetVel);
             segX0 += _bulletTargetVel.x * candSpan;
             segY0 += _bulletTargetVel.y * candSpan;
+          }
+          // Broń w 3D (E4): pocisk z rozgrywką 3D albo maszyna w powietrzu — pas kadłuba / kula 3D (bullet3DCandidate).
+          // Rakiety kanwy zostają 2D (zapalnik 2D — wysokość rakiety to obraz). Przy z = 0 wszędzie — dawna droga niżej.
+          const craftCand = realNpc.fighter === true;
+          if (b.z3 === true || (craftCand && b.type !== 'rocket' && craftZ(realNpc) !== 0)) {
+            if (!bullet3DCandidate(b, npc, realNpc, craftCand, segX0, segY0, candSpan, candFromStepStart, hitT)) continue;
+            const c3 = _z3Cand;
+            hitT = c3.t;
+            hitNPC = npc;
+            hitBreach = c3.breach && !c3.shield;
+            didHitShield = c3.shield;
+            didHitHex = c3.hex;
+            hitNode = c3.node;
+            hitX = c3.x;
+            hitY = c3.y;
+            hit3D = craftCand ? 3 : (c3.deck ? 2 : 1);
+            hitZ3 = c3.z;
+            continue;
           }
           const hullR = (Number(npc.radius) || 0) + bulletR;
           const hullBroadT = segmentCircleToi(segX0, segY0, b.x, b.y, npc.x, npc.y, hullR);
@@ -28729,6 +29105,7 @@
 
           hitT = candidateT;
           hitNPC = npc;
+          hit3D = 0;
           hitBreach = candidateBreach && !candidateShield;
           didHitShield = candidateShield;
           didHitHex = !candidateShield && hullIsHex;
@@ -28782,6 +29159,7 @@
 
             registerShieldImpact(hitNPC, hitX, hitY, npcDamage, shieldFxClassForBullet(b));
             if (SND) soundSceneShieldHit(hitX, hitY);
+            if (hit3D !== 0) { WEAPONS3D_STATS.bandShield++; if (hit3D === 2) WEAPONS3D_STATS.deckEntry++; }
 
             // Odejmij HP tarczy
             const absorbed = Math.min(hitNPC.shield.val, npcDamage);
@@ -28802,6 +29180,12 @@
             // prędkość strzelca — przy celu lecącym obok bezwzględna wskazywałaby
             // wzdłuż lotu), a iskry i wybuch trafienia jadą z kadłubem.
             const hitCarrier = writeCarrier(hitNPC, hitX, hitY, false, _impactCarrier);
+            // Broń w 3D: efekt trafienia na wysokości trafienia (pokład, burta w pasie, maszyna w powietrzu).
+            if (hit3D !== 0) {
+              hitCarrier.z = hitZ3;
+              if (hit3D === 3) WEAPONS3D_STATS.craftHit++;
+              else { WEAPONS3D_STATS.bandHull++; if (hit3D === 2) WEAPONS3D_STATS.deckEntry++; }
+            }
             _impactRelVel.x = b.vx - hitCarrier.vx;
             _impactRelVel.y = b.vy - hitCarrier.vy;
             // Normalna powierzchni dla efektu trafienia — PRZED kraterem (krater zabija węzły).
@@ -28891,7 +29275,9 @@
 
         // --- STATKI RUCHU v2 (E6, src/game/trafficBubble.js): ogień gracza kontra obrys kadłuba proxy, odcinek
         // w ruchu względnym statku ruchu; obrażenia w grze, zniszczenie → worker (kurs, wrak z ładunkiem).
-        if (!hitNPC && trafficBubble && trafficBubble.list.length && (b.owner === 'player' || b.owner === 'player2')) {
+        // Broń w 3D: pocisk 3D nad / pod pasem świata (|z| > Weapons3DTune.worldBand) mija płaskie przeszkody niżej.
+        const above3D = bulletAboveWorld(b);
+        if (!hitNPC && !above3D && trafficBubble && trafficBubble.list.length && (b.owner === 'player' || b.owner === 'player2')) {
           const th = trafficBulletHit(trafficBubble, b.x, b.y, b.vx, b.vy, candSpan, Number(b.r) || 0, ship.pos.x, ship.pos.y);
           if (th) {
             const ta = th.actor;
@@ -28914,7 +29300,7 @@
         // przelatują nad nimi (stare pole: trafienia, niszczenie i łup — usunięte). Ściany
         // olbrzymów mają setki–tysiące j., pocisk ≤ ~170 j./krok — bez tunelowania.
         // Trafienie jak w ring (17): kierunek z prędkości własnej pocisku, bez encji.
-        if (!hitNPC && beltWorld && beltWorld.giants.readyCount > 0 && beltWorld.pointBlocked(b.x, b.y)) {
+        if (!hitNPC && !above3D && beltWorld && beltWorld.giants.readyCount > 0 && beltWorld.pointBlocked(b.x, b.y)) {
           writeImpactHit(_impactHit, null, b.x, b.y, b.vx - (Number(b.ivx) || 0), b.vy - (Number(b.ivy) || 0), 'asteroid');
           spawnBulletImpactEffect(b, b.x, b.y, 0.9, _impactHit);
           removeBulletAt(i);
@@ -28923,7 +29309,7 @@
         }
         if (profileBullet) secAst += (performance.now() - tBulletSection0) * bulletProfileScale;
         // --- JĄDRA KOMET (blok „KOMETY”): pocisk gaśnie w obrysie jądra jak w skale olbrzyma.
-        if (!hitNPC && cometField && cometField.readyCount > 0 && cometField.pointBlocked(b.x, b.y)) {
+        if (!hitNPC && !above3D && cometField && cometField.readyCount > 0 && cometField.pointBlocked(b.x, b.y)) {
           writeImpactHit(_impactHit, null, b.x, b.y, b.vx - (Number(b.ivx) || 0), b.vy - (Number(b.ivy) || 0), 'asteroid');
           spawnBulletImpactEffect(b, b.x, b.y, 0.9, _impactHit);
           removeBulletAt(i);
@@ -28933,7 +29319,7 @@
         tBulletSection0 = profileBullet ? performance.now() : 0;
         // --- RING „HALO”: płyta podłogi w płaszczyźnie gry zatrzymuje pociski
         // (tranzyty otwarte). Pocisk ≤ ~170 j./krok, płyta ≥ ~450 j. — bez tunelowania.
-        if (haloWorld && haloWorld.pointInSlab(b.x, b.y)) {
+        if (!above3D && haloWorld && haloWorld.pointInSlab(b.x, b.y)) {
           writeImpactHit(_impactHit, null, b.x, b.y, b.vx - (Number(b.ivx) || 0), b.vy - (Number(b.ivy) || 0), 'ring');
           spawnBulletImpactEffect(b, b.x, b.y, 0.95, _impactHit);
           removeBulletAt(i);
@@ -28941,7 +29327,7 @@
           continue;
         }
         // --- DOKI PORTÓW BEZ RINGU (E14): lite bryły krzyża, okręgu i koła zatrzymują pociski (ramię ≥ 360 j.).
-        if (portDocks.count && portDocks.pointInSolid(b.x, b.y)) {
+        if (!above3D && portDocks.count && portDocks.pointInSolid(b.x, b.y)) {
           writeImpactHit(_impactHit, null, b.x, b.y, b.vx - (Number(b.ivx) || 0), b.vy - (Number(b.ivy) || 0), 'ring');
           spawnBulletImpactEffect(b, b.x, b.y, 0.95, _impactHit);
           removeBulletAt(i);
@@ -28952,7 +29338,7 @@
 
         tBulletSection0 = profileBullet ? performance.now() : 0;
         // --- KOLIZJE Z INNYMI OBIEKTAMI ---
-        for (let si = 0; si < stepStationCount; si++) {
+        for (let si = above3D ? stepStationCount : 0; si < stepStationCount; si++) {
           const st = _bulletStepStations[si];
           if (st.hitShapes && st.hp && !st._destroyed3D && b.source !== st && st.isCollidable !== false) {
             // Suchy dok (misja 1): bryły w płaszczyźnie gry (trzon, ściany hali) zamiast okręgu — odcinek ruchu

@@ -10,6 +10,7 @@ import {
   pdCanTargetKind
 } from '../src/ai/pointDefenseTargeting.js';
 import { readIndexHtml, loadIndexFunction } from './helpers/indexSource.mjs';
+import { addWeapons3DGlue } from './helpers/weapons3DGlue.mjs';
 
 const html = readIndexHtml();
 
@@ -196,6 +197,7 @@ function makeCiwsScope({ weaponId, npcs, rockets = [], chips = false }) {
     spawnLaserBeam: () => {},
     spawnPointDefenseLaserMuzzle: () => {}
   };
+  addWeapons3DGlue(html, scope);
   const ciwsStep = loadIndexFunction(html, 'function ciwsStep(dt) {', 'ciwsStep', scope);
   return { ciwsStep, fired, scope };
 }
@@ -288,6 +290,7 @@ function makeMultiCiwsScope({ weaponIds, offsets = [], npcs, rockets = [], chips
     removeBulletAt: () => {},
     spawnBulletImpactEffect: () => {}
   };
+  addWeapons3DGlue(html, scope);
   const ciwsStep = loadIndexFunction(html, 'function ciwsStep(dt) {', 'ciwsStep', scope);
   return { ciwsStep, picks, fired, calls, scope };
 }
@@ -403,4 +406,58 @@ test('gracz: laser PD, który zabił myśliwca, odświeża listy — następne d
   assert.equal(env.fired[0]?.target, near);
   assert.equal(near.dead, true);
   assert.deepEqual(env.picks.map((t) => t.id), ['far'], 'flak nie celuje w zestrzelonego myśliwca');
+});
+
+// ---------------------------------------------------------------------------
+// Myśliwce 3D, etap E4 (broń w 3D — src/game/weapons3D.js): obrona punktowa liczy zasięg do maszyny w powietrzu w 3D,
+// broń płaska (działa główne) nie bierze maszyny nad / pod pasem — płaski pocisk jej nie sięga.
+
+test('E4 NPC: PD — zasięg do myśliwca w 3D (wysoko poza zasięgiem nie jest celem), nisko — jest', async () => {
+  // laser PD: zasięg 1000; poziomo 800, wysokość 700 → 3D ~1063 (poza), wysokość 300 → ~854 (w zasięgu)
+  const high = pirate('fighter', 800, { fighter: true, z: 700, radius: 12 });
+  let shots = installAiWindow({ npcs: [high] });
+  await runAi(pdShip());
+  assert.equal(shots.length, 0, 'PD strzelił do maszyny poza zasięgiem 3D');
+  const low = pirate('fighter', 800, { fighter: true, z: 300, radius: 12 });
+  shots = installAiWindow({ npcs: [low] });
+  await runAi(pdShip());
+  assert.ok(shots.length > 0 && shots.every((t) => t === low), 'PD milczy mimo maszyny w zasięgu 3D');
+});
+
+test('E4 NPC: broń główna nie bierze myśliwca nad pasem, bierze kadłub; maszyna w płaszczyźnie — jak dawniej', async () => {
+  const main = (npcExtra) => pdShip('laser_pd_mk1', {
+    weapons: { main: [{ hp: { id: 'm0', type: 'main', x: 0, y: 0, mount: 'railgun_mk2' }, weapon: MASTER_WEAPONS.railgun_mk2 }], aux: [], missile: [] },
+    ...npcExtra
+  });
+  const air = pirate('fighter', 600, { fighter: true, z: 300, radius: 12 });
+  let shots = installAiWindow({ npcs: [air] });
+  await runAi(main());
+  assert.equal(shots.length, 0, 'działo główne marnuje ogień na maszynę nad pasem');
+  const frigate = pirate('frigate', 1500);
+  shots = installAiWindow({ npcs: [air, frigate] });
+  await runAi(main());
+  assert.ok(shots.length > 0 && shots.every((t) => t === frigate), 'działo główne ma bić kadłub');
+  const flat = pirate('fighter', 600, { fighter: true, z: 0, radius: 12 });
+  shots = installAiWindow({ npcs: [flat] });
+  await runAi(main());
+  assert.ok(shots.length > 0 && shots.every((t) => t === flat), 'maszyna w płaszczyźnie (z = 0) — cel jak przed E4');
+});
+
+test('E4 NPC: ?mysliwcePlasko=1 (FighterAITune.flat) — wybór celów bez 3D', async () => {
+  const high = pirate('fighter', 800, { fighter: true, z: 700, radius: 12 });
+  const shots = installAiWindow({ npcs: [high] });
+  window.FighterAITune = { flat: true };
+  await runAi(pdShip());
+  assert.ok(shots.length > 0, 'płasko: zasięg w 2D (800 < 1000)');
+});
+
+test('E4 gracz: PD — myśliwiec wysoko poza zasięgiem 3D nie jest celem, nisko jest', () => {
+  const high = pirate('fighter', 800, { fighter: true, z: 700, radius: 12 });
+  let env = makeCiwsScope({ weaponId: 'laser_pd_mk1', npcs: [high] });
+  env.ciwsStep(1 / 120);
+  assert.equal(env.fired.length, 0);
+  const low = pirate('fighter', 800, { fighter: true, z: 300, radius: 12 });
+  env = makeCiwsScope({ weaponId: 'laser_pd_mk1', npcs: [high, low] });
+  env.ciwsStep(1 / 120);
+  assert.equal(env.fired[0]?.target, low);
 });

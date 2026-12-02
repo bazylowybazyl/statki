@@ -10,6 +10,7 @@ import { weaponsForHull } from './helpers/hullWeapons.mjs';
 const MASTER_WEAPONS = weaponsForHull('atlas');
 import { ciwsShotHitsRocket, ciwsRocketReach } from '../src/game/rocketIntercept.js';
 import { loadIndexFunction } from './helpers/indexSource.mjs';
+import { addWeapons3DGlue } from './helpers/weapons3DGlue.mjs';
 
 globalThis.window = globalThis.window ?? {};
 const { initRocketSystem3D, LAUNCH_ELEVATED, ROCKET_PD_TUNE } = await import('../src/game/rockets/rocketSim.js');
@@ -224,6 +225,7 @@ test('killRocketThreat (index.html): rakieta 3D — intercept, kanwa — efekt i
     _impactCarrier: {},
     spawnBulletImpactEffect: (rb, x, y, s) => calls.push(['kanwa', s])
   };
+  addWeapons3DGlue(html, scope);
   const kill = loadIndexFunction(html, 'function killRocketThreat(rb, cause, fxScale, damage) {', 'killRocketThreat', scope);
   assert.equal(kill({ rocket3d: true, life: 1 }, 'flak', 0.9, 40), true);
   const canvas = { life: 2, x: 1, y: 2, ivx: 0, ivy: 0 };
@@ -244,6 +246,7 @@ test('killRocketThreat (index.html): torpeda kanwy z pdHp traci punkty jak rakie
     _impactCarrier: {},
     spawnBulletImpactEffect: (rb, x, y, s) => calls.push(s)
   };
+  addWeapons3DGlue(html, scope);
   const kill = loadIndexFunction(html, 'function killRocketThreat(rb, cause, fxScale, damage) {', 'killRocketThreat', scope);
   // Torpeda lotnicza: 60 punktów — CIWS Mk I (12 obr.) zestrzeliwuje ją piątym trafieniem.
   const torp = { life: 3, x: 0, y: 0, ivx: 0, ivy: 0, pdHp: 60 };

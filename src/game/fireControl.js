@@ -263,6 +263,8 @@ export function fcPickTarget(fc, weapon, baseX, baseY, turretAngle, current, env
     if (!env.alive(e)) continue;
     const prio = c.prio >= 0;
     if (focusOnly && !prio) continue;
+    // Myśliwce 3D (E4): broń płaska nie bierze maszyny, której jej pocisk nie sięga (env.reach — bez pola: każdy cel).
+    if (env.reach && !env.reach(weapon, e)) continue;
     const dx = env.tx(e) - baseX;
     const dy = env.ty(e) - baseY;
     const r = env.tr(e);
@@ -364,6 +366,8 @@ function resolveAutoTarget(fc, lo, aim, env, dt, tune, arc) {
       const dy = env.ty(target) - _base.y;
       const reach = env.rangeOf(weapon) + env.tr(target);
       if (dx * dx + dy * dy > reach * reach) stale = true;
+      // Myśliwiec wzniósł się poza zasięg płaskiego pocisku tej broni (myśliwce 3D, E4 — env.reach).
+      else if (env.reach && !env.reach(weapon, target)) stale = true;
       // Kadłub obrócił się i cel wyszedł z łuku tej wieży.
       else if (arc && arc.half < Math.PI && Math.abs(wrapAngle(Math.atan2(dy, dx) - env.heading - arc.center)) > arc.half) stale = true;
     }

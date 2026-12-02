@@ -18,6 +18,7 @@ const Carrier = await import('../src/game/carrierVelocity.js');
 const { SimClock } = await import('../src/game/simClock.js');
 const { createShot, flyShot, ledgerFor } = await import('./helpers/hullFlight.mjs');
 const { readIndexHtml, loadIndexFunction } = await import('./helpers/indexSource.mjs');
+const { addWeapons3DGlue } = await import('./helpers/weapons3DGlue.mjs');
 const { stampFamilyFor } = await import('../src/3d/hullDamageStamps.js');
 const { craterOptsFor, hasTrench, trenchCraters } = await import('../src/game/hullCraters.js');
 
@@ -130,6 +131,8 @@ const game = {
   portDocks: { count: 0 },
   window: { asteroidField: null, AudioSys: null }
 };
+// Broń w 3D (E4): klej pętli pocisków (pas kadłuba, kula myśliwca) — pociski płaskie idą dawną drogą.
+addWeapons3DGlue(html, game);
 const load = (header, name) => { game[name] = loadIndexFunction(html, header, name, game); };
 load('function removeBulletAt(index) {', 'removeBulletAt');
 load('function insertBulletGridTarget(e, dt) {', 'insertBulletGridTarget');

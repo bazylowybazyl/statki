@@ -15,6 +15,7 @@
 //   malowanie  — dwa rzędy sześciu rodzajów: zwykłe i z frakcją piratów (malowanie zastępcze), zrzut malowanie.png;
 //   node scripts/webgpu/mysliwce-obraz-gra.mjs [--alt 300] [--query renderWorker=1&izo=0] [--etapy porownanie,malowanie,bitwa]
 //        [--seria 10] [--co 0.25] [--rozbieg 8] [--zblizenie 1700] [--kadr cel|piraci] [--out .tmp/mysliwce-3d/e2/<tag>] [--tag nazwa] [--port 5471]
+//        [--pyl 0] (bez pyłu kosmicznego — jego smugi przy ruchu kadru wyglądają jak pionowe kreski w pochylonej kamerze)
 import { readFileSync, mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parseArgs, startVite, startChrome, attachLogs, waitFor, evaluate, screenshotPng, repo, writeJson, sleep } from './wspolne.mjs';
@@ -133,6 +134,8 @@ try {
   const WORKER = report.tryb === 'worker';
   if (WORKER) await sleep(4000);
   report.syncStart = syncWorker().length;
+  // `--pyl 0` — bez pyłu kosmicznego (A/B: smugi pyłu przy ruchu kadru kamery serii vs pociski i wiązki w 3D).
+  if (args.pyl === '0') await ev(`(() => { if (window.OPTIONS) window.OPTIONS.spaceDust = 'off'; return true; })()`);
   await ev('window.__harness.hold(true)');
   await ev('window.DevScene.preloadHullSprites()');
   console.log('tryb', report.tryb, '| alt', ALT, '| query', QUERY || '-');
