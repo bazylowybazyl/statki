@@ -73,19 +73,35 @@ export function clusterByProximity(points, linkDist = 700) {
   return clusters;
 }
 
+// Wysokość członka (myśliwce 3D, E5): `z` opisu, brak — 0 (płasko jak dawniej).
+function zOf(m) {
+  const z = m.z;
+  return typeof z === 'number' && z === z ? z : 0;
+}
+
 function centroidOf(members) {
   let sx = 0;
   let sy = 0;
-  for (const m of members) { sx += m.x; sy += m.y; }
+  let sz = 0;
+  for (const m of members) { sx += m.x; sy += m.y; sz += zOf(m); }
   const inv = members.length ? 1 / members.length : 0;
-  return { x: sx * inv, y: sy * inv };
+  return { x: sx * inv, y: sy * inv, z: sz * inv };
 }
 
-function cloudRadius(members, cx, cy, { minRadius, radiusPad, maxRadius }) {
+// Promień chmury. `viewK` (myśliwce 3D, E5; craftViewShift — pochylona kamera): odstęp członka liczony w WIDOCZNYCH
+// punktach płaszczyzny (x + kx·z, y + ky·z) względem widocznego środka — bąbel rysowany wokół rzutu środka na jego
+// wysokości obejmuje maszyny tam, gdzie je widać. Bez `viewK` — dawny promień w płaszczyźnie.
+function cloudRadius(members, cx, cy, { minRadius, radiusPad, maxRadius }, cz = 0, viewK = null) {
+  const shift = viewK !== null && viewK !== undefined && viewK.on === true;
   let maxSq = 0;
   for (const m of members) {
-    const ddx = m.x - cx;
-    const ddy = m.y - cy;
+    let ddx = m.x - cx;
+    let ddy = m.y - cy;
+    if (shift) {
+      const dz = zOf(m) - cz;
+      ddx += viewK.kx * dz;
+      ddy += viewK.ky * dz;
+    }
     const d = ddx * ddx + ddy * ddy;
     if (d > maxSq) maxSq = d;
   }
@@ -112,13 +128,16 @@ function aggregateCommand(members) {
   return { x: sx / count, y: sy / count, type: type || 'move', hasEntity, share: count / members.length };
 }
 
-// descriptors: [{ x, y, team:'friendly'|'enemy', selected:bool, cmd:{x,y,type,hasEntity}|null, ref }]
+// descriptors: [{ x, y, z?, team:'friendly'|'enemy', selected:bool, cmd:{x,y,type,hasEntity}|null, ref }]
+// Chmary łączą się po odległości w płaszczyźnie (jak dawniej); środek chmury niesie średnią wysokość `cz`
+// (myśliwce 3D, E5 — bąbel i licznik rysowane na wysokości maszyn), opts.viewK — promień w widocznych punktach.
 export function computeFighterClouds(descriptors, opts = {}) {
   const {
     linkDist = 700,
     minRadius = 150,
     radiusPad = 95,
-    maxRadius = 8000
+    maxRadius = 8000,
+    viewK = null
   } = opts;
 
   const friendly = [];
@@ -131,7 +150,7 @@ export function computeFighterClouds(descriptors, opts = {}) {
   const clouds = [];
   for (const [team, list] of [['friendly', friendly], ['enemy', enemy]]) {
     for (const members of clusterByProximity(list, linkDist)) {
-      const { x: cx, y: cy } = centroidOf(members);
+      const { x: cx, y: cy, z: cz } = centroidOf(members);
       let selectedCount = 0;
       for (const m of members) if (m.selected) selectedCount++;
       clouds.push({
@@ -142,7 +161,8 @@ export function computeFighterClouds(descriptors, opts = {}) {
         selected: selectedCount > 0,
         cx,
         cy,
-        radius: cloudRadius(members, cx, cy, { minRadius, radiusPad, maxRadius }),
+        cz,
+        radius: cloudRadius(members, cx, cy, { minRadius, radiusPad, maxRadius }, cz, viewK),
         cmd: aggregateCommand(members)
       });
     }
@@ -153,7 +173,7 @@ export function computeFighterClouds(descriptors, opts = {}) {
 // --- Wykrywanie starć (dogfight) między chmarami friendly i enemy ---
 // Zwraca listę bitew (spójne składowe grafu dwudzielnego zwarcia).
 export function computeBattles(clouds, opts = {}) {
-  const { engageDist = 1200 } = opts;
+  const { engageDist = 1200, viewK = null } = opts;
   const list = Array.isArray(clouds) ? clouds : [];
   const friendly = list.filter((c) => c.team === 'friendly');
   const enemy = list.filter((c) => c.team === 'enemy');
@@ -196,7 +216,7 @@ export function computeBattles(clouds, opts = {}) {
     const fClouds = g.filter((c) => c.team === 'friendly');
     const eClouds = g.filter((c) => c.team === 'enemy');
     if (!fClouds.length || !eClouds.length) continue;
-    const battle = makeBattle(fClouds, eClouds);
+    const battle = makeBattle(fClouds, eClouds, viewK);
     battles.push(battle);
     for (const c of g) cloudToBattle.set(c, battle);
   }
@@ -206,27 +226,35 @@ export function computeBattles(clouds, opts = {}) {
 function weightedCentroid(clouds) {
   let sx = 0;
   let sy = 0;
+  let sz = 0;
   let w = 0;
   for (const c of clouds) {
     sx += c.cx * c.count;
     sy += c.cy * c.count;
+    sz += (c.cz || 0) * c.count;
     w += c.count;
   }
   const inv = w ? 1 / w : 0;
-  return { x: sx * inv, y: sy * inv, weight: w };
+  return { x: sx * inv, y: sy * inv, z: sz * inv, weight: w };
 }
 
-function makeBattle(fClouds, eClouds) {
+function makeBattle(fClouds, eClouds, viewK = null) {
   const fc = weightedCentroid(fClouds);
   const ec = weightedCentroid(eClouds);
   const friendlyCount = fc.weight;
   const enemyCount = ec.weight;
   const cx = (fc.x * friendlyCount + ec.x * enemyCount) / Math.max(1, friendlyCount + enemyCount);
   const cy = (fc.y * friendlyCount + ec.y * enemyCount) / Math.max(1, friendlyCount + enemyCount);
+  const cz = (fc.z * friendlyCount + ec.z * enemyCount) / Math.max(1, friendlyCount + enemyCount);
   const separation = Math.hypot(fc.x - ec.x, fc.y - ec.y);
   let radius = 0;
   for (const c of [...fClouds, ...eClouds]) {
-    radius = Math.max(radius, Math.hypot(c.cx - cx, c.cy - cy) + c.radius);
+    // viewK (E5): odstęp środków chmur w widocznych punktach płaszczyzny
+    const dz = (c.cz || 0) - cz;
+    const vk = viewK !== null && viewK !== undefined && viewK.on === true ? viewK : null;
+    const ddx = c.cx - cx + (vk !== null ? vk.kx * dz : 0);
+    const ddy = c.cy - cy + (vk !== null ? vk.ky * dz : 0);
+    radius = Math.max(radius, Math.hypot(ddx, ddy) + c.radius);
   }
   let selected = false;
   for (const c of fClouds) if (c.selected) { selected = true; break; }
@@ -235,9 +263,9 @@ function makeBattle(fClouds, eClouds) {
     enemyClouds: eClouds,
     friendlyCount,
     enemyCount,
-    friendlyCentroid: { x: fc.x, y: fc.y },
-    enemyCentroid: { x: ec.x, y: ec.y },
-    centroid: { x: cx, y: cy },
+    friendlyCentroid: { x: fc.x, y: fc.y, z: fc.z },
+    enemyCentroid: { x: ec.x, y: ec.y, z: ec.z },
+    centroid: { x: cx, y: cy, z: cz },
     separation,
     radius,
     selected

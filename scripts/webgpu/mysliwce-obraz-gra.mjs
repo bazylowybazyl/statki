@@ -13,6 +13,9 @@
 // synchronicznie w klatkach od pojawienia się maszyn — strona i dziennik workera; ma być 0 — błędy strony i workera).
 // Gra użytkownika albo cudzy harness w tle — przerwanie przed startem (kod 3; `--mimoGry 1` — mimo to).
 //   malowanie  — dwa rzędy sześciu rodzajów: zwykłe i z frakcją piratów (malowanie zastępcze), zrzut malowanie.png;
+//   hud        — (E5) bitwa jak wyżej, kadr na parze maszyn wysoko: kursor (CDP) nad obrazem wrogiej maszyny → cel pod
+//                kursorem i T, sondy wyboru (klik, ramka, rozkaz — `window.CraftHud`), zrzuty hud-cel-*, hud-chmury,
+//                hud-skan, hud-zgory (K), hud-cic (Tab); `--hudKadr 1500` — wysokość kadru pary [j.];
 //   node scripts/webgpu/mysliwce-obraz-gra.mjs [--alt 300] [--query renderWorker=1&izo=0] [--etapy porownanie,malowanie,bitwa]
 //        [--seria 10] [--co 0.25] [--rozbieg 8] [--zblizenie 1700] [--kadr cel|piraci] [--out .tmp/mysliwce-3d/e2/<tag>] [--tag nazwa] [--port 5471]
 //        [--pyl 0] (bez pyłu kosmicznego — jego smugi przy ruchu kadru wyglądają jak pionowe kreski w pochylonej kamerze)
@@ -359,6 +362,137 @@ try {
     st.szerokie = szerokie.map((s) => ({ plik: s.plik, ...s.stan }));
     st.bomby = await ev('window.FighterBombs ? { ...(window.FighterBombs.stats || {}) } : null');
     report.etapy.bitwa = st;
+    await ev('window.PortCargo.lookEnd()');
+  }
+
+  if (STAGES.has('hud')) {
+    // E5 — HUD i wybór z wysokością: ta sama bitwa (gdy etap `bitwa` jej nie ustawił — ustawienie tutaj), kadr na parze
+    // maszyna pirata ↔ swoja, kursor (CDP) nad obrazem pirackiej maszyny na wysokości → cel pod kursorem, T (namiar),
+    // zrzuty: znaczniki IFF, celownik priorytetu i wyprzedzenia, chmury eskadr, wskazówki wysokości, radar kokpitu, skan X,
+    // CIC (Tab), widok z góry (K); sondy wyboru (klik, ramka, rozkaz) tą samą drogą co mysz (`window.CraftHud`, `?dev`).
+    const st = {};
+    if (!report.etapy.bitwa) {
+      st.setup = await ev(`(() => {
+        const s = window.ship, a = s.angle, c = Math.cos(a), n = Math.sin(a);
+        const at = (f, sd) => ({ x: s.pos.x + c * f - n * sd, y: s.pos.y + n * f + c * sd });
+        const tpos = at(3600, 0);
+        const tgt = [].concat(window.spawnCallInShip('battleship', { mode: 'pirate', spawnPos: tpos, pos: tpos, spawnAngle: a + Math.PI / 2 }) || [])[0];
+        if (tgt) tgt.__e2Keep = true;
+        window.__e2Target = tgt || null;
+        const put = (key, mode, pos, ang) => { const r = [].concat(window.spawnCallInShip(key, { mode, spawnPos: pos, pos, spawnAngle: ang }) || []);
+          for (const e of r) e.__e2Keep = true; return r.length; };
+        let wezwane = put('bomber', 'friendly', at(-500, -1500), a) + put('gunship', 'friendly', at(-900, 0), a);
+        const piraci = put('interceptor', 'pirate', at(5000, -1500), a + Math.PI) + put('fighter', 'pirate', at(5400, 1500), a + Math.PI);
+        const plan = window.launchMountedFighterSquadrons() || [];
+        return { cel: tgt ? tgt.type : null, wezwane, piraci, starty: plan.length };
+      })()`);
+      await waitGame(2.5);
+      await ev(`(() => { for (const f of (window.SQUAD && window.SQUAD.list) || []) f.__e2Keep = true; return true; })()`);
+      await waitGame(Math.max(0.5, ROZBIEG - 2.5));
+    }
+    // para: wroga maszyna wysoko (|z| > 120) najbliżej okrętu gracza (w zasięgu namiaru i broni) i swoja maszyna wysoko
+    // najbliżej niej; kadr na środku pary
+    const PAIR = `(() => { const fs = (window.npcs || []).filter((n) => n && !n.dead && n.fighter === true && Math.abs(n.z || 0) > 120);
+      const s = window.ship.pos;
+      let best = Infinity, e = null, f = null, bestE = Infinity;
+      // tylko maszyny widoczne dla strony gracza (mgła wojny — ukrytych gra nie rysuje i nie daje wybrać)
+      for (const a of fs) { if (a.friendly || window.SensorSystem.hides(a)) continue; const d = (a.x - s.x) ** 2 + (a.y - s.y) ** 2; if (d < bestE) { bestE = d; e = a; } }
+      if (e) for (const b of fs) { if (b.friendly !== true) continue;
+        const d = (e.x - b.x) ** 2 + (e.y - b.y) ** 2; if (d < best) { best = d; f = b; } }
+      window.__e5E = e; window.__e5F = f;
+      if (!e || !f) return null;
+      ${LOOK('(e.x + f.x) / 2', '(e.y + f.y) / 2', Number(args.hudKadr || 1500))};
+      return { dyst: Math.round(Math.sqrt(best)), zE: Math.round(e.z), zF: Math.round(f.z) }; })()`;
+    // para może się rozpaść (maszyna zeszła poniżej progu, zginęła) — kilka prób w odstępach czasu gry
+    for (let k = 0; k < 12; k++) {
+      st.para = await ev(PAIR);
+      await waitGame(k ? 0.4 : 1.0);
+      if (st.para && await ev('!!(window.__e5E && !window.__e5E.dead && window.__e5F && !window.__e5F.dead && Math.abs(window.__e5E.z) > 100 && Math.abs(window.__e5F.z) > 100)')) break;
+    }
+    await settle(WORKER);
+    const mouseTo = async (x, y) => cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, button: 'none' });
+    const key = async (k, code, keyCode) => {
+      await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: k, code, windowsVirtualKeyCode: keyCode });
+      await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code, windowsVirtualKeyCode: keyCode });
+    };
+    // Sondy wyboru: maszyna wysoko — na jej obrazie (wynik ma być ona), w punkcie płaszczyzny pod nią (dawne miejsce —
+    // ma jej nie łapać przy pochyleniu), ramka 50 px wokół obrazu; okręt gracza — klik w niego.
+    const PROBE = `(() => { const H = window.CraftHud, e = window.__e5E, f = window.__e5F; if (!H || !e || !f) return null;
+      const sE = H.screenOf(e), sF = H.screenOf(f);
+      const base = window.worldToScreenInto(f.x, f.y, window.camera, { x: 0, y: 0 }, 0);
+      const sS = window.worldToScreenInto(window.ship.pos.x, window.ship.pos.y, window.camera, { x: 0, y: 0 }, 0);
+      const box = H.boxSelect(sF.x - 25, sF.y - 25, sF.x + 25, sF.y + 25);
+      return { przesuniecie: H.shift(), ekranF: sF, podstawaF: { x: base.x, y: base.y },
+        klikSwoja: H.allyAt(sF.x, sF.y) === f, klikPodSwoja: H.allyAt(base.x, base.y) === f,
+        rozkazWrog: (() => { const r = H.enemyAt(sE.x, sE.y); return r === e ? true : (r ? (r.fighter ? 'inna maszyna' : r.type) : null); })(), ramka: box.includes(f), ramkaInne: box.filter((u) => u !== f).length,
+        klikOkret: H.allyAt(sS.x, sS.y) === window.ship, ekranE: sE }; })()`;
+    st.sondy = await ev(PROBE);
+    console.log('hud sondy', JSON.stringify(st.sondy));
+    // kursor nad obrazem wrogiej maszyny → cel pod kursorem (kierowanie ogniem) i T; ekran liczony po kroku (maszyna
+    // leci ~15 j. na krok), mysz zostaje nad nim przez dwa kroki
+    if (st.sondy?.ekranE) {
+      let sE = st.sondy.ekranE;
+      for (let k = 0; k < 3; k++) {
+        await waitGame(1 / 60);
+        sE = await ev('window.CraftHud.screenOf(window.__e5E)');
+        await mouseTo(sE.x, sE.y);
+      }
+      await waitGame(1 / 60);
+      st.kursor = await ev(`(() => { const e = window.__e5E, k = window.CraftHud.shift(), c = window.__fcEnv.cursor, fc = window.fireControl;
+        const ax = e.x + k.kx * (e.z || 0), ay = e.y + k.ky * (e.z || 0);
+        let kand = false; for (let i = 0; i < fc.candidateCount; i++) if (fc.candidates[i].e === e) kand = true;
+        let inny = Infinity; for (const n of window.npcs) { if (!n || n.dead || n === e || n.friendly) continue;
+          const z = n.fighter === true ? (n.z || 0) : 0; inny = Math.min(inny, Math.hypot(n.x + k.kx * z - ax, n.y + k.ky * z - ay) - (n.radius || 0)); }
+        const t = window.__fcEnv.cursorTarget;
+        return { celPodKursorem: t === e, jest: t ? (t.fighter ? 'maszyna' : t.type) : null, kandydat: kand, kandydatow: fc.candidateCount,
+          kursorOdObrazu_j: Math.round(Math.hypot(c.x - ax, c.y - ay)), kursorOdPodstawy_j: Math.round(Math.hypot(c.x - e.x, c.y - e.y)),
+          najblizszyInnyWrog_j: Math.round(inny), odGracza_j: Math.round(Math.hypot(e.x - window.ship.pos.x, e.y - window.ship.pos.y)),
+          zoom: window.camera.zoom, ukryty: window.SensorSystem.hides(e), mgla: !!window.SensorSystem.fogEnabled }; })()`);
+      await ev('(() => { window.__e5Lock = window.fcDesignatePriority(); return true; })()');
+      st.kursor.namiarT = await ev('window.__e5Lock === window.__e5E');
+      console.log('hud kursor', JSON.stringify(st.kursor));
+    }
+    const shots = [];
+    const snap = async (name) => { await settle(WORKER); const f = join(out, name); await screenshotPng(cdp, f); shots.push(f); return f; };
+    // seria: znaczniki przy maszynach na wysokości (kadr jedzie za parą), kursor zostaje nad wrogiem
+    const FOLLOW = `(() => { const e = window.__e5E, f = window.__e5F; if (!e || !f || e.dead) return false;
+      return ${LOOK('(e.x + f.x) / 2', '(e.y + f.y) / 2', Number(args.hudKadr || 1500))}; })()`;
+    for (let i = 0; i < 4; i++) {
+      await ev(FOLLOW);
+      await waitGame(i ? CO : 1 / 60);
+      const s = await ev('window.__e5E && !window.__e5E.dead ? window.CraftHud.screenOf(window.__e5E) : null');
+      if (s) await mouseTo(s.x, s.y);
+      await waitGame(1 / 60);
+      await snap(`hud-cel-${i}.png`);
+    }
+    // chmury eskadr: swoje maszyny zaznaczone (ramka przez cały kadr), szerszy kadr
+    await ev(`(() => { const t = window.__e2Target; const cx = t ? t.x : window.ship.pos.x, cy = t ? t.y : window.ship.pos.y;
+      ${LOOK('cx', 'cy', 6500)}; return true; })()`);
+    await waitGame(1.2);
+    st.zaznaczone = await ev('window.CraftHud.boxSelect(0, 0, 1600, 900).filter((u) => u.fighter === true).length');
+    await waitGame(0.2);
+    await snap('hud-chmury.png');
+    // skan X
+    await key('x', 'KeyX', 88);
+    await waitGame(0.9);
+    await snap('hud-skan.png');
+    // widok z góry (K) — ta sama scena, wskazówka wysokości sam pierścień, wybór bez przesunięcia
+    st.zGory = await ev('window.toggleCameraTilt()');
+    await ev(PAIR);
+    await waitGame(0.6);
+    st.sondyZGory = await ev(PROBE);
+    await snap('hud-zgory.png');
+    await ev('window.toggleCameraTilt()');
+    // CIC (Tab)
+    await key('Tab', 'Tab', 9);
+    await waitGame(0.6);
+    await snap('hud-cic.png');
+    await key('Tab', 'Tab', 9);
+    await waitGame(0.2);
+    st.radar = await ev(`(() => { try { const r = window.cockpitUI?.radar; return { slady: r?.tracker?.list?.length ?? null,
+      grotyWysokosci: r?.display?.stats?.altMarks ?? null }; } catch { return null; } })()`);
+    st.zrzuty = shots;
+    report.etapy.hud = st;
     await ev('window.PortCargo.lookEnd()');
   }
 

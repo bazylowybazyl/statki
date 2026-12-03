@@ -23,7 +23,7 @@ function finite(v, d = 0) {
 
 function makeRec() {
   return {
-    key: null, src: 0, kind: 'ship', aff: 'unknown', x: 0, y: 0, vx: 0, vy: 0, angle: 0,
+    key: null, src: 0, kind: 'ship', aff: 'unknown', x: 0, y: 0, z: 0, vx: 0, vy: 0, angle: 0,
     length: 0, width: 0, capital: false, cls: '', name: '', idKnown: false, continuous: false,
     locked: false, selected: false, objective: false, sprite: null, spriteRot: 0, gen: undefined
   };
@@ -67,6 +67,7 @@ export function createRadarFeed(tune = RADAR_TUNE) {
     let r = pool[i];
     if (!r) { r = makeRec(); pool[i] = r; }
     r.gen = undefined;
+    r.z = 0;
     r.sprite = null;
     r.spriteRot = 0;
     r.locked = r.selected = r.objective = r.continuous = r.idKnown = r.capital = false;
@@ -205,6 +206,8 @@ export function createRadarFeed(tune = RADAR_TUNE) {
           r.key = e;
           r.src = RADAR_SRC.XY;
           r.x = ex; r.y = ey; r.vx = finite(e.vx); r.vy = finite(e.vy); r.angle = finite(e.angle);
+          // myśliwce 3D (E5): wysokość maszyny nad płaszczyzną gry (tarcza rysuje rzut z góry + znacznik wysokości)
+          if (e.fighter === true) r.z = finite(e.z);
           r.kind = e.isWreck ? 'wreck' : meta.fighter ? 'fighter' : (type.includes('drone') ? 'drone' : 'ship');
           const friendly = !!e.friendly;
           const derelict = !friendly && !e.isWreck && outOfAction !== null && outOfAction(e);

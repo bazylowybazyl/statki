@@ -62,8 +62,41 @@ export function createRadarDisplay(tune = RADAR_TUNE) {
   const _q = { x: 0, y: 0 };
   // jeden obiekt opcji symbolu na wszystkie ślady (bez literału na ślad w każdej klatce)
   const _sym = { kind: 'ship', aff: 'unknown', rgb: null, cls: '', capital: false, s: 4, alpha: 1, rotation: 0, lw: 1.2, fill: null, dashed: false, halo: 0, shape: null };
-  const stats = { drawMs: 0, tracks: 0, echoes: 0 };
+  const stats = { drawMs: 0, tracks: 0, echoes: 0, altMarks: 0 };
   let hovered = null;
+  // Myśliwce 3D (E5): znaczniki wysokości maszyn — zbierane w drawTracks, rysowane zbiorczo (jedna ścieżka na barwę).
+  const ALT_CAP = 256;
+  const _altX = new Float32Array(ALT_CAP);
+  const _altY = new Float32Array(ALT_CAP);
+  const _altH = new Float32Array(ALT_CAP);
+  const _altUp = new Uint8Array(ALT_CAP);
+  const _altDone = new Uint8Array(ALT_CAP);
+  const _altRgb = new Array(ALT_CAP).fill('');
+  let _altN = 0;
+
+  // Mały grot obok symbolu (prawy górny róg): w górę — maszyna nad płaszczyzną gry, w dół — pod nią.
+  function drawAltMarks(ctx) {
+    stats.altMarks = _altN;
+    if (_altN === 0) return;
+    for (let i = 0; i < _altN; i++) _altDone[i] = 0;
+    for (let i = 0; i < _altN; i++) {
+      if (_altDone[i]) continue;
+      const rgb = _altRgb[i];
+      ctx.beginPath();
+      for (let j = i; j < _altN; j++) {
+        if (_altDone[j] || _altRgb[j] !== rgb) continue;
+        _altDone[j] = 1;
+        const x = _altX[j], y = _altY[j], h = _altH[j];
+        const d = _altUp[j] ? -1 : 1;   // ekran: y w dół
+        ctx.moveTo(x, y + d * h);
+        ctx.lineTo(x - h * 0.8, y - d * h * 0.35);
+        ctx.lineTo(x + h * 0.8, y - d * h * 0.35);
+        ctx.closePath();
+      }
+      ctx.fillStyle = radarColor(rgb, 0.95);
+      ctx.fill();
+    }
+  }
 
   function blob(rgb) {
     let c = blobs.get(rgb);
@@ -559,6 +592,7 @@ export function createRadarDisplay(tune = RADAR_TUNE) {
   function drawTracks(ctx, f, tr) {
     const list = tr.list;
     pickCount = 0;
+    _altN = 0;
     _tagQueue.length = 0;
     const time = tr.time;
     let drawn = 0;
@@ -600,6 +634,16 @@ export function createRadarDisplay(tune = RADAR_TUNE) {
           }
         }
         stampRadarSymbol(ctx, _p.x, _p.y, o);
+        // Myśliwce 3D (E5): tarcza to rzut z góry; maszyna wysoko nad / pod płaszczyzną — grot wysokości obok symbolu
+        if (t.kind === 'fighter' && _altN < ALT_CAP && (t.sz >= tune.altMarkMin || t.sz <= -tune.altMarkMin)) {
+          const h = Math.max(2 * f.u, s * 0.55);
+          _altX[_altN] = _p.x + s + h;
+          _altY[_altN] = _p.y - s * 0.35;
+          _altH[_altN] = h;
+          _altUp[_altN] = t.sz > 0 ? 1 : 0;
+          _altRgb[_altN] = rgb;
+          _altN++;
+        }
         // nowy wrogi ślad: rozchodzący się pierścień
         const newAge = time - t.newT;
         if (newAge >= 0 && newAge < tune.newContactSec) {
@@ -652,6 +696,7 @@ export function createRadarDisplay(tune = RADAR_TUNE) {
       }
     }
     stats.tracks = drawn;
+    drawAltMarks(ctx);
     // Etykiety: priorytet, limit trybu, bez nachodzenia na siebie i na symbole śladów
     if (_tagQueue.length) {
       for (let i = 0; i < pickCount; i++) {

@@ -20,7 +20,8 @@
 // Wejście (feed): { own: { x, y, vx, vy, heading }, theta, paintRange, targets: [rekord], count,
 //   pingSerial, pingSpeed, pingRange }. Rekord: { key, src, kind, aff, x, y, vx, vy, angle, length, width,
 //   capital, cls, name, idKnown, continuous, locked, selected, objective }. `src` mówi, skąd czytać ŻYWĄ
-//   pozycję w każdym kroku (feed odświeża się rzadziej niż tarcza): RADAR_SRC.
+//   pozycję w każdym kroku (feed odświeża się rzadziej niż tarcza): RADAR_SRC. Myśliwce 3D (E5): rekord niesie `z`
+//   (wysokość maszyny), ślad — `lz` (żywa), `pz` (z malowania), `sz` (symbolu: ciągły — żywa, reszta — z malowania).
 
 import { RADAR_TUNE, scanPulseRadius } from './radarConfig.js';
 
@@ -116,11 +117,11 @@ function createTrack(key, time) {
     // malowanie (surowe echo)
     paints: 0,
     paintT: -1e9,
-    px: 0, py: 0, pvx: 0, pvy: 0, pAngle: 0,
+    px: 0, py: 0, pz: 0, pvx: 0, pvy: 0, pAngle: 0,
     // żywa pozycja i prędkość (z wejścia w tym kroku)
-    lx: 0, ly: 0, lvx: 0, lvy: 0,
+    lx: 0, ly: 0, lz: 0, lvx: 0, lvy: 0,
     // pozycja symbolu i prędkość wektora (ciągłe albo dead reckoning)
-    sx: 0, sy: 0, svx: 0, svy: 0,
+    sx: 0, sy: 0, sz: 0, svx: 0, svy: 0,
     dist: 0,
     classified: false,
     continuous: false,
@@ -180,6 +181,8 @@ function readLive(rec, out) {
       out.vx = Number(key?.vx) || 0;
       out.vy = Number(key?.vy) || 0;
       out.angle = Number.isFinite(Number(key?.angle)) ? Number(key.angle) : rec.angle;
+      // myśliwce 3D (E5): żywa wysokość maszyny (reszta — 0)
+      out.z = key?.fighter === true && Number.isFinite(key.z) ? key.z : 0;
       return out;
     }
     case RADAR_SRC.POS: {
@@ -189,6 +192,7 @@ function readLive(rec, out) {
       out.vx = Number(key?.vel?.x) || 0;
       out.vy = Number(key?.vel?.y) || 0;
       out.angle = Number.isFinite(Number(key?.angle)) ? Number(key.angle) : rec.angle;
+      out.z = 0;
       return out;
     }
     case RADAR_SRC.ROCKET: {
@@ -198,6 +202,7 @@ function readLive(rec, out) {
       out.vx = (Number(key?.velocity?.x) || 0) + (Number(key?.frameVel?.x) || 0);
       out.vy = (Number(key?.velocity?.z) || 0) + (Number(key?.frameVel?.z) || 0);
       out.angle = Math.atan2(out.vy, out.vx);
+      out.z = 0;
       return out;
     }
     default:
@@ -206,11 +211,12 @@ function readLive(rec, out) {
       out.vx = rec.vx || 0;
       out.vy = rec.vy || 0;
       out.angle = rec.angle || 0;
+      out.z = Number(rec.z) || 0;
       return out;
   }
 }
 
-const _live = { x: 0, y: 0, vx: 0, vy: 0, angle: 0 };
+const _live = { x: 0, y: 0, z: 0, vx: 0, vy: 0, angle: 0 };
 
 function paintTrack(tr, t, time, tune) {
   if (t.paints === 0 && t.aff === 'hostile') t.newT = time;
@@ -218,6 +224,7 @@ function paintTrack(tr, t, time, tune) {
   t.paintT = time;
   t.px = t.lx;
   t.py = t.ly;
+  t.pz = t.lz;
   t.pvx = t.lvx;
   t.pvy = t.lvy;
   t.pAngle = t.angle;
@@ -333,6 +340,7 @@ export function stepRadarTracker(tr, feed, dt, tune = tr.tune || RADAR_TUNE) {
     readLive(rec, _live);
     t.lx = _live.x;
     t.ly = _live.y;
+    t.lz = _live.z;
     t.lvx = _live.vx;
     t.lvy = _live.vy;
     t.angle = _live.angle;
@@ -367,12 +375,14 @@ export function stepRadarTracker(tr, feed, dt, tune = tr.tune || RADAR_TUNE) {
     if (t.continuous || t.paints === 0 || fast) {
       t.sx = t.lx;
       t.sy = t.ly;
+      t.sz = t.lz;
       t.svx = t.lvx;
       t.svy = t.lvy;
     } else {
       const age = Math.min(time - t.paintT, tune.sweepPeriod * 1.3);
       t.sx = t.px + t.pvx * age;
       t.sy = t.py + t.pvy * age;
+      t.sz = t.pz;   // wysokość z ostatniego malowania (bez ekstrapolacji)
       t.svx = t.pvx;
       t.svy = t.pvy;
     }

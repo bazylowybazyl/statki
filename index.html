@@ -1229,7 +1229,9 @@
     import { createEscapePodBlock, createEscapePodFrame } from "./src/render/blocks/escapePodBlock.js";
     import { sharedEscapePods3D } from "./src/3d/escapePods/escapePods3D.js";
     import { createFighterBlock, createFighterFrame } from "./src/render/blocks/fighterBlock.js";
-    import { fillFighterRenderFrame, fillFighterBombFrame } from "./src/game/fighterRenderFrame.js";
+    import { fillFighterRenderFrame, fillFighterBombFrame, fighterDrawPose } from "./src/game/fighterRenderFrame.js";
+    // Myśliwce 3D (E5): gdzie maszyna na wysokości leży na ekranie pochylonej kamery — wybór myszą i HUD.
+    import { craftViewShift, craftApparentInto } from "./src/game/craftView.js";
     import { sharedFighters3D } from "./src/3d/fighters/fighters3D.js";
     import { MARKET_KIND, MARKET_POSITION, DOCK_LAYOUT } from "./src/data/markets.js";
     import { PerfHUD, mountPerfHudDom, setPerfHudWorldSource } from "./src/ui/perfHud.js";
@@ -10882,6 +10884,12 @@
     const _rangeDraw = { p1: 0, p2: 0 };
     const _fcHudLead = { x: 0, y: 0 };
     const _fcHudBase = { x: 0, y: 0 };
+    // Myśliwce 3D (E5): wyprzedzenie 3D celu-maszyny w HUD-zie (leadAim3D: x, y, z, t), prędkość celu, punkt ekranu.
+    const _fcHudLead3D = new Float64Array(4);
+    const _fcHudVel = { x: 0, y: 0 };
+    const _fcHudLeadScr = { x: 0, y: 0, depth: 1 };
+    // ekran celu priorytetowego / spod kursora (poza obrazu z wysokością dla maszyn — targetScreenInto)
+    const _fcHudTgtScr = { x: 0, y: 0, depth: 1 };
     const _ringOrder = [];
     const _reticleHud = { compassAlpha: 0, lastHand: null, handChangedAt: -1e9 };
     const _missileReticle = { ready: 0, total: 0, progress: 1, left: 0 };
@@ -23370,12 +23378,14 @@
       hidden: (e) => SensorSystem.hides(e),   // mgła wojny: wynik skanu znika razem z kontaktem
       // kąt świata → ekranu (obrót kadru w hipercruisie)
       screenAngle(a) { return screenAngleFor(a, this.cam); },
-      project(x, y, out) {
-        if (isView3DCamera(this.cam)) return View3D.project(x, y, 0, out);
-        worldToScreenInto(x, y, this.cam, out);
+      project(x, y, out, z = 0) {
+        if (isView3DCamera(this.cam)) return View3D.project(x, y, z, out);
+        worldToScreenInto(x, y, this.cam, out, z);
         out.depth = 1;
         return out;
       },
+      // myśliwiec 3D (E5): ramka i podpis skanu na wysokości maszyny, w pozie obrazu 3D; okręty — null (dawna droga)
+      poseOf: (e) => (e && e.fighter === true ? craftHudPose(e) : null),
       // Kamera ortho: fala jako okrąg płaszczyzny — przy pochyleniu elipsa (ys = cos tilt; kamery 3D — łamana z rzutów).
       circle(x, y, r) {
         if (isView3DCamera(this.cam)) return null;
@@ -23903,8 +23913,10 @@
       if (!worldPoint) return null;
       let best = null;
       let bestDistSq = Infinity;
+      craftPickShift();   // myśliwce 3D (E5): maszyna na wysokości — widoczny punkt płaszczyzny
       for (const unit of selectableAllies()) {
-        const pos = selectablePointOf(unit);
+        const pos0 = selectablePointOf(unit);
+        const pos = craftApparentPoint(unit, pos0.x, pos0.y);
         const dx = pos.x - worldPoint.x;
         const dy = pos.y - worldPoint.y;
         const distSq = dx * dx + dy * dy;
@@ -23955,8 +23967,10 @@
       const x1 = Math.max(Selection.rect.x0, Selection.rect.x1);
       const y1 = Math.max(Selection.rect.y0, Selection.rect.y1);
       const next = [];
+      craftPickShift();   // myśliwce 3D (E5): maszyna w ramce tam, gdzie ją widać
       for (const unit of selectableAllies()) {
-        const pos = selectablePointOf(unit);
+        const pos0 = selectablePointOf(unit);
+        const pos = craftApparentPoint(unit, pos0.x, pos0.y);
         const ux = pos.x;
         const uy = pos.y;
         if (ux >= x0 && ux <= x1 && uy >= y0 && uy <= y1) {
@@ -23994,10 +24008,12 @@
       if (!worldPoint) return null;
       let best = null;
       let bestDistSq = Infinity;
+      craftPickShift();   // myśliwce 3D (E5): wroga maszyna na wysokości — tam, gdzie ją widać
       for (const npc of npcs) {
         if (!npc || npc.dead || npc.friendly || SensorSystem.hides(npc)) continue;
-        const dx = npc.x - worldPoint.x;
-        const dy = npc.y - worldPoint.y;
+        const pos = craftApparentPoint(npc, npc.x, npc.y);
+        const dx = pos.x - worldPoint.x;
+        const dy = pos.y - worldPoint.y;
         const distSq = dx * dx + dy * dy;
         const hitR = (npc.radius || 20) + 24;
         if (distSq <= hitR * hitR && distSq < bestDistSq) {
@@ -25242,6 +25258,7 @@
       renderCtx.restore();
     }
 
+    const _cloudViewK = { kx: 0, ky: 0, on: false };
     function updateAndDrawFighterClouds(renderCtx, cam) {
       const nowMs = (typeof performance !== 'undefined' ? performance.now() : 0);
       let dt = (nowMs - fighterCloudRender.lastNow) / 1000;
@@ -25253,10 +25270,12 @@
       for (const npc of npcs) {
         if (!isFighterUnit(npc)) continue;
         if (SensorSystem.hides(npc)) continue;   // mgła wojny
-        const p = npc.pos || npc;
+        // myśliwce 3D (E5): poza obrazu 3D z wysokością — bąbel i licznik leżą tam, gdzie widać maszyny
+        const p = npc.fighter === true ? craftHudPose(npc) : (npc.pos || npc);
         descriptors.push({
           x: Number(p.x) || 0,
           y: Number(p.y) || 0,
+          z: npc.fighter === true ? p.z : 0,
           team: npc.friendly ? 'friendly' : 'enemy',
           selected: Selection.units.has(npc),
           cmd: npc.friendly ? fighterCloudCommandTarget(npc) : null,
@@ -25269,8 +25288,10 @@
       }
 
       const zoom = Math.max(0.0001, Number(cam?.zoom) || 1);
-      const { clouds } = computeFighterClouds(descriptors, { linkDist: 720 });
-      const { battles, cloudToBattle } = computeBattles(clouds, { engageDist: 1300 });
+      // pochylona kamera: promień bąbla w widocznych punktach płaszczyzny (src/game/craftView.js)
+      const viewK = isView3DCamera(cam) ? null : craftViewShift(cam, _cloudViewK);
+      const { clouds } = computeFighterClouds(descriptors, { linkDist: 720, viewK });
+      const { battles, cloudToBattle } = computeBattles(clouds, { engageDist: 1300, viewK });
 
       const fontPx = Math.max(13, Math.min(30, 20 * (0.65 + 0.35 * Math.min(2.2, zoom))));
       const labels = [];
@@ -25278,7 +25299,7 @@
       // 1) Zbiorcze linie rozkazu dla zaznaczonych chmar (JEDNA linia / chmara) — jak rozkazy okrętów.
       for (const cloud of clouds) {
         if (cloud.team !== 'friendly' || !cloud.selected || !cloud.cmd) continue;
-        const from = worldToScreen(cloud.cx, cloud.cy, cam);
+        const from = worldToScreen(cloud.cx, cloud.cy, cam, cloud.cz);
         const to = worldToScreen(cloud.cmd.x, cloud.cmd.y, cam);
         const attackish = cloud.cmd.hasEntity || cloud.cmd.type === 'attack-move' || cloud.cmd.type === 'approach' || cloud.cmd.type === 'ram' || cloud.cmd.type === 'orbit';
         const rgb = attackish ? COMMAND_RGB.attack : COMMAND_RGB.move;
@@ -25293,7 +25314,7 @@
 
       // 2) Chmury bitewne (dogfight): jeden bąbel + zielony i czerwony licznik.
       for (const battle of battles) {
-        const bc = worldToScreen(battle.centroid.x, battle.centroid.y, cam);
+        const bc = worldToScreen(battle.centroid.x, battle.centroid.y, cam, battle.centroid.z);
         const rScreen = Math.max(26, battle.radius * zoom);
         drawFighterCloudBubble(renderCtx, bc.x, bc.y, rScreen,
           'rgba(255, 176, 92, 0.42)', 'rgba(255, 138, 60, 0.06)',
@@ -25305,8 +25326,8 @@
         }
 
         // Etykiety: rozdzielone przy zbliżaniu, złączone (green nad red) w dogfight.
-        const fS = worldToScreen(battle.friendlyCentroid.x, battle.friendlyCentroid.y, cam);
-        const eS = worldToScreen(battle.enemyCentroid.x, battle.enemyCentroid.y, cam);
+        const fS = worldToScreen(battle.friendlyCentroid.x, battle.friendlyCentroid.y, cam, battle.friendlyCentroid.z);
+        const eS = worldToScreen(battle.enemyCentroid.x, battle.enemyCentroid.y, cam, battle.enemyCentroid.z);
         const blend = Math.max(0, Math.min(1, (1600 - battle.separation) / 1300));
         const stack = fontPx * 0.82;
         const gx = fS.x + (bc.x - fS.x) * blend;
@@ -25322,7 +25343,7 @@
       for (const cloud of clouds) {
         if (cloudToBattle.has(cloud)) continue;
         if (cloud.team !== 'friendly' || !cloud.selected) continue;
-        const cs = worldToScreen(cloud.cx, cloud.cy, cam);
+        const cs = worldToScreen(cloud.cx, cloud.cy, cam, cloud.cz);
         const rScreen = Math.max(24, cloud.radius * zoom);
         drawFighterCloudBubble(renderCtx, cs.x, cs.y, rScreen,
           'rgba(120, 210, 255, 0.65)', 'rgba(90, 180, 255, 0.06)',
@@ -26282,6 +26303,8 @@
       const fr = _fighterRender;
       const tF = performance.now();
       _fighterTimes.n++;
+      // HUD myśliwców (E5) w tej klatce: ta sama alfa i krok fizyki co obraz 3D i paski HP
+      _craftHudLerp = clamp(Number(alpha) || 0, 0, 1);
       if (FIGHTERS_2D) { fr.count = 0; fr.bombCount = 0; return fr; }
       _fighterEnv.lerp = clamp(Number(alpha) || 0, 0, 1);
       _fighterEnv.tickId = physicsTickId;
@@ -26311,6 +26334,50 @@
       // narzędzia (`?dev`): przełączenie dawnego rysunku kanwy w biegu — A/B miejsca i skali w tej samej klatce
       set canvas2d(on) { if (_portCargoQuery.has('dev')) FIGHTERS_2D = !!on; }
     };
+
+    // === MYŚLIWCE 3D — HUD I WYBÓR (etap E5, reguła `mysliwce`, „HUD i wybór”) ===
+    // Znaczniki HUD-u przy maszynie (kwadrat IFF, cel priorytetowy, celownik wyprzedzenia, chmury eskadr, skan X) leżą na
+    // jej wysokości: poza = poza obrazu 3D i pasków HP (`fighterDrawPose` z alfą tej klatki), rzut `worldToScreenInto(…, z)`.
+    // Wybór myszą (T, PPM, klik i ramka RTS) porównuje kursor z WIDOCZNYM punktem płaszczyzny maszyny
+    // (src/game/craftView.js) — trafia ją tam, gdzie ją widać. Okręty (z = 0) i widok z góry (`?izo=0`, K) — bez zmian.
+    let _craftHudLerp = 1;
+    const _craftHudPose = { x: 0, y: 0, z: 0, angle: 0 };
+    function craftHudPose(e, out = _craftHudPose) {
+      return fighterDrawPose(e, _craftHudLerp, physicsTickId, out, _fighterEnv.fallbackPose);
+    }
+    // Cel na ekranie: maszyna — poza HUD-u z wysokością, reszta — punkt celu w płaszczyźnie (jak dawniej).
+    function targetScreenInto(t, cam, out) {
+      if (t && t.fighter === true && t.__targetingSubsystem !== true) {
+        const p = craftHudPose(t);
+        return worldToScreenInto(p.x, p.y, cam, out, p.z);
+      }
+      return worldToScreenInto(getTargetX(t), getTargetY(t), cam, out);
+    }
+    // Przesunięcie widocznego punktu płaszczyzny na jednostkę wysokości dla kamery gracza 1 (wybór myszą).
+    const _craftPickK = { kx: 0, ky: 0, on: false };
+    function craftPickShift() { return craftViewShift(camera, _craftPickK); }
+    const _craftApp = { x: 0, y: 0 };
+    /** Widoczny punkt płaszczyzny encji: maszyna na wysokości — przesunięty (pochylona kamera), reszta — jej (x, y). */
+    function craftApparentPoint(e, x, y) {
+      return craftApparentInto(x, y, craftZ(e), _craftPickK, _craftApp);
+    }
+    // Narzędzia (`?dev`, scripts/webgpu/mysliwce-obraz-gra.mjs — etap `hud`): ekran maszyny z wysokością i sondy wyboru
+    // tą samą drogą co mysz (klik RTS, ramka, cel pod kursorem).
+    if (_portCargoQuery.has('dev')) {
+      window.CraftHud = {
+        screenOf(e) { const s = targetScreenInto(e, camera, { x: 0, y: 0, depth: 1 }); return { x: s.x, y: s.y }; },
+        allyAt(sx, sy) { return pickSelectableAllyAtWorld(screenToWorld(sx, sy)); },
+        enemyAt(sx, sy) { return pickEnemyTargetAtWorld(screenToWorld(sx, sy)); },
+        boxSelect(sx0, sy0, sx1, sy1) {
+          const a = screenToWorld(sx0, sy0), b = screenToWorld(sx1, sy1);
+          Selection.rect = { x0: a.x, y0: a.y, x1: b.x, y1: b.y };
+          Selection.additive = false;
+          finishSelection();
+          return [...Selection.units];
+        },
+        shift() { return { ...craftPickShift() }; }
+      };
+    }
 
     // Wskazówka wysokości myśliwców (kanwa HUD): kreska od punktu na płaszczyźnie (x, y, 0) do maszyny (x, y, z) i
     // spłaszczony pierścień u stopy, barwa strony, niska alfa; z < 0 — kreska przerywana (maszyna pod płaszczyzną).
@@ -26901,6 +26968,10 @@
       tx: getTargetX,
       ty: getTargetY,
       tr: (e) => Math.max(12, getTargetRadius(e) || 0),
+      // Myśliwce 3D (E5): wybór pod kursorem (fcPickNearPoint) — maszyna na wysokości tam, gdzie ją widać
+      // (przesunięcie pochylonej kamery odświeża craftPickShift przed wyborem).
+      tz: craftZ,
+      viewK: _craftPickK,
       aimOf: (lo) => getMountedWeaponAim(ship, lo),
       baseOf: (lo, out) => mountedWeaponBase(ship, lo.hp, out),
       velAt: (x, y, out) => writePointVelocity(ship, x, y, out),
@@ -27028,6 +27099,7 @@
       const mouseWorld = screenToWorld(mouse.x, mouse.y);
       env.cursor.x = mouseWorld.x;
       env.cursor.y = mouseWorld.y;
+      craftPickShift();
       env.priority = lockedTargets;
       const blockedUi = stationUI.open || StoryGame.blocksInput || isRtsModeActive() || CICDisplay.active;
       env.cursorTarget = blockedUi ? null : fcPickNearPoint(
@@ -27087,6 +27159,7 @@
     // (wroga stacja albo cel spoza zasięgu broni — obrys kadłuba).
     function fcTargetNearCursor() {
       const mouseWorld = screenToWorld(mouse.x, mouse.y);
+      craftPickShift();
       const grab = FC_GRAB_PX / Math.max(0.0001, camera.zoom);
       return fcPickNearPoint(fireControl.candidates, fireControl.candidateCount, mouseWorld.x, mouseWorld.y, grab, _fcEnv)
         || pickLockableNearCursor(mouseWorld, grab);
@@ -27167,7 +27240,9 @@
       let bestD = Infinity;
       const consider = (e) => {
         if (!e || !canPlayerLockTarget(e) || e.friendly === true) return;
-        const d = Math.hypot(getTargetX(e) - mouseWorld.x, getTargetY(e) - mouseWorld.y) - (getTargetRadius(e) || 0);
+        // myśliwce 3D (E5): maszyna na wysokości — widoczny punkt płaszczyzny (przesunięcie z fcTargetNearCursor)
+        const ap = craftApparentPoint(e, getTargetX(e), getTargetY(e));
+        const d = Math.hypot(ap.x - mouseWorld.x, ap.y - mouseWorld.y) - (getTargetRadius(e) || 0);
         if (d > grab || d >= bestD) return;
         bestD = d;
         best = e;
@@ -35831,6 +35906,16 @@
         _fcHudBase.x = interpPos.x;
         _fcHudBase.y = interpPos.y;
         const speed = (weapon.baseSpeed || 1000) * weaponSpeedMul(ship, weapon);
+        if (target.fighter === true && fighters3DOn() && target.__targetingSubsystem !== true) {
+          // Myśliwce 3D (E5): cel-maszyna — wyprzedzenie 3D (leadAim3D, ruch względem okrętu gracza), punkt na wysokości
+          // spotkania; poza celu = poza obrazu 3D tej klatki.
+          const p = craftHudPose(target);
+          writeEntityVelocity(target, _fcHudVel);
+          const vz = Number.isFinite(target.vz) ? target.vz : 0;
+          leadAim3D(p.x - interpPos.x, p.y - interpPos.y, p.z, _fcHudVel.x - (Number(ship.vel?.x) || 0),
+            _fcHudVel.y - (Number(ship.vel?.y) || 0), vz, speed, _fcHudLead3D);
+          return worldToScreenInto(interpPos.x + _fcHudLead3D[0], interpPos.y + _fcHudLead3D[1], camRef, _fcHudLeadScr, _fcHudLead3D[2]);
+        }
         const lead = window.getLeadAim(_fcHudBase, target, speed, _fcHudLead, ship.vel);
         return worldToScreen(lead.x, lead.y, camRef);
       }
@@ -35843,7 +35928,7 @@
         for (let i = 0; i < lockedTargets.length; i++) {
           const target = lockedTargets[i];
           if (!isTargetAlive(target)) continue;
-          const screen = worldToScreen(getTargetX(target), getTargetY(target), camRef);
+          const screen = targetScreenInto(target, camRef, _fcHudTgtScr);   // maszyna — na wysokości (E5)
           const radius = target.__targetingSubsystem ? 13 * visualScale : _targetingScreenRadius(target, camRef.zoom);
           drawSingleTargetingReticle(ctx, screen.x, screen.y, radius, 1, '#ff4d5e', '#ff8a94', visualScale);
           drawTargetingLockRing(ctx, screen.x, screen.y, radius + 18 * visualScale, '#ff4d5e', visualScale);
@@ -35872,7 +35957,7 @@
         }
 
         if (cursorTarget && isTargetAlive(cursorTarget) && !lockedTargets.includes(cursorTarget)) {
-          const screen = worldToScreen(getTargetX(cursorTarget), getTargetY(cursorTarget), camRef);
+          const screen = targetScreenInto(cursorTarget, camRef, _fcHudTgtScr);
           const radius = _targetingScreenRadius(cursorTarget, camRef.zoom);
           ctx.save();
           ctx.globalAlpha = 0.8;
@@ -35889,7 +35974,7 @@
           const rec = list[i];
           const e = rec.e;
           if (!e || !isTargetAlive(e)) continue;
-          const s = worldToScreen(getTargetX(e), getTargetY(e), camRef);
+          const s = targetScreenInto(e, camRef, _fcHudTgtScr);
           if (s.x >= clipX && s.x <= clipX + clipW && s.y >= 0 && s.y <= H) continue;
           const dx = s.x - cx0, dy = s.y - cy0;
           const k = Math.min((clipW * 0.5 - edge) / Math.max(1e-6, Math.abs(dx)), (H * 0.5 - edge) / Math.max(1e-6, Math.abs(dy)));
@@ -37911,9 +37996,10 @@
     let _iffFrame = 0;
     const _iffView = {
       W: 0, H: 0, cam: null,
-      project(x, y, out) {
-        if (isView3DCamera(this.cam)) return View3D.project(x, y, 0, out);
-        worldToScreenInto(x, y, this.cam, out);
+      // z — wysokość maszyny (myśliwce 3D, E5); okręty 0
+      project(x, y, out, z = 0) {
+        if (isView3DCamera(this.cam)) return View3D.project(x, y, z, out);
+        worldToScreenInto(x, y, this.cam, out, z);
         out.depth = 1;
         return out;
       }
@@ -37943,6 +38029,12 @@
         const small = isFighterUnit(e);
         if (small && !hostile) continue;
         if (!friendly && (SensorSystem.hides(e) || isCloakHidden(e))) continue;
+        if (e.fighter === true) {
+          // myśliwiec 3D (E5): kwadrat na wysokości maszyny, w pozie obrazu 3D
+          const cp = craftHudPose(e);
+          iffMarkers.add(cp.x, cp.y, 0, hostile ? IFF_HOSTILE : friendly ? IFF_FRIENDLY : IFF_NEUTRAL, small, cp.z);
+          continue;
+        }
         const rp = bridgeRenderPose(e);
         iffMarkers.add(rp ? rp.x : e.x, rp ? rp.y : e.y, small ? 0 : iffWorldHalf(e),
           hostile ? IFF_HOSTILE : friendly ? IFF_FRIENDLY : IFF_NEUTRAL, small);

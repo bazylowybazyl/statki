@@ -309,15 +309,25 @@ export function fcPickTarget(fc, weapon, baseX, baseY, turretAngle, current, env
 /**
  * Wróg najbliżej punktu (kursor) w promieniu chwytu — do klawisza T i podświetlenia pod kursorem.
  * Liczy odległość do OBRYSU (środek − promień), więc duży okręt łapie się całym kadłubem.
+ * Myśliwce 3D (E5): `env.viewK` ({ kx, ky, on } z craftViewShift — pochylona kamera) i `env.tz(e)` (wysokość) —
+ * cel na wysokości porównuje się z kursorem w WIDOCZNYM punkcie płaszczyzny (x + kx·z, y + ky·z), tam gdzie go widać
+ * na ekranie; bez pól albo przy z = 0 — dawny rachunek.
  */
 export function fcPickNearPoint(list, count, x, y, grab, env) {
   let best = null;
   let bestD = Infinity;
+  const vk = env.viewK;
+  const tz = env.tz;
+  const shift = vk != null && vk.on === true && typeof tz === 'function';
   for (let i = 0; i < count; i++) {
     const e = list[i].e;
     if (!env.alive(e)) continue;
-    const dx = env.tx(e) - x;
-    const dy = env.ty(e) - y;
+    let dx = env.tx(e) - x;
+    let dy = env.ty(e) - y;
+    if (shift) {
+      const z = tz(e);
+      if (z !== 0) { dx += vk.kx * z; dy += vk.ky * z; }
+    }
     const d = Math.sqrt(dx * dx + dy * dy) - env.tr(e);
     if (d > grab || d >= bestD) continue;
     bestD = d;
