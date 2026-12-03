@@ -53,7 +53,7 @@ import { EngineFrame } from '../engineFrame.js';
 import { MAIN_EXHAUST_PALETTES } from '../../data/engineFx.js';
 import { ENGINE_IGNITION, ENGINE_SHUTDOWN, ENGINE_IGNITION_TUNE } from '../../game/engineIgnition.js';
 import { ActiveCarrier, writeCarrierVelocity } from '../../game/carrierVelocity.js';
-import { cameraRoll, rolledHalfExtents } from '../viewRoll.js';
+import { cameraRoll, cameraTilt, rolledHalfExtents } from '../viewRoll.js';
 import {
   explosionProfile, countScale, fireRadius, explosionLod, explosionInView, rollRange,
   GAS_MIN_PX, LOD_GAS, LOD_PARTICLES, LOD_OFF
@@ -272,7 +272,8 @@ const DELAY_CAP = 64;       // wybuchy wtórne w kolejce
 const FRAG_CAP = 160;       // płonące odłamki ze smugą dymu (CPU, dym rakiet)
 const BLAST_LIFE = 4.0;     // rekord żyje [s]
 const BF = 12;              // float na rekord: R, size, lod, slot, cx, cy, flash, light, shock, haze, seed, power
-const FG = 11;              // float na odłamek: vx, vy, cx, cy, life, drag, acc, heat, size, skręt [rad/s], domena gazu (−1 = bez)
+const FG = 12;              // float na odłamek: vx, vy, cx, cy, life, drag, acc, heat, size, skręt [rad/s], domena gazu (−1 = bez),
+                            // wysokość zdarzenia (opcja `z`; z obrazu smugi i łba)
 
 // Barwy świateł wybuchu (liniowo): błysk (biel lekko ciepła), ogień, żar.
 const LIGHT_FLASH = [1.0, 0.86, 0.66];
@@ -413,6 +414,7 @@ export class ExplosionFx {
     this.bY = new Float64Array(BLAST_CAP);
     this.bT0 = new Float64Array(BLAST_CAP);
     this.bD = new Float32Array(BLAST_CAP * BF);
+    this.bZ = new Float64Array(BLAST_CAP);       // wysokość zdarzenia (scena; opcja `z` — rozpad stacji 3D), zwykle 0
     // Wybuchy wtórne (kolejka).
     this.qN = 0;
     this.qT = new Float64Array(DELAY_CAP);
@@ -422,6 +424,7 @@ export class ExplosionFx {
     this.qH = new Float64Array(DELAY_CAP);       // gospodarz rodzica (klucz rodu kadłuba) — wtórny w nowej domenie też
     this.qO = new Float32Array(DELAY_CAP * 2);   // przesunięcie od środka rodzica (świat gry) — wtórny po jego stronie ścian
     this.qB = new Float64Array(DELAY_CAP);       // czas wybuchu rodzica (pozycja wtórnego jedzie z nośnikiem od tej chwili)
+    this.qZ = new Float64Array(DELAY_CAP);       // wysokość zdarzenia rodzica (opcja `z`)
     this._clip = { x: 0, y: 0 };
     // Płonące odłamki (CPU): smuga dymu rakiet i iskry po drodze.
     this.fN = 0;
@@ -470,6 +473,9 @@ export class ExplosionFx {
     // (klucz rodu kadłuba, z którego wybucha zbiornik — jego wrak nie jest przeszkodą tego gazu).
     this._optAxis = false; this._optAxisX = 0; this._optAxisY = 0; this._optJetTau = -1; this._optTint = null; this._optGasOnly = false;
     this._optHost = 0;
+    // Wysokość zdarzenia (z sceny, opcja `z` spawn — rozpad stacji 3D na z ≈ −100): domena gazu, źródła, żar, błysk
+    // (z obrazu), światło, płonące odłamki i wtórne na niej. Domyślnie 0 — płaszczyzna gry, obraz jak dawniej.
+    this._optZ = 0;
     this._bb = [0, 0, 0];
     // PRZESZKODY gazu: wejście klatki gry (src/game/gasObstacleInput.js — GAS_OBST_IN, świat gry) → scena (x, −y):
     // pudła i obrysy statyki (przy zmianie wersji), kadłuby (co klatkę).
@@ -540,11 +546,17 @@ export class ExplosionFx {
     //   hostKey      — klucz rodu kadłuba wybuchającego okrętu (hull.dmgKey): jego wrak i odłamy nie są przeszkodą
     //                  gazu tej domeny (zbiornik wybucha WEWNĄTRZ kadłuba — przeszkoda zjadłaby źródło).
     this._optHost = this.tune.hostExclude === false ? 0 : (Number(opts?.hostKey) || 0);
+    //   z            — wysokość zdarzenia (z sceny; rozpad stacji 3D — punkt bryły na z ≈ −100): domena gazu, źródła, żar,
+    //                  błysk, światło i płonące odłamki na niej; bez — płaszczyzna gry (0). Wołający podaje ją tylko w obrazie
+    //                  z wysokością (kamera pochylona, kamery 3D) — z góry obraz bit w bit.
+    const oz = Number(opts?.z);
+    this._optZ = Number.isFinite(oz) ? oz : 0;
     let ok = false;
     try {
       ok = this._spawn(x, y, size, prof, Number(vx) || 0, Number(vy) || 0, -1, 1);
     } finally {
       this._optAxis = false; this._optJetTau = -1; this._optTint = null; this._optGasOnly = false; this._optHost = 0;
+      this._optZ = 0;
     }
     this.stats.spawnMs = performance.now() - t0;
     return ok;
@@ -637,7 +649,7 @@ export class ExplosionFx {
     if (!free && cam) {
       const z = typeof core.viewZoom === 'function' ? core.viewZoom(cam) : Math.max(1e-4, Number(cam.zoom) || 1);
       // obrót kadru (viewRoll.js): pudło osi świata wokół obróconego kadru
-      const rh = rolledHalfExtents(W * 0.5 / z, H * 0.5 / z, cameraRoll(cam), this._rollHalf || (this._rollHalf = { hw: 0, hh: 0 }));
+      const rh = rolledHalfExtents(W * 0.5 / z, H * 0.5 / z, cameraRoll(cam), this._rollHalf || (this._rollHalf = { hw: 0, hh: 0 }), cameraTilt(cam));
       const hw = rh.hw, hh = rh.hh;
       const cx = Number(cam.x) || 0, cy = Number(cam.y) || 0;
       x0 = cx - hw; x1 = cx + hw; y0 = cy - hh; y1 = cy + hh;
@@ -700,7 +712,7 @@ export class ExplosionFx {
       for (let k = 1; k < this.bN; k++) if (this.bT0[k] < this.bT0[oldest]) oldest = k;
       i = oldest;
     } else this.bN++;
-    this.bX[i] = x; this.bY[i] = y; this.bT0[i] = this.time;
+    this.bX[i] = x; this.bY[i] = y; this.bT0[i] = this.time; this.bZ[i] = this._optZ;
     const o = i * BF, D = this.bD;
     D[o] = R; D[o + 1] = size; D[o + 2] = lod; D[o + 3] = slot; D[o + 4] = cx; D[o + 5] = cy;
     D[o + 6] = prof.flash * power; D[o + 7] = prof.light * power; D[o + 8] = prof.shock * power; D[o + 9] = prof.haze * power;
@@ -749,6 +761,8 @@ export class ExplosionFx {
       // przeszkodą własnego gazu); idzie do nowej domeny albo cząstkami (przegląd etapu C pkt 4).
       if (!s.canHost(this._optHost)) continue;
       if (!this._ballFits(s, sx, sy, R, rk)) continue;
+      // inna wysokość zdarzenia (opcja `z`: rozpad stacji 3D pod płaszczyzną gry) — kula nie trafiłaby w pudło domeny
+      if (Math.abs((Number(s.cz) || 0) - this._optZ) > R) continue;
       const dvx = s.vx - cx, dvy = s.vy + cy;
       if (dvx * dvx + dvy * dvy > 3600) continue;
       const dx = sx - s.cx, dy = sy - s.cy;
@@ -853,7 +867,7 @@ export class ExplosionFx {
     A.baseDecay = this._optProf?.decay || 0;
     A.under = !!this._optProf?.under;
     A.thin = this._optProf?.thin || 0;
-    const slot = g.acquire(sx, sy, 0, R, A);
+    const slot = g.acquire(sx, sy, this._optZ, R, A);
     if (slot >= 0 && g.grids[A.tier] === this.fine) this.stats.fineGas++;
     if (slot >= 0 && g.grids[A.tier] === this.coarse) this.stats.coarseGas++;
     return slot;
@@ -928,9 +942,13 @@ export class ExplosionFx {
     const cvx = (Number(carrier?.vx) || 0) * k, cvy = (Number(carrier?.vy) || 0) * k;
     const host = T.muzzleHostExclude === false ? 0 : (Number(shooter?.beamHull?.dmgKey) || 0);
     const ux = Math.cos(angle), uy = -Math.sin(angle);   // kierunek lufy w scenie (x, −y)
-    const slot = this._muzzleSlot(shooter || null, x, -y, ux, uy, R, rec, cvx, cvy, host);
+    // wysokość lufy (nośnik: WeaponFx.muzzleZOf — kamera pochylona i kamery 3D; z góry 0): domena wystrzału stoi na niej,
+    // źródła R · muzzleLift nad nią — jak dawniej względem domeny (domena na z = 0 przy lufie 40–165 j. nad płaszczyzną
+    // miała źródła przy suficie albo ponad nim)
+    const zc = Number(carrier?.z) || 0;
+    const slot = this._muzzleSlot(shooter || null, x, -y, ux, uy, R, rec, cvx, cvy, host, zc);
     if (slot < 0) { this.stats.mzNoSlot++; return null; }
-    const z = (Number(carrier?.z) || 0) + R * T.muzzleLift;
+    const z = zc + R * T.muzzleLift;
     this._muzzleRecipe(slot, x, -y, z, ux, uy, R, rec);
     this.stats.mzGas++;
     const res = this._mzRes;
@@ -945,7 +963,7 @@ export class ExplosionFx {
    * gazu, z tą samą paletą ognia i nośnikiem (±60 j/s), przyjmie gospodarza — zasilenie (życie od teraz); inaczej nowa
    * domena, gdy domen wystrzałów < sufit i wolnych > zapas dla wybuchów. Wystrzał nigdy nie zabiera domeny wybuchowi.
    */
-  _muzzleSlot(owner, sx, sy, ux, uy, R, rec, cvx, cvy, host) {
+  _muzzleSlot(owner, sx, sy, ux, uy, R, rec, cvx, cvy, host, zc = 0) {
     const g = this.grid;
     const T = this.tune;
     const now = g.time;
@@ -958,6 +976,7 @@ export class ExplosionFx {
       if (s.tag !== MUZZLE_TAG) continue;
       n++;
       if (this._mzOwner[i] !== owner || s.fire !== rec.fire || !s.canHost(host)) continue;
+      if (Math.abs((Number(s.cz) || 0) - zc) > R) continue;   // inna wysokość lufy (wieże na różnych pokładach)
       const dvx = s.vx - cvx, dvy = s.vy + cvy;
       if (dvx * dvx + dvy * dvy > 3600) continue;
       const dx = px - s.cx, dy = py - s.cy;
@@ -984,7 +1003,7 @@ export class ExplosionFx {
     A.baseDecay = T.muzzleDecay;
     A.host = host;
     A.now = now;
-    const slot = g.acquire(px, py, 0, R, A);
+    const slot = g.acquire(px, py, zc, R, A);
     if (slot < 0) return -1;
     g.slots[slot].rx = sx; g.slots[slot].ry = sy;
     this._mzOwner[slot] = owner;
@@ -1148,7 +1167,7 @@ export class ExplosionFx {
     d.clearOrigin();
     if (stage === 2 && T.engineFlash) {
       // Błysk zapłonu (mały rdzeń nad progiem bloomu, krótko) w środku gromady dysz + światło w siatce (dym i kadłub).
-      this.flashes.add(CX, CY, z + 20, (F.spread[k] + rs) * 0.9, 0.55, 0.16, s.vx, s.vy);
+      this.flashes.add(CX, CY, z + 20, (F.spread[k] + rs) * 0.9, 0.55, 0.16, s.vx, s.vy, z);   // obraz na wysokości źródeł
       this._engineLight(CX, -CY, F.spread[k] + L * 0.6, F.palette[k], slot, z + 40);
     }
     return true;
@@ -1227,6 +1246,7 @@ export class ExplosionFx {
   _gasRecipe(slot, x, y, R, prof, P, cx, cy) {
     const d = this.director;
     const X = x, Y = -y;
+    const Z0 = this._optZ;   // wysokość zdarzenia (opcja `z`; zwykle 0 — źródła jak dawniej)
     // Źródła po stronie środka wybuchu (GasExplosions.setOrigin): przy pierwszym wstrzyknięciu — po rastrze ze świeżą
     // statyką tej klatki (kawałek doku, który właśnie pęka, nie jest już bryłą) — kłąb za ścianą wraca przed nią, a
     // środek w bryle (wrak wciśnięty w ścianę hali) — do najbliższej wolnej komórki.
@@ -1236,7 +1256,7 @@ export class ExplosionFx {
     // Rdzeń: krótki wyrzut paliwa w kuli 0,4 R, rozpychany promieniowo.
     po.temp = 7; po.smoke = 0.9 * prof.smoke; po.grow = 1.5; po.velBlend = 40; po.noise = 0.6; po.tau = 0;
     dir[0] = 0; dir[1] = 0; dir[2] = 0;
-    d.puff(slot, X, Y, 0, R * 0.4, 0, 0.13, 13 * P, R * 3.2, po);
+    d.puff(slot, X, Y, Z0, R * 0.4, 0, 0.13, 13 * P, R * 3.2, po);
     // Kłęby: drobne, blisko rdzenia, prawie w płaszczyźnie (|z| ≤ 0,3) — poszarpany brzeg kuli zamiast kilku balonów.
     const nL = rollRange(prof.lobes, fxRandom) + 2;
     const a0 = fxRandom.next() * TAU;
@@ -1248,7 +1268,7 @@ export class ExplosionFx {
       const dist = R * (0.18 + fxRandom.next() * 0.42);
       po.temp = 6.5; po.smoke = 1.0 * prof.smoke; po.grow = 1.4; po.velBlend = 40; po.noise = 0.6;
       dir[0] = ux * R * 2.2; dir[1] = uy * R * 2.2; dir[2] = uz * R * 1.0;
-      d.puff(slot, X + ux * dist, Y + uy * dist, uz * dist, R * (0.12 + fxRandom.next() * 0.12), 0.01 + fxRandom.next() * 0.16,
+      d.puff(slot, X + ux * dist, Y + uy * dist, Z0 + uz * dist, R * (0.12 + fxRandom.next() * 0.12), 0.01 + fxRandom.next() * 0.16,
         0.06 + fxRandom.next() * 0.06, (8 + fxRandom.next() * 5) * P, R * (1.4 + fxRandom.next() * 1.2), po);
     }
     // Strumienie gazu z miejsca wybuchu (rozerwane rury, wyrwy — użytkownik 2026-10-07: gaz ma wychodzić z miejsc
@@ -1276,7 +1296,7 @@ export class ExplosionFx {
       jo.rampIn = 0.04; jo.rampOut = 0.3;
       const r = R * (0.055 + fxRandom.next() * 0.035);
       const dur = axis ? JET_AXIS_DUR[0] + fxRandom.next() * (JET_AXIS_DUR[1] - JET_AXIS_DUR[0]) : 0.6 + fxRandom.next() * 0.9;
-      d.jet(slot, X + ux * R * 0.15, Y + uy * R * 0.15, 0, ux, uy, uz, r, r * 3, R * (5 + fxRandom.next() * 3), dur, jo);
+      d.jet(slot, X + ux * R * 0.15, Y + uy * R * 0.15, Z0, ux, uy, uz, r, r * 3, R * (5 + fxRandom.next() * 3), dur, jo);
     }
     // Płonące odłamki w gazie: smugi ognia przechodzące w dym (w płaszczyźnie, krótsze niż domena).
     const to = this._trailOpts;
@@ -1288,10 +1308,10 @@ export class ExplosionFx {
       const life = 0.7 + fxRandom.next() * 0.7;
       to.delay = 0; to.drag = 1.1; to.fuel = (28 + fxRandom.next() * 14) * P; to.temp = 30; to.smoke = (10 + fxRandom.next() * 6) * prof.smoke;
       to.shrink = 0.45; to.velBlend = 14; to.tau = life * 0.7;
-      d.trail(slot, X, Y, 0, Math.cos(a) * sp, Math.sin(a) * sp, uz * sp, R * (0.085 + fxRandom.next() * 0.045), life, to);
+      d.trail(slot, X, Y, Z0, Math.cos(a) * sp, Math.sin(a) * sp, uz * sp, R * (0.085 + fxRandom.next() * 0.045), life, to);
       // Łeb odłamka (żar bez porwania — leci balistycznie z oporem jak emiter smugi).
       if (this.tune.embers) {
-        this.embers.burst(X, Y, 0, Math.cos(a), Math.sin(a), uz, 0, 1, sp, sp, life + 0.8 + fxRandom.next() * 1.4,
+        this.embers.burst(X, Y, Z0, Math.cos(a), Math.sin(a), uz, 0, 1, sp, sp, life + 0.8 + fxRandom.next() * 1.4,
           life + 1.0, R * (0.03 + fxRandom.next() * 0.025), 2.1, -1, 1, 0, slot);
       }
     }
@@ -1306,7 +1326,7 @@ export class ExplosionFx {
         fo.fuel = (2.4 + fxRandom.next() * 1.2) * P; fo.temp = 2.6 + fxRandom.next() * 0.6; fo.smoke = 1.6 + fxRandom.next() * 0.8;
         fo.radial = R * 0.08; fo.lift = R * 0.5; fo.velBlend = 6; fo.flicker = 0.55; fo.keep = 1.0;
         fo.up[0] = Math.cos(a); fo.up[1] = Math.sin(a); fo.up[2] = -0.25;
-        d.fire(slot, X + Math.cos(a) * dist, Y + Math.sin(a) * dist, 0, R * (0.1 + fxRandom.next() * 0.06),
+        d.fire(slot, X + Math.cos(a) * dist, Y + Math.sin(a) * dist, Z0, R * (0.1 + fxRandom.next() * 0.06),
           prof.afterburn * (0.6 + fxRandom.next() * 0.6), fo);
       }
     }
@@ -1315,8 +1335,8 @@ export class ExplosionFx {
       // Start rozrzucony w kuli ognia (0,4 R) i narastanie 0,12 s (embers.U.fadeIn): setki iskier z jednego punktu
       // dawały w bloomie tarczę na pół kadru (A/B 2026-10-07).
       const n = Math.round(prof.embers * 0.28 * countScale(R / prof.fire) * P);
-      this.embers.burst(X, Y, 0, 0, 0, 1, 1.0, Math.round(n * 0.5), R * 0.6, R * 3.0, 0.5, 1.5, R * 0.016, 2.1, slot, 0.18, R * 0.4);
-      this.embers.burst(X, Y, 0, 0, 0, 1, 1.0, Math.round(n * 0.5), R * 0.15, R * 1.1, 1.4, 3.4, R * 0.022, 1.6, slot, 0.25, R * 0.5);
+      this.embers.burst(X, Y, Z0, 0, 0, 1, 1.0, Math.round(n * 0.5), R * 0.6, R * 3.0, 0.5, 1.5, R * 0.016, 2.1, slot, 0.18, R * 0.4);
+      this.embers.burst(X, Y, Z0, 0, 0, 1, 1.0, Math.round(n * 0.5), R * 0.15, R * 1.1, 1.4, 3.4, R * 0.022, 1.6, slot, 0.25, R * 0.5);
     }
     d.clearOrigin();
   }
@@ -1327,17 +1347,20 @@ export class ExplosionFx {
    */
   _particleRecipe(x, y, R, size, prof, P, cx, cy) {
     const rf = this.rocketFx;
+    const Z0 = this._optZ;   // wysokość zdarzenia (z obrazu duszków puli rakiet; 0 = płaszczyzna gry)
     const fb = rf?.fireballs;
     const rt = rf?.director ? rf.director.time : 0;
     if (fb) {
-      fb.add(rt, x, y, 30, R * 0.95, 1.1 * prof.life + 0.25, 1.0, 0.9, cx, cy, Math.min(1.2, P));
+      // z obrazu (ostatni parametr puli rakiet — wysokość zdarzenia; 0 = płaszczyzna gry): kula na warstwie 30 leży w kadrze
+      // kamery pochylonej na wysokości wybuchu
+      fb.add(rt, x, y, 30, R * 0.95, 1.1 * prof.life + 0.25, 1.0, 0.9, cx, cy, Math.min(1.2, P), 0, Z0);
       const nL = Math.max(1, rollRange(prof.lobes, fxRandom) - 1);
       const a0 = fxRandom.next() * TAU;
       for (let i = 0; i < nL; i++) {
         const a = a0 + (i + fxRandom.next() * 0.6) / nL * TAU;
         const dd = R * (0.35 + fxRandom.next() * 0.3);
         fb.add(rt + 0.03 + fxRandom.next() * 0.12, x + Math.cos(a) * dd, y + Math.sin(a) * dd, 29, R * (0.45 + fxRandom.next() * 0.2),
-          0.8 * prof.life + 0.2, 0.9, 0.85, cx + Math.cos(a) * R * 0.3, cy + Math.sin(a) * R * 0.3, Math.min(1.1, P * 0.9));
+          0.8 * prof.life + 0.2, 0.9, 0.85, cx + Math.cos(a) * R * 0.3, cy + Math.sin(a) * R * 0.3, Math.min(1.1, P * 0.9), 0, Z0);
       }
     }
     const gpu = this._gpu();
@@ -1360,6 +1383,7 @@ export class ExplosionFx {
         S.size0 = R * (0.12 + fxRandom.next() * 0.12); S.growth = R * (0.35 + fxRandom.next() * 0.3);
         S.life = (2.6 + fxRandom.next() * 2.6) * prof.life; S.temp = 0.3 + fxRandom.next() * 0.25;
         S.pal = SMOKE_KIND.SOOT; S.opacity = 0.18 + fxRandom.next() * 0.12; S.age = 0; S.angle = NaN;
+        if (Z0 !== 0) S.zi = Z0;   // z obrazu (pula rakiet zeruje je po push)
         smoke.push();
       }
     }
@@ -1371,7 +1395,9 @@ export class ExplosionFx {
   _flash(x, y, R, prof, P, cx = 0, cy = 0) {
     const k = prof.flash * P * this.tune.flashGain;
     if (!(k > 0)) return;
-    this.flashes.add(x, -y, 60, R * 0.95, Math.min(1.25, k), 0.24 + 0.08 * k, cx, -cy);
+    // z 60 — warstwa (pass FG, nad bryłami); z obrazu — wysokość zdarzenia (płaszczyzna gry albo opcja `z`): w kamerze
+    // pochylonej błysk leży w kadrze na środku kuli ognia, nie 0,64 · 60 j. nad nim (GasFlashes, tiltLayerShift)
+    this.flashes.add(x, -y, 60, R * 0.95, Math.min(1.25, k), 0.24 + 0.08 * k, cx, -cy, this._optZ);
   }
 
   _sparks(x, y, R, size, prof, P, cx, cy) {
@@ -1424,6 +1450,7 @@ export class ExplosionFx {
       // Skręt toru: odłamek koziołkuje — smuga lekko się wygina (proste rury wyglądały jak smugi rakiet).
       D[o + 9] = (fxRandom.next() - 0.5) * 1.6;
       D[o + 10] = slot;
+      D[o + 11] = this._optZ;
     }
   }
 
@@ -1442,6 +1469,7 @@ export class ExplosionFx {
       const o = q * 4;
       this.qS[o] = size * (0.3 + fxRandom.next() * 0.22); this.qS[o + 1] = slot; this.qS[o + 2] = cx; this.qS[o + 3] = cy;
       this.qH[q] = this._optHost;
+      this.qZ[q] = this._optZ;
     }
   }
 
@@ -1473,6 +1501,7 @@ export class ExplosionFx {
       const y = this.qY[q] + this.qS[o + 3] * (now - this.qB[q]);
       const size = this.qS[o], slot = this.qS[o + 1] | 0, cx = this.qS[o + 2], cy = this.qS[o + 3];
       const host = this.qH[q];
+      const qz = this.qZ[q];
       let sx = x, sy = y;
       // Wtórny po stronie rodzica: odcinek środek rodzica → wtórny przez bryłę statyki (ściana hali, brama doku) — wtórny
       // przed bryłą (inaczej jego kula ognia wybuchałaby za ścianą).
@@ -1481,12 +1510,13 @@ export class ExplosionFx {
       const last = --this.qN;
       if (q !== last) {
         this.qT[q] = this.qT[last]; this.qX[q] = this.qX[last]; this.qY[q] = this.qY[last]; this.qH[q] = this.qH[last]; this.qB[q] = this.qB[last];
-        this.qO[q * 2] = this.qO[last * 2]; this.qO[q * 2 + 1] = this.qO[last * 2 + 1];
+        this.qO[q * 2] = this.qO[last * 2]; this.qO[q * 2 + 1] = this.qO[last * 2 + 1]; this.qZ[q] = this.qZ[last];
         for (let k = 0; k < 4; k++) this.qS[o + k] = this.qS[last * 4 + k];
       }
       this.stats.secondaries++;
       this._optHost = host;
-      try { this._spawn(sx, sy, size, SECONDARY_PROFILE, cx, cy, slot, 0.75); } finally { this._optHost = 0; }
+      this._optZ = qz;
+      try { this._spawn(sx, sy, size, SECONDARY_PROFILE, cx, cy, slot, 0.75); } finally { this._optHost = 0; this._optZ = 0; }
     }
     // Dym zapłonu i gaszenia silników (E2): przegląd dysz klatki (EngineFrame) i stanów silników.
     this._engineScan();
@@ -1544,6 +1574,7 @@ export class ExplosionFx {
         // Smuga cieńsza i rzadsza ku końcowi lotu (odłamek dogasa).
         S.size0 = 2.6 * size * (1 - 0.4 * u); S.growth = 18 * size; S.life = 0.9 + fxRandom.next() * 1.5; S.temp = heat * 0.5;
         S.pal = SMOKE_KIND.DEBRIS; S.opacity = 0.17 * (1 - 0.5 * u); S.age = 0; S.angle = NaN;
+        if (D[o + 11] !== 0) S.zi = D[o + 11];   // z obrazu smugi (opcja `z` wybuchu)
         smoke.push();
       }
       if (fxRandom.next() < dt * 18 * heat) {
@@ -1573,6 +1604,7 @@ export class ExplosionFx {
       if (heat <= 0.03) continue;
       const S = G.s;
       S.x = this.fX[g] - ox; S.y = -this.fY[g] - oy; S.z = 40;
+      if (D[o + 11] !== 0) S.zi = D[o + 11];   // z obrazu łba (pula rakiet: domyślnie płaszczyzna gry)
       S.size = 9 * D[o + 8] * (0.6 + 0.4 * heat);
       S.r = 2.4 * heat; S.g = 1.25 * heat * heat; S.b = 0.45 * heat * heat;
       G.push();
@@ -1614,7 +1646,7 @@ export class ExplosionFx {
       // dym oświetla emisja i blask z objętości światła), w cudzym dymie i na kadłubach — normalnie (0 = bez domeny).
       const slot = D[o + 3];
       const owner = slot >= 0 ? GAS_LIGHT_OWNER_BASE + slot : 0;
-      if (grid.addWorld(x, y, 70 + R * 0.25, range, r, g, b, 0.25, 0, 0, -1, -2, 0, 0, 0, owner) >= 0) n++;
+      if (grid.addWorld(x, y, this.bZ[i] + 70 + R * 0.25, range, r, g, b, 0.25, 0, 0, -1, -2, 0, 0, 0, owner) >= 0) n++;
     }
     this.stats.lights = n;
   }
@@ -1659,7 +1691,7 @@ export class ExplosionFx {
       if (a > BLAST_LIFE) {
         const last = --this.bN;
         if (i !== last) {
-          this.bX[i] = this.bX[last]; this.bY[i] = this.bY[last]; this.bT0[i] = this.bT0[last];
+          this.bX[i] = this.bX[last]; this.bY[i] = this.bY[last]; this.bT0[i] = this.bT0[last]; this.bZ[i] = this.bZ[last];
           for (let k = 0; k < BF; k++) D[o + k] = D[last * BF + k];
         }
         continue;

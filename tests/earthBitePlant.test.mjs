@@ -219,7 +219,9 @@ test('Ziemia gry: doba wokół osi ringu, elektrownia w kuli, rozgrzewka w passi
   const src = readFileSync(new URL('../src/3d/planet3d.assets.js', import.meta.url), 'utf8');
   assert.match(src, /earthSpinQuaternion\(angle, this\._spinAxis, this\._spinBase, out\)/);
   assert.match(src, /this\._spinAxis = this\.name === 'earth' \? earthSpinAxis\(\) : null/);
-  assert.match(src, /new EarthBitePlant\(this\.uniforms\)/);
+  // tarcza planety z ringiem przy pochyleniu (ringPlanetTiltFit): ring w jednostkach kuli = ringInnerR / skala
+  assert.match(src, /new EarthBitePlant\(this\.uniforms, \{ look: createPlantLook\(\{ ringInnerR: PLANT_DEFAULTS\.ringInnerR \/ fit \}\) \}\)/);
+  assert.match(src, /plant\.look\.ringInnerR = PLANT_DEFAULTS\.ringInnerR \/ fit;\s*plant\.applyLook\(\);/);
   assert.match(src, /this\.plant\.attachRing\(this\._spinAxis\)/);
   assert.match(src, /name: 'elektrownia KOREK \(gryz Ziemi\)'[^\n]*layer: 6, phase: 'loading'/);
   assert.match(src, /if \(this\.plant\) this\.plant\.update\(d\)/);

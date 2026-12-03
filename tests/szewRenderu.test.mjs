@@ -74,7 +74,6 @@ const SUFITY = {
   // RenderWorld (src/render/renderWorld.js); `okno:` / `okno-wartosc:` / `gamestate:` nie mają sufitów
   'import:src/game/worldBodies.js': 1, // 2026-10-15 RW-25/27/24: rozgrywka pasa, ringu i bazy po stronie gry
   // zmienne gry czytane w modułach kanwy 2D (zostają na wątku głównym)
-  'okno-kanwa:CANVAS_WEAPON_VFX_ENABLED': 1,
   'okno-kanwa:CICDisplay': 1,
   'okno-kanwa:H': 5,
   'okno-kanwa:PHYS_HZ': 1,

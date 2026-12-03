@@ -34,7 +34,7 @@ export function cameraZoomFloor(cam) {
 // stepCameraZoom (showZoom — limit kadłuba albo podłoga kadru przylotu). Porównanie zoomu na ekranie z limitem w klatce,
 // w której podłoga K1 znika (nowe ładowanie, przejście kamery), nadpisywało zoom gracza limitem kadłuba (recenzja etapu 2).
 export function syncCameraZoomLimits(cam, entity) {
-  cam.minZoom = shipMinZoom(cam.mode === 'focus' || cam.mode === 'infrastructure' ? null : entity);
+  cam.minZoom = shipMinZoom(cam.mode === 'focus' ? null : entity);
   cam.targetZoom = Math.min(cam.maxZoom, Math.max(cam.minZoom, cam.targetZoom));
   if (cameraZoomBase(cam) < cam.minZoom) {
     cam.zoom = cam.zoomBase = cam._zoomSpringOut = cam.minZoom;

@@ -66,9 +66,10 @@ import { BeltVeil } from './beltVeil.js';
 import { MinedRocks } from './minedRocks.js';
 import { MiningView } from './miningView.js';
 import { WARP_STARS } from '../warp/stars.js';
-import { cameraRoll, rolledHalfExtents } from '../viewRoll.js';
+import { cameraRoll, cameraTilt, rolledHalfExtents } from '../viewRoll.js';
 import { warpLensExtraBody, setWarpLensExtra, WARP_WORLD_LENS } from '../warp/worldLens.js';
 import { WARP_LENS_DOT_SWAP, warpFieldVisibility, stepWarpFieldFade } from '../../render/warpLensPhase.js';
+import { MiningTiltField } from '../../render/miningTilt.js';
 
 // SOCZEWKA ŚWIATA — OLBRZYMY PASA (DECYZJE E1, etap 3A 2026-10-26): olbrzym ma rekord dodatkowy soczewki skoku gracza
 // (worldLens.js: `giant:<id>` — środek, promień = większa półoś, smuga `smudge`) w tym samym przebiegu co ciała; jego
@@ -218,14 +219,15 @@ export class AsteroidBelt {
     this._gpuPromise = null;
     // Wejście klatki z index.html (render): dt gry (0 w pauzie), statki do świateł.
     this._in = { time: 0, dt: 0, ship: null, player2: null, npcs: null, prepared: false };
-    this._view = { x: 0, y: 0, zoom: 1 };
+    // tiltKx / tiltKy — pochylona kamera (`?izo=`, rockLayers.js tiltShift): przesunięcie skały pasma gry na j. głębokości
+    this._view = { x: 0, y: 0, zoom: 1, tiltKx: 0, tiltKy: 0 };
     this._box3D = { x: 0, y: 0, halfW: 1, halfH: 1 };
     this._frame = { cam: this._view, viewW: 1, viewH: 1, focalPx: 1, time: 0, budgetMs: 0, fadeMinPx: 0 };
     this._mapFrame = { cam: this._view, viewW: 1, viewH: 1, focalPx: 1, originX: 0, originY: 0, sunT: null, field: this.field };
-    this._volFrame = { camX: 0, camY: 0, zoom: 1, viewW: 1, viewH: 1, time: 0, originX: 0, originY: 0, fade: 1 };
+    this._volFrame = { camX: 0, camY: 0, zoom: 1, viewW: 1, viewH: 1, time: 0, originX: 0, originY: 0, fade: 1, tiltKx: 0, tiltKy: 0 };
     this._fogFrame = { cam: this._view, viewW: 1, viewH: 1, focalPx: 1, time: 0, sunX: this.sun.x, sunY: this.sun.y, originX: 0, originY: 0, sunOcc: true, fade: 1 };
     this._stormFrame = { cam: this._view, viewW: 1, viewH: 1, dt: 0, originX: 0, originY: 0 };
-    this._stormOpts = { layer: null, zOf: null };
+    this._stormOpts = { layer: null, zOf: null, tiltKx: 0, tiltKy: 0 };
     this._giantFrame = { cam: this._view, viewW: 1, viewH: 1, dt: 0, originX: 0, originY: 0, sunT: 1 };
     this._giantFocus = { x: 0, y: 0, len: 1800 };
     this._originX = NaN;
@@ -257,7 +259,9 @@ export class AsteroidBelt {
     this.miningView = null;
     this._takenVersion = -1;
     this._holeVersion = 0;
-    this._minedFrame = { zoom: 1, originX: 0, originY: 0, camX: 0, camY: 0 };
+    // tiltKx / tiltKy / tiltField — pochylona kamera: obraz wydobycia przesunięty jak skały pasa (src/render/miningTilt.js)
+    this._minedFrame = { zoom: 1, originX: 0, originY: 0, camX: 0, camY: 0, tiltKx: 0, tiltKy: 0, tiltField: null };
+    this._miningTilt = new MiningTiltField();
     this._miningFrame = { dt: 0, time: 0, originX: 0, originY: 0, zoom: 1, ship: null, sunT: null };
     this._miningShip = { x: 0, y: 0 };
     this.sunT = (x, y) => nightKnee(this.occlusion.transmittance(x, y));
@@ -630,7 +634,7 @@ export class AsteroidBelt {
     let zoom = z1;
     // Obrócony kadr (cam.roll — viewRoll.js, obrót kursem w skoku): pole liczy pudło osi świata obejmujące go
     // (warstwy, mapa pola, mgła, zasłona) — bez tego rogi kadru zostawały bez skał, a brzeg zasłony wchodził w kadr.
-    const rh = rolledHalfExtents(bufW * 0.5, bufH * 0.5, cameraRoll(cam1), this._rollHalf || (this._rollHalf = { hw: 0, hh: 0 }));
+    const rh = rolledHalfExtents(bufW * 0.5, bufH * 0.5, cameraRoll(cam1), this._rollHalf || (this._rollHalf = { hw: 0, hh: 0 }), cameraTilt(cam1));
     let viewW = rh.hw * 2;
     let viewH = rh.hh * 2;
     const split = !!RenderWorld.splitScreenMode;
@@ -652,6 +656,13 @@ export class AsteroidBelt {
     v.x = x;
     v.y = y;
     v.zoom = zoom;
+    // Pochylona kamera (`?izo=` — src/render/viewRoll.js): skała pasma gry ma środek pod płaszczyzną (beltPlayZ), więc
+    // jej sylwetka stoi w miejscu z rozgrywki (kolizja, wydobycie), gdy leży przesunięta o −z·tg(tilt) ku „górze kadru”.
+    const tilt1 = cam2 ? 0 : cameraTilt(cam1);
+    const tk = tilt1 ? Math.tan(tilt1) : 0;
+    const roll1 = cameraRoll(cam1);
+    v.tiltKx = tk * Math.sin(roll1);
+    v.tiltKy = tk * Math.cos(roll1);
     const fovDeg = Number(Core3D.cameraPersp?.fov) || 35;
     const focal = (bufH * 0.5) / Math.tan((fovDeg * Math.PI / 180) * 0.5);
     const f = this._frame;
@@ -677,6 +688,8 @@ export class AsteroidBelt {
     const h = Math.max(1, b.halfH * 2);
     const zoom = Math.max(1e-4, Math.min(bufW / w, bufH / h));
     const v = this._view;
+    v.tiltKx = 0;
+    v.tiltKy = 0;
     v.x = b.x;
     v.y = b.y;
     v.zoom = zoom;
@@ -802,9 +815,15 @@ export class AsteroidBelt {
     this.field.endFrame(this.cfg.maxCachedCells);
     // Skały w wydobyciu: atlas siatek ciał (wysyłka zmian), instancje zewnętrza i wnętrza,
     // okruchy — przed zbieraniem rzucających cień.
+    // Pochylona kamera: kotwice obrazu wydobycia z ciał tej klatki (src/render/miningTilt.js) — skały, drony, lasery,
+    // okruchy i światła platformy przesunięte jak skały pasa (ta sama klatka: światła niżej, drony w kroku update).
+    const tkx = v.tiltKx || 0, tky = v.tiltKy || 0;
+    const tiltField = (tkx !== 0 || tky !== 0) && this.mining ? this._miningTilt.build(this.mining.bodies) : null;
+    this.miningView?.setTilt(tkx, tky, tiltField);
     if (this.mined) {
       const mf = this._minedFrame;
       mf.zoom = v.zoom; mf.originX = ox; mf.originY = oy; mf.camX = v.x; mf.camY = v.y;
+      mf.tiltKx = tkx; mf.tiltKy = tky; mf.tiltField = tiltField;
       this.mined.update(mf);
     }
     // Olbrzymy: widoki GPU gotowych siatek (budowę zleca świat pasa gry), przekrój pod stropem.
@@ -835,6 +854,8 @@ export class AsteroidBelt {
     sf.viewW = f.viewW; sf.viewH = f.viewH; sf.dt = dt; sf.originX = ox; sf.originY = oy;
     this._stormOpts.layer = this.playLayer;
     this._stormOpts.zOf = this.playZ;
+    this._stormOpts.tiltKx = tkx;
+    this._stormOpts.tiltKy = tky;
     this.storm.fade = fade;
     this.storm.update(sf, this._stormOpts);
     // Światła pola do siatki gry (początek siatki = początek pola).
@@ -869,6 +890,7 @@ export class AsteroidBelt {
     const vf = this._volFrame;
     vf.camX = v.x - ox; vf.camY = -(v.y - oy);
     vf.zoom = v.zoom; vf.viewW = f.viewW; vf.viewH = f.viewH; vf.time = this.time;
+    vf.tiltKx = v.tiltKx || 0; vf.tiltKy = v.tiltKy || 0;   // pochylona kamera: kolumny wzdłuż promienia widoku
     vf.originX = ox; vf.originY = oy;
     vf.fade = this._fade;
     this.volume.update(vf);

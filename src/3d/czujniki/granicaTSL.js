@@ -34,7 +34,7 @@ import {
   exp, sin, cos, atan, length, mix, smoothstep, clamp, max, min, abs, fract, floor, step, dot, normalize
 } from 'three/tsl';
 import { fxNoise } from '../fx/noise.js';
-import { tv, pcg, u01, uOf, hash2, hash3, xCellsOct, zoomOctaves } from './kontaktyTSL.js';
+import { tv, pcg, u01, uOf, hash2, hash3, xCellsOct, zoomOctaves, planePx, czujnikiPlane } from './kontaktyTSL.js';
 import { header, anchorAt, markLoop, baseMaterial, rectMask, gauss, wrapAngle, c3, BLUE, RED, PI } from './namiarTSL.js';
 
 export const GRANICA_STYLES = Object.freeze(['tafla', 'przyboj', 'swiatlo']);
@@ -451,16 +451,19 @@ export function createGranicaMeshes(style, block, distLayer, hullTex = null) {
     const tex = hullTex || placeholderTexture();
     mat.blendDst = THREE.OneMinusSrcAlphaFactor;
     mat.fragmentNode = Fn(() => {
-      const p = tv('v2', screenCoordinate.xy);
+      // wzór w px płaszczyzny gry (pochylona kamera — kontaktyTSL.planePx), maska kadru na pikselu ekranu
+      const s = screenCoordinate.xy;
+      const p = tv('v2', planePx(s));
       const o = tv('v4', swiatloLook(block.node, p, tex));
-      return vec4(clamp(o.xyz, vec3(0.0), vec3(48.0)), clamp(o.w, 0.0, 1.0)).mul(rectMask(rect, p));
+      return vec4(clamp(o.xyz, vec3(0.0), vec3(48.0)), clamp(o.w, 0.0, 1.0)).mul(rectMask(rect, s));
     })();
   } else {
     const noiseTex = fxNoise.noise3D();
     mat.fragmentNode = Fn(() => {
-      const p = tv('v2', screenCoordinate.xy);
+      const s = screenCoordinate.xy;
+      const p = tv('v2', planePx(s));
       const rgb = style === 'tafla' ? taflaLook(block.node, p, noiseTex) : przybojLook(block.node, p, noiseTex);
-      return vec4(clamp(rgb, vec3(0.0), vec3(48.0)).mul(rectMask(rect, p)), 0.0);
+      return vec4(clamp(rgb, vec3(0.0), vec3(48.0)).mul(rectMask(rect, s)), 0.0);
     })();
   }
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat);
@@ -474,9 +477,11 @@ export function createGranicaMeshes(style, block, distLayer, hullTex = null) {
     const dm = baseMaterial('GranicaWykrycia:tafla-dist');
     dm.blendSrcAlpha = THREE.OneFactor;
     dm.fragmentNode = Fn(() => {
-      const p = tv('v2', screenCoordinate.xy);
+      const s = screenCoordinate.xy;
+      const p = tv('v2', planePx(s));
+      // przesunięcie z płaszczyzny na ekran: składowa pionowa × cos tilt
       const o = taflaDisp(block.node, p);
-      return vec4(clamp(o, vec2(-24.0), vec2(24.0)).mul(rectMask(rect, p)), 0.0, 0.0);
+      return vec4(clamp(vec2(o.x, o.y.div(czujnikiPlane.y)), vec2(-24.0), vec2(24.0)).mul(rectMask(rect, s)), 0.0, 0.0);
     })();
     dist = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), dm);
     dist.name = 'GranicaWykrycia:tafla-dist';

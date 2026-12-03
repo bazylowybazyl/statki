@@ -8,6 +8,7 @@
 // (`__huta.gameCams()`: nad kotłem, statek przy kotle, statek rudy przy pirsie × zoom gry 3,2 / 1 i całość przy 0,035)
 // i widoki `--widoki` (domyślnie C z ukosa, 1 — całość, X — magazyn). Zapis: `<wariant>-<cel>-z<zoom>.png`, `<wariant>-C.png`, `wysokosci.json` (spis wysokości, kamera,
 // rysunki, GPU, pipeline'y synchroniczne po starcie, krok strony z 5 s symulacji). Strona kroczy tylko przez API.
+// (etap 4b-b baterii) `dema/huta.html` domyślnie otwiera baterię trzech pieców — harness mierzy JEDEN KOCIOŁ: adres z `bateria=0`.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parseArgs, startVite, startChrome, attachLogs, waitFor, evaluate, screenshotPng, repo } from './wspolne.mjs';
@@ -31,7 +32,7 @@ const r2 = (v) => +(+v).toFixed(2);
 
 try {
   for (const v of variants) {
-    await cdp.send('Page.navigate', { url: `${base}/dema/huta.html?shot=1&wysokosc=${v}` });
+    await cdp.send('Page.navigate', { url: `${base}/dema/huta.html?bateria=0&shot=1&wysokosc=${v}` });
     const ok = await waitFor(cdp, 'window.__huta && (window.__huta.ready || window.__huta.errors.length > 0)', 900000);
     if (!ok) throw new Error(`demo nie wstało (${v})`);
     const errs = await ev('window.__huta.errors');

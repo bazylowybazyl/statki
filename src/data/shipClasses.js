@@ -112,7 +112,8 @@ export const CORE_LEVELS = Object.freeze([
   Object.freeze({ level: 2, mw: 100, proposal: 180, example: 'Hasta' }),
   // krążownik bez kadłuba TN: średnia geometryczna R2 i R4
   Object.freeze({ level: 3, mw: 185, proposal: 280, example: '' }),
-  Object.freeze({ level: 4, mw: 330, proposal: 450, example: 'Bellator' }),
+  // Bellator z Yamato L w osi (2026-12-02: wielkie działo modelu z Blendera = Yamato L — gniazdo special): dawniej 330 MW
+  Object.freeze({ level: 4, mw: 380, proposal: 450, example: 'Bellator' }),
   Object.freeze({ level: 5, mw: 450, proposal: 700, example: 'Citadella' }),
   // Colossus z promieniem śmierci (400 MW); bez niego wzór zajmuje ~44% mocy
   Object.freeze({ level: 6, mw: 1150, proposal: 1500, example: 'Colossus' })

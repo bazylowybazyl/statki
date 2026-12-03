@@ -60,12 +60,15 @@
     <button id="b-vent" class="big" title="kadr na następne ciekawe miejsce (V)">Następny wulkan</button>
     <button id="b-all" title="cała planeta (Home)">Cała planeta</button>
     <button id="b-storm" title="kadr na następną burzę z piorunami; słońce nisko, bo błyski widać najlepiej o zmierzchu">Burza</button>
+    <button id="b-city" title="kadr na miasto (kolejne kliknięcie — następne miasto planety)">Miasto</button>
+    <button id="b-fire" title="strzał z orbity w następny cel obrony miasta: baterie, generatory osłon, bazy (F — strzał w punkt pod kursorem)">Ogień</button>
     <button id="b-view" class="big" title="przełącza widok orbitalny i widok gry z góry (O)">Widok z góry (gra)</button>
   </div>
   <h2>Planeta</h2>
   <div class="btns" id="styles"></div>
   <div class="btns" style="margin-top:4px"><button id="b-los" title="inna planeta tego stylu (R)">losuj</button></div>
   <div class="row"><span>roślinność</span><select id="s-ros" title="barwy roślinności planety terrańskiej"><option value="">z ziarna</option><option value="zielona">zielona</option><option value="czerwona">czerwona</option><option value="purpurowa">purpurowa</option><option value="zlota">złota</option><option value="morska">morska</option><option value="oliwkowa">oliwkowa</option></select></div>
+  <div class="row"><span>miasta</span><select id="s-miasto" title="styl miast planety — w grze wynika z frakcji, która włada planetą"><option value="neon">neonowe (megamiasto)</option><option value="monument">monumentalne (stolica)</option><option value="ziemski">ziemskie współczesne</option></select></div>
   <h2>Porównanie</h2>
   <div class="btns">
     <button id="t-patch" class="on" title="wycinek mapy pod kamerą (T) — wyłączony: sama mapa planety 2048 px">wycinek pod kamerą</button>
@@ -85,7 +88,7 @@
     Widok z góry: <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / <kbd>LPM</kbd> przesuw · <kbd>kółko</kbd> zbliżenie.<br>
     <kbd>O</kbd> widok · <kbd>B</kbd> chmury bryłą · <kbd>Z</kbd> zorza · <kbd>C</kbd> chmury · <kbd>E</kbd> erupcja · <kbd>V</kbd> miejsce ·
     <kbd>T</kbd> wycinek · <kbd>L</kbd> żar · <kbd>Home</kbd> planeta · <kbd>H</kbd> panel<br>
-    <kbd>dwuklik</kbd> na lądzie (planeta terrańska) — mapa terenu tego miejsca
+    <kbd>F</kbd> strzał z orbity w punkt pod kursorem · <kbd>dwuklik</kbd> na lądzie (planeta terrańska) — mapa terenu tego miejsca
   </div>
 </div>
 <div id="teren"><button id="terenX" title="zamknij mapę terenu">×</button><canvas id="terenC" width="16" height="16"></canvas><div id="terenLoad">generuję mapę terenu…</div><div id="terenInfo"></div></div>

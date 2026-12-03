@@ -27,6 +27,8 @@ import { SOLID_TYPES } from './planetGenSolid.tsl.js';
 import { GAS_BAKE, gasBakeUniforms } from './planetGenGasBake.tsl.js';
 import { rngFor } from './planetGenRng.js';
 import { cycloneAt } from './planetGenWeather.js';
+import { planetCities } from './planetGenCities.js';
+import { cityUniforms } from './planetGenCity.tsl.js';
 
 export const PROBE_W = 192;
 export const PROBE_H = 96;
@@ -207,6 +209,53 @@ export class PlanetGenBaker {
     return [r[0], r[1], r[2], canopy ? (SOLID_TYPES[spec.type].canopyKm || 0) : 0];
   }
 
+  // Uniformy miast planety (planetGenCity.tsl.js) — zapamiętane przy wyniku wypieku, odświeżane po zmianie listy.
+  // `baked.siege` — stan oblężenia (planetGenSiege.js: cele i trafienia); zmiana = wyższe `siege.rev`.
+  _cityU(baked) {
+    const list = baked.cities || null;
+    const sg = baked.siege || null;
+    const rev = sg ? sg.rev : -1;
+    if (baked._cityFor !== list || baked._siegeFor !== sg || baked._siegeRev !== rev) {
+      baked._cityFor = list; baked._siegeFor = sg; baked._siegeRev = rev;
+      baked._cityUni = cityUniforms(list, sg);
+    }
+    return baked._cityUni;
+  }
+
+  /**
+   * Zmiana listy MIAST planety po wypieku (np. miasto bohater dema przy miejscu startowym: `planetCities(baked,
+   * { hero })`): mapy planety zależne od miast (dzień, rzeźba, maski) pieczone od nowa w tych samych celach; okna
+   * pod kamerą odświeża wołający (`patches.refresh()`). Wołać, gdy żadne okno nie jest w trakcie wypieku (wspólny
+   * cel pola). Planeta z plików: lista zmienia się tylko dla okien (mapy z pliku zostają) — zwraca false.
+   */
+  setCities(baked, cities) {
+    baked.cities = cities || [];
+    const spec = baked.spec;
+    if (spec.kind === 'gas' || baked.fromFiles || !baked.rt || !baked.rt.day || !baked.rt.relief) return false;
+    const r = this.renderer;
+    const W = baked.size;
+    const H = W / 2;
+    const texKm = 2 * Math.PI * spec.rKm / W;
+    const tu = SOLID_TYPES[spec.type].uniformsFor(spec, { size: W, rKm: spec.rKm, texKm });
+    const common = {
+      uSeed: [...spec.seedOffset, spec.seedInt], uRes: [W, H, 1 / W, 1 / H], uGeo: [spec.rKm, texKm, 0, 0],
+      uWin: [0, 0, 1e-3, 0], uFrX: [1, 0, 0], uFrY: [0, 1, 0], uFrZ: [0, 0, 1],
+      uLevels: [tu.water ? 0 : -1e3, tu.landTop || 3, tu.water ? 1 : 0, 0], uQ: baked.levels.uQ, uQ2: baked.levels.uQ2,
+      uOct: [tu.octaves.x, tu.octaves.y, tu.octaves.z, tu.octaves.w]
+    };
+    const prev = r.getRenderTarget();
+    try {
+      this._ensureField(W, H);
+      this._draw(`field:${spec.type}`, this.field, { ...common, ...tu.field, uDr: this._bindDrain(spec.type, baked.drainage), ...this._cityU(baked) });
+      this._draw(`day:${spec.type}`, baked.rt.day, { ...common, ...tu.color, ...this._cityU(baked) });
+      this._draw('relief', baked.rt.relief, { ...common, uRel: this._reliefU(spec, baked.rt.day.texture) });
+      if (baked.rt.mask) this._draw('mask', baked.rt.mask, { ...common, ...this._cityU(baked) });
+    } finally {
+      r.setRenderTarget(prev);
+    }
+    return true;
+  }
+
   _draw(graphKey, target, values) {
     const g = this.graph(graphKey);
     setBakeUniforms(g.U, values);
@@ -241,8 +290,11 @@ export class PlanetGenBaker {
    * data, stats, uniforms }; dane jak w planetGenDrainage.js — także dla gry: ujścia, biegi rzek); siatka spływu
    * ma szerokość mapy planety, najwyżej `drainSize`. `drainage: false` — bez rzek. W `drainage` zostają też dane
    * MIEJSC dla mapy terenu (planetGenPlace.js): `heightM` (Int16, metry), `temp` i `moist` (klimat w 8 bitach).
+   * MIASTA (planetGenCities.js): planeta z rzekami dostaje `cities` — listę miejsc z ziarna i danych spływu; grafy
+   * dnia i masek rysują w nich zabudowę i światła (mapa planety i okna pod kamerą). `cities: false` — bez miast,
+   * obiekt — opcje `planetCities` (np. `{ hero }`). Zmiana listy po wypieku: `setCities`.
    */
-  async bakeSystem(list, { size = 2048, sizes = null, mask = false, drainage = true, drainSize = 2048 } = {}) {
+  async bakeSystem(list, { size = 2048, sizes = null, mask = false, drainage = true, drainSize = 2048, cities = true } = {}) {
     const r = this.renderer;
     const t0 = performance.now();
     const timed = !!r.backend?.trackTimestamp;
@@ -339,6 +391,7 @@ export class PlanetGenBaker {
           it.out.drainage = {
             texture, width: DW, height: DH, data: d.data, stats: d.stats, uniforms: [DW, DH, 1, it.spec.seedInt % 65521], heightM, temp, moist
           };
+          it.out.cities = cities ? planetCities(it.out, typeof cities === 'object' ? cities : {}) : [];
           it.out.bytes += n * 8;
           it.out.ms.drain = performance.now() - tDrain;
           it.out.ms.drainCpu = d.stats.ms;
@@ -365,10 +418,10 @@ export class PlanetGenBaker {
         const plan = plannedMaps(spec);
         const levels = { uLevels: [tu.water ? 0 : -1e3, tu.landTop || 3, tu.water ? 1 : 0, 0], uQ: it.uQ, uQ2: it.uQ2, uOct: it.oct };
         this._ensureField(W, H);
-        this._draw(`field:${spec.type}`, this.field, { ...common(it, W, H), ...levels, ...tu.field, uDr: this._bindDrain(spec.type, out.drainage) });
+        this._draw(`field:${spec.type}`, this.field, { ...common(it, W, H), ...levels, ...tu.field, uDr: this._bindDrain(spec.type, out.drainage), ...this._cityU(out) });
         const day = makeTarget(W, H, { srgb: true, name: name('day') });
         out.targets.push(day);
-        this._draw(`day:${spec.type}`, day, { ...common(it, W, H), ...levels, ...tu.color });
+        this._draw(`day:${spec.type}`, day, { ...common(it, W, H), ...levels, ...tu.color, ...this._cityU(out) });
         out.maps.day = day.texture;
         out.rt.day = day;
         const relief = makeTarget(W, H, { half: true, name: name('relief') });
@@ -400,7 +453,7 @@ export class PlanetGenBaker {
         if (mask) {
           const t = makeTarget(W, H, { name: name('mask') });
           out.targets.push(t);
-          this._draw('mask', t, { ...common(it, W, H), ...levels });
+          this._draw('mask', t, { ...common(it, W, H), ...levels, ...this._cityU(out) });
           out.maps.mask = t.texture;
           out.rt.mask = t;
           out.bytes += Math.round(W * H * 4 * 4 / 3);
@@ -434,7 +487,8 @@ export class PlanetGenBaker {
     const { spec, size: W, levels } = pack;
     const H = W / 2;
     const texKm = 2 * Math.PI * spec.rKm / W;
-    const out = { spec, size: W, maps: {}, targets: [], rt: {}, levels, gas: null, bytes: plannedBytes(spec, W), ms: {}, fromFiles: true };
+    // (miasta: lista zapisana przy wypaleniu plików — mapy z pliku mają je już narysowane; plik sprzed miast — bez)
+    const out = { spec, size: W, maps: {}, targets: [], rt: {}, levels, gas: null, bytes: plannedBytes(spec, W), ms: {}, fromFiles: true, cities: pack.cities || [] };
     out.dispose = () => {
       for (const t of out.targets) t.dispose();
       out.targets.length = 0;
@@ -542,10 +596,10 @@ export class PlanetGenBaker {
     const prev = r.getRenderTarget();
     try {
       this._ensureField(W, H);
-      this._draw(`field:${spec.type}`, this.field, { ...common, ...t.field, uDr: this._bindDrain(spec.type, base.drainage), ...this._regionU(spec.type, base, win) });
-      this._draw(`day:${spec.type}`, set.day, { ...common, ...t.color });
+      this._draw(`field:${spec.type}`, this.field, { ...common, ...t.field, uDr: this._bindDrain(spec.type, base.drainage), ...this._regionU(spec.type, base, win), ...this._cityU(base) });
+      this._draw(`day:${spec.type}`, set.day, { ...common, ...t.color, ...this._cityU(base) });
       this._draw('relief', set.relief, { ...common, uRel: this._reliefU(spec, set.day.texture) });
-      this._draw('mask', set.mask, common);
+      this._draw('mask', set.mask, { ...common, ...this._cityU(base) });
     } finally {
       r.setRenderTarget(prev);
     }
@@ -721,10 +775,10 @@ export class PlanetGenBaker {
       const draw = (key, target, values) => (step.rect ? this._drawRect(key, target, values, step.rect, step.last) : this._drawBand(key, target, values, step.band, step.bands));
       if (step.pass === 'field') {
         this._ensureField(W, H);
-        draw(`field:${spec.type}`, this.field, { ...common, ...t.field, uDr: this._bindDrain(spec.type, base.drainage), ...this._regionU(spec.type, base, win) });
-      } else if (step.pass === 'day') draw(`day:${spec.type}`, set.day, { ...common, ...t.color });
+        draw(`field:${spec.type}`, this.field, { ...common, ...t.field, uDr: this._bindDrain(spec.type, base.drainage), ...this._regionU(spec.type, base, win), ...this._cityU(base) });
+      } else if (step.pass === 'day') draw(`day:${spec.type}`, set.day, { ...common, ...t.color, ...this._cityU(base) });
       else if (step.pass === 'relief') draw('relief', set.relief, { ...common, uRel: this._reliefU(spec, set.day.texture) });
-      else draw('mask', set.mask, common);
+      else draw('mask', set.mask, { ...common, ...this._cityU(base) });
       if ((step.rect ? step.last : step.band === step.bands - 1) && step.pass === 'mask') this.stats.patches = (this.stats.patches || 0) + 1;
       return t;
     } finally {

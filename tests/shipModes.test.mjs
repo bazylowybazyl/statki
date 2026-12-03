@@ -154,6 +154,19 @@ test('kompas łuków: liczba wież sięgających kursora (bateria 270° Atlasa �
   assert.ok(ctx.log.arcs.some((a) => a.color === '#52ff9a'), 'kierunki z pokryciem');
 });
 
+test('kompas łuków przy pochylonej kamerze: namiar ekranu liczony w osiach płaszczyzny', () => {
+  // Wieża na dziobie, łuk ±45°. Pochylenie 40° ściska płaszczyznę w pionie (ys = cos 40°): kierunek 40° na ekranie
+  // to ~47,6° na płaszczyźnie (poza łukiem), 36° na ekranie — ~43,5° (w łuku).
+  const one = [turret(0, 300, FC_TURRET.READY, 1, 0, Math.PI / 4)];
+  const ys = Math.cos((40 * Math.PI) / 180);
+  const deg = (d) => (d * Math.PI) / 180;
+  assert.equal(drawArcCompass(fakeCtx(), 0, 0, 100, 0, one, 1, deg(40), 1), 1, 'z góry: 40° w łuku');
+  assert.equal(drawArcCompass(fakeCtx(), 0, 0, 100, 0, one, 1, deg(40), 1, 1, ys), 0, 'pochylona: 40° ekranu poza łukiem');
+  assert.equal(drawArcCompass(fakeCtx(), 0, 0, 100, 0, one, 1, deg(36), 1, 1, ys), 1, 'pochylona: 36° ekranu w łuku');
+  // ys = 1 — wynik jak bez parametru
+  assert.equal(drawArcCompass(fakeCtx(), 0, 0, 100, 0, one, 1, deg(40), 1, 1, 1), 1);
+});
+
 test('celownik: gotowe / przeładowanie / poza łukiem — liczba i druga linia', () => {
   const list = [
     turret(0, 1, FC_TURRET.READY), turret(0, 2, FC_TURRET.RELOAD, 0.4),

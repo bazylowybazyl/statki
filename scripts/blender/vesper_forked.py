@@ -17,7 +17,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import vesper_concept as V
 
 PREVIEW='--preview' in V.ARGS
-V.OUT=os.path.abspath(V.option('--out','assets/ships3d/vesper_forked_v3'))
+V.OUT=os.path.abspath(V.option('--out','.tmp/ships3d/vesper_forked_v3'))
 V.DESIGN_NAME='VESPER III / forked capital carrier'
 V.SOURCE_FILE='scripts/blender/vesper_forked.py'
 REFERENCE='C:/Users/Szymon/AppData/Local/Temp/codex-clipboard-81e9bb78-c44a-4cea-b535-13344727cbdc.png'

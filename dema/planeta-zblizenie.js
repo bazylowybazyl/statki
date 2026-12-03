@@ -19,6 +19,8 @@ import { createGenNearBody } from '../src/3d/planetGen/planetGenNear.js';
 import { freshSeed, mix32 } from '../src/3d/planetGen/planetGenRng.js';
 import { rotateY } from '../src/3d/planetGen/planetGenStorms.js';
 import { describePlace } from '../src/3d/planetGen/planetGenPlace.js';
+import { planetCities, CITY_STYLES, CITY_STYLE_DEFAULT } from '../src/3d/planetGen/planetGenCities.js';
+import { createSiege, siegeHit, siegeStatus, nextTarget } from '../src/3d/planetGen/planetGenSiege.js';
 import { exportPlanet, loadPlanet } from '../src/3d/planetGen/planetGenFiles.js';
 
 const $ = (id) => document.getElementById(id);
@@ -135,6 +137,8 @@ const S = {
   ultra: ULTRA,
   // roślinność planety terrańskiej: '' — z ziarna; zielona | czerwona | purpurowa | zlota | morska | oliwkowa
   veg: ['zielona', 'czerwona', 'purpurowa', 'zlota', 'morska', 'oliwkowa'].includes(params.get('ros')) ? params.get('ros') : '',
+  // styl miast planety (`?miasto=ziemski|neon|monument`, lista w panelu) — w grze wynika z frakcji władającej planetą
+  cityStyle: CITY_STYLES.includes(params.get('miasto')) ? params.get('miasto') : CITY_STYLE_DEFAULT,
   // PLANETA Z PLIKÓW (`?plik=nazwa` → /.tmp/planety/nazwa/ albo `?plik=ścieżka/od/korzenia`): gotowe mapy zamiast
   // wypieku — planety przygotowane (planetGenFiles.js; zapis: scripts/webgpu/planeta-wypal.mjs)
   file: params.get('plik') ? (params.get('plik').includes('/') ? `/${params.get('plik').replace(/^\/+|\/+$/g, '')}/` : `/.tmp/planety/${params.get('plik')}/`) : null,
@@ -311,18 +315,42 @@ async function build(style = S.style, seed = null) {
     S.paused = true;
     let baked = filed;
     if (baked) S.paused = false;
-    else { try { baked = (await baker.bakeSystem([spec], { size: S.mapW, mask: true, drainSize: S.drainW }))[0]; } finally { S.paused = false; } }
+    // (`?miasta=0` — planeta bez miast, do porównań)
+    else { try { baked = (await baker.bakeSystem([spec], { size: S.mapW, mask: true, drainSize: S.drainW, cities: params.get('miasta') !== '0' ? { style: S.cityStyle } : false }))[0]; } finally { S.paused = false; } }
     const vents = volcanic ? await findVents(baked) : await findCoasts(baked);
     if (gen !== S.gen) { baked.dispose(); return; }
+    // MIASTO BOHATER (planeta z wodą): stolica planety staje przy dotychczasowym miejscu startowym dema (ujście rzeki
+    // albo wybrzeże w okolicy), a kadr startowy przenosi się na nią — miasto widać od razu. Mapy planety dostają
+    // nową listę miast (`setCities`), okna pod kamerą pieką się już z nią.
+    S.start = vents[Math.max(0, vents.findIndex((v) => Math.abs(v.dir.y) < Math.sin(35 * DEG)))]?.dir || null;
+    S.cities = [];
+    if (!volcanic && baked.drainage && params.get('miasta') !== '0') {
+      // OBLĘŻENIE: cele obrony miast (baterie, generatory osłon, bazy, kapitol) i lista trafień — stan przy wyniku
+      // wypieku, grafy rysują z niego budowle i ślady ostrzału
+      const hero = !baked.fromFiles && S.start ? planetCities(baked, { hero: [S.start.x, S.start.y, S.start.z], style: S.cityStyle }) : null;
+      baked.siege = createSiege(hero || baked.cities || [], baked.spec.rKm);
+      if (hero) baker.setCities(baked, hero);
+      S.cities = baked.cities || [];
+      // miasta jako miejsca kadru: stolica pierwsza (bohater dema), reszta po wybrzeżach
+      S.cities.forEach((c, k) => {
+        const v = { score: 99 - k, dir: new THREE.Vector3(c.dir[0], c.dir[1], c.dir[2]), h: 0, lava: 0, city: k };
+        if (k === 0) vents.unshift(v); else vents.push(v);
+      });
+    }
+    S.cityIdx = 0;
+    S.siege = baked.siege || null;
+    S.shot = null;
     S.lavaStrength = volcanic ? 0.55 + 0.6 * spec0.night.lava : 0;
     S.volcanic = volcanic;
     setToggle('t-clouds', 'cloudsOn', !volcanic);
     $('b-erupt').style.display = volcanic ? '' : 'none';
     $('b-vent').textContent = volcanic ? 'Następny wulkan' : 'Następne wybrzeże';
+    $('b-city').style.display = volcanic ? 'none' : '';
+    $('b-fire').style.display = volcanic ? 'none' : '';
     if (S.view === null) S.view = 'orbit';
     const body = createGenNearBody(spec, baked, baker, {
-      // (najgłębszy poziom okna: 10 — teksel ~8 m przy mapie 4096; kadr ~30 km, skala mapy terenu, jest ostry)
-      lava: S.lavaStrength, patch: { ...patchSize(), maxLevel: pickNum('poziom', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], 10) },
+      // (najgłębszy poziom okna: 11 — teksel ~4 m przy mapie 4096; w kadrze ~30 km ulice miasta są ostre)
+      lava: S.lavaStrength, patch: { ...patchSize(), maxLevel: pickNum('poziom', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], 11) },
       // strumienie regionu pod kamerą (`?strumienie=0` — bez; `?region=2048` — większa siatka)
       streams: params.get('strumienie') === '0' ? false : { size: pickNum('region', [512, 1024, 1536, 2048], 1024) },
       weather: { speed: S.wx, time: num('czas', 0), size: Number(params.get('mapaPogody')) === 2048 ? 2048 : 1024 }
@@ -361,8 +389,8 @@ async function build(style = S.style, seed = null) {
         body.setStorms(list);
       }
     }
-    // bohater: najlepszy wulkan w pasie ±35° szerokości
-    S.ventIdx = Math.max(0, vents.findIndex((v) => Math.abs(v.dir.y) < Math.sin(35 * DEG)));
+    // bohater: miasto-stolica (planeta z miastami) albo najlepszy wulkan / wybrzeże w pasie ±35° szerokości
+    S.ventIdx = S.cities.length ? 0 : Math.max(0, vents.findIndex((v) => Math.abs(v.dir.y) < Math.sin(35 * DEG)));
     for (const b of document.querySelectorAll('#styles button')) b.classList.toggle('on', b.dataset.s === style);
   } finally {
     S.busy--;
@@ -580,9 +608,13 @@ function viewDirs() {
   $('b-vent').onclick = () => nextVent();
   $('b-all').onclick = () => viewAll();
   $('b-storm').onclick = () => nextStorm();
+  $('b-city').onclick = () => goCity(S.vents[S.ventIdx] && S.vents[S.ventIdx].city === S.cityIdx ? S.cityIdx + 1 : S.cityIdx);
+  $('b-fire').onclick = () => fireNext();
   $('b-los').onclick = () => rebuild(S.style, seedForStyle(S.style, freshSeed()));
   $('s-ros').value = S.veg;
   $('s-ros').onchange = () => { S.veg = $('s-ros').value; rebuild(S.style, S.seed); };
+  $('s-miasto').value = S.cityStyle;
+  $('s-miasto').onchange = () => { S.cityStyle = $('s-miasto').value; rebuild(S.style, S.seed); };
 }
 function setToggle(id, key, v) { S[key] = v; $(id).classList.toggle('on', v); }
 function setViewMode(v) {
@@ -621,6 +653,59 @@ function nextStorm() {
   goVent(at, Math.max(S.zoom, 0.3), 9);
   if (S.view === 'orbit') orbitAt(undefined, undefined, Math.min(S.orb.dist, 1.4));
 }
+// Kadr na miasto `i` z listy miast planety: widok z góry — miasto z polami wokół na wysokość kadru; widok orbitalny —
+// niska orbita nad miastem (kadr ukośny jak na starcie)
+function cityZoom(c) { return innerHeight / (2 * 2.6 * c.radius * R_GAME); }
+function goCity(i = 0) {
+  if (!S.cities || !S.cities.length || !S.body) return;
+  S.cityIdx = ((i % S.cities.length) + S.cities.length) % S.cities.length;
+  const at = S.vents.findIndex((v) => v.city === S.cityIdx);
+  if (at < 0) return;
+  goVent(at, cityZoom(S.cities[S.cityIdx]));
+  if (S.view === 'orbit') startOrbit(CITY_ORBIT);
+}
+// Kamera orbitalna na start. Planeta bez miast: kadr domyślny (bohater po lewej, krawędź tarczy w rogu). Planeta
+// z miastami: niska orbita (`dist` [R]), punkt pod kamerą na południowy zachód od miasta (~0,7 wysokości kamery), kamera patrzy
+// ukośnie prosto na miasto (cel kadru = przecięcie promienia kamera → miasto z płaszczyzną przez środek planety).
+const CITY_ORBIT = 1.025;
+function startOrbit(dist) {
+  const v = S.vents[S.ventIdx];
+  if (!S.cities.length || !v || !S.body) { orbitAt(undefined, undefined, dist, num('px', ORB_DEFAULT[3]), num('py', ORB_DEFAULT[4])); return; }
+  const k = (dist - 1) / 0.045;
+  const dAz = -0.024 * k; const dEl = -0.018 * k;
+  const lat = Math.asin(Math.max(-1, Math.min(1, v.dir.clone().applyQuaternion(S.body.mesh.quaternion).y)));
+  const ang = Math.hypot(dAz * Math.cos(lat), dEl);
+  const t = dist / (dist - Math.cos(ang));
+  orbitAt(dAz, dEl, dist, num('px', -dAz * Math.cos(lat) * t), num('py', -dEl * t));
+}
+// OSTRZAŁ Z ORBITY: trafienie w punkt planety (`dir` w układzie planety). Pod stojącą osłoną — pochłonięte; inaczej
+// krater, zgliszcza, zgaszone światła i szkody celom w zasięgu; okna pod kamerą pieką się od nowa.
+function fireAt(dir) {
+  if (!S.siege || !S.body || !dir) return null;
+  const r = siegeHit(S.siege, dir);
+  S.shot = { r, at: performance.now() };
+  if (!r.absorbed) S.body.patches.refresh();
+  updateStat();
+  return r;
+}
+// strzał w następny cel obrony wybranego miasta (odsłonięte baterie, potem generatory osłon, potem reszta)
+function fireNext() {
+  const t = S.siege ? nextTarget(S.siege, S.cityIdx) : null;
+  return t ? fireAt(t.dir) : null;
+}
+const TARGET_NAMES = { bateria: 'bateria', oslona: 'generator osłony', baza: 'baza', kapitol: 'kapitol' };
+function siegeText() {
+  if (!S.siege || !S.cities.length) return '';
+  const st = siegeStatus(S.siege, S.cityIdx);
+  let last = '';
+  if (S.shot && performance.now() - S.shot.at < 6000) {
+    const r = S.shot.r;
+    last = r.absorbed ? ' · trafienie pochłonięte przez osłonę'
+      : (r.destroyed.length ? ` · zniszczono: ${r.destroyed.map((i) => TARGET_NAMES[S.siege.targets[i].kind]).join(', ')}`
+        : (r.damaged.length ? ` · uszkodzono: ${r.damaged.map((i) => TARGET_NAMES[S.siege.targets[i].kind]).join(', ')}` : (r.capitol ? ' · trafienie przy kapitolu' : ' · trafienie')));
+  }
+  return `obrona miasta: baterie ${st.batteries[0]}/${st.batteries[1]} · osłony ${st.shields[0]}/${st.shields[1]} · bazy ${st.bases[0]}/${st.bases[1]} · desant ${st.landingOpen ? 'OTWARTY' : 'zablokowany'}${last}`;
+}
 function nextVent() {
   if (!S.vents.length) return;
   goVent((S.ventIdx + 1) % S.vents.length, Math.max(S.zoom, 0.3));
@@ -631,15 +716,17 @@ async function rebuild(style, seed) {
   await build(style, seed);
   setViewMode(S.view || 'orbit');
   if (S.body) {
-    goVent(S.ventIdx);
-    // kamera orbitalna nad bohaterem, chyba że adres podaje ją wprost (?az=&el=)
-    if (!params.has('az') && !params.has('el')) orbitAt(undefined, undefined, num('odl', ORB_DEFAULT[2]), num('px', ORB_DEFAULT[3]), num('py', ORB_DEFAULT[4]));
+    goVent(S.ventIdx, S.cities.length ? cityZoom(S.cities[0]) : undefined);
+    // kamera orbitalna nad bohaterem (planeta z miastami: niska orbita nad stolicą), chyba że adres podaje ją wprost (?az=&el=)
+    if (!params.has('az') && !params.has('el')) startOrbit(num('odl', S.cities.length ? CITY_ORBIT : ORB_DEFAULT[2]));
     if (S.volcanic && params.get('erupcja') !== '0' && S.vents[S.ventIdx]) S.body.erupt(S.vents[S.ventIdx].dir);
   }
 }
 
 // ── Mysz i klawisze ───────────────────────────────────────────────────────────────────────────────────────────
 let drag = null;
+const mouse = { x: -1, y: -1 };
+canvas.addEventListener('pointermove', (e) => { mouse.x = e.clientX; mouse.y = e.clientY; });
 canvas.addEventListener('pointerdown', (e) => {
   drag = { x: e.clientX, y: e.clientY, cx: S.cx, cy: S.cy, az: S.orb.az, el: S.orb.el, px: S.orb.px, py: S.orb.py, pan: e.button !== 0 || e.shiftKey };
   canvas.setPointerCapture(e.pointerId);
@@ -657,7 +744,8 @@ canvas.addEventListener('pointermove', (e) => {
       S.orb.px = drag.px - dx * k;
       S.orb.py = drag.py + dy * k;
     } else {
-      const k = 0.0045 * Math.min(1, S.orb.dist - 0.95);
+      // (z bliska obrót wolniejszy — proporcjonalny do wysokości kamery; od 1,06 R w górę jak dawniej)
+      const k = Math.min(0.0045 * Math.min(1, S.orb.dist - 0.95), 0.012 * (S.orb.dist - 1));
       S.orb.az = drag.az - dx * k;
       S.orb.el = Math.max(-1.5, Math.min(1.5, drag.el + dy * k));
     }
@@ -668,15 +756,56 @@ canvas.addEventListener('pointermove', (e) => {
   S.cy = drag.cy + (e.clientY - drag.y) * k;
 });
 canvas.addEventListener('pointerup', () => { drag = null; canvas.classList.remove('drag'); });
+// Granice zbliżenia kółkiem. Widok orbitalny: do 0,003 R nad gruntem (~17 km — piksel ~8 m, ulice miasta; dawna
+// granica 1,06 R była wyżej niż kadr startowy na mieście i pierwszy ruch kółka od razu oddalał). Widok z góry: do
+// 120 px na jednostkę (teksel najgłębszego okna ~1 px; dawne 3 px / j. kończyło się na plamie miasta).
+const ORBIT_MIN = 1.003;
+const TOP_ZOOM_MAX = 120;
+// Zmiana odległości kamery orbitalnej z zachowaniem PUNKTU, na który patrzy środek kadru, i kąta spojrzenia: punkt
+// pod kamerą zbliża się do tego punktu proporcjonalnie do wysokości (z bliska kadr nie odjeżdża od miasta i nie
+// kładzie się na horyzont). Środek kadru poza planetą — sama odległość, jak dawniej.
+const _zq = new THREE.Vector3();
+const _zu = new THREE.Vector3();
+const _zw = new THREE.Vector3();
+const _zx = new THREE.Vector3();
+const _zy = new THREE.Vector3();
+function orbitZoom(dist) {
+  const o = S.orb;
+  placeOrbitCamera();
+  _o.setFromMatrixPosition(orb.matrixWorld);
+  _r.set(0, 0, 0.5).unproject(orb).sub(_o).normalize();
+  const bq = _o.dot(_r);
+  const disc = bq * bq - (_o.lengthSq() - 1);
+  if (disc <= 0 || -bq - Math.sqrt(disc) <= 0) { o.dist = dist; return; }
+  _zq.copy(_o).addScaledVector(_r, -bq - Math.sqrt(disc)).normalize();   // punkt gruntu w środku kadru
+  _zu.copy(_o).normalize();                                              // punkt pod kamerą
+  const a0 = Math.acos(Math.max(-1, Math.min(1, _zq.dot(_zu))));
+  // kąt między punktem pod kamerą a punktem kadru rośnie z wysokością, ale punkt zostaje przed horyzontem
+  const a1 = Math.min(a0 * (dist - 1) / Math.max(o.dist - 1, 1e-6), 0.8 * Math.acos(1 / dist));
+  _zw.copy(_zu).addScaledVector(_zq, -_zq.dot(_zu));
+  if (_zw.lengthSq() < 1e-12) { o.dist = dist; return; }                 // spojrzenie pionowo w dół
+  _zw.normalize();
+  _zu.copy(_zq).multiplyScalar(Math.cos(a1)).addScaledVector(_zw, Math.sin(a1));
+  o.az = Math.atan2(_zu.x, _zu.z);
+  o.el = Math.max(-1.5, Math.min(1.5, Math.asin(Math.max(-1, Math.min(1, _zu.y)))));
+  o.dist = dist;
+  // cel kadru: przecięcie promienia kamera → punkt z płaszczyzną przez środek planety, w osiach kamery patrzącej w środek
+  _zu.set(Math.sin(o.az) * Math.cos(o.el), Math.sin(o.el), Math.cos(o.az) * Math.cos(o.el));
+  _zx.set(0, 1, 0).cross(_zu).normalize();
+  _zy.copy(_zu).cross(_zx);
+  const t = dist / Math.max(dist - _zq.dot(_zu), 1e-6);
+  o.px = t * _zq.dot(_zx);
+  o.py = t * _zq.dot(_zy);
+}
 canvas.addEventListener('wheel', (e) => {
   e.preventDefault();
   if (S.view === 'orbit') {
     // odległość od powierzchni rośnie / maleje wykładniczo (przy samej planecie drobne kroki)
-    S.orb.dist = Math.max(1.06, Math.min(9, 1 + (S.orb.dist - 1) * Math.exp(e.deltaY * 0.0012)));
+    orbitZoom(Math.max(ORBIT_MIN, Math.min(9, 1 + (S.orb.dist - 1) * Math.exp(e.deltaY * 0.0012))));
     return;
   }
   const zMin = Math.min(innerWidth, innerHeight) / (2.6 * R_GAME);
-  const z1 = Math.max(zMin, Math.min(3, S.zoom * Math.exp(-e.deltaY * 0.0014)));
+  const z1 = Math.max(zMin, Math.min(TOP_ZOOM_MAX, S.zoom * Math.exp(-e.deltaY * 0.0014)));
   // punkt pod kursorem zostaje pod kursorem
   const dx = (e.clientX - innerWidth / 2) / R_GAME;
   const dy = -(e.clientY - innerHeight / 2) / R_GAME;
@@ -690,6 +819,7 @@ addEventListener('keydown', (e) => {
   keys.add(k);
   if (k === 'e') toggleEruption();
   if (k === 'v') nextVent();
+  if (k === 'f' && mouse.x >= 0) fireAt(pickDir(mouse.x, mouse.y));
   if (k === 't') setToggle('t-patch', 'patchOn', !S.patchOn);
   if (k === 'l') setToggle('t-lava', 'lavaOn', !S.lavaOn);
   if (k === 'c') setToggle('t-clouds', 'cloudsOn', !S.cloudsOn);
@@ -793,6 +923,9 @@ function placeOrbitCamera() {
   const o = S.orb;
   const ce = Math.cos(o.el);
   orb.aspect = innerWidth / innerHeight;
+  // bliska płaszczyzna z wysokości kamery: przy niskiej orbicie i ukośnym spojrzeniu stała 0,02 R cięła grunt
+  // (czarny klin z boku kadru)
+  orb.near = Math.min(0.02, Math.max(0.001, (o.dist - 1) * 0.2));
   orb.updateProjectionMatrix();
   orb.position.set(Math.sin(o.az) * ce * o.dist, Math.sin(o.el) * o.dist, Math.cos(o.az) * ce * o.dist);
   orb.up.set(0, 1, 0);
@@ -826,6 +959,8 @@ function updateStat() {
     `${act ? `wycinek ${P.width} × ${P.height}, poziom ${Number(act.level.toFixed(2))}${wide ? ` (pod spodem ${Number(wide.level.toFixed(2))})` : ''}` : `mapa planety ${S.baked.size}${S.baked.fromFiles ? ' z plików' : ''}`} · teksel ${texPx.toFixed(2)} px · wypieków ${P.stats.bakes}, ostatni ${S.stats.bakeMs.toFixed(1)} ms`
       + ` · ${S.stats.fps.toFixed(0)} kl/s${S.stats.gpuMs != null ? ` · GPU ${S.stats.gpuMs.toFixed(2)} ms` : ''}`
   ];
+  const sg = siegeText();
+  if (sg) lines.push(sg);
   $('stat').textContent = lines.join('\n');
   $('b-erupt').textContent = b.eruption.on && b.eruption.off < 0 ? 'Zakończ erupcję' : 'Erupcja';
 }
@@ -902,7 +1037,7 @@ $('terenX').addEventListener('click', closePlace);
 window.__zbl = {
   S, baker, renderer, scene, cam, orb, R_GAME, setViewMode, uBloomOn, guardStats,
   ready: () => S.busy === 0 && !!S.body,
-  build, rebuild, goVent, orbitAt, viewAll, toggleEruption, nearestVent, seedForStyle, viewDirs, viewFocus,
+  build, rebuild, goVent, goCity, fireAt, fireNext, orbitAt, viewAll, toggleEruption, nearestVent, seedForStyle, viewDirs, viewFocus,
   /** Mapa terenu miejsca: `openPlace(kierunek planety)` / `pickDir(x, y ekranu)`; stan w `terrain` (place, ready, stats). */
   openPlace, closePlace, pickDir, terrain: TER,
   /** Zapis planety do plików (planetGenFiles.js): `exportPlanet(nazwa)` → lista { name, size }; dane kawałkami base64 przez `exportChunk`. */
@@ -947,6 +1082,39 @@ window.__zbl = {
     out.sort((a, b) => a - b);
     return out.length ? out[out.length >> 1] : null;
   },
+  /**
+   * Czas GPU wypieku okna pod kamerą [ms] (wymaga ?gpu=1): okno na wierzchu pieczone jeszcze raz w całości do
+   * osobnych celów, przejście po przejściu (pole, dzień, rzeźba, maski), mediana z `n` prób. Pętla dema wstrzymana.
+   */
+  async measureBake(n = 5) {
+    const P = S.body && S.body.patches;
+    const topI = P ? (P.top >= 0 ? P.top : P.active) : -1;
+    if (!renderer.backend.trackTimestamp || topI < 0 || !P.slots[topI].win) return null;
+    const win = P.slots[topI].win;
+    const set = baker.createPatchTargets(P.width, P.height, 'pomiar');
+    const done = () => renderer.backend.device.queue.onSubmittedWorkDone();
+    const med = (a) => { a.sort((x, y) => x - y); return a[a.length >> 1]; };
+    const out = { field: [], day: [], relief: [], mask: [] };
+    S.paused = true;
+    try {
+      await new Promise((r) => requestAnimationFrame(r));
+      let tu = null;
+      for (let i = 0; i < n + 1; i++) {
+        for (const pass of ['field', 'day', 'relief', 'mask']) {
+          await done();
+          await renderer.resolveTimestampsAsync('render');
+          tu = baker.bakePatchStep(S.baked, win, set, tu, { pass, band: 0, bands: 1 });
+          await done();
+          const ms = await renderer.resolveTimestampsAsync('render');
+          if (i > 0 && ms != null) out[pass].push(ms);     // (pierwsza próba — rozgrzewka)
+        }
+      }
+    } finally { set.dispose(); S.paused = false; }
+    const r = { level: win.level, width: P.width, height: P.height };
+    for (const k of Object.keys(out)) r[k] = out[k].length ? med(out[k]) : null;
+    r.total = r.field + r.day + r.relief + r.mask;
+    return r;
+  },
   /** Mały obraz klatki (jasność, w × h) do porównań: rysuje klatkę bez kroku czasu i kopiuje ją w tym samym zadaniu. */
   async snapshot(w = 400, h = 225) {
     const raf = () => new Promise((r) => requestAnimationFrame(r));
@@ -970,9 +1138,9 @@ requestAnimationFrame(frame);
 await build(S.style, S.seed);
 setViewMode(S.view || 'orbit');
 if (S.body) {
-  goVent(S.ventIdx);
-  // kamera orbitalna nad bohaterem, chyba że adres podaje ją wprost (?az=&el=)
-  if (!params.has('az') && !params.has('el')) orbitAt(undefined, undefined, num('odl', ORB_DEFAULT[2]), num('px', ORB_DEFAULT[3]), num('py', ORB_DEFAULT[4]));
+  goVent(S.ventIdx, S.cities.length ? cityZoom(S.cities[0]) : undefined);
+  // kamera orbitalna nad bohaterem (planeta z miastami: niska orbita nad stolicą), chyba że adres podaje ją wprost (?az=&el=)
+  if (!params.has('az') && !params.has('el')) startOrbit(num('odl', S.cities.length ? CITY_ORBIT : ORB_DEFAULT[2]));
   if (params.has('x') || params.has('y') || params.has('zoom')) {
     S.cx = num('x', S.cx); S.cy = num('y', S.cy); S.zoom = num('zoom', S.zoom);
   }

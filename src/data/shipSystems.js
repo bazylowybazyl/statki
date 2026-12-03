@@ -112,6 +112,10 @@ export const SHIP_SYSTEMS = Object.freeze(Object.fromEntries(
 // Profil renderu NPC (shipFrame) → klucz kadłuba gracza.
 const HULL_KEY_ALIASES = Object.freeze({
   player: 'atlas',
+  // Flagowiec gracza (2026-12-02) — systemy F Atlasa (szarża, manewr): gracz gra jak dotąd.
+  flagship: 'atlas',
+  // rama flagowca (superkapitał TN, 2026-12-03 — dopracowany Colossus): systemy superkapitału
+  terran_flagship: 'supercapital',
   terran_frigate: 'frigate',
   terran_destroyer: 'destroyer',
   terran_battleship: 'battleship',

@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Zniszczenia kadłuba — WebGPU</title>
+<link rel="icon" href="data:,">
+<style>
+  :root { --ink: #d9e4ea; --muted: #7f929c; --line: #9fc6d626; --panel: #060c12e8; --accent: #8fd6ff; --warn: #f0b060; --bad: #ff5a52; --good: #7be0a0; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #030406; overflow: hidden; color: var(--ink); font: 12px/1.4 "Segoe UI", system-ui, sans-serif; }
+  #root { position: fixed; inset: 0; overflow: hidden; background: #030406; }
+  #webgl-layer { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; }
+  #c { position: absolute; inset: 0; z-index: 1; outline: none; cursor: crosshair; }
+  #title { position: fixed; left: 14px; top: 12px; z-index: 40; pointer-events: none; }
+  #title .name { font: 600 15px/1.2 "Segoe UI", system-ui, sans-serif; letter-spacing: .12em; text-transform: uppercase; }
+  #title .hint { margin-top: 4px; color: var(--muted); font-size: 12px; text-shadow: 0 0 8px #000; max-width: 560px; }
+  #hud { position: fixed; left: 14px; bottom: 14px; z-index: 40; padding: 8px 11px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; font: 11px/1.5 ui-monospace, Consolas, monospace; min-width: 320px; pointer-events: none; white-space: pre; }
+  #hud b { color: var(--accent); font-weight: 600; }
+  #hud .warn { color: var(--warn); }
+  #panel { position: fixed; right: 12px; top: 12px; z-index: 40; width: 290px; max-height: calc(100vh - 24px); overflow-y: auto; padding: 10px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
+  #panel h1 { font-size: 13px; margin: 0 0 2px; letter-spacing: .08em; }
+  #panel .sub { color: var(--muted); margin-bottom: 8px; }
+  #panel h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 12px 0 6px; font-weight: 600; }
+  .btns { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+  .btns .wide { grid-column: 1 / -1; }
+  button { background: #0d1822; color: var(--ink); border: 1px solid #2a4252; border-radius: 4px; padding: 5px 8px; font: inherit; cursor: pointer; text-align: left; }
+  button kbd { float: right; color: var(--muted); font: 11px ui-monospace, Consolas, monospace; }
+  button:hover { border-color: var(--accent); }
+  button.on { background: #10263a; border-color: var(--accent); color: #fff; }
+  button.main { border-color: #3d7ea8; background: #0f2434; }
+  button:disabled { opacity: .45; cursor: default; }
+  .row { display: grid; grid-template-columns: 96px 1fr 34px; align-items: center; gap: 6px; margin: 3px 0; }
+  .row span:last-child { text-align: right; color: var(--accent); font: 11px ui-monospace, Consolas, monospace; }
+  input[type=range] { width: 100%; accent-color: var(--accent); }
+  .hint { color: var(--muted); font-size: 11px; margin-top: 6px; }
+  #errors { position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%); z-index: 60; max-width: 60vw; max-height: 40vh; overflow: auto; padding: 8px; background: #2a0b0bee; border: 1px solid #a33; border-radius: 6px; font: 11px ui-monospace, monospace; white-space: pre-wrap; display: none; }
+  #loading { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 70; padding: 12px 18px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
+  #nogpu { position: fixed; inset: 0; z-index: 80; display: none; align-items: center; justify-content: center; background: #030406f2; font-size: 15px; text-align: center; }
+  body.clean #panel, body.clean #hud, body.clean #title { display: none; }
+</style>
+</head>
+<body>
+<div id="root">
+  <canvas id="webgl-layer"></canvas>
+  <canvas id="c" tabindex="0" aria-label="Demo efektów zniszczeń kadłuba: rozszczelnienie z upustem powietrza na kadłubie Atlasa"></canvas>
+</div>
+<div id="title"><div class="name">Zniszczenia kadłuba · WebGPU</div><div class="hint">Kliknij w kadłub — płyta poszycia puszcza, a przedział wypuszcza powietrze w próżnię. Kliknij w dyszę — silnik traci kontencję. Kliknij w wieżę — stanowisko wylatuje i odpala amunicję.</div></div>
+<div id="hud">ładowanie…</div>
+<div id="loading">Ładowanie kadłuba i shaderów…</div>
+<div id="errors"></div>
+<div id="nogpu"><div>Demo wymaga przeglądarki z WebGPU.<br><span id="nogpu-detail" style="color:#7f929c"></span></div></div>
+<div id="panel">
+  <h1>ZNISZCZENIA — DEMO</h1>
+  <div class="sub">Nowa wersja efektów z dema „hardpoint, silnik, rozszczelnienie” — na silniku gry (Core3D, kadłub na belkach, mapa ran). Trzy efekty: rozszczelnienie, silnik, hardpoint.</div>
+
+  <h2>Styl</h2>
+  <div class="btns">
+    <button id="btn-style-gaz" class="wide" title="Q">A · Gaz — strugi gazu, ognia i plazmy<kbd>Q</kbd></button>
+    <button id="btn-style-impuls" class="wide" title="Q">B · Impuls — błysk, refrakcja, iskry, łuki<kbd>Q</kbd></button>
+  </div>
+  <div class="hint">Te same trzy zdarzenia w dwóch językach obrazu. Styl dotyczy nowych zdarzeń — trwające kończą w swoim, więc można zestawić oba obok siebie.</div>
+
+  <h2>Efekty</h2>
+  <div class="btns">
+    <button id="btn-breach" class="main wide" title="1">Rozszczelnienie — losowa burta<kbd>1</kbd></button>
+    <button id="btn-salvo" title="2">Seria wyrw<kbd>2</kbd></button>
+    <button id="btn-close" title="Z">Zbliżenie na wyrwę<kbd>Z</kbd></button>
+    <button id="btn-engine" class="main wide" title="3">Silnik — losowa dysza<kbd>3</kbd></button>
+    <button id="btn-hp-kin" class="main wide" title="4">Hardpoint — naboje (smugowce)<kbd>4</kbd></button>
+    <button id="btn-hp-en" class="main" title="5">Hardpoint — ogniwa<kbd>5</kbd></button>
+    <button id="btn-hp-rkt" class="main" title="6">Hardpoint — rakiety<kbd>6</kbd></button>
+  </div>
+  <div class="hint">LPM na kadłubie — wyrwa w najbliższej burcie; LPM na dyszy — silnik traci kontencję; LPM na wieży — stanowisko wylatuje z gniazda i odpala to, co w nim było.</div>
+
+  <h2>Okręt, czas, kamera</h2>
+  <div class="btns">
+    <button id="btn-move" title="M">Okręt w ruchu<kbd>M</kbd></button>
+    <button id="btn-repair" title="R">Napraw kadłub<kbd>R</kbd></button>
+    <button id="btn-pause" title="Spacja">Pauza<kbd>spacja</kbd></button>
+    <button id="btn-slow" title="T">Zwolnienie ×0,25<kbd>T</kbd></button>
+    <button id="btn-fit" title="F">Cały kadłub<kbd>F</kbd></button>
+    <button id="btn-clean" title="H">Bez paneli<kbd>H</kbd></button>
+  </div>
+  <div class="hint">Kółko — zoom do kursora · ŚPM / Alt+LPM — przesuw. W ruchu widać, że struga to gaz: porcje lecą dalej same, więc za skręcającym okrętem ciągnie się łuk.</div>
+
+  <h2>Strojenie upustu</h2>
+  <div class="row"><label for="s-density">Gęstość</label><input type="range" id="s-density" min="0.3" max="2" step="0.05" value="1"><span id="v-density">1.00</span></div>
+  <div class="row"><label for="s-opacity">Krycie mgły</label><input type="range" id="s-opacity" min="0.2" max="2" step="0.05" value="1"><span id="v-opacity">1.00</span></div>
+  <div class="row"><label for="s-bands">Pasma</label><input type="range" id="s-bands" min="0" max="1" step="0.05" value="0.9"><span id="v-bands">0.90</span></div>
+  <div class="row"><label for="s-ice">Kryształki lodu</label><input type="range" id="s-ice" min="0" max="2.5" step="0.05" value="1"><span id="v-ice">1.00</span></div>
+  <div class="row"><label for="s-glow">Łuna wnętrza</label><input type="range" id="s-glow" min="0" max="2.5" step="0.05" value="1"><span id="v-glow">1.00</span></div>
+  <div class="row"><label for="s-ventTime">Czas upustu</label><input type="range" id="s-ventTime" min="2" max="14" step="0.5" value="6.5"><span id="v-ventTime">6.5</span></div>
+</div>
+<script type="module" src="./zniszczenia-webgpu.js"></script>
+</body>
+</html>

@@ -2379,3 +2379,216 @@ test('formowanie/żar czysty: ta sama barwa przy tej samej T — taśma za stacj
     for (const [n, v] of [['na sztorc', side], ['krąg', coil], ['kąt', flat * limb]]) assert.ok(Math.abs(v / flat - 1) <= 0.1, `${n} przy ${K} K: ${(v / flat).toFixed(3)}`);
   }
 });
+
+// ---------------------------------------------------------------------------------------------------------------------
+// (bateria trzech pieców, etap 1) LINIA TRZECH METALI: dane glinu, skład w linii, stare wejście bit w bit
+import { METAL_IDX, metalComposition, metalShare, mixProp } from '../dema/ring-dzielnice/huta/formowanie/linia.js';
+import { GLIN_KSKIN } from '../dema/ring-dzielnice/huta/formowanie/pasmoTSL.js';
+import { ZAR_SKALA, cleanKelvinCpu } from '../dema/ring-dzielnice/huta/formowanie/czystaStalTSL.js';
+import { PROGRAM as DZ_PROGRAM } from '../dema/ring-dzielnice/huta/dzielenie/model.js';
+
+test('bateria/glin: wiersz METAL_FIZ kompletny i spójny (te same pola co stal i miedź, kolejność temperatur, kopie w shaderach)', () => {
+  const [S, Cu, A] = METAL_FIZ;
+  assert.equal(METAL_FIZ.length, 3);
+  assert.equal(A.id, 'glin');
+  assert.equal(METAL_IDX.glin, 2);
+  assert.deepEqual(Object.keys(A).sort(), Object.keys(S).sort(), 'te same pola co stal');
+  assert.deepEqual(Object.keys(Cu).sort(), Object.keys(S).sort(), 'te same pola co miedź');
+  for (const M of METAL_FIZ) {
+    for (const [k, v] of Object.entries(M)) if (k !== 'id') assert.ok(Number.isFinite(v) && v > 0, `${M.id}.${k} = ${v}`);
+    assert.ok(M.T0 < M.Tfin && M.Tfin < M.Tsol && M.Tsol <= M.Tliq && M.Tliq < M.Thold && M.Thold <= M.T1, `${M.id}: T0 < Tfin < Tsol ≤ Tliq < Thold ≤ T1`);
+    assert.ok(M.el < M.es, `${M.id}: ciecz promieniuje słabiej niż lico stałe`);
+  }
+  // glin: fizyka (likwidus 915–933 K, solidus 860–900 K, trzymanie ok. 1 000 K, L ok. 330, ε ok. 0,1 / 0,25, T_fin 573–623 K)
+  assert.ok(A.Tliq >= 915 && A.Tliq <= 933 && A.Tsol >= 860 && A.Tsol <= 900 && Math.abs(A.Thold - 1000) <= 30);
+  assert.ok(Math.abs(A.L - 330) <= 10 && Math.abs(A.el - 0.1) <= 0.03 && Math.abs(A.es - 0.25) <= 0.05);
+  assert.ok(A.Tfin >= 573 && A.Tfin <= 623, `T_fin ${A.Tfin}`);
+  assert.ok(A.kSkin < S.kSkin && A.kMetal > S.kMetal, 'przewodzi lepiej niż stal');
+  assert.ok(A.Kox < S.Kox && A.Kox < Cu.Kox, 'cienki tlenek');
+  assert.ok(A.cv > 0.4 && A.cv < 0.6 && S.cv === 1 && Cu.cv === 1, 'pojemność cieplna na objętość: glin ok. połowy stali; stal i miedź 1 (bez zmian)');
+  // skala barwy: T̃ trzymania jak u stali i miedzi (≥ 0,9), koniec walcowania nisko (≤ 0,4)
+  const tt = (M, T) => (T - M.T0) / (M.T1 - M.T0);
+  assert.ok(tt(A, A.Thold) > 0.9 && tt(A, A.Tfin) < 0.4);
+  // kopie w modułach TSL (moduły obrazu nie importują modelu linii)
+  assert.deepEqual(ZAR_SKALA.a, [A.T0, A.T1]);
+  assert.equal(GLIN_KSKIN, A.kSkin);
+  assert.ok(Math.abs(cleanKelvinCpu(0.5, 0, 1) - (A.T0 + 0.5 * (A.T1 - A.T0))) < 1e-9);
+  assert.equal(cleanKelvinCpu(0.5, 1, 0), Cu.T0 + 0.5 * (Cu.T1 - Cu.T0));
+  // regulator: górna granica glinu z pomiaru (`PASMO.regHiAl`), mieszanie składu i metal główny
+  assert.ok(PASMO.regHiAl >= 1.0 && PASMO.regHiAl <= 1.6);
+  assert.equal(mixProp('Tfin', 0, 0), S.Tfin);
+  assert.equal(mixProp('Tfin', 0, 1), A.Tfin);
+  const sh = new Float64Array(2);
+  assert.deepEqual(Array.from(metalShare(0.02, 0.96, sh)), [2, 0.96]);
+  assert.deepEqual(Array.from(metalShare(0.5, 0.2, sh)), [1, 0.5]);
+  assert.deepEqual(Array.from(metalComposition(2, sh)), [0, 1]);
+});
+
+/** Linia z walcownią i dzieleniem przy stałym przepływie (dopływ = wypływ) — stan ustalony metalu m. */
+function steadyLineGlin(metal, k, { sec = 34, warm = 24 } = {}) {
+  const mill = createRollingMill();
+  const div = createDivider({});
+  const line = createFormingLine({ seed: 11, metal, kin: mill, divider: div, prefillTons: 120 });
+  const inp = new Float64Array(LIN_WEJ_N);
+  inp[LIN_WEJ.tempT] = 0.88; inp[LIN_WEJ.metal] = metal; inp[LIN_WEJ.head] = 200;
+  line.setQ(k);
+  const S = line.stan;
+  let carry = 0;
+  const st = { frontMax: -1e9, frontMin: 1e9, toutMin: 1e9, toutMax: -1e9, u: 0, n: 0, set: 0, bad: 0 };
+  for (let i = 0; i < sec * 60; i++) {
+    const want = k * PASMO.qNom * UNITS_PER_TON / 60 + carry;
+    const du = Math.floor(want); carry = want - du;
+    for (let s = 0; s < 4; s++) {
+      inp[LIN_WEJ.units] = s === 0 ? du : 0;
+      line.step(1 / 240, inp);
+      const a = line.audit();
+      if (a.balance !== 0 || a.mismatch !== 0) st.bad++;
+    }
+    if (i >= warm * 60) {
+      const f = S[LIN_STAN.frontSolid] - PATH.xOff;
+      st.frontMax = Math.max(st.frontMax, f); st.frontMin = Math.min(st.frontMin, f);
+      if (S[LIN_STAN.c3Tout] > 0) { st.toutMin = Math.min(st.toutMin, S[LIN_STAN.c3Tout]); st.toutMax = Math.max(st.toutMax, S[LIN_STAN.c3Tout]); }
+      st.u += S[LIN_STAN.c3u]; st.n++; st.set = S[LIN_STAN.c3Set];
+    }
+  }
+  st.u /= Math.max(1, st.n);
+  return st;
+}
+
+test('bateria/glin w stanie ustalonym: front krzepnięcia ≥ 200 j. przed F1 w całym zakresie regulatora (0,7 … regHiAl), bilans 0 po każdym podkroku, T końca walcowania przy celu', () => {
+  const F1x = LINIA.stands[0].x;
+  for (const k of [PASMO.regLo, 1, 1.25, PASMO.regHiAl]) {
+    const st = steadyLineGlin(2, k);
+    assert.equal(st.bad, 0, `bilans linii po każdym podkroku (Q ${k})`);
+    assert.ok(st.frontMin > LINIA.gates[4].x, `Q ${k}: front ${st.frontMin.toFixed(0)} za bramami (taśma krzepnie w chłodnicach)`);
+    assert.ok(F1x - st.frontMax >= 200, `Q ${k}: front ${st.frontMax.toFixed(0)} — zapas ${(F1x - st.frontMax).toFixed(0)} j. przed F1`);
+    assert.equal(st.set, METAL_FIZ[2].Tfin, 'cel noży C3 = T_fin glinu');
+    if (st.u > 0.05) assert.ok(st.toutMin > st.set - 12 && st.toutMax < st.set + 12, `Q ${k}: T za nożami ${st.toutMin.toFixed(0)}…${st.toutMax.toFixed(0)} K (cel ${st.set})`);
+    else assert.ok(st.toutMax < st.set + 12, `Q ${k}: noże stoją, taśma poniżej celu (${st.toutMax.toFixed(0)} K)`);
+    // przy górnej granicy noże jeszcze regulują (nie w nasyceniu)
+    if (k === PASMO.regHiAl) assert.ok(st.u > 0.2 && st.u < 0.97, `noże C3 przy ${k} Q: otwarcie ${st.u.toFixed(2)}`);
+  }
+});
+
+test('bateria/stare wejście „udział miedzi x”: hasze linii, walcowni, dzielenia i zwijarek bit w bit jak przed etapem 1 (stal, miedź, stal → miedź → stal)', () => {
+  // wartości policzone na kodzie sprzed etapu 1 (`.tmp/huta/bateria/etap1/hasze.mjs`, plik `hasze-przed.json`)
+  const EXP = { stal: { t60: ['38a3674c', '110b8ed'], t120: ['cefacd6b', '2e95f010'] }, miedz: { t60: ['4da10a91', '847036f1'], t120: ['64e52a40', 'cac39bdf'] }, stalMiedz: { t60: ['3b24dc9a', '91d375d5'], t120: ['c144b109', '3ef47a1a'] } };
+  const dump = () => {
+    const per = 36 * UNITS_PER_TON / 60;
+    let left = Math.round(240 * UNITS_PER_TON); let t = 0;
+    return () => { if (left <= 0) return 0; t += DT; let u = Math.round(t < 0.9 ? per * t / 0.9 : left < 8 * UNITS_PER_TON ? 8 * UNITS_PER_TON / 60 : per); u = Math.max(1, Math.min(u, left)); left -= u; return u; };
+  };
+  const run = (metal0, dumps, sec) => {
+    const mill = createRollingMill();
+    const div = createDivider({});
+    const line = createFormingLine({ seed: 11, metal: metal0, kin: mill, divider: div });
+    const inp = new Float64Array(LIN_WEJ_N);
+    inp[LIN_WEJ.tempT] = 1; inp[LIN_WEJ.metal] = metal0;
+    const out = {};
+    let src = null; let k = 0; let prog = 0;
+    for (let i = 0; i < sec * 60; i++) {
+      const t = i * DT;
+      if (k < dumps.length && t >= dumps[k][0]) { src = dump(); inp[LIN_WEJ.metal] = dumps[k][1]; k++; prog ^= 1; div.setProgram(prog ? DZ_PROGRAM.KREGI : DZ_PROGRAM.ARKUSZE); }
+      inp[LIN_WEJ.units] = src ? src() : 0;
+      line.step(DT, inp);
+      if (i === 60 * 60 - 1) out.t60 = [line.hash(), div.hash()];
+      if (i === 120 * 60 - 1) out.t120 = [line.hash(), div.hash()];
+    }
+    return out;
+  };
+  assert.deepEqual(run(0, [[2, 0], [70, 0]], 120), EXP.stal, 'stal');
+  assert.deepEqual(run(1, [[2, 1], [70, 1]], 120), EXP.miedz, 'miedź');
+  assert.deepEqual(run(0, [[2, 1], [70, 0]], 120), EXP.stalMiedz, 'stal → miedź → stal (metal mieszany)');
+});
+
+// ======================================================================================================================
+// (bateria, etap 2+3) GAŁĘZIE RUR, KOLEKTOR, ZAWORY GAŁĘZI (`createFormingLine({ branches })`; jedna rura — testy wyżej
+// bez zmian, w tym hasze „stare wejście”).
+import { GAL, GAL_N } from '../dema/ring-dzielnice/huta/formowanie/linia.js';
+import { GALEZIE } from '../dema/ring-dzielnice/huta/kompleks/ukladBaterii.js';
+
+/**
+ * Jeden zrzut przez gałąź b: spływ syntetyczny 240 t (rampa 0,9 s → 36 t/s → ogon 8 t/s, jak źródło etapu 1), zawór dyszy
+ * kotła otwarty od 0,3 s przed spływem do 0,4 s po nim; krok strony w czterech podkrokach z kontrolą po każdym.
+ */
+function branchPour(b, { tons = 240, sec = 40 } = {}) {
+  const line = createFormingLine({ seed: 11, metal: 0, branches: GALEZIE, prefillTons: 120 });
+  line.setQ(1);
+  const NB = GALEZIE.length;
+  const inp = new Float64Array(NB * LIN_WEJ_N);
+  for (let k = 0; k < NB; k++) { inp[k * LIN_WEJ_N + LIN_WEJ.tempT] = 1; inp[k * LIN_WEJ_N + LIN_WEJ.head] = 200; inp[k * LIN_WEJ_N + LIN_WEJ.metal] = 0; }
+  const io = b * LIN_WEJ_N;
+  const BS = line.view.branches;
+  const g = b * GAL_N;
+  const U = UNITS_PER_TON;
+  const per = 36 * U / 60;
+  let left = Math.round(tons * U);
+  let tt = 0;
+  const r = { bad: 0, other: 0, opens: 0, closes: 0, rise: 0, peak: 0, kol: 0, fillErr: 0, tEnd: -1, firstLip: -1, firstIn: -1, empty: -1, valveAtMetal: -1, kolMax: 0, line };
+  let prevV = 0; let prevQ = Infinity; let tail = false;
+  const fill = new Float64Array(64);
+  for (let n = 0; n < sec * 60; n++) {
+    const t = n * DT;
+    let u = 0;
+    if (t >= 1 && left > 0) { tt += DT; u = Math.round(tt < 0.9 ? per * tt / 0.9 : left < 8 * U ? 8 * U / 60 : per); u = Math.max(1, Math.min(u, left)); left -= u; if (left === 0) r.tEnd = t; }
+    inp[io + LIN_WEJ.valve] = t >= 0.7 && (left > 0 || (r.tEnd > 0 && t < r.tEnd + 0.4)) ? 1 : 0;
+    for (let k = 0; k < 4; k++) {
+      inp[io + LIN_WEJ.units] = k === 0 ? u : 0;
+      line.step(1 / 240, inp);
+      const a = line.audit();
+      if (a.balance !== 0 || a.mismatch !== 0 || a.branches !== 0) r.bad++;
+      for (let q = 0; q < NB; q++) if (q !== b && (BS[q * GAL_N + GAL.mass] !== 0 || BS[q * GAL_N + GAL.valve] !== 0)) r.other++;
+      if (BS[g + GAL.kolU] > BS[g + GAL.mass] || BS[g + GAL.kolU] < 0) r.kol++;
+      r.kolMax = Math.max(r.kolMax, BS[g + GAL.kolU] / U);
+    }
+    const v = BS[g + GAL.valve];
+    if (prevV < 1 && v >= 1) r.opens++;
+    if (prevV > 0 && v <= 0) r.closes++;
+    prevV = v;
+    if (r.firstIn < 0 && BS[g + GAL.mass] > 0) { r.firstIn = t; r.valveAtMetal = v; }
+    if (r.firstLip < 0 && BS[g + GAL.tLip0] >= 0) r.firstLip = t;
+    r.peak = Math.max(r.peak, BS[g + GAL.mass] / U);
+    // ogon: po końcu dopływu wypływ na wardze nigdy nie rośnie (struga „płynna”)
+    if (r.tEnd > 0 && t > r.tEnd) { const q = BS[g + GAL.lipQ]; if (tail && q > prevQ + 1e-9) r.rise++; prevQ = q; tail = true; }
+    if (r.tEnd > 0 && r.empty < 0 && BS[g + GAL.mass] === 0) r.empty = t;
+    // obraz: wypełnienie wzdłuż drogi niesie masę gałęzi (± 3 %; gałąź przepełniona ponad pełną rurę — wypełnienie 1)
+    if (BS[g + GAL.mass] > 5 * U && BS[g + GAL.mass] < 0.9 * BS[g + GAL.Mfull] * U) {
+      line.branchFill(b, fill);
+      let s = 0;
+      for (let k = 0; k < fill.length; k++) s += fill[k];
+      const m = s * BS[g + GAL.lam] * U * BS[g + GAL.L] / fill.length;
+      r.fillErr = Math.max(r.fillErr, Math.abs(m - BS[g + GAL.mass]) / BS[g + GAL.mass]);
+    }
+  }
+  return r;
+}
+
+test('bateria/gałęzie rur — bilans po każdym podkroku, czoło i ogon gałęzi środkowej i bocznej, wypływ w ogonie nierosnący, zawór gałęzi raz na zrzut, kolektor, obraz wypełnienia', () => {
+  // K-S (środkowa, 1 087 j., 64,7 t) i K-N (boczna, 2 628 j., 156,3 t)
+  for (const [b, f0, f1, o0, o1] of [[1, 1.6, 2.8, 1.5, 4.5], [0, 3.8, 5.6, 5, 10]]) {
+    const r = branchPour(b);
+    const tag = GALEZIE[b].id;
+    assert.equal(r.bad, 0, `${tag}: bilans linii i gałęzi po każdym podkroku`);
+    assert.equal(r.other, 0, `${tag}: pozostałe gałęzie puste, zawory zamknięte`);
+    assert.equal(r.kol, 0, `${tag}: konto kolektora w granicach masy gałęzi`);
+    assert.ok(r.kolMax > 1, `${tag}: metal przechodzi przez kolektor (${r.kolMax.toFixed(1)} t)`);
+    assert.equal(r.opens, 1, `${tag}: zawór gałęzi otwiera się raz`);
+    assert.equal(r.closes, 1, `${tag}: zawór gałęzi zamyka się raz`);
+    const front = r.firstLip - r.firstIn;
+    assert.ok(front >= f0 && front <= f1, `${tag}: czoło spływu ${front.toFixed(2)} s`);
+    const ogon = r.empty - r.tEnd;
+    assert.ok(ogon >= o0 && ogon <= o1, `${tag}: ogon ${ogon.toFixed(2)} s`);
+    assert.equal(r.rise, 0, `${tag}: wypływ na wardze w ogonie nie rośnie`);
+    // (K1, W7 krytyka) chwilowe przepełnienie kolumny: zmierzone ok. 112 % (K-S, krótka gałąź) i ok. 105 % (boczna) — próg tuż
+    // nad szczytem pilnuje regresji (było 125 %)
+    const peakMax = b === 1 ? 1.15 : 1.08;
+    assert.ok(r.peak <= peakMax * GALEZIE[b].M, `${tag}: szczyt masy gałęzi ${r.peak.toFixed(1)} t = ${(100 * r.peak / GALEZIE[b].M).toFixed(1)} % pełnej ${GALEZIE[b].M.toFixed(1)} t (próg ${(100 * peakMax).toFixed(0)} %)`);
+    assert.ok(r.fillErr < 0.03, `${tag}: wypełnienie wzdłuż drogi niesie masę (błąd ${(100 * r.fillErr).toFixed(2)} %)`);
+    const BS = r.line.view.branches;
+    assert.equal(BS[b * GAL_N + GAL.mass], 0);
+    assert.equal(BS[b * GAL_N + GAL.valve], 0, `${tag}: zawór zamknięty po spływie`);
+    assert.equal(r.line.stan[LIN_STAN.mode], TRYB.PRACA, `${tag}: linia pracuje`);
+  }
+  // gałęzie: droga zaworu przed wejściem do kolektora, kolektor przed wargą
+  for (const G of GALEZIE) assert.ok(G.sValve < G.sKol && G.sKol < G.L && G.M > 60, G.id);
+});

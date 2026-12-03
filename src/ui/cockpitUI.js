@@ -47,7 +47,6 @@ const STATION_TABS = Object.freeze([
   { id: 'trade', label: 'HANDEL' },
   { id: 'cantina', label: 'KANTYNA' },
   { id: 'mechanic', label: 'WYPOSAŻENIE' },
-  { id: 'infrastructure', label: 'INFRASTRUKTURA' },
   { id: 'crew', label: 'KADRY' }
 ]);
 

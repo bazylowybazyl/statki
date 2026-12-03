@@ -26,8 +26,8 @@
 import { Core3D } from '../core3d.js';
 import { RenderWorld } from '../../render/renderWorld.js';
 import { GpuFx } from './gpuFx.js';
-import { ProjectileSystem, PSTYLE } from './projectiles.js';
-import { TrailSystem } from './trails.js';
+import { ProjectileSystem, PSTYLE, PROJECTILE_LAYER_Z } from './projectiles.js';
+import { TrailSystem, TRAIL_LAYER_Z } from './trails.js';
 import { BeamSystem, BEAM, PULSE_SPEED } from './beams.js';
 import { RECIPES, runAfter, burnStep, droneBlast, bombBlast, bombDud, cheapMuzzle, cheapImpact, createChargeState, deathRayPalette } from './recipes.js';
 import { WEAPON_FX, projectileFamilyFor, hexHdr, SIZE_POWER, TRAIL_FAMILIES } from './weaponFxTable.js';
@@ -44,6 +44,8 @@ import { MASTER_WEAPONS } from '../../data/weapons.js';
 import { getEntityWeaponTier, WEAPON_TIER_SCALE } from '../../data/ships.js';
 import { weaponImpactScale } from '../../game/weaponFeel.js';
 import { HullDamageMap } from '../hullDamageMap.js';
+import { ModelHeight, modelTopAt, modelMuzzleAt } from '../modelHeight.js';
+import { tiltLayerK } from '../tsl/billboard3D.js';
 
 // ---------------------------------------------------------------------------
 // Budżety i progi
@@ -98,6 +100,12 @@ const VIEW_PAD = 600;
  *    pocisk nie puchnie w kulę (czytelność daje tam rdzeń pikselowy).
  *  - pixelCore — siła rdzenia pikselowego w shaderze (projectiles.js; 0 — wył.).
  */
+// Obraz z wysokością (kamera pochylona, kamery 3D): pocisk zaczyna na wysokości lufy i schodzi do płaszczyzny gry —
+// połowa drogi w ~0,17 s, więc trafia w burtę celu (dawniej liczyła to strona gry, tylko w kamerach 3D: index.html).
+export const SHOT_DROP_TAU = 0.25;
+/** Pocisk CIWS: najdłuższy tor [j.] brany pod uwagę przy szukaniu rakiety-celu (wysokość obrazu — pdTargetZOf). */
+const CIWS_TARGET_REACH_MAX = 4000;
+
 export const PROJECTILE_LOOK = {
   shutter: 1.15,
   minPx: { S: 2.5, M: 3.5, L: 4.5, Capital: 6 },
@@ -170,7 +178,8 @@ function createBulletState() {
   return {
     bullet: null, active: false, frame: -1, family: null, recipe: null, conf: null, trail: null,
     flyAcc: 0, lastX: 0, lastY: 0, drawX: 0, drawY: 0, rvx: 0, rvy: 0, power: 1, seed: 0,
-    wScale: 1, minW: 0, endX: 0, endY: 0, endSet: false, clock: CLOCK_SIM, ivx: 0, ivy: 0, visible: false
+    wScale: 1, minW: 0, endX: 0, endY: 0, endSet: false, clock: CLOCK_SIM, ivx: 0, ivy: 0, visible: false,
+    ivz: 0, z: 0, rvz: 0, lastZ: 0, endZ: NaN, liftZ0: 0, liftZ1: 0
   };
 }
 function createAfter() {
@@ -191,7 +200,7 @@ function createPulse() {
   return {
     active: false, style: BEAM.PULSE, family: null, x0: 0, y0: 0, x1: 0, y1: 0, cvx: 0, cvy: 0, ct0: 0, cclock: CLOCK_SIM,
     width: 7, col: HDR_FALLBACK, life: 0.15, age: 0, hitAt: 0, hitDone: false, hit: false, hnx: 0, hny: 0,
-    hitEntity: null, seed: 0
+    hitEntity: null, seed: 0, z0: 0, z1: 0
   };
 }
 function createRicochet() {
@@ -227,6 +236,7 @@ const _hit = { x: 0, y: 0, nx: 0, ny: -1, ric: false, ricDirX: 0, ricDirY: 0, ri
 const _imp = { x: 0, y: 0, vx: 0, vy: 0, rvx: 0, rvy: 0, power: 1, flakR: 0, style: 0, r: 1, g: 1, b: 1, width: 6, len: 16, flyAcc: 0 };
 const _carrier = createCarrier();
 const _carrier2 = createCarrier();
+const _tk = { x: 0, y: 0 };   // przesunięcie warstw kamery pochylonej (tiltLayerK) — „góra kadru” dalekiej burty
 const _slot = { key: null, muzzle: 0 };
 const _mz = { x: 0, y: 0, angle: 0, scale: 1 };
 // Promień śmierci: poza encji jak w grze (src/game/deathRay.js — x kanoniczne NPC, gracz: x = pos co krok; lustro
@@ -542,8 +552,35 @@ export const WeaponFx = {
     this._muzzle(w, x, y, detail.shooter || null, detail.dirX, detail.dirY, pre);
   },
 
-  /** Kamery 3D: (encja, x, y) → wysokość lufy nad płaszczyzną (błysk wylotu) albo null. */
+  /**
+   * Obraz z wysokością (kamera pochylona, kamery 3D): (encja, x, y) → wysokość lufy nad płaszczyzną (błysk wylotu i start
+   * pocisku — `_shotLift`; z góry 0) albo null (dema).
+   */
   muzzleZOf: null,
+
+  /**
+   * Obraz z wysokością: (x, y gry[, r]) → wysokość OBRAZU najbliższej żywej rakiety w promieniu r (domyślnie 400) albo 0
+   * (null — dema). Koniec lasera PD i opadanie pocisku CIWS (strona i worker: `imageZNear` reżysera rakiet). Pytany tylko
+   * przy `ModelHeight.active` — z góry obraz bez zmian.
+   */
+  pdTargetZOf: null,
+
+  /**
+   * Obraz z wysokością: podniesienie efektu trafienia w DALEKĄ burtę (górną w kadrze) — widoczny brzeg to krawędź pokładu
+   * modelu, nie płaszczyzna gry. (nx, ny) — normalna powierzchni na zewnątrz (osie gry, jednostkowa); „góra kadru” w osiach
+   * gry g = (−tk.x, tk.y) / |tk| = (sin roll, −cos roll) (tk — przesunięcie warstw kamery pochylonej, tsl/billboard3D.js).
+   * Wynik: pokład modelu w punkcie × max(0, n·g); bliska burta (n·g ≤ 0) zostaje na płaszczyźnie (widoczna ściana). Z góry
+   * i w kamerach 3D tk = 0 → 0.
+   */
+  _farSideLift(entity, x, y, nx, ny) {
+    if (!entity || !ModelHeight.active) return 0;
+    const k = tiltLayerK(_tk);
+    const kl = Math.sqrt(k.x * k.x + k.y * k.y);
+    if (!(kl > 1e-9)) return 0;
+    const ng = (ny * k.y - nx * k.x) / kl;
+    if (!(ng > 0)) return 0;
+    return modelTopAt(entity, x, y) * (ng < 1 ? ng : 1);
+  },
 
   /** (siła, czas) → żądanie wstrząsu kamery (hak gry — RW-30; null — bez wstrząsu, np. dema). */
   onShake: null,
@@ -753,6 +790,13 @@ export const WeaponFx = {
     P.hitEntity = hitEntity || null;
     const nl = Math.sqrt(nx * nx + ny * ny);
     if (nl > 1e-6) { P.hnx = nx / nl; P.hny = ny / nl; } else { P.hnx = dist > 1e-6 ? -dx / dist : 0; P.hny = dist > 1e-6 ? -dy / dist : -1; }
+    // obraz z wysokością: początek na wylocie lufy modelu, koniec — obraz rakiety (laser PD, pdTargetZOf) albo trafienie
+    // w daleką burtę na krawędzi pokładu; z góry oba 0 (rysunek i trafienie jak dawniej)
+    P.z0 = modelMuzzleAt(shooter, sx, sy);
+    let z1 = 0;
+    if (style === BEAM.PD && this.pdTargetZOf !== null && ModelHeight.active) z1 = Math.max(0, Number(this.pdTargetZOf(ex, ey)) || 0);
+    if (!(z1 > 0)) z1 = this._farSideLift(P.hitEntity, ex, ey, P.hnx, P.hny);
+    P.z1 = z1;
     P.seed = fxRandom.next() * 10;
     this.stats.pulses++;
   },
@@ -818,18 +862,27 @@ export const WeaponFx = {
       angle = Math.atan2(dy, dx);
       if (!this._inView(b.sx, b.sy) && !this._inView(b.ex, b.ey)) continue;
       const width = cfgC.width * (b.tWidth / 5) * (0.3 + 0.7 * Math.sqrt(b.charge));
-      beams.addRgb(b.sx - ox, -b.sy - oy, b.ex - ox, -b.ey - oy, BEAM.CONT, width, b.col[0], b.col[1], b.col[2], b.charge, b.seed, time);
+      // normalna trafienia (osie gry; bez niej — pod prąd wiązki)
+      const hnl = Math.sqrt(b.hnx * b.hnx + b.hny * b.hny);
+      const hnx = hnl > 1e-6 ? b.hnx / hnl : -dx / dist;
+      const hny = hnl > 1e-6 ? b.hny / hnl : -dy / dist;
+      // obraz z wysokością: początek na wylocie lufy modelu, koniec trafienia w daleką burtę na krawędzi pokładu (z góry 0)
+      const z0 = modelMuzzleAt(b.shooter, b.sx, b.sy);
+      const z1 = b.hit ? this._farSideLift(b.hitEntity, b.ex, b.ey, hnx, hny) : 0;
+      beams.addRgb(b.sx - ox, -b.sy - oy, b.ex - ox, -b.ey - oy, BEAM.CONT, width, b.col[0], b.col[1], b.col[2], b.charge, b.seed, time,
+        z0, 1, 1, z1);
       // emisja: soczewka i punkt trafienia (iskry jadą z trafionym kadłubem)
       _mz.x = b.sx; _mz.y = b.sy; _mz.angle = angle; _mz.scale = 1;
       let hitObj = null;
       if (b.hit && recent) {
         _hit.x = b.ex; _hit.y = b.ey;
-        const nl = Math.sqrt(b.hnx * b.hnx + b.hny * b.hny);
-        if (nl > 1e-6) { _hit.nx = b.hnx / nl; _hit.ny = b.hny / nl; } else { _hit.nx = -dx / dist; _hit.ny = -dy / dist; }
+        _hit.nx = hnx; _hit.ny = hny;
         hitObj = _hit;
         ActiveCarrier.set(writeCarrier(b.hitEntity, b.ex, b.ey, false, _carrier));
+        ActiveCarrier.z += z1;
       } else {
         ActiveCarrier.set(writeCarrier(b.shooter, b.sx, b.sy, false, _carrier));
+        ActiveCarrier.z += z0;
       }
       try { RECIPES.beamC.emit(this.ctx, _mz, hitObj, b.charge, dt, hitObj ? b.hitEntity : null); } finally { ActiveCarrier.clear(); }
     }
@@ -848,6 +901,7 @@ export const WeaponFx = {
           _hit.nx = p.hnx; _hit.ny = p.hny;
           if (recipe?.impact && this._inView(_hit.x, _hit.y, 200)) {
             ActiveCarrier.set(writeCarrier(p.hitEntity, _hit.x, _hit.y, false, _carrier));
+            ActiveCarrier.z += p.z1;   // obraz z wysokością: tam, gdzie kończy się wiązka (z góry 0)
             try { recipe.impact(this.ctx, p.hitEntity, _hit); } finally { ActiveCarrier.clear(); }
           }
           p.hitEntity = null;
@@ -860,7 +914,7 @@ export const WeaponFx = {
       const T = SimClock.now(p.cclock) - p.ct0;
       const ax = p.x0 + p.cvx * T; const ay = p.y0 + p.cvy * T;
       const bx = p.x1 + p.cvx * T; const by = p.y1 + p.cvy * T;
-      beams.addRgb(ax - ox, -ay - oy, bx - ox, -by - oy, p.style, wdt, p.col[0], p.col[1], p.col[2], power, p.seed, p.age);
+      beams.addRgb(ax - ox, -ay - oy, bx - ox, -by - oy, p.style, wdt, p.col[0], p.col[1], p.col[2], power, p.seed, p.age, p.z0, 1, 1, p.z1);
       if (p.hit && p.style === BEAM.PULSE && p.age >= p.hitAt) this.ctx.lights.point(bx, by, 1.0, 0.3, 0.3, 2 * power, 180, 30);
     }
     // promienie śmierci i ich ładowanie (ten sam bufor wiązek tej klatki)
@@ -882,7 +936,7 @@ export const WeaponFx = {
     // b.__ref — pocisk gry, gdy `b` to widok z rekordu IMPACT (RW-21); stan smugi siedzi na nim.
     const ref = b.__ref || b;
     const st = ref.__fx;
-    if (st && st.bullet === ref && !hit?.through) { st.endX = x; st.endY = y; st.endZ = Number(b.z) || 0; st.endSet = true; }
+    if (st && st.bullet === ref && !hit?.through) { st.endX = x; st.endY = y; st.endZ = (Number(b.z) || 0) + this._shotLift(st, st.bullet); st.endSet = true; }
     let family = projectileFamilyFor(b);
     const hx = hit ? hit.nx : 0; const hy = hit ? hit.ny : 0;
     const relVx = hit ? hit.relVx : (Number(b.vx) || 0) - (Number(b.ivx) || 0);
@@ -909,6 +963,10 @@ export const WeaponFx = {
     const ent = hit?.entity || null;
     this._shakeAllowed = b.owner === 'player' || b.owner === 'player2' || (ent && (ent === player || ent === p2));
     this._shakeScale = b.vfxKey ? weaponImpactScale(weaponCtx(b.vfxKey).def) : 1;
+    // obraz z wysokością: trafienie w daleką burtę — nośnik (ustawił wołający) na krawędzi pokładu modelu; z góry 0
+    const cz = ActiveCarrier.z;
+    const lift = hit && hit.kind === 'hull' ? this._farSideLift(ent, x, y, _hit.nx, _hit.ny) : 0;
+    if (lift > 0) ActiveCarrier.z = cz + lift;
     try {
       if (!family) {
         // rakieta / torpeda w tablicy bullets: zestrzelona rakieta — mały wybuch (do 19),
@@ -939,6 +997,7 @@ export const WeaponFx = {
       this._shakeAllowed = true;
       this._shakeScale = 1;
       _hit.ric = false;
+      if (lift > 0) ActiveCarrier.z = cz;
     }
     return true;
   },
@@ -973,12 +1032,20 @@ export const WeaponFx = {
     const p = _imp;
     p.vx = relVx; p.vy = relVy; p.rvx = relVx; p.rvy = relVy;
     p.power = SIZE_POWER[b.weaponSize] || 1;
-    for (let k = 0; k < n; k++) {
-      const s = Math.floor(k * stride);
-      p.x = x + dx * s; p.y = y + dy * s;
-      if (!this._inView(p.x, p.y, 400)) continue;
-      recipe.kerf(this.ctx, p, null);
-      this.stats.kerfs++;
+    // obraz z wysokością: znak rzazu w materiale na pokładzie modelu nad punktem (tam stempluje go mapa ran); z góry 0
+    const cz = ActiveCarrier.z;
+    try {
+      for (let k = 0; k < n; k++) {
+        const s = Math.floor(k * stride);
+        p.x = x + dx * s; p.y = y + dy * s;
+        if (!this._inView(p.x, p.y, 400)) continue;
+        const top = modelTopAt(hull, p.x, p.y);
+        ActiveCarrier.z = top > 0 ? cz + top : cz;
+        recipe.kerf(this.ctx, p, null);
+        this.stats.kerfs++;
+      }
+    } finally {
+      ActiveCarrier.z = cz;
     }
     return true;
   },
@@ -1002,7 +1069,7 @@ export const WeaponFx = {
     if (stuck) {
       const ref = b.__ref || b;
       const st = ref.__fx;
-      if (st && st.bullet === ref) { st.endX = x; st.endY = y; st.endZ = Number(b.z) || 0; st.endSet = true; }
+      if (st && st.bullet === ref) { st.endX = x; st.endY = y; st.endZ = (Number(b.z) || 0) + this._shotLift(st, st.bullet); st.endSet = true; }
     }
     if (!this._inView(x, y, 1200)) return false;
     const p = _imp;
@@ -1013,6 +1080,18 @@ export const WeaponFx = {
     const p2 = RenderWorld.player2Ship;
     this._shakeAllowed = b.owner === 'player' || b.owner === 'player2' || (hull && (hull === player || hull === p2));
     this._shakeScale = b.vfxKey ? weaponImpactScale(weaponCtx(b.vfxKey).def) : 1;
+    // obraz z wysokością (z góry 0): wyjście za daleką burtą — na krawędzi pokładu (normalna wyjścia = kierunek lotu względem
+    // kadłuba, × n·g); zakleszczenie w materiale — na pokładzie nad punktem
+    let lift = 0;
+    if (hull) {
+      if (stuck) lift = modelTopAt(hull, x, y);
+      else {
+        const vl = Math.sqrt(relVx * relVx + relVy * relVy);
+        if (vl > 1e-6) lift = this._farSideLift(hull, x, y, relVx / vl, relVy / vl);
+      }
+    }
+    const cz = ActiveCarrier.z;
+    if (lift > 0) ActiveCarrier.z = cz + lift;
     try {
       if (!stuck) {
         if (!recipe.exit) return false;
@@ -1032,6 +1111,7 @@ export const WeaponFx = {
     } finally {
       this._shakeAllowed = true;
       this._shakeScale = 1;
+      if (lift > 0) ActiveCarrier.z = cz;
     }
     return true;
   },
@@ -1042,7 +1122,7 @@ export const WeaponFx = {
     if (!this._inView(x, y, radius * 2)) return false;
     const ref = b ? (b.__ref || b) : null;
     const st = ref?.__fx;
-    if (st && st.bullet === ref) { st.endX = x; st.endY = y; st.endZ = Number(b.z) || 0; st.endSet = true; }
+    if (st && st.bullet === ref) { st.endX = x; st.endY = y; st.endZ = (Number(b.z) || 0) + this._shotLift(st, st.bullet); st.endSet = true; }
     this._shakeAllowed = b?.owner === 'player' || b?.owner === 'player2';
     try { RECIPES.flak.burst(this.ctx, x, y, radius); } finally { this._shakeAllowed = true; }
     return true;
@@ -1483,22 +1563,24 @@ export const WeaponFx = {
       const wMul = ray.age < ray.fadeAt ? 1 : 0.35 + 0.65 * k;
       const width = ray.width * wMul * (1 + 0.035 * Math.sin(time * 61 + ray.seed));
       const ex = sx + ray.dx * front, ey = sy + ray.dy * front;
-      const zEnd = ray.len > 0 ? ray.z0 + (ray.z1 - ray.z0) * (front / ray.len) : ray.z0;
+      // obraz z wysokością: wylot na lufie modelu strzelca (z góry 0 — z0 = ray.z0), koniec bez zmian (z1 z rekordu)
+      const z0 = ray.z0 + (sh && !ray.visual && !sh.removed ? modelMuzzleAt(sh, sx, sy) : 0);
+      const zEnd = ray.len > 0 ? z0 + (ray.z1 - z0) * (front / ray.len) : z0;
       if (!(power > 0.002) || !(front > 1)) continue;
       if (!this._segInView(sx, sy, ex, ey, width * 3 + 600)) continue;
       const col = ray.col;
       beams.addRgb(sx - ox, -sy - oy, ex - ox, -ey - oy, BEAM.RAY, width, col[0], col[1], col[2], power, ray.seed, ray.age,
-        ray.z0, growing ? 1 : 0, 1, zEnd);
+        z0, growing ? 1 : 0, 1, zEnd);
       const pal = ray.pal;
       const L = pal.light;
       // światła: wylot, koniec (czoło albo przeszkoda) i kilka wzdłuż w kadrze
-      lights.point(sx, sy, L[0], L[1], L[2], 4 * power, 1300, 40 + ray.z0);
+      lights.point(sx, sy, L[0], L[1], L[2], 4 * power, 1300, 40 + z0);
       lights.point(ex, ey, L[0], L[1], L[2], (growing ? 5 : 3) * power, 1100, 40 + zEnd);
       const nL = Math.min(RAY_LIGHTS, Math.floor(front / 1800));
       for (let l = 1; l <= nL; l++) {
         const f = l / (nL + 1);
         const lx = sx + ray.dx * front * f, ly = sy + ray.dy * front * f;
-        if (this._inView(lx, ly, 900)) lights.point(lx, ly, L[0], L[1], L[2], 2 * power, 1000, 40 + ray.z0 + (zEnd - ray.z0) * f);
+        if (this._inView(lx, ly, 900)) lights.point(lx, ly, L[0], L[1], L[2], 2 * power, 1000, 40 + z0 + (zEnd - z0) * f);
       }
       // emisja: wylot, czoło (gdy rośnie), plazma z losowego miejsca osi w kadrze
       _m.x = sx; _m.y = sy; _m.angle = Math.atan2(ray.dy, ray.dx); _m.scale = 1;
@@ -1508,7 +1590,7 @@ export const WeaponFx = {
       const ft = fxRandom.next();
       const px = sx + ray.dx * front * ft, py = sy + ray.dy * front * ft;
       if (this._inView(px, py, 300)) { axX = px; axY = py; }
-      _carrier.vx = ray.cvx; _carrier.vy = ray.cvy; _carrier.t0 = ray.ct0; _carrier.clock = ray.cclock; _carrier.z = ray.z0;
+      _carrier.vx = ray.cvx; _carrier.vy = ray.cvy; _carrier.t0 = ray.ct0; _carrier.clock = ray.cclock; _carrier.z = z0;
       ActiveCarrier.set(_carrier);
       try { D.emit(this.ctx, _m, null, power, dt, null, pal, fpt, axX, axY, 1); } finally { ActiveCarrier.clear(); }
       // koniec strzału wizualnego: rozbłysk, gdy czoło doszło do końca
@@ -1661,7 +1743,7 @@ export const WeaponFx = {
       // Gra 3D: wysokość pocisku (b.z, b.vz — strzał z wysokości statku w punkt celowania 3D).
       const vz = Number(b.vz) || 0;
       const ivz0 = Number(b.ivz) || 0;
-      const z = (Number(b.z) || 0) - ivz0 * lag - (vz - ivz0) * rel;
+      let z = (Number(b.z) || 0) - ivz0 * lag - (vz - ivz0) * rel;
       if (!st || st.bullet !== b) {
         st = this._free.pop() || null;
         if (!st) continue;
@@ -1674,10 +1756,13 @@ export const WeaponFx = {
       const ivx = st.ivx; const ivy = st.ivy;
       st.rvx = vx - ivx; st.rvy = vy - ivy;
       st.rvz = vz - st.ivz;
+      // obraz z wysokością: pocisk startuje na wysokości lufy i schodzi do płaszczyzny gry, CIWS — do obrazu rakiety
+      // (_shotLift; z góry 0)
+      if (st.liftZ0 > 0 || st.liftZ1 > 0) z += this._shotLift(st, b);
       st.z = z;
       const ct = b.clock === CLOCK_RENDER ? SimClock.render : SimClock.sim;
       const inView = this._inView(x, y);
-      if (st.trail) trails.advance(st.trail, x, y, ct, 14 + z);
+      if (st.trail) trails.advance(st.trail, x, y, ct, TRAIL_LAYER_Z + z);
       if (inView) {
         if (st.recipe?.fly) {
           writeCarrierVelocity(ivx, ivy, st.clock, ct, _carrier);
@@ -1698,7 +1783,7 @@ export const WeaponFx = {
       const st = A[i];
       if (st.frame === frame) continue;
       if (st.trail) {
-        trails.end(st.trail, st.endSet ? st.endX : st.lastX, st.endSet ? st.endY : st.lastY, st.clock === CLOCK_RENDER ? SimClock.render : SimClock.sim, 14 + (st.endSet && Number.isFinite(st.endZ) ? st.endZ : (st.lastZ || 0)));
+        trails.end(st.trail, st.endSet ? st.endX : st.lastX, st.endSet ? st.endY : st.lastY, st.clock === CLOCK_RENDER ? SimClock.render : SimClock.sim, TRAIL_LAYER_Z + (st.endSet && Number.isFinite(st.endZ) ? st.endZ : (st.lastZ || 0)));
         st.trail = null;
       }
       if (st.bullet && st.bullet.__fx === st) st.bullet.__fx = null;
@@ -1711,6 +1796,15 @@ export const WeaponFx = {
     // kosmetyczne rykoszety i pociski spoza tablicy (Hexlance)
     this._syncRicochets(ox, oy);
     this._syncExternal(ox, oy);
+  },
+
+  /**
+   * Podniesienie obrazu pocisku w wieku pocisku (st.liftZ0 / liftZ1 z _initBulletState): lufa → cel z τ SHOT_DROP_TAU;
+   * cel = płaszczyzna gry, pocisk CIWS — wysokość obrazu rakiety (liftZ1, stała od narodzin — bez skoków).
+   */
+  _shotLift(st, b) {
+    if (!st || !(st.liftZ0 > 0 || st.liftZ1 > 0)) return 0;
+    return st.liftZ1 + (st.liftZ0 - st.liftZ1) * Math.exp(-Math.max(0, Number(b.age) || 0) / SHOT_DROP_TAU);
   },
 
   _initBulletState(st, b, x, y, vx, vy) {
@@ -1740,13 +1834,27 @@ export const WeaponFx = {
     const age = Math.max(0, Number(b.age) || 0);
     const rvx = vx - st.ivx; const rvy = vy - st.ivy;
     const sx = x - vx * age; const sy = y - vy * age;
+    // wysokość lufy strzelca w punkcie wylotu (kamera pochylona, kamery 3D — muzzleZOf; z góry i bez strzelca 0): pocisk
+    // startuje przy lufie modelu, nie pod nią, i schodzi do płaszczyzny gry (trafia w burtę celu) — sam obraz, lot 2D
+    st.liftZ0 = this.muzzleZOf !== null && b.source ? Math.max(0, Number(this.muzzleZOf(b.source, sx, sy)) || 0) : 0;
+    // Obrona punktowa (pocisk CIWS): schodzi z lufy na wysokość OBRAZU rakiety, w którą celuje — najbliższa rakieta przy
+    // środku toru (droga do końca życia, kierunek lotu w świecie; pdTargetZOf), raz przy narodzinach (bez skoków w locie).
+    st.liftZ1 = 0;
+    if (b.type === 'ciws' && this.pdTargetZOf !== null && ModelHeight.active) {
+      const sp = Math.sqrt(vx * vx + vy * vy);
+      const reach = Math.min(CIWS_TARGET_REACH_MAX, sp * (age + Math.max(0, Number(b.life) || 0)));
+      if (sp > 1e-6 && reach > 1) {
+        const h = 0.5 * reach;
+        st.liftZ1 = Math.max(0, Number(this.pdTargetZOf(sx + vx / sp * h, sy + vy / sp * h, h * 1.1)) || 0);
+      }
+    }
     st.lastX = x - rvx * Math.min(age, 1 / 60) ; st.lastY = y - rvy * Math.min(age, 1 / 60);
     st.trail = null;
     if (conf.trail >= 0 && this._inView(x, y, 2000)) {
       const ct = (st.clock === CLOCK_RENDER ? SimClock.render : SimClock.sim) - age;
-      // Gra 3D: początek smugi na wysokości wylotu (z − vz · wiek).
-      const sz = st.z - (Number(b.vz) || 0) * age;
-      st.trail = this.trails.begin(conf.trail, sx, sy, rvx, rvy, conf.trailWidth * st.wScale, conf.trailSpacing, conf.trailPathUnit, st.ivx, st.ivy, ct, st.clock, 14 + sz);
+      // Gra 3D: początek smugi na wysokości wylotu (z − vz · wiek; + lufa — _shotLift w wieku 0).
+      const sz = st.z + st.liftZ0 - (Number(b.vz) || 0) * age;
+      st.trail = this.trails.begin(conf.trail, sx, sy, rvx, rvy, conf.trailWidth * st.wScale, conf.trailSpacing, conf.trailPathUnit, st.ivx, st.ivy, ct, st.clock, TRAIL_LAYER_Z + sz);
     }
   },
 
@@ -1768,7 +1876,7 @@ export const WeaponFx = {
       if (minW > width) width = minW;
     }
     const c = conf.color;
-    this.projectiles.add(x - ox, -y - oy, 14 + (st ? (st.z || 0) : 0), conf.style, dxs, dys, len, width, c[0], c[1], c[2], seed, dzs);
+    this.projectiles.add(x - ox, -y - oy, PROJECTILE_LAYER_Z + (st ? (st.z || 0) : 0), conf.style, dxs, dys, len, width, c[0], c[1], c[2], seed, dzs);
   },
 
   _syncRicochets(ox, oy) {
@@ -1785,7 +1893,7 @@ export const WeaponFx = {
       if (!this._inView(x, y)) continue;
       const k = 1 - age / r.life;
       const spd = Math.sqrt(r.vx * r.vx + r.vy * r.vy) || 1;
-      this.projectiles.add(x - ox, -y - oy, 14, r.style, r.vx / spd, -r.vy / spd, r.len, r.width, r.r * k, r.g * k, r.b * k, r.seed);
+      this.projectiles.add(x - ox, -y - oy, PROJECTILE_LAYER_Z, r.style, r.vx / spd, -r.vy / spd, r.len, r.width, r.r * k, r.g * k, r.b * k, r.seed);
     }
   },
 

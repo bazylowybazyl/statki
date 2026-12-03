@@ -1,7 +1,7 @@
 // Wybuchy WebGPU (src/3d/explosions/) w PRAWDZIWEJ grze: Vite + headless Chrome z WebGPU (CDP), czas wirtualny harnessu
 // (scripts/webgpu/harness-strona.js — klatka = 1/60 s, zrzuty na zatrzymanej klatce).
 //
-//   node scripts/webgpu/wybuchy-gra.mjs [--sceny prog,lancuch,stacja,pustka] [--out .tmp/wybuchy-gra] [--rozmiar 1600x900]
+//   node scripts/webgpu/wybuchy-gra.mjs [--sceny prog,lancuch,stacja,pustka] [--out .tmp/wybuchy-gra] [--rozmiar 1600x900] [--query izo=0]
 //        [--port 5376] [--koszt [--kosztSwiatla | --kosztPrzeszkody]] [--ab klucz] [--gpu [regex kadrów]] [--przeszkody 0]
 //
 // Sceny (misja 1, skok dev ?story=ram — baza piratów postawiona, od 2026-10-11; dawniej suchy dok):
@@ -130,7 +130,8 @@ try {
   // 10 domen bez atlasu „fine”); --tune k=v,… — EXPLOSION_TUNE po starcie (np. domainScale=5.4).
   const GRID_OVR = args.siatka ? `window.__EXPLOSION_GRID = ${JSON.stringify(kvArg(args.siatka))};\n` : '';
   await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: `window.__HARNESS_SEED__ = ${0x5eed1234};\n${GRID_OVR}${INJECT}` });
-  await cdp.send('Page.navigate', { url: `${base}/index.html?dev=1&story=ram` });
+  // --query a=b[&c=d] — dodatkowe parametry adresu (np. izo=0 — kamera z góry; domyślnie pochylona 40°)
+  await cdp.send('Page.navigate', { url: `${base}/index.html?dev=1&story=ram${args.query ? `&${args.query}` : ''}` });
   // Ładowanie i fabuła w prawdziwym czasie (faza misji rusza krokami gry).
   await waitFor(cdp, '!!window.__harness', 60000, 100);
   await ev('(() => { window.__harness.clock.mode = "real"; return true; })()');

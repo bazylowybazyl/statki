@@ -19,14 +19,14 @@ export function resolveNpcSpecFrameId(npc, ships) {
   if (frame && ships[frame]?.spec) return frame;
 
   const type = String(npc.type || '').toLowerCase();
-  const pirate = npc.isPirate === true;
+  // Piraci na kadłubach Terra Novy (ships.js, PIRATE_HULL_AS_TERRAN, 2026-12-02): sloty ramy TN, broń z frakcji.
   let id = null;
-  if (type === 'battleship' || type === 'pirate_battleship') id = pirate ? 'pirate_battleship' : 'terran_battleship';
-  else if (type === 'destroyer') id = pirate ? 'pirate_destroyer' : 'terran_destroyer';
-  else if (type.includes('frigate')) id = pirate ? 'pirate_frigate' : 'terran_frigate';
+  if (type === 'battleship' || type === 'pirate_battleship') id = 'terran_battleship';
+  else if (type === 'destroyer') id = 'terran_destroyer';
+  else if (type.includes('frigate')) id = 'terran_frigate';
   else if (type === 'carrier' || type === 'capital_carrier') id = 'terran_carrier';
-  else if (type === 'supercapital') id = 'terran_supercapital';
-  else if (type === 'pirate_supercapital') id = 'pirate_supercapital';
+  else if (type === 'supercapital') id = 'terran_flagship';
+  else if (type === 'pirate_supercapital') id = 'terran_flagship';
   else if (type === 'atlas' || type === 'corvus') id = type;
   return id && ships[id]?.spec ? id : null;
 }

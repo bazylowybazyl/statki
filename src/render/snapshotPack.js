@@ -26,6 +26,7 @@ import {
   growSnapshotCapacity, bodyNodeF64Words, bodyNodeU8Bytes
 } from './snapshotLayout.js';
 import { createTripleBuffer, TripleBufferWriter } from './tripleBuffer.js';
+import { plateWearByte } from './hullPlateFold.js';
 import { createRenderIds } from './renderIds.js';
 import { describeEntity, describeCore, describeStation } from './describeEntity.js';
 import { describeBodyTopology } from './mirrorBody.js';
@@ -529,6 +530,9 @@ export class SnapshotPacker {
     // obrót kadru (brak pola = 0 — kadr osiami świata)
     h[HEAD.CAM_ROLL] = cam ? num(cam.roll) : 0;
     h[HEAD.CAMNS_ROLL] = ns ? num(ns.roll) : 0;
+    // pochylenie kamery (brak pola = 0 — widok z góry)
+    h[HEAD.CAM_TILT] = cam ? num(cam.tilt) : 0;
+    h[HEAD.CAMNS_TILT] = ns ? num(ns.tilt) : 0;
     h[HEAD.SHAKE_PX_X] = num(f.shakePxX);
     h[HEAD.SHAKE_PX_Y] = num(f.shakePxY);
     const free = !!(cam && cam.mode === 'free3d' && cam.position && cam.quaternion);
@@ -1100,6 +1104,7 @@ export class SnapshotPacker {
     if (body.isSleeping) flags |= BODY_FLAG.SLEEPING;
     const planar = body.planar !== false;
     if (planar) flags |= BODY_FLAG.PLANAR;
+    if (beams && body.liveBeams < beams.count) flags |= BODY_FLAG.BROKEN_BEAMS;
     if (body.dead) flags |= BODY_FLAG.DEAD;
     if (hull.isFragment) flags |= BODY_FLAG.FRAGMENT;
     if (hull.anchorMode === 'com') flags |= BODY_FLAG.ANCHOR_COM;
@@ -1217,7 +1222,10 @@ export class SnapshotPacker {
     F.set(s.heat.subarray(0, n), p); p += n;
     F.set(s.heatStamp.subarray(0, n), p); p += n;
     U.set(s.active.subarray(0, n), u);
-    U.set(s.patch.subarray(0, n), u + n);
+    const shipPlates = planar && !(v.bodyI32[bi + BI.FLAGS] & BODY_FLAG.WORLD);
+    if (shipPlates && s.hp && s.maxHp) {
+      for (let i = 0; i < n; i++) U[u + n + i] = s.patch[i] | (plateWearByte(s.hp[i], s.maxHp[i]) << 1);
+    } else U.set(s.patch.subarray(0, n), u + n);
     let q = u + 2 * n;
     const i32 = v.bodyI32;
     i32[bi + BI.NODE_F64_OFF] = o;

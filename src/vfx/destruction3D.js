@@ -36,6 +36,7 @@ import { PanelShardManager } from './panelShardManager.js';
 import { Core3D } from '../3d/core3d.js';
 // Losowość warstwy efektów (zadanie 23): wizualia nie zużywają Math.random gry — przebieg rozgrywki nie zależy od obrazu.
 import { fxRandom } from '../3d/fx/fxRandom.js';
+import { ModelHeight } from '../3d/modelHeight.js';
 const WORLD_UP = new THREE.Vector3(0, 1, 0);
 const TMP_OUT = new THREE.Vector3();
 const TMP_TANGENT = new THREE.Vector3();
@@ -571,6 +572,7 @@ function _shatterSingle(mesh, opts, worldTime) {
                 _reactorFactory({
                     x: overlayPos.x + Math.cos(angle) * radius,
                     y: overlayPos.y + Math.sin(angle) * radius,
+                    z: _blastZ(overlayPos.worldPos.z),
                     size: burstSize * (1.0 + i * 0.22),
                     profile: 'fighter',
                 });
@@ -657,6 +659,13 @@ function _isStationExplosionPreset(opts = {}) {
     return opts?.preset === 'civilian' || opts?.preset === 'pirate';
 }
 
+// Wysokość wybuchu z bryły 3D (kamera pochylona — audyt efektów 2026-12-03): punkt wybuchu leży na siatce stacji (z ≈ −100,
+// stations3D.js), a fabryka wybuchów dawniej dostawała tylko (x, −y) — kula, błysk i światło stały na z = 0, w kadrze ~64 j.
+// nad bryłą. Wysokość idzie tylko w obrazie z wysokością (kamera pochylona, kamery 3D); z góry 0 — obraz bit w bit.
+function _blastZ(z) {
+    return ModelHeight.active && Number.isFinite(z) ? z : 0;
+}
+
 function _vec3Clone(v, fallback = null) {
     if (v?.isVector3) return v.clone();
     if (Array.isArray(v)) return new THREE.Vector3(v[0] || 0, v[1] || 0, v[2] || 0);
@@ -731,6 +740,7 @@ function _spawnBurstAtWorldPos(worldPos, worldRadius, opts = {}, kind = 'breakup
     _reactorFactory({
         x: worldPos.x,
         y: -worldPos.y,
+        z: _blastZ(worldPos.z),
         size: (opts.breakupBurstSize ?? baseSize) * sizeMul * THREE.MathUtils.clamp(0.95 + worldRadius * 0.022, 1.0, 3.2) * (0.88 + phase * 0.24),
         profile,
     });
@@ -1800,6 +1810,7 @@ export const Destruction3D = {
             _reactorFactory({
                 x:       worldPos.x,
                 y:       overlayY,
+                z:       _blastZ(worldPos.z),
                 size,
                 profile: reactorProfile,
             });
@@ -1815,6 +1826,7 @@ export const Destruction3D = {
                         _reactorFactory({
                             x: worldPos.x + Math.cos(angle) * radius,
                             y: overlayY + Math.sin(angle) * radius,
+                            z: _blastZ(worldPos.z),
                             size: burstSize * (0.9 + fxRandom.next() * 0.35),
                             profile: 'chain',
                         });

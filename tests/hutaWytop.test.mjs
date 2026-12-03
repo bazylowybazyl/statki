@@ -1566,13 +1566,12 @@ test('wytop: styk — wsad przez feed() bez wbudowanego podajnika (acceptsFeed);
   assert.equal(p.audit().balance, 0);
 });
 
-test('wytop: dwa metale gotowe (stal, miedź) — inna barwa żaru, żużla i światła; tabela pod pięć', () => {
+test('wytop: trzy metale gotowe (stal, miedź, glin — bateria, etap 1) — inna barwa żaru, żużla i światła; tabela pod pięć', () => {
   assert.equal(METALE.length, 5);
   const ready = METALE.filter((m) => m.gotowy);
-  assert.deepEqual(ready.map((m) => m.id), ['stal', 'miedz']);
-  const [a, b] = ready;
+  assert.deepEqual(ready.map((m) => m.id), ['stal', 'miedz', 'glin']);
   const dist = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
-  assert.ok(dist(a.ramp[2], b.ramp[2]) > 0.08 && dist(a.slag, b.slag) > 0.05 && dist(a.light, b.light) > 0.1);
+  for (const [a, b] of [[ready[0], ready[1]], [ready[0], ready[2]], [ready[1], ready[2]]]) assert.ok(dist(a.ramp[2], b.ramp[2]) > 0.08 && dist(a.slag, b.slag) > 0.05 && dist(a.light, b.light) > 0.1, `${a.id} ↔ ${b.id}`);
   for (const m of METALE) {
     assert.equal(m.ramp.length, 4);
     // kanał zielony żaru trzymany nisko (po ACES wyższy daje żółto-białą plamę)
@@ -2028,4 +2027,116 @@ test('wytop: obraz — WGSL wszystkich materiałów buduje się w Node; bryły k
   assert.ok(scene.instances > 60 && scene.plates.length === pieces.length && scene.lamps.length <= 8 && scene.labels.length === 2);
   assert.equal(scene.rig.chan.zeroG, 3, 'kanał lamp obrzeża: generator 0 g');
   for (const set of Object.values(scene.sets)) for (const arr of Object.values(set)) for (const v of arr) assert.ok(Number.isFinite(v));
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// (bateria trzech pieców, etap 1) GLIN: barwy wg decyzji użytkownika („Realnie, ciemniejszy”), palety i żar czysty trzech
+// metali, WGSL linii i kotła niezależny od metalu
+import { CZYSTA, ZAR_CZYSTY, cleanGlowCpu, cleanKelvinCpu } from '../dema/ring-dzielnice/huta/formowanie/czystaStalTSL.js';
+import { METAL_FIZ as MFIZ } from '../dema/ring-dzielnice/huta/formowanie/linia.js';
+
+const lumaJs = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+/** Lustro CPU żaru linii: barwa palety metalu m (unormowana do luminancji 1) × moc żaru (`heatPower`) × `zar`. */
+function heatEmitJs(m, T) {
+  const r = METALE[m].ramp;
+  const cl = (x) => Math.max(0, Math.min(1, x));
+  const a = cl((T - 0.35) / 0.27); const b = cl((T - 0.62) / 0.33); const c = cl((T - 0.95) / 0.35);
+  const mix = (p, q, t) => p.map((v, i) => v + (q[i] - v) * t);
+  const col = mix(mix(mix(r[0], r[1], a), r[2], b), r[3], c);
+  const L = Math.max(lumaJs(col), 1e-3);
+  const t = Math.max(0, Math.min(1.5, T));
+  const ss = ((x) => x * x * (3 - 2 * x))(cl((t - 0.12) / 0.24));
+  const hp = (Math.pow(t, 3.5) * 0.97 + 0.03) * ss;
+  return col.map((v) => v / L * hp * METALE[m].zar);
+}
+
+test('bateria/glin w METALE: gotowy, ciemna wiśnia o klasę słabsza niż stal, kożuch tlenku jasny i matowy, srebrne lustro; stal i miedź bez zmian', () => {
+  const [S, Cu, A] = METALE;
+  assert.ok(S.gotowy && Cu.gotowy && A.gotowy, 'trzy metale gotowe');
+  assert.equal(METALE.filter((m) => m.gotowy).length, 3);
+  // stal i miedź: wygląd poza barwą bez zmian
+  for (const M of [S, Cu]) { assert.equal(M.zar, 1); assert.equal(M.lightGain, 1); assert.deepEqual(Array.from(M.look), [0, 0, 0, 0]); }
+  // glin: paleta wiśniowa — czerwień, zieleń niska, błękit ≥ zieleni (wiśnia, nie pomarańcz) w każdym węźle
+  for (const c of A.ramp) { assert.ok(c[0] > 4 * c[1], `wiśnia: R ≫ G (${c})`); assert.ok(c[2] >= c[1] * 0.85, `wiśnia: B ≥ G (${c})`); }
+  // żar o klasę słabszy: przy T̃ trzymania (0,96) luminancja emisji glinu ≤ 1/5 stali
+  const eS = lumaJs(heatEmitJs(0, 0.96)); const eA = lumaJs(heatEmitJs(2, 0.96));
+  assert.ok(eA < eS / 5 && eA > eS / 20, `żar glinu ${eA.toFixed(3)} wobec stali ${eS.toFixed(3)}`);
+  assert.ok(A.look[0] >= 1 - A.zar && A.look[0] < 1, 'kula: przygaszenie co najmniej jak paleta linii (żar wnęk osobno)');
+  assert.ok(A.look[1] > 0.5, 'srebrne lustro');
+  assert.ok(A.lightGain < 0.5, 'światło kuli na komorze słabe');
+  assert.ok(A.light[0] > 3 * A.light[1], 'światło kuli wiśniowe');
+  // kożuch tlenku glinu jasny (żużel stali i miedzi ciemny)
+  assert.ok(lumaJs(A.slag) > 3 * lumaJs(S.slag) && lumaJs(A.slag) > 3 * lumaJs(Cu.slag), 'kożuch jasny');
+  assert.ok(Math.max(...A.slag) - Math.min(...A.slag) < 0.05, 'kożuch szarobiały (bez barwy)');
+});
+
+test('bateria/palety i żar czysty trzech metali: każdy kanał emisji niemalejący z temperaturą (stal, miedź, glin); glin zimny jaśniejszy i bielszy niż stal zimna', () => {
+  // jasność emisji niemalejąca dla każdego metalu; KAŻDY KANAŁ niemalejący — glin (paleta etapu 1) i stal; miedź ma w palecie
+  // sprzed etapu 1 spadek kanału B przy T̃ ≈ 0,36 (przejście barwy z wiśni w złocisty — zasada G: palety miedzi nie ruszamy)
+  for (let m = 0; m < 3; m++) {
+    let prev = heatEmitJs(m, 0);
+    for (let T = 0.01; T <= 1.3; T += 0.01) {
+      const c = heatEmitJs(m, T);
+      assert.ok(lumaJs(c) >= lumaJs(prev) - 1e-9, `${METALE[m].id}: jasność maleje przy T̃ ${T.toFixed(2)}`);
+      if (m !== 1) for (let k = 0; k < 3; k++) assert.ok(c[k] >= prev[k] - 1e-9, `${METALE[m].id}: kanał ${k} maleje przy T̃ ${T.toFixed(2)}`);
+      prev = c;
+    }
+  }
+  // żar czysty w kelwinach (wspólny), na skali każdego metalu — niemalejący z T̃
+  for (const [cu, al] of [[0, 0], [1, 0], [0, 1]]) {
+    let prev = [0, 0, 0];
+    for (let T = 0; T <= 1.2; T += 0.01) {
+      const c = cleanGlowCpu(cleanKelvinCpu(T, cu, al), [0, 0, 0]).map((v) => v * (1 - al * (1 - CZYSTA.alEmis)));
+      for (let k = 0; k < 3; k++) assert.ok(c[k] >= prev[k] - 1e-12, `cleanGlow (cu ${cu}, al ${al}): kanał ${k} przy T̃ ${T.toFixed(2)}`);
+      prev = c;
+    }
+  }
+  // glin po walcowaniu (T_fin 620 K) nie żarzy się: poniżej pierwszego węzła żaru czystego
+  assert.ok(MFIZ[2].Tfin < ZAR_CZYSTY.K[0], 'T_fin glinu poniżej progu żaru czystego');
+  // glin zimny: jaśniejszy (≥ 1,6 × luminancji stali) i bielszy (kanały wyrównane — bez barwy miedzi)
+  assert.ok(lumaJs(CZYSTA.alu) >= 1.6 * lumaJs(CZYSTA.steel), 'glin jaśniejszy niż stal');
+  assert.ok(Math.max(...CZYSTA.alu) / Math.min(...CZYSTA.alu) < 1.15, 'glin białosrebrny');
+});
+
+test('bateria/WGSL: materiały linii (pasmo, arkusze, ostrze, wstęga, kręgi) i kotła budują się w Node i nie zależą od metalu (metal w uniformach i danych, jeden pipeline)', async () => {
+  const THREE = await import('three/webgpu');
+  const { WytopObraz } = await import('../dema/ring-dzielnice/huta/wytop/obraz.js');
+  const { ZlozenieObraz } = await import('../dema/ring-dzielnice/huta/formowanie/obrazZlozenia.js');
+  const { LiniaObraz } = await import('../dema/ring-dzielnice/huta/formowanie/obrazLinii.js');
+  const { DzielenieObraz } = await import('../dema/ring-dzielnice/huta/dzielenie/obraz.js');
+  const { createWytopValues, setLineComposition, setLineMetal } = await import('../dema/ring-dzielnice/huta/wytop/wspolneTSL.js');
+  const canvas = { width: 1, height: 1, style: {}, addEventListener() {}, removeEventListener() {}, getContext() { return null; } };
+  const renderer = new THREE.WebGPURenderer({ canvas });
+  renderer.hasFeature = () => false;
+  const build = (mesh) => {
+    const b = renderer.backend.createNodeBuilder(mesh, renderer);
+    b.material = mesh.material; b.scene = new THREE.Scene(); b.camera = new THREE.PerspectiveCamera(); b.context.material = mesh.material;
+    b.build();
+    return b.vertexShader + '\n----\n' + b.fragmentShader;
+  };
+  const norm = (s) => s.replace(/NodeBuffer_\d+/g, 'NB');
+  const make = (metal) => {
+    const sim = createMeltChamber({ seed: 7, metal });
+    const root = new THREE.Group();
+    const o = new WytopObraz({ root, sim });
+    const lineU = setLineMetal(createWytopValues(), METALE[metal]);
+    const z = new ZlozenieObraz({ root, U: lineU });
+    const l = new LiniaObraz({ root, U: lineU, zl: z });
+    const d = new DzielenieObraz({ root, U: lineU, LM: l.LM, zl: z });
+    return { o, l, d, lineU };
+  };
+  const a = make(0);
+  const g = make(2);
+  setLineComposition(g.lineU, METALE, 0.3, 0.6);
+  const pairs = [[a.l.mesh, g.l.mesh], [a.d.mesh, g.d.mesh], [a.d.blade, g.d.blade], [a.d.zw.ribbon, g.d.zw.ribbon], [a.d.zw.coils, g.d.zw.coils], [a.o.ball, g.o.ball], [a.o.mass, g.o.mass]];
+  for (const [x, y] of pairs) {
+    const wx = build(x);
+    const wy = build(y);
+    assert.ok(!/NaN|undefined/.test(wx), x.name);
+    assert.equal(norm(wx), norm(wy), `${x.name}: ten sam WGSL przy stali i glinu`);
+  }
+  // metal kotła i linii — wartości uniformów (wygląd glinu: przygaszenie, lustro; linia mieszana: przygaszenie ze składu)
+  assert.deepEqual(a.o.U.mlook.value.toArray(), [0, 0, 0, 0]);
+  assert.deepEqual(g.o.U.mlook.value.toArray(), Array.from(METALE[2].look));
+  assert.ok(Math.abs(g.lineU.mlook.value.x - 0.6 * (1 - METALE[2].zar)) < 1e-9);
 });

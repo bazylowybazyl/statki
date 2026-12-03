@@ -87,6 +87,92 @@ paths:
   bramka efektów trafień i okno gazu przestrzeni. Stacje (`updateStations3D` bez pudła) i dysze (pudło z `fillHexCullInfo`)
   nie potrzebują nic więcej. Nowy moduł rzutujący sam — `rollToScreen` / `rolledHalfExtents`.
 
+- POCHYLENIE KAMERY (`cam.tilt` [rad], rzut „izometryczny” — DOMYŚLNY od 2026-12-02, decyzja usera: „przechodźmy na 3D
+  izometryczny jako domyślne”; 40° — `CAMERA_TILT_DEFAULT_DEG`, odczyt adresu `cameraTiltFromSearch` w `viewRoll.js` —
+  jedno źródło dla strony i Core3D w workerze; `?izo=<stopnie od pionu>` zmienia kąt, `?izo=0` — dawny widok prosto z
+  góry, obraz i liczby jak przed pochyleniem; bazy zrzutów sprzed 2026-12-02 są z góry — porównanie z nimi tylko z
+  `--query izo=0`; wzór kadru — `dema/statki-3d/obraz/kamera.js`): rzut ortograficzny pochylony
+  wokół poziomej osi ekranu po obrocie kadru, ekran = zoom · (u, v·cos − z·sin), (u, v) = R(−roll)·(świat − kamera),
+  osie gry, z w górę (`src/render/viewRoll.js`: `cameraTilt(cam)`, `rolledHalfExtents(…, out, tilt)` — pół kadru w
+  pionie / cos). `syncCamera` NIE obraca kamer: dokłada ŚCIĘCIE y' = y·cos + (z świata)·sin w przestrzeni widoku do
+  macierzy rzutu obu kamer (`tiltProjection`, P' = P·S, wysokość kamery ortho `ORTHO_CAM_Z`, perspektywy — z FOV jak
+  dziś) — w ortho to dokładnie obraz kamery pochylonej, z = 0 wspólne z perspektywą, a głębia, przestrzeń widoku
+  (światło, `modelSlabDepth`, kolejność przesłaniania wzdłuż promienia) i frustum three (liczone z macierzy) zostają
+  jak z góry; skutek: odblaski i fresnel liczone jak z góry. Kwady efektów (`tsl/billboard3D.js`) w trybie pochylonym
+  idą twarzą do kamery (osie z `syncCamera`, „góra” = (cos·góra kadru, sin), przód = kierunek promienia ścięcia).
+  Pochylenie znają dziś: marsz gazu wybuchów (`GasVolume._rayView` — promień i oko z macierzy rzutu) i plazmy warpa
+  (`tiltViewDir`, `viewRoll.js`), połówki gazu przestrzeni (`tiltPlaneShift`), lampki gotowości wież i wysokość lufy
+  (`turretMuzzleZ` — błysk, pocisk, gaz wystrzału; audyt efektów 2026-12-03), maska słońca (`uViewWorldSize.y / cos`), mgła wojny (`uFogTiltInv`, pudło kół; pamięć szumu
+  wyłączona), kamera ringu „Halo” (`_syncCamera` bierze macierz rzutu `cameraPersp`), pudła kadru modułów z
+  `rolledHalfExtents` (poza warpem „Nurt”), migawka workera (`HEAD.CAM_TILT` / `CAMNS_TILT` → `cam.tilt` / `camNs.tilt`),
+  nakładka czujników (shadery liczą w px płaszczyzny: `czujnikiPlane` / `planePx` w `czujniki/kontaktyTSL.js` — piksel
+  ekranu × 1 / cos w pionie wokół środka bufora; maski kadru na pikselu ekranu, przesunięcia DIST × cos), a po stronie
+  gry `worldToScreenInto` (z `wz`), `screenToWorld` (punkt z = 0), `screenAngleFor`, pudło kadłubów i okno gazu.
+  HUD NA PŁASZCZYŹNIE (kanwa 2D, 2026-12-02): koło świata o promieniu r to elipsa (r · zoom, r · zoom · cos), płaski
+  kształt obrócony kątem świata — translate · scale(1, cos) · rotate(kąt − roll), ścieżka w przekształceniu, obrys po
+  restore (`src/ui/planeShapes.js`: `planeYScale`, `planeCirclePath`, `planeArcPath`, `applyPlaneTransform`; przy tilt = 0
+  dokładnie dawne `arc` / `rotate`). Tak rysują: okrąg zasięgu broni, fala skanu X (`circle()` → `ys`), orbita i strefy
+  dojścia rozkazów (`planeYs`), sylwetki i duchy rozkazów RTS (`drawCicShipSilhouette` z `roll` / `ys`), ramka
+  zaznaczenia i `radarRangeView.hullHalf` (`getCicEntityScreenHalfExtents(…, roll, ys)`), zwiad (koła, klin dalekiego
+  skanu), duchy torped, znacznik stacji gracza, dron zwiadu, pierścień CanvasVFX. Kula (planeta, rdzeń skały, głaz)
+  zostaje kołem. Kompas łuków w celowniku: pierścień to koło ekranu, ale namiar ekranu idzie w namiar płaszczyzny
+  (`drawArcCompass(…, ys)`). Wydobycie: znaczniki rzutowane z wysokością z − kotwica ciała (`bodyViewZ`), kursor →
+  promień widoku w każde ciało z jego kotwicą (`miningPickWorld`). Bez zmian zostały (decyzje usera — `docs/PLAN-czyszczenie-po-2d.md` § E): pierścienie
+  i stabilizator wokół okrętu, ramki celów, bąble chmar myśliwców, CIC, `?radarZasiegi` (edytor infrastruktury — usunięty).
+  Podzielony ekran i kamery 3D — bez pochylenia (`cameraFrameTilt` w `index.html`).
+  JEDNA KAMERA DLA ŚWIATA GRY (od 2026-12-02 razem z pochyleniem; skala planet bez paralaksy do oceny usera): przy pochyleniu (`Core3D.tiltPasses`,
+  z adresu strony RAZ przy init — `tiltPassesFromSearch(RenderWorld.pageSearch)`, worker tak samo) passy FG (mostki,
+  światła pozycyjne, stacje), planet i poświat (pre-pass halo) idą kamerą ortho (`isOrthoLayer` — też rozgrzewka);
+  perspektywa zostaje tłu i warpowi. RING „HALO” PRZY POCHYLENIU (2026-12-03, zgłoszenia usera „Ziemia zasłania ring”,
+  „planeta z ringiem rozjeżdża się po drugiej stronie”, „pozostałości kamery GTA style”): pass `ringTilt` (warstwa
+  `RING_TILT_RENDER_LAYER` 12, KAMERA ORTHO jak świat gry, bez czyszczenia koloru, z czyszczeniem głębi) zaraz PO passie
+  planety z ringiem; ring idzie na niego przy `tilt > 0` i `tiltPasses` (`haloRingGame.js`: `tiltLayers`, soczewka warpa
+  ma pierwszeństwo) i zgłasza go co klatkę (`markRingTiltLayerActive`, bez zgłoszenia pass nic nie kosztuje). OKO PASSA
+  ORTHO: ring liczy położenia względem oka SWOJEJ kamery perspektywy (RTE: `uCamLocal` / `uRefRel`, wysokość z FOV
+  i zoomu — od niej zależą LOD, wycięcia i zanik dachu), a passy ortho mają oko na `ORTHO_CAM_Z`; `haloProjectRel`
+  (`haloRingTSL.js`) dokłada różnicę wysokości oczu `uOrthoEyeDz` (blok uniformów ringu, ustawia `HaloRingGame` co
+  klatkę) tylko w kamerze ortho (P[3][3] = 1). Bez niej ścięcie pochylenia przesuwało bryły ringu w passie ortho
+  o (`ORTHO_CAM_Z` − h) · sin — górna ściana i dach w FG lądowały poza kadrem (od 2026-12-02 do poprawki). Bryła
+  widzenia ringu przy pochyleniu: kamera ortho z okiem kamery ringu (`HaloRingGame.cameraTilt`, ścięcie
+  `tiltProjection` eksportowane z Core3D, zasięg `HALO_GAME.tiltOrthoReach`), kąt piksela z perspektywy (`pixelAngle`
+  w `ring.update` — ring Halo i archetypy). W perspektywie wstęga (6 tys. j. w z) odchylała się od gracza o z / (h − z)
+  odległości od środka kadru (przy zoomie 0,035 i 5120 px do ~3,4 tys. j. przy brzegu) i jechała względem planety
+  i statków z ruchem gracza. TARCZA PLANETY Z RINGIEM przy pochyleniu = R · cos tilt (`ringPlanetTiltFit`,
+  `planet3d.assets.js`; reguła `planety`): pełna kula (koło R) wystawała ponad dalszą połowę ringu (elipsa 1,1 R · cos)
+  i statki tuż za nią leżały na jej czaszy. Strażniki w `tests/kameraPochylona.test.mjs` (rzut z poprawką oka = rzut
+  `cameraOrtho`, z pochyleniem i obrotem kadru). Ciała niebieskie bez paralaksy, sylwetka w miejscu z rozgrywki
+  (`planet3d.assets.js`: `tiltBodiesOn`, `tiltBodyPlace` — środek na wysokości zc przesunięty o −zc·tg ku „górze
+  kadru”): planety tła, księżyce i małe ciała w płaszczyźnie gry (z = 0, promień jak w rozgrywce — r · 4,5), słońce na
+  wysokości z `tiltBodyCenterZ` (widoczna półkula w głębi kamery ortho), korona i poświata limbu planet z ringiem
+  twarzą do kamery (`tiltFaceQuat`); passy ciał czyszczą głębię przed passem gry, więc kula nie zasłania okrętów.
+  Skały pasma gry przesunięte o −z · (`tiltKx`, `tiltKy`) z widoku pasa (`rockLayers.js` — `_compact`, księżyce skał,
+  `RockSet`); końce piorunów burzy pasa — to samo przesunięcie (`storm.js`, `_collectOne`, `forceStrike`). WYDOBYCIE
+  (`src/render/miningTilt.js`, 2026-12-02): obraz przesunięty tak samo, z KOTWICĄ zamiast własnego z — ciało o
+  −`viewZ` · (tkx, tky) (`viewZ` = z skały pola w chwili przejęcia, `AsteroidMining.activate`; odłamy dziedziczą po
+  rodzicu; przechodzi do workera w `miningSync.js`) — skała nie skacze przy przejęciu i stoi w miejscu kolizji, odłamy
+  nie rozjeżdżają się przy cięciu; okruchy, drony, lasery, piła, wiązka, iskry, wybuchy i światła platformy — kotwica
+  najbliższego ciała (`MiningTiltField.anchorAt`: pełna w obrysie z zapasem, gaśnie liniowo, statek i dok dronów bez
+  przesunięcia); górnicy NPC (E24) — z skały pola, na której pracują. Punkt z kotwicą A leży na ekranie jak (x, y, z − A)
+  bez przesunięcia — tak rzutuje HUD (strażnik `tests/wydobyciePochylenie.test.mjs`). Tylko obraz: fizyka, kolizje i
+  celowanie platformy liczą prawdziwe położenia. ŚWIATŁO W PYLE PASA (`volumetrics.js`, `beltMedium.js`, 2026-12-02):
+  kolumna froxeli biegnie wzdłuż PROMIENIA WIDOKU — punkt kolumny o podstawie B (z = 0) na wysokości z to B − z · tiltK
+  (`beltMedium.U.tiltK` = (tkx, tky) pasa; odczyt: podstawa P.xy + P.z · tiltK, `sampleAlong(P, zRead)` — skały,
+  minerały i skały wydobycia do stropu warstwy skał po tym samym promieniu), faza HG względem kierunku do kamery
+  (`toCam`), dno ośrodka (FLOOR_Z = −29 000) pod punktem promienia środka kadru — przy pionowej kolumnie snopy
+  reflektorów prawie znikały, a duża skała w snopie zostawiała jasną plamę obok siebie, dno leżało ~24 tys. j. poza
+  kadrem. Bez pochylenia tiltK = 0 — obraz jak z góry. Okna i lampy mostków na prawdziwej wysokości (`bridge3D.js`
+  `ctx.tiltZ`). NIE znają (stan prototypu, przegląd 2026-12-01): planetoida bazy piratów, soczewka warpa przy ciałach
+  (`lensOn`), skóry kadłubów / proxy ruchu / wraki to płaskie czworokąty ze sprite'a, płaskie efekty
+  spoza `billboard3D` (dysze SIDE, wiązki z = 16, płomienie i dym rakiet, drobiny warpa; struga MAIN zna pochylenie od
+  2026-12-03 — oś dzwonu modelu, kwad do kamery, głębia w warstwie kadłuba: reguła `silniki`), źródła
+  zniekształceń i gorące powietrze (rzut px / zoom bez pochylenia), soczewka świata i warp „Nurt”, pył kosmiczny i gwiazdy
+  (paralaksa ekranowa), gaz przestrzeni (dwie płaszczyzny), tarcze ciał w masce (`_resolveShaftDiscs`), `Core3D.viewZoom`
+  (jedna liczba), resztki kanwy 2D (myśliwce, bomby, rakieta Osa, liny holownicze — `docs/PLAN-czyszczenie-po-2d.md`).
+  Warstwa efektów pod pochyleniem — audyt z miejscami i kolejnością poprawek: `docs/AUDYT-efekty-kamera-pochylona-2026-12-03.md`
+  (marsz gazu wybuchów i plazmy warpa z pionowym promieniem, wysokość lufy tylko przy `view3D`, lampki gotowości wież,
+  dwie płaszczyzny gazu przestrzeni, „z warstwy” efektów jako przesunięcie w kadrze, osie dysz MAIN / SIDE).
+  Strażnik: `tests/kameraPochylona.test.mjs` (piksel three = piksel HUD-u, bez pochylenia macierze bit w bit).
+
 - Efekty GPU (`src/3d/fx/`, opis `docs/webgpu/FX-INFRA.md`): `Core3D.fx` (`fxFrame.js`) raz na klatkę rAF na starcie
   `render()`, przed passami (drugi `renderSingle` podzielonego ekranu nic nie robi): kroki
   `Core3D.addFxStep({ name, spawn?(ctx), lights?(ctx), update?(ctx), warm?(ctx) })` → początek pul przy kamerze i zegary

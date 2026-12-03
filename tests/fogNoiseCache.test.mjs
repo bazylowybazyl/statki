@@ -192,7 +192,8 @@ test('Core3D: pamięć szumu tylko kamera z góry bez rulonu i od FOG_CACHE_MIN_
   const core = read('src/3d/core3d.js');
   const i = core.indexOf('_updateFogUniforms(freePerspective) {');
   const body = core.slice(i, core.indexOf('\n  },', i));
-  assert.match(body, /const useCache = !!cache && u\.uFogOn\.value === 1 && !v\.persp && !rulonActive\(\) && this\.fogNoiseCache !== false &&\s+v\.zoom >= FOG_CACHE_MIN_ZOOM;/);
+  // pochylona kamera (`?izo=`, cam.tilt) — szum na piksel: pamięć liczy kratkę px / zoom bez pochylenia
+  assert.match(body, /const useCache = !!cache && u\.uFogOn\.value === 1 && !v\.persp && !v\.tilt && !rulonActive\(\) && this\.fogNoiseCache !== false &&\s+v\.zoom >= FOG_CACHE_MIN_ZOOM;/);
   assert.match(body, /u\.uFogCacheOn\.value = useCache \? 1 : 0;/);
   // kernel w passie compute bloomu tuż przed „uber” (jedno zgłoszenie do kolejki mniej), bez bloomu — sam
   assert.match(body, /this\._fogKernelDue = useCache \? cache\.prepare\(this\.renderer, v\.bufW, v\.bufH\) : null;/);

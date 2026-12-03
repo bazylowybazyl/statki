@@ -20,6 +20,7 @@ import { NodeMaterial } from 'three/webgpu';
 import { Fn, abs, attribute, cameraProjectionMatrix, clamp, exp, float, floor, fract, int, max, min, mix, modelViewMatrix, sin, smoothstep, step, vec3, vec4 } from 'three/tsl';
 import { KOMORA, gasPipeRoute, pathSample } from './geometria.js';
 import { GAZ_PROCES } from './gaz.js';
+import { wytopNodesOf } from './wspolneTSL.js';
 
 const DEG = Math.PI / 180;
 /** Barwa tlenu (liniowa). */
@@ -199,7 +200,8 @@ export function oxyRouteLength(k) {
  * postęp, −1 — żaden), `oxy3` = (długość drogi do napełnianego zbiornika [j.], z jego odgałęzienia, wentylacja,
  * dopływ do zbiorników 0…1), `duct` — gaz w przedziałach rury [t] (wlot → separator), `U.ball.w` — czas.
  */
-export function createOxygenMaterial(U) {
+export function createOxygenMaterial(U0) {
+  const U = wytopNodesOf(U0);
   const N = GAZ_PROCES.ductBuckets;
   const P = KOMORA.gaz.pipe;
   const fragment = Fn(() => {
@@ -279,16 +281,24 @@ export function createOxygenMaterial(U) {
   return mat;
 }
 
-/** Siatka wskaźników tlenu (jedna, stała). */
-export function createOxygenMesh(U) {
-  const A = buildOxygenArrays();
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(A.position, 3));
-  g.setAttribute('normal', new THREE.BufferAttribute(A.normal, 3));
-  g.setAttribute('aI', new THREE.BufferAttribute(A.aI, 4));
-  g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0, 0), 2200);
-  const mesh = new THREE.Mesh(g, createOxygenMaterial(U));
+let _oxyGeo = null;
+/**
+ * Siatka wskaźników tlenu (jedna, stała; geometria wspólna wszystkich egzemplarzy). `material` — materiał wspólny
+ * egzemplarzy (obraz komory); bez niego — nowy materiał na węzłach modułu. Wartości: `userData.wytop` siatki (zestaw `U`).
+ */
+export function createOxygenMesh(U, material = null) {
+  if (!_oxyGeo) {
+    const A = buildOxygenArrays();
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(A.position, 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(A.normal, 3));
+    g.setAttribute('aI', new THREE.BufferAttribute(A.aI, 4));
+    g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0, 0), 2200);
+    _oxyGeo = g;
+  }
+  const mesh = new THREE.Mesh(_oxyGeo, material || createOxygenMaterial(U));
   mesh.name = 'Wytop_tlen';
   mesh.frustumCulled = false;
+  if (U && U.isWytopValues) mesh.userData.wytop = U;
   return mesh;
 }

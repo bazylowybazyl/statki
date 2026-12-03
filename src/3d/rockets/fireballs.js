@@ -14,6 +14,10 @@
 //
 // Pula bez alokacji (SoA, zamiana z ostatnim przy wygaśnięciu), pozycje świata w double;
 // instancje przepisywane co klatkę względem początku pul Core3D.
+//
+// KAMERA POCHYLONA (audyt efektów 2026-12-03 § 2.4, 4): kwad twarzą do kamery (billboardOffset — kula jest kulą
+// z każdej strony; marsz w osiach kwadu, kierunek słońca przeniesiony do nich), obraz na wysokości zdarzenia `zi`
+// (fb2.w; `add(…, zi)`, domyślnie 0 — płaszczyzna gry): wierzchołek przesunięty o tiltLayerShift(z − zi). Z góry bit w bit.
 
 import * as THREE from 'three/webgpu';
 import {
@@ -21,9 +25,12 @@ import {
   mix, smoothstep, clamp, exp, max, sqrt, dot, length, Discard, If
 } from 'three/tsl';
 import { sunVisibility } from '../sunShadowMask.js';
+import { billboard3DUniforms, billboardOffset, tiltLayerShift } from '../tsl/billboard3D.js';
 
 export const FIREBALL_CAP = 128;
 const STEPS = 18;
+/** Liczb na kulę w puli CPU: z, rMax, życie, żar, sadza, jasność, rodzaj, ziarno, z obrazu. */
+const FB_STRIDE = 9;
 
 function liveAttr(capacity) {
   const at = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 4), 4);
@@ -47,7 +54,7 @@ export class FireballSystem {
     this.cx = new Float32Array(capacity);
     this.cy = new Float32Array(capacity);
     this.t0 = new Float64Array(capacity);
-    this.f = new Float32Array(capacity * 8); // z, rMax, life, heat, soot, bright, kind, seed
+    this.f = new Float32Array(capacity * FB_STRIDE); // z, rMax, life, heat, soot, bright, kind, seed, zi
     this.U = {
       time: uniform(0),
       sunDir: uniform(new THREE.Vector3(-0.6, 0.5, 0.62).normalize()),
@@ -65,7 +72,7 @@ export class FireballSystem {
     this._attrs = [this.f0, this.f1, this.f2];
     geo.setAttribute('fb0', this.f0); // środek xyz (lokalnie), promień bieżący
     geo.setAttribute('fb1', this.f1); // wiek, życie, ziarno, żar 0..1
-    geo.setAttribute('fb2', this.f2); // sadza 0..1, rozmiar kwadu (× promień), jasność, rodzaj
+    geo.setAttribute('fb2', this.f2); // sadza 0..1, rozmiar kwadu (× promień), jasność, z obrazu
     geo.instanceCount = 0;
     geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e9);
     this.geo = geo;
@@ -95,7 +102,8 @@ export class FireballSystem {
       const q = positionGeometry.xy.mul(2.0).mul(k);
       vA.assign(vec4(q, B.x, B.y));
       vB.assign(vec4(B.z, B.w, C.x, C.z));
-      return vec3(A.xy.add(q.mul(A.w)), A.z);
+      const o = q.mul(A.w);
+      return vec3(A.xy, A.z).add(billboardOffset(o.x, o.y)).add(tiltLayerShift(A.z.sub(C.w)));
     })();
 
     // Rampa ciała czarnego (T 0..1): czerwień → pomarańcz → żółć → biel HDR.
@@ -133,6 +141,10 @@ export class FireballSystem {
       const sootAmt = soot.mul(smoothstep(0.04, 0.5, ageN)).toVar();
       // Słońce gry gaśnie w masce cienia (cień planety, kadłubów) — sadza w cieniu ciemna.
       const sunL = U.sunCol.mul(U.sunGain).mul(sunVisibility()).toVar();
+      // Kierunek słońca w osiach kwadu (kamery 3D i pochylona — kwad twarzą do kamery: prawo, góra, ku kamerze);
+      // z góry osie sceny — dawny kierunek bit w bit.
+      const B3 = billboard3DUniforms;
+      const sunQ = mix(U.sunDir, vec3(dot(U.sunDir, B3.uCamRight), dot(U.sunDir, B3.uCamUp), dot(U.sunDir, B3.uCamFwd).negate()), B3.uBill3D).toVar();
       for (let i = 0; i < STEPS; i++) {
         const z = zIn.sub(dz.mul(i + 0.5));
         const p = vec3(q, z).toVar();
@@ -149,7 +161,7 @@ export class FireballSystem {
         // Sadza: słońce od strony normalnej (kierunek od środka), otoczenie, żar od środka.
         const nv = p.add(vec3(n.sub(0.5).mul(0.8))).add(vec3(0.0, 0.0, 0.02));
         const nrm = nv.div(max(length(nv), 1e-3));
-        const lit = sunL.mul(clamp(dot(nrm, U.sunDir).mul(0.6).add(0.4), 0.0, 1.0)).add(U.ambient).add(blackbody(H.mul(1.3)).mul(0.35));
+        const lit = sunL.mul(clamp(dot(nrm, sunQ).mul(0.6).add(0.4), 0.0, 1.0)).add(U.ambient).add(blackbody(H.mul(1.3)).mul(0.35));
         const sootCol = vec3(0.2, 0.18, 0.16).mul(lit).mul(dens).mul(S.mul(1.7));
         acc.addAssign(trans.mul(em.add(sootCol)).mul(dz));
         trans.mulAssign(exp(sigma.mul(dz).mul(-1.4)));
@@ -170,9 +182,10 @@ export class FireballSystem {
 
   /**
    * Kula ognia (ŚWIAT gry): (x, y), z sceny, Rmax [j.], życie [s], żar 0..1+, sadza 0..1,
-   * nośnik (cx, cy — świat), jasność, rodzaj; czas narodzin z zegara reżysera.
+   * nośnik (cx, cy — świat), jasność, rodzaj, z obrazu (zi — wysokość zdarzenia przy kamerze pochylonej,
+   * 0 = płaszczyzna gry); czas narodzin z zegara reżysera.
    */
-  add(time, x, y, z, rMax, life, heat = 1, soot = 1, cx = 0, cy = 0, bright = 1, kind = 0) {
+  add(time, x, y, z, rMax, life, heat = 1, soot = 1, cx = 0, cy = 0, bright = 1, kind = 0, zi = 0) {
     let i = this.count;
     if (i >= this.capacity) {
       // Pełna pula: nadpisz najstarszą (jak `items.shift()` dema, bez alokacji).
@@ -183,10 +196,10 @@ export class FireballSystem {
       this.count++;
     }
     this.x[i] = x; this.y[i] = y; this.cx[i] = cx; this.cy[i] = cy; this.t0[i] = time;
-    const o = i * 8;
+    const o = i * FB_STRIDE;
     const F = this.f;
     F[o] = z; F[o + 1] = rMax; F[o + 2] = life; F[o + 3] = heat;
-    F[o + 4] = soot; F[o + 5] = bright; F[o + 6] = kind; F[o + 7] = this.rng.next();
+    F[o + 4] = soot; F[o + 5] = bright; F[o + 6] = kind; F[o + 7] = this.rng.next(); F[o + 8] = zi;
   }
 
   _remove(i) {
@@ -196,13 +209,13 @@ export class FireballSystem {
     this.cx[i] = this.cx[last]; this.cy[i] = this.cy[last];
     this.t0[i] = this.t0[last];
     const F = this.f;
-    for (let k = 0; k < 8; k++) F[i * 8 + k] = F[last * 8 + k];
+    for (let k = 0; k < FB_STRIDE; k++) F[i * FB_STRIDE + k] = F[last * FB_STRIDE + k];
   }
 
   /** Zdejmuje wygasłe (zegar reżysera). */
   expire(time) {
     for (let i = this.count - 1; i >= 0; i--) {
-      if (time - this.t0[i] >= this.f[i * 8 + 2]) this._remove(i);
+      if (time - this.t0[i] >= this.f[i * FB_STRIDE + 2]) this._remove(i);
     }
   }
 
@@ -214,7 +227,7 @@ export class FireballSystem {
     const F0 = this.f0.array; const F1 = this.f1.array; const F2 = this.f2.array;
     const F = this.f;
     for (let i = 0; i < n; i++) {
-      const o8 = i * 8;
+      const o8 = i * FB_STRIDE;
       const life = F[o8 + 2];
       const age = Math.max(0, time - this.t0[i]);
       // Szybki wzrost, potem powolne rozprężanie.
@@ -224,7 +237,8 @@ export class FireballSystem {
       const o = i * 4;
       F0[o] = wx - ox; F0[o + 1] = -wy - oy; F0[o + 2] = F[o8]; F0[o + 3] = R;
       F1[o] = age; F1[o + 1] = life; F1[o + 2] = F[o8 + 7]; F1[o + 3] = F[o8 + 3];
-      F2[o] = F[o8 + 4]; F2[o + 1] = 1.0; F2[o + 2] = F[o8 + 5]; F2[o + 3] = F[o8 + 6];
+      // fb2.w: z obrazu (rodzaj kuli zostaje w puli CPU — shader go nie czytał)
+      F2[o] = F[o8 + 4]; F2[o + 1] = 1.0; F2[o + 2] = F[o8 + 5]; F2[o + 3] = F[o8 + 8];
     }
     this.geo.instanceCount = n;
     this.mesh.visible = n > 0;

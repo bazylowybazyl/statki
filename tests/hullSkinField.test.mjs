@@ -112,6 +112,29 @@ function fieldGpu() {
 const cpuSlot = (st) => hullSkinField().value.array.subarray(st.offset * 4, (st.offset + st.count) * 4);
 const delta = (a) => Object.fromEntries(Object.entries(HULL_SKIN_FIELD_STATS).map(([k, v]) => [k, v - (a[k] || 0)]));
 
+test('ubytek HP węzła bez mostka przechodzi do workera razem z łatą i daje identyczne ugięcie modelu po naprawie', () => {
+  const body = makeBody(6, 4), s = body.nodeStore, i = 10;
+  s.hp = new Float64Array(s.count).fill(100);
+  s.maxHp = new Float64Array(s.hp);
+  const { mirror, page } = mirrorLink(body);
+  page();
+  const a = hullOf(body), b = hullOf(mirror);
+  const sa = ensureHullSkinSlot(a, null), sb = ensureHullSkinSlot(b, null);
+  try {
+    for (const hp of [35, 12, 85]) {
+      s.patch[i] = 1; s.hp[i] = hp; markDirty(body, i);
+      page();
+      assert.equal(mirror.nodeStore.patch[i], 1);
+      assert.equal(mirror.nodeStore.plateWear[i], Math.round((1 - hp / 100) * 127));
+      writeHullSkinField(a); writeHullSkinField(b);
+      assert.deepEqual(cpuSlot(sa), cpuSlot(sb));
+      const state = cpuSlot(sa)[i * 4 + 3];
+      if (hp < 85) assert.ok(state > 1);
+      else assert.equal(state, 1, 'wyrównana łata');
+    }
+  } finally { releaseHullSkinSlot(a); releaseHullSkinSlot(b); }
+});
+
 test('odłam obracany sztywno (poza ciała) nie przegląda ani nie pisze pola; odkształcony — tylko zmienione komórki, rozrzutem', () => {
   const G = fieldGpu();
   G.warm();

@@ -18,6 +18,11 @@
 // NOŚNIK (src/game/carrierVelocity.js): iskra trafienia rodzi się z prędkością trafionego
 // kadłuba i leci z nim (ActiveCarrier przy narodzinach, pozycja z zegara gry SimClock);
 // opór działa już tylko na jej ruch własny.
+//
+// KAMERA POCHYLONA (audyt efektów 2026-12-03 § 3, 4): iskra ma z OBRAZU (`emit` / `emitRaw` / `burst` — ostatni
+// parametr `zi`, wpis `stage().zi`; domyślnie 0 — płaszczyzna gry); snop tarcia i szew kadłubów — połowa burty w punkcie
+// styku (`modelTopAt(encja, x, y) · 0,5`, src/3d/modelHeight.js), gdy wołający poda encje (ostatnie parametry
+// `grindingBurst` / `grindingSeam`); z góry 0.
 
 import { SparkPool } from './rockets/sparks.js';
 import { SPARK_COLORS } from './rockets/palette.js';
@@ -26,6 +31,7 @@ import { sceneOriginNearCamera } from './sceneOrigin.js';
 import { SimClock } from '../game/simClock.js';
 import { ActiveCarrier } from '../game/carrierVelocity.js';
 import { fxRandom } from './fx/fxRandom.js';
+import { modelTopAt } from './modelHeight.js';
 
 const MIN_SPARK_SIZE = 0.12;
 const MAX_SPARK_SIZE = 0.9;
@@ -108,11 +114,22 @@ function grindMainDir(normalX, normalY, tangentX, tangentY, bounceRatio) {
   return _mainDir;
 }
 
+/**
+ * Z obrazu iskier styku kadłubów w punkcie (x, y gry): połowa burty — połowa góry modelu (pokładu) w punkcie; przy dwóch
+ * znanych kadłubach niższego (wspólny pas burt), przy jednym — jego; bez encji i z góry 0.
+ */
+export function grindImageZ(a, b, x, y) {
+  const ta = a ? modelTopAt(a, x, y) : 0;
+  const tb = b ? modelTopAt(b, x, y) : 0;
+  const t = ta > 0 && tb > 0 ? Math.min(ta, tb) : Math.max(ta, tb);
+  return 0.5 * t;
+}
+
 // JEDEN snop iskier w JEDNYM punkcie styku — wspolny trzon grindingBurst
 // (snop w centroidzie) i grindingSeam (snopy wzdluz szwu). Dobor predkosci,
 // zycia i rozmiaru czastki siedzi tylko tutaj, zeby obie sciezki nie rozjechaly
-// sie przy pierwszym strojeniu.
-function emitGrindCluster(x, y, normalX, normalY, tangentX, tangentY, count, visualEnergy, spreadRadius, baseVx, baseVy, bounceRatio, gain) {
+// sie przy pierwszym strojeniu. zi — z obrazu snopu (kamera pochylona).
+function emitGrindCluster(x, y, normalX, normalY, tangentX, tangentY, count, visualEnergy, spreadRadius, baseVx, baseVy, bounceRatio, gain, zi = 0) {
   const mainDir = grindMainDir(normalX, normalY, tangentX, tangentY, bounceRatio);
   const mDx = mainDir.x;
   const mDy = mainDir.y;
@@ -138,7 +155,7 @@ function emitGrindCluster(x, y, normalX, normalY, tangentX, tangentY, count, vis
     const lifeTime = 0.1 + (weight * 0.5) + fxRandom.next() * 0.2;
     const size = 0.18 + weight * 0.42;
 
-    SparkSystem3D.emit(pX, pY, vX, vY, lifeTime, size, gain);
+    SparkSystem3D.emit(pX, pY, vX, vY, lifeTime, size, gain, null, zi);
   }
 }
 
@@ -186,7 +203,8 @@ export const SparkSystem3D = {
   // ustawiony przez wołającego wokół serii, np. trafienia w pędzący okręt).
   // gain = jasność iskry (1 = iskra trafienia; tarcie kadłubów podaje mniej).
   // color — opcjonalnie [r, g, b] liniowe (inaczej barwa domyślna, setColor).
-  emit(gameX, gameY, vx, vy, life, size, gain = 1, color = null) {
+  // zi — z obrazu (wysokość zdarzenia przy kamerze pochylonej; 0 = płaszczyzna gry).
+  emit(gameX, gameY, vx, vy, life, size, gain = 1, color = null, zi = 0) {
     if (!this.isInitialized || !pool) return;
     ensureOrigin();
     const c = color || _defaultColor;
@@ -196,22 +214,22 @@ export const SparkSystem3D = {
     const cvx = ActiveCarrier.vx;
     const cvy = ActiveCarrier.vy;
     pool.emit(gameX, gameY, vx, vy, clampedLife, clampedSize, API_SPARK_DRAG, c[0], c[1], c[2], g,
-      cvx, cvy, ActiveCarrier.t0, ActiveCarrier.clock);
+      cvx, cvy, ActiveCarrier.t0, ActiveCarrier.clock, Number.isFinite(zi) ? zi : 0);
   },
 
   /**
    * Iskra efektów rakiet (bez przycięcia życia i rozmiaru z API, własny opór i barwa):
-   * ŚWIAT gry, nośnik (cvx, cvy) z czasem pozy t0 w zegarze `clock` (CLOCK_*).
+   * ŚWIAT gry, nośnik (cvx, cvy) z czasem pozy t0 w zegarze `clock` (CLOCK_*), z obrazu zi.
    */
-  emitRaw(x, y, vx, vy, life, size, drag, r, g, b, gain = 1, cvx = 0, cvy = 0, t0 = 0, clock = 0) {
+  emitRaw(x, y, vx, vy, life, size, drag, r, g, b, gain = 1, cvx = 0, cvy = 0, t0 = 0, clock = 0, zi = 0) {
     if (!this.isInitialized || !pool) return;
     ensureOrigin();
-    pool.emit(x, y, vx, vy, life, size, drag, r, g, b, gain, cvx, cvy, t0, clock);
+    pool.emit(x, y, vx, vy, life, size, drag, r, g, b, gain, cvx, cvy, t0, clock, zi);
   },
 
   /**
-   * Wpis roboczy puli (pola jak argumenty emitRaw, ŚWIAT gry) dla pętli klatki efektów
-   * rakiet — zapis bez przekazywania liczb przez argumenty; potem pushStaged(). null, gdy
+   * Wpis roboczy puli (pola jak argumenty emitRaw, ŚWIAT gry; `zi` — z obrazu, zerowane po zapisie) dla pętli klatki
+   * efektów rakiet — zapis bez przekazywania liczb przez argumenty; potem pushStaged(). null, gdy
    * pula nie istnieje.
    */
   stage() {
@@ -224,7 +242,7 @@ export const SparkSystem3D = {
     if (pool) pool.push();
   },
 
-  burst(gameX, gameY, count, speed, life, size, colorHex) {
+  burst(gameX, gameY, count, speed, life, size, colorHex, zi = 0) {
     const color = colorHex ? colorToLinear(colorHex, _burstColor) : null;
     for (let n = 0; n < count; n++) {
       const angle = fxRandom.next() * Math.PI * 2;
@@ -233,7 +251,7 @@ export const SparkSystem3D = {
       const vy = Math.sin(angle) * spd;
       const l = life * (0.6 + fxRandom.next() * 0.4);
       const s = size * (0.6 + fxRandom.next() * 0.4);
-      this.emit(gameX, gameY, vx, vy, l, s, 1, color);
+      this.emit(gameX, gameY, vx, vy, l, s, 1, color, zi);
     }
   },
 
@@ -252,7 +270,8 @@ export const SparkSystem3D = {
   // zostaje kształt snopu. Prędkości styku w j./s — zbliżanie po normalnej
   // i poślizg — dają prędkość wyrzutu i kierunek (normalna vs styczna).
   // Jeden snop w jednym punkcie — fallback dla par bez próbek szwu (pointCount <= 1).
-  grindingBurst(gameX, gameY, normalX, normalY, tangentX, tangentY, approachSpeed, slideSpeed, baseVx, baseVy, count, gain = 1) {
+  // entity / other — kadłuby styku (opcjonalnie): obraz iskier w połowie burty (kamera pochylona, `grindImageZ`).
+  grindingBurst(gameX, gameY, normalX, normalY, tangentX, tangentY, approachSpeed, slideSpeed, baseVx, baseVy, count, gain = 1, entity = null, other = null) {
     if (!this.isInitialized) return;
     const n = Math.max(0, Math.floor(Number(count) || 0));
     if (n <= 0) return;
@@ -265,7 +284,8 @@ export const SparkSystem3D = {
       normalX, normalY,
       tangentX, tangentY,
       n, shape.visualEnergy, spreadRadius,
-      baseVx, baseVy, shape.bounceRatio, gain
+      baseVx, baseVy, shape.bounceRatio, gain,
+      entity || other ? grindImageZ(entity, other, gameX, gameY) : 0
     );
   },
 
@@ -276,7 +296,7 @@ export const SparkSystem3D = {
   // Budzet iskier jest TEN SAM co w grindingBurst — dzielimy go miedzy punkty,
   // nie mnozymy przez ich liczbe. Otarcie burta w burte ma wygladac na dluzsze,
   // nie na jasniejsze.
-  grindingSeam(points, pointCount, tangentX, tangentY, approachSpeed, slideSpeed, baseVx, baseVy, count, gain = 1) {
+  grindingSeam(points, pointCount, tangentX, tangentY, approachSpeed, slideSpeed, baseVx, baseVy, count, gain = 1, entity = null, other = null) {
     if (!this.isInitialized) return;
 
     const available = points ? (points.length >> 2) : 0;
@@ -291,10 +311,11 @@ export const SparkSystem3D = {
         points[0], points[1],
         -points[2], -points[3],
         tangentX, tangentY,
-        approachSpeed, slideSpeed, baseVx, baseVy, total, gain
+        approachSpeed, slideSpeed, baseVx, baseVy, total, gain, entity, other
       );
       return;
     }
+    const withZ = !!(entity || other);
 
     const shape = grindShape(approachSpeed, slideSpeed);
 
@@ -323,7 +344,8 @@ export const SparkSystem3D = {
         -points[base + 2], -points[base + 3],
         tangentX, tangentY,
         share, shape.visualEnergy, spreadRadius,
-        baseVx, baseVy, shape.bounceRatio, gain
+        baseVx, baseVy, shape.bounceRatio, gain,
+        withZ ? grindImageZ(entity, other, points[base], points[base + 1]) : 0
       );
     }
   },

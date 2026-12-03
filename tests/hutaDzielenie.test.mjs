@@ -41,9 +41,9 @@ const HALF_PI = Math.PI / 2;
 const fresh = (B, o) => B[o + ARK.age] <= 1.5 * H;
 
 /** Linia z walcownią i dzieleniem (rozbieg strony z błoną 250 t albo zimna). */
-function rig({ seed = 11, metal = 0, cold = false, odbior = 'auto', chwyt = true, prefillTons = 250 } = {}) {
+function rig({ seed = 11, metal = 0, cold = false, odbior = 'auto', chwyt = true, prefillTons = 250, metale = false } = {}) {
   const mill = createRollingMill();
-  const div = createDivider({ odbior, chwyt });
+  const div = metale ? createDivider({ odbior, chwyt, metale }) : createDivider({ odbior, chwyt });
   const line = createFormingLine({ seed, metal, cold, kin: mill, divider: div, prefillTons });
   const inp = new Float64Array(LIN_WEJ_N);
   inp[LIN_WEJ.tempT] = 1;
@@ -1380,4 +1380,194 @@ test('zwijarka/obraz: wstęga od szwu 3610 do stycznej, krąg na trzpieniu z ko�
   assert.ok(seen.hood > 0, 'kaptur pola na saniach');
   assert.ok(d.zw.nc >= 4, 'trzpienie i piasty w partii');
   assert.equal(seen.groups, 46 * 60, 'grupy ruchu (wózek kręgu, ramię głowicy) z modelu');
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// (bateria trzech pieców, etap 1) ZMIANA METALU W LINII: skład niesiony przez błonę, plastry i kawałki; próg 95 / 5
+import { LIN_LICZNIK as LIN_LICZ1, TRYB as TRYB1, metalShare as share1 } from '../dema/ring-dzielnice/huta/formowanie/linia.js';
+
+test('bateria/klasyfikacja trzech metali: dobry, gdy metal główny ≥ 95 %; inaczej METAL MIESZANY (stal ↔ miedź jak dawniej)', () => {
+  const o = new Float64Array(KAW_N);
+  const piece = (cu, al) => { o.fill(0); o[KAW.cutF] = 1; o[KAW.len] = DZIEL.L; o[KAW.wMin] = 200; o[KAW.wMax] = 200; o[KAW.tMin] = 9; o[KAW.tMax] = 9; o[KAW.cu] = cu; o[KAW.al] = al; return classifyPiece(o); };
+  assert.equal(piece(0, 0), 0, 'stal');
+  assert.equal(piece(1, 0), 0, 'miedź');
+  assert.equal(piece(0, 1), 0, 'glin');
+  assert.equal(piece(0.03, 0), 0, 'stal z 3 % miedzi');
+  assert.equal(piece(0, 0.96), 0, 'glin z 4 % stali');
+  assert.equal(piece(0.02, 0.96), 0, 'glin z 2 % miedzi i 2 % stali');
+  assert.equal(piece(0.94, 0.03), PRZYCZYNA.metal, 'miedź 94 % — mieszany');
+  assert.equal(piece(0.5, 0), PRZYCZYNA.metal, 'stal ↔ miedź pół na pół');
+  assert.equal(piece(0, 0.5), PRZYCZYNA.metal, 'stal ↔ glin pół na pół');
+  assert.equal(piece(0.4, 0.55), PRZYCZYNA.metal, 'miedź ↔ glin');
+  assert.equal(piece(0.04, 0.03), PRZYCZYNA.metal, 'stal 93 %');
+});
+
+/**
+ * SEKWENCJA stal → miedź → glin → stal: proste źródło (zrzuty 240 t: rampa 0,9 s → 36 t/s → ogon 8 t/s), zrzut rusza, gdy
+ * w błonie + rurze + strudze zostaje ok. 8 t na wejście nowego metalu (projekt baterii § 4); linia przy przepływie
+ * nominalnym (Q 1), program ARKUSZE. Po każdym podkroku bilans linii i dzielenia.
+ */
+function metalSequence({ order = [1, 2, 0], rest = 8, sec = 345 } = {}) {
+  const r = rig({ seed: 11, metal: 0 });
+  r.line.setQ(1);
+  const S = r.line.stan; const C = r.line.counters;
+  const B = r.div.view.bodies; const BA = r.div.view.bodiesAl;
+  const st = { dumps: [], bad: 0, starve: 0, band: new Float64Array(order.length), scrap: new Float64Array(order.length), goodMin: 1, good: 0, casMin: 1, cas: 0, casPure: 0, coilMin: 1 };
+  const seen = new Float64Array(ARK_CAP).fill(-1);
+  const sh = new Float64Array(2);
+  let k = 0; let src = null; let m0 = S[LIN_STAN.m0]; let lastKas = 0;
+  r.inp[LIN_WEJ.tempT] = 0.88; r.inp[LIN_WEJ.head] = 200;
+  const check = () => {
+    const la = r.line.audit(); const da = r.div.audit();
+    if (la.balance !== 0 || la.mismatch !== 0 || da.balance !== 0 || da.mismatch !== 0 || da.line !== 0) st.bad++;
+  };
+  for (let i = 0; i < sec * 60; i++) {
+    const inMem = (C[LIN_LICZ1.reservoir] + C[LIN_LICZ1.pipe] + C[LIN_LICZ1.jet]) / UT;
+    if (!src && k < order.length && inMem - S[LIN_STAN.Q] * 1.5 <= rest) { src = syntheticDump(240); r.inp[LIN_WEJ.metal] = order[k]; st.dumps.push({ t: i * DT, blonaT: C[LIN_LICZ1.reservoir] / UT }); k++; }
+    let u = src ? src() : 0;
+    if (src && u === 0) { src = null; u = 0; }
+    r.inp[LIN_WEJ.units] = u;
+    stepPage(r, check);
+    if (i > 60 && S[LIN_STAN.mode] !== TRYB1.PRACA) st.starve++;
+    // pasmo mieszane z wylotu błony (wypływ, w którym metal główny < 95 %) — na zmianę
+    const dm = S[LIN_STAN.m0] - m0; m0 = S[LIN_STAN.m0];
+    if (k > 0 && share1(S[LIN_STAN.resX], S[LIN_STAN.resAl], sh)[1] < 0.95) st.band[k - 1] += dm / UT;
+    for (let b = 0; b < ARK_CAP; b++) {
+      const o = b * ARK_N;
+      if (B[o + ARK.st] === ARK_ST.WOLNY || seen[b] === B[o + ARK.seq]) continue;
+      seen[b] = B[o + ARK.seq];
+      share1(B[o + ARK.cu], BA[b], sh);
+      if (B[o + ARK.kind] === RODZAJ.ZLY && k > 0) st.scrap[k - 1] += B[o + ARK.units] / UT;
+      if (B[o + ARK.kind] === RODZAJ.DOBRY) { st.good++; st.goodMin = Math.min(st.goodMin, sh[1]); }
+    }
+    // kaseta odebrana: skład z arkuszy (metal główny i udział) — kaseta przy zmianie metalu może nieść arkusze dwóch metali
+    // (każdy ≥ 95 %; zamknięcie kasety przy zmianie metalu — etap magazynu trzech metali)
+    const kas = r.div.view.licz[LICZ.kaset];
+    if (kas > lastKas) { lastKas = kas; st.cas++; const ks = r.div.product().kasetaSklad; st.casMin = Math.min(st.casMin, ks.udzial); if (ks.udzial >= 0.95) st.casPure++; }
+  }
+  return { ...st, r };
+}
+
+test('bateria/zmiana metalu stal → miedź → glin → stal: linia bez głodu i bez zatrzymania, złom mieszany na zmianę ≤ ok. 9 t (pasmo < 95 %) i ≤ 2 arkusze, partie ≥ 95 %, bilans 0 po każdym podkroku; wyrób niesie metal główny', () => {
+  const st = metalSequence({});
+  assert.equal(st.dumps.length, 3, 'trzy zmiany metalu');
+  for (const d of st.dumps) assert.ok(d.blonaT > 6 && d.blonaT < 14, `błona przy zrzucie ${d.blonaT.toFixed(1)} t`);
+  assert.equal(st.bad, 0, 'bilans linii i dzielenia po każdym podkroku');
+  assert.equal(st.starve, 0, 'linia cały czas w PRACY (bez głodu, bez odcięcia pasma)');
+  assert.equal(st.r.line.stan[LIN_STAN.overrun], 0);
+  for (let j = 0; j < 3; j++) {
+    assert.ok(st.band[j] > 2 && st.band[j] <= 9, `zmiana ${j + 1}: pasmo mieszane z błony ${st.band[j].toFixed(2)} t`);
+    assert.ok(st.scrap[j] > 0 && st.scrap[j] <= 2 * 5.02, `zmiana ${j + 1}: złom mieszany ${st.scrap[j].toFixed(2)} t (≤ 2 arkusze)`);
+  }
+  assert.ok(st.good > 100, `arkuszy dobrych ${st.good}`);
+  assert.ok(st.goodMin >= 0.95, `czystość arkuszy dobrych ≥ 95 % (najmniej ${(100 * st.goodMin).toFixed(2)} %)`);
+  assert.ok(st.cas >= 4 && st.casPure >= st.cas - 3, `kasety: ${st.cas}, jednego metalu (≥ 95 %): ${st.casPure}, najmniej ${(100 * st.casMin).toFixed(2)} %`);
+  // ostatnia partia: stal — kaseta niesie metal główny i skład
+  const p = st.r.div.product();
+  assert.equal(p.kasetaSklad.metal, 0, 'ostatnia kaseta: stal');
+  assert.ok(p.kasetaSklad.cu + p.kasetaSklad.al < 0.05);
+});
+
+// ======================================================================================================================
+// (bateria, etap 2+3 — D-13) ZMIANA METALU W DZIELENIU (`createDivider({ metale: true })`): kaseta zamyka się niepełna przed
+// pasmem przejściowym, krąg jest odcinany, pasmo przejściowe idzie arkuszami do przetopu (także w programie KRĘGI), nowy
+// metal zaczyna nową kasetę / nowy krąg; programy wyrobów na metal. Bez opcji — testy wyżej bez zmian (hasze).
+import { MZ } from '../dema/ring-dzielnice/huta/dzielenie/model.js';
+import { WND, metalShare as share3 } from '../dema/ring-dzielnice/huta/formowanie/linia.js';
+
+/**
+ * Sekwencja stal (zapas linii) → miedź → glin → stal jak `metalSequence`, z opcją `metale` i programami: stal — kasety,
+ * miedź — kręgi, glin — kasety, stal po zmianie — kręgi. Kontrola: metale arkuszy każdej kasety w chwili odjazdu z
+ * załadunku, metale każdego kawałka nawiniętego na każdy krąg, bilans po podkroku.
+ */
+function metalChangeRun({ sec = 345 } = {}) {
+  const r = rig({ seed: 11, metal: 0, metale: true });
+  const D = r.div;
+  D.setMetalProgram(0, PROGRAM.ARKUSZE);
+  D.setMetalProgram(1, PROGRAM.KREGI);
+  D.setMetalProgram(2, PROGRAM.ARKUSZE);
+  r.line.setQ(1);
+  const S = r.line.stan; const C = r.line.counters;
+  const B = D.view.bodies; const BA = D.view.bodiesAl; const KS = D.view.kas; const KL = D.view.kasList;
+  const sh = new Float64Array(2);
+  const st = { bad: 0, starve: 0, cassettes: [], coils: new Map(), dumps: 0, coilPieces: 0 };
+  const prevKas = new Float64Array(KAS_CAP);
+  // nawinięcie: metal każdego kawałka idącego do kręgu (krąg = numer kręgu na trzpieniu zwijarki celu)
+  const wind0 = r.line.windAt;
+  r.line.windAt = (sT, out) => {
+    wind0(sT, out);
+    if (out[WND.units] > 0) {
+      const k = D.view.zr[ZR.target];
+      const c = k >= 0 ? D.coiler.view.zw[k * ZW_N + ZW.coil] : -1;
+      const id = c >= 0 ? D.coiler.view.kr[c * KR_N + KR.id] : -1;
+      share3(out[WND.cu], out[WND.al], sh);
+      if (!st.coils.has(id)) st.coils.set(id, { metals: new Set(), min: 1, units: 0 });
+      const e = st.coils.get(id);
+      e.metals.add(sh[0]); e.min = Math.min(e.min, sh[1]); e.units += out[WND.units];
+      st.coilPieces++;
+    }
+    return out;
+  };
+  let src = null; let k = 0;
+  const order = [1, 2, 0];
+  r.inp[LIN_WEJ.tempT] = 0.88; r.inp[LIN_WEJ.head] = 200;
+  const check = () => {
+    const la = r.line.audit(); const da = D.audit();
+    if (la.balance !== 0 || la.mismatch !== 0 || da.balance !== 0 || da.mismatch !== 0 || da.line !== 0) st.bad++;
+  };
+  for (let i = 0; i < sec * 60; i++) {
+    const inMem = (C[LIN_LICZ1.reservoir] + C[LIN_LICZ1.pipe] + C[LIN_LICZ1.jet]) / UT;
+    if (!src && k < order.length && inMem - S[LIN_STAN.Q] * 1.5 <= 8) {
+      src = syntheticDump(240); r.inp[LIN_WEJ.metal] = order[k];
+      // stal po zmianie — kręgi (program stali na zmianę co partię)
+      if (order[k] === 0) D.setMetalProgram(0, PROGRAM.KREGI);
+      k++; st.dumps++;
+    }
+    let u = src ? src() : 0;
+    if (src && u === 0) { src = null; u = 0; }
+    r.inp[LIN_WEJ.units] = u;
+    stepPage(r, check);
+    if (i > 60 && S[LIN_STAN.mode] !== TRYB1.PRACA) st.starve++;
+    // kaseta rusza z załadunku: metale jej arkuszy (metal główny każdego)
+    for (let c = 0; c < KAS_CAP; c++) {
+      const s0 = prevKas[c]; const s1 = KS[c * KAS_N + KAS.st];
+      if (s0 === KAS_ST.ZALADUNEK && s1 === KAS_ST.ODJAZD) {
+        const metals = new Set(); let n = 0; let units = 0;
+        for (let j = 0; j < KASETA.n; j++) { const b = KL[c * KAS_LIST + j]; if (b < 0) continue; share3(B[b * ARK_N + ARK.cu], BA[b], sh); metals.add(sh[0]); n++; units += B[b * ARK_N + ARK.units]; }
+        st.cassettes.push({ t: i * DT, metals: [...metals], n, units, kasU: KS[c * KAS_N + KAS.units] });
+      }
+      prevKas[c] = s1;
+    }
+  }
+  return { ...st, r, mz: Array.from(D.view.metale) };
+}
+
+test('bateria/zmiana metalu w dzieleniu (D-13): kaseta zamyka się niepełna, krąg odcięty przed pasmem przejściowym, pasmo do przetopu, żadna kaseta ani krąg z dwoma metalami, bilans 0', () => {
+  const st = metalChangeRun({});
+  assert.equal(st.dumps, 3);
+  assert.equal(st.bad, 0, 'bilans linii i dzielenia po każdym podkroku');
+  assert.equal(st.starve, 0, 'linia cały czas w PRACY');
+  // kasety: jeden metal; przy zmianie metalu niepełne (masa kasety = suma jej arkuszy)
+  assert.ok(st.cassettes.length >= 6, `kaset ${st.cassettes.length}`);
+  for (const c of st.cassettes) {
+    assert.equal(c.metals.length, 1, `kaseta (${c.t.toFixed(1)} s): metale ${c.metals}`);
+    assert.equal(c.units, c.kasU, 'masa kasety = suma arkuszy');
+  }
+  const partial = st.cassettes.filter((c) => c.n < KASETA.n);
+  assert.ok(partial.length >= 1 && st.mz[MZ.closed] >= 2, `niepełnych kaset ${partial.length}, zamknięć przy zmianie ${st.mz[MZ.closed]}`);
+  // kasety obu metali programu arkuszy: stal (zapas linii), glin
+  const metals = new Set(st.cassettes.map((c) => c.metals[0]));
+  assert.ok(metals.has(0) && metals.has(2), `metale kaset ${[...metals]}`);
+  // kręgi: jeden metal i każdy kawałek ≥ 95 % (miedź, stal po zmianie); krąg miedzi odcięty przed glinem
+  assert.ok(st.coils.size >= 3, `kręgów ${st.coils.size}`);
+  for (const [id, e] of st.coils) {
+    assert.equal(e.metals.size, 1, `krąg ${id}: metale ${[...e.metals]}`);
+    assert.ok(e.min >= 0.95, `krąg ${id}: najmniejszy udział metalu głównego ${(100 * e.min).toFixed(2)} %`);
+  }
+  const coilMetals = new Set([...st.coils.values()].map((e) => [...e.metals][0]));
+  assert.ok(coilMetals.has(1) && coilMetals.has(0), `metale kręgów ${[...coilMetals]}`);
+  assert.ok(st.mz[MZ.early] >= 1 && st.mz[MZ.late] === 0, `wczesne cięcia kręgu ${st.mz[MZ.early]}, spóźnione ${st.mz[MZ.late]}`);
+  // pasmo przejściowe arkuszami do przetopu (także po kręgach miedzi): złom mieszany na zmianę ≤ ok. 10 t (D-12: 2 arkusze)
+  assert.ok(st.mz[MZ.zle] >= 3, `arkuszy metalu mieszanego ${st.mz[MZ.zle]}`);
+  assert.ok(st.mz[MZ.zleU] / UT <= 3 * 15.1, `złom mieszany ${(st.mz[MZ.zleU] / UT).toFixed(1)} t na 3 zmiany`);
 });

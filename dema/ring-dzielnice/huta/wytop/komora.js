@@ -3325,6 +3325,16 @@ export function createMeltChamber({ seed = 7, metal = 0, auto = true, feeder = t
   /** Krok symulacji o `dt` sekund (długi krok dzielony na podkroki ≤ 1/120 s). */
   function step(dt) {
     if (!(dt > 0)) return;
+    stepBegin(dt);
+    stepRest();
+  }
+  // (bateria, etap 8) KROK W DWÓCH CZĘŚCIACH — ta sama kolejność działań co `step(dt)` (wynik bit w bit), rozłożona na
+  // klatki: `stepBegin(dt, subs)` — początek kroku (stan „z początku kroku” dla obrazu) i pierwsze `subs` podkroków,
+  // `stepRest()` — pozostałe podkroki, żar kupy i widok. Między nimi nic nie może czytać ani zmieniać komory.
+  let partSubs = 0;
+  let partDone = 0;
+  function stepBegin(dt, subs = Infinity) {
+    if (!(dt > 0)) { partSubs = 0; partDone = 0; return 0; }
     Sprev.set(S);
     for (let i = 0; i < MODES; i++) modesOut[MODES + i] = modeA[i];
     for (let i = nFlight * 3 - 1; i >= 0; i--) fPrev[i] = fP[i];
@@ -3335,9 +3345,18 @@ export function createMeltChamber({ seed = 7, metal = 0, auto = true, feeder = t
     const n = Math.max(1, Math.ceil(dt / SUB - 1e-9));
     X[XH] = dt / n;
     X[XDT] = dt;
-    for (let k = 0; k < n; k++) substep();
+    partSubs = n;
+    partDone = 0;
+    while (partDone < n && partDone < subs) { substep(); partDone++; }
+    return n;
+  }
+  function stepRest() {
+    if (partSubs === 0) return;
+    while (partDone < partSubs) { substep(); partDone++; }
     stepHeapHeat();
     writeView();
+    partSubs = 0;
+    partDone = 0;
   }
 
   /**
@@ -3345,6 +3364,11 @@ export function createMeltChamber({ seed = 7, metal = 0, auto = true, feeder = t
    * Zwraca też niezgodność liczników z pulami (`mismatch`, ma być 0).
    */
   function audit() {
+    auditInto(AUD);
+    return { balance: AUD[0], mismatch: AUD[1] };
+  }
+  /** (bateria K1) `audit()` bez alokacji: o[0] — bilans, o[1] — niezgodność (księga baterii co krok). */
+  function auditInto(o) {
     let floes = 0;
     for (let i = 0; i < nFloes; i++) floes += kMass[i];
     let thread = X[XGRAN];
@@ -3366,8 +3390,10 @@ export function createMeltChamber({ seed = 7, metal = 0, auto = true, feeder = t
       + Math.abs(nBelt - Cn[LICZNIK.belt]) + Math.abs(nFlight - Cn[LICZNIK.flight]) + Math.abs(heap - Cn[LICZNIK.heap])
       + Math.abs(duct - Cn[LICZNIK.gasDuct]) + Math.abs(tanks - Cn[LICZNIK.gasTank])
       + (Cn[LICZNIK.gasBath] < 0 || Cn[LICZNIK.gasAir] < 0 || Cn[LICZNIK.gasAdvance] < 0 ? 1 : 0);
-    return { balance, mismatch };
+    o[0] = balance; o[1] = mismatch;
+    return o;
   }
+  const AUD = new Float64Array(2);
 
   /**
    * Skrót stanu (FNV-1a po bitach tablic) — dwa przebiegi z jednego ziarna dają ten sam. `gas = false` — bez gazu
@@ -3433,7 +3459,7 @@ export function createMeltChamber({ seed = 7, metal = 0, auto = true, feeder = t
   api = {
     onReady: null,
     metal: M, view, counters: Cn, track, sBoundary,
-    feed, step, tap, audit, hash, takeGas,
+    feed, step, stepBegin, stepRest, tap, audit, auditInto, hash, takeGas,
     /** Podział ziarna [metal, żużel, gaz] w jednostkach i gaz obiegu z receptury [jedn.]. */
     split: M.split, cycleGas,
     /** Zbiorniki tlenu: zawartość [jedn.] i pojemność (do testów i panelu). */

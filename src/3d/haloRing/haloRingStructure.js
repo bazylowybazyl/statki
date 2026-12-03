@@ -867,16 +867,66 @@ export class HaloSegmentSet {
 
 // Krawędzie górnej ściany (dach, jej krawędź i spód od strony habitatu) —
 // przy płaszczyźnie gry na środku wstęgi leżą nad statkami (FG).
+// ---------------------------------------------------------------------------
+// WNĘTRZE KADŁUBA (część 'inner'): bryła ringu to sama powłoka (podłoga to teren, reszta — pasy konstrukcji),
+// więc tam, gdzie powłoka jest przecięta — dach nad wąwozem schowany z zoomem gry (bok płyty górnej ściany nad
+// kadłubem zostaje otwarty), wycięcia dachu, kamera pod dachem nad kadłubem — kadr zaglądał do pustego środka:
+// podłoga od spodu (BackSide terenu odcięty) przepuszczała wieżowce „od spodu”, za nimi gwiazdy. Wnętrze =
+// tylne strony krawędzi profilu (bez górnej ściany: jej spód nad wąwozem przykryłby habitat) — ciemna stal
+// z pokładami co 300 j. i lampami; z zewnątrz zawsze za przednią ścianą powłoki (bryła zamknięta), więc
+// widać je tylko w przekroju. Tranzyt wycina podłogę i kadłub jak w terenie i konstrukcji.
+export function makeHaloHullInteriorNodes({ u, su, segCells }) {
+  const H = haloRingTSL(u);
+  const U = H.uniforms;
+  const { vertexNode, varyings } = haloStripVertexTSL({ u, su, segCells });
+  const fragmentNode = Fn(() => {
+    const kind = int(varyings.kind.add(0.5)).toVar();
+    const st = vec2(varyings.st).toVar();
+    const rz = vec2(varyings.rz).toVar();
+    If(kind.equal(int(0)).or(kind.equal(int(4))).and(H.haloInTransitCut(st.x.add(U.uRefBasis.w), rz.y)), () => { Discard(); });
+    // ściany pionowe (podłoga, kadłub): pokłady po z; poziome (spód, dolna ściana): po długości krawędzi
+    const wall = kind.equal(int(0)).or(kind.equal(int(4))).toVar();
+    const a = st.x.add(U.uRefBasis.w).div(480.0).toVar();
+    const b = wall.select(rz.y, st.y).div(300.0).toVar();
+    const fa = fwidth(a).toVar();
+    const fb = fwidth(b).toVar();
+    const cell = floor(vec2(a, b)).toVar();
+    const h = haloHash12(cell.add(vec2(float(kind).mul(17.0), 3.0))).toVar();
+    // spoiny płyt: linia ~2% komórki, z daleka (ślad piksela > ~⅓ komórki) — średnia
+    const ea = min(fract(a), float(1.0).sub(fract(a)));
+    const eb = min(fract(b), float(1.0).sub(fract(b)));
+    const seamA = float(1.0).sub(smoothstep(0.01, fa.add(0.012), ea)).mul(float(1.0).sub(smoothstep(0.2, 0.45, fa)));
+    const seamB = float(1.0).sub(smoothstep(0.02, fb.add(0.022), eb)).mul(float(1.0).sub(smoothstep(0.2, 0.45, fb)));
+    const seam = max(seamA, seamB.mul(1.4)).toVar();
+    const farK = smoothstep(0.2, 0.45, max(fa, fb));
+    const col = vec3(0.02, 0.022, 0.026).mul(mix(float(0.7).add(h.mul(0.6)), float(1.0), farK)).toVar();
+    col.mulAssign(float(1.0).sub(clamp(seam, 0.0, 1.0).mul(0.6)).sub(farK.mul(0.08)));
+    // lampy przy pokładach: co druga płyta, plamka ~14 × 8 j. tuż nad linią pokładu; z daleka — średnia
+    const lampOn = step(0.55, haloHash12(cell.add(vec2(5.0, float(kind).mul(31.0)))));
+    const la = abs(fract(a).sub(0.5)).mul(480.0);
+    const lb = fract(b).mul(300.0).sub(18.0);
+    const lamp = float(1.0).sub(smoothstep(7.0, fa.mul(480.0).add(8.0), la))
+      .mul(float(1.0).sub(smoothstep(4.0, fb.mul(300.0).add(5.0), abs(lb)))).mul(lampOn);
+    const lampMean = float(0.45 * (16 * 10) / (480 * 300));
+    const emit = mix(lamp, lampMean, farK).mul(1.6);
+    col.addAssign(vec3(1.0, 0.72, 0.42).mul(emit));
+    return vec4(col, 1.0);
+  })();
+  return { vertexNode, fragmentNode };
+}
+
 export const HALO_TOP_WALL_EDGES = Object.freeze(['roof', 'rimTop', 'wallTopInner']);
 
 export class HaloStructure {
-  // part: 'all' (cała bryła), 'top' (górna ściana, FG), 'rest' (bez górnej ściany)
+  // part: 'all' (cała bryła), 'top' (górna ściana, FG), 'rest' (bez górnej ściany), 'inner' (wnętrze kadłuba:
+  // tylne strony profilu bez górnej ściany, z podłogą — makeHaloHullInteriorNodes)
   constructor({ layout, uniforms, surfaceUniforms, domain, part = 'all' }) {
     this.layout = layout;
     this.part = part;
+    const inner = part === 'inner';
     const top = new Set(HALO_TOP_WALL_EDGES);
-    const edges = layout.profile.edges.filter((e) => e.kind !== 'floor'
-      && (part === 'all' || (part === 'top') === top.has(e.kind)));
+    const edges = layout.profile.edges.filter((e) => (inner ? !top.has(e.kind) : e.kind !== 'floor'
+      && (part === 'all' || (part === 'top') === top.has(e.kind))));
     const strips = edges.map((e) => ({
       kind: HALO_EDGE_KIND[e.kind],
       normal: e.normal,
@@ -891,22 +941,24 @@ export class HaloStructure {
     const rimH = layout.roofDetailMax >= 0 ? (layout.z.roof - layout.z.topIn) : 250;
     // komórek na segment (dawne uSegCells) — uniform obiektu, podgląd w material.uniforms
     const segCells = uniform(domain.segCells);
-    const { vertexNode, fragmentNode } = makeHaloStructureNodes({
-      u: uniforms, su: surfaceUniforms, segCells, fg: part === 'top', rimH
-    });
+    const { vertexNode, fragmentNode } = inner
+      ? makeHaloHullInteriorNodes({ u: uniforms, su: surfaceUniforms, segCells })
+      : makeHaloStructureNodes({ u: uniforms, su: surfaceUniforms, segCells, fg: part === 'top', rimH });
     const m = new NodeMaterial();
-    m.name = 'HaloStructure';
+    m.name = inner ? 'HaloHullInterior' : 'HaloStructure';
     m.vertexNode = vertexNode;
     m.fragmentNode = fragmentNode;
-    m.side = THREE.FrontSide;
+    m.side = inner ? THREE.BackSide : THREE.FrontSide;
     // jak ShaderMaterial w bazie WebGL: bez mgły sceny i bez tone mappingu materiału
     m.fog = false;
     m.toneMapped = false;
     m.uniforms = { ...uniforms, ...surfaceUniforms, uSegCells: segCells };
     this.material = m;
     this.mesh = new THREE.Mesh(this.geometry, this.material);
-    this.mesh.name = part === 'top' ? 'HaloStructure_topWall' : 'HaloStructure';
+    this.mesh.name = part === 'top' ? 'HaloStructure_topWall' : inner ? 'HaloStructure_hullInterior' : 'HaloStructure';
     this.mesh.frustumCulled = false;
+    // wnętrze po przedniej powłoce: przesłonięte fragmenty odpadają na teście głębi przed cieniowaniem
+    if (inner) this.mesh.renderOrder = 1;
     this.segments = new HaloSegmentSet({
       layout,
       domain,
@@ -916,7 +968,7 @@ export class HaloStructure {
       rMin: layout.radii.min,
       rMax: layout.radii.max,
       zMin: part === 'top' ? layout.z.topIn : layout.bounds.zMin,
-      zMax: part === 'rest' ? layout.z.roof : layout.bounds.zMax
+      zMax: part === 'rest' || inner ? layout.z.roof : layout.bounds.zMax
     });
   }
 

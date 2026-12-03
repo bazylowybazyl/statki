@@ -13,7 +13,7 @@
 import { Core3D as CoreRef } from '../core3d.js';
 import { WARIANT_INSTANCJI } from '../rozgrzewka.js';
 import { sceneOriginNearCamera } from '../sceneOrigin.js';
-import { cameraRoll, rolledHalfExtents } from '../viewRoll.js';
+import { cameraRoll, cameraTilt, rolledHalfExtents } from '../viewRoll.js';
 import { CargoContainers, containerLookLinear, setLootCargoSun } from './containers.tsl.js';
 import { CARGO_LIGHT, setCargoSun } from './cargoLight.tsl.js';
 import { CARGO_LIGHT_VIEW, CargoLights } from './drones.tsl.js';
@@ -107,7 +107,7 @@ export function createLootContainers3D(Core3D) {
       if (!ensure()) return;
       sceneOriginNearCamera(origin, Core3D.activeCam1);
       const zoom = Math.max(1e-4, Number(cam?.zoom) || 1);
-      const rh = rolledHalfExtents((viewW || 1920) * 0.5 / zoom + T.cullPad, (viewH || 1080) * 0.5 / zoom + T.cullPad, cameraRoll(cam), _rollHalf);
+      const rh = rolledHalfExtents((viewW || 1920) * 0.5 / zoom + T.cullPad, (viewH || 1080) * 0.5 / zoom + T.cullPad, cameraRoll(cam), _rollHalf, cameraTilt(cam));
       const camX = Number(cam?.x) || 0;
       const camY = Number(cam?.y) || 0;
       // Światło kontenerów (wspólne z przeładunkiem E12 — te same wartości tej klatki).

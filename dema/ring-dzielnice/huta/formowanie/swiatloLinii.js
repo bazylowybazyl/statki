@@ -44,7 +44,8 @@ export const lineLight = (U, LU, P, N) => {
     const wrap = clamp(dot(N, D.div(sqrt(d2))).add(0.32).div(1.32), 0.0, 1.0);
     acc.addAssign(heatColor(U, T).mul(heatPower(T)).mul(geo).mul(wrap).mul(smoothstep(0.02, 0.1, T)));
   });
-  return acc;
+  // (bateria, etap 1) moc żaru metalu linii: × (1 − `mlook.x`) — glin świeci o klasę słabiej (stal, miedź × 1)
+  return acc.mul(float(1.0).sub(U.mlook.x));
 };
 
 const PR = NACZYNIE.profile;

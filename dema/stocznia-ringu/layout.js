@@ -21,6 +21,8 @@
 // z promieniem (× (R0 + v) / R0) — budowle rozchylają się wachlarzem.
 import { BERTH_CLASSES } from '../../src/data/portDocks.js';
 import { YARD_TRI, buildYardTri } from './yardTri.js';
+import { buildFleetRacks, pointRectDist } from './fleetRacks.js';
+import { FLEET_DUTY, buildDutyRow } from './fleetDuty.js';
 
 export { YARD_TRI };
 
@@ -120,8 +122,17 @@ const INNER_RIGHT = [...INNER_UNIT, ...INNER_UNIT, ...INNER_UNIT, ...INNER_UNIT,
 const INNER_LEFT = ['l', 'm', 's', 's', 'm', 'l', 'm', 's', 's', 'm', 'l', 'm', 's'];
 const OUTER_LEFT = ['l', 'l', 'drydock', 'l', 'l', 'hangar', 'l', 'l'];
 const OUTER_RIGHT = ['l', 'drydock', 'l', 'l'];
-const BASIN_BACK = ['carrier', 'carrier', 'slip', 'slip', 'slip', 'carrier', 'carrier'];
-const BASIN_FLANK = ['s', 'm', 's', 's', 'm', 's', 's'];
+// stanowisko na stelażu i w rzędzie dyżurnym suchego doku floty: klasa portu z klasy okrętu (fleetRacks.js — FLEET_CLASSES)
+const RACK_BERTH_CLASS = Object.freeze({ frigate: 's', destroyer: 'm', battleship: 'l', carrier: 'carrier', atlas: 'capital' });
+/** Nadproże nad korytarzem lotu (FG, scene.js — `lintel`): słupy na koronach budowli — kwadrat `wid` × 1,15 w (s, v). */
+export const yardLintelPost = (s, v, wid) => {
+  const [x, z] = yardPoint(s, v);
+  const ph = s / YARD_R0;
+  const h = (wid * 1.15) / 2;
+  const t = [Math.cos(ph), -Math.sin(ph)];
+  const n = [Math.sin(ph), Math.cos(ph)];
+  return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => [x + (t[0] * a + n[0] * b) * h, z + (t[1] * a + n[1] * b) * h]);
+};
 // hala stoczni od strony drogi: doki refitu (capital, L, M); rząd przy ringu w stoczni: dostawy i refit małych
 const YARD_HEAD = ['m', 'l', 'l', 'refit', 'l', 'm', 'm', 'l', 'refit', 'l', 'l', 'm', 'm', 'l', 'refit', 'l', 'm'];
 const YARD_INNER = ['l', 'm', 'm', 'l', 's', 's', 'l', 'm', 'm', 'l', 's', 's', 'l', 'm'];
@@ -148,9 +159,7 @@ export function buildYardRingLayout({ yard: yardKind = 'earth' } = {}) {
   const vO1 = vO0 + Y.outerT;
   const Bz = Y.basin;
   const vFront1 = vO0 + Bz.front;            // lico basenu belki przy drodze
-  const vLane1 = vFront1 + Bz.lane;          // koniec placu manewrowego = wyloty stanowisk przy ścianie tylnej
-  const vBack0 = vLane1 + Bz.slip;
-  const vBack1 = vBack0 + Bz.back;
+  const vBack1 = vFront1 + Bz.lane + Bz.slip + Bz.back;   // koniec ścian bocznych = lico zewnętrzne pasa pola siłowego
   const bIn0 = Bz.s0 + Bz.side;              // wnętrze basenu wzdłuż łuku
   const bIn1 = Bz.s1 - Bz.side;
   const mouthC = (bIn0 + bIn1) / 2;
@@ -291,26 +300,93 @@ export function buildYardRingLayout({ yard: yardKind = 'earth' } = {}) {
   const gate = {
     s0: -Y.gateHalf, s1: Y.gateHalf, v0: vO0, v1: vO1, island,
     laneIn: { s: (Y.island.half + Y.gateHalf) / 2, half: (Y.gateHalf - Y.island.half) / 2 },     // wlot: prawy pas (ruch prawostronny)
-    laneOut: { s: -(Y.island.half + Y.gateHalf) / 2, half: (Y.gateHalf - Y.island.half) / 2 }
+    laneOut: { s: -(Y.island.half + Y.gateHalf) / 2, half: (Y.gateHalf - Y.island.half) / 2 },
+    // nadproże nad gardzielą od strony drogi (scene.js — buildGateScene): słupy na czołach sąsiednich budowli
+    lintelIn: { s0: -Y.gateHalf - 120 / scale(vO0), s1: Y.gateHalf + 120 / scale(vO0), v: vO0 + 220, wid: 120 }
   };
 
-  // --- suchy dok floty: belka przy drodze z wylotem, ściany boczne z krążownikami, ściana tylna ze stanowiskami
-  arcBar({ zone: 'B', bar: 'front', a: bIn0, b: mouth0, v0: vO0, v1: vFront1, row: BASIN_FLANK, open: 1, navy: true });
-  arcBar({ zone: 'B', bar: 'front', a: mouth1, b: bIn1, v0: vO0, v1: vFront1, row: BASIN_FLANK.slice().reverse(), open: 1, navy: true });
-  arcBar({ zone: 'B', bar: 'back', a: bIn0, b: bIn1, v0: vLane1, v1: vBack1, row: BASIN_BACK, open: -1, navy: true });
-  const lGap = (Bz.lane - 3 * YARD_PITS.l.w) / 4;
-  const sideList = [0, 1, 2].map((k) => ({ kind: 'l', v: vFront1 + lGap + k * (YARD_PITS.l.w + lGap) }));
-  radialBar({ zone: 'B', bar: 'side', a: Bz.s0, b: bIn0, v0: vO0, v1: vBack1, list: sideList, open: 1, navy: true });
-  radialBar({ zone: 'B', bar: 'side', a: bIn1, b: Bz.s1, v0: vO0, v1: vBack1, list: sideList, open: -1, navy: true });
+  // --- suchy dok floty (stelaże — propozycja 2026-11-22, druga wersja; fleetRacks.js): belka przy drodze z wylotem,
+  // ściany boczne bez doków, w miejscu ściany tylnej POLE SIŁOWE — dwie połowy zasłony od emiterów w zewnętrznych
+  // narożach ścian bocznych (pole stoi = bryły kolizji 'door'; na alarm chowa się do emiterów — kolizje rusza gospodarz
+  // dema). W doku pięć STELAŻY z okrętami pod płaszczyzną lotu (bez kolizji) — stanowiska `kind: 'rack'`; dok nie rośnie.
+  // RZĄD DYŻURNY (fleetDuty.js; decyzja użytkownika 2026-11-23): w pasie belki przy drodze i w czołach ścian bocznych
+  // (v 3 600…4 300) wnęki SKOŚNE wycięte od strony drogi, dziobem ku wjazdowi K-7 — fregaty i niszczyciele wylatują
+  // przy alarmie drogą ringu przez pas wyjazdu K-7; od strony hali belka gładka. Ściany boczne zaczynają się za pasem.
+  const basinLintel = { s0: mouth0 - 74 / scale(vO0), s1: mouth1 + 74 / scale(vO0), v: vO0 + 350, wid: 110 };
+  const dutyBerths = [];
+  const dutyPits = [];
+  const dutyPieces = [];
+  const dutyRows = [
+    { side: 'L', a: Bz.s0, b: mouth0, row: FLEET_DUTY.rowL, keepOut: [yardLintelPost(gate.lintelIn.s1, gate.lintelIn.v, gate.lintelIn.wid), yardLintelPost(basinLintel.s0, basinLintel.v, basinLintel.wid)] },
+    { side: 'P', a: mouth1, b: Bz.s1, row: FLEET_DUTY.rowP, keepOut: [yardLintelPost(basinLintel.s1, basinLintel.v, basinLintel.wid)] }
+  ];
+  const dutyProblems = [];
+  for (const dr of dutyRows) {
+    const res = buildDutyRow({ a: dr.a, b: dr.b, vF: vO0, vB: vFront1, row: dr.row, side: dr.side, keepOut: dr.keepOut });
+    dutyProblems.push(...res.problems);
+    for (const pc of res.pieces) {
+      addSolid('B dyżur', pc.kind === 'back' ? 'pit-back' : 'bar', 'B', pc.poly);
+      dutyPieces.push({ ...pc, side: dr.side, solid: solids[solids.length - 1] });
+    }
+    for (const sl of res.slots) {
+      const id = `B-D${dr.side}${sl.index + 1}`;
+      const cls = RACK_BERTH_CLASS[sl.cls];
+      const berth = {
+        id, cls, kind: 'duty', zone: 'B', navy: true, yard: false, s: sl.s, v: sl.v, x: sl.x, z: sl.z, heading: sl.heading,
+        length: sl.len, width: sl.beam, len: sl.len, beam: sl.beam, hullId: sl.hullId, fleetCls: sl.cls, side: dr.side, index: sl.index
+      };
+      let s0 = Infinity; let s1 = -Infinity; let v0 = Infinity; let v1 = -Infinity;
+      for (const [x, z] of sl.poly) {
+        const q = yardToArc(x, z, {});
+        s0 = Math.min(s0, q.s); s1 = Math.max(s1, q.s); v0 = Math.min(v0, q.v); v1 = Math.max(v1, q.v);
+      }
+      const pit = {
+        id, kind: 'duty', cls, zone: 'B', bar: 'duty', orient: 'skew', navy: true, yard: false, side: dr.side, index: sl.index,
+        poly: sl.poly, face: sl.face, back: sl.back, d: sl.d, p: sl.p, W: sl.W, heading: sl.heading, s0, s1, v0, v1, sc: sl.s, vc: sl.v, open: 0, berth
+      };
+      berth.pit = pit;
+      pits.push(pit);
+      berths.push(berth);
+      dutyPits.push(pit);
+      dutyBerths.push(berth);
+    }
+  }
+  radialBar({ zone: 'B', bar: 'side', a: Bz.s0, b: bIn0, v0: vFront1, v1: vBack1, list: [], open: 1, navy: true });
+  radialBar({ zone: 'B', bar: 'side', a: bIn1, b: Bz.s1, v0: vFront1, v1: vBack1, list: [], open: -1, navy: true });
+  const racks = buildFleetRacks();
+  if (Math.abs(racks.v.out - vBack1) > 0.5) throw new Error(`suchy dok floty: lico pola ${racks.v.out} ≠ koniec ścian bocznych ${vBack1}`);
+  const RF = racks.frame;
+  const doors = racks.doors.leaves.map((leaf) => {
+    const pose = racks.doors.pose(leaf, 0);
+    const id = leaf.sg < 0 ? 'B POLE L' : 'B POLE P';
+    addSolid(id, 'door', 'B', pose.poly.map(([x, y]) => RF.at(x, y, [0, 0])));
+    return { id, leaf, solid: solids[solids.length - 1] };
+  });
+  const rackBerths = [];
+  for (const sl of racks.slots) {
+    const [x, z] = RF.at(sl.x, sl.y, [0, 0]);
+    const a = yardToArc(x, z, {});
+    const berth = {
+      id: `B-${sl.id}`, cls: RACK_BERTH_CLASS[sl.cls], kind: 'rack', zone: 'B', navy: true, yard: false, s: a.s, v: a.v, x, z,
+      heading: RF.headingToWorld(sl.h), length: sl.len, width: sl.beam, rack: sl.rack.id, slot: sl.id, hullId: sl.hullId
+    };
+    if (sl.home) berth.home = true;
+    berths.push(berth);
+    rackBerths.push(berth);
+  }
+  // „doki” stanowisk na stelażach — tylko do opisu miejsca (yardLocate); bryły i dna rysuje scena basenu
+  const rackPits = rackBerths.map((b) => ({ id: b.id, kind: 'rack', cls: b.cls, zone: 'B', navy: true, yard: false, home: !!b.home, berth: b }));
+  const homeBerth = rackBerths.find((b) => b.home);
   const basin = {
     s0: Bz.s0, s1: Bz.s1, in0: bIn0, in1: bIn1, mouth0, mouth1, mouthC,
-    v0: vO0, front1: vFront1, lane1: vLane1, back0: vBack0, v1: vBack1, laneV: (vFront1 + vLane1) / 2
+    v0: vO0, front1: vFront1, hall1: racks.hall.y1, back0: racks.v.backIn, v1: vBack1, laneV: (vFront1 + racks.hall.y1) / 2,
+    racks, doors, rackBerths, rackPits, lintel: basinLintel,
+    // rząd dyżurny: stanowiska (przebieg doku — `createFleetDock(R, { duty: basin.duty })`), wnęki, bryły pasa
+    dutyBerths,
+    duty: { berths: dutyBerths, pits: dutyPits, pieces: dutyPieces, rows: dutyRows.map(({ side, a, b }) => ({ side, a, b, v0: vO0, v1: vFront1 })), problems: dutyProblems }
   };
-  // stanowisko domowe Atlasa: środkowe stanowisko capital w osi wylotu
-  const slips = pits.filter((p) => p.kind === 'slip');
-  const home = slips.reduce((best, p) => (Math.abs(p.sc - mouthC) < Math.abs(best.sc - mouthC) ? p : best), slips[0]);
-  home.home = true;
-  home.berth.home = true;
+  // stanowisko domowe Atlasa: kołyska stelaża w osi wylotu
+  const home = { id: homeBerth.id, kind: 'rack', rack: homeBerth.rack, home: true, berth: homeBerth, sc: homeBerth.s, vc: homeBerth.v };
 
   // --- pasy MEGA przy licu zewnętrznym (statek równolegle do lica), palce cumownicze
   const megaAt = (zone, sc, vFace) => {
@@ -333,7 +409,8 @@ export function buildYardRingLayout({ yard: yardKind = 'earth' } = {}) {
   megaAt('OL', -7500, vO1);
   megaAt('OL', -3600, vO1);
   megaAt('OR', (Bz.s1 + Y.sMax) / 2, vO1);
-  megaAt('B', mouthC, vBack1);
+  // AGENT: pas MEGA za suchym dokiem floty (dawniej 'B-MG1') ustąpił plecom doku — wysunięte stelaże i okręty fal
+  // zajmują przestrzeń za dokiem; nowe miejsce pasa czeka na decyzję użytkownika (rzędy zewnętrzne są pełne).
 
   // --- stocznia, wariant Jowisza: linie budowy — proste pochylnie promieniowo od lica hali w przestrzeń (wachlarz)
   const LINE_DEFS = yardKind === 'jupiter' ? YARD_LINES_JUPITER : [];
@@ -458,6 +535,7 @@ export function pointInConvex(points, x, z) {
 }
 
 const LOCAL = {};
+const LOCAL_DOCK = {};
 /** Gdzie jest punkt (opis miejsca do HUD-u i czynnik „w porcie” modelu lotu). */
 export function yardLocate(layout, x, z, out = {}) {
   const a = yardToArc(x, z, out);
@@ -485,6 +563,16 @@ export function yardLocate(layout, x, z, out = {}) {
   }
   if (s < layout.sMin - 400 || s > layout.sMax + 400) return out;
   for (const p of layout.pits) {
+    if (p.orient === 'skew') {
+      // wnęka skośna rzędu dyżurnego suchego doku floty (wielokąt)
+      if (s >= p.s0 - 60 && s <= p.s1 + 60 && v >= p.v0 - 60 && v <= p.v1 && pointInConvex(p.poly, x, z)) {
+        out.place = 'duty';
+        out.pit = p;
+        out.inside = 1;
+        return out;
+      }
+      continue;
+    }
     if (s >= p.s0 && s <= p.s1 && v >= p.v0 - (p.orient === 'arc' ? 60 : 0) && v <= p.v1 + (p.orient === 'arc' ? 60 : 0)) {
       out.place = p.kind === 'hangar' ? 'hangar' : p.kind === 'drydock' ? 'drydock' : p.kind === 'refit' ? 'refit' : p.navy ? 'navy' : p.yard ? 'yardpit' : 'pit';
       out.pit = p;
@@ -494,7 +582,25 @@ export function yardLocate(layout, x, z, out = {}) {
   }
   if (v >= V.inner1 && v <= V.outer0) { out.place = s < Yd.s1 ? 'yardroad' : 'road'; out.inside = 0.35; return out; }
   if (s >= layout.gate.s0 && s <= layout.gate.s1 && v > V.outer0 && v < V.outer1 + 900) { out.place = 'gate'; out.inside = 0.6; return out; }
-  if (s >= B.in0 && s <= B.in1 && v > V.outer0 && v < B.back0) { out.place = 'basin'; out.inside = 0.7; return out; }
+  if (s >= B.in0 && s <= B.in1 && v > V.outer0 && v < B.v1) {
+    // suchy dok floty: stanowisko na stelażu (obrys kadłuba z luzem 60 j.), reszta doku do lica pasa pola siłowego
+    const Rk = B.racks;
+    const q = Rk.frame.toLocal(x, z, LOCAL_DOCK);
+    if (q.y < Rk.doorInnerY(q.x)) {
+      for (let i = 0; i < Rk.slots.length; i++) {
+        const sl = Rk.slots[i];
+        if (pointRectDist(q.x, q.y, sl.x, sl.y, sl.h, sl.len / 2 + 60, sl.beam / 2 + 60) === 0) {
+          out.place = 'navy';
+          out.pit = B.rackPits[i];
+          out.inside = 1;
+          return out;
+        }
+      }
+      out.place = 'basin';
+      out.inside = 0.7;
+      return out;
+    }
+  }
   if (!Yd.tri && s >= Yd.s0 - 300 && s <= Yd.s1 + 300 && v > Yd.v1 && v < Yd.tipV + 600) { out.place = 'yard'; out.inside = 0.5; return out; }
   if (v > V.outer1 && v < V.outer1 + 1500 && s > Yd.s1 && (s < layout.gate.s0 || s > B.s1)) { out.place = 'mega'; out.inside = 0.25; }
   return out;
@@ -502,6 +608,6 @@ export function yardLocate(layout, x, z, out = {}) {
 
 export const YARD_PLACE_LABEL = Object.freeze({
   space: 'PRZESTRZEŃ', ring: 'RING', road: 'DROGA', yardroad: 'DROGA · STOCZNIA', gate: 'WJAZD K-7', basin: 'SUCHY DOK FLOTY',
-  navy: 'SUCHY DOK FLOTY · STANOWISKO', pit: 'DOK', drydock: 'SUCHY DOK', hangar: 'HANGAR', mega: 'PAS MEGA',
+  navy: 'SUCHY DOK FLOTY · STANOWISKO', duty: 'SUCHY DOK FLOTY · RZĄD DYŻURNY', pit: 'DOK', drydock: 'SUCHY DOK', hangar: 'HANGAR', mega: 'PAS MEGA',
   yard: 'STOCZNIA', yardstreet: 'STOCZNIA · ULICA', refit: 'STOCZNIA · DOK REFITU', yardpit: 'STOCZNIA · DOK'
 });

@@ -45,11 +45,12 @@ function equipLikeGame(npc, faction) {
 
 function colossus(opts = {}) {
   const hps = SHIP_EDITOR_DEFAULTS.ships.terran_supercapital.hardpoints.map((h) => ({ ...h, mount: null }));
+  // Rama Colossusa wprost: NPC „supercapital” bez ramy lata od 2026-12-03 ramą flagowca bez superlasera (flagowiec =
+  // dopracowany Colossus; superlasery tylko u Marsa) — mechanika promienia zostaje na ramie Colossusa w danych.
   const npc = {
-    id: 'colossus', type: 'supercapital', x: 0, y: 0, vx: 0, vy: 0, angle: 0, angVel: 0,
+    id: 'colossus', type: 'supercapital', shipFrame: 'terran_supercapital', x: 0, y: 0, vx: 0, vy: 0, angle: 0, angVel: 0,
     friendly: !opts.pirate, isPirate: !!opts.pirate, radius: 500, editorHardpoints: hps
   };
-  if (opts.pirate) npc.shipFrame = undefined;
   return equipLikeGame(npc, opts.pirate ? 'pirate' : 'terran');
 }
 
@@ -89,7 +90,7 @@ test('uzbrojenie jak w grze: Colossus Terra Nova ma promień na gnieździe built
   assert.equal(lo.hp.mount, 'death_ray');
   assert.ok(lo.hp.x > 600 && Math.abs(lo.hp.y) < 50, 'gniazdo na dziobie');
   assert.ok(tn.weapons.main.length > 0, 'reszta uzbrojenia ramy bez zmian');
-  // piracki „supercapital” bez własnej ramy rozwiązuje się do ramy Colossusa — broń frakcji zostaje u Terra Nova
+  // pirat na ramie Colossusa — broń frakcji (`npcFaction`) zostaje u Terra Nova
   const pir = colossus({ pirate: true });
   assert.equal(resolveNpcSpecFrameId(pir, SHIPS), 'terran_supercapital');
   assert.equal(pir.weapons.builtin.length, 0, 'piraci bez promienia');

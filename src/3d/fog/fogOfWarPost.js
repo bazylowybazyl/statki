@@ -130,6 +130,9 @@ export function createFogPostUniforms() {
     uFogZoom: uniform(1.0),
     // obrót kadru kamery z góry: (cos, −sin roll) — jak uViewRot maski słońca (src/3d/viewRoll.js); (1, 0) = bez obrotu
     uFogRot: uniform(new Vector2(1, 0)),
+    // pochylenie kamery z góry (cam.tilt, prototyp `?izo=` — src/render/viewRoll.js): 1 / cos — piksel ekranu sięga
+    // w płaszczyźnie gry dalej wzdłuż „góry kadru”; 1 = bez pochylenia (wynik jak dawniej)
+    uFogTiltInv: uniform(1.0),
     uFogBuf: uniform(new Vector2(1920, 1080)),
     uFogPersp: uniform(0.0),
     uFogInv: uniform(new Matrix4()),
@@ -173,7 +176,7 @@ export function fogCacheSizeFor(bufW, bufH, step = FOG_CACHE_STEP) {
  */
 function fogRelPoint(U, flatPx, uvTex, persp) {
   // px od środka (y w górę) → osie sceny: kamera three obrócona o −roll (obrót kadru — hipercruise)
-  const p = flatPx.div(max(U.uFogZoom, 1.0e-6)).toVar('fogRelP');
+  const p = flatPx.div(max(U.uFogZoom, 1.0e-6)).mul(vec2(1.0, U.uFogTiltInv)).toVar('fogRelP');
   const rel = vec2(
     p.x.mul(U.uFogRot.x).sub(p.y.mul(U.uFogRot.y)),
     p.x.mul(U.uFogRot.y).add(p.y.mul(U.uFogRot.x))

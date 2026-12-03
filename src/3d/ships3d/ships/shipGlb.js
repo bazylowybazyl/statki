@@ -1,0 +1,465 @@
+// src/3d/ships3d/ships/shipGlb.js
+//
+// MODELE OKRĘTÓW Z BLENDERA (GLB) w rejestrze modeli gry (2026-12-02, przejście na same statki 3D). Pliki gry
+// `assets/ships3d/<model>.glb` robi `scripts/statki-glb-gry.mjs` z eksportów sesji Blendera (`.tmp/blender/<model>/
+// eksport/`): bez wież z pliku (wieże rysuje partia wież gry w gniazdach gry), bez naklejek i bez geometrii
+// niewidocznej z zewnątrz, odchudzone, kompresja EXT_meshopt_compression. Układ pliku = układ eksportu Blendera
+// (glTF +Y w górę): 1 j. = 1 j. gry, środek płótna sprite'a kadłuba = (0, 0) — model leży dokładnie na kratownicy
+// kadłuba ze sprite'a (HullBodies.createHull — fizyka bez zmian).
+//
+// Wynik w kształcie buildShip3D (ships3D.js): `builder` z toGeometry(THREE, skala) (position, normal, uv — rzut
+// pudełkowy jak MeshBuilder3D, aMat — materiał palety z nazwy materiału pliku), `palette` — paleta okrętów z Blendera
+// (SHIP_GLB_PALETTES: biel Terra Novy; piraci — ta sama paleta z czerwonym pancerzem, wybór per obiekt), heightAt /
+// bottomAt / contains — z mapy wysokości rzutu z góry (wieże na pokładzie, osie dysz SIDE, ścianki przekroju).
+//
+// Pliki idą w tle od importu shipModels3DGame.js (loadShipGlbs — razem z bronią z GLB), gra czeka na nie przed
+// rozgrzewką ekranu ładowania (prepareShipModels3D). Model, o który zapytano, zanim plik doszedł, nie jest jeszcze
+// gotowy (shipGlbState: 'loading') — shipModels3DGame czeka; brak pliku / błąd → dawny model z ships3D.js.
+
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { Vector3, Matrix3 } from 'three';
+import { SHIP3D_MAT as M } from '../meshBuilder3D.js';
+
+/**
+ * id modelu gry (= profil kadłuba) → plik w assets/ships3d/ (bez .glb). Model musi pasować do sprite'a profilu
+ * (środek płótna, rozmiar renderu) — inaczej skóra FFD gubi części leżące poza kratownicą.
+ */
+export const SHIP_GLB_MODELS = Object.freeze({
+  terran_frigate: Object.freeze({ file: 'fregata-tn', label: 'Custos — fregata Terra Nova' }),
+  terran_destroyer: Object.freeze({ file: 'niszczyciel-tn', label: 'Hasta — niszczyciel Terra Nova' }),
+  terran_battleship: Object.freeze({ file: 'pancernik-tn', label: 'Bellator — pancernik Terra Nova' }),
+  // Flagowiec = dopracowany Colossus (decyzja użytkownika 2026-12-03): superkapitał TN lata ramą flagowca (ships.js,
+  // NPC_HULL_REPLACED), Colossus z Blendera (`colossus-tn`, user: słabo) poza grą. Kadłub tylko z GLB (sprite to rzut
+  // tego modelu): bez pliku nie ma modelu (skóra sprite'a).
+  terran_flagship: Object.freeze({ file: 'flagowiec-tn', label: 'Flagowiec Terra Nova', only: true })
+});
+
+/** Adres pliku poziomu szczegółów: LOD0 `<plik>.glb`, LOD1 / LOD2 `<plik>_lod1.glb` / `<plik>_lod2.glb`. */
+export function shipGlbUrl(file, lod = 0) {
+  const name = lod > 0 ? `${file}_lod${lod}` : file;
+  return new URL(`../../../../assets/ships3d/${name}.glb`, import.meta.url).href;
+}
+
+/**
+ * POZIOMY SZCZEGÓŁÓW (2026-12-03; budżety trójkątów — tabela MODELE w scripts/statki-glb-gry.mjs): LOD0 z bliska, LOD1
+ * zwykły zoom, LOD2 z daleka. Wybór wg długości okrętu na ekranie [px] z histerezą (`shipGlbLodFor`). Skóra FFD
+ * (hullSkin3D.js) dzieli krawędzie dłuższe niż krok × komórka kratownicy (wgniecenia z węzłów potrzebują wierzchołków),
+ * a duże płaskie płyty mnożyły trójkąty ×4–9 (flagowiec 128 tys. → 1,2 mln przy kroku 2) — krok poziomu to najmniejszy
+ * z `edgeSteps` od `edgeCells[lod]`, przy którym skóra ma najwyżej `skinGrowth[lod]` × trójkąty pliku (`skinEdgeCells`).
+ */
+export const SHIP_GLB_LODS = 3;
+export const SHIP_GLB_LOD = Object.freeze({
+  lod0Px: 900,     // długość na ekranie ≥ → LOD0
+  lod2Px: 130,     // długość na ekranie < → LOD2
+  hysteresis: 0.15,
+  edgeCells: Object.freeze([2, 4, 12]),
+  edgeSteps: Object.freeze([2, 3, 4, 6, 8, 12, 16, 24, 32, 48]),
+  skinGrowth: Object.freeze([1.2, 1.25, 1.2])
+});
+
+/**
+ * Krok podziału krawędzi skóry [komórki] dla geometrii poziomu `lod` (indeksowanej, j. modelu × skala) na kratownicy
+ * o komórce `cs`: szacunek trójkątów skóry jak w buildHullSkinGeometry (poziom podziału trójkąta = ⌈log₂(najdłuższa
+ * krawędź / krok)⌉, najwyżej 7, każdy poziom ×4) — najdrobniejszy krok, który mieści się w przyroście poziomu.
+ */
+export function skinEdgeCells(position, index, cs, lod, scale = 1) {
+  const L = SHIP_GLB_LOD;
+  const n = index.length / 3;
+  const e2 = new Float32Array(n);
+  for (let t = 0; t < n; t++) {
+    const a = index[t * 3] * 3, b = index[t * 3 + 1] * 3, c = index[t * 3 + 2] * 3;
+    const ab = (position[a] - position[b]) ** 2 + (position[a + 1] - position[b + 1]) ** 2 + (position[a + 2] - position[b + 2]) ** 2;
+    const bc = (position[b] - position[c]) ** 2 + (position[b + 1] - position[c + 1]) ** 2 + (position[b + 2] - position[c + 2]) ** 2;
+    const ca = (position[c] - position[a]) ** 2 + (position[c + 1] - position[a + 1]) ** 2 + (position[c + 2] - position[a + 2]) ** 2;
+    e2[t] = Math.max(ab, bc, ca) * scale * scale;
+  }
+  const cap = (L.skinGrowth[lod] || 1.2) * n;
+  const steps = L.edgeSteps.filter((s) => s >= (L.edgeCells[lod] || 2));
+  for (const step of steps) {
+    const lim2 = (step * cs) ** 2;
+    let count = 0;
+    for (let t = 0; t < n && count <= cap; t++) {
+      if (e2[t] <= lim2) { count++; continue; }
+      const d = Math.min(7, Math.ceil(0.5 * Math.log2(e2[t] / lim2)));
+      count += 4 ** d;
+    }
+    if (count <= cap) return step;
+  }
+  return steps[steps.length - 1];
+}
+
+/**
+ * Poziom szczegółów okrętu o długości `px` na ekranie przy poprzednim poziomie `prev` (−1 — bez historii). `force` —
+ * poziom wymuszony (0 / 1 / 2) albo null.
+ */
+export function shipGlbLodFor(prev, px, force = null) {
+  if (force === 0 || force === 1 || force === 2) return force;
+  const L = SHIP_GLB_LOD, h = L.hysteresis;
+  if (!(px > 0)) return prev >= 0 ? prev : 1;
+  if (prev === 0 && px >= L.lod0Px * (1 - h)) return 0;
+  if (prev === 2 && px < L.lod2Px * (1 + h)) return 2;
+  return px >= L.lod0Px ? 0 : px < L.lod2Px ? 2 : 1;
+}
+
+// ---------------------------------------------------------------------------
+// Paleta: nazwa materiału eksportu → wpis palety modeli (SHIP3D_MAT) i jego barwa. Sloty bez specjalnego zachowania
+// shadera (tylko DECK — tekstura sprite'a i E_ENGINE — mnożnik ciągu są szczególne) dostają barwy z eksportu;
+// kolejność slotów nie ma znaczenia dla shadera, więc paleta modeli z Blendera nadpisuje znaczenie kilku z nich.
+// Barwy — sRGB z wartości liniowych eksportu (raport.json), moce świateł w skali gry (próg bloomu ~0,9), szwy paneli
+// wyłączone (płyty są w geometrii).
+// ---------------------------------------------------------------------------
+export const SHIP_GLB_MATERIAL_SLOT = Object.freeze({
+  pancerz: M.PAINT,
+  pancerzNadbudowka: M.BRIGHT,
+  pancerzCiemny: M.PANEL,
+  maszynownia: M.DARK,
+  stal: M.STEEL,
+  stalCiemna: M.METAL,
+  miedz: M.TRIM,
+  okno: M.E_WINDOW,
+  lampaBiala: M.E_WHITE,
+  lampaCzerwona: M.E_RED,
+  lampaZielona: M.E_MINT,
+  zar: M.E_AMBER,
+  rdzenNiebieski: M.E_CYAN,
+  superlaserMieta: M.E_TURQ,
+  poleSilowe: M.E_ICE,
+  pasOstrzegawczy: M.HANGAR,
+  farbaOstrzegawcza: M.HANGAR
+});
+
+const lin2srgb = (c) => (c <= 0.0031308 ? 12.92 * c : 1.055 * Math.pow(c, 1 / 2.4) - 0.055);
+/** Barwa liniowa [r, g, b] → '#rrggbb' sRGB. */
+export function linearToSrgbHex(rgb) {
+  return '#' + rgb.map((c) => Math.round(Math.min(1, Math.max(0, lin2srgb(c))) * 255).toString(16).padStart(2, '0')).join('');
+}
+
+const solid = (lin, rough, metal) => ({ color: linearToSrgbHex(lin), rough, metal, emissive: '#000000', power: 0, seams: 0 });
+const light = (lin, power) => ({ color: '#0a0a0a', rough: 0.3, metal: 0, emissive: linearToSrgbHex(lin), power, seams: 0 });
+
+// Biel floty Terra Novy (wzorzec stylu: pancernik Bellator, eksport 2026-12-01).
+const TN = {
+  [M.PAINT]: solid([0.6, 0.545, 0.445], 0.5, 0),
+  [M.BRIGHT]: solid([0.63, 0.575, 0.475], 0.5, 0),
+  [M.PANEL]: solid([0.34, 0.3, 0.25], 0.6, 0),
+  [M.DARK]: solid([0.07, 0.066, 0.06], 0.58, 0.6),
+  [M.STEEL]: solid([0.4, 0.38, 0.35], 0.5, 0.6),
+  [M.METAL]: solid([0.11, 0.1, 0.095], 0.45, 0.75),
+  [M.TRIM]: solid([0.2, 0.098, 0.052], 0.5, 0.9),
+  [M.HANGAR]: solid([0.3, 0.21, 0.02], 0.55, 0),
+  [M.E_WINDOW]: light([0.8, 0.9, 1], 2.6),
+  [M.E_WHITE]: light([1, 0.96, 0.88], 3.6),
+  [M.E_RED]: light([1, 0.08, 0.04], 4.2),
+  [M.E_MINT]: light([0.1, 1, 0.22], 3.8),
+  [M.E_AMBER]: light([1, 0.5, 0.18], 5.5),
+  [M.E_CYAN]: light([0.05, 0.3, 1], 4.4),
+  [M.E_TURQ]: light([0.15, 1, 0.53], 4.5),
+  [M.E_ICE]: light([0.2, 0.6, 1], 2.2)
+};
+
+// Piraci (decyzja użytkownika 2026-12-02): okręty Terra Novy pomalowane na czerwono — pancerz w czerwieni, reszta jak TN.
+const PIRATE = {
+  ...TN,
+  [M.PAINT]: solid([0.36, 0.035, 0.025], 0.52, 0),
+  [M.BRIGHT]: solid([0.45, 0.06, 0.04], 0.5, 0),
+  [M.PANEL]: solid([0.13, 0.025, 0.02], 0.6, 0)
+};
+
+/** Palety modeli z Blendera (wpisy w tablicy palet wspólnego grafu modeli — shipModels3DGame.js, SHARED_PALETTES). */
+export const SHIP_GLB_PALETTES = Object.freeze({ tn: Object.freeze(TN), pirate: Object.freeze(PIRATE) });
+
+/** Malowanie egzemplarza: piraci — czerwone, reszta — biel TN. */
+export function shipGlbPaintOf(entity) {
+  return entity && entity.isPirate === true ? 'pirate' : 'tn';
+}
+
+// ---------------------------------------------------------------------------
+// Scena glTF → dane modelu
+// ---------------------------------------------------------------------------
+const _vp = new Vector3();
+const _vn = new Vector3();
+const _nm = new Matrix3();
+
+function materialSlot(name, unknown) {
+  const key = String(name || '').replace(/\.\d+$/, '');
+  const slot = SHIP_GLB_MATERIAL_SLOT[key];
+  if (slot !== undefined) return slot;
+  unknown.add(key || '(bez nazwy)');
+  return M.PANEL;
+}
+
+/** Mapa wysokości rzutu z góry (siatka `cell` j.): góra i dół bryły w każdej komórce. */
+export function buildHeightMap(position, index, cell) {
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (let i = 0; i < position.length; i += 3) {
+    const x = position[i], y = position[i + 1];
+    if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+  }
+  const W = Math.max(1, Math.ceil((x1 - x0) / cell) + 1), H = Math.max(1, Math.ceil((y1 - y0) / cell) + 1);
+  const top = new Float32Array(W * H).fill(-Infinity);
+  const bot = new Float32Array(W * H).fill(Infinity);
+  const put = (ix, iy, z) => {
+    if (ix < 0 || iy < 0 || ix >= W || iy >= H) return;
+    const p = iy * W + ix;
+    if (z > top[p]) top[p] = z;
+    if (z < bot[p]) bot[p] = z;
+  };
+  for (let t = 0; t < index.length; t += 3) {
+    const a = index[t] * 3, b = index[t + 1] * 3, c = index[t + 2] * 3;
+    const ax = (position[a] - x0) / cell, ay = (position[a + 1] - y0) / cell, az = position[a + 2];
+    const bx = (position[b] - x0) / cell, by = (position[b + 1] - y0) / cell, bz = position[b + 2];
+    const cx = (position[c] - x0) / cell, cy = (position[c + 1] - y0) / cell, cz = position[c + 2];
+    const area = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+    const ix0 = Math.floor(Math.min(ax, bx, cx)), ix1 = Math.ceil(Math.max(ax, bx, cx));
+    const iy0 = Math.floor(Math.min(ay, by, cy)), iy1 = Math.ceil(Math.max(ay, by, cy));
+    // wierzchołki zawsze (pionowe ściany i trójkąty mniejsze od komórki)
+    put(Math.round(ax), Math.round(ay), az); put(Math.round(bx), Math.round(by), bz); put(Math.round(cx), Math.round(cy), cz);
+    if (Math.abs(area) < 1e-9) continue;
+    const inv = 1 / area;
+    for (let iy = iy0; iy <= iy1; iy++) {
+      for (let ix = ix0; ix <= ix1; ix++) {
+        const l0 = ((bx - ix) * (cy - iy) - (by - iy) * (cx - ix)) * inv;
+        const l1 = ((cx - ix) * (ay - iy) - (cy - iy) * (ax - ix)) * inv;
+        const l2 = 1 - l0 - l1;
+        if (l0 < -1e-4 || l1 < -1e-4 || l2 < -1e-4) continue;
+        put(ix, iy, l0 * az + l1 * bz + l2 * cz);
+      }
+    }
+  }
+  return { x0, y0, cell, W, H, top, bot };
+}
+
+function sampleMap(map, arr, x, y) {
+  const ix = Math.round((x - map.x0) / map.cell), iy = Math.round((y - map.y0) / map.cell);
+  if (ix < 0 || iy < 0 || ix >= map.W || iy >= map.H) return NaN;
+  const v = arr[iy * map.W + ix];
+  return Number.isFinite(v) ? v : NaN;
+}
+
+/** Wysokość pokładu: mediana górnych wysokości zajętych komórek (osie dysz SIDE — połowa burty). */
+function deckHeight(map) {
+  const vals = [];
+  for (let i = 0; i < map.top.length; i++) if (Number.isFinite(map.top[i])) vals.push(map.top[i]);
+  if (!vals.length) return 0;
+  vals.sort((a, b) => a - b);
+  return vals[Math.floor(vals.length * 0.5)];
+}
+
+/**
+ * Scena glTF (three, po parse) → dane modelu: { position, normal, uv, mat, index, vertexCount, triangleCount,
+ * unknownMaterials, bounds }. glTF +Y w górę → układ modeli gry (X dziób, Y = −y sprite'a, Z w górę):
+ * (x, y, z) = (x_gltf, −z_gltf, y_gltf).
+ */
+export function shipGlbDataFromScene(scene) {
+  scene.updateMatrixWorld(true);
+  const pos = [], nrm = [], uvs = [], mat = [], idx = [];
+  const unknown = new Set();
+  scene.traverse((o) => {
+    if (!o.isMesh || !o.geometry) return;
+    const g = o.geometry;
+    const P = g.attributes.position, N = g.attributes.normal;
+    if (!P) return;
+    const slot = materialSlot(Array.isArray(o.material) ? o.material[0]?.name : o.material?.name, unknown);
+    const base = pos.length / 3;
+    _nm.getNormalMatrix(o.matrixWorld);
+    for (let i = 0; i < P.count; i++) {
+      _vp.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld);
+      const px = _vp.x, py = -_vp.z, pz = _vp.y;
+      if (N) _vn.fromBufferAttribute(N, i).applyMatrix3(_nm).normalize(); else _vn.set(0, 1, 0);
+      const nx = _vn.x, ny = -_vn.z, nz = _vn.y;
+      pos.push(px, py, pz);
+      nrm.push(nx, ny, nz);
+      // rzut pudełkowy jak MeshBuilder3D._v (uvScale 1)
+      const ax = Math.abs(nx), ay = Math.abs(ny), az = Math.abs(nz);
+      if (az >= ax && az >= ay) uvs.push(px, py);
+      else if (ax >= ay) uvs.push(py, pz);
+      else uvs.push(px, pz);
+      mat.push(slot);
+    }
+    const flip = o.matrixWorld.determinant() < 0;
+    if (g.index) {
+      for (let i = 0; i + 2 < g.index.count; i += 3) {
+        const a = g.index.getX(i) + base, b = g.index.getX(i + 1) + base, c = g.index.getX(i + 2) + base;
+        if (flip) idx.push(a, c, b); else idx.push(a, b, c);
+      }
+    } else {
+      for (let i = 0; i + 2 < P.count; i += 3) {
+        if (flip) idx.push(base + i, base + i + 2, base + i + 1); else idx.push(base + i, base + i + 1, base + i + 2);
+      }
+    }
+  });
+  const vc = pos.length / 3;
+  const position = Float32Array.from(pos);
+  const bounds = { min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity] };
+  for (let i = 0; i < position.length; i += 3) {
+    for (let k = 0; k < 3; k++) {
+      const v = position[i + k];
+      if (v < bounds.min[k]) bounds.min[k] = v;
+      if (v > bounds.max[k]) bounds.max[k] = v;
+    }
+  }
+  return {
+    position,
+    normal: Float32Array.from(nrm),
+    uv: Float32Array.from(uvs),
+    mat: Float32Array.from(mat),
+    index: vc > 65535 ? Uint32Array.from(idx) : Uint16Array.from(idx),
+    vertexCount: vc,
+    triangleCount: idx.length / 3,
+    unknownMaterials: [...unknown],
+    bounds
+  };
+}
+
+/** ArrayBuffer GLB → dane modelu (shipGlbDataFromScene). Działa też w Node (dekoder meshopt — WebAssembly). */
+export async function parseShipGlb(arrayBuffer) {
+  await MeshoptDecoder.ready;
+  return new Promise((resolve, reject) => {
+    const loader = new GLTFLoader();
+    loader.setMeshoptDecoder(MeshoptDecoder);
+    loader.parse(arrayBuffer, '', (gltf) => {
+      try { resolve(shipGlbDataFromScene(gltf.scene)); } catch (e) { reject(e); }
+    }, reject);
+  });
+}
+
+/** Część modelu z interfejsem MeshBuilder3D (build / toGeometry / vcount) — kopie tablic, jak budowniczy. */
+export class ShipGlbBuilder {
+  constructor(data) { this.data = data; this.source = 'glb'; }
+  vcount() { return this.data.vertexCount; }
+  build() {
+    const d = this.data;
+    return {
+      position: Float32Array.from(d.position), normal: Float32Array.from(d.normal), uv: Float32Array.from(d.uv),
+      mat: Float32Array.from(d.mat), index: d.index.slice(), vertexCount: d.vertexCount, triangleCount: d.triangleCount
+    };
+  }
+  toGeometry(THREE, scale = 1) {
+    const d = this.build();
+    if (scale !== 1) for (let i = 0; i < d.position.length; i++) d.position[i] *= scale;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(d.position, 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(d.normal, 3));
+    g.setAttribute('uv', new THREE.BufferAttribute(d.uv, 2));
+    g.setAttribute('aMat', new THREE.BufferAttribute(d.mat, 1));
+    g.setIndex(new THREE.BufferAttribute(d.index, 1));
+    g.computeBoundingBox();
+    g.computeBoundingSphere();
+    return g;
+  }
+}
+
+/**
+ * Wynik w kształcie buildShip3D (ships3D.js) z danych pliku. `spec` — wpis SHIP3D_MODELS (etykieta, frakcja, sprite).
+ * Wieże, dysze, lampy i mostki rysuje gra ze swoich danych — listy puste.
+ */
+export function shipGlbHull(id, data, spec = {}, lods = null) {
+  const b = data.bounds;
+  const cell = Math.max(0.5, (b.max[0] - b.min[0]) / 1024);
+  const hm = buildHeightMap(data.position, data.index, cell);
+  const deckZ = deckHeight(hm);
+  return {
+    id,
+    label: spec.label || id,
+    faction: spec.faction || 'terran',
+    tier: spec.tier || null,
+    editorKey: spec.editor || null,
+    profile: id,
+    sprite: { width: b.max[0] - b.min[0], height: b.max[1] - b.min[1] },
+    scale: 1,
+    palette: SHIP_GLB_PALETTES.tn,
+    deckZ,
+    builder: new ShipGlbBuilder(data),
+    // poziomy szczegółów (LOD0 = builder): ten sam układ atrybutów — ten sam pipeline; brak pliku poziomu — sąsiedni
+    lodBuilders: (lods || [data]).map((d) => new ShipGlbBuilder(d || data)),
+    source: 'glb',
+    file: SHIP_GLB_MODELS[id]?.file || null,
+    mounts: [], nozzles: [], rcs: [], hangars: [], lights: [], bridges: [], hexlanceMuzzle: null,
+    heightAt: (x, y) => sampleMap(hm, hm.top, x, y),
+    bottomAt: (x, y) => sampleMap(hm, hm.bot, x, y),
+    contains: (x, y) => Number.isFinite(sampleMap(hm, hm.top, x, y))
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Rejestr (id → dane pliku); buildShip3D pyta synchronicznie
+// ---------------------------------------------------------------------------
+const _data = new Map();     // id → dane modelu (LOD0)
+const _lods = new Map();     // id → [dane LOD0, LOD1, LOD2] (brakujący plik — dane sąsiedniego poziomu)
+const _state = new Map();    // id → 'loading' | 'ready' | 'failed'
+let _loading = null;
+
+/** Czy model ma wpis GLB w tej sesji (`?statkiGlb=0` / window.__SHIP_GLB = false — dawne modele, A/B). */
+export function shipGlbEnabled(config = null, search = '') {
+  if (config && config.shipGlb === false) return false;
+  try {
+    const q = search ? new URLSearchParams(search) : null;
+    if (q && q.get('statkiGlb') === '0') return false;
+  } catch (e) { /* bez adresu */ }
+  return true;
+}
+
+/** Stan modelu GLB: 'ready' | 'loading' | 'failed' | null (bez wpisu GLB). */
+export function shipGlbState(id) {
+  if (!SHIP_GLB_MODELS[id]) return null;
+  return _state.get(id) || null;
+}
+
+/** Dane modelu z pliku (gotowe, LOD0) albo null. */
+export function shipGlbData(id) { return _data.get(id) || null; }
+
+/** Dane poziomów szczegółów [LOD0, LOD1, LOD2] (gotowe) albo null. */
+export function shipGlbLods(id) { return _lods.get(id) || null; }
+
+/** Rejestracja danych (loader, testy w Node): `lods` — [LOD0, LOD1, LOD2] albo samo LOD0. */
+export function registerShipGlb(id, data, lods = null) {
+  const list = [];
+  for (let k = 0; k < SHIP_GLB_LODS; k++) list.push((lods && lods[k]) || null);
+  list[0] = data;
+  for (let k = 1; k < SHIP_GLB_LODS; k++) if (!list[k]) list[k] = list[k - 1];
+  _data.set(id, data);
+  _lods.set(id, list);
+  _state.set(id, 'ready');
+}
+
+async function fetchArrayBuffer(url) {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return r.arrayBuffer();
+}
+
+/**
+ * Wczytuje pliki wszystkich modeli z SHIP_GLB_MODELS (raz — kolejne wywołania: ta sama obietnica). Nie odrzuca:
+ * błąd pliku = ostrzeżenie, model zostaje dawny (ships3D.js).
+ */
+export function loadShipGlbs({ fetchFn = fetchArrayBuffer, enabled = true } = {}) {
+  if (_loading) return _loading;
+  if (!enabled) { _loading = Promise.resolve({ files: [], disabled: true }); return _loading; }
+  for (const id of Object.keys(SHIP_GLB_MODELS)) if (!_state.has(id)) _state.set(id, 'loading');
+  _loading = Promise.all(Object.entries(SHIP_GLB_MODELS).map(async ([id, m]) => {
+    try {
+      const t0 = typeof performance !== 'undefined' ? performance.now() : 0;
+      const data = await parseShipGlb(await fetchFn(shipGlbUrl(m.file)));
+      if (data.unknownMaterials.length) console.warn(`[statki GLB] ${m.file}: nieznane materiały ${data.unknownMaterials.join(', ')} — PANEL`);
+      // LOD1 / LOD2 (równolegle): brak pliku = ostrzeżenie, poziom bierze sąsiedni (registerShipGlb)
+      const more = await Promise.all(Array.from({ length: SHIP_GLB_LODS - 1 }, (_, i) => i + 1).map(async (k) => {
+        try { return await parseShipGlb(await fetchFn(shipGlbUrl(m.file, k))); } catch (e) {
+          console.warn(`[statki GLB] ${m.file}_lod${k}: ${e?.message || e} — poziom z sąsiedniego`);
+          return null;
+        }
+      }));
+      const lods = [data, ...more];
+      registerShipGlb(id, data, lods);
+      return { id, file: m.file, ok: true, triangles: lods.map((d) => d?.triangleCount || 0), ms: Math.round((typeof performance !== 'undefined' ? performance.now() : 0) - t0) };
+    } catch (err) {
+      _state.set(id, 'failed');
+      console.warn(`[statki GLB] ${m.file}: ${err?.message || err} — dawny model z ships3D.js`);
+      return { id, file: m.file, ok: false };
+    }
+  })).then((files) => ({ files }));
+  return _loading;
+}
+
+/** Testy: zapomina stan rejestru. */
+export function resetShipGlbs() { _data.clear(); _lods.clear(); _state.clear(); _loading = null; }

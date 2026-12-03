@@ -609,7 +609,7 @@ export function slagChutePath() {
   return filletPath([P(NACZYNIE.profile[2][0] - 20, D.exitY), P(610, D.exitY), P(D.r1, ySlant), P(D.r1, yKnee), P(D.r, top + 40), P(D.r, top - 20)], [0, 30, 60, 60, 40, 0]);
 }
 
-function buildSlagDock(B) {
+function buildSlagDock(B, { outlet = true, dock = 0 } = {}) {
   const D = DOK_ZUZLA;
   const F = slagDockFrame();
   const y = HALA.deckY;
@@ -661,10 +661,11 @@ function buildSlagDock(B) {
     B.paint(...AMBER, OTO.lampa, 0.8);
     B.abox(p[0], y + D.h + 6.4, p[1], 3.4, 0.6, 3.4);
   }
-  // granulat: siatka 12 × 9 (wysokość liczy shader z wypełnienia; aM = u, v ∈ −1…1)
+  // granulat: siatka 12 × 9 (wysokość liczy shader z wypełnienia; aM = u, v ∈ −1…1); parametr — numer doku (bateria:
+  // wysokość każdego doku z jego kotła — opcja `docks3`; domyślnie 0)
   const nu = 12; const nv = 9;
   const iu = hl - t; const iv = hw - t;
-  B.paint(...SLAG, OTO.granulat, 0);
+  B.paint(...SLAG, OTO.granulat, dock);
   for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) {
     const u0 = -1 + (2 * i) / nu; const u1 = -1 + (2 * (i + 1)) / nu;
     const v0 = -1 + (2 * j) / nv; const v1 = -1 + (2 * (j + 1)) / nv;
@@ -673,8 +674,9 @@ function buildSlagDock(B) {
     V(u0, v0); V(u1, v1); V(u1, v0);
   }
   B.move(0, 0, 0);
-  // wylot w dnie do sieci ringu: przenośnik kryty od skrzyni do krawędzi pokładu (+z)
-  {
+  // wylot w dnie do sieci ringu: przenośnik kryty od skrzyni do krawędzi pokładu (+z) — (bateria pieców: bez przenośnika,
+  // wylot w dnie skrzyni prosto w pokład; przenośnik szedłby przez sąsiedni kocioł)
+  if (outlet) {
     const a = along(0, hw);
     const z1 = HALA.deck.z1 - 12;
     B.paint(...STEEL, OTO.stal);
@@ -857,18 +859,25 @@ function buildFlaps(B) {
 
 /**
  * Cała siatka stała otoczenia. Zwraca liczbę wierzchołków. `opts.bayInlet` — otwór taśmy rudy (kompleks huty),
- * `opts.exitOpen` — tory wyjazdu kaset i kręgów bez dachów i czół (kompleks huty: wyrób widoczny aż do placu odbioru).
+ * `opts.exitOpen` — tory wyjazdu kaset i kręgów bez dachów i czół (kompleks huty: wyrób widoczny aż do placu odbioru),
+ * `opts.vessel === false` — bez makiety naczynia, nośnej, skrzyni zatoki i pomostu (rysuje je wzorzec wyglądu kotła —
+ * `../kociol/`; domyślnie makieta zostaje: strona wytopu bez zmian).
  */
 export function buildFormingStatic(B, opts = {}) {
-  buildVessel(B);
-  buildSupport(B);
-  buildBayBox(B, opts);
-  buildPlatform(B);
+  if (opts.vessel !== false) {
+    buildVessel(B);
+    buildSupport(B);
+    buildBayBox(B, opts);
+    buildPlatform(B);
+  }
   buildHallDeck(B);
-  buildOxygenPlant(B);
-  buildOxygenSupports(B);
-  buildSlagDock(B);
-  buildDrainPipe(B);
+  if (opts.battery) buildBatteryParts(B, opts.battery);
+  else {
+    buildOxygenPlant(B);
+    buildOxygenSupports(B);
+    buildSlagDock(B);
+    buildDrainPipe(B);
+  }
   buildFlaps(B);
   buildLineField(B);
   buildRollingMill(B);
@@ -876,4 +885,188 @@ export function buildFormingStatic(B, opts = {}) {
   buildDivider(B, { exitOpen: !!opts.exitOpen });
   B.move(0, 0, 0);
   return B.n;
+}
+
+// ---------------------------------------------------------------------------
+// (bateria pieców — etap U) części przy kotłach i droga metalu baterii (opcja `battery` — domyślnie wyłączona)
+
+/** Buduje `fn` w układzie kotła i przesuwa nowe wierzchołki o (dx, dz) w układ linii. */
+function shiftBuild(B, dx, dz, fn) {
+  const n0 = B.n;
+  fn();
+  for (let i = n0; i < B.n; i++) { B.pos[i * 3] += dx; B.pos[i * 3 + 2] += dz; }
+}
+
+/**
+ * PION RURY GAZU kotła baterii (układ kotła): wyjście z wierzchu kołnierza (płyta, pierścień), rura po kołnierzu, pion po
+ * płaszczu na promieniu `r1` przez płaszczyznę gry i przez pokład (kołnierz w pokładzie) do biegu pod pokładem na `yUnder`
+ * (rura zbiorcza do separatora — bryły zestawu w budowli baterii). Te same liczby co `buildOxygenPlant` (`KOMORA.gaz.pipe`).
+ */
+function buildGasPion(B, yUnder) {
+  const K = KOMORA;
+  const P = K.gaz.pipe;
+  const a = P.az * DEG;
+  const c = Math.cos(a); const sn = Math.sin(a);
+  const pts = [[c * P.r0, K.deckY, sn * P.r0], [c * P.r0, P.y, sn * P.r0], [c * P.r1, P.y, sn * P.r1], [c * P.r1, yUnder, sn * P.r1]];
+  const path = filletPath(pts, [0, P.y - K.deckY, P.bend, 0]);
+  const st = path.pieces[0].type === 'arc' ? path.pieces[0].s : path.pieces[0].a;
+  B.paint(...DARK, OTO.stal);
+  B.disc(st[0], K.deckY + 0.7, st[2], 0, 1, 0, P.r + 12, 32);
+  B.paint(...STEEL, OTO.stal);
+  sweepTube(B, path, P.r, 24, 0, path.len);
+  const q = new Float64Array(6);
+  B.paint(...DARK, OTO.stal);
+  const arcs = path.pieces.filter((pc) => pc.type === 'arc');
+  for (const sAt of [arcs[0].s0 + arcs[0].len + 6, arcs[1].s0 - 6, arcs[1].s0 + arcs[1].len + 6]) {
+    pathSample(path, sAt, q);
+    B.tube(q[0] - q[3] * 2.5, q[1] - q[4] * 2.5, q[2] - q[5] * 2.5, q[0] + q[3] * 2.5, q[1] + q[4] * 2.5, q[2] + q[5] * 2.5, P.r + 3.2, P.r + 3.2, 24, true);
+  }
+  // przejście przez pokład: kołnierz z pasem
+  const vx = c * P.r1; const vz = sn * P.r1;
+  B.paint(...YELLOW, OTO.farba);
+  B.tube(vx, HALA.deckY + 4, vz, vx, HALA.deckY, vz, P.r + 12, P.r + 12, 24, true);
+  B.paint(...DARK, OTO.stal);
+  B.tube(vx, HALA.deckY + 9, vz, vx, HALA.deckY + 4, vz, P.r + 5, P.r + 5, 24, true);
+}
+
+/**
+ * RURA GAŁĘZI (układ linii): kołnierz pod dyszą kotła (cx, cz), płaszcz wzdłuż drogi `path` (`filletPath`), opaski co ~110 j.,
+ * podpory z pokładu (`supports` [x, z] — oś rury pozioma na `SPUST.y`); `lip` — czoło wylewki z otworem (gałąź K-S, która
+ * prowadzi dalej przez kolektor do dzisiejszej wargi).
+ */
+function buildBranchPipe(B, br, field = null) {
+  const S = SPUST;
+  const P = br.path;
+  const q = new Float64Array(6);
+  const cx = br.cx; const cz = br.cz;
+  B.paint(...STEEL, OTO.stal);
+  B.tube(cx, S.y0 + 6, cz, cx, S.y0 - 10, cz, 104, 104, 64, true);
+  B.paint(...DARK, OTO.stal);
+  for (let k = 0; k < 16; k++) {
+    const a = (k / 16) * TAU;
+    B.abox(cx + Math.cos(a) * 98, S.y0 - 2, cz + Math.sin(a) * 98, 3, 9, 3);
+  }
+  B.paint(0.085, 0.082, 0.08, OTO.rura, 0);
+  // (bateria, etap 6 — opcja `fieldFrom`) PRZEWÓD POLA rysuje obraz gałęzi (`kompleks/galezieObraz.js`): tu zostaje zamknięta
+  // rura pod kołnierzem kotła (do `fieldFrom` drogi), a w gałęzi K-S także wylewka od czoła kolektora (`field.kolX`)
+  const sOpen = field ? Math.min(P.len - 2, field.from + 8) : P.len - 2;
+  sweepTube(B, P, S.rOut, 40, 4, sOpen, 0.06);
+  if (field && br.lip) {
+    let sK = P.len - 2;
+    for (let s = 0; s <= P.len; s += 0.5) { pathSample(P, s, q); if (q[0] >= field.kolX) { sK = s; break; } }
+    sweepTube(B, P, S.rOut, 40, sK, P.len - 2, 0.06);
+  }
+  B.paint(...DARK, OTO.stal);
+  for (let sAt = 150; sAt < (field ? Math.min(field.from - 10, P.len - 60) : P.len - 60); sAt += 110) {
+    pathSample(P, sAt, q);
+    B.tube(q[0] - q[3] * 6, q[1] - q[4] * 6, q[2] - q[5] * 6, q[0] + q[3] * 6, q[1] + q[4] * 6, q[2] + q[5] * 6, S.rOut + 3.5, S.rOut + 3.5, 40, true);
+  }
+  if (br.lip) {
+    pathSample(P, P.len, q);
+    const tx = q[3]; const ty = q[4];
+    const lip = [q[0], q[1]];
+    B.paint(...STEEL, OTO.stal);
+    B.tube(lip[0] - tx * 22, lip[1] - ty * 22, 0, lip[0], lip[1], 0, S.rOut + 6, S.rOut + 6, 48, false);
+    const ux = -ty; const uy = tx;
+    const n = 48;
+    for (let k = 0; k < n; k++) {
+      const a0 = (k / n) * TAU; const a1 = ((k + 1) / n) * TAU;
+      const P2 = (r, a) => [lip[0] + ux * Math.cos(a) * r, lip[1] + uy * Math.cos(a) * r, Math.sin(a) * r];
+      const A = P2(SPUST.klapy.rAp, a0); const Bq = P2(S.rOut + 6, a0); const C = P2(S.rOut + 6, a1); const D2 = P2(SPUST.klapy.rAp, a1);
+      B.v(A[0], A[1], A[2], tx, ty, 0); B.v(Bq[0], Bq[1], Bq[2], tx, ty, 0); B.v(C[0], C[1], C[2], tx, ty, 0);
+      B.v(A[0], A[1], A[2], tx, ty, 0); B.v(C[0], C[1], C[2], tx, ty, 0); B.v(D2[0], D2[1], D2[2], tx, ty, 0);
+    }
+    B.paint(0.06, 0.03, 0.02, OTO.wylewka, 0);
+    const back = 46;
+    for (let k = 0; k < n; k++) {
+      const a0 = (k / n) * TAU; const a1 = ((k + 1) / n) * TAU;
+      const r = SPUST.klapy.rAp;
+      const Pt = (a, d) => [lip[0] - tx * d + ux * Math.cos(a) * r, lip[1] - ty * d + uy * Math.cos(a) * r, Math.sin(a) * r];
+      const Nn = (a) => [-ux * Math.cos(a), -uy * Math.cos(a), -Math.sin(a)];
+      const A = Pt(a0, 0); const Bq = Pt(a0, back); const C = Pt(a1, back); const D2 = Pt(a1, 0);
+      const na = Nn(a0); const nb = Nn(a1);
+      B.v(A[0], A[1], A[2], ...na); B.v(C[0], C[1], C[2], ...nb); B.v(Bq[0], Bq[1], Bq[2], ...na);
+      B.v(A[0], A[1], A[2], ...na); B.v(D2[0], D2[1], D2[2], ...nb); B.v(C[0], C[1], C[2], ...nb);
+    }
+    B.paint(0.03, 0.012, 0.008, OTO.wylewka, 0);
+    B.disc(lip[0] - tx * back, lip[1] - ty * back, 0, tx, ty, 0, SPUST.klapy.rAp, 48);
+  }
+  // podpory z pokładu hali: słup, stopa, siodło z obejmą (siodło w poprzek rury); przy przewodzie pola — w obrazie gałęzi
+  for (const [x, z] of field ? [] : br.supports) {
+    const yb = S.y - S.rOut;
+    let tx = 1; let tz = 0;
+    { let best = Infinity; for (let sAt = 0; sAt <= P.len; sAt += 5) { pathSample(P, sAt, q); const d = Math.hypot(q[0] - x, q[2] - z); if (d < best) { best = d; tx = q[3]; tz = q[5]; } } }
+    const l = Math.hypot(tx, tz) || 1; tx /= l; tz /= l;
+    B.paint(...STEEL, OTO.stal);
+    B.abox(x, (yb - 14 + HALA.deckY) / 2, z, 16, (yb - 14 - HALA.deckY) / 2, 16);
+    B.paint(...FRAME, OTO.stal);
+    B.box(x, yb - 8, z, tx * 26, 0, tz * 26, 0, 8, 0, -tz * 40, 0, tx * 40);
+    B.abox(x, HALA.deckY + 8, z, 34, 8, 34);
+    B.paint(...DARK, OTO.stal);
+    B.tube(x - tx * 7, S.y, z - tz * 7, x + tx * 7, S.y, z + tz * 7, S.rOut + 4, S.rOut + 4, 40, true);
+  }
+}
+
+/**
+ * KOLEKTOR (układ linii): walczak wzdłuż x (`x0…x1`, promień `r`, oś na `y`) z dennicami, kołnierze, dwie stopy na
+ * pokładzie hali, króćce gałęzi bocznych (±z) i pas sygnałowy; w nim zbiegają się gałęzie, dalej dzisiejsza wylewka.
+ */
+function buildCollector(B, K) {
+  const y = K.y;
+  const yb = y - K.r;
+  B.paint(0.085, 0.082, 0.08, OTO.rura, 0);
+  B.tube(K.x0, y, 0, K.x1, y, 0, K.r, K.r, 48, true);
+  B.paint(...DARK, OTO.stal);
+  for (const x of [K.x0 + 4, K.x1 - 4]) B.tube(x - 5, y, 0, x + 5, y, 0, K.r + 8, K.r + 8, 48, true);
+  // króćce gałęzi bocznych (kołnierze na boku walczaka)
+  for (const sz of [-1, 1]) B.tube(K.x, y, sz * (K.r - 6), K.x, y, sz * (K.r + 14), K.rOut + 8, K.rOut + 8, 40, true);
+  // pas sygnałowy na grzbiecie i znak strefy (czerwień)
+  B.paint(...YELLOW, OTO.pasy, 0);
+  B.abox((K.x0 + K.x1) / 2, y + K.r + 0.8, 0, (K.x1 - K.x0) / 2 - 16, 0.8, 18);
+  // stopy (siodła) na pokładzie hali
+  for (const x of [K.x0 + 22, K.x1 - 22]) {
+    B.paint(...FRAME, OTO.stal);
+    B.abox(x, (yb + HALA.deckY) / 2, 0, 14, (yb - HALA.deckY) / 2, K.r * 0.8);
+    B.abox(x, HALA.deckY + 7, 0, 30, 7, K.r);
+  }
+}
+
+/** ZAWÓR GAŁĘZI (układ linii): korpus na rurze (oś `dir`), napęd z kołem w żółci, lampa stanu. */
+function buildBranchValve(B, V, rOut, y) {
+  const d = V.dir;
+  const h = 30;
+  B.paint(...STEEL, OTO.stal);
+  B.tube(V.x - d[0] * h, y, V.z - d[2] * h, V.x + d[0] * h, y, V.z + d[2] * h, rOut + 14, rOut + 14, 40, true);
+  B.paint(...DARK, OTO.stal);
+  for (const s2 of [-1, 1]) B.tube(V.x + d[0] * s2 * (h + 2), y, V.z + d[2] * s2 * (h + 2), V.x + d[0] * s2 * (h + 8), y, V.z + d[2] * s2 * (h + 8), rOut + 18, rOut + 18, 40, true);
+  // napęd na grzbiecie: skrzynka, wrzeciono, koło
+  B.abox(V.x, y + rOut + 30, V.z, 22, 16, 22);
+  B.tube(V.x, y + rOut + 46, V.z, V.x, y + rOut + 70, V.z, 4, 4, 10);
+  B.paint(...YELLOW, OTO.farba);
+  B.torus(V.x, y + rOut + 72, V.z, 0, 1, 0, 20, 2.4, 32, 6);
+  B.paint(...AMBER, OTO.lampa, 0.8);
+  B.abox(V.x + 14, y + rOut + 47, V.z + 14, 3, 1.2, 3);
+}
+
+/**
+ * Części baterii w siatce otoczenia: przy każdym kotle (`kettles` [{ dx, dz }] — przesunięcie w układ linii) dok żużla z
+ * rurą (bez przenośnika wylotu), wsporniki i pion rury gazu do biegu pod pokładem (`gasUnderY`, wysokość komory); rury
+ * gałęzi (`branches` [{ path, cx, cz, lip, supports }]), kolektor (`collector`) i zawory gałęzi (`valves`).
+ */
+function buildBatteryParts(B, bat) {
+  bat.kettles.forEach((k, i) => {
+    shiftBuild(B, k.dx, k.dz, () => {
+      buildSlagDock(B, { outlet: false, dock: bat.docks3 ? i : 0 });
+      buildOxygenSupports(B);
+      buildGasPion(B, bat.gasUnderY);
+    });
+  });
+  // (etap 6, opcja `fieldFrom` — domyślnie wyłączona) gałęzie jako przewody pola, kolektor i zawory gałęzi rysuje obraz
+  // gałęzi (`kompleks/galezieObraz.js`, `fieldKol`); tu zostają zamknięte odcinki rury pod kotłami i wylewka K-S
+  const field = bat.fieldFrom > 0 ? { from: bat.fieldFrom, kolX: bat.collector.x0 } : null;
+  for (const br of bat.branches) buildBranchPipe(B, br, field);
+  if (!bat.fieldKol) {
+    buildCollector(B, bat.collector);
+    for (const V of bat.valves) buildBranchValve(B, V, SPUST.rOut, SPUST.y);
+  }
 }

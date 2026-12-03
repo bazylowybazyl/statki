@@ -159,6 +159,9 @@ export function createHaloRing(options = {}) {
     const topSplit = layout.flightLevel !== 'roof';
     const structure = new HaloStructure({ layout, uniforms, surfaceUniforms: terrain.surfaceUniforms, domain, part: topSplit ? 'rest' : 'all' });
     const structureTop = topSplit ? new HaloStructure({ layout, uniforms, surfaceUniforms: terrain.surfaceUniforms, domain, part: 'top' }) : null;
+    // wnętrze kadłuba (tylne strony powłoki) — widać je tylko w przekroju: dach nad wąwozem schowany z zoomem,
+    // wycięcia, kamera pod dachem nad kadłubem (reguła ring-halo, „DACH NAD KADŁUBEM”)
+    const structureInner = topSplit ? new HaloStructure({ layout, uniforms, surfaceUniforms: terrain.surfaceUniforms, domain, part: 'inner' }) : null;
     const clouds = new HaloClouds({ layout, uniforms, surfaceUniforms: terrain.surfaceUniforms, domain, quality });
     const shell = new HaloAirShell({ layout, uniforms, surfaceUniforms: terrain.surfaceUniforms, domain, quality });
     // M3: dach, kratownice, kolej, port — plan w czystym JS, render instancjami
@@ -201,13 +204,14 @@ export function createHaloRing(options = {}) {
       });
     }
     const k7 = k7Halls[0] || null;
-    return { maps, terrain, structure, structureTop, clouds, shell, mega, city, k7, k7Halls, plan, domain, quality, landmarks, domes };
+    return { maps, terrain, structure, structureTop, structureInner, clouds, shell, mega, city, k7, k7Halls, plan, domain, quality, landmarks, domes };
   }
 
   function attachParts() {
     if (!parts) return;
     group.add(parts.terrain.mesh, parts.structure.mesh, parts.clouds.mesh, parts.shell.mesh, parts.mega.group, parts.city.group);
     if (parts.structureTop) group.add(parts.structureTop.mesh);
+    if (parts.structureInner) group.add(parts.structureInner.mesh);
     for (const hall of parts.k7Halls) group.add(hall.root);
     applyLayers();
     applySun();
@@ -223,7 +227,7 @@ export function createHaloRing(options = {}) {
   // Zwolnienie zestawu brył (podpiętego albo porzuconego przed podpięciem); mapy
   // porzuconego zestawu zwalnia finally budowy.
   function disposeSet(set, withMaps) {
-    for (const key of ['terrain', 'structure', 'structureTop', 'clouds', 'shell']) {
+    for (const key of ['terrain', 'structure', 'structureTop', 'structureInner', 'clouds', 'shell']) {
       const part = set[key];
       if (!part) continue;
       group.remove(part.mesh);
@@ -244,7 +248,7 @@ export function createHaloRing(options = {}) {
   // wszystkie bryły i dach hal K-7 w drugim stanie (statek w hali — przezroczysty).
   function prewarmParts(set, alive) {
     const prewarm = state.options.prewarm;
-    const objects = [set.terrain.mesh, set.structure.mesh, set.structureTop?.mesh, set.clouds.mesh, set.shell.mesh, set.mega.group, set.city.group];
+    const objects = [set.terrain.mesh, set.structure.mesh, set.structureTop?.mesh, set.structureInner?.mesh, set.clouds.mesh, set.shell.mesh, set.mega.group, set.city.group];
     for (const hall of set.k7Halls) objects.push(hall.root);
     const jobs = [prewarm(objects.filter(Boolean), { name: `ring ${layout?.planetProfile?.key || 'halo'}: bryły`, alive })];
     for (const hall of set.k7Halls) {
@@ -259,14 +263,14 @@ export function createHaloRing(options = {}) {
   function applyVisible(part, visible) {
     const p = parts?.[part];
     if (p?.mesh) p.mesh.visible = !!visible && !(part === 'structureTop' && parts.fgFadeHidden);
+    if (part === 'structure' && parts?.structureInner) parts.structureInner.mesh.visible = !!visible;
     else if (p?.group) p.group.visible = !!visible;
   }
 
-  // Dach nad płaszczyzną gry całkiem wygaszony (uFgFade.x = 0 — kamera tuż nad nim): każdy fragment
-  // górnej ściany i brył dachu odpada w haloFgClip, a światła dachu mają barwę 0 — ale `discard` w WGSL
-  // (Tint na D3D12: „demote to helper”) nie kończy wykonania, więc pełne cieniowanie konstrukcji szło
-  // na cały kadr. Zadanie 23: przy pełnym zaniku bez rysunku (obraz ten sam, bez kosztu GPU); siatki
-  // wracają z widocznością sprzed zaniku (setVisible części, `src.total > 0` brył dachu).
+  // Górna ściana całkiem poza kadrem (kamera gry pod jej spodem): bez rysunku — `discard` w WGSL (Tint na
+  // D3D12: „demote to helper”) nie kończy wykonania, a odcinanie pasów kadrem nie zna kamery pod ścianą.
+  // Zadanie 23 (dawniej przy uFgFade.x = 0; od poprawki „dach nad kadłubem” dach nad pełną bryłą kadłuba
+  // nie znika z zoomem); siatki wracają z widocznością sprzed ukrycia (setVisible części, `src.total > 0` brył dachu).
   function setFgFadeHidden(hidden) {
     if (!parts || !!parts.fgFadeHidden === hidden) return;
     parts.fgFadeHidden = hidden;
@@ -300,6 +304,7 @@ export function createHaloRing(options = {}) {
     parts.terrain.mesh.layers.set(pick('terrain'));
     parts.structure.mesh.layers.set(pick('structure'));
     parts.structureTop?.mesh.layers.set(fgOr('structure'));
+    parts.structureInner?.mesh.layers.set(pick('structure'));
     parts.clouds.mesh.layers.set(pick('clouds'));
     parts.shell.mesh.layers.set(pick('shell'));
     for (const m of parts.mega.bgMeshes) m.layers.set(pick('mega'));
@@ -412,6 +417,7 @@ export function createHaloRing(options = {}) {
       terrain.update({ camLocal, refS, camera, ringMatrixWorld: group.matrixWorld });
       parts.structure.update(frustum, refS);
       parts.structureTop?.update(frustum, refS);
+      parts.structureInner?.update(frustum, refS);
       // górna ściana nad płaszczyzną gry (HALO_FG): w kamerze gry dach nad
       // wąwozem habitatu zdjęty przy zoomie rozgrywki, cały dach znika, gdy
       // kamera zejdzie nisko nad nim; wycięcia tylko w kamerze gry (rzut na z = 0)
@@ -429,13 +435,18 @@ export function createHaloRing(options = {}) {
       } else {
         fg.set(1, 0, 1e6, layout.radii.floorTop);
       }
-      setFgFadeHidden(!(fg.x > 0));
+      // Dach nad kadłubem nie znika (haloFgVisibility), więc siatki dachu idą do rysunku, dopóki cokolwiek z górnej
+      // ściany może być w kadrze: kamera gry patrzy w dół, więc pod spodem górnej ściany (z < topIn) cała ściana
+      // i bryły dachu są za nią.
+      setFgFadeHidden(!!view.gameView && layout.flightLevel !== 'roof' && camLocal.z < layout.z.topIn);
       parts.clouds.update(frustum, refS);
       parts.shell.update(frustum, refS, layout.isInsideAir(camLocal.x, camLocal.y, camLocal.z));
       // rozmiar piksela: minimum świateł pozycyjnych, próg budynków i drzew
       const pe = camera.projectionMatrix.elements[5];
       const vh = Number(view.viewportHeight) || 1080;
-      const pixelAngle = camera.isPerspectiveCamera && pe > 0 ? 2 / (pe * vh) : 0;
+      // kamera ortho (pochylona kamera gry — HaloRingGame) podaje kąt piksela perspektywy o tym samym oku
+      const pixelAngle = Number(view.pixelAngle) > 0 ? Number(view.pixelAngle)
+        : camera.isPerspectiveCamera && pe > 0 ? 2 / (pe * vh) : 0;
       if (parts.mega.group.visible) {
         if (pixelAngle > 0) parts.mega.setPixelAngle(pixelAngle);
         parts.mega.update(frustum, camLocal);

@@ -119,14 +119,7 @@ function configureShipGeometry(ship) {
     ship.sideGunsRight.push({ x: Math.round(xLocal), y: Math.round(visualHH - inset) });
   }
 
-  const podW = Math.round(30 * spriteScale), podH = Math.round(60 * spriteScale);
   const bT = ship.visual.turretBottom, tT = ship.visual.turretTop;
-  ship.pods = [
-    { offset: { x: -bT.x, y: bT.y }, w: podW, h: podH },
-    { offset: { x: bT.x, y: bT.y }, w: podW, h: podH },
-    { offset: { x: -tT.x, y: tT.y }, w: podW, h: podH },
-    { offset: { x: tT.x, y: tT.y }, w: podW, h: podH }
-  ];
 
   ship.turret = ship.turret || { angle: 0, angVel: 0, maxSpeed: 2.2, maxAccel: 12.0, damping: 3.0, recoil: [0, 0], recoilMax: 12, recoilRecover: 48, recoilKick: 14 };
   ship.turret2 = ship.turret2 || { angle: 0, angVel: 0, maxSpeed: 2.2, maxAccel: 12.0, damping: 3.0, recoil: [0, 0], recoilMax: 12, recoilRecover: 48, recoilKick: 14 };

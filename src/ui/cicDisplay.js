@@ -327,8 +327,11 @@ export function getCicEntitySpriteRotation(entity) {
 
 // Połowy boków prostokąta ekranu (osiowego) opisanego na obróconym kadłubie — ramka zaznaczenia
 // jednostek (src/ui/commandOverlay.js). 0 / 0, gdy kadłub nie ma wymiarów.
-/** Półwymiary ramki kadłuba na ekranie [px]; roll — obrót kadru (kąt ekranu = kąt świata − roll; CIC: 0). */
-export function getCicEntityScreenHalfExtents(entity, zoom, out = { hx: 0, hy: 0 }, roll = 0) {
+/**
+ * Półwymiary ramki kadłuba na ekranie [px]; roll — obrót kadru (kąt ekranu = kąt świata − roll; CIC: 0); ys — skala
+ * pionowa płaszczyzny gry przy pochylonej kamerze (cos tilt, src/ui/planeShapes.js; CIC i widok z góry: 1).
+ */
+export function getCicEntityScreenHalfExtents(entity, zoom, out = { hx: 0, hy: 0 }, roll = 0, ys = 1) {
   const metrics = getEntityHullMetrics(entity, zoom);
   const w = metrics.drawW;
   const h = metrics.drawH;
@@ -342,6 +345,7 @@ export function getCicEntityScreenHalfExtents(entity, zoom, out = { hx: 0, hy: 0
   const s = Math.abs(Math.sin(angle));
   out.hx = (w * c + h * s) * 0.5;
   out.hy = (w * s + h * c) * 0.5;
+  if (ys > 0 && ys < 1) out.hy *= ys;
   return out;
 }
 
@@ -640,7 +644,11 @@ function drawShipSilhouette(ctx, entity, screenX, screenY, metrics, palette, acc
   const angle = Number.isFinite(Number(options?.angle))
     ? Number(options.angle)
     : readSignedNumber(entity?.angle, 0);
-  ctx.rotate(angle + getEntitySpriteRotation(entity));
+  // sylwetka leży na płaszczyźnie gry: pochylona kamera ściska ją w pionie (options.ys = cos tilt), obrót kadru
+  // odejmuje roll (CIC — widok z góry bez obrotu: 1 i 0)
+  const ys = Number(options?.ys);
+  if (ys > 0 && ys < 1) ctx.scale(1, ys);
+  ctx.rotate(angle - (Number(options?.roll) || 0) + getEntitySpriteRotation(entity));
   ctx.globalAlpha = readPositiveNumber(options?.alpha, 0.98);
   ctx.drawImage(bodyCanvas, -drawW * 0.5, -drawH * 0.5, drawW, drawH);
   if (options?.outline) {

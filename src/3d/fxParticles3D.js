@@ -44,9 +44,11 @@ import * as THREE from 'three/webgpu';
 import { createCanvas2D } from './canvas2d.js';
 import {
   Fn, If, Discard, attribute, varying, uv, vec2, vec3, vec4, cos, sin, cross, length, max, normalize, select,
-  positionGeometry, modelViewMatrix, modelPosition, cameraPosition, cameraViewMatrix, cameraProjectionMatrix
+  positionGeometry, modelViewMatrix, modelPosition, cameraPosition, cameraViewMatrix, cameraProjectionMatrix,
+  float, dot, mix, sqrt, step
 } from 'three/tsl';
 import { Core3D } from './core3d.js';
+import { billboard3DUniforms } from './tsl/billboard3D.js';
 import { sceneOriginNearCamera } from './sceneOrigin.js';
 import { SimClock, CLOCK_RENDER } from '../game/simClock.js';
 import { ActiveCarrier } from '../game/carrierVelocity.js';
@@ -437,6 +439,18 @@ function fxGraphs() {
     return vec4(vCol.mul(t.rgb), a);
   })();
 
+  // KAMERA POCHYLONA (audyt efektów 2026-12-03): kamera ortho patrzy prosto w dół, a pochylenie to ścięcie rzutu
+  // y' = y_widoku · cos + z_widoku · sin — przesunięcie w przestrzeni widoku wychodziło w kadrze elipsą × cos. Kwad
+  // okrągły na ekranie: pionowe przesunięcie widoku × 1 / cos (z widoku bez zmian — głębia i warstwa jak dawniej;
+  // bank rysuje bez testu głębi). 1 / cos = √(1 + |tk|²) (tk = −tg · (sin roll, cos roll)); z góry i w kamerach 3D
+  // tk = 0 → dokładnie 1 — obraz bit w bit. Kierunek na ekranie: (x, y · cos + z · sin) widoku.
+  const TK = billboard3DUniforms.uTiltK;
+  const tiltTan2 = dot(TK, TK);
+  const tiltInvCos = sqrt(float(1.0).add(tiltTan2));
+  const tiltCos = float(1.0).div(tiltInvCos);
+  const tiltSin = sqrt(tiltTan2).mul(tiltCos);
+  const tiltOn = step(1e-12, tiltTan2);
+
   // Bilboardy: dym, opary, rdzeń rozbłysku, żagwie. iPos względem mesh.position
   // (początek przy kamerze) — modelViewMatrix z kontekstu (highPrecision, double na CPU).
   const bb = Fn(() => {
@@ -444,7 +458,7 @@ function fxGraphs() {
     const c = cos(I_DATA.y).toVar();
     const s = sin(I_DATA.y).toVar();
     const p = positionGeometry.xy.mul(I_DATA.x).toVar();
-    mv.xy.addAssign(vec2(p.x.mul(c).sub(p.y.mul(s)), p.x.mul(s).add(p.y.mul(c))));
+    mv.xy.addAssign(vec2(p.x.mul(c).sub(p.y.mul(s)), p.x.mul(s).add(p.y.mul(c)).mul(tiltInvCos)));
     return cameraProjectionMatrix.mul(mv);
   })();
 
@@ -452,7 +466,8 @@ function fxGraphs() {
   // punktu świata: różnica dużych liczb najpierw (±0,5 j. float32 nic tu nie znaczy).
   const plume = Fn(() => {
     const axis = normalize(I_DIR).toVar();
-    const toCam = normalize(cameraPosition.sub(modelPosition).sub(I_POS)).toVar();
+    // kamera pochylona: „do kamery” = przeciwnie do przodu ścięcia (kamera ortho z góry dawała pion — jęzor leżał płasko)
+    const toCam = mix(normalize(cameraPosition.sub(modelPosition).sub(I_POS)), billboard3DUniforms.uCamFwd.negate(), tiltOn).toVar();
     const side = cross(axis, toCam).toVar();
     const l = length(side).toVar();
     side.assign(select(l.greaterThan(1e-4), side.div(max(l, 1e-4)), vec3(1.0, 0.0, 0.0)));
@@ -464,11 +479,13 @@ function fxGraphs() {
   // (mat3(viewMatrix) · kierunek = viewMatrix · vec4(kierunek, 0)).
   const crossQuad = Fn(() => {
     const mv = modelViewMatrix.mul(vec4(I_POS, 1.0)).toVar();
-    const a = cameraViewMatrix.mul(vec4(normalize(I_DIR), 0.0)).xy.toVar();
+    const av = cameraViewMatrix.mul(vec4(normalize(I_DIR), 0.0)).xyz.toVar();
+    // kierunek lufy NA EKRANIE (ścięcie kamery pochylonej; z góry: xy widoku)
+    const a = vec2(av.x, av.y.mul(tiltCos).add(av.z.mul(tiltSin))).toVar();
     const l = length(a).toVar();
     a.assign(select(l.greaterThan(1e-4), a.div(max(l, 1e-4)), vec2(1.0, 0.0)));
     const pt = vec2(positionGeometry.x.mul(I_DATA.x), positionGeometry.y.mul(I_DATA.y)).toVar();
-    mv.xy.addAssign(vec2(pt.x.mul(a.x).sub(pt.y.mul(a.y)), pt.x.mul(a.y).add(pt.y.mul(a.x))));
+    mv.xy.addAssign(vec2(pt.x.mul(a.x).sub(pt.y.mul(a.y)), pt.x.mul(a.y).add(pt.y.mul(a.x)).mul(tiltInvCos)));
     return cameraProjectionMatrix.mul(mv);
   })();
 

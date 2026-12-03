@@ -123,6 +123,7 @@ export function createHaloUniforms(layout) {
     uCamLocal: v3(),
     uRefRel: v3(),     // P_ref − C (liczone w double na CPU)
     uRefBasis: v4(1, 0, 0, 0), // cos θ_ref, sin θ_ref, θ_ref, s_ref
+    uOrthoEyeDz: num(0), // wysokość oka kamery ringu − oka passa ortho Core3D (haloProjectRel; ustawia HaloRingGame)
     // warstwy
     uLayers: v4(1, 1, 1, 1),   // chmury, światła miast, statki, drzewa
     uCloudParams: v4(820, 520, 6.0, 0.05), // wysokość, grubość, wiatr (j./s), więcej chmur (+)

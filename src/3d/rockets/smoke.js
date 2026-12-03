@@ -29,6 +29,12 @@
 //
 // Bufory storage (limit 8 na etap — PLAN §3): stan 6 × vec4 + zlecenia w JEDNYM buforze
 // (4 × vec4 na zlecenie; demo miało 4 osobne = 10 w kernelu emisji).
+//
+// KAMERA POCHYLONA (audyt efektów 2026-12-03 § 2.4, 4): z cząstki (sP.z) to kolejność warstw; obraz kłębu leży na
+// wysokości ZDARZENIA `zi` (sV.z — ruchu w pionie cząstki nie mają; wpis `s.zi` zerowany po zapisie, `spawn(…, zi)`,
+// domyślnie 0 — płaszczyzna gry): wierzchołek przesunięty o tiltLayerShift(z − zi). Kłąb twarzą do kamery (osie
+// billboard3D), kąt toru przeniesiony do osi kadru, normalna kuli z powrotem do świata. Mapa gęstości (samocień) zostaje
+// płaska — pozycja NIEPRZESUNIĘTA. Z góry bit w bit.
 
 import * as THREE from 'three/webgpu';
 import {
@@ -40,6 +46,7 @@ import { SMOKE_PALETTES, SMOKE_DRAG } from './palette.js';
 import { createShiftKernel } from '../fx/gpuPoolOrigin.js';
 import { sunVisibility } from '../sunShadowMask.js';
 import { CZYSZCZENIE_AB, renderCzyszczac } from '../czyszczenieWPassie.js';
+import { billboard3DUniforms, tiltLayerShift } from '../tsl/billboard3D.js';
 
 export const SMOKE_CAP = 1 << 19;
 export const SPAWN_CAP = 1 << 14;
@@ -80,21 +87,23 @@ export class SmokeSystem {
     this.stats = { spawned: 0, alive: 0, steps: 0, dropped: 0 };
     // Wpis roboczy dla push(): pętle klatki (smuga rakiet, odłamki) wypełniają pola zamiast
     // przekazywać liczby przez argumenty (V8 opakowuje je w obiekty przy wywołaniu, którego
-    // nie wklei). Pola jak argumenty spawn; angle = NaN — kąt losowy.
-    this.s = { x: 0, y: 0, z: 0, vx: 0, vy: 0, cx: 0, cy: 0, size0: 0, growth: 0, life: 0, temp: 0, pal: 0, opacity: 0, age: 0, angle: NaN };
+    // nie wklei). Pola jak argumenty spawn; angle = NaN — kąt losowy; zi — z obrazu (kamera pochylona), zerowane
+    // po zapisie (kto nie poda wysokości — płaszczyzna gry).
+    this.s = { x: 0, y: 0, z: 0, vx: 0, vy: 0, cx: 0, cy: 0, size0: 0, growth: 0, life: 0, temp: 0, pal: 0, opacity: 0, age: 0, angle: NaN, zi: 0 };
 
     this.sP = instancedArray(SMOKE_CAP, 'vec4').setName('rocketSmokeP'); // xyz (lokalnie), wiek
-    this.sV = instancedArray(SMOKE_CAP, 'vec4').setName('rocketSmokeV'); // ruch własny, życie
+    this.sV = instancedArray(SMOKE_CAP, 'vec4').setName('rocketSmokeV'); // ruch własny xy, z obrazu, życie
     this.sC = instancedArray(SMOKE_CAP, 'vec4').setName('rocketSmokeC'); // nośnik xy (scena), rozmiar0, przyrost
     this.sD = instancedArray(SMOKE_CAP, 'vec4').setName('rocketSmokeD'); // żar0, paleta(+kąt), ziarno, krycie0
     this.sL = instancedArray(SMOKE_CAP, 'vec4').setName('rocketSmokeL'); // światło punktowe rgb, T słońca
     this.sM = instancedArray(SMOKE_CAP, 'vec4').setName('rocketSmokeM'); // kierunek światła, przesłonięcie
 
-    // Zlecenia z CPU: pozycja świata w double (przeliczana przy wysyłce), reszta float32.
+    // Zlecenia z CPU: pozycja świata w double (przeliczana przy wysyłce), reszta float32 (14 liczb: … 12 krycie,
+    // 13 z obrazu).
     this._qx = new Float64Array(SPAWN_CAP);
     this._qy = new Float64Array(SPAWN_CAP);
     this._qdata = new Float32Array(SPAWN_CAP * 14);
-    // Bufor zleceń na GPU: 4 × vec4 na zlecenie (A pozycja + wiek, B ruch + życie, C nośnik +
+    // Bufor zleceń na GPU: 4 × vec4 na zlecenie (A pozycja + wiek, B ruch xy + z obrazu + życie, C nośnik +
     // rozmiar + przyrost, D żar + paleta + ziarno + krycie). Zakres wysyłki na stałe.
     this.q = attributeArray(SPAWN_CAP * 4, 'vec4').setName('rocketSmokeQ');
     this._q = this.q.value.array;
@@ -223,7 +232,8 @@ export class SmokeSystem {
       const C = sC.element(instanceIndex).toVar();
       const D = sD.element(instanceIndex).toVar();
       const p = P.xyz.toVar();
-      const v = V.xyz.toVar();
+      // Ruch własny tylko w płaszczyźnie (V.z = z obrazu — bez całkowania i oporu; z cząstki stoi jak dawniej, gdy V.z = 0).
+      const v = V.xy.toVar();
       const age = P.w.add(U.dt).toVar();
       const pal0 = this._palette(D.y, 0).toVar();
       const pal2 = this._palette(D.y, 2).toVar();
@@ -280,9 +290,9 @@ export class SmokeSystem {
       const ramp = float(1.0).sub(exp(age.div(-0.9)));
       const vt = c1.add(c2.mul(0.5)).mul(pal2.w.mul(ramp).mul(U.turbGain));
 
-      p.addAssign(vec3(v.xy.add(C.xy).add(vt), v.z).mul(U.dt));
+      p.addAssign(vec3(v.xy.add(C.xy).add(vt), 0.0).mul(U.dt));
       sP.element(instanceIndex).assign(vec4(p, age));
-      sV.element(instanceIndex).assign(vec4(v, V.w));
+      sV.element(instanceIndex).assign(vec4(v, V.z, V.w));
     })().compute(SMOKE_CAP).setName('rocketSmokeStep');
 
     // Światło (raz na klatkę, po mapie gęstości i siatce świateł tej klatki).
@@ -354,6 +364,7 @@ export class SmokeSystem {
       const opacity = this._opacity(D, age, life, pal3.y).toVar();
       const temp = D.x.mul(exp(age.negate().div(max(pal1.w, 0.01)))).toVar();
       vA.assign(vec4(D.z.mul(17.3).fract(), D.z.mul(31.7).fract(), age.div(max(life, 1e-3)), temp));
+      const flat = vec3(P.xy.add(off), P.z);
       if (!densityOnly) {
         const L = sL.element(instanceIndex);
         const M = sM.element(instanceIndex);
@@ -366,12 +377,27 @@ export class SmokeSystem {
         const hot = pal1.xyz;
         const warm = pal2.xyz;
         const glow = mix(warm, hot, smoothstep(0.35, 1.0, temp)).mul(smoothstep(0.015, 0.3, temp)).mul(temp);
-        vE.assign(vec4(glow.mul(U.emitGain), cr));
-        vF.assign(vec4(sr, smoothstep(0.1, 1.0, age.div(max(life, 1e-3))), D.z, 0.0));
-      } else {
-        vD.assign(vec4(0.0, 0.0, 0.0, opacity));
+        // Kamery 3D i pochylona: kłąb w płaszczyźnie kadru; kierunek toru (scena) rzutowany na osie kadru — wstęga
+        // świeżej smugi dalej leży wzdłuż toru widzianego w kadrze. Z góry (uBill3D = 0) dawny kąt bit w bit.
+        const B3 = billboard3DUniforms;
+        const ex = cr.mul(B3.uCamRight.x).add(sr.mul(B3.uCamRight.y));
+        const ey = cr.mul(B3.uCamUp.x).add(sr.mul(B3.uCamUp.y));
+        const el = sqrt(ex.mul(ex).add(ey.mul(ey))).toVar();
+        const okS = el.greaterThan(1e-4);
+        const crS = select(okS, ex.div(max(el, 1e-4)), float(1.0));
+        const srS = select(okS, ey.div(max(el, 1e-4)), float(0.0));
+        const crB = mix(cr, crS, B3.uBill3D).toVar();
+        const srB = mix(sr, srS, B3.uBill3D).toVar();
+        const offB = vec2(qq.x.mul(crB).sub(qq.y.mul(srB)), qq.x.mul(srB).add(qq.y.mul(crB))).mul(size).toVar();
+        const bill = P.xyz.add(B3.uCamRight.mul(offB.x)).add(B3.uCamUp.mul(offB.y));
+        vE.assign(vec4(glow.mul(U.emitGain), crB));
+        vF.assign(vec4(srB, smoothstep(0.1, 1.0, age.div(max(life, 1e-3))), D.z, 0.0));
+        // Obraz na z obrazu (V.z) — przesunięcie warstwy przy kamerze pochylonej.
+        return mix(flat, bill, B3.uBill3D).add(tiltLayerShift(P.z.sub(V.z)));
       }
-      return vec3(P.xy.add(off), P.z);
+      vD.assign(vec4(0.0, 0.0, 0.0, opacity));
+      // Mapa gęstości (samocień z góry): pozycja NIEPRZESUNIĘTA, płaski kwad — jak dawniej.
+      return flat;
     })();
 
     const noiseTex = this.noise2D;
@@ -415,7 +441,10 @@ export class SmokeSystem {
       const sr = vF.x;
       const qs = vec2(qq.x.mul(cr).sub(qq.y.mul(sr)), qq.x.mul(sr).add(qq.y.mul(cr)));
       const nz = sqrt(max(float(1.0).sub(r2), 0.0)).add(0.25);
-      const N = normalize(vec3(qs.mul(0.85).add(n.zw.sub(0.5).mul(0.7)), nz)).toVar();
+      const N0 = normalize(vec3(qs.mul(0.85).add(n.zw.sub(0.5).mul(0.7)), nz));
+      // Kamery 3D i pochylona: normalna w osiach kadru (prawo, góra, ku kamerze) → świat; z góry bit w bit.
+      const B3 = billboard3DUniforms;
+      const N = mix(N0, B3.uCamRight.mul(N0.x).add(B3.uCamUp.mul(N0.y)).sub(B3.uCamFwd.mul(N0.z)), B3.uBill3D).toVar();
       const ndl = dot(N, U.sunDir);
       const wrap = clamp(ndl.add(0.25).div(1.25), 0.0, 1.0);
       // Maska cienia słońca gry (cień planety, kadłubów): gaśnie tylko człon słońca.
@@ -477,19 +506,21 @@ export class SmokeSystem {
    * Zlecenie cząstki (ŚWIAT gry: x, y w double). Parametry: z sceny, ruch własny (vx, vy
    * świata), nośnik (cx, cy świata), rozmiar0 [j.], przyrost [j./√s], życie [s], żar 0..1,
    * paleta, krycie, wiek początkowy [s] (ruch o ten wiek dolicza wołający), kąt toru
-   * (świat, null = losowy).
+   * (świat, null = losowy), z obrazu (zi — wysokość zdarzenia przy kamerze pochylonej, 0 = płaszczyzna gry).
    */
-  spawn(x, y, z, vx, vy, cx, cy, size0, growth, life, temp, pal, opacity, age = 0, angle = null) {
+  spawn(x, y, z, vx, vy, cx, cy, size0, growth, life, temp, pal, opacity, age = 0, angle = null, zi = 0) {
     const s = this.s;
     s.x = x; s.y = y; s.z = z; s.vx = vx; s.vy = vy; s.cx = cx; s.cy = cy;
     s.size0 = size0; s.growth = growth; s.life = life; s.temp = temp; s.pal = pal; s.opacity = opacity;
-    s.age = age; s.angle = angle === null ? NaN : angle;
+    s.age = age; s.angle = angle === null ? NaN : angle; s.zi = zi;
     return this.push();
   }
 
-  /** Zlecenie z wpisu roboczego `s` (pola jak argumenty spawn). */
+  /** Zlecenie z wpisu roboczego `s` (pola jak argumenty spawn; z obrazu zi — zerowane po zapisie). */
   push() {
     const s = this.s;
+    const zi = s.zi;
+    s.zi = 0;
     const i = this.spawnCount;
     if (i >= SPAWN_CAP) { this.stats.dropped++; return false; }
     this.spawnCount = i + 1;
@@ -505,6 +536,7 @@ export class SmokeSystem {
     Q[o + 2] = s.vx; Q[o + 3] = -s.vy; Q[o + 4] = life;
     Q[o + 5] = s.cx; Q[o + 6] = -s.cy; Q[o + 7] = s.size0; Q[o + 8] = s.growth;
     Q[o + 9] = s.temp; Q[o + 10] = s.pal + Math.min(a01, 0.999); Q[o + 11] = this.rng.next(); Q[o + 12] = s.opacity;
+    Q[o + 13] = zi;
     if (life > this.maxLife) this.maxLife = life;
     return true;
   }
@@ -592,7 +624,7 @@ export class SmokeSystem {
       const g = i * 16;
       const o = i * 14;
       G[g] = this._qx[i] - ox; G[g + 1] = -this._qy[i] - oy; G[g + 2] = Q[o]; G[g + 3] = Q[o + 1];
-      G[g + 4] = Q[o + 2]; G[g + 5] = Q[o + 3]; G[g + 6] = 0; G[g + 7] = Q[o + 4];
+      G[g + 4] = Q[o + 2]; G[g + 5] = Q[o + 3]; G[g + 6] = Q[o + 13]; G[g + 7] = Q[o + 4];
       G[g + 8] = Q[o + 5]; G[g + 9] = Q[o + 6]; G[g + 10] = Q[o + 7]; G[g + 11] = Q[o + 8];
       G[g + 12] = Q[o + 9]; G[g + 13] = Q[o + 10]; G[g + 14] = Q[o + 11]; G[g + 15] = Q[o + 12];
     }

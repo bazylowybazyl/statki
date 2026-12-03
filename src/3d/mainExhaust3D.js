@@ -30,9 +30,14 @@
 import * as THREE from 'three';
 import { NodeMaterial, StorageBufferAttribute } from 'three/webgpu';
 import {
-  Fn, attribute, clamp, dot, exp, float, floor, fract, int, inverseSqrt, max, min, mix, pow,
-  positionGeometry, select, smoothstep, storage, texture, uniform, uv, varying, vec2, vec3, vec4
+  Fn, attribute, cameraProjectionMatrix, clamp, dot, exp, float, floor, fract, int, inverseSqrt, max, min, mix, pow,
+  positionGeometry, positionView, positionWorld, select, smoothstep, sqrt, step, storage, texture, uniform, uv, varying,
+  vec2, vec3, vec4
 } from 'three/tsl';
+// Struga w obrazie z wysokością (2026-12-03): kwad wokół osi dyszy twarzą do kamery (billboard3D.js — z góry dawna
+// prostopadła w płaszczyźnie, bit w bit), głębia w warstwie kadłuba (modelSlabDepth.js — jak bryła modelu).
+import { streakAcross, billboard3DUniforms } from './tsl/billboard3D.js';
+import { modelSlabDepthOnNode, SLAB_HULL } from './ships3d/modelSlabDepth.js';
 import { zbierzZakres, zbierzZakresy, zbierzZakresyCaly } from './zakresyWysylki.js';
 import { WARIANT_INSTANCJI } from './rozgrzewka.js';
 import { Core3D } from './core3d.js';
@@ -58,7 +63,20 @@ const PAL_L = 16;
 
 // Pod kadłubem, jak dawny płomień (grupa dyszy siedziała na z = −5): kadłub
 // pisze głębię na z ≈ 0, więc struga wychodzi spod rufy, a nie maluje się po niej.
+// Obraz z wysokością (kamera pochylona, kamery 3D) i okręt z modelem 3D: struga na osi dzwonu modelu (push: p.z), głębia
+// w warstwie kadłuba (p.zb, p.zt) — MAIN_EXHAUST_Z zostaje dla widoku z góry i okrętów bez modelu.
 export const MAIN_EXHAUST_Z = -5.0;
+// Wiersze bufora właścicieli (dysz) na GPU: vec4 na wiersz, OWNER_VEC4 wierszy na dyszę —
+//   A (x − początek, y − początek, dx, dy) — wylot i kierunek wydechu w płaszczyźnie gry,
+//   B (z osi, zb, zt, —) — wysokość osi dyszy i zakres z bryły kadłuba (zt > zb: głębia w warstwie kadłuba),
+//   C (żar wylotu, paleta, promień wylotu, —) — rozżarzony wylot dzwonu (0 — bez wylotu w tej klatce).
+const OWNER_VEC4 = 3;
+// Rozżarzony wylot dzwonu (obraz z wysokością, okręt z modelem): dysk w płaszczyźnie wylotu, widoczny, gdy patrzy się
+// w dyszę. Promień × MOUTH_R promienia wylotu, dysk wysunięty o MOUTH_OUT promienia za marker, jasność × MOUTH_GAIN
+// (środek nad progiem bloomu — gorące gardło, brzeg w barwie strugi pod progiem).
+const MOUTH_R = 0.92;
+const MOUTH_OUT = 0.05;
+const MOUTH_GAIN = 0.32;
 // Skok pozycji dyszy ponad tę prędkość to teleport / podmiana kadłuba, nie lot
 // (warp w najwyższym biegu to 80 000 j./s) — iskry nie dziedziczą wtedy „prędkości”.
 const TELEPORT_SPEED = 250000;
@@ -159,9 +177,24 @@ const jetCloud = /*@__PURE__*/ Fn(([p]) =>
 // iC = (paleta, gradient, właściciel, —). Martwa struga (wiek ≥ życie) zwija kwad do zera — bez fragmentów.
 const JET_CLOCK_WRAP = 256;
 
+// Głębia strugi i wylotu w warstwie kadłuba (jak modelSlabDepth.js): z świata fragmentu → warstwa [lo, hi] przez zakres
+// bryły kadłuba (zb, zt) z wiersza B właściciela. W kamerze pochylonej wyżej = bliżej kamery na tym samym promieniu,
+// więc wysoka rufa zasłania strugę, która od niej odchodzi, a struga lecąca ku kamerze leży przed rufą. Bez zakresu
+// (zt ≤ zb: widok z góry, okręt bez modelu) i w kamerach 3D (warstwa wyłączona) — zwykła głębia.
+function slabDepthNode(vSlab) {
+  return Fn(() => {
+    const zw = positionWorld.z;
+    const t = clamp(zw.sub(vSlab.x).div(max(vSlab.y.sub(vSlab.x), 1e-3)), 0, 1);
+    const zm = mix(float(SLAB_HULL.lo), float(SLAB_HULL.hi), t);
+    const on = step(0.5, modelSlabDepthOnNode).mul(step(vSlab.x.add(1e-3), vSlab.y));
+    const zv = positionView.z.add(zm.sub(zw).mul(on));
+    const clip = cameraProjectionMatrix.mul(vec4(positionView.x, positionView.y, zv, 1));
+    return clip.z.div(clip.w);
+  })();
+}
+
 function makeJetMaterial(atlasTex, ownerNode) {
   const U = uniformsAdapter({
-    uZ: uniform(MAIN_EXHAUST_Z),
     // faza płynięcia szumu — ∫flow·dt liczone na CPU
     uFlowPh: uniform(0),
     // zegar strug (zawinięty co JET_CLOCK_WRAP s) — wiek strugi = uClock − narodziny
@@ -183,17 +216,22 @@ function makeJetMaterial(atlasTex, ownerNode) {
   const ease = float(1.0).sub(pow(om, 2.6));
   const len = select(alive, mix(iA.x, iA.y, ease), float(0));
   const wid = select(alive, mix(iA.z, iA.w, ease), float(0));
-  const own = ownerNode.element(int(iC.z));
+  const ob = int(iC.z).mul(OWNER_VEC4);
+  const own = ownerNode.element(ob);              // A: wylot, kierunek wydechu
+  const ownB = ownerNode.element(ob.add(1));      // B: z osi dyszy, zakres z bryły kadłuba
 
   const m = new NodeMaterial();
   m.name = 'MainExhaustJets';
   m.positionNode = Fn(() => {
     const dir = own.zw;
     const axis = dir.mul(inverseSqrt(max(dot(dir, dir), 1e-12))).toVar();
-    const side = vec2(axis.y.negate(), axis.x);              // kwad leży w płaszczyźnie XY
-    const p = own.xy.add(axis.mul(alongLocal.mul(len))).add(side.mul(positionGeometry.x.mul(wid)));
-    return vec3(p, U.uZ);
+    const axis3 = vec3(axis, 0.0);
+    // szerokość: z góry prostopadła w płaszczyźnie XY (dawny kwad, bit w bit), w obrazie z wysokością — prostopadła do
+    // osi i promienia kamery (kwad obrócony wokół osi strugi twarzą do kamery: pełna szerokość w każdym kursie)
+    const across = streakAcross(axis3, vec2(axis.y.negate(), axis.x));
+    return vec3(own.xy, ownB.x).add(axis3.mul(alongLocal.mul(len))).add(across.mul(positionGeometry.x.mul(wid)));
   })();
+  m.depthNode = slabDepthNode(varying(ownB.yz, 'vJetSlab'));
   const vDist = varying(alongLocal.mul(len), 'vDist');
   // alfa: zanik z wiekiem i miękkie wejście w pierwszych 5% życia (dawny CPU: (u / 0,05)² · (3 − 2 u / 0,05))
   const vAlpha = varying(iB.z.mul(pow(om, 1.4)).mul(smoothstep(0.0, 0.05, u)), 'vJetA');
@@ -230,6 +268,60 @@ function makeJetMaterial(atlasTex, ownerNode) {
   m.depthWrite = false;
   m.side = THREE.DoubleSide;
   // Jak ShaderMaterial w WebGL: jeden draw, nie dwa (tył + przód).
+  m.forceSinglePass = true;
+  m.fog = false;
+  m.lights = false;
+  blendAddytywnePremul(m);
+  m.uniforms = U;
+  return m;
+}
+
+// ROZŻARZONY WYLOT DZWONU (2026-12-03): dysk w płaszczyźnie wylotu (prostopadły do osi dyszy — prawdziwa bryła, nie
+// billboard: z boku cienka kreska, z tyłu dyszy niewidoczny), jedna instancja na właściciela (atrybut iO = wiersz). Jasność
+// × to, jak bardzo patrzymy w dyszę (kierunek wydechu ku kamerze), środek gorący (paleta strugi, temperatura 1), brzeg
+// w barwie strugi. Żar 0 (wylot bez modelu, z góry, dysza zwolniona) — kwad zwinięty. Głębia w warstwie kadłuba: gardło
+// w głębi dzwonu chowa się za jego górną wargą, jak w prawdziwej dyszy.
+function makeMouthMaterial(atlasTex, ownerNode) {
+  const U = uniformsAdapter({ uPal: texture(atlasTex) });
+  const ob = int(attribute('iO', 'float')).mul(OWNER_VEC4);
+  const A = ownerNode.element(ob);
+  const B = ownerNode.element(ob.add(1));
+  const C = ownerNode.element(ob.add(2));
+  const on = step(0.002, C.x);
+  const R = C.z.mul(MOUTH_R).mul(on);
+  const m = new NodeMaterial();
+  m.name = 'MainExhaustMouth';
+  const axis = A.zw.mul(inverseSqrt(max(dot(A.zw, A.zw), 1e-12)));
+  m.positionNode = Fn(() => {
+    const ax = axis.toVar();
+    const e1 = vec3(ax.y.negate(), ax.x, 0.0);
+    return vec3(A.xy, B.x).add(vec3(ax, 0.0).mul(C.z.mul(MOUTH_OUT)))
+      .add(e1.mul(positionGeometry.x.mul(R).mul(2.0)))
+      .add(vec3(0.0, 0.0, 1.0).mul(positionGeometry.y.mul(R).mul(2.0)));
+  })();
+  m.depthNode = slabDepthNode(varying(B.yz, 'vMouthSlab'));
+  // patrzymy w dyszę: kierunek wydechu ku kamerze (−przód kamery); w kamerze pochylonej 40° najwyżej sin 40° ≈ 0,64
+  const face = dot(vec3(axis, 0.0), billboard3DUniforms.uCamFwd.negate());
+  const vK = varying(C.x.mul(smoothstep(0.03, 0.4, face)), 'vMouthK');
+  const vPal = varying(C.y, 'vMouthPal');
+  m.fragmentNode = Fn(() => {
+    // clamp: MSAA ekstrapoluje varyingi poza trójkąt (NaN w HalfFloat rozlewa bloom)
+    const q = clamp(uv(), 0.0, 1.0).mul(2.0).sub(1.0).toVar();
+    const r2 = dot(q, q);
+    const r = sqrt(r2);
+    const core = exp(r2.mul(-3.5));
+    const edge = float(1.0).sub(smoothstep(0.72, 1.0, r));
+    const t = clamp(float(0.42).add(core.mul(0.58)), 0.0, 1.0);
+    const row = vPal.mul(PAL_L).add(0.5);   // gradient 0 — barwa u wylotu
+    const pal = U.uPal.sample(vec2(t.mul(PAL_T - 1).add(0.5).div(PAL_T), row.div(PAL_MAX * PAL_L))).rgb;
+    const k = clamp(vK, 0.0, 2.0).mul(edge).mul(float(0.3).add(core.mul(0.7))).mul(MOUTH_GAIN);
+    const c = pal.mul(k).toVar();
+    return vec4(c, min(1.0, max(c.r, max(c.g, c.b))));
+  })();
+  m.transparent = true;
+  m.depthTest = true;
+  m.depthWrite = false;
+  m.side = THREE.DoubleSide;
   m.forceSinglePass = true;
   m.fog = false;
   m.lights = false;
@@ -340,6 +432,15 @@ const owners = {
   y: new Float64Array(MAX_OWNERS),
   dx: new Float32Array(MAX_OWNERS),
   dy: new Float32Array(MAX_OWNERS),
+  // oś dyszy i zakres z bryły kadłuba (wiersz B), żar wylotu dzwonu, paleta i promień wylotu (wiersz C) z ostatniego push;
+  // żar liczy się tylko w klatce push (mouthAt = numer klatki) — dysza bez push w tej klatce nie świeci
+  z: new Float32Array(MAX_OWNERS),
+  zb: new Float32Array(MAX_OWNERS),
+  zt: new Float32Array(MAX_OWNERS),
+  mouth: new Float32Array(MAX_OWNERS),
+  mouthAt: new Int32Array(MAX_OWNERS),
+  pal: new Float32Array(MAX_OWNERS),
+  rad: new Float32Array(MAX_OWNERS),
   free: new Int32Array(MAX_OWNERS),
   freeCount: 0,
   used: 0,
@@ -348,8 +449,10 @@ const owners = {
   pendAt: new Float64Array(MAX_OWNERS),
   pendCount: 0
 };
-// wiersze bufora właścicieli na GPU: (x − początek, y − początek, dx, dy), pisane we flush dla [0, used)
-const ownerRows = new Float32Array(MAX_OWNERS * 4);
+// wiersze bufora właścicieli na GPU (OWNER_VEC4 × vec4 na dyszę — A, B, C wyżej), pisane we flush dla [0, used)
+const ownerRows = new Float32Array(MAX_OWNERS * OWNER_VEC4 * 4);
+// indeksy wierszy dla partii wylotów (atrybut instancji iO: 0, 1, 2, … — stały)
+const mouthIndex = Float32Array.from({ length: MAX_OWNERS }, (_, i) => i);
 
 function allocOwner() {
   if (owners.freeCount > 0) return owners.free[--owners.freeCount];
@@ -361,6 +464,7 @@ function allocOwner() {
 // tam, gdzie były (wiersz właściciela przestaje się ruszać), i dogasają same.
 function freeOwner(k) {
   if (k < 0 || k >= MAX_OWNERS) return;
+  owners.mouth[k] = 0;
   owners.pend[owners.pendCount] = k;
   owners.pendAt[owners.pendCount] = jetClock;
   owners.pendCount++;
@@ -386,11 +490,16 @@ let mat = null;
 let atlas = null;
 let jetAttrs = null;    // atrybuty instancji iA, iB, iC (rekordy strug)
 let ownerAttr = null;   // StorageBufferAttribute wierszy właścicieli
+let mouthMesh = null;   // rozżarzone wyloty dzwonów (instancja na właściciela)
+let mouthGeo = null;
+let mouthMat = null;
 let originX = 0;
 let originY = 0;
 let clock = 0;
 let flowPhase = 0;
 let frameNozzles = 0;
+let frameNo = 0;        // numer klatki (begin) — żar wylotu tylko z push tej klatki
+let frameMouths = 0;    // wyloty z żarem w tej klatce (siatka wylotów widoczna, gdy > 0)
 
 function buildAtlas() {
   const H = THREE.DataUtils.toHalfFloat;
@@ -434,6 +543,19 @@ function makeJetGeometry(jetArrays, ownerArray) {
   return { geo: g, attrs, owner, ownerNode };
 }
 
+// Siatka wylotów: kwad + atrybut instancji iO (wiersz właściciela; licznik instancji = użyte wiersze). Ten sam bufor
+// właścicieli co strugi (jeden węzeł storage).
+function makeMouthGeometry(indexArray) {
+  const base = new THREE.PlaneGeometry(1, 1);
+  const g = new THREE.InstancedBufferGeometry();
+  g.index = base.index;
+  g.setAttribute('position', base.attributes.position);
+  g.setAttribute('uv', base.attributes.uv);
+  g.setAttribute('iO', new THREE.InstancedBufferAttribute(indexArray, 1));
+  g.instanceCount = 0;
+  return g;
+}
+
 function ensureBuilt() {
   if (mesh) return true;
   if (!Core3D.isInitialized || !Core3D.scene) return false;
@@ -452,6 +574,14 @@ function ensureBuilt() {
   mesh.renderOrder = 0;
   mesh.visible = false;
   Core3D.scene.add(mesh);
+  mouthGeo = makeMouthGeometry(mouthIndex);
+  mouthMat = makeMouthMaterial(atlas, built.ownerNode);
+  mouthMesh = new THREE.Mesh(mouthGeo, mouthMat);
+  mouthMesh.name = 'MainExhaustMouths';
+  mouthMesh.frustumCulled = false;
+  mouthMesh.renderOrder = 0;
+  mouthMesh.visible = false;
+  Core3D.scene.add(mouthMesh);
   return true;
 }
 
@@ -472,6 +602,7 @@ export function createMainExhaustState(opts = {}) {
     fresh: true,
     prevX: 0, prevY: 0,
     velX: 0, velY: 0,
+    z: MAIN_EXHAUST_Z,   // wysokość osi dyszy z ostatniego push (iskry startują z dzwonu)
     accJet: fxRandom.next(),
     accTail: fxRandom.next(),
     accSpark: fxRandom.next()
@@ -513,7 +644,7 @@ function spawnSpark(state, x, y, dirX, dirY, S, ps, palIdx, ago, dt, vMin, vMax,
   _pos.set(
     ox + _cone.x * off + _vel.x * ago,
     oy + _cone.y * off + _vel.y * ago,
-    MAIN_EXHAUST_Z
+    state.z
   );
   const cool = _sparkCool[palIdx];
   Fx3D.spark.spawn(_pos, _vel, life, rand(0.5, 1.5), rand(2.5, 7) * S, _sparkCol[palIdx], cool[1], cool[2]);
@@ -534,7 +665,10 @@ function kick(state, p, S, palIdx, grad, str) {
 }
 
 // Dla testów: materiał strugi i atlas palet (bez Core3D).
-export const MainExhaustInternals = Object.freeze({ makeJetMaterial, makeJetGeometry, buildAtlas, MAX_OWNERS });
+export const MainExhaustInternals = Object.freeze({
+  makeJetMaterial, makeJetGeometry, makeMouthMaterial, makeMouthGeometry, buildAtlas, MAX_OWNERS, OWNER_VEC4,
+  MOUTH_R, MOUTH_OUT, MOUTH_GAIN
+});
 
 /* ============================================================================
    API
@@ -565,6 +699,8 @@ export const MainExhaust3D = {
     const step = Math.max(0, Math.min(0.1, Number(dt) || 0));
     clock += step;
     frameNozzles = 0;
+    frameNo = (frameNo + 1) | 0;
+    frameMouths = 0;
   },
 
   /**
@@ -582,6 +718,9 @@ export const MainExhaust3D = {
    *   sparkMul      mnożnik iskier (0 = bez iskier)
    *   pixelRadius   promień dyszy w pikselach ekranu (LOD; 0 — bez strug i iskier, sama moc i żar: dysza za
    *                 kadrem, engineVfxSystem.js)
+   *   z             wysokość osi dyszy (scena; brak — MAIN_EXHAUST_Z, dawna struga pod kadłubem)
+   *   zb, zt        zakres z bryły kadłuba (zt > zb — obraz z wysokością i okręt z modelem: głębia strugi w warstwie
+   *                 kadłuba i rozżarzony wylot dzwonu; inaczej bez wylotu i ze zwykłą głębią)
    *   dt            krok czasu [s]
    */
   push(state, p) {
@@ -590,6 +729,11 @@ export const MainExhaust3D = {
     const dt = Math.max(0, Math.min(0.1, Number(p.dt) || 0));
     const x = p.x;
     const y = p.y;
+    const z = Number.isFinite(p.z) ? p.z : MAIN_EXHAUST_Z;
+    const zb = Number(p.zb) || 0;
+    const zt = Number(p.zt) || 0;
+    const model3D = zt > zb + 1e-3;
+    state.z = z;
 
     if (state.owner < 0) state.owner = allocOwner();
     if (state.fresh) {
@@ -610,6 +754,9 @@ export const MainExhaust3D = {
     if (own >= 0) {
       owners.x[own] = x; owners.y[own] = y;
       owners.dx[own] = p.dirX; owners.dy[own] = p.dirY;
+      owners.z[own] = z;
+      owners.zb[own] = model3D ? zb : 0;
+      owners.zt[own] = model3D ? zt : 0;
     }
 
     const R = Math.max(0, Number(p.radius) || 0);
@@ -642,6 +789,17 @@ export const MainExhaust3D = {
     state.fl = fl;
     const g = fl / 0.55;
     const ps = 0.6 + 0.4 * Math.min(k, 1.5);
+
+    // Rozżarzony wylot dzwonu (okręt z modelem w obrazie z wysokością): żar = moc strugi po rampie (dopalacz do 1,5),
+    // a po zgaszeniu gardło stygnie z bezwładnością dyszy (heat) — × jasność strug (suwak gracza, maskowanie).
+    if (own >= 0) {
+      const mouth = model3D && drawJets ? Math.max(Math.min(k, 1.5), 0.45 * state.heat) * J : 0;
+      owners.mouth[own] = mouth;
+      owners.mouthAt[own] = frameNo;
+      owners.pal[own] = palIdx;
+      owners.rad[own] = R;
+      if (mouth > 0.002) frameMouths++;
+    }
 
     if (pw > 0.01 && drawJets) {
       const ga = lerp(1, g, 0.35);
@@ -700,15 +858,24 @@ export const MainExhaust3D = {
     if (owners.pendCount > 0) releasePendingOwners();
     if (jetClock - lastSweep > JET_SWEEP_EVERY) sweepDeadJets();
 
-    // wiersze właścicieli (dysze tej klatki i zwolnione, których strugi jeszcze żyją) względem początku przy kamerze
+    // wiersze właścicieli (dysze tej klatki i zwolnione, których strugi jeszcze żyją) względem początku przy kamerze:
+    // A — wylot i kierunek, B — oś dyszy i zakres z kadłuba, C — żar wylotu (tylko dysze z push tej klatki)
     const n = owners.used;
     const R = ownerRows;
     for (let k = 0; k < n; k++) {
-      const o = k * 4;
+      const o = k * (OWNER_VEC4 * 4);
       R[o] = owners.x[k] - originX;
       R[o + 1] = owners.y[k] - originY;
       R[o + 2] = owners.dx[k];
       R[o + 3] = owners.dy[k];
+      R[o + 4] = owners.z[k];
+      R[o + 5] = owners.zb[k];
+      R[o + 6] = owners.zt[k];
+      R[o + 7] = 0;
+      R[o + 8] = owners.mouthAt[k] === frameNo ? owners.mouth[k] : 0;
+      R[o + 9] = owners.pal[k];
+      R[o + 10] = owners.rad[k];
+      R[o + 11] = 0;
     }
     sendDirty();
 
@@ -716,7 +883,12 @@ export const MainExhaust3D = {
     const visible = jets.hi > 0 && jetClock - jets.lastBorn < JET_MAX_LIFE;
     if (mesh.visible !== visible) mesh.visible = visible;
     if (geo.instanceCount !== jets.hi) geo.instanceCount = jets.hi;
-    if (visible && n > 0) zbierzZakres(ownerAttr, 0, n * 4);
+    // wyloty dzwonów: tylko gdy któraś dysza tej klatki ma żar (z góry i bez modeli — siatka ukryta, bez rysunku)
+    const mouths = frameMouths > 0 && n > 0;
+    mouthMesh.position.set(originX, originY, 0);
+    if (mouthMesh.visible !== mouths) mouthMesh.visible = mouths;
+    if (mouthGeo.instanceCount !== n) mouthGeo.instanceCount = n;
+    if ((visible || mouths) && n > 0) zbierzZakres(ownerAttr, 0, n * OWNER_VEC4 * 4);
   },
 
   /**
@@ -733,7 +905,7 @@ export const MainExhaust3D = {
     const ease = 1 - Math.pow(om, 2.6);
     const o = i * 4;
     const k = jetC[o + 2];
-    out.x = owners.x[k]; out.y = owners.y[k];
+    out.x = owners.x[k]; out.y = owners.y[k]; out.z = owners.z[k];
     out.len = lerp(jetA[o], jetA[o + 1], ease);
     out.wid = lerp(jetA[o + 2], jetA[o + 3], ease);
     const s = Math.min(1, u / 0.05);
@@ -749,7 +921,20 @@ export const MainExhaust3D = {
   // (`jetCount`) to przegląd 16 384 slotów — tylko dla pomiarów i testów, nie w klatce (klatka workera 2026-11-02:
   // ~30 µs na klatkę w bitwie, wynik nieczytany).
   getStats() {
-    return { nozzles: frameNozzles, draws: mesh && mesh.visible ? 1 : 0 };
+    return { nozzles: frameNozzles, mouths: frameMouths, draws: (mesh && mesh.visible ? 1 : 0) + (mouthMesh && mouthMesh.visible ? 1 : 0) };
+  },
+
+  /**
+   * Lustro CPU wiersza właściciela (testy): wylot dyszy ostatniego push — out = { x, y, z, zb, zt, mouth } (mouth — żar
+   * wylotu dzwonu w tej klatce, 0 bez modelu / z góry); false — dysza bez właściciela.
+   */
+  ownerAt(state, out) {
+    const k = state ? state.owner : -1;
+    if (!(k >= 0 && k < owners.used)) return false;
+    out.x = owners.x[k]; out.y = owners.y[k]; out.z = owners.z[k];
+    out.zb = owners.zb[k]; out.zt = owners.zt[k];
+    out.mouth = owners.mouthAt[k] === frameNo ? owners.mouth[k] : 0;
+    return true;
   },
 
   /** Siatka do kompilacji shadera na ekranie ładowania. */
@@ -759,10 +944,14 @@ export const MainExhaust3D = {
 
   dispose() {
     if (mesh?.parent) mesh.parent.remove(mesh);
+    if (mouthMesh?.parent) mouthMesh.parent.remove(mouthMesh);
     geo?.dispose();
     mat?.dispose();
+    mouthGeo?.dispose();
+    mouthMat?.dispose();
     atlas?.dispose();
     mesh = geo = mat = atlas = null;
+    mouthMesh = mouthGeo = mouthMat = null;
     jetAttrs = null;
     ownerAttr = null;
     jets.head = 0;
@@ -781,7 +970,8 @@ export const MainExhaust3D = {
 // Rozgrzewka (2026-10-17): sam prewarmPass z prewarmFx3D (licznik instancji 0) nie trafiał w klucz prawdziwego rysunku —
 // pierwsza struga w workerze kompilowała pipeline w klatce (`pipeline sync … MainExhaustJets`). Rejestr z licznikiem ≥ 2.
 if (Core3D.warmup) {
-  const strugi = () => (ensureBuilt() ? [mesh] : []);
+  // strugi i rozżarzone wyloty dzwonów (wspólny bufor właścicieli; wylot widać tylko w obrazie z wysokością)
+  const strugi = () => (ensureBuilt() ? [mesh, mouthMesh] : []);
   Core3D.warmup.add({ name: 'struga MAIN', objects: strugi, phase: 'loading', variant: WARIANT_INSTANCJI });
   Core3D.warmup.add({ name: 'struga MAIN (kamery 3D)', objects: strugi, phase: 'loading', ortho: false, variant: WARIANT_INSTANCJI });
 }

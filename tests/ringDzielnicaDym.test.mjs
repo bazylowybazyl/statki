@@ -58,7 +58,9 @@ test('dym: kominy tylko w zakładach z procesem cieplnym; komin stoi na bryle sw
 });
 
 test('dym: każdy komin ma wolny punkt opadania pod końcem toru kłębów (z wiatrem), poza ringiem', () => {
-  assert.equal(chimneys.length, Object.values(KOMINY).reduce((a, l) => a + l.length, 0));
+  // (etap 4b-b) zmienione oczekiwanie: liczba kominów z katalogu albo z układu dzielnicy (`layout.kominy` — huta z baterią
+  // ma trzy kominy zamiast H-1 z katalogu); było: suma katalogu `KOMINY`
+  assert.equal(chimneys.length, ids.reduce((a, id) => a + (layouts[id].kominy || KOMINY[id] || []).length, 0));
   const o = {};
   let downwind = 0;
   for (const c of chimneys) {
@@ -269,4 +271,66 @@ test('dym: wygląd sceny — górna połowa warstwy pod dachami rzędów, pas i 
     if (p[0] + p[1] + p[2] < 1e-3) { zeros++; if (s[0] + s[1] + s[2] > 0.1) hazy++; }
   }
   assert.ok(zeros > 0 && hazy === zeros, `mgiełka w przerwach ławic: ${hazy}/${zeros}`);
+});
+
+// ---------------------------------------------------------------------------
+// HUTA Z BATERIĄ TRZECH PIECÓW (etap 4b-a): układ dzielnicy `buildHutaDistrictLayout({ bateria: true })` niesie katalog
+// kominów `layout.kominy` = H-1…H-3 (po jednym na kocioł); w złożeniu bez baterii — H-1 jak dotąd.
+const { buildHutaDistrictLayout } = await import('../dema/ring-dzielnice/huta/dzielnica.js');
+const { KOMINY_B, KOMINY_WYLOT, DZIELNICA_B } = await import('../dema/ring-dzielnice/huta/kompleks/ukladBaterii.js');
+const { drawZ } = await import('../dema/ring-dzielnice/huta/kompleks/uklad.js');
+const { KOMINY_HUTA_BATERIA } = await import('../dema/ring-dzielnice/kit/dym.js');
+
+test('dym (huta z baterią): trzy kominy na swoich bryłach, wylot jak rysunek komina, wydatek razem jak jeden kocioł, wolne punkty opadania', () => {
+  const hb = buildHutaDistrictLayout({ bateria: true });
+  assert.equal(hb.kominy, KOMINY_HUTA_BATERIA);
+  const lay = { ...layouts, huta: hb };
+  const ringB = composeRing(ids.map((id) => ({ id, name: id, layout: lay[id], S: S[id] })));
+  const { chimneys: cb, index: ib } = composeChimneys(ringB.parts, ringB.solids);
+  const huta = cb.filter((c) => c.part === 'huta');
+  assert.deepEqual(huta.map((c) => c.id), ['H-1', 'H-2', 'H-3']);
+  assert.equal(KOMINY_HUTA_BATERIA.length, KOMINY_B.length);
+  let gain = 0;
+  huta.forEach((c, i) => {
+    const U = KOMINY_B[i];
+    const def = KOMINY_HUTA_BATERIA[i];
+    assert.ok(c.own && def.solid === `HUTA komin ${U.id}`, `${c.id}: bryła komina ${U.id}`);
+    assert.ok(hb.solids.some((q) => q.id === def.solid), `${c.id}: bryła ${def.solid} w dzielnicy`);
+    // środek bryły = trzon komina baterii (układ dzielnicy: x kompleksu + DX)
+    assert.ok(Math.abs(c.local[0] - (U.stack.x + DZIELNICA_B.dx)) < 1e-6 && Math.abs(c.local[1] - U.stack.z) < 1e-6, `${c.id}: miejsce ${c.local}`);
+    // wylot na wysokości rysunku komina (K-7 → konwencja gry)
+    assert.ok(Math.abs(c.topZ - drawZ(KOMINY_WYLOT[i][1] - 116)) < 1, `${c.id}: wylot ${c.topZ} wobec ${drawZ(KOMINY_WYLOT[i][1] - 116)}`);
+    assert.ok(c.land, `${c.id}: brak punktu opadania`);
+    assert.ok(ib.clear(c.land.x, c.land.z, DYM_TUNE.landClear), `${c.id}: punkt opadania w bryle`);
+    const o = {};
+    yardToArc(c.land.x, c.land.z, o);
+    assert.ok(o.v > 0, `${c.id}: punkt opadania w ringu`);
+    assert.ok((c.land.x - c.x) * c.wind[0] + (c.land.z - c.z) * c.wind[1] > 0, `${c.id}: punkt opadania pod wiatr`);
+    gain += c.gain;
+  });
+  assert.ok(Math.abs(gain - KOMINY.huta[0].gain) < 1e-12, `suma wydatków ${gain}`);
+  // pozostałe kominy ringu bez zmian
+  const rest = (list) => list.filter((c) => c.part !== 'huta').map((c) => [c.id, c.x, c.z, c.land && c.land.x, c.land && c.land.z]);
+  assert.deepEqual(rest(cb), rest(chimneys));
+  // pole dymu i kłęby: trzy strugi huty, huta na żywo — bez kłębów H-1…H-3 (własne smugi kompleksu)
+  const fb = createRingSmokeField({ chimneys: cb, index: ib, parts: ringB.parts, solids: ringB.solids, P0 });
+  assert.deepEqual(fb.vents.filter((v) => v.id.startsWith('H-')).map((v) => v.id), ['H-1', 'H-2', 'H-3']);
+  const live = createChimneyPlumes({ chimneys: cb, skip: (c) => c.own });
+  assert.equal(live.emitters.some((c) => c.part === 'huta'), false);
+});
+
+// (etap 4b-b) zmienione oczekiwanie: złożenie DOMYŚLNE ma hutę z baterią (trzy kominy H-1…H-3 z układu); jeden komin H-1
+// z katalogu — wariant `?bateria=0` (`{ bateria: false }`)
+test('dym (huta): złożenie domyślne — bateria, trzy kominy z układu; bez baterii — jeden komin huty H-1 z katalogu', () => {
+  assert.equal(layouts.huta.kominy, KOMINY_HUTA_BATERIA);
+  assert.deepEqual(chimneys.filter((c) => c.part === 'huta').map((c) => c.id), ['H-1', 'H-2', 'H-3']);
+  const h1 = buildHutaDistrictLayout({ bateria: false });
+  assert.equal(h1.kominy, undefined);
+  const ring1 = composeRing(ids.map((id) => ({ id, name: id, layout: id === 'huta' ? h1 : layouts[id], S: S[id] })));
+  const { chimneys: c1 } = composeChimneys(ring1.parts, ring1.solids);
+  const h = c1.filter((c) => c.part === 'huta');
+  assert.deepEqual(h.map((c) => [c.id, c.gain]), [['H-1', KOMINY.huta[0].gain]]);
+  // pozostałe kominy ringu (i ich punkty opadania) te same przy obu wariantach huty
+  const rest = (list) => list.filter((c) => c.part !== 'huta').map((c) => [c.id, c.x, c.z, c.land && c.land.x, c.land && c.land.z]);
+  assert.deepEqual(rest(c1), rest(chimneys));
 });

@@ -5,6 +5,7 @@
 //        [--widok orbita|gora] [--odl "2.4,1.6,1.3,1.15"] [--zoomy "0.2,0.45,1,2"] [--slonce 34]
 //        [--q "pogoda=on&okno=stare"] [--chmury 0] [--szer 1600 --wys 900] [--gpu 1] [--js "kod w stronie"]
 //        [--blysk 1|brak]  (burza: zatrzymuje zegar błysków na chwili najjaśniejszej w kadrze / bez błysku)
+//        [--wypiek 1]  (z --gpu 1: czas GPU wypieku całego okna na wierzchu — pole, dzień, rzeźba, maski)
 // Dla każdego zrzutu wypisuje: poziom okna, rozmiar okna, teksel okna w pikselach ekranu (ostrość: ≤ 1 = ostro),
 // czas wypieku okna i — z --gpu 1 — czas GPU klatki.
 import { mkdirSync } from 'node:fs';
@@ -117,6 +118,7 @@ try {
     await screenshotPng(cdp, join(out, name));
     const st = await ev('(() => { const Z = window.__zbl; const P = Z.S.body.patches; const a = P.active >= 0 ? P.slots[P.active].win : null; const f = Z.viewFocus ? Z.viewFocus() : null; const g = 2 * Math.PI / Z.S.baked.size; return (a ? Number(a.level.toFixed(2)) : 0) + ", teksel " + (f ? ((a ? a.st : g) / f.pixel).toFixed(2) : "-") + " px, wypiek okna " + Z.S.stats.bakeMs.toFixed(1) + " ms"; })()');
     console.log(name, 'poziom', st, args.gpu ? 'GPU ' + (await ev('window.__zbl.measureGpu(24).then((v) => v == null ? "-" : v.toFixed(2))')) + ' ms' : '');
+    if (args.wypiek) console.log('  wypiek okna (GPU, całe okno):', await ev('window.__zbl.measureBake(5).then((r) => r ? ["pole", r.field.toFixed(1), "dzień", r.day.toFixed(1), "rzeźba", r.relief.toFixed(1), "maski", r.mask.toFixed(1), "razem", r.total.toFixed(1), "ms"].join(" ") : "-")'));
   }
   const errs = logs.errors().filter((l) => !/TimestampQueryPool/.test(l));
   if (errs.length) console.log('Dziennik:\n' + errs.slice(0, 12).join('\n'));

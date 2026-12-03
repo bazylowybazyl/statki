@@ -15,9 +15,29 @@ import * as THREE from 'three/webgpu';
 import {
   Fn, If, Return, Loop, float, int, uint, vec2, vec3, vec4, uniform, uniformArray, instancedArray, instanceIndex,
   texture, texture3D, positionGeometry, varyingProperty, select, mix, clamp, smoothstep, exp, max, min, length, normalize,
-  cross, dot, sqrt, sin, cos, fract, attribute
+  cross, dot, sqrt, sin, cos, fract, attribute, step
 } from 'three/tsl';
 import { gasBlackbody } from './gasCommon.js';
+import { billboard3DUniforms, streakAcross, tiltLayerShift } from '../tsl/billboard3D.js';
+
+/**
+ * KAMERA POCHYLONA (audyt efektów 2026-12-03): 1 tylko przy ścięciu rzutu (tk ≠ 0) — z góry i w kamerach 3D 0, więc
+ * gałęzie z `mix(…, tiltOn)` dają tam dawny wynik bit w bit.
+ */
+export function fxTiltOn() {
+  const k = billboard3DUniforms.uTiltK;
+  return step(1e-12, dot(k, k));
+}
+
+/**
+ * Wektor przesunięcia wierzchołka efektu → ten sam piksel kamery pochylonej, ale bez składowej z (przesunięcie wzdłuż
+ * przodu kamery — kierunku zerowego rzutu): kwad twarzą do kamery nie wchodzi pod ściśniętą głębię modeli okrętów
+ * (`modelSlabDepth`) i zostaje w swojej warstwie z. Z góry i w kamerach 3D (tk = 0) — v bez zmian.
+ */
+export function flatOnLayer(v) {
+  const fwd = billboard3DUniforms.uCamFwd;
+  return v.sub(fwd.mul(v.z.div(min(fwd.z, -1e-3)).mul(fxTiltOn())));
+}
 
 export const EMBER_CAP = 1 << 16;
 const BURST_CAP = 64;
@@ -236,7 +256,10 @@ export class GasEmbers {
       const vdir = select(sp.greaterThan(1e-3), v.div(max(sp, 1e-3)), vec3(0.0, 1.0, 0.0));
       const view = normalize(p.sub(U.camPos));
       const across0 = cross(vdir, view);
-      const across = select(length(across0).greaterThan(1e-4), normalize(across0), normalize(cross(vec3(0.0, 1.0, 0.0), view)));
+      const acrossTop = select(length(across0).greaterThan(1e-4), normalize(across0), normalize(cross(vec3(0.0, 1.0, 0.0), view)));
+      // Kamera pochylona: kamera ortho dalej patrzy w dół (ścięcie w rzucie), więc kierunek z jej położenia nie jest
+      // promieniem widoku — szerokość smugi prostopadle do przodu ścięcia (streakAcross); z góry i w kamerach 3D dawny wzór.
+      const across = mix(acrossTop, streakAcross(vdir, vec2(vdir.y.negate(), vdir.x)), fxTiltOn());
       const size = select(alive, Dd.y.mul(float(1.0).sub(u.mul(0.5))), float(0.0));
       const len = max(size, sp.mul(U.shutter));
       const q = positionGeometry.xy.mul(2.0);
@@ -390,6 +413,9 @@ export class GasFlashes {
     this.fT = new Float64Array(FLASH_CAP);
     this.fD = new Float32Array(FLASH_CAP * 3);   // rozmiar, moc, życie
     this.fV = new Float32Array(FLASH_CAP * 2);   // prędkość nośnika (scena) — błysk jedzie z rozpadającym się okrętem
+    // z OBRAZU błysku (wysokość zdarzenia; z = fZ to warstwa — kolejność głębi): kamera pochylona kładzie kwad w kadrze
+    // na tej wysokości (tiltLayerShift(fZ − fZi)); z góry bez znaczenia
+    this.fZi = new Float64Array(FLASH_CAP);
     // Wygląd: rdzeń (biel HDR, gaśnie z τ coreTau) i poświata (pod progiem bloomu), rozmiar kwadu × (size0 + sizeGrow ·
     // narastanie w 0,04 s). Dema: rdzeń 26 HDR; gra (explosionFx) — mniejszy i ciemniejszy (bloom gry zalewał kadr).
     this.look = { core: [26, 23, 18], glow: [2.2, 1.0, 0.3], coreTau: 0.03, glowLife: 0.3, size0: 0.3, sizeGrow: 0.3 };
@@ -404,8 +430,10 @@ export class GasFlashes {
     geo.setAttribute('position', base.getAttribute('position'));
     this.aA = new THREE.InstancedBufferAttribute(new Float32Array(FLASH_CAP * 4), 4); // środek (lokalnie), rozmiar
     this.aB = new THREE.InstancedBufferAttribute(new Float32Array(FLASH_CAP * 4), 4); // barwa HDR, kształt (rdzeń 0..1)
+    this.aC = new THREE.InstancedBufferAttribute(new Float32Array(FLASH_CAP), 1);     // z warstwy − z obrazu
     geo.setAttribute('flA', this.aA);
     geo.setAttribute('flB', this.aB);
+    geo.setAttribute('flC', this.aC);
     geo.instanceCount = 0;
     geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e12);
     this.geo = geo;
@@ -432,7 +460,10 @@ export class GasFlashes {
       const q = positionGeometry.xy.mul(2.0);
       vA.assign(vec4(q, B.w, 0.0));
       vB.assign(vec4(B.xyz, 0.0));
-      return A.xyz.add(U.right.mul(q.x.mul(A.w))).add(U.up.mul(q.y.mul(A.w)));
+      // Osie kwadu: z góry — kamera (update), pochylona — osie kamery ścięcia z „górą” spłaszczoną do warstwy z
+      // (flatOnLayer: koło w kadrze, głębia stała); punkt warstwy przesunięty w kadrze na wysokość zdarzenia.
+      const off = flatOnLayer(U.right.mul(q.x.mul(A.w)).add(U.up.mul(q.y.mul(A.w))));
+      return A.xyz.add(off).add(tiltLayerShift(attribute('flC', 'float')));
     })();
     mat.fragmentNode = Fn(() => {
       const r2 = dot(vA.xy, vA.xy);
@@ -453,8 +484,11 @@ export class GasFlashes {
   /** Liczba żywych błysków. */
   get count() { return this.n; }
 
-  /** Błysk (scena): rozmiar [j.], moc (1 = wybuch budowli), czas [s], prędkość nośnika (vx, vy — scena) [j./s]. */
-  add(x, y, z, size, power = 1, life = 0.35, vx = 0, vy = 0) {
+  /**
+   * Błysk (scena): rozmiar [j.], moc (1 = wybuch budowli), czas [s], prędkość nośnika (vx, vy — scena) [j./s], zi — z OBRAZU
+   * (wysokość zdarzenia; domyślnie z — warstwa to miejsce błysku).
+   */
+  add(x, y, z, size, power = 1, life = 0.35, vx = 0, vy = 0, zi = z) {
     let i = this.n;
     if (i >= FLASH_CAP) {
       let oldest = 0;
@@ -462,6 +496,7 @@ export class GasFlashes {
       i = oldest;
     } else this.n++;
     this.fX[i] = x; this.fY[i] = y; this.fZ[i] = z; this.fT[i] = this.time;
+    this.fZi[i] = Number.isFinite(zi) ? zi : z;
     const o = i * 3;
     this.fD[o] = size; this.fD[o + 1] = power; this.fD[o + 2] = life;
     this.fV[i * 2] = Number.isFinite(vx) ? vx : 0; this.fV[i * 2 + 1] = Number.isFinite(vy) ? vy : 0;
@@ -471,10 +506,19 @@ export class GasFlashes {
     this.time += dt > 0 ? dt : 0;
     const o0 = this.grid.origin;
     const e = camera.matrixWorld.elements;
-    this.U.right.value.set(e[0], e[1], e[2]).normalize();
-    this.U.up.value.set(e[4], e[5], e[6]).normalize();
+    // Kamera pochylona i kamery 3D: osie kwadów efektów z Core3D.syncCamera (tsl/billboard3D.js — wzór bridge3D.js);
+    // kamera ortho z góry ma ścięcie tylko w rzucie, jej macierz świata patrzy prosto w dół. Z góry — dawne osie kamery.
+    const BB = billboard3DUniforms;
+    if (BB.uBill3D.value > 0) {
+      this.U.right.value.copy(BB.uCamRight.value);
+      this.U.up.value.copy(BB.uCamUp.value);
+    } else {
+      this.U.right.value.set(e[0], e[1], e[2]).normalize();
+      this.U.up.value.set(e[4], e[5], e[6]).normalize();
+    }
     const A = this.aA.array;
     const B = this.aB.array;
+    const Cz = this.aC.array;
     const D = this.fD;
     let n = 0;
     for (let i = this.n - 1; i >= 0; i--) {
@@ -484,6 +528,7 @@ export class GasFlashes {
         const last = --this.n;
         if (i !== last) {
           this.fX[i] = this.fX[last]; this.fY[i] = this.fY[last]; this.fZ[i] = this.fZ[last]; this.fT[i] = this.fT[last];
+          this.fZi[i] = this.fZi[last];
           D[i * 3] = D[last * 3]; D[i * 3 + 1] = D[last * 3 + 1]; D[i * 3 + 2] = D[last * 3 + 2];
           this.fV[i * 2] = this.fV[last * 2]; this.fV[i * 2 + 1] = this.fV[last * 2 + 1];
         }
@@ -507,6 +552,7 @@ export class GasFlashes {
       const size = size0 * (L.size0 + L.sizeGrow * (1 - Math.exp(-age / 0.04)));
       const o = n * 4;
       A[o] = px - o0.x; A[o + 1] = py - o0.y; A[o + 2] = this.fZ[i] - o0.z; A[o + 3] = size;
+      Cz[n] = this.fZ[i] - this.fZi[i];
       const C = L.core, G = L.glow;
       B[o] = (C[0] * core + G[0] * glow) * k; B[o + 1] = (C[1] * core + G[1] * glow) * k; B[o + 2] = (C[2] * core + G[2] * glow) * k;
       B[o + 3] = Math.min(1, core * 1.4);
@@ -517,6 +563,7 @@ export class GasFlashes {
     if (n) {
       this.aA.clearUpdateRanges(); this.aA.addUpdateRange(0, n * 4); this.aA.needsUpdate = true;
       this.aB.clearUpdateRanges(); this.aB.addUpdateRange(0, n * 4); this.aB.needsUpdate = true;
+      this.aC.clearUpdateRanges(); this.aC.addUpdateRange(0, n); this.aC.needsUpdate = true;
     }
   }
 

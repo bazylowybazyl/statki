@@ -683,7 +683,7 @@ export class MineralMaterial extends THREE.NodeMaterial {
       if (!this.backdrop && S.volume) {
         // Pył przed minerałem: ta sama kolumna co nad skałą (do stropu warstwy
         // skał — rockMaterial.js, S.rockLayerTop).
-        const v = S.volume.sample(vec3(P.xy, max(P.z, S.rockLayerTop)));
+        const v = S.volume.sampleAlong(P, max(P.z, S.rockLayerTop));
         out.assign(out.mul(v.a).add(v.rgb.mul(a)));
       }
       return vec4(out, a);

@@ -73,7 +73,8 @@ for (let i = 0; i < TX_N; i++) LAMBDA[i] = WALC.T[0] / thickAt(TX_S0 + i + 0.5);
 export const FOOT = Object.freeze({ len: 2.6, wide: 0.6, deep: 0.25, tip: 0.45 });
 /** (runda 8) żar brzegu cięcia nożem dzielenia (stal; miedź: τ / k_metal, α · k_metal) — jak `DZIEL.edge`. */
 export const EDGE_CUT = Object.freeze({ tau: 3 * 3 / (4 * 8), alpha: 8, w0: 3 });
-export const STACJE_STRIDE = 28;
+// (bateria, etap 1) v7 — SKŁAD: udział glinu (v3.y — udział miedzi), 0, 0, 0
+export const STACJE_STRIDE = 32;
 export const STACJE_RING = 40;
 /** Liczba stacji błony (u od tyłu do gardzieli). */
 export const STACJE_BLONA = 150;
@@ -144,6 +145,9 @@ export function stationS() { return STACJE.s; }
 const WRAP = 1048576;            // współrzędna wzoru modulo 2^20 j. (precyzja float32 na GPU)
 const MS = METAL_FIZ[0];
 const MC = METAL_FIZ[1];
+const MA = METAL_FIZ[2];
+// (bateria, etap 1) różnice glin − stal jako stałe modułu (bez odczytu pól zamrożonego wiersza `METAL_FIZ` w pętlach)
+const A_T0 = MA.T0 - MS.T0, A_T1 = MA.T1 - MS.T1, A_TLIQ = MA.Tliq - MS.Tliq, A_TSOL = MA.Tsol - MS.Tsol, A_EL = MA.el - MS.el, A_ES = MA.es - MS.es, A_KMETAL = MA.kMetal - MS.kMetal;
 /** K(n) nadelipsy co 0,05 od n = 2 (tablica — bez wywołań w pętli). */
 const AK = Float64Array.from({ length: 141 }, (_, i) => areaK(2 + i * 0.05));
 // punkty drogi strugi (stałe)
@@ -204,6 +208,7 @@ export function createStationFiller() {
   const jetL = new Float64Array(1024);          // λ — objętość na jednostkę długości [j²]
   const jetT = new Float64Array(1024);
   const jetX = new Float64Array(1024);
+  const jetA = new Float64Array(1024);       // (bateria, etap 1) udział glinu pakietu
   const jetP = new Float64Array(1024);
   const jetM = new Float64Array(1024);
   const jetW = new Float64Array(1024);
@@ -251,7 +256,8 @@ export function createStationFiller() {
     const cutF = L[LIN_STAN.cutFront] > 0;
     const adv = alpha * dt;
     const xr = L[LIN_STAN.resX];
-    const resTt = (L[LIN_STAN.resT] - (MS.T0 + (MC.T0 - MS.T0) * xr)) / ((MS.T1 + (MC.T1 - MS.T1) * xr) - (MS.T0 + (MC.T0 - MS.T0) * xr));
+    const ar = L[LIN_STAN.resAl];
+    const resTt = (L[LIN_STAN.resT] - (MS.T0 + (MC.T0 - MS.T0) * xr + A_T0 * ar)) / ((MS.T1 + (MC.T1 - MS.T1) * xr + A_T1 * ar) - (MS.T0 + (MC.T0 - MS.T0) * xr + A_T0 * ar));
     live = 0;
     // ===================== BŁONA (rękaw pola) =====================
     // Metal z komórek rękawa (`line.view.tube`; przekrój → nadelipsa `sectionAt`), mody / fala / wgniecenie na brzuchu
@@ -354,7 +360,7 @@ export function createStationFiller() {
       bTop[k] = metal ? cy + b : cy;
       bBot[k] = metal ? cy - b : cy;
       // (v3.w = u — położenie wzdłuż rękawa dla materiału metalu: kanał jaśniejszy ku gardzieli)
-      out[r + 0] = x; out[r + 1] = cy; out[r + 2] = 0; out[r + 3] = u; out[r + 4] = a; out[r + 5] = b; out[r + 6] = WB[2]; out[r + 7] = metal ? 2 : 0; out[r + 8] = resTt; out[r + 9] = resTt; out[r + 10] = 0; out[r + 11] = 0; out[r + 12] = x - flowPh; out[r + 13] = xr; out[r + 14] = time; out[r + 15] = metal ? Math.min(1, Math.max(0, ub)) : 0; out[r + 16] = 1; out[r + 17] = 0; out[r + 18] = glow; out[r + 19] = eta;
+      out[r + 0] = x; out[r + 1] = cy; out[r + 2] = 0; out[r + 3] = u; out[r + 4] = a; out[r + 5] = b; out[r + 6] = WB[2]; out[r + 7] = metal ? 2 : 0; out[r + 8] = resTt; out[r + 9] = resTt; out[r + 10] = 0; out[r + 11] = 0; out[r + 12] = x - flowPh; out[r + 13] = xr; out[r + 14] = time; out[r + 15] = metal ? Math.min(1, Math.max(0, ub)) : 0; out[r + 16] = 1; out[r + 17] = 0; out[r + 18] = glow; out[r + 19] = eta; out[r + 28] = ar;
       out[r + 20] = sa; out[r + 21] = sb; out[r + 22] = sa > 0.3 ? (collapsed ? 3 : 2) : 0; out[r + 23] = pin;
       out[r + 24] = 0; out[r + 25] = 0; out[r + 26] = 0; out[r + 27] = 0;
     }
@@ -382,10 +388,12 @@ export function createStationFiller() {
       const o = line.jetOffset(k);
       jetS[k] = JT[o + PJ.s] + JT[o + PJ.va] * adv;
       const xj = JT[o + PJ.x];
-      const T0 = MS.T0 + (MC.T0 - MS.T0) * xj;
-      const T1 = MS.T1 + (MC.T1 - MS.T1) * xj;
+      const aj = JT[o + PJ.al];
+      const T0 = MS.T0 + (MC.T0 - MS.T0) * xj + A_T0 * aj;
+      const T1 = MS.T1 + (MC.T1 - MS.T1) * xj + A_T1 * aj;
       jetT[k] = (JT[o + PJ.T] - T0) / (T1 - T0);
       jetX[k] = xj;
+      jetA[k] = aj;
       jetP[k] = JT[o + PJ.p];
       jetM[k] = JT[o + PJ.m0];
       jetW[k] = JT[o + PJ.tw];
@@ -405,6 +413,7 @@ export function createStationFiller() {
       let rj = 0;
       let Tt = 0;
       let xx = xr;
+      let aa = ar;
       let aux = 0;
       let pc = s;
       let glow = 0;
@@ -429,6 +438,7 @@ export function createStationFiller() {
         if (s < sLip + 12) rj = Math.min(rj, 58);
         Tt = jetT[k0] + (jetT[k1] - jetT[k0]) * f;
         xx = jetX[k0] + (jetX[k1] - jetX[k0]) * f;
+        aa = jetA[k0] + (jetA[k1] - jetA[k0]) * f;
         aux = jetW[k0] + (jetW[k1] - jetW[k0]) * f;
         const mm = jetM[k0] + (jetM[k1] - jetM[k0]) * f;
         pc = -((mm * VOL_UNIT / 12000) % WRAP);
@@ -437,7 +447,7 @@ export function createStationFiller() {
         glow = (0.3 + 0.7 * Math.min(1, qv / (30 * VOL_TON))) * (0.45 + 0.55 * nearLip);
       }
       jR[q] = rj;
-      out[r + 0] = JX[q]; out[r + 1] = JY[q]; out[r + 2] = 0; out[r + 3] = s; out[r + 6] = 2; out[r + 8] = Tt; out[r + 9] = Tt; out[r + 10] = 0; out[r + 11] = 0; out[r + 12] = pc; out[r + 13] = xx; out[r + 14] = time; out[r + 15] = aux; out[r + 16] = JTX[q]; out[r + 17] = JTY[q]; out[r + 18] = glow; out[r + 19] = 0;
+      out[r + 0] = JX[q]; out[r + 1] = JY[q]; out[r + 2] = 0; out[r + 3] = s; out[r + 6] = 2; out[r + 8] = Tt; out[r + 9] = Tt; out[r + 10] = 0; out[r + 11] = 0; out[r + 12] = pc; out[r + 13] = xx; out[r + 14] = time; out[r + 15] = aux; out[r + 16] = JTX[q]; out[r + 17] = JTY[q]; out[r + 18] = glow; out[r + 19] = 0; out[r + 28] = aa;
       out[r + 23] = 0; out[r + 24] = 0; out[r + 25] = 0; out[r + 26] = 0; out[r + 27] = 0;
     }
     // --- wejście w błonę: pierwszy punkt drogi strugi na widocznej powierzchni metalu (albo dnie pustego rękawu) ---
@@ -598,6 +608,7 @@ export function createStationFiller() {
       let xi = 0;
       let pc = s;
       let xx = xr;
+      let aa = ar;
       let ct = time;
       let aux = 0;
       let slope = 0;
@@ -696,13 +707,14 @@ export function createStationFiller() {
             }
           }
           const xs = (SL[o0 + PL.x] + (SL[o1 + PL.x] - SL[o0 + PL.x]) * f);
-          const T0 = MS.T0 + (MC.T0 - MS.T0) * xs;
-          const T1 = MS.T1 + (MC.T1 - MS.T1) * xs;
+          const as = (SL[o0 + PL.al] + (SL[o1 + PL.al] - SL[o0 + PL.al]) * f);
+          const T0 = MS.T0 + (MC.T0 - MS.T0) * xs + A_T0 * as;
+          const T1 = MS.T1 + (MC.T1 - MS.T1) * xs + A_T1 * as;
           const Tc = (SL[o0 + PL.T] + (SL[o1 + PL.T] - SL[o0 + PL.T]) * f);
           const Tl = (SL[o0 + PL.Ts] + (SL[o1 + PL.Ts] - SL[o0 + PL.Ts]) * f);
           // udział fazy stałej na licu: z temperatury lica (pasmo krzepnięcia rozszerzone do ±12 K na rysunek)
-          const Tliq = MS.Tliq + (MC.Tliq - MS.Tliq) * xs + 6;
-          const Tsol = Math.min(MS.Tsol + (MC.Tsol - MS.Tsol) * xs, Tliq - 30);
+          const Tliq = MS.Tliq + (MC.Tliq - MS.Tliq) * xs + A_TLIQ * as + 6;
+          const Tsol = Math.min(MS.Tsol + (MC.Tsol - MS.Tsol) * xs + A_TSOL * as, Tliq - 30);
           const fo = Math.min(1, Math.max(0, (slBot[i0] - s) / Math.max(slBot[i0] - slTop[i0], 1e-6)));
           const mm = SL[o0 + PL.m0] + fo * SL[o0 + PL.m];
           a = ah; b = bh;
@@ -757,6 +769,7 @@ export function createStationFiller() {
           }
           pc = -((mm * VOL_UNIT / PASMO.A0) % WRAP);
           xx = xs;
+          aa = as;
           ct = (SL[o0 + PL.ct] + (SL[o1 + PL.ct] - SL[o0 + PL.ct]) * f);
           // złącze z błoną (gardziel G0): materiał przechodzi z błony w pasmo na 30 j.
           kind = 2 + Math.min(1, Math.max(0, (s - sG0) / 30));
@@ -774,7 +787,7 @@ export function createStationFiller() {
       }
       if (!(a > 0.05 && b > 0.05)) { a = 0; b = 0; kind = 0; wp = 0; lq = 0; } else live++;
       const tl = 1 / Math.sqrt(1 + slope * slope);
-      out[r + 0] = s - PATH.xOff; out[r + 1] = cy; out[r + 2] = 0; out[r + 3] = s; out[r + 4] = a; out[r + 5] = b; out[r + 6] = nE; out[r + 7] = kind; out[r + 8] = Tt; out[r + 9] = Ts; out[r + 10] = fl; out[r + 11] = xi; out[r + 12] = pc; out[r + 13] = xx; out[r + 14] = ct; out[r + 15] = aux; out[r + 16] = tl; out[r + 17] = slope * tl; out[r + 18] = 0; out[r + 19] = 0;
+      out[r + 0] = s - PATH.xOff; out[r + 1] = cy; out[r + 2] = 0; out[r + 3] = s; out[r + 4] = a; out[r + 5] = b; out[r + 6] = nE; out[r + 7] = kind; out[r + 8] = Tt; out[r + 9] = Ts; out[r + 10] = fl; out[r + 11] = xi; out[r + 12] = pc; out[r + 13] = xx; out[r + 14] = ct; out[r + 15] = aux; out[r + 16] = tl; out[r + 17] = slope * tl; out[r + 18] = 0; out[r + 19] = 0; out[r + 28] = aa;
       out[r + 20] = 0; out[r + 21] = 0; out[r + 22] = 0; out[r + 23] = 0;
       out[r + 24] = wp; out[r + 25] = lq; out[r + 26] = kind > 0 ? Tt : 0; out[r + 27] = 0.05;
       // (runda 7) strefa walcowni: zgorzelina wwalcowana, wydłużenie, czas od ostatniej klatki (opis przy `MILL_X0`)
@@ -832,7 +845,7 @@ export function createStationFiller() {
       if (prevLive || nextLive) {
         const src = prevLive ? rp : rn;
         out[r + 8] = out[src + 8]; out[r + 9] = out[src + 9]; out[r + 10] = out[src + 10]; out[r + 11] = out[src + 11];
-        out[r + 12] = out[src + 12]; out[r + 13] = out[src + 13]; out[r + 14] = out[src + 14];
+        out[r + 12] = out[src + 12]; out[r + 13] = out[src + 13]; out[r + 14] = out[src + 14]; out[r + 28] = out[src + 28];
       }
     }
     return live;
@@ -923,10 +936,11 @@ export function createStationFiller() {
       const xc = 0.5 * (sTop + sBot) - PATH.xOff;
       if (xc < CHLODNICE.x0 || xc >= CHLODNICE.x1) continue;
       const xm = SL[o + PL.x];
-      const kM = MS.kMetal + (MC.kMetal - MS.kMetal) * xm;
+      const am = SL[o + PL.al];
+      const kM = MS.kMetal + (MC.kMetal - MS.kMetal) * xm + A_KMETAL * am;
       const chiEx = xc < C1e ? PASMO.chillC1 * kM - 1 : PASMO.chillC2 - 1;
-      const el = MS.el + (MC.el - MS.el) * xm;
-      const es = MS.es + (MC.es - MS.es) * xm;
+      const el = MS.el + (MC.el - MS.el) * xm + A_EL * am;
+      const es = MS.es + (MC.es - MS.es) * xm + A_ES * am;
       const eps = el + (es - el) * SL[o + PL.fs];
       const tr = SL[o + PL.T] / PASMO.Tref;
       const q = PASMO.Kr * eps * chiEx * (tr * tr * tr * tr - ENV4);

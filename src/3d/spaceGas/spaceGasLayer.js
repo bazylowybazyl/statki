@@ -55,6 +55,19 @@ export const SPACE_GAS_Z = Object.freeze({ lower: -20, upper: 200, lights: 30 })
 /** Kolejka: dolna po płatach mgły pasa (−58…−59) i dnie ośrodka (−50), przed efektami gry (≥ 0); górna po efektach. */
 export const SPACE_GAS_ORDER = Object.freeze({ lower: -45, upper: 900 });
 
+/**
+ * Przesunięcie płaszczyzny warstwy w SCENIE na jednostkę jej wysokości przy kamerze pochylonej (cam.tilt — ścięcie rzutu
+ * Core3D): (x, y) += z · (tkx, tky) kładzie w kadrze płaszczyznę z na miejscu płaszczyzny gry (z = 0). Kamera z góry,
+ * kamery 3D (perspektywa bez ścięcia — `free`) — zero. out = { x, y }.
+ */
+export function tiltPlaneShift(tilt, roll, free, out = { x: 0, y: 0 }) {
+  if (!(tilt > 0) || free) { out.x = 0; out.y = 0; return out; }
+  const k = -Math.tan(tilt);
+  out.x = k * Math.sin(roll);
+  out.y = k * Math.cos(roll);
+  return out;
+}
+
 export class SpaceGasLayer {
   /**
    * @param {import('./spaceGasMaps.js').SpaceGasMaps} maps
@@ -70,7 +83,11 @@ export class SpaceGasLayer {
       grid: uniform(1),                             // światła siatki
       gridKnee: uniform(0.35),                      // L / (1 + kolano · ΣL) — gaz przy dyszy nie bieleje
       lightZ: uniform(SPACE_GAS_Z.lights),
-      cubic: uniform(0)                             // 1 — mapa gazu odczytem B-spline (bsplineMap), 0 — dwuliniowo
+      cubic: uniform(0),                            // 1 — mapa gazu odczytem B-spline (bsplineMap), 0 — dwuliniowo
+      // przesunięcie połówki w scenie przy kamerze pochylonej (place: z · tk) — światła siatki czytane w punkcie
+      // płaszczyzny, który połówka pokazuje (bez pochylenia 0 — odczyt jak dawniej)
+      shiftLower: uniform(new THREE.Vector2(0, 0)),
+      shiftUpper: uniform(new THREE.Vector2(0, 0))
     };
     // Prostokąt 1 × 1 skalowany w obiekcie (scale = bok mapy w świecie); uv (0, 0) = lewy dół sceny = róg mapy
     // o największym y gry — wiersz mapy liczony od najmniejszego y gry (v mapy = 1 − uv.y).
@@ -106,7 +123,8 @@ export class SpaceGasLayer {
         const light = L.sun.mul(Ls).mul(vis).add(L.ambient.mul(sunFill(vis))).toVar();
         if (grid) {
           const P0 = grid.localPosition('view').toVar();
-          const P = vec3(P0.x, P0.y, L.lightZ);
+          const sh = upper ? L.shiftUpper : L.shiftLower;
+          const P = vec3(P0.x.sub(sh.x), P0.y.sub(sh.y), L.lightZ);
           const g = vec3(0.0).toVar();
           grid.loop(P, ({ att, col, scatter }) => { g.addAssign(col.mul(att).mul(scatter.add(0.5))); });
           const gl = g.mul(L.grid).toVar();
@@ -135,11 +153,17 @@ export class SpaceGasLayer {
 
   /**
    * Prostokąt mapy w scenie: środek (świat gry, double — kotwica + środek mapy), bok [j.].
-   * Scena: x gry, −y gry.
+   * Scena: x gry, −y gry. tkx, tky — przesunięcie w scenie na jednostkę wysokości przy KAMERZE POCHYLONEJ
+   * (−tg(tilt) · (sin roll, cos roll) — `tiltPlaneShift`): połówki leżą na różnych z (kolejność głębi), a w kadrze
+   * punkt na wysokości z leży 0,64·z wyżej — bez przesunięcia górna połowa (z 200) wisiała 129 j. nad dolną i nad
+   * okrętem (dziura po kadłubie, ślad pługa), więc przesunięta o z · tk leży w kadrze tam, gdzie płaszczyzna gry. Z góry 0.
    */
-  place(worldCx, worldCy, w, h) {
-    this.lower.position.set(worldCx, -worldCy, SPACE_GAS_Z.lower);
-    this.upper.position.set(worldCx, -worldCy, this.upperZ);
+  place(worldCx, worldCy, w, h, tkx = 0, tky = 0) {
+    const zl = SPACE_GAS_Z.lower, zu = this.upperZ;
+    this.lower.position.set(worldCx + zl * tkx, -worldCy + zl * tky, zl);
+    this.upper.position.set(worldCx + zu * tkx, -worldCy + zu * tky, zu);
+    this.L.shiftLower.value.set(zl * tkx, zl * tky);
+    this.L.shiftUpper.value.set(zu * tkx, zu * tky);
     this.lower.scale.set(w, h, 1);
     this.upper.scale.set(w, h, 1);
   }

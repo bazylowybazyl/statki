@@ -24,6 +24,8 @@
   .views button { text-align: left; padding: 6px 9px; font-size: 12px; }
   .views button small { display: block; color: var(--muted); font-size: 11px; }
   .btns { display: flex; flex-wrap: wrap; gap: 4px; }
+  .btns button.alarm { border-color: #7a2a24; background: #2a0f0d; }
+  .btns button.alarm:hover { border-color: #ff5a4a; }
   button { background: #0e1a24; color: var(--ink); border: 1px solid #2a4252; border-radius: 4px; padding: 4px 8px; font: inherit; cursor: pointer; }
   button:hover { border-color: var(--accent); }
   button.on { background: #173247; border-color: var(--accent); color: #fff; }
@@ -59,11 +61,14 @@
   <h2>Tempo stoczni</h2>
   <div class="btns" id="yardSpeed"></div>
   <div class="hint" id="yardInfo"></div>
+  <h2>Suchy dok floty</h2>
+  <div class="btns" id="fleetBtns"></div>
+  <div class="hint" id="fleetInfo"></div>
   <h2>Stanowiska kompleksu</h2>
   <table id="berths"></table>
   <div class="hint">„Dziś”: hala K-7 (flota) i dwie zatoki (cywilne). Ściana ringu to w demie bryła zastępcza; statki w dokach stoją.</div>
   <h2>Sterowanie</h2>
-  <div class="hint">W / S — ciąg naprzód / wstecz, A / D — obrót, spacja — hamulec, Shift — dopalacz (w przestrzeni). F — kamera za statkiem, C — kino z ukosa. Mysz: przeciąganie — przesuw kamery (w kinie: orbita), kółko — zoom.</div>
+  <div class="hint">W / S — ciąg naprzód / wstecz, A / D — obrót, spacja — hamulec, Shift — dopalacz (w przestrzeni). F — kamera za statkiem, C — kino z ukosa. Suchy dok floty: L — alarm (wyrzut stelaży), P — przylot okrętu, O — dok od nowa. Mysz: przeciąganie — przesuw kamery (w kinie: orbita), kółko — zoom.</div>
 </div>
 <script type="module" src="/dema/stocznia-ringu.js"></script>
 </body>

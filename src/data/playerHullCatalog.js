@@ -16,7 +16,8 @@ import terranFrigateImg from '../assets/ships/terranfrigate.png';
 import terranDestroyerImg from '../assets/ships/terrandestroyer.png';
 import terranBattleshipImg from '../assets/ships/terranbattleship.png';
 import terranCarrierImg from '../assets/ships/terrancarrier.png';
-import terranSupercapitalImg from '../assets/ships/terransupercapital.png';
+// Flagowiec TN: sprite = rzut modelu z Blendera z góry (scripts/statki-glb-gry.mjs — maska silnika belek, ikony UI).
+import flagshipImg from '../assets/ships/flagowiec-tn.png';
 import pirateFrigateImg from '../assets/ships/piratefrigate.png';
 import pirateDestroyerImg from '../assets/ships/piratedestroyer.png';
 import pirateBattleshipImg from '../assets/ships/piratebattleship.png';
@@ -45,9 +46,35 @@ export function createPlayerHullCatalog({ ships, basePhysics, baseProfile }) {
   const destroyerSize = getHullRenderSize('terran_destroyer');
   const battleshipSize = getHullRenderSize('terran_battleship');
   const carrierSize = getHullRenderSize('terran_carrier');
-  const supercapitalSize = getHullRenderSize('terran_supercapital');
+  const flagshipSize = getHullRenderSize('terran_flagship', 3200, 960);
   const megafreighterSize = getHullRenderSize('megafreighter');
   return {
+    // FLAGOWIEC TERRA NOVY — okręt startowy gracza od 2026-12-02 (decyzja użytkownika: „Atlasa chwilowo nie ma —
+    // graczowi dajemy flagowiec”). Statystyki, ładowność, osiągi i systemy F Atlasa (gracz gra jak dotąd); kształt,
+    // gniazda i model — flagowiec z Blendera (rama terran_flagship). Atlas zostaje w katalogu (wróci).
+    flagship: {
+      id: 'flagship',
+      name: 'Flagowiec',
+      role: 'Terra Nova flagship',
+      cost: marketCost('flagship'),
+      shipFrame: 'terran_flagship',
+      spriteSrc: flagshipImg,
+      size: { w: flagshipSize.w, h: flagshipSize.h },
+      spriteScale: 1.0,
+      cargoCap: ATLAS_CARGO_CAP,
+      hullMax: BASE_PLAYER_PROFILE.hullMax,
+      shield: {
+        max: BASE_PLAYER_PROFILE.shieldMax,
+        regenRate: BASE_PLAYER_PROFILE.shieldRegen,
+        regenDelay: BASE_PLAYER_PROFILE.shieldDelay,
+        hardness: 2.5
+      },
+      mass: Number(atlas?.mass),
+      rammingMass: Number(atlas?.rammingMass),
+      radius: flagshipSize.radius,
+      sensors: atlas?.sensors ? { ...atlas.sensors } : undefined,
+      physics: { ...BASE_PLAYER_PHYSICS }
+    },
     atlas: {
       id: 'atlas',
       name: 'Atlas',
@@ -299,14 +326,16 @@ export function createPlayerHullCatalog({ ships, basePhysics, baseProfile }) {
         boostMult: 1.6
       }
     },
+    // Superkapitał TN z rynku: od 2026-12-03 FLAGOWIEC (flagowiec = dopracowany Colossus — rama terran_flagship), statystyki
+    // i osiągi Colossusa bez zmian.
     supercapital: {
       id: 'supercapital',
-      name: 'Colossus',
+      name: 'Flagowiec',
       role: 'Terra Nova supercapital',
       cost: marketCost('supercapital'),
-      shipFrame: 'terran_supercapital',
-      spriteSrc: terranSupercapitalImg,
-      size: { w: supercapitalSize.w, h: supercapitalSize.h },
+      shipFrame: 'terran_flagship',
+      spriteSrc: flagshipImg,
+      size: { w: flagshipSize.w, h: flagshipSize.h },
       spriteScale: 1.0,
       cargoCap: 500,
       hullMax: Math.max(85000, Number(supercapital?.hull) || 85000),
@@ -317,7 +346,7 @@ export function createPlayerHullCatalog({ ships, basePhysics, baseProfile }) {
       },
       mass: Math.max(200000, Number(supercapital?.mass) || 200000),
       rammingMass: Math.max(800000, Number(supercapital?.rammingMass) || 800000),
-      radius: supercapitalSize.radius,
+      radius: flagshipSize.radius,
       sensors: supercapital?.sensors ? { ...supercapital.sensors } : undefined,
       physics: {
         speed: 205,

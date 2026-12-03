@@ -99,12 +99,19 @@ export function createTransfer({ jamOn = PRZESYP.jamOn, jamOff = PRZESYP.jamOff,
   }
   /** Ziarna w kolejce styku i w leju — z pierścieni (bilans liczy pule, nie liczniki). */
   function pools() {
+    poolsInto(PO);
+    return { queue: PO[0], hopper: PO[1] };
+  }
+  /** (bateria K1) `pools()` bez alokacji: o[0] — kolejka styku, o[1] — lej. */
+  function poolsInto(o) {
     let q = 0;
     for (let k = 0; k < qSteps; k++) q += qCnt[(qStep0 + k) & (SCAP - 1)];
-    return { queue: q, hopper: C[PRZ.pulled] - C[PRZ.fed] };
+    o[0] = q; o[1] = C[PRZ.pulled] - C[PRZ.fed];
+    return o;
   }
+  const PO = new Float64Array(2);
   return {
-    counters: C, push, has, pull, feed, jam, hash, pools, counts,
+    counters: C, push, has, pull, feed, jam, hash, pools, poolsInto, counts,
     get firstStep() { return qStep0; },
     get lastStep() { return qStep0 + qSteps - 1; }
   };

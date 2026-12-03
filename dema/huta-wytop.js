@@ -1,5 +1,5 @@
 // Demo: HUTA — WYTOP (element 2 huty: kula ciekłego metalu w nieważkości między segmentami cewek indukcyjnych).
-//   /dema/huta-wytop.html   (?metal=0|1, ?view=1…7, ?tempo=0.25|1|2, ?shot=1 — bez panelu i pętli: klatki z API,
+//   /dema/huta-wytop.html   (?metal=0|1|2 — stal, miedź, glin, ?view=1…7, ?tempo=0.25|1|2, ?shot=1 — bez panelu i pętli: klatki z API,
 //                            ?gaz=0 — bez pola gazu, ?gazJakosc=0|1|2 — preset pola: oszczędny, zwykły, wysoki)
 // GAZ (runda 5): symulacja liczy gaz komory (źródła, kąpiel, odciąg, rura zbiorcza, zbiorniki tlenu); rekordy źródeł
 // zabiera tu `takeGas` po każdym kroku, a `gazWejscie.js` składa z nich i ze stanu wejście kroku POLA GAZU — ośrodka
@@ -45,6 +45,7 @@ import { createWytopGaz } from './ring-dzielnice/huta/wytop/gazKrok.js';
 import { createGasInput, createGasPacker, gasBodyOf } from './ring-dzielnice/huta/wytop/gazWejscie.js';
 import { METALE, metalOf } from './ring-dzielnice/huta/wytop/metale.js';
 import { WytopObraz } from './ring-dzielnice/huta/wytop/obraz.js';
+import { createWytopValues, setLineComposition, setLineMetal, syncLineValues } from './ring-dzielnice/huta/wytop/wspolneTSL.js';
 import { buildMeltDeckScene } from './ring-dzielnice/huta/wytop/scena.js';
 import { WIDOKI } from './ring-dzielnice/huta/formowanie/geometria.js';
 import { ZlozenieObraz } from './ring-dzielnice/huta/formowanie/obrazZlozenia.js';
@@ -153,7 +154,8 @@ const state = {
   view: 1,
   mode: 'top',                  // top | cine
   cam: { x: P0.x, y: P0.y, zoom: 0.8, roll: 0 },
-  metal: clamp(Number(params.get('metal')) | 0, 0, 1),
+  // (bateria, etap 1) 0 stal, 1 miedź, 2 glin
+  metal: clamp(Number(params.get('metal')) | 0, 0, 2),
   speed: Number(params.get('tempo')) > 0 ? Number(params.get('tempo')) : 1,
   paused: false,
   fps: 60
@@ -162,6 +164,9 @@ const sim = createMeltChamber({ seed: 7, metal: state.metal, prewarm: true });
 const S = sim.view.stan;
 const C = sim.counters;
 let obraz = null;
+/** (etap 0 baterii) zestaw wartości LINII (otoczenie, linia, dzielenie): scena, kamera i stan kotła — kopia z komory w każdej
+ *  klatce (`syncLineValues`), metal linii — `setLineMetal`; graf materiałów wspólny (`wytopNodes`) */
+let lineU = null;
 let deck = null;
 let zl = null;                  // obraz otoczenia (naczynie z zewnątrz, nośna, hala, tlen, dok żużla)
 const lineOn = params.get('linia') !== '0';
@@ -513,8 +518,9 @@ function setSpeed(s) {
   syncUi();
 }
 function setMetal(i) {
-  state.metal = clamp(i | 0, 0, 1);
+  state.metal = clamp(i | 0, 0, 2);
   if (obraz) obraz.setMetal(metalOf(state.metal));
+  if (lineU) setLineMetal(lineU, metalOf(state.metal));
   if (gaz) gaz.setMetal(metalOf(state.metal));
   syncUi();
 }
@@ -688,6 +694,10 @@ function render(realDt) {
     const dist = Math.sqrt(fa.cam[0] * fa.cam[0] + fa.cam[1] * fa.cam[1] + fa.cam[2] * fa.cam[2]);
     fa.ppuBall = pxK / Math.max(1, dist);
     obraz.frame(fa);
+    syncLineValues(lineU, obraz.U);
+    // (bateria, etap 1) metal linii ze SKŁADU błony (po zmianie metalu linia przechodzi przez metal mieszany; czysty metal —
+    // wiersz `METALE` bit w bit jak `setLineMetal`)
+    if (line) setLineComposition(lineU, METALE, line.stan[LIN_STAN.resX], line.stan[LIN_STAN.resAl]);
     if (linia) linia.frame(line, mill, alpha, DT, realDt > 0 ? realDt : 0);
     // (po linii: kanały pola 32–47, grupy ruchome i światło [14] przy cięciu — linia zeruje blok świateł i kanały)
     if (dz) dz.frame(divider, line, alpha, DT, realDt > 0 ? realDt : 0, linia ? linia.flash : 0);
@@ -1161,10 +1171,14 @@ try {
   host.updateMatrixWorld(true);
   obraz = new WytopObraz({ root, sim });
   obraz.setLayers(LAYER_BG);
-  zl = new ZlozenieObraz({ root, U: obraz.U });
+  // zestaw wartości linii: siatki linii bez własnego stanu biorą go z grupy (`userData.wytop`)
+  lineU = setLineMetal(createWytopValues(), metalOf(state.metal));
+  root.userData.wytop = lineU;
+  syncLineValues(lineU, obraz.U);
+  zl = new ZlozenieObraz({ root, U: lineU });
   zl.setLayers(LAYER_BG);
   if (line) {
-    linia = new LiniaObraz({ root, U: obraz.U, zl, sparkMaterial: obraz.sparks.mesh.material, sparkData: lineSparks.data, scaleData: scaleDebris ? scaleDebris.data : null });
+    linia = new LiniaObraz({ root, U: lineU, zl, sparkMaterial: obraz.sparks.mesh.material, sparkData: lineSparks.data, scaleData: scaleDebris ? scaleDebris.data : null });
     linia.setLayers(LAYER_BG);
     // (poprawki rundy 7) `?skorupa=0` — lico skorupy bez spadku temperatury w poprzek (A/B — stan sprzed poprawek)
     if (params.get('skorupa') === '0') linia.skorupa = 0;
@@ -1173,7 +1187,7 @@ try {
     // (poprawki rundy 8) `?strugaWzor=2` — wzór etapu „Struga — jasność” (pola ×4, pełny kontrast pól na strudze)
     if (params.get('strugaWzor') === '2') linia.strugaWzor = 2;
     if (divider) {
-      dz = new DzielenieObraz({ root, U: obraz.U, LM: linia.LM, zl, stations: linia.ST.array });
+      dz = new DzielenieObraz({ root, U: lineU, LM: linia.LM, zl, stations: linia.ST.array });
       dz.setLayers(LAYER_BG);
     }
   }

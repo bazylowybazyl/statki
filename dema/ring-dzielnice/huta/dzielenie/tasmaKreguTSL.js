@@ -17,7 +17,7 @@ import {
   Fn, abs, attribute, cameraProjectionMatrix, clamp, dot, float, floor, int, max, min, mix, modelViewMatrix, normalize, sign, storage,
   varyingProperty, vec3, vec4
 } from 'three/tsl';
-import { LUMA } from '../wytop/wspolneTSL.js';
+import { LUMA, wytopNodesOf } from '../wytop/wspolneTSL.js';
 import { edgeAt, edgeGlow, pxWorld } from './krawedzTSL.js';
 import { heatColorX } from './arkuszTSL.js';
 import { stripLico } from './licoTasmyTSL.js';
@@ -27,7 +27,8 @@ import { XB } from './geometria.js';
 /** Próbki drogi wstęgi: od noża do stycznej Z2 (+ zapas). */
 export const RIB = Object.freeze({ s0: Math.floor(XB) - 3, ds: 3, hw: 100.2, ht: 4.5 });
 export const RIB_N = Math.ceil((S_TAN[1] + 9 - RIB.s0) / RIB.ds) + 1;
-export const RIB_STRIDE = 16;
+// (bateria, etap 1) iE = (udział glinu, 0, 0, 0)
+export const RIB_STRIDE = 20;
 export const RIB_CAP = 2;
 
 const F1 = (e) => { const v = float(0.0).toVar(); v.assign(e); return v; };
@@ -76,11 +77,13 @@ export function createRibbonGeometry() {
 }
 
 /** Materiał wstęgi. `U` — uniformy wytopu, `LM` — uniformy metalu linii, `frames` — węzeł ram, `buf` — bufor instancji. */
-export function createRibbonMaterial(U, LM, frames, buf) {
+export function createRibbonMaterial(U0, LM, frames, buf) {
+  const U = wytopNodesOf(U0);
   const iA = new THREE.InterleavedBufferAttribute(buf, 4, 0);
   const iB = new THREE.InterleavedBufferAttribute(buf, 4, 4);
   const iC = new THREE.InterleavedBufferAttribute(buf, 4, 8);
   const iD = new THREE.InterleavedBufferAttribute(buf, 4, 12);
+  const iE = new THREE.InterleavedBufferAttribute(buf, 4, 16);
   const vP = varyingProperty('vec3', 'vRbP');
   const vN = varyingProperty('vec3', 'vRbN');
   const vL = varyingProperty('vec4', 'vRbL');      // s, w poprzek, po grubości, ściana
@@ -88,6 +91,7 @@ export function createRibbonMaterial(U, LM, frames, buf) {
   const vB = varyingProperty('vec4', 'vRbB');
   const vC = varyingProperty('vec4', 'vRbC');
   const vD = varyingProperty('vec4', 'vRbD');
+  const vE = varyingProperty('vec4', 'vRbE');      // (bateria, etap 1) udział glinu
   const vertex = Fn(() => {
     const R = V4(attribute('aR', 'vec4'));
     const A = V4(attribute('iA', 'vec4'));
@@ -125,6 +129,7 @@ export function createRibbonMaterial(U, LM, frames, buf) {
     vB.assign(attribute('iB', 'vec4'));
     vC.assign(Cq);
     vD.assign(Dq);
+    vE.assign(attribute('iE', 'vec4'));
     return cameraProjectionMatrix.mul(modelViewMatrix.mul(vec4(P, 1.0)));
   })();
   const fragment = Fn(() => {
@@ -143,17 +148,18 @@ export function createRibbonMaterial(U, LM, frames, buf) {
     const dRe = F1(max(s.sub(sa), 0.0));
     const pc = F1(vA.z.add(dFr.mul(vA.w)).negate());
     const xcu = F1(vB.z);
+    const xal = F1(clamp(vE.x, 0.0, 1.0));
     // (runda 9, poprawki) ściany brzegu (2, 3) świecą z T rdzenia — z góry na sztorc widać właśnie brzeg
     const faceF = F1(floor(vL.w.add(0.5)));
     const sideF = F1(max(isK(faceF, 2.0), isK(faceF, 3.0)));
-    const L = stripLico(U, LM, P, N, V, T, pc, latJ, upJ, vB.w, xcu, float(1.0), float(1.0), sideF);
+    const L = stripLico(U, LM, P, N, V, T, pc, latJ, upJ, vB.w, [xcu, xal], float(1.0), float(1.0), sideF);
     // żar brzegów cięcia na końcach (nadwyżka i pas z wieku, rozciągnięte do piksela)
     const px = F1(pxWorld(U.cam, P));
     const eF = edgeAt(vC.x, vC.y.add(vC.z.mul(latJ)));
     const eR = edgeAt(vD.x, vD.y.add(vD.z.mul(latJ)));
     const gF = edgeGlow(L.TsV, eF.E, eF.w, dFr, px);
     const gR = edgeGlow(L.TsV, eR.E, eR.w, dRe, px);
-    const edgeE = V3(heatColorX(gF.T, xcu).mul(gF.P.mul(step01(vC.x))).add(heatColorX(gR.T, xcu).mul(gR.P.mul(step01(vD.x)))).mul(L.gainE));
+    const edgeE = V3(heatColorX(gF.T, xcu, xal).mul(gF.P.mul(step01(vC.x))).add(heatColorX(gR.T, xcu, xal).mul(gR.P.mul(step01(vD.x)))).mul(L.gainE));
     const outc = vec3(0.0).toVar();
     outc.assign(L.col.add(edgeE));
     const lum = dot(outc, LUMA);
@@ -168,5 +174,5 @@ export function createRibbonMaterial(U, LM, frames, buf) {
   m.fog = false;
   m.lights = false;
   m.toneMapped = false;
-  return { material: m, attrs: { iA, iB, iC, iD } };
+  return { material: m, attrs: { iA, iB, iC, iD, iE } };
 }

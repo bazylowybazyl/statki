@@ -13,7 +13,7 @@ from mathutils import Vector
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 import vesper_concept as V
 
-V.OUT=os.path.abspath(V.option('--out','assets/ships3d/vesper_capital_v2'))
+V.OUT=os.path.abspath(V.option('--out','.tmp/ships3d/vesper_capital_v2'))
 V.DESIGN_NAME='VESPER / capital expedition carrier'
 V.SOURCE_FILE='scripts/blender/vesper_capital.py'
 V.MIN_HEIGHT_RATIO=.20

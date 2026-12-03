@@ -17,13 +17,14 @@ import {
   Fn, abs, attribute, cameraProjectionMatrix, clamp, cos, dot, float, length, max, min, mix, modelViewMatrix, pow, sin,
   smoothstep, varyingProperty, vec2, vec3, vec4
 } from 'three/tsl';
-import { LUMA, hash21, heatColor, heatPower } from '../wytop/wspolneTSL.js';
+import { LUMA, hash21, heatColor, heatPower, wytopNodesOf } from '../wytop/wspolneTSL.js';
 
 /** Strojenie (stałe grafu): najmniejszy rozmiar na ekranie [px] — iskra (szerokość, długość), płatek, pył. */
 export const ZGORZ_LOOK = Object.freeze({ sparkW: 1.3, sparkL: 7, flake: 2.0, dust: 5, sparkGain: 2.6, flakeGain: 1.0, dustAlpha: 0.2 });
 
 /** Materiał zgorzeliny i iskier walcowni (`U` — uniformy wytopu: kamera, słońce, paleta, ułamek kroku, px na j.). */
-export function createScaleMaterial(U) {
+export function createScaleMaterial(U0) {
+  const U = wytopNodesOf(U0);
   const vQ = varyingProperty('vec4', 'vZgQ');     // położenie w kwadzie (u, v), żar, życie 0…1
   const vR = varyingProperty('vec4', 'vZgR');     // maski: iskra, płatek, pył; płaskość płatka (0 kant … 1 płasko)
   const vS = varyingProperty('vec4', 'vZgS');     // ziarno, 0, 0, 0

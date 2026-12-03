@@ -18,7 +18,8 @@ import { RenderWorld } from '../../render/renderWorld.js';
 import { EngineFrame } from '../engineFrame.js';
 import { SpaceGasSim, SPACE_GAS_CELL, SPACE_GAS_SRC, SPACE_GAS_CONE_REACH } from './spaceGasSim.js';
 import { SpaceGasMaps } from './spaceGasMaps.js';
-import { SpaceGasLayer, SPACE_GAS_Z } from './spaceGasLayer.js';
+import { SpaceGasLayer, SPACE_GAS_Z, tiltPlaneShift } from './spaceGasLayer.js';
+import { cameraRoll, cameraTilt } from '../viewRoll.js';
 import { SpaceGasDust, spaceGasDustFadeFor } from './spaceGasDust.js';
 import { BeltGasScene, createRingGasLook, createSmokeGasLook, SPACE_GAS_DETAIL_LOD_MEAN, SPACE_GAS_DETAIL_LOD_OLD } from './spaceGasBelt.js';
 import { SPACE_GAS_IN, SPACE_GAS_SCENE, SPACE_GAS_VIEW_ASPECT, spaceGasViewHalf } from './spaceGasLayout.js';
@@ -384,7 +385,10 @@ class SpaceGasSystem {
       const tex = maps.U.texel.value, big = Math.max(tex.x, tex.y) > (T.layerCubicAt > 0 ? T.layerCubicAt : 0);
       this.layer.L.cubic.value = T.layerCubic !== false && big ? 1 : 0;
     }
-    this.layer.place(ax + r.cx, ay + r.cy, r.w, r.h);
+    // kamera pochylona: połówki warstwy (z −20 / 200, dym ringu 40) w kadrze na płaszczyźnie gry (tiltPlaneShift)
+    const camT = Core3D.activeCam1;
+    const tk = tiltPlaneShift(cameraTilt(camT), cameraRoll(camT), !!(camT && Core3D.isFreePerspectiveCamera(camT)), this._tiltK || (this._tiltK = { x: 0, y: 0 }));
+    this.layer.place(ax + r.cx, ay + r.cy, r.w, r.h, tk.x, tk.y);
     this.layer.setVisible(fade > 0.004);
     // płytkie płaty mgły pasa gasną pod gazem (jedna mgła — fog.js); pokrycie przestrzenne (bez zaniku skoku)
     SpaceGasCover.belt = T.fogReplace && scene === SPACE_GAS_SCENE.belt ? viewFade : 0;

@@ -82,7 +82,11 @@ class BeltMedium {
       invTex: uniform(new THREE.Vector3(1, 1, 1)).setName('beltVolInvTex').setGroup(renderGroup),
       zTop: uniform(cfg.zTop).setName('beltVolZTop').setGroup(renderGroup),
       zBot: uniform(cfg.zBot).setName('beltVolZBot').setGroup(renderGroup),
-      on: uniform(0).setName('beltVolOn').setGroup(renderGroup)
+      on: uniform(0).setName('beltVolOn').setGroup(renderGroup),
+      // Pochylona kamera (`cam.tilt`): kolumna biegnie wzdłuż PROMIENIA WIDOKU — punkt kolumny o podstawie B (z = 0)
+      // na wysokości z leży w B − z · tiltK (osie sceny; tiltK = tg(tilt) · (sin roll, cos roll), te same liczby, którymi
+      // pas przesuwa skały — asteroidBelt._computeView). Bez pochylenia (0, 0) — kolumna pionowa jak z góry.
+      tiltK: uniform(new THREE.Vector2(0, 0)).setName('beltVolTiltK').setGroup(renderGroup)
     };
     // Kamera passa względem początku pola (double na CPU), raz na render().
     this.camLocal = uniform(new THREE.Vector3()).setName('beltCamLocal').setGroup(renderGroup)
@@ -91,6 +95,11 @@ class BeltMedium {
         const e = camera.matrixWorld.elements;
         this.camLocal.value.set(e[12] - this.originX, e[13] - this.originY, e[14]);
       });
+  }
+
+  /** Pochylona kamera: współczynniki promienia widoku (osie sceny, na j. wysokości) — pas co klatkę. */
+  setTilt(tkx, tky) {
+    this.U.tiltK.value.set(tkx || 0, tky || 0);
   }
 
   /** Początek pola w układzie SCENY (x, −y świata gry). */
@@ -119,13 +128,23 @@ class BeltMedium {
   }
 
   /**
+   * TSL: całka kolumny punktu P (ta sama kolumna — ten sam promień widoku), odczytana na wysokości zRead (skały:
+   * do stropu warstwy skał). Bez pochylenia = sample(vec3(P.xy, zRead)).
+   */
+  sampleAlong(P, zRead) {
+    return this.sample(vec3(P.xy.sub(this.U.tiltK.mul(zRead.sub(P.z))), zRead));
+  }
+
+  /**
    * Całka kolumny do wysokości P.z. W XY filtr B-spline z 4 próbek trójliniowych
    * (trójliniowy sam robił schodki na wąskich smugach przy lampach), w z liniowo.
    */
   _column(P) {
     const U = this.U;
     const size = vec2(this.NX, this.NY);
-    const t = vec2(P.x.sub(U.origin.x).mul(U.invTex.x), P.y.sub(U.origin.y).mul(U.invTex.y)).mul(size).sub(0.5).toVar();
+    // podstawa kolumny (z = 0) na promieniu widoku przez P: P.xy + P.z · tiltK (pochylona kamera; bez — P.xy)
+    const B = P.xy.add(U.tiltK.mul(P.z));
+    const t = vec2(B.x.sub(U.origin.x).mul(U.invTex.x), B.y.sub(U.origin.y).mul(U.invTex.y)).mul(size).sub(0.5).toVar();
     const i = floor(t);
     const f = t.sub(i).toVar();
     const f2 = f.mul(f);

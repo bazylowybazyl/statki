@@ -65,6 +65,8 @@ import { RenderWorld } from '../render/renderWorld.js';
 import { CORE_FX_BANDS, coreStateBand } from './coreBands.js';
 import { REACTOR3D_HOUSING, REACTOR3D_HUB_SECTOR, REACTOR3D_KINDS, buildReactorModel, reactorHousingSector } from './reactor3DShapes.js';
 import { fxRandom } from './fx/fxRandom.js';
+import { modelTopAt } from './modelHeight.js';
+import { tiltLayerK } from './tsl/billboard3D.js';
 import {
   R3_INSTANCE_LAYOUT, createReactorPlasmaMaterial, createReactorPlasmaMergedMaterial, createReactorShadowMaterial,
   createReactorStructMaterial
@@ -75,7 +77,7 @@ export const REACTOR3D_TUNE = {
   lightGain: 1.45,      // światło plazmy na konstrukcji (× ciało plazmy)
   falloff: 3.5,         // 1 / (1 + d² · falloff), d w promieniach komory
   accentL: 0.7,         // listwy i akcenty — barwa bez bloomu
-  zBase: 0.35,          // podłoga modelu nad pokładem (kadłub z ≈ 0) [j.]
+  zBase: 0.35,          // podłoga modelu nad pokładem (kadłub z ≈ 0; w obrazie z wysokością + pokład modelu — POKŁAD MODELU) [j.]
   zScale: 0.34,         // wysokość wnętrza (podłoga → dach cewek) × skala modelu
   streaks: 7,           // jasne pasma krążące w pierścieniu
   filament: 0.016,      // półszerokość białej linii na szczycie rury (v rury; 0,25 = ćwierć obwodu)
@@ -113,6 +115,29 @@ const STRIDE = L.stride;
 // Bufor instancji scalonych rysunków: rekord rodzaju (STRIDE) + iKind (rodzaj: indeks w REACTOR3D_KINDS).
 const MSTRIDE = STRIDE + 4;
 const DEG = Math.PI / 180;
+
+// POKŁAD MODELU (kamera pochylona i kamery 3D, audyt efektów 2026-12-03): okręt rysuje się modelem z prawdziwą wysokością
+// (pokład pancernika ~30 j., flagowca ~88 j.), a obudowa stała na z ≈ 0 — w kadrze kamery pochylonej 0,64 · pokład pod swoim
+// miejscem. Kamera pochylona (ścięcie rzutu, tk ≠ 0): obudowa przesunięta w scenie o pokład · (−tk) — leży w kadrze na
+// pokładzie, a jej głębia zostaje w warstwie nad ściśniętą głębią modelu (efekty dalej rysują się na niej); kamery 3D
+// (prawdziwa głębia, tk = 0) — z + pokład. Z góry modelTopAt = 0 — obraz bit w bit.
+const _tk = { x: 0, y: 0 };
+// Pokład pod narysowanymi rdzeniami ostatniej klatki (świat gry): wybuch rdzenia (reactorBlast) kładzie obraz na tej
+// wysokości — rekord detonacji nie niesie gospodarza (wrak to nowa encja).
+const DECK_CAP = 512;
+const _deckX = new Float64Array(DECK_CAP), _deckY = new Float64Array(DECK_CAP), _deckZ = new Float32Array(DECK_CAP);
+let _deckN = 0;
+
+/** Pokład modelu pod rdzeniem najbliższym punktowi (x, y gry) w odległości ≤ maxD z ostatniej klatki modelu; brak — 0. */
+export function reactorDeckZNear(x, y, maxD = 200) {
+  let best = maxD * maxD, z = 0;
+  for (let i = 0; i < _deckN; i++) {
+    const dx = _deckX[i] - x, dy = _deckY[i] - y;
+    const d = dx * dx + dy * dy;
+    if (d <= best) { best = d; z = _deckZ[i]; }
+  }
+  return z;
+}
 
 // Obroty plazmy na sekundę i niestabilność rury wg stanu.
 function flowRevPerSec(core, band) {
@@ -591,6 +616,14 @@ export function createReactor3D(options = {}) {
     A[b + L.iPos] = _fr.x - origin.x; A[b + L.iPos + 1] = -_fr.y - origin.y;
     // z modelu 0 (dach wnętrza) = pokład + podłoga modelu + wysokość wnętrza; w prześwietleniu wyżej
     A[b + L.iPos + 2] = T.zBase + unitZ + (debug.xray ? 3 : 0); A[b + L.iPos + 3] = unitZ;
+    // pokład modelu okrętu w miejscu rdzenia (POKŁAD MODELU wyżej; rdzeń z własną ramą — proxy bez modelu — 0)
+    const deck = own ? 0 : modelTopAt(rec.host, _fr.x, _fr.y);
+    if (deck > 0) {
+      tiltLayerK(_tk);
+      if (_tk.x !== 0 || _tk.y !== 0) { A[b + L.iPos] -= deck * _tk.x; A[b + L.iPos + 1] -= deck * _tk.y; }
+      else A[b + L.iPos + 2] += deck;
+    }
+    if (_deckN < DECK_CAP) { _deckX[_deckN] = _fr.x; _deckY[_deckN] = _fr.y; _deckZ[_deckN] = deck; _deckN++; }
     const col = coreColor(core);
     A[b + L.iColor] = col[0]; A[b + L.iColor + 1] = col[1]; A[b + L.iColor + 2] = col[2]; A[b + L.iColor + 3] = rec.seed;
     // obudowa: maska sektorów, wariant, słońce w układzie modelu (x — dziób, y — w dół obrazu; świat gry ma y w dół)
@@ -660,6 +693,7 @@ export function createReactor3D(options = {}) {
     const dt = Math.max(0, Number(simDt) || 0);
     clock += dt;
     for (let k = 0; k < kindList.length; k++) kindList[k].n = 0;
+    _deckN = 0;
     const so = opts?.sceneOrigin;
     const o = opts?.origin;
     if (so && Number.isFinite(so.x) && Number.isFinite(so.y)) {

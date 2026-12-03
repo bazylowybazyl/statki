@@ -20,6 +20,7 @@ import * as THREE from 'three/webgpu';
 import { pass, float, vec2, vec3, vec4, uniform, screenUV, screenSize } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { BLOOM_DEFAULTS } from '../src/3d/bloomConfig.js';
+import { compileAsyncNaCelu } from '../src/3d/rozgrzewka.js';
 import atlasUrl from '../assets/capital_ship_rect_v1.png';
 import targetUrl from '../src/assets/ships/piratecapital.png';
 import fighterUrl from '../assets/fighter-combat-v1.png';
@@ -28,6 +29,8 @@ import { acesGame } from './bronie-webgpu/surfaceLighting.js';
 import { createNoiseTexture } from './bronie-webgpu/noise.js';
 import { GpuFx } from './bronie-webgpu/gpuFx.js';
 import { FxHull, createSurfaceShared } from './bronie-webgpu/hull.js';
+import { YamatoArmor } from './bronie-webgpu/yamatoArmor.js';
+import { YamatoAudio } from './bronie-webgpu/yamatoAudio.js';
 import { TurretLayer } from './bronie-webgpu/turrets.js';
 import { TrailSystem } from './bronie-webgpu/trails.js';
 import { ProjectileSystem } from './bronie-webgpu/projectiles.js';
@@ -110,7 +113,8 @@ sun.color.setRGB(1.0, 0.95, 0.88, THREE.LinearSRGBColorSpace);
 scene.add(sun);
 scene.add(sun.target);
 const SUN_BASE = 1.9;
-const U = { distOn: uniform(1), exposure: uniform(1) };
+const U = { distOn: uniform(1), exposure: uniform(1), armorFlash: uniform(1) };
+const yamatoAudio = new YamatoAudio();
 
 const grid = new LightGrid();
 const fxLights = new FxLights();
@@ -164,6 +168,7 @@ function buildPipeline() {
   bloomNode = bloom(vec4(col, 1.0), BLOOM_DEFAULTS.strength, BLOOM_DEFAULTS.radius, BLOOM_DEFAULTS.threshold);
   pipeline.outputNode = vec4(acesGame(col.add(bloomNode.rgb)), 1.0);
   pipeline.outputColorTransform = true;
+  return scenePass;
 }
 
 function resize() {
@@ -382,7 +387,7 @@ const FX_NOTE = {
   helios: 'Plazma Heliosa: czerwony bolt z białym rdzeniem, rozbryzg stopionego metalu.',
   armata: 'Armata prochowa (receptura z gry): kula ognia, dym oświetlony błyskiem, ciężki wybuch i ogień w wyrwie.',
   goliath: 'Autokanon klasy Capital: podwójne lufy na zmianę, ciężkie łuski, wybuchowe pociski.',
-  yamato: 'Bateria Yamato (receptura z gry): trzy lufy w odstępach, kule energii ze smugą, eksplozja z wtórnymi wybuchami.',
+  yamato: 'Pocisk odgina płytę pancerza. Kolejne trafienie obok oświetla jej spód, a trzecie może ją oderwać.',
   plasmaGatling: 'Plazmowy gatling: wolne globy plazmy z ogonem, rozbryzg z łukami po kadłubie.',
   hexlance: 'Hexlance (receptura z gry): ładowanie szynami, lanca plazmy, płatki sabotu jako bryły, pocisk tnie kadłub na wylot.',
   mjolnir: 'Mjolnir: 3 s ładowania (chargeTime z danych gry), kanał plazmy wiszący kilka sekund, przebicie na wylot.',
@@ -591,9 +596,10 @@ function bindControls() {
   const toggle = (id, fn) => { const el = $(id); el.addEventListener('change', () => fn(el.checked)); fn(el.checked); };
   toggle('t-bloom', (v) => { S.bloomOn = v; applyBloom(); });
   toggle('t-dist', (v) => { U.distOn.value = v ? 1 : 0; });
-  toggle('t-lights', (v) => { fxLights.enabled = v; });
+  toggle('t-lights', (v) => { fxLights.enabled = v; U.armorFlash.value = v ? fxLights.gain : 0; });
   toggle('t-smokelight', (v) => { fx.U.smokeLight.value = v ? 1 : 0; });
-  toggle('t-damage', (v) => { gun.damageOn = v; shared.damageOn.value = v ? 1 : 0; });
+  toggle('t-damage', (v) => { gun.damageOn = v; shared.damageOn.value = v ? 1 : 0; target.yamatoArmor.mesh.visible = v; });
+  toggle('t-yamato-sound', (v) => yamatoAudio.enable(v).catch(err => reportError(err.message)));
   toggle('t-shake', (v) => { S.shakeOn = v; });
   toggle('t-trails', (v) => { trails.mesh.visible = v; });
   toggle('t-sky', (v) => { sky.mesh.visible = v; });
@@ -602,7 +608,7 @@ function bindControls() {
   bindRange('s-time', 'o-time', f2, (v) => { S.timeScale = v; $('b-slow').classList.toggle('on', v < 0.99); });
   bindRange('s-bloom', 'o-bloom', f2, (v) => { S.bloomK = v; applyBloom(); });
   bindRange('s-sun', 'o-sun', f2, (v) => { sun.intensity = SUN_BASE * v; fx.U.sunCol.value.set(0.6, 0.58, 0.55).multiplyScalar(v); });
-  bindRange('s-lights', 'o-lights', f2, (v) => { fxLights.gain = v; });
+  bindRange('s-lights', 'o-lights', f2, (v) => { fxLights.gain = v; U.armorFlash.value = fxLights.enabled ? v : 0; });
   $('b-show').addEventListener('click', toggleShowcase);
   $('b-fire').addEventListener('click', toggleFire);
   $('b-slow').addEventListener('click', () => setTimeScale(S.timeScale < 0.99 ? 1 : 0.2));
@@ -644,6 +650,7 @@ async function start() {
   target = await FxHull.load({ id: 'supercapital', url: targetUrl, scene, shared, noise, renderer, renderOrder: 5 });
   atlas.setPose(ATLAS_POSE.x, ATLAS_POSE.y, ATLAS_POSE.angle);
   target.setPose(TARGET_POSE.x, TARGET_POSE.y, TARGET_POSE.angle);
+  target.yamatoArmor = new YamatoArmor(target, fx.U.sunDir, fx.U.sunCol.r.div(0.6), U.armorFlash, yamatoAudio);
   fx.setHullSdf(0, target.sdf.texture);
   fx.setHullSdf(1, atlas.sdf.texture);
   fx.build();
@@ -655,7 +662,7 @@ async function start() {
   drones = new DroneField({ scene, shared, image: fighter });
   drones.setZone(1480, 0, 430, 430);
   gun = new Gunnery({ fx, lights: fxLights, trails, projectiles, beams, turrets, atlas, target, drones });
-  buildPipeline();
+  const scenePass = buildPipeline();
   buildGallery();
   bindControls();
   const first = WEAPON_BY_ID[params.get('bron')] || WEAPON_BY_ID.railgun_mk1;
@@ -666,6 +673,16 @@ async function start() {
   framing(_frame);
   S.cam.x = _frame.x; S.cam.y = _frame.y; S.cam.zoom = _frame.zoom;
   loading.textContent = 'Kompilacja shaderów…';
+  const previousTarget = renderer.getRenderTarget();
+  scenePass.setup({ renderer });
+  renderer.setRenderTarget(scenePass.renderTarget);
+  target.yamatoArmor.mesh.count = 2;
+  try {
+    await compileAsyncNaCelu(renderer, target.yamatoArmor.mesh, cam, scene);
+  } finally {
+    renderer.setRenderTarget(previousTarget);
+    target.yamatoArmor.mesh.count = 0;
+  }
   await new Promise((r) => setTimeout(r, 20));
   loading.style.display = 'none';
   S.ready = true;

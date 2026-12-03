@@ -53,16 +53,18 @@ test('dummy call-in is independent and has AI disabled', () => {
   assert.equal(policy.weaponFaction, 'terran');
 });
 
-test('call-in hull frame follows selected side but preserves explicit pirate template hulls', () => {
+test('call-in hull frame: piraci na kadłubach Terra Novy tej klasy (PIRATE_HULL_AS_TERRAN, 2026-12-02)', () => {
   assert.equal(getCallInHullFrame('destroyer', getCallInSpawnPolicy('friendly')), 'terran_destroyer');
-  assert.equal(getCallInHullFrame('destroyer', getCallInSpawnPolicy('pirate')), 'pirate_destroyer');
+  assert.equal(getCallInHullFrame('destroyer', getCallInSpawnPolicy('pirate')), 'terran_destroyer');
   assert.equal(getCallInHullFrame('battleship', getCallInSpawnPolicy('dummy')), 'terran_battleship');
 
   const friendlyPirateTemplate = getCallInSpawnPolicy('friendly', { pirate: true });
-  assert.equal(getCallInHullFrame('battleship', friendlyPirateTemplate), 'pirate_battleship');
+  assert.equal(getCallInHullFrame('battleship', friendlyPirateTemplate), 'terran_battleship');
+  // superkapitał TN i piracki — rama flagowca (flagowiec = dopracowany Colossus, 2026-12-03)
+  assert.equal(getCallInHullFrame('pirate_supercapital', getCallInSpawnPolicy('pirate')), 'terran_flagship');
 
   assert.equal(getCallInHullFrame('carrier', getCallInSpawnPolicy('friendly')), 'terran_carrier');
-  assert.equal(getCallInHullFrame('supercapital', getCallInSpawnPolicy('friendly')), 'terran_supercapital');
+  assert.equal(getCallInHullFrame('supercapital', getCallInSpawnPolicy('friendly')), 'terran_flagship');
   assert.equal(getCallInHullFrame('carrier', getCallInSpawnPolicy('pirate')), null);
   assert.equal(getCallInHullFrame('supercapital', getCallInSpawnPolicy('pirate')), null);
   assert.equal(getCallInHullFrame('carrier', getCallInSpawnPolicy('pirate', { faction: 'terran' })), null);

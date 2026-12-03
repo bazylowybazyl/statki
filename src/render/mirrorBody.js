@@ -42,6 +42,7 @@ export class MirrorNodeStore {
     this.hp = new Float64Array(n); this.maxHp = new Float64Array(n);
     this.ix = topo.ix; this.iy = topo.iy; this.iz = topo.iz;
     this.active = new Uint8Array(n); this.patch = new Uint8Array(n); this.skinDirty = new Uint8Array(n);
+    this.plateWear = new Uint8Array(n);
     this.adjStart = topo.adjStart; this.adj = topo.adj;
     this.shapeVersion = 0;
   }
@@ -89,6 +90,7 @@ export class MirrorBody {
     this.beamStore = null;
     this._region = null;
     this.activeNodes = 0;
+    this.hasBrokenBeams = false;
     this.dead = false;
     this.isSleeping = false;
     this.planar = true;
@@ -132,6 +134,7 @@ export function applyBodyPage(mb, v, bs) {
   mb.dead = (flags & BODY_FLAG.DEAD) !== 0;
   mb.isSleeping = (flags & BODY_FLAG.SLEEPING) !== 0;
   mb.planar = (flags & BODY_FLAG.PLANAR) !== 0;
+  mb.hasBrokenBeams = (flags & BODY_FLAG.BROKEN_BEAMS) !== 0;
   mb.cellSize = f64[b + BF.CELL];
   const lm = mb.latticeMin;
   lm.x = f64[b + BF.LAT_MIN_X]; lm.y = f64[b + BF.LAT_MIN_Y]; lm.z = f64[b + BF.LAT_MIN_Z];
@@ -162,7 +165,13 @@ export function applyBodyPage(mb, v, bs) {
     s.heat.set(F.subarray(p, p + n)); p += n;
     s.heatStamp.set(F.subarray(p, p + n));
     s.active.set(U.subarray(u, u + n));
-    s.patch.set(U.subarray(u + n, u + 2 * n));
+    if (mb.planar && !(flags & BODY_FLAG.WORLD)) {
+      for (let i = 0; i < n; i++) {
+        const plate = U[u + n + i];
+        s.patch[i] = plate & 1;
+        s.plateWear[i] = plate >>> 1;
+      }
+    } else s.patch.set(U.subarray(u + n, u + 2 * n));
     mb.nodesReceived = true;
     mb.nodesSeq++;
     const m = i32[bi + BI.BEAM_N];

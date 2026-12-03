@@ -325,7 +325,9 @@ export class StormSystem {
     this._flashPool = [];
     this.stats = { rocks: 0, strikes: 0, sheets: 0, segments: 0, lights: 0 };
     // Zbieranie skał energetycznych bez domknięcia na klatkę (parametry w polach).
-    this._cz = { zOf: null, cx: 0, cy: 0, rx: 0, ry: 0 };
+    // tkx / tky — pochylona kamera: skała pasma gry rysuje się przesunięta o −z · (tkx, tky) [osie sceny] (rockLayers.js),
+    // więc końce piorunów biorą to samo przesunięcie (osie gry: x − tkx · z, y + tky · z)
+    this._cz = { zOf: null, cx: 0, cy: 0, rx: 0, ry: 0, tkx: 0, tky: 0 };
     this._collectCb = (rock) => this._collectOne(rock);
   }
 
@@ -358,6 +360,7 @@ export class StormSystem {
     const rec = pool[i] || (pool[i] = { id: 0, x: 0, y: 0, z: 0, r: 0 });
     rec.id = rock.id; rec.x = rock.x; rec.y = rock.y; rec.r = rock.r;
     rec.z = c.zOf ? c.zOf(rock) : -rock.r;
+    if (c.tkx !== 0 || c.tky !== 0) { rec.x -= c.tkx * rec.z; rec.y += c.tky * rec.z; }
     list.push(rec);
   }
 
@@ -418,10 +421,12 @@ export class StormSystem {
 
   /**
    * @param {object} f cam {x,y,zoom}, viewW, viewH, dt, originX, originY
-   * @param {object} o { layer (skały gry), zOf, glow (GlowSprites) }
+   * @param {object} o { layer (skały gry), zOf, glow (GlowSprites), tiltKx, tiltKy (pochylona kamera — jak warstwa pasa) }
    */
   update(f, o) {
     const cam = f.cam;
+    this._cz.tkx = o.tiltKx || 0;
+    this._cz.tky = o.tiltKy || 0;
     const zoom = Math.max(1e-5, cam.zoom || 1);
     const halfW = f.viewW * 0.5 / zoom;
     const halfH = f.viewH * 0.5 / zoom;
@@ -459,7 +464,11 @@ export class StormSystem {
     layer.forEachLoaded((rock) => {
       if (rock.r < 90) return;
       const d = Math.hypot(rock.x - x, rock.y - y);
-      if (d < 3600) cands.push({ id: rock.id, x: rock.x, y: rock.y, z: zOf(rock), r: rock.r, d, e: rock.type === ENERGY_TYPE ? 1 : 0 });
+      if (d < 3600) {
+        // pochylona kamera: końce w miejscu obrazu skały (przesunięcie z ostatniej klatki update)
+        const z = zOf(rock), tkx = this._cz.tkx, tky = this._cz.tky;
+        cands.push({ id: rock.id, x: rock.x - tkx * z, y: rock.y + tky * z, z, r: rock.r, d, e: rock.type === ENERGY_TYPE ? 1 : 0 });
+      }
     });
     if (!cands.length) return false;
     // A: blisko punktu, duża, energetyczna lepiej.

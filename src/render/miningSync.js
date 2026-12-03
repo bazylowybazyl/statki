@@ -30,7 +30,7 @@ export function packMiningFrame(mining, rig, ps, ack) {
       ps.sent.set(b.id, b.version);
       const box = b.dirtyBox ? Array.from(b.dirtyBox) : null;
       out.data.push({
-        id: b.id, sourceId: b.sourceId, generation: b.generation, parentId: b.parentId, type: b.type, oreTypeId: b.oreTypeId,
+        id: b.id, sourceId: b.sourceId, generation: b.generation, parentId: b.parentId, viewZ: b.viewZ, type: b.type, oreTypeId: b.oreTypeId,
         shape: b.shape, seed: b.seed, r: b.r, sx: b.sx, sy: b.sy, sz: b.sz, sunT: b.sunT,
         cs: b.cs, nx: b.nx, ny: b.ny, nz: b.nz, gx: b.gx, gy: b.gy, gz: b.gz, porosity: b.porosity, anchored: b.anchored,
         version: b.version, box,
@@ -109,7 +109,7 @@ export function applyMiningFrame(m, rep, RockBody) {
     let b = byId.get(d.id);
     const fresh = !b || b.nx !== d.nx || b.ny !== d.ny || b.nz !== d.nz;
     if (fresh) {
-      b = new RockBody({ id: d.id, sourceId: d.sourceId, generation: d.generation, parentId: d.parentId, type: d.type, oreTypeId: d.oreTypeId,
+      b = new RockBody({ id: d.id, sourceId: d.sourceId, generation: d.generation, parentId: d.parentId, viewZ: d.viewZ, type: d.type, oreTypeId: d.oreTypeId,
         shape: d.shape, seed: d.seed, r: d.r, sx: d.sx, sy: d.sy, sz: d.sz, sunT: d.sunT, cs: d.cs, nx: d.nx, ny: d.ny, nz: d.nz,
         gx: d.gx, gy: d.gy, gz: d.gz, porosity: d.porosity, anchored: d.anchored,
         fill: d.fill, ore: d.ore, orig: d.orig, bonds: d.bonds, boulder: d.boulder });

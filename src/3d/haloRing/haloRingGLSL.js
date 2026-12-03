@@ -503,7 +503,8 @@ float haloFgVisibility(vec3 p) {
   // „sciany w dol”: dach nad wawozem habitatu (d = sigma * (r - podloga) > 0)
   // chowa sie od krawedzi scian ku podlodze — widoczny tylko dla d < krawedz
   float d = uHabitat.x * (length(p.xy) - uFgFade.w);
-  float vis = uFgFade.x * (1.0 - smoothstep(uFgFade.z - 30.0, uFgFade.z + 30.0, d));
+  // dach nad pelna bryla kadluba (d < 0) zostaje zawsze (TSL: haloFgVisibility)
+  float vis = max(1.0 - smoothstep(-30.0, 30.0, d), uFgFade.x * (1.0 - smoothstep(uFgFade.z - 30.0, uFgFade.z + 30.0, d)));
   if (uFgFade.y > 0.5) {
     // jeden punkt wyjscia (kompilator D3D ostrzega przy wczesnym return)
     float dz = uCamLocal.z - p.z;

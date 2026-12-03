@@ -23,7 +23,7 @@ import {
   Fn, abs, atan, attribute, cameraProjectionMatrix, clamp, cos, dot, exp, float, floor, length, max, min, mix, mod, modelViewMatrix,
   normalize, pow, reflect, sign, sin, smoothstep, sqrt, varyingProperty, vec2, vec3, vec4
 } from 'three/tsl';
-import { LUMA } from '../wytop/wspolneTSL.js';
+import { LUMA, wytopNodesOf } from '../wytop/wspolneTSL.js';
 import { vesselShadow } from '../formowanie/swiatloLinii.js';
 import { edgeAt, edgeGlow, pxWorld } from './krawedzTSL.js';
 import { heatColorX } from './arkuszTSL.js';
@@ -76,9 +76,11 @@ function bin12(F, G, H, i) {
 }
 
 /** Materiał partii kręgów. `U` — uniformy wytopu, `LM` — uniformy metalu linii, `buf` — bufor instancji. */
-export function createCoilMaterial(U, LM, buf) {
+export function createCoilMaterial(U0, LM, buf) {
+  const U = wytopNodesOf(U0);
   const at = (o) => new THREE.InterleavedBufferAttribute(buf, 4, o);
-  const attrs = { iA: at(0), iB: at(4), iC: at(8), iD: at(12), iE: at(16), iF: at(20), iG: at(24), iH: at(28) };
+  // (bateria, etap 1) iI = (udział glinu, 0, 0, 0) — składowe 32…35 rekordu (wcześniej zera)
+  const attrs = { iA: at(0), iB: at(4), iC: at(8), iD: at(12), iE: at(16), iF: at(20), iG: at(24), iH: at(28), iI: at(32) };
   const vP = varyingProperty('vec3', 'vKrP');
   const vN = varyingProperty('vec3', 'vKrN');
   const vK = varyingProperty('vec4', 'vKrK');
@@ -90,6 +92,7 @@ export function createCoilMaterial(U, LM, buf) {
   const vF = varyingProperty('vec4', 'vKrF');
   const vG = varyingProperty('vec4', 'vKrG');
   const vH = varyingProperty('vec4', 'vKrH');
+  const vI = varyingProperty('vec4', 'vKrI');      // (bateria, etap 1) udział glinu
   const vertex = Fn(() => {
     const K = V4(attribute('aK', 'vec4'));
     const A = V4(attribute('iA', 'vec4'));
@@ -123,6 +126,7 @@ export function createCoilMaterial(U, LM, buf) {
     vA.assign(A); vB.assign(B);
     vC.assign(attribute('iC', 'vec4')); vD.assign(attribute('iD', 'vec4')); vE.assign(E);
     vF.assign(attribute('iF', 'vec4')); vG.assign(attribute('iG', 'vec4')); vH.assign(attribute('iH', 'vec4'));
+    vI.assign(attribute('iI', 'vec4'));
     return cameraProjectionMatrix.mul(modelViewMatrix.mul(vec4(P, 1.0)));
   })();
   const fragment = Fn(() => {
@@ -186,13 +190,14 @@ export function createCoilMaterial(U, LM, buf) {
     const refl = F1(mix(mix(float(1.0), float(0.1), gap), float(0.06), empty));
     // (runda 9, dopracowanie) wierzch i spód kręgu to ściany brzegu taśmy (`side` = 1): żar czystego lica z T zwoju (ta
     // sama funkcja co taśma i arkusz na sztorc — `ZAR_BRZEG.sideDT`), szwy między zwojami świecą jaśniej (wnęka)
-    const L = stripLico(U, LM, P, N, V, Tc, pc, latJ, upJ, vC.w, vC.z, cav, refl, isFlat);
+    const xal = F1(clamp(vI.x, 0.0, 1.0));
+    const L = stripLico(U, LM, P, N, V, Tc, pc, latJ, upJ, vC.w, [vC.z, xal], cav, refl, isFlat);
     // brzegi cięcia: czoło (λ = 0) i koniec (λ = L)
     const eH = edgeAt(vD.z, vD.w);
     const eT = edgeAt(vE.x, vE.y);
     const gH = edgeGlow(L.TsV, eH.E, eH.w, lam, px);
     const gT = edgeGlow(L.TsV, eT.E, eT.w, max(Lc.sub(lam), 0.0), px);
-    const edgeE = V3(heatColorX(gH.T, vC.z).mul(gH.P.mul(step01(vD.z))).add(heatColorX(gT.T, vC.z).mul(gT.P.mul(step01(vE.x)))).mul(L.gainE).mul(inside));
+    const edgeE = V3(heatColorX(gH.T, vC.z, xal).mul(gH.P.mul(step01(vD.z))).add(heatColorX(gT.T, vC.z, xal).mul(gT.P.mul(step01(vE.x)))).mul(L.gainE).mul(inside));
     // pole trzymające przerwę: chłodna kreska w szwie, gdy krąg jest na trzpieniu (pod progiem poświaty)
     const fieldGap = V3(vec3(0.05, 0.3, 0.42).mul(gap.mul(vE.z).mul(0.5)));
     const coilC = V3(L.col.add(edgeE).add(fieldGap));

@@ -37,7 +37,7 @@ HULLFALL to gra o okrętach kapitałowych (gracz prowadzi Atlasa): rozgrywka na 
 - `src/render/` — szew gra ↔ render: migawka klatki, strumień rozkazów, sloty encji, worker renderu.
 - `scripts/` — narzędzia i pomiary (`scripts/webgpu/*-gra.mjs` — harness w prawdziwej grze), `tests/` — testy `node:test`, `dema/` — dema WebGPU, `docs/` — plany, audyty, opisy portów, `assets/` — grafika, modele, CSS.
 - `electron/`, `package.json` — paczka Electrona i wydanie (reguła `electron-wydanie`).
-- Silnika heksów nie ma (usunięty 2026-10-19): kadłuby, wraki, budowle, mostki i rdzenie są na silniku belek (`src/game/hullBodies.js`, reguła `kadluby-belki`); strażnik `tests/graBezHeksow.test.mjs`.
+- Silnika heksów nie ma: kadłuby, wraki, budowle, mostki i rdzenie są na silniku belek (`src/game/hullBodies.js`, reguła `kadluby-belki`); strażnik `tests/graBezHeksow.test.mjs`.
 
 ## Klatka gry w skrócie
 
@@ -77,7 +77,7 @@ Obowiązują w każdym obszarze — tu najczęściej psuje się grę „obok”.
 - Wiele obiektów jednego rodzaju → partia (jeden rysunek, dane per obiekt w buforze storage ze slotem): każdy rysunek to ~15–25 µs CPU w three r183. Bufor zmieniany częściowo → zakresy przez `src/3d/zakresyWysylki.js`, nie `DynamicDrawUsage` (w WebGPU = pełna wysyłka przy każdym renderze); wiele zakresów jednego bufora na klatkę → `scalZakresy` raz na klatkę po zapisach (three wysyła każdy zakres osobnym `writeBuffer`).
 - Przezroczysty `DoubleSide` → `forceSinglePass: true` (inaczej dwa rysunki i inna kolejność mieszania).
 - Pole symulacji zmieniane drobnymi przyrostami w teksturze połówkowej → zapis przez `sroundF16` (`src/3d/tsl/zapisF16.js`; zapis f32 → f16 obcina ku zeru).
-- HUD rzutuje przez `View3D` (`worldToScreen` / `screenToWorld`), nie przez `camera.zoom`; px bufora na j. świata = zoom · `Core3D.pxScale` (`Core3D.viewZoom(cam)`).
+- HUD rzutuje przez `View3D` (`worldToScreen` / `screenToWorld`), nie przez `camera.zoom`; px bufora na j. świata = zoom · `Core3D.pxScale` (`Core3D.viewZoom(cam)`). Kamera pochylona 40° (`cam.tilt`, `?izo=0` z góry): własny rzut → `cameraTilt`, `rolledHalfExtents(…, tilt)`; koło na płaszczyźnie → `planeShapes.js`.
 - Nowa kanwa w panelu UI → przebij globalną regułę `main.css` `canvas:not(#c)` (absolutne, bez myszy).
 - Limit klatek (opcje grafiki, `src/render/frameLimiter.js`): `loop()` zamawia następną klatkę tylko przez `frameLimitTick` / `nextLoopFrame` (nie `requestAnimationFrame(loop)` — bez VSync pętla idzie na budziku), a nowa pętla rAF, która RYSUJE obraz poza `loop()` i tłem menu, pyta `FrameLimiter.tick` — inaczej limit jej nie obejmie (reguła `opcje-grafiki`).
 
@@ -154,7 +154,8 @@ Obowiązują w każdym obszarze — tu najczęściej psuje się grę „obok”.
 | `doki-portow` | Doki portów bez ringu (krzyż, okrąg, koło z wlotem): geometria, ścieżki bańki, kolizje, model |
 | `stocznia-ringu` | Port przy ringu z drogą w środku i stocznią (prototyp, demo, niewpięty): rzędy doków dociśnięte do ringu, droga nad kręgosłupem z rurami, hala K-7 jako wjazd, suchy dok floty, stocznia z dokami refitu — Ziemia: zamknięta, ulica z kratownicą wokół trójkątnego suchego doku (żurawie, drony, kadłuby na kratownicy, bez taśm), Jowisz: fabryka taśmowa (linie taktowe z drukarką); decyzje użytkownika i otwarte pytania |
 | `dzielnice-ringu` | Dzielnice ringu Ziemi (prototypy, demo, niewpięte): wspólny zestaw i strona dema z wtyczkami, huta ze składami rudy, kontrakt wtyczki (układ, bryły, ruch), zatoki ciężarówek, przystanki kolei i połączenie z zewnątrz; decyzje użytkownika |
-| `huta` | Huta na ringu Ziemi (demo, niewpięta): fizyczna ruda, wytop, formowanie i walcowanie, czysta stal, dzielenie (arkusze, chwytaki, kasety), zwijanie (kręgi), kompleks w jednej scenie (`dema/huta.html`: poziom gameplayu, estakada rudy, komin z separatorem gazu, magazyn wyrobów); decyzje użytkownika |
+| `huta` | Huta na ringu Ziemi (demo, niewpięta): fizyczna ruda, wytop, formowanie i walcowanie, czysta stal, dzielenie (arkusze, chwytaki, kasety), zwijanie (kręgi), kompleks z jednym kotłem (`dema/huta.html?bateria=0`: poziom gameplayu, estakada rudy, komin z separatorem gazu, magazyn wyrobów); decyzje użytkownika |
+| `huta-bateria` | Bateria trzech pieców huty (demo, niewpięta; stan domyślny `dema/huta.html` i `?d=huta`): układ, trzy kotły na jedną walcownię (glin, stal, miedź), egzemplarze wnętrza komory i gazu, rury gałęzi z kolektorem, sterownik i księga baterii, stanowiska rudy z pasem dokowym, magazyn trzech metali z koszem złomu, wariant dzielnicy, wydajność przy 240 Hz |
 | `k7-obsluga` | Hala K-7: obsługa paliwowa stanowisk, ramiona SCARA, przewody, hala z Blendera |
 | `pyl-hal-k7` | Pył i para w halach K-7, źródła gazu, światła i pola siłowe hali |
 | `gaz-przestrzeni` | Gaz w otwartej przestrzeni (port dema gazy-transport): pole z transportem gęstości, sceny pasa i ringu Jowisza w budowie, mapy i warstwa |
@@ -188,6 +189,7 @@ Obowiązują w każdym obszarze — tu najczęściej psuje się grę „obok”.
 | `fregata-zwiadu` | Fregata zwiadu w ładowni Atlasa |
 | `holownik` | Uszkodzenie silników i holownik serwisowy |
 | `silniki` | Silniki MAIN / WARP / SIDE, zapłon i gaszenie; marki silników frakcji — sześć dysz i strug w trybach normalny, boost, hipercruise, warp (demo, niewpięte) |
+| `zniszczenia-kadluba` | Efekty zniszczeń kadłuba (demo, niewpięte): rozszczelnienie z upustem powietrza, utrata kontencji silnika (plazma) i urwany hardpoint (naboje, ogniwa, rakiety) w dwóch stylach obrazu — „Gaz” (pula „gaz w próżni”) i „Impuls” (błysk, refrakcja, iskry, łuki) (`src/3d/damageFx/`); zasady wyglądu, droga wpięcia w grę |
 | `drony-naprawcze` | Rój dronów naprawczych (R) |
 | `roj-przeladunkowy` | Rój dronów przeładunkowych (demo) |
 | `autostrada` | Autostrada wokół Ziemi (demo, niewpięte): sieć węzłów, ruch IDM i sygnalizacja K-7, Atlas na czerwonym, style wyglądu pasów, ślady z historii pozycji, układ „rama” pod stocznię K-7 (geometria pasów przez `geo`) |
@@ -208,8 +210,8 @@ Obowiązują w każdym obszarze — tu najczęściej psuje się grę „obok”.
 | `pyl-kosmiczny` | Pył kosmiczny |
 | `menu` | Menu główne i jego tło 3D |
 | `opcje-grafiki` | Opcje grafiki: presety, dobór automatyczny, rozdzielczość dynamiczna, VSync, limit klatek |
-| `stacje` | Stacje i obiekty świata 3D, rozpad stacji, siatka infrastruktury stacji (edytor) |
-| `modele-3d` | Modele 3D statków i broni, bronie z Blendera, kamery 3D |
+| `stacje` | Stacje i obiekty świata 3D, rozpad stacji, pojemności magazynów stacji |
+| `modele-3d` | Statki tylko 3D: modele statków i broni, Blender, kamery 3D |
 | `oswietlenie-kadlubow` | Oświetlenie kadłubów v2 |
 | `swiatla-nawigacyjne` | Światła nawigacyjne: sześć lamp na każdym kadłubie, „blink blink” czerwono-zielone, oświetlanie tylko w błysku, style (żółte ostrzegawcze), migracja zapisu edytora |
 | `wejscie` | Warstwa wejścia, pad, skróty klawiszowe |

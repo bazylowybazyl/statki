@@ -277,7 +277,7 @@ async function main() {
   chromeProfile = profile;
   const dbgPort = 9333 + Math.floor(Math.random() * 500);
   const chrome = spawn(CHROME, [
-    '--headless=new', `--remote-debugging-port=${dbgPort}`, `--user-data-dir=${profile}`,
+    '--headless=new', '--mute-audio', `--remote-debugging-port=${dbgPort}`, `--user-data-dir=${profile}`,
     '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--enable-webgl', '--enable-unsafe-webgpu',
     '--disable-gpu-vsync', '--disable-frame-rate-limit', '--hide-scrollbars',
     `--window-size=${W},${H}`, 'about:blank'

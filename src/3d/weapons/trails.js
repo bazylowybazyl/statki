@@ -30,7 +30,7 @@ import {
   sin, max, min, abs, mod
 } from 'three/tsl';
 import { additiveMaterial } from './gpuFx.js';
-import { streakAcross } from '../tsl/billboard3D.js';
+import { streakAcross, tiltLayerShift } from '../tsl/billboard3D.js';
 import { createShiftKernel } from '../fx/gpuPoolOrigin.js';
 import { liveRangeAttribute, markRange } from './liveRange.js';
 import { CLOCK_RENDER } from '../../game/simClock.js';
@@ -42,6 +42,11 @@ const SEG_V4 = 5;
 const SEG_FLOATS = SEG_V4 * 4;
 const STYLE_V4 = 6;
 const HANDLE_CAP = 4096;
+/**
+ * Z warstwy smug: węzły leżą na z = TRAIL_LAYER_Z + wysokość obrazu pocisku. Kamera pochylona — wierzchołki przesunięte o
+ * tiltLayerShift(TRAIL_LAYER_Z) (obraz na wysokości pocisku, głębia bez zmian); z góry tk = 0 (bit w bit).
+ */
+export const TRAIL_LAYER_Z = 14;
 
 // Style (kolejność = indeks w tablicy). Barwy jak w demie (Hexlance i Yamato — dawny
 // slugTrail3D.js, reszta nowa).
@@ -69,7 +74,7 @@ const MAX_STYLE_LIFE = Math.max(...TRAIL_STYLES.map((s) => s.life));
 /** Uchwyt smugi (z puli). */
 function createHandle() {
   return {
-    active: false, style: 0, width: 27, spacing: 45, pathUnit: 200, z: 14, lz: 14,
+    active: false, style: 0, width: 27, spacing: 45, pathUnit: 200, z: TRAIL_LAYER_Z, lz: TRAIL_LAYER_Z,
     lx: 0, ly: 0, lt: 0, lct: 0, lpath: 0, path: 0, dx: 1, dy: 0, seed: 0, energy: 1,
     cvx: 0, cvy: 0, clock: 0
   };
@@ -175,7 +180,7 @@ export class TrailSystem {
         const side = streakAcross(dir3, side2).toVar();
         const pa = endpoint(A, side, dir3, C.z, D.x, D.z, st, v, E.z, E.xy, clockRender);
         const pb = endpoint(B, side, dir3, C.z, D.y, D.z, st, v, E.w, E.xy, clockRender);
-        out.assign(mix(pa, pb, t));
+        out.assign(mix(pa, pb, t).add(tiltLayerShift(TRAIL_LAYER_Z)));
         const birth = mix(A.w, B.w, t);
         vA.assign(vec4(v, max(T.sub(birth), 0.0), mix(D.x, D.y, t), D.z));
         vB.assign(vec4(st, D.w, life, 0.0));
@@ -239,7 +244,7 @@ export class TrailSystem {
    * pocisk, świat), ct — czas zegara gry pozy (x, y), clock — CLOCK_RENDER / CLOCK_SIM.
    * Zwraca uchwyt z puli albo null (pula pełna).
    */
-  begin(style, x, y, dx, dy, width, spacing, pathUnit, cvx = 0, cvy = 0, ct = 0, clock = 0, z = 14) {
+  begin(style, x, y, dx, dy, width, spacing, pathUnit, cvx = 0, cvy = 0, ct = 0, clock = 0, z = TRAIL_LAYER_Z) {
     const h = this._free.pop();
     if (!h) { this.stats.dropped++; return null; }
     const l = Math.sqrt(dx * dx + dy * dy) || 1;

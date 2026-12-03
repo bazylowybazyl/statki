@@ -26,6 +26,8 @@ const previewDir = argOf('--podglad');
 const EXTRA = {
   atlas: ['assets/capital_ship_rect_v1.png', 'atlas'],
   terran_supercapital: ['src/assets/ships/terransupercapital.png', 'terran_supercapital'],
+  // flagowiec TN (2026-12-02): sprite z rzutu modelu z Blendera (scripts/statki-glb-gry.mjs)
+  terran_flagship: ['src/assets/ships/flagowiec-tn.png', 'terran_flagship'],
   pirate_supercapital: ['src/assets/ships/piratecapital.png', 'pirate_supercapital'],
   capital_carrier: ['assets/carrier.png', 'capital_carrier'],
   megafreighter_front: ['assets/megafreighterfront.png', 'megafreighter']

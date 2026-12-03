@@ -34,6 +34,11 @@ export const BRIDGE_DEMO_HULLS = Object.freeze({
     key: 'terran_supercapital', label: 'Colossus', faction: 'terran', sprite: 'src/assets/ships/terransupercapital.png', profile: 'terran_supercapital',
     npc: Object.freeze({ type: 'supercapital', isPirate: false, shipFrame: 'terran_supercapital', mass: 400000 })
   }),
+  // Flagowiec TN (2026-12-02, okręt startowy gracza): sprite = rzut modelu z Blendera (scripts/statki-glb-gry.mjs).
+  terran_flagship: Object.freeze({
+    key: 'terran_flagship', label: 'Flagowiec', faction: 'terran', sprite: 'src/assets/ships/flagowiec-tn.png', profile: 'terran_flagship',
+    npc: Object.freeze({ type: 'supercapital', isPirate: false, shipFrame: 'terran_flagship', mass: 400000 })
+  }),
   pirate_frigate: Object.freeze({
     key: 'pirate_frigate', label: 'Fregata piratów', faction: 'pirate', sprite: 'src/assets/ships/piratefrigate.png', profile: 'pirate_frigate',
     npc: Object.freeze({ type: 'frigate', isPirate: true, shipFrame: 'pirate_frigate', mass: 10000 })
@@ -144,7 +149,7 @@ export const BRIDGE_DEMO_HULLS = Object.freeze({
 });
 
 export const BRIDGE_DEMO_ORDER = Object.freeze([
-  'atlas', 'battleship', 'pirate_battleship', 'frigate', 'destroyer', 'terran_carrier', 'terran_supercapital',
+  'atlas', 'battleship', 'pirate_battleship', 'frigate', 'destroyer', 'terran_carrier', 'terran_supercapital', 'terran_flagship',
   'pirate_frigate', 'pirate_destroyer', 'pirate_supercapital', 'megafreighter',
   'inter_station_shuttle', 'container_ship', 'long_haul_freighter', 'heavy_freighter', 'heavy_harvester', 'belter',
   'surveyor', 'refinery_tender', 'tanker', 'salvage_hauler', 'construction_tug', 'smuggler',

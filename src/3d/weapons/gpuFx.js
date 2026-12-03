@@ -44,7 +44,7 @@ import {
 } from 'three/tsl';
 import { fxCarrierOffset, writeCarrierPacket } from '../fx/carrier.js';
 import { ActiveCarrier } from '../../game/carrierVelocity.js';
-import { billboardOffset, streakAcross } from '../tsl/billboard3D.js';
+import { billboardOffset, streakAcross, tiltLayerShift } from '../tsl/billboard3D.js';
 import { createShiftKernel } from '../fx/gpuPoolOrigin.js';
 import { sunVisibility, sunFill } from '../sunShadowMask.js';
 import { liveRangeAttribute, markRange } from './liveRange.js';
@@ -97,6 +97,15 @@ export const CARRIER_AT = Object.freeze({ add: 7, spark: 5, smoke: 8, debris: 6,
 export const POOL_ORDER = Object.freeze({ smoke: 40, debris: 42, add: 60, spark: 62, arc: 64, dist: 1 });
 
 const ARC_SEG = 14;
+
+/**
+ * Z WARSTWY pul (paczka rodzi cząstki na z = FX_LAYER_Z + wysokość nośnika): kolejność głębi z dema. Przy kamerze
+ * pochylonej rysunek przesuwa wierzchołki o tiltLayerShift(FX_LAYER_Z) (tsl/billboard3D.js) — obraz zdarzenia na
+ * wysokości NOŚNIKA (płaszczyzna gry, lufa, pokład dalekiej burty), głębia bez zmian; z góry tk = 0 (bit w bit).
+ * Ruch własny cząstek w z (stożek spłaszczony `flat`) zostaje prawdziwym ruchem 3D. Odłamki: + 2 (DEBRIS_Z_NUDGE).
+ */
+export const FX_LAYER_Z = 15;
+const DEBRIS_Z_NUDGE = 2;
 
 // ---------------------------------------------------------------------------
 // Pomocnicze TSL
@@ -211,8 +220,8 @@ export class Pool {
     b.fill(0);
     this._count = count > 0 ? Math.floor(count) : 0;
     b[3] = kind;
-    // domyślne (jak `E()` dema: stożek 0 spłaszczony do 0,18, z = 15); gra 3D: + wysokość nośnika
-    b[6] = 15 + ActiveCarrier.z;
+    // domyślne (jak `E()` dema: stożek 0 spłaszczony do 0,18, z = 15 — FX_LAYER_Z); gra 3D: + wysokość nośnika
+    b[6] = FX_LAYER_Z + ActiveCarrier.z;
     b[8] = 1;                                    // dir x
     b[14] = 1; b[15] = 1;                        // życie
     b[16] = 1; b[17] = 1; b[18] = 1; b[19] = 1;  // rozmiary
@@ -750,7 +759,8 @@ export class GpuFx {
         const col = mix(P3.xyz, P4.xyz, min(age.mul(P4.w), 1.0));
         vCol.assign(vec4(col.mul(a), kind));
         vInfo.assign(vec4(u, P6.w, age, sz.mul(U.zoom)));
-        out.assign(pos.add(corner));
+        // kamera pochylona: obraz na wysokości nośnika (z warstwy FX_LAYER_Z → z obrazu); z góry + 0
+        out.assign(pos.add(corner).add(tiltLayerShift(FX_LAYER_Z)));
       });
       return out;
     })();
@@ -856,7 +866,7 @@ export class GpuFx {
         const along = g.x.add(0.5);  // 0 ogon, 1 głowa
         const tail = head.sub(dir.mul(len));
         const center = mix(tail, head, along).add(dir.mul(g.x.sign().mul(wid.mul(0.5))));
-        out.assign(center.add(acr.mul(g.y.mul(wid).mul(2.0))));
+        out.assign(center.add(acr.mul(g.y.mul(wid).mul(2.0))).add(tiltLayerShift(FX_LAYER_Z)));
         // stygnięcie: proch biało-żółty → pomarańcz → czerwień; jony zostają błękitne
         const flick = sin(T.mul(42.0).add(P2.w)).mul(0.28).add(0.72);
         const b = pow(float(1.0).sub(u), 1.5).mul(flick);
@@ -919,7 +929,7 @@ export class GpuFx {
         const ly = P7.x.negate().mul(sr).add(P7.y.mul(cr));
         vD.assign(vec4(lx, ly, age, P7.z));
         vH.assign(P3.xyz.mul(exp(age.negate().mul(P4.w))));
-        out.assign(P0.xyz.add(this._carried(C)).add(billboardOffset(corner.x, corner.y)));
+        out.assign(P0.xyz.add(this._carried(C)).add(billboardOffset(corner.x, corner.y)).add(tiltLayerShift(FX_LAYER_Z)));
       });
       return out;
     })();
@@ -990,7 +1000,8 @@ export class GpuFx {
         vL.assign(vec4(P5.xyz, a));
         vH.assign(vec4(P3.xyz.mul(exp(P0.w.negate().mul(P3.w))), P2.w));
         vR.assign(rot);
-        out.assign(P0.xyz.add(this._carried(C)).add(billboardOffset(corner.x, corner.y)).add(vec3(0.0, 0.0, 2.0)));
+        out.assign(P0.xyz.add(this._carried(C)).add(billboardOffset(corner.x, corner.y)).add(vec3(0.0, 0.0, DEBRIS_Z_NUDGE))
+          .add(tiltLayerShift(FX_LAYER_Z + DEBRIS_Z_NUDGE)));
       });
       return out;
     })();
@@ -1057,7 +1068,9 @@ export class GpuFx {
         const a = P2.z.mul(smoothstep(0.0, max(P3.x, 1e-3), u)).mul(pow(float(1.0).sub(u), P3.y));
         vD.assign(vec4(a, P2.w, u, P3.w));
         vS.assign(vec2(size.mul(U.zoom), age));
-        out.assign(P0.xyz.add(P1.xyz.mul(age)).add(this._carried(C)).add(vec3(positionGeometry.xy.mul(size), 0.0)));
+        // płaski kwad w XY (fala na płaszczyźnie — elipsa przy pochyleniu jest dobra), środek na wysokości nośnika
+        out.assign(P0.xyz.add(P1.xyz.mul(age)).add(this._carried(C)).add(vec3(positionGeometry.xy.mul(size), 0.0))
+          .add(tiltLayerShift(FX_LAYER_Z)));
       });
       return out;
     })();
@@ -1150,7 +1163,7 @@ export class GpuFx {
         const wid = P3.x.div(U.zoom).mul(env.mul(0.6).add(0.4));
         const bright = pow(float(1.0).sub(u), 1.1).mul(hash(uint(seed).add(uint(step).mul(uint(977)))).mul(0.45).add(0.55));
         vC.assign(vec4(P2.xyz.mul(bright), side));
-        out.assign(pt.add(perp.mul(side.mul(wid))));
+        out.assign(pt.add(perp.mul(side.mul(wid))).add(tiltLayerShift(FX_LAYER_Z)));
       });
       return out;
     })();

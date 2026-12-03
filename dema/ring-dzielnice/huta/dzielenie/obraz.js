@@ -24,6 +24,7 @@ import { ARK_STRIDE, createBladeGeometry, createBladeMaterial, createBladeUnifor
 import { POLE_CAP, POLE_RODZAJ, POLE_STRIDE, createFieldGeometry, createFieldMaterial } from './poleTSL.js';
 // (runda 9, etap „Zwijarka”) wstęga taśmy w skrętarce, kręgi, trzpienie, grupy ruchu i kanały pola zwijarek
 import { ZwijanieObraz } from './zwijanieObraz.js';
+import { wytopNodes } from '../wytop/wspolneTSL.js';
 import { STACJA_SZWU } from '../formowanie/stacje.js';
 import { ZWIJ } from './zwijanieGeom.js';
 
@@ -32,28 +33,31 @@ export const ARK_INST_CAP = 128;
 const WRAP = 1048576;
 const MS = METAL_FIZ[0];
 const MC = METAL_FIZ[1];
+const MA = METAL_FIZ[2];
+// (bateria, etap 1) różnice glin − stal jako stałe modułu (bez odczytu pól zamrożonego wiersza `METAL_FIZ` w pętlach)
+const A_T0 = MA.T0 - MS.T0, A_T1 = MA.T1 - MS.T1, A_TSOL = MA.Tsol - MS.Tsol, A_KMETAL = MA.kMetal - MS.kMetal;
 const PC_K = VOL_UNIT / PASMO.A0;
 const XF3 = WALC.stands[2].x;
 
-const TQ = new Float64Array(2);
+const TQ = new Float64Array(3);
 /** Faza krzywki, od której rozpina się pas pola (przed oknem synchronizacji). */
 const ENV_ON = 0.96;
 const sstep = (x) => { const t = x < 0 ? 0 : x > 1 ? 1 : x; return t * t * (3 - 2 * t); };
-/** k_metal przy udziale miedzi. */
-const kMetal = (cu) => MS.kMetal + (MC.kMetal - MS.kMetal) * cu;
+/** k_metal przy udziale miedzi (i — bateria, etap 1 — glinu). */
+const kMetal = (cu, al = 0) => MS.kMetal + (MC.kMetal - MS.kMetal) * cu + A_KMETAL * al;
 /** (poprawki rundy 8) Wiek brzegu w jednostkach τ przyrasta wzdłuż brzegu o −k_metal · sw / (200 · τ) na 1 j. z. */
-const edgeSlope = (sw, cu) => -kMetal(cu) * sw / (200 * DZIEL.edge.tau);
+const edgeSlope = (sw, cu, al = 0) => -kMetal(cu, al) * sw / (200 * DZIEL.edge.tau);
 /** Promień źródła światła cięcia: rura świecąca o wysokości lica h zastępczo jako kula R² / d² — R = √(h · d_ref). */
 const tubeR = (h) => Math.sqrt(h * 60);
-/** Plaster pasma pod x (najstarsze pasmo — przy nożu): T [K] → out[0] (0 — brak taśmy), udział miedzi → out[1]. */
+/** Plaster pasma pod x (najstarsze pasmo — przy nożu): T [K] → out[0] (0 — brak taśmy), udział miedzi → out[1], glinu → out[2]. */
 function stripAt(line, x, adv, out) {
-  out[0] = 0; out[1] = 0;
+  out[0] = 0; out[1] = 0; out[2] = 0;
   if (!line) return;
   const SL = line.view.slices;
   const n = line.view.ring[1];
   for (let i = 0; i < n; i++) {
     const o = line.sliceOffset(i);
-    if (SL[o + PL.s] + SL[o + PL.u] * adv <= x) { out[0] = SL[o + PL.T]; out[1] = SL[o + PL.x]; return; }
+    if (SL[o + PL.s] + SL[o + PL.u] * adv <= x) { out[0] = SL[o + PL.T]; out[1] = SL[o + PL.x]; out[2] = SL[o + PL.al]; return; }
   }
 }
 /** (runda 9, poprawki) Największa jasność pasa pola (siła / `F_REF`): pas ≤ ok. 0,55 HDR — pod progiem poświaty. */
@@ -69,8 +73,11 @@ export class DzielenieObraz {
    * @param {object} o.LM                     uniformy metalu linii (`LiniaObraz.LM` — jasność żaru taśmy)
    * @param {object} o.zl                     obraz otoczenia (`OU.pole`, `OU.dz`, `OU.ruch`, blok świateł linii)
    */
-  constructor({ root, U, LM, zl, stations = null }) {
+  constructor({ root, U: U0, LM, zl, stations = null }) {
     this.zl = zl;
+    // zestaw wartości LINII (siatki dzielenia, zwijania i magazynu — `userData.wytop`); graf na węzłach modułu wytopu
+    this.U = U0;
+    const U = wytopNodes();
     // rekordy stacji pasma (`LiniaObraz.ST.array`): ξ łuski wwalcowanej za F3 — arkusz dostaje ją w chwili rozdzielenia
     this.stations = stations;
     this.xr = new Float32Array(ARK_CAP);
@@ -131,7 +138,8 @@ export class DzielenieObraz {
     // jasność lica pola szczęki wygładzona w obrazie (zamknięcie i otwarcie pola bez skoku)
     this.jawGlow = new Float64Array(WOZEK.n);
     // (runda 9, etap „Zwijarka”)
-    this.zw = new ZwijanieObraz({ root, U, LM, zl });
+    this.zw = new ZwijanieObraz({ root, U: U0, LM, zl });
+    for (const m of [this.mesh, this.blade, this.field, this.grippers]) m.userData.wytop = U0;
     this._putField = (k, cx, cy, cz, hx, hy, hz, kind, F, prog, lx0, lp) => this._field(k, cx, cy, cz, hx, hy, hz, kind, F, prog, lx0, lp);
   }
 
@@ -143,7 +151,7 @@ export class DzielenieObraz {
   warmupInstanced() { return [this.mesh, this.field, this.grippers, ...this.zw.warmupInstanced()]; }
 
   /** Rekord instancji k (bez alokacji). */
-  _put(k, x, y, z, len, hwB, hwF, ht, kind, T0, T1, T2, T3, eB, sB, eF, sF, pcF, pcK, xi, cu, xr, th, kB, kF) {
+  _put(k, x, y, z, len, hwB, hwF, ht, kind, T0, T1, T2, T3, eB, sB, eF, sF, pcF, pcK, xi, cu, xr, th, kB, kF, al = 0) {
     const d = this.data;
     const o = k * ARK_STRIDE;
     d[o] = x; d[o + 1] = y; d[o + 2] = z; d[o + 3] = len;
@@ -152,7 +160,8 @@ export class DzielenieObraz {
     d[o + 12] = eB; d[o + 13] = sB; d[o + 14] = eF; d[o + 15] = sF;
     d[o + 16] = pcF; d[o + 17] = pcK; d[o + 18] = xi; d[o + 19] = cu;
     d[o + 20] = xr; d[o + 21] = th; d[o + 22] = 0; d[o + 23] = 0;
-    d[o + 24] = kB; d[o + 25] = kF; d[o + 26] = 0; d[o + 27] = 0;
+    // (bateria, etap 1) iG.z — udział glinu
+    d[o + 24] = kB; d[o + 25] = kF; d[o + 26] = al; d[o + 27] = 0;
   }
   /** Rekord pola ruchomego k: środek, półosie, rodzaj, jasność, postęp, linie sił (x0, podziałka). */
   _field(k, cx, cy, cz, hx, hy, hz, kind, F, prog, lx0, lp) {
@@ -248,6 +257,7 @@ export class DzielenieObraz {
   fill(model, alpha, dt) {
     const V = model.view;
     const B = V.bodies;
+    const BAl = V.bodiesAl || null;
     const MVR = V.mov;
     const KS = V.kas;
     const WZM = V.woz;
@@ -268,8 +278,9 @@ export class DzielenieObraz {
       if (ag < this.ageSeen[i]) { this.xr[i] = xrNow >= 0 ? xrNow : 0.8 * B[o + ARK.xi]; this.bandK[i] = -1; }
       this.ageSeen[i] = ag;
       const cu = B[o + ARK.cu];
-      const T0 = MS.T0 + (MC.T0 - MS.T0) * cu;
-      const dT = (MS.T1 + (MC.T1 - MS.T1) * cu) - T0;
+      const al = BAl ? BAl[i] : 0;
+      const T0 = MS.T0 + (MC.T0 - MS.T0) * cu + A_T0 * al;
+      const dT = (MS.T1 + (MC.T1 - MS.T1) * cu + A_T1 * al) - T0;
       // ruch w ułamku kroku: tył, środek y, zawias z, θ (prędkości z modelu — ciała w kasetach jadą z kasetą)
       const x = B[o + ARK.x] + B[o + ARK.vx] * adv;
       const y = B[o + ARK.y] + B[o + ARK.vy] * adv;
@@ -282,16 +293,16 @@ export class DzielenieObraz {
       const swB = B[o + ARK.swB];
       const swF = B[o + ARK.swF];
       const eB = tcB >= 0 ? B[o + ARK.dTB] / dT : 0;
-      const sB = tcB >= 0 ? edgeAge(tNow - tcB + 0.5 * Math.abs(swB), cu) : 0;
+      const sB = tcB >= 0 ? edgeAge(tNow - tcB + 0.5 * Math.abs(swB), cu, al) : 0;
       const eF = tcF >= 0 ? B[o + ARK.dTF] / dT : 0;
-      const sF = tcF >= 0 ? edgeAge(tNow - tcF + 0.5 * Math.abs(swF), cu) : 0;
-      const kB = tcB >= 0 ? edgeSlope(swB, cu) : 0;
-      const kF = tcF >= 0 ? edgeSlope(swF, cu) : 0;
+      const sF = tcF >= 0 ? edgeAge(tNow - tcF + 0.5 * Math.abs(swF), cu, al) : 0;
+      const kB = tcB >= 0 ? edgeSlope(swB, cu, al) : 0;
+      const kF = tcF >= 0 ? edgeSlope(swF, cu, al) : 0;
       const kind = B[o + ARK.kind];
       const kk = kind === RODZAJ.CZOLO && B[o + ARK.tongue] > 0 ? 1 : kind === RODZAJ.DOBRY || kind === RODZAJ.ZLY || kind === RODZAJ.PRZEPELNIENIE ? 0 : 3;
       this._put(k++, x, y, zh + hwM, B[o + ARK.len], 0.5 * B[o + ARK.wB], 0.5 * B[o + ARK.wF], 0.25 * (B[o + ARK.tB] + B[o + ARK.tF]), kk,
         (B[o + ARK.T0] - T0) / dT, (B[o + ARK.T1] - T0) / dT, (B[o + ARK.T2] - T0) / dT, (B[o + ARK.T3] - T0) / dT,
-        eB, sB, eF, sF, (B[o + ARK.m0F] * PC_K) % WRAP, B[o + ARK.dens] * PC_K, B[o + ARK.xi], cu, this.xr[i], th, kB, kF);
+        eB, sB, eF, sF, (B[o + ARK.m0F] * PC_K) % WRAP, B[o + ARK.dens] * PC_K, B[o + ARK.xi], cu, this.xr[i], th, kB, kF, al);
       // (runda 9, poprawki) POLE: jasność z siły W PŁASZCZYŹNIE WIDOKU (x) wygładzonej w modelu (`ARK.Fp`, τ 0,18 s — bez
       // pionowej składowej uniesienia), pod progiem poświaty (≤ `FIELD_MAX`); wyrzut — obie listwy po połowie siły; chwyt —
       // pas od lica WÓZKA CHWYTU do chwyconej krawędzi (linie sił jadą z wózkiem)
@@ -396,15 +407,16 @@ export class DzielenieObraz {
     const zFc = Math.max(-100, Math.min(100, zF));
     stripAt(line, xb, adv, TQ);
     const cu = TQ[1];
-    const T0 = MS.T0 + (MC.T0 - MS.T0) * cu;
-    const T1 = MS.T1 + (MC.T1 - MS.T1) * cu;
-    const Tsol = MS.Tsol + (MC.Tsol - MS.Tsol) * cu;
+    const alB = TQ[2];
+    const T0 = MS.T0 + (MC.T0 - MS.T0) * cu + A_T0 * alB;
+    const T1 = MS.T1 + (MC.T1 - MS.T1) * cu + A_T1 * alB;
+    const Tsol = MS.Tsol + (MC.Tsol - MS.Tsol) * cu + A_TSOL * alB;
     const Tb = TQ[0] > 0 ? (TQ[0] - T0) / (T1 - T0) : 0;
     const E0 = TQ[0] > 0 ? Math.max(0, (Tsol - TQ[0]) / (T1 - T0)) : 0;
     this.OB.A.value.set(xb, PASS_Y + HALF_T + 1.2, zFc, pw);
     this.OB.B.value.set(sw, dir, hwB, env);
     const swT = sweepTime(NZ[NOZ.vm]);
-    this.OB.C.value.set(Tb, E0, cu, kMetal(cu) * swT / (200 * DZIEL.edge.tau));
+    this.OB.C.value.set(Tb, E0, cu, kMetal(cu, alB) * swT / (200 * DZIEL.edge.tau));
 
     // --- żar brzegu cięcia na czole pasma (materiał pasma, `LM.cut`) ---
     let fx = 0; let fE = 0; let fE0 = 0; let fS = 0; let fK = 0; let fW = 0; let fTb = 0; let fcu = 0;
@@ -413,16 +425,17 @@ export class DzielenieObraz {
       const o = line.sliceOffset(0);
       const SL = line.view.slices;
       fcu = SL[o + PL.x];
-      const fT0 = MS.T0 + (MC.T0 - MS.T0) * fcu;
-      const fT1 = MS.T1 + (MC.T1 - MS.T1) * fcu;
+      const fal = SL[o + PL.al];
+      const fT0 = MS.T0 + (MC.T0 - MS.T0) * fcu + A_T0 * fal;
+      const fT1 = MS.T1 + (MC.T1 - MS.T1) * fcu + A_T1 * fal;
       const swc = NZ[NOZ.swD] * NZ[NOZ.swT];
       const tc = L[LIN_STAN.time] + adv - L[LIN_STAN.cutT] + 0.5 * NZ[NOZ.swT];
       fx = SL[o + PL.s] + SL[o + PL.u] * adv;
       fE0 = L[LIN_STAN.cutDT0] / (fT1 - fT0);
-      fE = edgeExcess(L[LIN_STAN.cutDT0], tc, fcu) / (fT1 - fT0);
-      fS = edgeAge(tc, fcu);
-      fK = edgeSlope(swc, fcu);
-      fW = edgeWidth(tc, fcu);
+      fE = edgeExcess(L[LIN_STAN.cutDT0], tc, fcu, fal) / (fT1 - fT0);
+      fS = edgeAge(tc, fcu, fal);
+      fK = edgeSlope(swc, fcu, fal);
+      fW = edgeWidth(tc, fcu, fal);
       fTb = (SL[o + PL.T] - fT0) / (fT1 - fT0);
     }
     if (this.LM && this.LM.cut) this.LM.cut.value.set(fx, fE0, fS, fK);
@@ -440,7 +453,8 @@ export class DzielenieObraz {
     }
     const gapOn = fx > 0 && gw > 0 && gw < 14 && fE > 0;
     this.OB.D.value.set(gapOn ? gx : 0, gapOn ? gw : 0, gapOn ? fE0 : 0, gapOn ? 1 : 0);
-    this.OB.E.value.set(gapOn ? fS : 0, gapOn ? fK : 0, 0, 0);
+    // (bateria, etap 1) E.z — udział glinu taśmy pod ostrzem
+    this.OB.E.value.set(gapOn ? fS : 0, gapOn ? fK : 0, alB, 0);
     this.blade.visible = pw * env > 0.002 || gapOn;
 
     // --- grupy ruchome w materiale otoczenia: wózki noża, kasety ---

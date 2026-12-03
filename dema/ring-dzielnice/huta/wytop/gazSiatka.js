@@ -14,6 +14,15 @@
 // `kol` (2D: mapa kolumn — ciepło, grubość optyczna, masy). Żaden kernel nie czyta tekstury, którą pisze; każdy pisze
 // JEDNĄ teksturę i czyta najwyżej trzy (strażnik w teście).
 //
+// EGZEMPLARZE (bateria trzech pieców, etap 0): kernele compute są WSPÓLNE dla wszystkich pól tego presetu (`GazJadro`,
+// `gazJadro(preset, fizyka)` — klucz pipeline'u compute = węzeł: jeden komplet węzłów i pipeline'ów niezależnie od liczby
+// komór). Pole (`GazSiatka`) ma własne tekstury TRWAŁE (`velA`, `denA`, `prsB` — rozgrzanie Jacobiego, `obrA`, `obrB`,
+// `kol`) i własny zestaw WARTOŚCI uniformów (`U`: uchwyty `{ value }` / `{ array }`); przed dispatchem rdzeń podpina
+// tekstury pola przez wartość węzłów bazowych (próbki `.sample`, zapisy `referenceNode` — wzór `GiantBakeKernel`)
+// i przypina wartości do węzłów uniformów. Tekstury ROBOCZE kroku (`velB`, `prsA`, `wir`, `denB`, `denC` — pisane
+// i czytane w obrębie jednego kroku) są wspólne. Tekstury trwałe pola powstają razem (kolejne `id` — klucz pamięci
+// grup wiązań three `cacheIndex` = Σ id · 10^k różny dla każdego pola; test).
+//
 // KROK (1/60 s, jeden na krok fizyki), kernele w jednym `renderer.compute(lista)`:
 //   gazWiry → gazPredkosc (adwekcja RK2, wzmacnianie wirów, wir pola, wypór, cewki, wentylacja, impulsy źródeł, opór;
 //   bryły) → gazSkalaryPrzod → gazSkalaryKorekta (MacCormack z obcięciem, źródła, stygnięcie, zanik, upusty) →
@@ -22,7 +31,7 @@
 import * as THREE from 'three/webgpu';
 import {
   Fn, If, Loop, abs, clamp, cross, dot, exp, float, floor, instanceIndex, instancedArray, int, length, max, min, mix, normalize, pow,
-  select, sin, cos, smoothstep, step, texture, texture3D, textureStore, uint, uniform, uniformArray, uvec2, uvec3, vec2, vec3, vec4
+  select, sin, cos, smoothstep, step, storageTexture, texture, texture3D, uint, uniform, uniformArray, uvec2, uvec3, vec2, vec3, vec4
 } from 'three/tsl';
 import { ensureHalfRoundingProbe, rndF16, rndF16Next, sroundF16 } from '../../../../src/3d/tsl/zapisF16.js';
 import { KOMORA } from './geometria.js';
@@ -99,118 +108,115 @@ export const GAZ_LOOK = Object.freeze({
   hoodGain: 3.0, hoodR: 95
 });
 
+
+/** Wektory uniformów pola (od zer — pułapka 46). Opis w `GazSiatka.U`. */
+const GRID_V4 = Object.freeze(['k2', 'bell', 'k', 'body', 'body2', 'body3', 'coil', 'coil2', 'vent', 'vent2', 'vent3', 'light', 'look', 'look2', 'look3', 'look4', 'hoodL']);
+const GRID_V3 = Object.freeze(['lightC', 'disp', 'smoke', 'fume', 'eye', 'amb']);
+/** Tablice uniformów pola: [długość, stała nazwa bufora — pułapka 25]. */
+const GRID_ARRAYS = Object.freeze({ lake: [GAZ_LAKE_N, 'GazMasa'], srcA: [GAZ_SLOTS, 'GazZrodlaA'], srcB: [GAZ_SLOTS, 'GazZrodlaB'], srcC: [GAZ_SLOTS, 'GazZrodlaC'] });
+/** Tekstury TRWAŁE pola (3D; `obrB` — w presetach z przenikaniem) i ROBOCZE kroku (wspólne pól jednego presetu). */
+const PERSIST_3D = Object.freeze(['velA', 'denA', 'prsB', 'obrA', 'obrB']);
+const SCRATCH_3D = Object.freeze(['velB', 'prsA', 'wir', 'denB', 'denC']);
+
+/** Zestaw WARTOŚCI uniformów jednego pola. */
+function createGridValues() {
+  const U = { seed: { value: 0 } };
+  for (const k of GRID_V4) U[k] = { value: v4() };
+  for (const k of GRID_V3) U[k] = { value: v3() };
+  for (const [k, [n]] of Object.entries(GRID_ARRAYS)) U[k] = { array: Array.from({ length: n }, v4) };
+  return U;
+}
+
 /**
- * Siatka gazu jednej komory.
- * @param {object} o
- * @param {number} [o.preset=1]  numer presetu `GAZ.presets`
+ * RDZEŃ POLA GAZU jednego presetu i zestawu liczb fizyki: kernele compute (graf raz), tekstury robocze, węzły bazowe
+ * tekstur i węzły uniformów. Pole podpina się przed każdym `renderer.compute` (`bind`) — kolejne pola idą osobnymi
+ * wywołaniami (zapis uniformów następnego pola do bufora używanego przez odłożone polecenia poprzedniego wysyła je
+ * najpierw — `src/3d/zbieraczZgloszen.js`).
  */
-export class GazSiatka {
-  constructor({ preset = 1, fiz = null } = {}) {
-    /** liczby fizyki tej siatki: `GAZ_FIZ` z nadpisaniami (strojenie w harnessie: `?gazFiz=klucz:wartość,…`) */
-    this.F = Object.freeze({ ...GAZ_FIZ, ...(fiz || {}) });
-    const P = GAZ.presets[Math.max(0, Math.min(GAZ.presets.length - 1, preset | 0))];
+class GazJadro {
+  constructor(P, F, first) {
+    this.F = F;
     this.preset = P;
-    this.nx = P.nx;
-    this.ny = P.ny;
-    this.nz = P.nz;
-    this.cell = P.cell;
+    this.blend = !!P.blend;
+    this.nx = P.nx; this.ny = P.ny; this.nz = P.nz; this.cell = P.cell;
     this.cells = P.nx * P.ny * P.nz;
-    // siatka skalarów (dym, opar, T, obraz) — gęstsza niż siatka prędkości, ta sama domena
-    this.snx = P.snx;
-    this.sny = P.sny;
-    this.snz = P.snz;
-    this.scell = P.scell;
+    this.snx = P.snx; this.sny = P.sny; this.snz = P.snz; this.scell = P.scell;
     this.scells = P.snx * P.sny * P.snz;
     this.cols = P.snx * P.snz;
-    /** komórka, od której liczy się najmniejszy promień plamy źródła (gęstość na siatce skalarów, impuls na siatce prędkości) */
-    this.srcCell = Math.max(P.scell, 0.55 * P.cell);
-    this.zones = gazZoneCells(P);
-    this.look = { ...GAZ_LOOK };
     const t = (name) => tex3(P.nx, P.ny, P.nz, `gaz_${name}`);
     const ts = (name) => tex3(P.snx, P.sny, P.snz, `gaz_${name}`);
-    this.velA = t('velA'); this.velB = t('velB');
-    this.denA = ts('denA'); this.denB = ts('denB'); this.denC = ts('denC');
-    this.prsA = t('prsA'); this.prsB = t('prsB');
-    this.wir = t('wir');
-    this.obrA = ts('obrA');
-    this.obrB = P.blend ? ts('obrB') : null;
-    this.kol = tex2(P.snx, P.snz, 'gaz_kol');
-    this.U = {
-      seed: uniform(0, 'uint'),
-      k2: uniform(v4()),            // obmywanie bryły: dociąganie na krok (0 — brak bryły albo tryb grawitacji), mnożnik skalarów na krok w strefie; mnożnik zaniku dymu i oparów na krok; 0
-      bell: uniform(v4()),          // dzwon ssawy: wylot x, y, dociąganie na krok, mnożnik skalarów na krok
-      k: uniform(v4()),             // współczynniki kroku: wir pola (1 − e^(−tempo · pole · dt)), grawitacja 0…1, dt, liczba źródeł
-      body: uniform(v4()),          // bryła: środek xyz, półoś pozioma (0 — brak)
-      body2: uniform(v4()),         // półoś pionowa, prędkość xyz
-      body3: uniform(v4()),         // prędkość kątowa bryły wokół osi pionowej [rad/s], czas symulacji [s], temperatura bryły 0…1, 0
-      coil: uniform(v4()),          // cewki: środek klatki xyz, promień pierścienia
-      coil2: uniform(v4()),         // wysokość osi segmentów (±), tłumienie na krok (mnożnik), 0, 0
-      vent: uniform(v4()),          // źródło objętości × komórka [j./s]: pierścień, okapy | prędkość promieniowa w pasie pierścienia [j./s] | wydatek jednego okapu [j.³/s]
-      vent2: uniform(v4()),         // dociąganie do pola upustu okapu (na krok), narzucenie strugi nawiewu okapu (na krok), prędkość strugi [j./s], narzucenie prędkości w pasie pierścienia (na krok)
-      vent3: uniform(v4()),         // mnożnik skalarów na krok w strefie: pierścień, okapy | 0 | 0
-      light: uniform(v4()),         // światło bryły: środek xyz, promień źródła
-      lightC: uniform(v3()),        // … barwa × moc
-      disp: uniform(v3()),          // barwa × jasność wyświetlacza
-      smoke: uniform(v3()),         // barwa × albedo dymu
-      fume: uniform(v3()),          // barwa × albedo oparów
-      look: uniform(v4()),          // jasność rozproszenia, udział światła kuli, udział wyświetlacza, otoczenie
-      look2: uniform(v4()),         // siła cienia, zasięg cienia [j.], miękkość źródła, gęstość odniesienia kontrastu
-      look3: uniform(v4()),         // skala tłumienia, wykładnik kontrastu gęstości, funkcja fazowa: g Henyeya-Greensteina, udział
-      look4: uniform(v4()),         // pierścień przy ścianie: udział progu kontrastu, mnożnik σ, promień początku i pełni strefy [j.]
-      hoodL: uniform(v4()),         // światło pasów okapów: barwa × jasność × udział (rgb), promień źródła [j.]
-      eye: uniform(v3()),           // kamera w układzie komory (funkcja fazowa rozpraszania światła kuli)
-      amb: uniform(v3()),           // barwa otoczenia
-      lake: v4Array(GAZ_LAKE_N, 'GazMasa'),          // masa w leju: grubość nad wykładziną [j.], prędkość lustra [j./s]
-      srcA: v4Array(GAZ_SLOTS, 'GazZrodlaA'),        // środek plamy xyz, promień
-      srcB: v4Array(GAZ_SLOTS, 'GazZrodlaB'),        // kierunek xyz, prędkość wypływu
-      srcC: v4Array(GAZ_SLOTS, 'GazZrodlaC')         // gęstość dymu i oparów w środku plamy na krok, T, źródło objętości × komórka w środku plamy
-    };
-    this.flip = 0;                  // który stan obrazu jest bieżący: 0 — obrA, 1 — obrB
-    /** dodatkowy zanik dymu i oparów [1/s] ponad `F.decay` — ustawia regulator masy kroku (`gazKrok.js`) */
-    this.extraDecay = 0;
-    /** wydajność zaniku podstawowego 0…1 — regulator masy przymyka go, gdy pole ma mniej gazu niż symulacja */
-    this.removalK = 1;
-    this.steps = 0;
-    this._seed = 1;
-    this._srcP = new Float64Array(3);
-    this._w = new Float64Array(GAZ_IMPACT_SUB);
-    this._pulse = new Float64Array(2);
-    this._env = 0;
-    this._impactSeed = 0;
-    this._probeBuf = instancedArray(this.cols, 'vec4').setName('gazSondaKolumny');
+    this.velB = t('velB'); this.prsA = t('prsA'); this.wir = t('wir');
+    this.denB = ts('denB'); this.denC = ts('denC');
+    // węzły bazowe tekstur: próbkowanie (`TS`, klony `.sample` czytają wartość bazy) i zapis (`TW`, `referenceNode`);
+    // trwałe — z pierwszego pola (podmieniane w `bind`), robocze — stałe
+    this.TS = {};
+    this.TW = {};
+    for (const k of [...PERSIST_3D, ...SCRATCH_3D]) {
+      const tex = PERSIST_3D.includes(k) ? first[k] : this[k];
+      if (!tex) continue;
+      this.TS[k] = texture3D(tex);
+      this.TW[k] = storageTexture(tex);
+    }
+    this.TS.kol = texture(first.kol, vec2(0.0));
+    this.TW.kol = storageTexture(first.kol);
+    this.N = { seed: uniform(0, 'uint') };
+    for (const k of GRID_V4) this.N[k] = uniform(v4());
+    for (const k of GRID_V3) this.N[k] = uniform(v3());
+    for (const [k, [n, name]] of Object.entries(GRID_ARRAYS)) this.N[k] = v4Array(n, name);
+    /** bufor sondy (mapa kolumn → CPU) — wspólny: kopia do bufora odczytu zgłasza się przed dispatchem następnego pola */
+    this.probeBuf = instancedArray(this.cols, 'vec4').setName('gazSondaKolumny');
+    this._bound = null;
     this._build();
-    this.setLook();
   }
 
-  /** Bajty tekstur siatki (RGBA16F). */
+  /** Bajty tekstur roboczych (wspólne pól presetu). */
   get bytes() {
-    return this.cells * 8 * 5 + this.scells * 8 * (4 + (this.obrB ? 1 : 0)) + this.cols * 8;
+    return this.cells * 8 * 3 + this.scells * 8 * 2;
   }
 
-  setLook(o = null) {
-    if (o) Object.assign(this.look, o);
-    const L = this.look;
-    this.U.look.value.set(L.scatter, L.lightGain, L.dispGain, L.ambient);
-    this.U.look2.value.set(L.shadowK, L.shadowRange, L.lightSoft, L.rhoRef);
-    this.U.look3.value.set(L.sigma, L.contrast, L.phaseG, L.phaseMix);
-    this.U.look4.value.set(L.ringRef, L.ringSigma, L.ringR0, L.ringR1);
-    this.U.amb.value.set(L.ambR, L.ambG, L.ambB);
-    if (this._smokeRaw) this.setColors(this._smokeRaw, this._fumeRaw);
+  /** Podpięcie pola: tekstury trwałe (wartość węzłów bazowych) i wartości uniformów (uchwyty pola). */
+  bind(field) {
+    const TS = this.TS;
+    const TW = this.TW;
+    if (this._bound !== field) {
+      for (const k of PERSIST_3D) if (TS[k]) { TS[k].value = field[k]; TW[k].value = field[k]; }
+      TS.kol.value = field.kol;
+      TW.kol.value = field.kol;
+      this._bound = field;
+    }
+    const N = this.N;
+    const U = field.U;
+    N.seed.value = U.seed.value;
+    for (const k of GRID_V4) N[k].value = U[k].value;
+    for (const k of GRID_V3) N[k].value = U[k].value;
+    for (const k of Object.keys(GRID_ARRAYS)) N[k].array = U[k].array;
+    return this;
   }
 
-  /** Barwy składników (metal: `gasSmoke`, `gasFume`). */
-  setColors(smoke, fume) {
-    this._smokeRaw = smoke;
-    this._fumeRaw = fume;
-    const L = this.look;
-    this.U.smoke.value.set(smoke[0] * L.smokeAlb, smoke[1] * L.smokeAlb, smoke[2] * L.smokeAlb);
-    this.U.fume.value.set(fume[0] * L.fumeAlb, fume[1] * L.fumeAlb, fume[2] * L.fumeAlb);
+  /** Lista kroku z kernelem obrazu stanu `flip` (0 — obrA, 1 — obrB). Stała tablica — bez alokacji. */
+  stepList(flip) {
+    this._list[this._imageAt] = this.kObrazB && flip ? this.kObrazB : this.kObrazA;
+    return this._list;
+  }
+  /** Sam obraz i mapa kolumn. */
+  imageList(flip) {
+    this._listImage[0] = this.kObrazB && flip ? this.kObrazB : this.kObrazA;
+    return this._listImage;
+  }
+  /** Wszystkie kernele kroku, obrazu, mapy i sondy (rozgrzewka pustymi dispatchami). */
+  allKernels() {
+    const all = [this.kWiry, this.kPredkosc, this.kPrzod, this.kKorekta, this.kDyw, this.kJacAB, this.kJacBA, this.kRzut, this.kPrzepisz, this.kObrazA];
+    if (this.kObrazB) all.push(this.kObrazB);
+    all.push(this.kKolumny, this.kSonda);
+    return all;
   }
 
   // --- TSL ---------------------------------------------------------------------
 
   _build() {
-    const U = this.U;
+    const U = this.N;
+    const TS = this.TS;
+    const TW = this.TW;
     const NX = this.nx;
     const NY = this.ny;
     const NZ = this.nz;
@@ -225,7 +231,16 @@ export class GazSiatka {
     const dt = U.k.z;
 
     /** Próbka trójliniowa w punkcie komory (w środku komórki = wartość komórki). */
-    const samp = (tex, P) => texture3D(tex, P.sub(ORG).mul(INV)).level(0);
+    /**
+     * Próbka tekstury z węzła BAZOWEGO (wartość podmieniana przed dispatchem — `bind`): węzeł z uv jak dawniej
+     * `texture3D(tex, uv)`, jego wartość z bazy (`referenceNode`), poziom 0 — klon odsyłający do niego (ten sam WGSL co
+     * przed etapem 0: uv w zmiennej, odczyt poziomu 0).
+     */
+    const lvl0 = (base, n) => { n.referenceNode = base; const c = n.level(0); c.referenceNode = n; return c; };
+    const samp = (base, P) => lvl0(base, texture3D(base.value, P.sub(ORG).mul(INV)));
+    const sampAt = (base, uvw) => lvl0(base, texture3D(base.value, uvw));
+    /** Zapis do tekstury z węzła bazowego (`referenceNode` — wartość podmieniana przed dispatchem, wzór `GiantBakeKernel`). */
+    const store = (base, coord, value) => { const st = storageTexture(base.value, coord, value); st.referenceNode = base; st.toStack(); return st; };
     /** Komórka wątku: współrzędne, środek w układzie komory, adres zapisu. */
     const cellOf = () => {
       const xi = int(instanceIndex.mod(uint(NX))).toVar();
@@ -359,7 +374,7 @@ export class GazSiatka {
     // 0. Rotacja pola prędkości (do wzmacniania wirów).
     this.kWiry = Fn(() => {
       const c = cellOf();
-      const V = (dx, dy, dz) => samp(this.velA, c.P.add(vec3(dx * H, dy * H, dz * H)));
+      const V = (dx, dy, dz) => samp(TS.velA, c.P.add(vec3(dx * H, dy * H, dz * H)));
       const xp = V(1, 0, 0).toVar(); const xm = V(-1, 0, 0).toVar();
       const yp = V(0, 1, 0).toVar(); const ym = V(0, -1, 0).toVar();
       const zp = V(0, 0, 1).toVar(); const zm = V(0, 0, -1).toVar();
@@ -368,7 +383,7 @@ export class GazSiatka {
         zp.x.sub(zm.x).sub(xp.z.sub(xm.z)),
         xp.y.sub(xm.y).sub(yp.x.sub(ym.x))
       ).mul(0.5 / H).toVar();
-      textureStore(this.wir, c.store, vec4(w, length(w)));
+      store(TW.wir, c.store, vec4(w, length(w)));
     })().compute(this.cells).setName('gazWiry');
 
     // 1. Prędkość: bryły, adwekcja RK2 wstecz, wzmacnianie wirów, wir pola, wypór, cewki, wentylacja, impulsy źródeł, opór.
@@ -380,20 +395,20 @@ export class GazSiatka {
       out.assign(vec4(S.sv, 1.0));
       If(S.solid.lessThan(0.5), () => {
         const v0 = vec4(0.0).toVar();
-        v0.assign(samp(this.velA, P));
+        v0.assign(samp(TS.velA, P));
         const vm = vec4(0.0).toVar();
-        vm.assign(samp(this.velA, P.sub(v0.xyz.mul(dt.mul(0.5)))));
+        vm.assign(samp(TS.velA, P.sub(v0.xyz.mul(dt.mul(0.5)))));
         const sb = vec4(0.0).toVar();
-        sb.assign(samp(this.velA, P.sub(vm.xyz.mul(dt))));
+        sb.assign(samp(TS.velA, P.sub(vm.xyz.mul(dt))));
         const v = vec3(0.0).toVar();
         // próbka z pominięciem komórek stałych: udział stałych < 1/2 — zdjęcie rozcieńczenia, inaczej prędkość komórki
         v.assign(mix(v0.xyz, sb.xyz.div(max(float(1.0).sub(sb.w), 0.5)), step(sb.w, 0.5)));
         const D = vec4(0.0).toVar();
-        D.assign(samp(this.denA, P));
+        D.assign(samp(TS.denA, P));
         // wzmacnianie wirów: siła ε · h · (N × ω), N — kierunek wzrostu |ω|
         const wC = vec4(0.0).toVar();
-        wC.assign(samp(this.wir, P));
-        const W = (dx, dy, dz) => samp(this.wir, P.add(vec3(dx * H, dy * H, dz * H))).w;
+        wC.assign(samp(TS.wir, P));
+        const W = (dx, dy, dz) => samp(TS.wir, P.add(vec3(dx * H, dy * H, dz * H))).w;
         const eta = vec3(0.0).toVar();
         eta.assign(vec3(W(1, 0, 0).sub(W(-1, 0, 0)), W(0, 1, 0).sub(W(0, -1, 0)), W(0, 0, 1).sub(W(0, 0, -1))));
         v.addAssign(cross(eta.div(length(eta).add(1e-3)), wC.xyz).mul(dt.mul(F.vort * H)));
@@ -495,7 +510,7 @@ export class GazSiatka {
         v.mulAssign(min(float(1.0).div(dt.mul(sp.mul(F.dragQ).add(F.drag)).add(1.0)), float(F.vMax).div(max(sp, 1e-3))));
         out.assign(vec4(w16(v, 1, 3), 0.0));
       });
-      textureStore(this.velB, c.store, out);
+      store(TW.velB, c.store, out);
     })().compute(this.cells).setName('gazPredkosc');
 
     // 2. Skalary w przód (półlagranżowsko, RK2 wstecz); dym z dryfem odśrodkowym — osobna próbka przesunięta ku osi.
@@ -503,29 +518,29 @@ export class GazSiatka {
       const c = cellOfS();
       const P = c.P;
       const v0 = vec4(0.0).toVar();
-      v0.assign(samp(this.velA, P));
+      v0.assign(samp(TS.velA, P));
       const out = vec4(0.0).toVar();
       If(v0.w.lessThan(0.5), () => {
         const vm = vec4(0.0).toVar();
-        vm.assign(samp(this.velA, P.sub(v0.xyz.mul(dt.mul(0.5)))));
+        vm.assign(samp(TS.velA, P.sub(v0.xyz.mul(dt.mul(0.5)))));
         const pb = vec3(0.0).toVar();
         pb.assign(P.sub(vm.xyz.mul(dt)));
         const sA = vec4(0.0).toVar();
-        sA.assign(samp(this.denA, pb));
+        sA.assign(samp(TS.denA, pb));
         const rho = float(0.0).toVar();
         rho.assign(max(length(P.xz), 1e-3));
         const vth = float(0.0).toVar();
         vth.assign(vm.x.mul(P.z).sub(vm.z.mul(P.x)).div(rho));
         const ud = min(float(F.driftMax), vth.mul(vth).mul(F.tauDym).div(max(rho, 20.0)));
         const sD = vec4(0.0).toVar();
-        sD.assign(samp(this.denA, pb.sub(vec3(P.x.div(rho), 0.0, P.z.div(rho)).mul(ud.mul(dt)))));
+        sD.assign(samp(TS.denA, pb.sub(vec3(P.x.div(rho), 0.0, P.z.div(rho)).mul(ud.mul(dt)))));
         const UND = F.undil > 0.5 ? 0.5 : 1.0;
         const q = float(1.0).div(max(float(1.0).sub(sA.w), UND));
         out.assign(vec4(sD.x.div(max(float(1.0).sub(sD.w), UND)), sA.y.mul(q), sA.z.mul(q), sA.w));
       });
       const o3 = vec3(0.0).toVar();
       o3.assign(out.xyz);
-      textureStore(this.denB, c.store, vec4(w16(o3, 2, 3), out.w));
+      store(TW.denB, c.store, vec4(w16(o3, 2, 3), out.w));
     })().compute(this.scells).setName('gazSkalaryPrzod');
 
     // 3. Korekta MacCormacka z obcięciem do sąsiadów, źródła, stygnięcie, zanik awaryjny, strefy wentylacji.
@@ -534,27 +549,27 @@ export class GazSiatka {
       const c = cellOfS();
       const P = c.P;
       const v0 = vec4(0.0).toVar();
-      v0.assign(samp(this.velA, P));
+      v0.assign(samp(TS.velA, P));
       const out = vec4(0.0).toVar();
       If(v0.w.lessThan(0.5), () => {
         const fwd = vec4(0.0).toVar();
-        fwd.assign(samp(this.denB, P));
+        fwd.assign(samp(TS.denB, P));
         const a = vec3(0.0).toVar();
         a.assign(fwd.xyz);
         const vmF = vec4(0.0).toVar();
-        vmF.assign(samp(this.velA, P.add(v0.xyz.mul(dt.mul(0.5)))));
+        vmF.assign(samp(TS.velA, P.add(v0.xyz.mul(dt.mul(0.5)))));
         // rozbieżność prędkości, która niosła gaz (× dt): do zachowania masy i do bramki korekty MacCormacka
-        const VA = (dx, dy, dz) => samp(this.velA, P.add(vec3(dx * H, dy * H, dz * H)));
+        const VA = (dx, dy, dz) => samp(TS.velA, P.add(vec3(dx * H, dy * H, dz * H)));
         const dvt = float(0.0).toVar();
         dvt.assign(VA(1, 0, 0).x.sub(VA(-1, 0, 0).x).add(VA(0, 1, 0).y.sub(VA(0, -1, 0).y)).add(VA(0, 0, 1).z.sub(VA(0, 0, -1).z)).mul(dt.mul(0.5 / H)));
         // korekta MacCormacka tylko z dala od brył i tam, gdzie przepływ jest prawie bezrozbieżny: w polu rozbieżnym
         // (strugi nawiewu, upusty, rozprężający się kłąb) korekta dorabiała masę — tam zostaje adwekcja półlagranżowska
         If(fwd.w.lessThan(0.01).and(vmF.w.lessThan(0.01)).and(abs(dvt).lessThan(F.macDiv)).and(float(F.mac).greaterThan(0.5)), () => {
           const back = vec4(0.0).toVar();
-          back.assign(samp(this.denB, P.add(vmF.xyz.mul(dt))));
+          back.assign(samp(TS.denB, P.add(vmF.xyz.mul(dt))));
           const orig = vec4(0.0).toVar();
-          orig.assign(samp(this.denA, P));
-          const N = (dx, dy, dz) => samp(this.denA, P.add(vec3(dx * SH, dy * SH, dz * SH))).xyz;
+          orig.assign(samp(TS.denA, P));
+          const N = (dx, dy, dz) => samp(TS.denA, P.add(vec3(dx * SH, dy * SH, dz * SH))).xyz;
           const n0 = vec3(0.0).toVar(); n0.assign(N(1, 0, 0));
           const n1 = vec3(0.0).toVar(); n1.assign(N(-1, 0, 0));
           const n2 = vec3(0.0).toVar(); n2.assign(N(0, 1, 0));
@@ -617,7 +632,7 @@ export class GazSiatka {
       });
       const o3 = vec3(0.0).toVar();
       o3.assign(out.xyz);
-      textureStore(this.denC, c.store, vec4(w16(o3, 3, 3), out.w));
+      store(TW.denC, c.store, vec4(w16(o3, 3, 3), out.w));
     })().compute(this.scells).setName('gazSkalaryKorekta');
 
     // 4. Dywergencja × komórka z celem: źródła objętości (rozprężanie świeżego gazu), nawiew i odciąg. Sąsiad stały
@@ -626,16 +641,16 @@ export class GazSiatka {
       const c = cellOf();
       const P = c.P;
       const vb = vec4(0.0).toVar();
-      vb.assign(samp(this.velB, P));
-      const V = (dx, dy, dz) => samp(this.velB, P.add(vec3(dx * H, dy * H, dz * H)));
+      vb.assign(samp(TS.velB, P));
+      const V = (dx, dy, dz) => samp(TS.velB, P.add(vec3(dx * H, dy * H, dz * H)));
       const div = V(1, 0, 0).x.sub(V(-1, 0, 0).x).add(V(0, 1, 0).y.sub(V(0, -1, 0).y)).add(V(0, 0, 1).z.sub(V(0, 0, -1).z)).mul(0.5);
       const rho = float(0.0).toVar();
       rho.assign(length(P.xz));
       const zone = ringZone(P, rho).mul(U.vent.x).add(hoodZone(P).mul(float(1.0).sub(ringZone(P, rho))).mul(U.vent.y));
-      const rhs = div.sub(samp(this.denC, P).w).sub(zone);
-      const q0 = samp(this.prsB, P).x;
+      const rhs = div.sub(samp(TS.denC, P).w).sub(zone);
+      const q0 = samp(TS.prsB, P).x;
       const gasK = float(1.0).sub(step(0.5, vb.w));
-      textureStore(this.prsA, c.store, vec4(q0.mul(gasK), rhs.mul(gasK), float(1.0).sub(gasK), 0.0));
+      store(TW.prsA, c.store, vec4(q0.mul(gasK), rhs.mul(gasK), float(1.0).sub(gasK), 0.0));
     })().compute(this.cells).setName('gazDywergencja');
 
     // 5. Jacobi: q = (Σ sąsiadów − prawa strona) / (6 + miękkość); sąsiad stały — NEUMANN (ciśnienie komórki).
@@ -649,20 +664,20 @@ export class GazSiatka {
         return mix(s.x, C0.x, step(0.5, s.z));
       };
       const q = nb(1, 0, 0).add(nb(-1, 0, 0)).add(nb(0, 1, 0)).add(nb(0, -1, 0)).add(nb(0, 0, 1)).add(nb(0, 0, -1)).sub(C0.y).div(6 + F.soft);
-      textureStore(dst, c.store, vec4(q.mul(float(1.0).sub(step(0.5, C0.z))), C0.y, C0.z, 0.0));
+      store(dst, c.store, vec4(q.mul(float(1.0).sub(step(0.5, C0.z))), C0.y, C0.z, 0.0));
     })().compute(this.cells).setName(name);
-    this.kJacAB = jacobi(this.prsA, this.prsB, 'gazJacobiAB');
-    this.kJacBA = jacobi(this.prsB, this.prsA, 'gazJacobiBA');
+    this.kJacAB = jacobi(TS.prsA, TW.prsB, 'gazJacobiAB');
+    this.kJacBA = jacobi(TS.prsB, TW.prsA, 'gazJacobiBA');
 
     // 6. Rzut: v −= ∇q; komórka stała — prędkość bryły; przy ścianie bez wnikania (składowa ku bryle nie większa niż jej prędkość).
     this.kRzut = Fn(() => {
       const c = cellOf();
       const P = c.P;
       const vb = vec4(0.0).toVar();
-      vb.assign(samp(this.velB, P));
+      vb.assign(samp(TS.velB, P));
       const C0 = vec4(0.0).toVar();
-      C0.assign(samp(this.prsB, P));
-      const S = (dx, dy, dz) => samp(this.prsB, P.add(vec3(dx * H, dy * H, dz * H)));
+      C0.assign(samp(TS.prsB, P));
+      const S = (dx, dy, dz) => samp(TS.prsB, P.add(vec3(dx * H, dy * H, dz * H)));
       const xp = vec4(0.0).toVar(); xp.assign(S(1, 0, 0));
       const xm = vec4(0.0).toVar(); xm.assign(S(-1, 0, 0));
       const yp = vec4(0.0).toVar(); yp.assign(S(0, 1, 0));
@@ -674,7 +689,7 @@ export class GazSiatka {
       v.assign(vb.xyz.sub(vec3(nb(xp).sub(nb(xm)), nb(yp).sub(nb(ym)), nb(zp).sub(nb(zm))).mul(0.5)));
       const walls = xp.z.add(xm.z).add(yp.z).add(ym.z).add(zp.z).add(zm.z);
       If(vb.w.lessThan(0.5).and(walls.greaterThan(0.5)), () => {
-        const W = (dx, dy, dz) => samp(this.velB, P.add(vec3(dx * H, dy * H, dz * H)));
+        const W = (dx, dy, dz) => samp(TS.velB, P.add(vec3(dx * H, dy * H, dz * H)));
         const BIG = 1e5;
         v.x.assign(min(v.x, mix(float(BIG), W(1, 0, 0).x, step(0.5, xp.z))));
         v.x.assign(max(v.x, mix(float(-BIG), W(-1, 0, 0).x, step(0.5, xm.z))));
@@ -684,15 +699,15 @@ export class GazSiatka {
         v.z.assign(max(v.z, mix(float(-BIG), W(0, 0, -1).z, step(0.5, zm.z))));
       });
       const gasK = float(1.0).sub(step(0.5, vb.w));
-      textureStore(this.velA, c.store, vec4(mix(vb.xyz, w16(v, 4, 3), gasK), vb.w));
+      store(TW.velA, c.store, vec4(mix(vb.xyz, w16(v, 4, 3), gasK), vb.w));
     })().compute(this.cells).setName('gazRzut');
 
     // 6b. Skalary do tekstury startowej następnego kroku; w komórce stałej zera; flaga stałej do kanału w.
     this.kPrzepisz = Fn(() => {
       const c = cellOfS();
-      const fl = samp(this.velB, c.P).w;
+      const fl = samp(TS.velB, c.P).w;
       const gasK = float(1.0).sub(step(0.5, fl));
-      textureStore(this.denA, c.store, vec4(samp(this.denC, c.P).xyz.mul(gasK), float(1.0).sub(gasK)));
+      store(TW.denA, c.store, vec4(samp(TS.denC, c.P).xyz.mul(gasK), float(1.0).sub(gasK)));
     })().compute(this.scells).setName('gazPrzepisz');
 
     // 7. OBRAZ (raz na krok, per komórka): gaz NIE świeci — rozprasza światło kuli (albo masy w leju) i pasa
@@ -702,7 +717,7 @@ export class GazSiatka {
       const c = cellOfS();
       const P = c.P;
       const D = vec4(0.0).toVar();
-      D.assign(samp(this.denA, P));
+      D.assign(samp(TS.denA, P));
       const rho = float(0.0).toVar();
       rho.assign(length(P.xz));
       const sg = vec2(0.0).toVar();
@@ -735,7 +750,7 @@ export class GazSiatka {
             const q = vec3(0.0).toVar();
             q.assign(P.add(dir.mul(reach.mul(float(gc).add(0.5).div(shadowN)))));
             const s = vec4(0.0).toVar();
-            s.assign(samp(this.denA, q));
+            s.assign(samp(TS.denA, q));
             const ss = sigmaOf(max(s.x, 0.0), max(s.y, 0.0), length(q.xz), q.y);
             tau.addAssign(ss.x.add(ss.y));
           });
@@ -781,10 +796,10 @@ export class GazSiatka {
         Lin.assign(U.lightC.mul(geo.mul(shade).mul(phase).mul(U.look.y)).add(U.disp.mul(dispF.mul(U.look.z))).add(U.amb.mul(sky.mul(0.6).add(0.4).mul(U.look.w).mul(wall.mul(0.7).add(0.3)))).add(U.hoodL.xyz.mul(hoodLit)));
         out.assign(vec4(U.smoke.mul(sd).add(U.fume.mul(so)).mul(Lin).mul(U.look.x), sd.add(so)));
       });
-      textureStore(dst, c.store, out);
+      store(dst, c.store, out);
     })().compute(this.scells).setName(name);
-    this.kObrazA = obraz(this.obrA, 'gazObrazA');
-    this.kObrazB = this.obrB ? obraz(this.obrB, 'gazObrazB') : null;
+    this.kObrazA = obraz(TW.obrA, 'gazObrazA');
+    this.kObrazB = this.blend ? obraz(TW.obrB, 'gazObrazB') : null;
 
     // 8. MAPA KOLUMN (2D, x × z): ciepło (∫ T dy / 400 — drganie powietrza), grubość optyczna od błony do pierwszej
     //    bryły (przesłona z kamery z góry), masa dymu i oparów w kolumnie [t / 10⁶ j.² · j.].
@@ -799,7 +814,7 @@ export class GazSiatka {
       Loop({ start: int(0), end: int(SNY), type: 'int', condition: '<', name: 'gk' }, ({ gk }) => {
         const yi = int(SNY - 1).sub(gk);
         const D = vec4(0.0).toVar();
-        D.assign(texture3D(this.denA, vec3(float(xi).add(0.5).div(SNX), float(yi).add(0.5).div(SNY), float(zi).add(0.5).div(SNZ))).level(0));
+        D.assign(sampAt(TS.denA, vec3(float(xi).add(0.5).div(SNX), float(yi).add(0.5).div(SNY), float(zi).add(0.5).div(SNZ))));
         const gas = float(1.0).sub(step(0.5, D.w));
         // pierwsza komórka gazu otwiera kolumnę, pierwsza stała po niej ją zamyka
         state.assign(max(state, gas.mul(step(state, 0.5))));
@@ -811,40 +826,40 @@ export class GazSiatka {
         md.addAssign(max(D.x, 0.0).mul(gas));
         mo.addAssign(max(D.y, 0.0).mul(gas));
       });
-      textureStore(this.kol, uvec2(uint(xi), uint(zi)), vec4(heat, tau, md, mo));
+      store(TW.kol, uvec2(uint(xi), uint(zi)), vec4(heat, tau, md, mo));
     })().compute(this.cols).setName('gazKolumny');
 
     // SONDA (harness): mapa kolumn do bufora (odczyt na CPU).
     this.kSonda = Fn(() => {
       const xi = float(instanceIndex.mod(uint(SNX))).add(0.5).div(SNX);
       const zi = float(instanceIndex.div(uint(SNX))).add(0.5).div(SNZ);
-      this._probeBuf.element(instanceIndex).assign(texture(this.kol, vec2(xi, zi)).level(0));
+      this.probeBuf.element(instanceIndex).assign(lvl0(TS.kol, texture(TS.kol.value, vec2(xi, zi))));
     })().compute(this.cols).setName('gazSonda');
 
     // ZEROWANIE (start, uśpienie): osobny kernel na teksturę.
     const zero3 = (tex, name, fine) => Fn(() => {
       const c = fine ? cellOfS() : cellOf();
-      textureStore(tex, c.store, vec4(0.0));
+      store(tex, c.store, vec4(0.0));
     })().compute(fine ? this.scells : this.cells).setName(name);
-    this.kZero = [zero3(this.velA, 'gazZerujVelA', false), zero3(this.denA, 'gazZerujDenA', true), zero3(this.prsB, 'gazZerujPrsB', false), zero3(this.obrA, 'gazZerujObrA', true)];
-    if (this.obrB) this.kZero.push(zero3(this.obrB, 'gazZerujObrB', true));
+    this.kZero = [zero3(TW.velA, 'gazZerujVelA', false), zero3(TW.denA, 'gazZerujDenA', true), zero3(TW.prsB, 'gazZerujPrsB', false), zero3(TW.obrA, 'gazZerujObrA', true)];
+    if (this.blend) this.kZero.push(zero3(TW.obrB, 'gazZerujObrB', true));
 
     /** Wszystkie kernele z teksturą pisaną i czytanymi (strażnik w teście, rozgrzewka). */
     this.kernels = [
-      { node: this.kWiry, writes: this.wir, reads: [this.velA] },
-      { node: this.kPredkosc, writes: this.velB, reads: [this.velA, this.denA, this.wir] },
-      { node: this.kPrzod, writes: this.denB, reads: [this.velA, this.denA] },
-      { node: this.kKorekta, writes: this.denC, reads: [this.velA, this.denA, this.denB] },
-      { node: this.kDyw, writes: this.prsA, reads: [this.velB, this.denC, this.prsB] },
-      { node: this.kJacAB, writes: this.prsB, reads: [this.prsA] },
-      { node: this.kJacBA, writes: this.prsA, reads: [this.prsB] },
-      { node: this.kRzut, writes: this.velA, reads: [this.velB, this.prsB] },
-      { node: this.kPrzepisz, writes: this.denA, reads: [this.denC, this.velB] },
-      { node: this.kObrazA, writes: this.obrA, reads: [this.denA] },
-      ...(this.kObrazB ? [{ node: this.kObrazB, writes: this.obrB, reads: [this.denA] }] : []),
-      { node: this.kKolumny, writes: this.kol, reads: [this.denA] },
-      { node: this.kSonda, writes: null, reads: [this.kol] },
-      ...this.kZero.map((node, i) => ({ node, writes: [this.velA, this.denA, this.prsB, this.obrA, this.obrB][i], reads: [] }))
+      { node: this.kWiry, writes: 'wir', reads: ['velA'] },
+      { node: this.kPredkosc, writes: 'velB', reads: ['velA', 'denA', 'wir'] },
+      { node: this.kPrzod, writes: 'denB', reads: ['velA', 'denA'] },
+      { node: this.kKorekta, writes: 'denC', reads: ['velA', 'denA', 'denB'] },
+      { node: this.kDyw, writes: 'prsA', reads: ['velB', 'denC', 'prsB'] },
+      { node: this.kJacAB, writes: 'prsB', reads: ['prsA'] },
+      { node: this.kJacBA, writes: 'prsA', reads: ['prsB'] },
+      { node: this.kRzut, writes: 'velA', reads: ['velB', 'prsB'] },
+      { node: this.kPrzepisz, writes: 'denA', reads: ['denC', 'velB'] },
+      { node: this.kObrazA, writes: 'obrA', reads: ['denA'] },
+      ...(this.kObrazB ? [{ node: this.kObrazB, writes: 'obrB', reads: ['denA'] }] : []),
+      { node: this.kKolumny, writes: 'kol', reads: ['denA'] },
+      { node: this.kSonda, writes: null, reads: ['kol'] },
+      ...this.kZero.map((node, i) => ({ node, writes: ['velA', 'denA', 'prsB', 'obrA', 'obrB'][i], reads: [] }))
     ];
     // lista kroku: stała tablica (bez alokacji w biegu); miejsce kernela obrazu podmieniane na zmianę
     const L = [this.kWiry, this.kPredkosc, this.kPrzod, this.kKorekta, this.kDyw];
@@ -854,6 +869,125 @@ export class GazSiatka {
     L.push(this.kObrazA, this.kKolumny);
     this._list = L;
     this._listImage = [this.kObrazA, this.kKolumny];
+  }
+
+}
+
+const _cores = new Map();
+/** Rdzeń dla presetu `P` i liczb fizyki `F` (jeden na stronę; pierwsze pole daje wartości węzłów bazowych). */
+export function gazJadro(P, F, first) {
+  const key = `${P.id}|${JSON.stringify(F)}`;
+  let c = _cores.get(key);
+  if (!c) { c = new GazJadro(P, F, first); _cores.set(key, c); }
+  return c;
+}
+/** Liczba rdzeni (kompletów kerneli) utworzonych na stronie — harness, test. */
+export const gazJadraStats = () => ({ rdzenie: _cores.size, kernele: [..._cores.values()].reduce((s, c) => s + c.kernels.length, 0) });
+
+/**
+ * Pole gazu jednej komory (egzemplarz): tekstury trwałe, wartości uniformów, stan kroku. Kernele — rdzeń `gazJadro`.
+ * @param {object} o
+ * @param {number} [o.preset=1]  numer presetu `GAZ.presets`
+ */
+export class GazSiatka {
+  constructor({ preset = 1, fiz = null } = {}) {
+    /** liczby fizyki tej siatki: `GAZ_FIZ` z nadpisaniami (strojenie w harnessie: `?gazFiz=klucz:wartość,…`) */
+    this.F = Object.freeze({ ...GAZ_FIZ, ...(fiz || {}) });
+    const P = GAZ.presets[Math.max(0, Math.min(GAZ.presets.length - 1, preset | 0))];
+    this.preset = P;
+    this.nx = P.nx;
+    this.ny = P.ny;
+    this.nz = P.nz;
+    this.cell = P.cell;
+    this.cells = P.nx * P.ny * P.nz;
+    // siatka skalarów (dym, opar, T, obraz) — gęstsza niż siatka prędkości, ta sama domena
+    this.snx = P.snx;
+    this.sny = P.sny;
+    this.snz = P.snz;
+    this.scell = P.scell;
+    this.scells = P.snx * P.sny * P.snz;
+    this.cols = P.snx * P.snz;
+    /** komórka, od której liczy się najmniejszy promień plamy źródła (gęstość na siatce skalarów, impuls na siatce prędkości) */
+    this.srcCell = Math.max(P.scell, 0.55 * P.cell);
+    this.zones = gazZoneCells(P);
+    this.look = { ...GAZ_LOOK };
+    // tekstury TRWAŁE pola — razem, jedna po drugiej (kolejne id; robocze są w rdzeniu)
+    const t = (name) => tex3(P.nx, P.ny, P.nz, `gaz_${name}`);
+    const ts = (name) => tex3(P.snx, P.sny, P.snz, `gaz_${name}`);
+    this.velA = t('velA');
+    this.denA = ts('denA');
+    this.prsB = t('prsB');
+    this.obrA = ts('obrA');
+    this.obrB = P.blend ? ts('obrB') : null;
+    this.kol = tex2(P.snx, P.snz, 'gaz_kol');
+    /**
+     * WARTOŚCI uniformów pola (uchwyty; węzły w rdzeniu): seed; k2 — obmywanie bryły: dociąganie na krok, mnożnik skalarów
+     * na krok w strefie, mnożnik zaniku dymu i oparów na krok, zasięg; bell — dzwon ssawy: wylot x, y, dociąganie, mnożnik
+     * skalarów; k — wir pola (1 − e^(−tempo · pole · dt)), grawitacja 0…1, dt, liczba źródeł; body — bryła: środek xyz,
+     * półoś pozioma (0 — brak); body2 — półoś pionowa, prędkość xyz; body3 — prędkość kątowa [rad/s], czas [s], temperatura
+     * bryły 0…1, 0; coil — środek klatki xyz, promień pierścienia; coil2 — wysokość osi segmentów (±), tłumienie na krok;
+     * vent, vent2, vent3 — wentylacja (pierścień, okapy); light, lightC — światło bryły (środek, promień; barwa × moc); disp —
+     * barwa × jasność wyświetlacza; smoke, fume — barwy × albedo; look…look4 — wygląd; hoodL — światło pasów okapów;
+     * eye — kamera (funkcja fazowa); amb — barwa otoczenia; lake — masa w leju; srcA / srcB / srcC — źródła.
+     */
+    this.U = createGridValues();
+    this.core = gazJadro(P, this.F, this);
+    this.flip = 0;                  // który stan obrazu jest bieżący: 0 — obrA, 1 — obrB
+    /** dodatkowy zanik dymu i oparów [1/s] ponad `F.decay` — ustawia regulator masy kroku (`gazKrok.js`) */
+    this.extraDecay = 0;
+    /** wydajność zaniku podstawowego 0…1 — regulator masy przymyka go, gdy pole ma mniej gazu niż symulacja */
+    this.removalK = 1;
+    this.steps = 0;
+    this._seed = 1;
+    this._srcP = new Float64Array(3);
+    this._w = new Float64Array(GAZ_IMPACT_SUB);
+    this._pulse = new Float64Array(2);
+    this._env = 0;
+    this._impactSeed = 0;
+    this.setLook();
+  }
+
+  // tekstury robocze kroku (wspólne pól presetu — rdzeń)
+  get velB() { return this.core.velB; }
+  get prsA() { return this.core.prsA; }
+  get wir() { return this.core.wir; }
+  get denB() { return this.core.denB; }
+  get denC() { return this.core.denC; }
+  /** Kernele (wspólne) z teksturą pisaną i czytanymi tego pola (strażnik w teście, rozgrzewka). */
+  get kernels() {
+    const tex = (k) => (k ? this[k] : null);
+    return this.core.kernels.map((q) => ({ node: q.node, writes: tex(q.writes), reads: q.reads.map(tex) }));
+  }
+  /** Lista kroku (wspólna — kernel obrazu podmieniany przy każdym kroku pola). */
+  get _list() { return this.core._list; }
+
+  /** Bajty tekstur TRWAŁYCH pola (RGBA16F). */
+  get ownBytes() {
+    return this.cells * 8 * 2 + this.scells * 8 * (2 + (this.obrB ? 1 : 0)) + this.cols * 8;
+  }
+  /** Bajty tekstur roboczych (wspólne pól jednego presetu). */
+  get sharedBytes() { return this.core.bytes; }
+  /** Bajty pola liczonego samodzielnie (trwałe + robocze) — jak przed etapem 0. */
+  get bytes() { return this.ownBytes + this.sharedBytes; }
+
+  setLook(o = null) {
+    if (o) Object.assign(this.look, o);
+    const L = this.look;
+    this.U.look.value.set(L.scatter, L.lightGain, L.dispGain, L.ambient);
+    this.U.look2.value.set(L.shadowK, L.shadowRange, L.lightSoft, L.rhoRef);
+    this.U.look3.value.set(L.sigma, L.contrast, L.phaseG, L.phaseMix);
+    this.U.look4.value.set(L.ringRef, L.ringSigma, L.ringR0, L.ringR1);
+    this.U.amb.value.set(L.ambR, L.ambG, L.ambB);
+    if (this._smokeRaw) this.setColors(this._smokeRaw, this._fumeRaw);
+  }
+
+  /** Barwy składników (metal: `gasSmoke`, `gasFume`). */
+  setColors(smoke, fume) {
+    this._smokeRaw = smoke;
+    this._fumeRaw = fume;
+    const L = this.look;
+    this.U.smoke.value.set(smoke[0] * L.smokeAlb, smoke[1] * L.smokeAlb, smoke[2] * L.smokeAlb);
+    this.U.fume.value.set(fume[0] * L.fumeAlb, fume[1] * L.fumeAlb, fume[2] * L.fumeAlb);
   }
 
   // --- krok ----------------------------------------------------------------------
@@ -999,25 +1133,22 @@ export class GazSiatka {
     this._seed = (this._seed + 1) >>> 0;
     this.U.seed.value = this._seed;
     ensureHalfRoundingProbe(renderer);
-    if (this.kObrazB) {
-      this.flip ^= 1;
-      this._list[this._imageAt] = this.flip ? this.kObrazB : this.kObrazA;
-    }
-    renderer.compute(this._list);
+    if (this.obrB) this.flip ^= 1;
+    const list = this.core.bind(this).stepList(this.flip);
+    renderer.compute(list);
     this.steps++;
-    return this._list.length;
+    return list.length;
   }
 
   /** Sam obraz i mapa kolumn z bieżącego stanu (po zmianie światła albo wyglądu — bez kroku fizyki). */
   relight(renderer, inp = null) {
     if (inp) this.setInput(inp);
-    this._listImage[0] = this.kObrazB && this.flip ? this.kObrazB : this.kObrazA;
-    renderer.compute(this._listImage);
+    renderer.compute(this.core.bind(this).imageList(this.flip));
   }
 
   /** Pole wyzerowane (start, uśpienie). */
   clear(renderer) {
-    renderer.compute(this.kZero);
+    renderer.compute(this.core.bind(this).kZero);
   }
 
   /**
@@ -1026,12 +1157,10 @@ export class GazSiatka {
    */
   warm(renderer) {
     ensureHalfRoundingProbe(renderer);
-    renderer.compute(this.kZero);
-    const all = [this.kWiry, this.kPredkosc, this.kPrzod, this.kKorekta, this.kDyw, this.kJacAB, this.kJacBA, this.kRzut, this.kPrzepisz, this.kObrazA];
-    if (this.kObrazB) all.push(this.kObrazB);
-    all.push(this.kKolumny, this.kSonda);
-    renderer.compute(all);
-    renderer.compute(this.kZero);
+    const K = this.core.bind(this);
+    renderer.compute(K.kZero);
+    renderer.compute(K.allKernels());
+    renderer.compute(K.kZero);
     this.flip = 0;
   }
 
@@ -1040,8 +1169,10 @@ export class GazSiatka {
    * grubość optyczna od błony do pierwszej bryły, suma gęstości dymu i oparów po wysokości.
    */
   async probe(renderer) {
-    renderer.compute(this.kSonda);
-    const data = new Float32Array(await renderer.getArrayBufferAsync(this._probeBuf.value));
+    const K = this.core.bind(this);
+    renderer.compute(K.kSonda);
+    // (bufor sondy wspólny egzemplarzy: kopia do bufora odczytu zgłasza się tu, przed dispatchem następnego egzemplarza)
+    const data = new Float32Array(await renderer.getArrayBufferAsync(K.probeBuf.value));
     return { nx: this.snx, nz: this.snz, cell: this.scell, data };
   }
 
@@ -1052,7 +1183,8 @@ export class GazSiatka {
     return s * this.scell * this.scell * this.scell / 1e6;
   }
 
+  /** Zwolnienie tekstur TRWAŁYCH egzemplarza (tekstury robocze i kernele rdzenia zostają — wspólne). */
   dispose() {
-    for (const t of [this.velA, this.velB, this.denA, this.denB, this.denC, this.prsA, this.prsB, this.wir, this.obrA, this.obrB, this.kol]) if (t) t.dispose();
+    for (const t of [this.velA, this.denA, this.prsB, this.obrA, this.obrB, this.kol]) if (t) t.dispose();
   }
 }

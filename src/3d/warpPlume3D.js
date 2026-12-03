@@ -53,6 +53,7 @@ import { WARP_PLASMA_PALETTES, WARP_PLUME_BASE_LEN, WARP_PLUME_BOOST_LEN } from 
 // liczby dysz w skoku.
 import { fxRandom } from './fx/fxRandom.js';
 import { HYPER_LOOK, hyperLegacyLookOn } from './warp/hyperLook.js';
+import { tiltViewDir } from './viewRoll.js';
 
 /* ============================================================================
    0. WSPÓLNE — simplex noise 3D (Ashima / Gustavson), prefiks pe_
@@ -510,6 +511,7 @@ export const WARP_PLUME_HYPER_STARY = hyperPlumeTable({
 const _m1 = new THREE.Matrix4();
 const _v1 = new THREE.Vector3();
 const _v2 = new THREE.Vector3();
+const _tiltDir = { x: 0, y: 0, z: -1 };
 const _q1 = new THREE.Quaternion();
 const _Z = new THREE.Vector3(0, 0, 1);
 
@@ -904,7 +906,12 @@ export class WarpPlumeFX {
     if (camera) {
       camera.getWorldPosition(_v1).applyMatrix4(_m1);
       U.uCamPosL.value.copy(_v1);
-      camera.getWorldDirection(_v2).transformDirection(_m1).normalize();
+      // Kamera pochylona (cam.tilt — ścięcie w macierzy rzutu Core3D): promień piksela ortho jest skośny, nie wzdłuż
+      // osi kamery z góry (viewRoll.js tiltViewDir); bez pochylenia — oś kamery jak dawniej.
+      const tiltCam = isOrtho ? Core3D.activeCam1 : null;
+      if (tiltCam && tiltViewDir(tiltCam, _tiltDir).z > -1) _v2.set(_tiltDir.x, _tiltDir.y, _tiltDir.z);
+      else camera.getWorldDirection(_v2);
+      _v2.transformDirection(_m1).normalize();
       U.uCamDirL.value.copy(_v2);
     }
     U.uOrtho.value = isOrtho ? 1 : 0;

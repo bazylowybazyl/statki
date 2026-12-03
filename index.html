@@ -137,7 +137,6 @@
           <div id="tab-cantina" class="station-tab hidden"></div>
           <div id="tab-hangar" class="station-tab hidden"></div>
           <div id="tab-mechanic-html" class="station-tab hidden"></div>
-          <div id="tab-infrastructure-html" class="station-tab hidden"></div>
         </div>
       </div>
     </div>
@@ -196,15 +195,6 @@
         <!-- NOWA GRA: wybór trybu -->
         <section id="menu-gamemode-view" class="menu-sub-view mm-panel" aria-label="Tryb gry">
           <header class="mm-panel-head"><span class="mm-panel-kicker">Nowa gra</span><h2>Tryb gry</h2></header>
-          <div class="mm-group mm-visual-mode" aria-label="Modele">
-            <div class="mm-field">
-              <div class="mm-field-label">Statki</div>
-              <div class="menu-chip-group" role="group" aria-label="Statki 2D albo 3D">
-                <button class="menu-chip" data-visual-ships="0">2D</button>
-                <button class="menu-chip" data-visual-ships="1">3D</button>
-              </div>
-            </div>
-          </div>
           <div class="mm-group mm-visual-mode" aria-label="Fabuła">
             <div class="mm-field">
               <div class="mm-field-label">Start</div>
@@ -676,19 +666,6 @@
     </button>
   </div>
 
-  <div id="infrastructure-overlay" class="station-overlay hidden">
-    <h3>Station Infrastructure</h3>
-    <ul>
-      <li data-tab="infrastructure">Infrastructure</li>
-    </ul>
-    <div class="infrastructure-body">
-      <div class="infra-building-list" id="infra-building-list"></div>
-      <div class="infra-info" id="infra-info">
-        <h4>Budowa stacji</h4>
-        <p>Przeciągnij budynki z listy na siatkę wokół stacji, aby rozpocząć ich konstrukcję.</p>
-      </div>
-    </div>
-  </div>
   <div id="zone-painter-overlay" class="hidden" style="
     position:fixed; top:80px; right:20px; width:220px;
     background:rgba(6,10,18,0.92); border:1px solid #1a2a3a;
@@ -787,7 +764,6 @@
     import { Core3D } from "./src/3d/core3d.js";
     import { HullLacquer } from "./src/3d/hullLacquer.js";
     import { Destruction3D } from "./src/vfx/destruction3D.js";
-    import { drawInfrastructureIcon } from './src/buildings/infrastructureView.js';
     import { loadGfxSettings, gfxPresetFromQuery, gfxWithPreset, hasSavedGfx, gfxFrameLimitFromQuery } from './src/game/graphicsQuality.js';
     import { describeGpuAdapter, pickGfxPresetAuto, gfxAutoFromQuery } from './src/game/graphicsAutoPreset.js';
     import { resolveRenderMode as resolveRenderModeBoot, renderWorkerCaps as renderWorkerCapsBoot } from './src/render/renderBridge.js';
@@ -852,7 +828,6 @@
     window.detachPlanetStations3D = detachPlanetStations3D;
     window.drawStations3D = drawStations3D;
     window.Destruction3D = Destruction3D;
-    window.drawInfrastructureIcon = drawInfrastructureIcon;
 
     // --- konsolowe API do strojenia rendera (devtools) ---
     window.Core3DPerfStatus = () => (window.Core3D?.getPerfStatus ? window.Core3D.getPerfStatus() : null);
@@ -1085,7 +1060,7 @@
     // Bryły 3D (wieża habitatu, dysk): rozdarcie po zgniocie — rany w komórkach kratownicy (src/3d/solidWounds.js).
     HullBodies.onSolidNodeLost = (e, hull, ix, iy, iz, x, y, z) => { HullDamageEvents.solidNodeLost(e, hull, ix, iy, iz, x, y); atmoNodeLost(e, hull, x, y, z); };
     // Odłamki zniszczonych węzłów (rekord HULL_DEBRIS; skala i kształtownik losuje render — strumień efektów).
-    HullBodies.onDebris = (x, y, vx, vy, r, g, b, cell, st, solid, z, vz) => HullDamageEvents.debris(x, y, vx, vy, r, g, b, cell, st, solid, z, vz);
+    HullBodies.onDebris = HullDamageEvents.debris;
     // Rój dronów naprawczych okrętów (src/game/repairRig.js, rejestr src/game/repairSwarm.js, dane src/data/repairDrones.js,
     // obraz src/3d/repair/): R wypuszcza i odwołuje drony gracza, holownik serwisowy ma własny rig (nosiciel ≠ cel).
     // Strojenie z konsoli: RepairTune (weldTime, maxSpeed, cellsPerUnit…), RepairDroneLook (iskry, palnik).
@@ -1159,7 +1134,7 @@
       projectileClockOf,
       setRenderPosedEntity
     } from "./src/game/carrierVelocity.js";
-    import { createBulletStepBounds, computeBulletStepBounds, filterCirclesTouchingBounds, stationCollisionRadius, platformCollisionRadius } from "./src/game/bulletStepFilters.js";
+    import { createBulletStepBounds, computeBulletStepBounds, filterCirclesTouchingBounds, stationCollisionRadius } from "./src/game/bulletStepFilters.js";
     // Gospodarka stacji, przewozy i ceny liczą się w ruchu v2 (blok „RUCH v2”, most src/game/trafficBridge.js);
     // gra trzyma tylko kopię rynku z mostu. Stara ekonomia (vany cargoFleet, tranzyt przez bramy, produkcja
     // w grze, wycena z marżą doku) usunięta 2026-10-22 — E2, docs/PLAN-ekonomia-rynki.md § 3.2.
@@ -1193,7 +1168,10 @@
       normalizeCameraWarpKickMode, createCameraKick, addCameraKick, stepCameraKick, stepCameraRigRoll,
       normalizeCameraHyperRollMode
     } from "./src/game/cameraRig.js";
-    import { cameraRoll, rollToScreen, rollToWorld, rolledHalfExtents } from "./src/render/viewRoll.js";
+    import { cameraRoll, cameraTilt, cameraTiltFromSearch, rollToScreen, rollToWorld, rolledHalfExtents } from "./src/render/viewRoll.js";
+    // Kształty HUD-u na płaszczyźnie gry przy pochylonej kamerze: koło świata → elipsa, płaski znacznik → skala pionowa.
+    import { planeYScale, planeCirclePath, planeArcPath, applyPlaneTransform } from "./src/ui/planeShapes.js";
+    import { bodyViewZ } from "./src/render/miningTilt.js";
     import {
       cameraDirectorTune, createCameraDirector, stepCameraDirector, beginCameraDirectorPoints, pushCameraDirectorPoint,
       noteCameraDirectorCue, noteCameraDirectorWheel, foldCameraDirectorZoom, resetCameraDirector,
@@ -1392,7 +1370,7 @@
     } from "./src/3d/hexShips3D.js";
     // Oświetlenie kadłubów v2 (2026-10-06): mapy powierzchni sprite'ów (normalne, AO, relief) — wypiek w workerze.
     import { HullSurface } from "./src/3d/hullSurface.js";
-    // Modele 3D statków i broni — opcje nowej gry „Statki 2D / 3D”, „Bronie 2D / 3D” (sam wygląd, rozgrywka 2D).
+    // Modele 3D statków — opcja nowej gry „Statki 2D / 3D” (sam wygląd, rozgrywka 2D); bronie zawsze 3D.
     import { VisualMode } from "./src/game/visualMode.js";
     // Kamery 3D (pościg, orbita, kino, taktyczna, z góry) — SAM WIDOK nad rozgrywką 2D (src/game/game3D.js).
     import { Game3D } from "./src/game/game3D.js";
@@ -1465,7 +1443,8 @@
     window.npcHasPhysicalThrusters = npcHasPhysicalThrusters;
     window.syncNpcFlightState = syncNpcFlightState;
     import { HUDSystem } from "./src/ui/hudSystem.js";
-    import { InfrastructureUI } from "./src/ui/infrastructureUI.js";
+    // Pojemności magazynów stacji dla ekonomii (ruch v2) — dawna zakładka INFRASTRUCTURE usunięta 2026-12-02.
+    import { getStationCapacity } from "./src/game/stationCapacity.js";
     import { CanvasVFX } from "./src/vfx/canvasParticleSystem.js";
     // Losowość warstwy efektów (zadanie 23): cząstki kanwy (ślady pocisków, iskry wyrzutni i startu
     // myśliwca) i wariacja tonu dźwięku nie zużywają Math.random gry — przebieg bitwy nie zależy od obrazu.
@@ -1604,7 +1583,7 @@
     } from "./src/game/weaponCharge.js";
     import { weaponImpactScale } from "./src/game/weaponFeel.js";
     import { planBarrageTargets } from "./src/game/barrage.js";
-    import { MASTER_WEAPONS, WEAPON_ICON_PATHS, WEAPON_SIZE_LABEL, getWeaponSizeRank, weaponFitsHardpointSize, shieldImpactClass, rocketSalvoSize } from "./src/data/weapons.js";
+    import { MASTER_WEAPONS, WEAPON_SIZE_LABEL, getWeaponSizeRank, weaponFitsHardpointSize, shieldImpactClass, rocketSalvoSize } from "./src/data/weapons.js";
     import {
       addHangarSquadronMount,
       getFighterSquadronDef,
@@ -1617,7 +1596,6 @@
     // Alias dla kompatybilności starego ekwipunku gracza, dopóki go nie zaktualizujemy
     const WEAPONS = MASTER_WEAPONS;
     window.MASTER_WEAPONS = MASTER_WEAPONS;
-    window.WEAPON_ICON_PATHS = WEAPON_ICON_PATHS;
     import {
       SHIPS as SHIP_FRAMES,
       SUPPORT_SHIP_TEMPLATES as SUPPORT_SHIP_TEMPLATES_DATA,
@@ -1628,7 +1606,8 @@
       getWeaponTierForHull,
       HULL_RENDER_PROFILES,
       HULL_RENDER_WORLD_SCALE,
-      SHIP_SENSOR_PROFILES
+      SHIP_SENSOR_PROFILES,
+      npcHullFrame
     } from "./src/data/ships.js";
     import {
       PLAYER_HULL_MARKET,
@@ -1756,6 +1735,7 @@
     import terranBattleshipImg from "./src/assets/ships/terranbattleship.png";
     import terranCarrierImg from "./src/assets/ships/terrancarrier.png";
     import terranSupercapitalImg from "./src/assets/ships/terransupercapital.png";
+    import flagshipImg from "./src/assets/ships/flagowiec-tn.png";
     import pirateSupercapitalImg from "./src/assets/ships/piratecapital.png";
 
     // Statki Piratów
@@ -1893,6 +1873,13 @@
         if (rocketFx?.director) rocketFx.director.onShake = (mag, dur) => requestCameraShakePeak(camera, mag, dur);
         // Kłęby pary przewodów paliwowych K-7 (buchy dookoła złączek przy ryglowaniu / odryglowaniu, upust) — pula dymu rakiet.
         HallDust.setVaporSmoke(rocketFx.smoke);
+        // Kamera pochylona i kamery 3D (worker — to samo w render.worker.js): błysk wylotu i start pocisku na wysokości lufy
+        // wieży 3D (WeaponFx._shotLift), koniec lasera PD i opadanie pocisku CIWS na wysokości OBRAZU rakiety (reżyser rakiet;
+        // bez metody — 0). Jedno odwołanie do WeaponFx (strażnik szwu renderu, tests/szewRenderu.test.mjs).
+        Object.assign(WeaponFx, {
+          muzzleZOf: turretMuzzleZ,
+          pdTargetZOf: (x, y, r) => (rocketFx?.imageZNear ? rocketFx.imageZNear(x, y, r || 400) : 0)
+        });
         // Warp „Nurt” (src/3d/warp/, zadanie 22): ośrodek (compute), szczeliny, błyski, gwiazdy,
         // zgięcie mgławicy, fale — sam wygląd, słucha automatu warpa i przylotów NPC.
         WarpNurt.init();
@@ -4003,7 +3990,7 @@
     // Kadłuby gracza, których id nie jest kluczem edytora (playerHullCatalog.js): Citadella ('carrier', rama
     // 'terran_carrier') i Colossus ('supercapital') mają w edytorze klucze Z przedrostkiem terran_, Corvus stoi
     // na sprite'cie fregaty Terra Novy (NPC Corvus bierze układ 'frigate' — getEditorShipIdForNpc).
-    const EDITOR_HULL_KEY_BY_PLAYER_ID = { carrier: 'terran_carrier', supercapital: 'terran_supercapital', corvus: 'frigate' };
+    const EDITOR_HULL_KEY_BY_PLAYER_ID = { carrier: 'terran_carrier', supercapital: 'terran_flagship', corvus: 'frigate', flagship: 'terran_flagship' };
 
     function getEditorHullConfigKeys(keyRaw) {
       const alias = toEditorHullAlias(keyRaw);
@@ -4471,7 +4458,6 @@
     function uid() { return 'hp_' + Math.random().toString(36).slice(2, 9); }
 
     const Game = window.Game || (window.Game = {});
-    Game.infrastructure = Game.infrastructure || new Map();
     const previousPlayer = Game.player || {};
     // Inwentarz to broń W ŁADOWNI — montaż ją zabiera, demontaż zwraca.
     // Ilości startowe pokrywają DOKŁADNIE to, co obsadza autoMountDefaults(),
@@ -5466,16 +5452,9 @@
 
     window.addEventListener('beforeunload', saveLoadout);
 
-    // =============== Floating HUD state ===============
-    const HUD = {
-      navArrows: [], // niebieskie strzałki po X: {x,y,age,life}
-    };
-
-
     function hudPingNpcStations() {
       // Namiary stacji przy impulsie X (nakładka skanu, src/ui/radar/scanOverlay.js): najbliższe stacje
       // nie-misyjne (4) poza kadrem — grot na pierścieniu wokół okrętu z nazwą i odległością, gasną po 6 s.
-      // (Dawne niebieskie strzałki HUD.navArrows zastąpione.)
       if (!ship?.pos) return;
       const list = [];
       for (const s of stations) {
@@ -5486,36 +5465,6 @@
       if (list.length > 4) list.length = 4;
       scanOverlay.navBearings(list, scanOverlayClock);
     }
-    function hudUpdateNav(dt) {
-      for (const p of HUD.navArrows) p.age += dt;
-      HUD.navArrows = HUD.navArrows.filter(p => p.age < p.life);
-    }
-
-    function drawArrowOnRing(cx, cy, R, ang, size, color) {
-      const x = cx + Math.cos(ang) * R, y = cy + Math.sin(ang) * R;
-      ctx.save(); ctx.translate(x, y); ctx.rotate(ang);
-      ctx.fillStyle = color;
-      ctx.beginPath();
-      ctx.moveTo(size, 0);
-      ctx.lineTo(-size * 0.6, size * 0.6);
-      ctx.lineTo(-size * 0.2, 0);
-      ctx.lineTo(-size * 0.6, -size * 0.6);
-      ctx.closePath(); ctx.fill();
-      ctx.restore();
-    }
-    function hudRenderNav(ship, cam) {
-      if (!HUD.navArrows.length) return;
-      const s = worldToScreen(ship.pos.x, ship.pos.y, cam);
-      const R = Math.max(ship.w, ship.h) * camera.zoom * 0.6 + 30;
-      for (const p of HUD.navArrows) {
-        const ang = screenAngleFor(Math.atan2(p.y - ship.pos.y, p.x - ship.pos.x), cam);
-        const a = Math.max(0, 1 - p.age / p.life);
-        ctx.save(); ctx.globalAlpha = 0.3 + 0.7 * a;
-        drawArrowOnRing(s.x, s.y, R, ang, 12, '#60a5fa');
-        ctx.restore();
-      }
-    }
-
     function drawStabilizerHeadingMarker(ship, cam, renderPos = null, renderAngle = null) {
       if (!flightAssist?.stabilizer || !ship || ship.destroyed) return;
       const st = ship.__stabilizerState;
@@ -6153,27 +6102,8 @@
         this.returnZoom = this.targetZoom;
         this.returnManualZoom = this.manualZoom;
       },
-      focusOnInfrastructure(station, layout) {
-        if (!station) return;
-        this.rememberShipZoom();
-        this.focusStation = station;
-        this.mode = 'infrastructure';
-        this.focusArrived = false;
-        this.focusScreenXRatio = 0.42;
-        this.focusScreenYRatio = 0.52;
-        this.lastPointerX = null;
-        this.lastPointerY = null;
-        const target = computeInfrastructureFocusTarget(station, layout);
-        this.focusZoom = target.zoom;
-        this.targetX = target.x;
-        this.targetY = target.y;
-        this.targetZoom = target.zoom;
-        this.beginTransition(target.x, target.y, target.zoom, 0.9, () => {
-          this.focusArrived = true;
-        });
-      },
       clearFocus() {
-        if (this.mode === 'focus' || this.mode === 'infrastructure') {
+        if (this.mode === 'focus') {
           this.focusStation = null;
           this.mode = 'ship';
           this.focusArrived = false;
@@ -6524,24 +6454,6 @@
       return { x, y, zoom, screenX, screenY };
     }
 
-    function computeInfrastructureFocusTarget(station, layout) {
-      if (!station) return computeStationFocusTarget(station);
-      const activeLayout = layout || InfrastructureUI.builder.layout || InfrastructureUI.getLayout(InfrastructureUI.builder.gridCols, InfrastructureUI.builder.gridRows);
-      const padding = (activeLayout?.cellSize || 200) * 0.9;
-      const worldWidth = (activeLayout?.width || 600) + padding;
-      const worldHeight = (activeLayout?.height || 400) + padding;
-      const zoomX = W / Math.max(worldWidth, 1);
-      const zoomY = H / Math.max(worldHeight, 1);
-      const baseZoom = Math.min(zoomX, zoomY) * 0.92;
-      const zoom = clamp(baseZoom, camera.minZoom, camera.maxZoom);
-      const ratioX = 0.42;
-      const ratioY = 0.52;
-      const screenX = ratioX * W;
-      const screenY = ratioY * H;
-      const x = station.x - (screenX - W / 2) / zoom;
-      const y = station.y - (screenY - H / 2) / zoom;
-      return { x, y, zoom, screenX, screenY };
-    }
 
     // Wejście przesuwu kamery floty dla computeRtsCameraPanDelta (bufor — bez obiektu na klatkę).
     const _rtsPanKeys = { w: false, a: false, s: false, d: false, arrowup: false, arrowdown: false, arrowleft: false, arrowright: false };
@@ -6574,23 +6486,6 @@
           camera.targetY = target.y;
           camera.targetZoom = target.zoom;
           if (camera.transition && camera.transition.kind === 'focus') {
-            camera.transition.targetX = target.x;
-            camera.transition.targetY = target.y;
-            camera.transition.targetZoom = target.zoom;
-          }
-        } else {
-          camera.clearFocus();
-        }
-      } else if (camera.mode === 'infrastructure') {
-        const st = camera.focusStation;
-        if (st) {
-          const layout = InfrastructureUI.builder.layout || InfrastructureUI.getLayout(InfrastructureUI.builder.gridCols, InfrastructureUI.builder.gridRows);
-          const target = computeInfrastructureFocusTarget(st, layout);
-          camera.focusZoom = target.zoom;
-          camera.targetX = target.x;
-          camera.targetY = target.y;
-          camera.targetZoom = target.zoom;
-          if (camera.transition && camera.transition.kind === 'infrastructure') {
             camera.transition.targetX = target.x;
             camera.transition.targetY = target.y;
             camera.transition.targetZoom = target.zoom;
@@ -6716,19 +6611,6 @@
           camera.transition.targetZoom = target.zoom;
         }
       }
-      if (camera.mode === 'infrastructure' && camera.focusStation) {
-        const layout = InfrastructureUI.builder.layout || InfrastructureUI.getLayout(InfrastructureUI.builder.gridCols, InfrastructureUI.builder.gridRows);
-        const target = computeInfrastructureFocusTarget(camera.focusStation, layout);
-        camera.focusZoom = target.zoom;
-        camera.targetX = target.x;
-        camera.targetY = target.y;
-        camera.targetZoom = target.zoom;
-        if (camera.transition && camera.transition.kind === 'infrastructure') {
-          camera.transition.targetX = target.x;
-          camera.transition.targetY = target.y;
-          camera.transition.targetZoom = target.zoom;
-        }
-      }
     });
 
     // Wybuch w punkcie świata gry przez fabrykę `window.makeReactorBlow` (wybuchy WebGPU, src/3d/explosions/;
@@ -6740,7 +6622,6 @@
     window.triggerReactorBlow3D = triggerReactorBlow3D;
 
     // === Ship sprite ===
-    const USE_SHIP_SPRITE = true;
     const shipSprite = new Image();
     const capitalShipSpriteCache = {};
     const hullSpriteCache = new Map();
@@ -6769,6 +6650,7 @@
       terran_battleship: terranBattleshipImg,
       terran_carrier: terranCarrierImg,
       terran_supercapital: terranSupercapitalImg,
+      terran_flagship: flagshipImg,
       pirate_supercapital: pirateSupercapitalImg,
       pirate_frigate: pirateFrigateImg,
       pirate_destroyer: pirateDestroyerImg,
@@ -6789,18 +6671,21 @@
       'freighter-capital': 'long_haul_freighter'
     });
 
+    // Piraci latają kadłubami Terra Novy tej samej klasy (src/data/ships.js, PIRATE_HULL_AS_TERRAN, decyzja użytkownika
+    // 2026-12-02): rama, sprite, maska, gniazda i model 3D TN, obraz w czerwonym malowaniu — rama piracka → npcHullFrame.
     function getNpcHullRenderProfileId(npc) {
       const shipFrameId = resolveHullRenderProfileId(npc?.shipFrame);
-      if (shipFrameId && shipFrameId !== 'atlas' && String(npc?.shipFrame || '').trim()) return shipFrameId;
+      if (shipFrameId && shipFrameId !== 'atlas' && String(npc?.shipFrame || '').trim()) return npcHullFrame(shipFrameId);
       const type = String(npc?.type || '').toLowerCase();
       if (FREIGHTER_HULL_BY_TYPE[type]) return FREIGHTER_HULL_BY_TYPE[type];
-      if (type === 'battleship') return npc?.isPirate ? 'pirate_battleship' : 'terran_battleship';
-      if (type === 'destroyer') return npc?.isPirate ? 'pirate_destroyer' : 'terran_destroyer';
-      if (type.includes('frigate')) return npc?.isPirate ? 'pirate_frigate' : 'terran_frigate';
+      if (type === 'battleship') return 'terran_battleship';
+      if (type === 'destroyer') return 'terran_destroyer';
+      if (type.includes('frigate')) return 'terran_frigate';
       if (type === 'megafreighter' || type.startsWith('megafreighter_')) return 'megafreighter';
       if (type === 'atlas') return 'atlas';
-      if (type === 'supercapital') return 'terran_supercapital';
-      if (type === 'pirate_supercapital') return 'pirate_supercapital';
+      // superkapitał TN i piracki — rama flagowca (flagowiec = dopracowany Colossus, decyzja użytkownika 2026-12-03)
+      if (type === 'supercapital') return 'terran_flagship';
+      if (type === 'pirate_supercapital') return 'terran_flagship';
       if (type === 'carrier') return 'terran_carrier';
       if (type === 'capital_carrier') return 'capital_carrier';
       if (npc?.isCapitalShip) return 'terran_carrier';
@@ -6825,22 +6710,12 @@
       return e.__model3DIdResolved;
     }
 
-    // Wygląd wybrany w menu „Nowa gra” → moduł modeli (statki 2D / 3D; bronie zawsze 3D — B3D, 2026-10-15).
-    function applyVisualMode() {
-      configureShipModels3D({ ships: VisualMode.ships3D, modelIdOf: model3DIdOf });
-    }
-    VisualMode.load();
-    applyVisualMode();
+    // Statki i bronie ZAWSZE 3D (2026-12-02: opcja „Statki 2D / 3D” usunięta) — moduł modeli dostaje tylko wybór modelu.
+    configureShipModels3D({ ships: true, modelIdOf: model3DIdOf });
     window.Game3D = Game3D;
     window.View3D = View3D;
-    // Konsola / harness (scripts/webgpu/modele3d-gra.mjs): zmiana wyglądu w trakcie gry.
-    // Drugi argument (dawne „bronie 3D”) ignorowany — bronie zawsze 3D; zostaje dla starych skryptów narzędzi.
-    window.setVisualMode = (ships3D) => {
-      VisualMode.set('ships', ships3D);
-      applyVisualMode();
-      updateVisualModeUI();
-      return VisualMode.label();
-    };
+    // Dawny hak konsoli / harnessu (skrypty scripts/webgpu/*-gra.mjs wołają setVisualMode(true)) — bez skutku.
+    window.setVisualMode = () => VisualMode.label();
     // Skórę sprite'a pomijają modele 3D okrętów i ciała świata (budowle i ich odłamy rysuje worldBodies3D.js).
     setBeamSkinSuppressor((e) => !!e.beamHull?.world || !!shipModel3DIdFor(e));
     // Mgła wojny: kadłub ukryty przed graczem (siatka żyje — bez przebudowy na brzegu kręgu wzroku).
@@ -6857,28 +6732,11 @@
     // Okna i lampy mostków (warstwa FG — nad passem ortho) pod fregatą nad Atlasem i pod nadprożem bramy gasną.
     Bridge3D.emitterOcclusion = (host, x, y) => ((host === ship && scoutCoversPoint(x, y, 0)) || k7LintelOver(x, y) ? 0 : 1);
     setPositionLightOcclusion(k7LintelOver);
-    // Kamery 3D: błysk wylotu na wysokości lufy wieży 3D.
-    WeaponFx.muzzleZOf = turretMuzzleZ;
+    // (WeaponFx.muzzleZOf / pdTargetZOf — przy tworzeniu efektów rakiet, wyżej: hak potrzebuje reżysera rakiet.)
     // RW-21: strumień rozkazów w trybie inline — dekoder efektów broni (WeaponFx przestaje słuchać szyny strzałów);
     // gotowość renderu dla bramek gry i reguły __renderedByThree.
     installWeaponFxCommands(RenderCommands.reader);
     RenderCommands.setReady(() => WeaponFx.available, () => WeaponFx._ready === true);
-    // Kamery 3D: pocisk startuje na wysokości lufy strzelca (b.visZ0, raz — przy pierwszym rysowaniu) i schodzi
-    // do płaszczyzny gry (połowa drogi w ~0,17 s), więc trafia w burtę celu; SAM WYGLĄD — lot i trafienia 2D.
-    const SHOT3D_DROP_TAU = 0.25;
-    function syncShotVisualHeights() {
-      const list = window.bullets;
-      if (!list || !list.length) return;
-      const view = View3D.active;
-      const now = SimClock.sim;
-      for (let i = 0; i < list.length; i++) {
-        const b = list[i];
-        if (b.visZ0 === undefined) b.visZ0 = view ? turretMuzzleZ(b.source, b.x, b.y) : 0;
-        if (!(b.visZ0 > 0)) continue;
-        const age = Math.max(0, now - (Number(b.bornSim) || now));
-        b.z = view ? b.visZ0 * Math.exp(-age / SHOT3D_DROP_TAU) : 0;
-      }
-    }
     // Rozgrzewka modeli na ekranie ładowania: gracz i NPC obecne w świecie.
     setShipModels3DWarmIds(() => {
       const ids = new Set();
@@ -8111,7 +7969,6 @@
     stations.push(...createSmallBodyStations());   // stacje Unii Pasa (blok „MAŁE CIAŁA”)
     window.stations = stations;
     publishGameState({ stations });
-    window.USE_STATION_3D = true;
     if (window.__setStation3DScale) {
       window.__lastStationScale = 1;
       if (window.Dev && typeof Dev.station3DScale === 'number') {
@@ -9829,7 +9686,7 @@
     }
     // Luk jest tylko w kadłubie Atlasa (CARGO_BAY_HULLS.atlas).
     function isAtlasHullForScout() {
-      return normalizePlayerHullId(PLAYER.activeHullId || ship?.activeHullId || DEFAULT_PLAYER_HULL_ID) === DEFAULT_PLAYER_HULL_ID;
+      return normalizePlayerHullId(PLAYER.activeHullId || ship?.activeHullId || DEFAULT_PLAYER_HULL_ID) === 'atlas';
     }
     ScoutBay.on('lost', () => pushZoneMessage('FREGATA ZWIADU ZNISZCZONA', 2.5, { label: 'ZWIAD' }));
     ScoutBay.on('deployed', () => pushZoneMessage('FREGATA ZWIADU: STERY — H powrót · I maskowanie · X skan · 3 oko · 4 daleki skan · T oznacz', 3.5, { label: 'ZWIAD' }));
@@ -10864,7 +10721,7 @@
       });
       npc.id = `dev-hull:${key}:${Math.random().toString(36).slice(2, 8)}`;
       npc.type = def.type || def.hull;
-      npc.shipFrame = def.hull;
+      npc.shipFrame = npcHullFrame(def.hull);
       npc.devHull = true;
       npc.mission = true;
       npc.combatDisabled = true;
@@ -11389,10 +11246,9 @@
       return dx * dx + dy * dy <= r * r;
     };
 
-    function classifyBeamHitEntity(pt, stationList, platformList, wreckList) {
+    function classifyBeamHitEntity(pt, stationList, wreckList) {
       if (pt === window.ship) return 'player';
       if (stationList && stationList.includes(pt)) return 'station';
-      if (platformList && platformList.includes(pt)) return 'platform';
       if (wreckList && wreckList.includes(pt)) return 'wreck';
       if (pt?.hp !== undefined && pt?.maxHp !== undefined) return 'npc';
       return 'world';
@@ -11462,10 +11318,7 @@
       let hitBreach = false;
       let hitWorld = null;   // ciało budowli (kawałek doku w bańce) — ciepło wiązki przy obrażeniach
 
-      const mercCtx = window.mercMission || (typeof mercMission !== 'undefined' ? mercMission : null);
-
       const stationList = Array.isArray(window.stations) ? window.stations : null;
-      const platformList = Array.isArray(mercCtx?.weaponPlatforms) ? mercCtx.weaponPlatforms : null;
       const wreckList = Array.isArray(window.wrecks) ? window.wrecks : null;
       const beamEndX = muzzleX + dirX * range;
       const beamEndY = muzzleY + dirY * range;
@@ -11492,11 +11345,6 @@
       if (stationList) {
         for (let k = 0; k < stationList.length; k++) {
           pushBeamTarget(stationList[k], shooter, beamFrameId, beamBoundCacheable, beamMinX, beamMaxX, beamMinY, beamMaxY);
-        }
-      }
-      if (platformList) {
-        for (let k = 0; k < platformList.length; k++) {
-          pushBeamTarget(platformList[k], shooter, beamFrameId, beamBoundCacheable, beamMinX, beamMaxX, beamMinY, beamMaxY);
         }
       }
       if (wreckList) {
@@ -11592,7 +11440,7 @@
         if (hit.hasShield) {
           hitDist = hit.tEnter;
           hitEntity = pt;
-          hitType = classifyBeamHitEntity(pt, stationList, platformList, wreckList);
+          hitType = classifyBeamHitEntity(pt, stationList, wreckList);
           hitShield = true;
           hitBreach = false;
           hitWorld = null;
@@ -11610,7 +11458,7 @@
           if (sweep) {
             hitDist = tA + (tB - tA) * sweep.t;
             hitEntity = pt;
-            hitType = classifyBeamHitEntity(pt, stationList, platformList, wreckList);
+            hitType = classifyBeamHitEntity(pt, stationList, wreckList);
             hitShield = false;
             hitBreach = hit.breach;
             hitWorld = null;
@@ -11618,7 +11466,7 @@
         } else {
           hitDist = hit.tEnter;
           hitEntity = pt;
-          hitType = classifyBeamHitEntity(pt, stationList, platformList, wreckList);
+          hitType = classifyBeamHitEntity(pt, stationList, wreckList);
           hitShield = false;
           hitBreach = hit.breach;
           hitWorld = hit.world || null;
@@ -11847,7 +11695,6 @@
             const applyPlayerDamage = window.applyDamageToPlayer || applyDamageToPlayer;
             const applyNpcDamage = window.applyDamageToNPC || applyDamageToNPC;
             const applyStationDamage = window.applyDamageToStation || applyDamageToStation;
-            const applyPlatformDamage = window.applyDamageToPlatform || applyDamageToPlatform;
             const aggro = window.triggerMercAggro || triggerMercAggro;
 
             const shooterFriendlyFlag = shooter?.friendly === true;
@@ -11895,10 +11742,6 @@
                 if (beamHit.world) worldBodies.heatAt(beamHit.world, finalEndX, finalEndY, damage, dirX, dirY);
                 applyStationDamage(hitEntity, damage);
                 if (mercCtx?.station === hitEntity && typeof aggro === 'function') aggro('station_hit');
-              }
-              else if (hitType === 'platform') {
-                applyPlatformDamage(hitEntity, damage);
-                if (typeof aggro === 'function') aggro('platform_hit');
               }
             }
 
@@ -13114,7 +12957,7 @@
         return true;
       },
       hullHalf(e, out) {
-        getCicEntityScreenHalfExtents(e, this.zoom, out, this.roll);
+        getCicEntityScreenHalfExtents(e, this.zoom, out, this.roll, planeYScale(this.cam));
         if (!(out.hx > 0 && out.hy > 0)) out.hx = out.hy = Math.max(3, (Number(e.radius) || 20) * this.zoom);
         return out;
       }
@@ -13934,12 +13777,10 @@
     }
 
     // =============== Bullets & effects ===============
-    window.CANVAS_WEAPON_VFX_ENABLED = true;
     CanvasVFX.init();
     CanvasVFX.enabled = true;
     window.spawnParticle = (...args) => CanvasVFX.spawnParticle(...args);
     window.spawnShockwave = (...args) => CanvasVFX.spawnShockwave(...args);
-    function isCanvasWeaponVfxEnabled() { return window.CANVAS_WEAPON_VFX_ENABLED !== false; }
 
 
     // ── Bramka efektów trafień 3D ────────────────────────────────────────────
@@ -13962,7 +13803,8 @@
       // obrót kadru (hipercruise): przesunięcie do osi ekranu (src/render/viewRoll.js)
       const off = rollToScreen(x - (Number(cam.x) || 0), y - (Number(cam.y) || 0), cameraRoll(cam), _impactRollOff);
       const sx = off.x * zoom + vpX + vpW * 0.5;
-      const sy = off.y * zoom + H * 0.5;
+      // pochylenie kamery (`cam.tilt`, `?izo=`): oś „góra kadru” skrócona o cos
+      const sy = off.y * Math.cos(cameraTilt(cam)) * zoom + H * 0.5;
       const reach = IMPACT_FX_MARGIN_PX + sizeWorld * zoom;
       if (sx < vpX - reach || sx > vpX + vpW + reach || sy < -reach || sy > H + reach) return 0;
       return sizeWorld * zoom;
@@ -14167,17 +14009,16 @@
       h: 520,
       dragging: false,
       dragDX: 0,
-      dragDY: 0,
-      editorMode: false
+      dragDY: 0
     };
     const STATION_TERMINAL_TABS = [
       { id: 'hangar', label: 'HANGAR', key: '1' },
       { id: 'trade', label: 'TRADE', key: '2' },
       { id: 'cantina', label: 'CANTINA', key: '3' },
       { id: 'mechanic', label: 'WYPOSAŻENIE', key: '4' },
-      { id: 'infrastructure', label: 'INFRASTRUCTURE', key: '5' },
       // Kadry (workforce, E16 W5): obsada portu i kontrakty rotacyjne — osobno od towarów karty „Handel”.
-      { id: 'crew', label: 'KADRY', key: '6' },
+      // (Zakładka INFRASTRUCTURE — siatka budynków wokół stacji — usunięta 2026-12-02, decyzja usera.)
+      { id: 'crew', label: 'KADRY', key: '5' },
     ];
     const STATION_TERMINAL_TAB_IDS = STATION_TERMINAL_TABS.map(tab => tab.id);
     const STATION_TERMINAL_TAB_SET = new Set(STATION_TERMINAL_TAB_IDS);
@@ -14243,7 +14084,6 @@
         toast(`${getFactionName(station.factionId)} odmawia zezwolenia na dokowanie`);
         return;
       }
-      setStationEditorMode(false);
       stationUI.open = true;
       if (SND) soundSceneUi('panelOtwarty');
       stationUI.visible = true;
@@ -14255,25 +14095,19 @@
       stationUI.x = (W - stationUI.w) / 2;
       stationUI.y = (H - stationUI.h) / 2;
       stationUI.dragging = false;
-      stationUI.editorMode = false;
       mouse.left = false;
       mouse.right = false;
-      InfrastructureUI.setActiveStation(station);
     }
 
     function closeStationUI() {
       if (!stationUI.open) return;
       if (SND) soundSceneUi('panelZamkniety');
-      setStationEditorMode(false);
       stationUI.open = false;
       stationUI.visible = false;
       stationUI.awaitingCamera = false;
       stationUI.station = null;
       stationUI.dragging = false;
       stationUI.autoPosition = false;
-      stationUI.editorMode = false;
-      InfrastructureUI.setActiveStation(null);
-      InfrastructureUI.setVisible(false);
       camera.clearFocus();
       stationTerminal.open = false;
       stationTerminal.phase = 'idle';
@@ -14369,29 +14203,6 @@
       };
     }
 
-    function setStationEditorMode(enabled) {
-      const body = document.body;
-      const overlay = InfrastructureUI.builder.overlay;
-      const allow = !!enabled && !!stationUI.station && stationUI.open && !stationUI.awaitingCamera;
-      if (allow === stationUI.editorMode) return;
-      stationUI.editorMode = allow;
-      if (body) {
-        body.classList.toggle('infrastructure-editor', stationUI.editorMode);
-      }
-      if (!stationUI.editorMode) {
-        InfrastructureUI.builder.hoveredCell = null;
-        InfrastructureUI.builder.draggingBuildingId = null;
-        if (overlay) overlay.classList.remove('editor-active');
-        camera.clearFocus();
-        return;
-      }
-      if (overlay) overlay.classList.add('editor-active');
-      const station = stationUI.station;
-      if (!station) return;
-      const state = InfrastructureUI.ensureState(station);
-      const layout = state?.layout;
-      camera.focusOnInfrastructure(station, layout);
-    }
 
     function updateStationUIState(dt) {
       updateStationTerminalState(performance.now());
@@ -14436,8 +14247,6 @@
         stationUI.autoPosition = true;
       }
 
-      const wantsEditor = stationUI.open && stationUI.visible && !stationUI.awaitingCamera && stationUI.tab === 'infrastructure';
-      setStationEditorMode(wantsEditor);
     }
     window.openStationTerminal = openStationTerminal;
     window.closeStationTerminal = closeStationTerminal;
@@ -14532,9 +14341,6 @@
       const alpha = clamp(stationUI.appear, 0, 1);
 
       const shouldShow = stationUI.open && stationUI.visible && !stationUI.awaitingCamera && alpha > 0.001;
-      const showInfrastructure = shouldShow && stationUI.tab === 'infrastructure';
-
-      InfrastructureUI.setVisible(showInfrastructure);
 
       const topDock = document.getElementById('hud-top-dock');
       if (topDock) {
@@ -14549,7 +14355,6 @@
     }
 
 
-    // ============== INFRASTRUCTURE UI (moved to src/ui/infrastructureUI.js) ==============
 
 
     function initMechanicUI() {
@@ -15287,7 +15092,10 @@
 
 
 
-    const DEFAULT_PLAYER_HULL_ID = 'atlas';
+    // Okręt startowy gracza: FLAGOWIEC Terra Novy (decyzja użytkownika 2026-12-02: „Atlasa chwilowo nie ma — graczowi dajemy
+    // flagowiec”; playerHullCatalog: flagship, rama terran_flagship). Atlas zostaje w danych (wróci) — kod luku zwiadu
+    // i sceny dźwięków pyta o 'atlas' wprost.
+    const DEFAULT_PLAYER_HULL_ID = 'flagship';
     const BASE_PLAYER_PHYSICS = {
       speed: SHIP_PHYSICS.SPEED,
       reverseMult: SHIP_PHYSICS.REVERSE_MULT,
@@ -15570,7 +15378,6 @@
       cantina: 'Kantyna',
       hangar: 'Hangar',
       mechanic: 'Wyposażenie',
-      infrastructure: 'Infrastruktura',
       crew: 'Kadry'
     };
     const STATION_TAB_CONFIG = STATION_TERMINAL_TABS.map(tab => ({
@@ -15616,7 +15423,6 @@
         cantina: document.getElementById('tab-cantina'),
         hangar: document.getElementById('tab-hangar'),
         mechanic: document.getElementById('tab-mechanic-html'),
-        infrastructure: document.getElementById('tab-infrastructure-html'),
       }
     };
 
@@ -16917,25 +16723,6 @@
     }
     window.refillPlayerAmmo = refillPlayerAmmo;
 
-    function buildInfrastructurePanel() {
-      const pane = stationOverlayDom.panels.infrastructure;
-      if (!pane) return;
-      pane.innerHTML = '';
-      pane.appendChild(createStationCard({
-        title: 'Infrastruktura stacji',
-        badge: 'Budowa',
-        description: 'Przeciągaj budynki na siatkę infrastruktury, aby rozwijać stację.',
-        meta: ['Skrót klawiatury: [6]'],
-        actions: [{
-          label: 'Otwórz budowę',
-          onClick: () => {
-            stationUI.tab = 'infrastructure';
-            InfrastructureUI.setVisible(true);
-            renderStationUI();
-          }
-        }]
-      }));
-    }
 
     function initStationOverlay() {
       if (!stationOverlayDom.root) return;
@@ -16945,7 +16732,6 @@
       buildCantinaPanel();
       buildHangarPanel();
       buildMechanicPanel();
-      buildInfrastructurePanel();
       stationOverlayState.built = true;
     }
 
@@ -17101,7 +16887,7 @@
     function renderStationOverlay(tab, station) {
       if (!stationOverlayState.built) initStationOverlay();
       if (!stationOverlayDom.root) return;
-      const stationKey = InfrastructureUI.getStationKey(station) || station?.name || 'station';
+      const stationKey = station?.id != null ? `station-${station.id}` : (station?.name || 'station');
       if (stationOverlayState.activeTab !== tab || stationOverlayState.stationKey !== stationKey) {
         setActiveStationTab(tab);
         stationOverlayState.activeTab = tab;
@@ -17698,8 +17484,6 @@
     window.DevAddCredits = DevEconomy.addCredits;
 
     initMechanicUI();
-    InfrastructureUI.init(canvas);
-    InfrastructureUI.autopopulate();
 
     // ============================================================
     // RUCH v2 — src/game/trafficBridge.js. JEDYNA ekonomia gry (od 2026-10-22, E2):
@@ -17728,8 +17512,8 @@
       const stationSpecs = {};
       for (const station of stations) {
         if (!station?.id) continue;
-        // Pojemności magazynów z budynków gry (skala 1) — worker sam przelicza je na świat.
-        const capacity = InfrastructureUI.getCapacity(station);
+        // Pojemności magazynów stacji (skala 1, src/game/stationCapacity.js) — worker sam przelicza je na świat.
+        const capacity = getStationCapacity(station);
         const spec = { factionId: station.factionId || null, capacity: { ...capacity } };
         trafficV2CapacitySent.set(station.id, { ...capacity });
         // Opuszczona stacja niesie resztki po mieszkańcach — łup gracza.
@@ -17816,14 +17600,14 @@
       warmup: trafficV2 ? { ...trafficV2.warmup } : null
     });
 
-    /** Pojemności z budynków gry → worker, gdy się zmienią (sprawdzane co 1 s gry). */
+    /** Pojemności magazynów stacji → worker, gdy się zmienią (sprawdzane co 1 s gry). */
     function syncTrafficV2Capacities(dt) {
       trafficV2CapacityTimer += dt;
       if (trafficV2CapacityTimer < 1) return;
       trafficV2CapacityTimer = 0;
       for (const station of stations) {
         if (!station?.id || !trafficV2.hasStation(station.id)) continue;
-        const capacity = InfrastructureUI.getCapacity(station);
+        const capacity = getStationCapacity(station);
         const sent = trafficV2CapacitySent.get(station.id);
         if (sent && RESOURCE_KEYS.every(key => sent[key] === capacity[key])) continue;
         trafficV2CapacitySent.set(station.id, { ...capacity });
@@ -18246,8 +18030,9 @@
         ctx.save();
         ctx.strokeStyle = '#7cff91';
         ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.arc(s.x, s.y, rr, 0, Math.PI * 2); ctx.stroke();
-        ctx.beginPath(); ctx.arc(s.x, s.y, rr * 0.45, 0, Math.PI * 2); ctx.stroke();
+        // obrys stacji leży na płaszczyźnie gry — przy pochylonej kamerze elipsa
+        ctx.beginPath(); planeCirclePath(ctx, s.x, s.y, rr, cam); ctx.stroke();
+        ctx.beginPath(); planeCirclePath(ctx, s.x, s.y, rr * 0.45, cam); ctx.stroke();
         for (let i = 0; i < st.ports.length; i++) {
           const pw = stationPortWorld(st, i);
           const ps = worldToScreen(pw.x, pw.y, cam);
@@ -18257,7 +18042,7 @@
         ctx.fillStyle = '#dfffe6';
         ctx.font = '12px monospace';
         ctx.textAlign = 'center';
-        ctx.fillText(st.name, s.x, s.y - rr - 8);
+        ctx.fillText(st.name, s.x, s.y - rr * planeYScale(cam) - 8);
         ctx.restore();
       }
     }
@@ -18518,8 +18303,8 @@
             out.list[out.count] = r;
           }
           r.courseId = id;
-          r.hullId = npc.shipFrame;
-          r.unitClass = npc.shipFrame;
+          r.hullId = npc.__trafficHullId || npc.shipFrame;
+          r.unitClass = npc.__trafficHullId || npc.shipFrame;
           r.x = npc.x;
           r.y = npc.y;
           r.angle = npc.angle;
@@ -19255,9 +19040,10 @@
 
     /** Wyposażenie sceny — tylko w pamięci (zapis zamknięty), montaż ścieżką gry (setHardpointMount + syncWeaponSystems). */
     function soundSceneEquip() {
-      if (normalizePlayerHullId(PLAYER.activeHullId || ship.activeHullId) !== DEFAULT_PLAYER_HULL_ID) {
-        ensurePlayerOwnsHull(DEFAULT_PLAYER_HULL_ID);
-        applyPlayerHullProfile(DEFAULT_PLAYER_HULL_ID, { preserveDamageRatio: false, syncVisuals: true, persist: false });
+      // Scena dźwięków jest zestrojona na Atlasie (wyposażenie, sloty special) — kadłub Atlasa wprost.
+      if (normalizePlayerHullId(PLAYER.activeHullId || ship.activeHullId) !== 'atlas') {
+        ensurePlayerOwnsHull('atlas');
+        applyPlayerHullProfile('atlas', { preserveDamageRatio: false, syncVisuals: true, persist: false });
       }
       const L = SOUND_SCENE.loadout;
       const Z = (SOUND_SCENE.zestawy.find((z) => z.id === SoundScene.zestaw) || SOUND_SCENE.zestawy[0]).bron;
@@ -19875,7 +19661,9 @@
       npc.hp = Math.max(1, Math.round(maxHp * Math.max(0, a.hp) / Math.max(1, a.maxHp)));
       npc.id = `traffic:${a.id}`;
       npc.type = role?.type || def?.type || a.hullId;
-      npc.shipFrame = a.hullId;
+      npc.shipFrame = npcHullFrame(a.hullId);
+      // kadłub statku ruchu (proxy w bańce, powrót do ruchu) — rama NPC pirata to kadłub TN (npcHullFrame)
+      npc.__trafficHullId = a.hullId;
       npc.devHull = true;
       // Bez despawnu NPC_DESPAWN_RADIUS — o powrocie do bańki decyduje trafficPromotionVerdict.
       npc.mission = true;
@@ -20039,7 +19827,7 @@
           dismissTrafficNpc(npc);
           releaseTrafficPromotion(tb, id, false);
           // Encja przyjdzie z kolejnym buforem workera ruchu — do tego czasu proxy w pozie NPC (trafficRenderFrame).
-          noteTrafficReturn(tb, id, npc.shipFrame, npc.x, npc.y, npc.angle, trafficV2.time, npc.isPirate === true);
+          noteTrafficReturn(tb, id, npc.__trafficHullId || npc.shipFrame, npc.x, npc.y, npc.angle, trafficV2.time, npc.isPirate === true);
           st.stats.demoted++;
         } else if (!npc.command && npc.combatDisabled) {
           // Dotarł do punktu ucieczki: dalej, póki gracz blisko, potem stoi.
@@ -20689,7 +20477,6 @@
         npcsSpawned: false,
         alertStage: 'idle',
         guardConfigured: false,
-        weaponPlatforms: [],
         // --- SWARM control ---
         swarm: {
           active: false,
@@ -20771,9 +20558,6 @@
 
     function resetMercMission() {
       if (!mercMission) return;
-      if (mercMission.weaponPlatforms) {
-        mercMission.weaponPlatforms.length = 0;
-      }
       mercMission = null;
       window.mercMission = null;
     }
@@ -22869,12 +22653,23 @@
       },
       'fly.boost': { gate: gaNotRts, run() { handleShiftDown(); } },
       'fly.gearDown': { gate: gaNotRts, run() { requestPlayerShiftDown(); } },
-      // Kamery 3D (src/game/game3D.js): K / Shift+K — następna / poprzednia, Home — ustawienia domyślne.
+      // Kamera (decyzja usera 2026-12-02 — jeden przełącznik): K — kamera gry pochylona ↔ z góry (z kamery 3D najpierw
+      // powrót do kamery gry), Shift+K — kamery 3D (pościg, orbita, kino, src/game/game3D.js), Home — ustawienia domyślne.
       'cam.next': {
         gate: gaNoPanels,
         run(ev) {
-          Game3D.cycleCamera(ev.shiftKey ? -1 : 1);
-          pushZoneMessage(`KAMERA: ${Game3D.label}`, 1.4);
+          if (ev.shiftKey) {
+            Game3D.cycleFreeCamera();
+            pushZoneMessage(`KAMERA: ${Game3D.label}`, 1.4);
+            return GA_STOP;
+          }
+          if (Game3D.mode !== 'classic') {
+            Game3D.setCamera('classic');
+            pushZoneMessage(`KAMERA: ${cameraFrameTilt() ? 'POCHYLONA' : 'Z GÓRY'}`, 1.4);
+            return GA_STOP;
+          }
+          const flat = toggleCameraTilt();
+          pushZoneMessage(flat === null ? 'KAMERA: Z GÓRY (adres ?izo=0)' : `KAMERA: ${flat ? 'Z GÓRY' : 'POCHYLONA'}`, 1.4);
           return GA_STOP;
         }
       },
@@ -23230,7 +23025,7 @@
     function applyP1Flight(keyEvent) {
       const useKeys = keyboardOwnsP1();
       if (!useKeys && Input.pad(0) < 0 && !ScoutBay.controlling) return;   // podzielony ekran: gracz 1 na padzie, którego nie ma
-      if (ship.destroyed || camera.mode === 'rts' || (ship.agility && ship.agility.active)) {
+      if (ship.destroyed || camera.mode === 'rts') {
         applyPlayerInput(ship, zeroFlightControl('player'), input);
         return;
       }
@@ -23270,12 +23065,6 @@
       if (ship.destroyed) {
         enginePower.target = 0;
         enginePower.current = 0;
-        input.main = 0;
-        return;
-      }
-      if (ship.agility && ship.agility.active) {
-        enginePower.target = 0;
-        enginePower.current = approachValue(enginePower.current, 0, 6.0 * dt);
         input.main = 0;
         return;
       }
@@ -23324,118 +23113,14 @@
       input.main = enginePower.current;
     }
 
-    function updateAgilityLogic(dt, mouseWorld) {
+    // Odnowienie manewrów (cooldowns.dash — szarża; strafe, arc). Manewr „łuku” (ag.active) nie miał wyzwalacza —
+    // jego logika usunięta 2026-12-02 (czyszczenie po 2D).
+    function updateAgilityLogic(dt) {
       const ag = ship.agility;
       if (!ag) return;
-
-      // 1. Zmniejszanie cooldownów
       if (ag.cooldowns.dash > 0) ag.cooldowns.dash -= dt;
       if (ag.cooldowns.strafe > 0) ag.cooldowns.strafe -= dt;
       if (ag.cooldowns.arc > 0) ag.cooldowns.arc -= dt;
-
-      if (!ag.active) {
-        ag.arcCharge = 0;
-        ag.lastPivot = null;
-        return;
-      }
-
-      // Wyznaczanie punktu obrotu (Pivot)
-      let currentPivot = null;
-      if (isTargetAlive(lockedTarget)) {
-        const lockPoint = scannerTargetPoint(lockedTarget);
-        currentPivot = { x: lockPoint.x, y: lockPoint.y, isEntity: true, ref: lockedTarget };
-      } else if (mouseWorld) {
-        currentPivot = { x: mouseWorld.x, y: mouseWorld.y, isEntity: false, ref: null };
-      }
-
-      // 2. Jeśli trwa aktywny manewr łuku (Arc Maneuver) - ZARZĄDZAJ LOTEM
-      if (ag.maneuver) {
-        const m = ag.maneuver;
-
-        // Przerwij manewr, jeśli zakotwiczyliśmy go na statku, a ten wybuchł
-        if (m.isEntity && m.target && !isTargetAlive(m.target)) {
-          ag.maneuver = null;
-          return;
-        }
-
-        m.elapsed += dt;
-        let t = m.elapsed / m.duration;
-        if (t >= 1) {
-          t = 1;
-          ag.maneuver = null; // Zakończ manewr
-        }
-
-        // Płynne przyspieszanie i zwalnianie (Ease In/Out)
-        const easeT = t * t * (3 - 2 * t);
-        const currentAngle = m.startAngle + m.totalAngle * easeT;
-
-        // Aktualizuj punkt docelowy
-        const pivotX = m.isEntity ? m.target.x : m.staticX;
-        const pivotY = m.isEntity ? m.target.y : m.staticY;
-
-        const targetX = pivotX + Math.cos(currentAngle) * m.radius;
-        const targetY = pivotY + Math.sin(currentAngle) * m.radius;
-
-        // Kinematyczne przejęcie pędu - teraz statek porusza się dostojniej
-        ship.vel.x = (targetX - ship.pos.x) / dt;
-        ship.vel.y = (targetY - ship.pos.y) / dt;
-
-        // Zawsze patrz nosem w punkt obrotu
-        ship.angle = Math.atan2(pivotY - ship.pos.y, pivotX - ship.pos.x);
-        ship.angVel = 0;
-
-        // Mniej agresywne efekty dymu (bo statek leci wolniej)
-        spawnParticle(ship.pos, { x: -ship.vel.x * 0.15, y: -ship.vel.y * 0.15 }, 0.3, '#66ffcc', 3, true);
-        return;
-      }
-
-      if (isRtsModeActive()) {
-        ag.arcCharge = 0;
-        ag.lastPivot = null;
-        return;
-      }
-
-      // 3. Ladowanie umiejetnosci luku (A / D)
-      if ((Input.keyHeld('fly.left') || Input.keyHeld('fly.right')) && ag.cooldowns.arc <= 0 && currentPivot) {
-        ag.arcDir = Input.keyHeld('fly.right') ? 1 : -1;
-
-        // ZWOLNIONE LADOWANIE: zajmie ok. 1.25s, zeby zaladowac maksa
-        const chargeRate = Math.PI * 0.8;
-
-        // LIMIT 180 STOPNI (Math.PI to dokładnie pół okręgu)
-        ag.arcCharge = Math.min(Math.PI, ag.arcCharge + chargeRate * dt);
-        ag.lastPivot = currentPivot;
-      } else if (ag.arcCharge > 0) {
-        // Puszczono klawisz - WYKONAJ MANEWR
-        const finalPivot = ag.lastPivot || currentPivot;
-
-        if (finalPivot) {
-          const dx = ship.pos.x - finalPivot.x;
-          const dy = ship.pos.y - finalPivot.y;
-          const radius = Math.hypot(dx, dy);
-
-          if (radius > 20) {
-            ag.maneuver = {
-              isEntity: finalPivot.isEntity,
-              target: finalPivot.ref,
-              staticX: finalPivot.x,
-              staticY: finalPivot.y,
-              startAngle: Math.atan2(dy, dx),
-              totalAngle: ag.arcCharge * ag.arcDir,
-              radius: radius,
-              elapsed: 0,
-              // ZWOLNIONY FIZYCZNIE LOT (pełne 180 stopni potrwa ~1.8 sekundy)
-              duration: Math.max(0.4, Math.abs(ag.arcCharge) / (Math.PI * 0.55))
-            };
-
-            ag.cooldowns.arc = ag.maxCooldowns.arc;
-            spawnShockwave(ship.pos.x, ship.pos.y, { maxR: 400, color: 'rgba(100,255,200,' });
-          }
-        }
-
-        ag.arcCharge = 0;
-        ag.lastPivot = null;
-      }
     }
 
     // targeting / scanning
@@ -23491,7 +23176,7 @@
     const scanOverlay = createScanOverlay();
     window.__scanOverlay = scanOverlay;
     let scanOverlayClock = 0;
-    const _scanCircle = { x: 0, y: 0, r: 0 };
+    const _scanCircle = { x: 0, y: 0, r: 0, ys: 1 };
     const _scanDesc = { title: '', sub: '' };
     const scanOverlayView = {
       W: 0, H: 0, time: 0, ship: null, cam: null, blockedRects: null,
@@ -23504,11 +23189,12 @@
         out.depth = 1;
         return out;
       },
-      // Kamera z góry: fala jako prawdziwy okrąg (kamery 3D — łamana z rzutów w nakładce).
+      // Kamera ortho: fala jako okrąg płaszczyzny — przy pochyleniu elipsa (ys = cos tilt; kamery 3D — łamana z rzutów).
       circle(x, y, r) {
         if (isView3DCamera(this.cam)) return null;
         worldToScreenInto(x, y, this.cam, _scanCircle);
         _scanCircle.r = r * this.cam.zoom;
+        _scanCircle.ys = planeYScale(this.cam);
         return _scanCircle;
       },
       halfExtents(e, out) {
@@ -23754,14 +23440,6 @@
       for (const contact of buildScannerStationDirectoryContacts()) {
         if (!contact?.target || !inRange(contact.target) || SensorSystem.hides(contact.target)) continue;
         contacts.push(contact);
-      }
-
-      if (mercMission && mercMission.weaponPlatforms) {
-        for (const platform of mercMission.weaponPlatforms) {
-          if (!platform || platform.destroyed || platform.removed || !inRange(platform)) continue;
-          const dist = Math.hypot(getTargetX(platform) - ship.pos.x, getTargetY(platform) - ship.pos.y);
-          pushScannerContact(platform, 'platform', 'hostile', dist, contacts);
-        }
       }
 
       // Asteroidy jako kontakty skanera (surowce) szły ze starego pola (usunięte w zadaniu 21);
@@ -24138,20 +23816,6 @@
         if (distSq <= hitR * hitR && distSq < bestDistSq) {
           bestDistSq = distSq;
           best = npc;
-        }
-      }
-      if (mercMission && mercMission.weaponPlatforms) {
-        for (const platform of mercMission.weaponPlatforms) {
-          if (!platform || platform.destroyed || platform.removed) continue;
-          const dx = platform.x - worldPoint.x;
-          const dy = platform.y - worldPoint.y;
-          const distSq = dx * dx + dy * dy;
-        const hitR = (platform.radius || 28) + 20;
-        if (distSq <= hitR * hitR && distSq < bestDistSq) {
-          bestDistSq = distSq;
-          platform.__scannerContactType = 'platform';
-          best = platform;
-        }
         }
       }
       return best;
@@ -24959,7 +24623,9 @@
             angle: faceAngle,
             alpha: 1,
             accentAlpha: unit === ship ? 0.95 : 0.8,
-            outline: true
+            outline: true,
+            roll: cameraRoll(cam),
+            ys: planeYScale(cam)
           }
         );
         if (drewSilhouette) continue;
@@ -24968,8 +24634,7 @@
         const length = Math.max(54, radius * 2.2) * zoom;
         const width = Math.max(28, radius * 1.15) * zoom;
         renderCtx.save();
-        renderCtx.translate(screen.x, screen.y);
-        renderCtx.rotate(faceAngle);
+        applyPlaneTransform(renderCtx, screen.x, screen.y, faceAngle, cam);
         renderCtx.globalAlpha = unit === ship ? 0.55 : 0.42;
         renderCtx.fillStyle = unit === ship ? 'rgba(116, 235, 255, 0.20)' : 'rgba(122, 166, 255, 0.16)';
         renderCtx.strokeStyle = unit === ship ? 'rgba(136, 250, 255, 0.9)' : 'rgba(154, 188, 255, 0.82)';
@@ -25013,7 +24678,9 @@
           angle: Number.isFinite(Number(ghost.angle)) ? Number(ghost.angle) : Number(unit?.angle) || 0,
           alpha: fade,
           accentAlpha: (isPlayer ? 0.9 : 0.7) * fade,
-          outline: true
+          outline: true,
+          roll: cameraRoll(cam),
+          ys: planeYScale(cam)
         }
       );
       if (drewSilhouette) return;
@@ -25022,8 +24689,7 @@
       const length = Math.max(54, radius * 2.2) * zoom;
       const width = Math.max(28, radius * 1.15) * zoom;
       renderCtx.save();
-      renderCtx.translate(screen.x, screen.y);
-      renderCtx.rotate(Number.isFinite(Number(ghost.angle)) ? Number(ghost.angle) : Number(unit?.angle) || 0);
+      applyPlaneTransform(renderCtx, screen.x, screen.y, Number.isFinite(Number(ghost.angle)) ? Number(ghost.angle) : Number(unit?.angle) || 0, cam);
       renderCtx.globalAlpha = (isPlayer ? 0.55 : 0.42) * fade;
       renderCtx.fillStyle = opts.fill || (isPlayer ? 'rgba(116, 235, 255, 0.20)' : 'rgba(122, 166, 255, 0.16)');
       renderCtx.strokeStyle = opts.stroke || (isPlayer ? 'rgba(136, 250, 255, 0.9)' : 'rgba(154, 188, 255, 0.82)');
@@ -25057,11 +24723,12 @@
       const alpha = isPlayer || Selection.units.has(unit) ? 1 : 0.6;
       const start = worldToScreen(visual.path.start.x, visual.path.start.y, cam);
       const startGap = Math.max(8, (Number(unit?.radius) || 30) * zoom * 0.9);
+      const planeYs = planeYScale(cam);   // koła płaszczyzny (orbita, strefy dojścia) przy pochyleniu — elipsy
 
       if (visual.type === 'orbit' && visual.orbit) {
         const center = worldToScreen(visual.orbit.center.x, visual.orbit.center.y, cam);
         const entry = worldToScreen(visual.orbit.point.x, visual.orbit.point.y, cam);
-        drawOrbitGuide(renderCtx, center.x, center.y, Math.max(8, visual.orbit.radius * zoom), visual.orbit.dir, rgb, { time, alpha });
+        drawOrbitGuide(renderCtx, center.x, center.y, Math.max(8, visual.orbit.radius * zoom), visual.orbit.dir, rgb, { time, alpha, planeYs });
         drawCommandPath(renderCtx, start.x, start.y, entry.x, entry.y, rgb, { time, alpha, startGap, endGap: 8 });
         if (targetEntity) drawTargetDiamond(renderCtx, center.x, center.y, rgb, 5, alpha);
         else drawWaypointMarker(renderCtx, center.x, center.y, rgb, { alpha: alpha * 0.8, radius: 4 });
@@ -25073,14 +24740,24 @@
         // Rozkaz na jednostce: ścieżka kończy się na strefie dojścia (podejście, taran) albo na kadłubie (atak).
         const hullR = Math.max(4, commandEntityRadius(targetEntity) * zoom);
         const arrivalR = visual.arrival > 0 ? visual.arrival * zoom : 0;
-        drawCommandPath(renderCtx, start.x, start.y, end.x, end.y, rgb, { time, alpha, startGap, endGap: Math.max(hullR, arrivalR) + 6 });
-        if (arrivalR > hullR + 10) drawArrivalRing(renderCtx, end.x, end.y, arrivalR, rgb, alpha);
+        // ścieżka kończy się na brzegu elipsy strefy w swoim kierunku (bez pochylenia — na okręgu)
+        let arrivalGap = arrivalR;
+        if (planeYs !== 1 && arrivalR > 0) {
+          const ddx = start.x - end.x, ddy = start.y - end.y;
+          const dl = Math.sqrt(ddx * ddx + ddy * ddy);
+          if (dl > 1e-6) {
+            const c = ddx / dl, sn = ddy / dl;
+            arrivalGap = arrivalR * planeYs / Math.sqrt(planeYs * planeYs * c * c + sn * sn);
+          }
+        }
+        drawCommandPath(renderCtx, start.x, start.y, end.x, end.y, rgb, { time, alpha, startGap, endGap: Math.max(hullR, arrivalGap) + 6 });
+        if (arrivalR > hullR + 10) drawArrivalRing(renderCtx, end.x, end.y, arrivalR, rgb, alpha, planeYs);
         drawTargetDiamond(renderCtx, end.x, end.y, rgb, Math.max(5, Math.min(9, hullR * 0.25)), alpha);
         return;
       }
 
       drawCommandPath(renderCtx, start.x, start.y, end.x, end.y, rgb, { time, alpha, startGap, endGap: 11 });
-      drawWaypointMarker(renderCtx, end.x, end.y, rgb, { alpha, areaRadius: visual.arrival > 0 ? visual.arrival * zoom : 0 });
+      drawWaypointMarker(renderCtx, end.x, end.y, rgb, { alpha, areaRadius: visual.arrival > 0 ? visual.arrival * zoom : 0, planeYs });
 
       if (visual.ghost) {
         // Ghost pojawia się na chwilę i znika (nie zostaje na stałe).
@@ -25119,7 +24796,8 @@
       const pos = unit === ship ? (playerRenderPos || ship.pos) : (unit.pos || unit);
       const zoom = Math.max(0.0001, Number(cam?.zoom) || 1);
       worldToScreenInto(pos.x, pos.y, cam, _selectionBounds);
-      getCicEntityScreenHalfExtents(unit, zoom, _selectionExtents);
+      // obrót kadru i pochylenie kamery — ramka opisana na kadłubie tak, jak leży na ekranie
+      getCicEntityScreenHalfExtents(unit, zoom, _selectionExtents, cameraRoll(cam), planeYScale(cam));
       let hx = _selectionExtents.hx;
       let hy = _selectionExtents.hy;
       if (!(hx > 0 && hy > 0)) hx = hy = Math.max(20, (unit.radius || unit.w || 30) + 12) * zoom;
@@ -25618,7 +25296,6 @@
         camera.lastPointerY = e.clientY;
       }
     });
-    // Infrastructure canvas events handled by InfrastructureUI.init()
 
 
     canvas.addEventListener('mouseleave', () => {
@@ -26933,13 +26610,6 @@
         put(e, -1);
       };
       for (let i = 0; i < npcs.length; i++) if (isHostileNpc(npcs[i]) && !isBridgeHulk(npcs[i])) consider(npcs[i]);
-      const platforms = mercMission?.weaponPlatforms;
-      if (Array.isArray(platforms)) {
-        for (let i = 0; i < platforms.length; i++) {
-          const p = platforms[i];
-          if (p && !p.destroyed && !p.removed) consider(p);
-        }
-      }
       for (let i = n; i < list.length; i++) list[i].e = null;
       fireControl.candidateCount = n;
     }
@@ -28140,28 +27810,6 @@
     // Hexlance (src/game/superweapon.js) i inne moduły poza tym skryptem trafiają stacje tą samą drogą.
     window.applyDamageToStation = applyDamageToStation;
 
-    function applyDamageToPlatform(platform, amount) {
-      if (!platform || platform.destroyed) return 0;
-      let dmg = amount || 0;
-      if (dmg <= 0) return 0;
-      if (isEntityShieldBlocking(platform)) {
-        platform.shield.regenTimer = platform.shield.regenDelay;
-        const absorbed = Math.min(platform.shield.val, dmg);
-        platform.shield.val -= absorbed;
-        dmg -= absorbed;
-      }
-      if (dmg > 0) {
-        platform.hp = Math.max(0, platform.hp - dmg);
-      }
-      platform.hitFlash = 0.18;
-      if (platform.hp <= 0 && !platform.destroyed) {
-        platform.destroyed = true;
-        platform.deathTimer = 0;
-        CanvasVFX.spawnExplosionPlasma(platform.x, platform.y, 1.4);
-        spawnShockwave(platform.x, platform.y, { maxR: 420, maxLife: 0.6, color: 'rgba(255,140,120,' });
-      }
-      return dmg;
-    }
     // Mała komórka ogranicza liczbę kandydatów per pocisk. Duże okręty są
     // wpisywane do wszystkich komórek pokrytych ich promieniem kolizji.
     const SpatialGrid = new BulletSpatialGrid();
@@ -28314,11 +27962,10 @@
     // Prędkość kandydata na trafienie — początek odcinka pocisku w układzie celu (ruch względny w kroku).
     const _bulletTargetVel = { x: 0, y: 0 };
 
-    // Stacje i platformy, których okrąg przecina pudło pocisków kroku
+    // Stacje, których okrąg przecina pudło pocisków kroku
     // (src/game/bulletStepFilters.js) — liczone raz na krok, nie per pocisk.
     const _bulletStepBounds = createBulletStepBounds();
     const _bulletStepStations = [];
-    const _bulletStepPlatforms = [];
     const _dockBulletHit = { t: 0, x: 0, y: 0, chunk: null };
 
     // Drony naprawcze (src/game/repairSwarm.js): pocisk strony przeciwnej na odcinku ruchu trafia drona w powietrzu —
@@ -28441,13 +28088,10 @@
 
       // Smugi tylko w pierwszym kroku klatki (emitTrails), porcje wg frameLogicDt.
       const trailCount = emitTrails ? bulletTrailCount(trailDt) : 0;
-      // Stacje/platformy w zasięgu chmury pocisków — raz na krok zamiast pętli
+      // Stacje w zasięgu chmury pocisków — raz na krok zamiast pętli
       // po wszystkich stacjach dla każdego pocisku.
       computeBulletStepBounds(bullets, dt, _bulletStepBounds);
       const stepStationCount = filterCirclesTouchingBounds(stations, _bulletStepBounds, stationCollisionRadius, _bulletStepStations);
-      const stepPlatformCount = mercMission?.weaponPlatforms
-        ? filterCirclesTouchingBounds(mercMission.weaponPlatforms, _bulletStepBounds, platformCollisionRadius, _bulletStepPlatforms)
-        : 0;
 
       // Sekcje mierzone lokalnymi akumulatorami i raportowane RAZ po pętli.
       // Wcześniej addTiming + performance.now() leciały per pocisk per sekcja —
@@ -28947,34 +28591,6 @@
 
         tBulletSection0 = profileBullet ? performance.now() : 0;
         // --- KOLIZJE Z INNYMI OBIEKTAMI ---
-        if (stepPlatformCount > 0) {
-          let hitPlatform = false;
-          for (let pi = 0; pi < stepPlatformCount; pi++) {
-            const p = _bulletStepPlatforms[pi];
-            if (p && !p.destroyed && b.source !== p) {
-              const pdx = p.x - b.x;
-              const pdy = p.y - b.y;
-              const pr = p.radius + b.r;
-              if (pdx * pdx + pdy * pdy >= pr * pr) continue;
-              const platShielded = isEntityShieldBlocking(p);
-              applyDamageToPlatform(p, b.damage || 0);
-              triggerMercAggro('platform_hit');
-              if (platShielded) registerShieldImpact(p, b.x, b.y, b.damage || 0, shieldFxClassForBullet(b));
-              else {
-                writeImpactHit(_impactHit, p, b.x, b.y, b.vx - (Number(b.ivx) || 0), b.vy - (Number(b.ivy) || 0), 'platform');
-                spawnBulletImpactEffect(b, b.x, b.y, 1.0, _impactHit);
-              }
-              removeBulletAt(i);
-              hitPlatform = true;
-              break;
-            }
-          }
-          // Pocisk zdjęty — nie sprawdzaj stacji tym samym (usuniętym) pociskiem.
-          if (hitPlatform) {
-            if (profileBullet) secMisc += (performance.now() - tBulletSection0) * bulletProfileScale;
-            continue;
-          }
-        }
         for (let si = 0; si < stepStationCount; si++) {
           const st = _bulletStepStations[si];
           if (st.hitShapes && st.hp && !st._destroyed3D && b.source !== st && st.isCollidable !== false) {
@@ -29355,83 +28971,7 @@
       // --- ZMIANA: Usunięto updatePirateGuardBehavior ---
       // To naprawia konflikt sterowników. Teraz tylko runAdvancedFighterAI steruje ruchem.
 
-      // --- Platformy Obronne ---
       PirateSim.time = (PirateSim.time || 0) + dt;
-
-      const platforms = mercMission.weaponPlatforms || [];
-      const target = { x: ship.pos.x, y: ship.pos.y, vx: ship.vel.x, vy: ship.vel.y };
-      for (const platform of platforms) {
-        if (!platform) continue;
-        platform.hitFlash = Math.max(0, platform.hitFlash - dt);
-        if (platform.destroyed) {
-          platform.deathTimer += dt;
-          if (platform.deathTimer > 3) {
-            platform.removed = true;
-          }
-          continue;
-        }
-
-        platform.angle += platform.orbitSpeed * dt;
-        platform.rotation = wrapAngle(platform.rotation + platform.spin * dt);
-        platform.x = st.x + Math.cos(platform.angle) * platform.orbitRadius;
-        platform.y = st.y + Math.sin(platform.angle) * platform.orbitRadius;
-
-        const tangentialVel = {
-          x: -Math.sin(platform.angle) * platform.orbitRadius * platform.orbitSpeed,
-          y: Math.cos(platform.angle) * platform.orbitRadius * platform.orbitSpeed
-        };
-
-        if (platform.shield) {
-          if (platform.shield.regenTimer > 0) {
-            platform.shield.regenTimer = Math.max(0, platform.shield.regenTimer - dt);
-          } else {
-            platform.shield.val = clamp(platform.shield.val + platform.shield.regenRate * dt, 0, platform.shield.max);
-          }
-        }
-
-        platform.rail.cd = Math.max(0, platform.rail.cd - dt);
-        platform.missile.cd = Math.max(0, platform.missile.cd - dt);
-
-        const distToPlayerPlat = Math.hypot(target.x - platform.x, target.y - platform.y);
-
-        if (platform.rail.cd === 0 && distToPlayerPlat < 2200) {
-          const lead = leadTarget({ x: platform.x, y: platform.y }, tangentialVel, target, RAIL_SPEED * 0.9);
-          const aim = Math.atan2(lead.y - platform.y, lead.x - platform.x);
-          const jitter = (Math.random() - 0.5) * platform.rail.scatter;
-          const dir = { x: Math.cos(aim + jitter), y: Math.sin(aim + jitter) };
-          const muzzle = muzzlePosFor(platform, dir, 14);
-          // Pocisk dziedziczy ruch orbitalny platformy — z nim liczy wyprzedzenie leadTarget.
-          window.bullets.push({
-            x: muzzle.x, y: muzzle.y,
-            vx: dir.x * (RAIL_SPEED * 0.9) + tangentialVel.x, vy: dir.y * (RAIL_SPEED * 0.9) + tangentialVel.y,
-            ivx: tangentialVel.x, ivy: tangentialVel.y, clock: projectileClockOf(platform), bornSim: SimClock.sim,
-            life: 2.0, r: 4, owner: 'npc', damage: platform.rail.damage, type: 'rail', penetration: 2,
-            source: platform, spawnGrace: 0.08
-          });
-          spawnParticle({ x: muzzle.x, y: muzzle.y }, { x: 0, y: 0 }, 0.10, '#bfe7ff', 6, true);
-          platform.rail.cd = platform.rail.cdMax;
-        }
-
-        if (platform.missile.cd === 0 && distToPlayerPlat < 2600) {
-          const lead = leadTarget({ x: platform.x, y: platform.y }, tangentialVel, target, SIDE_BULLET_SPEED);
-          const aim = Math.atan2(lead.y - platform.y, lead.x - platform.x);
-          const dir = { x: Math.cos(aim), y: Math.sin(aim) };
-          const muzzleR = muzzlePosFor(platform, dir, 16);
-          window.bullets.push({
-            x: muzzleR.x, y: muzzleR.y, px: muzzleR.x, py: muzzleR.y,
-            vx: dir.x * SIDE_BULLET_SPEED + tangentialVel.x, vy: dir.y * SIDE_BULLET_SPEED + tangentialVel.y,
-            ivx: tangentialVel.x, ivy: tangentialVel.y, clock: projectileClockOf(platform), bornSim: SimClock.sim,
-            life: 2.6, r: 5, owner: 'npc', damage: platform.missile.damage,
-            type: 'rocket', explodeRadius: SIDE_PLASMA_EXPLODE_RADIUS,
-            homingDelay: SIDE_ROCKET_HOMING_DELAY,
-            source: platform, spawnGrace: 0.12
-          });
-          platform.missile.cd = platform.missile.cdMax;
-        }
-      }
-      if (platforms.length) {
-        mercMission.weaponPlatforms = platforms.filter(p => p && !p.removed);
-      }
 
       if (mercMission.alertStage !== 'engage') return;
 
@@ -30313,12 +29853,10 @@
     // (docs/AUDYT-fizyka-worker-2026-10-17.md § 6 E) w pierwszej klatce BEZ kroku po nim (loop(), blok „AI W KLATKACH
     // BEZ KROKU”); bez wolnej klatki (monitor 60 Hz) — przed krokami następnej klatki. `frameLogicDt` — czas gry
     // od poprzedniego wywołania.
-    // Stan UI stacji (wejście w terminal, przenikanie panelu) i infrastruktury (edytor, postęp budowy, gospodarka
-    // budynków) — czas gry `dt` od poprzedniego wywołania (w kroku: dt kroku; odłożone: suma kroków).
+    // Stan UI stacji (wejście w terminal, przenikanie panelu) — czas gry `dt` od poprzedniego wywołania (w kroku: dt
+    // kroku; odłożone: suma kroków).
     function stepStationUiState(dt) {
       updateStationUIState(dt);
-      InfrastructureUI.updateEditorState(dt);
-      InfrastructureUI.update(dt);
     }
 
     function stepFrameInfo(frameLogicDt) {
@@ -30352,21 +29890,6 @@
             bestDistSq = distSq;
             hover = st;
             hoverType = 'station';
-          }
-        }
-        if (mercMission && mercMission.weaponPlatforms) {
-          const platformMargin = 18;
-          for (const platform of mercMission.weaponPlatforms) {
-            if (!platform || platform.removed) continue;
-            const radius = (platform.radius || 0) + platformMargin;
-            const dx = platform.x - mouseWorld.x;
-            const dy = platform.y - mouseWorld.y;
-            const distSq = dx * dx + dy * dy;
-            if (distSq <= radius * radius && distSq < bestDistSq) {
-              bestDistSq = distSq;
-              hover = platform;
-              hoverType = 'platform';
-            }
           }
         }
         // Wraki na końcu — nie mają przejmować kursora nad żywym celem.
@@ -30449,7 +29972,7 @@
       // === SENSOR SYSTEM UPDATE === — czujniki i mgła wojny (wzrok strony gracza: src/game/fogOfWar.js)
       _sensorExtra.player2 = (splitScreenMode && player2Ship && !player2Ship.destroyed) ? player2Ship : null;
       _sensorExtra.wrecks = wrecks;
-      SensorSystem.update(frameLogicDt, ship, npcs, Game.infrastructure, stations, gameTime, _sensorExtra);
+      SensorSystem.update(frameLogicDt, ship, npcs, null, stations, gameTime, _sensorExtra);
 
       // === CIC UPDATE ===
       CICDisplay.update(frameLogicDt, ship, npcs, stations, SensorSystem);
@@ -30500,7 +30023,6 @@
         st.x = st.planet.x + Math.cos(st.angle) * st.orbitRadius;
         st.y = st.planet.y + Math.sin(st.angle) * st.orbitRadius;
       }
-      InfrastructureUI.syncWorldPositions();
       for (const st of stations) {
         if (!st.shield) continue;
         if (st.shield.regenTimer > 0) {
@@ -30591,7 +30113,7 @@
       }
       // mouse world position
       const mouseWorld = screenToWorld(mouse.x, mouse.y);
-      updateAgilityLogic(dt, mouseWorld);
+      updateAgilityLogic(dt);
       const hasMissilesEquipped = (Game.player.weapons?.[HP.MISSILE]?.length || 0) > 0;
 
       PerfHUD.addTiming('playerSystemsTime', performance.now() - tPreSection0);
@@ -31504,9 +31026,6 @@
       }
       PerfHUD.addTiming('hardpointTime', performance.now() - tPhysSection0);
 
-      tPhysSection0 = performance.now();
-      hudUpdateNav(dt);
-      PerfHUD.addTiming('hudNavTime', performance.now() - tPhysSection0);
       PerfHUD.addTiming('physicsTime', performance.now() - tPhysics0);
     }
     // Debug/profiling: pojedynczy krok fizyki z konsoli (działa też przy wstrzymanym rAF).
@@ -31861,7 +31380,7 @@
           renderCtx.strokeStyle = 'rgba(110,235,255,0.22)';
           renderCtx.setLineDash([6, 8]);
           renderCtx.beginPath();
-          renderCtx.arc(_scoutS.x, _scoutS.y, SB.tune.markRange * zoom, 0, Math.PI * 2);
+          planeCirclePath(renderCtx, _scoutS.x, _scoutS.y, SB.tune.markRange * zoom, cam);
           renderCtx.stroke();
           renderCtx.setLineDash([]);
         }
@@ -31874,7 +31393,7 @@
         renderCtx.strokeStyle = `rgba(255,190,70,${0.75 * fade})`;
         renderCtx.lineWidth = 2;
         renderCtx.beginPath();
-        renderCtx.arc(_scoutS2.x, _scoutS2.y, sc.r * zoom, 0, Math.PI * 2);
+        planeCirclePath(renderCtx, _scoutS2.x, _scoutS2.y, sc.r * zoom, cam);
         renderCtx.stroke();
       }
       if (SB.controlling || SB.busy()) {
@@ -31907,10 +31426,13 @@
 
     // Systemy zwiadu fregaty (src/game/scoutBay.js): OKO — koło odsłoniętej mgły pod kursorem i zasięg sondy;
     // DALEKI SKAN — klin z czołem fali; ECHA — koło niepewności, klasa masy i przybliżona liczba (gasną z wiekiem).
+    // Koła i kliny leżą na płaszczyźnie gry: przy pochylonej kamerze elipsy (src/ui/planeShapes.js).
     const _scoutE = { x: 0, y: 0 };
     function drawScoutSystems(renderCtx, cam, zoom) {
       const SB = ScoutBay;
       const T = SB.tune;
+      const ys = planeYScale(cam);
+      const roll = cameraRoll(cam);
       const n = SB.npc;
       const live = n && !n.dead;
       const fx = live ? (n.pos ? n.pos.x : n.x) : ship.pos.x, fy = live ? (n.pos ? n.pos.y : n.y) : ship.pos.y;
@@ -31921,7 +31443,7 @@
           renderCtx.strokeStyle = 'rgba(120,255,190,0.16)';
           renderCtx.setLineDash([3, 9]);
           renderCtx.beginPath();
-          renderCtx.arc(_scoutS.x, _scoutS.y, T.eyeRange * zoom, 0, Math.PI * 2);
+          planeCirclePath(renderCtx, _scoutS.x, _scoutS.y, T.eyeRange * zoom, cam);
           renderCtx.stroke();
         }
         worldToScreenInto(SB.eye.x, SB.eye.y, cam, _scoutE);
@@ -31934,13 +31456,14 @@
         renderCtx.strokeStyle = 'rgba(120,255,190,0.7)';
         renderCtx.lineWidth = 1.5;
         renderCtx.beginPath();
-        renderCtx.arc(_scoutE.x, _scoutE.y, r, 0, Math.PI * 2);
-        // celownik sondy na obwodzie
+        planeCirclePath(renderCtx, _scoutE.x, _scoutE.y, r, cam);
+        // celownik sondy na obwodzie (pionowe kreski na półosi elipsy r · ys)
         const k = Math.max(6, Math.min(18, r * 0.12));
+        const ry = r * ys;
         renderCtx.moveTo(_scoutE.x - r - k, _scoutE.y); renderCtx.lineTo(_scoutE.x - r + k, _scoutE.y);
         renderCtx.moveTo(_scoutE.x + r - k, _scoutE.y); renderCtx.lineTo(_scoutE.x + r + k, _scoutE.y);
-        renderCtx.moveTo(_scoutE.x, _scoutE.y - r - k); renderCtx.lineTo(_scoutE.x, _scoutE.y - r + k);
-        renderCtx.moveTo(_scoutE.x, _scoutE.y + r - k); renderCtx.lineTo(_scoutE.x, _scoutE.y + r + k);
+        renderCtx.moveTo(_scoutE.x, _scoutE.y - ry - k); renderCtx.lineTo(_scoutE.x, _scoutE.y - ry + k);
+        renderCtx.moveTo(_scoutE.x, _scoutE.y + ry - k); renderCtx.lineTo(_scoutE.x, _scoutE.y + ry + k);
         renderCtx.stroke();
       }
       // Mała skala (?malaSkala=1): zasięg dział fregaty przy sterach — wokół pozy renderu (bez drżenia przy ~600 j./s).
@@ -31951,7 +31474,7 @@
         renderCtx.lineWidth = 1.5;
         renderCtx.setLineDash([6, 8]);
         renderCtx.beginPath();
-        renderCtx.arc(_scoutS.x, _scoutS.y, SMALL_SCALE.gunRange * zoom, 0, Math.PI * 2);
+        planeCirclePath(renderCtx, _scoutS.x, _scoutS.y, SMALL_SCALE.gunRange * zoom, cam);
         renderCtx.stroke();
         renderCtx.setLineDash([]);
       }
@@ -31961,34 +31484,36 @@
         worldToScreenInto(L.x, L.y, cam, _scoutS);
         const fade = Math.max(0, 1 - Math.max(0, L.t - T.longSweep) / 0.4);
         const r = L.r * zoom;
-        const a0 = L.dir - T.longHalfAngle, a1 = L.dir + T.longHalfAngle;
+        // kąty w osiach ekranu płaszczyzny (kąt świata − obrót kadru)
+        const a0 = L.dir - T.longHalfAngle - roll, a1 = L.dir + T.longHalfAngle - roll;
         renderCtx.fillStyle = `rgba(255,150,80,${0.07 * fade})`;
         renderCtx.beginPath();
         renderCtx.moveTo(_scoutS.x, _scoutS.y);
-        renderCtx.arc(_scoutS.x, _scoutS.y, r, a0, a1);
+        planeArcPath(renderCtx, _scoutS.x, _scoutS.y, r, cam, a0, a1);
         renderCtx.closePath();
         renderCtx.fill();
         renderCtx.strokeStyle = `rgba(255,170,90,${0.85 * fade})`;
         renderCtx.lineWidth = 2;
         renderCtx.beginPath();
-        renderCtx.arc(_scoutS.x, _scoutS.y, r, a0, a1);
+        planeArcPath(renderCtx, _scoutS.x, _scoutS.y, r, cam, a0, a1);
         renderCtx.stroke();
         renderCtx.lineWidth = 1;
         renderCtx.strokeStyle = `rgba(255,170,90,${0.35 * fade})`;
         renderCtx.beginPath();
-        renderCtx.moveTo(_scoutS.x, _scoutS.y); renderCtx.lineTo(_scoutS.x + Math.cos(a0) * r, _scoutS.y + Math.sin(a0) * r);
-        renderCtx.moveTo(_scoutS.x, _scoutS.y); renderCtx.lineTo(_scoutS.x + Math.cos(a1) * r, _scoutS.y + Math.sin(a1) * r);
+        renderCtx.moveTo(_scoutS.x, _scoutS.y); renderCtx.lineTo(_scoutS.x + Math.cos(a0) * r, _scoutS.y + Math.sin(a0) * r * ys);
+        renderCtx.moveTo(_scoutS.x, _scoutS.y); renderCtx.lineTo(_scoutS.x + Math.cos(a1) * r, _scoutS.y + Math.sin(a1) * r * ys);
         renderCtx.stroke();
       } else if (live && SB.controlling && SB.phase === SCOUT_PHASE.FLIGHT && L.cooldown <= 0) {
         // Podgląd klina w stronę kursora (krótki — kierunek, nie zasięg).
         worldToScreenInto(fx, fy, cam, _scoutS);
-        const a = Math.atan2(mouse.y - _scoutS.y, mouse.x - _scoutS.x);
+        // kierunek kursora w osiach płaszczyzny (ekran: v · cos tilt → v = dy / ys)
+        const a = Math.atan2((mouse.y - _scoutS.y) / ys, mouse.x - _scoutS.x);
         const r = Math.min(160, T.longRange * zoom);
         renderCtx.strokeStyle = 'rgba(255,170,90,0.22)';
         renderCtx.lineWidth = 1;
         renderCtx.beginPath();
         renderCtx.moveTo(_scoutS.x, _scoutS.y);
-        renderCtx.arc(_scoutS.x, _scoutS.y, r, a - T.longHalfAngle, a + T.longHalfAngle);
+        planeArcPath(renderCtx, _scoutS.x, _scoutS.y, r, cam, a - T.longHalfAngle, a + T.longHalfAngle);
         renderCtx.closePath();
         renderCtx.stroke();
       }
@@ -32022,7 +31547,7 @@
         renderCtx.fillStyle = `rgba(${col},${0.06 * alpha})`;
         renderCtx.setLineDash([5, 5]);
         renderCtx.beginPath();
-        renderCtx.arc(_scoutE.x, _scoutE.y, r, 0, Math.PI * 2);
+        planeCirclePath(renderCtx, _scoutE.x, _scoutE.y, r, cam);
         renderCtx.fill();
         renderCtx.stroke();
         renderCtx.setLineDash([]);
@@ -32181,11 +31706,10 @@
         const zoomNow = (typeof isView3DCamera === 'function' && isView3DCamera(cam)) ? 1 : Math.max(0.0001, Number(cam?.zoom) || 1);
         const len = Math.max(14, (Number(n.w) || (Number(n.radius) || 60) * 2) * zoomNow);
         const wid = Math.max(7, (Number(n.h) || (Number(n.radius) || 60)) * zoomNow);
+        // obrys leży na płaszczyźnie gry (pochylenie, obrót kadru); ścieżka w przekształceniu, obrys po restore —
+        // grubość linii równa
         renderCtx.save();
-        renderCtx.translate(_torpS1.x, _torpS1.y);
-        renderCtx.rotate(Number(n.angle) || 0);
-        renderCtx.strokeStyle = `rgba(${col},0.95)`;
-        renderCtx.fillStyle = `rgba(${col},0.12)`;
+        applyPlaneTransform(renderCtx, _torpS1.x, _torpS1.y, Number(n.angle) || 0, cam);
         renderCtx.beginPath();
         renderCtx.moveTo(len * 0.5, 0);
         renderCtx.lineTo(len * 0.25, -wid * 0.5);
@@ -32193,9 +31717,11 @@
         renderCtx.lineTo(-len * 0.5, wid * 0.5);
         renderCtx.lineTo(len * 0.25, wid * 0.5);
         renderCtx.closePath();
+        renderCtx.restore();
+        renderCtx.strokeStyle = `rgba(${col},0.95)`;
+        renderCtx.fillStyle = `rgba(${col},0.12)`;
         renderCtx.fill();
         renderCtx.stroke();
-        renderCtx.restore();
         renderCtx.fillStyle = `rgba(${col},0.95)`;
         renderCtx.fillText(`${lead.t.toFixed(1).replace('.', ',')} s`, _torpS1.x, _torpS1.y - Math.max(12, wid * 0.5 + 8));
       }
@@ -32221,9 +31747,46 @@
         rig.pointer(aim.x, aim.y, !!aim.down);
         return;
       }
-      // kursor → świat jak reszta HUD-u (obrót kadru, kamery 3D — screenToWorld)
-      const w = screenToWorld(mouse.x, mouse.y, camera);
+      // kursor → świat jak reszta HUD-u (obrót kadru, kamery 3D — screenToWorld); przy pochyleniu — punkt skały pod kursorem
+      const w = miningPickWorld(mouse.x, mouse.y);
       rig.pointer(w.x, w.y, miningInput.laserDown && mouse.overCanvas !== false);
+    }
+
+    // Kursor → punkt świata dla platformy wydobycia. Pochylona kamera: obraz ciała wydobycia jest przesunięty jak skała
+    // pasa o kotwicę A (`bodyViewZ`, src/render/miningTilt.js) — punkt (x, y, z) ciała leży na ekranie jak (x, y, z − A).
+    // Promień WIDOKU przez kursor dla ciała z kotwicą A: na wysokości z leży punkt płaszczyzny w + d · (z − A) · tg(tilt)
+    // (d — „dół kadru” w osiach gry, R(roll)·(0, 1)); każde ciało osobno (`raycast(…, only)`), wygrywa trafienie
+    // najbliżej kamery (największe z − A). Platforma celuje dalej pionem z (x, y) trafienia — ten sam punkt skały.
+    // Bez skały pod kursorem i bez pochylenia — screenToWorld bez zmian.
+    const _miningPickHit = {};
+    const _miningPickOut = { x: 0, y: 0 };
+    function miningPickWorld(sx, sy) {
+      const w = screenToWorld(sx, sy, camera);
+      const tilt = isView3DCamera(camera) ? 0 : cameraTilt(camera);
+      const rig = tilt ? getMiningRig() : null;
+      if (!rig || !rig.mining) return w;
+      const k = Math.tan(tilt);
+      const roll = cameraRoll(camera);
+      const ddx = -Math.sin(roll), ddy = Math.cos(roll);
+      const z0 = 6000;
+      const bodies = rig.mining.bodies;
+      let found = false, bestZ = -Infinity, bx = 0, by = 0;
+      for (let i = 0; i < bodies.length; i++) {
+        const b = bodies[i];
+        if (!b || !b.alive) continue;
+        const A = bodyViewZ(b);
+        // osie skał: y = −y gry, z w górę; start na wysokości A + z0, kierunek (−d · tg, −1)
+        const hit = rig.mining.raycast(w.x + ddx * z0 * k, -(w.y + ddy * z0 * k), A + z0, -ddx * k, ddy * k, -1, 1e6, b, _miningPickHit);
+        if (!hit || !(hit.z - A > bestZ)) continue;
+        found = true;
+        bestZ = hit.z - A;
+        bx = hit.x;
+        by = hit.y;
+      }
+      if (!found) return w;
+      _miningPickOut.x = bx;
+      _miningPickOut.y = -by;
+      return _miningPickOut;
     }
 
     function stepAsteroidMining(dt) {
@@ -32246,7 +31809,7 @@
       }
       if (e.button === 2) {
         const rect = canvas.getBoundingClientRect();
-        const w = screenToWorld(e.clientX - rect.left, e.clientY - rect.top);
+        const w = miningPickWorld(e.clientX - rect.left, e.clientY - rect.top);
         miningInput.rightDown = true;
         miningInput.sawDrag = false;
         miningInput.rightSX = e.clientX; miningInput.rightSY = e.clientY;
@@ -32263,7 +31826,7 @@
       if (Math.hypot(e.clientX - miningInput.rightSX, e.clientY - miningInput.rightSY) >= MINING_SAW_DRAG_PX) miningInput.sawDrag = true;
       if (!miningInput.sawDrag) return;
       const rect = canvas.getBoundingClientRect();
-      const w = screenToWorld(e.clientX - rect.left, e.clientY - rect.top);
+      const w = miningPickWorld(e.clientX - rect.left, e.clientY - rect.top);
       rig.previewSaw(miningInput.rightWX, miningInput.rightWY, w.x, w.y);
     }
 
@@ -32279,7 +31842,7 @@
         miningInput.rightDown = false;
         if (!rig) return true;
         const rect = canvas.getBoundingClientRect();
-        const w = screenToWorld(e.clientX - rect.left, e.clientY - rect.top);
+        const w = miningPickWorld(e.clientX - rect.left, e.clientY - rect.top);
         if (miningInput.sawDrag) rig.startSaw(miningInput.rightWX, miningInput.rightWY, w.x, w.y);
         else rig.plantCharge(w.x, w.y);
         miningInput.sawDrag = false;
@@ -32347,7 +31910,9 @@
           if (miningCoreHeldElsewhere(bodies, b)) continue;
         }
         b.localToWorld(b.core.x, b.core.y, b.core.z, c);
-        worldToScreenInto(c[0], -c[1], cam, s);
+        // pochylona kamera: obraz ciała przesunięty o kotwicę (miningTilt.js) — rzut z wysokością z − kotwica;
+        // rdzeń to kula — zostaje kołem
+        worldToScreenInto(c[0], -c[1], cam, s, c[2] - bodyViewZ(b));
         const rr = Math.max(8, b.core.r * zoomNow);
         if (s.x < -rr || s.y < -rr || s.x > W + rr || s.y > H + rr) continue;
         renderCtx.setLineDash(_miningOverlayDash);
@@ -32385,7 +31950,7 @@
         for (let k = 0, n = cache.list.length; k < 2 * n && rubbleMarks < 14; k++) {
           const o = cache.list[k % n];
           if (o.grade !== (k < n ? 2 : 1) || (o.grade < 2 && o.mass < 1)) continue;
-          worldToScreenInto(o.x, -o.y, cam, s);
+          worldToScreenInto(o.x, -o.y, cam, s, o.z - bodyViewZ(b));
           const rr = Math.max(6, o.r * zoomNow);
           if (s.x < -rr || s.y < -rr || s.x > W + rr || s.y > H + rr) continue;
           rubbleMarks++;
@@ -32441,13 +32006,13 @@
         const ch = charges[i];
         if (!ch.body.alive) continue;
         ch.body.localToWorld(ch.local[0], ch.local[1], ch.local[2], c);
-        worldToScreenInto(c[0], -c[1], cam, s);
+        worldToScreenInto(c[0], -c[1], cam, s, c[2] - bodyViewZ(ch.body));
         renderCtx.fillStyle = 'rgba(255,120,100,0.95)';
         renderCtx.fillText(ch.id, s.x, s.y - 16);
       }
       const hv = rig.hover;
       if (hv && hv.hit && hv.hit.body && hv.hit.body.alive) {
-        worldToScreenInto(hv.hit.x, -hv.hit.y, cam, s);
+        worldToScreenInto(hv.hit.x, -hv.hit.y, cam, s, hv.hit.z - bodyViewZ(hv.hit.body));
         const res = RESOURCES[hv.hit.body.oreRes];
         renderCtx.textAlign = 'left';
         renderCtx.fillStyle = 'rgba(200,235,255,0.95)';
@@ -32849,6 +32414,28 @@
     function cameraFrameRoll() {
       return cameraFrameRollAllowed() ? (Number(cameraRig.roll) || 0) : 0;
     }
+    // POCHYLENIE KAMERY (rzut „izometryczny”, DOMYŚLNY od 2026-12-02 — src/render/viewRoll.js: 40°, `?izo=<stopnie od
+    // pionu>` zmienia kąt, `?izo=0` — dawny widok z góry): kamera gry pochylona o stały kąt; niesie go `camera.tilt` i kamery
+    // klatki (`cam`, `camNoShake`) — Core3D, migawka workera, rzuty HUD-u i myszy, pudła cullingu. Podzielony ekran i kamery
+    // 3D — bez pochylenia. Rozgrywka bez zmian.
+    const CAMERA_TILT_URL = cameraTiltFromSearch(location.search);
+    // K w trakcie gry: kamera pochylona ↔ z góry (wybór zapamiętany, `sc_camera_flat`). Z góry przy jednej kamerze
+    // świata (Core3D.tiltPasses — z adresu przy starcie) = ten sam świat bez pochylenia: ciała w miejscu z rozgrywki, bez
+    // paralaksy. Start z `?izo=0` (dawny widok z góry z perspektywą planet) — przełącznik nieczynny.
+    const CAMERA_TILT_STORE = 'sc_camera_flat';
+    let cameraTiltFlat = false;
+    try { cameraTiltFlat = CAMERA_TILT_URL > 0 && localStorage.getItem(CAMERA_TILT_STORE) === '1'; } catch (e) { /* prywatne okno */ }
+    function cameraFrameTilt() {
+      return CAMERA_TILT_URL && !cameraTiltFlat && !splitScreenMode && !View3D.active ? CAMERA_TILT_URL : 0;
+    }
+    /** K: pochylona ↔ z góry; zwraca true — z góry, false — pochylona, null — nieczynny (`?izo=0`). */
+    function toggleCameraTilt() {
+      if (!(CAMERA_TILT_URL > 0)) return null;
+      cameraTiltFlat = !cameraTiltFlat;
+      try { localStorage.setItem(CAMERA_TILT_STORE, cameraTiltFlat ? '1' : '0'); } catch (e) { /* prywatne okno */ }
+      return cameraTiltFlat;
+    }
+    window.toggleCameraTilt = toggleCameraTilt;   // konsola, narzędzia
     // Kamera skoku warpa gracza (obrót, ujednolicony zoom, kadr przylotu): ładowanie, lot, rampa wyjścia (do jej zdjęcia po
     // `WARP_EXIT.settle` w updateCameraWarpKick) i ślizg z pędem.
     function playerWarpCameraBusy() {
@@ -33270,8 +32857,6 @@
 
       // WAŻNE: Eksportujemy globalne zmienne dla modułu superweapon
       window.camera = camera;
-      window.spawnParticle = spawnParticle;
-      window.spawnShockwave = spawnShockwave;
       window.worldToScreen = worldToScreen;
 
       // Lot rakiet (wyżej, przed render()) we własnym kubełku, żeby nie ginął w "Untracked".
@@ -33330,7 +32915,7 @@
       const cullCamY = (camY + cam2Y) / 2;
       const cullExtra = (splitScreenMode && camera2) ? Math.hypot(camX - cam2X, camY - cam2Y) / 2 : 0;
       // obrót kadru (hipercruise): pudło osi świata wokół obróconego kadru (src/render/viewRoll.js)
-      const rh = rolledHalfExtents((W * 0.5) / zoomNow, (H * 0.5) / zoomNow, cameraRoll(cam), _cullRollHalf);
+      const rh = rolledHalfExtents((W * 0.5) / zoomNow, (H * 0.5) / zoomNow, cameraRoll(cam), _cullRollHalf, cameraTilt(cam));
       const viewHalfW = rh.hw + cullExtra;
       const viewHalfH = rh.hh + cullExtra;
 
@@ -33711,6 +33296,9 @@
       let dx = wx - camX;
       let dy = wy - camY;
       if (roll) { const c = Math.cos(roll), s = Math.sin(roll); const rx = c * dx + s * dy; dy = -s * dx + c * dy; dx = rx; }
+      // Pochylenie kamery (`cam.tilt`, `?izo=`): oś „góra kadru” skrócona o cos, wysokość nad płaszczyzną w górę ekranu.
+      const tilt = cameraTilt(cam);
+      if (tilt) dy = dy * Math.cos(tilt) - (Number(wz) || 0) * Math.sin(tilt);
       out.x = dx * zoomNow + vp.x + vp.w / 2;
       out.y = dy * zoomNow + vp.y + vp.h / 2;
       return out;
@@ -33718,7 +33306,10 @@
     window.worldToScreenInto = worldToScreenInto;
     // Kąt w osiach świata → kąt na ekranie kamery (obrót kadru; kamery 3D — bez zmian, rzut liczy View3D).
     function screenAngleFor(angle, cam) {
-      return isView3DCamera(cam) ? angle : angle - cameraRoll(cam);
+      if (isView3DCamera(cam)) return angle;
+      const a = angle - cameraRoll(cam);
+      const tilt = cameraTilt(cam);
+      return tilt ? Math.atan2(Math.sin(a) * Math.cos(tilt), Math.cos(a)) : a;
     }
 
     function worldToScreen(wx, wy, cam, wz = 0) {
@@ -33732,10 +33323,13 @@
     // skanu 90k j.) przez większość gry nie przecinają kadru, a Skia kreskuje
     // i obrysowuje cały łuk niezależnie od clipa — zasięg Hexlance to ~15,7 tys.
     // kresek na klatkę przy KAŻDYM zoomie. Zwracany obiekt to scratch (albo `out`)
-    // — konsumować od razu.
+    // — konsumować od razu. `ys` — skala pionowa płaszczyzny (pochylona kamera, planeYScale): okrąg jest elipsą
+    // (r, r·ys), więc prostokąt rozciągamy w pionie o 1 / ys wokół środka i liczymy jak dla koła — kąty wyniku są
+    // kątami parametrycznymi elipsy (strokeHudDashedArc z tym samym ys).
     const _circleArcScratch = { start: 0, end: Math.PI * 2 };
-    function circleArcInRect(cx, cy, r, rx, ry, rw, rh, out = _circleArcScratch) {
+    function circleArcInRect(cx, cy, r, rx, ry, rw, rh, out = _circleArcScratch, ys = 1) {
       if (!(r > 0) || !Number.isFinite(cx) || !Number.isFinite(cy)) return null;
+      if (ys !== 1 && ys > 0) { ry = cy + (ry - cy) / ys; rh /= ys; }
       const x0 = rx, y0 = ry, x1 = rx + rw, y1 = ry + rh;
       const nearX = Math.max(x0, Math.min(cx, x1)) - cx;
       const nearY = Math.max(y0, Math.min(cy, y1)) - cy;
@@ -33773,7 +33367,7 @@
     // linia o połowie krycia, więc wtedy rysujemy linię ciągłą zamiast tysięcy
     // mikroodcinków. Faza kreski liczona od kąta 0 pełnego okręgu — kreski nie
     // pełzają, gdy rysowany jest tylko widoczny łuk. Wołający robi save/restore.
-    function strokeHudDashedArc(ctx, cx, cy, r, arc, dashOn, dashOff, alpha) {
+    function strokeHudDashedArc(ctx, cx, cy, r, arc, dashOn, dashOff, alpha, ys = 1) {
       if (dashOn < 3) {
         ctx.globalAlpha = alpha * (dashOn / (dashOn + dashOff));
         ctx.setLineDash([]);
@@ -33784,7 +33378,8 @@
         ctx.lineDashOffset = ((arc.start * r) % period + period) % period;
       }
       ctx.beginPath();
-      ctx.arc(cx, cy, r, arc.start, arc.end);
+      if (ys === 1) ctx.arc(cx, cy, r, arc.start, arc.end);
+      else ctx.ellipse(cx, cy, r, r * ys, 0, arc.start, arc.end);   // okrąg płaszczyzny przy pochylonej kamerze
       ctx.stroke();
     }
     const _hudCircleScreen = { x: 0, y: 0 };
@@ -33993,7 +33588,7 @@
       o.simTime = SimClock.sim; o.renderTime = SimClock.render;
       o.physTick = physicsTickId; o.physHz = PHYS_HZ;
       // obrót kadru: pudło osi świata wokół obróconego kadru
-      const rh = rolledHalfExtents(W * 0.5 / zoom, H * 0.5 / zoom, cameraRoll(cam), _spaceGasRollHalf);
+      const rh = rolledHalfExtents(W * 0.5 / zoom, H * 0.5 / zoom, cameraRoll(cam), _spaceGasRollHalf, cameraTilt(cam));
       o.halfW = rh.hw; o.halfH = rh.hh;
       const belt = beltWorld ? beltWorld.field : null;
       const reach = Math.max(SPACE_GAS_TUNE.windowCells * 32, o.halfW, o.halfH) * SPACE_GAS_INPUT_TUNE.envMargin;
@@ -34109,7 +33704,7 @@
     function stepSensors(dt) {
       _sensorExtra.player2 = (splitScreenMode && player2Ship && !player2Ship.destroyed) ? player2Ship : null;
       _sensorExtra.wrecks = wrecks;
-      SensorSystem.update(dt, ship, npcs, Game.infrastructure, stations, gameTime, _sensorExtra);
+      SensorSystem.update(dt, ship, npcs, null, stations, gameTime, _sensorExtra);
     }
     const _npcScreenScratch = { x: 0, y: 0 };
 
@@ -34227,8 +33822,10 @@
         if (!pl || !pl.label) continue;
         const screen = worldToScreen(pl.x, pl.y, cam);
         if (screen.x < -160 || screen.x > W + 160 || screen.y < -160 || screen.y > H + 160) continue;
+        // Ring leży w płaszczyźnie gry — przy pochylonej kamerze jego górny brzeg jest o R · cos tilt nad środkiem
+        // (planeta to kula: jej tarcza ma promień r w każdym kadrze).
         const labelRadius = haloRingKey(pl)
-          ? resolveRingPlanetWorldRadius(pl)
+          ? Math.max(resolveRingPlanetWorldRadius(pl) * planeYScale(cam), pl.r || 0)
           : (pl.r || 0) * (pl.smallBody ? Math.max(pl.def?.axes?.[0] || 1, pl.def?.axes?.[2] || 1) : 1);
         const offset = (labelRadius + 40) * _camZoom;
         const y = screen.y - offset;
@@ -34250,7 +33847,9 @@
       const hardpoints = Array.isArray(npc?.editorHardpoints) ? npc.editorHardpoints : null;
       if (!hardpoints || hardpoints.length === 0) return;
       const zoom = Math.max(0.0001, Number(_currentCam.zoom) || 1);
-      const angle = (npc.angle || 0) + (Number(npc.capitalProfile?.spriteRotation) || 0);
+      // gniazda leżą na kadłubie w płaszczyźnie gry: obrót kadru (roll) i pochylenie kamery (oś pionowa × cos tilt)
+      const angle = (npc.angle || 0) + (Number(npc.capitalProfile?.spriteRotation) || 0) - cameraRoll(_currentCam);
+      const ys = planeYScale(_currentCam);
       const c = Math.cos(angle);
       const s = Math.sin(angle);
       const radius = Math.max(0.45, Math.min(4.4, 2.1 * zoom));
@@ -34267,7 +33866,7 @@
         const sx = localX * hpScale.x;
         const sy = localY * hpScale.y;
         const x = screenPos.x + (sx * c - sy * s) * zoom;
-        const y = screenPos.y + (sx * s + sy * c) * zoom;
+        const y = screenPos.y + (sx * s + sy * c) * zoom * ys;
         const color = NPC_HARDPOINT_COLORS[hp.type] || '#cfe4ff';
         ctx.fillStyle = color;
         ctx.strokeStyle = 'rgba(255,255,255,0.92)';
@@ -34300,9 +33899,11 @@
       // Zaznaczone w RTS mają paski pod ramką zaznaczenia (drawSelectionOverlay).
       if (isUnitSelectionVisible(npc) && !isFighterUnit(npc)) return;
 
-      // Styl HUD (src/ui/commandOverlay.js): tarcza nad kadłubem, kolor kadłuba od stanu.
+      // Styl HUD (src/ui/commandOverlay.js): tarcza nad kadłubem, kolor kadłuba od stanu. Pochylona kamera ściska
+      // kadłub w pionie (cos tilt) — paski nad jego górnym brzegiem, nie nad kołem promienia.
       const barW = Math.min(140, Math.max(24, size * 2));
-      drawUnitVitals(ctx, s.x - barW * 0.5, s.y - size - (showShield ? 16 : 11), barW, hullPct, showShield ? shieldPct : null);
+      const top = size * planeYScale(_currentCam);
+      drawUnitVitals(ctx, s.x - barW * 0.5, s.y - top - (showShield ? 16 : 11), barW, hullPct, showShield ? shieldPct : null);
     }
 
     function drawNPCPretty(ctx, npc, s) {
@@ -34616,11 +34217,6 @@
         } else {
           camera.clearFocus();
         }
-      } else if (camera.mode === 'infrastructure') {
-        const st = camera.focusStation;
-        if (!st) {
-          camera.clearFocus();
-        }
       }
       stepCameraTransition(frameDt || 0);
 
@@ -34636,10 +34232,12 @@
       // go `camera` i kamery klatki (`cam`, `camNoShake`) — Core3D, migawka workera, worldToScreen / screenToWorld.
       const camRoll = cameraFrameRoll();
       camera.roll = camRoll;
-      let camNoShake = { x: camBaseX, y: camBaseY, zoom: camBaseZoom, roll: camRoll };
+      const camTilt = cameraFrameTilt();
+      camera.tilt = camTilt;
+      let camNoShake = { x: camBaseX, y: camBaseY, zoom: camBaseZoom, roll: camRoll, tilt: camTilt };
       let camShakePxX = 0;
       let camShakePxY = 0;
-      let cam = { x: camBaseX, y: camBaseY, zoom: camBaseZoom, roll: camRoll };
+      let cam = { x: camBaseX, y: camBaseY, zoom: camBaseZoom, roll: camRoll, tilt: camTilt };
       // Wstrząs w PX EKRANU (dawniej w jednostkach świata: 18 j. to 3 px przy
       // zoomie 0,15 i 58 px przy 3,2), gładkim szumem zamiast białego co klatkę.
       // camera.addShake + wstrząs strzałów z WeaponFx ruszają CAŁĄ klatką
@@ -34710,7 +34308,6 @@
       }
       // Modele 3D statków i broni: w kamerze 3D zawsze (sprite i wieżyczki kanwy leżałyby płasko).
       setShipModels3DView(View3D.active);
-      syncShotVisualHeights();
 
       window.__splitCamera2 = (splitScreenMode && camera2 && player2Ship && !player2Ship.destroyed)
         ? { x: camera2.x, y: camera2.y, zoom: camera2.zoom }
@@ -35131,14 +34728,11 @@
           ctx.rect(vpOffX, 0, vpW, H);
           ctx.clip();
 
-          // Debug: draw viewport border
+          // Ramka połówki ekranu w barwie gracza (P1 niebieska, P2 pomarańczowa)
           ctx.save();
           ctx.strokeStyle = isP2 ? 'rgba(255,100,60,0.5)' : 'rgba(60,160,255,0.5)';
           ctx.lineWidth = 4;
           ctx.strokeRect(vpOffX + 2, 2, vpW - 4, H - 4);
-          ctx.fillStyle = isP2 ? 'rgba(255,100,60,0.8)' : 'rgba(60,160,255,0.8)';
-          ctx.font = '16px monospace';
-          ctx.fillText(isP2 ? 'P2 CAM: ' + cam.x.toFixed(0) + ',' + cam.y.toFixed(0) : 'P1 CAM: ' + cam.x.toFixed(0) + ',' + cam.y.toFixed(0), vpOffX + 10, 24);
           ctx.restore();
         }
 
@@ -35147,10 +34741,6 @@
         let tRender2dSection = performance.now();
 
         // ==========================================
-        if (stationUI.editorMode && stationUI.station) {
-          const infraState = InfrastructureUI.ensureState(stationUI.station);
-          if (infraState) InfrastructureUI.drawGrid(ctx, cam, stationUI.station, infraState);
-        }
         // Znaczniki świata gasną w skoku z β soczewki (E4 — _hudLensAlpha; świat stoi w soczewce gdzie indziej). Liny
         // i zaznaczenie rysują z absolutną alfą (globalAlpha = stała) — chowane od progu kropki.
         const hudLensA = _hudLensAlpha;
@@ -35170,57 +34760,6 @@
           if (hudLensWorld) drawTowRopes(ctx, cam);
           drawPlayerStations2D(ctx, cam);
           ctx.restore();
-        }
-
-        if (!window.USE_STATION_3D) {
-          for (const st of stations) {
-            const s = worldToScreen(st.x, st.y, cam);
-            const visR = (st.baseR || st.r) * stationScaleFor(st);
-            const rr = visR * cam.zoom;
-
-            for (let i = 0; i < st.ports.length; i++) {
-              const pw = stationPortWorld(st, i);
-              const ps = worldToScreen(pw.x, pw.y, cam);
-              ctx.fillStyle = '#60a5fa';
-              ctx.beginPath(); ctx.arc(ps.x, ps.y, 4 * cam.zoom, 0, Math.PI * 2); ctx.fill();
-            }
-            ctx.fillStyle = '#dfe7ff'; ctx.font = `${12 * cam.zoom}px monospace`;
-            ctx.fillText('ST' + st.id, s.x - rr * 0.35, s.y + 4 * cam.zoom);
-          }
-        }
-
-        if (mercMission && mercMission.weaponPlatforms) {
-          for (const platform of mercMission.weaponPlatforms) {
-            if (!platform || platform.removed) continue;
-            const s = worldToScreen(platform.x, platform.y, cam);
-            const size = platform.radius * 2 * cam.zoom;
-            const baseAlpha = platform.destroyed ? Math.max(0, 1 - platform.deathTimer / 1.5) : 1;
-            if (baseAlpha <= 0) continue;
-            ctx.save();
-            ctx.translate(s.x, s.y);
-            ctx.rotate(screenAngleFor(platform.rotation, cam));
-            ctx.globalAlpha = baseAlpha;
-            ctx.drawImage(platform.canvas, -size / 2, -size / 2, size, size);
-            if (platform.hitFlash > 0) {
-              const flash = clamp(platform.hitFlash / 0.18, 0, 1);
-              ctx.globalAlpha = flash * baseAlpha;
-              const flashR = size * 0.34;
-              ctx.fillStyle = 'rgba(255,215,150,0.6)';
-              ctx.beginPath(); ctx.arc(0, 0, flashR, 0, Math.PI * 2); ctx.fill();
-            }
-            ctx.restore();
-
-            if (platform.shield && !platform.destroyed && platform.shield.val > 0) {
-              const frac = clamp(platform.shield.val / platform.shield.max, 0, 1);
-              ctx.save();
-              ctx.translate(s.x, s.y);
-              ctx.globalAlpha = 0.45 + 0.35 * frac;
-              ctx.lineWidth = Math.max(1.2, 2.4 * cam.zoom);
-              ctx.strokeStyle = 'rgba(120,200,255,0.8)';
-              ctx.beginPath(); ctx.arc(0, 0, size * 0.62, 0, Math.PI * 2); ctx.stroke();
-              ctx.restore();
-            }
-          }
         }
 
         PerfHUD.addTiming('render2dWorldTime', performance.now() - tRender2dSection);
@@ -35353,155 +34892,6 @@
           ctx.restore();
         }
 
-        if (!splitScreenMode) {
-          // ======= STATEK =======
-          const shipS = worldToScreen(interpPos.x, interpPos.y, cam);
-          const spriteScale = ship.visual?.spriteScale || 1;
-          const visualW = ship.w * spriteScale;
-          const visualH = ship.h * spriteScale;
-          ctx.imageSmoothingEnabled = true;
-          ctx.imageSmoothingQuality = 'high';
-          ctx.save();
-          ctx.translate(shipS.x, shipS.y);
-          ctx.scale(camera.zoom, camera.zoom);
-          ctx.rotate(screenAngleFor(interpAngle, cam));
-
-          // --- 1. OBLICZANIE ACTIVE THRUSTERS ---
-          // Gdy statek gracza jest renderowany w 3D, pomijamy 2D exhausty, bo nakładają się na kadłub.
-          // --- 2. Ładowanie warpa: bez dawnego świecącego pierścienia na kanwie 2D — bańkę
-          // pokazuje ośrodek warpa „Nurt” (src/3d/warp/, zadanie 22).
-
-          // --- 3. Rysowanie KADLUBA ---
-          if (ship.beamHull) {
-            if (ship.hp < ship.maxHp) {
-              const zoom = camera.zoom;
-              const size = (ship.radius || 20); // Usunąłem * zoom, bo ctx jest już wyskalowany w linii 2010
-              const hpPct = Math.max(0, ship.hp / ship.maxHp);
-              ctx.save();
-              // Rysujemy lokalnie względem statku
-              ctx.fillStyle = '#ef4444';
-              ctx.fillRect(-size, -size - 10, size * 2, 4);
-              ctx.fillStyle = '#22c55e';
-              ctx.fillRect(-size, -size - 10, size * 2 * hpPct, 4);
-              ctx.restore();
-            }
-            // Nie robimy return, żeby silniki i efekty (rysowane dalej) się wykonały
-          }
-          else if (USE_SHIP_SPRITE && ship.spriteReady) {
-            const spriteImg = ship.renderSpriteImage || shipSprite;
-            const scale = (ship.h / ship.spriteH) * spriteScale;
-            const drawW = ship.spriteW * scale;
-            const drawH = ship.spriteH * scale;
-
-            ctx.save();
-            ctx.globalAlpha = 0.33;
-            ctx.drawImage(spriteImg, -drawW / 2 + 6, -drawH / 2 + 8, drawW, drawH);
-            ctx.restore();
-
-            ctx.drawImage(spriteImg, -drawW / 2, -drawH / 2, drawW, drawH);
-          } else {
-            // Fallback proceduralny (gdy brak sprite'a)
-            ctx.fillStyle = 'rgba(3,8,18,0.8)';
-            ctx.fillRect(-visualW / 2 + 6 * spriteScale, -visualH / 2 + 8 * spriteScale, visualW, visualH);
-            const g = ctx.createLinearGradient(-visualW / 2, -visualH / 2, visualW / 2, visualH / 2);
-            g.addColorStop(0, '#1d2740'); g.addColorStop(1, '#2d3b55');
-            ctx.fillStyle = g;
-            roundRect(ctx, -visualW / 2, -visualH / 2, visualW, visualH, 10 * spriteScale);
-            ctx.fill();
-
-            ctx.save();
-            ctx.strokeStyle = 'rgba(255,255,255,0.06)';
-            ctx.lineWidth = 1.5;
-            roundRect(ctx, -visualW / 2, -visualH / 2, visualW, visualH, 10 * spriteScale);
-            ctx.stroke();
-            ctx.globalAlpha = 0.25;
-            ctx.beginPath();
-            ctx.moveTo(-visualW * 0.35, -visualH * 0.20); ctx.lineTo(visualW * 0.35, -visualH * 0.20);
-            ctx.moveTo(-visualW * 0.35, visualH * 0.20); ctx.lineTo(visualW * 0.35, visualH * 0.20);
-            ctx.stroke();
-            ctx.globalAlpha = 1;
-            ctx.restore();
-
-            ctx.fillStyle = '#a8d1ff';
-            ctx.beginPath();
-            ctx.ellipse(0, -6 * spriteScale, visualW * 0.22, visualH * 0.22, 0, 0, Math.PI * 2);
-            ctx.fill();
-
-            ctx.save();
-            ctx.rotate(-screenAngleFor(interpAngle, cam));
-            const glare = ctx.createRadialGradient(0, -visualH * 0.18, 6 * spriteScale, 0, -visualH * 0.18, visualW * 0.5);
-            glare.addColorStop(0, 'rgba(255,255,255,0.25)');
-            glare.addColorStop(1, 'rgba(255,255,255,0)');
-            ctx.fillStyle = glare;
-            ctx.beginPath();
-            ctx.ellipse(0, -6 * spriteScale, visualW * 0.22, visualH * 0.22, 0, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.restore();
-          }
-
-          // --- 4. Rysowanie ELEMENTÓW PROCEDURALNYCH (gdy brak sprite'a) ---
-          if (!(USE_SHIP_SPRITE && ship.spriteReady)) {
-            for (const pod of ship.pods) {
-              ctx.save();
-              ctx.translate(pod.offset.x, pod.offset.y);
-              const pg = ctx.createLinearGradient(-pod.w / 2, -pod.h / 2, pod.w / 2, pod.h / 2);
-              pg.addColorStop(0, '#1d2740'); pg.addColorStop(1, '#2d3b55');
-              ctx.fillStyle = pg;
-              roundRect(ctx, -pod.w / 2, -pod.h / 2, pod.w, pod.h, 6 * spriteScale);
-              ctx.fill();
-              ctx.restore();
-            }
-
-            const mainE = ship.engines.main;
-            ctx.save();
-            const mainVisual = mainE.visualOffset || mainE.offset;
-            ctx.translate(mainVisual.x, mainVisual.y);
-            ctx.fillStyle = '#2a3a56';
-            roundRect(ctx, -14 * spriteScale, -9 * spriteScale, 28 * spriteScale, 18 * spriteScale, 6 * spriteScale);
-            ctx.fill();
-            ctx.save();
-            ctx.globalAlpha = 0.8;
-            ctx.shadowBlur = 20;
-            ctx.shadowColor = 'rgba(150,200,255,0.9)';
-            ctx.fillStyle = 'rgba(160,210,255,0.75)';
-            roundRect(ctx, -8 * spriteScale, -6 * spriteScale, 16 * spriteScale, 12 * spriteScale, 4 * spriteScale);
-            ctx.fill();
-            ctx.restore();
-            ctx.restore();
-
-            for (const k of ['sideLeft', 'sideRight', 'torqueLeft', 'torqueRight']) {
-              const e = ship.engines[k];
-              ctx.save();
-              const vis = e.visualOffset || e.offset;
-              ctx.translate(vis.x, vis.y);
-              ctx.fillStyle = '#2f3b57';
-              roundRect(ctx, -6 * spriteScale, -6 * spriteScale, 12 * spriteScale, 12 * spriteScale, 3 * spriteScale);
-              ctx.fill();
-              ctx.restore();
-            }
-
-            // Działka boczne
-            ctx.fillStyle = '#cbd6ff';
-            for (const off of ship.sideGunsLeft) {
-              ctx.save();
-              ctx.translate(off.x, off.y);
-              roundRect(ctx, -12 * spriteScale, -3 * spriteScale, 8 * spriteScale, 6 * spriteScale, 3 * spriteScale);
-              ctx.fill();
-              ctx.restore();
-            }
-            for (const off of ship.sideGunsRight) {
-              ctx.save();
-              ctx.translate(off.x, off.y);
-              roundRect(ctx, 4 * spriteScale, -3 * spriteScale, 8 * spriteScale, 6 * spriteScale, 3 * spriteScale);
-              ctx.fill();
-              ctx.restore();
-            }
-          }
-
-          ctx.restore(); // ship
-        }
-
-
         PerfHUD.addTiming('render2dPlayerTime', performance.now() - tRender2dSection);
         tRender2dSection = performance.now();
 
@@ -35511,15 +34901,8 @@
           CanvasVFX.drawBulletVisual(ctx, b, cam, alpha);
         }
 
-        // === Hexlance Projectiles (Supercapital Weapon) ===
-        const mWorldRender = screenToWorld(mouse.x, mouse.y, cam);
-        // FIX: Przekazujemy interpolowaną pozycję i kąt
-        Superweapon.drawSuperweapon(ctx, cam, ship, worldToScreen, mWorldRender, { pos: interpPos, angle: interpAngle });
-
         PerfHUD.addTiming('render2dProjectilesTime', performance.now() - tRender2dSection);
         tRender2dSection = performance.now();
-
-        CanvasVFX.drawLightnings(ctx, cam);
 
         // === VFX Pass ===
         CanvasVFX.drawParticles(ctx, cam);
@@ -35536,7 +34919,6 @@
         // === UI / HUD Pass ===
         // Rysuj HUD na Canvasie TYLKO jeśli nie jesteśmy w menu
         if (!isMainMenuVisible()) {
-          hudRenderNav(ship, cam);
           drawStabilizerHeadingMarker(ship, cam, interpPos, interpAngle);
         }
 
@@ -35769,7 +35151,9 @@
         const radiusPx = Math.max(1, _rangeDraw[key]) * camRef.zoom;
         // Zasięg 60k j. (Hexlance) leży poza kadrem przy każdym zoomie — rysujemy
         // tylko wtedy, gdy obwód faktycznie przecina ekran, i tylko ten łuk.
-        const arc = circleArcInRect(shipScreen.x, shipScreen.y, radiusPx, clipX, 0, clipW, H);
+        // pochylona kamera: okrąg zasięgu leży na płaszczyźnie gry — elipsa (planeYScale)
+        const rangeYs = planeYScale(camRef);
+        const arc = circleArcInRect(shipScreen.x, shipScreen.y, radiusPx, clipX, 0, clipW, H, undefined, rangeYs);
         if (!arc) return;
         const dashPx = 12 * camRef.zoom;
         ctx.save();
@@ -35778,7 +35162,7 @@
         ctx.clip();
         ctx.strokeStyle = color;
         ctx.lineWidth = 1;
-        strokeHudDashedArc(ctx, shipScreen.x, shipScreen.y, radiusPx, arc, dashPx, dashPx, 0.18);
+        strokeHudDashedArc(ctx, shipScreen.x, shipScreen.y, radiusPx, arc, dashPx, dashPx, 0.18, rangeYs);
         ctx.restore();
       }
 
@@ -35977,7 +35361,7 @@
         const radius = Math.max(70 * scale, halfLen + 26 * scale);
         const bearing = Math.atan2(cursor.y - shipScreen.y, cursor.x - shipScreen.x);
         // kurs kadłuba na ekranie (obrót kadru — screenAngleFor); kierunek kursora już w osiach ekranu
-        drawArcCompass(ctx, shipScreen.x, shipScreen.y, radius, screenAngleFor(interpAngle, camRef), list, count, bearing, _reticleHud.compassAlpha * 0.9, scale);
+        drawArcCompass(ctx, shipScreen.x, shipScreen.y, radius, screenAngleFor(interpAngle, camRef), list, count, bearing, _reticleHud.compassAlpha * 0.9, scale, planeYScale(camRef));
       }
 
       function drawWarpCourseOverlay(camRef, clipX, clipW) {
@@ -36325,34 +35709,6 @@
         ctx.fillStyle = '#ef4444';
         ctx.fillRect(bx, y + 15, barW * hullFrac, barH);
         y += 32;
-        const platforms = mercMission.weaponPlatforms || [];
-        if (platforms.length) {
-          ctx.fillStyle = '#ffd1d1';
-          ctx.fillText('Platformy obronne', xRight, y);
-          y += 8;
-          for (const platform of platforms) {
-            const label = platform.label || 'Platforma';
-            const entryBx = xRight - barW;
-            if (platform.shield && platform.shield.max > 0) {
-              const shieldFrac = clamp(platform.shield.val / platform.shield.max, 0, 1);
-              ctx.fillStyle = '#dfe7ff';
-              ctx.fillText(`${label}: osłony ${Math.round(platform.shield.val)}/${platform.shield.max}`, xRight, y + 10);
-              ctx.strokeStyle = 'rgba(255,255,255,0.12)';
-              ctx.strokeRect(entryBx - 1, y + 14, barW + 2, barH + 2);
-              ctx.fillStyle = '#60a5fa';
-              ctx.fillRect(entryBx, y + 15, barW * shieldFrac, barH);
-              y += 26;
-            }
-            const hpFrac = (platform.maxHp > 0) ? clamp(Math.max(0, platform.hp) / platform.maxHp, 0, 1) : 0;
-            ctx.fillStyle = '#dfe7ff';
-            ctx.fillText(`${label}: kadłub ${Math.max(0, Math.round(platform.hp))}/${platform.maxHp}`, xRight, y + 10);
-            ctx.strokeStyle = 'rgba(255,255,255,0.12)';
-            ctx.strokeRect(entryBx - 1, y + 14, barW + 2, barH + 2);
-            ctx.fillStyle = platform.destroyed ? '#4b5563' : '#f97316';
-            ctx.fillRect(entryBx, y + 15, barW * hpFrac, barH);
-            y += 28;
-          }
-        }
         ctx.restore();
       }
 
@@ -36374,7 +35730,7 @@
         if (_hudLensAlpha > 0.01) {
           ctx.save();
           if (_hudLensAlpha < 0.999) ctx.globalAlpha *= _hudLensAlpha;
-          ContactMarkers.draw(ctx, W, H, ship, SensorSystem, gameTime, cam, mercMission, false, _contactMarkersLayout);
+          ContactMarkers.draw(ctx, W, H, ship, SensorSystem, gameTime, cam, mercMission, _contactMarkersLayout);
           ctx.restore();
         }
       }
@@ -36481,7 +35837,8 @@
       const vp = getViewportForCamera(camRef);
       // Obrót kadru: świat = kamera + R(roll)·ekran / zoom (src/render/viewRoll.js).
       const ex = (sx - (vp.x + vp.w / 2)) / zoomNow;
-      const ey = (sy - (vp.y + vp.h / 2)) / zoomNow;
+      // pochylenie kamery (`cam.tilt`): punkt płaszczyzny gry (z = 0) pod kursorem
+      const ey = (sy - (vp.y + vp.h / 2)) / zoomNow / Math.cos(cameraTilt(camRef));
       const roll = cameraRoll(camRef);
       if (!roll) return { x: camX + ex, y: camY + ey };
       const c = Math.cos(roll), s = Math.sin(roll);
@@ -39061,24 +38418,6 @@
     if (keybindsBackButton) {
       keybindsBackButton.addEventListener('click', () => setMenuView('home'));
     }
-
-    // --- WYGLĄD NOWEJ GRY: statki 2D albo 3D (src/game/visualMode.js; bronie zawsze 3D) ---
-    // Przełączniki w panelu „Nowa gra”; wybór zapamiętany, działa od razu (także w trakcie gry).
-    function updateVisualModeUI() {
-      document.querySelectorAll('[data-visual-ships]').forEach(btn => {
-        const on = (btn.dataset.visualShips === '1') === VisualMode.ships3D;
-        btn.classList.toggle('active', on);
-        btn.setAttribute('aria-pressed', on);
-      });
-    }
-    document.querySelectorAll('[data-visual-ships]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        VisualMode.set('ships', btn.dataset.visualShips === '1');
-        applyVisualMode();
-        updateVisualModeUI();
-      });
-    });
-    updateVisualModeUI();
 
     // Fabuła (src/game/story/storyOptions.js): Kampania / Swobodna, Samouczek wł./wył.
     StoryOptions.load();

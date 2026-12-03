@@ -132,6 +132,13 @@ export const SHIP_FLIGHT_SPECS = Object.freeze({
     // Dopalacz gracza (Shift): z tabeli napędów (driveModes.js — 1137 j/s od 2026-10-22; PRZELOTU nie ma).
     boostSpeed: PLAYER_HULL_DRIVE.atlas.boostSpeed
   }),
+  // Flagowiec — superkapitał Terra Novy od 2026-12-03 (dopracowany Colossus): NPC i kadłub z rynku latają jak Colossus.
+  // Okręt startowy gracza (`flagship`) — wpis Atlasa (PLAYER_HULL_FLIGHT_SPEC): gracz lata jak dotąd.
+  terran_flagship: Object.freeze({
+    flightClass: 'supercapital',
+    maxSpeed: 374, accel: 120, decel: 150, strafeAccel: 55, reverseAccel: 45,
+    turnRate: 15, turnAccel: 10, ...C.supercapital
+  }),
   // Okręty ruchu v2 po awansie do pełnego NPC (E13, src/game/trafficPromotion.js): klasa fregaty, liczby z fregat
   // floty — rajder jak Marauder, tylko cięższy (288 j.); przemytnik najszybszy na prostej, łowca zwrotny, kuter
   // policji krótki i hamujący najmocniej. Cywile ruchu zostają przy dawnym napędzie (ucieczka rozkazem `move`).
@@ -168,6 +175,8 @@ export const SHIP_FLIGHT_SPECS = Object.freeze({
 // nieznany) lata dawnym napędem trybów z driveTransmission.js.
 const PLAYER_HULL_FLIGHT_SPEC = Object.freeze({
   atlas: 'atlas',
+  // okręt startowy gracza (flagowiec, 2026-12-02) — osiągi i dopalacz Atlasa
+  flagship: 'atlas',
   frigate: 'terran_frigate',
   corvus: 'terran_frigate',
   destroyer: 'terran_destroyer',

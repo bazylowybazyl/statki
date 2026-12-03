@@ -18,6 +18,9 @@
 // Pierścień 32 768 iskier, wysyłka tylko dotkniętego wycinka (ringUpload.js: zakresy na stałe,
 // zawinięcie = dwa wycinki, bez alokacji).
 // Bufory wierzchołków: pozycja, uv + 5 atrybutów = 7 (limit 8).
+// KAMERA POCHYLONA (audyt efektów 2026-12-03 § 2.4, 4): smuga wzdłuż toru w płaszczyźnie, grubość w kadrze
+// (streakAcross); obraz na wysokości zdarzenia `zi` (sk2.w; wpis `s.zi` zerowany po zapisie, `emit(…, zi)`,
+// domyślnie 0 — płaszczyzna gry): wierzchołek warstwy SPARK_Z przesunięty o tiltLayerShift(SPARK_Z − zi).
 
 import * as THREE from 'three/webgpu';
 import {
@@ -26,6 +29,7 @@ import {
 } from 'three/tsl';
 import { fxCarrierOffset } from '../fx/carrier.js';
 import { ringAttr, RingUpload } from './ringUpload.js';
+import { billboard3DUniforms, streakAcross, tiltLayerShift } from '../tsl/billboard3D.js';
 
 export const SPARK_CAP = 1 << 15;
 /** Wysokość iskier nad płaszczyzną gry (scena) — nad dymem (10–16) i kadłubami (≈ 0). */
@@ -49,7 +53,8 @@ export class SparkPool {
     this.upload = new RingUpload(capacity);
     // Wpis roboczy dla push(): pętle klatki efektów rakiet wypełniają pola zamiast przekazywać
     // liczby przez argumenty (V8 opakowuje je w obiekty przy wywołaniu, którego nie wklei).
-    this.s = { x: 0, y: 0, vx: 0, vy: 0, life: 0, size: 0, drag: 0, r: 0, g: 0, b: 0, gain: 1, cvx: 0, cvy: 0, t0: 0, clock: 0 };
+    // zi — z obrazu (kamera pochylona), zerowane po zapisie.
+    this.s = { x: 0, y: 0, vx: 0, vy: 0, life: 0, size: 0, drag: 0, r: 0, g: 0, b: 0, gain: 1, cvx: 0, cvy: 0, t0: 0, clock: 0, zi: 0 };
     this.fxTime = 0;               // bieżący zegar efektów względem epoki (ustawia update)
     this.stats = { emitted: 0 };
     this.U = { zoom: uniform(1), gain: uniform(1), z: uniform(SPARK_Z) };
@@ -65,7 +70,7 @@ export class SparkPool {
     geo.setAttribute('uv', base.getAttribute('uv'));
     this.a0 = ringAttr(capacity, STRIDE); // x, y (lokalnie), narodziny (zegar efektów − epoka), życie
     this.a1 = ringAttr(capacity, STRIDE); // vx, vy (scena, ruch własny), opór [1/s], rozmiar
-    this.a2 = ringAttr(capacity, STRIDE); // barwa (liniowa), —
+    this.a2 = ringAttr(capacity, STRIDE); // barwa (liniowa), z obrazu
     this.a3 = ringAttr(capacity, STRIDE); // nośnik: vx, vy (scena), t0 − epoka gry, zegar (0 sim, 1 render)
     // Jasność serii osobnym atrybutem (jak dawny iGain — tests/collisionSparks.test.mjs).
     this.gain = ringAttr(capacity, 1);
@@ -111,7 +116,7 @@ export class SparkPool {
       const k = max(B.z, 0.01);
       const decay = exp(age.negate().mul(k));
       const travel = float(1.0).sub(decay).div(k);
-      const pos = A.xy.add(B.xy.mul(travel)).add(fxCarrierOffset(D, timeSim, timeRender));
+      const pos = A.xy.add(B.xy.mul(travel)).add(fxCarrierOffset(D, timeSim, timeRender)).toVar();
       const vel = B.xy.mul(decay);
       const speed = length(vel).toVar();
       const fwd = select(speed.greaterThan(0.01), vel.div(max(speed, 0.01)), vec2(1.0, 0.0)).toVar();
@@ -127,7 +132,12 @@ export class SparkPool {
       const off = fwd.mul(q.x.sub(0.5).mul(len)).add(right.mul(q.y.mul(thick)));
       vA.assign(vec4(ageN, A.z, gain, 0.0));
       vCol.assign(C.xyz);
-      return select(alive, vec3(pos.add(off), U.z), vec3(0.0, 0.0, -1e5));
+      // Kamery 3D i pochylona: smuga wzdłuż toru (płaszczyzna), grubość prostopadle w kadrze; obraz na z obrazu.
+      // Pozycja jako zmienna przed wyborem żywa / martwa (pułapka 39).
+      const fwd3 = vec3(fwd, 0.0);
+      const bill = vec3(pos, U.z).add(fwd3.mul(q.x.sub(0.5).mul(len))).add(streakAcross(fwd3, right).mul(q.y.mul(thick)));
+      const P = mix(vec3(pos.add(off), U.z), bill, billboard3DUniforms.uBill3D).add(tiltLayerShift(U.z.sub(C.w))).toVar();
+      return select(alive, P, vec3(0.0, 0.0, -1e5));
     })();
     mat.fragmentNode = Fn(() => {
       const ageN = clamp(vA.x, 0.0, 1.0);
@@ -171,18 +181,21 @@ export class SparkPool {
   /**
    * Iskra (ŚWIAT gry): pozycja (x, y — double), ruch własny (vx, vy świata), życie [s],
    * rozmiar (0,12–0,9 jak w grze), opór [1/s], barwa liniowa (r, g, b), jasność serii,
-   * nośnik (cvx, cvy świata, t0 — czas pozy nośnika w zegarze gry, clock — CLOCK_*).
+   * nośnik (cvx, cvy świata, t0 — czas pozy nośnika w zegarze gry, clock — CLOCK_*), z obrazu (zi — wysokość
+   * zdarzenia przy kamerze pochylonej, 0 = płaszczyzna gry).
    */
-  emit(x, y, vx, vy, life, size, drag, r, g, b, gain = 1, cvx = 0, cvy = 0, t0 = 0, clock = 0) {
+  emit(x, y, vx, vy, life, size, drag, r, g, b, gain = 1, cvx = 0, cvy = 0, t0 = 0, clock = 0, zi = 0) {
     const s = this.s;
     s.x = x; s.y = y; s.vx = vx; s.vy = vy; s.life = life; s.size = size; s.drag = drag;
-    s.r = r; s.g = g; s.b = b; s.gain = gain; s.cvx = cvx; s.cvy = cvy; s.t0 = t0; s.clock = clock;
+    s.r = r; s.g = g; s.b = b; s.gain = gain; s.cvx = cvx; s.cvy = cvy; s.t0 = t0; s.clock = clock; s.zi = zi;
     this.push();
   }
 
-  /** Iskra z wpisu roboczego `s` (pola jak argumenty emit). */
+  /** Iskra z wpisu roboczego `s` (pola jak argumenty emit; z obrazu zi — zerowane po zapisie). */
   push() {
     const s = this.s;
+    const zi = s.zi;
+    s.zi = 0;
     const i = this.head;
     this.head = (this.head + 1) % this.capacity;
     const o = i * STRIDE;
@@ -194,7 +207,7 @@ export class SparkPool {
     const A = this.a0.array; const B = this.a1.array; const C = this.a2.array; const D = this.a3.array;
     A[o] = lx; A[o + 1] = ly; A[o + 2] = birth; A[o + 3] = life;
     B[o] = s.vx; B[o + 1] = -s.vy; B[o + 2] = s.drag; B[o + 3] = s.size;
-    C[o] = s.r; C[o + 1] = s.g; C[o + 2] = s.b; C[o + 3] = 0;
+    C[o] = s.r; C[o + 1] = s.g; C[o + 2] = s.b; C[o + 3] = zi;
     this.gain.array[i] = s.gain;
     const cvx = s.cvx;
     const cvy = s.cvy;

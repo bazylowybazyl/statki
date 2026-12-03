@@ -20,11 +20,13 @@
 
 import { DestructorBeams3D as D, createBeamConfig, pinBeamNodes, BEAM_TYPE } from './destructorBeams3D.js';
 import { getHullCollisionArmor } from '../data/hullArmor.js';
+import { plateFoldDirection } from '../render/hullPlateFold.js';
 import { buildSpriteBeamStructure } from './beamSprite2D.js';
 import { computeStoreInertia } from './beamBody3D.js';
 import { defineLazyViews, BeamNodeStore, BeamLinkStore, BeamNodeView, buildAdjacency, cachedNodeViews,
   NODE_STORE_FIELDS, BEAM_STORE_FIELDS } from './beamStore3D.js';
-import { activeRegion, markSkinDirty, resetActiveRegion } from './beamActiveRegion3D.js';
+import { activeRegion, activateNode, markSkinDirty, resetActiveRegion } from './beamActiveRegion3D.js';
+import { extendBeamBounds } from './beamBounds3D.js';
 import { beamSolverScratch } from './beamConstraintSolver3D.js';
 import { areTowBodiesCollisionDisabled } from './towSystem.js';
 import { transferSalvageToWreck, clearSalvage } from './salvage.js';
@@ -128,6 +130,10 @@ export const HULL_BODY_CONFIG = {
   cutPushSpeed: 260,        // [j/s]
   cutPushMaxDv: 220,        // [j/s] sufit zmiany prędkości kadłuba na jeden rzaz
   cutPushMaxDw: 1.2,        // [rad/s] sufit zmiany prędkości obrotu na jeden rzaz
+  // --- uderzenie bez krateru (impact z opts.noCrater, 2026-12-02 — płytkie trafienie pcha i wgniata, nic nie ginie) ---
+  // Pęd kadłuba = obrażenia × noCraterPushPerDamage [masa zderzeń · j/s] wzdłuż pocisku, w punkcie trafienia; sufity
+  // zmiany prędkości i obrotu — cutPushMaxDv / cutPushMaxDw. Pancernik dema (224 tys.): armata 150 → ~0,5 j/s, torpeda 1100 → ~3,9 j/s.
+  noCraterPushPerDamage: 800,
   cutDebrisSpeed: 520,      // [j/s] odłamki rzazu: wzdłuż toru × (0,5–1,3), na boki od linii cięcia 0,15–0,5
   // Brzeg rzazu: odłam, który odpadnie po rzazie (rozpad w silniku do cutEdgeWindow s później), dostaje
   // pęd od węzłów przy linii cięcia — cutEdgeSpeed wzdłuż toru (i cutEdgeSpread od linii) na węzeł przy
@@ -856,12 +862,24 @@ export const HullBodies = {
    * Bryła 3D (pas broni — src/game/beamBand3D.js): trafiony węzeł = najbliższy w pasie (XY) w zasięgu krateru,
    * krater (budżet HP albo killRadius) to KULA wokół punktu trafienia na wysokości tego węzła, odrzut w 3D; bez węzła
    * w pasie — brak trafienia (pocisk minął bryłę nad nią / pod nią).
+   * opts.noCrater — UDERZENIE BEZ KRATERU (2026-12-02, płytkie trafienie: pancerz wytrzymał): kadłub dostaje
+   * wgniecenie i pęd, ale żaden węzeł ani belka nie ginie, HP węzłów i budżet krateru bez zmian (craterRadius pomijany).
+   * Wgniecenie — te same zasady co wokół leja (D.applyImpact): węzły w promieniu krateru (opts.radius albo z obrażeń)
+   * przesuwają się wzdłuż `vel` o impactPush · min(3, obrażenia / 200) · komórka × wpływ smoothstep(1 − d / promień),
+   * kotwice stoją; solver kroku robi z tego trwałe odkształcenie (albo zerwie przeciążone belki — już w kroku).
+   * Pęd — obrażenia × HULL_BODY_CONFIG.noCraterPushPerDamage wzdłuż `vel` w punkcie trafienia: prędkość i obrót
+   * ENCJI (sufity jak rzaz z pędem). opts.dent / opts.push — mnożniki głębokości wgniecenia i pędu (domyślnie 1; 0 —
+   * bez wgniecenia / bez pędu). Bez Math.random. Wynik: hit — czy w promieniu był żywy węzeł, killed 0, crater 0,
+   * node / uv / x / y / dirX / dirY jak zwykle; hak onImpact jak po każdym trafieniu. Bez `vel` — bez wgniecenia i
+   * pędu. Tylko ciało płaskie; bryła 3D — trafienie bez skutków (hit z sondy pasa). Bez opcji — wywołanie bit w bit
+   * jak dotąd.
    */
   impact(entity, x, y, damage, vel = null, opts = null) {
     const r = resetImpactResult('impact', x, y);
     const hull = entity?.beamHull;
     if (!hull || hull.entity !== entity || hull.body.dead) return false;
-    if (hull.solid3D) return solidImpact(entity, hull, x, y, damage, vel, opts, r);
+    const noCrater = !!opts?.noCrater;
+    if (hull.solid3D) return noCrater ? (r.hit = this.probe(entity, x, y)) : solidImpact(entity, hull, x, y, damage, vel, opts, r);
     r.dmgKey = hull.dmgKey;
     const dmg = Math.max(0, Number(damage) || 0);
     if (dmg <= 0) return (r.hit = this.probe(entity, x, y));
@@ -871,7 +889,7 @@ export const HullBodies = {
     const hexPitch = body.cellSize / Math.sqrt(hull.hexPerNode || 1);
     const hexes = Math.max(C.craterMinCells, Math.min(C.craterMaxCells, C.craterMinCells + Math.sqrt(dmg / C.craterRefDamage)));
     const baseRadius = Number(opts?.radius) > 0 ? Number(opts.radius) : hexes * hexPitch;
-    const craterR = Number(opts?.craterRadius) > 0 ? Number(opts.craterRadius) : 0;
+    const craterR = !noCrater && Number(opts?.craterRadius) > 0 ? Number(opts.craterRadius) : 0;
     _impactOpts.radius = craterR > 0 ? Math.max(baseRadius, craterR + body.cellSize) : baseRadius;
     _impactOpts.hpBudget = craterR > 0 ? 0 : dmg * C.craterHpPerDamage;
     _impactOpts.killRadius = craterR;
@@ -891,13 +909,15 @@ export const HullBodies = {
     let hit;
     this._weaponDepth++;
     try {
-      hit = D.applyImpact(body, x, -y, 0, dmg, _impactVel, _impactOpts);
+      hit = noCrater ? impactNoCrater(hull, _qLocal.x, _qLocal.y, dmg, _impactVel.x, _impactVel.y, r.radius,
+        opts.dent >= 0 ? Number(opts.dent) : 1, opts.push >= 0 ? Number(opts.push) : 1)
+        : D.applyImpact(body, x, -y, 0, dmg, _impactVel, _impactOpts);
     } finally {
       this._weaponDepth--;
     }
     r.hit = hit;
     r.killed = before - body.activeNodes;
-    r.crater = hit ? D.lastCraterReach : 0;
+    r.crater = hit && !noCrater ? D.lastCraterReach : 0;
     if (hit && entity.isWreck) {
       entity._wreckSleeping = false;
       entity._wreckSleepTimer = 0;
@@ -2481,6 +2501,7 @@ function repairBody(body, dt) {
     if (disp > maxDisp) maxDisp = disp;
     if (s.hp[i] < s.maxHp[i]) {
       s.hp[i] = Math.min(s.maxHp[i], s.hp[i] + s.maxHp[i] * step * REPAIR_HP_RATE);
+      mark(i);
       changed = true;
     }
   }
@@ -2587,6 +2608,7 @@ function straightenRegion(body, cx, cy, opts, res) {
       if (s.hp[i] < cap && hpStep > 0) {
         const gain = Math.min(cap - s.hp[i], s.maxHp[i] * hpStep);
         s.hp[i] += gain;
+        mark(i);
         res.hp += gain;
         res.hpUnits += gain / Math.max(1e-9, s.maxHp[i]);
         changed = true;
@@ -3212,6 +3234,81 @@ function applyCutPush(hull, lx0, ly0, lx1, ly1) {
   if (e.isWreck) { e._wreckSleeping = false; e._wreckSleepTimer = 0; }
 }
 
+// Uderzenie BEZ KRATERU (impact z opts.noCrater) — ciało płaskie, poza ciała = poza encji (po syncBodyPose). (lx, ly) —
+// punkt w układzie ciała, (vx, vy) — prędkość pocisku w świecie silnika (y w górę), radius — promień jak krater,
+// dentMul / pushMul — mnożniki głębokości wgniecenia i pędu. Wgniecenie wzorem D.applyImpact (bez HP, śmierci węzłów i
+// zrywania belek), pęd przez prędkość i obrót ENCJI wzorem applyCutPush. Bez alokacji i bez Math.random. Zwraca, czy
+// w promieniu był żywy węzeł.
+function impactNoCrater(hull, lx, ly, dmg, vx, vy, radius, dentMul, pushMul) {
+  const body = hull.body, s = body.nodeStore, cfg = D.config;
+  const pose = entityPose(hull, _pose);
+  const c = pose.c, sn = pose.s;
+  const vl = Math.sqrt(vx * vx + vy * vy);
+  const ux = vl > 1e-6 ? vx / vl : 0, uy = vl > 1e-6 ? vy / vl : 0;
+  // kierunek pocisku w układzie ciała (świat silnika → ciało: Rᵀ, R = [[c, −s], [s, c]])
+  const dx = c * ux + sn * uy, dy = -sn * ux + c * uy;
+  const push = cfg.impactPush * Math.min(3, dmg / 200) * cfg.cellSize * dentMul;
+  // Okno siatki spoczynkowej wokół punktu (jak D._impactNodes, bez listy: `length = 0` tablicy zwalnia jej pamięć).
+  const cells = D._latticeIndex(body).cells;
+  const cs = body.cellSize, lm = body.latticeMin, d = body.dims;
+  const pad = radius + (body._maxDisp || 0) + cs;
+  const x0 = Math.max(0, Math.floor((lx - pad - lm.x) / cs - 0.5)), x1 = Math.min(d.x - 1, Math.ceil((lx + pad - lm.x) / cs - 0.5));
+  const y0 = Math.max(0, Math.floor((ly - pad - lm.y) / cs - 0.5)), y1 = Math.min(d.y - 1, Math.ceil((ly + pad - lm.y) / cs - 0.5));
+  const z0 = Math.max(0, Math.floor((-pad - lm.z) / cs - 0.5)), z1 = Math.min(d.z - 1, Math.ceil((pad - lm.z) / cs - 0.5));
+  const x = s.x, y = s.y, z = s.z, active = s.active, invMass = s.invMass;
+  const rSq = radius * radius;
+  let hit = false;
+  for (let zz = z0; zz <= z1; zz++) {
+    for (let yy = y0; yy <= y1; yy++) {
+      const row = yy * d.x + zz * d.x * d.y;
+      for (let xx = x0; xx <= x1; xx++) {
+        const i = cells[row + xx];
+        if (i < 0 || !active[i]) continue;
+        const ex = x[i] - lx, ey = y[i] - ly, ez = z[i];
+        const d2 = ex * ex + ey * ey + ez * ez;
+        if (d2 > rSq) continue;
+        hit = true;
+        activateNode(body, i);
+        if (!(invMass[i] > 0) || push <= 0) continue;   // kotwica ciała zakotwiczonego stoi
+        const f = 1 - Math.sqrt(d2) / radius;
+        const m = push * f * f * (3 - 2 * f);
+        x[i] += dx * m;
+        y[i] += dy * m;
+        extendBeamBounds(body, x[i], y[i], z[i]);
+        D._noteDisplacement(body, i);
+      }
+    }
+  }
+  if (!hit) return false;
+  D.wake(body, cfg.wakeHoldFrames);
+  body.meshDirty = true;
+  body._hashTick = -1;
+  D._touchGeometry(body);
+  const e = hull.entity;
+  const J = dmg * C.noCraterPushPerDamage * pushMul;
+  if (!e || !(J > 0) || vl <= 1e-6 || !(body.invMass > 0)) return true;
+  // Impuls J wzdłuż pocisku w punkcie trafienia (ramię od początku ciała = środka masy, świat silnika).
+  const rx = c * lx - sn * ly, ry = sn * lx + c * ly;
+  const jx = ux * J, jy = uy * J;
+  let dvx = jx * body.invMass, dvy = jy * body.invMass;
+  const dv = Math.sqrt(dvx * dvx + dvy * dvy);
+  if (dv > C.cutPushMaxDv) { dvx *= C.cutPushMaxDv / dv; dvy *= C.cutPushMaxDv / dv; }
+  const inv = body.invInertiaLocal;
+  const invIz = inv && inv.length > 8 ? Number(inv[8]) || 0 : 0;
+  let dw = invIz * (rx * jy - ry * jx);
+  if (dw > C.cutPushMaxDw) dw = C.cutPushMaxDw; else if (dw < -C.cutPushMaxDw) dw = -C.cutPushMaxDw;
+  // Kotwica encji względem początku ciała (jak syncOut / applyCutPush; anchorLocalX/Y i entityVelX/Y w miejscu —
+  // wywołania zwracały liczby w pudełkach).
+  const com = hull.anchorMode === 'com';
+  const ax = com ? 0 : lm.x + hull.anchorDX, ay = com ? 0 : lm.y + hull.anchorDY;
+  const rax = c * ax - sn * ay, ray = sn * ax + c * ay;
+  const ev = e.vel, hasVel = !!ev && typeof ev.x === 'number';
+  const evx = hasVel ? ev.x : (Number(e.vx) || 0), evy = hasVel ? ev.y : (Number(e.vy) || 0);
+  setEntityVel(e, evx + dvx - dw * ray, evy - (dvy + dw * rax));
+  e.angVel = (Number(e.angVel) || 0) - dw;
+  return true;
+}
+
 // Ostatni rzaz z pędem kadłuba (brzeg dla odłamów z rozpadu — applyCutEdgeImpulse). Współrzędne
 // SIATKI (układ ciała − latticeMin): nie zmieniają się przy przebudowie ciała i są te same w odłamie.
 function rememberPushCut(hull, lx0, ly0, lx1, ly1, halfWidth) {
@@ -3477,15 +3574,27 @@ function onNodeDebris(body, i, wx, wy, wz, vx, vy, vz) {
     writeSpriteUv(hull, i, s.x[i], s.y[i], _lostUv);
     HullBodies.onNodeLost(hull.entity, hull, _lostUv.u, _lostUv.v, wx, -wy);
   }
+  // Prędkość odrzutu względem kadłuba. Składowa nad pokład dotyczy tylko
+  // obrazu oderwanej blachy; płaski węzeł nie ma fizycznego pędu w z.
+  const heading = hull.world ? NaN : 2 * Math.atan2(body.quat.z, body.quat.w) + plateFoldDirection(s.ix[i], s.iy[i]) * Math.PI / 2;
+  const kick = Math.sqrt(s.vx[i] * s.vx[i] + s.vy[i] * s.vy[i]);
+  const lift = hull.world ? 0 : body.cellSize * 2.5 + Math.min(160, kick * 0.55);
+  if (!hull.world && kick < body.cellSize * 1.5) {
+    // Przy powolnym kruszeniu puszcza ostatni spaw. W rzucie z góry
+    // blacha wysuwa się z wyrwy także wtedy, gdy węzeł stał w miejscu.
+    const release = body.cellSize * 1.5 - kick;
+    vx += Math.cos(heading) * release;
+    vy += Math.sin(heading) * release;
+  }
   if (typeof HullBodies.onDebris === 'function') {
-    HullBodies.onDebris(wx, -wy, vx, -vy, s.r[i], s.g[i], s.b[i], body.cellSize, s.beamCount[i] > s.localBeamCount[i] ? 1 : 0, 0, 0, 0);
+    HullBodies.onDebris(wx, -wy, vx, -vy, s.r[i], s.g[i], s.b[i], body.cellSize, s.beamCount[i] > s.localBeamCount[i] ? 1 : 0, 0, 0, lift, heading);
     return;
   }
   if (typeof window === 'undefined' || typeof window.spawnHullDebris !== 'function') return;
   // Rozmiar jak odłamki dema: ~0,9–1,8 komórki (siatka gry = siatka dema, 15 j.).
   const scale = body.cellSize * (0.9 + fxRandom.next() * 0.9);
   const structural = s.beamCount[i] > s.localBeamCount[i] && fxRandom.next() < 0.4;
-  window.spawnHullDebris(wx, -wy, vx, -vy, s.r[i], s.g[i], s.b[i], scale, structural);
+  window.spawnHullDebris(wx, -wy, vx, -vy, s.r[i], s.g[i], s.b[i], scale, structural, 0, lift, heading);
 }
 
 // Masa gry na jednostkę masy zderzeń rodzica. Rozpad dzieje się w kroku silnika, przed syncOut,

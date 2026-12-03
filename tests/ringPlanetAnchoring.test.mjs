@@ -36,7 +36,8 @@ test('Earth, Mars and Jupiter (ring „Halo”) use physical radius and keep atm
   assert.match(planetSource, /RING_PLANET_NAMES\s*=\s*new\s+Set\(\['earth',\s*'mars',\s*'jupiter'\]\)/);
   assert.match(planetSource, /this\.isRingAnchored\s*=\s*RING_PLANET_NAMES\.has\(this\.name\)/);
   assert.match(planetSource, /const\s+scale\s*=\s*anchoredToRing[\s\S]*?resolveRingPlanetWorldRadius\(this\.data\)/);
-  assert.match(planetSource, /anchoredToRing\s*\?\s*RING_PLANET_VISUAL_Z\s*:\s*-50000/);
+  // pochylona kamera (`?izo=`) — planety tła też w płaszczyźnie gry (tiltBodies)
+  assert.match(planetSource, /anchoredToRing \|\| tiltBodies\s*\?\s*RING_PLANET_VISUAL_Z\s*:\s*-50000/);
   assert.match(planetSource, /if\s*\(this\.isRingAnchored\)\s*\{[\s\S]*?enableRingPlanetLayer\(this\.group\)/);
   assert.match(planetSource, /const\s+visualRadius\s*=\s*RING_PLANET_NAMES\.has\(key\)[\s\S]*?resolveRingPlanetWorldRadius\(planet\)/);
 });

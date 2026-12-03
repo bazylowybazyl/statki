@@ -29,6 +29,7 @@ import { fxNoise } from '../fx/noise.js';
 import { fxRandom } from '../fx/fxRandom.js';
 import { SparkSystem3D } from '../sparkSystem3D.js';
 import { oddajKopieCpu } from '../tsl/kopiaCpu.js';
+import { tiltLayerK } from '../tsl/billboard3D.js';
 
 // Słońce efektów rakiet (demo: kierunek z pozycji słońca, 30° nad płaszczyzną gry).
 const SUN_ELEV = 30 * Math.PI / 180;
@@ -61,6 +62,8 @@ export class RocketFx {
     });
     this.meshes = [this.smoke.mesh, this.plumes.mesh, this.bodies.mesh, this.fireballs.mesh, this.arcs.mesh, this.nebula.mesh, this.glow.mesh];
     this.stats = { cpuMs: 0 };
+    // Przesunięcie warstw kamery pochylonej (tiltLayerK) — odczyt raz na klatkę bez alokacji.
+    this._tk = { x: 0, y: 0 };
     // Bufory liczone tylko na GPU (dym ~48 MB, mgławica ~20 MB): kopie CPU oddawane, gdy bufory GPU
     // już są (src/3d/tsl/kopiaCpu.js, zadanie 23). Kolejka zleceń dymu (q) zostaje — pisze ją CPU.
     const s = this.smoke;
@@ -81,6 +84,16 @@ export class RocketFx {
   /** Lista rakiet (pula slotów rocketSystem3D) — czytana w klatce efektów. */
   attachRockets(list) {
     this.rockets = list;
+  }
+
+  /**
+   * KONTRAKT obrony punktowej (kamera pochylona, audyt efektów 2026-12-03 § 3): z OBRAZU (bez warstwy sceny) najbliższej
+   * żywej rakiety w promieniu r od punktu gry (x, y) — wysokość lotu + podniesienie startu z wyrzutni; 0, gdy brak.
+   * Z góry podniesienie jest zerem, ale wysokość lotu nie — wołający przesuwa obraz przez tiltLayerShift / tiltLayerK
+   * (z góry 0). Bez alokacji.
+   */
+  imageZNear(x, y, r) {
+    return this.director.imageZNear(this.rockets, x, y, r);
   }
 
   _camera(ctx) {
@@ -162,6 +175,9 @@ export class RocketFx {
     } else {
       smoke.light(ctx.renderer, 0, 0, 0, 0);
     }
+    // Kamera pochylona (tk ≠ 0): bez skrótu perspektywy z góry (LIFT_K) — z obrazu daje miejsce w kadrze.
+    const tk = tiltLayerK(this._tk);
+    d.tilted = tk.x !== 0 || tk.y !== 0;
     // Instancje tej klatki.
     this.bodies.begin();
     this.plumes.begin();

@@ -30,7 +30,7 @@ import { FxLights } from './fxLights.js';
 import { FxPoolOrigin } from './gpuPoolOrigin.js';
 import { DistortionField } from './distortion.js';
 import { SimClock } from '../../game/simClock.js';
-import { cameraRoll, rolledHalfExtents } from '../viewRoll.js';
+import { cameraRoll, cameraTilt, rolledHalfExtents } from '../viewRoll.js';
 
 /** Warstwa zniekształceń (DIST, dema/bronie-webgpu): siatki na niej rysują przesunięcie w px do Core3D.distortionTarget. */
 export const FX_DISTORT_LAYER = 10;
@@ -179,7 +179,7 @@ export class FxFrame {
       if (!c) continue;
       const zoom = Math.max(1e-4, Number(c.zoom) || 1);
       // Obrócony kadr (cam.roll, viewRoll.js) — pudło osi świata obejmujące go.
-      const rh = rolledHalfExtents((bufW * 0.5 / zoom) * (1 + FX_VIEW_MARGIN), (bufH * 0.5 / zoom) * (1 + FX_VIEW_MARGIN), cameraRoll(c), this._rollHalf);
+      const rh = rolledHalfExtents((bufW * 0.5 / zoom) * (1 + FX_VIEW_MARGIN), (bufH * 0.5 / zoom) * (1 + FX_VIEW_MARGIN), cameraRoll(c), this._rollHalf, cameraTilt(c));
       const hw = rh.hw;
       const hh = rh.hh;
       const cx = Number(c.x) || 0;

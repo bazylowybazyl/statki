@@ -6,7 +6,7 @@
 //
 // POLE: jeden bufor storage vec4 na grę (FIELD_CAP komórek): per ciało SLOT = pudło komórek kratownicy
 // (cmin, cdim) — kadłub cały, wrak tylko pudło swoich węzłów. Komórka: (dx, dy, dz, stan) w układzie
-// ciała, stan 1 — żywy węzeł TEGO ciała, 0,5 — komórka, której w pierwotnej konstrukcji nie było,
+// ciała, stan ≥ 1 — żywy węzeł TEGO ciała (1 + kierunek i ugięcie uszkodzonej płyty okrętu), 0,5 — komórka, której w pierwotnej konstrukcji nie było,
 // 0 — węzeł martwy albo w innym kawałku (wraku). Zapis tylko zmienionych komórek. Wysyłka ROZRZUTEM (2026-10-29,
 // niżej): indeksy zmienionych komórek na liście, raz na klatkę krok Core3D.fx kopiuje ich wartości do małego bufora
 // i kernel compute przepisuje je do pola — zmienione komórki odłamów leżą rozrzucone po całym slocie, a zakres
@@ -31,6 +31,7 @@ import {
 import { zbierzZakresy } from '../zakresyWysylki.js';
 import { hullDamagePool, sampleHullDamage } from '../hullDamageMap.tsl.js';
 import { fxNoise } from '../fx/noise.js';
+import { plateFoldAmount, plateFoldDirection } from '../../render/hullPlateFold.js';
 
 export const FIELD_CAP = 1 << 21; // komórek (vec4) — 32 MB GPU / CPU
 
@@ -368,7 +369,16 @@ export function makeHullSkinMaterial(mat) {
     vLat.assign(f);
     // Spoczynek = pozycja modelu (środek sprite'a) przesunięta do układu ciała.
     const rest = uOffV.add(attribute('position', 'vec3'));
-    return select(on, rest.add(d), rest);
+    // Żywa płyta koduje kierunek (część całkowita) i ugięcie (ułamek).
+    const packed = max(ownT.w.sub(1), 0).toVar();
+    const fold = fract(packed);
+    const side = floor(packed);
+    const axis = vec2(side.equal(0).select(1, 0).sub(side.equal(2).select(1, 0)),
+      side.equal(1).select(1, 0).sub(side.equal(3).select(1, 0))).toVar();
+    const rel = clamp(f.xy.sub(own.xy), -0.5, 0.5);
+    const tip = rel.dot(axis).add(0.5).mul(rel.dot(vec2(axis.y.negate(), axis.x)).mul(0.24).add(0.88)).mul(uCs);
+    const curl = vec3(axis.mul(tip.mul(fold).mul(fold).mul(-0.72)), tip.mul(fold).mul(0.88));
+    return select(on, rest.add(d).add(curl), rest);
   })();
   // Widoczność NA PIKSEL: 8 rogów komórki punktu powierzchni (współrzędna kratownicy interpolowana
   // z wierzchołków — w modelu afiniczna), waga żywych rogów kontra martwych (komórki spoza pierwotnej
@@ -382,6 +392,7 @@ export function makeHullSkinMaterial(mat) {
     const fr = f.sub(base).toVar();
     const alive = float(0).toVar();
     const gone = float(0).toVar();
+    const crease = float(0).toVar();
     for (let k = 0; k < 8; k++) {
       const ox = k & 1, oy = (k >> 1) & 1, oz = (k >> 2) & 1;
       const t = cell(base.add(vec3(ox, oy, oz)));
@@ -391,11 +402,12 @@ export function makeHullSkinMaterial(mat) {
       const w = wx.mul(wy).mul(wz);
       alive.addAssign(w.mul(t.w.greaterThan(0.75).select(1.0, 0.0)));
       gone.addAssign(w.mul(t.w.lessThan(0.25).select(1.0, 0.0)));
+      crease.addAssign(w.mul(fract(max(t.w.sub(1), 0))));
     }
     const any = alive.add(gone).greaterThan(1e-4);
     // Poszarpany brzeg dziury: ten sam szum co brzeg rany skóry sprite'a (± ~⅓ komórki).
     const edge = alive.sub(gone).add(dmg.edgeNoise().mul(2.0));
-    return { any, edge };
+    return { any, edge, crease };
   };
   dmg.edgeState = edgeState;
   dmg.uOn = uOn;
@@ -507,7 +519,7 @@ function applyHullSkinDamage(mat, vLat, dmg) {
     // niezależnie od mapy ran (dziury po zderzeniach i rozpadzie też).
     const es = dmg.edgeState();
     const tear = select(es.any.and(dmg.uOn.greaterThan(0.5)), smoothstep(0.75, 0.0, es.edge), float(0.0)).toVar();
-    return { D, lej, hole: hole.mul(uSlot.w), rim, scorch, n2, tear };
+    return { D, lej, hole: hole.mul(uSlot.w), rim, scorch, n2, tear, crease: es.crease.mul(dmg.uOn) };
   };
   const baseColor = mat.colorNode;
   const baseEmissive = mat.emissiveNode;
@@ -516,7 +528,7 @@ function applyHullSkinDamage(mat, vLat, dmg) {
     const W = wound();
     const burnt = mix(vec3(1.0), vec3(0.10, 0.085, 0.075), max(W.scorch, W.tear.mul(0.9)))
       .mul(float(1.0).sub(W.hole.mul(0.92)));
-    return baseColor.mul(burnt);
+    return baseColor.mul(burnt).mul(W.crease.mul(-0.32).add(1));
   })();
   // światło pośrednie (mapa otoczenia) — osmalona blacha i lej go nie odbijają
   mat.aoNode = Fn(() => {
@@ -651,7 +663,8 @@ export function writeHullSkinField(hull) {
   // bryła 3D: początek jej układu w ciele także w z (latticeMin.z + anchorDZ); ciało płaskie — z = 0
   st.off.set(lm.x + hull.anchorDX, lm.y + hull.anchorDY, hull.solid3D ? lm.z + (hull.anchorDZ || 0) : 0);
   // Śpiące ciało bez zmian węzłów — pole aktualne.
-  if (body.isSleeping && st.revision === hull.revision && st.wroteSleep) return 0;
+  if (body.isSleeping && st.revision === hull.revision && st.wroteSleep &&
+      (body.nodesSeq === undefined ? !body.meshDirty : body.nodesSeq === st.nodesSeq)) return 0;
   st.revision = hull.revision;
   st.wroteSleep = !!body.isSleeping;
   const FS = HULL_SKIN_FIELD_STATS;
@@ -674,6 +687,7 @@ export function writeHullSkinField(hull) {
   const x0 = st.cmin.x, y0 = st.cmin.y, z0 = st.cmin.z;
   const cdx = st.cdim.x, cdy = st.cdim.y, cdz = st.cdim.z;
   const last = st.last;
+  const shipPlates = !hull.world && !hull.solid3D && body.planar !== false;
   let lo = Infinity, hi = -1, wrote = 0;
   for (let i = 0; i < s.count; i++) {
     const lx = s.ix[i] - x0, ly = s.iy[i] - y0, lz = s.iz[i] - z0;
@@ -686,6 +700,10 @@ export function writeHullSkinField(hull) {
       dy = s.y[i] - (lm.y + (s.iy[i] + 0.5) * cs);
       dz = s.z[i] - (lm.z + (s.iz[i] + 0.5) * cs);
       state = STATE_ALIVE;
+      if (shipPlates) {
+        const fold = Math.round(plateFoldAmount(body, i) * 127);
+        if (fold) state += plateFoldDirection(s.ix[i], s.iy[i]) + fold / 128;
+      }
     }
     if (Math.abs(last[o4] - dx) < 0.02 && Math.abs(last[o4 + 1] - dy) < 0.02 && Math.abs(last[o4 + 2] - dz) < 0.02 && last[o4 + 3] === state) continue;
     last[o4] = dx; last[o4 + 1] = dy; last[o4 + 2] = dz; last[o4 + 3] = state;

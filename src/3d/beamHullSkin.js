@@ -18,6 +18,7 @@
 // Moduł nie importuje three.
 
 import { buildSpriteSkinTopology, SPRITE_CORNERS } from './beamSpriteSkin2D.js';
+import { plateFoldAmount, plateFoldDirection } from '../render/hullPlateFold.js';
 
 const dirIndex = (dx, dy) => (dx + 1) + (dy + 1) * 3;
 
@@ -89,7 +90,7 @@ export const HULL_SKIN_TEAR = Object.freeze([0, 0.5, 0.75, 1]);
 export const HULL_PATCH_SHADE = 2;
 
 // Czworokąt węzła i (układ lokalny ciała). Martwy węzeł = czworokąt zwinięty do punktu.
-function writeQuad(i, topo, half, positions, shade, heat, tear) {
+function writeQuad(body, i, topo, half, positions, shade, heat, tear) {
   const s = topo.store, e = topo.beamStore, links = topo.links;
   const x = s.x, y = s.y, ox = s.ox, oy = s.oy, active = s.active;
   const ea = e.a, eb = e.b, broken = e.broken;
@@ -105,6 +106,10 @@ function writeQuad(i, topo, half, positions, shade, heat, tear) {
   }
   const dxn = x[i] - ox[i], dyn = y[i] - oy[i];
   const dent = nodeDent(s, e, i);
+  const fold = Math.max(plateFoldAmount(body, i), dent * 0.42);
+  const dir = plateFoldDirection(s.ix[i], s.iy[i]);
+  const fx = dir === 0 ? 1 : dir === 2 ? -1 : 0;
+  const fy = dir === 1 ? 1 : dir === 3 ? -1 : 0;
   const now = topo.heatNow, decay = topo.heatDecay;
   const ownHeat = heatOf(topo, s, i, now, decay);
   const patch = s.patch, patched = patch ? patch[i] === 1 : false;
@@ -127,9 +132,13 @@ function writeQuad(i, topo, half, positions, shade, heat, tear) {
       sumX += x[m] - ox[m]; sumY += y[m] - oy[m]; weight++;
     }
     const o = p + k * 3;
-    positions[o] = ox[i] + sx * half + sumX / weight;
-    positions[o + 1] = oy[i] + sy * half + sumY / weight;
-    positions[o + 2] = 0;
+    // Jedna krawędź trzyma się kadłuba. Dwa wolne narożniki odchodzą
+    // nierówno, więc na zachowanej farbie widać także ukośne załamanie.
+    const tip = (sx * fx + sy * fy + 1) * half * (0.88 + 0.12 * (sy * fx - sx * fy));
+    const retreat = tip * fold * fold * 0.72;
+    positions[o] = ox[i] + sx * half + sumX / weight - fx * retreat;
+    positions[o + 1] = oy[i] + sy * half + sumY / weight - fy * retreat;
+    positions[o + 2] = tip * fold * 0.88;
     // Brzeg rozdarcia ciemnieje — widać, gdzie szew puścił. Łata: kod podkładu i spawu (HULL_PATCH_SHADE).
     shade[v + k] = patched ? HULL_PATCH_SHADE + seam : Math.max(0.2, 1 - 0.42 * dent - (torn ? 0.3 : 0));
     // Żar zapisany na chwilę zapisu (zanik dalej liczy shader od tego znacznika).
@@ -145,7 +154,7 @@ export function writeHullSkin(body, topo, positions, shade, heat, tear = null) {
   const half = body.cellSize * 0.5;
   nextHeatEpoch(topo);
   let visible = 0;
-  for (let i = 0; i < topo.count; i++) visible += writeQuad(i, topo, half, positions, shade, heat, tear);
+  for (let i = 0; i < topo.count; i++) visible += writeQuad(body, i, topo, half, positions, shade, heat, tear);
   return visible;
 }
 
@@ -172,7 +181,7 @@ export function writeHullSkinQuads(body, topo, positions, shade, heat, list, cou
       }
       if (stamps[j] === stamp) continue;
       stamps[j] = stamp;
-      writeQuad(j, topo, half, positions, shade, heat, tear);
+      writeQuad(body, j, topo, half, positions, shade, heat, tear);
       if (j < min) min = j;
       if (j > max) max = j;
     }

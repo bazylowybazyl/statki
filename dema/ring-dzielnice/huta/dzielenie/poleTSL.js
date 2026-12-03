@@ -13,6 +13,7 @@
 import * as THREE from 'three';
 import { NodeMaterial } from 'three/webgpu';
 import { Fn, abs, attribute, cameraProjectionMatrix, clamp, exp, float, floor, max, min, mix, modelViewMatrix, smoothstep, varyingProperty, vec3, vec4 } from 'three/tsl';
+import { wytopNodesOf } from '../wytop/wspolneTSL.js';
 import { blendAddytywnePremul } from '../../../../src/3d/tsl/mieszanie.js';
 import { pxWorld } from './krawedzTSL.js';
 
@@ -45,7 +46,8 @@ export function createFieldGeometry() {
 }
 
 /** Materiał pola ruchomego. `U` — uniformy wytopu (`U.cam`), `buf` — `InstancedInterleavedBuffer` (krok `POLE_STRIDE`). */
-export function createFieldMaterial(U, buf) {
+export function createFieldMaterial(U0, buf) {
+  const U = wytopNodesOf(U0);
   const iA = new THREE.InterleavedBufferAttribute(buf, 4, 0);
   const iB = new THREE.InterleavedBufferAttribute(buf, 4, 4);
   const iC = new THREE.InterleavedBufferAttribute(buf, 4, 8);

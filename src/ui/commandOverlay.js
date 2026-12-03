@@ -22,6 +22,16 @@ export const COMMAND_RGB = Object.freeze({
 });
 
 const TAU = Math.PI * 2;
+// Koło płaszczyzny gry o promieniu r px przy skali pionowej ys (cos pochylenia kamery, src/ui/planeShapes.js) —
+// przy ys = 1 dokładnie dawne `arc`.
+function planeRing(ctx, x, y, r, ys) {
+  if (ys === 1) ctx.arc(x, y, r, 0, TAU);
+  else ctx.ellipse(x, y, r, r * ys, 0, 0, TAU);
+}
+function planeYs(v) {
+  const ys = Number(v);
+  return ys > 0 && ys < 1 ? ys : 1;
+}
 const HULL_OK = '#3ddc84';
 const HULL_WARN = '#ffb347';
 const HULL_CRIT = '#ff4a4a';
@@ -106,7 +116,8 @@ export function drawCommandPath(ctx, x0, y0, x1, y1, rgb, opts = {}) {
 
 /**
  * Punkt docelowy: pierścień z ciemnym podkładem, kropka i cztery kreski jak w celowniku;
- * opcjonalnie strefa dojścia (areaRadius, px) — blade koło z przerywanym brzegiem.
+ * opcjonalnie strefa dojścia (areaRadius, px) — blade koło z przerywanym brzegiem, leżące na płaszczyźnie gry
+ * (opts.planeYs — skala pionowa przy pochylonej kamerze; sam znacznik zostaje kołem ekranu).
  */
 export function drawWaypointMarker(ctx, x, y, rgb, opts = {}) {
   const alpha = opts.alpha == null ? 1 : Number(opts.alpha) || 0;
@@ -119,7 +130,7 @@ export function drawWaypointMarker(ctx, x, y, rgb, opts = {}) {
     ctx.lineWidth = 1;
     ctx.setLineDash([2, 5]);
     ctx.beginPath();
-    ctx.arc(x, y, area, 0, TAU);
+    planeRing(ctx, x, y, area, planeYs(opts.planeYs));
     ctx.fill();
     ctx.stroke();
     ctx.setLineDash([]);
@@ -169,8 +180,8 @@ export function drawTargetDiamond(ctx, x, y, rgb, size = 6, alpha = 1) {
   ctx.restore();
 }
 
-/** Strefa dojścia wokół celu (dystans podejścia / taranu), kropkowany pierścień. */
-export function drawArrivalRing(ctx, x, y, r, rgb, alpha = 1) {
+/** Strefa dojścia wokół celu (dystans podejścia / taranu), kropkowany pierścień na płaszczyźnie (ys — cos pochylenia). */
+export function drawArrivalRing(ctx, x, y, r, rgb, alpha = 1, ys = 1) {
   if (!(r > 10)) return;
   ctx.save();
   ctx.lineCap = 'round';
@@ -178,17 +189,19 @@ export function drawArrivalRing(ctx, x, y, r, rgb, alpha = 1) {
   ctx.lineWidth = 1.6;
   ctx.setLineDash([0.001, 8]);
   ctx.beginPath();
-  ctx.arc(x, y, r, 0, TAU);
+  planeRing(ctx, x, y, r, planeYs(ys));
   ctx.stroke();
   ctx.restore();
 }
 
 /**
  * Orbita: kropkowany okrąg płynący w kierunku obiegu i trzy grot krążące po nim;
- * dir = +1 zgodnie ze wskazówkami (oś y w dół), −1 przeciwnie.
+ * dir = +1 zgodnie ze wskazówkami (oś y w dół), −1 przeciwnie. Okrąg leży na płaszczyźnie gry: opts.planeYs —
+ * skala pionowa przy pochylonej kamerze (elipsa; groty styczne do niej).
  */
 export function drawOrbitGuide(ctx, cx, cy, r, dir, rgb, opts = {}) {
   if (!(r > 4)) return;
+  const ys = planeYs(opts.planeYs);
   const time = Number(opts.time) || 0;
   const alpha = opts.alpha == null ? 1 : Number(opts.alpha) || 0;
   const sign = dir >= 0 ? 1 : -1;
@@ -197,14 +210,14 @@ export function drawOrbitGuide(ctx, cx, cy, r, dir, rgb, opts = {}) {
   ctx.strokeStyle = `rgba(${rgb}, ${0.14 * alpha})`;
   ctx.lineWidth = 1;
   ctx.beginPath();
-  ctx.arc(cx, cy, r, 0, TAU);
+  planeRing(ctx, cx, cy, r, ys);
   ctx.stroke();
   ctx.strokeStyle = `rgba(${rgb}, ${0.6 * alpha})`;
   ctx.lineWidth = 2.2;
   ctx.setLineDash([0.001, 10]);
   ctx.lineDashOffset = -sign * ((time * 18) % 10);
   ctx.beginPath();
-  ctx.arc(cx, cy, r, 0, TAU);
+  planeRing(ctx, cx, cy, r, ys);
   ctx.stroke();
   ctx.setLineDash([]);
   ctx.strokeStyle = `rgba(${rgb}, ${0.95 * alpha})`;
@@ -214,8 +227,12 @@ export function drawOrbitGuide(ctx, cx, cy, r, dir, rgb, opts = {}) {
   for (let k = 0; k < 3; k++) {
     const a = phase + k * (TAU / 3);
     const px = cx + Math.cos(a) * r;
-    const py = cy + Math.sin(a) * r;
-    strokeChevron(ctx, px, py, -Math.sin(a) * sign, Math.cos(a) * sign, 6.5);
+    const py = cy + Math.sin(a) * r * ys;
+    // styczna elipsy (−sin a, cos a · ys), jednostkowa
+    const tx = -Math.sin(a);
+    const ty = Math.cos(a) * ys;
+    const tl = Math.sqrt(tx * tx + ty * ty) || 1;
+    strokeChevron(ctx, px, py, (tx / tl) * sign, (ty / tl) * sign, 6.5);
   }
   ctx.restore();
 }

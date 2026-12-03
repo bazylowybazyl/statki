@@ -34,9 +34,11 @@ import { createWytopGaz } from '../wytop/gazKrok.js';
 import { createGasInput, createGasPacker, gasBodyOf } from '../wytop/gazWejscie.js';
 import { metalOf } from '../wytop/metale.js';
 import { WytopObraz } from '../wytop/obraz.js';
+import { createWytopValues, setLineMetal, syncLineValues } from '../wytop/wspolneTSL.js';
 import { buildMeltDeckScene } from '../wytop/scena.js';
 import { HALA, LINIA, NACZYNIE, PATH } from '../formowanie/geometria.js';
 import { ZlozenieObraz } from '../formowanie/obrazZlozenia.js';
+import { KociolObraz } from '../kociol/obraz.js';
 import { LIN_STAN } from '../formowanie/linia.js';
 import { LiniaObraz } from '../formowanie/obrazLinii.js';
 import { createLineSparks } from '../formowanie/iskry.js';
@@ -78,7 +80,7 @@ export const chamberZ = (yk) => yk - KOMORA.deckY + LIFT;
 export function createComplexMount({
   root, style, metal = 0, program = 'zmiana', odbior = 'auto', magazyn = true, plac = false, separator = true,
   worker: useWorker = true, gas = true, gasPreset = 1, plume: plumeOn = true, heat = true, tanksFromChamber = false,
-  heightVariant: heightParam = 'gra', live: liveMode = true, rozbieg = true,
+  heightVariant: heightParam = 'gra', live: liveMode = true, rozbieg = true, kociol: kociolParam = 'nowy', obudowa = 0,
   toWorld, toLocal, heading = (h) => h, angle = 0,
   sunChamber, sunStation, sunOpts, oreSunOpts, layers = { bg: 1, fg: 2 },
   onError = (t) => console.error(t), onProgress = null
@@ -97,6 +99,8 @@ export function createComplexMount({
   const M = metalOf(metal);
   const gasOn = gas && liveMode;
   const smugaOn = plumeOn && liveMode;
+  // WZORZEC WYGLĄDU KOTŁA (`../kociol/`): bryła, materiał i światło kotła z pomostem; `kociol: 'stary'` — makieta (porównanie)
+  const kociolNowy = kociolParam !== 'stary';
 
   // grupy: komora (podniesiona o LIFT, początek w środku komory) i stanowisko rudy (układ kompleksu = `root`)
   const chamberHost = new THREE.Group();
@@ -123,7 +127,7 @@ export function createComplexMount({
     pageProf: new Float64Array(8), overList: [],
     B: { ore: [], all: [] },
     yard: null, vac: null, seam: null, deck: null, chim: null, pier: null,
-    obraz: null, pyl: null, wobraz: null, zl: null, linia: null, dz: null, odb: null, mob: null, smuga: null, gaz: null,
+    obraz: null, pyl: null, wobraz: null, zl: null, kociol: null, linia: null, dz: null, odb: null, mob: null, smuga: null, gaz: null,
     hz: { variant: heightVariant, true: HZ_TRUE, k7: HZ_K7 },
     tanksFromChamber, separator, plac, magazyn, gasOn, smugaOn
   };
@@ -131,6 +135,12 @@ export function createComplexMount({
 
   // --- wizualia kroku (te same co w demie wytopu): iskry i zgorzelina linii, iskry szczeliny noża, wejście pola gazu
   const lineSparks = createLineSparks(23);
+  // (wzorzec wyglądu kotła) bufory klatki obrazu kotła — bez alokacji w pętli
+  const kociolF = { cam: null, pxK: 0, time: 0, belt: 0, heat: 0, grav: 0, zeroG: 0, light: null, ballY: 0, ballR: 0, wallHeat: 0, throatHeat: 0 };
+  const kociolSun = [0, 1, 0];
+  const kociolCol = [1, 1, 1];
+  const kociolAmb = [0, 0, 0];
+  const kociolLight = [0, 0, 0, 0];
   const scaleDebris = createScaleDebris(31);
   const kerfSpark = new Float64Array(2);
   const gasIn = createGasInput();
@@ -448,10 +458,11 @@ export function createComplexMount({
     deckHost.position.z = X.deckDrop;
     deckHost.userData.hutaZ = 1;
     chamberHost.add(deckHost);
-    deckHost.add(deck.root);
+    // (wzorzec wyglądu kotła) pomost rysuje bryła kotła — budowla zestawu zostaje poza sceną (niesie tylko słońce sceny)
+    if (!kociolNowy) deckHost.add(deck.root);
     deck.setLayers(layers.bg, layers.fg);
     deck.setSun(sunOpts);
-    B.all.push(deck);
+    if (!kociolNowy) B.all.push(deck);
     X.deck = deck;
     lap('budowle');
     if (ready) await ready;
@@ -485,11 +496,20 @@ export function createComplexMount({
     // komora, otoczenie (z otworem taśmy rudy w zatoce), linia, dzielenie
     X.wobraz = new WytopObraz({ root: wRoot, sim: K.chamber });
     X.wobraz.setLayers(layers.bg);
-    X.zl = new ZlozenieObraz({ root: wRoot, U: X.wobraz.U, bayInlet: true, exitOpen: plac || magazyn });
+    // (etap 0 baterii) zestaw wartości LINII: kopia sceny, kamery i stanu kotła w każdej klatce (`syncLineValues`), metal
+    // linii = metal przebiegu; siatki linii bez własnego stanu biorą go z grupy
+    X.lineU = setLineMetal(createWytopValues(), M);
+    wRoot.userData.wytop = X.lineU;
+    syncLineValues(X.lineU, X.wobraz.U);
+    X.zl = new ZlozenieObraz({ root: wRoot, U: X.lineU, bayInlet: true, exitOpen: plac || magazyn, vessel: !kociolNowy });
     X.zl.setLayers(layers.bg);
-    X.linia = new LiniaObraz({ root: wRoot, U: X.wobraz.U, zl: X.zl, sparkMaterial: X.wobraz.sparks.mesh.material, sparkData: lineSparks.data, scaleData: scaleDebris.data });
+    if (kociolNowy) {
+      X.kociol = new KociolObraz({ root: wRoot, numer: 1, metal: M.index, line: { U: X.lineU, LU: X.zl.LU }, obudowa });
+      X.kociol.setLayers(layers.bg);
+    }
+    X.linia = new LiniaObraz({ root: wRoot, U: X.lineU, zl: X.zl, sparkMaterial: X.wobraz.sparks.mesh.material, sparkData: lineSparks.data, scaleData: scaleDebris.data });
     X.linia.setLayers(layers.bg);
-    X.dz = new DzielenieObraz({ root: wRoot, U: X.wobraz.U, LM: X.linia.LM, zl: X.zl, stations: X.linia.ST.array });
+    X.dz = new DzielenieObraz({ root: wRoot, U: X.lineU, LM: X.linia.LM, zl: X.zl, stations: X.linia.ST.array });
     X.dz.setLayers(layers.bg);
     if (plac) X.odb = new OdbiorObraz({ dz: X.dz, zl: X.zl });
     if (magazyn) { X.mob = new MagazynObraz({ root: wRoot, dz: X.dz }); X.mob.setLayers(layers.bg); }
@@ -523,7 +543,9 @@ export function createComplexMount({
     if (X.obraz) await Core3D.warmup.now([...X.obraz.warmupMeshes(), ...X.pyl.warmupMeshes()], { name: 'ruda: ziarna', variant: WARIANT_INSTANCJI }); lap('ruda: ziarna');
     const deckMeshes = [];
     for (const set of Object.values(deck.meshes)) deckMeshes.push(...set);
-    await Core3D.warmup.now(deckMeshes, { name: 'wytop: pokład' }); lap('wytop: pokład');
+    if (!kociolNowy) await Core3D.warmup.now(deckMeshes, { name: 'wytop: pokład' });
+    else await Core3D.warmup.now(X.kociol.warmupMeshes(), { name: 'kocioł: wzorzec' });
+    lap('wytop: pokład');
     progress('rozgrzewka: komora, linia, dzielenie');
     const wm = X.wobraz.warmupMeshes();
     await Core3D.warmup.now(wm.plain, { name: 'wytop: komora' }); lap('wytop: komora');
@@ -667,6 +689,7 @@ export function createComplexMount({
     const dist = Math.sqrt(fa.cam[0] * fa.cam[0] + fa.cam[1] * fa.cam[1] + fa.cam[2] * fa.cam[2]);
     fa.ppuBall = pxK / Math.max(1, dist);
     wobraz.frame(fa);
+    syncLineValues(X.lineU, wobraz.U);
     // (etap 7) zbiorniki tlenu w kompleksie: obraz zbiorników komory (`?zbiorniki=1` — jak w demie wytopu) zastępuje stan
     // kompleksu. (runda 2, etap 4 — SPEC § 9) SEPARATOR: listwy pokazują zbiorniki separatora (opar z księgi kompleksu),
     // odgałęzienie świeci do napełnianego, rozdzielacz do swojego końca (dym idzie dalej kanałem do komina); bez
@@ -694,6 +717,25 @@ export function createComplexMount({
     if (X.odb && K.yard && K.divider) X.odb.frame(K.yard, K.divider, alpha * DT);
     if (X.mob && K.magazyn) X.mob.frame(K.magazyn, K.divider, X.live ? alpha * DT : 0, realDt > 0 ? realDt : 0);
     if (X.zl) X.zl.frame(line ? LiniaObraz.valveAngleOf(line) : K.valve.angle(), K.slagDock.fill(), K.slagDock.state.heat, linia ? linia.spoutHeat : 0, linia ? linia.pipeHeat : 0);
+    if (X.kociol) {
+      // wzorzec wyglądu kotła: słońce i niebo komory, kamera w układzie komory, kanały lamp i żar z tych samych uniformów co komora
+      const U = wobraz.U;
+      const sd = U.sunDir.value; const sc = U.sunColor.value; const am = U.ambient.value;
+      kociolSun[0] = sd.x; kociolSun[1] = sd.y; kociolSun[2] = sd.z;
+      kociolCol[0] = sc.x; kociolCol[1] = sc.y; kociolCol[2] = sc.z;
+      kociolAmb[0] = am.x; kociolAmb[1] = am.y; kociolAmb[2] = am.z;
+      X.kociol.setSun(kociolSun, kociolCol, kociolAmb);
+      const lt = U.light.value;
+      kociolF.cam = fa.cam;
+      kociolF.pxK = pxK;
+      kociolF.time = S[STAN.time];
+      kociolF.belt = S[STAN.beltRun]; kociolF.heat = S[STAN.coilGlow]; kociolF.grav = S[STAN.grav]; kociolF.zeroG = S[STAN.dsp] === DSP.RUN ? 1 : 0;
+      kociolLight[0] = lt.x; kociolLight[1] = lt.y; kociolLight[2] = lt.z; kociolLight[3] = lt.w * U.t3.value.z;
+      kociolF.light = kociolLight;
+      kociolF.ballY = U.off.value.y; kociolF.ballR = U.heap.value.z;
+      kociolF.wallHeat = U.fun.value.z; kociolF.throatHeat = U.fun.value.w;
+      X.kociol.frame(kociolF);
+    }
     const heatOn = heat && view.heatOn !== false;
     // środek komory w świecie gry (pole drgania nad kulą i nad pasem — rzut z kamery z góry)
     toWorld(XC, ZC, _w);

@@ -2417,7 +2417,11 @@ export const DestructorBeams3D = {
     if (!s.active[i]) return;
     const cells = Math.max(0.1, Number(this.config.columnCrushCells) || 2);
     s.hp[i] -= s.maxHp[i] * depth / (cells * body.cellSize);
-    if (s.hp[i] > 0) return;
+    if (s.hp[i] > 0) {
+      body.meshDirty = true;
+      if (this.config?.localSolver) markSkinDirty(body, i);
+      return;
+    }
     this.destroyNode(body, i);
     if (!body.noSplit && !this.splitQueue.includes(body)) this.splitQueue.push(body);
   },

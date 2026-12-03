@@ -201,6 +201,10 @@ export class RockBody {
     this.sourceId = o.sourceId ?? 0;
     this.generation = o.generation ?? 0;
     this.parentId = o.parentId ?? 0;
+    // Kotwica OBRAZU (tylko obraz, nie fizyka): z środka skały pola w chwili przejęcia (activate); odłamy dziedziczą po
+    // rodzicu. Przy pochylonej kamerze obraz ciała jest przesunięty jak skała pasa o tym z (src/render/miningTilt.js) —
+    // skała nie skacze przy przejęciu, a odłamy nie rozjeżdżają się w chwili cięcia. NaN — bez kotwicy (środek ciała).
+    this.viewZ = Number.isFinite(o.viewZ) ? o.viewZ : NaN;
     // Wygląd (materiał skał): typ, kształt z banku, ziarno, rozciągnięcie, promień.
     this.type = o.type;
     this.typeId = ROCK_TYPES[o.type] || 'rock';
@@ -693,6 +697,7 @@ export class AsteroidMining {
     if (rub) this.stats.rubble++;
     // Układ skały zaczepiony w środku skały pola: p = początek + R · com po przeliczeniu masy.
     body.p[0] = rock.x; body.p[1] = -rock.y; body.p[2] = z;
+    body.viewZ = z;   // obraz przy pochylonej kamerze: przesunięcie jak skała pasa (miningTilt.js)
     body.com[0] = 0; body.com[1] = 0; body.com[2] = 0;
     body.recomputeMass();
     this.bodies.push(body);
@@ -2170,7 +2175,7 @@ export class AsteroidMining {
       }
     }
     const piece = new RockBody({
-      id: this._nextId++, sourceId: parent.sourceId, generation: parent.generation + 1, parentId: parent.id,
+      id: this._nextId++, sourceId: parent.sourceId, generation: parent.generation + 1, parentId: parent.id, viewZ: parent.viewZ,
       type: parent.type, material: parent.material, oreTypeId: parent.oreTypeId, shape: parent.shape, seed: parent.seed,
       r: parent.r, sx: parent.sx, sy: parent.sy, sz: parent.sz, sunT: parent.sunT,
       cs: parent.cs, nx, ny, nz,

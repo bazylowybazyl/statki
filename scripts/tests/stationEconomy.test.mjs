@@ -29,7 +29,7 @@ import {
   PRICE_MODEL, duressMultiplier, getDuress, updateDuress, resourcePrice
 } from '../../src/game/stationEconomy.js';
 
-// Odzwierciedla ECONOMY_BASE_CAPACITY_BY_TIER z infrastructureUI.js.
+// Odzwierciedla ECONOMY_BASE_CAPACITY_BY_TIER z src/game/stationCapacity.js.
 const CAPACITY_BY_TIER = { [TIER.RAW]: 250, [TIER.REFINED]: 150, [TIER.COMPONENT]: 60 };
 
 /**

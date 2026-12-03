@@ -12,7 +12,7 @@
 import * as THREE from 'three/webgpu';
 import { requestIdle } from './harmonogram.js';
 import { RenderWorld } from '../render/renderWorld.js';
-import { cameraRoll } from './viewRoll.js';
+import { cameraRoll, cameraTilt, cameraTiltFromSearch } from './viewRoll.js';
 // Niepowtarzalne uuid węzłów TSL + strażnik kolizji (pułapka 38) — PRZED resztą zależności: węzły tworzone
 // w modułach Core3D dostają już uuid z licznikiem (src/3d/tsl/uuidWezlow.js).
 import { tslUuidStan } from './tsl/uuidWezlow.js';
@@ -37,7 +37,7 @@ import { FxFrame, FX_DISTORT_LAYER, FX_OVERLAY_LAYER } from './fx/fxFrame.js';
 import { Rozgrzewka, compileAsyncNaCelu } from './rozgrzewka.js';
 import { zainstalujKluczSwiatel } from './tsl/kluczSwiatel.js';
 import { syncSky3D } from './sky3D.js';
-import { setBillboard3DCamera } from './tsl/billboard3D.js';
+import { setBillboard3DCamera, setTiltLayerShift } from './tsl/billboard3D.js';
 import { installRulonGlobal, RULON, rulonActive, rulonInverse } from './warp/rulon.js';
 import { createZegarGpuKlatki } from './zegarGpuKlatki.js';
 import { packFogView } from './fog/fogOfWarView.js';
@@ -153,10 +153,18 @@ function passShadowScan(scene, mask, catcher, frustum) {
 }
 // Zastępcze flagi warstw dla wolnej kamery (lot nad miastem): renderuj wszystko poza
 // ośrodkiem warpa (liczony wokół kamery gry w płaszczyźnie gry).
-const LAYERS_ALL_ACTIVE = Object.freeze({ planets: true, halo: true, ringPlanets: true, shields: true, warp: false });
+const LAYERS_ALL_ACTIVE = Object.freeze({ planets: true, halo: true, ringPlanets: true, ringTilt: false, shields: true, warp: false });
 const PLANET_RENDER_LAYER = 3;
 const PLANET_HALO_RENDER_LAYER = 5;
 const RING_PLANET_RENDER_LAYER = 6;
+// Ring „Halo” przy pochylonej kamerze (haloRingGame.js — `tiltLayers`): pass ORTHO (jedna kamera świata — bez
+// odchylenia perspektywy, które przesuwało wstęgę względem planety i statków z ruchem gracza) zaraz PO passie planety
+// z ringiem, z czyszczeniem głębi — ring nad kulą planety. Ring liczy położenia względem oka SWOJEJ kamery (RTE,
+// wysokość perspektywy z FOV i zoomu) — różnicę wysokości oka passa ortho dokłada `haloProjectRel` (uOrthoEyeDz).
+// W passie tła ring szedł przed kulą, a przy pochyleniu elipsa ringu wchodzi w koło tarczy planety i kula ją
+// zamalowywała (zgłoszenie usera 2026-12-03: „Ziemia zasłania ring”). Rysowany tylko po zgłoszeniu ringu w klatce
+// (markRingTiltLayerActive).
+export const RING_TILT_RENDER_LAYER = 12;
 // Ośrodek warpa „Nurt” (src/3d/warp/medium.js): pass perspektywiczny po planetach, przed
 // passem ortho — rysowany tylko, gdy sterownik warpa zgłosi aktywność (setWarpLayerActive).
 export const WARP_MEDIUM_RENDER_LAYER = 8;
@@ -180,6 +188,15 @@ const SHIELD_RENDER_LAYER = 7;
 // Warstwy rysowane kamerą ortho (reszta — perspektywą): świat gry, ring-planety,
 // tarcze. Rozgrzewka passa (prewarmPass) bierze z tego kamerę dla warstwy.
 const ORTHO_PASS_LAYERS = new Set([0, RING_PLANET_RENDER_LAYER, SHIELD_RENDER_LAYER, FX_DISTORT_LAYER, FX_OVERLAY_LAYER]);
+// POCHYLENIE KAMERY (domyślne od 2026-12-02, `?izo=0` — z góry; src/render/viewRoll.js): wszystko, co ma miejsce w świecie gry, rysuje
+// JEDNA kamera — FG (mostki, światła pozycyjne, stacje), planety i ich poświaty też idą kamerą ortho (ciała niebieskie
+// jako kule w miejscu z rozgrywki — planet3d.assets.js, tiltBodyPlace). Perspektywa zostaje tłu (warstwa 1) i warpowi.
+// Rozstrzygane RAZ przy init z adresu strony (worker: adres strony z RenderWorld.pageSearch) — warstwa passa i jej
+// rozgrzewka mają ten sam typ kamery od pierwszej kompilacji.
+const TILT_ORTHO_EXTRA_LAYERS = new Set([2, PLANET_RENDER_LAYER, PLANET_HALO_RENDER_LAYER, RING_TILT_RENDER_LAYER]);
+export function tiltPassesFromSearch(search) {
+  return cameraTiltFromSearch(search) > 0;
+}
 // Warstwy passów sceny gry w kolejności rozgrzewki (wpisy „start gry” rejestru, klatka zero — prewarmVisibleNow).
 const GAME_PASS_LAYERS = Object.freeze([0, SHIELD_RENDER_LAYER, 2, 1, PLANET_RENDER_LAYER, PLANET_HALO_RENDER_LAYER, RING_PLANET_RENDER_LAYER]);
 // Kamera perspektywy z góry (gałąź płaska syncCamera): wysokość nad płaszczyzną gry liczona z FOV tak, żeby
@@ -587,8 +604,30 @@ const gpuReadyPromise = new Promise((resolve) => { resolveGpuReady = resolve; })
 const _bbRight = new THREE.Vector3();
 const _bbUp = new THREE.Vector3();
 const _bbFwd = new THREE.Vector3();
+// Wysokość kamery ortho kamery z góry nad płaszczyzną gry (gałąź płaska syncCamera).
+const ORTHO_CAM_Z = 150000;
+// POCHYLENIE KAMERY (cam.tilt, prototyp `?izo=` — src/render/viewRoll.js): ścięcie w przestrzeni widoku kamery z góry
+//   y' = y·cos(tilt) + (z świata)·sin(tilt),   z świata = z widoku + wysokość kamery
+// dołożone do macierzy rzutu (P' = P·S). W kamerze ortho daje dokładnie obraz kamery pochylonej o `tilt` (dema/
+// statki-3d/obraz/kamera.js); z = 0 pokrywa się w ortho i perspektywie jak dziś. Głębia (wiersz z) i przestrzeń widoku
+// (światło, ściskanie głębi modeli, kolejność przesłaniania wzdłuż promienia) zostają jak z góry. Frustum three
+// liczy z macierzy, więc culling siatek idzie za ścięciem sam.
+const _tiltShear = new THREE.Matrix4();
+// Też kamera ortho ringu „Halo” przy pochyleniu (haloRingGame.js — to samo ścięcie, oko na wysokości kamery ringu).
+export function tiltProjection(cam, tilt, camZ) {
+  const c = Math.cos(tilt);
+  const s = Math.sin(tilt);
+  _tiltShear.set(
+    1, 0, 0, 0,
+    0, c, s, s * camZ,
+    0, 0, 1, 0,
+    0, 0, 0, 1
+  );
+  cam.projectionMatrix.multiply(_tiltShear);
+  cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
+}
 // Mgła wojny: widok renderu (packFogView) — pola przepisywane w miejscu.
-const _fogView = { persp: false, refX: 0, refY: 0, zoom: 1, roll: 0, bufW: 1, bufH: 1, camZ: 1, inv: new THREE.Matrix4() };
+const _fogView = { persp: false, refX: 0, refY: 0, zoom: 1, roll: 0, tilt: 0, bufW: 1, bufH: 1, camZ: 1, inv: new THREE.Matrix4() };
 const _fogRot = new THREE.Matrix4();
 
 export const Core3D = {
@@ -605,7 +644,7 @@ export const Core3D = {
   composerTarget: null, _scenePasses: null, _post: null,
   planetHaloTarget: null, haloDepthMaskMaterial: null,
 
-  renderPassBg: null, renderPassPlanets: null, planetHaloPass: null, renderPassRingPlanets: null, renderPassWarp: null, renderPassOrtho: null, renderPassShields: null, renderPassFg: null,
+  renderPassBg: null, renderPassPlanets: null, planetHaloPass: null, renderPassRingPlanets: null, renderPassRingTilt: null, renderPassWarp: null, renderPassOrtho: null, renderPassShields: null, renderPassFg: null,
   heatHazeSources: null, heatHazeDirs: null, heatHazeCount: 0, heatHazeMaxSources: MAX_HEAT_HAZE_SOURCES, _heatHazeWorldScratch: new THREE.Vector3(),
   // Mgła wojny (src/game/fogOfWar.js → src/3d/fog/): świat mgły (createFogWorld) ustawia gra raz na klatkę
   // (setFogOfWar); rzut na kamerę KAŻDEGO renderu w _updateFogUniforms (podzielony ekran — widok swój).
@@ -672,7 +711,7 @@ export const Core3D = {
   // Flagi ustawiają właściciele: planet3d.assets.js (tym samym cullingiem, którym
   // chowa planety) i shield3D.js — zachowawczo, w razie wątpliwości true. Ośrodek
   // warpa (warstwa 8) — odwrotnie: tylko gdy sterownik warpa zgłosi go w tej klatce.
-  layerActivity: { planets: true, halo: true, ringPlanets: true, shields: true, warp: false },
+  layerActivity: { planets: true, halo: true, ringPlanets: true, ringTilt: false, shields: true, warp: false },
   // Bloom: BloomGryCompute (algorytm BloomNode three = dawny pass WebGL, 12 kroków w jednym passie
   // compute — tsl/bloomCompute.js, zadanie 23) liczony w _renderPost przed „uber”; siła / promień /
   // próg to uniformy (_applyBloomPassConfig co klatkę z bloomConfig.js albo z konsoli: DevVFX.bloom),
@@ -1041,20 +1080,25 @@ export const Core3D = {
     // jak w demie; osobnego passa zgięcia i celu pośredniego nie ma. Fale warpa = źródła
     // zniekształceń „uber” (fxDistortion, zadanie 12). Szczeliny, błyski, smugi sylwetki —
     // warstwa 0 (ortho); odsłanianie, szew i żar — materiał kadłuba (hexShips3D.tsl.js).
+    // Pochylona kamera (`?izo=`): planety i FG kamerą gry (TILT_ORTHO_EXTRA_LAYERS).
+    this.tiltPasses = tiltPassesFromSearch(RenderWorld.pageSearch);
     this.renderPassBg = makeScenePass('bg', 'bg', 1, false, true);
-    this.renderPassPlanets = makeScenePass('planets', 'planets', PLANET_RENDER_LAYER, false, false);
+    this.renderPassPlanets = makeScenePass('planets', 'planets', PLANET_RENDER_LAYER, this.tiltPasses, false);
     this.planetHaloPass = makeFullscreenBlendPass('Core3D.planetHaloBlend', 'planets', this.planetHaloTarget.texture, BLEND_ADD_ONE_ONE);
     this.renderPassRingPlanets = makeScenePass('ringPlanets', 'planets', RING_PLANET_RENDER_LAYER, true, false);
+    // Ring przy pochylonej kamerze: ortho (jedna kamera świata), bez czyszczenia koloru, z czyszczeniem głębi — nad kulą planety.
+    this.renderPassRingTilt = makeScenePass('ringTilt', 'planets', RING_TILT_RENDER_LAYER, true, false);
     // Bez czyszczenia głębi: ośrodek jej nie testuje ani nie pisze (ortho i tak ją czyści).
     this.renderPassWarp = makeScenePass('warp', 'warp', WARP_MEDIUM_RENDER_LAYER, false, false, false);
     this.renderPassOrtho = makeScenePass('ortho', 'ortho', 0, true, false);
     this.renderPassShields = makeScenePass('shields', 'ortho', SHIELD_RENDER_LAYER, true, false, false);
-    this.renderPassFg = makeScenePass('fg', 'fg', 2, false, false);
+    this.renderPassFg = makeScenePass('fg', 'fg', 2, this.tiltPasses, false);
     this._scenePasses = [
       this.renderPassBg,
       this.renderPassPlanets,
       this.planetHaloPass,
       this.renderPassRingPlanets,
+      this.renderPassRingTilt,
       this.renderPassWarp,
       this.renderPassOrtho,
       this.renderPassShields,
@@ -1168,8 +1212,12 @@ export const Core3D = {
   // typ kamery passa warstwy ('all' = perspektywa), cel composerTarget (warstwa DIST — distortionTarget, NAKŁADKA —
   // overlayTarget).
   warmupCamera(layer, ortho) {
-    const isOrtho = typeof ortho === 'boolean' ? ortho : (layer !== 'all' && ORTHO_PASS_LAYERS.has(layer));
+    const isOrtho = typeof ortho === 'boolean' ? ortho : (layer !== 'all' && this.isOrthoLayer(layer));
     return this.getPassCamera(isOrtho);
+  },
+  // Czy warstwa passa rysuje się kamerą ortho (ORTHO_PASS_LAYERS; przy pochylonej kamerze `?izo=` także FG i planety).
+  isOrthoLayer(layer) {
+    return ORTHO_PASS_LAYERS.has(layer) || (this.tiltPasses === true && TILT_ORTHO_EXTRA_LAYERS.has(layer));
   },
   warmupTarget(layer) {
     if (layer === FX_DISTORT_LAYER && this.distortionTarget) return this.distortionTarget;
@@ -1750,12 +1798,30 @@ export const Core3D = {
         _bbUp.set(e[4], e[5], e[6]);
         _bbFwd.set(-e[8], -e[9], -e[10]);
         setBillboard3DCamera(true, _bbRight, _bbUp, _bbFwd);
+        setTiltLayerShift(0, 0);
       }
       return;
     }
+    // Pochylenie kamery (cam.tilt — tiltProjection): podzielony ekran bez pochylenia (druga kamera go nie niesie).
+    const tilt = cameraTilt(gameCamera);
     if (viewOffsetX === 0) {
       syncSky3D(false);
-      setBillboard3DCamera(false);
+      if (tilt) {
+        // Kwady efektów (tsl/billboard3D.js) twarzą do pochylonej kamery: prawo i „góra kadru” kamery obróconej
+        // o −roll wokół Z, góra pochylona o tilt ku +Z, przód = kierunek promienia ścięcia (y'·const).
+        const r = cameraRoll(gameCamera);
+        const sr = Math.sin(r), cr = Math.cos(r), st = Math.sin(tilt), ct = Math.cos(tilt);
+        _bbRight.set(cr, -sr, 0);
+        _bbUp.set(ct * sr, ct * cr, st);
+        _bbFwd.set(st * sr, st * cr, -ct);
+        setBillboard3DCamera(true, _bbRight, _bbUp, _bbFwd);
+        // z warstwy efektów → z obrazu (tsl/billboard3D.js tiltLayerShift): tk = −tg(tilt) · (sin roll, cos roll)
+        const tg = st / ct;
+        setTiltLayerShift(-tg * sr, -tg * cr);
+      } else {
+        setBillboard3DCamera(false);
+        setTiltLayerShift(0, 0);
+      }
     }
 
     const zoom = Math.max(0.0001, gameCamera.zoom || 1);
@@ -1787,11 +1853,16 @@ export const Core3D = {
     const roll = cameraRoll(gameCamera);
     if (viewOffsetX === 0) this.viewRoll = roll;
 
-    this.cameraOrtho.position.set(camX, camY, 150000);
+    this.cameraOrtho.position.set(camX, camY, ORTHO_CAM_Z);
     this.cameraOrtho.rotation.z = -roll;
     this.cameraPersp.position.set(camX, camY, targetZ);
     this.cameraPersp.up.set(Math.sin(roll), Math.cos(roll), 0);
     this.cameraPersp.lookAt(camX, camY, 0);
+    if (viewOffsetX === 0) this.viewTilt = tilt;
+    if (tilt) {
+      tiltProjection(this.cameraOrtho, tilt, ORTHO_CAM_Z);
+      tiltProjection(this.cameraPersp, tilt, targetZ);
+    }
 
     if (viewOffsetX === 0) {
       // syncCamera leci WEWNATRZ kazdego passa, wiec te dwa wezly ruszaja sie
@@ -2069,7 +2140,8 @@ export const Core3D = {
     uShafts.uShaftGain.value = 1;
     uShafts.uSunWorld.value.set(sun.x, -sun.y);
     uShafts.uCamCenter.value.set(camX, camY);
-    uShafts.uViewWorldSize.value.set(viewW / zoom1, viewH / zoom1);
+    // pochylenie kamery (cam.tilt): piksel ekranu sięga w płaszczyźnie gry 1 / cos dalej wzdłuż „góry kadru”
+    uShafts.uViewWorldSize.value.set(viewW / zoom1, viewH / zoom1 / Math.cos(cameraTilt(cam1)));
     const roll1 = cameraRoll(cam1);
     uShafts.uViewRot.value.set(Math.cos(roll1), -Math.sin(roll1));
     uShafts.uDiscLenMul.value = Math.max(1, Number(shaftCfg.discLenMul) || 5);
@@ -2466,13 +2538,15 @@ export const Core3D = {
       v.refY = Number(cam.y) || 0;
       v.zoom = this.viewZoom(cam);   // px bufora na j. świata
       v.roll = cameraRoll(cam);      // obrót kadru (viewRoll.js)
+      v.tilt = cameraTilt(cam);      // pochylenie kamery (prototyp `?izo=`)
     }
     packFogView(u, world, v);
     // Pamięć szumu: kamera z góry bez rulonu (punkt świata piksela = px / zoom w prostym kadrze) i zoom, przy którym
     // oczko szumu ma dość tekseli; kamery 3D, rulon i bardzo daleki zoom — szum na piksel w „uber”. A/B:
     // Core3D.fogNoiseCache = false.
     const cache = this._fogCache;
-    const useCache = !!cache && u.uFogOn.value === 1 && !v.persp && !rulonActive() && this.fogNoiseCache !== false &&
+    // Pochylona kamera (`?izo=`) — szum na piksel (pamięć liczy kratkę px / zoom bez pochylenia).
+    const useCache = !!cache && u.uFogOn.value === 1 && !v.persp && !v.tilt && !rulonActive() && this.fogNoiseCache !== false &&
       v.zoom >= FOG_CACHE_MIN_ZOOM;
     if (u.uFogCacheOn) u.uFogCacheOn.value = useCache ? 1 : 0;
     // kernel idzie w passie compute bloomu tuż przed „uber” (_renderPost) — jedno zgłoszenie do kolejki mniej
@@ -2594,7 +2668,8 @@ export const Core3D = {
   _renderPlanetHaloPrepass() {
     const renderer = this.renderer;
     const scene = this.scene;
-    const camera = this.cameraPersp;
+    // pochylona kamera (`?izo=`): planety i poświaty kamerą gry — jak ich passy
+    const camera = this.tiltPasses ? this.cameraOrtho : this.cameraPersp;
     const target = this.planetHaloTarget;
     const prevOverrideMaterial = scene.overrideMaterial;
     const prevPerspLayerMask = camera.layers.mask;
@@ -2714,7 +2789,7 @@ export const Core3D = {
       return this.ready.then((ok) => (ok ? this.prewarmPass(object3d, layer, opts) : false));
     }
     const renderer = this.renderer;
-    const isOrtho = typeof opts.ortho === 'boolean' ? opts.ortho : ORTHO_PASS_LAYERS.has(layer);
+    const isOrtho = typeof opts.ortho === 'boolean' ? opts.ortho : this.isOrthoLayer(layer);
     const camera = opts.camera || this.getPassCamera(isOrtho);
     const prevMask = camera.layers.mask;
     const prevTarget = renderer.getRenderTarget();
@@ -2964,7 +3039,11 @@ export const Core3D = {
     a.planets = false;
     a.halo = false;
     a.ringPlanets = false;
+    a.ringTilt = false;
   },
+
+  /** Ring „Halo” na warstwie pochylonej kamery (RING_TILT_RENDER_LAYER) ma w tej klatce obraz — pass ringTilt rusza. */
+  markRingTiltLayerActive() { this.layerActivity.ringTilt = true; },
 
   markPlanetLayersActive(ringAnchored = false, withHalo = true) {
     const a = this.layerActivity;
@@ -3019,6 +3098,7 @@ export const Core3D = {
     if (pass === this.renderPassPlanets) return activity.planets !== false;
     if (pass === this.planetHaloPass) return activity.halo !== false;
     if (pass === this.renderPassRingPlanets) return activity.ringPlanets !== false;
+    if (pass === this.renderPassRingTilt) return activity.ringTilt === true;
     if (pass === this.renderPassShields) return activity.shields !== false;
     if (pass === this.renderPassWarp) return activity.warp === true;
     return true;

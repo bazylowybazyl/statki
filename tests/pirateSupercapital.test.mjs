@@ -42,13 +42,23 @@ test('piracki supercapital: ten sam kadłub dla spawnu, lotu, renderu, hardpoint
   assert.equal(policy.isPirate, true);
   assert.equal(policy.friendly, false);
   assert.equal(policy.registerFleet, false);
-  assert.equal(getCallInHullFrame(id, policy, template), id);
-  for (const npc of [{ type: id }, { type: 'supercapital', shipFrame: id }]) {
-    assert.equal(resolveEntityHullProfileId(npc), id);
-    assert.equal(resolveNpcSpecFrameId(npc, SHIPS), id);
-    assert.equal(resolveBridgeHullKey(npc), id);
+  // NPC piratów latają kadłubem Terra Novy tej klasy (PIRATE_HULL_AS_TERRAN, decyzja użytkownika 2026-12-02) — dla
+  // superkapitału to flagowiec (2026-12-03: flagowiec = dopracowany Colossus): rama, render, gniazda, sloty i mostek
+  // flagowca, osiągi lotu pirackiego supercapitala.
+  const tn = 'terran_flagship';
+  assert.equal(getCallInHullFrame(id, policy, template), tn);
+  for (const npc of [{ type: id, isPirate: true }, { type: 'supercapital', shipFrame: tn, isPirate: true }]) {
+    assert.equal(resolveEntityHullProfileId(npc), tn);
+    assert.equal(resolveNpcSpecFrameId(npc, SHIPS), tn);
+    assert.equal(resolveBridgeHullKey(npc), tn);
     assert.equal(resolveShipFlightHullId(npc), id);
   }
+  // Jawna rama piracka (kadłub zdobyczny, dawny zapis) — wszystko z ramy pirackiej, jak dawniej.
+  const own = { type: 'supercapital', shipFrame: id };
+  assert.equal(resolveEntityHullProfileId(own), id);
+  assert.equal(resolveNpcSpecFrameId(own, SHIPS), id);
+  assert.equal(resolveBridgeHullKey(own), id);
+  assert.equal(resolveShipFlightHullId(own), id);
   assert.equal(getHullRenderSize(id, 1671, 941).w, 1200);
 });
 
@@ -93,7 +103,8 @@ test('stary zapis edytora usuwa tylko zatwierdzony duplikat, również przy odcz
   try {
     const runtime = createNpcHardpointRuntime({ defaultShips: SHIP_EDITOR_DEFAULTS.ships });
     runtime.refreshCache(true);
-    const npc = { type: id, isPirate: true };
+    // Jawna rama piracka (NPC piratów bez niej latają kadłubem TN — PIRATE_HULL_AS_TERRAN, 2026-12-02).
+    const npc = { type: id, isPirate: true, shipFrame: id };
     assert.equal(runtime.applyLayoutToNpc(npc), true);
     assert.equal(npc.editorHardpoints.length, 19);
     equip(npc, 'pirate');

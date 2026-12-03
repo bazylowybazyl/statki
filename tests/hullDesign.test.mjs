@@ -355,7 +355,9 @@ test('rury: sieć TN deterministyczna, wewnątrz kadłuba, gęstsza przy rufie n
       }
     }
     assert.ok(oct / tot > 0.75, `${key}: odcinki co 45° ${(oct / tot).toFixed(2)}`);
-    assert.ok(skew / tot < 0.05, `${key}: skośne odcinki ${(skew / tot).toFixed(3)}`);
+    // próg 6% (dawniej 5%): Bellator od 2026-12-02 ma gniazdo special z Yamato L w osi (wielkie działo modelu z Blendera)
+    // — rury do niego dają 5,2% skośnych odcinków
+    assert.ok(skew / tot < 0.06, `${key}: skośne odcinki ${(skew / tot).toFixed(3)}`);
   }
 });
 

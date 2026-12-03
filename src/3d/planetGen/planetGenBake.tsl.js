@@ -18,6 +18,7 @@ import {
   abs, asin, atan, clamp, cos, dot, exp, floor, fract, length, max, min, mix, mod, normalize, sin, smoothstep, sqrt, step, cross, pow
 } from 'three/tsl';
 import { pgNoise, pgCells, pgFbm, pgWarp, pgHashU, pgU1, pgU3, pgRehash, pgRidged } from './planetGenNoise.tsl.js';
+import { CITY_DEFS, cityAt, hitsAt } from './planetGenCity.tsl.js';
 
 const PI = Math.PI;
 
@@ -240,14 +241,28 @@ const inv01 = (lo, hi, x) => float(1.0).sub(smoothstep(lo, hi, x));
 
 // ── MASKI (wspólne; RGBA8, pełna rozdzielczość) ───────────────────────────────────────────────────────────────────
 // Kanały pola dla materiału zbliżenia (planetGenSurfaceNear.tsl.js): R — ciecz poza morzem (pole.y: lawa, solanka),
-// G — maska rodzaju (pole.z: osady, potoki, kaldery). Piecze się tylko na życzenie (`mask: true` wypieku planety)
-// i w wycinkach pod kamerą.
+// G — maska rodzaju (pole.z: osady, potoki, kaldery), B — ŚWIATŁA MIAST (planetGenCity.tsl.js: latarnie ulic i okna
+// w miejscach z listy miast planety; materiał świeci nimi po nocnej stronie), A — BARWA tych świateł (0…1 — paleta
+// w materiale: sód, bursztyn, magenta, fiolet, cyjan, biel; poza miastami 0). Piecze się tylko na życzenie
+// (`mask: true` wypieku planety) i w wycinkach pod kamerą.
+export const MASK_DEFS = Object.freeze({ ...COMMON_DEFS, ...CITY_DEFS });
 export function buildMaskGraph(F) {
-  const U = bakeUniforms(COMMON_DEFS);
+  const U = bakeUniforms(MASK_DEFS);
   const node = Fn(() => {
     const C = bakeCoords(U);
-    const f = fieldAt(F, U, C.ix, C.iy);
-    return vec4(clamp(f.y, 0.0, 1.0), clamp(f.z, 0.0, 1.0), 0.0, 1.0);
+    const f = fieldAt(F, U, C.ix, C.iy).toVar();
+    // (nachylenie z różnic centralnych — tylko w zasięgu miasta)
+    const slope = () => {
+      const hx = fieldAt(F, U, C.ix.add(1), C.iy).x.sub(fieldAt(F, U, C.ix.sub(1), C.iy).x);
+      const hy = fieldAt(F, U, C.ix, C.iy.add(1)).x.sub(fieldAt(F, U, C.ix, C.iy.sub(1)).x);
+      return length(vec2(hx, hy)).div(max(U.uGeo.y.mul(2.0), 1e-6));
+    };
+    const CT = cityAt(U, C, { h: f.x, wet: max(f.y, 0.0), slope, farm: false });
+    // ostrzał z orbity: światła gasną wokół trafienia, w gruzowisku żarzą się pożary (barwa bursztynowa)
+    const HT = hitsAt(U, C);
+    const lit = CT.light.mul(float(1.0).sub(HT.dark)).toVar();
+    const fire = HT.ember.mul(0.6).mul(step(0.0, f.x)).toVar();
+    return vec4(clamp(f.y, 0.0, 1.0), clamp(f.z, 0.0, 1.0), max(lit, fire), mix(CT.hue, float(0.14), step(lit, fire).mul(step(0.01, fire))));
   })();
   return { U, material: bakeMaterial('PlanetGenMask', node) };
 }

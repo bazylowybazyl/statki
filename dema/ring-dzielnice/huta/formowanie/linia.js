@@ -55,9 +55,52 @@ export const VOL_UNIT = VOL_TON / UNITS_PER_TON;
  *  (koniec walcowania w walcowni gorącej 1120–1220 K), miedź 1000 (727 °C — walcowanie miedzi na gorąco, 356 K poniżej
  *  solidusu, 0,74 T_top; zapas na plamy cieplne taśmy ±30 K i przegrzanie przy 1,3 Q_nom). Paleta żaru bez zmian. */
 export const METAL_FIZ = Object.freeze([
-  Object.freeze({ id: 'stal', Thold: 1830, Tliq: 1800, Tsol: 1740, L: 340, el: 0.35, es: 0.8, kMetal: 1, kSkin: 1, T0: 750, T1: 1850, Kox: 25, Tfin: 1150 }),
-  Object.freeze({ id: 'miedz', Thold: 1430, Tliq: 1360, Tsol: 1356, L: 410, el: 0.15, es: 0.7, kMetal: 5.8, kSkin: 0.08, T0: 700, T1: 1450, Kox: 200, Tfin: 1000 })
+  Object.freeze({ id: 'stal', Thold: 1830, Tliq: 1800, Tsol: 1740, L: 340, el: 0.35, es: 0.8, kMetal: 1, kSkin: 1, T0: 750, T1: 1850, Kox: 25, Tfin: 1150, cv: 1 }),
+  Object.freeze({ id: 'miedz', Thold: 1430, Tliq: 1360, Tsol: 1356, L: 410, el: 0.15, es: 0.7, kMetal: 5.8, kSkin: 0.08, T0: 700, T1: 1450, Kox: 200, Tfin: 1000, cv: 1 }),
+  // (bateria, etap 1) GLIN — stop do blach (rodzina 6xxx, np. 6063: solidus 888 K / likwidus 928 K) w tej samej mierze:
+  //   Thold 1000 — kąpiel ok. 70 K nad likwidusem (jak miedź; odlewnie trzymają glin w 970–1020 K);
+  //   L 330 — ciepło krzepnięcia 397 kJ/kg / c_p ok. 1,2 kJ/(kg·K) (stal 270 / 0,8 = 340, miedź 205 / 0,5 = 410);
+  //   el 0,1 — ciekły glin to lustro (ε ok. 0,06–0,12), es 0,25 — lico stałe z cienkim tlenkiem po walcowaniu (0,2–0,3);
+  //   cv 0,49 — POJEMNOŚĆ CIEPLNA na objętość względem stali (ρ·c_p: glin 2,38 t/m³ · 1,18 = 2,8 MJ/(m³·K), stal 7,0 · 0,82
+  //     = 5,7) — ten sam strumień ciepła zmienia temperaturę glinu ok. 2× szybciej (dzielnik strat ciepła plastra, arkusza,
+  //     kręgu); stal i miedź 1 (wiersz miedzi skalibrowany przed etapem 1 na 1 — zasada G, bez zmian);
+  //   kMetal 28 — skuteczność chłodnic C1 (panele dosunięte; ten sam człon co miedź 5,8 — przejmowanie względem samego
+  //     promieniowania): glin promieniuje ok. 40× słabiej niż stal (ε 0,1 · (T/T_ref)⁴ przy 1000 K wobec 0,35 przy 1830 K),
+  //     więc chłodnica odbiera go PRZEWODZENIEM przez szczelinę pola (przewodnictwo glinu ok. 210 W/(m·K) w stanie stałym,
+  //     90 w ciekłym — ok. 7× więcej niż stal); strumień energii w C1 wychodzi ok. 0,6 strumienia stali, a przy połowie
+  //     pojemności cieplnej front krzepnięcia leży tam, gdzie u stali (przy Q_nom 2005–2020, stal 2017–2033; pomiar
+  //     `.tmp/huta/bateria/etap1/rachunki/front.mjs`, test „glin w stanie ustalonym”); bez tego (kMetal 9) taśma przy F1
+  //     ma jeszcze 70 % cieczy;
+  //   kSkin 0,15 — lico chłodniejsze od rdzenia o tyle mniej, o ile lepiej przewodzi (stal 30 / glin ok. 200 W/(m·K));
+  //   T0 450, T1 1020 — skala barwy jak u stali i miedzi względem kąpieli (T̃ trzymania ok. 0,96, solidus ok. 0,77, koniec
+  //     walcowania ok. 0,3 — przy nim stal i miedź mają 0,36–0,4); MOC żaru glinu jest słabsza o klasę (barwa `METALE`,
+  //     `zarGlin` w shaderach) — „Realnie, ciemniejszy”;
+  //   Kox 3 — tlenek glinu jest cienki i sam się zamyka (kilka nm): przy 950 K po 10 s ξ ≈ 0,05 (stal po 10 s ok. 0,9);
+  //   Tfin 620 — koniec walcowania glinu na gorąco 300–350 °C (573–623 K).
+  Object.freeze({ id: 'glin', Thold: 1000, Tliq: 928, Tsol: 888, L: 330, el: 0.1, es: 0.25, kMetal: 28, kSkin: 0.15, T0: 450, T1: 1020, Kox: 3, Tfin: 620, cv: 0.49 })
 ]);
+/** Indeks metalu w `METAL_FIZ` / `METALE`. */
+export const METAL_IDX = Object.freeze({ stal: 0, miedz: 1, glin: 2 });
+/**
+ * (bateria, etap 1) SKŁAD metalu linii: dwa udziały — miedź `cu` i glin `al` (stal = 1 − cu − al). Metal główny i jego
+ * udział (próg wyrobu dobrego 95 %: `skladGlowny`). Bez alokacji: wynik do `out` = [indeks, udział].
+ */
+export function metalShare(cu, al, out) {
+  const st = 1 - cu - al;
+  if (cu >= st && cu >= al) { out[0] = 1; out[1] = cu; } else if (al > st && al > cu) { out[0] = 2; out[1] = al; } else { out[0] = 0; out[1] = st; }
+  return out;
+}
+/** Skład czystego metalu o indeksie m → [cu, al] (do `out`). */
+export function metalComposition(m, out) {
+  out[0] = m === 1 ? 1 : 0;
+  out[1] = m === 2 ? 1 : 0;
+  return out;
+}
+/** Własność `key` mieszanki (reguła liniowa jak dla stal ↔ miedź, uogólniona na trzy wiersze). */
+export function mixProp(key, cu, al) {
+  const s = METAL_FIZ[0][key];
+  return s + (METAL_FIZ[1][key] - s) * cu + (METAL_FIZ[2][key] - s) * al;
+}
 
 /** Liczby linii. Długości [j.], czas [s], masa [t] albo [jedn.]. */
 export const PASMO = Object.freeze({
@@ -101,7 +144,11 @@ export const PASMO = Object.freeze({
   // granica 1,25 → 1,4 (stal) / 1,3 (miedź): tyle linia wytrzymuje w stanie ustalonym z frontem krzepnięcia ≥ 200 j. przed
   // F1 (stal 1,4 → 2235, miedź 1,3 → ~2240; miedź przy 1,5 krzepnie za F1). Przepływ nominalny i stan taśmy przy Q_nom bez
   // zmian; szczyt masy błony 232 → 221 t, średnia 122 → 106 t — liczby: RAPORT-wyciskanie.md)
-  regBeta: 0.5, regVrefT: 100, regLo: 0.7, regHi: 1.4, regHiCu: 1.3, slew: 0.06,
+  // (bateria, etap 1) górna granica glinu `regHiAl` — z tego samego warunku (front ≥ 200 j. przed F1): pomiar w stanie
+  // ustalonym (dopływ = wypływ, 30 s) 1,4 → 2175…2197 (zapas 243), 1,5 → 2201…2227 (213), 1,55 → 203, 1,6 — front skacze
+  // do 2370 (błona nie nadąża, rośnie); 1,5 — ten sam zapas co stal przy 1,4 (211 j.); noże C3 przy 1,5 otwarte w 0,88
+  // (cel T_fin trzymany). Granica mieszanki — liniowo ze składu błony
+  regBeta: 0.5, regVrefT: 100, regLo: 0.7, regHi: 1.4, regHiCu: 1.3, regHiAl: 1.5, slew: 0.06,
   startT: 30, startGap: 300, cutT: 3, thread: 0.6,
   // płytka woda w polu: c = 70 j./s przy t0 (g_f = c² / t0), opór pola γ = γ0 + γS·f_s⁴, lepkość ν = ν0·(1 + νS·f_s²)
   c: 70, gamma0: 0.7, gammaS: 200, nu0: 160, nuS: 15, minLen: 0.2, endHold: 0.85,
@@ -168,13 +215,14 @@ export const LIN_WEJ = Object.freeze({
   units: 0,          // przyrost LICZNIK.delivered w tym kroku [jedn.] — metal oddany gardzielą
   tempT: 1,          // temperatura metalu komory T̃ (STAN.temp)
   head: 2,           // głębokość jeziora nad gardzielą [j.] (STAN.level − throatY)
-  metal: 3,          // metal komory (indeks: 0 stal, 1 miedź)
+  metal: 3,          // metal DOPŁYWU: indeks kotła, który leje (0 stal, 1 miedź, 2 glin); −1 — skład z `cu` / `al`
   impactT: 4,        // czas od zetknięcia masy z lejem [s] (< 0 — przed)
   funnelUnits: 5,    // metal w leju [jedn.]
   twist: 6,          // kąt skręcenia wiru gardzieli [rad] (STAN.twist)
-  valve: 7           // otwarcie zaworu dyszy 0…1
+  valve: 7,          // otwarcie zaworu dyszy 0…1
+  cu: 8, al: 9       // (bateria, etap 1) skład dopływu przy `metal` = −1: udział miedzi i glinu (stal = reszta)
 });
-export const LIN_WEJ_N = 8;
+export const LIN_WEJ_N = 10;
 
 /** Stan skalarny linii (`line.view.stan`). */
 export const LIN_STAN = Object.freeze({
@@ -226,6 +274,9 @@ export const LIN_STAN = Object.freeze({
   pipeOn: 75,                                // faza KOLUMNY (przez wargę przeszedł pełny spływ) 0 / 1; 0 — faza czoła
   lipRamp: 76,                               // przejście z fazy czoła do kolumny (waga 1 → 0 w `rampOut` s)
   lipQ0: 77,                                 // wypływ ostatniego pakietu fazy czoła [t/s] (początek przejścia)
+  // --- bateria K1 (wada W8 krytyka): DROGA AWARYJNA gałęzi — kolejka pakietów gałęzi pełna, masa od razu do błony
+  // (przeskok ~2,6 tys. j.); licznik użyć i masa [jedn.] — test modelu baterii wymaga 0 (pola 0 w haszu bez zmian)
+  brFull: 78, brFullU: 79,
   // --- runda 8, element „Dzielenie”: czoło pasma po cięciu nożem polowym ---
   cutFront: 80,                              // czoło najstarszego pasma jest cięte (proste, z żarem brzegu) 0 / 1
   cutT: 81,                                  // czas linii w chwili ostatniego cięcia [s]
@@ -242,9 +293,15 @@ export const LIN_STAN = Object.freeze({
   odzTot: 92,                                // zdjęta masa tlenku narastająco [jedn., ułamkowo — obraz: płatki i pył]
   odzAcc: 93,                                // ułamek jednostki zdjętej, jeszcze w plastrach (przechodzi całymi jednostkami)
   odzRate: 94,                               // strumień zdjętej masy (wygładzony) [t/s]
-  odzOn: 95                                  // stacja i osłona działają (1) — 0: A/B bez stacji (tlenek rośnie wszędzie)
+  odzOn: 95,                                 // stacja i osłona działają (1) — 0: A/B bez stacji (tlenek rośnie wszędzie)
+  // --- bateria, etap 1: SKŁAD trzech metali (udział miedzi niosą dawne pola `resX`, `PL.x`, `PJ.x`) ---
+  resAl: 96,                                 // udział glinu w błonie
+  c3Al: 97,                                  // udział glinu pod pirometrem noży C3 (cel T_fin mieszanki)
+  chillAl: 98                                // (zarezerwowane) 0
 });
-export const LIN_STAN_N = 96;
+export const LIN_STAN_N = 99;
+/** Pola stanu sprzed etapu 1 (hasz: pola nowe wchodzą tylko, gdy ≠ 0 — stare wejście daje ten sam hasz). */
+const LIN_STAN_N0 = 96;
 
 /** Liczniki mas [jedn.] (całkowite): `pipe` — rura spustowa (przed wargą wylewki), `jet` — struga w powietrzu,
  *  `scale` — (runda 9) tlenek zdjęty w stacji odzgorzania (odciąg i dół zgorzeliny — odpad). */
@@ -258,9 +315,10 @@ export const LIN_LICZNIK_N = 8;
  */
 export const PL = Object.freeze({
   s: 0, u: 1, m: 2, H: 3, x: 4, xi: 5, m0: 6, k: 7, T: 8, fs: 9, Ts: 10, A: 11, a: 12, tail: 13, ts: 14, tu: 15,
-  dTs: 16, F: 17, n: 18, ct: 19
+  dTs: 16, F: 17, n: 18, ct: 19,
+  al: 20                                     // (bateria, etap 1) udział glinu (`x` — udział miedzi)
 });
-export const SLICE_STRIDE = 20;
+export const SLICE_STRIDE = 21;
 export const SLICE_CAP = 1024;
 
 /**
@@ -273,8 +331,8 @@ export const SLICE_CAP = 1024;
  *   `va` — prędkość po ostatnim podkroku (obraz przesuwa pakiet w ułamku kroku strony tą prędkością), `m0` — współrzędna
  *   wzoru z zegara wargi (w jednostkach masy pełnego spływu; w rurze — współrzędna masy).
  */
-export const PJ = Object.freeze({ s: 0, v: 1, m: 2, T: 3, x: 4, p: 5, m0: 6, tw: 7, q: 8, va: 9 });
-export const JET_STRIDE = 10;
+export const PJ = Object.freeze({ s: 0, v: 1, m: 2, T: 3, x: 4, p: 5, m0: 6, tw: 7, q: 8, va: 9, al: 10 });
+export const JET_STRIDE = 11;
 export const JET_CAP = 1024;
 
 /**
@@ -352,8 +410,17 @@ const C1_S0 = LINIA.chill.C1[0] + PATH.xOff;
 const C1_S1 = LINIA.chill.C1[1] + PATH.xOff;
 const MS = METAL_FIZ[0];
 const MC = METAL_FIZ[1];
+const MA = METAL_FIZ[2];
 const MP0 = Float64Array.of(MS.Tsol, MS.Tliq, MS.L, MS.el, MS.es, MS.kMetal, MS.kSkin, MS.T0, MS.T1, MS.Kox, MS.Thold);
 const MP1 = Float64Array.of(MC.Tsol, MC.Tliq, MC.L, MC.el, MC.es, MC.kMetal, MC.kSkin, MC.T0, MC.T1, MC.Kox, MC.Thold);
+const MP2 = Float64Array.of(MA.Tsol, MA.Tliq, MA.L, MA.el, MA.es, MA.kMetal, MA.kSkin, MA.T0, MA.T1, MA.Kox, MA.Thold);
+/** Udział glinu w dosunięciu paneli C1 (obraz: panele dosuwają się przy metalu o dużym k_metal — miedź 1, glin 1). */
+const CHILL_AL = 1;
+// (bateria, etap 1) liczby glinu jako stałe modułu: odczyt własności zamrożonego wiersza `METAL_FIZ` w gorącej funkcji
+// (pole `cv` — 1 w stali i miedzi, 0,49 w glinie: inna reprezentacja pola) dawał V8 ok. 0,4 KB alokacji na krok
+const CV_AL1 = MA.cv - 1;
+const TFIN_S = MS.Tfin; const TFIN_CS = MC.Tfin - MS.Tfin; const TFIN_AS = MA.Tfin - MS.Tfin;
+const ES_S = MS.es; const ES_CS = MC.es - MS.es; const ES_AS = MA.es - MS.es;
 /** Przesunięcie rekordu plastra o indeksie i (od czoła). */
 const sl = (ring, i) => ((ring[0] + i) & MASK) * SLICE_STRIDE;
 
@@ -369,11 +436,16 @@ const { K, S, C, SL, JT, ring, W, RG, TOP, TOPU, IXC, CTL, rs } = X;
   W[15] = ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 }
 
-/** Własności metalu przy udziale miedzi W[14] → W[0..10]. */
+/**
+ * Własności metalu przy składzie (udział miedzi W[14], glinu W[16]) → W[0..10], pojemność cieplna W[17]. Reguła
+ * liniowa trzech wierszy; przy W[16] = 0 wynik bit w bit jak dawna mieszanka stal ↔ miedź (dodane ±0).
+ */
 function props(X) {
-const { K, S, C, SL, JT, ring, W, RG, TOP, TOPU, IXC, CTL, rs } = X;
+  const { W } = X;
   const x = W[14];
-  for (let k = 0; k < 11; k++) W[k] = MP0[k] + (MP1[k] - MP0[k]) * x;
+  const y = W[16];
+  for (let k = 0; k < 11; k++) W[k] = MP0[k] + (MP1[k] - MP0[k]) * x + (MP2[k] - MP0[k]) * y;
+  W[17] = 1 + CV_AL1 * y;
 }
 
 /** H (W[13]) → T (W[11]), f_s (W[12]) przy własnościach w W (po `props`). */
@@ -700,9 +772,10 @@ const { K, S, C, SL, JT, ring, W, RG, TOP, TOPU, IXC, CTL, rs } = X;
   SL[o + PL.s] = P.sG0;
   SL[o + PL.u] = S[LIN_STAN.vLine];
   const x = S[LIN_STAN.resX];
-  W[14] = x; props(X);
+  W[14] = x; W[16] = S[LIN_STAN.resAl]; props(X);
   SL[o + PL.H] = S[LIN_STAN.resT] + W[2];
   SL[o + PL.x] = x;
+  SL[o + PL.al] = W[16];
   SL[o + PL.m0] = S[LIN_STAN.m0];
   SL[o + PL.tail] = 2;
   SL[o + PL.a] = GATE_W[0] / 2;
@@ -720,8 +793,8 @@ const { K, S, C, SL, JT, ring, W, RG, TOP, TOPU, IXC, CTL, rs } = X;
 function regTarget(X) {
 const { S, RG, REG } = X;
   const Vt = S[LIN_STAN.resV] / UNITS_T;
-  // górna granica z metalu (miedź krzepnie dalej — `regHiCu`), mieszana udziałem miedzi w błonie
-  const hi = REG[2] + (REG[4] - REG[2]) * S[LIN_STAN.resX];
+  // górna granica z metalu (miedź krzepnie dalej — `regHiCu`, glin — `regHiAl`), mieszana składem błony
+  const hi = REG[2] + (REG[4] - REG[2]) * S[LIN_STAN.resX] + (REG[7] - REG[2]) * S[LIN_STAN.resAl];
   let k = 1 + REG[0] * (Vt / REG[1] - 1);
   k = k < REG[3] ? REG[3] : k > hi ? hi : k;
   RG[0] = P.qNom * k;
@@ -822,12 +895,12 @@ function pipeStep(X, open) {
   if (du <= 0 || ring[3] >= JET_CAP) return;
   // pakiet strugi z czoła kolumny: masa z najstarszych pakietów rury, cechy ważone masą
   let left = du;
-  let mT = 0, mX = 0, mP = 0, mW = 0;
+  let mT = 0, mX = 0, mP = 0, mW = 0, mA = 0;
   while (left > 0 && ring[5] > 0) {
     const i = (ring[4] & JMASK) * JET_STRIDE;
     const have = PT[i + PJ.m];
     const t = have < left ? have : left;
-    mT += PT[i + PJ.T] * t; mX += PT[i + PJ.x] * t; mP += PT[i + PJ.p] * t; mW += PT[i + PJ.tw] * t;
+    mT += PT[i + PJ.T] * t; mX += PT[i + PJ.x] * t; mP += PT[i + PJ.p] * t; mW += PT[i + PJ.tw] * t; mA += PT[i + PJ.al] * t;
     left -= t;
     if (t >= have) { ring[4] = (ring[4] + 1) & JMASK; ring[5]--; } else { PT[i + PJ.m] = have - t; PT[i + PJ.m0] += t; }
   }
@@ -838,6 +911,7 @@ function pipeStep(X, open) {
   JT[j + PJ.m] = du;
   JT[j + PJ.T] = mT / du;
   JT[j + PJ.x] = mX / du;
+  JT[j + PJ.al] = mA / du;
   JT[j + PJ.p] = mP / du;
   // WSPÓŁRZĘDNA WZORU strugi (pola cieplejsze i chłodniejsze, komórki — obraz) z zegara wargi, w jednostkach masy przy pełnym
   // spływie: metal niesie wzór (płynie z nim), a rozmiar pól na strudze nie rośnie, gdy wypływ maleje — przy współrzędnej
@@ -850,14 +924,315 @@ function pipeStep(X, open) {
   C[LIN_LICZNIK.jet] += du;
 }
 
+// ======================================================================================================================
+// (bateria, etap 2+3) GAŁĘZIE RUR, KOLEKTOR I ZAWORY GAŁĘZI — opcja `branches` linii (domyślnie wyłączona: jedna rura
+// `pipeStep` bit w bit jak dotąd). Każda gałąź to dzisiejsza rura spustowa z WŁASNĄ długością drogi od wargi dyszy kotła
+// do wargi wylewki (`L`; przez kolektor i dzisiejszy odcinek od kolektora do wargi) i WŁASNĄ masą pełnej rury (`M` [t]):
+// te same dwie fazy spływu (CZOŁO SPŁYWU — pakiety biegną gałęzią z prędkością wylotu; KOLUMNA — wypływ z wypełnienia
+// Q = pipeQ · √(M / M_pełna), w ogonie maleje do zera i nigdy nie rośnie). ZAWÓR GAŁĘZI przy kolektorze (`sValve` na
+// drodze): otwiera się, gdy kocioł tej gałęzi otwiera spływ (`LIN_WEJ.valve` gałęzi) albo w gałęzi jest metal, zamyka się
+// `GALEZ.valveHold` s po jej opróżnieniu (ruch `GALEZ.valveTime` s) — raz na zrzut; metal stoi przed zamkniętym zaworem.
+// KOLEKTOR łączy gałęzie przed wargą: metal gałęzi za `sKol` jest na koncie kolektora (`GAL.kolU`). Za wargą — dzisiejsza
+// struga, zawór wylewki (6 klap) i rękaw bez zmian. Wejście kroku w trybie gałęzi: `inp` o długości NB · `LIN_WEJ_N` —
+// gałąź b czyta pola `LIN_WEJ` od `b · LIN_WEJ_N` (metal, temperatura, głębokość jeziora, skręt, zawór dyszy jej kotła).
+// BILANS GAŁĘZI po każdym podkroku: dopływ = metal w gałęzi + wypływ przez wargę; Σ gałęzi = `LIN_LICZNIK.pipe`.
+/** Stałe gałęzi: ruch zaworu gałęzi [s], przytrzymanie po opróżnieniu [s], pojemność kolejki pakietów na gałąź. */
+export const GALEZ = Object.freeze({ valveTime: 0.6, valveHold: 0.5, cap: 1024 });
+// (liczby jako stałe modułu — odczyt pól zamrożonego obiektu w gorącej funkcji bywa w V8 alokacją)
+const BCAP = 1024;
+const BMASK = BCAP - 1;
+const BV_TIME = 0.6;
+const BV_HOLD = 0.5;
+/** Stan gałęzi (`view.branches`, krok `GAL_N`). Masy w jednostkach (całkowite), drogi [j.] od wargi dyszy kotła. */
+export const GAL = Object.freeze({
+  mass: 0, inCum: 1, outCum: 2,             // metal w gałęzi, dopływ i wypływ przez wargę od startu
+  L: 3, Mfull: 4, sValve: 5, sKol: 6,       // długość drogi, masa pełnej gałęzi [t], zawór i wejście do kolektora na drodze
+  valve: 7, valveWant: 8, idle: 9,          // zawór gałęzi 0…1, ma być otwarty, czas od opróżnienia [s]
+  pipeOn: 10, lipRamp: 11, lipQ0: 12, lipCarry: 13, lipV: 14, lipQ: 15,  // jak pola rury `LIN_STAN` (faza, wypływ na wardze)
+  head: 16, tail: 17, fill: 18,             // czoło i ogon metalu na drodze (−1 — pusta), wypełnienie przekroju między nimi
+  T: 19, cu: 20, al: 21,                    // temperatura [K] i skład metalu w gałęzi (ważone masą)
+  jetOn: 22, jetQ: 23, jetQs: 24,           // dopływ z gardzieli kotła: jest, chwilowy i wygładzony [t/s]
+  kolU: 25,                                 // metal za wejściem do kolektora [jedn.] (konto kolektora)
+  sumT: 26, sumX: 27, sumA: 28,             // Σ T·m, Σ cu·m, Σ al·m
+  tIn0: 29, tLip0: 30, tInEnd: 31, tEmpty: 32,  // pomiary: pierwszy dopływ, pierwszy wypływ na wardze, ostatni dopływ, opróżnienie [s linii]
+  lam: 33,                                  // masa na jednostkę drogi [t/j.]
+  outStep: 34                               // wypływ przez wargę w ostatnim kroku strony [jedn.]
+});
+export const GAL_N = 36;
+
+/** Przesunięcie rekordu pakietu k (od najstarszego) gałęzi b w `X.BPT`. */
+const bpo = (X, b, k) => (b * BCAP + ((X.BRG[b * 2] + k) & BMASK)) * JET_STRIDE;
+
+/** Dopływ z gardzieli kotła gałęzi b w podkroku (`emitUnits` w `X.EU[b]`): pakiet na początek gałęzi (jak w `substep`). */
+function branchEmit(X, b, inp) {
+  const { S, C, W, BS, BPT, BRG } = X;
+  const emitUnits = X.EU[b];
+  const io = b * LIN_WEJ_N;
+  const g = b * GAL_N;
+  const mi = inp[io + LIN_WEJ.metal];
+  const x = mi < 0 ? inp[io + LIN_WEJ.cu] : mi === 2 ? 0 : mi ? 1 : 0;
+  const y = mi < 0 ? inp[io + LIN_WEJ.al] : mi === 2 ? 1 : 0;
+  W[14] = x; W[16] = y; props(X);
+  let Tin = W[10] + P.resTinOver * (inp[io + LIN_WEJ.tempT] - 1);
+  if (Tin < W[1] + 5) Tin = W[1] + 5;
+  const qT = emitUnits / UNITS_T / (h * 2);
+  if (BS[g + GAL.jetQs] <= 0) BS[g + GAL.jetQs] = qT;
+  BS[g + GAL.jetQs] += (qT - BS[g + GAL.jetQs]) * (1 - Math.exp(-(h * 2) / 0.05));
+  const qS = BS[g + GAL.jetQs];
+  const vh = Math.sqrt(2 * P.jetG * Math.max(inp[io + LIN_WEJ.head], 0));
+  const vq = qS * VOL_TON / (P.jetCd * Math.PI * P.jetR * P.jetR);
+  let v = vh > vq ? vh : vq;
+  // w gałęzi metal nie zajmuje więcej niż pełny przekrój rury: spływ q niesie się co najmniej z prędkością pełnej rury q / λ
+  // (pełny spływ 36 t/s — ok. 605 j./s, ta sama prędkość co kolumna na wardze; w długiej gałęzi czoło nie zbiera za sobą
+  // metalu ponad przekrój)
+  const vf = qS / BS[g + GAL.lam];
+  if (v < vf) v = vf;
+  v = v < P.jetVmin ? P.jetVmin : v > P.jetVmax ? P.jetVmax : v;
+  S[LIN_STAN.pulse] += (-S[LIN_STAN.pulse] / 0.12) * (h * 2) + (rnd(X), W[15] - 0.5) * 3.4641 * Math.sqrt(2 * (h * 2) / 0.12);
+  S[LIN_STAN.pulse2] += (S[LIN_STAN.pulse] - S[LIN_STAN.pulse2]) * ((h * 2) / 0.07);
+  if (BRG[b * 2 + 1] < BCAP) {
+    const j = bpo(X, b, BRG[b * 2 + 1]);
+    BRG[b * 2 + 1]++;
+    BPT[j + PJ.s] = 0;
+    BPT[j + PJ.v] = v;
+    BPT[j + PJ.m] = emitUnits;
+    BPT[j + PJ.T] = Tin;
+    BPT[j + PJ.x] = x;
+    BPT[j + PJ.al] = y;
+    BPT[j + PJ.p] = S[LIN_STAN.pulse2] * 1.6;
+    BPT[j + PJ.m0] = S[LIN_STAN.jm0];
+    BPT[j + PJ.tw] = inp[io + LIN_WEJ.twist];
+    BPT[j + PJ.q] = qS;
+    BPT[j + PJ.va] = v;
+    S[LIN_STAN.jm0] += emitUnits;
+    C[LIN_LICZNIK.pipe] += emitUnits;
+    C[LIN_LICZNIK.inflow] += emitUnits;
+    BS[g + GAL.mass] += emitUnits;
+    BS[g + GAL.inCum] += emitUnits;
+    BS[g + GAL.sumT] += Tin * emitUnits; BS[g + GAL.sumX] += x * emitUnits; BS[g + GAL.sumA] += y * emitUnits;
+    S[LIN_STAN.jetV] = v;
+    S[LIN_STAN.jetQ] = qS;
+    BS[g + GAL.jetQ] = qS;
+  } else {
+    // (kolejka gałęzi pełna — nie zdarza się: ≤ ~800 pakietów) masa od razu do błony; (K1, W8) licznik drogi awaryjnej
+    S[LIN_STAN.brFull]++;
+    S[LIN_STAN.brFullU] += emitUnits;
+    C[LIN_LICZNIK.inflow] += emitUnits;
+    S[LIN_STAN.resV] += emitUnits;
+    C[LIN_LICZNIK.reservoir] += emitUnits;
+    X.TV[0] = emitUnits * VOL_UNIT;
+    tubeInflow(X);
+  }
+}
+
+/** Zdjęcie `t` jednostek z pakietu gałęzi b (cechy ważone masą z sum gałęzi). */
+function branchTake(X, b, i, t) {
+  const { BS, BPT } = X;
+  const g = b * GAL_N;
+  BS[g + GAL.mass] -= t;
+  BS[g + GAL.outCum] += t;
+  BS[g + GAL.outStep] += t;
+  BS[g + GAL.sumT] -= BPT[i + PJ.T] * t; BS[g + GAL.sumX] -= BPT[i + PJ.x] * t; BS[g + GAL.sumA] -= BPT[i + PJ.al] * t;
+  if (BS[g + GAL.mass] === 0) { BS[g + GAL.sumT] = 0; BS[g + GAL.sumX] = 0; BS[g + GAL.sumA] = 0; }
+}
+
+/**
+ * GAŁĄŹ b (podkrok): rura spustowa z dwiema fazami (`pipeStep`) na własnej długości `L` i masie pełnej `M`; metal przechodzi
+ * przez zawór gałęzi tylko przy otwartym zaworze, przez wargę — przy otwartym zaworze wylewki (`openLip`). Pakiety strugi
+ * za wargą idą do wspólnej strugi (`JT`, droga od wargi `sLip` jak dziś).
+ */
+function branchPipeStep(X, b, openLip) {
+  const { S, C, JT, BS, BPT, BRG, ring } = X;
+  const g = b * GAL_N;
+  const sLip = P.sLip;
+  const L = BS[g + GAL.L];
+  const sV = BS[g + GAL.sValve];
+  const vOpen = BS[g + GAL.valve] >= 0.999;
+  const open = openLip && vOpen;
+  const r1 = b * 2 + 1;
+  if (BRG[r1] === 0) {
+    if (BS[g + GAL.jetOn] === 0) { BS[g + GAL.pipeOn] = 0; BS[g + GAL.lipCarry] = 0; BS[g + GAL.lipV] = 0; BS[g + GAL.lipRamp] = 0; }
+    BS[g + GAL.lipQ] = 0;
+    return;
+  }
+  if (BS[g + GAL.pipeOn] === 0) {
+    // --- CZOŁO SPŁYWU: pakiety biegną gałęzią z prędkością wylotu; przed zamkniętym zaworem gałęzi i wylewki stoją ---
+    for (let k = 0; k < BRG[r1]; k++) {
+      const i = bpo(X, b, k);
+      const s0 = BPT[i + PJ.s];
+      let s = s0 + BPT[i + PJ.v] * h;
+      if (!vOpen && s0 < sV && s >= sV) s = sV - 0.25;
+      if (!openLip && s0 < L && s >= L) s = L - 0.25;
+      BPT[i + PJ.s] = s;
+    }
+    // pełny spływ dogania cienkie czoło (w długiej gałęzi — daleko przed wargą): metal w rurze nie zajmuje więcej niż pełny
+    // przekrój — pakiet zajmuje co najmniej m / λ drogi, więc kolumna pełnego spływu POPYCHA wolniejsze czoło przed sobą
+    // (tłok: czoło dostaje prędkość kolumny), zamiast zbierać za nim metal ponad przekrój; od najmłodszego ku czołu
+    {
+      const lamU = BS[g + GAL.lam] * UNITS_T;
+      for (let k = BRG[r1] - 1; k >= 1; k--) {
+        const i = bpo(X, b, k);
+        const ia = bpo(X, b, k - 1);
+        const sMin = BPT[i + PJ.s] + BPT[ia + PJ.m] / lamU;
+        if (BPT[ia + PJ.s] >= sMin) continue;
+        const sa0 = BPT[ia + PJ.s];
+        let sa = sMin;
+        if (!vOpen && sa0 < sV && sa >= sV) sa = sV - 0.25;
+        if (!openLip && sa0 < L && sa >= L) sa = L - 0.25;
+        if (sa > sa0) BPT[ia + PJ.s] = sa;
+        if (BPT[i + PJ.v] > BPT[ia + PJ.v]) BPT[ia + PJ.v] = BPT[i + PJ.v];
+      }
+    }
+    let crossed = 0;
+    while (BRG[r1] > 0) {
+      const i = bpo(X, b, 0);
+      if (BPT[i + PJ.s] < L) break;
+      if (!open) { BPT[i + PJ.s] = L - 0.25; break; }
+      if (ring[3] >= JET_CAP) break;
+      const j = ((ring[2] + ring[3]) & JMASK) * JET_STRIDE;
+      ring[3]++;
+      for (let k = 0; k < JET_STRIDE; k++) JT[j + k] = BPT[i + k];
+      JT[j + PJ.s] = sLip + (BPT[i + PJ.s] - L);
+      JT[j + PJ.va] = BPT[i + PJ.v];
+      const m = BPT[i + PJ.m];
+      JT[j + PJ.m0] = S[LIN_STAN.time] * PAT_RATE + crossed;
+      crossed += m;
+      C[LIN_LICZNIK.pipe] -= m;
+      C[LIN_LICZNIK.jet] += m;
+      branchTake(X, b, i, m);
+      BRG[b * 2] = (BRG[b * 2] + 1) & BMASK; BRG[r1]--;
+      BS[g + GAL.lipQ] = BPT[i + PJ.q];
+      BS[g + GAL.lipV] = BPT[i + PJ.v];
+      if (BS[g + GAL.tLip0] < 0) BS[g + GAL.tLip0] = S[LIN_STAN.time];
+      if (BPT[i + PJ.q] >= 0.97 * BS[g + GAL.jetQ]) {
+        BS[g + GAL.pipeOn] = 1; BS[g + GAL.lipRamp] = 1; BS[g + GAL.lipQ0] = BPT[i + PJ.q]; BS[g + GAL.lipCarry] = 0;
+        break;
+      }
+    }
+    if (BS[g + GAL.pipeOn] === 0 && BS[g + GAL.lipQ] > 0 && BS[g + GAL.mass] >= BS[g + GAL.Mfull] * UNITS_T) {
+      BS[g + GAL.pipeOn] = 1; BS[g + GAL.lipRamp] = 1; BS[g + GAL.lipQ0] = BS[g + GAL.lipQ]; BS[g + GAL.lipCarry] = 0;
+    }
+    if (BS[g + GAL.pipeOn] === 0) return;
+  }
+  // --- KOLUMNA: wypływ z wypełnienia gałęzi ---
+  if (!open) { BS[g + GAL.lipQ] = 0; return; }
+  const Mt = BS[g + GAL.mass] / UNITS_T;
+  let Q = P.pipeQ * Math.sqrt(Mt / BS[g + GAL.Mfull]);
+  if (BS[g + GAL.lipRamp] > 0) {
+    BS[g + GAL.lipRamp] -= h / P.rampOut;
+    if (BS[g + GAL.lipRamp] < 0) BS[g + GAL.lipRamp] = 0;
+    Q += (BS[g + GAL.lipQ0] - Q) * BS[g + GAL.lipRamp];
+  }
+  const want = Q * UNITS_T * h + BS[g + GAL.lipCarry];
+  let du = Math.floor(want);
+  BS[g + GAL.lipCarry] = want - du;
+  if (du >= BS[g + GAL.mass]) { du = BS[g + GAL.mass]; BS[g + GAL.lipCarry] = 0; }
+  const ih = bpo(X, b, 0);
+  // prędkość na wardze: pełnym przekrojem gałęzi (Q / masa na jednostkę drogi), czoło cieńszej strugi — z prędkością wylotu
+  let ut = Q / BS[g + GAL.lam];
+  if (BPT[ih + PJ.v] > ut) ut = BPT[ih + PJ.v];
+  if (ut < P.pipeVmin) ut = P.pipeVmin;
+  let u = BS[g + GAL.lipV];
+  u = u <= 0 ? ut : u + (ut - u) * LIP_TAU_K;
+  BS[g + GAL.lipQ] = Q;
+  BS[g + GAL.lipV] = u;
+  if (du <= 0 || ring[3] >= JET_CAP) return;
+  let left = du;
+  let mT = 0, mX = 0, mP = 0, mW = 0, mA = 0;
+  while (left > 0 && BRG[r1] > 0) {
+    const i = bpo(X, b, 0);
+    const have = BPT[i + PJ.m];
+    const t = have < left ? have : left;
+    mT += BPT[i + PJ.T] * t; mX += BPT[i + PJ.x] * t; mP += BPT[i + PJ.p] * t; mW += BPT[i + PJ.tw] * t; mA += BPT[i + PJ.al] * t;
+    left -= t;
+    branchTake(X, b, i, t);
+    if (t >= have) { BRG[b * 2] = (BRG[b * 2] + 1) & BMASK; BRG[r1]--; } else { BPT[i + PJ.m] = have - t; BPT[i + PJ.m0] += t; }
+  }
+  if (BS[g + GAL.tLip0] < 0) BS[g + GAL.tLip0] = S[LIN_STAN.time];
+  const j = ((ring[2] + ring[3]) & JMASK) * JET_STRIDE;
+  ring[3]++;
+  JT[j + PJ.s] = sLip;
+  JT[j + PJ.v] = u;
+  JT[j + PJ.m] = du;
+  JT[j + PJ.T] = mT / du;
+  JT[j + PJ.x] = mX / du;
+  JT[j + PJ.al] = mA / du;
+  JT[j + PJ.p] = mP / du;
+  JT[j + PJ.m0] = S[LIN_STAN.time] * PAT_RATE;
+  JT[j + PJ.tw] = mW / du;
+  JT[j + PJ.q] = Q;
+  JT[j + PJ.va] = u;
+  C[LIN_LICZNIK.pipe] -= du;
+  C[LIN_LICZNIK.jet] += du;
+}
+
+/**
+ * Gałęzie po podkroku: wypływ na wardze razem (pola rury `LIN_STAN` dla strugi i obrazu: `lipQ` — suma, `lipV`, `pipeOn` —
+ * gałęzi o największym wypływie), czoło / ogon / wypełnienie gałęzi i konto kolektora (obraz i księga), chwila opróżnienia.
+ */
+function branchesAfter(X) {
+  const { S, BS, BPT, BRG } = X;
+  let q = 0; let qMax = -1; let v = 0; let on = 0;
+  for (let b = 0; b < X.NB; b++) {
+    const g = b * GAL_N;
+    const lq = BS[g + GAL.lipQ];
+    q += lq;
+    if (lq > qMax) { qMax = lq; v = BS[g + GAL.lipV]; }
+    if (BS[g + GAL.pipeOn] > 0) on = 1;
+    const n = BRG[b * 2 + 1];
+    const L = BS[g + GAL.L];
+    const sK = BS[g + GAL.sKol];
+    const m = BS[g + GAL.mass];
+    if (n === 0 || m <= 0) {
+      if (BS[g + GAL.head] >= 0 && BS[g + GAL.tEmpty] < 0) BS[g + GAL.tEmpty] = S[LIN_STAN.time];
+      BS[g + GAL.head] = -1; BS[g + GAL.tail] = -1; BS[g + GAL.fill] = 0; BS[g + GAL.kolU] = 0;
+      continue;
+    }
+    BS[g + GAL.T] = BS[g + GAL.sumT] / m; BS[g + GAL.cu] = BS[g + GAL.sumX] / m; BS[g + GAL.al] = BS[g + GAL.sumA] / m;
+    if (BS[g + GAL.pipeOn] === 0) {
+      // czoło spływu: pakiety w drodze (czoło — najstarszy, ogon — najmłodszy albo gardziel, gdy dopływ trwa)
+      let kol = 0;
+      for (let k = 0; k < n; k++) { const i = bpo(X, b, k); if (BPT[i + PJ.s] >= sK) kol += BPT[i + PJ.m]; }
+      BS[g + GAL.kolU] = kol;
+      BS[g + GAL.head] = BPT[bpo(X, b, 0) + PJ.s];
+      BS[g + GAL.tail] = BS[g + GAL.jetOn] > 0 ? 0 : BPT[bpo(X, b, n - 1) + PJ.s];
+    } else {
+      // kolumna: od gardzieli (dopływ trwa) albo od ogona, który biegnie ku wardze z prędkością metalu na wardze
+      BS[g + GAL.head] = L;
+      if (BS[g + GAL.jetOn] > 0) BS[g + GAL.tail] = 0;
+      else {
+        const t = BS[g + GAL.tail] + BS[g + GAL.lipV] * h;
+        const tMax = L - m / (BS[g + GAL.lam] * UNITS_T);
+        BS[g + GAL.tail] = t < tMax ? t : tMax;
+      }
+      const len = L - BS[g + GAL.tail];
+      const over = L - (BS[g + GAL.tail] > sK ? BS[g + GAL.tail] : sK);
+      BS[g + GAL.kolU] = len > 1e-6 ? Math.floor(m * (over > 0 ? over : 0) / len) : m;
+    }
+    const len = BS[g + GAL.head] - BS[g + GAL.tail];
+    const f = len > 1 ? m / (BS[g + GAL.lam] * UNITS_T * len) : 1;
+    BS[g + GAL.fill] = f > 1 ? 1 : f;
+  }
+  S[LIN_STAN.lipQ] = q;
+  S[LIN_STAN.lipV] = v;
+  S[LIN_STAN.pipeOn] = on;
+  S[LIN_STAN.pipeFront] = on ? P.sLip : 0;
+}
+
 function substep(X, emitUnits, inp) {
 const { K, S, C, SL, JT, ring, W, RG, TOP, TOPU, IXC, CTL, rs } = X;
   S[LIN_STAN.time] += h;
   const time = S[LIN_STAN.time];
   // ===== STRUGA: nowy pakiet przy wardze, ruch, oddanie do zasobnika =====
-  if (emitUnits > 0) {
-    const x = inp[LIN_WEJ.metal] ? 1 : 0;
-    W[14] = x; props(X);
+  // (bateria, etap 2+3) tryb gałęzi: dopływ każdego kotła na początek jego gałęzi
+  if (X.NB > 0) {
+    for (let b = 0; b < X.NB; b++) if (X.EU[b] > 0) branchEmit(X, b, inp);
+  } else if (emitUnits > 0) {
+    // (bateria, etap 1) skład dopływu: metal kotła, który leje (0 stal, 1 miedź, 2 glin), albo skład wprost (`metal` < 0)
+    const mi = inp[LIN_WEJ.metal];
+    const x = mi < 0 ? inp[LIN_WEJ.cu] : mi === 2 ? 0 : mi ? 1 : 0;
+    const y = mi < 0 ? inp[LIN_WEJ.al] : mi === 2 ? 1 : 0;
+    W[14] = x; W[16] = y; props(X);
     let Tin = W[10] + P.resTinOver * (inp[LIN_WEJ.tempT] - 1);
     if (Tin < W[1] + 5) Tin = W[1] + 5;
     const qT = emitUnits / UNITS_T / (h * 2);            // dwa pakiety na krok strony → tempo z jednego
@@ -884,6 +1259,7 @@ const { K, S, C, SL, JT, ring, W, RG, TOP, TOPU, IXC, CTL, rs } = X;
       PT[j + PJ.m] = emitUnits;
       PT[j + PJ.T] = Tin;
       PT[j + PJ.x] = x;
+      PT[j + PJ.al] = y;
       PT[j + PJ.p] = S[LIN_STAN.pulse2] * 1.6;
       PT[j + PJ.m0] = S[LIN_STAN.jm0];
       PT[j + PJ.tw] = inp[LIN_WEJ.twist];
@@ -909,7 +1285,10 @@ const { K, S, C, SL, JT, ring, W, RG, TOP, TOPU, IXC, CTL, rs } = X;
     const sLip = P.sLip;
     const open = S[LIN_STAN.spout] >= 0.999;
     const yLip = DROGA.y[Math.ceil(sLip) | 0];
-    pipeStep(X, open);
+    if (X.NB > 0) {
+      for (let b = 0; b < X.NB; b++) branchPipeStep(X, b, open);
+      branchesAfter(X);
+    } else pipeStep(X, open);
     // pakiety strugi od najstarszego (najdalej): warga → pole ciągnie w dół wzdłuż łuku → błona. Prędkość z energii na
     // drodze (v² = v_wargi² + E_kołnierza + 2·g_pola·spadek) — ta sama funkcja drogi dla każdego pakietu, a prędkość na
     // wardze maleje w czasie, więc pakiety nie wyprzedzają się, a struga rozciąga się tylko w sposób ciągły
@@ -934,6 +1313,7 @@ const { K, S, C, SL, JT, ring, W, RG, TOP, TOPU, IXC, CTL, rs } = X;
       // mieszanie: temperatura i metal ważone masą
       S[LIN_STAN.resT] = (S[LIN_STAN.resT] * V0 + JT[j + PJ.T] * m) / Vn;
       S[LIN_STAN.resX] = (S[LIN_STAN.resX] * V0 + JT[j + PJ.x] * m) / Vn;
+      S[LIN_STAN.resAl] = (S[LIN_STAN.resAl] * V0 + JT[j + PJ.al] * m) / Vn;
       S[LIN_STAN.resV] = Vn;
       // metal wchodzi do rękawu w miejscu wejścia strugi (komórki wokół punktu wejścia) — rozpływa się z ciśnienia
       X.TV[0] = m * VOL_UNIT;
@@ -1001,10 +1381,10 @@ const { K, S, C, SL, JT, ring, W, RG, TOP, TOPU, IXC, CTL, rs } = X;
       if (S[iq] < -0.16) { S[iq] = -0.16; if (S[iv] < 0) S[iv] = 0; }
     }
     if (S[LIN_STAN.resV] > 0) {
-      W[14] = S[LIN_STAN.resX]; props(X);
+      W[14] = S[LIN_STAN.resX]; W[16] = S[LIN_STAN.resAl]; props(X);
       S[LIN_STAN.resT] += (W[10] - S[LIN_STAN.resT]) * (h / P.resHoldTau);
     } else {
-      W[14] = S[LIN_STAN.resX]; props(X);
+      W[14] = S[LIN_STAN.resX]; W[16] = S[LIN_STAN.resAl]; props(X);
       S[LIN_STAN.resT] = W[10];
     }
   }
@@ -1117,7 +1497,7 @@ const { K, S, C, SL, JT, ring, W, RG, TOP, TOPU, IXC, CTL, rs } = X;
   tops(X, n);
   for (let i = 0; i < n; i++) {
     const o = sl(ring, i);
-    W[14] = SL[o + PL.x]; props(X);
+    W[14] = SL[o + PL.x]; W[16] = SL[o + PL.al]; props(X);
     W[13] = SL[o + PL.H]; thermo(X);
     SL[o + PL.T] = W[11];
     SL[o + PL.fs] = W[12];
@@ -1227,7 +1607,7 @@ const { K, S, C, SL, JT, ring, W, RG, TOP, TOPU, IXC, CTL, rs } = X;
   const odzOn = S[LIN_STAN.odzOn] > 0 ? 1 : 0;
   for (let i = 0; i < n; i++) {
     const o = sl(ring, i);
-    W[14] = SL[o + PL.x]; props(X);
+    W[14] = SL[o + PL.x]; W[16] = SL[o + PL.al]; props(X);
     const T = SL[o + PL.T];
     const fs = SL[o + PL.fs];
     const ix = IXC[i];
@@ -1243,7 +1623,8 @@ const { K, S, C, SL, JT, ring, W, RG, TOP, TOPU, IXC, CTL, rs } = X;
     let gn = (nE - 2) / 4;
     gn = gn < 0 ? 0 : gn > 1 ? 1 : gn;
     const perA = 4 * a / A * (1 + 0.5708 * (1 - gn));
-    SL[o + PL.H] -= q * perA * h;
+    // (bateria, etap 1) ÷ pojemność cieplna mieszanki względem stali (glin 0,49; stal i miedź 1 — bit w bit)
+    SL[o + PL.H] -= q * perA * h / W[17];
     let fk = (nE - AREA_N0) / AREA_DN;
     fk = fk < 0 ? 0 : fk > AREA_TAB.length - 1.001 ? AREA_TAB.length - 1.001 : fk;
     const ik = fk | 0;
@@ -1341,9 +1722,10 @@ function chillUpdate(X) {
   for (let i = 0; i < n; i++) {
     const o = ((r0 + i) & MASK) * SLICE_STRIDE;
     const s = SL[o];
-    if (s >= C1_S0 && s < C1_S1) { RG[0] += SL[o + 4] * SL[o + 2]; RG[1] += SL[o + 2]; }
+    // (bateria, etap 1) panele dosuwają się przy miedzi i przy glinie (duże k_metal)
+    if (s >= C1_S0 && s < C1_S1) { RG[0] += (SL[o + 4] + SL[o + PL.al] * CHILL_AL) * SL[o + 2]; RG[1] += SL[o + 2]; }
   }
-  S[LIN_STAN.chill] += ((RG[1] > 0 ? RG[0] / RG[1] : S[LIN_STAN.resX]) - S[LIN_STAN.chill]) * CHILL_K4;
+  S[LIN_STAN.chill] += ((RG[1] > 0 ? RG[0] / RG[1] : S[LIN_STAN.resX] + S[LIN_STAN.resAl] * CHILL_AL) - S[LIN_STAN.chill]) * CHILL_K4;
 }
 
 /**
@@ -1370,6 +1752,7 @@ function pyrometer(X, sq) {
       C3W[3] = SL[po + PL.A] + (SL[o + PL.A] - SL[po + PL.A]) * f;
       C3W[4] = SL[po + PL.a] + (SL[o + PL.a] - SL[po + PL.a]) * f;
       C3W[5] = SL[o + PL.fs] >= 0.999 ? 1 : 0;
+      C3W[6] = SL[po + PL.al] + (SL[o + PL.al] - SL[po + PL.al]) * f;
       return;
     }
     po = o; pc = c;
@@ -1394,6 +1777,7 @@ function c3Update(X, dt) {
   const outOk = C3W[5];
   const Tout = C3W[0];
   const xo = C3W[1];
+  const ao = C3W[6];
   pyrometer(X, C3_S0 - P.c3PyIn);
   if (C3W[5] === 0 || C3W[2] <= 1) {
     // brak ciała stałego pod pirometrem wejścia — noże się zamykają, całka zostaje
@@ -1404,19 +1788,24 @@ function c3Update(X, dt) {
   }
   const Tin = C3W[0];
   const xi = C3W[1];
-  const Tset = MS.Tfin + (MC.Tfin - MS.Tfin) * (outOk ? xo : xi);
+  const ai = C3W[6];
+  // (bateria, etap 1) cel i własności mieszanki trzech metali (przy glinie 0 — bit w bit jak stal ↔ miedź)
+  const aSet = outOk ? ao : ai;
+  const Tset = TFIN_S + TFIN_CS * (outOk ? xo : xi) + TFIN_AS * aSet;
   S[LIN_STAN.c3Tin] = Tin;
   S[LIN_STAN.c3Tout] = outOk ? Tout : 0;
   S[LIN_STAN.c3Set] = Tset;
+  S[LIN_STAN.c3Al] = aSet;
   const perA = 4 * C3W[4] / (C3W[3] > 1e-6 ? C3W[3] : 1e-6);
   const tau = (C3_S1 - C3_S0) / C3W[2];
-  const eps = MS.es + (MC.es - MS.es) * xi;
+  const eps = ES_S + ES_CS * xi + ES_AS * ai;
+  const cvm = 1 + CV_AL1 * ai;
   const Tt = Tset - S[LIN_STAN.c3I];
   const tm = 0.5 * (Tin + Tt) / P.Tref;
-  const dRad = perA * P.Kr * eps * (tm * tm * tm * tm - env4) * tau;
+  const dRad = perA * P.Kr * eps * (tm * tm * tm * tm - env4) * tau / cvm;
   const num = Tin - P.Tgas;
   const den = Tt + dRad - P.Tgas;
-  let u = den > 1 && num > den ? P.Tref * Math.log(num / den) / (perA * P.hC3 * tau) : 0;
+  let u = den > 1 && num > den ? cvm * P.Tref * Math.log(num / den) / (perA * P.hC3 * tau) : 0;
   u = u < 0 ? 0 : u > 1 ? 1 : u;
   // całka z pirometru wyjścia (bez nawijania przy zaworze w ograniczeniu, w stronę ograniczenia)
   if (outOk) {
@@ -1469,7 +1858,8 @@ function odzUpdate(X, dt) {
  */
 export const KAW = Object.freeze({
   units: 0, kerf: 1, len: 2, wB: 3, wF: 4, tB: 5, tF: 6, T0: 7, T1: 8, T2: 9, T3: 10, xi: 11, cu: 12, m0F: 13, dens: 14,
-  cutF: 15, wMin: 16, wMax: 17, tMin: 18, tMax: 19, xF: 20, xB: 21, tail: 22, Tsol: 23, tcF: 24, dTF: 25, Tcut: 26
+  cutF: 15, wMin: 16, wMax: 17, tMin: 18, tMax: 19, xF: 20, xB: 21, tail: 22, Tsol: 23, tcF: 24, dTF: 25, Tcut: 26,
+  al: 27                                     // (bateria, etap 1) udział glinu (ważony masą; `cu` — miedzi)
 });
 export const KAW_N = 28;
 
@@ -1507,7 +1897,7 @@ function cutPiece(X, xc, wk, out, all) {
   let units = 0;
   let kerf = 0;
   let gone = 0;
-  let wMin = 1e9; let wMax = 0; let tMin = 1e9; let tMax = 0; let xiS = 0; let cuS = 0;
+  let wMin = 1e9; let wMax = 0; let tMin = 1e9; let tMax = 0; let xiS = 0; let cuS = 0; let alS = 0;
   for (let i = 0; i <= iEnd; i++) {
     const o = sl(ring, i);
     const bot = SL[o + PL.s];
@@ -1537,6 +1927,7 @@ function cutPiece(X, xc, wk, out, all) {
       if (thk > tMax) tMax = thk;
       xiS += SL[o + PL.xi] * mp;
       cuS += SL[o + PL.x] * mp;
+      alS += SL[o + PL.al] * mp;
       if (i === 0) { out[KAW.wF] = wid; out[KAW.tF] = thk; }
       out[KAW.wB] = wid; out[KAW.tB] = thk;
       // węzły temperatury (przód → tył) w środkach ćwiartek długości kawałka
@@ -1569,8 +1960,9 @@ function cutPiece(X, xc, wk, out, all) {
   out[KAW.tMax] = tMax;
   out[KAW.xi] = units > 0 ? xiS / units : 0;
   out[KAW.cu] = units > 0 ? cuS / units : 0;
+  out[KAW.al] = units > 0 ? alS / units : 0;
   out[KAW.dens] = len > 1e-6 ? units / len : 0;
-  W[14] = out[KAW.cu]; props(X);
+  W[14] = out[KAW.cu]; W[16] = out[KAW.al]; props(X);
   out[KAW.Tsol] = W[0];
   C[LIN_LICZNIK.strip] -= units + kerf;
   C[LIN_LICZNIK.exited] += units + kerf;
@@ -1582,7 +1974,7 @@ function cutPiece(X, xc, wk, out, all) {
   } else {
     // nowe czoło: brzeg cięcia (temperatura solidusu — nadwyżka nad taśmą stygnie przewodzeniem; dzielenie liczy jej zanik)
     const oF = sl(ring, 0);
-    W[14] = SL[oF + PL.x]; props(X);
+    W[14] = SL[oF + PL.x]; W[16] = SL[oF + PL.al]; props(X);
     S[LIN_STAN.cutFront] = 1;
     S[LIN_STAN.cutT] = S[LIN_STAN.time];
     S[LIN_STAN.cutDT0] = Math.max(0, W[0] - SL[oF + PL.T]);
@@ -1596,7 +1988,7 @@ function cutPiece(X, xc, wk, out, all) {
  * długość nawinięta [j.] (czoło − styczna), T rdzenia i T lica (ważone masą), udział miedzi, ξ, współrzędna masy czoła PO
  * nawinięciu (wzór lica na stycznej), 1 — pasmo skończyło się (wolny ogon nawinięty).
  */
-export const WND = Object.freeze({ units: 0, len: 1, T: 2, Ts: 3, cu: 4, xi: 5, m0: 6, tail: 7, u: 8 });
+export const WND = Object.freeze({ units: 0, len: 1, T: 2, Ts: 3, cu: 4, xi: 5, m0: 6, tail: 7, u: 8, al: 9 });
 export const WND_N = 10;
 
 /**
@@ -1615,7 +2007,7 @@ function windPiece(X, sT, out) {
   out[WND.u] = SL[o0 + PL.u];
   if (xF <= sT) { out[WND.m0] = SL[o0 + PL.m0]; return; }
   out[WND.len] = xF - sT;
-  let units = 0; let Tm = 0; let Tsm = 0; let cu = 0; let xi = 0; let gone = 0; let tail = 0;
+  let units = 0; let Tm = 0; let Tsm = 0; let cu = 0; let xi = 0; let gone = 0; let tail = 0; let al = 0;
   for (let i = 0; i < n; i++) {
     const o = sl(ring, i);
     const bot = SL[o + PL.s];
@@ -1624,7 +2016,7 @@ function windPiece(X, sT, out) {
     const m = SL[o + PL.m];
     let mp = m;
     if (top < sT) mp = Math.floor(m * (bot - sT) / Math.max(1e-9, bot - top));
-    units += mp; Tm += SL[o + PL.T] * mp; Tsm += SL[o + PL.Ts] * mp; cu += SL[o + PL.x] * mp; xi += SL[o + PL.xi] * mp;
+    units += mp; Tm += SL[o + PL.T] * mp; Tsm += SL[o + PL.Ts] * mp; cu += SL[o + PL.x] * mp; xi += SL[o + PL.xi] * mp; al += SL[o + PL.al] * mp;
     if (top < sT) {
       SL[o + PL.m] = m - mp;
       SL[o + PL.m0] += mp;
@@ -1635,7 +2027,7 @@ function windPiece(X, sT, out) {
     if (SL[o + PL.tail] !== 0) { tail = 1; break; }
   }
   out[WND.units] = units;
-  if (units > 0) { out[WND.T] = Tm / units; out[WND.Ts] = Tsm / units; out[WND.cu] = cu / units; out[WND.xi] = xi / units; }
+  if (units > 0) { out[WND.T] = Tm / units; out[WND.Ts] = Tsm / units; out[WND.cu] = cu / units; out[WND.xi] = xi / units; out[WND.al] = al / units; }
   out[WND.tail] = tail;
   C[LIN_LICZNIK.strip] -= units;
   C[LIN_LICZNIK.exited] += units;
@@ -1672,7 +2064,12 @@ const { K, S, C, SL, JT, ring, W, RG, TOP, TOPU, IXC, CTL, rs } = X;
   S[LIN_STAN.mode] = TRYB.OGON;
 }
 
-export function createFormingLine({ seed = 11, metal = 0, prefillTons = 250, prefillRun = 18, cold = false, kin = null, noise = 1, reg = null, divider = null, descale = true } = {}) {
+/**
+ * (bateria, etap 2+3) `branches` — GAŁĘZIE RUR (tablica { L, M, sValve, sKol } — `kompleks/ukladBaterii.js` `GALEZIE`):
+ * linia przyjmuje metal z kilku kotłów, każdy przez swoją gałąź i zawór gałęzi do kolektora przed wargą wylewki; wejście
+ * kroku ma wtedy NB · `LIN_WEJ_N` pól (gałąź b od `b · LIN_WEJ_N`). Bez opcji — jedna rura jak dotąd (bit w bit).
+ */
+export function createFormingLine({ seed = 11, metal = 0, prefillTons = 250, prefillRun = 18, cold = false, kin = null, noise = 1, reg = null, divider = null, descale = true, branches = null } = {}) {
   const K = kin || openMill();
   const S = new Float64Array(LIN_STAN_N);
   const C = new Float64Array(LIN_LICZNIK_N);
@@ -1684,7 +2081,8 @@ export function createFormingLine({ seed = 11, metal = 0, prefillTons = 250, pre
   // liczba `ring[3]`; metal w rurze od najstarszego `ring[4]`, liczba `ring[5]`
   const ring = new Int32Array(6);
   // brudnopis (wartości przekazywane bez alokacji)
-  const W = new Float64Array(16);
+  // (bateria, etap 1: [16] udział glinu — wejście `props`, [17] pojemność cieplna względem stali — wynik)
+  const W = new Float64Array(18);
   const RG = new Float64Array(2);
   // granice górne plastrów (s, prędkość) w kolejności od czoła i indeks tablic x środka plastra — wypełnia `tops`
   const TOP = new Float64Array(SLICE_CAP);
@@ -1699,8 +2097,11 @@ export function createFormingLine({ seed = 11, metal = 0, prefillTons = 250, pre
   rs[0] = (seed >>> 0) ^ 0x2545F491;
 
   S[LIN_STAN.vNom] = vNom;
-  S[LIN_STAN.resT] = METAL_FIZ[metal ? 1 : 0].Thold;
-  S[LIN_STAN.resX] = metal ? 1 : 0;
+  // metal startowy: 0 stal, 1 miedź, 2 glin (bateria, etap 1)
+  const m0 = metal === 2 ? 2 : metal ? 1 : 0;
+  S[LIN_STAN.resT] = METAL_FIZ[m0].Thold;
+  S[LIN_STAN.resX] = m0 === 1 ? 1 : 0;
+  S[LIN_STAN.resAl] = m0 === 2 ? 1 : 0;
   S[LIN_STAN.aOut] = 1;
   S[LIN_STAN.dumpT] = -1;
   S[LIN_STAN.jetHead] = -1;
@@ -1746,18 +2147,91 @@ export function createFormingLine({ seed = 11, metal = 0, prefillTons = 250, pre
   // regulator (strojenie — testy, próby): [0] wzmocnienie β, [1] masa odniesienia [t], [2] górna granica (stal), [3] dolna,
   // [4] górna granica (miedź), [5] narastanie [Q_nom/s]
   // [6] (runda 9) noże C3: stałe otwarcie 0…1 zamiast regulatora (A/B dema `?c3=1` — dawne pełne dmuchanie); −1 — regulator
-  const REG = Float64Array.of(P.regBeta, P.regVrefT, P.regHi, P.regLo, P.regHiCu, P.slew, -1);
-  if (reg) { const k = ['beta', 'vref', 'hi', 'lo', 'hiCu', 'slew', 'c3']; k.forEach((n, i) => { if (reg[n] !== undefined && reg[n] !== null) REG[i] = reg[n]; }); }
-  // (runda 9) brudnopis pirometru noży C3: T, udział miedzi, prędkość, A, półszerokość, taśma pod pirometrem
-  const C3W = new Float64Array(6);
+  // [7] (bateria, etap 1) górna granica glinu
+  const REG = Float64Array.of(P.regBeta, P.regVrefT, P.regHi, P.regLo, P.regHiCu, P.slew, -1, P.regHiAl);
+  if (reg) { const k = ['beta', 'vref', 'hi', 'lo', 'hiCu', 'slew', 'c3', 'hiAl']; k.forEach((n, i) => { if (reg[n] !== undefined && reg[n] !== null) REG[i] = reg[n]; }); }
+  // (runda 9) brudnopis pirometru noży C3: T, udział miedzi, prędkość, A, półszerokość, taśma pod pirometrem, (etap 1) glin
+  const C3W = new Float64Array(8);
   // (runda 9) stacja odzgorzania (`descale` = false — A/B bez stacji i osłony): [0] `odzTot` przy poprzednim kroku strony
   const ODZ = new Float64Array(2);
   S[LIN_STAN.odzOn] = descale ? 1 : 0;
-  const X = { K, S, C, SL, JT, PT, ring, W, RG, TOP, TOPU, IXC, CTL, rs, noise, CV, CU, CC, CP, FL, CW, TV, WB, ETA, WR, REG, C3W, ODZ, api: null, D: null, sExit: Float64Array.of(PASMO.sExit) };
+  // (bateria, etap 2+3) GAŁĘZIE RUR: stan gałęzi, kolejki pakietów, wejście podkroku na gałąź
+  const NB = branches ? branches.length : 0;
+  const BS = new Float64Array(Math.max(1, NB) * GAL_N);
+  const BPT = new Float64Array(NB * BCAP * JET_STRIDE);
+  const BRG = new Int32Array(Math.max(1, NB) * 2);
+  const EU = new Float64Array(Math.max(1, NB));
+  for (let b = 0; b < NB; b++) {
+    const g = b * GAL_N;
+    const B = branches[b];
+    BS[g + GAL.L] = B.L; BS[g + GAL.Mfull] = B.M; BS[g + GAL.sValve] = B.sValve; BS[g + GAL.sKol] = B.sKol;
+    BS[g + GAL.lam] = B.M / B.L;
+    BS[g + GAL.head] = -1; BS[g + GAL.tail] = -1; BS[g + GAL.idle] = 99;
+    BS[g + GAL.tIn0] = -1; BS[g + GAL.tLip0] = -1; BS[g + GAL.tInEnd] = -1; BS[g + GAL.tEmpty] = -1;
+  }
+  const X = { K, S, C, SL, JT, PT, ring, W, RG, TOP, TOPU, IXC, CTL, rs, noise, CV, CU, CC, CP, FL, CW, TV, WB, ETA, WR, REG, C3W, ODZ, api: null, D: null, sExit: Float64Array.of(PASMO.sExit), NB, BS, BPT, BRG, EU, AUD: new Float64Array(3) };
 
   // wejście kroku: rozkład jednostek na dwa pakiety
-  const inp0 = new Float64Array(LIN_WEJ_N);
-  inp0[LIN_WEJ.tempT] = 1;
+  const inp0 = new Float64Array(LIN_WEJ_N * Math.max(1, NB));
+  for (let b = 0; b < Math.max(1, NB); b++) inp0[b * LIN_WEJ_N + LIN_WEJ.tempT] = 1;
+
+  /**
+   * (bateria, etap 2+3) Krok strony w trybie gałęzi: dopływ każdego kotła do jego gałęzi, zawory gałęzi (z inercją, raz na
+   * zrzut), zawór wylewki (jak dotąd: spływ któregoś kotła albo metal w gałęziach), podkroki. Zwraca skręt wiru kotła,
+   * który leje (obraz strugi).
+   */
+  function stepBranches(dt, n, inp) {
+    let duAll = 0;
+    let valveAny = 0;
+    let tw = 0;
+    let twM = -1;
+    for (let b = 0; b < NB; b++) {
+      const io = b * LIN_WEJ_N;
+      const g = b * GAL_N;
+      const du = inp[io + LIN_WEJ.units] | 0;
+      if (du > 0) {
+        // nowy spływ do pustej gałęzi: pomiary czoła i ogona od nowa
+        if (BS[g + GAL.mass] === 0 && BRG[b * 2 + 1] === 0 && BS[g + GAL.jetOn] === 0) {
+          BS[g + GAL.tIn0] = S[LIN_STAN.time]; BS[g + GAL.tLip0] = -1; BS[g + GAL.tEmpty] = -1;
+        }
+        BS[g + GAL.jetOn] = 1;
+        BS[g + GAL.tInEnd] = S[LIN_STAN.time] + dt;
+      } else { BS[g + GAL.jetOn] = 0; BS[g + GAL.jetQs] = 0; }
+      duAll += du;
+      if (inp[io + LIN_WEJ.valve] > 0.5) valveAny = 1;
+      if (BS[g + GAL.mass] > 0 || du > 0) BS[g + GAL.idle] = 0; else BS[g + GAL.idle] += dt;
+      BS[g + GAL.valveWant] = inp[io + LIN_WEJ.valve] > 0.5 || BS[g + GAL.idle] < BV_HOLD ? 1 : 0;
+      const dv = dt / BV_TIME;
+      BS[g + GAL.valve] = BS[g + GAL.valveWant] ? Math.min(1, BS[g + GAL.valve] + dv) : Math.max(0, BS[g + GAL.valve] - dv);
+      BS[g + GAL.outStep] = 0;
+      const wgt = du > 0 ? 1e12 + du : BS[g + GAL.mass];
+      if (wgt > twM) { twM = wgt; tw = inp[io + LIN_WEJ.twist]; }
+    }
+    if (duAll > 0) {
+      if (S[LIN_STAN.dumpT] < 0 || S[LIN_STAN.jetOn] === 0) S[LIN_STAN.dumpT] = 0;
+      S[LIN_STAN.jetOn] = 1;
+    } else { S[LIN_STAN.jetOn] = 0; S[LIN_STAN.jetQs] = 0; }
+    if (S[LIN_STAN.dumpT] >= 0) S[LIN_STAN.dumpT] += dt;
+    if (C[LIN_LICZNIK.pipe] > 0 || duAll > 0) S[LIN_STAN.spoutIdle] = 0; else S[LIN_STAN.spoutIdle] += dt;
+    S[LIN_STAN.spoutWant] = valveAny || S[LIN_STAN.spoutIdle] < P.spoutHold ? 1 : 0;
+    {
+      const dv = dt / P.spoutTime;
+      S[LIN_STAN.spout] = S[LIN_STAN.spoutWant] ? Math.min(1, S[LIN_STAN.spout] + dv) : Math.max(0, S[LIN_STAN.spout] - dv);
+    }
+    const kb = n >> 1;
+    for (let k = 0; k < n; k++) {
+      for (let b = 0; b < NB; b++) {
+        const du = inp[b * LIN_WEJ_N + LIN_WEJ.units] | 0;
+        const a = du >> 1;
+        EU[b] = k === 0 ? (kb === 0 ? du : a) : k === kb ? du - a : 0;
+      }
+      substep(X, 0, inp);
+    }
+    let qs = 0;
+    for (let b = 0; b < NB; b++) qs += BS[b * GAL_N + GAL.jetQs];
+    if (duAll > 0) S[LIN_STAN.jetQs] = qs;
+    return tw;
+  }
 
   const api = {
     stan: S,
@@ -1766,6 +2240,17 @@ export function createFormingLine({ seed = 11, metal = 0, prefillTons = 250, pre
     /** Krok strony dt (1/60 s): 4 podkroki; wejście `inp` (`LIN_WEJ`) — przyrost spływu komory w tym kroku. */
     step(dt, inp = inp0) {
       const n = Math.max(1, Math.round(dt / h));
+      if (NB > 0) {
+        const tw = stepBranches(dt, n, inp);
+        hitScan(X);
+        S[LIN_STAN.twist] = tw;
+        chillUpdate(X);
+        tops(X, ring[1]);
+        c3Update(X, dt);
+        odzUpdate(X, dt);
+        waveRefUpdate(X, dt);
+        return;
+      }
       const du = inp[LIN_WEJ.units] | 0;
       const a = du >> 1;
       const b = du - a;
@@ -1834,25 +2319,92 @@ export function createFormingLine({ seed = 11, metal = 0, prefillTons = 250, pre
      * tablicami (rura = kolejka metalu w rurze, struga = pakiety za wargą wylewki).
      */
     audit() {
+      const o = api.auditInto(X.AUD);
+      return NB > 0 ? { balance: o[0], mismatch: o[1], branches: o[2], awaryjna: S[LIN_STAN.brFull], awaryjnaU: S[LIN_STAN.brFullU] } : { balance: o[0], mismatch: o[1] };
+    },
+    /** (bateria K1) `audit()` bez alokacji: o[0] — bilans, o[1] — niezgodność, o[2] — niezgodność gałęzi. */
+    auditInto(o) {
       let jet = 0;
       let pipe = 0;
       for (let k = 0; k < ring[3]; k++) jet += JT[((ring[2] + k) & JMASK) * JET_STRIDE + PJ.m];
       for (let k = 0; k < ring[5]; k++) pipe += PT[((ring[4] + k) & JMASK) * JET_STRIDE + PJ.m];
+      // (bateria, etap 2+3) gałęzie: metal w kolejkach gałęzi; bilans każdej gałęzi (dopływ = w gałęzi + wypływ przez wargę)
+      let branchBal = 0;
+      for (let b = 0; b < NB; b++) {
+        const g = b * GAL_N;
+        let pb = 0;
+        for (let k = 0; k < BRG[b * 2 + 1]; k++) pb += BPT[bpo(X, b, k) + PJ.m];
+        pipe += pb;
+        branchBal += Math.abs(pb - BS[g + GAL.mass]) + Math.abs(BS[g + GAL.inCum] - BS[g + GAL.outCum] - BS[g + GAL.mass]);
+        if (BS[g + GAL.kolU] < 0 || BS[g + GAL.kolU] > BS[g + GAL.mass]) branchBal += 1;
+      }
       let strip = 0;
       for (let i = 0; i < ring[1]; i++) strip += SL[sl(ring, i) + PL.m];
       const balance = C[LIN_LICZNIK.prefill] + C[LIN_LICZNIK.inflow] - C[LIN_LICZNIK.pipe] - C[LIN_LICZNIK.jet] - C[LIN_LICZNIK.reservoir] - C[LIN_LICZNIK.strip] - C[LIN_LICZNIK.exited] - C[LIN_LICZNIK.scale];
-      const mismatch = Math.abs(jet - C[LIN_LICZNIK.jet]) + Math.abs(pipe - C[LIN_LICZNIK.pipe]) + Math.abs(strip - C[LIN_LICZNIK.strip]) + Math.abs(S[LIN_STAN.resV] - C[LIN_LICZNIK.reservoir]);
-      return { balance, mismatch };
+      const mismatch = Math.abs(jet - C[LIN_LICZNIK.jet]) + Math.abs(pipe - C[LIN_LICZNIK.pipe]) + Math.abs(strip - C[LIN_LICZNIK.strip]) + Math.abs(S[LIN_STAN.resV] - C[LIN_LICZNIK.reservoir]) + branchBal;
+      o[0] = balance; o[1] = mismatch; o[2] = branchBal;
+      return o;
+    },
+    /** (bateria, etap 2+3) Liczba gałęzi (0 — jedna rura). */
+    get branchCount() { return NB; },
+    /** Przesunięcie rekordu pakietu k (od najstarszego, przy wardze) gałęzi b w `view.branchPipe`. */
+    branchOffset(b, k) { return bpo(X, b, k); },
+    /**
+     * (bateria, etap 2+3) WYPEŁNIENIE GAŁĘZI b wzdłuż drogi (obraz: która rura świeci, czoło, kolumna, ogon): `out[k]` —
+     * udział przekroju zajęty metalem w k-tym z `out.length` równych odcinków drogi od wargi dyszy kotła do wargi wylewki.
+     * Czoło spływu — z pakietów w drodze; kolumna — równo między ogonem a wargą. Bez alokacji.
+     */
+    branchFill(b, out) {
+      const nb = out.length;
+      for (let k = 0; k < nb; k++) out[k] = 0;
+      if (b < 0 || b >= NB) return out;
+      const g = b * GAL_N;
+      const m = BS[g + GAL.mass];
+      if (m <= 0) return out;
+      const L = BS[g + GAL.L];
+      const bl = L / nb;
+      const cap = BS[g + GAL.lam] * UNITS_T * bl;
+      if (BS[g + GAL.pipeOn] === 0) {
+        for (let k = 0; k < BRG[b * 2 + 1]; k++) {
+          const i = bpo(X, b, k);
+          let q = Math.floor(BPT[i + PJ.s] / bl);
+          q = q < 0 ? 0 : q >= nb ? nb - 1 : q;
+          out[q] += BPT[i + PJ.m] / cap;
+        }
+        // pełny spływ dogania cienkie czoło: nadmiar ponad pełny przekrój zostaje za odcinkiem (ku gardzieli) — czoło na
+        // swoim miejscu, za nim ciągła kolumna, masa zachowana (poza gałęzią przepełnioną ponad pełną rurę)
+        let carry = 0;
+        for (let k = nb - 1; k >= 0; k--) {
+          const v = out[k] + carry;
+          if (v > 1) { out[k] = 1; carry = v - 1; } else { out[k] = v; carry = 0; }
+        }
+      } else {
+        const t0 = BS[g + GAL.tail] < 0 ? 0 : BS[g + GAL.tail];
+        const t1 = BS[g + GAL.head];
+        const f = BS[g + GAL.fill];
+        for (let k = 0; k < nb; k++) {
+          const a = k * bl; const c = a + bl;
+          const ov = (c < t1 ? c : t1) - (a > t0 ? a : t0);
+          if (ov > 0) out[k] = f * ov / bl;
+        }
+      }
+      return out;
     },
     /** Hasz stanu (powtarzalność z ziarna). */
     hash() {
       let hh = 0x811C9DC5 | 0;
       const mix = (v) => { hh = Math.imul(hh ^ (Math.round(v * 1e5) | 0), 0x01000193); hh = Math.imul(hh ^ (hh >>> 13), 0x5BD1E995); };
-      for (let k = 0; k < LIN_STAN_N; k++) mix(S[k]);
+      // (bateria, etap 1) pola składu po `LIN_STAN_N0` — tylko gdy ≠ 0 (stare wejście: ten sam hasz co przed etapem 1)
+      for (let k = 0; k < LIN_STAN_N; k++) if (k < LIN_STAN_N0 || S[k] !== 0) mix(S[k]);
       for (let k = 0; k < LIN_LICZNIK_N; k++) mix(C[k]);
       for (let i = 0; i < ring[1]; i++) { const o = sl(ring, i); mix(SL[o + PL.s]); mix(SL[o + PL.m]); mix(SL[o + PL.H]); mix(SL[o + PL.u]); }
       for (let k = 0; k < ring[3]; k++) { const j = ((ring[2] + k) & JMASK) * JET_STRIDE; mix(JT[j + PJ.s]); mix(JT[j + PJ.m]); }
       for (let k = 0; k < ring[5]; k++) { const j = ((ring[4] + k) & JMASK) * JET_STRIDE; mix(PT[j + PJ.m]); mix(PT[j + PJ.m0]); }
+      // (bateria, etap 2+3) gałęzie — tylko w trybie gałęzi (jedna rura: ten sam hasz co dotąd)
+      for (let b = 0; b < NB; b++) {
+        for (let k = 0; k < GAL_N; k++) mix(BS[b * GAL_N + k]);
+        for (let k = 0; k < BRG[b * 2 + 1]; k++) { const j = bpo(X, b, k); mix(BPT[j + PJ.s]); mix(BPT[j + PJ.m]); }
+      }
       return (hh >>> 0).toString(16);
     },
     /** Tony w częściach linii. */
@@ -1869,9 +2421,12 @@ export function createFormingLine({ seed = 11, metal = 0, prefillTons = 250, pre
     jetOffset(k) { return ((ring[2] + k) & JMASK) * JET_STRIDE; },
     /** Przesunięcie rekordu metalu k w rurze (od najstarszego, przy wardze) w `view.pipe`. */
     pipeOffset(k) { return ((ring[4] + k) & JMASK) * JET_STRIDE; },
-    /** Własności metalu przy udziale miedzi x → tablica [Tsol, Tliq, L, el, es, kMetal, kSkin, T0, T1, Kox, Thold]. */
-    props(x, out) { W[14] = x; props(X); for (let k = 0; k < 11; k++) out[k] = W[k]; return out; },
-    view: { stan: S, counters: C, slices: SL, jet: JT, pipe: PT, ring, top: TOP, topu: TOPU, tube: CV, tubeC: CC, eta: ETA, wref: WR }
+    /**
+     * Własności metalu przy składzie (udział miedzi x, glinu `al`) → tablica [Tsol, Tliq, L, el, es, kMetal, kSkin, T0, T1,
+     * Kox, Thold] (+ [11] pojemność cieplna względem stali, gdy `out` ma ≥ 12 miejsc).
+     */
+    props(x, out, al = 0) { W[14] = x; W[16] = al; props(X); for (let k = 0; k < 11; k++) out[k] = W[k]; if (out.length > 11) out[11] = W[17]; return out; },
+    view: { stan: S, counters: C, slices: SL, jet: JT, pipe: PT, ring, top: TOP, topu: TOPU, tube: CV, tubeC: CC, eta: ETA, wref: WR, branches: BS, branchPipe: BPT, branchRing: BRG }
   };
 
   X.api = api;
@@ -1886,7 +2441,7 @@ export function createFormingLine({ seed = 11, metal = 0, prefillTons = 250, pre
     S[LIN_STAN.resV] = u;
     C[LIN_LICZNIK.prefill] = u;
     C[LIN_LICZNIK.reservoir] = u;
-    W[14] = S[LIN_STAN.resX]; props(X);
+    W[14] = S[LIN_STAN.resX]; W[16] = S[LIN_STAN.resAl]; props(X);
     S[LIN_STAN.resT] = W[10];
     S[LIN_STAN.mode] = TRYB.PRACA;
     S[LIN_STAN.attached] = 1;

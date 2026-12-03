@@ -35,6 +35,8 @@ export const PIPE_SEG = Object.freeze({ tip: 0, chute: 1, blower: 2, cyclone: 3,
  *   `{ crest, x, y, z }` — grzbiet `crest` j. za bramą w murze na dawnej niwelecie, zjazd w −z do linii `z`, łuk w +x
  *   i koniec w (x, y, z); koniec wyżej niż grzbiet (runda 2 kompleksu) — taśma idzie dalej POD GÓRĘ, a grzbiet jest
  *   załomem niwelety. Taśma do grzbietu jest ta sama co bez przedłużenia (te same liczby toru do bramy w murze).
+ *   (bateria pieców, opcja domyślnie wyłączona) `tail.via` — [[x, z], …]: łamana za grzbietem zamiast kształtu L (punkty
+ *   załamań w planie; wysokość z prostej grzbiet → koniec, łuki R 220).
  *   Bez `tail` — stanowisko jak w demie rudy (galeria pieca).
  */
 export function createStationGeometry({ Z0 = 6300, depth = 5150, tail = null } = {}) {
@@ -183,8 +185,11 @@ export function createStationGeometry({ Z0 = 6300, depth = 5150, tail = null } =
     const sCrest = sWall + tail.crest;
     const crest = baseTrack.point(sCrest, 0, 0, [0, 0, 0]);
     end = [tail.x, tail.y, tail.z];
+    // (bateria pieców, opcja domyślnie wyłączona) `tail.via` — łamana za grzbietem: punkty załamań w planie [x, z]
+    // (wysokość z prostej grzbiet → koniec); bez niej — dzisiejszy kształt L (zjazd w −z do `tail.z`, łuk w +x)
+    const mid = tail.via ? tail.via.map((p) => [p[0], null, p[1]]) : [[beltTurnX, null, tail.z]];
     track = createConveyorTrack({
-      pts: [basePts[0], basePts[1], basePts[2], crest, [beltTurnX, null, tail.z], end],
+      pts: [basePts[0], basePts[1], basePts[2], crest, ...mid, end],
       radius: 220, vertical: 160, width: beltW, step: 2
     });
     const c2 = track.corners[track.corners.length - 1];

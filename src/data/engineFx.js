@@ -233,6 +233,8 @@ export const ENGINE_FX_DEFAULTS = Object.freeze({
   atlas: Object.freeze({ mainNozzle: 140, ...PLUME, mainPalette: 'plazma', warpPalette: 'magenta' }),
   terran_carrier: Object.freeze({ mainNozzle: 66, ...PLUME, ...TERRAN }),
   terran_supercapital: Object.freeze({ mainNozzle: 58, ...PLUME, ...TERRAN }),
+  // Flagowiec: siedem dysz MAIN o promieniu 33 j. (raport eksportu) — średnica 66 j. = 132 px sprite'a (2 px/j.).
+  terran_flagship: Object.freeze({ mainNozzle: 120, ...PLUME, ...TERRAN }),
   capital_carrier: Object.freeze({ mainNozzle: 90, ...PLUME, ...TERRAN }),
   battleship: Object.freeze({ mainNozzle: 58, ...PLUME, ...TERRAN }),
   destroyer: Object.freeze({ mainNozzle: 32, ...PLUME, ...TERRAN }),

@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<base href="/">
+<title>Statki 3D — generator (WebGPU)</title>
+<link rel="icon" href="data:,">
+<style>
+  :root { --ink: #dde4ea; --muted: #7f8f99; --line: #b0c8d826; --panel: #080c12e8; --accent: #ffb070; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #030406; overflow: hidden; color: var(--ink); font: 12px/1.35 "Segoe UI", system-ui, sans-serif; }
+  #root { position: fixed; inset: 0; overflow: hidden; background: #030406; }
+  #root canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; outline: none; touch-action: none; cursor: grab; }
+  #root canvas.ciagnie { cursor: grabbing; }
+
+  #panel { position: fixed; left: 10px; right: 10px; top: 10px; z-index: 40; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; padding: 8px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
+  #panel .tytul { display: flex; flex-direction: column; margin-right: 4px; }
+  #panel .tytul b { font-size: 13px; letter-spacing: .08em; }
+  #panel .tytul span { color: var(--muted); font-size: 11px; }
+  .suwak { display: flex; align-items: center; gap: 8px; }
+  .suwak label { color: var(--muted); white-space: nowrap; }
+  .suwak input[type=range] { width: 132px; accent-color: var(--accent); }
+  .suwak output { width: 34px; text-align: right; font-variant-numeric: tabular-nums; }
+  .warstwy { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+  .warstwy .nazwa { color: var(--muted); }
+  .warstwy label { display: flex; align-items: center; gap: 4px; cursor: pointer; }
+  .warstwy input { accent-color: var(--accent); }
+  button { background: #10161f; color: var(--ink); border: 1px solid #2c3d4d; border-radius: 4px; padding: 5px 9px; font: inherit; cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  button kbd { color: var(--muted); font: 11px ui-monospace, Consolas, monospace; margin-left: 6px; }
+  #p-stat { color: var(--muted); font: 11px ui-monospace, Consolas, monospace; white-space: nowrap; margin-left: auto; }
+  .hint { flex-basis: 100%; color: var(--muted); font-size: 11px; }
+  .bronie, .hint-fizyka { display: none; }
+  body.fizyka .bronie { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+  body.fizyka .hint-fizyka { display: block; }
+  body.fizyka .bez-fizyki { display: none; }
+  .taran, .hint .dwa, .hint .pion { display: none; }
+  body.dwa-okrety .taran { display: inline-block; }
+  body.dwa-okrety .hint .dwa { display: inline; }
+  body.pion .hint .dwa, body.pion .bez-pionu { display: none; }
+  body.pion .hint .pion { display: inline; }
+  .bronie .nazwa { color: var(--muted); }
+  .bronie label { display: flex; align-items: center; gap: 4px; cursor: pointer; }
+  .bronie input { accent-color: var(--accent); }
+  .bronie kbd { color: var(--muted); font: 11px ui-monospace, Consolas, monospace; }
+
+  #wzor { position: fixed; right: 10px; bottom: 10px; z-index: 35; width: min(34vw, 720px); border: 1px solid var(--line); border-radius: 6px; display: none; pointer-events: none; }
+  #errors { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 80; max-width: 80vw; max-height: 40vh; overflow: auto; padding: 8px 10px; background: #2a0b0bee; border: 1px solid #a33; border-radius: 6px; font: 11px ui-monospace, Consolas, monospace; white-space: pre-wrap; display: none; }
+  #kurtyna { position: fixed; inset: 0; z-index: 70; display: flex; align-items: center; justify-content: center; background: #030406; transition: opacity .25s ease; }
+  #kurtyna div { padding: 10px 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
+  #kurtyna.gotowe { opacity: 0; pointer-events: none; }
+  body.czysto #panel { display: none; }
+  body.czysto #kurtyna { transition: none; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<div id="panel">
+  <div class="tytul"><b>STATKI 3D</b><span id="p-wariant">generator</span></div>
+  <div class="suwak"><label for="s-kat">Kąt kamery</label><input id="s-kat" type="range" min="0" max="70" step="1" value="40"><output id="o-kat"></output></div>
+  <div class="suwak"><label for="s-obrot">Kurs okrętu</label><input id="s-obrot" type="range" min="0" max="360" step="1" value="35"><output id="o-obrot"></output></div>
+  <div class="suwak"><label for="s-rozbior">Rozbiór</label><input id="s-rozbior" type="range" min="0" max="1" step="0.01" value="0"><output id="o-rozbior"></output></div>
+  <div class="suwak"><label for="s-slonce">Słońce</label><input id="s-slonce" type="range" min="0" max="360" step="1" value="140"><output id="o-slonce"></output></div>
+  <div class="suwak"><label for="s-slonce-el">Wysokość słońca</label><input id="s-slonce-el" type="range" min="6" max="80" step="1" value="34"><output id="o-slonce-el"></output></div>
+  <div class="warstwy" id="warstwy"><span class="nazwa">Warstwy</span></div>
+  <button id="b-dopasuj" title="Cały okręt w kadrze">Dopasuj<kbd>F</kbd></button>
+  <div class="bronie" id="bronie"><span class="nazwa">Strzał</span>
+    <label><input type="radio" name="bron" value="yamato" checked>ciężki pocisk<kbd>1</kbd></label>
+    <label><input type="radio" name="bron" value="torpeda">torpeda<kbd>2</kbd></label>
+    <label><input type="radio" name="bron" value="armata">armata<kbd>3</kbd></label>
+    <label><input type="radio" name="bron" value="ciecie">cięcie<kbd>C</kbd></label>
+    <button id="b-reset" title="Nowe, całe okręty">Reset<kbd>R</kbd></button>
+    <button id="b-taran" class="taran" title="Okręt taranujący rozpędzony 300 j/s w burtę drugiego (Shift+T — 800 j/s)">Taran<kbd>T</kbd></button>
+    <button id="b-zamien" class="taran bez-pionu" title="Zamiana ról w taranie: kto taranuje — okręt 1 (ster) albo okręt 2">Zamień<kbd>Z</kbd></button>
+    <span id="o-taranuje" class="taran nazwa bez-pionu">taranuje okręt 1</span>
+  </div>
+  <div id="p-stat"></div>
+  <div class="hint">Kółko — zoom do miejsca pod kursorem · przeciąganie — przesuw · A / D — obrót okrętu · F<span class="bez-fizyki"> albo dwuklik</span> — cały okręt · V — obraz-wzór · H — panel</div>
+  <div class="hint hint-fizyka">Klik w okręt — strzał wybraną bronią w to miejsce · C — cięcie w poprzek okrętu pod kursorem · R — nowe okręty · F — wszystko w kadrze (oba okręty i odcięte części) · K — styk: <b id="o-styk">jak w grze</b> (miękki — bez odbicia, okręty zostają przy sobie; taran — głębszy zgniot; &amp;styk=gra|miekki|taran|banan) · okręt bez steru hamuje jak NPC (&amp;pilot=0 — dryf bez końca) · &amp;gladko=0 — obraz bez interpolacji (A/B)<span class="dwa"> · W / S — ciąg, A / D — obrót okrętu 1 (kadr obraca suwak kursu) · T — taran 300 j/s, Shift+T — 800 j/s · Z — zamiana ról (kto taranuje) · sceny mas: &amp;scena=masy (okręt 1 — dubler Atlasa, ×1,97), &amp;scena=masy2 (okręt 2 — mały okręt, ×0,41), &amp;scena=pion (okręt 2 postawiony w pionie)</span><span class="pion"> · scena pion: okręt 2 stoi w pionie (bryła 3D, płaszczyzna gry w połowie długości, pokład ku okrętowi 1) · W / S — ciąg, A / D — obrót okrętu 1 · T — taran przez środek 300 j/s, Shift+T — 800 j/s, Y — 1500 j/s · klik w okręt 2 — strzał tylko w pasie broni (±70 j. od płaszczyzny gry; wyżej i niżej broń nie sięga) · C nad okrętem 2 — rzaz przez cały przekrój w pasie · B — kadr z boku (długość pionowego okrętu) · &amp;wieza=lekka (¼ masy, pancerz 1 — taran przebija przy Y), &amp;zawies=1 (okręt 2 trzymany w płaszczyźnie)</span></div>
+</div>
+<img id="wzor" alt="obraz-wzór">
+<div id="errors"></div>
+<div id="kurtyna"><div id="kurtyna-tekst">Start WebGPU…</div></div>
+<script type="module" src="/dema/statki-3d.js"></script>
+</body>
+</html>

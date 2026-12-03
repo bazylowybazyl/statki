@@ -53,6 +53,8 @@ import {
 } from '../data/ships.js';
 
 import { DrawCallStats } from './drawCallStats.js';
+// Osie dysz MAIN na modelu 3D (2026-12-03): hak modułu modeli — struga, wylot dzwonu, iskry i plazma z dzwonu modelu.
+import { NozzleAxis } from './nozzleAxis.js';
 
 // Silnik żywego statku nigdy nie gaśnie do zera — na jałowym dysza lekko
 // pracuje (dawny płomień miał w tym miejscu stały rdzeń w wylocie).
@@ -595,7 +597,7 @@ function resolveMainBoost(entity) {
  * 'none' — normalna praca, 'on' — plazma pali (struga gaśnie),
  * 'fallback' — skok bez wolnej instancji (struga na dopalaczu).
  */
-function driveWarpPlume(item, mode, frame, x, y, dirX, dirY, radius, fx, hyper = false) {
+function driveWarpPlume(item, mode, frame, x, y, dirX, dirY, radius, fx, hyper = false, z = MAIN_EXHAUST_Z) {
   let plume = item.warp;
   if (!plume) {
     // dogasanie bez palącej się plazmy — nie ma czego gasić; rozgrzewanie bez wolnej instancji — sama struga MAIN
@@ -620,7 +622,7 @@ function driveWarpPlume(item, mode, frame, x, y, dirX, dirY, radius, fx, hyper =
   }
   plume.setPalette(fx.warpPaletteIndex | 0);
   plume.params.plumeLength = Number(fx.warpLength) > 0 ? Number(fx.warpLength) : 1;
-  plume.setPose(x, y, MAIN_EXHAUST_Z, dirX, dirY, radius);
+  plume.setPose(x, y, z, dirX, dirY, radius);
   plume.update(frame.dt, frame.camera, frame.viewportH, frame.isOrtho);
   if (plume.finished) {
     WarpPlume3D.release(plume);
@@ -736,8 +738,11 @@ function mainJetsOffView(x, y, radius, lengthMul, widthMul, sparks, vx, vy, spin
 }
 const mainPush = {
   x: 0, y: 0, dirX: 0, dirY: -1, radius: 0, throttle: 0, boost: false,
-  lengthMul: 1, widthMul: 1, palette: 0, jetGain: 1, sparkMul: 1, pixelRadius: 99, dt: 0
+  lengthMul: 1, widthMul: 1, palette: 0, jetGain: 1, sparkMul: 1, pixelRadius: 99, dt: 0,
+  z: MAIN_EXHAUST_Z, zb: 0, zt: 0
 };
+// Model okrętu tej klatki dla osi dysz MAIN (NozzleAxis.ship: id, skala, zakres z bryły) — jeden obiekt na system.
+const axisShip = { id: null, k: 1, zb: 0, zt: 0 };
 // Dysza SIDE dla SideJets3D.push (obiekt wielokrotnego użytku — gorąca pętla klatki).
 const sidePush = {
   x: 0, y: 0, dirX: 0, dirY: -1, radius: 0, fire: 0, idle: 0, dead: false, palette: 0, gain: 1,
@@ -839,6 +844,11 @@ function updateEffects(entity, fxData, dt) {
   // Prędkość dyszy względem kadru: ruch okrętu − ruch kadru + obrót okrętu (ω × ramię dyszy). A/B:
   // MainExhaust3D.offscreenLod (MainLodStats.cut liczy dysze bez strug także przy wyłączonym).
   const mainLod = frameCtx.mainLod && entity.__inDrawBox === false;
+  // Osie dysz MAIN na modelu 3D (2026-12-03, prośba użytkownika: „dysze main wciąż są płaskie”; hak nozzleAxis.js):
+  // w obrazie z wysokością (kamera pochylona, kamery 3D) okręt z modelem dostaje strugę, wylot dzwonu, iskry i plazmę
+  // warpa z osi dzwonu modelu, a głębię strugi w warstwie kadłuba (zakres z bryły); z góry (`?izo=0`) i bez modelu —
+  // dawna struga na MAIN_EXHAUST_Z (obraz bit w bit).
+  const axisOn = !!(NozzleAxis.ship && NozzleAxis.mainZ && NozzleAxis.ship(entity, axisShip));
   let shipVX = 0;
   let shipVY = 0;
   let shipSpin = 0;
@@ -932,8 +942,10 @@ function updateEffects(entity, fxData, dt) {
 
     if (slot.kind !== 'side') {
       const nozzleR = Math.max(0, Number(engineFx.nozzleRadius) || 0) * scale * slotScale;
+      // wysokość osi dzwonu (układ sprite'a: x = lx, y = −ly — jak markery dysz SIDE na modelu)
+      const nozzleZ = axisOn ? NozzleAxis.mainZ(axisShip.id, slot.source || slot, lx, -ly) * axisShip.k : MAIN_EXHAUST_Z;
       const warpUse = driveWarpPlume(item, isHulk ? 'off' : warpMode, frameCtx,
-        nozzleWorldX, nozzleWorldY, dirX, dirY, nozzleR, engineFx, hyperDrive);
+        nozzleWorldX, nozzleWorldY, dirX, dirY, nozzleR, engineFx, hyperDrive, nozzleZ);
       const warpOn = warpUse === 'on';
       const warpFallback = warpUse === 'fallback';
 
@@ -953,6 +965,9 @@ function updateEffects(entity, fxData, dt) {
       p.sparkMul = sparkMul * cloakVis;
       p.pixelRadius = nozzleR * frameCtx.zoom;
       p.dt = dt;
+      p.z = nozzleZ;
+      p.zb = axisOn ? axisShip.zb * axisShip.k : 0;
+      p.zt = axisOn ? axisShip.zt * axisShip.k : 0;
       MainLodStats.nozzles++;
       if (mainLod) {
         MainLodStats.offBox++;

@@ -68,7 +68,11 @@ function getEditorShipIdForNpc(npc) {
   if (shipFrame === 'atlas') return 'atlas';
   if (shipFrame === 'terran_carrier') return 'terran_carrier';
   if (shipFrame === 'terran_supercapital') return 'terran_supercapital';
+  if (shipFrame === 'terran_flagship') return 'terran_flagship';
   if (shipFrame === 'pirate_supercapital') return 'pirate_supercapital';
+  // Jawna rama piracka (proxy statku ruchu ze sprite'em pirackim, kadłub zdobyczny) — gniazda pirackiego sprite'a. NPC piratów
+  // dostają ramę TN (ships.js, npcHullFrame) i gniazda TN z gałęzi typu niżej.
+  if (shipFrame === 'pirate_frigate' || shipFrame === 'pirate_destroyer' || shipFrame === 'pirate_battleship') return shipFrame;
   if (FREIGHTER_EDITOR_FRAMES.has(shipFrame)) return shipFrame;
   // Holownik serwisowy: pełny wpis edytora (dysze MAIN i SIDE, światła) — src/game/serviceTug.js.
   if (shipFrame === 'service_tug') return 'service_tug';
@@ -77,13 +81,15 @@ function getEditorShipIdForNpc(npc) {
   // Megafrachtowiec: dysze SIDE ma lokomotywa (jak mostek), wagony i ogon to ładunek bez napędu.
   if (type === 'megafreighter_front') return 'megafreighter_front';
   if (type === 'atlas') return 'atlas';
-  if (type === 'pirate_supercapital') return 'pirate_supercapital';
-  if (type === 'supercapital') return 'terran_supercapital';
+  // Piraci na kadłubach Terra Novy (ships.js, PIRATE_HULL_AS_TERRAN, 2026-12-02): gniazda kadłuba TN tej klasy; superkapitał
+  // TN i piracki — gniazda flagowca (flagowiec = dopracowany Colossus, 2026-12-03).
+  if (type === 'pirate_supercapital') return 'terran_flagship';
+  if (type === 'supercapital') return 'terran_flagship';
   if (type === 'carrier') return 'terran_carrier';
   if (type === 'capital_carrier') return 'capital_carrier';
-  if (type === 'battleship') return npc.isPirate ? 'pirate_battleship' : 'battleship';
-  if (type === 'destroyer') return npc.isPirate ? 'pirate_destroyer' : 'destroyer';
-  if (type.includes('frigate')) return npc.isPirate ? 'pirate_frigate' : 'frigate';
+  if (type === 'battleship') return 'battleship';
+  if (type === 'destroyer') return 'destroyer';
+  if (type.includes('frigate')) return 'frigate';
   return null;
 }
 

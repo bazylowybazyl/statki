@@ -101,6 +101,9 @@ export const SHIPS = {
     name: 'Bellator-class',
     sensors: { ...SHIP_SENSOR_PROFILES.battleship_combat },
     spec: { main: 12, missile: 6, aux: 6, hangar: 2, special: 1 },
+    // Wielkie działo w osi z modelu z Blendera (wieża główna przed mostkiem) = Yamato L, dwie lufy (decyzja użytkownika
+    // 2026-12-02: „Bellatorowi dwulufowe”) — gniazdo special w edytorze (`battleship`), uzbrojenie NPC (equipNpcWeapons).
+    defaultNpcLoadout: { special: 'special_yamato_l' },
     hardpointLayout: {
       type: 'lines',
       rotate: 'cw',
@@ -136,6 +139,8 @@ export const SHIPS = {
   terran_supercapital: {
     id: 'terran_supercapital',
     name: 'Colossus-class',
+    // Poza rynkiem gracza od 2026-12-03 — superkapitał TN to flagowiec (terran_flagship); rama zostaje w danych (kreator).
+    npcOnly: true,
     sensors: { ...SHIP_SENSOR_PROFILES.atlas_combat },
     spec: { main: 16, missile: 8, aux: 10, hangar: 2, special: 1, builtin: 1 },
     // Wbudowana wieża superlasera na dziobie (gniazdo `builtin` z edytora, 2026-10-20 — decyzja użytkownika:
@@ -193,6 +198,17 @@ Object.assign(SHIPS, {
     spec: { main: 6, missile: 0, aux: 4, hangar: 0, special: 9 },
     defaultNpcLoadout: { special: 'special_goliath_autocannon' }
   },
+  // FLAGOWIEC TERRA NOVY (model z Blendera `flagowiec-tn`, 2026-12-02 — okręt gracza zamiast Atlasa, decyzja użytkownika:
+  // „Atlasa chwilowo nie ma — graczowi dajemy flagowiec”). Sloty jak Colossus (raport eksportu: „dane gry
+  // terran_supercapital”) bez wbudowanego superlasera (superlasery tylko u Marsa); dwa wielkie działa w osi = special
+  // z Yamato, trzy lufy (decyzja użytkownika 2026-12-02: „flagowcowi trzylufowe”). Sprite = rzut modelu z góry
+  // (scripts/statki-glb-gry.mjs), gniazda z raportu eksportu (hardpointEditorDefaults: terran_flagship).
+  terran_flagship: {
+    ...cloneFactionFrame('terran_supercapital', 'terran_flagship', 'Flagowiec-class'),
+    npcOnly: false,
+    spec: { main: 16, missile: 8, aux: 10, hangar: 2, special: 2 },
+    defaultNpcLoadout: { special: 'special_yamato_cannon' }
+  },
   megafreighter: {
     id: 'megafreighter',
     name: 'Megafreighter-class',
@@ -216,6 +232,8 @@ export const HULL_RENDER_PROFILES = {
   terran_battleship: { id: 'terran_battleship', length: 1040, radius: 220 },
   terran_carrier: { id: 'terran_carrier', length: 1800, radius: 320 },
   terran_supercapital: { id: 'terran_supercapital', length: 2600, radius: 500 },
+  // Flagowiec: płótno sprite'a 1600 × 480 j. (rzut modelu ±800 × ±240 j.) — 2667 × 0,6 = 1600.
+  terran_flagship: { id: 'terran_flagship', length: 2667, radius: 500 },
   pirate_frigate: { id: 'pirate_frigate', length: 320, radius: 120 },
   pirate_destroyer: { id: 'pirate_destroyer', length: 600, radius: 170 },
   pirate_battleship: { id: 'pirate_battleship', length: 1200, radius: 220 },
@@ -319,6 +337,7 @@ export const WEAPON_TIER_BY_HULL = Object.freeze({
   terran_battleship: 'L',
   terran_carrier: 'L',
   terran_supercapital: 'Capital',
+  terran_flagship: 'Capital',
   pirate_supercapital: 'Capital',
   pirate_battleship: 'L',
   capital_carrier: 'L',
@@ -340,6 +359,41 @@ export function getWeaponTierForHull(hullProfileId) {
 // Mirrors getNpcHullRenderProfileId() in index.html so weapon tiers stay in
 // sync with the rendered hull. Fighters/interceptors have no dedicated hull
 // profile, so they fall back to the smallest (frigate) tier.
+// PIRACI NA KADŁUBACH TERRA NOVY (decyzja użytkownika 2026-12-02, przejście na same statki 3D: „jednostki pirackie na
+// razie pomalowane na czerwono Terra Nova”): okręt NPC piratów dostaje RAMĘ kadłuba TN tej samej klasy — sprite i maska
+// silnika belek, gniazda, dysze, mostek, rdzeń i światła TN (model 3D z Blendera leży na kratownicy z maski TN), obraz
+// w czerwonym malowaniu (src/3d/ships3d/ships/shipGlb.js). Tożsamość pirata zostaje: frakcja, AI, systemy F i broń
+// (z typu + isPirate), osiągi lotu (npcFlightHullId). Kadłuby pirackie gracza (zdobyczne, playerHullCatalog) — bez zmian.
+// FLAGOWIEC ZAMIAST COLOSSUSA (decyzja użytkownika 2026-12-03: „zamiast Colossusa jest flagowiec — flagowiec = dopracowany
+// Colossus”): superkapitał Terra Novy NPC (wezwania, flota, piracki Iron Skull SC na ramie TN) lata ramą flagowca
+// (terran_flagship — sprite z rzutu modelu, gniazda z raportu eksportu; wpis lotu z liczbami Colossusa); rama Colossusa
+// (terran_supercapital) zostaje w danych (kreator kadłubów, dawne zapisy), jak Atlas — poza rynkiem gracza (`npcOnly`).
+export const PIRATE_HULL_AS_TERRAN = Object.freeze({
+  pirate_frigate: 'terran_frigate',
+  pirate_destroyer: 'terran_destroyer',
+  pirate_battleship: 'terran_battleship',
+  pirate_supercapital: 'terran_flagship'
+});
+/** Kadłuby TN NPC zastąpione nowym modelem: rama dawna → rama nowa. */
+export const NPC_HULL_REPLACED = Object.freeze({ terran_supercapital: 'terran_flagship' });
+const PIRATE_FLIGHT_OF_FRAME = Object.freeze(Object.fromEntries(
+  Object.entries(PIRATE_HULL_AS_TERRAN).map(([p, t]) => [t, p])
+));
+
+/** Rama kadłuba NPC: kadłub piracki → kadłub TN tej klasy (PIRATE_HULL_AS_TERRAN), Colossus → flagowiec, reszta bez zmian. */
+export function npcHullFrame(hullId) {
+  const id = String(hullId || '');
+  const tn = PIRATE_HULL_AS_TERRAN[id] || id;
+  return NPC_HULL_REPLACED[tn] || (tn === id ? hullId : tn);
+}
+
+/** Osiągi lotu NPC: pirat na ramie TN — dawny kadłub piracki tej klasy; reszta i gracz — rama bez zmian. */
+export function npcFlightHullId(entity, hullId) {
+  if (!entity || entity.isPlayer) return hullId;
+  if (entity.isPirate === true && PIRATE_FLIGHT_OF_FRAME[hullId]) return PIRATE_FLIGHT_OF_FRAME[hullId];
+  return hullId;
+}
+
 export function resolveEntityHullProfileId(entity) {
   if (!entity) return 'atlas';
   const type = String(entity.type || '').toLowerCase();
@@ -347,13 +401,14 @@ export function resolveEntityHullProfileId(entity) {
   // Explicit ship frame — set on both player ships and classified NPCs.
   if (entity.shipFrame) return resolveHullRenderProfileId(entity.shipFrame);
   if (entity.activeHullId) return resolveHullRenderProfileId(entity.activeHullId);
-  const pirate = !!entity.isPirate;
-  if (type === 'battleship') return pirate ? 'pirate_battleship' : 'terran_battleship';
-  if (type === 'destroyer') return pirate ? 'pirate_destroyer' : 'terran_destroyer';
-  if (type.includes('frigate')) return pirate ? 'pirate_frigate' : 'terran_frigate';
+  // NPC bez ramy: piraci na kadłubach TN (PIRATE_HULL_AS_TERRAN).
+  if (type === 'battleship') return 'terran_battleship';
+  if (type === 'destroyer') return 'terran_destroyer';
+  if (type.includes('frigate')) return 'terran_frigate';
   if (type === 'megafreighter' || type.startsWith('megafreighter_')) return 'megafreighter';
-  if (type === 'supercapital') return 'terran_supercapital';
-  if (type === 'pirate_supercapital') return 'pirate_supercapital';
+  // superkapitał TN i piracki — rama flagowca (flagowiec = dopracowany Colossus, 2026-12-03)
+  if (type === 'supercapital') return 'terran_flagship';
+  if (type === 'pirate_supercapital') return 'terran_flagship';
   if (type === 'carrier') return 'terran_carrier';
   if (type === 'capital_carrier') return 'capital_carrier';
   if (entity.isCapitalShip) return 'terran_carrier';

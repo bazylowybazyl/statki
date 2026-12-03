@@ -10,6 +10,8 @@ import { SparkSystem3D } from './sparkSystem3D.js';
 import { destroyStation3D } from './stations3D.js';
 import { invalidateHexShipEntity3D } from './hexShips3D.js';
 import { Destruction3D } from '../vfx/destruction3D.js';
+import { ModelHeight, modelTopAt } from './modelHeight.js';
+import { RenderWorld } from '../render/renderWorld.js';
 import {
   HC, ENTITY_FX, STATION_FX, STATION_FX_KIND, HULL_DEBRIS, SPARK_BURST, SPARK_SEAM, DMG_HOOK, DMG_TEAR, DMG_SOLID_TEAR, DMG_REPAIR, DMG_PATCH, DMG_KERF, KERF_MAX, createHullProxy, readHullDesc
 } from '../render/hullCommands.js';
@@ -23,6 +25,55 @@ const _r = {
 const _world = { x: 0, y: 0 };
 const _kerfPre = { u0: 0, v0: 0, lat: new Float64Array(KERF_MAX * 4) };
 let _seam = new Float32Array(64);
+
+// ODŁAMKI NA POKŁADZIE MODELU (kamera pochylona i kamery 3D, audyt efektów 2026-12-03): rekord HULL_DEBRIS nie niesie
+// encji, a odłamek kadłuba płaskiego startował z z = 0 — 8 / 19 / 30 j. (niszczyciel / pancernik / flagowiec) pod raną na
+// pokładzie, w kadrze kamery pochylonej 0,64 · tyle niżej. Gospodarz = kadłub z modelem, w którego zasięgu leży punkt
+// (najmniejsza odległość względem promienia); seria odłamków jednego trafienia — ostatni gospodarz sprawdzany najpierw.
+// Tylko w obrazie z wysokością (ModelHeight.active) — z góry nic się nie liczy i z zostaje z rekordu.
+let _debrisHost = null;
+function hullReach(e) {
+  if (!e || e.dead || !e.beamHull) return 0;
+  const r = Number(e.radius) || Number(e.r) || 0.5 * Math.max(Number(e.w) || 0, Number(e.h) || 0);
+  return r > 0 ? r : 0;
+}
+function bestHost(list, x, y, best) {
+  if (!list) return best;
+  for (let i = 0; i < list.length; i++) {
+    const e = list[i];
+    const r = hullReach(e);
+    if (!(r > 0)) continue;
+    const dx = (Number(e.x) || 0) - x, dy = (Number(e.y) || 0) - y;
+    const q = (dx * dx + dy * dy) / (r * r);
+    if (q <= 1 && q < best.q) { best.q = q; best.e = e; }
+  }
+  return best;
+}
+const _best = { q: Infinity, e: null };
+const _one = [null];
+/** Encja kadłuba (z modelem albo bez) pod punktem gry (x, y) — gracz, drugi gracz, NPC, wraki; null — brak. */
+export function debrisHostAt(x, y) {
+  const last = _debrisHost;
+  const rl = hullReach(last);
+  if (rl > 0) {
+    const dx = (Number(last.x) || 0) - x, dy = (Number(last.y) || 0) - y;
+    if (dx * dx + dy * dy <= rl * rl) return last;
+  }
+  _best.q = Infinity; _best.e = null;
+  _one[0] = RenderWorld.ship; bestHost(_one, x, y, _best);
+  _one[0] = RenderWorld.player2Ship; bestHost(_one, x, y, _best);
+  _one[0] = null;
+  bestHost(RenderWorld.npcs, x, y, _best);
+  bestHost(RenderWorld.wrecks, x, y, _best);
+  _debrisHost = _best.e;
+  return _best.e;
+}
+/** Pokład modelu pod odłamkiem kadłuba płaskiego (0 — z góry, bez modelu, bez gospodarza). */
+export function debrisDeckZ(x, y) {
+  if (!ModelHeight.active) return 0;
+  const e = debrisHostAt(x, y);
+  return e ? modelTopAt(e, x, y) : 0;
+}
 
 /** Rekord pasa rzazu (DMG_KERF, też RX_JETCUT) → HullDamageMap.stampKerf z wynikami zapytań policzonymi przez grę. */
 export function decodeKerf(rd, d, o) {
@@ -99,7 +150,10 @@ export function installHullDamageCommands(reader) {
     }
     const scale = cell * (0.9 + fxRandom.next() * 0.9);
     const structural = d[o + D.STRUCT] === 1 && fxRandom.next() < 0.4;
-    spawn(d[o + D.X], d[o + D.Y], d[o + D.VX], d[o + D.VY], d[o + D.R], d[o + D.G], d[o + D.B], scale, structural);
+    // kadłub płaski: start na pokładzie modelu w punkcie rany (obraz z wysokością; z góry z rekordu — 0)
+    const z0 = ModelHeight.active ? d[o + D.Z] + debrisDeckZ(d[o + D.X], d[o + D.Y]) : d[o + D.Z];
+    spawn(d[o + D.X], d[o + D.Y], d[o + D.VX], d[o + D.VY], d[o + D.R], d[o + D.G], d[o + D.B], scale, structural,
+      z0, d[o + D.VZ], d[o + D.HEADING]);
   });
 
   // Iskry kadłubów (budżet policzony w grze): snop i szew → SparkSystem3D (te same argumenty co dawne wywołania).

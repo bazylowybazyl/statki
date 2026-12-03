@@ -2,11 +2,8 @@
 
 import { SimClock, CLOCK_RENDER, CLOCK_SIM } from '../game/simClock.js';
 import { ActiveCarrier } from '../game/carrierVelocity.js';
-// Losowość wizualiów (zadanie 23): nie zużywają Math.random gry — przebieg rozgrywki nie zależy od obrazu. Strumień GRY
-// (RW-20: liczone na wątku głównym — osobny ciąg od strumienia renderu fxRandom).
-import { fxRandomGame } from '../game/fxRandomGame.js';
 import { RenderCommands } from '../render/renderCommands.js';
-import { cameraRoll } from '../render/viewRoll.js';
+import { cameraRoll, cameraTilt } from '../render/viewRoll.js';
 
 // NOSNIK (src/game/carrierVelocity.js): czastka, blysk i fala rodza sie
 // z predkoscia kadluba, z ktorego wyszly, i rysuja sie w  pos + v * (T - t0)
@@ -51,7 +48,6 @@ export const CanvasVFX = {
   activeParticles: [],
   nextParticleIndex: 0,
   shockwaves: [],
-  lightningParticles: [],
 
   WEAPON_VFX_PRESETS: {
     rail: { color: '#9cc9ff', len: 32, widthOuter: 12, widthInner: 4, glowBlur: 22, sparkCount: 18, sparkSpeed: [260, 420], sparkSize: [1.6, 2.4], shock: { r: 12, maxR: 120, w: 3.0, life: 0.32 } },
@@ -74,7 +70,7 @@ export const CanvasVFX = {
   },
 
   init() {
-    this.enabled = window.CANVAS_WEAPON_VFX_ENABLED !== false;
+    this.enabled = true;
     this.activeParticles = [];
     for (let i = 0; i < this.MAX_PARTICLES; i++) {
       this.particlePool.push({
@@ -165,15 +161,6 @@ export const CanvasVFX = {
     });
   },
 
-  spawnLightningSpark(pos, life, size, angle) {
-    if (!CanvasVFX.enabled) return;
-    if (CanvasVFX.lightningParticles.length >= 80) CanvasVFX.lightningParticles.shift();
-    CanvasVFX.lightningParticles.push({
-      x: pos.x, y: pos.y, life: life, maxLife: life, size: size, angle: angle, age: 0,
-      cvx: _carrier.vx, cvy: _carrier.vy, ct0: _carrier.t0, clock: _carrier.clock
-    });
-  },
-
   resolveBulletVfxKey(rawKey, type) {
     const key = (rawKey || '').toString().toLowerCase();
     if (key.includes('broadside')) return 'broadside';
@@ -210,7 +197,7 @@ export const CanvasVFX = {
     return { ...preset, key: preset.key, color: resolvedColor, glowColor: preset.glowColor || resolvedColor, trailColor: preset.trailColor || resolvedColor, shockColorPrefix: this.rgbaPrefixFromHex(preset.shockColor || resolvedColor, 'rgba(255,200,150,') };
   },
 
-  // Wybuch 3D przy śmierci NPC / platformy (spawnExplosionPlasma, spawnDefaultHit): wybuch drona
+  // Wybuch 3D przy śmierci myśliwca / drona (spawnExplosionPlasma, spawnDefaultHit): wybuch drona
   // z dema bronie-webgpu (WeaponFx.droneBlast, zadanie 17 — dawniej fabryka trafienia działka
   // w overlayu przez spawnProjectileImpact3D, usunięta z fabrykami trafień). Rozmiar jak dawniej.
   _spawnDeathBlast3D(x, y, scale) {
@@ -220,18 +207,13 @@ export const CanvasVFX = {
     RenderCommands.writer.droneBlast(x, y, h * 0.18 * Math.max(0.7, scale));
   },
 
+  // Sam rekord 3D (płaski błysk i pierścień kanwy obok niego usunięte — czyszczenie po 2D, 2026-12-02).
   spawnExplosionPlasma(x, y, scale = 1) {
     this._spawnDeathBlast3D(x, y, scale);
-    if (!this.enabled) return;
-    this.spawnParticle({ x, y }, { x: 0, y: 0 }, 0.1, '#AAFFAA', 4 * scale, true);
-    this.spawnShockwave(x, y, { r: 2, maxR: 14 * scale, w: 2, maxLife: 0.15, color: 'rgba(124, 255, 124,' });
   },
 
   spawnDefaultHit(x, y, scale = 1) {
     this._spawnDeathBlast3D(x, y, scale);
-    if (!this.enabled) return;
-    this.spawnParticle({ x, y }, { x: 0, y: 0 }, 0.15, '#fff5d6', 7 * scale, true);
-    this.spawnShockwave(x, y, { r: 4 * scale, maxR: 45 * scale, w: 3 * scale, maxLife: 0.25, color: 'rgba(255, 220, 180,' });
   },
 
   update(dt) {
@@ -249,15 +231,6 @@ export const CanvasVFX = {
       }
       p.vel.x *= 0.98; p.vel.y *= 0.98; p.vel.y += 8 * dt;
       p.pos.x += p.vel.x * dt; p.pos.y += p.vel.y * dt;
-    }
-    if (this.enabled) {
-      for (let i = this.lightningParticles.length - 1; i >= 0; i--) {
-        const p = this.lightningParticles[i];
-        p.age += dt;
-        if (p.age >= p.maxLife) this.lightningParticles.splice(i, 1);
-      }
-    } else {
-      this.lightningParticles.length = 0;
     }
     for (let i = this.shockwaves.length - 1; i >= 0; i--) {
       const s = this.shockwaves[i];
@@ -320,41 +293,6 @@ export const CanvasVFX = {
     ctx.restore();
   },
 
-  drawLightnings(ctx, cam) {
-    ctx.save();
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    ctx.globalCompositeOperation = 'lighter';
-    const vw = window.W || ctx.canvas.width;
-    const vh = window.H || ctx.canvas.height;
-    const s = _pScratch;
-    for (const p of this.lightningParticles) {
-      const t = 1 - (p.age / p.maxLife);
-      const ce = carrierElapsed(p.clock, p.ct0);
-      projectInto(p.x + (p.cvx ? p.cvx * ce : 0), p.y + (p.cvy ? p.cvy * ce : 0), cam, s);
-      if (s.x < -50 || s.x > vw + 50 || s.y < -50 || s.y > vh + 50) continue;
-      ctx.strokeStyle = `rgba(180, 240, 255, ${t * 0.8})`;
-      ctx.lineWidth = (1 + fxRandomGame.next()) * cam.zoom;
-      const len = p.size * t * 2.0 * cam.zoom;
-      const ax = Math.cos(p.angle) * len;
-      const ay = Math.sin(p.angle) * len;
-      const x1 = s.x - ax * 0.5, y1 = s.y - ay * 0.5;
-      const x2 = s.x + ax * 0.5, y2 = s.y + ay * 0.5;
-      ctx.beginPath(); ctx.moveTo(x1, y1);
-      const segments = 3;
-      for (let i = 1; i <= segments; i++) {
-        const progress = i / segments;
-        const tx = x1 + (x2 - x1) * progress;
-        const ty = y1 + (y2 - y1) * progress;
-        const noise = (fxRandomGame.next() - 0.5) * p.size * 0.4 * t * cam.zoom;
-        if (i < segments) ctx.lineTo(tx - Math.sin(p.angle) * noise, ty + Math.cos(p.angle) * noise);
-        else ctx.lineTo(x2, y2);
-      }
-      ctx.stroke();
-    }
-    ctx.restore();
-  },
-
   drawShockwaves(ctx, cam) {
     for (const s of this.shockwaves) {
       const ce = carrierElapsed(s.clock, s.ct0);
@@ -362,7 +300,10 @@ export const CanvasVFX = {
       ctx.beginPath();
       ctx.lineWidth = s.w * cam.zoom;
       ctx.strokeStyle = s.color + Math.max(0, 1 - s.life / s.maxLife) + ')';
-      ctx.arc(sw.x, sw.y, s.r * cam.zoom, 0, Math.PI * 2);
+      // pierścień leży na płaszczyźnie gry — przy pochylonej kamerze elipsa (oś pionowa × cos tilt)
+      const tilt = cameraTilt(cam);
+      if (tilt) ctx.ellipse(sw.x, sw.y, s.r * cam.zoom, s.r * cam.zoom * Math.cos(tilt), 0, 0, Math.PI * 2);
+      else ctx.arc(sw.x, sw.y, s.r * cam.zoom, 0, Math.PI * 2);
       ctx.stroke();
     }
   },
@@ -387,7 +328,7 @@ export const CanvasVFX = {
     // wiec strzelanina NPC vs NPC po drugiej stronie mapy placila tu za save/
     // restore, gradienty i budowe sciezek. Kanwa i tak by je przycieła, ale
     // dopiero na koncu potoku. AABB odcinka (prevS -> s) z zapasem na najgrubszy
-    // rysowany ksztalt: torpeda ma poswiate silnika okolo 68*zoom od srodka.
+    // rysowany ksztalt.
     const _cullMargin = Math.max(64, lenPx + 80 * cam.zoom);
     const _vw = window.W || ctx.canvas.width;
     const _vh = window.H || ctx.canvas.height;
@@ -397,58 +338,6 @@ export const CanvasVFX = {
       Math.min(s.x, prevS.x) - _cullMargin > _vw ||
       Math.min(s.y, prevS.y) - _cullMargin > _vh
     ) return;
-
-    if (b.type === 'torpedo') {
-      ctx.save(); ctx.translate(s.x, s.y); ctx.rotate(angle);
-      const torpLen = Math.max(12, 60 * cam.zoom);
-      const torpW = Math.max(4, 16 * cam.zoom);
-      // Body
-      ctx.fillStyle = '#cc3333';
-      ctx.strokeStyle = '#ff6644';
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.moveTo(torpLen * 0.6, 0);
-      ctx.lineTo(-torpLen * 0.4, torpW * 0.5);
-      ctx.lineTo(-torpLen * 0.5, torpW * 0.3);
-      ctx.lineTo(-torpLen * 0.5, -torpW * 0.3);
-      ctx.lineTo(-torpLen * 0.4, -torpW * 0.5);
-      ctx.closePath();
-      ctx.fill(); ctx.stroke();
-      // Engine glow
-      const engineGrad = ctx.createRadialGradient(-torpLen * 0.5, 0, 0, -torpLen * 0.5, 0, torpW * 2);
-      engineGrad.addColorStop(0, 'rgba(255,180,60,0.9)');
-      engineGrad.addColorStop(0.5, 'rgba(255,100,30,0.4)');
-      engineGrad.addColorStop(1, 'rgba(255,50,0,0)');
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.fillStyle = engineGrad;
-      ctx.beginPath(); ctx.arc(-torpLen * 0.5, 0, torpW * 2, 0, Math.PI * 2); ctx.fill();
-      // Warhead glow
-      const headGrad = ctx.createRadialGradient(torpLen * 0.5, 0, 0, torpLen * 0.5, 0, torpW);
-      headGrad.addColorStop(0, 'rgba(255,100,100,0.6)');
-      headGrad.addColorStop(1, 'rgba(255,0,0,0)');
-      ctx.fillStyle = headGrad;
-      ctx.beginPath(); ctx.arc(torpLen * 0.5, 0, torpW, 0, Math.PI * 2); ctx.fill();
-      ctx.restore();
-      return;
-    }
-
-    if (b.type === 'rail') {
-      ctx.save(); ctx.translate(s.x, s.y); ctx.rotate(angle);
-      // Clean straight bolt: soft outer glow + bright core, no round head blob.
-      const width = (vfx.widthInner || 3) * cam.zoom;
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.lineCap = 'round';
-      ctx.strokeStyle = this.resolveAlphaColor(vfx.trailColor || vfx.color, 0.5, vfx.color);
-      ctx.lineWidth = width * 2.2;
-      ctx.beginPath(); ctx.moveTo(-lenPx / 2, 0); ctx.lineTo(lenPx / 2, 0); ctx.stroke();
-      const coreGrad = ctx.createLinearGradient(-lenPx / 2, 0, lenPx / 2, 0);
-      coreGrad.addColorStop(0, 'rgba(255, 255, 255, 0.55)'); coreGrad.addColorStop(1, 'rgba(255, 255, 255, 1.0)');
-      ctx.fillStyle = coreGrad;
-      ctx.beginPath(); ctx.roundRect(-lenPx / 2, -width / 2, lenPx, width, width / 2); ctx.fill();
-      if (fxRandomGame.next() < 0.3) this.spawnLightningSpark({ x: rx + (fxRandomGame.next()-0.5)*10, y: ry + (fxRandomGame.next()-0.5)*10 }, 0.3, 18, fxRandomGame.next() * Math.PI * 2);
-      ctx.restore();
-      return;
-    }
 
     const dx = Math.cos(angle) * (lenPx * 0.5), dy = Math.sin(angle) * (lenPx * 0.5);
     if (vfx.trailFromPrev) {

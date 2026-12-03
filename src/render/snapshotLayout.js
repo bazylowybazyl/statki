@@ -38,7 +38,7 @@ import { HALL_DUST_IN } from '../3d/gasField/hallDustLayout.js';
 //   (PWR_FLICK), reflektor dziobowy (SPOT_ANG), alarm (ALARM); FLAGS2 — światło bojowe floty (BATTLE_LIGHTS).
 // 6 (2026-11-11): TURRETS — kod lampki gotowości wieży (READY, na końcu i32 rekordu: zielona / bursztynowa / czerwona /
 //   okręt bez zasilania — src/data/turretReadyLamp.js).
-export const SNAPSHOT_LAYOUT_VERSION = 6;
+export const SNAPSHOT_LAYOUT_VERSION = 7;
 
 function fields(names) {
   const o = {};
@@ -84,7 +84,9 @@ export const HEAD = fields([
   'CAM_ROLL', 'CAMNS_ROLL',
   // okręt prowadzony przez kamerę zamiast statku (fregata zwiadu — RenderWorld.cameraLead: poza, prędkość, waga
   // przejazdu kamery; LEAD_W = 0 — kamera prowadzi statek gracza; niebo-sfera sky3D.js, 2026-10-27)
-  'LEAD_X', 'LEAD_Y', 'LEAD_V', 'LEAD_W'
+  'LEAD_X', 'LEAD_Y', 'LEAD_V', 'LEAD_W',
+  // pochylenie kamery klatki i kamery bez wstrząsu (`cam.tilt` [rad] — prototyp `?izo=`, src/render/viewRoll.js; 2026-12-01)
+  'CAM_TILT', 'CAMNS_TILT'
 ]);
 
 /** Bity HEAD.FLAGS. */
@@ -193,12 +195,12 @@ export const BODY = record({
 
 export const BODY_FLAG = Object.freeze({
   SLEEPING: 1, PLANAR: 2, DEAD: 4, MESH_DIRTY: 8, DIRTY_ALL: 16, FRAGMENT: 32, ANCHOR_COM: 64, SOLID3D: 128,
-  WORLD: 256, NO_SOLID_LOD: 512
+  WORLD: 256, NO_SOLID_LOD: 512, BROKEN_BEAMS: 1024
 });
 
 /**
  * Węzły ciała w NODES: Float64 [x[n], y[n], (z[n] gdy ciało nie jest płaskie), heat[n], heatStamp[n]],
- * Uint8 [active[n], patch[n]] — od przesunięć NODE_F64_OFF / NODE_U8_OFF rekordu BODY. Belki: Float64 [rest[m]],
+ * Uint8 [active[n], patch | (ubytekHP << 1) [n]] — od NODE_F64_OFF / NODE_U8_OFF rekordu BODY. Belki: Float64 [rest[m]],
  * Uint8 [broken[m]] od BEAM_F64_OFF / BEAM_U8_OFF. Pozycje spoczynkowe Float64 [ox[n], oy[n](, oz[n])] od
  * REST_F64_OFF — tylko po zmianie kształtu magazynu (`shapeVersion`: przesunięcie początku ciała, zapis przez widok
  * węzła) od ostatniej klatki odebranej. Brudne węzły skóry (Int32, pula `nodeI32`): DIRTY_N indeksów od DIRTY_OFF —

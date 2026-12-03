@@ -1,0 +1,1200 @@
+{
+ "umowa": "propy-1",
+ "styl": "neon",
+ "plik": "podworko-neon.glb",
+ "bajty": 467528,
+ "trojkaty": 6064,
+ "wymiary": {
+  "hx": 37.4,
+  "hy": 27.2,
+  "wysokosc": 16.0,
+  "grubosc": 8.0,
+  "modul": 6.8
+ },
+ "okna": {
+  "udzial": 0.55,
+  "barwa2": null,
+  "udzial2": 0.0
+ },
+ "uklad": "Blender: +X przod propa, +Z gora, 1 j. = 1 m; plik glTF: +Y gora (X bez zmian, Z = -Y Blendera)",
+ "atrybuty": {
+  "COLOR_0": "liniowo: R = ton * 0.5 + 0.5, G = id materialu / 15, B = rodzaj swiatla / 8, A = ziarno swiatla 0..1 (0 = brak swiatla)",
+  "TEXCOORD_0": "tylko okna (swiatlo 1): komorki okien 3,4 x 4 m, u wzdluz sciany, v w gore; eksporter odwraca v (v_pliku = 1 - v)"
+ },
+ "materialy": [
+  {
+   "id": 0,
+   "nazwa": "beton",
+   "barwa": [
+    0.5,
+    0.485,
+    0.45
+   ],
+   "szorstkosc": 0.82,
+   "metal": 0.0
+  },
+  {
+   "id": 1,
+   "nazwa": "beton_c",
+   "barwa": [
+    0.1,
+    0.105,
+    0.11
+   ],
+   "szorstkosc": 0.88,
+   "metal": 0.0
+  },
+  {
+   "id": 2,
+   "nazwa": "pancerz",
+   "barwa": [
+    0.165,
+    0.185,
+    0.175
+   ],
+   "szorstkosc": 0.55,
+   "metal": 0.35
+  },
+  {
+   "id": 3,
+   "nazwa": "pancerz_c",
+   "barwa": [
+    0.065,
+    0.073,
+    0.075
+   ],
+   "szorstkosc": 0.6,
+   "metal": 0.35
+  },
+  {
+   "id": 4,
+   "nazwa": "stal",
+   "barwa": [
+    0.075,
+    0.078,
+    0.082
+   ],
+   "szorstkosc": 0.45,
+   "metal": 0.8
+  },
+  {
+   "id": 5,
+   "nazwa": "szklo",
+   "barwa": [
+    0.02,
+    0.03,
+    0.045
+   ],
+   "szorstkosc": 0.08,
+   "metal": 0.0
+  },
+  {
+   "id": 6,
+   "nazwa": "akcent",
+   "barwa": [
+    0.62,
+    0.27,
+    0.045
+   ],
+   "szorstkosc": 0.6,
+   "metal": 0.0
+  },
+  {
+   "id": 7,
+   "nazwa": "miedz",
+   "barwa": [
+    0.3,
+    0.16,
+    0.085
+   ],
+   "szorstkosc": 0.45,
+   "metal": 0.9
+  },
+  {
+   "id": 8,
+   "nazwa": "okna",
+   "barwa": [
+    0.016,
+    0.022,
+    0.032
+   ],
+   "szorstkosc": 0.08,
+   "metal": 0.0
+  },
+  {
+   "id": 9,
+   "nazwa": "oprawa",
+   "barwa": [
+    0.6,
+    0.6,
+    0.6
+   ],
+   "szorstkosc": 0.35,
+   "metal": 0.0
+  },
+  {
+   "id": 10,
+   "nazwa": "grunt",
+   "barwa": [
+    0.11,
+    0.11,
+    0.085
+   ],
+   "szorstkosc": 0.95,
+   "metal": 0.0
+  },
+  {
+   "id": 11,
+   "nazwa": "ogrod",
+   "barwa": [
+    0.07,
+    0.115,
+    0.055
+   ],
+   "szorstkosc": 0.9,
+   "metal": 0.0
+  },
+  {
+   "id": 12,
+   "nazwa": "sciana2",
+   "barwa": [
+    0.3,
+    0.3,
+    0.285
+   ],
+   "szorstkosc": 0.82,
+   "metal": 0.0
+  },
+  {
+   "id": 13,
+   "nazwa": "woda",
+   "barwa": [
+    0.025,
+    0.085,
+    0.11
+   ],
+   "szorstkosc": 0.06,
+   "metal": 0.0
+  },
+  {
+   "id": 14,
+   "nazwa": "lisc",
+   "barwa": [
+    0.1,
+    0.19,
+    0.06
+   ],
+   "szorstkosc": 0.85,
+   "metal": 0.0
+  },
+  {
+   "id": 15,
+   "nazwa": "tworzywo",
+   "barwa": [
+    0.6,
+    0.61,
+    0.6
+   ],
+   "szorstkosc": 0.42,
+   "metal": 0.0
+  }
+ ],
+ "swiatla": [
+  {
+   "id": 1,
+   "nazwa": "okna",
+   "barwa": [
+    1.0,
+    0.74,
+    0.46
+   ]
+  },
+  {
+   "id": 2,
+   "nazwa": "lampa_c",
+   "barwa": [
+    1.0,
+    0.66,
+    0.34
+   ]
+  },
+  {
+   "id": 3,
+   "nazwa": "lampa_b",
+   "barwa": [
+    0.92,
+    0.96,
+    1.0
+   ]
+  },
+  {
+   "id": 4,
+   "nazwa": "lampa_r",
+   "barwa": [
+    1.0,
+    0.07,
+    0.03
+   ]
+  },
+  {
+   "id": 5,
+   "nazwa": "neon_a",
+   "barwa": [
+    0.1,
+    0.85,
+    1.0
+   ]
+  },
+  {
+   "id": 6,
+   "nazwa": "neon_b",
+   "barwa": [
+    1.0,
+    0.12,
+    0.62
+   ]
+  },
+  {
+   "id": 7,
+   "nazwa": "zar",
+   "barwa": [
+    1.0,
+    0.45,
+    0.14
+   ]
+  }
+ ],
+ "sciany": [
+  {
+   "wezel": "bryla__sciana_n",
+   "nazwa": "n",
+   "srodek": [
+    0.0,
+    27.2
+   ],
+   "normalna": [
+    -0.0,
+    -1.0
+   ],
+   "dlugosc": 74.8,
+   "trojkaty": 1800
+  },
+  {
+   "wezel": "bryla__sciana_s",
+   "nazwa": "s",
+   "srodek": [
+    0.0,
+    -27.2
+   ],
+   "normalna": [
+    0.0,
+    1.0
+   ],
+   "dlugosc": 74.8,
+   "trojkaty": 1782
+  },
+  {
+   "wezel": "bryla__sciana_e",
+   "nazwa": "e",
+   "srodek": [
+    37.4,
+    0.0
+   ],
+   "normalna": [
+    -1.0,
+    0.0
+   ],
+   "dlugosc": 54.4,
+   "trojkaty": 1255
+  },
+  {
+   "wezel": "bryla__sciana_w",
+   "nazwa": "w",
+   "srodek": [
+    -37.4,
+    0.0
+   ],
+   "normalna": [
+    1.0,
+    0.0
+   ],
+   "dlugosc": 54.4,
+   "trojkaty": 1227
+  }
+ ],
+ "przesla": [
+  {
+   "sciana": "n",
+   "nr": 0,
+   "typ": "witryna",
+   "p": [
+    -34.0,
+    27.2
+   ],
+   "kat": -1.5708,
+   "szer": 5.8
+  },
+  {
+   "sciana": "n",
+   "nr": 1,
+   "typ": "witryna",
+   "p": [
+    -27.2,
+    27.2
+   ],
+   "kat": -1.5708,
+   "szer": 5.8
+  },
+  {
+   "sciana": "n",
+   "nr": 2,
+   "typ": "wejscie",
+   "p": [
+    -20.4,
+    27.2
+   ],
+   "kat": -1.5708,
+   "szer": 5.8
+  },
+  {
+   "sciana": "n",
+   "nr": 3,
+   "typ": "sluzbowe",
+   "p": [
+    -13.6,
+    27.2
+   ],
+   "kat": -1.5708,
+   "szer": 5.8
+  },
+  {
+   "sciana": "n",
+   "nr": 4,
+   "typ": "witryna",
+   "p": [
+    -6.8,
+    27.2
+   ],
+   "kat": -1.5708,
+   "szer": 5.8
+  },
+  {
+   "sciana": "n",
+   "nr": 5,
+   "typ": "witryna",
+   "p": [
+    0.0,
+    27.2
+   ],
+   "kat": -1.5708,
+   "szer": 5.8
+  },
+  {
+   "sciana": "n",
+   "nr": 6,
+   "typ": "witryna",
+   "p": [
+    6.8,
+    27.2
+   ],
+   "kat": -1.5708,
+   "szer": 5.8
+  },
+  {
+   "sciana": "n",
+   "nr": 7,
+   "typ": "wejscie",
+   "p": [
+    13.6,
+    27.2
+   ],
+   "kat": -1.5708,
+   "szer": 5.8
+  },
+  {
+   "sciana": "n",
+   "nr": 8,
+   "typ": "witryna",
+   "p": [
+    20.4,
+    27.2
+   ],
+   "kat": -1.5708,
+   "szer": 5.8
+  },
+  {
+   "sciana": "n",
+   "nr": 9,
+   "typ": "witryna",
+   "p": [
+    27.2,
+    27.2
+   ],
+   "kat": -1.5708,
+   "szer": 5.8
+  },
+  {
+   "sciana": "n",
+   "nr": 10,
+   "typ": "sluzbowe",
+   "p": [
+    34.0,
+    27.2
+   ],
+   "kat": -1.5708,
+   "szer": 5.8
+  },
+  {
+   "sciana": "s",
+   "nr": 0,
+   "typ": "witryna",
+   "p": [
+    34.0,
+    -27.2
+   ],
+   "kat": 1.5708,
+   "szer": 5.8
+  },
+  {
+   "sciana": "s",
+   "nr": 1,
+   "typ": "wejscie",
+   "p": [
+    27.2,
+    -27.2
+   ],
+   "kat": 1.5708,
+   "szer": 5.8
+  },
+  {
+   "sciana": "s",
+   "nr": 2,
+   "typ": "witryna",
+   "p": [
+    20.4,
+    -27.2
+   ],
+   "kat": 1.5708,
+   "szer": 5.8
+  },
+  {
+   "sciana": "s",
+   "nr": 3,
+   "typ": "sluzbowe",
+   "p": [
+    13.6,
+    -27.2
+   ],
+   "kat": 1.5708,
+   "szer": 5.8
+  },
+  {
+   "sciana": "s",
+   "nr": 4,
+   "typ": "sluzbowe",
+   "p": [
+    6.8,
+    -27.2
+   ],
+   "kat": 1.5708,
+   "szer": 5.8
+  },
+  {
+   "sciana": "s",
+   "nr": 5,
+   "typ": "brama",
+   "p": [
+    -0.0,
+    -27.2
+   ],
+   "kat": 1.5708,
+   "szer": 5.8
+  },
+  {
+   "sciana": "s",
+   "nr": 6,
+   "typ": "witryna",
+   "p": [
+    -6.8,
+    -27.2
+   ],
+   "kat": 1.5708,
+   "szer": 5.8
+  },
+  {
+   "sciana": "s",
+   "nr": 7,
+   "typ": "witryna",
+   "p": [
+    -13.6,
+    -27.2
+   ],
+   "kat": 1.5708,
+   "szer": 5.8
+  },
+  {
+   "sciana": "s",
+   "nr": 8,
+   "typ": "wejscie",
+   "p": [
+    -20.4,
+    -27.2
+   ],
+   "kat": 1.5708,
+   "szer": 5.8
+  },
+  {
+   "sciana": "s",
+   "nr": 9,
+   "typ": "witryna",
+   "p": [
+    -27.2,
+    -27.2
+   ],
+   "kat": 1.5708,
+   "szer": 5.8
+  },
+  {
+   "sciana": "s",
+   "nr": 10,
+   "typ": "witryna",
+   "p": [
+    -34.0,
+    -27.2
+   ],
+   "kat": 1.5708,
+   "szer": 5.8
+  },
+  {
+   "sciana": "e",
+   "nr": 0,
+   "typ": "sluzbowe",
+   "p": [
+    37.4,
+    23.8
+   ],
+   "kat": 3.1416,
+   "szer": 5.8
+  },
+  {
+   "sciana": "e",
+   "nr": 1,
+   "typ": "witryna",
+   "p": [
+    37.4,
+    17.0
+   ],
+   "kat": 3.1416,
+   "szer": 5.8
+  },
+  {
+   "sciana": "e",
+   "nr": 2,
+   "typ": "witryna",
+   "p": [
+    37.4,
+    10.2
+   ],
+   "kat": 3.1416,
+   "szer": 5.8
+  },
+  {
+   "sciana": "e",
+   "nr": 3,
+   "typ": "dostawy",
+   "p": [
+    37.4,
+    3.4
+   ],
+   "kat": 3.1416,
+   "szer": 5.8
+  },
+  {
+   "sciana": "e",
+   "nr": 4,
+   "typ": "witryna",
+   "p": [
+    37.4,
+    -3.4
+   ],
+   "kat": 3.1416,
+   "szer": 5.8
+  },
+  {
+   "sciana": "e",
+   "nr": 5,
+   "typ": "wejscie",
+   "p": [
+    37.4,
+    -10.2
+   ],
+   "kat": 3.1416,
+   "szer": 5.8
+  },
+  {
+   "sciana": "e",
+   "nr": 6,
+   "typ": "witryna",
+   "p": [
+    37.4,
+    -17.0
+   ],
+   "kat": 3.1416,
+   "szer": 5.8
+  },
+  {
+   "sciana": "e",
+   "nr": 7,
+   "typ": "witryna",
+   "p": [
+    37.4,
+    -23.8
+   ],
+   "kat": 3.1416,
+   "szer": 5.8
+  },
+  {
+   "sciana": "w",
+   "nr": 0,
+   "typ": "witryna",
+   "p": [
+    -37.4,
+    -23.8
+   ],
+   "kat": 0.0,
+   "szer": 5.8
+  },
+  {
+   "sciana": "w",
+   "nr": 1,
+   "typ": "sluzbowe",
+   "p": [
+    -37.4,
+    -17.0
+   ],
+   "kat": 0.0,
+   "szer": 5.8
+  },
+  {
+   "sciana": "w",
+   "nr": 2,
+   "typ": "witryna",
+   "p": [
+    -37.4,
+    -10.2
+   ],
+   "kat": 0.0,
+   "szer": 5.8
+  },
+  {
+   "sciana": "w",
+   "nr": 3,
+   "typ": "wejscie",
+   "p": [
+    -37.4,
+    -3.4
+   ],
+   "kat": 0.0,
+   "szer": 5.8
+  },
+  {
+   "sciana": "w",
+   "nr": 4,
+   "typ": "witryna",
+   "p": [
+    -37.4,
+    3.4
+   ],
+   "kat": 0.0,
+   "szer": 5.8
+  },
+  {
+   "sciana": "w",
+   "nr": 5,
+   "typ": "witryna",
+   "p": [
+    -37.4,
+    10.2
+   ],
+   "kat": 0.0,
+   "szer": 5.8
+  },
+  {
+   "sciana": "w",
+   "nr": 6,
+   "typ": "witryna",
+   "p": [
+    -37.4,
+    17.0
+   ],
+   "kat": 0.0,
+   "szer": 5.8
+  },
+  {
+   "sciana": "w",
+   "nr": 7,
+   "typ": "witryna",
+   "p": [
+    -37.4,
+    23.8
+   ],
+   "kat": 0.0,
+   "szer": 5.8
+  }
+ ],
+ "slupy": [
+  {
+   "sciana": "n",
+   "p": [
+    -37.4,
+    27.2
+   ],
+   "kat": -1.5708
+  },
+  {
+   "sciana": "n",
+   "p": [
+    -30.6,
+    27.2
+   ],
+   "kat": -1.5708
+  },
+  {
+   "sciana": "n",
+   "p": [
+    -23.8,
+    27.2
+   ],
+   "kat": -1.5708
+  },
+  {
+   "sciana": "n",
+   "p": [
+    -17.0,
+    27.2
+   ],
+   "kat": -1.5708
+  },
+  {
+   "sciana": "n",
+   "p": [
+    -10.2,
+    27.2
+   ],
+   "kat": -1.5708
+  },
+  {
+   "sciana": "n",
+   "p": [
+    -3.4,
+    27.2
+   ],
+   "kat": -1.5708
+  },
+  {
+   "sciana": "n",
+   "p": [
+    3.4,
+    27.2
+   ],
+   "kat": -1.5708
+  },
+  {
+   "sciana": "n",
+   "p": [
+    10.2,
+    27.2
+   ],
+   "kat": -1.5708
+  },
+  {
+   "sciana": "n",
+   "p": [
+    17.0,
+    27.2
+   ],
+   "kat": -1.5708
+  },
+  {
+   "sciana": "n",
+   "p": [
+    23.8,
+    27.2
+   ],
+   "kat": -1.5708
+  },
+  {
+   "sciana": "n",
+   "p": [
+    30.6,
+    27.2
+   ],
+   "kat": -1.5708
+  },
+  {
+   "sciana": "n",
+   "p": [
+    37.4,
+    27.2
+   ],
+   "kat": -1.5708
+  },
+  {
+   "sciana": "s",
+   "p": [
+    37.4,
+    -27.2
+   ],
+   "kat": 1.5708
+  },
+  {
+   "sciana": "s",
+   "p": [
+    30.6,
+    -27.2
+   ],
+   "kat": 1.5708
+  },
+  {
+   "sciana": "s",
+   "p": [
+    23.8,
+    -27.2
+   ],
+   "kat": 1.5708
+  },
+  {
+   "sciana": "s",
+   "p": [
+    17.0,
+    -27.2
+   ],
+   "kat": 1.5708
+  },
+  {
+   "sciana": "s",
+   "p": [
+    10.2,
+    -27.2
+   ],
+   "kat": 1.5708
+  },
+  {
+   "sciana": "s",
+   "p": [
+    3.4,
+    -27.2
+   ],
+   "kat": 1.5708
+  },
+  {
+   "sciana": "s",
+   "p": [
+    -3.4,
+    -27.2
+   ],
+   "kat": 1.5708
+  },
+  {
+   "sciana": "s",
+   "p": [
+    -10.2,
+    -27.2
+   ],
+   "kat": 1.5708
+  },
+  {
+   "sciana": "s",
+   "p": [
+    -17.0,
+    -27.2
+   ],
+   "kat": 1.5708
+  },
+  {
+   "sciana": "s",
+   "p": [
+    -23.8,
+    -27.2
+   ],
+   "kat": 1.5708
+  },
+  {
+   "sciana": "s",
+   "p": [
+    -30.6,
+    -27.2
+   ],
+   "kat": 1.5708
+  },
+  {
+   "sciana": "s",
+   "p": [
+    -37.4,
+    -27.2
+   ],
+   "kat": 1.5708
+  },
+  {
+   "sciana": "e",
+   "p": [
+    37.4,
+    27.2
+   ],
+   "kat": 3.1416
+  },
+  {
+   "sciana": "e",
+   "p": [
+    37.4,
+    20.4
+   ],
+   "kat": 3.1416
+  },
+  {
+   "sciana": "e",
+   "p": [
+    37.4,
+    13.6
+   ],
+   "kat": 3.1416
+  },
+  {
+   "sciana": "e",
+   "p": [
+    37.4,
+    6.8
+   ],
+   "kat": 3.1416
+  },
+  {
+   "sciana": "e",
+   "p": [
+    37.4,
+    0.0
+   ],
+   "kat": 3.1416
+  },
+  {
+   "sciana": "e",
+   "p": [
+    37.4,
+    -6.8
+   ],
+   "kat": 3.1416
+  },
+  {
+   "sciana": "e",
+   "p": [
+    37.4,
+    -13.6
+   ],
+   "kat": 3.1416
+  },
+  {
+   "sciana": "e",
+   "p": [
+    37.4,
+    -20.4
+   ],
+   "kat": 3.1416
+  },
+  {
+   "sciana": "e",
+   "p": [
+    37.4,
+    -27.2
+   ],
+   "kat": 3.1416
+  },
+  {
+   "sciana": "w",
+   "p": [
+    -37.4,
+    -27.2
+   ],
+   "kat": 0.0
+  },
+  {
+   "sciana": "w",
+   "p": [
+    -37.4,
+    -20.4
+   ],
+   "kat": 0.0
+  },
+  {
+   "sciana": "w",
+   "p": [
+    -37.4,
+    -13.6
+   ],
+   "kat": 0.0
+  },
+  {
+   "sciana": "w",
+   "p": [
+    -37.4,
+    -6.8
+   ],
+   "kat": 0.0
+  },
+  {
+   "sciana": "w",
+   "p": [
+    -37.4,
+    0.0
+   ],
+   "kat": 0.0
+  },
+  {
+   "sciana": "w",
+   "p": [
+    -37.4,
+    6.8
+   ],
+   "kat": 0.0
+  },
+  {
+   "sciana": "w",
+   "p": [
+    -37.4,
+    13.6
+   ],
+   "kat": 0.0
+  },
+  {
+   "sciana": "w",
+   "p": [
+    -37.4,
+    20.4
+   ],
+   "kat": 0.0
+  },
+  {
+   "sciana": "w",
+   "p": [
+    -37.4,
+    27.2
+   ],
+   "kat": 0.0
+  }
+ ],
+ "lampy": [
+  {
+   "p": [
+    -20.4,
+    26.6,
+    2.7
+   ],
+   "barwa": [
+    1.0,
+    0.66,
+    0.34
+   ],
+   "moc": 6.4,
+   "zasieg": 9,
+   "swiatlo": "lampa_c"
+  },
+  {
+   "p": [
+    13.6,
+    26.6,
+    2.7
+   ],
+   "barwa": [
+    1.0,
+    0.66,
+    0.34
+   ],
+   "moc": 6.4,
+   "zasieg": 9,
+   "swiatlo": "lampa_c"
+  },
+  {
+   "p": [
+    27.2,
+    -26.6,
+    2.7
+   ],
+   "barwa": [
+    1.0,
+    0.66,
+    0.34
+   ],
+   "moc": 6.4,
+   "zasieg": 9,
+   "swiatlo": "lampa_c"
+  },
+  {
+   "p": [
+    -0.0,
+    -31.2,
+    6.2
+   ],
+   "barwa": [
+    0.92,
+    0.96,
+    1.0
+   ],
+   "moc": 24.0,
+   "zasieg": 16,
+   "swiatlo": "lampa_b"
+  },
+  {
+   "p": [
+    -20.4,
+    -26.6,
+    2.7
+   ],
+   "barwa": [
+    1.0,
+    0.66,
+    0.34
+   ],
+   "moc": 6.4,
+   "zasieg": 9,
+   "swiatlo": "lampa_c"
+  },
+  {
+   "p": [
+    36.8,
+    -10.2,
+    2.7
+   ],
+   "barwa": [
+    1.0,
+    0.66,
+    0.34
+   ],
+   "moc": 6.4,
+   "zasieg": 9,
+   "swiatlo": "lampa_c"
+  },
+  {
+   "p": [
+    -36.8,
+    -3.4,
+    2.7
+   ],
+   "barwa": [
+    1.0,
+    0.66,
+    0.34
+   ],
+   "moc": 6.4,
+   "zasieg": 9,
+   "swiatlo": "lampa_c"
+  }
+ ],
+ "brama": {
+  "sciana": "s",
+  "p": [
+   0.0,
+   -27.2
+  ],
+  "kat": 1.5708,
+  "szer": 5.8,
+  "wys": 8.0
+ }
+}

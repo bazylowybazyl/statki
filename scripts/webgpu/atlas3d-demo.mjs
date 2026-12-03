@@ -22,7 +22,7 @@ mkdirSync(OUT, { recursive: true });
 const root = execSync('npm root -g').toString().trim();
 const { chromium } = require(`${root}/playwright`);
 
-const FLAGS = ['--headless=new', '--enable-unsafe-webgpu', '--enable-features=Vulkan', '--use-vulkan=swiftshader',
+const FLAGS = ['--headless=new', '--mute-audio','--enable-unsafe-webgpu', '--enable-features=Vulkan', '--use-vulkan=swiftshader',
   '--use-webgpu-adapter=swiftshader', '--enable-unsafe-swiftshader', '--use-angle=swiftshader'];
 
 const problems = [];

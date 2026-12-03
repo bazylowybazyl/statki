@@ -33,6 +33,8 @@ const _default = new THREE.Vector4(-1, 1, SLAB_HULL.lo, SLAB_HULL.hi);
 
 // Kamery 3D (perspektywa, src/game/game3D.js): warstwa wyłączona — model pisze prawdziwą głębię.
 const uSlabOn = uniform(1);
+// Węzeł przełącznika dla efektów, które piszą głębię w warstwie kadłuba (struga MAIN — mainExhaust3D.js).
+export const modelSlabDepthOnNode = uSlabOn;
 export function setModelSlabDepthOn(on) {
   uSlabOn.value = on ? 1 : 0;
 }

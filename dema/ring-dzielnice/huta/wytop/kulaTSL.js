@@ -55,7 +55,7 @@ import { KOMORA, VORTEX } from './geometria.js';
 import { MODE_NORM } from './kula.js';
 import { POOL } from './komora.js';
 import { MASA, MASS_EDGE } from './masa.js';
-import { LUMA, cells3, heatColor, heatPower, noise3, skyLight, sunVis } from './wspolneTSL.js';
+import { LUMA, cells3, heatColor, heatPower, noise3, skyLight, sunVis, wytopNodesOf } from './wspolneTSL.js';
 
 const DEG = Math.PI / 180;
 const TAU = Math.PI * 2;
@@ -303,9 +303,16 @@ export function liquidMetal(U, P, N, V, mu, Tl, sunV, gloss = null) {
   const om = F1(float(1.0).sub(mu));
   const fres = F1(om.mul(om).mul(om).mul(om).mul(om).mul(0.5).add(0.5));
   const hc = V3(heatColor(U, Tl));
-  const hp = F1(heatPower(Tl).mul(U.t1.x).mul(U.t4.x));
+  // (bateria, etap 1) moc żaru × (1 − przygaszenie metalu `mlook.x`; stal i miedź: × 1)
+  const hp = F1(heatPower(Tl).mul(U.t1.x).mul(U.t4.x).mul(float(1.0).sub(U.mlook.x)));
   const metal = V3(hc.mul(hp.mul(eps.add(float(1.0).sub(eps).mul(E.c))).mul(limb)).add(U.limb.xyz.mul(U.limb.w.mul(hp).mul(om.mul(om).mul(om)).mul(0.5)))
     .add(E.L.mul(fres).mul(gloss ? U.t2.y.mul(gloss) : U.t2.y)));
+  // (bateria, etap 1) SREBRNE LUSTRO (ciekły glin odbija ok. 90 % światła): mocniejsze odbicie jasnych źródeł komory
+  // (wyświetlacz, lampy, obręcz, słońce) i srebrne tło odbitej komory — ściany w świetle roboczym, cewki ciemnym pasem
+  // (`E.c`: ściana na wysokości kuli 1, cewka i niebo mało); `mlook.y` = 0 — dodatek 0
+  const silverL = V3(E.L.mul(fres.mul(0.8).add(0.5)).mul(gloss ? U.t2.y.mul(gloss) : U.t2.y).mul(1.6));
+  const silverC = V3(vec3(0.05, 0.053, 0.058).add(U.dcol.mul(0.05)).mul(U.work.x.mul(0.7).add(0.3)).mul(E.c.mul(E.c)).mul(fres.add(0.25)));
+  metal.addAssign(silverL.add(silverC).mul(U.mlook.y));
   return { metal, hc, hp, E, limb };
 }
 
@@ -313,7 +320,8 @@ export function liquidMetal(U, P, N, V, mu, Tl, sunV, gloss = null) {
  * Materiały ciekłego metalu: `ball` — kula (siatka kuli jednostkowej), `mass` — masa w leju (siatka nad dnem komory
  * na polu grubości z symulacji). Fragment wspólny (ten sam węzeł): masa w leju jest tym samym metalem co kula.
  */
-export function createMetalMaterials(U) {
+export function createMetalMaterials(U0) {
+  const U = wytopNodesOf(U0);
   const vDir = varyingProperty('vec3', 'vWkDir');
   const vNor = varyingProperty('vec3', 'vWkNor');
   const vPos = varyingProperty('vec3', 'vWkPos');
@@ -665,11 +673,18 @@ export function createMetalMaterials(U) {
       .add(ring.mul(0.2)).sub(min(spot, 1.5).mul(0.15))
       .add(menisk.mul(U.t6.z).mul(lightSide.mul(0.75).add(0.25)))
       .sub(contact.mul(0.16))
+      // (bateria, etap 1) GLIN: żar widać w zagłębieniach — rynny między komórkami to wnęki (emisyjność wnęki rośnie),
+      // gładkie wierzchy komórek są lustrem; `mlook.y` = 0 — bez zmian
+      .add(lane.mul(lane).mul(U.mlook.y).mul(0.14))
       .sub(float(1.0).sub(mu).mul(float(1.0).sub(mu)).mul(0.36)));
 
     // --- metal: żar + lustro ----------------------------------------------------
     const LM = liquidMetal(U, P, N, V, mu, Tl, sunV, mix(float(1.0), float(MASS_EDGE.gloss), isMass));
     const metal = LM.metal;
+    // (bateria, etap 1) GLIN: żar WNĘK — w rynnach między komórkami (wnęka: emisyjność bliska 1) ciemna wiśnia świeci
+    // mocniej niż na gładkim lustrze wierzchu; `mlook.y` = 0 — dodatek 0
+    // (tam, gdzie metal widać „najgrubiej” — środek tarczy, emisyjność przy patrzeniu wprost — mocniej; przy brzegu lustro)
+    metal.addAssign(LM.hc.mul(heatPower(Tl).mul(U.t1.x).mul(U.t4.x).mul(lane.mul(lane).mul(lane).mul(0.07).add(0.012)).mul(mu.mul(0.7).add(0.3)).mul(LM.limb).mul(U.mlook.y)));
     const hc = LM.hc;
     const hp = LM.hp;
     const E = LM.E;
@@ -715,7 +730,9 @@ export function createMetalMaterials(U) {
     const env = V3(U.sunColor.mul(ndlS.mul(sunV).mul(0.1))
       .add(vec3(0.5, 0.47, 0.44).mul(up.mul(up).mul(0.55)))
       .add(U.light.xyz.mul(float(1.0).sub(up).mul(0.1).add(0.07)).mul(min(U.light.w.mul(0.12), 1.0))));
-    const slagLit = V3(U.slag.mul(blot.mul(0.45).add(0.6)).mul(env).mul(skin.mul(0.75).add(0.25)));
+    // (bateria, etap 1) kożuch tlenku glinu jasny i matowy — × (1 + 0,6 · `mlook.z`; stal i miedź × 1)
+    // (glin: kożuch tlenku — szarobiały, w świetle roboczym komory i nieba; `mlook.z` = 0 — bez zmian)
+    const slagLit = V3(U.slag.mul(blot.mul(0.45).add(0.6)).mul(env.mul(U.mlook.z.mul(1.2).add(1.0)).add(vec3(0.16, 0.17, 0.18).mul(U.work.x.mul(0.6).add(0.4)).mul(U.mlook.z))).mul(skin.mul(0.75).add(0.25)));
     // połysk gęstej cieczy: SZEROKI i miękki (nie mat, nie lustro) — odbicie otwartej góry i lamp, ciepłe odbicie
     // rozżarzonej komory pod kątem (Fresnel); kożuch błyszczy słabiej
     const muS = F1(clamp(dot(Nc, V), 0.0, 1.0));
@@ -725,7 +742,7 @@ export function createMetalMaterials(U) {
     const sheen = F1(pow(max(rS.y, 0.0), 2.4).mul(0.11).add(pow(max(rS.y, 0.0), 14.0).mul(0.1)));
     const specS = F1(pow(max(dot(rS, U.sunDir), 0.0), mix(float(9.0), float(40.0), wet)).mul(0.12).mul(sunV));
     const hcS = V3(heatColor(U, Ts));
-    const emS = F1(heatPower(Ts).mul(U.t1.x).mul(U.t4.x).mul(U.t6.y).mul(shade));
+    const emS = F1(heatPower(Ts).mul(U.t1.x).mul(U.t4.x).mul(U.t6.y).mul(shade).mul(float(1.0).sub(U.mlook.x)));
     const slagRaw = V3(slagLit
       .add(hcS.mul(emS.mul(limb)))
       .add(vec3(0.62, 0.56, 0.5).mul(sheen).add(U.sunColor.mul(specS)).mul(gloss.mul(U.t6.w)))

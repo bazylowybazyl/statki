@@ -1332,3 +1332,176 @@ Reguła obszaru podzielona 2026-11-27 (na prośbę użytkownika, po dojściu do 
 (generator, przepisy rodzajów, dno morza, prowincje, zasady i pułapki wypieku — wczytuje się przy każdym pliku
 `src/3d/planetGen/`) i `planeta-z-bliska` (okna pod kamerą i stos okien, widok orbitalny, pogoda, burze, głębokie
 poziomy okna, mapa terenu, narzędzia ostrości).
+
+### 10.28. Miasto na planecie: miejsca z ziarna, zabudowa w oknach, światła nocy (2026-11-27, demo)
+
+Zlecenie (sesja poboczna, po przyjęciu ostrości, lagun i prowincji roślinności): miasto na SAMEJ planecie, widoczne
+w obu widokach dema, ostre na każdym zbliżeniu i to samo między poziomami; w drugim kroku ślady ostrzału z orbity.
+Pytanie o styl i skalę zadane użytkownikowi w rozmowie (rekomendacja: miasto ziemskie współczesne, stolica o średnicy
+~40 km, pozostałe 10–25 km); do oddania kroku 1 bez odpowiedzi — wykonane wg rekomendacji, ocena czeka.
+
+Co jest:
+
+- **Miejsca** (`planetGenCities.js`, czysty JS, testy `tests/planetGenCities.test.mjs`): `planetCities(baked, { hero })`
+  — kandydaci to ujścia rzek (przepływ ≥ 30 komórek siatki spływu) i komórki wybrzeża (po jednej na blok ~60 km);
+  ocena miejsca z otoczenia ~30 km: udział morza (najlepiej ~⅓ koła), wysokość i klimat (bez tundry i lodu), rzeka
+  (ujście, także małej rzeki, przed gołym wybrzeżem), sucho bez rzeki — gorzej. Wybór zachłanny z odstępem
+  ≥ 0,12 rad; liczba 2 + 6 · gęstość cywilizacji planety (planeta dzika — bez miast). Rozmiar, kąt siatki ulic
+  i ziarno miasta to hasze (ziarno planety, „miasta”, komórka) — osobny strumień. `hero`: stolica w promieniu 150 km
+  od wskazanego kierunku. Na planecie dema (ziarno 21, R = 5675 km, siatka spływu 4096): 4 miasta, bohater przy
+  ujściu rzeki do cieśniny 30 km od dotychczasowego miejsca startowego (promień 20,45 km), liczenie 72–134 ms.
+- **Graf miasta** (`planetGenCity.tsl.js`): jedna funkcja `cityAt` w układzie lokalnym miasta (kilometry w płaszczyźnie
+  stycznej) — obrys z płatami, dzielnice ~3,6 km z własnym kątem siatki, aleje co 0,76–1,08 km (i na granicach
+  dzielnic), ulice co 1/4 i 1/8, kwartały (parki, place, wieże w centrum, hale w dzielnicach przemysłowych i na
+  nabrzeżu, place kontenerowe), działki 35–45 m z domami, drogi wylotowe i obwodnica, mosty w ciągu alej i dróg,
+  pola uprawne do ~2,7 promienia (szachownica w czterech barwach z palety roślinności planety, zagajniki). Woła ją
+  graf dnia (barwy + wysokość zabudowy w alfie — rzeźba i cień z materiału, jak korony lasu) i graf masek (kanał B =
+  światła nocy; materiał z bliska świeci nim po nocnej stronie i o zmierzchu). Graf pola dostał `cityBodyAt`:
+  w zwartej zabudowie cieki regionu są skanalizowane.
+- **Spójność poziomów**: wzór zależy tylko od współrzędnych lokalnych i ziarna miasta; teksel decyduje, co jest
+  rysunkiem, a co średnią (linia nie węższa niż ~1,3 teksela z pokryciem; siatka, kwartały, działki, pola — rysunek od
+  4 tekseli na okres, średnia do 2). W mapie planety (teksel 8,7 km) miasto to plama średniej barwy i światła.
+- **Wypiekacz**: `bakeSystem` liczy listę zaraz po spływie (`baked.cities`), przejścia pola, dnia i masek dostają
+  rekordy miast w uniformach (mapa planety i okna); `setCities` piecze mapy planety od nowa po zmianie listy; pliki
+  planety zapisują listę w `meta.cities`.
+- **Demo**: stolica staje przy dawnym miejscu startowym, kadr startowy pokazuje ją od razu (widok orbitalny: wysokość
+  0,025 R, spojrzenie ukośne na miasto; widok z góry: miasto z polami na wysokość kadru), przycisk „Miasto” (kolejne
+  miasta), `?miasta=0`, najgłębszy poziom okna 11 (teksel ~4 m — w kadrze ~30 km teksel 1,07 px zamiast 1,51).
+
+Błędy po drodze (zapis, żeby ich nie powtarzać):
+
+- Lista ujść rzek obcięta do 128 największych gubiła małe rzeki — bohater wypadał 623 km od miejsca startowego albo
+  na wyspie bez rzeki.
+- Pełna wysokość budynków w rzeźbie (potem 0,3): co drugi teksel to krawędź domu, materiał przesadza normalne × 5
+  i cień × 3,6 — miasto było ciemne i sine. Domy mają w rzeźbie 0,06 wysokości, wieże centrum 0,2 (przy 0,4 cień
+  wież zalewał całe kwartały).
+- Strumienie regionu cięły zabudowę jak pęknięcia (pole nie znało miasta) — `cityBodyAt` w polu; ślad małego cieku
+  planety i ścianki jego dolinki wycinały szare wijące się pasy — maski wody i stromizny poluzowane.
+- Gęstość zabudowy spadająca już od 0,3 promienia: większość miasta wyglądała jak siatka ulic na łące.
+- Hale przemysłowe w dwóch jasnościach po równo — szachownica; zagajniki w polach gęsto i w jednej skali — z orbity
+  „skóra lamparta”.
+- Światła nocy z jedną średnią aż do poziomu działek: z orbity jednolita, prześwietlona plama. Każda skala (aleje,
+  ulice, okna) ma własną bramkę, przedmieścia są 5 razy ciemniejsze od śródmieścia — z niskiej orbity widać sieć alej.
+- Kadr startowy przeskalowany z dawnego (odległość 1,5 R) nie trafiał w miasto; bliska płaszczyzna kamery (0,02 R)
+  cięła grunt przy ukośnym spojrzeniu z 0,025 R (czarny klin) — płaszczyzna zależy od wysokości kamery.
+- Dwa testy czytające źródło grafu (`tests/planetGenDrainage.test.mjs`) padły po zmianie zapisu linii — jedna linia
+  wróciła do dawnego zapisu, w drugim teście wzorzec dostał wysokość zabudowy.
+- Raz (17:05) headless Chrome zgłosił utratę urządzenia GPU (DXGI_ERROR_DEVICE_HUNG, zdarzenie nvlddmkm 153) w serii
+  5120 × 1440; te same shadery w kilkunastu kolejnych przebiegach przeszły bez zdarzeń, czasy wypieku bez zmian —
+  przyczyna nieustalona (możliwy zbieg z kartą użytkownika, która po zapisie pliku piecze planetę od nowa).
+- `sed -i` w Git Bash zamienił końce linii CRLF na LF w całym pliku dema (naprawione).
+- Zgłoszenie użytkownika po pierwszym obejrzeniu (2026-11-30): „zbliżenie jest zablokowane — »twoje« ustawienie jest
+  OK, ale jak pokręcę myszką, to od razu mnie oddala i lockuje”. Kółko miało stare granice (widok orbitalny najbliżej
+  1,06 R przy kadrze startowym 1,025 R; widok z góry najwyżej 3 px na jednostkę przy starcie ~6), a kadr startowy
+  i narzędzie serii ustawiały kamerę z pominięciem kółka — dlatego zrzuty były dobre, a ręcznie nie dało się tam
+  dojść. Teraz: orbita do 1,003 R ze zbliżaniem do punktu w środku kadru (kadr nie odjeżdża od miasta), widok z góry
+  do 120 px na jednostkę, obrót kamery z bliska wolniejszy; sprawdzone zdarzeniami kółka w przeglądarce.
+
+Koszt (headless Chrome, 5120 × 1440, tryb ultra, bez chmur; kadr na mieście; karta użytkownika z demem działała
+w tle — różnice kilku procent to szum):
+
+| | przed miastem | z miastem |
+|---|---|---|
+| klatka GPU, widok z góry (0,3 / 1 / 3 / 8 / 20 / 80 px na j.) [ms] | 2,02 / 2,38 / 2,64 / 2,45 / 2,40 / 2,06 | 1,99 / 2,15 / 2,43 / 2,23 / 2,14 / 2,10 |
+| klatka GPU, widok orbitalny [ms] | 1,6 R: 1,57 · 1,3 R: 2,43 · 1,12 R: 2,60 · 1,04 R: 1,96 | 1,6 R: 1,58 · 1,2 R: 2,23 · 1,07 R: 1,91 · 1,025 R: 1,88 |
+| wypiek całego okna 6656 × 1920 na GPU [ms] | 58,2–67,0 (pole 27,9–32,2, dzień 30,0–34,4) | 53,7–61,8 (pole 27,0–31,4, dzień 26,3–29,9) |
+| teksel okna w kadrze ~30 km (80 px na j.) | 1,51 px (poziom 10) | 1,07 px (poziom 10,5) |
+| teksel na pozostałych zbliżeniach | 0,86–1,08 px | 0,84–1,08 px |
+
+Graf miasta liczy się tylko w zasięgu miasta (6 promieni zabudowy), a w nim kosztuje mniej niż rozrzut pomiaru;
+wypiek mierzony narzędziem `__zbl.measureBake` (`planeta-seria.mjs --gpu 1 --wypiek 1`). Lista miast na CPU: 72–134 ms
+przy siatce spływu 4096 × 2048 (raz na planetę).
+
+Sprawdzone: testy z listy zlecenia + `tests/planetGenCities.test.mjs` (87 testów), serie zrzutów
+`.tmp/planeta-zblizenie/miasto-1/` (dzień i noc, widok z góry 0,3–80 px/j. i orbitalny 1,6–1,025 R), kadry startowe
+obu widoków.
+
+Czego brakuje (uczciwie):
+
+- ślady ostrzału z orbity (krok 2 — po ocenie wyglądu miasta);
+- port to pas hal i placów kontenerowych na brzegu — bez pirsów, basenów i falochronów (pole nie zna odległości od
+  morza); rzeki w mieście bez nabrzeży, mosty tylko w ciągu alej i dróg wylotowych;
+- zabudowa jednego stylu (umiarkowany klimat): bez wariantu pustynnego, zimowego, bez miasteczek i wsi między
+  miastami, bez lotniska i kosmoportu; pola uprawne nie znają rzeźby poza progiem nachylenia;
+- mapa nocy planety (`night`) nie zna miast z listy: dalsze planety (`'genSolid'`) ich nie świecą, a dawne plamy
+  świateł z mapy nocy nie mają w dzień zabudowy;
+- nocne zbliżenie z góry jest nadal jasne w centrum (wieże, bloom alej) — światła to mapa jasności bez osobnych
+  latarni; barwa świateł jedna (ciepła, bielsza w gęstym centrum);
+- z bardzo bliska (teksel ~4 m) budynki to prostokąty o płaskich dachach; cień wież ma postrzępiony brzeg (marsz
+  promienia cienia w materiale); barwa zabudowy przy niskim słońcu jest chłodna (światło nieba w cieniu);
+- drogi wylotowe kończą się w terenie (nie łączą miast), idą prosto przez las i wzgórza;
+- współrzędne lokalne z różnicy kierunków we float32 (~0,5 m); na poziomie 11 nie widać wad, głębiej byłyby;
+- planety z plików trzeba wypalić od nowa; demo generatora (`dema/generator-planet.html`) dostaje miasta w mapach
+  planet z rzekami (plama kilku tekseli) — nie oglądane;
+- czas klatki w nocy i w ruchu kamery nad miastem nie był mierzony osobno.
+
+#### Ocena użytkownika i style miast (2026-11-30)
+
+Po obejrzeniu (jego słowa): „wygląd miasta jest do przyjęcia”; „mam wrażenie, że jest jednak zbyt mało
+futurystyczny — żadnych neonów, żadnego cyberpunk. W końcu to przyszłość”; „chciałbym mieć różne style, zależne od
+frakcji”. Pytał, czy świecące ulice to symulacja ruchu — nie: to latarnie alej i ulic, ruchu nie ma. Opisał też
+rozgrywkę, której miasto ma służyć: ostrzał z orbity niszczy armaty, działa i osłony na powierzchni chroniące punkty
+krytyczne i wojskowe → desant (kapsuły i statki spadające z nieba) → RTS na powierzchni w stylu Empire at War
+(graczowi „dorobimy 3D”), cel — przejęcie kapitolu, bez rozbudowy bazy.
+
+Zrobione: STYL jako pole rekordu miasta (`style`), trzy style w jednym grafie (flagi z numeru stylu w `uCt{k}b.w`):
+
+- `ziemski` — dotychczasowy wygląd (bez zmian w obrazie);
+- `neon` (domyślny) — megamiasto: wieże w całym śródmieściu, arkologie (co dziesiąta komórka siatki alej to jedna
+  bryła o trzech tarasach), ciemne dachy, jasne chłodne estakady, 2% parków; nocą dzielnice w rodzinach barw od
+  magenty po cyjan, cyjanowa sieć alej, pasy świateł na krawędziach tarasów arkologii;
+- `monument` — jedna siatka ulic w całym mieście, drogi wylotowe jako bulwary do placu centralnego, jasny kamień
+  z dachami w patynie miedzi, pałace zamiast wież, zimne białe światło.
+
+Barwa świateł idzie wolnym kanałem A masek (0…1), a materiał z bliska zamienia ją na barwę paletą (sód, bursztyn,
+magenta, fiolet, cyjan, biel). Tabela frakcji → styl: `CITY_STYLE_BY_FACTION` (Terra Nova — monument; Stocznie
+Marsjańskie i oba konsorcja — neon; Unia Pasa i piraci — ziemski; przypisanie robocze, do zmiany przy kolejnych
+stylach). Demo: lista „miasta” i `?miasto=`.
+
+Błąd po drodze: pierwsza wersja neonu świeciła ponad połową działek i całymi tarasami arkologii — z bloomem nocne
+zbliżenie było pastelową, prześwietloną plamą. Neon ma jasność stylu ziemskiego, nie bieleje, a tarasy świecą pasami.
+
+Czego brakuje: styl monumentalny to szkic; stocznie, pas i piraci nie mają własnych stylów; koszt stylów nie był
+mierzony osobno (te same przejścia, kilka działań więcej w zasięgu miasta); cele ostrzału i ślady trafień — krok 2.
+
+Druga ocena (2026-11-30, jego słowa): „neonowy styl jest zbyt kolorowy. Jak już, to w »normalnie« oświetlonym mieście
+trochę neonów”. Zmiana: megamiasto świeci nocą jak zwykłe miasto (ciepłe latarnie alej i ulic, ciepłe okna), a neon
+został akcentem — co dziesiąta świecąca działka (w strefie wież co czwarta) ma szyld w barwie od magenty po cyjan,
+arkologie mają barwne obrysy tarasów. Zabudowa stylu (wieże, arkologie, ciemne dachy) bez zmian. Siła świateł miast
+w materiale obniżona z 1,6 do 1,25 (wszystkie style) — nocne zbliżenie nie jest już prześwietlone i akcenty widać.
+
+### 10.29. Oblężenie miasta z orbity: cele obrony, osłony, ślady trafień (2026-11-30, demo)
+
+Krok 2 zlecenia, poszerzony o plan rozgrywki użytkownika (§ 10.28: ostrzał obrony naziemnej → desant → RTS,
+przejęcie kapitolu) — za jego zgodą („Tak, krok 2” po propozycji jawnych celów).
+
+Co jest:
+
+- **Stan na CPU** (`planetGenSiege.js`, czysty JS, testy `tests/planetGenSiege.test.mjs`): cele miast z ziarna miasta
+  i lista trafień. Stolica: kapitol w środku, dwa generatory osłon, dwie bazy, cztery baterie; pozostałe miasta po
+  generatorze i baterii. Osłona generatora ma promień 0,2 promienia zabudowy (stolica: ~4 km): kapitol oraz jedna
+  baza z baterią stoją pod osłonami, druga baza i trzy baterie są odsłonięte. Trafienie pod stojącą osłonę jest
+  pochłaniane (bez krateru), sam emiter jest odsłonięty; bateria pada po jednym trafieniu, generator i baza po
+  dwóch, kapitol nie pada. Desant jest „otwarty”, gdy nie stoi żadna bateria ani generator.
+- **Obraz** (te same trzy przejścia wypieku, rekordy w uniformach): budowle celów w zabudowie (bateria — plac z wieżą
+  i lufą, generator — kopuła, baza — kwadrat z czterema lądowiskami i hangarem, kapitol — plac z gmachem na planie
+  krzyża i kopułą), pierścień granicy osłony na gruncie (w dzień blady, nocą cyjan). Trafienie: krater w rzeźbie,
+  gruzowisko, wypalona ziemia, szkliste wnętrze; nocą światła gasną w promieniu ~6,5 promienia krateru, a w
+  gruzowisku żarzą się pożary. Zniszczona budowla to ciemne rumowisko bez świateł; pierścień osłony znika.
+- **Demo**: przycisk „Ogień” — strzał w następny cel wybranego miasta (odsłonięte baterie, generatory, reszta),
+  klawisz F — strzał w punkt pod kursorem, w linii stanu obrona miasta i stan desantu. Po trafieniu okna pod kamerą
+  pieką się od nowa (`refresh()` obejmuje teraz także okno-zapas).
+
+Liczby (headless Chrome, 5120 × 1440, tryb ultra, 12 trafień i 16 celów w uniformach): wypiek całego okna 57,1–61,7 ms
+GPU (bez oblężenia 53,7–61,8), klatka 2,15–2,53 ms (bez zmian); od trafienia do odświeżonego obrazu 87–104 ms przy
+~380–430 klatkach na sekundę (dwa wypieki: okno główne i zapas). Scenariusz narzędzia `planeta-ostrzal.mjs`: bateria
+zniszczona jednym strzałem, strzał w kapitol pochłonięty przez osłonę, 11 strzałów przycisku „Ogień” otwiera desant.
+
+Po drodze: pierwszy układ celów miał rozrzut każdego celu z osobna — bateria wypadała poza osłonę, która miała ją
+chronić; układ jest sztywny, a miasta różnią się odbiciem i obrotem całości. Cele są w kilometrach lokalnych miasta,
+bo iloczyn skalarny kierunków we float32 nie rozdziela kilkuset metrów.
+
+Czego brakuje: samego strzału (pocisk, błysk, fala, dym) i rozbłysku osłony — trafienie pojawia się od razu; baterie
+nie odpowiadają ogniem; z orbity budowle celów są małe i bez znaczników; mapy planety (dalsze planety) nie znają
+trafień; ponad 24 trafienia — najstarsze ślady znikają (docelowo trwała mapa zniszczeń); kratery w nadmorskim mieście
+są płytkie (dno nie schodzi poniżej poziomu morza); stan oblężenia nie jest zapisywany; desant i RTS — kolejne etapy.

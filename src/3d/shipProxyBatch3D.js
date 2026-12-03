@@ -52,7 +52,7 @@ import { navPhaseFromId } from '../data/shipNavLights.js';
 import { RenderWorld } from '../render/renderWorld.js';
 import { loadImageBitmap, createCanvas2D } from './canvas2d.js';
 import { WARIANT_INSTANCJI } from './rozgrzewka.js';
-import { cameraRoll, rolledHalfExtents } from './viewRoll.js';
+import { cameraRoll, cameraTilt, rolledHalfExtents } from './viewRoll.js';
 import { RoofCover } from './roofCover.js';
 import { buildSideThrusters } from '../data/editorEngines.js';
 import { SideNozzleFrame, SIDE_NOZZLE_RADIUS } from './sideNozzleFrame.js';
@@ -888,7 +888,7 @@ export const ShipProxyBatch3D = {
     const viewW = Number(Core3D.width) || Number(RenderWorld.viewWidth) || 1920;
     const viewH = Number(Core3D.height) || Number(RenderWorld.viewHeight) || 1080;
     // obrót kadru (hipercruise — viewRoll.js): pudło osi świata wokół obróconego kadru
-    const rh = rolledHalfExtents(viewW * 0.5 / frame.zoom, viewH * 0.5 / frame.zoom, cameraRoll(camera), _rollHalf);
+    const rh = rolledHalfExtents(viewW * 0.5 / frame.zoom, viewH * 0.5 / frame.zoom, cameraRoll(camera), _rollHalf, cameraTilt(camera));
     frame.halfW = rh.hw;
     frame.halfH = rh.hh;
     frame.margin = DRAW_MARGIN_PX / frame.zoom;

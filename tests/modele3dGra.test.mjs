@@ -6,23 +6,21 @@ import { readFileSync } from 'node:fs';
 // wybór wyglądu, skóra modelu na kratownicy kadłuba 2D, warstwy głębi i wpięcie w index.html.
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 
-test('VisualMode: domyślnie statki 2D, bronie zawsze 3D (B3D — sc_weapons3d ignorowany), wybór zapamiętany', async () => {
-  const store = new Map([['sc_weapons3d', '0']]);
+test('VisualMode: statki i bronie ZAWSZE 3D (2026-12-02 — opcja „Statki 2D / 3D” usunięta), dawne klucze ignorowane', async () => {
+  const store = new Map([['sc_weapons3d', '0'], ['sc_ships3d', '0']]);
   globalThis.localStorage = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)) };
   try {
     const { VisualMode } = await import('../src/game/visualMode.js');
     VisualMode.load();
-    assert.equal(VisualMode.ships3D, false);
+    assert.equal(VisualMode.ships3D, true, 'dawny zapis „statki 2D” nie działa');
     assert.equal(VisualMode.weapons3D, true, 'dawny zapis „bronie 2D” nie działa');
-    VisualMode.set('ships', true);
+    VisualMode.set('ships', false);
     VisualMode.set('weapons', false);
-    assert.equal(store.get('sc_ships3d'), '1');
-    assert.equal(store.get('sc_weapons3d'), '0', 'klucza broni nikt już nie pisze');
-    assert.equal(VisualMode.weapons3D, true);
-    VisualMode.ships3D = false;
-    VisualMode.load();
     assert.equal(VisualMode.ships3D, true);
+    assert.equal(store.get('sc_ships3d'), '0', 'nikt już nie pisze klucza');
     assert.equal(VisualMode.label(), 'statki 3D, bronie 3D');
+    const { shipModels3DConfig } = await import('../src/3d/ships3d/shipModels3DGame.js');
+    assert.equal(shipModels3DConfig().ships, true, 'moduł modeli: statki 3D z urzędu (także worker renderu bez haka gry)');
   } finally {
     delete globalThis.localStorage;
   }
@@ -65,9 +63,9 @@ test('warstwy głębi modeli: kadłub pod strugą MAIN i efektami, nad skałami 
   assert.ok(SLAB_TURRET_ON_SPRITE.lo > 0 && SLAB_TURRET_ON_SPRITE.hi < FX_WASH_Z, 'wieże na sprite\'ach nad skórą, pod efektami');
 });
 
-test('index.html: wybór w „Nowej grze”, skóra sprite\'a i wieżyczki kanwy oddane modelom, klatka po kadłubach', () => {
+test('index.html: statki zawsze 3D (bez wyboru w „Nowej grze”), skóra sprite\'a i wieżyczki kanwy oddane modelom, klatka po kadłubach', () => {
   const html = read('index.html');
-  assert.match(html, /data-visual-ships="0">2D<\/button>/);
+  assert.doesNotMatch(html, /data-visual-ships/, '2026-12-02: bez wyboru „Statki 2D / 3D”');
   assert.doesNotMatch(html, /data-visual-weapons/, 'B3D: bez wyboru „Bronie 2D / 3D”');
   // Predykat skóry: model z opcji „Statki 3D” albo z kamery 3D (setShipModels3DView) — shipModel3DIdFor;
   // ciała świata (budowle i ich odłamy, hull.world) rysuje skóra brył — src/3d/worldBodies3D.js.
@@ -75,7 +73,7 @@ test('index.html: wybór w „Nowej grze”, skóra sprite\'a i wieżyczki kanwy
   assert.match(html, /setShipModels3DView\(View3D\.active\);/);
   // B3D: kanwa nie rysuje wieżyczek — tylko partia wież 3D (rekordy Turret2D).
   assert.doesNotMatch(html, /Turret2D\.draw\(|Turret2D\.skipDraw/);
-  assert.match(html, /configureShipModels3D\(\{ ships: VisualMode\.ships3D, modelIdOf: model3DIdOf \}\);/);
+  assert.match(html, /configureShipModels3D\(\{ ships: true, modelIdOf: model3DIdOf \}\);/);
   // modele bez bytów ukrytych w mgle wojny (renderSeen — lista po fogSeenInto, src/game/fogOfWar.js) i zimne wraki
   // z ciałem do rysowania (renderSeenCold = withColdNearWrecks(renderSeen) — model wraku zostaje po zamrożeniu)
   // (między kadłubami a modelami: wygaszanie wstrząsu strzałów — RW-30 — i koniec klatki strumienia rozkazów — RW-21)

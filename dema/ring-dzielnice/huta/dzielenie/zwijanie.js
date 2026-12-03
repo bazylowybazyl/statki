@@ -27,7 +27,7 @@
 // `odebraneKregi` — za bramą (konta w `LICZ` dzielenia; audyt `model.js`). Pęd: masa nawinięta wnosi pęd taśmy, który
 // od razu przejmuje konstrukcja (styczna stoi); pęd kręgów, wózków i sań — konto konstrukcji, za bramą — wyniesiony.
 import { UNITS_PER_TON } from '../wytop/komora.js';
-import { LIN_STAN, METAL_FIZ, PASMO, PL, WND, WND_N } from '../formowanie/linia.js';
+import { LIN_STAN, METAL_FIZ, PASMO, PL, WND, WND_N, metalShare } from '../formowanie/linia.js';
 import { DZIEL, S5, S5d, S5dd } from './geometria.js';
 import {
   COIL_LEN, MANDREL_READY_X, RC0, S_TAN, ZWIJ, coilAngle, coilLenAt, coilRadius
@@ -42,6 +42,9 @@ const TREF = PASMO.Tref;
 const ENV4 = (PASMO.Tenv / TREF) ** 4;
 const MS = METAL_FIZ[0];
 const MC = METAL_FIZ[1];
+const MA = METAL_FIZ[2];
+// (bateria, etap 1) różnice glin − stal jako stałe modułu (bez odczytu pól zamrożonego wiersza w gorących funkcjach)
+const A_ES = MA.es - MS.es; const A_CV1 = MA.cv - 1; const A_T0 = MA.T0 - MS.T0; const A_T1 = MA.T1 - MS.T1; const A_TSOL = MA.Tsol - MS.Tsol;
 
 /** Stany zwijarki. */
 export const ZW_ST = Object.freeze({ GOTOWA: 0, ZWIJA: 1, OGON: 2, HAMUJE: 3, PODNOSI: 4, ZJAZD: 5, ODKLADA: 6, POWROT: 7, OPUSZCZA: 8 });
@@ -92,6 +95,12 @@ export function createCoiler({ acc, chwyt = true }) {
   const KS = new Float64Array(KR_CAP * KR_N);
   const SS = new Float64Array(2 * SAN_N);
   const WO = new Float64Array(WND_N);
+  // (bateria, etap 1) UDZIAŁ GLINU kręgów i ogonów zwijarek (osobne tablice: rekordy i hasz bez zmian — w haszu tylko ≠ 0)
+  const KA = new Float64Array(KR_CAP);
+  const ZA = new Float64Array(2);
+  const KC = new Float64Array(2);           // skład ostatniego odebranego kręgu
+  const KC2 = new Float64Array(2);
+  const SUMS = new Float64Array(2);         // (K1) wynik `sums()` (bez alokacji: `sumsInto`)
   // [0] chwyt włączony, [1] numer kręgu, [2] kręgów zwiniętych, [3] ostatni krąg: masa [t], [4] długość, [5] Ø, [6] T przy
   // odbiorze, [7] czas zwijania [s], [8] zwojów, [9] chwila odbioru, [10] niepełnych
   const CF = Float64Array.of(chwyt ? 1 : 0, 0, 0, 0, 0, 0, 0, 0, 0, -1, 0);
@@ -99,7 +108,7 @@ export function createCoiler({ acc, chwyt = true }) {
   // WEJŚCIE KROKU i brudnopisy (liczby przez tablice typowane — wywołania z liczbami zmiennoprzecinkowymi w argumentach
   // i wynikach pakują je w V8 na stercie): IN = [h, czas, trasa, zwijarka celu, prędkość taśmy, czoło pasma na drodze]
   const IN = new Float64Array(8);
-  const AV = new Float64Array(8);           // advance: dl, du, T, v, m0 końca, miedź, ξ
+  const AV = new Float64Array(8);           // advance: dl, du, T, v, m0 końca, miedź, ξ, glin
   const SA = new Float64Array(4);           // s5: x0, D, t, T
   const SP = new Float64Array(2);           // spin: cel ω
   const IO = new Float64Array(2);           // inertia → [0]
@@ -153,13 +162,14 @@ export function createCoiler({ acc, chwyt = true }) {
     const Th = KS[o + KR.Th];
     const nb = Math.min(C.bins, Math.max(1, Math.ceil(Th / TAU - 1e-9)));
     const cu = KS[o + KR.cu];
-    const e = MS.es + (MC.es - MS.es) * cu;
+    const e = MS.es + (MC.es - MS.es) * cu + A_ES * KA[c];
     const eEff = 1 / (2 / e - 1);
     const t = C.t;
     const H = C.y1 - C.y0;
     const eEdge = 2 / H;
     const eFace = 1 / t;
-    const k = KR_ * h;
+    // (bateria, etap 1) ÷ pojemność cieplna mieszanki (glin 0,49)
+    const k = KR_ * h / (1 + A_CV1 * KA[c]);
     // strata (brzegi, lico zewnętrzne, otwór) i wymiana między sąsiednimi zwojami (lico w lico przez przerwę pola) — jawnie,
     // od wewnątrz (stała czasowa ≫ h); zwój b liczy wymianę z b − 1 z T⁴ sprzed jego zmiany
     let prevT4 = -1;
@@ -266,6 +276,7 @@ export function createCoiler({ acc, chwyt = true }) {
       if (c < 0) return 0;
       const q = c * KR_N;
       for (let j = 0; j < KR_N; j++) KS[q + j] = 0;
+      KA[c] = 0;
       KS[q + KR.st] = KR_ST.TRZPIEN;
       KS[q + KR.zw] = target;
       KS[q + KR.id] = ++CF[1];
@@ -296,12 +307,12 @@ export function createCoiler({ acc, chwyt = true }) {
     const c = ZS[o + ZW.coil];
     if (c < 0) return 0;
     const q = c * KR_N;
-    if (KS[q + KR.units] === 0 && du > 0) { KS[q + KR.cu] = WO[WND.cu]; KS[q + KR.xi] = WO[WND.xi]; KS[q + KR.dens] = du / Math.max(1e-6, dl); }
+    if (KS[q + KR.units] === 0 && du > 0) { KS[q + KR.cu] = WO[WND.cu]; KA[c] = WO[WND.al]; KS[q + KR.xi] = WO[WND.xi]; KS[q + KR.dens] = du / Math.max(1e-6, dl); }
     // prędkość taśmy na stycznej do ω: wygładzona (τ 0,05 s) z drogi nawiniętej w podkroku — czoło przy końcu pasma skacze
     // o ±20 j./s z podkroku na podkrok; krąg o dziesiątkach ton tego nie przenosi (obrót obrazu i tak z kąta spirali)
     if (ZS[o + ZW.t] <= IN[0] * 1.5) ZS[o + ZW.vf] = ZS[o + ZW.vGrab] > 0 ? ZS[o + ZW.vGrab] : WO[WND.u];
     else if (dl > 0 && WO[WND.tail] === 0) ZS[o + ZW.vf] += (dl / IN[0] - ZS[o + ZW.vf]) * (1 - Math.exp(-IN[0] / 0.05));
-    AV[0] = dl; AV[1] = du; AV[2] = WO[WND.T]; AV[3] = ZS[o + ZW.vf]; AV[4] = WO[WND.m0]; AV[5] = WO[WND.cu]; AV[6] = WO[WND.xi];
+    AV[0] = dl; AV[1] = du; AV[2] = WO[WND.T]; AV[3] = ZS[o + ZW.vf]; AV[4] = WO[WND.m0]; AV[5] = WO[WND.cu]; AV[6] = WO[WND.xi]; AV[7] = WO[WND.al];
     advance(target, c);
     L[LICZ.zwoj] += du;
     // pęd taśmy wchodzącej w krąg (+z na stycznej) przejmuje od razu konstrukcja
@@ -319,7 +330,7 @@ export function createCoiler({ acc, chwyt = true }) {
 
   /** Przyrost nawinięcia: długość dl, masa du (T, metal), ω z przyrostu kąta; moment z bilansu. */
   function advance(k, c) {
-    const dl = AV[0]; const du = AV[1]; const Tn = AV[2]; const v = AV[3]; const m0End = AV[4]; const cu = AV[5]; const xi = AV[6];
+    const dl = AV[0]; const du = AV[1]; const Tn = AV[2]; const v = AV[3]; const m0End = AV[4]; const cu = AV[5]; const xi = AV[6]; const al = AV[7];
     const h = IN[0];
     const o = k * ZW_N;
     const q = c * KR_N;
@@ -336,6 +347,7 @@ export function createCoiler({ acc, chwyt = true }) {
     if (du > 0) {
       const w = unitsPrev / (unitsPrev + du);
       KS[q + KR.cu] = KS[q + KR.cu] * w + cu * (1 - w);
+      if (al !== 0 || KA[c] !== 0) KA[c] = KA[c] * w + al * (1 - w);
       KS[q + KR.xi] = KS[q + KR.xi] * w + xi * (1 - w);
     }
     KS[q + KR.m0End] = m0End;
@@ -416,10 +428,11 @@ export function createCoiler({ acc, chwyt = true }) {
     ZS[o + ZW.tailT1] = OUT[KAW.T3];
     ZS[o + ZW.tailTs] = 0.5 * (OUT[KAW.T0] + OUT[KAW.T3]);
     ZS[o + ZW.tailCu] = OUT[KAW.cu];
+    ZA[k] = OUT[KAW.al];
     ZS[o + ZW.tailXi] = OUT[KAW.xi];
     ZS[o + ZW.tailM0] = OUT[KAW.m0F];
     ZS[o + ZW.tailTc] = time;
-    ZS[o + ZW.tailDT] = Math.max(0, MS.Tsol + (MC.Tsol - MS.Tsol) * OUT[KAW.cu] - OUT[KAW.T3]);
+    ZS[o + ZW.tailDT] = Math.max(0, MS.Tsol + (MC.Tsol - MS.Tsol) * OUT[KAW.cu] + A_TSOL * OUT[KAW.al] - OUT[KAW.T3]);
     // pęd ogona (+x przy nożu) przejmuje konstrukcja (ogon prowadzi pole skrętarki — droga stała)
     const p = units / UT * vCut;
     PD[PED.wx] += p; PD[PED.kx] += p;
@@ -483,13 +496,13 @@ export function createCoiler({ acc, chwyt = true }) {
         // T w miejscu nawijania: węzły ogona (przód → tył) wzdłuż długości
         const f = 1 - (Lr - dl) / Math.max(1e-6, ZS[o + ZW.tailLen0]);
         const Tn = ZS[o + ZW.tailT0] + (ZS[o + ZW.tailT1] - ZS[o + ZW.tailT0]) * f;
-        AV[0] = dl; AV[1] = du; AV[2] = Tn; AV[3] = v; AV[4] = KS[q + KR.m0End] + du; AV[5] = ZS[o + ZW.tailCu]; AV[6] = ZS[o + ZW.tailXi];
+        AV[0] = dl; AV[1] = du; AV[2] = Tn; AV[3] = v; AV[4] = KS[q + KR.m0End] + du; AV[5] = ZS[o + ZW.tailCu]; AV[6] = ZS[o + ZW.tailXi]; AV[7] = ZA[k];
         advance(k, c);
         ZS[o + ZW.tailU] -= du;
         ZS[o + ZW.tailL] = Lr - dl;
         ZS[o + ZW.tailS] += dl;
         // ogon w drodze stygnie jak taśma (oba lica)
-        const kk = KR_ * (MS.es + (MC.es - MS.es) * ZS[o + ZW.tailCu]) * (2 / C.t) * h;
+        const kk = KR_ * (MS.es + (MC.es - MS.es) * ZS[o + ZW.tailCu] + A_ES * ZA[k]) * (2 / C.t) * h / (1 + A_CV1 * ZA[k]);
         { const tq = ZS[o + ZW.tailT0] / TREF; ZS[o + ZW.tailT0] -= kk * (tq * tq * tq * tq - ENV4); }
         { const tq = ZS[o + ZW.tailT1] / TREF; ZS[o + ZW.tailT1] -= kk * (tq * tq * tq * tq - ENV4); }
         if (ZS[o + ZW.tailL] <= 1e-6) {
@@ -595,6 +608,7 @@ export function createCoiler({ acc, chwyt = true }) {
             const u0 = KS[q + KR.units];
             L[LICZ.kregi] -= u0; L[LICZ.odebraneKregi] += u0;
             PD[PED.ox] += KS[q + KR.px]; PD[PED.oz] += KS[q + KR.pz];
+            KC[0] = KS[q + KR.cu]; KC[1] = KA[c];
             CF[3] = u0 / UT; CF[4] = KS[q + KR.L]; CF[5] = 2 * coilOuter(KS[q + KR.L]); CF[6] = KS[q + KR.Tpick];
             CF[7] = KS[q + KR.done] - KS[q + KR.tBorn]; CF[8] = KS[q + KR.Th] / TAU; CF[9] = time;
             KS[q + KR.st] = KR_ST.WOLNY; KS[q + KR.px] = 0; KS[q + KR.pz] = 0;
@@ -674,7 +688,9 @@ export function createCoiler({ acc, chwyt = true }) {
     busy(k) { const st = ZS[k * ZW_N + ZW.st]; return st === ZW_ST.ZWIJA || st === ZW_ST.OGON; },
     setGrab(on) { CF[0] = on ? 1 : 0; },
     /** Konta kontrolne (audyt `model.js`): masa na trzpieniach i w ogonach, na wózkach i saniach. */
-    sums() {
+    sums() { const o = this.sumsInto(SUMS); return { zw: o[0], kr: o[1] }; },
+    /** (bateria K1) `sums()` bez alokacji: o[0] — trzpienie i ogony, o[1] — wózki i sanie. */
+    sumsInto(o) {
       let zw = 0; let kr = 0;
       for (let c = 0; c < KR_CAP; c++) {
         const q = c * KR_N;
@@ -683,7 +699,8 @@ export function createCoiler({ acc, chwyt = true }) {
         else if (st !== KR_ST.WOLNY) kr += KS[q + KR.units];
       }
       for (let k = 0; k < 2; k++) zw += ZS[k * ZW_N + ZW.tailU];
-      return { zw, kr };
+      o[0] = zw; o[1] = kr;
+      return o;
     },
     /** Pęd kręgów, wózków i sań (do audytu pędu). */
     momentum(out) {
@@ -694,19 +711,26 @@ export function createCoiler({ acc, chwyt = true }) {
     },
     /** Wyrób: ostatni krąg odebrany. */
     product() {
-      return { kregow: CF[2], niepelnych: CF[10], masaT: CF[3], dlugosc: CF[4], srednica: CF[5], Todbior: CF[6], zwijanieS: CF[7], zwojow: CF[8], czas: CF[9] };
+      // (bateria, etap 1) `sklad` — skład i metal główny ostatniego odebranego kręgu (magazyn trzech metali — etap 7)
+      metalShare(KC[0], KC[1], KC2);
+      return { kregow: CF[2], niepelnych: CF[10], masaT: CF[3], dlugosc: CF[4], srednica: CF[5], Todbior: CF[6], zwijanieS: CF[7], zwojow: CF[8], czas: CF[9], sklad: { cu: KC[0], al: KC[1], metal: KC2[0], udzial: KC2[1] } };
     },
-    hashInto(mix) { for (let i = 0; i < ZS.length; i++) mix(ZS[i]); for (let i = 0; i < KS.length; i++) mix(KS[i]); for (let i = 0; i < SS.length; i++) mix(SS[i]); },
-    view: { zw: ZS, kr: KS, san: SS, cfg: CF }
+    hashInto(mix) {
+      for (let i = 0; i < ZS.length; i++) mix(ZS[i]); for (let i = 0; i < KS.length; i++) mix(KS[i]); for (let i = 0; i < SS.length; i++) mix(SS[i]);
+      // (bateria, etap 1) glin kręgów i ogonów — tylko ≠ 0 (stare wejście: ten sam hasz)
+      for (let i = 0; i < KR_CAP; i++) if (KA[i] !== 0) mix(KA[i] + 1000 + i);
+      for (let i = 0; i < 2; i++) if (ZA[i] !== 0) mix(ZA[i] + 2000 + i);
+    },
+    view: { zw: ZS, kr: KS, san: SS, cfg: CF, krAl: KA, zwAl: ZA }
   };
 }
 
 /** Długość kręgu (nóż: jeden obieg na krąg). */
 export { COIL_LEN };
 /** T̃ metalu (paleta żaru) z T [K] i udziału miedzi. */
-export function heatT(Tk, cu) {
-  const T0 = MS.T0 + (MC.T0 - MS.T0) * cu;
-  const T1 = MS.T1 + (MC.T1 - MS.T1) * cu;
+export function heatT(Tk, cu, al = 0) {
+  const T0 = MS.T0 + (MC.T0 - MS.T0) * cu + A_T0 * al;
+  const T1 = MS.T1 + (MC.T1 - MS.T1) * cu + A_T1 * al;
   return (Tk - T0) / (T1 - T0);
 }
 void DZIEL;

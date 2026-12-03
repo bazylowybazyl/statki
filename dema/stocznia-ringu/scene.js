@@ -8,6 +8,8 @@
 import { PB_FX, PB_MAT, PB_MAX_LAMPS, PortRecorder, pbHash1, pbLabel, pbPlate } from '../../src/3d/portBuildings/portBuildingScene.js';
 import { k7HeightToZ } from '../../src/3d/haloRing/haloPortK7Layout.js';
 import { YARD_R0, YARD_RING, yardPhi, yardPoint } from './layout.js';
+import { buildFleetRackBodies, dockFloorPolys } from './sceneRacks.js';
+import { buildDutyRowBodies } from './sceneDuty.js';
 
 const M = PB_MAT;
 const R0 = YARD_R0;
@@ -615,7 +617,8 @@ export function buildGateScene(layout, style) {
     { t0: 0.12, t1: 0.38, mat: M.warm, gain: 1.15 }
   ];
   lintel(T, f, jl, V.outer1 - 720, jr, V.outer1 - 720, 150, signs, 61);
-  lintel(T, f, g.s0 - 120 / scale(V.outer0), V.outer0 + 220, g.s1 + 120 / scale(V.outer0), V.outer0 + 220, 120, signs, 62);
+  // nadproże od strony drogi: słupy z układu (`gate.lintelIn` — wnęki rzędu dyżurnego omijają prawy słup)
+  lintel(T, f, g.lintelIn.s0, g.lintelIn.v, g.lintelIn.s1, g.lintelIn.v, g.lintelIn.wid, signs, 62);
   T.label('K-7', 0, V.outer1 - 720, 520, 130, style.labels.berthLead, '', H.over + 112, 'fg');
   // światła podejścia w przestrzeni (pod płaszczyzną lotu): osie krawędzi pasów, biegną zgodnie z ruchem
   for (let k = 1; k <= 8; k++) {
@@ -635,52 +638,28 @@ export function buildGateScene(layout, style) {
 // Suchy dok floty
 
 /**
- * Suchy dok floty (wojsko): basen otwarty z góry z wylotem na drogę. Przy ścianie tylnej stanowiska capital (w osi
- * wylotu — domowe Atlasa) i nosicieli, w ścianach bocznych krążowniki, w belce przy drodze niszczyciele i fregaty.
- * `rig.status`: [{ ch, berthId }] — lampy stanu stanowisk capital i nosicieli.
+ * Suchy dok floty (wojsko) ze STELAŻAMI (propozycja 2026-11-22, druga wersja; układ i ruch — fleetRacks.js, bryły
+ * stelaży, wózków i wrót — sceneRacks.js): basen otwarty z góry z wylotem na drogę i halą przyjęć; w doku pięć
+ * stelaży z okrętami (jodełki pancerników, kolumny nosicieli, kołyska Atlasa w osi), w miejscu ściany tylnej dwa
+ * skrzydła wrót; w belce przy drodze RZĄD DYŻURNY — wnęki skośne od strony drogi (fregaty i niszczyciele, bryły —
+ * sceneDuty.js), od strony hali belka gładka.
+ * `rig.fleet`: { alarmCh, doors, racks, sleds } — grupy ruchome (macierze co klatkę: `fleetDockMatrices`), kanał alarmu
+ * (koguty, bieg świateł szyn wyrzutu i wnęk dyżurnych). `rig.status` — puste (stanowisk z lampą stanu w basenie nie ma).
  */
 export function buildBasinScene(layout, style, { occupied = new Set() } = {}) {
+  void occupied;
   const { f, plates, labels, lamps, T } = newScene();
-  const V = layout.v;
   const B = layout.basin;
-  const status = [];
-  let ch = 0;
+  const R = B.racks;
   bodies(T, f, layout, ['B'], { strip: M.white });
-  // dno placu manewrowego i wylotu
-  T.sec(B.in0, B.in1, B.front1, B.lane1, H.keel, H.floor - H.keel, M.floor);
+  // dno doku (od lica belki przy drodze do lica zewnętrznego zamkniętych wrót) i wylotu
+  for (const pts of dockFloorPolys(R)) pbPlate(plates, pts, H.keel, H.floor - H.keel, M.floor);
   T.sec(B.mouth0, B.mouth1, B.v0, B.front1, H.keel, H.floor - H.keel, M.floor);
-  // malowanie placu: oś, krawędzie, oś wylotu, okrąg obrotu przed stanowiskiem domowym
-  const sl = scale(B.laneV);
-  for (let s = B.in0 + 300; s < B.in1 - 300; s += 520) T.box(s, B.laneV, H.mark, 260, 2, 12, M.paint);
-  T.run(B.in0 + 60, B.in1 - 60, B.front1 + 90, H.mark, 2, 10, M.paintCold, 500);
-  T.run(B.in0 + 60, B.in1 - 60, B.lane1 - 90, H.mark, 2, 10, M.paintCold, 500);
-  for (let v = B.v0 + 120; v < B.lane1 - 200; v += 300) T.box(B.mouthC, v, H.mark, 12, 2, 150, M.yellow);
-  const home = layout.home;
-  for (let k = 0; k < 28; k++) {
-    const a0 = (k / 28) * Math.PI * 2;
-    const a1 = ((k + 0.6) / 28) * Math.PI * 2;
-    const r = 1020;
-    T.seg(home.sc + (Math.cos(a0) * r) / sl, B.laneV + Math.sin(a0) * r, home.sc + (Math.cos(a1) * r) / sl, B.laneV + Math.sin(a1) * r, H.mark, 2, 12, M.paintCold);
-  }
-  T.label('SUCHY DOK FLOTY', B.mouthC - 2600, B.laneV + 420, 1700, 300, style.labels.hub, 'TERRA NOVA · 1 FLOTA', H.mark + 2);
-  T.label('SUCHY DOK FLOTY', B.mouthC + 2600, B.laneV + 420, 1700, 300, style.labels.hub, 'TERRA NOVA · 1 FLOTA', H.mark + 2);
-  // doki i stanowiska
-  for (const pit of layout.pits) {
-    if (pit.zone !== 'B') continue;
-    const occ = occupied.has(pit.berth.id);
-    if (pit.orient === 'rad') { pitDetailRad(T, f, pit, { occupied: occ }); continue; }
-    let sch = -1;
-    const big = pit.cls === 'capital' || pit.cls === 'carrier';
-    if (big && ch < YARD_STATUS_CHANNELS) { sch = ch++; status.push({ ch: sch, berthId: pit.berth.id }); }
-    pitDetail(T, f, pit, { occupied: occ, statusCh: sch, lamps: pit.cls === 'capital' ? lamps : null, navy: true });
-    if (big) T.label(pit.id.split('-').pop(), pit.sc, pit.v0 - 150, pit.cls === 'capital' ? 360 : 260, pit.cls === 'capital' ? 110 : 84, pit.home ? style.labels.berthLead : style.labels.capital, pit.home ? 'ATLAS' : (pit.cls === 'carrier' ? 'NOSICIEL' : 'CAPITAL'), H.mark + 2);
-  }
-  // stanowisko domowe: rama świetlna na dnie i na koronie ściany tylnej
-  f.fx(1.3, PB_FX.steady);
-  for (const side of [-1, 1]) T.box(home.sc + (side * (home.berth.width / 2 + 60)) / scale(home.vc), home.vc, H.lane - 2, 8, 6, home.v1 - home.v0 - 240, M.cyan);
-  T.box(home.sc, home.v1 + 60, H.deck + 22, 420, 10, 16, M.cyan);
-  f.nofx();
-  T.label('ATLAS', home.sc, home.v1 + 170, 420, 110, style.labels.berthLead, 'STANOWISKO DOMOWE');
+  for (let v = B.v0 + 120; v < B.front1 + 200; v += 300) T.box(B.mouthC, v, H.mark, 12, 2, 150, M.yellow);
+  // rząd dyżurny w belce przy drodze i w czołach ścian bocznych (wnęki skośne od strony drogi; kanał 0 — alarm)
+  const duty = buildDutyRowBodies(f, plates, labels, layout, H, style, { alarmCh: 0 });
+  // stelaże, wózki, wrota, szyny wyrzutu, kołyski głowic (grupy 1…; kanał 0 — alarm)
+  const fleet = buildFleetRackBodies(f, labels, R, H, style, { group0: 1, alarmCh: 0 });
   // wylot na drogę: pole siłowe, pasy, nadproże z białymi listwami (FG), słupy sygnałowe
   const sm = scale(B.v0);
   f.fx(1.5, PB_FX.steady);
@@ -694,55 +673,39 @@ export function buildBasinScene(layout, style, { occupied = new Set() } = {}) {
     T.box(s - (side * 3) / sm, (B.v0 + B.front1) / 2, H.wallLight, 6, 5, B.front1 - B.v0 - 60, M.white);
     f.nofx();
   }
-  lintel(T, f, B.mouth0 - 74 / sm, B.v0 + 350, B.mouth1 + 74 / sm, B.v0 + 350, 110,
-    [{ t0: 0.3, t1: 0.7, mat: M.white, gain: 1.0 }], 71);
+  lintel(T, f, B.lintel.s0, B.lintel.v, B.lintel.s1, B.lintel.v, B.lintel.wid, [{ t0: 0.3, t1: 0.7, mat: M.white, gain: 1.0 }], 71);
   T.label('FLOTA', B.mouthC, B.v0 + 350, 620, 120, style.labels.berthLead, '', H.over + 112, 'fg');
-  // ściany boczne: wieża dowodzenia floty i sterownia (FG) za strefą doków krążowników; reflektory na koronie
+  // ściany boczne: listwy świetlne na licach od doku, wieża dowodzenia floty i sterownia (FG), napisy, reflektory
   const wl = (B.s0 + B.in0) / 2;
   const wr = (B.in1 + B.s1) / 2;
-  spire(T, f, wr, (B.lane1 + B.v1) / 2 + 200, 560, 81);
-  controlBlock(T, f, wl, (B.lane1 + B.v1) / 2 + 200, 760, 1500, 82);
-  for (const s of [wl, wr]) {
-    for (let v = B.lane1 + 200; v < B.v1 - 200; v += 520) T.lamp(s, v, H.deck + 22, 18, M.white, 1.2);
-  }
-  // lico drogi: krawężnik i listwa na belce przy drodze i czołach ścian bocznych
-  for (const [a, b] of [[B.s0, B.mouth0], [B.mouth1, B.s1]]) {
-    T.run(a, b, V.outer0 + 9, H.deck + 9, 16, 16, M.rail, 500);
-    f.fx(1.1, PB_FX.steady);
-    T.run(a + 8, b - 8, V.outer0 - 3, H.wallLight, 5, 6, M.cyan, 500, 1.0);
+  for (const [s, side] of [[B.in0, -1], [B.in1, 1]]) {
+    const vs = B.front1 + 120;
+    const ve = B.v1 - 700;
+    f.fx(1.05, PB_FX.steady);
+    T.seg(s - (side * 4) / scale(vs), vs, s - (side * 4) / scale(ve), ve, H.wallLight, 5, 6, M.white);
     f.nofx();
-    T.run(a + 4, b - 4, V.outer0 - 2, 40, 30, 5, M.steel, 500, 1.0);
+    T.seg(s - (side * 34) / scale(vs), vs, s - (side * 34) / scale(ve), ve, 40, 14, 64, M.steel);
   }
-  // czoła zębów między stanowiskami: maszty reflektorów
-  const backPits = layout.pits.filter((p) => p.zone === 'B' && p.bar === 'back').sort((p, q) => p.s0 - q.s0);
-  for (let i = 0; i + 1 < backPits.length; i++) {
-    const s = (backPits[i].s1 + backPits[i + 1].s0) / 2;
-    T.box(s, B.lane1 + 70, H.deck + 40, 60, 80, 60, M.steel);
-    T.lamp(s, B.lane1 + 40, H.deck + 88, 26, M.white, 1.5);
-    T.hazardRun(backPits[i].s1 + 20, backPits[i + 1].s0 - 20, B.lane1 + 30, H.deck + 8, 40);
+  spire(T, f, wr, B.v1 - 2300, 560, 81);
+  controlBlock(T, f, wl, B.v1 - 2500, 760, 1500, 82);
+  T.label('SUCHY DOK FLOTY', wr, B.front1 + 1700, 1700, 300, style.labels.hub, 'TERRA NOVA · 1 FLOTA', H.deck + 9, 'bg', -Math.PI / 2);
+  T.label('SUCHY DOK FLOTY', wl, B.front1 + 1400, 1700, 300, style.labels.hub, 'TERRA NOVA · 1 FLOTA', H.deck + 9, 'bg', Math.PI / 2);
+  for (const s of [wl, wr]) {
+    for (let v = B.front1 + 300; v < B.v1 - 3200; v += 520) T.lamp(s, v, H.deck + 22, 18, M.white, 1.2);
   }
-  // ściana tylna: krawężnik, świetlne szczeliny na licu zewnętrznym, rurociąg
-  T.run(B.s0, B.s1, B.v1 - 9, H.deck + 9, 16, 16, M.rail, 500);
-  const so = scale(B.v1);
-  f.fx(1.3, PB_FX.steady);
-  for (let s = B.s0 + 300 / so; s < B.s1 - 460 / so; s += 620 / so) T.run(s, s + 400 / so, B.v1 + 3, 70, 30, 6, M.cyan, 400, 1.0);
-  f.nofx();
+  // lico drogi i światła biegnące na nim: na zębach i końcach pasa rzędu dyżurnego (sceneDuty.js)
+  // lica zewnętrzne ścian bocznych od przestrzeni: szczeliny świetlne, krawężnik
   for (const [s, side] of [[B.s0, -1], [B.s1, 1]]) {
     f.fx(1.3, PB_FX.steady);
     for (let v = layout.v.outer1 + 400; v < B.v1 - 300; v += 620) T.box(s + (side * 3) / scale(v), v, 70, 6, 30, 380, M.cyan);
     f.nofx();
     T.box(s - (side * 9) / scale(B.v1), (layout.v.outer1 + B.v1) / 2, H.deck + 9, 16, 16, B.v1 - layout.v.outer1, M.rail);
   }
-  megaDetail(T, f, layout, 'B', style, (berthId) => {
-    if (ch >= YARD_STATUS_CHANNELS) return -1;
-    status.push({ ch, berthId });
-    return ch++;
-  });
-  // światła biegnące na licu drogi (ruch ku +s po stronie rzędu zewnętrznego) i oświetlenie placu
-  chaseRow(T, B.s0, B.s1, V.outer0 + 34, 1, M.warm);
-  for (const s of [B.in0 + 1500, B.mouthC - 1500, B.mouthC + 1500, B.in1 - 1500]) pushLamp(lamps, s, B.laneV, 360, 2);
+  // oświetlenie doku
+  for (const s of [B.in0 + 1500, B.mouthC - 2200, B.mouthC + 2200, B.in1 - 1500]) pushLamp(lamps, s, B.hall1 + 900, 360, 2);
   pushLamp(lamps, B.mouthC, B.laneV, 380, 2);
-  return sceneOf(f, plates, labels, lamps, { status });
+  pushLamp(lamps, B.mouthC, B.back0 - 900, 360, 2);
+  return sceneOf(f, plates, labels, lamps, { status: [], fleet, groups: fleet.groups, duty });
 }
 
 // ---------------------------------------------------------------------------
@@ -804,7 +767,9 @@ export function buildRoadScene(layout, style) {
   let gi = 0;
   for (let s = sA + 1500; s <= sB - 1500; s += 3100) {
     if (Math.abs(s) < g.s1 + 900) continue;
-    if (s > B.mouth0 - 700 && s < B.mouth1 + 700) continue;
+    // nad suchym dokiem floty bez bramownic: słup od strony doku stanąłby nad wnęką rzędu dyżurnego (jak w demie ringu —
+    // otwór „suchy dok floty” w `layout.openings` wtyczki portu)
+    if (s > B.s0 - 700 && s < B.s1 + 700) continue;
     if (layout.yard.tri && Math.abs(s - layout.yard.sc) < layout.yard.tri.junctionHalf + 400) continue;
     lintel(T, f, s, V.inner1 - 120, s, V.outer0 + 120, 90, [
       { t0: 0.2, t1: 0.4, mat: M.green, gain: 1.0 },

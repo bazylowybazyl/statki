@@ -31,11 +31,18 @@
 // (`cn` — liczniki stanowiska po kroku `to`, układ `RUN_CN`). Migawki obrazu: snap 0 — żadnej, 1 — po ostatnim kroku,
 // 2 — po każdym (`snap` niesie numer kroku `step`). Ten sam przebieg w workerze i na wątku strony (rozkazy z numerem
 // kroku, krok stały) — powtarzalność z ziarna.
-import { COUNTER, STATE, createOreStation } from './stanowisko.js';
+//
+// BATERIA PIECÓW (etap 5a): `station` niesie PEŁNY opis egzemplarza (`stationOptionsFrom`): ruda (`ore` — id albo
+// indeks; ma pierwszeństwo przed `m.ore`), ziarno (`seed`), Z0 geometrii, tor taśmy z `tail.via`, `beltCells`, pas
+// dokowy (`shipPath`, `laneGrant: 'external'`) i przesunięcie stanowiska w kompleksie `dx` (tylko dla strony — symulacja
+// liczy w układzie stanowiska). Rozkaz `RUN_CMD.LANE` — zgoda sterownika baterii na zgłoszony ruch po pasie (przed
+// krokiem o swoim numerze); `arrived.cn` niesie zgłoszenie (`RUN_CN.lane`), trwający manewr i etap. Poza statku w
+// migawce: sekcja `ship` (SHIP_POSE) na końcu bufora — układ wcześniejszych sekcji bez zmian.
+import { COUNTER, SHIP_POSE, STATE, createOreStation } from './stanowisko.js';
 import { createStationGeometry } from './geometria.js';
 
-/** Rodzaje rozkazów trybu `run`. */
-export const RUN_CMD = Object.freeze({ ORDER: 0, HOLD: 1, FAST: 2 });
+/** Rodzaje rozkazów trybu `run` (LANE — zgoda na ruch po pasie dokowym, wartość bez znaczenia). */
+export const RUN_CMD = Object.freeze({ ORDER: 0, HOLD: 1, FAST: 2, LANE: 3 });
 /** Układ liczników w odpowiedzi `arrived` (ziarna; `want` — zamówione niewypuszczone, `dry` — zasuwy suche [s]). */
 export const RUN_CN = Object.freeze({
   loaded: 0, hold: 1, suction: 2, pipe: 3, air: 4, bunker: 5, belt: 6, furnace: 7, taken: 8, live: 9, want: 10,
@@ -43,8 +50,28 @@ export const RUN_CN = Object.freeze({
   /** bilans ziaren stanowiska z jego pul (`balance()`: weszło − (jest + wydane)) — ma być 0 */
   bal: 16, trips: 17,
   /** wydane przed pierwszym krokiem (rozbieg stanowiska: krater po jednym wsadzie trafił do dawnej galerii) */
-  taken0: 18, size: 19
+  taken0: 18,
+  /** (bateria) zgłoszenie pasa (LANE), trwający manewr (LANE), etap manewru (SHIP_LEG), najdłuższe czekanie na zgodę [s] */
+  lane: 19, laneActive: 20, leg: 21, laneWaitMax: 22,
+  size: 23
 });
+
+/**
+ * Opcje `createOreStation` z opisu egzemplarza `so` (wiadomość `init`, pole `station`) i rudy `ore` z wiadomości.
+ * Bez opisu — stanowisko dema rudy.
+ */
+export function stationOptionsFrom(so, ore, seed) {
+  if (!so) return { ore: ore | 0, seed: seed === undefined ? 7 : seed };
+  const geo = so.tail || so.Z0 !== undefined ? createStationGeometry({ ...(so.Z0 !== undefined ? { Z0: so.Z0 } : {}), ...(so.tail ? { tail: so.tail } : {}) }) : undefined;
+  return {
+    ore: so.ore !== undefined ? so.ore : ore | 0, seed: so.seed !== undefined ? so.seed : seed === undefined ? 7 : seed,
+    geometry: geo,
+    outlet: !!so.outlet, autoFurnace: so.autoFurnace, autoShips: so.autoShips, fast: !!so.fast, tune: so.tune || undefined,
+    beltCells: so.beltCells, beltTrueHeight: !!so.beltTrueHeight,
+    ...(so.shipPath ? { shipPath: so.shipPath, laneGrant: so.laneGrant || 'auto' } : {}),
+    ...(so.start ? { start: so.start } : {}), ...(so.shipDelay !== undefined ? { shipDelay: so.shipDelay } : {})
+  };
+}
 
 /**
  * Układ nagłówka migawki (indeksy Float64): stan 0…31 (STATE), liczniki 32…47 (COUNTER), dodatki od 48.
@@ -75,6 +102,8 @@ export function snapLayout(probe) {
   put('bunkerRec', probe.bunker.rec.length * 4);
   L.holdRecLen = probe.hold.rec.length;
   L.bunkerRecLen = probe.bunker.rec.length;
+  // (bateria) poza statku — na końcu: sekcje wcześniejsze bez zmian
+  put('ship', SHIP_POSE.size * 8);
   L.bytes = o;
   return L;
 }
@@ -91,7 +120,9 @@ export function snapViews(buf, L) {
     events: new Float32Array(buf, L.events, L.eventsLen), nEvents: 0,
     // `recF` — te same bajty rekordów jako f32 (słowo 7 rekordu to wysokość ziarna)
     hold: { all: false, count: 0, cols: new Int32Array(buf, L.holdCols, L.holdN), rec: new Uint32Array(buf, L.holdRec, L.holdRecLen), recF: new Float32Array(buf, L.holdRec, L.holdRecLen) },
-    bunker: { all: false, count: 0, cols: new Int32Array(buf, L.bunkerCols, L.bunkerN), rec: new Uint32Array(buf, L.bunkerRec, L.bunkerRecLen), recF: new Float32Array(buf, L.bunkerRec, L.bunkerRecLen) }
+    bunker: { all: false, count: 0, cols: new Int32Array(buf, L.bunkerCols, L.bunkerN), rec: new Uint32Array(buf, L.bunkerRec, L.bunkerRecLen), recF: new Float32Array(buf, L.bunkerRec, L.bunkerRecLen) },
+    /** (bateria) poza statku (SHIP_POSE): położenie, kurs, prędkości, etap manewru, widoczność */
+    ship: L.ship !== undefined ? new Float64Array(buf, L.ship, SHIP_POSE.size) : null
   };
 }
 
@@ -150,6 +181,7 @@ export function createRudaHost(post) {
     o[RUN_CN.taken] = c.taken; o[RUN_CN.live] = c.live; o[RUN_CN.want] = st.want; o[RUN_CN.jam] = st.hold ? 1 : 0;
     o[RUN_CN.dry] = st.gatesDry; o[RUN_CN.ship] = SHIP_CODE[st.shipState]; o[RUN_CN.time] = st.time; o[RUN_CN.fast] = st.fast ? 1 : 0;
     o[RUN_CN.bal] = st.balance(); o[RUN_CN.trips] = st.state().ship.trips; o[RUN_CN.taken0] = taken0;
+    o[RUN_CN.lane] = st.wantsLane; o[RUN_CN.laneActive] = st.laneActive; o[RUN_CN.leg] = st.state().ship.leg; o[RUN_CN.laneWaitMax] = st.laneWait.max;
     return o;
   }
   /** Kroki na zamówienie: kolejka wiadomości `run` po kolei; czeka tylko na bufor migawki (zwrot ze strony). */
@@ -177,6 +209,7 @@ export function createRudaHost(post) {
             if (kind === RUN_CMD.ORDER) st.order(v);
             else if (kind === RUN_CMD.HOLD) st.setHold(v > 0);
             else if (kind === RUN_CMD.FAST) st.setFast(v > 0);
+            else if (kind === RUN_CMD.LANE) st.grantLane();
           }
         }
         const t0 = now();
@@ -222,16 +255,9 @@ export function createRudaHost(post) {
   function init(m) {
     if (timer !== null) { clearTimeout(timer); timer = null; }
     const t0 = now();
-    // (kompleks) opcje stanowiska: przedłużenie taśmy, wylot, sterowniki, tryb szybki — bez nich stanowisko dema rudy
-    const so = m.station || null;
-    st = so
-      ? createOreStation({
-        ore: m.ore | 0, seed: m.seed === undefined ? 7 : m.seed,
-        geometry: so.tail ? createStationGeometry({ tail: so.tail }) : undefined,
-        outlet: !!so.outlet, autoFurnace: so.autoFurnace, autoShips: so.autoShips, fast: !!so.fast, tune: so.tune || undefined,
-        beltCells: so.beltCells, beltTrueHeight: !!so.beltTrueHeight
-      })
-      : createOreStation({ ore: m.ore | 0, seed: m.seed === undefined ? 7 : m.seed });
+    // (kompleks) opcje stanowiska: przedłużenie taśmy, wylot, sterowniki, tryb szybki — bez nich stanowisko dema rudy;
+    // (bateria) pełny opis egzemplarza: ruda, ziarno, Z0, tor taśmy, pierścień, pas dokowy (`stationOptionsFrom`)
+    st = createOreStation(stationOptionsFrom(m.station || null, m.ore, m.seed));
     if (m.sun) st.setSun(m.sun[0], m.sun[1], m.sun[2]);
     if (!layout) {
       layout = snapLayout(st.createSnapshot());

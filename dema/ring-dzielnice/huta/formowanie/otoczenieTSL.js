@@ -16,7 +16,7 @@ import {
   Fn, If, abs, atan, attribute, cameraProjectionMatrix, clamp, cos, cross, dot, exp, float, floor, fract, int, length, max, min, mix,
   modelViewMatrix, normalize, pow, reflect, sign, sin, smoothstep, sqrt, uniform, uniformArray, varyingProperty, vec2, vec3, vec4
 } from 'three/tsl';
-import { LUMA, hash21, heatColor, heatPower, noise3 } from '../wytop/wspolneTSL.js';
+import { LUMA, hash21, heatColor, heatPower, noise3, wytopNodesOf } from '../wytop/wspolneTSL.js';
 import { BLONA, HALA, PATH, SPUST, ZACISK, ZAWOR } from './geometria.js';
 import { OTO } from './otoczenie.js';
 import { WALC } from './walcownia.js';
@@ -59,7 +59,13 @@ const KLATKA_BARREL = 135;
 const ROLL_X = WALC.stands.map((s) => s.x - PATH.xOff);
 const ROLL_B = WALC.stands.map((s) => s.bOut);
 
-export function createOutsideMaterial(U, OU, LU) {
+/**
+ * (bateria, etap 6 — `opts.docks3`, domyślnie wyłączone) TRZY DOKI ŻUŻLA: wysokość granulatu każdego doku z jego kotła —
+ * `OU.dock3` (x, y, z — doki 0…2; numer doku w parametrze rodzaju granulatu). Bez opcji graf bez zmian (jeden doku `OU.dock.x`).
+ */
+export function createOutsideMaterial(U0, OU, LU, opts = {}) {
+  const U = wytopNodesOf(U0);
+  if (opts.docks3 && !OU.dock3) OU.dock3 = uniform(new THREE.Vector4(0, 0, 0, 0));
   const vP = varyingProperty('vec3', 'vOtP');
   const vN = varyingProperty('vec3', 'vOtN');
   const vC = varyingProperty('vec3', 'vOtC');
@@ -94,7 +100,8 @@ export function createOutsideMaterial(U, OU, LU) {
     // granulat: warstwa o wysokości z wypełnienia, lekko usypana w środku skrzyni (kopczyk pod wylotem rury)
     const uv = aM.xy;
     const mound = F1(float(1.0).sub(uv.x.mul(uv.x)).mul(float(1.0).sub(uv.y.mul(uv.y))));
-    const lift = F1(OU.dock.x.mul(mound.mul(0.3).add(0.85)).mul(isGran));
+    const dockH = opts.docks3 ? F1(mix(mix(OU.dock3.x, OU.dock3.y, step01(aK.y.sub(0.5))), OU.dock3.z, step01(aK.y.sub(1.5)))) : OU.dock.x;
+    const lift = F1(dockH.mul(mound.mul(0.3).add(0.85)).mul(isGran));
     // panel chłodnicy C1: dosuwa się do pasma przy miedzi (kierunek w `aM`: x, z, y)
     const shift = V3(vec3(aM.x, aM.z, aM.y).mul(OU.line.x.mul(CHILL_SHIFT).mul(isChill)));
     // (runda 7) RAMIĘ PĘTLOWNIKA: wierzchołki ze znacznikiem `ARM_MARK + j` w aM.z obracają się wokół osi wahań przęsła j
@@ -374,7 +381,8 @@ export function createOutsideMaterial(U, OU, LU) {
     // (poprawki rundy 7: walec pracujący na gorąco to nie lustro — film tlenku i chłodziwo: odbicie słabe, rośnie dopiero
     // przy kącie ślizgowym; z kamery gry bez poświaty żaru na beczce — taśma wchodzi pod walec ostrą krawędzią)
     const fresR = F1(pow(float(1.0).sub(clamp(dot(N, V), 0.0, 1.0)), 5.0).mul(0.4).add(0.05));
-    const rollRefl = V3(heatColor(U, rTk).mul(heatPower(rTk).mul(U.t1.x).mul(0.6).mul(fresR).mul(onStrip)));
+    // (bateria, etap 1: × (1 − przygaszenie żaru metalu linii `mlook.x`); stal i miedź × 1)
+    const rollRefl = V3(heatColor(U, rTk).mul(heatPower(rTk).mul(U.t1.x).mul(0.6).mul(fresR).mul(onStrip)).mul(float(1.0).sub(U.mlook.x)));
     const outc = vec3(0.0).toVar();
     outc.assign(lit.add(rollRefl).add(lampE.mul(isLamp)).add(emitE.mul(isEmit)).add(boreE.mul(isBore)).add(flapE.mul(isFlap)).add(poleE.mul(isPole))
       .add(spoutE.mul(isSpout)).add(pipeE.mul(isPipe)).add(chillE.mul(isChill)));

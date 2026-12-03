@@ -26,8 +26,12 @@ export function bayOpenings(B) {
   // (runda 2, etap 4) szyby stołów wydawania (klapy zawiasowe na długich krawędziach — `issueShaft`)
   for (let h = 0; h < B.issue.length; h++) out.push(issueShaft(B, h));
   if (B.track >= 0) {
+    // szczelina toru pod posadzką: od końca toru (t0) do najdalszego podnośnika — (bateria pieców) tor może wchodzić
+    // od wschodu (t0 za podnośnikami): szczelina od najbliższego podnośnika do t0 (przycięta do posadzki niżej)
     const [tx, tz] = B.t0[0];
-    out.push([tx - B.hx - mx, tz - B.hz - mx, Math.max(...B.lifts.map(([c]) => B.cols[c])) + B.hx + mx, tz + B.hz + mx]);
+    const lx = B.lifts.map(([c]) => B.cols[c]);
+    if (tx <= Math.min(...lx)) out.push([tx - B.hx - mx, tz - B.hz - mx, Math.max(...lx) + B.hx + mx, tz + B.hz + mx]);
+    else out.push([Math.min(...lx) - B.hx - mx, tz - B.hz - mx, Math.max(tx, ...lx) + B.hx + mx, tz + B.hz + mx]);
   }
   const F = bayFloor(B);
   return out.map((h) => [Math.max(h[0], F[0]), Math.max(h[1], F[1]), Math.min(h[2], F[2]), Math.min(h[3], F[3])]);
@@ -65,7 +69,13 @@ function slabPieces(B) {
   return pieces;
 }
 
-/** Bryły stałe magazynu (jedna budowla zestawu portowego w układzie kompleksu). */
+/**
+ * Bryły stałe magazynu (jedna budowla zestawu portowego w układzie kompleksu).
+ * (bateria pieców; domyślnie jeden kocioł — te same instancje co dotąd) `opts.bays` — składy { K, R } (jak `MAGAZYN.K / R`),
+ * `opts.decks` — płyty pokładu pod słupami składu { K: [[x0, z0, x1, z1], …], R: … }, `opts.trackK` — łamana toru kasety od
+ * końca WYJAZD do wejścia pod posadzkę ([x, z], …), `opts.cranes` — suwnice bramowe stałymi bryłami w pozycji
+ * spoczynkowej (podgląd układu bez symulacji; na żywo rysuje je `magazynObraz.js`).
+ */
 export function buildWarehouseScene(style, opts = {}) {
   const { f, plates, labels, lamps } = newScene();
   // (runda 4) domyślnie konwencja gry (× 0,42 nad płaszczyzną), `opts.trueHeights` — porównanie 1:1
@@ -75,7 +85,9 @@ export function buildWarehouseScene(style, opts = {}) {
   const top = FLOOR;
   const hz = opts.trueHeights ? sceneHeight : gameHeight;
   const addLamp = (x, z, y, kind = 1) => { if (lamps.length < 8) lamps.push([x, hz(y), z, kind]); };
-  for (const B of [MAGAZYN.K, MAGAZYN.R]) {
+  const BK = opts.bays ? opts.bays.K : MAGAZYN.K;
+  const BR = opts.bays ? opts.bays.R : MAGAZYN.R;
+  for (const B of [BK, BR]) {
     const F = bayFloor(B);
     const holes = bayOpenings(B);
     rig.openings.push(...holes.map((h) => ({ bay: B.id, r: h })));
@@ -90,7 +102,7 @@ export function buildWarehouseScene(style, opts = {}) {
     // --- SŁUPY PODBUDOWY: obwód (co ≤ 480 j.) — poza szybami i torami na pokładzie
     // (runda 2, etap 4) stopa słupa tylko na płycie składu (`magazyn-K`, `magazyn-K2`, `magazyn-R`) — nad tunelem przetopu
     // (skład K sięga wierszem +2 nad jego płytę) słupów nie ma, posadzka opiera się o słupy po obu stronach tunelu
-    const decks = POKLAD.pieces.filter((p) => p.id.startsWith(`magazyn-${B.id}`)).map((p) => p.r);
+    const decks = opts.decks ? opts.decks[B.id] : POKLAD.pieces.filter((p) => p.id.startsWith(`magazyn-${B.id}`)).map((p) => p.r);
     const footOn = (x, z) => decks.some((r) => x - 45 >= r[0] - 1e-6 && x + 45 <= r[2] + 1e-6 && z - 45 >= r[1] - 1e-6 && z + 45 <= r[3] + 1e-6);
     const col = (x, z, w = 50, foot = 90, gap = 40) => {
       if (holes.some((h) => x > h[0] - gap && x < h[2] + gap && z > h[1] - gap && z < h[3] + gap)) return false;
@@ -106,7 +118,7 @@ export function buildWarehouseScene(style, opts = {}) {
     const nx = Math.ceil((F[2] - F[0] - 100) / 480);
     for (let k = 0; k <= nx; k++) { const x = F[0] + 50 + (F[2] - F[0] - 100) * k / nx; edgeCol(x, F[1] + 50, F[1] + 22); edgeCol(x, F[3] - 50, F[3] - 22); }
     // słup przy wschodnim końcu płyty przetopu (pierwszy poza nią na krawędzi +z)
-    if (B.id === 'K' && F[3] > PRZETOP_K.apron[1]) col(PRZETOP_K.apron[2] + 50, F[3] - 50);
+    if (!opts.bays && B.id === 'K' && F[3] > PRZETOP_K.apron[1]) col(PRZETOP_K.apron[2] + 50, F[3] - 50);
     // --- SZYNY SUWNIC (wzdłuż x) i odboje na końcach
     for (const z of B.rails) {
       Q.seg([F[0] + 10, z], [F[2] - 10, z], top + 4, 8, 16, M.rail);
@@ -168,13 +180,17 @@ export function buildWarehouseScene(style, opts = {}) {
     // krawędzie posadzki
     for (const [a, b] of [[[F[0], F[1] + 3], [F[2], F[1] + 3]], [[F[0], F[3] - 3], [F[2], F[3] - 3]], [[F[0] + 3, F[1]], [F[0] + 3, F[3]]], [[F[2] - 3, F[1]], [F[2] - 3, F[3]]]]) Q.seg(a, b, top + 2, 4, 6, M.yellow);
     addLamp((F[0] + F[2]) / 2, (F[1] + F[3]) / 2, top + 400, 1);
+    if (opts.cranes) cranesAtRest(Q, B, F, top, rig);
   }
   // --- TORY NA POKŁADZIE: przesuw kaset (koniec toru WYJAZD → bufor → podnośniki A / B), przesuwy kręgów (sanie → podnośnik)
   {
-    const B = MAGAZYN.K;
+    const B = BK;
     const [tx, z] = B.t0[0];
-    const x0 = tx - B.hx;
-    const x1 = Math.max(...B.lifts.map(([c]) => B.cols[c])) + B.hx;
+    // (bateria) tor wchodzi pod posadzkę od wschodu: od najbliższego podnośnika do węzła wejścia
+    const lx = B.lifts.map(([c]) => B.cols[c]);
+    const east = tx > Math.min(...lx);
+    const x0 = east ? Math.min(...lx) - B.hx : tx - B.hx;
+    const x1 = east ? tx + B.hx : Math.max(...lx) + B.hx;
     for (const dz of [-B.hz + 20, B.hz - 20]) {
       Q.seg([x0, z + dz], [x1, z + dz], B.deckY - 4, 8, 14, M.steel);
       f.fx(0.9, PB_FX.steady); Q.seg([x0 + 20, z + dz], [x1 - 20, z + dz], B.deckY + 0.6, 1.2, 3, M.cyan); f.nofx();
@@ -184,9 +200,28 @@ export function buildWarehouseScene(style, opts = {}) {
       for (const dx of [-B.hx + 60, B.hx - 60]) Q.seg([x + dx, z], [x + dx, B.rows[r]], B.deckY - 4, 8, 14, M.steel);
     }
     Q.box([(x0 + x1) / 2, z], (DECK + B.deckY - 8) / 2, x1 - x0, B.deckY - 8 - DECK, 30, M.dark);
+    // (bateria) nowy odcinek przesuwu po pokładzie: od końca toru WYJAZD do węzła wejścia pod posadzkę (łamana)
+    if (opts.trackK) {
+      const P = opts.trackK;
+      for (let k = 0; k + 1 < P.length; k++) {
+        const a = P[k]; const b = P[k + 1];
+        const along = Math.abs(b[0] - a[0]) > Math.abs(b[1] - a[1]);
+        // szyny pod krawędziami kasety (wzdłuż przesuwu w x — pod końcami w z; w z — pod końcami ramy w x)
+        const offs = along ? [-B.hz + 20, B.hz - 20] : [-B.hx + 60, B.hx - 60];
+        for (const o of offs) {
+          const A = along ? [a[0], a[1] + o] : [a[0] + o, a[1]];
+          const C = along ? [b[0], b[1] + o] : [b[0] + o, b[1]];
+          Q.seg(A, C, B.deckY - 4, 8, 14, M.steel);
+          f.fx(0.9, PB_FX.steady); Q.seg(A, C, B.deckY + 0.6, 1.2, 3, M.cyan); f.nofx();
+        }
+        Q.seg(a, b, (DECK + B.deckY - 8) / 2, B.deckY - 8 - DECK, along ? 30 : 30, M.dark);
+        rig.track = rig.track || [];
+        rig.track.push({ a, b });
+      }
+    }
   }
   {
-    const B = MAGAZYN.R;
+    const B = BR;
     for (const [c, r] of B.lifts) {
       const x = B.cols[c];
       for (const dx of [-90, 90]) {
@@ -199,14 +234,44 @@ export function buildWarehouseScene(style, opts = {}) {
   }
   // napisy
   {
-    const K = MAGAZYN.K;
+    const K = BK;
     const FK = bayFloor(K);
     Q.label('MAGAZYN WYROBÓW · SKŁAD KASET · OSŁONA AR', [K.cols[4] - 40, FK[3] - 34], 760, 40, style.labels.berthLead, '', top + 3, 'bg');
     Q.label('WYDAWANIE K', [K.cols[2], FK[1] - 0 + 26], 300, 30, style.labels.berthLead, '', top + 3, 'bg');
-    const R = MAGAZYN.R;
+    const R = BR;
     const FR = bayFloor(R);
     Q.label('SKŁAD KRĘGÓW · OSŁONA AR', [(R.cols[0] + R.cols[1]) / 2, FR[3] - 24], 680, 30, style.labels.berthLead, '', top + 3, 'bg');
     Q.label('WYDAWANIE R', [(R.cols[2] + R.cols[3]) / 2, FR[3] - 24], 300, 26, style.labels.berthLead, '', top + 3, 'bg');
   }
+  // (bateria, etap 7b) dodatki układu (strefy metali, kosz złomu) w tej samej budowli — `opts.extra({ Q, f, rig, top, … })`
+  if (opts.extra) opts.extra({ Q, f, plates, labels, lamps, rig, top, addLamp });
   return sceneOf(f, plates, labels, lamps, rig);
+}
+
+/**
+ * (bateria pieców — podgląd układu) SUWNICE BRAMOWE w pozycji spoczynkowej jako bryły stałe: na składzie dwie, każda nad
+ * skrajną kolumną swojej połowy (W — zachodnią, E — wschodnią); most (dwa dźwigary na `girder0…girder1` nad posadzką,
+ * ±`girderX` od osi), nogi z wózkami jezdnymi na szynach, wózek z głowicą pola w połowie rozpiętości. Wymiary z
+ * `MAGAZYN.suwnica` — te same, z których kadry liczą obwiednię suwnic.
+ */
+function cranesAtRest(Q, B, F, top, rig) {
+  const S = MAGAZYN.suwnica;
+  const zc = (B.rails[0] + B.rails[1]) / 2;
+  const span = B.rails[1] - B.rails[0];
+  rig.cranes = rig.cranes || [];
+  for (const half of [B.W, B.E]) {
+    const x = B.cols[half === B.W ? half[0] : half[half.length - 1]];
+    for (const sx of [-1, 1]) {
+      Q.box([x + sx * S.girderX, zc], top + (S.girder0 + S.girder1) / 2, S.girderW, S.girder1 - S.girder0, span + 68, M.yellow);
+    }
+    for (const z of B.rails) {
+      Q.box([x, z], top + S.girder0 / 2 + 6, S.legX * 2 - 120, S.girder0 - 12, S.legZ, M.yellow);
+      Q.box([x, z], top + 18, S.legX * 2, 28, S.legZ + 12, M.dark);
+      for (const sx of [-1, 1]) Q.box([x + sx * (S.legX - 20), z], top + S.girder0 / 2, 24, S.girder0, S.legZ, M.steel);
+    }
+    Q.box([x, zc], top + (S.girder1 + S.trolleyTop) / 2, S.trolleyX * 2, S.trolleyTop - S.girder1, S.trolleyZ * 2, M.steel);
+    Q.box([x, zc], top + S.girder1 - 40, S.trolleyX * 1.4, S.head, S.trolleyZ * 1.4, M.dark);
+    Q.lamp([x, zc], top + S.trolleyTop + 4, 10, M.red, 1.2, PB_FX.blink, 0.4, 0.6);
+    rig.cranes.push({ bay: B.id, x, z0: B.rails[0], z1: B.rails[1], top: top + S.trolleyTop });
+  }
 }

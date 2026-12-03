@@ -25,6 +25,14 @@ import {
 } from 'three/tsl';
 import { fxNoise } from '../fx/noise.js';
 
+// Pochylona kamera (`cam.tilt`, src/render/viewRoll.js): nakładka czujników liczy w px PŁASZCZYZNY gry — piksel ekranu
+// rozciągnięty w pionie wokół środka bufora o 1 / cos tilt (x — środek y bufora [px], y — 1 / cos tilt). Koła granic,
+// błony i obłoki kontaktów leżą wtedy na płaszczyźnie (na ekranie elipsy), w miejscu z HUD-u. Bez pochylenia (0, 1) —
+// piksel bez zmian. Ustawia CzujnikiSystem._update co klatkę (czujniki3D.js); maski prostokąta kadru liczą na pikselu
+// ekranu.
+export const czujnikiPlane = uniform(new THREE.Vector2(0, 1));
+export const planePx = (s) => vec2(s.x, s.y.sub(czujnikiPlane.x).mul(czujnikiPlane.y).add(czujnikiPlane.x));
+
 export const KONTAKT_MAX = 48;
 /** vec4 nagłówka: (liczba, czas, zoom bufora [px/j.], px bufora na px CSS), (bufor W, H, początek szumu x, y),
  *  (wiązka radaru: x, y [j. względem kadru], okres [s], włącznik), (—). */
@@ -77,7 +85,7 @@ const contactA = (B, i) => B.element(i.mul(2).add(KONTAKT_HDR));
 const contactB = (B, i) => B.element(i.mul(2).add(KONTAKT_HDR + 1));
 
 function pixelSetup(H) {
-  const px = tv('v2', screenCoordinate.xy, 'kPx');
+  const px = tv('v2', planePx(screenCoordinate.xy), 'kPx');   // px płaszczyzny gry (pochylona kamera)
   // punkt świata piksela względem środka kadru (osie sceny: x w prawo, y w górę); screenCoordinate.y liczy od góry
   const rel = tv('v2', vec2(px.x.sub(H.res.x.mul(0.5)), H.res.y.mul(0.5).sub(px.y)).div(H.zoom), 'kRel');
   return { px, rel };
@@ -503,7 +511,7 @@ export function createContactMaterial(style, block, rect) {
     const H = header(block.node);
     const ctx = pixelSetup(H);
     const out = tv('v4', look(block.node, H, ctx, noiseTex), 'kOut');
-    const p = ctx.px;
+    const p = screenCoordinate.xy;   // maska kadru na pikselu ekranu
     const inRect = step(rect.x, p.x).mul(step(p.x, rect.z)).mul(step(rect.y, p.y)).mul(step(p.y, rect.w));
     // siatka bezpieczeństwa: bez NaN / ujemnych w buforze HDR (NaN rozlałby bloom)
     const rgb = clamp(out.rgb, vec3(0.0), vec3(64.0)).mul(inRect);

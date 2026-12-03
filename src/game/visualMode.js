@@ -1,49 +1,22 @@
 // ============================================================
-// Wygląd nowej gry (menu „Nowa gra”, 2026-09-30): statki 2D (sprite'y — gra jak dotąd) albo 3D (modele
-// z src/3d/ships3d/ — shipModels3DGame.js). Rozgrywka ta sama w każdym wariancie, różni się tylko obraz.
-// Wybór zapamiętany w localStorage (sc_ships3d), czytany przy starcie gry.
-// Bronie są ZAWSZE 3D (decyzja użytkownika 2026-10-15, docs/PLAN-render-worker.md § 7.1 — B3D): wieże rysuje
-// partia wież 3D (turretBatch3D.js) także na sprite'ach; dawny klucz `sc_weapons3d` jest ignorowany.
+// Wygląd gry: statki i bronie ZAWSZE 3D. Dawna opcja nowej gry „Statki 2D / 3D” (menu „Nowa gra”, 2026-09-30,
+// localStorage `sc_ships3d`) usunięta 2026-12-02 (decyzja użytkownika: „przechodzimy tylko na 3D”) — klucz w pamięci
+// przeglądarki jest ignorowany. Bronie są 3D od 2026-10-15 (B3D, docs/PLAN-render-worker.md § 7.1).
+// Moduł zostaje dla czytelników (raporty harnessu, etykieta wariantu w komunikatach).
 // ============================================================
 
-const KEYS = Object.freeze({ ships3D: 'sc_ships3d' });
-
-function readFlag(key) {
-  try {
-    return typeof localStorage !== 'undefined' && localStorage.getItem(key) === '1';
-  } catch {
-    return false;
-  }
-}
-
-function writeFlag(key, on) {
-  try {
-    if (typeof localStorage !== 'undefined') localStorage.setItem(key, on ? '1' : '0');
-  } catch { /* bez zapisu (tryb prywatny) — wybór działa do przeładowania */ }
-}
-
 export const VisualMode = {
-  ships3D: false,
-  /** Zawsze prawda (B3D) — pole zostaje dla czytelników (raporty, harness). */
+  /** Zawsze prawda (2026-12-02). */
+  ships3D: true,
+  /** Zawsze prawda (B3D). */
   weapons3D: true,
 
-  /** Wczytuje zapamiętany wybór (domyślnie statki 2D). */
-  load() {
-    this.ships3D = readFlag(KEYS.ships3D);
-    this.weapons3D = true;
-    return this;
-  },
+  /** Bez skutku — wygląd nie ma już wyboru (zgodność dawnych wywołań). */
+  load() { return this; },
 
-  /** kind: 'ships' (on — 3D); zapamiętuje wybór. 'weapons' — bez skutku (bronie zawsze 3D). */
-  set(kind, on) {
-    if (kind !== 'ships') return this;
-    this.ships3D = !!on;
-    writeFlag(KEYS.ships3D, this.ships3D);
-    return this;
-  },
+  /** Bez skutku (zgodność dawnych skryptów narzędzi). */
+  set() { return this; },
 
   /** Krótki opis wariantu (komunikat startu, raporty harnessu). */
-  label() {
-    return `statki ${this.ships3D ? '3D' : '2D'}, bronie 3D`;
-  }
+  label() { return 'statki 3D, bronie 3D'; }
 };

@@ -41,7 +41,9 @@ export function packFogView(u, world, view) {
   // Kadr w j. świata z zapasem na rulon (zgięty świat pokazuje więcej niż kadr): ×2.
   // obrót kadru (`view.roll`, kamera z góry): pudło osi świata wokół obróconego kadru
   const roll = persp ? 0 : (Number(view.roll) || 0);
-  const rh = rolledHalfExtents(bufW / zoom, bufH / zoom, roll, _rollHalf);
+  // pochylenie kamery z góry (`view.tilt`, prototyp `?izo=`): kadr sięga w płaszczyźnie gry 1 / cos dalej w pionie
+  const tilt = persp ? 0 : (Number(view.tilt) || 0);
+  const rh = rolledHalfExtents(bufW / zoom, bufH / zoom, roll, _rollHalf, tilt);
   const halfW = persp ? Infinity : rh.hw;
   const halfH = persp ? Infinity : rh.hh;
 
@@ -74,6 +76,7 @@ export function packFogView(u, world, view) {
   u.uFogMassCount.value = m;
   u.uFogZoom.value = zoom;
   if (u.uFogRot) u.uFogRot.value.set(Math.cos(roll), -Math.sin(roll));
+  if (u.uFogTiltInv) u.uFogTiltInv.value = 1 / Math.cos(tilt);
   u.uFogBuf.value.set(bufW, bufH);
   u.uFogPersp.value = persp ? 1 : 0;
   if (persp) {

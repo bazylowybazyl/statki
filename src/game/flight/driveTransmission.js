@@ -228,7 +228,8 @@ function resolveMode(modeId) {
 function normalizeDriveHullId(hullClass) {
   const key = String(hullClass || '').toLowerCase();
   if (key.includes('megafreighter') || key.includes('bertha')) return 'megafreighter';
-  if (key === 'atlas') return 'atlas';
+  // Flagowiec gracza (okręt startowy od 2026-12-02) — tryby napędu Atlasa.
+  if (key === 'atlas' || key === 'flagship') return 'atlas';
   return key;
 }
 

@@ -22,7 +22,7 @@ import {
   normalize, pow, reflect, sign, sin, smoothstep, step, varyingProperty, vec2, vec3, vec4
 } from 'three/tsl';
 import { CHEVRON, KOMORA } from './geometria.js';
-import { LUMA, ballLight, skyLight, sunVis } from './wspolneTSL.js';
+import { LUMA, ballLight, skyLight, sunVis, wytopNodesOf } from './wspolneTSL.js';
 
 const DEG = Math.PI / 180;
 const TAU = Math.PI * 2;
@@ -139,7 +139,8 @@ function chevronPair(x, y, ca, sa, soft) {
   return max(one(CHEVRON.off[0]), one(CHEVRON.off[1])).mul(inArm);
 }
 
-export function createDisplayMaterial(U) {
+export function createDisplayMaterial(U0) {
+  const U = wytopNodesOf(U0);
   const P = displayProfile();
   const D = KOMORA.display;
   const vP = varyingProperty('vec3', 'vWsP');

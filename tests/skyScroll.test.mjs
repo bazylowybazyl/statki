@@ -173,7 +173,8 @@ test('W0 (stan ustalony): niebo < mid < speed GameStars we wszystkich trybach lo
 test('sufit głębi: niebo wolniej niż planety tła (z = −50 000) przy każdym zoomie i kadrze; 16:9 w zoomie bojowym bez zmian', () => {
   // Planeta bez ringu na z = −50 000 płynie z paralaksą camZ / (camZ + 50 000), camZ = f / zoom (core3d.js: syncCamera).
   const src = readFileSync(new URL('../src/3d/planet3d.assets.js', import.meta.url), 'utf8');
-  assert.match(src, new RegExp(`anchoredToRing \\? RING_PLANET_VISUAL_Z : -${SKY_SCROLL.bgDepth};`), 'głębokość planet tła = bgDepth');
+  // pochylona kamera (`tiltBodies`) — planety w płaszczyźnie gry; widok z góry (`?izo=0`) — dawne z = −bgDepth
+  assert.match(src, new RegExp(`anchoredToRing \\|\\| tiltBodies \\? RING_PLANET_VISUAL_Z : -${SKY_SCROLL.bgDepth};`), 'głębokość planet tła = bgDepth');
   assert.match(src, new RegExp(`layerZ: -${SKY_SCROLL.starDepth},`), 'warstwy GameStars na z = −starDepth');
   const planet = (zoom, f) => { const camZ = f / zoom; return camZ / (camZ + SKY_SCROLL.bgDepth); };
   for (const scr of SCREENS) {

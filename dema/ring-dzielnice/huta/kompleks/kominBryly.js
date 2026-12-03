@@ -24,13 +24,32 @@ export function buildChimneyScene(style, opts = {}) {
   const { f, plates, labels, lamps } = newScene();
   if (opts.trueHeights) trueHeights(f);
   const Q = xzTools(f, plates, labels);
-  const D = KOMIN.duct;
-  const SP = KOMIN.sep;
-  const FI = KOMIN.filter;
-  const FA = KOMIN.fan;
-  const ST = KOMIN.stack;
-  const x = SP.x;
+  // (bateria pieców) `opts.units` — jednostki jak `KOMIN` (separator, kanał, filtr, wentylator, komin), `opts.plate` —
+  // płyta stacji z napisem `opts.label`; domyślnie jeden komin kompleksu (te same instancje co dotąd)
+  const units = opts.units || [KOMIN];
   const rig = { duct: [], hangers: [], filter: null, fan: null, stack: null, outlet: [], collars: [] };
+  if (opts.units) rig.units = [];
+  for (const K of units) {
+    const r = opts.units ? { duct: [], hangers: [], filter: null, fan: null, stack: null, outlet: [], collars: [] } : rig;
+    chimneyUnit(Q, f, K, r);
+    if (opts.units) rig.units.push(r);
+  }
+  // napis na płycie stacji
+  const [px0, pz0, px1, pz1] = opts.plate || KOMIN_PLYTA;
+  Q.label(opts.label || 'KOMIN · FILTR · WENTYLATOR', [(px0 + px1) / 2 - 40, pz1 - 46], 520, 46, style.labels.berthLead, '', DECK + 2, 'bg');
+  // krawędzie płyty (od strony hali — krawędź pokładu hali)
+  for (const [a, b] of [[[px0 + 6, pz0], [px0 + 6, pz1]], [[px1 - 6, pz0], [px1 - 6, pz1]], [[px0, pz1 - 6], [px1, pz1 - 6]]]) Q.seg(a, b, DECK + 3, 6, 12, M.yellow);
+  return sceneOf(f, plates, labels, lamps, rig);
+}
+
+/** Jedna jednostka drogi gazu do komina (`K` — jak `KOMIN`): króciec, kanał pod pokładem, filtr, wentylator, komin. */
+function chimneyUnit(Q, f, K, rig) {
+  const D = K.duct;
+  const SP = K.sep;
+  const FI = K.filter;
+  const FA = K.fan;
+  const ST = K.stack;
+  const x = SP.x;
 
   // --- KRÓCIEC od dennicy rozdzielacza po pokładzie i KOLANO w dół przez pokład (kołnierz z pasem na pokładzie)
   const z0 = SP.z + SP.r * 0.55;
@@ -104,10 +123,4 @@ export function buildChimneyScene(style, opts = {}) {
   Q.cyl([sx, sz], ST.top + 1, ST.mouthR, 4, M.black);                     // otwór wylotu
   Q.lamp([sx + ST.rTop + 10, sz], ST.top - 6, 10, M.red, 1.2, PB_FX.blink, 0.35, 0.5);
   rig.stack = { x: sx, z: sz, y0: DECK, y1: ST.top + 3, rBase: ST.rBase, plinth: ST.plinth };
-  // napis na płycie stacji
-  const [px0, pz0, px1, pz1] = KOMIN_PLYTA;
-  Q.label('KOMIN · FILTR · WENTYLATOR', [(px0 + px1) / 2 - 40, pz1 - 46], 520, 46, style.labels.berthLead, '', DECK + 2, 'bg');
-  // krawędzie płyty (od strony hali — krawędź pokładu hali)
-  for (const [a, b] of [[[px0 + 6, pz0], [px0 + 6, pz1]], [[px1 - 6, pz0], [px1 - 6, pz1]], [[px0, pz1 - 6], [px1, pz1 - 6]]]) Q.seg(a, b, DECK + 3, 6, 12, M.yellow);
-  return sceneOf(f, plates, labels, lamps, rig);
 }

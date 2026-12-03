@@ -1,0 +1,733 @@
+#!/usr/bin/env node
+// ============================================================
+// MODELE OKRĘTÓW Z BLENDERA → PLIKI GRY (assets/ships3d/<model>.glb).
+//
+// Źródło: eksporty sesji Blendera `.tmp/blender/<model>/eksport/<model>.glb` (tylko czytane; układ eksportu: Blender
+// +X dziób, +Y lewa burta, +Z góra, 1 j. = 1 j. gry, środek płótna sprite'a kadłuba = (0, 0); GLB +Y w górę).
+// Wynik: GLB w tym samym układzie, jedna siatka, prymityw na materiał (nazwy materiałów z eksportu — gra mapuje je na
+// paletę modeli, src/3d/ships3d/ships/shipGlb.js), POSITION + NORMAL + indeksy, kompresja EXT_meshopt_compression
+// (dekoder: three/addons/libs/meshopt_decoder.module.js). Kroki:
+//   1. bez wież z pliku (`detal__bron-*` — gra rysuje własne obrotowe wieże w gniazdach gry) i bez naklejek (tekstury
+//      z alfą; materiały `naklejka*`);
+//   2. orientacja ścian jak w demie (dema/statki-3d/obraz/modelGlbDane.js, scianyDwustronne): materiały eksportu są
+//      dwustronne, gra rysuje jedną stronę — bryła zamknięta o ujemnej objętości jest odwracana, ściana bryły otwartej
+//      dostaje kopię tyłem;
+//   3. bez geometrii niewidocznej z ŻADNEGO kierunku (programowy bufor głębi z kierunków na całej sferze, tylko ściany
+//      zwrócone do widza) — wnętrze pod pancerzem znika, rowy i prześwity zostają;
+//   4. poziomy szczegółów LOD0 / LOD1 / LOD2 — każdy odchudzony z pełnego zestawu do swojego budżetu (meshoptimizer,
+//      błąd bezwzględny rośnie, aż suma ≤ budżet); w LOD0 materiały świecące (lampy, okna, żar) bez odchudzania;
+//      `pelny` — dodatkowy plik `_pelny` z całą widoczną geometrią (bez odchudzania);
+//   5. normalne od nowa z kątem załamania (gładko poniżej KAT_ZALAMANIA, krawędź ostra powyżej).
+//
+// Użycie:  node scripts/statki-glb-gry.mjs                 — wszystkie modele z tabeli MODELE
+//          node scripts/statki-glb-gry.mjs fregata-tn       — wybrane (nazwy z tabeli)
+//          --kierunki=<n> (domyślnie 96)  --raport=<plik.json>
+//          --wyjscie=<katalog> (domyślnie assets/ships3d; inny katalog — bez zapisu sprite'a)
+//          --brzegi=wolne|lod0|zamek (A/B: brzegi siatek materiałów zablokowane przy odchudzaniu — w LOD0 albo wszędzie)
+//          diagnostyka: --kierunki=0 (bez usuwania geometrii niewidocznej)  --budzet0=<n> (budżet LOD0 zamiast tabeli)
+// Wymaga devDependency `meshoptimizer` (npm i).
+// ============================================================
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { MeshoptSimplifier, MeshoptEncoder } from 'meshoptimizer';
+
+const KORZEN = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+/**
+ * Modele wpięte w grę: źródło (folder `.tmp/blender/<zrodlo>/eksport/<zrodlo>.glb`) i budżety trójkątów poziomów
+ * szczegółów [LOD0 z bliska, LOD1 zwykły zoom, LOD2 z daleka] (budżety 2026-12-03 — sesja „Izometryczny rzut i
+ * niszczenie”: superkapitał 100–150 / 25–40 / 3–5 tys., pancernik 60–100 / 15–25 / 2–4 tys., niszczyciel i fregata
+ * 20–40 / 5–10 / 1–2 tys.). Pliki: `<model>.glb` (LOD0), `<model>_lod1.glb`, `<model>_lod2.glb`; `pelny: true` — też
+ * `<model>_pelny.glb` (cała widoczna geometria, bez odchudzania — opcja grafiki „Geometria okrętów: Wysoka”). Gra wybiera
+ * poziom wg długości okrętu na ekranie i opcji geometrii (shipGlb.js, SHIP_GLB_QUALITY); skóra FFD dzieli długie
+ * krawędzie z krokiem poziomu (przyrost ≤ 1,2–1,25 × trójkąty pliku).
+ */
+export const MODELE = [
+  { zrodlo: 'fregata-tn', budzety: [26000, 7000, 1500], pelny: true },
+  { zrodlo: 'niszczyciel-tn', budzety: [38000, 9000, 1800], pelny: true },
+  { zrodlo: 'pancernik-tn', budzety: [70000, 20000, 3000], pelny: true },
+  // Flagowiec nie ma sprite'a z gry — sprite (maska silnika belek, ikony UI) to rzut modelu z góry: płótno
+  // [−polX, polX] × [−polY, polY] j. wokół (0, 0) modelu, pxNaJ pikseli na jednostkę (gniazda edytora = model × pxNaJ).
+  { zrodlo: 'flagowiec-tn', budzety: [130000, 32000, 4500], pelny: true, sprite: { plik: 'src/assets/ships/flagowiec-tn.png', pxNaJ: 2, polX: 800, polY: 240 } }
+];
+
+const WYJSCIE = path.join(KORZEN, 'assets', 'ships3d');
+const KAT_ZALAMANIA = 40;                      // ° — normalne gładkie między ścianami bliższymi niż ten kąt
+const SPAW = 256;                              // spawanie wierzchołków: krata 1/256 j.
+const KLUCZ_KRAWEDZI = 67108864;               // 2^26 — klucz pary wierzchołków < 2^52
+const MAT_BEZ_ODCHUDZANIA = /^(lampa|okno|zar|rdzen|superlaser|pole)/i;
+// Wieże broni z pliku i wielkie wieże główne (Bellator, flagowiec) — w ich miejscu gra stawia własne obrotowe wieże
+// (gniazda gry; wielkie działa = Yamato L / Yamato, decyzja użytkownika 2026-12-02); naklejki — tekstury z alfą.
+const POMIN_OBIEKT = (n) => /^detal__bron-/.test(n) || /wieza-glowna/.test(n) || /naklejka/.test(n);
+const POMIN_MATERIAL = (n) => /^naklejka/i.test(n);
+
+// ------------------------------------------------------------------------------------------------ odczyt GLB
+
+export function czytajGlb(buf) {
+  if (buf.readUInt32LE(0) !== 0x46546c67) throw new Error('to nie GLB');
+  let o = 12, json = null, bin = null;
+  while (o < buf.length) {
+    const len = buf.readUInt32LE(o), typ = buf.readUInt32LE(o + 4);
+    const dane = buf.subarray(o + 8, o + 8 + len);
+    if (typ === 0x4e4f534a) json = JSON.parse(dane.toString('utf8'));
+    else if (typ === 0x004e4942) bin = dane;
+    o += 8 + len;
+  }
+  if (!json) throw new Error('GLB bez JSON');
+  return { json, bin };
+}
+
+const ROZMIAR = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT4: 16 };
+const TYP = { 5120: [Int8Array, 1], 5121: [Uint8Array, 1], 5122: [Int16Array, 2], 5123: [Uint16Array, 2], 5125: [Uint32Array, 4], 5126: [Float32Array, 4] };
+
+/** Akcesor → tablica liczb (Float32Array; indeksy → Uint32Array). */
+function akcesor({ json, bin }, i, naIndeksy = false) {
+  const a = json.accessors[i];
+  const k = ROZMIAR[a.type], [Typ, bajty] = TYP[a.componentType];
+  const out = naIndeksy ? new Uint32Array(a.count * k) : new Float32Array(a.count * k);
+  if (a.bufferView === undefined) return out;
+  const bv = json.bufferViews[a.bufferView];
+  const krok = bv.byteStride || k * bajty;
+  const start = bin.byteOffset + (bv.byteOffset || 0) + (a.byteOffset || 0);
+  const dv = new DataView(bin.buffer);
+  const czyt = { 5120: 'getInt8', 5121: 'getUint8', 5122: 'getInt16', 5123: 'getUint16', 5125: 'getUint32', 5126: 'getFloat32' }[a.componentType];
+  const norm = a.normalized ? { 5120: 127, 5121: 255, 5122: 32767, 5123: 65535 }[a.componentType] : 0;
+  for (let e = 0; e < a.count; e++) {
+    for (let c = 0; c < k; c++) {
+      let v = dv[czyt](start + e * krok + c * bajty, true);
+      if (norm) v = Math.max(-1, v / norm);
+      out[e * k + c] = v;
+    }
+  }
+  if (a.sparse) throw new Error('akcesor rzadki — nieobsługiwany');
+  void Typ;
+  return out;
+}
+
+function macierzWezla(n) {
+  if (n.matrix) return n.matrix.slice();
+  const [tx, ty, tz] = n.translation || [0, 0, 0];
+  const [qx, qy, qz, qw] = n.rotation || [0, 0, 0, 1];
+  const [sx, sy, sz] = n.scale || [1, 1, 1];
+  const xx = qx * qx, yy = qy * qy, zz = qz * qz, xy = qx * qy, xz = qx * qz, yz = qy * qz, wx = qw * qx, wy = qw * qy, wz = qw * qz;
+  return [
+    (1 - 2 * (yy + zz)) * sx, 2 * (xy + wz) * sx, 2 * (xz - wy) * sx, 0,
+    2 * (xy - wz) * sy, (1 - 2 * (xx + zz)) * sy, 2 * (yz + wx) * sy, 0,
+    2 * (xz + wy) * sz, 2 * (yz - wx) * sz, (1 - 2 * (xx + yy)) * sz, 0,
+    tx, ty, tz, 1
+  ];
+}
+function razy(a, b) {
+  const o = new Array(16);
+  for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) {
+    o[c * 4 + r] = a[r] * b[c * 4] + a[4 + r] * b[c * 4 + 1] + a[8 + r] * b[c * 4 + 2] + a[12 + r] * b[c * 4 + 3];
+  }
+  return o;
+}
+
+/**
+ * Trójkąty sceny w układzie świata glTF, pogrupowane po OBIEKTACH (najbliższy przodek z nazwą `warstwa__…`).
+ * @returns {{ obiekty: Map<string, { tri: number[], mat: number[] }>, materialy: string[], pominiete: object }}
+ */
+export function trojkatySceny(glb) {
+  const { json } = glb;
+  const materialy = (json.materials || []).map((m) => String(m.name || '').replace(/\.\d+$/, ''));
+  const obiekty = new Map();
+  const pominiete = { obiekty: new Set(), trojkatyObiektow: 0, trojkatyMaterialow: 0 };
+  const odwiedz = (ni, rodzic, nazwaRodzica) => {
+    const n = json.nodes[ni];
+    const m = razy(rodzic, macierzWezla(n));
+    const wlasna = String(n.name || '');
+    const nazwa = /^[a-z]+__/.test(wlasna) ? wlasna : (nazwaRodzica || wlasna);
+    if (POMIN_OBIEKT(nazwa)) {
+      pominiete.obiekty.add(nazwa);
+      const licz = (k) => { const w = json.nodes[k]; if (w.mesh !== undefined) for (const p of json.meshes[w.mesh].primitives) pominiete.trojkatyObiektow += (p.indices !== undefined ? json.accessors[p.indices].count : json.accessors[p.attributes.POSITION].count) / 3; for (const c of w.children || []) licz(c); };
+      licz(ni);
+      return;
+    }
+    if (n.mesh !== undefined) {
+      const det = m[0] * (m[5] * m[10] - m[6] * m[9]) - m[4] * (m[1] * m[10] - m[2] * m[9]) + m[8] * (m[1] * m[6] - m[2] * m[5]);
+      for (const p of json.meshes[n.mesh].primitives) {
+        if (p.mode !== undefined && p.mode !== 4) continue;
+        const mat = p.material ?? -1;
+        const pos = akcesor(glb, p.attributes.POSITION);
+        const idx = p.indices !== undefined ? akcesor(glb, p.indices, true) : Uint32Array.from({ length: pos.length / 3 }, (_, i) => i);
+        if (mat >= 0 && POMIN_MATERIAL(materialy[mat])) { pominiete.trojkatyMaterialow += idx.length / 3; continue; }
+        let o = obiekty.get(nazwa);
+        if (!o) { o = { tri: [], mat: [] }; obiekty.set(nazwa, o); }
+        const W = new Float64Array(pos.length);
+        for (let i = 0; i < pos.length; i += 3) {
+          const x = pos[i], y = pos[i + 1], z = pos[i + 2];
+          W[i] = m[0] * x + m[4] * y + m[8] * z + m[12];
+          W[i + 1] = m[1] * x + m[5] * y + m[9] * z + m[13];
+          W[i + 2] = m[2] * x + m[6] * y + m[10] * z + m[14];
+        }
+        for (let t = 0; t + 2 < idx.length; t += 3) {
+          const a = idx[t], b = det < 0 ? idx[t + 2] : idx[t + 1], c = det < 0 ? idx[t + 1] : idx[t + 2];
+          o.tri.push(W[a * 3], W[a * 3 + 1], W[a * 3 + 2], W[b * 3], W[b * 3 + 1], W[b * 3 + 2], W[c * 3], W[c * 3 + 1], W[c * 3 + 2]);
+          o.mat.push(mat);
+        }
+      }
+    }
+    for (const c of n.children || []) odwiedz(c, m, nazwa);
+  };
+  const jedn = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+  for (const r of json.scenes[json.scene || 0].nodes) odwiedz(r, jedn, '');
+  return { obiekty, materialy, pominiete: { obiekty: [...pominiete.obiekty].sort(), trojkatyObiektow: pominiete.trojkatyObiektow, trojkatyMaterialow: pominiete.trojkatyMaterialow } };
+}
+
+// ------------------------------------------------------------------------------------------------ spawanie
+
+/** Spawanie po pozycji (krata 1/SPAW j.): T — 9 liczb na trójkąt → { idx (3 na trójkąt), pos (unikalne) }. */
+export function spawaj(T, nT) {
+  const q = (v) => Math.round(v * SPAW);
+  let rozm = 1024;
+  while (rozm < nT * 6) rozm *= 2;
+  const tab = new Int32Array(rozm).fill(-1);
+  const kx = new Int32Array(nT * 3), ky = new Int32Array(nT * 3), kz = new Int32Array(nT * 3);
+  const pos = new Float32Array(nT * 9);
+  const idx = new Uint32Array(nT * 3);
+  let nV = 0;
+  for (let c = 0; c < nT * 3; c++) {
+    const x = q(T[c * 3]), y = q(T[c * 3 + 1]), z = q(T[c * 3 + 2]);
+    let h = (Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791)) & (rozm - 1);
+    for (;;) {
+      const w = tab[h];
+      if (w < 0) {
+        tab[h] = nV; kx[nV] = x; ky[nV] = y; kz[nV] = z;
+        pos[nV * 3] = T[c * 3]; pos[nV * 3 + 1] = T[c * 3 + 1]; pos[nV * 3 + 2] = T[c * 3 + 2];
+        idx[c] = nV++;
+        break;
+      }
+      if (kx[w] === x && ky[w] === y && kz[w] === z) { idx[c] = w; break; }
+      h = (h + 1) & (rozm - 1);
+    }
+  }
+  return { idx, pos: pos.subarray(0, nV * 3), nV };
+}
+
+// ------------------------------------------------------------------------------------------------ orientacja
+
+/**
+ * Orientacja ścian obiektu (scianyDwustronne dema): trójkąty łączone w bryły przez wspólne krawędzie; bryła zamknięta
+ * i zgodnie zorientowana o ujemnej objętości — odwrócona, każda inna — kopia tyłem. Zwraca nowe T i M.
+ */
+export function orientuj(T, M) {
+  const nT = M.length;
+  const { idx } = spawaj(T, nT);
+  const rodzic = new Int32Array(nT);
+  for (let i = 0; i < nT; i++) rodzic[i] = i;
+  const znajdz = (v) => { let r = v; while (rodzic[r] !== r) r = rodzic[r]; while (rodzic[v] !== r) { const n = rodzic[v]; rodzic[v] = r; v = n; } return r; };
+  const numer = new Map();
+  const pierwszy = [], wPrzod = [], wTyl = [];
+  const zdeg = new Uint8Array(nT);
+  for (let t = 0; t < nT; t++) {
+    const a = idx[t * 3], b = idx[t * 3 + 1], c = idx[t * 3 + 2];
+    if (a === b || b === c || c === a) { zdeg[t] = 1; continue; }
+    for (let e = 0; e < 3; e++) {
+      const x = e === 0 ? a : e === 1 ? b : c, y = e === 0 ? b : e === 1 ? c : a;
+      const klucz = x < y ? x * KLUCZ_KRAWEDZI + y : y * KLUCZ_KRAWEDZI + x;
+      let k = numer.get(klucz);
+      if (k === undefined) { k = pierwszy.length; numer.set(klucz, k); pierwszy.push(t); wPrzod.push(0); wTyl.push(0); }
+      else { const r1 = znajdz(pierwszy[k]), r2 = znajdz(t); if (r1 !== r2) rodzic[r2] = r1; }
+      if (x < y) wPrzod[k]++; else wTyl[k]++;
+    }
+  }
+  const otwarta = new Uint8Array(nT);
+  for (let k = 0; k < pierwszy.length; k++) if (wPrzod[k] !== 1 || wTyl[k] !== 1) otwarta[znajdz(pierwszy[k])] = 1;
+  const obj = new Float64Array(nT);
+  for (let t = 0; t < nT; t++) {
+    if (zdeg[t]) continue;
+    const r = znajdz(t);
+    if (otwarta[r]) continue;
+    const o = t * 9;
+    const ax = T[o], ay = T[o + 1], az = T[o + 2], bx = T[o + 3], by = T[o + 4], bz = T[o + 5], cx = T[o + 6], cy = T[o + 7], cz = T[o + 8];
+    obj[r] += ax * (by * cz - bz * cy) + ay * (bz * cx - bx * cz) + az * (bx * cy - by * cx);
+  }
+  const T2 = [], M2 = [];
+  let odwrocone = 0, powielone = 0;
+  for (let t = 0; t < nT; t++) {
+    if (zdeg[t]) continue;
+    const r = znajdz(t), o = t * 9;
+    const wprost = [T[o], T[o + 1], T[o + 2], T[o + 3], T[o + 4], T[o + 5], T[o + 6], T[o + 7], T[o + 8]];
+    const wspak = [T[o], T[o + 1], T[o + 2], T[o + 6], T[o + 7], T[o + 8], T[o + 3], T[o + 4], T[o + 5]];
+    if (otwarta[r]) { T2.push(...wprost, ...wspak); M2.push(M[t], M[t]); powielone++; }
+    else if (obj[r] < -1e-9) { T2.push(...wspak); M2.push(M[t]); odwrocone++; }
+    else { T2.push(...wprost); M2.push(M[t]); }
+  }
+  return { T: Float32Array.from(T2), M: Int16Array.from(M2), odwrocone, powielone };
+}
+
+// ------------------------------------------------------------------------------------------------ widoczność
+
+/** Kierunki patrzenia na sferze (Fibonacci). */
+export function kierunkiSfery(n) {
+  const out = [];
+  const zl = Math.PI * (3 - Math.sqrt(5));
+  for (let i = 0; i < n; i++) {
+    const y = 1 - (2 * (i + 0.5)) / n, r = Math.sqrt(1 - y * y), f = i * zl;
+    out.push([Math.cos(f) * r, y, Math.sin(f) * r]);
+  }
+  return out;
+}
+
+/**
+ * Trójkąty widoczne z któregoś kierunku: dla każdego kierunku rzut prostokątny, bufor głębi ze ścian zwróconych do widza
+ * (próbki w środkach pikseli; trójkąt mniejszy od piksela — próbka w pikselu środka ciężkości), potem test każdego
+ * trójkąta (głębia ≤ bufor + eps). h — bok piksela [j.].
+ */
+export function widoczne(T, nT, kierunki, h) {
+  const vis = new Uint8Array(nT);
+  const X = new Float32Array(nT * 3), Y = new Float32Array(nT * 3), Z = new Float32Array(nT * 3);
+  const eps = 2 * h;
+  for (const d of kierunki) {
+    const a = Math.abs(d[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
+    let u = [a[1] * d[2] - a[2] * d[1], a[2] * d[0] - a[0] * d[2], a[0] * d[1] - a[1] * d[0]];
+    const ul = Math.hypot(...u); u = u.map((v) => v / ul);
+    const v = [d[1] * u[2] - d[2] * u[1], d[2] * u[0] - d[0] * u[2], d[0] * u[1] - d[1] * u[0]];
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    for (let i = 0; i < nT * 3; i++) {
+      const px = T[i * 3], py = T[i * 3 + 1], pz = T[i * 3 + 2];
+      const x = px * u[0] + py * u[1] + pz * u[2], y = px * v[0] + py * v[1] + pz * v[2];
+      X[i] = x; Y[i] = y; Z[i] = px * d[0] + py * d[1] + pz * d[2];
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+    }
+    const W = Math.ceil((x1 - x0) / h) + 2, H = Math.ceil((y1 - y0) / h) + 2;
+    for (let i = 0; i < nT * 3; i++) { X[i] = (X[i] - x0) / h + 0.5; Y[i] = (Y[i] - y0) / h + 0.5; }
+    const zb = new Float32Array(W * H).fill(Infinity);
+    for (let tryb = 0; tryb < 2; tryb++) {
+      for (let t = 0; t < nT; t++) {
+        if (tryb === 1 && vis[t]) continue;
+        const i0 = t * 3, i1 = i0 + 1, i2 = i0 + 2;
+        const ax = X[i0], ay = Y[i0], bx = X[i1], by = Y[i1], cx = X[i2], cy = Y[i2];
+        const pole = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+        if (!(pole < -1e-9)) continue;                       // tyłem albo bokiem do widza
+        const az = Z[i0], bz = Z[i1], cz = Z[i2];
+        const mnx = Math.min(ax, bx, cx), mxx = Math.max(ax, bx, cx), mny = Math.min(ay, by, cy), mxy = Math.max(ay, by, cy);
+        const ix0 = Math.ceil(mnx - 0.5), ix1 = Math.floor(mxx - 0.5), iy0 = Math.ceil(mny - 0.5), iy1 = Math.floor(mxy - 0.5);
+        let trafione = 0;
+        if (ix0 <= ix1 && iy0 <= iy1) {
+          const inv = 1 / pole;
+          for (let iy = iy0; iy <= iy1 && !(tryb === 1 && vis[t]); iy++) {
+            const sy = iy + 0.5;
+            for (let ix = ix0; ix <= ix1; ix++) {
+              const sx = ix + 0.5;
+              const l0 = ((bx - sx) * (cy - sy) - (by - sy) * (cx - sx)) * inv;
+              const l1 = ((cx - sx) * (ay - sy) - (cy - sy) * (ax - sx)) * inv;
+              const l2 = 1 - l0 - l1;
+              if (l0 < 0 || l1 < 0 || l2 < 0) continue;
+              trafione++;
+              const z = l0 * az + l1 * bz + l2 * cz, p = iy * W + ix;
+              if (tryb === 0) { if (z < zb[p]) zb[p] = z; }
+              else if (z <= zb[p] + eps) { vis[t] = 1; break; }
+            }
+          }
+        }
+        if (!trafione) {
+          const p = Math.floor((ay + by + cy) / 3) * W + Math.floor((ax + bx + cx) / 3);
+          const z = (az + bz + cz) / 3;
+          if (tryb === 0) { if (z < zb[p]) zb[p] = z; }
+          else if (z <= zb[p] + eps) vis[t] = 1;
+        }
+      }
+    }
+  }
+  return vis;
+}
+
+// ------------------------------------------------------------------------------------------------ normalne
+
+/** Normalne z kątem załamania: idx (3 na trójkąt), pos → { pos, nor, idx } z wierzchołkami rozdzielonymi na krawędziach. */
+export function normalneZalamania(idx, pos, katStopnie = KAT_ZALAMANIA) {
+  const nT = idx.length / 3, nV = pos.length / 3;
+  const fn = new Float32Array(nT * 3), fu = new Float32Array(nT * 3);
+  for (let t = 0; t < nT; t++) {
+    const a = idx[t * 3] * 3, b = idx[t * 3 + 1] * 3, c = idx[t * 3 + 2] * 3;
+    const ux = pos[b] - pos[a], uy = pos[b + 1] - pos[a + 1], uz = pos[b + 2] - pos[a + 2];
+    const vx = pos[c] - pos[a], vy = pos[c + 1] - pos[a + 1], vz = pos[c + 2] - pos[a + 2];
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    fn[t * 3] = nx; fn[t * 3 + 1] = ny; fn[t * 3 + 2] = nz;
+    const l = Math.hypot(nx, ny, nz) || 1;
+    fu[t * 3] = nx / l; fu[t * 3 + 1] = ny / l; fu[t * 3 + 2] = nz / l;
+  }
+  const start = new Uint32Array(nV + 1);
+  for (let i = 0; i < idx.length; i++) start[idx[i] + 1]++;
+  for (let v = 0; v < nV; v++) start[v + 1] += start[v];
+  const lista = new Uint32Array(idx.length), wst = start.slice(0, nV);
+  for (let i = 0; i < idx.length; i++) lista[wst[idx[i]]++] = (i / 3) | 0;
+  const cosZ = Math.cos(katStopnie * Math.PI / 180);
+  const P = [], N = [], I = new Uint32Array(idx.length);
+  const mapa = new Map();
+  for (let i = 0; i < idx.length; i++) {
+    const v = idx[i], t = (i / 3) | 0;
+    let nx = 0, ny = 0, nz = 0;
+    for (let k = start[v]; k < start[v + 1]; k++) {
+      const f = lista[k];
+      if (fu[t * 3] * fu[f * 3] + fu[t * 3 + 1] * fu[f * 3 + 1] + fu[t * 3 + 2] * fu[f * 3 + 2] < cosZ) continue;
+      nx += fn[f * 3]; ny += fn[f * 3 + 1]; nz += fn[f * 3 + 2];
+    }
+    const l = Math.hypot(nx, ny, nz);
+    if (l > 1e-12) { nx /= l; ny /= l; nz /= l; } else { nx = fu[t * 3]; ny = fu[t * 3 + 1]; nz = fu[t * 3 + 2]; }
+    const klucz = `${v}|${Math.round(nx * 512)}|${Math.round(ny * 512)}|${Math.round(nz * 512)}`;
+    let w = mapa.get(klucz);
+    if (w === undefined) {
+      w = P.length / 3;
+      mapa.set(klucz, w);
+      P.push(pos[v * 3], pos[v * 3 + 1], pos[v * 3 + 2]);
+      N.push(nx, ny, nz);
+    }
+    I[i] = w;
+  }
+  return { pos: Float32Array.from(P), nor: Float32Array.from(N), idx: I };
+}
+
+// ------------------------------------------------------------------------------------------------ zapis GLB
+
+const wyrownaj = (n) => (n + 3) & ~3;
+
+/**
+ * Prymitywy { material: { nazwa, barwa, metal, szorstkosc, emisja }, pos, nor, idx } → GLB (EXT_meshopt_compression).
+ */
+export function zapiszGlb(prymitywy, { nazwa = 'okręt', extras = {} } = {}) {
+  const json = {
+    asset: { version: '2.0', generator: 'HULLFALL scripts/statki-glb-gry.mjs' },
+    extensionsUsed: ['EXT_meshopt_compression'],
+    extensionsRequired: ['EXT_meshopt_compression'],
+    scene: 0,
+    scenes: [{ nodes: [0] }],
+    nodes: [{ name: nazwa, mesh: 0 }],
+    meshes: [{ name: nazwa, primitives: [] }],
+    materials: [],
+    accessors: [],
+    bufferViews: [],
+    buffers: [],
+    extras
+  };
+  const kawalki = [];
+  let binDl = 0, zapasDl = 0;
+  const widok = (dane, count, stride, tryb, target) => {
+    const kod = MeshoptEncoder.encodeGltfBuffer(new Uint8Array(dane.buffer, dane.byteOffset, dane.byteLength), count, stride, tryb);
+    const bv = {
+      buffer: 1, byteOffset: zapasDl, byteLength: dane.byteLength, target,
+      extensions: { EXT_meshopt_compression: { buffer: 0, byteOffset: binDl, byteLength: kod.length, byteStride: stride, count, mode: tryb } }
+    };
+    if (tryb === 'ATTRIBUTES') bv.byteStride = stride;
+    kawalki.push({ o: binDl, kod });
+    binDl = wyrownaj(binDl + kod.length);
+    zapasDl = wyrownaj(zapasDl + dane.byteLength);
+    json.bufferViews.push(bv);
+    return json.bufferViews.length - 1;
+  };
+  for (const p of prymitywy) {
+    const nV = p.pos.length / 3;
+    let mn = [Infinity, Infinity, Infinity], mx = [-Infinity, -Infinity, -Infinity];
+    for (let i = 0; i < nV; i++) for (let k = 0; k < 3; k++) { const v = p.pos[i * 3 + k]; if (v < mn[k]) mn[k] = v; if (v > mx[k]) mx[k] = v; }
+    const bvP = widok(p.pos, nV, 12, 'ATTRIBUTES', 34962);
+    json.accessors.push({ bufferView: bvP, componentType: 5126, count: nV, type: 'VEC3', min: mn, max: mx });
+    const aP = json.accessors.length - 1;
+    const bvN = widok(p.nor, nV, 12, 'ATTRIBUTES', 34962);
+    json.accessors.push({ bufferView: bvN, componentType: 5126, count: nV, type: 'VEC3' });
+    const aN = json.accessors.length - 1;
+    const i16 = nV <= 65535;
+    const ind = i16 ? Uint16Array.from(p.idx) : p.idx;
+    const bvI = widok(ind, ind.length, i16 ? 2 : 4, 'TRIANGLES', 34963);
+    json.accessors.push({ bufferView: bvI, componentType: i16 ? 5123 : 5125, count: ind.length, type: 'SCALAR' });
+    const aI = json.accessors.length - 1;
+    const m = p.material;
+    const wpis = { name: m.nazwa, pbrMetallicRoughness: { baseColorFactor: [...(m.barwa || [0.5, 0.5, 0.5]), 1], metallicFactor: m.metal ?? 0, roughnessFactor: m.szorstkosc ?? 0.5 } };
+    if (m.emisja) { wpis.emissiveFactor = m.emisja.barwa; if (m.emisja.sila > 1) wpis.extensions = { KHR_materials_emissive_strength: { emissiveStrength: m.emisja.sila } }; }
+    json.materials.push(wpis);
+    json.meshes[0].primitives.push({ attributes: { POSITION: aP, NORMAL: aN }, indices: aI, material: json.materials.length - 1 });
+  }
+  if (json.materials.some((m) => m.extensions?.KHR_materials_emissive_strength)) json.extensionsUsed.push('KHR_materials_emissive_strength');
+  json.buffers.push({ byteLength: binDl });
+  json.buffers.push({ byteLength: zapasDl, extensions: { EXT_meshopt_compression: { fallback: true } } });
+  const bin = Buffer.alloc(binDl);
+  for (const k of kawalki) Buffer.from(k.kod.buffer, k.kod.byteOffset, k.kod.byteLength).copy(bin, k.o);
+  let jsonBuf = Buffer.from(JSON.stringify(json), 'utf8');
+  const jPad = wyrownaj(jsonBuf.length) - jsonBuf.length;
+  jsonBuf = Buffer.concat([jsonBuf, Buffer.alloc(jPad, 0x20)]);
+  const out = Buffer.alloc(12 + 8 + jsonBuf.length + 8 + bin.length);
+  out.writeUInt32LE(0x46546c67, 0); out.writeUInt32LE(2, 4); out.writeUInt32LE(out.length, 8);
+  out.writeUInt32LE(jsonBuf.length, 12); out.writeUInt32LE(0x4e4f534a, 16); jsonBuf.copy(out, 20);
+  const o = 20 + jsonBuf.length;
+  out.writeUInt32LE(bin.length, o); out.writeUInt32LE(0x004e4942, o + 4); bin.copy(out, o + 8);
+  return out;
+}
+
+// ------------------------------------------------------------------------------------------------ model
+
+function opisMaterialu(json, i) {
+  const m = json.materials?.[i] || {};
+  const pbr = m.pbrMetallicRoughness || {};
+  const sila = m.extensions?.KHR_materials_emissive_strength?.emissiveStrength ?? 1;
+  const e = m.emissiveFactor;
+  return {
+    nazwa: String(m.name || 'bez-nazwy').replace(/\.\d+$/, ''),
+    barwa: (pbr.baseColorFactor || [0.5, 0.5, 0.5]).slice(0, 3),
+    metal: pbr.metallicFactor ?? 1,
+    szorstkosc: pbr.roughnessFactor ?? 1,
+    emisja: e && (e[0] + e[1] + e[2]) > 0 ? { barwa: e.slice(0, 3), sila } : null
+  };
+}
+
+/** Plik eksportu (Buffer) → { poziomy: [{ glb: Buffer, raport }] (LOD0…), raport }. */
+export async function konwertuj(buf, { budzety, kierunki = 96, nazwa = 'okręt', log = () => {}, zamekBrzegow = false, pelny = false } = {}) {
+  await MeshoptSimplifier.ready;
+  await MeshoptEncoder.ready;
+  const t0 = Date.now();
+  const glb = czytajGlb(buf);
+  const { obiekty, pominiete } = trojkatySceny(glb);
+  // 2. orientacja per obiekt
+  let T = [], M = [], wejscie = 0, odwrocone = 0, powielone = 0;
+  for (const o of obiekty.values()) {
+    wejscie += o.mat.length;
+    const r = orientuj(Float32Array.from(o.tri), o.mat);
+    odwrocone += r.odwrocone; powielone += r.powielone;
+    T.push(r.T); M.push(r.M);
+  }
+  const nT = M.reduce((s, m) => s + m.length, 0);
+  const TT = new Float32Array(nT * 9), MM = new Int16Array(nT);
+  { let o = 0; for (let i = 0; i < T.length; i++) { TT.set(T[i], o * 9); MM.set(M[i], o); o += M[i].length; } }
+  T = null; M = null;
+  let mn = [Infinity, Infinity, Infinity], mx = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < nT * 3; i++) for (let k = 0; k < 3; k++) { const v = TT[i * 3 + k]; if (v < mn[k]) mn[k] = v; if (v > mx[k]) mx[k] = v; }
+  const rozpietosc = Math.max(mx[0] - mn[0], mx[1] - mn[1], mx[2] - mn[2]);
+  log(`  obiekty ${obiekty.size}, trójkąty ${wejscie} (bez wież ${pominiete.trojkatyObiektow}, naklejek ${pominiete.trojkatyMaterialow}); po orientacji ${nT} (odwr. ${odwrocone}, kopie tyłem ${powielone}) — ${Date.now() - t0} ms`);
+  // 3. widoczność
+  const h = rozpietosc / 1400;
+  const vis = kierunki > 0 ? widoczne(TT, nT, kierunkiSfery(kierunki), h) : new Uint8Array(nT).fill(1);
+  let nVis = 0;
+  for (let t = 0; t < nT; t++) nVis += vis[t];
+  log(`  widoczne ${nVis} z ${nT} (piksel ${h.toFixed(3)} j., kierunki ${kierunki}) — ${Date.now() - t0} ms`);
+  // 4. per materiał: spawanie, odchudzenie
+  // AGENT: próby 2026-12-03 (sesja „wpięcie modeli TN”) — ściany otwarte odchudzane jedną stroną (osobna grupa albo w
+  // grupie z bryłami, kopia tyłem po odchudzeniu) i zamek brzegów dawały GORSZY LOD0 niż ta droga (płyty kurczą się albo
+  // błąd rośnie do 20 j.); kropkowane rysy wzdłuż krawędzi bierze odchudzenie drobnych detali, pełna geometria ich nie ma.
+  const grupy = new Map();
+  for (let t = 0; t < nT; t++) {
+    if (!vis[t]) continue;
+    let g = grupy.get(MM[t]);
+    if (!g) { g = []; grupy.set(MM[t], g); }
+    g.push(t);
+  }
+  const siatki = [];
+  let doOdchudzenia = 0, stale = 0;
+  for (const [mat, lista] of grupy) {
+    const Tm = new Float32Array(lista.length * 9);
+    lista.forEach((t, i) => Tm.set(TT.subarray(t * 9, t * 9 + 9), i * 9));
+    const s = spawaj(Tm, lista.length);
+    const opis = opisMaterialu(glb.json, mat);
+    const bez = MAT_BEZ_ODCHUDZANIA.test(opis.nazwa);
+    siatki.push({ mat, opis, idx: s.idx, pos: Float32Array.from(s.pos), bez });
+    if (bez) stale += lista.length; else doOdchudzenia += lista.length;
+  }
+  // 4b–5. poziomy szczegółów: każdy z pełnego zestawu widocznych trójkątów (nie z poprzedniego poziomu) — LOD0 bez
+  // odchudzania świateł, LOD1+ odchudza też światła (lampy i okna z daleka mają kilka pikseli)
+  const poziomy = budzety.map((budzet, lod) => poziom(siatki, { budzet, lod, rozpietosc, stale, doOdchudzenia, nazwa, log, t0, zamekBrzegow }));
+  // PEŁNY (2026-12-03, opcja grafiki „Geometria okrętów: Wysoka”): cała widoczna geometria bez odchudzania — z bliska
+  // zamiast LOD0 (odchudzenie drobnych detali do budżetu LOD0 zostawia kropkowane rysy wzdłuż krawędzi)
+  if (pelny) poziomy.push(poziom(siatki, { budzet: Infinity, lod: 0, plik: 'pelny', rozpietosc, stale, doOdchudzenia, nazwa, log, t0, zamekBrzegow }));
+  const raport = {
+    zrodloTrojkaty: wejscie, bezWiez: pominiete.trojkatyObiektow, bezNaklejek: pominiete.trojkatyMaterialow,
+    poOrientacji: nT, widoczne: nVis, budzety,
+    pudlo: { min: mn.map((v) => +v.toFixed(2)), max: mx.map((v) => +v.toFixed(2)) },
+    poziomy: poziomy.map((p) => p.raport),
+    pominieteObiekty: pominiete.obiekty,
+    czasMs: Date.now() - t0
+  };
+  return { poziomy, raport };
+}
+
+/** Jeden poziom szczegółów: odchudzenie do budżetu (błąd bezwzględny rośnie, aż suma ≤ budżet), normalne, zapis GLB. */
+function poziom(siatki, { budzet, lod, plik = null, rozpietosc, stale, doOdchudzenia, nazwa, log, t0, zamekBrzegow = false }) {
+  const przyrostek = plik ? `_${plik}` : lod ? `_lod${lod}` : '';
+  const wszystkie = lod > 0;
+  const staleL = wszystkie ? 0 : stale;
+  const doOdchL = wszystkie ? stale + doOdchudzenia : doOdchudzenia;
+  const cel = Math.max(0, budzet - staleL);
+  let blad = rozpietosc * (lod === 0 ? 0.0008 : lod === 1 ? 0.002 : 0.006), wynik = null, suma = 0;
+  for (let proba = 0; proba < 14; proba++) {
+    wynik = [];
+    suma = staleL;
+    for (const s of siatki) {
+      const bez = s.bez && !wszystkie;
+      if (bez || doOdchL <= cel) { wynik.push({ ...s, idxW: s.idx }); if (!bez) suma += s.idx.length / 3; continue; }
+      const docel = Math.max(3, Math.floor((s.idx.length / 3) * (cel / doOdchL)) * 3);
+      // ZAMEK BRZEGÓW: siatka materiału jest odchudzana osobno, a jej brzegi to styki z innymi materiałami i z innymi
+      // bryłami — bez blokady wierzchołki brzegu sąsiadów zjeżdżają różnie i na styku zostaje szczelina (przy pochylonej
+      // kamerze kropkowane rysy wzdłuż krawędzi ścian: widać przez nie wnętrze i tło)
+      // (A/B, domyślnie bez zamka: w grze nie poprawił kropkowanych rys, a dławi odchudzanie — LOD1 flagowca potrzebował
+      // błędu 32 j. zamiast ~3)
+      const zamek = zamekBrzegow === true || (zamekBrzegow === 'lod0' && lod === 0);
+      const flagi = zamek ? ['ErrorAbsolute', 'Prune', 'LockBorder'] : ['ErrorAbsolute', 'Prune'];
+      const [idxW] = MeshoptSimplifier.simplify(s.idx, s.pos, 3, docel, blad, flagi);
+      wynik.push({ ...s, idxW });
+      suma += idxW.length / 3;
+    }
+    if (suma <= budzet * 1.04) break;
+    blad *= 1.6;
+  }
+  log(`  ${plik ? plik.toUpperCase() : `LOD${lod}`}: ${Number.isFinite(budzet) ? `odchudzone do ${suma} (budżet ${budzet}, błąd ${blad.toFixed(2)} j.)` : `bez odchudzania, ${suma}`} — ${Date.now() - t0} ms`);
+  const prymitywy = [];
+  let trojkaty = 0, wierzcholki = 0;
+  for (const s of wynik.slice().sort((a, b) => a.opis.nazwa.localeCompare(b.opis.nazwa))) {
+    if (!s.idxW.length) continue;
+    const n = normalneZalamania(s.idxW, s.pos);
+    const idx = Uint32Array.from(n.idx);
+    const [remap, nU] = MeshoptEncoder.reorderMesh(idx, true, false);
+    const P = new Float32Array(nU * 3), N = new Float32Array(nU * 3);
+    for (let v = 0; v < remap.length; v++) {
+      const r = remap[v];
+      if (r === 0xffffffff || r >= nU) continue;
+      P[r * 3] = n.pos[v * 3]; P[r * 3 + 1] = n.pos[v * 3 + 1]; P[r * 3 + 2] = n.pos[v * 3 + 2];
+      N[r * 3] = n.nor[v * 3]; N[r * 3 + 1] = n.nor[v * 3 + 1]; N[r * 3 + 2] = n.nor[v * 3 + 2];
+    }
+    prymitywy.push({ material: s.opis, pos: P, nor: N, idx });
+    trojkaty += idx.length / 3;
+    wierzcholki += nU;
+  }
+  const glb = zapiszGlb(prymitywy, { nazwa: `${nazwa}${przyrostek}`, extras: { zrodlo: nazwa, lod, poziom: plik || `lod${lod}`, trojkaty, wierzcholki } });
+  const raport = {
+    lod, przyrostek, budzet: Number.isFinite(budzet) ? budzet : null, trojkaty, wierzcholki, bladOdchudzania: +blad.toFixed(3), bajty: glb.length,
+    materialy: prymitywy.map((p) => ({ nazwa: p.material.nazwa, trojkaty: p.idx.length / 3 }))
+  };
+  return { glb, raport };
+}
+
+// ------------------------------------------------------------------------------------------------ sprite z rzutu
+
+const lin2srgb = (c) => (c <= 0.0031308 ? 12.92 * c : 1.055 * Math.pow(c, 1 / 2.4) - 0.055);
+
+/**
+ * Rzut z góry modelu (bez wież i naklejek, ściany zwrócone ku górze) → RGBA płótna sprite'a: barwa materiału eksportu
+ * × światło (otoczenie + słońce z góry-dziobu-lewej burty), materiały świecące — barwą emisji. Nadpróbkowanie 2 × 2.
+ * Układ obrazu jak sprite gry: dziób w prawo (+x), lewa burta u góry (y obrazu w dół = −Y modelu).
+ */
+export function rzutZGory(buf, { pxNaJ = 2, polX, polY, nad = 2 } = {}) {
+  const glb = czytajGlb(buf);
+  const { obiekty } = trojkatySceny(glb);
+  const opisy = (glb.json.materials || []).map((_, i) => opisMaterialu(glb.json, i));
+  const s = pxNaJ * nad, W = Math.round(2 * polX * s), H = Math.round(2 * polY * s);
+  const zb = new Float32Array(W * H).fill(-Infinity);
+  const rgb = new Float32Array(W * H * 3);
+  const L = (() => { const v = [0.3, 0.86, -0.4]; const l = Math.hypot(...v); return v.map((x) => x / l); })(); // glTF
+  for (const o of obiekty.values()) {
+    const r = orientuj(Float32Array.from(o.tri), o.mat);
+    const T = r.T, nT = r.M.length;
+    for (let t = 0; t < nT; t++) {
+      const k = t * 9;
+      const ax = (T[k] + polX) * s, ay = (T[k + 2] + polY) * s, az = T[k + 1];
+      const bx = (T[k + 3] + polX) * s, by = (T[k + 5] + polY) * s, bz = T[k + 4];
+      const cx = (T[k + 6] + polX) * s, cy = (T[k + 8] + polY) * s, cz = T[k + 7];
+      // normalna ściany (glTF); tylko ściany zwrócone ku górze (y > 0)
+      const ux = T[k + 3] - T[k], uy = T[k + 4] - T[k + 1], uz = T[k + 5] - T[k + 2];
+      const vx = T[k + 6] - T[k], vy = T[k + 7] - T[k + 1], vz = T[k + 8] - T[k + 2];
+      let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+      const nl = Math.hypot(nx, ny, nz);
+      if (!(nl > 1e-12)) continue;
+      nx /= nl; ny /= nl; nz /= nl;
+      if (ny <= 0.02) continue;
+      const m = opisy[r.M[t]] || { barwa: [0.5, 0.5, 0.5] };
+      const sw = 0.32 + 0.68 * Math.max(0, nx * L[0] + ny * L[1] + nz * L[2]);
+      const col = m.emisja ? m.emisja.barwa.map((c) => Math.min(1, c * 0.9)) : m.barwa.map((c) => c * sw);
+      const area = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+      if (Math.abs(area) < 1e-9) continue;
+      const inv = 1 / area;
+      const ix0 = Math.max(0, Math.ceil(Math.min(ax, bx, cx) - 0.5)), ix1 = Math.min(W - 1, Math.floor(Math.max(ax, bx, cx) - 0.5));
+      const iy0 = Math.max(0, Math.ceil(Math.min(ay, by, cy) - 0.5)), iy1 = Math.min(H - 1, Math.floor(Math.max(ay, by, cy) - 0.5));
+      for (let iy = iy0; iy <= iy1; iy++) {
+        const py = iy + 0.5;
+        for (let ix = ix0; ix <= ix1; ix++) {
+          const px = ix + 0.5;
+          const l0 = ((bx - px) * (cy - py) - (by - py) * (cx - px)) * inv;
+          const l1 = ((cx - px) * (ay - py) - (cy - py) * (ax - px)) * inv;
+          const l2 = 1 - l0 - l1;
+          if (l0 < 0 || l1 < 0 || l2 < 0) continue;
+          const z = l0 * az + l1 * bz + l2 * cz, p = iy * W + ix;
+          if (z <= zb[p]) continue;
+          zb[p] = z;
+          rgb[p * 3] = col[0]; rgb[p * 3 + 1] = col[1]; rgb[p * 3 + 2] = col[2];
+        }
+      }
+    }
+  }
+  // zmniejszenie nad × nad → sRGB 8 bit, alfa = pokrycie
+  const w = Math.round(W / nad), h = Math.round(H / nad);
+  const out = Buffer.alloc(w * h * 4);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    let r = 0, g = 0, b = 0, a = 0;
+    for (let dy = 0; dy < nad; dy++) for (let dx = 0; dx < nad; dx++) {
+      const p = (y * nad + dy) * W + (x * nad + dx);
+      if (zb[p] === -Infinity) continue;
+      r += rgb[p * 3]; g += rgb[p * 3 + 1]; b += rgb[p * 3 + 2]; a++;
+    }
+    const o = (y * w + x) * 4;
+    if (!a) continue;
+    out[o] = Math.round(lin2srgb(r / a) * 255); out[o + 1] = Math.round(lin2srgb(g / a) * 255); out[o + 2] = Math.round(lin2srgb(b / a) * 255);
+    out[o + 3] = Math.round((a / (nad * nad)) * 255);
+  }
+  return { w, h, rgba: out };
+}
+
+const CRC = (() => { const t = new Int32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c; } return t; })();
+function crc32(buf) { let c = -1; for (let i = 0; i < buf.length; i++) c = CRC[(c ^ buf[i]) & 255] ^ (c >>> 8); return (c ^ -1) >>> 0; }
+
+/** RGBA → PNG (Buffer). */
+export async function zapiszPng(w, h, rgba) {
+  const { deflateSync } = await import('node:zlib');
+  const surowe = Buffer.alloc((w * 4 + 1) * h);
+  for (let y = 0; y < h; y++) { surowe[y * (w * 4 + 1)] = 0; rgba.copy(surowe, y * (w * 4 + 1) + 1, y * w * 4, (y + 1) * w * 4); }
+  const kawalek = (typ, dane) => {
+    const b = Buffer.alloc(12 + dane.length);
+    b.writeUInt32BE(dane.length, 0); b.write(typ, 4, 'ascii'); dane.copy(b, 8);
+    b.writeUInt32BE(crc32(b.subarray(4, 8 + dane.length)), 8 + dane.length);
+    return b;
+  };
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 6; ihdr[10] = 0; ihdr[11] = 0; ihdr[12] = 0;
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), kawalek('IHDR', ihdr), kawalek('IDAT', deflateSync(surowe, { level: 9 })), kawalek('IEND', Buffer.alloc(0))]);
+}
+
+// ------------------------------------------------------------------------------------------------ CLI
+
+const glowny = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (glowny) {
+  const arg = process.argv.slice(2);
+  const opcja = (n, d) => { const a = arg.find((s) => s.startsWith(`--${n}=`)); return a ? a.slice(n.length + 3) : d; };
+  const wybrane = arg.filter((s) => !s.startsWith('--'));
+  const lista = wybrane.length ? MODELE.filter((m) => wybrane.includes(m.zrodlo)) : MODELE;
+  if (!lista.length) { console.error(`brak modelu: ${wybrane.join(', ')} (tabela: ${MODELE.map((m) => m.zrodlo).join(', ')})`); process.exit(1); }
+  const wyjscie = path.resolve(KORZEN, opcja('wyjscie', WYJSCIE));
+  const glowneWyjscie = wyjscie === WYJSCIE;
+  fs.mkdirSync(wyjscie, { recursive: true });
+  const raporty = {};
+  for (const m of lista) {
+    const zr = path.join(KORZEN, '.tmp', 'blender', m.zrodlo, 'eksport', `${m.zrodlo}.glb`);
+    if (!fs.existsSync(zr)) { console.warn(`${m.zrodlo}: brak eksportu ${zr} — pominięty`); continue; }
+    console.log(`${m.zrodlo}: ${(fs.statSync(zr).size / 1e6).toFixed(1)} MB`);
+    if (m.sprite && glowneWyjscie) {
+      const r = rzutZGory(fs.readFileSync(zr), m.sprite);
+      const cel = path.join(KORZEN, m.sprite.plik);
+      fs.writeFileSync(cel, await zapiszPng(r.w, r.h, r.rgba));
+      console.log(`  sprite → ${m.sprite.plik}: ${r.w} × ${r.h} px (${m.sprite.pxNaJ} px/j.)`);
+      if (arg.includes('--sprite')) continue;
+    } else if (arg.includes('--sprite')) continue;
+    const { poziomy, raport } = await konwertuj(fs.readFileSync(zr), {
+      budzety: opcja('budzet0', null) ? [Number(opcja('budzet0', 0)), ...m.budzety.slice(1)] : m.budzety, kierunki: Number(opcja('kierunki', 96)), pelny: m.pelny === true, nazwa: m.zrodlo, log: console.log,
+      zamekBrzegow: { wolne: false, zamek: true, lod0: 'lod0' }[opcja('brzegi', 'wolne')] ?? false
+    });
+    for (const p of poziomy) {
+      const cel = path.join(wyjscie, `${m.zrodlo}${p.raport.przyrostek}.glb`);
+      fs.writeFileSync(cel, p.glb);
+      console.log(`  → ${path.relative(KORZEN, cel)}: ${p.raport.trojkaty} trójkątów, ${p.raport.wierzcholki} wierzchołków, ${(p.raport.bajty / 1e6).toFixed(2)} MB`);
+    }
+    raport.zrodloPlik = path.relative(KORZEN, zr).replace(/\\/g, '/');
+    raport.zrodloZmiana = fs.statSync(zr).mtime.toISOString();
+    raporty[m.zrodlo] = raport;
+    console.log(`  ${raport.czasMs} ms`);
+  }
+  const rp = opcja('raport', null);
+  if (rp) fs.writeFileSync(rp, JSON.stringify(raporty, null, 1));
+}

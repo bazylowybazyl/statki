@@ -10,7 +10,9 @@
 //     przelatując przez błysk, rakieta łapie światło;
 //   • pas barwy strony na korpusie i żar dyszy w emisji z atrybutu.
 // Instancje przepisywane co klatkę względem początku pul Core3D (mesh.position = początek).
-// Bufory wierzchołków: pozycja, normalna + 4 atrybuty instancji = 6.
+// Bufory wierzchołków: pozycja, normalna + 5 atrybutów instancji = 7.
+// KAMERA POCHYLONA (audyt efektów 2026-12-03 § 2.4): z środka (mb0.z) to warstwa 44 + h; obraz kadłubka leży na
+// wysokości rakiety `zi` (mb4; wpis `s.zi` zerowany po zapisie, `add(…, zi)`) — tiltLayerShift(z − zi). Z góry bit w bit.
 
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -19,6 +21,7 @@ import {
   mix, smoothstep, clamp, max, dot, normalize, pow, cos, sin
 } from 'three/tsl';
 import { sunVisibility } from '../sunShadowMask.js';
+import { tiltLayerShift } from '../tsl/billboard3D.js';
 
 export const BODY_CAP = 2048;
 
@@ -53,8 +56,8 @@ function buildGeometry() {
   return merged;
 }
 
-function liveAttr(capacity) {
-  const at = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 4), 4);
+function liveAttr(capacity, itemSize = 4) {
+  const at = new THREE.InstancedBufferAttribute(new Float32Array(capacity * itemSize), itemSize);
   at.setUsage(THREE.DynamicDrawUsage);
   const range = { start: 0, count: 4 };
   at.updateRanges.length = 0;
@@ -77,7 +80,8 @@ export class MissileBodies {
     // Wpis roboczy dla push(): wołający wypełnia pola i woła push() — w pętlach klatki bez
     // przekazywania liczb zmiennoprzecinkowych przez argumenty (V8 opakowuje je w obiekty
     // przy wywołaniu, którego nie wklei; add(...) zostaje dla wywołań rzadkich).
-    this.s = { x: 0, y: 0, z: 0, cos: 1, sin: 0, length: 0, glow: 0, roll: 0, pitchCos: 1, pitchSin: 0 };
+    // zi — z obrazu (wysokość rakiety przy kamerze pochylonej), zerowane po zapisie.
+    this.s = { x: 0, y: 0, z: 0, cos: 1, sin: 0, length: 0, glow: 0, roll: 0, pitchCos: 1, pitchSin: 0, zi: 0 };
     const src = buildGeometry();
     const geo = new THREE.InstancedBufferGeometry();
     geo.setAttribute('position', src.getAttribute('position'));
@@ -86,11 +90,13 @@ export class MissileBodies {
     this.b1 = liveAttr(capacity); // cos kąta, sin kąta (scena), obrót wokół osi, żar dyszy
     this.b2 = liveAttr(capacity); // barwa kadłubka
     this.b3 = liveAttr(capacity); // barwa pasa
-    this._attrs = [this.b0, this.b1, this.b2, this.b3];
+    this.b4 = liveAttr(capacity, 1); // z obrazu
+    this._attrs = [this.b0, this.b1, this.b2, this.b3, this.b4];
     geo.setAttribute('mb0', this.b0);
     geo.setAttribute('mb1', this.b1);
     geo.setAttribute('mb2', this.b2);
     geo.setAttribute('mb3', this.b3);
+    geo.setAttribute('mb4', this.b4);
     geo.instanceCount = 0;
     geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e9);
     this.geo = geo;
@@ -137,7 +143,8 @@ export class MissileBodies {
       vX.assign(p.x);
       vHull.assign(C2.xyz);
       vBand.assign(vec4(C3.xyz, B.w));
-      return local;
+      // Światła siatki w punkcie warstwy (vP), obraz na wysokości rakiety (kamera pochylona; z góry przesunięcie 0).
+      return local.add(tiltLayerShift(A.z.sub(attribute('mb4', 'float'))));
     })();
     mat.fragmentNode = Fn(() => {
       const N = normalize(vN).toVar();
@@ -174,8 +181,11 @@ export class MissileBodies {
     this.count = 0;
   }
 
-  /** Rakieta LOKALNIE: środek, kąt (scena), długość [j.], barwy, żar dyszy 0..1, obrót wokół osi. */
-  add(x, y, z, angle, length, hull, band, glow, roll = 0) {
+  /**
+   * Rakieta LOKALNIE: środek, kąt (scena), długość [j.], barwy, żar dyszy 0..1, obrót wokół osi, z obrazu
+   * (zi — wysokość rakiety przy kamerze pochylonej).
+   */
+  add(x, y, z, angle, length, hull, band, glow, roll = 0, zi = 0) {
     if (this.count >= this.capacity) return;
     const i = this.count++;
     const o = i * 4;
@@ -184,12 +194,15 @@ export class MissileBodies {
     B1[o] = Math.cos(angle); B1[o + 1] = Math.sin(angle); B1[o + 2] = roll; B1[o + 3] = glow;
     B2[o] = hull[0]; B2[o + 1] = hull[1]; B2[o + 2] = hull[2]; B2[o + 3] = 1;
     B3[o] = band[0]; B3[o + 1] = band[1]; B3[o + 2] = band[2]; B3[o + 3] = 0;
+    this.b4.array[i] = zi;
   }
 
-  /** Kadłubek z wpisu roboczego `s` (lokalnie; kąt sceny jako cos / sin), barwy kadłuba i pasa. */
+  /** Kadłubek z wpisu roboczego `s` (lokalnie; kąt sceny jako cos / sin; z obrazu zi — zerowane po zapisie), barwy kadłuba i pasa. */
   push(hull, band) {
-    if (this.count >= this.capacity) return;
     const s = this.s;
+    const zi = s.zi;
+    s.zi = 0;
+    if (this.count >= this.capacity) return;
     const i = this.count++;
     const o = i * 4;
     const B0 = this.b0.array; const B1 = this.b1.array; const B2 = this.b2.array; const B3 = this.b3.array;
@@ -197,6 +210,7 @@ export class MissileBodies {
     B1[o] = s.cos; B1[o + 1] = s.sin; B1[o + 2] = s.roll; B1[o + 3] = s.glow;
     B2[o] = hull[0]; B2[o + 1] = hull[1]; B2[o + 2] = hull[2]; B2[o + 3] = s.pitchCos;
     B3[o] = band[0]; B3[o + 1] = band[1]; B3[o + 2] = band[2]; B3[o + 3] = s.pitchSin;
+    this.b4.array[i] = zi;
   }
 
   commit(ox, oy) {
@@ -211,7 +225,7 @@ export class MissileBodies {
     const A = this._attrs;
     for (let k = 0; k < A.length; k++) {
       A[k].__range.start = 0;
-      A[k].__range.count = n * 4;
+      A[k].__range.count = n * A[k].itemSize;
       A[k].needsUpdate = true;
     }
   }

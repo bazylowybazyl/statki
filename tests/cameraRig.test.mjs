@@ -887,10 +887,11 @@ test('przejście do fokusu stacji nadal prowadzi zoom, a sprężyna zoomu stoi t
   assert.match(zoomFn, /if \(camera\.transition && camera\.transition\.kind !== 'ship'\) \{/);
 });
 
-test('powrót z edytora stacji wraca do zoomu gracza, nie do stałego defaultZoom', () => {
+test('powrót z fokusu stacji wraca do zoomu gracza, nie do stałego defaultZoom', () => {
+  // (dawny edytor stacji — zakładka INFRASTRUCTURE — usunięty 2026-12-02; zostaje fokus stacji przy dokowaniu)
   const clearFocus = html.slice(html.indexOf('      clearFocus() {'), html.indexOf('      clearFocus() {') + 900);
   assert.match(clearFocus, /this\.returnZoom/);
-  assert.match(html, /focusOnInfrastructure\(station, layout\) \{\s*if \(!station\) return;\s*this\.rememberShipZoom\(\);/);
+  assert.match(html, /focusOnStation\(station\) \{\s*if \(!station\) return;\s*this\.rememberShipZoom\(\);/);
 });
 
 // Kopnięcie kadru od strzałów gracza (2026-10-13, „feel strzelania”).

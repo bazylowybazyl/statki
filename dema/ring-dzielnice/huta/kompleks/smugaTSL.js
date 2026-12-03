@@ -13,8 +13,8 @@
 import * as THREE from 'three';
 import { NodeMaterial } from 'three/webgpu';
 import {
-  Fn, attribute, cameraProjectionMatrix, clamp, cos, dot, exp, float, floor, fract, max, min, mix, modelViewMatrix, normalize,
-  sin, smoothstep, sqrt, step, uniform, varyingProperty, vec2, vec3, vec4
+  Fn, attribute, cameraProjectionMatrix, clamp, cos, dot, exp, float, floor, fract, int, max, min, mix, modelViewMatrix, normalize,
+  sin, smoothstep, sqrt, step, uniform, uniformArray, varyingProperty, vec2, vec3, vec4
 } from 'three/tsl';
 import { zbierzZakresy } from '../../../../src/3d/zakresyWysylki.js';
 import { PORT_SPACE_LIGHT } from '../../../../src/3d/portBuildings/portBuildings3D.js';
@@ -35,7 +35,14 @@ const heightOf = (y, kind, U) => {
 /** To samo na CPU (kolejność kłębów od kamery). */
 export const smugaHeight = (y, kind, above = 1, dustAbove = 0.42) => { const d = y - 116; return d > 0 ? d * (kind === 1 ? dustAbove : above) : d; };
 
-function plumeMaterial(U) {
+/**
+ * (bateria, etap 6 — opcja `perSource` > 0, domyślnie wyłączona) BARWA NA WYLOT: dym, opary i pył każdego wylotu z tablicy
+ * `U.src` (vec4 × 3 na wylot: dym, opary, pył; stała nazwa bufora — pułapka 25), numer wylotu w `iC.w` (słowo 11 rekordu —
+ * bez opcji zero). Bez opcji graf bez zmian (ten sam WGSL co dotąd).
+ */
+const srcColor = (U, vB, k) => U.src.element(int(floor(vB.w.add(0.5))).mul(3).add(k)).xyz;
+
+function plumeMaterial(U, perSource = 0) {
   const vUv = varyingProperty('vec2', 'vSmUv');
   const vA = varyingProperty('vec4', 'vSmA');
   const vB = varyingProperty('vec4', 'vSmB');
@@ -89,9 +96,12 @@ function plumeMaterial(U) {
     const sunK = clamp(dot(nv, vS).mul(0.7).add(0.3), 0.0, 1.0);
     const shadow = mix(float(1.0), float(0.45), clamp(vA.x.mul(0.35), 0.0, 1.0).mul(chord));
     const lit = U.sunColor.mul(sunK.mul(shadow).mul(0.62)).add(U.ambient);
-    const gasCol = mix(U.smoke, U.fume, float(1.0).sub(vA.y).mul(0.35).div(vA.y.add(float(1.0).sub(vA.y).mul(0.35)).add(1e-3)));
+    const smokeC = perSource > 0 ? srcColor(U, vB, 0) : U.smoke;
+    const fumeC = perSource > 0 ? srcColor(U, vB, 1) : U.fume;
+    const dustC = perSource > 0 ? srcColor(U, vB, 2) : U.dust;
+    const gasCol = mix(smokeC, fumeC, float(1.0).sub(vA.y).mul(0.35).div(vA.y.add(float(1.0).sub(vA.y).mul(0.35)).add(1e-3)));
     const isDust = clamp(vA.z, 0.0, 1.0);
-    const base = mix(gasCol, U.dust, isDust);
+    const base = mix(gasCol, dustC, isDust);
     const col = vec3(0.0).toVar();
     // żar u wylotu: gorący rdzeń kłębu ma barwę żaru zamiast rozproszonego światła (jasność ≈ 0,4 — pod progiem bloomu)
     col.assign(mix(base.mul(lit), U.glow, clamp(vA.w.mul(chord).mul(1.4), 0.0, 1.0)));
@@ -124,10 +134,12 @@ export class SmugaObraz {
    * @param {object} o  root — grupa w układzie „hub” kompleksu (x, wysokość, z), cap — kłębów; `above` / `dustAbove` —
    *                    mnożnik wysokości nad płaszczyzną gry dla dymu i pyłu (opis przy `heightOf`)
    */
-  constructor({ root, cap, above = 1, dustAbove = 0.42 }) {
+  constructor({ root, cap, above = 1, dustAbove = 0.42, perSource = 0 }) {
     this.cap = cap;
     this.above = above;
     this.dustAbove = dustAbove;
+    /** (bateria, etap 6) liczba wylotów z własną barwą (0 — jedna barwa na partię, jak dotąd) */
+    this.perSource = perSource | 0;
     this.U = {
       above: uniform(above),
       dustAbove: uniform(dustAbove),
@@ -139,7 +151,8 @@ export class SmugaObraz {
       dust: uniform(new THREE.Vector3(0.5, 0.3, 0.2)),
       glow: uniform(new THREE.Vector3(0.9, 0.3, 0.06))
     };
-    this.material = plumeMaterial(this.U);
+    if (this.perSource > 0) this.U.src = uniformArray(Array.from({ length: this.perSource * 3 }, () => new THREE.Vector4(0, 0, 0, 0)), 'vec4').setName('HutaSmugaZrodla');
+    this.material = plumeMaterial(this.U, this.perSource);
     const quad = new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, -1, 0, 1, 1, 0, -1, 1, 0]);
     this.data = new Float32Array(cap * SMUGA_STRIDE);
     this.buf = new THREE.InstancedInterleavedBuffer(this.data, SMUGA_STRIDE);
@@ -171,6 +184,18 @@ export class SmugaObraz {
     this.U.smoke.value.set(smoke[0] * 2.1, smoke[1] * 2.1, smoke[2] * 2.1);
     this.U.fume.value.set(fume[0] * 0.55, fume[1] * 0.55, fume[2] * 0.55);
     if (dust) this.U.dust.value.set(dust[0], dust[1], dust[2]);
+  }
+
+  /**
+   * (bateria, etap 6, opcja `perSource`) Barwy wylotu `e` (dym i opary gazu jego kotła, pył rudy jego stanowiska) — ta sama
+   * skala co `setColors` (dym × 2,1, opary × 0,55).
+   */
+  setSourceColors(e, smoke, fume, dust) {
+    if (!this.U.src || e < 0 || e >= this.perSource) return;
+    const a = this.U.src.array;
+    a[e * 3].set(smoke[0] * 2.1, smoke[1] * 2.1, smoke[2] * 2.1, 0);
+    a[e * 3 + 1].set(fume[0] * 0.55, fume[1] * 0.55, fume[2] * 0.55, 0);
+    a[e * 3 + 2].set(dust[0], dust[1], dust[2], 0);
   }
 
   /** Kierunek ku słońcu w układzie „hub” (x, wysokość, z). */
@@ -229,7 +254,8 @@ export class SmugaObraz {
       D[o + 8] = P[q + PUFF.seed];
       D[o + 9] = P[q + PUFF.rot];
       D[o + 10] = P[q + PUFF.age];
-      D[o + 11] = 0;
+      // (etap 6, opcja `perSource`) numer wylotu — barwa wylotu; bez opcji 0 (jak dotąd)
+      D[o + 11] = this.perSource > 0 ? P[q + PUFF.em] : 0;
     }
     this.count = n;
     this.geometry.instanceCount = n;

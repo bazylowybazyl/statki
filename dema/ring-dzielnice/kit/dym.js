@@ -65,6 +65,22 @@ export const KOMINY = Object.freeze({
   ])
 });
 
+/**
+ * Kominy huty w wariancie BATERII TRZECH PIECÓW (`huta/dzielnica.js` `buildHutaDistrictLayout({ bateria: true })` podaje je
+ * w układzie jako `layout.kominy` — wybór wariantu dzielnicy wybiera też kominy). Po jednym kominie na kocioł (PIEC 1 GLIN,
+ * PIEC 2 STAL, PIEC 3 MIEDŹ — jednostki `KOMINY_B` z `kompleks/ukladBaterii.js`, bryły „HUTA komin K-N / K-S / K-P”), wylot
+ * na wysokości rysunku komina jak H-1 (K-7 1 064 → 398 j. sceny). Wydatek: ta sama produkcja co jeden kocioł (jedna linia
+ * przerabia metal jednego pieca naraz, kotły leją i gazują po kolei), więc suma wydatków = wydatek H-1, po równo.
+ */
+export const KOMINY_HUTA_BATERIA = Object.freeze([
+  ['H-1', 'KOMIN · PIEC 1 GLIN', 'K-N'],
+  ['H-2', 'KOMIN · PIEC 2 STAL', 'K-S'],
+  ['H-3', 'KOMIN · PIEC 3 MIEDŹ', 'K-P']
+].map(([id, name, k]) => Object.freeze({
+  id, name, own: true, solid: `HUTA komin ${k}`, topZ: KOMINY.huta[0].topZ, r: KOMINY.huta[0].r, soot: KOMINY.huta[0].soot,
+  fume: KOMINY.huta[0].fume, gain: KOMINY.huta[0].gain / 3, T: KOMINY.huta[0].T
+})));
+
 /** Strojenie dymu ringu (konsola: `__dzielnica.dym.tune`). */
 export const DYM_TUNE = {
   wind: 40,            // dryf wzdłuż ringu ku +s [j./s] (od huty i fabryk ku portowi, od zbrojowni ku składom)
@@ -192,14 +208,16 @@ export function chimneyLanding(index, x, z, wind, T = DYM_TUNE) {
 
 /**
  * Kominy złożenia w układzie wspólnym (części z `composeRing` + `toWorld`; `solids` — bryły złożenia po wycięciach
- * przejść). Komin `own` bierze miejsce ze środka swojej bryły. → lista { id, part, name, x, z, s, v, base, topZ, r, soot,
+ * przejść). Katalog części: `layout.kominy` (wariant dzielnicy), inaczej `KOMINY[id]`. Komin `own` bierze miejsce ze
+ * środka swojej bryły. → lista { id, part, name, x, z, s, v, base, topZ, r, soot,
  * fume, steam, gain, T, own, wind: [x, z], land: { x, z, dist, dir } | null, local: [x, z] }.
  */
 export function composeChimneys(parts, solids, T = DYM_TUNE) {
   const index = createSolidIndex(solids);
   const out = [];
   for (const p of parts) {
-    const list = KOMINY[p.id];
+    // układ dzielnicy może podać własny katalog (wariant: huta z baterią pieców — `KOMINY_HUTA_BATERIA`)
+    const list = p.layout.kominy || KOMINY[p.id];
     if (!list) continue;
     for (const c of list) {
       let lx, lz;

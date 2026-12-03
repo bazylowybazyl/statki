@@ -38,7 +38,9 @@ const BRIDGE_HULL_ALIASES = Object.freeze({
   terran_destroyer: 'destroyer',
   terran_battleship: 'battleship',
   carrier: 'terran_carrier',
-  supercapital: 'terran_supercapital'
+  // superkapitał gracza z rynku — flagowiec (2026-12-03)
+  supercapital: 'terran_flagship',
+  flagship: 'terran_flagship'
 });
 
 /** Klucz gracza / profilu renderu → klucz BRIDGE_LAYOUT_PROPOSALS. */
@@ -64,12 +66,14 @@ export function resolveBridgeHullKey(entity) {
   const frame = normalizeBridgeHullKey(entity.shipFrame);
   if (frame && BRIDGE_LAYOUT_PROPOSALS[frame]) return frame;
   if (type === 'atlas') return 'atlas';
-  if (type === 'pirate_supercapital') return 'pirate_supercapital';
-  if (type === 'supercapital') return 'terran_supercapital';
+  // Piraci na kadłubach Terra Novy (ships.js, PIRATE_HULL_AS_TERRAN, 2026-12-02): mostki kadłuba TN.
+  // superkapitał TN i piracki — mostek flagowca (flagowiec = dopracowany Colossus, 2026-12-03)
+  if (type === 'pirate_supercapital') return 'terran_flagship';
+  if (type === 'supercapital') return 'terran_flagship';
   if (type === 'carrier') return 'terran_carrier';
-  if (type === 'battleship') return entity.isPirate ? 'pirate_battleship' : 'battleship';
-  if (type === 'destroyer') return entity.isPirate ? 'pirate_destroyer' : 'destroyer';
-  if (type.includes('frigate')) return entity.isPirate ? 'pirate_frigate' : 'frigate';
+  if (type === 'battleship') return 'battleship';
+  if (type === 'destroyer') return 'destroyer';
+  if (type.includes('frigate')) return 'frigate';
   return null;
 }
 

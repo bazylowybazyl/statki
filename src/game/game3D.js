@@ -6,7 +6,10 @@
 //   Game3D.frame(...)  — krok riga kamer (camera3DRig.js), poza widoku (View3D) i obiekt kamery
 //                        dla Core3D / modułów 3D: { x, y, zoom, mode: 'free3d', position, quaternion, fov,
 //                        near, far } albo null w kamerze klasycznej (dawny tor ortho + perspektywa z góry).
-//   K / Shift+K        — następna / poprzednia kamera (domyślnie klasyczna — gra z góry jak dotąd);
+//   K                  — kamera gry pochylona ↔ z góry (index.html, toggleCameraTilt); Shift+K — kamery 3D
+//                        (pościg, orbita, kino — FREE_CAMERA_CYCLE) i powrót do kamery gry; „Z góry 3D” i
+//                        „Taktyczna 3/4” dublowały pochyloną kamerę gry (decyzja usera 2026-12-02) — zostały tylko
+//                        dla narzędzi (`Game3D.setCamera('tactical')`);
 //   strzałki           — obrót kamery (pościg i kino przechodzą w orbitę); Home — kamera domyślna.
 // Podzielony ekran: zawsze kamera klasyczna (Core3D renderuje dwa kadry z kamer 2D).
 // Dawna gra 3D (lot w 3D, 6DoF, kadłuby 3D) — wycofana; kopia: Documents/statki-gra3d-kopia-2026-09-30.zip.
@@ -31,6 +34,8 @@ function savePref(key, value) {
 }
 
 const DEG = Math.PI / 180;
+// Shift+K: kamery 3D gracza (bez „top” i „tactical” — te dubluje pochylona kamera gry).
+export const FREE_CAMERA_CYCLE = Object.freeze(['classic', 'chase', 'orbit', 'cinema']);
 
 export const Game3D = {
   rig: createCamera3DRig({ mode: 'classic' }),
@@ -49,7 +54,8 @@ export const Game3D = {
     if (this._loaded) return;
     this._loaded = true;
     const mode = loadPref(STORE_CAM, 'classic');
-    if (CAMERA3D_MODES.includes(mode)) this.rig.mode = mode;
+    // zapamiętana dawna „z góry 3D” / „taktyczna” — start w kamerze gry (gracz ich już nie wybiera)
+    if (FREE_CAMERA_CYCLE.includes(mode)) this.rig.mode = mode;
   },
 
   get mode() { return this.rig.mode; },
@@ -61,6 +67,14 @@ export const Game3D = {
     const m = cycleCamera3DMode(this.rig, dir);
     savePref(STORE_CAM, m);
     return m;
+  },
+  /** Shift+K: następna z kamer 3D gracza (FREE_CAMERA_CYCLE), z kamery spoza listy — pierwsza po kamerze gry. */
+  cycleFreeCamera() {
+    const i = FREE_CAMERA_CYCLE.indexOf(this.rig.mode);
+    const next = FREE_CAMERA_CYCLE[(i < 0 ? 0 : i + 1) % FREE_CAMERA_CYCLE.length];
+    setCamera3DMode(this.rig, next);
+    savePref(STORE_CAM, next);
+    return next;
   },
   setCamera(mode) {
     if (!setCamera3DMode(this.rig, mode)) return false;

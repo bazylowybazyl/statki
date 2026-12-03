@@ -1,4 +1,5 @@
 // Zrzuty, serie i pomiary dema „huta — cały kompleks” (headless Chrome z GPU przez CDP, własny Vite 5458).
+// (etap 4b-b baterii) `dema/huta.html` domyślnie otwiera baterię trzech pieców — harness mierzy JEDEN KOCIOŁ: adres z `bateria=0`.
 //
 //   node scripts/webgpu/huta-demo.mjs [--out .tmp/huta/kompleks/etap3/zrzuty] [--metal 0] [--rozmiar 1600x900|5120x1440]
 //        [--tylko start,kadry,przeglad,seria,przejscia,estakada,ukos,komin,ksiega,naZywo,para,zgodnosc] [--query worker=0] [--prefiks nazwa]
@@ -55,7 +56,7 @@ const report = { rozmiar: [W, H], metal, zrzuty: {}, serie: {} };
 const r2 = (v) => +(+v).toFixed(2);
 
 async function open(query) {
-  await cdp.send('Page.navigate', { url: `${base}/dema/huta.html?${query}` });
+  await cdp.send('Page.navigate', { url: `${base}/dema/huta.html?bateria=0&${query}` });
   const ok = await waitFor(cdp, 'window.__huta && (window.__huta.ready || window.__huta.errors.length > 0)', 900000);
   if (!ok) throw new Error('demo nie wstało');
   const errs = await ev('window.__huta.errors');

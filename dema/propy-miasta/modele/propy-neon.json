@@ -1,0 +1,1932 @@
+{
+ "umowa": "propy-1",
+ "styl": "neon",
+ "plik": "propy-neon.glb",
+ "bajty": 931996,
+ "trojkaty": 14487,
+ "uklad": "Blender: +X przod propa, +Z gora, 1 j. = 1 m; plik glTF: +Y gora (X bez zmian, Z = -Y Blendera)",
+ "atrybuty": {
+  "COLOR_0": "liniowo: R = ton * 0.5 + 0.5, G = id materialu / 15, B = rodzaj swiatla / 8, A = ziarno swiatla 0..1 (0 = brak swiatla)",
+  "TEXCOORD_0": "tylko okna (swiatlo 1): komorki okien 3,4 x 4 m, u wzdluz sciany, v w gore; eksporter odwraca v (v_pliku = 1 - v)"
+ },
+ "materialy": [
+  {
+   "id": 0,
+   "nazwa": "beton",
+   "barwa": [
+    0.5,
+    0.485,
+    0.45
+   ],
+   "szorstkosc": 0.82,
+   "metal": 0.0
+  },
+  {
+   "id": 1,
+   "nazwa": "beton_c",
+   "barwa": [
+    0.1,
+    0.105,
+    0.11
+   ],
+   "szorstkosc": 0.88,
+   "metal": 0.0
+  },
+  {
+   "id": 2,
+   "nazwa": "pancerz",
+   "barwa": [
+    0.165,
+    0.185,
+    0.175
+   ],
+   "szorstkosc": 0.55,
+   "metal": 0.35
+  },
+  {
+   "id": 3,
+   "nazwa": "pancerz_c",
+   "barwa": [
+    0.065,
+    0.073,
+    0.075
+   ],
+   "szorstkosc": 0.6,
+   "metal": 0.35
+  },
+  {
+   "id": 4,
+   "nazwa": "stal",
+   "barwa": [
+    0.075,
+    0.078,
+    0.082
+   ],
+   "szorstkosc": 0.45,
+   "metal": 0.8
+  },
+  {
+   "id": 5,
+   "nazwa": "szklo",
+   "barwa": [
+    0.02,
+    0.03,
+    0.045
+   ],
+   "szorstkosc": 0.08,
+   "metal": 0.0
+  },
+  {
+   "id": 6,
+   "nazwa": "akcent",
+   "barwa": [
+    0.62,
+    0.27,
+    0.045
+   ],
+   "szorstkosc": 0.6,
+   "metal": 0.0
+  },
+  {
+   "id": 7,
+   "nazwa": "miedz",
+   "barwa": [
+    0.3,
+    0.16,
+    0.085
+   ],
+   "szorstkosc": 0.45,
+   "metal": 0.9
+  },
+  {
+   "id": 8,
+   "nazwa": "okna",
+   "barwa": [
+    0.016,
+    0.022,
+    0.032
+   ],
+   "szorstkosc": 0.08,
+   "metal": 0.0
+  },
+  {
+   "id": 9,
+   "nazwa": "oprawa",
+   "barwa": [
+    0.6,
+    0.6,
+    0.6
+   ],
+   "szorstkosc": 0.35,
+   "metal": 0.0
+  },
+  {
+   "id": 10,
+   "nazwa": "grunt",
+   "barwa": [
+    0.11,
+    0.11,
+    0.085
+   ],
+   "szorstkosc": 0.95,
+   "metal": 0.0
+  },
+  {
+   "id": 11,
+   "nazwa": "ogrod",
+   "barwa": [
+    0.07,
+    0.115,
+    0.055
+   ],
+   "szorstkosc": 0.9,
+   "metal": 0.0
+  },
+  {
+   "id": 12,
+   "nazwa": "sciana2",
+   "barwa": [
+    0.3,
+    0.3,
+    0.285
+   ],
+   "szorstkosc": 0.82,
+   "metal": 0.0
+  },
+  {
+   "id": 13,
+   "nazwa": "woda",
+   "barwa": [
+    0.025,
+    0.085,
+    0.11
+   ],
+   "szorstkosc": 0.06,
+   "metal": 0.0
+  },
+  {
+   "id": 14,
+   "nazwa": "lisc",
+   "barwa": [
+    0.1,
+    0.19,
+    0.06
+   ],
+   "szorstkosc": 0.85,
+   "metal": 0.0
+  },
+  {
+   "id": 15,
+   "nazwa": "tworzywo",
+   "barwa": [
+    0.6,
+    0.61,
+    0.6
+   ],
+   "szorstkosc": 0.42,
+   "metal": 0.0
+  }
+ ],
+ "swiatla": [
+  {
+   "id": 1,
+   "nazwa": "okna",
+   "barwa": [
+    1.0,
+    0.74,
+    0.46
+   ]
+  },
+  {
+   "id": 2,
+   "nazwa": "lampa_c",
+   "barwa": [
+    1.0,
+    0.66,
+    0.34
+   ]
+  },
+  {
+   "id": 3,
+   "nazwa": "lampa_b",
+   "barwa": [
+    0.92,
+    0.96,
+    1.0
+   ]
+  },
+  {
+   "id": 4,
+   "nazwa": "lampa_r",
+   "barwa": [
+    1.0,
+    0.07,
+    0.03
+   ]
+  },
+  {
+   "id": 5,
+   "nazwa": "neon_a",
+   "barwa": [
+    0.1,
+    0.85,
+    1.0
+   ]
+  },
+  {
+   "id": 6,
+   "nazwa": "neon_b",
+   "barwa": [
+    1.0,
+    0.12,
+    0.62
+   ]
+  },
+  {
+   "id": 7,
+   "nazwa": "zar",
+   "barwa": [
+    1.0,
+    0.45,
+    0.14
+   ]
+  }
+ ],
+ "propy": [
+  {
+   "nazwa": "prop__kosz",
+   "rodzina": "kosz",
+   "wariant": 1,
+   "kategoria": "odpady",
+   "kotwica": "grunt",
+   "opis": "kosz z czujnikiem i szczelina swiatla pod pokrywa, 1,1 m",
+   "ziarno": 1,
+   "trojkaty": 128,
+   "lampy": [],
+   "rzut": {
+    "min": [
+     -0.305,
+     -0.305
+    ],
+    "max": [
+     0.305,
+     0.305
+    ],
+    "r": 0.37
+   },
+   "wysokosc": 1.09,
+   "dol": 0.0
+  },
+  {
+   "nazwa": "prop__sortownia",
+   "rodzina": "sortownia",
+   "wariant": 1,
+   "kategoria": "odpady",
+   "kotwica": "grunt",
+   "opis": "stacja sortowania z rura zsypu pneumatycznego: cztery wloty, 4,6 m",
+   "ziarno": 1,
+   "trojkaty": 362,
+   "lampy": [],
+   "rzut": {
+    "min": [
+     -0.78,
+     -2.36
+    ],
+    "max": [
+     0.72,
+     2.46
+    ],
+    "r": 2.514
+   },
+   "wysokosc": 2.1,
+   "dol": 0
+  },
+  {
+   "nazwa": "prop__latarnia-1",
+   "rodzina": "latarnia",
+   "wariant": 1,
+   "kategoria": "swiatlo",
+   "kotwica": "grunt",
+   "opis": "latarnia 7-8 m z plaska glowica na wysiegniku (wariant 2: dwa ramiona)",
+   "ziarno": 1,
+   "trojkaty": 130,
+   "lampy": [
+    {
+     "p": [
+      1.4,
+      0.0,
+      8.75
+     ],
+     "barwa": [
+      1.0,
+      0.66,
+      0.34
+     ],
+     "moc": 60.0,
+     "zasieg": 28,
+     "swiatlo": "lampa_c"
+    }
+   ],
+   "rzut": {
+    "min": [
+     -0.26,
+     -0.26
+    ],
+    "max": [
+     2.05,
+     0.26
+    ],
+    "r": 2.062
+   },
+   "wysokosc": 8.299,
+   "dol": 0
+  },
+  {
+   "nazwa": "prop__latarnia-2",
+   "rodzina": "latarnia",
+   "wariant": 2,
+   "kategoria": "swiatlo",
+   "kotwica": "grunt",
+   "opis": "latarnia 7-8 m z plaska glowica na wysiegniku (wariant 2: dwa ramiona)",
+   "ziarno": 1,
+   "trojkaty": 178,
+   "lampy": [
+    {
+     "p": [
+      1.4,
+      0.0,
+      8.3
+     ],
+     "barwa": [
+      1.0,
+      0.66,
+      0.34
+     ],
+     "moc": 60.0,
+     "zasieg": 28,
+     "swiatlo": "lampa_c"
+    },
+    {
+     "p": [
+      -1.4,
+      0.0,
+      8.3
+     ],
+     "barwa": [
+      1.0,
+      0.66,
+      0.34
+     ],
+     "moc": 60.0,
+     "zasieg": 28,
+     "swiatlo": "lampa_c"
+    }
+   ],
+   "rzut": {
+    "min": [
+     -2.05,
+     -0.26
+    ],
+    "max": [
+     2.05,
+     0.26
+    ],
+    "r": 2.062
+   },
+   "wysokosc": 7.845,
+   "dol": 0
+  },
+  {
+   "nazwa": "prop__latarnia_halo",
+   "rodzina": "latarnia_halo",
+   "wariant": 1,
+   "kategoria": "swiatlo",
+   "kotwica": "grunt",
+   "opis": "lampa parkowa z pierscieniem swiatla, 4,3 m",
+   "ziarno": 1,
+   "trojkaty": 356,
+   "lampy": [
+    {
+     "p": [
+      0.55,
+      0.0,
+      4.7
+     ],
+     "barwa": [
+      1.0,
+      0.66,
+      0.34
+     ],
+     "moc": 18.0,
+     "zasieg": 15,
+     "swiatlo": "lampa_c"
+    }
+   ],
+   "rzut": {
+    "min": [
+     -0.2,
+     -0.622
+    ],
+    "max": [
+     1.172,
+     0.622
+    ],
+    "r": 1.172
+   },
+   "wysokosc": 4.037,
+   "dol": 0
+  },
+  {
+   "nazwa": "prop__lampa_niska",
+   "rodzina": "lampa_niska",
+   "wariant": 1,
+   "kategoria": "swiatlo",
+   "kotwica": "grunt",
+   "opis": "lampa sciezki 0,9 m",
+   "ziarno": 1,
+   "trojkaty": 38,
+   "lampy": [
+    {
+     "p": [
+      0.0,
+      0.0,
+      1.5
+     ],
+     "barwa": [
+      1.0,
+      0.66,
+      0.34
+     ],
+     "moc": 2.4,
+     "zasieg": 6.5,
+     "swiatlo": "lampa_c"
+    }
+   ],
+   "rzut": {
+    "min": [
+     -0.095,
+     -0.095
+    ],
+    "max": [
+     0.095,
+     0.095
+    ],
+    "r": 0.134
+   },
+   "wysokosc": 0.87,
+   "dol": 0
+  },
+  {
+   "nazwa": "prop__listwa-1",
+   "rodzina": "listwa",
+   "wariant": 1,
+   "kategoria": "swiatlo",
+   "kotwica": "grunt",
+   "opis": "listwa swietlna w posadzce 2,4 m (1: neon, 2: ciepla)",
+   "ziarno": 1,
+   "trojkaty": 20,
+   "lampy": [],
+   "rzut": {
+    "min": [
+     -1.2,
+     -0.075
+    ],
+    "max": [
+     1.2,
+     0.075
+    ],
+    "r": 1.202
+   },
+   "wysokosc": 0.045,
+   "dol": 0
+  },
+  {
+   "nazwa": "prop__listwa-2",
+   "rodzina": "listwa",
+   "wariant": 2,
+   "kategoria": "swiatlo",
+   "kotwica": "grunt",
+   "opis": "listwa swietlna w posadzce 2,4 m (1: neon, 2: ciepla)",
+   "ziarno": 1,
+   "trojkaty": 20,
+   "lampy": [],
+   "rzut": {
+    "min": [
+     -1.2,
+     -0.075
+    ],
+    "max": [
+     1.2,
+     0.075
+    ],
+    "r": 1.202
+   },
+   "wysokosc": 0.045,
+   "dol": 0
+  },
+  {
+   "nazwa": "prop__kinkiet",
+   "rodzina": "kinkiet",
+   "wariant": 1,
+   "kategoria": "swiatlo",
+   "kotwica": "sciana",
+   "opis": "oprawa scienna swiecaca w dol (kotwica: punkt sciany na wysokosci montazu)",
+   "ziarno": 1,
+   "trojkaty": 17,
+   "lampy": [
+    {
+     "p": [
+      0.9,
+      0.0,
+      -0.4
+     ],
+     "barwa": [
+      1.0,
+      0.66,
+      0.34
+     ],
+     "moc": 6.4,
+     "zasieg": 9,
+     "swiatlo": "lampa_c"
+    }
+   ],
+   "rzut": {
+    "min": [
+     0.0,
+     -0.3
+    ],
+    "max": [
+     0.32,
+     0.3
+    ],
+    "r": 0.439
+   },
+   "wysokosc": 0.06,
+   "dol": -0.102
+  },
+  {
+   "nazwa": "prop__lawka",
+   "rodzina": "lawka",
+   "wariant": 1,
+   "kategoria": "meble",
+   "kotwica": "grunt",
+   "opis": "lawka 2 m: plyta na dwoch wspornikach, poswiata pod siedziskiem",
+   "ziarno": 1,
+   "trojkaty": 146,
+   "lampy": [],
+   "rzut": {
+    "min": [
+     -0.351,
+     -1.0
+    ],
+    "max": [
+     0.27,
+     1.0
+    ],
+    "r": 1.022
+   },
+   "wysokosc": 0.968,
+   "dol": 0
+  },
+  {
+   "nazwa": "prop__lawka_luk-1",
+   "rodzina": "lawka_luk",
+   "wariant": 1,
+   "kategoria": "meble",
+   "kotwica": "srodek_luku",
+   "opis": "lawka na luku, siedzisko do srodka; 1: promien 3 m, 100 st. (wokol donicy), 2: promien 5 m, 64 st. (wokol fontanny 7 m); kotwica = srodek luku",
+   "ziarno": 1,
+   "trojkaty": 240,
+   "lampy": [],
+   "rzut": {
+    "min": [
+     1.761,
+     -2.497
+    ],
+    "max": [
+     3.27,
+     2.497
+    ],
+    "r": 3.27
+   },
+   "wysokosc": 0.92,
+   "dol": 0.0
+  },
+  {
+   "nazwa": "prop__lawka_luk-2",
+   "rodzina": "lawka_luk",
+   "wariant": 2,
+   "kategoria": "meble",
+   "kotwica": "srodek_luku",
+   "opis": "lawka na luku, siedzisko do srodka; 1: promien 3 m, 100 st. (wokol donicy), 2: promien 5 m, 64 st. (wokol fontanny 7 m); kotwica = srodek luku",
+   "ziarno": 1,
+   "trojkaty": 280,
+   "lampy": [],
+   "rzut": {
+    "min": [
+     4.02,
+     -2.787
+    ],
+    "max": [
+     5.26,
+     2.787
+    ],
+    "r": 5.27
+   },
+   "wysokosc": 0.92,
+   "dol": 0.0
+  },
+  {
+   "nazwa": "prop__stol",
+   "rodzina": "stol",
+   "wariant": 1,
+   "kategoria": "meble",
+   "kotwica": "grunt",
+   "opis": "stol szesciokatny z gniazdem ladowania i trzema siedziskami",
+   "ziarno": 1,
+   "trojkaty": 324,
+   "lampy": [],
+   "rzut": {
+    "min": [
+     -1.329,
+     -1.52
+    ],
+    "max": [
+     1.329,
+     0.88
+    ],
+    "r": 1.52
+   },
+   "wysokosc": 0.765,
+   "dol": 0.0
+  },
+  {
+   "nazwa": "prop__donica-1",
+   "rodzina": "donica",
+   "wariant": 1,
+   "kategoria": "zielen",
+   "kotwica": "grunt",
+   "opis": "donica 2,2 m z siedziskiem (1: krzewy, 2: iglak i trawy)",
+   "ziarno": 1,
+   "trojkaty": 336,
+   "lampy": [],
+   "rzut": {
+    "min": [
+     -1.1,
+     -1.1
+    ],
+    "max": [
+     1.34,
+     1.1
+    ],
+    "r": 1.512
+   },
+   "wysokosc": 1.32,
+   "dol": 0
+  },
+  {
+   "nazwa": "prop__donica-2",
+   "rodzina": "donica",
+   "wariant": 2,
+   "kategoria": "zielen",
+   "kotwica": "grunt",
+   "opis": "donica 2,2 m z siedziskiem (1: krzewy, 2: iglak i trawy)",
+   "ziarno": 1,
+   "trojkaty": 417,
+   "lampy": [],
+   "rzut": {
+    "min": [
+     -1.1,
+     -1.1
+    ],
+    "max": [
+     1.34,
+     1.124
+    ],
+    "r": 1.512
+   },
+   "wysokosc": 2.985,
+   "dol": 0
+  },
+  {
+   "nazwa": "prop__zywoplot",
+   "rodzina": "zywoplot",
+   "wariant": 1,
+   "kategoria": "zielen",
+   "kotwica": "grunt",
+   "opis": "donica-zywoplot 4 m (przegroda)",
+   "ziarno": 1,
+   "trojkaty": 296,
+   "lampy": [],
+   "rzut": {
+    "min": [
+     -0.483,
+     -2.0
+    ],
+    "max": [
+     0.464,
+     2.0
+    ],
+    "r": 2.025
+   },
+   "wysokosc": 1.398,
+   "dol": 0
+  },
+  {
+   "nazwa": "prop__drzewo-1",
+   "rodzina": "drzewo",
+   "wariant": 1,
+   "kategoria": "zielen",
+   "kotwica": "grunt",
+   "opis": "drzewo w kracie z podswietleniem korony (1: szerokie, 2: parasol, 3: kolumnowe), 6,5-9 m",
+   "ziarno": 1,
+   "trojkaty": 464,
+   "lampy": [
+    {
+     "p": [
+      0.0,
+      0.0,
+      1.74
+     ],
+     "barwa": [
+      1.0,
+      0.66,
+      0.34
+     ],
+     "moc": 3.6,
+     "zasieg": 7.5,
+     "swiatlo": "lampa_c"
+    }
+   ],
+   "rzut": {
+    "min": [
+     -2.538,
+     -3.135
+    ],
+    "max": [
+     2.743,
+     2.852
+    ],
+    "r": 3.161
+   },
+   "wysokosc": 7.938,
+   "dol": 0
+  },
+  {
+   "nazwa": "prop__drzewo-2",
+   "rodzina": "drzewo",
+   "wariant": 2,
+   "kategoria": "zielen",
+   "kotwica": "grunt",
+   "opis": "drzewo w kracie z podswietleniem korony (1: szerokie, 2: parasol, 3: kolumnowe), 6,5-9 m",
+   "ziarno": 1,
+   "trojkaty": 472,
+   "lampy": [
+    {
+     "p": [
+      0.0,
+      0.0,
+      2.31
+     ],
+     "barwa": [
+      1.0,
+      0.66,
+      0.34
+     ],
+     "moc": 3.6,
+     "zasieg": 7.5,
+     "swiatlo": "lampa_c"
+    }
+   ],
+   "rzut": {
+    "min": [
+     -3.048,
+     -2.823
+    ],
+    "max": [
+     2.204,
+     3.346
+    ],
+    "r": 3.449
+   },
+   "wysokosc": 6.609,
+   "dol": 0
+  },
+  {
+   "nazwa": "prop__drzewo-3",
+   "rodzina": "drzewo",
+   "wariant": 3,
+   "kategoria": "zielen",
+   "kotwica": "grunt",
+   "opis": "drzewo w kracie z podswietleniem korony (1: szerokie, 2: parasol, 3: kolumnowe), 6,5-9 m",
+   "ziarno": 1,
+   "trojkaty": 472,
+   "lampy": [
+    {
+     "p": [
+      0.0,
+      0.0,
+      1.2
+     ],
+     "barwa": [
+      1.0,
+      0.66,
+      0.34
+     ],
+     "moc": 3.6,
+     "zasieg": 7.5,
+     "swiatlo": "lampa_c"
+    }
+   ],
+   "rzut": {
+    "min": [
+     -1.216,
+     -1.326
+    ],
+    "max": [
+     1.146,
+     1.107
+    ],
+    "r": 1.355
+   },
+   "wysokosc": 8.677,
+   "dol": 0
+  },
+  {
+   "nazwa": "prop__ogrod_pionowy",
+   "rodzina": "ogrod_pionowy",
+   "wariant": 1,
+   "kategoria": "zielen",
+   "kotwica": "grunt",
+   "opis": "wieza hydroponiczna: cztery misy z roslinami pod lampami wzrostu, 3,4 m",
+   "ziarno": 1,
+   "trojkaty": 998,
+   "lampy": [
+    {
+     "p": [
+      0.0,
+      0.0,
+      2.0
+     ],
+     "barwa": [
+      1.0,
+      0.12,
+      0.62
+     ],
+     "moc": 1.6,
+     "zasieg": 4.5,
+     "swiatlo": "neon_b"
+    }
+   ],
+   "rzut": {
+    "min": [
+     -0.62,
+     -0.62
+    ],
+    "max": [
+     0.62,
+     0.625
+    ],
+    "r": 0.644
+   },
+   "wysokosc": 3.52,
+   "dol": 0
+  },
+  {
+   "nazwa": "prop__kopula",
+   "rodzina": "kopula",
+   "wariant": 1,
+   "kategoria": "plac_zabaw",
+   "kotwica": "grunt",
+   "opis": "kopula do wspinania (geoda, srednica 5 m) z panelami scianki",
+   "ziarno": 1,
+   "trojkaty": 1000,
+   "lampy": [
+    {
+     "p": [
+      0.0,
+      0.0,
+      4.0
+     ],
+     "barwa": [
+      1.0,
+      0.66,
+      0.34
+     ],
+     "moc": 10.4,
+     "zasieg": 9,
+     "swiatlo": "lampa_c"
+    }
+   ],
+   "rzut": {
+    "min": [
+     -2.478,
+     -2.6
+    ],
+    "max": [
+     2.478,
+     2.6
+    ],
+    "r": 2.622
+   },
+   "wysokosc": 2.44,
+   "dol": 0
+  },
+  {
+   "nazwa": "prop__zjezdzalnia",
+   "rodzina": "zjezdzalnia",
+   "wariant": 1,
+   "kategoria": "plac_zabaw",
+   "kotwica": "grunt",
+   "opis": "wieza z kapsula i zjezdzalnia-rura po spirali, 3,9 m",
+   "ziarno": 1,
+   "trojkaty": 798,
+   "lampy": [
+    {
+     "p": [
+      0.0,
+      0.0,
+      2.9
+     ],
+     "barwa": [
+      1.0,
+      0.66,
+      0.34
+     ],
+     "moc": 4.0,
+     "zasieg": 6,
+     "swiatlo": "lampa_c"
+    }
+   ],
+   "rzut": {
+    "min": [
+     -2.096,
+     -2.015
+    ],
+    "max": [
+     4.763,
+     2.012
+    ],
+    "r": 4.763
+   },
+   "wysokosc": 3.93,
+   "dol": -0.059
+  },
+  {
+   "nazwa": "prop__hustawka",
+   "rodzina": "hustawka",
+   "wariant": 1,
+   "kategoria": "plac_zabaw",
+   "kotwica": "grunt",
+   "opis": "hustawka na jednym luku: gniazdo i deska, rozpietosc 4,6 m",
+   "ziarno": 1,
+   "trojkaty": 344,
+   "lampy": [
+    {
+     "p": [
+      0.0,
+      0.0,
+      2.4
+     ],
+     "barwa": [
+      1.0,
+      0.66,
+      0.34
+     ],
+     "moc": 2.4,
+     "zasieg": 5,
+     "swiatlo": "lampa_c"
+    }
+   ],
+   "rzut": {
+    "min": [
+     -0.44,
+     -2.5
+    ],
+    "max": [
+     0.68,
+     2.5
+    ],
+    "r": 2.507
+   },
+   "wysokosc": 3.174,
+   "dol": -0.028
+  },
+  {
+   "nazwa": "prop__altana",
+   "rodzina": "altana",
+   "wariant": 1,
+   "kategoria": "zadaszenie",
+   "kotwica": "grunt",
+   "opis": "altana 6 x 4 m: dach z ogniwami na dwoch ramach, ekran z lameli, lawa",
+   "ziarno": 1,
+   "trojkaty": 646,
+   "lampy": [
+    {
+     "p": [
+      0.3,
+      0.0,
+      2.5
+     ],
+     "barwa": [
+      1.0,
+      0.66,
+      0.34
+     ],
+     "moc": 6.0,
+     "zasieg": 9,
+     "swiatlo": "lampa_c"
+    }
+   ],
+   "rzut": {
+    "min": [
+     -2.1,
+     -3.2
+    ],
+    "max": [
+     2.5,
+     3.2
+    ],
+    "r": 3.883
+   },
+   "wysokosc": 3.225,
+   "dol": 0
+  },
+  {
+   "nazwa": "prop__stacja_ladowania",
+   "rodzina": "stacja_ladowania",
+   "wariant": 1,
+   "kategoria": "transport",
+   "kotwica": "grunt",
+   "opis": "wiata ladowania malych pojazdow: cztery gniazda, dwa pojazdy",
+   "ziarno": 1,
+   "trojkaty": 498,
+   "lampy": [
+    {
+     "p": [
+      0.2,
+      0.0,
+      2.1
+     ],
+     "barwa": [
+      1.0,
+      0.66,
+      0.34
+     ],
+     "moc": 4.0,
+     "zasieg": 7,
+     "swiatlo": "lampa_c"
+    }
+   ],
+   "rzut": {
+    "min": [
+     -1.05,
+     -2.65
+    ],
+    "max": [
+     1.35,
+     2.65
+    ],
+    "r": 2.869
+   },
+   "wysokosc": 2.625,
+   "dol": 0
+  },
+  {
+   "nazwa": "prop__fontanna",
+   "rodzina": "fontanna",
+   "wariant": 1,
+   "kategoria": "woda",
+   "kotwica": "grunt",
+   "opis": "fontanna 7 m: dwie misy, trzy stele z welonem wody, osiem strug, linia neonu przy lustrze",
+   "ziarno": 1,
+   "trojkaty": 537,
+   "lampy": [
+    {
+     "p": [
+      0.0,
+      0.0,
+      3.0
+     ],
+     "barwa": [
+      1.0,
+      0.66,
+      0.34
+     ],
+     "moc": 8.0,
+     "zasieg": 9,
+     "swiatlo": "lampa_c"
+    },
+    {
+     "p": [
+      0.0,
+      0.0,
+      1.2
+     ],
+     "barwa": [
+      0.1,
+      0.85,
+      1.0
+     ],
+     "moc": 2.0,
+     "zasieg": 6,
+     "swiatlo": "neon_a"
+    }
+   ],
+   "rzut": {
+    "min": [
+     -3.5,
+     -3.5
+    ],
+    "max": [
+     3.5,
+     3.5
+    ],
+    "r": 3.5
+   },
+   "wysokosc": 3.7,
+   "dol": 0.0
+  },
+  {
+   "nazwa": "prop__automat",
+   "rodzina": "automat",
+   "wariant": 1,
+   "kategoria": "uslugi",
+   "kotwica": "grunt",
+   "opis": "automat sprzedajacy 2 m z podswietlonymi polkami",
+   "ziarno": 1,
+   "trojkaty": 92,
+   "lampy": [
+    {
+     "p": [
+      1.3,
+      0.0,
+      1.5
+     ],
+     "barwa": [
+      1.0,
+      0.66,
+      0.34
+     ],
+     "moc": 1.6,
+     "zasieg": 4.5,
+     "swiatlo": "lampa_c"
+    }
+   ],
+   "rzut": {
+    "min": [
+     -0.37,
+     -0.6
+    ],
+    "max": [
+     0.374,
+     0.6
+    ],
+    "r": 0.671
+   },
+   "wysokosc": 2.02,
+   "dol": 0
+  },
+  {
+   "nazwa": "prop__kiosk",
+   "rodzina": "kiosk",
+   "wariant": 1,
+   "kategoria": "uslugi",
+   "kotwica": "grunt",
+   "opis": "kiosk-kapsula 3,2 x 2,4 m z lada, markiza i szyldem na dachu",
+   "ziarno": 1,
+   "trojkaty": 208,
+   "lampy": [
+    {
+     "p": [
+      2.0,
+      0.0,
+      1.9
+     ],
+     "barwa": [
+      1.0,
+      0.66,
+      0.34
+     ],
+     "moc": 3.6,
+     "zasieg": 7,
+     "swiatlo": "lampa_c"
+    }
+   ],
+   "rzut": {
+    "min": [
+     -1.33,
+     -1.85
+    ],
+    "max": [
+     2.155,
+     1.85
+    ],
+    "r": 2.466
+   },
+   "wysokosc": 3.52,
+   "dol": 0
+  },
+  {
+   "nazwa": "prop__paczkomat",
+   "rodzina": "paczkomat",
+   "wariant": 1,
+   "kategoria": "uslugi",
+   "kotwica": "przy_scianie",
+   "opis": "paczkomat 4 m z portem dronow na dachu",
+   "ziarno": 1,
+   "trojkaty": 437,
+   "lampy": [
+    {
+     "p": [
+      1.3,
+      0.0,
+      2.0
+     ],
+     "barwa": [
+      1.0,
+      0.66,
+      0.34
+     ],
+     "moc": 3.6,
+     "zasieg": 7,
+     "swiatlo": "lampa_c"
+    }
+   ],
+   "rzut": {
+    "min": [
+     -0.8,
+     -2.05
+    ],
+    "max": [
+     1.1,
+     2.05
+    ],
+    "r": 2.326
+   },
+   "wysokosc": 3.27,
+   "dol": 0
+  },
+  {
+   "nazwa": "prop__tablica",
+   "rodzina": "tablica",
+   "wariant": 1,
+   "kategoria": "informacja",
+   "kotwica": "grunt",
+   "opis": "totem informacyjny 2,9 m z ekranem z blokow swiatla",
+   "ziarno": 1,
+   "trojkaty": 78,
+   "lampy": [
+    {
+     "p": [
+      0.9,
+      0.0,
+      1.8
+     ],
+     "barwa": [
+      0.1,
+      0.85,
+      1.0
+     ],
+     "moc": 1.2,
+     "zasieg": 4,
+     "swiatlo": "neon_a"
+    },
+    {
+     "p": [
+      -0.9,
+      0.0,
+      1.8
+     ],
+     "barwa": [
+      0.1,
+      0.85,
+      1.0
+     ],
+     "moc": 1.2,
+     "zasieg": 4,
+     "swiatlo": "neon_a"
+    }
+   ],
+   "rzut": {
+    "min": [
+     -0.2,
+     -0.56
+    ],
+    "max": [
+     0.2,
+     0.56
+    ],
+    "r": 0.595
+   },
+   "wysokosc": 2.9,
+   "dol": 0
+  },
+  {
+   "nazwa": "prop__szyld-1",
+   "rodzina": "szyld",
+   "wariant": 1,
+   "kategoria": "informacja",
+   "kotwica": "sciana",
+   "opis": "szyld scienny (1, 2: semafor pionowy z neonem; 3: tablica nad wejsciem); kotwica = punkt sciany, dol szyldu",
+   "ziarno": 1,
+   "trojkaty": 122,
+   "lampy": [
+    {
+     "p": [
+      0.7,
+      0.9,
+      1.3
+     ],
+     "barwa": [
+      0.1,
+      0.85,
+      1.0
+     ],
+     "moc": 1.2,
+     "zasieg": 5,
+     "swiatlo": "neon_a"
+    },
+    {
+     "p": [
+      0.7,
+      -0.9,
+      1.3
+     ],
+     "barwa": [
+      0.1,
+      0.85,
+      1.0
+     ],
+     "moc": 1.2,
+     "zasieg": 5,
+     "swiatlo": "neon_a"
+    }
+   ],
+   "rzut": {
+    "min": [
+     0.0,
+     -0.075
+    ],
+    "max": [
+     1.11,
+     0.075
+    ],
+    "r": 1.113
+   },
+   "wysokosc": 2.66,
+   "dol": -0.06
+  },
+  {
+   "nazwa": "prop__szyld-2",
+   "rodzina": "szyld",
+   "wariant": 2,
+   "kategoria": "informacja",
+   "kotwica": "sciana",
+   "opis": "szyld scienny (1, 2: semafor pionowy z neonem; 3: tablica nad wejsciem); kotwica = punkt sciany, dol szyldu",
+   "ziarno": 1,
+   "trojkaty": 118,
+   "lampy": [
+    {
+     "p": [
+      0.7,
+      0.9,
+      1.3
+     ],
+     "barwa": [
+      1.0,
+      0.12,
+      0.62
+     ],
+     "moc": 1.2,
+     "zasieg": 5,
+     "swiatlo": "neon_b"
+    },
+    {
+     "p": [
+      0.7,
+      -0.9,
+      1.3
+     ],
+     "barwa": [
+      1.0,
+      0.12,
+      0.62
+     ],
+     "moc": 1.2,
+     "zasieg": 5,
+     "swiatlo": "neon_b"
+    }
+   ],
+   "rzut": {
+    "min": [
+     0.0,
+     -0.075
+    ],
+    "max": [
+     1.11,
+     0.075
+    ],
+    "r": 1.113
+   },
+   "wysokosc": 2.66,
+   "dol": -0.06
+  },
+  {
+   "nazwa": "prop__szyld-3",
+   "rodzina": "szyld",
+   "wariant": 3,
+   "kategoria": "informacja",
+   "kotwica": "sciana",
+   "opis": "szyld scienny (1, 2: semafor pionowy z neonem; 3: tablica nad wejsciem); kotwica = punkt sciany, dol szyldu",
+   "ziarno": 1,
+   "trojkaty": 42,
+   "lampy": [
+    {
+     "p": [
+      1.0,
+      0.0,
+      0.2
+     ],
+     "barwa": [
+      1.0,
+      0.66,
+      0.34
+     ],
+     "moc": 2.4,
+     "zasieg": 6,
+     "swiatlo": "lampa_c"
+    }
+   ],
+   "rzut": {
+    "min": [
+     0.0,
+     -1.7
+    ],
+    "max": [
+     0.144,
+     1.7
+    ],
+    "r": 1.706
+   },
+   "wysokosc": 0.66,
+   "dol": 0
+  },
+  {
+   "nazwa": "prop__wywietrznik",
+   "rodzina": "wywietrznik",
+   "wariant": 1,
+   "kategoria": "technika",
+   "kotwica": "grunt",
+   "opis": "czerpnia wentylacji podium: beczka z zaluzjami i daszkiem, 2,7 m",
+   "ziarno": 1,
+   "trojkaty": 484,
+   "lampy": [],
+   "rzut": {
+    "min": [
+     -1.12,
+     -1.065
+    ],
+    "max": [
+     1.12,
+     1.065
+    ],
+    "r": 1.12
+   },
+   "wysokosc": 2.74,
+   "dol": 0.0
+  },
+  {
+   "nazwa": "prop__skrzynka",
+   "rodzina": "skrzynka",
+   "wariant": 1,
+   "kategoria": "technika",
+   "kotwica": "przy_scianie",
+   "opis": "szafa zasilania 1,5 m z diodami stanu i przewodem w grunt",
+   "ziarno": 1,
+   "trojkaty": 166,
+   "lampy": [],
+   "rzut": {
+    "min": [
+     -0.27,
+     -1.023
+    ],
+    "max": [
+     0.297,
+     0.785
+    ],
+    "r": 1.026
+   },
+   "wysokosc": 1.42,
+   "dol": 0
+  },
+  {
+   "nazwa": "prop__maszt",
+   "rodzina": "maszt",
+   "wariant": 1,
+   "kategoria": "technika",
+   "kotwica": "grunt",
+   "opis": "maszt czujnikow i lacznosci 5,6 m",
+   "ziarno": 1,
+   "trojkaty": 199,
+   "lampy": [],
+   "rzut": {
+    "min": [
+     -0.407,
+     -0.442
+    ],
+    "max": [
+     0.415,
+     0.28
+    ],
+    "r": 0.444
+   },
+   "wysokosc": 5.65,
+   "dol": 0
+  },
+  {
+   "nazwa": "prop__tunel_dostaw",
+   "rodzina": "tunel_dostaw",
+   "wariant": 1,
+   "kategoria": "technika",
+   "kotwica": "sciana",
+   "opis": "portal tunelu dostaw w scianie podium: brama segmentowa uchylona, 6,4 x 4,4 m",
+   "ziarno": 1,
+   "trojkaty": 137,
+   "lampy": [
+    {
+     "p": [
+      1.4,
+      0.0,
+      2.6
+     ],
+     "barwa": [
+      0.92,
+      0.96,
+      1.0
+     ],
+     "moc": 6.4,
+     "zasieg": 9,
+     "swiatlo": "lampa_b"
+    }
+   ],
+   "rzut": {
+    "min": [
+     -0.05,
+     -3.2
+    ],
+    "max": [
+     3.65,
+     3.2
+    ],
+    "r": 4.481
+   },
+   "wysokosc": 4.4,
+   "dol": 0
+  },
+  {
+   "nazwa": "prop__slupek",
+   "rodzina": "slupek",
+   "wariant": 1,
+   "kategoria": "ograniczniki",
+   "kotwica": "grunt",
+   "opis": "slupek 0,9 m z obrecza swiatla",
+   "ziarno": 1,
+   "trojkaty": 80,
+   "lampy": [],
+   "rzut": {
+    "min": [
+     -0.14,
+     -0.121
+    ],
+    "max": [
+     0.14,
+     0.121
+    ],
+    "r": 0.14
+   },
+   "wysokosc": 0.875,
+   "dol": 0.0
+  },
+  {
+   "nazwa": "prop__barierka",
+   "rodzina": "barierka",
+   "wariant": 1,
+   "kategoria": "ograniczniki",
+   "kotwica": "grunt",
+   "opis": "barierka szklana 2 m",
+   "ziarno": 1,
+   "trojkaty": 56,
+   "lampy": [],
+   "rzut": {
+    "min": [
+     -0.04,
+     -1.0
+    ],
+    "max": [
+     0.04,
+     1.0
+    ],
+    "r": 1.001
+   },
+   "wysokosc": 1.08,
+   "dol": 0
+  },
+  {
+   "nazwa": "prop__ladowisko",
+   "rodzina": "ladowisko",
+   "wariant": 1,
+   "kategoria": "transport",
+   "kotwica": "grunt",
+   "opis": "ladowisko malego pojazdu, srednica 9 m: plyta, oznakowanie, swiatla obwodu, maszt naprowadzania",
+   "ziarno": 1,
+   "trojkaty": 420,
+   "lampy": [
+    {
+     "p": [
+      0.0,
+      0.0,
+      3.2
+     ],
+     "barwa": [
+      0.92,
+      0.96,
+      1.0
+     ],
+     "moc": 7.2,
+     "zasieg": 10,
+     "swiatlo": "lampa_b"
+    }
+   ],
+   "rzut": {
+    "min": [
+     -4.443,
+     -4.443
+    ],
+    "max": [
+     4.443,
+     4.443
+    ],
+    "r": 4.6
+   },
+   "wysokosc": 3.0,
+   "dol": 0
+  },
+  {
+   "nazwa": "prop__dron",
+   "rodzina": "dron",
+   "wariant": 1,
+   "kategoria": "transport",
+   "kotwica": "grunt",
+   "opis": "dron dostawczy na postoju: cztery wirniki w oslonach, zasobnik",
+   "ziarno": 1,
+   "trojkaty": 448,
+   "lampy": [],
+   "rzut": {
+    "min": [
+     -0.96,
+     -0.94
+    ],
+    "max": [
+     0.96,
+     0.94
+    ],
+    "r": 1.203
+   },
+   "wysokosc": 0.6,
+   "dol": -0.007
+  },
+  {
+   "nazwa": "prop__robot",
+   "rodzina": "robot",
+   "wariant": 1,
+   "kategoria": "transport",
+   "kotwica": "grunt",
+   "opis": "robot porzadkowy 0,9 m",
+   "ziarno": 1,
+   "trojkaty": 120,
+   "lampy": [],
+   "rzut": {
+    "min": [
+     -0.46,
+     -0.33
+    ],
+    "max": [
+     0.46,
+     0.33
+    ],
+    "r": 0.506
+   },
+   "wysokosc": 0.6,
+   "dol": 0.02
+  },
+  {
+   "nazwa": "prop__czlowiek-1",
+   "rodzina": "czlowiek",
+   "wariant": 1,
+   "kategoria": "skala",
+   "kotwica": "grunt",
+   "opis": "sylwetka czlowieka 1,65-1,85 m (miara skali; 1, 3: stoi, 2, 4: idzie)",
+   "ziarno": 1,
+   "trojkaty": 168,
+   "lampy": [],
+   "rzut": {
+    "min": [
+     -0.105,
+     -0.265
+    ],
+    "max": [
+     0.16,
+     0.265
+    ],
+    "r": 0.271
+   },
+   "wysokosc": 1.77,
+   "dol": 0.0
+  },
+  {
+   "nazwa": "prop__czlowiek-2",
+   "rodzina": "czlowiek",
+   "wariant": 2,
+   "kategoria": "skala",
+   "kotwica": "grunt",
+   "opis": "sylwetka czlowieka 1,65-1,85 m (miara skali; 1, 3: stoi, 2, 4: idzie)",
+   "ziarno": 1,
+   "trojkaty": 168,
+   "lampy": [],
+   "rzut": {
+    "min": [
+     -0.23,
+     -0.255
+    ],
+    "max": [
+     0.307,
+     0.255
+    ],
+    "r": 0.335
+   },
+   "wysokosc": 1.699,
+   "dol": 0.0
+  },
+  {
+   "nazwa": "prop__czlowiek-3",
+   "rodzina": "czlowiek",
+   "wariant": 3,
+   "kategoria": "skala",
+   "kotwica": "grunt",
+   "opis": "sylwetka czlowieka 1,65-1,85 m (miara skali; 1, 3: stoi, 2, 4: idzie)",
+   "ziarno": 1,
+   "trojkaty": 168,
+   "lampy": [],
+   "rzut": {
+    "min": [
+     -0.097,
+     -0.244
+    ],
+    "max": [
+     0.147,
+     0.244
+    ],
+    "r": 0.249
+   },
+   "wysokosc": 1.628,
+   "dol": 0.0
+  },
+  {
+   "nazwa": "prop__czlowiek-4",
+   "rodzina": "czlowiek",
+   "wariant": 4,
+   "kategoria": "skala",
+   "kotwica": "grunt",
+   "opis": "sylwetka czlowieka 1,65-1,85 m (miara skali; 1, 3: stoi, 2, 4: idzie)",
+   "ziarno": 1,
+   "trojkaty": 168,
+   "lampy": [],
+   "rzut": {
+    "min": [
+     -0.247,
+     -0.273
+    ],
+    "max": [
+     0.33,
+     0.273
+    ],
+    "r": 0.36
+   },
+   "wysokosc": 1.823,
+   "dol": 0.0
+  },
+  {
+   "nazwa": "prop__piaskownica",
+   "rodzina": "piaskownica",
+   "wariant": 1,
+   "kategoria": "plac_zabaw",
+   "kotwica": "grunt",
+   "opis": "piaskownica szesciokatna 4 m z siedziskiem na obrzezu i klockami",
+   "ziarno": 1,
+   "trojkaty": 136,
+   "lampy": [],
+   "rzut": {
+    "min": [
+     -2.1,
+     -1.956
+    ],
+    "max": [
+     2.1,
+     1.93
+    ],
+    "r": 2.1
+   },
+   "wysokosc": 0.539,
+   "dol": 0.0
+  },
+  {
+   "nazwa": "prop__bujak",
+   "rodzina": "bujak",
+   "wariant": 1,
+   "kategoria": "plac_zabaw",
+   "kotwica": "grunt",
+   "opis": "bujak na sprezynie: maly lazik",
+   "ziarno": 1,
+   "trojkaty": 233,
+   "lampy": [],
+   "rzut": {
+    "min": [
+     -0.5,
+     -0.26
+    ],
+    "max": [
+     0.502,
+     0.26
+    ],
+    "r": 0.512
+   },
+   "wysokosc": 0.86,
+   "dol": 0
+  },
+  {
+   "nazwa": "prop__hydrant",
+   "rodzina": "hydrant",
+   "wariant": 1,
+   "kategoria": "technika",
+   "kotwica": "grunt",
+   "opis": "punkt wody i gaszenia 1 m",
+   "ziarno": 1,
+   "trojkaty": 224,
+   "lampy": [],
+   "rzut": {
+    "min": [
+     -0.2,
+     -0.26
+    ],
+    "max": [
+     0.22,
+     0.26
+    ],
+    "r": 0.274
+   },
+   "wysokosc": 0.96,
+   "dol": 0.0
+  },
+  {
+   "nazwa": "prop__rzezba",
+   "rodzina": "rzezba",
+   "wariant": 1,
+   "kategoria": "ozdoby",
+   "kotwica": "grunt",
+   "opis": "rzezba swietlna: trzy luki z linia neonu, 4,5 m",
+   "ziarno": 1,
+   "trojkaty": 498,
+   "lampy": [
+    {
+     "p": [
+      0.0,
+      0.0,
+      2.2
+     ],
+     "barwa": [
+      0.1,
+      0.85,
+      1.0
+     ],
+     "moc": 3.2,
+     "zasieg": 7,
+     "swiatlo": "neon_a"
+    }
+   ],
+   "rzut": {
+    "min": [
+     -1.201,
+     -1.201
+    ],
+    "max": [
+     1.201,
+     1.201
+    ],
+    "r": 1.3
+   },
+   "wysokosc": 4.771,
+   "dol": 0
+  }
+ ]
+}

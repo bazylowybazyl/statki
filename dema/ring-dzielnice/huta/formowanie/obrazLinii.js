@@ -22,6 +22,7 @@ import { zbierzZakres } from '../../../../src/3d/zakresyWysylki.js';
 // (runda 9, „Czysta stal”) warstwa plazmy stacji odzgorzania (1 rysunek, addytywnie) i kanał pola stacji / kurtyny
 import { ODZ_KANAL } from './odzgorzanie.js';
 import { createDescaleGeometry, createDescaleMaterial, createDescaleUniforms } from './odzgorzanieTSL.js';
+import { wytopNodes } from '../wytop/wspolneTSL.js';
 
 const QUAD = new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, -1, 0, 1, 1, 0, -1, 1, 0]);
 
@@ -29,7 +30,7 @@ export class LiniaObraz {
   /**
    * @param {object} o
    * @param {import('three').Group} o.root   grupa w układzie komory
-   * @param {object} o.U                      uniformy wytopu (kamera, słońce, jasność)
+   * @param {object} o.U                      zestaw wartości LINII (kamera, słońce, jasność, metal linii — `createWytopValues`)
    * @param {object} o.zl                     obraz otoczenia (`ZlozenieObraz`: blok świateł linii, kanały pola)
    * @param {object} [o.sparkMaterial]        materiał iskier wytopu (ten sam program — `WytopIskra`)
    * @param {Float32Array} [o.sparkData]      rekordy iskier linii (`createLineSparks().data`)
@@ -37,17 +38,18 @@ export class LiniaObraz {
    */
   constructor({ root, U, zl, sparkMaterial = null, sparkData = null, scaleData = null }) {
     this.U = U;
+    const N = wytopNodes();
     this.zl = zl;
     this.LM = createLineUniforms();
     this.ST = createStationBuffer();
-    this.material = createMetalLineMaterial(U, this.LM, this.ST.node, zl.OU.pole);
+    this.material = createMetalLineMaterial(N, this.LM, this.ST.node, zl.OU.pole);
     this.geometry = createMetalLineGeometry();
     this.mesh = new THREE.Mesh(this.geometry, this.material);
     this.mesh.name = 'Formowanie_pasmo';
     this.mesh.frustumCulled = false;
     root.add(this.mesh);
     // powłoka pola: ta sama siatka stacji, materiał addytywny (po metalu)
-    this.shellMaterial = createFieldShellMaterial(U, this.LM, this.ST.node);
+    this.shellMaterial = createFieldShellMaterial(N, this.LM, this.ST.node);
     this.shell = new THREE.Mesh(this.geometry, this.shellMaterial);
     this.shell.name = 'Formowanie_pole';
     this.shell.frustumCulled = false;
@@ -86,13 +88,15 @@ export class LiniaObraz {
       g.setAttribute('iB', new THREE.InterleavedBufferAttribute(buf, 4, 4));
       g.setAttribute('iC', new THREE.InterleavedBufferAttribute(buf, 4, 8));
       g.instanceCount = 0;
-      const m = new THREE.Mesh(g, createScaleMaterial(U));
+      const m = new THREE.Mesh(g, createScaleMaterial(N));
       m.name = 'Walcownia_zgorzelina';
       m.frustumCulled = false;
       m.renderOrder = 3;
       root.add(m);
       this.scale = { mesh: m, buf, g };
     }
+    // zestaw wartości linii na każdej siatce linii (węzły wytopu czytają `userData.wytop`)
+    for (const m of [this.mesh, this.shell, this.descale, this.sparks && this.sparks.mesh, this.scale && this.scale.mesh]) if (m) m.userData.wytop = U;
     this.gateLamp = 0;
     this.tunnelLamp = 0;
     /** (poprawki rundy 7) spadek temperatury lica skorupy w poprzek taśmy (`SKORUPA` w `pasmoTSL.js`): 1 — włączony, 0 — A/B */
@@ -251,7 +255,8 @@ export class LiniaObraz {
       // chłodzenie C1 dla miedzi (χ · k_metal) to większy wydatek chłodziwa — przejmowanie rośnie wolniej niż wydatek
       // (h ∝ √(χ − 1) względem stali), więc lico panelu przy miedzi nie jest ~3× jaśniejsze, a stal świeci czytelnie
       const xm = L[LIN_STAN.resX];
-      const kM = METAL_FIZ[0].kMetal + (METAL_FIZ[1].kMetal - METAL_FIZ[0].kMetal) * xm;
+      // (bateria, etap 1) k_metal składu błony (glin: przewodzenie przez szczelinę pola)
+      const kM = METAL_FIZ[0].kMetal + (METAL_FIZ[1].kMetal - METAL_FIZ[0].kMetal) * xm + (METAL_FIZ[2].kMetal - METAL_FIZ[0].kMetal) * L[LIN_STAN.resAl];
       const hC1 = Math.sqrt(Math.max(PASMO.chillC1 * kM - 1, 1e-3) / (PASMO.chillC1 - 1));
       const C1e = LINIA.chill.C1[1];
       const dxb = (CHLODNICE.x1 - CHLODNICE.x0) / CHLODNICE.n;

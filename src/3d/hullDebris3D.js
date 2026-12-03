@@ -16,7 +16,7 @@ import { RenderWorld } from '../render/renderWorld.js';
 import {
   Fn, If, Discard, float, vec2, vec3, vec4, attribute, varying,
   positionGeometry, normalGeometry, modelViewMatrix, cameraProjectionMatrix, frontFacing, screenCoordinate,
-  cos, sin, cross, dot, exp, floor, fract, max, min, mix, normalize, pow, select, smoothstep
+  abs, cos, sin, cross, dot, exp, floor, fract, length, max, min, mix, normalize, pow, select, smoothstep, texture
 } from 'three/tsl';
 import { Core3D } from './core3d.js';
 import { createMetalDebrisGeometry } from './metalDebrisGeometry.js';
@@ -26,6 +26,7 @@ import { sunFill, sunVisibility } from './hexShips3D.tsl.js';
 import { zbierzZakres } from './zakresyWysylki.js';
 // Losowość warstwy efektów (zadanie 23): wizualia nie zużywają Math.random gry — przebieg rozgrywki nie zależy od obrazu.
 import { fxRandom } from './fx/fxRandom.js';
+import { fxNoise } from './fx/noise.js';
 
 export const HULL_DEBRIS_CAPACITY = 8192;
 export const HULL_DEBRIS_LIFE = 8;
@@ -54,7 +55,17 @@ function createHullDebrisMaterial() {
 
   const age = uniforms.uTime.sub(aInfo.x);
   const life = aInfo.z;
-  const angle = aShape.w.add(aRot.w.mul(age));
+  // Ujemna faza oznacza panel okrętu. Startuje od strony zawiasu,
+  // z uniesioną wolną krawędzią, potem koziołkuje wokół własnej osi.
+  const attached = aShape.w.lessThan(0);
+  const heading = aShape.w.negate().sub(1);
+  const ch = cos(heading), sh = sin(heading);
+  const atRelease = (v) => {
+    const x = v.x.mul(0.72).sub(v.y.mul(0.694));
+    return select(attached, vec3(x.mul(ch).add(v.z.mul(sh)), x.mul(sh).sub(v.z.mul(ch)),
+      v.x.mul(0.694).add(v.y.mul(0.72))), v);
+  };
+  const angle = select(attached, float(0), aShape.w).add(aRot.w.mul(age));
   const axis = normalize(aRot.xyz.add(vec3(1e-6, 0.0, 0.0)));
   const c = cos(angle);
   const s = sin(angle);
@@ -63,17 +74,18 @@ function createHullDebrisMaterial() {
   const vertexNode = Fn(() => {
     const center = aStart.add(aVel.mul(float(1.0).sub(exp(age.mul(-0.6))).div(0.6)));
     const p = positionGeometry.mul(aShape.xyz).mul(aInfo.y);
-    const clip = cameraProjectionMatrix.mul(modelViewMatrix.mul(vec4(center.add(rodrigues(p)), 1.0)));
+    const clip = cameraProjectionMatrix.mul(modelViewMatrix.mul(vec4(center.add(rodrigues(atRelease(p))), 1.0)));
     // Poza życiem — poza obcięciem (vec4(2, 2, 2, 1) z GLSL).
     return select(age.lessThan(0.0).or(age.greaterThanEqual(life)), vec4(2.0, 2.0, 2.0, 1.0), clip);
   })();
 
   // Normalna w układzie sceny (mesh bez obrotu) — światło słońca liczone w nim.
-  const vNormal = varying(rodrigues(normalize(normalGeometry.div(aShape.xyz))), 'vDebrisNormal');
+  const vNormal = varying(rodrigues(atRelease(normalize(normalGeometry.div(aShape.xyz)))), 'vDebrisNormal');
   const vAlpha = varying(float(1.0).sub(smoothstep(life.mul(0.8), life, age)), 'vDebrisAlpha');
   const vLocal = varying(positionGeometry, 'vDebrisLocal');
   const vFace = varying(aFace, 'vDebrisFace');
   const vColor = varying(aColor, 'vDebrisColor');
+  const vSeed = varying(aRot.xy, 'vDebrisSeed');
 
   const fragmentNode = Fn(() => {
     // Szum ditheringu z piksela ekranu (w WebGPU oś y w dół — wzór inny niż w WebGL, to tylko dither).
@@ -86,7 +98,14 @@ function createHullDebrisMaterial() {
     const paint = vColor.mul(mix(1.0, 0.62, min(1.0, vFace.mul(1.8))));
     const color = mix(paint, vec3(0.19, 0.22, 0.25), bare).toVar();
     const scratch = pow(sin(vLocal.x.mul(119.0).add(vLocal.z.mul(19.0))).mul(0.5).add(0.5), 12.0);
-    color.mulAssign(float(1.0).sub(scratch.mul(0.12)));
+    const back = smoothstep(0.35, 0.5, vFace).mul(bare.oneMinus());
+    const grain = texture(fxNoise.tile2D(), vLocal.xz.mul(vec2(1.2, 0.44)).add(vSeed)).rgb;
+    const ribs = smoothstep(0.74, 0.94, cos(vLocal.z.mul(33).add(vLocal.x.mul(4))));
+    const rivet = length(vec2(vLocal.x.sub(0.16), abs(vLocal.z).sub(0.25)));
+    const rivetLip = smoothstep(0.018, 0.032, rivet).mul(smoothstep(0.038, 0.05, rivet).oneMinus());
+    color.mulAssign(grain.r.mul(0.62).add(0.66).sub(scratch.mul(grain.g).mul(0.22)));
+    color.assign(mix(color, vec3(0.032, 0.04, 0.052).mul(grain.g.add(0.42))
+      .add(ribs.mul(grain.b.mul(0.09).add(0.022))).add(rivetLip.mul(0.14)), back));
     const L = uniforms.uLightDir;
     const sunVis = sunVisibility().toVar();
     const diffuse = max(0.0, dot(n, L)).mul(sunVis);
@@ -198,7 +217,7 @@ export const HullDebris3D = {
    * Odłamek w świecie gry (y w dół), prędkość j./s. r, g, b — kolor blachy komórki (sRGB 0–1),
    * scale — rozmiar (bok komórki × ~0,5–0,95), structural = kształtownik zamiast płyty.
    */
-  spawn(x, y, vx, vy, r, g, b, scale, structural, nowSec, z = 0, vz = 0) {
+  spawn(x, y, vx, vy, r, g, b, scale, structural, nowSec, z = 0, vz = 0, heading = NaN) {
     if (!this.ensure()) return;
     if (this._alive() === 0) {
       sceneOriginNearCamera(_origin);
@@ -207,7 +226,7 @@ export const HullDebris3D = {
     const batch = this.batches[structural ? 1 : 0];
     const i = batch.cursor, i3 = i * 3, i4 = i * 4;
     const a = batch.arrays;
-    // z / vz — odłamek bryły 3D spoza płaszczyzny gry (wieża habitatu); kadłuby płaskie: 0 (tor w płaszczyźnie gry).
+    // W bryle z i vz pochodzą z węzła, w płaskim okręcie vz to uniesienie oderwanej blachy.
     a.aStart[i3] = x - this.originX; a.aStart[i3 + 1] = -y - this.originY; a.aStart[i3 + 2] = Number(z) || 0;
     a.aVel[i3] = vx; a.aVel[i3 + 1] = -vy; a.aVel[i3 + 2] = Number(vz) || 0;
     a.aRot[i4] = fxRandom.next() * 2 - 1; a.aRot[i4 + 1] = fxRandom.next() * 2 - 1; a.aRot[i4 + 2] = fxRandom.next() * 2 - 1;
@@ -218,6 +237,11 @@ export const HullDebris3D = {
     a.aShape[i4 + 1] = 0.5 + fxRandom.next() * 0.9;
     a.aShape[i4 + 2] = 0.55 + fxRandom.next() * 0.8;
     a.aShape[i4 + 3] = fxRandom.next() * Math.PI * 2;
+    if (!structural && Number.isFinite(heading)) {
+      const turn = Math.PI * 2;
+      a.aInfo[i3 + 1] *= 0.81;
+      a.aShape[i4 + 3] = -1 - (heading - Math.floor(heading / turn) * turn);
+    }
     if (!batch.alive) batch.first = i;
     if (batch.alive === batch.capacity) batch.first = (batch.first + 1) % batch.capacity;
     else batch.alive++;
@@ -284,6 +308,6 @@ export const HullDebris3D = {
 if (typeof window !== 'undefined') {
   window.HullDebris3D = HullDebris3D;
   // Wołane z hullBodies (onNodeDebris) — gra, y w dół.
-  window.spawnHullDebris = (x, y, vx, vy, r, g, b, scale, structural, z = 0, vz = 0) =>
-    HullDebris3D.spawn(x, y, vx, vy, r, g, b, scale, structural, Core3D.frameNowMs() * 0.001, z, vz);
+  window.spawnHullDebris = (x, y, vx, vy, r, g, b, scale, structural, z = 0, vz = 0, heading = NaN) =>
+    HullDebris3D.spawn(x, y, vx, vy, r, g, b, scale, structural, Core3D.frameNowMs() * 0.001, z, vz, heading);
 }

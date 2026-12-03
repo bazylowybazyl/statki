@@ -63,6 +63,7 @@ export const HALO_UNIFORM_TYPES = Object.freeze({
   uSkyBoost: 'float',
   uAirOn: 'float',
   uCamLocal: 'vec3',
+  uOrthoEyeDz: 'float',
   uRefRel: 'vec3',
   uRefBasis: 'vec4',
   uLayers: 'vec4',
@@ -712,11 +713,20 @@ const fRelFromPolar = hf('haloRelFromPolar', 'vec3', [['dTheta', 'float'], ['dr'
 });
 // Rzut: bez translacji modelu (host liczy uCamLocal/uRefRel w układzie ringu),
 // obrót grupy przez część 3×3 macierzy świata. Wklejane (macierze kamery i obiektu).
-export const haloProjectRel = (relLocal) => {
+// OKO PASSA ORTHO (eyeDz = uOrthoEyeDz): host liczy RTE względem oka kamery ringu (perspektywa — wysokość z FOV
+// i zoomu), a passy ortho Core3D (FG; przy pochylonej kamerze też `ringTilt`) mają oko na wysokości ORTHO_CAM_Z. Obie
+// kamery patrzą pionowo w dół z tym samym obrotem kadru, więc różnica oczu to (0, 0, eyeDz) także w osiach widoku —
+// dochodzi tylko w kamerze ortho (P[3][3] = 1; w perspektywie 0 — tam oko passa = oko ringu). Bez niej ścięcie
+// pochylenia (tiltProjection: z świata = z widoku + wysokość oka passa) przesuwało bryły o (ORTHO_CAM_Z − h) · sin
+// — górna ściana i dach ringu w FG lądowały poza kadrem.
+const haloProjectRelEye = (relLocal, eyeDz) => {
   const world = modelWorldMatrix.mul(vec4(relLocal, 0.0)).xyz;
   const view = cameraViewMatrix.mul(vec4(world, 0.0)).xyz;
-  return cameraProjectionMatrix.mul(vec4(view, 1.0));
+  if (!eyeDz) return cameraProjectionMatrix.mul(vec4(view, 1.0));
+  const ortho = cameraProjectionMatrix.element(int(3)).w;
+  return cameraProjectionMatrix.mul(vec4(view.add(vec3(0.0, 0.0, eyeDz.mul(ortho))), 1.0));
 };
+export const haloProjectRel = (relLocal) => haloProjectRelEye(relLocal, null);
 
 // ===========================================================================
 // SURFACE — pomocnik czysty
@@ -748,7 +758,12 @@ export function haloRingTSL(u) {
     if (!enabled) return float(1.0);
     const pp = vec3(p).toVar();
     const d = U.uHabitat.x.mul(length(pp.xy).sub(U.uFgFade.w));
-    const vis = U.uFgFade.x.mul(float(1.0).sub(smoothstep(U.uFgFade.z.sub(30.0), U.uFgFade.z.add(30.0), d))).toVar();
+    // Dach nad wąwozem habitatu (d > 0) chowa się od krawędzi ścian ku podłodze i znika z uFgFade.x; dach nad
+    // PEŁNĄ bryłą kadłuba (d < 0, między podłogą a tyłem kadłuba) zostaje zawsze — pod nim nie ma płaszczyzny lotu
+    // (płyta = przeszkoda), a bryła jest tylko powłoką: bez dachu kamera zaglądała do jej pustego wnętrza
+    // (wieżowce „od spodu” przez podłogę i gwiazdy; reguła ring-halo, „DACH NAD KADŁUBEM”).
+    const trough = U.uFgFade.x.mul(float(1.0).sub(smoothstep(U.uFgFade.z.sub(30.0), U.uFgFade.z.add(30.0), d)));
+    const vis = max(float(1.0).sub(smoothstep(-30.0, 30.0, d)), trough).toVar();
     If(U.uFgFade.y.greaterThan(0.5), () => {
       const dz = U.uCamLocal.z.sub(pp.z).toVar();
       const P = U.uCamLocal.xy.add(pp.xy.sub(U.uCamLocal.xy).mul(U.uCamLocal.z.div(max(dz, 1.0)))).toVar();
@@ -803,7 +818,7 @@ export function haloRingTSL(u) {
     haloFragCoordGL,
     haloInTransitCut: bind(fInTransitCut),
     haloRelFromPolar: bind(fRelFromPolar),
-    haloProjectRel,
+    haloProjectRel: (rel) => haloProjectRelEye(rel, U.uOrthoEyeDz || null),
     haloMapUV: bind(fMapUV),
     haloWrapI,
     haloFgVisibility,

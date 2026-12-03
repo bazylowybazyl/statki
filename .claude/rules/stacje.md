@@ -4,8 +4,7 @@ paths:
   - "src/3d/world3d.js"
   - "src/vfx/shatterMaterial.js"
   - "src/vfx/destruction*.js"
-  - "src/ui/infrastructureUI.js"
-  - "src/buildings/**"
+  - "src/game/stationCapacity.js"
 ---
 
 # Stacje i obiekty świata 3D: rozpad stacji, rozgrzewka
@@ -65,9 +64,9 @@ paths:
 
 - `updateWorld3D(dt, t)` — aktualizacja obiektów świata 3D.
 
-## Siatka infrastruktury stacji (`src/ui/infrastructureUI.js`, ikony `src/buildings/infrastructureView.js`)
+## Pojemności magazynów stacji (`src/game/stationCapacity.js`)
 
-- Zakładka INFRASTRUCTURE tabletu stacji: siatka budynków wokół stacji (doki, stocznie, magazyny, kopalnie i rafinerie, stacja sensorowa; domyślne zestawy Merkurego, Ziemi, Marsa i Jowisza — `InfrastructureUI.autopopulate`). Skutki w grze: magazyny podnoszą pojemności (`InfrastructureUI.getCapacity` → ruch v2), stacja sensorowa jest źródłem wzroku (`SensorSystem`). Budynki NIE rysują się w świecie — ikony 2D (`drawInfrastructureIcon`) są tylko na liście i siatce edytora; obraz portów dają archetypy (hala K-7 ringu, doki bez ringu — reguła `doki-portow`). Strażnik: `tests/haloRingGame.test.mjs`.
+- Zakładki INFRASTRUCTURE (siatka budynków wokół stacji, edytor, tryb kamery `infrastructure`) nie ma — usunięta 2026-12-02 (decyzja usera „usuń infrastructure”; plan `docs/PLAN-czyszczenie-po-2d.md` § E). Zostały pojemności magazynów dla ekonomii: `getStationCapacity(stacja)` → start świata ruchu v2 i `trafficV2.setCapacity` (`index.html`, blok „RUCH v2”) — baza z poziomu surowca × `capacityFactor` plus premie magazynów kategorii; magazyny stacji to stała tabela `STATION_STORAGE_BUILDINGS` (Ziemia po 2 każdego rodzaju, Mars po 1, Jowisz 1 magazyn paliwa — dawne domyślne zestawy, te same liczby; klucz = id stacji małymi literami). Panel stacji: Hangar, Handel, Kantyna, Wyposażenie, Kadry (klawisz 5). Strażniki: `tests/stationCapacity.test.mjs`, `tests/jednaEkonomia.test.mjs` (plik zakładki nie wraca), `tests/haloRingGame.test.mjs`.
 
 ## Stacje w soczewce skoku gracza (etap 3A nowego warpa, 2026-10-26)
 

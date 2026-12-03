@@ -4,9 +4,8 @@
 // ładowanie, wiązki. Każda receptura wysyła PACZKI do pul GPU (gpuFx.js), światła
 // (fxLights.js) i stemple ran na kadłubie (hull.js).
 //
-// Porty 1:1 z gry (liczby z recept): armata i Yamato (src/3d/muzzleFx3D.js,
-// fireCannon), Hexlance (src/3d/railgunFx3D.js: charge/fire/impact/kerf), trafienie
-// Yamato (src/effects3d/yamato.js, w skali). Reszta to nowe receptury pod WebGPU.
+// Porty 1:1 z gry (liczby z recept): wyloty armaty i Yamato (fireCannon)
+// oraz Hexlance (charge/fire/impact/kerf). Trafienie Yamato ma wariant demonstracyjny.
 // W grze rozlanie światła (wash) było kwadem na poszyciu — tu to prawdziwe
 // światło z siatki (kadłub, wieżyczki, dym i odłamki łapią błysk z reliefem).
 //
@@ -464,48 +463,49 @@ RECIPES.yamato = {
   },
   // Ogon pocisku = ogon ORB w shaderze (projectiles.js): streak 0,035 → ~315 j. przy 9000 j/s. Bez efektu lotu
   // (jak w grze, 2026-10-13): łuki i iskry raz na klatkę w miejscu pocisku leżały grudkami co ~150 j.
-  // Trafienie: port createYamatoImpactFactory (src/effects3d/yamato.js) w skali
-  // ekranu gry (tam błysk 1728 j. — tu 760, ogień 160–420 j.), plus światło,
-  // fala refrakcji, rana z przestrzeliną i ogień w wyrwie.
   impact(ctx, p, hull, hit) {
     const { fx } = ctx;
-    const P = scenePos(hit.x, hit.y, {});
+    const P = scenePos(hit.x, hit.y, _P);
     const N = sceneVec(hit.nx, hit.ny);
-    const pal = PAL.yamato;
-    E(fx.add, K.GLOW, 1, P, N, { life: 0.16, s0: 60, s1: 420, c0: [2.6, 3.0, 3.8], c1: [0.4, 0.7, 1.0], mix: 8, fin: 0.004, fout: 3, grow: 0.25 });
-    E(fx.add, K.CROSS, 1, P, perp(N), { life: 0.5, l: [300, 2000], w: [18, 40], c0: [0.6, 0.85, 1.0].map((c) => c * 3.2), a: 0.9 });
-    E(fx.add, K.FLARE, 1, P, N, { life: 0.26, s0: 140, s1: 560, c0: [2.0, 2.7, 3.8], c1: [0.3, 0.9, 2.4], mix: 6, a: 0.75, fin: 0.004, fout: 2.2, grow: 0.3, spin: 0.5 });
-    E(fx.add, K.FIRE, 14, P, N, { cone: 2.3, v: [60, 280], life: [0.8, 1.4], drag: 2.2, s0: [50, 100], s1: [130, 300], c0: [1.0, 1.6, 2.5], c1: [0.03, 0.12, 0.4], mix: 1.6, a: [0.7, 1], fin: 0.02, fout: 1.3, grow: 0.4, spin: 1 });
-    E(fx.spark, K.SPARK, 90, P, N, { cone: 1.8, v: [840, 3000], life: [0.6, 1.1], drag: [1.5, 3], c0: [2.0, 2.6, 3.4], x: [180, 1.0, 1.15, 2.0], bounce: 0.25 });
-    E(fx.spark, K.SPARK, 260, P, N, { cone: 2.0, v: [500, 2400], life: [1.0, 2.2], drag: [0.6, 1.2], c0: [2.6, 2.4, 2.0], x: [60, 0.35, 0.2, 1.4], bounce: 0.3 });
-    E(fx.debris, K.CHUNK, 16, P, N, { cone: 1.9, v: [300, 1100], life: [1.2, 2.2], drag: 0.3, s0: [7, 15], c0: [1.2, 1.9, 2.8], c1: STEEL, a: 1, spin: 6, x: [2.6] });
-    E(fx.smoke, 0, 18, P, N, { cone: 2.4, v: [60, 220], life: [1.8, 3.2], drag: 1.0, s0: [80, 140], s1: [260, 480], c0: [0.2, 0.45, 0.9], c1: [0.06, 0.08, 0.12], a: [0.45, 0.75], fin: 0.05, fout: 1.2, grow: 0.45, spin: 0.5, x: [80, 3.0] });
-    E(fx.dist, K.SHOCK, 1, P, N, { life: 0.55, s0: 60, s1: 1200, a: 1.3, fin: 0.01, fout: 1.1 });
-    E(fx.dist, K.HEAT, 4, P, N, { cone: 3, v: [30, 100], life: [1.4, 2.4], s0: 120, s1: 360, a: 0.7, fin: 0.1, fout: 1.5, grow: 0.5 });
-    // wtórne wybuchy (jak w demie: 4 w pierwszych 0,45 s)
-    const T = [0.08, 0.19, 0.30, 0.43];
-    for (const t of T) {
-      ctx.after(t + Math.random() * 0.06, () => {
-        const a = Math.random() * TAU;
-        const r = rand(120, 460);
-        const x = hit.x + Math.cos(a) * r + hit.nx * r * 0.4;
-        const y = hit.y + Math.sin(a) * r + hit.ny * r * 0.4;
-        const Q = scenePos(x, y, {});
-        E(fx.add, K.GLOW, 1, Q, N, { life: 0.09, s0: 30, s1: rand(140, 230), c0: [1.6, 2.0, 2.7], c1: [0.3, 0.6, 1.2], mix: 10, fin: 0.004, fout: 2.2, grow: 0.35 });
-        E(fx.add, K.FIRE, 6, Q, N, { cone: 3, v: [30, 150], life: [0.5, 1.0], drag: 2.5, s0: 35, s1: [90, 170], c0: pal.fire0, c1: pal.fire1, mix: 2, a: 0.9, fin: 0.02, fout: 1.3, grow: 0.4, spin: 1 });
-        E(fx.spark, K.SPARK, 40, Q, N, { cone: 3, v: [400, 1500], life: [0.5, 1.2], drag: 1, c0: [2.0, 2.6, 3.4], x: [70, 1, 1.1, 1.5] });
-        E(fx.smoke, 0, 2, Q, N, { cone: 3, v: [20, 80], life: [1.6, 2.6], s0: 80, s1: [220, 360], c0: pal.smokeHot, c1: pal.soot, a: 0.5, fin: 0.05, fout: 1.2, grow: 0.45, x: [60, 1.6] });
-        E(fx.dist, K.SHOCK, 1, Q, N, { life: 0.35, s0: 30, s1: rand(300, 500), a: 0.9, fin: 0.01, fout: 1.2 });
-        ctx.lights.flash(x, y, 0.5, 0.8, 1.0, 10, 700, 0.18, { decay: 2, z: 60 });
-        ctx.stamp(hull, x, y, rand(40, 70), 2.8, 0.9, 0.5, 0.3);
-        ctx.shake(3, 0.15);
-      });
+
+    const armor = hull?.yamatoArmor;
+    if (armor) {
+      armor.sound.play('contact');
+      if (armor.mesh.visible) armor.hit(hit, p);
     }
-    ctx.lights.flash(hit.x, hit.y, 0.55, 0.85, 1.0, 18, 1100, 0.3, { decay: 2, z: 80 });
-    ctx.lights.flash(hit.x, hit.y, 0.35, 0.65, 1.0, 3, 700, 2.2, { decay: 1.4, flicker: 0.8, z: 60 });
-    ctx.stamp(hull, hit.x, hit.y, 130, 3.6, 1.0, 0.9, 0.4);
-    ctx.burn(hull, hit.x, hit.y, 3.5, 1.6, pal);
-    ctx.shake(12, 0.4);
+    const along = perp(N);
+    const speed = Math.sqrt(p.vx * p.vx + p.vy * p.vy) || 1;
+    const slide = (p.vx * along.x - p.vy * along.y) / speed;
+    const tangent = slide < 0 ? neg(along) : along;
+    const reach = 24 + 52 * Math.abs(slide);
+    // Refleks biegnie stycznie do burty, na końcu płyty załamuje się ku wnętrzu.
+    E(fx.add, K.GLOW, 1, P, N, {
+      life: 0.04, s0: 42, s1: 54, c0: [1.9, 3.2, 3.9], c1: [0.22, 0.70, 0.86],
+      mix: 16, fin: 0.01, fout: 1.4
+    });
+    E(fx.add, K.PLUME, 1, P, tangent, {
+      life: 0.055, l: [10, reach], w: [6, 2.5], c0: [1.05, 1.85, 2.25], fout: 1.0
+    });
+    E(fx.add, K.PLUME, 1, off(P, tangent, reach * 0.62), rot(tangent, slide < 0 ? -0.46 : 0.46), {
+      life: 0.06, l: [4, reach * 0.35], w: [3, 2], c0: [0.47, 1.0, 1.25], a: 0.7
+    });
+    ctx.lights.flash(hit.x, hit.y, 0.58, 0.87, 1.0, 3.2, 115, 0.07, { decay: 2, z: 20 });
+
+    E(fx.spark, K.SPARK, 16, P, N, {
+      cone: 0.95, v: [190, 580], life: [0.17, 0.34], drag: 1.8, off: [2, 6],
+      c0: [2.4, 1.15, 0.32], x: [14, 0.42, 0.18, 1.2], bounce: 0.2
+    });
+    E(fx.debris, K.CHUNK, 3, P, N, {
+      cone: 1.1, v: [75, 175], life: [0.55, 0.95], drag: 0.6, off: [2, 5],
+      s0: [3, 6], c0: [0.42, 0.22, 0.10], c1: STEEL, spin: 5, x: [2.4]
+    });
+    E(fx.dist, K.HEAT, 1, P, N, {
+      life: 1.15, v: 5, s0: 22, s1: 58, a: 0.18, fin: 0.16, fout: 1.1
+    });
+    // Chłodne nacięcie na wejściu. Po odgięciu blachy pęka głębsza warstwa.
+    ctx.stamp(hull, hit.x - hit.nx * 8, hit.y - hit.ny * 8,
+      18, 0.24, 0.72, 0.78, 0, hit.nx, hit.ny, 1.3);
+    ctx.shake(1.8, 0.075);
   }
 };
 
