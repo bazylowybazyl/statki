@@ -57,6 +57,9 @@ import {
 // Dysze SIDE 3D (wszystkie tryby wyglądu): lista klatki od EngineVfxSystem, jedna partia, farba frakcji kadłuba.
 import { SideNozzleFrame } from '../sideNozzleFrame.js';
 import { ProxyTurretFrame } from '../proxyTurretFrame.js';
+// Modele 3D proxy statków ruchu v2 (2026-12-03): rekordy klatki od ShipProxyBatch3D, partia na model i poziom.
+import { ProxyModelFrame } from '../proxyModelFrame.js';
+import { ProxyModelBatch, createProxyModelMaterial, proxyModelInstanceScratch, proxyModelWarmHolder } from './proxyModelBatch3D.js';
 import { ThrusterBatch, createThrusterBatchMaterial, sideThrusterInstanceScratch, thrusterBatchWarmHolder } from './thrusterBatch3D.js';
 import {
   buildSideThrusterArrays, sideThrusterPaletteFor, SIDE_THRUSTER_AXIS_Z, SIDE_THRUSTER_HALF_WIDTH
@@ -71,7 +74,8 @@ import { loadWeaponGlbs, weaponGlbAutoLod, weaponGlbLodFor, weaponGlbFamilies } 
 // Modele okrętów z Blendera (GLB, 2026-12-02 — gra ma TYLKO statki 3D): pliki w tle od importu, jak bronie z GLB;
 // malowanie per egzemplarz (piraci — czerwone) = paleta na wspólnym grafie (palIndex).
 import {
-  loadShipGlbs, shipGlbState, shipGlbEnabled, SHIP_GLB_PALETTES, shipGlbPaintOf, SHIP_GLB_LODS, shipGlbLodFor, skinEdgeCells
+  loadShipGlbs, shipGlbState, shipGlbEnabled, SHIP_GLB_PALETTES, SHIP_GLB_MODELS, shipGlbPaintOf, SHIP_GLB_LODS, shipGlbLodFor,
+  skinEdgeCells
 } from './ships/shipGlb.js';
 // Lampki gotowości przy wieżach (2026-11-11): kod z rekordu wieży (gra — Turret2D, pole `ready`), billboardy CargoLights.
 import { TURRET_LAMP, TURRET_LAMP_TUNE, turretLampColor } from '../../data/turretReadyLamp.js';
@@ -164,6 +168,20 @@ export function shipModel3DIdFor(e) {
   if (!a || !a.ready) return null;
   if (_lineage.get(hull.dmgKey) !== id) _lineage.set(hull.dmgKey, id);
   return id;
+}
+
+/**
+ * Model pod dyszami i strugą MAIN encji (oś dzwonu na wysokości modelu): encja — shipModel3DIdFor; widok proxy statku
+ * ruchu (dysze, struga MAIN) — model proxy z Blendera tej klatki (`proxyModelId`, ShipProxyBatch3D), gdy gotowy.
+ */
+function heightModelIdOf(e) {
+  if (e && e.isTrafficProxy === true) {
+    const id = e.proxyModelId;
+    if (!id || !shipsOn()) return null;
+    const a = modelAssets(id);
+    return a && a.ready ? id : null;
+  }
+  return shipModel3DIdFor(e);
 }
 
 // ---------------------------------------------------------------------------
@@ -1062,10 +1080,21 @@ export function syncShipModels3D(p) {
     const list = ProxyTurretFrame.list;
     for (let i = 0; i < ProxyTurretFrame.count; i++) {
       const g = list[i];
-      syncTurrets(g.holder, g.view, g.recs, 0, 0, 1, 0, 0, 0, 1, dt, false, zoom, p.zoomAt || null);
+      // Proxy z modelem z Blendera (ShipProxyBatch3D: g.modelId, g.k): wieże na pokładzie modelu — wysokość z mapy
+      // pokładu i warstwa głębi „na modelu”, jak NPC po awansie (poza: środek sprite'a, θ = −kąt).
+      const am = g.modelId && shipsOn() ? modelAssets(g.modelId) : null;
+      if (am && am.ready) {
+        g.holder.assets = am;
+        const th = -g.view.angle;
+        syncTurrets(g.holder, g.view, g.recs, g.view.x, -g.view.y, Math.cos(th), Math.sin(th), 0, 0, g.k || 1, dt, true, zoom, p.zoomAt || null);
+      } else {
+        g.holder.assets = null;
+        syncTurrets(g.holder, g.view, g.recs, 0, 0, 1, 0, 0, 0, 1, dt, false, zoom, p.zoomAt || null);
+      }
     }
   }
   if (batches) batches.end();
+  syncProxyModels(p);
   if (lamps) {
     // Billboardy w płaszczyźnie gry (osie i skala ekranu wspólne z resztą CargoLights: kapsuły, łup, przeładunek).
     if (lamps.count > 0) {
@@ -1095,6 +1124,92 @@ function spriteScale(e) {
   const v = e?.visual;
   const sc = (v && typeof v.spriteScaleX === 'number') ? v.spriteScaleX : (v && typeof v.spriteScale === 'number') ? v.spriteScale : 1;
   return Number.isFinite(sc) && sc > 0 ? sc : 1;
+}
+
+// ---------------------------------------------------------------------------
+// MODELE PROXY STATKÓW RUCHU v2 (2026-12-03, „statki ruchu muszą mieć modele”): kadłub ruchu z modelem z Blendera
+// (ShipProxyBatch3D: rama TN kadłuba — piraci na modelu TN w czerwieni) rysuje się bryłą sztywną swojego poziomu
+// szczegółów w partii (proxyModelBatch3D.js): jeden rysunek na model i poziom, jeden materiał i pipeline dla wszystkich.
+// Poziom wg długości na ekranie z histerezą per proxy — te same progi co modele NPC (shipGlbLodFor), więc awans proxy →
+// NPC i powrót nie zmieniają poziomu w kadrze. Bez skóry FFD (proxy nie ma kadłuba belek: bez wgnieceń i dziur —
+// rany ma dopiero NPC po awansie, jak skóra sprite'a proxy). Paleta z listy wspólnego grafu (SHARED_PALETTES).
+// ---------------------------------------------------------------------------
+let _proxyMat = null;
+function proxyModelMaterial() {
+  if (!_proxyMat) {
+    _proxyMat = createProxyModelMaterial(SHARED_PALETTES);
+    applyShipEnv(_proxyMat);
+    applySunShadowToBuiltinMaterial(_proxyMat);
+  }
+  return _proxyMat;
+}
+const _proxyBatches = new Map(); // `${id}@${lod}` → ProxyModelBatch
+const _proxyRec = proxyModelInstanceScratch();
+const _proxyOrg = { x: 0, y: 0 };
+let _proxyShown = 0;
+let _proxyDraws = 0;
+const _proxyLods = [0, 0, 0];
+
+function proxyBatch(id, lod, src) {
+  const key = `${id}@${lod}`;
+  let b = _proxyBatches.get(key);
+  if (!b || b.src !== src) {
+    if (b && b.mesh.parent) b.mesh.parent.remove(b.mesh);
+    b = new ProxyModelBatch(Core3D.scene, proxyModelMaterial(), src, `proxy ruchu 3D: ${id} LOD${lod}`);
+    _proxyBatches.set(key, b);
+  }
+  return b;
+}
+
+function paletteIndexOf(paint) {
+  const i = SHARED_PALETTES.indexOf(SHIP_GLB_PALETTES[paint] || SHIP_GLB_PALETTES.tn);
+  return i < 0 ? 0 : i;
+}
+
+function syncProxyModels(p) {
+  _proxyShown = 0;
+  _proxyLods[0] = _proxyLods[1] = _proxyLods[2] = 0;
+  const F = ProxyModelFrame;
+  if (!_proxyBatches.size && (F.count === 0 || !Core3D.scene)) return;
+  sceneOriginNearCamera(_proxyOrg);
+  for (const b of _proxyBatches.values()) b.begin(_proxyOrg.x, _proxyOrg.y);
+  if (shipsOn() && Core3D.scene) {
+    const T = _proxyRec;
+    const zoom = Number(p.zoom) || 1;
+    for (let i = 0; i < F.count; i++) {
+      const r = F.list[i];
+      const am = modelAssets(r.modelId);
+      if (!am || !am.ready) continue;
+      const k = r.k || 1;
+      let src = am.geometry;
+      if (am.lodGeo) {
+        const zpx = p.zoomAt ? p.zoomAt(r.x, r.y) : zoom;
+        r.lod = shipGlbLodFor(r.lod, am.lenModel * k * zpx, _lodForce);
+        src = am.lodGeo[r.lod];
+        _proxyLods[r.lod]++;
+      }
+      const th = -r.angle;
+      T.x = r.x - _proxyOrg.x;
+      T.y = -r.y - _proxyOrg.y;
+      T.k = k;
+      T.cos = Math.cos(th);
+      T.sin = Math.sin(th);
+      T.palette = paletteIndexOf(r.paint);
+      T.zb = am.minZ * k;
+      T.zt = Math.max(am.maxZ * k, T.zb + 1e-3);
+      T.lo = SLAB_HULL.lo;
+      T.hi = SLAB_HULL.hi;
+      proxyBatch(r.modelId, am.lodGeo ? r.lod : 0, src).push(T);
+      _proxyShown++;
+    }
+  }
+  _proxyDraws = 0;
+  for (const b of _proxyBatches.values()) { b.end(); _proxyDraws += b.draws; }
+}
+
+/** Partie modeli proxy (testy, harness): rysunki, proxy w kadrze, poziomy szczegółów. */
+export function proxyModels3DStats() {
+  return { shown: _proxyShown, draws: _proxyDraws, batches: _proxyBatches.size, lods: _proxyLods.slice() };
 }
 
 // Wieża mniejsza na ekranie (promień sylwetki Turret2D × zoom) — bez modelu, jak na kanwie (z daleka wieża ma
@@ -1253,13 +1368,13 @@ const _mainAxis = new WeakMap(); // źródło dyszy MAIN → { id, z } (j. model
 
 function mainNozzleAxisShip(e, out) {
   if (!(_cfg.view3D || cameraTilt(RenderWorld.camera) > 0)) return false;
-  const id = shipModel3DIdFor(e);
+  const id = heightModelIdOf(e);
   if (!id) return false;
   const a = modelAssets(id);
   if (!a || !a.ready) return false;
   const hull = liveHull(e);
   out.id = id;
-  out.k = hull ? hull.scale : spriteScale(e);
+  out.k = e.isTrafficProxy === true ? (Number(e.proxyModelK) || 1) : hull ? hull.scale : spriteScale(e);
   out.zb = a.minZ;
   out.zt = a.maxZ;
   return true;
@@ -1358,9 +1473,9 @@ function syncSideNozzles(p) {
       lastE = e;
       ok = !!e && !e.dead && (!p.inView || p.inView(e));
       if (ok) {
-        modelId = shipModel3DIdFor(e);
+        modelId = heightModelIdOf(e);
         const h = liveHull(e);
-        k = h ? h.scale : spriteScale(e);
+        k = e.isTrafficProxy === true ? (Number(e.proxyModelK) || 1) : h ? h.scale : spriteScale(e);
         pal = nozzlePalette(e);
       }
     }
@@ -1435,6 +1550,21 @@ export function warmupShipModels3D(ids = []) {
   return out;
 }
 
+/**
+ * Rozgrzewka partii modeli proxy statków ruchu: jeden pipeline (wspólny materiał i układ atrybutów wszystkich modeli i
+ * poziomów) — trzymacz na geometrii pierwszego gotowego modelu z Blendera; przy okazji zasoby (geometrie poziomów)
+ * wszystkich modeli z rejestru liczą się na ekranie ładowania, nie w klatce pierwszego statku ruchu w kadrze.
+ */
+export function warmupProxyModels3D() {
+  let src = null;
+  for (const id of Object.keys(SHIP_GLB_MODELS)) {
+    if (shipGlbState(id) !== 'ready') continue;
+    const a = modelAssets(id);
+    if (a?.ready && !src) src = a.lodGeo ? a.lodGeo[SHIP_GLB_LODS - 1] : a.geometry;
+  }
+  return src ? [proxyModelWarmHolder(proxyModelMaterial(), src)] : [];
+}
+
 let _warmIds = () => [];
 // Okręty z GLB: `?statkiGlb=0` — dawne modele ships3D (A/B).
 let _shipGlbSearch = '';
@@ -1463,6 +1593,9 @@ Core3D.warmup?.add({ name: 'modele 3D statków i broni (kamery 3D)', objects: ()
 const WARM_FLEET = Object.keys(SHIP3D_MODELS).filter((id) => /^(terran|pirate)_/.test(id) || id === 'supercapital' || id === 'capital_carrier');
 Core3D.warmup?.add({ name: 'modele 3D floty', objects: () => warmupShipModels3D(WARM_FLEET), layer: 0, phase: 'after' });
 Core3D.warmup?.add({ name: 'modele 3D floty (kamery 3D)', objects: () => warmupShipModels3D(WARM_FLEET), layer: 0, ortho: false, phase: 'after' });
+// Modele proxy statków ruchu (zapas floty w K-7 od pierwszej klatki kampanii) — ekran ładowania, obie kamery.
+Core3D.warmup?.add({ name: 'modele 3D proxy ruchu', objects: warmupProxyModels3D, layer: 0, phase: 'loading', variant: WARIANT_INSTANCJI });
+Core3D.warmup?.add({ name: 'modele 3D proxy ruchu (kamery 3D)', objects: warmupProxyModels3D, layer: 0, ortho: false, phase: 'loading', variant: WARIANT_INSTANCJI });
 // Lampki gotowości wież: pula billboardów rysowana od pierwszej klatki gry (Atlas z wieżami) — ekran ładowania.
 const lampWarm = () => { const l = turretLamps(); return l ? [l.mesh] : []; };
 Core3D.warmup?.add({ name: 'lampki gotowości wież', objects: lampWarm, layer: 0, phase: 'loading', variant: WARIANT_INSTANCJI });
@@ -1489,6 +1622,7 @@ export function shipModels3DStats() {
     // poziomy szczegółów modeli z Blendera (egzemplarze na LOD0 / 1 / 2), trójkąty kadłubów w klatce, kolejka skór
     lods, hullTris, skinJobs: shipSkinJobsStats(),
     turretDraws: b ? b.draws || 0 : 0, turretFamilies: b ? b.list.length : 0,
+    proxyModels: _proxyShown, proxyModelDraws: _proxyDraws, proxyModelLods: _proxyLods.slice(),
     sideNozzles: _nozzleShown, sideNozzleDraws: _nozzles ? _nozzles.draws : 0
   };
 }
