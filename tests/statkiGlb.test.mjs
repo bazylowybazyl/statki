@@ -18,6 +18,7 @@ const { MODELE, orientuj, widoczne, kierunkiSfery } = await import('../scripts/s
 const SPRITE_PX = {
   terran_frigate: [2400, 1792], terran_destroyer: [768, 573], terran_battleship: [1158, 714],
   terran_supercapital: [1672, 941], terran_flagship: [3200, 960], terran_carrier: [2160, 800],
+  inter_station_shuttle: [1774, 887], crew_shuttle: [1774, 887],
   megafreighter: [2760, 400]
 };
 const fileOf = (f, lod = 0) => new URL(`../assets/ships3d/${f}${lod ? `_lod${lod}` : ''}.glb`, import.meta.url);
@@ -40,6 +41,9 @@ const LOD_RANGES = {
   terran_battleship: [[60000, 100000], [15000, 25000], [2000, 4000]],
   terran_carrier: [[60000, 100000], [15000, 25000], [2000, 4000]],
   terran_flagship: [[100000, 150000], [25000, 40000], [3000, 5000]],
+  // klasa „proxy ruchu” (kadłuby ruchu v2): prom międzystacyjny TN — oba kadłuby z jednego pliku
+  inter_station_shuttle: [[5000, 15000], [1000, 4000], [300, 800]],
+  crew_shuttle: [[5000, 15000], [1000, 4000], [300, 800]],
   // megafrachtowiec TN: najdłuższy kadłub gry (2760 j.) — budżety klasy superkapitału
   megafreighter: [[100000, 150000], [25000, 40000], [3000, 5000]]
 };
