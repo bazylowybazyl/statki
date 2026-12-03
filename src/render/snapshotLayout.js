@@ -229,7 +229,8 @@ export const SHOT = record({
   i32: ['SLOT', 'GEN', 'VFX_KEY', 'TYPE', 'WEAPON_SIZE', 'FLAGS', 'SOURCE_SLOT', 'SOURCE_GEN', 'CLOCK']
 });
 
-export const SHOT_FLAG = Object.freeze({ FORCE_CANVAS: 1, PLAYER: 2 });
+// Bit 1 wolny (dawne FORCE_CANVAS — pocisk rysowany na kanwie 2D, usunięty z kanwą 2026-12-03).
+export const SHOT_FLAG = Object.freeze({ PLAYER: 2 });
 
 // ── TURRETS (rekord na wieżę tej klatki — rekordy Turret2D) ──────────────────────────────────────────────────
 export const TURRET = record({

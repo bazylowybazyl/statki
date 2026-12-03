@@ -462,8 +462,10 @@ export class GasFlashes {
       vB.assign(vec4(B.xyz, 0.0));
       // Osie kwadu: z góry — kamera (update), pochylona — osie kamery ścięcia z „górą” spłaszczoną do warstwy z
       // (flatOnLayer: koło w kadrze, głębia stała); punkt warstwy przesunięty w kadrze na wysokość zdarzenia.
-      const off = flatOnLayer(U.right.mul(q.x.mul(A.w)).add(U.up.mul(q.y.mul(A.w))));
-      return A.xyz.add(off).add(tiltLayerShift(attribute('flC', 'float')));
+      // (kolejność dodawania jak dawniej: środek + prawo, potem + góra — z góry wynik bit w bit)
+      const offR = flatOnLayer(U.right.mul(q.x.mul(A.w)));
+      const offU = flatOnLayer(U.up.mul(q.y.mul(A.w)));
+      return A.xyz.add(offR).add(offU).add(tiltLayerShift(attribute('flC', 'float')));
     })();
     mat.fragmentNode = Fn(() => {
       const r2 = dot(vA.xy, vA.xy);

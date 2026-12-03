@@ -12,7 +12,7 @@ import { MASTER_WEAPONS } from '../src/data/weapons.js';
 
 const METHODS = ['_onShot', 'pdShot', 'pdLaser', 'impact', 'kerf', 'pierceExit', 'pierceStuck', 'flakBurst', 'droneBlast',
   'bombBlast', 'bombDud', 'charge', 'hexlanceCharge', 'hexlanceFire', 'hexlanceBegin', 'hexlanceStep', 'hexlanceEnd',
-  'hexlanceImpact', 'hexlanceKerf', 'hexlanceExit', 'deathRayFire', 'deathRayHit', 'deathRayState', 'deathRayCharge'];
+  'hexlanceImpact', 'hexlanceKerf', 'hexlanceExit', 'deathRayFire', 'deathRayHit', 'deathRayState', 'deathRayCharge', 'glint'];
 
 // Podstawia metody WeaponFx rejestratorem (kopie argumentów i ActiveCarrier w chwili wywołania).
 function withStubs(fn) {
@@ -177,6 +177,20 @@ test('wybuchy: dron, bomba (kadłub), niewypał — argumenty i nośnik', () => 
     assert.deepEqual(last(calls, 'bombBlast').args, [3, 4, 1.25, hull]);
     rc.writer.bombDud(5, 6, 1);
     assert.deepEqual(last(calls, 'bombDud').args, [5, 6, 1]);
+  });
+});
+
+test('GLINT (czyszczenie po 2D, 2026-12-03): błysk i fala — rodzaj, liczby i nośnik jak u wołającego', () => {
+  withStubs((rc, calls) => {
+    assert.equal(RC.GLINT, 22);
+    ActiveCarrier.set({ vx: 10, vy: -20, t0: 5, z: 7, clock: 1 });
+    rc.writer.glint(100.5, -200.25, 50, 0.35, 1.5, 2.0, 2.6);
+    assert.deepEqual(last(calls, 'glint').args, [0, 100.5, -200.25, 50, 0.35, 1.5, 2.0, 2.6]);
+    assert.deepEqual(last(calls, 'glint').carrier, { vx: 10, vy: -20, t0: 5, z: 7, clock: 1 });
+    ActiveCarrier.clear();
+    rc.writer.wave(3e6, -4e6, 1400, 0.6, 0.4, 1.4, 2.4);
+    assert.deepEqual(last(calls, 'glint').args, [1, 3e6, -4e6, 1400, 0.6, 0.4, 1.4, 2.4], 'pozycja świata w f64');
+    assert.equal(last(calls, 'glint').carrier.vx, 0, 'bez nośnika — stoi w świecie');
   });
 });
 

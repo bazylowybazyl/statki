@@ -57,6 +57,9 @@ import {
 // Dysze SIDE 3D (wszystkie tryby wyglądu): lista klatki od EngineVfxSystem, jedna partia, farba frakcji kadłuba.
 import { SideNozzleFrame } from '../sideNozzleFrame.js';
 import { ProxyTurretFrame } from '../proxyTurretFrame.js';
+// Modele 3D proxy statków ruchu v2 (2026-12-03): rekordy klatki od ShipProxyBatch3D, partia na model i poziom.
+import { ProxyModelFrame } from '../proxyModelFrame.js';
+import { ProxyModelBatch, createProxyModelMaterial, proxyModelInstanceScratch, proxyModelWarmHolder } from './proxyModelBatch3D.js';
 import { ThrusterBatch, createThrusterBatchMaterial, sideThrusterInstanceScratch, thrusterBatchWarmHolder } from './thrusterBatch3D.js';
 import {
   buildSideThrusterArrays, sideThrusterPaletteFor, SIDE_THRUSTER_AXIS_Z, SIDE_THRUSTER_HALF_WIDTH
@@ -71,7 +74,8 @@ import { loadWeaponGlbs, weaponGlbAutoLod, weaponGlbLodFor, weaponGlbFamilies } 
 // Modele okrętów z Blendera (GLB, 2026-12-02 — gra ma TYLKO statki 3D): pliki w tle od importu, jak bronie z GLB;
 // malowanie per egzemplarz (piraci — czerwone) = paleta na wspólnym grafie (palIndex).
 import {
-  loadShipGlbs, shipGlbState, shipGlbEnabled, SHIP_GLB_PALETTES, shipGlbPaintOf, SHIP_GLB_LODS, shipGlbLodFor, skinEdgeCells
+  loadShipGlbs, shipGlbState, shipGlbEnabled, SHIP_GLB_PALETTES, SHIP_GLB_MODELS, shipGlbPaintOf, SHIP_GLB_LODS, shipGlbLodFor, skinEdgeCells,
+  shipGlbQuality, SHIP_GEOMETRY_LEVELS, loadShipGlbFull, shipGlbFull, ShipGlbBuilder
 } from './ships/shipGlb.js';
 // Lampki gotowości przy wieżach (2026-11-11): kod z rekordu wieży (gra — Turret2D, pole `ready`), billboardy CargoLights.
 import { TURRET_LAMP, TURRET_LAMP_TUNE, turretLampColor } from '../../data/turretReadyLamp.js';
@@ -167,6 +171,20 @@ export function shipModel3DIdFor(e) {
   return id;
 }
 
+/**
+ * Model pod dyszami i strugą MAIN encji (oś dzwonu na wysokości modelu): encja — shipModel3DIdFor; widok proxy statku
+ * ruchu (dysze, struga MAIN) — model proxy z Blendera tej klatki (`proxyModelId`, ShipProxyBatch3D), gdy gotowy.
+ */
+function heightModelIdOf(e) {
+  if (e && e.isTrafficProxy === true) {
+    const id = e.proxyModelId;
+    if (!id || !shipsOn()) return null;
+    const a = modelAssets(id);
+    return a && a.ready ? id : null;
+  }
+  return shipModel3DIdFor(e);
+}
+
 // ---------------------------------------------------------------------------
 // Zasoby per model (raz na grę): kadłub, geometria, tekstury pokładu, materiały
 // ---------------------------------------------------------------------------
@@ -259,6 +277,7 @@ function modelAssets(id) {
     if (m.hull.lodBuilders && m.hull.lodBuilders.length > 1) {
       m.lodGeo = m.hull.lodBuilders.map((b, k) => (k === 0 ? m.geometry : b.toGeometry(THREE, m.hull.scale)));
       m.lenModel = m.geometry.boundingBox.max.x - m.geometry.boundingBox.min.x;
+      addFullGeometry(m);
     }
   } catch (err) {
     m.error = err;
@@ -304,10 +323,11 @@ function modelAssets(id) {
 // Malowanie egzemplarza modelu z Blendera (shipGlb.js: 'tn' — biel floty, 'pirate' — czerwień): lekki klon materiału
 // na wspólnym grafie z inną paletą (palIndex) — ten sam pipeline, bez rozgrzewki per malowanie. Dawne modele: 'tn'.
 function paintOf(m, e) {
-  return m?.hull?.source === 'glb' ? shipGlbPaintOf(e) : 'tn';
+  // model z własną paletą (piraci z własnego modelu — hull.paint) nie zmienia malowania per egzemplarz
+  return m?.hull?.source === 'glb' ? (m.hull.paint || shipGlbPaintOf(e)) : 'tn';
 }
 function paintMaterials(m, paint) {
-  if (paint === 'tn' || m?.hull?.source !== 'glb') return m;
+  if (paint === (m?.hull?.paint || 'tn') || m?.hull?.source !== 'glb') return m;
   if (!m.paints) m.paints = new Map();
   let v = m.paints.get(paint);
   if (!v) {
@@ -349,6 +369,45 @@ function skinGeometry(m, hull) {
 // najbliższy gotowy poziom skóry, a bez żadnego — sztywną bryłę swojego poziomu (bez dziur, chwilę po pojawieniu się).
 // ---------------------------------------------------------------------------
 let _lodForce = null;
+// GEOMETRIA OKRĘTÓW (opcja grafiki `shipGeometry`, shipGlb.js: SHIP_GLB_QUALITY): progi poziomów i pełna geometria z
+// bliska. Slot geometrii egzemplarza (`inst.slot`): 0–2 = LOD0–2, FULL_SLOT = pełna (`<plik>_pelny.glb`, wczytywana
+// dopiero przy „Wysokiej” — loadShipGlbFull). Ten sam układ atrybutów i materiał — ten sam pipeline.
+const FULL_SLOT = SHIP_GLB_LODS;
+// zapas skóry, gdy slot jeszcze się buduje: najbliższe poziomem, potem reszta
+const SKIN_FALLBACK = Object.freeze([[1, FULL_SLOT, 2], [0, 2, FULL_SLOT], [1, 0, FULL_SLOT], [0, 1, 2]]);
+let _geomQ = 'medium';
+let _geomOverride = null;
+/** Opcja grafiki „Geometria okrętów”: 'low' | 'medium' | 'high' (strona — applyGraphicsSettings, worker — applyGfx). */
+export function setShipGeometryQuality(level) {
+  const q = SHIP_GEOMETRY_LEVELS.includes(level) ? level : 'medium';
+  _geomQ = q;
+  if (shipGeometryQuality() === 'high') startFullGeometry();
+  return _geomQ;
+}
+/** Ustawienie geometrii w użyciu (`?statkiGeometria=niska|srednia|wysoka` — A/B narzędzi, wygrywa z opcją). */
+export function shipGeometryQuality() { return _geomOverride || _geomQ; }
+function startFullGeometry() {
+  if (!shipGlbEnabled(null, _shipGlbSearchEarly())) return;
+  loadShipGlbFull({ onModel: (id) => { const m = _models.get(id); if (m) addFullGeometry(m); } });
+}
+// geometria sztywna pełnego poziomu (slot FULL_SLOT) — gdy plik jest wczytany
+function addFullGeometry(m) {
+  if (!m?.lodGeo || m.lodGeo[FULL_SLOT] || !m.hull) return;
+  const data = shipGlbFull(m.id);
+  if (!data) return;
+  try {
+    const g = new ShipGlbBuilder(data).toGeometry(THREE, m.hull.scale);
+    // zakres wysokości warstwy głębi (setSlab) obejmuje też pełną geometrię (odchudzenie LOD0 bywa przycina drobne
+    // elementy pod i nad bryłą — fregata −23 zamiast −16 j.)
+    g.computeBoundingBox();
+    m.minZ = Math.min(m.minZ, g.boundingBox.min.z);
+    m.maxZ = Math.max(m.maxZ, g.boundingBox.max.z);
+    m.lodGeo[FULL_SLOT] = g;
+  } catch (err) {
+    console.warn('[statki GLB] pełna geometria:', err?.message || err);
+  }
+}
+function _shipGlbSearchEarly() { try { return RenderWorld.pageSearch || ''; } catch (e) { return ''; } }
 /** Poziom szczegółów modeli z Blendera: null — wg ekranu, 0 / 1 / 2 — wymuszony (A/B, harness). */
 export function setShipGlbLodMode(mode) {
   _lodForce = mode === 0 || mode === 1 || mode === 2 ? mode : null;
@@ -360,6 +419,8 @@ try {
   const q = RenderWorld.pageSearch ? new URLSearchParams(RenderWorld.pageSearch) : null;
   if (q && q.has('statkiLod')) setShipGlbLodMode(Number(q.get('statkiLod')));
   if (q && q.get('statkiSkora') === '0') _glbSkinOff = true;
+  const g = q && q.get('statkiGeometria');
+  if (g) _geomOverride = { niska: 'low', srednia: 'medium', wysoka: 'high', low: 'low', medium: 'medium', high: 'high' }[g] || null;
 } catch (e) { /* bez adresu */ }
 
 /** Budżet budowy skór na klatkę [ms] (co najmniej jedna porcja na klatkę — zegar sprawdzany po porcji). */
@@ -379,11 +440,13 @@ function skinLod(m, hull, lod) {
   if (!structure) return null;
   const lat = hullSkinLattice(structure, hull.anchorDX, hull.anchorDY);
   const src = m.lodGeo[lod];
+  if (!src) return null;
   e = {
     key, lat, geo: null, lod,
-    // krok podziału krawędzi: najdrobniejszy, przy którym skóra mieści się w przyroście poziomu (shipGlb.js, skinEdgeCells)
+    // krok podziału krawędzi: najdrobniejszy, przy którym skóra mieści się w przyroście poziomu (shipGlb.js, skinEdgeCells;
+    // pełna geometria — przyrost LOD0)
     job: {
-      src, scale: hull.scale, edge: skinEdgeCells(src.attributes.position.array, src.index.array, lat.cs, lod, hull.scale),
+      src, scale: hull.scale, edge: skinEdgeCells(src.attributes.position.array, src.index.array, lat.cs, lod === FULL_SLOT ? 0 : lod, hull.scale),
       tri: 0, tris: src.index.count / 3, chunk: 600, parts: []
     }
   };
@@ -670,6 +733,7 @@ class TurretState {
     // LOD wg rozmiaru na ekranie (rodzina z GLB w trybie AUTO — weaponGlb.js): -1 — jeszcze nie wybrany
     this.autoLod = weaponGlbAutoLod(family);
     this.lod = -1;
+    this.slot = -1;   // slot geometrii: 0–2 = LOD0–2, FULL_SLOT = pełna
     this.key = '';
     this.seen = 0;
     this.shown = 0; // klatka, w której wieża trafiła do partii (widoczna)
@@ -744,7 +808,7 @@ function setInstanceModel(inst, id) {
   inst.paint = paint;
   inst.assets = id ? modelAssets(id) : null;
   if (!inst.assets?.ready) return;
-  const geo0 = inst.assets.lodGeo ? inst.assets.lodGeo[inst.lod >= 0 ? inst.lod : 1] : inst.assets.geometry;
+  const geo0 = inst.assets.lodGeo ? (inst.assets.lodGeo[inst.slot] || inst.assets.lodGeo[inst.lod >= 0 ? inst.lod : 1]) : inst.assets.geometry;
   const mesh = new THREE.Mesh(geo0, paintMaterials(inst.assets, paint).material);
   mesh.name = 'kadłub 3D';
   mesh.receiveShadow = true;
@@ -777,12 +841,12 @@ function syncSkin(inst, hull) {
   let sg = null;
   if (m.lodGeo) {
     if (_glbSkinOff) return false;
-    const want = inst.lod >= 0 ? inst.lod : 1;
+    const want = inst.slot >= 0 && m.lodGeo[inst.slot] ? inst.slot : (inst.lod >= 0 ? inst.lod : 1);
     sg = skinLod(m, hull, want);
-    for (let d = 1; !sg && d < SHIP_GLB_LODS; d++) {
-      const lo = want - d, hi = want + d;
-      if (hi < SHIP_GLB_LODS) { const e = m.skinGeo.get(`${hi}|${skinKey(hull)}`); if (e?.geo) sg = e; }
-      if (!sg && lo >= 0) { const e = m.skinGeo.get(`${lo}|${skinKey(hull)}`); if (e?.geo) sg = e; }
+    for (const k of SKIN_FALLBACK[want]) {
+      if (sg) break;
+      const e = m.skinGeo.get(`${k}|${skinKey(hull)}`);
+      if (e?.geo) sg = e;
     }
     if (!sg) return false;
   }
@@ -1025,10 +1089,14 @@ export function syncShipModels3D(p) {
         const am = inst.assets;
         if (am.lodGeo) {
           const zpx = p.zoomAt ? p.zoomAt(ex, ey) : (Number(p.zoom) || 1);
-          const lod = shipGlbLodFor(inst.lod, am.lenModel * k * zpx, _lodForce);
-          if (lod !== inst.lod) {
-            inst.lod = lod;
-            if (inst.hullMesh) inst.hullMesh.geometry = am.lodGeo[lod];
+          const Q = shipGlbQuality(shipGeometryQuality());
+          const lod = shipGlbLodFor(inst.lod, am.lenModel * k * zpx, _lodForce, Q);
+          // z bliska przy geometrii „Wysokiej” — pełna geometria (gdy plik już doszedł)
+          const slot = lod === 0 && Q.full && am.lodGeo[FULL_SLOT] ? FULL_SLOT : lod;
+          inst.lod = lod;
+          if (slot !== inst.slot) {
+            inst.slot = slot;
+            if (inst.hullMesh) inst.hullMesh.geometry = am.lodGeo[slot];
           }
         }
         setSlab(inst.slab, inst.assets.minZ * k, inst.assets.maxZ * k, slab);
@@ -1063,10 +1131,21 @@ export function syncShipModels3D(p) {
     const list = ProxyTurretFrame.list;
     for (let i = 0; i < ProxyTurretFrame.count; i++) {
       const g = list[i];
-      syncTurrets(g.holder, g.view, g.recs, 0, 0, 1, 0, 0, 0, 1, dt, false, zoom, p.zoomAt || null);
+      // Proxy z modelem z Blendera (ShipProxyBatch3D: g.modelId, g.k): wieże na pokładzie modelu — wysokość z mapy
+      // pokładu i warstwa głębi „na modelu”, jak NPC po awansie (poza: środek sprite'a, θ = −kąt).
+      const am = g.modelId && shipsOn() ? modelAssets(g.modelId) : null;
+      if (am && am.ready) {
+        g.holder.assets = am;
+        const th = -g.view.angle;
+        syncTurrets(g.holder, g.view, g.recs, g.view.x, -g.view.y, Math.cos(th), Math.sin(th), 0, 0, g.k || 1, dt, true, zoom, p.zoomAt || null);
+      } else {
+        g.holder.assets = null;
+        syncTurrets(g.holder, g.view, g.recs, 0, 0, 1, 0, 0, 0, 1, dt, false, zoom, p.zoomAt || null);
+      }
     }
   }
   if (batches) batches.end();
+  syncProxyModels(p);
   if (lamps) {
     // Billboardy w płaszczyźnie gry (osie i skala ekranu wspólne z resztą CargoLights: kapsuły, łup, przeładunek).
     if (lamps.count > 0) {
@@ -1098,6 +1177,92 @@ function spriteScale(e) {
   return Number.isFinite(sc) && sc > 0 ? sc : 1;
 }
 
+// ---------------------------------------------------------------------------
+// MODELE PROXY STATKÓW RUCHU v2 (2026-12-03, „statki ruchu muszą mieć modele”): kadłub ruchu z modelem z Blendera
+// (ShipProxyBatch3D: rama TN kadłuba — piraci na modelu TN w czerwieni) rysuje się bryłą sztywną swojego poziomu
+// szczegółów w partii (proxyModelBatch3D.js): jeden rysunek na model i poziom, jeden materiał i pipeline dla wszystkich.
+// Poziom wg długości na ekranie z histerezą per proxy — te same progi co modele NPC (shipGlbLodFor), więc awans proxy →
+// NPC i powrót nie zmieniają poziomu w kadrze. Bez skóry FFD (proxy nie ma kadłuba belek: bez wgnieceń i dziur —
+// rany ma dopiero NPC po awansie, jak skóra sprite'a proxy). Paleta z listy wspólnego grafu (SHARED_PALETTES).
+// ---------------------------------------------------------------------------
+let _proxyMat = null;
+function proxyModelMaterial() {
+  if (!_proxyMat) {
+    _proxyMat = createProxyModelMaterial(SHARED_PALETTES);
+    applyShipEnv(_proxyMat);
+    applySunShadowToBuiltinMaterial(_proxyMat);
+  }
+  return _proxyMat;
+}
+const _proxyBatches = new Map(); // `${id}@${lod}` → ProxyModelBatch
+const _proxyRec = proxyModelInstanceScratch();
+const _proxyOrg = { x: 0, y: 0 };
+let _proxyShown = 0;
+let _proxyDraws = 0;
+const _proxyLods = [0, 0, 0];
+
+function proxyBatch(id, lod, src) {
+  const key = `${id}@${lod}`;
+  let b = _proxyBatches.get(key);
+  if (!b || b.src !== src) {
+    if (b && b.mesh.parent) b.mesh.parent.remove(b.mesh);
+    b = new ProxyModelBatch(Core3D.scene, proxyModelMaterial(), src, `proxy ruchu 3D: ${id} LOD${lod}`);
+    _proxyBatches.set(key, b);
+  }
+  return b;
+}
+
+function paletteIndexOf(paint) {
+  const i = SHARED_PALETTES.indexOf(SHIP_GLB_PALETTES[paint] || SHIP_GLB_PALETTES.tn);
+  return i < 0 ? 0 : i;
+}
+
+function syncProxyModels(p) {
+  _proxyShown = 0;
+  _proxyLods[0] = _proxyLods[1] = _proxyLods[2] = 0;
+  const F = ProxyModelFrame;
+  if (!_proxyBatches.size && (F.count === 0 || !Core3D.scene)) return;
+  sceneOriginNearCamera(_proxyOrg);
+  for (const b of _proxyBatches.values()) b.begin(_proxyOrg.x, _proxyOrg.y);
+  if (shipsOn() && Core3D.scene) {
+    const T = _proxyRec;
+    const zoom = Number(p.zoom) || 1;
+    for (let i = 0; i < F.count; i++) {
+      const r = F.list[i];
+      const am = modelAssets(r.modelId);
+      if (!am || !am.ready) continue;
+      const k = r.k || 1;
+      let src = am.geometry;
+      if (am.lodGeo) {
+        const zpx = p.zoomAt ? p.zoomAt(r.x, r.y) : zoom;
+        r.lod = shipGlbLodFor(r.lod, am.lenModel * k * zpx, _lodForce);
+        src = am.lodGeo[r.lod];
+        _proxyLods[r.lod]++;
+      }
+      const th = -r.angle;
+      T.x = r.x - _proxyOrg.x;
+      T.y = -r.y - _proxyOrg.y;
+      T.k = k;
+      T.cos = Math.cos(th);
+      T.sin = Math.sin(th);
+      T.palette = paletteIndexOf(r.paint);
+      T.zb = am.minZ * k;
+      T.zt = Math.max(am.maxZ * k, T.zb + 1e-3);
+      T.lo = SLAB_HULL.lo;
+      T.hi = SLAB_HULL.hi;
+      proxyBatch(r.modelId, am.lodGeo ? r.lod : 0, src).push(T);
+      _proxyShown++;
+    }
+  }
+  _proxyDraws = 0;
+  for (const b of _proxyBatches.values()) { b.end(); _proxyDraws += b.draws; }
+}
+
+/** Partie modeli proxy (testy, harness): rysunki, proxy w kadrze, poziomy szczegółów. */
+export function proxyModels3DStats() {
+  return { shown: _proxyShown, draws: _proxyDraws, batches: _proxyBatches.size, lods: _proxyLods.slice() };
+}
+
 // Wieża mniejsza na ekranie (promień sylwetki Turret2D × zoom) — bez modelu, jak na kanwie (z daleka wieża ma
 // 1–2 px, a jej wierzchołki i rekord nic nie wnoszą).
 export const TURRET3D_HIDE_PX = 2.0; // = TURRET_HIDE_PX Turret2D (kanwa od tego progu też nie rysuje)
@@ -1107,7 +1272,8 @@ const _rec = turretInstanceScratch();
 
 function syncTurrets(inst, e, recs, ox, oy, c, s, scx, scy, k, dt, onModel, zoom, zoomAt) {
   const hull3D = onModel ? inst.assets?.hull : null;
-  const tier = e.isPlayer ? 'Capital' : (e.weaponTier || 'Capital');
+  // model z własną skalą wież (wpis `turretTier` rejestru GLB — Reaver piratów: barbety pod wieże klasy kadłuba)
+  const tier = e.isPlayer ? 'Capital' : (e.weaponTier || hull3D?.turretTier || 'Capital');
   const slab = onModel ? SLAB_TURRET_ON_MODEL : SLAB_TURRET_ON_SPRITE;
   const B = _batches;
   const T = _rec;
@@ -1254,13 +1420,13 @@ const _mainAxis = new WeakMap(); // źródło dyszy MAIN → { id, z } (j. model
 
 function mainNozzleAxisShip(e, out) {
   if (!(_cfg.view3D || cameraTilt(RenderWorld.camera) > 0)) return false;
-  const id = shipModel3DIdFor(e);
+  const id = heightModelIdOf(e);
   if (!id) return false;
   const a = modelAssets(id);
   if (!a || !a.ready) return false;
   const hull = liveHull(e);
   out.id = id;
-  out.k = hull ? hull.scale : spriteScale(e);
+  out.k = e.isTrafficProxy === true ? (Number(e.proxyModelK) || 1) : hull ? hull.scale : spriteScale(e);
   out.zb = a.minZ;
   out.zt = a.maxZ;
   return true;
@@ -1359,9 +1525,9 @@ function syncSideNozzles(p) {
       lastE = e;
       ok = !!e && !e.dead && (!p.inView || p.inView(e));
       if (ok) {
-        modelId = shipModel3DIdFor(e);
+        modelId = heightModelIdOf(e);
         const h = liveHull(e);
-        k = h ? h.scale : spriteScale(e);
+        k = e.isTrafficProxy === true ? (Number(e.proxyModelK) || 1) : h ? h.scale : spriteScale(e);
         pal = nozzlePalette(e);
       }
     }
@@ -1436,12 +1602,29 @@ export function warmupShipModels3D(ids = []) {
   return out;
 }
 
+/**
+ * Rozgrzewka partii modeli proxy statków ruchu: jeden pipeline (wspólny materiał i układ atrybutów wszystkich modeli i
+ * poziomów) — trzymacz na geometrii pierwszego gotowego modelu z Blendera; przy okazji zasoby (geometrie poziomów)
+ * wszystkich modeli z rejestru liczą się na ekranie ładowania, nie w klatce pierwszego statku ruchu w kadrze.
+ */
+export function warmupProxyModels3D() {
+  let src = null;
+  for (const id of Object.keys(SHIP_GLB_MODELS)) {
+    if (shipGlbState(id) !== 'ready') continue;
+    const a = modelAssets(id);
+    if (a?.ready && !src) src = a.lodGeo ? a.lodGeo[SHIP_GLB_LODS - 1] : a.geometry;
+  }
+  return src ? [proxyModelWarmHolder(proxyModelMaterial(), src)] : [];
+}
+
 let _warmIds = () => [];
 // Okręty z GLB: `?statkiGlb=0` — dawne modele ships3D (A/B).
 let _shipGlbSearch = '';
 try { _shipGlbSearch = RenderWorld.pageSearch || ''; } catch (e) { /* bez adresu */ }
 const _glbLoad = Promise.all([loadWeaponGlbs(), loadShipGlbs({ enabled: shipGlbEnabled(null, _shipGlbSearch) })])
   .then(([weapons, ships]) => ({ files: weapons.files, ships: ships.files }));
+// `?statkiGeometria=wysoka` — pełna geometria od startu (bez czekania na opcję z rekordu obrazu)
+if (shipGeometryQuality() === 'high') startFullGeometry();
 // Mapa otoczenia modeli od razu przy imporcie (menu / init workera): materiał okrętu, który dostałby ją PO rozgrzewce,
 // kompilowałby się od nowa (envMap zmienia program) — w grze, synchronicznie.
 startShipEnv();
@@ -1464,6 +1647,9 @@ Core3D.warmup?.add({ name: 'modele 3D statków i broni (kamery 3D)', objects: ()
 const WARM_FLEET = Object.keys(SHIP3D_MODELS).filter((id) => /^(terran|pirate)_/.test(id) || id === 'supercapital' || id === 'capital_carrier');
 Core3D.warmup?.add({ name: 'modele 3D floty', objects: () => warmupShipModels3D(WARM_FLEET), layer: 0, phase: 'after' });
 Core3D.warmup?.add({ name: 'modele 3D floty (kamery 3D)', objects: () => warmupShipModels3D(WARM_FLEET), layer: 0, ortho: false, phase: 'after' });
+// Modele proxy statków ruchu (zapas floty w K-7 od pierwszej klatki kampanii) — ekran ładowania, obie kamery.
+Core3D.warmup?.add({ name: 'modele 3D proxy ruchu', objects: warmupProxyModels3D, layer: 0, phase: 'loading', variant: WARIANT_INSTANCJI });
+Core3D.warmup?.add({ name: 'modele 3D proxy ruchu (kamery 3D)', objects: warmupProxyModels3D, layer: 0, ortho: false, phase: 'loading', variant: WARIANT_INSTANCJI });
 // Lampki gotowości wież: pula billboardów rysowana od pierwszej klatki gry (Atlas z wieżami) — ekran ładowania.
 const lampWarm = () => { const l = turretLamps(); return l ? [l.mesh] : []; };
 Core3D.warmup?.add({ name: 'lampki gotowości wież', objects: lampWarm, layer: 0, phase: 'loading', variant: WARIANT_INSTANCJI });
@@ -1472,7 +1658,7 @@ Core3D.warmup?.add({ name: 'lampki gotowości wież (kamery 3D)', objects: lampW
 /** Stan ostatniej klatki: egzemplarze, widoczne (model albo wieże), wieże w partiach, skóry, rysunki partii. */
 export function shipModels3DStats() {
   let turrets = 0, skins = 0, visible = 0, hullTris = 0;
-  const lods = [0, 0, 0];
+  const lods = [0, 0, 0, 0];
   const triOf = (g) => (g ? (g.index ? g.index.count : g.attributes.position.count) / 3 : 0);
   for (const inst of _instances.values()) {
     if (inst.frame !== _frame) continue;
@@ -1482,14 +1668,16 @@ export function shipModels3DStats() {
     visible++;
     turrets += n;
     if (inst.skinMesh?.visible) { skins++; hullTris += triOf(inst.skinMesh.geometry); } else if (inst.hullMesh?.visible && inst.root.visible) hullTris += triOf(inst.hullMesh.geometry);
-    if (inst.assets?.lodGeo && inst.root.visible && inst.lod >= 0) lods[inst.lod]++;
+    if (inst.assets?.lodGeo && inst.root.visible && inst.slot >= 0) lods[inst.slot]++;
   }
   const b = _batches;
   return {
     instances: _instances.size, visible, turrets, skins, models: [..._models.keys()],
-    // poziomy szczegółów modeli z Blendera (egzemplarze na LOD0 / 1 / 2), trójkąty kadłubów w klatce, kolejka skór
-    lods, hullTris, skinJobs: shipSkinJobsStats(),
+    // poziomy szczegółów modeli z Blendera (egzemplarze na LOD0 / 1 / 2 / pełnej), trójkąty kadłubów w klatce, kolejka
+    // skór, ustawienie geometrii
+    lods, hullTris, skinJobs: shipSkinJobsStats(), geometry: shipGeometryQuality(),
     turretDraws: b ? b.draws || 0 : 0, turretFamilies: b ? b.list.length : 0,
+    proxyModels: _proxyShown, proxyModelDraws: _proxyDraws, proxyModelLods: _proxyLods.slice(),
     sideNozzles: _nozzleShown, sideNozzleDraws: _nozzles ? _nozzles.draws : 0
   };
 }

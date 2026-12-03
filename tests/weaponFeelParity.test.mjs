@@ -23,28 +23,6 @@ test('smuga jest wyborem receptury jak w demie; lekka broń nie dostaje trwałeg
   }
 });
 
-test('pierwszy krok pocisku 3D nie emituje smugi 2D; wymuszona kanwa zachowuje ślad', () => {
-  let particles = 0;
-  const scope = {
-    // Stan zasilania okrętu (index.html, src/game/shipPower.js): okręt w PRACY.
-    playerPowered: () => true, playerPowerRefuse: () => false,
-    RenderCommands: { ready: true },
-    CanvasVFX: { spawnParticleXY() { particles++; } },
-    fxRandomGame: { next: () => 0.5 }
-  };
-  const spawn = loadIndexFunction(readIndexHtml(), 'function spawnBulletTrail(', 'spawnBulletTrail', scope);
-  const bullet = { x: 0, y: 0, vx: 100, vy: 0, type: 'autocannon' };
-  spawn(bullet, 2, 1 / 60);
-  assert.equal(particles, 0, 'jeszcze bez __renderedByThree');
-  bullet.forceCanvas = true;
-  spawn(bullet, 2, 1 / 60);
-  assert.equal(particles, 2);
-  bullet.forceCanvas = false;
-  scope.RenderCommands.ready = false;
-  spawn(bullet, 2, 1 / 60);
-  assert.equal(particles, 4, 'zapas kanwy');
-});
-
 test('wiązka: 2,6 s ognia, 1,1 s przerwy, oddzielne emitery i ponowne naciśnięcie', () => {
   const shooter = {};
   let state;

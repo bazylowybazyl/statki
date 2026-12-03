@@ -74,6 +74,23 @@ export const MODELE = [
       pusty: { plik: 'assets/ships/megafrachtowiec-tn_empty.png', bezObiektow: /^detal__(kontener|pokrywa)-/ }
     }
   },
+  // Niszczyciel piratów „Reaver” (kadłub `pirate_destroyer`, 2026-12-03 — pierwszy własny model piratów, kierunek
+  // „składak z łupów”). Eksport w skali frachtowca TN (648 j. z taranem i dzwonami dysz, środek x −14) — `uklad` kładzie
+  // go na płótnie kadłuba gry 360 j. (profil 600 × 0,6): 648 × 0,5287 = 342,6 j. (długość obrysu dawnego sprite'a
+  // Reavera), środek w (0, 0), oś dysz w osi płótna. Sprite kadłuba to rzut tego modelu z góry (płótno 360 × 120 j.,
+  // 4 px/j. — gniazda edytora = j. gry × 4, y odwrócone); wieże i działka w kontenerach (`detal__bron-*`) wycięte —
+  // w ich miejscach wieże gry z gniazd.
+  {
+    zrodlo: 'niszczyciel-piraci', budzety: [38000, 9000, 1800], pelny: true, uklad: { skala: 0.5287, dx: 7.4, dy: 0 },
+    sprite: { plik: 'src/assets/ships/niszczyciel-piraci.png', pxNaJ: 4, polX: 180, polY: 60 }
+  },
+  // Frachtowiec TN S / M / L (2026-12-03, ruch cywilny 3D — kadłuby ruchu i modele zastępcze, src/data/trafficHullModels.js):
+  // eksporty w układzie Blendera frachtowca (S 634, M 914, L 914 × 176 j.); na kadłub gry kładzie je gra (`uklad` z tabeli
+  // src/data/trafficHullLayouts.js — scripts/kadluby-ruchu-3d.mjs), plik zostaje w układzie eksportu. Budżety ponad klasę
+  // „proxy ruchu”: model z tysięcy płyt przy 15 / 4 / 0,8 tys. rozsypywał się (błąd 50–380 j.), przy 30 / 12 / 6 tys. — 2 / 5 / 10 j.
+  { zrodlo: 'frachtowiec-tn-s', plikZrodla: 'frachtowiec-tn/eksport/s/frachtowiec-tn-s.glb', budzety: [30000, 12000, 6000], pelny: false },
+  { zrodlo: 'frachtowiec-tn-m', plikZrodla: 'frachtowiec-tn/eksport/frachtowiec-tn.glb', budzety: [30000, 12000, 6000], pelny: false },
+  { zrodlo: 'frachtowiec-tn-l', plikZrodla: 'frachtowiec-tn/eksport/l/frachtowiec-tn-l.glb', budzety: [40000, 16000, 8000], pelny: false },
   // Citadella (lotniskowiec, 2026-12-03): sprite z rzutu jak flagowiec — płótno 1080 × 400 j. (długość profilu 1800 ×
   // 0,6 = 1080 j. jak dawny sprite). `bezMaterialow`: pole siłowe wylotów hangarów — w eksporcie półprzezroczysta
   // emisja, a materiał modeli gry jest nieprzezroczysty: płaszczyzna zasłoniłaby wnętrza hangarów (i test widoczności
@@ -90,6 +107,12 @@ const MAT_BEZ_ODCHUDZANIA = /^(lampa|okno|zar|rdzen|superlaser|pole)/i;
 // (gniazda gry; wielkie działa = Yamato L / Yamato, decyzja użytkownika 2026-12-02); naklejki — tekstury z alfą.
 const POMIN_OBIEKT = (n) => /^detal__bron-/.test(n) || /wieza-glowna/.test(n) || /naklejka/.test(n);
 const POMIN_MATERIAL = (n) => /^naklejka/i.test(n);
+// ŁADUNEK (2026-12-03, ruch cywilny 3D): kontenery i pokrywy ładowni (frachtowce, prom, megafrachtowiec TN) dostają
+// w pliku gry materiał z przyrostkiem `~ladunek` (bit LADUNEK w numerze materiału przy grupowaniu) — gra chowa je na
+// pustym przebiegu (shipGlb.js: atrybut aCargo, partia proxy ruchu). Barwy i sloty palety jak bez przyrostka.
+const OBIEKT_LADUNKU = /^detal__(kontener|pokrywa)-/;
+const LADUNEK = 0x2000;
+export const PRZYROSTEK_LADUNKU = '~ladunek';
 
 // ------------------------------------------------------------------------------------------------ odczyt GLB
 
@@ -527,8 +550,9 @@ export async function konwertuj(buf, { budzety, kierunki = 96, nazwa = 'okręt',
   zastosujUklad(obiekty, uklad);
   // 2. orientacja per obiekt
   let T = [], M = [], wejscie = 0, odwrocone = 0, powielone = 0;
-  for (const o of obiekty.values()) {
+  for (const [nazwaObiektu, o] of obiekty) {
     wejscie += o.mat.length;
+    if (OBIEKT_LADUNKU.test(nazwaObiektu)) for (let i = 0; i < o.mat.length; i++) if (o.mat[i] >= 0) o.mat[i] |= LADUNEK;
     const r = orientuj(Float32Array.from(o.tri), o.mat);
     odwrocone += r.odwrocone; powielone += r.powielone;
     T.push(r.T); M.push(r.M);
@@ -564,7 +588,8 @@ export async function konwertuj(buf, { budzety, kierunki = 96, nazwa = 'okręt',
     const Tm = new Float32Array(lista.length * 9);
     lista.forEach((t, i) => Tm.set(TT.subarray(t * 9, t * 9 + 9), i * 9));
     const s = spawaj(Tm, lista.length);
-    const opis = opisMaterialu(glb.json, mat);
+    const opis = opisMaterialu(glb.json, mat >= 0 ? mat & (LADUNEK - 1) : mat);
+    if (mat >= 0 && (mat & LADUNEK)) opis.nazwa += PRZYROSTEK_LADUNKU;
     const bez = MAT_BEZ_ODCHUDZANIA.test(opis.nazwa);
     siatki.push({ mat, opis, idx: s.idx, pos: Float32Array.from(s.pos), bez });
     if (bez) stale += lista.length; else doOdchudzenia += lista.length;
@@ -739,6 +764,11 @@ export async function zapiszPng(w, h, rgba) {
 
 // ------------------------------------------------------------------------------------------------ CLI
 
+/** Plik eksportu wpisu MODELE: `.tmp/blender/<zrodlo>/eksport/<zrodlo>.glb` albo `plikZrodla` (względem `.tmp/blender`). */
+export function sciezkaZrodla(m) {
+  return m.plikZrodla ? path.join(KORZEN, '.tmp', 'blender', m.plikZrodla) : path.join(KORZEN, '.tmp', 'blender', m.zrodlo, 'eksport', `${m.zrodlo}.glb`);
+}
+
 const glowny = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (glowny) {
   const arg = process.argv.slice(2);
@@ -751,7 +781,7 @@ if (glowny) {
   fs.mkdirSync(wyjscie, { recursive: true });
   const raporty = {};
   for (const m of lista) {
-    const zr = path.join(KORZEN, '.tmp', 'blender', m.zrodlo, 'eksport', `${m.zrodlo}.glb`);
+    const zr = sciezkaZrodla(m);
     if (!fs.existsSync(zr)) { console.warn(`${m.zrodlo}: brak eksportu ${zr} — pominięty`); continue; }
     console.log(`${m.zrodlo}: ${(fs.statSync(zr).size / 1e6).toFixed(1)} MB`);
     if (m.sprite && glowneWyjscie) {

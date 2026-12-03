@@ -8,8 +8,13 @@
 // - Show PiP (Picture-in-Picture) camera view
 // =============================================================================
 
-// Kształty na płaszczyźnie gry przy pochylonej kamerze (cam.tilt) — elipsa zasięgu, trójkąt drona ściśnięty w pionie.
-import { applyPlaneTransform, planeCirclePath } from '../ui/planeShapes.js';
+// Kształty na płaszczyźnie gry przy pochylonej kamerze (cam.tilt) — elipsa zasięgu.
+// Korpus drona rysuje obraz 3D (src/3d/spotterDrone/spotterDrones3D.js) z ramki `fillRenderFrame` (blok migawki
+// `spotter` w workerze, ta sama ramka w trybie off); na kanwie zostaje HUD drona (zasięg, napis stanu, pasek HP).
+import { planeCirclePath } from '../ui/planeShapes.js';
+
+/** Flagi ramki obrazu (= SPOTTER_BLOCK w src/render/blocks/spotterDroneBlock.js — test). */
+export const SPOTTER_RENDER_FLAG = Object.freeze({ ACTIVE: 1, STATION: 2, RETURNING: 4 });
 
 const DRONE_CONFIG = {
   maxDrones: 3,
@@ -26,9 +31,34 @@ const DRONE_CONFIG = {
   lifetime: 90,            // seconds before drone runs out of fuel (0 = infinite)
   cooldown: 5,             // seconds between drone launches
   arriveRadius: 300,
+  // Wysokość obrazu drona nad płaszczyzną gry [j.] (korpus 3D i HUD przy nim; rozgrywka liczy w 2D): niżej niż pokład
+  // flagowca (~88 j.) — startując ze środka statku, dron wychodzi spod jego bryły.
+  renderZ: 40,
+  orbitRadius: 150,        // krąg na stanowisku [j.]
+  orbitRate: 0.3,          // [rad/s]
 };
 
 const drones = [];
+const _pose = { x: 0, y: 0, angle: 0 };
+
+/**
+ * Poza drona w chwili klatki renderu: stan z ostatniego kroku cofnięty o `lag` [s] (jak kapsuły i łup — kroki gry
+ * 60 Hz, obraz do 240 Hz). Lot: wstecz po kursie z prędkością drona; stanowisko: punkt kręgu o `lag` wcześniej.
+ */
+function dronePoseAt(d, lag, out) {
+  if (d.state === 'station') {
+    const a = (d.age - lag) * DRONE_CONFIG.orbitRate;
+    out.x = d.targetX + Math.cos(a) * DRONE_CONFIG.orbitRadius;
+    out.y = d.targetY + Math.sin(a) * DRONE_CONFIG.orbitRadius;
+    out.angle = d.angle - 0.1 * lag;
+  } else {
+    const back = (d.speed || 0) * lag;
+    out.x = d.x - Math.cos(d.angle) * back;
+    out.y = d.y - Math.sin(d.angle) * back;
+    out.angle = d.angle;
+  }
+  return out;
+}
 let droneCooldown = 0;
 let droneIdCounter = 0;
 let activePipDrone = null; // which drone's PiP is showing
@@ -63,6 +93,7 @@ export const SpotterDroneSystem = {
 
     drones.push({
       id,
+      num: droneIdCounter,  // numer drona (ramka obrazu: faza koguta)
       x: shipX,
       y: shipY,
       targetX, targetY,
@@ -170,8 +201,8 @@ export const SpotterDroneSystem = {
       // Station keeping — slight orbit
       if (d.state === 'station') {
         d.angle += 0.1 * dt;
-        d.x = d.targetX + Math.cos(d.age * 0.3) * 150;
-        d.y = d.targetY + Math.sin(d.age * 0.3) * 150;
+        d.x = d.targetX + Math.cos(d.age * DRONE_CONFIG.orbitRate) * DRONE_CONFIG.orbitRadius;
+        d.y = d.targetY + Math.sin(d.age * DRONE_CONFIG.orbitRate) * DRONE_CONFIG.orbitRadius;
       }
 
       // Check for damage from nearby hostile NPCs (simplified — they shoot at drone)
@@ -211,33 +242,48 @@ export const SpotterDroneSystem = {
   },
 
   /**
-   * Draw drones on main canvas.
+   * Ramka obrazu dronów (src/render/blocks/spotterDroneBlock.js, `createSpotterDroneFrame`) — blok `spotter` w workerze,
+   * ta sama ramka do obrazu 3D w trybie off. `lag` [s] — cofnięcie pozy do chwili klatki renderu, `hidden(x, y)` — dron
+   * pominięty (kropki soczewki skoku gracza). Bez alokacji.
    */
-  drawDrones(ctx, cam, worldToScreen, gameTime) {
+  fillRenderFrame(out, lag = 0, hidden = null) {
+    const cap = out.cap | 0;
+    let n = 0;
+    for (let i = 0; i < drones.length && n < cap; i++) {
+      const d = drones[i];
+      if (d.dead) continue;
+      dronePoseAt(d, lag, _pose);
+      if (hidden && hidden(_pose.x, _pose.y)) continue;
+      out.x[n] = _pose.x;
+      out.y[n] = _pose.y;
+      out.z[n] = DRONE_CONFIG.renderZ;
+      out.ang[n] = _pose.angle;
+      // Ciąg: lot — prędkość / prędkość przelotowa; na stanowisku — małe korekty kręgu.
+      out.thrust[n] = d.state === 'station' ? 0.12 : Math.min(1, Math.max(0, (d.speed || 0) / DRONE_CONFIG.speed));
+      out.age[n] = d.age;
+      out.uid[n] = d.num | 0;
+      out.flags[n] = (d === activePipDrone ? SPOTTER_RENDER_FLAG.ACTIVE : 0)
+        | (d.state === 'station' ? SPOTTER_RENDER_FLAG.STATION : 0)
+        | (d.state === 'returning' ? SPOTTER_RENDER_FLAG.RETURNING : 0);
+      n++;
+    }
+    out.count = n;
+    return out;
+  },
+
+  /**
+   * HUD dronów na kanwie (korpus rysuje obraz 3D z `fillRenderFrame`): przerywany okrąg zasięgu czujników aktywnego
+   * drona na płaszczyźnie gry, napis stanu i pasek HP przy korpusie — na wysokości obrazu `renderZ` (worldToScreen z z).
+   * `lag` — ta sama poza co ramka obrazu tej klatki.
+   */
+  drawDrones(ctx, cam, worldToScreen, gameTime, lag = 0) {
     for (const d of drones) {
       if (d.dead) continue;
-      const scr = worldToScreen(d.x, d.y, cam);
+      dronePoseAt(d, lag, _pose);
+      const scr = worldToScreen(_pose.x, _pose.y, cam);
+      const top = worldToScreen(_pose.x, _pose.y, cam, DRONE_CONFIG.renderZ);
       const isActive = d === activePipDrone;
       const pulse = 0.6 + 0.4 * Math.sin(d.pulsePhase * 3);
-
-      // Drone body — small triangle na płaszczyźnie gry (obrót kadru — cam.roll, pochylenie — cam.tilt);
-      // ścieżka w przekształceniu, obrys po restore (grubość linii równa)
-      const size = Math.max(4, 8 * cam.zoom);
-      ctx.save();
-      applyPlaneTransform(ctx, scr.x, scr.y, d.angle, cam);
-      ctx.beginPath();
-      ctx.moveTo(size * 1.5, 0);
-      ctx.lineTo(-size, size * 0.8);
-      ctx.lineTo(-size * 0.5, 0);
-      ctx.lineTo(-size, -size * 0.8);
-      ctx.closePath();
-      ctx.restore();
-      ctx.save();
-      ctx.fillStyle = isActive ? '#38bdf8' : '#94a3b8';
-      ctx.strokeStyle = isActive ? '#7dd3fc' : '#cbd5e1';
-      ctx.lineWidth = 1.5;
-      ctx.fill(); ctx.stroke();
-      ctx.restore();
 
       // Sensor range indicator (subtle)
       if (isActive) {
@@ -260,16 +306,16 @@ export const SpotterDroneSystem = {
       ctx.fillStyle = isActive ? '#38bdf8' : '#64748b';
       ctx.globalAlpha = 0.7;
       const stateLabel = d.state === 'transit' ? 'TRANSIT' : d.state === 'station' ? 'ON STATION' : 'RTB';
-      ctx.fillText(stateLabel, scr.x, scr.y + 14);
+      ctx.fillText(stateLabel, top.x, top.y + 16);
 
       // HP bar
       if (d.hp < d.maxHp) {
         const barW = 20, barH = 2;
         const hpR = d.hp / d.maxHp;
         ctx.fillStyle = 'rgba(0,0,0,0.5)';
-        ctx.fillRect(scr.x - barW/2, scr.y - 10, barW, barH);
+        ctx.fillRect(top.x - barW/2, top.y - 12, barW, barH);
         ctx.fillStyle = hpR > 0.5 ? '#4ade80' : '#ef4444';
-        ctx.fillRect(scr.x - barW/2, scr.y - 10, barW * hpR, barH);
+        ctx.fillRect(top.x - barW/2, top.y - 12, barW * hpR, barH);
       }
       ctx.restore();
     }
@@ -419,4 +465,4 @@ function wrapAngle(a) {
   return a;
 }
 
-window.SpotterDroneSystem = SpotterDroneSystem;
+if (typeof window !== 'undefined') window.SpotterDroneSystem = SpotterDroneSystem;

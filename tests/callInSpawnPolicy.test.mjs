@@ -55,7 +55,8 @@ test('dummy call-in is independent and has AI disabled', () => {
 
 test('call-in hull frame: piraci na kadłubach Terra Novy tej klasy (PIRATE_HULL_AS_TERRAN, 2026-12-02)', () => {
   assert.equal(getCallInHullFrame('destroyer', getCallInSpawnPolicy('friendly')), 'terran_destroyer');
-  assert.equal(getCallInHullFrame('destroyer', getCallInSpawnPolicy('pirate')), 'terran_destroyer');
+  // niszczyciel piratów: własny model i rama (Reaver z Blendera, 2026-12-03)
+  assert.equal(getCallInHullFrame('destroyer', getCallInSpawnPolicy('pirate')), 'pirate_destroyer');
   assert.equal(getCallInHullFrame('battleship', getCallInSpawnPolicy('dummy')), 'terran_battleship');
 
   const friendlyPirateTemplate = getCallInSpawnPolicy('friendly', { pirate: true });

@@ -64,7 +64,7 @@ Jedno źródło zapasu, ceny i zleceń dla WSZYSTKICH, którzy handlują: przewo
 
 ## Stacja gracza
 
-- Rynek w biegu: `foundPlayerStation(spec)` w `index.html` (blok „STACJA GRACZA”) — encja w `stations` (`playerStation`, `style: 'player'`, statyczna, z portami) + `addMarket` rodzaju `player` (przemysł z budynków `{ buildings }`, `composeFromBuildings`), frakcja Terra Nova; budynek — `addPlayerStationBuilding(id, rola)` → `addMarketBuilding`. Na kanwie znacznik 2D (`drawPlayerStations2D`); modelu 3D nie ma (`stations3D` pomija `style: 'player'` — model dodany w biegu = pipeline synchroniczny). Stacje wracają z wczytanym zapisem, po rynkach misyjnych.
+- Rynek w biegu: `foundPlayerStation(spec)` w `index.html` (blok „STACJA GRACZA”) — encja w `stations` (`playerStation`, `style: 'player'`, statyczna, z portami) + `addMarket` rodzaju `player` (przemysł z budynków `{ buildings }`, `composeFromBuildings`), frakcja Terra Nova; budynek — `addPlayerStationBuilding(id, rola)` → `addMarketBuilding`. Bryła 3D z modelu stacji (`stations3D`: klon rozgrzanego szablonu — reguła `stacje`), na kanwie HUD (`drawPlayerStations2D`: nazwa i doki). Stacje wracają z wczytanym zapisem, po rynkach misyjnych.
 - Interfejsu budowy nie ma — hak `?dev`: `DevEconomy.foundStation({ x, y, name, buildings })`, `addStationBuilding(id, rola)`, `playerStations()`, `saveEconomy()`. Budynki z haka są darmowe — interfejs ma pobierać `buildingCost`.
 
 ## Komputer handlowy

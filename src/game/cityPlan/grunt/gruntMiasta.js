@@ -1201,7 +1201,7 @@ export function gruntMiasta(plan, opcje = {}) {
     const rIn = kapitol ? kapitol.r : 0;
     const rOut = rDrogi - 30;
     const swP = linieSw('plac');
-    const nocPlac = [SWIATLA.centrum[0] * 0.6, SWIATLA.centrum[1] * 0.6, SWIATLA.centrum[2] * 0.6, 1000 + 56];   // latarnie placu w kratce 56 m
+    const nocPlac = [SWIATLA.centrum[0] * 0.4, SWIATLA.centrum[1] * 0.4, SWIATLA.centrum[2] * 0.4, 1000 + 64];   // latarnie placu w kratce 64 m
     const inneCele = plan.cele.filter((c) => c !== kapitol);
     // zewnętrzny brzeg placu: chodnik drogi placu (promień z przecięcia z jej osią — objazdy celów) albo pole celu obok
     const osPlacu = E.filter((e) => e.linia === -2).map((e) => [W[e.a].x, W[e.a].y, W[e.b].x, W[e.b].y]);

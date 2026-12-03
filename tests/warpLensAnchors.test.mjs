@@ -308,9 +308,11 @@ test('HUD (E4) i kropki (E2): ta sama oś — warpLensHudBeta / warpLensFrontBet
   assert.match(html, /_hudLensAlpha = warpLensOverlayAllowed\(\) \? 1 - warpLensHudBeta\(s\) : 1;/);
   assert.match(html, /if \(_hudLensAlpha < 0\.999\) ctx\.globalAlpha \*= _hudLensAlpha;\s*ContactMarkers\.draw\(/);
   assert.match(html, /if \(hudLensA < 0\.999\) ctx\.globalAlpha \*= hudLensA;\s*drawPlanetLabels\(ctx, cam\);/);
-  // absolutna alfa w rysunku (liny, zaznaczenie) — chowane od progu kropki (D1)
+  // absolutna alfa w rysunku (zaznaczenie) — chowane od progu kropki (D1)
   assert.match(html, /function warpLensHudWorld\(\) \{ return _hudLensAlpha > 1 - WARP_LENS_DOT_SWAP; \}/);
-  assert.match(html, /if \(hudLensWorld\) drawTowRopes\(ctx, cam\);/);
+  // liny holownicze: obraz 3D z ramki pracy (rekordy ROPE), która w soczewce jest pusta (czyszczenie po 2D, 2026-12-03)
+  assert.doesNotMatch(html, /drawTowRopes/);
+  assert.match(html, /if \(_lensDotsActive \|\| trafficBubble\.hideRender \|\| trafficSalvage\.hideRender\) \{ trafficSalvage\.frame\.count = 0; return trafficSalvage\.frame; \}[\s\S]{0,400}?return appendTowRopeRecords\(frame, TowSystem, TRAFFIC_WORK_BLOCK\.CAP\);/);
   assert.match(html, /if \(hudLensWorld\) \{\s*ctx\.save\(\);\s*if \(hudLensA < 0\.999\) ctx\.globalAlpha \*= hudLensA;\s*drawSelectionOverlay\(/);
   assert.match(html, /_npcFogQuiet = SensorSystem\.hides\(npc\) \|\| npc\.__lensDot === true \|\| _hudLensAlpha < 0\.01;/);
   assert.doesNotMatch(html, /globalAlpha[^\n]*\n\s*drawWarpCourseHud/, 'HUD kursu warpa zostaje');

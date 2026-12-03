@@ -54,6 +54,7 @@ import { MAIN_EXHAUST_PALETTES } from '../../data/engineFx.js';
 import { ENGINE_IGNITION, ENGINE_SHUTDOWN, ENGINE_IGNITION_TUNE } from '../../game/engineIgnition.js';
 import { ActiveCarrier, writeCarrierVelocity } from '../../game/carrierVelocity.js';
 import { cameraRoll, cameraTilt, rolledHalfExtents } from '../viewRoll.js';
+import { tiltLayerK } from '../tsl/billboard3D.js';
 import {
   explosionProfile, countScale, fireRadius, explosionLod, explosionInView, rollRange,
   GAS_MIN_PX, LOD_GAS, LOD_PARTICLES, LOD_OFF
@@ -414,7 +415,6 @@ export class ExplosionFx {
     this.bY = new Float64Array(BLAST_CAP);
     this.bT0 = new Float64Array(BLAST_CAP);
     this.bD = new Float32Array(BLAST_CAP * BF);
-    this.bZ = new Float64Array(BLAST_CAP);       // wysokość zdarzenia (scena; opcja `z` — rozpad stacji 3D), zwykle 0
     // Wybuchy wtórne (kolejka).
     this.qN = 0;
     this.qT = new Float64Array(DELAY_CAP);
@@ -546,11 +546,19 @@ export class ExplosionFx {
     //   hostKey      — klucz rodu kadłuba wybuchającego okrętu (hull.dmgKey): jego wrak i odłamy nie są przeszkodą
     //                  gazu tej domeny (zbiornik wybucha WEWNĄTRZ kadłuba — przeszkoda zjadłaby źródło).
     this._optHost = this.tune.hostExclude === false ? 0 : (Number(opts?.hostKey) || 0);
-    //   z            — wysokość zdarzenia (z sceny; rozpad stacji 3D — punkt bryły na z ≈ −100): domena gazu, źródła, żar,
-    //                  błysk, światło i płonące odłamki na niej; bez — płaszczyzna gry (0). Wołający podaje ją tylko w obrazie
-    //                  z wysokością (kamera pochylona, kamery 3D) — z góry obraz bit w bit.
+    //   z            — wysokość zdarzenia (z sceny; rozpad stacji 3D — punkt bryły na z ≈ −100). Kamera pochylona (tk ≠ 0):
+    //                  wybuch zostaje na płaszczyźnie gry (warstwy gazu bez głębi — dzieli je płaszczyzna z = 0: przód kuli nad
+    //                  bryłami FG, tył pod nimi), a jego punkt przesuwa się w świecie tak, żeby w kadrze leżał na wysokości
+    //                  zdarzenia (−tk · z — jak tiltLayerShift). Kamery 3D (tk = 0) — domena gazu, źródła, żar, błysk
+    //                  i płonące odłamki na prawdziwej wysokości (światło siatki zostaje 70 + R/4 nad płaszczyzną). Bez — płaszczyzna gry (0). Wołający podaje ją tylko
+    //                  w obrazie z wysokością — z góry obraz bit w bit.
     const oz = Number(opts?.z);
-    this._optZ = Number.isFinite(oz) ? oz : 0;
+    let zEv = Number.isFinite(oz) ? oz : 0;
+    if (zEv !== 0) {
+      const tk = tiltLayerK(this._tk || (this._tk = { x: 0, y: 0 }));
+      if (tk.x !== 0 || tk.y !== 0) { x -= tk.x * zEv; y += tk.y * zEv; zEv = 0; }   // scena (x, −y): −tk · z
+    }
+    this._optZ = zEv;
     let ok = false;
     try {
       ok = this._spawn(x, y, size, prof, Number(vx) || 0, Number(vy) || 0, -1, 1);
@@ -712,7 +720,7 @@ export class ExplosionFx {
       for (let k = 1; k < this.bN; k++) if (this.bT0[k] < this.bT0[oldest]) oldest = k;
       i = oldest;
     } else this.bN++;
-    this.bX[i] = x; this.bY[i] = y; this.bT0[i] = this.time; this.bZ[i] = this._optZ;
+    this.bX[i] = x; this.bY[i] = y; this.bT0[i] = this.time;
     const o = i * BF, D = this.bD;
     D[o] = R; D[o + 1] = size; D[o + 2] = lod; D[o + 3] = slot; D[o + 4] = cx; D[o + 5] = cy;
     D[o + 6] = prof.flash * power; D[o + 7] = prof.light * power; D[o + 8] = prof.shock * power; D[o + 9] = prof.haze * power;
@@ -1646,7 +1654,7 @@ export class ExplosionFx {
       // dym oświetla emisja i blask z objętości światła), w cudzym dymie i na kadłubach — normalnie (0 = bez domeny).
       const slot = D[o + 3];
       const owner = slot >= 0 ? GAS_LIGHT_OWNER_BASE + slot : 0;
-      if (grid.addWorld(x, y, this.bZ[i] + 70 + R * 0.25, range, r, g, b, 0.25, 0, 0, -1, -2, 0, 0, 0, owner) >= 0) n++;
+      if (grid.addWorld(x, y, 70 + R * 0.25, range, r, g, b, 0.25, 0, 0, -1, -2, 0, 0, 0, owner) >= 0) n++;
     }
     this.stats.lights = n;
   }
@@ -1691,7 +1699,7 @@ export class ExplosionFx {
       if (a > BLAST_LIFE) {
         const last = --this.bN;
         if (i !== last) {
-          this.bX[i] = this.bX[last]; this.bY[i] = this.bY[last]; this.bT0[i] = this.bT0[last]; this.bZ[i] = this.bZ[last];
+          this.bX[i] = this.bX[last]; this.bY[i] = this.bY[last]; this.bT0[i] = this.bT0[last];
           for (let k = 0; k < BF; k++) D[o + k] = D[last * BF + k];
         }
         continue;

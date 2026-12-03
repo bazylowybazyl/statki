@@ -1817,7 +1817,7 @@ export const Core3D = {
         setBillboard3DCamera(true, _bbRight, _bbUp, _bbFwd);
         // z warstwy efektów → z obrazu (tsl/billboard3D.js tiltLayerShift): tk = −tg(tilt) · (sin roll, cos roll)
         const tg = st / ct;
-        setTiltLayerShift(-tg * sr, -tg * cr);
+        setTiltLayerShift(-tg * sr, -tg * cr, 1 / ct);
       } else {
         setBillboard3DCamera(false);
         setTiltLayerShift(0, 0);

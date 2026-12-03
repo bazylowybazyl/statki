@@ -45,7 +45,8 @@ export function getCallInHullFrame(type, policy, template = {}) {
   // Piraci na kadłubach Terra Novy (ships.js, PIRATE_HULL_AS_TERRAN, 2026-12-02): rama TN tej klasy, malowanie czerwone.
   if (key === 'pirate_supercapital') return 'terran_flagship';
   if (key.includes('frigate')) return 'terran_frigate';
-  if (key === 'destroyer') return 'terran_destroyer';
+  // niszczyciel piratów ma własny model (Reaver z Blendera, 2026-12-03) — rama `pirate_destroyer`
+  if (key === 'destroyer') return pirateHull ? 'pirate_destroyer' : 'terran_destroyer';
   if (key === 'battleship' || key === 'pirate_battleship') return 'terran_battleship';
   if (key === 'carrier') return pirateHull ? null : 'terran_carrier';
   if (key === 'megafreighter') return 'megafreighter';

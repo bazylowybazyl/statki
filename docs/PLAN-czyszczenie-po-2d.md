@@ -51,16 +51,28 @@ Pliki (181, 117,4 MB):
 ## B. Zastąpić 3D, potem usunąć 2D
 
 - myśliwce (6 doktryn, `drawFighterSprite`, wieżyczka kanonierki) i bomby lotnicze — sesja „myśliwce 3D”;
-- rakieta Osa (`forceCanvas`): pocisk i smuga cząstek kanwy (`index.html:35526–35529`, 28266–28309);
-- liny holownicze (`drawTowRopes`, 34168–34223);
-- reszta cząstek CanvasVFX (pierścień rozkazu RAM, błyski startu i lądowania myśliwców, teleport dev) — po nich znika
-  cały `src/vfx/canvasParticleSystem.js`;
-- dron zwiadowczy (trójkąt na kanwie, `spotterDrone.js:213–275`), stacje gracza (`drawPlayerStations2D`, 18242–18264);
+- ~~rakieta Osa (`forceCanvas`): pocisk i smuga cząstek kanwy (`index.html:35526–35529`, 28266–28309);~~ — ZROBIONE
+  2026-12-03: lekka rakieta `bulletRocket` (lot i naprowadzanie bez zmian), obraz w WeaponFx (bełt + plazmowy ogon),
+  reguła `efekty-broni`, „LEKKA RAKIETA I BŁYSKI W ŚWIECIE”;
+- liny holownicze — ZROBIONE 2026-12-03: rekordy ROPE ramki pracy `trafficWork` (`appendTowRopeRecords`), kabel w partii
+  `ArmStruts` (`src/3d/trafficWork3D.js`), oba tryby renderu; `drawTowRopes` usunięte;
+- ~~reszta cząstek CanvasVFX (pierścień rozkazu RAM, błyski startu i lądowania myśliwców, teleport dev) — po nich znika
+  cały `src/vfx/canvasParticleSystem.js`;~~ — ZROBIONE 2026-12-03: rekord `GLINT` (błysk / fala w 3D), wybuch drona
+  rekordem `DRONE_BLAST`, `canvasParticleSystem.js` usunięty, PerfHUD bez rzędów kanwy (`tests/czyszczenieKanwy2d.test.mjs`);
+- dron zwiadowczy — ZROBIONE 2026-12-03: korpus 3D (`src/3d/spotterDrone/`: delta z kopułką czujnika i dyszą, aktywny
+  dron z błękitnym akcentem i kogutem; 40 j. nad płaszczyzną), ramka klatki gry → blok migawki `spotter` (worker) albo
+  obraz na stronie (off); na kanwie został HUD (zasięg, napis stanu, pasek HP — przy wysokości korpusu); reguła
+  `mgla-wojny`, § „Dron zwiadowczy”;
+- stacje gracza — ZROBIONE 2026-12-03: bryła z modelu stacji (`stations3D.js`, klon rozgrzanego szablonu —
+  `playerStationTemplateReady`), zielone okręgi zdjęte z kanwy (`drawPlayerStations2D` — nazwa i doki); reguła `stacje`.
+  Oba: `node scripts/webgpu/dron-stacja-gra.mjs [--query renderWorker=1]` — 0 pipeline'ów w klatce strony i workera;
 - duchy rozkazów RTS — płaski sprite obrócony kątem świata (`drawCicShipSilhouette`, `index.html:24952`, 25006);
 - skóra kadłuba ze sprite'a (domyślny obraz każdego okrętu i wraku), proxy statków ruchu, impostory sceny „Wojna”,
   maskowanie na skórze — wraz z modelami (`docs/SPIS-modeli-3d-statkow.md`).
-UWAGA: `drawNPCPretty` w pętli rysunku 2D LENIWIE buduje kadłub NPC, od którego zależą kolizje (`index.html:34364–34392`;
-`renderBugfixGuards.test.mjs`) — przed zdjęciem rysunku 2D budowa idzie do kroku gry.
+ZROBIONE 2026-12-03: leniwa budowa kadłuba NPC na belkach wyszła z rysunku nakładek (`drawNPCPretty`) do `loop()` —
+`buildPendingNpcHulls()` raz na klatkę przed krokami fizyki (także w pauzie), w tym samym budżecie 6 ms; rysunek to już
+tylko nakładki HUD (paski, gniazda dev) i sprite myśliwca (sesja myśliwców). Strażniki: `renderBugfixGuards`,
+`renderPerfGates`, `fighterCombatFixes`.
 
 ## C. HUD — poprawić pod pochylenie — ZROBIONE 2026-12-02
 

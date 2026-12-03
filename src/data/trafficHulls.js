@@ -172,8 +172,9 @@ export const TRAFFIC_HULLS = Object.freeze({
     editorKey: 'pirate_frigate'
   }),
   pirate_destroyer: Object.freeze({
-    sprite: new URL('../assets/ships/piratedestroyer.png', import.meta.url).href,
-    png: [1840, 854],
+    // sprite = rzut modelu z Blendera `niszczyciel-piraci` (scripts/statki-glb-gry.mjs, 4 px/j.)
+    sprite: new URL('../assets/ships/niszczyciel-piraci.png', import.meta.url).href,
+    png: [1440, 480],
     editorKey: 'pirate_destroyer'
   }),
   pirate_battleship: Object.freeze({

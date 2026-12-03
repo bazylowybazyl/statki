@@ -30,7 +30,8 @@ const VARIANTS = String(args.warianty || 'stara,blender').split(',');
 const FRAMES = new Set(String(args.kadry || 'dok,odlacz,zbiorniki,brama,hala,noc,k3d,mars,jowisz').split(','));
 const KOSZT = String(args.koszt ?? '1') !== '0';
 const MENU = String(args.menu ?? '1') !== '0';
-const QUERY = { stara: '&k7=stara', blender: '' };
+// sprite — hala z Blendera, proxy statków ruchu (zapas floty na padach) dawnym sprite'em zamiast modeli (A/B 2026-12-03)
+const QUERY = { stara: '&k7=stara', blender: '', sprite: '&proxyModele=0' };
 const LABEL = { stara: 'stara hala (bryły)', blender: 'hala z Blendera (GLB)' };
 const INJECT = readFileSync(join(repo, 'scripts/webgpu/harness-strona.js'), 'utf8');
 const GRA_SWOBODNA = `try { localStorage.setItem('sc_story_campaign', '0'); localStorage.setItem('sc_story_tutorial', '0'); } catch (e) {}\n`;

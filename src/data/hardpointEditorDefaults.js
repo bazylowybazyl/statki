@@ -1185,116 +1185,116 @@ export const SHIP_EDITOR_DEFAULTS = {
         {
             "id": "m_bcebjuk",
             "type": "main",
-            "x": -316,
-            "y": -191
+            "x": -363.8,
+            "y": 84.6
         },
         {
             "id": "m_39mwmxa",
             "type": "main",
-            "x": -316,
-            "y": 181
+            "x": -327.8,
+            "y": -88.8
         },
         {
             "id": "m_1bc3qth",
             "type": "main",
-            "x": 281,
-            "y": -144
+            "x": 537.2,
+            "y": 0
         },
         {
             "id": "m_z113tre",
             "type": "main",
-            "x": 281,
-            "y": 133
+            "x": 365.9,
+            "y": 110
         },
         {
             "id": "m_ko6m00t",
             "type": "main",
-            "x": 588,
+            "x": 439.9,
             "y": 0
         },
         {
             "id": "m_hmqbxtf",
             "type": "main",
-            "x": -22,
-            "y": -127
+            "x": -532.9,
+            "y": 84.6
         },
         {
             "id": "m_94e2ygy",
             "type": "main",
-            "x": 475,
-            "y": -86
+            "x": 304.5,
+            "y": 0
         },
         {
             "id": "m_evoydld",
             "type": "main",
-            "x": 475,
-            "y": 91
+            "x": 162.8,
+            "y": 110
         },
         {
             "id": "m_wnjmjff",
             "type": "main",
-            "x": -22,
-            "y": 126
+            "x": -505.4,
+            "y": -88.8
         },
         {
             "id": "m_cjalknc",
             "type": "aux",
-            "x": -457,
-            "y": -290
+            "x": -416.6,
+            "y": -88.8
         },
         {
             "id": "m_9uaokjc",
             "type": "aux",
-            "x": -220,
-            "y": -97
+            "x": -33.8,
+            "y": -63.4
         },
         {
             "id": "m_0noahgf",
             "type": "aux",
-            "x": 391,
-            "y": -148
+            "x": 296.1,
+            "y": -90.9
         },
         {
             "id": "m_282pr8w",
             "type": "aux",
-            "x": 700,
-            "y": -42
+            "x": 499.1,
+            "y": -63.4
         },
         {
             "id": "m_ax1tlot",
             "type": "aux",
-            "x": 700,
-            "y": 42
+            "x": 499.1,
+            "y": 63.4
         },
         {
             "id": "m_j3wwkcu",
             "type": "aux",
-            "x": 391,
-            "y": 135
+            "x": 296.1,
+            "y": 90.9
         },
         {
             "id": "m_l2rsz9i",
             "type": "aux",
-            "x": -220,
-            "y": 103
+            "x": -33.8,
+            "y": 76.1
         },
         {
             "id": "m_4nouhl5",
             "type": "aux",
-            "x": -457,
-            "y": 277
+            "x": -448.3,
+            "y": 84.6
         },
         {
             "id": "m_w5p35hz",
             "type": "aux",
-            "x": -361,
-            "y": 292
+            "x": -425.1,
+            "y": 0
         },
         {
             "id": "m_5wadff7",
             "type": "aux",
-            "x": -490,
-            "y": -156
+            "x": -234.7,
+            "y": 0
         }
     ],
     "cores": [],
@@ -1305,15 +1305,15 @@ export const SHIP_EDITOR_DEFAULTS = {
                 "deg": 90,
                 "offsetX": 0,
                 "offsetY": 0,
-                "x": -805,
-                "y": -187
+                "x": -670.4,
+                "y": -99.4
             },
             {
                 "id": "pirate_destroyer_engine_1",
                 "deg": 90,
                 "offsetX": 0,
                 "offsetY": 0,
-                "x": -865,
+                "x": -685.2,
                 "y": 0
             },
             {
@@ -1321,13 +1321,13 @@ export const SHIP_EDITOR_DEFAULTS = {
                 "deg": 90,
                 "offsetX": 0,
                 "offsetY": 0,
-                "x": -805,
-                "y": 190
+                "x": -670.4,
+                "y": 99.4
             }
         ],
         "side": []
     },
-    "spriteRevision": 2
+    "spriteRevision": 3
 },
     "pirate_frigate": {
     "label": "Piraci: Fregata",

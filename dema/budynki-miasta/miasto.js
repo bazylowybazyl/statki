@@ -133,7 +133,10 @@ export async function zbudujMiasto(ctx) {
   const styl = STYLE_MIASTA.includes(stylArg) ? stylArg : MIASTO_PRZYKLAD.style;
   if (params.has('zestaw') && zestaw !== params.get('zestaw')) uwaga(`?zestaw=${params.get('zestaw')}: nieznany (znane: ${ZESTAWY.join(', ')}) — neon`);
   if (stylArg !== null && styl !== stylArg) uwaga(`?styl=${stylArg}: nieznany (znane: ${STYLE_MIASTA.join(', ')}) — ${styl}`);
-  const rekord = { ...MIASTO_PRZYKLAD, style: styl };
+  // rekord i plan z zewnątrz (strona gruntu z osiedlami, `dema/miasto-razem.html`): ten sam rekord co plan miasta,
+  // plan → `ukladMiasta(…, { plan })`; `ctx.grunt === false` — bez gruntu, morza i pasów alei tej strony (grunt daje
+  // warstwa gruntu i dróg). Bez tych pól — jak dotąd.
+  const rekord = ctx.rekord ? { ...ctx.rekord } : { ...MIASTO_PRZYKLAD, style: styl };
   const okno = { R: Math.max(800, Number(params.get('okno')) || PROMIEN_OKNA), x: NaN, y: NaN };
 
   let siege = createSiege([rekord], R_PLANETY_KM);
@@ -157,7 +160,7 @@ export async function zbudujMiasto(ctx) {
     }
     if (lz && ccg) { uwaga('?lz=1 razem z ?ccg — ccg pominięte'); ccg = 0; }
   }
-  const uklad = ukladMiasta(rekord, siege.targets, { kompleksy, zespoly, ccg, ...(lz ? { lz } : {}) });
+  const uklad = ukladMiasta(rekord, siege.targets, { kompleksy, zespoly, ccg, ...(lz ? { lz } : {}), ...(ctx.plan ? { plan: ctx.plan } : {}) });
   if (uklad.lzUwaga) { uwaga(uklad.lzUwaga); lz = null; }
   if (lz) {
     const kat = kategorieLz(lz.modele);
@@ -271,15 +274,16 @@ export async function zbudujMiasto(ctx) {
     scena.add(m);
     return m;
   };
-  const grunt = polplaszczyzna(-1, 'grunt miasta', palety.length > 1 ? 0 : 0, -0.02);
-  const morze = polplaszczyzna(1, 'morze', paletaMorza, -1.6);
+  const bezGruntu = ctx.grunt === false;
+  const grunt = bezGruntu ? null : polplaszczyzna(-1, 'grunt miasta', palety.length > 1 ? 0 : 0, -0.02);
+  const morze = bezGruntu ? null : polplaszczyzna(1, 'morze', paletaMorza, -1.6);
 
   // — ALEJE między dzielnicami: jaśniejszy pas gruntu — jedna siatka z płaskich kwadów oczek alei (`uklad.aleje`,
   //   pełne oczko z ulicami: sąsiednie kwady łączą się w pas), materiał gruntu, własna paleta: grunt zestawu (id 10
   //   palety 0) rozjaśniony `JASNOSC_ALEI`
   const aleje = (() => {
     const lista = uklad.aleje;
-    if (!lista.length) return null;
+    if (!lista.length || bezGruntu) return null;
     const m10 = (palety[0]?.raport?.materialy || []).find((m) => m.id === 10);
     const b0 = m10?.barwa || [0.11, 0.11, 0.085];
     const paletaAlei = palety.length;
@@ -370,8 +374,8 @@ export async function zbudujMiasto(ctx) {
     }
     liczbaLamp = wpiszLampy(mat.U, listaLamp);
     for (const c of listaLamp) wpiszPozycjeLamp(mat.U, c, c.swiatOdBudynku);
-    grunt.userData.bm.n = liczbaLamp;
-    morze.userData.bm.n = liczbaLamp;
+    if (grunt) grunt.userData.bm.n = liczbaLamp;
+    if (morze) morze.userData.bm.n = liczbaLamp;
     if (aleje) { aleje.userData.bm.n = liczbaLamp; aleje.userData.okno(cx, cy, okno.R); }
   }
 

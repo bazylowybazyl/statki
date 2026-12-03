@@ -1,4 +1,10 @@
 import { migrateSavedNavLights } from './shipNavLights.js';
+import { SHIP_EDITOR_DEFAULTS } from './hardpointEditorDefaults.js';
+
+// Kadłuby, których sprite zastąpił RZUT MODELU z Blendera (inny kształt — dawnych pozycji nie da się przeskalować):
+// zapis edytora sprzed tej rewizji sprite'a ustępuje nowemu układowi domyślnemu. Reaver (`pirate_destroyer`) —
+// model `niszczyciel-piraci`, 2026-12-03, rewizja 3.
+const MODEL_SPRITE_REVISION = { pirate_destroyer: 3 };
 
 // Legacy editor positions use the original PNG pixels. Keep saved custom layouts
 // when switching to the v2 sprites; unchanged preset markers follow the new mounts.
@@ -91,6 +97,11 @@ export function migratePirateSpriteLayout(id, layout) {
 }
 
 function migrateSpriteRevision(id, layout) {
+  const modelRev = MODEL_SPRITE_REVISION[id];
+  if (modelRev && layout && typeof layout === 'object' && !(Number(layout.spriteRevision) >= modelRev)) {
+    const base = SHIP_EDITOR_DEFAULTS?.ships?.[id] || SHIP_EDITOR_DEFAULTS?.[id];
+    return base ? JSON.parse(JSON.stringify(base)) : layout;
+  }
   // Eksport pierwszego układu supercapitala zawierał dwa SPECIAL na jednej podstawie.
   // Usuwamy tylko zatwierdzony duplikat, również z hpEditor.v1; przesunięte gniazdo zostaje.
   if (id === 'pirate_supercapital' && Array.isArray(layout?.hardpoints)

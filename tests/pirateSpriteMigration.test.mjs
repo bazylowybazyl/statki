@@ -5,15 +5,31 @@ import { SHIP_EDITOR_DEFAULTS } from '../src/data/hardpointEditorDefaults.js';
 import { NAV_LIGHT_LAYOUT } from '../src/data/shipNavLights.js';
 
 test('legacy preset mounts follow the new artwork without changing IDs or loadouts', () => {
-  const saved = { hardpoints: [{ id: 'm_bcebjuk', type: 'main', x: -100, y: -70, mount: 'rail' }] };
-  const migrated = migratePirateSpriteLayout('pirate_destroyer', saved);
-  const expected = SHIP_EDITOR_DEFAULTS.ships.pirate_destroyer.hardpoints[0];
+  const saved = { hardpoints: [{ id: 'm_p5pgvkj', type: 'main', x: -145.47, y: -105.35, mount: 'rail' }] };
+  const migrated = migratePirateSpriteLayout('pirate_battleship', saved);
+  const expected = SHIP_EDITOR_DEFAULTS.ships.pirate_battleship.hardpoints.find((p) => p.id === 'm_p5pgvkj');
   assert.equal(migrated.hardpoints[0].x, expected.x);
   assert.equal(migrated.hardpoints[0].y, expected.y);
   assert.equal(migrated.hardpoints[0].mount, 'rail');
   assert.equal(migrated.hardpoints[0].id, saved.hardpoints[0].id);
-  assert.equal(saved.hardpoints[0].x, -100, 'migration must not mutate the input');
-  assert.strictEqual(migratePirateSpriteLayout('pirate_destroyer', migrated), migrated);
+  assert.equal(saved.hardpoints[0].x, -145.47, 'migration must not mutate the input');
+  assert.strictEqual(migratePirateSpriteLayout('pirate_battleship', migrated), migrated);
+});
+
+test('Reaver: sprite z rzutu modelu z Blendera (rewizja 3) — zapis sprzed rewizji ustępuje układowi domyślnemu', () => {
+  const base = SHIP_EDITOR_DEFAULTS.ships.pirate_destroyer;
+  assert.equal(base.spriteRevision, 3);
+  for (const saved of [
+    { hardpoints: [{ id: 'm_bcebjuk', type: 'main', x: -100, y: -70 }] },
+    { spriteRevision: 2, hardpoints: [{ id: 'm_bcebjuk', type: 'main', x: -316, y: -191 }] }
+  ]) {
+    const migrated = migratePirateSpriteLayout('pirate_destroyer', saved);
+    assert.deepEqual(migrated.hardpoints, base.hardpoints);
+    assert.deepEqual(migrated.engines, base.engines);
+    assert.equal(migrated.spriteRevision, 3);
+    assert.notStrictEqual(migrated, base, 'kopia — zapis nie dzieli obiektów z tabelą domyślną');
+    assert.strictEqual(migratePirateSpriteLayout('pirate_destroyer', migrated), migrated);
+  }
 });
 
 test('custom markers retain normalized position and empty arrays remain intentional', () => {
@@ -36,7 +52,7 @@ test('custom markers retain normalized position and empty arrays remain intentio
 test('current defaults survive save/reload without being rescaled', () => {
   for (const id of ['pirate_battleship', 'pirate_destroyer', 'pirate_frigate']) {
     const saved = JSON.parse(JSON.stringify(SHIP_EDITOR_DEFAULTS.ships[id]));
-    assert.equal(saved.spriteRevision, 2);
+    assert.equal(saved.spriteRevision, id === 'pirate_destroyer' ? 3 : 2);
     assert.strictEqual(migratePirateSpriteLayout(id, saved), saved);
   }
 });

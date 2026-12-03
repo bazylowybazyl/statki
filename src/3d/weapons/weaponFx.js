@@ -29,7 +29,10 @@ import { GpuFx } from './gpuFx.js';
 import { ProjectileSystem, PSTYLE, PROJECTILE_LAYER_Z } from './projectiles.js';
 import { TrailSystem, TRAIL_LAYER_Z } from './trails.js';
 import { BeamSystem, BEAM, PULSE_SPEED } from './beams.js';
-import { RECIPES, runAfter, burnStep, droneBlast, bombBlast, bombDud, cheapMuzzle, cheapImpact, createChargeState, deathRayPalette } from './recipes.js';
+import {
+  RECIPES, runAfter, burnStep, droneBlast, bombBlast, bombDud, cheapMuzzle, cheapImpact, createChargeState, deathRayPalette,
+  BULLET_ROCKET, glintFx
+} from './recipes.js';
 import { WEAPON_FX, projectileFamilyFor, hexHdr, SIZE_POWER, TRAIL_FAMILIES } from './weaponFxTable.js';
 import { RAY_HIT, RAY_STATE, RAY_FLAG } from '../../render/renderCommands.js';
 import { fxNoise } from '../fx/noise.js';
@@ -148,6 +151,21 @@ function projectileConf(family, size) {
 // Pociski bez receptury (torpedy, rakiety w tablicy bullets): prosty styl z barwą broni.
 const _torpedoConf = { style: PSTYLE.SHELL, color: [2.2, 0.35, 0.3], width: 10, len: 24, streak: 0.004, trail: -1, light: [1.0, 0.3, 0.2, 0.6, 120] };
 const _rocketConf = { style: PSTYLE.TRACER, color: [2.4, 1.3, 0.8], width: 6, len: 14, streak: 0.005, trail: -1, light: null };
+// Lekka rakieta w `bullets` (broń z `bulletRocket` — Osa; czyszczenie po 2D 2026-12-03, dawniej `forceCanvas` i kanwa):
+// bełt w barwie broni (vfxColor), ogon i łeb z `BULLET_ROCKET.fly`. Raz na id broni; null — broń bez tej flagi.
+const _bulletRocketConf = new Map();
+export function bulletRocketConf(weaponId) {
+  if (!weaponId) return null;
+  let c = _bulletRocketConf.get(weaponId);
+  if (c === undefined) {
+    const def = MASTER_WEAPONS[weaponId];
+    c = def && def.bulletRocket
+      ? { style: PSTYLE.BOLT, color: hexHdr(def.vfxColor || '#7ef0ff', 2.2, [0, 0, 0]), width: 12, len: 30, streak: 0.005, trail: -1, light: null }
+      : null;
+    _bulletRocketConf.set(weaponId, c);
+  }
+  return c;
+}
 
 // Barwa HDR wiązki z danych broni (raz na id).
 const _beamColor = new Map();
@@ -1129,9 +1147,19 @@ export const WeaponFx = {
   },
 
   /**
-   * Wybuch drona z dema (promień `size`, jak zestrzelona rakieta): śmierć NPC i platformy
-   * (CanvasVFX.spawnExplosionPlasma / spawnDefaultHit — dawniej fabryka trafienia działka
-   * w overlayu). Liczy się do budżetu trafień klatki; ActiveCarrier ustawia wołający.
+   * Błysk albo fala w punkcie świata (rekord GLINT — dawne cząstki i pierścienie kanwy 2D): kind 0 — błysk o średnicy
+   * `size`, kind 1 — fala refrakcji do promienia `size`; życie `life` s, barwa HDR (r, g, b). Nośnik — ActiveCarrier.
+   */
+  glint(kind, x, y, size, life, r, g, b) {
+    if (!this.available || !(size > 0) || !this._inView(x, y, size * 1.5)) return false;
+    glintFx(this.ctx, kind, x, y, size, life, r, g, b);
+    return true;
+  },
+
+  /**
+   * Wybuch drona z dema (promień `size`, jak zestrzelona rakieta): śmierć myśliwca i platformy (rekord DRONE_BLAST z
+   * `spawnDroneDeathBlast` w grze — dawniej fabryka trafienia działka w overlayu, potem CanvasVFX). Liczy się do budżetu
+   * trafień klatki; ActiveCarrier ustawia wołający.
    */
   droneBlast(x, y, size = 42) {
     if (!this.available || !(size > 0) || !this._inView(x, y, size * 4)) return false;
@@ -1724,8 +1752,8 @@ export const WeaponFx = {
       if (!b || !(b.life > 0)) continue;
       const bx = Number(b.x); const by = Number(b.y);
       if (!Number.isFinite(bx) || !Number.isFinite(by)) continue;
-      // Kto rysuje pocisk (`__renderedByThree`) rozstrzyga gra (RW-21: markThreeRenderedBullets w index.html, ten sam warunek).
-      if (b.forceCanvas) continue;
+      // Kto rysuje pocisk (`__renderedByThree`) rozstrzyga gra (RW-21: markThreeRenderedBullets w index.html) — od czyszczenia
+      // po 2D (2026-12-03) każdy pocisk rysuje WeaponFx, także lekka rakieta (`bulletRocket`, dawniej kanwa).
       let st = b.__fx;
       const vx = Number(b.vx) || 0; const vy = Number(b.vy) || 0;
       // Zegar renderu (gracz; NPC i wraki w pozie renderu — isRenderClockEntity): pocisk w czasie SimClock.render, jak
@@ -1812,11 +1840,13 @@ export const WeaponFx = {
     st.active = true;
     let family = projectileFamilyFor(b);
     let conf;
-    if (family) conf = projectileConf(family, b.weaponSize || 'M');
+    let recipe = null;
+    if (family) { conf = projectileConf(family, b.weaponSize || 'M'); recipe = RECIPES[family]; }
     else if (b.type === 'torpedo') conf = _torpedoConf;
+    else if ((conf = bulletRocketConf(b.vfxKey)) !== null) recipe = BULLET_ROCKET;   // lekka rakieta: bełt + ogon
     else conf = _rocketConf;
     st.family = family;
-    st.recipe = family ? RECIPES[family] : null;
+    st.recipe = recipe;
     st.conf = conf;
     st.flyAcc = 0;
     st.seed = fxRandom.next();

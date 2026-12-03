@@ -8,8 +8,9 @@
 //   • CIĘCIE (CUT): dwa palniki od dziobu złomiarza do brzegu wraku (wiązki `BeamLines` z `miningView.js` — ten sam
 //     graf, własna siatka w scenie gry), iskry z puli `SparkSystem3D`, odłamki blachy z puli `HullDebris3D`,
 //     żar cięcia w siatce świateł (`Core3D.fx.lights.point`).
-//   • HOL (TOW): pulsująca wiązka ściągająca od rufy holownika do wraku (jak wiązka platformy); linę rysuje kanwa 2D
-//     (`drawTowRopes` — `TowSystem`).
+//   • HOL (TOW): pulsująca wiązka ściągająca od rufy holownika do wraku (jak wiązka platformy).
+//   • LINA (ROPE): każda lina `TowSystem` gry (hol gracza i złomiarzy) — kabel w partii `ArmStruts` (rodzaj 2: ciemny
+//     płaszcz z jasnym rdzeniem, przy naprężeniu > `ropeStrainAt` siły zerwania czerwony i pulsuje); dawniej kanwa 2D.
 //   • CIĘCIE JAKO PROCES (rekord CUT z polem `aux` — reguła `zlomowanie`): dwa WYSIĘGNIKI z laserami tnącymi (człony
 //     i przeguby — partia `ArmStruts`, jeden rysunek), laser od głowicy do rzazu, iskry i żar w miejscu cięcia, wiązki
 //     trzymające wrak przy dziobie, snop iskier i odłamki z paszczy, gdy miele sekcję. Pozy liczy gra w układzie statku.
@@ -22,6 +23,7 @@ import {
   abs, clamp, cross, fract, length, max, mix, normalize, select, smoothstep, step
 } from 'three/tsl';
 import { Core3D } from './core3d.js';
+import { RenderWorld } from '../render/renderWorld.js';
 import { BeamLines } from './asteroids/miningView.js';
 import { permanentUpdateRange, markLiveRange } from './asteroids/tslCommon.js';
 import { sunShadeUnlit } from './hexShips3D.tsl.js';
@@ -35,6 +37,7 @@ import { WARIANT_INSTANCJI } from './rozgrzewka.js';
 
 const KIND_CUT = 2;
 const KIND_TOW = 3;
+const KIND_ROPE = 4;
 const BEAM_CAP = 96;
 /** Człony i przeguby wysięgników: 5 na ramię, 2 ramiona na złomiarza. */
 const STRUT_CAP = 160;
@@ -57,6 +60,10 @@ export const TRAFFIC_WORK_LOOK = {
   cutGlowWidth: 26, cutGlow: [3.4, 1.5, 0.45],
   cutSparkRate: 70, cutLight: [1.0, 0.6, 0.25], cutLightPower: 2.2, cutLightRange: 700,
   gripWidth: 20, gripColor: [0.25, 0.6, 1.6], gripK: 0.22,
+  // Lina holownicza: wysokość nad płaszczyzną gry, grubość [j.] i najmniej px na ekranie, rdzeń (liniowo) zwykły
+  // i naprężony (naprężenie / siła zerwania > ropeStrainAt — jak dawna kanwa: czerwień z pulsem).
+  ropeZ: 18, ropeWidth: 8, ropeMinPx: 4, ropeCore: [0.235, 0.552, 0.658], ropeStrain: [1.0, 0.16, 0.065],
+  ropeStrainPulse: 0.2, ropeStrainAt: 0.72,
   mawSparkRate: 110, mawDebrisRate: 5, mawLightPower: 2.0, mawLightRange: 600
 };
 
@@ -119,7 +126,9 @@ export class ArmStruts {
     mat.fragmentNode = Fn(() => {
       const y = clamp(vAcross, -1.0, 1.0).toVar();
       const along = clamp(vAlong, 0.0, 1.0).toVar();
-      const joint = step(0.5, vCol.w).toVar();
+      // rodzaj: 0 człon, 1 przegub, 2 lina holownicza
+      const joint = step(0.5, vCol.w).mul(float(1.0).sub(step(1.5, vCol.w))).toVar();
+      const rope = step(1.5, vCol.w).toVar();
       // Przegub: krążek wpisany w kwad (poza kołem — nic).
       const rx = along.mul(2.0).sub(1.0);
       const rr = rx.mul(rx).add(y.mul(y)).toVar();
@@ -136,7 +145,11 @@ export class ArmStruts {
       // Przegub: ciemna piasta, jaśniejszy pierścień.
       const ring = smoothstep(0.3, 0.42, rr).mul(float(1.0).sub(smoothstep(0.78, 0.92, rr)));
       const hub = vCol.rgb.mul(mix(0.7, 1.9, ring));
-      return vec4(sunShadeUnlit(mix(strut, hub, joint)), 1.0);
+      // Lina: okrągły kabel — ciemny płaszcz, jasny rdzeń wzdłuż osi (barwa rdzenia z rekordu).
+      const core = float(1.0).sub(smoothstep(0.25, 0.7, abs(y)));
+      const roundK = float(0.55).add(float(0.45).mul(float(1.0).sub(y.mul(y))));
+      const cable = mix(vCol.rgb.mul(0.12), vCol.rgb, core.mul(0.85)).mul(roundK);
+      return vec4(sunShadeUnlit(mix(mix(strut, hub, joint), cable, rope)), 1.0);
     })();
     this.material = mat;
     const mesh = new THREE.Mesh(ig, mat);
@@ -153,7 +166,7 @@ export class ArmStruts {
 
   begin() { this.count = 0; }
 
-  /** Człon albo przegub (lokalnie): A → B, szerokość [j.], rodzaj (0 człon, 1 przegub), barwa liniowa. */
+  /** Człon, przegub albo lina (lokalnie): A → B, szerokość [j.], rodzaj (0 człon, 1 przegub, 2 lina), barwa liniowa. */
   add(ax, ay, az, bx, by, bz, width, kind, r, g, b) {
     if (this.count >= this.cap) return;
     const o = this.count++ * STRUT_FLOATS;
@@ -184,7 +197,7 @@ class TrafficWorkView {
     this.arms = new ArmStruts({ parent: this.group, layer: 0 });
     Core3D.scene?.add(this.group);
     this.look = TRAFFIC_WORK_LOOK;
-    this.stats = { cut: 0, tow: 0, mine: 0, scrap: 0, beams: 0, struts: 0 };
+    this.stats = { cut: 0, tow: 0, mine: 0, scrap: 0, rope: 0, beams: 0, struts: 0 };
   }
 
   warmupMeshes() {
@@ -201,7 +214,7 @@ class TrafficWorkView {
     beams.begin();
     this.arms.begin();
     const st = this.stats;
-    st.cut = 0; st.tow = 0; st.mine = 0; st.scrap = 0;
+    st.cut = 0; st.tow = 0; st.mine = 0; st.scrap = 0; st.rope = 0;
     const n = frame ? frame.count | 0 : 0;
     if (n) {
       sceneOriginNearCamera(_origin);
@@ -213,6 +226,7 @@ class TrafficWorkView {
         if (r.kind === KIND_CUT && r.scrap) { this._scrap(r, ox, oy, nowSec, dt); st.cut++; st.scrap++; }
         else if (r.kind === KIND_CUT) { this._cut(r, ox, oy, nowSec, dt); st.cut++; }
         else if (r.kind === KIND_TOW) { this._tow(r, ox, oy, nowSec); st.tow++; }
+        else if (r.kind === KIND_ROPE) { this._rope(r, ox, oy, nowSec); st.rope++; }
         else st.mine++;
       }
     }
@@ -369,6 +383,22 @@ class TrafficWorkView {
     this.beams.add(ax - ox, -ay - oy, 20, r.tx - ox, -r.ty - oy, 16, L.tractorWidth,
       L.tractorColor[0], L.tractorColor[1], L.tractorColor[2], L.tractorK * pulse * (r.haul ? 1.25 : 1));
   }
+
+  /** Lina holownicza `TowSystem` (rekord ROPE): kabel A → B na wysokości `ropeZ`, przy naprężeniu czerwony z pulsem. */
+  _rope(r, ox, oy, t) {
+    const L = this.look;
+    const strained = (Number(r.k) || 0) > L.ropeStrainAt;
+    const c = strained ? L.ropeStrain : L.ropeCore;
+    const g = strained ? c[1] + L.ropeStrainPulse * (0.5 + 0.5 * Math.sin(t * 5)) : c[1];
+    this.arms.add(r.x - ox, -r.y - oy, L.ropeZ, r.tx - ox, -r.ty - oy, L.ropeZ, ropeWidthWorld(L), 2, c[0], g, c[2]);
+  }
+}
+
+/** Grubość liny [j.]: `ropeWidth`, ale nie cieńsza niż `ropeMinPx` px bufora przy zoomie kamery gry. */
+function ropeWidthWorld(L) {
+  const cam = RenderWorld.camera;
+  const ppu = cam && typeof Core3D.viewZoom === 'function' ? Number(Core3D.viewZoom(cam)) || 0 : 0;
+  return ppu > 0 ? Math.max(L.ropeWidth, L.ropeMinPx / ppu) : L.ropeWidth;
 }
 
 /** Układ statku (x — dziób, y — prawa burta) → świat gry (y w dół) przy pozie rekordu. */

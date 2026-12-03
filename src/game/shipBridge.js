@@ -224,7 +224,13 @@ export const BRIDGE_LAYOUT_PROPOSALS = Object.freeze({
     windowColor: '#ff9a4a',
     variants: Object.freeze({
       standard: Object.freeze([
-        // Bunkier z czaszką i krata chłodnic na rufie (1840 × 854).
+        // Model z Blendera `niszczyciel-piraci` (2026-12-03; sprite = rzut modelu, 1440 × 480, 4 px/j.): mostek przy lewej
+        // burcie przed śródokręciem — strefa na dachu sterówki (dach 27,5 × 20,6 j.), model poziomu I (28 × 16 j.).
+        Object.freeze({ id: 'mostek', label: 'Mostek', role: 'primary', x: 181.9, y: -56, w: 112, h: 64, rot: 0, level: 1 })
+      ]),
+      // Dawny sprite Reavera (1840 × 854): strefa bunkra na rufie — na nią skrojony jest dawny model mostka
+      // (`pirate_destroyer` w bridge3DShapes; zostaje w atlasie rodzajów). Gra tego wariantu nie wybiera.
+      dawny: Object.freeze([
         Object.freeze({ id: 'mostek', label: 'Mostek', role: 'primary', x: -406, y: -7.5, w: 268, h: 175, rot: 0 })
       ])
     }),

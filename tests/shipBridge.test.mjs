@@ -406,6 +406,8 @@ test('proposed zones clear every hardpoint, engine slot and core of the editor d
     // Kadłub cywilny bez wież (wpis `sideOnly` — kadłuby ruchu, E13): strefa nie przykrywa osi dysz (zapas 14 px PNG).
     const margin = cfg.sideOnly ? 14 : bridgeZoneMargin(Math.min(size.w / pw, size.h / ph), getWeaponTierForHull(profile));
     for (const [variant, list] of Object.entries(entry.variants)) {
+      // dawna strefa Reavera (sprite 1840 × 854 — tylko dawny model mostka); gniazda są już na sprite'cie z rzutu modelu
+      if (key === 'pirate_destroyer' && variant === 'dawny') continue;
       const issues = validateBridgeLayout(list, cfg, { margin });
       assert.deepEqual(issues, [], `${key}/${variant}: ${JSON.stringify(issues)}`);
       // Strefa w obrysie sprite'a. Megafrachtowiec ruchu (wariant `sklad`) ma własne płótno — sprite z rzutu modelu.

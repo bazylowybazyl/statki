@@ -6,7 +6,7 @@ import * as THREE from 'three/webgpu';
 import {
   TRAFFIC_WORK_BLOCK, TRAFFIC_WORK_AUX, createTrafficWorkFrame, createTrafficWorkBlock, applyTrafficWorkBlock, packTrafficWorkBlock
 } from '../src/render/blocks/trafficWorkBlock.js';
-import { TRAFFIC_WORK_KIND } from '../src/game/trafficSalvage.js';
+import { TRAFFIC_WORK_KIND, appendTowRopeRecords } from '../src/game/trafficSalvage.js';
 import { sharedTrafficWork3D } from '../src/3d/trafficWork3D.js';
 
 function sampleFrame() {
@@ -150,4 +150,43 @@ test('WGSL wysięgników buduje się w Node: maska słońca, krążek przegubu p
   const set = new Set();
   for (const a of Object.values(mesh.geometry.attributes)) set.add(a.isInterleavedBufferAttribute ? a.data : a);
   assert.ok(set.size <= 8, `${set.size} buforów`);
+});
+
+test('liny holownicze (TowSystem): rekordy ROPE w ramce pracy → blok → kabel w partii wysięgników (dawniej kanwa 2D)', () => {
+  const ropes = [
+    { id: 7, worldAx: 7_100_000, worldAy: -6_900_000, worldBx: 7_100_600, worldBy: -6_900_250, lastTension: 100, breakForce: 1000 },
+    { id: 8, worldAx: 7_102_000, worldAy: -6_901_000, worldBx: 7_102_400, worldBy: -6_901_300, lastTension: 900, breakForce: 1000 }
+  ];
+  const tow = { size: ropes.length, forEach(cb) { ropes.forEach(cb); } };
+  const frame = createTrafficWorkFrame();
+  frame.count = 0;
+  appendTowRopeRecords(frame, tow, TRAFFIC_WORK_BLOCK.CAP);
+  assert.equal(frame.count, 2);
+  assert.equal(frame.list[0].kind, TRAFFIC_WORK_KIND.ROPE);
+  assert.ok(Math.abs(frame.list[0].k - 0.1) < 1e-12 && Math.abs(frame.list[1].k - 0.9) < 1e-12, 'naprężenie / siła zerwania');
+  // pojemność bloku
+  const full = createTrafficWorkFrame();
+  full.count = TRAFFIC_WORK_BLOCK.CAP;
+  appendTowRopeRecords(full, tow, TRAFFIC_WORK_BLOCK.CAP);
+  assert.equal(full.count, TRAFFIC_WORK_BLOCK.CAP);
+  // blok (worker) = ramka strony
+  const blk = { f64: new Float64Array(TRAFFIC_WORK_BLOCK.HEAD + TRAFFIC_WORK_BLOCK.CAP * TRAFFIC_WORK_BLOCK.ITEM.STRIDE) };
+  createTrafficWorkBlock().pack(blk, { trafficWork: frame });
+  const out = applyTrafficWorkBlock(blk, createTrafficWorkFrame());
+  assert.equal(out.count, 2);
+  assert.deepEqual([out.list[1].kind, out.list[1].x, out.list[1].ty, out.list[1].k], [TRAFFIC_WORK_KIND.ROPE, 7_102_000, -6_901_300, 0.9]);
+  // obraz: dwa kable w partii wysięgników (rodzaj 2), bez wiązek
+  const view = sharedTrafficWork3D();
+  view.update(out, null, 3.0, 0);
+  assert.equal(view.stats.rope, 2);
+  assert.equal(view.stats.struts, 2);
+  assert.equal(view.stats.beams, 0);
+  const [, arms] = view.warmupMeshes();
+  assert.equal(arms.visible, true);
+  const d = arms.geometry.getAttribute('sB').data.array;
+  assert.equal(d[7], 2, 'rodzaj odcinka: lina');
+  assert.ok(d[12 + 9] < 0.4, 'naprężona lina — rdzeń czerwony (mało zieleni)');
+  out.count = 0;
+  view.update(out, null, 3.1, 0);
+  assert.equal(arms.visible, false);
 });

@@ -143,7 +143,9 @@ test('rama ze shipFrame, a bez niej z typu; nieznana rama = bez limitu', () => {
   assert.equal(resolveNpcSpecFrameId({ shipFrame: 'pirate_destroyer', type: 'frigate' }, SHIPS), 'pirate_destroyer');
   assert.equal(resolveNpcSpecFrameId({ type: 'frigate_pd', isPirate: false }, SHIPS), 'terran_frigate');
   // Pirat bez ramy — sloty kadłuba TN tej klasy (piraci na kadłubach Terra Novy, 2026-12-02); jawna rama piracka wyżej.
-  assert.equal(resolveNpcSpecFrameId({ type: 'destroyer', isPirate: true }, SHIPS), 'terran_destroyer');
+  // Niszczyciel piratów ma własny model i ramę (Reaver z Blendera, 2026-12-03).
+  assert.equal(resolveNpcSpecFrameId({ type: 'destroyer', isPirate: true }, SHIPS), 'pirate_destroyer');
+  assert.equal(resolveNpcSpecFrameId({ type: 'battleship', isPirate: true }, SHIPS), 'terran_battleship');
   assert.equal(resolveNpcSpecFrameId({ type: 'capital_carrier', shipFrame: 'capital_carrier' }, SHIPS), 'terran_carrier');
   assert.equal(resolveNpcSpecFrameId({ type: 'fighter' }, SHIPS), null);
 
