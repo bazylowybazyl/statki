@@ -13,8 +13,10 @@ import {
 } from '../src/game/fighterRenderFrame.js';
 import { FIGHTER_BOMB_CAP, createFighterBombs } from '../src/game/fighterBombs.js';
 import {
-  BOMB_GEOMETRY_INDEX, FIGHTER_GEOMETRY_KINDS, FIGHTER_PART, buildFighterGeometryData
+  BOMB_GEOMETRY_INDEX, FIGHTER_GEOMETRY_KINDS, FIGHTER_PART, FIGHTER_PIRATE_PAINT, buildFighterGeometryData
 } from '../src/3d/fighters/fighters.tsl.js';
+import { SHIP_GLB_PALETTES } from '../src/3d/ships3d/ships/shipGlb.js';
+import { SHIP3D_MAT } from '../src/3d/ships3d/meshBuilder3D.js';
 import { createFighters3D } from '../src/3d/fighters/fighters3D.js';
 import { allocatedBytes, untilSteady } from './helpers/alokacje.mjs';
 
@@ -377,4 +379,16 @@ test('WGSL partii buduje się w Node: jeden materiał, najwyżej 8 buforów wier
   const again = createFighters3D(fakeCore()).meshes();
   assert.equal(buildWGSL(again[3]).fragment, w.fragment, 'ten sam WGSL przy każdej budowie');
   assert.equal(buildWGSL(again[3]).vertex, w.vertex);
+});
+
+test('malowanie piratów = czerwień okrętów pirackich (paleta modeli z Blendera): lakier — pancerz, panele — ciemny pancerz', () => {
+  // decyzja użytkownika 2026-12-03: myśliwce pirackie w tym samym czerwonym co reszta piratów (okręty TN na czerwono)
+  const P = SHIP_GLB_PALETTES.pirate;
+  assert.equal(FIGHTER_PIRATE_PAINT.hull, P[SHIP3D_MAT.PAINT].color);
+  assert.equal(FIGHTER_PIRATE_PAINT.panel, P[SHIP3D_MAT.PANEL].color);
+  const red = (hex) => { const n = parseInt(hex.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
+  for (const hex of [FIGHTER_PIRATE_PAINT.hull, FIGHTER_PIRATE_PAINT.panel]) {
+    const [r, g, b] = red(hex);
+    assert.ok(r > 2 * g && r > 2 * b, `${hex} — czerwień`);
+  }
 });

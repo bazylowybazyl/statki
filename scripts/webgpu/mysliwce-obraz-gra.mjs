@@ -282,9 +282,12 @@ try {
     await waitGame(0.5);
     await ev(placeP());
     await ev('window.__harness.step(1).then(() => true)');
+    // kwadraty IFF wrogich maszyn zasłaniają rząd piratów — na czas zrzutu malowania bez nich
+    await ev('(() => { const t = window.IffTune; if (t) { window.__e2Iff = [t.alpha, t.shade]; t.alpha = 0; t.shade = 0; } return true; })()');
     await settle(WORKER);
     const fp = join(out, 'malowanie.png');
     await screenshotPng(cdp, fp);
+    await ev('(() => { const t = window.IffTune; if (t && window.__e2Iff) { t.alpha = window.__e2Iff[0]; t.shade = window.__e2Iff[1]; } return true; })()');
     report.etapy.malowanie = { plik: fp, malowaniePiratow: await ev('[...window.FightersView.frame.paint.slice(0, window.FightersView.frame.count)].filter((p) => p === 1).length'),
       wObrazie: await ev('window.FightersView.frame.count') };
     console.log('malowanie', JSON.stringify(report.etapy.malowanie));
@@ -401,8 +404,11 @@ try {
         const d = (e.x - b.x) ** 2 + (e.y - b.y) ** 2; if (d < best) { best = d; f = b; } }
       window.__e5E = e; window.__e5F = f;
       if (!e || !f) return null;
-      ${LOOK('(e.x + f.x) / 2', '(e.y + f.y) / 2', Number(args.hudKadr || 1500))};
+      ${LOOK('e.x', 'e.y', Number(args.hudKadr || 1500))};
       return { dyst: Math.round(Math.sqrt(best)), zE: Math.round(e.z), zF: Math.round(f.z) }; })()`;
+    // kadr na jednej maszynie (sondy wyboru — maszyna musi być w kadrze)
+    const LOOK_AT = (who) => `(() => { const m = window.${who}; if (!m || m.dead) return false;
+      return ${LOOK('m.x', 'm.y', Number(args.hudKadr || 1500))}; })()`;
     // para może się rozpaść (maszyna zeszła poniżej progu, zginęła) — kilka prób w odstępach czasu gry
     for (let k = 0; k < 12; k++) {
       st.para = await ev(PAIR);
@@ -417,6 +423,9 @@ try {
     };
     // Sondy wyboru: maszyna wysoko — na jej obrazie (wynik ma być ona), w punkcie płaszczyzny pod nią (dawne miejsce —
     // ma jej nie łapać przy pochyleniu), ramka 50 px wokół obrazu; okręt gracza — klik w niego.
+    await ev(LOOK_AT('__e5F'));
+    await waitGame(0.5);
+    await settle(WORKER);
     const PROBE = `(() => { const H = window.CraftHud, e = window.__e5E, f = window.__e5F; if (!H || !e || !f) return null;
       const sE = H.screenOf(e), sF = H.screenOf(f);
       const base = window.worldToScreenInto(f.x, f.y, window.camera, { x: 0, y: 0 }, 0);
@@ -427,6 +436,13 @@ try {
         rozkazWrog: (() => { const r = H.enemyAt(sE.x, sE.y); return r === e ? true : (r ? (r.fighter ? 'inna maszyna' : r.type) : null); })(), ramka: box.includes(f), ramkaInne: box.filter((u) => u !== f).length,
         klikOkret: H.allyAt(sS.x, sS.y) === window.ship, ekranE: sE }; })()`;
     st.sondy = await ev(PROBE);
+    // rozkaz na wroga — kadr na nim (sonda wyżej liczyła go w kadrze swojej maszyny)
+    await ev(LOOK_AT('__e5E'));
+    await waitGame(0.5);
+    await settle(WORKER);
+    if (st.sondy) st.sondy.rozkazWrog = await ev(`(() => { const H = window.CraftHud, e = window.__e5E; if (!e || e.dead) return 'zginął';
+      const sE = H.screenOf(e); const r = H.enemyAt(sE.x, sE.y); return r === e ? true : (r ? (r.fighter ? 'inna maszyna' : r.type) : null); })()`);
+    if (st.sondy) st.sondy.ekranE = await ev('window.CraftHud.screenOf(window.__e5E)');
     console.log('hud sondy', JSON.stringify(st.sondy));
     // kursor nad obrazem wrogiej maszyny → cel pod kursorem (kierowanie ogniem) i T; ekran liczony po kroku (maszyna
     // leci ~15 j. na krok), mysz zostaje nad nim przez dwa kroki
@@ -455,8 +471,7 @@ try {
     const shots = [];
     const snap = async (name) => { await settle(WORKER); const f = join(out, name); await screenshotPng(cdp, f); shots.push(f); return f; };
     // seria: znaczniki przy maszynach na wysokości (kadr jedzie za parą), kursor zostaje nad wrogiem
-    const FOLLOW = `(() => { const e = window.__e5E, f = window.__e5F; if (!e || !f || e.dead) return false;
-      return ${LOOK('(e.x + f.x) / 2', '(e.y + f.y) / 2', Number(args.hudKadr || 1500))}; })()`;
+    const FOLLOW = LOOK_AT('__e5E');
     for (let i = 0; i < 4; i++) {
       await ev(FOLLOW);
       await waitGame(i ? CO : 1 / 60);

@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 import {
-  bandSpan, segmentSphereToi, leadAim3D, flatShotReaches, shipAimHeight, torpedoDescentVz, craftZ, WEAPONS3D_STATS
+  bandSpan, segmentSphereToi, leadAim3D, flatShotReaches, shipAimHeight, torpedoDescentVz, craftZ, WEAPONS3D_STATS, WEAPONS3D_TUNE
 } from '../src/game/weapons3D.js';
 import { segmentCircleToi } from '../src/game/projectileTrajectory.js';
 import { collectFlakBurstHits } from '../src/game/flakSystem.js';
@@ -87,10 +87,65 @@ test('shipAimHeight: promień nosa przycięty do pasu zwężonego; wieżyczka (t
 
 test('ślad płaski (z = 0 wszędzie): pętla z bronią 3D = pętla sprzed E4 bit w bit (wzorzec z 551247aa)', () => {
   const golden = readFileSync(new URL('./helpers/weapons3DFlatTrace.json', import.meta.url), 'utf8').trim();
-  const now = JSON.stringify(runFlatScene(html, { glue: true }));
+  // Scena ma pociski CIWS przy maszynach w płaszczyźnie: zapalnik zbliżeniowy CIWS (decyzja 2026-12-03) to świadoma
+  // zmiana wyniku w 3D — bez zapalnika (ciwsFuse 0) pętla 3D przy z = 0 jest dawną pętlą bit w bit.
+  const fuse = WEAPONS3D_TUNE.ciwsFuse;
+  WEAPONS3D_TUNE.ciwsFuse = 0;
+  let now;
+  try { now = JSON.stringify(runFlatScene(html, { glue: true })); } finally { WEAPONS3D_TUNE.ciwsFuse = fuse; }
   assert.equal(now, golden, 'ślad płaski różni się od kodu sprzed E4');
+  // ?mysliwcePlasko=1 — ten sam ślad także z zapalnikiem w strojeniu (płasko zapalnik się nie włącza)
   const flat = JSON.stringify(runFlatScene(html, { glue: true, scope: { FIGHTER_AI_TUNE: { flat: true } } }));
   assert.equal(flat, golden, '?mysliwcePlasko=1 — ten sam ślad');
+  assert.ok(fuse > 0);
+  const withFuse = JSON.stringify(runFlatScene(html, { glue: true }));
+  assert.notEqual(withFuse, golden, 'zapalnik CIWS zmienia wynik sceny z pociskami CIWS przy maszynach (3D)');
+});
+
+test('zapalnik zbliżeniowy CIWS: pocisk mijający maszynę w ~20 j. (3D, ruch względny) rani ją; reszta broni i płasko — bez', () => {
+  const run = (b, { z = 300, flat = false, vx = 0, vz = 0 } = {}) => {
+    const loop = createBulletLoop(html);
+    loop.game.FIGHTER_AI_TUNE.flat = flat;
+    const f = makeFighter(0, 0, z, { __name: 'F', vx, vz });
+    loop.game.npcs.push(f);
+    loop.game.bullets.push(b);
+    WEAPONS3D_STATS.reset();
+    fly(loop);
+    return { hits: loop.events.filter((e) => e.type === 'impact'), fuse: WEAPONS3D_STATS.ciwsFuse };
+  };
+  const R = 12 + 2;   // promień maszyny + pocisku
+  const F = WEAPONS3D_TUNE.ciwsFuse;
+  assert.equal(F, 20);
+  // nad maszyną o 30 j.: bez zapalnika mija (R 14), z zapalnikiem (R + 20 = 34) trafia
+  let r = run(shot({ x: -900, y: 0, vx: 3000, vy: 0, z: 330, z3: true, type: 'ciws', owner: 'player' }));
+  assert.equal(r.hits.length, 1, 'CIWS 30 j. nad maszyną — zapalnik');
+  assert.equal(r.fuse, 1, 'licznik zapalnika');
+  assert.equal(run(shot({ x: -900, y: 0, vx: 3000, vy: 0, z: 330, z3: true, type: 'autocannon' })).hits.length, 0, 'działko — bez zapalnika');
+  assert.equal(run(shot({ x: -900, y: 0, vx: 3000, vy: 0, z: 300 + R + F + 3, z3: true, type: 'ciws', owner: 'player' })).hits.length, 0, 'poza zapalnikiem');
+  // w poprzek w płaszczyźnie maszyny (z = 0): pocisk płaski CIWS mija o 25 j. w bok — zapalnik; płasko — pudło jak dawniej
+  r = run(shot({ x: -900, y: 25, vx: 3000, vy: 0, type: 'ciws', owner: 'player' }), { z: 0 });
+  assert.equal(r.hits.length, 1, 'z = 0, 25 j. w bok — zapalnik');
+  assert.equal(run(shot({ x: -900, y: 25, vx: 3000, vy: 0, type: 'ciws', owner: 'player' }), { z: 0, flat: true }).hits.length, 0, 'płasko — bez zapalnika');
+  // najbliższe podejście W ŚRODKU kroku, nie na końcach: szybki pocisk (100 j. na krok) mija maszynę o 25 j. w połowie
+  // odcinka; końce odcinka są ~55 j. od niej
+  {
+    const loop = createBulletLoop(html);
+    const f = makeFighter(0, 0, 0, { __name: 'F' });
+    loop.game.npcs.push(f);
+    loop.game.bullets.push(shot({ x: -50, y: 25, vx: 6000, vy: 0, type: 'ciws', owner: 'player', r: 0.5 }));
+    fly(loop, 1);
+    assert.equal(loop.events.filter((e) => e.type === 'impact').length, 1, 'podejście w połowie kroku');
+  }
+  // ruch względny: maszyna wznosi się 3000 j/s (50 j. na krok), pocisk CIWS przecina jej x w połowie kroku 45 j. nad
+  // jej wysokością z końca kroku — w ruchu względnym podejście 20 j. (zapalnik), z pozy końca kroku byłoby 45 j.
+  {
+    const loop = createBulletLoop(html);
+    const f = makeFighter(0, 0, -25, { __name: 'F', vz: 3000 });
+    loop.game.npcs.push(f);
+    loop.game.bullets.push(shot({ x: -50, y: 0, vx: 6000, vy: 0, z: 20, z3: true, type: 'ciws', owner: 'player', r: 0.5 }));
+    fly(loop, 1);
+    assert.equal(loop.events.filter((e) => e.type === 'impact').length, 1, 'ruch względny z wysokością');
+  }
 });
 
 const DT = 1 / 60;

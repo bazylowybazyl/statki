@@ -1682,7 +1682,7 @@
     // Broń w 3D (myśliwce 3D, E4): pocisk z rozgrywką 3D (pas kadłuba, kula myśliwca), wyprzedzenie 3D, torpeda lotnicza.
     import {
       WEAPONS3D_TUNE, WEAPONS3D_STATS, isCraft, craftZ, flatShotReaches, bandSpan, segmentSphereToi, leadAim3D,
-      shipAimHeight, torpedoDescentVz
+      shipAimHeight, torpedoDescentVz, craftFuseRadius
     } from "./src/game/weapons3D.js";
     import { FIGHTER_AI_TUNE } from "./src/ai/fighterAI.js";
     import {
@@ -28546,7 +28546,7 @@
     //   • kadłub — PAS [zBot − r, zTop + r]: odcinek kroku przycięty do części w pasie idzie dawną drogą 2D (tarcza,
     //     sweep belek); pocisk nad / pod pasem mija okręt, pocisk wchodzący w pas nad obrysem trafia w punkcie wejścia.
     // Wynik w _z3Cand (t — ułamek całego odcinka [segX0 → b.x], jak w pętli kandydatów). Bez alokacji.
-    const _z3Cand = { t: -1, x: 0, y: 0, z: 0, shield: false, hex: false, node: -1, breach: false, deck: false };
+    const _z3Cand = { t: -1, x: 0, y: 0, z: 0, shield: false, hex: false, node: -1, breach: false, deck: false, fuse: false };
     const _z3Span = new Float64Array(2);
     function bullet3DCandidate(b, npc, realNpc, craft, segX0, segY0, span, fromStepStart, hitT) {
       const c = _z3Cand;
@@ -28556,8 +28556,14 @@
       if (craft) {
         const cz = craftZ(realNpc);
         const sz0 = fromStepStart ? z0 + (Number(realNpc.vz) || 0) * span : z0;
-        const t = segmentSphereToi(segX0, segY0, sz0, b.x, b.y, z1, npc.x, npc.y, cz, (Number(npc.radius) || 0) + bulletR);
+        // Zapalnik zbliżeniowy CIWS (decyzja użytkownika 2026-12-03): kula powiększona o ciwsFuse — pocisk wybucha przy
+        // najbliższym podejściu odcinka kroku (ruch względny) do maszyny; reszta broni — 0.
+        const fuse = craftFuseRadius(b, fighters3DOn());
+        const craftR = (Number(npc.radius) || 0) + bulletR;
+        const t = segmentSphereToi(segX0, segY0, sz0, b.x, b.y, z1, npc.x, npc.y, cz, craftR + fuse);
         if (t < 0 || t >= hitT) return false;
+        // trafienie tylko z zapalnika (kula bez niego mija) — licznik przy rozstrzygnięciu trafienia
+        c.fuse = fuse > 0 && segmentSphereToi(segX0, segY0, sz0, b.x, b.y, z1, npc.x, npc.y, cz, craftR) < 0;
         c.t = t;
         c.x = segX0 + (b.x - segX0) * t;
         c.y = segY0 + (b.y - segY0) * t;
@@ -28565,6 +28571,7 @@
         c.shield = false; c.hex = false; c.node = -1; c.breach = false; c.deck = false;
         return true;
       }
+      c.fuse = false;
       const band = hullBandOf(realNpc);
       if (!bandSpan(z0, z1, band.zBot - bulletR, band.zTop + bulletR, _z3Span)) {
         // Licznik narzędzi: przelot nad / pod pasem, gdy w 2D odcinek trafiałby obwiednię.
@@ -28926,13 +28933,15 @@
         // maszyny; 0 — dawna droga 2D) i wysokość trafienia.
         let hit3D = 0;
         let hitZ3 = 0;
+        let hitFuse = false;   // trafienie maszyny tylko z zapalnika zbliżeniowego CIWS (licznik)
 
+        // szeroka faza z zapasem zapalnika zbliżeniowego CIWS (0 dla reszty broni i płasko)
         const targetsCount = SpatialGrid.getPotentialTargetsAlongSegment(
           candX0,
           candY0,
           b.x,
           b.y,
-          Number(b.r) || 0
+          (Number(b.r) || 0) + craftFuseRadius(b, fighters3DOn())
         );
         const targetsBuffer = SpatialGrid._resultBuffer;
         let hitT = Infinity;
@@ -28973,7 +28982,8 @@
           // Broń w 3D (E4): pocisk z rozgrywką 3D albo maszyna w powietrzu — pas kadłuba / kula 3D (bullet3DCandidate).
           // Rakiety kanwy zostają 2D (zapalnik 2D — wysokość rakiety to obraz). Przy z = 0 wszędzie — dawna droga niżej.
           const craftCand = realNpc.fighter === true;
-          if (b.z3 === true || (craftCand && b.type !== 'rocket' && craftZ(realNpc) !== 0)) {
+          // Zapalnik zbliżeniowy CIWS (craftFuseRadius > 0) — maszyna także w płaszczyźnie idzie kulą 3D z zapalnikiem.
+          if (b.z3 === true || (craftCand && b.type !== 'rocket' && (craftZ(realNpc) !== 0 || craftFuseRadius(b, fighters3DOn()) > 0))) {
             if (!bullet3DCandidate(b, npc, realNpc, craftCand, segX0, segY0, candSpan, candFromStepStart, hitT)) continue;
             const c3 = _z3Cand;
             hitT = c3.t;
@@ -28986,6 +28996,7 @@
             hitY = c3.y;
             hit3D = craftCand ? 3 : (c3.deck ? 2 : 1);
             hitZ3 = c3.z;
+            hitFuse = craftCand && c3.fuse === true;
             continue;
           }
           const hullR = (Number(npc.radius) || 0) + bulletR;
@@ -29133,7 +29144,7 @@
             // Broń w 3D: efekt trafienia na wysokości trafienia (pokład, burta w pasie, maszyna w powietrzu).
             if (hit3D !== 0) {
               hitCarrier.z = hitZ3;
-              if (hit3D === 3) WEAPONS3D_STATS.craftHit++;
+              if (hit3D === 3) { WEAPONS3D_STATS.craftHit++; if (hitFuse) WEAPONS3D_STATS.ciwsFuse++; }
               else { WEAPONS3D_STATS.bandHull++; if (hit3D === 2) WEAPONS3D_STATS.deckEntry++; }
             }
             _impactRelVel.x = b.vx - hitCarrier.vx;

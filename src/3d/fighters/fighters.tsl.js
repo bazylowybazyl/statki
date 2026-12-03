@@ -23,6 +23,8 @@ import {
 } from 'three/tsl';
 import { CARGO_LIGHT, cargoSurfaceCap } from '../cargo/cargoLight.tsl.js';
 import { hexToLinear } from '../cargo/containers.tsl.js';
+import { SHIP_GLB_PALETTES } from '../ships3d/ships/shipGlb.js';
+import { SHIP3D_MAT } from '../ships3d/meshBuilder3D.js';
 
 /** Liczby instancji na rekord: iPos (x, y, z, skala), iF (nos, emisja), iL (lewe skrzydło, strona), iS (maska, wieża, ziarno, —). */
 export const FIGHTER_FLOATS = 16;
@@ -37,8 +39,13 @@ export const FIGHTER_PART = Object.freeze({
 export const FIGHTER_PAINT = Object.freeze(['#d3d8de', '#2e333a', '#ffffff', '#174656', '#3b3d40', '#59626c', '#d9d6cc', '#1d2024', '#a4adb6']);
 /** Akcent strony: [wróg, swój] (barwy dawnych sprite'ów: #ff5555 / #55ccff). */
 export const FIGHTER_ACCENT = Object.freeze(['#ff4a40', '#3cc0ff']);
-/** Malowanie piratów (znak zastępczy do czasu własnych modeli): lakier i panele — grafit z brunatno-rdzawym odcieniem. */
-export const FIGHTER_PIRATE_PAINT = Object.freeze({ hull: '#6b5446', panel: '#8f5f43' });
+/**
+ * Malowanie piratów (decyzja użytkownika 2026-12-03: myśliwce pirackie w tym samym czerwonym co reszta piratów): barwy
+ * z palety pirackiej okrętów z Blendera (`SHIP_GLB_PALETTES.pirate` — okręty TN pomalowane na czerwono): lakier =
+ * pancerz (PAINT), panele = ciemny pancerz (PANEL) — jak u maszyn TN: jaśniejszy lakier, ciemniejsze panele.
+ */
+const PIRATE_SHIP = SHIP_GLB_PALETTES.pirate;
+export const FIGHTER_PIRATE_PAINT = Object.freeze({ hull: PIRATE_SHIP[SHIP3D_MAT.PAINT].color, panel: PIRATE_SHIP[SHIP3D_MAT.PANEL].color });
 /** Żar dysz i lampa bomby (liniowe, HDR mnoży emisja instancji): [wróg, swój]. */
 const ENGINE_RGB = [[1.0, 0.5, 0.2], [0.45, 0.78, 1.0]];
 

@@ -28,7 +28,12 @@ export const WEAPONS3D_TUNE = {
    *  części czasu dolotu do burty (reszta lotu w pasie); sufit |vz| — ułamek prędkości torpedy. */
   torpInset: 0.3,
   torpLeadFrac: 0.5,
-  torpVzMax: 0.35
+  torpVzMax: 0.35,
+  /** ZAPALNIK ZBLIŻENIOWY CIWS przeciw maszynom (decyzja użytkownika 2026-12-03): pocisk działka obrony punktowej
+   *  (`type: 'ciws'`, gracz i NPC) wybucha, gdy na odcinku kroku w ruchu względnym minie kulę maszyny o tyle [j.]
+   *  (najbliższe podejście 3D ≤ promień maszyny + pocisku + ciwsFuse), i rani ją. Torpedy i rakiety — bez zmian.
+   *  0 — bez zapalnika (dawny wynik). */
+  ciwsFuse: 20
 };
 
 /** Liczniki rozgrywki 3D (narzędzia: window.Weapons3DStats; gra tylko dodaje). */
@@ -44,11 +49,23 @@ export const WEAPONS3D_STATS = {
   deckEntry: 0,
   /** Myśliwiec poza zasięgiem pocisku płaskiego pominięty przy wyborze celu broni płaskiej. */
   flatSkip: 0,
+  /** Trafienia CIWS w maszynę z zapalnika zbliżeniowego (kula bez zapalnika by ją minęła) — część craftHit. */
+  ciwsFuse: 0,
   reset() {
     this.overBand = 0; this.underBand = 0; this.bandHull = 0; this.bandShield = 0; this.craftHit = 0;
-    this.deckEntry = 0; this.flatSkip = 0;
+    this.deckEntry = 0; this.flatSkip = 0; this.ciwsFuse = 0;
   }
 };
+
+/**
+ * Zapalnik zbliżeniowy pocisku `b` przeciw maszynie [j.] — dodatek do promienia kuli trafienia: CIWS (`type: 'ciws'`)
+ * przy włączonej broni 3D (`on` — w grze `fighters3DOn()`; płasko — 0, wynik bit w bit jak dawniej), reszta — 0.
+ */
+export function craftFuseRadius(b, on, T = WEAPONS3D_TUNE) {
+  if (!on || b.type !== 'ciws') return 0;
+  const f = T.ciwsFuse;
+  return f > 0 ? f : 0;
+}
 
 /** Czy encja to maszyna latająca w 3D (myśliwiec, bombowiec…) — pole `fighter` encji. */
 export function isCraft(e) {
