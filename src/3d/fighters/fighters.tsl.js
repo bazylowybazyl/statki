@@ -11,6 +11,11 @@
 // oś +X = nos, +Y = lewe skrzydło, +Z = góra, jednostki gry dla promienia `radius` (instancja skaluje przez
 // promień encji / radius), środek obrysu z góry w (0, 0) — tam leżał środek sprite'a. `part` — numer części (barwa):
 // FIGHTER_PART. Wieżyczka (część TURRET) obraca się wokół osi Z przez (0, 0) lokalne o kąt wieżyczki z rekordu.
+// Opcjonalnie `tone: Float32Array` (na wierzchołek, 0…1, domyślnie 0,5): ton płyty — jasność × (1 + (ton − 0,5) ·
+// FIGHTER_TONE_GAIN) w lakierze, panelach, grafitu, stali i miedzi (modele z Blendera: COLOR_0 eksportu); w części LAMPA — barwa
+// lampy (FIGHTER_LAMP_TONE w fighterModels.js; 0,5 — dawna lampa w barwie dysz z emisją instancji). Część i ton idą
+// jednym atrybutem `aPart` (vec2) — liczba buforów wierzchołków bez zmian. Modele z Blendera: fighterModels.js
+// (`assets/fighters3d/<rodzaj>.bin`, konwersja `scripts/mysliwce-glb-gry.mjs`).
 //
 // Materiał: lakier jasny z akcentem barwy strony (IFF), grafit, szkło kabiny, dysze emisyjne HDR (0,3 + 4 · ciąg; bloom daje
 // żar — bez billboardów i smug), lampa bomby; światło słońca gry (azymut Słońca, wysokość 30° — `CARGO_LIGHT.shadowDir`,
@@ -32,11 +37,16 @@ export const FIGHTER_RENDER_ORDER = 12.4;
 
 /** Części bryły (atrybut `aPart`) → barwa w palecie. */
 export const FIGHTER_PART = Object.freeze({
-  HULL: 0, DARK: 1, ACCENT: 2, GLASS: 3, NOZZLE: 4, TURRET: 5, ORDNANCE: 6, LAMP: 7, PANEL: 8
+  HULL: 0, DARK: 1, ACCENT: 2, GLASS: 3, NOZZLE: 4, TURRET: 5, ORDNANCE: 6, LAMP: 7, PANEL: 8, STEEL: 9, COPPER: 10
 });
 
-// Paleta (sRGB → liniowe): lakier, grafit, akcent (barwa z instancji), szkło, dysza (podstawa), wieżyczka, uzbrojenie, lampa, panel.
-export const FIGHTER_PAINT = Object.freeze(['#d3d8de', '#2e333a', '#ffffff', '#174656', '#3b3d40', '#59626c', '#d9d6cc', '#1d2024', '#a4adb6']);
+// Paleta (sRGB → liniowe): lakier, grafit, akcent (barwa z instancji), szkło, dysza (podstawa), wieżyczka, uzbrojenie, lampa, panel,
+// stal i miedź (modele z Blendera: materiały `stal`, `miedz` — rury w rowach kadłuba).
+export const FIGHTER_PAINT = Object.freeze(['#d3d8de', '#2e333a', '#ffffff', '#174656', '#3b3d40', '#59626c', '#d9d6cc', '#1d2024', '#a4adb6', '#a09c95', '#9a6444']);
+/** Siła tonu płyt (`aPart.y`): jasność × (1 + (ton − 0,5) · gain) w lakierze, panelach, grafitu, stali i miedzi. */
+export const FIGHTER_TONE_GAIN = 0.3;
+/** Lampy nawigacyjne modeli (liniowe, HDR — punkt nad progiem bloomu): czerwona, zielona, biała. */
+const NAV_RGB = [[2.6, 0.2, 0.1], [0.25, 2.6, 0.55], [2.3, 2.2, 2.0]];
 /** Akcent strony: [wróg, swój] (barwy dawnych sprite'ów: #ff5555 / #55ccff). */
 export const FIGHTER_ACCENT = Object.freeze(['#ff4a40', '#3cc0ff']);
 /**
@@ -427,8 +437,9 @@ function linearRow(hex) {
 /** Materiał partii maszyn i bomb (jeden na moduł — wspólny węzeł palety o stałej nazwie). */
 export function buildFighterMaterial() {
   const rows = FIGHTER_PAINT.map(linearRow);
+  const ACC = rows.length;                                                                  // akcent: 11, 12
   rows.push(linearRow(FIGHTER_ACCENT[0]), linearRow(FIGHTER_ACCENT[1]));
-  rows.push(linearRow(FIGHTER_PIRATE_PAINT.hull), linearRow(FIGHTER_PIRATE_PAINT.panel));   // 11, 12
+  rows.push(linearRow(FIGHTER_PIRATE_PAINT.hull), linearRow(FIGHTER_PIRATE_PAINT.panel));   // piraci: 13, 14
   const palette = uniformArray(rows, 'vec4').setName('fighterPaint');
   const m = new THREE.NodeMaterial();
   m.name = 'Mysliwce:bryla';
@@ -441,13 +452,15 @@ export function buildFighterMaterial() {
   const vN = varyingProperty('vec3', 'vFtN');
   const vState = varyingProperty('vec4', 'vFtState');
   const vPart = varyingProperty('float', 'vFtPart');
+  const vTone = varyingProperty('float', 'vFtTone');
   const vPaint = varyingProperty('float', 'vFtPaint');
   m.positionNode = Fn(() => {
     const iPos = attribute('iPos', 'vec4');
     const iF = attribute('iF', 'vec4');
     const iL = attribute('iL', 'vec4');
     const iS = attribute('iS', 'vec4');
-    const part = attribute('aPart', 'float');
+    const aPart = attribute('aPart', 'vec2');
+    const part = aPart.x;
     const n = attribute('normal', 'vec3');
     // wieżyczka: obrót wokół lokalnej osi Z (kąt z instancji, tylko część TURRET)
     const isTur = float(1.0).sub(part.sub(P.TURRET).abs().min(1.0)).toVar();
@@ -463,6 +476,7 @@ export function buildFighterMaterial() {
     vN.assign(f.mul(ln.x).add(l.mul(ln.y)).add(u.mul(ln.z)));
     vState.assign(vec4(iF.w, iL.w, iS.x, fract(iS.z.mul(0.6180339))));
     vPart.assign(part);
+    vTone.assign(aPart.y);
     vPaint.assign(iS.w);
     return iPos.xyz.add(f.mul(lp.x)).add(l.mul(lp.y)).add(u.mul(lp.z));
   })();
@@ -477,18 +491,22 @@ export function buildFighterMaterial() {
     const side = vState.y.toVar();
     const albedo = palette.element(mi).rgb.toVar();
     If(mi.equal(P.ACCENT), () => {
-      albedo.assign(mix(palette.element(9).rgb, palette.element(10).rgb, side));
+      albedo.assign(mix(palette.element(ACC).rgb, palette.element(ACC + 1).rgb, side));
     }).ElseIf(mi.equal(P.HULL), () => {
       // malowanie piratów — wartość instancji (mix po atrybucie, ten sam graf i pipeline)
-      albedo.assign(mix(albedo, palette.element(11).rgb, vPaint).mul(float(0.94).add(vState.w.mul(0.1))));
+      albedo.assign(mix(albedo, palette.element(ACC + 2).rgb, vPaint).mul(float(0.94).add(vState.w.mul(0.1))));
     }).ElseIf(mi.equal(P.PANEL), () => {
-      albedo.assign(mix(albedo, palette.element(12).rgb, vPaint));
+      albedo.assign(mix(albedo, palette.element(ACC + 3).rgb, vPaint));
+    });
+    // ton płyt (modele z Blendera; bryły zastępcze mają 0,5 — × 1)
+    If(mi.equal(P.HULL).or(mi.equal(P.PANEL)).or(mi.equal(P.DARK)).or(mi.equal(P.STEEL)).or(mi.equal(P.COPPER)), () => {
+      albedo.mulAssign(vTone.sub(0.5).mul(FIGHTER_TONE_GAIN).add(1.0));
     });
     const specK = float(0.35).toVar();
     const specPow = float(20.0).toVar();
     If(mi.equal(P.GLASS), () => {
       specK.assign(2.0); specPow.assign(60.0);
-    }).ElseIf(mi.equal(P.DARK).or(mi.equal(P.TURRET)), () => {
+    }).ElseIf(mi.equal(P.DARK).or(mi.equal(P.TURRET)).or(mi.equal(P.STEEL)).or(mi.equal(P.COPPER)), () => {
       specK.assign(0.7); specPow.assign(32.0);
     });
     const N = normalize(vN).toVar();
@@ -506,7 +524,16 @@ export function buildFighterMaterial() {
     If(mi.equal(P.NOZZLE), () => {
       outCol.assign(outCol.mul(0.35).add(eng.mul(emit.mul(4.0).add(0.3))));
     }).ElseIf(mi.equal(P.LAMP), () => {
-      outCol.addAssign(eng.mul(emit.mul(4.0)));
+      // ton lampy: 0 — czerwona, 1 — zielona, ~0,75 — biała (lampy nawigacyjne modeli, świecą stale); 0,5 — dawna lampa
+      If(vTone.lessThan(0.25), () => {
+        outCol.assign(vec3(...NAV_RGB[0]));
+      }).ElseIf(vTone.greaterThan(0.875), () => {
+        outCol.assign(vec3(...NAV_RGB[1]));
+      }).ElseIf(vTone.greaterThan(0.625), () => {
+        outCol.assign(vec3(...NAV_RGB[2]));
+      }).Else(() => {
+        outCol.addAssign(eng.mul(emit.mul(4.0)));
+      });
     });
     return vec4(outCol, 1.0);
   })();
@@ -521,7 +548,11 @@ export class FighterBatch {
     const geo = new THREE.InstancedBufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(data.position, 3));
     geo.setAttribute('normal', new THREE.BufferAttribute(data.normal, 3));
-    geo.setAttribute('aPart', new THREE.BufferAttribute(data.part, 1));
+    // część i ton (kontrakt: `tone` opcjonalny, 0,5 — obojętny) w jednym atrybucie vec2
+    const nv = data.part.length;
+    const pt = new Float32Array(nv * 2);
+    for (let i = 0; i < nv; i++) { pt[i * 2] = data.part[i]; pt[i * 2 + 1] = data.tone ? data.tone[i] : 0.5; }
+    geo.setAttribute('aPart', new THREE.BufferAttribute(pt, 2));
     this.triangles = data.position.length / 9;
     this.data = new Float32Array(capacity * FIGHTER_FLOATS);
     const { buffer, range } = liveBuffer(this.data, FIGHTER_FLOATS);

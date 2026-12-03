@@ -1,0 +1,242 @@
+{
+ "fighter": {
+  "plik": "fighter.bin",
+  "bajty": 76076,
+  "zrodlo": "mysliwiec-a-tn/mysliwiec-a-tn.glb",
+  "maszyna": "mysliwiec A (wielozadaniowy)",
+  "zrodloZmiana": "2026-12-02T17:06:06.417Z",
+  "dyszeEksportu": 2,
+  "zrodloTrojkaty": 12206,
+  "pominieteObiekty": [
+   "detal__drobnica",
+   "detal__naklejka-1-napis",
+   "detal__naklejka-2-godlo",
+   "detal__naklejka-3-numer",
+   "detal__naklejka-4-numer",
+   "detal__naklejka-5-numer"
+  ],
+  "pominieteTrojkaty": 0,
+  "nieznaneMaterialy": [],
+  "klapyZamkniete": [],
+  "poOrientacji": 20768,
+  "widoczne": 15979,
+  "budzet": 2600,
+  "trojkaty": 2660,
+  "wierzcholki": 5462,
+  "bladOdchudzania": 0.5327,
+  "przesuniecieSrodka": [
+   -0.0325,
+   0
+  ],
+  "wymiary": {
+   "dlugosc": 24.065,
+   "rozpietosc": 13.66,
+   "wysokosc": 7.345,
+   "zMin": -2.665,
+   "zMax": 4.68
+  },
+  "promien": 11.3944,
+  "promienRoli": 12,
+  "spriteRoli": [
+   25.344,
+   22.752
+  ],
+  "naEkranie": {
+   "dlugosc": 25.34,
+   "rozpietosc": 14.39
+  },
+  "czesci": {
+   "HULL": 1277,
+   "DARK": 983,
+   "ACCENT": 90,
+   "GLASS": 6,
+   "NOZZLE": 68,
+   "ORDNANCE": 21,
+   "LAMP": 49,
+   "PANEL": 150,
+   "STEEL": 6,
+   "COPPER": 10
+  }
+ },
+ "interceptor": {
+  "plik": "interceptor.bin",
+  "bajty": 86424,
+  "zrodlo": "mysliwiec-b-tn/mysliwiec-b-tn.glb",
+  "maszyna": "mysliwiec B (przechwytujacy)",
+  "zrodloZmiana": "2026-12-02T17:06:06.801Z",
+  "dyszeEksportu": 3,
+  "zrodloTrojkaty": 15456,
+  "pominieteObiekty": [
+   "detal__drobnica",
+   "detal__naklejka-1-napis",
+   "detal__naklejka-2-godlo",
+   "detal__naklejka-3-numer",
+   "detal__naklejka-4-numer",
+   "detal__naklejka-5-numer"
+  ],
+  "pominieteTrojkaty": 0,
+  "nieznaneMaterialy": [],
+  "klapyZamkniete": [],
+  "poOrientacji": 25552,
+  "widoczne": 19819,
+  "budzet": 3000,
+  "trojkaty": 3101,
+  "wierzcholki": 6162,
+  "bladOdchudzania": 0.4759,
+  "przesuniecieSrodka": [
+   -0.05,
+   0
+  ],
+  "wymiary": {
+   "dlugosc": 30.1,
+   "rozpietosc": 17.88,
+   "wysokosc": 6.204,
+   "zMin": -2.524,
+   "zMax": 3.68
+  },
+  "promien": 12.9563,
+  "promienRoli": 12,
+  "spriteRoli": [
+   27.878,
+   17.747
+  ],
+  "naEkranie": {
+   "dlugosc": 27.88,
+   "rozpietosc": 16.56
+  },
+  "czesci": {
+   "HULL": 1267,
+   "DARK": 1265,
+   "ACCENT": 113,
+   "GLASS": 8,
+   "NOZZLE": 102,
+   "ORDNANCE": 15,
+   "LAMP": 52,
+   "PANEL": 170,
+   "STEEL": 26,
+   "COPPER": 83
+  }
+ },
+ "bomber": {
+  "plik": "bomber.bin",
+  "bajty": 136572,
+  "zrodlo": "bombowiec-b-tn/bombowiec-b-tn.glb",
+  "maszyna": "bombowiec B (ciezki)",
+  "zrodloZmiana": "2026-12-02T17:06:07.846Z",
+  "dyszeEksportu": 4,
+  "zrodloTrojkaty": 27111,
+  "pominieteObiekty": [
+   "detal__drobnica",
+   "detal__naklejka-1-napis",
+   "detal__naklejka-2-godlo",
+   "detal__naklejka-3-numer",
+   "detal__naklejka-4-numer",
+   "detal__naklejka-5-numer"
+  ],
+  "pominieteTrojkaty": 0,
+  "nieznaneMaterialy": [],
+  "klapyZamkniete": [
+   "detal__klapa-L",
+   "detal__klapa-P"
+  ],
+  "poOrientacji": 45864,
+  "widoczne": 33134,
+  "budzet": 4600,
+  "trojkaty": 4688,
+  "wierzcholki": 9855,
+  "bladOdchudzania": 0.6657,
+  "przesuniecieSrodka": [
+   -0.05,
+   0
+  ],
+  "wymiary": {
+   "dlugosc": 42.1,
+   "rozpietosc": 37.68,
+   "wysokosc": 14.16,
+   "zMin": -5.45,
+   "zMax": 8.71
+  },
+  "promien": 15.3135,
+  "promienRoli": 16,
+  "spriteRoli": [
+   32.102,
+   43.987
+  ],
+  "naEkranie": {
+   "dlugosc": 43.99,
+   "rozpietosc": 39.37
+  },
+  "czesci": {
+   "HULL": 2298,
+   "DARK": 1586,
+   "ACCENT": 48,
+   "GLASS": 1,
+   "NOZZLE": 136,
+   "LAMP": 68,
+   "PANEL": 284,
+   "STEEL": 113,
+   "COPPER": 154
+  }
+ },
+ "torpedo": {
+  "plik": "torpedo.bin",
+  "bajty": 117240,
+  "zrodlo": "bombowiec-a-tn/bombowiec-a-tn.glb",
+  "maszyna": "bombowiec A (lekki)",
+  "zrodloZmiana": "2026-12-02T17:06:07.251Z",
+  "dyszeEksportu": 4,
+  "zrodloTrojkaty": 21207,
+  "pominieteObiekty": [
+   "detal__drobnica",
+   "detal__naklejka-1-napis",
+   "detal__naklejka-2-godlo",
+   "detal__naklejka-3-numer",
+   "detal__naklejka-4-numer",
+   "detal__naklejka-5-numer"
+  ],
+  "pominieteTrojkaty": 0,
+  "nieznaneMaterialy": [],
+  "klapyZamkniete": [
+   "detal__klapa-L",
+   "detal__klapa-P"
+  ],
+  "poOrientacji": 34400,
+  "widoczne": 24583,
+  "budzet": 4000,
+  "trojkaty": 4161,
+  "wierzcholki": 8385,
+  "bladOdchudzania": 0.4089,
+  "przesuniecieSrodka": [
+   -0.0175,
+   0
+  ],
+  "wymiary": {
+   "dlugosc": 36.205,
+   "rozpietosc": 24.48,
+   "wysokosc": 11.825,
+   "zMin": -4.535,
+   "zMax": 7.29
+  },
+  "promien": 12.9868,
+  "promienRoli": 15,
+  "spriteRoli": [
+   41.818,
+   27.018
+  ],
+  "naEkranie": {
+   "dlugosc": 41.82,
+   "rozpietosc": 28.27
+  },
+  "czesci": {
+   "HULL": 1899,
+   "DARK": 1579,
+   "ACCENT": 43,
+   "GLASS": 1,
+   "NOZZLE": 136,
+   "LAMP": 72,
+   "PANEL": 316,
+   "STEEL": 109,
+   "COPPER": 6
+  }
+ }
+}

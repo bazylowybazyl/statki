@@ -12,6 +12,8 @@
 // Wynik w --out: zrzuty PNG, raport.json (porównanie, liczby maszyn i bomb w obrazie, pipeline'y kompilowane
 // synchronicznie w klatkach od pojawienia się maszyn — strona i dziennik workera; ma być 0 — błędy strony i workera).
 // Gra użytkownika albo cudzy harness w tle — przerwanie przed startem (kod 3; `--mimoGry 1` — mimo to).
+//   zblizenie  — każdy rodzaj z bliska: kratka 2 × 2 (swoja / piracka, dwa kursy), zrzuty zblizenie-<rodzaj>.png; A/B modele
+//                z Blendera ↔ bryły zastępcze: `--query mysliwceGlb=0`; `--zblizenieKadr <j.>` (domyślnie 290 — najbliżej, ile pozwala sufit zoomu gracza 3,2 przy 900 px);
 //   malowanie  — dwa rzędy sześciu rodzajów: zwykłe i z frakcją piratów (malowanie zastępcze), zrzut malowanie.png;
 //   hud        — (E5) bitwa jak wyżej, kadr na parze maszyn wysoko: kursor (CDP) nad obrazem wrogiej maszyny → cel pod
 //                kursorem i T, sondy wyboru (klik, ramka, rozkaz — `window.CraftHud`), zrzuty hud-cel-*, hud-chmury,
@@ -170,6 +172,13 @@ try {
     return { hangars, x: window.ship.pos.x, y: window.ship.pos.y, canvas2d: window.FightersView.canvas2d };
   })()`);
   await waitGame(1);
+  // tryb off: obraz maszyn rysuje dopiero po rozgrzewce (wpis `myśliwce 3D`, faza 'after') — etapy czekają na nią
+  // (moduł obrazu strony przez import — ten sam egzemplarz co w index.html)
+  const VIEW3D = `(async () => { const v = (await import('/src/3d/fighters/fighters3D.js')).sharedFighters3D(); return { warm: v.warm === true, fighters: v.stats.fighters, bombs: v.stats.bombs }; })()`;
+  if (!WORKER) {
+    report.rozgrzane = false;
+    for (let k = 0; k < 240 && !report.rozgrzane; k++) { report.rozgrzane = (await ev(VIEW3D)).warm; if (!report.rozgrzane) await sleep(500); }
+  }
   const pipesAt0 = await ev('window.__harness.pipes.n');
   const syncAt0 = syncWorker().length;
 
@@ -245,7 +254,7 @@ try {
     report.etapy.porownanie = { prep, obraz: stats3d, rzedy: rows };
     for (const r of rows) console.log('porównanie', r.rodzaj, JSON.stringify({ d3dSprite: r.przesuniecie3dSprite_px, d3dRzut: r.przesuniecie3dRzut_px,
       dl: r.dlugosc3dDoSprite, szer: r.szerokosc3dDoSprite, os: r.roznicaOsiGlownej_deg, n3d: r.obraz3d.n, n2d: r.sprite2d.n }));
-    await ev(`(() => { for (const f of window.__e2Row) f.dead = true; window.PortCargo.lookEnd(); return true; })()`);
+    await ev(`(() => { for (const f of window.__e2Row) { f.x += 1e6; if (f.pos) f.pos.x = f.x; f.dead = true; } window.PortCargo.lookEnd(); return true; })()`);
     await waitGame(0.5);
   }
 
@@ -291,7 +300,129 @@ try {
     report.etapy.malowanie = { plik: fp, malowaniePiratow: await ev('[...window.FightersView.frame.paint.slice(0, window.FightersView.frame.count)].filter((p) => p === 1).length'),
       wObrazie: await ev('window.FightersView.frame.count') };
     console.log('malowanie', JSON.stringify(report.etapy.malowanie));
-    await ev(`(() => { for (const f of window.__e2Paint) f.dead = true; window.PortCargo.lookEnd(); return true; })()`);
+    await ev(`(() => { for (const f of window.__e2Paint) { f.x += 1e6; if (f.pos) f.pos.x = f.x; f.dead = true; } window.PortCargo.lookEnd(); return true; })()`);
+    await waitGame(0.5);
+  }
+
+  if (STAGES.has('zblizenie')) {
+    // Zbliżenie każdego rodzaju (modele z Blendera / bryły zastępcze — A/B `--query mysliwceGlb=0`): cztery maszyny tego
+    // samego rodzaju w kratce 2 × 2 na z = 0 (kadr przy suficie zoomu — maszyna na wysokości wyszłaby poza kadr przy pochyleniu) — lewa kolumna swoja, prawa piracka (malowanie), górny rząd kurs 0,5 rad, dolny
+    // 2,6 rad (inna strona w świetle słońca); kadr `--zblizenieKadr` (domyślnie 290 j. — sufit zoomu gracza); świat stoi.
+    // Zrzuty: zblizenie-<rodzaj>.png.
+    const KINDS = [['fighter', 12], ['interceptor', 12], ['strike', 13], ['bomber', 16], ['torpedo', 15], ['gunship', 20]];
+    await ev(`(() => {
+      const s = window.ship, a = s.angle;
+      const cx = s.pos.x + Math.cos(a) * 2200, cy = s.pos.y + Math.sin(a) * 2200;
+      const pos = { x: cx, y: cy };
+      const got = [];
+      for (let k = 0; k < 10 && got.length < 4; k++) got.push(...[].concat(window.spawnCallInShip('fighter', { mode: 'friendly', spawnPos: pos, pos, spawnAngle: 0 }) || []));
+      const list = [];
+      // bez mózgu (pary swój ↔ pirat obok siebie nie strzelają do siebie — kadr bez pocisków), nieśmiertelne
+      got.forEach((f, i) => { if (i >= 4) { f.dead = true; return; } f.__e2Keep = true; f.ai = () => {}; f.maxHp = 1e9; f.hp = 1e9; list.push(f); });
+      window.__e2Zb = list; window.__e2ZbC = { x: cx, y: cy };
+      return list.length;
+    })()`);
+    // przylot wezwania (warp, efekty wyjścia) — do końca, zanim kadr
+    await waitGame(6);
+    const zb = [];
+    await ev('(() => { const t = window.IffTune; if (t) { window.__e2Iff = [t.alpha, t.shade]; t.alpha = 0; t.shade = 0; } return true; })()');
+    for (const [kind, r] of KINDS) {
+      const placeZ = () => `(() => {
+        const c = window.__e2ZbC, d = ${r} * 2.6;
+        window.__e2Zb.forEach((f, i) => {
+          const pir = (i & 1) === 1, row = i >> 1;
+          f.fighterDoctrine = ${JSON.stringify(kind)}; f.radius = ${r};
+          f.isPirate = pir; f.factionId = pir ? 'pirates' : 'terran'; f.friendly = !pir;
+          f.x = c.x + (pir ? d : -d); f.y = c.y + (row ? d : -d); f.z = 0; f.vx = 0; f.vy = 0; f.vz = 0; f.angle = row ? 2.6 : 0.5;
+          f.__flOmega = 0; f.__flOn = false; f.__flWz = 0; if (f.pos) { f.pos.x = f.x; f.pos.y = f.y; }
+          if (f.__fxBank) f.__fxBank[0] = 0;
+        });
+        return true;
+      })()`;
+      await ev(placeZ());
+      await ev(LOOK('window.__e2ZbC.x', 'window.__e2ZbC.y', Number(args.zblizenieKadr || 290)));
+      await waitGame(0.6);
+      await ev(placeZ());
+      await ev('window.__harness.step(1).then(() => true)');
+      await settle(WORKER);
+      const f = join(out, `zblizenie-${kind}.png`);
+      await screenshotPng(cdp, f);
+      zb.push({ rodzaj: kind, plik: f, wObrazie: await ev('window.FightersView.frame.count'), obraz3d: WORKER ? null : await ev(VIEW3D),
+        malowaniePiratow: await ev('[...window.FightersView.frame.paint.slice(0, window.FightersView.frame.count)].filter((p) => p === 1).length') });
+    }
+    await ev('(() => { const t = window.IffTune; if (t && window.__e2Iff) { t.alpha = window.__e2Iff[0]; t.shade = window.__e2Iff[1]; } return true; })()');
+    report.etapy.zblizenie = zb;
+    console.log('zbliżenie', JSON.stringify(zb.map((z) => [z.rodzaj, z.wObrazie, z.malowaniePiratow])));
+    await ev(`(() => { for (const f of window.__e2Zb) { f.x += 1e6; if (f.pos) f.pos.x = f.x; f.dead = true; } window.PortCargo.lookEnd(); return true; })()`);
+    await waitGame(0.5);
+  }
+
+  if (STAGES.has('koszt')) {
+    // Koszt GPU obrazu maszyn (A/B modele ↔ bryły zastępcze: dwa przebiegi, drugi z `--query mysliwceGlb=0`): `--kosztN`
+    // maszyn (domyślnie 112 — bitwa z lotniskowcami) czterech rodzajów z modelem w kracie na wysokości ALT, świat stoi;
+    // w każdym kadrze (`--kosztKadry`, wysokość kadru [j.]) mediana `Core3D.gpuFrameMs` z maszynami i bez nich (te same
+    // klatki sceny, maszyny odsunięte o 1e6 j.) → koszt maszyn = różnica.
+    const N = Number(args.kosztN || 112);
+    const KADRY = String(args.kosztKadry || '9000,3000,900').split(',').map(Number).filter((v) => v > 0);
+    const SAMPLES = Number(args.kosztProby || 40);
+    const KINDS = ['fighter', 'interceptor', 'bomber', 'torpedo'];
+    const R = { fighter: 12, interceptor: 12, bomber: 16, torpedo: 15 };
+    await ev(`(() => {
+      const s = window.ship, a = s.angle;
+      const cx = s.pos.x + Math.cos(a) * 3000, cy = s.pos.y + Math.sin(a) * 3000;
+      const pos = { x: cx, y: cy };
+      const got = [];
+      for (let k = 0; k < 60 && got.length < ${N}; k++) got.push(...[].concat(window.spawnCallInShip('fighter', { mode: 'friendly', spawnPos: pos, pos, spawnAngle: 0 }) || []));
+      const list = [];
+      got.forEach((f, i) => { if (i >= ${N}) { f.dead = true; return; } f.__e2Keep = true; f.ai = () => {}; f.maxHp = 1e9; f.hp = 1e9; list.push(f); });
+      window.__e2K = list; window.__e2KC = { x: cx, y: cy };
+      return list.length;
+    })()`);
+    await waitGame(2);
+    const placeK = (far) => `(() => {
+      const c = window.__e2KC, K = ${JSON.stringify(KINDS)}, R = ${JSON.stringify(R)}, cols = 14;
+      window.__e2K.forEach((f, i) => {
+        const k = K[i % K.length];
+        f.fighterDoctrine = k; f.radius = R[k]; f.friendly = true; f.isPirate = false;
+        f.x = c.x + ((i % cols) - (cols - 1) / 2) * 70 + ${far ? 1e6 : 0}; f.y = c.y + (Math.floor(i / cols) - 3.5) * 70;
+        f.z = ${ALT} + ((i * 37) % 120) - 60; f.vx = 0; f.vy = 0; f.vz = 0; f.angle = (i * 0.7) % 6.283;
+        f.__flOmega = 0; f.__flOn = false; f.__flWz = f.z; if (f.pos) { f.pos.x = f.x; f.pos.y = f.y; }
+        if (Number.isFinite(f.__px)) { f.__px = f.x; f.__py = f.y; f.__pz = f.z; }
+        if (f.__fxBank) f.__fxBank[0] = 0;
+      });
+      return true;
+    })()`;
+    const sample = async () => {
+      const v = [];
+      await ev('window.__harness.frames(8).then(() => true)');
+      for (let i = 0; i < SAMPLES; i++) {
+        await ev('window.__harness.frames(4).then(() => true)');
+        v.push(await ev('window.Core3D.gpuFrameMs'));
+      }
+      v.sort((a, b) => a - b);
+      return { med: +v[v.length >> 1].toFixed(3), p10: +v[Math.floor(v.length * 0.1)].toFixed(3), p90: +v[Math.floor(v.length * 0.9)].toFixed(3) };
+    };
+    const kk = [];
+    for (const h of KADRY) {
+      await ev(placeK(false));
+      await ev(LOOK('window.__e2KC.x', 'window.__e2KC.y', h));
+      await waitGame(0.6);
+      await ev(placeK(false));
+      await ev('window.__harness.step(1).then(() => true)');
+      await settle(WORKER);
+      const f = join(out, `koszt-${h}.png`);
+      await screenshotPng(cdp, f);
+      const wObrazie = await ev('window.FightersView.frame.count');
+      const z = await sample();
+      await ev(placeK(true));
+      await ev('window.__harness.step(1).then(() => true)');
+      await settle(WORKER);
+      const bez = await sample();
+      kk.push({ kadr: h, wObrazie, gpuZ: z, gpuBez: bez, kosztMaszyn: +(z.med - bez.med).toFixed(3), plik: f });
+      console.log('koszt', h, JSON.stringify(kk[kk.length - 1]));
+    }
+    report.etapy.koszt = { n: N, rodzaje: KINDS, kadry: kk, modele: await ev('!/[?&]mysliwceGlb=0/.test(location.search)') };
+    await ev(`(() => { for (const f of window.__e2K) { f.x += 1e6; if (f.pos) f.pos.x = f.x; f.dead = true; } window.PortCargo.lookEnd(); return true; })()`);
     await waitGame(0.5);
   }
 
@@ -528,6 +659,9 @@ try {
 } finally {
   report.bledyStrony = logs.errors().filter((l) => !/favicon|powerPreference|\[vite\]|DevTools|Unable to decode audio|AudioSys/.test(l)).slice(0, 20);
   report.bledyWorkera = workerLogs.filter((l) => l.startsWith('[exception]') || l.startsWith('[error]')).slice(0, 20);
+  report.logiWorkera = { n: workerLogs.length, ostrzezenia: workerLogs.filter((l) => l.startsWith('[warning]')).slice(0, 20) };
+  // stan obrazu strony / workera (czy worker oddaje bitmapę)
+  report.obrazWorkera = await ev(`(() => { try { const h = window.RenderWorkerHost; return h ? { bledy: (h.errors || []).slice(0, 10) } : null; } catch (e) { return String(e); } })()`);
   console.log('pipeline sync od maszyn: strona', report.pipeSync?.strona ?? '-', '| worker', report.pipeSyncWorker?.length ?? '-');
   console.log('błędy strony', report.bledyStrony.length, '| workera', report.bledyWorkera.length);
   for (const l of [...report.bledyStrony, ...report.bledyWorkera].slice(0, 8)) console.log('  ', l.slice(0, 300));

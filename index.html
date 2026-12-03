@@ -6550,7 +6550,8 @@
       storyCameraLook = {
         x: Number(spec.x) || 0,
         y: Number(spec.y) || 0,
-        viewHeight: Math.max(1000, Number(spec.viewHeight) || 30000),
+        // najniższy kadr 1000 j. (ujęcia fabuły); narzędzia ?dev (PortCargo.look) — zbliżenia maszyn od 60 j.
+        viewHeight: Math.max(Number(spec.minViewHeight) > 0 ? Number(spec.minViewHeight) : 1000, Number(spec.viewHeight) || 30000),
         inSec: Math.max(0.05, Number(spec.inSec) || 1.8),
         holdSec: Math.max(0, Number(spec.holdSec) || 3),
         outSec: Math.max(0.05, Number(spec.outSec) || 1.4),
@@ -20551,7 +20552,7 @@
       // Narzędzia (?dev): kadr kamery nad punktem świata (ujęcie fabuły — gracz zostaje, gdzie stoi) i powrót.
       look(x, y, viewHeight = 1200) {
         if (!_portCargoQuery.has('dev')) return false;
-        startStoryCameraLook({ x, y, viewHeight, inSec: 0.05, holdSec: 1e6, outSec: 0.05 });
+        startStoryCameraLook({ x, y, viewHeight, minViewHeight: 60, inSec: 0.05, holdSec: 1e6, outSec: 0.05 });
         return true;
       },
       lookEnd() { if (storyCameraLook) storyCameraLook.holdSec = 0; return true; },
