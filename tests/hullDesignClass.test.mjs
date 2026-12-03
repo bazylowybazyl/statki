@@ -16,7 +16,7 @@ import {
 import { CORE_CALIBRATION_SPARE, POWER_CATEGORIES, classForHull } from '../src/data/shipClasses.js';
 import { SHIP_EDITOR_DEFAULTS } from '../src/data/hardpointEditorDefaults.js';
 import { WEAPON_TIER_BY_HULL } from '../src/data/ships.js';
-import { TN_MOUNT_HULLS, dedupeMarkers, npcLoadout, fitWeaponToSize } from '../scripts/kreator-gniazda-tn.mjs';
+import { TN_MOUNT_HULLS, dedupeMarkers, npcLoadout, fitWeaponToSize, editorMarkersOf } from '../scripts/kreator-gniazda-tn.mjs';
 
 const TN = ['custos', 'hasta', 'bellator', 'citadella', 'colossus'];
 const fields = new Map();
@@ -53,7 +53,7 @@ test('presety: klasa z decyzji użytkownika (TN, fregata z klocków), reszta z p
 test('gniazda floty TN = edytor gniazd gry: liczba na typ (bez duplikatów), hangary = wrota, rozmiar broni kadłuba', () => {
   for (const key of TN) {
     const hull = TN_MOUNT_HULLS[key];
-    const markers = dedupeMarkers(SHIP_EDITOR_DEFAULTS.ships[hull.editor].hardpoints);
+    const markers = dedupeMarkers(editorMarkersOf(hull));
     const game = {};
     for (const m of markers) game[m.type] = (game[m.type] || 0) + 1;
     const mods = expandHullDesign(hullDesignPreset(key)).modules;
@@ -74,7 +74,7 @@ test('gniazda floty TN = edytor gniazd gry: liczba na typ (bez duplikatów), han
 test('uzbrojenie gniazd TN = domyślne NPC (equipNpcWeapons z index.html), broń za duża → rodzina w rozmiarze gniazda', () => {
   for (const key of TN) {
     const hull = TN_MOUNT_HULLS[key];
-    const markers = dedupeMarkers(SHIP_EDITOR_DEFAULTS.ships[hull.editor].hardpoints);
+    const markers = dedupeMarkers(editorMarkersOf(hull));
     const size = HD_PRESET_MOUNTS[key].size;
     const npc = npcLoadout(hull, markers).map((w) => (w ? fitWeaponToSize(w, size) : ''));
     const bag = (list) => list.filter((g) => g.slot !== 'hangar').map((g) => `${g.slot}:${g.weapon}`).sort();

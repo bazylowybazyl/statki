@@ -56,7 +56,7 @@ const SPRITES = {
   terran_frigate: new URL('../../assets/ships/terranfrigate.png', import.meta.url).href,
   terran_destroyer: new URL('../../assets/ships/terrandestroyer.png', import.meta.url).href,
   terran_battleship: new URL('../../assets/ships/terranbattleship.png', import.meta.url).href,
-  terran_carrier: new URL('../../assets/ships/terrancarrier.png', import.meta.url).href,
+  terran_carrier: new URL('../../assets/ships/citadella-tn.png', import.meta.url).href,
   terran_supercapital: new URL('../../assets/ships/terransupercapital.png', import.meta.url).href,
   atlas: new URL('../../../assets/capital_ship_rect_v1.png', import.meta.url).href,
   pirate_frigate: new URL('../../assets/ships/piratefrigate.png', import.meta.url).href,

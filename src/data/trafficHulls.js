@@ -156,8 +156,8 @@ export const TRAFFIC_HULLS = Object.freeze({
     editorKey: 'battleship'
   }),
   terran_carrier: Object.freeze({
-    sprite: new URL('../assets/ships/terrancarrier.png', import.meta.url).href,
-    png: [1672, 941],
+    sprite: new URL('../assets/ships/citadella-tn.png', import.meta.url).href,
+    png: [2160, 800],
     editorKey: 'terran_carrier'
   }),
   // Okręty piratów (demo dema/wybuchy-webgpu.html — okręty przy pomostach bazy jako proxy); w grze te kadłuby mają

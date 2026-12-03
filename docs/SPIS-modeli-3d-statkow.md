@@ -27,11 +27,12 @@ model, każdy inny — dawny model `ships3d`; skóra sprite'a tylko na proxy ruc
 | `niszczyciel-tn` | `niszczyciel-tn` (01:25) | `terran_destroyer` (Hasta) + piracki Reaver | 370 tys. | 37 718 / 8 677 / 1 682 | 40,6 / 9,9 / 1,7 tys. | 1,14 + 0,30 + 0,07 | |
 | `pancernik-tn` | `pancernik-tn` (12-01 22:36) | `terran_battleship` (Bellator) + piracki Iron Skull | 456 tys. | 72 073 / 19 470 / 2 727 | 83,4 / 22,7 / 3,1 tys. | 2,12 + 0,64 + 0,11 | wielka wieża w osi wycięta — w jej miejscu Yamato L z gry (gniazdo special) |
 | `flagowiec-tn` | `flagowiec-tn` (12-02, po poprawkach) | `terran_flagship` — superkapitał TN w całej grze: okręt startowy gracza, kadłub z rynku, NPC „supercapital”, piracki Iron Skull SC | 765 tys. | 127 606 / 31 261 / 4 679 | 145 / 36 / 5,1 tys. | 3,40 + 0,97 + 0,15 | flagowiec = dopracowany Colossus (user 2026-12-03); sprite = rzut modelu z góry (`src/assets/ships/flagowiec-tn.png`), dwie wielkie wieże → Yamato (3 lufy) |
+| `citadella-tn` | `citadella-tn` (12-03 09:24, etap 2) | `terran_carrier` (Citadella, lotniskowiec) | 1,10 mln | 88 681 / 22 580 / 3 228 | — | 2,61 + 0,76 + 0,12 | sprite = rzut modelu z góry (`src/assets/ships/citadella-tn.png`, 2160 × 800, płótno 1080 × 400 j. — dawny `terrancarrier.png` miał 1080 × 608 j. i inny obrys, zostaje w demach); gniazda z raportu (10 main, 17 aux, 2 special, 11 hangar: 8 wylotów i 3 wrota dachowe) z id dawnych; pole siłowe wylotów hangarów pominięte (nieprzezroczysty materiał gry zasłoniłby wnętrza — świeci obrzeże) |
 
-Poziomy szczegółów (2026-12-03, budżety klas od użytkownika: superkapitał 100–150 / 25–40 / 3–5 tys., pancernik 60–100 /
+Poziomy szczegółów (2026-12-03, budżety klas od użytkownika: superkapitał 100–150 / 25–40 / 3–5 tys., pancernik i lotniskowiec 60–100 /
 15–25 / 2–4 tys., niszczyciel i fregata 20–40 / 5–10 / 1–2 tys.): trzy pliki z jednego eksportu (`scripts/statki-glb-gry.mjs`),
 gra wybiera poziom wg długości okrętu na ekranie (LOD0 od 900 px, LOD2 poniżej 130 px, histereza 15%) — zoom z góry:
-flagowiec LOD0 od ~0,58 / LOD2 poniżej ~0,084, pancernik 1,45 / 0,21, niszczyciel 3,6 / 0,52, fregata LOD0 nigdy /
+flagowiec LOD0 od ~0,58 / LOD2 poniżej ~0,084, Citadella 0,83 / 0,12, pancernik 1,45 / 0,21, niszczyciel 3,6 / 0,52, fregata LOD0 nigdy /
 LOD2 poniżej 0,85. Skóra FFD (wgniecenia z węzłów kadłuba) dzieli długie krawędzie z krokiem per poziom — przyrost
 ≤ 1,2–1,25 × trójkątów pliku (kolumna „skóra”). Opis drogi: reguła `modele-3d`, § „Okręty z Blendera w grze”.
 
@@ -51,7 +52,7 @@ Colossus z Blendera (`colossus-tn`, 1,23 mln trójkątów, user: słabo) nie jes
 (`terran_supercapital`) zostaje w danych (kreator kadłubów).
 
 Piraci: rama kadłuba TN tej samej klasy (`PIRATE_HULL_AS_TERRAN`, `src/data/ships.js`; superkapitał — flagowiec) i czerwone
-malowanie (paleta `pirate`, `shipGlb.js`). Nie w grze: Citadella (`citadella-tn` — w robocie), frachtowiec TN (`frachtowiec-tn` — nie ma
+malowanie (paleta `pirate`, `shipGlb.js`). Nie w grze: frachtowiec TN (`frachtowiec-tn` — nie ma
 kadłuba gry o jego kształcie, 914 × 104 j.), małe maszyny (myśliwce — gałąź `mysliwce-3d`).
 
 Źródła danych: profile `src/data/ships.js:209-279`, sprite'y NPC `index.html` (`HULL_SPRITE_PATHS_BY_ID`,
@@ -77,7 +78,7 @@ Marauder / Reaver / Iron Skull). Fregata zwiadu z ładowni = `terran_frigate`.
 | `terran_frigate` | Custos, fregata | Terra Nova i frakcje niepirackie | `src/assets/ships/terranfrigate.png` | 192 × 143 | **W GRZE** `fregata-tn.glb` (eksport 261 tys. trójkątów, 12,8 MB; wieże w osi okrętu, gniazda gry na pierścieniach) |
 | `terran_destroyer` | Hasta, niszczyciel | j.w. | `terrandestroyer.png` | 288 × 215 | **W GRZE** `niszczyciel-tn.glb` (eksport 399 tys., 19 MB), ocena usera czeka |
 | `terran_battleship` | Bellator, pancernik (w ruchu też „krążownik”) | j.w. | `terranbattleship.png` | 624 × 385 | **W GRZE** `pancernik-tn.glb` (eksport 534 tys., 25,5 MB) — wzorzec stylu, demo `dema/statki-3d.html` |
-| `terran_carrier` | Citadella, lotniskowiec | j.w. | `terrancarrier.png` | 1080 × 608 | dawny-a |
+| `terran_carrier` | Citadella, lotniskowiec | j.w. | `citadella-tn.png` (rzut modelu, 2160 × 800; od 2026-12-03, dawny `terrancarrier.png` w demach i w presecie kreatora) | 1080 × 400 | **W GRZE** `citadella-tn.glb` (eksport 1,10 mln, 52,6 MB) |
 | `terran_supercapital` | Colossus, superkapitał | Terra Nova | `terransupercapital.png` | 1560 × 878 | poza grą od 2026-12-03 — superkapitał TN lata ramą flagowca `terran_flagship` (tabela 1); Blender `colossus-tn.glb` (1,23 mln, 62,9 MB) — user: słabo, niewpięty; rama zostaje w danych (kreator) |
 | `pirate_frigate` | Marauder, fregata piratów | piraci | `piratefrigate.png` | 192 × 80 | w grze piraci latają ramą `terran_frigate` (model TN, czerwony); sprite i dawny model — kadłub zdobyczny gracza |
 | `pirate_destroyer` | Reaver, niszczyciel piratów | piraci | `piratedestroyer.png` | 360 × 167 | w grze rama `terran_destroyer` (model TN, czerwony) |
@@ -148,9 +149,9 @@ Tłum w scenie „Wojna” to impostory z atlasu 10 sprite'ów (`warBackdrop3D.j
 ## Liczby (2026-12-02)
 
 - 46 kadłubów ze sprite'em (42 profile + 3 moduły megafrachtowca + myśliwiec).
-- Model z Blendera: 4 (Bellator — wzorzec, Custos — gotowy, Hasta — ocena czeka, Colossus — odrzucony); przez wspólne
+- Model z Blendera: 4 (Bellator — wzorzec, Custos — gotowy, Hasta — ocena czeka, Colossus — odrzucony; później flagowiec i Citadella w grze); przez wspólne
   sprite'y obejmują 6 id. Pozostałe ~40 ma tylko dawny model `ships3d` albo płaską skórę.
-- Do zrobienia w nowym stylu (bez modelu z Blendera): Atlas, Corvus (jeśli osobny), Citadella, superkapitał TN (Colossus
+- Do zrobienia w nowym stylu (bez modelu z Blendera): Atlas, Corvus (jeśli osobny), superkapitał TN (Colossus
   od nowa albo flagowiec), cztery okręty piratów, ~25 kadłubów ruchu v2, moduły megafrachtowca, myśliwce, dron zwiadowczy.
 
 ## Ryzyka i sprawy techniczne

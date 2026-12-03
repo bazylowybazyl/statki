@@ -17,7 +17,7 @@ const { MODELE, orientuj, widoczne, kierunkiSfery } = await import('../scripts/s
 
 const SPRITE_PX = {
   terran_frigate: [2400, 1792], terran_destroyer: [768, 573], terran_battleship: [1158, 714],
-  terran_supercapital: [1672, 941], terran_flagship: [3200, 960]
+  terran_supercapital: [1672, 941], terran_flagship: [3200, 960], terran_carrier: [2160, 800]
 };
 const fileOf = (f, lod = 0) => new URL(`../assets/ships3d/${f}${lod ? `_lod${lod}` : ''}.glb`, import.meta.url);
 const data = new Map();
@@ -37,6 +37,7 @@ const LOD_RANGES = {
   terran_frigate: [[20000, 40000], [5000, 10000], [1000, 2000]],
   terran_destroyer: [[20000, 40000], [5000, 10000], [1000, 2000]],
   terran_battleship: [[60000, 100000], [15000, 25000], [2000, 4000]],
+  terran_carrier: [[60000, 100000], [15000, 25000], [2000, 4000]],
   terran_flagship: [[100000, 150000], [25000, 40000], [3000, 5000]]
 };
 
@@ -77,7 +78,7 @@ test('skóra FFD: szacunek podziału = prawdziwa skóra, mieści się w przyroś
   // kratownica: komórka 15 j. (jak kadłuby gry), wszystkie komórki zajęte, środek sprite'a w środku kratownicy
   const cs = 15, nx = 110, ny = 36;
   const lat = { cs, dims: { x: nx, y: ny, z: 1 }, occ: new Uint8Array(nx * ny).fill(1), ax: nx * cs / 2, ay: ny * cs / 2 };
-  for (const id of ['terran_battleship', 'terran_flagship']) {
+  for (const id of ['terran_battleship', 'terran_carrier', 'terran_flagship']) {
     for (let lod = 0; lod < SHIP_GLB_LODS; lod++) {
       const g = new ShipGlbBuilder(lodData.get(id)[lod]).toGeometry(THREE, 1);
       const P = g.attributes.position.array, I = g.index.array, n = I.length / 3;

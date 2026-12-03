@@ -4,7 +4,7 @@
 // błędy konsoli (strona i worker).
 //
 //   node scripts/webgpu/statki3d-gra.mjs [--query renderWorker=1] [--query izo=0] [--out .tmp/statki3d] [--rozmiar 1600x900]
-//        [--port 5463] [--czekaj 1500] [--kadry flota,gracz,tn,piraci,rany] [--warstwa 0] [--glb <katalog>] [--drgniecie 1]
+//        [--port 5463] [--czekaj 1500] [--kadry flota,gracz,tn,piraci,rany,tnCitadella,citadellaLod0,citadellaLod2] [--warstwa 0] [--glb <katalog>] [--drgniecie 1]
 //
 // Domyślnie tryb narzędzi (off — render na wątku strony); tryb gracza: --query renderWorker=1. Kamera gry pochylona
 // (40°, domyślna) albo z góry: --query izo=0. --warstwa 0 — modele piszą prawdziwą głębię zamiast warstwy
@@ -122,6 +122,7 @@ try {
     put('tnNiszczyciel', 'destroyer', 'friendly', -400, 1500, 0);
     put('tnPancernik', 'battleship', 'friendly', 500, 1600, 0);
     put('tnColossus', 'supercapital', 'friendly', 600, 3200, 0);
+    put('tnCitadella', 'carrier', 'friendly', -2400, 1700, 0);
     put('pirFregata', 'frigate_pd', 'pirate', -900, -1500, Math.PI);
     put('pirNiszczyciel', 'destroyer', 'pirate', -400, -1500, Math.PI);
     put('pirPancernik', 'pirate_battleship', 'pirate', 500, -1600, Math.PI);
@@ -144,7 +145,7 @@ try {
   await ev('window.__harness.step(90).then(() => true)');
   report.rozstawienie = await ev(`(() => {
     const s = window.ship, out = window.__statki3d || {}; const at = {
-      tnFregata: [-900, 1500, 0], tnNiszczyciel: [-400, 1500, 0], tnPancernik: [500, 1600, 0], tnColossus: [600, 3300, 0],
+      tnFregata: [-900, 1500, 0], tnNiszczyciel: [-400, 1500, 0], tnPancernik: [500, 1600, 0], tnColossus: [600, 3300, 0], tnCitadella: [-2400, 1700, 0],
       pirFregata: [-900, -1500, Math.PI], pirNiszczyciel: [-400, -1500, Math.PI], pirPancernik: [500, -1600, Math.PI], pirSC: [600, -3400, Math.PI] };
     let n = 0;
     for (const [k, [dx, dy, a]] of Object.entries(at)) {
@@ -182,8 +183,11 @@ try {
   if (kadry.includes('tn')) { await cam('tn', 0.3); await shot('tn'); }
   if (kadry.includes('piraci')) { await cam('piraci', 0.3); await shot('piraci'); }
   if (kadry.includes('rany')) { await cam('pirPancernik', 0.55); await shot('rany'); }
-  const ZOOM = { tnFregata: 1.6, pirFregata: 1.6, tnNiszczyciel: 1.1, tnPancernik: 0.9, pirPancernik: 0.9, tnColossus: 0.42, pirSC: 0.42 };
+  const ZOOM = { tnFregata: 1.6, pirFregata: 1.6, tnNiszczyciel: 1.1, tnPancernik: 0.9, pirPancernik: 0.9, tnColossus: 0.42, pirSC: 0.42, tnCitadella: 0.6 };
   for (const k of Object.keys(ZOOM)) if (kadry.includes(k)) { await cam(k, ZOOM[k]); await shot(k); }
+  // Citadella (lotniskowiec z Blendera): z bliska (LOD0 od ~0,83), z daleka (LOD2 poniżej ~0,12)
+  if (kadry.includes('citadellaLod0')) { await cam('tnCitadella', 1.3); await shot('citadellaLod0'); }
+  if (kadry.includes('citadellaLod2')) { await cam('tnCitadella', 0.1); await shot('citadellaLod2'); }
   // zbliżenia wież Yamato (wielkie działa w osi): Bellator — Yamato L, flagowiec gracza — dwie Yamato
   if (kadry.includes('yamatoL')) { await cam('tnPancernik', 2.4); await shot('yamatoL'); }
   if (kadry.includes('yamato')) { await cam('gracz', 1.1); await shot('yamato'); }

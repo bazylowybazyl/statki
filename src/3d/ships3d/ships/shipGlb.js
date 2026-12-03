@@ -32,7 +32,10 @@ export const SHIP_GLB_MODELS = Object.freeze({
   // Flagowiec = dopracowany Colossus (decyzja użytkownika 2026-12-03): superkapitał TN lata ramą flagowca (ships.js,
   // NPC_HULL_REPLACED), Colossus z Blendera (`colossus-tn`, user: słabo) poza grą. Kadłub tylko z GLB (sprite to rzut
   // tego modelu): bez pliku nie ma modelu (skóra sprite'a).
-  terran_flagship: Object.freeze({ file: 'flagowiec-tn', label: 'Flagowiec Terra Nova', only: true })
+  terran_flagship: Object.freeze({ file: 'flagowiec-tn', label: 'Flagowiec Terra Nova', only: true }),
+  // Citadella (2026-12-03): sprite kadłuba to rzut tego modelu z góry (`src/assets/ships/citadella-tn.png`), dawny model z
+  // automatu (autoHulls3D) buduje się z tego samego sprite'a — zapas, gdy pliku brak.
+  terran_carrier: Object.freeze({ file: 'citadella-tn', label: 'Citadella — lotniskowiec Terra Nova' })
 });
 
 /** Adres pliku poziomu szczegółów: LOD0 `<plik>.glb`, LOD1 / LOD2 `<plik>_lod1.glb` / `<plik>_lod2.glb`. */
@@ -126,7 +129,12 @@ export const SHIP_GLB_MATERIAL_SLOT = Object.freeze({
   superlaserMieta: M.E_TURQ,
   poleSilowe: M.E_ICE,
   pasOstrzegawczy: M.HANGAR,
-  farbaOstrzegawcza: M.HANGAR
+  farbaOstrzegawcza: M.HANGAR,
+  // Citadella (2026-12-03): lampy wrót dachowych jak żar (ta sama barwa), obrzeże pola siłowego wylotów hangarów i ciemne
+  // skrzydła wrót — sloty GLASS i E_MAGENTA, których modele z Blendera nie używały, z barwami eksportu
+  lampaBursztynowa: M.E_AMBER,
+  obrysPola: M.E_MAGENTA,
+  pancerzWrota: M.GLASS
 });
 
 const lin2srgb = (c) => (c <= 0.0031308 ? 12.92 * c : 1.055 * Math.pow(c, 1 / 2.4) - 0.055);
@@ -155,7 +163,9 @@ const TN = {
   [M.E_AMBER]: light([1, 0.5, 0.18], 5.5),
   [M.E_CYAN]: light([0.05, 0.3, 1], 4.4),
   [M.E_TURQ]: light([0.15, 1, 0.53], 4.5),
-  [M.E_ICE]: light([0.2, 0.6, 1], 2.2)
+  [M.E_ICE]: light([0.2, 0.6, 1], 2.2),
+  [M.GLASS]: solid([0.052, 0.05, 0.047], 0.62, 0.25),
+  [M.E_MAGENTA]: light([0.55, 0.86, 1], 4.5)
 };
 
 // Piraci (decyzja użytkownika 2026-12-02): okręty Terra Novy pomalowane na czerwono — pancerz w czerwieni, reszta jak TN.

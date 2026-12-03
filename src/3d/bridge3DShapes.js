@@ -189,7 +189,7 @@ const TN_BRIDGE_HULLS = Object.freeze({
   custos: ['frigate', 'terran_frigate', [2400, 1792]],
   hasta: ['destroyer', 'terran_destroyer', [768, 573]],
   bellator: ['battleship', 'terran_battleship', [1158, 714]],
-  citadella: ['terran_carrier', 'terran_carrier', [1672, 941]],
+  citadella: ['terran_carrier', 'terran_carrier', [2160, 800]], // sprite z rzutu modelu citadella-tn (2026-12-03)
   colossus: ['terran_supercapital', 'terran_supercapital', [1672, 941]]
 });
 export function bridgeModelOnHull(name) {

@@ -49,7 +49,12 @@ export const MODELE = [
   { zrodlo: 'pancernik-tn', budzety: [70000, 20000, 3000], pelny: true },
   // Flagowiec nie ma sprite'a z gry — sprite (maska silnika belek, ikony UI) to rzut modelu z góry: płótno
   // [−polX, polX] × [−polY, polY] j. wokół (0, 0) modelu, pxNaJ pikseli na jednostkę (gniazda edytora = model × pxNaJ).
-  { zrodlo: 'flagowiec-tn', budzety: [130000, 32000, 4500], pelny: true, sprite: { plik: 'src/assets/ships/flagowiec-tn.png', pxNaJ: 2, polX: 800, polY: 240 } }
+  { zrodlo: 'flagowiec-tn', budzety: [130000, 32000, 4500], pelny: true, sprite: { plik: 'src/assets/ships/flagowiec-tn.png', pxNaJ: 2, polX: 800, polY: 240 } },
+  // Citadella (lotniskowiec, 2026-12-03): sprite z rzutu jak flagowiec — płótno 1080 × 400 j. (długość profilu 1800 ×
+  // 0,6 = 1080 j. jak dawny sprite). `bezMaterialow`: pole siłowe wylotów hangarów — w eksporcie półprzezroczysta
+  // emisja, a materiał modeli gry jest nieprzezroczysty: płaszczyzna zasłoniłaby wnętrza hangarów (i test widoczności
+  // z 96 kierunków by je wyciął) — pole znaczy obrzeże `obrysPola`.
+  { zrodlo: 'citadella-tn', budzety: [90000, 22000, 3500], pelny: true, bezMaterialow: ['poleSilowe'], sprite: { plik: 'src/assets/ships/citadella-tn.png', pxNaJ: 2, polX: 540, polY: 200 } }
 ];
 
 const WYJSCIE = path.join(KORZEN, 'assets', 'ships3d');
@@ -128,10 +133,12 @@ function razy(a, b) {
 
 /**
  * Trójkąty sceny w układzie świata glTF, pogrupowane po OBIEKTACH (najbliższy przodek z nazwą `warstwa__…`).
+ * `bezMaterialow` — nazwy materiałów pomijanych w tym modelu (jak naklejki: ani w widoczności, ani w pliku, ani w rzucie).
  * @returns {{ obiekty: Map<string, { tri: number[], mat: number[] }>, materialy: string[], pominiete: object }}
  */
-export function trojkatySceny(glb) {
+export function trojkatySceny(glb, { bezMaterialow = [] } = {}) {
   const { json } = glb;
+  const pomin = (n) => POMIN_MATERIAL(n) || bezMaterialow.includes(n);
   const materialy = (json.materials || []).map((m) => String(m.name || '').replace(/\.\d+$/, ''));
   const obiekty = new Map();
   const pominiete = { obiekty: new Set(), trojkatyObiektow: 0, trojkatyMaterialow: 0 };
@@ -153,7 +160,7 @@ export function trojkatySceny(glb) {
         const mat = p.material ?? -1;
         const pos = akcesor(glb, p.attributes.POSITION);
         const idx = p.indices !== undefined ? akcesor(glb, p.indices, true) : Uint32Array.from({ length: pos.length / 3 }, (_, i) => i);
-        if (mat >= 0 && POMIN_MATERIAL(materialy[mat])) { pominiete.trojkatyMaterialow += idx.length / 3; continue; }
+        if (mat >= 0 && pomin(materialy[mat])) { pominiete.trojkatyMaterialow += idx.length / 3; continue; }
         let o = obiekty.get(nazwa);
         if (!o) { o = { tri: [], mat: [] }; obiekty.set(nazwa, o); }
         const W = new Float64Array(pos.length);
@@ -473,12 +480,12 @@ function opisMaterialu(json, i) {
 }
 
 /** Plik eksportu (Buffer) → { poziomy: [{ glb: Buffer, raport }] (LOD0…), raport }. */
-export async function konwertuj(buf, { budzety, kierunki = 96, nazwa = 'okręt', log = () => {}, zamekBrzegow = false, pelny = false } = {}) {
+export async function konwertuj(buf, { budzety, kierunki = 96, nazwa = 'okręt', log = () => {}, zamekBrzegow = false, pelny = false, bezMaterialow = [] } = {}) {
   await MeshoptSimplifier.ready;
   await MeshoptEncoder.ready;
   const t0 = Date.now();
   const glb = czytajGlb(buf);
-  const { obiekty, pominiete } = trojkatySceny(glb);
+  const { obiekty, pominiete } = trojkatySceny(glb, { bezMaterialow });
   // 2. orientacja per obiekt
   let T = [], M = [], wejscie = 0, odwrocone = 0, powielone = 0;
   for (const o of obiekty.values()) {
@@ -605,9 +612,9 @@ const lin2srgb = (c) => (c <= 0.0031308 ? 12.92 * c : 1.055 * Math.pow(c, 1 / 2.
  * × światło (otoczenie + słońce z góry-dziobu-lewej burty), materiały świecące — barwą emisji. Nadpróbkowanie 2 × 2.
  * Układ obrazu jak sprite gry: dziób w prawo (+x), lewa burta u góry (y obrazu w dół = −Y modelu).
  */
-export function rzutZGory(buf, { pxNaJ = 2, polX, polY, nad = 2 } = {}) {
+export function rzutZGory(buf, { pxNaJ = 2, polX, polY, nad = 2, bezMaterialow = [] } = {}) {
   const glb = czytajGlb(buf);
-  const { obiekty } = trojkatySceny(glb);
+  const { obiekty } = trojkatySceny(glb, { bezMaterialow });
   const opisy = (glb.json.materials || []).map((_, i) => opisMaterialu(glb.json, i));
   const s = pxNaJ * nad, W = Math.round(2 * polX * s), H = Math.round(2 * polY * s);
   const zb = new Float32Array(W * H).fill(-Infinity);
@@ -708,14 +715,14 @@ if (glowny) {
     if (!fs.existsSync(zr)) { console.warn(`${m.zrodlo}: brak eksportu ${zr} — pominięty`); continue; }
     console.log(`${m.zrodlo}: ${(fs.statSync(zr).size / 1e6).toFixed(1)} MB`);
     if (m.sprite && glowneWyjscie) {
-      const r = rzutZGory(fs.readFileSync(zr), m.sprite);
+      const r = rzutZGory(fs.readFileSync(zr), { ...m.sprite, bezMaterialow: m.bezMaterialow || [] });
       const cel = path.join(KORZEN, m.sprite.plik);
       fs.writeFileSync(cel, await zapiszPng(r.w, r.h, r.rgba));
       console.log(`  sprite → ${m.sprite.plik}: ${r.w} × ${r.h} px (${m.sprite.pxNaJ} px/j.)`);
       if (arg.includes('--sprite')) continue;
     } else if (arg.includes('--sprite')) continue;
     const { poziomy, raport } = await konwertuj(fs.readFileSync(zr), {
-      budzety: opcja('budzet0', null) ? [Number(opcja('budzet0', 0)), ...m.budzety.slice(1)] : m.budzety, kierunki: Number(opcja('kierunki', 96)), pelny: m.pelny === true, nazwa: m.zrodlo, log: console.log,
+      budzety: opcja('budzet0', null) ? [Number(opcja('budzet0', 0)), ...m.budzety.slice(1)] : m.budzety, kierunki: Number(opcja('kierunki', 96)), pelny: m.pelny === true, bezMaterialow: m.bezMaterialow || [], nazwa: m.zrodlo, log: console.log,
       zamekBrzegow: { wolne: false, zamek: true, lod0: 'lod0' }[opcja('brzegi', 'wolne')] ?? false
     });
     for (const p of poziomy) {

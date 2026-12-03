@@ -92,7 +92,7 @@ export const AUTO3D_TABLE = {
   // --- okręty bojowe ---------------------------------------------------------
   terran_carrier: {
     label: 'Citadella — lotniskowiec Terra Nova', short: 'Citadella', faction: 'terran', profile: 'terran_carrier',
-    sprite: 'src/assets/ships/terrancarrier.png', editor: 'terran_carrier', bridge: 'citadella', nozzles: 'editor'
+    sprite: 'src/assets/ships/citadella-tn.png', editor: 'terran_carrier', bridge: 'citadella', nozzles: 'editor'
   },
   terran_supercapital: {
     label: 'Colossus — superkapitał Terra Nova', short: 'Colossus', faction: 'terran', profile: 'terran_supercapital',

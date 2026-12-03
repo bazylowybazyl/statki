@@ -27,7 +27,7 @@ export const BRIDGE_DEMO_HULLS = Object.freeze({
     npc: Object.freeze({ type: 'destroyer', isPirate: false, shipFrame: 'terran_destroyer', mass: 25000 })
   }),
   terran_carrier: Object.freeze({
-    key: 'terran_carrier', label: 'Citadella', faction: 'terran', sprite: 'src/assets/ships/terrancarrier.png', profile: 'terran_carrier',
+    key: 'terran_carrier', label: 'Citadella', faction: 'terran', sprite: 'src/assets/ships/citadella-tn.png', profile: 'terran_carrier',
     npc: Object.freeze({ type: 'carrier', isPirate: false, shipFrame: 'terran_carrier', mass: 200000 })
   }),
   terran_supercapital: Object.freeze({

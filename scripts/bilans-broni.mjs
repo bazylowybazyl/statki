@@ -80,7 +80,7 @@ const HULLS = {
   frigate: { file: 'src/assets/ships/piratefrigate.png', profile: 'pirate_frigate', hp: 1200 },
   destroyer: { file: 'src/assets/ships/piratedestroyer.png', profile: 'pirate_destroyer', hp: 4200 },
   battleship: { file: 'src/assets/ships/piratebattleship.png', profile: 'pirate_battleship', hp: 12000 },
-  carrier: { file: 'src/assets/ships/terrancarrier.png', profile: 'terran_carrier', hp: 42000 },
+  carrier: { file: 'src/assets/ships/citadella-tn.png', profile: 'terran_carrier', hp: 42000 },
   supercapital: { file: 'src/assets/ships/terransupercapital.png', profile: 'terran_supercapital', hp: 85000 },
   // Terra Nova (cele pirackiej armaty w bitwach NPC; HP z szablonów src/data/ships.js).
   tn_frigate: { file: 'src/assets/ships/terranfrigate.png', profile: 'terran_frigate', hp: 1200 },

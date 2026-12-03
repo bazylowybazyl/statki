@@ -15,7 +15,7 @@ import { MEGAFREIGHTER_TRAIN_MODULES } from '../game/megafreighterTrain.js';
 import terranFrigateImg from '../assets/ships/terranfrigate.png';
 import terranDestroyerImg from '../assets/ships/terrandestroyer.png';
 import terranBattleshipImg from '../assets/ships/terranbattleship.png';
-import terranCarrierImg from '../assets/ships/terrancarrier.png';
+import terranCarrierImg from '../assets/ships/citadella-tn.png';
 // Flagowiec TN: sprite = rzut modelu z Blendera z góry (scripts/statki-glb-gry.mjs — maska silnika belek, ikony UI).
 import flagshipImg from '../assets/ships/flagowiec-tn.png';
 import pirateFrigateImg from '../assets/ships/piratefrigate.png';

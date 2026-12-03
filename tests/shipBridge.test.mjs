@@ -369,7 +369,7 @@ const BRIDGE_HULL_SPRITES = {
   pirate_battleship: ['src/assets/ships/piratebattleship.png', 1727, 911, 'pirate_battleship'],
   frigate: ['src/assets/ships/terranfrigate.png', 2400, 1792, 'terran_frigate'],
   destroyer: ['src/assets/ships/terrandestroyer.png', 768, 573, 'terran_destroyer'],
-  terran_carrier: ['src/assets/ships/terrancarrier.png', 1672, 941, 'terran_carrier'],
+  terran_carrier: ['src/assets/ships/citadella-tn.png', 2160, 800, 'terran_carrier'],
   terran_supercapital: ['src/assets/ships/terransupercapital.png', 1672, 941, 'terran_supercapital'],
   // Flagowiec TN (2026-12-02): sprite = rzut modelu z Blendera (scripts/statki-glb-gry.mjs, 2 px/j.).
   terran_flagship: ['src/assets/ships/flagowiec-tn.png', 3200, 960, 'terran_flagship'],

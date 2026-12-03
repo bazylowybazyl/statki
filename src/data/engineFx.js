@@ -231,7 +231,9 @@ const PLUME = Object.freeze({ mainLength: 0.6, mainWidth: 2.2, warpLength: 0.6 }
 
 export const ENGINE_FX_DEFAULTS = Object.freeze({
   atlas: Object.freeze({ mainNozzle: 140, ...PLUME, mainPalette: 'plazma', warpPalette: 'magenta' }),
-  terran_carrier: Object.freeze({ mainNozzle: 66, ...PLUME, ...TERRAN }),
+  // Citadella (model z Blendera citadella-tn, 2026-12-03): pięć dysz MAIN o promieniach 30 / 23 / 23 / 21 / 21 j. — średnio
+  // 47 j. średnicy = 94 px sprite'a z rzutu (2 px/j.), struga ~0,9 × wylotu jak flagowiec.
+  terran_carrier: Object.freeze({ mainNozzle: 84, ...PLUME, ...TERRAN }),
   terran_supercapital: Object.freeze({ mainNozzle: 58, ...PLUME, ...TERRAN }),
   // Flagowiec: siedem dysz MAIN o promieniu 33 j. (raport eksportu) — średnica 66 j. = 132 px sprite'a (2 px/j.).
   terran_flagship: Object.freeze({ mainNozzle: 120, ...PLUME, ...TERRAN }),

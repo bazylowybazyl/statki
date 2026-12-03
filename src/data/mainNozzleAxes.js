@@ -5,7 +5,7 @@
 // (`.tmp/blender/<model>/eksport/raport.json`, pole `silnikiMain`). Eksport kładzie oś dysz MAIN na z = 0 („uklad”:
 // „z = 0 os dysz MAIN”), więc model bez wpisu ma wszystkie dysze na z = 0 (fregata, niszczyciel, pancernik). Wpis
 // potrzebny tylko wtedy, gdy dysze leżą w kilku rzędach albo poza z = 0 — flagowiec: trzy u góry (z +29), cztery u
-// dołu (z −29). Nowy model z Blendera z dyszami poza z = 0 → wpis tutaj (raport eksportu, `silnikiMain`).
+// dołu (z −29); Citadella: pięć na z +26. Nowy model z Blendera z dyszami poza z = 0 → wpis tutaj (raport eksportu, `silnikiMain`).
 //
 // Czyta to shipModels3DGame.js (hak NozzleAxis.mainZ, src/3d/nozzleAxis.js): marker dyszy MAIN z edytora gniazd
 // dostaje wysokość najbliższej dyszy modelu w rzucie z góry — struga, wylot dzwonu i iskry wychodzą z dzwonu.
@@ -15,6 +15,10 @@ export const MAIN_NOZZLE_AXES = Object.freeze({
   terran_flagship: Object.freeze([
     [-793, 0, 29, 33], [-793, 84, 29, 33], [-793, -84, 29, 33],
     [-793, 42, -29, 33], [-793, -42, -29, 33], [-793, 126, -29, 33], [-793, -126, -29, 33]
+  ]),
+  // Citadella: pięć beczek w jednym rzędzie, oś na z +26 (raport eksportu citadella-tn, silnikiMain)
+  terran_carrier: Object.freeze([
+    [-537, 0, 26, 30], [-537, 62, 26, 23], [-537, -62, 26, 23], [-537, 120, 26, 21], [-537, -120, 26, 21]
   ])
 });
 

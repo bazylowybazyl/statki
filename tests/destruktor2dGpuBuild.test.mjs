@@ -14,7 +14,7 @@ const repo = join(dirname(fileURLToPath(import.meta.url)), '..');
 const HULLS = {
   atlas: 'assets/capital_ship_rect_v1.png',
   pirate_battleship: 'src/assets/ships/piratebattleship.png',
-  terran_carrier: 'src/assets/ships/terrancarrier.png'
+  terran_carrier: 'src/assets/ships/citadella-tn.png'
 };
 
 function load(id) {

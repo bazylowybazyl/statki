@@ -85,7 +85,7 @@ export const NAV_LIGHT_POINTS = Object.freeze({
   frigate: { r: 12, p: [[918, -98], [918, 99], [-574, -323], [-574, 454], [-856, -131], [-856, 128]] },
   destroyer: { r: 3.5, p: [[286, -33], [286, 34], [-184, -175], [-184, 175], [-320, -31], [-320, 31]] },
   battleship: { r: 3, p: [[537, -158], [537, 149], [0, -342], [0, 341], [-541, -132], [-541, 129]] },
-  terran_carrier: { r: 3.5, p: [[768, -45], [768, 6], [-493, -328], [-493, 302], [-780, -163], [-780, 139]] },
+  terran_carrier: { r: 4.5, p: [[997, -118], [997, 117], [2, -349], [2, 348], [-1015, -256], [-1015, 255]] },
   pirate_frigate: { r: 12, p: [[825, -40], [825, 94], [-452, -262], [-452, 296], [-824, -176], [-824, 218]] },
   pirate_destroyer: { r: 7.5, p: [[796, -71], [796, 86], [-460, -350], [-460, 330], [-821, -79], [-821, 74]] },
   pirate_battleship: { r: 4.5, p: [[764, -109], [764, 119], [-313, -415], [-313, 415], [-737, -268], [-737, 269]] },
@@ -109,12 +109,14 @@ export const SHIP_FLOOD_LIGHTS = Object.freeze({
     flood('auto_flood_pair1_l', 662.14, -336.22, 0, 2037),
     flood('auto_flood_pair1_r', 662.14, 336.22, 180, 2037)
   ]),
+  // Citadella (sprite z rzutu modelu citadella-tn, 2 px/j., 2026-12-03): te same miejsca co na dawnym sprite'cie (× 1,29 —
+  // skala px), rufa i burty dociśnięte do obrysu modelu (rufa −530 j., burty ±185 j.), zasięg w px × 1,29.
   terran_carrier: Object.freeze([
-    flood('auto_flood_rear', -645.21, 24.79, -90, 848),
-    flood('auto_flood_pair0_l', -249.67, -213.21, 0, 848),
-    flood('auto_flood_pair0_r', -249.67, 193.34, 180, 848),
-    flood('auto_flood_pair1_l', 287.13, -252.06, 0, 848),
-    flood('auto_flood_pair1_r', 287.13, 232.18, 180, 848)
+    flood('auto_flood_rear', -1060, 0, -90, 1096),
+    flood('auto_flood_pair0_l', -322, -370, 0, 1096),
+    flood('auto_flood_pair0_r', -322, 370, 180, 1096),
+    flood('auto_flood_pair1_l', 371, -370, 0, 1096),
+    flood('auto_flood_pair1_r', 371, 370, 180, 1096)
   ]),
   terran_supercapital: Object.freeze([
     flood('auto_flood_rear', -654.62, -0.57, -90, 863),

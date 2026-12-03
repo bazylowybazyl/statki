@@ -177,8 +177,9 @@ export const BRIDGE_LAYOUT_PROPOSALS = Object.freeze({
     windowColor: '#e4f3ff',
     variants: Object.freeze({
       standard: Object.freeze([
-        // Mostek V na środku rufowego kasztelu (cytadela: kopuły i mechanizm sprite'a; kreator −339 j.; 1672 × 941).
-        Object.freeze({ id: 'mostek', label: 'Mostek', role: 'primary', x: -526.3, y: -12, w: 167.2, h: 83.6, rot: 0, level: 5 })
+        // Mostek V na wieży mostka modelu z Blendera citadella-tn (raport eksportu: środek x −246 j.; sprite z rzutu 2160 × 800,
+        // 2 px/j.), obrys poziomu V 108 × 54 j., środek −237,5 j. — 8,5 j. ku dziobowi, żeby strefa trzymała zapas korpusu wieży (28 px) od wież PD za mostkiem. Od 2026-12-03 nie z presetu kreatora (preset `citadella` liczony od dawnego sprite'a).
+        Object.freeze({ id: 'mostek', label: 'Mostek', role: 'primary', x: -475, y: 0, w: 216, h: 108, rot: 0, level: 5 })
       ])
     }),
     defaultVariant: 'standard'

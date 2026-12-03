@@ -606,7 +606,7 @@ export const CAPITAL_SHIP_TEMPLATES = {
       accentColor: '#9dc5ff',
       engineColor: 'rgba(130,200,255,0.9)',
       hangarGlow: 'rgba(160,200,255,0.45)',
-      spriteSrc: 'src/assets/ships/terrancarrier.png',
+      spriteSrc: 'src/assets/ships/citadella-tn.png',
       spriteScale: 1.0,
       spriteRotation: 0,
       shieldRotation: Math.PI / 2,

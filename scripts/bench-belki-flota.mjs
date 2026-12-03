@@ -72,7 +72,7 @@ function decodePng(path) {
 
 const FLEET = [
   ['atlas', 'assets/capital_ship_rect_v1.png', 2],
-  ['terran_carrier', 'src/assets/ships/terrancarrier.png', 4],
+  ['terran_carrier', 'src/assets/ships/citadella-tn.png', 4],
   ['terran_battleship', 'src/assets/ships/terranbattleship.png', 5],
   ['pirate_battleship', 'src/assets/ships/piratebattleship.png', 5],
   ['terran_destroyer', 'src/assets/ships/terrandestroyer.png', 10],

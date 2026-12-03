@@ -143,13 +143,14 @@ export const CARGO_BAY_HULLS = Object.freeze({
     bays: [bay({ id: 'rynna', label: 'Rynna grzbietowa', x: 200, y: 0, w: 440, h: 72, door: 'pocket', module: { ny: 2, nz: 2 } })]
   }),
   terran_carrier: hull({
-    label: 'Citadella', family: 'terra', sprite: 'src/assets/ships/terrancarrier.png', png: { w: 1672, h: 941 },
+    label: 'Citadella', family: 'terra', sprite: 'src/assets/ships/citadella-tn.png', png: { w: 2160, h: 800 },
     renderLength: 1080, profile: 'terran_carrier', editorKey: 'terran_carrier', bridgeKey: 'terran_carrier',
     cargoToday: 300, todayNote: 'cargoCap gracza',
-    // Dwa pokłady windowe lotniskowca (ciemne płyty z okręgami) — luki na obu burtach.
+    // Dwa pokłady wrót dachowych (model z Blendera citadella-tn, sprite z rzutu 2 px/j.: po cztery wrota 82 × 60 j. na burtę,
+    // x −244…259,5 j., y ±86,5 j.) — luk na każdej burcie nad rzędem wrót.
     bays: [
-      bay({ id: 'lewa', label: 'Pokład lewy', x: 38, y: -158, w: 592, h: 107, door: 'pocket', module: { nx: 2, ny: 2, nz: 2 } }),
-      bay({ id: 'prawa', label: 'Pokład prawy', x: 38, y: 158, w: 592, h: 107, door: 'pocket', module: { nx: 2, ny: 2, nz: 2 } })
+      bay({ id: 'lewa', label: 'Pokład lewy', x: 16, y: -173, w: 1000, h: 116, door: 'pocket', module: { nx: 2, ny: 2, nz: 2 } }),
+      bay({ id: 'prawa', label: 'Pokład prawy', x: 16, y: 173, w: 1000, h: 116, door: 'pocket', module: { nx: 2, ny: 2, nz: 2 } })
     ]
   }),
   terran_supercapital: hull({
