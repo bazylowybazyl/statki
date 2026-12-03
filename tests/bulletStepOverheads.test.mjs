@@ -9,8 +9,6 @@ import {
   stationCollisionRadius
 } from '../src/game/bulletStepFilters.js';
 import { BeltGiants } from '../src/game/asteroidBeltGiants.js';
-import { CanvasVFX } from '../src/vfx/canvasParticleSystem.js';
-import { fxRandom } from '../src/3d/fx/fxRandom.js';
 import { readIndexHtml, sliceFunction, loadIndexFunction } from './helpers/indexSource.mjs';
 
 const html = readIndexHtml();
@@ -106,46 +104,9 @@ test('liczba porcji smugi zależy od czasu klatki, nie od liczby kroków fizyki'
   assert.match(html, /bulletsAndCollisionsStep\(dt, runFrameLogic, frameLogicDt\);/);
 });
 
-test('porcje smugi leżą wzdłuż drogi pocisku w tej klatce, bez obiektów pozycji', () => {
-  const spawns = [];
-  const spawnBulletTrail = loadIndexFunction(html, 'function spawnBulletTrail(b, count, frameDt) {', 'spawnBulletTrail', {
-    RenderCommands: { ready: false },
-    CanvasVFX: { spawnParticleXY: (...args) => spawns.push(args) },
-    fxRandomGame: fxRandom
-  });
-  spawnBulletTrail({ type: 'autocannon', x: 100, y: 50, vx: 1200, vy: 0 }, 2, 2 / 120);
-  assert.equal(spawns.length, 2);
-  assert.deepEqual(spawns.map((a) => [a[0], a[1]]), [[100, 50], [110, 50]]);
-  spawns.length = 0;
-  spawnBulletTrail({ type: 'torpedo', x: 0, y: 0, vx: 0, vy: 600, forceCanvas: true, color: '#7ef0ff' }, 3, 3 / 120);
-  assert.equal(spawns.length, 9, 'smuga + żar torpedy + łeb canvas × 3 porcje');
-  assert.ok(spawns.every((a) => typeof a[0] === 'number' && typeof a[1] === 'number'));
-});
-
-test('spawnParticleXY bierze cząstkę z puli bez nowych obiektów', () => {
-  const saved = { pool: CanvasVFX.particlePool, active: CanvasVFX.activeParticles, next: CanvasVFX.nextParticleIndex, max: CanvasVFX.MAX_PARTICLES };
-  try {
-    CanvasVFX.MAX_PARTICLES = 4;
-    CanvasVFX.particlePool = [];
-    CanvasVFX.activeParticles = [];
-    CanvasVFX.nextParticleIndex = 0;
-    for (let i = 0; i < 4; i++) {
-      CanvasVFX.particlePool.push({ pos: { x: 0, y: 0 }, vel: { x: 0, y: 0 }, active: false, _activeIdx: -1 });
-    }
-    const posRefs = CanvasVFX.particlePool.map((p) => p.pos);
-    for (let i = 0; i < 10; i++) CanvasVFX.spawnParticleXY(i, -i, 1, 2, 0.2, '#fff', 1, false);
-    assert.equal(CanvasVFX.activeParticles.length, 4, 'pierścień nadpisuje najstarsze');
-    assert.deepEqual(CanvasVFX.particlePool.map((p) => p.pos), posRefs, 'te same obiekty pozycji');
-    assert.deepEqual([CanvasVFX.particlePool[1].pos.x, CanvasVFX.particlePool[1].pos.y], [9, -9]);
-    CanvasVFX.spawnParticle({ x: 5, y: 6 }, { x: 0, y: 0 }, 0.1, '#fff', 1, false);
-    assert.equal(CanvasVFX.particlePool[2].pos.x, 5, 'spawnParticle idzie tą samą ścieżką');
-  } finally {
-    CanvasVFX.particlePool = saved.pool;
-    CanvasVFX.activeParticles = saved.active;
-    CanvasVFX.nextParticleIndex = saved.next;
-    CanvasVFX.MAX_PARTICLES = saved.max;
-  }
-});
+// Porcje smugi kanwy (spawnBulletTrail) i pula cząstek CanvasVFX usunięte z kanwą 2D (czyszczenie po 2D, 2026-12-03) —
+// lekka rakieta i pociski mają obraz 3D (WeaponFx); strażniki: tests/czyszczenieKanwy2d.test.mjs. bulletTrailCount zostaje
+// (kilwater torped w dymie rakiet).
 
 // ---------------------------------------------------------------------------
 // Tarcza bez alokacji; sweep heksów tylko do wejścia w tarczę / najlepszego t

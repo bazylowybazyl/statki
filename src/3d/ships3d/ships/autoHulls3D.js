@@ -55,7 +55,7 @@ const TRAFFIC_SPRITES = {
   container_ship: 'assets/container_ship.png',
   long_haul_freighter: 'assets/long_haul_freighter.png',
   heavy_freighter: 'assets/ships/heavy_freighter.png',
-  megafreighter: 'assets/megafreighter.png',
+  megafreighter: 'assets/ships/megafrachtowiec-tn.png',
   heavy_harvester: 'assets/heavy_harvester.png',
   belter: 'assets/belter.png',
   surveyor: 'assets/surveyor.png',
@@ -92,7 +92,7 @@ export const AUTO3D_TABLE = {
   // --- okręty bojowe ---------------------------------------------------------
   terran_carrier: {
     label: 'Citadella — lotniskowiec Terra Nova', short: 'Citadella', faction: 'terran', profile: 'terran_carrier',
-    sprite: 'src/assets/ships/terrancarrier.png', editor: 'terran_carrier', bridge: 'citadella', nozzles: 'editor'
+    sprite: 'src/assets/ships/citadella-tn.png', editor: 'terran_carrier', bridge: 'citadella', nozzles: 'editor'
   },
   terran_supercapital: {
     label: 'Colossus — superkapitał Terra Nova', short: 'Colossus', faction: 'terran', profile: 'terran_supercapital',
@@ -140,6 +140,9 @@ export const AUTO3D_TABLE = {
     label: TRAFFIC_LABELS[id][0], short: TRAFFIC_LABELS[id][1],
     faction: PIRATE_TRAFFIC.has(id) ? 'pirate' : 'civil', profile: id,
     sprite: TRAFFIC_SPRITES[id], nozzles: 'traffic',
+    // Megafrachtowiec TN (sprite z rzutu modelu z Blendera, 2026-12-03): kadłub wąski i wysoki (2755 × 365 j., dno 134 j.
+    // pod osią) — głębszy kil modelu zapasowego (rysuje się tylko bez pliku GLB).
+    ...(id === 'megafreighter' ? { keel: { depth: 34 } } : {}),
     ...(TRAFFIC_OUTLINE_OF[id] ? { outlineOf: TRAFFIC_OUTLINE_OF[id] } : {})
   }]))
 };

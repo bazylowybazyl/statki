@@ -177,8 +177,9 @@ export const BRIDGE_LAYOUT_PROPOSALS = Object.freeze({
     windowColor: '#e4f3ff',
     variants: Object.freeze({
       standard: Object.freeze([
-        // Mostek V na środku rufowego kasztelu (cytadela: kopuły i mechanizm sprite'a; kreator −339 j.; 1672 × 941).
-        Object.freeze({ id: 'mostek', label: 'Mostek', role: 'primary', x: -526.3, y: -12, w: 167.2, h: 83.6, rot: 0, level: 5 })
+        // Mostek V na wieży mostka modelu z Blendera citadella-tn (raport eksportu: środek x −246 j.; sprite z rzutu 2160 × 800,
+        // 2 px/j.), obrys poziomu V 108 × 54 j., środek −237,5 j. — 8,5 j. ku dziobowi, żeby strefa trzymała zapas korpusu wieży (28 px) od wież PD za mostkiem. Od 2026-12-03 nie z presetu kreatora (preset `citadella` liczony od dawnego sprite'a).
+        Object.freeze({ id: 'mostek', label: 'Mostek', role: 'primary', x: -475, y: 0, w: 216, h: 108, rot: 0, level: 5 })
       ])
     }),
     defaultVariant: 'standard'
@@ -223,7 +224,13 @@ export const BRIDGE_LAYOUT_PROPOSALS = Object.freeze({
     windowColor: '#ff9a4a',
     variants: Object.freeze({
       standard: Object.freeze([
-        // Bunkier z czaszką i krata chłodnic na rufie (1840 × 854).
+        // Model z Blendera `niszczyciel-piraci` (2026-12-03; sprite = rzut modelu, 1440 × 480, 4 px/j.): mostek przy lewej
+        // burcie przed śródokręciem — strefa na dachu sterówki (dach 27,5 × 20,6 j.), model poziomu I (28 × 16 j.).
+        Object.freeze({ id: 'mostek', label: 'Mostek', role: 'primary', x: 181.9, y: -56, w: 112, h: 64, rot: 0, level: 1 })
+      ]),
+      // Dawny sprite Reavera (1840 × 854): strefa bunkra na rufie — na nią skrojony jest dawny model mostka
+      // (`pirate_destroyer` w bridge3DShapes; zostaje w atlasie rodzajów). Gra tego wariantu nie wybiera.
+      dawny: Object.freeze([
         Object.freeze({ id: 'mostek', label: 'Mostek', role: 'primary', x: -406, y: -7.5, w: 268, h: 175, rot: 0 })
       ])
     }),
@@ -251,11 +258,12 @@ export const BRIDGE_LAYOUT_PROPOSALS = Object.freeze({
         // (1672 × 941, render 2760 × 1553 — sprite powiększony ×1,65).
         Object.freeze({ id: 'mostek', label: 'Mostek', role: 'primary', x: 456, y: -6, w: 222, h: 212, rot: 0 })
       ]),
-      // Cały skład jednym sprite'em (TRAFFIC_HULLS.megafreighter — awans statku ruchu, 1774 × 887, render 2760 × 1380):
-      // ten sam blok „C” dziobu (dziób ×1,19 w px względem lokomotywy, czubek w x 1758), strefa w świecie jak
-      // w lokomotywie (model `megafreighter` bez skalowania). Wybór: `resolveBridgeVariant` (typ `megafreighter`).
+      // Megafrachtowiec ruchu (TRAFFIC_HULLS.megafreighter — awans statku ruchu): kadłub z modelu z Blendera
+      // `megafrachtowiec-tn`, sprite = rzut modelu (2760 × 400, 1 px/j.). Mostek na dachu kabiny wieży dowodzenia (dach
+      // 103 × 92 j., środek x +998 j.): model poziomu IV floty TN (78 × 40 j. — mieści się na dachu; lokomotywa pociągu
+      // gracza zostaje przy własnym modelu). Wybór: `resolveBridgeVariant` (typ `megafreighter`).
       sklad: Object.freeze([
-        Object.freeze({ id: 'mostek', label: 'Mostek', role: 'primary', x: 431, y: -23, w: 235, h: 225, rot: 0 })
+        Object.freeze({ id: 'mostek', label: 'Mostek', role: 'primary', x: 998, y: 0, w: 78, h: 40, level: 4, rot: 0 })
       ])
     }),
     defaultVariant: 'standard'

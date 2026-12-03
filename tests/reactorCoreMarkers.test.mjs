@@ -21,17 +21,21 @@ const { HullBodies } = await import('../src/game/hullBodies.js');
 const { attachReactorCores, reactorCellNode, reactorHull } = await import('../src/game/reactorCore.js');
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+// Kadłuby gry floty TN: ramy kreatora zgodne z grą (bez `game: false`) i Citadella z modelu z Blendera (od 2026-12-03 sprite
+// z rzutu citadella-tn.png, mostek i rdzeń na modelu — preset kreatora `citadella` zostaje przy dawnym sprite'cie).
+const SYNC_FRAMES = Object.entries(HD_TN_SPRITE_FRAMES).filter(([, f]) => f.game !== false);
+const GAME_HULLS = [...SYNC_FRAMES.map(([, f]) => f), { hull: 'terran_carrier', png: [2160, 800] }];
 // klucze tabel gry dla profili TN (edytor gniazd i strefy mostków)
 const EDITOR_KEY = { terran_frigate: 'frigate', terran_destroyer: 'destroyer', terran_battleship: 'battleship', terran_carrier: 'terran_carrier', terran_supercapital: 'terran_supercapital' };
 const BRIDGE_KEY = { terran_frigate: 'frigate', terran_destroyer: 'destroyer', terran_battleship: 'battleship', terran_carrier: 'terran_carrier', terran_supercapital: 'terran_supercapital' };
 const SPRITE = {
   terran_frigate: 'src/assets/ships/terranfrigate.png', terran_destroyer: 'src/assets/ships/terrandestroyer.png',
-  terran_battleship: 'src/assets/ships/terranbattleship.png', terran_carrier: 'src/assets/ships/terrancarrier.png',
+  terran_battleship: 'src/assets/ships/terranbattleship.png', terran_carrier: 'src/assets/ships/citadella-tn.png',
   terran_supercapital: 'src/assets/ships/terransupercapital.png'
 };
 
 test('rdzeń presetu TN (gniazdo obudowy v 2) = marker gry: miejsce i promień obudowy w px PNG', () => {
-  for (const [key, f] of Object.entries(HD_TN_SPRITE_FRAMES)) {
+  for (const [key, f] of SYNC_FRAMES) {
     const reactor = hullDesignPreset(key).modules.find((m) => m.type === 'reactor');
     assert.ok(reactor, `${key}: preset bez rdzenia`);
     assert.equal(reactor.v, 2, `${key}: rdzeń presetu bez gniazda obudowy`);
@@ -45,7 +49,7 @@ test('rdzeń presetu TN (gniazdo obudowy v 2) = marker gry: miejsce i promień o
 });
 
 test('obudowa rdzenia TN nie nachodzi na wieże ani strefy mostków sprite\'a', () => {
-  for (const f of Object.values(HD_TN_SPRITE_FRAMES)) {
+  for (const f of GAME_HULLS) {
     const m = REACTOR_CORE_MARKERS[f.hull][0];
     // rama gniazda w kreatorze sięga 1,2 obrysu obudowy; gniazdo wieży — ~20 px PNG
     for (const h of SHIP_EDITOR_DEFAULTS.ships[EDITOR_KEY[f.hull]].hardpoints) {
@@ -61,7 +65,7 @@ test('obudowa rdzenia TN nie nachodzi na wieże ani strefy mostków sprite\'a', 
 });
 
 test('komora rdzenia TN na prawdziwym kadłubie belkowym: komórki w kadłubie, środek pod obudową żywy', () => {
-  for (const f of Object.values(HD_TN_SPRITE_FRAMES)) {
+  for (const f of GAME_HULLS) {
     const png = readPng(join(ROOT, SPRITE[f.hull]));
     assert.deepEqual([png.width, png.height], f.png, `${f.hull}: wymiary PNG jak w ramie`);
     const size = getHullRenderSize(f.hull, png.width, png.height);

@@ -369,7 +369,7 @@ const BRIDGE_HULL_SPRITES = {
   pirate_battleship: ['src/assets/ships/piratebattleship.png', 1727, 911, 'pirate_battleship'],
   frigate: ['src/assets/ships/terranfrigate.png', 2400, 1792, 'terran_frigate'],
   destroyer: ['src/assets/ships/terrandestroyer.png', 768, 573, 'terran_destroyer'],
-  terran_carrier: ['src/assets/ships/terrancarrier.png', 1672, 941, 'terran_carrier'],
+  terran_carrier: ['src/assets/ships/citadella-tn.png', 2160, 800, 'terran_carrier'],
   terran_supercapital: ['src/assets/ships/terransupercapital.png', 1672, 941, 'terran_supercapital'],
   // Flagowiec TN (2026-12-02): sprite = rzut modelu z Blendera (scripts/statki-glb-gry.mjs, 2 px/j.).
   terran_flagship: ['src/assets/ships/flagowiec-tn.png', 3200, 960, 'terran_flagship'],
@@ -406,11 +406,14 @@ test('proposed zones clear every hardpoint, engine slot and core of the editor d
     // Kadłub cywilny bez wież (wpis `sideOnly` — kadłuby ruchu, E13): strefa nie przykrywa osi dysz (zapas 14 px PNG).
     const margin = cfg.sideOnly ? 14 : bridgeZoneMargin(Math.min(size.w / pw, size.h / ph), getWeaponTierForHull(profile));
     for (const [variant, list] of Object.entries(entry.variants)) {
+      // dawna strefa Reavera (sprite 1840 × 854 — tylko dawny model mostka); gniazda są już na sprite'cie z rzutu modelu
+      if (key === 'pirate_destroyer' && variant === 'dawny') continue;
       const issues = validateBridgeLayout(list, cfg, { margin });
       assert.deepEqual(issues, [], `${key}/${variant}: ${JSON.stringify(issues)}`);
-      // Strefa w obrysie sprite'a.
+      // Strefa w obrysie sprite'a. Megafrachtowiec ruchu (wariant `sklad`) ma własne płótno — sprite z rzutu modelu.
+      const [vw, vh] = key === 'megafreighter' && variant === 'sklad' ? TRAFFIC_HULLS.megafreighter.png : [pw, ph];
       for (const z of list) {
-        assert.ok(Math.abs(z.x) + z.w / 2 <= pw / 2 && Math.abs(z.y) + z.h / 2 <= ph / 2, `${key}/${z.id}: poza obrazkiem`);
+        assert.ok(Math.abs(z.x) + z.w / 2 <= vw / 2 && Math.abs(z.y) + z.h / 2 <= vh / 2, `${key}/${z.id}: poza obrazkiem`);
       }
     }
   }

@@ -216,6 +216,7 @@ test('render w workerze: rekord obrazu z presetu (gfxRenderRecord) dochodzi do w
     assert.equal(r.shadowShafts, s.shadowShafts);
     assert.equal(r.bloom, s.bloom !== 'off');
     assert.equal(r.bloomScale, G.gfxBloomScale(s.bloom));
+    assert.equal(r.shipGeometry, s.shipGeometry, `${id}: geometria okrętów`);
   }
   assert.equal(G.gfxRenderRecord(G.gfxWithPreset(null, 'high'), 0.75).renderScale, 0.75, 'skala z rozdzielczości dynamicznej');
   assert.equal(G.gfxRenderRecord(G.gfxWithPreset(null, 'medium')).explosions.fineGas, false, 'Średnia: bez atlasu fine');
@@ -230,7 +231,10 @@ test('render w workerze: rekord obrazu z presetu (gfxRenderRecord) dochodzi do w
   assert.match(wk, /m\.type === 'gfx'\) st\.gfxChain/);
   const fn = wk.slice(wk.indexOf('async function applyGfx('), wk.indexOf('function applyBeltGfx('));
   for (const re of [/setRenderScale/, /bloomQualityScale/, /setPerfToggles/, /setShadowShaftsQuality/, /EXPLOSION_TUNE/, /muzzlePerFrame/,
-    /impactPerFrame/, /setMediumCount/, /SIDE_JET_TUNE\.maxLights/, /HullLacquer\.setEnabled/, /HullLighting\.setModel/, /HALL_DUST_TUNE\.enabled/]) assert.match(fn, re);
+    /impactPerFrame/, /setMediumCount/, /SIDE_JET_TUNE\.maxLights/, /HullLacquer\.setEnabled/, /HullLighting\.setModel/, /HALL_DUST_TUNE\.enabled/,
+    /setShipGeometryQuality\(g\.shipGeometry\)/]) assert.match(fn, re);
+  assert.match(apply, /setShipGeometryQuality\(s\.shipGeometry\)/, 'strona (tryb off): geometria okrętów');
+  for (const v of ['low', 'medium', 'high']) assert.ok(html.includes(`data-gfx-ship-geo="${v}"`), `chip geometrii ${v}`);
   assert.equal(G.gfxRenderRecord(G.gfxWithPreset(null, 'low')).hallDust, false, 'Niska: pył hal wył. (symulacja w workerze)');
   assert.match(wk, /retMod\.retWriteGpuClock\(st\.ret, Core3D\)/, 'worker pisze liczniki próbek GPU (rozdzielczość dynamiczna strony; test ścieżki: dynResWorker.test.mjs)');
 });

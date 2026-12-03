@@ -58,7 +58,7 @@ export const TRAFFIC_SALVAGE_TUNE = {
   farDespawn: 45000
 };
 
-export const TRAFFIC_WORK_KIND = Object.freeze({ MINE: 1, CUT: 2, TOW: 3 });
+export const TRAFFIC_WORK_KIND = Object.freeze({ MINE: 1, CUT: 2, TOW: 3, ROPE: 4 });
 
 /**
  * Klasa wraku dla złomiarzy z opisu statku: okręt wojenny (rodzaj z `getUnitKind` gry) — klasa
@@ -559,6 +559,34 @@ function fillScrapAux(aux, S, rig, L) {
  * Cięcie jako proces (`scrap` = true): `aux` niesie pozy w UKŁADZIE STATKU (`TRAFFIC_WORK_AUX`) — głowice i podstawy
  * wysięgników, palniki, długość członu, zaczepy wiązek trzymających wrak, paszczę.
  */
+/**
+ * Liny holownicze (`TowSystem` gry — hol gracza i złomiarzy NPC) dopisane do ramki pracy jako rekordy ROPE: koniec A
+ * (`x`, `y`), koniec B (`tx`, `ty`), naprężenie / siła zerwania (`k`, 0–1), `id` liny. Obraz: `src/3d/trafficWork3D.js`
+ * (partia `ArmStruts`; worker — blok `trafficWork`). Dawniej linę rysowała kanwa 2D (`drawTowRopes`, czyszczenie po 2D
+ * 2026-12-03). `cap` — pojemność bloku (`TRAFFIC_WORK_BLOCK.CAP`). Zwraca `out`.
+ */
+export function appendTowRopeRecords(out, tow, cap = Infinity) {
+  if (!out || !tow || !(tow.size > 0)) return out;
+  tow.forEach((rope) => {
+    if (out.count >= cap) return;
+    let r = out.list[out.count];
+    if (!r) {
+      r = makeTrafficWorkRecord();
+      out.list[out.count] = r;
+    }
+    out.count++;
+    r.kind = TRAFFIC_WORK_KIND.ROPE;
+    r.id = Number(rope.id) || out.count;
+    r.x = rope.worldAx; r.y = rope.worldAy; r.angle = 0; r.length = 0;
+    r.tx = rope.worldBx; r.ty = rope.worldBy; r.tr = 0;
+    const bf = Number(rope.breakForce);
+    const k = Number.isFinite(bf) && bf > 0 ? (Number(rope.lastTension) || 0) / bf : 0;
+    r.k = k > 0 ? (k < 1 ? k : 1) : 0;
+    r.haul = false; r.scrap = false;
+  });
+  return out;
+}
+
 export function fillTrafficWorkFrame(ts, tb, t, poseAt) {
   const out = ts.frame;
   out.count = 0;

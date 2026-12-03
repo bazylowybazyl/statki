@@ -20,24 +20,71 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { Vector3, Matrix3 } from 'three';
 import { SHIP3D_MAT as M } from '../meshBuilder3D.js';
+// Kadłuby ruchu v2 (2026-12-03, ruch cywilny tylko w 3D): kadłub → model (własny albo zastępczy) i ułożenie modelu na
+// kadłubie (generowane — scripts/kadluby-ruchu-3d.mjs).
+import { TRAFFIC_HULL_MODELS } from '../../../data/trafficHullModels.js';
+import { TRAFFIC_HULL_LAYOUTS } from '../../../data/trafficHullLayouts.js';
+
+/**
+ * Wpisy rejestru kadłubów ruchu v2 (TRAFFIC_HULL_MODELS bez okrętów z ramą NPC): plik modelu i `uklad` [skala, dx, dy] —
+ * kilka kadłubów dzieli plik (prom, frachtowiec S / M / L), każdy dostaje własną kopię pozycji ułożoną na swoim kadłubie
+ * (loadShipGlbs). Wpis jawny niżej (prom, megafrachtowiec, okręty) ma pierwszeństwo.
+ */
+function trafficGlbEntries() {
+  const out = {};
+  for (const [id, m] of Object.entries(TRAFFIC_HULL_MODELS)) {
+    if (m.frame) continue;
+    const L = TRAFFIC_HULL_LAYOUTS[id];
+    // model kładziony na kadłub (`fit`) bez wygenerowanego ułożenia — jeszcze nie w grze
+    if (m.fit && !(L && L.uklad)) continue;
+    out[id] = Object.freeze({
+      file: m.file,
+      label: `Kadłub ruchu ${id} — model ${m.file}${m.own ? '' : ' (zastępczy)'}`,
+      uklad: L && L.uklad ? L.uklad : null
+    });
+  }
+  return out;
+}
 
 /**
  * id modelu gry (= profil kadłuba) → plik w assets/ships3d/ (bez .glb). Model musi pasować do sprite'a profilu
  * (środek płótna, rozmiar renderu) — inaczej skóra FFD gubi części leżące poza kratownicą.
  */
 export const SHIP_GLB_MODELS = Object.freeze({
+  ...trafficGlbEntries(),
   terran_frigate: Object.freeze({ file: 'fregata-tn', label: 'Custos — fregata Terra Nova' }),
   terran_destroyer: Object.freeze({ file: 'niszczyciel-tn', label: 'Hasta — niszczyciel Terra Nova' }),
   terran_battleship: Object.freeze({ file: 'pancernik-tn', label: 'Bellator — pancernik Terra Nova' }),
   // Flagowiec = dopracowany Colossus (decyzja użytkownika 2026-12-03): superkapitał TN lata ramą flagowca (ships.js,
   // NPC_HULL_REPLACED), Colossus z Blendera (`colossus-tn`, user: słabo) poza grą. Kadłub tylko z GLB (sprite to rzut
   // tego modelu): bez pliku nie ma modelu (skóra sprite'a).
-  terran_flagship: Object.freeze({ file: 'flagowiec-tn', label: 'Flagowiec Terra Nova', only: true })
+  terran_flagship: Object.freeze({ file: 'flagowiec-tn', label: 'Flagowiec Terra Nova', only: true }),
+  // Prom międzystacyjny TN (2026-12-03, wzór „prom b” — rodzeństwo frachtowca TN): kadłub ruchu v2 po awansie do NPC,
+  // wahadłowiec z wezwań i kadłub gracza z portu; prom rotacyjny lata tym samym sprite'em, więc i tym samym modelem.
+  // Model leży na sprite'cie kadłuba przez `uklad` narzędzia (skala 0,17). Proxy ruchu w bańce rysują dalej sprite.
+  inter_station_shuttle: Object.freeze({ file: 'prom-tn', label: 'Prom międzystacyjny Terra Nova' }),
+  crew_shuttle: Object.freeze({ file: 'prom-tn', label: 'Prom rotacyjny Terra Nova' }),
+  // Megafrachtowiec TN (2026-12-03, największe rodzeństwo frachtowca TN): kadłub ruchu v2 `megafreighter` po awansie do
+  // NPC. Sprite kadłuba to rzut tego modelu z góry (assets/ships/megafrachtowiec-tn.png, `uklad` narzędzia: skala 1,285);
+  // kontenery są częścią modelu. Moduły pociągu gracza (`megafreighter_front` / `_wagon` / `_back`) zostają przy dawnych.
+  megafreighter: Object.freeze({ file: 'megafrachtowiec-tn', label: 'Megafrachtowiec Terra Nova' }),
+  // Niszczyciel piratów „Reaver” (2026-12-03, pierwszy własny model piratów — „składak z łupów”): rama `pirate_destroyer`,
+  // sprite kadłuba to rzut tego modelu z góry (src/assets/ships/niszczyciel-piraci.png, `uklad` narzędzia: skala 0,5287).
+  // `paint` — własna paleta modelu (rdza, łaty, farby piratów) zamiast malowania per egzemplarz (biel TN / czerwień).
+  // `turretTier` — skala wież 3D gry na tym modelu u NPC = klasa kadłuba (M, jak rekordy Turret2D i punkty wylotu): barbety
+  // modelu mają r 13 j.; bez wpisu wieże NPC rysują się w skali Capital (shipModels3DGame.js, syncTurrets).
+  pirate_destroyer: Object.freeze({ file: 'niszczyciel-piraci', label: 'Reaver — niszczyciel piratów', paint: 'reaver', turretTier: 'M' }),
+  // Citadella (2026-12-03): sprite kadłuba to rzut tego modelu z góry (`src/assets/ships/citadella-tn.png`), dawny model z
+  // automatu (autoHulls3D) buduje się z tego samego sprite'a — zapas, gdy pliku brak.
+  terran_carrier: Object.freeze({ file: 'citadella-tn', label: 'Citadella — lotniskowiec Terra Nova' })
 });
 
-/** Adres pliku poziomu szczegółów: LOD0 `<plik>.glb`, LOD1 / LOD2 `<plik>_lod1.glb` / `<plik>_lod2.glb`. */
+/**
+ * Adres pliku poziomu szczegółów: LOD0 `<plik>.glb`, LOD1 / LOD2 `<plik>_lod1.glb` / `<plik>_lod2.glb`, pełna geometria
+ * (`lod` = 'pelny') `<plik>_pelny.glb`.
+ */
 export function shipGlbUrl(file, lod = 0) {
-  const name = lod > 0 ? `${file}_lod${lod}` : file;
+  const name = lod === 'pelny' ? `${file}_pelny` : lod > 0 ? `${file}_lod${lod}` : file;
   return new URL(`../../../../assets/ships3d/${name}.glb`, import.meta.url).href;
 }
 
@@ -90,12 +137,27 @@ export function skinEdgeCells(position, index, cs, lod, scale = 1) {
 }
 
 /**
- * Poziom szczegółów okrętu o długości `px` na ekranie przy poprzednim poziomie `prev` (−1 — bez historii). `force` —
- * poziom wymuszony (0 / 1 / 2) albo null.
+ * GEOMETRIA OKRĘTÓW — opcja grafiki (2026-12-03, user: „geometria low/med/high w ustawieniach”; graphicsQuality.js,
+ * pole `shipGeometry`): progi wyboru poziomu [px długości na ekranie] i czy z bliska zamiast LOD0 idzie pełna geometria
+ * (`<plik>_pelny.glb` — cała widoczna geometria bez odchudzania; odchudzenie do budżetu LOD0 zostawia kropkowane rysy
+ * wzdłuż krawędzi). Średnia = progi sprzed opcji (SHIP_GLB_LOD). Niska — najwyżej LOD1, LOD2 wcześniej.
  */
-export function shipGlbLodFor(prev, px, force = null) {
+export const SHIP_GEOMETRY_LEVELS = Object.freeze(['low', 'medium', 'high']);
+export const SHIP_GLB_QUALITY = Object.freeze({
+  low: Object.freeze({ lod0Px: Infinity, lod2Px: 220, hysteresis: SHIP_GLB_LOD.hysteresis, full: false }),
+  medium: Object.freeze({ lod0Px: SHIP_GLB_LOD.lod0Px, lod2Px: SHIP_GLB_LOD.lod2Px, hysteresis: SHIP_GLB_LOD.hysteresis, full: false }),
+  high: Object.freeze({ lod0Px: 450, lod2Px: 90, hysteresis: SHIP_GLB_LOD.hysteresis, full: true })
+});
+/** Wpis SHIP_GLB_QUALITY ustawienia (nieznane — średnia). */
+export function shipGlbQuality(level) { return SHIP_GLB_QUALITY[level] || SHIP_GLB_QUALITY.medium; }
+
+/**
+ * Poziom szczegółów okrętu o długości `px` na ekranie przy poprzednim poziomie `prev` (−1 — bez historii). `force` —
+ * poziom wymuszony (0 / 1 / 2) albo null; `q` — progi ustawienia geometrii (SHIP_GLB_QUALITY, domyślnie średnia).
+ */
+export function shipGlbLodFor(prev, px, force = null, q = SHIP_GLB_LOD) {
   if (force === 0 || force === 1 || force === 2) return force;
-  const L = SHIP_GLB_LOD, h = L.hysteresis;
+  const L = q, h = L.hysteresis;
   if (!(px > 0)) return prev >= 0 ? prev : 1;
   if (prev === 0 && px >= L.lod0Px * (1 - h)) return 0;
   if (prev === 2 && px < L.lod2Px * (1 + h)) return 2;
@@ -126,7 +188,36 @@ export const SHIP_GLB_MATERIAL_SLOT = Object.freeze({
   superlaserMieta: M.E_TURQ,
   poleSilowe: M.E_ICE,
   pasOstrzegawczy: M.HANGAR,
-  farbaOstrzegawcza: M.HANGAR
+  farbaOstrzegawcza: M.HANGAR,
+  // Kontenery na pokładzie (frachtowce i prom TN): lakier kontenerów w dwóch wolnych wpisach palet GLB (GLASS,
+  // E_MAGENTA — modele z Blendera ich nie używają; w palecie to zwykłe barwy bez emisji), ciemny = grafit.
+  kontenerJasny: M.GLASS,
+  kontenerBialy: M.E_MAGENTA,
+  kontenerCiemny: M.DARK,
+  // Okręty piratów z własnego modelu (paleta `reaver`): pancerz, łaty i farby zestawu pirackiego. Wolne wpisy palety
+  // (GLASS, E_MAGENTA, E_CYAN, E_TURQ, E_ICE) są w tej palecie zwykłymi barwami bez emisji.
+  piratPancerz: M.PAINT,
+  piratPancerzJasny: M.BRIGHT,
+  piratPancerzCiemny: M.PANEL,
+  piratLata: M.PANEL,
+  piratLataRdza: M.E_TURQ,
+  piratZbiornik: M.E_TURQ,
+  piratStalGola: M.STEEL,
+  piratBialy: M.GLASS,
+  piratCzerwony: M.E_MAGENTA,
+  piratCzerwonyCiemny: M.E_MAGENTA,
+  piratKontenerCzerwony: M.E_MAGENTA,
+  piratKontenerSzary: M.E_CYAN,
+  piratKontenerZielony: M.E_ICE,
+  piratZolty: M.HANGAR,
+  piratCzarny: M.DARK,
+  piratWaz: M.DARK,
+  oknoPirat: M.E_WINDOW,
+  // Citadella (2026-12-03): lampy wrót dachowych jak żar, obrzeże pola siłowego wylotów hangarów jak pole siłowe, ciemne
+  // skrzydła wrót jak grafit (wolnych slotów palety nie ma — GLASS i E_MAGENTA to lakier kontenerów)
+  lampaBursztynowa: M.E_AMBER,
+  obrysPola: M.E_ICE,
+  pancerzWrota: M.DARK
 });
 
 const lin2srgb = (c) => (c <= 0.0031308 ? 12.92 * c : 1.055 * Math.pow(c, 1 / 2.4) - 0.055);
@@ -148,6 +239,9 @@ const TN = {
   [M.METAL]: solid([0.11, 0.1, 0.095], 0.45, 0.75),
   [M.TRIM]: solid([0.2, 0.098, 0.052], 0.5, 0.9),
   [M.HANGAR]: solid([0.3, 0.21, 0.02], 0.55, 0),
+  // lakier kontenerów (SHIP_GLB_MATERIAL_SLOT: kontenerJasny / kontenerBialy) — barwy eksportu
+  [M.GLASS]: solid([0.6, 0.6, 0.585], 0.55, 0.05),
+  [M.E_MAGENTA]: solid([0.8, 0.795, 0.775], 0.5, 0.05),
   [M.E_WINDOW]: light([0.8, 0.9, 1], 2.6),
   [M.E_WHITE]: light([1, 0.96, 0.88], 3.6),
   [M.E_RED]: light([1, 0.08, 0.04], 4.2),
@@ -166,12 +260,37 @@ const PIRATE = {
   [M.PANEL]: solid([0.13, 0.025, 0.02], 0.6, 0)
 };
 
-/** Palety modeli z Blendera (wpisy w tablicy palet wspólnego grafu modeli — shipModels3DGame.js, SHARED_PALETTES). */
-export const SHIP_GLB_PALETTES = Object.freeze({ tn: Object.freeze(TN), pirate: Object.freeze(PIRATE) });
+// Własne modele piratów („składak z łupów”, 2026-12-03 — niszczyciel Reaver): rdzawy pancerz, łaty, resztki farb.
+// Barwy z eksportu (raport.json; pancerz i stal × ~1,4 — w grze bez słońca rendera wychodziły za ciemne), okna bursztynowe.
+const REAVER = {
+  ...TN,
+  [M.PAINT]: solid([0.18, 0.088, 0.048], 0.7, 0.3),
+  [M.BRIGHT]: solid([0.235, 0.13, 0.076], 0.68, 0.3),
+  [M.PANEL]: solid([0.062, 0.05, 0.043], 0.62, 0.5),
+  [M.DARK]: solid([0.05, 0.043, 0.038], 0.62, 0.5),
+  [M.STEEL]: solid([0.27, 0.2, 0.15], 0.5, 0.65),
+  [M.METAL]: solid([0.095, 0.078, 0.065], 0.5, 0.7),
+  [M.TRIM]: solid([0.19, 0.085, 0.042], 0.5, 0.9),
+  [M.HANGAR]: solid([0.5, 0.27, 0.025], 0.58, 0),
+  [M.GLASS]: solid([0.4, 0.36, 0.3], 0.62, 0),
+  [M.E_MAGENTA]: solid([0.24, 0.03, 0.018], 0.6, 0),
+  [M.E_CYAN]: solid([0.15, 0.155, 0.16], 0.6, 0.1),
+  [M.E_TURQ]: solid([0.2, 0.085, 0.036], 0.78, 0.2),
+  [M.E_ICE]: solid([0.062, 0.095, 0.08], 0.62, 0),
+  [M.E_WINDOW]: light([1, 0.62, 0.2], 2.4),
+  [M.E_WHITE]: light([1, 0.9, 0.7], 3.2)
+};
 
-/** Malowanie egzemplarza: piraci — czerwone, reszta — biel TN. */
+/** Palety modeli z Blendera (wpisy w tablicy palet wspólnego grafu modeli — shipModels3DGame.js, SHARED_PALETTES). */
+export const SHIP_GLB_PALETTES = Object.freeze({ tn: Object.freeze(TN), pirate: Object.freeze(PIRATE), reaver: Object.freeze(REAVER) });
+
+/** Malowanie egzemplarza: piraci — czerwone, reszta — biel TN. Model z własną paletą (`paint` wpisu) — zawsze ona. */
 export function shipGlbPaintOf(entity) {
   return entity && entity.isPirate === true ? 'pirate' : 'tn';
+}
+/** Własna paleta modelu (wpis `paint` w SHIP_GLB_MODELS) albo null — malowanie per egzemplarz (shipGlbPaintOf). */
+export function shipGlbOwnPaint(id) {
+  return SHIP_GLB_MODELS[id]?.paint || null;
 }
 
 // ---------------------------------------------------------------------------
@@ -368,7 +487,9 @@ export function shipGlbHull(id, data, spec = {}, lods = null) {
     profile: id,
     sprite: { width: b.max[0] - b.min[0], height: b.max[1] - b.min[1] },
     scale: 1,
-    palette: SHIP_GLB_PALETTES.tn,
+    palette: SHIP_GLB_PALETTES[SHIP_GLB_MODELS[id]?.paint] || SHIP_GLB_PALETTES.tn,
+    paint: SHIP_GLB_MODELS[id]?.paint || null,
+    turretTier: SHIP_GLB_MODELS[id]?.turretTier || null,
     deckZ,
     builder: new ShipGlbBuilder(data),
     // poziomy szczegółów (LOD0 = builder): ten sam układ atrybutów — ten sam pipeline; brak pliku poziomu — sąsiedni
@@ -387,6 +508,8 @@ export function shipGlbHull(id, data, spec = {}, lods = null) {
 // ---------------------------------------------------------------------------
 const _data = new Map();     // id → dane modelu (LOD0)
 const _lods = new Map();     // id → [dane LOD0, LOD1, LOD2] (brakujący plik — dane sąsiedniego poziomu)
+const _full = new Map();     // id → dane pełnej geometrii (`_pelny`, wczytane przy ustawieniu „Wysoka”)
+let _fullLoading = null;
 const _state = new Map();    // id → 'loading' | 'ready' | 'failed'
 let _loading = null;
 
@@ -461,5 +584,30 @@ export function loadShipGlbs({ fetchFn = fetchArrayBuffer, enabled = true } = {}
   return _loading;
 }
 
+/** Dane pełnej geometrii (`<plik>_pelny.glb`, gotowe) albo null. */
+export function shipGlbFull(id) { return _full.get(id) || null; }
+/** Rejestracja pełnej geometrii (loader, testy w Node). */
+export function registerShipGlbFull(id, data) { if (data) _full.set(id, data); }
+
+/**
+ * Wczytuje pliki pełnej geometrii (`_pelny`) wszystkich modeli — dopiero przy ustawieniu geometrii „Wysoka” (~22 MB,
+ * nie przy każdym starcie). Raz; brak pliku = ostrzeżenie, z bliska zostaje LOD0. `onModel(id)` — po każdym modelu.
+ */
+export function loadShipGlbFull({ fetchFn = fetchArrayBuffer, onModel = null } = {}) {
+  if (_fullLoading) return _fullLoading;
+  _fullLoading = Promise.all(Object.entries(SHIP_GLB_MODELS).map(async ([id, m]) => {
+    try {
+      const data = await parseShipGlb(await fetchFn(shipGlbUrl(m.file, 'pelny')));
+      registerShipGlbFull(id, data);
+      if (onModel) onModel(id);
+      return { id, ok: true, triangles: data.triangleCount };
+    } catch (err) {
+      console.warn(`[statki GLB] ${m.file}_pelny: ${err?.message || err} — z bliska LOD0`);
+      return { id, ok: false };
+    }
+  })).then((files) => ({ files }));
+  return _fullLoading;
+}
+
 /** Testy: zapomina stan rejestru. */
-export function resetShipGlbs() { _data.clear(); _lods.clear(); _state.clear(); _loading = null; }
+export function resetShipGlbs() { _data.clear(); _lods.clear(); _full.clear(); _state.clear(); _loading = null; _fullLoading = null; }

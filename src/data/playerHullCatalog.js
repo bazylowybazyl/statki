@@ -15,11 +15,11 @@ import { MEGAFREIGHTER_TRAIN_MODULES } from '../game/megafreighterTrain.js';
 import terranFrigateImg from '../assets/ships/terranfrigate.png';
 import terranDestroyerImg from '../assets/ships/terrandestroyer.png';
 import terranBattleshipImg from '../assets/ships/terranbattleship.png';
-import terranCarrierImg from '../assets/ships/terrancarrier.png';
+import terranCarrierImg from '../assets/ships/citadella-tn.png';
 // Flagowiec TN: sprite = rzut modelu z Blendera z góry (scripts/statki-glb-gry.mjs — maska silnika belek, ikony UI).
 import flagshipImg from '../assets/ships/flagowiec-tn.png';
 import pirateFrigateImg from '../assets/ships/piratefrigate.png';
-import pirateDestroyerImg from '../assets/ships/piratedestroyer.png';
+import pirateDestroyerImg from '../assets/ships/niszczyciel-piraci.png';
 import pirateBattleshipImg from '../assets/ships/piratebattleship.png';
 
 /**
@@ -50,7 +50,8 @@ export function createPlayerHullCatalog({ ships, basePhysics, baseProfile }) {
   const megafreighterSize = getHullRenderSize('megafreighter');
   return {
     // FLAGOWIEC TERRA NOVY — okręt startowy gracza od 2026-12-02 (decyzja użytkownika: „Atlasa chwilowo nie ma —
-    // graczowi dajemy flagowiec”). Statystyki, ładowność, osiągi i systemy F Atlasa (gracz gra jak dotąd); kształt,
+    // graczowi dajemy flagowiec”). Statystyki, ładowność, osiągi i systemy F Atlasa (gracz gra jak dotąd — decyzja
+    // użytkownika 2026-12-03: „statystyki Atlasa”, nie Colossusa); kształt,
     // gniazda i model — flagowiec z Blendera (rama terran_flagship). Atlas zostaje w katalogu (wróci).
     flagship: {
       id: 'flagship',

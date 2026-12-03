@@ -20,22 +20,23 @@ test('terran carrier editor defaults include full hardpoints engines and lights'
     hangar: 11
   });
   assert.equal(carrier.hardpoints.length, 40);
-  assert.equal(carrier.engines.main.length, 6);
+  // Citadella z Blendera (2026-12-03): pięć dysz MAIN z raportu eksportu, sprite z rzutu 2 px/j.
+  assert.equal(carrier.engines.main.length, 5);
   assert.equal(carrier.engines.side.length, 4);
   assert.equal(carrier.lights.position.length, 6);
   assert.equal(carrier.lights.road.length, 0);
   assert.equal(carrier.lights.flood.length, 5);
 
   assert.deepEqual(
-    carrier.engines.main.find(engine => engine.id === 'm_dqyb8h8'),
+    carrier.engines.main.find(engine => engine.id === 'ca_main_1'),
     {
-      id: 'm_dqyb8h8',
-      x: -805.9,
-      y: -14.37,
+      id: 'ca_main_1',
+      x: -1074,
+      y: 0,
       deg: 90,
       offsetX: 0,
       offsetY: 0,
-      mount: 'rear_left',
+      mount: 'rear_center',
       gimbalMinDeg: -45,
       gimbalMaxDeg: 45,
       vfxLengthMin: 10,
@@ -43,11 +44,11 @@ test('terran carrier editor defaults include full hardpoints engines and lights'
     }
   );
   assert.deepEqual(
-    carrier.engines.side.find(engine => engine.id === 'm_dmlbakg'),
+    carrier.engines.side.find(engine => engine.id === 'ca_side_upper_l'),
     {
-      id: 'm_dmlbakg',
-      x: 310.04,
-      y: -280.27,
+      id: 'ca_side_upper_l',
+      x: 600,
+      y: -320,
       deg: 180,
       offsetX: 0,
       offsetY: 0,

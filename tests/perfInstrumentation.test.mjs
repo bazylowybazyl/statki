@@ -60,8 +60,6 @@ const requiredRenderCounters = [
   'render2dWorldTime',
   'render2dNpcTime',
   'render2dPlayerTime',
-  'render2dProjectilesTime',
-  'render2dVfxTime',
   'renderHudTime',
   'renderUiTime',
   'render3dCoreCallTime',
@@ -146,8 +144,6 @@ test('PerfHUD exposes render subsection counters in the panel', () => {
     'perfRender2dWorld',
     'perfRender2dNpc',
     'perfRender2dPlayer',
-    'perfRender2dProjectiles',
-    'perfRender2dVfx',
     'perfRenderHud',
     'perfRenderUi',
     'perfRender3dCoreCall',
@@ -166,7 +162,7 @@ test('PerfHUD exposes the untracked frame gap in the panel', () => {
   assert.ok(indexHtml.includes('id="barFrameUntracked"'), 'barFrameUntracked is missing');
   assert.ok(indexHtml.includes('frameUntrackedTime'), 'frameUntrackedTime display state is missing');
   // Untracked = klatka minus wszystkie mierzone buckety najwyższego poziomu
-  // (fizyka, rysowanie, deformacje destruktora, CanvasVFX, lot rakiet — dawny kubełek overlaya).
+  // (fizyka, rysowanie, deformacje destruktora, lot rakiet — dawny kubełek overlaya).
   assert.ok(indexHtml.includes('this.display.frameUntrackedTime = Math.max(0, this.display.frameMs'), 'frame gap calculation is missing');
   assert.ok(indexHtml.includes('- this.display.physicsTime'), 'frame gap should subtract physics time');
   assert.ok(indexHtml.includes('- this.display.drawTime'), 'frame gap should subtract draw time');
@@ -281,8 +277,6 @@ test('render records major draw subsection timings', () => {
     "PerfHUD.addTiming('render2dWorldTime'",
     "PerfHUD.addTiming('render2dNpcTime'",
     "PerfHUD.addTiming('render2dPlayerTime'",
-    "PerfHUD.addTiming('render2dProjectilesTime'",
-    "PerfHUD.addTiming('render2dVfxTime'",
     "PerfHUD.addTiming('renderHudTime'",
     "PerfHUD.addTiming('renderUiTime'",
     "PerfHUD.addTiming('render3dCoreCallTime'",

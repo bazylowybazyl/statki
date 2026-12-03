@@ -31,7 +31,10 @@ export const REACTOR_CORE_MARKERS = Object.freeze({
   terran_frigate: marker({ id: 'custos_A', x: -214.5, y: 6, r: 295.8, hr: 62.5, tier: 'R1', model: 'terran' }),
   terran_destroyer: marker({ id: 'hasta_A', x: -92.5, y: -0.5, r: 88.9, hr: 21.3, tier: 'R2', model: 'terran' }),
   terran_battleship: marker({ id: 'bellator_A', x: -32, y: 0, r: 48, armorMul: 3, hr: 48.2, tier: 'R4', model: 'terran' }),
-  terran_carrier: marker({ id: 'citadella_A', x: -357.6, y: -12, r: 92.9, hr: 37.2, tier: 'R5', model: 'terran' }),
+  // Citadella (model z Blendera citadella-tn, sprite z rzutu 2 px/j., 2026-12-03): komora w osi grzbietu między wieżą main
+  // (x −163 j.) a pokrywami gniazd special (x −40 j.) — x −100 j., komora 60 j. i obudowa 24 j. jak dawniej (obudowy 3D przy
+  // modelu z Blendera gra nie rysuje); preset kreatora `citadella` zostaje przy dawnym sprite'cie (rama `game: false`).
+  terran_carrier: marker({ id: 'citadella_A', x: -200, y: 0, r: 120, hr: 48, tier: 'R5', model: 'terran' }),
   terran_supercapital: marker({ id: 'colossus_A', x: -353.2, y: -2, r: 64.3, hr: 32.2, tier: 'R6', model: 'terran' }),
   pirate_battleship: marker({ id: 'skull_A', x: -60, y: 0, r: 62.64, armorMul: 3, tier: 'R4', model: 'pirate' }),
   // Kadłuby ruchu v2 (E13, 2026-10-22): komora w maszynowni za ładownią (blok rufowy sprite'a), promień komory
@@ -103,10 +106,12 @@ export function reactorModelParams(marker, pxToWorld) {
 // `node scripts/rdzenie-auto-ruchu.mjs` na prawdziwym kadłubie belkowym (nowy kadłub ruchu bez markera albo nowy
 // sprite → przeliczyć i wkleić; strażnik tests/reactorCoreProxy.test.mjs). Rozgrywka ich nie czyta.
 export const TRAFFIC_AUTO_CORE_MARKERS = Object.freeze({
-  megafreighter: Object.freeze({ x: -81.95, y: -24.1, r: 38.57 }),
+  // megafrachtowiec: sprite z rzutu modelu z Blendera (2026-12-03). Jawny marker pod kluczem `megafreighter` łapałby też
+  // moduły pociągu gracza (ten sam profil renderu) — zostaje automat (komora pod pokładem ładunkowym).
+  megafreighter: Object.freeze({ x: -22.5, y: 2.5, r: 60 }),
   service_tug: Object.freeze({ x: -93.51, y: 8.02, r: 21.37 }),
   pirate_frigate: Object.freeze({ x: -448.15, y: -31.12, r: 246.46 }),
-  pirate_destroyer: Object.freeze({ x: -191.67, y: -5.11, r: 210.89 })
+  pirate_destroyer: Object.freeze({ x: -90, y: -30, r: 132 })
 });
 
 /** Marker rdzenia kadłuba ruchu `hullId` dla obrazu proxy: z tabeli (jak ReactorGame.attach) albo z automatu. */

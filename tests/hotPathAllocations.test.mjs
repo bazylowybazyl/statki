@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { MASTER_WEAPONS } from '../src/data/weapons.js';
-import { CanvasVFX } from '../src/vfx/canvasParticleSystem.js';
 import { readIndexHtml, sliceFunction, loadIndexFunction } from './helpers/indexSource.mjs';
 import { CARRIER_SCOPE } from './helpers/carrierScope.mjs';
 
@@ -129,23 +128,3 @@ test('opcje strzału AI i punkt celowania fireWeaponCore to obiekty wielokrotneg
   assert.match(fire, /if \(flakProfile\) \{\s*bullet\.flakAge = 0;/);
 });
 
-test('spawnParticleXY nie tworzy obiektów: te same cząstki z puli', () => {
-  const saved = { pool: CanvasVFX.particlePool, active: CanvasVFX.activeParticles, next: CanvasVFX.nextParticleIndex, max: CanvasVFX.MAX_PARTICLES };
-  try {
-    CanvasVFX.MAX_PARTICLES = 3;
-    CanvasVFX.particlePool = [0, 1, 2].map(() => ({ pos: { x: 0, y: 0 }, vel: { x: 0, y: 0 }, active: false, _activeIdx: -1 }));
-    CanvasVFX.activeParticles = [];
-    CanvasVFX.nextParticleIndex = 0;
-    const particles = CanvasVFX.particlePool.slice();
-    const vels = particles.map((p) => p.vel);
-    for (let i = 0; i < 7; i++) CanvasVFX.spawnParticleXY(i, i, i, i, 0.1, '#fff', 1, true);
-    assert.deepEqual(CanvasVFX.particlePool, particles);
-    assert.deepEqual(CanvasVFX.particlePool.map((p) => p.vel), vels);
-    assert.ok(CanvasVFX.activeParticles.every((p) => particles.includes(p)));
-  } finally {
-    CanvasVFX.particlePool = saved.pool;
-    CanvasVFX.activeParticles = saved.active;
-    CanvasVFX.nextParticleIndex = saved.next;
-    CanvasVFX.MAX_PARTICLES = saved.max;
-  }
-});

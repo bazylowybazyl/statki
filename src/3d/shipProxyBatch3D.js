@@ -65,6 +65,7 @@ import { REACTOR_CORE_COLORS, reactorModelParams, trafficCoreMarker } from '../d
 // Modele 3D z Blendera na proxy (2026-12-03): rama kadłuba jak NPC po awansie (piraci → kadłub TN tej klasy), rejestr
 // modeli i ich stan, lista klatki dla partii modeli (shipModels3DGame.js).
 import { npcHullFrame } from '../data/ships.js';
+import { trafficHullIsPirate } from '../data/trafficHullModels.js';
 import { SHIP_GLB_MODELS, shipGlbState } from './ships3d/ships/shipGlb.js';
 import { ProxyModelFrame } from './proxyModelFrame.js';
 
@@ -411,31 +412,38 @@ function considerShadow(info, x, y, angle, opacity) {
 // Skala: model z Blendera ma 1 j. = 1 j. gry (kadłub NPC: obraz fizyki 1 px = 1 j.) — k = 1.
 const modelRecs = new Map();
 // A/B: `?proxyModele=0` (strona i worker — adres strony) albo ShipProxyBatch3D.setModelsEnabled(false) — dawne sprite'y.
-let modelsOn = true;
+// AGENT: tymczasowo false (2026-12-03, ruch cywilny 3D w toku) — rysownik partii modeli (syncProxyModels w
+// shipModels3DGame.js) wchodzi osobno; bez niego rekordy ProxyModelFrame nikt nie rysuje.
+let modelsOn = false;
 try {
   const q = RenderWorld.pageSearch ? new URLSearchParams(RenderWorld.pageSearch) : null;
   if (q && q.get('proxyModele') === '0') modelsOn = false;
 } catch (e) { /* bez adresu */ }
 
+// Model kadłuba: wpis rejestru pod id kadłuba ruchu (kadłuby cywilne i okręty spoza floty — src/data/trafficHullModels.js,
+// model już ułożony na sprite'cie kadłuba) albo pod ramą NPC (okręty TN; piraci → kadłub TN tej klasy).
 function modelIdFor(info) {
   if (!modelsOn) return null;
   if (info.modelId === undefined) {
     const frame = npcHullFrame(info.hullId);
-    info.modelId = SHIP_GLB_MODELS[frame] ? frame : null;
-    info.modelPirate = /^pirate_/.test(info.hullId);
+    info.modelId = SHIP_GLB_MODELS[info.hullId] ? info.hullId : SHIP_GLB_MODELS[frame] ? frame : null;
+    info.modelPirate = trafficHullIsPirate(info.hullId);
     info.modelK = 1;
   }
   return info.modelId && shipGlbState(info.modelId) === 'ready' ? info.modelId : null;
 }
 
-function considerModel(key, info, modelId, x, y, angle, pirate) {
+function considerModel(key, info, modelId, x, y, angle, pirate, empty) {
   let r = modelRecs.get(key);
   if (!r || r.modelId !== modelId) {
-    r = { modelId, paint: 'tn', x: 0, y: 0, angle: 0, k: info.modelK, lod: -1, seen: 0 };
+    r = { modelId, paint: 'tn', x: 0, y: 0, angle: 0, k: info.modelK, lod: -1, seen: 0, empty: false };
     modelRecs.set(key, r);
   }
   r.seen = frameNo;
-  r.paint = pirate || info.modelPirate ? 'pirate' : 'tn';
+  // model z własną paletą (wpis `paint` rejestru — Reaver piratów) nie bierze malowania per egzemplarz
+  r.paint = SHIP_GLB_MODELS[modelId]?.paint || (pirate || info.modelPirate ? 'pirate' : 'tn');
+  // pusty przebieg: bez kontenerów i pokryw ładowni (geometria modelu — atrybut aCargo, proxyModelBatch3D.js)
+  r.empty = empty === true;
   r.x = x;
   r.y = y;
   r.angle = angle;
@@ -1082,6 +1090,7 @@ export const ShipProxyBatch3D = {
     // nieprzezroczysty — proxy w zaniku (krycie < 0,5) znika w całości.
     const modelId = modelIdFor(info);
     if (modelId) return this._drawModel(info, modelId, x, y, angle, opacity, ref, pirate);
+    // AGENT: rysunek ze sprite'a (niżej) — tylko do czasu, aż każdy kadłub ruchu ma model (ruch cywilny 3D, 2026-12-03).
     const kind = resolveKind(info);
     if (!kind) {
       stats.waitingImage++;
@@ -1129,7 +1138,8 @@ export const ShipProxyBatch3D = {
   _drawModel(info, modelId, x, y, angle, opacity, ref, pirate) {
     if (!(opacity >= 0.5)) return false;
     frame.model = modelId;
-    considerModel(typeof ref === 'object' && ref !== null ? (ref.courseId ?? ref) : ref, info, modelId, x, y, angle, pirate);
+    const obj = typeof ref === 'object' && ref !== null;
+    considerModel(obj ? (ref.courseId ?? ref) : ref, info, modelId, x, y, angle, pirate, obj && ref.empty === true);
     considerNozzles(info, x, y, angle);
     const navPhase = navPhaseFromId(typeof ref === 'object' && ref !== null ? (ref.courseId ?? ref.id) : ref);
     // widok lamp jak rodzaj sprite'a (lookSpecFor) — bez tekstury: blok lamp edytora kadłuba

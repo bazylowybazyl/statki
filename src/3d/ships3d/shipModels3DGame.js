@@ -74,8 +74,8 @@ import { loadWeaponGlbs, weaponGlbAutoLod, weaponGlbLodFor, weaponGlbFamilies } 
 // Modele okrętów z Blendera (GLB, 2026-12-02 — gra ma TYLKO statki 3D): pliki w tle od importu, jak bronie z GLB;
 // malowanie per egzemplarz (piraci — czerwone) = paleta na wspólnym grafie (palIndex).
 import {
-  loadShipGlbs, shipGlbState, shipGlbEnabled, SHIP_GLB_PALETTES, SHIP_GLB_MODELS, shipGlbPaintOf, SHIP_GLB_LODS, shipGlbLodFor,
-  skinEdgeCells
+  loadShipGlbs, shipGlbState, shipGlbEnabled, SHIP_GLB_PALETTES, SHIP_GLB_MODELS, shipGlbPaintOf, SHIP_GLB_LODS, shipGlbLodFor, skinEdgeCells,
+  shipGlbQuality, SHIP_GEOMETRY_LEVELS, loadShipGlbFull, shipGlbFull, ShipGlbBuilder
 } from './ships/shipGlb.js';
 // Lampki gotowości przy wieżach (2026-11-11): kod z rekordu wieży (gra — Turret2D, pole `ready`), billboardy CargoLights.
 import { TURRET_LAMP, TURRET_LAMP_TUNE, turretLampColor } from '../../data/turretReadyLamp.js';
@@ -110,7 +110,8 @@ const FREIGHTER_MODEL_BY_TYPE = Object.freeze({
  */
 export function defaultShipModel3DIdOf(e) {
   if (!e || e.isWreck || e.fighter || e.type === 'fighter') return null;
-  const own = e.model3DProfileId;
+  // megafrachtowiec gracza = lokomotywa pociągu (jak model3DIdOf w index.html); model `megafreighter` — kadłub ruchu
+  const own = e.model3DProfileId === 'megafreighter' ? 'megafreighter_front' : e.model3DProfileId;
   if (own && SHIP3D_MODELS[own]) return own;
   const type = String(e.type || '').toLowerCase();
   if (type.startsWith('megafreighter_') && SHIP3D_MODELS[type]) return type;
@@ -276,6 +277,7 @@ function modelAssets(id) {
     if (m.hull.lodBuilders && m.hull.lodBuilders.length > 1) {
       m.lodGeo = m.hull.lodBuilders.map((b, k) => (k === 0 ? m.geometry : b.toGeometry(THREE, m.hull.scale)));
       m.lenModel = m.geometry.boundingBox.max.x - m.geometry.boundingBox.min.x;
+      addFullGeometry(m);
     }
   } catch (err) {
     m.error = err;
@@ -321,10 +323,11 @@ function modelAssets(id) {
 // Malowanie egzemplarza modelu z Blendera (shipGlb.js: 'tn' — biel floty, 'pirate' — czerwień): lekki klon materiału
 // na wspólnym grafie z inną paletą (palIndex) — ten sam pipeline, bez rozgrzewki per malowanie. Dawne modele: 'tn'.
 function paintOf(m, e) {
-  return m?.hull?.source === 'glb' ? shipGlbPaintOf(e) : 'tn';
+  // model z własną paletą (piraci z własnego modelu — hull.paint) nie zmienia malowania per egzemplarz
+  return m?.hull?.source === 'glb' ? (m.hull.paint || shipGlbPaintOf(e)) : 'tn';
 }
 function paintMaterials(m, paint) {
-  if (paint === 'tn' || m?.hull?.source !== 'glb') return m;
+  if (paint === (m?.hull?.paint || 'tn') || m?.hull?.source !== 'glb') return m;
   if (!m.paints) m.paints = new Map();
   let v = m.paints.get(paint);
   if (!v) {
@@ -366,6 +369,45 @@ function skinGeometry(m, hull) {
 // najbliższy gotowy poziom skóry, a bez żadnego — sztywną bryłę swojego poziomu (bez dziur, chwilę po pojawieniu się).
 // ---------------------------------------------------------------------------
 let _lodForce = null;
+// GEOMETRIA OKRĘTÓW (opcja grafiki `shipGeometry`, shipGlb.js: SHIP_GLB_QUALITY): progi poziomów i pełna geometria z
+// bliska. Slot geometrii egzemplarza (`inst.slot`): 0–2 = LOD0–2, FULL_SLOT = pełna (`<plik>_pelny.glb`, wczytywana
+// dopiero przy „Wysokiej” — loadShipGlbFull). Ten sam układ atrybutów i materiał — ten sam pipeline.
+const FULL_SLOT = SHIP_GLB_LODS;
+// zapas skóry, gdy slot jeszcze się buduje: najbliższe poziomem, potem reszta
+const SKIN_FALLBACK = Object.freeze([[1, FULL_SLOT, 2], [0, 2, FULL_SLOT], [1, 0, FULL_SLOT], [0, 1, 2]]);
+let _geomQ = 'medium';
+let _geomOverride = null;
+/** Opcja grafiki „Geometria okrętów”: 'low' | 'medium' | 'high' (strona — applyGraphicsSettings, worker — applyGfx). */
+export function setShipGeometryQuality(level) {
+  const q = SHIP_GEOMETRY_LEVELS.includes(level) ? level : 'medium';
+  _geomQ = q;
+  if (shipGeometryQuality() === 'high') startFullGeometry();
+  return _geomQ;
+}
+/** Ustawienie geometrii w użyciu (`?statkiGeometria=niska|srednia|wysoka` — A/B narzędzi, wygrywa z opcją). */
+export function shipGeometryQuality() { return _geomOverride || _geomQ; }
+function startFullGeometry() {
+  if (!shipGlbEnabled(null, _shipGlbSearchEarly())) return;
+  loadShipGlbFull({ onModel: (id) => { const m = _models.get(id); if (m) addFullGeometry(m); } });
+}
+// geometria sztywna pełnego poziomu (slot FULL_SLOT) — gdy plik jest wczytany
+function addFullGeometry(m) {
+  if (!m?.lodGeo || m.lodGeo[FULL_SLOT] || !m.hull) return;
+  const data = shipGlbFull(m.id);
+  if (!data) return;
+  try {
+    const g = new ShipGlbBuilder(data).toGeometry(THREE, m.hull.scale);
+    // zakres wysokości warstwy głębi (setSlab) obejmuje też pełną geometrię (odchudzenie LOD0 bywa przycina drobne
+    // elementy pod i nad bryłą — fregata −23 zamiast −16 j.)
+    g.computeBoundingBox();
+    m.minZ = Math.min(m.minZ, g.boundingBox.min.z);
+    m.maxZ = Math.max(m.maxZ, g.boundingBox.max.z);
+    m.lodGeo[FULL_SLOT] = g;
+  } catch (err) {
+    console.warn('[statki GLB] pełna geometria:', err?.message || err);
+  }
+}
+function _shipGlbSearchEarly() { try { return RenderWorld.pageSearch || ''; } catch (e) { return ''; } }
 /** Poziom szczegółów modeli z Blendera: null — wg ekranu, 0 / 1 / 2 — wymuszony (A/B, harness). */
 export function setShipGlbLodMode(mode) {
   _lodForce = mode === 0 || mode === 1 || mode === 2 ? mode : null;
@@ -377,6 +419,8 @@ try {
   const q = RenderWorld.pageSearch ? new URLSearchParams(RenderWorld.pageSearch) : null;
   if (q && q.has('statkiLod')) setShipGlbLodMode(Number(q.get('statkiLod')));
   if (q && q.get('statkiSkora') === '0') _glbSkinOff = true;
+  const g = q && q.get('statkiGeometria');
+  if (g) _geomOverride = { niska: 'low', srednia: 'medium', wysoka: 'high', low: 'low', medium: 'medium', high: 'high' }[g] || null;
 } catch (e) { /* bez adresu */ }
 
 /** Budżet budowy skór na klatkę [ms] (co najmniej jedna porcja na klatkę — zegar sprawdzany po porcji). */
@@ -396,11 +440,13 @@ function skinLod(m, hull, lod) {
   if (!structure) return null;
   const lat = hullSkinLattice(structure, hull.anchorDX, hull.anchorDY);
   const src = m.lodGeo[lod];
+  if (!src) return null;
   e = {
     key, lat, geo: null, lod,
-    // krok podziału krawędzi: najdrobniejszy, przy którym skóra mieści się w przyroście poziomu (shipGlb.js, skinEdgeCells)
+    // krok podziału krawędzi: najdrobniejszy, przy którym skóra mieści się w przyroście poziomu (shipGlb.js, skinEdgeCells;
+    // pełna geometria — przyrost LOD0)
     job: {
-      src, scale: hull.scale, edge: skinEdgeCells(src.attributes.position.array, src.index.array, lat.cs, lod, hull.scale),
+      src, scale: hull.scale, edge: skinEdgeCells(src.attributes.position.array, src.index.array, lat.cs, lod === FULL_SLOT ? 0 : lod, hull.scale),
       tri: 0, tris: src.index.count / 3, chunk: 600, parts: []
     }
   };
@@ -687,6 +733,7 @@ class TurretState {
     // LOD wg rozmiaru na ekranie (rodzina z GLB w trybie AUTO — weaponGlb.js): -1 — jeszcze nie wybrany
     this.autoLod = weaponGlbAutoLod(family);
     this.lod = -1;
+    this.slot = -1;   // slot geometrii: 0–2 = LOD0–2, FULL_SLOT = pełna
     this.key = '';
     this.seen = 0;
     this.shown = 0; // klatka, w której wieża trafiła do partii (widoczna)
@@ -761,7 +808,7 @@ function setInstanceModel(inst, id) {
   inst.paint = paint;
   inst.assets = id ? modelAssets(id) : null;
   if (!inst.assets?.ready) return;
-  const geo0 = inst.assets.lodGeo ? inst.assets.lodGeo[inst.lod >= 0 ? inst.lod : 1] : inst.assets.geometry;
+  const geo0 = inst.assets.lodGeo ? (inst.assets.lodGeo[inst.slot] || inst.assets.lodGeo[inst.lod >= 0 ? inst.lod : 1]) : inst.assets.geometry;
   const mesh = new THREE.Mesh(geo0, paintMaterials(inst.assets, paint).material);
   mesh.name = 'kadłub 3D';
   mesh.receiveShadow = true;
@@ -794,12 +841,12 @@ function syncSkin(inst, hull) {
   let sg = null;
   if (m.lodGeo) {
     if (_glbSkinOff) return false;
-    const want = inst.lod >= 0 ? inst.lod : 1;
+    const want = inst.slot >= 0 && m.lodGeo[inst.slot] ? inst.slot : (inst.lod >= 0 ? inst.lod : 1);
     sg = skinLod(m, hull, want);
-    for (let d = 1; !sg && d < SHIP_GLB_LODS; d++) {
-      const lo = want - d, hi = want + d;
-      if (hi < SHIP_GLB_LODS) { const e = m.skinGeo.get(`${hi}|${skinKey(hull)}`); if (e?.geo) sg = e; }
-      if (!sg && lo >= 0) { const e = m.skinGeo.get(`${lo}|${skinKey(hull)}`); if (e?.geo) sg = e; }
+    for (const k of SKIN_FALLBACK[want]) {
+      if (sg) break;
+      const e = m.skinGeo.get(`${k}|${skinKey(hull)}`);
+      if (e?.geo) sg = e;
     }
     if (!sg) return false;
   }
@@ -1042,10 +1089,14 @@ export function syncShipModels3D(p) {
         const am = inst.assets;
         if (am.lodGeo) {
           const zpx = p.zoomAt ? p.zoomAt(ex, ey) : (Number(p.zoom) || 1);
-          const lod = shipGlbLodFor(inst.lod, am.lenModel * k * zpx, _lodForce);
-          if (lod !== inst.lod) {
-            inst.lod = lod;
-            if (inst.hullMesh) inst.hullMesh.geometry = am.lodGeo[lod];
+          const Q = shipGlbQuality(shipGeometryQuality());
+          const lod = shipGlbLodFor(inst.lod, am.lenModel * k * zpx, _lodForce, Q);
+          // z bliska przy geometrii „Wysokiej” — pełna geometria (gdy plik już doszedł)
+          const slot = lod === 0 && Q.full && am.lodGeo[FULL_SLOT] ? FULL_SLOT : lod;
+          inst.lod = lod;
+          if (slot !== inst.slot) {
+            inst.slot = slot;
+            if (inst.hullMesh) inst.hullMesh.geometry = am.lodGeo[slot];
           }
         }
         setSlab(inst.slab, inst.assets.minZ * k, inst.assets.maxZ * k, slab);
@@ -1221,7 +1272,8 @@ const _rec = turretInstanceScratch();
 
 function syncTurrets(inst, e, recs, ox, oy, c, s, scx, scy, k, dt, onModel, zoom, zoomAt) {
   const hull3D = onModel ? inst.assets?.hull : null;
-  const tier = e.isPlayer ? 'Capital' : (e.weaponTier || 'Capital');
+  // model z własną skalą wież (wpis `turretTier` rejestru GLB — Reaver piratów: barbety pod wieże klasy kadłuba)
+  const tier = e.isPlayer ? 'Capital' : (e.weaponTier || hull3D?.turretTier || 'Capital');
   const slab = onModel ? SLAB_TURRET_ON_MODEL : SLAB_TURRET_ON_SPRITE;
   const B = _batches;
   const T = _rec;
@@ -1571,6 +1623,8 @@ let _shipGlbSearch = '';
 try { _shipGlbSearch = RenderWorld.pageSearch || ''; } catch (e) { /* bez adresu */ }
 const _glbLoad = Promise.all([loadWeaponGlbs(), loadShipGlbs({ enabled: shipGlbEnabled(null, _shipGlbSearch) })])
   .then(([weapons, ships]) => ({ files: weapons.files, ships: ships.files }));
+// `?statkiGeometria=wysoka` — pełna geometria od startu (bez czekania na opcję z rekordu obrazu)
+if (shipGeometryQuality() === 'high') startFullGeometry();
 // Mapa otoczenia modeli od razu przy imporcie (menu / init workera): materiał okrętu, który dostałby ją PO rozgrzewce,
 // kompilowałby się od nowa (envMap zmienia program) — w grze, synchronicznie.
 startShipEnv();
@@ -1604,7 +1658,7 @@ Core3D.warmup?.add({ name: 'lampki gotowości wież (kamery 3D)', objects: lampW
 /** Stan ostatniej klatki: egzemplarze, widoczne (model albo wieże), wieże w partiach, skóry, rysunki partii. */
 export function shipModels3DStats() {
   let turrets = 0, skins = 0, visible = 0, hullTris = 0;
-  const lods = [0, 0, 0];
+  const lods = [0, 0, 0, 0];
   const triOf = (g) => (g ? (g.index ? g.index.count : g.attributes.position.count) / 3 : 0);
   for (const inst of _instances.values()) {
     if (inst.frame !== _frame) continue;
@@ -1614,13 +1668,14 @@ export function shipModels3DStats() {
     visible++;
     turrets += n;
     if (inst.skinMesh?.visible) { skins++; hullTris += triOf(inst.skinMesh.geometry); } else if (inst.hullMesh?.visible && inst.root.visible) hullTris += triOf(inst.hullMesh.geometry);
-    if (inst.assets?.lodGeo && inst.root.visible && inst.lod >= 0) lods[inst.lod]++;
+    if (inst.assets?.lodGeo && inst.root.visible && inst.slot >= 0) lods[inst.slot]++;
   }
   const b = _batches;
   return {
     instances: _instances.size, visible, turrets, skins, models: [..._models.keys()],
-    // poziomy szczegółów modeli z Blendera (egzemplarze na LOD0 / 1 / 2), trójkąty kadłubów w klatce, kolejka skór
-    lods, hullTris, skinJobs: shipSkinJobsStats(),
+    // poziomy szczegółów modeli z Blendera (egzemplarze na LOD0 / 1 / 2 / pełnej), trójkąty kadłubów w klatce, kolejka
+    // skór, ustawienie geometrii
+    lods, hullTris, skinJobs: shipSkinJobsStats(), geometry: shipGeometryQuality(),
     turretDraws: b ? b.draws || 0 : 0, turretFamilies: b ? b.list.length : 0,
     proxyModels: _proxyShown, proxyModelDraws: _proxyDraws, proxyModelLods: _proxyLods.slice(),
     sideNozzles: _nozzleShown, sideNozzleDraws: _nozzles ? _nozzles.draws : 0

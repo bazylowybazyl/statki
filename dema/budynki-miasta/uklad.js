@@ -181,6 +181,7 @@ const WZORY_OBRZEZY = Object.freeze([                    // najmniejszy wzór 3 
  * `opcje.lz = { modele }` (spis umowy `ccg-2`): tryb budowli łączonych — pozycje `kwartal` / `zespol` / `kompleks` /
  * `arkologia` zastąpione pozycjami `rodzaj: 'lz'` ({ lz: rodzaj modelu, model: nazwa, odmiana: indeks w tabeli + 1,
  * rzut [dl, gl], oczka [nu, nv], k 1 }); `ccg` wtedy pomijane. Bez `opcje.lz` wynik bez zmian.
+ * `opcje.plan` (wynik `planMiasta`, src/game/cityPlan/): zabudowa tylko na oczkach planu „zabudowa”. Bez niego wynik bez zmian.
  */
 export function ukladMiasta(miasto, cele = [], opcje = {}) {
   const kompleksy = opcje.kompleksy !== false;
@@ -193,6 +194,23 @@ export function ukladMiasta(miasto, cele = [], opcje = {}) {
   const sx = (miasto.sea?.[0] ?? 1) / sl, sy = (miasto.sea?.[1] ?? 0) / sl;
   const rot = Number(miasto.rot) || 0;
   const ux = Math.cos(rot), uy = Math.sin(rot), vx = -uy, vy = ux;
+  // — PLAN MIASTA (`opcje.plan`, wynik `planMiasta` z src/game/cityPlan/ dla tego samego rekordu i celów): oczko
+  //   zabudowuje się tylko, gdy plan ma w nim użycie „zabudowa” (kod 1 w `UZYCIA` planu) — drogi szerokie, koła
+  //   węzłów, działki, plac i woda planu zostają puste; bloki z takim oczkiem są niepełne jak przy polu celu. Bez
+  //   `opcje.plan` wynik bez zmian (strażnik tests/ukladPlan.test.mjs). Plan musi stać na tej samej siatce.
+  // AGENT: dopisane przez sesję gruntu i dróg (2026-12-03, na zgodę użytkownika) — przy zmianach reguł oczek tutaj
+  //   ta sama zmiana w `src/game/cityPlan/siatkaMiasta.js` (reguła `plan-miasta`).
+  const planOczka = opcje.plan ? opcje.plan.oczka : null;
+  if (planOczka) {
+    const [pu0, pu1] = opcje.plan.siatka.u;
+    if (Math.abs(pu0 - ux) > 1e-9 || Math.abs(pu1 - uy) > 1e-9) throw new Error('ukladMiasta: plan z inną siatką (inny rekord miasta)');
+  }
+  const PLAN_ZABUDOWA = 1;
+  const planZabudowa = (i, j) => {
+    const { N: pn, W: pw, uzycie } = planOczka;
+    if (i < -pn || i > pn || j < -pn || j > pn) return false;
+    return uzycie[(i + pn) * pw + (j + pn)] === PLAN_ZABUDOWA;
+  };
   const [OU, OV] = OCZKO;
 
   // — obrys: koło z łagodnymi płatami (dwie harmoniczne z ziarna)
@@ -262,6 +280,7 @@ export function ukladMiasta(miasto, cele = [], opcje = {}) {
       if (ok && !lad(x, y, zasiegBrzegu + NABRZEZE.gl + 24)) ok = false;
       if (ok) for (const c of celeM) if (odlOdOczka(i, j, c.x, c.y) < c.r + 18) { ok = false; break; }
       if (ok && naAlei(x, y)) ok = false;
+      if (ok && planOczka && !planZabudowa(i, j)) ok = false;
       if (ok) oczka++;
       stanOczka.set(klucz(i, j), { ok, rho, x, y });
     }

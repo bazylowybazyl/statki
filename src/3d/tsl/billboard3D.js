@@ -20,7 +20,12 @@ export const billboard3DUniforms = {
   uCamFwd: uniform(new Vector3(0, 0, -1)).setName('fxCamFwd'),
   // KAMERA POCHYLONA (audyt efektów 2026-12-03): przesunięcie w scenie na jednostkę „z warstwy ponad z obrazu” —
   // tk = −tg(tilt) · (sin roll, cos roll); z góry i w kamerach 3D (0, 0). Wektor od zer (pułapka 46).
-  uTiltK: uniform(new Vector2(0, 0)).setName('fxTiltK')
+  uTiltK: uniform(new Vector2(0, 0)).setName('fxTiltK'),
+  // Kamera pochylona: 1 / cos(tilt), inaczej 0. Róg kwadu do kamery (billboardOffset, streakAcross) przesuwany wzdłuż
+  // promienia ścięcia (uCamFwd) do wysokości środka — w kadrze ten sam, głębia płaska jak warstwa: przechylony kwad
+  // (oś „góra” ma składową z = sin tilt) schodził dolną połową pod ściśniętą głębię modeli i kadłub zasłaniał duże
+  // błyski i kule (audyt efektów 2026-12-03, etap 2). Kamery 3D (perspektywa) i z góry — 0, wynik jak dawniej.
+  uTiltFlat: uniform(0).setName('fxTiltFlat')
 };
 
 /**
@@ -35,8 +40,9 @@ export function tiltLayerShift(dz) {
 }
 
 /** CPU: przesunięcie warstw kamery pochylonej (Core3D.syncCamera): tk = −tg(tilt) · (sin roll, cos roll); bez pochylenia 0. */
-export function setTiltLayerShift(kx, ky) {
+export function setTiltLayerShift(kx, ky, flat = 0) {
   billboard3DUniforms.uTiltK.value.set(kx, ky);
+  billboard3DUniforms.uTiltFlat.value = flat;
 }
 
 /** CPU: bieżące tk (x, y) — moduły liczące pozycje efektów na CPU (out = { x, y }). */
@@ -51,7 +57,9 @@ export function billboardOffset(ox, oy) {
   const U = billboard3DUniforms;
   const flat = vec3(ox, oy, 0.0);
   const bill = U.uCamRight.mul(ox).add(U.uCamUp.mul(oy));
-  return mix(flat, bill, U.uBill3D);
+  // kamera pochylona: róg wzdłuż promienia do z środka (uTiltFlat = 1 / cos; fwd.z = −cos) — w kadrze bez zmian
+  const billFlat = bill.add(U.uCamFwd.mul(bill.z.mul(U.uTiltFlat)));
+  return mix(flat, billFlat, U.uBill3D);
 }
 
 /**
@@ -63,7 +71,9 @@ export function streakAcross(dir3, perp2) {
   const c = cross(dir3, U.uCamFwd);
   const l = length(c);
   const bill = select(l.greaterThan(1e-4), c.div(l.max(1e-4)), U.uCamRight);
-  return mix(vec3(perp2, 0.0), normalize(bill), U.uBill3D);
+  const a = normalize(bill);
+  // kamera pochylona: oś szerokości wzdłuż promienia do z = 0 (szerokość w kadrze bez zmian, głębia płaska)
+  return mix(vec3(perp2, 0.0), a.add(U.uCamFwd.mul(a.z.mul(U.uTiltFlat))), U.uBill3D);
 }
 
 /** CPU: stan kamery (Core3D.syncCamera). free — kamera 3D; right / up / fwd — osie kamery w świecie. */

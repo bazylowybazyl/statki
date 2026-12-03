@@ -14,6 +14,9 @@
 //    (odłamki i kula ognia z pul broni) + błysk.
 // Pozycje: dron w układzie encji (cel / nosiciel) → świat z pozą RENDERU encji (gracz — interpolowana), rekordy względem
 // początku przy kamerze (sceneOriginNearCamera — świat 5–10 mln j., float32). Wysyłka zakresem, bez alokacji na klatkę.
+// WYSOKOŚĆ (kamera pochylona i kamery 3D — `ModelHeight.active`): z drona = pokład modelu pod nim + z rigu, z pułapem
+// przelotu nad wieżami i mostkiem (repairDroneHeight.js); warstwa głębi, iskry, łuk palnika, błysk odrostu i wybuch
+// zestrzelonego drona na tej wysokości. Z góry (`?izo=0`) z = z rigu, efekty jak dawniej — bit w bit.
 
 import * as THREE from 'three/webgpu';
 import {
@@ -37,6 +40,8 @@ import { DRONE_STATE, REPAIR_FX, REPAIR_JOB } from '../../game/repairRig.js';
 import { HC, REPAIR_FX_REC } from '../../render/hullCommands.js';
 import { REPAIR_TUNE } from '../../data/repairDrones.js';
 import { buildRepairDroneArrays, REPAIR_DRONE_DIMS, REPAIR_DRONE_PALETTE } from './repairDroneModel.js';
+import { RepairDroneHeights, REPAIR_DRONE_HEIGHT, REPAIR_HEIGHT_FIELD } from './repairDroneHeight.js';
+import { ModelHeight } from '../modelHeight.js';
 
 /**
  * Rekord drona w buforze instancji (float32):
@@ -82,7 +87,9 @@ export const REPAIR_DRONE_LOOK = {
   regrowFlash: [0.75, 0.85, 1.0, 3.2, 120, 0.35],
   lostFlash: [1.0, 0.55, 0.25, 6, 260, 0.5],
   // dron mniejszy na ekranie (długość × zoom) — bez iskier i świateł
-  minPx: 3
+  minPx: 3,
+  // wysokość w obrazie z wysokością (pokład, pułap przelotu) — repairDroneHeight.js
+  height: REPAIR_DRONE_HEIGHT
 };
 
 function rotZ(v, c, s) {
@@ -217,9 +224,11 @@ export class RepairDronesView {
     this.buffer = null;
     this.draws = 0;
     this._fxRead = new WeakMap();   // rig → licznik przeczytanych zdarzeń
+    this._heights = new RepairDroneHeights();
     this._alloc(START_CAPACITY);
     this._org = { x: 0, y: 0 };
-    this.stats = { drones: 0, sparks: 0, lights: 0, events: 0 };
+    // liftMax — największe podniesienie drona ponad z rigu w tej klatce (obraz z wysokością; z góry 0)
+    this.stats = { drones: 0, sparks: 0, lights: 0, events: 0, liftMax: 0 };
     if (scene) scene.add(this.mesh);
   }
 
@@ -247,14 +256,20 @@ export class RepairDronesView {
     REPAIR_DRONE_TIME.value = Number(p.time) || 0;
     sceneOriginNearCamera(this._org);
     this.count = 0;
-    let sparks = 0, lights = 0;
+    let sparks = 0, lights = 0, liftMax = 0;
+    // Obraz z wysokością (kamera pochylona, kamery 3D): z drona z pokładu modelu; z góry — z rigu wprost (bit w bit).
+    const hv = ModelHeight.active === true && REPAIR_DRONE_HEIGHT.on !== false;
+    const H = this._heights;
+    H.begin();   // licznik klatek zawsze — po przełączeniu kamery (K) dron startuje z wysokości bez wygładzania
     for (let r = 0; r < swarm.rigs.length; r++) {
       const rig = swarm.rigs[r];
-      this._drainFx(rig);
+      const hrec = hv ? H.rig(rig) : null;
+      this._drainFx(rig, hrec);
       if (rig.out === 0) continue;
       if (p.hidden && p.hidden(rig.carrier)) continue;
       const T = rig.tune || REPAIR_TUNE;
       const cs = rig.target?.beamHull ? rig.target.beamHull.cellSize : 15;
+      const plateF = Number.isFinite(T.plateForward) ? T.plateForward : REPAIR_TUNE.plateForward;
       for (let k = 0; k < rig.drones.length; k++) {
         const d = rig.drones[k];
         if (d.state === DRONE_STATE.DOCKED || d.state === DRONE_STATE.DEAD) continue;
@@ -268,12 +283,19 @@ export class RepairDronesView {
         const vis = entityCloakVisAt(rig.carrier, wx, wy);
         if (vis <= 0.01) continue;
         const hitAge = rig.time - d.hitT;
+        // Wysokość: pokład modelu pod dronem + z rigu (z pułapem przelotu); deck — pokład pod dronem (efekty pracy).
+        let z = d.lz, deck = 0;
+        if (hrec) {
+          z = H.drone(hrec, k, wx, wy, wyaw, d.lz, d.state === DRONE_STATE.WORK, plateF, dt);
+          deck = H.ground(hrec, k);
+          if (z - d.lz > liftMax) liftMax = z - d.lz;
+        }
         // Rekord instancji.
         const R = _rec;
-        R[0] = wx - this._org.x; R[1] = -wy - this._org.y; R[2] = d.lz; R[3] = -wyaw;
+        R[0] = wx - this._org.x; R[1] = -wy - this._org.y; R[2] = z; R[3] = -wyaw;
         R[4] = 1; R[5] = d.arm; R[6] = d.plate; R[7] = d.weld;
         R[8] = d.thrust; R[9] = vis; R[10] = hitAge >= 0 && hitAge < 0.25 ? 1 - hitAge / 0.25 : 0; R[11] = (d.index * 0.618) % 1;
-        R[12] = d.lz - 8; R[13] = d.lz + 3; R[14] = SLAB_REPAIR_DRONE.lo; R[15] = SLAB_REPAIR_DRONE.hi;
+        R[12] = z - 8; R[13] = z + 3; R[14] = SLAB_REPAIR_DRONE.lo; R[15] = SLAB_REPAIR_DRONE.hi;
         this._push(R);
         // Efekty spawania i grzania (pauza: dt = 0 — nic).
         if (dt > 0 && d.state === DRONE_STATE.WORK && d.weld > 0.1 && T.droneLength * zoom >= L.minPx && vis > 0.5) {
@@ -298,13 +320,14 @@ export class RepairDronesView {
           const arc = d.weld > 0.8;
           const rate = arc ? L.sparkRate : L.sparkRateHeat;
           ActiveCarrier.set(writeCarrier(rig.target, px, py, true, _carrier));
-          sparks += this._sparks(px, py, rate * dt, arc ? L.sparkColor : L.heatSparkColor);
+          // Iskry i łuk palnika na pokładzie pod dronem (płyta łaty na poszyciu); z góry deck = 0 — jak dawniej.
+          sparks += this._sparks(px, py, rate * dt, arc ? L.sparkColor : L.heatSparkColor, deck);
           const fl = Core3D.fx?.lights;
           if (fl) {
             const k2 = 0.7 + 0.3 * fxRandom.next();
             const pw = (arc ? L.lightPower : L.heatLightPower) * k2;
             const col = arc ? L.torch : L.heat;
-            if (fl.point(px, py, col[0] / 4.8, col[1] / 4.8, col[2] / 4.8, pw, L.lightRange, L.lightZ)) lights++;
+            if (fl.point(px, py, col[0] / 4.8, col[1] / 4.8, col[2] / 4.8, pw, L.lightRange, L.lightZ + deck)) lights++;
           }
           ActiveCarrier.clear();
         }
@@ -314,7 +337,29 @@ export class RepairDronesView {
     this.stats.drones = this.count;
     this.stats.sparks = sparks;
     this.stats.lights = lights;
+    this.stats.liftMax = liftMax;
     return this.count;
+  }
+
+  /**
+   * Narzędzia: wysokości dronów w ostatniej klatce (obraz z wysokością) — [{ rig, k, state, job, lz, z, deck, ceil,
+   * x, y }] (środek drona w świecie gry). Alokuje — tylko harness.
+   */
+  debugHeights(swarm = RepairSwarm) {
+    const out = [];
+    const H = this._heights, F = REPAIR_HEIGHT_FIELD;
+    for (let r = 0; r < swarm.rigs.length; r++) {
+      const rig = swarm.rigs[r];
+      const rec = H._rigs.get(rig);
+      if (!rec) continue;
+      for (let k = 0; k < rig.drones.length; k++) {
+        const d = rig.drones[k], o = k * F.STRIDE;
+        if (rec.a[o + F.SEEN] !== H.frame) continue;
+        out.push({ rig: r, k, state: d.state, job: d.job, lz: d.lz, z: rec.a[o + F.Z], deck: rec.a[o + F.GROUND],
+          ceil: rec.a[o + F.CEIL], x: rec.a[o + F.WX], y: rec.a[o + F.WY] });
+      }
+    }
+    return out;
   }
 
   _poseOf(ent, poseOf) {
@@ -326,7 +371,7 @@ export class RepairDronesView {
     return _pose;
   }
 
-  _sparks(x, y, want, color) {
+  _sparks(x, y, want, color, zi = 0) {
     const L = REPAIR_DRONE_LOOK;
     // Ułamek iskry przechodzi na następną klatkę losowaniem (fxRandom — obraz, nie rozgrywka).
     let n = Math.floor(want);
@@ -335,62 +380,61 @@ export class RepairDronesView {
       const a = fxRandom.next() * Math.PI * 2;
       const sp = L.sparkSpeed[0] + fxRandom.next() * (L.sparkSpeed[1] - L.sparkSpeed[0]);
       const life = L.sparkLife[0] + fxRandom.next() * (L.sparkLife[1] - L.sparkLife[0]);
-      SparkSystem3D.emit(x, y, Math.cos(a) * sp, Math.sin(a) * sp, life, L.sparkSize * (0.6 + 0.6 * fxRandom.next()), L.sparkGain, color);
+      SparkSystem3D.emit(x, y, Math.cos(a) * sp, Math.sin(a) * sp, life, L.sparkSize * (0.6 + 0.6 * fxRandom.next()), L.sparkGain, color, zi);
     }
     return n;
   }
 
   // Zdarzenia rigu od ostatniego odczytu: błysk odbudowanej komórki, zestrzelony dron. RW-22: z rekordów REPAIR_FX
   // (kolejka rigu z dekodera — gra przepisuje pierścień tuż przed tym przebiegiem), bez nich — pierścień rig.fx wprost.
-  _drainFx(rig) {
-    if (_fxQueues) { this._drainQueue(rig); return; }
+  // hrec — rekord wysokości rigu (obraz z wysokością) albo null (z góry).
+  _drainFx(rig, hrec) {
+    if (_fxQueues) { this._drainQueue(rig, hrec); return; }
     let read = this._fxRead.get(rig);
     if (read === undefined) { read = rig.fxWrite; this._fxRead.set(rig, read); return; }
     const cap = rig.fx.length;
     if (rig.fxWrite - read > cap) read = rig.fxWrite - cap;
-    const L = REPAIR_DRONE_LOOK;
-    const fl = Core3D.fx?.lights;
     for (; read < rig.fxWrite; read++) {
       const f = rig.fx[read % cap];
-      this.stats.events++;
-      if (f.kind === REPAIR_FX.REGROWN) {
-        ActiveCarrier.set(writeCarrier(rig.target, f.x, f.y, false, _carrier));
-        const q = L.regrowFlash;
-        if (fl) fl.flash(f.x, f.y, q[0], q[1], q[2], q[3], q[4], q[5], 2, 0.3, 18);
-        this._sparks(f.x, f.y, 10, L.sparkColor);
-        ActiveCarrier.clear();
-      } else if (f.kind === REPAIR_FX.DRONE_LOST) {
-        const q = L.lostFlash;
-        if (fl) fl.flash(f.x, f.y, q[0], q[1], q[2], q[3], q[4], q[5], 2, 0.4, 30);
-        WeaponFx.droneBlast?.(f.x, f.y, 26);
-        SparkSystem3D.burst(f.x, f.y, 18, 260, 0.5, 0.6, '#ffb070');
-      }
+      this._fxEvent(rig, f.kind, f.x, f.y, hrec);
     }
     this._fxRead.set(rig, read);
   }
 
-  _drainQueue(rig) {
+  _drainQueue(rig, hrec) {
     const q = _fxQueues.get(rig);
     if (!q || q.n === 0) return;
-    for (let i = 0; i < q.n; i++) this._fxEvent(rig, q.kind[i], q.x[i], q.y[i]);
+    for (let i = 0; i < q.n; i++) this._fxEvent(rig, q.kind[i], q.x[i], q.y[i], hrec);
     q.n = 0;
   }
 
-  _fxEvent(rig, kind, x, y) {
+  _fxEvent(rig, kind, x, y, hrec = null) {
     const L = REPAIR_DRONE_LOOK;
     const fl = Core3D.fx?.lights;
     this.stats.events++;
     if (kind === REPAIR_FX.REGROWN) {
+      // Błysk i iskry na pokładzie nad odbudowaną komórką (z góry 0 — jak dawniej).
+      const deck = hrec ? this._heights.deckAt(hrec, x, y) : 0;
       ActiveCarrier.set(writeCarrier(rig.target, x, y, false, _carrier));
       const q = L.regrowFlash;
-      if (fl) fl.flash(x, y, q[0], q[1], q[2], q[3], q[4], q[5], 2, 0.3, 18);
-      this._sparks(x, y, 10, L.sparkColor);
+      if (fl) fl.flash(x, y, q[0], q[1], q[2], q[3], q[4], q[5], 2, 0.3, 18 + deck);
+      this._sparks(x, y, 10, L.sparkColor, deck);
       ActiveCarrier.clear();
     } else if (kind === REPAIR_FX.DRONE_LOST) {
+      // Zestrzelony dron: błysk, wybuch z pul broni i iskry na wysokości drona w obrazie (z góry — dawne liczby).
       const q = L.lostFlash;
-      if (fl) fl.flash(x, y, q[0], q[1], q[2], q[3], q[4], q[5], 2, 0.4, 30);
-      WeaponFx.droneBlast?.(x, y, 26);
-      SparkSystem3D.burst(x, y, 18, 260, 0.5, 0.6, '#ffb070');
+      if (hrec) {
+        const z = this._heights.lostZ(hrec, x, y);
+        if (fl) fl.flash(x, y, q[0], q[1], q[2], q[3], q[4], q[5], 2, 0.4, z);
+        const cz = ActiveCarrier.z;
+        ActiveCarrier.z = z;   // pule broni: obraz paczek na wysokości nośnika
+        try { WeaponFx.droneBlast?.(x, y, 26); } finally { ActiveCarrier.z = cz; }
+        SparkSystem3D.burst(x, y, 18, 260, 0.5, 0.6, '#ffb070', z);
+      } else {
+        if (fl) fl.flash(x, y, q[0], q[1], q[2], q[3], q[4], q[5], 2, 0.4, 30);
+        WeaponFx.droneBlast?.(x, y, 26);
+        SparkSystem3D.burst(x, y, 18, 260, 0.5, 0.6, '#ffb070');
+      }
     }
   }
 

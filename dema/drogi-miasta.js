@@ -23,6 +23,10 @@ import { planMiasta } from '../src/game/cityPlan/planMiasta.js';
 import { gruntMiasta } from '../src/game/cityPlan/grunt/gruntMiasta.js';
 import { RODZAJE } from '../src/game/cityPlan/grunt/przekroje.js';
 import { utworzMaterialGruntu, zbudujSiatkiGruntu } from '../src/3d/miasto/gruntMiasta3D.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { utworzScene } from './statki-3d/obraz/scena.js';
+import { utworzMaterialy } from './budynki-miasta/material.js';
+import { zbudujMiasto } from './budynki-miasta/miasto.js';
 
 const $ = (id) => document.getElementById(id);
 const P = new URLSearchParams(location.search);
@@ -30,7 +34,18 @@ const liczba = (k, d) => (P.has(k) && Number.isFinite(Number(P.get(k))) ? Number
 const ogranicz = (v, a, b) => (v < a ? a : v > b ? b : v);
 const DEG = Math.PI / 180;
 
-const S = { pora: P.get('noc') === '1' || P.get('pora') === 'noc' ? 'noc' : 'dzien', kadr: ['centrum', 'wezel', 'skrzyzowanie'].includes(P.get('kadr')) ? P.get('kadr') : 'centrum', klatki: 0, czekajacy: [], bledy: [], pipelineSync: 0, pipelineSyncNazwy: [], pominiete: 0, odsloniete: false, cienKlatki: 3 };
+/**
+ * Tryb RAZEM (`dema/miasto-razem.html`, albo `?osiedla=1`): grunt i drogi + osiedla z brył (dema/budynki-miasta/,
+ * `zbudujMiasto` z planem — zabudowa tylko na oczkach „zabudowa”), scena dema statków (słońce, wypełnienie, mapa
+ * otoczenia — jak strona budynków), kamera pochylona 40° z północą u góry (jak gra). Przełączniki zestawów strony
+ * budynków przechodzą bez zmian: `?zestaw=neon|terra|mars|zlom`, `?lz=1`, `?ccg=1|2`, `?okno=<m>`.
+ */
+const RAZEM = window.__MIASTO_RAZEM === true || P.get('osiedla') === '1';
+const MODELE = Object.keys(import.meta.glob('./budynki-miasta/modele/*.glb')).map((k) => k.replace(/^.*\//, '').replace(/\.glb$/, '')).sort();
+const KADRY = RAZEM ? ['centrum', 'arteria', 'wezel', 'nabrzeze', 'skrzyzowanie'] : ['centrum', 'wezel', 'skrzyzowanie'];
+
+const S = { pora: P.get('noc') === '1' || P.get('pora') === 'noc' ? 'noc' : 'dzien', kadr: KADRY.includes(P.get('kadr')) ? P.get('kadr') : 'centrum', klatki: 0, czekajacy: [], bledy: [], uwagi: [], pipelineSync: 0, pipelineSyncNazwy: [], pominiete: 0, odsloniete: false, cienKlatki: 3 };
+const uwaga = (t) => { if (S.uwagi.length < 40 && !S.uwagi.includes(t)) S.uwagi.push(t); };
 const hak = window.__drogi = { ready: false, error: null, setView() { return null; }, runFrames() { return Promise.resolve(false); }, stats() { return { bledy: S.bledy.slice() }; } };
 function zglos(t) {
   t = String(t);
@@ -59,6 +74,20 @@ const rekord = {
 /** Światło dnia i nocy (zestaw świateł stały — zmienia się tylko barwa i moc). */
 const DZIEN = Object.freeze({ slonce: [1.0, 0.87, 0.7], slonceMoc: 3.1, niebo: [0.6, 0.68, 0.82], ziemia: [0.3, 0.27, 0.22], nieboMoc: 1.05, tlo: [0.085, 0.09, 0.08] });
 const NOC = Object.freeze({ slonce: [0.55, 0.68, 1.0], slonceMoc: 0.32, niebo: [0.35, 0.42, 0.6], ziemia: [0.1, 0.1, 0.1], nieboMoc: 0.07, tlo: [0.004, 0.005, 0.007] });
+/** Tryb RAZEM — noc jak na stronie budynków: słońce przygaszone do księżyca, wypełnienie i niebo przyciemnione. */
+const NOC_RAZEM = Object.freeze({ ksiezycBarwa: [0.55, 0.68, 1.0], ksiezycMoc: 0.5, wypelnienieMoc: 0.014, otoczenieMoc: 0.1, tlo: [0.006, 0.007, 0.009] });
+const TLO_DNIA_RAZEM = [0.09, 0.092, 0.085];
+
+async function wczytajModel(nazwa) {
+  const baza = `/dema/budynki-miasta/modele/${nazwa}`;
+  const odp = await fetch(`${baza}.json`);
+  if (!odp.ok) throw new Error(`brak raportu ${baza}.json (HTTP ${odp.status})`);
+  const raport = await odp.json();
+  const gltf = await new GLTFLoader().loadAsync(`${baza}.glb`);
+  return { raport, gltf };
+}
+
+const T_START = performance.now();
 
 async function main() {
   if (!('gpu' in navigator)) { kurtyna('Demo wymaga przeglądarki z WebGPU.'); zglos('WebGPU niedostępne'); return; }
@@ -115,30 +144,87 @@ async function main() {
     }
   }
 
-  // — scena: słońce z cieniem, niebo półkuli (stałe przed kompilacją)
-  const scena = new THREE.Scene();
-  const uTlo = uniform(new THREE.Color().setRGB(...DZIEN.tlo));
-  scena.backgroundNode = vec4(uTlo, 1.0);
-  const slonce = new THREE.DirectionalLight(0xffffff, DZIEN.slonceMoc);
-  slonce.castShadow = true;
-  slonce.shadow.mapSize.set(4096, 4096);
-  slonce.shadow.autoUpdate = false;
-  slonce.shadow.needsUpdate = true;
-  slonce.shadow.bias = -0.0004;
-  slonce.shadow.normalBias = 0.5;
-  scena.add(slonce, slonce.target);
-  const niebo = new THREE.HemisphereLight(0xffffff, 0x444444, DZIEN.nieboMoc);
-  niebo.position.set(0, 0, 1);
-  scena.add(niebo);
+  // — scena: słońce z cieniem i światło otoczenia (stałe przed kompilacją). Tryb RAZEM: scena dema statków jak na
+  //   stronie budynków (słońce az 140° / el 34°, wypełnienie, mapa otoczenia PMREM) — bryły wyglądają tak, jak je oceniono
+  let scena, slonce, niebo = null, scenaApi = null;
+  let uTlo;
+  let dzienRazem = null;
+  if (RAZEM) {
+    scenaApi = utworzScene({ mapaCienia: ogranicz(liczba('cien', 8192), 1024, 8192) });
+    scenaApi.ustawDpr(dpr);
+    if (!scenaApi.zbudujOtoczenie(renderer)) for (const u of scenaApi.stan.uwagi) uwaga(u);
+    scena = scenaApi.scena;
+    slonce = scenaApi.slonce;
+    uTlo = uniform(new THREE.Color().setRGB(...TLO_DNIA_RAZEM));
+    scena.backgroundNode = vec4(uTlo, 1.0);
+    dzienRazem = { slonceBarwa: slonce.color.clone(), slonceMoc: slonce.intensity, wypelnienieMoc: scenaApi.wypelnienie.intensity, otoczenieMoc: scena.environmentIntensity };
+  } else {
+    scena = new THREE.Scene();
+    uTlo = uniform(new THREE.Color().setRGB(...DZIEN.tlo));
+    scena.backgroundNode = vec4(uTlo, 1.0);
+    slonce = new THREE.DirectionalLight(0xffffff, DZIEN.slonceMoc);
+    slonce.castShadow = true;
+    slonce.shadow.mapSize.set(4096, 4096);
+    slonce.shadow.autoUpdate = false;
+    slonce.shadow.needsUpdate = true;
+    slonce.shadow.bias = -0.0004;
+    slonce.shadow.normalBias = 0.5;
+    scena.add(slonce, slonce.target);
+    niebo = new THREE.HemisphereLight(0xffffff, 0x444444, DZIEN.nieboMoc);
+    niebo.position.set(0, 0, 1);
+    scena.add(niebo);
+  }
 
   const { material, U } = utworzMaterialGruntu({ rodzaje: RODZAJE });
   const siatki = zbudujSiatkiGruntu(dane, material);
   scena.add(siatki.grupa);
 
-  // — kamera izometryczna (ortograficzna, pochylona); kurs pod skosem do siatki ulic
+  // — osiedla z brył (tryb RAZEM): układ z planem, bez gruntu i morza strony budynków (grunt daje warstwa dróg)
+  let miasto = null, mat = null, tOsiedla = 0;
+  if (RAZEM) {
+    kurtyna('osiedla…');
+    const t2 = performance.now();
+    mat = utworzMaterialy({ partia: true });
+    mat.U.uBrud.value = P.get('brud') === '0' ? 0 : 1;
+    // rekord dla celów oblężenia i układu: ten sam co plan (miasto bez morza — kierunek morza jak dla celów)
+    const rekordMiasta = { ...rekord, sea: rekord.sea || [Math.cos(katMorza), Math.sin(katMorza)] };
+    try {
+      miasto = await zbudujMiasto({
+        scena, mat, params: P, modele: MODELE, uwaga, kurtynaTekst: kurtyna, rekord: rekordMiasta, plan, grunt: false,
+        wczytajModel: (n) => wczytajModel(n).catch((e) => { throw new Error(`${n}: ${e.message}`); })
+      });
+    } catch (e) {
+      kurtyna(`Nie zbudowałem osiedli: ${e.message}`);
+      zglos(`osiedla: ${e?.stack || e}`);
+      return;
+    }
+    tOsiedla = performance.now() - t2;
+  }
+  /**
+   * Tryb RAZEM: bryła cienia idzie za oknem zabudowy (kula wokół środka okna), jak `cienMiasta` strony budynków —
+   * `dopasujCien` stawia słońce względem początku świata, tu przesunięcie o środek okna.
+   */
+  function cienMiasta() {
+    const elS = (scenaApi.stan.el || 34) * DEG;
+    scenaApi.dopasujCien(150, miasto.okno.R + 700 / Math.tan(elS) * 0.5);
+    const st = scenaApi.stan, k = scenaApi.kierunek, ox = miasto.okno.x, oy = miasto.okno.y, wyp = scenaApi.wypelnienie;
+    slonce.position.set(ox + k.x * 2 * st.R, oy + k.y * 2 * st.R, st.kulaZ + k.z * 2 * st.R);
+    slonce.target.position.set(ox, oy, st.kulaZ);
+    wyp.position.x += ox - wyp.target.position.x;
+    wyp.position.y += oy - wyp.target.position.y;
+    wyp.target.position.set(ox, oy, st.kulaZ);
+    for (const o of [slonce, slonce.target, wyp, wyp.target]) o.updateMatrixWorld();
+    scenaApi.odswiezCien();
+  }
+
+  // — kamera izometryczna (ortograficzna, pochylona). Strona dróg: kurs pod skosem do siatki ulic, 55°; tryb RAZEM:
+  //   jak gra — północ u góry, 40° od pionu
   const kam = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 20000);
   const DYST = 9000;
-  const widok = { x: 0, y: 0, zoom: 1, pochylenie: ogranicz(liczba('pochylenie', 55), 10, 80), kurs: (plan.siatka ? Math.atan2(plan.siatka.u[1], plan.siatka.u[0]) : 0) + Math.PI / 4 };
+  const widok = {
+    x: 0, y: 0, zoom: 1, pochylenie: ogranicz(liczba('pochylenie', RAZEM ? 40 : 55), 10, 80),
+    kurs: RAZEM ? Math.PI / 2 : (plan.siatka ? Math.atan2(plan.siatka.u[1], plan.siatka.u[0]) : 0) + Math.PI / 4
+  };
   const przod = () => [Math.cos(widok.kurs), Math.sin(widok.kurs)];
   const prawo = () => { const f = przod(); return [f[1], -f[0]]; };
   function ustawKamere() {
@@ -152,6 +238,7 @@ async function main() {
     kam.near = DYST - 3000; kam.far = DYST + 3000;
     kam.updateProjectionMatrix();
     kam.updateMatrixWorld();
+    if (RAZEM) return;          // słońce i bryła cienia idą za oknem zabudowy (cienMiasta)
     // słońce: z lewej i z tyłu kadru, 38° nad horyzontem; bryła cienia = widoczny grunt
     const r = prawo();
     const sx = -r[0] * 0.62 + f[0] * 0.78, sy = -r[1] * 0.62 + f[1] * 0.78, el = 38 * DEG;
@@ -174,7 +261,7 @@ async function main() {
   function miejsce(kadr) {
     if (kadr === 'wezel') {
       const w = plan.wezly.filter((q) => q.typ === 'koniczyna').sort((a, b) => b.r - a.r)[0] || plan.wezly[0];
-      if (w) return { x: w.x, y: w.y, szer: 1700 };
+      if (w) return { x: w.x, y: w.y, szer: RAZEM ? 2000 : 1700 };
     }
     if (kadr === 'skrzyzowanie') {
       let best = null, bd = Infinity;
@@ -186,17 +273,35 @@ async function main() {
         if (d < plan.plac.rDrogi + 400) continue;
         if (d < bd) { bd = d; best = w; }
       }
-      if (best) return { x: best.x, y: best.y, szer: 300 };
+      if (best) return { x: best.x, y: best.y, szer: RAZEM ? 600 : 300 };
     }
-    return { x: plan.plac.x, y: plan.plac.y, szer: 2200 };
+    if (kadr === 'arteria') {
+      // arteria wzdłuż siatki: punkt w ~45% drogi od placu do obwodnicy (osiedla po obu stronach)
+      const ar = plan.arterie.filter((a) => a.typ === 'siatka' && a.punkty.length >= 2).sort((a, b) => a.id - b.id)[0];
+      if (ar) {
+        const p = ar.punkty;
+        let L = 0; for (let k = 1; k < p.length; k++) L += Math.hypot(p[k][0] - p[k - 1][0], p[k][1] - p[k - 1][1]);
+        let s = 0.45 * L;
+        for (let k = 1; k < p.length; k++) {
+          const l = Math.hypot(p[k][0] - p[k - 1][0], p[k][1] - p[k - 1][1]);
+          if (s <= l) { const t = s / l; return { x: p[k - 1][0] + (p[k][0] - p[k - 1][0]) * t, y: p[k - 1][1] + (p[k][1] - p[k - 1][1]) * t, szer: 1600 }; }
+          s -= l;
+        }
+      }
+    }
+    if (kadr === 'nabrzeze' && miasto) {
+      const m = miasto.miejsca.nabrzeze;
+      return { x: m[0], y: m[1], szer: 1900 };
+    }
+    return { x: plan.plac.x, y: plan.plac.y, szer: RAZEM ? 2600 : 2200 };
   }
   function ustawWidok(v = {}) {
     if (v.pora) ustawPore(v.pora);
-    if (v.kadr) {
+    if (v.kadr && KADRY.includes(v.kadr)) {
       S.kadr = v.kadr;
       const m = miejsce(v.kadr);
       widok.x = m.x; widok.y = m.y; widok.zoom = innerWidth / m.szer;
-      for (const id of ['centrum', 'wezel', 'skrzyzowanie']) $(`k-${id}`).classList.toggle('wl', id === v.kadr);
+      for (const id of KADRY) $(`k-${id}`)?.classList.toggle('wl', id === v.kadr);
     }
     if (Number.isFinite(v.zoom) && v.zoom > 0) widok.zoom = v.zoom;
     if (Number.isFinite(v.x)) widok.x = v.x;
@@ -208,12 +313,22 @@ async function main() {
   const _k = new THREE.Color();
   function ustawPore(pora) {
     S.pora = pora === 'noc' ? 'noc' : 'dzien';
-    const A = S.pora === 'noc' ? NOC : DZIEN;
-    U.uNoc.value = S.pora === 'noc' ? 1 : 0;
-    slonce.color.setRGB(...A.slonce); slonce.intensity = A.slonceMoc;
-    niebo.color.setRGB(...A.niebo); niebo.groundColor.setRGB(...A.ziemia); niebo.intensity = A.nieboMoc;
-    uTlo.value.copy(_k.setRGB(...A.tlo));
-    $('p-pora').textContent = S.pora === 'noc' ? 'Dzień' : 'Noc';
+    const noc = S.pora === 'noc';
+    U.uNoc.value = noc ? 1 : 0;
+    if (RAZEM) {
+      mat.U.uNoc.value = noc ? 1 : 0;
+      slonce.color.copy(noc ? _k.setRGB(...NOC_RAZEM.ksiezycBarwa) : dzienRazem.slonceBarwa);
+      slonce.intensity = noc ? NOC_RAZEM.ksiezycMoc : dzienRazem.slonceMoc;
+      scenaApi.wypelnienie.intensity = noc ? NOC_RAZEM.wypelnienieMoc : dzienRazem.wypelnienieMoc;
+      scena.environmentIntensity = noc ? NOC_RAZEM.otoczenieMoc : dzienRazem.otoczenieMoc;
+      uTlo.value.setRGB(...(noc ? NOC_RAZEM.tlo : TLO_DNIA_RAZEM));
+    } else {
+      const A = noc ? NOC : DZIEN;
+      slonce.color.setRGB(...A.slonce); slonce.intensity = A.slonceMoc;
+      niebo.color.setRGB(...A.niebo); niebo.groundColor.setRGB(...A.ziemia); niebo.intensity = A.nieboMoc;
+      uTlo.value.copy(_k.setRGB(...A.tlo));
+    }
+    $('p-pora').textContent = noc ? 'Dzień' : 'Noc';
     S.cienKlatki = Math.max(S.cienKlatki, 1);
   }
 
@@ -261,11 +376,9 @@ async function main() {
   window.addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.altKey || e.metaKey || e.repeat) return;
     if (e.code === 'KeyN') ustawPore(S.pora === 'noc' ? 'dzien' : 'noc');
-    else if (e.code === 'Digit1') ustawWidok({ kadr: 'centrum' });
-    else if (e.code === 'Digit2') ustawWidok({ kadr: 'wezel' });
-    else if (e.code === 'Digit3') ustawWidok({ kadr: 'skrzyzowanie' });
+    else if (/^Digit[1-9]$/.test(e.code) && KADRY[Number(e.code.slice(5)) - 1]) ustawWidok({ kadr: KADRY[Number(e.code.slice(5)) - 1] });
   });
-  for (const id of ['centrum', 'wezel', 'skrzyzowanie']) $(`k-${id}`).addEventListener('click', (e) => { ustawWidok({ kadr: id }); e.currentTarget.blur(); });
+  for (const id of KADRY) $(`k-${id}`)?.addEventListener('click', (e) => { ustawWidok({ kadr: id }); e.currentTarget.blur(); });
   $('p-pora').addEventListener('click', (e) => { ustawPore(S.pora === 'noc' ? 'dzien' : 'noc'); e.currentTarget.blur(); });
   window.addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); ustawKamere(); });
 
@@ -273,6 +386,8 @@ async function main() {
   function klatka() {
     try {
       if (S.cienKlatki > 0) { S.cienKlatki--; slonce.shadow.needsUpdate = true; }
+      // osiedla: okno zabudowy idzie za punktem kamery (przeliczenie po przesunięciu; wtedy też bryła cienia)
+      if (miasto && miasto.klatka(widok.x, widok.y)) cienMiasta();
       const t = performance.now();
       pipeline.render();
       S.renderMs = S.renderMs ? S.renderMs * 0.9 + (performance.now() - t) * 0.1 : performance.now() - t;
@@ -293,9 +408,12 @@ async function main() {
   ustawPore(S.pora);
   ustawWidok({ kadr: S.kadr });
   if (liczba('zoom', 0) > 0) ustawWidok({ zoom: liczba('zoom', 1) });
+  if (miasto && miasto.klatka(widok.x, widok.y)) cienMiasta();
   kurtyna('kompilacja shaderów…');
   const tR = performance.now();
   scena.updateMatrixWorld(true);
+  // osiedla: każda partia z licznikiem instancji ≥ 2 na czas kompilacji i klatek pod kurtyną (jak strona budynków)
+  const przywrocInstancje = miasto ? miasto.wymusInstancje() : null;
   if (renderer.info.calls === 0) renderer.info.calls = 1;
   {
     const poprz = renderer.getRenderTarget();
@@ -303,19 +421,24 @@ async function main() {
   }
   renderer.setAnimationLoop(klatka);
   await czekajKlatek(4);
+  if (przywrocInstancje) { przywrocInstancje(); S.cienKlatki = Math.max(S.cienKlatki, 2); await czekajKlatek(2); }
   const tRozgrzewki = performance.now() - tR;
+  const tGotowe = performance.now() - T_START;
 
   hak.setView = ustawWidok;
   hak.runFrames = (n = 1) => czekajKlatek(n);
   hak.stats = () => ({
     kadr: S.kadr, pora: S.pora, widok: { ...widok },
-    czasy: { planMs: Math.round(tPlan), gruntMs: Math.round(tGrunt), rozgrzewkaMs: Math.round(tRozgrzewki) },
+    tryb: RAZEM ? 'razem' : 'drogi',
+    czasy: { planMs: Math.round(tPlan), gruntMs: Math.round(tGrunt), osiedlaMs: Math.round(tOsiedla), rozgrzewkaMs: Math.round(tRozgrzewki), odStartuMs: Math.round(tGotowe) },
+    osiedla: miasto ? (() => { const st = miasto.stats(); return { okno: st.okno, pozycje: st.uklad.pozycje, liczby: st.uklad.liczby, partie: st.partie, lz: st.lz, ccg: st.ccg, zestaw: st.zestaw }; })() : null,
+    uwagi: S.uwagi.slice(),
     grunt: dane.liczby, siatki: siatki.siatki.length, trojkatySiatek: siatki.trojkaty,
     klatka: { numer: S.klatki, rysunki: S.rysunki, trojkaty: S.trojkatyKlatki, renderCpuMs: +(S.renderMs || 0).toFixed(2) },
     pipelineSync: S.pipelineSync, pipelineSyncNazwy: S.pipelineSyncNazwy.slice(), pominiete: S.pominiete, bledy: S.bledy.slice(),
     okno: { szer: innerWidth, wys: innerHeight, dpr }
   });
-  hak.wnetrze = { renderer, scena, kam, plan, dane, U, slonce, niebo };
+  hak.wnetrze = { renderer, scena, kam, plan, dane, U, slonce, niebo, miasto, mat, scenaApi };
   S.odsloniete = true;
   $('kurtyna').classList.add('gotowe');
   if (!hak.error) hak.ready = true;

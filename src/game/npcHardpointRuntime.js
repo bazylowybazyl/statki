@@ -88,7 +88,9 @@ function getEditorShipIdForNpc(npc) {
   if (type === 'carrier') return 'terran_carrier';
   if (type === 'capital_carrier') return 'capital_carrier';
   if (type === 'battleship') return 'battleship';
-  if (type === 'destroyer') return 'destroyer';
+  // niszczyciel piratów ma własny model (Reaver z Blendera, 2026-12-03) — rama `pirate_destroyer`
+  // (jawna rama TN — statek ruchu pirata po awansie — zostaje przy gniazdach TN)
+  if (type === 'destroyer') return npc.isPirate === true && shipFrame !== 'terran_destroyer' ? 'pirate_destroyer' : 'destroyer';
   if (type.includes('frigate')) return 'frigate';
   return null;
 }

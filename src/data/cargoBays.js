@@ -143,13 +143,14 @@ export const CARGO_BAY_HULLS = Object.freeze({
     bays: [bay({ id: 'rynna', label: 'Rynna grzbietowa', x: 200, y: 0, w: 440, h: 72, door: 'pocket', module: { ny: 2, nz: 2 } })]
   }),
   terran_carrier: hull({
-    label: 'Citadella', family: 'terra', sprite: 'src/assets/ships/terrancarrier.png', png: { w: 1672, h: 941 },
+    label: 'Citadella', family: 'terra', sprite: 'src/assets/ships/citadella-tn.png', png: { w: 2160, h: 800 },
     renderLength: 1080, profile: 'terran_carrier', editorKey: 'terran_carrier', bridgeKey: 'terran_carrier',
     cargoToday: 300, todayNote: 'cargoCap gracza',
-    // Dwa pokłady windowe lotniskowca (ciemne płyty z okręgami) — luki na obu burtach.
+    // Dwa pokłady wrót dachowych (model z Blendera citadella-tn, sprite z rzutu 2 px/j.: po cztery wrota 82 × 60 j. na burtę,
+    // x −244…259,5 j., y ±86,5 j.) — luk na każdej burcie nad rzędem wrót.
     bays: [
-      bay({ id: 'lewa', label: 'Pokład lewy', x: 38, y: -158, w: 592, h: 107, door: 'pocket', module: { nx: 2, ny: 2, nz: 2 } }),
-      bay({ id: 'prawa', label: 'Pokład prawy', x: 38, y: 158, w: 592, h: 107, door: 'pocket', module: { nx: 2, ny: 2, nz: 2 } })
+      bay({ id: 'lewa', label: 'Pokład lewy', x: 16, y: -173, w: 1000, h: 116, door: 'pocket', module: { nx: 2, ny: 2, nz: 2 } }),
+      bay({ id: 'prawa', label: 'Pokład prawy', x: 16, y: 173, w: 1000, h: 116, door: 'pocket', module: { nx: 2, ny: 2, nz: 2 } })
     ]
   }),
   terran_supercapital: hull({
@@ -167,10 +168,11 @@ export const CARGO_BAY_HULLS = Object.freeze({
     bays: [bay({ id: 'luk', label: 'Luk IRON SKULL', x: 128, y: 13, w: 318, h: 102, door: 'pocket' })]
   }),
   pirate_destroyer: hull({
-    label: 'Reaver', family: 'piraci', sprite: 'src/assets/ships/piratedestroyer.png', png: { w: 1840, h: 854 },
+    // sprite = rzut modelu z Blendera `niszczyciel-piraci` (2026-12-03); luk w pokładzie śródokręcia, pod dźwigiem
+    label: 'Reaver', family: 'piraci', sprite: 'src/assets/ships/niszczyciel-piraci.png', png: { w: 1440, h: 480 },
     renderLength: 360, profile: 'pirate_destroyer', editorKey: 'pirate_destroyer', bridgeKey: 'pirate_destroyer',
     cargoToday: 40, todayNote: 'cargoCap gracza',
-    bays: [bay({ id: 'luk', label: 'Luk IRON SKULL', x: 104, y: -9, w: 356, h: 132, door: 'pocket' })]
+    bays: [bay({ id: 'luk', label: 'Luk IRON SKULL', x: -44.4, y: 4.2, w: 176, h: 48, door: 'pocket' })]
   }),
   pirate_battleship: hull({
     label: 'Iron Skull', family: 'piraci', sprite: 'src/assets/ships/piratebattleship.png', png: { w: 1727, h: 911 },
@@ -206,16 +208,17 @@ export const CARGO_BAY_HULLS = Object.freeze({
     bays: [bay({ id: 'luki', label: 'Luki 3 × 8', x: -128, y: 11, w: 648, h: 344, door: 'pocket', module: { nx: 4, ny: 2, nz: 2 } })]
   }),
   // Megafrachtowiec RUCHU (E12, 2026-10-23 — zgłoszenie „ogromny transportowiec, kilka dronów”: cumował na polu MEGA bez
-  // ładowni): jeden sprite składu 2760 j. (trafficHulls.megafreighter — assets/megafreighter.png), obraz z pustymi lukami
-  // assets/ships/megafreighter_empty.png na tym samym płótnie. Jedna ładownia: dwa rzędy po 10 luków (PNG x 440…1146,
-  // y 270…368 i 478…572) z grzbietem między nimi — w obrazie z ładunkiem grzbiet też niesie kontenery.
+  // ładowni): jeden kadłub 2760 j. (trafficHulls.megafreighter) z jedną ładownią na obrazku proxy.
+  // MODEL Z BLENDERA (megafrachtowiec TN, 2026-12-03): sprite to rzut modelu z góry (assets/ships/megafrachtowiec-tn.png,
+  // 2760 × 400, 1 px/j.), pusta ładownia — ten sam rzut bez kontenerów i pokryw (megafrachtowiec-tn_empty.png). Jedna
+  // ładownia na cały pokład ładunkowy: pięć sekcji po 6 × 4 stosy między ramami-pierścieniami (x −893…793 j., y ±148 j.).
   megafreighter: hull({
-    label: 'Megafrachtowiec (ruch)', family: 'frachtowce', sprite: 'assets/ships/megafreighter_empty.png', png: { w: 1774, h: 887 },
+    label: 'Megafrachtowiec (ruch)', family: 'frachtowce', sprite: 'assets/ships/megafrachtowiec-tn_empty.png', png: { w: 2760, h: 400 },
     renderLength: 2760, profile: null, editorKey: null, bridgeKey: null,
-    // Szerokość kadłuba na płótnie (alfa: y 138…708 px) — mapa przeszkód roju bez maski sprite'a (swarmPort).
-    beamPx: 570,
+    // Szerokość kadłuba na płótnie (alfa: y 18…382 px) — mapa przeszkód roju bez maski sprite'a (swarmPort).
+    beamPx: 365,
     cargoToday: 2400, todayNote: 'klasa ruchu mega',
-    bays: [bay({ id: 'luki', label: 'Luki 2 × 10 + grzbiet', x: -94, y: -22, w: 706, h: 302, door: 'pocket', module: { nx: 4, ny: 2, nz: 2 } })]
+    bays: [bay({ id: 'luki', label: 'Pokład ładunkowy 5 sekcji', x: -50, y: 0, w: 1686, h: 296, door: 'pocket', module: { nx: 4, ny: 2, nz: 2 } })]
   }),
   megafreighter_wagon: hull({
     label: 'Wagon megafrachtowca', family: 'frachtowce', sprite: 'assets/ships/megafreighterwagon_empty.png', png: { w: 1672, h: 941 },

@@ -27,7 +27,7 @@ import bellatorUrl from '../../src/assets/ships/terranbattleship.png';
 import skullUrl from '../../src/assets/ships/piratebattleship.png';
 import custosUrl from '../../src/assets/ships/terranfrigate.png';
 import hastaUrl from '../../src/assets/ships/terrandestroyer.png';
-import citadellaUrl from '../../src/assets/ships/terrancarrier.png';
+import citadellaUrl from '../../src/assets/ships/citadella-tn.png';
 import colossusUrl from '../../src/assets/ships/terransupercapital.png';
 import pirateFrigateUrl from '../../src/assets/ships/piratefrigate.png';
 import pirateDestroyerUrl from '../../src/assets/ships/piratedestroyer.png';

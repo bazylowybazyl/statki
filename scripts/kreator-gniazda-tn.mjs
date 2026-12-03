@@ -36,13 +36,21 @@ const args = Object.fromEntries(process.argv.slice(2).reduce((acc, a, i, arr) =>
  * Kadłuby TN: klucz edytora gry, rama SHIPS, typ NPC (equipNpcWeapons), przekształcenie px PNG → projekt
  * (s [j./px], przesunięcie (ox, oy) [px]: x = (px − ox) · s, y = (py − oy) · s).
  */
+const CITADELLA_DAWNE_GNIAZDA = Object.freeze([["aux",696,-96],["aux",624,-144],["aux",624,-72],["aux",696,48],["aux",648,120],["aux",624,48],["aux",456,168],["aux",456,-192],["aux",368.56,-12.32],["aux",-576.96,-238.18],["aux",-573.88,199.16],["aux",-632.4,-53.38],["aux",-635.48,21.56],["aux",-634.45,21.56],["aux",-317.23,-280.27],["aux",-316.2,-280.27],["aux",-309.01,249.47],["special",-207.38,-13.35],["special",195.06,-13.35],["main",562.59,117.04],["main",353.16,221.75],["main",0,-267.95],["main",1.03,-267.95],["main",-9.24,251.52],["main",571.83,-135.51],["main",365.48,-243.31],["main",-476.35,-120.11],["main",-481.49,74.94],["main",-480.46,74.94],["hangar",-177.61,-149.89],["hangar",-58.52,-149.89],["hangar",56.46,-150.91],["hangar",177.61,-150.91],["hangar",294.64,-150.91],["hangar",293.61,124.22],["hangar",294.64,124.22],["hangar",177.61,127.3],["hangar",56.46,124.22],["hangar",-62.62,126.27],["hangar",-185.82,127.3]].map(([type, x, y]) => Object.freeze({ type, x, y })));
+
 export const TN_MOUNT_HULLS = Object.freeze({
   custos: { editor: 'frigate', frame: 'terran_frigate', npcType: 'frigate', s: 0.0800, ox: -35.5, oy: -6.0 },
   hasta: { editor: 'destroyer', frame: 'terran_destroyer', npcType: 'destroyer', s: 0.3750, ox: 12.5, oy: 0.5 },
   bellator: { editor: 'battleship', frame: 'terran_battleship', npcType: 'battleship', s: 0.5389, ox: 0.5, oy: 1.0 },
-  citadella: { editor: 'terran_carrier', frame: 'terran_carrier', npcType: 'carrier', s: 0.6459, ox: 1.5, oy: 12.0 },
+  // Citadella: gniazda edytora pod DAWNY sprite (terrancarrier.png, kopia wpisu sprzed 2026-12-03) — gra ma od tej daty
+  // model z Blendera citadella-tn i gniazda z raportu eksportu na sprite'cie z rzutu; preset kreatora zostaje przy dawnych.
+  citadella: { editor: 'terran_carrier', frame: 'terran_carrier', npcType: 'carrier', s: 0.6459, ox: 1.5, oy: 12.0, markers: CITADELLA_DAWNE_GNIAZDA },
   colossus: { editor: 'terran_supercapital', frame: 'terran_supercapital', npcType: 'supercapital', s: 0.9330, ox: -0.5, oy: 2.0 }
 });
+/** Markery gniazd edytora kadłuba (własna kopia kreatora albo wpis gry SHIP_EDITOR_DEFAULTS). */
+export function editorMarkersOf(hull) {
+  return hull.markers || SHIP_EDITOR_DEFAULTS.ships[hull.editor].hardpoints;
+}
 export const DUP_PX = 3;
 const PAIR_K = 0.1;
 
@@ -88,7 +96,7 @@ export function computeTnMounts(key) {
   const design = normalizeHullDesign(applySystemSlots(key, raw, { mounts: false }));
   const D = design.detail;
   const size = WEAPON_TIER_BY_HULL[hull.frame];
-  const markers = dedupeMarkers(SHIP_EDITOR_DEFAULTS.ships[hull.editor].hardpoints);
+  const markers = dedupeMarkers(editorMarkersOf(hull));
   const weapons = npcLoadout(hull, markers).map((w) => (w ? fitWeaponToSize(w, size) : ''));
   // projekt bez wież i ram w miejscu gniazd (plik slotów robi to samo) — przeszkody dosuwania
   const field = buildHullField(design, { pipes: false });
@@ -217,7 +225,7 @@ export function computeTnMounts(key) {
   return {
     key, size, D, list: placed, drop: drop.map(([x, y]) => [Math.round(x * 100) / 100, Math.round(y * 100) / 100]),
     hangars: hangars.length, hangarModules: hangarMods,
-    markers: markers.length, raw: SHIP_EDITOR_DEFAULTS.ships[hull.editor].hardpoints.length,
+    markers: markers.length, raw: editorMarkersOf(hull).length,
     dups: markers.filter((m) => m.n > 1).map((m) => ({ type: m.type, x: m.x, y: m.y, n: m.n })),
     area: field.area
   };

@@ -364,7 +364,8 @@ pakiet co sprite (alfa → belki, albedo, mapa powierzchni HullSurface, emisja, 
   poziom + faza / 100.
 - Presety TN mają mostek v 2 ze slotów (`SOCKET` w `hullDesignSystemSlots.js`), miejsca = strefy gry
   (`BRIDGE_LAYOUT_PROPOSALS`, `tests/bridgeLevels.test.mjs`): Custos −42, Hasta −64, Bellator −217, Citadella −339
-  (środek rufowego kasztelu — kratka i kapsuły kasztelu zdjęte), Colossus −150 (napis TERRA NOVA skrócony). Gniazdo
+  (środek rufowego kasztelu — kratka i kapsuły kasztelu zdjęte; od 2026-12-03 tylko w kreatorze: Citadella w grze to model
+  z Blendera ze sprite'em z rzutu, rama presetu `game: false`, gniazda presetu z kopii dawnych w `kreator-gniazda-tn.mjs`), Colossus −150 (napis TERRA NOVA skrócony). Gniazdo
   nie nachodzi na obudowę reaktora, zbiorniki, gniazda broni i dysze (test); przy zbiorniku zostaje rów dla rury paliwa
   (Hasta: mostek −64, przy −67 przyłącze zbiornika szło po płycie). Fregata z klocków ma dalej mostek v 0.
 - Demo: sekcja „MOSTEK 3D” w `dema/kreator-kadluba-webgpu.js` — mostki na belkach kadłuba projektu z gniazd v 2

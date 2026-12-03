@@ -34,8 +34,10 @@ test('steerHomingBullet: skręt ograniczony turnRate, prędkość własna zachow
 
 test('pętla pocisków: naprowadzanie pocisku z WeaponFx — tylko jawny turnRate i własny cel', () => {
   const loop = sliceFunction(html, 'function bulletsAndCollisionsStep(dt, emitTrails = true, trailDt = dt) {');
-  // Gałąź kanwy (dawna) dalej z zapasowym celem z namiaru gracza.
+  // Gałąź lekka (lekka rakieta `bulletRocket` — Osa, i pocisk sprzed gotowości obrazu 3D) dalej z zapasowym celem
+  // z namiaru gracza; od czyszczenia po 2D (2026-12-03) nie zależy od kanwy — `lightHoming`.
+  assert.match(loop, /const lightHoming = b\.bulletRocket === true \|\| !threeVisual;/);
   assert.match(loop, /if \(isTargetAlive\(target\)\) steerHomingBullet\(b, target, b\.turnRate \|\| SIDE_ROCKET_TURN_RATE, dt\);/);
-  // Gałąź WeaponFx: threeVisual, torpeda / rakieta, po homingDelay, turnRate > 0, własny cel.
-  assert.match(loop, /if \(threeVisual && \(b\.type === 'torpedo' \|\| b\.type === 'rocket'\) && b\.homingDelay <= 0 && b\.turnRate > 0\s*&& isTargetAlive\(b\.target\)\) \{\s*steerHomingBullet\(b, b\.target, b\.turnRate, dt\);/);
+  // Gałąź WeaponFx: pocisk z obrazem 3D (bez lekkiej rakiety), torpeda / rakieta, po homingDelay, turnRate > 0, własny cel.
+  assert.match(loop, /if \(!lightHoming && \(b\.type === 'torpedo' \|\| b\.type === 'rocket'\) && b\.homingDelay <= 0 && b\.turnRate > 0\s*&& isTargetAlive\(b\.target\)\) \{\s*steerHomingBullet\(b, b\.target, b\.turnRate, dt\);/);
 });

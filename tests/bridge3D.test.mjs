@@ -69,7 +69,7 @@ function kindZone(name) {
     return null;
   }
   const entry = BRIDGE_LAYOUT_PROPOSALS[k.hull];
-  return { def: entry.variants[entry.defaultVariant].find((z) => z.id === k.zoneId), hull: k.hull, kx: k.render[0] / k.png[0], ky: k.render[1] / k.png[1] };
+  return { def: entry.variants[k.variant || entry.defaultVariant].find((z) => z.id === k.zoneId), hull: k.hull, kx: k.render[0] / k.png[0], ky: k.render[1] / k.png[1] };
 }
 
 // Zasób rodzaju jak w Bridge3D.attach (bez three): model + emitery zapalone.
@@ -417,7 +417,10 @@ test('every model stands on its zone and its cell block fits the damage rows', (
     }
   }
   // Poziom III (krążownik) nie ma kadłuba TN, ale od E13 stoi na kadłubach ruchu (frachtowiec DZ, rafineria…).
-  assert.deepEqual([...covered].sort(), [...BRIDGE3D_KIND_ORDER].filter((k) => !NPC_KINDS.has(k)).sort(), 'każdy rodzaj modelu na kadłubie dema');
+  // Dawny mostek Reavera (`pirate_destroyer`, wariant strefy `dawny`): kadłub ma od 2026-12-03 sprite z rzutu modelu z Blendera
+  // i mostek poziomu I — rodzaj zostaje w atlasie bez kadłuba.
+  const LEGACY_KINDS = new Set(Object.keys(BRIDGE3D_KINDS).filter((k) => BRIDGE3D_KINDS[k].variant));
+  assert.deepEqual([...covered].sort(), [...BRIDGE3D_KIND_ORDER].filter((k) => !NPC_KINDS.has(k) && !LEGACY_KINDS.has(k)).sort(), 'każdy rodzaj modelu na kadłubie dema');
   // VII na drednocie kreatora: komórka siatki belek 15 j. (HULL_BODY_CONFIG.cellPx przy skali 1) — blok pod mapą wysokości
   // modelu (+ pierścień) mieści się w maxRows wierszach
   for (const name of NPC_KINDS) {

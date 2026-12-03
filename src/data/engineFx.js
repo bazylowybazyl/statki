@@ -231,7 +231,9 @@ const PLUME = Object.freeze({ mainLength: 0.6, mainWidth: 2.2, warpLength: 0.6 }
 
 export const ENGINE_FX_DEFAULTS = Object.freeze({
   atlas: Object.freeze({ mainNozzle: 140, ...PLUME, mainPalette: 'plazma', warpPalette: 'magenta' }),
-  terran_carrier: Object.freeze({ mainNozzle: 66, ...PLUME, ...TERRAN }),
+  // Citadella (model z Blendera citadella-tn, 2026-12-03): pięć dysz MAIN o promieniach 30 / 23 / 23 / 21 / 21 j. — średnio
+  // 47 j. średnicy = 94 px sprite'a z rzutu (2 px/j.), struga ~0,9 × wylotu jak flagowiec.
+  terran_carrier: Object.freeze({ mainNozzle: 84, ...PLUME, ...TERRAN }),
   terran_supercapital: Object.freeze({ mainNozzle: 58, ...PLUME, ...TERRAN }),
   // Flagowiec: siedem dysz MAIN o promieniu 33 j. (raport eksportu) — średnica 66 j. = 132 px sprite'a (2 px/j.).
   terran_flagship: Object.freeze({ mainNozzle: 120, ...PLUME, ...TERRAN }),
@@ -241,7 +243,8 @@ export const ENGINE_FX_DEFAULTS = Object.freeze({
   frigate: Object.freeze({ mainNozzle: 110, ...PLUME, ...TERRAN }),
   pirate_supercapital: Object.freeze({ mainNozzle: 100, ...PLUME, ...PIRATE }),
   pirate_battleship: Object.freeze({ mainNozzle: 105, ...PLUME, ...PIRATE }),
-  pirate_destroyer: Object.freeze({ mainNozzle: 115, ...PLUME, ...PIRATE }),
+  // Reaver z Blendera: dzwony r 8,3 j. (środkowy) i 6,6 j. (boczne) — średnica ~15 j. = 60 px sprite'a (4 px/j.).
+  pirate_destroyer: Object.freeze({ mainNozzle: 60, ...PLUME, ...PIRATE }),
   pirate_frigate: Object.freeze({ mainNozzle: 120, ...PLUME, ...PIRATE }),
   // Holownik serwisowy: bębny rufowe ~85 px płótna (sprite zastępczy — heavy_freighter_empty.png), napęd Terra Nova.
   service_tug: Object.freeze({ mainNozzle: 85, ...PLUME, ...TERRAN }),

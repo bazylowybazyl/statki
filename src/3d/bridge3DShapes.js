@@ -54,7 +54,8 @@ export const BRIDGE3D_EMIT = Object.freeze({ WINDOW: 0, BEACON: 1, STRIP: 2 });
 // i AO względem Bellatora (duże nadbudówki mają większe płyty).
 function kindSpec(index, o) {
   const entry = BRIDGE_LAYOUT_PROPOSALS[o.hull];
-  const list = entry?.variants?.[entry.defaultVariant] || [];
+  // `variant` — strefa z innego wariantu niż domyślny (dawny mostek Reavera: kadłub ma dziś sprite z rzutu modelu z Blendera)
+  const list = entry?.variants?.[o.variant || entry.defaultVariant] || [];
   const zone = list.find((z) => z.id === o.zone) || null;
   if (!zone) throw new Error(`brak strefy ${o.hull}/${o.zone} w BRIDGE_LAYOUT_PROPOSALS`);
   const size = getHullRenderSize(o.profile, o.png[0], o.png[1]);
@@ -66,6 +67,7 @@ function kindSpec(index, o) {
     index,
     label: o.label,
     hull: o.hull,
+    variant: o.variant || null,
     zoneId: zone.id,
     role: zone.role || 'primary',
     zoneAspect: zone.w / zone.h,
@@ -137,7 +139,7 @@ const KIND_DEFS = [
   ['atlas_main', { label: 'Atlas — mostek rufowy', hull: 'atlas', zone: 'mostek_rufowy', png: [3747, 1677], profile: 'atlas', capacity: 160, detail: 1 }],
   ['atlas_backup', { label: 'Atlas — mostek zapasowy', hull: 'atlas', zone: 'mostek_zapasowy', png: [3747, 1677], profile: 'atlas', capacity: 160, detail: 1 }],
   ['pirate_frigate', { label: 'Fregata piratów — mostek', hull: 'pirate_frigate', zone: 'mostek', png: [1942, 809], profile: 'pirate_frigate', capacity: 256 }],
-  ['pirate_destroyer', { label: 'Niszczyciel piratów — mostek', hull: 'pirate_destroyer', zone: 'mostek', png: [1840, 854], profile: 'pirate_destroyer', capacity: 256 }],
+  ['pirate_destroyer', { label: 'Niszczyciel piratów — mostek', hull: 'pirate_destroyer', zone: 'mostek', variant: 'dawny', png: [1840, 854], profile: 'pirate_destroyer', capacity: 256 }],
   ['pirate_supercapital', { label: 'Supercapital piratów — mostek', hull: 'pirate_supercapital', zone: 'mostek', png: [1671, 941], profile: 'pirate_supercapital', capacity: 64 }],
   ['megafreighter', { label: 'Megafrachtowiec — mostek lokomotywy', hull: 'megafreighter', zone: 'mostek', png: [1672, 941], profile: 'megafreighter', capacity: 32 }],
   // poziom VII (tylko NPC — drednot): NA KOŃCU listy — rodzaje I–VI i reszta zachowują numery i miejsca w atlasie wysokości
@@ -189,7 +191,7 @@ const TN_BRIDGE_HULLS = Object.freeze({
   custos: ['frigate', 'terran_frigate', [2400, 1792]],
   hasta: ['destroyer', 'terran_destroyer', [768, 573]],
   bellator: ['battleship', 'terran_battleship', [1158, 714]],
-  citadella: ['terran_carrier', 'terran_carrier', [1672, 941]],
+  citadella: ['terran_carrier', 'terran_carrier', [2160, 800]], // sprite z rzutu modelu citadella-tn (2026-12-03)
   colossus: ['terran_supercapital', 'terran_supercapital', [1672, 941]]
 });
 export function bridgeModelOnHull(name) {

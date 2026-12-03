@@ -48,7 +48,6 @@ export const isSim = (f) => WARSTWA_SYMULACJI.some((d) => f.startsWith(d)) || PL
 // Moduły renderu, które zostają na wątku głównym (kanwa 2D gry, sprite'y wieżyczek kanwy, szyna zderzeń) — § 2.1 uwagi,
 // § 2.4 („tylko moduły kanwy 2D”). Nie liczą się do „przenoszonych”.
 export const ZOSTAJE_NA_WATKU_GLOWNYM = Object.freeze(new Set([
-  'src/vfx/canvasParticleSystem.js',
   'src/vfx/collisionFx.js',
   'src/vfx/collisionSparks.js',
   'src/vfx/fighterSprite.js',

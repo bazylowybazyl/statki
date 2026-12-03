@@ -1577,7 +1577,9 @@ export const Bridge3D = {
         if (rec.emWas[i] && beforeLoss && ctx.flashes < MAX_ROOM_FLASHES_PER_FRAME && winFade > 0.05 && E.type[i] === BRIDGE3D_EMIT.WINDOW) {
           const wx = ox + ax * E.cx[i] + bx * E.cy[i];
           const wy = oy + ay * E.cx[i] + by * E.cy[i];
-          spawnBridgeRoomFlash(wx, -wy, rec.winColor, bridgeHullFxScale(host));
+          // kamery 3D i kamera pochylona: błysk na prawdziwej wysokości okna (jak emiter niżej); z góry — pasmo efektów
+          if (zMode) spawnBridgeRoomFlash(wx, -wy, rec.winColor, bridgeHullFxScale(host), MODEL_LIFT + sz * E.cz[i] + 0.02);
+          else spawnBridgeRoomFlash(wx, -wy, rec.winColor, bridgeHullFxScale(host));
           ctx.flashes++;
         }
         rec.emWas[i] = 0;

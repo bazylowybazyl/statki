@@ -25,6 +25,10 @@ const BB = await import('../src/game/shipBridgeBeams.js');
 const BRIDGE_KEY = { terran_frigate: 'frigate', terran_destroyer: 'destroyer', terran_battleship: 'battleship', terran_carrier: 'terran_carrier', terran_supercapital: 'terran_supercapital' };
 const TN_LEVEL = { custos: 1, hasta: 2, bellator: 4, citadella: 5, colossus: 6 };
 const zoneOf = (hull) => { const e = BRIDGE_LAYOUT_PROPOSALS[hull]; return e.variants[e.defaultVariant][0]; };
+// Kadłuby gry floty TN: ramy kreatora zgodne z grą (bez `game: false`) i Citadella z modelu z Blendera (od 2026-12-03 sprite
+// z rzutu citadella-tn.png, mostek i rdzeń na modelu — preset kreatora `citadella` zostaje przy dawnym sprite'cie).
+const SYNC_FRAMES = Object.entries(HD_TN_SPRITE_FRAMES).filter(([, f]) => f.game !== false);
+const GAME_HULLS = [...SYNC_FRAMES.map(([, f]) => f), { hull: 'terran_carrier', png: [2160, 800] }];
 const socketOf = (key) => normalizeHullDesign(hullDesignPreset(key)).modules.find((m) => m.type === 'bridge');
 
 test('poziomy mostka: sześć, obrys rośnie z poziomem, faza pokładu mniejsza od pół-wymiarów, model na poziom', () => {
@@ -62,7 +66,7 @@ test('model poziomu: obrys = obrys poziomu (pokład wypełnia strefę), z poziom
 });
 
 test('preset TN: gniazdo mostka (v 2) poziomu klasy = strefa gry (miejsce, obrys modelu / s, poziom)', () => {
-  for (const [key, f] of Object.entries(HD_TN_SPRITE_FRAMES)) {
+  for (const [key, f] of SYNC_FRAMES) {
     const m = socketOf(key);
     assert.ok(m && isBridgeSocket(m), `${key}: preset bez gniazda mostka v 2`);
     assert.equal(m.lv, TN_LEVEL[key], `${key}: poziom gniazda`);
@@ -130,7 +134,7 @@ test('gniazdo mostka TN w kreatorze nie nachodzi na inne moduły presetu (obudow
 });
 
 test('strefa mostka TN nie nachodzi na obudowę reaktora (1,2 obrysu), leży na prawdziwym kadłubie belkowym', () => {
-  for (const f of Object.values(HD_TN_SPRITE_FRAMES)) {
+  for (const f of GAME_HULLS) {
     const z = zoneOf(BRIDGE_KEY[f.hull]);
     const c = REACTOR_CORE_MARKERS[f.hull][0];
     const dx = Math.max(0, Math.abs(c.x - z.x) - z.w / 2), dy = Math.max(0, Math.abs(c.y - z.y) - z.h / 2);

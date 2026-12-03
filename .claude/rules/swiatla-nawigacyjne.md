@@ -35,7 +35,7 @@ paths:
 
 ## Reflektory otoczenia
 
-Generator z obrysu lamp (`computeAutoFloodMarkers`) nie ma z sześciu lamp obrysu: reflektory kadłubów, które je miały, stoją na stałe w `SHIP_FLOOD_LIGHTS` (Atlas, Citadella, Colossus po 5, Hasta 1 — miejsca i progi z dawnego obrysu), reszta floty ich nie ma, jak dotąd. Generator w grze działa tylko przy `autoFlood: true` w źródle (kreator); przycisk „wstaw” edytora dalej z niego korzysta.
+Generator z obrysu lamp (`computeAutoFloodMarkers`) nie ma z sześciu lamp obrysu: reflektory kadłubów, które je miały, stoją na stałe w `SHIP_FLOOD_LIGHTS` (Atlas, Citadella, Colossus po 5, Hasta 1 — miejsca i progi z dawnego obrysu; Citadella od 2026-12-03 przeniesiona na sprite z rzutu modelu), reszta floty ich nie ma, jak dotąd. Generator w grze działa tylko przy `autoFlood: true` w źródle (kreator); przycisk „wstaw” edytora dalej z niego korzysta.
 
 ## Zapis edytora
 

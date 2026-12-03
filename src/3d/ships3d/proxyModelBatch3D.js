@@ -15,7 +15,7 @@
 // bez DynamicDrawUsage, bez alokacji na klatkę.
 // ============================================================
 import * as THREE from 'three/webgpu';
-import { Fn, attribute, varying, vec3, positionLocal, normalLocal } from 'three/tsl';
+import { Fn, attribute, varying, vec3, float, positionLocal, normalLocal } from 'three/tsl';
 import { createShipMaterial } from './shipMaterials3D.tsl.js';
 import { applyModelSlabDepth } from './modelSlabDepth.js';
 import { zbierzZakres } from '../zakresyWysylki.js';
@@ -24,7 +24,9 @@ import { zbierzZakres } from '../zakresyWysylki.js';
  * Rekord proxy w buforze instancji (liczby float32):
  *   iPmPos  [0..3]   x, y (środek sprite'a względem początku partii, układ sceny: x, −y świata gry), z (0), k — skala
  *                    modelu (j. świata / j. modelu)
- *   iPmRot  [4..7]   cos θ, sin θ (θ = −kąt — obrót kadłuba w scenie, jak skóra sprite'a), indeks palety, rezerwa
+ *   iPmRot  [4..7]   cos θ, sin θ (θ = −kąt — obrót kadłuba w scenie, jak skóra sprite'a), indeks palety, ładunek
+ *                    schowany (1 — pusty przebieg: wierzchołki z atrybutem geometrii aCargo = 1 — kontenery i pokrywy
+ *                    ładowni, shipGlb.js — zapadają się w punkt, trójkąty bez pola nie rysują się)
  *   iPmSlab [8..11]  warstwa głębi (modelSlabDepth.js): zb, zt (z świata bryły), lo, hi
  */
 export const PROXY_MODEL_INST_STRIDE = 12;
@@ -37,19 +39,20 @@ export const PROXY_MODEL_INST_ATTRS = Object.freeze([
 /** Rekord proxy z pól obiektu `t` (bez wywołań z liczbami double — gorąca pętla klatki). */
 export function writeProxyModelInstance(data, o, t) {
   data[o] = t.x; data[o + 1] = t.y; data[o + 2] = 0; data[o + 3] = t.k;
-  data[o + 4] = t.cos; data[o + 5] = t.sin; data[o + 6] = t.palette; data[o + 7] = 0;
+  data[o + 4] = t.cos; data[o + 5] = t.sin; data[o + 6] = t.palette; data[o + 7] = t.hideCargo ? 1 : 0;
   data[o + 8] = t.zb; data[o + 9] = t.zt; data[o + 10] = t.lo; data[o + 11] = t.hi;
 }
 
 /** Pusty obiekt pól rekordu (writeProxyModelInstance). */
 export function proxyModelInstanceScratch() {
-  return { x: 0, y: 0, k: 1, cos: 1, sin: 0, palette: 0, zb: 0, zt: 1, lo: 0, hi: 1 };
+  return { x: 0, y: 0, k: 1, cos: 1, sin: 0, palette: 0, hideCargo: false, zb: 0, zt: 1, lo: 0, hi: 1 };
 }
 
 /** Lustro pozy wierzchołka (testy): lokalny (x, y, z) modelu → układ partii. */
-export function proxyModelVertexCpu(t, x, y, z) {
-  const lx = x * t.k, ly = y * t.k;
-  return [lx * t.cos - ly * t.sin + t.x, lx * t.sin + ly * t.cos + t.y, z * t.k];
+export function proxyModelVertexCpu(t, x, y, z, cargo = 0) {
+  const k = t.k * (1 - cargo * (t.hideCargo ? 1 : 0));
+  const lx = x * k, ly = y * k;
+  return [lx * t.cos - ly * t.sin + t.x, lx * t.sin + ly * t.cos + t.y, z * k];
 }
 
 // ---------------------------------------------------------------------------
@@ -63,7 +66,10 @@ function proxyModelGraph() {
   const iRot = attribute('iPmRot', 'vec4');
   const c = iRot.x, s = iRot.y;
   const rotZ = (v) => vec3(v.x.mul(c).sub(v.y.mul(s)), v.x.mul(s).add(v.y.mul(c)), v.z);
-  const position = Fn(() => rotZ(positionLocal.toVar()).mul(iPos.w).add(iPos.xyz))();
+  // ładunek schowany (pusty przebieg): wierzchołek kontenera / pokrywy (aCargo = 1) w środku instancji — mnożenie, nie
+  // select (pułapka 39 reguły webgpu-tsl)
+  const keep = float(1).sub(attribute('aCargo', 'float').mul(iRot.w));
+  const position = Fn(() => rotZ(positionLocal.toVar()).mul(iPos.w.mul(keep)).add(iPos.xyz))();
   const normal = Fn(() => rotZ(normalLocal.toVar()))();
   // Stałe na instancję (flat — bez interpolacji): paleta, warstwa głębi.
   const rot = varying(iRot, 'vPmRot').setInterpolation('flat');

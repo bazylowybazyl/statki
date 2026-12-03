@@ -63,7 +63,10 @@ export const HD_TN_SPRITE_FRAMES = Object.freeze({
   custos: Object.freeze({ hull: 'terran_frigate', png: [2400, 1792], s: 0.08, dx: -35.5, dy: -6.0 }),
   hasta: Object.freeze({ hull: 'terran_destroyer', png: [768, 573], s: 0.375, dx: 12.5, dy: 0.5 }),
   bellator: Object.freeze({ hull: 'terran_battleship', png: [1158, 714], s: 0.5389, dx: 0.5, dy: 1.0 }),
-  citadella: Object.freeze({ hull: 'terran_carrier', png: [1672, 941], s: 0.6459, dx: 1.5, dy: 12.0 }),
+  // Citadella: rama DAWNEGO sprite'a (terrancarrier.png) — od 2026-12-03 kadłub gry to model z Blendera citadella-tn ze
+  // sprite'em z rzutu, mostek i rdzeń gry stoją na modelu; preset kreatora zostaje przy dawnym obrysie i gniazdach
+  // (`game: false` — testy zgodności preset = gra go pomijają, gniazda kreatora: kopia w scripts/kreator-gniazda-tn.mjs).
+  citadella: Object.freeze({ hull: 'terran_carrier', png: [1672, 941], s: 0.6459, dx: 1.5, dy: 12.0, game: false }),
   colossus: Object.freeze({ hull: 'terran_supercapital', png: [1672, 941], s: 0.9330, dx: -0.5, dy: 2.0 })
 });
 // rdzeń w gnieździe obudowy (miejsce i promień z presetu)

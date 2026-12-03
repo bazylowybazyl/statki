@@ -72,7 +72,8 @@ export function resolveBridgeHullKey(entity) {
   if (type === 'supercapital') return 'terran_flagship';
   if (type === 'carrier') return 'terran_carrier';
   if (type === 'battleship') return 'battleship';
-  if (type === 'destroyer') return 'destroyer';
+  // niszczyciel piratów ma własny model (Reaver z Blendera, 2026-12-03) — rama `pirate_destroyer`
+  if (type === 'destroyer') return entity.isPirate === true ? 'pirate_destroyer' : 'destroyer';
   if (type.includes('frigate')) return 'frigate';
   return null;
 }

@@ -370,7 +370,7 @@ export function getWeaponTierForHull(hullProfileId) {
 // (terran_supercapital) zostaje w danych (kreator kadłubów, dawne zapisy), jak Atlas — poza rynkiem gracza (`npcOnly`).
 export const PIRATE_HULL_AS_TERRAN = Object.freeze({
   pirate_frigate: 'terran_frigate',
-  pirate_destroyer: 'terran_destroyer',
+  // (niszczyciel piratów — poza tabelą od 2026-12-03: własny model z Blendera `niszczyciel-piraci` na ramie `pirate_destroyer`)
   pirate_battleship: 'terran_battleship',
   pirate_supercapital: 'terran_flagship'
 });
@@ -403,7 +403,8 @@ export function resolveEntityHullProfileId(entity) {
   if (entity.activeHullId) return resolveHullRenderProfileId(entity.activeHullId);
   // NPC bez ramy: piraci na kadłubach TN (PIRATE_HULL_AS_TERRAN).
   if (type === 'battleship') return 'terran_battleship';
-  if (type === 'destroyer') return 'terran_destroyer';
+  // niszczyciel piratów ma własny model (Reaver z Blendera, 2026-12-03) — rama `pirate_destroyer`
+  if (type === 'destroyer') return entity.isPirate === true ? 'pirate_destroyer' : 'terran_destroyer';
   if (type.includes('frigate')) return 'terran_frigate';
   if (type === 'megafreighter' || type.startsWith('megafreighter_')) return 'megafreighter';
   // superkapitał TN i piracki — rama flagowca (flagowiec = dopracowany Colossus, 2026-12-03)
@@ -606,7 +607,7 @@ export const CAPITAL_SHIP_TEMPLATES = {
       accentColor: '#9dc5ff',
       engineColor: 'rgba(130,200,255,0.9)',
       hangarGlow: 'rgba(160,200,255,0.45)',
-      spriteSrc: 'src/assets/ships/terrancarrier.png',
+      spriteSrc: 'src/assets/ships/citadella-tn.png',
       spriteScale: 1.0,
       spriteRotation: 0,
       shieldRotation: Math.PI / 2,

@@ -75,7 +75,9 @@ function makeActor(id) {
     berthId: null, port: -1, berth: -1, time: 0,
     // poza w czasie gry (krok fizyki / klatka renderu)
     cx: 0, cy: 0, ca: 0, prevX: NaN, prevY: NaN, prevA: NaN,
-    hp: 0, maxHp: 0, hitAt: -Infinity, mode: null
+    hp: 0, maxHp: 0, hitAt: -Infinity, mode: null,
+    // pusty przebieg (kurs bez ładunku albo odlot po rozładunku) — model 3D bez kontenerów (ShipProxyBatch3D)
+    empty: false
   };
 }
 
@@ -165,6 +167,7 @@ export function syncTrafficBubble(tb, gameTime = tb.time) {
     a.phase = ACTOR_PHASES[data[o + F.PHASE]] || 'fly';
     a.flags = data[o + F.FLAGS];
     a.mode = (a.flags & ACTOR_FLAG.WARP) ? 'warp' : null;
+    a.empty = (a.flags & (ACTOR_FLAG.DEADHEAD | ACTOR_FLAG.DEPARTED)) !== 0;
     a.throttle = data[o + F.THROTTLE];
     a.dockTime = data[o + F.DOCK_TIME];
     a.speed = data[o + F.SPEED];
