@@ -1,24 +1,34 @@
 // Światło okrętów 3D — warianty na JEDNEJ zatrzymanej klatce gry (audyt 2026-12-03, src/3d/ships3d/shipLight3D.tsl.js):
 // gra wczytuje się raz (tryb gracza — render w workerze; wygląd ustawia kod w workerze: RenderWorkerHost.dev), flota TN obok gracza, a każdy kadr idzie
-// w każdym wariancie wyglądu (setShipModels3DLook: key, fill, spec, amb, self, grid, elev, aoDir; tonemap: aces | agx).
+// w każdym wariancie wyglądu (setShipModels3DLook: key, fill, spec, amb, self, grid, gridSun, gridGain, umbra, elev, aoDir,
+// lamp, beams; tonemap: aces | agx). Wariant = różnice wobec DAWNEGO wyglądu gry (GRA); domyślne warianty: `przed` —
+// wariant D z wypełnieniem w cieniu planety (stan sprzed „cień planety = czerń”), `czern` — czerń bez świateł siatki,
+// `nowy` — wygląd domyślny (czerń + własne lampy i światła efektów w cieniu).
 //
 //   node scripts/webgpu/swiatlo-okretow-gra.mjs [--out .tmp/swiatlo/strojenie] [--rozmiar 1600x900] [--query "izo=0"]
 //        [--kadry tnPancernik@2,gracz@1] [--warianty '<JSON {nazwa: {…look, ton}}>'] [--port 5465]
+//        [--gleboko 1]   gracz w głębi przestrzeni, w słońcu (bez flagi: start przy Ziemi, w cieniu planety)
 //
-// Wynik: <out>/<kadr>__<wariant>.png, <out>/raport.json (stan wyglądu i pipeline'y synchroniczne strony na koniec — ma być 0).
+// Wynik: <out>/<kadr>__<wariant>.png, <out>/raport.json: stan wyglądu, światła modeli i siatki w każdym wariancie,
+// różnice pikseli między wariantami kadru (`roznice`: w słońcu `przed` ↔ `nowy` ma być 0), pipeline'y synchroniczne
+// strony i workera na koniec — ma być 0.
 import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parseArgs, startVite, startChrome, attachLogs, waitFor, evaluate, screenshotPng, sleep, repo, osobneLosowanieUuid } from './wspolne.mjs';
+import { readPng } from './png.mjs';
 
 const args = parseArgs();
 const [W, H] = (args.rozmiar || '1600x900').split('x').map(Number);
 const out = resolve(repo, args.out || '.tmp/swiatlo/strojenie');
 const kadry = String(args.kadry || 'tnPancernik@2,gracz@1').split(',').filter(Boolean);
 // niebo odbić tylko z adresu (--query statkiNiebo=1) — w biegu się nie przełącza
-const GRA = { key: 1, fill: 1, spec: 1, amb: 1, self: 0, grid: 0, elev: 0, aoDir: 0, ton: 'aces' };
+const GRA = { key: 1, fill: 1, spec: 1, amb: 1, self: 0, grid: 0, gridSun: 0, gridGain: 1, umbra: 1, elev: 0, aoDir: 0, lamp: 1, beams: 1, ton: 'aces' };
+// wariant D audytu (SHIP_LIGHT_LOOKS.cycles bez czerni i świateł siatki)
+const D = { key: 1.5, fill: 0.45, spec: 1.5, amb: 0.45, self: 1, elev: 0.61, aoDir: 0.6 };
 const warianty = args.warianty ? JSON.parse(args.warianty) : {
-  A: {},
-  D: { key: 1.5, fill: 0.45, spec: 1.5, amb: 0.45, self: 1, elev: 0.61, aoDir: 0.6 }
+  przed: { ...D },
+  czern: { ...D, umbra: 0 },
+  nowy: { ...D, umbra: 0, grid: 1 }
 };
 mkdirSync(out, { recursive: true });
 const INJECT = readFileSync(join(repo, 'scripts/webgpu/harness-strona.js'), 'utf8');
@@ -28,7 +38,7 @@ const chrome = await startChrome({ width: W, height: H });
 const logs = await attachLogs(chrome);
 const { cdp } = chrome;
 const ev = (e, t = 180000) => evaluate(cdp, e, t);
-const report = { warianty: {}, kadry: [], bledy: [] };
+const report = { warianty: {}, kadry: [], swiatla: {}, roznice: {}, bledy: [] };
 const workerLogs = [];
 let msgId = 900000;
 cdp.on((msg) => {
@@ -141,7 +151,38 @@ try {
       await ev('window.__harness.step(4).then(() => true)');
       await sleep(900);
       await screenshotPng(cdp, join(out, `${name}__${wn}.png`));
-      console.log(name, wn, JSON.stringify(report.warianty[wn]));
+      // światła modeli i siatka w tej klatce (worker: dziennik konsoli; off: moduł strony)
+      const tag = `SWIATLA ${name}__${wn} `;
+      const code = `console.log(${JSON.stringify(tag)} + JSON.stringify({ modele: st.mods.models.shipModels3DStats().lights, siatka: Core3D.fx.grid.stats }));`;
+      const direct = await ev(`(async () => {
+        if (window.RenderWorkerHost) { window.RenderWorkerHost.dev({ eval: ${JSON.stringify(code)} }); return null; }
+        const m = await import('/src/3d/ships3d/shipModels3DGame.js');
+        return { modele: m.shipModels3DStats().lights, siatka: window.Core3D.fx.grid.stats };
+      })()`);
+      if (direct) report.swiatla[`${name}__${wn}`] = direct;
+      else {
+        await ev('window.__harness.step(2).then(() => true)');
+        await sleep(300);
+        const line = workerLogs.filter((l) => l.includes(tag)).pop();
+        try { report.swiatla[`${name}__${wn}`] = line ? JSON.parse(line.slice(line.indexOf(tag) + tag.length)) : null; } catch { report.swiatla[`${name}__${wn}`] = null; }
+      }
+      console.log(name, wn, JSON.stringify(report.warianty[wn]), JSON.stringify(report.swiatla[`${name}__${wn}`]));
+    }
+    // różnice pikseli między wariantami tego kadru (udział pikseli z różnicą > 2/255 i największa różnica kanału)
+    const names = Object.keys(warianty);
+    for (let a = 0; a < names.length; a++) {
+      for (let b = a + 1; b < names.length; b++) {
+        try {
+          const A = readPng(join(out, `${name}__${names[a]}.png`)), B = readPng(join(out, `${name}__${names[b]}.png`));
+          let n = 0, mx = 0;
+          for (let i = 0; i < A.data.length; i += 4) {
+            const d = Math.max(Math.abs(A.data[i] - B.data[i]), Math.abs(A.data[i + 1] - B.data[i + 1]), Math.abs(A.data[i + 2] - B.data[i + 2]));
+            if (d > 2) n++;
+            if (d > mx) mx = d;
+          }
+          report.roznice[`${name}: ${names[a]} ↔ ${names[b]}`] = { piksele: +(100 * n / (A.width * A.height)).toFixed(3), max: mx };
+        } catch (e) { report.roznice[`${name}: ${names[a]} ↔ ${names[b]}`] = String(e?.message || e); }
+      }
     }
     report.kadry.push(name);
     await ev('(window.__setGamePaused?.(false), true)');
@@ -163,7 +204,9 @@ try {
     await sleep(1500);
     for (const l of workerLogs.filter((l) => l.includes('DBG'))) console.log(l);
   }
-  await look({});
+  console.log('różnice:', JSON.stringify(report.roznice));
+  // na koniec wygląd domyślny gry (ostatni wariant listy bywa inny) i klatki w biegu — pipeline'y synchroniczne
+  await look({ ...D, umbra: 0, grid: 1 });
   await ev('window.__harness.step(30).then(() => true)');
   report.sync = await ev(`(() => (window.__harness?.pipes?.list || []).filter((p) => p.sync && !p.compute && !p.budowa).map((p) => p.nazwa))()`);
   console.log('pipeline-y sync strony:',report.sync.length, report.sync.slice(0, 10).join(' | '));

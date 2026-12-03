@@ -214,7 +214,10 @@ export function discSunVisibilityCpu(worldX, worldY, sunX, sunY, discs, count, d
 function sunMaskedDirect(model) {
   const direct = model.direct;
   model.direct = function sunShadowDirect(input, builder) {
-    input.lightColor = input.lightColor.mul(sunVisibility());
+    // Światła siatki efektów (Core3D.fx.grid — lampy i reflektory okrętów, błyski, wybuchy; węzeł GridLightsNode)
+    // to nie słońce: cień planety ich nie gasi (2026-12-03 — okręt w cieniu świeci własnymi światłami).
+    const ln = input.lightNode;
+    if (!(ln && ln.isGridLightsNode === true)) input.lightColor = input.lightColor.mul(sunVisibility());
     return direct.call(this, input, builder);
   };
   return model;

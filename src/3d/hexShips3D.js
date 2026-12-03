@@ -43,6 +43,7 @@ import { COLD_WRECK_CONFIG } from '../game/coldWrecks.js';
 import { HullLacquer, MAX_ENGINE_ZONES, computeEngineZones } from './hullLacquer.js';
 // Oświetlenie kadłubów v2 (2026-10-06): model PBR (hullLighting.js) i mapy powierzchni ze sprite'ów.
 import { HullLighting } from './hullLighting.js';
+import { MODEL_LIGHT_OWNER } from './fx/lightGrid.js';
 import { HullSurface } from './hullSurface.js';
 import { EngineFrame } from './engineFrame.js';
 import { MAIN_EXHAUST_PALETTES } from '../data/engineFx.js';
@@ -844,10 +845,12 @@ function createHullUniforms(entity, texture, normalTexture, shapeUniform, srcWid
       uLacquerWeight: { value: 0 },
       uLacquerGlint: { value: 1 },
       // Mapa ran (skóra belek, zadanie 18-C): slot puli (base, w, h, on) z HullDamageMap.bind,
-      // rozmiar kadłuba w świecie (szum brzegu rany), właściciel świateł siatki (0 = żaden).
+      // rozmiar kadłuba w świecie (szum brzegu rany), właściciel świateł siatki, których kadłub NIE bierze: światła
+      // własne modeli okrętów (shipModelLights3D.js — lampy pokładowe, reflektory, nawigacyjne) — skóra sprite'a liczy
+      // lampy swoje i sąsiadów z payloadu, z siatki byłyby drugi raz; światła efektów (0) i pola pasa (1…) zostają.
       uDmgSlot: { value: new THREE.Vector4(0, 1, 1, 0) },
       uDmgWorld: { value: new THREE.Vector2(1, 1) },
-      uGridOwner: { value: 0 },
+      uGridOwner: { value: MODEL_LIGHT_OWNER },
       // Siatka komórek kadłuba w uv sprite'a (komórki wzdłuż u, wzdłuż v; 0 — nieznana): płyty łat polowych roju
       // dronów naprawczych wyrównane do komórek (hexShips3D.tsl.js — wygląd łaty).
       uCellGrid: { value: new THREE.Vector2(0, 0) },

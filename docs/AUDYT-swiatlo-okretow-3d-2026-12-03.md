@@ -115,3 +115,62 @@ odbić — takim, jakie miały oceniane zrzuty (niebo Blendera: `?statkiNiebo=1`
 4. Okręty w cieniu planety (start przy Ziemi) — tu żaden z kroków nic nie zmienia; propozycja na później: kierunkowe
    chłodne „światło od planety” (jak „Odbicie” w scenach Blendera) tylko w cieniu — kilka działań na piksel.
 5. Oświetlenie wolumetryczne — nic nie dokładać (sceny Blendera go nie mają).
+
+## 7. Cień planety = czerń, światła własne (2026-12-03, wdrożone)
+
+Decyzja użytkownika: „cień planety = czarno, hull powinien być czarny i oświetlany tylko przez światła własne”. Stan
+i zasady — reguła `modele-3d`, punkty „CIEŃ PLANETY = CZERŃ, ŚWIATŁA WŁASNE” i „ŚWIATŁA WŁASNE MODELI W SIATCE”.
+
+Co się zmieniło (tylko materiały modeli okrętów, partie wież i dysz SIDE):
+
+- GŁĘBOKI CIEŃ = widoczność słońca z maski poniżej 0,45 (tarcza planety, księżyca, skały; mrok pola pasa). Tam gaśnie
+  światło pośrednie (rozproszone i odbicia z mapy otoczenia, AmbientLight) i chłodna poświata krawędzi sylwetki
+  z emisji materiału. Smuga cienia kadłuba (najwyżej 0,45) nie jest głębokim cieniem — tam i w słońcu wzory dają te
+  same liczby co wariant D. Pierwsza wersja gasiła wypełnienie proporcjonalnie do każdego cienia i zmieniała okręty
+  w słońcu: kamera pochylona kładzie na wysokie części modelu smugę własnego kadłuba (38% / 19% pikseli kadru różnych).
+- Światła siatki efektów na modelach są włączone, ale tylko w głębokim cieniu (bramka na piksel); maska słońca ich nie
+  gasi. Błyski efektów i dysze MAIN mają zanik skupiony do jądra jak na skórze sprite'a (bez tego rufa pancernika była
+  biała).
+- Modele dostały światła własne w siatce: lampy pokładowe z tabeli kadłuba (ciepłe plamy nad pokładem modelu, czerwone
+  w trybie bojowym, gasną z komórką kadłuba, zasilaniem i maskowaniem; zasięg najwyżej 8% długości kadłuba), reflektory
+  i błyski lamp nawigacyjnych (do 4 okrętów). W pasie światła pola dodaje pas jak dotąd.
+
+Wyniki w grze (`node scripts/webgpu/swiatlo-okretow-gra.mjs`, worker renderu, 1600 × 900; zrzuty `.tmp/umbra/`).
+Pomiar na bazie 03b1e0ef, gdzie niebo odbić Blendera było domyślne; od bfd5d847 domyślne jest dawne niebo, więc „przed”
+w cieniu jest ciemniejsze niż na tych zrzutach, a kolumna „przed ↔ czerń” zawyżona. „Czerń” i „nowy” od nieba nie zależą
+(w głębokim cieniu odbicia i rozproszone z mapy otoczenia są wygaszone). Przebieg po scaleniu bfd5d847 nie wystartował
+(przeglądarka harnessu przy maszynie zajętej w 100%) — do powtórzenia tym samym poleceniem:
+
+| Kadr | przed ↔ czerń | czerń ↔ nowy | lampy pokładowe / światła siatki |
+|---|---|---|---|
+| cień Ziemi, flagowiec zoom 0,45 | 83% pikseli | 1,6% | 35 / 57 |
+| cień Ziemi, flagowiec zoom 1,2 | 98% | 10,5% | 16 / 24 |
+| cień Ziemi, pancernik zoom 2 | 87–98% | 28–38% | 16 / 32 |
+| cień Ziemi, niszczyciel zoom 3 | 87% | 17,1% | 9 / 23 |
+| cień Ziemi, fregata zoom 3 | 64% | 5,8% | 8 / 27 |
+| słońce (`--gleboko 1`), flagowiec zoom 0,45 | — | przed ↔ nowy 0,005% pikseli, najwyżej 4 / 255 | 0 / 4 |
+| słońce, pancernik zoom 1,2 | — | przed ↔ nowy 3,6–4,7%; ten sam wariant dwa razy 17,7% (animacja tarcz i strug) | 0 / 1 |
+
+Pipeline'y synchroniczne strony i workera: 0 w każdym przebiegu. „Przed” w cieniu Ziemi to prawie biały kadłub (jasne
+niebo odbić Blendera z bazy 03b1e0ef × pełne wypełnienie w cieniu), „czerń” — kadłub czarny z emisją okien, dysz i lamp-billboardów, „nowy” —
+do tego ciepłe plamy lamp pokładowych, światło dysz na rufie i poświata lamp przy wieżach. Na flagowcu i pancerniku
+plamy są osobne; na niszczycielu (9 lamp na 249 j.) stykają się i pokład jest oświetlony prawie na całej długości —
+do oceny użytkownika (`DECK_GRID_LOOK.maxHullFrac`, `setShipModels3DLook({ lamp })`). Flota w trybie gracza:
+`node scripts/webgpu/statki3d-gra.mjs --query renderWorker=1` — 0 pipeline'ów synchronicznych na starcie i na końcu, bez
+błędów strony i workera.
+
+Koszt (`node scripts/webgpu/koszt-klatki.mjs --scena bitwa-duza --ab cienPlanety,swiatlaWlasne`, tryb off, 120 okrętów,
+bitwa w słońcu, czas rzeczywisty; CPU `Core3D.render` / GPU klatki [ms]):
+
+| Przebieg | A | B: cień planety (czerń + bramka świateł, w słońcu zamknięta) | B: światła własne także w słońcu |
+|---|---|---|---|
+| 1 (8 rund) | 4,73 / 1,169 | 5,24 / 1,153 | 4,42 / 1,161 |
+| 2 (16 rund; w trakcie ruszył harness innej sesji) | 5,54 / 1,227 | 5,65 / 1,220 | 6,01 / 1,238 |
+
+GPU bez różnicy (±0,02 ms). CPU: okna jednego wariantu rozrzucone 3,6–10,3 ms, a różnice wariantów zmieniają znak między
+przebiegami (+0,5 / +0,1 ms i −0,3 / +0,5 ms) — w granicy szumu. Drugi wariant B (światła własne i pętla siatki na
+wszystkich modelach także w słońcu) to górna granica kosztu w cieniu planety.
+
+Poza zakresem (zostaje jak było): mostki 3D, skóry sprite'a, proxy ruchu i odłamki trzymają w cieniu planety wypełnienie
+`sunFill` 0,4; cień ringu nie sięga okrętów (kanał powierzchni maski nie ma ringów); w smudze cienia kadłuba i skały
+okręt zostaje z wypełnieniem wariantu D.

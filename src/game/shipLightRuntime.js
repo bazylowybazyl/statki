@@ -1017,6 +1017,65 @@ export function buildNavLightClusters(entities, options = {}) {
   return out;
 }
 
+// LAMPY POKŁADOWE W ŚWIECIE GRY (2026-12-03, modele okrętów w cieniu planety — „kadłub czarny, oświetlany tylko przez
+// światła własne”): skóra sprite'a liczy lampy pokładowe sama (typ 4 payloadu własnego kadłuba), model 3D okrętu bierze
+// je z siatki świateł (lightGrid.addShipDeckLights). Rekordy { x, y, radiusWorld, rangeWorld, d, seed, kind } w
+// `options.out` (pula przypięta do tablicy — bez alokacji po rozbiegu), poza jak emitery reflektorów
+// (options.getPosition / getAngle). Lampę zgaszonej komórki kadłuba odsiewa blok lamp (getEntityLights — mocowania).
+function deckLampRecord(pool, n) {
+  let r = pool[n];
+  if (r === undefined) r = pool[n] = { owner: null, x: 0, y: 0, radiusWorld: 0, rangeWorld: 0, d: 0, seed: 0, kind: 0 };
+  return r;
+}
+export function buildDeckLightWorldLamps(entity, options = {}) {
+  const out = Array.isArray(options.out) ? options.out : [];
+  out.length = 0;
+  if (!entity || entity.dead) return out;
+  const decks = getEntityLights(entity)[DECK_KIND] || EMPTY_DECK;
+  if (!decks.length) return out;
+  const pool = recordPool(out);
+  const hp = getEntityLightScale(entity, _hpScaleB);
+  const sp = getEntitySpriteScale(entity, options, _spScaleB);
+  const pos = getEntityPosition(entity, options, _posB);
+  const angle = getEntityAngle(entity, options);
+  const c = Math.cos(angle);
+  const s = Math.sin(angle);
+  const worldScale = (Number(hp.uniform) || 1) * (Number(sp.uniform) || 1);
+  for (let i = 0; i < decks.length; i++) {
+    const m = decks[i];
+    const lx = m.x * hp.x * sp.x;
+    const ly = m.y * hp.y * sp.y;
+    const rec = deckLampRecord(pool, out.length);
+    rec.x = pos.x + lx * c - ly * s;
+    rec.y = pos.y + lx * s + ly * c;
+    rec.radiusWorld = Math.max(1, Number(m.radius) || 4) * worldScale;
+    rec.rangeWorld = rec.radiusWorld * DECK_LIGHT_LOOK.spread;
+    rec.d = m.d;
+    rec.seed = m.seed;
+    rec.kind = m.deckKind;
+    out.push(rec);
+  }
+  return out;
+}
+
+const _deckCh = {};
+/**
+ * Jasność lampy pokładowej z kanałów zasilania okrętu — jak typ 4 w shaderze kadłuba (hexShips3D.tsl.js), bez wzoru
+ * migotania świetlówki: kanał lamp × fala od reaktora (`d` lampy 0..1, miękkość czoła `edge` = SHIP_POWER_TUNE.waveEdge)
+ * × migotanie po trafieniu dużego kalibru. Encja bez stanu zasilania — 1.
+ */
+export function entityDeckLightGain(entity, d, edge = 0.12) {
+  const pw = entity?.shipPower;
+  const f = Number(entity?.__powerFlick) || 0;
+  let g = 1;
+  if (pw) {
+    shipPowerLook(pw.state, Number(pw.t) || 0, _deckCh);
+    const w = Math.min(1, Math.max(0, (_deckCh.front - (Number(d) || 0)) / Math.max(1e-3, edge) + 0.5));
+    g = _deckCh.flood * w * w * (3 - 2 * w);
+  }
+  return f > 0 ? g * (1 - 0.75 * Math.min(1, f)) : g;
+}
+
 function smoothstep01(edge0, edge1, value) {
   const span = edge1 - edge0;
   if (!(span > 0)) return value >= edge1 ? 1 : 0;
