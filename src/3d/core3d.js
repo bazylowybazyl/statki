@@ -1517,6 +1517,8 @@ export const Core3D = {
     this.bloomPass = bloom;
     this._postUniforms = uniforms;
     this._postBezBloomu = postBezBloomu;
+    // Krzywa tonów (próba A/B 2026-12-03): ?ton=agx — AgX z lookiem kontrastu zamiast ACES gry (uniform, bez przebudowy).
+    if (/[?&]ton=agx(?:&|$)/.test(String(RenderWorld.pageSearch || ''))) this.setToneMapping({ mode: 'agx' });
     // Pamięć szumu mgły wojny (fogOfWarPost.js — kernel compute co 4 × 4 px, „uber” czyta teksturę): ta sama
     // tekstura i uniformy co oba pipeline'y postu.
     this._fogCache = uniforms.uFogCache ? new FogNoiseCache(uniforms) : null;
@@ -2034,6 +2036,18 @@ export const Core3D = {
   // odbiorcy). W WebGPU odświeżanie mapy jest per światło (renderer.shadowMap ma
   // tylko enabled / type): autoUpdate = false, własny węzeł cienia (PassShadowNode)
   // i odświeżenie przed passem ortho i FG z warstwami passa, jak na WebGL (zadanie 23).
+  // Krzywa tonów postu (próba A/B 2026-12-03, docs/AUDYT-swiatlo-okretow-3d-2026-12-03.md): mode 'aces' (gra) | 'agx'
+  // (AgX three z lookiem kontrastu Blendera — kolorGry.js agxGry), exposure — mnożnik przed AgX, contrast — look.
+  setToneMapping({ mode, exposure, contrast } = {}) {
+    const u = this._postUniforms?.uToneMap;
+    if (!u) return null;
+    const v = u.value;
+    if (mode === 'agx' || mode === 'aces') v.x = mode === 'agx' ? 1 : 0;
+    if (Number.isFinite(exposure) && exposure > 0) v.y = exposure;
+    if (Number.isFinite(contrast) && contrast > 0) v.z = contrast;
+    return { mode: v.x > 0.5 ? 'agx' : 'aces', exposure: v.y, contrast: v.z };
+  },
+
   setSunShadowLight(light) {
     this._sunShadowLight = (light && light.isLight && light.shadow) ? light : null;
     if (!this._sunShadowLight) return;

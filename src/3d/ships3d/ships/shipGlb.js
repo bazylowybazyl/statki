@@ -540,6 +540,8 @@ export function shipGlbHull(id, data, spec = {}, lods = null) {
     source: 'glb',
     file: SHIP_GLB_MODELS[id]?.file || null,
     mounts: [], nozzles: [], rcs: [], hangars: [], lights: [], bridges: [], hexlanceMuzzle: null,
+    // mapa wysokości rzutu z góry (x0, y0, cell, W, H, top, bot) — też cień własny modelu (shipLight3D.tsl.js)
+    heightMap: hm,
     heightAt: (x, y) => sampleMap(hm, hm.top, x, y),
     bottomAt: (x, y) => sampleMap(hm, hm.bot, x, y),
     contains: (x, y) => Number.isFinite(sampleMap(hm, hm.top, x, y))

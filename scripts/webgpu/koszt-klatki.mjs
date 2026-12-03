@@ -69,7 +69,13 @@ const WARIANTY = {
   // po przełączeniu czeka, aż skóry poziomu się zbudują (budowa porcjami w klatkach). Tylko tryb off (moduł strony).
   lod0: `(on) => window.__kosztLod(0, on)`,
   lod1: `(on) => window.__kosztLod(1, on)`,
-  lod2: `(on) => window.__kosztLod(2, on)`
+  lod2: `(on) => window.__kosztLod(2, on)`,
+  // Światło modeli okrętów (src/3d/ships3d/shipLight3D.tsl.js, audyt 2026-12-03): B = proporcja „Cycles” (klucz, wypełnienie,
+  // odbicia — same mnożniki), B = cień własny z mapy wysokości (marsz 20 próbek na piksel kadłuba), B = AgX w poście.
+  swiatloCycles: `(on) => import('/src/3d/ships3d/shipModels3DGame.js').then((m) => m.setShipModels3DLook(on
+    ? { key: 2.6, fill: 0.32, spec: 1.5, amb: 0.35 } : { key: 1, fill: 1, spec: 1, amb: 1 }))`,
+  cienWlasny: `(on) => import('/src/3d/ships3d/shipModels3DGame.js').then((m) => m.setShipModels3DLook({ self: on ? 1 : 0 }))`,
+  tonAgx: `(on) => window.Core3D.setToneMapping({ mode: on ? 'agx' : 'aces' })`
 };
 // Pomocnik wariantów lod*: wymuszenie ustawia tylko wariant B, zdejmuje tylko ten, który je ustawił (kilka wariantów lod
 // w jednym --ab). Czekanie na skóry — stan kolejki modułu (limit awaryjny 20 s).

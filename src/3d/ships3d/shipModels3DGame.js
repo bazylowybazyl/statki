@@ -45,6 +45,10 @@ import {
   SLAB_NOZZLE_ON_MODEL, SLAB_NOZZLE_ON_SPRITE
 } from './modelSlabDepth.js';
 import { applySunShadowToBuiltinMaterial } from '../sunShadowMask.js';
+// Światło modeli „bliżej Cycles” (2026-12-03): proporcja klucz / wypełnienie, niebo odbić, cień własny z mapy wysokości.
+import {
+  applyShipLighting, hullSelfShadowNode, hullHeightTexture, setShipSunSource, shipEnvColorNode, setShipLightLook, shipLightLook
+} from './shipLight3D.tsl.js';
 import { HullBodies, hullSpriteRotation } from '../../game/hullBodies.js';
 import { HullDamageMap } from '../hullDamageMap.js';
 import { sceneOriginNearCamera } from '../sceneOrigin.js';
@@ -194,11 +198,33 @@ function loadImage(src) {
   return loadImageBitmap(src).catch(() => { throw new Error(`sprite ${src}`); });
 }
 
-// Materiał modelu w grze: mapa otoczenia, maska słońca (cień planet i ringu), głębia w warstwie.
-function gameMaterial(mat) {
+// Materiał modelu w grze: mapa otoczenia, maska słońca (cień planet i ringu), światło modeli (shipLight3D.tsl.js — z cieniem
+// własnym z mapy wysokości: jeden węzeł na wszystkie kadłuby, wartości per model / obiekt), głębia w warstwie.
+let _selfShadow = null;
+function selfShadowNode() {
+  if (!_selfShadow) _selfShadow = hullSelfShadowNode();
+  return _selfShadow;
+}
+setShipSunSource(() => Core3D._sunShadowLight || null);
+function gameMaterial(mat, { self = true } = {}) {
   applyShipEnv(mat);
   applySunShadowToBuiltinMaterial(mat);
+  applyShipLighting(mat, { selfShadow: self ? selfShadowNode() : null });
   applyModelSlabDepth(mat);
+  return mat;
+}
+
+// Mapa wysokości modelu (cień własny): tekstura R16F raz na model, w `material.uniforms` każdego klonu modelu.
+function heightOf(m) {
+  if (m.height === undefined) m.height = hullHeightTexture(m.hull?.heightMap) || null;
+  return m.height;
+}
+function attachHeight(mat, m) {
+  if (!mat || !mat.uniforms) return mat;
+  const h = heightOf(m);
+  mat.uniforms.hullHeight = { value: h ? h.texture : null };
+  mat.uniforms.hullHeightRect = { value: h ? h.rect : null };
+  mat.uniforms.hullHeightInfo = { value: h ? h.info : null };
   return mat;
 }
 
@@ -311,6 +337,8 @@ function modelAssets(id) {
     || gameMaterial(createShipMaterial({ palette: m.hull.palette || null, shade: true, ..._shadeLook, name: `okręt 3D ${id}` }));
   m.skinMaterial = sharedModelMaterial(m.hull.palette, true)
     || gameMaterial(makeHullSkinMaterial(createShipMaterial({ palette: m.hull.palette || null, shade: true, ..._shadeLook, name: `okręt 3D ${id} (skóra)` })));
+  attachHeight(m.material, m);
+  attachHeight(m.skinMaterial, m);
   m.ready = true;
   // Model z Blendera nie ma pokładu ze sprite'a (barwy z palety materiałów pliku) — graf bez pokładu od razu.
   if (spec.sprite && RenderWorld.isBrowser && m.hull.source !== 'glb') {
@@ -355,6 +383,8 @@ function paintMaterials(m, paint) {
   if (!v) {
     const pal = SHIP_GLB_PALETTES[paint] || m.hull.palette;
     v = { material: sharedModelMaterial(pal, false) || m.material, skinMaterial: sharedModelMaterial(pal, true) || m.skinMaterial };
+    attachHeight(v.material, m);
+    attachHeight(v.skinMaterial, m);
     m.paints.set(paint, v);
   }
   return v;
@@ -567,6 +597,7 @@ function turretMaterial() {
     _turretMat = createTurretBatchMaterial();
     applyShipEnv(_turretMat);
     applySunShadowToBuiltinMaterial(_turretMat);
+    applyShipLighting(_turretMat);
   }
   return _turretMat;
 }
@@ -597,6 +628,7 @@ function nozzleMaterial() {
     _nozzleMat = createThrusterBatchMaterial();
     applyShipEnv(_nozzleMat);
     applySunShadowToBuiltinMaterial(_nozzleMat);
+    applyShipLighting(_nozzleMat);
   }
   return _nozzleMat;
 }
@@ -618,7 +650,8 @@ let SHIP3D_ENV_INTENSITY = 3.5; // A/B 2026-09-30: 1,6 — kadłub za ciemny w �
  * Strojenie wyglądu (konsola / harness): env — siła mapy otoczenia materiałów okrętów; tone / dirt / ao — siły tonu
  * paneli, brudu i AO wspólnych grafów modeli (uniformy, bez przebudowy).
  */
-export function setShipModels3DLook({ env, tone, dirt, ao } = {}) {
+export function setShipModels3DLook({ env, tone, dirt, ao, key, fill, spec, amb, self } = {}) {
+  setShipLightLook({ key, fill, spec, amb, self });
   if (Number.isFinite(env) && env >= 0) {
     SHIP3D_ENV_INTENSITY = env;
     for (const mm of _envMats) mm.envMapIntensity = env;
@@ -631,7 +664,7 @@ export function setShipModels3DLook({ env, tone, dirt, ao } = {}) {
     if (_proxyMat?.userData.uniforms?.[k]) _proxyMat.userData.uniforms[k].value = set[k];
   }
   const u = _sharedBases.values().next().value?.userData.uniforms;
-  return { env: SHIP3D_ENV_INTENSITY, tone: u?.tone.value ?? _shadeLook.tone, dirt: u?.dirt.value ?? _shadeLook.dirt, ao: u?.ao.value ?? _shadeLook.ao };
+  return { env: SHIP3D_ENV_INTENSITY, tone: u?.tone.value ?? _shadeLook.tone, dirt: u?.dirt.value ?? _shadeLook.dirt, ao: u?.ao.value ?? _shadeLook.ao, ...shipLightLook() };
 }
 /** Mapa otoczenia modeli okrętów dla materiału spoza modułu (drony naprawcze — src/3d/repair/repairDrones3D.js). */
 export function applyShip3DEnv(mat) { applyShipEnv(mat); }
@@ -654,14 +687,7 @@ function startShipEnv() {
       try {
         const envScene = new THREE.Scene();
         const m = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide });
-        m.colorNode = Fn(() => {
-          const d = normalize(positionLocal);
-          const up = d.z.mul(0.5).add(0.5);
-          const base = mix(vec3(0.010, 0.012, 0.020), vec3(0.060, 0.070, 0.100), up);
-          const band = exp(dot(d, normalize(vec3(0.25, 0.35, 0.9))).pow(2.0).mul(-6.0));
-          const warm = pow(max(dot(d, normalize(vec3(0.6, -0.4, 0.55))), 0.0), 6.0);
-          return base.add(vec3(0.020, 0.030, 0.060).mul(band)).add(vec3(0.45, 0.40, 0.32).mul(warm));
-        })();
+        m.colorNode = shipEnvColorNode();
         envScene.add(new THREE.Mesh(new THREE.SphereGeometry(100, 32, 16), m));
         const pm = new THREE.PMREMGenerator(Core3D.renderer);
         const rt = pm.fromScene(envScene, 0.04, 0.1, 1000);
@@ -847,6 +873,7 @@ function setInstanceModel(inst, id) {
   mesh.name = 'kadłub 3D';
   mesh.receiveShadow = true;
   mesh.userData.slab = inst.slab;
+  mesh.userData.hmScale = 1; // cień własny: geometria sztywna w układzie modelu
   mesh.layers.set(0);
   inst.modelGroup.add(mesh);
   inst.hullMesh = mesh;
@@ -939,7 +966,7 @@ function syncSkin(inst, hull) {
 // ---------------------------------------------------------------------------
 let _cutMat = null;
 function cutMaterial() {
-  if (!_cutMat) _cutMat = gameMaterial(makeHullCutMaterial());
+  if (!_cutMat) _cutMat = gameMaterial(makeHullCutMaterial(), { self: false });
   return _cutMat;
 }
 const CUT_DIRS = [1, 0, -1, 0, 0, 1, 0, -1];
@@ -1137,6 +1164,10 @@ export function syncShipModels3D(p) {
         setSlab(inst.slab, inst.assets.minZ * k, inst.assets.maxZ * k, slab);
         const skinned = syncSkin(inst, hull);
         if (inst.hullMesh) inst.hullMesh.visible = !skinned;
+        // cień własny (shipLight3D.tsl.js): pozycja geometrii → układ modelu; najmniejszy poziom szczegółów bez cienia
+        const hmOn = !am.lodGeo || inst.lod < 2;
+        if (inst.hullMesh) inst.hullMesh.userData.hmScale = hmOn ? 1 : 0;
+        if (inst.skinMesh) inst.skinMesh.userData.hmScale = hmOn ? 1 / (k || 1) : 0;
         syncCutWalls(inst, hull, skinned && _cfg.view3D);
         const lm = inst.lightMesh;
         if (lm) {

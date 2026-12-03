@@ -52,7 +52,7 @@ import {
   select, smoothstep, storage, texture, uint, uniform, uniformArray, uv, vec2, vec3, vec4
 } from 'three/tsl';
 import { uniformsAdapter, uniformNode } from './uniformy.js';
-import { acesGry, linearDoSrgb } from './kolorGry.js';
+import { acesGry, agxGry, linearDoSrgb } from './kolorGry.js';
 import { distortionOffset } from '../fx/distortion.js';
 import { RULON, rulonInverse } from '../warp/rulon.js';
 import { applyFogOfWar, createFogPostUniforms } from '../fog/fogOfWarPost.js';
@@ -212,6 +212,9 @@ export function createPostUniforms() {
     // Przygaszenie obrazu od efektów (Supernowa, zadanie 19 — Core3D.fx.post.exposure): tylko
     // w gałęzi efektów (są źródła zniekształceń), przy 1 wynik bit w bit jak bez mnożenia.
     uFxExposure: uniform(1.0),
+    // Krzywa tonów (próba A/B 2026-12-03, Core3D.setToneMapping / ?ton=agx): 0 — ACES gry, 1 — AgX z lookiem kontrastu
+    // (kolorGry.js agxGry); x — tryb, y — ekspozycja przed AgX, z — kontrast lookiem. Przy 0 obraz bit w bit jak dawniej.
+    uToneMap: uniform(new Vector4(0, 1.414, 1.4, 0)),
     // xy = środek (UV, v od dołu ekranu), z = promień w jednostkach osi v, w = siła
     uHeatSources: uniformArray(Array.from({ length: MAX_HEAT_HAZE_SOURCES }, () => new Vector4(2, 2, 0, 0)), 'vec4'),
     // kierunek wydechu dyszy w osiach kadru NA PŁASZCZYŹNIE gry (y w górę); (0, 0) = źródło izotropowe
@@ -255,6 +258,7 @@ export function createUberPost({ sceneTexture, bloomTexture = null, uniforms, di
   const uDistLayerOn = uniforms.uDistLayerOn ? uniformNode(uniforms.uDistLayerOn) : null;
   const uOverlayLayerOn = uniforms.uOverlayLayerOn ? uniformNode(uniforms.uOverlayLayerOn) : null;
   const uFxExposure = uniforms.uFxExposure ? uniformNode(uniforms.uFxExposure) : null;
+  const uToneMap = uniforms.uToneMap ? uniformNode(uniforms.uToneMap) : null;
   const uCloakView = uniforms.uCloakView ? uniformNode(uniforms.uCloakView) : null;
   // Mgła wojny — tylko z uniformami mgły (createPostUniforms); węzły po uniformNode.
   const fog = uniforms.uFogOn ? {} : null;
@@ -476,6 +480,15 @@ export function createUberPost({ sceneTexture, bloomTexture = null, uniforms, di
     // Wizjer maskowania gracza (na „szybie” — po rulonie, przed ACES); wyłączony = gałąź pominięta.
     if (uCloakView) applyCloakView(uCloakView, sceneColor, uvTex, uAspect);
 
+    if (uToneMap) {
+      const toned = vec3(0.0).toVar();
+      If(uToneMap.x.greaterThan(0.5), () => {
+        toned.assign(agxGry(sceneColor.rgb, uToneMap.y, uToneMap.z));
+      }).Else(() => {
+        toned.assign(acesGry(sceneColor.rgb));
+      });
+      return vec4(linearDoSrgb(toned), sceneColor.a);
+    }
     return vec4(linearDoSrgb(acesGry(sceneColor.rgb)), sceneColor.a);
   })();
 }
