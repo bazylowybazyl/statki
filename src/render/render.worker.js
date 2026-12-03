@@ -26,7 +26,7 @@ if (isWorker) {
     renderMode: 'msg', ticks: 0, waits: 0, abandoned: 0, rendered: 0, msgRenders: 0, msgLagSum: 0, msgN: 0,
     descriptors: [], topologies: [], coreDescs: new Map(), stationDescs: [], resources: [],
     dict: { values: [], value(c) { return c >= 0 ? this.values[c] : undefined; } },
-    cam: { x: 0, y: 0, zoom: 1, roll: 0, tilt: 0 }, cull: { x: 0, y: 0, halfW: 0, halfH: 0, drawHalfW: 0, drawHalfH: 0 },
+    cam: { x: 0, y: 0, zoom: 1, roll: 0, tilt: 0, mode: 'classic', position: { x: 0, y: 0, z: 0 }, quaternion: { x: 0, y: 0, z: 0, w: 1 }, fov: 0, near: 0, far: 0, viewDistance: 0 }, cull: { x: 0, y: 0, halfW: 0, halfH: 0, drawHalfW: 0, drawHalfH: 0 },
     sun: { x: 0, y: 0, r: 0 }, frames: 0, errors: 0,
     // strumień rozkazów (RW-40b): czytelnik pierścienia strony, pociski-lustra po slocie (SHOTS)
     cmd: null, cmdBuf: null, evFrame: -1, pageEv: new Float64Array(64).fill(-1), shots: [], shotList: [],
@@ -924,6 +924,34 @@ if (isWorker) {
     const cam = st.cam;
     cam.x = h[H.CAM_X]; cam.y = h[H.CAM_Y]; cam.zoom = h[H.CAM_ZOOM]; cam.roll = h[H.CAM_ROLL] || 0;   // obrót kadru (hipercruise — viewRoll.js)
     cam.tilt = h[H.CAM_TILT] || 0;   // pochylenie kamery (prototyp `?izo=` — viewRoll.js)
+    // KAMERA 3D (free3d — kamery Shift+K, kamera fabuły, kamera pilota myśliwca): poza perspektywy z HEAD strony
+    // (snapshotPack: CAM_MODE, CAM_POS / Q / FOV…). Core3D.syncCamera i moduły pytające isFreePerspectiveCamera
+    // (początek sceny, mostki, myśliwce, pył) biorą ją z tego samego obiektu kamery co w trybie off. Bez tego worker
+    // rysował kamerę 3D jako widok z góry (bez pochylenia), a HUD strony rzutował w perspektywie.
+    const free3d = h[H.CAM_MODE] === 1;
+    if (free3d) {
+      cam.mode = 'free3d';
+      const cp = cam.position, cq = cam.quaternion;
+      cp.x = h[H.CAM_POS_X]; cp.y = h[H.CAM_POS_Y]; cp.z = h[H.CAM_POS_Z];
+      cq.x = h[H.CAM_QX]; cq.y = h[H.CAM_QY]; cq.z = h[H.CAM_QZ]; cq.w = h[H.CAM_QW];
+      cam.fov = h[H.CAM_FOV]; cam.near = h[H.CAM_NEAR]; cam.far = h[H.CAM_FAR]; cam.viewDistance = h[H.CAM_VIEW_DIST];
+      // px ekranu na j. świata w punkcie płaszczyzny gry (LOD modeli i wież w perspektywie — jak shipModel3DZoomAt strony)
+      const z3 = st.zoom3d || (st.zoom3d = { ex: 0, ey: 0, ez: 0, fx: 0, fy: 0, fz: -1, focal: 1, near: 1 });
+      z3.ex = cp.x; z3.ey = cp.y; z3.ez = cp.z;
+      // przód kamery = −Z obrócone kwaternionem
+      z3.fx = -2 * (cq.x * cq.z + cq.w * cq.y);
+      z3.fy = -2 * (cq.y * cq.z - cq.w * cq.x);
+      z3.fz = -(1 - 2 * (cq.x * cq.x + cq.y * cq.y));
+      const fovRad = Math.max(1, Math.min(170, Number(cam.fov) || 58)) * Math.PI / 180;
+      z3.focal = (st.Core3D.height || 1080) * 0.5 / Math.tan(fovRad * 0.5);
+      z3.near = Math.max(0.01, Number(cam.near) || 1);
+      if (!st.zoomAt3d) {
+        st.zoomAt3d = (x, y) => {
+          const depth = (x - z3.ex) * z3.fx + (-y - z3.ey) * z3.fy + (0 - z3.ez) * z3.fz;
+          return depth > z3.near ? z3.focal / depth : 0;
+        };
+      }
+    } else if (cam.mode !== 'classic') cam.mode = 'classic';
     // kamera gry BEZ wstrząsu jako `RenderWorld.camera` workera (strona: window.camera; getter fasady czyta globalThis):
     // LOD strug MAIN za kadrem (prepareMainLod liczy ruch kadru z tej kamery — bez niej worker nie ciął strug nigdy),
     // kierunek słońca odłamków (hullDebris3D), tempo pasm olbrzymów gazowych (gasGiantAtmosphere) — jak w trybie off
@@ -1138,7 +1166,11 @@ if (isWorker) {
     } } catch (e) { modFail('bitwa w głębi', e); }
     try { if (worldBodiesOn) st.wbMods.w3d.syncWorldBodies3D(); } catch (e) { modFail('ciała świata', e); }
     if (!st.turrets) st.turrets = { recordsFor: (e) => { const a = st.turByEnt.get(e); return a && a.length ? a : null; } };
-    try { models.syncShipModels3D({ entities: rm.lists[L.SEEN_COLD], poseOf: st.playerPoseOf, turrets: st.turrets, inView: null, zoom: cam.zoom, zoomAt: null, dt }); } catch (e) { modFail('modele 3D', e); }
+    // kamera 3D: modele z prawdziwą głębią (bez ściśniętej warstwy widoku z góry) i LOD z rzutu perspektywy — jak strona
+    try {
+      models.setShipModels3DView(free3d);
+      models.syncShipModels3D({ entities: rm.lists[L.SEEN_COLD], poseOf: st.playerPoseOf, turrets: st.turrets, inView: null, zoom: cam.zoom, zoomAt: free3d ? st.zoomAt3d : null, dt });
+    } catch (e) { modFail('modele 3D', e); }
     try { const rs = st.repairSync; rs.dt = dt; rs.zoom = cam.zoom; rs.time = h[H.SIM_RENDER]; st.repairMods.drones.syncRepairDrones3D(rs); } catch (e) { modFail('drony 3D', e); }
     // poza renderu gracza (jak strona: window.__interpShipPose) — bez niej tarcza gracza drżała w ruchu
     try { shields.updateShields3D(dt, rm.lists[L.SEEN], st.players.playerPose); } catch (e) { modFail('tarcze', e); }
