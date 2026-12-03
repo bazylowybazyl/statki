@@ -38,11 +38,14 @@ test('sprite z kompozytora: płótno = nagłówek PNG, długość kadłuba w grz
 test('wpisy w tabelach gry: kadłub ruchu, edytor (dysze MAIN i SIDE), lampy, rama cywilna', () => {
   for (const id of WORK_HULL_IDS) {
     const v = WORK_HULLS[id];
-    assert.ok(TRAFFIC_HULLS[id]?.sprite.endsWith(`assets/ships/work/${v.key}.png`), `${id}: sprite`);
+    // sprite kadłuba ruchu = maska z rzutu modelu 3D (ruch cywilny tylko w 3D, 2026-12-03); sprite z kompozytora zostaje plikiem
+    // kreatora (assets/ships/work/)
+    assert.ok(TRAFFIC_HULLS[id]?.sprite.endsWith(`assets/ships/ruch/${id}.png`), `${id}: sprite`);
     assert.equal(resolveTrafficHullId(id), id);
     const ed = SHIP_EDITOR_DEFAULTS.ships[id];
     assert.ok(ed?.sideOnly, `${id}: wpis edytora cywilny`);
-    assert.deepEqual(ed.engines.main.map((m) => [m.x, m.y]), v.main.map(([x, y]) => [x, y]), `${id}: MAIN`);
+    // dysze MAIN wpisu edytora = dysze kadłuba ruchu (z modelu 3D — maska z rzutu modelu, 2026-12-03)
+    assert.deepEqual(ed.engines.main.map((m) => [m.x, m.y]), TRAFFIC_HULLS[id].main.map(([x, y]) => [x, y]), `${id}: MAIN`);
     assert.ok(ed.engines.side.length >= 2 && ed.engines.side.length % 2 === 0, `${id}: pary dysz SIDE`);
     assert.equal(new Set(ed.engines.side.map((s) => s.id)).size, ed.engines.side.length, `${id}: id dysz SIDE bez powtórzeń`);
     for (const s of ed.engines.side) assert.equal(s.deg, s.y < 0 ? 180 : 0, `${id}: wydech SIDE na swoją burtę`);

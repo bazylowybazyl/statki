@@ -4,8 +4,9 @@
 // mostka (resolveBridgeHullKey) i profil kadłuba (getNpcHullRenderProfileId w index.html).
 
 import { WORK_HULLS, WORK_HULL_IDS, workHullSpritePath } from '../../src/data/workHulls.js';
+import { TRAFFIC_HULL_LAYOUTS } from '../../src/data/trafficHullLayouts.js';
 
-export const BRIDGE_DEMO_HULLS = Object.freeze({
+const BRIDGE_DEMO_HULLS_BASE = Object.freeze({
   atlas: Object.freeze({
     key: 'atlas', label: 'Atlas', faction: 'atlas', sprite: 'assets/capital_ship_rect_v1.png', profile: 'atlas',
     npc: Object.freeze({ type: 'atlas', isPirate: false, shipFrame: 'atlas', mass: 800000 })
@@ -147,6 +148,17 @@ export const BRIDGE_DEMO_HULLS = Object.freeze({
     npc: Object.freeze({ type: id, isPirate: false, shipFrame: id, mass: 6000 + 4000 * WORK_HULLS[id].cls })
   })]))
 });
+
+// Kadłuby ruchu v2 z modelem 3D (ruch cywilny tylko w 3D, 2026-12-03): sprite (maska fizyki) = rzut modelu z góry
+// (src/data/trafficHullLayouts.js, assets/ships/ruch/) — strefy mostków liczone na tej masce.
+const rzutModelu = (id) => {
+  const m = /assets\/ships\/ruch\/[^/?#]+\.png/.exec(String(TRAFFIC_HULL_LAYOUTS[id]?.sprite || ''));
+  return m ? m[0] : null;
+};
+export const BRIDGE_DEMO_HULLS = Object.freeze(Object.fromEntries(Object.entries(BRIDGE_DEMO_HULLS_BASE).map(([id, h]) => {
+  const sprite = rzutModelu(id);
+  return [id, sprite ? Object.freeze({ ...h, sprite }) : h];
+})));
 
 export const BRIDGE_DEMO_ORDER = Object.freeze([
   'atlas', 'battleship', 'pirate_battleship', 'frigate', 'destroyer', 'terran_carrier', 'terran_supercapital', 'terran_flagship',

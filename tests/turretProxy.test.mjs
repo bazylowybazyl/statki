@@ -32,6 +32,14 @@ Core3D.isInitialized = true;
 Core3D.width = 1920;
 Core3D.height = 1080;
 ShipProxyBatch3D.setImageResolver((hullId) => ({ width: 64, height: 32, hullId }));
+// Ruch cywilny tylko w 3D (2026-12-03): proxy rysuje się wyłącznie modelem — modele „wczytane” (dane atrapy) po tym, jak
+// moduł modeli skończy własną próbę wczytania plików (w Node fetch pada).
+const { registerShipGlb, resetShipGlbs, loadShipGlbs, SHIP_GLB_MODELS } = await import('../src/3d/ships3d/ships/shipGlb.js');
+await loadShipGlbs().catch(() => {});
+resetShipGlbs();
+for (const id of Object.keys(SHIP_GLB_MODELS)) registerShipGlb(id, { position: new Float32Array(9), normal: new Float32Array(9),
+  uv: new Float32Array(6), mat: new Float32Array(3), cargo: new Float32Array(3), index: new Uint16Array([0, 1, 2]), vertexCount: 3,
+  triangleCount: 1, unknownMaterials: [], bounds: { min: [0, 0, 0], max: [1, 1, 1] } });
 
 test('rekordy wież proxy w pozie okrętu (obrót y w dół jak Turret2D), stały klucz kursu, zestaw po flagze piratów', () => {
   const cam = { x: 1000, y: 2000, zoom: 1 };

@@ -17,6 +17,7 @@
 // wpis — inna skala), worldWidth (skala bez profilu: szerokość płótna w j. świata), tiers }.
 
 import { TRAFFIC_HULLS } from '../../../data/trafficHulls.js';
+import { TRAFFIC_HULL_LAYOUTS } from '../../../data/trafficHullLayouts.js';
 import { SHIP_EDITOR_DEFAULTS } from '../../../data/hardpointEditorDefaults.js';
 import { ENGINE_FX_DEFAULTS } from '../../../data/engineFx.js';
 import { WORK_HULLS, WORK_HULL_IDS, workHullSpritePath } from '../../../data/workHulls.js';
@@ -50,7 +51,7 @@ const TRAFFIC_LABELS = {
 };
 
 // Ścieżki PNG w repo (TRAFFIC_HULLS ma URL-e modułu — tu ścieżki do testów, dema i generatora).
-const TRAFFIC_SPRITES = {
+const TRAFFIC_SPRITES_BASE = {
   inter_station_shuttle: 'assets/inter_station_shuttle.png',
   container_ship: 'assets/container_ship.png',
   long_haul_freighter: 'assets/long_haul_freighter.png',
@@ -78,6 +79,12 @@ const TRAFFIC_SPRITES = {
   colony_liner: 'assets/long_haul_freighter.png',
   ...Object.fromEntries(WORK_HULL_IDS.map((id) => [id, workHullSpritePath(id)]))
 };
+// Kadłub ruchu z modelem 3D (ruch cywilny tylko w 3D, 2026-12-03): sprite = rzut modelu (src/data/trafficHullLayouts.js) —
+// model z automatu (zapas, gdy pliku GLB brak) z obrysu tej maski.
+const TRAFFIC_SPRITES = Object.fromEntries(Object.entries(TRAFFIC_SPRITES_BASE).map(([id, path]) => {
+  const m = /assets\/ships\/ruch\/[^/?#]+\.png/.exec(String(TRAFFIC_HULL_LAYOUTS[id]?.sprite || ''));
+  return [id, m ? m[0] : path];
+}));
 
 // Promy z ludźmi (workforce W7): ten sam sprite co frachtowiec bazowy — obrys 3D bazowego.
 const TRAFFIC_OUTLINE_OF = {

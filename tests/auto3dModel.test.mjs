@@ -52,7 +52,7 @@ test('kadłuby: geometria poprawna, zamknięta objętość, skala = kadłub gry,
     const [W, H] = AUTO3D_OUTLINES[t.outlineOf || id].sprite;
     const want = t.worldWidth ? t.worldWidth / W : getHullRenderSize(t.profile, W, H).w / W;
     assert.ok(Math.abs(h.scale - want) < 1e-12 && Math.abs(autoHullScale(id) - want) < 1e-12, `${id}: skala`);
-    let vol = 0; let z0 = Infinity; let z1 = -Infinity; let x0 = Infinity; let x1 = -Infinity;
+    let vol = 0; let z0 = Infinity; let z1 = -Infinity; let x0 = Infinity; let x1 = -Infinity; let y0 = Infinity; let y1 = -Infinity;
     for (let tr = 0; tr < d.index.length; tr += 3) {
       const [a, b, c] = [d.index[tr], d.index[tr + 1], d.index[tr + 2]].map((i) => [d.position[i * 3], d.position[i * 3 + 1], d.position[i * 3 + 2]]);
       vol += (a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0])) / 6;
@@ -60,10 +60,14 @@ test('kadłuby: geometria poprawna, zamknięta objętość, skala = kadłub gry,
     for (let i = 0; i < d.position.length; i += 3) {
       x0 = Math.min(x0, d.position[i]); x1 = Math.max(x1, d.position[i]);
       z0 = Math.min(z0, d.position[i + 2]); z1 = Math.max(z1, d.position[i + 2]);
+      y0 = Math.min(y0, d.position[i + 1]); y1 = Math.max(y1, d.position[i + 1]);
     }
     assert.ok(vol > 0, `${id}: objętość ${vol} — ściany odwrócone`);
     assert.ok(x0 > -W / 2 - 60 && x1 < W / 2 + 1, `${id}: poza płótnem`);
-    assert.ok((z1 - z0) > (x1 - x0) * 0.05, `${id}: płaski (${(z1 - z0).toFixed(0)} px na ${(x1 - x0).toFixed(0)} px)`);
+    // ≥ 5% długości, a kadłub smukły — ≥ 15% szerokości (kadłuby ruchu z maską z rzutu modelu 3D: frachtowiec TN 5–9 : 1,
+    // 2026-12-03)
+    const span = Math.min(x1 - x0, (y1 - y0) * 3);
+    assert.ok((z1 - z0) > span * 0.05, `${id}: płaski (${(z1 - z0).toFixed(0)} px na ${(x1 - x0).toFixed(0)} × ${(y1 - y0).toFixed(0)} px)`);
     let deck = 0;
     for (let v = 0; v < d.vertexCount; v++) {
       if (d.mat[v] !== SHIP3D_MAT.DECK) continue;
