@@ -779,8 +779,6 @@ export const WeaponFx = {
     P.style = style;
     P.family = w.fx;
     P.x0 = sx; P.y0 = sy; P.x1 = ex; P.y1 = ey;
-    // Myśliwce 3D (E4): wysokość wylotu i końca (laser PD do maszyny w powietrzu, laser myśliwca); płaskie — 0.
-    P.z0 = z0; P.z1 = z1;
     writeCarrier(shooter, sx, sy, false, _carrier2);
     P.cvx = _carrier2.vx; P.cvy = _carrier2.vy; P.ct0 = _carrier2.t0; P.cclock = _carrier2.clock;
     P.width = cfg.width * (style === BEAM.PULSE ? Math.max(0.6, gameWidth / 5) : 1);
@@ -794,12 +792,18 @@ export const WeaponFx = {
     const nl = Math.sqrt(nx * nx + ny * ny);
     if (nl > 1e-6) { P.hnx = nx / nl; P.hny = ny / nl; } else { P.hnx = dist > 1e-6 ? -dx / dist : 0; P.hny = dist > 1e-6 ? -dy / dist : -1; }
     // obraz z wysokością: początek na wylocie lufy modelu, koniec — obraz rakiety (laser PD, pdTargetZOf) albo trafienie
-    // w daleką burtę na krawędzi pokładu; z góry oba 0 (rysunek i trafienie jak dawniej)
-    P.z0 = modelMuzzleAt(shooter, sx, sy);
-    let z1 = 0;
-    if (style === BEAM.PD && this.pdTargetZOf !== null && ModelHeight.active) z1 = Math.max(0, Number(this.pdTargetZOf(ex, ey)) || 0);
-    if (!(z1 > 0)) z1 = this._farSideLift(P.hitEntity, ex, ey, P.hnx, P.hny);
-    P.z1 = z1;
+    // w daleką burtę na krawędzi pokładu; z góry oba 0 (rysunek i trafienie jak dawniej).
+    // Myśliwce 3D (broń w 3D): wiązka z wysokością ROZGRYWKI (laser PD do maszyny w powietrzu, laser myśliwca — z0 / z1
+    // z rekordu ≠ 0) rysuje się od z0 do z1 bez podniesienia obrazu.
+    if (z0 !== 0 || z1 !== 0) {
+      P.z0 = z0; P.z1 = z1;
+    } else {
+      P.z0 = modelMuzzleAt(shooter, sx, sy);
+      let zEnd = 0;
+      if (style === BEAM.PD && this.pdTargetZOf !== null && ModelHeight.active) zEnd = Math.max(0, Number(this.pdTargetZOf(ex, ey)) || 0);
+      if (!(zEnd > 0)) zEnd = this._farSideLift(P.hitEntity, ex, ey, P.hnx, P.hny);
+      P.z1 = zEnd;
+    }
     P.seed = fxRandom.next() * 10;
     this.stats.pulses++;
   },
