@@ -148,6 +148,15 @@ przesunąć w scenie o −z·tg(tilt)·(sin r, cos r), z zostaje dla kolejności
   przy suficie domeny albo nad nim. Poprawka: domena na wysokości lufy.
 - **Iskry zderzeń kadłubów** (`sparkSystem3D.js`, z = 34, `sparks.js:127–130`): 22 j. nad szwem, na niszczycielu
   i fregacie ponad sylwetką.
+- **Drony naprawcze (R)** (`src/3d/repair/`, poza pierwotnym przeglądem): rig prowadzi drona na z od płaszczyzny gry
+  (praca 7, przelot 34 j.), a obraz rysował go na tym z — na flagowcu dron przy ranie ~50 j. niżej niż rana, przelot pod
+  pokładem; iskry spawu i zestrzelenia na z = 0, łuk palnika na stałym 14, błyski 18 / 30. Zrobione 2026-12-03:
+  z = pokład modelu pod dronem (`modelTopAt` celu i nosiciela) + z rigu, pułap przelotu nad wieżami i mostkiem,
+  wygładzenie per dron, efekty na wysokości pracy i drona (`repairDroneHeight.js`, reguła `drony-naprawcze`,
+  „WYSOKOŚĆ W OBRAZIE”). `naprawa-gra.mjs` (flagowiec, kamera pochylona): tryby off i worker — 0 błędów, 0 pipeline'ów
+  sync; spawające drony mają z obrazu − z rigu równe pokładowi modelu pod płytą (8 / 8; przy prostowaniu dron krąży —
+  do ~5 j. różnicy), przelot 140–160 px wyżej niż dawniej przy zoomie 2,2; z góry (`izo=0`) rekord instancji = z rigu
+  (0 rozbieżności), zrzuty z nową ścieżką i bez niej — 0 różnych pikseli. Zrzuty A/B `.tmp/naprawa/wys-off/*-ab*.png`.
 
 ## 4. Znaleziska — kształt (spłaszczenie ×0,77)
 
