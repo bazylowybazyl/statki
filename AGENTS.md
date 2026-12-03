@@ -172,6 +172,7 @@ Obowiązują w każdym obszarze — tu najczęściej psuje się grę „obok”.
 | `wybuchy-gaz` | Wybuchy WebGPU i gaz 3D: domeny, przeszkody, zbiorniki paliwa, dym zgniotu |
 | `flota-ai` | Szyk floty, formacje, omijanie przeszkód, rozkazy RTS, AI poza krokiem fizyki |
 | `mysliwce` | Myśliwce: pilot, role, bomby, eskadry gracza |
+| `pilot-mysliwca` | Gracz za sterami myśliwca (prototyp) |
 | `bron-gracza` | Zasięgi broni, kierowanie ogniem, celownik, tryby okrętu pod ŚPM |
 | `systemy-f` | Systemy F i modyfikatory okrętu |
 | `zasilanie-okretu` | Zasilanie okrętu: włącz / wyłącz (−), sygnatura i osłona gazu w wykrywaniu, lampy pokładowe, alarmy z kogutami, prąd z komory reaktora po siatce belek, światło bojowe floty, reflektor dziobowy (;) |

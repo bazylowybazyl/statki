@@ -1676,7 +1676,16 @@
       buildLaunchPlan
     } from "./src/game/fighterLaunch.js";
     // Pilot myśliwca (2026-10-14): mózg ustawia zamiar, krok fizyki liczy ruch z ograniczonym przeciążeniem.
-    import { stepFighterFlight, FIGHTER_FLIGHT_TUNE, bumpFighterFlightTune } from "./src/game/flight/fighterFlight.js";
+    import {
+      stepFighterFlight, FIGHTER_FLIGHT_TUNE, bumpFighterFlightTune, fighterFlightSpec, FIGHTER_MANEUVER_TUNE,
+      fighterManeuverKind, fighterDodgeCooldown
+    } from "./src/game/flight/fighterFlight.js";
+    // Pilotowanie myśliwca przez gracza (prototyp): wejście → zamiar pilota, kamera zza maszyny.
+    import {
+      FIGHTER_PILOT_TUNE, createFighterPilotState, resetFighterPilot, pilotAimFromScreen, pilotAimFromStick,
+      stepFighterPilot, requestPilotDodge, angleToDir
+    } from "./src/game/fighterPilot.js";
+    import { PILOT_CAMERA_TUNE, createPilotCamera, resetPilotCamera, stepPilotCamera } from "./src/game/pilotCamera.js";
     // Pionowy pas kadłuba (myśliwce 3D, E3): prześwit AI myśliwców, separacja myśliwiec–okręt; E4 — pas trafień.
     import { hullBandOf } from "./src/data/hullBands.js";
     // Broń w 3D (myśliwce 3D, E4): pocisk z rozgrywką 3D (pas kadłuba, kula myśliwca), wyprzedzenie 3D, torpeda lotnicza.
@@ -1684,7 +1693,7 @@
       WEAPONS3D_TUNE, WEAPONS3D_STATS, isCraft, craftZ, flatShotReaches, bandSpan, segmentSphereToi, leadAim3D,
       shipAimHeight, torpedoDescentVz, craftFuseRadius
     } from "./src/game/weapons3D.js";
-    import { FIGHTER_AI_TUNE } from "./src/ai/fighterAI.js";
+    import { FIGHTER_AI_TUNE, runPilotedFighterTick, fighterNoseOnTarget, nextGunCooldown } from "./src/ai/fighterAI.js";
     import {
       getCallInHullFrame,
       getCallInSpawnPolicy,
@@ -9561,6 +9570,519 @@
     }
     window.callServiceTug = callServiceTug;
 
+    // ============== PILOTOWANIE MYŚLIWCA PRZEZ GRACZA (prototyp 2026-12-03 — reguła `mysliwce`, „Pilotowanie przez gracza”) ==============
+    // Backspace (akcja `fighter.pilot`): gracz siada za sterami jednej maszyny ze swoich eskadr (Z — start z hangarów;
+    // bez maszyn w powietrzu Backspace sam je wypuszcza i przejmuje pierwszą), drugi raz — wraca na okręt. Za sterami:
+    //   mysz — nos goni kursor (kamera zza maszyny, środek kadru = kierunek lotu), W / S albo kółko — dźwignia ciągu,
+    //   Q / E — beczka, A / D — unik w bok, LPM — działko, PPM — rakieta / torpeda / bomba maszyny.
+    // Wejście idzie na ZAMIAR tego samego pilota co AI (src/game/fighterPilot.js → src/game/flight/fighterFlight.js) —
+    // te same granice lotu; mózg tej maszyny zastępuje takt `runPilotedFighterTick` (sama przeszkoda-kadłub). Okręt
+    // gracza nie dostaje w tym czasie wejścia lotu (stoi albo leci swoim autopilotem), grupy na auto strzelają dalej,
+    // grupa w ręku milczy. Kamera: src/game/pilotCamera.js → View3D (tryb 'pilot') i kamera free3d Core3D — ta sama
+    // droga co kamera fabuły. Wyłącznik: `?pilot=0`. Strojenie: window.FighterPilotTune / FighterManeuverTune /
+    // PilotCameraTune.
+    const FIGHTER_PILOT_ON = !/[?&]pilot=0\b/.test(location.search);
+    window.FighterPilotTune = FIGHTER_PILOT_TUNE;
+    window.FighterManeuverTune = FIGHTER_MANEUVER_TUNE;
+    window.PilotCameraTune = PILOT_CAMERA_TUNE;
+    // Akcje głównego keydown czynne za sterami maszyny (akcje okrętu milczą).
+    const PILOT_KEY_ACTIONS = new Set(['fighter.pilot', 'pilot.dodgeLeft', 'pilot.dodgeRight', 'ui.pause', 'ui.perf', 'ui.journal']);
+    const PILOT_DOCTRINE_RANK = { fighter: 0, interceptor: 0, strike: 1, gunship: 2, torpedo: 3, bomber: 3 };
+    const _pilotSt = createFighterPilotState();
+    const _pilotCam = createPilotCamera();
+    const _pilotCamIn = { dt: 0, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, mvx: 0, mvy: 0, mvz: 0, speedK: 0, radius: 12, aspect: 16 / 9 };
+    const _pilotCoreCam = { x: 0, y: 0, zoom: 1, mode: 'free3d', position: { x: 0, y: 0, z: 0 }, quaternion: { x: 0, y: 0, z: 0, w: 1 }, fov: 52, near: 6, far: 4e7 };
+    const _pilotRay = { ox: 0, oy: 0, oz: 0, dx: 1, dy: 0, dz: 0 };
+    const _pilotPose = { x: 0, y: 0, z: 0, angle: 0 };
+    const _pilotPose2 = { x: 0, y: 0, z: 0, angle: 0 };
+    const _pilotScr = { x: 0, y: 0, depth: 0, scale: 0, visible: false };
+    const _pilotScr2 = { x: 0, y: 0, depth: 0, scale: 0, visible: false };
+    const _pilotLead = new Float64Array(4);
+    const FighterPilot = {
+      active: false,
+      craft: null,
+      savedAi: null,
+      /** s — czekanie na pierwszą maszynę po starcie z hangarów (Backspace bez maszyn w powietrzu). */
+      pending: 0,
+      /** Spusty myszy: LPM — działko, PPM — rakieta / torpeda / bomba. */
+      fire: false,
+      secondary: false,
+      /** Cel działka w stożku nosa i cel rakiety / torpedy (wybór co kilka kroków fizyki). */
+      target: null,
+      secTarget: null,
+      /** Kierunek spod kursora (układ gry) — wróg bliżej kursora wygrywa wybór celu. */
+      aimX: 1, aimY: 0, aimZ: 0, aimOn: false,
+      pickN: 0,
+      /** s — ile jeszcze widać podpowiedź klawiszy po przejęciu sterów. */
+      hintT: 0,
+      get state() { return _pilotSt; },
+      get camera() { return _pilotCam; },
+      toggle() { pilotToggle(); },
+      enter(c) { return pilotEnter(c); },
+      exit(msg = '') { pilotExit(msg); }
+    };
+    window.FighterPilot = FighterPilot;
+
+    /** Maszyna do przejęcia: z eskadr gracza w powietrzu, myśliwce przed bombowcami, najbliżej kursora. */
+    function pilotPickCraft() {
+      pruneSquadList();
+      const list = SQUAD.list;
+      const mw = screenToWorld(mouse.x, mouse.y);
+      let best = null;
+      let bestRank = 99;
+      let bestD = Infinity;
+      for (let i = 0; i < list.length; i++) {
+        const f = list[i];
+        if (!f || f.dead || f.removed || f.fighter !== true || f.__landed || f.__warpReturn) continue;
+        const rank = PILOT_DOCTRINE_RANK[f.fighterDoctrine] ?? 1;
+        const dx = f.x - mw.x;
+        const dy = f.y - mw.y;
+        const d = dx * dx + dy * dy;
+        if (rank < bestRank || (rank === bestRank && d < bestD)) { best = f; bestRank = rank; bestD = d; }
+      }
+      return best;
+    }
+
+    function pilotEnter(c) {
+      if (!c || c.dead || c.fighter !== true) return false;
+      const P = FighterPilot;
+      if (P.active) pilotExit('');
+      P.craft = c;
+      P.active = true;
+      P.pending = 0;
+      P.fire = false;
+      P.secondary = false;
+      P.target = null;
+      P.secTarget = null;
+      P.aimOn = false;
+      P.pickN = 0;
+      // mózg maszyny → takt pilota gracza (przeszkoda-kadłub); zamiar lotu pisze krok sterowania (pilotStep)
+      P.savedAi = c.ai;
+      c.ai = (dt) => { runPilotedFighterTick(c, dt); };
+      c.__pilotPlayer = true;
+      c.target = null;
+      _pilotSt.flat = !fighters3DOn();
+      resetFighterPilot(_pilotSt, c);
+      resetPilotCamera(_pilotCam);
+      fcTrigger.mouse = false;
+      czujkaInput.held = false;
+      closeWorldCommandMenu();
+      applyP1Flight(false);
+      P.hintT = 10;
+      pushZoneMessage('ZA STERAMI MYŚLIWCA', 2.4, { label: 'PILOT' });
+      return true;
+    }
+
+    function pilotExit(msg) {
+      const P = FighterPilot;
+      const c = P.craft;
+      if (c) {
+        c.__pilotPlayer = false;
+        if (P.savedAi) c.ai = P.savedAi;
+        c.__turAim = NaN;
+      }
+      P.savedAi = null;
+      P.craft = null;
+      P.active = false;
+      P.fire = false;
+      P.secondary = false;
+      P.target = null;
+      P.secTarget = null;
+      applyP1Flight(false);
+      if (msg) pushZoneMessage(msg, 2.2, { label: 'PILOT' });
+    }
+
+    // Akcja `fighter.pilot` (Backspace).
+    function pilotToggle() {
+      const P = FighterPilot;
+      if (P.active) { pilotExit('POWRÓT NA OKRĘT'); return; }
+      if (P.pending > 0) { P.pending = 0; pushZoneMessage('PRZEJĘCIE STERÓW ODWOŁANE', 1.4, { label: 'PILOT' }); return; }
+      if (!FIGHTER_PILOT_ON || splitScreenMode || !ship || ship.destroyed) return;
+      if (ScoutBay.controlling) { pushZoneMessage('NAJPIERW ODDAJ STERY FREGATY (H)', 1.8, { label: 'PILOT' }); return; }
+      const c = pilotPickCraft();
+      if (c) { pilotEnter(c); return; }
+      if (!(Game.player.weapons?.[HP.HANGAR]?.length)) { toast('Brak hangarów z myśliwcami.'); return; }
+      if (!window.isFighterLaunchInProgress?.()) {
+        const launched = launchMountedFighterSquadrons();
+        if (!launched.length) return;
+      }
+      P.pending = 8;
+      pushZoneMessage('START ESKADR — STERY PIERWSZEJ MASZYNY PO WYRZUCIE', 2.4, { label: 'PILOT' });
+    }
+
+    // Co klatkę (po pumpInput, przed krokami fizyki): koniec pilotowania, dźwignia ciągu, beczka, cel nosa z kursora
+    // albo gałki pada. Kierunek kamery i promień spod kursora — z View3D klatki, którą gracz widział.
+    function pilotFrameInput() {
+      const P = FighterPilot;
+      if (P.pending > 0 && !P.active) {
+        P.pending -= Input.dtMs / 1000;
+        const c = pilotPickCraft();
+        if (c) pilotEnter(c);
+        else if (!(P.pending > 0)) pushZoneMessage('BRAK MASZYNY DO PRZEJĘCIA', 1.6, { label: 'PILOT' });
+      }
+      if (!P.active) return;
+      const c = P.craft;
+      if (!c || c.dead || c.removed || c.__landed) {
+        pilotExit(c && c.__landed ? 'MASZYNA W HANGARZE — POWRÓT NA OKRĘT' : 'MASZYNA STRACONA — POWRÓT NA OKRĘT');
+        return;
+      }
+      if (ship.destroyed || splitScreenMode || isRtsModeActive() || stationUI.open || CICDisplay.active) { pilotExit(''); return; }
+      const st = _pilotSt;
+      st.flat = !fighters3DOn();
+      const blocked = StoryGame.blocksInput || isMainMenuVisible();
+      let thr = 0;
+      if (!blocked) {
+        thr = Input.keyAxis('fly.thrust');
+        if (Input.pad(0) >= 0) thr += (Input.padHeld('cam.zoomIn') ? 1 : 0) - (Input.padHeld('cam.zoomOut') ? 1 : 0);
+      }
+      st.throttleIn = clamp(thr, -1, 1);
+      st.roll = blocked ? 0 : (Input.keyHeld('pilot.rollRight') ? 1 : 0) - (Input.keyHeld('pilot.rollLeft') ? 1 : 0);
+      if (blocked) { P.fire = false; P.secondary = false; return; }
+      if (View3D.active && View3D.mode === 'pilot') {
+        // Kierunek patrzenia kamery pilota (kurs i pochylenie kadru tej klatki, którą gracz widział).
+        const camYaw = _pilotCam.yaw;
+        const camPitch = _pilotCam.pitch;
+        const sx = Input.padAxis('fly.turn', 0);
+        const sy = Input.padAxis('fly.thrust', 0);
+        if (sx !== 0 || sy !== 0) {
+          pilotAimFromStick(st, sx, sy, camYaw, camPitch);
+          P.aimOn = false;
+        } else {
+          // Sterowanie: wychylenie kursora od środka kadru w układzie kamery BEZ przechyłu kadru (kursor w bok na
+          // wysokości środka = skręt w poziomie). Wybór celu: prawdziwy promień spod kursora.
+          const k = 1 / Math.max(1, View3D.focal);
+          pilotAimFromScreen(st, (mouse.x - View3D.offsetX - View3D.width * 0.5) * k, -(mouse.y - View3D.offsetY - View3D.height * 0.5) * k, camYaw, camPitch);
+          const r = View3D.ray(mouse.x, mouse.y, _pilotRay);
+          P.aimX = r.dx; P.aimY = r.dy; P.aimZ = r.dz;
+          P.aimOn = true;
+        }
+      }
+    }
+
+    // Cel działka (w stożku nosa — bramka mózgu AI) i cel rakiety / torpedy: wróg najbliżej kierunku spod kursora.
+    // Mgła wojny, maskowanie i okręty wyłączone z walki — jak w każdej ścieżce celowania.
+    function pilotPickTargets(c) {
+      const P = FighterPilot;
+      const gunDef = MASTER_WEAPONS[c.gun || 'ciws_mk1'];
+      const gunRange = (Number(gunDef?.baseRange) || 400) * 0.95;
+      const mslDef = c.mslAmmo > 0 ? MASTER_WEAPONS[c.msl || ''] : null;
+      const mslTorp = !!mslDef && mslDef.category === 'torpedo';
+      const mslLight = !!mslDef && mslDef.id === 'osa_micro_missile';
+      const mslOn = !!mslDef && (mslDef.category === 'rocket' || mslTorp);
+      const mslMax = mslOn ? (mslTorp ? (Number(mslDef.baseRange) || 4500) * 0.62 : Math.min(mslLight ? 2800 : 3800, (Number(mslDef.baseRange) || 3000) * (mslLight ? 0.7 : 0.62))) : 0;
+      const mslMin = mslLight ? 350 : 900;
+      const mslCone = mslLight ? 0.85 : 0.45;
+      const cz = Number(c.z) || 0;
+      const vx = Number(c.vx) || 0;
+      const vy = Number(c.vy) || 0;
+      const vh = Math.sqrt(vx * vx + vy * vy);
+      const pitch = Math.atan2(Number(c.vz) || 0, vh > 1 ? vh : 1);
+      const a = Number(c.angle) || 0;
+      const cp = Math.cos(pitch);
+      const nx = Math.cos(a) * cp;
+      const ny = Math.sin(a) * cp;
+      const nz = Math.sin(pitch);
+      const ux = P.aimOn ? P.aimX : nx;
+      const uy = P.aimOn ? P.aimY : ny;
+      const uz = P.aimOn ? P.aimZ : nz;
+      const q = window.queryAIGrid ? window.queryAIGrid(c.x, c.y, Math.max(gunRange, mslMax) + 1800) : null;
+      const buf = q ? q.buffer : npcs;
+      const n = q ? q.count : npcs.length;
+      let best = null;
+      let bestS = Infinity;
+      let sec = null;
+      let secS = Infinity;
+      for (let i = 0; i < n; i++) {
+        const o = buf[i];
+        if (!o || o === c || o.dead || !isHostileNpc(o)) continue;
+        if (SensorSystem.hides(o) || isCloakHidden(o) || isOutOfAction(o)) continue;
+        const craft = o.fighter === true;
+        const dx = o.x - c.x;
+        const dy = o.y - c.y;
+        const dz = craft ? (Number(o.z) || 0) - cz : -cz;
+        // okręt zajmuje pół kadru — w wyborze stoi za każdą maszyną bliżej kursora niż 0,2 rad
+        const s = craft ? angleToDir(ux, uy, uz, dx, dy, dz) : 0.2;
+        if (s < bestS && fighterNoseOnTarget(c, o, gunRange)) { best = o; bestS = s; }
+        if (mslOn && (mslTorp ? !craft : true)) {
+          const d = Math.sqrt(dx * dx + dy * dy);
+          if (d <= mslMax && d >= mslMin && angleToDir(nx, ny, nz, dx, dy, dz) < mslCone) {
+            const ss = angleToDir(ux, uy, uz, dx, dy, dz) + (mslLight === craft ? 0 : 0.3);
+            if (ss < secS) { sec = o; secS = ss; }
+          }
+        }
+      }
+      P.target = best;
+      P.secTarget = sec;
+    }
+
+    // Okręt wroga, na który spadnie bomba zrzucona teraz (bombowiec za sterami gracza).
+    function pilotBombTarget(c, def) {
+      const q = window.queryAIGrid ? window.queryAIGrid(c.x, c.y, 2400) : null;
+      const buf = q ? q.buffer : npcs;
+      const n = q ? q.count : npcs.length;
+      for (let i = 0; i < n; i++) {
+        const o = buf[i];
+        if (!o || o.dead || o.fighter === true || !isHostileNpc(o) || isOutOfAction(o) || SensorSystem.hides(o)) continue;
+        if (FighterBombs.canDrop(c, o, def)) return o;
+      }
+      return null;
+    }
+
+    function pilotFireSecondary(c) {
+      if (!(c.mslAmmo > 0) || (c.mslCD || 0) > 0) return;
+      const def = MASTER_WEAPONS[c.msl || ''];
+      if (!def) return;
+      if (def.category === 'bomb') {
+        const t = pilotBombTarget(c, def);
+        if (t && FighterBombs.drop(c, t, def)) {
+          c.mslAmmo--;
+          c.mslCD = Math.max(0.12, Number(def.cooldown) || 0.25);
+        }
+        return;
+      }
+      const t = FighterPilot.secTarget;
+      if (!t || t.dead) return;
+      window.spawnBulletAdapter(c, t, def, { type: def.category === 'torpedo' ? 'torpedo' : 'rocket' });
+      c.mslAmmo--;
+      c.mslCD = def.id === 'osa_micro_missile' ? (Number(def.cooldown) || 1.0) : (def.category === 'torpedo' ? Math.max(0.6, Number(def.cooldown) || 1) : 2.2);
+    }
+
+    // Krok fizyki (przed npcStep — pilot liczy ruch z zamiaru w tym samym kroku): zamiar z wejścia, manewry, broń.
+    // Działko — ta sama droga co mózg AI (spawnBulletAdapter → fireWeaponCore, broń 3D): maszyna w stożku nosa —
+    // strzał z wyprzedzeniem 3D; okręt — pocisk leci wzdłuż nosa (gracz sam prowadzi ogień po kadłubie); wiązka
+    // (laser przechwytującego) testuje tylko swój cel, więc dostaje cel z bramki nosa. IFF broni myśliwców bez zmian.
+    function pilotStep(dt) {
+      const P = FighterPilot;
+      if (!P.active) return;
+      const c = P.craft;
+      if (!c || c.dead || c.removed) return;
+      stepFighterPilot(_pilotSt, c, dt);
+      c.gunCD = Math.max(-dt, (Number(c.gunCD) || 0) - dt);
+      c.mslCD = Math.max(0, (Number(c.mslCD) || 0) - dt);
+      if (P.pickN-- <= 0) {
+        P.pickN = 2;
+        pilotPickTargets(c);
+      } else {
+        if (P.target && P.target.dead) P.target = null;
+        if (P.secTarget && P.secTarget.dead) P.secTarget = null;
+      }
+      if (StoryGame.blocksInput) return;
+      const firing = P.fire || (Input.pad(0) >= 0 && Input.padHeld('wpn.fire'));
+      if (firing && !(c.gunCD > 0)) {
+        const gunDef = MASTER_WEAPONS[c.gun || 'ciws_mk1'];
+        if (gunDef) {
+          const t = P.target;
+          const useT = t && !t.dead && (t.fighter === true || gunDef.category === 'beam') ? t : null;
+          window.spawnBulletAdapter(c, useT, gunDef, { type: gunDef.category });
+          c.gunCD = nextGunCooldown(c.gunCD, Number(gunDef.cooldown) || 0.2, dt);
+        }
+      }
+      if (P.secondary || (Input.pad(0) >= 0 && Input.padHeld('wpn.specialFire'))) pilotFireSecondary(c);
+    }
+
+    // Mysz za sterami maszyny: LPM — działko, PPM — rakieta / torpeda / bomba (koło trybów okrętu zamknięte).
+    function pilotMouseDown(e) {
+      e.preventDefault();
+      mouse.left = false;
+      mouse.click = false;
+      mouse.right = false;
+      if (e.button === 0) FighterPilot.fire = true;
+      else if (e.button === 2) FighterPilot.secondary = true;
+    }
+    function pilotMouseUp(button) {
+      if (button === 0) FighterPilot.fire = false;
+      else if (button === 2) FighterPilot.secondary = false;
+    }
+    // Kółko: dźwignia ciągu skokami.
+    function pilotWheel(deltaPx) {
+      _pilotSt.throttle = clamp(_pilotSt.throttle - Math.sign(deltaPx) * 0.1, FIGHTER_PILOT_TUNE.throttleMin, 1);
+    }
+
+    // Kamera klatki (render(), po kamerach 3D): kamera zza maszyny w pozie RYSUNKU tej klatki (ta sama interpolacja
+    // co obraz 3D maszyny). Zwraca obiekt kamery free3d albo null (nie pilotujemy).
+    function pilotCameraFrame(alpha, frameDt) {
+      const P = FighterPilot;
+      const c = P.craft;
+      if (!P.active || !c || c.dead) return null;
+      const frozen = PAUSED || StoryGame.worldFrozen;
+      const p = fighterDrawPose(c, clamp(Number(alpha) || 0, 0, 1), physicsTickId, _pilotPose, _fighterEnv.fallbackPose);
+      const vx = Number(c.vx) || 0;
+      const vy = Number(c.vy) || 0;
+      const vz = Number(c.vz) || 0;
+      const vh = Math.sqrt(vx * vx + vy * vy);
+      const spec = fighterFlightSpec(c);
+      const inp = _pilotCamIn;
+      inp.dt = frozen ? 0 : (frameDt || 0);
+      inp.x = p.x; inp.y = p.y; inp.z = p.z;
+      inp.yaw = p.angle;
+      // pochylenie nosa lotu (bez prędkości manewru — beczka nie kołysze kadrem)
+      const mvOn = fighterManeuverKind(c) !== 0;
+      const bvz = mvOn ? vz - (Number(c.__mvVz) || 0) : vz;
+      inp.pitch = Math.atan2(bvz, vh > 1 ? vh : 1);
+      inp.mvx = mvOn ? (Number(c.__mvVx) || 0) : 0;
+      inp.mvy = mvOn ? (Number(c.__mvVy) || 0) : 0;
+      inp.mvz = mvOn ? (Number(c.__mvVz) || 0) : 0;
+      inp.speedK = Math.sqrt(vh * vh + vz * vz) / Math.max(1, spec.maxSpeed);
+      inp.radius = Number(c.radius) > 0 ? Number(c.radius) : 12;
+      inp.aspect = W / Math.max(1, H);
+      const pc = stepPilotCamera(_pilotCam, inp);
+      View3D.setLookAt(pc.eye, pc.target, pc.up, pc.fov, W, H, pc.near, pc.far);
+      View3D.offsetX = 0;
+      View3D.offsetY = 0;
+      View3D.active = true;
+      View3D.mode = 'pilot';
+      const cam = _pilotCoreCam;
+      View3D.writeCoreCamera(cam);
+      // Pola kamery 2D dla modułów liczących z (x, y, zoom): środek = maszyna, zoom gry (LOD, grubość linii HUD,
+      // resztki rysunku kanwy — jak kamery 3D gry; px / j. na głębi maszyny dawały rakiecie Osa kapsułę na pół kadru).
+      cam.x = p.x;
+      cam.y = p.y;
+      cam.zoom = camera.zoom;
+      cam.viewDistance = pc.back;
+      if (P.hintT > 0 && !frozen) P.hintT -= frameDt || 0;
+      return cam;
+    }
+
+    // HUD pilota (kanwa, w miejscu celownika okrętu): celownik nosa na zasięgu działka, pierścień kursora, cel
+    // z punktem wyprzedzenia, prędkość, wysokość, dźwignia ciągu, przerwa uniku, zapas rakiet.
+    function pilotDrawHud(ctx) {
+      const P = FighterPilot;
+      const c = P.craft;
+      if (!P.active || !c || c.dead || !View3D.active || View3D.mode !== 'pilot') return;
+      const p = craftHudPose(c, _pilotPose);
+      const st = _pilotSt;
+      const spec = fighterFlightSpec(c);
+      const gunDef = MASTER_WEAPONS[c.gun || 'ciws_mk1'];
+      const range = Math.min(2400, Number(gunDef?.baseRange) || 1200);
+      const vx = Number(c.vx) || 0;
+      const vy = Number(c.vy) || 0;
+      const vz = Number(c.vz) || 0;
+      const vh = Math.sqrt(vx * vx + vy * vy);
+      const pitch = Math.atan2(vz, vh > 1 ? vh : 1);
+      const cp = Math.cos(pitch);
+      const nx = Math.cos(p.angle) * cp;
+      const ny = Math.sin(p.angle) * cp;
+      const nz = Math.sin(pitch);
+      const s = View3D.project(p.x + nx * range, p.y + ny * range, p.z + nz * range, _pilotScr);
+      ctx.save();
+      ctx.lineCap = 'round';
+      // cel działka: klamra i punkt wyprzedzenia (maszyna — wyprzedzenie 3D w ruchu względem naszej maszyny)
+      const t = P.target;
+      if (t && !t.dead && t.fighter === true) {
+        const tp = craftHudPose(t, _pilotPose2);
+        const ts = View3D.project(tp.x, tp.y, tp.z, _pilotScr2);
+        if (ts.depth > View3D.near) {
+          const r = Math.max(12, (Number(t.radius) || 12) * ts.scale * 1.6);
+          ctx.strokeStyle = 'rgba(255,120,90,0.9)';
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(ts.x - r, ts.y - r, r * 2, r * 2);
+        }
+        const gs = Number.isFinite(gunDef?.baseSpeed) && gunDef.baseSpeed > 0 ? gunDef.baseSpeed : Infinity;
+        leadAim3D(tp.x - p.x, tp.y - p.y, tp.z - p.z, (Number(t.vx) || 0) - vx, (Number(t.vy) || 0) - vy, (Number(t.vz) || 0) - vz, gs, _pilotLead);
+        const ls = View3D.project(p.x + _pilotLead[0], p.y + _pilotLead[1], p.z + _pilotLead[2], _pilotScr2);
+        if (ls.depth > View3D.near) {
+          ctx.strokeStyle = 'rgba(255,200,90,0.95)';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.moveTo(ls.x, ls.y - 7); ctx.lineTo(ls.x + 7, ls.y); ctx.lineTo(ls.x, ls.y + 7); ctx.lineTo(ls.x - 7, ls.y);
+          ctx.closePath();
+          ctx.stroke();
+        }
+      }
+      // horyzont (poziom lotu na wysokości maszyny): dwie kreski po bokach celownika — odniesienie w pustce
+      {
+        const hy = p.angle;
+        const far = 60000;
+        const hs = View3D.project(p.x + Math.cos(hy) * far, p.y + Math.sin(hy) * far, p.z, _pilotScr2);
+        if (hs.depth > View3D.near) {
+          // kierunek horyzontu na ekranie = prawa strona świata w rzucie (kadr bywa przechylony w zakręcie)
+          const hx0 = hs.x, hy0 = hs.y;
+          const hr = View3D.project(p.x + Math.cos(hy) * far - Math.sin(hy) * 4000, p.y + Math.sin(hy) * far + Math.cos(hy) * 4000, p.z, _pilotScr2);
+          let ux = hr.x - hx0, uy = hr.y - hy0;
+          const ul = Math.sqrt(ux * ux + uy * uy);
+          if (ul > 1e-3) {
+            ux /= ul; uy /= ul;
+            ctx.strokeStyle = 'rgba(150,225,255,0.38)';
+            ctx.lineWidth = 1.2;
+            ctx.beginPath();
+            ctx.moveTo(hx0 - ux * 190, hy0 - uy * 190); ctx.lineTo(hx0 - ux * 70, hy0 - uy * 70);
+            ctx.moveTo(hx0 + ux * 70, hy0 + uy * 70); ctx.lineTo(hx0 + ux * 190, hy0 + uy * 190);
+            ctx.stroke();
+          }
+        }
+      }
+      // podpowiedź klawiszy przez pierwsze sekundy po przejęciu sterów
+      if (P.hintT > 0) {
+        const a = Math.min(1, P.hintT / 1.5) * 0.78;
+        ctx.font = '600 13px Consolas, monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = `rgba(190,235,255,${a.toFixed(3)})`;
+        ctx.fillText('MYSZ — KURS   W / S, KÓŁKO — CIĄG   Q / E — BECZKA   A / D — UNIK', W * 0.5, H * 0.16);
+        ctx.fillText('LPM — DZIAŁKO   PPM — RAKIETA / TORPEDA / BOMBA   BACKSPACE — POWRÓT NA OKRĘT', W * 0.5, H * 0.16 + 20);
+      }
+      // kursor (dokąd ma iść nos) i kreska od celownika nosa
+      const onTarget = !!(t && !t.dead);
+      ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(mouse.x, mouse.y, 13, 0, Math.PI * 2);
+      ctx.stroke();
+      if (s.depth > View3D.near) {
+        const dx = mouse.x - s.x;
+        const dy = mouse.y - s.y;
+        const d = Math.sqrt(dx * dx + dy * dy);
+        if (d > 30) {
+          ctx.strokeStyle = 'rgba(255,255,255,0.18)';
+          ctx.beginPath();
+          ctx.moveTo(s.x + dx / d * 12, s.y + dy / d * 12);
+          ctx.lineTo(mouse.x - dx / d * 13, mouse.y - dy / d * 13);
+          ctx.stroke();
+        }
+        // celownik nosa: tu lecą pociski (cel w stożku — czerwony)
+        ctx.strokeStyle = onTarget ? 'rgba(255,120,90,0.95)' : 'rgba(150,225,255,0.95)';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, 8, 0, Math.PI * 2);
+        ctx.moveTo(s.x - 16, s.y); ctx.lineTo(s.x - 10, s.y);
+        ctx.moveTo(s.x + 10, s.y); ctx.lineTo(s.x + 16, s.y);
+        ctx.moveTo(s.x, s.y - 16); ctx.lineTo(s.x, s.y - 10);
+        ctx.moveTo(s.x, s.y + 10); ctx.lineTo(s.x, s.y + 16);
+        ctx.stroke();
+        // przerwa uniku: łuk wokół celownika rośnie do pełnego okręgu
+        const cd = fighterDodgeCooldown(c);
+        if (cd > 0) {
+          ctx.strokeStyle = 'rgba(255,200,90,0.7)';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(s.x, s.y, 21, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (1 - cd));
+          ctx.stroke();
+        }
+        // dane lotu przy celowniku: z lewej prędkość i ciąg, z prawej wysokość, pod spodem zapas rakiet
+        const z = p.z;
+        const ceil = Math.abs(z) > FIGHTER_FLIGHT_TUNE.altCeil - 90;
+        ctx.font = '600 13px Consolas, monospace';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = 'rgba(190,235,255,0.92)';
+        ctx.textAlign = 'right';
+        ctx.fillText(String(Math.round(Math.sqrt(vh * vh + vz * vz))), s.x - 34, s.y - 7);
+        ctx.fillStyle = 'rgba(190,235,255,0.6)';
+        ctx.fillText(`CIĄG ${Math.round(st.throttle * 100)}%`, s.x - 34, s.y + 9);
+        ctx.textAlign = 'left';
+        ctx.fillStyle = ceil ? 'rgba(255,150,110,0.95)' : 'rgba(190,235,255,0.92)';
+        ctx.fillText(`${z >= 0 ? '▲' : '▼'}${Math.abs(Math.round(z))}`, s.x + 34, s.y - 7);
+        if (ceil) ctx.fillText('SUFIT', s.x + 34, s.y + 9);
+        if (c.msl && Number.isFinite(c.mslAmmo)) {
+          const def = MASTER_WEAPONS[c.msl];
+          const lab = def?.category === 'bomb' ? 'BOMBY' : (def?.category === 'torpedo' ? 'TORPEDY' : 'RAKIETY');
+          ctx.textAlign = 'center';
+          ctx.fillStyle = (P.secTarget || def?.category === 'bomb') && c.mslAmmo > 0 ? 'rgba(255,200,90,0.9)' : 'rgba(190,235,255,0.55)';
+          ctx.fillText(`${lab} ${Math.max(0, c.mslAmmo | 0)}`, s.x, s.y + 38);
+        }
+      }
+      ctx.restore();
+    }
+
     // ZWIAD: FREGATA W ŁADOWNI ATLASA (2026-10-11, src/game/scoutBay.js — logika). Jedna fregata zwiadowcza
     // (Custos) w luku grzbietowym Atlasa (346 × 275 j., src/data/cargoBays.js). H — start i przejęcie sterów /
     // powrót do luku; w locie W/S/A/D/Q/E sterują fregatą (Atlas stoi), T — oznacz kontakt (trzymane — malowanie),
@@ -9801,12 +10323,16 @@
     // Okręt prowadzony przez kamerę zamiast Atlasa (RenderWorld.cameraLead; worker — HEAD.LEAD_* migawki): fregata przy
     // sterach, w = waga przejazdu kamery (rig w render() poniżej). Niebo-sfera (src/3d/sky3D.js) obraca się z JEGO drogi.
     window.__cameraLead = {
-      get w() { return camera.mode === 'ship' ? scoutCamW : 0; },
-      get x() { return scoutCamLast.x; },
-      get y() { return scoutCamLast.y; },
+      // za sterami myśliwca (blok „PILOTOWANIE MYŚLIWCA”) kamerę prowadzi maszyna
+      get w() { return FighterPilot.active ? 1 : (camera.mode === 'ship' ? scoutCamW : 0); },
+      get x() { return FighterPilot.active ? _pilotCoreCam.x : scoutCamLast.x; },
+      get y() { return FighterPilot.active ? _pilotCoreCam.y : scoutCamLast.y; },
       // prędkość fregaty, póki kamera ją prowadzi (także w przejeździe powrotnym po oddaniu sterów — straż W0 nieba
       // mnoży ją wagą w; 0 przy w > 0 zatrzymywało niebo w pierwszej klatce powrotu przy stojącym Atlasie)
-      get v() { const n = ScoutBay.npc; return scoutCamW > 0 && n && !n.dead ? Math.sqrt((Number(n.vx) || 0) ** 2 + (Number(n.vy) || 0) ** 2) : 0; }
+      get v() {
+        const n = FighterPilot.active ? FighterPilot.craft : ScoutBay.npc;
+        return (FighterPilot.active || scoutCamW > 0) && n && !n.dead ? Math.sqrt((Number(n.vx) || 0) ** 2 + (Number(n.vy) || 0) ** 2) : 0;
+      }
     };
 
     // MAŁA SKALA (prototyp pod flagą ?malaSkala=1, 2026-10-27 — src/game/smallScale.js, docs/PROTOTYP-mala-skala.md):
@@ -13262,6 +13788,8 @@
     };
     // PPM puszczony poza kanwą (nad kokpitem, poza oknem) albo utrata fokusu — czujka gaśnie
     window.addEventListener('mouseup', (e) => { if (e.button === 2) czujkaInput.held = false; });
+    // spusty maszyny pilotowanej przez gracza gasną też przy puszczeniu przycisku poza kanwą (nad panelem HUD)
+    window.addEventListener('mouseup', (e) => { pilotMouseUp(e.button); });
     window.addEventListener('blur', () => { czujkaInput.held = false; });
 
     // Scena „zasięg radarów”: Atlas w pustej przestrzeni z eskortą; w kadrze czata piratów (2 fregaty, odsłonięta jak po
@@ -22008,7 +22536,7 @@
       c.zone = zoneState.current?.warpMultiplier ?? 1;
       // Hamulec = wejście GRACZA (S albo gałka w dół) w locie ręcznym; autopilot dolotu pisze ship.input.thrustY < 0
       // (tłumik postoju) — to nie hamulec. Odcinek TRAVEL TO hamuje profilem do celu.
-      c.brake = !hc.target && !isRtsModeActive() && ((keyboardOwnsP1() && Input.keyHeld('fly.back')) || Input.padAxis('fly.thrust', 0) < -0.15);
+      c.brake = !hc.target && !isRtsModeActive() && ((keyboardOwnsP1() && Input.keyHeld('fly.back')) || p1PadAxis('fly.thrust') < -0.15);
       c.thrust = mainEngineFraction(ship) * engineThrustScale(ship);
       const t = hc.target;
       if (t) {
@@ -23044,6 +23572,14 @@
           }
         }
       },
+      // Pilotowanie myśliwca (blok „PILOTOWANIE MYŚLIWCA”): Backspace — za stery maszyny z eskadr gracza / powrót na
+      // okręt; za sterami A / D — unik w bok (Q / E — beczka — trzymane, czyta je krok pilota).
+      'fighter.pilot': {
+        gate: () => gameStarted && !stationUI.open && !CICDisplay.active && camera.mode !== 'rts',
+        run(ev) { ev.preventDefault(); pilotToggle(); return GA_HALT; }
+      },
+      'pilot.dodgeLeft': { gate: () => FighterPilot.active, run() { requestPilotDodge(_pilotSt, -1); return GA_HALT; } },
+      'pilot.dodgeRight': { gate: () => FighterPilot.active, run() { requestPilotDodge(_pilotSt, 1); return GA_HALT; } },
       // Fregata zwiadu w ładowni (src/game/scoutBay.js): start + stery / powrót. Bez fregaty H — dron zwiadu.
       'ship.scout': {
         gate: () => !stationUI.open && !CICDisplay.active && camera.mode !== 'rts' && ScoutBay.available(),
@@ -23133,6 +23669,8 @@
       const ids = KEYDOWN_ACTIONS.get(e.code);
       if (ids) {
         for (let i = 0; i < ids.length; i++) {
+          // za sterami myśliwca klawisze okrętu milczą (blok „PILOTOWANIE MYŚLIWCA”)
+          if (FighterPilot.active && !PILOT_KEY_ACTIONS.has(ids[i])) continue;
           const r = runGameAction(ids[i], e);
           if (r === GA_STOP) { updateInput(); return; }
           if (r === GA_HALT) return;
@@ -23157,6 +23695,8 @@
       for (const code of Input.heldKeys()) releaseGameKey(code);
       Input.clear();
       fcTrigger.mouse = false;
+      FighterPilot.fire = false;
+      FighterPilot.secondary = false;
       updateInput();
     }
     window.addEventListener('blur', releaseAllInput);
@@ -23167,10 +23707,12 @@
     // w JEDNYM miejscu: oś = większy moduł z klawiatury (−1 / 0 / 1) i pada. Bez pada — dokładnie dawne wejście
     // klawiatury (te same wartości w tych samych chwilach); z padem S dalej cofa (B5), Shift dalej dopala (B2).
     // Gałka lotu gracza 1 dla Atlasa — przy sterach fregaty zwiadu (ScoutBay) idzie tylko do fregaty (flightControl).
-    function p1PadAxis(id) { return ScoutBay.controlling ? 0 : Input.padAxis(id, 0); }
+    function p1PadAxis(id) { return (ScoutBay.controlling || FighterPilot.active) ? 0 : Input.padAxis(id, 0); }
     function keyboardOwnsP1() {
       // Stery fregaty zwiadu (ScoutBay): klawisze lotu należą do fregaty — Atlas ich nie czyta.
       if (ScoutBay.controlling) return false;
+      // Stery myśliwca (blok „PILOTOWANIE MYŚLIWCA”): klawisze lotu należą do maszyny.
+      if (FighterPilot.active) return false;
       const a = controllerAssignment.p1;
       return !splitScreenMode || !a || a === 'keyboard';
     }
@@ -23204,6 +23746,11 @@
     }
     // keyEvent — wołane ze zdarzenia klawisza (F trzymane strzela tylko wtedy, jak dawniej).
     function applyP1Flight(keyEvent) {
+      // Za sterami myśliwca (blok „PILOTOWANIE MYŚLIWCA”): klawisze lotu i gałka należą do maszyny — okręt bez wejścia.
+      if (FighterPilot.active) {
+        applyPlayerInput(ship, zeroFlightControl('player'), input);
+        return;
+      }
       const useKeys = keyboardOwnsP1();
       if (!useKeys && Input.pad(0) < 0 && !ScoutBay.controlling) return;   // podzielony ekran: gracz 1 na padzie, którego nie ma
       if (ship.destroyed || camera.mode === 'rts') {
@@ -25520,6 +26067,8 @@
     canvas.addEventListener('mousedown', e => {
       // Fabuła: kino, sceny i dok — mysz nie strzela (klik na oknie dialogu obsługuje nakładka).
       if (StoryGame.blocksInput) return;
+      // Za sterami myśliwca: LPM — działko maszyny, PPM — rakieta / torpeda / bomba (blok „PILOTOWANIE MYŚLIWCA”).
+      if (FighterPilot.active) { pilotMouseDown(e); return; }
       if (LineSpawnState.active && e.button === 0) {
         if (LineSpawnState.selectedKey) beginLineSpawnDrag(e.clientX, e.clientY);
         e.preventDefault();
@@ -25658,6 +26207,7 @@
     canvas.addEventListener('mouseup', e => {
       // czujka żyje tylko przy trzymanym PPM — puszczenie gasi ją zawsze, przed resztą obsługi
       if (e.button === 2) czujkaInput.held = false;
+      pilotMouseUp(e.button);
       if (LineSpawnState.active && e.button === 0) {
         if (LineSpawnState.dragging) finishLineSpawnDrag(e.clientX, e.clientY);
         e.preventDefault();
@@ -25748,6 +26298,8 @@
       if (CICDisplay.active) { CICDisplay.onWheel(e.deltaY); return; }
       // deltaMode: Firefox potrafi podać linie (3 na ząbek) zamiast pikseli.
       const wheelDelta = clamp(wheelDeltaPx(e.deltaY, e.deltaMode, H), -240, 240);
+      // za sterami myśliwca kółko to dźwignia ciągu (zoom okrętu zostaje, jak był)
+      if (FighterPilot.active) { if (wheelDelta !== 0) pilotWheel(wheelDelta); return; }
       const f = Math.exp(-wheelDelta * camera.wheelSpeed);
       // Split-screen: wheel zooms the keyboard player's viewport
       if (splitScreenMode && camera2 && _getMouseForScreen(e.clientX).isP2) {
@@ -25831,8 +26383,9 @@
         default: break;
       }
       // Spust i dopalacz pada: poza kontekstem gry akcje dają fałsz — puszczają się same.
-      fcTrigger.pad = Input.padHeld('wpn.fire');
-      padBoostStep(!ScoutBay.controlling && Input.padHeld('fly.boost'));
+      // za sterami myśliwca spust i dopalacz pada należą do maszyny (krok pilota czyta je sam)
+      fcTrigger.pad = !FighterPilot.active && Input.padHeld('wpn.fire');
+      padBoostStep(!ScoutBay.controlling && !FighterPilot.active && Input.padHeld('fly.boost'));
       padP2Step(dt);
       padFlightStep();
       return true;
@@ -25902,6 +26455,11 @@
     // Gra i CIC (gracz 1): akcje z kontekstem 'cic' działają też nad mapą (zoom, kursor, CIC, menu, warp, dopalacz).
     function padGameStep(dt) {
       if (Input.pad(0) < 0) return;
+      // Za sterami myśliwca (blok „PILOTOWANIE MYŚLIWCA”): gałki, spusty i LB / RB czyta krok pilota — tu tylko menu.
+      if (FighterPilot.active) {
+        if (Input.padPressed('ui.menu')) runGameAction('ui.menu');
+        return;
+      }
       // A: przycisk panelu akcji fabuły (ODDOKUJ), gdy fabuła nie blokuje gry
       if (Input.padPressed('story.action')) runGameAction('story.action');
       // Y: warp na zboczu (B1 — dawniej co klatkę przy trzymaniu: ładowanie zaczynało się i anulowało na zmianę)
@@ -27104,7 +27662,9 @@
         FC_GRAB_PX / Math.max(0.0001, camera.zoom), env
       );
       env.snapTarget = env.cursorTarget;
-      env.trigger = (fcTrigger.mouse || fcTrigger.pad) && !blockedUi && !torpedoAim.active && !miningInput.active;
+      // za sterami myśliwca spust należy do maszyny — grupa w ręku okrętu milczy (grupy auto strzelają dalej)
+      env.trigger = (fcTrigger.mouse || fcTrigger.pad) && !blockedUi && !torpedoAim.active && !miningInput.active
+        && !FighterPilot.active;
       // Hipercruise (i postawa z weaponsCold): broń zimna — nie strzela ani grupa w ręku, ani auto.
       env.canFire = !ship.destroyed && !warp.isBusy() && !stationUI.open && !StoryGame.blocksInput
         && !stanceTune(shipModes).weaponsCold && !hypercruiseBusy(hypercruise) && playerPowered();
@@ -31560,6 +32120,8 @@
       ServiceTugGame.step(dt);
       ScoutBay.step(dt);
       stepScoutGuns(dt);
+      // Pilotowanie myśliwca: zamiar z wejścia gracza i broń maszyny — przed krokiem NPC (pilot liczy ruch w nim).
+      pilotStep(dt);
       _inlineBrainMs = npcStep(dt, aiDbgEnabled ? AILiveDebug : null, runAiLogic && !aiMaintDone, aiLogicDt, aiBrainPhase, aiBrainPhaseCount, brainTick);
       // Bomby lotnicze: spadanie z celem (poza po ruchu NPC tego kroku) i wybuchy na pancerzu.
       FighterBombs.step(dt);
@@ -33370,6 +33932,7 @@
       // Wejście: pady i kontekst raz na RYSOWANĄ klatkę (pętla wejścia kończy się z pierwszą klatką tej pętli).
       pumpInput(now);
       scoutFrameInput();
+      pilotFrameInput();
       // Rozdzielczość dynamiczna (blok „OPCJE GRAFIKI”): skala renderu z czasu GPU — także w pauzie (render trwa).
       stepDynamicResolution(now);
       // Sloty renderu (src/render/renderSlots.js): jeden cykl mark & sweep na klatkę — rozkazy z fizyki, migawka i RET
@@ -35010,12 +35573,18 @@
       const storyCam = splitScreenMode ? null : StoryGame.cameraFrame({
         dt: frameDt || 0, W, H, camX: camBaseX, camY: camBaseY, zoom: camBaseZoom, gameCam3d: cam3d, View3D
       });
+      // Pilotowanie myśliwca: kamera zza maszyny (blok „PILOTOWANIE MYŚLIWCA”) — po kamerach 3D, ustępuje fabule.
+      const pilotCam = (splitScreenMode || storyCam) ? null : pilotCameraFrame(alpha, frameDt);
       // kamera fabuły i kamery 3D: okno gazu przy kamerze (kadr nie jest kadrem z góry wokół okrętu)
-      if (storyCam || cam3d) _spaceGasFocus.on = false;
+      if (storyCam || cam3d || pilotCam) _spaceGasFocus.on = false;
       if (storyCam) {
         cam = storyCam;
         camNoShake = storyCam;
         Core3D.syncCamera(storyCam);
+      } else if (pilotCam) {
+        cam = pilotCam;
+        camNoShake = pilotCam;
+        Core3D.syncCamera(pilotCam);
       } else if (cam3d) {
         // Jedna kamera 3D dla wszystkich modułów tej klatki (planety, ring, kadłuby, Core3D).
         cam = cam3d;
@@ -36418,6 +36987,9 @@
           _drawReticle(mouse2, p2Cam, player2Ship, halfW, W - halfW);
           // Reset viewport params
           _wtsVpW = 0; _wtsVpH = 0; _wtsVpOffX = 0; _wtsVpOffY = 0;
+        } else if (FighterPilot.active) {
+          // za sterami myśliwca: celownik nosa i dane lotu zamiast celownika okrętu
+          pilotDrawHud(ctx);
         } else if (!isRtsModeActive()) {
           _drawWeaponAimLines(cam);
           _drawReticle(mouse, cam, ship, 0, W);

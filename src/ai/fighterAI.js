@@ -918,6 +918,58 @@ export function holdFighterAltitude(npc, offZ = 0, dt = 0.05) {
   commitAltitude(npc, dt, fighterFlightSpec(npc));
 }
 
+// --- PILOTOWANIE PRZEZ GRACZA (reguła `mysliwce`, „Pilotowanie przez gracza”) ------------------------------
+/**
+ * Takt maszyny za sterami gracza ZAMIAST mózgu: kursem, wysokością i ogniem rządzi gracz (src/game/fighterPilot.js),
+ * tu zostaje tylko to, czego pilot potrzebuje od mózgu — najbliższa przeszkoda-kadłub do awaryjnego wypchnięcia.
+ * Nosiciel jest zwolniony, dopóki maszyna po starcie z hangaru nie wyjdzie poza jego obrys (jak w commitAltitude).
+ * Zwraca true, gdy maszyna jest jeszcze w obrysie nosiciela po starcie.
+ */
+export function runPilotedFighterTick(npc, dt) {
+  if (FIGHTER_AI_TUNE.flat) {
+    clearFighterHullObstacle(npc);
+    return false;
+  }
+  const T = FIGHTER_AI_TUNE;
+  let exempt = null;
+  const lf = npc.__launchFrom;
+  if (lf) {
+    npc.__launchT = (npc.__launchT || 0) + dt;
+    if (lf.dead || lf.destroyed || npc.__launchT > T.launchHoldMax
+      || hullBoxDist(lf, hullGeomOf(lf), npc.x, npc.y) > T.launchClear) {
+      npc.__launchFrom = null;
+    } else {
+      exempt = lf;
+    }
+  }
+  updateHullObstacle(npc, exempt);
+  return exempt !== null;
+}
+
+/**
+ * Bramka ognia działka dla maszyny gracza — ta sama co mózgu (`tryFireGun`): nos na celu w 3D (okręt: pas kadłuba
+ * i obrys, myśliwiec: kula w stożku `cone`), cel w zasięgu `gunRange`. Płasko — dawna bramka 2D. Bez alokacji.
+ */
+export function fighterNoseOnTarget(npc, target, gunRange, cone = GUN_CONE) {
+  if (!target || target.dead) return false;
+  const tx = targetX(target);
+  const ty = targetY(target);
+  const dx = tx - npc.x;
+  const dy = ty - npc.y;
+  const dist = Math.sqrt(dx * dx + dy * dy);
+  let hHalf = 0;
+  let range = gunRange;
+  if (!isCraft(target)) {
+    const g = hullGeomOf(target);
+    hHalf = Math.atan2(g.halfWid + g.halfLen * 0.35, Math.max(dist, 1));
+    range += g.r * 0.5;
+  }
+  if (FIGHTER_AI_TUNE.flat || !FIGHTER_AI_TUNE.fireGate) {
+    return dist < range && noseOff(npc, tx, ty) < cone + hHalf;
+  }
+  return noseOnTarget3D(npc, target, tx, ty, dist, cone, hHalf, range);
+}
+
 // --- GŁÓWNY MÓZG ------------------------------------------------------------
 export function runAdvancedFighterAI(npc, dt) {
   if (FIGHTER_AI_TUNE.flat) {

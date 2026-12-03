@@ -144,7 +144,10 @@ export function setFighterIntent(npc, wantVx, wantVy, turnDeg = Infinity, face =
  */
 export function setFighterAltitude(npc, wantZ, climbMax = Infinity) {
   npc.__flWz = Number.isFinite(wantZ) ? wantZ : 0;
-  npc.__flVzMax = (Number.isFinite(climbMax) && climbMax >= 0) ? climbMax : Infinity;
+  // Dwa zapisy zamiast wyrażenia warunkowego: wspólna wartość gałęzi (liczba albo globalne Infinity) pakowała liczbę
+  // na stercie przy każdym wywołaniu ze zmiennym sufitem (krok sterowania gracza woła to co krok fizyki).
+  if (Number.isFinite(climbMax) && climbMax >= 0) npc.__flVzMax = climbMax;
+  else npc.__flVzMax = Infinity;
 }
 
 /**
@@ -281,6 +284,217 @@ function stepFighterVertical(npc, spec, dt, push) {
   _vOut[1] = (dv < 0 ? -dv : dv) / dt;
 }
 
+// ---------------------------------------------------------------- MANEWRY (pilotowanie przez gracza, 2026-12-03)
+//
+// Manewr to PRZESUNIĘCIE toru dokładane do lotu z zamiaru: pilot liczy zwykły krok na stanie bazowym (bez manewru),
+// a manewr dopisuje do prędkości pochodną swojego przesunięcia p(t) — w poprzek kursu z chwili startu i w pionie.
+// Przesunięcie jest funkcją czasu manewru, a prędkość kroku = (p(t + dt) − p(t)) / dt, więc tor na końcach kroków
+// jest ten sam przy 60 i 120 Hz. Rodzaje:
+//   • BECZKA — pętla wokół linii lotu: w bok o 2 · promień i z powrotem, w pionie w górę i w dół, obrót bryły o 360°;
+//     wraca na linię lotu (zejście z linii ognia na czas manewru). Czas z karty (rollAccel), promień z przeciążenia.
+//   • UNIK — szybkie przesunięcie w bok na stałe (profil gładki), kosztem prędkości (× dodgeSpeedKeep) i z przerwą.
+// W czasie manewru na skręt zostaje `turnKeep` przeciążenia bocznego. Bez manewru (`__mvOn` nieustawione — każda
+// maszyna AI) kod się nie wykonuje i lot jest bit w bit jak dawniej. Stan w polach encji `__mv*`, bez alokacji.
+
+export const FIGHTER_MANEUVER = Object.freeze({ NONE: 0, ROLL: 1, DODGE: 2 });
+
+/** Strojenie manewrów (gra: window.FighterManeuverTune). */
+export const FIGHTER_MANEUVER_TUNE = {
+  /** Beczka: czas = rollTurns / rollAccel karty [s], w granicach [rollTimeMin, rollTimeMax]. */
+  rollTurns: 7.2,
+  rollTimeMin: 0.75,
+  rollTimeMax: 1.4,
+  /** Beczka: promień pętli = rollG · latAccel / ω² (ω = 2π / czas) — szczyt przeciążenia manewru ~2,2 · rollG · latAccel. */
+  rollG: 0.42,
+  /** Beczka: wysokość pętli względem promienia (szczyt pionu = promień · rollHeight · 1,3). */
+  rollHeight: 0.77,
+  /** Przerwa między manewrami [s]. */
+  gap: 0.12,
+  /** Unik: czas [s] i przeciążenie boczne względem latAccel (droga = dodgeG · latAccel · czas² / 6). */
+  dodgeTime: 0.3333,
+  dodgeG: 1.2,
+  /** Unik: prędkość pozioma × tyle na starcie; następny unik po tylu sekundach od startu poprzedniego. */
+  dodgeSpeedKeep: 0.85,
+  dodgeCooldown: 1.4,
+  /** Unik: szczyt przechyłu bryły [rad]. */
+  dodgeBank: 1.25,
+  /** Część przeciążenia bocznego, która zostaje na skręt w czasie manewru. */
+  turnKeep: 0.5
+};
+
+// Przesunięcie manewru w chwili t: [0] — w bok (wzdłuż osi bocznej ze startu), [1] — w pionie.
+const _mvOut = new Float64Array(2);
+
+function maneuverOffset(kind, dir, t, dur, amp, h) {
+  const u = t >= dur ? 1 : (t > 0 ? t / dur : 0);
+  if (kind === 1) {
+    if (u >= 1) { _mvOut[0] = 0; _mvOut[1] = 0; return; }
+    const x = 2 * Math.PI * u;
+    const c1 = 1 - Math.cos(x);
+    _mvOut[0] = dir * amp * c1;
+    _mvOut[1] = amp * h * Math.sin(x) * c1;
+  } else {
+    _mvOut[0] = dir * amp * u * u * (3 - 2 * u);
+    _mvOut[1] = 0;
+  }
+}
+
+/**
+ * Start manewru: `kind` — FIGHTER_MANEUVER.ROLL / DODGE, `dir` — +1 w prawo (kąt kursu rośnie), −1 w lewo,
+ * `vertical` — beczka z ruchem w pionie (false: lot płaski, `?mysliwcePlasko=1`). Zwraca false, gdy maszyna nie ma
+ * zamiaru, trwa manewr albo przerwa. Bez alokacji.
+ */
+export function startFighterManeuver(npc, kind, dir, vertical = true) {
+  if (!npc.__flOn || npc.__mvK) return false;
+  if (kind !== 1 && kind !== 2) return false;
+  if (npc.__mvCd > 0) return false;
+  if (kind === 2 && npc.__mvDcd > 0) return false;
+  const spec = fighterFlightSpec(npc);
+  const T = FIGHTER_MANEUVER_TUNE;
+  const vx = Number(npc.vx) || 0;
+  const vy = Number(npc.vy) || 0;
+  const sp = Math.sqrt(vx * vx + vy * vy);
+  let hx, hy;
+  if (sp > 1) { hx = vx / sp; hy = vy / sp; }
+  else { const a = Number(npc.angle) || 0; hx = Math.cos(a); hy = Math.sin(a); }
+  let dur, amp, h = 0;
+  if (kind === 1) {
+    dur = clamp(T.rollTurns / spec.rollAccel, T.rollTimeMin, T.rollTimeMax);
+    dur = Math.max(1, Math.round(dur * 30)) / 30;      // całe kroki przy 60 i 120 Hz
+    const w = 2 * Math.PI / dur;
+    amp = T.rollG * spec.latAccel / (w * w);
+    h = vertical ? T.rollHeight : 0;
+  } else {
+    dur = Math.max(1, Math.round(T.dodgeTime * 30)) / 30;
+    amp = T.dodgeG * spec.latAccel * dur * dur / 6;
+    npc.vx = vx * T.dodgeSpeedKeep;
+    npc.vy = vy * T.dodgeSpeedKeep;
+    npc.__mvDcd = T.dodgeCooldown;
+  }
+  npc.__mvOn = true;
+  npc.__mvK = kind;
+  npc.__mvDir = dir < 0 ? -1 : 1;
+  npc.__mvT = 0;
+  npc.__mvTp = 0;
+  npc.__mvDur = dur;
+  npc.__mvAmp = amp;
+  npc.__mvH = h;
+  npc.__mvLx = -hy;                                    // oś boczna: w prawo od kursu lotu
+  npc.__mvLy = hx;
+  npc.__mvPl = 0;
+  npc.__mvPz = 0;
+  npc.__mvVx = 0;
+  npc.__mvVy = 0;
+  npc.__mvVz = 0;
+  if (!(npc.__mvCd > 0)) npc.__mvCd = 0;
+  if (!(npc.__mvDcd > 0)) npc.__mvDcd = 0;
+  return true;
+}
+
+/** Przerwanie manewru (maszyna wraca pod mózg, ląduje): przesunięcie zostaje, prędkość manewru znika. */
+export function cancelFighterManeuver(npc) {
+  if (!npc.__mvK) return;
+  npc.vx -= npc.__mvVx;
+  npc.vy -= npc.__mvVy;
+  if (npc.__mvVz !== 0) npc.vz -= npc.__mvVz;
+  npc.__mvK = 0;
+  npc.__mvVx = 0; npc.__mvVy = 0; npc.__mvVz = 0;
+  npc.__mvPl = 0; npc.__mvPz = 0;
+  npc.__mvT = 0; npc.__mvTp = 0;
+}
+
+/** Trwający manewr (FIGHTER_MANEUVER) albo 0. */
+export function fighterManeuverKind(npc) {
+  return npc.__mvK || 0;
+}
+
+/** Przerwa uniku: ułamek 0…1 pozostały do następnego uniku (0 — gotowy). */
+export function fighterDodgeCooldown(npc) {
+  const cd = npc.__mvDcd;
+  if (!(cd > 0)) return 0;
+  const k = cd / FIGHTER_MANEUVER_TUNE.dodgeCooldown;
+  return k < 1 ? k : 1;
+}
+
+/**
+ * Obrót bryły od manewru [rad] w chwili rysunku (`lerp` — α klatki między krokami fizyki; dodatni — lewe skrzydło
+ * w górę, jak przechył w ramce obrazu): beczka — pełny obrót 0 → ±2π, unik — przechył w stronę uniku i z powrotem.
+ */
+export function fighterManeuverRoll(npc, lerp = 1) {
+  const k = npc.__mvK;
+  if (!k) return 0;
+  const tp = npc.__mvTp;
+  let u = (tp + (npc.__mvT - tp) * lerp) / npc.__mvDur;
+  if (!(u > 0)) return 0;
+  if (u >= 1) return 0;
+  if (k === 1) {
+    const s = 0.5 * u + 0.5 * u * u * (3 - 2 * u);     // łagodny start i koniec obrotu
+    return npc.__mvDir * 2 * Math.PI * s;
+  }
+  return npc.__mvDir * FIGHTER_MANEUVER_TUNE.dodgeBank * Math.sin(Math.PI * u);
+}
+
+// Początek kroku z manewrem: przerwy i zdjęcie przesunięcia manewru — dalej pilot liczy na stanie bazowym.
+function maneuverBegin(npc, dt) {
+  if (npc.__mvCd > 0) npc.__mvCd -= dt;
+  if (npc.__mvDcd > 0) npc.__mvDcd -= dt;
+  const k = npc.__mvK;
+  if (k === 0) return 0;
+  npc.vx -= npc.__mvVx;
+  npc.vy -= npc.__mvVy;
+  if (npc.__mvVz !== 0 || npc.__mvPz !== 0) {
+    npc.vz = (Number(npc.vz) || 0) - npc.__mvVz;
+    npc.z = (Number(npc.z) || 0) - npc.__mvPz;
+  }
+  return k;
+}
+
+// Koniec kroku z manewrem: prędkość bazowa + pochodna przesunięcia w tym kroku; wysokość z powrotem z przesunięciem.
+function maneuverEnd(npc, dt) {
+  const dur = npc.__mvDur;
+  const tPrev = npc.__mvT;
+  const pz0 = npc.__mvPz;
+  npc.__mvTp = tPrev;
+  if (tPrev >= dur) {
+    // Krok domykający: przesunięcie doszło do końca w poprzednim kroku, jego prędkość jest już zdjęta.
+    if (pz0 !== 0) npc.z += pz0;
+    npc.__mvK = 0;
+    npc.__mvVx = 0; npc.__mvVy = 0; npc.__mvVz = 0;
+    npc.__mvPl = 0; npc.__mvPz = 0;
+    if (!(npc.__mvCd > FIGHTER_MANEUVER_TUNE.gap)) npc.__mvCd = FIGHTER_MANEUVER_TUNE.gap;
+    return;
+  }
+  let t = tPrev + dt;
+  if (t > dur - 1e-9) t = dur;
+  maneuverOffset(npc.__mvK, npc.__mvDir, t, dur, npc.__mvAmp, npc.__mvH);
+  const pl = _mvOut[0];
+  let pz = _mvOut[1];
+  let ovz = 0;
+  if (pz !== 0 || pz0 !== 0) {
+    // Sufit lotu obowiązuje także z przesunięciem manewru.
+    const ceil = FIGHTER_FLIGHT_TUNE.altCeil;
+    const z0 = Number(npc.z) || 0;
+    const vz0 = Number(npc.vz) || 0;
+    const zb = z0 + vz0 * dt;
+    if (zb + pz > ceil) pz = zb < ceil ? ceil - zb : 0;
+    else if (zb + pz < -ceil) pz = zb > -ceil ? -ceil - zb : 0;
+    ovz = (pz - pz0) / dt;
+    npc.vz = vz0 + ovz;
+    npc.z = z0 + pz0;
+  }
+  const dl = (pl - npc.__mvPl) / dt;
+  const ovx = npc.__mvLx * dl;
+  const ovy = npc.__mvLy * dl;
+  npc.vx += ovx;
+  npc.vy += ovy;
+  npc.__mvVx = ovx;
+  npc.__mvVy = ovy;
+  npc.__mvVz = ovz;
+  npc.__mvPl = pl;
+  npc.__mvPz = pz;
+  npc.__mvT = t;
+}
+
 /**
  * Krok pilota. Zwraca false, gdy encja nie ma zamiaru (np. tuż po starcie z hangaru) — wtedy ruchem rządzi
  * dotychczasowa prędkość. Bez alokacji.
@@ -293,11 +507,15 @@ export function stepFighterFlight(npc, dt) {
   // inaczej lot poziomy bit w bit jak przed kanałem — te same latAccel i maxSpeed, bez dodatkowych działań).
   let latAccel = spec.latAccel;
   let hCap = spec.maxSpeed;
+  // Przeszkoda-kadłub tylko od mózgu w 3D (setFighterHullObstacle) — bez niej sprawdzenie pasa się nie wykonuje.
+  // (Przed zdjęciem przesunięcia manewru: pas kadłuba sprawdza się na prawdziwej wysokości maszyny.)
+  const push = (npc.__obOn || npc.__flPushDir) ? hullPushDir(npc, dt) : 0;
+  // MANEWR (pilotowanie przez gracza): krok liczy się na stanie bazowym, przesunięcie manewru wraca na końcu.
+  const mv = npc.__mvOn === true ? maneuverBegin(npc, dt) : 0;
+  if (mv !== 0) latAccel *= FIGHTER_MANEUVER_TUNE.turnKeep;
   const zOn = npc.z;
   const vzOn = npc.vz;
   const wzOn = npc.__flWz;
-  // Przeszkoda-kadłub tylko od mózgu w 3D (setFighterHullObstacle) — bez niej sprawdzenie pasa się nie wykonuje.
-  const push = (npc.__obOn || npc.__flPushDir) ? hullPushDir(npc, dt) : 0;
   const vertOn = push !== 0 || (wzOn !== undefined && wzOn !== 0) || (zOn !== undefined && zOn !== 0) || (vzOn !== undefined && vzOn !== 0);
   let pushed = false;
   if (vertOn) {
@@ -380,5 +598,6 @@ export function stepFighterFlight(npc, dt) {
     const lim = T.turretTurn * dt;
     npc.turretAngle = wrap(cur + clamp(dt2, -lim, lim));
   }
+  if (mv !== 0) maneuverEnd(npc, dt);
   return true;
 }

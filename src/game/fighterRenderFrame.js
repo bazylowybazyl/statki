@@ -14,7 +14,7 @@
 //
 // Moduł CZYSTY (bez three, DOM i `window`); bez alokacji na klatkę (ramka z typowanymi tablicami, wspólne skrawki).
 import { FIGHTER_BLOCK, fighterKindIndex } from '../render/blocks/fighterBlock.js';
-import { fighterFlightSpec } from './flight/fighterFlight.js';
+import { fighterFlightSpec, fighterManeuverRoll } from './flight/fighterFlight.js';
 
 export const FIGHTER_RENDER_TUNE = {
   /** Sufit przechyłu [rad] (~65°). */
@@ -129,7 +129,8 @@ export function fillFighterRenderFrame(list, frame, env) {
     frame.y[n] = p.y;
     frame.z[n] = p.z;
     frame.yaw[n] = p.angle;
-    frame.roll[n] = bank;
+    // manewr gracza (beczka, unik) dokłada obrót bryły — bez manewru sam przechył ze skrętu, jak dotąd
+    frame.roll[n] = e.__mvK ? bank + fighterManeuverRoll(e, e.__pTick === env.tickId ? lerp : 1) : bank;
     frame.pitch[n] = vz !== 0 ? Math.atan2(vz, Math.max(vh, 1)) : 0;
     frame.thrust[n] = Math.min(1, T.thrustBase + T.thrustSpeed * (sp < 1 ? sp : 1));
     frame.kind[n] = kind;

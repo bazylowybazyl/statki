@@ -47,6 +47,8 @@ paths:
 
 - `4` — Hexlance, `5` — pocisk specjalny (Supernowa)
 
+- `Backspace` — stery myśliwca / powrót na okręt (prototyp, akcja `fighter.pilot`; reguła `pilot-mysliwca`). Za sterami: mysz — kurs (nos goni kursor), `W` / `S` i kółko — dźwignia ciągu, `Q` / `E` (trzymane) — beczka, `A` / `D` — unik w bok, `LPM` — działko, `PPM` — rakieta / torpeda / bomba. Te klawisze mają w katalogu osobne akcje (`pilot.rollLeft` / `Right`, `pilot.dodgeLeft` / `Right` — `shares` z akcjami lotu okrętu, bez pada), a główny keydown przepuszcza za sterami tylko akcje z `PILOT_KEY_ACTIONS` (`index.html`): nowa akcja, która ma działać w czasie pilotowania, dostaje wpis w tym zbiorze
+
 - `Shift` — dopalacz (Atlas 1137 j/s — `src/data/driveModes.js`; PRZELOTU nie ma)
 
 - `O` — hipercruise: rozruch / wyjście (akcja `nav.hypercruise`, ten sam sektor koła ŚPM; `S` też kończy; odcinki TRAVEL TO włączają go same); `Ctrl` — bieg w dół tylko w skrzyni podróżnej megafrachtowca
