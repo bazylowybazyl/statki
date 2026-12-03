@@ -391,6 +391,15 @@
                 <p class="mm-note">Realistyczne: bryła kadłuba odtworzona ze sprite'a (panele, krawędzie, wnęki, cienie), słońce z boku, lampy i błyski broni oświetlają blachę wokół siebie. Klasyczne: dawne płaskie światło.</p>
               </div>
               <div class="mm-field">
+                <div class="mm-field-label">Geometria okrętów</div>
+                <div class="menu-chip-group" role="group" aria-label="Geometria okrętów">
+                  <button class="menu-chip" data-gfx-ship-geo="low">Niska</button>
+                  <button class="menu-chip" data-gfx-ship-geo="medium">Średnia</button>
+                  <button class="menu-chip" data-gfx-ship-geo="high">Wysoka</button>
+                </div>
+                <p class="mm-note">Ile szczegółów mają modele okrętów. Niska: z bliska model uproszczony. Wysoka: z bliska pełna bryła bez upraszczania (czystsze krawędzie i drobne detale; ok. 22 MB plików więcej i więcej pracy karty przy zbliżeniu).</p>
+              </div>
+              <div class="mm-field">
                 <div class="mm-field-label">Pył kosmiczny</div>
                 <div class="menu-chip-group" role="group" aria-label="Pył kosmiczny">
                   <button class="menu-chip" data-space-dust="on">Wł.</button>
@@ -1200,11 +1209,11 @@
     } from "./src/game/lootContainers.js";
     import {
       createTrafficSalvage, noteTrafficWreck, stepTrafficSalvage, onTrafficSalvageTaken, fillTrafficWorkFrame,
-      classifyGameWreck, forEachTrafficSalvageWreck, isTrafficSalvageWreck
+      classifyGameWreck, forEachTrafficSalvageWreck, isTrafficSalvageWreck, appendTowRopeRecords
     } from "./src/game/trafficSalvage.js";
     import { scrapRigFor } from "./src/data/scrapRigs.js";
     import { WORK_HULLS, WORK_HULL_IDS } from "./src/data/workHulls.js";
-    import { createTrafficWorkBlock } from "./src/render/blocks/trafficWorkBlock.js";
+    import { createTrafficWorkBlock, TRAFFIC_WORK_BLOCK } from "./src/render/blocks/trafficWorkBlock.js";
     import { TrafficWork3D } from "./src/3d/trafficWork3D.js";
     import {
       LOOT_GEAR, lootGearById, lootGearOptionsFor, lootGearFits, mountedLootGear, lootGearParams
@@ -1228,6 +1237,9 @@
     import { sharedLootContainers3D } from "./src/3d/cargo/lootContainers3D.js";
     import { createEscapePodBlock, createEscapePodFrame } from "./src/render/blocks/escapePodBlock.js";
     import { sharedEscapePods3D } from "./src/3d/escapePods/escapePods3D.js";
+    // Dron zwiadowczy: korpus 3D (plan czyszczenia po 2D § B) — ramka klatki → blok `spotter` (worker) albo obraz w trybie off.
+    import { createSpotterDroneBlock, createSpotterDroneFrame } from "./src/render/blocks/spotterDroneBlock.js";
+    import { sharedSpotterDrones3D } from "./src/3d/spotterDrone/spotterDrones3D.js";
     import { MARKET_KIND, MARKET_POSITION, DOCK_LAYOUT } from "./src/data/markets.js";
     import { PerfHUD, mountPerfHudDom, setPerfHudWorldSource } from "./src/ui/perfHud.js";
     import {
@@ -1370,9 +1382,9 @@
     } from "./src/3d/hexShips3D.js";
     // Oświetlenie kadłubów v2 (2026-10-06): mapy powierzchni sprite'ów (normalne, AO, relief) — wypiek w workerze.
     import { HullSurface } from "./src/3d/hullSurface.js";
-    // Modele 3D statków — opcja nowej gry „Statki 2D / 3D” (sam wygląd, rozgrywka 2D); bronie zawsze 3D.
+    // Modele 3D statków — statki i bronie zawsze 3D (opcja „Statki 2D / 3D” usunięta 2026-12-02); rozgrywka 2D.
     import { VisualMode } from "./src/game/visualMode.js";
-    // Kamery 3D (pościg, orbita, kino, taktyczna, z góry) — SAM WIDOK nad rozgrywką 2D (src/game/game3D.js).
+    // Kamery 3D (pościg, orbita, kino — Shift+K) — SAM WIDOK nad rozgrywką 2D (src/game/game3D.js).
     import { Game3D } from "./src/game/game3D.js";
     import { View3D } from "./src/game/view3D.js";
     // Fabuła (2026-09-30): reżyser misji, kino, dok K-7, samouczek (src/game/story/), maskowanie (src/game/cloak.js).
@@ -1391,7 +1403,8 @@
       turretMuzzleZ,
       syncShipModels3D,
       setShipModels3DWarmIds,
-      prepareShipModels3D
+      prepareShipModels3D,
+      setShipGeometryQuality
     } from "./src/3d/ships3d/shipModels3DGame.js";
     import { SHIP3D_MODELS } from "./src/3d/ships3d/ships/ships3D.js";
     // Wybuchy WebGPU (src/3d/explosions/ — 2026-10-07, zamiast starego reactorblow.js): kula ognia i dym z gazu na
@@ -1445,9 +1458,8 @@
     import { HUDSystem } from "./src/ui/hudSystem.js";
     // Pojemności magazynów stacji dla ekonomii (ruch v2) — dawna zakładka INFRASTRUCTURE usunięta 2026-12-02.
     import { getStationCapacity } from "./src/game/stationCapacity.js";
-    import { CanvasVFX } from "./src/vfx/canvasParticleSystem.js";
-    // Losowość warstwy efektów (zadanie 23): cząstki kanwy (ślady pocisków, iskry wyrzutni i startu
-    // myśliwca) i wariacja tonu dźwięku nie zużywają Math.random gry — przebieg bitwy nie zależy od obrazu.
+    // Losowość warstwy efektów (zadanie 23): wizualia wątku gry i wariacja tonu dźwięku nie zużywają Math.random
+    // gry — przebieg bitwy nie zależy od obrazu.
     // RW-20: wizualia i drobna losowość wątku głównego — strumień gry (osobny od strumienia renderu fxRandom).
     import { fxRandomGame } from "./src/game/fxRandomGame.js";
     // Scena dźwięków (?scena=dzwieki, blok „SCENA DŹWIĘKI”): warstwa dźwięku gry i panel sceny — reguła `dzwiek`.
@@ -1740,7 +1752,7 @@
 
     // Statki Piratów
     import pirateFrigateImg from "./src/assets/ships/piratefrigate.png";
-    import pirateDestroyerImg from "./src/assets/ships/piratedestroyer.png";
+    import pirateDestroyerImg from "./src/assets/ships/niszczyciel-piraci.png";
     import pirateBattleshipImg from "./src/assets/ships/piratebattleship.png";
 
     // Frachtowce cywilne — leżały w assets nieużywane. Bez nich vany towarowe
@@ -6679,7 +6691,8 @@
       const type = String(npc?.type || '').toLowerCase();
       if (FREIGHTER_HULL_BY_TYPE[type]) return FREIGHTER_HULL_BY_TYPE[type];
       if (type === 'battleship') return 'terran_battleship';
-      if (type === 'destroyer') return 'terran_destroyer';
+      // niszczyciel piratów ma własny model (Reaver z Blendera, 2026-12-03) — rama `pirate_destroyer`
+      if (type === 'destroyer') return npc?.isPirate === true ? 'pirate_destroyer' : 'terran_destroyer';
       if (type.includes('frigate')) return 'terran_frigate';
       if (type === 'megafreighter' || type.startsWith('megafreighter_')) return 'megafreighter';
       if (type === 'atlas') return 'atlas';
@@ -11571,7 +11584,7 @@
       const shooterIsFriendly = shooter === window.ship || shooter?.friendly === true;
       // Rakiety 3D: SALWĘ (burstCount rakiet co burstDelay z kolejnych komór wyrzutni) odpala
       // rocketSystem3D.fireSalvo — tu jeden przebieg pętli.
-      const rocket3D = weapon.category === 'rocket' && !!window.rocketSystem3D && !weapon.forceCanvas;
+      const rocket3D = weapon.category === 'rocket' && !!window.rocketSystem3D && !weapon.bulletRocket;
       const burstCount = rocket3D ? 1 : (weapon.burstCount || 1);
       const spreadRad = weapon.spread || 0;
 
@@ -11758,7 +11771,7 @@
           const life = range / Math.max(speed, 1);
 
           // 3D Rocket intercept — replace 2D bullet with full 3D rocket
-          // Skip for `forceCanvas` weapons (e.g. osa_micro_missile) — they fly on the lightweight 2D path below.
+          // Bez lekkich rakiet (`bulletRocket` — Osa): lecą ścieżką pocisku niżej (obraz — WeaponFx).
           if (rocket3D) {
             const colorTheme = shooterIsFriendly ? 'blue' : 'red';
             let rocketTarget = target;
@@ -11839,7 +11852,8 @@
               turnRate: weapon.turnRate ? (weapon.turnRate * Math.PI / 180) : 0,
               homingDelay: weapon.homingDelay || 0,
               vfxKey: weapon.id,
-              forceCanvas: !!weapon.forceCanvas,  // WeaponFx.sync nie rysuje go w 3D (lot na kanwie)
+              // lekka rakieta (Osa): lot i naprowadzanie ścieżką pocisku (bulletsAndCollisionsStep), obraz — WeaponFx
+              bulletRocket: !!weapon.bulletRocket,
               lockOwner: isP2Ship ? 'player2' : (isP1Ship ? 'player' : null),
               // Mechanika z dema (zadanie 18-B, src/game/projectileMechanics.js): numer pocisku —
               // ziarno decyzji rykoszetu i jego obrazu (hash, bez Math.random); mech — dane broni
@@ -13338,7 +13352,7 @@
           prevCameraState.y = camera.y;
           return true;
         },
-        // Sprite'y kadłubów wczytane z góry: kadłub NPC powstaje w drawNPCPretty, gdy sprite
+        // Sprite'y kadłubów wczytane z góry: kadłub NPC powstaje w buildPendingNpcHulls, gdy sprite
         // jest gotowy — bez tego kolejność tworzenia ciał zależała od kolejności wczytania.
         preloadHullSprites() {
           const entries = Object.values(HULL_SPRITE_PATHS_BY_ID).map((src) => loadHullSprite(src)).filter(Boolean);
@@ -13780,10 +13794,36 @@
     }
 
     // =============== Bullets & effects ===============
-    CanvasVFX.init();
-    CanvasVFX.enabled = true;
-    window.spawnParticle = (...args) => CanvasVFX.spawnParticle(...args);
-    window.spawnShockwave = (...args) => CanvasVFX.spawnShockwave(...args);
+    // BŁYSKI I FALE W ŚWIECIE (czyszczenie po 2D, 2026-12-03 — dawne cząstki i pierścienie CanvasVFX): rekord GLINT
+    // strumienia rozkazów, obraz 3D (WeaponFx.glint — poświata albo pierścień refrakcji). Nośnik ustawia wołający
+    // (ActiveCarrier). Barwy liniowe HDR — rdzeń > 1 świeci w bloomie.
+    const _glintCarrier = createCarrier();
+    const _glintRgb = [1, 1, 1];
+    function spawnFxGlint(x, y, size, life, r, g, b) {
+      if (RenderCommands.ready) RenderCommands.writer.glint(x, y, size, life, r, g, b);
+    }
+    // Barwa z prefiksu CSS `rgba(r,g,b,` (dawne pierścienie kanwy) → liniowa HDR × k.
+    function glintRgbFromCss(css, k, out) {
+      const m = /rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)/i.exec(String(css || ''));
+      const lin = (c) => { c = Math.max(0, Math.min(255, Number(c) || 0)) / 255; return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); };
+      out[0] = (m ? lin(m[1]) : 0.6) * k; out[1] = (m ? lin(m[2]) : 0.8) * k; out[2] = (m ? lin(m[3]) : 1) * k;
+      return out;
+    }
+    // Fala w punkcie świata (impuls taranu RAM, teleport, spawn floty z panelu dev): pierścień refrakcji do `maxR` w
+    // `maxLife` s i rozbłysk w barwie `color` (prefiks CSS jak dawniej) — opcje dawnego pierścienia kanwy.
+    function spawnShockwave(x, y, opts = {}) {
+      const c = glintRgbFromCss(opts.color || 'rgba(180,200,255,', 2.4, _glintRgb);
+      if (RenderCommands.ready) RenderCommands.writer.wave(x, y, Number(opts.maxR) || 800, Number(opts.maxLife) || 0.6, c[0], c[1], c[2]);
+    }
+    window.spawnShockwave = spawnShockwave;
+    // Wybuch drona przy śmierci myśliwca / platformy (rekord DRONE_BLAST — dawniej przez CanvasVFX): tylko przy kadrze,
+    // rozmiar z kadłuba gracza jak dawniej.
+    function spawnDroneDeathBlast(x, y, scale = 1) {
+      if (!RenderCommands.ready || !window.camera || typeof window.worldToScreen !== 'function') return;
+      const sc = window.worldToScreen(x, y, window.camera);
+      if (sc.x < -260 || sc.x > W + 260 || sc.y < -260 || sc.y > H + 260) return;
+      RenderCommands.writer.droneBlast(x, y, (Number(ship?.h) || 250) * 0.18 * Math.max(0.7, scale));
+    }
 
 
     // ── Bramka efektów trafień 3D ────────────────────────────────────────────
@@ -13983,15 +14023,15 @@
     }
     window.spawnBulletImpactEffect = spawnBulletImpactEffect;
 
-    // RW-21: reguła __renderedByThree po stronie gry (dawniej pisał ją WeaponFx.sync na obiektach pocisków) — ten sam
-    // warunek: żywy pocisk o skończonej pozycji; forceCanvas — kanwa, reszta — render 3D.
+    // RW-21: reguła __renderedByThree po stronie gry (dawniej pisał ją WeaponFx.sync na obiektach pocisków): żywy pocisk
+    // o skończonej pozycji rysuje render 3D — od czyszczenia po 2D (2026-12-03) każdy, także lekka rakieta (Osa).
     function markThreeRenderedBullets(list) {
       if (!Array.isArray(list)) return;
       for (let i = 0; i < list.length; i++) {
         const b = list[i];
         if (!b || !(b.life > 0)) continue;
         if (!Number.isFinite(Number(b.x)) || !Number.isFinite(Number(b.y))) continue;
-        b.__renderedByThree = !b.forceCanvas;
+        b.__renderedByThree = true;
       }
     }
 
@@ -17952,7 +17992,7 @@
 
     // ============================================================
     // STACJA GRACZA JAKO RYNEK (E7) — pamięć „imperium gracza”, scripts/tests/playerStation.test.mjs
-    // Stacja gry (dok, terminal, znacznik na kanwie — modelu 3D jeszcze nie ma) i rynek świata ruchu
+    // Stacja gry (dok, terminal, bryła 3D z modelu stacji — stations3D.js, nazwa i doki na kanwie) i rynek świata ruchu
     // (`kind: 'player'`) z przemysłem z budynków (`addMarketBuilding` → `composeFromBuildings`): przewoźnicy
     // i kupcy obsługują ją jak każdy port. Interfejsu budowy w grze jeszcze nie ma — zakłada ją konsola
     // (`DevEconomy.foundStation`, `DevEconomy.addStationBuilding`), zapis ekonomii odtwarza ją po F5.
@@ -17984,7 +18024,7 @@
         x: entry.x, y: entry.y, r, baseR: r, orbitRadius: 0, angle: 0, speed: 0,
         static: true, playerStation: true,
         ports: [{ x: port, y: 0 }, { x: 0, y: port }, { x: -port, y: 0 }, { x: 0, y: -port }],
-        // `player` — bez bryły 3D (stations3D.js): znacznik 2D, model stacji gracza to osobne zadanie.
+        // `player` — bryła 3D z modelu stacji (stations3D.js: klon rozgrzanego szablonu, domyślnie model Ziemi).
         style: 'player',
         hp: 8000, maxHp: 8000, hitFlash: 0, hitR: Math.round(r * 1.4)
       };
@@ -18024,18 +18064,13 @@
       return true;
     }
 
-    /** Znacznik stacji gracza na kanwie (bez modelu 3D): pierścień, doki, nazwa. */
+    /** HUD stacji gracza na kanwie (bryłę rysuje stations3D.js): doki i nazwa. */
     function drawPlayerStations2D(ctx, cam) {
       for (const st of stations) {
         if (!st.playerStation) continue;
         const s = worldToScreen(st.x, st.y, cam);
         const rr = Math.max(6, st.r * cam.zoom);
         ctx.save();
-        ctx.strokeStyle = '#7cff91';
-        ctx.lineWidth = 2;
-        // obrys stacji leży na płaszczyźnie gry — przy pochylonej kamerze elipsa
-        ctx.beginPath(); planeCirclePath(ctx, s.x, s.y, rr, cam); ctx.stroke();
-        ctx.beginPath(); planeCirclePath(ctx, s.x, s.y, rr * 0.45, cam); ctx.stroke();
         for (let i = 0; i < st.ports.length; i++) {
           const pw = stationPortWorld(st, i);
           const ps = worldToScreen(pw.x, pw.y, cam);
@@ -18278,7 +18313,7 @@
         let r = out.list[out.count];
         if (!r) {
           r = { courseId: 0, hullId: '', unitClass: '', x: 0, y: 0, angle: 0, prevX: NaN, prevY: NaN, prevAngle: NaN,
-            vx: 0, vy: 0, speed: 0, throttle: 0, mode: null, pirate: false };
+            vx: 0, vy: 0, speed: 0, throttle: 0, mode: null, pirate: false, empty: false };
           out.list[out.count] = r;
         }
         trafficActorPoseAt(a, t, r);
@@ -18292,6 +18327,8 @@
         r.mode = a.mode;
         // jak `isPirate` NPC po awansie (spawnTrafficNpc) — barwa plazmy rdzenia proxy (E17b)
         r.pirate = a.factionId === FACTION.PIRATES || !!trafficNpcDef(a.hullId)?.pirate;
+        // pusty przebieg — model 3D proxy bez kontenerów (blok migawki: TRAFFIC_BLOCK.FLAG_EMPTY)
+        r.empty = a.empty === true;
         out.count++;
       }
       // Awansowany NPC, którego kadłub na belkach jeszcze się nie zbudował (sprite, budżet budowy w klatce) — proxy
@@ -18302,7 +18339,7 @@
           let r = out.list[out.count];
           if (!r) {
             r = { courseId: 0, hullId: '', unitClass: '', x: 0, y: 0, angle: 0, prevX: NaN, prevY: NaN, prevAngle: NaN,
-              vx: 0, vy: 0, speed: 0, throttle: 0, mode: null, pirate: false };
+              vx: 0, vy: 0, speed: 0, throttle: 0, mode: null, pirate: false, empty: false };
             out.list[out.count] = r;
           }
           r.courseId = id;
@@ -18318,6 +18355,7 @@
           r.throttle = 0;
           r.mode = null;
           r.pirate = npc.isPirate === true;
+          r.empty = false;
           out.count++;
         }
       }
@@ -18329,7 +18367,7 @@
         let r = out.list[out.count];
         if (!r) {
           r = { courseId: 0, hullId: '', unitClass: '', x: 0, y: 0, angle: 0, prevX: NaN, prevY: NaN, prevAngle: NaN,
-            vx: 0, vy: 0, speed: 0, throttle: 0, mode: null, pirate: false };
+            vx: 0, vy: 0, speed: 0, throttle: 0, mode: null, pirate: false, empty: false };
           out.list[out.count] = r;
         }
         r.courseId = id;
@@ -18345,6 +18383,7 @@
         r.throttle = 0;
         r.mode = null;
         r.pirate = g.pirate === true;
+        r.empty = false;
         out.count++;
       }
       _trafficGameMs += performance.now() - t0;
@@ -18441,7 +18480,9 @@
       if (!trafficSalvage || !trafficV2 || !trafficBubble) return null;
       if (_lensDotsActive || trafficBubble.hideRender || trafficSalvage.hideRender) { trafficSalvage.frame.count = 0; return trafficSalvage.frame; }
       const t = trafficV2.time - (1 - Math.max(0, Math.min(1, alpha))) * PHYS_DT;
-      return fillTrafficWorkFrame(trafficSalvage, trafficBubble, t, trafficActorPoseAt);
+      const frame = fillTrafficWorkFrame(trafficSalvage, trafficBubble, t, trafficActorPoseAt);
+      // liny holownicze (hol gracza i złomiarzy, TowSystem) — rekordy ROPE tej samej ramki (obraz: trafficWork3D.js)
+      return appendTowRopeRecords(frame, TowSystem, TRAFFIC_WORK_BLOCK.CAP);
     }
     /**
      * `?hol=` — prędkość holownika z wrakiem na linie w bańce (worker: `config.bubble.towHaulSpeed`): liczba [j./s]
@@ -19339,10 +19380,10 @@
     function soundSceneShot(d) {
       if (!SND) return;
       const def = MASTER_WEAPONS[d.weaponId] || null;
-      // Rakiety 3D: dźwięk startu każdej rakiety z wyrzutu (adapter efektów rakiet), nie salwy z szyny. Rakieta kanwy
-      // (`forceCanvas` — Osa) i torpedy (pociski w `bullets`: wachlarz gracza — jeden strzał szyny na wyrzutnię, NPC)
+      // Rakiety 3D: dźwięk startu każdej rakiety z wyrzutu (adapter efektów rakiet), nie salwy z szyny. Lekka rakieta
+      // (`bulletRocket` — Osa) i torpedy (pociski w `bullets`: wachlarz gracza — jeden strzał szyny na wyrzutnię, NPC)
       // nie mają adaptera — grają ze strzału szyny (mapa uzbrojenia).
-      if (def && def.category === 'rocket' && !def.forceCanvas && window.rocketSystem3D) return;
+      if (def && def.category === 'rocket' && !def.bulletRocket && window.rocketSystem3D) return;
       const shooter = d.shooter;
       // myśliwiec (`type` fighter / interceptor): działko gra `mysliwiecDzialko` (gdy jest w tabeli warstwy)
       SND.strzal(d.weaponId, def, d.x, d.y, shooter === ship, shooter || SOUND_NO_SHOOTER, d.isBeam && d.beamMode === 'continuous', jestMysliwcem(shooter));
@@ -19594,7 +19635,7 @@
     }
 
     // AWANS DO PEŁNEGO NPC (E6, src/game/trafficPromotion.js): encja z kursem trafiona przez gracza (pocisk, taran)
-    // staje się NPC gry — kadłub na belkach ze sprite'a kadłuba ruchu (buduje go drawNPCPretty jak kadłuby
+    // staje się NPC gry — kadłub na belkach ze sprite'a kadłuba ruchu (buduje go buildPendingNpcHulls jak kadłuby
     // DEV_HULL_SPAWNS), lot i rozkazy NPC, rany, wrak. Kurs przejmuje gra (`attach` — rekord stoi). Najwyżej jeden
     // awans na klatkę. Zginął → `destroyCourse` (wrak z ładunkiem w świecie ruchu); po walce i poza zasięgiem →
     // `detach` z pozą (bańka materializuje kurs tam, gdzie był NPC) i cichy koniec NPC.
@@ -19721,7 +19762,7 @@
 
     /** Kadłuby ruchu, których sprite już się wczytuje (kadłub na belkach buduje się z niego przy awansie). */
     const _trafficSpritesAsked = new Set();
-    /** Zmierzona budowa kadłuba NPC ruchu [ms] na kadłub (drawNPCPretty) — próg taranu (`trafficRamLead`). */
+    /** Zmierzona budowa kadłuba NPC ruchu [ms] na kadłub (buildNpcBeamHull) — próg taranu (`trafficRamLead`). */
     const _trafficHullBuildMs = new Map();
     /** Czas gry na klatkę renderu (średnia) — próg taranu liczy klatki do kadłuba w czasie gry. */
     let _trafficFrameSim = 1 / 60;
@@ -24492,6 +24533,18 @@
     }
     window.launchSpotterDrone = launchSpotterDrone;
 
+    // Obraz drona zwiadu: korpus 3D (src/3d/spotterDrone/spotterDrones3D.js) z ramki klatki — blok `spotter` (worker) albo
+    // obraz w render() (off); HUD drona na kanwie (drawDrones) bierze tę samą pozę (`_spotterLag`). Drony w kropkach
+    // soczewki skoku gracza bez obrazu. Render niczego o grze nie wie.
+    const _spotterRender = createSpotterDroneFrame();
+    const _spotterLensHidden = (x, y) => lensDotAt(x, y);
+    let _spotterLag = 0;
+    function spotterDroneRenderFrame(alpha) {
+      // Pauza i zamrożony świat fabuły: stan stoi — poza bez cofania o krok (jak kapsuły i łup).
+      _spotterLag = (PAUSED || StoryGame.worldFrozen) ? 0 : (1 - alpha) * PHYS_DT;
+      return SpotterDroneSystem.fillRenderFrame(_spotterRender, _spotterLag, _lensDotsActive ? _spotterLensHidden : null);
+    }
+
     function executeRtsWorldCommandAction(action, point, targetEntity, opts = {}) {
       // Odzysk z menu RTS (SALVAGE, TOW / WYCIĄGNIJ) wykonuje statek gracza — ta
       // sama ścieżka co w trybie normalnym, z odmrożeniem zimnego wraku.
@@ -25897,13 +25950,9 @@
           source: ship, spawnGrace: 0.08
         });
       }
-      // Błysk wyrzutni jedzie z okrętem (nośnik), dawniej brał 10% jego prędkości.
+      // Błysk wyrzutni jedzie z okrętem (nośnik) — rekord GLINT, obraz 3D (dawniej cząstki kanwy).
       ActiveCarrier.set(launch);
-      spawnParticle({ x: gunWorld.x, y: gunWorld.y }, { x: baseDir.x * 120, y: baseDir.y * 120 }, 0.14, '#b4ffb4', 3.2, true);
-      for (let k = 0; k < 6; k++) {
-        const aa = Math.atan2(baseDir.y, baseDir.x) + (fxRandomGame.next() - 0.5) * 0.9;
-        spawnParticle({ x: gunWorld.x + Math.cos(aa) * 6, y: gunWorld.y + Math.sin(aa) * 6 }, { x: Math.cos(aa) * 160, y: Math.sin(aa) * 160 }, 0.14 + fxRandomGame.next() * 0.06, '#a8ff9a', 1.1, true);
-      }
+      spawnFxGlint(gunWorld.x, gunWorld.y, 34, 0.14, 1.4, 2.6, 1.4);
       ActiveCarrier.clear();
     }
 
@@ -25938,10 +25987,11 @@
     // łupu i reputacji (jak powrót skrzydła tunelem), błysk pola siłowego wyrzutni.
     window.landFighter = function (npc) {
       if (!npc || npc.dead || !npc.playerOwned) return false;
-      if (window.spawnParticle) {
-        const vx = Number(ship?.vel?.x) || 0;
-        const vy = Number(ship?.vel?.y) || 0;
-        window.spawnParticle({ x: npc.x, y: npc.y }, { x: vx, y: vy }, 0.3, '#cfe8ff', 4, true);
+      // błysk pola siłowego wyrzutni — jedzie z nosicielem (rekord GLINT, obraz 3D)
+      if (ship) {
+        ActiveCarrier.set(writeCarrier(ship, npc.x, npc.y, false, _glintCarrier));
+        spawnFxGlint(npc.x, npc.y, 60, 0.3, 1.5, 2.0, 2.6);
+        ActiveCarrier.clear();
       }
       if (SND) soundSceneAreaEvent('mysliwiecLadowanie', npc.x, npc.y);
       dematerializeSupportUnit(npc);
@@ -26075,18 +26125,10 @@
       fighter.desiredAngle = launch.angle;
       if (SND) soundSceneAreaEvent('mysliwiecWyrzut', launch.x, launch.y);
 
-      if (window.spawnParticle) {
-        for (let i = 0; i < 6; i++) {
-          const spread = (fxRandomGame.next() - 0.5) * 0.5;
-          const px = launch.nx * Math.cos(spread) - launch.ny * Math.sin(spread);
-          const py = launch.nx * Math.sin(spread) + launch.ny * Math.cos(spread);
-          window.spawnParticle(
-            { x: launch.x, y: launch.y },
-            { x: frame.vx - px * (180 + fxRandomGame.next() * 220), y: frame.vy - py * (180 + fxRandomGame.next() * 220) },
-            0.35, '#cfe8ff', 2 + fxRandomGame.next() * 3, true
-          );
-        }
-      }
+      // błysk pola siłowego wyrzutni przy starcie — jedzie z nosicielem (rekord GLINT, obraz 3D)
+      ActiveCarrier.set(writeCarrier(carrier, launch.x, launch.y, false, _glintCarrier));
+      spawnFxGlint(launch.x, launch.y, 50, 0.35, 1.5, 2.0, 2.6);
+      ActiveCarrier.clear();
     }
 
     function buildSquadronFighter(squadron) {
@@ -27464,9 +27506,9 @@
         if (npc.beamHull && HullBodies.structuralState(npc).active > 0 && window.createWreckage) window.createWreckage(npc);
         // Wybuch drona (WeaponFx.droneBlast) — myśliwce; A/B dawnej śmierci okrętu: ShipBlastTune.fuelTank = false.
         if (isFighterLike || !SHIP_BLAST_TUNE.fuelTank) {
-          if (cause === 'plasma') CanvasVFX.spawnExplosionPlasma(npc.x, npc.y, isFighterLike ? 1.2 : 1.45);
-          else if (cause === 'default') CanvasVFX.spawnDefaultHit(npc.x, npc.y, isFighterLike ? 1.2 : 1.35);
-          else CanvasVFX.spawnExplosionPlasma(npc.x, npc.y, isFighterLike ? 1.05 : 1.35);
+          const blastK = cause === 'plasma' ? (isFighterLike ? 1.2 : 1.45)
+            : (cause === 'default' ? (isFighterLike ? 1.2 : 1.35) : (isFighterLike ? 1.05 : 1.35));
+          spawnDroneDeathBlast(npc.x, npc.y, blastK);
         } else {
           spawnShipDeathBlast(npc, tankBlast, blastHostKey);
         }
@@ -27911,54 +27953,6 @@
       return Math.max(1, Math.min(BULLET_TRAIL_MAX_PER_FRAME, Math.round((Number(frameDt) || 0) * BULLET_TRAIL_HZ)));
     }
 
-    // Porcje idą w przód od pozycji po pierwszym kroku klatki — tam, gdzie pocisk
-    // będzie w kolejnych krokach tej klatki (ślad kończy się przy pocisku).
-    function spawnBulletTrail(b, count, frameDt) {
-      // Receptura 3D jest właścicielem śladu już przed pierwszym sync renderu.
-      // __renderedByThree pojawia się dopiero potem; Vulcan / CIWS / flak
-      // mają w demie tylko krótki smugowiec, bez dodatkowych cząstek 2D.
-      if (!b.forceCanvas && RenderCommands.ready) return;
-      const stepT = frameDt / count;
-      const autocannon = b.type === 'autocannon';
-      const isTorpedo = b.type === 'torpedo';
-      // Use bullet's actual color when available (e.g. cyan #7ef0ff for osa_micro_missile),
-      // fall back to type-default for legacy bullets without explicit color.
-      const trailColor = isTorpedo ? '#ff6644' : (b.color || '#8cff8c');
-      // Ślad leci w układzie wyrzutni (nośnik = prędkość odziedziczona przez pocisk),
-      // odrzut porcji liczony z ruchu WZGLĘDEM niej — z pędzącego okrętu wygląda
-      // jak z nieruchomego. Porcja k leży tam, gdzie pocisk będzie za stepT·k.
-      const ivx = Number(b.ivx) || 0;
-      const ivy = Number(b.ivy) || 0;
-      const rvx = b.vx - ivx;
-      const rvy = b.vy - ivy;
-      const carried = ivx !== 0 || ivy !== 0;
-      for (let k = 0; k < count; k++) {
-        const px = b.x + b.vx * stepT * k;
-        const py = b.y + b.vy * stepT * k;
-        if (carried) {
-          ActiveCarrier.set(writeCarrierVelocity(ivx, ivy, b.clock, SimClock.sim + stepT * k, _trailCarrier));
-        }
-        if (autocannon) {
-          CanvasVFX.spawnParticleXY(px, py, -rvx * 0.015, -rvy * 0.015, 0.18, '#ffdca8', 1.1, true);
-          continue;
-        }
-        CanvasVFX.spawnParticleXY(
-          px + (fxRandomGame.next() - 0.5) * 3, py + (fxRandomGame.next() - 0.5) * 3,
-          -rvx * 0.02 + (fxRandomGame.next() - 0.5) * 10, -rvy * 0.02 + (fxRandomGame.next() - 0.5) * 10,
-          isTorpedo ? 0.5 : 0.28, trailColor, isTorpedo ? 2.0 : 1.0, false
-        );
-        // Extra engine glow for torpedoes
-        if (isTorpedo) {
-          CanvasVFX.spawnParticleXY(px, py, (fxRandomGame.next() - 0.5) * 20, (fxRandomGame.next() - 0.5) * 20, 0.3, '#ffaa33', 1.5, false);
-        }
-        // Bright additive head glow for canvas-only fighter missiles.
-        if (b.forceCanvas) {
-          CanvasVFX.spawnParticleXY(px, py, 0, 0, 0.12, b.color || '#7ef0ff', 1.6, true);
-        }
-      }
-      if (carried) ActiveCarrier.clear();
-    }
-    const _trailCarrier = createCarrier();
     // Nośniki efektów trafienia (cel) i pęknięcia pocisku (jego układ wyrzutni).
     const _impactCarrier = createCarrier();
     const _impactRelVel = { x: 0, y: 0 };
@@ -28115,26 +28109,23 @@
 
         // --- RUCH I EFEKTY WIZUALNE POCISKÓW ---
         const threeVisual = b.__renderedByThree === true;
+        // Lekka rakieta (`bulletRocket` — Osa) i pocisk sprzed gotowości obrazu 3D: naprowadzanie z zapasem celu z namiaru
+        // gracza (jak dawniej na kanwie — czyszczenie po 2D, 2026-12-03, rysuje wszystko w 3D, a lot Osy zostaje bit w bit).
+        const lightHoming = b.bulletRocket === true || !threeVisual;
         // Torpedy: kilwater w dymie rakiet (src/3d/rockets/effects.js) — blady ślad, po którym
         // widać wachlarz (jak w World of Warships); też przy pocisku rysowanym w 3D.
         if (b.type === 'torpedo' && trailCount > 0) RenderCommands.writer.torpedoWake(b, trailDt);
-        if (!threeVisual && (b.type === 'plasma' || b.type === 'rocket' || b.type === 'torpedo')) {
-          if (trailCount > 0) spawnBulletTrail(b, trailCount, trailDt);
-
-          if ((b.type === 'rocket' || b.type === 'torpedo') && b.homingDelay <= 0) {
-            let target = b.target;
-            if (!isTargetAlive(target) && b.lockOwner === 'player2' && isTargetAlive(lockedTarget2)) target = lockedTarget2;
-            if (!isTargetAlive(target) && b.lockOwner === 'player' && isTargetAlive(lockedTarget)) target = lockedTarget;
-            if (isTargetAlive(target)) steerHomingBullet(b, target, b.turnRate || SIDE_ROCKET_TURN_RATE, dt);
-          }
-        } else if (!threeVisual && b.type === 'autocannon') {
-          if (trailCount > 0) spawnBulletTrail(b, trailCount, trailDt);
+        if (lightHoming && (b.type === 'rocket' || b.type === 'torpedo') && b.homingDelay <= 0) {
+          let target = b.target;
+          if (!isTargetAlive(target) && b.lockOwner === 'player2' && isTargetAlive(lockedTarget2)) target = lockedTarget2;
+          if (!isTargetAlive(target) && b.lockOwner === 'player' && isTargetAlive(lockedTarget)) target = lockedTarget;
+          if (isTargetAlive(target)) steerHomingBullet(b, target, b.turnRate || SIDE_ROCKET_TURN_RATE, dt);
         }
         // Naprowadzanie pocisku rysowanego przez WeaponFx (torpeda lotnicza, torpedy okrętowe) — rozgrywka nie może
         // zależeć od ścieżki rysunku: blok wyżej siedzi w warunku kanwy (!threeVisual), więc torpeda z turnRate leciała
         // prosto i przy odchyleniu 15° chybiała (sesja „Bronie myśliwców”, 2026-10-14). Tu tylko jawny turnRate > 0
         // i własny cel — niekierowane salwy trybu torped (turnRate 0, bez celu) zostają niekierowane.
-        if (threeVisual && (b.type === 'torpedo' || b.type === 'rocket') && b.homingDelay <= 0 && b.turnRate > 0
+        if (!lightHoming && (b.type === 'torpedo' || b.type === 'rocket') && b.homingDelay <= 0 && b.turnRate > 0
             && isTargetAlive(b.target)) {
           steerHomingBullet(b, b.target, b.turnRate, dt);
         }
@@ -31303,7 +31294,6 @@
           turnRate: 0,
           homingDelay: 0,
           vfxKey: weapon.id,
-          forceCanvas: false,
           lockOwner: null,
           serial: nextProjectileSerial(),
           mech: null,
@@ -32663,6 +32653,8 @@
       // Sloty renderu (src/render/renderSlots.js): jeden cykl mark & sweep na klatkę — rozkazy z fizyki, migawka i RET
       // w tej samej epoce; koniec po renderze.
       beginRenderSlotsFrame();
+      // Kadłuby NPC na belkach (kolizje, obrażenia) — leniwa budowa ze sprite'a w budżecie klatki, przed krokami fizyki.
+      buildPendingNpcHulls();
       // Fabuła: sceny, lot kamery i podsumowanie zamrażają świat jak pauza (kamera i UI biegną dalej).
       if (PAUSED || StoryGame.worldFrozen) {
         saveState();
@@ -32801,10 +32793,6 @@
         pushZoneMessage('HEXLANCE: OKNO STRZAŁU MINĘŁO', 1.6);
       }
 
-      // >>> TO JEST KLUCZOWE - ODDZIELNA AKTUALIZACJA WIZUALIÓW <<<
-      const tVfxUpdate0 = performance.now();
-      CanvasVFX.update(frame);
-      PerfHUD.addTiming('vfxUpdateTime', performance.now() - tVfxUpdate0);
       // >>> BEZ TEGO CZĄSTECZKI STOJĄ W MIEJSCU <<<
 
       const alpha = acc / PHYS_DT;
@@ -33050,6 +33038,8 @@
       // kontenery-łup (K2): paczki, lampki i wiązka (src/3d/cargo/lootContainers3D.js w workerze)
       if (RW_WORKER) renderSnapshot.addBlock(createLootBlock());
       if (RW_WORKER) renderSnapshot.addBlock(createEscapePodBlock());
+      // dron zwiadowczy: korpusy i światła (src/3d/spotterDrone/spotterDrones3D.js w workerze)
+      if (RW_WORKER) renderSnapshot.addBlock(createSpotterDroneBlock());
       // E24: górnicy i złomiarze NPC w pracy (src/3d/trafficWork3D.js w workerze; drony i lasery — MiningView pasa)
       if (RW_WORKER) renderSnapshot.addBlock(createTrafficWorkBlock());
       // RW-40b: strumienie i kule plazmy rdzeni (rekordy RX_* niosą id — worker rozwiązuje je lustrami)
@@ -33247,6 +33237,7 @@
       f.cargoOps = RW_WORKER && PORT_CARGO_ON ? _portCargoFrame : null;
       f.loot = RW_WORKER ? _lootRender : null;
       f.pods = RW_WORKER ? _podRender : null;
+      f.spotter = RW_WORKER ? _spotterRender : null;
       f.trafficWork = RW_WORKER && trafficSalvage ? trafficSalvage.frame : null;
       f.worldBodies = RW_WORKER ? worldBodies : null;
       f.worldPieces = RW_WORKER ? worldBodies.renderEntities() : null;
@@ -33712,7 +33703,7 @@
     const _npcScreenScratch = { x: 0, y: 0 };
 
     // Budżet leniwej budowy kadłuba (HullBodies.createHull) na klatkę. NPC bez kadłuba przechodzą przez
-    // drawNPCPretty co klatkę, także poza ekranem (kolizje i obrażenia kadłuba
+    // buildPendingNpcHulls co klatkę, także poza ekranem (kolizje i obrażenia kadłuba
     // potrzebują ciała), więc spawn floty budował wszystkie kadłuby w jednej
     // klatce. Pierwszy init w klatce idzie zawsze, kolejne w ramach budżetu,
     // reszta w następnych klatkach.
@@ -33725,6 +33716,48 @@
     }
     function hullInitBudgetAllows() {
       return _hullInitCountThisFrame === 0 || _hullInitSpentMs < HULL_INIT_FRAME_BUDGET_MS;
+    }
+
+    // KADŁUB NPC NA BELKACH (kolizje, obrażenia, wrak — HullBodies) ze sprite'a kadłuba: leniwie, raz na klatkę w loop(),
+    // PRZED krokami fizyki (także w pauzie i zamrożonym świecie), w budżecie HULL_INIT_FRAME_BUDGET_MS. Dawniej budował
+    // go rysunek nakładek 2D (drawNPCPretty) — kolizje zależały od pętli kanwy (czyszczenie po 2D, 2026-12-03).
+    function npcNeedsBeamHull(npc) {
+      if (!npc || npc.dead || npc.beamHull || isFighterUnit(npc)) return false;
+      return npc.type === 'destroyer' || npc.type === 'battleship' || !!npc.isCapitalShip || !!npc.devHull || !!npc.serviceTug
+        || (!!npc.type && npc.type.includes('frigate'));
+    }
+    function buildNpcBeamHull(npc) {
+      const sprite = getHullSpriteForNpc(npc) || (npc.capitalSprite && npc.capitalSprite.ready ? npc.capitalSprite : null);
+      const nowMs = performance.now();
+      if (!sprite || !sprite.ready || sprite.error || npc.__hullInitRetryAtMs > nowMs || !hullInitBudgetAllows()) return false;
+      _hullInitCountThisFrame++;
+      const hexInit = getNpcHexInitSource(npc, sprite);
+      npc.__hardpointScaleX = (hexInit?.hardpointScaleX && hexInit.hardpointScaleX > 0) ? hexInit.hardpointScaleX : 1.0;
+      npc.__hardpointScaleY = (hexInit?.hardpointScaleY && hexInit.hardpointScaleY > 0) ? hexInit.hardpointScaleY : 1.0;
+      npc.__hardpointScale = (hexInit?.hardpointScale && hexInit.hardpointScale > 0) ? hexInit.hardpointScale : 1.0;
+      applyEditorLayoutToNpc(npc);
+      HullBodies.createHull(npc, (hexInit?.image || sprite.image), { visualImage: sprite.image, hullProfileId: getNpcHullRenderProfileId(npc) });
+      _hullInitSpentMs += performance.now() - nowMs;
+      if (npc.beamHull) {
+        prewarmHexShipVisual(sprite.image);
+        // Statek ruchu: czas do gotowości kadłuba (budowa i rozgrzanie wyglądu) — próg taranu (trafficRamLead).
+        if (npc.trafficCourse !== undefined) noteTrafficHullBuild(npc, performance.now() - nowMs);
+        attachEntityBridges(npc);
+        attachEntityReactorCores(npc);
+        return true;
+      }
+      // Budowa kadłuba potrafi wrócić bez ciała (sprite pusty pod progiem alfy, wyjątek getImageData, typ
+      // niekwalifikowany). Ponowna próba za 2 s — inicjalizacja to canvas + getImageData całego sprite'a, nie wolno jej
+      // powtarzać co klatkę.
+      npc.__hullInitRetryAtMs = nowMs + 2000;
+      return false;
+    }
+    function buildPendingNpcHulls() {
+      beginHullInitBudgetFrame();
+      for (let i = 0; i < npcs.length; i++) {
+        const npc = npcs[i];
+        if (npcNeedsBeamHull(npc)) buildNpcBeamHull(npc);
+      }
     }
 
     // Czy nakładkę 2D NPC (sprite myśliwca, kropki hardpointów, paski HP) w ogóle
@@ -33746,63 +33779,6 @@
       }
       const r = extent * zoom + 24;
       return s.x + r >= 0 && s.y + r >= 0 && s.x - r <= viewW && s.y - r <= viewH;
-    }
-
-    function drawTowRopes(ctx, cam) {
-      if (TowSystem.size === 0) return;
-      const zoom = Math.max(0.0001, Number(cam?.zoom) || 1);
-      const pulse = 0.5 + 0.5 * Math.sin(performance.now() * 0.005);
-      ctx.save();
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
-      TowSystem.forEach((rope) => {
-        const a = worldToScreen(rope.worldAx, rope.worldAy, cam);
-        const b = worldToScreen(rope.worldBx, rope.worldBy, cam);
-        const tensionRatio = Number.isFinite(rope.breakForce) && rope.breakForce > 0
-          ? clamp(rope.lastTension / rope.breakForce, 0, 1)
-          : 0;
-        const outerWidth = clamp(7 * Math.sqrt(zoom), 2.4, 10);
-
-        ctx.globalAlpha = 0.92;
-        ctx.strokeStyle = tensionRatio > 0.72 ? '#8b2f25' : '#17242b';
-        ctx.lineWidth = outerWidth;
-        ctx.beginPath();
-        ctx.moveTo(a.x, a.y);
-        ctx.lineTo(b.x, b.y);
-        ctx.stroke();
-
-        ctx.globalAlpha = 0.86;
-        ctx.strokeStyle = tensionRatio > 0.72
-          ? `rgba(255, ${Math.round(105 + pulse * 65)}, 72, 0.95)`
-          : 'rgba(133, 196, 211, 0.9)';
-        ctx.lineWidth = Math.max(1, outerWidth * 0.32);
-        ctx.beginPath();
-        ctx.moveTo(a.x, a.y);
-        ctx.lineTo(b.x, b.y);
-        ctx.stroke();
-
-        const dx = b.x - a.x;
-        const dy = b.y - a.y;
-        const distance = Math.hypot(dx, dy);
-        if (distance > 10) {
-          const invDistance = 1 / distance;
-          const nx = dx * invDistance;
-          const ny = dy * invDistance;
-          const px = -ny;
-          const py = nx;
-          const markerHalf = Math.min(5, distance * 0.08);
-          const mx = (a.x + b.x) * 0.5;
-          const my = (a.y + b.y) * 0.5;
-          ctx.globalAlpha = 0.72 + pulse * 0.2;
-          ctx.strokeStyle = '#e2fbff';
-          ctx.lineWidth = Math.max(1, outerWidth * 0.22);
-          ctx.beginPath();
-          ctx.moveTo(mx - nx * markerHalf + px * 2, my - ny * markerHalf + py * 2);
-          ctx.lineTo(mx + nx * markerHalf - px * 2, my + ny * markerHalf - py * 2);
-          ctx.stroke();
-        }
-      });
-      ctx.restore();
     }
 
     function stationPortWorld(st, idx) {
@@ -33950,36 +33926,7 @@
         return;
       }
 
-      if ((npc.type === 'destroyer' || npc.type === 'battleship' || npc.isCapitalShip || npc.devHull || npc.serviceTug || (npc.type && npc.type.includes('frigate'))) && !npc.beamHull && !npc.dead) {
-        const sprite = getHullSpriteForNpc(npc) || (npc.capitalSprite && npc.capitalSprite.ready ? npc.capitalSprite : null);
-        const nowMs = performance.now();
-        if (sprite && sprite.ready && !sprite.error && !(npc.__hullInitRetryAtMs > nowMs) && hullInitBudgetAllows()) {
-          _hullInitCountThisFrame++;
-          const hexInit = getNpcHexInitSource(npc, sprite);
-          npc.__hardpointScaleX = (hexInit?.hardpointScaleX && hexInit.hardpointScaleX > 0) ? hexInit.hardpointScaleX : 1.0;
-          npc.__hardpointScaleY = (hexInit?.hardpointScaleY && hexInit.hardpointScaleY > 0) ? hexInit.hardpointScaleY : 1.0;
-          npc.__hardpointScale = (hexInit?.hardpointScale && hexInit.hardpointScale > 0) ? hexInit.hardpointScale : 1.0;
-          applyEditorLayoutToNpc(npc);
-          HullBodies.createHull(npc, (hexInit?.image || sprite.image), { visualImage: sprite.image, hullProfileId: getNpcHullRenderProfileId(npc) });
-          _hullInitSpentMs += performance.now() - nowMs;
-          if (npc.beamHull) {
-            prewarmHexShipVisual(sprite.image);
-            // Statek ruchu: czas do gotowości kadłuba (budowa i rozgrzanie wyglądu) — próg taranu (trafficRamLead).
-            if (npc.trafficCourse !== undefined) noteTrafficHullBuild(npc, performance.now() - nowMs);
-            attachEntityBridges(npc);
-            attachEntityReactorCores(npc);
-            drawNPCPretty(ctx, npc, s);
-            return;
-          }
-          // Budowa kadłuba potrafi wrócić bez ciała (sprite pusty pod progiem alfy,
-          // wyjątek getImageData, typ niekwalifikowany). Dawniej rekurencja szła
-          // wtedy bez końca: wyjątek przerywał loop() przed requestAnimationFrame
-          // i gra stawała. Ponowna próba za 2 s — inicjalizacja to canvas +
-          // getImageData całego sprite'a, nie wolno jej powtarzać co klatkę.
-          npc.__hullInitRetryAtMs = nowMs + 2000;
-        }
-      }
-
+      // okręt bez kadłuba na belkach (sprite jeszcze się wczytuje) — same paski; kadłub buduje buildPendingNpcHulls
       if (!_npcFogQuiet) drawNpcStatusBars(ctx, npc, s, statusSize);
     }
 
@@ -34489,6 +34436,8 @@
       // Kapsuły ratunkowe (E22): kapsuły w chwili klatki — blok `pods` (worker) albo rysunek tutaj (off); po pozach renderu
       // (zatoki kapsuł w kadłubie jadą z wrakiem w jego pozie renderu — podBayRenderAt).
       escapePodRenderFrame(alpha);
+      // Drony zwiadu: korpusy w chwili klatki — blok `spotter` (worker) albo obraz tutaj (off).
+      spotterDroneRenderFrame(alpha);
 
       tRender3dSub = performance.now();
       if (renderDbgEnabled) tRenderSection = tRender3dSub;
@@ -34522,8 +34471,8 @@
         // czyta. Wizjer maskowania: okręt, którym gracz steruje (przy sterach fregaty zwiadu — fregata).
         const cloakViewer = ScoutBay.controlling && ScoutBay.npc && !ScoutBay.npc.dead ? ScoutBay.npc : ship;
         const cloakFrame = stepCloakLooks(renderEntities, performance.now(), bridgeRenderPose, cloakViewer);
-        // RW-21: kto rysuje pocisk (dawniej pisał to WeaponFx.sync): żywy pocisk o skończonej pozycji bez forceCanvas
-        // — render 3D (gdy pule pocisków gotowe); reszta — kanwa.
+        // RW-21: kto rysuje pocisk (dawniej pisał to WeaponFx.sync): żywy pocisk o skończonej pozycji — render 3D (gdy
+        // pule pocisków gotowe); przed gotowością pocisk nie ma obrazu, a rakiety naprowadzają się jak lekka rakieta.
         if (RenderCommands.projectilesReady) markThreeRenderedBullets(window.bullets);
         _turretSyncOpts.zoom = cam.zoom;
         _turretSyncOpts.enabled = Core3D.perfToggles?.fgWeapons !== false;
@@ -34563,6 +34512,8 @@
           sharedLootContainers3D().update(_lootRender, cam, (typeof SUN !== 'undefined' && SUN) ? SUN : null, vfxTime, W, H);
           // Kapsuły ratunkowe (E22): kadłubki, lampy i płomienie (worker — z bloku `pods`).
           sharedEscapePods3D().update(_podRender, cam, (typeof SUN !== 'undefined' && SUN) ? SUN : null, vfxTime, W, H);
+          // Drony zwiadu: korpusy i światła (worker — z bloku `spotter`).
+          sharedSpotterDrones3D().update(_spotterRender, cam, (typeof SUN !== 'undefined' && SUN) ? SUN : null, vfxTime, W, H);
           // Górnicy i złomiarze NPC (E24): drony i lasery w pasie, palniki, iskry i wiązka holu (worker — z bloku trafficWork).
           TrafficWork3D.update(trafficWorkFrame, asteroidBelt, Core3D.frameNowMs() * 0.001, PAUSED ? 0 : frameDt);
           ShipProxyBatch3D.drawList(cam, _trafficRender.list, _trafficRender.count, renderEntities);
@@ -34687,10 +34638,6 @@
       const _splitPassCount = (splitScreenMode && camera2) ? 2 : 1;
       const _origCam = cam;
       const _fullW = W;
-      // Budżet budowy kadłubów liczy się na klatkę, nie na pass — w podzielonym
-      // ekranie pętla niżej rysuje NPC dwa razy.
-      beginHullInitBudgetFrame();
-
       for (let _sp = 0; _sp < _splitPassCount; _sp++) {
         if (_splitPassCount > 1) {
           const halfW = Math.floor(_fullW / 2);
@@ -34755,12 +34702,9 @@
           ctx.restore();
         }
 
-        CanvasVFX.drawShockwaves(ctx, cam);
         if (hudLensA > 0.01) {
           ctx.save();
           if (hudLensA < 0.999) ctx.globalAlpha *= hudLensA;
-          // lina wskazuje holowany wrak — w soczewce jest on już kropką
-          if (hudLensWorld) drawTowRopes(ctx, cam);
           drawPlayerStations2D(ctx, cam);
           ctx.restore();
         }
@@ -34777,9 +34721,8 @@
         npcDrawList.length = 0;
         for (const npc of npcs) {
           if (!npc || npc.dead) continue;
-          // Mgła wojny: ukryty okręt z ciałem / myśliwiec — nic do rysowania. Bez ciała zostaje w liście:
-          // drawNPCPretty buduje mu kadłub (kolizje), ale bez nakładek (_npcFogQuiet).
-          if ((SensorSystem.hides(npc) || npc.__lensDot === true) && (npc.beamHull || isFighterUnit(npc))) continue;
+          // Mgła wojny / kropka soczewki: nic do rysowania (kadłub buduje buildPendingNpcHulls w loop()).
+          if (SensorSystem.hides(npc) || npc.__lensDot === true) continue;
           npcDrawList.push(npc);
         }
         npcDrawList.sort((a, b) => (a.drawLayer || 0) - (b.drawLayer || 0));
@@ -34802,11 +34745,8 @@
           }
           const s = worldToScreenInto(drawX, drawY, cam, _npcScreenScratch);
           npc.shadowFactor = 0;
-          // Kadr: pętla szła po WSZYSTKICH NPC świata. Myśliwce i nakładki
-          // kadłubów poza ekranem odpadają; NPC bez kadłuba na belkach
-          // przechodzą zawsze, bo drawNPCPretty buduje go leniwie,
-          // od którego zależą kolizje i obrażenia kadłuba także poza ekranem.
-          if ((npc.beamHull || isFighterUnit(npc)) && !isNpcOverlayOnScreen(npc, s, npcDrawZoom, W, H)) continue;
+          // Kadr: nakładki poza ekranem odpadają (kadłub na belkach buduje buildPendingNpcHulls w loop(), nie rysunek).
+          if (!isNpcOverlayOnScreen(npc, s, npcDrawZoom, W, H)) continue;
           _npcFogQuiet = SensorSystem.hides(npc) || npc.__lensDot === true || _hudLensAlpha < 0.01;
           drawNPCPretty(ctx, npc, s);
           _npcFogQuiet = false;
@@ -34898,21 +34838,8 @@
         PerfHUD.addTiming('render2dPlayerTime', performance.now() - tRender2dSection);
         tRender2dSection = performance.now();
 
-        // === Projectile Pass ===
-        for (const b of bullets) {
-          if (b.__renderedByThree === true) continue;
-          CanvasVFX.drawBulletVisual(ctx, b, cam, alpha);
-        }
-
-        PerfHUD.addTiming('render2dProjectilesTime', performance.now() - tRender2dSection);
-        tRender2dSection = performance.now();
-
-        // === VFX Pass ===
-        CanvasVFX.drawParticles(ctx, cam);
-        // Pęknięcia flaku i laser PD są w 3D (WeaponFx, zadanie 17).
-
-        PerfHUD.addTiming('render2dVfxTime', performance.now() - tRender2dSection);
-        tRender2dSection = performance.now();
+        // Pociski, cząstki, błyski i fale rysuje 3D (WeaponFx — także lekka rakieta Osa; rekord GLINT): kanwa świata bez
+        // przejść pocisków i cząstek (czyszczenie po 2D, 2026-12-03 — dawny CanvasVFX usunięty).
 
         // === FOG OF WAR === (disabled — will be reimplemented later)
 
@@ -34988,8 +34915,6 @@
 
       const tRenderUi0 = performance.now();
 
-      // --- Flash rendering (handled by CanvasVFX) ---
-      CanvasVFX.drawFlashes?.(ctx, cam);
       // Alarm okrętu: czerwona ramka ekranu (blok „ALARMY OKRĘTU”).
       drawShipAlarmFrame(ctx);
 
@@ -35747,7 +35672,7 @@
           ctx.restore();
         }
         // Drony zwiadowcze (PPM → DRON ZWIADU, CIC → SEND DRONE): znacznik drona w kadrze (kamera z góry).
-        if (!isView3DCamera(cam) && SpotterDroneSystem.getDrones().length) SpotterDroneSystem.drawDrones(ctx, cam, worldToScreen, gameTime);
+        if (!isView3DCamera(cam) && SpotterDroneSystem.getDrones().length) SpotterDroneSystem.drawDrones(ctx, cam, worldToScreen, gameTime, _spotterLag);
       }
 
       renderStationUI();
@@ -38482,7 +38407,7 @@
       renderScale: 'gfxScale', msaa: 'gfxMsaa', bloom: 'gfxBloom', heatHaze: 'gfxHeat', explosions: 'gfxExplosions',
       effects: 'gfxEffects', hallDust: 'gfxHallDust', spaceGas: 'gfxSpaceGas', shadowShafts: 'shaftQ', planetQuality: 'planetQ',
       lacquer: 'lacquer', hullLight: 'hullLight', spaceDust: 'spaceDust', dynamicRes: 'gfxDynRes', vsync: 'gfxVsync',
-      frameLimit: 'gfxFrameLimit'
+      frameLimit: 'gfxFrameLimit', shipGeometry: 'gfxShipGeo'
     });
     const gfxChipSelector = (attr) => `[data-${attr.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase())}]`;
     let gfxSettings = normalizeGfx(window.__gfxBoot || null);
@@ -38678,6 +38603,7 @@
       OPTIONS.hullLacquer = s.lacquer;
       window.Core3DLacquer?.(s.lacquer !== 'off');
       window.HullLighting?.setModel(s.hullLight);
+      setShipGeometryQuality(s.shipGeometry);   // modele okrętów strony (tryb off); worker — rekord obrazu niżej
       OPTIONS.spaceDust = s.spaceDust;
       // Skala z opcji albo bieżący stopień rozdzielczości dynamicznej (zmiana innej opcji go nie zeruje;
       // nowa skala z opcji / wyłączenie — sterownik wraca do niej w najbliższym kroku).

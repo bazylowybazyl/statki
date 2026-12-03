@@ -60,9 +60,9 @@ test('wizualia gry nie wołają Math.random gry (fxRandom — warstwa efektów)'
   // Przeniesione moduły naprawdę losują — z fxRandom (strumień renderu) albo, liczone na wątku głównym, z fxRandomGame
   // (strumień gry, RW-20: collisionSparks).
   for (const p of WIZUALIA.slice(0, 12)) assert.match(code(p), /fxRandom(?:Game)?\.next\(\)/, `${p}: brak fxRandom`);
-  // superweapon.js i canvasParticleSystem.js: bez zapasów kanwy (czyszczenie po 2D, 2026-12-02) nic nie losują —
-  // zostaje zakaz Math.random
-  for (const p of ['src/game/superweapon.js', 'src/vfx/canvasParticleSystem.js']) {
+  // superweapon.js: bez zapasów kanwy (czyszczenie po 2D, 2026-12-02) nic nie losuje — zostaje zakaz Math.random
+  // (canvasParticleSystem.js usunięty z kanwą 2D 2026-12-03)
+  for (const p of ['src/game/superweapon.js']) {
     assert.doesNotMatch(code(p), /Math\.random/, `${p}: Math.random`);
   }
   for (const p of ['src/vfx/collisionSparks.js']) {
@@ -79,17 +79,11 @@ test('hullBodies: wygląd odłamka ginącego węzła z fxRandom (fizyka rozpadu 
 });
 
 // RW-20: wątek główny losuje wizualia ze strumienia GRY (fxRandomGame), nie ze strumienia renderu.
-test('index.html: cząstki kanwy (ślad pocisku, iskry wyrzutni rakiet, start myśliwca) i losowość warstwy dźwięku z fxRandomGame', () => {
+test('index.html: losowość warstwy dźwięku z fxRandomGame (cząstki kanwy usunięte z kanwą 2D, 2026-12-03)', () => {
   const html = readIndexHtml();
   assert.match(html, /import \{ fxRandomGame \} from "\.\/src\/game\/fxRandomGame\.js";/);
   assert.doesNotMatch(html, /\bfxRandom\.next\(/, 'index.html bez strumienia renderu');
-  for (const header of ['function spawnBulletTrail(b, count, frameDt) {']) {
-    const fn = sliceFunction(html, header);
-    assert.doesNotMatch(fn, /Math\.random/, header);
-    assert.match(fn, /fxRandomGame\.next\(\)/, header);
-  }
+  assert.doesNotMatch(html, /function spawnBulletTrail\(/, 'ślad pocisku kanwy usunięty');
   // warstwy dźwięku (gra i hala K-7) losują wariant, ton i głośność ze strumienia gry
   assert.ok((html.match(/rand: \(\) => fxRandomGame\.next\(\)/g) || []).length >= 2, 'rand warstw dźwięku');
-  assert.match(html, /const aa = Math\.atan2\(baseDir\.y, baseDir\.x\) \+ \(fxRandomGame\.next\(\) - 0\.5\) \* 0\.9;/, 'iskry wyrzutni rakiet');
-  assert.match(html, /const spread = \(fxRandomGame\.next\(\) - 0\.5\) \* 0\.5;/, 'cząstki startu myśliwca');
 });

@@ -10,13 +10,19 @@ import { readFileSync } from 'node:fs';
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const indexHtml = read('index.html');
 
-test('drawNPCPretty: rekurencja tylko gdy powstał kadłub, porażka = ponowna próba za 2 s', () => {
-  const fn = indexHtml.match(/function drawNPCPretty\(ctx, npc, s\) \{[\s\S]*?\n    }\n/)?.[0] || '';
+test('kadłub NPC na belkach: budowa w loop() przed fizyką, nie w rysunku; porażka = ponowna próba za 2 s', () => {
+  const fn = indexHtml.match(/function buildNpcBeamHull\(npc\) \{[\s\S]*?\n    }\n/)?.[0] || '';
   assert.ok(fn.length > 0);
-  // Kadłub NPC na belkach (HullBodies.createHull); rekurencja rysuje nakładki gotowego kadłuba.
-  assert.match(fn, /HullBodies\.createHull\(npc, [^;]*\);\s*_hullInitSpentMs \+= performance\.now\(\) - nowMs;\s*if \(npc\.beamHull\) \{[\s\S]*?drawNPCPretty\(ctx, npc, s\);\s*return;\s*\}/);
+  assert.match(fn, /HullBodies\.createHull\(npc, [^;]*\);\s*_hullInitSpentMs \+= performance\.now\(\) - nowMs;\s*if \(npc\.beamHull\) \{[\s\S]*?return true;\s*\}/);
   assert.match(fn, /npc\.__hullInitRetryAtMs = nowMs \+ 2000;/);
-  assert.match(fn, /!\(npc\.__hullInitRetryAtMs > nowMs\)/);
+  assert.match(fn, /npc\.__hullInitRetryAtMs > nowMs/);
+  // rysunek nakładek nie buduje kadłuba (czyszczenie po 2D, 2026-12-03)
+  const draw = indexHtml.match(/function drawNPCPretty\(ctx, npc, s\) \{[\s\S]*?\n    }\n/)?.[0] || '';
+  assert.ok(draw.length > 0);
+  assert.doesNotMatch(draw, /HullBodies\.createHull/);
+  // raz na klatkę w loop(), przed gałęzią pauzy i krokami fizyki
+  const loop = indexHtml.match(/function loop\(now\) \{[\s\S]*?if \(PAUSED \|\| StoryGame\.worldFrozen\) \{/)?.[0] || '';
+  assert.match(loop, /buildPendingNpcHulls\(\);/);
 });
 
 test('pauza: rakiety nie są aktualizowane (lot, trafienia, obrażenia)', () => {

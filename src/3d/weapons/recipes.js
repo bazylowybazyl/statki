@@ -1355,6 +1355,72 @@ export function cheapImpact(ctx, x, y, r, g, b, size = 24) {
   E(ctx.fx.add, K.GLOW, 1, sp(x, y, _P), _FLAK_N).life(0.07, 0.07).s0(size * 0.3, size * 0.3).s1(size, size).color(r, g, b).color1(r * 0.5, g * 0.3, b * 0.2).mix(16).fade(0.003, 2).emit();
 }
 
+// LEKKA RAKIETA W `bullets` (bronie z `bulletRocket` — Osa, czyszczenie po 2D 2026-12-03): pocisk BOLT w barwie broni
+// (WeaponFx._initBulletState — `bulletRocketConf`) i plazmowy ogon emitowany PO DRODZE (co `BULLET_ROCKET_STEP` j. odcinka
+// klatki — bez „łańcuszka” co v / FPS; kłęby 18 → 6 j. zachodzą na siebie, przy 26 j. i 9 j. ogon był kropkowany), do tego
+// jasny łeb lecący z rakietą. Trafienie bez receptury — mały wybuch jak
+// dawniej (droneBlast, rodzina pocisku null). Dawny obraz kanwy: cyjanowa kreska z białym rdzeniem i smuga cząstek.
+const BULLET_ROCKET_STEP = 18;
+export const BULLET_ROCKET = {
+  // p — stan pocisku WeaponFx (conf.color — barwa broni HDR, rvx / rvy — prędkość względem wyrzutni, flyAcc)
+  fly(ctx, p, x0, y0, x1, y1) {
+    const c = p.conf.color;
+    const ddx = x1 - x0; const ddy = y1 - y0;
+    const seg = Math.sqrt(ddx * ddx + ddy * ddy);
+    const D = neg(sv(p.rvx, p.rvy, _D), _D);   // ogon odchodzi do tyłu, względem wyrzutni
+    p.flyAcc += seg;
+    let n = 0;
+    while (p.flyAcc >= BULLET_ROCKET_STEP && n < 24) {
+      p.flyAcc -= BULLET_ROCKET_STEP;
+      n++;
+      const f = seg > 1e-6 ? 1 - p.flyAcc / seg : 1;
+      const P = sp(x0 + ddx * f, y0 + ddy * f, _P);
+      E(ctx.fx.add, K.GLOW, 1, P, D).cone(0.5, 0.18).speed(10, 40).life(0.22, 0.34).drag(2.5, 2.5).s0(18, 18).s1(6, 6)
+        .color(c[0] * 0.55, c[1] * 0.55, c[2] * 0.55).color1(c[0] * 0.06, c[1] * 0.1, c[2] * 0.16).mix(3).alpha(0.8, 0.8)
+        .fade(0.01, 1.4).emit();
+      if (fxRandom.next() < 0.18) {
+        E(ctx.fx.spark, K.SPARK, 1, P, rot(D, rand(-0.6, 0.6), _R)).speed(60, 180).life(0.15, 0.35).drag(1.2, 1.2)
+          .color(c[0] * 0.8, c[1] * 0.8, c[2] * 0.8).x01(10, 0.6).x23(0.2, 1.3).emit();
+      }
+    }
+    if (p.flyAcc > BULLET_ROCKET_STEP) p.flyAcc = 0;
+    // rozgrzany łeb leci z rakietą (prędkość własna względem nośnika)
+    E(ctx.fx.add, K.GLOW, 1, sp(x1, y1, _P), D).vel(p.rvx, -p.rvy).life(0.06, 0.06).s0(22, 22).s1(16, 16)
+      .color(c[0], c[1], c[2]).color1(c[0] * 0.4, c[1] * 0.5, c[2] * 0.6).mix(10).fade(0.01, 0.8).grow(1).emit();
+  }
+};
+
+/**
+ * Błysk albo fala w punkcie świata (rekord GLINT, czyszczenie po 2D 2026-12-03 — dawne cząstki i pierścienie kanwy):
+ * kind 0 — błysk (poświata `size` i flara, barwa (r, g, b) HDR: start i lądowanie myśliwca, wyrzutnia rakiet), kind 1 —
+ * fala (pierścień refrakcji do promienia `size` w `life` s i krótki rozbłysk w barwie: impuls taranu, teleport, spawn
+ * floty z panelu dev — fale uderzeniowe gry to sama refrakcja). Nośnik ustawia wołający (ActiveCarrier).
+ */
+const GLINT_RING_PUFFS = 64;
+export function glintFx(ctx, kind, x, y, size, life, r, g, b) {
+  const fx = ctx.fx;
+  const P = sp(x, y, _P);
+  const L = Math.max(0.03, Number(life) || 0.2);
+  const S = Math.max(1, Number(size) || 10);
+  if (kind === 1) {
+    E(fx.dist, K.SHOCK, 1, P, _FLAK_N).life(L, L).s0(S * 0.04, S * 0.04).s1(S, S).alpha(0.9, 0.9).fade(0.01, 1.1).emit();
+    const c = Math.min(S * 0.12, 160);
+    E(fx.add, K.GLOW, 1, P, _FLAK_N).life(0.18, 0.18).s0(c * 0.4, c * 0.4).s1(c, c).color(r, g, b).color1(r * 0.3, g * 0.3, b * 0.3).mix(10).alpha(0.8, 0.8).fade(0.004, 2).emit();
+    // krąg barwnych kłębów rozchodzący się z falą (refrakcja na pustym tle jest niewidoczna — dawny pierścień kanwy był
+    // wyraźnym barwnym kręgiem, np. sygnał impulsu taranu): kłęby co 2π / n, prędkość = promień / życie, bez oporu
+    const n = GLINT_RING_PUFFS;
+    const v = S / L;
+    const pz = Math.max(6, Math.min(S * 0.055, 100));
+    for (let i = 0; i < n; i++) {
+      E(fx.add, K.GLOW, 1, P, rot(_FLAK_N, (i / n) * TAU, _R)).speed(v, v).life(L, L).s0(pz, pz).s1(pz * 2.2, pz * 2.2)
+        .color(r * 0.6, g * 0.6, b * 0.6).color1(r * 0.1, g * 0.12, b * 0.15).mix(2).alpha(0.75, 0.75).fade(0.02, 1.2).emit();
+    }
+    return;
+  }
+  E(fx.add, K.GLOW, 1, P, _FLAK_N).life(L, L).s0(S * 0.35, S * 0.35).s1(S, S).color(r, g, b).color1(r * 0.25, g * 0.3, b * 0.4).mix(10).fade(0.004, 2).emit();
+  E(fx.add, K.FLARE, 1, P, _FLAK_N).life(L * 0.7, L * 0.7).s0(S * 0.5, S * 0.5).s1(S * 1.6, S * 1.6).color(r, g, b).color1(r * 0.2, g * 0.25, b * 0.35).mix(8).alpha(0.7, 0.7).spin(1).fade(0.004, 2.2).grow(0.35).emit();
+}
+
 // ---------------------------------------------------------------------------
 // Zdarzenia opóźnione
 

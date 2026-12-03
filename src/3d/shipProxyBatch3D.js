@@ -62,6 +62,12 @@ import { Bridge3D } from './bridge3D.js';
 import { ProxyTurretFrame } from './proxyTurretFrame.js';
 import { TRAFFIC_PROXY_TURRETS } from '../data/trafficProxyTurrets.js';
 import { REACTOR_CORE_COLORS, reactorModelParams, trafficCoreMarker } from '../data/reactorCores.js';
+// Modele 3D z Blendera na proxy (2026-12-03): rama kadłuba jak NPC po awansie (piraci → kadłub TN tej klasy), rejestr
+// modeli i ich stan, lista klatki dla partii modeli (shipModels3DGame.js).
+import { npcHullFrame } from '../data/ships.js';
+import { trafficHullIsPirate } from '../data/trafficHullModels.js';
+import { SHIP_GLB_MODELS, shipGlbState } from './ships3d/ships/shipGlb.js';
+import { ProxyModelFrame } from './proxyModelFrame.js';
 
 const _rollHalf = { hw: 0, hh: 0 };
 
@@ -152,7 +158,7 @@ function considerNozzles(info, x, y, angle) {
   if (nzCount + side.length > NOZZLE_CAP) return;
   let view = nozzleViewPool[nzOwners];
   if (!view) {
-    view = { x: 0, y: 0, angle: 0, radius: 0, shipFrame: '', dead: false, isTrafficProxy: true };
+    view = { x: 0, y: 0, angle: 0, radius: 0, shipFrame: '', dead: false, isTrafficProxy: true, proxyModelId: null, proxyModelK: 1 };
     nozzleViewPool[nzOwners] = view;
   }
   nzOwners++;
@@ -161,6 +167,9 @@ function considerNozzles(info, x, y, angle) {
   view.angle = angle;
   view.radius = info.radius;
   view.shipFrame = info.hullId;
+  // proxy z modelem: oś dzwonu w połowie burty modelu (shipModels3DGame.js, heightModelIdOf)
+  view.proxyModelId = frame.model;
+  view.proxyModelK = info.modelK || 1;
   const cA = Math.cos(-angle);
   const sA = Math.sin(-angle);
   const sy = -y;
@@ -218,7 +227,8 @@ function coreMarkerFor(info) {
 }
 
 function considerCore(key, info, x, y, angle, opacity, pirate) {
-  if (!(opacity > 0.01)) return;
+  // proxy z modelem: obudowa rdzenia schowana jak u NPC z modelem (reactorModelVisibility gry)
+  if (!(opacity > 0.01) || frame.model) return;
   const cm = coreMarkerFor(info);
   if (!cm) return;
   let core = proxyCores.get(key);
@@ -317,6 +327,9 @@ function considerTurrets(key, info, x, y, angle, opacity, pirate) {
   g.view.x = x;
   g.view.y = y;
   g.view.angle = angle;
+  // proxy z modelem: wieże na pokładzie modelu (shipModels3DGame.js — wysokość z mapy pokładu)
+  g.modelId = frame.model;
+  g.k = info.modelK || 1;
   const c = Math.cos(angle);
   const s = Math.sin(angle);
   for (let i = 0; i < rows.length; i++) {
@@ -340,8 +353,8 @@ const shadowViews = [];
 const shadowFrame = { list: shadowViews, count: 0 };
 setProxyShadowSource(() => shadowFrame);
 
-function shadowGridFor(info, kind) {
-  if (info.shadowGrid !== undefined && info.shadowGrid?.armorImage === kind.image) return info.shadowGrid;
+function shadowGridFor(info, image) {
+  if (info.shadowGrid !== undefined && info.shadowGrid?.armorImage === image) return info.shadowGrid;
   const nx = Math.max(1, Math.ceil(info.w / SHADOW_CELL));
   const ny = Math.max(1, Math.ceil(info.h / SHADOW_CELL));
   const n = nx * ny;
@@ -359,17 +372,21 @@ function shadowGridFor(info, kind) {
     cellX, cellY, cellActive: new Uint8Array(n).fill(1), cellCount: n,
     cellRadius: Math.max(sx, sy) * 0.72,
     srcWidth: info.w, srcHeight: info.h, pivot: { x: 0, y: 0 },
-    armorImage: kind.image, visualImage: kind.image, isFragment: false, activeStructuralCount: n
+    armorImage: image, visualImage: image, isFragment: false, activeStructuralCount: n
   };
   return info.shadowGrid;
 }
 
 function considerShadow(info, x, y, angle, opacity) {
   if (!(opacity > 0.5) || frame.free) return;
+  // Proxy z modelem: cień ramy kadłuba NPC (pirat — sprite kadłuba TN tej klasy, jak NPC po awansie); obraz bez rodzaju
+  // sprite'a (rodzaju z teksturą i mapami model nie potrzebuje).
+  const mid = modelIdFor(info);
+  if (mid && mid !== info.hullId) info = hullInfoFor(mid) || info;
   const size = Math.max(info.w, info.h);
   if (size < SHADOW_MIN_SIZE) return;
-  const kind = info.kind;
-  if (!kind) return;
+  const image = info.kind ? info.kind.image : spriteImageFor(info);
+  if (!image) return;
   const reach = Math.max(frame.halfW, frame.halfH) + 30000;
   if (Math.abs(x - frame.camX) > reach || Math.abs(y - frame.camY) > reach) return;
   let v = shadowViews[shadowFrame.count];
@@ -381,13 +398,64 @@ function considerShadow(info, x, y, angle, opacity) {
   v.x = x;
   v.y = y;
   v.angle = angle;
-  v.grid = shadowGridFor(info, kind);
+  v.grid = shadowGridFor(info, image);
   v.size = size;
+}
+
+// MODELE 3D PROXY (2026-12-03, zgłoszenie użytkownika: w hali K-7 na starcie kampanii okręty Terra Novy stały
+// sprite'ami, choć mają modele z Blendera — „statki ruchu muszą mieć modele”). Kadłub ruchu, którego rama NPC
+// (npcHullFrame: piraci → kadłub TN tej klasy, decyzja użytkownika 2026-12-02) ma wpis w SHIP_GLB_MODELS z gotowym
+// plikiem, rysuje się modelem zamiast kwadu ze sprite'em: rekord na liście klatki ProxyModelFrame (stały obiekt na kurs —
+// histereza poziomu szczegółów), partie rysuje syncShipModels3D. Nowy plik w rejestrze przełącza kadłub sam; plik
+// jeszcze w drodze albo błąd — sprite. Jak NPC z modelem (bridgeModelVisibility / reactorModelVisibility gry): bez
+// modelu mostka i obudowy rdzenia (nadbudówka jest w modelu); wieże, dysze SIDE i struga MAIN — na wysokości modelu.
+// Skala: model z Blendera ma 1 j. = 1 j. gry (kadłub NPC: obraz fizyki 1 px = 1 j.) — k = 1.
+const modelRecs = new Map();
+// A/B: `?proxyModele=0` (strona i worker — adres strony) albo ShipProxyBatch3D.setModelsEnabled(false) — dawne sprite'y.
+// AGENT: tymczasowo false (2026-12-03, ruch cywilny 3D w toku) — rysownik partii modeli (syncProxyModels w
+// shipModels3DGame.js) wchodzi osobno; bez niego rekordy ProxyModelFrame nikt nie rysuje.
+let modelsOn = false;
+try {
+  const q = RenderWorld.pageSearch ? new URLSearchParams(RenderWorld.pageSearch) : null;
+  if (q && q.get('proxyModele') === '0') modelsOn = false;
+} catch (e) { /* bez adresu */ }
+
+// Model kadłuba: wpis rejestru pod id kadłuba ruchu (kadłuby cywilne i okręty spoza floty — src/data/trafficHullModels.js,
+// model już ułożony na sprite'cie kadłuba) albo pod ramą NPC (okręty TN; piraci → kadłub TN tej klasy).
+function modelIdFor(info) {
+  if (!modelsOn) return null;
+  if (info.modelId === undefined) {
+    const frame = npcHullFrame(info.hullId);
+    info.modelId = SHIP_GLB_MODELS[info.hullId] ? info.hullId : SHIP_GLB_MODELS[frame] ? frame : null;
+    info.modelPirate = trafficHullIsPirate(info.hullId);
+    info.modelK = 1;
+  }
+  return info.modelId && shipGlbState(info.modelId) === 'ready' ? info.modelId : null;
+}
+
+function considerModel(key, info, modelId, x, y, angle, pirate, empty) {
+  let r = modelRecs.get(key);
+  if (!r || r.modelId !== modelId) {
+    r = { modelId, paint: 'tn', x: 0, y: 0, angle: 0, k: info.modelK, lod: -1, seen: 0, empty: false };
+    modelRecs.set(key, r);
+  }
+  r.seen = frameNo;
+  // model z własną paletą (wpis `paint` rejestru — Reaver piratów) nie bierze malowania per egzemplarz
+  r.paint = SHIP_GLB_MODELS[modelId]?.paint || (pirate || info.modelPirate ? 'pirate' : 'tn');
+  // pusty przebieg: bez kontenerów i pokryw ładowni (geometria modelu — atrybut aCargo, proxyModelBatch3D.js)
+  r.empty = empty === true;
+  r.x = x;
+  r.y = y;
+  r.angle = angle;
+  r.k = info.modelK;
+  ProxyModelFrame.list[ProxyModelFrame.count++] = r;
+  stats.models++;
 }
 
 function pruneProxyCores() {
   for (const [key, core] of proxyCores) if (frameNo - core.__seen > IDLE_DETACH_FRAMES) proxyCores.delete(key);
   for (const [key, g] of turretGroups) if (frameNo - g.seen > IDLE_DETACH_FRAMES) turretGroups.delete(key);
+  for (const [key, r] of modelRecs) if (frameNo - r.seen > IDLE_DETACH_FRAMES) modelRecs.delete(key);
 }
 let imageResolver = null;
 let engineLayoutResolver = null;
@@ -409,6 +477,8 @@ const frame = {
   engines: true,
   zoomPx: 1,
   sideWidthMul: 1,
+  // model z Blendera proxy w trakcie (_draw → considerCore / considerTurrets / considerEngines tego samego proxy) albo null
+  model: null,
   t0: 0
 };
 
@@ -439,6 +509,7 @@ const stats = {
   nozzles3D: 0,
   cores: 0,
   bridges: 0,
+  models: 0,
   turretProxies: 0,
   shadows: 0,
   cpuMs: 0,
@@ -491,6 +562,12 @@ function hullInfoFor(key) {
   } : null;
   hullInfos.set(key, info);
   return info;
+}
+
+// Obraz sprite'a bez rodzaju (cień proxy z modelem): resolver gry albo własne wczytanie, null — jeszcze w drodze.
+function spriteImageFor(info) {
+  const img = imageResolver ? imageResolver(info.hullId, info.url) : defaultImage(info.url);
+  return imageReady(img) ? img : null;
 }
 
 function resolveKind(info) {
@@ -746,6 +823,8 @@ function engineRecordFor(key, info, layout) {
       // pula WARP_PLUME_CAP zostaje dla gracza i pełnych NPC.
       __editorBoost: false,
       isTrafficProxy: true,
+      proxyModelId: null,
+      proxyModelK: 1,
       dead: false
     };
     rec = { view, hullId: info.hullId, frame: frameNo };
@@ -770,6 +849,9 @@ function considerEngines(key, info, x, y, angle, vx, vy, throttle, speed, warp) 
   view.vy = vy;
   view.thrusterInput.main = throttle;
   view.__editorBoost = warp;
+  // proxy z modelem: struga MAIN z osi dzwonu modelu (NozzleAxis — shipModels3DGame.js)
+  view.proxyModelId = frame.model;
+  view.proxyModelK = info.modelK || 1;
   engineCand[engineCandCount] = view;
   engineCandPx[engineCandCount] = frame.free ? 1 : nozzlePx;
   engineCandCount++;
@@ -853,6 +935,12 @@ export const ShipProxyBatch3D = {
     bayCutResolver = typeof fn === 'function' ? fn : null;
   },
 
+  /** A/B: false — proxy kadłubów z modelem z Blendera rysują się dawnym sprite'em (true — modelem, domyślnie). */
+  setModelsEnabled(on) {
+    modelsOn = on !== false;
+    return modelsOn;
+  },
+
   setImageResolver(fn) {
     imageResolver = typeof fn === 'function' ? fn : null;
   },
@@ -918,6 +1006,9 @@ export const ShipProxyBatch3D = {
     proxyCoreList.length = 0;
     bridgeViewCount = 0;
     ProxyTurretFrame.count = 0;
+    ProxyModelFrame.count = 0;
+    stats.models = 0;
+    frame.model = null;
     shadowFrame.count = 0;
   },
 
@@ -944,7 +1035,7 @@ export const ShipProxyBatch3D = {
     }
     // cień SDF — także proxy tuż poza kadrem (cień wpada w kadr), przed przycięciem rysunku
     if (frame.active && Number.isFinite(x) && Number.isFinite(y)) considerShadow(info, x, y, angle, actor.proxyOpacity ?? 1);
-    if (!this._draw(info, x, y, angle, actor.proxyOpacity ?? 1, actor)) return false;
+    if (!this._draw(info, x, y, angle, actor.proxyOpacity ?? 1, actor, actor.pirate === true)) { frame.model = null; return false; }
     considerCore(actor.courseId ?? actor, info, x, y, angle, actor.proxyOpacity ?? 1, actor.pirate === true);
     considerTurrets(actor.courseId ?? actor, info, x, y, angle, actor.proxyOpacity ?? 1, actor.pirate === true);
     const vx = Number(actor.vx) || 0;
@@ -953,6 +1044,7 @@ export const ShipProxyBatch3D = {
     const throttle = Math.max(0, Math.min(1, Number(actor.throttle) || 0));
     const warp = actor.mode === 'warp' && speed > WARP_BOOST_SPEED;
     considerEngines(actor.courseId ?? actor, info, x, y, angle, vx, vy, throttle, speed, warp);
+    frame.model = null;
     return true;
   },
 
@@ -964,7 +1056,7 @@ export const ShipProxyBatch3D = {
     const info = hullInfoFor(hullOrClass);
     if (!info) return false;
     if (frame.active && Number.isFinite(x) && Number.isFinite(y)) considerShadow(info, x, y, angle || 0, opts?.opacity ?? 1);
-    if (!this._draw(info, x, y, angle || 0, opts?.opacity ?? 1, opts?.ref ?? key)) return false;
+    if (!this._draw(info, x, y, angle || 0, opts?.opacity ?? 1, opts?.ref ?? key, opts?.pirate === true)) { frame.model = null; return false; }
     considerCore(key, info, x, y, angle || 0, opts?.opacity ?? 1, opts?.pirate === true);
     considerTurrets(key, info, x, y, angle || 0, opts?.opacity ?? 1, opts?.pirate === true);
     if (opts && (opts.vx || opts.vy || opts.throttle)) {
@@ -973,10 +1065,12 @@ export const ShipProxyBatch3D = {
       const throttle = Math.max(0, Math.min(1, Number(opts.throttle) || 0));
       considerEngines(key, info, x, y, angle || 0, vx, vy, throttle, Math.hypot(vx, vy), false);
     }
+    frame.model = null;
     return true;
   },
 
-  _draw(info, x, y, angle, opacity, ref) {
+  _draw(info, x, y, angle, opacity, ref, pirate = false) {
+    frame.model = null;
     if (!frame.active) return false;
     stats.pushed++;
     if (!Number.isFinite(x) || !Number.isFinite(y)) return false;
@@ -992,6 +1086,11 @@ export const ShipProxyBatch3D = {
         return false;
       }
     }
+    // Model z Blendera (rama TN kadłuba, plik gotowy): rekord partii modeli zamiast kwadu ze sprite'em. Model jest
+    // nieprzezroczysty — proxy w zaniku (krycie < 0,5) znika w całości.
+    const modelId = modelIdFor(info);
+    if (modelId) return this._drawModel(info, modelId, x, y, angle, opacity, ref, pirate);
+    // AGENT: rysunek ze sprite'a (niżej) — tylko do czasu, aż każdy kadłub ruchu ma model (ruch cywilny 3D, 2026-12-03).
     const kind = resolveKind(info);
     if (!kind) {
       stats.waitingImage++;
@@ -1030,17 +1129,37 @@ export const ShipProxyBatch3D = {
       considerBridge(info, x, y, angle);
     }
 
+    this._lightsAndPick(info, look.lightView, x, y, angle, opacity, ref, navPhase);
+    return true;
+  },
+
+  // Proxy z modelem z Blendera: rekord listy klatki modeli (partie — shipModels3DGame.js), dysze SIDE, lampy pozycyjne
+  // (billboardy jak u NPC z modelem), pick. Bez mostka (nadbudówka w modelu — jak NPC z modelem).
+  _drawModel(info, modelId, x, y, angle, opacity, ref, pirate) {
+    if (!(opacity >= 0.5)) return false;
+    frame.model = modelId;
+    const obj = typeof ref === 'object' && ref !== null;
+    considerModel(obj ? (ref.courseId ?? ref) : ref, info, modelId, x, y, angle, pirate, obj && ref.empty === true);
+    considerNozzles(info, x, y, angle);
+    const navPhase = navPhaseFromId(typeof ref === 'object' && ref !== null ? (ref.courseId ?? ref.id) : ref);
+    // widok lamp jak rodzaj sprite'a (lookSpecFor) — bez tekstury: blok lamp edytora kadłuba
+    if (info.modelLightView === undefined) info.modelLightView = lookSpecFor(info).lightView;
+    this._lightsAndPick(info, info.modelLightView, x, y, angle, opacity, ref, navPhase);
+    return true;
+  },
+
+  _lightsAndPick(info, lightView, x, y, angle, opacity, ref, navPhase) {
     // Lampy pozycyjne (billboardy FG): widok z pozą instancji — kadłuby z blokiem lamp (okręty, cywile — E17). Pod
     // zamkniętym dachem hali K-7 / zatoki (zapas floty na padach) kadłub zasłania dach, billboardów FG — nie: bez nich.
     const lightPx = info.radius * frame.zoom;
-    if (look.lightView && lightPx >= LIGHT_VIEW_MIN_PX && opacity > 0.01 && lightViews.length < MAX_PICK && !RoofCover.covers(x, y)) {
+    if (lightView && lightPx >= LIGHT_VIEW_MIN_PX && opacity > 0.01 && lightViews.length < MAX_PICK && !RoofCover.covers(x, y)) {
       lightViewPx[lightViews.length] = lightPx;
       let view = lightViewPool[lightViews.length];
       if (!view) {
-        view = { ...look.lightView };
+        view = { ...lightView };
         lightViewPool[lightViews.length] = view;
-      } else if (view.editorLights !== look.lightView.editorLights) {
-        Object.assign(view, look.lightView);
+      } else if (view.editorLights !== lightView.editorLights) {
+        Object.assign(view, lightView);
       }
       view.x = x;
       view.y = y;
@@ -1052,12 +1171,11 @@ export const ShipProxyBatch3D = {
     if (pickCount < MAX_PICK) {
       pickX[pickCount] = x;
       pickY[pickCount] = y;
-      pickR[pickCount] = Math.min(w, h) * 0.5;
+      pickR[pickCount] = Math.min(info.w, info.h) * 0.5;
       pickRef[pickCount] = ref;
       pickCount++;
     }
     stats.drawn++;
-    return true;
   },
 
   /** Koniec klatki: zakresy buforów, widoczność rodzajów, dysze. */
@@ -1119,6 +1237,7 @@ export const ShipProxyBatch3D = {
       nzCount = 0;
       proxyCoreList.length = 0;
       ProxyTurretFrame.count = 0;
+      ProxyModelFrame.count = 0;
       shadowFrame.count = 0;
       return;
     }
@@ -1141,6 +1260,7 @@ export const ShipProxyBatch3D = {
       nzCount = 0;
       proxyCoreList.length = 0;
       ProxyTurretFrame.count = 0;
+      ProxyModelFrame.count = 0;
       shadowFrame.count = 0;
       return;
     }
@@ -1195,7 +1315,9 @@ export const ShipProxyBatch3D = {
     proxyCoreList.length = 0;
     proxyCores.clear();
     turretGroups.clear();
+    modelRecs.clear();
     ProxyTurretFrame.count = 0;
+    ProxyModelFrame.count = 0;
     shadowFrame.count = 0;
     kindList.length = 0;
     kinds.clear();

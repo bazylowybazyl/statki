@@ -5,6 +5,11 @@
 //
 //   node scripts/webgpu/statki3d-gra.mjs [--query renderWorker=1] [--query izo=0] [--out .tmp/statki3d] [--rozmiar 1600x900]
 //        [--port 5463] [--czekaj 1500] [--kadry flota,gracz,tn,piraci,rany] [--warstwa 0] [--glb <katalog>] [--drgniecie 1]
+//        [--klasaWiez 1]
+//
+// --klasaWiez 1 — próba: wieże 3D okrętów NPC w skali klasy kadłuba (`weaponTier` encji = getEntityWeaponTier; gra bez
+// przełącznika rysuje wieże NPC w skali Capital). Raport `wieze`: klasa i promień wylotu lufy wież 3D wobec punktu
+// wylotu rekordu Turret2D (tam gra stawia błysk i pocisk) — iloraz 1 = błysk na końcu lufy.
 //
 // Domyślnie tryb narzędzi (off — render na wątku strony); tryb gracza: --query renderWorker=1. Kamera gry pochylona
 // (40°, domyślna) albo z góry: --query izo=0. --warstwa 0 — modele piszą prawdziwą głębię zamiast warstwy
@@ -126,6 +131,12 @@ try {
     put('pirNiszczyciel', 'destroyer', 'pirate', -400, -1500, Math.PI);
     put('pirPancernik', 'pirate_battleship', 'pirate', 500, -1600, Math.PI);
     put('pirSC', 'pirate_supercapital', 'pirate', 600, -3300, Math.PI);
+    // --klasaWiez 1 — próba A/B: wieże 3D NPC w skali klasy kadłuba (weaponTier encji z getEntityWeaponTier, jak rekordy
+    // Turret2D i punkty wylotu); bez przełącznika — stan gry (pole niepustawione, wieże NPC w skali Capital).
+    if (${JSON.stringify(!!args.klasaWiez && args.klasaWiez !== '0')}) {
+      const { getEntityWeaponTier } = await import('/src/data/ships.js');
+      for (const e of Object.values(out)) if (e && !e.isPlayer) e.weaponTier = getEntityWeaponTier(e);
+    }
     window.__statki3d = out;
     // Grupy kadrów: środek TN i środek piratów
     const mid = (keys) => { const l = keys.map((k) => out[k]).filter(Boolean); const x = l.reduce((a, e) => a + (e.pos ? e.pos.x : e.x), 0) / Math.max(1, l.length); const y = l.reduce((a, e) => a + (e.pos ? e.pos.y : e.y), 0) / Math.max(1, l.length); return { x, y }; };
@@ -183,7 +194,38 @@ try {
   if (kadry.includes('piraci')) { await cam('piraci', 0.3); await shot('piraci'); }
   if (kadry.includes('rany')) { await cam('pirPancernik', 0.55); await shot('rany'); }
   const ZOOM = { tnFregata: 1.6, pirFregata: 1.6, tnNiszczyciel: 1.1, tnPancernik: 0.9, pirPancernik: 0.9, tnColossus: 0.42, pirSC: 0.42 };
-  for (const k of Object.keys(ZOOM)) if (kadry.includes(k)) { await cam(k, ZOOM[k]); await shot(k); }
+  // Wylot lufy wieży 3D (czop + muzzleX, × skala wieży 3D × skala modelu) wobec punktu wylotu rekordu Turret2D (spec.m ×
+  // rec.scale — tam gra stawia błysk i pocisk). Tylko tryb off (rekordy klatki strony).
+  const wieze = (key) => ev(`(async () => {
+    if (window.RenderWorkerHost) return null;
+    const e = window.__statki3d?.[${JSON.stringify(key)}]; if (!e) return null;
+    const { Turret2D } = await import('/src/vfx/turret2D.js');
+    const { WEAPON3D_FAMILY, weapon3DScale } = await import('/src/3d/ships3d/weapons/weapons3D.js');
+    const { buildTurretFamilyArrays } = await import('/src/3d/ships3d/turretBatch3D.js');
+    const { MASTER_WEAPONS } = await import('/src/data/weapons.js');
+    const { getEntityWeaponTier } = await import('/src/data/ships.js');
+    const { SHIP_GLB_MODELS } = await import('/src/3d/ships3d/ships/shipGlb.js');
+    const g = await import('/src/3d/ships3d/shipModels3DGame.js');
+    const recs = Turret2D.recordsFor(e) || [];
+    const id = g.shipModel3DIdFor(e);
+    const tier3D = e.weaponTier || SHIP_GLB_MODELS[id]?.turretTier || 'Capital';
+    const k = e.beamHull?.scale || 1;
+    const bron = {};
+    for (const rec of recs) {
+      const fam = WEAPON3D_FAMILY[rec.weaponId]; if (!fam) continue;
+      const m = buildTurretFamilyArrays(fam).model;
+      const tip3D = ((m.trunnion?.[0] || 0) + (m.muzzleX || 0)) * weapon3DScale(MASTER_WEAPONS[rec.weaponId] || null, tier3D) * k;
+      const mz = rec.spec.m[0]; const tip2D = Math.sqrt(mz[0] * mz[0] + mz[1] * mz[1]) * rec.scale;
+      const b = bron[rec.weaponId] || (bron[rec.weaponId] = { n: 0, wylot3D: +tip3D.toFixed(1), wylot2D: +tip2D.toFixed(1), iloraz: +(tip3D / Math.max(1e-6, tip2D)).toFixed(2) });
+      b.n++;
+    }
+    return { model: id, klasaKadluba: getEntityWeaponTier(e), klasaWiez3D: tier3D, skalaModelu: +k.toFixed(3), bron };
+  })()`);
+  for (const k of Object.keys(ZOOM)) if (kadry.includes(k)) {
+    await cam(k, ZOOM[k]); await shot(k);
+    const w = await wieze(k);
+    if (w) { (report.wieze ||= {})[k] = w; console.log('   wieże', k, JSON.stringify(w)); }
+  }
   // zbliżenia wież Yamato (wielkie działa w osi): Bellator — Yamato L, flagowiec gracza — dwie Yamato
   if (kadry.includes('yamatoL')) { await cam('tnPancernik', 2.4); await shot('yamatoL'); }
   if (kadry.includes('yamato')) { await cam('gracz', 1.1); await shot('yamato'); }

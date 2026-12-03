@@ -3,7 +3,7 @@
 // z WebGPU (CDP), zegar krokowy harnessu.
 //
 //   node scripts/webgpu/ruch-wyglad-gra.mjs [--query renderWorker=1] [--out .tmp/e17/<katalog>] [--port 5471]
-//        [--sceny port,hala,reda,lot,awans] [--rozgrzewka 0] [--cele zapas,dok,reda,lot] [--px 560]
+//        [--sceny port,hala,reda,lot,awans] [--rozgrzewka 0] [--cele zapas,dok,reda,lot] [--px 560] [--kadlub id,…]
 //
 // Sceny (kamera w trybie `focus` nad punktem, gracz poza kadrem): port Ziemi z daleka (`01-port.png`), hala K-7
 // z zapasem floty (`02-hala.png`, zbliżenie `02-hala-blisko.png`), reda (`03-reda.png`), statek w locie (`04-lot.png`).
@@ -90,8 +90,12 @@ const PICK = {
 };
 // Cel najbliżej punktu (domyślnie: hala K-7 nr 0 Ziemi), największy w kadrze przy remisie.
 const usedIds = new Set();
+// --kadlub id[,id] — cele tylko tych kadłubów ruchu (np. okręty z modelem z Blendera: terran_battleship,terran_destroyer)
+const HULLS = args.kadlub ? String(args.kadlub).split(',').filter(Boolean) : null;
 const findTarget = (name, px, py) => ev(`(() => { const f = ${PICK[name]}; const used = new Set(${JSON.stringify([...usedIds])});
-  const list = window.TrafficBubble.list.filter((a) => f(a) && !used.has(a.id) && !window.TrafficPromotion.alive.has(a.id));
+  const hulls = ${JSON.stringify(HULLS)};
+  const list = window.TrafficBubble.list.filter((a) => f(a) && !used.has(a.id) && !window.TrafficPromotion.alive.has(a.id)
+    && (!hulls || hulls.includes(a.hullId)));
   if (!list.length) return null;
   list.sort((a, b) => Math.hypot(a.cx - ${px}, a.cy - ${py}) - Math.hypot(b.cx - ${px}, b.cy - ${py}));
   const a = list[0];

@@ -41,6 +41,10 @@ export const GFX_SETTINGS = Object.freeze({
   spaceGas: { values: ['on', 'off'], def: 'on' },
   lacquer: { values: ['on', 'off'], def: 'on', legacyKey: 'sc_hull_lacquer' },
   hullLight: { values: ['pbr', 'classic'], def: 'pbr', legacyKey: 'sc_hull_light' },
+  // Geometria okrętów z Blendera (src/3d/ships3d/ships/shipGlb.js, SHIP_GLB_QUALITY): niska — najwyżej LOD1, średnia —
+  // LOD0 / 1 / 2 jak przed opcją, wysoka — z bliska pełna geometria bez odchudzania (pliki `_pelny`, ~22 MB) i niższe
+  // progi przełączania (2026-12-03, user: „geometria low/med/high w ustawieniach”).
+  shipGeometry: { values: ['low', 'medium', 'high'], def: 'medium' },
   spaceDust: { values: ['on', 'off'], def: 'on', legacyKey: 'sc_space_dust', preset: false },
   // Rozdzielczość dynamiczna (src/game/dynamicResolution.js): docelowe FPS — gdy czas GPU klatki przekracza
   // budżet, skala renderu schodzi stopniami poniżej renderScale; 'off' — stała skala. Preferencja poza presetami.
@@ -113,19 +117,19 @@ export const GFX_PRESET_KEYS = Object.freeze(GFX_KEYS.filter((k) => GFX_SETTINGS
 export const GFX_PRESETS = Object.freeze({
   low: Object.freeze({
     renderScale: 0.67, msaa: 0, bloom: 'half', heatHaze: 'off', shadowShafts: 'off', planetQuality: 'low',
-    explosions: 'low', effects: 'low', hallDust: 'off', spaceGas: 'off', lacquer: 'off', hullLight: 'classic'
+    explosions: 'low', effects: 'low', hallDust: 'off', spaceGas: 'off', lacquer: 'off', hullLight: 'classic', shipGeometry: 'low'
   }),
   medium: Object.freeze({
     renderScale: 0.85, msaa: 4, bloom: 'full', heatHaze: 'on', shadowShafts: 'low', planetQuality: 'medium',
-    explosions: 'medium', effects: 'medium', hallDust: 'on', spaceGas: 'on', lacquer: 'on', hullLight: 'pbr'
+    explosions: 'medium', effects: 'medium', hallDust: 'on', spaceGas: 'on', lacquer: 'on', hullLight: 'pbr', shipGeometry: 'medium'
   }),
   high: Object.freeze({
     renderScale: 1, msaa: 4, bloom: 'full', heatHaze: 'on', shadowShafts: 'high', planetQuality: 'high',
-    explosions: 'high', effects: 'high', hallDust: 'on', spaceGas: 'on', lacquer: 'on', hullLight: 'pbr'
+    explosions: 'high', effects: 'high', hallDust: 'on', spaceGas: 'on', lacquer: 'on', hullLight: 'pbr', shipGeometry: 'medium'
   }),
   ultra: Object.freeze({
     renderScale: 1.25, msaa: 4, bloom: 'full', heatHaze: 'on', shadowShafts: 'high', planetQuality: 'ultra',
-    explosions: 'ultra', effects: 'ultra', hallDust: 'on', spaceGas: 'on', lacquer: 'on', hullLight: 'pbr'
+    explosions: 'ultra', effects: 'ultra', hallDust: 'on', spaceGas: 'on', lacquer: 'on', hullLight: 'pbr', shipGeometry: 'high'
   })
 });
 
@@ -161,7 +165,7 @@ export function gfxBloomScale(level) { return level === 'half' ? 0.5 : 1; }
  * `applyGraphicsSettings` strony ustawia tylko moduły strony — do workera szły jedynie skala i MSAA przy starcie, więc
  * w trybie domyślnym worker zawsze liczył bloom pełny, gaz wybuchów i efekty „Wysokie”, smugi cieni domyślne Core3D.
  * Zwykły obiekt (structured clone): Core3D (skala renderu — z rozdzielczością dynamiczną, bloom, gorące powietrze,
- * smugi cieni), lakier, oświetlenie kadłubów, pył hal K-7 (`HALL_DUST_TUNE.enabled` — symulację liczy worker),
+ * smugi cieni), lakier, oświetlenie kadłubów, geometria okrętów, pył hal K-7 (`HALL_DUST_TUNE.enabled` — symulację liczy worker),
  * `GFX_EXPLOSIONS` (→ `EXPLOSION_TUNE`) i pola `GFX_EFFECTS` czytane przez moduły renderu. Stosuje `render.worker.js` (wiadomość `gfx`).
  */
 export function gfxRenderRecord(settings, renderScale) {
@@ -172,6 +176,7 @@ export function gfxRenderRecord(settings, renderScale) {
     renderScale: Number.isFinite(renderScale) && renderScale > 0 ? renderScale : s.renderScale,
     bloom: s.bloom !== 'off', bloomScale: gfxBloomScale(s.bloom), heatHaze: s.heatHaze !== 'off',
     shadowShafts: s.shadowShafts, lacquer: s.lacquer !== 'off', hullLight: s.hullLight, hallDust: s.hallDust !== 'off',
+    shipGeometry: s.shipGeometry,
     explosions: { ...ex },
     effects: { sideJetLights: fx.sideJetLights, sideJetGasPx: fx.sideJetGasPx, weaponMuzzles: fx.weaponMuzzles,
       weaponImpacts: fx.weaponImpacts, beltLitShips: fx.beltLitShips, beltShadowShips: fx.beltShadowShips, warpParticles: fx.warpParticles }

@@ -159,11 +159,39 @@ function warmStationTemplate(entry, path) {
   if (reg && typeof reg.add === 'function') {
     const name = String(path).split('/').pop();
     const phase = stationsWarmPhase ? { phase: stationsWarmPhase } : null;
-    reg.add({ name: `stacje: bryła ${name}`, objects: root, layer: 2, ...phase });
-    reg.add({ name: `stacje: cień ${name}`, objects: root, shadow: true, ...phase });
+    const a = reg.add({ name: `stacje: bryła ${name}`, objects: root, layer: 2, ...phase });
+    const b = reg.add({ name: `stacje: cień ${name}`, objects: root, shadow: true, ...phase });
+    // pass FG i cień szablonu gotowe — wolno dołożyć klon w biegu (stacja gracza, playerStationTemplateReady)
+    Promise.all([a?.promise, b?.promise]).then(() => { entry.warmDone = true; }, () => { entry.warmDone = true; });
+  } else {
+    entry.warmDone = true;
   }
   return true;
 }
+
+/**
+ * Stacja gracza (E7, `style: 'player'`, zakładana w biegu — `DevEconomy.foundStation`): bryła z modelu stacji
+ * (`getModelUrlsForStation` — domyślnie model Ziemi, jak stacje Merkurego, Wenus i Westy). Klon (SkeletonUtils.clone)
+ * dzieli z szablonem geometrię i materiały, więc pipeline'y z rozgrzewki szablonu (pass FG, cień, rozpad) wystarczają —
+ * klon powstaje dopiero, gdy wpisy rejestru szablonu są gotowe. Szablon, którego żadna stacja nie używała przy starcie,
+ * wczytuje się i rozgrzewa w tle (faza 'after'); do tego czasu stacja nie ma bryły (HUD: nazwa i doki na kanwie).
+ * Ekran ładowania (`prepareStations3D`, zapis ekonomii po F5 odtworzył stację) — wystarczy zgłoszona rozgrzewka:
+ * `flush()` czeka na jej pipeline'y przed pierwszą klatką.
+ */
+function playerStationTemplateReady(path) {
+  stationsWarmRequested = true;
+  const entry = getTemplate(null, path);
+  if (!entry || entry.error || !entry.scene) return false;
+  if (!entry.warmed) {
+    const prev = stationsWarmPhase;
+    stationsWarmPhase = 'after';
+    warmStationTemplate(entry, path);
+    stationsWarmPhase = prev;
+  }
+  return entry.warmDone === true || (stationsLoadingBuild && entry.warmed === true);
+}
+// initStations3D wołane z prepareStations3D (ekran ładowania, przed flush) — patrz playerStationTemplateReady.
+let stationsLoadingBuild = false;
 
 /**
  * Ekran ładowania (startGame, przed Core3D.warmup.flush): szablony GLB modeli używanych przez stacje gry —
@@ -175,7 +203,7 @@ export async function prepareStations3D(stations, { timeoutMs = 10000 } = {}) {
   stationsWarmRequested = true;
   const byPath = new Map();
   for (const station of stations) {
-    if (!station || isPirateStation(station) || isPlayerStation(station) || station.ringPort) continue;
+    if (!station || isPirateStation(station) || station.ringPort) continue;
     const urls = getModelUrlsForStation(station);
     const path = urls ? urls.find(Boolean) : null;
     if (path && !byPath.has(path)) byPath.set(path, getTemplate(station.id, path));
@@ -190,7 +218,8 @@ export async function prepareStations3D(stations, { timeoutMs = 10000 } = {}) {
   let warmed = 0;
   const build = () => {
     for (const [path, entry] of byPath) if (warmStationTemplate(entry, path)) warmed++;
-    initStations3D(null, stations);
+    stationsLoadingBuild = true;
+    try { initStations3D(null, stations); } finally { stationsLoadingBuild = false; }
   };
   // pomiar CPU wypieku rozpadu i składania brył (wpis rejestru; kompilacje idą kolejką rejestru)
   if (typeof Core3D.warmup?.run === 'function') Core3D.warmup.run('wypiek stacji: szablony i bryły', build);
@@ -212,7 +241,7 @@ export async function warmStationTemplates3D(stations, { timeoutMs = 10000 } = {
   stationsWarmPhase = 'after';
   const byPath = new Map();
   for (const station of stations) {
-    if (!station || isPirateStation(station) || isPlayerStation(station) || station.ringPort) continue;
+    if (!station || isPirateStation(station) || station.ringPort) continue;
     const urls = getModelUrlsForStation(station);
     const path = urls ? urls.find(Boolean) : null;
     if (path && !byPath.has(path)) byPath.set(path, getTemplate(station.id, path));
@@ -273,9 +302,8 @@ function getModelUrlsForStation(station) {
 }
 
 /**
- * Stacja gracza (E7, `style: 'player'` — pole lustra stacji): na razie znacznik 2D na kanwie, bez bryły 3D. Klon
- * modelu dołożony w biegu kompilowałby się w klatce (rozgrzewka obejmuje bryły z ekranu ładowania) — model
- * stacji gracza i jego rozgrzewka to osobne zadanie.
+ * Stacja gracza (E7, `style: 'player'` — pole lustra stacji): bryła z modelu stacji dopiero z rozgrzanego szablonu
+ * (`playerStationTemplateReady` — stacja powstaje w biegu, klon nie może kompilować pipeline'ów w klatce).
  */
 function isPlayerStation(station) {
   return station?.style === 'player';
@@ -294,11 +322,12 @@ function isPirateStation(station) {
   );
 }
 
+// Skala stacji z panelu dev (`Dev.station3DScale`, pirackie — `DevTuning.pirateStationScale`) jest już w promieniu stacji
+// gry: `stationScaleFor` w index.html ustawia r = baseR × skala co krok, a obraz bierze r. Mnożona drugi raz dawała w trybie
+// off (strona ma `Dev`) stacje 2,7 × większe niż w workerze (bez `Dev`), w którym gra gracz, i niż ich promień w
+// rozgrywce (przegląd po 2D, 2026-12-03). Obraz = promień gry × 2,8 (normalizacja obwiedni GLB) × skala per stacja.
 function getDevScale() {
-  const devValue = RenderWorld.dev?.station3DScale;
-  const tuning = RenderWorld.devTuning?.pirateStationScale;
-  const value = Number.isFinite(devValue) ? devValue : Number.isFinite(tuning) ? tuning : 1;
-  return Number.isFinite(value) && value > 0 ? value : 1;
+  return 1;
 }
 
 // Skale i osie per stacja: nastawy sprzed wczytania (RenderWorld.config) i strojenie z konsoli (DevTuning).
@@ -494,7 +523,7 @@ export function initStations3D(_sceneIgnored, stations) {
 
   for (const station of stations) {
     // port ringu (Ziemia, Mars) zastępuje stację — bez bryły 3D (haloRingPlanets.js)
-    if (!station || isPirateStation(station) || isPlayerStation(station) || station.ringPort) continue;
+    if (!station || isPirateStation(station) || station.ringPort) continue;
 
     const urls = getModelUrlsForStation(station);
     if (!urls) continue;
@@ -504,6 +533,9 @@ export function initStations3D(_sceneIgnored, stations) {
     const record = ensureStationRecord(station);
     if (!record) continue;
     activeKeys.add(record.key);
+
+    // stacja gracza: bryła dopiero z rozgrzanego szablonu (inaczej później — updateStations3D)
+    if (!record.group && isPlayerStation(station) && !playerStationTemplateReady(path)) continue;
 
     if (record.group) {
       if (record.group.parent !== Core3D.scene) {
@@ -574,7 +606,7 @@ export function updateStations3D(stations, cullInfo = null) {
 
   for (const station of stations) {
     // port ringu (Ziemia, Mars) zastępuje stację — bez bryły 3D (haloRingPlanets.js)
-    if (!station || isPirateStation(station) || isPlayerStation(station) || station.ringPort) continue;
+    if (!station || isPirateStation(station) || station.ringPort) continue;
     const urls = getModelUrlsForStation(station);
     if (!urls) continue;
     const path = urls.find(Boolean);
@@ -593,6 +625,9 @@ export function updateStations3D(stations, cullInfo = null) {
       if (record.group) record.group.visible = false;
       continue;
     }
+
+    // stacja gracza (zakładana w biegu): klon dopiero z rozgrzanego szablonu — bez kompilacji w klatce
+    if (!record.group && isPlayerStation(station) && !playerStationTemplateReady(path)) continue;
 
     if (!record.group) {
       const clone = cloneTemplate(station.id, path);

@@ -99,8 +99,9 @@ test('NPC overlay culling keeps what is on screen and drops the rest', () => {
   assert.equal(isNpcOverlayOnScreen(capital, { x: -4000, y: 540 }, 1, W, H), false);
 });
 
-// Kadłub NPC powstaje leniwie w rysowaniu (HullBodies.createHull w drawNPCPretty), więc
-// culling nakładki dotyczy tylko encji z kadłubem na belkach i myśliwców.
-test('NPCs without a hull body are never culled (lazy hull init lives in the draw)', () => {
-  assert.match(html, /\(npc\.beamHull \|\| isFighterUnit\(npc\)\) && !isNpcOverlayOnScreen\(/);
+// Kadłub NPC powstaje leniwie w loop() (buildPendingNpcHulls, przed fizyką) — rysunek nakładek go nie buduje, więc
+// culling nakładki dotyczy każdego NPC.
+test('lazy hull init lives in the game loop, not in the overlay draw (overlays culled for every NPC)', () => {
+  assert.match(html, /if \(!isNpcOverlayOnScreen\(npc, s, npcDrawZoom, W, H\)\) continue;/);
+  assert.match(html, /function buildPendingNpcHulls\(\) \{/);
 });

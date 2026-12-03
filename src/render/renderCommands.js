@@ -50,6 +50,9 @@ export const RC = Object.freeze({
   RAY_HIT: 19,
   RAY_STATE: 20,
   RAY_CHARGE: 21,
+  // Błysk albo fala w punkcie świata (czyszczenie po 2D, 2026-12-03 — dawne cząstki i pierścienie CanvasVFX): start
+  // i lądowanie myśliwca, błysk zapasowej wyrzutni rakiet, fala impulsu taranu (RAM), teleportu i spawnu floty (dev).
+  GLINT: 22,
   // Zakresy torów (równoległe tory nie mogą zderzyć się kodami): 1–31 broń (rw-bronie; wolne od 22), 32–63 kadłuby /
   // rany / wybuchy / iskry / odłamki / reaktor / stacje (rw-kadluby — `HC` w src/render/hullCommands.js), 64–73 rakiety
   // (RW-23), 74–127 świat (rw-swiat).
@@ -115,6 +118,9 @@ export const FLAK = Object.freeze({
   WORDS: 4 + BULLET.WORDS + CARRIER_WORDS
 });
 export const BLAST = Object.freeze({ X: 0, Y: 1, SIZE: 2, HULL: 3, CARRIER: 5, WORDS: 5 + CARRIER_WORDS });
+/** Rodzaj rekordu GLINT: błysk (poświata w punkcie) albo fala (pierścień refrakcji z rozbłyskiem w środku). */
+export const GLINT_KIND = Object.freeze({ FLASH: 0, RING: 1 });
+export const GLINT = Object.freeze({ KIND: 0, X: 1, Y: 2, SIZE: 3, LIFE: 4, R: 5, G: 6, B: 7, CARRIER: 8, WORDS: 8 + CARRIER_WORDS });
 export const CHARGE = Object.freeze({
   WEAPON: 0, X: 1, Y: 2, ANGLE: 3, SCALE: 4, U: 5, DT: 6, KEY: 7, HAS_CARRIER: 9, CARRIER: 10, WORDS: 10 + CARRIER_WORDS
 });
@@ -474,6 +480,24 @@ export class RenderCommandWriter {
   bombBlast(x, y, scale = 1, hull = null) { this._blast(RC.BOMB_BLAST, x, y, scale, hull); }
   /** Bomba bez poszycia pod sobą. */
   bombDud(x, y, scale = 1) { this._blast(RC.BOMB_DUD, x, y, scale, null); }
+
+  _glint(kind, x, y, size, life, r, g, b) {
+    const G = GLINT;
+    const o = this._begin(RC.GLINT, G.WORDS);
+    const d = this.ring.data;
+    d[o + G.KIND] = kind; d[o + G.X] = x; d[o + G.Y] = y; d[o + G.SIZE] = size; d[o + G.LIFE] = life;
+    d[o + G.R] = r; d[o + G.G] = g; d[o + G.B] = b;
+    this._activeCarrier(d, o + G.CARRIER);
+    this._commit();
+  }
+
+  /**
+   * Błysk w punkcie świata: średnica `size` [j.], życie `life` [s], barwa liniowa HDR (r, g, b — rdzeń; > 1 świeci w
+   * bloomie); nośnik — bieżący ActiveCarrier (błysk jedzie z okrętem).
+   */
+  glint(x, y, size, life, r, g, b) { this._glint(GLINT_KIND.FLASH, x, y, size, life, r, g, b); }
+  /** Fala w punkcie świata: pierścień refrakcji do promienia `radius` [j.] w `life` [s] i rozbłysk w barwie (r, g, b). */
+  wave(x, y, radius, life, r, g, b) { this._glint(GLINT_KIND.RING, x, y, radius, life, r, g, b); }
 
   /**
    * Ładowanie działa (Mjolnir, Valkyrie): `stateOwner` — obiekt gry, do którego należy stan efektu ładowania

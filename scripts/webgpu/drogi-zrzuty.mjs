@@ -5,6 +5,9 @@
 //   node scripts/webgpu/drogi-zrzuty.mjs [--out .tmp/drogi-miasta/zrzuty] [--rozm 1600x1000]
 //        [--kadry centrum-dzien,centrum-noc,wezel-dzien,wezel-noc,skrzyzowanie-dzien,skrzyzowanie-noc]
 //        [--query 'styl=ziemski&r=11'] [--widok '{"zoom":3}'] [--klatki 12] [--czekaj 600] [--mimoGry]
+//   node scripts/webgpu/drogi-zrzuty.mjs --razem [--kadry …] [--query 'lz=1']   strona dema/miasto-razem.html (grunt
+//        i drogi + osiedla wg planu): kadry centrum, arteria, wezel, nabrzeze, skrzyzowanie — dzień i noc
+//        (domyślnie bez skrzyżowania); --out .tmp/drogi-miasta/razem
 //
 // Wynik: <out>/<kadr>.png + <out>/raport.json (błędy konsoli, stats() strony: czasy budowy planu i gruntu, trójkąty,
 // rysunki na kadr). NIEUDANE (kod 1): błąd konsoli albo strony, pusty kadr, pipeline skompilowany w klatce po
@@ -17,7 +20,7 @@ import { gryUzytkownika, obceProcesy } from './sondaGpuWorkera.mjs';
 import { decodePng } from './png.mjs';
 
 const KOD = { OK: 0, BLAD: 1, UZYCIE: 2, GRA: 3, KOLEJKA: 4 };
-const STRONA = 'dema/drogi-miasta.html';
+let STRONA = 'dema/drogi-miasta.html';
 const HAK = 'window.__drogi';
 const KADRY = {
   'centrum-dzien': { kadr: 'centrum', pora: 'dzien' },
@@ -25,8 +28,14 @@ const KADRY = {
   'wezel-dzien': { kadr: 'wezel', pora: 'dzien' },
   'wezel-noc': { kadr: 'wezel', pora: 'noc' },
   'skrzyzowanie-dzien': { kadr: 'skrzyzowanie', pora: 'dzien' },
-  'skrzyzowanie-noc': { kadr: 'skrzyzowanie', pora: 'noc' }
+  'skrzyzowanie-noc': { kadr: 'skrzyzowanie', pora: 'noc' },
+  'arteria-dzien': { kadr: 'arteria', pora: 'dzien' },
+  'arteria-noc': { kadr: 'arteria', pora: 'noc' },
+  'nabrzeze-dzien': { kadr: 'nabrzeze', pora: 'dzien' },
+  'nabrzeze-noc': { kadr: 'nabrzeze', pora: 'noc' }
 };
+const KADRY_DROG = ['centrum-dzien', 'centrum-noc', 'wezel-dzien', 'wezel-noc', 'skrzyzowanie-dzien', 'skrzyzowanie-noc'];
+const KADRY_RAZEM = ['centrum-dzien', 'centrum-noc', 'arteria-dzien', 'arteria-noc', 'wezel-dzien', 'wezel-noc', 'nabrzeze-dzien', 'nabrzeze-noc'];
 class Blad extends Error { constructor(m, kod = KOD.BLAD) { super(m); this.kod = kod; } }
 const args = parseArgs();
 const czytajJson = (s) => { s = String(s).trim(); try { return JSON.parse(s); } catch { return JSON.parse(s.replace(/([{,]\s*)([A-Za-z_]\w*)\s*:/g, '$1"$2":')); } };
@@ -67,9 +76,11 @@ process.on('unhandledRejection', (e) => zakoncz(KOD.BLAD, e));
 async function przebieg() {
   const rozm = /^(\d{3,5})x(\d{3,5})$/i.exec(String(args.rozm || '1600x1000'));
   if (!rozm) throw new Blad('--rozm: <szer>x<wys>', KOD.UZYCIE);
-  const kadry = String(args.kadry || Object.keys(KADRY).join(',')).split(',').map((s) => s.trim()).filter(Boolean);
+  const razem = args.razem !== undefined && !/^(0|false|nie)$/i.test(String(args.razem));
+  if (razem) STRONA = 'dema/miasto-razem.html';
+  const kadry = String(args.kadry || (razem ? KADRY_RAZEM : KADRY_DROG).join(',')).split(',').map((s) => s.trim()).filter(Boolean);
   if (kadry.some((k) => !KADRY[k])) throw new Blad(`--kadry: znane ${Object.keys(KADRY).join(', ')}`, KOD.UZYCIE);
-  out = resolve(repo, String(args.out || '.tmp/drogi-miasta/zrzuty'));
+  out = resolve(repo, String(args.out || (razem ? '.tmp/drogi-miasta/razem' : '.tmp/drogi-miasta/zrzuty')));
   const widokDod = args.widok !== undefined ? czytajJson(args.widok) : {};
   const gry = args.mimoGry ? [] : await gryUzytkownika();
   if (gry.length) throw new Blad(`użytkownik gra — zrzuty wstrzymane (${gry.join(', ')})`, KOD.GRA);
@@ -103,14 +114,16 @@ async function przebieg() {
     let s = null;
     try { s = await ev(`(() => { const h = ${HAK}; return h ? JSON.stringify({ ready: !!h.ready, error: h.error ? String(h.error) : null }) : null; })()`, 30000); } catch { /* ładuje się */ }
     if (s) { const o = JSON.parse(s); if (o.error) throw new Blad(`strona zgłosiła błąd: ${o.error}`); if (o.ready) break; }
-    if (Date.now() - t0 > 180000) throw new Blad('strona nie zgłosiła gotowości w 180 s');
+    if (Date.now() - t0 > 420000) throw new Blad('strona nie zgłosiła gotowości w 420 s');
     await sleep(250);
   }
   raport.gotowoscMs = Date.now() - t0;
   await wolaj('runFrames(6)');
   raport.statsStart = JSON.parse(await ev(`JSON.stringify(${HAK}.stats())`));
   const s0 = raport.statsStart;
-  console.log(`plan ${s0.czasy.planMs} ms, grunt ${s0.czasy.gruntMs} ms, rozgrzewka ${s0.czasy.rozgrzewkaMs} ms, siatki ${s0.siatki}, trójkąty ${s0.trojkatySiatek}`);
+  console.log(`plan ${s0.czasy.planMs} ms, grunt ${s0.czasy.gruntMs} ms, osiedla ${s0.czasy.osiedlaMs ?? 0} ms, rozgrzewka ${s0.czasy.rozgrzewkaMs} ms, od startu ${s0.czasy.odStartuMs} ms, siatki ${s0.siatki}, trójkąty gruntu ${s0.trojkatySiatek}`);
+  if (s0.osiedla) console.log(`osiedla: pozycje ${s0.osiedla.pozycje}, partie ${s0.osiedla.partie}, lz ${JSON.stringify(s0.osiedla.lz?.tekstury ?? null)}`);
+  if (s0.uwagi?.length) console.log(`uwagi strony: ${s0.uwagi.slice(0, 6).join(' | ')}`);
   mkdirSync(out, { recursive: true });
   for (const nazwa of kadry) {
     const widok = { ...KADRY[nazwa], ...widokDod };
@@ -121,8 +134,8 @@ async function przebieg() {
     writeFileSync(join(out, `${nazwa}.png`), png);
     const obraz = statystykiObrazu(png);
     const st = JSON.parse(await ev(`JSON.stringify(${HAK}.stats())`));
-    raport.kadry[nazwa] = { plik: `${nazwa}.png`, widok, obraz, klatka: st.klatka };
-    console.log(`zrzut ${nazwa}: jasność ${obraz.jasnosc}, rysunki ${st.klatka.rysunki}, trójkąty ${st.klatka.trojkaty}, CPU renderu ${st.klatka.renderCpuMs} ms`);
+    raport.kadry[nazwa] = { plik: `${nazwa}.png`, widok, obraz, klatka: st.klatka, osiedla: st.osiedla?.okno ?? null };
+    console.log(`zrzut ${nazwa}: jasność ${obraz.jasnosc}, rysunki ${st.klatka.rysunki}, trójkąty ${st.klatka.trojkaty}, CPU renderu ${st.klatka.renderCpuMs} ms${st.osiedla ? `, instancje ${st.osiedla.okno.instancje}` : ''}`);
     if (obraz.jednolity) throw new Blad(`kadr ${nazwa} jednolity (pusty obraz)`);
   }
   const st = JSON.parse(await ev(`JSON.stringify(${HAK}.stats())`));

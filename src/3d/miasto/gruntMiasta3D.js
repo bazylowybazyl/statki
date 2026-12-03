@@ -122,12 +122,14 @@ export function utworzMaterialGruntu({ rodzaje }) {
     const dS = mix(fract(s.div(aS).add(0.5)).sub(0.5).mul(aS), fract(xy.x.div(aS).add(0.5)).sub(0.5).mul(aS), siatka);
     const dT = mix(abs(t).sub(p), fract(xy.y.div(aS).add(0.5)).sub(0.5).mul(aS), siatka);
     // plama latarni: wydłużona w poprzek drogi (latarnie przy krawężniku świecą na jezdnię i chodnik), tło 30%
-    const rS = aS.mul(mix(0.3, 0.32, siatka)), rT = aS.mul(mix(0.46, 0.32, siatka));
+    const rS = aS.mul(mix(0.3, 0.42, siatka)), rT = aS.mul(mix(0.46, 0.42, siatka));
     const qS = dS.div(rS), qT = dT.div(rT);
     const plamaLin = exp(qS.mul(qS).add(qT.mul(qT)).negate());
     const promL = aS.mul(0.75);
     const plamaOkr = exp(s.mul(s).add(t.mul(t)).div(promL.mul(promL)).negate());
-    const plama = mix(plamaLin, plamaOkr, step(S, 0.0)).mul(0.7).add(0.3).mul(maSw);
+    // kratka placu: tło wyższe (równa poświata, lekka modulacja), drogi: tło 30%
+    const tlo = mix(0.3, 0.62, siatka);
+    const plama = mix(plamaLin, plamaOkr, step(S, 0.0)).mul(float(1).sub(tlo)).add(tlo).mul(maSw);
     const oswietlenie = diffuseColor.rgb.mul(NC.xyz).mul(plama).mul(uMocLatarn);
     return mix(oswietlenie, NC.xyz, jestK(k, 'swiatlo')).mul(uNoc);
   })();

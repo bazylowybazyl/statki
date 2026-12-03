@@ -172,6 +172,9 @@ if (isWorker) {
     // kapsuły ratunkowe (E22): blok `pods` → kadłubki, lampy, płomienie (import rejestruje rozgrzewkę)
     st.podMods = { blk: await import('./blocks/escapePodBlock.js'), shared: (await import('../3d/escapePods/escapePods3D.js')).sharedEscapePods3D };
     st.podFrame = st.podMods.blk.createEscapePodFrame();
+    // drony zwiadowcze: blok `spotter` → korpusy i światła (import rejestruje rozgrzewkę)
+    st.spotterMods = { blk: await import('./blocks/spotterDroneBlock.js'), shared: (await import('../3d/spotterDrone/spotterDrones3D.js')).sharedSpotterDrones3D };
+    st.spotterFrame = st.spotterMods.blk.createSpotterDroneFrame();
     // górnicy i złomiarze NPC w bańce (E24): blok `trafficWork` → drony i lasery w pasie, palniki, iskry, wiązka holu
     // (import rejestruje rozgrzewkę wiązek)
     st.workMods = { blk: await import('./blocks/trafficWorkBlock.js'), view: (await import('../3d/trafficWork3D.js')).TrafficWork3D };
@@ -633,9 +636,9 @@ if (isWorker) {
         C.setPerfToggles({ bloom: g.bloom, heatHaze: g.heatHaze });
         if (g.shadowShafts) C.setShadowShaftsQuality(g.shadowShafts);
       }
-      const [ex, wf, wn, sj, lq, hl, hd] = await Promise.all([import('../3d/explosions/explosionFx.js'), import('../3d/weapons/weaponFx.js'),
+      const [ex, wf, wn, sj, lq, hl, hd, sm] = await Promise.all([import('../3d/explosions/explosionFx.js'), import('../3d/weapons/weaponFx.js'),
         import('../3d/warp/warpNurt.js'), import('../3d/sideJets3D.js'), import('../3d/hullLacquer.js'), import('../3d/hullLighting.js'),
-        import('../3d/gasField/hallDust.js')]);
+        import('../3d/gasField/hallDust.js'), import('../3d/ships3d/shipModels3DGame.js')]);
       if (st.gfx !== g) return;   // nowsza wiadomość przyszła w trakcie importów
       if (g.explosions) Object.assign(ex.EXPLOSION_TUNE, g.explosions);
       const fx = g.effects || {};
@@ -646,6 +649,7 @@ if (isWorker) {
       if (Number.isFinite(fx.warpParticles)) wn.WarpNurt.setMediumCount?.(fx.warpParticles);   // czeka, aż ośrodek uśnie
       lq.HullLacquer.setEnabled(g.lacquer !== false);
       if (g.hullLight) hl.HullLighting.setModel(g.hullLight);
+      if (g.shipGeometry) sm.setShipGeometryQuality(g.shipGeometry);   // geometria okrętów (pełne pliki przy „Wysokiej”)
       // pył i para hal K-7: symulację i obraz liczy worker (strona tylko pakuje wejście — packHallDustFrame)
       if (typeof g.hallDust === 'boolean') hd.HALL_DUST_TUNE.enabled = g.hallDust;
       applyBeltGfx();
@@ -689,8 +693,8 @@ if (isWorker) {
       let o = st.shots[s];
       if (!o || o.__gen !== gen) {
         o = { __gen: gen, x: 0, y: 0, vx: 0, vy: 0, vz: 0, z: 0, ivx: 0, ivy: 0, ivz: 0, life: 0, age: 0, bornSim: 0,
-          vfxKey: undefined, type: undefined, weaponSize: undefined, forceCanvas: false, clock: undefined, source: null,
-          active: true, __fx: null, __renderedByThree: false };
+          vfxKey: undefined, type: undefined, weaponSize: undefined, clock: undefined, source: null,
+          active: true, __fx: null, __renderedByThree: true };
         st.shots[s] = o;
       }
       o.x = f64[b + SF.X]; o.y = f64[b + SF.Y]; o.vx = f64[b + SF.VX]; o.vy = f64[b + SF.VY];
@@ -698,9 +702,8 @@ if (isWorker) {
       o.life = f64[b + SF.LIFE]; o.age = f64[b + SF.AGE]; o.bornSim = f64[b + SF.BORN_SIM];
       o.vfxKey = dict.value(i32[bi + SI.VFX_KEY]); o.type = dict.value(i32[bi + SI.TYPE]);
       o.weaponSize = dict.value(i32[bi + SI.WEAPON_SIZE]); o.clock = dict.value(i32[bi + SI.CLOCK]);
-      const fl = i32[bi + SI.FLAGS];
-      o.forceCanvas = (fl & layoutMod.SHOT_FLAG.FORCE_CANVAS) !== 0;
-      o.__renderedByThree = !o.forceCanvas;
+      // każdy pocisk rysuje WeaponFx (czyszczenie po 2D, 2026-12-03 — dawna flaga kanwy FORCE_CANVAS usunięta)
+      o.__renderedByThree = true;
       const ss = i32[bi + SI.SOURCE_SLOT];
       const se = ss >= 0 ? rm.entities[ss] : null;
       o.source = se && se.gen === i32[bi + SI.SOURCE_GEN] ? se : null;
@@ -1089,6 +1092,14 @@ if (isWorker) {
         st.podMods.shared().update(fr, cam, st.sun, h[H.VFX_TIME], st.Core3D.width || 1920, st.Core3D.height || 1080);
       }
     } catch (e) { modFail('kapsuły ratunkowe', e); }
+    // drony zwiadowcze gracza: korpusy i światła (HUD drona rysuje strona na kanwie)
+    try {
+      const sblk = v.blocks.spotter;
+      if (sblk && sblk.f64 && st.spotterMods) {
+        const fr = st.spotterMods.blk.applySpotterDroneBlock(sblk, st.spotterFrame);
+        st.spotterMods.shared().update(fr, cam, st.sun, h[H.VFX_TIME], st.Core3D.width || 1920, st.Core3D.height || 1080);
+      }
+    } catch (e) { modFail('drony zwiadowcze', e); }
     // górnicy i złomiarze NPC (E24): przed Core3D.render — pas rysuje drony i lasery w swoim kroku efektów
     try {
       const wblk = v.blocks.trafficWork;

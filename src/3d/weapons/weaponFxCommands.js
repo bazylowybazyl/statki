@@ -8,7 +8,8 @@
 import { ActiveCarrier } from '../../game/carrierVelocity.js';
 import { WeaponFx } from './weaponFx.js';
 import {
-  RC, SHOT, SHOT_KIND, BULLET, IMPACT, KERF, PIERCE, FLAK, BLAST, CHARGE, PD_LASER, HEX, HEX_HIT_KIND, MUZZLE_WORDS, RAY
+  RC, SHOT, SHOT_KIND, BULLET, IMPACT, KERF, PIERCE, FLAK, BLAST, CHARGE, PD_LASER, HEX, HEX_HIT_KIND, MUZZLE_WORDS, RAY,
+  GLINT
 } from '../../render/renderCommands.js';
 
 // Widoki wielokrotnego użytku (WeaponFx czyta je w trakcie wywołania i nie zatrzymuje).
@@ -159,6 +160,13 @@ function onBlast(type) {
   };
 }
 
+// Błysk / fala w punkcie świata (rekord GLINT — dawne cząstki i pierścienie kanwy 2D); nośnik z bloku rekordu.
+function onGlint(r, d, o) {
+  const G = GLINT;
+  ActiveCarrier.set(readCarrier(d, o + G.CARRIER));
+  WeaponFx.glint(d[o + G.KIND], d[o + G.X], d[o + G.Y], d[o + G.SIZE], d[o + G.LIFE], d[o + G.R], d[o + G.G], d[o + G.B]);
+}
+
 function onCharge(r, d, o) {
   const C = CHARGE;
   const slot = d[o + C.KEY];
@@ -267,6 +275,7 @@ export function installWeaponFxCommands(reader) {
   reader.on(RC.DRONE_BLAST, onBlast(RC.DRONE_BLAST));
   reader.on(RC.BOMB_BLAST, onBlast(RC.BOMB_BLAST));
   reader.on(RC.BOMB_DUD, onBlast(RC.BOMB_DUD));
+  reader.on(RC.GLINT, onGlint);
   reader.on(RC.CHARGE, onCharge);
   reader.on(RC.HEX_CHARGE, onHexCharge);
   reader.on(RC.HEX_FIRE, onHexFire);

@@ -108,7 +108,7 @@ export const TRAFFIC_AUTO_CORE_MARKERS = Object.freeze({
   megafreighter: Object.freeze({ x: -22.5, y: 2.5, r: 60 }),
   service_tug: Object.freeze({ x: -93.51, y: 8.02, r: 21.37 }),
   pirate_frigate: Object.freeze({ x: -448.15, y: -31.12, r: 246.46 }),
-  pirate_destroyer: Object.freeze({ x: -191.67, y: -5.11, r: 210.89 })
+  pirate_destroyer: Object.freeze({ x: -90, y: -30, r: 132 })
 });
 
 /** Marker rdzenia kadłuba ruchu `hullId` dla obrazu proxy: z tabeli (jak ReactorGame.attach) albo z automatu. */

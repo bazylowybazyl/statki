@@ -6,7 +6,7 @@ import terranBattleshipSprite from '../assets/ships/terranbattleship.png';
 import terranCarrierSprite from '../assets/ships/terrancarrier.png';
 import terranSupercapitalSprite from '../assets/ships/terransupercapital.png';
 import pirateFrigateSprite from '../assets/ships/piratefrigate.png';
-import pirateDestroyerSprite from '../assets/ships/piratedestroyer.png';
+import pirateDestroyerSprite from '../assets/ships/niszczyciel-piraci.png';
 import pirateBattleshipSprite from '../assets/ships/piratebattleship.png';
 import pirateSupercapitalSprite from '../assets/ships/piratecapital.png';
 import atlasSprite from '../../assets/capital_ship_rect_v1.png';

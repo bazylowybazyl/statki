@@ -307,16 +307,6 @@ const PERF_PANEL_HTML = `
     <div class="perf-bar" id="barRender2dTurret" style="width:0%;background:#93a6c4"></div>
   </div>
 
-  <div class="perf-row"><span class="perf-label"> |- R bullets</span><span class="perf-val" id="perfRender2dProjectiles">--</span></div>
-  <div class="perf-bar-bg">
-    <div class="perf-bar" id="barRender2dProjectiles" style="width:0%;background:#fb7185"></div>
-  </div>
-
-  <div class="perf-row"><span class="perf-label"> |- R VFX</span><span class="perf-val" id="perfRender2dVfx">--</span></div>
-  <div class="perf-bar-bg">
-    <div class="perf-bar" id="barRender2dVfx" style="width:0%;background:#fbbf24"></div>
-  </div>
-
   <div class="perf-row"><span class="perf-label"> |- R HUD</span><span class="perf-val" id="perfRenderHud">--</span></div>
   <div class="perf-bar-bg">
     <div class="perf-bar" id="barRenderHud" style="width:0%;background:#84cc16"></div>
@@ -492,15 +482,12 @@ export const PerfHUD = {
       render2dNpcTime: 0,
       render2dPlayerTime: 0,
       render2dTurretTime: 0,
-      render2dProjectilesTime: 0,
-      render2dVfxTime: 0,
       renderHudTime: 0,
       renderUiTime: 0,
       planetsTime: 0,
     stationsTime: 0,
     world3dTime: 0,
     hex3dTime: 0,
-    vfxUpdateTime: 0,
     rocketsTime: 0,
     // Koszt mostu ruchu v2 na głównym wątku (?trafficV2): wiadomości, kopia
     // rynku; w trybie awaryjnym także krok świata (co 5 s gry).
@@ -608,15 +595,12 @@ export const PerfHUD = {
       render2dNpcTime: 0,
       render2dPlayerTime: 0,
       render2dTurretTime: 0,
-      render2dProjectilesTime: 0,
-      render2dVfxTime: 0,
       renderHudTime: 0,
       renderUiTime: 0,
     planetsTime: 0,
     stationsTime: 0,
     world3dTime: 0,
     hex3dTime: 0,
-    vfxUpdateTime: 0,
     rocketsTime: 0,
     trafficBridgeTime: 0,
     contacts: 0,
@@ -671,7 +655,7 @@ export const PerfHUD = {
       'perfRender3dHexUpdate', 'perfRender3dShieldsUpdate',
       'perfRender3dDraw',
       'perfRender2dWorld', 'perfRender2dNpc', 'perfRender2dPlayer',
-      'perfRender2dProjectiles', 'perfRender2dVfx', 'perfRenderHud',
+      'perfRenderHud',
       'perfRenderUi', 'perfRockets'
     ],
     render3dDraw: [
@@ -751,8 +735,6 @@ export const PerfHUD = {
       render2dNpc: document.getElementById('perfRender2dNpc'),
       render2dPlayer: document.getElementById('perfRender2dPlayer'),
       render2dTurret: document.getElementById('perfRender2dTurret'),
-      render2dProjectiles: document.getElementById('perfRender2dProjectiles'),
-      render2dVfx: document.getElementById('perfRender2dVfx'),
       renderHud: document.getElementById('perfRenderHud'),
       renderUi: document.getElementById('perfRenderUi'),
       rockets: document.getElementById('perfRockets'),
@@ -834,8 +816,6 @@ export const PerfHUD = {
       barRender2dNpc: document.getElementById('barRender2dNpc'),
       barRender2dPlayer: document.getElementById('barRender2dPlayer'),
       barRender2dTurret: document.getElementById('barRender2dTurret'),
-      barRender2dProjectiles: document.getElementById('barRender2dProjectiles'),
-      barRender2dVfx: document.getElementById('barRender2dVfx'),
       barRenderHud: document.getElementById('barRenderHud'),
       barRenderUi: document.getElementById('barRenderUi'),
       barRockets: document.getElementById('barRockets'),
@@ -1129,12 +1109,11 @@ export const PerfHUD = {
     this.display.drawTime = this.accum.drawTime / frames;
     this.display.trafficBridgeTime = this.accum.trafficBridgeTime / frames;
     // Untracked = klatka minus WSZYSTKIE mierzone buckety najwyższego poziomu
-    // (fizyka, rysowanie, CanvasVFX update, lot rakiet,
+    // (fizyka, rysowanie, lot rakiet,
     // most ruchu v2 — w trybie awaryjnym krok świata leci właśnie w klatce).
     this.display.frameUntrackedTime = Math.max(0, this.display.frameMs
       - this.display.physicsTime
       - this.display.drawTime
-      - this.display.vfxUpdateTime
       - this.display.rocketsTime
       - this.display.trafficBridgeTime);
     this.display.renderPrepTime = this.accum.renderPrepTime / frames;
@@ -1157,15 +1136,12 @@ export const PerfHUD = {
     this.display.render2dNpcTime = this.accum.render2dNpcTime / frames;
     this.display.render2dPlayerTime = this.accum.render2dPlayerTime / frames;
     this.display.render2dTurretTime = this.accum.render2dTurretTime / frames;
-    this.display.render2dProjectilesTime = this.accum.render2dProjectilesTime / frames;
-    this.display.render2dVfxTime = this.accum.render2dVfxTime / frames;
     this.display.renderHudTime = this.accum.renderHudTime / frames;
     this.display.renderUiTime = this.accum.renderUiTime / frames;
     this.display.planetsTime = this.accum.planetsTime / frames;
     this.display.stationsTime = this.accum.stationsTime / frames;
     this.display.world3dTime = this.accum.world3dTime / frames;
     this.display.hex3dTime = this.accum.hex3dTime / frames;
-    this.display.vfxUpdateTime = this.accum.vfxUpdateTime / frames;
     this.display.rocketsTime = this.accum.rocketsTime / frames;
     this.display.contacts = this.accum.contacts / frames;
     this.display.physicsSteps = this.accum.physicsSteps / frames;
@@ -1427,8 +1403,6 @@ export const PerfHUD = {
     setMs(e.render2dNpc, d.render2dNpcTime);
     setMs(e.render2dPlayer, d.render2dPlayerTime);
     setMs(e.render2dTurret, d.render2dTurretTime);
-    setMs(e.render2dProjectiles, d.render2dProjectilesTime);
-    setMs(e.render2dVfx, d.render2dVfxTime);
     setMs(e.renderHud, d.renderHudTime);
     setMs(e.renderUi, d.renderUiTime);
     setMs(e.rockets, d.rocketsTime);
@@ -1489,8 +1463,6 @@ export const PerfHUD = {
     setBar(e.barRender2dNpc, d.render2dNpcTime);
     setBar(e.barRender2dPlayer, d.render2dPlayerTime);
     setBar(e.barRender2dTurret, d.render2dTurretTime);
-    setBar(e.barRender2dProjectiles, d.render2dProjectilesTime);
-    setBar(e.barRender2dVfx, d.render2dVfxTime);
     setBar(e.barRenderHud, d.renderHudTime);
     setBar(e.barRenderUi, d.renderUiTime);
     setBar(e.barRockets, d.rocketsTime);
@@ -1673,15 +1645,12 @@ export const PerfHUD = {
     this.accum.render2dNpcTime = 0;
     this.accum.render2dPlayerTime = 0;
     this.accum.render2dTurretTime = 0;
-    this.accum.render2dProjectilesTime = 0;
-    this.accum.render2dVfxTime = 0;
     this.accum.renderHudTime = 0;
     this.accum.renderUiTime = 0;
     this.accum.planetsTime = 0;
     this.accum.stationsTime = 0;
     this.accum.world3dTime = 0;
     this.accum.hex3dTime = 0;
-    this.accum.vfxUpdateTime = 0;
     this.accum.rocketsTime = 0;
     this.accum.trafficBridgeTime = 0;
     this.accum.contacts = 0;

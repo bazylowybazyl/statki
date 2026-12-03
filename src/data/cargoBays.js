@@ -167,10 +167,11 @@ export const CARGO_BAY_HULLS = Object.freeze({
     bays: [bay({ id: 'luk', label: 'Luk IRON SKULL', x: 128, y: 13, w: 318, h: 102, door: 'pocket' })]
   }),
   pirate_destroyer: hull({
-    label: 'Reaver', family: 'piraci', sprite: 'src/assets/ships/piratedestroyer.png', png: { w: 1840, h: 854 },
+    // sprite = rzut modelu z Blendera `niszczyciel-piraci` (2026-12-03); luk w pokładzie śródokręcia, pod dźwigiem
+    label: 'Reaver', family: 'piraci', sprite: 'src/assets/ships/niszczyciel-piraci.png', png: { w: 1440, h: 480 },
     renderLength: 360, profile: 'pirate_destroyer', editorKey: 'pirate_destroyer', bridgeKey: 'pirate_destroyer',
     cargoToday: 40, todayNote: 'cargoCap gracza',
-    bays: [bay({ id: 'luk', label: 'Luk IRON SKULL', x: 104, y: -9, w: 356, h: 132, door: 'pocket' })]
+    bays: [bay({ id: 'luk', label: 'Luk IRON SKULL', x: -44.4, y: 4.2, w: 176, h: 48, door: 'pocket' })]
   }),
   pirate_battleship: hull({
     label: 'Iron Skull', family: 'piraci', sprite: 'src/assets/ships/piratebattleship.png', png: { w: 1727, h: 911 },

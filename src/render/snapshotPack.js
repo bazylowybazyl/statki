@@ -1290,7 +1290,6 @@ export class SnapshotPacker {
       i32[bi + SI.TYPE] = dict.code(bl.type);
       i32[bi + SI.WEAPON_SIZE] = dict.code(bl.weaponSize);
       let fl = 0;
-      if (bl.forceCanvas) fl |= SHOT_FLAG.FORCE_CANVAS;
       const src = bl.source;
       if (src && src === ship) fl |= SHOT_FLAG.PLAYER;
       i32[bi + SI.FLAGS] = fl;

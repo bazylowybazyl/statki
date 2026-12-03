@@ -241,7 +241,8 @@ export const ENGINE_FX_DEFAULTS = Object.freeze({
   frigate: Object.freeze({ mainNozzle: 110, ...PLUME, ...TERRAN }),
   pirate_supercapital: Object.freeze({ mainNozzle: 100, ...PLUME, ...PIRATE }),
   pirate_battleship: Object.freeze({ mainNozzle: 105, ...PLUME, ...PIRATE }),
-  pirate_destroyer: Object.freeze({ mainNozzle: 115, ...PLUME, ...PIRATE }),
+  // Reaver z Blendera: dzwony r 8,3 j. (środkowy) i 6,6 j. (boczne) — średnica ~15 j. = 60 px sprite'a (4 px/j.).
+  pirate_destroyer: Object.freeze({ mainNozzle: 60, ...PLUME, ...PIRATE }),
   pirate_frigate: Object.freeze({ mainNozzle: 120, ...PLUME, ...PIRATE }),
   // Holownik serwisowy: bębny rufowe ~85 px płótna (sprite zastępczy — heavy_freighter_empty.png), napęd Terra Nova.
   service_tug: Object.freeze({ mainNozzle: 85, ...PLUME, ...TERRAN }),

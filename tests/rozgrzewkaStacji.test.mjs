@@ -143,3 +143,28 @@ test('smugi dalekich kadłubów: batch rozgrzany na ekranie ładowania (dawniej 
   assert.match(read('src/3d/hexBodyImpostorBatch.js'),
     /Core3D\.warmup\?\.add\(\{ name: 'smugi dalekich kadłubów \(hexBodyImpostorBatch\)', objects: \(\) => \(ensureBuilt\(\) \? mesh : null\), layer: 0, phase: 'loading' \}\);/);
 });
+
+test('stacja gracza (zakładana w biegu): bryła z modelu stacji dopiero z rozgrzanego szablonu — klon bez kompilacji w klatce', () => {
+  const src = code('src/3d/stations3D.js');
+  // szablon gotowy, gdy oba wpisy rejestru (pass FG, cień) skończą
+  const warm = src.slice(src.indexOf('function warmStationTemplate('), src.indexOf('function playerStationTemplateReady('));
+  assert.match(warm, /Promise\.all\(\[a\?\.promise, b\?\.promise\]\)\.then\(\(\) => \{ entry\.warmDone = true; \}/);
+  // szablon spoza rozgrzewki startu — rozgrzewka w tle ('after'); na ekranie ładowania wystarcza zgłoszona (flush czeka)
+  const ready = src.slice(src.indexOf('function playerStationTemplateReady('), src.indexOf('export async function prepareStations3D('));
+  assert.match(ready, /stationsWarmPhase = 'after';\s*warmStationTemplate\(entry, path\);/);
+  assert.match(ready, /return entry\.warmDone === true \|\| \(stationsLoadingBuild && entry\.warmed === true\);/);
+  // stacji gracza nie pomija ani rozgrzewka szablonów, ani składanie brył
+  assert.doesNotMatch(src, /isPlayerStation\(station\) \|\| station\.ringPort/);
+  // klon tylko przez bramkę — initStations3D i updateStations3D
+  for (const fn of ['export function initStations3D(', 'export function updateStations3D(']) {
+    const body = src.slice(src.indexOf(fn), src.indexOf('\n}\n', src.indexOf(fn)));
+    const gate = body.indexOf('isPlayerStation(station) && !playerStationTemplateReady(path)) continue;');
+    assert.ok(gate > 0 && gate < body.indexOf('cloneTemplate('), `${fn}: bramka przed klonem`);
+  }
+  // kanwa: bez zielonych okręgów (bryła 3D), nazwa i doki zostają
+  const html = read('index.html');
+  const draw = html.slice(html.indexOf('function drawPlayerStations2D('), html.indexOf('Object.assign(DevEconomy, {'));
+  assert.doesNotMatch(draw, /planeCirclePath/);
+  assert.match(draw, /stationPortWorld\(st, i\)/);
+  assert.match(draw, /fillText\(st\.name/);
+});

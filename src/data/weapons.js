@@ -369,10 +369,10 @@ export const MASTER_WEAPONS = {
     id: 'osa_micro_missile', name: 'Osa Mk I', mountType: 'missile', category: 'rocket', size: 'S',
     baseDamage: 280, baseRange: 2000, baseSpeed: 3000, cooldown: 1.0, ammo: 10,
     turnRate: 2400, homingDelay: 0, explosionRadius: 36, vfxColor: '#7ef0ff',
-    // Canvas-only render path — bypasses rocketSystem3D entirely.
-    // No ejection / quaternion guidance / multi-phase homing. Just simple turn-rate clamp
-    // homing on the 2D bullet plane (index.html:15260). Direct, predictable, scalable.
-    forceCanvas: true,
+    // LEKKA RAKIETA (`bulletRocket`): lot i naprowadzanie ścieżką pocisku w `bullets` (bulletsAndCollisionsStep — prosty
+    // limit skrętu, zapas celu z namiaru gracza), bez rocketSystem3D (wyrzut, naprowadzanie kwaternionami, fazy). Obraz —
+    // WeaponFx (bełt w barwie vfxColor i plazmowy ogon; od czyszczenia po 2D 2026-12-03, dawniej `forceCanvas` i kanwa).
+    bulletRocket: true,
     // Override default size→radius mapping (S=2u). Fighter radius is 12u, so fuse=12+8=20u —
     // wide enough that step/frame (3000/60=50u) doesn't tunnel through.
     bulletRadius: 8,

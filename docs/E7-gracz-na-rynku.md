@@ -19,7 +19,7 @@ Zadanie z `docs/PLAN-ekonomia-rynki.md` (sesja E2, etap E7): terminal stacji na 
 
 - API: `foundPlayerStation(spec)` — encja stacji w grze (`style: 'player'`, statyczna, 2 doki) + `addMarket` rodzaju `player` z przemysłem z budynków (`composeFromBuildings`), frakcja Terra Nova; `addPlayerStationBuilding(id, rola)` → `addMarketBuilding`. Stacja jest w zapisie i wraca po F5.
 - W grze nie ma ścieżki budowy stacji gracza, więc jest hak konsoli `?dev`: `DevEconomy.foundStation({ x, y, name, buildings })`, `DevEconomy.addStationBuilding(id, rola)`, `DevEconomy.playerStations()`.
-- Bez modelu 3D: model stacji dodany w biegu kompilował 2 pipeline'y synchronicznie w workerze renderu (`Space_Station_Top…`), więc `stations3D` pomija `style: 'player'`, a na kanwie jest znacznik 2D (pierścień, doki, nazwa).
+- Bez modelu 3D: model stacji dodany w biegu kompilował 2 pipeline'y synchronicznie w workerze renderu (`Space_Station_Top…`), więc `stations3D` pomija `style: 'player'`, a na kanwie jest znacznik 2D (pierścień, doki, nazwa). 2026-12-03: stacja gracza ma bryłę z modelu stacji (domyślnie Ziemi) — klon dopiero z rozgrzanego szablonu (`playerStationTemplateReady`, reguła `stacje`), w obu trybach 0 pipeline'ów w klatce (`scripts/webgpu/dron-stacja-gra.mjs`); na kanwie nazwa i doki.
 
 ### Propozycja interfejsu (do decyzji)
 

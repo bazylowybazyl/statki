@@ -9,7 +9,8 @@ import { readFileSync, existsSync } from 'node:fs';
 
 const {
   SHIP_GLB_MODELS, SHIP_GLB_PALETTES, SHIP_GLB_MATERIAL_SLOT, parseShipGlb, shipGlbHull, registerShipGlb, resetShipGlbs, shipGlbPaintOf,
-  SHIP_GLB_LOD, SHIP_GLB_LODS, shipGlbLodFor, skinEdgeCells, ShipGlbBuilder
+  SHIP_GLB_LOD, SHIP_GLB_LODS, shipGlbLodFor, skinEdgeCells, ShipGlbBuilder, SHIP_GLB_QUALITY, SHIP_GEOMETRY_LEVELS, shipGlbQuality,
+  shipGlbUrl
 } = await import('../src/3d/ships3d/ships/shipGlb.js');
 const { buildShip3D, SHIP3D_MODELS } = await import('../src/3d/ships3d/ships/ships3D.js');
 const { getHullRenderSize, npcHullFrame, PIRATE_HULL_AS_TERRAN, resolveEntityHullProfileId, npcFlightHullId } = await import('../src/data/ships.js');
@@ -19,7 +20,8 @@ const SPRITE_PX = {
   terran_frigate: [2400, 1792], terran_destroyer: [768, 573], terran_battleship: [1158, 714],
   terran_supercapital: [1672, 941], terran_flagship: [3200, 960],
   inter_station_shuttle: [1774, 887], crew_shuttle: [1774, 887],
-  megafreighter: [2760, 400]
+  megafreighter: [2760, 400],
+  pirate_destroyer: [1440, 480]
 };
 const fileOf = (f, lod = 0) => new URL(`../assets/ships3d/${f}${lod ? `_lod${lod}` : ''}.glb`, import.meta.url);
 const data = new Map();
@@ -44,7 +46,9 @@ const LOD_RANGES = {
   inter_station_shuttle: [[5000, 15000], [1000, 4000], [300, 800]],
   crew_shuttle: [[5000, 15000], [1000, 4000], [300, 800]],
   // megafrachtowiec TN: najdłuższy kadłub gry (2760 j.) — budżety klasy superkapitału
-  megafreighter: [[100000, 150000], [25000, 40000], [3000, 5000]]
+  megafreighter: [[100000, 150000], [25000, 40000], [3000, 5000]],
+  // Reaver piratów (własny model, 2026-12-03) — klasa niszczyciela
+  pirate_destroyer: [[20000, 40000], [5000, 10000], [1000, 2000]]
 };
 
 test('pliki gry: trzy poziomy szczegółów każdego wpisu, wpis narzędzia, model w SHIP3D_MODELS; budżety klas', () => {
@@ -75,6 +79,43 @@ test('wybór poziomu wg długości na ekranie: progi, histereza, wymuszenie', ()
   assert.equal(shipGlbLodFor(2, L.lod2Px * 1.2), 1);
   assert.equal(shipGlbLodFor(1, 5000, 2), 2, 'wymuszony poziom');
   assert.equal(shipGlbLodFor(-1, NaN), 1);
+});
+
+test('geometria okrętów (opcja grafiki): progi ustawień, pełne pliki — cała widoczna geometria, ten sam układ co LOD0', async () => {
+  const G = await import('../src/game/graphicsQuality.js');
+  assert.deepEqual([...G.GFX_SETTINGS.shipGeometry.values], [...SHIP_GEOMETRY_LEVELS]);
+  assert.equal(G.GFX_PRESETS.high.shipGeometry, 'medium', 'Wysoka = geometria sprzed opcji');
+  assert.equal(G.GFX_PRESETS.ultra.shipGeometry, 'high');
+  // średnia = progi sprzed opcji; niska — bez LOD0; wysoka — niższe progi i pełna geometria
+  const M = SHIP_GLB_QUALITY.medium, Lo = SHIP_GLB_QUALITY.low, H = SHIP_GLB_QUALITY.high;
+  assert.equal(M.lod0Px, SHIP_GLB_LOD.lod0Px); assert.equal(M.lod2Px, SHIP_GLB_LOD.lod2Px); assert.equal(M.full, false);
+  assert.equal(shipGlbLodFor(-1, 5000, null, Lo), 1, 'niska: najwyżej LOD1');
+  assert.equal(shipGlbLodFor(-1, 200, null, Lo), 2);
+  assert.equal(shipGlbLodFor(-1, 500, null, H), 0, 'wysoka: LOD0 od 450 px');
+  assert.equal(shipGlbLodFor(-1, 500, null, M), 1);
+  assert.equal(shipGlbLodFor(-1, 100, null, H), 1);
+  assert.ok(H.full && !Lo.full);
+  assert.equal(shipGlbQuality('nieznane'), M);
+  assert.match(shipGlbUrl('flagowiec-tn', 'pelny'), /flagowiec-tn_pelny\.glb$/);
+  for (const [id, m] of Object.entries(SHIP_GLB_MODELS)) {
+    const tool = MODELE.find((t) => t.zrodlo === m.file);
+    assert.equal(tool.pelny, true, `${m.file}: plik pełny w tabeli narzędzia`);
+    const f = new URL(`../assets/ships3d/${m.file}_pelny.glb`, import.meta.url);
+    assert.ok(existsSync(f), `${id}: plik _pelny`);
+    const b = readFileSync(f);
+    const d = await parseShipGlb(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength));
+    assert.ok(d.triangleCount > data.get(id).triangleCount * 2, `${id}: pełny (${d.triangleCount}) wyraźnie gęstszy od LOD0`);
+    assert.deepEqual(d.unknownMaterials, []);
+    const THREE = await import('three/webgpu');
+    const g0 = new ShipGlbBuilder(data.get(id)).toGeometry(THREE, 1), gp = new ShipGlbBuilder(d).toGeometry(THREE, 1);
+    assert.deepEqual(Object.keys(gp.attributes).sort(), Object.keys(g0.attributes).sort(), `${id}: ten sam układ atrybutów (ten sam pipeline)`);
+    // ten sam model: pudło jak LOD0 (odchudzenie przesuwa skrajne wierzchołki — ± 3% największego wymiaru)
+    g0.computeBoundingBox(); gp.computeBoundingBox();
+    const tol = 0.03 * Math.max(g0.boundingBox.max.x - g0.boundingBox.min.x, g0.boundingBox.max.y - g0.boundingBox.min.y);
+    for (const k of ['min', 'max']) for (const a of ['x', 'y']) assert.ok(Math.abs(gp.boundingBox[k][a] - g0.boundingBox[k][a]) <= tol, `${id}: pudło ${k}.${a}`);
+    // wysokość: pełna obejmuje LOD0 (odchudzenie przycina drobne elementy pod i nad bryłą — gra bierze sumę zakresów)
+    assert.ok(gp.boundingBox.min.z <= g0.boundingBox.min.z + tol && gp.boundingBox.max.z >= g0.boundingBox.max.z - tol, `${id}: wysokość`);
+  }
 });
 
 test('skóra FFD: szacunek podziału = prawdziwa skóra, mieści się w przyroście poziomu; budowa porcjami = jednym wywołaniem', async () => {
@@ -165,7 +206,13 @@ test('piraci na kadłubach TN, flagowiec zamiast Colossusa: rama NPC, profil bez
   assert.equal(resolveEntityHullProfileId({ type: 'pirate_supercapital', isPirate: true }), 'terran_flagship');
   assert.equal(resolveEntityHullProfileId({ type: 'supercapital' }), 'terran_flagship');
   assert.equal(resolveEntityHullProfileId({ type: 'battleship', isPirate: true, shipFrame: 'pirate_battleship' }), 'pirate_battleship');
-  assert.equal(npcFlightHullId({ isPirate: true }, 'terran_destroyer'), 'pirate_destroyer');
+  // niszczyciel piratów: własna rama i model (Reaver z Blendera, 2026-12-03) — poza tabelą ram TN
+  assert.equal(PIRATE_HULL_AS_TERRAN.pirate_destroyer, undefined);
+  assert.equal(npcHullFrame('pirate_destroyer'), 'pirate_destroyer');
+  assert.equal(resolveEntityHullProfileId({ type: 'destroyer', isPirate: true }), 'pirate_destroyer');
+  assert.equal(resolveEntityHullProfileId({ type: 'destroyer' }), 'terran_destroyer');
+  assert.equal(npcFlightHullId({ isPirate: true }, 'pirate_destroyer'), 'pirate_destroyer');
+  assert.equal(npcFlightHullId({ isPirate: true }, 'terran_battleship'), 'pirate_battleship');
   assert.equal(npcFlightHullId({ isPirate: true }, 'terran_flagship'), 'pirate_supercapital');
   assert.equal(npcFlightHullId({ isPirate: false }, 'terran_flagship'), 'terran_flagship', 'NPC flagowiec: wpis z liczbami Colossusa');
   assert.equal(npcFlightHullId({ isPirate: true, isPlayer: true }, 'terran_destroyer'), 'terran_destroyer');

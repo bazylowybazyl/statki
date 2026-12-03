@@ -172,13 +172,13 @@ test('index.html: śmierć bez rdzenia → wybuch z gazu z miejsca zbiornika; dr
   // etap C: ród kadłuba (gospodarz gazu) zapamiętany PRZED zamianą we wrak (createWreckage przenosi ciało)
   const iKey = dmg.indexOf('const blastHostKey = Number(npc.beamHull?.dmgKey)');
   assert.ok(iKey > iTank && iKey < iWreck, 'klucz rodu przed createWreckage');
-  // CanvasVFX (droneBlast) tylko w gałęzi myśliwca.
+  // Wybuch drona (rekord DRONE_BLAST — spawnDroneDeathBlast, dawniej CanvasVFX) tylko w gałęzi myśliwca.
   const iFighter = dmg.indexOf('if (isFighterLike || !SHIP_BLAST_TUNE.fuelTank) {');
   assert.ok(iFighter > 0, 'gałąź myśliwca (i A/B dawnej śmierci)');
   const iElse = dmg.indexOf('spawnShipDeathBlast(npc, tankBlast, blastHostKey)');
-  for (const m of dmg.matchAll(/CanvasVFX\.spawn(ExplosionPlasma|DefaultHit)/g)) {
-    assert.ok(m.index > iFighter && m.index < iElse, 'CanvasVFX tylko dla myśliwców');
-  }
+  const drone = [...dmg.matchAll(/spawnDroneDeathBlast\(/g)];
+  assert.equal(drone.length, 1, 'jeden wybuch drona');
+  for (const m of drone) assert.ok(m.index > iFighter && m.index < iElse, 'wybuch drona tylko dla myśliwców');
   const blast = sliceFunction(src, 'function spawnShipDeathBlast(');
   assert.match(blast, /fuelBlastOpts\(tb\)/);
   assert.match(blast, /GameBlasts\.blast\(o\)/);

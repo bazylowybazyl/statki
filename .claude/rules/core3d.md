@@ -117,7 +117,7 @@ paths:
   dokładnie dawne `arc` / `rotate`). Tak rysują: okrąg zasięgu broni, fala skanu X (`circle()` → `ys`), orbita i strefy
   dojścia rozkazów (`planeYs`), sylwetki i duchy rozkazów RTS (`drawCicShipSilhouette` z `roll` / `ys`), ramka
   zaznaczenia i `radarRangeView.hullHalf` (`getCicEntityScreenHalfExtents(…, roll, ys)`), zwiad (koła, klin dalekiego
-  skanu), duchy torped, znacznik stacji gracza, dron zwiadu, pierścień CanvasVFX. Kula (planeta, rdzeń skały, głaz)
+  skanu), duchy torped, znacznik stacji gracza, dron zwiadu (dawny pierścień CanvasVFX — od 2026-12-03 fala 3D, rekord `GLINT`). Kula (planeta, rdzeń skały, głaz)
   zostaje kołem. Kompas łuków w celowniku: pierścień to koło ekranu, ale namiar ekranu idzie w namiar płaszczyzny
   (`drawArcCompass(…, ys)`). Wydobycie: znaczniki rzutowane z wysokością z − kotwica ciała (`bodyViewZ`), kursor →
   promień widoku w każde ciało z jego kotwicą (`miningPickWorld`). Bez zmian zostały (decyzje usera — `docs/PLAN-czyszczenie-po-2d.md` § E): pierścienie
