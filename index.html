@@ -23916,7 +23916,7 @@
       craftPickShift();   // myśliwce 3D (E5): maszyna na wysokości — widoczny punkt płaszczyzny
       for (const unit of selectableAllies()) {
         const pos0 = selectablePointOf(unit);
-        const pos = craftApparentPoint(unit, pos0.x, pos0.y);
+        const pos = craftPickPoint(unit, pos0.x, pos0.y);
         const dx = pos.x - worldPoint.x;
         const dy = pos.y - worldPoint.y;
         const distSq = dx * dx + dy * dy;
@@ -23970,7 +23970,7 @@
       craftPickShift();   // myśliwce 3D (E5): maszyna w ramce tam, gdzie ją widać
       for (const unit of selectableAllies()) {
         const pos0 = selectablePointOf(unit);
-        const pos = craftApparentPoint(unit, pos0.x, pos0.y);
+        const pos = craftPickPoint(unit, pos0.x, pos0.y);
         const ux = pos.x;
         const uy = pos.y;
         if (ux >= x0 && ux <= x1 && uy >= y0 && uy <= y1) {
@@ -24011,7 +24011,7 @@
       craftPickShift();   // myśliwce 3D (E5): wroga maszyna na wysokości — tam, gdzie ją widać
       for (const npc of npcs) {
         if (!npc || npc.dead || npc.friendly || SensorSystem.hides(npc)) continue;
-        const pos = craftApparentPoint(npc, npc.x, npc.y);
+        const pos = craftPickPoint(npc, npc.x, npc.y);
         const dx = pos.x - worldPoint.x;
         const dy = pos.y - worldPoint.y;
         const distSq = dx * dx + dy * dy;
@@ -26361,6 +26361,17 @@
     function craftApparentPoint(e, x, y) {
       return craftApparentInto(x, y, craftZ(e), _craftPickK, _craftApp);
     }
+    /**
+     * Punkt wyboru myszą (klik, ramka, rozkaz, T): maszyna — poza OBRAZU tej klatki (craftHudPose — tam, gdzie gracz ją
+     * widzi; szybka maszyna jest w kroku fizyki o v·(1 − α)/60 dalej) przesunięta o wysokość; reszta — (x, y) jak dawniej.
+     */
+    function craftPickPoint(e, x, y) {
+      if (e && e.fighter === true) {
+        const p = craftHudPose(e);
+        return craftApparentInto(p.x, p.y, p.z, _craftPickK, _craftApp);
+      }
+      return craftApparentPoint(e, x, y);
+    }
     // Narzędzia (`?dev`, scripts/webgpu/mysliwce-obraz-gra.mjs — etap `hud`): ekran maszyny z wysokością i sondy wyboru
     // tą samą drogą co mysz (klik RTS, ramka, cel pod kursorem).
     if (_portCargoQuery.has('dev')) {
@@ -27241,7 +27252,7 @@
       const consider = (e) => {
         if (!e || !canPlayerLockTarget(e) || e.friendly === true) return;
         // myśliwce 3D (E5): maszyna na wysokości — widoczny punkt płaszczyzny (przesunięcie z fcTargetNearCursor)
-        const ap = craftApparentPoint(e, getTargetX(e), getTargetY(e));
+        const ap = craftPickPoint(e, getTargetX(e), getTargetY(e));
         const d = Math.hypot(ap.x - mouseWorld.x, ap.y - mouseWorld.y) - (getTargetRadius(e) || 0);
         if (d > grab || d >= bestD) return;
         bestD = d;

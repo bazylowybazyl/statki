@@ -403,7 +403,11 @@ try {
       if (e) for (const b of fs) { if (b.friendly !== true) continue;
         const d = (e.x - b.x) ** 2 + (e.y - b.y) ** 2; if (d < best) { best = d; f = b; } }
       window.__e5E = e; window.__e5F = f;
-      if (!e || !f) return null;
+      // sondowane maszyny nieśmiertelne do końca etapu (zapalnik CIWS i flak zabijają je między krokami god mode)
+      for (const m of [e, f]) if (m) { m.__e2Keep = true; m.maxHp = 1e9; m.hp = 1e9; }
+      if (!e || !f) { const all = (window.npcs || []).filter((n) => n && !n.dead && n.fighter === true);
+        return { brak: true, wysoko: fs.length, wrogowWysoko: fs.filter((a) => !a.friendly).length, widocznychWrogow: fs.filter((a) => !a.friendly && !window.SensorSystem.hides(a)).length,
+          swoichWysoko: fs.filter((a) => a.friendly === true).length, wszystkich: all.length, wrogow: all.filter((a) => !a.friendly).length }; }
       ${LOOK('e.x', 'e.y', Number(args.hudKadr || 1500))};
       return { dyst: Math.round(Math.sqrt(best)), zE: Math.round(e.z), zF: Math.round(f.z) }; })()`;
     // kadr na jednej maszynie (sondy wyboru — maszyna musi być w kadrze)
@@ -413,7 +417,8 @@ try {
     for (let k = 0; k < 12; k++) {
       st.para = await ev(PAIR);
       await waitGame(k ? 0.4 : 1.0);
-      if (st.para && await ev('!!(window.__e5E && !window.__e5E.dead && window.__e5F && !window.__e5F.dead && Math.abs(window.__e5E.z) > 100 && Math.abs(window.__e5F.z) > 100)')) break;
+      if (k === 11 || k === 0) console.log('hud para', JSON.stringify(st.para));
+      if (st.para && !st.para.brak && await ev('!!(window.__e5E && !window.__e5E.dead && window.__e5F && !window.__e5F.dead && Math.abs(window.__e5E.z) > 100 && Math.abs(window.__e5F.z) > 100)')) break;
     }
     await settle(WORKER);
     const mouseTo = async (x, y) => cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, button: 'none' });

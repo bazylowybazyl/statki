@@ -45,6 +45,9 @@ function makeView(tiltDeg, roll = 0) {
   scope._craftApp = { x: 0, y: 0 };
   scope.craftPickShift = loadIndexFunction(html, 'function craftPickShift() {', 'craftPickShift', scope);
   scope.craftApparentPoint = loadIndexFunction(html, 'function craftApparentPoint(e, x, y) {', 'craftApparentPoint', scope);
+  // poza obrazu maszyny (w grze fighterDrawPose z alfą klatki) — atrapa: pola __rx / __ry albo poza fizyki
+  scope.craftHudPose = (e) => ({ x: e.__rx ?? e.x, y: e.__ry ?? e.y, z: e.z || 0, angle: 0 });
+  scope.craftPickPoint = loadIndexFunction(html, 'function craftPickPoint(e, x, y) {', 'craftPickPoint', scope);
   return scope;
 }
 
@@ -111,6 +114,20 @@ test('E5: klik i ramka RTS zaznaczają maszynę tam, gdzie ją widać; okręt ja
     finish();
     assert.ok(sel.units.has(f) && !sel.units.has(sh), `tilt ${tilt}: ramka nad obrazem maszyny`);
   }
+});
+
+test('E5: wybór myszą bierze pozę OBRAZU maszyny (interpolacja klatki), nie pozę z kroku fizyki', () => {
+  const v = makeView(40);
+  // obraz maszyny 60 j. za pozą fizyki (szybka maszyna, α klatki < 1)
+  const f = { ...fighter(), __rx: 940 };
+  v.selectableAllies = () => [f];
+  v.selectablePointOf = (u) => u.pos || u;
+  v.selectableRadiusOf = (u) => Math.max(24, Number(u?.radius || 24));
+  const pick = loadIndexFunction(html, 'function pickSelectableAllyAtWorld(worldPoint) {', 'pickSelectableAllyAtWorld', v);
+  const sImg = v.worldToScreenInto(940, f.y, v.camera, { x: 0, y: 0 }, f.z);
+  const sPhys = v.worldToScreenInto(f.x, f.y, v.camera, { x: 0, y: 0 }, f.z);
+  assert.equal(pick(v.screenToWorld(sImg.x, sImg.y)), f, 'klik w obraz');
+  assert.equal(pick(v.screenToWorld(sPhys.x, sPhys.y)), null, 'poza fizyki 60 j. dalej (hitR 36) — nie tam, gdzie widać');
 });
 
 test('E5: namiar T / cel pod kursorem (fcPickNearPoint) — maszyna na wysokości tam, gdzie ją widać', () => {
