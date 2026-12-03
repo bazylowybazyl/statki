@@ -650,8 +650,8 @@ let SHIP3D_ENV_INTENSITY = 3.5; // A/B 2026-09-30: 1,6 — kadłub za ciemny w �
  * Strojenie wyglądu (konsola / harness): env — siła mapy otoczenia materiałów okrętów; tone / dirt / ao — siły tonu
  * paneli, brudu i AO wspólnych grafów modeli (uniformy, bez przebudowy).
  */
-export function setShipModels3DLook({ env, tone, dirt, ao, key, fill, spec, amb, self } = {}) {
-  setShipLightLook({ key, fill, spec, amb, self });
+export function setShipModels3DLook({ env, tone, dirt, ao, key, fill, spec, amb, self, grid } = {}) {
+  setShipLightLook({ key, fill, spec, amb, self, grid });
   if (Number.isFinite(env) && env >= 0) {
     SHIP3D_ENV_INTENSITY = env;
     for (const mm of _envMats) mm.envMapIntensity = env;

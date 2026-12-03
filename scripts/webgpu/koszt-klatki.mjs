@@ -75,7 +75,9 @@ const WARIANTY = {
   swiatloCycles: `(on) => import('/src/3d/ships3d/shipModels3DGame.js').then((m) => m.setShipModels3DLook(on
     ? { key: 2.6, fill: 0.32, spec: 1.5, amb: 0.35 } : { key: 1, fill: 1, spec: 1, amb: 1 }))`,
   cienWlasny: `(on) => import('/src/3d/ships3d/shipModels3DGame.js').then((m) => m.setShipModels3DLook({ self: on ? 1 : 0 }))`,
-  tonAgx: `(on) => window.Core3D.setToneMapping({ mode: on ? 'agx' : 'aces' })`
+  tonAgx: `(on) => window.Core3D.setToneMapping({ mode: on ? 'agx' : 'aces' })`,
+  // B = światło efektów (siatka świateł gry: błyski, trafienia, wybuchy) na modelach okrętów — pętla po światłach komórki.
+  siatkaOkretow: `(on) => import('/src/3d/ships3d/shipModels3DGame.js').then((m) => m.setShipModels3DLook({ grid: on ? 1 : 0 }))`
 };
 // Pomocnik wariantów lod*: wymuszenie ustawia tylko wariant B, zdejmuje tylko ten, który je ustawił (kilka wariantów lod
 // w jednym --ab). Czekanie na skóry — stan kolejki modułu (limit awaryjny 20 s).
