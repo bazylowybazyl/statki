@@ -10,14 +10,20 @@
 //   • koszt CPU kroku rojów (RepairSwarm.step w physicsStep) i rysunku (syncRepairDrones3D), pipeline'y tworzone
 //     synchronicznie w klatkach roju (ma być 0), błędy konsoli,
 //   • po naprawie: łaty (podkład ze spawami) i A/B łata ↔ farba (HULL_PATCH.uOn = 0 — ten sam kadr farbą sprite'a),
-//   • drugie R w trakcie (powrót do doku) i ponowny start.
+//   • drugie R w trakcie (powrót do doku) i ponowny start,
+//   • WYSOKOŚĆ W OBRAZIE (kamera pochylona — src/3d/repair/repairDroneHeight.js): zrzut przelotu (kamera nad lecącym
+//     dronem), w trybie off przy każdym zrzucie z obrazu dronów, pokład pod dronem i dla pracujących pokład modelu pod
+//     płytą (`wysokosci` — dron siedzi na ranie, gdy z − z rigu = pokład pod płytą); z góry (`izo=0`) — rekord instancji
+//     ma z = z rigu (`zGory` — bit w bit jak dawniej).
 //
 //   node scripts/webgpu/naprawa-gra.mjs [--out .tmp/naprawa/gra] [--rozmiar 1600x900] [--zoom 0.42] [--modele 0]
+//     [--query renderWorker=1] [--query izo=0] [--czekaj 1500]
 //
-// Wynik: <out>/*.png, <out>/raport.json.
+// Domyślnie tryb narzędzi (off — render na wątku strony); tryb gracza: --query renderWorker=1 (zrzuty po `--czekaj` ms,
+// pipeline'y sync i błędy workera z jego konsoli). Wynik: <out>/*.png, <out>/raport.json.
 import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { parseArgs, startVite, startChrome, attachLogs, waitFor, evaluate, screenshotPng, osobneLosowanieUuid, repo } from './wspolne.mjs';
+import { parseArgs, startVite, startChrome, attachLogs, waitFor, evaluate, screenshotPng, osobneLosowanieUuid, sleep, repo } from './wspolne.mjs';
 
 const args = parseArgs();
 const [W, H] = (args.rozmiar || '1600x900').split('x').map(Number);
@@ -33,7 +39,25 @@ const chrome = await startChrome({ width: W, height: H });
 const logs = await attachLogs(chrome);
 const { cdp } = chrome;
 const ev = (e, t = 180000) => evaluate(cdp, e, t);
-const report = { ustawienia: { W, H, zoom, modele: models }, zrzuty: {}, przebieg: [] };
+const waitMs = Number(args.czekaj || 1500);
+const report = { ustawienia: { W, H, zoom, modele: models, query: args.query || '' }, zrzuty: {}, przebieg: [] };
+// Konsola workera renderu (tryb renderWorker=1): pipeline'y synchroniczne i wyjątki (wzór statki3d-gra.mjs).
+const workerLogs = [];
+let msgId = 900000;
+cdp.on((msg) => {
+  if (msg.method === 'Target.attachedToTarget') {
+    const sessionId = msg.params.sessionId;
+    for (const method of ['Runtime.enable', 'Runtime.runIfWaitingForDebugger']) cdp.ws.send(JSON.stringify({ id: ++msgId, method, sessionId }));
+  }
+  if (msg.sessionId && msg.method === 'Runtime.consoleAPICalled') {
+    workerLogs.push(`[${msg.params.type}] ${msg.params.args.map((a) => a.value ?? a.description ?? '').join(' ')}`.slice(0, 4000));
+  }
+  if (msg.sessionId && msg.method === 'Runtime.exceptionThrown') {
+    workerLogs.push(`[exception] ${msg.params.exceptionDetails?.exception?.description || msg.params.exceptionDetails?.text}`.slice(0, 4000));
+  }
+});
+await cdp.send('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: false, flatten: true });
+const syncWorker = () => workerLogs.filter((l) => l.includes('pipeline sync')).map((l) => l.replace(/^.*pipeline sync #\d+ k=\d+: /, ''));
 
 // Stan kadłuba gracza i roju.
 const STATE = `(() => {
@@ -52,14 +76,70 @@ const POSE = `(() => {
   return true;
 })()`;
 
-async function shot(name, opis) {
+// Wysokości dronów w obrazie (tylko tryb off — partia żyje na stronie): z obrazu, z rigu, pokład pod dronem (wygładzony)
+// i pokład modelu pod płytą pracującego drona (ModelHeight); z góry — rekord instancji ma z = z rigu (bit w bit).
+const HEIGHTS = `(async () => {
+  if (window.RenderWorkerHost) return { tryb: 'worker' };
+  const m = await import('/src/3d/repair/repairDrones3D.js');
+  const { ModelHeight, modelTopAt } = await import('/src/3d/modelHeight.js');
+  const v = m.repairDronesView();
+  if (!v) return { brak: 'partia' };
+  const rig = window.playerRepairRig, T = window.RepairTune;
+  const out = { aktywny: ModelHeight.active, podniesienieMaks: +v.stats.liftMax.toFixed(1) };
+  if (!ModelHeight.active) {
+    // z góry: rekordy instancji w kolejności rysunku — z = z rigu
+    let i = 0, zle = 0;
+    for (const d of rig.drones) {
+      if (d.state === 0 || d.state === 4) continue;
+      if (i >= v.count) break;
+      if (v.data[i * 16 + 2] !== Math.fround(d.lz) || v.data[i * 16 + 12] !== Math.fround(d.lz - 8)) zle++;
+      i++;
+    }
+    return { ...out, zGory: { rekordy: i, zle } };
+  }
+  const list = v.debugHeights();
+  out.drony = list.map((h) => {
+    const d = rig.drones[h.k];
+    const r = { stan: h.state, zadanie: h.job, z: +h.z.toFixed(1), zRigu: +h.lz.toFixed(1), poklad: +h.deck.toFixed(1), pulap: +h.ceil.toFixed(1) };
+    if (h.state === 2 && d) {
+      const a = d.wyaw, nx = h.x + Math.cos(a) * T.plateForward, ny = h.y + Math.sin(a) * T.plateForward;
+      r.pokladPodPlyta = +modelTopAt(window.ship, nx, ny).toFixed(1);
+    }
+    return r;
+  });
+  const prac = out.drony.filter((r) => r.stan === 2 && Number.isFinite(r.pokladPodPlyta));
+  out.pracaNaRanie = prac.length + ' / ' + prac.filter((r) => Math.abs(r.poklad - r.pokladPodPlyta) < 1).length;
+  return out;
+})()`;
+
+async function shot(name, opis, ab = false) {
   await ev(POSE);
-  await ev('(async () => { await window.__harness.frames(3); return true; })()');
-  await waitFor(cdp, 'window.__harness.scene.uploadsIdle()', 60000, 250);
+  const worker = await ev('!!window.RenderWorkerHost');
+  if (worker) {
+    await ev('window.__harness.step(2).then(() => true)');
+    await sleep(waitMs);
+  } else {
+    await ev('(async () => { await window.__harness.frames(3); return true; })()');
+    await waitFor(cdp, 'window.__harness.scene.uploadsIdle()', 60000, 250);
+  }
   await screenshotPng(cdp, join(out, `${name}.png`));
-  report.zrzuty[name] = { opis, ...(await ev(STATE)) };
+  report.zrzuty[name] = { opis, ...(await ev(STATE)), wysokosci: await ev(HEIGHTS) };
   console.log('zrzut', name.padEnd(24), JSON.stringify(report.zrzuty[name]));
+  // A/B na tym samym kadrze (czas stoi): dawna wysokość dronów (RepairDroneLook.height.on = false) — tylko tryb off
+  if (ab && !worker && await ev('!!window.RepairDroneLook?.height')) {
+    await ev('(async () => { window.RepairDroneLook.height.on = false; await window.__harness.frames(3); return true; })()');
+    await screenshotPng(cdp, join(out, `${name}-stare.png`));
+    await ev('(async () => { window.RepairDroneLook.height.on = true; await window.__harness.frames(2); return true; })()');
+  }
 }
+
+// Profil wysokości drona od startu (tryb off): z rigu, z obrazu, pokład pod dronem, pułap — co krok.
+const PROFILE = `(async () => {
+  if (window.RenderWorkerHost) return null;
+  const m = await import('/src/3d/repair/repairDrones3D.js');
+  const v = m.repairDronesView();
+  return v ? v.debugHeights().map((h) => [h.k, h.state, +h.lz.toFixed(1), +h.z.toFixed(1), +h.deck.toFixed(1), +h.ceil.toFixed(1)]) : null;
+})()`;
 
 // Kratery na miarę rany (punkt wejścia z sondy od burty) i rzaz przez rufę; wraki rodu odsunięte.
 const DAMAGE = `(() => {
@@ -123,10 +203,15 @@ try {
   await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: `window.__HARNESS_SEED__ = ${0x0d0158};
 (() => { try { localStorage.setItem('sc_story_campaign', '0'); localStorage.setItem('sc_story_tutorial', '0'); } catch {} })();
 ${INJECT}` });
-  await cdp.send('Page.navigate', { url: `${base}/index.html?dev=1` });
-  if (!await waitFor(cdp, '!!(window.Core3D && window.Core3D.isInitialized && window.Core3D.gpuReady !== false && window.ship && window.__harness && window.setVisualMode)', 240000, 400)) throw new Error('gra nie wstała');
+  await cdp.send('Page.navigate', { url: `${base}/index.html?dev=1${args.query ? `&${args.query}` : ''}` });
+  // tryb workera: urządzenie GPU ma worker, nie strona (gpuReady strony bez znaczenia) — wzór statki3d-gra.mjs
+  if (!await waitFor(cdp, '!!(window.Core3D && window.Core3D.isInitialized && (window.RenderWorkerHost || window.Core3D.gpuReady !== false) && window.ship && window.__harness && window.setVisualMode)', 240000, 400)) throw new Error('gra nie wstała');
+  await waitFor(cdp, '!!(window.__menuBackdrop && window.__menuBackdrop.ready) || !!window.RenderWorkerHost', 240000, 500);
   await ev(`(() => { window.setVisualMode(${models}, false); document.getElementById('btn-new-game')?.click(); document.getElementById('btn-mode-single')?.click(); return true; })()`);
   if (!await waitFor(cdp, '(window.__frameId || 0) > 30', 300000, 400)) throw new Error('gra nie ruszyła');
+  report.tryb = await ev('window.RenderWorkerHost ? "worker" : "off"');
+  report.gracz = await ev(`(() => ({ kadlub: window.Game?.player?.activeHullId || window.ship.activeHullId, model: window.ship.model3DProfileId }))()`);
+  console.log('tryb', report.tryb, JSON.stringify(report.gracz));
   if (!await waitFor(cdp, 'window.DevScene.preloadHullSprites()', 120000, 250)) throw new Error('sprite’y kadłubów');
   await ev('window.__harness.hold(true)');
 
@@ -178,12 +263,30 @@ ${INJECT}` });
   const begR = await ev('window.__harness.frameLog.n');
   report.startR = await ev(PRESS_R);
   console.log('R →', report.startR);
+  // Profil wysokości dronów od startu do pracy (tryb off; [dron, stan, z rigu, z obrazu, pokład, pułap] co 2 kroki)
+  // i zrzut przelotu: kamera nad dronem lecącym na wysokości przelotu (z rigu ≥ 30 j.), zbliżenie, A/B dawnej wysokości.
+  report.profil = [];
+  let przelot = false;
+  for (let k = 0; k < 90; k++) {
+    await ev(POSE);
+    await ev('window.__harness.step(2)');
+    const pr = await ev(PROFILE);
+    if (pr) report.profil.push(pr);
+    if (przelot) continue;
+    const w = await ev(`(() => { const d = window.playerRepairRig.drones.find((x) => x.state === 1 && x.lz > 30);
+      return d ? { x: d.wx, y: d.wy } : null; })()`);
+    if (!w) continue;
+    przelot = true;
+    await ev(`(() => { Object.assign(window.__naprawaPose, { cx: ${w.x}, cy: ${w.y}, zoom: 2.2 }); return true; })()`);
+    await shot('02a-przelot', 'Przelot: dron na wysokości przelotu nad pokładem (kamera nad nim, zoom 2,2)', true);
+    await ev('(() => { const p = window.__naprawaPose; delete p.cx; delete p.cy; delete p.zoom; return true; })()');
+  }
   for (let sec = 1; sec <= 120; sec++) {
     await ev(POSE);
     await ev('window.__harness.step(60)');
     const st = await ev(STATE);
     report.przebieg.push({ t: sec, ...st });
-    if (sec === 2) await shot('02-start-dronow', 'Drony startują z doku na grzbiecie (2 s po R)');
+    if (sec === 2) await shot('02-start-dronow', 'Drony startują z doku na grzbiecie (2 s po R)', true);
     if (sec === 8) await shot('03-praca', 'Drony przy pracy: prostowanie przy dziurach, spawanie łat (8 s)');
     if (sec === 9) {
       // Zbliżenie spawania: kamera nad pracującym dronem.
@@ -191,7 +294,7 @@ ${INJECT}` });
         return d ? { x: d.wx, y: d.wy } : null; })()`);
       if (w) {
         await ev(`(() => { Object.assign(window.__naprawaPose, { cx: ${w.x}, cy: ${w.y}, zoom: 2.4 }); return true; })()`);
-        await shot('04-spawanie-zblizenie', 'Zbliżenie: dron z płytą łaty, iskry i łuk palnika');
+        await shot('04-spawanie-zblizenie', 'Zbliżenie: dron z płytą łaty, iskry i łuk palnika', true);
         await ev('(() => { const p = window.__naprawaPose; delete p.cx; delete p.cy; delete p.zoom; return true; })()');
       }
     }
@@ -258,6 +361,7 @@ ${INJECT}` });
   report.koszt = await ev(`(() => { const t = window.__naprawaT; return { krokMsSrednio: +(t.step / Math.max(1, t.steps)).toFixed(4), krokMsMaks: +t.stepMax.toFixed(3), kroki: t.steps,
     rysunek: window.Core3D ? undefined : null }; })()`);
   report.pipeline = report.klatkiRoju.pipeline;
+  report.pipelineWorker = syncWorker();
   console.log('koszt', JSON.stringify(report.koszt), 'pipeline', JSON.stringify(report.pipeline));
   await ev('window.__harness.step(30)');
   await shot('06-po-naprawie', 'Po naprawie: konstrukcja cała, łaty — szary podkład ze spawami (bez farby)');
@@ -293,6 +397,8 @@ ${INJECT}` });
   })()`);
   console.log('drugie R', JSON.stringify(report.dok));
   report.bledy = logs.errors().filter((l) => !/favicon|AudioSys|decode audio|powerPreference|\[vite\]|DevTools|ReadPixels/.test(l)).slice(0, 20);
+  report.bledyWorkera = workerLogs.filter((l) => l.startsWith('[exception]') || l.startsWith('[error]')).slice(0, 20);
+  report.pipelineWorkerKoniec = syncWorker();
 } catch (err) {
   report.blad = String(err?.stack || err);
   console.log('BŁĄD', report.blad);
@@ -302,4 +408,6 @@ ${INJECT}` });
 }
 writeFileSync(join(out, 'raport.json'), JSON.stringify(report, null, 2) + '\n');
 console.log('błędy strony:', (report.bledy || []).length, (report.bledy || []).slice(0, 5).join(' | '));
+console.log('błędy workera:', (report.bledyWorkera || []).length, (report.bledyWorkera || []).slice(0, 5).join(' | '));
+console.log('pipeline sync — strona:', JSON.stringify(report.pipeline), '| worker:', (report.pipelineWorkerKoniec || []).length, (report.pipelineWorkerKoniec || []).slice(0, 5).join(' | '));
 process.exit(report.blad ? 1 : 0);

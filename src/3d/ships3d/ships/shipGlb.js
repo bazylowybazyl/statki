@@ -33,6 +33,10 @@ export const SHIP_GLB_MODELS = Object.freeze({
   // NPC_HULL_REPLACED), Colossus z Blendera (`colossus-tn`, user: słabo) poza grą. Kadłub tylko z GLB (sprite to rzut
   // tego modelu): bez pliku nie ma modelu (skóra sprite'a).
   terran_flagship: Object.freeze({ file: 'flagowiec-tn', label: 'Flagowiec Terra Nova', only: true }),
+  // Megafrachtowiec TN (2026-12-03, największe rodzeństwo frachtowca TN): kadłub ruchu v2 `megafreighter` po awansie do
+  // NPC. Sprite kadłuba to rzut tego modelu z góry (assets/ships/megafrachtowiec-tn.png, `uklad` narzędzia: skala 1,285);
+  // kontenery są częścią modelu. Moduły pociągu gracza (`megafreighter_front` / `_wagon` / `_back`) zostają przy dawnych.
+  megafreighter: Object.freeze({ file: 'megafrachtowiec-tn', label: 'Megafrachtowiec Terra Nova' }),
   // Citadella (2026-12-03): sprite kadłuba to rzut tego modelu z góry (`src/assets/ships/citadella-tn.png`), dawny model z
   // automatu (autoHulls3D) buduje się z tego samego sprite'a — zapas, gdy pliku brak.
   terran_carrier: Object.freeze({ file: 'citadella-tn', label: 'Citadella — lotniskowiec Terra Nova' })
@@ -130,11 +134,16 @@ export const SHIP_GLB_MATERIAL_SLOT = Object.freeze({
   poleSilowe: M.E_ICE,
   pasOstrzegawczy: M.HANGAR,
   farbaOstrzegawcza: M.HANGAR,
-  // Citadella (2026-12-03): lampy wrót dachowych jak żar (ta sama barwa), obrzeże pola siłowego wylotów hangarów i ciemne
-  // skrzydła wrót — sloty GLASS i E_MAGENTA, których modele z Blendera nie używały, z barwami eksportu
+  // Kontenery na pokładzie (frachtowce i prom TN): lakier kontenerów w dwóch wolnych wpisach palet GLB (GLASS,
+  // E_MAGENTA — modele z Blendera ich nie używają; w palecie to zwykłe barwy bez emisji), ciemny = grafit.
+  kontenerJasny: M.GLASS,
+  kontenerBialy: M.E_MAGENTA,
+  kontenerCiemny: M.DARK,
+  // Citadella (2026-12-03): lampy wrót dachowych jak żar, obrzeże pola siłowego wylotów hangarów jak pole siłowe, ciemne
+  // skrzydła wrót jak grafit (wolnych slotów palety nie ma — GLASS i E_MAGENTA to lakier kontenerów)
   lampaBursztynowa: M.E_AMBER,
-  obrysPola: M.E_MAGENTA,
-  pancerzWrota: M.GLASS
+  obrysPola: M.E_ICE,
+  pancerzWrota: M.DARK
 });
 
 const lin2srgb = (c) => (c <= 0.0031308 ? 12.92 * c : 1.055 * Math.pow(c, 1 / 2.4) - 0.055);
@@ -156,6 +165,9 @@ const TN = {
   [M.METAL]: solid([0.11, 0.1, 0.095], 0.45, 0.75),
   [M.TRIM]: solid([0.2, 0.098, 0.052], 0.5, 0.9),
   [M.HANGAR]: solid([0.3, 0.21, 0.02], 0.55, 0),
+  // lakier kontenerów (SHIP_GLB_MATERIAL_SLOT: kontenerJasny / kontenerBialy) — barwy eksportu
+  [M.GLASS]: solid([0.6, 0.6, 0.585], 0.55, 0.05),
+  [M.E_MAGENTA]: solid([0.8, 0.795, 0.775], 0.5, 0.05),
   [M.E_WINDOW]: light([0.8, 0.9, 1], 2.6),
   [M.E_WHITE]: light([1, 0.96, 0.88], 3.6),
   [M.E_RED]: light([1, 0.08, 0.04], 4.2),
@@ -163,9 +175,7 @@ const TN = {
   [M.E_AMBER]: light([1, 0.5, 0.18], 5.5),
   [M.E_CYAN]: light([0.05, 0.3, 1], 4.4),
   [M.E_TURQ]: light([0.15, 1, 0.53], 4.5),
-  [M.E_ICE]: light([0.2, 0.6, 1], 2.2),
-  [M.GLASS]: solid([0.052, 0.05, 0.047], 0.62, 0.25),
-  [M.E_MAGENTA]: light([0.55, 0.86, 1], 4.5)
+  [M.E_ICE]: light([0.2, 0.6, 1], 2.2)
 };
 
 // Piraci (decyzja użytkownika 2026-12-02): okręty Terra Novy pomalowane na czerwono — pancerz w czerwieni, reszta jak TN.

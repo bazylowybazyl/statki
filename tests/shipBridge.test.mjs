@@ -408,9 +408,10 @@ test('proposed zones clear every hardpoint, engine slot and core of the editor d
     for (const [variant, list] of Object.entries(entry.variants)) {
       const issues = validateBridgeLayout(list, cfg, { margin });
       assert.deepEqual(issues, [], `${key}/${variant}: ${JSON.stringify(issues)}`);
-      // Strefa w obrysie sprite'a.
+      // Strefa w obrysie sprite'a. Megafrachtowiec ruchu (wariant `sklad`) ma własne płótno — sprite z rzutu modelu.
+      const [vw, vh] = key === 'megafreighter' && variant === 'sklad' ? TRAFFIC_HULLS.megafreighter.png : [pw, ph];
       for (const z of list) {
-        assert.ok(Math.abs(z.x) + z.w / 2 <= pw / 2 && Math.abs(z.y) + z.h / 2 <= ph / 2, `${key}/${z.id}: poza obrazkiem`);
+        assert.ok(Math.abs(z.x) + z.w / 2 <= vw / 2 && Math.abs(z.y) + z.h / 2 <= vh / 2, `${key}/${z.id}: poza obrazkiem`);
       }
     }
   }

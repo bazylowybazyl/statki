@@ -106,7 +106,8 @@ const FREIGHTER_MODEL_BY_TYPE = Object.freeze({
  */
 export function defaultShipModel3DIdOf(e) {
   if (!e || e.isWreck || e.fighter || e.type === 'fighter') return null;
-  const own = e.model3DProfileId;
+  // megafrachtowiec gracza = lokomotywa pociągu (jak model3DIdOf w index.html); model `megafreighter` — kadłub ruchu
+  const own = e.model3DProfileId === 'megafreighter' ? 'megafreighter_front' : e.model3DProfileId;
   if (own && SHIP3D_MODELS[own]) return own;
   const type = String(e.type || '').toLowerCase();
   if (type.startsWith('megafreighter_') && SHIP3D_MODELS[type]) return type;

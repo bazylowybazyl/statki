@@ -182,9 +182,9 @@ test('NPC ruchu: cywil — dysze MAIN tylko do obrazu (lot bez zmian) i SIDE; ok
 });
 
 // Taran w megafrachtowiec (E6, 2026-10-26): statek ruchu awansuje jako JEDEN kadłub na belkach ze sprite'a całego
-// składu (nie pociąg modułów). Mostek — wariant `sklad` strefy lokomotywy (ten sam blok „C” dziobu), rdzeń i zbiornik
-// z automatu.
-test('megafrachtowiec ruchu: kadłub ze sprite\'a składu, mostek `sklad` na kadłubie, rdzeń i zbiornik z automatu', () => {
+// składu (nie pociąg modułów). Od 2026-12-03 sprite to rzut modelu z Blendera (megafrachtowiec TN): mostek — wariant
+// `sklad` (poziom IV na dachu kabiny), rdzeń i zbiornik z automatu.
+test('megafrachtowiec ruchu: kadłub ze sprite\'a z rzutu modelu, mostek `sklad` na kadłubie, rdzeń i zbiornik z automatu', () => {
   const id = 'megafreighter';
   const img = png(id);
   const s = scaleOf(id);
@@ -207,11 +207,12 @@ test('megafrachtowiec ruchu: kadłub ze sprite\'a składu, mostek `sklad` na kad
       BB.beamPngToLattice(st, z.x + ox * z.w, z.y + oy * z.h, p);
       assert.ok(BB.bridgeCellNode(hull, Math.floor(p.x / cs), Math.floor(p.y / cs)) >= 0, `róg strefy ${ox},${oy} poza kadłubem`);
     }
-    // Strefa w świecie = strefa lokomotywy (model mostka bez skalowania), ±2%.
-    const loco = BRIDGE_LAYOUT_PROPOSALS.megafreighter.variants.standard[0];
-    const lk = getHullRenderSize('megafreighter', 1672, 941);
-    assert.ok(Math.abs(z.w * s.x / (loco.w * lk.w / 1672) - 1) < 0.02 && Math.abs(z.h * s.y / (loco.h * lk.h / 941) - 1) < 0.02);
-    assert.equal(REACTOR_CORE_MARKERS[id], undefined, 'rdzeń z automatu (ReactorGame.attach)');
+    // Kadłub z modelu z Blendera (megafrachtowiec TN, sprite z rzutu 1 px/j.): strefa = obrys mostka poziomu IV floty TN
+    // na dachu kabiny wieży dowodzenia (model `tn_4` bez skalowania), ±2%.
+    const lvl = BRIDGE_LEVELS.find((l) => l.level === z.level);
+    assert.equal(z.level, 4);
+    assert.ok(Math.abs(z.w * s.x / lvl.w - 1) < 0.02 && Math.abs(z.h * s.y / lvl.h - 1) < 0.02);
+    assert.equal(REACTOR_CORE_MARKERS[id], undefined, 'rdzeń z automatu (ReactorGame.attach) — klucz dzielony z modułami pociągu');
     const [core] = attachReactorCores(e, [autoReactorMarker(e, img.width, img.height)], { pngWidth: img.width, pngHeight: img.height });
     assert.ok(core && !core.invalid && core.cellX.length >= 1, 'komora reaktora z automatu');
     e.reactorCores = [core];

@@ -17,7 +17,8 @@ const { MODELE, orientuj, widoczne, kierunkiSfery } = await import('../scripts/s
 
 const SPRITE_PX = {
   terran_frigate: [2400, 1792], terran_destroyer: [768, 573], terran_battleship: [1158, 714],
-  terran_supercapital: [1672, 941], terran_flagship: [3200, 960], terran_carrier: [2160, 800]
+  terran_supercapital: [1672, 941], terran_flagship: [3200, 960], terran_carrier: [2160, 800],
+  megafreighter: [2760, 400]
 };
 const fileOf = (f, lod = 0) => new URL(`../assets/ships3d/${f}${lod ? `_lod${lod}` : ''}.glb`, import.meta.url);
 const data = new Map();
@@ -38,7 +39,9 @@ const LOD_RANGES = {
   terran_destroyer: [[20000, 40000], [5000, 10000], [1000, 2000]],
   terran_battleship: [[60000, 100000], [15000, 25000], [2000, 4000]],
   terran_carrier: [[60000, 100000], [15000, 25000], [2000, 4000]],
-  terran_flagship: [[100000, 150000], [25000, 40000], [3000, 5000]]
+  terran_flagship: [[100000, 150000], [25000, 40000], [3000, 5000]],
+  // megafrachtowiec TN: najdłuższy kadłub gry (2760 j.) — budżety klasy superkapitału
+  megafreighter: [[100000, 150000], [25000, 40000], [3000, 5000]]
 };
 
 test('pliki gry: trzy poziomy szczegółów każdego wpisu, wpis narzędzia, model w SHIP3D_MODELS; budżety klas', () => {
