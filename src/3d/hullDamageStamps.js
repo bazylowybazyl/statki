@@ -208,7 +208,14 @@ export const WEAPON_STAMP_FAMILY = Object.freeze({
   // → lej ~11,7 j., torpeda 1100 → ~18,9 j.), działko kanonierki — autokanon (bez krateru na miarę rany).
   fighter_bomb: 'rocket',
   aerial_torpedo: 'rocket',
-  gunship_autocannon: 'autocannon'
+  gunship_autocannon: 'autocannon',
+  // Działka i laser maszyn (2026-12-03) — rany jak dawnej broni ról (CIWS, laser PD); rakiety maszyn — krater rakiety
+  fighter_cannon: 'ciws',
+  fighter_cannon_heavy: 'ciws',
+  fighter_turret_gun: 'ciws',
+  fighter_laser: 'laserPD',
+  fighter_missile: 'rocket',
+  fighter_rocket: 'rocket'
 });
 
 /**

@@ -72,7 +72,8 @@ function runAll() {
 }
 
 test('27 broni + 3 warianty specjalne + Lanca M / L + działko kanonierki + promień śmierci: rodzina ma recepturę — wylot albo wiązka, pocisk (poza wiązkami), trafienie', () => {
-  assert.equal(WEAPON_FX_IDS.length, 34);
+  // + broń maszyn eskadr (2026-12-03): działka, laser, rakiety — rodziny fighterGun / fighterGunHeavy / fighterLaser / fighterMissile
+  assert.equal(WEAPON_FX_IDS.length, 40);
   for (const id of WEAPON_FX_IDS) {
     const R = RECIPES[WEAPON_FX[id].fx];
     assert.ok(R, `${id}: brak receptury ${WEAPON_FX[id].fx}`);

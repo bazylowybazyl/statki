@@ -104,6 +104,8 @@ paths:
   (salwy każdego rodzaju w Atlasa, pancernik Terra Nova i piratów, czas zabicia niszczyciela salwami Grad, fala odwetu misji 2;
   `--tune` — strojenie bez zmiany plików).
 
+- **Rakiety maszyn** (przebudowa uzbrojenia myśliwców 2026-12-03 — reguła `mysliwce`, „Uzbrojenie maszyn”): Żądło (`fighter_missile`, lekka powietrze–powietrze: 280, 2 km, 3000 j/s, 1200°/s) i Grom (`fighter_rocket`, ciężka na okręty: 700, 3 km, 3200 j/s, 120°/s, `pdHp` 40) NIE idą przez `rocketSystem3D` — `bulletRocket` w karcie: `fireWeaponCore` daje pocisk `bullets` z rozgrywką 3D (`z3`, start z wysokości maszyny), naprowadzanie w 3D w pętli pocisków (`stepMissile3D`), dźwięk startu ze strzału szyny (`soundSceneShot` przepuszcza `bulletRocket` — `rakietaS`). Obraz: korpus w partii myśliwców (`src/3d/fighters/`, bryła `missile` — pas głowicy w barwie strony, dysza świeci), płomień i smuga — styl `PSTYLE.MISSILE` WeaponFx (receptura `fighterMissile`, światło lotu), trafienie — mały wybuch armatni. Położenie korpusu = wzór `WeaponFx.sync` (zegar renderu, opóźnienie renderu) — płomień i korpus razem. Dymu reżysera rakiet nie mają (dym i płomienie reżysera to płaskie efekty — w widoku zza maszyny leżałyby w płaszczyźnie). Rakiety okrętów — bez zmian.
+
 - **Torpedy — tryb celowania jak w World of Warships (`src/game/torpedoAim.js`, blok „TORPEDY: TRYB CELOWANIA” w index.html):**
   klawisz `8` — tryb (ponownie: wąski ↔ szeroki wachlarz, `torpedoSpread`), LPM — wachlarz `burstCount` NIEKIEROWANYCH torped
   z każdej gotowej wyrzutni (bullets, `target: null`, `turnRate: 0` — trafiają to, na co wpadną), PPM — wyjście. Wyrzutnie torped

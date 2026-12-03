@@ -296,7 +296,7 @@ test('engagement envelope scales with gun range, speed and turn radius', () => {
   const multirole = fighterEnvelope(makeFighter('multirole'));
   const strike = fighterEnvelope(makeFighter('strike'));
 
-  assert.equal(multirole.gunRange, MASTER_WEAPONS.ciws_mk1.baseRange);
+  assert.equal(multirole.gunRange, MASTER_WEAPONS.fighter_cannon.baseRange);
   assert.ok(multirole.dogfightEnter > multirole.gunRange, 'kocioł zaczyna się poza zasięgiem ognia');
   assert.ok(multirole.dogfightExit > multirole.dogfightEnter * 1.5, 'histereza wejścia/wyjścia');
   assert.ok(multirole.dogfightEnter > 1500, 'obwiednia nie może zostać przy starych 600 u');
@@ -496,7 +496,7 @@ test('nextGunCooldown carries the late part of one brain tick, never more', () =
 
 test('fighter gun fires at the weapon rate, not rounded up to the 20 Hz brain tick', () => {
   resetWorld();
-  const gunDef = MASTER_WEAPONS.ciws_mk1;
+  const gunDef = MASTER_WEAPONS.fighter_cannon;
   const npc = makeFighter('multirole', { mslAmmo: 0, gunCD: 0 });
   const target = makeEnemyFighter(600, 0);
   world.npcs = [npc, target];
@@ -515,7 +515,7 @@ test('fighter gun fires at the weapon rate, not rounded up to the 20 Hz brain ti
     }
     const expected = seconds / gunDef.cooldown;
     assert.ok(gunShots >= expected - 2 && gunShots <= expected + 1,
-      `ciws_mk1 powinien oddać ~${expected} strzałów w ${seconds} s, oddał ${gunShots}`);
+      `fighter_cannon powinien oddać ~${expected} strzałów w ${seconds} s, oddał ${gunShots}`);
   } finally {
     window.spawnBulletAdapter = realAdapter;
     resetWorld();

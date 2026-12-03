@@ -46,8 +46,8 @@ export const FIGHTER_SQUADRON_DEFS = Object.freeze({
     radius: 12,
     mass: 0.8,
     separationRange: 30,
-    weaponId: 'laser_pd_mk1',
-    missileId: 'osa_micro_missile',
+    weaponId: 'fighter_laser',
+    missileId: 'fighter_missile',
     missileAmmo: 6,
     color: '#8fdcff',
     flight: Object.freeze({ decel: 3200, latAccel: 7200, maxTurnDeg: 175, rollAccel: 11 })
@@ -65,8 +65,8 @@ export const FIGHTER_SQUADRON_DEFS = Object.freeze({
     radius: 12,
     mass: 0.8,
     separationRange: 30,
-    weaponId: 'ciws_mk1',
-    missileId: 'osa_micro_missile',
+    weaponId: 'fighter_cannon',
+    missileId: 'fighter_missile',
     missileAmmo: 8,
     color: '#7cff91',
     flight: Object.freeze({ decel: 2600, latAccel: 6000, maxTurnDeg: 160, rollAccel: 9 })
@@ -84,8 +84,8 @@ export const FIGHTER_SQUADRON_DEFS = Object.freeze({
     radius: 13,
     mass: 0.95,
     separationRange: 34,
-    weaponId: 'ciws_mk2',
-    missileId: 'fast_missile_rack',
+    weaponId: 'fighter_cannon_heavy',
+    missileId: 'fighter_rocket',
     missileAmmo: 4,
     color: '#ffb86b',
     flight: Object.freeze({ decel: 2200, latAccel: 4800, maxTurnDeg: 140, rollAccel: 7.5 })
@@ -104,7 +104,7 @@ export const FIGHTER_SQUADRON_DEFS = Object.freeze({
     mass: 1.6,
     separationRange: 46,
     // Działko w wieżyczce grzbietowej — tylko samoobrona przed myśliwcami (bez polowania).
-    weaponId: 'ciws_mk1',
+    weaponId: 'fighter_turret_gun',
     // Bomby: zrzut, gdy maszyna jest NAD kadłubem celu (src/game/fighterBombs.js).
     missileId: 'fighter_bomb',
     missileAmmo: 6,
@@ -124,7 +124,7 @@ export const FIGHTER_SQUADRON_DEFS = Object.freeze({
     radius: 15,
     mass: 1.3,
     separationRange: 42,
-    weaponId: 'ciws_mk1',
+    weaponId: 'fighter_turret_gun',
     missileId: 'aerial_torpedo',
     missileAmmo: 2,
     color: '#9effd8',
@@ -143,9 +143,9 @@ export const FIGHTER_SQUADRON_DEFS = Object.freeze({
     radius: 20,
     mass: 1.9,
     separationRange: 56,
-    // Wieżyczka obrotowa (360°) — bije w cel orbity; rakiety Osa na myśliwce, które ją atakują.
+    // Wieżyczka obrotowa (360°) — bije w cel orbity; lekkie rakiety Żądło na myśliwce, które ją atakują.
     weaponId: 'gunship_autocannon',
-    missileId: 'osa_micro_missile',
+    missileId: 'fighter_missile',
     missileAmmo: 4,
     color: '#ff9f7a',
     flight: Object.freeze({ decel: 1700, latAccel: 3200, maxTurnDeg: 110, rollAccel: 5 })

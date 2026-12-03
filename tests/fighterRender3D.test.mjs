@@ -270,6 +270,14 @@ test('bryły rodzajów: trójkąty w widełkach, nos +X, obrys z góry jak dawny
       assert.ok(Math.abs(x1 - x0 - 12.5) < 1.5, `bomba: długość ${x1 - x0}`);
       continue;
     }
+    if (name === 'missile') {
+      // rakieta maszyny (Żądło, Grom): smukły korpus ~10 j. przy promieniu 4,5, dysza z tyłu, pas głowicy w barwie strony
+      assert.ok(tris >= 60 && tris <= 400, `rakieta: ${tris} trójkątów`);
+      assert.ok(Math.abs(x1 - x0 - 9.8) < 1.0, `rakieta: długość ${x1 - x0}`);
+      assert.ok(y1 - y0 < 4.5, `rakieta: rozpiętość stateczników ${y1 - y0}`);
+      assert.ok([...g.part].includes(FIGHTER_PART.NOZZLE) && [...g.part].includes(FIGHTER_PART.ACCENT), 'rakieta: dysza i pas głowicy');
+      continue;
+    }
     assert.ok(tris >= 300 && tris <= 800, `${name}: ${tris} trójkątów`);
     const [r, sx, sy] = SPRITE[name];
     assert.equal(g.radius, r, `${name}: promień nominalny`);
@@ -313,9 +321,9 @@ test('obraz: partia na rodzaj (rodzaj bez maszyn nie rysuje), bomby osobno, pocz
   assert.equal(mod.stats.fighters, 3);
   assert.equal(mod.stats.bombs, 2);
   const meshes = mod.meshes();
-  assert.equal(meshes.length, 7);
+  assert.equal(meshes.length, 8);
   const vis = meshes.map((m) => m.visible);
-  assert.deepEqual(vis, [true, false, true, false, true, false, true]);
+  assert.deepEqual(vis, [true, false, true, false, true, false, true, false]);
   assert.equal(meshes[0].position.x, X0);
   assert.equal(meshes[0].position.y, -Y0);
   const d = meshes[0].geometry.getAttribute('iPos').data.array;

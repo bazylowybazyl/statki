@@ -211,3 +211,62 @@ export function fillFighterBombFrame(bombs, frame, env = null) {
   frame.bombCount = m;
   return m;
 }
+
+/** Rakiety maszyn: promień korpusu [j.] wg broni (Grom — cięższy) i domyślny. */
+export const FIGHTER_MISSILE_RADIUS = Object.freeze({ fighter_rocket: 5.6, default: 4.5 });
+
+/**
+ * Rakiety maszyn → ramka (`frame.missileCount`; przebudowa uzbrojenia myśliwców 2026-12-03). `bullets` — tablica pocisków
+ * gry; rakieta maszyny = pocisk z rozgrywką 3D (`z3`) typu `rocket` (Żądło, Grom — `bulletRocket` w MASTER_WEAPONS).
+ * Położenie W CHWILI OBRAZU tym samym wzorem co WeaponFx.sync (płomień stylu MISSILE i korpus muszą się zgadzać):
+ * pocisk na zegarze renderu (`b.clock === env.clockRender`) cofnięty o opóźnienie renderu `env.renderLag`
+ * (SimClock.sim − SimClock.render), przed chwilą wystrzału — tylko z prędkością odziedziczoną (iv). Kurs i pochylenie
+ * z ruchu WZGLĘDEM strzelca (v − iv; jak smuga). env.visible(x, y) — mgła wojny (bez — wszystkie), env.simNow —
+ * SimClock.sim. Bez alokacji.
+ */
+export function fillFighterMissileFrame(bullets, frame, env = null) {
+  frame.missileCount = 0;
+  if (!bullets || !(frame.missileCap > 0)) return 0;
+  const visible = env && env.visible ? env.visible : null;
+  const lagAll = env && env.renderLag > 0 ? env.renderLag : 0;
+  const simNow = env && Number.isFinite(env.simNow) ? env.simNow : 0;
+  const clockRender = env && env.clockRender !== undefined ? env.clockRender : 1;
+  const cap = Math.min(frame.missileCap, FIGHTER_BLOCK.MISSILE_CAP);
+  const n = bullets.length;
+  let m = 0;
+  for (let i = 0; i < n && m < cap; i++) {
+    const b = bullets[i];
+    if (!b || b.z3 !== true || b.type !== 'rocket' || !(b.life > 0)) continue;
+    const ivx = Number(b.ivx) || 0;
+    const ivy = Number(b.ivy) || 0;
+    const ivz = Number(b.ivz) || 0;
+    const vx = Number(b.vx) || 0;
+    const vy = Number(b.vy) || 0;
+    const vz = Number(b.vz) || 0;
+    let lag = 0;
+    let rel = 0;
+    if (b.clock === clockRender) {
+      lag = lagAll;
+      const born = Number(b.bornSim);
+      rel = Number.isFinite(born) ? Math.min(lag, Math.max(0, simNow - born)) : lag;
+    }
+    const x = b.x - ivx * lag - (vx - ivx) * rel;
+    const y = b.y - ivy * lag - (vy - ivy) * rel;
+    if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+    if (visible !== null && !visible(x, y)) continue;
+    const z = (Number(b.z) || 0) - ivz * lag - (vz - ivz) * rel;
+    const rx = vx - ivx;
+    const ry = vy - ivy;
+    const rh = Math.sqrt(rx * rx + ry * ry);
+    frame.mx[m] = x;
+    frame.my[m] = y;
+    frame.mz[m] = z;
+    frame.mYaw[m] = Math.atan2(ry, rx);
+    frame.mPitch[m] = Math.atan2(vz - ivz, rh > 1e-6 ? rh : 1e-6);
+    frame.mRadius[m] = b.vfxKey === 'fighter_rocket' ? FIGHTER_MISSILE_RADIUS.fighter_rocket : FIGHTER_MISSILE_RADIUS.default;
+    frame.mSide[m] = b.owner === 'player' || b.owner === 'player2' ? 1 : 0;
+    m++;
+  }
+  frame.missileCount = m;
+  return m;
+}

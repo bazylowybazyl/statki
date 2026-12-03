@@ -41,7 +41,10 @@ const SHORT = {
   fighter_squad_multirole: 'Eskadra wielozadaniowa', fighter_squad_interceptor: 'Eskadra przechwytująca',
   fighter_squad_strike: 'Eskadra szturmowa', fighter_squad_bomber: 'Eskadra bombowców',
   fighter_squad_torpedo: 'Eskadra torpedowców', fighter_squad_gunship: 'Eskadra kanonierek', fighter_bay: 'Hangar (stary)',
-  supernova_missile: 'Supernova', hexlance_siege: 'Hexlance'
+  supernova_missile: 'Supernova', hexlance_siege: 'Hexlance',
+  // broń maszyn eskadr (2026-12-03 — tylko opisy, poza wyposażeniem okrętu)
+  fighter_cannon: 'Działko Szerszeń', fighter_cannon_heavy: 'Działko Taran', fighter_turret_gun: 'Działko obronne',
+  fighter_laser: 'Laser Iskra', fighter_missile: 'Rakieta Żądło', fighter_rocket: 'Rakieta Grom'
 };
 
 const fmt = (v) => Math.round(Number(v) || 0).toLocaleString('pl-PL');

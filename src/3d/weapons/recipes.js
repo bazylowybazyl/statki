@@ -1232,6 +1232,94 @@ RECIPES.ciws = {
   }
 };
 
+// ── BROŃ MASZYN (myśliwce, przebudowa uzbrojenia 2026-12-03) ─────────────────
+// Skala maszyny (promień ~12 j.), nie wieżyczki okrętu: wylot to dwa małe błyski przy lufach w skrzydłach (przed nosem,
+// po bokach osi), bez PLUME / CROSS (kwady wzdłuż kierunku w płaszczyźnie gry — w widoku zza maszyny płaskie). Pocisk —
+// PSTYLE.DART (okrągła głowica w płaszczyźnie kadru, czytelna także od tyłu), rakieta — PSTYLE.MISSILE (płomień i smuga;
+// korpus rysuje partia myśliwców). Wysokość — nośnik strzelca (ActiveCarrier.z = wysokość maszyny).
+const FG_GUN = { muzzle: [3.4, 2.7, 1.5], muzzle1: [2.4, 1.0, 0.25], light: [1.0, 0.75, 0.4] };
+function fighterMuzzlePair(ctx, m, fwd, side, s0, s1, life, c, c1, lightPow) {
+  const fx = ctx.fx;
+  const P = sp(m.x, m.y, _P);
+  const D = sd(m.angle, _D);
+  const N = perp(D, _N);
+  for (let k = -1; k <= 1; k += 2) {
+    _Q.x = P.x + D.x * fwd + N.x * side * k;
+    _Q.y = P.y + D.y * fwd + N.y * side * k;
+    E(fx.add, K.FLARE, 1, _Q, D).life(life, life).s0(s0, s0).s1(s1, s1).color(c[0], c[1], c[2]).color1(c1[0], c1[1], c1[2]).mix(20).fade(0.003, 2).grow(0.3).spin(3).emit();
+    E(fx.add, K.GLOW, 1, _Q, D).life(life * 1.3, life * 1.3).s0(s0 * 0.6, s0 * 0.6).s1(s1 * 0.7, s1 * 0.7).color(3.4, 3.1, 2.4).color1(c1[0], c1[1], c1[2]).mix(20).fade(0.003, 2).emit();
+  }
+  ctx.lights.flash(m.x, m.y, FG_GUN.light[0], FG_GUN.light[1], FG_GUN.light[2], lightPow, 60, life, 1.5, 0, 20);
+}
+function fighterSparkImpact(ctx, hull, hit, k, col) {
+  const P = sp(hit.x, hit.y, _P);
+  const N = sv(hit.nx, hit.ny, _N);
+  E(ctx.fx.add, K.GLOW, 1, P, N).life(0.06, 0.06).s0(3 * k, 3 * k).s1(14 * k, 14 * k).color(3.2, 2.8, 2.0).color1(col[0], col[1], col[2]).mix(20).fade(0.003, 2).emit();
+  E(ctx.fx.spark, K.SPARK, 5 * k, P, N).cone(1.2, 0.18).speed(120, 380).life(0.1, 0.32).drag(1, 1).color(2.9, 2.3, 1.4).x01(9, 0.32).x23(0.06, 1.1).emit();
+  if (hull) ctx.stamp(hull, hit.x, hit.y, 4 * k, 1.2, 0.25, 0.2, 0);
+}
+RECIPES.fighterGun = {
+  scale: 1.0,
+  muzzle(ctx, m) { fighterMuzzlePair(ctx, m, 10, 5, 2.4, 7, 0.035, FG_GUN.muzzle, FG_GUN.muzzle1, 0.8); },
+  projectile() {
+    return { style: PSTYLE.DART, color: [2.6, 1.7, 0.55], width: 4, len: 7, streak: 0.012, trail: -1, light: null, craft: true, minPx: 6, minGrow: 4 };
+  },
+  impact(ctx, p, hull, hit) { fighterSparkImpact(ctx, hull, hit, 1, [2.2, 1.1, 0.3]); }
+};
+RECIPES.fighterGunHeavy = {
+  scale: 1.0,
+  muzzle(ctx, m) {
+    fighterMuzzlePair(ctx, m, 11, 6, 3.2, 9.5, 0.04, [3.6, 2.4, 1.2], [2.6, 0.8, 0.15], 1.2);
+    ctx.shake(0.3, 0.06);
+  },
+  projectile() {
+    return { style: PSTYLE.DART, color: [2.9, 1.35, 0.35], width: 5, len: 9, streak: 0.012, trail: -1, light: null, craft: true, minPx: 7, minGrow: 4 };
+  },
+  impact(ctx, p, hull, hit) { fighterSparkImpact(ctx, hull, hit, 1.5, [2.6, 0.8, 0.15]); }
+};
+RECIPES.fighterLaser = {
+  beam: { style: BEAM.PD, width: 1.7, hdr: 2.6, life: 0.09 },
+  muzzle(ctx, m) {
+    const P = sp(m.x, m.y, _P);
+    const D = sd(m.angle, _D);
+    off(P, D, 11, _T);
+    E(ctx.fx.add, K.GLOW, 1, _T, D).life(0.06, 0.06).s0(2, 2).s1(9, 9).color(2.4, 3.6, 4.4).color1(0.2, 1.2, 2.2).mix(14).fade(0.003, 2).emit();
+    ctx.lights.flash(m.x, m.y, 0.4, 0.85, 1.0, 0.9, 60, 0.06, 2, 0, 20);
+  },
+  impact(ctx, hull, hit) {
+    const P = sp(hit.x, hit.y, _P);
+    const N = sv(hit.nx, hit.ny, _N);
+    E(ctx.fx.add, K.GLOW, 1, P, N).life(0.06, 0.06).s0(3, 3).s1(16, 16).color(2.8, 3.8, 4.4).color1(0.3, 1.4, 2.4).mix(14).fade(0.003, 2).emit();
+    E(ctx.fx.spark, K.SPARK, 6, P, N).cone(1.4, 0.18).speed(140, 320).life(0.12, 0.3).drag(1, 1).color(2.0, 2.9, 3.6).x01(10, 0.6).x23(0.9, 1.2).emit();
+    if (hull) ctx.stamp(hull, hit.x, hit.y, 4, 2.0, 0.2, 0.3, 0);
+  }
+};
+// Rakiety maszyn (Żądło, Grom): wylot — błysk zapłonu pod skrzydłem i iskry; pocisk — płomień i smuga (MISSILE, głowa
+// cofnięta o `back` [j.] ku dyszy korpusu), światło lotu; trafienie — mały wybuch (paleta armatnia).
+RECIPES.fighterMissile = {
+  scale: 1.0,
+  muzzle(ctx, m) {
+    const fx = ctx.fx;
+    const P = sp(m.x, m.y, _P);
+    const D = sd(m.angle, _D);
+    // zapłon: sama okrągła poświata (iskry wylatujące w tył leciałyby w widoku zza maszyny wzdłuż promienia widoku —
+    // kwad iskry oglądany od czoła to szeroka smuga przed kamerą)
+    E(fx.add, K.GLOW, 1, P, D).life(0.12, 0.12).s0(3, 3).s1(12, 12).color(3.4, 2.6, 1.4).color1(2.2, 0.8, 0.2).mix(12).fade(0.004, 2).grow(0.4).emit();
+    ctx.lights.flash(m.x, m.y, 1.0, 0.7, 0.35, 1.6, 90, 0.12, 1.6, 0, 20);
+  },
+  projectile(size) {
+    const I = size === 'M' ? 1.25 : 1;
+    return { style: PSTYLE.MISSILE, color: [2.6, 1.25, 0.4], width: 8 * I, len: 46 * I, streak: 0.03, back: 4.5 * I, trail: -1, craft: true, minPx: 7, minGrow: 4,
+      light: [1.0, 0.6, 0.3, 0.9, 90] };
+  },
+  impact(ctx, p, hull, hit) {
+    const I = p.power;
+    blast(ctx, hit.x, hit.y, 38 * I, PAL.armata, sv(hit.nx, hit.ny, _N), 1.5, 5, 30, 3, 3, 0.5);
+    ctx.stamp(hull, hit.x, hit.y, 16 * I, 2.2, 0.7, 0.6, 0);
+    ctx.shake(0.6 * I, 0.1);
+  }
+};
+
 // ── FLAK ─────────────────────────────────────────────────────────────────────
 const FLAK_PAL = {
   core0: [3.4, 3.0, 2.2], core1: [2.4, 1.0, 0.3], flare0: [3.2, 2.6, 1.6], flare1: [2.2, 0.9, 0.25],

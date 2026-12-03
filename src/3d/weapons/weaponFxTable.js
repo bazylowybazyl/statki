@@ -64,7 +64,16 @@ export const WEAPON_FX = Object.freeze({
   gatling_s: W('vulcan', 'single', { short: 'Gatling S' }),
   // broń maszyn eskadr (mountType 'fighter', 2026-10-14) — bomba i torpeda lotnicza poza tabelą (kategorie
   // wyłączone niżej: bomby rysuje src/vfx/fighterBombSprite.js, torpedy — _torpedoConf w weaponFx.js)
-  gunship_autocannon: W('autocannon', 'single', { short: 'Kanonierka' }),
+  // Broń maszyn ma własne rodziny (przebudowa uzbrojenia myśliwców, 2026-12-03): wylot w skali maszyny (dwa błyski przy
+  // lufach), pocisk PSTYLE.DART (głowica w płaszczyźnie kadru — czytelna w widoku zza maszyny), laser — cienki impuls,
+  // rakiety (Żądło, Grom) — płomień i smuga PSTYLE.MISSILE (korpus: partia myśliwców). Kanonierka — rodzina ciężkich działek.
+  gunship_autocannon: W('fighterGunHeavy', 'single', { short: 'Kanonierka' }),
+  fighter_cannon: W('fighterGun', 'twin', { short: 'Szerszeń' }),
+  fighter_turret_gun: W('fighterGun', 'single', { short: 'Działko obronne' }),
+  fighter_cannon_heavy: W('fighterGunHeavy', 'twin', { short: 'Taran' }),
+  fighter_laser: W('fighterLaser', 'pdbeam', { short: 'Iskra' }),
+  fighter_missile: W('fighterMissile', 'single', { short: 'Żądło' }),
+  fighter_rocket: W('fighterMissile', 'single', { short: 'Grom' }),
   // obrona punktowa
   ciws_mk1: W('ciws', 'single', { pd: true, short: 'CIWS Mk I' }),
   ciws_mk2: W('ciws', 'single', { pd: true, short: 'CIWS Mk II' }),

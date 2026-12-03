@@ -372,7 +372,7 @@ try {
     return { d, x: ${CX} + Math.sign(da) * ${VW * 0.3}, y: ${CY} + (c.z > 150 ? ${VH * 0.15} : (c.z < -150 ? ${-VH * 0.15} : 0)), w: false }; })()`;
   // zasięg rakiety maszyny jak w `pilotPickTargets` (Osa: 0,7 · zasięg, najwyżej 2,8 km; reszta 0,62 ·, najwyżej 3,8 km)
   const HOME_D = await ev(`(() => { const c = window.__plCraft, d = c && c.mslAmmo > 0 ? window.MASTER_WEAPONS[c.msl || ''] : null;
-    if (!d || d.category === 'bomb') return 2400; const light = d.id === 'osa_micro_missile', torp = d.category === 'torpedo';
+    if (!d || d.category === 'bomb') return 2400; const light = d.lightMissile === true || d.id === 'osa_micro_missile', torp = d.category === 'torpedo';
     const max = torp ? (Number(d.baseRange) || 4500) * 0.62 : Math.min(light ? 2800 : 3800, (Number(d.baseRange) || 3000) * (light ? 0.7 : 0.62));
     return Math.max(light ? 500 : 1100, max * 0.85); })()`);
   const homing = { kroki: 0, odleglosc: [], progOdleglosci: 0 };
@@ -401,10 +401,20 @@ try {
   const sec0 = (await run(3)).at(-1);
   const secT = await ev(`(() => { const t = window.FighterPilot.secTarget; return t ? (t.fighter ? 'maszyna' : t.type) : null; })()`);
   await mouseBtn('mousePressed', 'right');
-  const sec = await run(6);
+  // seria: rakieta tuż po starcie (rakieta-a), dawny kadr (rakieta), dalej w locie (rakieta-b, -c) — korpus, płomień, smuga
+  const secA = await run(3);
+  await snap('rakieta-a.png');
+  const secB = await run(3);
+  const sec = [...secA, ...secB];
   await snap('rakieta.png');
   await mouseBtn('mouseReleased', 'right');
   const secAfter = await run(3);
+  await snap('rakieta-b.png');
+  report.rakietyMaszyn = await ev(`(() => { const out = []; for (const b of window.bullets) if (b && b.z3 === true && b.type === 'rocket')
+    out.push({ bron: b.vfxKey, z: Math.round(b.z), v: Math.round(Math.hypot(b.vx - b.ivx, b.vy - b.ivy, b.vz - b.ivz)), cel: !!b.target, zycie: +b.life.toFixed(2) });
+    return { lot: out, obraz: window.FightersView?.frame?.missileCount ?? null }; })()`);
+  await run(6);
+  await snap('rakieta-c.png');
   const secD = { rakieta: take.rakieta, mslAmmoPrzed: sec0.msl, mslAmmoPo: secAfter.at(-1).msl, celRakiety: secT,
     pociskiWTrakcie: sec.reduce((s, r) => s + r.craftShots, 0), odlegloscOdPancernika: homing.koniec ?? null };
   const hasMsl = Number(sec0.msl) > 0;
@@ -417,7 +427,12 @@ try {
   await mouseBtn('mousePressed', 'left');
   const fire = await run(20);
   await snap('ogien.png');
-  const fire2 = await run(70);
+  // seria ognia (pociski działka lecące w głąb kadru) — co 6 kroków
+  const fire2a = await run(6);
+  await snap('ogien-2.png');
+  const fire2b = await run(6);
+  await snap('ogien-3.png');
+  const fire2 = [...fire2a, ...fire2b, ...(await run(58))];
   await mouseBtn('mouseReleased', 'left');
   const post9 = await run(30);
   const fireAll = [...fire, ...fire2];
@@ -456,6 +471,17 @@ try {
   back.maszynaPoPowrocie = { zyje: !!pa.at(-1), mvK: pa.at(-1)?.mvK };
   check('11_powrot', !back.active && back.pilotPlayer === false && !back.aiPilota && back.aiJest === 'function' && back.viewMode !== 'pilot' && back.okretWejscieW, back);
   await snap('powrot-po-1s.png');
+  // Ta sama walka z KAMERY GRY (pochylona, kadr 900 j. na maszynie, mózg AI): pociski i rakiety maszyn w zwykłym obrazie.
+  // Kadr ustawiany tuż przed zrzutem (maszyna przelatuje kadr 1200 j. w ~0,5 s).
+  const LOOK_CRAFT = `(() => { const m = window.__plCraft; if (!m || m.dead || !window.PortCargo?.look) return false;
+    window.PortCargo.look(m.x + (m.vx || 0) * 0.05, m.y + (m.vy || 0) * 0.05, 1200); return true; })()`;
+  for (let k = 1; k <= 4; k++) {
+    await run(k === 1 ? 10 : 25);
+    if (!(await ev(LOOK_CRAFT))) break;
+    await run(3);
+    await snap(`kamera-gry-${k}.png`);
+  }
+  await ev('window.PortCargo?.lookEnd?.()');
 
   // --- 12. pipeline'y kompilowane synchronicznie od przejęcia sterów ----------------------------------------------
   const ps = await ev(`(() => { const p = window.__harness.pipes; const out = []; let i = 0;

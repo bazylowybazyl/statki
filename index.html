@@ -1229,7 +1229,7 @@
     import { createEscapePodBlock, createEscapePodFrame } from "./src/render/blocks/escapePodBlock.js";
     import { sharedEscapePods3D } from "./src/3d/escapePods/escapePods3D.js";
     import { createFighterBlock, createFighterFrame } from "./src/render/blocks/fighterBlock.js";
-    import { fillFighterRenderFrame, fillFighterBombFrame, fighterDrawPose } from "./src/game/fighterRenderFrame.js";
+    import { fillFighterRenderFrame, fillFighterBombFrame, fillFighterMissileFrame, fighterDrawPose } from "./src/game/fighterRenderFrame.js";
     // Myśliwce 3D (E5): gdzie maszyna na wysokości leży na ekranie pochylonej kamery — wybór myszą i HUD.
     import { craftViewShift, craftApparentInto } from "./src/game/craftView.js";
     import { sharedFighters3D } from "./src/3d/fighters/fighters3D.js";
@@ -1691,7 +1691,7 @@
     // Broń w 3D (myśliwce 3D, E4): pocisk z rozgrywką 3D (pas kadłuba, kula myśliwca), wyprzedzenie 3D, torpeda lotnicza.
     import {
       WEAPONS3D_TUNE, WEAPONS3D_STATS, isCraft, craftZ, flatShotReaches, bandSpan, segmentSphereToi, leadAim3D,
-      shipAimHeight, torpedoDescentVz, craftFuseRadius
+      shipAimHeight, torpedoDescentVz, craftFuseRadius, steerMissile3D
     } from "./src/game/weapons3D.js";
     import { FIGHTER_AI_TUNE, runPilotedFighterTick, fighterNoseOnTarget, nextGunCooldown } from "./src/ai/fighterAI.js";
     import {
@@ -9763,11 +9763,11 @@
     // Mgła wojny, maskowanie i okręty wyłączone z walki — jak w każdej ścieżce celowania.
     function pilotPickTargets(c) {
       const P = FighterPilot;
-      const gunDef = MASTER_WEAPONS[c.gun || 'ciws_mk1'];
+      const gunDef = MASTER_WEAPONS[c.gun || 'fighter_cannon'];
       const gunRange = (Number(gunDef?.baseRange) || 400) * 0.95;
       const mslDef = c.mslAmmo > 0 ? MASTER_WEAPONS[c.msl || ''] : null;
       const mslTorp = !!mslDef && mslDef.category === 'torpedo';
-      const mslLight = !!mslDef && mslDef.id === 'osa_micro_missile';
+      const mslLight = !!mslDef && (mslDef.lightMissile === true || mslDef.id === 'osa_micro_missile');
       const mslOn = !!mslDef && (mslDef.category === 'rocket' || mslTorp);
       const mslMax = mslOn ? (mslTorp ? (Number(mslDef.baseRange) || 4500) * 0.62 : Math.min(mslLight ? 2800 : 3800, (Number(mslDef.baseRange) || 3000) * (mslLight ? 0.7 : 0.62))) : 0;
       const mslMin = mslLight ? 350 : 900;
@@ -9844,7 +9844,7 @@
       if (!t || t.dead) return;
       window.spawnBulletAdapter(c, t, def, { type: def.category === 'torpedo' ? 'torpedo' : 'rocket' });
       c.mslAmmo--;
-      c.mslCD = def.id === 'osa_micro_missile' ? (Number(def.cooldown) || 1.0) : (def.category === 'torpedo' ? Math.max(0.6, Number(def.cooldown) || 1) : 2.2);
+      c.mslCD = (def.lightMissile === true || def.id === 'osa_micro_missile') ? (Number(def.cooldown) || 1.0) : (def.category === 'torpedo' ? Math.max(0.6, Number(def.cooldown) || 1) : 2.2);
     }
 
     // Krok fizyki (przed npcStep — pilot liczy ruch z zamiaru w tym samym kroku): zamiar z wejścia, manewry, broń.
@@ -9869,7 +9869,7 @@
       if (StoryGame.blocksInput) return;
       const firing = P.fire || (Input.pad(0) >= 0 && Input.padHeld('wpn.fire'));
       if (firing && !(c.gunCD > 0)) {
-        const gunDef = MASTER_WEAPONS[c.gun || 'ciws_mk1'];
+        const gunDef = MASTER_WEAPONS[c.gun || 'fighter_cannon'];
         if (gunDef) {
           const t = P.target;
           const useT = t && !t.dead && (t.fighter === true || gunDef.category === 'beam') ? t : null;
@@ -9952,7 +9952,7 @@
       const p = craftHudPose(c, _pilotPose);
       const st = _pilotSt;
       const spec = fighterFlightSpec(c);
-      const gunDef = MASTER_WEAPONS[c.gun || 'ciws_mk1'];
+      const gunDef = MASTER_WEAPONS[c.gun || 'fighter_cannon'];
       const range = Math.min(2400, Number(gunDef?.baseRange) || 1200);
       const vx = Number(c.vx) || 0;
       const vy = Number(c.vy) || 0;
@@ -12246,7 +12246,8 @@
       const shooterIsFriendly = shooter === window.ship || shooter?.friendly === true;
       // Rakiety 3D: SALWĘ (burstCount rakiet co burstDelay z kolejnych komór wyrzutni) odpala
       // rocketSystem3D.fireSalvo — tu jeden przebieg pętli.
-      const rocket3D = weapon.category === 'rocket' && !!window.rocketSystem3D && !weapon.forceCanvas;
+      // Rakiety maszyn (`bulletRocket` — Żądło, Grom) lecą w `bullets` z rozgrywką 3D (niżej), nie w rocketSystem3D okrętów.
+      const rocket3D = weapon.category === 'rocket' && !!window.rocketSystem3D && !weapon.forceCanvas && !weapon.bulletRocket;
       const burstCount = rocket3D ? 1 : (weapon.burstCount || 1);
       const spreadRad = weapon.spread || 0;
 
@@ -12291,8 +12292,9 @@
       }
 
       // Broń w 3D (E4): strzał myśliwca albo obrony punktowej / flaku do celu w powietrzu — kierunek z pochyleniem,
-      // pocisk z rozgrywką 3D (`z3`). Rakiety zostają 2D (wysokość rakiety to obraz). Cel w powietrzu prowadzi też kąt.
-      const shot3D = (rocket3D || weapon.category === 'rocket' || beamCycle) ? null
+      // pocisk z rozgrywką 3D (`z3`). Rakiety okrętów zostają 2D (wysokość rakiety to obraz); rakiety maszyn (`bulletRocket`)
+      // startują z wysokości maszyny w punkt celowania 3D i naprowadzają się w 3D (steerMissile3D w pętli pocisków).
+      const shot3D = (rocket3D || (weapon.category === 'rocket' && weapon.bulletRocket !== true) || beamCycle) ? null
         : planShot3D(shooter, effectiveTarget, weapon, muzzleData, weapon.category === 'beam' ? Infinity : speed, aimPoint, baseAngle, range);
       if (shot3D) baseAngle = shot3D.angle;
 
@@ -12330,7 +12332,8 @@
           // Linię ognia na sojuszników AI sprawdziło przed strzałem.
           // Broń w 3D (laser myśliwca, laser PD do celu w powietrzu): wiązka w 3D testuje tylko swój cel (maszyna — kula,
           // okręt — pas kadłuba; broń myśliwców ma IFF, więc skan świata po sojusznikach jest zbędny).
-          const pdBeam = isPointDefenseWeapon(weapon);
+          // Laser maszyny (`pdBeam` — fighter_laser): droga lasera PD (impuls BEAM.PD, test samego celu), choć to nie aux okrętu.
+          const pdBeam = isPointDefenseWeapon(weapon) || weapon.pdBeam === true;
           const beamHit = shot3D
             ? resolvePdBeamHit3D(_pdBeamHit, muzzleData.pos.x, muzzleData.pos.y, shot3D.z0, dirX, dirY, dirZ, range,
               muzzleData.pdTarget || (isTargetAlive(effectiveTarget) ? effectiveTarget : null), PD_BEAM_DEPS)
@@ -20048,7 +20051,7 @@
       // Rakiety 3D: dźwięk startu każdej rakiety z wyrzutu (adapter efektów rakiet), nie salwy z szyny. Rakieta kanwy
       // (`forceCanvas` — Osa) i torpedy (pociski w `bullets`: wachlarz gracza — jeden strzał szyny na wyrzutnię, NPC)
       // nie mają adaptera — grają ze strzału szyny (mapa uzbrojenia).
-      if (def && def.category === 'rocket' && !def.forceCanvas && window.rocketSystem3D) return;
+      if (def && def.category === 'rocket' && !def.forceCanvas && !def.bulletRocket && window.rocketSystem3D) return;
       const shooter = d.shooter;
       // myśliwiec (`type` fighter / interceptor): działko gra `mysliwiecDzialko` (gdy jest w tabeli warstwy)
       SND.strzal(d.weaponId, def, d.x, d.y, shooter === ship, shooter || SOUND_NO_SHOOTER, d.isBeam && d.beamMode === 'continuous', jestMysliwcem(shooter));
@@ -26841,6 +26844,9 @@
       },
       visible: (x, y) => SensorSystem.pointVisible(x, y, 0) && !lensDotAt(x, y)
     };
+    // Rakiety maszyn (Żądło, Grom — pociski `z3` z `bullets`): korpus w partii myśliwców w miejscu obrazu pocisku (wzór
+    // WeaponFx.sync — zegar renderu, opóźnienie renderu); mgła wojny i kropki soczewki jak bomby.
+    const _fighterMissileEnv = { renderLag: 0, simNow: 0, clockRender: CLOCK_RENDER, visible: _fighterBombEnv.visible };
     // Koszt (narzędzia: FightersView.takeTimes()): składanie ramki i obraz w trybie off — sumy od ostatniego odczytu.
     const _fighterTimes = { n: 0, frame: 0, view: 0, count: 0 };
     function fighterRenderFrame(alpha, frameDt, cam) {
@@ -26849,7 +26855,7 @@
       _fighterTimes.n++;
       // HUD myśliwców (E5) w tej klatce: ta sama alfa i krok fizyki co obraz 3D i paski HP
       _craftHudLerp = clamp(Number(alpha) || 0, 0, 1);
-      if (FIGHTERS_2D) { fr.count = 0; fr.bombCount = 0; return fr; }
+      if (FIGHTERS_2D) { fr.count = 0; fr.bombCount = 0; fr.missileCount = 0; return fr; }
       _fighterEnv.lerp = clamp(Number(alpha) || 0, 0, 1);
       _fighterEnv.tickId = physicsTickId;
       _fighterEnv.dt = (PAUSED || StoryGame.worldFrozen) ? 0 : frameDt;
@@ -26861,6 +26867,9 @@
       fillFighterRenderFrame(npcs, fr, _fighterEnv);
       _fighterBombEnv.lerp = _fighterEnv.lerp;
       fillFighterBombFrame(FighterBombs, fr, _fighterBombEnv);
+      _fighterMissileEnv.renderLag = Math.max(0, SimClock.sim - SimClock.render);
+      _fighterMissileEnv.simNow = SimClock.sim;
+      fillFighterMissileFrame(bullets, fr, _fighterMissileEnv);
       _fighterTimes.frame += performance.now() - tF;
       _fighterTimes.count += fr.count;
       return fr;
@@ -29244,6 +29253,29 @@
       // Prędkość pionowa w świecie (silnik torpedy prowadzi wysokość sam — pęd pionowy zrzutu wygasa w pierwszym kroku).
       b.vz = torpedoDescentVz(b.z, dist - gr, closing, band.zBot, band.zTop, Math.sqrt(rvx * rvx + rvy * rvy), dt);
     }
+    // Rakieta maszyny (pocisk `z3`, `type: 'rocket'` — Żądło, Grom; przebudowa uzbrojenia myśliwców 2026-12-03):
+    // naprowadzanie w 3D na cel strzału — maszyna / torpeda: jej wysokość, okręt: wysokość rakiety przycięta do pasu
+    // kadłuba (missileShipAimZ — schodzi w pas przed celem). Rozgrywka bez zależności od ścieżki rysunku.
+    const _missileAim = new Float64Array(4);   // tx, ty, tz, turnRate — steerMissile3D (bez liczb w argumentach)
+    function stepMissile3D(b, dt) {
+      const t = b.target;
+      if (!(b.homingDelay <= 0) || !(b.turnRate > 0) || !isTargetAlive(t)) return;
+      const real = t._realEntity || t;
+      const aim = _missileAim;
+      aim[0] = getTargetX(t);
+      aim[1] = getTargetY(t);
+      if (isAirTarget(real) || real.fighter === true) aim[2] = airTargetZ(real);
+      else {
+        const band = hullBandOf(real);
+        const h = band.zTop - band.zBot;
+        const inset = WEAPONS3D_TUNE.aimInset;
+        const lo = band.zBot + h * inset;
+        const hi = band.zTop - h * inset;
+        aim[2] = b.z < lo ? lo : (b.z > hi ? hi : b.z);   // = missileShipAimZ, bez wywołania z liczbami
+      }
+      aim[3] = b.turnRate;
+      steerMissile3D(b, aim, dt);
+    }
 
     function bulletsAndCollisionsStep(dt, emitTrails = true, trailDt = dt) {
       const tBulletGrid0 = performance.now();
@@ -29337,10 +29369,12 @@
         // Torpedy: kilwater w dymie rakiet (src/3d/rockets/effects.js) — blady ślad, po którym
         // widać wachlarz (jak w World of Warships); też przy pocisku rysowanym w 3D.
         if (b.type === 'torpedo' && trailCount > 0) RenderCommands.writer.torpedoWake(b, trailDt);
+        // Rakieta maszyny z rozgrywką 3D: naprowadzanie w 3D (niżej), nie 2D ścieżką kanwy ani WeaponFx.
+        const missile3D = b.z3 === true && b.type === 'rocket';
         if (!threeVisual && (b.type === 'plasma' || b.type === 'rocket' || b.type === 'torpedo')) {
           if (trailCount > 0) spawnBulletTrail(b, trailCount, trailDt);
 
-          if ((b.type === 'rocket' || b.type === 'torpedo') && b.homingDelay <= 0) {
+          if ((b.type === 'rocket' || b.type === 'torpedo') && b.homingDelay <= 0 && !missile3D) {
             let target = b.target;
             if (!isTargetAlive(target) && b.lockOwner === 'player2' && isTargetAlive(lockedTarget2)) target = lockedTarget2;
             if (!isTargetAlive(target) && b.lockOwner === 'player' && isTargetAlive(lockedTarget)) target = lockedTarget;
@@ -29354,9 +29388,10 @@
         // prosto i przy odchyleniu 15° chybiała (sesja „Bronie myśliwców”, 2026-10-14). Tu tylko jawny turnRate > 0
         // i własny cel — niekierowane salwy trybu torped (turnRate 0, bez celu) zostają niekierowane.
         if (threeVisual && (b.type === 'torpedo' || b.type === 'rocket') && b.homingDelay <= 0 && b.turnRate > 0
-            && isTargetAlive(b.target)) {
+            && !missile3D && isTargetAlive(b.target)) {
           steerHomingBullet(b, b.target, b.turnRate, dt);
         }
+        if (missile3D) stepMissile3D(b, dt);
         // Torpeda lotnicza zrzucona z wysokości (broń w 3D, E4): profil zejścia do pasa celu przed celem.
         if (b.z3 === true && b.type === 'torpedo') stepTorpedoDescent(b, dt);
         if (profileBullet) secMoveVfx += (performance.now() - tBulletSection0) * bulletProfileScale;

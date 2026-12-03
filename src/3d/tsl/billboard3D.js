@@ -20,8 +20,43 @@ export const billboard3DUniforms = {
   uCamFwd: uniform(new Vector3(0, 0, -1)).setName('fxCamFwd'),
   // KAMERA POCHYLONA (audyt efektów 2026-12-03): przesunięcie w scenie na jednostkę „z warstwy ponad z obrazu” —
   // tk = −tg(tilt) · (sin roll, cos roll); z góry i w kamerach 3D (0, 0). Wektor od zer (pułapka 46).
-  uTiltK: uniform(new Vector2(0, 0)).setName('fxTiltK')
+  uTiltK: uniform(new Vector2(0, 0)).setName('fxTiltK'),
+  // KAMERA PERSPEKTYWY (kamery 3D gry: Shift+K, fabuła, widok zza myśliwca — 2026-12-03): 1 — wolna kamera perspektywy,
+  // progi szerokości efektów w pikselach liczą się z odległości od oka (px na j. = uFocalPx / głębokość widoku), nie
+  // z zoomu kamery gry (zoom gry 0,18 dawał w kamerze zza maszyny pociski szerokie na kilkanaście jednostek). 0 — ortho
+  // (z góry, pochylona): progi z zoomu jak dawniej, obraz bit w bit.
+  uPersp: uniform(0).setName('fxPersp'),
+  uFocalPx: uniform(1000).setName('fxFocalPx')
 };
+
+/**
+ * CPU: kamera perspektywy tej klatki (moduły liczące rozmiar efektu na CPU — WeaponFx: najmniejsza szerokość pocisku
+ * w px z odległości od oka). persp — wolna kamera 3D; x, y, z — oko w SCENIE (x, −y gry, z); focal — px CSS na
+ * jednostkę w odległości 1 (pół wysokości kadru / tg(pół FOV)).
+ */
+export const billboard3DView = { persp: false, x: 0, y: 0, z: 0, focal: 1000 };
+
+/** CPU: kamera perspektywy (Core3D.syncCamera, gałąź kamer 3D) albo jej brak (persp = false). */
+export function setBillboard3DView(persp, pos = null, focalPx = 1000) {
+  const V = billboard3DView;
+  const U = billboard3DUniforms;
+  V.persp = !!persp;
+  U.uPersp.value = V.persp ? 1 : 0;
+  if (V.persp && pos) {
+    V.x = pos.x; V.y = pos.y; V.z = pos.z;
+    V.focal = focalPx > 1e-3 ? focalPx : 1000;
+    U.uFocalPx.value = V.focal;
+  }
+}
+
+/**
+ * Px ekranu na jednostkę świata w punkcie efektu (węzeł float): ortho — `zoom` (uniform modułu, dawny wzór), kamera
+ * perspektywy — uFocalPx / głębokość widoku punktu (`viewZ` — z w przestrzeni widoku, ujemne przed okiem).
+ */
+export function pxPerUnit(zoom, viewZ) {
+  const U = billboard3DUniforms;
+  return mix(zoom, U.uFocalPx.div(viewZ.negate().max(1.0)), U.uPersp);
+}
 
 /**
  * Z WARSTWY → Z OBRAZU przy kamerze pochylonej (ścięcie rzutu: punkt na wysokości z leży w kadrze 0,64·z wyżej). Efekty

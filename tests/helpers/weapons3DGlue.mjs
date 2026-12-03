@@ -17,6 +17,7 @@ const GLUE = [
   ['function bulletAboveWorld(b) {', 'bulletAboveWorld'],
   ['function flakFuseDz(b, e) {', 'flakFuseDz'],
   ['function stepTorpedoDescent(b, dt) {', 'stepTorpedoDescent'],
+  ['function stepMissile3D(b, dt) {', 'stepMissile3D'],
   ['function rocketThreatCarrier(rb) {', 'rocketThreatCarrier'],
   ['function pdShotPitch(aim3D, out) {', 'pdShotPitch']
 ];
@@ -31,6 +32,7 @@ export function addWeapons3DGlue(html, scope) {
   if (!('_z3Span' in scope)) scope._z3Span = new Float64Array(2);
   if (!('_torpGeom' in scope)) scope._torpGeom = { r: 50, halfLen: 50, halfWid: 50, axis: 0 };
   if (!('_torpTv' in scope)) scope._torpTv = { x: 0, y: 0 };
+  if (!('_missileAim' in scope)) scope._missileAim = new Float64Array(4);
   if (!('_pdAim3D' in scope)) scope._pdAim3D = new Float64Array(4);
   if (!('_pdPitch' in scope)) scope._pdPitch = { cp: 1, sp: 0, dist: 0 };
   if (!('_shot3DVel' in scope)) scope._shot3DVel = { x: 0, y: 0 };

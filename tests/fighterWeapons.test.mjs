@@ -24,7 +24,10 @@ import { projectilePassesAlly } from '../src/game/friendlyFire.js';
 import { readFileSync } from 'node:fs';
 
 const W = MASTER_WEAPONS;
-const FIGHTER_IDS = ['fighter_bomb', 'aerial_torpedo', 'gunship_autocannon'];
+// Broń maszyn: bomba, torpeda, działko kanonierki (2026-10-14) + własne działka, laser i rakiety ról (2026-12-03).
+const FIGHTER_IDS = ['fighter_bomb', 'aerial_torpedo', 'gunship_autocannon', 'fighter_cannon', 'fighter_cannon_heavy',
+  'fighter_turret_gun', 'fighter_laser', 'fighter_missile', 'fighter_rocket'];
+const FIGHTER_GUNS = ['fighter_cannon', 'fighter_cannon_heavy', 'fighter_turret_gun', 'fighter_laser'];
 
 test('pola nowych broni: zaczep fighter, rozmiar S, odrzut i wstrząs, opis PL', () => {
   for (const id of FIGHTER_IDS) {
@@ -32,7 +35,7 @@ test('pola nowych broni: zaczep fighter, rozmiar S, odrzut i wstrząs, opis PL',
     assert.ok(d, id);
     assert.equal(d.id, id);
     assert.equal(d.mountType, FIGHTER_MOUNT_TYPE, id);
-    assert.equal(d.size, 'S', id);
+    assert.equal(d.size, id === 'fighter_cannon_heavy' ? 'M' : 'S', id);
     assert.ok(Number.isFinite(d.recoil) && d.recoil >= 0, `${id}: recoil`);
     assert.ok(Number.isFinite(d.shake) && d.shake >= 0, `${id}: shake`);
     assert.ok(typeof d.description === 'string' && d.description.length > 20, `${id}: opis`);
@@ -40,7 +43,7 @@ test('pola nowych broni: zaczep fighter, rozmiar S, odrzut i wstrząs, opis PL',
   }
   assert.equal(isFighterWeapon('railgun_mk1'), false);
   assert.equal(isFighterWeapon(null), false);
-  // Tylko te trzy bronie mają zaczep 'fighter'.
+  // Tylko te bronie mają zaczep 'fighter'.
   assert.deepEqual(Object.values(W).filter((d) => d.mountType === 'fighter').map((d) => d.id).sort(), [...FIGHTER_IDS].sort());
 
   const bomb = W.fighter_bomb;
@@ -72,8 +75,61 @@ test('pola nowych broni: zaczep fighter, rozmiar S, odrzut i wstrząs, opis PL',
   assert.ok(gun.baseDamage / gun.cooldown < W.special_goliath_autocannon.baseDamage / W.special_goliath_autocannon.cooldown);
 });
 
-test('klasa trafienia w tarczę: wszystkie trzy main', () => {
-  for (const id of FIGHTER_IDS) assert.equal(shieldImpactClass(id), 'main', id);
+test('klasa trafienia w tarczę: bomba, torpeda, kanonierka i rakiety — main; działka i laser maszyn — pd (jak dawne aux)', () => {
+  for (const id of FIGHTER_IDS) assert.equal(shieldImpactClass(id), FIGHTER_GUNS.includes(id) ? 'pd' : 'main', id);
+});
+
+// Przebudowa uzbrojenia myśliwców (2026-12-03): maszyny mają WŁASNE bronie — balans jak dawnej broni ról (CIWS Mk I / II,
+// laser PD, Osa, Fast Missile Rack), obraz, dźwięk i stemple własne; rakiety lecą w `bullets` z rozgrywką 3D.
+test('broń maszyn: karty eskadr wskazują własne bronie, liczby rozgrywki jak dawna broń ról', () => {
+  const pairs = [['fighter_cannon', 'ciws_mk1'], ['fighter_turret_gun', 'ciws_mk1'], ['fighter_cannon_heavy', 'ciws_mk2'], ['fighter_laser', 'laser_pd_mk1']];
+  for (const [id, old] of pairs) {
+    for (const k of ['category', 'baseDamage', 'baseRange', 'baseSpeed', 'cooldown', 'spread']) assert.equal(W[id][k], W[old][k], `${id}.${k} = ${old}`);
+    assert.equal(W[id].fighterGun, true, id);
+  }
+  assert.equal(W.fighter_laser.pdBeam, true, 'laser maszyny idzie drogą lasera PD (impuls, test samego celu)');
+  for (const def of Object.values(FIGHTER_SQUADRON_DEFS)) {
+    for (const id of [def.weaponId, def.missileId]) {
+      assert.ok(W[id], `${def.id}: ${id} w MASTER_WEAPONS`);
+      assert.equal(W[id].mountType, FIGHTER_MOUNT_TYPE, `${def.id}: ${id} to broń maszyn, nie okrętu`);
+    }
+  }
+  // rakiety: lekka (okno salw Osy) i ciężka (jak Fast Missile Rack z belki — 1 rakieta, te obrażenia i zasięg)
+  const lm = W.fighter_missile, hr = W.fighter_rocket;
+  assert.ok(lm.bulletRocket && hr.bulletRocket && lm.category === 'rocket' && hr.category === 'rocket');
+  assert.equal(lm.lightMissile, true);
+  assert.ok(!hr.lightMissile);
+  for (const k of ['baseDamage', 'baseRange', 'baseSpeed', 'cooldown', 'explosionRadius', 'bulletRadius']) assert.equal(lm[k], W.osa_micro_missile[k], `Żądło.${k} = Osa`);
+  for (const k of ['baseDamage', 'baseRange', 'baseSpeed', 'explosionRadius']) assert.equal(hr[k], W.fast_missile_rack[k], `Grom.${k} = Fast`);
+  assert.equal(hr.pdHp, 40, 'punkty życia PD jak szybka rakieta (ROCKET_PD_TUNE)');
+  assert.ok(!lm.forceCanvas && !hr.forceCanvas, 'bez rysunku kanwy');
+  // przezbrojenie eskadr tyle co dawniej (sztuka amunicji na rakietę)
+  assert.equal(weaponAmmoPerMissile(lm), weaponAmmoPerMissile(W.osa_micro_missile));
+  assert.equal(weaponAmmoPerMissile(hr), weaponAmmoPerMissile(W.fast_missile_rack));
+  // Osa i Fast Missile Rack zostają bronią okrętów
+  assert.equal(W.osa_micro_missile.mountType, 'missile');
+  assert.equal(W.fast_missile_rack.mountType, 'missile');
+});
+
+test('broń maszyn: efekty (rodziny maszyn), stemple ran, krater rakiet', () => {
+  assert.equal(WEAPON_FX.fighter_cannon.fx, 'fighterGun');
+  assert.equal(WEAPON_FX.fighter_turret_gun.fx, 'fighterGun');
+  assert.equal(WEAPON_FX.fighter_cannon_heavy.fx, 'fighterGunHeavy');
+  assert.equal(WEAPON_FX.gunship_autocannon.fx, 'fighterGunHeavy');
+  assert.equal(WEAPON_FX.fighter_laser.fx, 'fighterLaser');
+  assert.equal(WEAPON_FX.fighter_missile.fx, 'fighterMissile');
+  assert.equal(WEAPON_FX.fighter_rocket.fx, 'fighterMissile');
+  assert.ok(RECIPES.fighterLaser.beam && RECIPES.fighterLaser.muzzle && RECIPES.fighterLaser.impact);
+  for (const f of ['fighterGun', 'fighterGunHeavy', 'fighterMissile']) {
+    const R = RECIPES[f];
+    assert.ok(R.muzzle && R.impact && R.projectile, f);
+    assert.equal(R.projectile('S').craft, true, `${f}: rozmiar w skali maszyny`);
+  }
+  assert.equal(projectileFamilyFor({ vfxKey: 'fighter_missile', type: 'rocket' }), 'fighterMissile');
+  assert.equal(stampFamilyFor('fighter_cannon'), 'ciws');
+  assert.equal(stampFamilyFor('fighter_laser'), 'laserPD');
+  assert.equal(stampFamilyFor('fighter_missile'), 'rocket');
+  assert.equal(stampFamilyFor({ vfxKey: 'fighter_rocket', type: 'rocket' }), 'rocket');
 });
 
 test('ekonomia: kategoria bomb (balistyczna, missile_round, sztuka na bombę, launcher_ordnance)', () => {
@@ -146,9 +202,7 @@ test('krater na miarę rany: bomba i torpeda — rodzina rocket, działko — au
   assert.equal(craterRadiusFor('gunship_autocannon', 'impact', W.gunship_autocannon.baseDamage), 0, 'działko bez krateru na miarę rany');
 });
 
-test('efekty: działko kanonierki z rodziny autokanonu, bomby i torpedy poza tabelą', () => {
-  assert.equal(WEAPON_FX.gunship_autocannon.fx, 'autocannon');
-  assert.ok(RECIPES.autocannon.impact && RECIPES.autocannon.muzzle);
+test('efekty: bomby i torpedy poza tabelą', () => {
   assert.ok(WEAPON_FX_EXCLUDED_CATEGORIES.has('bomb'));
   assert.ok(WEAPON_FX_EXCLUDED_CATEGORIES.has('torpedo'));
   assert.equal(weaponFxFor('fighter_bomb'), null);

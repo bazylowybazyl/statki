@@ -5,7 +5,9 @@
 // poza w chwili klatki renderu (x, y, z z interpolacji między krokami fizyki, kurs), przechył, pochylenie nosa, ciąg,
 // rodzaj (doktryna), strona i malowanie (bit 1 pola strony: 1 — piraci), kąt wieżyczki kanonierki, widoczność maskowania, stałe ziarno i promień; tylko maszyny
 // widoczne — mgłę wojny, kropki soczewki skoku i maskowanie rozstrzyga gra. Bomby: punkt upadku w pozie renderu celu,
-// wysokość, kurs, postęp spadania. Worker renderu (i tryb `off` na stronie) rysuje z niej partie
+// wysokość, kurs, postęp spadania. Rakiety maszyn (przebudowa uzbrojenia 2026-12-03 — Żądło, Grom: pociski `z3` z
+// `bullets`): położenie w chwili obrazu (ten sam wzór co WeaponFx — płomień i korpus razem), kurs, pochylenie, strona,
+// promień korpusu. Worker renderu (i tryb `off` na stronie) rysuje z niej partie
 // src/3d/fighters/fighters3D.js.
 //
 // Rejestracja (strona gry): `packer.addBlock(createFighterBlock())`, w klatce `frame.fighters = ramka`. Strona renderu:
@@ -27,26 +29,31 @@ export function fighterKindIndex(doctrine) {
 }
 
 export const FIGHTER_BLOCK = Object.freeze({
-  HEAD: 3,                         // [maszyn, bomb, słowa użyte]
+  HEAD: 4,                         // [maszyn, bomb, słowa użyte, rakiet]
   ITEM: Object.freeze({
     X: 0, Y: 1, Z: 2, YAW: 3, ROLL: 4, PITCH: 5, THRUST: 6, KIND: 7, SIDE: 8, TURRET: 9, CLOAK: 10, SEED: 11, RADIUS: 12,
     STRIDE: 13
   }),
   BOMB: Object.freeze({ X: 0, Y: 1, Z: 2, HEADING: 3, T: 4, SIDE: 5, RADIUS: 6, AGE: 7, STRIDE: 8 }),
+  MISSILE: Object.freeze({ X: 0, Y: 1, Z: 2, YAW: 3, PITCH: 4, SIDE: 5, RADIUS: 6, STRIDE: 7 }),
   /** Najwięcej maszyn w bloku (kadr bitwy flot z lotniskowcami). */
   CAP: 512,
   /** Najwięcej bomb (= FIGHTER_BOMB_CAP puli bomb, src/game/fighterBombs.js). */
-  BOMB_CAP: 256
+  BOMB_CAP: 256,
+  /** Najwięcej rakiet maszyn w bloku (w kadrze — salwy eskadr). */
+  MISSILE_CAP: 256
 });
 
 const B = FIGHTER_BLOCK;
 const I = B.ITEM;
 const J = B.BOMB;
+const R = B.MISSILE;
 
 /** Ramka obrazu myśliwców i bomb (strona gry i renderu — ten sam kształt). */
-export function createFighterFrame(cap = B.CAP, bombCap = B.BOMB_CAP) {
+export function createFighterFrame(cap = B.CAP, bombCap = B.BOMB_CAP, missileCap = B.MISSILE_CAP) {
   const n = Math.max(1, cap | 0);
   const m = Math.max(1, bombCap | 0);
+  const r = Math.max(1, missileCap | 0);
   return {
     cap: n,
     count: 0,
@@ -81,12 +88,23 @@ export function createFighterFrame(cap = B.CAP, bombCap = B.BOMB_CAP) {
     bT: new Float32Array(m),
     bRadius: new Float32Array(m),
     bAge: new Float32Array(m),
-    bSide: new Uint8Array(m)
+    bSide: new Uint8Array(m),
+    missileCap: r,
+    missileCount: 0,
+    mx: new Float64Array(r),
+    my: new Float64Array(r),
+    mz: new Float32Array(r),
+    /** Kurs rakiety w układzie gry [rad]. */
+    mYaw: new Float32Array(r),
+    /** Pochylenie [rad]: > 0 — nos w górę. */
+    mPitch: new Float32Array(r),
+    mRadius: new Float32Array(r),
+    mSide: new Uint8Array(r)
   };
 }
 
 export function fighterBlockSize() {
-  return B.HEAD + B.CAP * I.STRIDE + B.BOMB_CAP * J.STRIDE;
+  return B.HEAD + B.CAP * I.STRIDE + B.BOMB_CAP * J.STRIDE + B.MISSILE_CAP * R.STRIDE;
 }
 
 /** Ramka → blok (Float64): maszyny, za nimi bomby. */
@@ -105,9 +123,15 @@ export function packFighterBlock(F, frame) {
     F[o + J.X] = frame.bx[i]; F[o + J.Y] = frame.by[i]; F[o + J.Z] = frame.bz[i]; F[o + J.HEADING] = frame.bHeading[i];
     F[o + J.T] = frame.bT[i]; F[o + J.SIDE] = frame.bSide[i]; F[o + J.RADIUS] = frame.bRadius[i]; F[o + J.AGE] = frame.bAge[i];
   }
+  const k = Math.min(frame?.missileCount | 0, B.MISSILE_CAP, frame?.missileCap | 0);
+  for (let i = 0; i < k; i++, o += R.STRIDE) {
+    F[o + R.X] = frame.mx[i]; F[o + R.Y] = frame.my[i]; F[o + R.Z] = frame.mz[i]; F[o + R.YAW] = frame.mYaw[i];
+    F[o + R.PITCH] = frame.mPitch[i]; F[o + R.SIDE] = frame.mSide[i]; F[o + R.RADIUS] = frame.mRadius[i];
+  }
   F[0] = n;
   F[1] = m;
   F[2] = o;
+  F[3] = k;
 }
 
 /** Blok do `packer.addBlock` (faza begin). Brak ramki (`frame.fighters` null) — pusty blok. */
@@ -116,7 +140,7 @@ export function createFighterBlock() {
     name: 'fighters', f64: fighterBlockSize(), phase: 'begin',
     pack(blk, frame) {
       const F = blk.f64;
-      if (!frame.fighters) { F[0] = 0; F[1] = 0; F[2] = B.HEAD; return; }
+      if (!frame.fighters) { F[0] = 0; F[1] = 0; F[2] = B.HEAD; F[3] = 0; return; }
       packFighterBlock(F, frame.fighters);
     }
   };
@@ -127,6 +151,7 @@ export function applyFighterBlock(blk, out) {
   const F = blk && blk.f64;
   out.count = 0;
   out.bombCount = 0;
+  out.missileCount = 0;
   if (!F) return out;
   const nIn = F[0] | 0;
   const n = Math.min(nIn, B.CAP, out.cap);
@@ -147,5 +172,13 @@ export function applyFighterBlock(blk, out) {
     out.bT[i] = F[o + J.T]; out.bSide[i] = F[o + J.SIDE]; out.bRadius[i] = F[o + J.RADIUS]; out.bAge[i] = F[o + J.AGE];
   }
   out.bombCount = m;
+  // rakiety leżą za WSZYSTKIMI bombami bloku
+  o = B.HEAD + Math.min(nIn, B.CAP) * I.STRIDE + Math.min(F[1] | 0, B.BOMB_CAP) * J.STRIDE;
+  const k = Math.min(F[3] | 0, B.MISSILE_CAP, out.missileCap | 0);
+  for (let i = 0; i < k; i++, o += R.STRIDE) {
+    out.mx[i] = F[o + R.X]; out.my[i] = F[o + R.Y]; out.mz[i] = F[o + R.Z]; out.mYaw[i] = F[o + R.YAW];
+    out.mPitch[i] = F[o + R.PITCH]; out.mSide[i] = F[o + R.SIDE]; out.mRadius[i] = F[o + R.RADIUS];
+  }
+  out.missileCount = k;
   return out;
 }

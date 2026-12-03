@@ -37,7 +37,7 @@ import { FxFrame, FX_DISTORT_LAYER, FX_OVERLAY_LAYER } from './fx/fxFrame.js';
 import { Rozgrzewka, compileAsyncNaCelu } from './rozgrzewka.js';
 import { zainstalujKluczSwiatel } from './tsl/kluczSwiatel.js';
 import { syncSky3D } from './sky3D.js';
-import { setBillboard3DCamera, setTiltLayerShift } from './tsl/billboard3D.js';
+import { setBillboard3DCamera, setBillboard3DView, setTiltLayerShift } from './tsl/billboard3D.js';
 import { installRulonGlobal, RULON, rulonActive, rulonInverse } from './warp/rulon.js';
 import { createZegarGpuKlatki } from './zegarGpuKlatki.js';
 import { packFogView } from './fog/fogOfWarView.js';
@@ -1799,6 +1799,8 @@ export const Core3D = {
         _bbFwd.set(-e[8], -e[9], -e[10]);
         setBillboard3DCamera(true, _bbRight, _bbUp, _bbFwd);
         setTiltLayerShift(0, 0);
+        // Progi szerokości efektów w px z odległości od oka (pociski, wiązki — tsl/billboard3D.js pxPerUnit).
+        setBillboard3DView(true, this.cameraPersp.position, (h / 2) / Math.tan(fov * Math.PI / 360));
       }
       return;
     }
@@ -1806,6 +1808,7 @@ export const Core3D = {
     const tilt = cameraTilt(gameCamera);
     if (viewOffsetX === 0) {
       syncSky3D(false);
+      setBillboard3DView(false);
       if (tilt) {
         // Kwady efektów (tsl/billboard3D.js) twarzą do pochylonej kamery: prawo i „góra kadru” kamery obróconej
         // o −roll wokół Z, góra pochylona o tilt ku +Z, przód = kierunek promienia ścięcia (y'·const).

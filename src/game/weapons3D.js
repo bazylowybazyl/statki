@@ -202,3 +202,69 @@ export function torpedoDescentVz(z, distEdge, closing, zBot, zTop, speed, dt, T 
   else if (vz < -cap) vz = -cap;
   return vz;
 }
+
+/**
+ * Wysokość celowania rakiety maszyny w okręt (przebudowa uzbrojenia myśliwców, 2026-12-03): wysokość rakiety przycięta
+ * do pasu kadłuba zwężonego o `aimInset` — rakieta w pasie leci prosto w burtę, nad / pod pasem schodzi do niego
+ * (punkt celowania w środku obrysu: nad kadłubem trafia pokład / dno w punkcie wejścia w pas).
+ */
+export function missileShipAimZ(z, zBot, zTop, inset = WEAPONS3D_TUNE.aimInset) {
+  const h = zTop - zBot;
+  const lo = zBot + h * inset;
+  const hi = zTop - h * inset;
+  return z < lo ? lo : (z > hi ? hi : z);
+}
+
+/**
+ * NAPROWADZANIE RAKIETY MASZYNY W 3D (pocisk `z3`, `type: 'rocket'` — Żądło, Grom): własna prędkość rakiety (v − iv,
+ * iv — prędkość odziedziczona po strzelcu, jak w `steerHomingBullet` pętli pocisków) obraca się ku punktowi celowania
+ * (tx, ty, tz) o najwyżej `turnRate` · dt [rad] (łuk na sferze — kierunek pośredni z sinusów), szybkość bez zmian.
+ * Punkt celowania jak w 2D poprawiony o unoszenie iv · t (t — czas dolotu, ≤ 3 s, gdy iv ≠ 0). Pisze b.vx / vy / vz.
+ * `aim` — Float64Array [tx, ty, tz, turnRate rad/s] (liczby double w argumentach i wyniku niewklejonej funkcji V8 pakuje
+ * na stercie — bez alokacji tylko przez tablicę typowaną). Wynik: nic.
+ */
+export function steerMissile3D(b, aim, dt) {
+  const tx = aim[0], ty = aim[1], tz = aim[2], turnRate = aim[3];
+  const ivx = Number(b.ivx) || 0;
+  const ivy = Number(b.ivy) || 0;
+  const ivz = Number(b.ivz) || 0;
+  const ox = b.vx - ivx;
+  const oy = b.vy - ivy;
+  const oz = (Number(b.vz) || 0) - ivz;
+  const speed = Math.sqrt(ox * ox + oy * oy + oz * oz);
+  if (!(speed > 1e-6)) return;
+  let dx = tx - b.x;
+  let dy = ty - b.y;
+  let dz = tz - (Number(b.z) || 0);
+  if (ivx !== 0 || ivy !== 0 || ivz !== 0) {
+    let driftT = Math.sqrt(dx * dx + dy * dy + dz * dz) / (speed > 300 ? speed : 300);
+    if (driftT > 3) driftT = 3;
+    dx -= ivx * driftT;
+    dy -= ivy * driftT;
+    dz -= ivz * driftT;
+  }
+  const dl = Math.sqrt(dx * dx + dy * dy + dz * dz);
+  if (!(dl > 1e-6)) return;
+  const ux = ox / speed, uy = oy / speed, uz = oz / speed;
+  const wx = dx / dl, wy = dy / dl, wz = dz / dl;
+  let c = ux * wx + uy * wy + uz * wz;
+  if (c > 1) c = 1;
+  else if (c < -1) c = -1;
+  const th = Math.acos(c);
+  const m = turnRate * dt;
+  let nx, ny, nz;
+  if (th <= m) {
+    nx = wx; ny = wy; nz = wz;
+  } else {
+    const s = Math.sin(th);
+    if (s < 1e-6) return;   // cel dokładnie za rakietą — bez określonej płaszczyzny obrotu (następny krok rozstrzygnie)
+    const a = Math.sin(th - m) / s;
+    const k = Math.sin(m) / s;
+    nx = ux * a + wx * k; ny = uy * a + wy * k; nz = uz * a + wz * k;
+    const nl = Math.sqrt(nx * nx + ny * ny + nz * nz);
+    nx /= nl; ny /= nl; nz /= nl;
+  }
+  b.vx = ivx + nx * speed;
+  b.vy = ivy + ny * speed;
+  b.vz = ivz + nz * speed;
+}

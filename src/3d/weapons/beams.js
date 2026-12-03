@@ -20,10 +20,10 @@
 import * as THREE from 'three/webgpu';
 import {
   Fn, float, uint, vec2, vec3, vec4, uniform, attributeArray, instanceIndex, positionGeometry,
-  varyingProperty, texture, If, mix, clamp, smoothstep, exp, sin, max, length, pow
+  varyingProperty, texture, If, mix, clamp, smoothstep, exp, sin, max, length, pow, modelViewMatrix
 } from 'three/tsl';
 import { additiveMaterial } from './gpuFx.js';
-import { streakAcross, tiltLayerShift } from '../tsl/billboard3D.js';
+import { streakAcross, tiltLayerShift, billboard3DUniforms } from '../tsl/billboard3D.js';
 import { liveRangeAttribute, markRange } from './liveRange.js';
 
 export const BEAM = Object.freeze({ CONT: 0, PULSE: 1, PD: 2, RAY: 3 });
@@ -77,14 +77,22 @@ export class BeamSystem {
       const dir = ab.div(len);
       const perp = vec2(dir.y.negate(), dir.x);
       const W = B.w;
-      const halo = W.mul(2.4).add(float(3.0).div(U.zoom)).toVar();
       const g = positionGeometry.xy;
+      // Px na jednostkę: ortho — zoom kadru (dawny wzór, bit w bit); kamera perspektywy (kamery 3D, widok zza myśliwca) —
+      // z głębokości końca wiązki, przy którym leży wierzchołek (głębia wzdłuż odcinka jest liniowa — próg 3 px i jądro
+      // 1,2 px trzymają się w px na całej długości). Zoom gry w kamerze zza maszyny robił z wiązki pas szeroki na ~30 j.
+      const BU = billboard3DUniforms;
+      const v0 = modelViewMatrix.mul(vec4(A.xy, D.w.add(BEAM_LAYER_Z), 1.0)).z;
+      const v1 = modelViewMatrix.mul(vec4(A.zw, B.z.add(BEAM_LAYER_Z), 1.0)).z;
+      const pf = mix(BU.uFocalPx.div(v0.negate().max(1.0)), BU.uFocalPx.div(v1.negate().max(1.0)), g.x.add(0.5));
+      const pxu = mix(U.zoom, pf, BU.uPersp).toVar();
+      const halo = W.mul(2.4).add(float(3.0).div(pxu)).toVar();
       const along = mix(halo.negate(), len.add(halo), g.x.add(0.5));
       const across = g.y.mul(2.0).mul(halo);
       vL.assign(vec4(along, across, len, W));
       vA.assign(C);
       // jądro: ≥ 1,2 px, rośnie z szerokością wiązki
-      vB.assign(vec4(D.x, D.y, D.z, max(W.mul(0.16), float(1.2).div(U.zoom))));
+      vB.assign(vec4(D.x, D.y, D.z, max(W.mul(0.16), float(1.2).div(pxu))));
       vC.assign(B.xy);
       // Oś wiązki = odcinek 3D od (A.xy, z0 = D.w) do (A.zw, z1 = B.z): punkt `along` (droga w płaszczyźnie) leży na nim
       // — także poza końcami (zapas `halo`: przedłużenie wzdłuż osi 3D, ułamek ograniczony dla wiązek krótszych niż zapas).

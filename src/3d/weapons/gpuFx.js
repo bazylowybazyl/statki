@@ -40,11 +40,11 @@ import {
   Fn, float, uint, vec2, vec3, vec4, uniform, instancedArray, attributeArray,
   instanceIndex, If, Loop, Return, select, mix, clamp, smoothstep, exp, pow, sin, cos, sqrt,
   max, min, abs, length, normalize, dot, cross, hash, positionGeometry, uv, varyingProperty,
-  texture, atan, floor, fract
+  texture, atan, floor, fract, modelViewMatrix
 } from 'three/tsl';
 import { fxCarrierOffset, writeCarrierPacket } from '../fx/carrier.js';
 import { ActiveCarrier } from '../../game/carrierVelocity.js';
-import { billboardOffset, streakAcross, tiltLayerShift } from '../tsl/billboard3D.js';
+import { billboardOffset, streakAcross, tiltLayerShift, pxPerUnit } from '../tsl/billboard3D.js';
 import { createShiftKernel } from '../fx/gpuPoolOrigin.js';
 import { sunVisibility, sunFill } from '../sunShadowMask.js';
 import { liveRangeAttribute, markRange } from './liveRange.js';
@@ -860,7 +860,10 @@ export class GpuFx {
         const acr = streakAcross(dir, perp);
         // smuga z ruchu (jak w grze: min(v·0.022, smuga) — dłuższa na starcie)
         const len = min(sp.mul(0.022), P3.y).mul(float(0.35).add(float(0.65).mul(float(1.0).sub(u))));
-        const pxW = P4.x.div(U.zoom);
+        // px na jednostkę: ortho — zoom kadru (dawny wzór, bit w bit); kamera perspektywy (kamery 3D, widok zza myśliwca)
+        // — z głębokości głowy (tsl/billboard3D.js pxPerUnit): zoom gry robił z iskry pod kamerą pas szeroki na ~50 j.
+        const pxu = pxPerUnit(U.zoom, modelViewMatrix.mul(vec4(head, 1.0)).z).toVar();
+        const pxW = P4.x.div(pxu);
         const wid = max(pxW, 0.2);
         const g = positionGeometry.xy;
         const along = g.x.add(0.5);  // 0 ogon, 1 głowa
@@ -873,7 +876,7 @@ export class GpuFx {
         const cool = smoothstep(0.1, 0.85, u);
         const col = vec3(P2.x, P2.y.mul(mix(float(1.0), P3.z, cool)), P2.z.mul(mix(float(1.0), P3.w, cool))).mul(b);
         // cienka smuga subpikselowa: jasność ~ pokrycie
-        vCol.assign(col.mul(min(P4.x.div(max(wid.mul(U.zoom), 1e-3)), 1.0)));
+        vCol.assign(col.mul(min(P4.x.div(max(wid.mul(pxu), 1e-3)), 1.0)));
       });
       vA.assign(vec2(positionGeometry.x.add(0.5), positionGeometry.y.mul(2.0)));
       return out;
@@ -1160,7 +1163,8 @@ export class GpuFx {
         const small = jig(seed, kf, step, 29).mul(0.4);
         const offs = big.add(small).mul(P2.w).mul(env);
         const pt = a.add(ab.mul(t)).add(perp.mul(offs));
-        const wid = P3.x.div(U.zoom).mul(env.mul(0.6).add(0.4));
+        // szerokość łuku w px: ortho — zoom kadru, kamera perspektywy — z głębokości punktu łuku (jak iskry)
+        const wid = P3.x.div(pxPerUnit(U.zoom, modelViewMatrix.mul(vec4(pt, 1.0)).z)).mul(env.mul(0.6).add(0.4));
         const bright = pow(float(1.0).sub(u), 1.1).mul(hash(uint(seed).add(uint(step).mul(uint(977)))).mul(0.45).add(0.55));
         vC.assign(vec4(P2.xyz.mul(bright), side));
         out.assign(pt.add(perp.mul(side.mul(wid))).add(tiltLayerShift(FX_LAYER_Z)));

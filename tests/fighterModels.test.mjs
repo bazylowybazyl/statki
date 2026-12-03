@@ -189,7 +189,7 @@ test('partie z modelem na atrapie Core3D: modele zarejestrowane, ten sam materia
   }
   const mod = createFighters3D(fakeCore());
   const meshes = mod.meshes();
-  assert.equal(meshes.length, 7);
+  assert.equal(meshes.length, 8);
   const mat = meshes[0].material;
   for (let k = 0; k < meshes.length; k++) {
     const m = meshes[k];

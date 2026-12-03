@@ -261,7 +261,7 @@ function overHull(t, x, y) {
 // Dystanse i czasy z zasięgu działka, prędkości i promienia skrętu (karta lotu).
 export function fighterEnvelope(npc) {
   const weapons = (typeof window !== 'undefined' && window.MASTER_WEAPONS) || {};
-  const gunDef = weapons[npc.gun || 'ciws_mk1'];
+  const gunDef = weapons[npc.gun || 'fighter_cannon'];
   const gunRange = Math.max(400, gunDef?.baseRange || 1200);
   const speed = Math.max(150, npc.maxSpeed || 1200);
   const spec = fighterFlightSpec(npc);
@@ -384,7 +384,7 @@ function tryFireGun(npc, target, dt, cone = GUN_CONE, extraRange = 0, hHalf = 0)
   if (!target || target.dead) return false;
   if ((npc.gunCD || 0) > 0) return false;
   const MASTER_WEAPONS = (typeof window !== 'undefined' && window.MASTER_WEAPONS) || {};
-  const gunDef = MASTER_WEAPONS[npc.gun || 'ciws_mk1'];
+  const gunDef = MASTER_WEAPONS[npc.gun || 'fighter_cannon'];
   if (!gunDef) return false;
   const tx = targetX(target);
   const ty = targetY(target);
@@ -467,7 +467,7 @@ function noseOnTarget3D(npc, target, tx, ty, dh, cone, hHalf, gunRange) {
 }
 
 /**
- * Rakiety (Osa — na myśliwce, szybkie rakiety szturmowych — na okręty). Szansa na SEKUNDĘ, nie na klatkę.
+ * Rakiety (lekkie Żądło — na myśliwce, ciężki Grom szturmowych — na okręty). Szansa na SEKUNDĘ, nie na klatkę.
  * Okno zasięgu z karty broni: od minRange (uzbrojenie) do ułamka zasięgu.
  */
 function tryFireMissile(npc, target, dt) {
@@ -476,7 +476,8 @@ function tryFireMissile(npc, target, dt) {
   const MASTER_WEAPONS = (typeof window !== 'undefined' && window.MASTER_WEAPONS) || {};
   const mslDef = MASTER_WEAPONS[npc.msl || 'missile_rack'];
   if (!mslDef || mslDef.category !== 'rocket') return false;
-  const isLightMsl = mslDef.id === 'osa_micro_missile';
+  // Lekka rakieta powietrze–powietrze (`lightMissile` — Żądło maszyn; dawniej Osa okrętów): okno salw jak dawniej.
+  const isLightMsl = mslDef.lightMissile === true || mslDef.id === 'osa_micro_missile';
   const range = Number(mslDef.baseRange) || 3000;
   const tx = targetX(target);
   const ty = targetY(target);
@@ -497,7 +498,7 @@ function tryFireMissile(npc, target, dt) {
 function tryDefensiveTurret(npc, dt) {
   if ((npc.gunCD || 0) > 0) return;
   const MASTER_WEAPONS = (typeof window !== 'undefined' && window.MASTER_WEAPONS) || {};
-  const gunDef = MASTER_WEAPONS[npc.gun || 'ciws_mk1'];
+  const gunDef = MASTER_WEAPONS[npc.gun || 'fighter_cannon'];
   if (!gunDef) return;
   const threat = nearestEnemyFighter(npc, (gunDef.baseRange || 1200) * 0.9);
   if (threat) tryFireGun(npc, threat, dt, Math.PI + 1);

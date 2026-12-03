@@ -391,12 +391,34 @@ function buildBomb() {
   return g.finish(5);
 }
 
-/** Rejestr brył: rodzaje maszyn (kolejność = FIGHTER_KINDS bloku `fighters`) i bomba (ostatni wpis). */
-const GEOMETRY_BUILDERS = [buildFighter, buildInterceptor, buildStrike, buildBomber, buildTorpedo, buildGunship, buildBomb];
+// Rakieta maszyny (Żądło, Grom — przebudowa uzbrojenia myśliwców 2026-12-03): smukły jasny korpus z czerwonym pasem
+// głowicy (AKCENT strony), stożek nosa, cztery stateczniki krzyżem przy rufie, dysza (emisja z instancji — ciąg 1).
+// Płomień i smuga to styl PSTYLE.MISSILE pocisków WeaponFx (głowa stylu na dyszy, `back` receptury = 4,5 j. przy r 4,5).
+function buildMissile() {
+  const g = new GeoBuilder();
+  g.loft([
+    { x: -4.6, cy: 0, cz: 0, w: 1.2, h: 1.2 },
+    { x: -4.2, cy: 0, cz: 0, w: 1.7, h: 1.7 },
+    { x: 2.2, cy: 0, cz: 0, w: 1.7, h: 1.7 },
+    { x: 3.0, cy: 0, cz: 0, w: 1.7, h: 1.7 },
+    { x: 4.3, cy: 0, cz: 0, w: 0.9, h: 0.9 },
+    { x: 5.2, cy: 0, cz: 0, w: 0.15, h: 0.15 }
+  ], 8, (i) => (i === 2 ? P.ACCENT : (i >= 3 ? P.PANEL : P.ORDNANCE)), P.NOZZLE, null);
+  g.slab([[-2.6, 0.7], [-4.0, 2.1], [-4.6, 2.1], [-4.4, 0.7]], -0.14, 0.14, P.DARK, 'z');
+  g.slab([[-2.6, -0.7], [-4.0, -2.1], [-4.6, -2.1], [-4.4, -0.7]], -0.14, 0.14, P.DARK, 'z');
+  g.slab([[-2.6, 0.7], [-4.0, 2.1], [-4.6, 2.1], [-4.4, 0.7]], -0.14, 0.14, P.DARK, 'y');
+  g.slab([[-2.6, -0.7], [-4.0, -2.1], [-4.6, -2.1], [-4.4, -0.7]], -0.14, 0.14, P.DARK, 'y');
+  return g.finish(4.5);
+}
+
+/** Rejestr brył: rodzaje maszyn (kolejność = FIGHTER_KINDS bloku `fighters`), bomba i rakieta maszyny (ostatnie wpisy). */
+const GEOMETRY_BUILDERS = [buildFighter, buildInterceptor, buildStrike, buildBomber, buildTorpedo, buildGunship, buildBomb, buildMissile];
 /** Numer partii bomb w rejestrze brył. */
 export const BOMB_GEOMETRY_INDEX = 6;
-/** Rodzaje rejestru (nazwy jak doktryny; `bomb` — bomba lotnicza). */
-export const FIGHTER_GEOMETRY_KINDS = Object.freeze(['fighter', 'interceptor', 'strike', 'bomber', 'torpedo', 'gunship', 'bomb']);
+/** Numer partii rakiet maszyn w rejestrze brył. */
+export const MISSILE_GEOMETRY_INDEX = 7;
+/** Rodzaje rejestru (nazwy jak doktryny; `bomb` — bomba lotnicza, `missile` — rakieta maszyny). */
+export const FIGHTER_GEOMETRY_KINDS = Object.freeze(['fighter', 'interceptor', 'strike', 'bomber', 'torpedo', 'gunship', 'bomb', 'missile']);
 
 /**
  * Podmiana bryły rodzaju (np. model z Blendera) — przed utworzeniem modułu obrazu. `build()` → { position, normal,
