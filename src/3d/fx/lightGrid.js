@@ -608,12 +608,19 @@ export class GridLightsNode extends THREE.LightsNode {
     // `lightOwner` — nazwa pola z dem (kadłuby dema asteroid / rakiet).
     const owner = material.gridLightOwner ?? material.lightOwner ?? null;
     const skip = owner && owner.isNode ? owner : (typeof owner === 'number' && owner >= 0.5 ? float(owner) : null);
+    // `gridLightsGate` (węzeł float, opcjonalny): pętla tylko przy wartości > 0,5 — bramka w biegu bez przebudowy
+    // (modele okrętów, shipLight3D.tsl.js — ?statkiSiatka=1).
+    const gate = material.gridLightsGate && material.gridLightsGate.isNode ? material.gridLightsGate : null;
     Fn(() => {
-      const P = grid.localPosition(this.positionMode).toVar();
-      grid.loop(P, ({ toL, att, col }) => {
-        const Lv = normalize(cameraViewMatrix.mul(vec4(toL, 0.0)).xyz);
-        builder.lightsNode.setupDirectLight(builder, this, { lightDirection: Lv, lightColor: col.mul(att) });
-      }, skip);
+      const body = () => {
+        const P = grid.localPosition(this.positionMode).toVar();
+        grid.loop(P, ({ toL, att, col }) => {
+          const Lv = normalize(cameraViewMatrix.mul(vec4(toL, 0.0)).xyz);
+          builder.lightsNode.setupDirectLight(builder, this, { lightDirection: Lv, lightColor: col.mul(att) });
+        }, skip);
+      };
+      if (gate) If(gate.greaterThan(0.5), body);
+      else body();
     }, 'void')();
   }
 }

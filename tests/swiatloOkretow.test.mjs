@@ -78,6 +78,10 @@ test('materiał kadłuba (skóra) ze światłem modeli i cieniem własnym: WGSL 
   applySunShadowToBuiltinMaterial(mat);
   L.applyShipLighting(mat, { selfShadow: L.hullSelfShadowNode() });
   assert.match(mat.customProgramCacheKey(), /sunShadow:direct\|shipLight:self$/);
+  // światło efektów: siatka świateł gry za bramką w biegu (grid = 0 domyślnie — pętla pominięta)
+  assert.equal(mat.gridLights, true);
+  assert.equal(mat.gridLightsGate, L.shipLightUniforms.grid);
+  assert.equal(L.shipLightUniforms.grid.value, 0);
   const b = build(renderer, mat, skinGeometry(), [sun, amb]);
   const fs = b.fragmentShader;
   assert.match(fs, /for \( var i : i32 = 0; i < 20; i \+\+ \)/, 'marsz 20 próbek');

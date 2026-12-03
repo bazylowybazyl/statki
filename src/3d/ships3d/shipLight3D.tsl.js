@@ -18,10 +18,14 @@
 //     z rzutu z góry (shipGlb.js `heightMap`, komórka = długość / 1024) w układzie modelu (pozycja spoczynku:
 //     sztywna bryła — `position`, skóra FFD — `position` / skala kadłuba), tekstura R16F per model w
 //     `material.uniforms.hullHeight`, kierunek słońca w układzie obiektu per obiekt. Mnoży tylko światło słońca.
+//  4. ŚWIATŁO EFEKTÓW (`grid`): siatka świateł gry (Core3D.fx.lights — błyski luf, trafienia, wybuchy, dysze rakiet,
+//     reflektory) na modelach — `enableGridLights` z bramką `gridLightsGate` (src/3d/fx/lightGrid.js): pętla po
+//     światłach komórki tylko przy grid > 0,5.
 //
 // Flagi adresu (A/B bez zmian w kodzie; strona i worker czytają RenderWorld.pageSearch):
 //   ?statkiSwiatlo=0|1 — proporcja Cycles (1) albo dawna (0); ?statkiNiebo=0|1 — niebo odbić; ?statkiCien=0|1 —
-//   cień własny. Konsola strony (tryb off): setShipModels3DLook({ key, fill, spec, amb, self }).
+//   cień własny; ?statkiSiatka=0|1 — światło efektów. Konsola strony (tryb off): setShipModels3DLook({ key, fill, spec, amb,
+//   self, grid }).
 // Pipeline: kod wszystkich trzech jest w grafie zawsze (bramki to uniformy) — jeden program na wariant grafu,
 // rozgrzewany jak dawniej (wpisy „modele 3D statków i broni”, „modele 3D floty”).
 import * as THREE from 'three/webgpu';
@@ -31,6 +35,7 @@ import {
 } from 'three/tsl';
 import { RenderWorld } from '../../render/renderWorld.js';
 import { teksturaObiektu } from '../tsl/teksturaObiektu.js';
+import { enableGridLights } from '../fx/lightGrid.js';
 
 // Warianty wyglądu: `gra` — dawny (bit w bit z obrazem sprzed prób), `cycles` — proporcja scen Blendera.
 export const SHIP_LIGHT_LOOKS = Object.freeze({
@@ -47,10 +52,11 @@ function flag(name) {
 }
 
 // Stan startowy z adresu strony (worker: pageSearch z migawki init).
-const _q = { swiatlo: flag('statkiSwiatlo'), niebo: flag('statkiNiebo'), cien: flag('statkiCien') };
+const _q = { swiatlo: flag('statkiSwiatlo'), niebo: flag('statkiNiebo'), cien: flag('statkiCien'), siatka: flag('statkiSiatka') };
 const _start = { ...(_q.swiatlo === '1' ? SHIP_LIGHT_LOOKS.cycles : SHIP_LIGHT_LOOKS.gra) };
 if (_q.cien === '1') _start.self = 1;
 else if (_q.cien === '0') _start.self = 0;
+_start.grid = _q.siatka === '1' ? 1 : 0;
 
 /** Niebo odbić mapy otoczenia okrętów: 'gra' (dawne) albo 'blender'. */
 export const SHIP_ENV_SKY = _q.niebo === '1' ? 'blender' : 'gra';
@@ -62,12 +68,13 @@ export const shipLightUniforms = Object.freeze({
   fill: shared(_start.fill),
   spec: shared(_start.spec),
   amb: shared(_start.amb),
-  self: shared(_start.self)
+  self: shared(_start.self),
+  grid: shared(_start.grid)
 });
 
 /** Strojenie (konsola / harness): wartości, które podano; zwraca stan. */
 export function setShipLightLook(o = {}) {
-  for (const k of ['key', 'fill', 'spec', 'amb', 'self']) {
+  for (const k of ['key', 'fill', 'spec', 'amb', 'self', 'grid']) {
     const v = o[k];
     if (Number.isFinite(v) && v >= 0) shipLightUniforms[k].value = v;
   }
@@ -75,7 +82,7 @@ export function setShipLightLook(o = {}) {
 }
 export function shipLightLook() {
   const U = shipLightUniforms;
-  return { key: U.key.value, fill: U.fill.value, spec: U.spec.value, amb: U.amb.value, self: U.self.value, niebo: SHIP_ENV_SKY };
+  return { key: U.key.value, fill: U.fill.value, spec: U.spec.value, amb: U.amb.value, self: U.self.value, grid: U.grid.value, niebo: SHIP_ENV_SKY };
 }
 
 // ---------------------------------------------------------------------------
@@ -131,8 +138,12 @@ function wrapModel(model, selfShadow) {
  * Światło modeli na materiale (po applySunShadowToBuiltinMaterial — hak maski słońca zostaje pod spodem).
  * selfShadow — węzeł float cienia własnego (hullSelfShadowNode) albo null (partie wież i dysz).
  */
-export function applyShipLighting(mat, { selfShadow = null } = {}) {
+export function applyShipLighting(mat, { selfShadow = null, grid = true } = {}) {
   if (!mat) return mat;
+  if (grid) {
+    enableGridLights(mat);
+    mat.gridLightsGate = shipLightUniforms.grid;
+  }
   const prevSetup = Object.prototype.hasOwnProperty.call(mat, 'setupLightingModel') ? mat.setupLightingModel : null;
   const prevKey = Object.prototype.hasOwnProperty.call(mat, 'customProgramCacheKey') ? mat.customProgramCacheKey : null;
   const tag = selfShadow ? 'shipLight:self' : 'shipLight';
