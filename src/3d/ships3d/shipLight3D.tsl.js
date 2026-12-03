@@ -30,17 +30,20 @@
 // rozgrzewany jak dawniej (wpisy „modele 3D statków i broni”, „modele 3D floty”).
 import * as THREE from 'three/webgpu';
 import {
-  Fn, If, Loop, attribute, clamp, dot, float, max, mix, normalize, positionLocal, renderGroup, select, smoothstep,
-  uniform, vec2, vec3, exp, pow
+  Fn, If, Loop, attribute, cameraViewMatrix, cameraWorldMatrix, clamp, cos, dot, float, length, max, mix, normalize,
+  positionLocal, renderGroup, select, sin, smoothstep, uniform, vec2, vec3, vec4, exp, pow
 } from 'three/tsl';
 import { RenderWorld } from '../../render/renderWorld.js';
 import { teksturaObiektu } from '../tsl/teksturaObiektu.js';
 import { enableGridLights } from '../fx/lightGrid.js';
+import { sunVisibility } from '../sunShadowMask.js';
 
 // Warianty wyglądu: `gra` — dawny (bit w bit z obrazem sprzed prób), `cycles` — proporcja scen Blendera.
+// elev — elewacja słońca NA MODELACH [rad] (0 = słońce gry, ~49°; sceny Blendera 33–38°), aoDir — część AO na świetle
+// słońca (mikrocienie szczelin między płytami: przy mocnym słońcu AO tylko w świetle pośrednim znika z pokładu).
 export const SHIP_LIGHT_LOOKS = Object.freeze({
-  gra: Object.freeze({ key: 1, fill: 1, spec: 1, amb: 1, self: 0 }),
-  cycles: Object.freeze({ key: 2.6, fill: 0.32, spec: 1.5, amb: 0.35, self: 1 })
+  gra: Object.freeze({ key: 1, fill: 1, spec: 1, amb: 1, self: 0, elev: 0, aoDir: 0 }),
+  cycles: Object.freeze({ key: 1.5, fill: 0.45, spec: 1.5, amb: 0.45, self: 1, elev: 0.61, aoDir: 0.6 })
 });
 
 function flag(name) {
@@ -69,12 +72,14 @@ export const shipLightUniforms = Object.freeze({
   spec: shared(_start.spec),
   amb: shared(_start.amb),
   self: shared(_start.self),
-  grid: shared(_start.grid)
+  grid: shared(_start.grid),
+  elev: shared(_start.elev),
+  aoDir: shared(_start.aoDir)
 });
 
 /** Strojenie (konsola / harness): wartości, które podano; zwraca stan. */
 export function setShipLightLook(o = {}) {
-  for (const k of ['key', 'fill', 'spec', 'amb', 'self', 'grid']) {
+  for (const k of ['key', 'fill', 'spec', 'amb', 'self', 'grid', 'elev', 'aoDir']) {
     const v = o[k];
     if (Number.isFinite(v) && v >= 0) shipLightUniforms[k].value = v;
   }
@@ -82,7 +87,10 @@ export function setShipLightLook(o = {}) {
 }
 export function shipLightLook() {
   const U = shipLightUniforms;
-  return { key: U.key.value, fill: U.fill.value, spec: U.spec.value, amb: U.amb.value, self: U.self.value, grid: U.grid.value, niebo: SHIP_ENV_SKY };
+  return {
+    key: U.key.value, fill: U.fill.value, spec: U.spec.value, amb: U.amb.value, self: U.self.value, grid: U.grid.value,
+    elev: U.elev.value, aoDir: U.aoDir.value, niebo: SHIP_ENV_SKY
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -95,7 +103,23 @@ const isGameSun = (lightNode) => {
   return !!(L && L.isDirectionalLight === true && L.castShadow === true);
 };
 
-function wrapModel(model, selfShadow) {
+// Kierunek słońca na modelach z elewacją `elev` (> 0): kierunek widoku → świat (z w górę), azymut bez zmian, z = sin(elev).
+function sunDirElev(Lview) {
+  const U = shipLightUniforms;
+  const w = cameraWorldMatrix.mul(vec4(Lview, 0.0)).xyz;
+  const h = max(length(w.xy), 1e-4);
+  const we = vec3(w.xy.div(h).mul(cos(U.elev)), sin(U.elev));
+  const v = normalize(cameraViewMatrix.mul(vec4(we, 0.0)).xyz);
+  return select(U.elev.greaterThan(0.001), v, Lview);
+}
+
+// Wypełnienie przygaszone tylko w słońcu: w cieniu planety / ringu (maska słońca) okręt świeci samym otoczeniem — tam
+// zostaje dawna siła (bez tego kadłub w umbrze Ziemi byłby ~2× ciemniejszy niż dziś).
+function fillGain(k) {
+  return mix(float(1.0), k, sunVisibility());
+}
+
+function wrapModel(model, selfShadow, aoNode) {
   if (!model || model.__shipLight === true) return model;
   model.__shipLight = true;
   const U = shipLightUniforms;
@@ -105,7 +129,9 @@ function wrapModel(model, selfShadow) {
       if (isGameSun(input.lightNode)) {
         let c = input.lightColor.mul(U.key);
         if (selfShadow) c = c.mul(selfShadow);
+        if (aoNode) c = c.mul(mix(float(1.0), aoNode, U.aoDir));
         input.lightColor = c;
+        input.lightDirection = sunDirElev(input.lightDirection);
       }
       return direct.call(this, input, builder);
     };
@@ -116,7 +142,7 @@ function wrapModel(model, selfShadow) {
       const ctx = builder.context;
       const ir = ctx.irradiance;
       if (!ir || !ir.isNode) return indD.call(this, builder);
-      ctx.irradiance = ir.mul(U.amb);
+      ctx.irradiance = ir.mul(fillGain(U.amb));
       try { return indD.call(this, builder); } finally { ctx.irradiance = ir; }
     };
   }
@@ -127,7 +153,7 @@ function wrapModel(model, selfShadow) {
       const r = ctx.radiance, ib = ctx.iblIrradiance;
       if (!r || !r.isNode || !ib || !ib.isNode) return indS.call(this, builder);
       ctx.radiance = r.mul(U.spec);
-      ctx.iblIrradiance = ib.mul(U.fill);
+      ctx.iblIrradiance = ib.mul(fillGain(U.fill));
       try { return indS.call(this, builder); } finally { ctx.radiance = r; ctx.iblIrradiance = ib; }
     };
   }
@@ -149,7 +175,8 @@ export function applyShipLighting(mat, { selfShadow = null, grid = true } = {}) 
   const tag = selfShadow ? 'shipLight:self' : 'shipLight';
   mat.setupLightingModel = function shipLightingModel(builder) {
     const model = prevSetup ? prevSetup.call(this, builder) : Object.getPrototypeOf(this).setupLightingModel.call(this, builder);
-    return wrapModel(model, selfShadow);
+    const ao = this.aoNode && this.aoNode.isNode ? this.aoNode : null;
+    return wrapModel(model, selfShadow, ao);
   };
   mat.customProgramCacheKey = function shipLightCacheKey() {
     const base = prevKey ? prevKey.call(this) : Object.getPrototypeOf(this).customProgramCacheKey.call(this);
@@ -195,7 +222,8 @@ export const HULL_SELF_SHADOW = Object.freeze({
   startCells: 2.5,  // pierwsza próbka [komórek mapy] — bez samocienia ściany, na której leży punkt
   normalCells: 0.75, // odsunięcie wzdłuż normalnej [komórek]
   soft: 0.03,       // półcień: szerokość ~ odległość · soft (słońce ~1,2° w scenach Blendera)
-  reach: 1.15       // zasięg promienia: do wysokości szczytu modelu × reach
+  reach: 1.15,      // zasięg promienia: do wysokości szczytu modelu × reach
+  escapeCells: 1.0  // punkt „poza kolumną”, gdy mapa w nim ≤ z + escapeCells komórek
 });
 const EMPTY_H = -1000;
 
@@ -252,6 +280,11 @@ function sunDirLocal(object, out) {
   if (L.target) _sunW.sub(L.target.position);
   if (_sunW.lengthSq() < 1e-9) return out.set(0, 0, 1);
   _sunW.normalize();
+  const e = shipLightUniforms.elev.value;
+  if (e > 0.001) {
+    const h = Math.sqrt(_sunW.x * _sunW.x + _sunW.y * _sunW.y) || 1;
+    _sunW.set((_sunW.x / h) * Math.cos(e), (_sunW.y / h) * Math.cos(e), Math.sin(e));
+  }
   _inv.copy(object.matrixWorld).invert();
   return out.copy(_sunW).transformDirection(_inv);
 }
@@ -278,17 +311,25 @@ export function hullSelfShadowNode() {
       If(dot(N, L).greaterThan(0.0), () => {
         const cell = uInfo.y;
         const P = attribute('position', 'vec3').mul(uScale).add(N.mul(cell.mul(S.normalCells))).toVar();
+        const sampleH = (xy) => {
+          const uv = xy.sub(uRect.xy).mul(uRect.zw).toVar();
+          const inside = uv.x.greaterThanEqual(0.0).and(uv.y.greaterThanEqual(0.0)).and(uv.x.lessThanEqual(1.0)).and(uv.y.lessThanEqual(1.0));
+          return select(inside, hm.sample(uv).level(0).r, float(EMPTY_H));
+        };
+        // Mapa wysokości nie zna nawisów: punkt POD górą swojej kolumny (ściana pochylona na zewnątrz, ściana pod szerszym
+        // dachem) zasłaniałaby własna kolumna — zasłonę liczy się dopiero od wyjścia promienia z kolumny (h < z promienia).
+        const escaped = sampleH(P.xy).lessThanEqual(P.z.add(cell.mul(S.escapeCells))).toVar();
         const t0 = cell.mul(S.startCells);
         const tMax = max(uInfo.x.mul(S.reach).sub(P.z).div(max(L.z, 0.12)), t0.mul(2.0)).toVar();
         const occ = float(0.0).toVar();
         Loop(S.steps, ({ i }) => {
           const f = float(i).add(1.0).div(S.steps);
           const t = mix(t0, tMax, f.mul(f)).toVar();
-          const q = P.add(L.mul(t));
-          const uvq = q.xy.sub(uRect.xy).mul(uRect.zw).toVar();
-          const inside = uvq.x.greaterThanEqual(0.0).and(uvq.y.greaterThanEqual(0.0)).and(uvq.x.lessThanEqual(1.0)).and(uvq.y.lessThanEqual(1.0));
-          const h = select(inside, hm.sample(uvq).level(0).r, float(EMPTY_H));
-          occ.assign(max(occ, h.sub(q.z).div(t.mul(S.soft).add(cell.mul(0.5)))));
+          const q = P.add(L.mul(t)).toVar();
+          const h = sampleH(q.xy).toVar();
+          const out = escaped.or(h.lessThan(q.z));
+          occ.assign(max(occ, select(out, h.sub(q.z).div(t.mul(S.soft).add(cell.mul(0.5))), float(0.0))));
+          escaped.assign(out);
         });
         vis.assign(float(1.0).sub(smoothstep(0.0, 1.0, occ).mul(U.self)));
       });

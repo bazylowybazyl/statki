@@ -47,7 +47,8 @@ import {
 import { applySunShadowToBuiltinMaterial } from '../sunShadowMask.js';
 // Światło modeli „bliżej Cycles” (2026-12-03): proporcja klucz / wypełnienie, niebo odbić, cień własny z mapy wysokości.
 import {
-  applyShipLighting, hullSelfShadowNode, hullHeightTexture, setShipSunSource, shipEnvColorNode, setShipLightLook, shipLightLook
+  applyShipLighting, hullSelfShadowNode, hullHeightTexture, setShipSunSource, shipEnvColorNode, setShipLightLook, shipLightLook,
+  SHIP_ENV_SKY
 } from './shipLight3D.tsl.js';
 import { HullBodies, hullSpriteRotation } from '../../game/hullBodies.js';
 import { HullDamageMap } from '../hullDamageMap.js';
@@ -650,8 +651,10 @@ let SHIP3D_ENV_INTENSITY = 3.5; // A/B 2026-09-30: 1,6 — kadłub za ciemny w �
  * Strojenie wyglądu (konsola / harness): env — siła mapy otoczenia materiałów okrętów; tone / dirt / ao — siły tonu
  * paneli, brudu i AO wspólnych grafów modeli (uniformy, bez przebudowy).
  */
-export function setShipModels3DLook({ env, tone, dirt, ao, key, fill, spec, amb, self, grid } = {}) {
-  setShipLightLook({ key, fill, spec, amb, self, grid });
+export function setShipModels3DLook({ env, tone, dirt, ao, key, fill, spec, amb, self, grid, elev, aoDir, niebo } = {}) {
+  setShipLightLook({ key, fill, spec, amb, self, grid, elev, aoDir });
+  // niebo odbić w biegu (narzędzia A/B: nowa mapa PMREM z tymi samymi pipeline'ami generatora; w grze — raz przy starcie)
+  if ((niebo === 'gra' || niebo === 'blender') && niebo !== _envSky) { _envSky = niebo; if (_env) buildShipEnv(); }
   if (Number.isFinite(env) && env >= 0) {
     SHIP3D_ENV_INTENSITY = env;
     for (const mm of _envMats) mm.envMapIntensity = env;
@@ -664,7 +667,7 @@ export function setShipModels3DLook({ env, tone, dirt, ao, key, fill, spec, amb,
     if (_proxyMat?.userData.uniforms?.[k]) _proxyMat.userData.uniforms[k].value = set[k];
   }
   const u = _sharedBases.values().next().value?.userData.uniforms;
-  return { env: SHIP3D_ENV_INTENSITY, tone: u?.tone.value ?? _shadeLook.tone, dirt: u?.dirt.value ?? _shadeLook.dirt, ao: u?.ao.value ?? _shadeLook.ao, ...shipLightLook() };
+  return { env: SHIP3D_ENV_INTENSITY, tone: u?.tone.value ?? _shadeLook.tone, dirt: u?.dirt.value ?? _shadeLook.dirt, ao: u?.ao.value ?? _shadeLook.ao, ...shipLightLook(), niebo: _envSky };
 }
 /** Mapa otoczenia modeli okrętów dla materiału spoza modułu (drony naprawcze — src/3d/repair/repairDrones3D.js). */
 export function applyShip3DEnv(mat) { applyShipEnv(mat); }
@@ -678,27 +681,29 @@ function applyShipEnv(mat) {
 
 // Mapa otoczenia (PMREM — 4 pipeline'y kompilowane synchronicznie przy generacji) RAZ, zaraz po gotowości urządzenia —
 // w menu, nie przy pierwszym materiale okrętu (dawniej na ekranie ładowania; gdy start gry się wydłużał — w grze).
+let _envSky = SHIP_ENV_SKY; // niebo odbić (shipLight3D.tsl.js: 'gra' | 'blender', ?statkiNiebo=1)
 function startShipEnv() {
   if (_envPending || _env || !Core3D.ready?.then) return;
   _envPending = true;
   Core3D.ready.then((ok) => {
     if (!ok || !Core3D.renderer) return;
-    setTimeout(() => {
-      try {
-        const envScene = new THREE.Scene();
-        const m = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide });
-        m.colorNode = shipEnvColorNode();
-        envScene.add(new THREE.Mesh(new THREE.SphereGeometry(100, 32, 16), m));
-        const pm = new THREE.PMREMGenerator(Core3D.renderer);
-        const rt = pm.fromScene(envScene, 0.04, 0.1, 1000);
-        pm.dispose();
-        _env = rt.texture;
-        for (const mm of _envMats) { mm.envMap = _env; mm.envMapIntensity = SHIP3D_ENV_INTENSITY; mm.needsUpdate = true; }
-      } catch (err) {
-        console.warn('[ships3D] mapa otoczenia:', err?.message || err);
-      }
-    }, 0);
+    setTimeout(buildShipEnv, 0);
   });
+}
+function buildShipEnv() {
+  try {
+    const envScene = new THREE.Scene();
+    const m = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide });
+    m.colorNode = shipEnvColorNode(_envSky);
+    envScene.add(new THREE.Mesh(new THREE.SphereGeometry(100, 32, 16), m));
+    const pm = new THREE.PMREMGenerator(Core3D.renderer);
+    const rt = pm.fromScene(envScene, 0.04, 0.1, 1000);
+    pm.dispose();
+    _env = rt.texture;
+    for (const mm of _envMats) { mm.envMap = _env; mm.envMapIntensity = SHIP3D_ENV_INTENSITY; mm.needsUpdate = true; }
+  } catch (err) {
+    console.warn('[ships3D] mapa otoczenia:', err?.message || err);
+  }
 }
 
 // receiveShadow wchodzi do klucza programu three — trzymacz kadłuba, skóry i przekroju musi go mieć jak prawdziwe siatki

@@ -38,7 +38,7 @@ test('domyślnie dawny wygląd (bit w bit): mnożniki 1, cień własny wyłączo
   const s = L.shipLightLook();
   assert.deepEqual([s.key, s.fill, s.spec, s.amb, s.self], [1, 1, 1, 1, 0]);
   assert.equal(L.SHIP_ENV_SKY, 'gra');
-  assert.deepEqual({ ...L.SHIP_LIGHT_LOOKS.gra }, { key: 1, fill: 1, spec: 1, amb: 1, self: 0 });
+  assert.deepEqual({ ...L.SHIP_LIGHT_LOOKS.gra }, { key: 1, fill: 1, spec: 1, amb: 1, self: 0, elev: 0, aoDir: 0 });
   // strojenie bez przebudowy: uniformy grupy renderu
   const prev = L.shipLightLook();
   L.setShipLightLook({ key: 2, fill: 0.5, self: 1, spec: -1 });
