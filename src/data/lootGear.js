@@ -60,6 +60,8 @@ const drones = (count, range) => Object.freeze({ count, range });
 // Citadella, Colossus, Iron Skull, megafrachtowiec); fregaty, Hasta i Reaver — sama wiązka.
 export const HULL_LOOT_GEAR = Object.freeze({
   atlas: Object.freeze({ default: 'loot_tractor', tractor: tractor(3600, 4), drones: drones(6, 8000) }),
+  // Flagowiec gracza (2026-12-02, okręt startowy): wiązka Atlasa; dronów nie ma — kadłub bez ładowni z zatoką (cargoBays)
+  flagship: Object.freeze({ default: 'loot_tractor', tractor: tractor(3600, 4) }),
   frigate: Object.freeze({ tractor: tractor(1500, 2) }),
   corvus: Object.freeze({ tractor: tractor(1500, 2) }),
   pirate_frigate: Object.freeze({ tractor: tractor(1500, 2) }),

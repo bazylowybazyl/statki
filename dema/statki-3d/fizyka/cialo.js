@@ -53,8 +53,17 @@
 //   (zapis przed każdym krokiem; nowy wrak dziedziczy historię rodzica); czasPrzed — czas pozy N−1 [s]. Z
 //   `cialo.gladko = true` śmierć komórki dostaje czas t_{N−1} − 1/120 i pozę ½ (P_{N−1} + P_{N−2}) właściciela (zegar
 //   obrazu strony); bez — czas `czas` i pozę z końca kroku (jak dawniej).
+//   STOPNIE ZNISZCZENIA (`utworzCialoOkretu({ rany: true })`, `fizyka/rany.js`; bez opcji — dotychczasowy krater na wylot
+//   co do bitu): pola `tablicaRan` (rana, stopien, tStopnia, zerwanie, zerwaniePoza, ranaPoza, ranaV, noweRany,
+//   ranyStare, liczbaNowychRan, wersjaRan). `traf` broni z kraterem dokłada komórkom w promieniu krateru głębokość z
+//   profilu broni; ginie (krater rdzenia `HullBodies.impact` z mniejszym promieniem + pojedyncze komórki tym samym API)
+//   tylko komórka, której głębokość doszła do stopnia 3. KAŻDE takie trafienie (także bez zabitej komórki) daje
+//   kadłubowi pęd i wgniecenie: uderzenie bez krateru silnika (`HullBodies.impact` z `noCrater`, wgniecenie do
+//   `WGNIECENIE_RANY` komórki) po kraterach. Wynik `traf` ma wtedy `stopnie` [n1, n2, n3] — komórki zasięgu
+//   tego trafienia w stopniu 1 i 2 (żywe) i zabite tym trafieniem — oraz `promien` (R krateru broni).
 import { HullBodies, hullSpriteRotation } from '../../../src/game/hullBodies.js';
-import { craterOptsFor, rocketCraterHit } from '../../../src/game/hullCraters.js';
+import { craterOptsFor, rocketCraterHit, rocketHullContact } from '../../../src/game/hullCraters.js';
+import { CZAS_BEZ_RANY, glebokoscTrafienia, profilRany, stopienZGlebokosci, tablicaRan, zasiegRany } from './rany.js';
 import { MASTER_WEAPONS } from '../../../src/data/weapons.js';
 import { masyPancernika, wRzucieMasy } from '../gen/forma/masy.js';
 import { normalizujSpec } from '../gen/kontrakt.js';
@@ -215,6 +224,25 @@ const _ciec = { push: true };
 const _imp = [0, 0, 0];
 const _sr = [0, 0];
 const CZAS_NIGDY = -1e4;
+// stopnie zniszczenia: opcje kraterów rdzenia i pojedynczych komórek (własne obiekty — `craterOptsFor` oddaje wspólny)
+const _optsRdzen = { craterRadius: 0, radius: 0 };
+const _optsKom = { craterRadius: 0, radius: 1 };
+// Pęd i wgniecenie trafienia ze stopniami (uderzenie bez krateru, `HullBodies.impact` z `noCrater`): `dent` — mnożnik
+// głębokości wgniecenia silnika (pełne w środku = impactPush · min(3, obrażenia / 200) · komórka: armata ~10 j.,
+// torpeda i yamato ~40 j.), liczony na trafienie z `WGNIECENIE_RANY`; pęd silnika bez zmian (obrażenia × noCraterPushPerDamage).
+const _optsPed = { noCrater: true, dent: 1, push: 1 };
+/**
+ * Najgłębsze wgniecenie trafienia ze stopniami w środku [× bok komórki] — sufit mnożnika `dent`. Pełne wgniecenie
+ * silnika torpedy (2,7 komórki) zrywało przy pierwszym trafieniu ~40 belek i zostawiało dół ~30 j.; przy 0,8 komórki
+ * zostaje trwałe wgniecenie ~3 j. i kilka zerwanych belek, armata (0,68 komórki) wgniata pełnym wzorem silnika.
+ */
+export const WGNIECENIE_RANY = 0.8;
+/** Obrażenia trafienia zabijającego POJEDYNCZĄ komórkę (stopień 3 z sumy trafień): mały odrzut wgniecenia sąsiadów. */
+export const DMG_KOMORKI = 30;
+/** Promień krateru pojedynczej komórki [× bok] — tylko jej węzeł (sąsiedzi o bok dalej). */
+export const KRATER_KOMORKI = 0.45;
+/** Krater rdzenia: promień = najbliższa ocalała komórka − tyle [× bok] (najdalsza ginąca + tyle). */
+export const ZAPAS_RDZENIA = 0.35;
 
 /**
  * Nowe ciało okrętu (pancernik TN) w świecie dema.
@@ -223,7 +251,9 @@ const CZAS_NIGDY = -1e4;
  *   x, y — początek układu okrętu w świecie dema, kat — kurs [rad]; skala — wielkość okrętu (1 = pancernik 612 j.;
  *   maska i siatka w tej skali przy tej samej komórce 15 j. — punkty „układu okrętu” tego ciała są w j. świata, czyli
  *   skala × punkt modelu); profil — pancerz zderzeń (`src/data/hullArmor.js`, domyślnie pancernik TN: 3); masaGry —
- *   masa encji gry (ciąg; zderzenia liczy masa z powierzchni); obraz + siatkaMaski — własna maska (domyślnie pancernik)
+ *   masa encji gry (ciąg; zderzenia liczy masa z powierzchni); obraz + siatkaMaski — własna maska (domyślnie pancernik);
+ *   rany — STOPNIE ZNISZCZENIA komórek (`fizyka/rany.js`); bez — trafienie to krater na wylot jak w grze (co do bitu);
+ *   ped — z ranami: pęd i wgniecenie każdego trafienia (uderzenie bez krateru; domyślnie tak, false — bez, A/B)
  */
 export function utworzCialoOkretu(o = {}) {
   HullBodies.init();
@@ -261,6 +291,17 @@ export function utworzCialoOkretu(o = {}) {
     przyczyna: new Uint8Array(N), kop: new Float32Array(N * 3), ped: new Float32Array(N * 3), wlasciciel: new Int16Array(N).fill(-1),
   };
   for (let k = 0; k < N; k++) { st.smierc[k * 4] = CZAS_NIGDY; st.smiercPoza[k * 4] = 1; }
+  // STOPNIE ZNISZCZENIA (`fizyka/rany.js`): pola stanu tylko z opcją — bez niej stan i trafienia jak dotąd
+  const ranyWl = o.rany === true;
+  const pedRan = ranyWl && o.ped !== false;
+  if (ranyWl) Object.assign(st, tablicaRan(N));
+  // zmiany stopni od poprzedniego stan() (lista, stopień sprzed pierwszej zmiany, znacznik „na liście”)
+  const _ranyLista = ranyWl ? new Int32Array(N) : null, _ranyPrzed = ranyWl ? new Uint8Array(N) : null, _ranyZnak = ranyWl ? new Uint8Array(N) : null;
+  let _ranyIle = 0;
+  // trafienie z ranami: węzeł komórki ciała trafionego (−1 — brak), komórki zasięgu i ich odległości, lista zabijanych
+  const _wezelKom = ranyWl ? new Int32Array(N).fill(-1) : null;
+  const _zasKom = ranyWl ? new Int32Array(N) : null, _zasR = ranyWl ? new Float32Array(N) : null;
+  const _ginie = ranyWl ? new Uint8Array(N) : null, _ginieLista = ranyWl ? new Int32Array(N) : null;
   // przyczyna śmierci: broń (wywołanie traf / tnij trwa albo jego śmierci czekają na stan()), krok ze stykiem (zgniot)
   let _wBroni = false, _bronCzeka = false, _ostatniStyk = -1e9, _krokOd = 0;
   // prędkość z haka silnika od poprzedniego stan(): 1 — komórka ma zapis w `smierc` (lista `_hakLista`)
@@ -271,6 +312,8 @@ export function utworzCialoOkretu(o = {}) {
   const zywe = [okret];                  // encje z żywym ciałem (lista kroku silnika)
   const cialo = {
     siatka, szablon, okret, encje, zywe, skala, profil,
+    /** Stopnie zniszczenia komórek (`fizyka/rany.js`) — opcja `rany` przy tworzeniu. */
+    rany: ranyWl,
     perf: { silnikMs: 0, stanMs: 0 },
     /** Gładki obraz (`fizyka/gladko.js`): czas i poza śmierci komórek w bazie zegara obrazu strony. */
     gladko: false,
@@ -391,6 +434,11 @@ export function utworzCialoOkretu(o = {}) {
       _vel.x = gdx * v; _vel.y = gdy * v;
       const od = _hakIle;
       const wybuch = w.category === 'rocket' || w.category === 'torpedo';
+      if (ranyWl) {
+        // STOPNIE ZNISZCZENIA: broń z kraterem na miarę rany — profil głębokości zamiast dziury na wylot
+        const R = craterOptsFor(w, 'impact', dmg).craterRadius;
+        if (R > 0) return cialo._trafRany(best, w, bron, R, dmg, gdx, gdy, dx, dy, wybuch, od, wynik);
+      }
       _wBroni = true; _bronCzeka = true;
       try {
         if (wybuch) {
@@ -405,6 +453,140 @@ export function utworzCialoOkretu(o = {}) {
       wynik.nr = encje.indexOf(best);
       wynik.x = _sonda.x; wynik.y = -_sonda.y;
       wynik.krater = HullBodies.impactResult.crater;
+      return wynik;
+    },
+
+    /**
+     * Trafienie ze STOPNIAMI ZNISZCZENIA (`fizyka/rany.js`; wołane z `traf` przy `rany: true` i kraterze R > 0): punkt
+     * trafienia jak w grze (pocisk — punkt sondy, wybuch — styk głowicy z poszyciem jak `rocketCraterHit`); każda żywa
+     * komórka trafionego ciała w zasięgu profilu dostaje głębokość; stopień 3 — śmierć przez `HullBodies.impact`: krater
+     * rdzenia (promień do najbliższej ocalałej komórki) i pojedyncze komórki, których rdzeń nie objął (mały krater w
+     * miejscu ich węzła). Komórki w stopniu 1–2 żyją. Zmiany stopni → lista `noweRany` (stan()), zerwanie pancerza →
+     * czas, prędkość i poza płyt (obraz: kawałki). Alokuje tylko wynik.
+     */
+    _trafRany(best, w, bron, R, dmg, gdx, gdy, dx, dy, wybuch, od, wynik) {
+      let hx = _sonda.x, hy = _sonda.y;
+      if (wybuch) {
+        const krok = w.baseSpeed / 60;
+        const c = rocketHullContact(HullBodies, best, _sonda.x - gdx * krok, _sonda.y - gdy * krok, _sonda.x, _sonda.y, _vel.x, _vel.y);
+        if (!c.valid) { wynik.nr = encje.indexOf(best); wynik.x = _sonda.x; wynik.y = -_sonda.y; return wynik; }
+        hx = c.x; hy = c.y;
+      }
+      const nr = encje.indexOf(best);
+      const h = best.beamHull, b = h.body, s = b.nodeStore;
+      const cs = siatka.cs, nx = siatka.nx;
+      const prof = profilRany(bron);
+      // poza ciała teraz (punkt okrętu → świat dema) i punkt trafienia w układzie okrętu
+      pozaCiala(h, best, siatka, _pzT);
+      const X = hx, Y = -hy;
+      const qx = X - _pzT.tx, qy = Y - _pzT.ty;
+      const px = _pzT.c * qx + _pzT.s * qy, py = -_pzT.s * qx + _pzT.c * qy;
+      // chwila i poza zdarzenia — jak śmierć komórki w stan() (gładki obraz: czas pozy S_{N−1} i ½ (P_{N−1} + P_{N−2}))
+      const tNow = cialo.gladko ? st.czasPrzed - POL_KROKU : st.czas;
+      let pz = _pzT;
+      if (cialo.gladko && nr >= 0 && nr < st.cialaPrzed.length) {
+        const a = st.cialaPrzed[nr], bb = st.cialaPrzed2[nr];
+        if (a && a.zywe) pz = mieszajPoze(a, 0.5, bb && bb.zywe ? bb : a, 0.5, _pzR);
+      }
+      // komórki trafionego ciała (węzeł warstwy 0) w zasięgu profilu
+      const zas = zasiegRany(prof, R, cs), zas2 = zas * zas;
+      let nZas = 0;
+      for (let i = 0; i < s.count; i++) {
+        if (!s.active[i] || s.iz[i] !== 0) continue;
+        const k = s.ix[i] + s.iy[i] * nx;
+        if (k < 0 || k >= N) continue;
+        const ix = s.ix[i], iy = s.iy[i];
+        const ex = siatka.X0 + (ix + 0.5) * cs - px, ey = siatka.Y0 + (iy + 0.5) * cs - py;
+        const r2 = ex * ex + ey * ey;
+        if (r2 > zas2) continue;
+        _wezelKom[k] = i;
+        _zasKom[nZas] = k; _zasR[nZas] = Math.sqrt(r2); nZas++;
+      }
+      let nGinie = 0, n1 = 0, n2 = 0;
+      const vb = st.ciala[nr] && nr < st.liczbaCial ? st.ciala[nr] : null;
+      for (let j = 0; j < nZas; j++) {
+        const k = _zasKom[j], r = _zasR[j];
+        const add = glebokoscTrafienia(prof, r, R, cs);
+        if (!(add > 0)) continue;
+        st.rana[k] += add;
+        const s0 = st.stopien[k], sN = stopienZGlebokosci(st.rana[k]);
+        if (sN >= 3) { _ginie[k] = 1; _ginieLista[nGinie++] = k; continue; }   // stopień sprzed śmierci zostaje
+        if (sN <= s0) continue;
+        // zmiana stopnia 1–2: lista iskier, czas (żar), poza i prędkość komórki
+        if (!_ranyZnak[k]) { _ranyZnak[k] = 1; _ranyPrzed[k] = s0; _ranyLista[_ranyIle++] = k; }
+        st.stopien[k] = sN;
+        st.tStopnia[k] = tNow;
+        const ix = k % nx, iy = (k - ix) / nx;
+        const cx = siatka.X0 + (ix + 0.5) * cs, cy = siatka.Y0 + (iy + 0.5) * cs;
+        const wx = pz.c * cx - pz.s * cy + pz.tx, wy = pz.s * cx + pz.c * cy + pz.ty;
+        // ruch sztywny ciała w punkcie + wyrzut płyt: od środka krateru, w górę, trochę wzdłuż toru (pocisk) / wstecz (wybuch)
+        let bvx = 0, bvy = 0;
+        if (vb) { bvx = vb.vx - vb.w * (wy - vb.y); bvy = vb.vy + vb.w * (wx - vb.x); }
+        let rx = wx - X, ry = wy - Y;
+        const rl = Math.sqrt(rx * rx + ry * ry);
+        if (rl > 1e-6) { rx /= rl; ry /= rl; } else { rx = 0; ry = 0; }
+        const h1 = hasz(k, 61), h2 = hasz(k, 73), h3 = hasz(k, 89);
+        const vr = 35 + 70 * h1, vt = wybuch ? -25 * h2 : 45 * h2, vz = (wybuch ? 70 : 45) + 90 * h3;
+        const vx = bvx + rx * vr + dx * vt, vy = bvy + ry * vr + dy * vt;
+        const o4 = k * 4;
+        st.ranaPoza[o4] = pz.c; st.ranaPoza[o4 + 1] = pz.s; st.ranaPoza[o4 + 2] = pz.tx; st.ranaPoza[o4 + 3] = pz.ty;
+        st.ranaV[k * 3] = vx; st.ranaV[k * 3 + 1] = vy; st.ranaV[k * 3 + 2] = vz;
+        if (s0 === 0) {
+          // ZERWANIE pancerza: płyty odlatują (kopia odłamków) — czas, prędkość i poza z tej chwili
+          st.zerwanie[o4] = tNow; st.zerwanie[o4 + 1] = vx; st.zerwanie[o4 + 2] = vy; st.zerwanie[o4 + 3] = vz;
+          st.zerwaniePoza[o4] = pz.c; st.zerwaniePoza[o4 + 1] = pz.s; st.zerwaniePoza[o4 + 2] = pz.tx; st.zerwaniePoza[o4 + 3] = pz.ty;
+        }
+      }
+      // ŚMIERĆ komórek w stopniu 3: krater rdzenia (wszystkie węzły bliżej niż najbliższa ocalała komórka) i pojedyncze
+      let krater = 0;
+      const przed = b.activeNodes;
+      if (nGinie > 0) {
+        let rIn = Infinity, rMax = 0;
+        for (let j = 0; j < nZas; j++) {
+          const k = _zasKom[j], r = _zasR[j];
+          if (_ginie[k]) { if (r > rMax) rMax = r; } else if (r < rIn) rIn = r;
+        }
+        const kR = Math.min(rIn - ZAPAS_RDZENIA * cs, rMax + ZAPAS_RDZENIA * cs);
+        _wBroni = true; _bronCzeka = true;
+        try {
+          if (kR >= 0.3 * cs) {
+            _optsRdzen.craterRadius = kR;
+            if (HullBodies.impact(best, hx, hy, dmg, _vel, _optsRdzen)) krater = HullBodies.impactResult.crater;
+          }
+          _optsKom.craterRadius = KRATER_KOMORKI * cs;
+          for (let j = 0; j < nGinie; j++) {
+            const i = _wezelKom[_ginieLista[j]];
+            if (i < 0 || !s.active[i] || b.dead) continue;
+            const p = HullBodies.nodeWorld(h, i, _nwR);
+            if (HullBodies.impact(best, p.x, p.y, DMG_KOMORKI, _vel, _optsKom) && HullBodies.impactResult.crater > krater) krater = HullBodies.impactResult.crater;
+          }
+        } finally { _wBroni = false; }
+      }
+      // PĘD I WGNIECENIE trafienia (także bez żadnej zabitej komórki): uderzenie bez krateru (`opts.noCrater` silnika)
+      // PO kraterach — giną dokładnie komórki stopnia 3, a pęd idzie raz na trafienie (krater kadłubowi pędu nie daje)
+      if (pedRan && !b.dead && b.activeNodes > 0) {
+        const pelne = HullBodies.engine.config.impactPush * Math.min(3, dmg / 200);
+        _optsPed.dent = pelne > WGNIECENIE_RANY ? WGNIECENIE_RANY / pelne : 1;
+        _wBroni = true; _bronCzeka = true;
+        try { HullBodies.impact(best, hx, hy, dmg, _vel, _optsPed); } finally { _wBroni = false; }
+      }
+      // podsumowanie zasięgu: żywe w stopniu 1 / 2, zabite tym trafieniem (także przez krater rdzenia spoza listy)
+      let n3 = 0;
+      for (let j = 0; j < nZas; j++) {
+        const k = _zasKom[j], i = _wezelKom[k];
+        if (i >= 0 && !s.active[i]) n3++;
+        else if (st.stopien[k] === 1) n1++;
+        else if (st.stopien[k] === 2) n2++;
+        _wezelKom[k] = -1; _ginie[k] = 0;
+      }
+      if (nZas > 0) st.wersjaRan++;
+      wynik.zabite = przed - b.activeNodes;
+      cialo._dolozImpuls(od, wybuch ? 'wybuch' : 'pocisk', hx, -hy, dx, dy);
+      wynik.nr = nr;
+      wynik.x = hx; wynik.y = -hy;
+      wynik.krater = krater;
+      wynik.promien = R;
+      wynik.stopnie = [n1, n2, n3];
       return wynik;
     },
 
@@ -507,6 +689,12 @@ export function utworzCialoOkretu(o = {}) {
       _hakIle = 0;
       _krokOd = 0;
       _bronCzeka = false;
+      // stopnie zniszczenia: zmiany od poprzedniego stan() (iskry, obraz)
+      if (ranyWl) {
+        st.liczbaNowychRan = _ranyIle;
+        for (let j = 0; j < _ranyIle; j++) { const k = _ranyLista[j]; st.noweRany[j] = k; st.ranyStare[j] = _ranyPrzed[k]; _ranyZnak[k] = 0; }
+        _ranyIle = 0;
+      }
       cialo.perf.stanMs = now() - t0;
       return st;
     },
@@ -522,6 +710,7 @@ export function utworzCialoOkretu(o = {}) {
   const _stare = new Int16Array(N).fill(-3);
   const _lista = [];
   const _pzS = rekordPozy();
+  const _pzT = rekordPozy(), _pzR = rekordPozy(), _nwR = { x: 0, y: 0, z: 0 };
   function dopiszHistorie(nr) {
     while (st.cialaPrzed.length <= nr) { st.cialaPrzed.push(rekordPozy()); st.cialaPrzed2.push(rekordPozy()); }
   }

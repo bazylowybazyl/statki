@@ -1306,6 +1306,8 @@ if (isWorker) {
 
   async function prepareScene(m) {
     const t0 = performance.now();
+    // pliki GLB okrętów i broni z Blendera (jak startGame strony w trybie off): modele z plików przed rozgrzewką modeli
+    try { await st.mods.models.prepareShipModels3D(); } catch (e) { report(e, 'prepareShipModels3D'); }
     if (st.gamePrewarm) st.gamePrewarm();
     // kampania: baza piratów misji 1 pod kurtyną (bryła, kratownice, woksele w tle) — nie przy wylocie z hali K-7
     if (m.pirateBase && !m.afterFrame) await startPirateBasePrep();

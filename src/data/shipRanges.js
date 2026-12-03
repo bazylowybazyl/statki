@@ -14,7 +14,7 @@ export const SHIP_WEAPON_BASE_RANGE_SCALE = 0.5;
 export const SUPERCAPITAL_MIN_ZOOM = 0.035;
 
 const HULL_CLASSES = Object.assign(Object.create(null), {
-  atlas: 'supercapital', supercapital: 'supercapital',
+  atlas: 'supercapital', supercapital: 'supercapital', flagship: 'supercapital',
   frigate: 'frigate', frigate_pd: 'frigate', frigate_laser: 'frigate', corvus: 'frigate',
   destroyer: 'destroyer', battleship: 'battleship',
   carrier: 'capital', capital: 'capital', capital_carrier: 'capital',

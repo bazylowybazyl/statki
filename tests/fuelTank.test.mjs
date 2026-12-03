@@ -1,7 +1,7 @@
 // Zbiornik paliwa (F14 audytu wybuchów, decyzja użytkownika 2026-10-08; src/game/fuelTank.js, src/data/fuelTanks.js):
 // każdy kadłub z mostkiem / rdzeniem ma zbiornik (wpis albo automat) w kadłubie, z dala od komory reaktora; wybuch
 // z miejsca zbiornika (poza encji, oś kadłuba, nośnik), zbiornik idzie z kadłubem; śmierć bez rdzenia w index.html →
-// wybuch z gazu z miejsca zbiornika, WeaponFx.droneBlast tylko dla myśliwców / dronów / platform.
+// wybuch z gazu z miejsca zbiornika, WeaponFx.droneBlast tylko dla myśliwców i dronów.
 // node --test tests/fuelTank.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -160,7 +160,7 @@ test('dane: rozmiar ∝ √pojemności z granicami, klasa z długości, pojemno�
   for (const [k, v] of Object.entries(DATA.FUEL_TANK_PROFILE_BY_CLASS)) assert.equal(k, v);
 });
 
-test('index.html: śmierć bez rdzenia → wybuch z gazu z miejsca zbiornika; droneBlast tylko myśliwce / drony / platformy', () => {
+test('index.html: śmierć bez rdzenia → wybuch z gazu z miejsca zbiornika; droneBlast tylko myśliwce i drony', () => {
   const src = readIndexHtml();
   const dmg = sliceFunction(src, "function applyDamageToNPC(npc, dmg, cause = 'default', opts = {}, byPlayer = false) {");
   const iHost = dmg.indexOf('ReactorGame.hostKilled(npc)');
@@ -196,8 +196,8 @@ test('index.html: śmierć bez rdzenia → wybuch z gazu z miejsca zbiornika; dr
   const gas = sliceFunction(src, 'function spawnReactorDetonationGas(');
   assert.match(gas, /gasOnly: true|_coreGasOpts/);
   assert.match(src, /const _coreGasOpts = \{[^}]*gasOnly: true/);
-  // Platformy — dawny wybuch drona.
-  assert.match(src, /CanvasVFX\.spawnExplosionPlasma\(platform\.x, platform\.y/);
+  // Platformy obronne misji najemnika (dawny wybuch drona) usunięte 2026-12-02 (czyszczenie po 2D) — nikt ich nie tworzył.
+  assert.doesNotMatch(src, /weaponPlatforms/);
   // Fabryka okrętów bez zmiatania dronów naprawczych (rozgrywka bez zmian).
   // RW-22: gra pisze rekordy EXPLOSION (GameBlasts.blast(o) — bez zmiatania dronów, blast(o, true) — z nim); dekoder
   // woła fabrykę BEZ opakowania (shipBlastFactory), opakowanie zostaje dla wybuchów renderu (Destruction3D) i konsoli.

@@ -50,13 +50,12 @@ test('bez skończonego promienia (stacja albo pocisk) filtr niczego nie odrzuca 
   assert.equal(filterCirclesTouchingBounds([{ x: 0, y: 0, hitR: 10 }], empty, stationCollisionRadius, []), 0);
 });
 
-test('pętla pocisków czyta listy kroku zamiast wszystkich stacji i platform', () => {
+test('pętla pocisków czyta listę kroku zamiast wszystkich stacji (platformy misji usunięte 2026-12-02)', () => {
   const step = sliceFunction(html, 'function bulletsAndCollisionsStep(dt, emitTrails = true, trailDt = dt) {');
   assert.match(step, /computeBulletStepBounds\(bullets, dt, _bulletStepBounds\);/);
   assert.match(step, /const st = _bulletStepStations\[si\];/);
-  assert.match(step, /const p = _bulletStepPlatforms\[pi\];/);
   assert.doesNotMatch(step, /for \(const st of stations\)/);
-  assert.doesNotMatch(step, /for \(const p of mercMission\.weaponPlatforms\)/);
+  assert.doesNotMatch(step, /weaponPlatforms/);
 });
 
 // ---------------------------------------------------------------------------

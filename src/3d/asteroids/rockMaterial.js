@@ -342,7 +342,7 @@ export class RockNodeMaterial extends THREE.NodeMaterial {
       // użytkownika 2026-09-27, drugie). Tak cała skała ma jedną mgłę, a pełna
       // kolumna zostaje nad tłem między skałami (tam widać cienie skał w smudze).
       const P = this.V.localP;
-      const v = S.volume.sample(vec3(P.xy, max(P.z, S.rockLayerTop))).toVar();
+      const v = S.volume.sampleAlong(P, max(P.z, S.rockLayerTop)).toVar();
       // Świecący pył nad skałą oświetla ją też z góry (rozproszenie w dół ≈ to,
       // które widzi kamera): skała w smudze dostaje barwę smugi na albedo,
       // mocniej na ścianach zwróconych w górę.

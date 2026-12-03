@@ -36,6 +36,7 @@ import * as THREE from 'three/webgpu';
 import { KOMOREK_MAX, WIERSZE, NASTAWY_ZYWE } from './materialy.js';
 import { pozaWRamie } from '../fizyka/obrazStanu.js';
 import { zapiszKomorki } from '../fizyka/zgniot.js';
+import { zapiszRany } from '../fizyka/rany.js';
 import { LOS, KOD_WARSTWY, WIERSZE_ZLOMU, WIERSZE_BRYLY } from '../fizyka/zlom.js';
 
 /** Kolejność warstw, gdy wołający nie poda tabeli z kontraktu. */
@@ -660,6 +661,13 @@ export class OkretObraz {
     if (!this._tmpZgniot || this._tmpZgniot.length < 2 * N) this._tmpZgniot = new Float32Array(2 * N);
     this.gMax = zapiszKomorki(st, sk.tablica, this.baza, this._tmpZgniot, przesun ? { przesun } : undefined);
     sk.atrybut.needsUpdate = true;
+    // stopnie zniszczenia (`fizyka/rany.js`): bufor ran tylko przy zmianie (nowe ciało, nowa wersja ran); bez ran — zera
+    const sr = this.materialy.stanRan;
+    if (sr && (st !== this._ranyZrodlo || (st.wersjaRan | 0) !== this._wersjaRan)) {
+      this._ranyZrodlo = st; this._wersjaRan = st.wersjaRan | 0;
+      zapiszRany(st, sr.tablica, this.baza);
+      sr.atrybut.addUpdateRange(this.baza * 4, N * 4); sr.atrybut.needsUpdate = true;
+    }
     this._pozy = pozy || null;
     let zmiana = true;
     const zl = st.zlom || null;
@@ -804,11 +812,19 @@ export class OkretObraz {
     let ix0 = 1 << 30, ix1 = -1;
     const sm = st.smierc;
     const losy = zl && zl.wlaczony ? zl.los : null;
+    const zw = st.zerwanie || null;                           // stopnie zniszczenia: płyty zerwane z żywej komórki
+    let martweOdl = false;                                    // same płyty żywych — kopie siatek wnętrza niepotrzebne
     for (let k = 0; k < N; k++) {
-      if (st.cialo[k] !== -1) continue;
-      if (losy && losy[k] !== LOS.PLATKI) continue;          // złom i bryły nie są płatkami
-      const t = czas - sm[k * 4];
+      let t;
+      const zywa = zw && st.cialo[k] >= 0;
+      if (zywa) t = czas - zw[k * 4];
+      else {
+        if (st.cialo[k] !== -1) continue;
+        if (losy && losy[k] !== LOS.PLATKI) continue;        // złom i bryły nie są płatkami
+        t = czas - sm[k * 4];
+      }
       if (!(t >= -1e-3 && t < ZYCIE_ODLAMKOW)) continue;      // czas śmierci w buforze jest float32
+      if (!zywa) martweOdl = true;
       const ix = k % nx;
       if (ix < ix0) ix0 = ix;
       if (ix > ix1) ix1 = ix;
@@ -817,7 +833,7 @@ export class OkretObraz {
     p.c = ramaR.c; p.s = ramaR.s; p.tx = ramaR.tx; p.ty = ramaR.ty;
     for (const odl of this.odlamki) {
       const byla = odl.visible;
-      odl.visible = ix1 >= 0 && this._zakresKolumn(odl, ix0, ix1, st);
+      odl.visible = ix1 >= 0 && (martweOdl || (odl.userData.s3dWarstwa ?? 0) <= KOD_WARSTWY.emisja) && this._zakresKolumn(odl, ix0, ix1, st);
       if (odl.visible !== byla) zmiana = true;
       if (odl.visible) { this._macierz(odl, p, odl.userData.oryginal.position.z); zmiana = true; }   // kawałki lecą: cień co klatkę
     }

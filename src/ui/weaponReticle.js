@@ -195,13 +195,23 @@ export function drawWeaponReticle(ctx, x, y, ring, n, opts) {
   return ready;
 }
 
+// Namiar na ekranie → namiar w osiach płaszczyzny gry przy pochyleniu (ekran: v · ys).
+function screenToPlaneAngle(a, ys) {
+  return Math.atan2(Math.sin(a) / ys, Math.cos(a));
+}
+
 /**
  * Kompas łuków wokół okrętu. `turrets` / `count` — wieże grupy w ręku (pola arcC, arcH w układzie
- * kadłuba), `heading` — kurs kadłuba [rad, ekran = świat], `cursorBearing` — kierunek kursora od środka
- * okrętu [rad] albo NaN. Zwraca, ile wież sięga w kierunku kursora (-1 bez kursora).
+ * kadłuba), `heading` — kurs kadłuba na ekranie [rad], `cursorBearing` — kierunek kursora od środka
+ * okrętu na ekranie [rad] albo NaN. `ys` — skala pionowa płaszczyzny gry (cos pochylenia kamery, src/ui/planeShapes.js):
+ * pierścień zostaje kołem ekranu, ale namiar ekranu przechodzi w namiar płaszczyzny (atan2(sin / ys, cos)), zanim
+ * porówna się go z łukami wież — inaczej sektory przy pochyleniu rozjeżdżają się do ~12°. Zwraca, ile wież sięga
+ * w kierunku kursora (-1 bez kursora).
  */
-export function drawArcCompass(ctx, cx, cy, radius, heading, turrets, count, cursorBearing, alpha, scale = 1) {
+export function drawArcCompass(ctx, cx, cy, radius, heading, turrets, count, cursorBearing, alpha, scale = 1, ys = 1) {
   if (!(alpha > 0.01) || count <= 0) return -1;
+  const tilted = ys > 0 && ys < 1;
+  const headingPlane = tilted ? screenToPlaneAngle(heading, ys) : heading;
   let total = 0;
   for (let i = 0; i < count; i++) if (turrets[i].state !== FC_TURRET.DOWN) total++;
   if (total <= 0) return -1;
@@ -211,7 +221,7 @@ export function drawArcCompass(ctx, cx, cy, radius, heading, turrets, count, cur
   ctx.lineCap = 'butt';
   for (let b = 0; b < bins; b++) {
     const bearing = b * binA;
-    const rel = wrap(bearing - heading);
+    const rel = tilted ? wrap(screenToPlaneAngle(bearing, ys) - headingPlane) : wrap(bearing - heading);
     let k = 0;
     for (let i = 0; i < count; i++) {
       const t = turrets[i];
@@ -224,7 +234,7 @@ export function drawArcCompass(ctx, cx, cy, radius, heading, turrets, count, cur
   }
   let atCursor = -1;
   if (cursorBearing === cursorBearing) {
-    const rel = wrap(cursorBearing - heading);
+    const rel = tilted ? wrap(screenToPlaneAngle(cursorBearing, ys) - headingPlane) : wrap(cursorBearing - heading);
     atCursor = 0;
     for (let i = 0; i < count; i++) {
       const t = turrets[i];

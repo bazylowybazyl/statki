@@ -248,7 +248,7 @@ test('WGSL stylu 5: siatka arkuszy — instancje z listy s3dPlyty, wiersze 5–1
   const role = new Set(); for (let i = 0; i < A.length; i += 4) role.add(A[i]);
   assert.deepEqual([...role].sort(), [0, 1, 2]);
   assert.ok(wz.trojkaty <= 400, 'tania siatka instancji');
-  // styl domyślny strony dema: 5 (`?zlom=0…4` — dawne wyglądy)
+  // strona dema: ?zlom=5 — styl 5 (od rundy 6 domyślny jest styl 6 — złom w pełnym 3D, `statki3dZlom6.test.mjs`)
   const src = readFileSync(new URL('../dema/statki-3d.js', import.meta.url), 'utf8');
-  assert.match(src, /params\.get\('zlom'\) === '4' \? 4 : 5;/);
+  assert.match(src, /params\.get\('zlom'\) === '4' \? 4 : params\.get\('zlom'\) === '5' \? 5 : 6;/);
 });

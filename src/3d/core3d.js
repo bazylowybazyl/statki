@@ -153,10 +153,16 @@ function passShadowScan(scene, mask, catcher, frustum) {
 }
 // Zastępcze flagi warstw dla wolnej kamery (lot nad miastem): renderuj wszystko poza
 // ośrodkiem warpa (liczony wokół kamery gry w płaszczyźnie gry).
-const LAYERS_ALL_ACTIVE = Object.freeze({ planets: true, halo: true, ringPlanets: true, shields: true, warp: false });
+const LAYERS_ALL_ACTIVE = Object.freeze({ planets: true, halo: true, ringPlanets: true, ringTilt: false, shields: true, warp: false });
 const PLANET_RENDER_LAYER = 3;
 const PLANET_HALO_RENDER_LAYER = 5;
 const RING_PLANET_RENDER_LAYER = 6;
+// Ring „Halo” przy pochylonej kamerze (haloRingGame.js — `tiltLayers`): pass PERSPEKTYWY (ta sama kamera co tło — ring
+// liczy pozycje względem jej oka, RTE) zaraz PO passie planety z ringiem, z czyszczeniem głębi — ring nad kulą planety.
+// W passie tła ring szedł przed kulą, a przy pochyleniu elipsa ringu wchodzi w koło tarczy planety i kula ją
+// zamalowywała (zgłoszenie usera 2026-12-03: „Ziemia zasłania ring”). Rysowany tylko po zgłoszeniu ringu w klatce
+// (markRingTiltLayerActive).
+export const RING_TILT_RENDER_LAYER = 12;
 // Ośrodek warpa „Nurt” (src/3d/warp/medium.js): pass perspektywiczny po planetach, przed
 // passem ortho — rysowany tylko, gdy sterownik warpa zgłosi aktywność (setWarpLayerActive).
 export const WARP_MEDIUM_RENDER_LAYER = 8;
@@ -635,7 +641,7 @@ export const Core3D = {
   composerTarget: null, _scenePasses: null, _post: null,
   planetHaloTarget: null, haloDepthMaskMaterial: null,
 
-  renderPassBg: null, renderPassPlanets: null, planetHaloPass: null, renderPassRingPlanets: null, renderPassWarp: null, renderPassOrtho: null, renderPassShields: null, renderPassFg: null,
+  renderPassBg: null, renderPassPlanets: null, planetHaloPass: null, renderPassRingPlanets: null, renderPassRingTilt: null, renderPassWarp: null, renderPassOrtho: null, renderPassShields: null, renderPassFg: null,
   heatHazeSources: null, heatHazeDirs: null, heatHazeCount: 0, heatHazeMaxSources: MAX_HEAT_HAZE_SOURCES, _heatHazeWorldScratch: new THREE.Vector3(),
   // Mgła wojny (src/game/fogOfWar.js → src/3d/fog/): świat mgły (createFogWorld) ustawia gra raz na klatkę
   // (setFogOfWar); rzut na kamerę KAŻDEGO renderu w _updateFogUniforms (podzielony ekran — widok swój).
@@ -702,7 +708,7 @@ export const Core3D = {
   // Flagi ustawiają właściciele: planet3d.assets.js (tym samym cullingiem, którym
   // chowa planety) i shield3D.js — zachowawczo, w razie wątpliwości true. Ośrodek
   // warpa (warstwa 8) — odwrotnie: tylko gdy sterownik warpa zgłosi go w tej klatce.
-  layerActivity: { planets: true, halo: true, ringPlanets: true, shields: true, warp: false },
+  layerActivity: { planets: true, halo: true, ringPlanets: true, ringTilt: false, shields: true, warp: false },
   // Bloom: BloomGryCompute (algorytm BloomNode three = dawny pass WebGL, 12 kroków w jednym passie
   // compute — tsl/bloomCompute.js, zadanie 23) liczony w _renderPost przed „uber”; siła / promień /
   // próg to uniformy (_applyBloomPassConfig co klatkę z bloomConfig.js albo z konsoli: DevVFX.bloom),
@@ -1077,6 +1083,8 @@ export const Core3D = {
     this.renderPassPlanets = makeScenePass('planets', 'planets', PLANET_RENDER_LAYER, this.tiltPasses, false);
     this.planetHaloPass = makeFullscreenBlendPass('Core3D.planetHaloBlend', 'planets', this.planetHaloTarget.texture, BLEND_ADD_ONE_ONE);
     this.renderPassRingPlanets = makeScenePass('ringPlanets', 'planets', RING_PLANET_RENDER_LAYER, true, false);
+    // Ring przy pochylonej kamerze: perspektywa (jak tło), bez czyszczenia koloru, z czyszczeniem głębi — nad kulą planety.
+    this.renderPassRingTilt = makeScenePass('ringTilt', 'planets', RING_TILT_RENDER_LAYER, false, false);
     // Bez czyszczenia głębi: ośrodek jej nie testuje ani nie pisze (ortho i tak ją czyści).
     this.renderPassWarp = makeScenePass('warp', 'warp', WARP_MEDIUM_RENDER_LAYER, false, false, false);
     this.renderPassOrtho = makeScenePass('ortho', 'ortho', 0, true, false);
@@ -1087,6 +1095,7 @@ export const Core3D = {
       this.renderPassPlanets,
       this.planetHaloPass,
       this.renderPassRingPlanets,
+      this.renderPassRingTilt,
       this.renderPassWarp,
       this.renderPassOrtho,
       this.renderPassShields,
@@ -3022,7 +3031,11 @@ export const Core3D = {
     a.planets = false;
     a.halo = false;
     a.ringPlanets = false;
+    a.ringTilt = false;
   },
+
+  /** Ring „Halo” na warstwie pochylonej kamery (RING_TILT_RENDER_LAYER) ma w tej klatce obraz — pass ringTilt rusza. */
+  markRingTiltLayerActive() { this.layerActivity.ringTilt = true; },
 
   markPlanetLayersActive(ringAnchored = false, withHalo = true) {
     const a = this.layerActivity;
@@ -3077,6 +3090,7 @@ export const Core3D = {
     if (pass === this.renderPassPlanets) return activity.planets !== false;
     if (pass === this.planetHaloPass) return activity.halo !== false;
     if (pass === this.renderPassRingPlanets) return activity.ringPlanets !== false;
+    if (pass === this.renderPassRingTilt) return activity.ringTilt === true;
     if (pass === this.renderPassShields) return activity.shields !== false;
     if (pass === this.renderPassWarp) return activity.warp === true;
     return true;

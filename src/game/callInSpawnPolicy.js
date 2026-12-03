@@ -42,13 +42,15 @@ export function getCallInHullFrame(type, policy, template = {}) {
 
   if (key === 'fighter' || key === 'interceptor') return null;
   if (key === 'atlas') return 'atlas';
-  if (key === 'pirate_supercapital') return 'pirate_supercapital';
-  if (key.includes('frigate')) return pirateHull ? 'pirate_frigate' : 'terran_frigate';
-  if (key === 'destroyer') return pirateHull ? 'pirate_destroyer' : 'terran_destroyer';
-  if (key === 'battleship' || key === 'pirate_battleship') return pirateHull ? 'pirate_battleship' : 'terran_battleship';
+  // Piraci na kadłubach Terra Novy (ships.js, PIRATE_HULL_AS_TERRAN, 2026-12-02): rama TN tej klasy, malowanie czerwone.
+  if (key === 'pirate_supercapital') return 'terran_flagship';
+  if (key.includes('frigate')) return 'terran_frigate';
+  if (key === 'destroyer') return 'terran_destroyer';
+  if (key === 'battleship' || key === 'pirate_battleship') return 'terran_battleship';
   if (key === 'carrier') return pirateHull ? null : 'terran_carrier';
   if (key === 'megafreighter') return 'megafreighter';
-  if (key === 'supercapital') return pirateHull ? null : 'terran_supercapital';
+  // superkapitał TN — rama flagowca (flagowiec = dopracowany Colossus, decyzja użytkownika 2026-12-03)
+  if (key === 'supercapital') return pirateHull ? null : 'terran_flagship';
 
   return null;
 }

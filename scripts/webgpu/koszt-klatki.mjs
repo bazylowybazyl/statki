@@ -64,8 +64,20 @@ const WARIANTY = {
   // chmury, górna ściana (FG) i bryły dachu FG.
   chmury: `(on) => { const r = window.__haloRings?.entries?.find((e) => e.key === 'earth')?.ring; r?.group.traverse((o) => { if (o.name === 'HaloClouds') o.visible = !on; }); }`,
   dachFg: `(on) => { const r = window.__haloRings?.entries?.find((e) => e.key === 'earth')?.ring; r?.group.traverse((o) => {
-    if (o.name === 'HaloStructure_topWall' || /^HaloMega_(detail|trains)/.test(o.name)) { if (o.userData.__kosztVis === undefined) o.userData.__kosztVis = o.visible; o.visible = on ? false : o.userData.__kosztVis; } }); }`
+    if (o.name === 'HaloStructure_topWall' || /^HaloMega_(detail|trains)/.test(o.name)) { if (o.userData.__kosztVis === undefined) o.userData.__kosztVis = o.visible; o.visible = on ? false : o.userData.__kosztVis; } }); }`,
+  // Poziomy szczegółów okrętów z Blendera (shipGlb.js) — B = wszystkie okręty na wymuszonym poziomie (A = wg ekranu);
+  // po przełączeniu czeka, aż skóry poziomu się zbudują (budowa porcjami w klatkach). Tylko tryb off (moduł strony).
+  lod0: `(on) => window.__kosztLod(0, on)`,
+  lod1: `(on) => window.__kosztLod(1, on)`,
+  lod2: `(on) => window.__kosztLod(2, on)`
 };
+// Pomocnik wariantów lod*: wymuszenie ustawia tylko wariant B, zdejmuje tylko ten, który je ustawił (kilka wariantów lod
+// w jednym --ab). Czekanie na skóry — stan kolejki modułu (limit awaryjny 20 s).
+const KOSZT_LOD = `window.__kosztLod = async (lod, on) => {
+  const m = await import('/src/3d/ships3d/shipModels3DGame.js');
+  if (on) { window.__kosztLodW = lod; m.setShipGlbLodMode(lod); } else if (window.__kosztLodW === lod) { window.__kosztLodW = null; m.setShipGlbLodMode(null); }
+  for (let i = 0; i < 400; i++) { await new Promise((ok) => setTimeout(ok, 50)); if (m.shipSkinJobsStats().jobs === 0) break; }
+  return true; }`;
 
 const SCENY = {
   bitwa: { real: true, js: `
@@ -129,11 +141,13 @@ try {
   await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: `window.__HARNESS_SEED__ = ${0x5eed1234};\n${INJECT}` });
   await cdp.send('Page.navigate', { url: `${base}/index.html?dev=1` });
   if (!await waitFor(cdp, '!!(window.Core3D && window.Core3D.isInitialized && window.Core3D.gpuReady !== false && window.ship && window.__harness)', 240000, 400)) throw new Error('gra nie wstała');
-  await ev(`(() => { document.getElementById('btn-mode-single')?.click(); return true; })()`);
+  // gra swobodna: kampania (domyślna od 2026-10-04) zaczyna od sceny z dialogiem misji 1 — świat stoi do kliknięć
+  await ev(`(() => { document.querySelector('[data-story-campaign="0"]')?.click(); document.getElementById('btn-mode-single')?.click(); return true; })()`);
   if (!await waitFor(cdp, '(window.__frameId || 0) > 30', 300000, 400)) throw new Error('gra nie ruszyła');
   if (!await waitFor(cdp, 'window.DevScene.preloadHullSprites()', 120000, 250)) throw new Error('sprite’y kadłubów');
   if (sc.belt && !await waitFor(cdp, '!!(window.__asteroidBelt && window.__asteroidBelt.ready)', 180000, 400)) throw new Error('pas asteroid');
   await ev('window.__harness.hold(true)');
+  await ev(`(() => { ${KOSZT_LOD}; return true; })()`);
   wynik.okrety = await ev(`(async () => { const S = window.__harness.scene, H = window.__harness; H.reseed(0x23a); S.hideHud(true); ${sc.js} })()`);
   await ev('window.__harness.frames(60)');
   // Stan sceny do raportu: zanik dachu ringu Ziemi (uFgFade.x — 0 = dach nad płaszczyzną gry całkiem wygaszony).
@@ -178,6 +192,11 @@ try {
     }
     const res = await ev(`(() => { const a = window.__koszt; a.on = false; return { cpu: a.cpu.slice(), okres: a.okres.slice(), dc: a.dc.slice(), fx: a.fx.slice(),
       npc: (window.npcs || []).filter((n) => !n.dead).length, pociski: (window.bullets || []).length }; })()`);
+    // warianty lod*: trójkąty kadłubów z Blendera w kadrze i liczba egzemplarzy na poziomach (stan modułu strony)
+    if (warianty.some((w) => w.startsWith('lod'))) {
+      res.modele = await ev(`(async () => { const m = await import('/src/3d/ships3d/shipModels3DGame.js'); const s = m.shipModels3DStats();
+        return { hullTris: s.hullTris, lods: s.lods }; })()`);
+    }
     res.gpu = [];
     for (let k = 0; k < 5; k++) { const g = await ev(gpuProbe); if (g !== null && g > 0) res.gpu.push(g); }
     return res;
@@ -195,7 +214,7 @@ try {
       const z = await zbierz();
       const d = zebrane[n];
       d.cpu.push(...z.cpu); d.okres.push(...z.okres); d.gpu.push(...z.gpu); d.dc.push(...z.dc); d.fx.push(...z.fx);
-      d.okna.push({ cpu: +med(z.cpu).toFixed(3), okres: +(med(z.okres) ?? 0).toFixed(3), gpu: +(med(z.gpu) ?? 0).toFixed(3), npc: z.npc, pociski: z.pociski });
+      d.okna.push({ cpu: +med(z.cpu).toFixed(3), okres: +(med(z.okres) ?? 0).toFixed(3), gpu: +(med(z.gpu) ?? 0).toFixed(3), npc: z.npc, pociski: z.pociski, ...(z.modele ? { modele: z.modele } : {}) });
     }
     for (const w of warianty) await ev(`(${WARIANTY[w]})(false)`);
   }

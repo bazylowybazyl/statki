@@ -37,7 +37,7 @@ HULLFALL to gra o okrętach kapitałowych (gracz prowadzi Atlasa): rozgrywka na 
 - `src/render/` — szew gra ↔ render: migawka klatki, strumień rozkazów, sloty encji, worker renderu.
 - `scripts/` — narzędzia i pomiary (`scripts/webgpu/*-gra.mjs` — harness w prawdziwej grze), `tests/` — testy `node:test`, `dema/` — dema WebGPU, `docs/` — plany, audyty, opisy portów, `assets/` — grafika, modele, CSS.
 - `electron/`, `package.json` — paczka Electrona i wydanie (reguła `electron-wydanie`).
-- Silnika heksów nie ma (usunięty 2026-10-19): kadłuby, wraki, budowle, mostki i rdzenie są na silniku belek (`src/game/hullBodies.js`, reguła `kadluby-belki`); strażnik `tests/graBezHeksow.test.mjs`.
+- Silnika heksów nie ma: kadłuby, wraki, budowle, mostki i rdzenie są na silniku belek (`src/game/hullBodies.js`, reguła `kadluby-belki`); strażnik `tests/graBezHeksow.test.mjs`.
 
 ## Klatka gry w skrócie
 
@@ -77,7 +77,7 @@ Obowiązują w każdym obszarze — tu najczęściej psuje się grę „obok”.
 - Wiele obiektów jednego rodzaju → partia (jeden rysunek, dane per obiekt w buforze storage ze slotem): każdy rysunek to ~15–25 µs CPU w three r183. Bufor zmieniany częściowo → zakresy przez `src/3d/zakresyWysylki.js`, nie `DynamicDrawUsage` (w WebGPU = pełna wysyłka przy każdym renderze); wiele zakresów jednego bufora na klatkę → `scalZakresy` raz na klatkę po zapisach (three wysyła każdy zakres osobnym `writeBuffer`).
 - Przezroczysty `DoubleSide` → `forceSinglePass: true` (inaczej dwa rysunki i inna kolejność mieszania).
 - Pole symulacji zmieniane drobnymi przyrostami w teksturze połówkowej → zapis przez `sroundF16` (`src/3d/tsl/zapisF16.js`; zapis f32 → f16 obcina ku zeru).
-- HUD rzutuje przez `View3D` (`worldToScreen` / `screenToWorld`), nie przez `camera.zoom`; px bufora na j. świata = zoom · `Core3D.pxScale` (`Core3D.viewZoom(cam)`). Kamera domyślnie pochylona 40° (`cam.tilt`, `?izo=0` — z góry): własny rzut → `cameraTilt`, `rolledHalfExtents(…, tilt)`.
+- HUD rzutuje przez `View3D` (`worldToScreen` / `screenToWorld`), nie przez `camera.zoom`; px bufora na j. świata = zoom · `Core3D.pxScale` (`Core3D.viewZoom(cam)`). Kamera pochylona 40° (`cam.tilt`, `?izo=0` z góry): własny rzut → `cameraTilt`, `rolledHalfExtents(…, tilt)`; koło na płaszczyźnie → `planeShapes.js`.
 - Nowa kanwa w panelu UI → przebij globalną regułę `main.css` `canvas:not(#c)` (absolutne, bez myszy).
 - Limit klatek (opcje grafiki, `src/render/frameLimiter.js`): `loop()` zamawia następną klatkę tylko przez `frameLimitTick` / `nextLoopFrame` (nie `requestAnimationFrame(loop)` — bez VSync pętla idzie na budziku), a nowa pętla rAF, która RYSUJE obraz poza `loop()` i tłem menu, pyta `FrameLimiter.tick` — inaczej limit jej nie obejmie (reguła `opcje-grafiki`).
 
@@ -210,8 +210,8 @@ Obowiązują w każdym obszarze — tu najczęściej psuje się grę „obok”.
 | `pyl-kosmiczny` | Pył kosmiczny |
 | `menu` | Menu główne i jego tło 3D |
 | `opcje-grafiki` | Opcje grafiki: presety, dobór automatyczny, rozdzielczość dynamiczna, VSync, limit klatek |
-| `stacje` | Stacje i obiekty świata 3D, rozpad stacji, siatka infrastruktury stacji (edytor) |
-| `modele-3d` | Modele 3D statków i broni, bronie z Blendera, kamery 3D |
+| `stacje` | Stacje i obiekty świata 3D, rozpad stacji, pojemności magazynów stacji |
+| `modele-3d` | Statki tylko 3D: modele statków i broni, Blender, kamery 3D |
 | `oswietlenie-kadlubow` | Oświetlenie kadłubów v2 |
 | `swiatla-nawigacyjne` | Światła nawigacyjne: sześć lamp na każdym kadłubie, „blink blink” czerwono-zielone, oświetlanie tylko w błysku, style (żółte ostrzegawcze), migracja zapisu edytora |
 | `wejscie` | Warstwa wejścia, pad, skróty klawiszowe |

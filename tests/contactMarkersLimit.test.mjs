@@ -37,7 +37,7 @@ function drawWith(npcs) {
   };
   try {
     const sensors = { getGhosts: () => new Map(), getSensorSources: () => [] };
-    ContactMarkers.draw(ctx, W, H, { pos: { x: 0, y: 0 } }, sensors, 1.25, { x: 0, y: 0, zoom: 0.05 }, null, false);
+    ContactMarkers.draw(ctx, W, H, { pos: { x: 0, y: 0 } }, sensors, 1.25, { x: 0, y: 0, zoom: 0.05 }, null);
   } finally {
     if (prevWindow === undefined) delete globalThis.window;
     else globalThis.window = prevWindow;

@@ -3,7 +3,7 @@
 Blender 5.0, no game registration. +X bow, +Z up; named attachment empties.
 Run from repository root:
   blender --background --factory-startup --python scripts/blender/drone_carrier.py
-  Optional: -- --out assets/ships3d/drone_carrier_v1 --samples 64
+  Optional: -- --out .tmp/ships3d/drone_carrier_v1 --samples 64
 Uses the existing geometry helpers; does not modify the Atlas model.
 """
 import bpy
@@ -17,7 +17,7 @@ from mathutils import Vector
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bryly as B
 
-OUT = os.path.abspath(B.opt('--out', 'assets/ships3d/drone_carrier_v1'))
+OUT = os.path.abspath(B.opt('--out', '.tmp/ships3d/drone_carrier_v1'))
 SAMPLES = int(B.opt('--samples', 64))
 PARTS = []
 MARKERS = []

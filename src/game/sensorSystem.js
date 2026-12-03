@@ -185,17 +185,6 @@ export const SensorSystem = {
       window.SpotterDroneSystem.populateSensorSources(getNextSensorSource);
     }
 
-    if (infrastructure) {
-      infrastructure.forEach((list) => {
-        for (let i=0; i<list.length; i++) {
-          if (list[i].buildingId === 'sensor_station' && list[i].status === 'completed') {
-            const src = getNextSensorSource();
-            src.x = list[i].worldPos.x; src.y = list[i].worldPos.y; src.range = SENSOR_CONFIG.stationRange; src.type = 'infrastructure';
-          }
-        }
-      });
-    }
-
     for (const [id, ghost] of ghostContacts) {
       ghost.age += dt;
       if (ghost.age >= ghost.maxAge) ghostContacts.delete(id);
@@ -271,55 +260,5 @@ export const SensorSystem = {
     return (entity?._sensorAwareness || 0) >= SENSOR_CONFIG.AWARENESS.TRACKED; 
   },
 
-  getSensorSources() { return sensorSources.slice(0, activeSourceCount); },
-
-  // ... [Pozostałe metody drawFogOfWar, drawSensorRanges, drawGhosts, drawProbes bez zmian]
-  drawFogOfWar(ctx, cam, W, H, worldToScreen) {
-    if (activeSourceCount === 0) return;
-    ctx.save();
-    if (!this._fogCanvas || this._fogCanvas.width !== W || this._fogCanvas.height !== H) {
-      this._fogCanvas = document.createElement('canvas');
-      this._fogCanvas.width = W;
-      this._fogCanvas.height = H;
-      this._fogCtx = this._fogCanvas.getContext('2d');
-    }
-    const fctx = this._fogCtx;
-    fctx.clearRect(0, 0, W, H);
-    fctx.fillStyle = `rgba(4, 8, 18, ${SENSOR_CONFIG.fog.hiddenAlpha})`;
-    fctx.fillRect(0, 0, W, H);
-    fctx.globalCompositeOperation = 'destination-out';
-    for (let i=0; i<activeSourceCount; i++) {
-      const src = sensorSources[i];
-      const scr = worldToScreen(src.x, src.y, cam);
-      const screenRange = src.range * cam.zoom;
-      const grad = fctx.createRadialGradient(scr.x, scr.y, screenRange * 0.6, scr.x, scr.y, screenRange);
-      grad.addColorStop(0, 'rgba(0,0,0,1)');   
-      grad.addColorStop(0.7, 'rgba(0,0,0,0.9)');
-      grad.addColorStop(1, 'rgba(0,0,0,0)');    
-      fctx.fillStyle = grad;
-      fctx.beginPath(); fctx.arc(scr.x, scr.y, screenRange, 0, Math.PI * 2); fctx.fill();
-    }
-    fctx.globalCompositeOperation = 'source-over';
-    ctx.drawImage(this._fogCanvas, 0, 0);
-    ctx.restore();
-  },
-  drawSensorRanges(ctx, cam, worldToScreen) {
-    ctx.save(); ctx.globalAlpha = 0.15; ctx.lineWidth = 1.5; ctx.setLineDash([8, 6]);
-    for (let i=0; i<activeSourceCount; i++) {
-      const src = sensorSources[i];
-      const scr = worldToScreen(src.x, src.y, cam);
-      const screenRange = src.range * cam.zoom;
-      switch (src.type) {
-        case 'ship': ctx.strokeStyle = '#4a9eff'; break;
-        case 'probe': ctx.strokeStyle = '#14b8a6'; break;
-        case 'drone': ctx.strokeStyle = '#38bdf8'; break;
-        case 'infrastructure': ctx.strokeStyle = '#f59e0b'; break;
-        default: ctx.strokeStyle = '#6b7280';
-      }
-      ctx.beginPath(); ctx.arc(scr.x, scr.y, screenRange, 0, Math.PI * 2); ctx.stroke();
-    }
-    ctx.setLineDash([]); ctx.restore();
-  },
-  drawGhosts(ctx, cam, worldToScreen, time) { /* Wnętrze bez zmian */ },
-  drawProbes(ctx, cam, worldToScreen, time) { /* Wnętrze bez zmian */ }
+  getSensorSources() { return sensorSources.slice(0, activeSourceCount); }
 };

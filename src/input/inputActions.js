@@ -84,7 +84,7 @@ export const INPUT_ACTIONS = Object.freeze([
   // --- kamera ---
   { id: 'cam.zoomIn', name: 'Przybliż', cat: 'kamera', kind: 'hold', ctx: GC },
   { id: 'cam.zoomOut', name: 'Oddal', cat: 'kamera', kind: 'hold', ctx: GC },
-  { id: 'cam.next', name: 'Kamera (Shift — poprzednia)', cat: 'kamera', kind: 'edge', ctx: G },
+  { id: 'cam.next', name: 'Kamera: pochylona / z góry (Shift — kamery 3D)', cat: 'kamera', kind: 'edge', ctx: G },
   { id: 'cam.reset', name: 'Kamera domyślna', cat: 'kamera', kind: 'edge', ctx: G },
   { id: 'cam.orbitLeft', name: 'Kamera 3D: w lewo', cat: 'kamera', kind: 'hold', ctx: G },
   { id: 'cam.orbitRight', name: 'Kamera 3D: w prawo', cat: 'kamera', kind: 'hold', ctx: G },

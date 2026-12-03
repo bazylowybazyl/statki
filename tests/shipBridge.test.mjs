@@ -371,6 +371,8 @@ const BRIDGE_HULL_SPRITES = {
   destroyer: ['src/assets/ships/terrandestroyer.png', 768, 573, 'terran_destroyer'],
   terran_carrier: ['src/assets/ships/terrancarrier.png', 1672, 941, 'terran_carrier'],
   terran_supercapital: ['src/assets/ships/terransupercapital.png', 1672, 941, 'terran_supercapital'],
+  // Flagowiec TN (2026-12-02): sprite = rzut modelu z Blendera (scripts/statki-glb-gry.mjs, 2 px/j.).
+  terran_flagship: ['src/assets/ships/flagowiec-tn.png', 3200, 960, 'terran_flagship'],
   pirate_frigate: ['src/assets/ships/piratefrigate.png', 1942, 809, 'pirate_frigate'],
   pirate_destroyer: ['src/assets/ships/piratedestroyer.png', 1840, 854, 'pirate_destroyer'],
   pirate_supercapital: ['src/assets/ships/piratecapital.png', 1671, 941, 'pirate_supercapital'],
@@ -417,17 +419,20 @@ test('proposed zones clear every hardpoint, engine slot and core of the editor d
 test('bridge hull keys: player hull ids, NPC types and frames, megafreighter locomotive only', () => {
   const cases = [
     ['player', 'atlas'], ['atlas', 'atlas'], ['frigate', 'frigate'], ['corvus', 'frigate'], ['terran_frigate', 'frigate'],
-    ['destroyer', 'destroyer'], ['battleship', 'battleship'], ['carrier', 'terran_carrier'], ['supercapital', 'terran_supercapital'],
+    ['destroyer', 'destroyer'], ['battleship', 'battleship'], ['carrier', 'terran_carrier'], ['supercapital', 'terran_flagship'], ['flagship', 'terran_flagship'],
     ['pirate_frigate', 'pirate_frigate'], ['pirate_destroyer', 'pirate_destroyer'], ['megafreighter', 'megafreighter'], ['', null]
   ];
   for (const [inKey, outKey] of cases) assert.equal(normalizeBridgeHullKey(inKey), outKey, inKey);
   const npc = (o) => resolveBridgeHullKey(o);
   assert.equal(npc({ type: 'frigate' }), 'frigate');
-  assert.equal(npc({ type: 'frigate', isPirate: true }), 'pirate_frigate');
+  // Piraci na kadłubach Terra Novy (2026-12-02): bez ramy — mostki TN; jawna rama piracka (wiersz niżej) — piracka.
+  assert.equal(npc({ type: 'frigate', isPirate: true }), 'frigate');
   assert.equal(npc({ type: 'destroyer', isPirate: true, shipFrame: 'pirate_destroyer' }), 'pirate_destroyer');
   assert.equal(npc({ type: 'battleship', shipFrame: 'terran_battleship' }), 'battleship');
   assert.equal(npc({ type: 'carrier', shipFrame: 'terran_carrier' }), 'terran_carrier');
-  assert.equal(npc({ type: 'supercapital' }), 'terran_supercapital');
+  // superkapitał TN — mostek flagowca (2026-12-03); jawna rama Colossusa — mostek Colossusa
+  assert.equal(npc({ type: 'supercapital' }), 'terran_flagship');
+  assert.equal(npc({ type: 'supercapital', shipFrame: 'terran_supercapital' }), 'terran_supercapital');
   assert.equal(npc({ type: 'megafreighter_front', shipFrame: 'megafreighter' }), 'megafreighter');
   assert.equal(npc({ type: 'megafreighter_wagon', shipFrame: 'megafreighter' }), null);
   assert.equal(npc({ type: 'megafreighter_back', shipFrame: 'megafreighter' }), null);

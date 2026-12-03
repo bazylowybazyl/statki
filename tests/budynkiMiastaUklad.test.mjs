@@ -416,3 +416,232 @@ test('próba ccg: zespoły (tryb 1) i kompleksy (tryb 2) jako siatki wież gener
   }
   assert.ok(new Set(u1.pozycje.filter((p) => p.rodzaj === 'ccg').map((p) => p.odmiana)).size === CCG.odmian, 'wszystkie odmiany');
 });
+
+// ------------------------------------------------------------------------------------------------ tryb lz (ccg-2)
+
+/** Tabela wzorcowa 16 modeli umowy ccg-2 (docelowy spis; testy nie czytają dysku). */
+const MODELE_LZ = Object.freeze([
+  ...Array.from({ length: 12 }, (_, i) => ({ nazwa: `lz-kwartal-${String(i + 1).padStart(2, '0')}`, rodzaj: 'kwartal', oczka: [1, 1], rzut: [224, 154] })),
+  { nazwa: 'lz-landmark-01', rodzaj: 'landmark', oczka: [1, 1], rzut: [224, 154] },
+  { nazwa: 'lz-mega-01', rodzaj: 'megabudynek', oczka: [2, 1], rzut: [474, 154] },
+  { nazwa: 'lz-mega-02', rodzaj: 'megabudynek', oczka: [2, 2], rzut: [474, 334] },
+  { nazwa: 'lz-centrum-01', rodzaj: 'centrum', oczka: [2, 2], rzut: [474, 334] }
+]);
+const zLz = (m, modele = MODELE_LZ) => ukladMiasta(m, cityTargets([m], R_PLANETY), { lz: { modele } });
+/** Środek pozycji w jednostkach oczek siatki (a wzdłuż u, b wzdłuż v). */
+const wOczkach = (u, p) => {
+  const [OU, OV] = OCZKO, [ux, uy] = u.siatka.u, [vx, vy] = u.siatka.v;
+  return [(p.x * ux + p.y * uy) / OU, (p.x * vx + p.y * vy) / OV];
+};
+
+test('lz: deterministyczny; bez lz układ bez zmian; ccg pomijane przy lz', () => {
+  const m = rekord('neon');
+  const cele = cityTargets([m], R_PLANETY);
+  const a = zLz(m), b = zLz(m);
+  assert.deepEqual(a.pozycje, b.pozycje);
+  assert.deepEqual(a.liczby, b.liczby);
+  assert.equal(a.lzUwaga, null);
+  // bez lz: wynik identyczny z wywołaniem bez opcji (żadnych nowych pól)
+  const u0 = ukladMiasta(m, cele), u0b = ukladMiasta(m, cele, { lz: null });
+  assert.deepEqual(u0b, u0);
+  assert.ok(!('lzUwaga' in u0) && !('lz' in u0.liczby));
+  // reszta układu nietknięta: nabrzeża te same, dzielnice, aleje, cele
+  assert.deepEqual(a.pozycje.filter((p) => p.rodzaj === 'nabrzeze'), u0.pozycje.filter((p) => p.rodzaj === 'nabrzeze'));
+  assert.deepEqual(a.dzielnice, u0.dzielnice);
+  assert.deepEqual(a.aleje, u0.aleje);
+  const c = ukladMiasta(m, cele, { lz: { modele: MODELE_LZ }, ccg: 2 });
+  assert.deepEqual(c.pozycje, a.pozycje, 'ccg razem z lz — pominięte');
+});
+
+test('lz: każda pozycja kwartal / zespol / kompleks / arkologia zastąpiona; oczka pokryte dokładnie', () => {
+  for (const [styl] of wszystkie()) {
+    const m = rekord(styl);
+    const u0 = zCelami(m), u = zLz(m);
+    for (const r of ['kwartal', 'zespol', 'kompleks', 'arkologia', 'wieza', 'ccg']) {
+      assert.equal(u.pozycje.filter((p) => p.rodzaj === r).length, 0, `${styl}: zostało ${r}`);
+      assert.equal(u.liczby[r] || 0, 0, `${styl}: liczby.${r}`);
+    }
+    // oczka zajęte przed podmianą = oczka pokryte budowlami łączonymi (każde dokładnie raz)
+    const przed = new Map();
+    const dodaj = (mapa, k) => mapa.set(k, (mapa.get(k) || 0) + 1);
+    for (const p of u0.pozycje) {
+      const [a, b] = wOczkach(u0, p);
+      if (p.rodzaj === 'kwartal') dodaj(przed, `${Math.round(a)},${Math.round(b)}`);
+      else if (p.rodzaj === 'zespol') for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) dodaj(przed, `${Math.round(a - 0.5) + i},${Math.round(b - 0.5) + j}`);
+      else if (p.rodzaj === 'kompleks' || p.rodzaj === 'arkologia') for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) dodaj(przed, `${Math.round(a) + i},${Math.round(b) + j}`);
+    }
+    const po = new Map();
+    for (const p of u.pozycje.filter((q) => q.rodzaj === 'lz')) {
+      const [a, b] = wOczkach(u, p);
+      const [nu, nv] = p.oczka;
+      const a0 = a - (nu - 1) / 2, b0 = b - (nv - 1) / 2;
+      // budowla na oczkach: róg prostokąta oczek w całkowitych indeksach
+      assert.ok(Math.abs(a0 - Math.round(a0)) < 1e-3 && Math.abs(b0 - Math.round(b0)) < 1e-3, `${styl}: ${p.model} poza oczkami (${a}, ${b})`);
+      for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) dodaj(po, `${Math.round(a0) + i},${Math.round(b0) + j}`);
+    }
+    assert.deepEqual([...po.keys()].sort(), [...przed.keys()].sort(), `${styl}: pokryte oczka różne od zajętych przed podmianą`);
+    for (const [k, n] of po) assert.equal(n, 1, `${styl}: oczko ${k} pokryte ${n} razy`);
+    assert.equal(u.liczby.lz.razem, u.pozycje.filter((p) => p.rodzaj === 'lz').length);
+  }
+});
+
+test('lz: płyty nie nachodzą na siebie ani na pola celów; obrót 0 / π względem siatki; rozmiar wg rodzaju', () => {
+  for (const [styl] of wszystkie()) {
+    const m = rekord(styl);
+    const u = zLz(m);
+    const [ux, uy] = u.siatka.u;
+    const lz = u.pozycje.filter((p) => p.rodzaj === 'lz');
+    const ROZMIAR = { kwartal: ['1,1'], landmark: ['1,1'], megabudynek: ['2,1', '2,2'], centrum: ['2,2'] };
+    // prostokąty płyt w układzie siatki (obrót 0 / π — osie płyty wzdłuż u i v)
+    const pr = lz.map((p) => {
+      const c = Math.cos(p.obrot), s = Math.sin(p.obrot);
+      assert.ok(Math.abs(Math.abs(c * ux + s * uy) - 1) < 1e-4, `${styl}: ${p.model} obrót nie 0 / π`);
+      assert.ok(ROZMIAR[p.lz].includes(p.oczka.join(',')), `${styl}: ${p.lz} na ${p.oczka}`);
+      const ref = MODELE_LZ.find((q) => q.nazwa === p.model);
+      assert.deepEqual(p.rzut, ref.rzut);
+      assert.deepEqual(p.oczka, ref.oczka);
+      assert.equal(p.k, 1);
+      const [a, b] = wOczkach(u, p);
+      return { p, u: a * OCZKO[0], v: b * OCZKO[1], hu: p.rzut[0] / 2, hv: p.rzut[1] / 2 };
+    });
+    // nachodzenie: siatka kubełków 1 km
+    const kub = new Map();
+    for (const r of pr) {
+      const k = `${Math.floor(r.u / 1000)},${Math.floor(r.v / 1000)}`;
+      if (!kub.has(k)) kub.set(k, []);
+      kub.get(k).push(r);
+    }
+    for (const r of pr) {
+      const ku = Math.floor(r.u / 1000), kv = Math.floor(r.v / 1000);
+      for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const q of kub.get(`${ku + i},${kv + j}`) || []) {
+        if (q === r) continue;
+        const nachodzi = Math.abs(q.u - r.u) < q.hu + r.hu - 0.01 && Math.abs(q.v - r.v) < q.hv + r.hv - 0.01;
+        assert.ok(!nachodzi, `${styl}: płyty ${r.p.model} i ${q.p.model} nachodzą`);
+      }
+      // pola celów: odległość środka celu od prostokąta płyty większa niż promień celu
+      for (const t of u.cele) {
+        const c = Math.cos(r.p.obrot), s = Math.sin(r.p.obrot);
+        const dx = t.x - r.p.x, dy = t.y - r.p.y;
+        const lu = Math.abs(dx * c + dy * s), lv = Math.abs(-dx * s + dy * c);
+        assert.ok(Math.hypot(Math.max(0, lu - r.hu), Math.max(0, lv - r.hv)) > t.r, `${styl}: ${r.p.model} na polu celu ${t.kind}`);
+      }
+    }
+  }
+});
+
+test('lz: w dużym mieście wszystkie rodzaje i modele ze spisu; sąsiednie kwartały różnych modeli', () => {
+  const u = zLz(rekord('neon'));
+  for (const r of ['kwartal', 'landmark', 'megabudynek', 'centrum']) assert.ok(u.liczby.lz.rodzaje[r] > 0, `brak rodzaju ${r}`);
+  for (const m of MODELE_LZ) assert.ok(u.liczby.lz.modele[m.nazwa] > 0, `brak modelu ${m.nazwa}`);
+  const male = new Map();
+  for (const p of u.pozycje) {
+    if (p.rodzaj !== 'lz' || p.oczka[0] !== 1) continue;
+    const [a, b] = wOczkach(u, p);
+    male.set(`${Math.round(a)},${Math.round(b)}`, p.model);
+  }
+  let rowne = 0;
+  for (const [k, mdl] of male) {
+    const [i, j] = k.split(',').map(Number);
+    for (const [da, db] of [[1, 0], [0, 1]]) if (male.get(`${i + da},${j + db}`) === mdl) rowne++;
+  }
+  assert.equal(rowne, 0, `sąsiednie oczka z tym samym modelem: ${rowne}`);
+  // landmark: rzadko (kilka procent kwartałów) i tylko jako budowla jednego oczka
+  const nL = u.liczby.lz.rodzaje.landmark, nK = u.liczby.lz.rodzaje.kwartal;
+  assert.ok(nL < 0.05 * nK, `landmarków ${nL} na ${nK} kwartałów`);
+});
+
+test('lz: dwa modele na kategorię dużych budowli — stykające się bokiem budowle tej samej kategorii różnią się modelem', () => {
+  // tabela 20 modeli: po dwa megabudynki 2 × 1, megabudynki 2 × 2, centra i landmarki
+  const modele = [
+    ...MODELE_LZ,
+    { nazwa: 'lz-landmark-02', rodzaj: 'landmark', oczka: [1, 1], rzut: [224, 154] },
+    { nazwa: 'lz-mega-03', rodzaj: 'megabudynek', oczka: [2, 1], rzut: [474, 154] },
+    { nazwa: 'lz-mega-04', rodzaj: 'megabudynek', oczka: [2, 2], rzut: [474, 334] },
+    { nazwa: 'lz-centrum-02', rodzaj: 'centrum', oczka: [2, 2], rzut: [474, 334] }
+  ];
+  let pary = 0, rowne = 0;
+  for (const styl of ['neon', 'ziemski', 'monument']) {
+    const u = zLz(rekord(styl), modele);
+    for (const m of modele) if (styl === 'neon') assert.ok(u.liczby.lz.modele[m.nazwa] > 0, `brak modelu ${m.nazwa}`);
+    const oczka = new Map();
+    for (const p of u.pozycje) {
+      if (p.rodzaj !== 'lz' || p.oczka[0] * p.oczka[1] === 1) continue;
+      const [a, b] = wOczkach(u, p);
+      const a0 = Math.round(a - (p.oczka[0] - 1) / 2), b0 = Math.round(b - (p.oczka[1] - 1) / 2);
+      for (let da = 0; da < p.oczka[0]; da++) for (let db = 0; db < p.oczka[1]; db++) oczka.set(`${a0 + da},${b0 + db}`, p);
+    }
+    const widziane = new Set();
+    for (const [k, p] of oczka) {
+      const [i, j] = k.split(',').map(Number);
+      for (const [da, db] of [[1, 0], [0, 1]]) {
+        const q = oczka.get(`${i + da},${j + db}`);
+        if (!q || q === p || q.lz !== p.lz || q.oczka.join() !== p.oczka.join()) continue;
+        const id = `${p.x},${p.y},${q.x},${q.y}`;
+        if (widziane.has(id)) continue;
+        widziane.add(id);
+        pary++;
+        if (q.model === p.model) rowne++;
+      }
+    }
+  }
+  assert.ok(pary > 30, `styków dużych budowli tej samej kategorii: ${pary}`);
+  // dwa modele nie zawsze wystarczą (budowla między dwiema o różnych modelach) — dopuszczalne pojedyncze przypadki
+  assert.ok(rowne <= 0.05 * pary, `styki z tym samym modelem: ${rowne} z ${pary}`);
+});
+
+test('lz: zapas — bez megabudynków i centrum same kwartały; bez kwartałów tryb wyłączony', () => {
+  const m = rekord('neon');
+  const tylkoK = MODELE_LZ.filter((x) => x.rodzaj === 'kwartal');
+  const u = zLz(m, tylkoK);
+  const lz = u.pozycje.filter((p) => p.rodzaj === 'lz');
+  assert.ok(lz.length > 2000);
+  for (const p of lz) { assert.equal(p.lz, 'kwartal'); assert.deepEqual(p.oczka, [1, 1]); }
+  // pełna tabela: ta sama liczba pokrytych oczek
+  const pelna = zLz(m);
+  const oczek = (w) => w.pozycje.filter((p) => p.rodzaj === 'lz').reduce((s, p) => s + p.oczka[0] * p.oczka[1], 0);
+  assert.equal(oczek(u), oczek(pelna));
+  // bez centrum: centrum nie występuje, jego pola — kwartały (reszta rodzajów jest)
+  const bezC = zLz(m, MODELE_LZ.filter((x) => x.rodzaj !== 'centrum'));
+  assert.equal(bezC.liczby.lz.rodzaje.centrum || 0, 0);
+  assert.ok(bezC.liczby.lz.rodzaje.megabudynek > 0);
+  assert.equal(oczek(bezC), oczek(pelna));
+  // bez kwartałów: tryb wyłączony, układ jak bez lz
+  const bezK = zLz(m, MODELE_LZ.filter((x) => x.rodzaj !== 'kwartal'));
+  assert.match(bezK.lzUwaga, /kwarta/);
+  assert.deepEqual(bezK.pozycje, zCelami(m).pozycje);
+});
+
+test('lz: trafienie budowli wg rzutu płyty z tabeli', () => {
+  const r2 = HIT_RADIUS_KM * 1000, r1 = r2 * HIT_DAMAGE_REACH;
+  const b = { rodzaj: 'lz', x: 0, y: 0, obrot: 0, r: 290, rzut: [474, 334] };
+  assert.equal(szkodaKlocka(b, 0, 0, r2, r1), 2);
+  assert.equal(szkodaKlocka(b, 474 / 4 + r2 - 1, 0, r2, r1), 2, 'krater sięga wewnętrznej połowy płyty');
+  assert.equal(szkodaKlocka(b, 474 / 4 + r2 + 1, 0, r2, r1), 1);
+  assert.equal(szkodaKlocka(b, 237 + r1 + 1, 0, r2, r1), 0);
+  assert.equal(szkodaKlocka(b, 0, 167 + r1 + 1, r2, r1), 0);
+  const k = { rodzaj: 'lz', x: 0, y: 0, obrot: Math.PI, r: 136, rzut: [224, 154] };
+  assert.equal(szkodaKlocka(k, 0, 77 + r1 - 1, r2, r1), 1);
+});
+
+test('lz: spis z dysku (dema/budynki-miasta/lz/spis.json) ma kształt umowy ccg-2, pliki modeli są', async () => {
+  const { readFileSync, existsSync } = await import('node:fs');
+  const { sprawdzSpisLz } = await import('../dema/budynki-miasta/lz.js');
+  const kat = new URL('../dema/budynki-miasta/lz/', import.meta.url);
+  const spis = JSON.parse(readFileSync(new URL('spis.json', kat), 'utf8'));
+  const { modele, bledy } = sprawdzSpisLz(spis);
+  assert.deepEqual(bledy, []);
+  assert.ok(modele.length >= 1);
+  assert.ok(modele.some((m) => m.rodzaj === 'kwartal'), 'spis bez kwartału');
+  for (const m of modele) {
+    for (const f of [`${m.nazwa}.glb`, `${m.nazwa}.json`]) assert.ok(existsSync(new URL(f, kat)), `brak pliku ${f}`);
+    const r = JSON.parse(readFileSync(new URL(`${m.nazwa}.json`, kat), 'utf8'));
+    // pliki tekstur wg JSON-a modelu (KTX2 albo JPG) — szczegóły w budynkiMiastaTekstury.test.mjs
+    for (const k of ['albedo', 'emisja', 'orm']) assert.ok(existsSync(new URL(r.tekstury[k].plik, kat)), `brak pliku ${r.tekstury[k].plik}`);
+    assert.equal(r.rodzaj, m.rodzaj, `${m.nazwa}: rodzaj w JSON`);
+    assert.deepEqual(r.oczka, m.oczka, `${m.nazwa}: oczka w JSON`);
+    assert.ok(Number.isFinite(r.emisjaSkala), `${m.nazwa}: emisjaSkala`);
+  }
+  // wzorcowa tabela przechodzi sprawdzenie; zły wpis odrzucony
+  assert.equal(sprawdzSpisLz({ umowa: 'ccg-2', modele: MODELE_LZ }).modele.length, 16);
+  assert.equal(sprawdzSpisLz({ umowa: 'ccg-2', modele: [{ nazwa: 'lz-x', rodzaj: 'centrum', oczka: [2, 1], rzut: [474, 154] }] }).modele.length, 0);
+});

@@ -146,7 +146,8 @@ test('warstwa handlu: dane na żądanie, rysunek tras i portów, panel', async (
 });
 
 test('kadry (W5): karta w terminalu, kontrakty z oferty portu, ludzie poza kartą „Handel”', () => {
-  assert.ok(src.includes("{ id: 'crew', label: 'KADRY', key: '6' }"), 'zakładka KADRY pod klawiszem 6');
+  // klawisz 5 od 2026-12-02 (zakładka INFRASTRUCTURE usunięta — Kadry przesunęły się z 6)
+  assert.ok(src.includes("{ id: 'crew', label: 'KADRY', key: '5' }"), 'zakładka KADRY pod klawiszem 5');
   assert.ok(src.includes('id="tab-crew"'), 'panel karty w drzewie terminalu');
   assert.ok(/function updateCrewCards\(station\)[\s\S]*trafficV2\?\.getWorkforce/.test(src), 'karta czyta obsadę z mostu');
   assert.ok(/function updateCrewCards\(station\)[\s\S]*getTradeOffer\(station, 'workforce'\)/.test(src),

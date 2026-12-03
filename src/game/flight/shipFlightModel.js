@@ -22,7 +22,7 @@
 // czyta je co tick, a nadmiar ponad limit wygasza z `decel` / `turnAccel`.
 
 import { SHIP_FLIGHT_CLASS_DEFAULTS, SHIP_FLIGHT_SPECS } from '../../data/shipFlightSpecs.js';
-import { resolveEntityHullProfileId } from '../../data/ships.js';
+import { resolveEntityHullProfileId, npcFlightHullId } from '../../data/ships.js';
 import { composeShipThrusterCommand, updateShipThrusterState } from './thrusterModel.js';
 import { stepEngineIgnition, engineThrustScale } from '../engineIgnition.js';
 
@@ -102,7 +102,8 @@ export function resolveShipFlightHullId(entity) {
   if (!entity || entity.fighter) return null;
   const type = String(entity.type || '').toLowerCase();
   if (NON_SHIP_TYPE_RE.test(type)) return null;
-  const hullId = resolveEntityHullProfileId(entity);
+  // NPC na ramie zastępczej (ships.js: pirat na kadłubie TN, superkapitał na ramie flagowca) lata osiągami dawnego kadłuba.
+  const hullId = npcFlightHullId(entity, resolveEntityHullProfileId(entity));
   if (!SHIP_FLIGHT_SPECS[hullId]) return null;
   if (hullId === 'atlas') {
     const frame = String(entity.shipFrame || entity.activeHullId || '').toLowerCase();

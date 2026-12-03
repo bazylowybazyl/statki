@@ -17,6 +17,11 @@
 //   --ccg     1 | 2 (z --miasto): PRÓBA wież z kupionego generatora — zespoły (1) i także kompleksy (2); dokłada kadry
 //             ccg, ccg-noc (kwartał wież generatora z bliska); --out …/miasto-<zestaw>[-<styl>]-ccg<n>
 //   --arkusz ccg — sześć wież generatora w rzędzie (01, 01p, 02…05), dzień i noc
+//   --lz      1 (z --miasto): BUDOWLE ŁĄCZONE (umowa ccg-2, spis dema/budynki-miasta/lz/spis.json) zamiast kwartałów,
+//             zespołów, kompleksów i arkologii; dokłada kadry lz, lz-noc (kwartały łączone najbliżej środka, kilka
+//             oczek) i lz-mega, lz-mega-noc (megabudynek / centrum najbliżej środka z otoczeniem);
+//             --out …/miasto-<zestaw>[-<styl>]-lz; nie razem z --ccg
+//   --arkusz lz — wszystkie modele ze spisu lz (kwartały po 5 w rzędzie, duże budowle osobno), dzień i noc
 //   --miasto  miasto z brył (strona ?miasto=1, krok 3a): kadry dzien, noc (środek miasta), nabrzeze (dzień, przy
 //             brzegu), przeglad (dzień, kadr ~10 km — kilka dzielnic naraz, okno zabudowy 5,6 km), styk / styk-noc
 //             (z bliska: ulica między dwoma sąsiednimi kompleksami jednej dzielnicy — kładki), srodmiescie (kapitol
@@ -63,13 +68,19 @@ const KADRY_MIASTA = Object.freeze({
   // próba ccg (tylko z --ccg): kwartał wież generatora najbliżej środka miasta, z bliska
   ccg: [{ pora: 'dzien', miejsce: 'ccg', zoom: 2.2 }, false],
   'ccg-noc': [{ pora: 'noc', miejsce: 'ccg', zoom: 2.2 }, false],
+  // budowle łączone (tylko z --lz): kwartały najbliżej środka (~1 km kadru — kilka oczek), megabudynek / centrum
+  // najbliżej środka z otoczeniem (~1,6 km kadru)
+  lz: [{ pora: 'dzien', miejsce: 'lz', zoom: 1.6 }, false],
+  'lz-noc': [{ pora: 'noc', miejsce: 'lz', zoom: 1.6 }, false],
+  'lz-mega': [{ pora: 'dzien', miejsce: 'lz-mega', zoom: 1.0 }, false],
+  'lz-mega-noc': [{ pora: 'noc', miejsce: 'lz-mega', zoom: 1.0 }, false],
   'po-trafieniach-noc': [{ pora: 'noc', miejsce: 'trafienia' }, true],
   'po-trafieniach-dzien': [{ pora: 'dzien', miejsce: 'trafienia' }, true]
 });
 const ZESTAWY = ['neon', 'terra', 'mars', 'zlom'];
 const STYLE_MIASTA = ['neon', 'ziemski', 'monument'];
 /** Arkusze strony poza pełnym (`?arkusz=<nazwa>`, dema/budynki-miasta.js `ARKUSZE`). */
-const ARKUSZE = ['cele', 'wieze', 'arkologie', 'kwartaly', 'nabrzeza', 'kompleksy', 'zespoly', 'ccg'];
+const ARKUSZE = ['cele', 'wieze', 'arkologie', 'kwartaly', 'nabrzeza', 'kompleksy', 'zespoly', 'ccg', 'lz'];
 
 class Blad extends Error { constructor(m, kod = KOD.BLAD) { super(m); this.kod = kod; } }
 
@@ -108,16 +119,20 @@ function konfiguracja() {
   const rozm = /^(\d{3,5})x(\d{3,5})$/i.exec(String(args.rozm || (arkusz ? '2400x1500' : '1600x1000')));
   if (!rozm) throw new Blad('--rozm: <szer>x<wys>', KOD.UZYCIE);
   const ZNANE = miasto ? KADRY_MIASTA : KADRY;
-  const domyslneKadry = Object.keys(ZNANE).filter((k) => !miasto || !k.startsWith('ccg') || (args.ccg !== undefined && Number(args.ccg) > 0));
+  const lz = args.lz !== undefined && !/^(0|false|nie)$/i.test(String(args.lz));
+  if (lz && !miasto) throw new Blad('--lz tylko z --miasto (arkusz budowli łączonych: --arkusz lz)', KOD.UZYCIE);
+  const domyslneKadry = Object.keys(ZNANE).filter((k) => !miasto
+    || ((!k.startsWith('ccg') || (args.ccg !== undefined && Number(args.ccg) > 0)) && (!k.startsWith('lz') || lz)));
   const kadry = String(args.kadry || domyslneKadry.join(',')).split(',').map((s) => s.trim()).filter(Boolean);
   const obce = kadry.filter((k) => !ZNANE[k]);
   if (obce.length || !kadry.length) throw new Blad(`--kadry: znane ${Object.keys(ZNANE).join(', ')}`, KOD.UZYCIE);
   const ccg = args.ccg !== undefined ? Number(args.ccg) | 0 : 0;
   if (ccg && !miasto) throw new Blad('--ccg tylko z --miasto', KOD.UZYCIE);
   if (ccg < 0 || ccg > 2) throw new Blad('--ccg: 0 | 1 | 2', KOD.UZYCIE);
-  const outMiasta = `miasto-${zestaw}${stylMiasta !== 'neon' ? `-${stylMiasta}` : ''}${ccg ? `-ccg${ccg}` : ''}`;
+  if (lz && ccg) throw new Blad('--lz razem z --ccg (strona pomija ccg przy lz)', KOD.UZYCIE);
+  const outMiasta = `miasto-${zestaw}${stylMiasta !== 'neon' ? `-${stylMiasta}` : ''}${ccg ? `-ccg${ccg}` : ''}${lz ? '-lz' : ''}`;
   return {
-    model, arkusz, rodzajArkusza, miasto, zestaw, stylMiasta, ccg, W: Number(rozm[1]), H: Number(rozm[2]), kadry,
+    model, arkusz, rodzajArkusza, miasto, zestaw, stylMiasta, ccg, lz, W: Number(rozm[1]), H: Number(rozm[2]), kadry,
     obrot: args.obrot !== undefined ? Number(args.obrot) : 30,
     widok: args.widok !== undefined ? czytajJson(args.widok, 'widok') : {},
     query: args.query !== undefined ? String(args.query).replace(/^[?&]+/, '') : '',
@@ -215,6 +230,7 @@ async function przebieg() {
   if (cfg.arkusz) q.push(`arkusz=${cfg.rodzajArkusza === 'pelny' ? '1' : cfg.rodzajArkusza}`);
   if (cfg.miasto) q.push('miasto=1', `zestaw=${cfg.zestaw}`, `styl=${cfg.stylMiasta}`);
   if (cfg.ccg) q.push(`ccg=${cfg.ccg}`);
+  if (cfg.lz) q.push('lz=1');
   if (cfg.model) q.push(`model=${encodeURIComponent(cfg.model)}`);
   if (cfg.query) q.push(cfg.query);
   const adres = `${vite.base}/${STRONA}?${q.join('&')}`;
@@ -261,7 +277,7 @@ async function przebieg() {
     if (cfg.miasto) {
       const st = JSON.parse(await ev(`JSON.stringify(${HAK}.stats())`));
       const o = st.miasto.okno;
-      raport.kadry[nazwa].miasto = { ccg: st.miasto.ccg, instancje: o.instancje, trojkatyWOknie: o.trojkaty, siatkiZInstancjami: o.siatkiZInstancjami, lampy: o.lampy, rysunki: st.klatka.rysunki, trojkatyKlatki: st.klatka.trojkaty, renderCpuMs: st.klatka.renderCpuMs, okno: [o.x, o.y], stany: st.miasto.stany, obrona: st.miasto.obrona };
+      raport.kadry[nazwa].miasto = { ccg: st.miasto.ccg, lz: st.miasto.lz, instancje: o.instancje, trojkatyWOknie: o.trojkaty, siatkiZInstancjami: o.siatkiZInstancjami, lampy: o.lampy, rysunki: st.klatka.rysunki, trojkatyKlatki: st.klatka.trojkaty, renderCpuMs: st.klatka.renderCpuMs, okno: [o.x, o.y], stany: st.miasto.stany, obrona: st.miasto.obrona };
       console.log(`  okno (${o.x}, ${o.y}): instancje ${o.instancje}, trójkąty ${o.trojkaty}, siatki ${o.siatkiZInstancjami}, rysunki ${st.klatka.rysunki}, lampy ${o.lampy}`);
     }
     console.log(`zrzut ${nazwa}: jasność ${obraz.jasnosc} przepalone ${obraz.przepalone}`);

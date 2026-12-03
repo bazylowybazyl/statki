@@ -17,7 +17,7 @@ export const ASTEROID_TYPES = ['iron', 'copper', 'silicon', 'titan', 'crystal', 
 /**
  * Typy z widm prawdziwych planetoid (2026-10-12, docs/PLAN-pas-realizm.md § Typy) — rudy pola
  * nowego pasa (src/game/asteroidRockKinds.js: indeksy 9–13 ROCK_TYPES, po 'rock' i 'energy').
- * Osobna lista, bo ASTEROID_TYPES ma tekstury PNG dawnego pola (ASTEROID_TEXTURE_FILES):
+ * Osobna lista, bo ASTEROID_TYPES to rudy dawnego pola (jego tekstury PNG usunięte 2026-12-02):
  *   carbon    — C, chondryt węglisty (Bennu, Ryugu): ciemna, porowata; węgiel, organika, woda związana;
  *   metal     — M, żelazo-nikiel (Psyche): nikiel z kobaltem;
  *   basalt    — V, bazalt Westy (HED): piroksen, plagioklaz, ilmenit — tytan;
@@ -64,71 +64,6 @@ export const SIZE_CLASS = {
   L:   { hp: 1000,  scale: 680,  yield: 16, variants: 3, splitInto: { size: 'M', count: 2 } },
   BIG: { hp: 4500,  scale: 1500, yield: 64, variants: 1, splitInto: { size: 'L', count: 2 } },
 };
-
-/**
- * Mapowanie type+size+variantIndex -> bazowa nazwa pliku PNG (bez ścieżki i rozszerzenia).
- * Ręcznie naprawione literówki w nazwach plików assetów:
- *   - 'coperm2'    (zamiast copperm2)
- *   - 'cyrystals2' (zamiast crystals2)
- *   - 'crystallm3' (zamiast crystalm3)
- */
-export const ASTEROID_TEXTURE_FILES = {
-  iron: {
-    S:   ['irons1', 'irons2', 'irons3'],
-    M:   ['ironm1', 'ironm2', 'ironm3'],
-    L:   ['ironl1', 'ironl2', 'ironl3'],
-    BIG: ['ironbig1'],
-  },
-  copper: {
-    S:   ['coppers1', 'coppers2', 'coppers3'],
-    M:   ['copperm1', 'coperm2', 'copperm3'],         // 'coperm2' - typo w assetach
-    L:   ['copperl1', 'copperl2', 'copperl3'],
-    BIG: ['copperbig1'],
-  },
-  silicon: {
-    S:   ['silicons1', 'silicons2', 'silicons3'],
-    M:   ['siliconm1', 'siliconm2', 'siliconm3'],
-    L:   ['siliconl1', 'siliconl2', 'siliconl3'],
-    BIG: ['siliconbig1'],
-  },
-  titan: {
-    S:   ['titans1', 'titans2', 'titans3'],
-    M:   ['titanm1', 'titanm2', 'titanm3'],
-    L:   ['titanl1', 'titanl2', 'titanl3'],
-    BIG: ['titanbig1'],
-  },
-  crystal: {
-    S:   ['crystals1', 'cyrystals2', 'crystals3'],    // 'cyrystals2' - typo
-    M:   ['crystalm1', 'crystalm2', 'crystallm3'],    // 'crystallm3' - typo
-    L:   ['crystall1', 'crystall2', 'crystall3'],
-    BIG: ['crystalbig1'],
-  },
-  ice: {
-    S:   ['ices1', 'ices2', 'ices3'],
-    M:   ['icem1', 'icem2', 'icem3'],
-    L:   ['icel1', 'icel2', 'icel3'],
-    BIG: ['icebig1'],
-  },
-  uran: {
-    S:   ['urans1', 'urans2', 'urans3'],
-    M:   ['uranm1', 'uranm2', 'uranm3'],
-    L:   ['uranl1', 'uranl2', 'uranl3'],
-    BIG: ['uranbig1'],
-  },
-};
-
-export const ASTEROID_TEXTURE_BASE_PATH = 'src/assets/asteroids/';
-
-/**
- * Limit liczby wariantów wizualnych per (typ, rozmiar). Mamy 3 warianty PNG na S/M/L
- * (i 1 na BIG), ale każdy wariant = osobna InstancedMesh + osobna tekstura w VRAM
- * + osobny draw call. Przy 500k asteroid 70 draw calli x ~100µs WebGL overhead =
- * ~7ms/klatkę. Z MAX_VARIANTS=1: 28 pul → 28 draw calli → ~3ms.
- *
- * Wariant 0 zawsze ładowany, kolejne tylko gdy MAX_VARIANTS_PER_SIZE >= 2/3.
- * Bumpnij do 3 jeśli wydajność pozwoli.
- */
-export const MAX_VARIANTS_PER_SIZE = 1;
 
 /**
  * Strefy (pasy) asteroid w układzie. Wzorowane na realnym rozmieszczeniu:
@@ -347,24 +282,3 @@ export function pickWeighted(distribution, rng) {
   return keys[keys.length - 1];
 }
 
-export function texturePath(type, size, variantIndex) {
-  const variants = ASTEROID_TEXTURE_FILES[type]?.[size];
-  if (!variants || variants.length === 0) return null;
-  const v = variants[variantIndex % variants.length];
-  return `${ASTEROID_TEXTURE_BASE_PATH}${v}.png`;
-}
-
-/**
- * Wszystkie nazwy plików asteroid (do ewentualnego preloadu).
- */
-export function getAllTextureFilenames() {
-  const out = [];
-  for (const type of ASTEROID_TYPES) {
-    for (const size of ASTEROID_SIZES) {
-      for (const v of ASTEROID_TEXTURE_FILES[type][size]) {
-        out.push(`${ASTEROID_TEXTURE_BASE_PATH}${v}.png`);
-      }
-    }
-  }
-  return out;
-}

@@ -33,6 +33,7 @@ import {
   transformNormalToView, uniform, varying, varyingProperty, vec2, vec3, vec4
 } from 'three/tsl';
 import { NASTAWY_ZLOMU, WIERSZE_ZLOMU as WZ, WIERSZE_BRYLY as WB, ODRZUT_TAU } from '../fizyka/zlom.js';
+import { WIERSZE_RAN } from '../fizyka/rany.js';
 
 export const RODZAJE = Object.freeze(['pancerz', 'metal', 'emisja']);
 
@@ -73,8 +74,23 @@ export const BRYLY_NA_OKRET = 512;
  */
 export const NASTAWY_ZYWE = Object.freeze({
   zawias: 1.1,         // uniesienie wolnej krawędzi płyty przy dziurze: × bok komórki × h(h + 0,35) / 1,35 (h — bliskość dziury 0…1,2)
-  zarMoc: 3.2,         // szczyt HDR żaru świeżego brzegu rany (próg bloomu 0,9 — świeci tylko kilka klatek)
-  zarTempo: 3.2,       // 1/s — żar gaśnie e^(−t · tempo): po 1 s ~4%
+  zarMoc: 3.2,         // (dawny żar, ?zar=1) szczyt HDR żaru świeżego brzegu rany (próg bloomu 0,9 — świeci tylko kilka klatek)
+  zarTempo: 3.2,       // (dawny żar) 1/s — żar gaśnie e^(−t · tempo): po 1 s ~4%
+  // ŻAR RAN (nowy, domyślny; `zarNowy` 0 — dawny żar co do wartości): TEMPERATURA brzegu w skali żaru mapy ran gry
+  // (`src/3d/hullDamageMap.tsl.js`): barwa ciała czarnego (`barwaZaru`: biel ~10 HDR od T ≈ 3, żółć, pomarańcz ~1,
+  // wiśnia < 0,5), stygnięcie dH/dt = −(B·H + A)·H (wzór zamknięty — `cieploRany`) i krótki błysk na wierzchu
+  zarNowy: 1,          // 1 — nowy żar, 0 — dawny (strona: ?zar=1); jeden graf, wybór uniformem
+  zarH0: 4.0,          // temperatura świeżego brzegu (biel)
+  zarA: 0.22,          // 1/s — długi ogon stygnięcia (pomarańcz ~1 s, wiśnia po 3–4 s, ciemny metal po ~8 s)
+  zarB: 1.3,           // szybkie zejście z bieli (biel → żółć w ~0,3 s, pomarańcz ~0,5 s; jak mapa ran gry)
+  zarBlysk: 3.0,       // błysk rozdarcia (dodatkowa temperatura)…
+  zarBlyskTau: 0.12,   // …gasnący e^(−t / τ) [s] (biały rdzeń z bloomem przez ~0,2–0,4 s)
+  zarPas: 0.2,         // pas żaru przy brzegu: pole martwych komórek od tej wartości do 0,5 (≈ 0,3 boku komórki, ~4,5 j.)
+  zarPlamy: 0.75,      // nierówność: gorące plamy (szum ~6 j., dryfuje) i żyłki (grzbiety szumu ~2 j.)
+  zarWnetrze: 0.5,     // przekrój (warstwy szkieletu, systemów i rdzenia): żar słabszy i tylko w plamach — rozdarty metal,
+                       //   nie równe szczeble kratownicy
+  zarZlom: 0.75,       // najwyższa temperatura rozdartych krawędzi odłamków (bryły, sterta, arkusze; pasmo barwy ~0,5–1,8 HDR)
+  zarZlomTempo: 1.8,   // odłamki stygną tyle razy szybciej niż brzeg rany
   postrzep: 0.24,      // amplituda szumu poszarpanego brzegu (w jednostkach pola dziury 0…1; 0 — brzeg po liniach komórek)
   osmalenie: 0.82,     // siła osmalenia przy brzegu dziury (barwa → sadza)
   zycieMin: 1.0,       // s — najkrótsze życie kawałka
@@ -139,6 +155,20 @@ export const NASTAWY_ZYWE = Object.freeze({
   arkuszPostrzep: 0.12, // poszarpanie obrysu arkusza [× bok] (na zewnątrz, z haszu wierzchołka obrysu)
   arkuszKraw: 1.3,     // jasność krawędzi cięcia arkusza (goły metal × tyle; płyty stylu 4 — 0,8)
   arkuszSadza: 0.5,    // brud i sadza na arkuszach: 45% równo + plamy ~1 komórki (pokład na arkuszu i lico arkusza; krawędź cięcia bez)
+  // STOPNIE ZNISZCZENIA (`fizyka/rany.js`, bufor `s3dRany`): pole stopnia F (dwuliniowo ze środków żywych komórek tego
+  // samego ciała) + szum brzegu; pancerz, detal i emisja nad wysokością podziału komórki znikają od F > 0,5, systemy od
+  // F > 1,5; martwa komórka (złom, bryły, płatki) — wg stopnia sprzed śmierci, bez pola. Bufor zerowy (bez ran) — 0.
+  ranyPostrzep: 0.3,   // amplituda szumu granicy stopni (w stopniach; ~±0,3 boku komórki, oktawa ~5 j.)
+  ranyOsmal: 0.12,     // osmalenie odsłoniętego wnętrza w stopniu 1…
+  ranyOsmal2: 0.3,     // …i dodatkowo × (F − 0,5) (stopień 2 ciemniejszy)
+  ranyOsmalBrzeg: 0.55, // osmalenie pancerza przy brzegu zerwania (pas, w którym płyta została)
+  ranyZar: 0.45,       // temperatura brzegu zerwania × średnia temperatura świeżych stopni sąsiadów (`cieploRany`)
+  ranyZarWnetrze: 0.35, // …i plam we wnętrzu zerwanej komórki (× `zarWnetrze`, tylko gorące plamy szumu)
+  ranyPas: 0.22,       // pas żaru przy granicy stopnia (w stopniach pola F)
+  ranyOsmalDno: 0.5,   // osmalenie dolnego pancerza (dna) pod zerwanym pokładem — ciemne tło, na którym widać kratownicę
+  ranyGoly: 0.35,       // odsłonięta kratownica: barwa ku gołemu metalowi (`golyMetal`) — nie ginie w cieniu (systemy — swoja barwa)
+  ranySwiatlo: 0.12,   // światło otoczenia odsłoniętego wnętrza (× albedo; dno — połowa) — kratownica i systemy nie są czarne
+  ranyAo: 0.6,         // zdjęcie AO z wierzchołków odsłoniętego wnętrza (AO zamkniętego kadłuba)
 });
 
 /**
@@ -440,9 +470,11 @@ function wezlyZywe(S, najblizsze, G, giecie, zNormalna) {
   const uTryb = uniform(0).onObjectUpdate(({ object }) => (object && Number.isFinite(object.userData.s3dTryb) ? object.userData.s3dTryb : 0));
   // kod warstwy siatki (`fizyka/zlom.js`, KOD_WARSTWY: 0–2 powłoka, 3–5 wnętrze) — styl 2 dzieli bryłę po warstwie
   const uWarstwa = uniform(0).onObjectUpdate(({ object }) => (object && Number.isFinite(object.userData.s3dWarstwa) ? object.userData.s3dWarstwa : 0));
-  const { uSiatka, uSiatka2, uNaj, uCzas, Z, Zl, Br, uStyl } = G;
+  const { uSiatka, uSiatka2, uNaj, uCzas, Z, Zl, Br, uStyl, Rn } = G;
   const wiersz = (kom, r) => S.element(int(uBaza.add(kom).mul(WIERSZE).add(r).add(0.5)));
   const wierszZlomu = (kom, r) => Zl.element(int(uBaza.add(kom).mul(WIERSZE_ZLOMU).add(r).add(0.5)));
+  // stopnie zniszczenia (`fizyka/rany.js`): (stopień, czas zmiany, głębokość, 0) na komórkę
+  const wierszRany = (kom) => Rn.element(int(uBaza.add(kom).add(0.5)));
   const wierszBryly = (b, r) => Br.element(int(b.mul(WIERSZE_BRYLY).add(r).add(0.5)));
   const vN = zNormalna ? varyingProperty('vec3', 'v_s3dNormalna') : null;
   // ZŁOM i BRYŁY dla fragmentu: los rysowanej geometrii (0 — ciało / płatki, 1 — złom przy ranie, 2 — bryła,
@@ -1163,8 +1195,12 @@ function wezlyZywe(S, najblizsze, G, giecie, zNormalna) {
         hasz12(floor(piv.z.mul(19.0)).add(floor(piv.x.mul(5.0))), floor(piv.y.mul(23.0)).add(9.0))
       ), 'vec3');
       const zycie = zm(mix(Z.zycieMin, Z.zycieMax, hp.x));
-      // płatki: tylko komórki z losem PŁATKI (0 — także bez złomu, ?zlom=0)
-      const pokaz = zm(jest.mul(martwa).mul(step(-1e-3, t)).mul(step(t, zycie)).mul(step(r3.y, 0.5)));
+      // płatki: tylko komórki z losem PŁATKI (0 — także bez złomu, ?zlom=0); stopnie zniszczenia — także ŻYWA komórka
+      // z zerwanym pancerzem (wiersze 1–2: chwila, prędkość i poza zerwania): kawałki pancerza, detalu i emisji nad
+      // wysokością podziału komórki (zS) odlatują tym samym torem (bez ran wiersz 1 żywej ma −1e4 — nic nie widać)
+      const zSk = zm(wierszZlomu(kom, 3).x);
+      const plyta = zm(martwa.oneMinus().mul(step(uWarstwa, 2.5)).mul(step(zSk, kaw.z)));
+      const pokaz = zm(jest.mul(step(-1e-3, t)).mul(step(t, zycie)).mul(martwa.mul(step(r3.y, 0.5)).add(plyta)));
       const tt = zm(clamp(t, 0.0, zycie));
       // tor z oporem, a pierwsze ~0,1 s wolniej (tt / (tt + 0,06)): blacha najpierw się wgina i pęka, potem odlatuje
       const sTor = zm(float(1.0).sub(exp(tt.mul(Z.opor).negate())).div(max(Z.opor, 1e-3)).mul(tt.div(tt.add(0.06))));
@@ -1232,6 +1268,10 @@ function wezlyZywe(S, najblizsze, G, giecie, zNormalna) {
     const tx = zm(gx.sub(bx)), ty = zm(gy.sub(by));
     const O = zm(0.0), Hd = zm(0.0), Gz = zm(0.0);
     const Gz2 = zm(0.0);     // styl 2: żar z narastaniem (pierwsze ~0,1 s brzeg nie świeci — kawałki jeszcze go zasłaniają)
+    // NOWY ŻAR: nierówność brzegu (z położenia spoczynkowego — plamy dryfują wolno w czasie, żyłki stoją) i tempo
+    // stygnięcia piksela (gorące plamy i żyłki stygną wolniej — grubszy metal); suma temperatur martwych sąsiadów
+    const zp = zm(nierownoscZaru(vPoz, uCzas, Z), 'vec4');
+    const Tz = zm(0.0);
     const sas = [];
     for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) {
       const cx = bx.add(i), cy = by.add(j);
@@ -1246,6 +1286,7 @@ function wezlyZywe(S, najblizsze, G, giecie, zNormalna) {
       Hd.addAssign(w.mul(martwa));
       Gz.addAssign(w.mul(martwa).mul(exp(max(uCzas.sub(q1), 0.0).mul(Z.zarTempo).negate())));
       Gz2.addAssign(w.mul(martwa).mul(exp(max(uCzas.sub(q1), 0.0).mul(Z.zarTempo).negate())).mul(smoothstep(0.03, 0.16, uCzas.sub(q1))));
+      Tz.addAssign(w.mul(martwa).mul(cieploRany(uCzas.sub(q1).mul(zp.w), Z)));
       sas.push({ c, w, q0 });
     }
     const szum = zm(szum3(vPoz.mul(0.21)).mul(0.65).add(szum3(vPoz.mul(0.73).add(vec3(5.3, 1.7, 9.1))).mul(0.35)));
@@ -1305,6 +1346,65 @@ function wezlyZywe(S, najblizsze, G, giecie, zNormalna) {
     //   poprawny warunek i JEDEN szum (oktawa ~5 j., 0,6 amplitudy) dla brzegu rany i brzegu bryły — pasują jak puzzel.
     const st2f = zm(step(1.5, uStyl));
     const szumB = zm(szum3(vPoz.mul(0.21)));
+    // — STOPNIE ZNISZCZENIA (`fizyka/rany.js`, bufor `s3dRany` — bez ran same zera: każdy człon niżej daje 0, a wynik
+    //   wchodzi przez max(): obraz jak bez ran). Pole stopnia F ze środków ŻYWYCH komórek tego ciała (dwuliniowo,
+    //   wagi renormalizowane — martwe i cudze nie liczą się) + szum brzegu rany (ta sama oktawa co brzeg dziury stylu 2):
+    //   granica stopni idzie zygzakiem, nie po kratce 15 j.
+    //   KOSZT: poza raną (bez stopni u sąsiadów i we własnej komórce — prawie każdy piksel) tylko pięć odczytów bufora
+    //   i sumy wag; reszta w JEDYNEJ gałęzi żywych zniszczeń (bramka danych; bez pochodnych w środku — pochodne wzoru są
+    //   niżej, poza gałęzią; zmienne użyte w środku przypisane przed nią). Bez bramki: +0,9 ms GPU na rysunek sceny
+    //   (A/B .tmp/statki-3d/rany/AB-*). Jedno stygnięcie (`cieploRany`) ze średniej chwili zmiany stopnia sąsiadów.
+    const Wr = zm(0.0), Fr = zm(0.0), Wt = zm(0.0), Tt = zm(0.0);
+    for (const { c, w, q0 } of sas) {
+      const rn = zm(wierszRany(c), 'vec4');
+      const wz = zm(w.mul(float(1.0).sub(step(0.5, abs(q0.sub(uCialo))))));
+      Wr.addAssign(wz);
+      Fr.addAssign(wz.mul(rn.x));
+      const wzt = zm(wz.mul(step(0.5, rn.x)));
+      Wt.addAssign(wzt);
+      Tt.addAssign(wzt.mul(rn.y));
+    }
+    const komC = zm(clamp(kom, 0.0, KOMOREK_MAX - 1));
+    const rOwn = zm(wierszRany(komC).x);                      // stopień własnej komórki (martwa: sprzed śmierci)
+    const odrzucR = zm(0.0), ranaR = zm(0.0), zarR = zm(0.0), odslI = zm(0.0), odslD = zm(0.0);
+    If(Wt.add(rOwn).greaterThan(1e-4), () => {
+      const Fr0 = zm(Fr.div(max(Wr, 1e-4)).mul(step(1e-4, Wr)));
+      const kodOwn = zm(wiersz(komC, 0).x);
+      const martwaOwn = zm(float(1.0).sub(step(0.5, abs(kodOwn.add(1.0)))));
+      const zywaOwn = zm(step(-0.5, kodOwn));
+      const gora = zm(step(wierszZlomu(komC, 3).x, vPoz.z));   // nad wysokością podziału komórki (pokład, górne burty)
+      const jestK = zm(step(-0.5, vKom).mul(step(0.5, nx)));
+      const mPow = zm(step(uWarstwa, 2.5));                   // pancerz, detal, emisja
+      const mSys = zm(step(3.5, uWarstwa));                   // systemy, rdzeń
+      // (amplituda < 0,5: bez stopni u sąsiadów — F = 0 — próg 0,5 nigdy nie jest przekroczony, także przy strojeniu)
+      const Fn = zm(Fr0.add(szumB.mul(clamp(Z.ranyPostrzep, 0.0, 0.45))));
+      // odrzucenie: ciało — z pola; złom, bryły i płatki martwej — ze stopnia sprzed śmierci; płatki ŻYWEJ (zerwane
+      // płyty) — tylko część nad zS (dolny pancerz zostaje na kadłubie)
+      const odrzucRc = zm(mCialo.mul(mPow.mul(gora).mul(step(0.5, Fn)).add(mSys.mul(step(1.5, Fn)))));
+      const odrzucRm = zm(mZl.add(mBr).add(mOdl.mul(martwaOwn)).mul(mPow.mul(gora).mul(step(0.5, rOwn)).add(mSys.mul(step(1.5, rOwn)))));
+      const odrzucRp = zm(mOdl.mul(zywaOwn).mul(gora.oneMinus()));
+      odrzucR.assign(clamp(odrzucRc.add(odrzucRm).add(odrzucRp), 0.0, 1.0).mul(jestK));
+      // osmalenie: odsłonięte wnętrze (szkielet, systemy) rośnie ze stopniem; pancerz przy brzegu zerwania i dolny
+      // pancerz pod zerwanym — pas sadzy
+      const odsl = zm(smoothstep(0.35, 0.75, Fn));
+      // (to, co widać po zerwaniu płyt: kratownica i systemy — odslI, dolny pancerz pod zS, czyli dno — odslD; goły metal,
+      //  światło i AO z twardym progiem pola jak odrzucenie pancerza — miękkie przejście na dużych ścianach kratownicy
+      //  wyglądało jak szara mgła)
+      const odslT = zm(step(0.5, Fn));
+      odslI.assign(mCialo.mul(jestK).mul(mPow.oneMinus()).mul(odslT));
+      odslD.assign(mCialo.mul(jestK).mul(mPow).mul(gora.oneMinus()).mul(odslT));
+      ranaR.assign(clamp(
+        odslI.mul(odsl).mul(Z.ranyOsmal.add(Z.ranyOsmal2.mul(clamp(Fr0.sub(0.5), 0.0, 1.5))))
+          .add(odslD.mul(odsl).mul(Z.ranyOsmalDno))
+          .add(mCialo.mul(jestK).mul(mPow).mul(gora).mul(smoothstep(0.1, 0.5, Fn)).mul(Z.ranyOsmalBrzeg)), 0.0, 0.9));
+      // żar: świeża granica stopnia (pancerz nad zS przy F → 0,5, systemy przy F → 1,5) i plamy we wnętrzu zerwanej
+      //   komórki; temperatura z średniej chwili zmiany stopnia sąsiadów (ten sam wzór stygnięcia co brzeg dziury)
+      const Tr0 = zm(cieploRany(uCzas.sub(Tt.div(max(Wt, 1e-4))).mul(zp.w), Z));
+      const pasP = zm(smoothstep(float(0.5).sub(Z.ranyPas), 0.5, Fn).mul(mPow).mul(gora));
+      const pasS = zm(smoothstep(float(1.5).sub(Z.ranyPas), 1.5, Fn).mul(mSys));
+      const pasW = zm(odsl.mul(mPow.oneMinus()).mul(smoothstep(0.45, 0.85, zp.y)).mul(Z.zarWnetrze).mul(Z.ranyZarWnetrze));
+      zarR.assign(clamp(Tr0.mul(max(max(pasP, pasS), pasW)).mul(zp.x).mul(Z.ranyZar).mul(mCialo).mul(jestK).mul(step(1e-4, Wt)), 0.0, 40.0));
+    });
     const naSzablonie2 = zm(wSiatce.mul(step(0.5, abs(kodU.add(2.0)))));
     const postrzep2 = zm(step(0.5, O.add(szumB.mul(Z.postrzep).mul(0.6))));
     const odrzuc02 = zm(wl.mul(mix(stara, postrzep2, naSzablonie2)));
@@ -1346,7 +1446,11 @@ function wezlyZywe(S, najblizsze, G, giecie, zNormalna) {
     const golyW = zm(mix(goly, mix(goly3, max(goly3, rdz), st4f), st3f));
     const swiatloW = zm(mix(swiatlo3, swiatlo4, st4f));
     const zebraW = zm(mix(zebra, max(zebra, rdz.mul(Z.rdzenCiemny)), st4f));
-    if (zDodatkiem) pZywe2.assign(vec4(golyW, swiatloW.mul(st3f), mBr.add(mZl).mul(0.85).mul(st3f).mul(step(0.5, nx)), zebraW.mul(st3f)));
+    // (stopnie zniszczenia: odsłonięte wnętrze dokłada światło otoczenia i zdejmuje AO — bez ran człony zerowe)
+    // (kratownica i systemy — goły metal, światło otoczenia, bez AO zamkniętego kadłuba; dno — połowa światła)
+    // (goły metal tylko kratownica — systemy trzymają swoją barwę: miedź rur, ciemna maszynownia)
+    if (zDodatkiem) pZywe2.assign(vec4(max(golyW, odslI.mul(step(uWarstwa, 3.5)).mul(Z.ranyGoly)), swiatloW.mul(st3f).add(odslI.add(odslD.mul(0.5)).mul(Z.ranySwiatlo)),
+      max(mBr.add(mZl).mul(0.85).mul(st3f).mul(step(0.5, nx)), odslI.mul(Z.ranyAo)), zebraW.mul(st3f)));
     //   żar (styl 2): brzeg rany i brzeg bryły zaczynają świecić po ~0,03–0,16 s — gdy bryły już ruszyły (odrzut), więc
     //   w pierwszych klatkach nie ma wyciętej „pokrywy” ze świecącym obrysem; pas żaru na kadłubie węższy
     const zar02 = zm(Gz2.mul(smoothstep(0.3, 0.5, Hd.add(szumB.mul(0.08)))).mul(mCialo).mul(Z.zarMoc).mul(step(0.5, nx)));
@@ -1358,7 +1462,27 @@ function wezlyZywe(S, najblizsze, G, giecie, zNormalna) {
     const odrzucW = zm(mix(odrzuc, odrzuc2, st2f));
     const ranaW = zm(mix(rana, mix(rana2, rana3, st3f), st2f));
     const zarW = zm(mix(zar, zar2, st2f));
-    return vec4(odrzucW, ranaW, zarW, lampa);
+    // — NOWY ŻAR (`zarNowy` = 1): .z niesie TEMPERATURĘ (barwę daje `barwaZaru`), nie siłę dawnej pomarańczowej barwy.
+    //   Brzeg rany na ciele: średnia temperatura martwych sąsiadów × pas przy brzegu (najgoręcej na samej krawędzi) ×
+    //   nierówność (plamy, żyłki, migotanie); przekrój (warstwy 3–5) — słabiej i tylko w plamach. Odłamki (złom, bryły —
+    //   krawędź od strony wyrwy) — własna komórka, słabiej i szybciej (`zarZlom`, `zarZlomTempo`). Tył ścian nie świeci.
+    const Tsr = zm(Tz.div(max(Hd, 1e-3)));
+    const rimN = zm(smoothstep(Z.zarPas, 0.5, Hd.add(szumB.mul(0.1))));
+    const wn3 = zm(step(2.5, uWarstwa));
+    const wnetrzeN0 = zm(mix(float(1.0), Z.zarWnetrze.mul(smoothstep(0.3, 0.75, zp.y)), wn3));
+    // ściany pionowe w pasie (burty kontenerów, pręty kratownicy w przekroju): pas żaru liczony w rzucie z góry obejmował
+    // całą wysokość ściany — równe pionowe „szczeble”; tu ściana żarzy się plamami (gruba plama w 3D), nie słupem
+    const pion = zm(float(1.0).sub(abs(normalGeometry.z)));
+    const wnetrzeN = zm(wnetrzeN0.mul(mix(float(1.0), smoothstep(0.35, 0.7, zp.y).mul(0.75).add(0.1), pion.mul(pion))));
+    const zarCialaN = zm(Tsr.mul(rimN).mul(rimN.mul(0.6).add(0.4)).mul(zp.x).mul(wnetrzeN).mul(mCialo).mul(step(0.5, nx)));
+    const tOdl = zm(uCzas.sub(czasSmierci).mul(Z.zarZlomTempo).mul(zp.w));
+    const Todl = zm(clamp(cieploRany(tOdl, Z).div(max(Z.zarH0, 1e-3)), 0.0, 1.0).mul(Z.zarZlom).mul(zp.x).mul(step(0.5, nx)));
+    const pasOdl = zm(smoothstep(0.1, 0.75, zp.y).mul(0.7).mul(mZl)
+      .add(smoothstep(0.3, 0.6, Ob.add(szumB.mul(0.1))).mul(mBr)));
+    const zarN = zm(clamp(zarCialaN.mul(reszta).add(Todl.mul(pasOdl).mul(tyl.oneMinus())), 0.0, 40.0));
+    // stopnie zniszczenia: max() z członami ran (bez ran — zera: wartości dokładnie jak przedtem)
+    const zarF = zm(mix(zarW, max(zarN, zarR), Z.zarNowy));
+    return vec4(max(odrzucW, odrzucR), max(ranaW, ranaR), zarF, lampa);
   })();
   /**
    * MASKA POMIAROWA (uniform `maska` = 1, hak strony `maska`): kolor klasy zamiast obrazu — bryły (2, 3) fiolet,
@@ -1376,7 +1500,7 @@ function wezlyZywe(S, najblizsze, G, giecie, zNormalna) {
     const zn = step(0.5, wierszZlomu(kz, 4).w).mul(step(-0.5, vKom)).mul(step(uTryb, 0.5)).mul(step(vLos, 0.5));
     return mix(kl1, vec3(0.0, 0.5, 0.0).mul(zn), step(1.5, uM));
   };
-  return { positionNode, liczFragment, kolorMaski, pozycja: vPoz, normala: vN };
+  return { positionNode, liczFragment, kolorMaski, pozycja: vPoz, normala: vN, zarNowy: Z.zarNowy };
 }
 
 /**
@@ -1497,7 +1621,7 @@ function wezlyPlyty(S, G, lista) {
     vUV.assign(uvW);
     return wynik;
   })();
-  return { positionNode, rola: vRola, uv: vUV, uCialo };
+  return { positionNode, rola: vRola, uv: vUV, uCialo, czasSmierci: (k) => wiersz(k, 1).x, uCzas, Z };
 }
 
 /**
@@ -1617,7 +1741,7 @@ function wezlyArkuszy(S, G, lista) {
     vUV.assign(uvW);
     return wynik;
   })();
-  return { positionNode, rola: vRola, uv: vUV, uCialo };
+  return { positionNode, rola: vRola, uv: vUV, uCialo, czasSmierci: (k) => wiersz(k, 1).x, uCzas, Z };
 }
 
 function materialPlyty(U, P, Zn, uMaska, uSiatka2, arkusz = false) {
@@ -1625,6 +1749,7 @@ function materialPlyty(U, P, Zn, uMaska, uSiatka2, arkusz = false) {
   const pAlbP = property('vec3', 's3dAlbPl');
   const pSzP = property('float', 's3dSzorPl');
   const pMetP = property('float', 's3dMetPl');
+  const pZarP = property('float', 's3dZarPl');
   const barwa = Fn(() => {
     const r = zm(P.rola);
     const wierzch = zm(step(r, 0.5)), spod = zm(step(0.5, r).mul(step(r, 1.5))), kraw = zm(step(1.5, r));
@@ -1648,6 +1773,12 @@ function materialPlyty(U, P, Zn, uMaska, uSiatka2, arkusz = false) {
     pAlbP.assign(wynik);
     pSzP.assign(clamp(mix(W.par.x.add(plama.mul(0.05)), float(0.6).add(drob.mul(0.08)), spod.add(kraw)), 0.25, 1.0));
     pMetP.assign(mix(W.par.y, float(0.55), spod.add(kraw)));
+    // NOWY ŻAR (`zarNowy`): rozdarta krawędź cięcia płyty / arkusza (i wąski pas wierzchu przy niej) żarzy się po
+    // zgniocie komórki — słabiej i szybciej niż brzeg rany (`zarZlom`, `zarZlomTempo`), w plamach (szum z układu płyty)
+    const zn = zm(nierownoscZaru(vec3(uv.x, uv.y, ziarno.mul(8.0)), P.uCzas, Zn), 'vec4');
+    const tK = zm(P.uCzas.sub(P.czasSmierci(uv.z)).mul(Zn.zarZlomTempo).mul(zn.w));
+    const pasK = zm(kraw.add(wierzch.mul(float(1.0).sub(smoothstep(0.2, 1.6, uv.w))).mul(0.6)).mul(smoothstep(0.1, 0.7, zn.y).mul(0.6).add(0.4)));
+    pZarP.assign(clamp(cieploRany(tK, Zn).div(max(Zn.zarH0, 1e-3)), 0.0, 1.0).mul(Zn.zarZlom).mul(zn.x).mul(pasK).mul(Zn.zarNowy));
     return vec4(clamp(wynik, vec3(0.0), vec3(ALBEDO_MAX)), 1.0);
   })();
   const m = new THREE.MeshStandardNodeMaterial();
@@ -1655,9 +1786,9 @@ function materialPlyty(U, P, Zn, uMaska, uSiatka2, arkusz = false) {
   m.colorNode = barwa;
   m.roughnessNode = pSzP;
   m.metalnessNode = pMetP;
-  m.emissiveNode = pAlbP.mul(Zn.swiatlo4Zlomu);
+  m.emissiveNode = pAlbP.mul(Zn.swiatlo4Zlomu).add(barwaZaru(pZarP).mul(Zn.zarNowy));
   m.positionNode = P.positionNode;
-  const wyjscie = sufitWyjscia(U.kolanoPancerza, U.sufit, null);
+  const wyjscie = sufitWyjscia(U.kolanoPancerza, U.sufit, pZarP.mul(100.0));
   m.outputNode = Fn(() => mix(wyjscie, vec4(vec3(0.0, 0.5, 0.0).mul(step(uMaska, 1.5)), 1.0), min(uMaska, 1.0)))();
   return m;
 }
@@ -1853,7 +1984,7 @@ function wezlyZywe3D(S, naj, G, giecie, zNormalna) {
     if (zDodatkiem) pZywe2.assign(vec4(0.0));          // bryła 3D bez złomu i brył stylu 2: bez gołego metalu
     return vec4(odrzuc, rana, zar, lampa);
   })();
-  return { positionNode, liczFragment, kolorMaski: () => vec3(0.0), pozycja: vPoz, normala: vN };
+  return { positionNode, liczFragment, kolorMaski: () => vec3(0.0), pozycja: vPoz, normala: vN, zarNowy: float(0.0) };
 }
 
 /**
@@ -1886,9 +2017,73 @@ function osmal(alb) {
   pAlb.assign(w);
   return w;
 }
-/** Żar brzegu rany (HDR): żółtopomarańczowy, gaśnie w kolor wiśni razem z siłą. */
-function zarRany() {
-  return vec3(1.0, 0.36, 0.08).mul(pZywe.z).add(vec3(0.0, 0.25, 0.1).mul(pZywe.z.mul(pZywe.z).mul(0.08)));
+/**
+ * Żar brzegu rany (HDR). Dawny (`zarNowy` = 0): żółtopomarańczowy, gaśnie w kolor wiśni razem z siłą `s3dZywe.z`.
+ * Nowy (`zarNowy` = 1, `Zm.zarNowy`): `s3dZywe.z` to temperatura → barwa ciała czarnego (`barwaZaru`). Wybór mieszaniem
+ * (jeden graf); bryła 3D sceny pion (`wezlyZywe3D`) liczy dawny żar — `Zm.zarNowy` = 0.
+ */
+function zarRany(Zm) {
+  const dawny = vec3(1.0, 0.36, 0.08).mul(pZywe.z).add(vec3(0.0, 0.25, 0.1).mul(pZywe.z.mul(pZywe.z).mul(0.08)));
+  return mix(dawny, barwaZaru(pZywe.z), Zm.zarNowy);
+}
+
+/**
+ * BARWA ŻARU z temperatury T (skala żaru mapy ran gry, `src/3d/hullDamageMap.tsl.js`): czerwień od T ≈ 0,02 (wiśnia
+ * ~1,3 HDR przy T ≈ 0,5), pomarańcz od 0,35 (~2–3 HDR), biel od 1,2 (rdzeń ~10,7 HDR przy T ≥ 3,2 — bloom). Bez `pow`,
+ * wejście z clampem (NaN w buforze HDR rozlewa bloom na cały kadr). Wołać w `Fn`.
+ */
+export function barwaZaru(T) {
+  const t = clamp(T, 0.0, 40.0);
+  return vec3(1.0, 0.18, 0.02).mul(smoothstep(0.02, 0.5, t).mul(1.3))
+    .add(vec3(1.0, 0.5, 0.1).mul(smoothstep(0.35, 1.4, t).mul(2.4)))
+    .add(vec3(1.0, 0.92, 0.78).mul(smoothstep(1.2, 3.2, t).mul(7.0)));
+}
+/** Lustro CPU `barwaZaru` (testy pasm HDR). */
+export function barwaZaruCpu(T) {
+  const ss = (a, b, x) => { const u = Math.min(1, Math.max(0, (x - a) / (b - a))); return u * u * (3 - 2 * u); };
+  const t = Math.min(40, Math.max(0, T));
+  const a = ss(0.02, 0.5, t) * 1.3, b = ss(0.35, 1.4, t) * 2.4, c = ss(1.2, 3.2, t) * 7.0;
+  return [a + b + c, a * 0.18 + b * 0.5 + c * 0.92, a * 0.02 + b * 0.1 + c * 0.78];
+}
+
+/**
+ * TEMPERATURA brzegu po czasie t [s] od rozdarcia: stygnięcie dH/dt = −(B·H + A)·H od H0 (wzór zamknięty, jak
+ * `damageCoolHeat` gry) + błysk Hb·e^(−t/τ). Przed rozdarciem (t < −0,05) — 0. Wołać w `Fn`.
+ */
+function cieploRany(t, Z) {
+  const tt = zm(clamp(t, 0.0, 60.0));
+  const A = zm(max(Z.zarA, 1e-3));
+  const BH = zm(Z.zarB.mul(Z.zarH0));
+  const den = zm(max(A.add(BH).mul(exp(A.mul(tt))).sub(BH), 1e-4));
+  const H = zm(A.mul(Z.zarH0).div(den));
+  const bl = zm(Z.zarBlysk.mul(exp(tt.div(max(Z.zarBlyskTau, 1e-3)).negate())));
+  return zm(H.add(bl).mul(step(-0.05, t)));
+}
+/** Lustro CPU `cieploRany` (testy krzywej stygnięcia; `Z` — liczby nastaw). */
+export function cieploRanyCpu(t, Z = NASTAWY_ZYWE) {
+  if (t < -0.05) return 0;
+  const tt = Math.min(60, Math.max(0, t)), A = Math.max(Z.zarA, 1e-3), BH = Z.zarB * Z.zarH0;
+  const H = (A * Z.zarH0) / Math.max((A + BH) * Math.exp(A * tt) - BH, 1e-4);
+  return H + Z.zarBlysk * Math.exp(-tt / Math.max(Z.zarBlyskTau, 1e-3));
+}
+
+/**
+ * NIERÓWNOŚĆ ŻARU w punkcie spoczynkowym p (j. okrętu) w chwili t → vec4: x — mnożnik temperatury (gorące plamy ~6 j.,
+ * dryfujące wolno, żyłki = grzbiety szumu ~2 j., migotanie ±12% w czasie; `zarPlamy` = 0 — 1), y — gruba plama 0…1
+ * (~11 j.: które pręty przekroju i które fragmenty odłamków się żarzą), z — zapas, w — tempo stygnięcia piksela (plamy
+ * i żyłki wolniej, reszta szybciej). Wołać w `Fn`.
+ */
+function nierownoscZaru(p, t, Z) {
+  const n1 = zm(szum3(p.mul(0.16).add(vec3(0.0, 0.0, t.mul(0.12)))));
+  const r = zm(float(1.0).sub(abs(szum3(p.mul(0.5).add(vec3(7.1, 3.3, 1.9))))));
+  const r2 = zm(r.mul(r)), zyla = zm(r2.mul(r2));
+  const n2 = zm(szum3(p.mul(0.35).add(vec3(2.2, 9.4, 4.4))));
+  const migot = zm(sin(t.mul(11.0).add(n2.mul(9.0))).mul(0.12).add(0.88));
+  const gor = zm(clamp(n1.mul(0.5).add(0.5), 0.0, 1.0));
+  const mod = zm(clamp(mix(float(1.0), gor.mul(0.75).add(0.45).add(zyla.mul(0.45)), Z.zarPlamy).mul(migot), 0.05, 2.0));
+  const gruba = zm(clamp(szum3(p.mul(0.09).add(vec3(11.0, 5.0, 3.0))).mul(0.5).add(0.5), 0.0, 1.0));
+  const tempo = zm(max(mix(float(1.0), float(1.35).sub(gor.mul(0.45)).sub(zyla.mul(0.35)), Z.zarPlamy), 0.5));
+  return vec4(mod, gruba, 0.0, tempo);
 }
 
 /**
@@ -2259,7 +2454,7 @@ function materialPancerza(U, Zm) {
   m.metalnessNode = W.par.y;
   m.normalNode = transformNormalToView(pNormalna).normalize();
   m.aoNode = pAo;
-  m.emissiveNode = zarRany().add(pAlb.mul(pZywe2.y));   // żar świeżego brzegu rany (0 bez fizyki) + światło otoczenia złomu (styl 3)
+  m.emissiveNode = zarRany(Zm).add(pAlb.mul(pZywe2.y));   // żar świeżego brzegu rany (0 bez fizyki) + światło otoczenia złomu (styl 3)
   m.outputNode = sufitWyjscia(U.kolanoPancerza, U.sufit, pZywe.z.mul(100.0));
   return m;
 }
@@ -2304,7 +2499,7 @@ function materialMetalu(U, Zm) {
   m.metalnessNode = W.par.y;
   m.aoNode = pAo;
   // 0 dla zwykłych metali; klucz z emisją > 0 żarzy się własną barwą (na kawałkach gaśnie — `pZywe.w`)
-  m.emissiveNode = W.barwa.mul(W.par.z).mul(pZywe.w).add(zarRany()).add(pAlb.mul(pZywe2.y));
+  m.emissiveNode = W.barwa.mul(W.par.z).mul(pZywe.w).add(zarRany(Zm)).add(pAlb.mul(pZywe2.y));
   m.outputNode = sufitWyjscia(U.kolanoMetalu, U.sufit, W.par.z.add(pZywe.z).mul(100.0));
   return m;
 }
@@ -2391,7 +2586,12 @@ export function utworzMaterialy(MATERIALY, opcje = {}) {
   // STYL złomu (1 — runda 1, 2 — runda 2; strona: ?zlom=1 / domyślnie) i MASKA pomiarowa (0 / 1) — zwykłe uniformy
   const uStyl = uniform(2);
   const uMaska = uniform(0);
-  const G = { uSiatka, uSiatka2, uNaj, uCzas, Z: nastawyZywe, Zl: zlomWezel, Br: brylyWezel, uStyl };
+  // STOPNIE ZNISZCZENIA (`fizyka/rany.js`, `zapiszRany`): vec4 na komórkę (bazy okrętów jak w buforze stanu) — zera:
+  // bez ran (stopień 0, żar od czasu 0 mnożony przez stopień 0)
+  const ranyTablica = new Float32Array(KOMOREK_MAX * WIERSZE_RAN * 4);
+  const ranyAtrybut = new THREE.StorageBufferAttribute(ranyTablica, 4);
+  const ranyWezel = storage(ranyAtrybut, 'vec4', KOMOREK_MAX * WIERSZE_RAN).toReadOnly().setName('s3dRany');
+  const G = { uSiatka, uSiatka2, uNaj, uCzas, Z: nastawyZywe, Zl: zlomWezel, Br: brylyWezel, uStyl, Rn: ranyWezel };
   // zgięcie przy dziurze: płyty pancerza i światła na nich — pełne, kratownica, rury i maszynownia — słabiej
   const Zp = wezlyZywe(stanWezel, najWezel, G, 1.0, true);
   const Zm = wezlyZywe(stanWezel, najWezel, G, 0.45, false);
@@ -2454,6 +2654,8 @@ export function utworzMaterialy(MATERIALY, opcje = {}) {
      * `atrybut` (po zmianie: `atrybut.needsUpdate = true`).
      */
     stanKomorek: { tablica: stanTablica, atrybut: stanAtrybut, wiersze: WIERSZE },
+    /** Bufor stopni zniszczenia (`fizyka/rany.js`, `zapiszRany`: vec4 na komórkę) — po zmianie zakres i `needsUpdate`. */
+    stanRan: { tablica: ranyTablica, atrybut: ranyAtrybut, wiersze: WIERSZE_RAN },
     /** Bufor złomu (`ZlomOkretu.zapiszZlom`: WIERSZE_ZLOMU × vec4 na komórkę) — po zmianie `atrybut.needsUpdate = true`. */
     zlomKomorek: { tablica: zlomTablica, atrybut: zlomAtrybut, wiersze: WIERSZE_ZLOMU },
     /** Tabela brył (`ZlomOkretu.zapiszBryly`: WIERSZE_BRYLY × vec4 na bryłę, BRYLY_MAX) — po zmianie `needsUpdate = true`. */

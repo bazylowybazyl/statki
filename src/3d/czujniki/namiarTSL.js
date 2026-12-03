@@ -35,7 +35,7 @@ import {
   exp, sin, cos, atan, length, sqrt, mix, smoothstep, clamp, max, min, abs, fract, floor, step, texture3D, dot
 } from 'three/tsl';
 import { fxNoise } from '../fx/noise.js';
-import { tv, u01, uOf, hash3 } from './kontaktyTSL.js';
+import { tv, u01, uOf, hash3, planePx, czujnikiPlane } from './kontaktyTSL.js';
 
 export const NAMIAR_STYLES = Object.freeze(['wachlarz', 'struna', 'blona']);
 export const NAMIAR_HDR = 2;
@@ -426,10 +426,12 @@ export function createNamiarMeshes(style, block, distLayer) {
   const noiseTex = style === 'blona' ? fxNoise.noise3D() : null;
   const mat = baseMaterial(`NamiarCzujnikow:${style}`);
   mat.fragmentNode = Fn(() => {
-    const p = tv('v2', screenCoordinate.xy);
+    // wzór w px płaszczyzny gry (pochylona kamera — kontaktyTSL.planePx), maska kadru na pikselu ekranu
+    const s = screenCoordinate.xy;
+    const p = tv('v2', planePx(s));
     const rgb = style === 'wachlarz' ? wachlarzLook(block.node, p)
       : style === 'struna' ? strunaLook(block.node, p) : blonaLook(block.node, p, noiseTex);
-    return vec4(clamp(rgb, vec3(0.0), vec3(48.0)).mul(rectMask(rect, p)), 0.0);
+    return vec4(clamp(rgb, vec3(0.0), vec3(48.0)).mul(rectMask(rect, s)), 0.0);
   })();
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat);
   mesh.name = `NamiarCzujnikow:${style}`;
@@ -443,9 +445,11 @@ export function createNamiarMeshes(style, block, distLayer) {
     const dm = baseMaterial('NamiarCzujnikow:blona-dist');
     dm.blendSrcAlpha = THREE.OneFactor;
     dm.fragmentNode = Fn(() => {
-      const p = tv('v2', screenCoordinate.xy);
+      const s = screenCoordinate.xy;
+      const p = tv('v2', planePx(s));
+      // przesunięcie z płaszczyzny na ekran: składowa pionowa × cos tilt
       const o = pingDisp(block.node, p);
-      return vec4(clamp(o, vec2(-24.0), vec2(24.0)).mul(rectMask(rect, p)), 0.0, 0.0);
+      return vec4(clamp(vec2(o.x, o.y.div(czujnikiPlane.y)), vec2(-24.0), vec2(24.0)).mul(rectMask(rect, s)), 0.0, 0.0);
     })();
     dist = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), dm);
     dist.name = 'NamiarCzujnikow:blona-dist';

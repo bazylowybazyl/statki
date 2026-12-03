@@ -171,6 +171,17 @@ export const NASTAWY_ZLOMU = Object.freeze({
   wznos5: 0.22,          // pionowa składowa odlotu (× prędkość w bok; 80% w górę)
   obrot5: 0.4,           // rad/s — najszybszy obrót arkusza nadmiaru
   lot5: 0.25,            // 1/s — odlot i obrót gasną: droga ≈ v (1/k − ¼), po 10 s ~8% prędkości
+  // — styl 6: ZŁOM W PEŁNYM 3D (to, co się odrywa, leci jak w próżni: stała prędkość i obrót, bez gaśnięcia)
+  wyrzut6: 0.26,         // wyrzut = wyrzut6 × energia zderzenia [j/s] / √(komórek kawałka) — małe szybko, duże wolno;
+                         //   energia = prędkość wciskania metalu w styku (|kop| — ≈ prędkość względna), broń — pęd broni
+  e6Min: 40,             // j/s — najmniejsza energia (rozdarcie bez wciskania, bryła bez pędu)
+  v6Min: 10, v6Max: 340, // j/s — granice wyrzutu
+  zewn6: 1.0,            // waga kierunku „na zewnątrz od żywej masy” w kierunku wyrzutu
+  ud6: 0.7,              // …kierunku uderzenia (pęd broni / kierunek wciskania — kawałki taranowanego lecą z taranem)
+  kula6: 0.9,            // …losowego kierunku z pełnej kuli (rozrzut w bryle kąta)
+  pion6: 0.75,           // …pionu: górna bryła w górę, dolna w dół, pozostałe — 55% w górę, 45% w dół
+  ped6: 0.5,             // nadmiar sterty (podpora żywa): część prędkości wciskania, którą zabiera kawałek (pęd tarana)
+  obrot6: 1.5,           // rad/s — koziołkowanie kawałka o promieniu 16 j. (∝ 16 / R, oś z pełnej kuli)
 });
 
 export const T_PRZEJSCIA = 0.2;   // s — przesunięcie warstwy złomu (ta sama liczba co `zlomPrzesun` w NASTAWY_ZYWE)
@@ -219,7 +230,20 @@ export class ZlomOkretu {
     this.nx = s.nx; this.ny = s.ny; this.cs = s.cs; this.X0 = s.X0; this.Y0 = s.Y0;
     const N = this.N = s.nx * s.ny;
     this.wlaczony = o.wlaczony !== false;
-    this.styl = o.styl === 1 ? 1 : o.styl === 3 ? 3 : o.styl === 4 ? 4 : o.styl === 5 ? 5 : 2;
+    this.styl = o.styl === 1 ? 1 : o.styl === 3 ? 3 : o.styl === 4 ? 4 : o.styl === 5 || o.styl === 6 ? 5 : 2;
+    /**
+     * STYL 6 (`lot3d`): wszystko jak w stylu 5 (`styl` = 5 — sterta, arkusze, bufory i shader co do wartości), ale ruch
+     * tego, co się ODRYWA, jest ruchem w próżni w pełnym 3D (`_lot6`): bryły broni i rozdarcia, stosy bez podpory i arkusze
+     * NADMIARU — te ostatnie odrywają się od razu jako bryły (świat, nie układ ofiary; `_oderwij6`).
+     */
+    this.lot3d = o.styl === 6;
+    this._zywa6 = false;     // styl 6: trwa oderwanie nadmiaru (podpora żywa) — `_lot6` dokłada pęd wciskania
+    /**
+     * Styl 6: ENERGIA STYKU [j/s] — prędkość względna okrętów w ostatnim styku (strona: szczyt gasnący ~1 s po styku,
+     * 0 bez styku). Kawałki zgniotu i rozdarcia biorą większą z |kop| komórek i tej prędkości: okruchy pękającego kadłuba
+     * (śmierć bez wciskania, kop = 0) dostają wyrzut z energii zderzenia, które je urwało.
+     */
+    this.energiaStyku = 0;
     /** Pole wgnieceń obrazu w trybie c1 (`HistoriaWgniecen` z `c1`): ściana jedzie tuż po kroku z prędkością S_{N−1} − S_{N−2}. */
     this.obrazC1 = !!o.obrazC1;
     this.n = { ...NASTAWY_ZLOMU, ...(o.nastawy || {}) };
@@ -1273,6 +1297,8 @@ export class ZlomOkretu {
     if (bezNadmiaru) return;
     const nad = (this._kra5(st, L, true) >= nZ.pelny5 && hasz(L, 191) < nZ.nadmiar5) || this._glebia5(st, L) < nZ.plytko5 * cs;
     if (!nad) return;
+    // styl 6: nadmiar odrywa się od razu jako BRYŁA (lot w próżni w świecie, nie odlot w układzie ofiary)
+    if (this.lot3d) { this._oderwij6(st, L, tS); return; }
     // nadmiar: wstaje na czole sterty (za ścianą, nad żywym pokładem ofiary) i odlatuje wzdłuż czoła
     this.nadm5[L] = 1;
     this._odlot5(st, L, tS);
@@ -1745,12 +1771,15 @@ export class ZlomOkretu {
     for (let q = 0; q < kom.length; q++) { const d = Math.sqrt((cx[q] - px) ** 2 + (cy[q] - py) ** 2); if (d > rxy) rxy = d; }
     rxy += cs * 0.75;
     const kp = stos ? s : kom[0];
-    const pc = sp[kp * 4], ps = sp[kp * 4 + 1], ptx = sp[kp * 4 + 2], pty = sp[kp * 4 + 3];
+    // styl 6: podpora ŻYWA (oderwanie nadmiaru) — poza i prędkość jej ciała teraz (`_pozaZywej6`), nie z chwili śmierci
+    const zywaPod = this.lot3d && stos && st.cialo[s] >= 0;
+    const P6 = zywaPod ? this._pozaZywej6(st, s) : null;
+    const pc = P6 ? P6[0] : sp[kp * 4], ps = P6 ? P6[1] : sp[kp * 4 + 1], ptx = P6 ? P6[2] : sp[kp * 4 + 2], pty = P6 ? P6[3] : sp[kp * 4 + 3];
     const kz = Math.sqrt(pc * pc + ps * ps) || 1, cn = pc / kz, sn = ps / kz;
     let t0 = stos ? teraz : -1e9;
     if (!stos) for (const k of kom) if (sm[k * 4] > t0) t0 = sm[k * 4];
     let vrx = 0, vry = 0, vrz = 0, Px = 0, Py = 0, Pz = 0;
-    if (stos) { vrx = sm[s * 4 + 1]; vry = sm[s * 4 + 2]; vrz = sm[s * 4 + 3]; }
+    if (stos) { vrx = P6 ? P6[4] : sm[s * 4 + 1]; vry = P6 ? P6[5] : sm[s * 4 + 2]; vrz = P6 ? 0 : sm[s * 4 + 3]; }
     else {
       for (const k of kom) {
         const k3 = k * 3, k4 = k * 4;
@@ -1853,7 +1882,7 @@ export class ZlomOkretu {
         b.ptx[j] -= vrx * g0; b.pty[j] -= vry * g0;
         b.ox[j] = 0; b.oy[j] = 0; b.oz[j] = 0;
       }
-      if (stos && this.styl === 5) {
+      if (stos && this.styl === 5 && !this.lot3d) {
         // styl 5: arkusz, którego podpora zginęła — ruch podpory i dryf na zewnątrz WYGASAJĄ jak hamowanie okrętów
         // (k = |v| / droga4, wzór nadmiaru stylu 4): bryła zostaje przy ranie, nie leci tysiące j. ze stałą prędkością
         // podpory z chwili śmierci; przesunięcie startu odjęte w pozie — rusza dokładnie z miejsca arkusza
@@ -1865,6 +1894,8 @@ export class ZlomOkretu {
         b.ptx[j] -= ux * g0; b.pty[j] -= uy * g0;
         b.pz[j] -= uz * g0 / kz;
       }
+      // styl 6: lot w próżni w pełnym 3D (stała prędkość i obrót, bez odrzutu, rozchylenia i wygaszania)
+      if (this.lot3d) this._lot6(st, kom, rodzaj, j, czesc, vrx, vry, vrz, owx, owy, so, wdx, wdy, wdz, P, R, cn, sn, nr);
     };
     this._nrBryly = nr;
     if (stos) {
@@ -1897,6 +1928,86 @@ export class ZlomOkretu {
     for (const k of kom) { this.los[k] = LOS.BRYLA; this.bryla[k] = i; this.brylaDol[k] = j; }
     this.licz.bryly++;
     return i;
+  }
+
+  /**
+   * STYL 6 — ruch bryły j (część `czesc`: 0 stos, 1 górna, 2 dolna) w próżni: prędkość = prędkość komórki w chwili
+   * oderwania (vr — świat; podpora żywa: ruch jej ciała w punkcie + `ped6` × prędkość wciskania) + WYRZUT od miejsca
+   * zderzenia: kierunek z pełnej kuli (hasz bryły) z przewagą „na zewnątrz od żywej masy” (ow, waga `so`), kierunku
+   * uderzenia (pęd broni / wciskanie — kierunek tarana) i pionu (górna w górę, dolna w dół, reszta w obie strony),
+   * wielkość `wyrzut6` × energia / √komórek (małe szybko, duże wolno). Obrót stały wokół osi z kuli, ∝ 16 / R. Bez
+   * odrzutu (v0, k), rozchylenia i wygaszania — ruch jednostajny (shader i `pozycjaBryly` dają wtedy p + v t).
+   */
+  _lot6(st, kom, rodzaj, j, czesc, vrx, vry, vrz, owx, owy, so, wdx, wdy, wdz, P, R, cn, sn, nr) {
+    const nZ = this.n, b = this.b, n = kom.length;
+    const zywa = rodzaj === 'stos' && this._zywa6 === true;
+    // energia: wciskanie metalu w styku (|kop| średnio; kierunek — świat), broń — pęd broni
+    let kx = 0, ky = 0, e = 0;
+    if (st.kop) for (const k of kom) { const a = st.kop[k * 3], c = st.kop[k * 3 + 1]; kx += a; ky += c; e += Math.sqrt(a * a + c * c); }
+    kx /= n; ky /= n; e /= n;
+    if (rodzaj !== 'bron' && this.energiaStyku > e) e = this.energiaStyku;
+    const kl = Math.sqrt(kx * kx + ky * ky);
+    let vEj;
+    if (rodzaj === 'bron') vEj = Math.min(nZ.vMax, Math.max(nZ.vMin, P * nZ.pedBroni / Math.sqrt(n)));
+    else vEj = Math.min(nZ.v6Max, Math.max(nZ.v6Min, nZ.wyrzut6 * Math.max(e, nZ.e6Min) / Math.sqrt(n)));
+    vEj *= 0.65 + 0.7 * hasz(nr * 4 + czesc, 601);
+    // kierunek z kuli (równomiernie) + przewagi
+    const u = hasz(nr * 4 + czesc, 603) * 2 - 1, a = hasz(nr * 4 + czesc, 605) * Math.PI * 2, rr = Math.sqrt(Math.max(0, 1 - u * u));
+    let ix = rr * Math.cos(a) * nZ.kula6 + owx * so * nZ.zewn6, iy = rr * Math.sin(a) * nZ.kula6 + owy * so * nZ.zewn6;
+    let iz = u * nZ.kula6;
+    if (rodzaj === 'bron' && P > 1) { ix += wdx * nZ.ud6; iy += wdy * nZ.ud6; iz += wdz * nZ.ud6; }
+    else if (kl > 1) { ix += (kx / kl) * nZ.ud6; iy += (ky / kl) * nZ.ud6; }
+    iz += czesc === 1 ? nZ.pion6 : czesc === 2 ? -nZ.pion6 : (hasz(nr * 4 + czesc, 607) < 0.55 ? 1 : -1) * nZ.pion6;
+    const il = Math.sqrt(ix * ix + iy * iy + iz * iz) || 1;
+    ix /= il; iy /= il; iz /= il;
+    const ped = zywa ? nZ.ped6 : 0;
+    b.vx[j] = vrx + ix * vEj + kx * ped; b.vy[j] = vry + iy * vEj + ky * ped; b.vz[j] = vrz + iz * vEj;
+    b.v0x[j] = 0; b.v0y[j] = 0; b.v0z[j] = 0; b.k0[j] = 0;
+    b.ox[j] = 0; b.oy[j] = 0; b.oz[j] = 0;
+    // koziołkowanie wokół wszystkich trzech osi (oś z pełnej kuli), ∝ 16 / R
+    const qu = hasz(nr * 4 + czesc, 611) * 2 - 1, qa = hasz(nr * 4 + czesc, 613) * Math.PI * 2, qr = Math.sqrt(Math.max(0, 1 - qu * qu));
+    const w = nZ.obrot6 * (0.4 + 0.9 * hasz(nr * 4 + czesc, 617)) * Math.min(2.5, Math.max(0.2, 16 / Math.max(R, 1)));
+    b.wx[j] = qr * Math.cos(qa) * w; b.wy[j] = qr * Math.sin(qa) * w; b.wz[j] = qu * w;
+  }
+
+  /**
+   * STYL 6: poza ciała ŻYWEJ podpory s w obrazie (gładki obraz: ½ (P_{N−1} + P_{N−2}) jak poza śmierci komórki,
+   * `fizyka/cialo.js`; bez historii — poza z końca kroku) i prędkość świata tego ciała w punkcie podpory →
+   * [c, s, tx, ty, vx, vy] (tablica wielokrotnego użytku).
+   */
+  _pozaZywej6(st, s) {
+    const out = this._p6 || (this._p6 = new Float64Array(6));
+    const nr = st.cialo[s], A = st.ciala[nr];
+    const a1 = st.cialaPrzed ? st.cialaPrzed[nr] : null, a2 = st.cialaPrzed2 ? st.cialaPrzed2[nr] : null;
+    let c = A.c, sn = A.s, tx = A.tx, ty = A.ty;
+    if (a1 && a1.zywe) {
+      const b2 = a2 && a2.zywe ? a2 : a1;
+      const k = Math.sqrt(a1.c * a1.c + a1.s * a1.s) || 1;
+      c = a1.c * 0.5 + b2.c * 0.5; sn = a1.s * 0.5 + b2.s * 0.5;
+      const l = (Math.sqrt(c * c + sn * sn) || 1) / k;
+      c /= l; sn /= l; tx = (a1.tx + b2.tx) * 0.5; ty = (a1.ty + b2.ty) * 0.5;
+    }
+    const px = this._sx(s) + (st.przesun ? st.przesun[s * 2] : 0), py = this._sy(s) + (st.przesun ? st.przesun[s * 2 + 1] : 0);
+    const X = A.c * px - A.s * py + A.tx, Y = A.s * px + A.c * py + A.ty;
+    out[0] = c; out[1] = sn; out[2] = tx; out[3] = ty;
+    out[4] = A.vx - A.w * (Y - A.y); out[5] = A.vy + A.w * (X - A.x);
+    return out;
+  }
+
+  /**
+   * STYL 6: arkusz NADMIARU L odrywa się od razu jako BRYŁA (ze swoimi członkami; podpora żywa) — leci w świecie
+   * z ruchem ciała podpory, częścią prędkości wciskania i wyrzutem 3D (`_lot6`), nie w układzie ofiary.
+   */
+  _oderwij6(st, L, tS) {
+    const s = this.podpora[L];
+    if (s < 0 || st.cialo[s] < 0) return;
+    const ark = [L];
+    for (let k = 0; k < this.N; k++) if (k !== L && this.lider[k] === L && this.los[k] === LOS.ZLOM) { this.podpora[k] = s; ark.push(k); }
+    for (const k of ark) this.zNadmiaru[k] = 1;
+    this._zywa6 = true;
+    try { this._nowaBryla2(st, ark, 'stos', tS, 0, 0, s); } finally { this._zywa6 = false; }
+    this.licz.nadmiar = (this.licz.nadmiar || 0) + 1;
+    this.wersja++;
   }
 
   /** Wolna pozycja tabeli brył (−1 — pełna: komórki zostają płatkami). */

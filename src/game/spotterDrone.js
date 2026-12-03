@@ -8,6 +8,9 @@
 // - Show PiP (Picture-in-Picture) camera view
 // =============================================================================
 
+// Kształty na płaszczyźnie gry przy pochylonej kamerze (cam.tilt) — elipsa zasięgu, trójkąt drona ściśnięty w pionie.
+import { applyPlaneTransform, planeCirclePath } from '../ui/planeShapes.js';
+
 const DRONE_CONFIG = {
   maxDrones: 3,
   speed: 40000,            // max world units per second
@@ -217,23 +220,23 @@ export const SpotterDroneSystem = {
       const isActive = d === activePipDrone;
       const pulse = 0.6 + 0.4 * Math.sin(d.pulsePhase * 3);
 
-      ctx.save();
-      ctx.translate(scr.x, scr.y);
-      ctx.rotate(d.angle - (Number(cam?.roll) || 0));   // obrót kadru (hipercruise — cam.roll)
-
-      // Drone body — small triangle
+      // Drone body — small triangle na płaszczyźnie gry (obrót kadru — cam.roll, pochylenie — cam.tilt);
+      // ścieżka w przekształceniu, obrys po restore (grubość linii równa)
       const size = Math.max(4, 8 * cam.zoom);
-      ctx.fillStyle = isActive ? '#38bdf8' : '#94a3b8';
-      ctx.strokeStyle = isActive ? '#7dd3fc' : '#cbd5e1';
-      ctx.lineWidth = 1.5;
+      ctx.save();
+      applyPlaneTransform(ctx, scr.x, scr.y, d.angle, cam);
       ctx.beginPath();
       ctx.moveTo(size * 1.5, 0);
       ctx.lineTo(-size, size * 0.8);
       ctx.lineTo(-size * 0.5, 0);
       ctx.lineTo(-size, -size * 0.8);
       ctx.closePath();
+      ctx.restore();
+      ctx.save();
+      ctx.fillStyle = isActive ? '#38bdf8' : '#94a3b8';
+      ctx.strokeStyle = isActive ? '#7dd3fc' : '#cbd5e1';
+      ctx.lineWidth = 1.5;
       ctx.fill(); ctx.stroke();
-
       ctx.restore();
 
       // Sensor range indicator (subtle)
@@ -244,7 +247,7 @@ export const SpotterDroneSystem = {
         ctx.lineWidth = 1;
         ctx.setLineDash([4, 6]);
         ctx.beginPath();
-        ctx.arc(scr.x, scr.y, d.sensorRange * cam.zoom, 0, Math.PI * 2);
+        planeCirclePath(ctx, scr.x, scr.y, d.sensorRange * cam.zoom, cam);
         ctx.stroke();
         ctx.setLineDash([]);
         ctx.restore();

@@ -62,7 +62,9 @@ export function npcLoadout(hull, markers) {
   const src = readIndexHtml();
   const equip = loadIndexFunction(src, 'function equipNpcWeapons(npc, faction) {', 'equipNpcWeapons',
     { SHIPS, MASTER_WEAPONS, resolveNpcSpecFrameId, selectSpecSlots });
-  const npc = { type: hull.npcType, editorHardpoints: markers.map((m) => ({ type: m.type, x: m.x, y: m.y, mount: null })) };
+  // rama presetu wprost — NPC „supercapital” lata od 2026-12-03 ramą flagowca (ships.js, NPC_HULL_REPLACED), preset Colossusa
+  // zostaje przy swojej
+  const npc = { type: hull.npcType, shipFrame: hull.frame, editorHardpoints: markers.map((m) => ({ type: m.type, x: m.x, y: m.y, mount: null })) };
   equip(npc, 'terran');
   return npc.editorHardpoints.map((hp) => hp.mount || '');
 }

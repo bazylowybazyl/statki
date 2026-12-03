@@ -4,10 +4,10 @@
 // radarze kokpitu (romb wroga, przerywany romb ducha, kwadrat z krzyżem stacji — src/ui/radar/radarSymbols.js)
 // i odczyt: numer śladu z radaru + kod klasy („T07 DD”) oraz odległość („12,4 km”). Bez ramek i płytek —
 // tekst z ciemnym obrysem jak odczyty kokpitu (przebudowa 2026-10-07; dawniej szewrony z ramkami „CAP 12.4k”).
-// Kontakty w kadrze (drawOnscreen): narożniki celownika i ten sam odczyt.
+// Kontakty w kadrze nie dostają znacznika (dawna gałąź narożników celownika usunięta 2026-12-02).
 
 import { RADAR_RGB, formatRadarDistance, radarClassCode } from './radar/radarConfig.js';
-import { drawRadarText, prepareRadarText, radarColor, stampRadarSymbol, stampRadarText, strokeRadarBrackets } from './radar/radarSymbols.js';
+import { drawRadarText, prepareRadarText, radarColor, stampRadarSymbol, stampRadarText } from './radar/radarSymbols.js';
 
 const AWARENESS = { HIDDEN: 0, GHOST: 1, DETECTED: 2, TRACKED: 3 };
 
@@ -19,8 +19,6 @@ function isFighterClass(type) {
 
 const MC = {
   minAwareness: 1, // GHOST
-  bracketMinSize: 18,
-  capitalMult: 1.55,
   ghostAlpha: 0.45,
   edgeMargin: 36,
   onscreenThreshold: 56, // px od krawędzi — poniżej = "na ekranie"
@@ -32,7 +30,6 @@ const MC = {
   // nadmiar na krawędzi pokazuje licznik „+N”.
   maxArrows: 24,
   maxArrowsPerEdgeSlot: 3,
-  pulseFreq: 2.4,
   font: '700 10px Consolas, "Courier New", monospace',
   fontSmall: '10px Consolas, "Courier New", monospace',
 };
@@ -85,7 +82,6 @@ function acquireBucket(ex, ey, onTopBot, rgb) {
   return b;
 }
 const _contacts = [];
-const _onscreen = [];
 const _offscreen = [];
 const _edgeBuckets = new Map();
 const _edgePt = { x: 0, y: 0 };
@@ -188,7 +184,7 @@ export const ContactMarkers = {
 
   // layout: { bottom, skip(entity) } — dolny margines znaczników [px] (pasek broni i kopuła kokpitu przy dolnej
   // krawędzi); skip — byt ma własny znacznik (cele misji: missionTargetMarkers).
-  draw(ctx, W, H, ship, SensorSystem, gameTime, camera, mercMission, drawOnscreen = true, layout = null) {
+  draw(ctx, W, H, ship, SensorSystem, gameTime, camera, mercMission, layout = null) {
     if (!ship || !SensorSystem) return;
     const bottomMargin = Math.max(MC.edgeMargin, Number(layout?.bottom) || 0);
     const wts = window.worldToScreen;
@@ -199,7 +195,6 @@ export const ContactMarkers = {
 
     const shipX = ship.pos.x;
     const shipY = ship.pos.y;
-    const pulse = Math.sin(gameTime * MC.pulseFreq * Math.PI * 2);
 
     // ── ZBIERZ KONTAKTY ─────────────────────────────────────────────────
 
@@ -275,9 +270,7 @@ export const ContactMarkers = {
     // ── PODZIEL NA EKRANIE / POZA EKRANEM ───────────────────────────────
 
     const thresh = MC.onscreenThreshold;
-    const onscreen  = _onscreen;
     const offscreen = _offscreen;
-    onscreen.length = 0;
     offscreen.length = 0;
 
     for (const c of contacts) {
@@ -287,37 +280,14 @@ export const ContactMarkers = {
       const inBounds = scr.x > thresh && scr.x < W - thresh
                     && scr.y > thresh && scr.y < H - thresh;
       c.dist = Math.hypot(c.x - shipX, c.y - shipY);
-      if (inBounds) {
-        if (drawOnscreen) onscreen.push(c);
-      } else {
-        offscreen.push(c);
-      }
+      if (!inBounds) offscreen.push(c);
     }
-    if (!onscreen.length && !offscreen.length) return;
+    if (!offscreen.length) return;
 
     ctx.save();
     ctx.resetTransform();
     ctx.lineJoin = 'round';
     ctx.lineCap = 'round';
-
-    // ── KONTAKTY NA EKRANIE: narożniki celownika i odczyt ────────────────
-
-    if (drawOnscreen) {
-      for (const c of onscreen) {
-        const alpha = c.isGhost ? MC.ghostAlpha : 0.9 + 0.1 * pulse;
-        const rgb = contactRgb(c);
-        const gap = Math.max(MC.bracketMinSize, c.radius * camera.zoom + 4) * ((c.isCapital || c.isStation) ? MC.capitalMult : 1);
-        ctx.strokeStyle = radarColor(rgb, alpha);
-        ctx.lineWidth = 1.5;
-        if (c.isGhost) ctx.setLineDash([4, 3]);
-        strokeRadarBrackets(ctx, c.sx, c.sy, gap, Math.max(6, gap * 0.4));
-        ctx.setLineDash([]);
-        ctx.font = MC.font;
-        drawRadarText(ctx, contactCode(c, tracks), c.sx, c.sy - gap - 7, rgb, alpha, 'center', 'bottom');
-        ctx.font = MC.fontSmall;
-        drawRadarText(ctx, formatRadarDistance(c.dist), c.sx, c.sy + gap + 6, RADAR_RGB.label, alpha * 0.9, 'center', 'top');
-      }
-    }
 
     // ── ZNACZNIKI NA KRAWĘDZI EKRANU ─────────────────────────────────────
 

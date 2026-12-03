@@ -91,9 +91,11 @@ test('terminal czyta rynek z mostu, zmiany zapasu idą przez stockDelta', () => 
   assert.ok(price.includes('resourcePrice(station, econ, key, { reputation: PLAYER.reputation })'), 'jeden model ceny: resourcePrice z reputacją');
 });
 
-test('infrastructureUI: budynki dają tylko pojemności, bez magazynu i produkcji', () => {
-  const infra = readFileSync(new URL('src/ui/infrastructureUI.js', ROOT), 'utf8');
-  assert.ok(!infra.includes('stationEconomy'), 'bez window.Game.stationEconomy');
-  assert.ok(!infra.includes('ECONOMY_BUILDING_RULES') && !infra.includes('applyEconomyProduction'), 'bez produkcji');
-  assert.ok(infra.includes('getCapacity: getStationCapacity'), 'pojemności dla mostu');
+test('stationCapacity: gra daje ekonomii tylko pojemności magazynów, bez magazynu i produkcji', () => {
+  // dawna zakładka INFRASTRUCTURE (src/ui/infrastructureUI.js) usunięta 2026-12-02 — pojemności w src/game/stationCapacity.js
+  const cap = readFileSync(new URL('src/game/stationCapacity.js', ROOT), 'utf8');
+  assert.ok(!cap.includes('stationEconomy'), 'bez window.Game.stationEconomy');
+  assert.ok(!cap.includes('ECONOMY_BUILDING_RULES') && !cap.includes('applyEconomyProduction'), 'bez produkcji');
+  assert.ok(cap.includes('export function getStationCapacity'), 'pojemności dla mostu');
+  assert.ok(!existsSync(new URL('src/ui/infrastructureUI.js', ROOT)), 'zakładka INFRASTRUCTURE nie wraca');
 });
