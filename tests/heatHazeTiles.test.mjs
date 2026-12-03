@@ -14,10 +14,11 @@ const { HEAT_TILE_PX, HEAT_TILE_CAP, MAX_HEAT_HAZE_SOURCES, createPostUniforms, 
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 
-// Lustro warunków pętli „uber” (bez szumu): czy źródło i daje w pikselu (uvGl) niezerowy wkład.
-function contributes(src, dirs, i, aspect, ux, uy) {
+// Lustro warunków pętli „uber” (bez szumu): czy źródło i daje w pikselu (uvGl) niezerowy wkład. `tiltCos` — kamera
+// pochylona (uHeatTilt): odstęp od źródła w płaszczyźnie gry (pion ekranu ÷ cos, jak shader: × f32(1 / cos)).
+function contributes(src, dirs, i, aspect, ux, uy, tiltCos = 1) {
   const R = Math.max(0.0001, Math.fround(src[i * 4 + 2]));
-  const px = (ux - src[i * 4]) * aspect, py = uy - src[i * 4 + 1];
+  const px = (ux - src[i * 4]) * aspect, py = (uy - src[i * 4 + 1]) * Math.fround(1 / tiltCos);
   const dx = dirs[i * 2], dy = dirs[i * 2 + 1];
   if (dx * dx + dy * dy > 0.25) {
     const along = (px * dx + py * dy) / R;
@@ -67,6 +68,49 @@ test('maska kafli: każdy piksel z wkładem źródła leży w kaflu z jego bitem
   assert.ok(checked > 20000, `sprawdzone piksele z wkładem: ${checked}`);
 });
 
+test('maska kafli przy kamerze pochylonej: elipsa / stożek na płaszczyźnie (pion × cos) w kaflach z bitem; ciaśniej niż z góry', () => {
+  let seed = 4242;
+  const rnd = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
+  const out = new Uint32Array(HEAT_TILE_CAP), flat = new Uint32Array(HEAT_TILE_CAP);
+  const bits = (v) => { let c = 0; for (let x = v >>> 0; x; x &= x - 1) c++; return c; };
+  let checked = 0, bitsTilt = 0, bitsFlat = 0;
+  for (const tiltCos of [Math.cos(40 * Math.PI / 180), Math.cos(70 * Math.PI / 180)]) {
+    for (const [W, H] of [[640, 360], [333, 517]]) {
+      const aspect = W / H;
+      for (let k = 0; k < 8; k++) {
+        const count = 1 + Math.floor(rnd() * MAX_HEAT_HAZE_SOURCES);
+        const src = new Float32Array(MAX_HEAT_HAZE_SOURCES * 4), dirs = new Float32Array(MAX_HEAT_HAZE_SOURCES * 2);
+        for (let i = 0; i < count; i++) {
+          src[i * 4] = rnd() * 1.2 - 0.1; src[i * 4 + 1] = rnd() * 1.2 - 0.1;
+          src[i * 4 + 2] = (2 + rnd() * 40) / H; src[i * 4 + 3] = 1;
+          if (rnd() < 0.7) { const a = rnd() * Math.PI * 2; dirs[i * 2] = Math.cos(a); dirs[i * 2 + 1] = Math.sin(a); }
+        }
+        const n = heatHazeTileMask(out, src, dirs, count, aspect, W, H, tiltCos);
+        heatHazeTileMask(flat, src, dirs, count, aspect, W, H);
+        const tx = Math.ceil(W / HEAT_TILE_PX);
+        for (let j = 0; j < n; j++) { bitsTilt += bits(out[j]); bitsFlat += bits(flat[j]); }
+        for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+          const ux = (x + 0.5) / W, uy = 1 - (y + 0.5) / H;
+          const word = out[Math.floor(y / HEAT_TILE_PX) * tx + Math.floor(x / HEAT_TILE_PX)];
+          for (let i = 0; i < count; i++) {
+            if (!contributes(src, dirs, i, aspect, ux, uy, tiltCos)) continue;
+            checked++;
+            assert.ok((word >>> i) & 1, `cos ${tiltCos.toFixed(3)}: piksel (${x}, ${y}) z wkładem źródła ${i} w kaflu bez bitu`);
+          }
+        }
+      }
+    }
+  }
+  assert.ok(checked > 10000, `sprawdzone piksele z wkładem: ${checked}`);
+  assert.ok(bitsTilt < bitsFlat * 0.95, `pochylenie ściska obszar w pionie — mniej kafli (${bitsTilt} wobec ${bitsFlat})`);
+  // z góry (cos 1) — maska jak bez argumentu
+  const src = new Float32Array([0.4, 0.6, 30 / 360, 1]), dirs = new Float32Array([0.6, -0.8]);
+  const a = new Uint32Array(HEAT_TILE_CAP), b = new Uint32Array(HEAT_TILE_CAP);
+  const n = heatHazeTileMask(a, src, dirs, 1, 640 / 360, 640, 360, 1);
+  heatHazeTileMask(b, src, dirs, 1, 640 / 360, 640, 360);
+  assert.deepEqual(Array.from(a.subarray(0, n)), Array.from(b.subarray(0, n)));
+});
+
 test('maska kafli: źródło poza ekranem nie zapala kafli, za dużo kafli = bez kafli (0)', () => {
   const out = new Uint32Array(HEAT_TILE_CAP);
   const src = new Float32Array([-0.5, 0.5, 4 / 1440, 1]), dirs = new Float32Array([1, 0]);
@@ -101,7 +145,10 @@ test('Core3D: maski kafli w _updatePostUniforms (zakres wysyłki, A/B heatHazeTi
   const i = core.indexOf('  _updatePostUniforms(heatOn, sourceCount, nowSec) {');
   const body = core.slice(i, core.indexOf('\n  },', i));
   assert.match(body, /if \(heatOn && count > 0 && this\.heatHazeTiles !== false && target/);
-  assert.match(body, /n = heatHazeTileMask\(tiles\.value\.array, this\.heatHazeSources, this\.heatHazeDirs, count, u\.uAspect\.value, W, H\);/);
+  // + cos pochylenia kamery źródeł (ten sam, który idzie do uHeatTilt)
+  assert.match(body, /n = heatHazeTileMask\(tiles\.value\.array, this\.heatHazeSources, this\.heatHazeDirs, count, u\.uAspect\.value, W, H, heatTiltCos\);/);
+  assert.match(body, /u\.uHeatTilt\.value\.set\(heatTiltCos, 1 \/ heatTiltCos\)/);
+  assert.ok(body.indexOf('const heatTiltCos =') < body.indexOf('heatHazeTileMask('));
   assert.match(body, /zbierzZakres\(tiles\.value, 0, n\);/);
   assert.match(body, /if \(!\(n > 0\)\) grid\.value\.z = 0;/);
   // uAspect liczony przed maskami (te same wartości co w shaderze)

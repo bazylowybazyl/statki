@@ -646,6 +646,8 @@ export const Core3D = {
 
   renderPassBg: null, renderPassPlanets: null, planetHaloPass: null, renderPassRingPlanets: null, renderPassRingTilt: null, renderPassWarp: null, renderPassOrtho: null, renderPassShields: null, renderPassFg: null,
   heatHazeSources: null, heatHazeDirs: null, heatHazeCount: 0, heatHazeMaxSources: MAX_HEAT_HAZE_SOURCES, _heatHazeWorldScratch: new THREE.Vector3(),
+  // cos pochylenia kamery, na którą policzono źródła klatki (_pushHeatHazeForCamera → uHeatTilt, kafle); 1 — z góry
+  heatHazeTiltCos: 1,
   // Mgła wojny (src/game/fogOfWar.js → src/3d/fog/): świat mgły (createFogWorld) ustawia gra raz na klatkę
   // (setFogOfWar); rzut na kamerę KAŻDEGO renderu w _updateFogUniforms (podzielony ekran — widok swój).
   fogOfWar: null,
@@ -2471,6 +2473,10 @@ export const Core3D = {
     // float32 (kanciasty szum). Skok wzoru co 10 min jest niewidoczny.
     if (Number.isFinite(nowSec)) u.uTime.value = nowSec % 600;
     u.uAspect.value = this.width / Math.max(1, this.height);
+    // Kamera pochylona: cos pochylenia kamery źródeł (x) i odwrotność (y) — stożek / koło na płaszczyźnie gry; bez źródeł
+    // i z góry (1, 1) — mnożenie przez dokładne 1,0.
+    const heatTiltCos = count > 0 && this.heatHazeTiltCos > 0 && this.heatHazeTiltCos < 1 ? this.heatHazeTiltCos : 1;
+    if (u.uHeatTilt) u.uHeatTilt.value.set(heatTiltCos, 1 / heatTiltCos);
     // Mgła wojny: domyślnie wyłączona (tło menu); render() włącza ją po syncCamera (_updateFogUniforms).
     if (u.uFogOn) u.uFogOn.value = 0;
     if (count > 0 && this.heatHazeSources && this.heatHazeDirs) {
@@ -2492,7 +2498,7 @@ export const Core3D = {
       const target = this.composerTarget;
       if (heatOn && count > 0 && this.heatHazeTiles !== false && target && this.heatHazeSources && this.heatHazeDirs) {
         const W = target.width, H = target.height;
-        n = heatHazeTileMask(tiles.value.array, this.heatHazeSources, this.heatHazeDirs, count, u.uAspect.value, W, H);
+        n = heatHazeTileMask(tiles.value.array, this.heatHazeSources, this.heatHazeDirs, count, u.uAspect.value, W, H, heatTiltCos);
         if (n > 0) {
           grid.value.set(Math.ceil(W / HEAT_TILE_PX), Math.ceil(H / HEAT_TILE_PX), 1, 0);
           zbierzZakres(tiles.value, 0, n);
@@ -3331,13 +3337,16 @@ export const Core3D = {
     // pełnego kadru (drawHexShips3D wycina środek każdego) — dawna gałąź „pół
     // ekranu na kamerę” z jednego renderu wkładała źródła w złe miejsce; zostaje
     // kamera gracza 1 (drugi widok gorącego powietrza nie dostaje — jak dotąd).
-    this._pushHeatHazeForCamera(this.activeCam1, worldX, worldY, radiusWorld, strength, dirX, dirY);
+    this._pushHeatHazeForCamera(this.activeCam1, worldX, worldY, radiusWorld, strength, dirX, dirY, worldZ);
 
     return true;
   },
 
   // Metoda zamiast domknięcia tworzonego przy każdym pushHeatHazeWorld.
-  _pushHeatHazeForCamera(camData, worldX, worldY, radiusWorld, strength, dirX, dirY) {
+  // Kamera pochylona (cam.tilt — viewRoll.js): źródło na wysokości worldZ leży w kadrze v·cos + z·sin (osie sceny, y
+  // w górę), kierunek dyszy zostaje w osiach kadru NA PŁASZCZYŹNIE, a stożek / koło ściska w pionie × cos „uber”
+  // (uHeatTilt — cos pochylenia tej kamery: heatHazeTiltCos). Z góry dawne liczby.
+  _pushHeatHazeForCamera(camData, worldX, worldY, radiusWorld, strength, dirX, dirY, worldZ = 0) {
     const zoom = Math.max(0.0001, camData.zoom || 1);
     const camW = this.width;
     const camH = this.height;
@@ -3365,6 +3374,17 @@ export const Core3D = {
       const rdx = c * dirX - s * dirY;
       dirY = s * dirX + c * dirY;
       dirX = rdx;
+    }
+    const tilt = cameraTilt(camData);
+    if (tilt) {
+      const ct = Math.cos(tilt);
+      const ox = worldX - camData.x;
+      const oy = worldY + camData.y;
+      const vv = roll ? Math.sin(roll) * ox + Math.cos(roll) * oy : oy;   // v w osiach kadru na płaszczyźnie (y w górę)
+      v = 0.5 + (vv * ct + (Number(worldZ) || 0) * Math.sin(tilt)) / worldH;
+      this.heatHazeTiltCos = ct;
+    } else {
+      this.heatHazeTiltCos = 1;
     }
     // Promien w jednostkach osi v: shader koryguje os u przez uAspect,
     // wiec mapowanie swiat->ekran jest izotropowe.

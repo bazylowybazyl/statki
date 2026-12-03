@@ -126,8 +126,9 @@ test('gorące powietrze dysz w hipercruisie: większy stożek, źródło cofnię
   assert.ok(H.radius > 1.4 && H.radius < 3, 'stożek 1,4–3× dłuższy i szerszy');
   assert.ok(H.radius * H.strength > 1, 'więcej gorącego powietrza niż dawniej (siła × rozmiar)');
   const vfx = read('src/3d/engineVfxSystem.js');
-  assert.match(vfx, /Core3D\.pushHeatHazeWorld\(nozzleWorldX - dirX \* back, nozzleWorldY - dirY \* back, -4, nozzleR \* H\.radius,/);
-  assert.match(vfx, /Core3D\.pushHeatHazeWorld\(nozzleWorldX, nozzleWorldY, -4, nozzleR \* \(plume \? 1 : p\.widthMul\), hazeK, dirX, dirY\);/);
+  // z źródła = oś dzwonu (`nozzleZ`; kamera pochylona — audyt efektów, etap 3; z góry bez znaczenia)
+  assert.match(vfx, /Core3D\.pushHeatHazeWorld\(nozzleWorldX - dirX \* back, nozzleWorldY - dirY \* back, nozzleZ, nozzleR \* H\.radius,/);
+  assert.match(vfx, /Core3D\.pushHeatHazeWorld\(nozzleWorldX, nozzleWorldY, nozzleZ, nozzleR \* \(plume \? 1 : p\.widthMul\), hazeK, dirX, dirY\);/);
 });
 
 test('partia: bez statku nic nie rysuje; setShip bez siły nie uzbraja (dysze z tej klatki odpadają)', () => {

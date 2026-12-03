@@ -306,7 +306,8 @@ export class FxFrame {
     // bufW / bufH — cel sceny w px bufora; pxScale — px bufora na px kanwy (skala renderu, Core3D.viewZoom).
     const ps = pxScale > 0 ? pxScale : 1;
     const zoom = Math.max(1e-4, Number(cam?.zoom) || 1) * ps;
-    const n = f.commit(Number(cam?.x) || 0, Number(cam?.y) || 0, zoom, Math.max(1, bufW | 0), Math.max(1, bufH | 0), this.time, ps, cameraRoll(cam));
+    // Pochylenie kamery (cameraTilt — podzielony ekran i kamery 3D bez niego; kamery 3D idą tu z off).
+    const n = f.commit(Number(cam?.x) || 0, Number(cam?.y) || 0, zoom, Math.max(1, bufW | 0), Math.max(1, bufH | 0), this.time, ps, cameraRoll(cam), cameraTilt(cam));
     this.stats.distortSources = n;
     return n;
   }

@@ -158,7 +158,7 @@ test('wpięcie: Core3D obraca kamery, maska słońca, gorące powietrze, ośrode
   assert.match(core, /uShafts\.uViewRot\.value\.set\(Math\.cos\(roll1\), -Math\.sin\(roll1\)\);/);
   assert.match(core, /const roll = cameraRoll\(camData\);/);
   const fx = read('src/3d/fx/fxFrame.js');
-  assert.match(fx, /cameraRoll\(cam\)\);/);
+  assert.match(fx, /cameraRoll\(cam\), cameraTilt\(cam\)\);/);   // + pochylenie kamery (audyt efektów, etap 3)
   assert.match(fx, /rolledHalfExtents\(/);
   const nurt = read('src/3d/warp/warpNurt.js');
   assert.match(nurt, /this\._roll = cameraRoll\(cam\);/);

@@ -28,6 +28,11 @@
 // odrzuca te poza kadrem i bierze `cap` najsilniejszych (reszta w `stats.dropped`).
 // Podzielony ekran: commit przed renderem każdej połowy (tablica wysyła się przy
 // render()).
+// KAMERA POCHYLONA (`cam.tilt`, viewRoll.js — ekran = zoom · (u, v·cos − z·sin); audyt efektów 2026-12-03, etap 3):
+// źródło leży na płaszczyźnie gry (albo na wysokości `z` zgłoszenia) — commit rzutuje środek z pochyleniem, a shader
+// liczy kształt w px PŁASZCZYZNY (pionowy odstęp od źródła ÷ cos) i oddaje przesunięcie w px ekranu (pion × cos):
+// fala, implozja, gorące powietrze i soczewka bańki to elipsy jak koło na płaszczyźnie gry. Nagłówek niesie
+// 1 / cos − 1 i 1 − cos — z góry (tilt 0) zera, shader mnoży przez dokładne 1,0: obraz bit w bit jak przed pochyleniem.
 
 import * as THREE from 'three/webgpu';
 import {
@@ -41,7 +46,7 @@ export const DISTORT = Object.freeze({ SHOCK: 0, IMPLODE: 1, HEAT: 2, BUBBLE: 3 
 // Soczewka bańki: przód ściska (+1), boki słabiej (BUBBLE_SIDE), tył prawie wcale (BUBBLE_SIDE − BUBBLE_FRONT).
 const BUBBLE_SIDE = 0.55;
 const BUBBLE_FRONT = 0.45;
-export const DISTORT_HEADER = 2;        // vec4 nagłówka: (liczba, czas, włącznik, —), (szer., wys., zoom, —)
+export const DISTORT_HEADER = 2;        // vec4 nagłówka: (liczba, czas, włącznik, 1/cos − 1), (szer., wys., zoom, 1 − cos) — cos pochylenia
 export const DISTORT_STRIDE = 4;        // vec4 na źródło: A, B, C, D (niżej)
 export const DISTORT_TIME_WRAP = 600;   // [s] zawinięcie zegara wzoru (float32 i sin dużych kątów)
 
@@ -55,7 +60,7 @@ const SHOCK_REACH_W = 3.2;     // |x| = (r − R) / w: x·e^(−x²) < 0,01·max
 const IMPLODE_REACH_R = 2.0;   // u·e^(−2,2u²) < 0,01·max przy u > ~1,9
 
 const TWO_PI = Math.PI * 2;
-const Q = 10;                  // liczb na zgłoszenie w kolejce CPU
+const Q = 11;                  // liczb na zgłoszenie w kolejce CPU
 const wrapPhase = (a) => a - Math.floor(a / TWO_PI) * TWO_PI;
 
 export class DistortionField {
@@ -67,7 +72,7 @@ export class DistortionField {
     // Kolejka zgłoszeń (SoA): pozycja świata w double.
     this.qx = new Float64Array(queue);
     this.qy = new Float64Array(queue);
-    this.qdata = new Float32Array(queue * Q);   // typ, promień, szer., siła, dyspersja, dirX, dirY, wydłużenie, ziarno, skala wzoru
+    this.qdata = new Float32Array(queue * Q);   // typ, promień, szer., siła, dyspersja, dirX, dirY, wydłużenie, ziarno, skala wzoru, z
     this.count = 0;
     this._pick = new Int32Array(queue);
     this.on = 1;
@@ -87,9 +92,11 @@ export class DistortionField {
    * frontu), szerokość [j.] (fala: grubość pierścienia), siła [px ekranu], dyspersja
    * 0..1; gorące powietrze: kierunek strumienia (świat, 0 = bez), wydłużenie ≥ 1, ziarno
    * fazy, skala wzoru (< 1 — grubsze fale; duże źródła przy dalekim zoomie, np. Supernowa —
-   * wzór 1:1 zawijał się tam w kratkę). Zwraca false, gdy siła za mała albo kolejka pełna.
+   * wzór 1:1 zawijał się tam w kratkę), z — wysokość źródła nad płaszczyzną gry [j.] (kamera pochylona:
+   * środek w kadrze wyżej o z·sin; kształt dalej leży poziomo; z góry bez znaczenia). Zwraca false, gdy siła
+   * za mała albo kolejka pełna.
    */
-  add(type, x, y, radius, width, strengthPx, dispersion = 1, dirX = 0, dirY = 0, stretch = 1, seed = 0, scale = 1) {
+  add(type, x, y, radius, width, strengthPx, dispersion = 1, dirX = 0, dirY = 0, stretch = 1, seed = 0, scale = 1, z = 0) {
     // Promień 0 jest ważny (fala tuż po wybuchu: front w środku, grubość > 0 — jak demo).
     if (!(strengthPx > 0.02) || !(radius >= 0) || !Number.isFinite(x) || !Number.isFinite(y)) return false;
     if (this.count >= this.queue) { this.stats.dropped++; return false; }
@@ -101,31 +108,32 @@ export class DistortionField {
     q[o] = type; q[o + 1] = radius; q[o + 2] = width > 0 ? width : 0; q[o + 3] = strengthPx;
     q[o + 4] = dispersion; q[o + 5] = dirX; q[o + 6] = dirY; q[o + 7] = stretch >= 1 ? stretch : 1; q[o + 8] = seed;
     q[o + 9] = scale > 0 ? scale : 1;
+    q[o + 10] = Number.isFinite(z) ? z : 0;
     this.stats.queued++;
     return true;
   }
 
-  /** Fala uderzeniowa (sama refrakcja). */
-  shock(x, y, radius, width, strengthPx, dispersion = 0.35) {
-    return this.add(DISTORT.SHOCK, x, y, radius, width, strengthPx, dispersion);
+  /** Fala uderzeniowa (sama refrakcja); z — wysokość środka (`add`). */
+  shock(x, y, radius, width, strengthPx, dispersion = 0.35, z = 0) {
+    return this.add(DISTORT.SHOCK, x, y, radius, width, strengthPx, dispersion, 0, 0, 1, 0, 1, z);
   }
 
-  /** Implozja (wsysanie obrazu do środka). */
-  implode(x, y, radius, strengthPx, dispersion = 0.35) {
-    return this.add(DISTORT.IMPLODE, x, y, radius, 0, strengthPx, dispersion);
+  /** Implozja (wsysanie obrazu do środka); z — wysokość środka (`add`). */
+  implode(x, y, radius, strengthPx, dispersion = 0.35, z = 0) {
+    return this.add(DISTORT.IMPLODE, x, y, radius, 0, strengthPx, dispersion, 0, 0, 1, 0, 1, z);
   }
 
-  /** Gorące powietrze; z kierunkiem (świat) wzór płynie z prądem i wydłuża się (`stretch`). */
-  heat(x, y, radius, strengthPx, dirX = 0, dirY = 0, stretch = 1, dispersion = 0, seed = 0, scale = 1) {
-    return this.add(DISTORT.HEAT, x, y, radius, 0, strengthPx, dispersion, dirX, dirY, stretch, seed, scale);
+  /** Gorące powietrze; z kierunkiem (świat) wzór płynie z prądem i wydłuża się (`stretch`); z — wysokość (`add`). */
+  heat(x, y, radius, strengthPx, dirX = 0, dirY = 0, stretch = 1, dispersion = 0, seed = 0, scale = 1, z = 0) {
+    return this.add(DISTORT.HEAT, x, y, radius, 0, strengthPx, dispersion, dirX, dirY, stretch, seed, scale, z);
   }
 
   /**
    * Soczewka bańki warpa: elipsa bańki (półoś w poprzek `across` [j.], wzdłuż kursu × `asp`), pierścień
-   * refrakcji grubości `width` [j.] na zewnątrz elipsy, kurs (dirX, dirY) w świecie (y w dół).
+   * refrakcji grubości `width` [j.] na zewnątrz elipsy, kurs (dirX, dirY) w świecie (y w dół); z — wysokość (`add`).
    */
-  bubble(x, y, across, width, strengthPx, dirX, dirY, asp = 1, dispersion = 0.2) {
-    return this.add(DISTORT.BUBBLE, x, y, across, width, strengthPx, dispersion, dirX, dirY, asp);
+  bubble(x, y, across, width, strengthPx, dirX, dirY, asp = 1, dispersion = 0.2, z = 0) {
+    return this.add(DISTORT.BUBBLE, x, y, across, width, strengthPx, dispersion, dirX, dirY, asp, 0, 1, z);
   }
 
   /**
@@ -133,9 +141,11 @@ export class DistortionField {
    * gry, zoom — px ekranu na jednostkę świata, width / height — rozmiar celu [px],
    * time — zegar efektów [s], pxScale — px celu na px kanwy gry (skala renderu z opcji grafiki:
    * siła zgłoszeń jest w px ekranu), roll — obrót kadru kamery (src/3d/viewRoll.js: ekran =
-   * R(−roll)·(świat − kamera); 0 — osie świata). Zwraca liczbę spakowanych źródeł.
+   * R(−roll)·(świat − kamera); 0 — osie świata), tilt — pochylenie kamery (`cameraTilt`: środek
+   * źródła w pionie v·cos − z·sin, kształt w shaderze ściśnięty w pionie × cos; 0 — z góry, dawne
+   * liczby). Zwraca liczbę spakowanych źródeł.
    */
-  commit(camX, camY, zoom, width, height, time = 0, pxScale = 1, roll = 0) {
+  commit(camX, camY, zoom, width, height, time = 0, pxScale = 1, roll = 0, tilt = 0) {
     const A = this.array;
     const z = zoom > 0 ? zoom : 1;
     const hw = width * 0.5;
@@ -144,6 +154,9 @@ export class DistortionField {
     const pick = this._pick;
     const rc = roll ? Math.cos(roll) : 1;
     const rs = roll ? Math.sin(roll) : 0;
+    const tilted = tilt > 0;
+    const tc = tilted ? Math.cos(tilt) : 1;
+    const ts = tilted ? Math.sin(tilt) : 0;
     let vis = 0;
     let culled = 0;
     for (let i = 0; i < this.count; i++) {
@@ -151,9 +164,11 @@ export class DistortionField {
       const wx = this.qx[i] - camX;
       const wy = this.qy[i] - camY;
       const sx = (rc * wx + rs * wy) * z;
-      const sy = -(-rs * wx + rc * wy) * z;
+      // pochylenie: px sceny (y w górę) = (z·sin − v·cos)·zoom; zasięg w pionie × cos (elipsa na płaszczyźnie)
+      const sy = tilted ? (q[o + 10] * ts - (-rs * wx + rc * wy) * tc) * z : -(-rs * wx + rc * wy) * z;
       const reach = this._reach(q[o], q[o + 1], q[o + 2], q[o + 7]) * z;
-      if (Math.abs(sx) - reach > hw || Math.abs(sy) - reach > hh || reach < 0.5) { culled++; continue; }
+      const reachY = tilted ? reach * tc : reach;
+      if (Math.abs(sx) - reach > hw || Math.abs(sy) - reachY > hh || reach < 0.5) { culled++; continue; }
       pick[vis++] = i;
     }
     // Więcej niż cap w kadrze: `cap` najsilniejszych (stabilnie — przy remisie wcześniejsze).
@@ -180,7 +195,7 @@ export class DistortionField {
       const wx = this.qx[i] - camX;
       const wy = this.qy[i] - camY;
       const sx = (rc * wx + rs * wy) * z;
-      const sy = -(-rs * wx + rc * wy) * z;
+      const sy = tilted ? (q[o + 10] * ts - (-rs * wx + rc * wy) * tc) * z : -(-rs * wx + rc * wy) * z;
       A[b].set(sx, sy, q[o + 1] * z, q[o + 2] * z);
       A[b + 1].set(q[o + 3] * pxScale, type, q[o + 4], this._reach(type, q[o + 1], q[o + 2], q[o + 7]) * z);
       // Kierunek świat → ekran (obrót kadru) → scena (y odwrócone), jednostkowy albo 0.
@@ -202,8 +217,9 @@ export class DistortionField {
         A[b + 3].set(wrapPhase(s * 1.7), wrapPhase(s * 2.3), wrapPhase(s * 3.1), wrapPhase(s * 0.7));
       }
     }
-    A[0].set(n, time - Math.floor(time / DISTORT_TIME_WRAP) * DISTORT_TIME_WRAP, this.on, 0);
-    A[1].set(width, height, z, 0);
+    // w — pochylenie (shader: 1 / cos = 1 + A[0].w, cos = 1 − A[1].w; z góry zera → dokładne 1,0)
+    A[0].set(n, time - Math.floor(time / DISTORT_TIME_WRAP) * DISTORT_TIME_WRAP, this.on, tilted ? 1 / tc - 1 : 0);
+    A[1].set(width, height, z, tilted ? 1 - tc : 0);
     this.stats.packed = n;
     this.stats.culled = culled;
     this.stats.dropped += Math.max(0, vis - n);
@@ -242,13 +258,16 @@ export function distortionOffset(block, uvIn = screenUV) {
     const q = vec2(px.x.sub(size.x.mul(0.5)), size.y.mul(0.5).sub(px.y)).toVar();
     const invZoom = float(1.0).div(max(H1.z, 1e-6)).toVar();
     const t = H0.y;
+    // Kamera pochylona: odstęp od źródła w px PŁASZCZYZNY gry (pion × 1 / cos), przesunięcie z powrotem w px ekranu
+    // (pion × cos — niżej, w `inv`); z góry nagłówek ma zera → mnożenie przez dokładne 1,0.
+    const tiltPlane = vec2(1.0, float(1.0).add(H0.w)).toVar();
     const offPx = vec2(0.0).toVar();
     const dispPx = vec2(0.0).toVar();
     Loop({ start: int(0), end: int(H0.x), type: 'int', condition: '<', name: 'distortItem' }, ({ distortItem }) => {
       const base = distortItem.mul(DISTORT_STRIDE).add(DISTORT_HEADER).toVar();
       const A = block.element(base).toVar();
       const B = block.element(base.add(1)).toVar();
-      const d = q.sub(A.xy).toVar();
+      const d = q.sub(A.xy).mul(tiltPlane).toVar();
       If(abs(d.x).lessThan(B.w).and(abs(d.y).lessThan(B.w)), () => {
         const r = max(length(d), 1e-3).toVar();
         const dir = d.div(r).toVar();
@@ -312,8 +331,8 @@ export function distortionOffset(block, uvIn = screenUV) {
         dispPx.addAssign(o.mul(B.z));
       });
     });
-    // Piksele → UV (oś y ekranu w dół).
-    const inv = vec2(1.0, -1.0).div(size);
+    // Piksele płaszczyzny → px ekranu (pion × cos) → UV (oś y ekranu w dół).
+    const inv = vec2(1.0, float(1.0).sub(H1.w).negate()).div(size);
     return vec4(offPx.mul(inv), dispPx.mul(inv)).mul(H0.z);
   })();
 }
@@ -332,7 +351,8 @@ export function sampleDistorted(tex, uv, off) {
 
 /**
  * Lustro CPU `distortionOffset` (testy): przesunięcie w PIKSELACH osi sceny (x, y w
- * górę) i jego część z dyspersją dla piksela ekranu (px, py) — `out` = { x, y, dx, dy }.
+ * górę) i jego część z dyspersją dla piksela ekranu (px, py) — `out` = { x, y, dx, dy }
+ * (kamera pochylona: kształt w px płaszczyzny, wynik w px ekranu — jak shader).
  */
 export function distortionOffsetCpu(field, px, py, out = { x: 0, y: 0, dx: 0, dy: 0 }) {
   const A = field.array;
@@ -341,6 +361,8 @@ export function distortionOffsetCpu(field, px, py, out = { x: 0, y: 0, dx: 0, dy
   const W = A[1].x;
   const H = A[1].y;
   const invZoom = 1 / Math.max(A[1].z, 1e-6);
+  const tiltInv = 1 + A[0].w;   // kamera pochylona: pion ekranu → płaszczyzna (1 / cos)
+  const tiltCos = 1 - A[1].w;   // i z powrotem (cos)
   const qx = px - W * 0.5;
   const qy = H * 0.5 - py;
   out.x = 0; out.y = 0; out.dx = 0; out.dy = 0;
@@ -348,7 +370,7 @@ export function distortionOffsetCpu(field, px, py, out = { x: 0, y: 0, dx: 0, dy
     const b = DISTORT_HEADER + k * DISTORT_STRIDE;
     const a = A[b]; const B = A[b + 1]; const C = A[b + 2]; const D = A[b + 3];
     const dx = qx - a.x;
-    const dy = qy - a.y;
+    const dy = (qy - a.y) * tiltInv;
     if (!(Math.abs(dx) < B.w && Math.abs(dy) < B.w)) continue;
     const r = Math.max(Math.hypot(dx, dy), 1e-3);
     const ux = dx / r;
@@ -401,7 +423,7 @@ export function distortionOffsetCpu(field, px, py, out = { x: 0, y: 0, dx: 0, dy
     out.dx += ox * B.z; out.dy += oy * B.z;
   }
   const on = A[0].z;
-  out.x *= on; out.y *= on; out.dx *= on; out.dy *= on;
+  out.x *= on; out.y *= on * tiltCos; out.dx *= on; out.dy *= on * tiltCos;
   return out;
 }
 

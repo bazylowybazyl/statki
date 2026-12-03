@@ -320,6 +320,31 @@ tilt = 0 obraz ma zostać bit w bit), `tests/kameraPochylona.test.mjs`.
   refrakcja i gorące powietrze, pył (etap 3), kanwa 2D (bomby, kanonierka). Commit zbiorczy 6a2d0b0a (12:06) zabrał
   etap 1 i część etapu 2 w trakcie pracy — reszta w drzewie.
 
+## 8c. Etap 3 — zrobione (2026-12-03, decyzja użytkownika „Tak, etap 3”)
+
+- **Refrakcja (DIST):** `distortion.js` — `commit(…, roll, tilt)` z pionem v·cos − z·sin i przycięciem × cos, źródła
+  (`add` / `shock` / `implode` / `heat` / `bubble`) z opcjonalną wysokością `z`; `distortionOffset` liczy odstęp od źródła
+  w px płaszczyzny (pion ÷ cos) i oddaje przesunięcie na ekran (pion × cos) — fala na płaszczyźnie jest elipsą; lustro
+  `distortionOffsetCpu`. `fxFrame.js` podaje `cameraTilt`. Reaktor: fala, gorące powietrze i implozja na pokładzie.
+- **Gorące powietrze (post „uber”):** `core3d.js` `_pushHeatHazeForCamera` bierze `worldZ` (v·cos + z·sin), uniform
+  `uHeatTilt` = (cos, 1/cos) w `postGry.js` — odstęp od źródła w płaszczyźnie, przesunięcie × cos; kafle
+  `heatHazeTileMask(…, tiltCos)` liczą ten sam kształt. Dysze MAIN — źródło na osi dzwonu (`nozzleZ`).
+- **„Nurt”:** soczewka bańki na mgławicy — pion × cos (`warpNurt.js`).
+- **Pył kosmiczny:** pion piksela drobiny i smugi × cos (gałąź z uniformem), kontener oktaw w płaszczyźnie; warstwa
+  p = 1 jedzie z okrętami, światło dysz pod drobiną; ~30% więcej pyłu w kadrze (płaszczyzna skośnie) — do oceny.
+- **Pył gazu przestrzeni:** obraz drobiny `tiltLayerShift(P.z)` na płaszczyźnie gry (z ±300 zostaje jako głębia).
+- Testy: `efektyKameraPochylona` (refrakcja, gorące powietrze, bańka, pył — piksel = rzut three), `heatHazeTiles`,
+  `spaceDust` (+5), `spaceGas` (+1). Pełny zestaw 5339 / 5364: 18 niepowodzeń — te same co przed etapem plus dane
+  kadłubów innych sesji (prom międzystacyjny, złomiarz, drony naprawcze, frachtowiec — sprite'y, ładownie, mostki,
+  poziomy GLB); żadne w plikach etapu 3.
+- Zrzuty: `pas-pole` z `?izo=0` przed etapami 2–3 i po nich — 0 różnych pikseli (pył, pył gazu, dysze); sceny bitwy
+  z góry różnią się, bo inne sesje zmieniły w międzyczasie modele niszczycieli piratów (inny przebieg bitwy) — nie da się
+  nimi wyodrębnić etapu 3. Pipeline'y sync 0 (strona, worker), błędy 0.
+- Zostało: fale i gorące powietrze rakiet / Supernowej na płaszczyźnie (bufory `rockets/effects.js` bez wysokości —
+  przy wybuchu na pokładzie środek fali ~0,64·pokład niżej niż kula), gorące powietrze dysz SIDE (z −4), kształt soczewki
+  bańki „Nurtu” (bryła 3D) i pozycja statku w smugach gwiazd (`_commitStars`), dysze SIDE (rozdział 5), iskry tarcia,
+  trafienie Hexlance (rekordy bez encji), kanwa 2D (bomby, kanonierka).
+
 ## 9. Przy okazji (poza pochyleniem)
 
 - **Wrak pirata jest biały, nie czerwony** (zrzut `wybuch`): encja wraku (`hullBodies.js:3614`) nie dziedziczy

@@ -997,10 +997,11 @@ function updateEffects(entity, fxData, dt) {
             // płynie szybciej), źródło cofnięte pod prąd — bez dziury za wylotem (stożek zaczyna się ~0,4 R za źródłem)
             const H = HYPER_LOOK.haze;
             const back = H.shift * (H.radius - 1) * nozzleR;
-            Core3D.pushHeatHazeWorld(nozzleWorldX - dirX * back, nozzleWorldY - dirY * back, -4, nozzleR * H.radius,
+            Core3D.pushHeatHazeWorld(nozzleWorldX - dirX * back, nozzleWorldY - dirY * back, nozzleZ, nozzleR * H.radius,
               hazeK * H.strength, dirX, dirY);
           } else {
-            Core3D.pushHeatHazeWorld(nozzleWorldX, nozzleWorldY, -4, nozzleR * (plume ? 1 : p.widthMul), hazeK, dirX, dirY);
+            // z = oś dzwonu (kamera pochylona — źródło w kadrze przy strudze; z góry bez znaczenia)
+            Core3D.pushHeatHazeWorld(nozzleWorldX, nozzleWorldY, nozzleZ, nozzleR * (plume ? 1 : p.widthMul), hazeK, dirX, dirY);
           }
         }
       }

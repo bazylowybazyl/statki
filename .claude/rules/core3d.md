@@ -105,7 +105,11 @@ paths:
   (`turretMuzzleZ` — błysk, pocisk, gaz wystrzału; audyt efektów 2026-12-03), warstwy efektów broni, rakiet, wybuchów,
   reaktora i mostka (`tiltLayerShift`, `fxTiltK`, kwady płaskie w głębi `fxTiltFlat`; trafienia, odłamki, łuki ran, start
   rakiet i obrona punktowa z wysokości modelu — `src/3d/modelHeight.js`; etap 2 audytu, reguła `webgpu-tsl` „KAMERA
-  POCHYLONA a efekty”), maska słońca (`uViewWorldSize.y / cos`), mgła wojny (`uFogTiltInv`, pudło kół; pamięć szumu
+  POCHYLONA a efekty”), źródła zniekształceń (`DistortionField.commit(…, roll, tilt)` — środek v·cos − z·sin, opcjonalne
+  `z` zgłoszenia; shader `distortionOffset` liczy kształt w px płaszczyzny: pion ÷ cos, przesunięcie × cos — nagłówek
+  bloku 1 / cos − 1 i 1 − cos, z góry zera) i gorące powietrze „uber” (`_pushHeatHazeForCamera` z `worldZ`, uniform
+  `uHeatTilt` = (cos, 1 / cos), kafle `heatHazeTileMask(…, tiltCos)` — ten sam kształt; dysze MAIN z osią dzwonu
+  `nozzleZ`) — etap 3 audytu, soczewka bańki „Nurtu” na mgławicy (`_commitSky`: pion × cos), maska słońca (`uViewWorldSize.y / cos`), mgła wojny (`uFogTiltInv`, pudło kół; pamięć szumu
   wyłączona), kamera ringu „Halo” (`_syncCamera` bierze macierz rzutu `cameraPersp`), pudła kadru modułów z
   `rolledHalfExtents` (poza warpem „Nurt”), migawka workera (`HEAD.CAM_TILT` / `CAMNS_TILT` → `cam.tilt` / `camNs.tilt`),
   nakładka czujników (shadery liczą w px płaszczyzny: `czujnikiPlane` / `planePx` w `czujniki/kontaktyTSL.js` — piksel
@@ -167,9 +171,9 @@ paths:
   `ctx.tiltZ`). NIE znają (stan prototypu, przegląd 2026-12-01): planetoida bazy piratów, soczewka warpa przy ciałach
   (`lensOn`), skóry kadłubów / proxy ruchu / wraki to płaskie czworokąty ze sprite'a, płaskie efekty
   spoza `billboard3D` (dysze SIDE, drobiny warpa; struga MAIN zna pochylenie od
-  2026-12-03 — oś dzwonu modelu, kwad do kamery, głębia w warstwie kadłuba: reguła `silniki`), źródła
-  zniekształceń i gorące powietrze (rzut px / zoom bez pochylenia), soczewka świata i warp „Nurt”, pył kosmiczny i gwiazdy
-  (paralaksa ekranowa), gaz przestrzeni (dwie płaszczyzny), tarcze ciał w masce (`_resolveShaftDiscs`), `Core3D.viewZoom`
+  2026-12-03 — oś dzwonu modelu, kwad do kamery, głębia w warstwie kadłuba: reguła `silniki`), soczewka świata i warp
+  „Nurt” (poza soczewką bańki na mgławicy), gwiazdy (paralaksa ekranowa; pył kosmiczny i pył gazu znają pochylenie od
+  etapu 3 audytu efektów — reguły `pyl-kosmiczny`, `gaz-przestrzeni`), tarcze ciał w masce (`_resolveShaftDiscs`), `Core3D.viewZoom`
   (jedna liczba), resztki kanwy 2D (myśliwce, bomby, rakieta Osa, liny holownicze — `docs/PLAN-czyszczenie-po-2d.md`).
   Warstwa efektów pod pochyleniem — audyt z miejscami i kolejnością poprawek: `docs/AUDYT-efekty-kamera-pochylona-2026-12-03.md`
   (marsz gazu wybuchów i plazmy warpa z pionowym promieniem, wysokość lufy tylko przy `view3D`, lampki gotowości wież,

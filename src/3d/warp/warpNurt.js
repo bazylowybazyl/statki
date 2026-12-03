@@ -50,7 +50,7 @@ import { WarpSparks, sparksPerRecord } from './sparks.js';
 import { warpSparksOn } from './sparkRecipes.js';
 import { WARIANT_INSTANCJI } from '../rozgrzewka.js';
 import { isEntityHiddenForRender } from '../hexShips3D.js';
-import { cameraRoll, rolledHalfExtents } from '../viewRoll.js';
+import { cameraRoll, cameraTilt, rolledHalfExtents } from '../viewRoll.js';
 import * as THREE from 'three/webgpu';
 
 export const WARP_STEP = 1 / 240;
@@ -131,6 +131,8 @@ export const WarpNurt = {
   _view: { bufW: 1, bufH: 1, focal: 1, camZ: 1 },
   // Obrót kadru kamery (cam.roll — src/3d/viewRoll.js) tej klatki i pudło osi świata obróconego kadru [px].
   _roll: 0,
+  // Pochylenie kamery (cam.tilt) tej klatki — px celu rzeczy na płaszczyźnie gry w pionie × cos (soczewka bańki na mgławicy).
+  _tilt: 0,
   _rollHalf: { hw: 0, hh: 0 },
   _medCtx: { camMX: 0, camMY: 0, flow: 0, flowX: 0, flowY: 0 },
   _fxStep: null,
@@ -231,6 +233,8 @@ export const WarpNurt = {
     const zoom = Core3D.viewZoom(cam);
     // Obrót kadru (viewRoll.js): piksele celu liczone w osiach EKRANU — przesunięcia ze świata obracane o −roll.
     this._roll = cameraRoll(cam);
+    // Pochylenie kamery (viewRoll.js: ekran = zoom · (u, v·cos − z·sin)) — px celu rzecz na płaszczyźnie gry: pion × cos.
+    this._tilt = cameraTilt(cam);
     const frame = this.frame;
     frame.reset();
     // Smugi (`?warpSW=1`) odcinane do kadru przy zgłoszeniu: pudło osi świata obróconego kadru wokół kamery [j.] (+10% —
@@ -741,6 +745,8 @@ export const WarpNurt = {
     const roll = this._roll;
     const rc = roll ? Math.cos(roll) : 1;
     const rs = roll ? Math.sin(roll) : 0;
+    // Kamera pochylona: środek bańki (płaszczyzna gry) w kadrze v·cos — px w pionie × cos (z góry — dawny zoom).
+    const zoomY = this._tilt ? zoom * Math.cos(this._tilt) : zoom;
     const lens = this._lensPx;
     let li = 0;
     for (let i = 0; i < nl && li < lens.length; i++) {
@@ -750,7 +756,7 @@ export const WarpNurt = {
       const wx = l.x + sx0;
       const wy = l.y + sy0;
       d.x = bufW * 0.5 + (rc * wx + rs * wy) * zoom;
-      d.y = bufH * 0.5 + (-rs * wx + rc * wy) * zoom;
+      d.y = bufH * 0.5 + (-rs * wx + rc * wy) * zoomY;
       d.ax = Math.cos(l.angle - roll);
       d.ay = Math.sin(l.angle - roll);
       d.a = l.a * zoom;
