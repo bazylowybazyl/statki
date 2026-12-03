@@ -18,7 +18,8 @@
 // (`assets/ships3d/<plik>.glb`) podawane z katalogu, gdy tam są (A/B wersji narzędzia scripts/statki-glb-gry.mjs
 // --wyjscie=<katalog> bez nadpisywania plików gry; tylko tryb off — worker pobiera sam). --drgniecie 1 — po każdym
 // kadrze drugi z kamerą przesuniętą w poziomie o 1 px bufora (<kadr>-dr.png): po wyrównaniu obrazów walka głębi
-// (migotanie przy ruchu) zostaje jako różnica w środku płaszczyzn, krawędzie i obraz — bez zmian. Wynik: <out>/<kadr>.png, <out>/raport.json, <out>/worker.log.
+// (migotanie przy ruchu) zostaje jako różnica w środku płaszczyzn, krawędzie i obraz — bez zmian. --cienie 0 — bez map cienia
+// (Core3D.setPerfToggles, tylko tryb off). --kurs <rad> — kurs okrętu gracza przed zrzutami (−1.5708 — rufa do kamery). Wynik: <out>/<kadr>.png, <out>/raport.json, <out>/worker.log.
 import { mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parseArgs, startVite, startChrome, attachLogs, waitFor, evaluate, screenshotPng, sleep, repo, osobneLosowanieUuid } from './wspolne.mjs';
@@ -157,6 +158,13 @@ try {
   })()`);
   console.log('spawn:', JSON.stringify(report.spawn));
   await ev('window.__harness.hold(true)');
+  if (args.kurs !== undefined) {
+    // kurs okrętu gracza [rad] (kamera pochylona patrzy od dołu kadru: −π/2 — rufa do kamery, widać wnękę silników)
+    report.kurs = await ev(`(() => { const s = window.ship; s.angle = ${Number(args.kurs)}; s.angVel = 0; s.angularVelocity = 0; return s.angle; })()`);
+  }
+  if (args.cienie === '0') {
+    report.cienie = await ev(`(() => { if (window.RenderWorkerHost) return 'worker — bez zmian'; window.Core3D.setPerfToggles({ shadows: false }); return 'wyłączone'; })()`);
+  }
   if (args.warstwa === '0') {
     report.warstwa = await ev(`(async () => { if (window.RenderWorkerHost) return 'worker — bez zmian';
       const m = await import('/src/3d/ships3d/modelSlabDepth.js'); m.setModelSlabDepthOn(false); return 'wyłączona'; })()`);
