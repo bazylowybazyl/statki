@@ -33,6 +33,11 @@ export const SHIP_GLB_MODELS = Object.freeze({
   // NPC_HULL_REPLACED), Colossus z Blendera (`colossus-tn`, user: słabo) poza grą. Kadłub tylko z GLB (sprite to rzut
   // tego modelu): bez pliku nie ma modelu (skóra sprite'a).
   terran_flagship: Object.freeze({ file: 'flagowiec-tn', label: 'Flagowiec Terra Nova', only: true }),
+  // Prom międzystacyjny TN (2026-12-03, wzór „prom b” — rodzeństwo frachtowca TN): kadłub ruchu v2 po awansie do NPC,
+  // wahadłowiec z wezwań i kadłub gracza z portu; prom rotacyjny lata tym samym sprite'em, więc i tym samym modelem.
+  // Model leży na sprite'cie kadłuba przez `uklad` narzędzia (skala 0,17). Proxy ruchu w bańce rysują dalej sprite.
+  inter_station_shuttle: Object.freeze({ file: 'prom-tn', label: 'Prom międzystacyjny Terra Nova' }),
+  crew_shuttle: Object.freeze({ file: 'prom-tn', label: 'Prom rotacyjny Terra Nova' }),
   // Megafrachtowiec TN (2026-12-03, największe rodzeństwo frachtowca TN): kadłub ruchu v2 `megafreighter` po awansie do
   // NPC. Sprite kadłuba to rzut tego modelu z góry (assets/ships/megafrachtowiec-tn.png, `uklad` narzędzia: skala 1,285);
   // kontenery są częścią modelu. Moduły pociągu gracza (`megafreighter_front` / `_wagon` / `_back`) zostają przy dawnych.
