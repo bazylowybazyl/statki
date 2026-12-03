@@ -24,14 +24,14 @@ import {
     WARP_WORLD_LENS, WARP_LENS_SHARED, WARP_LENS_EXTRA, newLensBody, warpLensAnchorSlot, writeLensAnchor, clearWarpLensAnchors,
     lensImageToWorld
 } from './warp/worldLens.js';
-import { cameraRoll, cameraTilt } from './viewRoll.js';
+import { cameraRoll, cameraTilt, cameraTiltFromSearch } from './viewRoll.js';
 import { rulonActive, rulonForwardCpu, rulonBoostCpu } from './warp/rulon.js';
 import { warpSkyBendCount } from './warp/skyBend.js';
 import { resizeRenderTarget } from './renderTargetResize.js';
 import { skyRegionBrightness, stepSkyRegion } from '../game/skyRegion.js';
 import { createEarthBiteMesh, earthBiteUniforms, earthBiteVector, earthBiteCenterIn } from './earthBite3D.js';
 import { EARTH_SPIN, earthSpinAxis, earthSpinBase, earthSpinQuaternion } from './earthSpin.js';
-import { EarthBitePlant } from './earthBitePlant.js';
+import { EarthBitePlant, createPlantLook, PLANT_DEFAULTS } from './earthBitePlant.js';
 import { PLANET_MAPS, MOON_MAPS, SMALL_BODY_MAPS } from './planetMaps.js';
 import { MOON_TUNE, JUPITER_MOONS_TUNE, moonGameNode, moonStartAngle, moonOrbitRadius, moonBodyRadius, moonOrbits, moonOrbitSpeed, moonPlaceInto } from './moonOrbit.js';
 import { createMoonSurfaceMaterial, setMoonSunDirection, setMoonSunLight } from './moonSurface.tsl.js';
@@ -629,6 +629,24 @@ const _lensWorld = { x: 0, y: 0, k: 1 };
 function tiltBodiesOn(cam) {
     return Core3D.tiltPasses === true && !Core3D.isFreePerspectiveCamera(cam);
 }
+// PLANETA Z RINGIEM PRZY POCHYLENIU (zgłoszenie usera 2026-12-03: „planeta z ringiem rozjeżdża się, jak polecisz na drugą
+// stronę”): kula o promieniu R ma na ekranie koło R, a ring (~1,1 R) — elipsę o półosi pionowej 1,1 R · cos tilt
+// (0,84 R przy 40°): dalsza połowa ringu i statki tuż za nią leżały NA czaszy planety, która wystawała ponad ring
+// (w prawdziwym 3D ring i statki byłyby za kulą). Tarcza planety z ringiem przy pochyleniu = R · cos tilt — cała
+// w elipsie własnego równika, więc wszystko z płaszczyzny gry poza kołem R jest na ekranie poza tarczą (planeta pod
+// płaszczyzną gry, ring wokół niej z każdej strony). Rozgrywka (studnia, kolizje, radar) — bez zmian. Bez pochylenia
+// (K, `?izo=0`), w kamerach 3D i w podzielonym ekranie — 1.
+function ringPlanetTiltFit(cam) {
+    if (!tiltBodiesOn(cam)) return 1;
+    const t = cameraTilt(cam);
+    return t > 0 ? Math.cos(t) : 1;
+}
+// Ta sama skala przed pierwszą klatką (budowa elektrowni KOREK na ekranie ładowania): pochylenie z adresu strony.
+function ringPlanetTiltFitDefault() {
+    if (Core3D.tiltPasses !== true) return 1;
+    const t = cameraTiltFromSearch(RenderWorld.pageSearch);
+    return t > 0 ? Math.cos(t) : 1;
+}
 const _tiltPlace = { x: 0, y: 0, z: 0 };
 function tiltBodyPlace(gameX, gameY, zc, cam, out = _tiltPlace) {
     const t = cameraTilt(cam);
@@ -999,12 +1017,17 @@ class DirectPlanet {
         const scale = anchoredToRing
             ? resolveRingPlanetWorldRadius(this.data)
             : (this.data.r || 100) * PLANET_SIZE_MULTIPLIER;
-        this.group.scale.set(scale, scale, scale);
+        // planeta z ringiem przy pochyleniu: tarcza w elipsie ringu (ringPlanetTiltFit); elektrownia KOREK — liny do ringu
+        const tiltFit = anchoredToRing ? ringPlanetTiltFit(cam) : 1;
+        this._tiltFit = tiltFit;
+        if (this.plant) this._fitPlant(tiltFit);
+        const visScale = scale * tiltFit;
+        this.group.scale.set(visScale, visScale, visScale);
         // Zgłoszenie tarczy PRZED cullingiem — analityczny cień w shaderze
         // shaftów musi działać także, gdy planeta jest poza kadrem. Z głębokością:
         // tarcza planety tła (perspektywa) idzie w masce tam, gdzie planetę widać.
         // W soczewce warpa tarczę zgłasza _lensPlace (ciało stoi gdzie indziej).
-        if (!lensOn && typeof Core3D.pushShaftDiscWorld === 'function') Core3D.pushShaftDiscWorld(this.data.x, this.data.y, scale, 1, visualZ);
+        if (!lensOn && typeof Core3D.pushShaftDiscWorld === 'function') Core3D.pushShaftDiscWorld(this.data.x, this.data.y, visScale, 1, visualZ);
         // Skok gracza: kadr i rozstawienie robi soczewka świata (applyWarpWorldLens) po wszystkich ciałach.
         if (lensOn) { this._lensPrepare(dt, scale, visualZ); return; }
         if (this._lensed) this._lensRestore();
@@ -1191,12 +1214,26 @@ class DirectPlanet {
     // są stałe (attachRing). Warstwa passa ring-planet jak reszta bryły (grupa dostała ją w init przed elektrownią).
     _ensurePlant() {
         if (this.plant || !this.pit || !this._spinAxis || !this.mesh) return this.plant;
-        this.plant = new EarthBitePlant(this.uniforms);
+        // ring w jednostkach kuli: przy pochyleniu kula jest mniejsza (ringPlanetTiltFit), a ring nie — liny wind
+        // i przekaźnik sięgają ringu z promieniem ringInnerR / skala (_fitPlant przebudowuje przy zmianie pochylenia)
+        const fit = this._tiltFit > 0 ? this._tiltFit : ringPlanetTiltFitDefault();
+        this.plant = new EarthBitePlant(this.uniforms, { look: createPlantLook({ ringInnerR: PLANT_DEFAULTS.ringInnerR / fit }) });
+        this.plant._tiltFit = fit;
         this.plant.attachRing(this._spinAxis);
         this.mesh.add(this.plant.group);
         if (this.isRingAnchored) enableRingPlanetLayer(this.plant.group);
         else enablePlanetLayer(this.plant.group);
         return this.plant;
+    }
+    // Elektrownia KOREK przy innej tarczy (pochylenie ↔ z góry, klawisz K): wewnętrzna krawędź ringu w jednostkach kuli
+    // = ringInnerR / skala — przebudowa brył (applyLook, ~0,5 s CPU; tylko przy przełączeniu) i przekaźnika.
+    _fitPlant(fit) {
+        const plant = this.plant;
+        if (!plant || !(fit > 0) || Math.abs((plant._tiltFit || 1) - fit) < 1e-6) return;
+        plant._tiltFit = fit;
+        plant.look.ringInnerR = PLANT_DEFAULTS.ringInnerR / fit;
+        plant.applyLook();
+        if (this._spinAxis) plant.attachRing(this._spinAxis);
     }
     // Obrót doby o kąt `angle` (oś Y sceny albo — Ziemia — oś ringu, earthSpin.js) do kwaternionu `out`.
     _spinQuat(angle, out) {
@@ -1279,7 +1316,8 @@ class DirectPlanet {
         if (!this.group.visible) this.group.visible = true;
         if (typeof Core3D.markPlanetLayersActive === 'function') Core3D.markPlanetLayersActive(anchored, true);
         this.group.position.set(lwx, -lwy, b.z);
-        const s = Math.max(1e-3, fit.size * k);
+        // × tarcza przy pochyleniu (ringPlanetTiltFit — ta sama co poza soczewką; ring jedzie z kotwicą bez niej)
+        const s = Math.max(1e-3, fit.size * k) * (anchored ? (this._tiltFit || 1) : 1);
         this.group.scale.set(s, s, s);
         // Obrót przelotu na bryle (poświata limbu — płaski dysk — zostaje twarzą do kamery; cel go nie ma — worldLens.js).
         // Cel: tarcza obrócona pasami do statku (demo) — wchodzi z β (cel wlatuje do kadru zza krawędzi), przy przylocie

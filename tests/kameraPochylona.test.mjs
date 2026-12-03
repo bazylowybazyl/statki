@@ -174,14 +174,14 @@ test('pochylenie DOMYŚLNE (40°, `?izo=0` — z góry); FG, planety i poświaty
   }
 });
 
-test('ring „Halo” przy pochyleniu: pass ringTilt po kuli planety z ringiem, perspektywa, czysta głębia, bez czyszczenia koloru', async () => {
+test('ring „Halo” przy pochyleniu: pass ringTilt po kuli planety z ringiem, ortho, czysta głębia, bez czyszczenia koloru', async () => {
   // Zgłoszenie usera 2026-12-03 („Ziemia zasłania ring”): w passie tła ring szedł PRZED kulą planety (pass ring-planet
   // czyści głębię), a pochylona elipsa ringu wchodzi w koło tarczy — kula zamalowywała ring.
   const { readFileSync } = await import('node:fs');
   const core = readFileSync(new URL('../src/3d/core3d.js', import.meta.url), 'utf8');
   const ring = readFileSync(new URL('../src/3d/haloRing/haloRingGame.js', import.meta.url), 'utf8');
   assert.match(core, /export const RING_TILT_RENDER_LAYER = 12;/);
-  assert.match(core, /this\.renderPassRingTilt = makeScenePass\('ringTilt', 'planets', RING_TILT_RENDER_LAYER, false, false\);/);
+  assert.match(core, /this\.renderPassRingTilt = makeScenePass\('ringTilt', 'planets', RING_TILT_RENDER_LAYER, true, false\);/);
   const order = core.slice(core.indexOf('this._scenePasses = ['), core.indexOf('];', core.indexOf('this._scenePasses = [')));
   assert.ok(order.indexOf('renderPassRingPlanets') < order.indexOf('renderPassRingTilt')
     && order.indexOf('renderPassRingTilt') < order.indexOf('renderPassOrtho'), 'ringTilt po kuli, przed passem gry');
@@ -190,4 +190,45 @@ test('ring „Halo” przy pochyleniu: pass ringTilt po kuli planety z ringiem, 
   assert.match(ring, /tiltLayers: Object\.freeze\(\{ default: RING_TILT_RENDER_LAYER, fg: 2 \}\)/);
   assert.match(ring, /const tiltRing = !lensBg && !free3d && tilt > 0 && Core3D\.tiltPasses === true;/);
   assert.match(ring, /if \(tiltRing && typeof Core3D\.markRingTiltLayerActive === 'function'\) Core3D\.markRingTiltLayerActive\(\);/);
+  // kamera ortho ringu przy pochyleniu (bryła widzenia, LOD z oka perspektywy) i oko passów ortho dla haloProjectRel
+  assert.match(ring, /const ringCam = tiltRing && this\._tiltCamOn \? this\.cameraTilt : this\.camera;/);
+  assert.match(ring, /ring\.uniforms\.uOrthoEyeDz\.value = free3d \? 0 : orthoEyeDz;/);
+});
+
+test('ring „Halo”: RTE względem oka kamery ringu + uOrthoEyeDz w passie ortho = rzut Core3D.cameraOrtho (z pochyleniem i bez)', async () => {
+  // Zgłoszenie usera 2026-12-03 („ring rozjeżdża się z planetą po drugiej stronie”, „pozostałości kamery GTA style”):
+  // passy ortho (FG, ringTilt) mają oko na wysokości ORTHO_CAM_Z, a ring liczy położenia względem oka swojej kamery
+  // perspektywy — bez poprawki ścięcie pochylenia przesuwało bryły o (ORTHO_CAM_Z − h) · sin.
+  const { tiltProjection } = await import('../src/3d/core3d.js');
+  const { readFileSync } = await import('node:fs');
+  const tsl = readFileSync(new URL('../src/3d/haloRing/haloRingTSL.js', import.meta.url), 'utf8');
+  assert.match(tsl, /const ortho = cameraProjectionMatrix\.element\(int\(3\)\)\.w;/);
+  assert.match(tsl, /haloProjectRel: \(rel\) => haloProjectRelEye\(rel, U\.uOrthoEyeDz \|\| null\)/);
+  const ORTHO_Z = 150000;
+  for (const tilt of [0, (40 * Math.PI) / 180]) {
+    for (const roll of [0, 0.7]) {
+      const cx = 6.2e6, cy = -5.0e6, h = 41000, hw = 30000, hh = 17000;
+      const pass = new THREE.OrthographicCamera(-hw, hw, hh, -hh, 0.1, 400000);
+      pass.position.set(cx, cy, ORTHO_Z);
+      pass.rotation.z = -roll;
+      pass.updateProjectionMatrix();
+      pass.updateMatrixWorld(true);
+      if (tilt) tiltProjection(pass, tilt, ORTHO_Z);
+      const ringEye = new THREE.PerspectiveCamera(35, hw / hh, 100, 500000);
+      ringEye.position.set(cx, cy, h);
+      ringEye.up.set(Math.sin(roll), Math.cos(roll), 0);
+      ringEye.lookAt(cx, cy, 0);
+      ringEye.updateMatrixWorld(true);
+      for (const P of [[cx + 12000, cy - 9000, 3000], [cx - 25000, cy + 4000, -2800], [cx, cy, 0]]) {
+        const want = new THREE.Vector3(...P).applyMatrix4(pass.matrixWorldInverse).applyMatrix4(pass.projectionMatrix);
+        // shader: widok = obrót kamery passa · (P − oko ringu) + (0, 0, uOrthoEyeDz · P[3][3])
+        const rel = new THREE.Vector3(P[0] - ringEye.position.x, P[1] - ringEye.position.y, P[2] - ringEye.position.z);
+        const view = new THREE.Vector4(rel.x, rel.y, rel.z, 0).applyMatrix4(pass.matrixWorldInverse);
+        const dz = ringEye.position.z - pass.position.z;
+        const v = new THREE.Vector4(view.x, view.y, view.z + dz * pass.projectionMatrix.elements[15], 1).applyMatrix4(pass.projectionMatrix);
+        assert.ok(Math.abs(v.x / v.w - want.x) < 1e-9 && Math.abs(v.y / v.w - want.y) < 1e-9 && Math.abs(v.z / v.w - want.z) < 1e-9,
+          `tilt ${tilt.toFixed(2)}, roll ${roll}: ${v.x / v.w}, ${v.y / v.w} ≠ ${want.x}, ${want.y}`);
+      }
+    }
+  }
 });

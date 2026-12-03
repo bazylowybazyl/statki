@@ -11,12 +11,23 @@
 //     ciało w barwie frakcji 0,6–1,2, otoczka 0,2–0,4 gasnąca przed brzegiem kwadu.
 // Addytywnie (ONE, ONE; alfa celu bez zmian). Instancje przepisywane co klatkę — pozycje
 // lokalnie względem początku pul Core3D. Bufory wierzchołków: pozycja, uv + 4 = 6.
+// KAMERA POCHYLONA (audyt efektów 2026-12-03): szerokość wstęgi prostopadle do strugi w kadrze (streakAcross, spłaszczona do
+// warstwy z — głębia stała), punkt warstwy z (48) w kadrze na z obrazu (`s.zi`, pj2.w — pokład pod wylotem; tiltLayerShift).
+// Z góry — dawna szerokość w płaszczyźnie, przesunięcie 0 (bit w bit).
 
 import * as THREE from 'three/webgpu';
 import {
   Fn, float, vec2, vec3, vec4, uniform, attribute, varyingProperty, positionGeometry, texture,
-  mix, smoothstep, clamp, exp, sin, cos, max, sqrt, abs
+  mix, smoothstep, clamp, exp, sin, cos, max, min, sqrt, abs, step, dot
 } from 'three/tsl';
+import { billboard3DUniforms, streakAcross, tiltLayerShift } from '../tsl/billboard3D.js';
+
+// Przesunięcie wierzchołka → ten sam piksel kamery pochylonej bez składowej z (wzór: flatOnLayer w gas/gasEmbers.js).
+function flatOnLayer(v) {
+  const B = billboard3DUniforms;
+  const on = step(1e-12, dot(B.uTiltK, B.uTiltK));
+  return v.sub(B.uCamFwd.mul(v.z.div(min(B.uCamFwd.z, -1e-3)).mul(on)));
+}
 
 export const PLASMA_JET_CAP = 32;
 
@@ -39,7 +50,8 @@ export class PlasmaJetSystem {
   constructor({ scene, noise2D, capacity = PLASMA_JET_CAP, renderOrder = 72 }) {
     this.capacity = capacity;
     this.count = 0;
-    this.s = { x: 0, y: 0, z: 0, len: 0, dx: 1, dy: 0, width: 10, intensity: 1, seed: 0, flow: 3000, grow: 1, r: 1, g: 1, b: 1 };
+    // zi — z OBRAZU (wysokość wylotu; 0 = płaszczyzna gry), zerowane po push
+    this.s = { x: 0, y: 0, z: 0, len: 0, dx: 1, dy: 0, width: 10, intensity: 1, seed: 0, flow: 3000, grow: 1, r: 1, g: 1, b: 1, zi: 0 };
     this.U = { time: uniform(0), zoom: uniform(1), gain: uniform(1) };
     const base = new THREE.PlaneGeometry(1, 1);
     const geo = new THREE.InstancedBufferGeometry();
@@ -50,7 +62,7 @@ export class PlasmaJetSystem {
     this._attrs = [this.a0, this.a1, this.a2, this.a3];
     geo.setAttribute('pj0', this.a0); // początek xyz (lokalnie), długość
     geo.setAttribute('pj1', this.a1); // kierunek xy (scena), promień u wylotu, moc 0..1
-    geo.setAttribute('pj2', this.a2); // ziarno, prędkość strugi [j./s], widoczna część 0..1, —
+    geo.setAttribute('pj2', this.a2); // ziarno, prędkość strugi [j./s], widoczna część 0..1, z obrazu
     geo.setAttribute('pj3', this.a3); // barwa plazmy (maks. kanał 1)
     geo.instanceCount = 0;
     geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e9);
@@ -87,11 +99,12 @@ export class PlasmaJetSystem {
       // Otoczka do 2,4 promienia (rozszerzona strugą), z minimum ~5 px na nić rdzenia.
       const halfW = max(R0.mul(2.4).mul(float(0.6).add(max(s, 0.0).mul(1.1))), float(5.0).div(U.zoom));
       const t = q.y.mul(2.0);
-      const p = A.xy.add(dir.mul(s.mul(A.w))).add(perp.mul(t.mul(halfW)));
+      const across = flatOnLayer(streakAcross(vec3(dir, 0.0), perp));
+      const p = vec3(A.xy.add(dir.mul(s.mul(A.w))), A.z).add(across.mul(t.mul(halfW)));
       vA.assign(vec4(s, t.mul(halfW).div(R0), A.w, R0));
       vB.assign(vec4(B.w, C.x, C.y, C.z));
       vCol.assign(attribute('pj3', 'vec4').xyz);
-      return vec3(p, A.z);
+      return p.add(tiltLayerShift(A.z.sub(C.w)));
     })();
     mat.fragmentNode = Fn(() => {
       const s = vA.x.toVar();
@@ -170,7 +183,8 @@ export class PlasmaJetSystem {
     const A0 = this.a0.array, A1 = this.a1.array, A2 = this.a2.array, A3 = this.a3.array;
     A0[o] = s.x; A0[o + 1] = s.y; A0[o + 2] = s.z; A0[o + 3] = s.len;
     A1[o] = s.dx / l; A1[o + 1] = s.dy / l; A1[o + 2] = s.width; A1[o + 3] = s.intensity;
-    A2[o] = s.seed; A2[o + 1] = s.flow; A2[o + 2] = s.grow; A2[o + 3] = 0;
+    A2[o] = s.seed; A2[o + 1] = s.flow; A2[o + 2] = s.grow; A2[o + 3] = s.zi;
+    s.zi = 0;
     A3[o] = s.r; A3[o + 1] = s.g; A3[o + 2] = s.b; A3[o + 3] = 0;
   }
 

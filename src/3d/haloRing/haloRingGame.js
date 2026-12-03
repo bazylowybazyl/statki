@@ -23,7 +23,7 @@
 //    ringu po zbudowaniu (world.setRingTerrain; archetypy Marsa i Jowisza gra liczy z planów sama).
 // Zero alokacji na klatkę (bufory i obiekty wycięć wielokrotnego użytku).
 import * as THREE from 'three';
-import { Core3D, RING_TILT_RENDER_LAYER } from '../core3d.js';
+import { Core3D, RING_TILT_RENDER_LAYER, tiltProjection } from '../core3d.js';
 import { createHaloRing } from './index.js';
 import { createArchRing } from './arch/archRing.js';
 import { resolveHaloProfile } from './haloRingProfiles.js';
@@ -41,12 +41,15 @@ const _qRot = new THREE.Quaternion();
 
 export const HALO_GAME = Object.freeze({
   layers: Object.freeze({ default: 1, fg: 2 }),
-  // Pochylona kamera (`cam.tilt`, jedna kamera świata — Core3D.tiltPasses): ring w passie `ringTilt` Core3D — perspektywa
-  // jak tło (ring liczy pozycje względem jej oka), PO passie planety z ringiem, z czystą głębią — ring nad kulą planety.
-  // W passie tła ring szedł przed kulą, a pochylona elipsa ringu wchodzi w koło tarczy planety (Ziemia 37,8 tys. j., ring
-  // ~42 tys. j.) — kula zamalowywała pole gry z portami (zgłoszenie usera 2026-12-03). Części nad płaszczyzną (FG) bez
-  // zmian — nad kadłubami.
+  // Pochylona kamera (`cam.tilt`, jedna kamera świata — Core3D.tiltPasses): ring w passie `ringTilt` Core3D — ortho jak
+  // świat gry (oko passa dokłada haloProjectRel — uOrthoEyeDz), PO passie planety z ringiem, z czystą głębią — ring nad
+  // kulą planety. W passie tła ring szedł przed kulą, a pochylona elipsa ringu wchodzi w koło tarczy planety (Ziemia
+  // 37,8 tys. j., ring ~42 tys. j.) — kula zamalowywała pole gry z portami (zgłoszenie usera 2026-12-03); w perspektywie
+  // wstęga (6 tys. j. w z) odchylała się od gracza i jechała względem planety i statków. Części nad płaszczyzną (FG)
+  // bez zmian — nad kadłubami.
   tiltLayers: Object.freeze({ default: RING_TILT_RENDER_LAYER, fg: 2 }),
+  // zasięg bryły widzenia kamery ortho ringu przy pochyleniu (cameraTilt) nad i pod okiem [j.]
+  tiltOrthoReach: 200000,
   // Ring w soczewce warpa (obraz planety pod płaszczyzną gry): części nad płaszczyzną (górna ściana, moduły, dach hal)
   // też na warstwie tła — pass FG rysuje się PO kadłubach (zgłoszenie 2026-10-23: „planeta przebija się przez statek”).
   lensLayers: Object.freeze({ default: 1, fg: 1 }),
@@ -124,6 +127,12 @@ export class HaloRingGame {
     this.qualityKey = resolveHaloQuality(quality);
     this.camera = new THREE.PerspectiveCamera(35, 1, 100, 500000);
     this.camera.up.set(0, 1, 0);
+    // Pochylona kamera gry (jedna kamera świata): kamera ORTHO ringu z okiem kamery perspektywy (te same odległości
+    // LOD, wycięcia i zanik dachu), rzut jak pass `ringTilt` (Core3D.cameraOrtho ze ścięciem) — bryła widzenia ringu
+    // bez zwężenia perspektywy nad płaszczyzną; kąt piksela podaje ring.update z perspektywy (`pixelAngle`).
+    this.cameraTilt = new THREE.OrthographicCamera(-1, 1, 1, -1, -HALO_GAME.tiltOrthoReach, HALO_GAME.tiltOrthoReach);
+    this.cameraTilt.up.set(0, 1, 0);
+    this._tiltCamOn = false;
     this.entries = [];
     this._local = { x: 0, y: 0 };
     this._hubC = { x: 0, y: 0 };
@@ -339,6 +348,21 @@ export class HaloRingGame {
       cam.projectionMatrixInverse.copy(src.projectionMatrixInverse);
     }
     cam.updateMatrixWorld(true);
+    // kamera ortho ringu przy pochyleniu: to samo oko i obrót, kadr i ścięcie jak Core3D.cameraOrtho
+    this._tiltCamOn = !!tilt && Core3D.tiltPasses === true;
+    if (this._tiltCamOn) {
+      const o = this.cameraTilt;
+      const hw = (vw * 0.5) / zoom;
+      const hh = (vh * 0.5) / zoom;
+      o.left = -hw; o.right = hw; o.top = hh; o.bottom = -hh;
+      o.near = -HALO_GAME.tiltOrthoReach;
+      o.far = h + HALO_GAME.tiltOrthoReach;
+      o.updateProjectionMatrix();
+      o.position.copy(cam.position);
+      o.quaternion.copy(cam.quaternion);
+      o.updateMatrixWorld(true);
+      tiltProjection(o, tilt, h);
+    }
   }
 
   // Kamera ringu = kamera perspektywy Core3D w trybie free3d (poza, FOV, near / far).
@@ -384,6 +408,11 @@ export class HaloRingGame {
     const halfW = rh.hw;
     const halfH = rh.hh;
     const eye = this.camera.position;
+    // oko passów ortho Core3D (FG, `ringTilt`) względem oka kamery ringu — haloProjectRel (uOrthoEyeDz)
+    const orthoEyeDz = eye.z - (Number(Core3D.cameraOrtho?.position?.z) || eye.z);
+    // kąt piksela perspektywy o tym samym oku — progi brył, świateł i hal ringu przy kamerze ortho
+    const pe = this.camera.projectionMatrix.elements[5];
+    const pixelAngle = pe > 0 ? 2 / (pe * vh) : 0;
     let visible = 0;
     for (let i = 0; i < this.entries.length; i++) {
       const e = this.entries[i];
@@ -446,7 +475,9 @@ export class HaloRingGame {
       _qRot.setFromAxisAngle(_zAxis, e.place.rot);
       if (lensOn && lens.turned && lens.q) ring.group.quaternion.copy(lens.q).multiply(_qRot);
       else ring.group.quaternion.copy(_qRot);
-      ring.update(dt, { camera: this.camera, viewportHeight: vh, gameView: !free3d });
+      if (ring.uniforms?.uOrthoEyeDz) ring.uniforms.uOrthoEyeDz.value = free3d ? 0 : orthoEyeDz;
+      const ringCam = tiltRing && this._tiltCamOn ? this.cameraTilt : this.camera;
+      ring.update(dt, { camera: ringCam, viewportHeight: vh, gameView: !free3d, pixelAngle });
       this._applySun(e, opts.sun);
       this._portVisuals(e, dt, opts.ship || null, gameDt);
       if (!lensOn) this._workLights(e, cx, cy, halfW, halfH);

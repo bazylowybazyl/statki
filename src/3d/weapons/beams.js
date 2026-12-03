@@ -12,7 +12,10 @@
 // Pasma HDR jak w grze: ponad progiem bloomu tylko cienkie jądro i krótkie rozbłyski, ciało
 // ≤ ~1 (poza RAY). W grze końce wiązek liczy fasada (weaponFx.js) co klatkę — z nośnikiem strzelca,
 // względem początku pul przy kamerze; bufor to lista wiązek TEJ klatki (zero alokacji). Wysokość wiązki
-// nad płaszczyzną gry: 16 + z (z z `addRgb` — promień w warstwach bitwy w głębi; zwykłe wiązki z = 0).
+// nad płaszczyzną gry: BEAM_LAYER_Z + z (z z `addRgb`: początek — wylot lufy modelu, koniec — trafienie / obraz rakiety PD /
+// promień w warstwach bitwy w głębi; z góry zwykłe wiązki 0). Kamera pochylona: oś wiązki to odcinek 3D (z0 → z1), szerokość
+// prostopadła do niej i do promienia widoku (streakAcross — pozioma wiązka nie jest już o 23% węższa), wierzchołki
+// przesunięte o tiltLayerShift(BEAM_LAYER_Z) — obraz na wysokości z0 … z1, głębia bez zmian. Z góry piksele jak dawniej.
 
 import * as THREE from 'three/webgpu';
 import {
@@ -20,9 +23,12 @@ import {
   varyingProperty, texture, If, mix, clamp, smoothstep, exp, sin, max, length, pow
 } from 'three/tsl';
 import { additiveMaterial } from './gpuFx.js';
+import { streakAcross, tiltLayerShift } from '../tsl/billboard3D.js';
 import { liveRangeAttribute, markRange } from './liveRange.js';
 
 export const BEAM = Object.freeze({ CONT: 0, PULSE: 1, PD: 2, RAY: 3 });
+/** Z warstwy wiązek (kolejność głębi z dema): wierzchołek na BEAM_LAYER_Z + z obrazu. */
+export const BEAM_LAYER_Z = 16;
 /** Wiązek w jednym draw callu na klatkę (PD w bitwie: setki równocześnie). */
 export const BEAM_MAX = 1024;
 /** Prędkość frontu impulsu [j/s] (demo). */
@@ -80,9 +86,15 @@ export class BeamSystem {
       // jądro: ≥ 1,2 px, rośnie z szerokością wiązki
       vB.assign(vec4(D.x, D.y, D.z, max(W.mul(0.16), float(1.2).div(U.zoom))));
       vC.assign(B.xy);
-      // wysokość: z początku (D.w) do z końca (B.z) wzdłuż wiązki — zwykłe wiązki mają oba 0
-      const zz = mix(D.w, B.z, clamp(along.div(len), 0.0, 1.0));
-      return vec3(A.xy.add(dir.mul(along)).add(perp.mul(across)), zz.add(16.0));
+      // Oś wiązki = odcinek 3D od (A.xy, z0 = D.w) do (A.zw, z1 = B.z): punkt `along` (droga w płaszczyźnie) leży na nim
+      // — także poza końcami (zapas `halo`: przedłużenie wzdłuż osi 3D, ułamek ograniczony dla wiązek krótszych niż zapas).
+      // Z góry z zmienia tylko głębię (bez testu głębi), xy jak dawniej.
+      const dz = B.z.sub(D.w).toVar();
+      const zz = mix(D.w, B.z, clamp(along.div(len), -0.5, 1.5));
+      // szerokość: z góry prostopadła w płaszczyźnie (perp, dawny wynik), przy pochyleniu / w kamerach 3D — do osi 3D i widoku
+      const l3 = max(length(vec3(ab, dz)), 1e-3);
+      const acr = streakAcross(vec3(ab, dz).div(l3), perp);
+      return vec3(A.xy.add(dir.mul(along)), zz.add(BEAM_LAYER_Z)).add(acr.mul(across)).add(tiltLayerShift(BEAM_LAYER_Z));
     })();
     // 1, gdy front jeszcze nie doszedł do celu
     const step1 = (front, len) => smoothstep(len.add(1.0), len.sub(1.0), front);

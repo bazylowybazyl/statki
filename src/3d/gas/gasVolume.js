@@ -239,6 +239,30 @@ export class GasVolume {
     return max(smoothstep(w.negate(), w, b), smoothstep(ground.r.sub(w), ground.r.add(w), dperp));
   }
 
+  /**
+   * Promień piksela brył w przestrzeni widoku (wklejane we fragment, bez setLayout). Kamera POCHYLONA (cam.tilt, Core3D
+   * `tiltProjection`: P' = P·S, ścięcie y' = y·cos + z_świata·sin) patrzy dalej prosto w dół, więc promień piksela nie
+   * jest osią kamery — w ortho kierunek S⁻¹·(0, 0, −1) ∝ (0, P'[2].y, −P'[1].y) = (0, sin, −cos); w perspektywie oko
+   * przesunięte o E.y = −P'[3].y / P'[1].y (= −camZ · tg). Bez pochylenia P'[2].y = P'[3].y = 0 — dawny promień
+   * (0, 0, −1) / od kamery przez piksel, bit w bit (gałąź `select`, nie normalizacja). Zwraca { ortho, rdV, eyeDist }.
+   * Zmienne przypisane jawnie przed gałęziami wołającego (pułapki 29, 39).
+   */
+  _rayView() {
+    const PM = cameraProjectionMatrix;
+    const ortho = PM.element(3).w.greaterThan(0.5);
+    const k = vec3(0.0).toVar();   // (P'[1].y, P'[2].y, P'[3].y)
+    k.assign(vec3(PM.element(1).y, PM.element(2).y, PM.element(3).y));
+    const relEye = vec3(0.0).toVar();
+    relEye.assign(select(abs(k.z).greaterThan(0.0), positionView.sub(vec3(0.0, k.z.negate().div(k.x), 0.0)), positionView));
+    const rdV = vec3(0.0).toVar();
+    rdV.assign(select(ortho,
+      select(abs(k.y).greaterThan(0.0), normalize(vec3(0.0, k.y, k.x.negate())), vec3(0.0, 0.0, -1.0)),
+      normalize(relEye)));
+    const eyeDist = float(0.0).toVar();
+    eyeDist.assign(length(relEye));
+    return { ortho, rdV, eyeDist };
+  }
+
   /** Faza Henyeya–Greensteina dla kierunku promienia (zmieszana z izotropową). */
   _phase(rd) {
     const U = this.U;
@@ -587,11 +611,11 @@ export class GasVolume {
         const P = vLocal;
         const h = vA.w;
         const size = vec3(h.mul(N), h.mul(N), h.mul(NZ));
-        // Promień: z góry (ortho — macierz rzutu [3][3] = 1) wzdłuż osi kamery, inaczej od kamery przez piksel.
-        const ortho = cameraProjectionMatrix.element(3).w.greaterThan(0.5);
-        const rdV = select(ortho, vec3(0.0, 0.0, -1.0), normalize(positionView));
-        const rd = normalize(cameraWorldMatrix.mul(vec4(rdV, 0.0)).xyz).toVar();
-        const ro = select(ortho, P.sub(rd.mul(length(size).mul(2.0))), P.sub(rd.mul(length(positionView)))).toVar();
+        // Promień: z góry (ortho — macierz rzutu [3][3] = 1) wzdłuż osi kamery, inaczej od kamery przez piksel. Kamera
+        // pochylona (ścięcie w macierzy rzutu — _rayView) ma promień skośny: kierunek ortho i oko perspektywy z macierzy.
+        const ray = this._rayView();
+        const rd = normalize(cameraWorldMatrix.mul(vec4(ray.rdV, 0.0)).xyz).toVar();
+        const ro = select(ray.ortho, P.sub(rd.mul(length(size).mul(2.0))), P.sub(rd.mul(ray.eyeDist))).toVar();
         const span = this._boxSpan(ro, rd, vA.xyz, h);
         // Płaszczyzna gry: tc — gdzie promień ją przecina (poza zasięgiem — cały promień po stronie kamery).
         // Domena „under” (GasSlot.under, slotK.y = 1): tc = 0, więc przy każdej kamerze cały marsz idzie do warstwy tylnej, a front ma pusty przedział (span.tmin ≥ 0) i nie liczy kroków.
@@ -701,10 +725,9 @@ export class GasVolume {
       const P = vLocal;
       const h = vA.w;
       const size = vec3(h.mul(N), h.mul(N), h.mul(NZ));
-      const ortho = cameraProjectionMatrix.element(3).w.greaterThan(0.5);
-      const rdV = select(ortho, vec3(0.0, 0.0, -1.0), normalize(positionView));
-      const rd = normalize(cameraWorldMatrix.mul(vec4(rdV, 0.0)).xyz).toVar();
-      const ro = select(ortho, P.sub(rd.mul(length(size).mul(2.0))), P.sub(rd.mul(length(positionView)))).toVar();
+      const ray = this._rayView();
+      const rd = normalize(cameraWorldMatrix.mul(vec4(ray.rdV, 0.0)).xyz).toVar();
+      const ro = select(ray.ortho, P.sub(rd.mul(length(size).mul(2.0))), P.sub(rd.mul(ray.eyeDist))).toVar();
       const span = this._boxSpan(ro, rd, vA.xyz, h);
       // Koniec marszu na kuli-przeszkodzie (skała): pierwsze przecięcie promienia z kulą (gasSphereClipCpu).
       const gc = vD.xyz;

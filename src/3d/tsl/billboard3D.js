@@ -11,14 +11,40 @@
 // Uniformy globalne (jeden zestaw na grę), ustawia je Core3D.syncCamera raz na render.
 // ============================================================
 import { uniform, vec3, normalize, cross, mix, length, select } from 'three/tsl';
-import { Vector3 } from 'three/webgpu';
+import { Vector2, Vector3 } from 'three/webgpu';
 
 export const billboard3DUniforms = {
   uBill3D: uniform(0).setName('fxBill3D'),
   uCamRight: uniform(new Vector3(1, 0, 0)).setName('fxCamRight'),
   uCamUp: uniform(new Vector3(0, 1, 0)).setName('fxCamUp'),
-  uCamFwd: uniform(new Vector3(0, 0, -1)).setName('fxCamFwd')
+  uCamFwd: uniform(new Vector3(0, 0, -1)).setName('fxCamFwd'),
+  // KAMERA POCHYLONA (audyt efektów 2026-12-03): przesunięcie w scenie na jednostkę „z warstwy ponad z obrazu” —
+  // tk = −tg(tilt) · (sin roll, cos roll); z góry i w kamerach 3D (0, 0). Wektor od zer (pułapka 46).
+  uTiltK: uniform(new Vector2(0, 0)).setName('fxTiltK')
 };
+
+/**
+ * Z WARSTWY → Z OBRAZU przy kamerze pochylonej (ścięcie rzutu: punkt na wysokości z leży w kadrze 0,64·z wyżej). Efekty
+ * trzymają z jako kolejność głębi (warstwa: pociski 14, pule broni 15, rakiety 44 + h, błyski 90…), a obraz ma leżeć na
+ * wysokości ZDARZENIA (płaszczyzna gry, lufa, pokład, wysokość rakiety). Przesunięcie wierzchołka w scenie o
+ * dz · tk, dz = z_warstwy − z_obrazu, kładzie punkt warstwy w kadrze dokładnie tam, gdzie punkt na z_obrazu; głębia
+ * bez zmian. Z góry i w kamerach 3D tk = 0 — wynik bit w bit jak dawniej. dz — węzeł float (stała puli albo per instancja).
+ */
+export function tiltLayerShift(dz) {
+  return vec3(billboard3DUniforms.uTiltK.mul(dz), 0.0);
+}
+
+/** CPU: przesunięcie warstw kamery pochylonej (Core3D.syncCamera): tk = −tg(tilt) · (sin roll, cos roll); bez pochylenia 0. */
+export function setTiltLayerShift(kx, ky) {
+  billboard3DUniforms.uTiltK.value.set(kx, ky);
+}
+
+/** CPU: bieżące tk (x, y) — moduły liczące pozycje efektów na CPU (out = { x, y }). */
+export function tiltLayerK(out = { x: 0, y: 0 }) {
+  const v = billboard3DUniforms.uTiltK.value;
+  out.x = v.x; out.y = v.y;
+  return out;
+}
 
 /** Przesunięcie wierzchołka kwadu okrągłego: (ox, oy) w osiach sceny (klasyczna) albo kadru (3D) → vec3. */
 export function billboardOffset(ox, oy) {

@@ -9,6 +9,10 @@
 // Pozycje lokalne względem początku pul Core3D (przeskok przesuwa żywe na CPU), czasy
 // w zegarze reżysera rakiet względem jego epoki (`timeLocal`). Łamana liczona w
 // buforach roboczych (bez alokacji na łuk — demo tworzyło tablice punktów).
+//
+// KAMERA POCHYLONA (audyt efektów 2026-12-03 § 2.4, 4): odcinek leży w płaszczyźnie, grubość w kadrze (streakAcross),
+// obraz na wysokości zdarzenia `zi` (atrybut ar4; ostatni parametr `line` / `bolt` — domyślnie wpis `s.zi`, zerowany
+// po łuku; 0 = płaszczyzna gry): wierzchołek przesunięty o tiltLayerShift(z − zi). Z góry bit w bit.
 
 import * as THREE from 'three/webgpu';
 import {
@@ -17,6 +21,7 @@ import {
 } from 'three/tsl';
 import { ringAttr, RingUpload } from './ringUpload.js';
 import { fillRandom } from './rand.js';
+import { billboard3DUniforms, streakAcross, tiltLayerShift } from '../tsl/billboard3D.js';
 
 export const ARC_CAP = 8192;
 const MAX_PTS = 17;   // głębokość 4: 2 → 17 punktów
@@ -29,8 +34,9 @@ export class ArcSystem {
     this.highWater = 0;
     this.liveUntil = -Infinity;   // zegar reżysera (lokalny)
     this.upload = new RingUpload(capacity);
-    // Styl odcinków (wpis roboczy _segFrom): czas, życie, grubości [px], barwy, z, migotanie.
-    this.s = { time: 0, life: 0, corePx: 0, glowPx: 0, cr: 0, cg: 0, cb: 0, gr: 0, gg: 0, gb: 0, z: 0, flicker: 0 };
+    // Styl odcinków (wpis roboczy _segFrom): czas, życie, grubości [px], barwy, z, migotanie, z obrazu (zi — ustawiany
+    // przed line / bolt albo ich ostatnim parametrem; zerowany po łuku).
+    this.s = { time: 0, life: 0, corePx: 0, glowPx: 0, cr: 0, cg: 0, cb: 0, gr: 0, gg: 0, gb: 0, z: 0, flicker: 0, zi: 0 };
     this._ptsA = new Float64Array(MAX_PTS * 2);
     this._rnd = new Float64Array(16);
     this._ptsB = new Float64Array(MAX_PTS * 2);
@@ -41,11 +47,13 @@ export class ArcSystem {
     geo.setAttribute('position', base.getAttribute('position'));
     geo.setAttribute('uv', base.getAttribute('uv'));
     this.a0 = ringAttr(capacity, 4); this.a1 = ringAttr(capacity, 4); this.a2 = ringAttr(capacity, 4); this.a3 = ringAttr(capacity, 4);
-    this._attrs = [this.a0, this.a1, this.a2, this.a3];
+    this.a4 = ringAttr(capacity, 1);
+    this._attrs = [this.a0, this.a1, this.a2, this.a3, this.a4];
     geo.setAttribute('ar0', this.a0); // a.xy, b.xy (lokalnie)
     geo.setAttribute('ar1', this.a1); // t0, życie, rdzeń [px], poświata [px]
     geo.setAttribute('ar2', this.a2); // barwa rdzenia (rgb HDR), z
     geo.setAttribute('ar3', this.a3); // barwa poświaty (rgb), migotanie 0..1
+    geo.setAttribute('ar4', this.a4); // z obrazu (kamera pochylona) — bufory wierzchołków: 7
     geo.instanceCount = 0;
     geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e9);
     this.geo = geo;
@@ -90,7 +98,14 @@ export class ArcSystem {
       vB.assign(vec4(along, D.w, B.x, 0.0));
       vCore.assign(C.xyz);
       vGlow.assign(D.xyz);
-      return select(alive, vec3(p, C.w), vec3(0.0, 0.0, -1e5));
+      // Kamery 3D i pochylona: odcinek w płaszczyźnie, grubość [px] prostopadle w kadrze; obraz na z obrazu.
+      // Pozycja jako zmienna przed wyborem żywy / martwy (pułapka 39 — węzeł wspólny tylko w jednej gałęzi).
+      const dir3 = vec3(dir, 0.0);
+      const bill = vec3(A.xy, C.w).add(dir3.mul(along.mul(L.add(halfW.mul(2.0))).sub(halfW)))
+        .add(streakAcross(dir3, perp).mul(q.y.mul(2.0).mul(halfW)));
+      const pos = mix(vec3(p, C.w), bill, billboard3DUniforms.uBill3D)
+        .add(tiltLayerShift(C.w.sub(attribute('ar4', 'float')))).toVar();
+      return select(alive, pos, vec3(0.0, 0.0, -1e5));
     })();
     mat.fragmentNode = Fn(() => {
       const x = vA.x;
@@ -149,6 +164,7 @@ export class ArcSystem {
     B[o] = st.time; B[o + 1] = st.life; B[o + 2] = st.corePx; B[o + 3] = st.glowPx;
     C[o] = st.cr; C[o + 1] = st.cg; C[o + 2] = st.cb; C[o + 3] = st.z;
     D[o] = st.gr; D[o + 1] = st.gg; D[o + 2] = st.gb; D[o + 3] = st.flicker;
+    this.a4.array[i] = st.zi;
     this.upload.touch(i);
     if (i + 1 > this.highWater) this.highWater = i + 1;
     const end = st.time + st.life;
@@ -162,19 +178,26 @@ export class ArcSystem {
     st.gr = glow[0]; st.gg = glow[1]; st.gb = glow[2]; st.z = z; st.flicker = flicker;
   }
 
-  /** Prosta linia (błysk anamorficzny) — punkty świata, czas lokalny reżysera. */
-  line(time, ax, ay, bx, by, life, corePx, glowPx, core, glow, z) {
+  /**
+   * Prosta linia (błysk anamorficzny) — punkty świata, czas lokalny reżysera; zi — z obrazu (domyślnie wpis `s.zi`,
+   * zerowany po linii; 0 = płaszczyzna gry).
+   */
+  line(time, ax, ay, bx, by, life, corePx, glowPx, core, glow, z, zi = this.s.zi) {
+    this.s.zi = zi;
     this._style(time, life, corePx, glowPx, core, 1, glow, z, 0);
     const P = this._ptsA;
     P[0] = ax; P[1] = ay; P[2] = bx; P[3] = by;
     this._segFrom(P, 0);
+    this.s.zi = 0;
   }
 
   /**
    * Łuk wyładowania między punktami ŚWIATA: łamana z przemieszczeniem środków (głębokość
-   * 4 → 16 odcinków) i 0–2 odgałęzienia. rng — generator efektów (fxRandom).
+   * 4 → 16 odcinków) i 0–2 odgałęzienia. rng — generator efektów (fxRandom). zi — z obrazu (domyślnie wpis
+   * `s.zi` — pętle klatki ustawiają go przed wywołaniem, bez liczby w argumentach; zerowany po łuku).
    */
-  bolt(time, ax, ay, bx, by, rng, life = 0.09, branches = 1, jag = 0.22, corePx = 1.1, glowPx = 4, core = BOLT_CORE, glow = BOLT_GLOW, z = 60) {
+  bolt(time, ax, ay, bx, by, rng, life = 0.09, branches = 1, jag = 0.22, corePx = 1.1, glowPx = 4, core = BOLT_CORE, glow = BOLT_GLOW, z = 60, zi = this.s.zi) {
+    this.s.zi = zi;
     let src = this._ptsA;
     let dst = this._ptsB;
     src[0] = ax; src[1] = ay; src[2] = bx; src[3] = by;
@@ -225,6 +248,7 @@ export class ArcSystem {
       }
       for (let q = 0; q < 4; q++) this._segFrom(dst, q * 2);
     }
+    this.s.zi = 0;
   }
 
   _flush() {

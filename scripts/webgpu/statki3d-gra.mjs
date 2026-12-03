@@ -4,11 +4,16 @@
 // błędy konsoli (strona i worker).
 //
 //   node scripts/webgpu/statki3d-gra.mjs [--query renderWorker=1] [--query izo=0] [--out .tmp/statki3d] [--rozmiar 1600x900]
-//        [--port 5463] [--czekaj 1500] [--kadry flota,gracz,tn,piraci,rany]
+//        [--port 5463] [--czekaj 1500] [--kadry flota,gracz,tn,piraci,rany] [--warstwa 0] [--glb <katalog>] [--drgniecie 1]
 //
 // Domyślnie tryb narzędzi (off — render na wątku strony); tryb gracza: --query renderWorker=1. Kamera gry pochylona
-// (40°, domyślna) albo z góry: --query izo=0. Wynik: <out>/<kadr>.png, <out>/raport.json, <out>/worker.log.
-import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
+// (40°, domyślna) albo z góry: --query izo=0. --warstwa 0 — modele piszą prawdziwą głębię zamiast warstwy
+// `modelSlabDepth` (A/B prążków; tylko tryb off, obraz względem efektów i skał inny). --glb <katalog> — pliki okrętów
+// (`assets/ships3d/<plik>.glb`) podawane z katalogu, gdy tam są (A/B wersji narzędzia scripts/statki-glb-gry.mjs
+// --wyjscie=<katalog> bez nadpisywania plików gry; tylko tryb off — worker pobiera sam). --drgniecie 1 — po każdym
+// kadrze drugi z kamerą przesuniętą w poziomie o 1 px bufora (<kadr>-dr.png): po wyrównaniu obrazów walka głębi
+// (migotanie przy ruchu) zostaje jako różnica w środku płaszczyzn, krawędzie i obraz — bez zmian. Wynik: <out>/<kadr>.png, <out>/raport.json, <out>/worker.log.
+import { mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parseArgs, startVite, startChrome, attachLogs, waitFor, evaluate, screenshotPng, sleep, repo, osobneLosowanieUuid } from './wspolne.mjs';
 
@@ -35,6 +40,16 @@ cdp.on((msg) => {
   }
   if (msg.sessionId && msg.method === 'Runtime.consoleAPICalled') {
     workerLogs.push(`[${msg.params.type}] ${msg.params.args.map((a) => a.value ?? a.description ?? '').join(' ')}`.slice(0, 4000));
+  }
+  if (!msg.sessionId && msg.method === 'Fetch.requestPaused') {
+    const { requestId, request } = msg.params;
+    const name = decodeURIComponent(new URL(request.url).pathname.split('/').pop() || '');
+    // Vite podaje `new URL('….glb', import.meta.url)` modułem `….glb?import&url` — ten idzie dalej, podmiana tylko pobrania
+    const file = args.glb && !/[?&]import/.test(request.url) ? resolve(repo, args.glb, name) : null;
+    if (file && existsSync(file)) {
+      report.glbPodmiana = [...(report.glbPodmiana || []), name];
+      cdp.send('Fetch.fulfillRequest', { requestId, responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: 'model/gltf-binary' }], body: readFileSync(file).toString('base64') }).catch(() => {});
+    } else cdp.send('Fetch.continueRequest', { requestId }).catch(() => {});
   }
   if (msg.sessionId && msg.method === 'Runtime.exceptionThrown') {
     workerLogs.push(`[exception] ${msg.params.exceptionDetails?.exception?.description || msg.params.exceptionDetails?.text}`.slice(0, 4000));
@@ -66,12 +81,21 @@ async function shot(name, info = null) {
     return { tryb: 'off', modele: m.shipModels3DStats(), zoom: +(window.camera.zoom || 0).toFixed(3) };
   })()`);
   await screenshotPng(cdp, join(out, `${name}.png`));
+  if (args.drgniecie) {
+    await ev(`(() => { const c = window.camera, z = window.Core3D?.viewZoom ? window.Core3D.viewZoom(c) : c.zoom;
+      window.__drX = c.x; c.x = c.targetX = c.x + 1 / z; window.DevScene?.syncCamera?.(); return true; })()`);
+    await ev('window.__harness.step(1).then(() => true)');
+    await sleep(waitMs);
+    await screenshotPng(cdp, join(out, `${name}-dr.png`));
+    await ev(`(() => { const c = window.camera; c.x = c.targetX = window.__drX; window.DevScene?.syncCamera?.(); return true; })()`);
+  }
   report.kadry[name] = { info, ...stan };
   console.log(name.padEnd(10), JSON.stringify({ info, ...stan }));
 }
 
 try {
   await osobneLosowanieUuid(cdp);
+  if (args.glb) await cdp.send('Fetch.enable', { patterns: [{ urlPattern: '*/assets/ships3d/*.glb*', requestStage: 'Request' }] });
   await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: `(() => { try {
     localStorage.setItem('sc_story_campaign', '0'); localStorage.setItem('sc_story_tutorial', '0');
   } catch {} })();\nwindow.__HARNESS_SEED__ = ${0x5eed4242};\n${INJECT}` });
@@ -111,6 +135,10 @@ try {
   })()`);
   console.log('spawn:', JSON.stringify(report.spawn));
   await ev('window.__harness.hold(true)');
+  if (args.warstwa === '0') {
+    report.warstwa = await ev(`(async () => { if (window.RenderWorkerHost) return 'worker — bez zmian';
+      const m = await import('/src/3d/ships3d/modelSlabDepth.js'); m.setModelSlabDepthOn(false); return 'wyłączona'; })()`);
+  }
   // Wezwania kapitałowe (supercapital) przylatują warpem w jeden punkt, niezależnie od spawnPos — po przylocie
   // rozstawienie wszystkich na ich miejscach (gra rusza encję, kadłub idzie za nią), bez prędkości.
   await ev('window.__harness.step(90).then(() => true)');

@@ -1,0 +1,44 @@
+// src/data/mainNozzleAxes.js
+//
+// OSIE DYSZ MAIN modeli okrętów z Blendera (2026-12-03): wylot dzwonu (x, y) i wysokość osi z [j. modelu = j. gry,
+// układ modelu gry: X dziób, Y = −y sprite'a, Z w górę], promień wylotu r. Źródło: raport eksportu sesji Blendera
+// (`.tmp/blender/<model>/eksport/raport.json`, pole `silnikiMain`). Eksport kładzie oś dysz MAIN na z = 0 („uklad”:
+// „z = 0 os dysz MAIN”), więc model bez wpisu ma wszystkie dysze na z = 0 (fregata, niszczyciel, pancernik). Wpis
+// potrzebny tylko wtedy, gdy dysze leżą w kilku rzędach albo poza z = 0 — flagowiec: trzy u góry (z +29), cztery u
+// dołu (z −29). Nowy model z Blendera z dyszami poza z = 0 → wpis tutaj (raport eksportu, `silnikiMain`).
+//
+// Czyta to shipModels3DGame.js (hak NozzleAxis.mainZ, src/3d/nozzleAxis.js): marker dyszy MAIN z edytora gniazd
+// dostaje wysokość najbliższej dyszy modelu w rzucie z góry — struga, wylot dzwonu i iskry wychodzą z dzwonu.
+
+/** id modelu gry → lista [x, y, z, r] wylotów dysz MAIN. */
+export const MAIN_NOZZLE_AXES = Object.freeze({
+  terran_flagship: Object.freeze([
+    [-793, 0, 29, 33], [-793, 84, 29, 33], [-793, -84, 29, 33],
+    [-793, 42, -29, 33], [-793, -42, -29, 33], [-793, 126, -29, 33], [-793, -126, -29, 33]
+  ])
+});
+
+/** Wysokość osi dysz MAIN modelu z Blendera bez wpisu (układ eksportu). */
+export const MAIN_NOZZLE_AXIS_Z_GLB = 0;
+
+/**
+ * Wysokość osi dyszy z listy wylotów (`[x, y, z, r]` albo `{ x, y, z, r }`) najbliższej punktowi (mx, my) w rzucie
+ * z góry, gdy leży najwyżej 3 promienie + 40 j. od niej; inaczej NaN.
+ */
+export function nearestNozzleAxisZ(list, mx, my) {
+  if (!list || !list.length) return NaN;
+  let best = NaN;
+  let bd = Infinity;
+  let br = 0;
+  for (const n of list) {
+    const x = Array.isArray(n) ? n[0] : n.x;
+    const y = Array.isArray(n) ? n[1] : n.y;
+    const z = Array.isArray(n) ? n[2] : n.z;
+    const r = Array.isArray(n) ? n[3] : n.r;
+    if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) continue;
+    const d = (x - mx) * (x - mx) + (y - my) * (y - my);
+    if (d < bd) { bd = d; best = z; br = Number(r) || 0; }
+  }
+  const lim = 3 * br + 40;
+  return bd <= lim * lim ? best : NaN;
+}

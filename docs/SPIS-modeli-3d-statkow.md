@@ -35,6 +35,18 @@ flagowiec LOD0 od ~0,58 / LOD2 poniżej ~0,084, pancernik 1,45 / 0,21, niszczyci
 LOD2 poniżej 0,85. Skóra FFD (wgniecenia z węzłów kadłuba) dzieli długie krawędzie z krokiem per poziom — przyrost
 ≤ 1,2–1,25 × trójkątów pliku (kolumna „skóra”). Opis drogi: reguła `modele-3d`, § „Okręty z Blendera w grze”.
 
+Pomiar 2026-12-03 (`node scripts/webgpu/koszt-klatki.mjs --scena bitwa-duza --ab lod0,lod1 --rundy 6`: 120 okrętów TN i
+piratów, zoom 0,1, 1920 × 1080, tryb off, A/B w jednej stronie; wynik `.tmp/statki3d/koszt-lod.json`):
+
+| wariant | trójkąty kadłubów w kadrze | egzemplarze LOD0 / LOD1 / LOD2 | GPU klatki | CPU `Core3D.render` | draw calle |
+|---|---|---|---|---|---|
+| LOD wg ekranu (gra) | 0,19–0,32 mln | 0 / 3 / 116 | 0,97 ms | 2,42 ms | 130 |
+| wszystkie LOD1 | 0,93–1,25 mln | 0 / 111 / 0 | 1,12 ms | 2,72 ms | 129 |
+| wszystkie LOD0 (bez LOD) | 3,7–5,0 mln | 113 / 0 / 0 | 1,87 ms | 2,58 ms | 123 |
+
+LOD zdejmuje ~94% trójkątów i ~połowę czasu GPU klatki takiej bitwy; CPU bez zmian (rysunków tyle samo — koszt CPU three
+zależy od liczby rysunków, nie trójkątów).
+
 Colossus z Blendera (`colossus-tn`, 1,23 mln trójkątów, user: słabo) nie jest w grze — zastępuje go flagowiec; rama Colossusa
 (`terran_supercapital`) zostaje w danych (kreator kadłubów).
 

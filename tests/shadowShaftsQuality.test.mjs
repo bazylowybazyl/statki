@@ -134,7 +134,9 @@ test('planets and moons push analytic discs every frame', () => {
   assert.match(planetSource, /beginShaftDiscFrame/);
   assert.match(coreSource, /pushShaftDiscWorld\(worldX, worldY, radius, strength = 1, depth = 0, axisX = worldX, axisY = worldY\)/);
   // Głębokość ciała: planety i księżyce tła (perspektywa, z = −50 000) maska rzutuje tam, gdzie je widać.
-  assert.match(planetSource, /Core3D\.pushShaftDiscWorld\(this\.data\.x, this\.data\.y, scale, 1, visualZ\)/);
+  // (planeta z ringiem przy pochylonej kamerze — tarcza widoczna R · cos tilt: visScale, ringPlanetTiltFit)
+  assert.match(planetSource, /Core3D\.pushShaftDiscWorld\(this\.data\.x, this\.data\.y, visScale, 1, visualZ\)/);
+  assert.match(planetSource, /const visScale = scale \* tiltFit;/);
   assert.match(planetSource, /Core3D\.pushShaftDiscWorld\(mx, my, scale, 1, z\)/);
   // Soczewka warpa: tarcza za ciałem w kadrze skoku, siła 1 − β, oś z prawdziwego środka (b.x, b.y); położenie
   // z pikseli soczewki przez lensImageToWorld (worldLens.js — obrót kadru kamery, src/3d/viewRoll.js).

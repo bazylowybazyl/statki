@@ -328,7 +328,7 @@ const JEDNOSTKI_ZDARZEN = new Set(['resolveBeamWorldHit', 'planBarrageSalvo', 'c
   'storyWarpOut', 'pickPirateCallInOrigin', 'ReactorGame', 'getMiningRig', 'stepShipAsteroidCollisions',
   'stepShipRingCollisions', 'fcMissileIncoming', 'fcFireMissileSalvo', 'stepPlayerFireControl', 'releaseNpcHexBody',
   'applyPlayerHullProfile', 'coldWreckSystem', 'setupPlayer2', 'Dev', 'fireWeaponCore']);
-const JEDNOSTKI_KLATKI = new Set(['render', 'loop', 'drawNPCPretty', 'drawPlanetLabels', 'syncShotVisualHeights',
+const JEDNOSTKI_KLATKI = new Set(['render', 'loop', 'drawNPCPretty', 'drawPlanetLabels',
   'bridgeModelVisibility', 'refreshRadarFeed', 'runStoryMenuFlight']);
 const JEDNOSTKI_KONFIGURACJI = new Set(['startGame', 'waitForPlanetsReady', 'initHaloRings', 'startMenuBackdrop',
   'ensurePlanetStationsInit', 'detachPlanetStationsIfNeeded', 'model3DIdOf', 'applyVisualMode', 'applyShaftQuality',

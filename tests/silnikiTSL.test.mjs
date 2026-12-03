@@ -37,9 +37,16 @@ const count = (s, re) => (s.match(re) || []).length;
 const vertexBuffers = (geo) => new Set(Object.values(geo.attributes).map((a) => (a.isInterleavedBufferAttribute ? a.data : a))).size;
 
 function jetMesh() {
-  const { makeJetMaterial, makeJetGeometry, buildAtlas, MAX_OWNERS } = MainExhaustInternals;
-  const { geo, ownerNode } = makeJetGeometry([0, 1, 2].map(() => new Float32Array(4 * 4)), new Float32Array(MAX_OWNERS * 4));
+  const { makeJetMaterial, makeJetGeometry, buildAtlas, MAX_OWNERS, OWNER_VEC4 } = MainExhaustInternals;
+  const { geo, ownerNode } = makeJetGeometry([0, 1, 2].map(() => new Float32Array(4 * 4)), new Float32Array(MAX_OWNERS * OWNER_VEC4 * 4));
   return new THREE.Mesh(geo, makeJetMaterial(buildAtlas(), ownerNode));
+}
+
+// Rozżarzone wyloty dzwonów (2026-12-03): ten sam bufor właścicieli, instancja na wiersz.
+function mouthMesh() {
+  const { makeMouthMaterial, makeMouthGeometry, makeJetGeometry, buildAtlas, MAX_OWNERS, OWNER_VEC4 } = MainExhaustInternals;
+  const { ownerNode } = makeJetGeometry([0, 1, 2].map(() => new Float32Array(4 * 4)), new Float32Array(MAX_OWNERS * OWNER_VEC4 * 4));
+  return new THREE.Mesh(makeMouthGeometry(new Float32Array(MAX_OWNERS)), makeMouthMaterial(buildAtlas(), ownerNode));
 }
 
 function sideLayers() {
@@ -182,7 +189,7 @@ test('mieszanie 1:1 z WebGL: premultiplied (ONE, ONE) bez premultiplyAlpha, SIDE
 test('limity WebGPU: ≤ 8 buforów wierzchołków na pipeline, WGSL buduje się dla każdego materiału silników', () => {
   const fx = new WarpPlumeFX();
   const side = sideLayers();
-  const meshes = [jetMesh(), ...fx.meshes, side.flame.mesh, ...side.glows.map((l) => l.mesh)];
+  const meshes = [jetMesh(), mouthMesh(), ...fx.meshes, side.flame.mesh, ...side.glows.map((l) => l.mesh)];
   for (const mesh of meshes) {
     assert.ok(vertexBuffers(mesh.geometry) <= 8, `${mesh.material.name}: ${vertexBuffers(mesh.geometry)} buforów wierzchołków`);
     const { vertex, fragment } = buildWGSL(mesh);
@@ -199,7 +206,9 @@ test('struga MAIN i płomień SIDE: clamp uv przed pow (MSAA + HalfFloat), z str
   const jf = mainBody(buildWGSL(jets).fragment);
   assert.match(jf, /clamp\( nodeVarying\d+\.y, 0\.0, 1\.0 \)/, 'along = clamp(uv.y)');
   assert.match(jf, /clamp\( nodeVarying\d+\.x, 0\.0, 1\.0 \)/, 'x = clamp(uv.x)');
-  assert.equal(jets.material.uniforms.uZ.value, MAIN_EXHAUST_Z);
+  // z strugi: wiersz B właściciela (dawny uniform uZ) — bez osi dyszy na modelu MAIN_EXHAUST_Z pod kadłubem
+  assert.ok(!('uZ' in jets.material.uniforms), 'z strugi per dysza (wiersz właściciela), nie uniform');
+  assert.equal(MAIN_EXHAUST_Z, -5);
   assert.ok('value' in jets.material.uniforms.uFlowPh, 'uFlowPh przez adapter — faza z CPU');
   const side = sideLayers();
   const ff = mainBody(buildWGSL(side.flame.mesh).fragment);

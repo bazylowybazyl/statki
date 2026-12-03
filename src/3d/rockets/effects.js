@@ -36,6 +36,17 @@
 //   • wstrząs kamery tylko od supernowej w kadrze (salwy w bitwie trzęsłyby bez przerwy);
 //   • wybuch na poszyciu: punkt i normalna z HullBodies (traceThrough / surfaceNormal —
 //     tylko odczyt) wzdłuż ostatniego odcinka lotu; bez styku — w punkcie zapalnika.
+//
+// KAMERA POCHYLONA (audyt efektów 2026-12-03, docs/AUDYT-efekty-kamera-pochylona-2026-12-03.md § 2.4, 3): z sceny pul
+// (dym 10–16 + h, kadłubek 44 + h, iskry 34, błyski 90…) zostaje KOLEJNOŚCIĄ warstw; każda pula dostaje per duszek
+// z OBRAZU (`zi`), a shader przesuwa wierzchołek o tiltLayerShift(z − zi) — części jednego zdarzenia leżą w kadrze razem:
+//   • rakieta (kadłubek, płomień, łuna, dym śladu, para, jony, łuki): wysokość obrazu rakiety h (symulacja) + PODNIESIENIE
+//     STARTU — wylot wyrzutni strzelca (`modelMuzzleAt`) przy onLaunch, gasnące e^(−t/LAUNCH_LIFT_TAU) zegara reżysera
+//     (`_kin` → `lz`); smuga z odcinka obrazu dyszy (`nz0` → bieżący);
+//   • wybuch: wysokość zdarzenia — na poszyciu góra modelu w punkcie styku (`modelTopAt`), inaczej 0; odłamki
+//     i przypalenia niosą ją dalej; zestrzelenie i pęknięcie Hydry — obraz rakiety; tarcza i Supernowa — 0 (płaszczyzna,
+//     jak mgławica `NEBULA_Z`). Z góry (`?izo=0`) modelMuzzleAt / modelTopAt dają 0, a przesunięcie w shaderze jest
+//     zerem — obraz bit w bit. `LIFT_K` (skrót perspektywy z góry) przy pochyleniu = 0.
 
 import {
   MISSILE_VFX, VFX_KEYS, VFX_NOVA, VFX_MICRO, SMOKE_KIND, SMOKE_DRAG, SPARK_COLORS, IGNITE_CORE, IGNITE_HALO,
@@ -48,6 +59,7 @@ import { SimClock, CLOCK_RENDER, CLOCK_SIM } from '../../game/simClock.js';
 import { getEntityShieldRadiusTowards } from '../../../shieldSystem.js';
 import { rocketHullContact } from '../../game/hullCraters.js';
 import { Turret2D, normalizeWeaponFxKey } from '../../vfx/turret2D.js';
+import { modelTopAt, modelMuzzleAt } from '../modelHeight.js';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -87,8 +99,11 @@ export const CROWD_MAX = 3;
 const EMIT_MARGIN = 1500;
 // Skrót perspektywy z wysokości (kamera z góry, ortho): kadłubek, płomień i łuna rosną do
 // ×(1 + LIFT_K) na wysokości LIFT_H — rakieta wyskakująca z komory „podchodzi” ku kamerze.
+// Kamera pochylona (`tilted`): bez skrótu — wysokość daje prawdziwe miejsce w kadrze.
 export const LIFT_K = 0.45;
 export const LIFT_H = 160;
+// Podniesienie obrazu startu (kamera pochylona): wylot wyrzutni strzelca gaśnie do 0 z tą stałą [s zegara reżysera].
+export const LAUNCH_LIFT_TAU = 0.4;
 // Tryb wyrzutu głowicy potomnej Hydry (rocketSystem3D LAUNCH_SPLIT) — bez obłoku komory.
 const MODE_SPLIT = 2;
 
@@ -120,7 +135,9 @@ const BLAST_CAP = 32;
 const SHOCK_CAP = 32;
 const HAZE_CAP = 32;
 const FRAG_CAP = 256;
+const FRAG_STRIDE = 10;   // vx, vy, cx, cy, life, drag, acc, heat, size, z obrazu
 const SCORCH_CAP = 64;
+const SCORCH_STRIDE = 6;  // lx, ly, life, size, smokeAcc, z obrazu
 const NOVA_CAP = 8;
 const LIGHT_STAGE = 1024;
 
@@ -189,6 +206,8 @@ export class RocketEffects {
     this.stats = { flashes: 0, fragments: 0, novas: 0, lights: 0, puffs: 0, culledPuffs: 0, splits: 0, intercepts: 0 };
     // Tłok salw (beginUpdate): mnożnik odstępu porcji smugi przy setkach rakiet w locie.
     this.crowd = 1;
+    // Kamera pochylona w tej klatce (krok efektów: tiltLayerK ≠ 0) — bez skrótu perspektywy LIFT_K.
+    this.tilted = false;
 
     // ── Per rakieta (indeks slotu puli rocketSystem3D) ──
     const N = ROCKET_SLOTS;
@@ -215,13 +234,19 @@ export class RocketEffects {
     this.hs = new Float64Array(N);   // sin kursu
     this.spd = new Float64Array(N);  // prędkość własna [j./s]
     this.thr = new Float64Array(N);  // ciąg 0..1 (0 bez napędu)
+    // Obraz przy kamerze pochylonej: podniesienie startu (wylot wyrzutni przy onLaunch, czas startu w zegarze reżysera),
+    // jego bieżąca wartość (`_kin`) i z obrazu dyszy z poprzedniej pozy (odcinek smugi w obrazie).
+    this.lift0 = new Float32Array(N);
+    this.lt0 = new Float64Array(N);
+    this.lz = new Float64Array(N);
+    this.nz0 = new Float64Array(N);
 
     // ── Błyski (SoA) ──
     this.fN = 0;
     this.fx_ = new Float64Array(FLASH_CAP); this.fy_ = new Float64Array(FLASH_CAP); this.ft0 = new Float64Array(FLASH_CAP);
     this.fd = new Float32Array(FLASH_CAP * 24);
     // fd: 0 life, 1 cx, 2 cy, 3..5 core, 6 coreSize, 7 tauCore, 8..10 halo, 11 haloSize, 12 tauHalo,
-    //     13 light(0/1), 14..16 light rgb, 17 I1, 18 tau1, 19 I2, 20 tau2, 21 range, 22 z
+    //     13 light(0/1), 14..16 light rgb, 17 I1, 18 tau1, 19 I2, 20 tau2, 21 range, 22 z (światło), 23 z obrazu
     // ── Fale sił w dymie (blasts), fale refrakcji (shocks), gorące powietrze (hazes) ──
     this.bN = 0; this.bx = new Float64Array(BLAST_CAP); this.by = new Float64Array(BLAST_CAP); this.bt0 = new Float64Array(BLAST_CAP);
     this.bd = new Float32Array(BLAST_CAP * 8);   // life, speed, rMax, tauR, width, strength, cx, cy
@@ -232,10 +257,10 @@ export class RocketEffects {
     this.hNova = new Uint8Array(HAZE_CAP);       // 1 — supernowa (sufit siły z zoomu)
     // ── Płonące odłamki ──
     this.gN = 0; this.gx = new Float64Array(FRAG_CAP); this.gy = new Float64Array(FRAG_CAP); this.gt0 = new Float64Array(FRAG_CAP);
-    this.gd = new Float32Array(FRAG_CAP * 9);    // vx, vy, cx, cy, life, drag, acc, heat, size
+    this.gd = new Float32Array(FRAG_CAP * FRAG_STRIDE);    // vx, vy, cx, cy, life, drag, acc, heat, size, z obrazu
     // ── Przypalenia poszycia (kadłub, pozycja w jego układzie) ──
     this.cN = 0; this.cHull = new Array(SCORCH_CAP).fill(null); this.ct0 = new Float64Array(SCORCH_CAP);
-    this.cd = new Float32Array(SCORCH_CAP * 5);  // lx, ly, life, size, smokeAcc
+    this.cd = new Float32Array(SCORCH_CAP * SCORCH_STRIDE);  // lx, ly, life, size, smokeAcc, z obrazu
     // ── Supernowe ──
     this.nN = 0; this.nvx = new Float64Array(NOVA_CAP); this.nvy = new Float64Array(NOVA_CAP); this.nt0 = new Float64Array(NOVA_CAP);
     this.nstage = new Uint8Array(NOVA_CAP);
@@ -292,17 +317,20 @@ export class RocketEffects {
     const m = r.maxThrust;
     const t = r.state === 'POWERED' && m > 0 ? r.currentThrust / m : 0;
     this.thr[i] = t > 1 ? 1 : (t > 0 ? t : 0);
+    // Podniesienie obrazu startu (kamera pochylona) w tej pozie: wylot wyrzutni gaśnie z zegarem reżysera.
+    const l0 = this.lift0[i];
+    this.lz[i] = l0 > 0 ? l0 * Math.exp((this.lt0[i] - this.time) / LAUNCH_LIFT_TAU) : 0;
   }
 
   /**
    * Porcja dymu w ŚWIECIE: ruch własny (vx, vy) i nośnik (cx, cy), wiek początkowy age0 —
-   * ruch doliczony analitycznie (opór palety).
+   * ruch doliczony analitycznie (opór palety); z — warstwa sceny, zi — z obrazu (kamera pochylona).
    */
-  _puff(x, y, vx, vy, cx, cy, size0, growth, life, temp, kind, opacity, age0 = 0, z = 12, angle = null) {
+  _puff(x, y, vx, vy, cx, cy, size0, growth, life, temp, kind, opacity, age0 = 0, z = 12, angle = null, zi = 0) {
     const S = this.smoke.s;
     S.x = x; S.y = y; S.vx = vx; S.vy = vy; S.cx = cx; S.cy = cy; S.size0 = size0; S.growth = growth;
     S.life = life; S.temp = temp; S.pal = kind; S.opacity = opacity; S.age = age0; S.z = z;
-    S.angle = angle === null ? NaN : angle;
+    S.angle = angle === null ? NaN : angle; S.zi = zi;
     this._puffStaged();
   }
 
@@ -326,14 +354,15 @@ export class RocketEffects {
     this.smoke.push();
   }
 
-  /** Iskra rakiety: nośnik (cx, cy) w zegarze gry `clock` (t0 = teraz). */
-  _spark(x, y, vx, vy, life, size, drag, col, gain, cx, cy, clock) {
+  /** Iskra rakiety: nośnik (cx, cy) w zegarze gry `clock` (t0 = teraz), z obrazu zi. */
+  _spark(x, y, vx, vy, life, size, drag, col, gain, cx, cy, clock, zi = 0) {
     const t0 = clock === CLOCK_RENDER ? SimClock.render : SimClock.sim;
-    this.sparks.emitRaw(x, y, vx, vy, life, size, drag, col[0], col[1], col[2], gain, cx, cy, t0, clock);
+    this.sparks.emitRaw(x, y, vx, vy, life, size, drag, col[0], col[1], col[2], gain, cx, cy, t0, clock, zi);
   }
 
+  /** Błysk (duszki rdzenia i halo, opcjonalnie światło na wysokości z); zi — z obrazu duszków (kamera pochylona). */
   _flash(x, y, life, cx, cy, core, coreK, coreSize, tauCore, halo, haloK, haloSize, tauHalo,
-    light = null, I1 = 0, tau1 = 1, I2 = 0, tau2 = 1, range = 0, z = 40) {
+    light = null, I1 = 0, tau1 = 1, I2 = 0, tau2 = 1, range = 0, z = 40, zi = 0) {
     let i = this.fN;
     if (i >= FLASH_CAP) {
       // Pełna pula: nadpisz najstarszy.
@@ -351,7 +380,7 @@ export class RocketEffects {
     F[o + 8] = halo[0] * haloK; F[o + 9] = halo[1] * haloK; F[o + 10] = halo[2] * haloK; F[o + 11] = haloSize; F[o + 12] = tauHalo;
     F[o + 13] = light ? 1 : 0;
     if (light) { F[o + 14] = light[0]; F[o + 15] = light[1]; F[o + 16] = light[2]; }
-    F[o + 17] = I1; F[o + 18] = tau1; F[o + 19] = I2; F[o + 20] = tau2; F[o + 21] = range; F[o + 22] = z;
+    F[o + 17] = I1; F[o + 18] = tau1; F[o + 19] = I2; F[o + 20] = tau2; F[o + 21] = range; F[o + 22] = z; F[o + 23] = zi;
   }
 
   _blast(x, y, life, speed, rMax, tauR, width, strength, cx, cy) {
@@ -400,17 +429,22 @@ export class RocketEffects {
     this.kind[i] = kind;
     this.hostile[i] = colorTheme === 'red' ? 1 : 0;
     const bs = Number(r.bodyScale) || 1;
+    const px = r.position.x;
+    const py = r.position.z;
+    // Start z wyrzutni (kamera pochylona — symulacja startuje z wysokości 0): podniesienie obrazu = wylot wyrzutni
+    // strzelca w punkcie startu, gasnące w `_kin`; głowice Hydry startują z nosiciela (bez podniesienia), z góry 0.
+    this.lift0[i] = r.mode === MODE_SPLIT ? 0 : modelMuzzleAt(r.shooter, px, py);
+    this.lt0[i] = this.time;
     this._kin(r);
     const c = this.hc[i];
     const s = this.hs[i];
-    const px = r.position.x;
-    const py = r.position.z;
     const L = ROCKET_BODY_LENGTH * bs;
     const cp = Math.cos(Number(r.nosePitch) || 0);
     const sp = Math.sin(Number(r.nosePitch) || 0);
     this.nx0[i] = px - c * cp * L * 0.5;
     this.ny0[i] = py - s * cp * L * 0.5;
     this.nh0[i] = Math.max(0, r.position.y - sp * L * 0.5);
+    this.nz0[i] = this.nh0[i] + this.lz[i];
     this.acc[i] = 0; this.vAcc[i] = 0; this.tick[i] = 0; this.ionAcc[i] = 0; this.termT[i] = 0;
     this.arcT[i] = 0.2 + rng.next() * 0.3;
     this.roll[i] = rng.next() * TAU;
@@ -431,6 +465,8 @@ export class RocketEffects {
     const puffs = Math.round((micro ? 6 : 14) * sq + 2);
     const S = this.smoke.s;
     const R = this._rnd;
+    // Obraz komory (pokład wyrzutni przy kamerze pochylonej): pierścień pary i chłodny błysk.
+    const zi = this.nz0[i];
     for (let k = 0; k < puffs; k++) {
       fillRandom(rng, R, 7);
       const a = R[0] * TAU;
@@ -441,10 +477,11 @@ export class RocketEffects {
       S.vx = ca * spd; S.vy = sa * spd; S.cx = fx; S.cy = fy;
       S.size0 = (5 + R[2] * 4) * sq; S.growth = (26 + R[3] * 16) * sq;
       S.life = 0.6 + R[4] * 0.7; S.temp = 0; S.pal = SMOKE_KIND.VAPOR;
-      S.opacity = 0.26 + R[5] * 0.16; S.age = 0; S.z = 13 + R[6] * 2; S.angle = NaN;
+      S.opacity = 0.26 + R[5] * 0.16; S.age = 0; S.z = 13 + R[6] * 2; S.angle = NaN; S.zi = zi;
       this._puffStaged();
     }
-    this._flash(px, py, 0.12, fx, fy, LAUNCH_CORE, 1, 26 * bs, 0.04, LAUNCH_HALO, 1, 120 * bs, 0.06);
+    this._flash(px, py, 0.12, fx, fy, LAUNCH_CORE, 1, 26 * bs, 0.04, LAUNCH_HALO, 1, 120 * bs, 0.06,
+      null, 0, 1, 0, 1, 0, 40, zi);
   }
 
   /**
@@ -467,14 +504,16 @@ export class RocketEffects {
     const nx = r.position.x - c * cp * L * 0.5;
     const ny = r.position.z - s * cp * L * 0.5;
     const hN = Math.max(0, r.position.y - sp * L * 0.5);
-    this.nx0[i] = nx; this.ny0[i] = ny; this.nh0[i] = hN; this.acc[i] = 0;
+    // z obrazu dyszy (kamera pochylona): wysokość dyszy + podniesienie startu
+    const zi = hN + this.lz[i];
+    this.nx0[i] = nx; this.ny0[i] = ny; this.nh0[i] = hN; this.nz0[i] = zi; this.acc[i] = 0;
     if (this._outside(nx, ny, EMIT_MARGIN)) return;
     const fx = r.frameVel.x;
     const fy = r.frameVel.z;
     const Lt = vfx.light;
     const split = r.mode === MODE_SPLIT;
     this._flash(nx, ny, 0.3, fx, fy, IGNITE_CORE[kind], 1, 30 * bs, 0.05, IGNITE_HALO[kind], 1, 160 * bs, 0.1,
-      Lt.color, (split ? 1.6 : 3.0) * Lt.intensity, 0.08, 0, 1, Lt.range * 1.1, 40 + hN);
+      Lt.color, (split ? 1.6 : 3.0) * Lt.intensity, 0.08, 0, 1, Lt.range * 1.1, 40 + hN, zi);
     // Kłąb gorących spalin przy zapłonie (chemiczny dym supernowej słabiej — świeci sam).
     const trailKind = vfx.trail.kind;
     const nova = kind === VFX_NOVA;
@@ -502,7 +541,7 @@ export class RocketEffects {
       S.x = nx; S.y = ny; S.vx = vx; S.vy = vy; S.cx = fx; S.cy = fy;
       S.size0 = (4 + R[2] * 3) * sq; S.growth = (30 + R[3] * 20) * sq;
       S.life = 0.8 + R[4] * 1.4; S.temp = nova ? 0.45 : 1.0; S.pal = trailKind;
-      S.opacity = 0.42 + R[5] * 0.15; S.age = R[6] * 0.02; S.z = 12 + hN * 0.25; S.angle = NaN;
+      S.opacity = 0.42 + R[5] * 0.15; S.age = R[6] * 0.02; S.z = 12 + hN * 0.25; S.angle = NaN; S.zi = zi;
       this._puffStaged();
     }
   }
@@ -531,7 +570,11 @@ export class RocketEffects {
     const x0 = this.nx0[i];
     const y0 = this.ny0[i];
     const h0 = this.nh0[i];
-    this.nx0[i] = nX; this.ny0[i] = nY; this.nh0[i] = nH;
+    // Odcinek dyszy w OBRAZIE (kamera pochylona): poprzednia i bieżąca wysokość obrazu dyszy (z podniesieniem startu).
+    const zi0 = this.nz0[i];
+    const zi1 = nH + this.lz[i];
+    const dzi = zi1 - zi0;
+    this.nx0[i] = nX; this.ny0[i] = nY; this.nh0[i] = nH; this.nz0[i] = zi1;
     if (!this.opts.trails) return;
     if (this._outside(nX, nY, EMIT_MARGIN + L)) { this.acc[i] = 0; this.ionAcc[i] = 0; this.vAcc[i] = 0; return; }
     // Przed zapłonem — para zimnego wyrzutu (osobna metoda: tylko pierwsze ułamki sekundy lotu).
@@ -594,6 +637,7 @@ export class RocketEffects {
       P.temp = tr.temp * thr * (0.85 + R[6] * 0.3);
       P.pal = tr.kind; P.opacity = opac; P.age = (1 - u) * dt;
       P.z = 10 + R[7] * 6 + h0 + dh * u;
+      P.zi = zi0 + dzi * u;
       // Słup z pionu — kłęby bez kierunku (kąt losowy z bufora; nie NaN: stała NaN złączona
       // z liczbą w jednym wyrażeniu kazała V8 pakować kąt w obiekt przy każdej porcji).
       P.angle = steepAngle ? R[8] * TAU : h + (R[8] - 0.5) * 0.12;
@@ -619,9 +663,10 @@ export class RocketEffects {
         S.life = 0.9 + R[5] * 1.3; S.size = 0.14 + R[6] * 0.1; S.drag = 1.2;
         S.r = col[0]; S.g = col[1]; S.b = col[2]; S.gain = 0.55;
         S.cvx = fx; S.cvy = fy; S.t0 = SimClock.render; S.clock = CLOCK_RENDER;
+        S.zi = zi0 + dzi * u;
         this.sparks.pushStaged();
       }
-      // Łuki wyładowań między głowicą a świeżym śladem.
+      // Łuki wyładowań między głowicą a świeżym śladem (obraz na wysokości dyszy — wpis łuków, bez liczby w argumentach).
       this.arcT[i] -= dt;
       if (this.arcT[i] <= 0 && this.opts.arcs) {
         fillRandom(rng, R, 5);
@@ -630,6 +675,7 @@ export class RocketEffects {
         const side = (R[2] - 0.5) * 70;
         const bx = nX - c * back - s * side;
         const by = nY - s * back + c * side;
+        this.arcs.s.zi = zi1;
         this.arcs.bolt(this.time - this.epoch, nX, nY, bx, by, rng, 0.07 + R[3] * 0.06, R[4] < 0.5 ? 1 : 0);
       }
     }
@@ -714,6 +760,8 @@ export class RocketEffects {
     const fx = r.frameVel.x;
     const fy = r.frameVel.z;
     const sq = Math.sqrt(bs);
+    // z obrazu: wysokość dyszy na odcinku + podniesienie startu (kamera pochylona — rakieta wyłania się z wyrzutni)
+    const lz = this.lz[i];
     let guard = 0;
     while (this.vAcc[i] >= 7 && guard++ < 16) {
       this.vAcc[i] -= 7;
@@ -727,6 +775,7 @@ export class RocketEffects {
       P.size0 = (2.4 + R[2] * 1.6) * sq; P.growth = (12 + R[3] * 8) * sq;
       P.life = 0.35 + R[4] * 0.3; P.temp = 0; P.pal = SMOKE_KIND.VAPOR;
       P.opacity = (0.14 + R[5] * 0.08) * (0.5 + 0.5 * sp); P.age = (1 - u) * dt; P.z = 12 + h0 + dh * u; P.angle = NaN;
+      P.zi = h0 + dh * u + lz;
       this._puffStaged();
     }
   }
@@ -741,12 +790,14 @@ export class RocketEffects {
     const px = r.position.x;
     const py = r.position.z;
     const hgt = Math.max(0, r.position.y);
+    // z obrazu pęknięcia = obraz nosiciela (wysokość + podniesienie startu)
+    const zi = hgt + this.lz[r.index];
     this.stats.splits++;
     if (this._outside(px, py, EMIT_MARGIN)) return;
     const fx = r.frameVel.x;
     const fy = r.frameVel.z;
     this._flash(px, py, 0.4, fx, fy, SPLIT_CORE, 1, 34, 0.05, SPLIT_HALO, 1, 170, 0.1,
-      SPLIT_LIGHT, 2.4, 0.06, 0.35, 0.3, 760, 60 + hgt);
+      SPLIT_LIGHT, 2.4, 0.06, 0.35, 0.3, 760, 60 + hgt, zi);
     const vx0 = r.velocity.x;
     const vy0 = r.velocity.z;
     for (let k = 0; k < 40; k++) {
@@ -754,14 +805,14 @@ export class RocketEffects {
       const v = 500 + rng.next() * 1300;
       const col = rng.next() < 0.6 ? SPARK_COLORS.gold : SPARK_COLORS.warm;
       this._spark(px, py, vx0 * 0.35 + Math.cos(a) * v, vy0 * 0.35 + Math.sin(a) * v, 0.25 + rng.next() * 0.4,
-        0.25 + rng.next() * 0.3, 2.6, col, 0.9, fx, fy, CLOCK_SIM);
+        0.25 + rng.next() * 0.3, 2.6, col, 0.9, fx, fy, CLOCK_SIM, zi);
     }
     for (let k = 0; k < 10; k++) {
       const a = rng.next() * TAU;
       const v = 160 + rng.next() * 360;
       this._puff(px, py, vx0 * 0.4 + Math.cos(a) * v, vy0 * 0.4 + Math.sin(a) * v, fx, fy,
         5 + rng.next() * 5, 30 + rng.next() * 18, 1.2 + rng.next() * 1.4, 0.6, SMOKE_KIND.SOOT, 0.24 + rng.next() * 0.1,
-        rng.next() * 0.02, 16 + hgt);
+        rng.next() * 0.02, 16 + hgt, null, zi);
     }
     this._shock(px, py, 0.35, 1900, 0, 0, 40, 4, fx, fy, false);
   }
@@ -775,6 +826,8 @@ export class RocketEffects {
   onIntercept(r, x, y) {
     const rng = this.rng;
     const hgt = Math.max(0, r.position.y);
+    // z obrazu zestrzelenia = obraz rakiety (wysokość + podniesienie startu) — tam celuje obrona punktowa (imageZNear)
+    const zi = hgt + this.lz[r.index];
     this.stats.intercepts++;
     if (this._outside(x, y, EMIT_MARGIN)) return;
     const nova = this.kind[r.index] === VFX_NOVA;
@@ -783,10 +836,10 @@ export class RocketEffects {
     const fy = r.frameVel.z;
     if (nova) {
       this._flash(x, y, 0.5, fx, fy, NOVA_HALO, 6, 30 * k, 0.05, NOVA_LIGHT, 0.9, 150 * k, 0.1,
-        NOVA_LIGHT, 2.2, 0.06, 0.3, 0.3, 900, 40 + hgt);
+        NOVA_LIGHT, 2.2, 0.06, 0.3, 0.3, 900, 40 + hgt, zi);
     } else {
       this._flash(x, y, 0.35, fx, fy, SPLIT_CORE, 0.6, 16 * k, 0.04, SPLIT_HALO, 0.7, 70 * k, 0.07,
-        SPLIT_LIGHT, 1.0 * k, 0.05, 0.15, 0.2, 380 * Math.sqrt(k), 40 + hgt);
+        SPLIT_LIGHT, 1.0 * k, 0.05, 0.15, 0.2, 380 * Math.sqrt(k), 40 + hgt, zi);
     }
     const vx0 = r.velocity.x;
     const vy0 = r.velocity.z;
@@ -796,7 +849,7 @@ export class RocketEffects {
       const v = 250 + rng.next() * 900;
       const col = rng.next() < 0.5 ? SPARK_COLORS.gold : SPARK_COLORS.warm;
       this._spark(x, y, vx0 * 0.55 + Math.cos(a) * v, vy0 * 0.55 + Math.sin(a) * v, 0.2 + rng.next() * 0.35,
-        0.2 + rng.next() * 0.3, 2.4, col, 0.8, fx, fy, CLOCK_SIM);
+        0.2 + rng.next() * 0.3, 2.4, col, 0.8, fx, fy, CLOCK_SIM, zi);
     }
     const nSm = nova ? 6 : 3;
     for (let s = 0; s < nSm; s++) {
@@ -804,7 +857,7 @@ export class RocketEffects {
       const v = 80 + rng.next() * 220;
       this._puff(x, y, vx0 * 0.3 + Math.cos(a) * v, vy0 * 0.3 + Math.sin(a) * v, fx, fy,
         (3 + rng.next() * 3) * k, (16 + rng.next() * 12) * k, 0.9 + rng.next() * 1.1, 0.5, SMOKE_KIND.SOOT, 0.2 + rng.next() * 0.08,
-        rng.next() * 0.02, 14 + hgt);
+        rng.next() * 0.02, 14 + hgt, null, zi);
     }
   }
 
@@ -883,19 +936,22 @@ export class RocketEffects {
     const ex = x + (onHull ? nx * R * 0.12 : 0);
     const ey = y + (onHull ? ny * R * 0.12 : 0);
     const sk = Math.sqrt(k);
+    // z obrazu wybuchu (kamera pochylona): na poszyciu — góra modelu w punkcie styku, w próżni — płaszczyzna gry;
+    // z góry modelTopAt = 0.
+    const zi = onHull ? modelTopAt(onHull, x, y) : 0;
     // Rana na poszyciu (mapa ran): od zadania 25c rakieta robi mały krater (index.html
     // applyRocketHullImpact) — ranę stempluje hak krateru w tym samym punkcie styku; tu sam obraz.
     if (this._outside(ex, ey, EMIT_MARGIN + R * 3)) {
       // Poza kadrem: tylko światło (sięga w kadr) — bez dymu, iskier, odłamków i fali.
       this._flash(ex, ey, 1.2, cx, cy, BLAST_CORE, B.flash, 24 * k, 0.035, BLAST_HALO, B.flash, 210 * k, 0.08,
-        BLAST_LIGHT, 6 * B.flash, 0.06, 1.2 * B.flash, 0.4, 2200 * sk, 140);
+        BLAST_LIGHT, 6 * B.flash, 0.06, 1.2 * B.flash, 0.4, 2200 * sk, 140, zi);
       return;
     }
     // 1. Błysk i światło.
     this._flash(ex, ey, 1.2, cx, cy, BLAST_CORE, B.flash, 24 * k, 0.035, BLAST_HALO, B.flash, 210 * k, 0.08,
-      BLAST_LIGHT, 6 * B.flash, 0.06, 1.2 * B.flash, 0.4, 2200 * sk, 140);
+      BLAST_LIGHT, 6 * B.flash, 0.06, 1.2 * B.flash, 0.4, 2200 * sk, 140, zi);
     // 2. Kula ognia.
-    this.fireballs.add(this.time, ex, ey, 36, R * 0.62, 0.95, 1.0, 1.0, cx, cy);
+    this.fireballs.add(this.time, ex, ey, 36, R * 0.62, 0.95, 1.0, 1.0, cx, cy, 1, 0, zi);
     // 3. Iskry: półprzestrzeń od poszycia albo pełne koło (wybuch w próżni).
     const nSp = Math.round(B.sparks * this.opts.blastGain);
     const nAng = Math.atan2(ny, nx);
@@ -903,9 +959,9 @@ export class RocketEffects {
       const a = onHull ? nAng + (rng.next() - 0.5) * 2 * 1.35 : rng.next() * TAU;
       const sp = (1200 + rng.next() * 3000) * sk;
       const col = rng.next() < 0.6 ? SPARK_COLORS.warm : SPARK_COLORS.gold;
-      this._spark(ex, ey, Math.cos(a) * sp, Math.sin(a) * sp, 0.3 + rng.next() * 0.7, 0.3 + rng.next() * 0.6, 2.0 + rng.next() * 1.6, col, 1, cx, cy, sparkClock);
+      this._spark(ex, ey, Math.cos(a) * sp, Math.sin(a) * sp, 0.3 + rng.next() * 0.7, 0.3 + rng.next() * 0.6, 2.0 + rng.next() * 1.6, col, 1, cx, cy, sparkClock, zi);
     }
-    // 4. Płonące odłamki z własnymi smugami.
+    // 4. Płonące odłamki z własnymi smugami (niosą z obrazu wybuchu).
     if (this.opts.fragments) {
       for (let f = 0; f < B.fragments; f++) {
         if (this.gN >= FRAG_CAP) break;
@@ -913,11 +969,11 @@ export class RocketEffects {
         const sp = (520 + rng.next() * 950) * sk;
         const g = this.gN++;
         this.gx[g] = ex; this.gy[g] = ey; this.gt0[g] = this.time;
-        const o = g * 9;
+        const o = g * FRAG_STRIDE;
         const G = this.gd;
         G[o] = Math.cos(a) * sp; G[o + 1] = Math.sin(a) * sp; G[o + 2] = cx; G[o + 3] = cy;
         G[o + 4] = 0.7 + rng.next() * 0.9; G[o + 5] = 1.1 + rng.next() * 0.6; G[o + 6] = 0;
-        G[o + 7] = 0.8 + rng.next() * 0.4; G[o + 8] = (0.7 + rng.next() * 0.6) * sk;
+        G[o + 7] = 0.8 + rng.next() * 0.4; G[o + 8] = (0.7 + rng.next() * 0.6) * sk; G[o + 9] = zi;
       }
     }
     // 5. Kłęby sadzy (świeże świecą od środka, potem stygną i dymią).
@@ -927,7 +983,8 @@ export class RocketEffects {
       const sp = (120 + rng.next() * 520) * sk;
       const r0 = rng.next() * R * 0.25;
       this._puff(ex + Math.cos(a) * r0, ey + Math.sin(a) * r0, Math.cos(a) * sp, Math.sin(a) * sp, cx, cy,
-        (10 + rng.next() * 16) * k, (36 + rng.next() * 26) * k, 3.2 + rng.next() * 3.6, 0.35 + rng.next() * 0.2, SMOKE_KIND.SOOT, 0.26 + rng.next() * 0.14, rng.next() * 0.05, 20 + rng.next() * 10);
+        (10 + rng.next() * 16) * k, (36 + rng.next() * 26) * k, 3.2 + rng.next() * 3.6, 0.35 + rng.next() * 0.2, SMOKE_KIND.SOOT, 0.26 + rng.next() * 0.14, rng.next() * 0.05, 20 + rng.next() * 10,
+        null, zi);
     }
     // 6. Fala uderzeniowa (refrakcja, bez obrysu) + pchnięcie dymu; gorące powietrze.
     this._shock(ex, ey, 0.55, 2900 * sk, 0, 0, 70 * k, 11 * B.shock, cx, cy, false);
@@ -945,9 +1002,10 @@ export class RocketEffects {
       const c = this.cN++;
       this.cHull[c] = onHull;
       this.ct0[c] = this.time;
-      const o = c * 5;
+      const o = c * SCORCH_STRIDE;
       const C = this.cd;
       C[o] = dxh * ca - dyh * sa; C[o + 1] = dxh * sa + dyh * ca; C[o + 2] = 3.2; C[o + 3] = 26 * k; C[o + 4] = 0;
+      C[o + 5] = zi;   // pokład pod przypaleniem (z obrazu żaru i dymu)
     }
   }
 
@@ -1101,12 +1159,14 @@ export class RocketEffects {
     const P = this.smoke.s;
     const G = this.gd;
     for (let g = this.gN - 1; g >= 0; g--) {
-      const o = g * 9;
+      const o = g * FRAG_STRIDE;
       const a = time - this.gt0[g];
       const life = G[o + 4];
       const size = G[o + 8];
+      const zi = G[o + 9];
       if (a > life) {
-        this._puff(this.gx[g], this.gy[g], G[o] * 0.2, G[o + 1] * 0.2, G[o + 2], G[o + 3], 6 * size, 30 * size, 1.6, 0.4, SMOKE_KIND.DEBRIS, 0.3, 0, 18);
+        this._puff(this.gx[g], this.gy[g], G[o] * 0.2, G[o + 1] * 0.2, G[o + 2], G[o + 3], 6 * size, 30 * size, 1.6, 0.4, SMOKE_KIND.DEBRIS, 0.3, 0, 18,
+          null, zi);
         this._removeFrag(g);
         continue;
       }
@@ -1139,7 +1199,7 @@ export class RocketEffects {
         P.vx = G[o] * 0.08; P.vy = G[o + 1] * 0.08; P.cx = cx; P.cy = cy;
         P.size0 = 2.2 * size; P.growth = 14 * size * (0.8 + R[0] * 0.4); P.life = 1.3 + R[1] * 1.5;
         P.temp = heat * 0.35; P.pal = SMOKE_KIND.DEBRIS; P.opacity = opac; P.age = (1 - u) * dt;
-        P.z = 16; P.angle = Math.atan2(G[o + 1], G[o]);
+        P.z = 16; P.angle = Math.atan2(G[o + 1], G[o]); P.zi = zi;
         this._puffStaged();
       }
       fillRandom(rng, R, 4);
@@ -1153,7 +1213,7 @@ export class RocketEffects {
           S.vx = G[o] * 0.3 + Math.cos(aa) * 150; S.vy = G[o + 1] * 0.3 + Math.sin(aa) * 150;
           S.life = 0.25 + R[2] * 0.3; S.size = 0.2 + R[3] * 0.2; S.drag = 3;
           S.r = col[0]; S.g = col[1]; S.b = col[2]; S.gain = 0.8;
-          S.cvx = cx; S.cvy = cy; S.t0 = SimClock.render; S.clock = CLOCK_RENDER;
+          S.cvx = cx; S.cvy = cy; S.t0 = SimClock.render; S.clock = CLOCK_RENDER; S.zi = zi;
           this.sparks.pushStaged();
         }
       }
@@ -1162,7 +1222,7 @@ export class RocketEffects {
     // Przypalenia: dymią przez pierwsze 1,6 s (znikają z kadłubem).
     const C = this.cd;
     for (let c = this.cN - 1; c >= 0; c--) {
-      const o = c * 5;
+      const o = c * SCORCH_STRIDE;
       const hull = this.cHull[c];
       const a = time - this.ct0[c];
       if (a >= C[o + 2] || !hull || hull.dead) { this._removeScorch(c); continue; }
@@ -1179,6 +1239,7 @@ export class RocketEffects {
         P.cx = entVx(hull); P.cy = entVy(hull);
         P.size0 = 5 + R[1] * 5; P.growth = 24 + R[2] * 14; P.life = 1.6 + R[3] * 1.6;
         P.temp = 0.55 * (1 - a / 1.6); P.pal = SMOKE_KIND.SOOT; P.opacity = 0.22; P.age = 0; P.z = 16; P.angle = NaN;
+        P.zi = C[o + 5];
         this._puffStaged();
       }
     }
@@ -1225,7 +1286,7 @@ export class RocketEffects {
     const last = --this.gN;
     if (g === last) return;
     this.gx[g] = this.gx[last]; this.gy[g] = this.gy[last]; this.gt0[g] = this.gt0[last];
-    this.gd.copyWithin(g * 9, last * 9, last * 9 + 9);
+    this.gd.copyWithin(g * FRAG_STRIDE, last * FRAG_STRIDE, last * FRAG_STRIDE + FRAG_STRIDE);
   }
 
   _removeScorch(c) {
@@ -1233,7 +1294,7 @@ export class RocketEffects {
     if (c !== last) {
       this.cHull[c] = this.cHull[last];
       this.ct0[c] = this.ct0[last];
-      this.cd.copyWithin(c * 5, last * 5, last * 5 + 5);
+      this.cd.copyWithin(c * SCORCH_STRIDE, last * SCORCH_STRIDE, last * SCORCH_STRIDE + SCORCH_STRIDE);
     }
     this.cHull[last] = null;
   }
@@ -1248,7 +1309,7 @@ export class RocketEffects {
       const p = RenderWorld.playerPose;
       hx = p.x; hy = p.y; ha = p.angle;
     }
-    const o = c * 5;
+    const o = c * SCORCH_STRIDE;
     const lx = this.cd[o];
     const ly = this.cd[o + 1];
     const cs = Math.cos(ha);
@@ -1384,7 +1445,7 @@ export class RocketEffects {
     }
     const G = this.gd;
     for (let g = 0; g < this.gN && ln < LIGHT_STAGE; g++) {
-      const o = g * 9;
+      const o = g * FRAG_STRIDE;
       const a = time - this.gt0[g];
       const h = G[o + 7] * (1 - a / G[o + 4]);
       if (h < 0.05) continue;
@@ -1438,6 +1499,8 @@ export class RocketEffects {
     const plumes = this.plumes;
     const B = bodies.s;
     const Q = plumes.s;
+    // Skrót perspektywy z góry; przy kamerze pochylonej wysokość daje prawdziwe miejsce w kadrze (zi).
+    const liftK = this.tilted ? 0 : LIFT_K;
     for (let k = 0; k < rockets.length; k++) {
       const r = rockets[k];
       if (!r.active) continue;
@@ -1455,14 +1518,17 @@ export class RocketEffects {
       const band = kind === VFX_NOVA ? vfx.body.band : (this.hostile[i] ? BAND_HOSTILE : BAND_FRIENDLY);
       // Wysokość: kadłubek na z sceny nad płaszczyzną (kamery 3D) i skrót perspektywy z góry.
       const hgt = r.position.y > 0 ? r.position.y : 0;
-      const lift = 1 + LIFT_K * (hgt < LIFT_H ? hgt / LIFT_H : 1);
+      const lift = 1 + liftK * (hgt < LIFT_H ? hgt / LIFT_H : 1);
       const Ll = L * lift;
       const pitch = Number(r.nosePitch) || 0;
       const cp = Math.cos(pitch);
+      const sp = Math.sin(pitch);
+      // z obrazu (kamera pochylona): środek rakiety = wysokość + podniesienie startu; dysza niżej o sin(el)·L/2.
+      const zImg = hgt + this.lz[i];
       // Kąt sceny = −kurs: cos(−h) = c, sin(−h) = −s; wzniesienie nosa — ku kamerze (+z sceny).
       B.x = px - ox; B.y = -py - oy; B.z = 44 + hgt; B.cos = c; B.sin = -s; B.length = Ll;
-      B.pitchCos = cp; B.pitchSin = Math.sin(pitch);
-      B.glow = on ? 1 : 0; B.roll = tl * 3.5 + this.seed[i] * TAU;
+      B.pitchCos = cp; B.pitchSin = sp;
+      B.glow = on ? 1 : 0; B.roll = tl * 3.5 + this.seed[i] * TAU; B.zi = zImg;
       bodies.push(vfx.body.hull, band);
       // Nos w górę: płomień schowany pod kadłubkiem (z góry widać łunę — addGlows), skrót strugi cos(el).
       if (!on || cp < 0.12) continue;
@@ -1473,18 +1539,25 @@ export class RocketEffects {
       const t = Number(r.timeSinceLaunch) || 0;
       // Kierunek strugi w scenie: od dyszy do tyłu (świat (−c, −s) → scena (−c, s)).
       Q.x = px - c * Ll * 0.5 * cp - ox; Q.y = -(py - s * Ll * 0.5 * cp) - oy; Q.z = 46 + hgt; Q.dx = -c; Q.dy = s;
+      const zNoz = hgt - sp * Ll * 0.5;
+      Q.zi = (zNoz > 0 ? zNoz : 0) + this.lz[i];
       Q.len = Ll * P.len * cp * (0.5 + 0.5 * thr) * flick * (kind === VFX_NOVA ? 1 : (0.8 + 0.2 * Math.min(1, t * 2)));
       Q.width = Ll * P.width; Q.throttle = Math.max(0.2, thr); Q.kind = P.kind; Q.seed = this.seed[i]; Q.intensity = 1;
       plumes.push(P.core, P.hot, P.mid);
     }
   }
 
-  /** Duszki blasku: błyski, głowice supernowych, odłamki, przypalenia, jądro supernowej. */
+  /**
+   * Duszki blasku: błyski, głowice supernowych, odłamki, przypalenia, jądro supernowej. z obrazu (kamera pochylona):
+   * błysk — z zdarzenia (fd[23]), łuny rakiety — obraz dyszy / nosa, odłamki i przypalenia — z ich wybuchu,
+   * Supernowa — płaszczyzna gry (jak mgławica).
+   */
   addGlows(rockets, ox, oy) {
     const glow = this.glow;
     const S = glow.s;
     const time = this.time;
     const F = this.fd;
+    const liftK = this.tilted ? 0 : LIFT_K;
     for (let i = 0; i < this.fN; i++) {
       const o = i * 24;
       const a = time - this.ft0[i];
@@ -1494,12 +1567,12 @@ export class RocketEffects {
       const kh = Math.exp(-a / F[o + 12]);
       if (kh > 0.004) {
         S.x = x; S.y = y; S.z = 90; S.size = F[o + 11] * (0.7 + 0.6 * Math.min(1, a / 0.2));
-        S.r = F[o + 8] * kh; S.g = F[o + 9] * kh; S.b = F[o + 10] * kh;
+        S.r = F[o + 8] * kh; S.g = F[o + 9] * kh; S.b = F[o + 10] * kh; S.zi = F[o + 23];
         glow.push();
       }
       if (kc > 0.004) {
         S.x = x; S.y = y; S.z = 92; S.size = F[o + 6] * (0.8 + a * 3);
-        S.r = F[o + 3] * kc; S.g = F[o + 4] * kc; S.b = F[o + 5] * kc;
+        S.r = F[o + 3] * kc; S.g = F[o + 4] * kc; S.b = F[o + 5] * kc; S.zi = F[o + 23];
         glow.push();
       }
     }
@@ -1517,12 +1590,14 @@ export class RocketEffects {
         if (r.state === 'POWERED' && sp > 0.3 && !this._outside(r.position.x, r.position.z, 400)) {
           // Nos w górę po zapłonie: dysza patrzy w pokład — z góry nie widać płomienia, tylko łunę
           // w obłoku spalin pod rakietą (gaśnie, gdy rakieta kładzie się w kurs i płomień wychodzi spod kadłubka).
-          const lift = 1 + LIFT_K * (hgt < LIFT_H ? hgt / LIFT_H : 1);
+          const lift = 1 + liftK * (hgt < LIFT_H ? hgt / LIFT_H : 1);
           const hot = MISSILE_VFX[VFX_KEYS[kind]].plume.hot;
           const kk = (sp - 0.3) / 0.7 * (0.55 + 0.45 * this.thr[i]) * (0.85 + 0.15 * Math.sin(time * 37 + this.seed[i] * 20));
           const cp = Math.cos(pitch);
+          const zNoz = hgt - sp * bl * 0.5;
           S.x = r.position.x - this.hc[i] * bl * 0.5 * cp - ox; S.y = -(r.position.z - this.hs[i] * bl * 0.5 * cp) - oy; S.z = 45 + hgt;
           S.size = 20 * bs * lift; S.r = hot[0] * 1.4 * kk; S.g = hot[1] * 1.4 * kk; S.b = hot[2] * 1.4 * kk;
+          S.zi = (zNoz > 0 ? zNoz : 0) + this.lz[i];
           glow.push();
         }
         if (kind !== VFX_NOVA) continue;
@@ -1531,30 +1606,31 @@ export class RocketEffects {
         const cpn = Math.cos(pitch);
         S.x = r.position.x + this.hc[i] * bl * 0.42 * cpn - ox; S.y = -(r.position.z + this.hs[i] * bl * 0.42 * cpn) - oy; S.z = 52 + hgt;
         S.size = 11 * bs; S.r = 2.0 * kk; S.g = 0.6 * kk; S.b = 2.2 * kk;
+        S.zi = hgt + sp * bl * 0.42 + this.lz[i];
         glow.push();
       }
     }
     const G = this.gd;
     for (let g = 0; g < this.gN; g++) {
-      const o = g * 9;
+      const o = g * FRAG_STRIDE;
       const a = time - this.gt0[g];
       const h = G[o + 7] * (1 - a / G[o + 4]);
       if (h < 0.03) continue;
       // Żarzący się odłamek: mały punkt (smugę robi jego dym).
       S.x = this.gx[g] - ox; S.y = -this.gy[g] - oy; S.z = 40; S.size = 6 * G[o + 8];
-      S.r = 3.4 * h; S.g = 1.5 * h; S.b = 0.45 * h;
+      S.r = 3.4 * h; S.g = 1.5 * h; S.b = 0.45 * h; S.zi = G[o + 9];
       glow.push();
     }
     const C = this.cd;
     for (let c = 0; c < this.cN; c++) {
-      const o = c * 5;
+      const o = c * SCORCH_STRIDE;
       const a = time - this.ct0[c];
       const t = a / C[o + 2];
       const hot = Math.exp(-a / 0.35);
       const warm = Math.exp(-a / 1.2) * (1 - t);
       const p = this._scorchWorld(c);
       S.x = p.x - ox; S.y = -p.y - oy; S.z = 8; S.size = C[o + 3] * (1 + 0.4 * Math.min(1, a));
-      S.r = 3.2 * hot + 1.0 * warm; S.g = 1.6 * hot + 0.3 * warm; S.b = 0.6 * hot + 0.05 * warm;
+      S.r = 3.2 * hot + 1.0 * warm; S.g = 1.6 * hot + 0.3 * warm; S.b = 0.6 * hot + 0.05 * warm; S.zi = C[o + 5];
       glow.push();
     }
     for (let i = 0; i < this.nN; i++) {
@@ -1640,6 +1716,30 @@ export class RocketEffects {
       field.heat(this.hx[i] + H[o + 3] * a, this.hy[i] + H[o + 4] * a, H[o + 1] * (1 + a * 0.6), strength,
         0, 0, 1, 0, 0, nova ? NOVA_HAZE.scale : 1);
     }
+  }
+
+  /**
+   * Z OBRAZU (bez warstwy sceny) najbliższej żywej rakiety listy `rockets` w promieniu r od punktu gry (x, y): wysokość
+   * rakiety z symulacji (obraz lotu) + podniesienie startu (kamera pochylona — z wyrzutni); 0, gdy w promieniu nie ma
+   * żadnej. Obrona punktowa celuje tam w kadrze (koniec wiązki, opadanie pocisku). Bez alokacji.
+   */
+  imageZNear(rockets, x, y, r) {
+    if (!rockets || !(r >= 0)) return 0;
+    let best = r * r;
+    let z = 0;
+    for (let k = 0; k < rockets.length; k++) {
+      const rk = rockets[k];
+      if (!rk || !rk.active) continue;
+      const p = rk.position;
+      const dx = p.x - x;
+      const dy = p.z - y;
+      const d2 = dx * dx + dy * dy;
+      if (d2 <= best) {
+        best = d2;
+        z = (p.y > 0 ? p.y : 0) + this.lz[rk.index];
+      }
+    }
+    return z;
   }
 
   /** Czy reżyser ma żywe efekty (poza pulami GPU): błyski, fale, odłamki, przypalenia, supernowe. */

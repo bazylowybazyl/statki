@@ -54,6 +54,7 @@ import { HullBodies } from '../game/hullBodies.js';
 import { ActiveCarrier, writeCarrier } from '../game/carrierVelocity.js';
 import { SimClock, CLOCK_SIM } from '../game/simClock.js';
 import { Core3D } from './core3d.js';
+import { modelTopAt } from './modelHeight.js';
 import { HullDamageMap } from './hullDamageMap.js';
 import { SparkSystem3D } from './sparkSystem3D.js';
 // Łuki i iskry przy ranach zasilanej części kadłuba (2026-11-11) — ta sama lista i opcje klatki, wołane na końcu update.
@@ -148,11 +149,14 @@ export { hullFxScale as bridgeHullFxScale };
 /**
  * Krótki błysk pomieszczenia (świat gry, Y w dół) — okno gaśnie, bo komórka
  * kadłuba pod nim zginęła. Wspólny dla szczelin okien i okien modelu 3D (bridge3D.js).
+ * z — wysokość w scenie: z góry pasmo efektów (FX_PLANE_Z), w obrazie z wysokością (kamera pochylona, kamery 3D) okno
+ * modelu na prawdziwej wysokości (bridge3D) albo pokład modelu okrętu (szczeliny) — bank rysuje bez testu głębi, więc
+ * z ustawia tylko miejsce w kadrze.
  */
-export function spawnBridgeRoomFlash(x, y, col, S) {
+export function spawnBridgeRoomFlash(x, y, col, S, z = FX_PLANE_Z) {
   if (!Fx3D.ensure()) return;
   const o = sp();
-  o.x = x; o.y = -y; o.z = FX_PLANE_Z;
+  o.x = x; o.y = -y; o.z = z;
   o.life = 0.16; o.drag = 4;
   o.s0 = 3 * S; o.s1 = 12 * S;
   o.r0 = col[0] * 5; o.g0 = col[1] * 5; o.b0 = col[2] * 5;
@@ -160,7 +164,7 @@ export function spawnBridgeRoomFlash(x, y, col, S) {
   o.alpha = 0.9; o.fadeIn = 0.004; o.fadeOut = 2.0; o.grow = 0.4;
   Fx3D.glow.spawn(o);
   // Pomieszczenie rozświetla blachę wokół (siatka świateł Core3D).
-  BridgeFx3D._light(x, y, col[0], col[1], col[2], 1.6, 46 * S, 0.18, 14);
+  BridgeFx3D._light(x, y, col[0], col[1], col[2], 1.6, 46 * S, 0.18, 14 + (z - FX_PLANE_Z));
 }
 
 export const BridgeFx3D = {
@@ -297,7 +301,7 @@ export const BridgeFx3D = {
           // Pomieszczenie wybite: krótki błysk w chwili śmierci komórki pod oknem.
           if (win.lit[i] && flashes < MAX_ROOM_FLASHES_PER_FRAME && fade > 0.05 && age < 0) {
             beamWindowWorld(entity, win, i, _w, pose);
-            this._roomFlash(_w.x, _w.y, win.colorsLinear[win.bridge[i]], hullFxScale(entity));
+            this._roomFlash(_w.x, _w.y, win.colorsLinear[win.bridge[i]], hullFxScale(entity), entity);
             flashes++;
           }
           win.lit[i] = 0;
@@ -368,8 +372,9 @@ export const BridgeFx3D = {
     PowerArcsFx3D.update(entities, opts);
   },
 
-  _roomFlash(x, y, col, S) {
-    spawnBridgeRoomFlash(x, y, col, S);
+  // z: pokład modelu okrętu w punkcie okna (obraz z wysokością; z góry 0 — pasmo efektów jak dawniej)
+  _roomFlash(x, y, col, S, entity = null) {
+    spawnBridgeRoomFlash(x, y, col, S, FX_PLANE_Z + modelTopAt(entity, x, y));
   },
 
   // Światło efektu w siatce świateł Core3D (świat gry): krótki błysk. Bez Core3D.fx — nic.
@@ -432,11 +437,13 @@ export const BridgeFx3D = {
       const dy = ty - _w.y;
       const L = Math.sqrt(dx * dx + dy * dy);
       if (L < 1) continue;
+      // łuk na pokładzie modelu okrętu (obraz z wysokością; z góry 0 — z 17 jak dawniej)
+      const deck = modelTopAt(entity, _w.x, _w.y);
       ActiveCarrier.set(writeCarrier(entity, _w.x, _w.y, false, _carrier));
       try {
         gpu.arc.begin(0, 1).at(_w.x, -_w.y).dir(dx, -dy).speed(L, L).life(0.05, 0.13)
-          .color(col[0], col[1], col[2]).x01(cs * 0.12, 1.3).z(17).emit();
-        this._light(tx, ty, col[0] * 0.25, col[1] * 0.25, col[2] * 0.25, 1.2 * k + 0.4, cs * 4, 0.1, 18);
+          .color(col[0], col[1], col[2]).x01(cs * 0.12, 1.3).z(17 + deck).emit();
+        this._light(tx, ty, col[0] * 0.25, col[1] * 0.25, col[2] * 0.25, 1.2 * k + 0.4, cs * 4, 0.1, 18 + deck);
         for (let q = 0; q < 2; q++) {
           const a = fxRandom.next() * TAU;
           const sp = 160 + fxRandom.next() * 380;
@@ -490,18 +497,22 @@ export const BridgeFx3D = {
     _dir.set(dx, -dy, 0);
     const vx = Number(entity.vx) || 0;
     const vy = -(Number(entity.vy) || 0);
+    // Wysokość strumienia: pokład modelu okrętu nad wyrwą mostka (kamera pochylona, kamery 3D — audyt efektów 2026-12-03;
+    // pancernik ≥ 10 j., flagowiec ≥ 47 j. nad pasmem efektów). Z góry 0 — pasmo FX_PLANE_Z jak dawniej.
+    const deck = modelTopAt(entity, _w.x, _w.y);
+    const fz = FX_PLANE_Z + deck;
 
     // Pierwsza klatka: błysk rozszczelnienia w wyrwie, iskry z wylotu.
     if (!bridge.fxBurst) {
       bridge.fxBurst = true;
       // Siatka świateł: chłodny błysk rozszczelnienia w wyrwie i u wylotu tunelu.
-      this._light(_w.x, _w.y, 0.72, 0.84, 1.0, 5.5, 240 * S, 0.32, 26);
-      if (tunnel > 4) this._light(_w2.x, _w2.y, 0.6, 0.74, 1.0, 2.6, 300 * S, 0.55, 26);
+      this._light(_w.x, _w.y, 0.72, 0.84, 1.0, 5.5, 240 * S, 0.32, 26 + deck);
+      if (tunnel > 4) this._light(_w2.x, _w2.y, 0.6, 0.74, 1.0, 2.6, 300 * S, 0.55, 26 + deck);
       // Mapa ran: osmalona, rozciągnięta wzdłuż tunelu plama wokół wyrwy (żar gaśnie, osmalenie zostaje).
       if (BRIDGE_FX_TUNE.scorch > 0 && entity.beamHull && HullDamageMap?.enabled) {
         HullDamageMap.stampRecipe(entity, _w.x, _w.y, 22 * S, 0.45 * BRIDGE_FX_TUNE.scorch, 0.95 * BRIDGE_FX_TUNE.scorch, 0, 0, dx, dy, 1.7);
       }
-      _pos.set(_w.x, -_w.y, FX_PLANE_Z);
+      _pos.set(_w.x, -_w.y, fz);
       let o = sp();
       o.x = _pos.x; o.y = _pos.y; o.z = _pos.z;
       o.life = 0.12; o.drag = 6;
@@ -510,7 +521,7 @@ export const BridgeFx3D = {
       o.r1 = 0.8; o.g1 = 1.1; o.b1 = 1.6; o.mix = 14;
       o.alpha = 1; o.fadeIn = 0.003; o.fadeOut = 2.2; o.grow = 0.35;
       Fx3D.glow.spawn(o);
-      _pos.set(_w2.x, -_w2.y, FX_PLANE_Z);
+      _pos.set(_w2.x, -_w2.y, fz);
       o = sp();
       o.x = _pos.x; o.y = _pos.y; o.z = _pos.z;
       o.life = 0.4; o.drag = 4;
@@ -533,11 +544,11 @@ export const BridgeFx3D = {
     // Strumień w tunelu (od wyrwy do wylotu) + jęzor za wylotem.
     const g = 0.4 + 1.0 * strength;
     if (tunnel > 4) {
-      _pos.set(_w.x, -_w.y, FX_PLANE_Z);
+      _pos.set(_w.x, -_w.y, fz);
       Fx3D.plume.spawn(_pos, _dir, 0.08, tunnel * 0.9, tunnel, (3 + 4 * strength) * S, (4 + 6 * strength) * S,
         [0.45 * g, 0.62 * g, 0.9 * g], 0.6);
     }
-    _pos.set(_w2.x, -_w2.y, FX_PLANE_Z);
+    _pos.set(_w2.x, -_w2.y, fz);
     const jetLen = (60 + 170 * strength) * S;
     const jetW = (6 + 12 * strength) * S;
     Fx3D.plume.spawn(_pos, _dir, 0.09, jetLen * 0.55, jetLen, jetW * 0.6, jetW, [0.62 * g, 0.78 * g, 1.0 * g], 0.9);

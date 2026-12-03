@@ -34,6 +34,7 @@
 
 import { fxRandom } from './fx/fxRandom.js';
 import { Core3D } from './core3d.js';
+import { modelTopAt } from './modelHeight.js';
 import { shipPowerOn } from '../game/shipPower.js';
 // Zasilanie z siatki belek: brzeg rany w części odciętej od komory reaktora nie iskrzy (maska węzłów, gra i lustro).
 import { hullPowerMask } from '../game/hullPower.js';
@@ -63,7 +64,8 @@ export const POWER_ARCS_TUNE = {
   restrike: 0.35,       // szansa powtórnego uderzenia z tego samego miejsca
   sparks: 1.0,          // mnożnik iskier (2–5 na łuk)
   light: 1.0,           // mnożnik mocy błysku w siatce świateł (0 — bez światła)
-  z: 17                 // wysokość nad płaszczyzną gry (jak łuki agonii mostka)
+  z: 17                 // wysokość nad pokładem (z góry: nad płaszczyzną gry — jak łuki agonii mostka); w obrazie z wysokością
+                        // (kamera pochylona, kamery 3D) + pokład modelu w punkcie brzegu rany (modelTopAt)
 };
 
 // Barwy (HDR: rdzeń łuku nad progiem bloomu), iskry jak palety receptur broni (jon / ogień: barwa, chłodzenie G, B).
@@ -416,14 +418,16 @@ export const PowerArcsFx3D = {
     const g = Math.max(0, Math.min(1, vis));
     const amp = 0.14 * L + 0.05 * cs;
     const st = this.stats;
+    // łuk na pokładzie modelu, nie 8–19 j. pod nim (audyt efektów 2026-12-03); z góry modelTopAt = 0 — dawne z
+    const zArc = T.z + modelTopAt(e, _a.x, _a.y);
     ActiveCarrier.set(writeCarrier(e, _a.x, _a.y, true, _carrier));
     try {
       gpu.arc.begin(0, 1).at(_a.x, -_a.y).dir(ddx, -ddy).speed(L, L).life(T.lifeMin, T.lifeMax)
-        .color(col[0] * g, col[1] * g, col[2] * g).x01(amp, T.widthPx).z(T.z).emit();
+        .color(col[0] * g, col[1] * g, col[2] * g).x01(amp, T.widthPx).z(zArc).emit();
       st.arcs++;
       if (fxRandom.next() < T.restrike) {
         gpu.arc.begin(0, 1).at(_a.x, -_a.y).dir(ddx, -ddy).speed(L * 0.9, L).life(T.lifeMin, T.lifeMax)
-          .color(col[0] * g, col[1] * g, col[2] * g).x01(amp * 1.2, T.widthPx * 0.85).z(T.z)
+          .color(col[0] * g, col[1] * g, col[2] * g).x01(amp * 1.2, T.widthPx * 0.85).z(zArc)
           .preAge(-(0.03 + 0.06 * fxRandom.next())).emit();
         st.restrikes++;
       }
@@ -434,7 +438,7 @@ export const PowerArcsFx3D = {
         const cool = pirate ? SPARK_WARM_FADE : SPARK_COOL_FADE;
         gpu.spark.begin(POWER_ARC_SPARK_KIND, n).at(_b.x, -_b.y).dir(ddx, -ddy).cone(0.9, 0.18)
           .speed(cs * 6, cs * 22).life(0.12, 0.38).drag(1.0, 2.2).colors(sc).x01(cs * 0.6, cool[0]).x23(cool[1], 1.2)
-          .z(T.z).emit();
+          .z(zArc).emit();
         st.sparks += n;
       }
       // błysk w siatce świateł: chłodny, krótki, przy środku łuku (oświetla blachę wokół rany)
@@ -442,7 +446,7 @@ export const PowerArcsFx3D = {
       if (lights && T.light > 0 && g > 0) {
         const p = (0.9 + 0.8 * rec.fresh) * T.light * g;
         if (lights.flash(_a.x + ddx * 0.5, _a.y + ddy * 0.5, col[0] * 0.22, col[1] * 0.22, col[2] * 0.22, p, cs * 4 + L,
-          0.09, 2, 0.5, T.z + 1) >= 0) st.lights++;
+          0.09, 2, 0.5, zArc + 1) >= 0) st.lights++;
       }
     } finally {
       ActiveCarrier.clear();

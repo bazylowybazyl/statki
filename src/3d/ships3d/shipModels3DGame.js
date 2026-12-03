@@ -25,6 +25,8 @@
 import * as THREE from 'three/webgpu';
 import { loadImageBitmap } from '../canvas2d.js';
 import { RenderWorld } from '../../render/renderWorld.js';
+import { cameraTilt } from '../viewRoll.js';
+import { ModelHeight } from '../modelHeight.js';
 import { Fn, float, vec3, mix, normalize, positionLocal, max, dot, exp, pow, attribute, uniform, select, uv } from 'three/tsl';
 import { navBlinkNode } from '../tsl/navBlink.js';
 import { navBlinkCode, navPhaseOf } from '../../data/shipNavLights.js';
@@ -60,6 +62,9 @@ import {
   buildSideThrusterArrays, sideThrusterPaletteFor, SIDE_THRUSTER_AXIS_Z, SIDE_THRUSTER_HALF_WIDTH
 } from './thrusters/sideThruster3D.js';
 import { resolveEntityHullProfileId } from '../../data/ships.js';
+// Osie dysz MAIN na modelu (2026-12-03, hak NozzleAxis — struga MAIN z dzwonu modelu, nie z płaszczyzny gry).
+import { NozzleAxis } from '../nozzleAxis.js';
+import { MAIN_NOZZLE_AXES, MAIN_NOZZLE_AXIS_Z_GLB, nearestNozzleAxisZ } from '../../data/mainNozzleAxes.js';
 // Modele broni z Blendera (GLB, weapons/weaponGlb.js): pliki idą w tle od importu (menu), gra czeka na nie
 // przed ekranem ładowania (prepareShipModels3D) — buildWeapon3D pyta rejestr synchronicznie przy pierwszym użyciu.
 import { loadWeaponGlbs, weaponGlbAutoLod, weaponGlbLodFor, weaponGlbFamilies } from './weapons/weaponGlb.js';
@@ -82,6 +87,10 @@ const DEG = Math.PI / 180;
 // Statki ZAWSZE 3D (decyzja użytkownika 2026-12-02: „przechodzimy tylko na 3D”) — opcja „Statki 2D / 3D” usunięta;
 // `ships: false` zostaje tylko dla narzędzi (A/B ze skórą sprite'a).
 const _cfg = { ships: true, modelIdOf: null, view3D: false };
+// Obraz z WYSOKOŚCIĄ w tej klatce: kamery 3D (`view3D`) albo kamera gry pochylona (cam.tilt — ścięcie rzutu Core3D: punkt na
+// wysokości z leży w kadrze 0,64·z j. wyżej). Wtedy lampki wież i wylot lufy (błysk, pocisk) idą na prawdziwą wysokość
+// modelu; z góry (?izo=0) — dawne warstwy, obraz bit w bit. Liczone raz na klatkę w syncShipModels3D.
+let _heightView = false;
 
 // Frachtowce bez ramy (typ NPC) → profil kadłuba — jak FREIGHTER_HULL_BY_TYPE gry.
 const FREIGHTER_MODEL_BY_TYPE = Object.freeze({
@@ -345,9 +354,12 @@ export function setShipGlbLodMode(mode) {
   _lodForce = mode === 0 || mode === 1 || mode === 2 ? mode : null;
   return _lodForce;
 }
+// A/B: `?statkiSkora=0` — modele z Blendera jako sztywna bryła poziomu (bez skóry FFD: bez wgnieceń i dziur).
+let _glbSkinOff = false;
 try {
   const q = RenderWorld.pageSearch ? new URLSearchParams(RenderWorld.pageSearch) : null;
   if (q && q.has('statkiLod')) setShipGlbLodMode(Number(q.get('statkiLod')));
+  if (q && q.get('statkiSkora') === '0') _glbSkinOff = true;
 } catch (e) { /* bez adresu */ }
 
 /** Budżet budowy skór na klatkę [ms] (co najmniej jedna porcja na klatkę — zegar sprawdzany po porcji). */
@@ -764,6 +776,7 @@ function syncSkin(inst, hull) {
   const m = inst.assets;
   let sg = null;
   if (m.lodGeo) {
+    if (_glbSkinOff) return false;
     const want = inst.lod >= 0 ? inst.lod : 1;
     sg = skinLod(m, hull, want);
     for (let d = 1; !sg && d < SHIP_GLB_LODS; d++) {
@@ -956,6 +969,8 @@ let _frame = 0;
 const _org = { x: 0, y: 0 };
 export function syncShipModels3D(p) {
   _frame++;
+  _heightView = _cfg.view3D || cameraTilt(RenderWorld.camera) > 0;
+  ModelHeight.active = _heightView;   // rejestr wysokości obrazu dla efektów (src/3d/modelHeight.js)
   // skóry modeli z Blendera w kolejce — porcje w budżecie klatki (przed rysunkiem: gotowa skóra wchodzi od tej klatki)
   if (_skinJobs.length) pumpSkinJobs();
   let shown = 0;
@@ -1150,7 +1165,7 @@ function syncTurrets(inst, e, recs, ox, oy, c, s, scx, scy, k, dt, onModel, zoom
     // Lampka gotowości (kod z rekordu — gra): akcenty wyłączonego okrętu przygasają, lampka w kolorze stanu.
     const code = rec.ready | 0;
     T.glow = t.glowTo(code, dt);
-    // wylot lufy nad płaszczyzną (turretMuzzleZ — błysk i pocisk w kamerach 3D)
+    // wylot lufy nad płaszczyzną (turretMuzzleZ — błysk i pocisk w kamerach 3D i w kamerze pochylonej)
     t.wx = rec.wx;
     t.wy = rec.wy;
     t.muzzleZ = zb + t.muzzleK * K;
@@ -1160,10 +1175,11 @@ function syncTurrets(inst, e, recs, ox, oy, c, s, scx, scy, k, dt, onModel, zoom
     if (t.autoLod) { lod = weaponGlbLodFor(t.lod, rpx); t.lod = lod; }
     B.family(fam, lod).push(T);
     if (lamps && rpx >= LT.minTurretPx && turretLampColor(code, _lampRgb)) {
-      // Na tyle obudowy (wstecz od kursu lufy), nad wieżą: z góry — nad jej warstwą głębi (T.hi), kamery 3D — nad bryłą.
+      // Na tyle obudowy (wstecz od kursu lufy), nad wieżą: z góry — nad jej warstwą głębi (T.hi), kamery 3D i kamera
+      // pochylona — nad bryłą (z warstwy przy pochyleniu wisiałaby 0,64·zt pod wieżą).
       const R2 = (Number(rec.spec?.r) || 10) * (Number(rec.scale) || 1);
       const back = LT.back * R2;
-      const lz = _cfg.view3D ? T.zt + LT.lift : T.hi + LT.lift;
+      const lz = _heightView ? T.zt + LT.lift : T.hi + LT.lift;
       // rozmiar ∝ wieży (bez stałego minimum, które przy oddaleniu robiło z lampki plamę większą od wieży), z daleka gaśnie
       const lr = Math.min(LT.maxPx, Math.max(LT.minPx, rpx * LT.frac)) / Math.max(1e-4, z);
       const fadeIn = Math.min(1, (rpx - LT.minTurretPx) / Math.max(1e-3, (LT.fullTurretPx || LT.minTurretPx) - LT.minTurretPx));
@@ -1178,12 +1194,12 @@ function syncTurrets(inst, e, recs, ox, oy, c, s, scx, scy, k, dt, onModel, zoom
 }
 
 /**
- * Kamery 3D: wysokość lufy (z świata) wieży 3D encji najbliższej punktowi (x, y gry) — błysk wylotu
- * (WeaponFx.muzzleZOf) i start pocisku; bez wieży — połowa wysokości pokładu modelu; w kamerze z góry 0
- * (w ortho wysokość efektu nie zmienia obrazu).
+ * Kamery 3D i kamera pochylona: wysokość lufy (z świata) wieży 3D encji najbliższej punktowi (x, y gry) — błysk wylotu
+ * (WeaponFx.muzzleZOf) i start pocisku; bez wieży (broń wbudowana, np. Hexlance) — pokład modelu w punkcie (`heightAt`),
+ * bez mapy wysokości — połowa wysokości modelu; w kamerze z góry 0 (tam wysokość efektu nie zmienia miejsca w kadrze).
  */
 export function turretMuzzleZ(entity, x, y) {
-  if (!_cfg.view3D || !entity) return 0;
+  if (!_heightView || !entity) return 0;
   const inst = _instances.get(entity);
   if (!inst) return 0;
   let best = null, bd = Infinity;
@@ -1194,8 +1210,85 @@ export function turretMuzzleZ(entity, x, y) {
     if (d < bd) { bd = d; best = t; }
   }
   if (best) return best.muzzleZ;
-  return inst.assets ? Math.max(0, inst.assets.maxZ * 0.5 * (inst.modelGroup.scale.x || 1)) : 0;
+  return instDeckZ(inst, x, y);
 }
+
+/** Pokład modelu egzemplarza w punkcie (x, y gry), z świata: mapa wysokości rzutu z góry; bez niej — połowa wysokości. */
+function instDeckZ(inst, x, y) {
+  if (!inst.assets) return 0;
+  const k = inst.modelGroup.scale.x || 1;
+  const hull3D = inst.assets.hull;
+  if (hull3D && hull3D.heightAt) {
+    // świat (x, −y) → układ ciała (odwrotny obrót) → grupa modelu (środek i skala sprite'a) — jak pokład pod wieżą
+    const th = inst.root.rotation.z, c = Math.cos(th), s = Math.sin(th);
+    const dx = x - inst.root.position.x, dy = -y - inst.root.position.y;
+    const hz = hull3D.heightAt((c * dx + s * dy - inst.modelGroup.position.x) / k, (-s * dx + c * dy - inst.modelGroup.position.y) / k);
+    if (Number.isFinite(hz)) return Math.max(0, hz * k);
+  }
+  return Math.max(0, inst.assets.maxZ * 0.5 * k);
+}
+
+/**
+ * Góra modelu encji w punkcie (x, y gry) — pokład pod punktem (trafienia, odłamki, łuki ran, obudowa rdzenia; rejestr
+ * `ModelHeight.topFn`). Tylko obraz z wysokością (kamera pochylona, kamery 3D), encja z modelem w tej albo poprzedniej
+ * klatce; inaczej 0. Wraki z modelem rodu — tak samo (egzemplarz encji wraku).
+ */
+export function modelTopAtImpl(entity, x, y) {
+  if (!_heightView || !entity) return 0;
+  const inst = _instances.get(entity);
+  if (!inst || !inst.assets?.ready || _frame - inst.frame > 1) return 0;
+  return instDeckZ(inst, x, y);
+}
+ModelHeight.topFn = modelTopAtImpl;
+ModelHeight.muzzleFn = turretMuzzleZ;
+
+// ---------------------------------------------------------------------------
+// OSIE DYSZ MAIN (2026-12-03, prośba użytkownika: „dysze main wciąż są płaskie — przykład flagowiec”; hak
+// src/3d/nozzleAxis.js). W obrazie z wysokością (kamera pochylona, kamery 3D) struga MAIN, wylot dzwonu i iskry
+// wychodzą z osi dzwonu modelu, a głębię strugi liczy ta sama warstwa co kadłub (`minZ` / `maxZ` modelu). Oś pod markerem
+// dyszy edytora: modele z Blendera — tabela wylotów z raportu eksportu (src/data/mainNozzleAxes.js; bez wpisu — oś
+// eksportu z = 0), modele z budowniczego — ich lista dysz (`hull.nozzles`, z), bez dopasowania — połowa burty
+// (jak dysze SIDE). Pamięć per źródło dyszy i model. Z góry (`?izo=0`) hak odpowiada „nie” — dawna struga.
+// ---------------------------------------------------------------------------
+const _mainAxis = new WeakMap(); // źródło dyszy MAIN → { id, z } (j. modelu)
+
+function mainNozzleAxisShip(e, out) {
+  if (!(_cfg.view3D || cameraTilt(RenderWorld.camera) > 0)) return false;
+  const id = shipModel3DIdFor(e);
+  if (!id) return false;
+  const a = modelAssets(id);
+  if (!a || !a.ready) return false;
+  const hull = liveHull(e);
+  out.id = id;
+  out.k = hull ? hull.scale : spriteScale(e);
+  out.zb = a.minZ;
+  out.zt = a.maxZ;
+  return true;
+}
+
+function mainNozzleAxisZ(id, src, ox, oy) {
+  const c = src ? _mainAxis.get(src) : null;
+  if (c && c.id === id) return c.z;
+  const h = modelAssets(id)?.hull;
+  let z = 0;
+  if (h) {
+    const mx = Number(ox) || 0, my = -(Number(oy) || 0);
+    const glb = h.source === 'glb';
+    const fromList = nearestNozzleAxisZ(glb ? MAIN_NOZZLE_AXES[id] : h.nozzles, mx, my);
+    if (Number.isFinite(fromList)) z = fromList;
+    else if (glb) z = MAIN_NOZZLE_AXIS_Z_GLB;
+    else if (h.heightAt) {
+      const deck = Number(h.deckZ) || 0;
+      const top = h.heightAt(mx, my);
+      z = 0.5 * Math.max(0, Math.min(Number.isFinite(top) ? top : deck, deck));
+    }
+  }
+  if (src) _mainAxis.set(src, { id, z });
+  return z;
+}
+
+NozzleAxis.ship = mainNozzleAxisShip;
+NozzleAxis.mainZ = mainNozzleAxisZ;
 
 // ---------------------------------------------------------------------------
 // Dysze SIDE 3D (model: thrusters/sideThruster3D.js, partia: thrusterBatch3D.js). Rekordy z SideNozzleFrame — oś

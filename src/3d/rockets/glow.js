@@ -3,11 +3,17 @@
 // Addytywne duszki blasku efektów rakiet (port `GlowSprites` z dema rakiet, common.js —
 // kopia z dema asteroid; zadanie 19): jeden draw call. Instancja: A = (x, y, z, rozmiar)
 // lokalnie względem początku pul Core3D, B = barwa HDR + kształt (0 okrąg, 1 smuga),
-// C = kierunek i wydłużenie smugi. Kolor premultiplied, alfa celu bez zmian (blask nie
+// C = kierunek i wydłużenie smugi, z OBRAZU (C.w). Kolor premultiplied, alfa celu bez zmian (blask nie
 // wycina dziur w tle). Przepisywane co klatkę po origin.update.
+//
+// KAMERA POCHYLONA (audyt efektów 2026-12-03, docs/AUDYT-efekty-kamera-pochylona-2026-12-03.md § 2.4, 4): z instancji
+// (A.z) to kolejność warstw; obraz leży na wysokości ZDARZENIA `zi` (C.w; wpis roboczy `s.zi`, `add(…, zi)`, domyślnie
+// 0 — płaszczyzna gry) — wierzchołek przesunięty o tiltLayerShift(z − zi). Okrągły duszek twarzą do kamery
+// (osie billboard3D), smuga — oś wzdłuż kierunku w płaszczyźnie, szerokość streakAcross. Z góry obraz bit w bit.
 
 import * as THREE from 'three/webgpu';
 import { Fn, float, vec2, vec3, vec4, attribute, uv, max, exp, mix, smoothstep, clamp, length } from 'three/tsl';
+import { billboard3DUniforms, streakAcross, tiltLayerShift } from '../tsl/billboard3D.js';
 
 export const GLOW_ROUND = 0;
 export const GLOW_STREAK = 1;
@@ -29,8 +35,9 @@ export class GlowSprites {
     this.count = 0;
     // Wpis roboczy dla push(): wołający wypełnia pola i woła push() — w pętlach klatki bez
     // przekazywania liczb zmiennoprzecinkowych przez argumenty (V8 opakowuje je w obiekty
-    // przy wywołaniu, którego nie wklei; add(...) zostaje dla wywołań rzadkich).
-    this.s = { x: 0, y: 0, z: 0, size: 0, r: 0, g: 0, b: 0, dx: 1, dy: 0, stretch: 1 };
+    // przy wywołaniu, którego nie wklei; add(...) zostaje dla wywołań rzadkich). zi — z obrazu (kamera pochylona),
+    // push() / pushStreak() zerują je po zapisie (kto nie poda wysokości, leży na płaszczyźnie gry).
+    this.s = { x: 0, y: 0, z: 0, size: 0, r: 0, g: 0, b: 0, dx: 1, dy: 0, stretch: 1, zi: 0 };
     const base = new THREE.PlaneGeometry(1, 1);
     const geo = new THREE.InstancedBufferGeometry();
     geo.setIndex(base.index);
@@ -64,12 +71,21 @@ export class GlowSprites {
     const gB = attribute('rgB', 'vec4');
     const gC = attribute('rgC', 'vec4');
     mat.positionNode = Fn(() => {
+      const B3 = billboard3DUniforms;
       const p = attribute('position', 'vec3').xy;
       const dir = gC.xy;
       const perp = vec2(dir.y.negate(), dir.x);
       const stretch = max(gC.z, 1.0);
       const local = dir.mul(p.x.mul(stretch)).add(perp.mul(p.y)).mul(gA.w);
-      return vec3(gA.xy.add(local), gA.z);
+      const flat = vec3(gA.xy.add(local), gA.z);
+      // Kamery 3D i pochylona: okrągły — w płaszczyźnie kadru, smuga — wzdłuż kierunku, szerokość w kadrze.
+      const sx = p.x.mul(stretch).mul(gA.w);
+      const sy = p.y.mul(gA.w);
+      const dir3 = vec3(dir, 0.0);
+      const streakB = dir3.mul(sx).add(streakAcross(dir3, perp).mul(sy));
+      const roundB = B3.uCamRight.mul(sx).add(B3.uCamUp.mul(sy));
+      const bill = vec3(gA.xy, gA.z).add(mix(roundB, streakB, clamp(gB.w, 0.0, 1.0)));
+      return mix(flat, bill, B3.uBill3D).add(tiltLayerShift(gA.z.sub(gC.w)));
     })();
     mat.fragmentNode = Fn(() => {
       const q = uv().sub(0.5).mul(2.0);
@@ -95,8 +111,11 @@ export class GlowSprites {
     this.count = 0;
   }
 
-  /** Duszek LOKALNIE (x, y, z), rozmiar [j.], barwa HDR, kształt, kierunek i wydłużenie smugi. */
-  add(x, y, z, size, r, g, b, shape = GLOW_ROUND, dirX = 1, dirY = 0, stretch = 1) {
+  /**
+   * Duszek LOKALNIE (x, y, z), rozmiar [j.], barwa HDR, kształt, kierunek i wydłużenie smugi, z obrazu
+   * (zi — wysokość zdarzenia przy kamerze pochylonej; 0 = płaszczyzna gry).
+   */
+  add(x, y, z, size, r, g, b, shape = GLOW_ROUND, dirX = 1, dirY = 0, stretch = 1, zi = 0) {
     if (this.count >= this.capacity || !(size > 0)) return;
     const i = this.count++;
     const o = i * 4;
@@ -106,12 +125,14 @@ export class GlowSprites {
     A[o] = x; A[o + 1] = y; A[o + 2] = z; A[o + 3] = size;
     B[o] = r; B[o + 1] = g; B[o + 2] = b; B[o + 3] = shape;
     const l = Math.sqrt(dirX * dirX + dirY * dirY) || 1;
-    C[o] = dirX / l; C[o + 1] = dirY / l; C[o + 2] = stretch; C[o + 3] = 0;
+    C[o] = dirX / l; C[o + 1] = dirY / l; C[o + 2] = stretch; C[o + 3] = zi;
   }
 
-  /** Okrągły duszek z wpisu roboczego `s` (lokalnie x, y, z, rozmiar, barwa HDR). */
+  /** Okrągły duszek z wpisu roboczego `s` (lokalnie x, y, z, rozmiar, barwa HDR, z obrazu zi — zerowane po zapisie). */
   push() {
     const s = this.s;
+    const zi = s.zi;
+    s.zi = 0;
     if (this.count >= this.capacity || !(s.size > 0)) return;
     const i = this.count++;
     const o = i * 4;
@@ -120,15 +141,18 @@ export class GlowSprites {
     const C = this.c.array;
     A[o] = s.x; A[o + 1] = s.y; A[o + 2] = s.z; A[o + 3] = s.size;
     B[o] = s.r; B[o + 1] = s.g; B[o + 2] = s.b; B[o + 3] = GLOW_ROUND;
-    C[o] = 1; C[o + 1] = 0; C[o + 2] = 1; C[o + 3] = 0;
+    C[o] = 1; C[o + 1] = 0; C[o + 2] = 1; C[o + 3] = zi;
   }
 
   /**
    * Smuga z wpisu roboczego `s` (lokalnie x, y, z — środek; rozmiar = szerokość, barwa HDR,
-   * kierunek (dx, dy) jednostkowy — jasny koniec po stronie +kierunku, wydłużenie = długość / szerokość).
+   * kierunek (dx, dy) jednostkowy — jasny koniec po stronie +kierunku, wydłużenie = długość / szerokość,
+   * z obrazu zi — zerowane po zapisie).
    */
   pushStreak() {
     const s = this.s;
+    const zi = s.zi;
+    s.zi = 0;
     if (this.count >= this.capacity || !(s.size > 0)) return;
     const i = this.count++;
     const o = i * 4;
@@ -137,7 +161,7 @@ export class GlowSprites {
     const C = this.c.array;
     A[o] = s.x; A[o + 1] = s.y; A[o + 2] = s.z; A[o + 3] = s.size;
     B[o] = s.r; B[o + 1] = s.g; B[o + 2] = s.b; B[o + 3] = GLOW_STREAK;
-    C[o] = s.dx; C[o + 1] = s.dy; C[o + 2] = s.stretch; C[o + 3] = 0;
+    C[o] = s.dx; C[o + 1] = s.dy; C[o + 2] = s.stretch; C[o + 3] = zi;
   }
 
   commit(ox, oy) {

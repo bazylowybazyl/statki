@@ -312,9 +312,11 @@ export function createArchRing(options = {}) {
       } else {
         fgU.set(1, 0, 1e6, layout.radii.floorTop);
       }
-      const pe = camera.projectionMatrix.elements[5];
       const vh = Number(view.viewportHeight) || 1080;
-      const pixelAngle = camera.isPerspectiveCamera && pe > 0 ? 2 / (pe * vh) : 0;
+      // kamera ortho (pochylona kamera gry — HaloRingGame) podaje kąt piksela perspektywy o tym samym oku
+      const pe = Number(view.pixelAngle) > 0 ? 2 / (Number(view.pixelAngle) * vh) : camera.projectionMatrix.elements[5];
+      const pixelAngle = Number(view.pixelAngle) > 0 ? Number(view.pixelAngle)
+        : camera.isPerspectiveCamera && pe > 0 ? 2 / (pe * vh) : 0;
       parts.materials.pointScale.value = vh * 0.5 * (pe > 0 ? pe : 1);
       parts.content.update?.(camLocal, frustum, pixelAngle);
       cullHalls(pixelAngle);

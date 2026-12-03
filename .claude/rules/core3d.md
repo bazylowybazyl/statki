@@ -100,7 +100,9 @@ paths:
   (światło, `modelSlabDepth`, kolejność przesłaniania wzdłuż promienia) i frustum three (liczone z macierzy) zostają
   jak z góry; skutek: odblaski i fresnel liczone jak z góry. Kwady efektów (`tsl/billboard3D.js`) w trybie pochylonym
   idą twarzą do kamery (osie z `syncCamera`, „góra” = (cos·góra kadru, sin), przód = kierunek promienia ścięcia).
-  Pochylenie znają dziś: maska słońca (`uViewWorldSize.y / cos`), mgła wojny (`uFogTiltInv`, pudło kół; pamięć szumu
+  Pochylenie znają dziś: marsz gazu wybuchów (`GasVolume._rayView` — promień i oko z macierzy rzutu) i plazmy warpa
+  (`tiltViewDir`, `viewRoll.js`), połówki gazu przestrzeni (`tiltPlaneShift`), lampki gotowości wież i wysokość lufy
+  (`turretMuzzleZ` — błysk, pocisk, gaz wystrzału; audyt efektów 2026-12-03), maska słońca (`uViewWorldSize.y / cos`), mgła wojny (`uFogTiltInv`, pudło kół; pamięć szumu
   wyłączona), kamera ringu „Halo” (`_syncCamera` bierze macierz rzutu `cameraPersp`), pudła kadru modułów z
   `rolledHalfExtents` (poza warpem „Nurt”), migawka workera (`HEAD.CAM_TILT` / `CAMNS_TILT` → `cam.tilt` / `camNs.tilt`),
   nakładka czujników (shadery liczą w px płaszczyzny: `czujnikiPlane` / `planePx` w `czujniki/kontaktyTSL.js` — piksel
@@ -121,14 +123,24 @@ paths:
   JEDNA KAMERA DLA ŚWIATA GRY (od 2026-12-02 razem z pochyleniem; skala planet bez paralaksy do oceny usera): przy pochyleniu (`Core3D.tiltPasses`,
   z adresu strony RAZ przy init — `tiltPassesFromSearch(RenderWorld.pageSearch)`, worker tak samo) passy FG (mostki,
   światła pozycyjne, stacje), planet i poświat (pre-pass halo) idą kamerą ortho (`isOrthoLayer` — też rozgrzewka);
-  perspektywa zostaje tłu i warpowi. RING „HALO” PRZY POCHYLENIU (2026-12-03, zgłoszenie usera „Ziemia zasłania ring”):
-  pass `ringTilt` (warstwa `RING_TILT_RENDER_LAYER` 12, perspektywa jak tło — ring liczy pozycje względem jej oka, RTE;
-  bez czyszczenia koloru, z czyszczeniem głębi) zaraz PO passie planety z ringiem; ring idzie na niego przy `tilt > 0`
-  i `tiltPasses` (`haloRingGame.js`: `tiltLayers`, soczewka warpa ma pierwszeństwo) i zgłasza go co klatkę
-  (`markRingTiltLayerActive`, bez zgłoszenia pass nic nie kosztuje). W passie tła ring szedł przed kulą, a pochylona
-  elipsa ringu (półoś 0,77 R) wchodzi w koło tarczy planety (Ziemia 37,8 tys. j., ring ~42 tys. j.) — kula go
-  zamalowywała. Ring w passie ortho się nie nadaje (RTE z oka perspektywy — ląduje w złym miejscu), a samo obniżenie
-  kuli nic nie daje (pass ring-planet czyści głębię). Strażnik w `tests/kameraPochylona.test.mjs`. Ciała niebieskie bez paralaksy, sylwetka w miejscu z rozgrywki
+  perspektywa zostaje tłu i warpowi. RING „HALO” PRZY POCHYLENIU (2026-12-03, zgłoszenia usera „Ziemia zasłania ring”,
+  „planeta z ringiem rozjeżdża się po drugiej stronie”, „pozostałości kamery GTA style”): pass `ringTilt` (warstwa
+  `RING_TILT_RENDER_LAYER` 12, KAMERA ORTHO jak świat gry, bez czyszczenia koloru, z czyszczeniem głębi) zaraz PO passie
+  planety z ringiem; ring idzie na niego przy `tilt > 0` i `tiltPasses` (`haloRingGame.js`: `tiltLayers`, soczewka warpa
+  ma pierwszeństwo) i zgłasza go co klatkę (`markRingTiltLayerActive`, bez zgłoszenia pass nic nie kosztuje). OKO PASSA
+  ORTHO: ring liczy położenia względem oka SWOJEJ kamery perspektywy (RTE: `uCamLocal` / `uRefRel`, wysokość z FOV
+  i zoomu — od niej zależą LOD, wycięcia i zanik dachu), a passy ortho mają oko na `ORTHO_CAM_Z`; `haloProjectRel`
+  (`haloRingTSL.js`) dokłada różnicę wysokości oczu `uOrthoEyeDz` (blok uniformów ringu, ustawia `HaloRingGame` co
+  klatkę) tylko w kamerze ortho (P[3][3] = 1). Bez niej ścięcie pochylenia przesuwało bryły ringu w passie ortho
+  o (`ORTHO_CAM_Z` − h) · sin — górna ściana i dach w FG lądowały poza kadrem (od 2026-12-02 do poprawki). Bryła
+  widzenia ringu przy pochyleniu: kamera ortho z okiem kamery ringu (`HaloRingGame.cameraTilt`, ścięcie
+  `tiltProjection` eksportowane z Core3D, zasięg `HALO_GAME.tiltOrthoReach`), kąt piksela z perspektywy (`pixelAngle`
+  w `ring.update` — ring Halo i archetypy). W perspektywie wstęga (6 tys. j. w z) odchylała się od gracza o z / (h − z)
+  odległości od środka kadru (przy zoomie 0,035 i 5120 px do ~3,4 tys. j. przy brzegu) i jechała względem planety
+  i statków z ruchem gracza. TARCZA PLANETY Z RINGIEM przy pochyleniu = R · cos tilt (`ringPlanetTiltFit`,
+  `planet3d.assets.js`; reguła `planety`): pełna kula (koło R) wystawała ponad dalszą połowę ringu (elipsa 1,1 R · cos)
+  i statki tuż za nią leżały na jej czaszy. Strażniki w `tests/kameraPochylona.test.mjs` (rzut z poprawką oka = rzut
+  `cameraOrtho`, z pochyleniem i obrotem kadru). Ciała niebieskie bez paralaksy, sylwetka w miejscu z rozgrywki
   (`planet3d.assets.js`: `tiltBodiesOn`, `tiltBodyPlace` — środek na wysokości zc przesunięty o −zc·tg ku „górze
   kadru”): planety tła, księżyce i małe ciała w płaszczyźnie gry (z = 0, promień jak w rozgrywce — r · 4,5), słońce na
   wysokości z `tiltBodyCenterZ` (widoczna półkula w głębi kamery ortho), korona i poświata limbu planet z ringiem
@@ -151,12 +163,16 @@ paths:
   kadrem. Bez pochylenia tiltK = 0 — obraz jak z góry. Okna i lampy mostków na prawdziwej wysokości (`bridge3D.js`
   `ctx.tiltZ`). NIE znają (stan prototypu, przegląd 2026-12-01): planetoida bazy piratów, soczewka warpa przy ciałach
   (`lensOn`), skóry kadłubów / proxy ruchu / wraki to płaskie czworokąty ze sprite'a, płaskie efekty
-  spoza `billboard3D` (struga MAIN z = −5, dysze SIDE, wiązki z = 16, płomienie i dym rakiet, drobiny warpa), źródła
+  spoza `billboard3D` (dysze SIDE, wiązki z = 16, płomienie i dym rakiet, drobiny warpa; struga MAIN zna pochylenie od
+  2026-12-03 — oś dzwonu modelu, kwad do kamery, głębia w warstwie kadłuba: reguła `silniki`), źródła
   zniekształceń i gorące powietrze (rzut px / zoom bez pochylenia), soczewka świata i warp „Nurt”, pył kosmiczny i gwiazdy
   (paralaksa ekranowa), gaz przestrzeni (dwie płaszczyzny), tarcze ciał w masce (`_resolveShaftDiscs`), `Core3D.viewZoom`
   (jedna liczba), resztki kanwy 2D (rakieta Osa, liny holownicze — `docs/PLAN-czyszczenie-po-2d.md`; myśliwce i bomby
   lotnicze są bryłami 3D w Core3D — `src/3d/fighters/`, reguła `mysliwce`, „OBRAZ 3D”; dawny sprite kanwy tylko za
   `?mysliwce2d=1`).
+  Warstwa efektów pod pochyleniem — audyt z miejscami i kolejnością poprawek: `docs/AUDYT-efekty-kamera-pochylona-2026-12-03.md`
+  (marsz gazu wybuchów i plazmy warpa z pionowym promieniem, wysokość lufy tylko przy `view3D`, lampki gotowości wież,
+  dwie płaszczyzny gazu przestrzeni, „z warstwy” efektów jako przesunięcie w kadrze, osie dysz MAIN / SIDE).
   Strażnik: `tests/kameraPochylona.test.mjs` (piksel three = piksel HUD-u, bez pochylenia macierze bit w bit).
 
 - Efekty GPU (`src/3d/fx/`, opis `docs/webgpu/FX-INFRA.md`): `Core3D.fx` (`fxFrame.js`) raz na klatkę rAF na starcie

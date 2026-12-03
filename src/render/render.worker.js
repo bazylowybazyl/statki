@@ -307,6 +307,11 @@ if (isWorker) {
       if (rocketFx && rocketFx.smoke) st.hallDust.setVaporSmoke(rocketFx.smoke);
       if (rocketFx && typeof rocketFx.attachRockets === 'function') rocketFx.attachRockets(st.rockets.pool);
       wfx.WeaponFx.ensure();
+      // błysk wylotu i start pocisku na wysokości lufy wieży 3D (kamera pochylona i kamery 3D — turretMuzzleZ na lustrach
+      // tej strony; z góry 0), jak strona (index.html)
+      wfx.WeaponFx.muzzleZOf = models.turretMuzzleZ;
+      // koniec lasera PD i opadanie pocisku CIWS na wysokości OBRAZU rakiety (reżyser rakiet; bez metody — 0), jak strona
+      wfx.WeaponFx.pdTargetZOf = (x, y, r) => (rocketFx && rocketFx.imageZNear ? rocketFx.imageZNear(x, y, r || 400) : 0);
       await yieldTask();
       st.blastFactory = blastFx.createExplosionFactory(Core3D, { rocketFx, weaponFx: wfx.WeaponFx });
       // wyrwy bazy piratów (dekompresja, pożary): obraz na stanie klatki z bloku `pirateVents`, gaz reżysera wybuchów

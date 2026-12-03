@@ -52,6 +52,8 @@ import { ActiveCarrier, writeCarrierVelocity } from '../../game/carrierVelocity.
 import { SimClock, CLOCK_SIM } from '../../game/simClock.js';
 import { CORE_STATE } from '../../game/coreModel.js';
 import { reactorCoreWorld, reactorCellWorld, reactorHull } from '../../game/reactorCore.js';
+import { ModelHeight, modelTopAt } from '../modelHeight.js';
+import { reactorDeckZNear } from '../reactor3D.js';
 import {
   REACTOR_PLASMA, normalizePlasma, REACTOR_VAPOR_PALETTE, SMOKE_SOOT, SMOKE_DEBRIS, SMOKE_VAPOR,
   CLASS_FX, VARIANT_FX, SPARK_HOT, SPARK_GOLD, SPARK_WARM, EMBER_LIGHT, CHUNK_HOT, CHUNK_STEEL,
@@ -65,11 +67,11 @@ const SHOCK_CAP = 24;
 const HAZE_CAP = 48;
 const FRAG_CAP = 192;
 const BOOST_CAP = 16;
-const FB = 16;   // float na kulę: cx, cy, rMax, life, heat, soot, plasma, warp, bright, kind, r, g, b, seed, z, tauR
-const FL = 14;   // błysk: life, cx, cy, core rgb, coreSize, tauCore, halo rgb, haloSize, tauHalo, z
+const FB = 17;   // float na kulę: cx, cy, rMax, life, heat, soot, plasma, warp, bright, kind, r, g, b, seed, z, tauR, zi
+const FL = 15;   // błysk: life, cx, cy, core rgb, coreSize, tauCore, halo rgb, haloSize, tauHalo, z, zi
 const SH = 7;    // fala: life, rMax, tau, width, strength, cx, cy
 const HZ = 5;    // gorące powietrze: life, radius, strength, cx, cy
-const FG = 12;   // płonący odłamek: vx, vy, cx, cy, life, drag, heat, size, acc, r, g, b
+const FG = 13;   // płonący odłamek: vx, vy, cx, cy, life, drag, heat, size, acc, r, g, b, zi
 
 const clamp = (v, a, b) => (v < a ? a : (v > b ? b : v));
 const smooth = (t) => { const x = clamp(t, 0, 1); return x * x * (3 - 2 * x); };
@@ -156,6 +158,10 @@ export class ReactorBlastFx {
     this._carrier = { x: 0, y: 0, z: 0, vx: 0, vy: 0, clock: CLOCK_SIM, t0: 0 };
     this._p = { x: 0, y: 0 };
     this._q = { x: 0, y: 0 };
+    // Z OBRAZU bieżącego zdarzenia (kamera pochylona i kamery 3D, audyt efektów 2026-12-03): pokład modelu okrętu w miejscu
+    // rdzenia / wyrwy — kule, błyski, odłamki, para i światła rekordów tego zdarzenia leżą w kadrze na pokładzie, nie na
+    // płaszczyźnie gry (z warstwy 40–97 zostaje kolejnością). Z góry 0 — obraz bit w bit.
+    this._zi = 0;
     this.post = { exposure: 1, bloomBoost: 0 };
     const self = this;
     this.step = {
@@ -204,7 +210,7 @@ export class ReactorBlastFx {
     D[o] = cx; D[o + 1] = cy; D[o + 2] = rMax; D[o + 3] = life; D[o + 4] = heat; D[o + 5] = soot;
     D[o + 6] = plasma; D[o + 7] = warp; D[o + 8] = bright; D[o + 9] = kind;
     D[o + 10] = col[0]; D[o + 11] = col[1]; D[o + 12] = col[2]; D[o + 13] = fxRandom.next();
-    D[o + 14] = z; D[o + 15] = tauR;
+    D[o + 14] = z; D[o + 15] = tauR; D[o + 16] = this._zi;
     this.stats.fireballs++;
   }
 
@@ -219,7 +225,7 @@ export class ReactorBlastFx {
     const o = i * FL, D = this.flD;
     D[o] = life; D[o + 1] = cx; D[o + 2] = cy; D[o + 3] = cr; D[o + 4] = cg; D[o + 5] = cb;
     D[o + 6] = coreSize; D[o + 7] = tauCore; D[o + 8] = hr; D[o + 9] = hg; D[o + 10] = hb;
-    D[o + 11] = haloSize; D[o + 12] = tauHalo; D[o + 13] = z;
+    D[o + 11] = haloSize; D[o + 12] = tauHalo; D[o + 13] = z; D[o + 14] = this._zi;
     this.stats.flashes++;
   }
 
@@ -252,6 +258,7 @@ export class ReactorBlastFx {
     const o = g * FG, D = this.fgD;
     D[o] = vx; D[o + 1] = vy; D[o + 2] = cx; D[o + 3] = cy; D[o + 4] = life; D[o + 5] = drag;
     D[o + 6] = heat; D[o + 7] = size; D[o + 8] = 0; D[o + 9] = col[0]; D[o + 10] = col[1]; D[o + 11] = col[2];
+    D[o + 12] = this._zi;
     this.stats.frags++;
   }
 
@@ -266,13 +273,14 @@ export class ReactorBlastFx {
     SparkSystem3D.pushStaged();
   }
 
-  _puff(x, y, vx, vy, cx, cy, size0, growth, life, temp, pal, opacity, z) {
+  _puff(x, y, vx, vy, cx, cy, size0, growth, life, temp, pal, opacity, z, zi = this._zi) {
     const smoke = this.rocketFx?.smoke;
     if (!smoke || !this.opts.smoke) return;
     const S = smoke.s;
     S.x = x; S.y = y; S.z = z; S.vx = vx; S.vy = vy; S.cx = cx; S.cy = cy;
     S.size0 = size0; S.growth = growth; S.life = life; S.temp = temp; S.pal = pal; S.opacity = opacity;
     S.age = 0; S.angle = NaN;
+    if (zi !== 0) S.zi = zi;   // z obrazu (pula dymu rakiet zeruje je po push; domyślnie płaszczyzna gry)
     smoke.push();
   }
 
@@ -323,11 +331,18 @@ export class ReactorBlastFx {
   }
 
   _syncCore(core, dt) {
+    const host = core.host;
+    const w = reactorCoreWorld(core, this._p);
+    // pokład modelu nad komorą (obraz z wysokością; z góry 0): para z wyrwy, łuki, światło i implozja na nim
+    this._zi = modelTopAt(host, w.x, w.y);
+    try { this._syncCoreAt(core, w.x, w.y, dt); } finally { this._zi = 0; }
+  }
+
+  _syncCoreAt(core, x, y, dt) {
     const rec = this._coreRec(core);
     const col = rec.col;
     const host = core.host;
-    const w = reactorCoreWorld(core, this._p);
-    const x = w.x, y = w.y;
+    const deck = this._zi;
     const R = core.gridR;
     const hvx = entVx(host), hvy = entVy(host);
     const melt = core.state === CORE_STATE.MELTDOWN;
@@ -344,7 +359,7 @@ export class ReactorBlastFx {
       const hole = deadN > 0 ? 1 : 0.35;
       const power = base * pulse * hole;
       const range = R * (melt ? 6 + 9 * prog : (crit ? 5 : 4));
-      this.core.fx.lights.point(x, y, col[0] * 0.85 + 0.15, col[1] * 0.85 + 0.15, col[2] * 0.85 + 0.15, power, range, 18, 0.5);
+      this.core.fx.lights.point(x, y, col[0] * 0.85 + 0.15, col[1] * 0.85 + 0.15, col[2] * 0.85 + 0.15, power, range, 18 + deck, 0.5);
       this.stats.lights++;
     }
     // 2) Żar płyty nad komorą (mapa ran — stygnie sama, odświeżamy co 0,18 s).
@@ -373,7 +388,7 @@ export class ReactorBlastFx {
       let guard = 0;
       while (rec.arc >= 1 && guard++ < 6) {
         rec.arc -= 1;
-        this._hullArc(core, col, x, y, R, hvx, hvy, prog);
+        this._hullArc(core, col, x, y, R, hvx, hvy, prog, deck);
       }
     }
     // 5) Implozja: ostatnie 0,35 s — soczewka do środka, przygaszenie, blask ładuje się w komorze.
@@ -381,7 +396,7 @@ export class ReactorBlastFx {
       const k = 1 - core.meltdownRemaining / 0.35;
       const i = this.imN++;
       this.imX[i] = x; this.imY[i] = y;
-      this.imD[i * 3] = R * 9; this.imD[i * 3 + 1] = k; this.imD[i * 3 + 2] = 0;
+      this.imD[i * 3] = R * 9; this.imD[i * 3 + 1] = k; this.imD[i * 3 + 2] = deck;   // z obrazu blasku
     }
   }
 
@@ -447,7 +462,7 @@ export class ReactorBlastFx {
     }
   }
 
-  _hullArc(core, col, x, y, R, hvx, hvy, prog) {
+  _hullArc(core, col, x, y, R, hvx, hvy, prog, deck = 0) {
     const gpu = this._gpu();
     const host = core.host;
     if (!gpu) return;
@@ -463,8 +478,8 @@ export class ReactorBlastFx {
     this._setCarrier(hvx, hvy);
     try {
       this._pk(gpu.arc, 0, 1, x, y, dx, dy).speed(L, L).life(0.07, 0.18)
-        .color(col[0] * 2.2 + 1.6, col[1] * 2.2 + 1.6, col[2] * 2.2 + 1.6).x01(R * 0.18, 1.3).z(17).emit();
-      if (this.core.fx?.lights) this.core.fx.lights.flash(tx, ty, col[0], col[1], col[2], 1.4 + 2 * prog, R * 3, 0.12, 2, 0.6, 16);
+        .color(col[0] * 2.2 + 1.6, col[1] * 2.2 + 1.6, col[2] * 2.2 + 1.6).x01(R * 0.18, 1.3).z(17 + deck).emit();
+      if (this.core.fx?.lights) this.core.fx.lights.flash(tx, ty, col[0], col[1], col[2], 1.4 + 2 * prog, R * 3, 0.12, 2, 0.6, 16 + deck);
       for (let s = 0; s < 3; s++) {
         const a = fxRandom.next() * TAU, sp = 200 + fxRandom.next() * 500;
         this._spark(tx, ty, Math.cos(a) * sp, Math.sin(a) * sp, 0.15 + fxRandom.next() * 0.25, 0.25, 2, SPARK_HOT, 0.9, hvx, hvy);
@@ -491,11 +506,16 @@ export class ReactorBlastFx {
     const Rs = clamp(hostR * 0.95, 90, 1100);   // skala sceny wybuchu (niezależna od wariantu)
     const cx = entVx(host), cy = entVy(host);
     this.stats.blasts++;
-    this._blastCore(ev.x, ev.y, col, v, cls, Rb, Rs, cx, cy, 1);
-    // Plazma bije z pęknięć (przełamanie, rozerwanie, rozprysk): bryły i snopy iskier wzdłuż szczelin.
-    if (v.crack > 0 && res?.cuts?.length) this._cracks(res, col, v, cls, Rs, cx, cy);
-    // Rozżarzone brzegi rany: żar i osmalenie na odłamach, kilka płonących ran.
-    if (res) this._woundEdges(res, col, Rs);
+    // Z obrazu: pokład modelu pod rdzeniem z ostatniej klatki modelu reaktora (rekord nie niesie gospodarza — wrak to nowa
+    // encja); bez modelu / z góry — płaszczyzna gry.
+    this._zi = ModelHeight.active ? reactorDeckZNear(ev.x, ev.y, clamp(hostR * 0.35, 60, 400)) : 0;
+    try {
+      this._blastCore(ev.x, ev.y, col, v, cls, Rb, Rs, cx, cy, 1);
+      // Plazma bije z pęknięć (przełamanie, rozerwanie, rozprysk): bryły i snopy iskier wzdłuż szczelin.
+      if (v.crack > 0 && res?.cuts?.length) this._cracks(res, col, v, cls, Rs, cx, cy);
+      // Rozżarzone brzegi rany: żar i osmalenie na odłamach, kilka płonących ran.
+      if (res) this._woundEdges(res, col, Rs);
+    } finally { this._zi = 0; }
     // Sąsiedzi: osmalenie od strony wybuchu, iskry odbite od burty.
     if (hits && hits.length) this._neighborHits(hits, col, Rs);
     if (this.onShake) this.onShake(18 * cls.shake * v.flash, 0.7);
@@ -541,9 +561,10 @@ export class ReactorBlastFx {
     if (this.opts.lights && this.core.fx?.lights) {
       this._setCarrier(cx, cy);
       try {
-        this.core.fx.lights.flash(x, y, col[0] * 0.6 + 0.4, col[1] * 0.6 + 0.4, col[2] * 0.6 + 0.4, 9 * v.flash * power, Rs * 5, 0.38, 2, 0.12, 150, 0.3);
-        this.core.fx.lights.flash(x, y, col[0] * 0.3 + 0.7, col[1] * 0.3 + 0.45, col[2] * 0.3 + 0.25, 2.2 * v.flash * power, Rs * 3.2, 1.5 * lifeK, 1.6, 0.3, 90, 0.2);
-        this.core.fx.lights.flash(x, y, EMBER_LIGHT[0], EMBER_LIGHT[1], EMBER_LIGHT[2], 1.5 * v.flash * power, Rs * 2.2, 3.6 * lifeK, 1.3, 0.35, 60, 0.2);
+        const zl = this._zi;   // światła nad pokładem (z góry 0)
+        this.core.fx.lights.flash(x, y, col[0] * 0.6 + 0.4, col[1] * 0.6 + 0.4, col[2] * 0.6 + 0.4, 9 * v.flash * power, Rs * 5, 0.38, 2, 0.12, 150 + zl, 0.3);
+        this.core.fx.lights.flash(x, y, col[0] * 0.3 + 0.7, col[1] * 0.3 + 0.45, col[2] * 0.3 + 0.25, 2.2 * v.flash * power, Rs * 3.2, 1.5 * lifeK, 1.6, 0.3, 90 + zl, 0.2);
+        this.core.fx.lights.flash(x, y, EMBER_LIGHT[0], EMBER_LIGHT[1], EMBER_LIGHT[2], 1.5 * v.flash * power, Rs * 2.2, 3.6 * lifeK, 1.3, 0.35, 60 + zl, 0.2);
       } finally { ActiveCarrier.clear(); }
     }
     // 3) Post: lekkie, krótkie podbicie bloomu i chwilowe przygaszenie (działa przy aktywnych
@@ -773,6 +794,12 @@ export class ReactorBlastFx {
 
   /** Wybuch wtórny (amunicja, paliwo) w odłamie: mała kula ognia, iskry, dym, odłamki. */
   secondary(x, y, entity, size) {
+    // z obrazu: pokład modelu odłamu w punkcie (obraz z wysokością; z góry 0)
+    this._zi = modelTopAt(entity, x, y);
+    try { this._secondaryAt(x, y, entity, size); } finally { this._zi = 0; }
+  }
+
+  _secondaryAt(x, y, entity, size) {
     const col = FIRE_HOT;
     const cx = entVx(entity), cy = entVy(entity);
     const S = Math.max(16, Number(size) || 34);
@@ -780,7 +807,7 @@ export class ReactorBlastFx {
     this._fireball(x, y, 0, S * 2.4, 1.5, 1.0, 0.45, 0.12, 0.7, 1, PLASMA_KIND_BLAST, col, cx, cy, 43);
     this._setCarrier(cx, cy);
     try {
-      if (this.core.fx?.lights) this.core.fx.lights.flash(x, y, 1.0, 0.6, 0.3, 9, S * 9, 0.45, 2, 0.2, 60);
+      if (this.core.fx?.lights) this.core.fx.lights.flash(x, y, 1.0, 0.6, 0.3, 9, S * 9, 0.45, 2, 0.2, 60 + this._zi);
       for (let s = 0; s < 55; s++) {
         const a = fxRandom.next() * TAU, sp = 150 + fxRandom.next() * fxRandom.next() * 1500;
         this._spark(x, y, Math.cos(a) * sp, Math.sin(a) * sp, 0.25 + fxRandom.next() * 0.7, 0.25 + fxRandom.next() * 0.4, 2.2,
@@ -844,7 +871,13 @@ export class ReactorBlastFx {
 
   _jetRec(jet) {
     let r = this._jetFx.get(jet);
-    if (!r) { r = { col: [0, 0, 0], puff: 0, spark: 0, hitSpark: 0, stamp: 0, seed: fxRandom.next() }; plasmaOf(jet.core || { color: jet.color }, r.col); this._jetFx.set(jet, r); }
+    if (!r) {
+      // zi — pokład modelu pod wylotem (rdzeń z ostatniej klatki modelu reaktora; z góry / bez modelu 0)
+      r = { col: [0, 0, 0], puff: 0, spark: 0, hitSpark: 0, stamp: 0, seed: fxRandom.next(),
+        zi: ModelHeight.active ? reactorDeckZNear(jet.originX, jet.originY, 400) : 0 };
+      plasmaOf(jet.core || { color: jet.color }, r.col);
+      this._jetFx.set(jet, r);
+    }
     return r;
   }
 
@@ -862,10 +895,10 @@ export class ReactorBlastFx {
       // wzdłuż strugi (od 0,3 L — pierwsze światło w 0,15 L leżało w kadłubie źródła i bieliło go)
       for (let k = 0; k < 3; k++) {
         const t = (0.3 + 0.3 * k) * L;
-        lights.point(ox + dx * t, oy + dy * t, col[0] * 0.8 + 0.2, col[1] * 0.8 + 0.2, col[2] * 0.8 + 0.2, 2.4 * env, jet.width * 7, 30, 0.6);
+        lights.point(ox + dx * t, oy + dy * t, col[0] * 0.8 + 0.2, col[1] * 0.8 + 0.2, col[2] * 0.8 + 0.2, 2.4 * env, jet.width * 7, 30 + r.zi, 0.6);
       }
       // wylot: poświata wyrwy, z której bije struga
-      lights.point(ox, oy, col[0] * 0.7 + 0.3, col[1] * 0.7 + 0.3, col[2] * 0.7 + 0.3, 1.4 * env, jet.width * 5, 24, 0.5);
+      lights.point(ox, oy, col[0] * 0.7 + 0.3, col[1] * 0.7 + 0.3, col[2] * 0.7 + 0.3, 1.4 * env, jet.width * 5, 24 + r.zi, 0.5);
     }
     if (!(dt > 0)) return;
     this._setCarrier(hvx, hvy);
@@ -878,7 +911,7 @@ export class ReactorBlastFx {
         const side = fxRandom.next() < 0.5 ? 1 : -1;
         const sp = 60 + fxRandom.next() * 220;
         this._puff(ox + dx * t, oy + dy * t, (-dy * side) * sp + dx * 400, (dx * side) * sp + dy * 400, hvx, hvy,
-          jet.width * 0.35, jet.width * 1.2, 1.4 + fxRandom.next() * 1.6, 0.5, this.vaporPal, 0.12, 20);
+          jet.width * 0.35, jet.width * 1.2, 1.4 + fxRandom.next() * 1.6, 0.5, this.vaporPal, 0.12, 20, r.zi);
       }
       // iskry wzdłuż strugi (plazma wyrywa krople)
       r.spark += dt * 260 * env;
@@ -985,7 +1018,7 @@ export class ReactorBlastFx {
         D[o + 8] -= spacing;
         const u = d > 1e-6 ? clamp(1 - D[o + 8] / d, 0, 1) : 1;
         this._puff(x0 + ddx * u, y0 + ddy * u, D[o] * 0.07, D[o + 1] * 0.07, D[o + 2], D[o + 3],
-          1.8 * size, 11 * size, 0.9 + fxRandom.next() * 1.3, heat * 0.4, SMOKE_DEBRIS, 0.22, 18);
+          1.8 * size, 11 * size, 0.9 + fxRandom.next() * 1.3, heat * 0.4, SMOKE_DEBRIS, 0.22, 18, D[o + 12]);
       }
       if (fxRandom.next() < dt * 24 * heat) {
         const aa = fxRandom.next() * TAU;
@@ -1032,6 +1065,7 @@ export class ReactorBlastFx {
       S.heat = D[o + 4]; S.soot = D[o + 5]; S.plasma = D[o + 6]; S.warp = D[o + 7] + age * 0.12;
       S.bright = D[o + 8] * this.opts.gain; S.kind = D[o + 9];
       S.r = D[o + 10]; S.g = D[o + 11]; S.b = D[o + 12];
+      S.zi = D[o + 16];
       F.push();
     }
     for (let i = 0; i < this.orbs.length; i++) {
@@ -1059,6 +1093,7 @@ export class ReactorBlastFx {
       JS.width = jet.width * 0.75; JS.intensity = jet.env; JS.seed = r.seed;
       JS.flow = 3200; JS.grow = Math.min(1, jet.age / 0.12);
       JS.r = r.col[0]; JS.g = r.col[1]; JS.b = r.col[2];
+      JS.zi = r.zi;
       J.push();
     }
     J.commit(time, zoom, ox, oy);
@@ -1082,9 +1117,10 @@ export class ReactorBlastFx {
       const ec = Math.exp(-a / FLd[o + 7]);
       const eh = Math.exp(-a / FLd[o + 12]);
       const z = FLd[o + 13];
+      const zi = FLd[o + 14];   // z obrazu (ostatni parametr puli duszków; 0 — płaszczyzna gry)
       const hs = FLd[o + 11] * (0.7 + 0.6 * Math.min(1, a / 0.2));
-      if (eh > 0.004) G.add(x, y, z - 1, hs, FLd[o + 8] * eh, FLd[o + 9] * eh, FLd[o + 10] * eh, GLOW_ROUND);
-      if (ec > 0.004) G.add(x, y, z, FLd[o + 6] * (0.8 + 3 * a), FLd[o + 3] * ec, FLd[o + 4] * ec, FLd[o + 5] * ec, GLOW_ROUND);
+      if (eh > 0.004) G.add(x, y, z - 1, hs, FLd[o + 8] * eh, FLd[o + 9] * eh, FLd[o + 10] * eh, GLOW_ROUND, 1, 0, 1, zi);
+      if (ec > 0.004) G.add(x, y, z, FLd[o + 6] * (0.8 + 3 * a), FLd[o + 3] * ec, FLd[o + 4] * ec, FLd[o + 5] * ec, GLOW_ROUND, 1, 0, 1, zi);
     }
     for (let i = 0; i < this.orbs.length; i++) {
       const orb = this.orbs[i];
@@ -1102,13 +1138,13 @@ export class ReactorBlastFx {
       const r = this._jetRec(jet);
       const col = r.col;
       const e = jet.env;
-      G.add(jet.originX - ox, -jet.originY - oy, 92, jet.width * 2.4, (col[0] * 2 + 2.5) * e, (col[1] * 2 + 2.5) * e, (col[2] * 2 + 2.5) * e, GLOW_ROUND);
+      G.add(jet.originX - ox, -jet.originY - oy, 92, jet.width * 2.4, (col[0] * 2 + 2.5) * e, (col[1] * 2 + 2.5) * e, (col[2] * 2 + 2.5) * e, GLOW_ROUND, 1, 0, 1, r.zi);
       if (jet.hitEntity) G.add(jet.hitX - ox, -jet.hitY - oy, 92, jet.width * 2.2, 3.2 * e, 2.4 * e, 1.6 * e, GLOW_ROUND);
     }
     for (let i = 0; i < this.imN; i++) {
       const k = this.imD[i * 3 + 1];
       const R = this.imD[i * 3] / 9;
-      G.add(this.imX[i] - ox, -this.imY[i] - oy, 92, R * (0.8 + 1.8 * k), 3 + 11 * k * k, 3 + 11 * k * k, 3.5 + 12 * k * k, GLOW_ROUND);
+      G.add(this.imX[i] - ox, -this.imY[i] - oy, 92, R * (0.8 + 1.8 * k), 3 + 11 * k * k, 3 + 11 * k * k, 3.5 + 12 * k * k, GLOW_ROUND, 1, 0, 1, this.imD[i * 3 + 2]);
     }
     const FGd = this.fgD;
     for (let g = 0; g < this.fgN; g++) {
@@ -1117,7 +1153,7 @@ export class ReactorBlastFx {
       const heat = FGd[o + 6] * (1 - a / FGd[o + 4]);
       if (heat <= 0.02) continue;
       const sz = 7 * FGd[o + 7];
-      G.add(this.fgX[g] - ox, -this.fgY[g] - oy, 40, sz, FGd[o + 9] * 2.2 * heat, FGd[o + 10] * 1.6 * heat, FGd[o + 11] * 1.2 * heat, GLOW_ROUND);
+      G.add(this.fgX[g] - ox, -this.fgY[g] - oy, 40, sz, FGd[o + 9] * 2.2 * heat, FGd[o + 10] * 1.6 * heat, FGd[o + 11] * 1.2 * heat, GLOW_ROUND, 1, 0, 1, FGd[o + 12]);
     }
     G.commit(ox, oy);
     // --- zniekształcenia (świat gry, co klatkę): fale, gorące powietrze, implozje ---

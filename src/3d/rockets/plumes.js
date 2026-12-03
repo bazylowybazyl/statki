@@ -11,12 +11,15 @@
 // Addytywnie, alfa celu bez zmian. Instancje przepisywane co klatkę (po origin.update) —
 // pozycje lokalne względem początku pul Core3D, siatka na `mesh.position = początek`.
 // Bufory wierzchołków: pozycja, uv + 6 atrybutów instancji = 8 (limit — PLAN §3).
+// KAMERA POCHYLONA (audyt efektów 2026-12-03 § 2.4, 4): oś strugi w płaszczyźnie, szerokość w kadrze (streakAcross),
+// obraz na wysokości dyszy `zi` (pl2.w; wpis `s.zi` zerowany po zapisie, `add(…, zi)`): tiltLayerShift(z − zi).
 
 import * as THREE from 'three/webgpu';
 import {
   Fn, float, vec2, vec3, vec4, uniform, attribute, varyingProperty, positionGeometry,
   mix, smoothstep, clamp, exp, sin, cos, max, pow
 } from 'three/tsl';
+import { billboard3DUniforms, streakAcross, tiltLayerShift } from '../tsl/billboard3D.js';
 
 export const PLUME_CAP = 2048;
 
@@ -38,7 +41,8 @@ export class PlumeSystem {
     // Wpis roboczy dla push(): wołający wypełnia pola i woła push() — w pętlach klatki bez
     // przekazywania liczb zmiennoprzecinkowych przez argumenty (V8 opakowuje je w obiekty
     // przy wywołaniu, którego nie wklei; add(...) zostaje dla wywołań rzadkich).
-    this.s = { x: 0, y: 0, z: 0, dx: 1, dy: 0, len: 0, width: 0, throttle: 0, kind: 0, seed: 0, intensity: 1 };
+    // zi — z obrazu (wysokość dyszy przy kamerze pochylonej), zerowane po zapisie.
+    this.s = { x: 0, y: 0, z: 0, dx: 1, dy: 0, len: 0, width: 0, throttle: 0, kind: 0, seed: 0, intensity: 1, zi: 0 };
     this.U = { time: uniform(0), zoom: uniform(1), gain: uniform(1) };
     const base = new THREE.PlaneGeometry(1, 1);
     const geo = new THREE.InstancedBufferGeometry();
@@ -50,7 +54,7 @@ export class PlumeSystem {
     this._attrs = [this.p0, this.p1, this.p2, this.p3, this.p4, this.p5];
     geo.setAttribute('pl0', this.p0); // xyz dysza (lokalnie), długość
     geo.setAttribute('pl1', this.p1); // kierunek strugi (xy scena), szerokość, ciąg
-    geo.setAttribute('pl2', this.p2); // rodzaj, ziarno, jasność, —
+    geo.setAttribute('pl2', this.p2); // rodzaj, ziarno, jasność, z obrazu
     geo.setAttribute('pl3', this.p3); // rdzeń (rgb HDR)
     geo.setAttribute('pl4', this.p4); // gorąca barwa (rgb)
     geo.setAttribute('pl5', this.p5); // środek (rgb)
@@ -96,7 +100,10 @@ export class PlumeSystem {
       vCore.assign(attribute('pl3', 'vec4').xyz);
       vHot.assign(attribute('pl4', 'vec4').xyz);
       vMid.assign(attribute('pl5', 'vec4').xyz);
-      return vec3(p, A.z);
+      // Kamery 3D i pochylona: oś wzdłuż strugi (płaszczyzna), szerokość prostopadle w kadrze.
+      const dir3 = vec3(dir, 0.0);
+      const bill = vec3(A.xy, A.z).add(dir3.mul(s.mul(A.w))).add(streakAcross(dir3, perp).mul(t.mul(halfW)));
+      return mix(vec3(p, A.z), bill, billboard3DUniforms.uBill3D).add(tiltLayerShift(A.z.sub(C.w)));
     })();
     mat.fragmentNode = Fn(() => {
       const s = vA.x.toVar();
@@ -168,9 +175,9 @@ export class PlumeSystem {
 
   /**
    * Płomień (LOKALNIE): dysza (x, y, z), kierunek strugi (dx, dy) — OD dyszy do tyłu (scena),
-   * długość i szerokość [j.], ciąg 0..1, profil barw z palette.js.
+   * długość i szerokość [j.], ciąg 0..1, profil barw z palette.js, z obrazu dyszy (zi, 0 = płaszczyzna gry).
    */
-  add(x, y, z, dx, dy, len, width, throttle, kind, seed, intensity, core, hot, mid) {
+  add(x, y, z, dx, dy, len, width, throttle, kind, seed, intensity, core, hot, mid, zi = 0) {
     if (this.count >= this.capacity) return;
     const i = this.count++;
     const o = i * 4;
@@ -179,16 +186,18 @@ export class PlumeSystem {
     const P3 = this.p3.array; const P4 = this.p4.array; const P5 = this.p5.array;
     P0[o] = x; P0[o + 1] = y; P0[o + 2] = z; P0[o + 3] = len;
     P1[o] = dx / l; P1[o + 1] = dy / l; P1[o + 2] = width; P1[o + 3] = throttle;
-    P2[o] = kind; P2[o + 1] = seed; P2[o + 2] = intensity; P2[o + 3] = 0;
+    P2[o] = kind; P2[o + 1] = seed; P2[o + 2] = intensity; P2[o + 3] = zi;
     P3[o] = core[0]; P3[o + 1] = core[1]; P3[o + 2] = core[2]; P3[o + 3] = 0;
     P4[o] = hot[0]; P4[o + 1] = hot[1]; P4[o + 2] = hot[2]; P4[o + 3] = 0;
     P5[o] = mid[0]; P5[o + 1] = mid[1]; P5[o + 2] = mid[2]; P5[o + 3] = 0;
   }
 
-  /** Płomień z wpisu roboczego `s` (pola jak argumenty add) i profil barw. */
+  /** Płomień z wpisu roboczego `s` (pola jak argumenty add; z obrazu zi — zerowane po zapisie) i profil barw. */
   push(core, hot, mid) {
-    if (this.count >= this.capacity) return;
     const s = this.s;
+    const zi = s.zi;
+    s.zi = 0;
+    if (this.count >= this.capacity) return;
     const i = this.count++;
     const o = i * 4;
     const l = Math.sqrt(s.dx * s.dx + s.dy * s.dy) || 1;
@@ -196,7 +205,7 @@ export class PlumeSystem {
     const P3 = this.p3.array; const P4 = this.p4.array; const P5 = this.p5.array;
     P0[o] = s.x; P0[o + 1] = s.y; P0[o + 2] = s.z; P0[o + 3] = s.len;
     P1[o] = s.dx / l; P1[o + 1] = s.dy / l; P1[o + 2] = s.width; P1[o + 3] = s.throttle;
-    P2[o] = s.kind; P2[o + 1] = s.seed; P2[o + 2] = s.intensity; P2[o + 3] = 0;
+    P2[o] = s.kind; P2[o + 1] = s.seed; P2[o + 2] = s.intensity; P2[o + 3] = zi;
     P3[o] = core[0]; P3[o + 1] = core[1]; P3[o + 2] = core[2]; P3[o + 3] = 0;
     P4[o] = hot[0]; P4[o + 1] = hot[1]; P4[o + 2] = hot[2]; P4[o + 3] = 0;
     P5[o] = mid[0]; P5[o + 1] = mid[1]; P5[o + 2] = mid[2]; P5[o + 3] = 0;

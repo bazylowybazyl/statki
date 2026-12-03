@@ -37,7 +37,7 @@ import { FxFrame, FX_DISTORT_LAYER, FX_OVERLAY_LAYER } from './fx/fxFrame.js';
 import { Rozgrzewka, compileAsyncNaCelu } from './rozgrzewka.js';
 import { zainstalujKluczSwiatel } from './tsl/kluczSwiatel.js';
 import { syncSky3D } from './sky3D.js';
-import { setBillboard3DCamera } from './tsl/billboard3D.js';
+import { setBillboard3DCamera, setTiltLayerShift } from './tsl/billboard3D.js';
 import { installRulonGlobal, RULON, rulonActive, rulonInverse } from './warp/rulon.js';
 import { createZegarGpuKlatki } from './zegarGpuKlatki.js';
 import { packFogView } from './fog/fogOfWarView.js';
@@ -157,8 +157,10 @@ const LAYERS_ALL_ACTIVE = Object.freeze({ planets: true, halo: true, ringPlanets
 const PLANET_RENDER_LAYER = 3;
 const PLANET_HALO_RENDER_LAYER = 5;
 const RING_PLANET_RENDER_LAYER = 6;
-// Ring „Halo” przy pochylonej kamerze (haloRingGame.js — `tiltLayers`): pass PERSPEKTYWY (ta sama kamera co tło — ring
-// liczy pozycje względem jej oka, RTE) zaraz PO passie planety z ringiem, z czyszczeniem głębi — ring nad kulą planety.
+// Ring „Halo” przy pochylonej kamerze (haloRingGame.js — `tiltLayers`): pass ORTHO (jedna kamera świata — bez
+// odchylenia perspektywy, które przesuwało wstęgę względem planety i statków z ruchem gracza) zaraz PO passie planety
+// z ringiem, z czyszczeniem głębi — ring nad kulą planety. Ring liczy położenia względem oka SWOJEJ kamery (RTE,
+// wysokość perspektywy z FOV i zoomu) — różnicę wysokości oka passa ortho dokłada `haloProjectRel` (uOrthoEyeDz).
 // W passie tła ring szedł przed kulą, a przy pochyleniu elipsa ringu wchodzi w koło tarczy planety i kula ją
 // zamalowywała (zgłoszenie usera 2026-12-03: „Ziemia zasłania ring”). Rysowany tylko po zgłoszeniu ringu w klatce
 // (markRingTiltLayerActive).
@@ -191,7 +193,7 @@ const ORTHO_PASS_LAYERS = new Set([0, RING_PLANET_RENDER_LAYER, SHIELD_RENDER_LA
 // jako kule w miejscu z rozgrywki — planet3d.assets.js, tiltBodyPlace). Perspektywa zostaje tłu (warstwa 1) i warpowi.
 // Rozstrzygane RAZ przy init z adresu strony (worker: adres strony z RenderWorld.pageSearch) — warstwa passa i jej
 // rozgrzewka mają ten sam typ kamery od pierwszej kompilacji.
-const TILT_ORTHO_EXTRA_LAYERS = new Set([2, PLANET_RENDER_LAYER, PLANET_HALO_RENDER_LAYER]);
+const TILT_ORTHO_EXTRA_LAYERS = new Set([2, PLANET_RENDER_LAYER, PLANET_HALO_RENDER_LAYER, RING_TILT_RENDER_LAYER]);
 export function tiltPassesFromSearch(search) {
   return cameraTiltFromSearch(search) > 0;
 }
@@ -611,7 +613,8 @@ const ORTHO_CAM_Z = 150000;
 // (światło, ściskanie głębi modeli, kolejność przesłaniania wzdłuż promienia) zostają jak z góry. Frustum three
 // liczy z macierzy, więc culling siatek idzie za ścięciem sam.
 const _tiltShear = new THREE.Matrix4();
-function tiltProjection(cam, tilt, camZ) {
+// Też kamera ortho ringu „Halo” przy pochyleniu (haloRingGame.js — to samo ścięcie, oko na wysokości kamery ringu).
+export function tiltProjection(cam, tilt, camZ) {
   const c = Math.cos(tilt);
   const s = Math.sin(tilt);
   _tiltShear.set(
@@ -1083,8 +1086,8 @@ export const Core3D = {
     this.renderPassPlanets = makeScenePass('planets', 'planets', PLANET_RENDER_LAYER, this.tiltPasses, false);
     this.planetHaloPass = makeFullscreenBlendPass('Core3D.planetHaloBlend', 'planets', this.planetHaloTarget.texture, BLEND_ADD_ONE_ONE);
     this.renderPassRingPlanets = makeScenePass('ringPlanets', 'planets', RING_PLANET_RENDER_LAYER, true, false);
-    // Ring przy pochylonej kamerze: perspektywa (jak tło), bez czyszczenia koloru, z czyszczeniem głębi — nad kulą planety.
-    this.renderPassRingTilt = makeScenePass('ringTilt', 'planets', RING_TILT_RENDER_LAYER, false, false);
+    // Ring przy pochylonej kamerze: ortho (jedna kamera świata), bez czyszczenia koloru, z czyszczeniem głębi — nad kulą planety.
+    this.renderPassRingTilt = makeScenePass('ringTilt', 'planets', RING_TILT_RENDER_LAYER, true, false);
     // Bez czyszczenia głębi: ośrodek jej nie testuje ani nie pisze (ortho i tak ją czyści).
     this.renderPassWarp = makeScenePass('warp', 'warp', WARP_MEDIUM_RENDER_LAYER, false, false, false);
     this.renderPassOrtho = makeScenePass('ortho', 'ortho', 0, true, false);
@@ -1795,6 +1798,7 @@ export const Core3D = {
         _bbUp.set(e[4], e[5], e[6]);
         _bbFwd.set(-e[8], -e[9], -e[10]);
         setBillboard3DCamera(true, _bbRight, _bbUp, _bbFwd);
+        setTiltLayerShift(0, 0);
       }
       return;
     }
@@ -1811,8 +1815,12 @@ export const Core3D = {
         _bbUp.set(ct * sr, ct * cr, st);
         _bbFwd.set(st * sr, st * cr, -ct);
         setBillboard3DCamera(true, _bbRight, _bbUp, _bbFwd);
+        // z warstwy efektów → z obrazu (tsl/billboard3D.js tiltLayerShift): tk = −tg(tilt) · (sin roll, cos roll)
+        const tg = st / ct;
+        setTiltLayerShift(-tg * sr, -tg * cr);
       } else {
         setBillboard3DCamera(false);
+        setTiltLayerShift(0, 0);
       }
     }
 

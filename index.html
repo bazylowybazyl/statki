@@ -1886,6 +1886,13 @@
         if (rocketFx?.director) rocketFx.director.onShake = (mag, dur) => requestCameraShakePeak(camera, mag, dur);
         // Kłęby pary przewodów paliwowych K-7 (buchy dookoła złączek przy ryglowaniu / odryglowaniu, upust) — pula dymu rakiet.
         HallDust.setVaporSmoke(rocketFx.smoke);
+        // Kamera pochylona i kamery 3D (worker — to samo w render.worker.js): błysk wylotu i start pocisku na wysokości lufy
+        // wieży 3D (WeaponFx._shotLift), koniec lasera PD i opadanie pocisku CIWS na wysokości OBRAZU rakiety (reżyser rakiet;
+        // bez metody — 0). Jedno odwołanie do WeaponFx (strażnik szwu renderu, tests/szewRenderu.test.mjs).
+        Object.assign(WeaponFx, {
+          muzzleZOf: turretMuzzleZ,
+          pdTargetZOf: (x, y, r) => (rocketFx?.imageZNear ? rocketFx.imageZNear(x, y, r || 400) : 0)
+        });
         // Warp „Nurt” (src/3d/warp/, zadanie 22): ośrodek (compute), szczeliny, błyski, gwiazdy,
         // zgięcie mgławicy, fale — sam wygląd, słucha automatu warpa i przylotów NPC.
         WarpNurt.init();
@@ -6766,33 +6773,11 @@
     // Okna i lampy mostków (warstwa FG — nad passem ortho) pod fregatą nad Atlasem i pod nadprożem bramy gasną.
     Bridge3D.emitterOcclusion = (host, x, y) => ((host === ship && scoutCoversPoint(x, y, 0)) || k7LintelOver(x, y) ? 0 : 1);
     setPositionLightOcclusion(k7LintelOver);
-    // Kamery 3D: błysk wylotu na wysokości lufy wieży 3D.
-    WeaponFx.muzzleZOf = turretMuzzleZ;
+    // (WeaponFx.muzzleZOf / pdTargetZOf — przy tworzeniu efektów rakiet, wyżej: hak potrzebuje reżysera rakiet.)
     // RW-21: strumień rozkazów w trybie inline — dekoder efektów broni (WeaponFx przestaje słuchać szyny strzałów);
     // gotowość renderu dla bramek gry i reguły __renderedByThree.
     installWeaponFxCommands(RenderCommands.reader);
     RenderCommands.setReady(() => WeaponFx.available, () => WeaponFx._ready === true);
-    // Kamery 3D: pocisk PŁASKI startuje na wysokości lufy strzelca (b.visZ0, raz — przy pierwszym rysowaniu) i schodzi
-    // do płaszczyzny gry (połowa drogi w ~0,17 s), więc trafia w burtę celu; SAM WYGLĄD — lot i trafienia 2D.
-    // AGENT: pole `b.z` ma dwa znaczenia — pocisk z rozgrywką 3D (`b.z3`, broń myśliwców, PD / flak do celu w powietrzu)
-    // niesie w nim wysokość rozgrywki i tu jest pomijany; nie nadpisuj `b.z` pocisku `z3` z obrazu.
-    const SHOT3D_DROP_TAU = 0.25;
-    function syncShotVisualHeights() {
-      const list = window.bullets;
-      if (!list || !list.length) return;
-      const view = View3D.active;
-      const now = SimClock.sim;
-      for (let i = 0; i < list.length; i++) {
-        const b = list[i];
-        // Broń w 3D (E4): wysokość pocisku `z3` to rozgrywka (b.z, b.vz) — obraz jej nie nadpisuje, rysuje się tam,
-        // gdzie pocisk jest. Wysokość obrazu dostają tylko pociski płaskie.
-        if (b.z3 === true) continue;
-        if (b.visZ0 === undefined) b.visZ0 = view ? turretMuzzleZ(b.source, b.x, b.y) : 0;
-        if (!(b.visZ0 > 0)) continue;
-        const age = Math.max(0, now - (Number(b.bornSim) || now));
-        b.z = view ? b.visZ0 * Math.exp(-age / SHOT3D_DROP_TAU) : 0;
-      }
-    }
     // Rozgrzewka modeli na ekranie ładowania: gracz i NPC obecne w świecie.
     setShipModels3DWarmIds(() => {
       const ids = new Set();
@@ -12034,8 +12019,8 @@
               mech: hasHullMechanics(weapon) ? weapon : null,
               pen: null,
               // Broń w 3D (myśliwce 3D, E4 — src/game/weapons3D.js): `z3` — wysokość pocisku jest rozgrywką (z, vz, ivz —
-              // odziedziczona prędkość pionowa strzelca; pas kadłuba, kula myśliwca) i obraz jej nie nadpisuje
-              // (syncShotVisualHeights). Pocisk płaski: z = vz = 0 (obraz kamer 3D pisze wysokość tylko płaskim).
+              // odziedziczona prędkość pionowa strzelca; pas kadłuba, kula myśliwca); obraz rysuje go tam, gdzie jest (WeaponFx
+              // bez podniesienia lufy). Pocisk płaski: z = vz = 0 (podniesienie lufy dokłada tylko obraz, _shotLift).
               z3: shot3D !== null,
               z: shot3D ? shot3D.z0 : 0,
               pz: shot3D ? shot3D.z0 : 0,
@@ -35043,7 +35028,6 @@
       }
       // Modele 3D statków i broni: w kamerze 3D zawsze (sprite i wieżyczki kanwy leżałyby płasko).
       setShipModels3DView(View3D.active);
-      syncShotVisualHeights();
 
       window.__splitCamera2 = (splitScreenMode && camera2 && player2Ship && !player2Ship.destroyed)
         ? { x: camera2.x, y: camera2.y, zoom: camera2.zoom }

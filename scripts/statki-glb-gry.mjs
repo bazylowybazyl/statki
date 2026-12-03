@@ -16,11 +16,15 @@
 //      zwrócone do widza) — wnętrze pod pancerzem znika, rowy i prześwity zostają;
 //   4. poziomy szczegółów LOD0 / LOD1 / LOD2 — każdy odchudzony z pełnego zestawu do swojego budżetu (meshoptimizer,
 //      błąd bezwzględny rośnie, aż suma ≤ budżet); w LOD0 materiały świecące (lampy, okna, żar) bez odchudzania;
+//      `pelny` — dodatkowy plik `_pelny` z całą widoczną geometrią (bez odchudzania);
 //   5. normalne od nowa z kątem załamania (gładko poniżej KAT_ZALAMANIA, krawędź ostra powyżej).
 //
 // Użycie:  node scripts/statki-glb-gry.mjs                 — wszystkie modele z tabeli MODELE
 //          node scripts/statki-glb-gry.mjs fregata-tn       — wybrane (nazwy z tabeli)
 //          --kierunki=<n> (domyślnie 96)  --raport=<plik.json>
+//          --wyjscie=<katalog> (domyślnie assets/ships3d; inny katalog — bez zapisu sprite'a)
+//          --brzegi=wolne|lod0|zamek (A/B: brzegi siatek materiałów zablokowane przy odchudzaniu — w LOD0 albo wszędzie)
+//          diagnostyka: --kierunki=0 (bez usuwania geometrii niewidocznej)  --budzet0=<n> (budżet LOD0 zamiast tabeli)
 // Wymaga devDependency `meshoptimizer` (npm i).
 // ============================================================
 import fs from 'node:fs';
@@ -34,17 +38,18 @@ const KORZEN = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
  * Modele wpięte w grę: źródło (folder `.tmp/blender/<zrodlo>/eksport/<zrodlo>.glb`) i budżety trójkątów poziomów
  * szczegółów [LOD0 z bliska, LOD1 zwykły zoom, LOD2 z daleka] (budżety 2026-12-03 — sesja „Izometryczny rzut i
  * niszczenie”: superkapitał 100–150 / 25–40 / 3–5 tys., pancernik 60–100 / 15–25 / 2–4 tys., niszczyciel i fregata
- * 20–40 / 5–10 / 1–2 tys.). Pliki: `<model>.glb` (LOD0), `<model>_lod1.glb`, `<model>_lod2.glb`; gra wybiera poziom wg
- * długości okrętu na ekranie (shipGlb.js, SHIP_GLB_LOD_PX). Skóra FFD dzieli długie krawędzie (≤ 2 komórki kratownicy),
- * więc w karcie graficznej model ma ~1,3–2 × tyle trójkątów co plik.
+ * 20–40 / 5–10 / 1–2 tys.). Pliki: `<model>.glb` (LOD0), `<model>_lod1.glb`, `<model>_lod2.glb`; `pelny: true` — też
+ * `<model>_pelny.glb` (cała widoczna geometria, bez odchudzania — opcja grafiki „Geometria okrętów: Wysoka”). Gra wybiera
+ * poziom wg długości okrętu na ekranie i opcji geometrii (shipGlb.js, SHIP_GLB_QUALITY); skóra FFD dzieli długie
+ * krawędzie z krokiem poziomu (przyrost ≤ 1,2–1,25 × trójkąty pliku).
  */
 export const MODELE = [
-  { zrodlo: 'fregata-tn', budzety: [26000, 7000, 1500] },
-  { zrodlo: 'niszczyciel-tn', budzety: [38000, 9000, 1800] },
-  { zrodlo: 'pancernik-tn', budzety: [70000, 20000, 3000] },
+  { zrodlo: 'fregata-tn', budzety: [26000, 7000, 1500], pelny: true },
+  { zrodlo: 'niszczyciel-tn', budzety: [38000, 9000, 1800], pelny: true },
+  { zrodlo: 'pancernik-tn', budzety: [70000, 20000, 3000], pelny: true },
   // Flagowiec nie ma sprite'a z gry — sprite (maska silnika belek, ikony UI) to rzut modelu z góry: płótno
   // [−polX, polX] × [−polY, polY] j. wokół (0, 0) modelu, pxNaJ pikseli na jednostkę (gniazda edytora = model × pxNaJ).
-  { zrodlo: 'flagowiec-tn', budzety: [130000, 32000, 4500], sprite: { plik: 'src/assets/ships/flagowiec-tn.png', pxNaJ: 2, polX: 800, polY: 240 } }
+  { zrodlo: 'flagowiec-tn', budzety: [130000, 32000, 4500], pelny: true, sprite: { plik: 'src/assets/ships/flagowiec-tn.png', pxNaJ: 2, polX: 800, polY: 240 } }
 ];
 
 const WYJSCIE = path.join(KORZEN, 'assets', 'ships3d');
@@ -468,7 +473,7 @@ function opisMaterialu(json, i) {
 }
 
 /** Plik eksportu (Buffer) → { poziomy: [{ glb: Buffer, raport }] (LOD0…), raport }. */
-export async function konwertuj(buf, { budzety, kierunki = 96, nazwa = 'okręt', log = () => {} } = {}) {
+export async function konwertuj(buf, { budzety, kierunki = 96, nazwa = 'okręt', log = () => {}, zamekBrzegow = false, pelny = false } = {}) {
   await MeshoptSimplifier.ready;
   await MeshoptEncoder.ready;
   const t0 = Date.now();
@@ -492,11 +497,14 @@ export async function konwertuj(buf, { budzety, kierunki = 96, nazwa = 'okręt',
   log(`  obiekty ${obiekty.size}, trójkąty ${wejscie} (bez wież ${pominiete.trojkatyObiektow}, naklejek ${pominiete.trojkatyMaterialow}); po orientacji ${nT} (odwr. ${odwrocone}, kopie tyłem ${powielone}) — ${Date.now() - t0} ms`);
   // 3. widoczność
   const h = rozpietosc / 1400;
-  const vis = widoczne(TT, nT, kierunkiSfery(kierunki), h);
+  const vis = kierunki > 0 ? widoczne(TT, nT, kierunkiSfery(kierunki), h) : new Uint8Array(nT).fill(1);
   let nVis = 0;
   for (let t = 0; t < nT; t++) nVis += vis[t];
   log(`  widoczne ${nVis} z ${nT} (piksel ${h.toFixed(3)} j., kierunki ${kierunki}) — ${Date.now() - t0} ms`);
   // 4. per materiał: spawanie, odchudzenie
+  // AGENT: próby 2026-12-03 (sesja „wpięcie modeli TN”) — ściany otwarte odchudzane jedną stroną (osobna grupa albo w
+  // grupie z bryłami, kopia tyłem po odchudzeniu) i zamek brzegów dawały GORSZY LOD0 niż ta droga (płyty kurczą się albo
+  // błąd rośnie do 20 j.); kropkowane rysy wzdłuż krawędzi bierze odchudzenie drobnych detali, pełna geometria ich nie ma.
   const grupy = new Map();
   for (let t = 0; t < nT; t++) {
     if (!vis[t]) continue;
@@ -517,7 +525,10 @@ export async function konwertuj(buf, { budzety, kierunki = 96, nazwa = 'okręt',
   }
   // 4b–5. poziomy szczegółów: każdy z pełnego zestawu widocznych trójkątów (nie z poprzedniego poziomu) — LOD0 bez
   // odchudzania świateł, LOD1+ odchudza też światła (lampy i okna z daleka mają kilka pikseli)
-  const poziomy = budzety.map((budzet, lod) => poziom(siatki, { budzet, lod, rozpietosc, stale, doOdchudzenia, nazwa, log, t0 }));
+  const poziomy = budzety.map((budzet, lod) => poziom(siatki, { budzet, lod, rozpietosc, stale, doOdchudzenia, nazwa, log, t0, zamekBrzegow }));
+  // PEŁNY (2026-12-03, opcja grafiki „Geometria okrętów: Wysoka”): cała widoczna geometria bez odchudzania — z bliska
+  // zamiast LOD0 (odchudzenie drobnych detali do budżetu LOD0 zostawia kropkowane rysy wzdłuż krawędzi)
+  if (pelny) poziomy.push(poziom(siatki, { budzet: Infinity, lod: 0, plik: 'pelny', rozpietosc, stale, doOdchudzenia, nazwa, log, t0, zamekBrzegow }));
   const raport = {
     zrodloTrojkaty: wejscie, bezWiez: pominiete.trojkatyObiektow, bezNaklejek: pominiete.trojkatyMaterialow,
     poOrientacji: nT, widoczne: nVis, budzety,
@@ -530,7 +541,8 @@ export async function konwertuj(buf, { budzety, kierunki = 96, nazwa = 'okręt',
 }
 
 /** Jeden poziom szczegółów: odchudzenie do budżetu (błąd bezwzględny rośnie, aż suma ≤ budżet), normalne, zapis GLB. */
-function poziom(siatki, { budzet, lod, rozpietosc, stale, doOdchudzenia, nazwa, log, t0 }) {
+function poziom(siatki, { budzet, lod, plik = null, rozpietosc, stale, doOdchudzenia, nazwa, log, t0, zamekBrzegow = false }) {
+  const przyrostek = plik ? `_${plik}` : lod ? `_lod${lod}` : '';
   const wszystkie = lod > 0;
   const staleL = wszystkie ? 0 : stale;
   const doOdchL = wszystkie ? stale + doOdchudzenia : doOdchudzenia;
@@ -543,14 +555,21 @@ function poziom(siatki, { budzet, lod, rozpietosc, stale, doOdchudzenia, nazwa, 
       const bez = s.bez && !wszystkie;
       if (bez || doOdchL <= cel) { wynik.push({ ...s, idxW: s.idx }); if (!bez) suma += s.idx.length / 3; continue; }
       const docel = Math.max(3, Math.floor((s.idx.length / 3) * (cel / doOdchL)) * 3);
-      const [idxW] = MeshoptSimplifier.simplify(s.idx, s.pos, 3, docel, blad, ['ErrorAbsolute', 'Prune']);
+      // ZAMEK BRZEGÓW: siatka materiału jest odchudzana osobno, a jej brzegi to styki z innymi materiałami i z innymi
+      // bryłami — bez blokady wierzchołki brzegu sąsiadów zjeżdżają różnie i na styku zostaje szczelina (przy pochylonej
+      // kamerze kropkowane rysy wzdłuż krawędzi ścian: widać przez nie wnętrze i tło)
+      // (A/B, domyślnie bez zamka: w grze nie poprawił kropkowanych rys, a dławi odchudzanie — LOD1 flagowca potrzebował
+      // błędu 32 j. zamiast ~3)
+      const zamek = zamekBrzegow === true || (zamekBrzegow === 'lod0' && lod === 0);
+      const flagi = zamek ? ['ErrorAbsolute', 'Prune', 'LockBorder'] : ['ErrorAbsolute', 'Prune'];
+      const [idxW] = MeshoptSimplifier.simplify(s.idx, s.pos, 3, docel, blad, flagi);
       wynik.push({ ...s, idxW });
       suma += idxW.length / 3;
     }
     if (suma <= budzet * 1.04) break;
     blad *= 1.6;
   }
-  log(`  LOD${lod}: odchudzone do ${suma} (budżet ${budzet}, błąd ${blad.toFixed(2)} j.) — ${Date.now() - t0} ms`);
+  log(`  ${plik ? plik.toUpperCase() : `LOD${lod}`}: ${Number.isFinite(budzet) ? `odchudzone do ${suma} (budżet ${budzet}, błąd ${blad.toFixed(2)} j.)` : `bez odchudzania, ${suma}`} — ${Date.now() - t0} ms`);
   const prymitywy = [];
   let trojkaty = 0, wierzcholki = 0;
   for (const s of wynik.slice().sort((a, b) => a.opis.nazwa.localeCompare(b.opis.nazwa))) {
@@ -569,9 +588,9 @@ function poziom(siatki, { budzet, lod, rozpietosc, stale, doOdchudzenia, nazwa, 
     trojkaty += idx.length / 3;
     wierzcholki += nU;
   }
-  const glb = zapiszGlb(prymitywy, { nazwa: lod ? `${nazwa}_lod${lod}` : nazwa, extras: { zrodlo: nazwa, lod, trojkaty, wierzcholki } });
+  const glb = zapiszGlb(prymitywy, { nazwa: `${nazwa}${przyrostek}`, extras: { zrodlo: nazwa, lod, poziom: plik || `lod${lod}`, trojkaty, wierzcholki } });
   const raport = {
-    lod, budzet, trojkaty, wierzcholki, bladOdchudzania: +blad.toFixed(3), bajty: glb.length,
+    lod, przyrostek, budzet: Number.isFinite(budzet) ? budzet : null, trojkaty, wierzcholki, bladOdchudzania: +blad.toFixed(3), bajty: glb.length,
     materialy: prymitywy.map((p) => ({ nazwa: p.material.nazwa, trojkaty: p.idx.length / 3 }))
   };
   return { glb, raport };
@@ -680,22 +699,27 @@ if (glowny) {
   const wybrane = arg.filter((s) => !s.startsWith('--'));
   const lista = wybrane.length ? MODELE.filter((m) => wybrane.includes(m.zrodlo)) : MODELE;
   if (!lista.length) { console.error(`brak modelu: ${wybrane.join(', ')} (tabela: ${MODELE.map((m) => m.zrodlo).join(', ')})`); process.exit(1); }
-  fs.mkdirSync(WYJSCIE, { recursive: true });
+  const wyjscie = path.resolve(KORZEN, opcja('wyjscie', WYJSCIE));
+  const glowneWyjscie = wyjscie === WYJSCIE;
+  fs.mkdirSync(wyjscie, { recursive: true });
   const raporty = {};
   for (const m of lista) {
     const zr = path.join(KORZEN, '.tmp', 'blender', m.zrodlo, 'eksport', `${m.zrodlo}.glb`);
     if (!fs.existsSync(zr)) { console.warn(`${m.zrodlo}: brak eksportu ${zr} — pominięty`); continue; }
     console.log(`${m.zrodlo}: ${(fs.statSync(zr).size / 1e6).toFixed(1)} MB`);
-    if (m.sprite) {
+    if (m.sprite && glowneWyjscie) {
       const r = rzutZGory(fs.readFileSync(zr), m.sprite);
       const cel = path.join(KORZEN, m.sprite.plik);
       fs.writeFileSync(cel, await zapiszPng(r.w, r.h, r.rgba));
       console.log(`  sprite → ${m.sprite.plik}: ${r.w} × ${r.h} px (${m.sprite.pxNaJ} px/j.)`);
       if (arg.includes('--sprite')) continue;
     } else if (arg.includes('--sprite')) continue;
-    const { poziomy, raport } = await konwertuj(fs.readFileSync(zr), { budzety: m.budzety, kierunki: Number(opcja('kierunki', 96)), nazwa: m.zrodlo, log: console.log });
+    const { poziomy, raport } = await konwertuj(fs.readFileSync(zr), {
+      budzety: opcja('budzet0', null) ? [Number(opcja('budzet0', 0)), ...m.budzety.slice(1)] : m.budzety, kierunki: Number(opcja('kierunki', 96)), pelny: m.pelny === true, nazwa: m.zrodlo, log: console.log,
+      zamekBrzegow: { wolne: false, zamek: true, lod0: 'lod0' }[opcja('brzegi', 'wolne')] ?? false
+    });
     for (const p of poziomy) {
-      const cel = path.join(WYJSCIE, `${m.zrodlo}${p.raport.lod ? `_lod${p.raport.lod}` : ''}.glb`);
+      const cel = path.join(wyjscie, `${m.zrodlo}${p.raport.przyrostek}.glb`);
       fs.writeFileSync(cel, p.glb);
       console.log(`  → ${path.relative(KORZEN, cel)}: ${p.raport.trojkaty} trójkątów, ${p.raport.wierzcholki} wierzchołków, ${(p.raport.bajty / 1e6).toFixed(2)} MB`);
     }

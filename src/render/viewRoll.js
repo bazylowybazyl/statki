@@ -75,3 +75,20 @@ export function cameraTilt(cam) {
   const t = Number(cam?.tilt);
   return Number.isFinite(t) && t > 0 ? Math.min(t, CAMERA_TILT_MAX) : 0;
 }
+
+/**
+ * Kierunek promienia piksela kamery gry w SCENIE (X = x gry, Y = −y gry, Z w górę): przy pochyleniu „przód” kamery
+ * pochylonej (sin t · sin r, sin t · cos r, −cos t) — ten sam, co oś kwadów efektów w Core3D.syncCamera; bez pochylenia
+ * (0, 0, −1). Dla modułów, które same marszują promień w kamerze ortho (plazma warpa) — oś kamery z góry jest pionowa,
+ * a ścięcie siedzi tylko w macierzy rzutu.
+ */
+export function tiltViewDir(cam, out = { x: 0, y: 0, z: -1 }) {
+  const t = cameraTilt(cam);
+  if (!t) { out.x = 0; out.y = 0; out.z = -1; return out; }
+  const r = cameraRoll(cam);
+  const st = Math.sin(t);
+  out.x = st * Math.sin(r);
+  out.y = st * Math.cos(r);
+  out.z = -Math.cos(t);
+  return out;
+}

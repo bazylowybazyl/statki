@@ -22,7 +22,13 @@
 //
 // Pula przepisywana co klatkę (begin → push … → commit) z rekordów reżysera — pozycje LOKALNIE
 // względem początku pul Core3D (mesh.position = początek, highPrecision składa macierz w
-// double). Bufory wierzchołków: pozycja, uv + 4 atrybuty instancji = 6 (limit 8).
+// double). Bufory wierzchołków: pozycja, uv + 5 atrybutów instancji = 7 (limit 8).
+//
+// KAMERA POCHYLONA (audyt efektów 2026-12-03): kwad twarzą do kamery (osie z tsl/billboard3D.js, „góra” spłaszczona do
+// warstwy z — głębia kwadu stała, kula nie wchodzi pod ściśniętą głębię modeli), promień marszu wzdłuż przodu kamery
+// (p = prawo · q.x + góra · q.y − przód · z — kula w osiach świata, torus kuli plazmy w płaszczyźnie gry), a punkt warstwy z
+// (40–46 — kolejność) przesunięty w kadrze na z obrazu (`s.zi` — pokład w miejscu rdzenia; tiltLayerShift). Z góry osie
+// to X / Y / −Z, przesunięcie 0 — obraz bit w bit.
 
 import * as THREE from 'three/webgpu';
 import {
@@ -30,6 +36,15 @@ import {
   mix, smoothstep, clamp, exp, max, min, sqrt, dot, length, cos, sin, step, Discard, If
 } from 'three/tsl';
 import { sunVisibility } from '../sunShadowMask.js';
+import { billboard3DUniforms, billboardOffset, tiltLayerShift } from '../tsl/billboard3D.js';
+
+// Przesunięcie wierzchołka → ten sam piksel kamery pochylonej bez składowej z (wzdłuż przodu kamery — kierunku zerowego
+// rzutu); z góry i w kamerach 3D (tk = 0) bez zmian. Wzór: flatOnLayer w gas/gasEmbers.js.
+function flatOnLayer(v) {
+  const B = billboard3DUniforms;
+  const on = step(1e-12, dot(B.uTiltK, B.uTiltK));
+  return v.sub(B.uCamFwd.mul(v.z.div(min(B.uCamFwd.z, -1e-3)).mul(on)));
+}
 
 export const PLASMA_FIREBALL_CAP = 128;
 export const PLASMA_KIND_BLAST = 0;
@@ -39,9 +54,9 @@ const STEPS = 22;
 // zawsze okręgiem kwadu — bryły i sadza wyglądały jak gładkie kule). Koszt: PAD² fragmentów.
 const PAD = 1.3;
 
-function liveAttr(capacity) {
-  const at = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 4), 4);
-  const range = { start: 0, count: 4 };
+function liveAttr(capacity, size = 4) {
+  const at = new THREE.InstancedBufferAttribute(new Float32Array(capacity * size), size);
+  const range = { start: 0, count: size };
   at.updateRanges.length = 0;
   at.updateRanges.push(range);
   at.clearUpdateRanges = () => {};
@@ -63,7 +78,8 @@ export class PlasmaFireballSystem {
     // Wpis roboczy (push): pola wypełnia wołający — bez liczb w argumentach pętli klatki.
     this.s = {
       x: 0, y: 0, z: 0, R: 0, age: 0, life: 1, seed: 0, heat: 1, soot: 1, plasma: 1,
-      bright: 1, kind: PLASMA_KIND_BLAST, warp: 0.35, r: 1, g: 1, b: 1
+      bright: 1, kind: PLASMA_KIND_BLAST, warp: 0.35, r: 1, g: 1, b: 1,
+      zi: 0   // z OBRAZU (wysokość zdarzenia; 0 = płaszczyzna gry) — zerowane po push
     };
     this.U = {
       time: uniform(0),
@@ -79,11 +95,13 @@ export class PlasmaFireballSystem {
     geo.setAttribute('position', base.getAttribute('position'));
     geo.setAttribute('uv', base.getAttribute('uv'));
     this.a0 = liveAttr(capacity); this.a1 = liveAttr(capacity); this.a2 = liveAttr(capacity); this.a3 = liveAttr(capacity);
-    this._attrs = [this.a0, this.a1, this.a2, this.a3];
+    this.a4 = liveAttr(capacity, 1);
+    this._attrs = [this.a0, this.a1, this.a2, this.a3, this.a4];
     geo.setAttribute('pf0', this.a0); // środek xyz (lokalnie), promień
     geo.setAttribute('pf1', this.a1); // wiek, życie, ziarno, żar ognia 0..1
     geo.setAttribute('pf2', this.a2); // sadza, plazma, jasność, rodzaj
     geo.setAttribute('pf3', this.a3); // barwa plazmy (rgb, maks. kanał 1), zwichrowanie
+    geo.setAttribute('pf4', this.a4); // z warstwy − z obrazu (kamera pochylona)
     geo.instanceCount = 0;
     geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e9);
     this.geo = geo;
@@ -118,7 +136,8 @@ export class PlasmaFireballSystem {
       vB.assign(vec4(B.z, B.w, C.x, C.y));
       vC.assign(vec4(C.z, C.w, E.w, 0.0));
       vCol.assign(E.xyz);
-      return vec3(A.xy.add(q.mul(A.w.mul(PAD))), A.z);
+      const off = flatOnLayer(billboardOffset(q.x.mul(A.w.mul(PAD)), q.y.mul(A.w.mul(PAD))));
+      return vec3(A.xy, A.z).add(off).add(tiltLayerShift(attribute('pf4', 'float')));
     })();
 
     // Rampa ciała czarnego (T 0..1): czerwień → pomarańcz → żółć → biel HDR (jak kule ognia rakiet,
@@ -151,6 +170,11 @@ export class PlasmaFireballSystem {
       const qs = q.mul(PAD).toVar();
       const zIn = sqrt(max(float(1.0).sub(r2), 0.0)).mul(PAD).toVar();
       const dz = zIn.mul(2.0 / STEPS).toVar();
+      // Promień przez kulę wzdłuż przodu kamery (z góry: −Z, kamera pochylona: ścięcie; kamery 3D: oś kamery) — punkt
+      // marszu p = podstawa + ku kamerze · z, w osiach świata (szum, torus i światło słońca jak dawniej).
+      const BB = billboard3DUniforms;
+      const base = BB.uCamRight.mul(qs.x).add(BB.uCamUp.mul(qs.y)).toVar();
+      const toCam = BB.uCamFwd.negate().toVar();
       const off = vec3(seed.mul(7.31), seed.mul(3.17), seed.mul(5.53)).toVar();
       const flow = vec3(0.0, 0.0, age.mul(0.5)).toVar();
       // Kula: TORUS plazmy (jak rdzeń, z którego wypadł) wiruje — obrót różnicowy, środek
@@ -175,7 +199,7 @@ export class PlasmaFireballSystem {
       const trans = float(1.0).toVar();
       for (let i = 0; i < STEPS; i++) {
         const z = zIn.sub(dz.mul(i + 0.5));
-        const p = vec3(qs, z).toVar();
+        const p = base.add(toCam.mul(z)).toVar();
         const pr = vec3(p.x.mul(ca).sub(p.y.mul(sa)), p.x.mul(sa).add(p.y.mul(ca)), p.z);
         const w = texture3D(noise3D, pr.mul(0.75).add(off).add(flow.mul(0.6))).level(0).xy;
         const pw = pr.add(vec3(w.x.sub(0.5), w.y.sub(0.5), w.x.add(w.y).sub(1.0).mul(0.5)).mul(warpAmt));
@@ -248,6 +272,8 @@ export class PlasmaFireballSystem {
     A1[o] = s.age; A1[o + 1] = s.life; A1[o + 2] = s.seed; A1[o + 3] = s.heat;
     A2[o] = s.soot; A2[o + 1] = s.plasma; A2[o + 2] = s.bright; A2[o + 3] = s.kind;
     A3[o] = s.r; A3[o + 1] = s.g; A3[o + 2] = s.b; A3[o + 3] = s.warp;
+    this.a4.array[i] = s.z - s.zi;
+    s.zi = 0;
   }
 
   commit(time, ox, oy) {
@@ -263,7 +289,7 @@ export class PlasmaFireballSystem {
     for (let k = 0; k < this._attrs.length; k++) {
       const at = this._attrs[k];
       at.__range.start = 0;
-      at.__range.count = n * 4;
+      at.__range.count = n * at.itemSize;
       at.needsUpdate = true;
     }
   }

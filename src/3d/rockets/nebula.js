@@ -27,6 +27,9 @@
 // środków), czas narodzin w zegarze reżysera względem jego epoki. Ziarno z fxRandom.
 // Parametry wiru (obrót, oś dżetów) są PER WYBUCH: kernel wpisuje je do cząstek (nE.w — obrót;
 // dżety — kierunek i czas wyrzutu w nA), więc kilka pozostałości naraz kręci się niezależnie.
+// KAMERA POCHYLONA (audyt efektów 2026-12-03 § 2.4, 4): pozostałość to obraz w płaszczyźnie gry — warstwa NEBULA_Z
+// leży w kadrze na płaszczyźnie (z obrazu 0, jak jądro, snopy pulsara i błysk Supernowej w effects.js), kłęby
+// wzdłuż osi w płaszczyźnie, szerokość w kadrze (streakAcross). Z góry bit w bit.
 
 import * as THREE from 'three/webgpu';
 import {
@@ -36,9 +39,12 @@ import {
 } from 'three/tsl';
 import { NEBULA_COLORS } from './palette.js';
 import { createShiftKernel } from '../fx/gpuPoolOrigin.js';
+import { billboard3DUniforms, streakAcross, tiltLayerShift } from '../tsl/billboard3D.js';
 
 export const NEBULA_CAP = 1 << 18;
 export const NEBULA_EVENTS = 8;
+/** Warstwa pozostałości w scenie (kolejność głębi); z obrazu — płaszczyzna gry (0). */
+export const NEBULA_Z = 26;
 
 /** Rodzaje cząstek pozostałości (nC.w). */
 export const NEB_FILAMENT = 0;
@@ -256,7 +262,7 @@ export class NebulaSystem {
       const nq = texture3D(noise3D, vec3(d2.x.mul(0.45).add(D.w.mul(0.31)), d2.y.mul(0.45).add(D.w.mul(0.17)), age.mul(0.07).add(D.w.mul(0.5)))).level(0);
       const flowK = smoothstep(0.12, 1.1, age).mul(select(isJet, float(0.35), float(1.0))).mul(0.22);
       const flow = vec2(nq.x.sub(0.5), nq.y.sub(0.5)).mul(r.mul(flowK));
-      const center = D.xy.add(d2.mul(r)).add(flow);
+      const center = D.xy.add(d2.mul(r)).add(flow).toVar();
       const env = select(isJet,
         smoothstep(0.0, 0.05, age).mul(float(1.0).sub(smoothstep(0.45, 1.0, ageN))),
         smoothstep(0.0, 0.07, age).mul(float(1.0).sub(smoothstep(0.35, 1.0, ageN))));
@@ -305,10 +311,15 @@ export class NebulaSystem {
       const perp = vec2(axis.y.negate(), axis.x);
       const g = positionGeometry.xy;
       const wPx = pxC.div(U.zoom);
-      const q = axis.mul(g.x.mul(wPx).mul(stretch)).add(perp.mul(g.y.mul(wPx).mul(0.7))).mul(select(alive, float(1.0), float(0.0)));
+      const aliveK = select(alive, float(1.0), float(0.0)).toVar();
+      const q = axis.mul(g.x.mul(wPx).mul(stretch)).add(perp.mul(g.y.mul(wPx).mul(0.7))).mul(aliveK);
       const areaK = select(isJet, float(1.0), float(0.62));
       vCol.assign(col.mul(C.z).mul(env).mul(wave).mul(twinkle).mul(energy.mul(energy)).mul(U.gain).mul(areaK).div(stretch.mul(0.35).add(0.65)));
-      return vec3(center.add(q), 26.0);
+      // Kamery 3D i pochylona: kłąb wzdłuż osi w płaszczyźnie, szerokość prostopadle w kadrze; obraz na płaszczyźnie gry.
+      const axis3 = vec3(axis, 0.0);
+      const qB = axis3.mul(g.x.mul(wPx).mul(stretch)).add(streakAcross(axis3, perp).mul(g.y.mul(wPx).mul(0.7))).mul(aliveK);
+      const bill = vec3(center, NEBULA_Z).add(qB);
+      return mix(vec3(center.add(q), NEBULA_Z), bill, billboard3DUniforms.uBill3D).add(tiltLayerShift(float(NEBULA_Z)));
     })();
     mat.fragmentNode = Fn(() => {
       const q = uv().sub(0.5).mul(2.0);

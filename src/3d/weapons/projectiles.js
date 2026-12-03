@@ -23,10 +23,17 @@ import {
   varyingProperty, texture, If, mix, clamp, smoothstep, exp, sin, max, abs, length, atan, floor, fract
 } from 'three/tsl';
 import { additiveMaterial } from './gpuFx.js';
-import { streakAcross } from '../tsl/billboard3D.js';
+import { streakAcross, tiltLayerShift } from '../tsl/billboard3D.js';
 import { liveRangeAttribute, markRange } from './liveRange.js';
 
 const sq = (x) => x.mul(x);
+
+/**
+ * Z warstwy pocisków: fasada wpisuje z = PROJECTILE_LAYER_Z + wysokość obrazu pocisku (lufa → płaszczyzna gry). Kamera
+ * pochylona — rysunek przesuwa wierzchołki o tiltLayerShift(PROJECTILE_LAYER_Z): obraz na wysokości pocisku, głębia bez
+ * zmian; z góry tk = 0 (bit w bit).
+ */
+export const PROJECTILE_LAYER_Z = 14;
 
 export const PSTYLE = Object.freeze({ TRACER: 0, BOLT: 1, ION: 2, ORB: 3, NEEDLE: 4, SHELL: 5, GLOB: 6, FLAK: 7 });
 
@@ -82,7 +89,7 @@ export class ProjectileSystem {
       vL.assign(vec4(along, across, len, halo));
       vC.assign(vec4(C.xyz, floor(A.w)));
       vS.assign(C.w);
-      return vec3(A.xy, A.z).add(dir3.mul(along)).add(acr.mul(across));
+      return vec3(A.xy, A.z).add(dir3.mul(along)).add(acr.mul(across)).add(tiltLayerShift(PROJECTILE_LAYER_Z));
     })();
     mat.fragmentNode = Fn(() => {
       const along = vL.x;

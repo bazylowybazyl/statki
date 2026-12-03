@@ -444,7 +444,9 @@ export function createHaloRing(options = {}) {
       // rozmiar piksela: minimum świateł pozycyjnych, próg budynków i drzew
       const pe = camera.projectionMatrix.elements[5];
       const vh = Number(view.viewportHeight) || 1080;
-      const pixelAngle = camera.isPerspectiveCamera && pe > 0 ? 2 / (pe * vh) : 0;
+      // kamera ortho (pochylona kamera gry — HaloRingGame) podaje kąt piksela perspektywy o tym samym oku
+      const pixelAngle = Number(view.pixelAngle) > 0 ? Number(view.pixelAngle)
+        : camera.isPerspectiveCamera && pe > 0 ? 2 / (pe * vh) : 0;
       if (parts.mega.group.visible) {
         if (pixelAngle > 0) parts.mega.setPixelAngle(pixelAngle);
         parts.mega.update(frustum, camLocal);
