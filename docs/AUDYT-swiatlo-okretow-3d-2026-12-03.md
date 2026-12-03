@@ -94,9 +94,14 @@ Koszt (`scripts/webgpu/koszt-klatki.mjs`, 1920 × 1080, tryb off; warianty prze�
 
 \* bitwa idzie w czasie rzeczywistym, okna wariantów przypadają na inne chwile walki (GPU okien 0,6–2,4 ms) — różnice ±0,2 ms
 GPU i ±0,5 ms CPU to szum; proporcja to same mnożniki uniformów. Gałąź bez prototypów (162d3d31, `--root`) kontra gałąź
-z prototypami wyłączonymi uniformami: (uzupełniane).
+z prototypami wyłączonymi uniformami — CPU 2,94 / 2,76 ms kontra 2,63 / 2,88 ms, GPU 0,76 / 0,76 kontra 0,61 / 0,77 ms
+(po dwa przebiegi na przemian) — bez różnicy ponad szum.
 
-## 6. Rekomendacja
+## 6. Rekomendacja i decyzja
+
+Decyzja użytkownika (2026-12-03): „D lepiej wygląda” — wariant D jest domyślny (dawny wygląd: `?statkiSwiatlo=0`);
+„cień planety = czarno, kadłub czarny i oświetlany tylko przez światła własne” — osobna sesja (kadłub w cieniu planety).
+
 
 1. Włączyć domyślnie D bez AgX: proporcja światła na modelach (słońce × 1,5, wypełnienie × 0,45 tylko w słońcu, odbicia
    × 1,5, AO na słońcu 0,6), niebo odbić scen Blendera, cień własny z mapy wysokości, słońce na modelach na 35°. Koszt

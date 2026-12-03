@@ -73,7 +73,7 @@ const WARIANTY = {
   // Światło modeli okrętów (src/3d/ships3d/shipLight3D.tsl.js, audyt 2026-12-03): B = proporcja „Cycles” (klucz, wypełnienie,
   // odbicia — same mnożniki), B = cień własny z mapy wysokości (marsz 20 próbek na piksel kadłuba), B = AgX w poście.
   swiatloCycles: `(on) => import('/src/3d/ships3d/shipModels3DGame.js').then((m) => m.setShipModels3DLook(on
-    ? { key: 2.6, fill: 0.32, spec: 1.5, amb: 0.35 } : { key: 1, fill: 1, spec: 1, amb: 1 }))`,
+    ? { key: 1.5, fill: 0.45, spec: 1.5, amb: 0.45, aoDir: 0.6, elev: 0.61 } : { key: 1, fill: 1, spec: 1, amb: 1, aoDir: 0, elev: 0 }))`,
   cienWlasny: `(on) => import('/src/3d/ships3d/shipModels3DGame.js').then((m) => m.setShipModels3DLook({ self: on ? 1 : 0 }))`,
   tonAgx: `(on) => window.Core3D.setToneMapping({ mode: on ? 'agx' : 'aces' })`,
   // B = światło efektów (siatka świateł gry: błyski, trafienia, wybuchy) na modelach okrętów — pętla po światłach komórki.

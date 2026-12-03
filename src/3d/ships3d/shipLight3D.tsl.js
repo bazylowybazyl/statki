@@ -1,6 +1,7 @@
 // src/3d/ships3d/shipLight3D.tsl.js
 //
-// ŚWIATŁO MODELI OKRĘTÓW „BLIŻEJ CYCLES” (próby A/B 2026-12-03; audyt: docs/AUDYT-swiatlo-okretow-3d-2026-12-03.md).
+// ŚWIATŁO MODELI OKRĘTÓW „BLIŻEJ CYCLES” (2026-12-03, domyślnie wariant D — decyzja użytkownika; audyt:
+// docs/AUDYT-swiatlo-okretow-3d-2026-12-03.md).
 // Renderom Blendera (scena sesji modeli TN: słońce 8,5 W/m², ciepłe; słabe chłodne wypełnienie świata 0,07; jasne
 // ciepłe „niebo” tylko w odbiciach; AgX High Contrast) brakuje w grze trzech rzeczy — wszystkie tu, tylko dla
 // materiałów modeli okrętów (wspólne grafy kadłuba / skóry, partie wież i dysz SIDE), reszta sceny bez zmian:
@@ -23,7 +24,8 @@
 //     światłach komórki tylko przy grid > 0,5.
 //
 // Flagi adresu (A/B bez zmian w kodzie; strona i worker czytają RenderWorld.pageSearch):
-//   ?statkiSwiatlo=0|1 — proporcja Cycles (1) albo dawna (0); ?statkiNiebo=0|1 — niebo odbić; ?statkiCien=0|1 —
+//   domyślnie wariant D (proporcja Cycles, niebo Blendera, cień własny, słońce na modelach 35°); ?statkiSwiatlo=0 — dawny
+//   wygląd w całości; ?statkiNiebo=0|1 — niebo odbić; ?statkiCien=0|1 —
 //   cień własny; ?statkiSiatka=0|1 — światło efektów. Konsola strony (tryb off): setShipModels3DLook({ key, fill, spec, amb,
 //   self, grid }).
 // Pipeline: kod wszystkich trzech jest w grafie zawsze (bramki to uniformy) — jeden program na wariant grafu,
@@ -56,13 +58,15 @@ function flag(name) {
 
 // Stan startowy z adresu strony (worker: pageSearch z migawki init).
 const _q = { swiatlo: flag('statkiSwiatlo'), niebo: flag('statkiNiebo'), cien: flag('statkiCien'), siatka: flag('statkiSiatka') };
-const _start = { ...(_q.swiatlo === '1' ? SHIP_LIGHT_LOOKS.cycles : SHIP_LIGHT_LOOKS.gra) };
+// Domyślnie wygląd „cycles” (wariant D audytu, decyzja użytkownika 2026-12-03: „D lepiej wygląda”); ?statkiSwiatlo=0 —
+// dawny wygląd (mnożniki 1, bez cienia własnego, słońce gry), obraz jak przed zmianą.
+const _start = { ...(_q.swiatlo === '0' ? SHIP_LIGHT_LOOKS.gra : SHIP_LIGHT_LOOKS.cycles) };
 if (_q.cien === '1') _start.self = 1;
 else if (_q.cien === '0') _start.self = 0;
 _start.grid = _q.siatka === '1' ? 1 : 0;
 
 /** Niebo odbić mapy otoczenia okrętów: 'gra' (dawne) albo 'blender'. */
-export const SHIP_ENV_SKY = _q.niebo === '1' ? 'blender' : 'gra';
+export const SHIP_ENV_SKY = (_q.niebo === '0' || (_q.swiatlo === '0' && _q.niebo !== '1')) ? 'gra' : 'blender';
 
 const shared = (v) => uniform(v).setGroup(renderGroup);
 /** Wspólne uniformy światła modeli (grupa renderu — jeden zapis na render dla wszystkich materiałów). */
