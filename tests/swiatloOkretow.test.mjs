@@ -34,12 +34,12 @@ function skinGeometry() {
   return g;
 }
 
-test('domyślnie wariant D (decyzja 2026-12-03): proporcja Cycles, cień własny, słońce 35°, niebo Blendera; dawny wygląd pod ?statkiSwiatlo=0', () => {
+test('domyślnie wariant D (decyzja 2026-12-03): proporcja Cycles, cień własny, słońce 35°, dawne niebo; dawny wygląd pod ?statkiSwiatlo=0', () => {
   const s = L.shipLightLook();
   const D = L.SHIP_LIGHT_LOOKS.cycles;
   assert.deepEqual([s.key, s.fill, s.spec, s.amb, s.self, s.elev, s.aoDir], [D.key, D.fill, D.spec, D.amb, D.self, D.elev, D.aoDir]);
   assert.equal(s.grid, 0, 'światło efektów — tylko ?statkiSiatka=1');
-  assert.equal(L.SHIP_ENV_SKY, 'blender');
+  assert.equal(L.SHIP_ENV_SKY, 'gra', 'niebo Blendera tylko ?statkiNiebo=1');
   assert.ok(D.self === 1 && Math.abs(D.elev - 0.61) < 1e-9 && D.key > 1 && D.fill < 1);
   assert.deepEqual({ ...L.SHIP_LIGHT_LOOKS.gra }, { key: 1, fill: 1, spec: 1, amb: 1, self: 0, elev: 0, aoDir: 0 });
   // strojenie bez przebudowy: uniformy grupy renderu

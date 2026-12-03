@@ -1,6 +1,6 @@
 // Światło okrętów 3D — warianty na JEDNEJ zatrzymanej klatce gry (audyt 2026-12-03, src/3d/ships3d/shipLight3D.tsl.js):
 // gra wczytuje się raz (tryb gracza — render w workerze; wygląd ustawia kod w workerze: RenderWorkerHost.dev), flota TN obok gracza, a każdy kadr idzie
-// w każdym wariancie wyglądu (setShipModels3DLook: key, fill, spec, amb, self, grid, elev, aoDir, niebo; tonemap: aces | agx).
+// w każdym wariancie wyglądu (setShipModels3DLook: key, fill, spec, amb, self, grid, elev, aoDir; tonemap: aces | agx).
 //
 //   node scripts/webgpu/swiatlo-okretow-gra.mjs [--out .tmp/swiatlo/strojenie] [--rozmiar 1600x900] [--query "izo=0"]
 //        [--kadry tnPancernik@2,gracz@1] [--warianty '<JSON {nazwa: {…look, ton}}>'] [--port 5465]
@@ -14,10 +14,11 @@ const args = parseArgs();
 const [W, H] = (args.rozmiar || '1600x900').split('x').map(Number);
 const out = resolve(repo, args.out || '.tmp/swiatlo/strojenie');
 const kadry = String(args.kadry || 'tnPancernik@2,gracz@1').split(',').filter(Boolean);
-const GRA = { key: 1, fill: 1, spec: 1, amb: 1, self: 0, grid: 0, elev: 0, aoDir: 0, niebo: 'gra', ton: 'aces' };
+// niebo odbić tylko z adresu (--query statkiNiebo=1) — w biegu się nie przełącza
+const GRA = { key: 1, fill: 1, spec: 1, amb: 1, self: 0, grid: 0, elev: 0, aoDir: 0, ton: 'aces' };
 const warianty = args.warianty ? JSON.parse(args.warianty) : {
   A: {},
-  C: { key: 1.8, fill: 0.4, spec: 1.5, amb: 0.4, self: 1, elev: 0.61, aoDir: 0.7, niebo: 'blender' }
+  D: { key: 1.5, fill: 0.45, spec: 1.5, amb: 0.45, self: 1, elev: 0.61, aoDir: 0.6 }
 };
 mkdirSync(out, { recursive: true });
 const INJECT = readFileSync(join(repo, 'scripts/webgpu/harness-strona.js'), 'utf8');

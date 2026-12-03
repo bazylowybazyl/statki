@@ -653,8 +653,9 @@ let SHIP3D_ENV_INTENSITY = 3.5; // A/B 2026-09-30: 1,6 — kadłub za ciemny w �
  */
 export function setShipModels3DLook({ env, tone, dirt, ao, key, fill, spec, amb, self, grid, elev, aoDir, niebo } = {}) {
   setShipLightLook({ key, fill, spec, amb, self, grid, elev, aoDir });
-  // niebo odbić w biegu (narzędzia A/B: nowa mapa PMREM z tymi samymi pipeline'ami generatora; w grze — raz przy starcie)
-  if ((niebo === 'gra' || niebo === 'blender') && niebo !== _envSky) { _envSky = niebo; if (_env) buildShipEnv(); }
+  // AGENT: niebo odbić tylko z adresu przy starcie (?statkiNiebo=1) — podmiana mapy PMREM w biegu nie zmieniała obrazu
+  // (2026-12-03: warianty „z niebem Blendera” w narzędziu miały dawne niebo); `niebo` tu nic nie robi.
+  void niebo;
   if (Number.isFinite(env) && env >= 0) {
     SHIP3D_ENV_INTENSITY = env;
     for (const mm of _envMats) mm.envMapIntensity = env;
@@ -681,7 +682,7 @@ function applyShipEnv(mat) {
 
 // Mapa otoczenia (PMREM — 4 pipeline'y kompilowane synchronicznie przy generacji) RAZ, zaraz po gotowości urządzenia —
 // w menu, nie przy pierwszym materiale okrętu (dawniej na ekranie ładowania; gdy start gry się wydłużał — w grze).
-let _envSky = SHIP_ENV_SKY; // niebo odbić (shipLight3D.tsl.js: 'gra' | 'blender', ?statkiNiebo=1)
+const _envSky = SHIP_ENV_SKY; // niebo odbić (shipLight3D.tsl.js: 'gra' | 'blender', ?statkiNiebo=1)
 function startShipEnv() {
   if (_envPending || _env || !Core3D.ready?.then) return;
   _envPending = true;

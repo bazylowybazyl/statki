@@ -75,7 +75,9 @@ Oświetlenie wolumetryczne: sceny Blendera go nie mają (świat bez objętości)
 Zrzuty: `node scripts/webgpu/swiatlo-okretow-gra.mjs [--gleboko 1] --kadry gracz@0.5,gracz@1,tnPancernik@2 --warianty '<JSON>'`
 (render w workerze, wygląd ustawiany w module workera, świat na pauzie — warianty jednego kadru na tej samej pozie),
 katalogi `.tmp/swiatlo/final-gleboko` (głąb przestrzeni, słońce) i `.tmp/swiatlo/final-ziemia` (start przy Ziemi, cień planety).
-Warianty: A — dziś; B — proporcja (słońce × 1,5, wypełnienie × 0,45, odbicia × 1,5, AO na słońcu 0,6) + niebo Blendera;
+Warianty: A — dziś; B — proporcja (słońce × 1,5, wypełnienie × 0,45, odbicia × 1,5, AO na słońcu 0,6) + niebo Blendera (UWAGA: przełączanie
+nieba w biegu w narzędziu nie działało — wszystkie warianty na zrzutach miały DAWNE niebo; niebo Blendera ustawione od startu
+wartościami wprost przepalało kadłub na biało, po skali × 0,2 nieocenione);
 C — B + cień własny; D — C + słońce na modelach 35°; E — D + AgX.
 
 - W słońcu: B ≈ A o podobnej jasności, wyraźniejsze płyty i szczeliny; C dokłada cienie rzucane (wieża flagowca na pokład,
@@ -99,7 +101,8 @@ z prototypami wyłączonymi uniformami — CPU 2,94 / 2,76 ms kontra 2,63 / 2,88
 
 ## 6. Rekomendacja i decyzja
 
-Decyzja użytkownika (2026-12-03): „D lepiej wygląda” — wariant D jest domyślny (dawny wygląd: `?statkiSwiatlo=0`);
+Decyzja użytkownika (2026-12-03): „D lepiej wygląda” — wariant D jest domyślny (dawny wygląd: `?statkiSwiatlo=0`), z dawnym niebem
+odbić — takim, jakie miały oceniane zrzuty (niebo Blendera: `?statkiNiebo=1`, do oceny);
 „cień planety = czarno, kadłub czarny i oświetlany tylko przez światła własne” — osobna sesja (kadłub w cieniu planety).
 
 

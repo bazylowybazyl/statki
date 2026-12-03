@@ -66,7 +66,9 @@ else if (_q.cien === '0') _start.self = 0;
 _start.grid = _q.siatka === '1' ? 1 : 0;
 
 /** Niebo odbić mapy otoczenia okrętów: 'gra' (dawne) albo 'blender'. */
-export const SHIP_ENV_SKY = (_q.niebo === '0' || (_q.swiatlo === '0' && _q.niebo !== '1')) ? 'gra' : 'blender';
+// Domyślnie dawne niebo: wariant D oceniony przez użytkownika miał dawną mapę otoczenia (przełączanie nieba w biegu w narzędziu
+// nie działało). Niebo Blendera — tylko ?statkiNiebo=1 (próba, obrazu jeszcze nikt nie ocenił).
+export const SHIP_ENV_SKY = _q.niebo === '1' ? 'blender' : 'gra';
 
 const shared = (v) => uniform(v).setGroup(renderGroup);
 /** Wspólne uniformy światła modeli (grupa renderu — jeden zapis na render dla wszystkich materiałów). */
@@ -205,7 +207,9 @@ export function shipEnvColorNode(sky = SHIP_ENV_SKY) {
       // barwa mix((0,25; 0,30; 0,45), (1; 0,90; 0,78), gor) × (0,12 + 0,75 · gor).
       const g = clamp(d.z.add(0.6).div(1.5), 0.0, 1.0);
       const col = mix(vec3(0.25, 0.30, 0.45), vec3(1.0, 0.90, 0.78), g);
-      return col.mul(g.mul(0.75).add(0.12));
+      // × 0,2: siła mapy okrętów (envMapIntensity 3,5) mnoży i rozproszone, i odbicia — wartości Blendera wprost dawały
+      // ~5–10× jaśniejsze otoczenie niż dawne niebo (kadłub przepalony na biało, zwłaszcza w cieniu planety)
+      return col.mul(g.mul(0.75).add(0.12)).mul(0.2);
     })();
   }
   return Fn(() => {
