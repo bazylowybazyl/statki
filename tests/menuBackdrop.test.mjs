@@ -103,6 +103,17 @@ test('showcase: menu dostaje ring gry, release oddaje go z warstwami gry, bez wy
   assert.doesNotMatch(src, /createHaloRing|createArchRing/, 'tło nie buduje własnego ringu');
 });
 
+test('worker renderu: póki tło menu trzyma ring, strona gry (klatka zero) nie robi haloRings.update', () => {
+  // Klatka zero spod kurtyny (render(1, 0) w trybie worker) idzie PRZED lotem intro kampanii. Update ringów kamerą gry
+  // przestawiał ring tła na warstwy gry (pochylona kamera — tiltLayers), a renderBackdrop rysuje tylko
+  // MENU_BACKDROP_LAYER: lot w tle menu bez bryły ringu (2026-12-03). W trybie off render() rusza po stopMenuBackdrop.
+  const src = read('src/render/render.worker.js');
+  assert.equal(src.split('st.haloRings.update(').length - 1, 1, 'jedno wywołanie update ringów (renderPage)');
+  assert.match(src, /if \(!st\.menu\) st\.haloRings\.update\(/, 'update ringów tylko bez tła menu');
+  // op `stop`: ring wraca do gry (releaseShowcase w bd.stop) po zdjęciu st.menu — następna strona robi update
+  assert.match(src, /op === 'stop'\) \{\s*st\.menu = null;[\s\S]{0,80}bd\.stop\(\);/);
+});
+
 test('rozgrzewka pieczenia: HaloWorldMaps.init kompiluje TE SAME materiały bake’u na PRAWDZIWYCH celach przed pierwszym bake’iem', async () => {
   // Port WebGPU: klucz pipeline'u zależy od formatu celu (rgba16float / rgba8unorm / rgba32float),
   // więc kompilacja na kanwie nic nie daje; dawna scena rozgrzewki tła (createHaloBakeWarmup) usunięta.

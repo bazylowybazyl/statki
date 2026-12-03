@@ -75,6 +75,14 @@ dodaniu modułów (jedna para, maszyna wolniejsza) worker 107 kl/s ↔ off 50 fp
 - Statystyki dc / GPU w raportach harnessu są ze strony (w trybie worker nieaktualne) — RW-44: fasada z RET.
 - Core3D strony nadal istnieje (tło menu, rozgrzewka, pas strony piecze bank skał dla fizyki wydobycia) — dwa
   urządzenia GPU; RW-41 przeniesie tło menu i zasoby.
+- Lot intro kampanii w tle menu bez ringu Ziemi (2026-12-03, od pochylonej kamery 12-02): klatka zero gry
+  (`render(1, 0)`, przed `runStoryMenuFlight`) robiła w workerze `haloRings.update` kamerą gry, a ta przy pochyleniu
+  przestawia ring na warstwy passu `ringTilt` (12) i FG (2) — także ring wypożyczony tłu menu, które rysuje tylko
+  warstwę 9. Pomiar (`fabula`-podobny przebieg, 1280×720, `limitKlatek=30`): baza — w całym locie 41 siatek ringu na
+  warstwie 12, 34 na 2, 13 (Ziemia, niebo, elektrownia tła) na 9, w kadrze tylko elipsa i cień ringu na Ziemi;
+  po poprawce (`renderPage` bez update ringów, póki jest `st.menu`) — 88 / 88 na warstwie 9 jak w off, w grze ring na
+  warstwach pochylonej kamery; pipeline'y sync workera 0 w klatkach tła menu i pierwszych ~7 s gry (jak baza), błędów
+  konsoli 0. Reguła `menu`, strażnik `tests/menuBackdrop.test.mjs`.
 
 ## Do zrobienia (kolejność)
 1. Wyłączone w workerze (`RW_WORKER_DISABLED` w `render.worker.js`, komunikat w konsoli):
