@@ -4,8 +4,10 @@
 //   0: (kod, dx, dy, dz)   kod — `StanCiala.cialo` (−2 poza szablonem, −1 martwa, 0 okręt, k ≥ 1 wrak);
 //                          dx, dy — wgniecenie węzła (silnik, układ okrętu; martwa: ostatnie sprzed śmierci);
 //                          dz — FAŁD (reguła obrazu, niżej)
-//   1: (t, vx, vy, vz)     t — czas śmierci [s] (−1e4 = nigdy), prędkość kawałków w świecie dema [j/s]
-//   2: (c, s, tx, ty)      poza właściciela w chwili śmierci: punkt okrętu → świat dema
+//   1: (t, vx, vy, vz)     t — czas śmierci [s] (−1e4 = nigdy), prędkość kawałków w świecie dema [j/s]; ŻYWA komórka
+//                          z zerwanym pancerzem (stopnie zniszczenia, `fizyka/rany.js`) — chwila i prędkość zerwania
+//   2: (c, s, tx, ty)      poza właściciela w chwili śmierci (żywa z zerwanym pancerzem — w chwili zerwania): punkt
+//                          okrętu → świat dema
 //   3: (k, los, bryła, 0)  k — skala okrętu (`fizyka/skala.js`; 0 = skala 1): kawałki komórek lecą w świecie, ich
 //                          wysokość nad płaszczyzną i obrót mnoży shader przez k; los i nr bryły w tabeli brył — ZŁOM
 //                          (`fizyka/zlom.js`, pole `st.zlom`; bez niego 0, 0)
@@ -89,6 +91,7 @@ export function zapiszKomorki(st, out, baza, tmp, o = {}) {
   const sm = st.smierc, sp = st.smiercPoza;
   const skala = st.skala > 0 && st.skala !== 1 ? st.skala : 0;
   const zl = st.zlom && st.zlom.N === N ? st.zlom : null;
+  const zw = st.zerwanie || null, zp = st.zerwaniePoza || null;
   for (let k = 0; k < N; k++) {
     const o4 = (baza + k) * 16;
     const c = kod[k];
@@ -101,8 +104,15 @@ export function zapiszKomorki(st, out, baza, tmp, o = {}) {
     } else {
       out[o4 + 1] = ost[k * 2]; out[o4 + 2] = ost[k * 2 + 1]; out[o4 + 3] = 0;
     }
-    out[o4 + 4] = sm[k * 4]; out[o4 + 5] = sm[k * 4 + 1]; out[o4 + 6] = sm[k * 4 + 2]; out[o4 + 7] = sm[k * 4 + 3];
-    out[o4 + 8] = sp[k * 4]; out[o4 + 9] = sp[k * 4 + 1]; out[o4 + 10] = sp[k * 4 + 2]; out[o4 + 11] = sp[k * 4 + 3];
+    if (zw && c >= 0 && zw[k * 4] > -1e3) {
+      // STOPNIE ZNISZCZENIA (`fizyka/rany.js`): żywa komórka z zerwanym pancerzem — wiersze 1–2 niosą chwilę, prędkość
+      // i pozę zerwania (kopia odłamków rysuje odlatujące płyty tym samym torem co kawałki martwych komórek)
+      out[o4 + 4] = zw[k * 4]; out[o4 + 5] = zw[k * 4 + 1]; out[o4 + 6] = zw[k * 4 + 2]; out[o4 + 7] = zw[k * 4 + 3];
+      out[o4 + 8] = zp[k * 4]; out[o4 + 9] = zp[k * 4 + 1]; out[o4 + 10] = zp[k * 4 + 2]; out[o4 + 11] = zp[k * 4 + 3];
+    } else {
+      out[o4 + 4] = sm[k * 4]; out[o4 + 5] = sm[k * 4 + 1]; out[o4 + 6] = sm[k * 4 + 2]; out[o4 + 7] = sm[k * 4 + 3];
+      out[o4 + 8] = sp[k * 4]; out[o4 + 9] = sp[k * 4 + 1]; out[o4 + 10] = sp[k * 4 + 2]; out[o4 + 11] = sp[k * 4 + 3];
+    }
     out[o4 + 12] = skala; out[o4 + 13] = 0; out[o4 + 14] = 0; out[o4 + 15] = 0;
     if (zl && c < 0) zl.wiersz3(k, out, o4 + 12);
   }

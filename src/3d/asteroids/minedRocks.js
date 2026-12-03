@@ -43,6 +43,7 @@ import { MineralLayer, MineralMaterial } from './minerals.js';
 import { quatRotate, permanentUpdateRange, markLiveRange } from './tslCommon.js';
 import { ROCK_TYPES } from '../../game/asteroidRockKinds.js';
 import { rubbleCellCode } from '../../game/asteroidMining.js';
+import { bodyViewZ } from '../../render/miningTilt.js';
 
 export const MINED_ATLAS = Object.freeze([256, 256, 128]);
 const TOP = 64;
@@ -549,7 +550,7 @@ export class MinedRocks {
       // (do stropu warstwy skał) — kolejność jak w materiale skał pola.
       const outc = col.mul(S.exposure).toVar();
       if (S.volume) {
-        const v = S.volume.sample(vec3(P.xy, max(P.z, S.rockLayerTop)));
+        const v = S.volume.sampleAlong(P, max(P.z, S.rockLayerTop));
         outc.assign(outc.mul(v.a).add(v.rgb));
       }
       return vec4(max(outc, vec3(0.0)), 1.0);
@@ -561,7 +562,8 @@ export class MinedRocks {
   // --- Klatka -------------------------------------------------------------------
 
   /**
-   * @param {object} f { zoom, originX, originY (świat gry), camX, camY }
+   * @param {object} f { zoom, originX, originY (świat gry), camX, camY, tiltKx, tiltKy, tiltField } — tilt*: pochylona
+   *   kamera, przesunięcie obrazu jak skał pasa (ciało o −kotwica · k, okruch o kotwicę pola; src/render/miningTilt.js)
    */
   update(f) {
     const mining = this.mining;
@@ -593,6 +595,8 @@ export class MinedRocks {
     let cellsLeft = UPLOAD_CELLS_PER_FRAME;
     let t0 = 0;
     const o = this._o;
+    const tkx = f.tiltKx || 0, tky = f.tiltKy || 0;
+    const tiltOn = tkx !== 0 || tky !== 0;
     for (let i = 0; i < bodies.length; i++) {
       const body = bodies[i];
       let slot = this.slots.get(body);
@@ -612,7 +616,10 @@ export class MinedRocks {
       }
       if (slot.version < 0) continue;
       bodyOrigin(body, o);
-      const sx = o[0] - ox, sy = o[1] + oy, sz = o[2];
+      let sx = o[0] - ox, sy = o[1] + oy;
+      const sz = o[2];
+      // pochylona kamera: całe ciało (zewnętrze, wnętrze, minerały, cień) o −kotwica · (tkx, tky) — jak skała pasa
+      if (tiltOn) { const a = bodyViewZ(body); sx -= tkx * a; sy -= tky * a; }
       // Zewnętrze: LOD z promienia na ekranie.
       const rPx = body.r * f.zoom;
       const lod = pickRockLod(rPx, ROCK_LODS.length - 1);
@@ -667,6 +674,8 @@ export class MinedRocks {
       const p = pebbles[i];
       const r = this._pool[i] || (this._pool[i] = { id: 0, x: 0, y: 0, z: 0, r: 1, d: 2, shape: 0, type: 0, qx: 0, qy: 0, qz: 0, qw: 1, ax: 0, ay: 0, az: 1, spin: 0, phase: 0, sx: 1, sy: 1, sz: 0.9, seed: 0, alive: true });
       r.id = p.id; r.x = p.p[0]; r.y = -p.p[1]; r.z = p.p[2]; r.r = p.r; r.d = p.r * 2;
+      // pochylona kamera: okruch o kotwicę najbliższego ciała (osie gry: y w dół)
+      if (tiltOn && f.tiltField) { const a = f.tiltField.anchorAt(p.p[0], p.p[1]); r.x -= tkx * a; r.y += tky * a; }
       r.shape = p.shape; r.type = p.type; r.seed = p.seed;
       r.qx = p.q[0]; r.qy = p.q[1]; r.qz = p.q[2]; r.qw = p.q[3];
       recs.push(r);

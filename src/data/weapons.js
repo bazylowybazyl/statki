@@ -670,53 +670,6 @@ export const MASTER_WEAPONS = {
   }
 };
 
-// Ścieżki do ikon w interfejsie Mechanika
-export const WEAPON_ICON_PATHS = {
-  heavy_autocannon: 'assets/weapons/heavy_autocannon.svg',
-  railgun_mk1: 'assets/weapons/railgun.svg',
-  railgun_mk2: 'assets/weapons/railgun.svg',
-  vulcan_minigun: 'assets/weapons/heavy_autocannon.svg',
-  helios_laser: 'assets/weapons/railgun.svg',
-  armata_mk1: 'assets/weapons/armata.svg',
-  beam_continuous: 'assets/weapons/railgun.svg',
-  beam_pulse: 'assets/weapons/railgun.svg',
-  special_goliath_autocannon: 'assets/weapons/heavy_autocannon.svg',
-  special_plasma_gatling: 'assets/weapons/railgun.svg',
-  special_valkyrie_railgun: 'assets/weapons/railgun.svg',
-  special_yamato_cannon: 'assets/weapons/supercapitalmain.png',
-  hexlance_siege: 'assets/weapons/supercapitalmain.png',
-  death_ray: 'assets/weapons/supercapitalmain.png',
-  supernova_missile: 'assets/weapons/torpedo.svg',
-  siege_torpedo: 'assets/weapons/torpedo.svg',
-  siege_torpedo_mk2: 'assets/weapons/torpedo.svg',
-  torpedo_salvo: 'assets/weapons/torpedo.svg',
-  siege_railgun: 'assets/weapons/railgun.svg',
-  ciws_mk1: 'assets/weapons/ciws.svg',
-  ciws_mk2: 'assets/weapons/ciws.svg',
-  laser_pd_mk1: 'assets/weapons/laser_pd.svg',
-  flak_s: 'assets/weapons/flak.svg',
-  flak_m: 'assets/weapons/flak.svg',
-  flak_l: 'assets/weapons/flak.svg',
-  flak_capital: 'assets/weapons/flak.svg',
-  missile_rack: 'assets/weapons/missile_rack.svg',
-  fast_missile_rack: 'assets/weapons/missile_rack.svg',
-  roj_pod: 'assets/weapons/missile_rack.svg',
-  grad_launcher: 'assets/weapons/missile_rack.svg',
-  hydra_mirv: 'assets/weapons/missile_rack.svg',
-  // S/M/L variants reuse the family icons
-  tempest_ion_s: 'assets/weapons/railgun.svg',
-  tempest_ion_l: 'assets/weapons/railgun.svg',
-  helios_laser_s: 'assets/weapons/railgun.svg',
-  helios_lance_l: 'assets/weapons/railgun.svg',
-  gatling_s: 'assets/weapons/heavy_autocannon.svg',
-  heavy_autocannon_l: 'assets/weapons/heavy_autocannon.svg',
-  lance_rail_m: 'assets/weapons/railgun.svg',
-  lance_rail_l: 'assets/weapons/railgun.svg',
-  // Warianty rozmiarowe broni specjalnej — ikony rodziców
-  special_valkyrie_s: 'assets/weapons/railgun.svg',
-  special_valkyrie_m: 'assets/weapons/railgun.svg',
-  special_yamato_l: 'assets/weapons/supercapitalmain.png'
-};
 
 // ===========================================================================
 // TYP RAŻENIA I AMUNICJA

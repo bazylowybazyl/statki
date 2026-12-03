@@ -157,13 +157,13 @@ export const HD_PRESET_MOUNTS = Object.freeze({
   hasta: Object.freeze({ size: 'M', drop: Object.freeze([[-40, -25.2]]), list: Object.freeze([
     g('main', 74.8, -16, 'railgun_mk2'), g('main', -40, -25.2, 'railgun_mk2'), g('aux', 103.2, -11.7, 'laser_pd_mk1'), g('aux', -76.4, -50.8, 'laser_pd_mk1')
   ])}),
-  // bellator: 31 markerów edytora (31 gniazd), w tym 0 hangarów = wrota presetu
+  // bellator: 32 markerów edytora (32 gniazd), w tym 0 hangarów = wrota presetu
   bellator: Object.freeze({ size: 'L', drop: Object.freeze([[-100.5, -64]]), list: Object.freeze([
     g('main', 257.2, -59.1, 'railgun_mk2'), g('main', 234.6, -68.8, 'railgun_mk2'), g('main', 207.3, -80.5, 'railgun_mk2'), g('main', 193.7, -38.8, '', 'railgun_mk2'),
-    g('main', 12.1, -127.2, 'railgun_mk2'), g1('main', -34.1, -137.8, 'railgun_mk2'), g('main', -68.9, -127.7, 'railgun_mk2'), g('aux', 288.4, -41.5, 'laser_pd_mk1', ''),
-    g('aux', 217.8, -34.3, ''), g('aux', 129, -135.4, 'laser_pd_mk1', ''), g1('aux', 121.2, 44.2, 'laser_pd_mk1'), g('aux', 13.9, -171.4, '', 'laser_pd_mk1'),
-    g('aux', -104.4, -164.3, 'laser_pd_mk1', ''), g('aux', -173, -113.8, '', 'laser_pd_mk1'), g('aux', -271.9, 0, ''), g('missile', 32.8, -55.1, 'grad_launcher'),
-    g('missile', -100.5, -64, 'missile_rack')
+    g('main', 12.1, -127.2, 'railgun_mk2'), g1('main', -34.1, -137.8, 'railgun_mk2'), g('main', -68.9, -127.7, 'railgun_mk2'), g('special', -63.4, 0, 'special_yamato_l'),
+    g('aux', 288.4, -41.5, 'laser_pd_mk1', ''), g('aux', 217.8, -34.3, ''), g('aux', 129, -135.4, 'laser_pd_mk1', ''), g1('aux', 121.2, 44.2, 'laser_pd_mk1'),
+    g('aux', 13.9, -171.4, '', 'laser_pd_mk1'), g('aux', -104.4, -164.3, 'laser_pd_mk1', ''), g('aux', -173, -113.8, '', 'laser_pd_mk1'), g('aux', -271.9, 0, ''),
+    g('missile', 32.8, -55.1, 'grad_launcher'), g('missile', -100.5, -64, 'missile_rack')
   ])}),
   // citadella: 40 markerów edytora (5 duplikatów, 35 gniazd), w tym 10 hangarów = wrota presetu
   citadella: Object.freeze({ size: 'L', drop: Object.freeze([[-132, 0], [121, 0], [237, 0]]), list: Object.freeze([

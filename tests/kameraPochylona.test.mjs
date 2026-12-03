@@ -173,3 +173,21 @@ test('pochylenie DOMYŚLNE (40°, `?izo=0` — z góry); FG, planety i poświaty
     Core3D.tiltPasses = prev;
   }
 });
+
+test('ring „Halo” przy pochyleniu: pass ringTilt po kuli planety z ringiem, perspektywa, czysta głębia, bez czyszczenia koloru', async () => {
+  // Zgłoszenie usera 2026-12-03 („Ziemia zasłania ring”): w passie tła ring szedł PRZED kulą planety (pass ring-planet
+  // czyści głębię), a pochylona elipsa ringu wchodzi w koło tarczy — kula zamalowywała ring.
+  const { readFileSync } = await import('node:fs');
+  const core = readFileSync(new URL('../src/3d/core3d.js', import.meta.url), 'utf8');
+  const ring = readFileSync(new URL('../src/3d/haloRing/haloRingGame.js', import.meta.url), 'utf8');
+  assert.match(core, /export const RING_TILT_RENDER_LAYER = 12;/);
+  assert.match(core, /this\.renderPassRingTilt = makeScenePass\('ringTilt', 'planets', RING_TILT_RENDER_LAYER, false, false\);/);
+  const order = core.slice(core.indexOf('this._scenePasses = ['), core.indexOf('];', core.indexOf('this._scenePasses = [')));
+  assert.ok(order.indexOf('renderPassRingPlanets') < order.indexOf('renderPassRingTilt')
+    && order.indexOf('renderPassRingTilt') < order.indexOf('renderPassOrtho'), 'ringTilt po kuli, przed passem gry');
+  assert.match(core, /if \(pass === this\.renderPassRingTilt\) return activity\.ringTilt === true;/);
+  assert.match(core, /a\.ringTilt = false;/);
+  assert.match(ring, /tiltLayers: Object\.freeze\(\{ default: RING_TILT_RENDER_LAYER, fg: 2 \}\)/);
+  assert.match(ring, /const tiltRing = !lensBg && !free3d && tilt > 0 && Core3D\.tiltPasses === true;/);
+  assert.match(ring, /if \(tiltRing && typeof Core3D\.markRingTiltLayerActive === 'function'\) Core3D\.markRingTiltLayerActive\(\);/);
+});

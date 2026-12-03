@@ -18,7 +18,9 @@
 //        (wgniecenia, fałd, zawias brzegu dziury, kawałki zabitych komórek — opis niżej, przy FIZYKA); ?okrety=1 — bez
 //        drugiego pancernika; ?fizykaCiecie=1 — geometria pocięta liniami siatki komórek (bez kawałków); ?zlom=0 — dawny
 //        obraz zabitych komórek (płatki, które gasną) zamiast złomu przy ranie i brył-wraków (opis przy ZLOM); ?zlom=1 —
-//        złom i bryły rundy 1, ?zlom=2 — rundy 2 (domyślnie wygląd rundy 3 — opis przy ZLOM_STYL); ?fizykaZiarno=<n> — fizyka powtarzalna
+//        złom i bryły rundy 1, ?zlom=2…5 — rundy 2–5 (domyślnie ?zlom=6 — złom w pełnym 3D, opis przy ZLOM_STYL);
+//        ?zar=1 — dawny żar ran (domyślnie nowy: biały rdzeń → wiśnia, opis przy ZAR_DAWNY); ?iskry=0 — bez iskier
+//        (opis przy ISKRY); ?fizykaZiarno=<n> — fizyka powtarzalna
 //        (ten sam przebieg akcji = to samo zdarzenie co do komórki; A/B wyglądów);
 //        ?scena=masy — okręt 1 (ster) w skali 1,968 z masą i pancerzem Atlasa względem okrętu 2 = pancernik (Bellator)
 //        w skali 1; ?scena=masy2 — okręt 1 = pancernik w skali 1, okręt 2 = mały okręt (skala 0,41, masa 1/6, pancerz
@@ -50,6 +52,7 @@ import { KameraOkretu } from './statki-3d/obraz/kamera.js';
 import { utworzMaterialy, utworzMaterialyBryly, NASTAWY_ZYWE, BRYLY_NA_OKRET, KOMOREK_MAX } from './statki-3d/obraz/materialy.js';
 import { OkretObraz } from './statki-3d/obraz/okret.js';
 import { ZlomOkretu, LOS } from './statki-3d/fizyka/zlom.js';
+import { IskryObraz, iskryZeSmierci, iskryZeZgniotu, iskryZRan } from './statki-3d/obraz/iskry.js';
 
 // Generatory znane serwerowi Vite (lista z dysku — brak pliku nie daje żądania 404 w konsoli).
 const WARIANTY = import.meta.glob('./statki-3d/warianty/*/index.js');
@@ -186,9 +189,37 @@ const ZLOM = params.get('zlom') !== '0';
  * komórek = jeden arkusz, pokład ciągły przez granice komórek, 1–2 załamania, skręcenie, poszarpany obrys, jasna krawędź
  * cięcia; arkusze zachodzą na siebie jak kra — najnowszy przy czole, starsze głębiej i stromiej), nadmiar odlatuje jako
  * te same arkusze w układzie ofiary (idzie za jej raną): 20–60 j/s w bok wzdłuż czoła, gaśnie, chmura kończy się
- * 100–250 j. od rany (`fizyka/zlom.js`, STYL 5).
+ * 100–250 j. od rany (`fizyka/zlom.js`, STYL 5); ?zlom=5 — runda 5 (co do bitu); domyślnie (?zlom=6) — ZŁOM W PEŁNYM 3D:
+ * wszystko jak w stylu 5, ale to, co się odrywa (bryły broni i rozdarcia, stosy bez podpory, arkusze nadmiaru), leci jak
+ * w próżni — prędkość komórki w chwili oderwania + wyrzut od miejsca zderzenia w pełnej bryle kąta (wyraźnie w górę i w
+ * dół od płaszczyzny gry, z przewagą „na zewnątrz od żywej masy” i kierunku uderzenia), wielkość z energii zderzenia
+ * i odwrotnie do masy kawałka, koziołkowanie wokół trzech osi (∝ 1 / rozmiar), stała prędkość liniowa i kątowa — bez
+ * gaśnięcia i bez „opadania” (`fizyka/zlom.js`, STYL 6). Sterta przy ranie bez zmian.
  */
-const ZLOM_STYL = params.get('zlom') === '1' ? 1 : params.get('zlom') === '2' ? 2 : params.get('zlom') === '3' ? 3 : params.get('zlom') === '4' ? 4 : 5;
+const ZLOM_STYL = params.get('zlom') === '1' ? 1 : params.get('zlom') === '2' ? 2 : params.get('zlom') === '3' ? 3 : params.get('zlom') === '4' ? 4 : params.get('zlom') === '5' ? 5 : 6;
+/**
+ * ŻAR RAN (`obraz/materialy.js`, nastawy `zar*` w NASTAWY_ZYWE): domyślnie NOWY — brzeg rany to rozgrzany metal (biały
+ * rdzeń z bloomem, stygnie przez żółć i pomarańcz do wiśni w kilka sekund, nierówny: plamy, żyłki, migotanie; przekrój
+ * w plamach; słabszy żar rozdartych krawędzi odłamków i arkuszy); ?zar=1 — dawny żar (jedna pomarańczowa barwa, gaśnie
+ * w ~1 s). Jeden graf, wybór uniformem `zarNowy`.
+ */
+const ZAR_DAWNY = params.get('zar') === '1';
+/**
+ * ISKRY (`obraz/iskry.js`, tryb fizyki): snopy iskier z komórek, które giną — zgniot w styku (wzdłuż linii styku, w górę
+ * i w dół; gęściej i szybciej przy większej prędkości zderzenia), trafienie, cięcie, pęknięcie. Próżnia: prędkość komórki
+ * + wyrzut, lot po prostej, 0,3–1,5 s. Jedna partia instancji (pierścień 12 288). ?iskry=0 — bez iskier.
+ */
+const ISKRY = params.get('iskry') !== '0';
+/**
+ * STOPNIE ZNISZCZENIA KOMÓRKI (`fizyka/rany.js`, tryb fizyki; domyślnie włączone, ?rany=0 — dotychczasowy krater na
+ * wylot co do bitu): trafienie bronią z kraterem dokłada komórkom głębokość rany z profilu broni (środek głęboko,
+ * obrzeże płytko; kolejne trafienia sumują się). Stopień 1 — zerwany pancerz (płyty odlatują, widać kratownicę i
+ * systemy), 2 — wypalone wnętrze (zostaje kratownica), 3 — dziura na wylot (komórka ginie w fizyce jak dotąd). Komórki
+ * w stopniu 1–2 żyją. Taran, zgniot i cięcie (C) — bez zmian; scena pion — bez zmian. Każde trafienie ze stopniami
+ * pcha i wgniata kadłub (uderzenie bez krateru silnika — także bez zabitej komórki); ?ped=0 — bez tego (A/B).
+ */
+const RANY = params.get('rany') !== '0';
+const PED_RAN = params.get('ped') !== '0';
 /**
  * FIZYKA POWTARZALNA (?fizykaZiarno=<liczba>): silnik gry losuje (`Math.random` w src/game/hullBodies.js — rozrzut
  * odłamków, obrót wraków); na czas kroków, trafień, cięć i tworzenia ciał strona podmienia `Math.random` na generator
@@ -399,12 +430,14 @@ async function zbudujDane(gen) {
 async function przygotujFizyke(dane, daneFrachtowca = null) {
   kurtynaTekst('fizyka okrętu…');
   const t0 = performance.now();
-  const [{ utworzCialoOkretu, krokCial, maskaPancernikaWOknie }, { indeksNajblizszych, MASKA_PANCERNIKA }, P, { MapaWysokosci }, { StanObrazuSkali }, G, STYKM] = await Promise.all([
+  const [{ utworzCialoOkretu: utworzCialoSilnika, krokCial, maskaPancernikaWOknie }, { indeksNajblizszych, MASKA_PANCERNIKA }, P, { MapaWysokosci }, { StanObrazuSkali }, G, STYKM] = await Promise.all([
     import('./statki-3d/fizyka/cialo.js'), import('./statki-3d/fizyka/siatka.js'),
     import('./statki-3d/fizyka/przypiecie.js'), import('./statki-3d/fizyka/obrazStanu.js'), import('./statki-3d/fizyka/skala.js'),
     import('./statki-3d/fizyka/gladko.js'), import('./statki-3d/fizyka/styk.js')
   ]);
   STYKM.ustawStyk(STYK_START);
+  // stopnie zniszczenia komórek (opis przy RANY): każdy okręt sceny z tą samą opcją
+  const utworzCialoOkretu = (o = {}) => utworzCialoSilnika({ rany: RANY, ped: PED_RAN, ...o });
   // scena frachtowiec: wspólne okno maski obu okrętów i maski w nim (opis przy SCENA_FRACHT)
   let MM = null, infoFrachtowca = null;
   if (daneFrachtowca) {
@@ -677,6 +710,7 @@ async function main() {
     if (typeof u.value === 'number' && params.has(`m_${nazwa}`)) u.value = liczba(`m_${nazwa}`, u.value);
   }
   // …i żywych zniszczeń / złomu: ?z_<nastawa>=<liczba> (NASTAWY_ZYWE, np. ?z_osmalenie=0&z_zlomFalda=0.3)
+  materialy.nastawyZywe.zarNowy.value = ZAR_DAWNY ? 0 : 1;
   for (const [nazwa, u] of Object.entries(materialy.nastawyZywe)) {
     if (typeof u.value === 'number' && params.has(`z_${nazwa}`)) u.value = liczba(`z_${nazwa}`, u.value);
   }
@@ -782,6 +816,25 @@ async function main() {
   hak.bounds = { min: okret.bounds.min.slice(), max: okret.bounds.max.slice() };
   hak.semantyka = dane.semantyka || null;
   hak.model = dane.raport || null;          // raport adaptera modelu GLB (mapowanie materiałów, trójkąty przed i po podziale)
+  // — iskry (tryb fizyki, opis przy ISKRY): jedna partia instancji w grupie okrętu 1 (obrót kursu kadru), przesunięcie
+  //   ramy obrazu i zegar co klatkę (`pozyFizyki`); w scenie przed kompilacją (pipeline gotowy przed pierwszą iskrą)
+  const iskry = fiz && ISKRY ? new IskryObraz() : null;
+  if (iskry) { okret.grupa.add(iskry.siatka); iskry.ustawRame(fiz.rama); }
+  /**
+   * Iskry okrętu o (wołać zaraz po `stan()` / przeliczeniu skali): z komórek, które zginęły od poprzedniego `stan()`,
+   * a w kroku fizyki (`krok` — gładki obraz: stan po każdym kroku) także ze zgniotu bez śmierci (fałdowanie w styku).
+   */
+  function iskryOkretu(o, krok = false) {
+    if (!iskry || o.bryla || !o.sto) return;
+    const g = o.geom;
+    if (o.sto.liczbaNowych > 0) iskryZeSmierci(iskry.pula, o.sto, g ? g.zMinKom : null, g ? g.zMaxKom : null);
+    // stopnie zniszczenia: snop przy każdej zmianie stopnia (zerwany pancerz, wypalone wnętrze)
+    if (o.sto.liczbaNowychRan > 0) iskryZRan(iskry.pula, o.sto, g ? g.zMinKom : null, g ? g.zMaxKom : null);
+    if (krok && o.sto.przesun) {
+      if (!o.iskryPrev) o.iskryPrev = new Float32Array(o.sto.nx * o.sto.ny * 2).fill(NaN);
+      iskryZeZgniotu(iskry.pula, o.sto, o.iskryPrev, g ? g.zMinKom : null, g ? g.zMaxKom : null, o.st.czasPrzed - fiz.G.POL_KROKU, 1 / FIZYKA_HZ);
+    }
+  }
 
   // — post: pass (MSAA 4) → siatka HDR → bloom gry → ACES gry → sRGB (+ dither ±0,5 / 255 przeciw pasmom na płytach)
   const pipeline = new THREE.RenderPipeline(renderer);
@@ -1047,6 +1100,7 @@ async function main() {
       aktualizujRame();
       const czas = fiz.okrety[0].st.czas + (fiz.auto ? fiz.akum : 0);
       materialy.czas.value = czas;
+      if (iskry) { iskry.ustawRame(fiz.rama); iskry.aktualizuj(czas); }
       let zm = false;
       for (const o of fiz.okrety) if (o.zlom) o.zlom.budzet(czas, wKadrzeSwiata);
       for (const o of fiz.okrety) if (o.obraz.ustawPozy(fiz.rama, czas)) zm = true;
@@ -1057,6 +1111,7 @@ async function main() {
     aktualizujRame();
     const czas = zegarObrazu(alfa);
     materialy.czas.value = czas;
+    if (iskry) { iskry.ustawRame(fiz.rama); iskry.aktualizuj(czas); }
     let zm = false;
     // budżet brył-wraków: ponad budżetem znikają najstarsze, tylko poza kadrem
     for (const o of fiz.okrety) if (o.zlom) o.zlom.budzet(czas, wKadrzeSwiata);
@@ -1072,6 +1127,7 @@ async function main() {
     const t0 = performance.now();
     for (const o of fiz.okrety) {
       o.st = o.cialo.stan(); o.sto = o.tlumacz ? o.tlumacz.przelicz(o.st) : o.st;
+      iskryOkretu(o);
       // złom: losy komórek zabitych od poprzedniego stan(); przejścia od pola wgnieceń obrazu ostatniej klatki
       if (o.zlom) o.zlom.aktualizuj(o.sto, o.hist ? o.wgn : null, materialy.czas.value);
       if (o.hist) o.hist.zapisz(o.sto, false);     // akcja bez kroku: podmiana ostatniego wpisu historii
@@ -1127,12 +1183,24 @@ async function main() {
     let ms;
     losFizykiWl();
     try { ms = fiz.krokCial(_ciala, dt); } finally { losFizykiWyl(); }
+    // złom stylu 6: energia styku = prędkość względna okrętów (ciała 0) w styku, szczyt gasnący ~1 s
+    if (ZLOM_STYL === 6 && fiz.okrety.length > 1) {
+      const styk = fiz.STYKM.kontaktyKroku() > 0, ka = Math.exp(-dt / 1.0);
+      let rel = 0;
+      const a = fiz.okrety[0].cialo.okret, b = fiz.okrety[1].cialo.okret;
+      if (styk && a && b) {
+        const dx = (Number(a.vx) || 0) - (Number(b.vx) || 0), dy = (Number(a.vy) || 0) - (Number(b.vy) || 0);
+        rel = Math.sqrt(dx * dx + dy * dy);
+      }
+      for (const o of fiz.okrety) if (o.zlom) o.zlom.energiaStyku = Math.max(o.zlom.energiaStyku * ka, rel);
+    }
     fiz.perf.kroki++; fiz.perf.silnikMs += ms;
     if (ms > fiz.perf.maxKrokMs) fiz.perf.maxKrokMs = ms;
     // gładki obraz: stan i historia wgnieceń po KAŻDYM kroku (także kilku na klatkę); śmierci komórek w czasie tego kroku
     if (GLADKO) {
       for (const o of fiz.okrety) {
         o.st = o.cialo.stan(); o.sto = o.tlumacz ? o.tlumacz.przelicz(o.st) : o.st;
+        iskryOkretu(o, true);
         if (o.zlom) o.zlom.aktualizuj(o.sto, o.hist ? o.wgn : null, materialy.czas.value);
         if (o.hist) o.hist.zapisz(o.sto, true);
       }
@@ -1166,7 +1234,7 @@ async function main() {
     let wynik;
     if (bron === 'ciecie') wynik = { ciecie: true, zabite: zLosemFizyki(() => rzazPrzez(i, k, x)) };
     else { fiz.okrety[i].cialo.naSwiat(k, x, y, _sw); wynik = zLosemFizyki(() => fiz.okrety[i].cialo.traf(_sw[0], _sw[1], bron, { sonda: SONDA_KLIKU * sk })); }
-    fiz.ostatni = { bron, okret: i, cialo: k, x: Math.round(x), y: Math.round(y), zabite: wynik.zabite };
+    fiz.ostatni = { bron, okret: i, cialo: k, x: Math.round(x), y: Math.round(y), zabite: wynik.zabite, ...(wynik.stopnie ? { stopnie: wynik.stopnie } : {}) };
     stanDoObrazu();
     return wynik;
   }
@@ -1183,6 +1251,8 @@ async function main() {
       if (o.hist) o.hist.ile = 0;                     // nowe ciało: historia wgnieceń od zera
     }
     listaCial();
+    if (iskry) iskry.wyczysc();
+    for (const o of fiz.okrety) { if (o.zlom) o.zlom.energiaStyku = 0; if (o.iskryPrev) o.iskryPrev.fill(NaN); }
     fiz.akum = 0;
     fiz.ster.ciag = 0; fiz.ster.obrot = 0; fiz.ster.aktywny = false;
   }
@@ -1440,7 +1510,9 @@ async function main() {
         }
         const w = zLosemFizyki(() => c.traf(p[0], p[1], bron, o));
         stanDoObrazu();
-        return { okret: i, nr: w.nr, zabite: w.zabite, krater: Math.round(w.krater * 10) / 10 };
+        const r = { okret: i, nr: w.nr, zabite: w.zabite, krater: Math.round(w.krater * 10) / 10 };
+        if (w.stopnie) { r.stopnie = w.stopnie; r.promien = Math.round(w.promien * 10) / 10; }
+        return r;
       },
       tnij(x0, y0, x1, y1, opc = {}) {
         fiz.auto = false;
@@ -2037,12 +2109,15 @@ async function main() {
       }
       let martwe = 0;
       for (const v of st.cialo) if (v === -1) martwe++;
+      // stopnie zniszczenia: żywe komórki w stopniu 1 i 2 (martwe — stopień 3)
+      let rany = null;
+      if (st.stopien) { rany = { s1: 0, s2: 0 }; for (let k = 0; k < st.cialo.length; k++) if (st.cialo[k] >= 0) { if (st.stopien[k] === 1) rany.s1++; else if (st.stopien[k] === 2) rany.s2++; } }
       const ost = o.obraz.statystyki();
       const b0 = o.cialo.okret.beamHull?.body;
       return {
         okret: i + 1, bryla: !!o.bryla, zawieszenie: o.bryla ? !!o.cialo.zawieszenie : undefined, licz: o.bryla ? { ...o.cialo.licz } : undefined,
         skala: o.cialo.skala, profil: o.cialo.profil, masa: b0 ? Math.round(b0.mass) : null, szablon: o.cialo.szablon.reduce((p, q) => p + q, 0),
-        krok: st.krok, wersja: st.wersja, liczbaCial: st.liczbaCial, komorkiCial: komorkiCial(st), martwe, ciala,
+        krok: st.krok, wersja: st.wersja, liczbaCial: st.liczbaCial, komorkiCial: komorkiCial(st), martwe, rany, ciala,
         zgniotMax: Math.round(o.obraz.gMax * 1000) / 1000,
         kopieWrakow: ost.kopieWrakow, kopieWidoczne: ost.kopieWidoczne, wrakiWidoczne: ost.wrakiWidoczne, wrakiBezSlotu: ost.wrakiBezSlotu,
         rysowane: ost.rysowane, zlom: o.zlom && !o.bryla ? o.zlom.podsumowanie() : null
@@ -2054,7 +2129,8 @@ async function main() {
       stan: 'ok', ...fiz.info, krok: o0.krok, czas: Math.round(fiz.okrety[0].st.czas * 1000) / 1000, wersja: o0.wersja,
       liczbaCial: o0.liczbaCial, komorkiCial: o0.komorkiCial, ciala: o0.ciala, okrety,
       auto: fiz.auto, bron: fiz.bron, cel: fiz.cel, ostatni: fiz.ostatni || null, taranuje: fiz.taranuje + 1,
-      gladko: GLADKO, pilot: PILOT, zlomWlaczony: ZLOM, styk: fiz.styk, stykNazwa: fiz.STYKM.WARIANTY_STYKU[fiz.styk].nazwa,
+      gladko: GLADKO, pilot: PILOT, zlomWlaczony: ZLOM, zlomStyl: ZLOM_STYL, zarNowy: materialy.nastawyZywe.zarNowy.value, rany: RANY,
+      iskry: iskry ? { emitowane: iskry.pula.licz.emitowane, instancje: iskry.siatka.geometry.instanceCount } : null, styk: fiz.styk, stykNazwa: fiz.STYKM.WARIANTY_STYKU[fiz.styk].nazwa,
       etykietaStyku: (document.getElementById('o-styk') || {}).textContent || null,
       rama: { sledz: fiz.sledz, srodek: !!fiz.srodek, x: -fiz.rama.tx, y: -fiz.rama.ty }, ster: { ...fiz.ster },
       kopieWrakow: o0.kopieWrakow, kopieWidoczne: o0.kopieWidoczne, wrakiWidoczne: o0.wrakiWidoczne, wrakiBezSlotu: o0.wrakiBezSlotu,

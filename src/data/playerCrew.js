@@ -15,6 +15,8 @@
 
 /** Skład załogi kadłuba gracza (osoby) — od niego liczy się obsada okrętu. */
 export const PLAYER_CREW_COMPLEMENT = Object.freeze({
+  // Flagowiec — okręt startowy od 2026-12-02 w miejsce Atlasa: skład i kabiny Atlasa (gracz gra jak dotąd).
+  flagship: 260,
   atlas: 260,
   frigate: 40,
   corvus: 40,
@@ -59,6 +61,7 @@ export const PASSENGER_CABINS = Object.freeze({
 
 /** Pojemność kabin kadłuba (osoby). Kadłub spoza tabeli albo 0 — gniazda nie ma (fregaty). */
 export const HULL_PASSENGER_CABINS = Object.freeze({
+  flagship: 300,
   atlas: 300,
   destroyer: 40,
   pirate_destroyer: 40,

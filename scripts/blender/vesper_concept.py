@@ -2,7 +2,7 @@
 
 Blender 5.0 command:
   blender --background --factory-startup --python scripts/blender/vesper_concept.py
-  Optional: -- --out assets/ships3d/vesper_concept_v1 --samples 64
+  Optional: -- --out .tmp/ships3d/vesper_concept_v1 --samples 64
 Axes: +X bow, +Z dorsal. Shapes, materials and tools are defined in this file.
 """
 import bpy
@@ -16,7 +16,7 @@ from mathutils import Vector, Matrix
 ARGS = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
 def option(key, default):
     return ARGS[ARGS.index(key)+1] if key in ARGS else default
-OUT = os.path.abspath(option('--out', 'assets/ships3d/vesper_concept_v1'))
+OUT = os.path.abspath(option('--out', '.tmp/ships3d/vesper_concept_v1'))
 SAMPLES = int(option('--samples', '64'))
 DESIGN_NAME = 'VESPER / expedition vessel'
 SOURCE_FILE = 'scripts/blender/vesper_concept.py'

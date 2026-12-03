@@ -194,6 +194,18 @@ export const BRIDGE_LAYOUT_PROPOSALS = Object.freeze({
     }),
     defaultVariant: 'standard'
   }),
+  // Flagowiec TN (2026-12-02, model z Blendera flagowiec-tn; sprite z rzutu 3200 × 960, 2 px/j.): pokład mostka na wieży
+  // nadbudówki z wizjerem dookoła (raport eksportu: środek x −450 j.) — strefa na bloku nadbudówki.
+  terran_flagship: Object.freeze({
+    label: 'Flagowiec',
+    windowColor: '#e4f3ff',
+    variants: Object.freeze({
+      standard: Object.freeze([
+        Object.freeze({ id: 'mostek', label: 'Mostek', role: 'primary', x: -900, y: 0, w: 200, h: 160, rot: 0, level: 6 })
+      ])
+    }),
+    defaultVariant: 'standard'
+  }),
   // --- Piraci (rodzina Iron Skull) ---
   pirate_frigate: Object.freeze({
     label: 'Iron Skull — fregata',

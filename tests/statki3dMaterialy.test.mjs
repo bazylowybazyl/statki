@@ -223,7 +223,9 @@ test('statki3d/materiały: pancerz — pochodne raz i przed haszami, wzór bez g
   const poczatekWzoru = kod.search(/\bs3dZywe\s*=[^=]/);
   assert.ok(poczatekWzoru > 0 && poczatekWzoru < koniecWzoru, 'żywe zniszczenia przed wzorem');
   const zywe = kod.slice(0, poczatekWzoru);
-  assert.ok(!/\bdpd[xy]\s*\(|\bif\s*\(/.test(zywe), 'żywe zniszczenia bez pochodnych i gałęzi');
+  assert.ok(!/\bdpd[xy]\s*\(/.test(zywe), 'żywe zniszczenia bez pochodnych');
+  // jedyna gałąź: bramka stopni zniszczenia (`fizyka/rany.js`) — poza raną reszta członów ran się nie liczy (koszt GPU)
+  assert.ok((zywe.match(/\bif\s*\(/g) || []).length <= 1, 'żywe zniszczenia: najwyżej jedna gałąź (bramka stopni zniszczenia)');
   const wzor = kod.slice(poczatekWzoru, koniecWzoru);
   // pochodne ekranu RAZ (współrzędna wzoru, pozycja, odległość od krawędzi płyty — po jednej parze dpdx / dpdy),
   // wszystkie przed pierwszym floor / fract (wiersze paneli), szumem i smoothstep

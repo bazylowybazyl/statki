@@ -102,7 +102,7 @@ export function createScanOverlay() {
     },
     get count() { return states.size; },
     /**
-     * view: { W, H, time, ship, project(x, y, out), circle?(x, y, r) → { x, y, r } | null (kamera z góry),
+     * view: { W, H, time, ship, project(x, y, out), circle?(x, y, r) → { x, y, r, ys } | null (kamera ortho; ys — skala pionowa płaszczyzny, cos pochylenia),
      *   halfExtents(entity, out), describe(entity) → { title, sub }, trackNo(entity), hidden(entity),
      *   ownLabel(entity) — byt ma własny podpis (cel misji), blockedRects — panele HUD }
      */
@@ -124,6 +124,8 @@ export function createScanOverlay() {
           const c = view.circle ? view.circle(ping.x, ping.y, rr) : null;
           ctx.globalCompositeOperation = 'lighter';
           if (c && c.r > 2) {
+            // pochylona kamera: okrąg płaszczyzny to elipsa o półosi pionowej r · ys
+            const ys = c.ys > 0 && c.ys < 1 ? c.ys : 1;
             const band = Math.min(140, Math.max(40, c.r * 0.12));
             const inner = Math.max(0, c.r - band);
             // Okrąg dalej niż ~8 ekranów: gradient na tak wielkim promieniu bywa niedokładny — sam brzeg.
@@ -134,14 +136,27 @@ export function createScanOverlay() {
               g.addColorStop(1, radarColor(RADAR_RGB.ping, 0.13 * fade));
               ctx.fillStyle = g;
               ctx.beginPath();
-              ctx.arc(c.x, c.y, c.r, 0, TAU);
-              ctx.arc(c.x, c.y, inner, 0, TAU, true);
-              ctx.fill();
+              if (ys === 1) {
+                ctx.arc(c.x, c.y, c.r, 0, TAU);
+                ctx.arc(c.x, c.y, inner, 0, TAU, true);
+                ctx.fill();
+              } else {
+                // gradient i pierścień w osiach płaszczyzny (skala pionowa); samo wypełnienie — skala nie zmienia grubości linii
+                ctx.save();
+                ctx.translate(c.x, c.y);
+                ctx.scale(1, ys);
+                ctx.translate(-c.x, -c.y);
+                ctx.arc(c.x, c.y, c.r, 0, TAU);
+                ctx.arc(c.x, c.y, inner, 0, TAU, true);
+                ctx.fill();
+                ctx.restore();
+              }
             }
             ctx.strokeStyle = radarColor(RADAR_RGB.ping, 0.14 * fade);
             ctx.lineWidth = 6;
             ctx.beginPath();
-            ctx.arc(c.x, c.y, c.r, 0, TAU);
+            if (ys === 1) ctx.arc(c.x, c.y, c.r, 0, TAU);
+            else ctx.ellipse(c.x, c.y, c.r, c.r * ys, 0, 0, TAU);
             ctx.stroke();
             ctx.strokeStyle = radarColor(RADAR_RGB.ping, 0.85 * fade);
             ctx.lineWidth = 1.5;
@@ -150,7 +165,9 @@ export function createScanOverlay() {
             ctx.lineWidth = 1;
             ctx.setLineDash([2, 10]);
             ctx.beginPath();
-            ctx.arc(c.x, c.y, Math.max(1, c.r - 14), 0, TAU);
+            const rIn = Math.max(1, c.r - 14);
+            if (ys === 1) ctx.arc(c.x, c.y, rIn, 0, TAU);
+            else ctx.ellipse(c.x, c.y, rIn, Math.max(1, c.r * ys - 14), 0, 0, TAU);
             ctx.stroke();
             ctx.setLineDash([]);
           } else if (!c) {

@@ -137,8 +137,10 @@ export const CARGO_BAY_HULLS = Object.freeze({
     label: 'Bellator', family: 'terra', sprite: 'src/assets/ships/terranbattleship.png', png: { w: 1158, h: 714 },
     renderLength: 624, profile: 'terran_battleship', editorKey: 'battleship', bridgeKey: 'battleship',
     cargoToday: 150, todayNote: 'cargoCap gracza',
-    // Rynna grzbietowa przed mostkiem — skrzydła chowają się pod pancerz skrzydeł kadłuba.
-    bays: [bay({ id: 'rynna', label: 'Rynna grzbietowa', x: 140, y: 0, w: 560, h: 72, door: 'pocket', module: { ny: 2, nz: 2 } })]
+    // Rynna grzbietowa przed mostkiem — skrzydła chowają się pod pancerz skrzydeł kadłuba. Od 2026-12-02 zaczyna się przed
+    // wielką wieżą w osi (model z Blendera: wieża główna na dobudówce nadbudówki, x −58 j. → Yamato L, gniazdo special
+    // `m_yamato_l` w −112 px) — dawniej −140…420 px, teraz −20…420 px.
+    bays: [bay({ id: 'rynna', label: 'Rynna grzbietowa', x: 200, y: 0, w: 440, h: 72, door: 'pocket', module: { ny: 2, nz: 2 } })]
   }),
   terran_carrier: hull({
     label: 'Citadella', family: 'terra', sprite: 'src/assets/ships/terrancarrier.png', png: { w: 1672, h: 941 },

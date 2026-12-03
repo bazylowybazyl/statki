@@ -19,7 +19,6 @@ import { weaponRecoil, weaponShake } from './weaponFeel.js';
 import { weaponRangeFor, weaponSpeedMul } from './shipModifiers.js';
 // Losowość wizualiów (zadanie 23): nie zużywają Math.random gry — przebieg rozgrywki nie zależy od obrazu. Strumień GRY
 // (RW-20: liczone na wątku głównym — osobny ciąg od strumienia renderu fxRandom).
-import { fxRandomGame } from './fxRandomGame.js';
 import { dryDockSegmentHit } from './story/shipyardLayout.js';
 
 // Nośniki (src/game/carrierVelocity.js): lufa okrętu — ładowanie, rozbłysk,
@@ -31,22 +30,12 @@ const _muzzleCarrier = createCarrier();
 const _targetCarrier = createCarrier();
 const _dockHit = { t: 0, x: 0, y: 0, chunk: null };
 
-const VFX_CONFIG = {
-    newMinSize: 2.0,
-    newMaxSize: 5.0,
-    oldMinSize: 0.5,
-    oldMaxSize: 1.5,
-    colors: ['#ffffff', '#d0eaff', '#85c1ff', '#4a90e2']
-};
-
-const localParticles = [];
 const hexlanceProjectiles = [];
 // Rzaz pocisku z pędem (HullBodies.cutSegment, 2026-09-29): odłamki i odcięte części lecą wzdłuż toru.
 const HEXLANCE_CUT_OPTS = Object.freeze({ push: true });
 // Obrażenia jednego pocisku w stacji (tarcza, potem kadłub): budynek stoczni fabuły (16 000 + tarcza 4 000)
 // pada od dwóch salw Atlasa.
 export const HEXLANCE_STATION_DAMAGE = 6000;
-let globalTime = 0;
 const HEXLANCE_DEF = MASTER_WEAPONS?.hexlance_siege || {};
 
 function getHexlanceStat(key, fallback) {
@@ -99,86 +88,6 @@ function getActiveMounts(ship) {
     return [];
 }
 
-class MainSpark {
-    constructor(x, y, vx, vy) {
-        this.x = x; this.y = y;
-        const baseAngle = Math.atan2(vy, vx);
-        const spread = (fxRandomGame.next() - 0.5) * 2.5; 
-        const angle = baseAngle + spread;
-        const frameSpeed = fxRandomGame.next() * 8 + 2; 
-        const worldSpeed = frameSpeed * 60; 
-        this.vx = Math.cos(angle) * worldSpeed;
-        this.vy = Math.sin(angle) * worldSpeed;
-        this.life = 1.0; 
-        this.decay = fxRandomGame.next() * 0.05 + 0.02; 
-        this.decayPerSec = this.decay * 60;
-        this.size = VFX_CONFIG.newMinSize + fxRandomGame.next() * (VFX_CONFIG.newMaxSize - VFX_CONFIG.newMinSize);
-        this.color = VFX_CONFIG.colors[Math.floor(fxRandomGame.next() * VFX_CONFIG.colors.length)];
-    }
-    update(dt) {
-        this.x += this.vx * dt;
-        this.y += this.vy * dt;
-        const friction = Math.pow(0.9, dt * 60);
-        this.vx *= friction;
-        this.vy *= friction;
-        this.life -= this.decayPerSec * dt;
-    }
-    draw(ctx, camera, worldToScreen) {
-        if (this.life <= 0) return;
-        const s = worldToScreen(this.x, this.y, camera);
-        ctx.save();
-        ctx.globalAlpha = Math.max(0, this.life); 
-        ctx.fillStyle = this.color;
-        ctx.shadowBlur = 8 * camera.zoom;
-        ctx.shadowColor = this.color;
-        const drawSize = Math.max(0.5, this.size * camera.zoom);
-        ctx.fillRect(s.x - drawSize/2, s.y - drawSize/2, drawSize, drawSize); 
-        ctx.restore();
-    }
-}
-
-class BgSpark {
-    constructor(x, y, vx, vy) {
-        this.x = x; this.y = y; this.vx = vx; this.vy = vy;
-        this.life = 0.2 + fxRandomGame.next() * 0.3; 
-        this.maxLife = this.life;
-        const bgColors = ['#ffffff', '#e0f7fa', '#85c1ff'];
-        this.color = bgColors[Math.floor(fxRandomGame.next() * bgColors.length)];
-        this.size = VFX_CONFIG.oldMinSize + fxRandomGame.next() * (VFX_CONFIG.oldMaxSize - VFX_CONFIG.oldMinSize);
-        this.drag = 0.90 + fxRandomGame.next() * 0.06;
-        this.curve = (fxRandomGame.next() - 0.5) * 6.0;
-    }
-    update(dt) {
-        if (this.curve) {
-            const angle = this.curve * dt;
-            const cos = Math.cos(angle); const sin = Math.sin(angle);
-            const nvx = this.vx * cos - this.vy * sin;
-            const nvy = this.vx * sin + this.vy * cos;
-            this.vx = nvx; this.vy = nvy;
-        }
-        this.x += this.vx * dt; this.y += this.vy * dt;
-        const friction = Math.pow(this.drag, dt * 60);
-        this.vx *= friction; this.vy *= friction;
-        this.life -= dt;
-    }
-    draw(ctx, camera, worldToScreen) {
-        if (this.life <= 0) return;
-        const s = worldToScreen(this.x, this.y, camera);
-        const speedPerSec = Math.hypot(this.vx, this.vy);
-        const speedPerFrame = speedPerSec / 60; 
-        const trailLen = Math.min(speedPerFrame * 3.5, 60) * camera.zoom; 
-        const angle = Math.atan2(this.vy, this.vx);
-        const dx = Math.cos(angle) * trailLen;
-        const dy = Math.sin(angle) * trailLen;
-        ctx.save();
-        ctx.globalAlpha = (this.life / this.maxLife);
-        ctx.strokeStyle = this.color;
-        ctx.lineWidth = Math.max(1, this.size * camera.zoom); 
-        ctx.lineCap = 'round';
-        ctx.beginPath(); ctx.moveTo(s.x - dx, s.y - dy); ctx.lineTo(s.x, s.y); ctx.stroke();
-        ctx.restore();
-    }
-}
 
 function rotate(v, angle) {
     const c = Math.cos(angle); const s = Math.sin(angle);
@@ -201,19 +110,6 @@ function getMuzzlePos(ship, cannonIndex) {
     };
 }
 
-function spawnChargeEffect(targetPos) {
-    if (window.spawnParticle) {
-        const angle = fxRandomGame.next() * Math.PI * 2;
-        const dist = 40 + fxRandomGame.next() * 50; 
-        const startX = targetPos.x + Math.cos(angle) * dist;
-        const startY = targetPos.y + Math.sin(angle) * dist;
-        const life = 0.2 + fxRandomGame.next() * 0.15;
-        const speed = dist / life; 
-        const vx = -Math.cos(angle) * speed;
-        const vy = -Math.sin(angle) * speed;
-        window.spawnParticle({ x: startX, y: startY }, { x: vx, y: vy }, life, '#cceeff', 1.5 + fxRandomGame.next() * 1.5, false);
-    }
-}
 
 function fireSingleMount(ship, cannonIndex) {
     const m = getMuzzlePos(ship, cannonIndex);
@@ -253,20 +149,6 @@ function fireSingleMount(ship, cannonIndex) {
         // wystrzale zostaje dziura długości jednej klatki lotu (200 jednostek).
         proj.slug = RenderCommands.writer.hexlanceBegin(m.x, m.y, proj.vx, proj.vy, carrier.vx, carrier.vy);
     }
-    // Cały stary rozbłysk 2D — biała cząstka kanwy, pierścień uderzeniowy
-    // i iskry — zostaje WYŁĄCZNIE jako zapas, gdy warstwa 3D jest niedostępna.
-    // Recepta z dema ma własną flarę, krzyż i lancę plazmy w tym samym
-    // punkcie; kanwa dokładała pod nią drugą białą plamę i obręcz.
-    if (fx3d) return;
-    if (window.spawnParticle) window.spawnParticle({ x: m.x, y: m.y }, { x: m.dir.x * 50, y: m.dir.y * 50 }, 0.08, '#ffffff', 60, true);
-    if (window.spawnShockwave) window.spawnShockwave(m.x, m.y, { maxR: 80, maxLife: 0.12, w: 4, color: 'rgba(133, 193, 255,' });
-    for(let i=0; i<12; i++) localParticles.push(new MainSpark(m.x, m.y, m.dir.x, m.dir.y));
-    for (let i = 0; i < 60; i++) {
-        const spread = (fxRandomGame.next() - 0.5) * 1.4;
-        const sparkAngle = angle + spread;
-        const speed = 1000 + fxRandomGame.next() * 1500;
-        localParticles.push(new BgSpark(m.x, m.y, Math.cos(sparkAngle) * speed + ship.vel.x, Math.sin(sparkAngle) * speed + ship.vel.y));
-    }
 }
 
 // Seria z danych broni (zadanie 18-B, PROJEKT-BRONI §2.5, §5 p. 3): `burstCount` strzałów
@@ -302,7 +184,6 @@ export function tryFireSuperweapon(ship) {
 
 export function updateSuperweapon(dt, ship, aimPos) {
     syncSuperweaponProfile(ship);
-    globalTime += dt;
     if (superweaponState.recoilOffset > 0) {
         superweaponState.recoilOffset = Math.max(0, superweaponState.recoilOffset - superweaponState.recoilRecovery * dt);
     }
@@ -322,7 +203,6 @@ export function updateSuperweapon(dt, ship, aimPos) {
             if (RenderCommands.ready) {
                 RenderCommands.writer.hexlanceCharge(m.x, m.y, m.dir.x, m.dir.y, dt, chargeU, writeCarrier(ship, m.x, m.y, false, _muzzleCarrier), i);
             }
-            else for(let k=0; k<3; k++) spawnChargeEffect(m);
         }
 
         if (superweaponState.chargeProgress >= superweaponState.chargeTime) {
@@ -346,7 +226,6 @@ export function updateSuperweapon(dt, ship, aimPos) {
              if (RenderCommands.ready) {
                  RenderCommands.writer.hexlanceCharge(m.x, m.y, m.dir.x, m.dir.y, dt, 1, writeCarrier(ship, m.x, m.y, false, _muzzleCarrier), nextShot.cannonIndex);
              }
-             else for(let k=0; k<3; k++) spawnChargeEffect(m);
         }
         nextShot.delay -= dt;
         while (superweaponState.queue.length > 0 && superweaponState.queue[0].delay <= 0) {
@@ -541,119 +420,4 @@ export function updateSuperweapon(dt, ship, aimPos) {
             hexlanceProjectiles.splice(i, 1);
         }
     }
-    for (let i = localParticles.length - 1; i >= 0; i--) {
-        const p = localParticles[i];
-        p.update(dt);
-        if (p.life <= 0) localParticles.splice(i, 1);
-    }
-}
-
-export function drawSuperweapon(ctx, camera, ship, worldToScreen, aimPos, visualState = null) {
-    // Smuga i głowica pocisku żyją w 3D (WeaponFx). Kanwa dorysowuje tylko
-    // te pociski, które nie dostały emitera 3D — dwa ślady na jednym pocisku
-    // rozjeżdżałyby się przy każdej zmianie zoomu.
-    drawHexlanceProjectiles(ctx, camera, worldToScreen);
-
-    for (const p of localParticles) {
-        p.draw(ctx, camera, worldToScreen);
-    }
-}
-
-function drawHexlanceProjectiles(ctx, camera, worldToScreen) {
-    // Gdy każdy pocisk w locie ma emiter 3D, kanwa nie ma tu nic do roboty —
-    // wychodzimy przed save()/shadowBlur, żeby nie dotykać stanu kontekstu.
-    let pending = 0;
-    for (const proj of hexlanceProjectiles) if (!proj.slug) pending++;
-    if (!pending) return;
-
-    const zoom = camera.zoom;
-    const tailLengthBase = 500 * zoom; 
-    const segments = 40; 
-    const waveFreq = 0.15; 
-    const waveSpeed = 25.0; 
-    const waveAmpBase = 6 * zoom; 
-    const waveAmpGrow = 0.08 * zoom; 
-
-    ctx.save();
-    ctx.shadowBlur = 10;
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-
-    for (const proj of hexlanceProjectiles) {
-        if (proj.slug) continue;                 // ten pocisk rysuje WeaponFx
-        const screen = worldToScreen(proj.x, proj.y, camera);
-        ctx.save();
-        ctx.translate(screen.x, screen.y);
-        ctx.rotate(proj.angle - (Number(camera?.roll) || 0));   // obrót kadru (hipercruise — cam.roll)
-        
-        ctx.globalCompositeOperation = 'screen';
-        const aberrationOffset = 2 * zoom;
-
-        ctx.save();
-        ctx.translate(0, -aberrationOffset); 
-        ctx.strokeStyle = 'rgba(200, 240, 255, 0.6)';
-        ctx.lineWidth = 2 * zoom;
-        ctx.beginPath(); ctx.moveTo(20, 0); ctx.lineTo(-tailLengthBase * 0.8, 0); ctx.stroke();
-        ctx.restore();
-
-        ctx.save();
-        ctx.translate(0, aberrationOffset); 
-        ctx.strokeStyle = 'rgba(0, 100, 255, 0.6)';
-        ctx.lineWidth = 2 * zoom;
-        ctx.beginPath(); ctx.moveTo(20, 0); ctx.lineTo(-tailLengthBase * 0.8, 0); ctx.stroke();
-        ctx.restore();
-
-        ctx.globalCompositeOperation = 'source-over';
-        const gradientCore = ctx.createLinearGradient(0, 0, -tailLengthBase, 0);
-        gradientCore.addColorStop(0, 'rgba(255,255,255,1)');
-        gradientCore.addColorStop(0.3, 'rgba(200,240,255,0.8)');
-        gradientCore.addColorStop(1, 'rgba(100,200,255,0)');
-        ctx.strokeStyle = gradientCore;
-        ctx.lineWidth = 4 * zoom;
-        ctx.shadowColor = 'rgba(200,240,255,0.8)';
-        ctx.beginPath(); ctx.moveTo(20, 0); ctx.lineTo(-tailLengthBase * 0.8, 0); ctx.stroke();
-
-        const phaseA = globalTime * waveSpeed; 
-        const phaseB = phaseA + Math.PI; 
-        const drawStrand = (color, phaseOffset) => {
-            ctx.strokeStyle = color;
-            ctx.shadowColor = color;
-            ctx.lineWidth = 3 * zoom;
-            ctx.beginPath();
-            for (let i = 0; i <= segments; i++) {
-                const t = i / segments; 
-                const px = -t * tailLengthBase; 
-                let currentAmp = waveAmpBase + (Math.abs(px) * waveAmpGrow);
-                let jitterY = 0;
-                if (t > 0.7) {
-                    const chaosFactor = (t - 0.7) / 0.3; 
-                    jitterY = (fxRandomGame.next() - 0.5) * 40 * chaosFactor * zoom;
-                    currentAmp *= (1 + chaosFactor * 2); 
-                }
-                const py = Math.sin(px * waveFreq * 0.1 + phaseOffset) * currentAmp + jitterY;
-                if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
-            }
-            ctx.stroke();
-        };
-
-        const gradA = ctx.createLinearGradient(0, 0, -tailLengthBase, 0);
-        gradA.addColorStop(0, 'rgba(133, 217, 255, 1)'); 
-        gradA.addColorStop(1, 'rgba(0, 100, 255, 0)');
-        drawStrand(gradA, phaseA);
-
-        const gradB = ctx.createLinearGradient(0, 0, -tailLengthBase, 0);
-        gradB.addColorStop(0, 'rgba(200, 240, 255, 1)'); 
-        gradB.addColorStop(1, 'rgba(0, 50, 200, 0)');
-        drawStrand(gradB, phaseB);
-
-        ctx.fillStyle = '#ffffff';
-        ctx.shadowColor = '#ffffff';
-        ctx.shadowBlur = 15;
-        ctx.beginPath();
-        ctx.ellipse(10 * zoom, 0, 25 * zoom, 6 * zoom, 0, 0, Math.PI * 2);
-        ctx.fill();
-
-        ctx.restore();
-    }
-    ctx.restore();
 }

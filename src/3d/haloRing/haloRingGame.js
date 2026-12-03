@@ -23,7 +23,7 @@
 //    ringu po zbudowaniu (world.setRingTerrain; archetypy Marsa i Jowisza gra liczy z planów sama).
 // Zero alokacji na klatkę (bufory i obiekty wycięć wielokrotnego użytku).
 import * as THREE from 'three';
-import { Core3D } from '../core3d.js';
+import { Core3D, RING_TILT_RENDER_LAYER } from '../core3d.js';
 import { createHaloRing } from './index.js';
 import { createArchRing } from './arch/archRing.js';
 import { resolveHaloProfile } from './haloRingProfiles.js';
@@ -41,6 +41,12 @@ const _qRot = new THREE.Quaternion();
 
 export const HALO_GAME = Object.freeze({
   layers: Object.freeze({ default: 1, fg: 2 }),
+  // Pochylona kamera (`cam.tilt`, jedna kamera świata — Core3D.tiltPasses): ring w passie `ringTilt` Core3D — perspektywa
+  // jak tło (ring liczy pozycje względem jej oka), PO passie planety z ringiem, z czystą głębią — ring nad kulą planety.
+  // W passie tła ring szedł przed kulą, a pochylona elipsa ringu wchodzi w koło tarczy planety (Ziemia 37,8 tys. j., ring
+  // ~42 tys. j.) — kula zamalowywała pole gry z portami (zgłoszenie usera 2026-12-03). Części nad płaszczyzną (FG) bez
+  // zmian — nad kadłubami.
+  tiltLayers: Object.freeze({ default: RING_TILT_RENDER_LAYER, fg: 2 }),
   // Ring w soczewce warpa (obraz planety pod płaszczyzną gry): części nad płaszczyzną (górna ściana, moduły, dach hal)
   // też na warstwie tła — pass FG rysuje się PO kadłubach (zgłoszenie 2026-10-23: „planeta przebija się przez statek”).
   lensLayers: Object.freeze({ default: 1, fg: 1 }),
@@ -209,7 +215,7 @@ export class HaloRingGame {
       buildInBackground: true
     });
     ring.setLayers(HALO_GAME.layers);
-    e.lensLayers = false;
+    e.layerMode = 0;   // 0 — zwykłe warstwy, 1 — soczewka (lensLayers), 2 — pochylona kamera (tiltLayers)
     ring.group.rotation.z = e.place.rot;
     ring.group.position.set(e.place.x, -e.place.y, 0);
     ring.group.visible = false;
@@ -292,7 +298,7 @@ export class HaloRingGame {
     const e = this.entries.find((v) => v.key === key);
     if (!e?.ring) return;
     e.ring.setLayers(HALO_GAME.layers);
-    e.lensLayers = false;
+    e.layerMode = 0;
     e.ring.setCutaway(0, null);
     e.ring.setCutaway(1, null);
     e.ring.group.visible = false;
@@ -425,10 +431,15 @@ export class HaloRingGame {
       // warstwy (pass FG nad statkiem w hali). Przełączenie tylko przy zmianie (ta sama kamera perspektywy — pipeline'y
       // bez zmian).
       const lensBg = lensOn && (Number(lens.real) || 0) < HALO_GAME.lensBgReal;
-      if (!!e.lensLayers !== lensBg) {
-        e.lensLayers = lensBg;
-        ring.setLayers(lensBg ? HALO_GAME.lensLayers : HALO_GAME.layers);
+      // pochylona kamera (jedna kamera świata): ring w passie planety z ringiem — tiltLayers
+      const tiltRing = !lensBg && !free3d && tilt > 0 && Core3D.tiltPasses === true;
+      const layerMode = lensBg ? 1 : tiltRing ? 2 : 0;
+      if (e.layerMode !== layerMode) {
+        e.layerMode = layerMode;
+        ring.setLayers(lensBg ? HALO_GAME.lensLayers : tiltRing ? HALO_GAME.tiltLayers : HALO_GAME.layers);
       }
+      // pass ringTilt rysuje się tylko po zgłoszeniu (ring w kadrze tej klatki)
+      if (tiltRing && typeof Core3D.markRingTiltLayerActive === 'function') Core3D.markRingTiltLayerActive();
       ring.group.position.set(ox, -oy, 0);
       ring.group.scale.setScalar(ks);
       // obrót: port pod kątem stacji (place.rot), w soczewce poprzedzony obrotem przelotu bryły planety

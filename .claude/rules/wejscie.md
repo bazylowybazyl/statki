@@ -81,6 +81,6 @@ paths:
 
 - `F12` — panel dev (`src/ui/devTools.js`, odchudzony 2026-10-19 — decyzja użytkownika): kredyty, spawn jednostek (karty Rezerwy kokpitu ze wszystkich frakcji, `src/data/supportRoster.js` — jedno źródło z kokpitem; od razu przed dziobem, holownik — `callServiceTug`) i zerowanie zapisu (w Electronie jedyna droga bez konsoli). Suwaków renderu ani paneli strojenia tam nie dokładaj: obraz rysuje worker, panel działałby na Core3D strony (pilnuje `tests/devToolsPanel.test.mjs`); strojenie — konsola (`*Tune`, `DevVFX.bloom`, `CameraRig.tune`), flagi narzędzi — `DevFlags` (nie zapisują się)
 
-- `K` / `Shift+K` — kamera (klasyczna, z góry 3D, taktyczna, pościg, orbita, kinowa), `Home` — kamera domyślna, strzałki — obrót kamery 3D
+- `K` — kamera gry pochylona ↔ z góry (`toggleCameraTilt`, wybór w `sc_camera_flat`; z kamery 3D najpierw powrót do kamery gry; przy starcie z `?izo=0` nieczynny), `Shift+K` — kamery 3D (pościg, orbita, kino — `Game3D.cycleFreeCamera`, `FREE_CAMERA_CYCLE`) i powrót do kamery gry; „Z góry 3D” i „Taktyczna 3/4” dublowały pochyloną kamerę gry (decyzja usera 2026-12-02) — gracz ich nie wybiera, narzędzia dalej przez `Game3D.setCamera`. `Home` — kamera domyślna, strzałki — obrót kamery 3D
 
 - `Space` — pauza

@@ -2,7 +2,7 @@
  * JEDNO ŹRÓDŁO PRAWDY DLA WSZYSTKICH SUROWCÓW W GRZE.
  *
  * Zastępuje trzy niespójne modele, które żyły obok siebie:
- *   1. ECONOMY_RESOURCES (gas/fuel/rawMetal/refinedMetal) — infrastructureUI.js
+ *   1. ECONOMY_RESOURCES (gas/fuel/rawMetal/refinedMetal) — dawniej infrastructureUI.js (usunięty 2026-12-02)
  *   2. MARKET (ruda/paliwo/zywnosc)                       — index.html
  *   3. ASTEROID_RESOURCE (7 łańcuchów)                    — asteroidTypes.js
  *
@@ -12,7 +12,7 @@
  *   T2 KOMPONENT — fabryka składa rafinaty; stocznia buduje z komponentów
  *
  * Ten moduł NIE MA IMPORTÓW — żeby każdy inny mógł go bezpiecznie zaciągnąć
- * (asteroidTypes.js, infrastructureUI.js, index.html, przyszłe mining/salvage).
+ * (asteroidTypes.js, stationCapacity.js, index.html, przyszłe mining/salvage).
  */
 
 // ============================================================
@@ -955,7 +955,7 @@ export const RECIPE_KEYS = Object.freeze(Object.keys(RECIPES));
  * zaopatrzenia ludności. Mapuje się na null i jest po cichu odrzucane.
  */
 export const LEGACY_RESOURCE_ALIASES = Object.freeze({
-  // ECONOMY_RESOURCES (infrastructureUI.js)
+  // ECONOMY_RESOURCES (dawniej infrastructureUI.js)
   gas: 'helium3',
   fuel: 'fusion_fuel',
   rawMetal: 'iron_ore',

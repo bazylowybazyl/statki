@@ -18,6 +18,7 @@
 // komórki fizyki to ~1/k² komórek obrazu — dziura ma brzeg w schodkach komórki fizyki), w skali k > 1 — grubsze
 // (komórka obrazu bierze komórkę fizyki spod swojego środka; komórka fizyki obok niego nie robi dziury w obrazie).
 import { indeksNajblizszych, kotwicaPunktu } from './siatka.js';
+import { tablicaRan } from './rany.js';
 
 const CZAS_NIGDY = -1e4;
 
@@ -63,6 +64,12 @@ export class StanObrazuSkali {
     };
     for (let i = 0; i < N; i++) { this.st.cialo[i] = szablonObrazu[i] ? -1 : -2; this.st.smierc[i * 4] = CZAS_NIGDY; this.st.smiercPoza[i * 4] = k; }
     this._stare = new Int16Array(N);
+    // stopnie zniszczenia (`fizyka/rany.js`): te same pola w siatce obrazu (komórka obrazu — z komórki fizyki pod środkiem)
+    if (cialo.rany) {
+      Object.assign(this.st, tablicaRan(N));
+      for (let i = 0; i < N; i++) { this.st.zerwaniePoza[i * 4] = k; this.st.ranaPoza[i * 4] = k; }
+      this._ev = new Int16Array(NF).fill(-1);
+    }
   }
 
   /**
@@ -117,11 +124,34 @@ export class StanObrazuSkali {
     }
     o.liczbaCial = sf.liczbaCial;
     o.krok = sf.krok; o.czas = sf.czas;
+    if (this._ev && sf.stopien) this._przeliczRany(sf);
     o.liczbaNowych = 0;
     if (zmiana) {
       o.wersja++;
       for (let i = 0; i < N; i++) if (this._stare[i] >= 0 && o.cialo[i] === -1) o.noweSmierci[o.liczbaNowych++] = i;
     }
     return o;
+  }
+
+  /** Stopnie zniszczenia fizyki → siatka obrazu (komórka fizyki pod środkiem komórki obrazu; pozy × skala). */
+  _przeliczRany(sf) {
+    const o = this.st, k = this.skala, N = this.N, pod = this.pod, ev = this._ev;
+    for (let j = 0; j < sf.liczbaNowychRan; j++) ev[sf.noweRany[j]] = sf.ranyStare[j];
+    o.liczbaNowychRan = 0;
+    for (let i = 0; i < N; i++) {
+      const kf = pod[i];
+      if (kf < 0) continue;
+      o.rana[i] = sf.rana[kf]; o.stopien[i] = sf.stopien[kf]; o.tStopnia[i] = sf.tStopnia[kf];
+      const s4 = i * 4, f4 = kf * 4;
+      for (let q = 0; q < 4; q++) o.zerwanie[s4 + q] = sf.zerwanie[f4 + q];
+      o.zerwaniePoza[s4] = sf.zerwaniePoza[f4] * k; o.zerwaniePoza[s4 + 1] = sf.zerwaniePoza[f4 + 1] * k;
+      o.zerwaniePoza[s4 + 2] = sf.zerwaniePoza[f4 + 2]; o.zerwaniePoza[s4 + 3] = sf.zerwaniePoza[f4 + 3];
+      o.ranaPoza[s4] = sf.ranaPoza[f4] * k; o.ranaPoza[s4 + 1] = sf.ranaPoza[f4 + 1] * k;
+      o.ranaPoza[s4 + 2] = sf.ranaPoza[f4 + 2]; o.ranaPoza[s4 + 3] = sf.ranaPoza[f4 + 3];
+      o.ranaV[i * 3] = sf.ranaV[kf * 3]; o.ranaV[i * 3 + 1] = sf.ranaV[kf * 3 + 1]; o.ranaV[i * 3 + 2] = sf.ranaV[kf * 3 + 2];
+      if (ev[kf] >= 0) { o.noweRany[o.liczbaNowychRan] = i; o.ranyStare[o.liczbaNowychRan] = ev[kf]; o.liczbaNowychRan++; }
+    }
+    for (let j = 0; j < sf.liczbaNowychRan; j++) ev[sf.noweRany[j]] = -1;
+    o.wersjaRan = sf.wersjaRan;
   }
 }

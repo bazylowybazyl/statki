@@ -41,6 +41,7 @@ const spriteOf = (key) => {
   const extra = {
     atlas: 'assets/capital_ship_rect_v1.png',
     terran_supercapital: 'src/assets/ships/terransupercapital.png',
+    terran_flagship: 'src/assets/ships/flagowiec-tn.png',
     pirate_supercapital: 'src/assets/ships/piratecapital.png',
     capital_carrier: 'assets/carrier.png',
     megafreighter_front: 'assets/megafreighterfront.png'
@@ -116,9 +117,13 @@ test('NPC po układzie edytora i lokomotywa dostają lampy z tabeli', () => {
   const civil = { type: 'freighter-medium', shipFrame: 'container_ship', __hardpointScaleX: 0.176, __hardpointScaleY: 0.176 };
   assert.equal(rt.applyLayoutToNpc(civil), true);
   assert.deepEqual(civil.editorLights.position, SHIPS.container_ship.lights.position);
-  const pirate = { type: 'frigate', isPirate: true, __hardpointScaleX: 1, __hardpointScaleY: 1 };
+  // Pirat z jawną ramą piracką — lampy pirackiego sprite'a; NPC piratów bez niej latają kadłubem TN (2026-12-02).
+  const pirate = { type: 'frigate', isPirate: true, shipFrame: 'pirate_frigate', __hardpointScaleX: 1, __hardpointScaleY: 1 };
   assert.equal(rt.applyLayoutToNpc(pirate), true);
   assert.deepEqual(pirate.editorLights.position, SHIPS.pirate_frigate.lights.position);
+  const pirateTn = { type: 'frigate', isPirate: true, shipFrame: 'terran_frigate', __hardpointScaleX: 1, __hardpointScaleY: 1 };
+  assert.equal(rt.applyLayoutToNpc(pirateTn), true);
+  assert.deepEqual(pirateTn.editorLights.position, SHIPS.frigate.lights.position);
   assert.equal(getEntityLights(pirate).position[0].blink ?? 0, 0);
   const loco = { type: 'megafreighter_front', shipFrame: 'megafreighter', disableEditorLayout: true, __hardpointScaleX: 1, __hardpointScaleY: 1 };
   rt.applyLayoutToNpc(loco);

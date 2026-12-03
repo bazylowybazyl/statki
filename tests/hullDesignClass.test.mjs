@@ -65,9 +65,10 @@ test('gniazda floty TN = edytor gniazd gry: liczba na typ (bez duplikatów), han
     assert.ok(mods.every((m) => !m.type.startsWith('turret_')), `${key}: wieże presetu zastąpione gniazdami`);
     assert.ok(mods.filter((m) => m.type === 'mount').every((m) => m.size === size));
   }
-  // liczby gry (2026-10-21): Custos 4 (5 markerów, 1 duplikat), Hasta 8, Bellator 31, Citadella 35 (40, 5 duplikatów), Colossus 56
+  // liczby gry (2026-10-21): Custos 4 (5 markerów, 1 duplikat), Hasta 8, Bellator 31 (+1 od 2026-12-02: special z Yamato L
+  // w miejscu wielkiej wieży modelu z Blendera), Citadella 35 (40, 5 duplikatów), Colossus 56
   const total = (key) => hullDesignMountList(expandHullDesign(hullDesignPreset(key)).modules).length;
-  assert.deepEqual(TN.map(total), [4, 8, 31, 35, 56]);
+  assert.deepEqual(TN.map(total), [4, 8, 32, 35, 56]);
 });
 
 test('uzbrojenie gniazd TN = domyślne NPC (equipNpcWeapons z index.html), broń za duża → rodzina w rozmiarze gniazda', () => {

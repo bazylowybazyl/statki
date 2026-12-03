@@ -40,7 +40,7 @@ import * as THREE from 'three/webgpu';
 import {
   Fn, float, uint, vec2, vec3, vec4, uniform, instanceIndex, textureStore, texture, texture3D,
   positionGeometry, varyingProperty, Loop, If, Return, mix, smoothstep, clamp, exp, max, min, pow,
-  workgroupArray, workgroupBarrier
+  workgroupArray, workgroupBarrier, dot
 } from 'three/tsl';
 import { createMediumNoiseVolume } from './rockNoise.js';
 import { getBeltMedium, VOLUME_DEFAULTS } from './beltMedium.js';
@@ -144,7 +144,9 @@ export class VolumeLight {
       offA: uniform(new THREE.Vector3()),
       offB: uniform(new THREE.Vector3()),
       // Diagnostyka: 1 = sama gęstość ośrodka (jednorodne światło), 2 = światła bez szumu.
-      dbg: uniform(0)
+      dbg: uniform(0),
+      // Kierunek DO kamery (jednostkowy, osie sceny): z góry (0, 0, 1); pochylona — (−tiltK, 1) / |…| (faza HG).
+      toCam: uniform(new THREE.Vector3(0, 0, 1))
     };
     this.stats = { columns: 0, cellWorld: 0 };
     this._count = 0;
@@ -296,15 +298,16 @@ export class VolumeLight {
     const M = this.medium.U;
     const grid = this.grid;
     const z = M.zTop.sub(float(kz).add(0.5).mul(U.dz));
-    const P = vec3(xy, z).toVar();
+    // punkt kolumny na promieniu widoku (pochylona kamera: podstawa xy − z · tiltK; z góry — pion)
+    const P = vec3(xy.sub(M.tiltK.mul(z)), z).toVar();
     const rho = this._density(P, macro).toVar();
     const inS = vec3(0.0).toVar();
     If(U.dbg.greaterThan(0.5).and(U.dbg.lessThan(1.5)), () => {
       inS.assign(vec3(0.02));
     }).ElseIf(rho.greaterThan(1e-4), () => {
       grid.loop(P, ({ toL, att, col, scatter, dist }) => {
-        // Widok z góry (+z do kamery): światło biegnie od lampy do P (−toL).
-        const c = toL.z.negate();
+        // Światło biegnie od lampy do P (−toL), kamera w kierunku toCam (z góry: +z, pochylona — wzdłuż promienia widoku).
+        const c = dot(toL, U.toCam).negate();
         const ph = float(1.0).sub(g2).div(pow(max(g2.add(1.0).sub(g.mul(2.0).mul(c)), 1e-4), 1.5));
         // Bliskie pole: rozpraszanie ~1/d przy lampie (smuga zaczyna się jasno).
         const nb = min(float(1.0).div(dist.div(U.near).add(0.25)), 3.0);
@@ -350,8 +353,10 @@ export class VolumeLight {
       return vec3(p, zFloor);
     })();
     mat.fragmentNode = Fn(() => {
-      // Pełna kolumna (odczyt na dnie ośrodka; kwad leży dużo głębiej).
-      const s = this.medium._column(vec3(vLocal, M.zBot.sub(1.0)));
+      // Pełna kolumna (odczyt na dnie ośrodka; kwad leży dużo głębiej). Pochylona kamera: kolumna promienia widoku przez
+      // punkt dna (podstawa vLocal + zFloor · tiltK), odczyt na wysokości zBot − 1.
+      const zr = M.zBot.sub(1.0);
+      const s = this.medium._column(vec3(vLocal.add(M.tiltK.mul(zFloor.sub(zr))), zr));
       return vec4(max(s.rgb, vec3(0.0)), clamp(float(1.0).sub(s.a), 0.0, 1.0));
     })();
     this.floor = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mat);
@@ -368,10 +373,14 @@ export class VolumeLight {
    * początek pola), originX/Y — początek pola w świecie gry (faza szumu w double), fade — zanik pola przy skoku
    * gracza 0..1 (× gęstość ośrodka; brak — 1).
    */
-  update({ camX, camY, zoom, viewW, viewH, time, originX, originY, fade = 1 }) {
+  update({ camX, camY, zoom, viewW, viewH, time, originX, originY, fade = 1, tiltKx = 0, tiltKy = 0 }) {
     const U = this.U;
     const M = this.medium.U;
     const cfg = this.cfg;
+    // pochylona kamera: kolumny wzdłuż promienia widoku (beltMedium.U.tiltK), faza względem kierunku do kamery
+    this.medium.setTilt(tiltKx, tiltKy);
+    const tl = Math.sqrt(1 + tiltKx * tiltKx + tiltKy * tiltKy);
+    U.toCam.value.set(-tiltKx / tl, -tiltKy / tl, 1 / tl);
     M.on.value = this.enabled ? 1 : 0;
     this.floor.visible = this.enabled;
     if (!this.enabled) { this._count = 0; return; }
@@ -422,7 +431,8 @@ export class VolumeLight {
     const sy = -originY + vy * time;
     U.offA.value.set(wrap1(sx / cfg.noiseScale), wrap1(sy / cfg.noiseScale), wrap1(vz * time / cfg.noiseScale));
     U.offB.value.set(wrap1((sx * 1.7) / cfg.detailScale), wrap1((sy * 1.7) / cfg.detailScale), wrap1(0.37 + vz * time * 2 / cfg.detailScale));
-    this.floorCenter.value.set(camX, camY);
+    // dno (z = FLOOR_Z) pod środkiem kadru: punkt promienia widoku środka na tej wysokości (z góry — środek kamery)
+    this.floorCenter.value.set(camX - FLOOR_Z * tiltKx, camY - FLOOR_Z * tiltKy);
     this.floorSize.value.set(halfW * 2.4, halfH * 2.4);
     this.stats.columns = nx * ny;
     this.stats.cellWorld = cell;

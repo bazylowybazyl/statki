@@ -11,12 +11,12 @@
 import * as THREE from 'three/webgpu';
 import { Core3D } from '../core3d.js';
 import { FX_DISTORT_LAYER, FX_OVERLAY_LAYER } from '../fx/fxFrame.js';
-import { cameraRoll, rollToScreen } from '../viewRoll.js';
+import { cameraRoll, cameraTilt, rollToScreen } from '../viewRoll.js';
 import {
   createNamiarBlock, createNamiarMeshes, NAMIAR_HDR, NAMIAR_MARK_BASE, NAMIAR_MARK_VEC, NAMIAR_MARKS
 } from './namiarTSL.js';
 import { createGranicaMeshes } from './granicaTSL.js';
-import { createContactBlock, createContactMesh, KONTAKT_HDR, KONTAKT_MAX, KONTAKT_NOISE_TILE, wrap01 } from './kontaktyTSL.js';
+import { createContactBlock, createContactMesh, KONTAKT_HDR, KONTAKT_MAX, KONTAKT_NOISE_TILE, wrap01, czujnikiPlane } from './kontaktyTSL.js';
 import { CZUJNIKI_IN, CZUJNIKI_MAX, GRANICA_REC, KONTAKT_REC, ringInView } from './czujnikiLayout.js';
 
 const I = CZUJNIKI_IN;
@@ -55,7 +55,8 @@ class CzujnikiSystem {
     this.stats = { active: false, struna: false, granice: 0, graniceDist: false, kontakty: 0, cpuMs: 0 };
     this._granDist = false;
     // widok tej klatki (bez alokacji w kroku)
-    this._view = { cam: null, pxs: 1, zoom: 1, zoomBuf: 1, bw: 1, bh: 1, roll: 0, time: 0 };
+    // tInv — 1 / cos pochylenia kamery; kadr w px płaszczyzny: y od planeY0, wysokość planeH (kontaktyTSL.czujnikiPlane)
+    this._view = { cam: null, pxs: 1, zoom: 1, zoomBuf: 1, bw: 1, bh: 1, roll: 0, time: 0, tInv: 1, planeY0: 0, planeH: 1 };
   }
 
   _ensure() {
@@ -126,6 +127,14 @@ class CzujnikiSystem {
     const roll = cameraRoll(cam);
     const view = this._view;
     view.cam = cam; view.pxs = pxs; view.zoom = zoom; view.zoomBuf = zoomBuf; view.bw = bw; view.bh = bh; view.roll = roll;
+    // pochylona kamera: shadery liczą w px płaszczyzny gry (piksel ekranu × 1 / cos w pionie wokół środka bufora) —
+    // pozycje z _toBuf zostają w px płaszczyzny, kadr płaszczyzny jest wyższy o 1 / cos
+    const tilt = cameraTilt(cam);
+    const tInv = tilt ? 1 / Math.cos(tilt) : 1;
+    view.tInv = tInv;
+    view.planeH = bh * tInv;
+    view.planeY0 = bh * 0.5 * (1 - tInv);
+    czujnikiPlane.value.set(bh * 0.5, tInv);
     view.time = (Number(ctx?.time) || IN[I.time]) % 600;
     st.active = true;
     let any = false;
@@ -244,8 +253,8 @@ class CzujnikiSystem {
       const gray = IN[s + G.gray], red = IN[s + G.redA];
       const ev = IN[s + G.ageC] >= 0 || IN[s + G.ageV] >= 0;
       const bandG = band + Math.abs(IN[s + G.rate]) * z * 0.22;
-      const seeG = (gray > 0.001 || ev) && ringInView(c.x, c.y, IN[s + G.R] * z, bandG, v.bw, v.bh);
-      const seeR = (red > 0.001 || ev) && ringInView(c.x, c.y, IN[s + G.Rv] * z, band, v.bw, v.bh);
+      const seeG = (gray > 0.001 || ev) && ringInView(c.x, c.y - v.planeY0, IN[s + G.R] * z, bandG, v.bw, v.planeH);
+      const seeR = (red > 0.001 || ev) && ringInView(c.x, c.y - v.planeY0, IN[s + G.Rv] * z, band, v.bw, v.planeH);
       if (!seeG && !seeR) continue;
       // refrakcja: linia w oknie przy okręcie (odległość okrętu od linii < okno + pas) albo przejście
       const dx = shipX - IN[s + G.cx], dy = shipY - IN[s + G.cy];
@@ -275,7 +284,7 @@ class CzujnikiSystem {
   _packKontakty(A, v, n) {
     const IN = this.input;
     const cx = Number(v.cam.x) || 0, cy = Number(v.cam.y) || 0;
-    const halfW = v.bw * 0.5 / v.zoomBuf, halfH = v.bh * 0.5 / v.zoomBuf;
+    const halfW = v.bw * 0.5 / v.zoomBuf, halfH = v.bh * 0.5 / v.zoomBuf * v.tInv;   // kadr płaszczyzny (pochylenie)
     let m = 0;
     for (let i = 0; i < n && m < KONTAKT_MAX; i++) {
       const s = I.konBase + I.konStride * i;

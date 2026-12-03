@@ -19,9 +19,20 @@
 //                         rzędy: cele, wieże, arkologie, kwartały, nabrzeża, kompleksy, zespoły; długi rząd łamany; ?model= pomijany
 //   ?arkusz=wieze|arkologie|kwartaly|nabrzeza|kompleksy|zespoly
 //   ?arkusz=ccg           PRÓBA: sześć wież z kupionego generatora w rzędzie (01, 01p, 02…05; `budynki-miasta/ccg.js`)
+//   ?arkusz=lz            budowle łączone (umowa ccg-2, `budynki-miasta/lz.js`): wszystkie modele ze spisu `lz/spis.json`
+//                         — kwartały po 5 w rzędzie, landmarki, megabudynki i centra w osobnych rzędach
+//   ?lz=1                 (z ?miasto=1) BUDOWLE ŁĄCZONE: kwartały, zespoły, kompleksy i arkologie → budowle z generatora
+//                         (kwartał, landmark, megabudynek 2 × 1 / 2 × 2, centrum); kadry setView 'lz', 'lz-mega'
 //   ?ccg=1|2              PRÓBA (z ?miasto=1): zespoły (1) i także kompleksy (2) jako siatki wież generatora
 //                         jeden rodzaj klocka, rząd na styl: neon (<rodzaj>-NN), terra, mars, zlom (<rodzaj>-<styl>-NN);
 //                         rząd bez plików pominięty
+//   ?szklo=jasne|ciemne   (budowle z generatora: lz, ccg, arkusze lz / ccg) szkło za dnia. Bez parametru — `ciemne`
+//                         (domyślne: f0 0,05, odbicie maks. 0,25, emisja za dnia 0,35 — ciemne wieże jak w renderach
+//                         Blendera); `jasne` — dawny wygląd (0,2 / 0,6 / 0,25: elewacje szaroniebieskie od nieba)
+//   ?szkloF0=<0–1> ?szkloMaks=<0–1> ?emisjaDzien=<0–2>   nadpisania pojedynczych wartości wybranego zestawu
+//   ?teksturyPoziom=<0–4> (budowle z generatora, tylko tekstury KTX2) ile najwyższych poziomów mipmap pominąć przy
+//                         wczytaniu: 0 (domyślnie) — pełna rozdzielczość, 1 — połowa wymiaru i ćwierć pamięci…;
+//                         wartość w stats().tekstury (urządzenie musi mieć `texture-compression-bc`)
 //   ?arkusz=cele          cele oblężenia: wiersz = styl, kolumna = bateria, osłona, baza, kapitol (<cel>[-<styl>]-01);
 //                         brakująca pozycja pusta
 //   ?miasto=1             MIASTO Z BRYŁ (krok 3a, budynki-miasta/miasto.js): układ z rekordu miasta, partie instancji
@@ -43,7 +54,7 @@
 //   ?brud=0               bez brudu proceduralnego
 //   ?cien=<px>            rozmiar mapy cienia (domyślnie 4096, arkusz 8192)
 // Hak narzędzi: window.__budynki = { ready, error, setView(v), runFrames(n) → Promise, stats() }; w trybie miasta
-// także trafienie(x, y), serieTrafien(), odbuduj(), setView({ miejsce: 'srodek' | 'nabrzeze' | 'trafienia' | 'przeglad' | 'styk' | 'srodmiescie' | 'ccg' })
+// także trafienie(x, y), serieTrafien(), odbuduj(), setView({ miejsce: 'srodek' | 'nabrzeze' | 'trafienia' | 'przeglad' | 'styk' | 'srodmiescie' | 'ccg' | 'lz' | 'lz-mega' })
 // (przegląd: kadr ~10 km — kilka dzielnic naraz, okno zabudowy na ten czas większe; styk: ulica między dwoma
 // sąsiednimi kompleksami jednej dzielnicy; srodmiescie: kapitol z otoczeniem z bliska).
 import * as THREE from 'three/webgpu';
@@ -59,7 +70,16 @@ import {
   MAKS_PALET, kluczPalety, lampyRaportu, utworzMaterialy, wczytajTabele, wpiszLampy, wpiszPozycjeLamp
 } from './budynki-miasta/material.js';
 import { zbudujMiasto } from './budynki-miasta/miasto.js';
-import { wczytajCcg, materialCcg, MODELE_ARKUSZA_CCG } from './budynki-miasta/ccg.js';
+import {
+  wczytajCcg, materialCcg, MODELE_ARKUSZA_CCG, ustawSzkloCcg, ZESTAWY_SZKLA_CCG, SZKLO_CCG_DOMYSLNE,
+  ustawPoziomTeksturCcg, ustawWsparcieBcCcg, POZIOM_TEKSTUR_MAKS, pamiecTekstur
+} from './budynki-miasta/ccg.js';
+import { wczytajSpisLz } from './budynki-miasta/lz.js';
+
+/** Model z teksturami z kupionego generatora (`ccg-…` próba, `lz-…` budowle łączone) — `wczytajCcg`, `materialCcg`. */
+const zTekstur = (n) => n.startsWith('ccg-') || n.startsWith('lz-');
+/** Arkusz `lz`: kwartały w rzędach po tyle. */
+const KWARTALY_W_RZEDZIE_LZ = 5;
 
 const MODELE = Object.keys(import.meta.glob('./budynki-miasta/modele/*.glb'))
   .map((k) => k.replace(/^.*\//, '').replace(/\.glb$/, '')).sort();
@@ -80,7 +100,8 @@ const ARKUSZE = Object.freeze([
   ['nabrzeza', 'arkusz nabrzeży (style)'],
   ['kompleksy', 'arkusz kompleksów (style)'],
   ['zespoly', 'arkusz zespołów (style)'],
-  ['ccg', 'arkusz wież z generatora (próba ccg)']
+  ['ccg', 'arkusz wież z generatora (próba ccg)'],
+  ['lz', 'arkusz budowli łączonych (lz)']
 ]);
 const MIASTO = params.get('miasto') === '1';
 const ARG_ARKUSZA = MIASTO ? null : params.get('arkusz');
@@ -97,6 +118,43 @@ const liczba = (nazwa, domyslna) => {
 };
 const ogranicz = (v, a, b) => (v < a ? a : v > b ? b : v);
 const mod360 = (v) => ((v % 360) + 360) % 360;
+
+/**
+ * Szkło i światła za dnia budowli z generatora (`materialCcg` — tryby `lz`, `ccg`, arkusze `lz` i `ccg`): uniformy
+ * modułu, ustawiane raz przy starcie strony, przed pierwszym obrazem. Zestawy w `ccg.js` (`ZESTAWY_SZKLA_CCG`): bez
+ * parametru — domyślny `ciemne`; `?szklo=jasne` — dawny wygląd; `?szkloF0=`, `?szkloMaks=` (0–1), `?emisjaDzien=`
+ * (0–2) nadpisują pojedyncze wartości wybranego zestawu.
+ */
+const SZKLO_ZESTAW = (() => {
+  const s = params.get('szklo');
+  if (s === null) return SZKLO_CCG_DOMYSLNE;
+  if (Object.hasOwn(ZESTAWY_SZKLA_CCG, s)) return s;
+  console.warn(`?szklo=${s}: nieznany zestaw — pominięty (są: ${Object.keys(ZESTAWY_SZKLA_CCG).join(', ')})`);
+  return SZKLO_CCG_DOMYSLNE;
+})();
+const SZKLO_START = (() => {
+  const z = { ...ZESTAWY_SZKLA_CCG[SZKLO_ZESTAW] };
+  for (const [nazwa, pole, maks] of [['szkloF0', 'f0', 1], ['szkloMaks', 'maks', 1], ['emisjaDzien', 'emisjaDzien', 2]]) {
+    if (!params.has(nazwa)) continue;
+    const s = params.get(nazwa);
+    const n = s === '' ? NaN : Number(s);
+    if (Number.isFinite(n) && n >= 0 && n <= maks) z[pole] = n;
+    else console.warn(`?${nazwa}=${s}: poza zakresem 0–${maks} albo nie liczba — pominięte`);
+  }
+  return ustawSzkloCcg(z);
+})();
+/**
+ * Pomijanie najwyższych poziomów tekstur KTX2 budowli z generatora (`?teksturyPoziom=N`, całkowite 0–4; bez parametru
+ * 0 — pełna rozdzielczość, 1 — połowa wymiaru i ćwierć pamięci). Tekstury JPG (próba `ccg`) bez zmian.
+ */
+const POZIOM_TEKSTUR = (() => {
+  if (!params.has('teksturyPoziom')) return ustawPoziomTeksturCcg(0);
+  const s = params.get('teksturyPoziom');
+  const n = /^\d+$/.test(s) ? Number(s) : NaN;
+  if (Number.isInteger(n) && n >= 0 && n <= POZIOM_TEKSTUR_MAKS) return ustawPoziomTeksturCcg(n);
+  console.warn(`?teksturyPoziom=${s}: poza zakresem 0–${POZIOM_TEKSTUR_MAKS} albo nie liczba całkowita — 0`);
+  return ustawPoziomTeksturCcg(0);
+})();
 
 /**
  * Noc: słońce przygaszone do księżyca (chłodne, słabe), wypełnienie i niebo przyciemnione. Zestaw świateł się nie
@@ -206,9 +264,22 @@ function wybierzModel() {
  * Plan arkusza z plików, które są: `{ bloki: [{ siatka, rzedy: [{ nazwy: [nazwa | null], zawin }] }] }`. Rząd bez
  * plików pominięty (uwaga), w arkuszu celów brakująca pozycja = `null` (puste miejsce w kolumnie).
  */
-function planArkusza(rodzaj) {
+function planArkusza(rodzaj, spisLz) {
   // próba ccg: sześć wież generatora w rzędzie (01, 01p, 02…05; katalog `budynki-miasta/ccg/`)
   if (rodzaj === 'ccg') return { bloki: [{ siatka: false, rzedy: [{ nazwy: MODELE_ARKUSZA_CCG.slice() }] }] };
+  // budowle łączone: kwartały po `KWARTALY_W_RZEDZIE_LZ`, potem landmarki, megabudynki, centra — każdy rodzaj osobno
+  if (rodzaj === 'lz') {
+    const m = spisLz?.modele || [];
+    const rzedy = [];
+    const kw = m.filter((x) => x.rodzaj === 'kwartal').map((x) => x.nazwa);
+    for (let k = 0; k < kw.length; k += KWARTALY_W_RZEDZIE_LZ) rzedy.push({ nazwy: kw.slice(k, k + KWARTALY_W_RZEDZIE_LZ) });
+    for (const r of ['landmark', 'megabudynek', 'centrum']) {
+      const nazwy = m.filter((x) => x.rodzaj === r).map((x) => x.nazwa);
+      if (nazwy.length) rzedy.push({ nazwy });
+      else uwaga(`arkusz lz: brak modeli rodzaju ${r} (rząd pominięty)`);
+    }
+    return { bloki: [{ siatka: false, rzedy }] };
+  }
   if (RODZAJE[rodzaj]) {
     const rzedy = [];
     for (const styl of STYLE) {
@@ -333,7 +404,7 @@ function ulozArkusz(plan, wgNazwy, tgKata) {
 }
 
 async function wczytajModel(nazwa) {
-  if (nazwa.startsWith('ccg-')) return wczytajCcg(nazwa);          // próba ccg: geometria + tekstury
+  if (zTekstur(nazwa)) return wczytajCcg(nazwa);                    // ccg / lz: geometria + tekstury
   const baza = `/dema/budynki-miasta/modele/${nazwa}`;
   const odp = await fetch(`${baza}.json`);
   if (!odp.ok) throw new Error(`brak raportu ${baza}.json (HTTP ${odp.status})`);
@@ -373,6 +444,9 @@ async function main() {
   $('root').appendChild(renderer.domElement);
   await renderer.init();
   if (renderer.backend.isWebGPUBackend !== true) { zglos('WebGPURenderer przełączył się na WebGL2'); return; }
+  // tekstury KTX2 budowli z generatora (BC1 / BC5 / BC7): bez cechy wczytanie rzuca błąd z nazwą pliku — bez zapasu na JPG
+  const wsparcieBc = renderer.hasFeature('texture-compression-bc');
+  ustawWsparcieBcCcg(wsparcieBc);
   const device = renderer.backend.device;
   device.addEventListener('uncapturederror', (e) => zglos(`WebGPU: ${e.error?.message || e.error}`));
 
@@ -446,7 +520,14 @@ async function main() {
     S.model = `miasto-${miasto.zestaw}`;
   }
   if (ARG_ARKUSZA !== null && !ARKUSZ) uwaga(`?arkusz=${ARG_ARKUSZA}: nieznany arkusz (znane: 1, ${ARKUSZE.slice(1).map(([n]) => n).join(', ')}) — pojedynczy model`);
-  const plan = ARKUSZ ? planArkusza(ARKUSZ_RODZAJ) : null;
+  let spisLz = null;
+  if (ARKUSZ_RODZAJ === 'lz') {
+    try {
+      spisLz = await wczytajSpisLz();
+      for (const b of spisLz.bledy) uwaga(`lz: ${b}`);
+    } catch (e) { kurtynaTekst(`Arkusz lz: ${e.message}`); zglos(`arkusz lz: ${e.message}`); return; }
+  }
+  const plan = ARKUSZ ? planArkusza(ARKUSZ_RODZAJ, spisLz) : null;
   const nazwy = MIASTO ? [] : ARKUSZ ? plan.bloki.flatMap((b) => b.rzedy.flatMap((r) => r.nazwy.filter(Boolean))) : [wybierzModel()];
   if (!MIASTO) {
     S.model = ARKUSZ ? (ARKUSZ_RODZAJ === 'pelny' ? 'arkusz' : `arkusz-${ARKUSZ_RODZAJ}`) : nazwy[0];
@@ -490,7 +571,7 @@ async function main() {
   const wezlyRuchu = [];
   for (let i = 0; i < nazwy.length; i++) {
     const { raport, gltf, tekstury } = wczytane[i];
-    const zCcg = nazwy[i].startsWith('ccg-');
+    const zCcg = zTekstur(nazwy[i]);
     const materialModelu = zCcg ? materialCcg(mat.U, nazwy[i], raport, tekstury) : mat.budynek;
     const korzen = new THREE.Group();
     korzen.name = `budynek ${nazwy[i]}`;
@@ -706,10 +787,11 @@ async function main() {
   // ------------------------------------------------------------------------------------------------ panel i wejście
 
   const sel = $('p-model');
-  {
+  const MIASTO_LZ = MIASTO && params.get('lz') === '1';
+  for (const [wartosc, tekst, wybrana] of [[OPCJA_MIASTA, 'miasto z brył (partie, oblężenie)', MIASTO && !MIASTO_LZ], [`${OPCJA_MIASTA}-lz`, 'miasto z budowli łączonych (lz)', MIASTO_LZ]]) {
     const o = document.createElement('option');
-    o.value = OPCJA_MIASTA; o.textContent = 'miasto z brył (partie, oblężenie)';
-    if (MIASTO) o.selected = true;
+    o.value = wartosc; o.textContent = tekst;
+    if (wybrana) o.selected = true;
     sel.appendChild(o);
   }
   for (const [rodzaj, tekst] of ARKUSZE) {
@@ -726,8 +808,10 @@ async function main() {
   }
   sel.addEventListener('change', () => {
     const p = new URLSearchParams(location.search);
-    if (sel.value === OPCJA_MIASTA) { p.set('miasto', '1'); p.delete('arkusz'); p.delete('model'); } else p.delete('miasto');
-    if (sel.value === OPCJA_MIASTA) { /* tryb miasta */ } else if (sel.value.startsWith(OPCJA_ARKUSZA)) {
+    const miastoOpcja = sel.value === OPCJA_MIASTA || sel.value === `${OPCJA_MIASTA}-lz`;
+    if (miastoOpcja) { p.set('miasto', '1'); p.delete('arkusz'); p.delete('model'); } else p.delete('miasto');
+    if (sel.value === `${OPCJA_MIASTA}-lz`) p.set('lz', '1'); else p.delete('lz');
+    if (miastoOpcja) { /* tryb miasta */ } else if (sel.value.startsWith(OPCJA_ARKUSZA)) {
       const rodzaj = sel.value.slice(OPCJA_ARKUSZA.length);
       p.set('arkusz', rodzaj === 'pelny' ? '1' : rodzaj); p.delete('model');
     } else { p.delete('arkusz'); p.set('model', sel.value); }
@@ -915,8 +999,12 @@ async function main() {
     czasRozgrzewkiMs,
     pipelineSync: S.pipelineSync, pipelineSyncNazwy: S.pipelineSyncNazwy.slice(),
     pominieteRysunki: S.pominieteRysunki, pominieteNazwy: S.pominieteNazwy.slice(), pominieteStale: S.pominieteStale.slice(),
-    okno: { szer: innerWidth, wys: innerHeight, dpr }
+    okno: { szer: innerWidth, wys: innerHeight, dpr },
+    szkloCcg: ustawSzkloCcg(), szkloCcgStart: { ...SZKLO_START, zestaw: SZKLO_ZESTAW },
+    tekstury: { poziom: POZIOM_TEKSTUR, wsparcieBc, ccg: pamiecTekstur('ccg-'), lz: pamiecTekstur('lz-') }
   });
+  /** Szkło i światła za dnia budowli z generatora: `hak.szkloCcg({ f0, maks, emisjaDzien })` → bieżące wartości (bez argumentu — odczyt). */
+  hak.szkloCcg = (obj) => ustawSzkloCcg(obj);
   hak.wnetrze = { renderer, scena, kam, mat, budynki, korzen: budynki[0]?.korzen || null, grunt, miasto, pipeline, nastawy: { bloom: uBloom, ekspozycja: uEkspozycja }, S };
   if (MIASTO) {
     /** Trafienie w punkt miasta [m] (x wschód, y północ). */

@@ -51,7 +51,7 @@ import { buildHaloPortTrafficLayout } from '../../3d/haloRing/haloPortTraffic.js
 
 /**
  * Pojemność magazynu stacji BEZ hal, na skalę gospodarki 1. Te same liczby
- * liczy gra w `infrastructureUI.js` (`ECONOMY_BASE_CAPACITY`).
+ * liczy gra w `src/game/stationCapacity.js` (`ECONOMY_BASE_CAPACITY`).
  */
 export const CAPACITY_BY_TIER = Object.freeze({ [TIER.RAW]: 250, [TIER.REFINED]: 150, [TIER.COMPONENT]: 60 });
 

@@ -103,7 +103,9 @@ test('ring w soczewce (przegląd 2026-10-23): warstwy tła tylko przy przesunię
   // Planeta czekająca na prawdziwym miejscu (bramka, wejście −1, puszczony przylot) ma lens.on, ale real = 1 — ring
   // prawdziwy, FG (dachy hal K-7, górna ściana) nad statkami w halach.
   assert.match(ring, /const lensBg = lensOn && \(Number\(lens\.real\) \|\| 0\) < HALO_GAME\.lensBgReal;/);
-  assert.match(ring, /if \(!!e\.lensLayers !== lensBg\) \{\s*e\.lensLayers = lensBg;\s*ring\.setLayers\(lensBg \? HALO_GAME\.lensLayers : HALO_GAME\.layers\);/);
+  // soczewka ma pierwszeństwo przed warstwami pochylonej kamery (tiltLayers — ring w passie planety z ringiem)
+  assert.match(ring, /const tiltRing = !lensBg && /);
+  assert.match(ring, /ring\.setLayers\(lensBg \? HALO_GAME\.lensLayers : tiltRing \? HALO_GAME\.tiltLayers : HALO_GAME\.layers\);/);
   // Mały obraz ringu w soczewce — ani rysunek, ani budowa ringu-archetypu w tle.
   assert.match(ring, /const lensSmall = lensOn && L\.radii\.max \* ks \* zoom < HALO_GAME\.lensMinPx;/);
   assert.match(ring, /\(lensOn && lens\.vis && !lensSmall\)\)\) this\._ensureRing\(e\);/);

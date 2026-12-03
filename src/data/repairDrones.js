@@ -15,6 +15,7 @@
 /** Liczba dronów na kadłub gracza (PLAYER.activeHullId) — Atlas 8, pancernik 6, niszczyciel 4, fregata 2. */
 export const REPAIR_DRONE_COUNTS = Object.freeze({
   atlas: 8,
+  flagship: 8,
   supercapital: 8,
   carrier: 6,
   battleship: 6,

@@ -290,7 +290,10 @@ pakiet co sprite (alfa → belki, albedo, mapa powierzchni HullSurface, emisja, 
 - Gniazda floty TN są danymi (`HD_PRESET_MOUNTS` w `hullDesignSystemSlots.js`) z `SHIP_EDITOR_DEFAULTS` gry — po zmianie
   gniazd w grze albo obrysu presetu przelicz `node scripts/kreator-gniazda-tn.mjs --zapisz` (duplikaty, pary burt,
   sadzanie na kapsułach / ramach, dosuwanie od modułów i kanałów serwisowych); test pilnuje liczby na typ, broni = NPC
-  i braku nakładania. Gniazda bez pary (Bellator) wyłączają lustro sieci.
+  i braku nakładania. Gniazda bez pary (Bellator) wyłączają lustro sieci. Bellator ma od 2026-12-02 gniazdo special
+  z Yamato L w osi (wielkie działo modelu z Blendera, reguła `modele-3d`): R4 przeliczony na 380 MW, sieć TN — do 6%
+  skośnych odcinków. Uzbrojenie presetu z WŁASNEJ ramy (`npcLoadout` z `shipFrame`): NPC „supercapital” lata w grze ramą
+  flagowca, preset `colossus` zostaje Colossusem.
 - Każdy preset mieści się w limitach swojej klasy (`HD_PRESET_CLASS`, test); Atlas II — poza drabiną
   (`HD_PRESET_OUTSIDE_LADDER`). Kalibracja: preset TN na swoim rdzeniu ma ~20% zapasu (test ± 5%) — zmiana broni NPC,
   `energyCost` albo gniazd gry wymaga przeliczenia mocy `CORE_LEVELS`.

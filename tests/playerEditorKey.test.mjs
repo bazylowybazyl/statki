@@ -44,7 +44,9 @@ const EXPECTED = {
   battleship: 'battleship',
   pirate_battleship: 'pirate_battleship',
   carrier: 'terran_carrier',
-  supercapital: 'terran_supercapital',
+  // superkapitał z rynku i okręt startowy — flagowiec (2026-12-03: flagowiec = dopracowany Colossus)
+  supercapital: 'terran_flagship',
+  flagship: 'terran_flagship',
   megafreighter: 'megafreighter'
 };
 

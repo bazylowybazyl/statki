@@ -1,0 +1,68 @@
+{
+ "atlas": {
+  "nazwa": "Atlas",
+  "profil": "atlas",
+  "masa": 799009,
+  "wezly": 3111,
+  "cs": 15,
+  "pancerz": 16,
+  "dl": 1680,
+  "szer": 585,
+  "obraz": [
+   1800,
+   806
+  ]
+ },
+ "bellator": {
+  "nazwa": "Bellator",
+  "profil": "terran_battleship",
+  "masa": 206672,
+  "wezly": 843,
+  "cs": 14.86,
+  "pancerz": 3,
+  "dl": 609,
+  "szer": 371,
+  "obraz": [
+   624,
+   385
+  ]
+ },
+ "niszczyciel": {
+  "nazwa": "niszczyciel TN",
+  "profil": "terran_destroyer",
+  "masa": 22201,
+  "wezly": 99,
+  "cs": 15.16,
+  "pancerz": 1.5,
+  "dl": 227,
+  "szer": 136,
+  "obraz": [
+   288,
+   215
+  ]
+ },
+ "fregata": {
+  "nazwa": "fregata TN",
+  "profil": "terran_frigate",
+  "masa": 7528,
+  "wezly": 40,
+  "cs": 14.77,
+  "pancerz": 1,
+  "dl": 148,
+  "szer": 59,
+  "obraz": [
+   192,
+   143
+  ]
+ }
+}
+file:///C:/Users/Szymon/Documents/GitHub/statki/.tmp/statki-3d/taran/lib.mjs:31
+  const e = { x, y, angle, vx: 0, vy: 0, angVel: 0, mass: def.masaGry || 50000, name: def.nazwa, shipFrame: def.profil };
+                                                              ^
+
+TypeError: Cannot read properties of undefined (reading 'masaGry')
+    at statek (file:///C:/Users/Szymon/Documents/GitHub/statki/.tmp/statki-3d/taran/lib.mjs:31:63)
+    at taran (file:///C:/Users/Szymon/Documents/GitHub/statki/.tmp/statki-3d/taran/lib.mjs:73:15)
+    at file:///C:/Users/Szymon/Documents/GitHub/statki/.tmp/statki-3d/taran/krok1-gra.mjs:19:13
+
+Node.js v22.20.0

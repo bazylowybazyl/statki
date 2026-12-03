@@ -11,7 +11,36 @@ Stan 3D — skróty:
 - **brak** — tylko sprite (płaska skóra);
 - **dawny-r** — dawny model `ships3d` rzeźbiony ręcznie (`atlasHull3D.js`, `fleetHull3D.js`);
 - **dawny-a** — dawny model `ships3d` z automatu (`autoHull3D.js`: płyta z alfy sprite'a + tarasy);
-- **Blender** — model z Blendera (`.tmp/blender/<okręt>/eksport/<okręt>.glb`).
+- **Blender** — model z Blendera (`.tmp/blender/<okręt>/eksport/<okręt>.glb`);
+- **W GRZE** — model z Blendera wpięty w grę (`assets/ships3d/<okręt>.glb`, narzędzie `scripts/statki-glb-gry.mjs`,
+  rejestr `src/3d/ships3d/ships/shipGlb.js`; § „W grze” niżej).
+
+## W grze (2026-12-02)
+
+Gra ma TYLKO statki 3D (opcja „Statki 2D / 3D” usunięta, reguła `modele-3d`). Kadłub z modelem z Blendera rysuje ten
+model, każdy inny — dawny model `ships3d`; skóra sprite'a tylko na proxy ruchu v2 i przy maskowaniu. Fizyka bez zmian
+(silnik belek z maski sprite'a) — model z Blendera musi leżeć na sprite'cie swojego kadłuba (środek płótna = (0, 0)).
+
+| plik gry (LOD0, `_lod1`, `_lod2`) | źródło | kadłub gry | trójkąty źródła | trójkąty plików LOD0 / LOD1 / LOD2 | skóra FFD w GPU LOD0 / LOD1 / LOD2 | MB (3 pliki) | uwagi |
+|---|---|---|---|---|---|---|---|
+| `fregata-tn` | `.tmp/blender/fregata-tn` (2026-12-02 00:52) | `terran_frigate` (Custos) + piracki Marauder | 247 tys. | 26 722 / 6 588 / 1 329 | 29,5 / 6,7 / 1,3 tys. | 0,81 + 0,23 + 0,06 | |
+| `niszczyciel-tn` | `niszczyciel-tn` (01:25) | `terran_destroyer` (Hasta) + piracki Reaver | 370 tys. | 37 718 / 8 677 / 1 682 | 40,6 / 9,9 / 1,7 tys. | 1,14 + 0,30 + 0,07 | |
+| `pancernik-tn` | `pancernik-tn` (12-01 22:36) | `terran_battleship` (Bellator) + piracki Iron Skull | 456 tys. | 72 073 / 19 470 / 2 727 | 83,4 / 22,7 / 3,1 tys. | 2,12 + 0,64 + 0,11 | wielka wieża w osi wycięta — w jej miejscu Yamato L z gry (gniazdo special) |
+| `flagowiec-tn` | `flagowiec-tn` (12-02, po poprawkach) | `terran_flagship` — superkapitał TN w całej grze: okręt startowy gracza, kadłub z rynku, NPC „supercapital”, piracki Iron Skull SC | 765 tys. | 127 606 / 31 261 / 4 679 | 145 / 36 / 5,1 tys. | 3,40 + 0,97 + 0,15 | flagowiec = dopracowany Colossus (user 2026-12-03); sprite = rzut modelu z góry (`src/assets/ships/flagowiec-tn.png`), dwie wielkie wieże → Yamato (3 lufy) |
+
+Poziomy szczegółów (2026-12-03, budżety klas od użytkownika: superkapitał 100–150 / 25–40 / 3–5 tys., pancernik 60–100 /
+15–25 / 2–4 tys., niszczyciel i fregata 20–40 / 5–10 / 1–2 tys.): trzy pliki z jednego eksportu (`scripts/statki-glb-gry.mjs`),
+gra wybiera poziom wg długości okrętu na ekranie (LOD0 od 900 px, LOD2 poniżej 130 px, histereza 15%) — zoom z góry:
+flagowiec LOD0 od ~0,58 / LOD2 poniżej ~0,084, pancernik 1,45 / 0,21, niszczyciel 3,6 / 0,52, fregata LOD0 nigdy /
+LOD2 poniżej 0,85. Skóra FFD (wgniecenia z węzłów kadłuba) dzieli długie krawędzie z krokiem per poziom — przyrost
+≤ 1,2–1,25 × trójkątów pliku (kolumna „skóra”). Opis drogi: reguła `modele-3d`, § „Okręty z Blendera w grze”.
+
+Colossus z Blendera (`colossus-tn`, 1,23 mln trójkątów, user: słabo) nie jest w grze — zastępuje go flagowiec; rama Colossusa
+(`terran_supercapital`) zostaje w danych (kreator kadłubów).
+
+Piraci: rama kadłuba TN tej samej klasy (`PIRATE_HULL_AS_TERRAN`, `src/data/ships.js`; superkapitał — flagowiec) i czerwone
+malowanie (paleta `pirate`, `shipGlb.js`). Nie w grze: Citadella (`citadella-tn` — w robocie), frachtowiec TN (`frachtowiec-tn` — nie ma
+kadłuba gry o jego kształcie, 914 × 104 j.), małe maszyny (myśliwce — gałąź `mysliwce-3d`).
 
 Źródła danych: profile `src/data/ships.js:209-279`, sprite'y NPC `index.html` (`HULL_SPRITE_PATHS_BY_ID`,
 `getNpcHullRenderProfileId`, `model3DIdOf`), ruch v2 `src/data/trafficHulls.js`, `src/data/workHulls.js`, gracz
@@ -21,7 +50,8 @@ Stan 3D — skróty:
 
 | id | nazwa / klasa | sprite | płótno [j.] | stan 3D |
 |---|---|---|---|---|
-| `atlas` | Atlas, superkapitał gracza | `assets/capital_ship_rect_v1.png` | 1800 × 806 | dawny-r; próby w Blenderze bez plików na dysku |
+| `flagship` (rama `terran_flagship`) | Flagowiec Terra Novy — OKRĘT STARTOWY od 2026-12-02 | `src/assets/ships/flagowiec-tn.png` (rzut modelu, 3200 × 960 px) | 1600 × 480 | **W GRZE** `flagowiec-tn.glb` |
+| `atlas` | Atlas, superkapitał gracza (chwilowo poza grą — zostaje w danych) | `assets/capital_ship_rect_v1.png` | 1800 × 806 | dawny-r; próby w Blenderze bez plików na dysku |
 | `corvus` | Corvus, fregata rakietowa | sprite Custosa (`terranfrigate.png`); osobny `assets/ships/corvus.png` niepodpięty | 216 × 161 | dawny-r (kopia Custosa) |
 | `megafreighter_front` / `_wagon` / `_back` | megafrachtowiec: lokomotywa, wagon, ogon | `assets/megafreighter{front,wagon}.png`, `megafrieghterback.png` | moduł 2760 × 1554 | dawny-a × 3 |
 
@@ -32,15 +62,15 @@ Marauder / Reaver / Iron Skull). Fregata zwiadu z ładowni = `terran_frigate`.
 
 | id | nazwa / klasa | frakcja | sprite | płótno [j.] | stan 3D |
 |---|---|---|---|---|---|
-| `terran_frigate` | Custos, fregata | Terra Nova i frakcje niepirackie | `src/assets/ships/terranfrigate.png` | 192 × 143 | **Blender** `fregata-tn.glb` (261 tys. trójkątów, 12,8 MB; wieże w osi okrętu, gniazda gry na pierścieniach) |
-| `terran_destroyer` | Hasta, niszczyciel | j.w. | `terrandestroyer.png` | 288 × 215 | **Blender** `niszczyciel-tn.glb` (399 tys., 19 MB), ocena usera czeka |
-| `terran_battleship` | Bellator, pancernik (w ruchu też „krążownik”) | j.w. | `terranbattleship.png` | 624 × 385 | **Blender** `pancernik-tn.glb` (534 tys., 25,5 MB) — wzorzec stylu, demo `dema/statki-3d.html` |
+| `terran_frigate` | Custos, fregata | Terra Nova i frakcje niepirackie | `src/assets/ships/terranfrigate.png` | 192 × 143 | **W GRZE** `fregata-tn.glb` (eksport 261 tys. trójkątów, 12,8 MB; wieże w osi okrętu, gniazda gry na pierścieniach) |
+| `terran_destroyer` | Hasta, niszczyciel | j.w. | `terrandestroyer.png` | 288 × 215 | **W GRZE** `niszczyciel-tn.glb` (eksport 399 tys., 19 MB), ocena usera czeka |
+| `terran_battleship` | Bellator, pancernik (w ruchu też „krążownik”) | j.w. | `terranbattleship.png` | 624 × 385 | **W GRZE** `pancernik-tn.glb` (eksport 534 tys., 25,5 MB) — wzorzec stylu, demo `dema/statki-3d.html` |
 | `terran_carrier` | Citadella, lotniskowiec | j.w. | `terrancarrier.png` | 1080 × 608 | dawny-a |
-| `terran_supercapital` | Colossus, superkapitał | Terra Nova | `terransupercapital.png` | 1560 × 878 | Blender `colossus-tn.glb` (1,23 mln, 62,9 MB) — user: słabo („kanciasty”); szara bryła flagowca TN (1490 × 432 j., `.tmp/blender/flagowiec-tn/`, bez eksportu) |
-| `pirate_frigate` | Marauder, fregata piratów | piraci | `piratefrigate.png` | 192 × 80 | dawny-r |
-| `pirate_destroyer` | Reaver, niszczyciel piratów | piraci | `piratedestroyer.png` | 360 × 167 | dawny-r |
-| `pirate_battleship` | Iron Skull, pancernik piratów | piraci | `piratebattleship.png` | 720 × 380 | dawny-r |
-| `pirate_supercapital` | Iron Skull SC | piraci | `piratecapital.png` | 1200 × 676 | dawny-a |
+| `terran_supercapital` | Colossus, superkapitał | Terra Nova | `terransupercapital.png` | 1560 × 878 | poza grą od 2026-12-03 — superkapitał TN lata ramą flagowca `terran_flagship` (tabela 1); Blender `colossus-tn.glb` (1,23 mln, 62,9 MB) — user: słabo, niewpięty; rama zostaje w danych (kreator) |
+| `pirate_frigate` | Marauder, fregata piratów | piraci | `piratefrigate.png` | 192 × 80 | w grze piraci latają ramą `terran_frigate` (model TN, czerwony); sprite i dawny model — kadłub zdobyczny gracza |
+| `pirate_destroyer` | Reaver, niszczyciel piratów | piraci | `piratedestroyer.png` | 360 × 167 | w grze rama `terran_destroyer` (model TN, czerwony) |
+| `pirate_battleship` | Iron Skull, pancernik piratów | piraci | `piratebattleship.png` | 720 × 380 | w grze rama `terran_battleship` (model TN, czerwony) |
+| `pirate_supercapital` | Iron Skull SC | piraci | `piratecapital.png` | 1200 × 676 | w grze rama flagowca `terran_flagship` (model TN, czerwony) |
 | `supercapital` | profil „supercapital” (sprite Colossusa) | Terra Nova | jak Colossus | 1200 × 675 | dawny-a; czy jest spawnowany — nieustalone |
 | `capital_carrier` | Legacy Capital Carrier | Terra Nova | `assets/carrier.png` | 720 × 468 | dawny-a; bez szablonu i sprite'a w grze — prawdopodobnie martwy |
 

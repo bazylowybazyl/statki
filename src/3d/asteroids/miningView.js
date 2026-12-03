@@ -35,6 +35,7 @@ import { hexToLinear } from './rockMaterial.js';
 import { permanentUpdateRange, markLiveRange } from './tslCommon.js';
 import { GLOW_ROUND } from './glowSprites.js';
 import { MINING_FX } from '../../game/asteroidMiningRig.js';
+import { bodyViewZ } from '../../render/miningTilt.js';
 
 /** Właściciel świateł dronów w siatce — materiał dronów je pomija (bez samooświetlenia). */
 export const DRONE_LIGHT_OWNER = 9217;
@@ -367,6 +368,11 @@ export class MiningView {
     this._blastHead = 0;
     this.time = 0;
     this.visible = false;
+    // Pochylona kamera (src/render/miningTilt.js): przesunięcie obrazu jak skał pasa — (−tkx, −tky) × kotwica [osie
+    // sceny]; kotwice z ciał klatki (setTilt z kroku pasa przed światłami), wybuchy i fale — z chwili zdarzenia.
+    this._tkx = 0;
+    this._tky = 0;
+    this._tiltField = null;
     // Górnicy NPC w bańce (E24): ramka pracy z bloku `trafficWork` (rekordy rodzaju MINE), pole skał obrazu do celów
     // laserów i stan per kurs (cele, faza) — pula bez alokacji w klatce.
     this.npc = null;
@@ -383,6 +389,18 @@ export class MiningView {
       this._npcDrones.push({ x: 0, y: 0, z: 0 });
     }
     this.stats = { drones: 0, beams: 0, blasts: 0, npcMiners: 0 };
+  }
+
+  /** Pochylona kamera: współczynniki przesunięcia (osie sceny, na j. kotwicy) i kotwice ciał klatki (null — bez). */
+  setTilt(tkx, tky, field) {
+    this._tkx = tkx || 0;
+    this._tky = tky || 0;
+    this._tiltField = field || null;
+  }
+
+  // Kotwica punktu układu skał (x, y — oś y sceny): z najbliższego ciała, 0 bez pochylenia.
+  _anchor(x, y) {
+    return this._tiltField ? this._tiltField.anchorAt(x, y) : 0;
   }
 
   /** Platforma do rysowania (src/game/asteroidMiningRig.js). */
@@ -485,6 +503,11 @@ export class MiningView {
             dz = 80;
           }
           const laser = !!rock && Math.sin(time * 0.55 + ph * 1.7) > -0.35;
+          // pochylona kamera: dron i laser jadą ze skałą pola (warstwa pasa przesuwa ją o −z · (tkx, tky)); osie gry
+          if (rock && (this._tkx !== 0 || this._tky !== 0)) {
+            const sxg = -this._tkx * rock.z, syg = this._tky * rock.z;
+            dx += sxg; dy += syg; hx += sxg; hy += syg;
+          }
           const lx = dx - ox, ly = -dy + oy;
           const yaw = rock ? Math.atan2(-(hy - dy), hx - dx) : -(time * 0.35 + ph) - Math.PI / 2;
           this.drones.add(lx, ly, dz, yaw, f.sunT ? f.sunT(dx, dy) : 1, laser ? 1 : 0, 0.15, st.phase + k * 0.31);
@@ -553,28 +576,36 @@ export class MiningView {
     if (!rig || !rig.busy) return;
     const D = rig.drones;
     const owner = DRONE_LIGHT_OWNER;
+    const tkx = this._tkx, tky = this._tky;
     for (let i = 0; i < D.length; i++) {
       const d = D[i];
       if (d.parked && !rig.enabled) continue;
-      const lx = d.p[0] - ox, ly = d.p[1] + oy, lz = d.p[2];
+      const ad = this._anchor(d.p[0], d.p[1]);
+      const lx = d.p[0] - ox - tkx * ad, ly = d.p[1] + oy - tky * ad, lz = d.p[2];
       grid.add(lx, ly, lz, 420, 0.35, 0.55, 0.8, 0.05, 0, 0, -1, -2, 0, 0, 0, owner);
       // Reflektor roboczy drona (w dół): oświetla miejsce cięcia i wnętrze otworu.
       if (!d.parked) grid.add(lx, ly, lz - 20, 1400, 1.1, 1.2, 1.3, 0.06, 0, 0, -1, 0.766, 0.951, 0.3, 0, owner);
       if (d.laserOn) {
         const h = d.hit;
         const f = 0.85 + 0.15 * Math.sin(time * 47 + d.phase * 5);
-        grid.add(h.x - ox + h.nx * 40, h.y + oy + h.ny * 40, h.z + h.nz * 40, 620, 1.7 * f, 0.8 * f, 0.3 * f, 0.18);
+        const ah = this._anchor(h.x, h.y);
+        grid.add(h.x - ox + h.nx * 40 - tkx * ah, h.y + oy + h.ny * 40 - tky * ah, h.z + h.nz * 40, 620, 1.7 * f, 0.8 * f, 0.3 * f, 0.18);
       }
     }
     const sp = rig.sawPoint;
-    if (rig.saw.active && !rig.saw.done && sp.hit) grid.add(sp.x - ox, sp.y + oy, sp.z + 60, 700, 1.9, 1.1, 0.45, 0.16);
+    if (rig.saw.active && !rig.saw.done && sp.hit) {
+      const as = this._anchor(sp.x, sp.y);
+      grid.add(sp.x - ox - tkx * as, sp.y + oy - tky * as, sp.z + 60, 700, 1.9, 1.1, 0.45, 0.16);
+    }
     const w = this._w;
+    const tiltOn = this._tiltField !== null;
     for (let i = 0; i < rig.charges.length; i++) {
       const ch = rig.charges[i];
       if (!ch.body.alive) continue;
       ch.body.localToWorld(ch.local[0], ch.local[1], ch.local[2], w);
       const blink = Math.sin((rig.time - ch.t0) * 7) > 0.2 ? 1 : 0.25;
-      grid.add(w[0] - ox, w[1] + oy, w[2] + 60, 380, 1.4 * blink, 0.12 * blink, 0.08 * blink, 0.08);
+      const ac = tiltOn ? bodyViewZ(ch.body) : 0;   // ładunek siedzi w ciele — kotwica ciała
+      grid.add(w[0] - ox - tkx * ac, w[1] + oy - tky * ac, w[2] + 60, 380, 1.4 * blink, 0.12 * blink, 0.08 * blink, 0.08);
     }
   }
 
@@ -600,20 +631,25 @@ export class MiningView {
     const dt = f.dt;
     const sunT = f.sunT;
     // Drony (widoczne, gdy platforma pracuje albo wracają do doku).
+    // pochylona kamera: punkty o −kotwica · (tkx, tky) (osie sceny) — dron nad skałą jedzie razem z nią
+    const tkx = this._tkx, tky = this._tky;
     if (rig.busy) {
       const D = rig.drones;
       for (let i = 0; i < D.length; i++) {
         const d = D[i];
-        const lx = d.p[0] - ox, ly = d.p[1] + oy;
+        const ad = this._anchor(d.p[0], d.p[1]);
+        const lx = d.p[0] - ox - tkx * ad, ly = d.p[1] + oy - tky * ad;
         const v2 = d.v[0] * d.v[0] + d.v[1] * d.v[1] + d.v[2] * d.v[2];
         this.drones.add(lx, ly, d.p[2], d.yaw, sunT ? sunT(d.p[0], -d.p[1]) : 1, d.laserOn ? 1 : 0, Math.min(1, Math.sqrt(v2) / 1500), d.phase);
         if (!d.laserOn) continue;
         const h = d.hit;
+        const ah = this._anchor(h.x, h.y);
+        const hx = h.x - ox - tkx * ah, hy = h.y + oy - tky * ah;
         // Laser: szeroka poświata + biały rdzeń; iskry z miejsca cięcia (odbite od ściany).
-        this.beams.add(lx, ly, d.p[2] - 10, h.x - ox, h.y + oy, h.z, 16, 3.2, 1.35, 0.5, 1.4);
-        this.beams.add(lx, ly, d.p[2] - 10, h.x - ox, h.y + oy, h.z, 5, 6, 5, 4.2, 1.2);
+        this.beams.add(lx, ly, d.p[2] - 10, hx, hy, h.z, 16, 3.2, 1.35, 0.5, 1.4);
+        this.beams.add(lx, ly, d.p[2] - 10, hx, hy, h.z, 5, 6, 5, 4.2, 1.2);
         if (sp && dt > 0 && fxRandom.next() < dt * 40) {
-          sp.emit(h.x - ox, h.y + oy, h.z, h.nx, h.ny, h.nz, 6, SPARK_CUT);
+          sp.emit(hx, hy, h.z, h.nx, h.ny, h.nz, 6, SPARK_CUT);
         }
       }
     }
@@ -624,27 +660,37 @@ export class MiningView {
       const x0 = sw.x0 + sw.dx * Math.max(0, t - 900), y0 = sw.y0 + sw.dy * Math.max(0, t - 900);
       const x1 = sw.x0 + sw.dx * t, y1 = sw.y0 + sw.dy * t;
       const k = sw.done ? Math.max(0, 1 - (rig.time - sw.doneAt) / 1.5) : 1;
-      this.beams.add(x0 - ox, y0 + oy, -60, x1 - ox, y1 + oy, -60, 30, 3.0, 1.1, 0.3, 0.55 * k);
+      const a0 = this._anchor(x0, y0), a1 = this._anchor(x1, y1);
+      this.beams.add(x0 - ox - tkx * a0, y0 + oy - tky * a0, -60, x1 - ox - tkx * a1, y1 + oy - tky * a1, -60, 30, 3.0, 1.1, 0.3, 0.55 * k);
       if (!sw.done) {
         const a = rig.drones[0], b = rig.drones[1];
-        if (a && b) this.beams.add(a.p[0] - ox, a.p[1] + oy, a.p[2] - 8, b.p[0] - ox, b.p[1] + oy, b.p[2] - 8, 9, 4.5, 4.0, 3.2, 1.0);
+        if (a && b) {
+          const aa = this._anchor(a.p[0], a.p[1]), ab = this._anchor(b.p[0], b.p[1]);
+          this.beams.add(a.p[0] - ox - tkx * aa, a.p[1] + oy - tky * aa, a.p[2] - 8, b.p[0] - ox - tkx * ab, b.p[1] + oy - tky * ab, b.p[2] - 8, 9, 4.5, 4.0, 3.2, 1.0);
+        }
         const q = rig.sawPoint;
-        const cx = x1 - ox, cy = y1 + oy;
+        const cx = x1 - ox - tkx * a1, cy = y1 + oy - tky * a1;
         if (q.hit) {
-          this.beams.add(cx, cy, rig.cfg.sawZ - 8, q.x - ox, q.y + oy, q.z, 7, 5, 3.2, 1.4, 0.9);
-          if (sp && dt > 0 && fxRandom.next() < dt * 30) sp.emit(q.x - ox, q.y + oy, q.z + 10, 0, 0, 1, 10, SPARK_SAW);
+          const aq = this._anchor(q.x, q.y);
+          const qx = q.x - ox - tkx * aq, qy = q.y + oy - tky * aq;
+          this.beams.add(cx, cy, rig.cfg.sawZ - 8, qx, qy, q.z, 7, 5, 3.2, 1.4, 0.9);
+          if (sp && dt > 0 && fxRandom.next() < dt * 30) sp.emit(qx, qy, q.z + 10, 0, 0, 1, 10, SPARK_SAW);
         }
       }
     }
     const pv = rig.sawPreview;
-    if (pv.on) this.beams.add(pv.ax - ox, pv.ay + oy, 150, pv.bx - ox, pv.by + oy, 150, 8, 0.5, 1.4, 2.4, 0.5);
+    if (pv.on) {
+      const pa = this._anchor(pv.ax, pv.ay), pb = this._anchor(pv.bx, pv.by);
+      this.beams.add(pv.ax - ox - tkx * pa, pv.ay + oy - tky * pa, 150, pv.bx - ox - tkx * pb, pv.by + oy - tky * pb, 150, 8, 0.5, 1.4, 2.4, 0.5);
+    }
     // Wiązka ściągająca: od statku do najbliższych celów (pulsuje).
     if (rig.tractorOn && f.ship && rig.tractorCount > 0) {
       const sx = f.ship.x - ox, sy = -f.ship.y + oy;
       for (let i = 0; i < rig.tractorCount; i++) {
         const t = rig.tractorTargets[i];
         const pulse = 0.55 + 0.45 * Math.sin(f.time * 9 + t[0] * 0.01);
-        this.beams.add(sx, sy, 20, t[0] - ox, t[1] + oy, t[2], 38, 0.25, 0.6, 1.6, 0.35 * pulse);
+        const at = this._anchor(t[0], t[1]);   // cel wiązki (okruch) — ta sama kotwica co jego obraz
+        this.beams.add(sx, sy, 20, t[0] - ox - tkx * at, t[1] + oy - tky * at, t[2], 38, 0.25, 0.6, 1.6, 0.35 * pulse);
       }
     }
     this._npcMiners(f, ox, oy);
@@ -673,7 +719,10 @@ export class MiningView {
     while (this._fxRead < rig.fxWrite) {
       const e = rig.fx[this._fxRead % cap];
       this._fxRead++;
-      const lx = e.x - ox, ly = e.y + oy;
+      // pochylona kamera: zdarzenie z kotwicą miejsca w chwili zdarzenia (ciało po wybuchu bywa już w odłamach)
+      const ae = this._anchor(e.x, e.y);
+      const ex = e.x - this._tkx * ae, ey = e.y - this._tky * ae;
+      const lx = ex - ox, ly = ey + oy;
       if (e.kind === MINING_FX.BLAST || e.kind === MINING_FX.CONTAINED) {
         const breach = e.kind === MINING_FX.BLAST;
         const E = Math.max(0.05, e.energy);
@@ -685,8 +734,8 @@ export class MiningView {
           SPARK_BLAST.speed[1] = 2200 * Math.min(1.6, k);
           sp.emit(lx, ly, e.z + 40, 0, 0, 1, breach ? 250 + 120 * sq : 60 + 30 * sq, SPARK_BLAST);
         }
-        this._blast(e.x, e.y, k);
-        if (breach) this._shock(e.x, -e.y, 700 + 500 * sq, 60 + 25 * sq, 6 + 3 * sq, 0.65);
+        this._blast(ex, ey, k);
+        if (breach) this._shock(ex, -ey, 700 + 500 * sq, 60 + 25 * sq, 6 + 3 * sq, 0.65);
         this.stats.blasts++;
       } else if (e.kind === MINING_FX.SPLIT) {
         if (sp && e.n > 0) sp.emit(lx, ly, e.z + 30, 0, 0, 1, 20 + 6 * e.n, SPARK_SAW);
@@ -743,23 +792,28 @@ export class MiningView {
       glow.add(L.x - ox, -L.y + oy, L.z + 20, 55, 3.2, 1.7, 0.7, GLOW_ROUND);
     }
     if (!rig || !rig.busy) return;
+    const tkx = this._tkx, tky = this._tky;
     const D = rig.drones;
     for (let i = 0; i < D.length; i++) {
       const d = D[i];
       if (d.parked && !rig.enabled) continue;
-      glow.add(d.p[0] - ox, d.p[1] + oy, d.p[2] + 12, 26, 0.7, 1.6, 2.6, GLOW_ROUND);
+      const ad = this._anchor(d.p[0], d.p[1]);
+      glow.add(d.p[0] - ox - tkx * ad, d.p[1] + oy - tky * ad, d.p[2] + 12, 26, 0.7, 1.6, 2.6, GLOW_ROUND);
       if (d.laserOn) {
         const h = d.hit;
-        glow.add(h.x - ox, h.y + oy, h.z + 20, 55, 3.2, 1.7, 0.7, GLOW_ROUND);
+        const ah = this._anchor(h.x, h.y);
+        glow.add(h.x - ox - tkx * ah, h.y + oy - tky * ah, h.z + 20, 55, 3.2, 1.7, 0.7, GLOW_ROUND);
       }
     }
     const w = this._w;
+    const tiltOn = this._tiltField !== null;
     for (let i = 0; i < rig.charges.length; i++) {
       const ch = rig.charges[i];
       if (!ch.body.alive) continue;
       ch.body.localToWorld(ch.local[0], ch.local[1], ch.local[2], w);
       const blink = Math.sin((rig.time - ch.t0) * 7) > 0.2 ? 1 : 0.2;
-      glow.add(w[0] - ox, w[1] + oy, w[2] + 80, 70, 5 * blink, 0.4 * blink, 0.25 * blink, GLOW_ROUND);
+      const ac = tiltOn ? bodyViewZ(ch.body) : 0;
+      glow.add(w[0] - ox - tkx * ac, w[1] + oy - tky * ac, w[2] + 80, 70, 5 * blink, 0.4 * blink, 0.25 * blink, GLOW_ROUND);
     }
   }
 }
