@@ -25,9 +25,11 @@
 
 import { FxRandom } from '../fx/fxRandom.js';
 import { MAIN_EXHAUST_PALETTES } from '../../data/engineFx.js';
-import { rolledHalfExtents } from '../viewRoll.js';
+import { CAMERA_TILT_MAX, rolledHalfExtents } from '../viewRoll.js';
 
 const _rollHalf = { hw: 0, hh: 0 };
+// pochylenie widoku [rad] jak `cameraTilt` (viewRoll.js): brak, ≤ 0 albo NaN — 0 (z góry)
+const dustViewTilt = (t) => (Number.isFinite(t) && t > 0 ? Math.min(t, CAMERA_TILT_MAX) : 0);
 
 /** Nagłówek tablicy uniformów (vec4): widok, smugi, siatka świateł, barwa i widoczność, liczba stożków dysz. */
 export const DUST_HEADER_VEC4 = 5;
@@ -183,9 +185,21 @@ const _oct = { k0: 0, t: 0 };
  * Uniformy jednego renderu (widoku): `out` = Float32Array(dustUniformCount × 4). Stożki dysz pisze osobno
  * writeDustPlumes (przed albo po) — tu tylko ich liczba z `view.plumes`.
  * view = { camX, camY — kamera passa w SCENIE (double), zoomPx — px celu na j. świata, halfW, halfH — pół kadru
- *          [px], roll — obrót kadru [rad] (src/3d/viewRoll.js; brak = 0), velX, velY — prędkość kamery w scenie
- *          [j/s] (wygładzona), gridX, gridY — kamera względem początku siatki świateł (double na CPU), time [s],
- *          vis — widoczność 0..1, plumes — liczba stożków }
+ *          [px], roll — obrót kadru [rad] (src/3d/viewRoll.js; brak = 0), tilt — pochylenie kamery gry [rad]
+ *          (`cameraTilt`; brak = 0 — z góry), velX, velY — prędkość kamery w scenie [j/s] (wygładzona), gridX, gridY
+ *          — kamera względem początku siatki świateł (double na CPU), time [s], vis — widoczność 0..1, plumes — liczba
+ *          stożków }
+ *
+ * KAMERA POCHYLONA (audyt efektów 2026-12-03, etap 3): ekran = zoom · (u, v·cos − z·sin) — okręt na płaszczyźnie gry
+ * jedzie w kadrze w pionie × cos. Pył dawał piksel wprost z (u, v) · zoom, więc warstwa p = 1 („płaszczyzna gry”)
+ * jechała w pionie 1 / cos szybciej niż okręty (dryf 0,234 ruchu pionowego), a światło dysz i siatki (czytane w punkcie
+ * px / zoom) lądowało na pyle 1 / cos dalej od środka kadru niż jego źródło. G4.w = cos(tilt) (0 — z góry, kamery 3D,
+ * podzielony ekran): shader mnoży pion WSZYSTKICH warstw (po obrocie kadru) i pion prędkości smugi przez cos — warstwy
+ * p ≠ 1 to płaszczyzny równoległe do płaszczyzny gry, więc ich paralaksa (p × ruch płaszczyzny gry w kadrze) zostaje
+ * w obu osiach; drobina ma piksel punktu płaszczyzny pod sobą (px / zoom), a w nim czyta światło. Kontener oktaw
+ * obejmuje pudło kadru w płaszczyźnie (pion / cos — `rolledHalfExtents` z pochyleniem). Gęstość w kadrze rośnie
+ * × 1 / cos (płaszczyzna widziana skośnie — więcej świata w kadrze), oktawy jak z góry. Z góry G4.w = 0 — gałąź
+ * pominięta, liczby bit w bit jak dawniej.
  */
 export function writeDustUniforms(tune, view, out) {
   const halfW = Math.max(1, finiteOr(view.halfW, 1));
@@ -202,11 +216,15 @@ export function writeDustUniforms(tune, view, out) {
   out[4] = Math.max(0, tune.streakMaxPx); out[5] = clamp01(tune.restAlpha); out[6] = tune.speedPx[0]; out[7] = Math.max(tune.speedPx[0] + 1e-3, tune.speedPx[1]);
   out[8] = finiteOr(view.gridX, 0); out[9] = finiteOr(view.gridY, 0); out[10] = zoomPx; out[11] = Math.max(0, Number(tune.lightGain) || 0);
   out[12] = c[0] * I; out[13] = c[1] * I; out[14] = c[2] * I; out[15] = tune.enabled === false ? 0 : clamp01(finiteOr(view.vis, 0));
-  // G4: stożki dysz; obrót kadru (cos, sin roll — shader obraca wzór drobin do osi ekranu)
+  // G4: stożki dysz; obrót kadru (cos, sin roll — shader obraca wzór drobin do osi ekranu); pochylenie: cos(tilt),
+  // 0 = z góry (shader pomija gałąź pochylenia — bit w bit)
   const roll = finiteOr(view.roll, 0);
-  out[16] = Math.max(0, Math.min(DUST_PLUME_CAP, finiteOr(view.plumes, 0) | 0)); out[17] = Math.cos(roll); out[18] = Math.sin(roll); out[19] = 0;
-  // kontener wzoru obejmuje obrócony kadr (pudło osi sceny wokół kadru — przy roll = 0 dawne pół kadru)
-  const rh = rolledHalfExtents(halfW, halfH, roll, _rollHalf);
+  const tilt = dustViewTilt(view.tilt);
+  out[16] = Math.max(0, Math.min(DUST_PLUME_CAP, finiteOr(view.plumes, 0) | 0)); out[17] = Math.cos(roll); out[18] = Math.sin(roll);
+  out[19] = tilt > 0 ? Math.cos(tilt) : 0;
+  // kontener wzoru obejmuje obrócony kadr (pudło osi sceny wokół kadru — przy roll = 0 dawne pół kadru); przy pochyleniu
+  // kadr sięga w płaszczyźnie hh / cos w pionie
+  const rh = rolledHalfExtents(halfW, halfH, roll, _rollHalf, tilt);
   const viewMax = 2 * Math.max(rh.hw, rh.hh);
   const base = DUST_HEADER_VEC4 * 4;
   for (let li = 0; li < DUST_MAX_LAYERS; li++) {
@@ -349,7 +367,35 @@ export function dustMotePx(uniforms, inst, i, tune = SPACE_DUST_TUNE, out = { x:
   return out;
 }
 
-// ── Kamery 3D (K) ────────────────────────────────────────────────────────────────────────────────────────
+/**
+ * Lustro CPU piksela drobiny W KADRZE (shader: `posS` po obrocie kadru i pochyleniu): punkt z `dustMotePx` obrócony
+ * o roll (G4.yz), pion × cos(tilt) przy pochyleniu (G4.w > 0). [px od środka kadru, y w górę]; `fade` jak w dustMotePx.
+ */
+export function dustMoteScreenPx(uniforms, inst, i, tune = SPACE_DUST_TUNE, out = { x: 0, y: 0, fade: 0 }) {
+  dustMotePx(uniforms, inst, i, tune, out);
+  const c = uniforms[17], s = uniforms[18], ct = uniforms[19];
+  const x = out.x * c - out.y * s;
+  const y = out.x * s + out.y * c;
+  out.x = x;
+  out.y = ct > 0 ? y * ct : y;
+  return out;
+}
+
+/**
+ * Lustro CPU prędkości drobiny slotu `slot` W KADRZE [px/s, y w górę] (shader: kierunek i długość smugi): prędkość slotu
+ * (osie sceny) obrócona o roll, pion × cos(tilt) przy pochyleniu.
+ */
+export function dustSlotScreenVel(uniforms, slot, out = { x: 0, y: 0 }) {
+  const o = (DUST_HEADER_VEC4 + slot * DUST_SLOT_VEC4) * 4;
+  const c = uniforms[17], s = uniforms[18], ct = uniforms[19];
+  const vx = uniforms[o + 4], vy = uniforms[o + 5];
+  out.x = vx * c - vy * s;
+  const y = vx * s + vy * c;
+  out.y = ct > 0 ? y * ct : y;
+  return out;
+}
+
+// ── Kamery 3D (K)────────────────────────────────────────────────────────────────────────────────────────
 
 /** Nagłówek tablicy 3D (vec4): widok, smugi, siatka, barwa, prędkość kamery, stożki / przycinanie. */
 export const DUST3D_HEADER_VEC4 = 6;

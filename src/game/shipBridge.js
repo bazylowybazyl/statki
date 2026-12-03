@@ -32,6 +32,7 @@
 // Niżej (0,25) pojedyncza torpeda/Yamato w strefie potrafi zdecydować.
 import { workHullRows } from '../data/workHulls.js';
 import { BRIDGE_LEVEL_NPC_MAX } from '../data/bridgeLevels.js';
+import { TRAFFIC_HULL_MARKERS } from '../data/trafficHullMarkers.js';
 
 export const BRIDGE_DEFAULTS = Object.freeze({
   armorMul: 1.5,        // mnożnik HP komórek mostka (pancerz nadbudówki)
@@ -104,7 +105,7 @@ const trafficBridge = (label, windowColor, zone) => Object.freeze({
   defaultVariant: 'standard'
 });
 
-export const BRIDGE_LAYOUT_PROPOSALS = Object.freeze({
+const BRIDGE_LAYOUT_BASE = Object.freeze({
   battleship: Object.freeze({
     label: 'Bellator',
     windowColor: '#e4f3ff',
@@ -298,6 +299,15 @@ export const BRIDGE_LAYOUT_PROPOSALS = Object.freeze({
   crew_shuttle: trafficBridge('Prom rotacyjny', '#ffe0b0', { x: 140, y: -5, w: 385, h: 206.2, level: 1 }),
   crew_liner: trafficBridge('Liniowiec kontraktowy', '#ffe0b0', { x: 395, y: -12, w: 238.8, h: 125.1, level: 2 }),
   colony_liner: trafficBridge('Liniowiec dalekiego zasięgu', '#ffe0b0', { x: 290, y: -20, w: 190.5, h: 98.6, level: 3 })
+});
+
+// Ruch cywilny tylko w 3D (2026-12-03): kadłuby ruchu z maską z rzutu modelu 3D — strefa mostka na nowej masce (poziom
+// z pola kadłuba, środek przy mostku modelu; src/data/trafficHullMarkers.js — scripts/znaczniki-ruchu-3d.mjs), etykieta
+// i okna jak wyżej.
+export const BRIDGE_LAYOUT_PROPOSALS = Object.freeze({
+  ...BRIDGE_LAYOUT_BASE,
+  ...Object.fromEntries(Object.entries(TRAFFIC_HULL_MARKERS).filter(([id, m]) => m.bridge && BRIDGE_LAYOUT_BASE[id])
+    .map(([id, m]) => [id, trafficBridge(BRIDGE_LAYOUT_BASE[id].label, BRIDGE_LAYOUT_BASE[id].windowColor, m.bridge)]))
 });
 
 // ---------------------------------------------------------------------------

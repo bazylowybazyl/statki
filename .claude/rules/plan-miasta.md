@@ -10,11 +10,12 @@ paths:
 
 > Reguła obszaru. Zasady przekrojowe i indeks: `AGENTS.md`. Stan i zasady w czasie teraźniejszym; historia i pomiary — do `docs/`.
 
-## Stan (2026-12-02)
+## Stan (2026-12-03)
 
 - PLAN miasta przyszłości jako DANE: czysty moduł `src/game/cityPlan/` (bez three, DOM, `Math.random`; przeglądarka
-  i Node) + płaska mapa kontrolna `dema/plan-miasta.html` (Canvas 2D). Niewpięty: układ brył
-  (`dema/budynki-miasta/uklad.js`) ani mapa planety (`src/3d/planetGen/planetGenCity.tsl.js`) go jeszcze nie czytają.
+  i Node) + płaska mapa kontrolna `dema/plan-miasta.html` (Canvas 2D). Czyta go układ brył strony złożonej
+  (`ukladMiasta(…, { plan })`, `dema/miasto-razem.html`) i warstwa gruntu (`grunt-miasta`); mapa planety
+  (`src/3d/planetGen/planetGenCity.tsl.js`) jeszcze nie.
 - Cel użytkownika: miasto jest sceną rozgrywki — ostrzał z orbity (baterie, osłony, bazy) → desant → RTS „w stylu
   Empire at War”, przejęcie kapitolu, bez rozbudowy bazy (reguła `planeta-z-bliska`, „Miasta na planecie”). Prośba
   o plan, dosłownie: „cala infrastruktura - drogi, skrzyzowania, rozmieszczenie(centrum, obrzeza), dzielnica
@@ -32,18 +33,23 @@ paths:
   i typy dzielnic, aleje między dzielnicami. Odtwarza KROK W KROK reguły `uklad.js` — zmiana tam = ta sama zmiana
   tutaj (test zgodności niżej). Jedyna różnica: rekord z `sea: null` (albo [0, 0]) to miasto BEZ morza
   (`brzeg.d` = null); `ukladMiasta` dziś zawsze stawia brzeg, a miasta `planetCities` zawsze mają morze.
+  `osSiatki(O, szer)` — oś siatki z liniami między blokami o zmiennej szerokości; `siatkaMiasta(…, { linie })` —
+  siatka gęsta (dzielnice z położeń siatki stałej, bez oddawania rzędów pod aleje, pas brzegu do drogi nabrzeżnej
+  `ZAPAS_NABRZEZNEJ`).
 - `geometria.js` — odcinki, łamane, objazd okręgów (`ominOkregi`: łuk po okręgu od wejścia do wyjścia; okręgi
   nachodzące na siebie łączy okrąg je obejmujący; łamana cała w okręgu → pusta), obcięcie półpłaszczyzną,
   prostokąt z zaokrąglonymi rogami w układzie siatki.
 - `grafDrog.js` — `GrafDrog`: węzły, krawędzie z klasą, kratka indeksu, `wstawLamana(pts, klasa, { laczy })`
   (przecięcie z krawędzią e: `laczy(e)` → wspólny węzeł, inaczej przejazd bezkolizyjny w `przejazdy`), składowa
-  spójna, `aGwiazdka` (koszt = długość / prędkość klasy × waga). `KLASY_DROG`: ulica 26 m 50 km/h, aleja 60 m,
+  spójna, `aGwiazdka` (koszt = długość / prędkość klasy × waga), `aGwiazdkaZakretami` (A* z karą za zakręt).
+  `KLASY_DROG`: ulica 26 m 50 km/h, aleja 60 m,
   arteria 70 m, autostrada 90 m 130 km/h (estakada), dojazd 14 m.
 - `planMiasta.js` — `planMiasta(miasto, cele, { rzeka })` i tabele (`STREFY`, `UZYCIA`, `STYLE_PLANU`,
   `POZIOMY_POWIETRZA`, `ZAKAZ_LOTOW`, `WEZEL_R`, `DZIALKI`).
 - `zapytaniaPlanu.js` — `strefaW`, `uzycieW`, `dzielnicaW`, `dzialkaW`, `oczkoW`, `najblizszaDroga`,
   `trasa(plan, x0, y0, x1, y1, { klasy, waga })` → { punkty, dl, czas, krawedzie }; indeks w `WeakMap` (plan zostaje
-  czystymi danymi, da się go serializować).
+  czystymi danymi, da się go serializować); `osiePlanu`, `srodekOczkaW`, `prostokatDzialki` — pozycje oczek ZAWSZE
+  przez nie (na siatce gęstej `i · 250` jest błędem).
 - Wejście jak w `ukladMiasta`: rekord `planetCities` (`radiusKm`, `sea`, `rot`, `seed`, `style`, `capital`,
   opcjonalnie `kind`) i `cityTargets([rekord], rKm)`. Wyjście w METRACH, x = wschód, y = północ, środek miasta = 0.
 
@@ -69,15 +75,25 @@ paths:
 - `energia` { elektrownia, podstacje [{ dzialka, zasila [dzielnice], cele [id celów] }] } — każda dzielnica z jednej
   podstacji (grupy ~4 dzielnic), cel z najbliższej.
 - `cele` (jak w układzie + `dojazd` — węzeł grafu, `brama` — węzeł na skraju pola).
+- `siatka.linie` { u, v: [[c, m]] } — szerokości linii między blokami (linia c między blokiem c i c + 1, oś
+  w t = 3c + 1,5); `pierzeje` [{ x, y, obrot, dl, gl, rozmiar: 'kwartal' | 'wieza', dzielnica }] — gniazda zabudowy
+  w klinach; działki `park` (z `nazwa`).
 
 ## Zasady planu (rozstrzygnięcia sesji, nie decyzje użytkownika)
 
 - ULICE to linie między BLOKAMI (co 750 m w u, 540 m w v), graf na rogach bloków. Ulice między oczkami w bloku
-  należą do osiedla (kompleks przykrywa je podium) i nie są w grafie.
-- SZEROKIE drogi zajmują całe RZĘDY OCZEK (jak aleja dzielnic w układzie brył — rząd oddany przez dalszą dzielnicę):
-  arteria wzdłuż siatki — rząd / kolumna skrajna bloku (±1), obwodnica — wewnętrzna kolumna / rząd bloku
-  zewnętrznego (3k + 2: blok wewnątrz zostaje pełny). Odcinki poza siatką (przekątne, łuki rogów obwodnicy, objazdy
-  pól, droga nabrzeżna) zajmują oczka dotknięte pasem jezdni. Pas szerokiej drogi = `uzycie` „droga”.
+  należą do osiedla (kompleks przykrywa je podium) i nie są w grafie. W KOLE WĘZŁA wielopoziomowego (`WEZEL_R`) nie
+  ma ulic ani alei w poziomie.
+- SIATKA GĘSTA: szerokie drogi siatki leżą NA liniach między blokami, linia ma szerokość najszerszej drogi na niej
+  (`SZER_LINII`: aleja 60, arteria 70, obwodnica 50 — pomost estakady 41,5 m), bloki się rozsuwają — oczka po obu
+  stronach stoją przy chodniku. Plan liczy się w dwóch przebiegach (siatka stała → `szkieletSiatki`: linie arterii,
+  boki obwodnicy, linie alei → siatka gęsta). Aleje między dzielnicami = krawędzie rogów na granicy dzielnic (klasa
+  alei, gdy linia ma ≥ 60 m); przedłużenie alei — dalsze krawędzie tej samej linii do szerokiej drogi w zasięgu
+  1,6 km. Drogi poza siatką (przekątne, łuki obwodnicy, droga placu, nabrzeżna, objazdy) zajmują oczka, których
+  kwartał wchodzi na ich pas; kliny wypełniają PIERZEJE — gniazda kwartałów (224 × 154 m, wzdłuż drogi, bokiem albo
+  wzdłuż osi siatki) wzdłuż dróg, rzeki i pól celów, potem gniazda wież (`WIEZA_KLINU` 104 × 78 m, trzy rzędy w głąb
+  klinu). Powód: rząd oczek oddany pod drogę 60–90 m zostawiał po bokach pasy trawy 60–95 m, a użytkownik chce
+  miasta bez luk (reguła `grunt-miasta`, „Decyzje użytkownika”).
 - CENTRUM: plac wokół kapitolu (miasto bez kapitolu — plac ratusza w środku) i droga placu (aleja) — z niej wychodzą
   ARTERIE: cztery wzdłuż siatki, przekątne wg stylu (neon 4, ziemski 2, monument 0; miasto do 12 km najwyżej 2),
   w monumencie oś od przodu kapitolu (aleja układu brył, 320 m). Arteria nie wchodzi w kąt < 40° od osi.
@@ -85,8 +101,11 @@ paths:
   w pobliżu), od morza obcięta przed nabrzeżem; łączy się z arteriami w WĘZŁACH, nad resztą — wiadukty.
   Za węzłem arteria przechodzi w AUTOSTRADĘ WYLOTOWĄ (bez skrzyżowań w poziomie) do obrysu i 900 m w teren
   (krawędzie `teren`, węzeł `wylot`). Arteria, która trafia w drogę nabrzeżną, kończy się na niej (bez wylotu).
-- DROGA NABRZEŻNA (aleja) biegnie 13 m za pasem nabrzeży (`brzeg.d` − 153 m); ulice z rogów na lądzie dochodzą do niej
-  łącznikami.
+- DROGA NABRZEŻNA (aleja) biegnie 174 m od brzegu (jezdnia z chodnikiem kończy się 4 m przed pasem nabrzeży);
+  zabudowa do 4 m przed nią; ulice z rogów na lądzie dochodzą do niej łącznikami.
+- PARKI: zieleń tylko w nazwanych parkach — park 2 × 1 i skwer 1 × 1 w każdej dzielnicy poza przemysłem, przy linii
+  między blokami. Działki 1 × 1 (podstacja, stacja, skwer) tylko na oczkach przy linii między blokami; dojazd działki
+  nie podpina się do środka węzła wielopoziomowego.
 - POLA CELÓW zostają tam, gdzie daje je `cityTargets`: drogi je omijają (zapas: połowa jezdni + 30 m), do każdego celu
   prowadzi dojazd z bramą na skraju pola. Działki i ulice nie wchodzą na pola.
 - STREFY: z typu dzielnicy układu (śródmieście / osiedla / obrzeża), PRZEMYSŁ — dzielnice poza śródmieściem przy
@@ -101,7 +120,9 @@ paths:
   ulica 6) — nad zabudową nie ma miejsca (podia 16 m, wieże do 675 m). M1: kosmodrom → centrum → port (albo
   przemysł); M2: w poprzek, między węzłami obwodnicy; M3: obwodowa nad obwodnicą (stolica albo od `kolejObwodowa`);
   T1: towarowa port → przemysł. Stacje co `stacjaCo` (neon 1,2 km, ziemski 1,4, monument 1,6; obwodowa × 1,4), wspólne
-  przy przecięciach linii. Gdzie arterii brak, trasa schodkuje ulicami (widać na mapie) — do poprawy przy wpięciu.
+  przy przecięciach linii. Trasa: A* z karą za zakręt (`aGwiazdkaZakretami`, ~600 m arterii za 90°); M1 zaczyna się
+  na węźle arterii / autostrady wylotowej najbliżej kosmodromu (do 2,5 km). Zajezdnia (3 × 1 oczko) leży w jednym
+  bloku.
 - KORYTARZE powietrzne: poziom 1 (90 m) nad alejami — między wieżami, poziom 2 (220 m) nad arteriami, poziom 3 (750 m,
   ponad wieżami do 675 m) — tranzyt z placu do kosmodromu, portu i przemysłu oraz obwodowy nad obwodnicą. Style:
   neon 1 + 2 + 3, ziemski 1 + 3 (arterie na 1), monument 2 + 3. Omijają strefy ZAKAZANE wokół celów (pole +
@@ -110,12 +131,18 @@ paths:
   podana przez wołającego zastępuje go); oczka „woda”, każda droga przez rzekę — most. Kanał z ziarna NIE jest rzeką
   z mapy spływu planety — przy wpięciu łamaną daje wypiek planety.
 
-## Jak plan mają czytać układ brył i mapa planety (propozycja, niezrobione)
+## Warstwa gruntu i układ brył czytają plan
 
-- `ukladMiasta(miasto, cele, { plan })`: oczko wolne ⇔ `plan.oczka.uzycie` = zabudowa (powody siatki są te same, plan
-  dokłada drogi, działki, plac i wodę), dzielnice z planu (te same id); strefa wybiera zestaw klocków (przemysł —
-  hale i warsztaty, port — magazyny przy nabrzeżach, obrzeża — niska zabudowa); działki → bryły budowli w `x, y,
-  obrot`. Grunt (ulice, pasy dróg, plac, nabrzeża) — warstwa gruntu z grafu i rastra planu.
+- Grunt (`gruntMiasta(plan)`, reguła `grunt-miasta`) liczy z planu siatki gruntu i dróg; układ brył
+  (`ukladMiasta(…, { plan })`, `dema/budynki-miasta/uklad.js`) w siatce gęstej odtwarza `siatkaMiasta(…, { linie })`
+  krok w krok: oczko wolne ⇔ `plan.oczka.uzycie` = zabudowa, dzielnice z planu, działki dostają zabudowę zastępczą,
+  pierzeje — kwartały i wieże w klinach. Bez planu `ukladMiasta` daje wynik jak przed planem (bit w bit).
+- Zmiana pól planu → testy `gruntMiasta`, `ukladPlan`, `gestoscMiasta`.
+- Do zrobienia po stronie układu: strefa wybiera zestaw klocków (przemysł — hale i warsztaty, port — magazyny przy
+  nabrzeżach, obrzeża — niska zabudowa), działki → bryły budowli szczególnych w `x, y, obrot`.
+
+## Jak plan ma czytać mapa planety (propozycja, niezrobione)
+
 - `planetGenCity.tsl.js`: CPU wypieka z planu mapę miasta (klasa drogi / użycie / strefa, ~20 m na teksel, jedna
   tekstura na miasto albo atlas) i `cityAt` próbkuje ją w układzie lokalnym [km] zamiast własnego wzoru ulic
   w obrysie; drogi wylotowe z `plan.wyloty` zamiast sześciu kątów z haszu; poza obrysem wzór pól bez zmian.
@@ -134,6 +161,8 @@ paths:
 - Mapa: `dema/plan-miasta.html?styl=neon|ziemski|monument&r=9&morze=1|0&kat=-37&rot=0.35&ziarno=417.3&stolica=1|0&rzeka=1|0`
   (`&zoom=3&x=600&y=0` — kadr startowy). Zrzuty bez Vite: serwer statyczny + `chrome --headless=new --screenshot`
   (Canvas 2D, bez WebGPU).
+- Gęstość zabudowy: `node --test tests/gestoscMiasta.test.mjs`, bilans powierzchni z mapą:
+  `node scripts/miasto/bilans-miasta.mjs` (reguła `grunt-miasta`, „Weryfikacja”).
 
 ## Pułapki
 

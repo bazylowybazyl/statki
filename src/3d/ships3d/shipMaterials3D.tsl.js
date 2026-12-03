@@ -12,6 +12,9 @@
 // RESZTA: barwa palety + proceduralne szwy paneli (uv = rzut pudełkowy w px sprite'a),
 // odcień płyt z hasha komórki; świecące paski (E_*) w emisji (bloom gry), wnętrza dysz
 // z mnożnikiem ciągu `uniforms.engine`.
+// TON I AO (o.shade — modele okrętów, shipModels3DGame.js): atrybut `aShade` (x — ton panelu −1..1, y — AO 0..1;
+// modele z Blendera z COLOR_0 pliku, reszta (0, 1)): barwa × (1 + ton · tone), panele o tonie < −0,25 brudniejsze
+// (jak materiał pancerza w Cycles), AO mnoży światło pośrednie (aoNode: mapa otoczenia, półkula) — jak wieże z GLB.
 
 import * as THREE from 'three/webgpu';
 import { createCanvas2D, imageSize } from '../canvas2d.js';
@@ -45,6 +48,12 @@ def(M.E_ENGINE, '#101a2b', 0.4, 0.2, { emissive: '#4c9dff', power: 3.2, seams: 0
 def(M.E_ICE, '#10262b', 0.4, 0.2, { emissive: '#a8f4ff', power: 2.6, seams: 0 });
 def(M.E_WINDOW, '#2b2518', 0.3, 0.1, { emissive: '#ffdcaa', power: 2.6, seams: 0 });
 def(M.HANGAR, '#07090c', 0.8, 0.1, { emissive: '#ffb060', power: 0.35, seams: 0 });
+
+/**
+ * Ton paneli i AO modeli (o.shade): domyślne siły (uniformy `tone`, `dirt`, `ao` materiału — strojenie
+ * setShipModels3DLook) i barwa brudu (liniowa, jak w materiałach Cycles eksportów TN).
+ */
+export const SHIP3D_SHADE = Object.freeze({ tone: 0.2, dirt: 0.3, ao: 1, dirtColor: Object.freeze([0.30, 0.25, 0.18]) });
 
 /** Paleta w postaci danych (eksport GLB, testy). */
 export const SHIP3D_PALETTE = Object.freeze(PAL.map((p) => Object.freeze({ ...p })));
@@ -85,7 +94,10 @@ export function createShipMaterial(o = {}) {
     emissive: uniform(o.emissiveGain ?? 1), // mnożnik wszystkich świateł
     deck: uniform(1),                      // 1 — pokład z tekstury sprite'a, 0 — gładka farba (porównanie brył)
     rim: uniform(o.rim ?? 1),              // chłodne podświetlenie krawędzi (sylwetka na tle kosmosu)
-    panel: uniform(new THREE.Vector2(o.panelW ?? 88, o.panelH ?? 30)) // rozmiar płyty (px sprite'a)
+    panel: uniform(new THREE.Vector2(o.panelW ?? 88, o.panelH ?? 30)), // rozmiar płyty (px sprite'a)
+    tone: uniform(o.tone ?? SHIP3D_SHADE.tone),  // siła tonu panelu (aShade.x): barwa × (1 + ton · tone)
+    dirt: uniform(o.dirt ?? SHIP3D_SHADE.dirt),  // brud paneli o ciemnym tonie (mieszanie do barwy brudu)
+    ao: uniform(o.ao ?? SHIP3D_SHADE.ao)         // siła AO (aShade.y) w świetle pośrednim: 0 — bez AO
   };
 
   // Paleta okrętu: domyślna + nadpisania (o.palette: { [SHIP3D_MAT]: { color, rough, metal, … } }) —
@@ -123,7 +135,15 @@ export function createShipMaterial(o = {}) {
   const far = smoothstep(1.4, 4.0, aa).oneMinus(); // daleko szwy gasną (bez mory)
   const tint = hash12(cellId.add(vec2(float(id).mul(7.0), 311.0))).sub(0.5).mul(0.16).add(1.0);
   const seamK = seam.mul(far).mul(P.w).mul(u.seams);
-  const palColor = colors.element(pid).mul(tint).mul(seamK.mul(0.42).oneMinus());
+  const palColor0 = colors.element(pid).mul(tint).mul(seamK.mul(0.42).oneMinus());
+  // Ton panelu (Cycles: baza × (1 + ton · 0,17), panele o tonie < −0,25 mieszane do brudu do 30%; smoothstep z
+  // rosnącymi krawędziami na −ton — pułapka 6) i AO światła pośredniego.
+  const shade = o.shade ? attribute('aShade', 'vec2') : null;
+  const palColor = shade
+    ? mix(palColor0.mul(shade.x.mul(u.tone).add(1.0)), vec3(SHIP3D_SHADE.dirtColor[0], SHIP3D_SHADE.dirtColor[1], SHIP3D_SHADE.dirtColor[2]),
+      smoothstep(0.25, 1.0, shade.x.negate()).mul(u.dirt))
+    : palColor0;
+  if (shade) mat.aoNode = mix(float(1), shade.y, u.ao);
 
   // --- emisja ---
   const isEngine = step(float(M.E_ENGINE - 0.5), aMat).mul(step(aMat, float(M.E_ENGINE + 0.5)));

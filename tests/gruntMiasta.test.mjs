@@ -5,6 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { planMiasta } from '../src/game/cityPlan/planMiasta.js';
+import { prostokatDzialki } from '../src/game/cityPlan/zapytaniaPlanu.js';
 import { gruntMiasta } from '../src/game/cityPlan/grunt/gruntMiasta.js';
 import { R, WYS, PRZESWIT_MIN } from '../src/game/cityPlan/grunt/przekroje.js';
 
@@ -88,8 +89,9 @@ for (const P of PRZYPADKI) {
 
   test(`grunt miasta (${P.nazwa}): jezdnie nie wchodzą na pola celów ani na działki`, () => {
     const { plan, g } = dla(P);
-    const [ux, uy] = plan.siatka.u, [vx, vy] = plan.siatka.v, [OU, OV] = plan.siatka.oczko;
-    const prost = plan.dzialki.filter((d) => d.rodzaj !== 'wezel').map((d) => [(d.i0 - 0.5) * OU + 13.5, (d.i0 + d.ni - 0.5) * OU - 13.5, (d.j0 - 0.5) * OV + 13.5, (d.j0 + d.nj - 0.5) * OV - 13.5, d]);
+    const [ux, uy] = plan.siatka.u, [vx, vy] = plan.siatka.v;
+    // prostokąt działki bez ulicy brzegowej (siatka gęsta: oczka w położeniach z szerokościami linii) − 0,5 m
+    const prost = plan.dzialki.filter((d) => d.rodzaj !== 'wezel').map((d) => { const [u0, u1, v0, v1] = prostokatDzialki(plan, d, false); return [u0 + 0.5, u1 - 0.5, v0 + 0.5, v1 - 0.5, d]; });
     let n = 0;
     for (const k of g.kawalki) {
       if (k.warstwa !== 'grunt') continue;

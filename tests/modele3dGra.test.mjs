@@ -144,3 +144,27 @@ test('kamera klasyczna po kamerze 3D: kamera perspektywy z góry jak przed K (FO
     Game3D.setCamera('classic');
   }
 });
+
+test('wieże 3D NPC w skali klasy kadłuba (2026-12-03): jedno źródło dla strony, workera renderu i proxy ruchu', async () => {
+  const { turretTier3D } = await import('../src/3d/ships3d/shipModels3DGame.js');
+  const { getEntityWeaponTier, getWeaponTierForHull } = await import('../src/data/ships.js');
+  // strona (tryb off): encja gry — klasa z kadłuba, jak rekordy Turret2D
+  assert.equal(turretTier3D({ type: 'frigate_pd' }), 'S');
+  assert.equal(turretTier3D({ type: 'destroyer', isPirate: true }), 'M', 'Reaver piratów — klasa M bez wpisu w rejestrze GLB');
+  assert.equal(turretTier3D({ type: 'battleship' }), 'L');
+  assert.equal(turretTier3D({ type: 'supercapital' }), 'Capital');
+  assert.equal(turretTier3D({ type: 'frigate_pd', isPlayer: true }), 'Capital', 'gracz — Capital jak dotąd');
+  // worker: lustro encji niesie klasę policzoną na stronie (lustro nie ma typu)
+  assert.equal(turretTier3D({ weaponTier: 'M' }), 'M');
+  // proxy ruchu v2: widok z klasą kadłuba ruchu
+  assert.equal(turretTier3D({ isTrafficProxy: true, weaponTier: getWeaponTierForHull('terran_frigate') }), 'S');
+  assert.equal(getEntityWeaponTier({ type: 'frigate_pd' }), 'S');
+  const pack = read('src/render/snapshotPack.js');
+  assert.match(pack, /dict\.code\(e\.weaponTier \|\| \(e\.isPlayer \? undefined : getEntityWeaponTier\(e\)\)\)/,
+    'migawka pakuje klasę z getEntityWeaponTier (worker nie ma pól, z których wynika)');
+  const proxy = read('src/3d/shipProxyBatch3D.js');
+  assert.match(proxy, /isTrafficProxy: true, weaponTier: getWeaponTierForHull\(info\.hullId\)/, 'widok wież proxy z klasą kadłuba ruchu');
+  const src = read('src/3d/ships3d/shipModels3DGame.js');
+  assert.match(src, /new TurretState\(fam, rec\.weaponId, turretTier3D\(e\)\)/, 'syncTurrets bierze klasę z turretTier3D');
+  assert.doesNotMatch(src, /e\.weaponTier \|\| hull3D\?\.turretTier \|\| 'Capital'/, 'bez dawnego spadku NPC do Capital');
+});

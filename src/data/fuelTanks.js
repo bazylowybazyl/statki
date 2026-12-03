@@ -14,6 +14,8 @@
 // Klucz = id profilu renderu kadłuba (HULL_RENDER_PROFILES, getNpcHullRenderProfileId).
 
 import { workHullRows } from './workHulls.js';
+// Ruch cywilny tylko w 3D (2026-12-03): zbiornik kadłubów ruchu na masce z rzutu modelu 3D.
+import { TRAFFIC_HULL_MARKERS } from './trafficHullMarkers.js';
 
 const tank = (m) => Object.freeze([Object.freeze(m)]);
 
@@ -49,7 +51,9 @@ export const FUEL_TANK_MARKERS = Object.freeze({
   // Promy z ludźmi (workforce W7): zbiornik kadłuba bazowego (ten sam sprite do PNG z generatora — AGENT: potem ustawić na nowo).
   crew_shuttle: tank({ id: 'crew_shuttle_fuel', x: -20, y: -10, r: 160.9 }),
   crew_liner: tank({ id: 'crew_liner_fuel', x: -455, y: -10, r: 76.8 }),
-  colony_liner: tank({ id: 'colony_liner_fuel', x: -420, y: 15, r: 59.1 })
+  colony_liner: tank({ id: 'colony_liner_fuel', x: -420, y: 15, r: 59.1 }),
+  // Kadłuby ruchu z maską z rzutu modelu 3D: zbiornik na nowej masce, poza komorą reaktora (src/data/trafficHullMarkers.js).
+  ...Object.fromEntries(Object.entries(TRAFFIC_HULL_MARKERS).filter(([, m]) => m.fuel).map(([id, m]) => [id, tank({ id: `${id}_fuel`, ...m.fuel })]))
 });
 
 /**

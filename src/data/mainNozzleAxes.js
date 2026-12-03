@@ -10,8 +10,15 @@
 // Czyta to shipModels3DGame.js (hak NozzleAxis.mainZ, src/3d/nozzleAxis.js): marker dyszy MAIN z edytora gniazd
 // dostaje wysokość najbliższej dyszy modelu w rzucie z góry — struga, wylot dzwonu i iskry wychodzą z dzwonu.
 
-/** id modelu gry → lista [x, y, z, r] wylotów dysz MAIN. */
+import { TRAFFIC_HULL_LAYOUTS } from './trafficHullLayouts.js';
+
+/**
+ * id modelu gry → lista [x, y, z, r] wylotów dysz MAIN. Kadłuby ruchu v2 z modelem 3D (ruch cywilny tylko w 3D,
+ * 2026-12-03) — wyloty modelu ułożonego na kadłubie (src/data/trafficHullLayouts.js, scripts/kadluby-ruchu-3d.mjs);
+ * wpisy jawne niżej mają pierwszeństwo.
+ */
 export const MAIN_NOZZLE_AXES = Object.freeze({
+  ...Object.fromEntries(Object.entries(TRAFFIC_HULL_LAYOUTS).filter(([, L]) => L.axes && L.axes.length).map(([id, L]) => [id, L.axes])),
   terran_flagship: Object.freeze([
     [-793, 0, 29, 33], [-793, 84, 29, 33], [-793, -84, 29, 33],
     [-793, 42, -29, 33], [-793, -42, -29, 33], [-793, 126, -29, 33], [-793, -126, -29, 33]

@@ -161,12 +161,15 @@ test('uber w TSL: pętla po źródłach z uniformu int, czyste funkcje szumu, cl
   // FogNoiseCache — 2026-10-17), bez macierzy UV tekstury
   assert.equal((withBloom.match(/texture_2d<f32>/g) || []).length, 3);
   assert.equal((noBloom.match(/texture_2d<f32>/g) || []).length, 2);
-  assert.doesNotMatch(withBloom, /mat3x3<f32>/);
+  // bez macierzy UV tekstury (uniform mat3) — stałe macierze krzywej AgX (?ton=agx, kolorGry.js) dozwolone
+  assert.doesNotMatch(withBloom, /\w+\s*:\s*mat3x3<f32>/);
   // bloom 1:1 jak w demach (od zadania 25b — bez × 3 dawnego passu), alfa + max(rgb) bloomu; wyjście ACES gry + sRGB
   assert.doesNotMatch(withBloom, /\* vec3<f32>\( 3\.0 \)/);
   assert.match(withBloom, /\.w \+ max\( nodeVar\d+\.x, max\( nodeVar\d+\.y, nodeVar\d+\.z \) \)/);
   assert.doesNotMatch(noBloom, /vec3<f32>\( 3\.0 \)/);
-  assert.match(withBloom, /output\.color = vec4<f32>\( linearDoSrgb\( acesGry\( nodeVar\d+\.xyz \) \), nodeVar\d+\.w \);/);
+  // krzywa tonów za uniformem (uToneMap.x: 0 — ACES gry, 1 — AgX, próba 2026-12-03): ACES w gałęzi domyślnej, potem sRGB
+  assert.match(withBloom, /(nodeVar\d+) = acesGry\( nodeVar\d+\.xyz \);[\s\S]*output\.color = vec4<f32>\( linearDoSrgb\( \1 \), nodeVar\d+\.w \);/);
+  assert.match(withBloom, /= agxToneMapping\( /);
   // UV kwadu WebGPU (v od góry) → źródła w UV z v od dołu, przesunięcie wraca z odwróconym y
   assert.match(withBloom, /vec2<f32>\( nodeVar0\.x, \( 1\.0 - nodeVar0\.y \) \)/);
   assert.match(withBloom, /vec2<f32>\( nodeVar\d+\.x, \( - nodeVar\d+\.y \) \)/);

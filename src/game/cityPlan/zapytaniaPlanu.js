@@ -3,6 +3,7 @@
 import { STREFY, UZYCIA } from './planMiasta.js';
 import { KLASY_DROG, aGwiazdka } from './grafDrog.js';
 import { odl, rzutNaOdcinek } from './geometria.js';
+import { osSiatki } from './siatkaMiasta.js';
 
 const KOMORKA = 300;
 const _indeksy = new WeakMap();
@@ -31,10 +32,40 @@ function indeks(plan) {
   return I;
 }
 
-/** Oczko siatki pod punktem (x, y) [m]: { i, j }. */
+const _osie = new WeakMap();
+/** Osie siatki planu (`osSiatki` z szerokościami linii między blokami; plan bez `linie` — siatka stała). */
+export function osiePlanu(plan) {
+  let o = _osie.get(plan);
+  if (o) return o;
+  const { oczko, linie } = plan.siatka;
+  o = { u: osSiatki(oczko[0], linie ? linie.u : []), v: osSiatki(oczko[1], linie ? linie.v : []) };
+  _osie.set(plan, o);
+  return o;
+}
+
+/** Oczko siatki pod punktem (x, y) [m]: { i, j } (najbliższy środek oczka; w linii szerokiej — oczko bliższe). */
 export function oczkoW(plan, x, y) {
-  const { u, v, oczko } = plan.siatka;
-  return { i: Math.round((x * u[0] + y * u[1]) / oczko[0]), j: Math.round((x * v[0] + y * v[1]) / oczko[1]) };
+  const { u, v } = plan.siatka;
+  const o = osiePlanu(plan);
+  return { i: Math.round(o.u.t(x * u[0] + y * u[1])), j: Math.round(o.v.t(x * v[0] + y * v[1])) };
+}
+
+/** Środek oczka (i, j) [m]. */
+export function srodekOczkaW(plan, i, j) {
+  const { u, v } = plan.siatka;
+  const o = osiePlanu(plan);
+  const a = o.u.m(i), b = o.v.m(j);
+  return [a * u[0] + b * v[0], a * u[1] + b * v[1]];
+}
+
+/**
+ * Prostokąt działki w układzie (u, v) [m]: [u0, u1, v0, v1] — kwartały skrajnych oczek z ulicą brzegową (`zUlica`)
+ * albo bez niej.
+ */
+export function prostokatDzialki(plan, d, zUlica = false) {
+  const o = osiePlanu(plan);
+  const [OU, OV] = plan.siatka.oczko, m = zUlica ? 0 : plan.siatka.ulica / 2;
+  return [o.u.m(d.i0) - OU / 2 + m, o.u.m(d.i0 + d.ni - 1) + OU / 2 - m, o.v.m(d.j0) - OV / 2 + m, o.v.m(d.j0 + d.nj - 1) + OV / 2 - m];
 }
 
 function komorkaRastra(plan, x, y) {

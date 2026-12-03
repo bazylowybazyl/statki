@@ -13,9 +13,10 @@ import {
   DUST3D_HEADER_VEC4, DUST3D_SLOT_VEC4, DustViewTracker,
   buildDust3DInstances, buildDustInstances, dust3DMoteRel, dust3DPlumeBase, dust3DUniformCount, dustOctaves,
   dustPlumeBase, dustPlumeLightCpu, dustUniformCount, dustVisibility, dustMotePx, writeDust3DUniforms,
-  writeDustPlumes, writeDustUniforms
+  writeDustPlumes, writeDustUniforms, dustMoteScreenPx, dustSlotScreenVel
 } from '../src/3d/dust/spaceDust.js';
 import { EngineFrame } from '../src/3d/engineFrame.js';
+import { rollToScreen, rolledHalfExtents } from '../src/render/viewRoll.js';
 
 const tune = SPACE_DUST_TUNE;
 const VIEW = (o = {}) => ({ camX: 6013169.37, camY: -4734110.81, zoomPx: 0.45, halfW: 800, halfH: 450, velX: 0, velY: 0, gridX: 0, gridY: 0, time: 1, vis: 1, ...o });
@@ -385,3 +386,159 @@ test('obraz w TSL: bez GLSL, trzy siatki (ortho, FG, kamery 3D) na wspólnym fra
   SpaceDust3D.dispose();
 });
 
+
+// ── KAMERA POCHYLONA (audyt efektów 2026-12-03, etap 3): ekran = zoom · (u, v·cos − z·sin) — warstwa p = 1 jedzie w kadrze
+// jak okręty (pion × cos), warstwy p ≠ 1 — p × ruch płaszczyzny gry w obu osiach, drobina leży nad punktem płaszczyzny,
+// w którym czyta światło; z góry bit w bit.
+const DEG = Math.PI / 180;
+const nearP = (a, b, eps) => Math.abs(a - b) <= eps;
+
+test('kamera pochylona: z góry (tilt brak / 0 / ujemny / NaN) uniformy bit w bit jak dawniej; przy pochyleniu G4.w = cos, 16:9 bez obrotu — reszta bez zmian', () => {
+  const base = U({});
+  assert.equal(base[19], 0, 'G4.w = 0 — gałąź pochylenia pominięta');
+  for (const t of [0, -0.3, NaN, undefined]) assert.deepEqual(U({ tilt: t }), base);
+  const tilt = 40 * DEG;
+  const ut = U({ tilt });
+  assert.ok(nearP(ut[19], Math.cos(tilt), 1e-7), `G4.w ${ut[19]}`);
+  ut[19] = 0;
+  assert.deepEqual(ut, base, '16:9 bez obrotu: kadr w płaszczyźnie (450 / cos < 800) — te same oktawy i położenia');
+  // lustro piksela w kadrze z góry = dawny punkt (bez obrotu)
+  const a = { x: 0, y: 0, fade: 0 };
+  const b = { x: 0, y: 0, fade: 0 };
+  for (let i = 0; i < ortho.count; i += 7) {
+    dustMotePx(base, ortho.data, i, tune, a);
+    dustMoteScreenPx(base, ortho.data, i, tune, b);
+    assert.ok(a.x === b.x && a.y === b.y && a.fade === b.fade, `drobina ${i}`);
+  }
+});
+
+test('kamera pochylona: drobina p = 1 jedzie w kadrze jak punkt płaszczyzny gry (pion × cos, z obrotem kadru), p ≠ 1 — p × ten ruch; smuga = ruch drobiny w kadrze', () => {
+  const tilt = 40 * DEG;
+  const ct = Math.cos(tilt);
+  const zoom = 0.45;
+  const dx = 37.25;   // ruch kamery w SCENIE (y w górę)
+  const dy = -12.5;
+  const p0 = { x: 0, y: 0, fade: 0 };
+  const p1 = { x: 0, y: 0, fade: 0 };
+  const q0 = { x: 0, y: 0, fade: 0 };
+  const q1 = { x: 0, y: 0, fade: 0 };
+  const vel = { x: 0, y: 0 };
+  for (const roll of [0, 0.8, -2.1]) {
+    const u0 = U({ zoomPx: zoom, roll, tilt });
+    const u1 = U({ zoomPx: zoom, roll, tilt, camX: VIEW().camX + dx, camY: VIEW().camY + dy });
+    // punkt świata stojący w miejscu (okręt): ekran w osiach gry = zoom · (u, v·cos), (u, v) = R(−roll)·(świat − kamera)
+    const d = rollToScreen(dx, -dy, roll);
+    const shipX = -zoom * d.x;
+    const shipY = zoom * d.y * ct;   // y w górę
+    let checked = 0;
+    let plane = 0;
+    for (let i = 0; i < ortho.count; i++) {
+      dustMotePx(u0, ortho.data, i, tune, q0);
+      dustMotePx(u1, ortho.data, i, tune, q1);
+      const s = slotOf(i);
+      const cpx = u0[(DUST_HEADER_VEC4 + s * DUST_SLOT_VEC4) * 4 + 2];
+      if (Math.abs(q1.x - q0.x) > cpx / 2 || Math.abs(q1.y - q0.y) > cpx / 2) continue;   // zawinięcie kontenera
+      dustMoteScreenPx(u0, ortho.data, i, tune, p0);
+      dustMoteScreenPx(u1, ortho.data, i, tune, p1);
+      const p = tune.layers[layerOfSlot(s)].p;
+      assert.ok(nearP(p1.x - p0.x, p * shipX, 3e-3), `roll ${roll}, p ${p}: x ${p1.x - p0.x} vs ${p * shipX}`);
+      assert.ok(nearP(p1.y - p0.y, p * shipY, 3e-3), `roll ${roll}, p ${p}: y ${p1.y - p0.y} vs ${p * shipY}`);
+      if (p === 1) plane++;
+      checked++;
+    }
+    assert.ok(checked > ortho.count * 0.9 && plane > 100, `${checked} / ${plane}`);
+    // dawniej (pion bez cos) warstwa p = 1 jechała w pionie 1 / cos szybciej: dryf 0,234 ruchu pionowego
+    if (roll === 0) assert.ok(Math.abs(shipY / ct - shipY) > 0.2 * Math.abs(shipY));
+    // smuga: prędkość kamery v → prędkość drobiny w kadrze (ten sam ruch w 1 s)
+    const uv = U({ zoomPx: zoom, roll, tilt, velX: dx, velY: dy });
+    for (let s = 0; s < 2 * tune.layers.length; s++) {
+      dustSlotScreenVel(uv, s, vel);
+      const p = tune.layers[layerOfSlot(s)].p;
+      assert.ok(nearP(vel.x, p * shipX, 1e-3) && nearP(vel.y, p * shipY, 1e-3), `slot ${s}: ${vel.x}, ${vel.y}`);
+    }
+  }
+});
+
+test('kamera pochylona: drobina leży w kadrze nad punktem płaszczyzny, w którym czyta światło siatki i dysz (px / zoom)', () => {
+  const tilt = 40 * DEG;
+  const ct = Math.cos(tilt);
+  const zoom = 0.6;
+  const m = { x: 0, y: 0, fade: 0 };
+  const s = { x: 0, y: 0, fade: 0 };
+  for (const roll of [0, 0.8]) {
+    const u = U({ zoomPx: zoom, roll, tilt });
+    for (let i = 0; i < ortho.count; i += 3) {
+      dustMotePx(u, ortho.data, i, tune, m);
+      dustMoteScreenPx(u, ortho.data, i, tune, s);
+      // punkt światła (shader: P = pos / zoom — scena względem kamery) rzutowany jak okręt
+      const g = rollToScreen(m.x / zoom, -m.y / zoom, roll);
+      assert.ok(nearP(s.x, zoom * g.x, 1e-3) && nearP(s.y, -zoom * g.y * ct, 1e-3), `roll ${roll}, drobina ${i}`);
+    }
+  }
+});
+
+test('kamera pochylona: kontener oktaw obejmuje kadr w płaszczyźnie (pion / cos) — też przy obrocie kadru i kadrze 1:1 / pionowym', () => {
+  const tilt = 40 * DEG;
+  const rh = { hw: 0, hh: 0 };
+  for (const [hw, hh] of [[800, 450], [450, 450], [300, 600]]) {
+    for (const roll of [0, 0.8]) {
+      for (const zoom of [0.09, 0.45, 2.5]) {
+        const u = writeDustUniforms(tune, VIEW({ zoomPx: zoom, halfW: hw, halfH: hh, roll, tilt }), new Float32Array(dustUniformCount() * 4));
+        rolledHalfExtents(hw, hh, roll, rh, tilt);
+        const need = Math.max(rh.hw, rh.hh);
+        for (let sl = 0; sl < 2 * tune.layers.length; sl++) {
+          const o = (DUST_HEADER_VEC4 + sl * DUST_SLOT_VEC4) * 4;
+          if (u[o + 3] > 1e-6) assert.ok(u[o + 2] / 2 >= need - 1e-3, `${hw}×${hh} roll ${roll} zoom ${zoom}: kontener ${u[o + 2]} < 2 · ${need}`);
+        }
+      }
+    }
+  }
+});
+
+test('kamera pochylona: hak passa ortho podaje pochylenie kamery gry widoku (G4.w = cos), z góry i w podzielonym ekranie 0; uniformy od zer; WGSL — gałąź z uniformem', async () => {
+  globalThis.window = globalThis.window || {};
+  globalThis.document = globalThis.document ?? { createElement: () => ({ width: 0, height: 0, getContext: () => null }) };
+  const THREE = await import('three/webgpu');
+  const { Core3D } = await import('../src/3d/core3d.js');
+  const { SpaceDust3D } = await import('../src/3d/dust/spaceDust3D.js');
+  const { LightGrid } = await import('../src/3d/fx/lightGrid.js');
+  Core3D.isInitialized = true;
+  Core3D.scene = new THREE.Scene();
+  if (!Core3D.fx || !Core3D.fx.grid) Core3D.fx = { grid: new LightGrid({ name: 'fxGrid' }) };
+  Core3D.warmup = { add() {} };
+  const hooks = [];
+  Core3D.addPassHook = (name, fn) => hooks.push(fn);
+  Core3D.removePassHook = () => {};
+  Core3D.activeCam1 = { x: 0, y: 0, zoom: 0.45 };
+  assert.equal(SpaceDust3D.init(), true);
+  try {
+    assert.ok(SpaceDust3D.uniforms.array.every((v) => v.x === 0 && v.y === 0 && v.z === 0 && v.w === 0), 'pułapka 46: wektory od zer');
+    Core3D.composerTarget = { width: 1600, height: 900 };
+    const tilt = 40 * DEG;
+    const run = (cam1, cam2 = null) => {
+      for (let i = 0; i < 3; i++) SpaceDust3D.frame(1 / 60, cam1, cam2, true);
+      const cam = new THREE.OrthographicCamera(-800 / 0.45, 800 / 0.45, 450 / 0.45, -450 / 0.45, 1, 300000);
+      cam.position.set(cam1.x, -cam1.y, 150000);
+      hooks[0](cam);
+      assert.equal(SpaceDust3D.meshes.ortho.visible, true);
+      return SpaceDust3D.uniforms.array[4].w;
+    };
+    assert.ok(nearP(run({ x: 6013169, y: 4734110, zoom: 0.45, tilt }), Math.cos(tilt), 1e-6), 'kamera pochylona');
+    assert.ok(nearP(SpaceDust3D.stats.tiltCos, Math.cos(tilt), 1e-6));
+    assert.equal(run({ x: 6013169, y: 4734110, zoom: 0.45 }), 0, 'z góry');
+    assert.equal(run({ x: 6013169, y: 4734110, zoom: 0.45, tilt }, { x: 6013169, y: 4734110 + 9000, zoom: 0.45, tilt }), 0, 'podzielony ekran — bez pochylenia');
+    const canvas = { width: 1, height: 1, style: {}, addEventListener() {}, removeEventListener() {}, getContext() { return null; } };
+    const renderer = new THREE.WebGPURenderer({ canvas });
+    renderer.hasFeature = () => false;
+    const mesh = SpaceDust3D.meshes.ortho;
+    const b = renderer.backend.createNodeBuilder(mesh, renderer);
+    b.material = mesh.material;
+    b.scene = Core3D.scene;
+    b.camera = new THREE.OrthographicCamera();
+    b.context.material = mesh.material;
+    b.build();
+    assert.match(b.vertexShader, /if \( \( spaceDust\.value\[ 4u \]\.w > 0\.0 \) \)/, 'gałąź pochylenia z uniformem G4.w');
+  } finally {
+    SpaceDust3D.dispose();
+  }
+});

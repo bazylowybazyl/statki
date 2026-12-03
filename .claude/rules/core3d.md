@@ -62,7 +62,10 @@ paths:
   `BloomGryCompute` (`src/3d/tsl/bloomCompute.js`: 12 kroków BloomNode jako kernele w JEDNYM `renderer.compute(lista)`, cele
   bit w bit — `scripts/webgpu/bloom-parzystosc.mjs`), liczony raz na RENDER (podzielony ekran = dwa `renderSingle`), rozmiar =
   bufor rysowania × `resolutionScale`, alfa = max(rgb) bloomu jak przy dawnym blendzie. „Uber” próbkuje scenę i bloom tym
-  samym przesuniętym UV (gorące powietrze do 24 źródeł, dyspersja dysz, zniekształcenia efektów), potem ACES gry i sRGB;
+  samym przesuniętym UV (gorące powietrze do 24 źródeł, dyspersja dysz, zniekształcenia efektów), potem ACES gry i sRGB
+  (krzywa za uniformem `uToneMap`: `Core3D.setToneMapping({ mode: 'aces' | 'agx', exposure, contrast })`, `?ton=agx` — A/B AgX z lookiem
+  kontrastu Blendera, `agxGry` w `kolorGry.js`; domyślnie ACES — audyt światła okrętów 2026-12-03: na bieli TN prawie bez różnicy, a niebo tła
+  jest wypiekane pod odwrotność ACES);
   przed bloomem i w odczytach sceny siatka bezpieczeństwa NaN / ±Inf → 0 (`hdrBezpieczny` — test bitów wykładnika, nie
   `x != x` ani min / max). Dwa `RenderPipeline` zbudowane raz — z bloomem i bez (`perfToggles.bloom`, czytane w każdym
   renderze), gorące powietrze = uniform `uHeatOn`: przełączniki bez przebudowy. Strojenie bloomu = uniformy
@@ -105,7 +108,11 @@ paths:
   (`turretMuzzleZ` — błysk, pocisk, gaz wystrzału; audyt efektów 2026-12-03), warstwy efektów broni, rakiet, wybuchów,
   reaktora i mostka (`tiltLayerShift`, `fxTiltK`, kwady płaskie w głębi `fxTiltFlat`; trafienia, odłamki, łuki ran, start
   rakiet i obrona punktowa z wysokości modelu — `src/3d/modelHeight.js`; etap 2 audytu, reguła `webgpu-tsl` „KAMERA
-  POCHYLONA a efekty”), maska słońca (`uViewWorldSize.y / cos`), mgła wojny (`uFogTiltInv`, pudło kół; pamięć szumu
+  POCHYLONA a efekty”), źródła zniekształceń (`DistortionField.commit(…, roll, tilt)` — środek v·cos − z·sin, opcjonalne
+  `z` zgłoszenia; shader `distortionOffset` liczy kształt w px płaszczyzny: pion ÷ cos, przesunięcie × cos — nagłówek
+  bloku 1 / cos − 1 i 1 − cos, z góry zera) i gorące powietrze „uber” (`_pushHeatHazeForCamera` z `worldZ`, uniform
+  `uHeatTilt` = (cos, 1 / cos), kafle `heatHazeTileMask(…, tiltCos)` — ten sam kształt; dysze MAIN z osią dzwonu
+  `nozzleZ`) — etap 3 audytu, soczewka bańki „Nurtu” na mgławicy (`_commitSky`: pion × cos), maska słońca (`uViewWorldSize.y / cos`), mgła wojny (`uFogTiltInv`, pudło kół; pamięć szumu
   wyłączona), kamera ringu „Halo” (`_syncCamera` bierze macierz rzutu `cameraPersp`), pudła kadru modułów z
   `rolledHalfExtents` (poza warpem „Nurt”), migawka workera (`HEAD.CAM_TILT` / `CAMNS_TILT` → `cam.tilt` / `camNs.tilt`),
   nakładka czujników (shadery liczą w px płaszczyzny: `czujnikiPlane` / `planePx` w `czujniki/kontaktyTSL.js` — piksel
@@ -167,9 +174,9 @@ paths:
   `ctx.tiltZ`). NIE znają (stan prototypu, przegląd 2026-12-01): planetoida bazy piratów, soczewka warpa przy ciałach
   (`lensOn`), skóry kadłubów / proxy ruchu / wraki to płaskie czworokąty ze sprite'a, płaskie efekty
   spoza `billboard3D` (dysze SIDE, drobiny warpa; struga MAIN zna pochylenie od
-  2026-12-03 — oś dzwonu modelu, kwad do kamery, głębia w warstwie kadłuba: reguła `silniki`), źródła
-  zniekształceń i gorące powietrze (rzut px / zoom bez pochylenia), soczewka świata i warp „Nurt”, pył kosmiczny i gwiazdy
-  (paralaksa ekranowa), gaz przestrzeni (dwie płaszczyzny), tarcze ciał w masce (`_resolveShaftDiscs`), `Core3D.viewZoom`
+  2026-12-03 — oś dzwonu modelu, kwad do kamery, głębia w warstwie kadłuba: reguła `silniki`), soczewka świata i warp
+  „Nurt” (poza soczewką bańki na mgławicy), gwiazdy (paralaksa ekranowa; pył kosmiczny i pył gazu znają pochylenie od
+  etapu 3 audytu efektów — reguły `pyl-kosmiczny`, `gaz-przestrzeni`), tarcze ciał w masce (`_resolveShaftDiscs`), `Core3D.viewZoom`
   (jedna liczba), resztki kanwy 2D (myśliwce, bomby, rakieta Osa, liny holownicze — `docs/PLAN-czyszczenie-po-2d.md`).
   Warstwa efektów pod pochyleniem — audyt z miejscami i kolejnością poprawek: `docs/AUDYT-efekty-kamera-pochylona-2026-12-03.md`
   (marsz gazu wybuchów i plazmy warpa z pionowym promieniem, wysokość lufy tylko przy `view3D`, lampki gotowości wież,
@@ -199,7 +206,7 @@ paths:
   opływ hipercruise'u, przelot NEA i gaz przestrzeni — reguła `gaz-przestrzeni`, „MACIERZE W KROKU”). Moduł, który
   stawia siatki przed `Core3D.render` (np. pula roju przeładunkowego w `portCargo3D.update`), tego nie potrzebuje.
   Strażnik: `tests/sceneMatrixSync.test.mjs` (nowy krok przestawiający siatki — dopisz go tam).
-  **Siatka świateł** (`Core3D.fx.grid`): `renderer.lighting = GridLighting` w trybie „optIn”, ustawiony PRZED
+  **Siatka świateł** (`Core3D.fx.grid`; materiał z `gridLightsGate` — węzeł float — liczy pętlę świateł tylko przy wartości > 0,5, bramka w biegu bez przebudowy: modele okrętów, `shipLight3D.tsl.js`): `renderer.lighting = GridLighting` w trybie „optIn”, ustawiony PRZED
   `renderer.init()` (three r183 łapie `lighting` w init — podmiana później nic nie zmienia); czytają ją tylko materiały z
   `gridLights = true` (`enableGridLights(mat, owner)`) — reszta ma WGSL i obraz bez zmian. Kilka punktów NAD SOBĄ (ta
   sama komórka siatki — xy bez zmian) → `grid.loopHeights(P, dzs, cb)`: jedna pętla po liście świateł komórki zamiast

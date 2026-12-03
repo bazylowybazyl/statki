@@ -4,12 +4,13 @@
 // błędy konsoli (strona i worker).
 //
 //   node scripts/webgpu/statki3d-gra.mjs [--query renderWorker=1] [--query izo=0] [--out .tmp/statki3d] [--rozmiar 1600x900]
-//        [--port 5463] [--czekaj 1500] [--kadry flota,gracz,tn,piraci,rany,tnCitadella,citadellaLod0,citadellaLod2] [--warstwa 0] [--glb <katalog>] [--drgniecie 1]
-//        [--klasaWiez 1]
+//        [--port 5463] [--czekaj 1500] [--kadry flota,gracz,tn,piraci,rany,tnCitadella,citadellaLod0,citadellaLod2,tnPancernik@2,gracz@1] [--warstwa 0] [--glb <katalog>] [--drgniecie 1]
+//   (kadr `<klucz>@<zoom>[:dx;dy]` — kamera na okręcie (przesunięta w osiach okrętu) z tym zoomem, plik `<klucz>_z<zoom>…png`;
+//   kadry rozdzielone przecinkami, więc przesunięcie po średniku; A/B tonu i AO modeli:
+//   --query "statkiTon=0&statkiAo=0")
 //
-// --klasaWiez 1 — próba: wieże 3D okrętów NPC w skali klasy kadłuba (`weaponTier` encji = getEntityWeaponTier; gra bez
-// przełącznika rysuje wieże NPC w skali Capital). Raport `wieze`: klasa i promień wylotu lufy wież 3D wobec punktu
-// wylotu rekordu Turret2D (tam gra stawia błysk i pocisk) — iloraz 1 = błysk na końcu lufy.
+// Raport `wieze` (kadry pojedynczych okrętów, tryb off): klasa wież 3D (turretTier3D — u NPC klasa kadłuba) i promień
+// wylotu lufy wież 3D wobec punktu wylotu rekordu Turret2D (tam gra stawia błysk i pocisk) — iloraz 1 = błysk na końcu lufy.
 //
 // Domyślnie tryb narzędzi (off — render na wątku strony); tryb gracza: --query renderWorker=1. Kamera gry pochylona
 // (40°, domyślna) albo z góry: --query izo=0. --warstwa 0 — modele piszą prawdziwą głębię zamiast warstwy
@@ -62,14 +63,16 @@ cdp.on((msg) => {
 });
 await cdp.send('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: false, flatten: true });
 const syncWorker = () => workerLogs.filter((l) => l.includes('pipeline sync')).map((l) => l.replace(/^.*pipeline sync #\d+ k=\d+: /, ''));
-const syncPage = () => ev(`(() => (window.__harness?.pipes?.list || []).filter((p) => p.sync && !p.compute && !p.budowa).map((p) => p.nazwa))()`);
+const syncPage = () => ev(`(() => (window.__harness?.pipes?.list || []).filter((p) => p.sync && !p.compute && !p.budowa).map((p) => p.nazwa + ' (klatka ' + p.k + ', gra od ' + (window.__statkiStartK ?? '?') + ')'))()`);
 
 // Kamera RTS w punkcie: encja wg klucza (gracz, grupa, cel ran) i zoom.
-const cam = (who, z) => ev(`(() => {
+// dx, dy — przesunięcie kadru w osiach okrętu (dx wzdłuż kursu `angle`, dy w bok) [j.].
+const cam = (who, z, dx = 0, dy = 0) => ev(`(() => {
   const pick = ${JSON.stringify(who)};
   const list = window.__statki3d || {};
   const e = pick === 'gracz' ? window.ship : (list[pick] || window.ship);
-  const x = e.pos ? e.pos.x : e.x, y = e.pos ? e.pos.y : e.y;
+  const a = e.angle || 0, ca = Math.cos(a), sa = Math.sin(a);
+  const x = (e.pos ? e.pos.x : e.x) + ca * ${dx} - sa * ${dy}, y = (e.pos ? e.pos.y : e.y) + sa * ${dx} + ca * ${dy};
   const c = window.camera;
   if (c.mode !== 'rts' && typeof c.enterRtsMode === 'function') c.enterRtsMode();
   c.x = c.targetX = x; c.y = c.targetY = y; c.manualZoom = true; c.zoom = c.targetZoom = ${z};
@@ -110,6 +113,8 @@ try {
   report.menu = await ev(`(() => ({ opcjaStatki2D3D: !!document.querySelector('[data-visual-ships]'), etykieta: window.setVisualMode?.() }))()`);
   await ev(`(() => { document.querySelector('[data-story-campaign="0"]')?.click(); document.getElementById('btn-mode-single')?.click(); return true; })()`);
   if (!await waitFor(cdp, "document.getElementById('loading')?.classList.contains('hidden') && (window.__frameId || 0) > 30", 300000, 400)) throw new Error('gra nie ruszyła');
+  // klatka dziennika harnessu w chwili startu gry — pipeline'y z mniejszym numerem powstały w menu / na ekranie ładowania
+  await ev('(() => { window.__statkiStartK = window.__harness?.frameLog?.n ?? null; return true; })()');
   report.tryb = await ev('window.RenderWorkerHost ? "worker" : "off"');
   report.gracz = await ev(`(() => ({ kadlub: window.Game?.player?.activeHullId || window.ship.activeHullId, rama: window.ship.shipFrame, model: window.ship.model3DProfileId, w: window.ship.w, h: window.ship.h }))()`);
   report.syncStart = { strona: await syncPage(), worker: syncWorker() };
@@ -132,12 +137,6 @@ try {
     put('pirNiszczyciel', 'destroyer', 'pirate', -400, -1500, Math.PI);
     put('pirPancernik', 'pirate_battleship', 'pirate', 500, -1600, Math.PI);
     put('pirSC', 'pirate_supercapital', 'pirate', 600, -3300, Math.PI);
-    // --klasaWiez 1 — próba A/B: wieże 3D NPC w skali klasy kadłuba (weaponTier encji z getEntityWeaponTier, jak rekordy
-    // Turret2D i punkty wylotu); bez przełącznika — stan gry (pole niepustawione, wieże NPC w skali Capital).
-    if (${JSON.stringify(!!args.klasaWiez && args.klasaWiez !== '0')}) {
-      const { getEntityWeaponTier } = await import('/src/data/ships.js');
-      for (const e of Object.values(out)) if (e && !e.isPlayer) e.weaponTier = getEntityWeaponTier(e);
-    }
     window.__statki3d = out;
     // Grupy kadrów: środek TN i środek piratów
     const mid = (keys) => { const l = keys.map((k) => out[k]).filter(Boolean); const x = l.reduce((a, e) => a + (e.pos ? e.pos.x : e.x), 0) / Math.max(1, l.length); const y = l.reduce((a, e) => a + (e.pos ? e.pos.y : e.y), 0) / Math.max(1, l.length); return { x, y }; };
@@ -205,11 +204,10 @@ try {
     const { buildTurretFamilyArrays } = await import('/src/3d/ships3d/turretBatch3D.js');
     const { MASTER_WEAPONS } = await import('/src/data/weapons.js');
     const { getEntityWeaponTier } = await import('/src/data/ships.js');
-    const { SHIP_GLB_MODELS } = await import('/src/3d/ships3d/ships/shipGlb.js');
     const g = await import('/src/3d/ships3d/shipModels3DGame.js');
     const recs = Turret2D.recordsFor(e) || [];
     const id = g.shipModel3DIdFor(e);
-    const tier3D = e.weaponTier || SHIP_GLB_MODELS[id]?.turretTier || 'Capital';
+    const tier3D = g.turretTier3D(e);
     const k = e.beamHull?.scale || 1;
     const bron = {};
     for (const rec of recs) {
@@ -230,6 +228,12 @@ try {
   // Citadella (lotniskowiec z Blendera): z bliska (LOD0 od ~0,83), z daleka (LOD2 poniżej ~0,12)
   if (kadry.includes('citadellaLod0')) { await cam('tnCitadella', 1.3); await shot('citadellaLod0'); }
   if (kadry.includes('citadellaLod2')) { await cam('tnCitadella', 0.1); await shot('citadellaLod2'); }
+  // kadr z własnym zoomem: <klucz>@<zoom>[:dx;dy] (klucz: gracz, tn, piraci albo okręt z __statki3d; dx, dy — przesunięcie
+  // w osiach okrętu), np. tnPancernik@2,gracz@1,gracz@3:-650;0
+  for (const k of kadry) {
+    const m = /^(\w+)@([\d.]+)(?::(-?[\d.]+);(-?[\d.]+))?$/.exec(k);
+    if (m) { await cam(m[1], Number(m[2]), Number(m[3] || 0), Number(m[4] || 0)); await shot(k.replace('@', '_z').replace(':', '_').replace(';', '_')); }
+  }
   // zbliżenia wież Yamato (wielkie działa w osi): Bellator — Yamato L, flagowiec gracza — dwie Yamato
   if (kadry.includes('yamatoL')) { await cam('tnPancernik', 2.4); await shot('yamatoL'); }
   if (kadry.includes('yamato')) { await cam('gracz', 1.1); await shot('yamato'); }

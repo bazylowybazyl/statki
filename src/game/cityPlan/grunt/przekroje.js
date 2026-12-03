@@ -53,7 +53,8 @@ export const osPasa = (p, k) => p.m + p.mi + p.w * (k + 0.5);
  */
 export const RODZAJE = Object.freeze([
   'teren', 'plyta', 'jezdnia', 'chodnik', 'kraweznik', 'farba', 'kreska', 'zebra', 'beton', 'bariera',
-  'woda', 'nabrzeze', 'plac', 'zielen', 'swiatlo', 'tor', 'peron', 'pole', 'dzialka', 'sciana', 'dach', 'pole_rdzen'
+  'woda', 'nabrzeze', 'plac', 'zielen', 'swiatlo', 'tor', 'peron', 'pole', 'dzialka', 'sciana', 'dach', 'pole_rdzen',
+  'bruk', 'park'
 ]);
 export const R = Object.freeze(Object.fromEntries(RODZAJE.map((n, k) => [n, k])));
 

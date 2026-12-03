@@ -11,7 +11,9 @@ import {
   turretInstanceScratch, createTurretBatchGeometry, createTurretBatchMaterial, TurretBatchSet, TurretBatchNodeMaterial,
   turretBatchWarmHolder
 } from '../src/3d/ships3d/turretBatch3D.js';
-import { buildWeapon3D, WEAPON3D_FAMILIES, WEAPON3D_FAMILY } from '../src/3d/ships3d/weapons/weapons3D.js';
+import { buildWeapon3D, WEAPON3D_FAMILIES, WEAPON3D_FAMILY, weapon3DScale } from '../src/3d/ships3d/weapons/weapons3D.js';
+import { MASTER_WEAPONS } from '../src/data/weapons.js';
+import { Turret2D } from '../src/vfx/turret2D.js';
 import { applySunShadowToBuiltinMaterial } from '../src/3d/sunShadowMask.js';
 
 const DEG = Math.PI / 180;
@@ -263,4 +265,26 @@ test('shipModels3DGame: wieże tylko w partiach — bez drzewa siatek na wieżę
   assert.match(src, /weaponGlbLodFor\(t\.lod, rpx\)/, 'LOD wg promienia wieży na ekranie z histerezą');
   assert.match(src, /turretBatchWarmHolder\(turretMaterial\(\), fam\)/, 'rozgrzewka partii w rejestrze modeli 3D');
   assert.match(src, /sceneOriginNearCamera\(_org\);/, 'rekordy względem początku przy kamerze');
+});
+
+test('wylot lufy wieży 3D = punkt wylotu Turret2D (błysk i pocisk) w każdej klasie kadłuba S / M / L / Capital', () => {
+  // Wieża 3D w skali klasy kadłuba (turretTier3D, shipModels3DGame.js — decyzja użytkownika 2026-12-03) ma koniec lufy
+  // tam, gdzie gra stawia błysk wylotu i start pocisku (spec.m × skala rekordu). Wyrzutnie rakiet i torped (pochylona
+  // kaseta, wylot w układzie rodziny inny niż sylwetki 2D) — poza progiem.
+  const ent = { S: { type: 'frigate' }, M: { type: 'destroyer' }, L: { type: 'battleship' }, Capital: { type: 'supercapital' } };
+  const out = { x: 0, y: 0 };
+  let n = 0;
+  for (const [id, fam] of Object.entries(WEAPON3D_FAMILY)) {
+    const def = MASTER_WEAPONS[id];
+    if (!def || !fam || /rocket|torpedo/.test(String(def.category))) continue;
+    const m = buildTurretFamilyArrays(fam).model;
+    for (const [tier, e] of Object.entries(ent)) {
+      Turret2D.writeMuzzleOffset(e, def, 0, out);
+      const tip3D = ((m.trunnion?.[0] || 0) + (m.muzzleX || 0)) * weapon3DScale(def, tier);
+      const ratio = tip3D / Math.sqrt(out.x * out.x + out.y * out.y);
+      assert.ok(ratio > 0.95 && ratio < 1.06, `${id} (${fam}) klasa ${tier}: lufa 3D / wylot 2D = ${ratio.toFixed(3)}`);
+      n++;
+    }
+  }
+  assert.ok(n >= 100, `sprawdzone pary broń × klasa: ${n}`);
 });

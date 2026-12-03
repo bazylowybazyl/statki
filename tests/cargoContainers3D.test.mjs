@@ -103,7 +103,8 @@ test('limity puli: talia pokładu ≤ 2048, reszta odrzucona bez błędu', () =>
   frame({ zoom: 1, viewHalf: 1e7 });
   const fill = cargoDeckFill('heavy_freighter', { iron_ore: 900 }, 900);
   let pushed = 0;
-  for (let i = 0; i < 60; i++) pushed += CargoContainers3D.pushShipDeck({ x: FAR.x + (i % 8) * 2000, y: FAR.y + Math.floor(i / 8) * 1000, angle: 0 }, 'heavy_freighter', fill.slots, i);
+  // 80 ciężkich frachtowców (32 sloty modelu 3D na pokład — 2026-12-03) to ponad limit talii
+  for (let i = 0; i < 80; i++) pushed += CargoContainers3D.pushShipDeck({ x: FAR.x + (i % 8) * 2000, y: FAR.y + Math.floor(i / 8) * 1000, angle: 0 }, 'heavy_freighter', fill.slots, i);
   CargoContainers3D.end();
   assert.equal(pushed, CARGO3D_LIMITS.deck);
   assert.equal(CargoContainers3D.stats.deck, CARGO3D_LIMITS.deck);

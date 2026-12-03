@@ -183,6 +183,9 @@ async function main() {
   let miasto = null, mat = null, tOsiedla = 0;
   if (RAZEM) {
     kurtyna('osiedla…');
+    // budynki domyślnie z kupionego generatora (budowle łączone `lz`, wieże `ccg` w klinach) — także bez panelu
+    // (`?panel=0`, harness zrzutów); stare osiedla — `lz=0` (panel: „Stare osiedla”, frakcja `zestaw`)
+    if (!P.has('lz')) P.set('lz', '1');
     const t2 = performance.now();
     mat = utworzMaterialy({ partia: true });
     mat.U.uBrud.value = P.get('brud') === '0' ? 0 : 1;
@@ -190,7 +193,7 @@ async function main() {
     const rekordMiasta = { ...rekord, sea: rekord.sea || [Math.cos(katMorza), Math.sin(katMorza)] };
     try {
       miasto = await zbudujMiasto({
-        scena, mat, params: P, modele: MODELE, uwaga, kurtynaTekst: kurtyna, rekord: rekordMiasta, plan, grunt: false,
+        scena, mat, params: P, modele: MODELE, uwaga, kurtynaTekst: kurtyna, rekord: rekordMiasta, plan, grunt: false, kliny: P.get('kliny') !== '0',
         wczytajModel: (n) => wczytajModel(n).catch((e) => { throw new Error(`${n}: ${e.message}`); })
       });
     } catch (e) {

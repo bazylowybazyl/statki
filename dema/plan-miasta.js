@@ -4,6 +4,7 @@
 // morzu [°], od wschodu) &rot=0.35 (kąt siatki [rad]) &stolica=1|0 &rzeka=1|0 &zoom=1 &x=0 &y=0 (kadr startowy:
 // mnożnik skali, środek [m]). Mysz: przeciągnij — przesuń, kółko — przybliż, dwuklik — kadr startowy.
 import { planMiasta, STREFY } from '../src/game/cityPlan/planMiasta.js';
+import { srodekOczkaW, oczkoW } from '../src/game/cityPlan/zapytaniaPlanu.js';
 
 const P = new URLSearchParams(location.search);
 const liczba = (k, d) => (P.has(k) && Number.isFinite(Number(P.get(k))) ? Number(P.get(k)) : d);
@@ -116,8 +117,8 @@ function rysuj() {
       const k = (i + N) * W + (j + N);
       const uz = uzycie[k];
       if (uz === 0 || uz === 7 || uz === 2) continue;
-      const cu = i * oczko[0], cv = j * oczko[1];
-      const cx = cu * u[0] + cv * v[0], cy = cu * u[1] + cv * v[1];
+      // siatka gęsta planu: środek oczka z szerokości linii między blokami
+      const [cx, cy] = srodekOczkaW(plan, i, j);
       if (Math.abs(ex(cx) - Wp / 2) > Wp / 2 + 400 * s || Math.abs(ey(cy) - Hp / 2) > Hp / 2 + 400 * s) continue;
       let kolor;
       if (uz === 1) kolor = BARWA_STREFY[STREFY[strefa[k]]] + 'a0';
@@ -134,6 +135,17 @@ function rysuj() {
       p.closePath();
     }
   }
+  // pierzeje: kwartały wzdłuż dróg poza siatką (gniazda planu)
+  for (const q of plan.pierzeje || []) {
+    const k0 = (() => { const o = oczkoW(plan, q.x, q.y); return o.i < -N || o.i > N || o.j < -N || o.j > N ? -1 : (o.i + N) * W + (o.j + N); })();
+    const p = sciezka((BARWA_STREFY[STREFY[k0 >= 0 ? strefa[k0] : 0]] || '#888888') + 'a0');
+    const c = Math.cos(q.obrot), sn = Math.sin(q.obrot);
+    [[hu, hv], [-hu, hv], [-hu, -hv], [hu, -hv]].forEach(([a, b], m) => {
+      const x = q.x + a * c - b * sn, y = q.y + a * sn + b * c;
+      m ? p.lineTo(ex(x), ey(y)) : p.moveTo(ex(x), ey(y));
+    });
+    p.closePath();
+  }
   for (const [kolor, p] of sciezki) { g.fillStyle = kolor; g.fill(p); }
 
   // rzeka
@@ -148,7 +160,7 @@ function rysuj() {
   g.lineWidth = 1.2;
   for (const d of plan.dzialki) {
     if (d.rodzaj === 'wezel') continue;
-    const cu = (d.i0 + (d.ni - 1) / 2) * oczko[0], cv = (d.j0 + (d.nj - 1) / 2) * oczko[1];
+    const cu = d.x * u[0] + d.y * u[1], cv = d.x * v[0] + d.y * v[1];
     const hU = d.dl / 2, hV = d.gl / 2;
     g.strokeStyle = BARWA_DZIALKI[d.rodzaj] || '#fff';
     g.beginPath();

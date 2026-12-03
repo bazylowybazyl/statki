@@ -69,8 +69,8 @@ const FRAG_CAP = 192;
 const BOOST_CAP = 16;
 const FB = 17;   // float na kulę: cx, cy, rMax, life, heat, soot, plasma, warp, bright, kind, r, g, b, seed, z, tauR, zi
 const FL = 15;   // błysk: life, cx, cy, core rgb, coreSize, tauCore, halo rgb, haloSize, tauHalo, z, zi
-const SH = 7;    // fala: life, rMax, tau, width, strength, cx, cy
-const HZ = 5;    // gorące powietrze: life, radius, strength, cx, cy
+const SH = 8;    // fala: life, rMax, tau, width, strength, cx, cy, zi
+const HZ = 6;    // gorące powietrze: life, radius, strength, cx, cy, zi
 const FG = 13;   // płonący odłamek: vx, vy, cx, cy, life, drag, heat, size, acc, r, g, b, zi
 
 const clamp = (v, a, b) => (v < a ? a : (v > b ? b : v));
@@ -235,6 +235,7 @@ export class ReactorBlastFx {
     this.shX[i] = x; this.shY[i] = y; this.shT0[i] = this.time;
     const o = i * SH, D = this.shD;
     D[o] = life; D[o + 1] = rMax; D[o + 2] = tau; D[o + 3] = width; D[o + 4] = strength; D[o + 5] = cx; D[o + 6] = cy;
+    D[o + 7] = this._zi;   // z obrazu (pokład; kamera pochylona — środek fali w kadrze jak reszta zdarzenia)
   }
 
   _haze(x, y, life, radius, strength, cx, cy) {
@@ -242,7 +243,7 @@ export class ReactorBlastFx {
     const i = this.hzN++;
     this.hzX[i] = x; this.hzY[i] = y; this.hzT0[i] = this.time;
     const o = i * HZ, D = this.hzD;
-    D[o] = life; D[o + 1] = radius; D[o + 2] = strength; D[o + 3] = cx; D[o + 4] = cy;
+    D[o] = life; D[o + 1] = radius; D[o + 2] = strength; D[o + 3] = cx; D[o + 4] = cy; D[o + 5] = this._zi;
   }
 
   _boost(amp) {
@@ -1176,7 +1177,7 @@ export class ReactorBlastFx {
         if (!this.opts.shock) continue;
         const R = SHd[o + 1] * (1 - Math.exp(-a / SHd[o + 2]));
         const fade = 1 - a / life;
-        field.shock(this.shX[i] + SHd[o + 5] * a, this.shY[i] + SHd[o + 6] * a, R, SHd[o + 3] * (1 + 0.8 * a), SHd[o + 4] * fade * fade, 0.3);
+        field.shock(this.shX[i] + SHd[o + 5] * a, this.shY[i] + SHd[o + 6] * a, R, SHd[o + 3] * (1 + 0.8 * a), SHd[o + 4] * fade * fade, 0.3, SHd[o + 7]);
       }
       const HZd = this.hzD;
       for (let i = this.hzN - 1; i >= 0; i--) {
@@ -1192,11 +1193,12 @@ export class ReactorBlastFx {
           continue;
         }
         if (!this.opts.haze) continue;
-        field.heat(this.hzX[i] + HZd[o + 3] * a, this.hzY[i] + HZd[o + 4] * a, HZd[o + 1] * (1 + 0.5 * a), HZd[o + 2] * (1 - a / life));
+        field.heat(this.hzX[i] + HZd[o + 3] * a, this.hzY[i] + HZd[o + 4] * a, HZd[o + 1] * (1 + 0.5 * a), HZd[o + 2] * (1 - a / life),
+          0, 0, 1, 0, 0, 1, HZd[o + 5]);
       }
       for (let i = 0; i < this.imN; i++) {
         const k = this.imD[i * 3 + 1];
-        field.implode(this.imX[i], this.imY[i], this.imD[i * 3], 26 * k, 0.35);
+        field.implode(this.imX[i], this.imY[i], this.imD[i * 3], 26 * k, 0.35, this.imD[i * 3 + 2]);
         exposure = Math.min(exposure, 1 - 0.28 * k);
       }
     }

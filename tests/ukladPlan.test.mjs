@@ -5,6 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { planMiasta, UZYCIA } from '../src/game/cityPlan/planMiasta.js';
+import { oczkoW } from '../src/game/cityPlan/zapytaniaPlanu.js';
 import { ukladMiasta } from '../dema/budynki-miasta/uklad.js';
 
 const SIEGE = new URL('../src/3d/planetGen/planetGenSiege.js', import.meta.url);
@@ -29,7 +30,8 @@ for (const P of PRZYPADKI) {
 
   test(`układ osiedli z planem (${P.nazwa}): plan z samą zabudową = wynik bez planu`, () => {
     const plan = planMiasta(rek, celeDla(P));
-    const pelny = { ...plan, oczka: { ...plan.oczka, uzycie: new Uint8Array(plan.oczka.uzycie.length).fill(ZABUDOWA) } };
+    // plan na siatce stałej (bez `linie`) z samą zabudową — sam filtr oczek, bez siatki gęstej
+    const pelny = { ...plan, siatka: { ...plan.siatka, linie: undefined }, pierzeje: [], oczka: { ...plan.oczka, uzycie: new Uint8Array(plan.oczka.uzycie.length).fill(ZABUDOWA) } };
     const bez = ukladMiasta(rek, celeDla(P));
     const z = ukladMiasta(rek, celeDla(P), { plan: pelny });
     assert.equal(JSON.stringify(z), JSON.stringify(bez));
@@ -39,16 +41,18 @@ for (const P of PRZYPADKI) {
     const plan = planMiasta(rek, celeDla(P));
     const u = ukladMiasta(rek, celeDla(P), { plan });
     const bez = ukladMiasta(rek, celeDla(P));
-    const [ux, uy] = plan.siatka.u, [vx, vy] = plan.siatka.v, [OU, OV] = plan.siatka.oczko;
+    const [ux, uy] = plan.siatka.u, [vx, vy] = plan.siatka.v;
     const { N, W, uzycie } = plan.oczka;
     const naOczku = (x, y) => {
-      const i = Math.round((x * ux + y * uy) / OU), j = Math.round((x * vx + y * vy) / OV);
+      const { i, j } = oczkoW(plan, x, y);
       if (i < -N || i > N || j < -N || j > N) return -1;
       return uzycie[(i + N) * W + (j + N)];
     };
     let sprawdzone = 0;
     for (const p of u.pozycje) {
       if (p.rodzaj === 'nabrzeze') continue;               // pas nabrzeży leży za siatką oczek (przy brzegu)
+      if (p.pierzeja) continue;                             // pierzeja: gniazdo planu w klinie przy drodze poza siatką
+      if (p.zastepczy) { assert.equal(UZYCIA[naOczku(p.x, p.y)], 'dzialka', `zastępczy ${p.zastepczy} poza działką`); continue; }
       const [hu, hv] = POLOWY[p.rodzaj] || [40, 40];
       // próbki rzutu (bez 20 m marginesu — ulice między oczkami bloku należą do osiedla)
       for (const a of [-1, 0, 1]) for (const b of [-1, 0, 1]) {
@@ -60,7 +64,9 @@ for (const P of PRZYPADKI) {
       }
     }
     assert.ok(sprawdzone > 200, `za mało brył: ${sprawdzone / 9}`);
-    // plan odbiera zabudowę (drogi, działki, plac, woda), ale miasto zostaje miastem
-    assert.ok(u.pozycje.length < bez.pozycje.length && u.pozycje.length > 0.5 * bez.pozycje.length, `pozycje: ${u.pozycje.length} z planem, ${bez.pozycje.length} bez`);
+    // siatka gęsta: szerokie drogi biorą tylko swoją szerokość, działki mają zabudowę zastępczą, kliny — pierzeje;
+    // klocków co najmniej tyle, co bez planu
+    assert.ok(u.pozycje.length >= bez.pozycje.length, `pozycje: ${u.pozycje.length} z planem, ${bez.pozycje.length} bez`);
+    assert.ok(u.liczby.pierzeje > 0 && Object.keys(u.liczby.zastepcze).length > 0);
   });
 }

@@ -12,7 +12,8 @@
 //   • 'free'  — kamery 3D (K, free3d): pass ortho rysuje wtedy kamerą perspektywy ze wspólną głębią; drobiny
 //     w sześcianie wokół kamery (oktawy z odległości do celu), obrót kamery bez przesunięcia (cameraViewMatrix ×
 //     (pozycja względem kamery, 0) — float32 bez dużych liczb), smuga = rzut drogi drobiny względem kamery.
-// Rulon warpa zgina wszystkie jak resztę gry (hak klipu).
+// Rulon warpa zgina wszystkie jak resztę gry (hak klipu). Kamera pochylona (siatki 'ortho' i 'fg'): pion piksela
+// i smugi × cos(tilt) — G4.w, opis przy writeDustUniforms (spaceDust.js); kamery 3D i z góry bez zmian.
 //
 // Uniformy (tablica vec4 `spaceDust` / `spaceDust3d` — po jednym buforze) pisze hak przed passem ortho
 // (Core3D.addPassHook) z kamerą TEGO renderu: podzielony ekran = dwa widoki, każdy z własnym położeniem wzoru
@@ -34,6 +35,7 @@ import { sunShadeUnlit } from '../sunShadowMask.js';
 import { blendAddytywnePremul } from '../tsl/mieszanie.js';
 import { WARP_STARS } from '../warp/stars.js';
 import { EngineFrame } from '../engineFrame.js';
+import { cameraTilt } from '../viewRoll.js';
 import {
   SPACE_DUST_TUNE, DUST_HEADER_VEC4, DUST_SLOT_VEC4, DUST_INSTANCE_STRIDE, DUST_PLUME_VEC4,
   DUST3D_HEADER_VEC4, DUST3D_SLOT_VEC4, DustViewTracker,
@@ -125,7 +127,7 @@ export function createSpaceDustVertex(U, V, grid = null, tune = SPACE_DUST_TUNE)
     const G1 = U.element(1);   // smuga max [px]; widoczność w spoczynku; prędkość [px/s] → pełna widoczność
     const G2 = U.element(2);   // kamera − początek siatki świateł (x, y); zoom [px/j]; zysk światła
     const G3 = U.element(3);   // barwa × intensywność; widoczność pyłu
-    const G4 = U.element(4);   // liczba stożków dysz
+    const G4 = U.element(4);   // liczba stożków dysz; obrót kadru (cos, sin roll); pochylenie cos(tilt) (0 — z góry)
     const si = int(A0.w).mul(DUST_SLOT_VEC4).add(DUST_HEADER_VEC4).toVar();
     const SA = U.element(si).toVar();            // przesunięcie wzoru, kontener [px], waga oktawy
     const SB = U.element(si.add(1)).toVar();     // prędkość [px/s], —, z w siatce świateł
@@ -133,12 +135,27 @@ export function createSpaceDustVertex(U, V, grid = null, tune = SPACE_DUST_TUNE)
     const pos = fract(A0.xy.sub(SA.xy).add(0.5)).sub(0.5).mul(SA.z).toVar();
     // Obrót kadru (hipercruise — src/3d/viewRoll.js): piksele kadru = R(roll)·osie sceny, G4.yz = (cos, sin roll);
     // bez obrotu (1, 0). Światło i stożki dysz czytają punkt w osiach sceny (`pos`).
-    const posS = vec2(pos.x.mul(G4.y).sub(pos.y.mul(G4.z)), pos.x.mul(G4.z).add(pos.y.mul(G4.y))).toVar();
+    // Zmienne przypisane jawnie PRZED gałęzią pochylenia (pułapka 29: zmienna TSL powstaje przy pierwszym użyciu).
+    const posS = vec2(0.0).toVar();
+    posS.assign(vec2(pos.x.mul(G4.y).sub(pos.y.mul(G4.z)), pos.x.mul(G4.z).add(pos.y.mul(G4.y))));
     const fade = clamp(SA.w.mul(1.0 + band).sub(A0.z).div(band), 0.0, 1.0);
-    const speed = length(SB.xy).toVar();
-    const L = min(speed.mul(G0.w), G1.x).toVar();
+    const speed = float(0.0).toVar();
+    speed.assign(length(SB.xy));
     const dir0 = select(speed.greaterThan(1e-3), SB.xy.div(max(speed, 1e-3)), vec2(1.0, 0.0));
-    const dir = vec2(dir0.x.mul(G4.y).sub(dir0.y.mul(G4.z)), dir0.x.mul(G4.z).add(dir0.y.mul(G4.y))).toVar();
+    const dir = vec2(0.0).toVar();
+    dir.assign(vec2(dir0.x.mul(G4.y).sub(dir0.y.mul(G4.z)), dir0.x.mul(G4.z).add(dir0.y.mul(G4.y))));
+    // KAMERA POCHYLONA (G4.w = cos tilt; spaceDust.js writeDustUniforms): ekran = zoom · (u, v·cos) — pion piksela
+    // i prędkości smugi × cos, drobina p = 1 stoi w kadrze na płaszczyźnie gry jak okręty, a światło czytane w `pos`
+    // (punkt płaszczyzny pod drobiną) wypada pod jego źródłem. Z góry G4.w = 0 — gałąź pominięta, bit w bit.
+    If(G4.w.greaterThan(0.0), () => {
+      posS.assign(vec2(posS.x, posS.y.mul(G4.w)));
+      const vS = vec2(dir.x, dir.y.mul(G4.w)).mul(speed).toVar();
+      const sp = length(vS).toVar();
+      dir.assign(select(sp.greaterThan(1e-3), vS.div(max(sp, 1e-3)), dir));
+      speed.assign(sp);
+    });
+    const L = float(0.0).toVar();
+    L.assign(min(speed.mul(G0.w), G1.x));
     const w = max(A1.x, 0.3).toVar();
     const weight = fade.mul(G3.w).mul(motionGain(G1, speed, L, w)).mul(A1.y).mul(twinkleOf(G0.z, A1.w)).toVar();
     const reach = L.add(w.mul(2.6)).add(1.0);
@@ -275,7 +292,7 @@ function createDustGeometry(inst) {
   return geometry;
 }
 
-const _view = { camX: 0, camY: 0, zoomPx: 1, halfW: 1, halfH: 1, roll: 0, velX: 0, velY: 0, gridX: 0, gridY: 0, time: 0, vis: 0, plumes: 0 };
+const _view = { camX: 0, camY: 0, zoomPx: 1, halfW: 1, halfH: 1, roll: 0, tilt: 0, velX: 0, velY: 0, gridX: 0, gridY: 0, time: 0, vis: 0, plumes: 0 };
 const _view3 = { camX: 0, camY: 0, camZ: 0, dist: 1, halfW: 1, halfH: 1, velX: 0, velY: 0, velZ: 0, gridX: 0, gridY: 0, gridZ: 0, time: 0, vis: 0, plumes: 0 };
 
 function copyToArray(node, data) {
@@ -292,24 +309,26 @@ export const SpaceDust3D = {
   _data: null,
   _data3: null,
   _views: [
-    { tracker: new DustViewTracker(), x: 0, y: 0, zoom: 1, active: false },
-    { tracker: new DustViewTracker(), x: 0, y: 0, zoom: 1, active: false }
+    { tracker: new DustViewTracker(), x: 0, y: 0, zoom: 1, tilt: 0, active: false },
+    { tracker: new DustViewTracker(), x: 0, y: 0, zoom: 1, tilt: 0, active: false }
   ],
   _view3: { tracker: new DustViewTracker(), zoom: 1, dist: 8000, active: false },
   _time: 0,
   _enabled: true,
   _hook: null,
-  stats: { vis: 0, speed: 0, views: 0, instances: 0, plumes: 0, mode: '' },
+  // tiltCos — cos pochylenia ostatniego widoku z góry (0 — bez pochylenia)
+  stats: { vis: 0, speed: 0, views: 0, instances: 0, plumes: 0, mode: '', tiltCos: 0 },
 
   /** Siatki w scenie Core3D, hak passa ortho, rozgrzewka. Po Core3D.init (scena i siatka świateł). */
   init() {
     if (this.meshes.ortho || !Core3D.isInitialized || !Core3D.scene) return !!this.meshes.ortho;
     const grid = Core3D.fx?.grid || null;
     const n = dustUniformCount();
-    this.uniforms = uniformArray(Array.from({ length: n }, () => new THREE.Vector4()), 'vec4').setName('spaceDust');
+    // wektory od zer (pułapka 46: `new Vector4()` ma w = 1 — G4.w to flaga pochylenia)
+    this.uniforms = uniformArray(Array.from({ length: n }, () => new THREE.Vector4(0, 0, 0, 0)), 'vec4').setName('spaceDust');
     this._data = new Float32Array(n * 4);
     const n3 = dust3DUniformCount();
-    this.uniforms3 = uniformArray(Array.from({ length: n3 }, () => new THREE.Vector4()), 'vec4').setName('spaceDust3d');
+    this.uniforms3 = uniformArray(Array.from({ length: n3 }, () => new THREE.Vector4(0, 0, 0, 0)), 'vec4').setName('spaceDust3d');
     this._data3 = new Float32Array(n3 * 4);
     const V = dustVaryings();
     const fragmentNode = createSpaceDustFragment(V);
@@ -394,6 +413,8 @@ export const SpaceDust3D = {
       v.x = c.x;
       v.y = c.y;
       v.zoom = Number(c.zoom) || 1;
+      // pochylenie kamery gry (cameraTilt); podzielony ekran — kamery bez pochylenia (jak Core3D.syncCamera)
+      v.tilt = cam2 ? 0 : cameraTilt(c);
       v.tracker.step(c.x, c.y, v.zoom, h, this.tune, W);
     }
   },
@@ -417,6 +438,7 @@ export const SpaceDust3D = {
     this.stats.vis = 0;
     this.stats.plumes = 0;
     this.stats.mode = '';
+    this.stats.tiltCos = 0;
     if (!this._enabled || !camera || !target) return;
     if (camera.isPerspectiveCamera) {
       if (Core3D.isFreePerspectiveCamera() && this._view3.active) this._beforeFree(camera, target);
@@ -446,6 +468,8 @@ export const SpaceDust3D = {
     _view.halfH = target.height * 0.5;
     // obrót kadru: kamera ortho three obrócona o −roll (Core3D.syncCamera)
     _view.roll = -(Number(camera.rotation?.z) || 0);
+    // pochylenie kamery gry widoku (ścięcie tiltProjection): pion kadru × cos (spaceDust.js writeDustUniforms)
+    _view.tilt = view.tilt;
     // tracker: świat gry (y w dół) → scena (y w górę)
     _view.velX = view.tracker.vx;
     _view.velY = -view.tracker.vy;
@@ -461,6 +485,7 @@ export const SpaceDust3D = {
     this.stats.speed = view.tracker.speed;
     this.stats.plumes = _view.plumes;
     this.stats.mode = '2d';
+    this.stats.tiltCos = this._data[19];
   },
 
   // Kamery 3D (K): kamera perspektywy passa (wspólna głębia), sześcian drobin wokół niej.

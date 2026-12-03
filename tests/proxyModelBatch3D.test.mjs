@@ -72,6 +72,7 @@ function buildWGSL(mesh) {
   b.scene = new THREE.Scene();
   b.camera = new THREE.OrthographicCamera();
   b.context.material = mesh.material;
+  b.lightsNode = renderer.lighting.createNode([]); // aoNode (ton i AO modeli, shade: true) dokłada węzeł do świateł buildera
   b.build();
   return { vertex: b.vertexShader, fragment: b.fragmentShader };
 }
@@ -109,14 +110,14 @@ const actor = (id, hull, extra = {}) => ({ courseId: id, hullId: hull, x: cam.x 
 const fakeData = { position: new Float32Array(9), normal: new Float32Array(9), uv: new Float32Array(6), mat: new Float32Array(3),
   index: new Uint16Array([0, 1, 2]), vertexCount: 3, triangleCount: 1, unknownMaterials: [], bounds: { min: [0, 0, 0], max: [1, 1, 1] } };
 
-test('proxy kadłuba z modelem: rekord listy modeli zamiast kwadu, bez mostka i obudowy rdzenia', () => {
+test('proxy kadłuba z modelem: rekord listy modeli, bez mostka i obudowy rdzenia; plik w drodze — bez obrazu', () => {
   resetShipGlbs();
   ShipProxyBatch3D.dispose();
-  // bez pliku w rejestrze — sprite (zgodność wstecz: plik jeszcze w drodze albo brak modelu)
+  // bez pliku w rejestrze — proxy czeka (ruch tylko w 3D: kwadu ze sprite'em nie ma)
   ShipProxyBatch3D.update([actor('c-1', 'terran_frigate')], 1, cam);
   assert.equal(ProxyModelFrame.count, 0);
-  assert.equal(ShipProxyBatch3D.stats.drawCalls, 1, 'sprite, gdy modelu nie ma');
-  // plik doszedł — ten sam kadłub przechodzi na model sam, kwad ze sprite'em znika
+  assert.equal(ShipProxyBatch3D.stats.waitingModel, 1, 'model w drodze');
+  // plik doszedł — ten sam kadłub rysuje model sam
   registerShipGlb('terran_frigate', fakeData);
   ShipProxyBatch3D.update([actor('c-1', 'terran_frigate')], 1, cam);
   assert.equal(ProxyModelFrame.count, 1);
@@ -124,9 +125,8 @@ test('proxy kadłuba z modelem: rekord listy modeli zamiast kwadu, bez mostka i 
   assert.equal(r.modelId, 'terran_frigate');
   assert.equal(r.paint, 'tn');
   assert.deepEqual([r.x, r.y, r.angle, r.k], [cam.x + 10, cam.y + 20, 0.7, 1]);
-  assert.equal(ShipProxyBatch3D.stats.drawCalls, 0, 'bez kwadu ze sprite\'em');
-  assert.equal(ShipProxyBatch3D.stats.bridges, 0, 'nadbudówka w modelu — bez modelu mostka (jak NPC z modelem)');
-  assert.equal(ShipProxyBatch3D.stats.cores, 0, 'bez obudowy rdzenia (jak NPC z modelem)');
+  // nadbudówka i maszynownia w modelu — bez modelu mostka i obudowy rdzenia (jak NPC z modelem): moduł ich nie rysuje
+  assert.doesNotMatch(read('src/3d/shipProxyBatch3D.js'), /drawProxyBridges|createFramedReactorCore/);
   // rekord stały na kurs — histereza poziomu szczegółów przeżywa klatkę
   r.lod = 2;
   ShipProxyBatch3D.update([actor('c-1', 'terran_frigate')], 1, cam);
@@ -146,13 +146,16 @@ test('pirat ruchu: model TN tej klasy w czerwieni (decyzja 2026-12-02); flaga pi
   for (let i = 0; i < ProxyTurretFrame.count; i++) assert.equal(ProxyTurretFrame.list[i].modelId, 'terran_frigate');
 });
 
-test('kadłuby bez modelu zostają na sprite\'ach', () => {
+test('kadłuby cywilne: model pod id kadłuba ruchu, pusty przebieg chowa ładunek', () => {
   resetShipGlbs();
   ShipProxyBatch3D.dispose();
   for (const id of Object.keys(SHIP_GLB_MODELS)) registerShipGlb(id, fakeData);
-  ShipProxyBatch3D.update([actor('f-1', 'container_ship'), actor('f-2', 'heavy_freighter')], 1, cam);
-  assert.equal(ProxyModelFrame.count, 0);
-  assert.equal(ShipProxyBatch3D.stats.drawCalls, 2);
+  ShipProxyBatch3D.update([actor('f-1', 'container_ship'), actor('f-2', 'heavy_freighter', { empty: true })], 1, cam);
+  // ruch cywilny tylko w 3D: model pod własnym id kadłuba ruchu, pusty przebieg chowa ładunek
+  assert.equal(ProxyModelFrame.count, 2);
+  assert.deepEqual([ProxyModelFrame.list[0].modelId, ProxyModelFrame.list[1].modelId], ['container_ship', 'heavy_freighter']);
+  assert.deepEqual([ProxyModelFrame.list[0].empty, ProxyModelFrame.list[1].empty], [false, true]);
+  assert.equal(ShipProxyBatch3D.stats.models, 2, 'oba modelem');
   resetShipGlbs();
   ShipProxyBatch3D.dispose();
 });

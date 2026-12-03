@@ -113,6 +113,8 @@ export const STYLE_UKLADU = Object.freeze({
   monument: { srodek: 0.24, pas: 0.62, arko: 0.25, kompS: 0.35, kompMaks: 3, drugiKompleks: 0, domZespol: 0.4, zespS: 0.8, zespM: 0.12, zespKapitol: 1000, zielenS: 0.1, zielenM: 0.1, zielenBrzeg: 0.26, aleja: 320, pasAlei: 1400 }
 });
 
+import { osSiatki, ZAPAS_NABRZEZNEJ } from '../../src/game/cityPlan/siatkaMiasta.js';
+
 // ------------------------------------------------------------------------------------------------ hasze
 
 /** Hasz 32-bitowy z liczb całkowitych (bez Math.random). */
@@ -212,6 +214,13 @@ export function ukladMiasta(miasto, cele = [], opcje = {}) {
     return uzycie[(i + pn) * pw + (j + pn)] === PLAN_ZABUDOWA;
   };
   const [OU, OV] = OCZKO;
+  // — SIATKA GĘSTA planu (`plan.siatka.linie`): linie między blokami o szerokości drogi (`osSiatki`), oczka w ich
+  //   położeniach; dzielnice z położeń siatki stałej, bez oddawania rzędu oczek pod aleję (aleja leży na linii), pas
+  //   brzegu do drogi nabrzeżnej — krok w krok jak `siatkaMiasta(…, { linie })`. Zabudowa gęsta: bez pustych bloków,
+  //   wzorów z pasem zieleni i samotnych pustych oczek (zieleń — nazwane parki planu), działki z zabudową zastępczą.
+  const gesta = !!(planOczka && opcje.plan.siatka.linie);
+  const osU = osSiatki(OU, gesta ? opcje.plan.siatka.linie.u : []), osV = osSiatki(OV, gesta ? opcje.plan.siatka.linie.v : []);
+  const mU = osU.m, mV = osV.m;
 
   // — obrys: koło z łagodnymi płatami (dwie harmoniczne z ziarna)
   const obrys = new Float32Array(64);
@@ -238,6 +247,7 @@ export function ukladMiasta(miasto, cele = [], opcje = {}) {
   let dBrzeg = 0.55 * R;
   for (const c of celeM) dBrzeg = Math.max(dBrzeg, c.x * sx + c.y * sy + c.r + NABRZEZE.gl + 60);
   dBrzeg = Math.min(dBrzeg, 0.92 * R);
+  if (planOczka && opcje.plan.brzeg && !opcje.plan.brzeg.morze) dBrzeg = Infinity;     // plan miasta bez morza: bez brzegu
   const lad = (x, y, zapas) => x * sx + y * sy < dBrzeg - zapas;
 
   // — aleja monumentu: od kapitolu wprost od jego przodu (+X budowli), szerokość `P.aleja` [m]
@@ -256,15 +266,18 @@ export function ukladMiasta(miasto, cele = [], opcje = {}) {
   };
 
   // — oczko: środek, rogi; wolne, gdy na lądzie z pasem nabrzeży, w obrysie, poza polem celów i aleją
-  const srodekOczka = (i, j) => [i * OU * ux + j * OV * vx, i * OU * uy + j * OV * vy];
+  const srodekOczka = (i, j) => [mU(i) * ux + mV(j) * vx, mU(i) * uy + mV(j) * vy];
+  const srodekStaly = (i, j) => [i * OU * ux + j * OV * vx, i * OU * uy + j * OV * vy];
   const polowaU = OU / 2, polowaV = OV / 2;
   // odległość punktu (px, py) od prostokąta oczka (i, j) w układzie siatki
   const odlOdOczka = (i, j, px, py) => {
-    const lu = px * ux + py * uy - i * OU, lv = px * vx + py * vy - j * OV;
+    const lu = px * ux + py * uy - mU(i), lv = px * vx + py * vy - mV(j);
     const du = Math.max(0, Math.abs(lu) - polowaU + ULICA / 2), dv = Math.max(0, Math.abs(lv) - polowaV + ULICA / 2);
     return Math.hypot(du, dv);
   };
-  const zasiegBrzegu = Math.abs(polowaU * (ux * sx + uy * sy)) + Math.abs(polowaV * (vx * sx + vy * sy));
+  const zasiegBrzegu = gesta
+    ? Math.abs(KWARTAL.dl / 2 * (ux * sx + uy * sy)) + Math.abs(KWARTAL.gl / 2 * (vx * sx + vy * sy)) + ZAPAS_NABRZEZNEJ - NABRZEZE.gl - 24
+    : Math.abs(polowaU * (ux * sx + uy * sy)) + Math.abs(polowaV * (vx * sx + vy * sy));
   const N = Math.ceil(R / Math.min(OU, OV)) + 2;
   const stanOczka = new Map();          // klucz i,j → { ok, rho, x, y } (ok = można zabudować)
   const klucz = (i, j) => `${i},${j}`;
@@ -280,7 +293,7 @@ export function ukladMiasta(miasto, cele = [], opcje = {}) {
       if (ok && !lad(x, y, zasiegBrzegu + NABRZEZE.gl + 24)) ok = false;
       if (ok) for (const c of celeM) if (odlOdOczka(i, j, c.x, c.y) < c.r + 18) { ok = false; break; }
       if (ok && naAlei(x, y)) ok = false;
-      if (ok && planOczka && !planZabudowa(i, j)) ok = false;
+      if (ok && planOczka && !gesta && !planZabudowa(i, j)) ok = false;
       if (ok) oczka++;
       stanOczka.set(klucz(i, j), { ok, rho, x, y });
     }
@@ -303,7 +316,8 @@ export function ukladMiasta(miasto, cele = [], opcje = {}) {
       }
       if (!wolnych) continue;
       const [x, y] = srodekOczka(a * BLOK, b * BLOK);
-      const blok = { a, b, x, y, oc, d: -1, ka: a, kb: b };
+      const [xs, ys] = srodekStaly(a * BLOK, b * BLOK);
+      const blok = { a, b, x, y, xs, ys, oc, d: -1, ka: a, kb: b };
       bloki.push(blok);
       blokWg.set(klucz(a, b), blok);
     }
@@ -334,7 +348,7 @@ export function ukladMiasta(miasto, cele = [], opcje = {}) {
   for (const bl of bloki) {
     let best = Infinity;
     for (let k = 0; k < punkty.length; k++) {
-      const dd = (punkty[k].x - bl.x) ** 2 + (punkty[k].y - bl.y) ** 2;
+      const dd = (punkty[k].x - bl.xs) ** 2 + (punkty[k].y - bl.ys) ** 2;
       if (dd < best) { best = dd; bl.d = k; }
     }
   }
@@ -400,7 +414,7 @@ export function ukladMiasta(miasto, cele = [], opcje = {}) {
   for (const bl of bloki) {
     for (const [da, db] of SASIEDZI) {
       const n = blokWg.get(klucz(bl.a + da, bl.b + db));
-      if (!n || n.dz === bl.dz || !oddaje(bl.dz, n.dz)) continue;
+      if (!n || n.dz === bl.dz || !oddaje(bl.dz, n.dz) || gesta) continue;
       for (const o of bl.oc) {
         if ((da && o.du === da) || (db && o.dv === db)) {
           if (o.ok) { oczekAlei++; aleje.push([+o.s.x.toFixed(1), +o.s.y.toFixed(1), o.i, o.j]); }
@@ -422,6 +436,8 @@ export function ukladMiasta(miasto, cele = [], opcje = {}) {
     }
   }
 
+  // — siatka gęsta: zabudowa tylko na oczkach planu „zabudowa” (dzielnice policzone jak w planie, przed filtrem)
+  if (gesta) for (const bl of bloki) for (const o of bl.oc) if (o.ok && !planZabudowa(o.i, o.j)) o.ok = false;
   // — bloki pełne; arkologia (śródmieście) i dominanta (mieszkaniowa) w pełnym bloku najbliżej punktu / środka dzielnicy
   for (const bl of bloki) bl.pelny = bl.oc.every((o) => o.ok);
   for (const dz of dzielnice) {
@@ -442,7 +458,8 @@ export function ukladMiasta(miasto, cele = [], opcje = {}) {
   //   bloki wzdłuż alei. Odmiana jedna na zespół (spójną grupę kompleksów dzielnicy).
   for (const bl of bloki) {
     const dz = bl.dz;
-    bl.arko = bl.pelny && bl === dz.srodkowy && dz.typ === 'srodmiescie' && h01(ziarno, 58, dz.m, dz.n) < P.arko;
+    // (siatka gęsta: bez arkologii — kwadrat 438 m na płycie bloku 720 × 516 zostawia pas pustej płyty; blok bierze kompleks)
+    bl.arko = !gesta && bl.pelny && bl === dz.srodkowy && dz.typ === 'srodmiescie' && h01(ziarno, 58, dz.m, dz.n) < P.arko;
     const wzdluzAlei = lustro && P.pasAlei > 0 && bl.wzdluz > 0 && bl.wzdluz < 0.8 * R && bl.wpoprz < P.pasAlei;
     // przy kapitolu (do `zespKapitol` od krawędzi jego pola) pełny blok poza obrzeżami — zawsze kompleks (wysokie śródmieście)
     const przyKapitolu = kapitol && dz.typ !== 'obrzeza' && Math.hypot(bl.x - kapitol.x, bl.y - kapitol.y) - kapitol.r < P.zespKapitol;
@@ -531,8 +548,8 @@ export function ukladMiasta(miasto, cele = [], opcje = {}) {
       }
       const zielen = typ === 'srodmiescie' ? P.zielenS : typ === 'mieszkaniowa' ? P.zielenM
         : P.zielenM + (P.zielenBrzeg - P.zielenM) * Math.min(1, Math.max(0, (dz.rho - P.pas) / Math.max(1e-3, 1 - P.pas)));
-      if (h(67) < zielen) { puste(9); continue; }
-      const wzory = typ === 'obrzeza' ? WZORY_OBRZEZY : WZORY_OSIEDLA;
+      if (!gesta && h(67) < zielen) { puste(9); continue; }
+      const wzory = gesta ? [WSZYSTKIE] : typ === 'obrzeza' ? WZORY_OBRZEZY : WZORY_OSIEDLA;
       const wzor = wzory[Math.floor(h(68) * wzory.length) % wzory.length];
       const q = h(69) < 0.3 ? dz.kwartal[1] : dz.kwartal[0];
       const wz = new Set(wzor.map(([u, v]) => `${u},${v}`));
@@ -559,6 +576,7 @@ export function ukladMiasta(miasto, cele = [], opcje = {}) {
       const lista = [];
       for (const o of pl.values()) {
         if (((o.i - pi) % 2 + 2) % 2 || ((o.j - pj) % 2 + 2) % 2) continue;
+        if (gesta && (Math.round(o.i / BLOK) !== Math.round((o.i + 1) / BLOK) || Math.round(o.j / BLOK) !== Math.round((o.j + 1) / BLOK))) continue;
         const cz = [o, pl.get(klucz(o.i + 1, o.j)), pl.get(klucz(o.i, o.j + 1)), pl.get(klucz(o.i + 1, o.j + 1))];
         if (cz.every(Boolean)) lista.push(cz);
       }
@@ -632,10 +650,61 @@ export function ukladMiasta(miasto, cele = [], opcje = {}) {
           if (!widziane.has(kk) && pl.has(kk)) { widziane.add(kk); g.push(pl.get(kk)); }
         }
       }
-      if (g.length < 2) { puste(1); continue; }
+      if (g.length < 2 && !gesta) { puste(1); continue; }
       const q = h01(ziarno, 69, g[0].i, g[0].j) < 0.3 ? dz.kwartal[1] : dz.kwartal[0];
       const obrotGrupy = rot + (h01(ziarno, 77, g[0].i, g[0].j) < 0.5 ? 0 : Math.PI);
       for (const o of g) dodaj('kwartal', q, o.s.x, o.s.y, obrotGrupy, h01(ziarno, 37, o.i, o.j), dz.id);
+    }
+  }
+
+  // — siatka gęsta: ZABUDOWA ZASTĘPCZA działek budowli szczególnych (do czasu modeli z Blendera) — kwartał dzielnicy
+  //   na każdym oczku działki poza węzłem, kosmodromem (płyta lądowisk), placem i parkiem (pozycja z polem
+  //   `zastepczy` = rodzaj działki); PIERZEJE planu — kwartał dzielnicy na gnieździe wzdłuż drogi poza siatką
+  //   (`pierzeja: true`, obrót z gniazda)
+  if (gesta) {
+    const POMIN = new Set(['wezel', 'kosmodrom', 'plac', 'park']);
+    const PLAN_DZIALKA = 4;
+    const { N: pn, W: pw, uzycie, dzialka } = planOczka;
+    liczby.zastepcze = {};
+    liczby.pierzeje = 0;
+    for (let i = -pn; i <= pn; i++) for (let j = -pn; j <= pn; j++) {
+      const k = (i + pn) * pw + (j + pn);
+      const d = dzialka[k];
+      if (d < 0 || uzycie[k] !== PLAN_DZIALKA) continue;
+      const dp = opcje.plan.dzialki[d];
+      if (!dp || POMIN.has(dp.rodzaj)) continue;
+      const bl = blokWg.get(klucz(Math.round(i / BLOK), Math.round(j / BLOK)));
+      if (!bl) continue;
+      const dz = bl.dz;
+      const [x, y] = srodekOczka(i, j);
+      const q = h01(ziarno, 69, i, j) < 0.3 ? dz.kwartal[1] : dz.kwartal[0];
+      dodaj('kwartal', q, x, y, rot + (h01(ziarno, 77, i, j) < 0.5 ? 0 : Math.PI), h01(ziarno, 37, i, j), dz.id);
+      pozycje[pozycje.length - 1].zastepczy = dp.rodzaj;
+      liczby.zastepcze[dp.rodzaj] = (liczby.zastepcze[dp.rodzaj] || 0) + 1;
+    }
+    // gniazda wież w klinach (`rozmiar: 'wieza'`): w trybie budowli łączonych (`opcje.lz`) wieża kupionego
+    // generatora `ccg` (odmiana i obrót 0 / π z haszu położenia; `opcje.kliny === false` — bez wież), w innych
+    // trybach puste (bruk warstwy gruntu)
+    const wiezeKlinow = !!opcje.lz && opcje.kliny !== false;
+    liczby.wiezeKlinow = 0;
+    for (const g of opcje.plan.pierzeje || []) {
+      const dz = dzielnice[g.dzielnica] || dzielnice[0];
+      if (!dz) continue;
+      const hx = Math.round(g.x), hy = Math.round(g.y);
+      if (g.rozmiar === 'wieza') {
+        if (!wiezeKlinow) continue;
+        pozycje.push({
+          rodzaj: 'ccg', odmiana: 1 + Math.floor(h01(ziarno, 81, hx, hy) * CCG.odmian) % CCG.odmian, x: g.x, y: g.y,
+          obrot: +(g.obrot + (h01(ziarno, 82, hx, hy) < 0.5 ? 0 : Math.PI)).toFixed(5), ziarno: +h01(ziarno, 83, hx, hy).toFixed(5),
+          r: PROMIEN_RODZAJU.ccg, dzielnica: dz.id, k: 1, pierzeja: true
+        });
+        liczby.wiezeKlinow++;
+        continue;
+      }
+      const q = h01(ziarno, 69, hx, hy) < 0.3 ? dz.kwartal[1] : dz.kwartal[0];
+      dodaj('kwartal', q, g.x, g.y, g.obrot + (h01(ziarno, 77, hx, hy) < 0.5 ? 0 : Math.PI), h01(ziarno, 37, hx, hy), dz.id);
+      pozycje[pozycje.length - 1].pierzeja = true;
+      liczby.pierzeje++;
     }
   }
 
@@ -646,7 +715,7 @@ export function ukladMiasta(miasto, cele = [], opcje = {}) {
   const dNab = dBrzeg - NABRZEZE.gl / 2;
   // odcinki nabrzeży jednej odmiany: odmiana zmienia się co 3–5 płyt
   let odmNab = 0, doZmiany = 0;
-  for (let k = -Math.ceil(R / krok); k <= Math.ceil(R / krok); k++) {
+  for (let k = -Math.ceil(R / krok); k <= Math.ceil(R / krok) && Number.isFinite(dBrzeg); k++) {
     const a = k * krok;
     const x = sx * dNab + tx * a, y = sy * dNab + ty * a;
     // oba końce płyty w obrysie
@@ -697,7 +766,7 @@ export function ukladMiasta(miasto, cele = [], opcje = {}) {
     if (!kat.K.length) lzUwaga = 'tryb lz: w spisie brak modeli rodzaju kwartal [1, 1] — tryb wyłączony';
     else {
       lzAktywny = true;
-      pozycjeWynik = budowleLaczone(pozycje, kat, { ziarno, rot, ux, uy, vx, vy, OU, OV, dzielnice, kapitol, zespKapitol: P.zespKapitol, liczby });
+      pozycjeWynik = budowleLaczone(pozycje, kat, { ziarno, rot, ux, uy, vx, vy, OU, OV, mU, mV, tU: osU.t, tV: osV.t, dzielnice, kapitol, zespKapitol: P.zespKapitol, liczby });
     }
   }
 
@@ -787,6 +856,9 @@ function wybierzWage(h, wagi) {
  */
 function budowleLaczone(pozycje, kat, k) {
   const { ziarno, rot, ux, uy, vx, vy, OU, OV, dzielnice, kapitol, zespKapitol, liczby } = k;
+  // osie siatki (siatka gęsta planu: linie między blokami o szerokości drogi); bez nich — siatka stała
+  const mU = k.mU || ((t) => t * OU), mV = k.mV || ((t) => t * OV), tU = k.tU || ((m) => m / OU), tV = k.tV || ((m) => m / OV);
+  const pierzeje = [];
   const ZASTEPOWANE = { kwartal: 1, zespol: 1, kompleks: 1, arkologia: 1 };
   const bud = [];        // { kat, a0, b0, nu, nv, dz, ob, kandL }
   const nowa = [];
@@ -805,7 +877,8 @@ function budowleLaczone(pozycje, kat, k) {
   for (const p of pozycje) {
     if (!ZASTEPOWANE[p.rodzaj]) { nowa.push(p); continue; }
     liczby[p.rodzaj]--;
-    const A = (p.x * ux + p.y * uy) / OU, B = (p.x * vx + p.y * vy) / OV;
+    if (p.pierzeja) { pierzeje.push(p); continue; }
+    const A = tU(p.x * ux + p.y * uy), B = tV(p.x * vx + p.y * vy);
     const dz = p.dzielnica;
     if (p.rodzaj === 'kwartal') {
       const i = Math.round(A), j = Math.round(B);
@@ -902,13 +975,25 @@ function budowleLaczone(pozycje, kat, k) {
       const lista = kat[b.kat];
       m = lista[Math.floor(h01(ziarno, 99, ha, hb) * lista.length) % lista.length];
     }
-    const x = ca * OU * ux + cb * OV * vx, y = ca * OU * uy + cb * OV * vy;
+    const x = mU(ca) * ux + mV(cb) * vx, y = mU(ca) * uy + mV(cb) * vy;
     const obrot = b.ob + (h01(ziarno, 100, ha, hb) < 0.5 ? 0 : Math.PI);
     nowa.push({
       rodzaj: 'lz', lz: m.rodzaj, model: m.nazwa, odmiana: m.idx + 1,
       x: +x.toFixed(2), y: +y.toFixed(2), obrot: +obrot.toFixed(5), ziarno: +h01(ziarno, 101, ha, hb).toFixed(5),
       r: Math.round(0.5 * Math.hypot(m.rzut[0], m.rzut[1])), dzielnica: b.dz, k: 1,
       rzut: m.rzut.slice(), oczka: [b.nu, b.nv]
+    });
+    lz.razem++;
+    lz.rodzaje[m.rodzaj] = (lz.rodzaje[m.rodzaj] || 0) + 1;
+    lz.modele[m.nazwa] = (lz.modele[m.nazwa] || 0) + 1;
+  }
+  // pierzeje planu (kwartały wzdłuż dróg poza siatką): model kwartału z haszu położenia, obrót z gniazda
+  for (const p of pierzeje) {
+    const hx = Math.round(p.x), hy = Math.round(p.y);
+    const m = kat.K[Math.floor(h01(ziarno, 98, hx, hy) * kat.K.length) % kat.K.length];
+    nowa.push({
+      rodzaj: 'lz', lz: m.rodzaj, model: m.nazwa, odmiana: m.idx + 1, x: p.x, y: p.y, obrot: p.obrot, ziarno: p.ziarno,
+      r: Math.round(0.5 * Math.hypot(m.rzut[0], m.rzut[1])), dzielnica: p.dzielnica, k: 1, rzut: m.rzut.slice(), oczka: [1, 1], pierzeja: true
     });
     lz.razem++;
     lz.rodzaje[m.rodzaj] = (lz.rodzaje[m.rodzaj] || 0) + 1;

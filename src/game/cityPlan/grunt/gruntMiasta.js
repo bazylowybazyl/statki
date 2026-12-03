@@ -24,9 +24,10 @@
 //  - kolej: belka 24 m nad osią drogi, łuki na załamaniach, filar w pasie środkowym albo brama nad jezdnią.
 import { WYS, PRZEKROJE, LACZNICA, PRZESWIT_MIN, krawedzJezdni, krawedzPasa, osPasa, R, LINIE_SWIETLNE, SWIATLA, swiatloDrogi } from './przekroje.js';
 import { Bufor } from './bufor.js';
-import { strefaW } from '../zapytaniaPlanu.js';
+import { strefaW, osiePlanu } from '../zapytaniaPlanu.js';
 import { UZYCIA } from '../planMiasta.js';
 import { odl, odlOdOdcinka } from '../geometria.js';
+import { promienObrysuZ } from '../siatkaMiasta.js';
 
 export const WERSJA_GRUNTU = 1;
 /** Bok kawałka siatki [m]. */
@@ -163,7 +164,10 @@ export function gruntMiasta(plan, opcje = {}) {
     const estakada = e.klasa === 'autostrada';
     let poprzedni = null;
     for (const [s0, s1, nazwa] of zakresy) {
-      const prof = nazwa === 'ekspres' ? { ...PRZEKROJE.autostrada, n: PRZEKROJE.arteria.n } : PRZEKROJE[nazwa];
+      let prof = nazwa === 'ekspres' ? { ...PRZEKROJE.autostrada, n: PRZEKROJE.arteria.n } : PRZEKROJE[nazwa];
+      // droga na linii siatki szerszej niż jej przekrój (siatka gęsta planu: ulica na linii alei) — chodnik dopełniony
+      // do pasa linii, płyty bloków zaczynają się na jego zewnętrznej krawędzi (bez pasa trawy)
+      if (prof.brzeg === 'kraweznik' && e.szer > 2 * krawedzPasa(prof) + 0.5) prof = { ...prof, chodnik: prof.chodnik + e.szer / 2 - krawedzPasa(prof) };
       const mx = A.x + ux * (s0 + s1) / 2, my = A.y + uy * (s0 + s1) / 2;
       const strefa = strefaW(plan, mx, my);
       const sw = swiatloDrogi(e.klasa, strefa);
@@ -1147,10 +1151,29 @@ export function gruntMiasta(plan, opcje = {}) {
     }
   }
 
+  // ── POD ESTAKADAMI AUTOSTRAD w mieście: utwardzony pas (pomost 41,5 m na linii siatki do 70 m) zamiast trawy —
+  //    pod drogami w poziomie gruntu (rysują się nad nim) i płytami bloków (wyżej)
+  {
+    const POL_PASA = 35, Z_PASA = 0.006;
+    for (const b of biegi) {
+      if (!b.estakada) continue;
+      for (const kw of b.kawalki) {
+        if (Math.min(kw.z0, kw.z1) < 5) continue;
+        const mx = (kw.P0[0] + kw.P1[0]) / 2, my = (kw.P0[1] + kw.P1[1]) / 2;
+        if (Math.hypot(mx, my) > promienObrysuZ(plan.obrys, mx, my)) continue;
+        const nx = b.nx * POL_PASA, ny = b.ny * POL_PASA;
+        const P = [[kw.P0[0] - nx, kw.P0[1] - ny], [kw.P1[0] - nx, kw.P1[1] - ny], [kw.P1[0] + nx, kw.P1[1] + ny], [kw.P0[0] + nx, kw.P0[1] + ny]];
+        B.zacznij('grunt', mx, my).pedzel(R.chodnik);
+        B.quadPoziomy(P, Z_PASA, [kw.s0, kw.s1, kw.s1, kw.s0], [-POL_PASA, -POL_PASA, POL_PASA, POL_PASA]);
+      }
+    }
+  }
+
   // ── PŁYTY BLOKÓW I DZIAŁEK (neutralny grunt pod osiedla) ──
   const { N: NR, W: WR, uzycie, dzialka } = plan.oczka;
   const [ux, uy] = plan.siatka.u, [vx, vy] = plan.siatka.v;
   const [OU, OV] = plan.siatka.oczko;
+  const osie = osiePlanu(plan);          // siatka gęsta: oczka w położeniach z szerokościami linii między blokami
   const U = Object.fromEntries(UZYCIA.map((n, k) => [n, k]));
   const rDrogi = plan.plac.rDrogi;
   const plytaW = (i, j) => {
@@ -1160,7 +1183,10 @@ export function gruntMiasta(plan, opcje = {}) {
     if (u !== U.zabudowa && u !== U.dzialka && u !== U.cel) return 0;
     const d = dzialka[k];
     if (d >= 0 && plan.dzialki[d].rodzaj === 'wezel') return 0;
-    const cx = i * OU * ux + j * OV * vx, cy = i * OU * uy + j * OV * vy;
+    // nazwany park — zieleń; kosmodrom — utwardzona płyta lądowisk (jak plac)
+    if (d >= 0 && plan.dzialki[d].rodzaj === 'park') return 4;
+    if (d >= 0 && plan.dzialki[d].rodzaj === 'kosmodrom') return 5;
+    const cx = osie.u.m(i) * ux + osie.v.m(j) * vx, cy = osie.u.m(i) * uy + osie.v.m(j) * vy;
     if (odl(cx, cy, C[0], C[1]) < rDrogi + 20) return 0;
     return u === U.cel ? 3 : u === U.dzialka ? 2 : 1;
   };
@@ -1171,11 +1197,12 @@ export function gruntMiasta(plan, opcje = {}) {
     if (!rodzPl) continue;
     const margines = (di, dj) => (di ? blok(i + di) !== blok(i) : blok(j + dj) !== blok(j)) ? ULICA_POL : 0;
     const mL = margines(-1, 0), mR = margines(1, 0), mD = margines(0, -1), mG = margines(0, 1);
-    const u0 = (i - 0.5) * OU + mL, u1 = (i + 0.5) * OU - mR, v0 = (j - 0.5) * OV + mD, v1 = (j + 0.5) * OV - mG;
+    const cu = osie.u.m(i), cv = osie.v.m(j);
+    const u0 = cu - OU / 2 + mL, u1 = cu + OU / 2 - mR, v0 = cv - OV / 2 + mD, v1 = cv + OV / 2 - mG;
     const xy = (u, v) => [u * ux + v * vx, u * uy + v * vy];
     const P = [xy(u0, v0), xy(u1, v0), xy(u1, v1), xy(u0, v1)];
     const cx = (P[0][0] + P[2][0]) / 2, cy = (P[0][1] + P[2][1]) / 2;
-    B.zacznij('grunt', cx, cy).pedzel(rodzPl === 3 ? R.pole : rodzPl === 2 ? R.dzialka : R.plyta);
+    B.zacznij('grunt', cx, cy).pedzel(rodzPl === 3 ? R.pole : rodzPl === 2 ? R.dzialka : rodzPl === 4 ? R.park : rodzPl === 5 ? R.plac : R.plyta);
     B.quadPoziomy(P, WYS.plyta, P.map((q) => q[0]), P.map((q) => q[1]));
     // lica płyty tam, gdzie obok nie ma płyty (albo jest ulica)
     B.pedzel(R.kraweznik);
@@ -1184,6 +1211,16 @@ export function gruntMiasta(plan, opcje = {}) {
       if (!mm && plytaW(i + di, j + dj)) continue;
       B.sciana(P[a][0], P[a][1], P[b][0], P[b][1], 0, WYS.plyta, 0, WYS.plyta, -1);
     }
+  }
+  // płyty pierzei (gniazda kwartałów wzdłuż dróg poza siatką): prostokąt kwartału + 4 m, z licem
+  for (const g of plan.pierzeje || []) {
+    if (g.rozmiar === 'wieza') continue;          // gniazdo wieży w klinie stoi na bruku (wieża może nie powstać)
+    const c = Math.cos(g.obrot), sn = Math.sin(g.obrot), hx = g.dl / 2 + 4, hy = g.gl / 2 + 4;
+    const P = [[-hx, -hy], [hx, -hy], [hx, hy], [-hx, hy]].map(([a, b]) => [g.x + c * a - sn * b, g.y + sn * a + c * b]);
+    B.zacznij('grunt', g.x, g.y).pedzel(R.plyta);
+    B.quadPoziomy(P, WYS.plyta, P.map((q) => q[0]), P.map((q) => q[1]));
+    B.pedzel(R.kraweznik);
+    for (let q = 0; q < 4; q++) { const a = P[q], b = P[(q + 1) % 4]; B.sciana(a[0], a[1], b[0], b[1], 0, WYS.plyta, 0, WYS.plyta, -1); }
   }
   // pola celów (krąg celu na płycie)
   for (const c of plan.cele) {
@@ -1296,18 +1333,24 @@ export function gruntMiasta(plan, opcje = {}) {
       const f = [];
       for (let a = 0; a <= n; a++) for (let b = 0; b <= n; b++) f.push(caloLad ? 1 : lad(x0 + a * krok, y0 + b * krok));
       const F = (a, b) => f[a * (n + 1) + b];
+      // ziemia w obrysie miasta: BRUK (to, czego nie zajmuje zabudowa, droga, plac ani park — kliny przy drogach
+      // ukośnych, polach celów, rzece); za obrysem teren (trawa, pola)
+      const rodzajZiemi = (x, y) => (rhoW(x, y) < 1 ? R.bruk : R.teren);
       B.zacznij('grunt', cx, cy).pedzel(R.teren);
       const vT = (x, y) => B.v(x, y, WYS.teren, 0, 0, 1, x, y);
       B.p = 0;
       for (let a = 0; a < n; a++) {
-        // przebiegi pełnych komórek lądu w wierszu → jeden czworokąt
+        // przebiegi pełnych komórek lądu w wierszu → jeden czworokąt (komórki jednego rodzaju ziemi)
         let b = 0;
         while (b < n) {
           const pelna = (bb) => F(a, bb) > 0 && F(a + 1, bb) > 0 && F(a, bb + 1) > 0 && F(a + 1, bb + 1) > 0;
+          const rodzajKom = (bb) => rodzajZiemi(x0 + (a + 0.5) * krok, y0 + (bb + 0.5) * krok);
           if (pelna(b)) {
             let b2 = b;
-            while (b2 + 1 < n && pelna(b2 + 1) && (caloLad || b2 - b < 24)) b2++;
+            const rz = rodzajKom(b);
+            while (b2 + 1 < n && pelna(b2 + 1) && rodzajKom(b2 + 1) === rz && (caloLad || b2 - b < 24)) b2++;
             const xa = x0 + a * krok, xb = xa + krok, ya = y0 + b * krok, yb = y0 + (b2 + 1) * krok;
+            B.pedzel(rz);
             B.p = rhoW((xa + xb) / 2, (ya + yb) / 2);
             const i0 = vT(xa, ya), i1 = vT(xb, ya), i2 = vT(xb, yb), i3 = vT(xa, yb);
             B.q(i0, i1, i2, i3);
@@ -1329,6 +1372,7 @@ export function gruntMiasta(plan, opcje = {}) {
             }
           }
           if (poly.length >= 3) {
+            B.pedzel(rodzajZiemi(xa + krok / 2, ya + krok / 2));
             B.p = rhoW(xa, ya);
             const ids = poly.map(([x, y]) => vT(x, y));
             for (let q = 1; q < ids.length - 1; q++) B.t(ids[0], ids[q], ids[q + 1]);
@@ -1340,7 +1384,6 @@ export function gruntMiasta(plan, opcje = {}) {
               const zn = ((Q[0] - P[0]) * -gy - (Q[1] - P[1]) * -gx) > 0 ? 1 : -1;
               B.pedzel(R.sciana);
               B.sciana(P[0], P[1], Q[0], Q[1], WYS.woda - 0.4, WYS.teren, WYS.woda - 0.4, WYS.teren, zn);
-              B.pedzel(R.teren);
             }
           }
           b++;

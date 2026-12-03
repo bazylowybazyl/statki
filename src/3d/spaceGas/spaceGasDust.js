@@ -18,7 +18,7 @@ import {
   Fn, If, Loop, Return, float, int, uint, vec2, vec3, vec4, uniform, instancedArray, instanceIndex, hash, texture,
   positionGeometry, varyingProperty, mix, smoothstep, saturate, exp, min, max, dot, select
 } from 'three/tsl';
-import { billboardOffset } from '../tsl/billboard3D.js';
+import { billboardOffset, tiltLayerShift } from '../tsl/billboard3D.js';
 import { blendAddytywnePremul } from '../tsl/mieszanie.js';
 import { sunVisibility } from '../sunShadowMask.js';
 import { SPACE_GAS_WINDOW_EDGE, spaceGasKernelCount } from './spaceGasLayout.js';
@@ -59,6 +59,18 @@ export function spaceGasDustScreenCpu(spx, minPx, fadeLo, fadeHi) {
  */
 export function spaceGasDustFadeFor(msaaSamples, fadePx) {
   return Number(msaaSamples) > 1 && fadePx && fadePx[1] > fadePx[0] ? fadePx : null;
+}
+
+/**
+ * Lustro CPU środka obrazu drobiny w SCENIE (względem siatki w rogu okna): px, py — pozycja drobiny (świat gry względem
+ * rogu, y w dół), pz — jej z, tk = (tkx, tky) — przesunięcie warstw kamery pochylonej (`tiltLayerK`, −tg · (sin roll,
+ * cos roll); z góry 0). Obraz przesunięty o z · tk leży w kadrze tam, gdzie punkt płaszczyzny gry (x, −y, 0); głębia z.
+ */
+export function spaceGasDustImageCpu(px, py, pz, tkx = 0, tky = 0, out = { x: 0, y: 0, z: 0 }) {
+  out.x = px + pz * tkx;
+  out.y = -py + pz * tky;
+  out.z = pz;
+  return out;
 }
 
 export class SpaceGasDust {
@@ -231,7 +243,12 @@ export class SpaceGasDust {
       vRest.assign(base.mul(rest).mul(k));
       const q = positionGeometry.xy.mul(2.0);
       vQ.assign(q);
-      return local.add(billboardOffset(q.x.mul(size).mul(0.5), q.y.mul(size).mul(0.5)));
+      // KAMERA POCHYLONA (audyt efektów 2026-12-03, etap 3): z drobiny (±300) zostaje głębią (kolejność z kadłubami
+      // i połówkami gazu, światło siatki w punkcie 3D), a obraz leży na płaszczyźnie gry — przesunięcie o z · tk
+      // (`tiltLayerShift`, z obrazu = 0; spaceGasDustImageCpu — lustro). Bez tego przy pochyleniu drobina wisiała w kadrze
+      // 0,64 · z nad komórką pola (±193 j.): dziura i ślad za kadłubem w pyle rozmyte w pionie, pył grubszy niż warstwa
+      // gazu (połówki leżą na płaszczyźnie — tiltPlaneShift). Z góry i w kamerach 3D tk = 0 — bit w bit.
+      return local.add(tiltLayerShift(P.z)).add(billboardOffset(q.x.mul(size).mul(0.5), q.y.mul(size).mul(0.5)));
     })();
     m.fragmentNode = Fn(() => {
       const r2 = dot(vQ, vQ);

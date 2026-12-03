@@ -167,6 +167,8 @@ export function cargoResourceKey(index) {
 //
 // Kontener leży wzdłuż osi statku (x obrazka = dziób), bez obrotu.
 
+import { TRAFFIC_HULL_MARKERS } from './trafficHullMarkers.js';
+
 const layout = (o) => Object.freeze({
   ...o,
   png: Object.freeze(o.png),
@@ -176,7 +178,7 @@ const layout = (o) => Object.freeze({
   hull: Object.freeze(o.hull)
 });
 
-export const CARGO_HOLD_LAYOUTS = Object.freeze({
+const CARGO_HOLD_LAYOUTS_BASE = Object.freeze({
   // Prom: górny i dolny rząd po 4, środek to kil bez slotów.
   inter_station_shuttle: layout({
     hullId: 'inter_station_shuttle', vanClass: 'van', label: 'Prom międzystacyjny',
@@ -235,6 +237,23 @@ export const CARGO_HOLD_LAYOUTS = Object.freeze({
     unit: { inset: 0.92, nx: 3, ny: 5, tiers: 2, heightRatio: 0.85 },
     drones: 6
   })
+});
+
+// Ruch cywilny tylko w 3D (2026-12-03): kadłuby ruchu z maską z rzutu modelu 3D — siatka zatok = miejsca kontenerów
+// modelu (stos = zatoka, piętra modelu = piętra), obwiednia alfy i sprite'y z rzutu (src/data/trafficHullMarkers.js —
+// scripts/znaczniki-ruchu-3d.mjs). Klasa ładowni, drony i proporcje kontenera jak wyżej.
+export const CARGO_HOLD_LAYOUTS = Object.freeze({
+  ...CARGO_HOLD_LAYOUTS_BASE,
+  ...Object.fromEntries(Object.entries(TRAFFIC_HULL_MARKERS).filter(([id, m]) => m.cargo && CARGO_HOLD_LAYOUTS_BASE[id]).map(([id, m]) => {
+    const b = CARGO_HOLD_LAYOUTS_BASE[id];
+    return [id, layout({
+      ...b,
+      hull: m.cargo.hull,
+      sprite: { empty: `assets/ships/ruch/${id}_empty.png`, painted: `assets/ships/ruch/${id}.png` },
+      grid: { ...m.cargo.grid, split: 1 },
+      unit: { ...b.unit, nx: 1, ny: 1, tiers: m.cargo.tiers }
+    })];
+  }))
 });
 
 export const CARGO_HOLD_LAYOUT_ORDER = Object.freeze(Object.keys(CARGO_HOLD_LAYOUTS));

@@ -58,7 +58,8 @@ test('every hull has its sprite at the recorded size and the render length of th
 
 test('bays and door parking bands lie on the hull (sprite alpha), not in space', () => {
   for (const [id, H] of Object.entries(CARGO_BAY_HULLS)) {
-    const img = decodePng(readFileSync(repoFile(H.sprite)));
+    // kadłub ruchu z modelu 3D: maska kadłuba = pełny rzut modelu (hullSprite) — rzut pustej ładowni jest ażurowy
+    const img = decodePng(readFileSync(repoFile(H.hullSprite || H.sprite)));
     const W = img.width;
     const Hh = img.height;
     for (const r of cargoBayZoneRects(H)) {

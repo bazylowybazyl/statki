@@ -14,7 +14,7 @@
 //
 // PARTIE (jeden rysunek na rodzaj — bez rysunku na statek): ładownie (CargoBayBatch — wnętrze i wrota na kadłub),
 // kontenery stanu z zegara i luku gracza (CargoContainers), rój (pula: drony na klasę, światła, kontenery symulacji),
-// taśmy, stoły i portale (PortConveyors). Proxy kadłubów dostają dziurę w otworze luku (ShipProxyBatch3D).
+// taśmy, stoły i portale (PortConveyors). Proxy kadłubów to modele 3D (ruch cywilny tylko w 3D, 2026-12-03) — bez dziury w otworze luku; stan wrót (cutForRef) czytają narzędzia.
 //
 // PRECYZJA: wszystko względem początku przy kamerze (sceneOriginNearCamera; mesh.position = początek), tablica
 // ładowni (światło kontenerów i dronów) — te same współrzędne. Rekord 0 tablicy należy do luku Atlasa
@@ -27,7 +27,6 @@ import { Core3D as CoreRef } from '../core3d.js';
 import { RenderWorld } from '../../render/renderWorld.js';
 import { WARIANT_INSTANCJI } from '../rozgrzewka.js';
 import { sceneOriginNearCamera } from '../sceneOrigin.js';
-import { ShipProxyBatch3D } from '../shipProxyBatch3D.js';
 import { CargoBayBatch } from './bayBatch.tsl.js';
 import { CargoContainers, containerLookLinear } from './containers.tsl.js';
 import { CONVEYOR_KIND, PortConveyors } from './conveyor.tsl.js';
@@ -96,7 +95,6 @@ export function createPortCargo3D(Core3D) {
   const timings = new Map();        // numer kursu → { key…, tm } (czasy postoju)
   const stats = { ops: 0, live: 0, clock: 0, containers: 0, yards: 0, ms: 0, draws: 0, poolMs: 0, planMs: 0 };
   let frameNo = 0;
-  let resolverSet = false;
   let lastTime = NaN;
   const _w = { x: 0, y: 0, yaw: 0 };
   const _mc = {};
@@ -272,7 +270,7 @@ export function createPortCargo3D(Core3D) {
   const api = {
     stats,
     get pool() { return pool; },
-    /** Prostokąt otworu luku dla rekordu proxy (resolver ShipProxyBatch3D) — tylko statki z otwartymi wrotami. */
+    /** Prostokąt otworu luku dla rekordu proxy — tylko statki z otwartymi wrotami (narzędzia: stan wrót). */
     cutForRef(ref) {
       if (!ref) return null;
       return cuts.get(ref.courseId) || null;
@@ -303,7 +301,6 @@ export function createPortCargo3D(Core3D) {
       }
       if (!ensure()) return;
       warmOnDemand();
-      if (!resolverSet) { ShipProxyBatch3D.setBayCutResolver((ref) => api.cutForRef(ref)); resolverSet = true; }
       sceneOriginNearCamera(origin, Core3D.activeCam1);
       const zoom = Math.max(1e-4, Number(cam?.zoom) || 1);
       // obrót kadru (hipercruise — viewRoll.js): pudło osi świata wokół obróconego kadru

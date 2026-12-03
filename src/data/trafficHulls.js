@@ -14,6 +14,9 @@
 // import.meta.url)`: Vite dołącza plik do builda, w node to ścieżka file://.
 import { HULL_RENDER_PROFILES, HULL_RENDER_WORLD_SCALE, getHullRenderSize } from './ships.js';
 import { WORK_HULLS } from './workHulls.js';
+// Ruch cywilny tylko w 3D (2026-12-03): kadłub z modelem 3D (src/data/trafficHullModels.js) ma sprite = rzut modelu
+// z góry (maska fizyki) i dysze MAIN z modelu — tabela generowana scripts/kadluby-ruchu-3d.mjs.
+import { TRAFFIC_HULL_LAYOUTS } from './trafficHullLayouts.js';
 
 /**
  * Kadłuby, które ruch v2 umie narysować.
@@ -35,7 +38,7 @@ const PIRATE_FX = Object.freeze({ mainPalette: 'rakieta', warpPalette: 'crimson'
  */
 const workHull = (id, sprite) => Object.freeze({ sprite, png: WORK_HULLS[id].png, main: WORK_HULLS[id].main });
 
-export const TRAFFIC_HULLS = Object.freeze({
+const TRAFFIC_HULLS_BASE = Object.freeze({
   inter_station_shuttle: Object.freeze({
     sprite: new URL('../../assets/inter_station_shuttle.png', import.meta.url).href,
     png: [1774, 887],
@@ -221,6 +224,17 @@ export const TRAFFIC_HULLS = Object.freeze({
     main: [[-786, -148, 68], [-805, -18, 95], [-786, 114, 68]]
   })
 });
+
+/**
+ * Kadłuby ruchu, które ruch v2 umie narysować (opis pól wyżej). Kadłub z ułożonym modelem 3D (TRAFFIC_HULL_LAYOUTS):
+ * `sprite` = rzut modelu z góry (maska fizyki: kolizje, trafienia, rany — rysuje się model), `main` = dysze modelu,
+ * płótno `png` i rozmiar w grze bez zmian. Kolejność = kolejność wpisów wyżej (indeksy TRAFFIC_HULL_IDS bloku migawki).
+ */
+export const TRAFFIC_HULLS = Object.freeze(Object.fromEntries(Object.entries(TRAFFIC_HULLS_BASE).map(([id, def]) => {
+  const L = TRAFFIC_HULL_LAYOUTS[id];
+  if (!L) return [id, def];
+  return [id, Object.freeze({ ...def, sprite: L.sprite, main: L.main && L.main.length ? L.main : def.main })];
+})));
 
 /**
  * Klasy i role kursów, które nie są same id kadłuba. Klasa będąca kadłubem

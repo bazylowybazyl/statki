@@ -1532,3 +1532,60 @@ test('gaz przestrzeni: dysze SIDE z ciągiem → stożki w polu (w oknie, limit 
     assert.equal(src.length, 0);
   } finally { EngineFrame.begin(); }
 });
+
+// KAMERA POCHYLONA (audyt efektów 2026-12-03, etap 3): drobiny pyłu gazu mają z ±300 (głębia), a obraz leży w kadrze na
+// płaszczyźnie gry — przesunięcie o z · tk (`tiltLayerShift`, jak połówki warstwy — `tiltPlaneShift`). Dawniej wisiały
+// 0,64 · z nad komórką pola (±193 j.): dziura i ślad za kadłubem rozmyte w pionie. Z góry tk = 0 — pozycja bit w bit.
+test('kamera pochylona: pył gazu — obraz drobiny na płaszczyźnie gry (z · tk, tiltLayerShift), głębia z; z góry dawna pozycja bit w bit; WGSL czyta fxTiltK', async () => {
+  const { SpaceGasDust, spaceGasDustImageCpu } = await import('../src/3d/spaceGas/spaceGasDust.js');
+  const { Core3D } = await import('../src/3d/core3d.js');
+  const { tiltLayerK } = await import('../src/3d/tsl/billboard3D.js');
+  const nearPx = (a, b, eps) => Math.abs(a - b) <= eps;
+  // z góry (tk = 0): dawna pozycja (x, −y, z) bit w bit
+  for (const [x, y, z] of [[10.5, 2000.25, -299.7], [4100, 33, 0.5], [0, 0, 150], [7.25, -3, -0.001]]) {
+    const o = spaceGasDustImageCpu(x, y, z);
+    assert.ok(o.x === x && o.y === -y && o.z === z, JSON.stringify(o));
+  }
+  const W = 1600, H = 900;
+  const saved = { init: Core3D.isInitialized, w: Core3D.width, h: Core3D.height, o: Core3D.cameraOrtho, p: Core3D.cameraPersp };
+  Core3D.isInitialized = true;
+  Core3D.width = W;
+  Core3D.height = H;
+  Core3D.cameraOrtho = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 400000);
+  Core3D.cameraPersp = new THREE.PerspectiveCamera(35, W / H, 100, 500000);
+  try {
+    for (const roll of [0, 0.8]) {
+      const cam = { x: 1_600_000, y: -300_000, zoom: 0.1, roll, tilt: 40 * Math.PI / 180 };
+      Core3D.syncCamera(cam);
+      const O = Core3D.cameraOrtho;
+      O.updateMatrixWorld();
+      const tk = tiltLayerK();
+      assert.ok(Math.hypot(tk.x, tk.y) > 0.8, 'tk przy pochyleniu');
+      // siatka pyłu w rogu okna pola (scena: x gry, −y gry)
+      const cx = cam.x - 4000, cy = -(cam.y - 3000);
+      for (const [x, y, z] of [[1200, 2500, -300], [3000, 900, 299], [500, 4000, 120], [2600, 2600, -45]]) {
+        const im = spaceGasDustImageCpu(x, y, z, tk.x, tk.y);
+        const a = new THREE.Vector3(cx + im.x, cy + im.y, im.z).project(O);
+        const b = new THREE.Vector3(cx + x, cy - y, 0).project(O);
+        assert.ok(nearPx(a.x * W / 2, b.x * W / 2, 1e-3) && nearPx(a.y * H / 2, b.y * H / 2, 1e-3), `roll ${roll}, z ${z}: obraz poza płaszczyzną`);
+        // dawny obraz (bez przesunięcia): 0,64 · z · zoom px od punktu płaszczyzny (±193 j. przy z = ±300)
+        const old = new THREE.Vector3(cx + x, cy - y, z).project(O);
+        const dpx = Math.hypot((old.x - b.x) * W / 2, (old.y - b.y) * H / 2);
+        assert.ok(nearPx(dpx, Math.abs(z) * Math.sin(cam.tilt) * cam.zoom, 1e-3), `dawne przesunięcie ${dpx}`);
+      }
+    }
+    Core3D.syncCamera({ x: 0, y: 0, zoom: 1 });
+    assert.deepEqual(tiltLayerK(), { x: 0, y: 0 }, 'z góry tk = 0');
+  } finally {
+    Object.assign(Core3D, { isInitialized: saved.init, width: saved.w, height: saved.h, cameraOrtho: saved.o, cameraPersp: saved.p });
+  }
+  // shader wierzchołków: pozycja obrazu czyta przesunięcie warstw kamery pochylonej (fxTiltK)
+  const scene = new BeltGasScene();
+  const sim = new SpaceGasSim({ farEnv: (q, U) => scene.farEnv(q, U), N: 32 });
+  const maps = new SpaceGasMaps(sim, scene, { w: 64, h: 36 });
+  const dust = new SpaceGasDust(sim, maps, { count: 64 });
+  const b = renderer.backend.createNodeBuilder(dust.mesh, renderer);
+  b.material = dust.mesh.material; b.scene = new THREE.Scene(); b.camera = new THREE.OrthographicCamera(); b.context.material = dust.mesh.material;
+  b.build();
+  assert.match(b.vertexShader, /fxTiltK/, 'tiltLayerShift w pozycji drobiny');
+});

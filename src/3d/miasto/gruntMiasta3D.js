@@ -24,7 +24,8 @@ export const ALBEDO = Object.freeze({
   beton: [0.36, 0.36, 0.35], bariera: [0.48, 0.48, 0.47], woda: [0.01, 0.026, 0.036], nabrzeze: [0.29, 0.29, 0.28],
   plac: [0.44, 0.42, 0.385], zielen: [0.06, 0.095, 0.04], swiatlo: [0.22, 0.24, 0.27], tor: [0.31, 0.32, 0.34],
   peron: [0.4, 0.4, 0.41], pole: [0.2, 0.2, 0.21], dzialka: [0.29, 0.29, 0.27], sciana: [0.22, 0.22, 0.21],
-  dach: [0.5, 0.52, 0.55], pole_rdzen: [0.25, 0.25, 0.26]
+  dach: [0.5, 0.52, 0.55], pole_rdzen: [0.25, 0.25, 0.26], bruk: [0.25, 0.245, 0.23],
+  park: [0.055, 0.1, 0.04]
 });
 
 // Hasz i szum wartości 2D (wklejane — bez funkcji z layoutem, pułapki 1 i 35).
@@ -86,6 +87,9 @@ export function utworzMaterialGruntu({ rodzaje }) {
     // nabrzeże: spoiny płyt co 20 m (miękkie, bez migotania z daleka)
     const spoina = max(smoothstep(0.965, 0.995, fract(xy.x.div(20.0))), smoothstep(0.965, 0.995, fract(xy.y.div(20.0))));
     kol.assign(mix(kol, kol.mul(float(1).sub(spoina.mul(0.18))), jest('nabrzeze')));
+    // bruk (ziemia miasta poza zabudową i drogami — kliny, placyki): płyty 8 m
+    const spoinaB = max(smoothstep(0.95, 0.99, fract(xy.x.div(8.0))), smoothstep(0.95, 0.99, fract(xy.y.div(8.0))));
+    kol.assign(mix(kol, kol.mul(float(1).sub(spoinaB.mul(0.14))), jest('bruk')));
     // teren: w mieście trawniki parkowe, za obrysem (p = ρ > 1) pola uprawne w łatach
     const pole = smoothstep(1.0, 1.06, p).mul(jest('teren'));
     const laty = szum(xy.mul(0.004));

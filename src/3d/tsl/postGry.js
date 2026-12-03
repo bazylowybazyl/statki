@@ -52,7 +52,7 @@ import {
   select, smoothstep, storage, texture, uint, uniform, uniformArray, uv, vec2, vec3, vec4
 } from 'three/tsl';
 import { uniformsAdapter, uniformNode } from './uniformy.js';
-import { acesGry, linearDoSrgb } from './kolorGry.js';
+import { acesGry, agxGry, linearDoSrgb } from './kolorGry.js';
 import { distortionOffset } from '../fx/distortion.js';
 import { RULON, rulonInverse } from '../warp/rulon.js';
 import { applyFogOfWar, createFogPostUniforms } from '../fog/fogOfWarPost.js';
@@ -73,15 +73,17 @@ export const HEAT_TILE_CAP = 1 << 17;
 
 /**
  * LUSTRO warunków pętli źródeł: maski kafli (bit i = źródło i) dla bufora W × H px. `src` — xy środek (UV, v od dołu),
- * z promień (jednostki osi v), w siła (×4 na źródło), `dirs` — kierunek dyszy (×2; (0, 0) = izotropowe), `aspect` = uAspect.
- * Zwraca liczbę kafli (tx · ty) albo 0 — za dużo kafli (bez kafli). Zapas 2 px na kafel.
+ * z promień (jednostki osi v), w siła (×4 na źródło), `dirs` — kierunek dyszy (×2; (0, 0) = izotropowe), `aspect` = uAspect,
+ * `tiltCos` — cos pochylenia kamery (uHeatTilt.x: stożek i koło leżą na płaszczyźnie gry — pion ekranu = pion płaszczyzny
+ * × cos; 1 — z góry). Zwraca liczbę kafli (tx · ty) albo 0 — za dużo kafli (bez kafli). Zapas 2 px na kafel.
  */
-export function heatHazeTileMask(out, src, dirs, count, aspect, W, H, tile = HEAT_TILE_PX) {
+export function heatHazeTileMask(out, src, dirs, count, aspect, W, H, tiltCos = 1, tile = HEAT_TILE_PX) {
   const tx = Math.ceil(W / tile), ty = Math.ceil(H / tile);
   const n = tx * ty;
   if (!(n > 0) || n > out.length) return 0;
   out.fill(0, 0, n);
   const asp = aspect > 0 ? aspect : 1;
+  const tk = tiltCos > 0 && tiltCos < 1 ? tiltCos : 1;
   for (let i = 0; i < count; i++) {
     const sx = src[i * 4], sy = src[i * 4 + 1], R = Math.max(0.0001, src[i * 4 + 2]);
     const dx = dirs[i * 2], dy = dirs[i * 2 + 1];
@@ -95,6 +97,8 @@ export function heatHazeTileMask(out, src, dirs, count, aspect, W, H, tile = HEA
     } else {
       x0 = -R; x1 = R; y0 = -R; y1 = R;
     }
+    // płaszczyzna → ekran (kamera pochylona): pion × cos
+    if (tk !== 1) { y0 *= tk; y1 *= tk; }
     // p → px bufora (x od lewej, y od GÓRY jak screenCoordinate), zapas 2 px
     const X0 = (sx + x0 / asp) * W - 2, X1 = (sx + x1 / asp) * W + 2;
     const Y0 = (1 - (sy + y1)) * H - 2, Y1 = (1 - (sy + y0)) * H + 2;
@@ -208,10 +212,17 @@ export function createPostUniforms() {
     // Przygaszenie obrazu od efektów (Supernowa, zadanie 19 — Core3D.fx.post.exposure): tylko
     // w gałęzi efektów (są źródła zniekształceń), przy 1 wynik bit w bit jak bez mnożenia.
     uFxExposure: uniform(1.0),
+    // Krzywa tonów (próba A/B 2026-12-03, Core3D.setToneMapping / ?ton=agx): 0 — ACES gry, 1 — AgX z lookiem kontrastu
+    // (kolorGry.js agxGry); x — tryb, y — ekspozycja przed AgX, z — kontrast lookiem. Przy 0 obraz bit w bit jak dawniej.
+    uToneMap: uniform(new Vector4(0, 1.414, 1.4, 0)),
     // xy = środek (UV, v od dołu ekranu), z = promień w jednostkach osi v, w = siła
     uHeatSources: uniformArray(Array.from({ length: MAX_HEAT_HAZE_SOURCES }, () => new Vector4(2, 2, 0, 0)), 'vec4'),
-    // kierunek wydechu dyszy w przestrzeni ekranu; (0, 0) = źródło izotropowe
+    // kierunek wydechu dyszy w osiach kadru NA PŁASZCZYŹNIE gry (y w górę); (0, 0) = źródło izotropowe
     uHeatDirs: uniformArray(Array.from({ length: MAX_HEAT_HAZE_SOURCES }, () => new Vector2(0, 0)), 'vec2'),
+    // Kamera pochylona (Core3D._updatePostUniforms — co render): x = cos, y = 1 / cos; z góry (1, 1). Stożek dyszy i koło
+    // źródła leżą na płaszczyźnie gry: odstęp od źródła liczony w płaszczyźnie (pion ekranu × y), przesunięcie wraca
+    // na ekran (pion × x). Wektor od zer (pułapka 46) — przed pierwszym renderem i tak ustawiony.
+    uHeatTilt: uniform(new Vector2(0, 0)),
     // Kafle źródeł (heatHazeTileMask): x, y — kafle w poziomie / pionie, z — 1 = maski ważne (0 — pełna maska).
     uHeatTileGrid: uniform(new Vector4(0, 0, 0, 0)),
     uHeatTiles: heatTilesNode(),
@@ -241,11 +252,13 @@ export function createUberPost({ sceneTexture, bloomTexture = null, uniforms, di
   const uHeatOn = uniformNode(uniforms.uHeatOn);
   const uHeatSources = uniformNode(uniforms.uHeatSources);
   const uHeatDirs = uniformNode(uniforms.uHeatDirs);
+  const uHeatTilt = uniforms.uHeatTilt ? uniformNode(uniforms.uHeatTilt) : null;
   const uHeatTileGrid = uniforms.uHeatTileGrid ? uniformNode(uniforms.uHeatTileGrid) : null;
   const uHeatTiles = uniforms.uHeatTiles && uHeatTileGrid ? uniformNode(uniforms.uHeatTiles) : null;
   const uDistLayerOn = uniforms.uDistLayerOn ? uniformNode(uniforms.uDistLayerOn) : null;
   const uOverlayLayerOn = uniforms.uOverlayLayerOn ? uniformNode(uniforms.uOverlayLayerOn) : null;
   const uFxExposure = uniforms.uFxExposure ? uniformNode(uniforms.uFxExposure) : null;
+  const uToneMap = uniforms.uToneMap ? uniformNode(uniforms.uToneMap) : null;
   const uCloakView = uniforms.uCloakView ? uniformNode(uniforms.uCloakView) : null;
   // Mgła wojny — tylko z uniformami mgły (createPostUniforms); węzły po uniformNode.
   const fog = uniforms.uFogOn ? {} : null;
@@ -294,6 +307,10 @@ export function createUberPost({ sceneTexture, bloomTexture = null, uniforms, di
       // Przestrzeń skorygowana aspektem: dystanse izotropowe na ekranie (promień
       // źródła jest w jednostkach osi v).
       const asp = vec2(uAspect, 1.0).toVar();
+      // Kamera pochylona (uHeatTilt): odstęp od źródła w PŁASZCZYŹNIE gry (pion ekranu × 1 / cos) — koło i stożek dyszy
+      // to elipsy jak rzeczy na płaszczyźnie; przesunięcie wraca na ekran (pion × cos). Z góry (1, 1) — bit w bit.
+      const toPlane = uHeatTilt ? vec2(1.0, uHeatTilt.y).toVar() : null;
+      const toScreen = uHeatTilt ? vec2(1.0, uHeatTilt.x).toVar() : null;
       // Maska kafla 32 × 32 px (heatHazeTileMask): bit i = źródło i może sięgać kafla; bez kafli — wszystkie źródła.
       const heatMask = uint(0xFFFFFFFF).toVar('heatMask');
       if (uHeatTiles) {
@@ -310,7 +327,8 @@ export function createUberPost({ sceneTexture, bloomTexture = null, uniforms, di
           If(heatMask.shiftRight(uint(i)).bitAnd(uint(1)).equal(uint(0)), () => { Continue(); });
           const src = uHeatSources.element(i).toVar();
           const radius = max(0.0001, src.z).toVar();
-          const p = uvGl.sub(src.xy).mul(asp).toVar();
+          const pScreen = uvGl.sub(src.xy).mul(asp);
+          const p = (toPlane ? pScreen.mul(toPlane) : pScreen).toVar();
           const fi = float(i).toVar();
 
           // dir = kierunek wydechu w przestrzeni ekranu; (0,0) => źródło izotropowe.
@@ -335,7 +353,7 @@ export function createUberPost({ sceneTexture, bloomTexture = null, uniforms, di
             const nx = hazeNoise(nc).mul(0.65).add(hazeNoise(nc.mul(2.03).add(vec2(7.1, 3.3))).mul(0.35));
             const ny = hazeNoise(nc.add(vec2(31.7, 11.9))).mul(0.65).add(hazeNoise(nc.mul(2.03).add(vec2(17.3, 3.9))).mul(0.35));
             const off = vec2(nx, ny).mul(2.0).sub(1.0).mul(mask.mul(src.w).mul(uGlobalStrength).mul(radius).mul(0.12));
-            nozzleHaze.addAssign(off.div(asp));
+            nozzleHaze.addAssign(toScreen ? off.div(asp).mul(toScreen) : off.div(asp));
             Continue();
           });
 
@@ -354,7 +372,7 @@ export function createUberPost({ sceneTexture, bloomTexture = null, uniforms, di
           const fall = float(1.0).sub(smoothstep(0.15, 1.0, t)).mul(smoothstep(0.0, 0.1, t));
           const ampl = src.w.mul(fall).mul(uGlobalStrength);
           const disp = vec2(wob.x.negate().mul(1.4), wob.y.mul(0.6)).mul(ampl.mul(0.0035));
-          distortion.addAssign(disp.div(asp));
+          distortion.addAssign(toScreen ? disp.div(asp).mul(toScreen) : disp.div(asp));
         });
       });
 
@@ -462,6 +480,15 @@ export function createUberPost({ sceneTexture, bloomTexture = null, uniforms, di
     // Wizjer maskowania gracza (na „szybie” — po rulonie, przed ACES); wyłączony = gałąź pominięta.
     if (uCloakView) applyCloakView(uCloakView, sceneColor, uvTex, uAspect);
 
+    if (uToneMap) {
+      const toned = vec3(0.0).toVar();
+      If(uToneMap.x.greaterThan(0.5), () => {
+        toned.assign(agxGry(sceneColor.rgb, uToneMap.y, uToneMap.z));
+      }).Else(() => {
+        toned.assign(acesGry(sceneColor.rgb));
+      });
+      return vec4(linearDoSrgb(toned), sceneColor.a);
+    }
     return vec4(linearDoSrgb(acesGry(sceneColor.rgb)), sceneColor.a);
   })();
 }

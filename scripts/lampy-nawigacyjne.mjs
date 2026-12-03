@@ -29,7 +29,6 @@ const EXTRA = {
   // flagowiec TN (2026-12-02): sprite z rzutu modelu z Blendera (scripts/statki-glb-gry.mjs)
   terran_flagship: ['src/assets/ships/flagowiec-tn.png', 'terran_flagship'],
   pirate_supercapital: ['src/assets/ships/piratecapital.png', 'pirate_supercapital'],
-  capital_carrier: ['assets/carrier.png', 'capital_carrier'],
   megafreighter_front: ['assets/megafreighterfront.png', 'megafreighter']
 };
 
@@ -116,7 +115,8 @@ function pointsFor(key, info) {
       const x = Math.round(from + dir * d);
       const w = widthAt(x);
       if (w > bestW) { bestW = w; best = x; }
-      if (w >= wideW * frac) return x;
+      // nie szerzej niż najszersze miejsce środka (gondole silników promu z Blendera szersze niż pokład — lampy dalej)
+      if (w >= wideW * frac && w <= wideW) return x;
     }
     return best;
   };

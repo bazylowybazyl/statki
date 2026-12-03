@@ -1,7 +1,7 @@
 // Okręty z Blendera w grze (2026-12-02, src/3d/ships3d/ships/shipGlb.js, narzędzie scripts/statki-glb-gry.mjs):
 // pliki gry wczytują się loaderem gry (dekoder meshopt), materiały eksportu mają wpis palety, budżet trójkątów, model
 // leży na płótnie sprite'a swojego kadłuba (skóra FFD — fizyka ze sprite'a), malowanie piratów na wspólnym grafie,
-// piraci na ramach TN; narzędzie: orientacja ścian i odrzut geometrii niewidocznej.
+// piraci na ramach TN; narzędzie: orientacja ścian i odrzut geometrii niewidocznej; ton paneli i AO (COLOR_0 → aShade).
 // node --test tests/statkiGlb.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -10,12 +10,15 @@ import { readFileSync, existsSync } from 'node:fs';
 const {
   SHIP_GLB_MODELS, SHIP_GLB_PALETTES, SHIP_GLB_MATERIAL_SLOT, parseShipGlb, shipGlbHull, registerShipGlb, resetShipGlbs, shipGlbPaintOf,
   SHIP_GLB_LOD, SHIP_GLB_LODS, shipGlbLodFor, skinEdgeCells, ShipGlbBuilder, SHIP_GLB_QUALITY, SHIP_GEOMETRY_LEVELS, shipGlbQuality,
-  shipGlbUrl
+  shipGlbUrl, placeShipGlbData
 } = await import('../src/3d/ships3d/ships/shipGlb.js');
+const { TRAFFIC_HULLS } = await import('../src/data/trafficHulls.js');
 const { buildShip3D, SHIP3D_MODELS } = await import('../src/3d/ships3d/ships/ships3D.js');
 const { getHullRenderSize, npcHullFrame, PIRATE_HULL_AS_TERRAN, resolveEntityHullProfileId, npcFlightHullId } = await import('../src/data/ships.js');
-const { MODELE, orientuj, widoczne, kierunkiSfery } = await import('../scripts/statki-glb-gry.mjs');
+const { MODELE, orientuj, widoczne, kierunkiSfery, aoPunktow, indeksTonu, normalneZalamania } = await import('../scripts/statki-glb-gry.mjs');
 
+// płótno sprite'a: okręty niżej, kadłuby ruchu — TRAFFIC_HULLS[].png (sprite = rzut modelu)
+const spritePx = (id) => SPRITE_PX[id] || TRAFFIC_HULLS[id]?.png;
 const SPRITE_PX = {
   terran_frigate: [2400, 1792], terran_destroyer: [768, 573], terran_battleship: [1158, 714],
   terran_supercapital: [1672, 941], terran_flagship: [3200, 960], terran_carrier: [2160, 800],
@@ -26,12 +29,19 @@ const SPRITE_PX = {
 const fileOf = (f, lod = 0) => new URL(`../assets/ships3d/${f}${lod ? `_lod${lod}` : ''}.glb`, import.meta.url);
 const data = new Map();
 const lodData = new Map();
+// Plik czytany raz (kadłuby ruchu dzielą modele), dane kadłuba — ułożone jego `uklad` jak w loaderze gry.
+const files = new Map();
 for (const [id, m] of Object.entries(SHIP_GLB_MODELS)) {
-  const list = [];
-  for (let lod = 0; lod < SHIP_GLB_LODS; lod++) {
-    const b = readFileSync(fileOf(m.file, lod));
-    list.push(await parseShipGlb(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)));
+  let raw = files.get(m.file);
+  if (!raw) {
+    raw = [];
+    for (let lod = 0; lod < SHIP_GLB_LODS; lod++) {
+      const b = readFileSync(fileOf(m.file, lod));
+      raw.push(await parseShipGlb(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)));
+    }
+    files.set(m.file, raw);
   }
+  const list = raw.map((d) => placeShipGlbData(d, m.uklad));
   data.set(id, list[0]);
   lodData.set(id, list);
 }
@@ -51,6 +61,15 @@ const LOD_RANGES = {
   // Reaver piratów (własny model, 2026-12-03) — klasa niszczyciela
   pirate_destroyer: [[20000, 40000], [5000, 10000], [1000, 2000]]
 };
+// Kadłuby ruchu z modelem dzielonym (ruch cywilny tylko w 3D, src/data/trafficHullModels.js): zakres pliku. Frachtowiec TN
+// S / M / L — ponad klasę „proxy ruchu” (z tysięcy płyt: przy 15 / 4 / 0,8 tys. rozsypywał się, błąd 50–380 j.).
+const FILE_RANGES = {
+  'frachtowiec-tn-s': [[20000, 40000], [8000, 15000], [4000, 9000]],
+  'frachtowiec-tn-m': [[20000, 40000], [8000, 18000], [4000, 9000]],
+  'frachtowiec-tn-l': [[30000, 50000], [12000, 25000], [6000, 12000]]
+};
+const rangesOf = (id, file) => LOD_RANGES[id] || FILE_RANGES[file]
+  || LOD_RANGES[Object.keys(LOD_RANGES).find((k) => SHIP_GLB_MODELS[k]?.file === file)];
 
 test('pliki gry: trzy poziomy szczegółów każdego wpisu, wpis narzędzia, model w SHIP3D_MODELS; budżety klas', () => {
   for (const [id, m] of Object.entries(SHIP_GLB_MODELS)) {
@@ -60,7 +79,7 @@ test('pliki gry: trzy poziomy szczegółów każdego wpisu, wpis narzędzia, mod
     const list = lodData.get(id);
     for (let lod = 0; lod < SHIP_GLB_LODS; lod++) {
       assert.ok(existsSync(fileOf(m.file, lod)), `${id}: plik LOD${lod}`);
-      const d = list[lod], [lo, hi] = LOD_RANGES[id][lod];
+      const d = list[lod], [lo, hi] = rangesOf(id, m.file)[lod];
       assert.ok(d.triangleCount <= tool.budzety[lod] * 1.05, `${id} LOD${lod}: ${d.triangleCount} trójkątów (budżet ${tool.budzety[lod]})`);
       assert.ok(d.triangleCount >= lo * 0.9 && d.triangleCount <= hi, `${id} LOD${lod}: ${d.triangleCount} poza zakresem klasy ${lo}–${hi}`);
       assert.deepEqual(d.unknownMaterials, [], `${id} LOD${lod}: materiały bez wpisu palety`);
@@ -104,7 +123,8 @@ test('geometria okrętów (opcja grafiki): progi ustawień, pełne pliki — ca�
     const f = new URL(`../assets/ships3d/${m.file}_pelny.glb`, import.meta.url);
     assert.ok(existsSync(f), `${id}: plik _pelny`);
     const b = readFileSync(f);
-    const d = await parseShipGlb(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength));
+    // kadłub ruchu: pełny plik ułożony jak LOD0 (`uklad` wpisu — loadShipGlbFull)
+    const d = placeShipGlbData(await parseShipGlb(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)), m.uklad);
     assert.ok(d.triangleCount > data.get(id).triangleCount * 2, `${id}: pełny (${d.triangleCount}) wyraźnie gęstszy od LOD0`);
     assert.deepEqual(d.unknownMaterials, []);
     const THREE = await import('three/webgpu');
@@ -150,7 +170,7 @@ const NOSE_OVER = {};
 
 test('model leży na płótnie sprite\'a swojego kadłuba (środek płótna = 0, rozmiar renderu)', () => {
   for (const [id, d] of data) {
-    const [pw, ph] = SPRITE_PX[id];
+    const [pw, ph] = spritePx(id);
     const size = getHullRenderSize(id, pw, ph);
     const b = d.bounds;
     // ±3% zapasu: wystające drobiazgi (maszty, dysze) i zaokrąglenie rozmiaru renderu
@@ -241,4 +261,112 @@ test('narzędzie: bryła na lewą stronę odwrócona, blacha — kopia tyłem; w
   const vis = widoczne(tri, 24, kierunkiSfery(24), 0.25);
   assert.equal(vis.subarray(0, 12).reduce((s, v) => s + v, 0), 12, 'zewnętrzny sześcian widoczny cały');
   assert.equal(vis.subarray(12).reduce((s, v) => s + v, 0), 0, 'wewnętrzny odrzucony');
+});
+
+test('narzędzie: AO wierzchołków — bryła wypukła 1, punkt przy ścianie ciemniejszy, dalej jaśniejszy; tył zasłonięty', () => {
+  // podłoga (blacha — kopie tyłem) i zamknięty prostopadłościan 40..60 × 0..50 × 0..100 (glTF: y w górę)
+  const box = (x0, x1, y0, y1, z0, z1) => {
+    const V = [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0], [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]];
+    const F = [[0, 2, 1], [0, 3, 2], [4, 5, 6], [4, 6, 7], [0, 1, 5], [0, 5, 4], [2, 3, 7], [2, 7, 6], [1, 2, 6], [1, 6, 5], [3, 0, 4], [3, 4, 7]];
+    return F.flatMap((f) => f.flatMap((i) => V[i]));
+  };
+  const b = orientuj(Float32Array.from(box(40, 60, 0, 50, 0, 100)), new Array(12).fill(0));
+  const f = orientuj(Float32Array.from([0, 0, 0, 0, 0, 100, 100, 0, 100, 0, 0, 0, 100, 0, 100, 100, 0, 0]), [0, 0]);
+  const T = Float32Array.from([...b.T, ...f.T]);
+  const P = Float32Array.from([35, 0, 50, 5, 0, 50, 50, 50, 50, 50, 0.5, 50]);
+  const N = Float32Array.from([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, -1, 0]);
+  const ao = aoPunktow(T, T.length / 9, P, N, kierunkiSfery(128), 0.1);
+  assert.ok(ao[0] > 0.4 && ao[0] < 0.7, `przy ścianie ${ao[0]}`);
+  assert.ok(ao[1] > ao[0] + 0.15, `dalej od ściany jaśniej (${ao[1]} vs ${ao[0]})`);
+  assert.ok(ao[2] > 0.98, `wierzch bryły — całe niebo (${ao[2]})`);
+  assert.ok(ao[3] < 0.05, `pod podłogą, normalna w dół — zasłonięte bryłą (${ao[3]})`);
+});
+
+test('narzędzie: ton trójkąta po odchudzeniu z najbliższej ściany źródła o zgodnej normalnej; normalne rozdzielone na granicy tonów', () => {
+  // dwa panele obok siebie (z = 0, normalna +z), tony −0,8 i 0,6; nad nimi ściana z normalną −z i tonem 1
+  const T = Float32Array.from([0, 0, 0, 10, 0, 0, 0, 10, 0, 10, 0, 0, 20, 0, 0, 10, 10, 0, 0, 0, 1, 0, 10, 1, 10, 0, 1]);
+  const ix = indeksTonu(T, Float32Array.from([-0.8, 0.6, 1]), 3);
+  assert.ok(Math.abs(ix.zapytaj(3, 3, 0.1, 0, 0, 1) + 0.8) < 1e-6);
+  assert.ok(Math.abs(ix.zapytaj(14, 3, 0.1, 0, 0, 1) - 0.6) < 1e-6);
+  assert.ok(Math.abs(ix.zapytaj(3, 3, 0.9, 0, 0, -1) - 1) < 1e-6, 'normalna przeciwna — ściana nad');
+  // wspólna krawędź dwóch płaskich trójkątów o różnych tonach: wierzchołki rozdzielone (gładka normalna ta sama)
+  const pos = Float32Array.from([0, 0, 0, 10, 0, 0, 0, 10, 0, 10, 10, 0]);
+  const idx = Uint32Array.from([0, 1, 2, 1, 3, 2]);
+  assert.equal(normalneZalamania(idx, pos, 40).pos.length / 3, 4);
+  const n = normalneZalamania(idx, pos, 40, Float32Array.from([-0.8, 0.6]));
+  assert.equal(n.pos.length / 3, 6);
+  assert.ok(n.ton.some((t) => t < -0.7) && n.ton.some((t) => t > 0.5));
+});
+
+// Okręty, których pliki MAJĄ ton paneli i AO (przeliczone konwerterem z COLOR_0); pozostałe pliki (bez barw) dostają
+// (0, 1) z loadera — zakresy sprawdzane tylko, gdy plik ma COLOR_0.
+const Z_TONEM_I_AO = ['terran_frigate', 'terran_destroyer', 'terran_flagship', 'terran_carrier'];
+test('pliki gry: ton paneli i AO w COLOR_0 → aShade (ton −1..1 zmienny, AO 0..1: wierzch pancerza jasny, są zakamarki)', async () => {
+  const { buildHeightMap } = await import('../src/3d/ships3d/ships/shipGlb.js');
+  for (const id of Z_TONEM_I_AO) assert.ok(lodData.has(id), `${id}: wpis SHIP_GLB_MODELS`);
+  for (const [id, list] of lodData) {
+    for (let lod = 0; lod < SHIP_GLB_LODS; lod++) {
+      const d = list[lod];
+      let barwy = false;
+      for (let v = 0; v < d.vertexCount && !barwy; v++) barwy = d.shade[v * 2] !== 0 || d.shade[v * 2 + 1] !== 1;
+      if (!Z_TONEM_I_AO.includes(id) && !barwy) continue;
+      // wierzch bryły z góry (kopie tyłem płyt spodu też patrzą w górę, ale leżą w środku kadłuba — gra ich nie widzi)
+      const hm = buildHeightMap(d.position, d.index, 2);
+      const naWierzchu = (v) => {
+        const ix = Math.round((d.position[v * 3] - hm.x0) / hm.cell), iy = Math.round((d.position[v * 3 + 1] - hm.y0) / hm.cell);
+        return ix >= 0 && iy >= 0 && ix < hm.W && iy < hm.H && d.position[v * 3 + 2] > hm.top[iy * hm.W + ix] - 0.5;
+      };
+      assert.equal(d.shade.length, d.vertexCount * 2, `${id} LOD${lod}: aShade na wierzchołek`);
+      let tMin = Infinity, tMax = -Infinity, aoMin = Infinity, gora = 0, goraN = 0;
+      for (let v = 0; v < d.vertexCount; v++) {
+        const t = d.shade[v * 2], a = d.shade[v * 2 + 1];
+        assert.ok(t >= -1.001 && t <= 1.001 && a >= 0 && a <= 1, `${id} LOD${lod}: wartości poza zakresem (${t}, ${a})`);
+        tMin = Math.min(tMin, t); tMax = Math.max(tMax, t); aoMin = Math.min(aoMin, a);
+        if (d.mat[v] === SHIP_GLB_MATERIAL_SLOT.pancerz && d.normal[v * 3 + 2] > 0.95 && naWierzchu(v)) { gora += a; goraN++; }
+      }
+      if (!Z_TONEM_I_AO.includes(id)) continue;
+      assert.ok(tMax - tMin > 1, `${id} LOD${lod}: ton paneli zmienny (${tMin}..${tMax})`);
+      assert.ok(aoMin < 0.3, `${id} LOD${lod}: AO bez zakamarków (min ${aoMin})`);
+      assert.ok(goraN > 0 && gora / goraN > 0.6, `${id} LOD${lod}: pancerz zwrócony w górę jasny (AO ${(gora / goraN).toFixed(2)})`);
+    }
+  }
+});
+
+test('geometria i skóra modeli z aShade (wspólny graf modeli czyta atrybut — ten sam układ = ten sam pipeline), ≤ 8 buforów', async () => {
+  const THREE = await import('three/webgpu');
+  const { buildHullSkinGeometry } = await import('../src/3d/ships3d/hullSkin3D.js');
+  const d = data.get('terran_frigate');
+  const geo = new ShipGlbBuilder(d).toGeometry(THREE, 1);
+  assert.equal(geo.attributes.aShade.itemSize, 2);
+  const cs = 15, nx = 20, ny = 12;
+  const lat = { cs, dims: { x: nx, y: ny, z: 1 }, occ: new Uint8Array(nx * ny).fill(1), ax: nx * cs / 2, ay: ny * cs / 2 };
+  const skin = buildHullSkinGeometry(geo, lat, 1, 4);
+  assert.ok(skin.attributes.aShade, 'skóra z aShade');
+  assert.ok(Object.keys(skin.attributes).length <= 8, `skóra: ${Object.keys(skin.attributes).length} buforów wierzchołków`);
+  for (let i = 1; i < skin.attributes.aShade.array.length; i += 2) assert.ok(skin.attributes.aShade.array[i] >= 0 && skin.attributes.aShade.array[i] <= 1);
+  // dane bez barw (rejestracja z testów, dawne wywołania): ton 0, AO 1
+  const bez = { ...d, shade: undefined };
+  const g2 = new ShipGlbBuilder(bez).toGeometry(THREE, 1);
+  assert.equal(g2.attributes.aShade.array[0], 0);
+  assert.equal(g2.attributes.aShade.array[1], 1);
+});
+
+test('materiał modeli z tonem i AO: WGSL czyta aShade, aoNode; bez opcji — graf bez atrybutu', async () => {
+  const THREE = await import('three/webgpu');
+  const { createShipMaterial } = await import('../src/3d/ships3d/shipMaterials3D.tsl.js');
+  const canvas = { width: 1, height: 1, style: {}, addEventListener() {}, removeEventListener() {}, getContext() { return null; } };
+  const renderer = new THREE.WebGPURenderer({ canvas });
+  renderer.hasFeature = () => false;
+  const build = (material, geometry) => {
+    const b = renderer.backend.createNodeBuilder(new THREE.Mesh(geometry, material), renderer);
+    b.material = material; b.scene = new THREE.Scene(); b.camera = new THREE.PerspectiveCamera(); b.context.material = material;
+    b.lightsNode = renderer.lighting.createNode([]); // aoNode dokłada węzeł do świateł buildera
+    b.build();
+    return b;
+  };
+  const geo = new ShipGlbBuilder(data.get('terran_frigate')).toGeometry(THREE, 1);
+  const z = build(createShipMaterial({ shade: true }), geo);
+  assert.ok(/aShade/.test(z.vertexShader), 'atrybut aShade w WGSL wierzchołków');
+  const bez = build(createShipMaterial({}), geo);
+  assert.ok(!/aShade/.test(bez.vertexShader), 'materiał bez opcji (wieże, dysze) nie czyta aShade');
 });
