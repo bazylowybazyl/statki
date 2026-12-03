@@ -86,6 +86,7 @@ import {
 import { TURRET_LAMP, TURRET_LAMP_TUNE, turretLampColor } from '../../data/turretReadyLamp.js';
 import { CARGO_LIGHT_VIEW, CargoLights } from '../cargo/drones.tsl.js';
 import { WARIANT_INSTANCJI } from '../rozgrzewka.js';
+import { SHIP_MODEL_LIGHTS, beginShipModelLights, noteShipModelLights, shipModelLightsStats } from './shipModelLights3D.js';
 
 const DEG = Math.PI / 180;
 
@@ -275,6 +276,8 @@ function sharedModelMaterial(palette, skin, deck = null, deckN = null) {
     const v = base[k];
     if (mat[k] !== v && (typeof v === 'function' || (v && v.isNode === true))) mat[k] = v;
   }
+  // flaga siatki świateł to pole logiczne (wchodzi do klucza programu) — bez niej klon nie czytałby siatki
+  if (base.gridLights === true) mat.gridLights = true;
   mat.uniforms = { palIndex: { value: palIndex }, deckMap: { value: deck }, deckNormalMap: { value: deckN } };
   applyShipEnv(mat);
   return mat;
@@ -651,8 +654,11 @@ let SHIP3D_ENV_INTENSITY = 3.5; // A/B 2026-09-30: 1,6 — kadłub za ciemny w �
  * Strojenie wyglądu (konsola / harness): env — siła mapy otoczenia materiałów okrętów; tone / dirt / ao — siły tonu
  * paneli, brudu i AO wspólnych grafów modeli (uniformy, bez przebudowy).
  */
-export function setShipModels3DLook({ env, tone, dirt, ao, key, fill, spec, amb, self, grid, elev, aoDir, niebo } = {}) {
-  setShipLightLook({ key, fill, spec, amb, self, grid, elev, aoDir });
+export function setShipModels3DLook({ env, tone, dirt, ao, key, fill, spec, amb, self, grid, gridSun, gridGain, umbra, elev, aoDir, niebo, lamp, beams } = {}) {
+  setShipLightLook({ key, fill, spec, amb, self, grid, gridSun, gridGain, umbra, elev, aoDir });
+  // światła własne modeli w siatce (shipModelLights3D.js): moc lamp pokładowych, moc reflektorów i lamp nawigacyjnych
+  if (Number.isFinite(lamp) && lamp >= 0) SHIP_MODEL_LIGHTS.lamp = lamp;
+  if (Number.isFinite(beams) && beams >= 0) SHIP_MODEL_LIGHTS.beams = beams;
   // AGENT: niebo odbić tylko z adresu przy starcie (?statkiNiebo=1) — podmiana mapy PMREM w biegu nie zmieniała obrazu
   // (2026-12-03: warianty „z niebem Blendera” w narzędziu miały dawne niebo); `niebo` tu nic nie robi.
   void niebo;
@@ -668,7 +674,10 @@ export function setShipModels3DLook({ env, tone, dirt, ao, key, fill, spec, amb,
     if (_proxyMat?.userData.uniforms?.[k]) _proxyMat.userData.uniforms[k].value = set[k];
   }
   const u = _sharedBases.values().next().value?.userData.uniforms;
-  return { env: SHIP3D_ENV_INTENSITY, tone: u?.tone.value ?? _shadeLook.tone, dirt: u?.dirt.value ?? _shadeLook.dirt, ao: u?.ao.value ?? _shadeLook.ao, ...shipLightLook(), niebo: _envSky };
+  return {
+    env: SHIP3D_ENV_INTENSITY, tone: u?.tone.value ?? _shadeLook.tone, dirt: u?.dirt.value ?? _shadeLook.dirt, ao: u?.ao.value ?? _shadeLook.ao,
+    ...shipLightLook(), niebo: _envSky, lamp: SHIP_MODEL_LIGHTS.lamp, beams: SHIP_MODEL_LIGHTS.beams
+  };
 }
 /** Mapa otoczenia modeli okrętów dla materiału spoza modułu (drony naprawcze — src/3d/repair/repairDrones3D.js). */
 export function applyShip3DEnv(mat) { applyShipEnv(mat); }
@@ -1109,6 +1118,8 @@ export function syncShipModels3D(p) {
   // Partie wież: liczniki na zero i początek przy kamerze (x, −y świata gry) — rekordy tej klatki względem niego.
   const batches = Core3D.scene ? turretBatches() : _batches;
   const lamps = batches ? turretLamps() : null;
+  // światła własne modeli w siatce świateł (lampy pokładowe, reflektory, nawigacyjne) — kolejka tej klatki
+  beginShipModelLights(RenderWorld.camera, p.zoom);
   if (batches) {
     sceneOriginNearCamera(_org);
     batches.begin(_org.x, _org.y);
@@ -1175,6 +1186,8 @@ export function syncShipModels3D(p) {
         if (inst.hullMesh) inst.hullMesh.userData.hmScale = hmOn ? 1 : 0;
         if (inst.skinMesh) inst.skinMesh.userData.hmScale = hmOn ? 1 / (k || 1) : 0;
         syncCutWalls(inst, hull, skinned && _cfg.view3D);
+        // światła własne okrętu w siatce (poza renderu kadłuba — ta sama co model)
+        noteShipModelLights(e, ex, ey, angle, inst);
         const lm = inst.lightMesh;
         if (lm) {
           lm.visible = !e.isWreck;
@@ -1768,6 +1781,7 @@ export function shipModels3DStats() {
   }
   const b = _batches;
   return {
+    lights: { ...shipModelLightsStats() },
     instances: _instances.size, visible, turrets, skins, models: [..._models.keys()],
     // poziomy szczegółów modeli z Blendera (egzemplarze na LOD0 / 1 / 2 / pełnej), trójkąty kadłubów w klatce, kolejka
     // skór, ustawienie geometrii

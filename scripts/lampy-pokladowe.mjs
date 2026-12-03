@@ -72,6 +72,8 @@ const DATA_FILE = join(ROOT, 'src/data/shipDeckLights.js');
 export const DECK_HULL_EXTRA = Object.freeze({
   atlas: ['assets/capital_ship_rect_v1.png', 'atlas'],
   terran_supercapital: ['src/assets/ships/terransupercapital.png', 'terran_supercapital'],
+  // flagowiec TN (2026-12-02): sprite z rzutu modelu z Blendera — okręt gracza, lampy na modelu idą siatką świateł
+  terran_flagship: ['src/assets/ships/flagowiec-tn.png', 'terran_flagship'],
   pirate_supercapital: ['src/assets/ships/piratecapital.png', 'pirate_supercapital'],
   capital_carrier: ['assets/carrier.png', 'capital_carrier'],
   megafreighter_front: ['assets/megafreighterfront.png', 'megafreighter']

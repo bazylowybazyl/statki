@@ -2,17 +2,23 @@
 // proporcja klucz / wypełnienie na modelu światła, niebo odbić, cień własny z mapy wysokości, AgX w poście.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 
 const THREE = await import('three/webgpu');
 const L = await import('../src/3d/ships3d/shipLight3D.tsl.js');
 const { createShipMaterial } = await import('../src/3d/ships3d/shipMaterials3D.tsl.js');
 const { makeHullSkinMaterial } = await import('../src/3d/ships3d/hullSkin3D.js');
 const { applySunShadowToBuiltinMaterial } = await import('../src/3d/sunShadowMask.js');
+const {
+  LightGrid, GridLighting, enableGridLights, addShipLights, addShipDeckLights, shipLightsAdded, MODEL_LIGHT_OWNER, DECK_GRID_LOOK, OMNI, LIGHT_FLOATS
+} = await import('../src/3d/fx/lightGrid.js');
 
+// renderer jak w grze: oświetlenie z siatką świateł (Core3D: renderer.lighting = GridLighting, tryb „optIn”)
 function nodeRenderer() {
   const canvas = { width: 1, height: 1, style: {}, addEventListener() {}, removeEventListener() {}, getContext() { return null; } };
   const renderer = new THREE.WebGPURenderer({ canvas });
   renderer.hasFeature = () => false;
+  renderer.lighting = new GridLighting(new LightGrid());
   return renderer;
 }
 
@@ -22,6 +28,13 @@ function build(renderer, material, geometry, lights) {
   b.lightsNode = renderer.lighting.createNode(lights);
   b.build();
   return b;
+}
+
+// Pętla świateł siatki we fragmencie: od nagłówka `for ( var gridItem` do końca funkcji main.
+function gridLoop(fs) {
+  const i = fs.indexOf('for ( var gridItem : u32');
+  assert.ok(i > 0, 'pętla siatki świateł w shaderze');
+  return fs.slice(i);
 }
 
 function skinGeometry() {
@@ -38,15 +51,20 @@ test('domyślnie wariant D (decyzja 2026-12-03): proporcja Cycles, cień własny
   const s = L.shipLightLook();
   const D = L.SHIP_LIGHT_LOOKS.cycles;
   assert.deepEqual([s.key, s.fill, s.spec, s.amb, s.self, s.elev, s.aoDir], [D.key, D.fill, D.spec, D.amb, D.self, D.elev, D.aoDir]);
-  assert.equal(s.grid, 0, 'światło efektów — tylko ?statkiSiatka=1');
+  // cień planety = czerń (decyzja 2026-12-03): w pełnym cieniu światła pośredniego nie ma, światła siatki (własne
+  // lampy, efekty) tylko w cieniu — w słońcu obraz bez zmian
+  assert.deepEqual([s.umbra, s.grid, s.gridSun], [0, 1, 0]);
   assert.equal(L.SHIP_ENV_SKY, 'gra', 'niebo Blendera tylko ?statkiNiebo=1');
   assert.ok(D.self === 1 && Math.abs(D.elev - 0.61) < 1e-9 && D.key > 1 && D.fill < 1);
-  assert.deepEqual({ ...L.SHIP_LIGHT_LOOKS.gra }, { key: 1, fill: 1, spec: 1, amb: 1, self: 0, elev: 0, aoDir: 0 });
+  // dawny wygląd (?statkiSwiatlo=0): mnożniki 1, wypełnienie w cieniu planety jak było, bez świateł siatki
+  assert.deepEqual({ ...L.SHIP_LIGHT_LOOKS.gra }, { key: 1, fill: 1, spec: 1, amb: 1, self: 0, elev: 0, aoDir: 0, umbra: 1, grid: 0, gridSun: 0, gridGain: 1 });
   // strojenie bez przebudowy: uniformy grupy renderu
   const prev = L.shipLightLook();
-  L.setShipLightLook({ key: 2, fill: 0.5, self: 1, spec: -1 });
+  L.setShipLightLook({ key: 2, fill: 0.5, self: 1, spec: -1, umbra: 0.25, gridSun: 1 });
   assert.deepEqual([L.shipLightUniforms.key.value, L.shipLightUniforms.fill.value, L.shipLightUniforms.self.value, L.shipLightUniforms.spec.value], [2, 0.5, 1, D.spec], "spec −1 odrzucone");
+  assert.deepEqual([L.shipLightUniforms.umbra.value, L.shipLightUniforms.gridSun.value], [0.25, 1]);
   L.setShipLightLook(prev);
+  assert.deepEqual(L.shipLightLook(), prev);
 });
 
 test('mapa wysokości → tekstura R16F: puste komórki nisko, prostokąt uv na środki komórek, szczyt modelu', () => {
@@ -81,12 +99,47 @@ test('materiał kadłuba (skóra) ze światłem modeli i cieniem własnym: WGSL 
   applySunShadowToBuiltinMaterial(mat);
   L.applyShipLighting(mat, { selfShadow: L.hullSelfShadowNode() });
   assert.match(mat.customProgramCacheKey(), /sunShadow:direct\|shipLight:self$/);
-  // światło efektów: siatka świateł gry za bramką w biegu (grid = 0 domyślnie — pętla pominięta)
+  // światła własne i efektów: siatka świateł gry za bramką w biegu (węzeł: grid × piksel z cieniem albo gridSun > 0)
   assert.equal(mat.gridLights, true);
-  assert.equal(mat.gridLightsGate, L.shipLightUniforms.grid);
-  assert.equal(L.shipLightUniforms.grid.value, 0);
+  assert.ok(mat.gridLightsGate && mat.gridLightsGate.isNode);
+  assert.equal(L.shipLightUniforms.grid.value, 1);
   const b = build(renderer, mat, skinGeometry(), [sun, amb]);
   const fs = b.fragmentShader;
+  // widoczność słońca i „światło dnia”: zmienne przypisane w głównym stosie fragmentu (jedno wcięcie), PRZED pętlą
+  // siatki; światło dnia czytają pętla (światła siatki × mix(1, gridSun, dzień)) i światło pośrednie
+  const loop = gridLoop(fs);
+  const mGrid = loop.match(/mix\( 1\.0, render\.nodeUniform\d+, (nodeVar\d+) \)/);
+  assert.ok(mGrid, 'światła siatki ważone światłem dnia');
+  // błyski efektów: zanik skupiony jak na skórze sprite'a (próg moc / zasięg), światła własne modeli (właściciel 4000) bez
+  assert.match(loop, /smoothstep\( 0\.002, 0\.008, \( max\( nodeVar\d+\.x, max\( nodeVar\d+\.y, nodeVar\d+\.z \) \) \/ max\( nodeVar\d+\.w, 1\.0 \) \) \) \* step\( nodeVar\d+\.w, 3999\.5 \)/);
+  assert.equal(MODEL_LIGHT_OWNER, 4000);
+  // poświata krawędzi sylwetki (udawane światło nieba) gaśnie w cieniu planety: emisja − krawędź × (1 − mix(umbra, 1, vis))
+  const emis = fs.split(/\r?\n/).find((l) => l.includes('EmissiveColor = '));
+  const mRim = emis.match(/- \( (nodeVar\d+) \* vec3<f32>\( \( 1\.0 - mix\( render\.nodeUniform\d+, 1\.0, clamp\( \( \( 1\.0 - nodeVar\d+\.x \) \/ 0\.45 \), 0\.0, 1\.0 \) \) \)/);
+  assert.ok(mRim, 'emisja − krawędź × (1 − mix(umbra, 1, światło dnia))');
+  assert.ok(emis.includes(`+ ${mRim[1]} )`), 'ten sam składnik krawędzi dodany i gaszony');
+  assert.ok(fs.includes(`${mRim[1]} = ( ( vec3<f32>( 0.03, 0.042, 0.062 )`), 'składnik krawędzi = chłodna poświata sylwetki');
+  // „światło dnia” = clamp(vis / SHIP_UMBRA_KNEE): 1 poza głębokim cieniem (także w smudze kadłuba) — tam obraz jak przed zmianą
+  const day = mGrid[1];
+  const mDay = fs.match(new RegExp(`\\n\\t${day} = clamp\\( \\( (nodeVar\\d+) / 0\\.45 \\), 0\\.0, 1\\.0 \\);`));
+  assert.ok(mDay && mDay.index < fs.indexOf('for ( var gridItem : u32'), 'światło dnia przypisane poza gałęziami, przed pętlą');
+  const vis = mDay[1];
+  const iVis = fs.search(new RegExp(`\\n\\t${vis} = \\( 1\\.0 - nodeVar\\d+\\.x \\);`));
+  assert.ok(iVis > 0 && iVis < mDay.index, 'widoczność słońca przypisana przed światłem dnia');
+  // światło pośrednie: strona cienia mix(umbra, 1, dzień) (otoczenie, rozproszone IBL, odbicia), potem mix(…, k, vis)
+  const shade = fs.match(new RegExp(`(nodeVar\\d+) = mix\\( render\\.nodeUniform\\d+, 1\\.0, ${day} \\);`, 'g')) || [];
+  assert.ok(shade.length >= 3, `strona cienia = mix(umbra, 1, dzień): ${shade.length}`);
+  const indirect = fs.match(new RegExp(`mix\\( nodeVar\\d+, render\\.nodeUniform\\d+, ${vis} \\)`, 'g')) || [];
+  assert.ok(indirect.length >= 2, `światło pośrednie × mix(strona cienia, k, vis): ${indirect.length} (otoczenie, rozproszone IBL)`);
+  // próg = widoczność słońca w smudze kadłuba (maska: kadłuby × HULL_SHADOW_STRENGTH)
+  const core = readFileSync(new URL('../src/3d/core3d.js', import.meta.url), 'utf8');
+  const strength = Number(/const HULL_SHADOW_STRENGTH = ([\d.]+);/.exec(core)[1]);
+  assert.ok(Math.abs(L.SHIP_UMBRA_KNEE - (1 - strength)) < 1e-9, 'próg głębokiego cienia = 1 − siła smugi kadłuba');
+  // maska słońca nie gasi świateł siatki (sunShadowMask.js): w pętli nie ma mnożenia przez (1 − cień)
+  assert.doesNotMatch(loop, /1\.0 - nodeVar\d+\.x/);
+  assert.match(fs.slice(0, fs.indexOf('for ( var gridItem : u32')), /1\.0 - nodeVar\d+\.x/, 'słońce dalej × widoczność');
+  // bramka pętli: grid × (gridSun > 0 albo piksel w głębokim cieniu)
+  assert.match(fs, /if \( \( \( render\.nodeUniform\d+ > 0\.001 \) \|\| \( \( 1\.0 - nodeVar\d+\.x \) < 0\.449 \) \) \)/);
   assert.match(fs, /for \( var i : i32 = 0; i < 20; i \+\+ \)/, 'marsz 20 próbek');
   assert.match(fs, /textureSampleLevel\(/, 'próbki mapy z poziomem 0 (pętla, gałąź zależna od piksela)');
   assert.ok(/-1000/.test(fs), 'poza mapą — pusta komórka');
@@ -99,6 +152,87 @@ test('materiał kadłuba (skóra) ze światłem modeli i cieniem własnym: WGSL 
   g2.setAttribute('aMat', new THREE.BufferAttribute(new Float32Array(g2.attributes.position.count), 1));
   const b2 = build(renderer, mat2, g2, [sun, amb]);
   assert.doesNotMatch(b2.fragmentShader, /for \( var i : i32 = 0; i < 20;/);
+  assert.match(b2.fragmentShader, /for \( var gridItem : u32/, 'wieże i dysze: te same światła siatki co kadłub');
+});
+
+test('maska słońca nie gasi świateł siatki także na zwykłym materiale (lampy i efekty świecą w cieniu planety)', () => {
+  const renderer = nodeRenderer();
+  const sun = new THREE.DirectionalLight(0xffffff, 1);
+  const mat = enableGridLights(new THREE.MeshStandardNodeMaterial({ color: 0x808080 }));
+  applySunShadowToBuiltinMaterial(mat);
+  const fs = build(renderer, mat, new THREE.PlaneGeometry(), [sun]).fragmentShader;
+  const i = fs.indexOf('for ( var gridItem : u32');
+  assert.ok(i > 0);
+  assert.match(fs.slice(0, i), /1\.0 - nodeVar\d+\.x/, 'słońce × widoczność');
+  assert.doesNotMatch(fs.slice(i), /1\.0 - nodeVar\d+\.x/, 'światła siatki bez maski');
+});
+
+test('lampy pokładowe w siatce świateł: światło nad pokładem, fala zapalania, światło bojowe, właściciel modeli', async () => {
+  const { buildDeckLightWorldLamps, entityDeckLightGain } = await import('../src/game/shipLightRuntime.js');
+  const { SHIP_DECK_LIGHTS } = await import('../src/data/shipDeckLights.js');
+  const hx = await import('../src/3d/hexShips3D.tsl.js');
+  // światło bojowe jak na skórze sprite'a (jedna czerwień w obu obrazach)
+  assert.deepEqual(DECK_GRID_LOOK.battleRgb, hx.DECK_BATTLE_RGB);
+  assert.equal(DECK_GRID_LOOK.battleGain, hx.DECK_BATTLE_GAIN);
+  assert.ok(SHIP_DECK_LIGHTS.terran_flagship && SHIP_DECK_LIGHTS.terran_flagship.p.length >= 8, 'flagowiec gracza ma lampy pokładowe');
+  const { withShipNavLights } = await import('../src/data/shipNavLights.js');
+  const ship = { x: 1000, y: -2000, angle: 0.4, w: 3200, h: 960, type: 'terran_flagship', editorLights: withShipNavLights('terran_flagship', {}) };
+  const lamps = buildDeckLightWorldLamps(ship, {});
+  assert.equal(lamps.length, SHIP_DECK_LIGHTS.terran_flagship.p.length);
+  assert.ok(lamps.every((d) => Number.isFinite(d.x) && Number.isFinite(d.y) && d.rangeWorld > 0));
+  assert.ok(lamps.some((d) => Math.abs(d.x - ship.x) > 50), 'pozycje w świecie, obrócone z kadłubem');
+  const gain = entityDeckLightGain(ship, lamps[0].d);
+  assert.ok(gain > 0.99 && gain <= 1.0001, `okręt pod prądem — lampy palą się w pełni (${gain})`);
+  const grid = new LightGrid();
+  grid.begin(ship.x, ship.y);
+  const added = addShipDeckLights(grid, ship, { heightAt: () => 12, owner: MODEL_LIGHT_OWNER, strength: 1, battle: 0 });
+  assert.equal(added, lamps.length);
+  assert.equal(grid.count, added);
+  const F = grid.lights;
+  for (let i = 0; i < added; i++) {
+    const o = i * LIGHT_FLOATS;
+    assert.ok(F[o + 2] > 12, 'światło nad pokładem modelu (wysokość z mapy + zasięg × lift)');
+    assert.equal(F[o + 15], MODEL_LIGHT_OWNER, 'właściciel: skóry kadłubów i proxy pomijają');
+    assert.equal(F[o + 11], OMNI, 'lampa pokładowa świeci dookoła');
+  }
+  // światło bojowe: czerwień zamiast ciepłej bieli
+  const warm = [F[4], F[5], F[6]];
+  grid.begin(ship.x, ship.y);
+  addShipDeckLights(grid, ship, { heightAt: () => 12, owner: MODEL_LIGHT_OWNER, strength: 1, battle: 1 });
+  assert.ok(grid.lights[4] / Math.max(grid.lights[6], 1e-6) > warm[0] / Math.max(warm[2], 1e-6) * 3, 'tryb bojowy — czerwone');
+  // okręt bez prądu — lampy pokładowe nie trafiają do siatki
+  grid.begin(ship.x, ship.y);
+  assert.equal(addShipDeckLights(grid, ship, { heightAt: () => 12, strength: 0 }), 0);
+  // mały kadłub: zasięg lampy najwyżej maxHullFrac długości (plamy, nie cały pokład w świetle); bez długości — bez limitu
+  grid.begin(ship.x, ship.y);
+  addShipDeckLights(grid, ship, { heightAt: () => 12, strength: 1 });
+  const free = Math.max(...lamps.map((d, i) => grid.lights[i * LIGHT_FLOATS + 3]));
+  assert.ok(Math.abs(free - Math.max(...lamps.map((d) => d.rangeWorld)) * DECK_GRID_LOOK.rangeMul) < 1e-3, 'bez limitu: zasięg = plama × rangeMul');
+  grid.begin(ship.x, ship.y);
+  const hullLength = free * 2;
+  const capped = addShipDeckLights(grid, ship, { heightAt: () => 12, strength: 1, hullLength });
+  assert.equal(capped, lamps.length);
+  for (let i = 0; i < capped; i++) {
+    assert.ok(grid.lights[i * LIGHT_FLOATS + 3] <= hullLength * DECK_GRID_LOOK.maxHullFrac + 1e-3, 'zasięg ograniczony długością kadłuba');
+  }
+});
+
+test('światła modeli po polu pasa: okręt oświetlony przez pas nie dostaje reflektorów drugi raz; kroki efektów w kolejności `order`', async () => {
+  const grid = new LightGrid();
+  const ship = { x: 0, y: 0, angle: 0, w: 400, h: 120, type: 'atlas' };
+  grid.begin(0, 0);
+  assert.equal(shipLightsAdded(grid, ship), false);
+  addShipLights(grid, ship, 400, {});
+  assert.equal(shipLightsAdded(grid, ship), true, 'znacznik w tej klatce siatki');
+  grid.begin(0, 0);
+  assert.equal(shipLightsAdded(grid, ship), false, 'nowa klatka — znacznik nieaktualny');
+  const { FxFrame } = await import('../src/3d/fx/fxFrame.js');
+  const fx = new FxFrame();
+  const names = [];
+  fx.addStep({ name: 'pas', lights() { names.push('pas'); } });
+  fx.addStep({ name: 'modele', order: 10, lights() { names.push('modele'); } });
+  fx.addStep({ name: 'alarm', lights() { names.push('alarm'); } });
+  assert.deepEqual(fx.steps.map((st) => st.name), ['pas', 'alarm', 'modele'], 'order rosnąco, równe — w kolejności dodania');
 });
 
 test('partia proxy ruchu ma światło modeli jak NPC (awans proxy → NPC bez zmiany światła)', async () => {

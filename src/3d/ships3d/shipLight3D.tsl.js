@@ -19,33 +19,48 @@
 //     z rzutu z góry (shipGlb.js `heightMap`, komórka = długość / 1024) w układzie modelu (pozycja spoczynku:
 //     sztywna bryła — `position`, skóra FFD — `position` / skala kadłuba), tekstura R16F per model w
 //     `material.uniforms.hullHeight`, kierunek słońca w układzie obiektu per obiekt. Mnoży tylko światło słońca.
-//  4. ŚWIATŁO EFEKTÓW (`grid`): siatka świateł gry (Core3D.fx.lights — błyski luf, trafienia, wybuchy, dysze rakiet,
-//     reflektory) na modelach — `enableGridLights` z bramką `gridLightsGate` (src/3d/fx/lightGrid.js): pętla po
-//     światłach komórki tylko przy grid > 0,5.
+//  4. ŚWIATŁA WŁASNE I EFEKTÓW (`grid`, `gridSun`): siatka świateł gry (Core3D.fx.grid — lampy pokładowe, nawigacyjne
+//     i reflektory okrętów: shipModelLights3D.js; błyski luf, trafienia, wybuchy, dysze) na modelach —
+//     `enableGridLights` z bramką `gridLightsGate` (src/3d/fx/lightGrid.js). Maska słońca tych świateł NIE gasi
+//     (sunShadowMask.js pomija węzeł siatki); model mnoży je przez mix(1, gridSun, światło dnia): w głębokim cieniu
+//     pełne, poza nim × gridSun (domyślnie 0 — obraz poza cieniem planety bez zmian, pętla po światłach komórki tylko
+//     w głębokim cieniu).
+//  5. CIEŃ PLANETY = CZERŃ (`umbra`, decyzja użytkownika 2026-12-03: „cień planety = czarno, hull powinien być czarny
+//     i oświetlany tylko przez światła własne”): w GŁĘBOKIM cieniu gaśnie światło pośrednie — rozproszone i odbicia
+//     z mapy otoczenia, AmbientLight — i chłodna poświata krawędzi sylwetki z emisji materiału (`shipRimNode` — udawane
+//     światło nieba); zostaje `umbra` (0). „Światło dnia” = clamp(widoczność słońca / SHIP_UMBRA_KNEE, 0, 1): 0 w pełnym
+//     cieniu tarczy planety albo w mroku pola pasa, 1 od widoczności 0,45 w górę — smuga kadłuba (maska × 0,55) i cień
+//     skały NIE są głębokim cieniem, tam obraz zostaje jak przed zmianą (wypełnienie mix(1, k, vis) wariantu D).
+//     Emisja paneli (E_*), żar ran, lampy i światła siatki zostają.
 //
 // Flagi adresu (A/B bez zmian w kodzie; strona i worker czytają RenderWorld.pageSearch):
-//   domyślnie wariant D (proporcja Cycles, niebo Blendera, cień własny, słońce na modelach 35°); ?statkiSwiatlo=0 — dawny
-//   wygląd w całości; ?statkiNiebo=0|1 — niebo odbić; ?statkiCien=0|1 —
-//   cień własny; ?statkiSiatka=0|1 — światło efektów. Konsola strony (tryb off): setShipModels3DLook({ key, fill, spec, amb,
-//   self, grid }).
-// Pipeline: kod wszystkich trzech jest w grafie zawsze (bramki to uniformy) — jeden program na wariant grafu,
+//   domyślnie wariant D (proporcja Cycles, dawne niebo odbić, cień własny, słońce na modelach 35°) z czernią w cieniu
+//   planety i światłami siatki w cieniu; ?statkiSwiatlo=0 — dawny wygląd w całości; ?statkiNiebo=1 — niebo odbić Blendera;
+//   ?statkiCien=0|1 — cień własny; ?statkiUmbra=<0..1> — ile światła pośredniego zostaje w pełnym cieniu (1 = dawne
+//   wypełnienie w cieniu planety); ?statkiSiatka=0 — bez świateł siatki na modelach, ?statkiSiatka=1 — światła siatki
+//   także w słońcu. Konsola strony (tryb off): setShipModels3DLook({ key, fill, spec, amb, self, grid, gridSun, umbra }).
+// Pipeline: kod wszystkich jest w grafie zawsze (bramki to uniformy) — jeden program na wariant grafu,
 // rozgrzewany jak dawniej (wpisy „modele 3D statków i broni”, „modele 3D floty”).
 import * as THREE from 'three/webgpu';
 import {
   Fn, If, Loop, attribute, cameraViewMatrix, cameraWorldMatrix, clamp, cos, dot, float, length, max, mix, normalize,
-  positionLocal, renderGroup, select, sin, smoothstep, uniform, vec2, vec3, vec4, exp, pow
+  positionLocal, renderGroup, select, sin, smoothstep, step, uniform, vec2, vec3, vec4, exp, pow
 } from 'three/tsl';
 import { RenderWorld } from '../../render/renderWorld.js';
 import { teksturaObiektu } from '../tsl/teksturaObiektu.js';
-import { enableGridLights } from '../fx/lightGrid.js';
+import { enableGridLights, MODEL_LIGHT_OWNER } from '../fx/lightGrid.js';
 import { sunVisibility } from '../sunShadowMask.js';
+import { EFFECT_FLASH_RATIO, hullEffectAtt } from '../hullLighting.tsl.js';
 
 // Warianty wyglądu: `gra` — dawny (bit w bit z obrazem sprzed prób), `cycles` — proporcja scen Blendera.
 // elev — elewacja słońca NA MODELACH [rad] (0 = słońce gry, ~49°; sceny Blendera 33–38°), aoDir — część AO na świetle
 // słońca (mikrocienie szczelin między płytami: przy mocnym słońcu AO tylko w świetle pośrednim znika z pokładu).
+// umbra — część światła pośredniego w PEŁNYM cieniu planety (1 = dawne wypełnienie, 0 = czerń), grid — światła siatki
+// na modelach (bramka), gridSun — ich siła w pełnym słońcu (0 = tylko w cieniu), gridGain — mnożnik świateł siatki
+// na modelach.
 export const SHIP_LIGHT_LOOKS = Object.freeze({
-  gra: Object.freeze({ key: 1, fill: 1, spec: 1, amb: 1, self: 0, elev: 0, aoDir: 0 }),
-  cycles: Object.freeze({ key: 1.5, fill: 0.45, spec: 1.5, amb: 0.45, self: 1, elev: 0.61, aoDir: 0.6 })
+  gra: Object.freeze({ key: 1, fill: 1, spec: 1, amb: 1, self: 0, elev: 0, aoDir: 0, umbra: 1, grid: 0, gridSun: 0, gridGain: 1 }),
+  cycles: Object.freeze({ key: 1.5, fill: 0.45, spec: 1.5, amb: 0.45, self: 1, elev: 0.61, aoDir: 0.6, umbra: 0, grid: 1, gridSun: 0, gridGain: 1 })
 });
 
 function flag(name) {
@@ -57,13 +72,20 @@ function flag(name) {
 }
 
 // Stan startowy z adresu strony (worker: pageSearch z migawki init).
-const _q = { swiatlo: flag('statkiSwiatlo'), niebo: flag('statkiNiebo'), cien: flag('statkiCien'), siatka: flag('statkiSiatka') };
+const _q = {
+  swiatlo: flag('statkiSwiatlo'), niebo: flag('statkiNiebo'), cien: flag('statkiCien'), siatka: flag('statkiSiatka'),
+  umbra: flag('statkiUmbra')
+};
 // Domyślnie wygląd „cycles” (wariant D audytu, decyzja użytkownika 2026-12-03: „D lepiej wygląda”); ?statkiSwiatlo=0 —
 // dawny wygląd (mnożniki 1, bez cienia własnego, słońce gry), obraz jak przed zmianą.
 const _start = { ...(_q.swiatlo === '0' ? SHIP_LIGHT_LOOKS.gra : SHIP_LIGHT_LOOKS.cycles) };
 if (_q.cien === '1') _start.self = 1;
 else if (_q.cien === '0') _start.self = 0;
-_start.grid = _q.siatka === '1' ? 1 : 0;
+// światła siatki na modelach: 0 — wcale, 1 — także w słońcu; bez flagi — wg wyglądu (cycles: tylko w cieniu)
+if (_q.siatka === '0') { _start.grid = 0; _start.gridSun = 0; }
+else if (_q.siatka === '1') { _start.grid = 1; _start.gridSun = 1; }
+// cień planety: ile światła pośredniego zostaje w pełnym cieniu (0 = czerń, 1 = dawne wypełnienie)
+if (_q.umbra !== null && _q.umbra !== '' && Number.isFinite(Number(_q.umbra))) _start.umbra = Math.min(1, Math.max(0, Number(_q.umbra)));
 
 /** Niebo odbić mapy otoczenia okrętów: 'gra' (dawne) albo 'blender'. */
 // Domyślnie dawne niebo: wariant D oceniony przez użytkownika miał dawną mapę otoczenia (przełączanie nieba w biegu w narzędziu
@@ -79,13 +101,17 @@ export const shipLightUniforms = Object.freeze({
   amb: shared(_start.amb),
   self: shared(_start.self),
   grid: shared(_start.grid),
+  gridSun: shared(_start.gridSun),
+  gridGain: shared(_start.gridGain),
+  umbra: shared(_start.umbra),
   elev: shared(_start.elev),
   aoDir: shared(_start.aoDir)
 });
+const LOOK_KEYS = ['key', 'fill', 'spec', 'amb', 'self', 'grid', 'gridSun', 'gridGain', 'umbra', 'elev', 'aoDir'];
 
 /** Strojenie (konsola / harness): wartości, które podano; zwraca stan. */
 export function setShipLightLook(o = {}) {
-  for (const k of ['key', 'fill', 'spec', 'amb', 'self', 'grid', 'elev', 'aoDir']) {
+  for (const k of LOOK_KEYS) {
     const v = o[k];
     if (Number.isFinite(v) && v >= 0) shipLightUniforms[k].value = v;
   }
@@ -95,7 +121,8 @@ export function shipLightLook() {
   const U = shipLightUniforms;
   return {
     key: U.key.value, fill: U.fill.value, spec: U.spec.value, amb: U.amb.value, self: U.self.value, grid: U.grid.value,
-    elev: U.elev.value, aoDir: U.aoDir.value, niebo: SHIP_ENV_SKY
+    gridSun: U.gridSun.value, gridGain: U.gridGain.value, umbra: U.umbra.value, elev: U.elev.value, aoDir: U.aoDir.value,
+    niebo: SHIP_ENV_SKY
   };
 }
 
@@ -119,25 +146,62 @@ function sunDirElev(Lview) {
   return select(U.elev.greaterThan(0.001), v, Lview);
 }
 
-// Wypełnienie przygaszone tylko w słońcu: w cieniu planety / ringu (maska słońca) okręt świeci samym otoczeniem — tam
-// zostaje dawna siła (bez tego kadłub w umbrze Ziemi byłby ~2× ciemniejszy niż dziś).
-function fillGain(k) {
-  return mix(float(1.0), k, sunVisibility());
+/**
+ * Widoczność słońca, od której cień NIE jest „głęboki”: smuga kadłuba w masce słońca ma siłę 0,55 (core3d.js
+ * HULL_SHADOW_STRENGTH — widoczność 0,45), cień skał ~0,5. Głębszy daje tylko tarcza planety / księżyca i mrok pola
+ * pasa — tam kadłub czernieje i świecą jego własne światła. Strażnik liczby: tests/swiatloOkretow.test.mjs.
+ */
+export const SHIP_UMBRA_KNEE = 0.45;
+
+// „Światło dnia” piksela: 0 — pełny cień planety / mrok pola, 1 — słońce albo cień nie głębszy niż smuga kadłuba.
+function dayLight(vis) {
+  return clamp(vis.div(SHIP_UMBRA_KNEE), 0.0, 1.0);
 }
 
-function wrapModel(model, selfShadow, aoNode) {
+// Światło pośrednie: w słońcu mnożnik wyglądu `k`, po stronie cienia 1 (wariant D: mix(1, k, vis) — bez zmian
+// w smudze kadłuba), a w GŁĘBOKIM cieniu `umbra` — 0 = czerń (kadłub tylko we własnych światłach), 1 = dawna siła
+// wypełnienia także w cieniu planety.
+function fillGain(k, vis, day) {
+  return mix(mix(shipLightUniforms.umbra, float(1.0), day), k, vis);
+}
+
+// Bramka pętli świateł siatki (węzeł float, > 0,5 = pętla): `grid` i — przy gridSun = 0 — tylko piksel w głębokim
+// cieniu (poza nim światła siatki mają mnożnik 0, pętla nic by nie dołożyła). Własna próbka maski: bramkę czyta
+// GridLightsNode przy budowie świateł, poza hakiem modelu.
+function gridGateNode() {
+  const U = shipLightUniforms;
+  return U.grid.mul(select(U.gridSun.greaterThan(0.001).or(sunVisibility().lessThan(SHIP_UMBRA_KNEE - 0.001)), float(1.0), float(0.0)));
+}
+
+function wrapModel(model, selfShadow, aoNode, vis, day) {
   if (!model || model.__shipLight === true) return model;
   model.__shipLight = true;
   const U = shipLightUniforms;
   const direct = model.direct;
   if (typeof direct === 'function') {
     model.direct = function shipLightDirect(input, builder) {
-      if (isGameSun(input.lightNode)) {
+      const ln = input.lightNode;
+      if (isGameSun(ln)) {
         let c = input.lightColor.mul(U.key);
         if (selfShadow) c = c.mul(selfShadow);
         if (aoNode) c = c.mul(mix(float(1.0), aoNode, U.aoDir));
         input.lightColor = c;
         input.lightDirection = sunDirElev(input.lightDirection);
+      } else if (ln && ln.isGridLightsNode === true) {
+        // Światła siatki: w głębokim cieniu pełne, poza nim × gridSun. BŁYSKI efektów (lufy, trafienia, dysze przy ciągu —
+        // moc / zasięg wysoka, jak na skórze sprite'a: hullEffectLightingPbr) mają zanik skupiony do jądra — kałuża
+        // światła przy źródle zamiast białego kadłuba; światła własne modeli (lampy pokładowe, reflektory — właściciel
+        // MODEL_LIGHT_OWNER) i światła pola zostają z zanikiem siatki.
+        const g = input.gridLight;
+        let c = input.lightColor;
+        if (g && g.col && g.att && g.x && g.range && g.owner) {
+          const peak = max(g.col.x, max(g.col.y, g.col.z));
+          const flash = smoothstep(EFFECT_FLASH_RATIO[0], EFFECT_FLASH_RATIO[1], peak.div(max(g.range, 1.0)))
+            .mul(step(g.owner, float(MODEL_LIGHT_OWNER - 0.5)));
+          c = g.col.mul(mix(g.att, hullEffectAtt(g.att, g.x), flash));
+        }
+        // zmienna w ciele pętli: rozproszone i połysk modelu czytają tę samą wartość
+        input.lightColor = c.mul(mix(float(1.0), U.gridSun, day)).mul(U.gridGain).toVar();
       }
       return direct.call(this, input, builder);
     };
@@ -148,7 +212,7 @@ function wrapModel(model, selfShadow, aoNode) {
       const ctx = builder.context;
       const ir = ctx.irradiance;
       if (!ir || !ir.isNode) return indD.call(this, builder);
-      ctx.irradiance = ir.mul(fillGain(U.amb));
+      ctx.irradiance = ir.mul(fillGain(U.amb, vis, day));
       try { return indD.call(this, builder); } finally { ctx.irradiance = ir; }
     };
   }
@@ -158,8 +222,8 @@ function wrapModel(model, selfShadow, aoNode) {
       const ctx = builder.context;
       const r = ctx.radiance, ib = ctx.iblIrradiance;
       if (!r || !r.isNode || !ib || !ib.isNode) return indS.call(this, builder);
-      ctx.radiance = r.mul(U.spec);
-      ctx.iblIrradiance = ib.mul(fillGain(U.fill));
+      ctx.radiance = r.mul(U.spec).mul(mix(U.umbra, float(1.0), day));
+      ctx.iblIrradiance = ib.mul(fillGain(U.fill, vis, day));
       try { return indS.call(this, builder); } finally { ctx.radiance = r; ctx.iblIrradiance = ib; }
     };
   }
@@ -174,15 +238,29 @@ export function applyShipLighting(mat, { selfShadow = null, grid = true } = {}) 
   if (!mat) return mat;
   if (grid) {
     enableGridLights(mat);
-    mat.gridLightsGate = shipLightUniforms.grid;
+    mat.gridLightsGate = gridGateNode();
   }
   const prevSetup = Object.prototype.hasOwnProperty.call(mat, 'setupLightingModel') ? mat.setupLightingModel : null;
   const prevKey = Object.prototype.hasOwnProperty.call(mat, 'customProgramCacheKey') ? mat.customProgramCacheKey : null;
   const tag = selfShadow ? 'shipLight:self' : 'shipLight';
+  // Poświata krawędzi sylwetki (createShipMaterial — `shipRimNode`, składnik emisji) to udawane światło nieba:
+  // w głębokim cieniu gaśnie jak reszta światła pośredniego (emisja − krawędź × (1 − mix(umbra, 1, światło dnia));
+  // poza nim odejmuje zero — obraz bez zmian). Emisja paneli, żar ran i dysz zostają.
+  if (mat.shipRimNode && mat.shipRimNode.isNode && mat.emissiveNode && mat.emissiveNode.isNode && mat.__shipRimShaded !== true) {
+    mat.__shipRimShaded = true;
+    mat.emissiveNode = mat.emissiveNode.sub(mat.shipRimNode.mul(float(1.0).sub(mix(shipLightUniforms.umbra, float(1.0), dayLight(sunVisibility())))));
+  }
   mat.setupLightingModel = function shipLightingModel(builder) {
     const model = prevSetup ? prevSetup.call(this, builder) : Object.getPrototypeOf(this).setupLightingModel.call(this, builder);
     const ao = this.aoNode && this.aoNode.isNode ? this.aoNode : null;
-    return wrapModel(model, selfShadow, ao);
+    // Widoczność słońca i światło dnia RAZ na piksel, przypisane tutaj (główny stos fragmentu, przed światłami):
+    // czytają je pętla świateł siatki i światło pośrednie — zmienna przypisana w gałęzi nie miałaby wartości poza nią
+    // (pułapka 39).
+    const vis = float(1.0).toVar();
+    vis.assign(sunVisibility());
+    const day = float(1.0).toVar();
+    day.assign(dayLight(vis));
+    return wrapModel(model, selfShadow, ao, vis, day);
   };
   mat.customProgramCacheKey = function shipLightCacheKey() {
     const base = prevKey ? prevKey.call(this) : Object.getPrototypeOf(this).customProgramCacheKey.call(this);

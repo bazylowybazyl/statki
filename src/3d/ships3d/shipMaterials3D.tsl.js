@@ -152,8 +152,11 @@ export function createShipMaterial(o = {}) {
   const power = o.emissiveScaleNode ? power0.mul(o.emissiveScaleNode) : power0;
   // Krawędź sylwetki: (1 − |n·v|)⁴ w chłodnym odcieniu — okręt nie znika w cieniu na czarnym tle.
   const rim = pow(float(1).sub(abs(dot(normalView, positionViewDirection))).max(0.0), 4.0);
-  const emission = emis.element(pid).mul(power).add(vec3(0.030, 0.042, 0.062).mul(rim).mul(u.rim));
+  const rimGlow = vec3(0.030, 0.042, 0.062).mul(rim).mul(u.rim);
+  const emission = emis.element(pid).mul(power).add(rimGlow);
   mat.emissiveNode = o.emissiveAdd ? emission.add(o.emissiveAdd) : emission;
+  // składnik krawędzi osobno: gra gasi go w cieniu planety (udawane światło nieba — shipLight3D.tsl.js applyShipLighting)
+  mat.shipRimNode = rimGlow;
 
   if (hasDeck) {
     const deckMask = step(aMat, float(0.5));

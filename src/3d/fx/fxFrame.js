@@ -103,7 +103,13 @@ export class FxFrame {
   /** Rejestruje krok efektu (patrz nagłówek); przy gotowym urządzeniu od razu go rozgrzewa. */
   addStep(step) {
     if (!step || this.steps.includes(step)) return step;
-    this.steps.push(step);
+    // Kolejność kroków w każdej fazie klatki: rosnąco po `step.order` (domyślnie 0), przy równych — kolejność rejestracji.
+    // Krok z order > 0 idzie po wszystkich zwykłych bez względu na chwilę rejestracji (światła modeli okrętów po pasie —
+    // shipModelLights3D.js pyta, komu pas dodał już światła w tej klatce).
+    const ord = Number(step.order) || 0;
+    let at = this.steps.length;
+    while (at > 0 && (Number(this.steps[at - 1].order) || 0) > ord) at--;
+    this.steps.splice(at, 0, step);
     if (this.ready) {
       this._warmStep(step);
       // pula zarejestrowana w początku pul po warmAll (np. iskry pasa na ekranie ładowania) — jej kernel

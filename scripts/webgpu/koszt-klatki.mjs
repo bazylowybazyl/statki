@@ -77,7 +77,13 @@ const WARIANTY = {
   cienWlasny: `(on) => import('/src/3d/ships3d/shipModels3DGame.js').then((m) => m.setShipModels3DLook({ self: on ? 1 : 0 }))`,
   tonAgx: `(on) => window.Core3D.setToneMapping({ mode: on ? 'agx' : 'aces' })`,
   // B = światło efektów (siatka świateł gry: błyski, trafienia, wybuchy) na modelach okrętów — pętla po światłach komórki.
-  siatkaOkretow: `(on) => import('/src/3d/ships3d/shipModels3DGame.js').then((m) => m.setShipModels3DLook({ grid: on ? 1 : 0 }))`
+  siatkaOkretow: `(on) => import('/src/3d/ships3d/shipModels3DGame.js').then((m) => m.setShipModels3DLook({ grid: on ? 1 : 0 }))`,
+  // „Cień planety = czerń” (2026-12-03): A = stan sprzed (wypełnienie w cieniu, bez świateł siatki na modelach),
+  // B = domyślny (światło pośrednie × widoczność słońca, własne lampy i światła efektów w cieniu — w słońcu pętla pominięta).
+  cienPlanety: `(on) => import('/src/3d/ships3d/shipModels3DGame.js').then((m) => m.setShipModels3DLook(on ? { umbra: 0, grid: 1, gridSun: 0 } : { umbra: 1, grid: 0, gridSun: 0 }))`,
+  // Górna granica kosztu świateł własnych: B = lampy pokładowe, reflektory i światła efektów na modelach TAKŻE w słońcu
+  // (pętla po światłach komórki na każdym pikselu kadłuba — tyle kosztuje flota w cieniu planety), A = bez świateł siatki.
+  swiatlaWlasne: `(on) => import('/src/3d/ships3d/shipModels3DGame.js').then((m) => m.setShipModels3DLook(on ? { umbra: 0, grid: 1, gridSun: 1 } : { umbra: 0, grid: 0, gridSun: 0 }))`
 };
 // Pomocnik wariantów lod*: wymuszenie ustawia tylko wariant B, zdejmuje tylko ten, który je ustawił (kilka wariantów lod
 // w jednym --ab). Czekanie na skóry — stan kolejki modułu (limit awaryjny 20 s).

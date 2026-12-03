@@ -48,7 +48,10 @@ import {
   floor, max, abs, length, smoothstep, dot, normalize,
   positionView, positionWorld, cameraViewMatrix, cameraWorldMatrix, renderGroup
 } from 'three/tsl';
-import { buildNavLightClusters, buildRoadLightWorldEmitters, entityOwnRoadLightCount, entityPowerLightGain } from '../../game/shipLightRuntime.js';
+import {
+  buildDeckLightWorldLamps, buildNavLightClusters, buildRoadLightWorldEmitters, entityDeckLightGain, entityOwnRoadLightCount,
+  entityPowerLightGain, getEntityHullLengthWorld
+} from '../../game/shipLightRuntime.js';
 import { cloakLightGain } from '../../game/cloakLook.js';
 import {
   beginHullMountBind, bindHullMount, createHullMountSet, mountHullOf, refreshHullMountSet
@@ -157,6 +160,8 @@ export class LightGrid {
     this.hasBounds = false;
     this.bx0 = 0; this.by0 = 0; this.bx1 = 0; this.by1 = 0;
     this.count = 0;
+    // numer klatki świateł (rośnie w begin) — znacznik „okręt ma już światła pola w tej klatce” (shipLightsAdded)
+    this.serial = 0;
     this.itemsUsed = 0;
     this.dropped = 0;
     this.culled = 0;
@@ -175,6 +180,8 @@ export class LightGrid {
   begin(originX = this.originX, originY = this.originY) {
     this.originX = Number.isFinite(originX) ? originX : 0;
     this.originY = Number.isFinite(originY) ? originY : 0;
+    // numer klatki świateł (znacznik „ten okręt ma już światła w tej klatce” — addShipLights / shipLightsAdded)
+    this.serial = ((this.serial | 0) + 1) | 0;
     this.count = 0;
     this.culled = 0;
     this.hasBounds = false;
@@ -577,6 +584,9 @@ export class GridLightsNode extends THREE.LightsNode {
 
   constructor(grid, mode = 'optIn', positionMode = 'view') {
     super();
+    // znacznik dla haków modelu światła (`input.lightNode` w direct()): światło z siatki, nie światło sceny —
+    // maska słońca go nie gasi (sunShadowMask.js), modele okrętów ważą je cieniem (shipLight3D.tsl.js)
+    this.isGridLightsNode = true;
     this.grid = grid;
     this.mode = mode;
     this.positionMode = positionMode;
@@ -614,9 +624,11 @@ export class GridLightsNode extends THREE.LightsNode {
     Fn(() => {
       const body = () => {
         const P = grid.localPosition(this.positionMode).toVar();
-        grid.loop(P, ({ toL, att, col }) => {
+        grid.loop(P, ({ toL, att, col, x, range, owner }) => {
           const Lv = normalize(cameraViewMatrix.mul(vec4(toL, 0.0)).xyz);
-          builder.lightsNode.setupDirectLight(builder, this, { lightDirection: Lv, lightColor: col.mul(att) });
+          // `gridLight` — składniki światła dla haków modelu (modele okrętów: skupiony zanik błysków, shipLight3D.tsl.js);
+          // model bez haka czyta tylko lightColor
+          builder.lightsNode.setupDirectLight(builder, this, { lightDirection: Lv, lightColor: col.mul(att), gridLight: { att, col, x, range, owner } });
         }, skip);
       };
       if (gate) If(gate.greaterThan(0.5), body);
@@ -676,8 +688,23 @@ function poseGetAngle(entity) {
   return _pose.on ? _pose.angle + (Number(entity?.capitalProfile?.spriteRotation) || 0) : NaN;
 }
 
+// Okręty, którym ktoś dodał już światła pola w tej klatce siatki (pas asteroid — `_addShipLights`): drugi dodający
+// (światła modeli poza pasem, shipModelLights3D.js) pyta `shipLightsAdded` i nie dubluje reflektorów ani lamp.
+const _shipLit = new WeakMap();
+/** Czy `addShipLights` szło już dla encji w bieżącej klatce siatki (od ostatniego `grid.begin`). */
+export function shipLightsAdded(grid, entity) {
+  return !!entity && _shipLit.get(entity) === (grid.serial | 0);
+}
+
+// Właściciel świateł WIDZIANYCH TYLKO PRZEZ MODELE okrętów (shipModelLights3D.js): skóra sprite'a kadłubów i proxy
+// ruchu pomija go (`uGridOwner`) — własne lampy i reflektory innych okrętów liczy ich shader z payloadu, a światło
+// z siatki dublowałoby je. Poza zakresem numerów pasa (AsteroidBelt._ownerOf liczy od 1).
+export const MODEL_LIGHT_OWNER = 4000;
+
 const _one = [null];
 const _emitters = [];
+const _decks = [];
+const _deckOptions = { out: _decks, getPosition: poseGetPosition, getAngle: poseGetAngle };
 const _clusters = [];
 const _emitterOptions = { out: _emitters, maxEmitters: 12, getPosition: poseGetPosition, getAngle: poseGetAngle };
 const _navOptions = { out: _clusters, time: 0, getPosition: poseGetPosition, getAngle: poseGetAngle };
@@ -749,6 +776,7 @@ export function addShipLights(grid, entity, hullLength, ox, oy, opts) {
   if (!Number.isFinite(ox)) ox = grid.worldOriginX;
   if (!Number.isFinite(oy)) oy = grid.worldOriginY;
   if (!opts) opts = NO_OPTS;
+  if (entity && typeof entity === 'object') _shipLit.set(entity, grid.serial | 0);
   const prof = opts.profile || FIELD_SHIP_LIGHTS;
   const sp = prof.spot || FIELD_SHIP_LIGHTS.spot;
   const fl = prof.flood || FIELD_SHIP_LIGHTS.flood;
@@ -852,7 +880,7 @@ export function addShipLights(grid, entity, hullLength, ox, oy, opts) {
   // całkiem) — dlatego bez właściciela; lampy i reflektory własnego kadłuba już nie.
   // światło dookoła okrętu gaśnie z zasilaniem (src/game/shipPower.js — kanał lamp)
   const kOm = k * entityPowerLightGain(entity, false);
-  if (kOm > 0.002) grid.add(ex - ox, -(ey - oy), om.z, omRange, om.color[0] * om.intensity * kOm, om.color[1] * om.intensity * kOm, om.color[2] * om.intensity * kOm, om.scatter);
+  if (kOm > 0.002 && om.intensity > 0) grid.add(ex - ox, -(ey - oy), om.z, omRange, om.color[0] * om.intensity * kOm, om.color[1] * om.intensity * kOm, om.color[2] * om.intensity * kOm, om.scatter);
   if (opts.nav !== false) {
     _navOptions.time = opts.time || 0;
     buildNavLightClusters(_one, _navOptions);
@@ -869,4 +897,77 @@ export function addShipLights(grid, entity, hullLength, ox, oy, opts) {
   _one[0] = null;
   _pose.on = false;
   return far;
+}
+
+/** Długość kadłuba encji w świecie (jak światła pola pasa): obrys lamp, szerokość encji albo 2 × promień. */
+export function shipLightsHullLength(entity) {
+  return getEntityHullLengthWorld(entity) || Number(entity?.w) || (Number(entity?.radius) || 300) * 2;
+}
+
+// ---------------------------------------------------------------------------
+// Lampy pokładowe okrętu w siatce (modele okrętów 3D)
+
+/**
+ * Wygląd lamp pokładowych w siatce świateł: zasięg światła = plama lampy na blasze (DECK_LIGHT_LOOK.spread × promień)
+ * × rangeMul, lampa nad pokładem o lift × zasięg, moc w środku plamy `intensity` (barwa × moc: model PBR three dzieli
+ * przez π — ~3 daje plamę o jasności pokładu w słońcu, pod progiem bloomu). Tryb bojowy: barwa → przygaszona czerwień
+ * (te same liczby co DECK_BATTLE_RGB / DECK_BATTLE_GAIN shadera kadłuba — strażnik w tests/swiatloOkretow.test.mjs).
+ */
+export const DECK_GRID_LOOK = {
+  rangeMul: 2.2, lift: 0.3, intensity: 3.0,
+  // Zasięg światła najwyżej ten ułamek długości kadłuba (opts.hullLength): lampy małych kadłubów mają w tabeli plamy
+  // 3–5 × większe względem kadłuba niż flagowiec i pancernik — bez limitu niszczyciel i fregata świeciły prawie całe.
+  maxHullFrac: 0.08,
+  color: [1.0, 0.82, 0.58], battleRgb: [1.0, 0.16, 0.08], battleGain: 0.55
+};
+
+/**
+ * Lampy pokładowe okrętu jako światła siatki — dla MODELU 3D okrętu (skóra sprite'a liczy je sama w payloadzie kadłuba,
+ * typ 4): małe dookólne światła tuż nad pokładem w miejscach lamp z tabeli kadłuba (SHIP_DECK_LIGHTS), bez rozproszenia
+ * w ośrodku. Lampa gaśnie z komórką kadłuba pod sobą (blok lamp — mocowania), z zasilaniem (kanał lamp, fala rozruchu
+ * od reaktora) i z maskowaniem. opts:
+ *   pose     — poza renderu kadłuba ({ x, y, angle } — jak addShipLights; bez niej poza encji),
+ *   heightAt(x, y) — wysokość pokładu modelu w punkcie świata gry (z sceny); bez niej 0,
+ *   battle   — 0..1 tryb bojowy (barwa), strength — mnożnik mocy, owner — właściciel świateł,
+ *   minRange — lampa o zasięgu mniejszym [j. świata] pominięta (plama poniżej piksela),
+ *   hullLength — długość kadłuba [j. świata] do limitu zasięgu `look.maxHullFrac` (bez niej bez limitu),
+ *   look     — DECK_GRID_LOOK.
+ * Zwraca liczbę dodanych świateł. Bez alokacji po rozbiegu.
+ */
+export function addShipDeckLights(grid, entity, opts) {
+  if (!entity) return 0;
+  if (!opts) opts = NO_OPTS;
+  const L = opts.look || DECK_GRID_LOOK;
+  const k = (opts.strength ?? 1) * cloakLightGain(entity);
+  if (!(k > 0.002)) return 0;
+  const pose = opts.pose;
+  _pose.on = !!pose && Number.isFinite(pose.x) && Number.isFinite(pose.y) && Number.isFinite(pose.angle);
+  if (_pose.on) { _pose.x = pose.x; _pose.y = pose.y; _pose.angle = pose.angle; }
+  buildDeckLightWorldLamps(entity, _deckOptions);
+  _pose.on = false;
+  const n = _decks.length;
+  if (!n) return 0;
+  const ox = grid.worldOriginX;
+  const oy = grid.worldOriginY;
+  const b = Math.min(1, Math.max(0, Number(opts.battle) || 0));
+  const gB = 1 + (L.battleGain - 1) * b;
+  const cr = (L.color[0] + (L.battleRgb[0] - L.color[0]) * b) * gB;
+  const cg = (L.color[1] + (L.battleRgb[1] - L.color[1]) * b) * gB;
+  const cb = (L.color[2] + (L.battleRgb[2] - L.color[2]) * b) * gB;
+  const heightAt = typeof opts.heightAt === 'function' ? opts.heightAt : null;
+  const minRange = Number(opts.minRange) || 0;
+  const owner = opts.owner || 0;
+  const hullLen = Number(opts.hullLength) || 0;
+  const maxRange = hullLen > 0 && L.maxHullFrac > 0 ? hullLen * L.maxHullFrac : Infinity;
+  let added = 0;
+  for (let i = 0; i < n; i++) {
+    const d = _decks[i];
+    const range = Math.min(d.rangeWorld * L.rangeMul, maxRange);
+    if (range < minRange) continue;
+    const g = k * L.intensity * entityDeckLightGain(entity, d.d);
+    if (!(g > 0.004)) continue;
+    const z = (heightAt ? (Number(heightAt(d.x, d.y)) || 0) : 0) + range * L.lift;
+    if (grid.add(d.x - ox, -(d.y - oy), z, range, cr * g, cg * g, cb * g, 0, 0, 0, -1, OMNI, 0, 0, 0, owner) >= 0) added++;
+  }
+  return added;
 }
