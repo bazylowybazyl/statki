@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { planMiasta, STREFY, UZYCIA, POZIOMY_POWIETRZA, KLASY_DROG } from '../src/game/cityPlan/planMiasta.js';
-import { strefaW, dzielnicaW, uzycieW, najblizszaDroga, trasa, dzialkaW } from '../src/game/cityPlan/zapytaniaPlanu.js';
+import { strefaW, dzielnicaW, uzycieW, najblizszaDroga, trasa, dzialkaW, srodekOczkaW, prostokatDzialki, osiePlanu } from '../src/game/cityPlan/zapytaniaPlanu.js';
 import { odlOdOdcinka } from '../src/game/cityPlan/geometria.js';
 
 // cele oblężenia: żywe `cityTargets` (src/3d/planetGen/planetGenSiege.js — niezacommitowana praca sesji miasta), gdy
@@ -51,11 +51,8 @@ const promienObrysu = (plan, x, y) => {
 };
 const rho = (plan, x, y) => Math.hypot(x, y) / promienObrysu(plan, x, y);
 const uv = (plan, x, y) => [x * plan.siatka.u[0] + y * plan.siatka.u[1], x * plan.siatka.v[0] + y * plan.siatka.v[1]];
-// prostokąt działki w (u, v) z ulicami brzegowymi włącznie / bez
-const prostokat = (plan, d, zUlica = false) => {
-  const [OU, OV] = plan.siatka.oczko, m = zUlica ? 0 : plan.siatka.ulica / 2;
-  return [(d.i0 - 0.5) * OU + m, (d.i0 + d.ni - 0.5) * OU - m, (d.j0 - 0.5) * OV + m, (d.j0 + d.nj - 0.5) * OV - m];
-};
+// prostokąt działki w (u, v) z ulicami brzegowymi włącznie / bez (siatka gęsta: linie między blokami o szerokości drogi)
+const prostokat = (plan, d, zUlica = false) => prostokatDzialki(plan, d, zUlica);
 const odlOdProstokata = ([u0, u1, v0, v1], pu, pv) => Math.hypot(Math.max(0, u0 - pu, pu - u1), Math.max(0, v0 - pv, pv - v1));
 const serial = (plan) => JSON.stringify(plan, (k, v) => (ArrayBuffer.isView(v) ? Array.from(v) : v));
 
@@ -102,15 +99,13 @@ for (const P of PRZYPADKI) {
     }
     // strefy: węzeł naziemny w promieniu 350 m od któregoś oczka strefy
     const { N, W, uzycie, strefa } = plan.oczka;
-    const [OU, OV] = plan.siatka.oczko;
-    const [ux, uy] = plan.siatka.u, [vx, vy] = plan.siatka.v;
     const potrzebne = new Set(['zabudowa', 'dzialka', 'plac'].map((n) => UZYCIA.indexOf(n)));
     const oczkaStref = new Map();
     for (let i = -N; i <= N; i++) for (let j = -N; j <= N; j++) {
       const k = (i + N) * W + (j + N);
       if (!potrzebne.has(uzycie[k]) || strefa[k] === 0) continue;
       if (!oczkaStref.has(strefa[k])) oczkaStref.set(strefa[k], []);
-      oczkaStref.get(strefa[k]).push([i * OU * ux + j * OV * vx, i * OU * uy + j * OV * vy]);
+      oczkaStref.get(strefa[k]).push(srodekOczkaW(plan, i, j));
     }
     for (const [z, lista] of oczkaStref) {
       const ok = lista.some(([x, y]) => wezly.some((w) => naziemny[w.id] && odl(x, y, w.x, w.y) < 350));
@@ -233,6 +228,36 @@ for (const P of PRZYPADKI) {
   });
 }
 
+// siatka gęsta: aleje między dzielnicami i ulice leżą na liniach między blokami o szerokości swojej drogi — oczka
+// po obu stronach stoją tuż przy chodniku (szeroka droga nie zabiera rzędu oczek)
+for (const P of PRZYPADKI) {
+  test(`plan miasta (${P.nazwa}): drogi siatki na liniach o swojej szerokości, bez rzędów oczek pod drogę`, () => {
+    const plan = planDla(P);
+    const o = osiePlanu(plan);
+    const [ux, uy] = plan.siatka.u, [vx, vy] = plan.siatka.v;
+    const { wezly, krawedzie } = plan.drogi;
+    let naLinii = 0;
+    for (const e of krawedzie) {
+      if (e.klasa !== 'ulica' && !(e.klasa === 'aleja' && e.linia === -4)) continue;
+      const A = wezly[e.a], B = wezly[e.b];
+      const au = A.x * ux + A.y * uy, av = A.x * vx + A.y * vy, bu = B.x * ux + B.y * uy, bv = B.x * vx + B.y * vy;
+      // krawędź wzdłuż u leży na linii v (t = 3c + 1,5), wzdłuż v — na linii u
+      const wzdluzU = Math.abs(av - bv) < 0.5, wzdluzV = Math.abs(au - bu) < 0.5;
+      if (!wzdluzU && !wzdluzV) continue;
+      const t = wzdluzU ? o.v.t(av) : o.u.t(au);
+      const c = Math.round((t - 1.5) / 3);
+      if (Math.abs(t - (3 * c + 1.5)) > 1e-3) continue;          // łącznik z rogu do drogi nabrzeżnej itp.
+      naLinii++;
+      const szer = (wzdluzU ? o.v : o.u).szerLinii(c);
+      assert.ok(e.szer <= szer + 1e-6 && e.szer >= szer - 1e-6, `${e.klasa} ${e.id}: szerokość ${e.szer} na linii ${szer}`);
+      if (e.klasa === 'aleja') assert.ok(szer >= KLASY_DROG.aleja.szer, `aleja ${e.id} na linii ${szer} m`);
+    }
+    assert.ok(naLinii > 100, `krawędzi na liniach: ${naLinii}`);
+    // oczek „droga” (przecięte drogą ukośną, łukiem, nabrzeżną) mniej niż 15% oczek zabudowy
+    assert.ok(plan.liczby.droga < 0.15 * plan.liczby.zabudowa, `oczek drogi: ${plan.liczby.droga}, zabudowy: ${plan.liczby.zabudowa}`);
+  });
+}
+
 // zgodność z układem brył (plik dema — niezacommitowana praca sesji budynków; gdy go nie ma, test się pomija)
 const UKLAD = new URL('../dema/budynki-miasta/uklad.js', import.meta.url);
 test('plan miasta: ta sama siatka, obrys, brzeg i dzielnice co układ brył', { skip: !existsSync(UKLAD) && 'brak dema/budynki-miasta/uklad.js' }, async () => {
@@ -241,7 +266,7 @@ test('plan miasta: ta sama siatka, obrys, brzeg i dzielnice co układ brył', { 
     const rek = { dir: [0, 0, 1], ...P.rek };
     const cele = celeDla(P.rek);
     const plan = planDla(P);
-    const u = ukladMiasta(rek, cele);
+    const u = ukladMiasta(rek, cele, { plan });
     assert.equal(plan.R, u.R);
     for (let k = 0; k < 64; k++) assert.ok(Math.abs(plan.obrys[k] - u.obrys[k]) < 0.06);
     assert.ok(Math.abs(plan.brzeg.d - u.brzeg.d) < 0.06);
@@ -252,9 +277,9 @@ test('plan miasta: ta sama siatka, obrys, brzeg i dzielnice co układ brył', { 
       assert.equal(d.typ, u.dzielnice[k].typ);
       assert.ok(Math.abs(d.x - u.dzielnice[k].x) <= 1 && Math.abs(d.y - u.dzielnice[k].y) <= 1);
     });
-    // aleje układu brył leżą na oczkach, które plan oddaje drodze
-    // (rzeka przechodząca przez aleję zostawia oczko wodzie)
-    for (const [x, y] of u.aleje) assert.ok(['droga', 'woda'].includes(uzycieW(plan, x, y)), `aleja układu (${x}, ${y})`);
+    // siatka gęsta: aleje leżą na liniach między blokami (układ nie oddaje rzędów oczek)
+    assert.equal(u.aleje.length, 0);
+    assert.equal(u.liczby.aleje, 0);
     // plan nie dokłada oczek zabudowy: oczko „zabudowa” planu jest wolne w układzie (brak klocka na polu celu itp.)
     for (const c of plan.cele) assert.notEqual(uzycieW(plan, c.x, c.y), 'zabudowa');
   }

@@ -160,7 +160,7 @@ export async function zbudujMiasto(ctx) {
     }
     if (lz && ccg) { uwaga('?lz=1 razem z ?ccg — ccg pominięte'); ccg = 0; }
   }
-  const uklad = ukladMiasta(rekord, siege.targets, { kompleksy, zespoly, ccg, ...(lz ? { lz } : {}), ...(ctx.plan ? { plan: ctx.plan } : {}) });
+  const uklad = ukladMiasta(rekord, siege.targets, { kompleksy, zespoly, ccg, ...(lz ? { lz } : {}), ...(ctx.plan ? { plan: ctx.plan, kliny: ctx.kliny !== false } : {}) });
   if (uklad.lzUwaga) { uwaga(uklad.lzUwaga); lz = null; }
   if (lz) {
     const kat = kategorieLz(lz.modele);

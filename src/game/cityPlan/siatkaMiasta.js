@@ -17,6 +17,11 @@ export const ULICA = 26;
 export const OCZKO = Object.freeze([KWARTAL.dl + ULICA, KWARTAL.gl + ULICA]);
 /** Nabrzeże (płyta głębokości `gl` ku morzu) — pas wolny przy brzegu jak w układzie brył. */
 export const NABRZEZE = Object.freeze({ gl: 140, dl: 300, odstep: 14 });
+/**
+ * Siatka gęsta: odległość od brzegu, przed którą kończy się kwartał oczka [m] — pas nabrzeży 140 m, 4 m, droga
+ * nabrzeżna (aleja, pas 60 m, oś 174 m od brzegu), 4 m. Plan stawia oś drogi nabrzeżnej w `ZAPAS_NABRZEZNEJ − 34`.
+ */
+export const ZAPAS_NABRZEZNEJ = NABRZEZE.gl + 4 + 60 + 4;
 export const BLOK = 3;
 /** Krata punktów dzielnic [m] i rozrzut (jak `DZIELNICA` w układzie). */
 export const DZIELNICA = Object.freeze({ krokA: 3000, krokB: 2600, rozrzut: 0.34 });
@@ -43,6 +48,44 @@ const SASIEDZI = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 const WSZYSTKIE = [];
 for (let du = -1; du <= 1; du++) for (let dv = -1; dv <= 1; dv++) WSZYSTKIE.push([du, dv]);
 
+/**
+ * OŚ SIATKI z liniami między blokami o zmiennej szerokości (plan „gęsty”): linia c leży między blokiem c i c + 1, jej
+ * oś w t = 3c + 1,5 [jednostki oczka]; `szer` — pary [c, m] linii szerszych niż ulica (26 m). Oczka zostają
+ * 224 × 154 m z ulicą 26 m w bloku; szeroka linia rozsuwa bloki o swój nadmiar (środek miasta stoi w miejscu), więc
+ * szeroka droga zajmuje tylko swoją szerokość, a nie cały rząd oczek. Zwraca { m(t) → metry wzdłuż osi, t(m) →
+ * jednostki oczka (odwrotność), linie } — funkcje kawałkami liniowe (węzły na brzegach pasów 26 m wokół osi linii).
+ * Bez szerokich linii m(t) = t · O (siatka stała, jak w układzie brył).
+ */
+export function osSiatki(O, szer = []) {
+  const h = ULICA / 2 / O;
+  const linie = szer.filter(([, w]) => w > ULICA + 1e-9).map(([c, w]) => ({ c, tc: 3 * c + 1.5, w, e: w - ULICA })).sort((a, b) => a.tc - b.tc);
+  const off = (t) => {
+    let s = 0;
+    for (const L of linie) s += L.e * (Math.min(1, Math.max(0, (t - L.tc + h) / (2 * h))) - (L.c < 0 ? 1 : 0));
+    return s;
+  };
+  const T = [...new Set([0, ...linie.flatMap((L) => [L.tc - h, L.tc + h])])].sort((a, b) => a - b);
+  const M = T.map((t) => t * O + off(t));
+  const n = T.length;
+  // szukanie przedziału (k: T[k] ≤ x < T[k + 1]) w tablicy rosnącej
+  const przedzial = (A, x) => { let lo = 0, hi = n - 1; while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (A[mid] <= x) lo = mid; else hi = mid - 1; } return lo; };
+  const m = (t) => {
+    if (t <= T[0]) return M[0] + (t - T[0]) * O;
+    if (t >= T[n - 1]) return M[n - 1] + (t - T[n - 1]) * O;
+    const k = przedzial(T, t);
+    return M[k] + (M[k + 1] - M[k]) * (t - T[k]) / (T[k + 1] - T[k]);
+  };
+  const t = (mm) => {
+    if (mm <= M[0]) return T[0] + (mm - M[0]) / O;
+    if (mm >= M[n - 1]) return T[n - 1] + (mm - M[n - 1]) / O;
+    const k = przedzial(M, mm);
+    return T[k] + (T[k + 1] - T[k]) * (mm - M[k]) / (M[k + 1] - M[k]);
+  };
+  /** Szerokość linii c [m]. */
+  const szerLinii = (c) => { for (const L of linie) if (L.c === c) return L.w; return ULICA; };
+  return { m, t, szerLinii, linie: linie.map((L) => [L.c, L.w]) };
+}
+
 /** Promień obrysu [m] w kierunku (x, y) z tablicy 64 promieni. */
 export function promienObrysuZ(obrys, x, y) {
   let t = Math.atan2(y, x) / (Math.PI * 2);
@@ -57,8 +100,14 @@ export function promienObrysuZ(obrys, x, y) {
  * bloki [{ a, b, x, y, oc, dz }], blokWg Map("a,b"), dzielnice [{ id, typ, x, y, px, py, rho, bloki, sasiedzi }],
  * funkcje: srodekOczka, odlOdOczka, lad, promienObrysu.
  * `powod` oczka nie do zabudowy: 'poza' (ρ > 1), 'brzeg' (pas brzegu i morze), 'cel', 'aleja' (monument / dzielnic).
+ *
+ * `opcje.linie` = { u: [[c, m], …], v: [[c, m], …] } — SIATKA GĘSTA (plan miasta): linie między blokami o podanej
+ * szerokości (`osSiatki`), oczka w położeniach z tych osi. Dzielnice (Voronoi) liczą się z położeń siatki stałej (ten
+ * sam podział na bloki bez względu na szerokość linii), aleje między dzielnicami leżą NA linii między blokami — żaden
+ * rząd oczek nie jest oddawany (`odcinkiAlei` zostają). Bez `opcje.linie` wynik krok w krok jak `ukladMiasta`.
  */
-export function siatkaMiasta(miasto, cele = []) {
+export function siatkaMiasta(miasto, cele = [], opcje = {}) {
+  const gesta = !!opcje.linie;
   const R = Math.max(500, (Number(miasto.radiusKm) || 9) * 1000);
   const styl = STYLE_SIATKI[miasto.style] ? miasto.style : 'neon';
   const P = STYLE_SIATKI[styl];
@@ -105,14 +154,22 @@ export function siatkaMiasta(miasto, cele = []) {
     return wzdluz > 0 && wpoprz - rzut < aleja.szer / 2;
   };
 
-  const srodekOczka = (i, j) => [i * OU * ux + j * OV * vx, i * OU * uy + j * OV * vy];
+  const osU = osSiatki(OU, gesta ? opcje.linie.u : []), osV = osSiatki(OV, gesta ? opcje.linie.v : []);
+  const mU = osU.m, mV = osV.m;
+  const srodekOczka = (i, j) => [mU(i) * ux + mV(j) * vx, mU(i) * uy + mV(j) * vy];
+  /** Środek oczka w siatce stałej (podział na dzielnice). */
+  const srodekStaly = (i, j) => [i * OU * ux + j * OV * vx, i * OU * uy + j * OV * vy];
   const polowaU = OU / 2, polowaV = OV / 2;
   const odlOdOczka = (i, j, px, py) => {
-    const lu = px * ux + py * uy - i * OU, lv = px * vx + py * vy - j * OV;
+    const lu = px * ux + py * uy - mU(i), lv = px * vx + py * vy - mV(j);
     const du = Math.max(0, Math.abs(lu) - polowaU + ULICA / 2), dv = Math.max(0, Math.abs(lv) - polowaV + ULICA / 2);
     return Math.hypot(du, dv);
   };
-  const zasiegBrzegu = Math.abs(polowaU * (ux * sx + uy * sy)) + Math.abs(polowaV * (vx * sx + vy * sy));
+  // pas brzegu wolny od oczek: siatka stała — oczko (z ulicą) dalej niż pas nabrzeży + 24 m; gęsta — kwartał oczka
+  // kończy się 4 m przed drogą nabrzeżną (jej oś `ZAPAS_NABRZEZNEJ` − 34 m od brzegu, pas 60 m), zabudowa do drogi
+  const zasiegBrzegu = gesta
+    ? Math.abs(KWARTAL.dl / 2 * (ux * sx + uy * sy)) + Math.abs(KWARTAL.gl / 2 * (vx * sx + vy * sy)) + ZAPAS_NABRZEZNEJ - NABRZEZE.gl - 24
+    : Math.abs(polowaU * (ux * sx + uy * sy)) + Math.abs(polowaV * (vx * sx + vy * sy));
   const N = Math.ceil(R / Math.min(OU, OV)) + 2;
   const oczka = new Map();
   const klucz = (i, j) => `${i},${j}`;
@@ -146,7 +203,8 @@ export function siatkaMiasta(miasto, cele = []) {
       }
       if (!wolnych) continue;
       const [x, y] = srodekOczka(a * BLOK, b * BLOK);
-      const blok = { a, b, x, y, oc, d: -1 };
+      const [xs, ys] = srodekStaly(a * BLOK, b * BLOK);
+      const blok = { a, b, x, y, xs, ys, oc, d: -1 };
       bloki.push(blok);
       blokWg.set(klucz(a, b), blok);
     }
@@ -175,7 +233,7 @@ export function siatkaMiasta(miasto, cele = []) {
   for (const bl of bloki) {
     let best = Infinity;
     for (let k = 0; k < punkty.length; k++) {
-      const dd = (punkty[k].x - bl.x) ** 2 + (punkty[k].y - bl.y) ** 2;
+      const dd = (punkty[k].x - bl.xs) ** 2 + (punkty[k].y - bl.ys) ** 2;
       if (dd < best) { best = dd; bl.d = k; }
     }
   }
@@ -215,9 +273,11 @@ export function siatkaMiasta(miasto, cele = []) {
     for (const [da, db] of SASIEDZI) {
       const n = blokWg.get(klucz(bl.a + da, bl.b + db));
       if (!n || n.dz === bl.dz || !oddaje(bl.dz, n.dz)) continue;
-      for (const o of bl.oc) {
-        if ((da && o.du === da) || (db && o.dv === db)) {
-          if (o.s) { if (o.s.ok) { o.s.ok = false; o.s.powod = 'aleja'; } o.s.aleja = true; }
+      if (!gesta) {
+        for (const o of bl.oc) {
+          if ((da && o.du === da) || (db && o.dv === db)) {
+            if (o.s) { if (o.s.ok) { o.s.ok = false; o.s.powod = 'aleja'; } o.s.aleja = true; }
+          }
         }
       }
       odcinkiAlei.push({ a: bl.a, b: bl.b, da, db, dz: [bl.dz.id, n.dz.id] });
@@ -227,8 +287,8 @@ export function siatkaMiasta(miasto, cele = []) {
   return {
     R, styl, ziarno, obrys, promienObrysu, rot,
     brzeg: { s: [sx, sy], d: dBrzeg, morze },
-    siatka: { u: [ux, uy], v: [vx, vy], oczko: [OU, OV] },
+    siatka: { u: [ux, uy], v: [vx, vy], oczko: [OU, OV], linie: { u: osU.linie, v: osV.linie } },
     cele: celeM, aleja, N, oczka, bloki, blokWg, dzielnice, odcinkiAlei,
-    srodekOczka, odlOdOczka, lad, klucz
+    srodekOczka, odlOdOczka, lad, klucz, osU, osV, gesta
   };
 }

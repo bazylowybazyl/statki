@@ -148,7 +148,8 @@ Obowiązują w każdym obszarze — tu najczęściej psuje się grę „obok”.
 | `planety` | Planety, słońce, księżyce, małe ciała, atmosfery Jowisza i Saturna, generator map |
 | `generator-planet` | Generator planet z ziarna (inne układy gwiezdne): rodzaje, wypiek map na GPU, materiały z hakami grafów gry (rzeźba z cieniem terenu, detal ponad mapę, morze, chmury), ruiny, olbrzymy na wspólnym silniku atmosfery (czapy polarne, cień pierścieni), rzeki ze spływu wody i mozaika biomów (terran / ocean), prowincje roślinności, dno płytkiej wody, spójność między poziomami zbliżenia, pasma gór ze śniegiem, pustynie, planety z plików map, dema (niewpięty) |
 | `planeta-z-bliska` | Planeta generatora z bliska (demo, niewpięte): okna mapy pod kamerą — stos okien z poziomem z piksela ekranu, lawa, erupcja, chmury z cieniem; widok orbitalny (chmury jako bryła, burze z piorunami, atmosfera po promieniu, zorza), pogoda (ruchome chmury: wiatr w pasach, cyklony, mapa pogody), głębokie poziomy okna i strumienie regionu, mapa terenu — trzeci poziom dla ostrzału z orbity i desantu (prototyp) |
-| `plan-miasta` | Plan miasta na planecie (moduł `src/game/cityPlan/` + mapa kontrolna, niewpięty): strefy, graf dróg z węzłami, kolej magnetyczna, korytarze powietrzne, działki |
+| `plan-miasta` | Plan miasta (`src/game/cityPlan/`, niewpięty): strefy, drogi, kolej, korytarze powietrzne, działki |
+| `grunt-miasta` | Grunt i drogi miasta w 3D, strona złożona z osiedlami, gęstość |
 | `niebo` | Wypiekacz nieba, tło kosmosu |
 | `ring-halo` | Ring „Halo” (Ziemia, Mars, Jowisz w budowie — archetyp BUDOWA): świat ringów, kolizje, render |
 | `doki-portow` | Doki portów bez ringu (krzyż, okrąg, koło z wlotem): geometria, ścieżki bańki, kolizje, model |

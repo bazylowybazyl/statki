@@ -1,0 +1,63 @@
+{
+ "opis": "Średnie udziały klas w prostokącie płyty (rzut [dl, gl] m) modeli budynków miasta, rodzaj × zestaw — pomiar geometrii GLB z góry (komórka 2 m, najwyższa powierzchnia h): budynek = h ponad pokład płyty + 0,8 m (pokład 1,2 m; nabrzeże 3,0; lz 0,5; ccg 0), w kompleksie i zespole ponad 20 m; podium = 2,0 … 20 m tylko kompleks i zespół; zielen = materiał ogrodu (id 11) z h ≤ 20 m, tylko gdy paleta zestawu maluje go na zielono (mars i zlom: 0 — ten slot to tam ciemny dach / plandeka); lz i ccg nie mają id materiału (zielen null). Rzut: płyta rodzaju (kwartał 224 × 154, zespół 470 × 336, kompleks 720 × 516, nabrzeże 300 × 140 bez kei, lz ze spisu); wieza, arkologia, ccg — zakres modelu (pojedyncza bryła bez płyty, udział względem jej prostokąta). lz-megabudynek — średnia modeli 2 × 1 (474 × 154) i 2 × 2 (474 × 334), osobno w wierszach -2x1 / -2x2. ccgWPolach — udział rzutu wież ccg w płycie zespołu (4 × 3) i kompleksu (6 × 4) w trybie ?ccg. Odświeżenie: node scripts/miasto/pokrycie-klockow.mjs (modele z dema/budynki-miasta/modele, lz, ccg).",
+ "tabela": {
+  "kwartal": {
+   "neon": {"budynek":0.481,"podium":0,"zielen":0,"rzut":[224,154]},
+   "terra": {"budynek":0.292,"podium":0,"zielen":0.069,"rzut":[224,154]},
+   "mars": {"budynek":0.795,"podium":0,"zielen":0,"rzut":[224,154]},
+   "zlom": {"budynek":0.157,"podium":0,"zielen":0,"rzut":[224,154]}
+  },
+  "zespol": {
+   "neon": {"budynek":0.263,"podium":0.468,"zielen":0.173,"rzut":[470,336]},
+   "terra": {"budynek":0.251,"podium":0.504,"zielen":0.149,"rzut":[470,336]},
+   "mars": {"budynek":0.344,"podium":0.559,"zielen":0,"rzut":[470,336]},
+   "zlom": {"budynek":0.221,"podium":0.683,"zielen":0,"rzut":[470,336]}
+  },
+  "kompleks": {
+   "neon": {"budynek":0.271,"podium":0.465,"zielen":0.161,"rzut":[720,516]},
+   "terra": {"budynek":0.246,"podium":0.466,"zielen":0.173,"rzut":[720,516]},
+   "mars": {"budynek":0.342,"podium":0.517,"zielen":0,"rzut":[720,516]},
+   "zlom": {"budynek":0.208,"podium":0.654,"zielen":0,"rzut":[720,516]}
+  },
+  "arkologia": {
+   "neon": {"budynek":0.811,"podium":0,"zielen":0,"rzut":[458,398]},
+   "terra": {"budynek":0.745,"podium":0,"zielen":0,"rzut":[485,391]},
+   "mars": {"budynek":0.862,"podium":0,"zielen":0,"rzut":[450,405]},
+   "zlom": {"budynek":0.509,"podium":0,"zielen":0,"rzut":[430,310]}
+  },
+  "wieza": {
+   "neon": {"budynek":0.55,"podium":0,"zielen":0,"rzut":[129,129]},
+   "terra": {"budynek":0.306,"podium":0,"zielen":0.13,"rzut":[128,128]},
+   "mars": {"budynek":0.512,"podium":0,"zielen":0,"rzut":[125,124]},
+   "zlom": {"budynek":0.186,"podium":0,"zielen":0,"rzut":[130,125]}
+  },
+  "nabrzeze": {
+   "neon": {"budynek":0.367,"podium":0,"zielen":0,"rzut":[300,140]},
+   "terra": {"budynek":0.357,"podium":0,"zielen":0.053,"rzut":[300,140]},
+   "mars": {"budynek":0.396,"podium":0,"zielen":0,"rzut":[300,140]},
+   "zlom": {"budynek":0.249,"podium":0,"zielen":0,"rzut":[300,140]}
+  },
+  "ccg": {
+   "ccg": {"budynek":0.929,"podium":0,"zielen":null,"rzut":[72,54]}
+  },
+  "lz-kwartal": {
+   "lz": {"budynek":0.521,"podium":0,"zielen":null,"rzut":[224,154]}
+  },
+  "lz-landmark": {
+   "lz": {"budynek":0.499,"podium":0,"zielen":null,"rzut":[224,154]}
+  },
+  "lz-megabudynek": {
+   "lz": {"budynek":0.432,"podium":0,"zielen":null,"rzut":[474,244]}
+  },
+  "lz-megabudynek-2x1": {
+   "lz": {"budynek":0.509,"podium":0,"zielen":null,"rzut":[474,154]}
+  },
+  "lz-megabudynek-2x2": {
+   "lz": {"budynek":0.356,"podium":0,"zielen":null,"rzut":[474,334]}
+  },
+  "lz-centrum": {
+   "lz": {"budynek":0.518,"podium":0,"zielen":null,"rzut":[474,334]}
+  }
+ },
+ "ccgWPolach": {"zespol":0.288,"kompleks":0.244}
+}

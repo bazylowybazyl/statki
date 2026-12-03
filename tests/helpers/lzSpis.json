@@ -1,0 +1,245 @@
+{
+ "opis": "Migawka spisu budowli łączonych (dema/budynki-miasta/lz/spis.json, umowa ccg-2): tylko nazwa, rodzaj, oczka i rzut — dla testów układu w trybie lz bez nieśledzonych modeli. Odświeżenie: przepisać pola ze spisu.",
+ "modele": [
+  {
+   "nazwa": "lz-kwartal-01",
+   "rodzaj": "kwartal",
+   "oczka": [
+    1,
+    1
+   ],
+   "rzut": [
+    224,
+    154
+   ]
+  },
+  {
+   "nazwa": "lz-kwartal-02",
+   "rodzaj": "kwartal",
+   "oczka": [
+    1,
+    1
+   ],
+   "rzut": [
+    224,
+    154
+   ]
+  },
+  {
+   "nazwa": "lz-kwartal-03",
+   "rodzaj": "kwartal",
+   "oczka": [
+    1,
+    1
+   ],
+   "rzut": [
+    224,
+    154
+   ]
+  },
+  {
+   "nazwa": "lz-kwartal-04",
+   "rodzaj": "kwartal",
+   "oczka": [
+    1,
+    1
+   ],
+   "rzut": [
+    224,
+    154
+   ]
+  },
+  {
+   "nazwa": "lz-kwartal-05",
+   "rodzaj": "kwartal",
+   "oczka": [
+    1,
+    1
+   ],
+   "rzut": [
+    224,
+    154
+   ]
+  },
+  {
+   "nazwa": "lz-kwartal-06",
+   "rodzaj": "kwartal",
+   "oczka": [
+    1,
+    1
+   ],
+   "rzut": [
+    224,
+    154
+   ]
+  },
+  {
+   "nazwa": "lz-kwartal-07",
+   "rodzaj": "kwartal",
+   "oczka": [
+    1,
+    1
+   ],
+   "rzut": [
+    224,
+    154
+   ]
+  },
+  {
+   "nazwa": "lz-kwartal-08",
+   "rodzaj": "kwartal",
+   "oczka": [
+    1,
+    1
+   ],
+   "rzut": [
+    224,
+    154
+   ]
+  },
+  {
+   "nazwa": "lz-kwartal-09",
+   "rodzaj": "kwartal",
+   "oczka": [
+    1,
+    1
+   ],
+   "rzut": [
+    224,
+    154
+   ]
+  },
+  {
+   "nazwa": "lz-kwartal-10",
+   "rodzaj": "kwartal",
+   "oczka": [
+    1,
+    1
+   ],
+   "rzut": [
+    224,
+    154
+   ]
+  },
+  {
+   "nazwa": "lz-kwartal-11",
+   "rodzaj": "kwartal",
+   "oczka": [
+    1,
+    1
+   ],
+   "rzut": [
+    224,
+    154
+   ]
+  },
+  {
+   "nazwa": "lz-kwartal-12",
+   "rodzaj": "kwartal",
+   "oczka": [
+    1,
+    1
+   ],
+   "rzut": [
+    224,
+    154
+   ]
+  },
+  {
+   "nazwa": "lz-landmark-01",
+   "rodzaj": "landmark",
+   "oczka": [
+    1,
+    1
+   ],
+   "rzut": [
+    224,
+    154
+   ]
+  },
+  {
+   "nazwa": "lz-landmark-02",
+   "rodzaj": "landmark",
+   "oczka": [
+    1,
+    1
+   ],
+   "rzut": [
+    224,
+    154
+   ]
+  },
+  {
+   "nazwa": "lz-mega-01",
+   "rodzaj": "megabudynek",
+   "oczka": [
+    2,
+    1
+   ],
+   "rzut": [
+    474,
+    154
+   ]
+  },
+  {
+   "nazwa": "lz-mega-02",
+   "rodzaj": "megabudynek",
+   "oczka": [
+    2,
+    2
+   ],
+   "rzut": [
+    474,
+    334
+   ]
+  },
+  {
+   "nazwa": "lz-mega-03",
+   "rodzaj": "megabudynek",
+   "oczka": [
+    2,
+    1
+   ],
+   "rzut": [
+    474,
+    154
+   ]
+  },
+  {
+   "nazwa": "lz-mega-04",
+   "rodzaj": "megabudynek",
+   "oczka": [
+    2,
+    2
+   ],
+   "rzut": [
+    474,
+    334
+   ]
+  },
+  {
+   "nazwa": "lz-centrum-01",
+   "rodzaj": "centrum",
+   "oczka": [
+    2,
+    2
+   ],
+   "rzut": [
+    474,
+    334
+   ]
+  },
+  {
+   "nazwa": "lz-centrum-02",
+   "rodzaj": "centrum",
+   "oczka": [
+    2,
+    2
+   ],
+   "rzut": [
+    474,
+    334
+   ]
+  }
+ ]
+}
