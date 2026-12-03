@@ -70,6 +70,40 @@ nie zna wież gry (rzucają cień tylko bryły modelu) i deformacji skóry (cie�
 Oświetlenie wolumetryczne: sceny Blendera go nie mają (świat bez objętości) — nie ono robi różnicę. Maska słońca
 (smugi cienia planet, ringu i kadłubów na tle) już jest; tanich dodatków dla zbliżenia do Cycles nie ma.
 
-## 4. Wyniki A/B
+## 5. Wyniki A/B
 
-(uzupełniane po pomiarach)
+Zrzuty: `node scripts/webgpu/swiatlo-okretow-gra.mjs [--gleboko 1] --kadry gracz@0.5,gracz@1,tnPancernik@2 --warianty '<JSON>'`
+(render w workerze, wygląd ustawiany w module workera, świat na pauzie — warianty jednego kadru na tej samej pozie),
+katalogi `.tmp/swiatlo/final-gleboko` (głąb przestrzeni, słońce) i `.tmp/swiatlo/final-ziemia` (start przy Ziemi, cień planety).
+Warianty: A — dziś; B — proporcja (słońce × 1,5, wypełnienie × 0,45, odbicia × 1,5, AO na słońcu 0,6) + niebo Blendera;
+C — B + cień własny; D — C + słońce na modelach 35°; E — D + AgX.
+
+- W słońcu: B ≈ A o podobnej jasności, wyraźniejsze płyty i szczeliny; C dokłada cienie rzucane (wieża flagowca na pokład,
+  stopnie płyt, barbety), D wydłuża je (35° jak w scenach Blendera) — największa zmiana w stronę Cycles; E (AgX) ≈ D.
+- W cieniu Ziemi: A = B = C = D (bez słońca nie ma czego cieniować; wypełnienie celowo bez zmian).
+- Pipeline'y synchroniczne: 0 (strona i worker) we wszystkich przebiegach.
+- Cień własny: punkt pod nawisem (ściana pochylona na zewnątrz, ściana pod szerszym dachem) leży w kolumnie mapy wysokości —
+  bez poprawki cała ściana od strony słońca była czarna; marsz liczy zasłonę dopiero od wyjścia promienia z własnej kolumny.
+
+Koszt (`scripts/webgpu/koszt-klatki.mjs`, 1920 × 1080, tryb off; warianty przełączane uniformem w tej samej stronie):
+
+| Scena | A | cień własny | światło efektów | proporcja | AgX |
+|---|---|---|---|---|---|
+| kosmos (flagowiec na cały kadr, zoom 1) — CPU / GPU [ms] | 0,67 / 0,424 | 0,675 / 0,424 | 0,675 / 0,424 | 0,66 / 0,423 | 0,66 / 0,431 |
+| bitwa-duza (120 okrętów, zoom 0,1) — CPU / GPU [ms] | 3,18 / 1,22 | 3,27 / 1,25 | 3,12 / 1,22 | 3,11 / 1,43* | — |
+
+\* bitwa idzie w czasie rzeczywistym, okna wariantów przypadają na inne chwile walki (GPU okien 0,6–2,4 ms) — różnice ±0,2 ms
+GPU i ±0,5 ms CPU to szum; proporcja to same mnożniki uniformów. Gałąź bez prototypów (162d3d31, `--root`) kontra gałąź
+z prototypami wyłączonymi uniformami: (uzupełniane).
+
+## 6. Rekomendacja
+
+1. Włączyć domyślnie D bez AgX: proporcja światła na modelach (słońce × 1,5, wypełnienie × 0,45 tylko w słońcu, odbicia
+   × 1,5, AO na słońcu 0,6), niebo odbić scen Blendera, cień własny z mapy wysokości, słońce na modelach na 35°. Koszt
+   w granicy szumu, 0 nowych pipeline'ów w grze.
+2. AgX — nie: na szarościach i bieli TN prawie to samo co ACES gry, a zmienia cały obraz (niebo wypiekane pod ACES).
+3. Światło efektów na modelach (siatka świateł) — osobny krok: koszt przy wyłączonej bramce 0, obraz z wybuchami jeszcze
+   nieoceniony na zrzutach (wymaga sceny bitwy z kamerą przy okręcie).
+4. Okręty w cieniu planety (start przy Ziemi) — tu żaden z kroków nic nie zmienia; propozycja na później: kierunkowe
+   chłodne „światło od planety” (jak „Odbicie” w scenach Blendera) tylko w cieniu — kilka działań na piksel.
+5. Oświetlenie wolumetryczne — nic nie dokładać (sceny Blendera go nie mają).
