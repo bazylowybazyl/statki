@@ -120,7 +120,6 @@ const HULL_KEY_ALIASES = Object.freeze({
   terran_destroyer: 'destroyer',
   terran_battleship: 'battleship',
   terran_carrier: 'carrier',
-  capital_carrier: 'carrier',
   terran_supercapital: 'supercapital'
 });
 
@@ -172,7 +171,7 @@ export function shipSystemKeyOfEntity(e) {
   if (type.includes('frigate')) return pirate ? 'pirate_frigate' : 'frigate';
   if (type === 'pirate_supercapital') return 'pirate_supercapital';
   if (type === 'supercapital') return 'supercapital';
-  if (type === 'carrier' || type === 'capital_carrier') return 'carrier';
+  if (type === 'carrier') return 'carrier';
   return '';
 }
 

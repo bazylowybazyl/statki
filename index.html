@@ -3813,7 +3813,7 @@
           if (window.aiFrigate) window.aiFrigate(null, npc, dt);
         } else if (data.type === 'destroyer') {
           if (window.aiDestroyer) window.aiDestroyer(null, npc, dt);
-        } else if (data.type === 'battleship' || data.type === 'carrier' || data.type === 'capital_carrier' || data.type === 'supercapital') {
+        } else if (data.type === 'battleship' || data.type === 'carrier' || data.type === 'supercapital') {
           if (window.aiBattleship) window.aiBattleship(null, npc, dt);
         }
       } else {
@@ -6700,7 +6700,6 @@
       if (type === 'supercapital') return 'terran_flagship';
       if (type === 'pirate_supercapital') return 'terran_flagship';
       if (type === 'carrier') return 'terran_carrier';
-      if (type === 'capital_carrier') return 'capital_carrier';
       if (npc?.isCapitalShip) return 'terran_carrier';
       return null;
     }

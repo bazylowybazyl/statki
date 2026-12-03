@@ -10,7 +10,6 @@ export const HULL_COLLISION_ARMOR = Object.freeze({
   terran_flagship: 10,
   pirate_supercapital: 10,
   terran_carrier: 4,
-  capital_carrier: 4,
   terran_battleship: 3,
   pirate_battleship: 3,
   terran_destroyer: 1.5,

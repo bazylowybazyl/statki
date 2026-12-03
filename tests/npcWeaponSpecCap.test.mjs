@@ -146,7 +146,7 @@ test('rama ze shipFrame, a bez niej z typu; nieznana rama = bez limitu', () => {
   // Niszczyciel piratów ma własny model i ramę (Reaver z Blendera, 2026-12-03).
   assert.equal(resolveNpcSpecFrameId({ type: 'destroyer', isPirate: true }, SHIPS), 'pirate_destroyer');
   assert.equal(resolveNpcSpecFrameId({ type: 'battleship', isPirate: true }, SHIPS), 'terran_battleship');
-  assert.equal(resolveNpcSpecFrameId({ type: 'capital_carrier', shipFrame: 'capital_carrier' }, SHIPS), 'terran_carrier');
+  assert.equal(resolveNpcSpecFrameId({ type: 'carrier' }, SHIPS), 'terran_carrier');
   assert.equal(resolveNpcSpecFrameId({ type: 'fighter' }, SHIPS), null);
 
   const npc = { type: 'mystery', editorHardpoints: oversizedLayout({ main: 5, aux: 7, missile: 0 }) };

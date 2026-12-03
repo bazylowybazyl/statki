@@ -87,7 +87,6 @@ const SHIP_DEFS = [
   { id: 'atlas', label: 'Atlas', sprite: 'assets/capital_ship_rect_v1.png' },
   { id: 'terran_carrier', label: 'Citadella', sprite: terranCarrierImg },
   { id: 'terran_supercapital', label: 'Colossus', sprite: terranSupercapitalImg },
-  { id: 'capital_carrier', label: 'Legacy Capital Carrier', sprite: 'assets/carrier.png' },
   { id: 'battleship', label: 'Bellator', sprite: terranBattleshipImg },
   { id: 'destroyer', label: 'Hasta', sprite: terranDestroyerImg },
   { id: 'frigate', label: 'Custos', sprite: terranFrigateImg },

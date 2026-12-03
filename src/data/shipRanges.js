@@ -17,7 +17,7 @@ const HULL_CLASSES = Object.assign(Object.create(null), {
   atlas: 'supercapital', supercapital: 'supercapital', flagship: 'supercapital',
   frigate: 'frigate', frigate_pd: 'frigate', frigate_laser: 'frigate', corvus: 'frigate',
   destroyer: 'destroyer', battleship: 'battleship',
-  carrier: 'capital', capital: 'capital', capital_carrier: 'capital',
+  carrier: 'capital', capital: 'capital',
   megafreighter: 'capital',
   // Kadłuby cywilne ruchu v2 (awans do NPC, kadłuby dev; audyt zasięgów 2026-11-11): jawnie klasa fregaty = dzisiejszy
   // wzrok awaryjny 5 km i mnożnik broni 1. Klasy wg rozmiaru (np. heavy_freighter — capital) czekają na decyzję

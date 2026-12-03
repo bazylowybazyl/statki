@@ -68,7 +68,7 @@ const spriteUrl = (id) => `/${SHIP3D_MODELS[id].sprite}`;
 // budowana dopiero przy wyborze.
 const FLEET_IDS = ['atlas', 'terran_battleship', 'terran_destroyer', 'terran_frigate', 'pirate_battleship', 'pirate_destroyer', 'pirate_frigate'];
 const MORE_GROUPS = [
-  ['okręty bojowe', ['terran_carrier', 'terran_supercapital', 'supercapital', 'capital_carrier', 'corvus', 'fighter']],
+  ['okręty bojowe', ['terran_carrier', 'terran_supercapital', 'supercapital', 'corvus', 'fighter']],
   ['megafrachtowiec', ['megafreighter_front', 'megafreighter_wagon', 'megafreighter_back', 'megafreighter']],
   ['ruch v2', null]
 ];

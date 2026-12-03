@@ -64,7 +64,7 @@ test('systemy F wg frakcji: Atlas — szarża albo manewr, Terra Nova — zryw, 
 test('profil renderu NPC i id kadłuba gracza dają ten sam system; wybór tylko z listy kadłuba', () => {
   assert.equal(shipSystemHullKey('terran_frigate'), 'frigate');
   assert.equal(shipSystemHullKey('TERRAN_SUPERCAPITAL'), 'supercapital');
-  assert.equal(shipSystemHullKey('capital_carrier'), 'carrier');
+  assert.equal(shipSystemHullKey('terran_carrier'), 'carrier');
   assert.equal(shipSystemFor('terran_battleship'), shipSystemFor('battleship'));
   assert.equal(shipSystemDefFor('atlas', 'maneuver').id, 'maneuver');
   assert.equal(shipSystemDefFor('atlas'), shipSystemFor('atlas'));

@@ -152,7 +152,18 @@ modeli frakcji?); podglądy konceptów z Blendera w `assets/ships3d/` (51 MB); d
 
 ## Znalezione przy okazji
 
-- Ścieżki tekstowe bez kopii w `public/` (wrota ładowni `cargoBays.js` — `assets/ships/*_empty.png`, pokłady dawnych
-  modeli `autoHulls3D.js` / `fleetHulls3D.js`) najpewniej nie działają w zbudowanej paczce Electrona (404) — do
-  sprawdzenia uruchomieniem.
-- Profil `capital_carrier` i `supercapital` — czy są spawnowane, do sprawdzenia w kodzie przed usunięciem `carrier.png`.
+- Ścieżki tekstowe w paczce Electrona — SPRAWDZONE 2026-12-03 (z kodu i konfiguracji, bez uruchomienia paczki): paczka
+  bierze tylko `dist/` (`package.json` → `build.files`), a `vite build` kopiuje `public/` i pliki z `import` /
+  `new URL(…, import.meta.url)` — pliku wskazanego samym tekstem w `dist/` nie ma. Wczytywane w biegu tekstem, bez kopii
+  w `public/`: pokład ze sprite'a modeli 3D BEZ pliku GLB (`shipModels3DGame.js` → `loadImage(spec.sprite)`; sprite'y
+  `autoHulls3D.js` / `fleetHulls3D.js` / `ships3D.js`, także `src/assets/ships/*.png`) i skrzydła luków ładowni
+  (`bayBatch.tsl.js`, `scoutBay3D.js` → `CARGO_BAY_HULLS[…].sprite`). Skutek w paczce: model bez pokładu, luk bez
+  rysunku, ostrzeżenie w konsoli — gra działa. Modele GLB (`shipGlb.js`, `new URL` z szablonem) i kadłuby ruchu
+  (`trafficHullLayouts.js`) są w paczce. Wszystkich takich plików jest 48 (60,5 MB), a modele z GLB pokładu ze sprite'a
+  nie wczytują — lista maleje z każdym modelem z Blendera. Naprawa po przejściu floty i ruchu na GLB: jeden moduł
+  adresów z dokładną listą plików (`import.meta.glob([...], { query: '?url', import: 'default', eager: true })` w
+  `try` — w Node bez Vite ścieżka zostaje) wołany w trzech miejscach wczytania, plus test „każdy sprite wczytywany w
+  biegu jest na liście”. Kopie w `public/` — nie (duplikaty, § A).
+- Profil `capital_carrier` — ZROBIONE 2026-12-03: martwy (żaden spawn nie daje tego typu), usunięty razem z
+  `assets/carrier.png` (+ kopia w `public/`); profil `supercapital` żyje jako klasa (systemy, szyk, przelot), jako rama
+  — nieustalone (typ `supercapital` lata ramą flagowca).

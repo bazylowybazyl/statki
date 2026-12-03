@@ -108,11 +108,6 @@ export const AUTO3D_TABLE = {
     label: 'Superkapitał (profil supercapital)', short: 'Superkapitał', faction: 'terran', profile: 'supercapital',
     sprite: 'src/assets/ships/terransupercapital.png', outlineOf: 'terran_supercapital', editor: 'terran_supercapital', bridge: 'colossus', nozzles: 'editor'
   },
-  capital_carrier: {
-    label: 'Lotniskowiec (Legacy Capital Carrier)', short: 'Lotniskowiec L', faction: 'terran', profile: 'capital_carrier',
-    sprite: 'assets/carrier.png', editor: 'capital_carrier',
-    nozzles: [[-646, -178, 112], [-644, -2, 108], [-646, 182, 112]]
-  },
   // Myśliwiec: bez profilu kadłuba — gra rysuje sprite o szerokości 2,4 × promień (12 j.).
   fighter: {
     label: 'Myśliwiec (eskadra)', short: 'Myśliwiec', faction: 'terran', tier: 'S',

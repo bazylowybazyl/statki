@@ -102,7 +102,7 @@ export function sideThrusterPaletteFor(profileId) {
   const id = String(profileId || '').toLowerCase();
   if (!id || id === 'atlas' || id === 'player') return SIDE_THRUSTER_PALETTE.ATLAS;
   if (id.startsWith('pirate_') || id === 'smuggler') return SIDE_THRUSTER_PALETTE.PIRATE;
-  if (id.startsWith('terran_') || id === 'supercapital' || id === 'capital_carrier' || id === 'corvus'
+  if (id.startsWith('terran_') || id === 'supercapital' || id === 'corvus'
     || id === 'frigate' || id === 'destroyer' || id === 'battleship' || id === 'carrier') return SIDE_THRUSTER_PALETTE.TERRAN;
   return SIDE_THRUSTER_PALETTE.CIVIL;
 }

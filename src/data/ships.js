@@ -238,7 +238,6 @@ export const HULL_RENDER_PROFILES = {
   pirate_destroyer: { id: 'pirate_destroyer', length: 600, radius: 170 },
   pirate_battleship: { id: 'pirate_battleship', length: 1200, radius: 220 },
   pirate_supercapital: { id: 'pirate_supercapital', length: 2000, radius: 500 },
-  capital_carrier: { id: 'capital_carrier', length: 1200, radius: 250 },
   // Frachtowce cywilne — sylwetki celowo inne niż okrętów bojowych, żeby
   // transportu nie dało się pomylić z celem w walce. Rozmiary skalowane
   // pojemnością ładowni (60 / 160 / 380 jednostek masy).
@@ -340,7 +339,6 @@ export const WEAPON_TIER_BY_HULL = Object.freeze({
   terran_flagship: 'Capital',
   pirate_supercapital: 'Capital',
   pirate_battleship: 'L',
-  capital_carrier: 'L',
   // Kadłuby ruchu v2 z uzbrojeniem po awansie do NPC (bez wpisu: Capital).
   pirate_raider: 'M',
   smuggler: 'S',
@@ -411,7 +409,6 @@ export function resolveEntityHullProfileId(entity) {
   if (type === 'supercapital') return 'terran_flagship';
   if (type === 'pirate_supercapital') return 'terran_flagship';
   if (type === 'carrier') return 'terran_carrier';
-  if (type === 'capital_carrier') return 'capital_carrier';
   if (entity.isCapitalShip) return 'terran_carrier';
   return 'atlas';
 }

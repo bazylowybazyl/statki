@@ -22,7 +22,7 @@
 //   2. REAKTOR (kind 1): para obok obudowy rdzenia (burty, potem skosy, potem rufa i dziób; odstęp rośnie, gdy miejsce
 //      zajęte). Rdzeń: REACTOR_CORE_MARKERS[profil renderu] (kadłuby ruchu — trafficCoreMarker, też rdzenie z automatu),
 //      promień obudowy `hr`; bez niego komora `r` (w takiej skali stawia model reactorModelParams), najwyżej 3,5% długości;
-//      kadłub bez markera (pirate_supercapital, capital_carrier, megafreighter_front) — ŚRODEK MASY ALFY sprite'a
+//      kadłub bez markera (pirate_supercapital, megafreighter_front) — ŚRODEK MASY ALFY sprite'a
 //      przesunięty na najbliższy piksel ≥ 3% długości od próżni, obudowa 3% długości (gra stawia tam komorę z automatu:
 //      autoReactorMarker — najgłębsza komórka przy środku masy). Rdzeń POD strefą mostka (Atlas, fregata piratów) — bez
 //      pary: lampy mostka już tam świecą.
@@ -75,7 +75,6 @@ export const DECK_HULL_EXTRA = Object.freeze({
   // flagowiec TN (2026-12-02): sprite z rzutu modelu z Blendera — okręt gracza, lampy na modelu idą siatką świateł
   terran_flagship: ['src/assets/ships/flagowiec-tn.png', 'terran_flagship'],
   pirate_supercapital: ['src/assets/ships/piratecapital.png', 'pirate_supercapital'],
-  capital_carrier: ['assets/carrier.png', 'capital_carrier'],
   megafreighter_front: ['assets/megafreighterfront.png', 'megafreighter']
 });
 

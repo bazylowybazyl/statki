@@ -105,7 +105,6 @@ function getEntityHullProfileId(entity) {
   if (type === 'supercapital') return resolveHullRenderProfileId('terran_supercapital');
   if (type === 'pirate_supercapital') return resolveHullRenderProfileId('pirate_supercapital');
   if (type === 'carrier') return resolveHullRenderProfileId('terran_carrier');
-  if (type === 'capital_carrier') return resolveHullRenderProfileId('capital_carrier');
   return null;
 }
 

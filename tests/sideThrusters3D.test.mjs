@@ -69,7 +69,7 @@ test('farba dyszy: Terra Nova biel, Atlas i frachtowce szary, piraci rdza — z 
   assert.deepEqual(SIDE_THRUSTER_PALETTE_KEYS, ['terran', 'atlas', 'civil', 'pirate']);
   assert.equal(SIDE_THRUSTER_PALETTES.length, 4);
   const P = SIDE_THRUSTER_PALETTE;
-  for (const id of ['terran_frigate', 'terran_destroyer', 'terran_battleship', 'terran_carrier', 'terran_supercapital', 'supercapital', 'corvus', 'capital_carrier']) {
+  for (const id of ['terran_frigate', 'terran_destroyer', 'terran_battleship', 'terran_carrier', 'terran_supercapital', 'supercapital', 'corvus']) {
     assert.equal(sideThrusterPaletteFor(id), P.TERRAN, id);
   }
   for (const id of ['atlas', 'player', '']) assert.equal(sideThrusterPaletteFor(id), P.ATLAS, id || '(brak)');

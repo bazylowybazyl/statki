@@ -106,11 +106,6 @@ export const SHIP_FLIGHT_SPECS = Object.freeze({
     maxSpeed: 487, accel: 180, decel: 220, strafeAccel: 70, reverseAccel: 65,
     turnRate: 20, turnAccel: 17, ...C.carrier
   }),
-  capital_carrier: Object.freeze({
-    flightClass: 'carrier',
-    maxSpeed: 496, accel: 190, decel: 220, strafeAccel: 70, reverseAccel: 65,
-    turnRate: 21, turnAccel: 18, ...C.carrier
-  }),
   // Colossus — 13 dysz manewrowych: jak na swój tonaż przyzwoity strafe.
   terran_supercapital: Object.freeze({
     flightClass: 'supercapital',

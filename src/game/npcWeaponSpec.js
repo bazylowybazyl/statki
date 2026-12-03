@@ -24,7 +24,7 @@ export function resolveNpcSpecFrameId(npc, ships) {
   if (type === 'battleship' || type === 'pirate_battleship') id = 'terran_battleship';
   else if (type === 'destroyer') id = npc.isPirate === true ? 'pirate_destroyer' : 'terran_destroyer'; // Reaver z Blendera — własna rama
   else if (type.includes('frigate')) id = 'terran_frigate';
-  else if (type === 'carrier' || type === 'capital_carrier') id = 'terran_carrier';
+  else if (type === 'carrier') id = 'terran_carrier';
   else if (type === 'supercapital') id = 'terran_flagship';
   else if (type === 'pirate_supercapital') id = 'terran_flagship';
   else if (type === 'atlas' || type === 'corvus') id = type;
