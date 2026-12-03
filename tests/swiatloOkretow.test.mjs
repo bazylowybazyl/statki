@@ -101,6 +101,40 @@ test('materiał kadłuba (skóra) ze światłem modeli i cieniem własnym: WGSL 
   assert.doesNotMatch(b2.fragmentShader, /for \( var i : i32 = 0; i < 20;/);
 });
 
+test('partia proxy ruchu ma światło modeli jak NPC (awans proxy → NPC bez zmiany światła)', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const src = await readFile(new URL('../src/3d/ships3d/shipModels3DGame.js', import.meta.url), 'utf8');
+  const i = src.indexOf('function proxyModelMaterial()');
+  assert.ok(i >= 0, 'proxyModelMaterial w shipModels3DGame.js');
+  const body = src.slice(i, src.indexOf('\n}\n', i));
+  assert.match(body, /applySunShadowToBuiltinMaterial\(_proxyMat\);\s*(\/\/[^\n]*\n\s*)*applyShipLighting\(_proxyMat\)/,
+    'proxy: maska słońca, potem światło modeli (bez cienia własnego)');
+  // WGSL partii proxy ze światłem modeli: buduje się, w limicie buforów uniformów, bez marszu cienia własnego
+  const { createProxyModelMaterial, proxyModelWarmHolder } = await import('../src/3d/ships3d/proxyModelBatch3D.js');
+  const { SHIP_GLB_PALETTES } = await import('../src/3d/ships3d/ships/shipGlb.js');
+  const mat = applySunShadowToBuiltinMaterial(createProxyModelMaterial([null, SHIP_GLB_PALETTES.tn]));
+  L.applyShipLighting(mat);
+  assert.match(mat.customProgramCacheKey(), /\|shipLight$/);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-10, -4, 0, 12, 0, 2, -10, 4, 0]), 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1]), 3));
+  g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(6), 2));
+  g.setAttribute('aMat', new THREE.BufferAttribute(new Float32Array([1, 1, 1]), 1));
+  g.setAttribute('aShade', new THREE.BufferAttribute(new Float32Array([0, 1, 0, 1, 0, 1]), 2));
+  g.setIndex(new THREE.BufferAttribute(new Uint16Array([0, 1, 2]), 1));
+  const holder = proxyModelWarmHolder(mat, g);
+  const renderer = nodeRenderer();
+  const sun = new THREE.DirectionalLight(0xffeedd, 1.45);
+  sun.castShadow = true;
+  const b = renderer.backend.createNodeBuilder(holder, renderer);
+  b.material = mat; b.scene = new THREE.Scene(); b.camera = new THREE.OrthographicCamera(); b.context.material = mat;
+  b.lightsNode = renderer.lighting.createNode([sun, new THREE.AmbientLight(0x1b2c80, 0.5)]);
+  b.build();
+  assert.doesNotMatch(b.fragmentShader, /for \( var i : i32 = 0; i < 20;/, 'bez cienia własnego');
+  const ubo = Math.max((b.vertexShader.match(/var<uniform>/g) || []).length, (b.fragmentShader.match(/var<uniform>/g) || []).length);
+  assert.ok(ubo <= 12, `${ubo} buforów uniformów (limit 12)`);
+});
+
 test('post: krzywa tonów za uniformem (ACES domyślnie, AgX z lookiem kontrastu)', async () => {
   const { createPostUniforms } = await import('../src/3d/tsl/postGry.js');
   const u = createPostUniforms();

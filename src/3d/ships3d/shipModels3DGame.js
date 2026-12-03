@@ -1266,6 +1266,9 @@ function proxyModelMaterial() {
     for (const k of ['tone', 'dirt', 'ao']) if (pu?.[k] && Number.isFinite(_shadeLook[k])) pu[k].value = _shadeLook[k];
     applyShipEnv(_proxyMat);
     applySunShadowToBuiltinMaterial(_proxyMat);
+    // światło modeli (wariant D, shipLight3D.tsl.js) jak modele NPC — awans proxy → NPC nie zmienia światła w kadrze;
+    // bez cienia własnego (partia bez mapy wysokości per model — jak wieże i dysze SIDE)
+    applyShipLighting(_proxyMat);
   }
   return _proxyMat;
 }

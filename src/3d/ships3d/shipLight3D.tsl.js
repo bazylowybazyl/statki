@@ -4,7 +4,7 @@
 // docs/AUDYT-swiatlo-okretow-3d-2026-12-03.md).
 // Renderom Blendera (scena sesji modeli TN: słońce 8,5 W/m², ciepłe; słabe chłodne wypełnienie świata 0,07; jasne
 // ciepłe „niebo” tylko w odbiciach; AgX High Contrast) brakuje w grze trzech rzeczy — wszystkie tu, tylko dla
-// materiałów modeli okrętów (wspólne grafy kadłuba / skóry, partie wież i dysz SIDE), reszta sceny bez zmian:
+// materiałów modeli okrętów (wspólne grafy kadłuba / skóry, partie wież, dysz SIDE i proxy ruchu), reszta sceny bez zmian:
 //
 //  1. PROPORCJA KLUCZ / WYPEŁNIENIE (`key`, `fill`, `spec`, `amb`): w grze słońce 1,45 i mapa otoczenia 3,5 dają
 //     strony w słońcu i w cieniu w stosunku ~1,7 : 1 — kadłub wygląda płasko. Model światła materiału (hak
