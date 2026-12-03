@@ -6701,6 +6701,9 @@
       if (e.__model3DKey !== key) {
         e.__model3DKey = key;
         let id = e.model3DProfileId || null;
+        // Megafrachtowiec GRACZA to pociąg — jego kadłub to lokomotywa (sprite megafreighterfront.png), więc bierze model
+        // lokomotywy; model `megafreighter` (megafrachtowiec TN z Blendera) należy do kadłuba ruchu z jednego sprite'a.
+        if (id === 'megafreighter') id = 'megafreighter_front';
         if (!id) {
           const type = String(e.type || '').toLowerCase();
           id = type.startsWith('megafreighter_') && SHIP3D_MODELS[type] ? type : getNpcHullRenderProfileId(e);

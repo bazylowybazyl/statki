@@ -27,6 +27,7 @@ model, każdy inny — dawny model `ships3d`; skóra sprite'a tylko na proxy ruc
 | `niszczyciel-tn` | `niszczyciel-tn` (01:25) | `terran_destroyer` (Hasta) + piracki Reaver | 370 tys. | 37 718 / 8 677 / 1 682 | 40,6 / 9,9 / 1,7 tys. | 1,14 + 0,30 + 0,07 | |
 | `pancernik-tn` | `pancernik-tn` (12-01 22:36) | `terran_battleship` (Bellator) + piracki Iron Skull | 456 tys. | 72 073 / 19 470 / 2 727 | 83,4 / 22,7 / 3,1 tys. | 2,12 + 0,64 + 0,11 | wielka wieża w osi wycięta — w jej miejscu Yamato L z gry (gniazdo special) |
 | `flagowiec-tn` | `flagowiec-tn` (12-02, po poprawkach) | `terran_flagship` — superkapitał TN w całej grze: okręt startowy gracza, kadłub z rynku, NPC „supercapital”, piracki Iron Skull SC | 765 tys. | 127 606 / 31 261 / 4 679 | 145 / 36 / 5,1 tys. | 3,40 + 0,97 + 0,15 | flagowiec = dopracowany Colossus (user 2026-12-03); sprite = rzut modelu z góry (`src/assets/ships/flagowiec-tn.png`), dwie wielkie wieże → Yamato (3 lufy) |
+| `megafrachtowiec-tn` | `.tmp/blender/megafrachtowiec-tn` (2026-12-03, user: „tak jest git, wgraj do gry”) | `megafreighter` — megafrachtowiec ruchu v2 (jeden kadłub) po awansie z bańki do NPC; proxy w bańce dalej sprite (teraz rzut modelu); pociąg gracza (`megafreighter_front` / `_wagon` / `_back`) bez zmian | 396 tys. | 137 151 / 25 733 / 3 677 | nie mierzone | 3,63 + 0,82 + 0,14 | model 2144 × 284 j. nie mieścił się w dawnym sprite'cie (2700 × 863 j.) — narzędzie skaluje go do długości kadłuba gry (`uklad`: skala 1,285, dx 88,67 → 2755 × 365 j.) i robi z rzutu nowy sprite kadłuba `assets/ships/megafrachtowiec-tn.png` (2760 × 400) oraz wariant bez kontenerów i pokryw `_empty` (ładownia roju); kolizje z nowego obrysu (kadłub węższy: 365 j. zamiast 863); kontenery są częścią modelu; budżety klasy superkapitału (przy 90 tys. zbiorniki i dzwony silników wychodziły pogniecione); mostek TN IV na dachu kabiny; narzędzie `scripts/webgpu/megafrachtowiec-gra.mjs` |
 
 Poziomy szczegółów (2026-12-03, budżety klas od użytkownika: superkapitał 100–150 / 25–40 / 3–5 tys., pancernik 60–100 /
 15–25 / 2–4 tys., niszczyciel i fregata 20–40 / 5–10 / 1–2 tys.): trzy pliki z jednego eksportu (`scripts/statki-glb-gry.mjs`),
@@ -102,7 +103,7 @@ instancjonowana, lekkie LOD).
 | `container_ship` | kontenerowiec | `assets/container_ship.png` | 312 × 156 | wspólny z `crew_liner` |
 | `long_haul_freighter` | frachtowiec dalekiego zasięgu | `assets/long_haul_freighter.png` | 540 × 270 | wspólny z `colony_liner` |
 | `heavy_freighter` | ciężki frachtowiec | `assets/ships/heavy_freighter.png` | 1800 × 900 | obrys jak `service_tug` |
-| `megafreighter` | megafrachtowiec jednym obrazem | `assets/megafreighter.png` | 2760 × 1380 | inny obraz niż moduły pociągu gracza |
+| `megafreighter` | megafrachtowiec jednym obrazem | `assets/ships/megafrachtowiec-tn.png` (rzut modelu; dawny `assets/megafreighter.png` nieużywany) | 2760 × 400 | inny obraz niż moduły pociągu gracza; **W GRZE** `megafrachtowiec-tn.glb` (po awansie do NPC — § „W grze”) |
 | `heavy_harvester` | kombajn górniczy | `assets/heavy_harvester.png` | 360 × 180 | |
 | `belter` | Belter (Unia Pasa) | `assets/belter.png` | 180 × 90 | |
 | `surveyor` | zwiadowca złóż | `assets/surveyor.png` | 192 × 96 | |

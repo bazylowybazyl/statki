@@ -32,7 +32,11 @@ export const SHIP_GLB_MODELS = Object.freeze({
   // Flagowiec = dopracowany Colossus (decyzja użytkownika 2026-12-03): superkapitał TN lata ramą flagowca (ships.js,
   // NPC_HULL_REPLACED), Colossus z Blendera (`colossus-tn`, user: słabo) poza grą. Kadłub tylko z GLB (sprite to rzut
   // tego modelu): bez pliku nie ma modelu (skóra sprite'a).
-  terran_flagship: Object.freeze({ file: 'flagowiec-tn', label: 'Flagowiec Terra Nova', only: true })
+  terran_flagship: Object.freeze({ file: 'flagowiec-tn', label: 'Flagowiec Terra Nova', only: true }),
+  // Megafrachtowiec TN (2026-12-03, największe rodzeństwo frachtowca TN): kadłub ruchu v2 `megafreighter` po awansie do
+  // NPC. Sprite kadłuba to rzut tego modelu z góry (assets/ships/megafrachtowiec-tn.png, `uklad` narzędzia: skala 1,285);
+  // kontenery są częścią modelu. Moduły pociągu gracza (`megafreighter_front` / `_wagon` / `_back`) zostają przy dawnych.
+  megafreighter: Object.freeze({ file: 'megafrachtowiec-tn', label: 'Megafrachtowiec Terra Nova' })
 });
 
 /** Adres pliku poziomu szczegółów: LOD0 `<plik>.glb`, LOD1 / LOD2 `<plik>_lod1.glb` / `<plik>_lod2.glb`. */
@@ -126,7 +130,12 @@ export const SHIP_GLB_MATERIAL_SLOT = Object.freeze({
   superlaserMieta: M.E_TURQ,
   poleSilowe: M.E_ICE,
   pasOstrzegawczy: M.HANGAR,
-  farbaOstrzegawcza: M.HANGAR
+  farbaOstrzegawcza: M.HANGAR,
+  // Kontenery na pokładzie (frachtowce i prom TN): lakier kontenerów w dwóch wolnych wpisach palet GLB (GLASS,
+  // E_MAGENTA — modele z Blendera ich nie używają; w palecie to zwykłe barwy bez emisji), ciemny = grafit.
+  kontenerJasny: M.GLASS,
+  kontenerBialy: M.E_MAGENTA,
+  kontenerCiemny: M.DARK
 });
 
 const lin2srgb = (c) => (c <= 0.0031308 ? 12.92 * c : 1.055 * Math.pow(c, 1 / 2.4) - 0.055);
@@ -148,6 +157,9 @@ const TN = {
   [M.METAL]: solid([0.11, 0.1, 0.095], 0.45, 0.75),
   [M.TRIM]: solid([0.2, 0.098, 0.052], 0.5, 0.9),
   [M.HANGAR]: solid([0.3, 0.21, 0.02], 0.55, 0),
+  // lakier kontenerów (SHIP_GLB_MATERIAL_SLOT: kontenerJasny / kontenerBialy) — barwy eksportu
+  [M.GLASS]: solid([0.6, 0.6, 0.585], 0.55, 0.05),
+  [M.E_MAGENTA]: solid([0.8, 0.795, 0.775], 0.5, 0.05),
   [M.E_WINDOW]: light([0.8, 0.9, 1], 2.6),
   [M.E_WHITE]: light([1, 0.96, 0.88], 3.6),
   [M.E_RED]: light([1, 0.08, 0.04], 4.2),

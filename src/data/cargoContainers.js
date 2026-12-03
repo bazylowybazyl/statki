@@ -214,13 +214,16 @@ export const CARGO_HOLD_LAYOUTS = Object.freeze({
     unit: { inset: 0.92, nx: 2, ny: 3, tiers: 2, heightRatio: 0.85 },
     drones: 8
   }),
-  // Megafrachtowiec: 2 × 10 zatok, środkowy rząd to kil. Slot = moduł 2 × 6 × 2.
+  // Megafrachtowiec TN (model z Blendera, sprite z rzutu 2760 × 400, 1 px/j., 2026-12-03): pięć sekcji między
+  // ramami-pierścieniami, w każdej zatoka lewej i prawej burty (6 kolumn × 2 rzędy stosów), przegroda dzieli ją na dwa
+  // sloty po jednym rzędzie. 20 slotów jak dawniej; slot = 6 stosów × 4 piętra = 24 kontenery (model: 480 miejsc),
+  // kontener w poprzek okrętu jak na modelu.
   megafreighter: layout({
     hullId: 'megafreighter', vanClass: 'mega', label: 'Megafrachtowiec',
-    png: { w: 1774, h: 887 }, renderLength: 2760, hull: { x0: 18, y0: 136, x1: 1758, y1: 710 },
-    sprite: { empty: 'assets/ships/megafreighter_empty.png', painted: 'assets/megafreighter.png' },
-    grid: { x: [445, 517, 590, 661, 733, 805, 877, 948, 1018, 1089], w: 52, y: [274, 481], h: 91, split: 1 },
-    unit: { inset: 0.92, nx: 2, ny: 6, tiers: 2, heightRatio: 0.85 },
+    png: { w: 2760, h: 400 }, renderLength: 2760, hull: { x0: 2, y0: 18, x1: 2758, y1: 382 },
+    sprite: { empty: 'assets/ships/megafrachtowiec-tn_empty.png', painted: 'assets/ships/megafrachtowiec-tn.png' },
+    grid: { x: [487, 839, 1191, 1543, 1895], w: 278, y: [52, 206], h: 142, split: 2 },
+    unit: { inset: 0.92, nx: 6, ny: 1, tiers: 4, heightRatio: 0.85 },
     drones: 5
   }),
   // Wagon megafrachtowca (skład megafreighterTrain.js): 2 × 8 zatok po 2 sloty.

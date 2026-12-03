@@ -17,6 +17,8 @@
 //   4. poziomy szczegółów LOD0 / LOD1 / LOD2 — każdy odchudzony z pełnego zestawu do swojego budżetu (meshoptimizer,
 //      błąd bezwzględny rośnie, aż suma ≤ budżet); w LOD0 materiały świecące (lampy, okna, żar) bez odchudzania;
 //      `pelny` — dodatkowy plik `_pelny` z całą widoczną geometrią (bez odchudzania);
+//      `uklad` we wpisie MODELE — skala i przesunięcie źródła, gdy eksport nie jest w układzie sprite'a kadłuba gry;
+//      `zrodlaLod` — poziom z własnego pliku eksportu (ręcznie złożone bryły) zamiast odchudzania pełnego modelu;
 //   5. normalne od nowa z kątem załamania (gładko poniżej KAT_ZALAMANIA, krawędź ostra powyżej).
 //
 // Użycie:  node scripts/statki-glb-gry.mjs                 — wszystkie modele z tabeli MODELE
@@ -49,7 +51,29 @@ export const MODELE = [
   { zrodlo: 'pancernik-tn', budzety: [70000, 20000, 3000], pelny: true },
   // Flagowiec nie ma sprite'a z gry — sprite (maska silnika belek, ikony UI) to rzut modelu z góry: płótno
   // [−polX, polX] × [−polY, polY] j. wokół (0, 0) modelu, pxNaJ pikseli na jednostkę (gniazda edytora = model × pxNaJ).
-  { zrodlo: 'flagowiec-tn', budzety: [130000, 32000, 4500], pelny: true, sprite: { plik: 'src/assets/ships/flagowiec-tn.png', pxNaJ: 2, polX: 800, polY: 240 } }
+  { zrodlo: 'flagowiec-tn', budzety: [130000, 32000, 4500], pelny: true, sprite: { plik: 'src/assets/ships/flagowiec-tn.png', pxNaJ: 2, polX: 800, polY: 240 } },
+  // Prom międzystacyjny TN (kadłuby `inter_station_shuttle` i `crew_shuttle`, klasa „proxy ruchu” 5–15 / 1–4 tys. /
+  // 300–800). Eksport jest w skali frachtowca TN (ten sam kontener 54 × 33 × 28 j., x = 0 środek ramy-pierścienia) —
+  // `uklad` kładzie go na sprite'cie kadłuba gry (assets/inter_station_shuttle.png: płótno 120 × 60 j., obrys alfy
+  // 63,5 × 29,2 j., środek obrysu (−0,10; +0,41) j. od środka płótna): długość modelu 373,5 j. × 0,17 = 63,5 j.
+  // `zrodlaLod`: LOD1 i LOD2 z WŁASNYCH plików eksportu (`eksport/prom-tn-lod1.glb`, `-lod2.glb` — bryły modelu złożone
+  // w Blenderze, `.tmp/blender/prom-tn/gra/lod_bryly.py`). Model z tysięcy osobnych płyt odchudzony do kilkuset trójkątów
+  // rozsypuje się na odłamki (LOD2 z odchudzania: błąd 26 j. przy 63 j. długości), a mały kadłub rysuje się w grze
+  // prawie zawsze na LOD1 / LOD2 (LOD0 dopiero od 900 px długości na ekranie).
+  { zrodlo: 'prom-tn', budzety: [15000, 4000, 800], pelny: true, uklad: { skala: 0.17, dx: -2.61, dy: 0.4 }, zrodlaLod: { 1: 'prom-tn-lod1', 2: 'prom-tn-lod2' } },
+  // Megafrachtowiec TN (kadłub ruchu `megafreighter`, 2026-12-03): eksport w skali frachtowca TN (2144 × 284 j., środek
+  // x −69) — `uklad` rozciąga go na płótno kadłuba gry 2760 j. (profil 4600 × 0,6): 2144 × 1,285 = 2755 j., środek w (0, 0).
+  // Sprite kadłuba to rzut tego modelu z góry (płótno 2760 × 400 j., 1 px/j. — gniazda i strefy w px = j.); `pusty` — ten
+  // sam rzut bez kontenerów i pokryw (obraz pustej ładowni dla tabel ładunku, cargoBays.js / cargoContainers.js).
+  // Budżety klasy superkapitału (100–150 / 25–40 / 3–5 tys.) — najdłuższy kadłub gry (2760 j.); przy budżecie pancernika
+  // (90 tys., błąd odchudzania 3,5 j.) zbiorniki i beczki silników wychodziły pogniecione.
+  {
+    zrodlo: 'megafrachtowiec-tn', budzety: [140000, 32000, 4500], pelny: true, uklad: { skala: 1.285, dx: 88.67, dy: 0 },
+    sprite: {
+      plik: 'assets/ships/megafrachtowiec-tn.png', pxNaJ: 1, polX: 1380, polY: 200,
+      pusty: { plik: 'assets/ships/megafrachtowiec-tn_empty.png', bezObiektow: /^detal__(kontener|pokrywa)-/ }
+    }
+  }
 ];
 
 const WYJSCIE = path.join(KORZEN, 'assets', 'ships3d');
@@ -130,8 +154,9 @@ function razy(a, b) {
  * Trójkąty sceny w układzie świata glTF, pogrupowane po OBIEKTACH (najbliższy przodek z nazwą `warstwa__…`).
  * @returns {{ obiekty: Map<string, { tri: number[], mat: number[] }>, materialy: string[], pominiete: object }}
  */
-export function trojkatySceny(glb) {
+export function trojkatySceny(glb, { bezObiektow = null } = {}) {
   const { json } = glb;
+  const pominObiekt = (n) => POMIN_OBIEKT(n) || (bezObiektow ? bezObiektow.test(n) : false);
   const materialy = (json.materials || []).map((m) => String(m.name || '').replace(/\.\d+$/, ''));
   const obiekty = new Map();
   const pominiete = { obiekty: new Set(), trojkatyObiektow: 0, trojkatyMaterialow: 0 };
@@ -140,7 +165,7 @@ export function trojkatySceny(glb) {
     const m = razy(rodzic, macierzWezla(n));
     const wlasna = String(n.name || '');
     const nazwa = /^[a-z]+__/.test(wlasna) ? wlasna : (nazwaRodzica || wlasna);
-    if (POMIN_OBIEKT(nazwa)) {
+    if (pominObiekt(nazwa)) {
       pominiete.obiekty.add(nazwa);
       const licz = (k) => { const w = json.nodes[k]; if (w.mesh !== undefined) for (const p of json.meshes[w.mesh].primitives) pominiete.trojkatyObiektow += (p.indices !== undefined ? json.accessors[p.indices].count : json.accessors[p.attributes.POSITION].count) / 3; for (const c of w.children || []) licz(c); };
       licz(ni);
@@ -472,13 +497,27 @@ function opisMaterialu(json, i) {
   };
 }
 
+/** Układ źródła → układ gry na trójkątach sceny (w miejscu); `uklad` null — bez zmian. Wspólne dla plików i rzutu sprite'a. */
+function zastosujUklad(obiekty, uklad) {
+  if (!uklad) return;
+  const s = Number(uklad.skala) > 0 ? Number(uklad.skala) : 1, dx = Number(uklad.dx) || 0, dy = Number(uklad.dy) || 0;
+  for (const o of obiekty.values()) {
+    const t = o.tri;
+    for (let i = 0; i < t.length; i += 3) { t[i] = t[i] * s + dx; t[i + 1] *= s; t[i + 2] = t[i + 2] * s - dy; }
+  }
+}
+
 /** Plik eksportu (Buffer) → { poziomy: [{ glb: Buffer, raport }] (LOD0…), raport }. */
-export async function konwertuj(buf, { budzety, kierunki = 96, nazwa = 'okręt', log = () => {}, zamekBrzegow = false, pelny = false } = {}) {
+export async function konwertuj(buf, { budzety, kierunki = 96, nazwa = 'okręt', log = () => {}, zamekBrzegow = false, pelny = false, uklad = null } = {}) {
   await MeshoptSimplifier.ready;
   await MeshoptEncoder.ready;
   const t0 = Date.now();
   const glb = czytajGlb(buf);
   const { obiekty, pominiete } = trojkatySceny(glb);
+  // 1b. układ źródła → układ gry (wpis MODELE `uklad`: eksport w innej skali albo z innym początkiem niż środek płótna
+  // sprite'a kadłuba). W osiach okrętu: x' = skala · x + dx (dziób), y' = skala · y + dy (lewa burta), z' = skala · z
+  // (oś dysz MAIN zostaje na z = 0); glTF: X = x, Y = z, Z = −y.
+  zastosujUklad(obiekty, uklad);
   // 2. orientacja per obiekt
   let T = [], M = [], wejscie = 0, odwrocone = 0, powielone = 0;
   for (const o of obiekty.values()) {
@@ -588,7 +627,7 @@ function poziom(siatki, { budzet, lod, plik = null, rozpietosc, stale, doOdchudz
     trojkaty += idx.length / 3;
     wierzcholki += nU;
   }
-  const glb = zapiszGlb(prymitywy, { nazwa: `${nazwa}${przyrostek}`, extras: { zrodlo: nazwa, lod, poziom: plik || `lod${lod}`, trojkaty, wierzcholki } });
+  const glb = zapiszGlb(prymitywy, { nazwa: `${nazwa}${przyrostek}`, extras: { zrodlo: nazwa, lod, ...(plik ? { poziom: plik } : {}), trojkaty, wierzcholki } });
   const raport = {
     lod, przyrostek, budzet: Number.isFinite(budzet) ? budzet : null, trojkaty, wierzcholki, bladOdchudzania: +blad.toFixed(3), bajty: glb.length,
     materialy: prymitywy.map((p) => ({ nazwa: p.material.nazwa, trojkaty: p.idx.length / 3 }))
@@ -605,9 +644,10 @@ const lin2srgb = (c) => (c <= 0.0031308 ? 12.92 * c : 1.055 * Math.pow(c, 1 / 2.
  * × światło (otoczenie + słońce z góry-dziobu-lewej burty), materiały świecące — barwą emisji. Nadpróbkowanie 2 × 2.
  * Układ obrazu jak sprite gry: dziób w prawo (+x), lewa burta u góry (y obrazu w dół = −Y modelu).
  */
-export function rzutZGory(buf, { pxNaJ = 2, polX, polY, nad = 2 } = {}) {
+export function rzutZGory(buf, { pxNaJ = 2, polX, polY, nad = 2, uklad = null, bezObiektow = null } = {}) {
   const glb = czytajGlb(buf);
-  const { obiekty } = trojkatySceny(glb);
+  const { obiekty } = trojkatySceny(glb, { bezObiektow });
+  zastosujUklad(obiekty, uklad);
   const opisy = (glb.json.materials || []).map((_, i) => opisMaterialu(glb.json, i));
   const s = pxNaJ * nad, W = Math.round(2 * polX * s), H = Math.round(2 * polY * s);
   const zb = new Float32Array(W * H).fill(-Infinity);
@@ -708,16 +748,34 @@ if (glowny) {
     if (!fs.existsSync(zr)) { console.warn(`${m.zrodlo}: brak eksportu ${zr} — pominięty`); continue; }
     console.log(`${m.zrodlo}: ${(fs.statSync(zr).size / 1e6).toFixed(1)} MB`);
     if (m.sprite && glowneWyjscie) {
-      const r = rzutZGory(fs.readFileSync(zr), m.sprite);
+      const r = rzutZGory(fs.readFileSync(zr), { ...m.sprite, uklad: m.uklad || null });
       const cel = path.join(KORZEN, m.sprite.plik);
       fs.writeFileSync(cel, await zapiszPng(r.w, r.h, r.rgba));
       console.log(`  sprite → ${m.sprite.plik}: ${r.w} × ${r.h} px (${m.sprite.pxNaJ} px/j.)`);
+      if (m.sprite.pusty) {
+        const p = rzutZGory(fs.readFileSync(zr), { ...m.sprite, uklad: m.uklad || null, bezObiektow: m.sprite.pusty.bezObiektow });
+        fs.writeFileSync(path.join(KORZEN, m.sprite.pusty.plik), await zapiszPng(p.w, p.h, p.rgba));
+        console.log(`  sprite (pusta ładownia) → ${m.sprite.pusty.plik}`);
+      }
       if (arg.includes('--sprite')) continue;
     } else if (arg.includes('--sprite')) continue;
     const { poziomy, raport } = await konwertuj(fs.readFileSync(zr), {
-      budzety: opcja('budzet0', null) ? [Number(opcja('budzet0', 0)), ...m.budzety.slice(1)] : m.budzety, kierunki: Number(opcja('kierunki', 96)), pelny: m.pelny === true, nazwa: m.zrodlo, log: console.log,
+      budzety: opcja('budzet0', null) ? [Number(opcja('budzet0', 0)), ...m.budzety.slice(1)] : m.budzety, kierunki: Number(opcja('kierunki', 96)), pelny: m.pelny === true, uklad: m.uklad || null, nazwa: m.zrodlo, log: console.log,
       zamekBrzegow: { wolne: false, zamek: true, lod0: 'lod0' }[opcja('brzegi', 'wolne')] ?? false
     });
+    // poziomy z własnych plików źródłowych (wpis `zrodlaLod`: numer poziomu → nazwa pliku w folderze eksportu, bez .glb):
+    // te same kroki (układ, orientacja, widoczność), odchudzenie tylko gdy plik przekracza budżet poziomu
+    for (const [k, plik] of Object.entries(m.zrodlaLod || {})) {
+      const lod = Number(k), zl = path.join(path.dirname(zr), `${plik}.glb`);
+      if (!fs.existsSync(zl)) { console.warn(`  LOD${lod}: brak pliku ${zl} — poziom z odchudzania`); continue; }
+      const w = await konwertuj(fs.readFileSync(zl), {
+        budzety: m.budzety.map((b, i) => (i === lod ? b : Infinity)), kierunki: Number(opcja('kierunki', 96)), uklad: m.uklad || null, nazwa: m.zrodlo
+      });
+      poziomy[lod] = w.poziomy[lod];
+      poziomy[lod].raport.zrodloPlik = path.relative(KORZEN, zl).replace(/\\/g, '/');
+      raport.poziomy[lod] = poziomy[lod].raport;
+      console.log(`  LOD${lod} z pliku ${plik}.glb: widoczne ${w.raport.widoczne} z ${w.raport.poOrientacji}, błąd odchudzania ${poziomy[lod].raport.bladOdchudzania} j.`);
+    }
     for (const p of poziomy) {
       const cel = path.join(wyjscie, `${m.zrodlo}${p.raport.przyrostek}.glb`);
       fs.writeFileSync(cel, p.glb);

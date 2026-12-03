@@ -103,7 +103,9 @@ export function reactorModelParams(marker, pxToWorld) {
 // `node scripts/rdzenie-auto-ruchu.mjs` na prawdziwym kadłubie belkowym (nowy kadłub ruchu bez markera albo nowy
 // sprite → przeliczyć i wkleić; strażnik tests/reactorCoreProxy.test.mjs). Rozgrywka ich nie czyta.
 export const TRAFFIC_AUTO_CORE_MARKERS = Object.freeze({
-  megafreighter: Object.freeze({ x: -81.95, y: -24.1, r: 38.57 }),
+  // megafrachtowiec: sprite z rzutu modelu z Blendera (2026-12-03). Jawny marker pod kluczem `megafreighter` łapałby też
+  // moduły pociągu gracza (ten sam profil renderu) — zostaje automat (komora pod pokładem ładunkowym).
+  megafreighter: Object.freeze({ x: -22.5, y: 2.5, r: 60 }),
   service_tug: Object.freeze({ x: -93.51, y: 8.02, r: 21.37 }),
   pirate_frigate: Object.freeze({ x: -448.15, y: -31.12, r: 246.46 }),
   pirate_destroyer: Object.freeze({ x: -191.67, y: -5.11, r: 210.89 })

@@ -61,10 +61,14 @@ export const TRAFFIC_HULLS = Object.freeze({
   // Jeden sprite całego składu (2760 j.) — tyle, ile widać z daleka i w porcie. Awans do NPC (E6, 2026-10-26):
   // JEDEN kadłub na belkach z tego sprite'a (~8,7 tys. węzłów, budowa ~2,3 ms — scripts/koszt-kadluba-ruchu.mjs), nie
   // pociąg megafreighterTrain.js; mostek — wariant `sklad` strefy lokomotywy (resolveBridgeVariant).
+  // MODEL Z BLENDERA (megafrachtowiec TN, 2026-12-03): sprite to rzut modelu `megafrachtowiec-tn` z góry (płótno 2760 ×
+  // 400 j., 1 px/j. — scripts/statki-glb-gry.mjs), kadłub 2755 × 365 j. Pięć dysz MAIN jak na modelu: duża w osi i cztery
+  // w narożach rufy (górna i dolna na każdej burcie leżą w rzucie jedna nad drugą — markery rozsunięte o ±2 px, żeby
+  // każdy trafił w swoją oś, src/data/mainNozzleAxes.js). Dawny sprite składu (assets/megafreighter.png) zostaje w demach.
   megafreighter: Object.freeze({
-    sprite: new URL('../../assets/megafreighter.png', import.meta.url).href,
-    png: [1774, 887],
-    main: [[-822, -197, 60], [-822, -116, 60], [-848, -20, 66], [-822, 77, 60], [-822, 157, 60]]
+    sprite: new URL('../../assets/ships/megafrachtowiec-tn.png', import.meta.url).href,
+    png: [2760, 400],
+    main: [[-1372, 0, 116], [-1335, -120, 80], [-1335, -116, 80], [-1335, 116, 80], [-1335, 120, 80]]
   }),
   heavy_harvester: Object.freeze({
     sprite: new URL('../../assets/heavy_harvester.png', import.meta.url).href,
