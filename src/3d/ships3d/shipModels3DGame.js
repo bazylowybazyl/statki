@@ -655,8 +655,8 @@ let SHIP3D_ENV_INTENSITY = 3.5; // A/B 2026-09-30: 1,6 — kadłub za ciemny w �
  * Strojenie wyglądu (konsola / harness): env — siła mapy otoczenia materiałów okrętów; tone / dirt / ao — siły tonu
  * paneli, brudu i AO wspólnych grafów modeli (uniformy, bez przebudowy).
  */
-export function setShipModels3DLook({ env, tone, dirt, ao, grime, key, fill, spec, amb, self, grid, gridSun, gridGain, umbra, elev, aoDir, niebo, lamp, beams } = {}) {
-  setShipLightLook({ key, fill, spec, amb, self, grid, gridSun, gridGain, umbra, elev, aoDir });
+export function setShipModels3DLook({ env, tone, dirt, ao, grime, key, fill, spec, amb, aux, tint, self, grid, gridSun, gridGain, umbra, elev, aoDir, niebo, lamp, beams } = {}) {
+  setShipLightLook({ key, fill, spec, amb, aux, tint, self, grid, gridSun, gridGain, umbra, elev, aoDir });
   // światła własne modeli w siatce (shipModelLights3D.js): moc lamp pokładowych, moc reflektorów i lamp nawigacyjnych
   if (Number.isFinite(lamp) && lamp >= 0) SHIP_MODEL_LIGHTS.lamp = lamp;
   if (Number.isFinite(beams) && beams >= 0) SHIP_MODEL_LIGHTS.beams = beams;

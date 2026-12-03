@@ -140,3 +140,43 @@ planet, FG w każdej scenie 0%); k7-hala 0,15%, bitwa 0,09%, bitwa-blisko 0,23%,
 warp-przylot 0,04%, wraki 0,02%, wybuch 0,02%, pas-pole 1,96% — różnice leżą na kadłubach okrętów (w pas-pole flagowiec
 gracza z bliska: z dawną głębią poszarpane płyty, z nową czyste), skały, ring, hala K-7 i baza piratów bez zmian. Near
 przysunięty do płaszczyzny gry nie przyciął niczego w tych scenach.
+
+## 8. Barwa kadłuba, rdzeń i cienie: gra kontra demo (2026-12-04)
+
+Pytanie użytkownika po zestawieniu z § 5: „skąd różnica w kolorach kadłuba? w grze nie ma cieni?”, „rdzeń w demie ładnie
+świeci i ma inny odcień — może to wina ACES?”. Nie ACES: demo ma TEN SAM post co gra (bloom gry, `acesGry`, sRGB).
+
+Pomiar (jasne płyty Bellatora, średnia 40% najjaśniejszych pikseli kadru, sRGB 0…1; ten sam kadr 2560 × 1440):
+
+| | jasne płyty | uwagi |
+|---|---|---|
+| demo | 0,80 / 0,77 / 0,72 | |
+| gra, wariant D i paleta eksportu | 0,68 / 0,66 / 0,64 | ciemniej, różowawo (R − B 0,04 zamiast 0,08) |
+| gra, wygląd „demo” | 0,75 / 0,73 / 0,68 | 99. percentyl jasności 0,857 (demo 0,836) |
+
+Przyczyny i poprawki:
+
+1. PALETA. Gra brała barwy z materiałów eksportu Blendera (pancerz 0,60 / 0,545 / 0,445, rdzeń 0,05 / 0,3 / 1 × 4,4), demo
+   ma własną (`PALETA_TN`: pancerz #d0ccc4 = 0,631 / 0,604 / 0,552; rdzeń reaktora dostaje materiał okien #bfefff × 2,5 —
+   jasny cyjan, który po bloomie świeci biało-niebiesko). Paleta `TN` w `shipGlb.js` = paleta dema (rdzeń × 3,2).
+2. ŚWIATŁO. Demo: słońce 2,65 w barwie (1; 0,85; 0,66), neutralne niebo otoczenia jasne tylko od ~35° w górę, bez innych
+   świateł. Gra (wariant D): słońce 1,45 × 1,5 = 2,18, dawne niebo gry (granatowy gradient z pasem mgławicy) × 3,5 × 0,45,
+   niebieski AmbientLight Core3D i fioletowe światło kierunkowe 0x8b79ff — cienie i biel dostawały chłodny / różowy
+   odcień. Nowy domyślny wygląd `demo` (`SHIP_LIGHT_LOOKS.demo`, `shipEnvColorNode('demo')`): key 2,0, barwa słońca dema
+   (`SHIP_LIGHT_TINT`), niebo dema, `amb` = `aux` = 0. Wariant D: `?statkiSwiatlo=d`, dawny: `?statkiSwiatlo=0`.
+3. AO NA POKŁADZIE. AO z narzędzia na otwartym pokładzie między nadbudówkami to ~0,8 — wszystko było o ~20% ciemniejsze
+   (pomiar na flagowcu gracza: jasne płyty w skali sceny 0,378 z AO, tonem i zużyciem, 0,474 bez). `aoGain` 1,25
+   (`SHIP3D_SHADE`): AO użyte = min(1, AO × 1,25).
+4. CIENIE. Gra MA cień własny modeli (marsz po mapie wysokości, `hullSelfShadowNode`), ale: (a) kadr z § 5 miał słońce od
+   strony kamery — cienie padały za bryły (punkt harnessu 6,21 mln; 5,39 mln leży „nad” słońcem na ekranie); (b) okręty
+   floty rzucają na siebie smugi cienia w masce słońca (Bellator stał w smudze flagowca gracza — płyty 0,66 zamiast
+   0,72); (c) wieże gry cienia nie rzucają, a mapa wysokości ma komórkę 0,6 j. — drobne cienie krawędzi płyt są słabsze niż
+   z mapy cienia 4096 dema. Harness: `statki3d-gra.mjs --gleboko x,y` (kierunek słońca = od punktu do środka świata).
+   A/B cienia własnego (`?statkiCien=0`): 2,0% pikseli kadru różnych o więcej niż 16 / 255.
+
+Zrzuty: `.tmp/modele-gra/demo-kontra-gra-5.png` (demo u góry, gra u dołu), `cien-wlasny-ab.png`, `cien-koniec.png`
+(cień planety). Sonda świateł sceny i składników światła: `node scripts/webgpu/sonda-swiatla-okretow.mjs [--gleboko x,y]
+[--zrzuty katalog]`.
+
+Do reguły `modele-3d` (akapit „ŚWIATŁO MODELI”): domyślny wygląd to `demo` (światło i niebo dema, key 2,0, `amb` / `aux`
+0), wariant D pod `?statkiSwiatlo=d`; paleta `TN` = paleta dema; `aoGain` 1,25; `--gleboko x,y` w harnessie.

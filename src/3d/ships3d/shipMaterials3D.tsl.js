@@ -57,7 +57,11 @@ export const SHIP3D_SHADE = Object.freeze({
   tone: 0.2, dirt: 0.3, ao: 1, dirtColor: Object.freeze([0.30, 0.25, 0.18]),
   // ZUŻYCIE jak w demie dema/statki-3d (materialPancerza: brud w zagłębieniach z AO, plamy tonu 30–60 j., drobna
   // nierówność farby ~10 j.): `grime` — siła brudu zagłębień (0 — fabrycznie czysty), barwa brudu dema (PALETA_TN.grime)
-  grime: 1, grimeColor: Object.freeze([0.144, 0.109, 0.072])
+  grime: 1, grimeColor: Object.freeze([0.144, 0.109, 0.072]),
+  // AO z narzędzia (część nieba widziana z wierzchołka, ważona cosinusem) na otwartym pokładzie między nadbudówkami
+  // i barbetami wynosi ~0,8, nie 1 — bez wzmocnienia cały pokład był o ~20% ciemniejszy niż w demie (pomiar 2026-12-03,
+  // docs/AUDYT-glebia-modeli-2026-12-03.md § 8). AO użyte = min(1, AO × aoGain): pokład ≈ 1, zakamarki zostają ciemne.
+  aoGain: 1.25
 });
 
 /** Paleta w postaci danych (eksport GLB, testy). */
@@ -119,7 +123,8 @@ export function createShipMaterial(o = {}) {
     tone: uniform(o.tone ?? SHIP3D_SHADE.tone),  // siła tonu panelu (aShade.x): barwa × (1 + ton · tone)
     dirt: uniform(o.dirt ?? SHIP3D_SHADE.dirt),  // brud paneli o ciemnym tonie (mieszanie do barwy brudu)
     ao: uniform(o.ao ?? SHIP3D_SHADE.ao),        // siła AO (aShade.y) w świetle pośrednim: 0 — bez AO
-    grime: uniform(o.grime ?? SHIP3D_SHADE.grime) // zużycie: brud w zagłębieniach (AO) i plamy tonu; 0 — czysta farba
+    grime: uniform(o.grime ?? SHIP3D_SHADE.grime), // zużycie: brud w zagłębieniach (AO) i plamy tonu; 0 — czysta farba
+    aoGain: uniform(o.aoGain ?? SHIP3D_SHADE.aoGain) // wzmocnienie AO z pliku: min(1, AO × aoGain)
   };
 
   // Paleta okrętu: domyślna + nadpisania (o.palette: { [SHIP3D_MAT]: { color, rough, metal, … } }) —
@@ -160,7 +165,8 @@ export function createShipMaterial(o = {}) {
   const palColor0 = colors.element(pid).mul(tint).mul(seamK.mul(0.42).oneMinus());
   // Ton panelu (Cycles: baza × (1 + ton · 0,17), panele o tonie < −0,25 mieszane do brudu do 30%; smoothstep z
   // rosnącymi krawędziami na −ton — pułapka 6) i AO światła pośredniego.
-  const shade = o.shade ? attribute('aShade', 'vec2') : null;
+  const shade0 = o.shade ? attribute('aShade', 'vec2') : null;
+  const shade = shade0 ? vec2(shade0.x, min(shade0.y.mul(u.aoGain), 1.0)) : null;
   const palTone = shade
     ? mix(palColor0.mul(shade.x.mul(u.tone).add(1.0)), vec3(SHIP3D_SHADE.dirtColor[0], SHIP3D_SHADE.dirtColor[1], SHIP3D_SHADE.dirtColor[2]),
       smoothstep(0.25, 1.0, shade.x.negate()).mul(u.dirt))

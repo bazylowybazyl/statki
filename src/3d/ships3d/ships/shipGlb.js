@@ -231,25 +231,29 @@ export function linearToSrgbHex(rgb) {
 const solid = (lin, rough, metal) => ({ color: linearToSrgbHex(lin), rough, metal, emissive: '#000000', power: 0, seams: 0 });
 const light = (lin, power) => ({ color: '#0a0a0a', rough: 0.3, metal: 0, emissive: linearToSrgbHex(lin), power, seams: 0 });
 
-// Biel floty Terra Novy (wzorzec stylu: pancernik Bellator, eksport 2026-12-01).
+// Biel floty Terra Novy — paleta DEMA statki-3d (dema/statki-3d/gen/kontrakt.js: PALETA_TN i MATERIALY; 2026-12-03,
+// zgłoszenie użytkownika po zestawieniu gra kontra demo: „skąd różnica w kolorach kadłuba?”, „rdzeń w demie ładnie świeci
+// i ma inny odcień”). Do 2026-12-03 barwy szły z materiałów eksportu Blendera (pancerz 0,60 / 0,545 / 0,445 — żółtszy beż,
+// rdzeń czysto niebieski 0,05 / 0,3 / 1): w świetle gry dawały różowawą, ciemniejszą biel niż demo. Rdzeń reaktora w demie
+// dostaje materiał okien (najbliższy klucz emisji) — jasny cyjan, który po bloomie świeci biało-niebiesko.
 const TN = {
-  [M.PAINT]: solid([0.6, 0.545, 0.445], 0.5, 0),
-  [M.BRIGHT]: solid([0.63, 0.575, 0.475], 0.5, 0),
-  [M.PANEL]: solid([0.34, 0.3, 0.25], 0.6, 0),
-  [M.DARK]: solid([0.07, 0.066, 0.06], 0.58, 0.6),
-  [M.STEEL]: solid([0.4, 0.38, 0.35], 0.5, 0.6),
-  [M.METAL]: solid([0.11, 0.1, 0.095], 0.45, 0.75),
-  [M.TRIM]: solid([0.2, 0.098, 0.052], 0.5, 0.9),
+  [M.PAINT]: solid([0.631, 0.604, 0.552], 0.62, 0),        // #d0ccc4 płyty pancerza
+  [M.BRIGHT]: solid([0.687, 0.665, 0.617], 0.58, 0),       // #d8d5ce nadbudówki
+  [M.PANEL]: solid([0.216, 0.191, 0.153], 0.68, 0.15),     // kopuły, pas malowany, fartuchy
+  [M.DARK]: solid([0.117, 0.102, 0.084], 0.7, 0.3),        // dno i ściany rowów (maszynownia); napisy i godła
+  [M.STEEL]: solid([0.361, 0.337, 0.292], 0.5, 0.75),      // #a29d93 jasne rury, obejmy
+  [M.METAL]: solid([0.107, 0.102, 0.098], 0.5, 0.75),      // ciemne rury, beczki silników
+  [M.TRIM]: solid([0.242, 0.114, 0.058], 0.45, 1),         // rury miedziane
   [M.HANGAR]: solid([0.3, 0.21, 0.02], 0.55, 0),
   // lakier kontenerów (SHIP_GLB_MATERIAL_SLOT: kontenerJasny / kontenerBialy) — barwy eksportu
   [M.GLASS]: solid([0.6, 0.6, 0.585], 0.55, 0.05),
   [M.E_MAGENTA]: solid([0.8, 0.795, 0.775], 0.5, 0.05),
-  [M.E_WINDOW]: light([0.8, 0.9, 1], 2.6),
-  [M.E_WHITE]: light([1, 0.96, 0.88], 3.6),
-  [M.E_RED]: light([1, 0.08, 0.04], 4.2),
-  [M.E_MINT]: light([0.1, 1, 0.22], 3.8),
+  [M.E_WINDOW]: light([0.521, 0.863, 1], 2.5),             // #bfefff okna
+  [M.E_WHITE]: light([1, 0.93, 0.8], 3.6),
+  [M.E_RED]: light([1, 0.07, 0.04], 4.2),
+  [M.E_MINT]: light([0.08, 1, 0.22], 3.8),
   [M.E_AMBER]: light([1, 0.5, 0.18], 5.5),
-  [M.E_CYAN]: light([0.05, 0.3, 1], 4.4),
+  [M.E_CYAN]: light([0.521, 0.863, 1], 3.2),               // rdzeń reaktora: jasny cyjan jak okna dema, mocniej (bloom)
   [M.E_TURQ]: light([0.15, 1, 0.53], 4.5),
   [M.E_ICE]: light([0.2, 0.6, 1], 2.2)
 };

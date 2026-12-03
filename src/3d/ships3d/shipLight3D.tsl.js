@@ -58,10 +58,20 @@ import { EFFECT_FLASH_RATIO, hullEffectAtt } from '../hullLighting.tsl.js';
 // umbra — część światła pośredniego w PEŁNYM cieniu planety (1 = dawne wypełnienie, 0 = czerń), grid — światła siatki
 // na modelach (bramka), gridSun — ich siła w pełnym słońcu (0 = tylko w cieniu), gridGain — mnożnik świateł siatki
 // na modelach.
+// `demo` (2026-12-03, zgłoszenie użytkownika po zestawieniu gra kontra dema/statki-3d.html: „skąd różnica w kolorach
+// kadłuba? w grze nie ma cieni?”) — światło dema na modelach gry (NASTAWY_SCENY, dema/statki-3d/obraz/scena.js): słońce
+// 2,65 w barwie (1; 0,85; 0,66) — gra ma 1,45 × 0xffeedd, stąd key 1,83 i `SHIP_LIGHT_TINT.demo`; niebo otoczenia dema
+// (jasna, lekko ciepła czasza od ~35° w górę, ciemny spód — `shipEnvColorNode('demo')`, radiancje już podzielone przez
+// siłę mapy okrętów 3,5, więc fill = spec = 1); bez niebieskiego AmbientLight i fioletowego wypełnienia Core3D (amb, aux
+// = 0 — farbowały cienie i dawały różowy odcień bieli). aux — mnożnik pozostałych świateł sceny (kierunkowe bez mapy
+// cienia, punktowe).
 export const SHIP_LIGHT_LOOKS = Object.freeze({
-  gra: Object.freeze({ key: 1, fill: 1, spec: 1, amb: 1, self: 0, elev: 0, aoDir: 0, umbra: 1, grid: 0, gridSun: 0, gridGain: 1 }),
-  cycles: Object.freeze({ key: 1.5, fill: 0.45, spec: 1.5, amb: 0.45, self: 1, elev: 0.61, aoDir: 0.6, umbra: 0, grid: 1, gridSun: 0, gridGain: 1 })
+  gra: Object.freeze({ key: 1, fill: 1, spec: 1, amb: 1, aux: 1, self: 0, elev: 0, aoDir: 0, umbra: 1, grid: 0, gridSun: 0, gridGain: 1 }),
+  cycles: Object.freeze({ key: 1.5, fill: 0.45, spec: 1.5, amb: 0.45, aux: 1, self: 1, elev: 0.61, aoDir: 0.6, umbra: 0, grid: 1, gridSun: 0, gridGain: 1 }),
+  demo: Object.freeze({ key: 2.0, fill: 1, spec: 1, amb: 0, aux: 0, self: 1, elev: 0.593, aoDir: 0.6, umbra: 0, grid: 1, gridSun: 0, gridGain: 1 })
 });
+/** Barwa słońca na modelach względem słońca gry (mnożnik RGB): demo — słońce dema (1; 0,85; 0,66) / słońce gry 0xffeedd. */
+export const SHIP_LIGHT_TINT = Object.freeze({ gra: Object.freeze([1, 1, 1]), cycles: Object.freeze([1, 1, 1]), demo: Object.freeze([1, 0.994, 0.913]) });
 
 function flag(name) {
   try {
@@ -76,9 +86,12 @@ const _q = {
   swiatlo: flag('statkiSwiatlo'), niebo: flag('statkiNiebo'), cien: flag('statkiCien'), siatka: flag('statkiSiatka'),
   umbra: flag('statkiUmbra')
 };
-// Domyślnie wygląd „cycles” (wariant D audytu, decyzja użytkownika 2026-12-03: „D lepiej wygląda”); ?statkiSwiatlo=0 —
-// dawny wygląd (mnożniki 1, bez cienia własnego, słońce gry), obraz jak przed zmianą.
-const _start = { ...(_q.swiatlo === '0' ? SHIP_LIGHT_LOOKS.gra : SHIP_LIGHT_LOOKS.cycles) };
+// Domyślnie wygląd „demo” (światło dema statki-3d — cel użytkownika 2026-12-03: „odtworzenie grafiki z dema w grze”);
+// ?statkiSwiatlo=d — wariant D audytu („cycles”, domyślny do 2026-12-03), ?statkiSwiatlo=0 — dawny wygląd (mnożniki 1, bez
+// cienia własnego, słońce gry).
+const _lookName = _q.swiatlo === '0' ? 'gra' : _q.swiatlo === 'd' ? 'cycles' : 'demo';
+export const SHIP_LIGHT_LOOK_START = _lookName;
+const _start = { ...SHIP_LIGHT_LOOKS[_lookName] };
 if (_q.cien === '1') _start.self = 1;
 else if (_q.cien === '0') _start.self = 0;
 // światła siatki na modelach: 0 — wcale, 1 — także w słońcu; bez flagi — wg wyglądu (cycles: tylko w cieniu)
@@ -90,7 +103,8 @@ if (_q.umbra !== null && _q.umbra !== '' && Number.isFinite(Number(_q.umbra))) _
 /** Niebo odbić mapy otoczenia okrętów: 'gra' (dawne) albo 'blender'. */
 // Domyślnie dawne niebo: wariant D oceniony przez użytkownika miał dawną mapę otoczenia (przełączanie nieba w biegu w narzędziu
 // nie działało). Niebo Blendera — tylko ?statkiNiebo=1 (próba, obrazu jeszcze nikt nie ocenił).
-export const SHIP_ENV_SKY = _q.niebo === '1' ? 'blender' : 'gra';
+// Wygląd „demo” ma niebo dema ('demo'); ?statkiNiebo=0 — dawne niebo gry także w wyglądzie „demo”.
+export const SHIP_ENV_SKY = _q.niebo === '1' ? 'blender' : _q.niebo === '0' ? 'gra' : _lookName === 'demo' ? 'demo' : 'gra';
 
 const shared = (v) => uniform(v).setGroup(renderGroup);
 /** Wspólne uniformy światła modeli (grupa renderu — jeden zapis na render dla wszystkich materiałów). */
@@ -99,6 +113,8 @@ export const shipLightUniforms = Object.freeze({
   fill: shared(_start.fill),
   spec: shared(_start.spec),
   amb: shared(_start.amb),
+  aux: shared(_start.aux),
+  tint: shared(new THREE.Vector3(...SHIP_LIGHT_TINT[_lookName])),
   self: shared(_start.self),
   grid: shared(_start.grid),
   gridSun: shared(_start.gridSun),
@@ -107,7 +123,7 @@ export const shipLightUniforms = Object.freeze({
   elev: shared(_start.elev),
   aoDir: shared(_start.aoDir)
 });
-const LOOK_KEYS = ['key', 'fill', 'spec', 'amb', 'self', 'grid', 'gridSun', 'gridGain', 'umbra', 'elev', 'aoDir'];
+const LOOK_KEYS = ['key', 'fill', 'spec', 'amb', 'aux', 'self', 'grid', 'gridSun', 'gridGain', 'umbra', 'elev', 'aoDir'];
 
 /** Strojenie (konsola / harness): wartości, które podano; zwraca stan. */
 export function setShipLightLook(o = {}) {
@@ -115,12 +131,13 @@ export function setShipLightLook(o = {}) {
     const v = o[k];
     if (Number.isFinite(v) && v >= 0) shipLightUniforms[k].value = v;
   }
+  if (Array.isArray(o.tint) && o.tint.length === 3 && o.tint.every((v) => Number.isFinite(v) && v >= 0)) shipLightUniforms.tint.value.set(o.tint[0], o.tint[1], o.tint[2]);
   return shipLightLook();
 }
 export function shipLightLook() {
   const U = shipLightUniforms;
   return {
-    key: U.key.value, fill: U.fill.value, spec: U.spec.value, amb: U.amb.value, self: U.self.value, grid: U.grid.value,
+    key: U.key.value, fill: U.fill.value, spec: U.spec.value, amb: U.amb.value, aux: U.aux.value, tint: U.tint.value.toArray(), self: U.self.value, grid: U.grid.value,
     gridSun: U.gridSun.value, gridGain: U.gridGain.value, umbra: U.umbra.value, elev: U.elev.value, aoDir: U.aoDir.value,
     niebo: SHIP_ENV_SKY
   };
@@ -182,7 +199,7 @@ function wrapModel(model, selfShadow, aoNode, vis, day) {
     model.direct = function shipLightDirect(input, builder) {
       const ln = input.lightNode;
       if (isGameSun(ln)) {
-        let c = input.lightColor.mul(U.key);
+        let c = input.lightColor.mul(U.key).mul(U.tint);
         if (selfShadow) c = c.mul(selfShadow);
         if (aoNode) c = c.mul(mix(float(1.0), aoNode, U.aoDir));
         input.lightColor = c;
@@ -202,6 +219,9 @@ function wrapModel(model, selfShadow, aoNode, vis, day) {
         }
         // zmienna w ciele pętli: rozproszone i połysk modelu czytają tę samą wartość
         input.lightColor = c.mul(mix(float(1.0), U.gridSun, day)).mul(U.gridGain).toVar();
+      } else if (ln && ln.light && (ln.light.isDirectionalLight === true || ln.light.isPointLight === true)) {
+        // pozostałe światła sceny (fioletowe wypełnienie Core3D, światło rdzenia): × aux — w wyglądzie „demo” zgaszone
+        input.lightColor = input.lightColor.mul(U.aux);
       }
       return direct.call(this, input, builder);
     };
@@ -278,6 +298,18 @@ export function applyShipLighting(mat, { selfShadow = null, grid = true } = {}) 
  * 'gra' — dawny gradient z pasem mgławicy i ciepłą plamą; 'blender' — promienie połysku scen Blendera.
  */
 export function shipEnvColorNode(sky = SHIP_ENV_SKY) {
+  if (sky === 'demo') {
+    // Niebo dema statki-3d (NASTAWY_SCENY: nieboZenit, nieboSpod, nieboHoryzont) bez łuny słońca (mapa gry nie obraca się
+    // za słońcem): jasna, lekko ciepła czasza od ~35° w górę, horyzont i spód ciemne — pokład w cieniu trzyma 35–40%
+    // pokładu w słońcu, ściana odwrócona ~19%. ÷ 3,5: siła mapy okrętów (envMapIntensity) mnoży rozproszone i odbicia.
+    return Fn(() => {
+      const d = normalize(positionLocal);
+      const up = d.z.mul(0.5).add(0.5);
+      const base = mix(vec3(0.022, 0.021, 0.02), vec3(0.55, 0.52, 0.475), smoothstep(0.55, 0.95, up));
+      const spod = vec3(0.016, 0.016, 0.017).mul(smoothstep(0.1, 0.9, up.oneMinus()));
+      return base.add(spod).div(3.5);
+    })();
+  }
   if (sky === 'blender') {
     return Fn(() => {
       const d = normalize(positionLocal);

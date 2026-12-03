@@ -47,21 +47,31 @@ function skinGeometry() {
   return g;
 }
 
-test('domyślnie wariant D (decyzja 2026-12-03): proporcja Cycles, cień własny, słońce 35°, dawne niebo; dawny wygląd pod ?statkiSwiatlo=0', () => {
+test('domyślnie wygląd „demo” (światło dema statki-3d, 2026-12-03): słońce 2,65 w barwie dema, niebo dema, cień własny; wariant D pod ?statkiSwiatlo=d, dawny pod =0', () => {
   const s = L.shipLightLook();
+  const W = L.SHIP_LIGHT_LOOKS.demo;
   const D = L.SHIP_LIGHT_LOOKS.cycles;
-  assert.deepEqual([s.key, s.fill, s.spec, s.amb, s.self, s.elev, s.aoDir], [D.key, D.fill, D.spec, D.amb, D.self, D.elev, D.aoDir]);
+  assert.equal(L.SHIP_LIGHT_LOOK_START, 'demo');
+  assert.deepEqual([s.key, s.fill, s.spec, s.amb, s.aux, s.self, s.elev, s.aoDir], [W.key, W.fill, W.spec, W.amb, W.aux, W.self, W.elev, W.aoDir]);
+  // słońce na modelach = słońce dema: moc gry 1,45 × key w pasie 2,65–3,0 (dema 2,65 + wyrównanie zużycia pancerza), barwa
+  // (1; 0,85; 0,66) względem 0xffeedd gry; niebo otoczenia dema ma radiancje ÷ 3,5 (siła mapy okrętów), więc fill = spec = 1
+  assert.ok(1.45 * W.key >= 2.65 - 1e-9 && 1.45 * W.key <= 3.0, `słońce na modelach ${1.45 * W.key}`);
+  const sunGame = [1, 0.855, 0.723];
+  for (let k = 0; k < 3; k++) assert.ok(Math.abs(sunGame[k] * s.tint[k] - [1, 0.85, 0.66][k]) < 0.01, `barwa słońca ${k}`);
+  assert.deepEqual([W.fill, W.spec, W.amb, W.aux], [1, 1, 0, 0], 'bez niebieskiego otoczenia i fioletowego wypełnienia Core3D');
   // cień planety = czerń (decyzja 2026-12-03): w pełnym cieniu światła pośredniego nie ma, światła siatki (własne
   // lampy, efekty) tylko w cieniu — w słońcu obraz bez zmian
   assert.deepEqual([s.umbra, s.grid, s.gridSun], [0, 1, 0]);
-  assert.equal(L.SHIP_ENV_SKY, 'gra', 'niebo Blendera tylko ?statkiNiebo=1');
-  assert.ok(D.self === 1 && Math.abs(D.elev - 0.61) < 1e-9 && D.key > 1 && D.fill < 1);
+  assert.equal(L.SHIP_ENV_SKY, 'demo', 'niebo dema; dawne ?statkiNiebo=0, Blendera ?statkiNiebo=1');
+  // wariant D audytu (?statkiSwiatlo=d) zostaje jak oceniony
+  assert.ok(D.self === 1 && Math.abs(D.elev - 0.61) < 1e-9 && D.key === 1.5 && D.fill === 0.45 && D.aux === 1);
+  assert.deepEqual([...L.SHIP_LIGHT_TINT.cycles], [1, 1, 1]);
   // dawny wygląd (?statkiSwiatlo=0): mnożniki 1, wypełnienie w cieniu planety jak było, bez świateł siatki
-  assert.deepEqual({ ...L.SHIP_LIGHT_LOOKS.gra }, { key: 1, fill: 1, spec: 1, amb: 1, self: 0, elev: 0, aoDir: 0, umbra: 1, grid: 0, gridSun: 0, gridGain: 1 });
+  assert.deepEqual({ ...L.SHIP_LIGHT_LOOKS.gra }, { key: 1, fill: 1, spec: 1, amb: 1, aux: 1, self: 0, elev: 0, aoDir: 0, umbra: 1, grid: 0, gridSun: 0, gridGain: 1 });
   // strojenie bez przebudowy: uniformy grupy renderu
   const prev = L.shipLightLook();
   L.setShipLightLook({ key: 2, fill: 0.5, self: 1, spec: -1, umbra: 0.25, gridSun: 1 });
-  assert.deepEqual([L.shipLightUniforms.key.value, L.shipLightUniforms.fill.value, L.shipLightUniforms.self.value, L.shipLightUniforms.spec.value], [2, 0.5, 1, D.spec], "spec −1 odrzucone");
+  assert.deepEqual([L.shipLightUniforms.key.value, L.shipLightUniforms.fill.value, L.shipLightUniforms.self.value, L.shipLightUniforms.spec.value], [2, 0.5, 1, W.spec], "spec −1 odrzucone");
   assert.deepEqual([L.shipLightUniforms.umbra.value, L.shipLightUniforms.gridSun.value], [0.25, 1]);
   L.setShipLightLook(prev);
   assert.deepEqual(L.shipLightLook(), prev);
@@ -85,7 +95,8 @@ test('mapa wysokości → tekstura R16F: puste komórki nisko, prostokąt uv na 
   assert.equal(L.hullHeightTexture(null), null);
 });
 
-test('niebo odbić: dwa warianty kuli otoczenia (dawne i scen Blendera)', () => {
+test('niebo odbić: warianty kuli otoczenia (dema, dawne i scen Blendera)', () => {
+  assert.ok(L.shipEnvColorNode('demo').isNode);
   assert.ok(L.shipEnvColorNode('gra').isNode);
   assert.ok(L.shipEnvColorNode('blender').isNode);
 });

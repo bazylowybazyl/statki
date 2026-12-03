@@ -120,7 +120,15 @@ try {
   report.syncStart = { strona: await syncPage(), worker: syncWorker() };
   // --gleboko 1: gracz w głębi przestrzeni, w słońcu (bez flagi: start przy Ziemi, w cieniu planety — czarny kadłub i światła
   // własne); punkt jak swiatlo-okretow-gra.mjs i koszt-klatki --scena kosmos
-  if (args.gleboko) { await ev('(() => { window.DevScene.teleport(6210000, 5390000, 0); return true; })()'); await ev('window.__harness.step(30).then(() => true)'); }
+  // `--gleboko x,y` — własny punkt: kierunek słońca na okrętach = od punktu do słońca (środek świata 6 000 000, 6 000 000;
+  // y gry rośnie w dół ekranu). Punkt domyślny ma słońce od strony kamery (cienie padają za bryły, obraz płaski);
+  // `--gleboko 6400000,6500000` — słońce z lewej-góry kadru jak w demie statki-3d (cienie ku kamerze).
+  if (args.gleboko) {
+    const g = String(args.gleboko).split(',').map(Number);
+    const gx = Number.isFinite(g[0]) && g.length === 2 ? g[0] : 6210000, gy = Number.isFinite(g[1]) && g.length === 2 ? g[1] : 5390000;
+    await ev(`(() => { window.DevScene.teleport(${gx}, ${gy}, 0); return true; })()`);
+    await ev('window.__harness.step(30).then(() => true)');
+  }
   // Flota: Terra Nova (niebiescy sojusznicy) i piraci — każda klasa, w rzędach obok gracza.
   report.spawn = await ev(`(async () => {
     const s = window.ship; const errs = []; const out = {};
