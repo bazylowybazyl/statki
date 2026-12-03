@@ -171,8 +171,20 @@ export function fogCacheSizeFor(bufW, bufH, step = FOG_CACHE_STEP) {
 }
 
 /**
+ * Kamery 3D: sinus kąta promienia do płaszczyzny gry, od którego mgła ma pełną siłę (~12,7°); niżej gaśnie do zera.
+ * Kamera zza myśliwca leci najwyżej ~650 j. od płaszczyzny: granica wzroku 3 km leży pod kątem ~12° (mgła pełna),
+ * 6 km — ~6° (~45%), 15 km — ~2,5° (~10%) — daleka mgła to lekka poświata przy horyzoncie, nie pas przez kadr.
+ */
+export const FOG_PERSP_GRAZE = 0.22;
+
+/**
  * Punkt świata piksela względem kamery — kamera z góry: px od środka / zoom; kamery 3D: promień ∩ płaszczyzna gry.
- * Zwraca { rel, seen } (var). Wspólne dla „uber” i kernela pamięci szumu (ten sam ciąg działań).
+ * Zwraca { rel, sky, amt } (var). Wspólne dla „uber” i kernela pamięci szumu (ten sam ciąg działań).
+ *   sky — 1, gdy promień kamery 3D nie trafia w płaszczyznę gry (niebo): bez mgły (mgła wojny leży na płaszczyźnie gry,
+ *         nie na niebie — kamera zza myśliwca patrzy wzdłuż płaszczyzny i połowa kadru to niebo);
+ *   amt — mnożnik mgły 0…1: promień ślizgający się po płaszczyźnie (przy horyzoncie) gasi mgłę łagodnie do czystego nieba
+ *         (FOG_PERSP_GRAZE), kamera z góry — 1.
+ * Oko kamery 3D bywa POD płaszczyzną gry (maszyna leci w pasie ±600 j.): przecięcie liczone z wysokości ze znakiem.
  */
 function fogRelPoint(U, flatPx, uvTex, persp) {
   // px od środka (y w górę) → osie sceny: kamera three obrócona o −roll (obrót kadru — hipercruise)
@@ -181,23 +193,30 @@ function fogRelPoint(U, flatPx, uvTex, persp) {
     p.x.mul(U.uFogRot.x).sub(p.y.mul(U.uFogRot.y)),
     p.x.mul(U.uFogRot.y).add(p.y.mul(U.uFogRot.x))
   ).toVar('fogRel');
-  const seen = float(1.0).toVar('fogSeen');
+  const sky = float(0.0).toVar('fogSky');
+  const amt = float(1.0).toVar('fogGraze');
   if (persp) {
     If(U.uFogPersp.greaterThan(0.5), () => {
       const ndc = vec2(uvTex.x.mul(2.0).sub(1.0), float(1.0).sub(uvTex.y.mul(2.0)));
       const p = U.uFogInv.mul(vec4(ndc, 1.0, 1.0)).toVar('fogRay');
       const dir = p.xyz.div(p.w).toVar('fogDir');
-      If(dir.z.lessThan(-1.0e-6), () => {
-        rel.assign(dir.xy.mul(U.uFogCamZ.div(dir.z.negate())));
+      // promień oko → płaszczyzna gry (z = 0): t = −z_oka / dir.z; trafia, gdy t > 0 (oko nad płaszczyzną i promień
+      // w dół albo oko pod nią i promień w górę)
+      const dz = select(abs(dir.z).greaterThan(1.0e-6), dir.z, float(1.0e-6)).toVar('fogDz');
+      const t = U.uFogCamZ.negate().div(dz).toVar('fogT');
+      If(t.greaterThan(0.0), () => {
+        rel.assign(dir.xy.mul(t));
+        amt.assign(smoothstep(0.0, float(FOG_PERSP_GRAZE), abs(dir.z).div(max(length(dir), 1.0e-6))));
       }).Else(() => {
-        // nad horyzontem: płaszczyzna gry nieosiągalna — pełna mgła nieba
-        seen.assign(0.0);
+        // niebo: płaszczyzna gry nieosiągalna — bez mgły
+        sky.assign(1.0);
+        amt.assign(0.0);
         rel.assign(vec2(1.0e6, 1.0e6));
       });
     });
   }
   rel.assign(clamp(rel, vec2(-2.0e6), vec2(2.0e6)));
-  return { rel, seen };
+  return { rel, sky, amt };
 }
 
 /**
@@ -341,12 +360,12 @@ const c3 = (a) => vec3(a[0], a[1], a[2]);
 export function applyFogOfWar(U, sceneColor, uvTex, flatPx, look = FOG_POST_LOOK) {
   If(U.uFogOn.greaterThan(0.5), () => {
     // Punkt świata piksela względem kamery (osie sceny: x w prawo, y w górę), j. świata.
-    const { rel, seen } = fogRelPoint(U, flatPx, uvTex, true);
+    const { rel, sky, amt } = fogRelPoint(U, flatPx, uvTex, true);
 
     // Najgłębsze wejście w któryś krąg wzroku: s = (r − d) / brzeg (0 = granica, ≥ 1 = czysto).
     const sMax = fogCircles(U, rel);
-    // select, nie mix: mix(−1e9, s, 1) = −1e9 + (s + 1e9)·1 w float32 gubi s (ulp przy 1e9 = 64)
-    sMax.assign(select(seen.greaterThan(0.5), sMax, float(-1.0e9)));
+    // niebo kamery 3D: czysto (gałąź mgły pominięta). select, nie mix: mix(s, 1e9, 0) w float32 gubi s (ulp przy 1e9 = 64)
+    sMax.assign(select(sky.greaterThan(0.5), float(1.0e9), sMax));
 
     If(sMax.lessThan(FOG_CLEAR_S), () => {
       const { relN, massDense, massCore, massRing } = fogMasses(U, rel);
@@ -382,7 +401,7 @@ export function applyFogOfWar(U, sceneColor, uvTex, flatPx, look = FOG_POST_LOOK
 
       // Brzeg poszarpany: chmury przesuwają granicę o ~pół pasma, smugi wpuszczają w krąg jęzory.
       const vis = smoothstep(0.0, 1.0, sMax.add(cloud.sub(0.5).mul(1.1)).add(detail.sub(0.5).mul(1.6))).toVar('fogVis');
-      const f = float(1.0).sub(vis).toVar('fogAmt');
+      const f = float(1.0).sub(vis).mul(amt).toVar('fogAmt');
 
       If(f.greaterThan(0.0005), () => {
         const col = sceneColor.rgb;
