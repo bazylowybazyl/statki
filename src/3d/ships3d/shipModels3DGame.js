@@ -217,6 +217,7 @@ function _sharedBase(deck, skin) {
   if (b) return b;
   const o = {
     palettes: SHARED_PALETTES,
+    shade: true, ..._shadeLook,
     paletteIndex: uniform(0).onObjectUpdate((frame) => frame.material?.uniforms?.palIndex?.value || 0),
     name: `okręt 3D${deck ? ' (pokład' + (skin ? ', skóra)' : ')') : (skin ? ' (skóra)' : '')}`
   };
@@ -252,6 +253,27 @@ function sharedModelMaterial(palette, skin, deck = null, deckN = null) {
   return mat;
 }
 
+// TON I AO MODELI (atrybut `aShade`: x — ton panelu, y — AO; shipMaterials3D.tsl.js, o.shade): wspólne grafy modeli
+// go czytają, więc MA GO każda geometria rysowana nimi (brak atrybutu = stała w WGSL = inny pipeline). Modele z Blendera
+// — z COLOR_0 pliku (shipGlb.js), dawne modele z budowniczego — (0, 1): obraz jak bez atrybutu.
+function withShade(geo) {
+  if (geo && !geo.attributes.aShade) {
+    const n = geo.attributes.position.count;
+    const a = new Float32Array(n * 2);
+    for (let i = 1; i < a.length; i += 2) a[i] = 1;
+    geo.setAttribute('aShade', new THREE.BufferAttribute(a, 2));
+  }
+  return geo;
+}
+// Siły tonu, brudu i AO (A/B: `?statkiTon=0` — bez tonu i brudu, `?statkiAo=0` — bez AO; konsola strony:
+// setShipModels3DLook({ tone, dirt, ao })) — wartości startowe wspólnych grafów.
+const _shadeLook = {};
+try {
+  const q = RenderWorld.pageSearch ? new URLSearchParams(RenderWorld.pageSearch) : null;
+  if (q && q.get('statkiTon') === '0') { _shadeLook.tone = 0; _shadeLook.dirt = 0; }
+  if (q && q.get('statkiAo') === '0') _shadeLook.ao = 0;
+} catch (e) { /* bez adresu */ }
+
 // Model z pliku GLB, którego plik jeszcze idzie (worker przed `prepare`, strona przed startGame): zasób niegotowy, NIE
 // zapamiętany — po dojściu pliku model zbuduje się z GLB (bez tego zostałby dawny model do końca sesji).
 const _glbPending = Object.freeze({ ready: false, pending: true });
@@ -267,7 +289,7 @@ function modelAssets(id) {
   try {
     // rcs: false — dysze SIDE rysuje partia dysz (thrusterBatch3D.js), nie nieruchome skrzynki w bryle kadłuba
     m.hull = buildShip3D(id, { rcs: false });
-    m.geometry = m.hull.builder.toGeometry(THREE, m.hull.scale);
+    m.geometry = withShade(m.hull.builder.toGeometry(THREE, m.hull.scale));
     m.geometry.computeBoundingSphere();
     m.geometry.computeBoundingBox();
     m.minZ = m.geometry.boundingBox.min.z;
@@ -275,7 +297,7 @@ function modelAssets(id) {
     // Poziomy szczegółów modelu z Blendera (shipGlb.js): geometria sztywna każdego poziomu (LOD0 = m.geometry) i długość
     // modelu [j. modelu] do wyboru poziomu wg ekranu.
     if (m.hull.lodBuilders && m.hull.lodBuilders.length > 1) {
-      m.lodGeo = m.hull.lodBuilders.map((b, k) => (k === 0 ? m.geometry : b.toGeometry(THREE, m.hull.scale)));
+      m.lodGeo = m.hull.lodBuilders.map((b, k) => (k === 0 ? m.geometry : withShade(b.toGeometry(THREE, m.hull.scale))));
       m.lenModel = m.geometry.boundingBox.max.x - m.geometry.boundingBox.min.x;
       addFullGeometry(m);
     }
@@ -286,9 +308,9 @@ function modelAssets(id) {
   }
   // Materiał bez tekstury od razu (bryła widoczna), pokład ze sprite'a po wczytaniu obrazu.
   m.material = sharedModelMaterial(m.hull.palette, false)
-    || gameMaterial(createShipMaterial({ palette: m.hull.palette || null, name: `okręt 3D ${id}` }));
+    || gameMaterial(createShipMaterial({ palette: m.hull.palette || null, shade: true, ..._shadeLook, name: `okręt 3D ${id}` }));
   m.skinMaterial = sharedModelMaterial(m.hull.palette, true)
-    || gameMaterial(makeHullSkinMaterial(createShipMaterial({ palette: m.hull.palette || null, name: `okręt 3D ${id} (skóra)` })));
+    || gameMaterial(makeHullSkinMaterial(createShipMaterial({ palette: m.hull.palette || null, shade: true, ..._shadeLook, name: `okręt 3D ${id} (skóra)` })));
   m.ready = true;
   // Model z Blendera nie ma pokładu ze sprite'a (barwy z palety materiałów pliku) — graf bez pokładu od razu.
   if (spec.sprite && RenderWorld.isBrowser && m.hull.source !== 'glb') {
@@ -297,9 +319,9 @@ function modelAssets(id) {
       const deck = createDeckTexture(img, aniso);
       const deckN = createDeckNormalTexture(img);
       const mat = sharedModelMaterial(m.hull.palette, false, deck, deckN)
-        || gameMaterial(createShipMaterial({ deckMap: deck, deckNormalMap: deckN, palette: m.hull.palette || null, name: `okręt 3D ${id} (pokład)` }));
+        || gameMaterial(createShipMaterial({ deckMap: deck, deckNormalMap: deckN, palette: m.hull.palette || null, shade: true, ..._shadeLook, name: `okręt 3D ${id} (pokład)` }));
       const skin = sharedModelMaterial(m.hull.palette, true, deck, deckN)
-        || gameMaterial(makeHullSkinMaterial(createShipMaterial({ deckMap: deck, deckNormalMap: deckN, palette: m.hull.palette || null, name: `okręt 3D ${id} (pokład, skóra)` })));
+        || gameMaterial(makeHullSkinMaterial(createShipMaterial({ deckMap: deck, deckNormalMap: deckN, palette: m.hull.palette || null, shade: true, ..._shadeLook, name: `okręt 3D ${id} (pokład, skóra)` })));
       // Materiały z pokładem podmieniane dopiero po kompilacji w tle — bez przestoju klatki.
       const swap = () => {
         m.material = mat;
@@ -429,7 +451,7 @@ const _skinJobs = [];
 let _skinClock = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 /** Testy: zegar budżetu budowy skór. */
 export function setSkinBuildClock(fn) { if (typeof fn === 'function') _skinClock = fn; }
-const SKIN_ATTRS = Object.freeze([['position', 3], ['normal', 3], ['uv', 2], ['aMat', 1], ['aLat', 3], ['aOwn', 3]]);
+const SKIN_ATTRS = Object.freeze([['position', 3], ['normal', 3], ['uv', 2], ['aMat', 1], ['aLat', 3], ['aOwn', 3], ['aShade', 2]]);
 
 /** Skóra poziomu `lod` (gotowa albo null); brak — praca w kolejce. */
 function skinLod(m, hull, lod) {
@@ -462,7 +484,7 @@ function skinJobStep(e) {
   const t1 = Math.min(j.tris, j.tri + j.chunk);
   const n = t1 - j.tri;
   const part = new THREE.BufferGeometry();
-  for (const [name, w] of [['position', 3], ['normal', 3], ['uv', 2], ['aMat', 1]]) {
+  for (const [name, w] of [['position', 3], ['normal', 3], ['uv', 2], ['aMat', 1], ['aShade', 2]]) {
     const A = g.attributes[name].array;
     const out = new Float32Array(n * 3 * w);
     for (let c = 0; c < n * 3; c++) {
@@ -532,6 +554,7 @@ function skinWarmGeometry() {
   g.setAttribute('aMat', new THREE.BufferAttribute(new Float32Array(3), 1));
   g.setAttribute('aLat', new THREE.BufferAttribute(new Float32Array(9), 3));
   g.setAttribute('aOwn', new THREE.BufferAttribute(new Float32Array(9), 3));
+  g.setAttribute('aShade', new THREE.BufferAttribute(new Float32Array([0, 1, 0, 1, 0, 1]), 2));
   _skinWarmGeo = g;
   return g;
 }
@@ -591,13 +614,24 @@ let _envPending = false;
 const _envMats = new Set();
 let SHIP3D_ENV_INTENSITY = 3.5; // A/B 2026-09-30: 1,6 — kadłub za ciemny w świetle sceny gry, 5 — prześwietlone jasne palety
 
-/** Strojenie wyglądu (konsola / harness): env — siła mapy otoczenia materiałów okrętów. */
-export function setShipModels3DLook({ env } = {}) {
+/**
+ * Strojenie wyglądu (konsola / harness): env — siła mapy otoczenia materiałów okrętów; tone / dirt / ao — siły tonu
+ * paneli, brudu i AO wspólnych grafów modeli (uniformy, bez przebudowy).
+ */
+export function setShipModels3DLook({ env, tone, dirt, ao } = {}) {
   if (Number.isFinite(env) && env >= 0) {
     SHIP3D_ENV_INTENSITY = env;
     for (const mm of _envMats) mm.envMapIntensity = env;
   }
-  return { env: SHIP3D_ENV_INTENSITY };
+  const set = { tone, dirt, ao };
+  for (const k of Object.keys(set)) {
+    if (!Number.isFinite(set[k])) continue;
+    _shadeLook[k] = set[k];
+    for (const b of _sharedBases.values()) if (b.userData.uniforms?.[k]) b.userData.uniforms[k].value = set[k];
+    if (_proxyMat?.userData.uniforms?.[k]) _proxyMat.userData.uniforms[k].value = set[k];
+  }
+  const u = _sharedBases.values().next().value?.userData.uniforms;
+  return { env: SHIP3D_ENV_INTENSITY, tone: u?.tone.value ?? _shadeLook.tone, dirt: u?.dirt.value ?? _shadeLook.dirt, ao: u?.ao.value ?? _shadeLook.ao };
 }
 /** Mapa otoczenia modeli okrętów dla materiału spoza modułu (drony naprawcze — src/3d/repair/repairDrones3D.js). */
 export function applyShip3DEnv(mat) { applyShipEnv(mat); }
@@ -1190,6 +1224,9 @@ let _proxyMat = null;
 function proxyModelMaterial() {
   if (!_proxyMat) {
     _proxyMat = createProxyModelMaterial(SHARED_PALETTES);
+    // siły tonu, brudu i AO jak wspólne grafy modeli (flagi adresu, setShipModels3DLook)
+    const pu = _proxyMat.userData.uniforms;
+    for (const k of ['tone', 'dirt', 'ao']) if (pu?.[k] && Number.isFinite(_shadeLook[k])) pu[k].value = _shadeLook[k];
     applyShipEnv(_proxyMat);
     applySunShadowToBuiltinMaterial(_proxyMat);
   }

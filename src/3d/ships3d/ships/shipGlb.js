@@ -8,7 +8,8 @@
 // kadłuba ze sprite'a (HullBodies.createHull — fizyka bez zmian).
 //
 // Wynik w kształcie buildShip3D (ships3D.js): `builder` z toGeometry(THREE, skala) (position, normal, uv — rzut
-// pudełkowy jak MeshBuilder3D, aMat — materiał palety z nazwy materiału pliku), `palette` — paleta okrętów z Blendera
+// pudełkowy jak MeshBuilder3D, aMat — materiał palety z nazwy materiału pliku, aShade — ton panelu i AO z COLOR_0
+// pliku: R = ton × 0,5 + 0,5, G = AO; plik bez barw — (0, 1)), `palette` — paleta okrętów z Blendera
 // (SHIP_GLB_PALETTES: biel Terra Novy; piraci — ta sama paleta z czerwonym pancerzem, wybór per obiekt), heightAt /
 // bottomAt / contains — z mapy wysokości rzutu z góry (wieże na pokładzie, osie dysz SIDE, ścianki przekroju).
 //
@@ -374,12 +375,12 @@ function deckHeight(map) {
  */
 export function shipGlbDataFromScene(scene) {
   scene.updateMatrixWorld(true);
-  const pos = [], nrm = [], uvs = [], mat = [], car = [], idx = [];
+  const pos = [], nrm = [], uvs = [], mat = [], car = [], shd = [], idx = [];
   const unknown = new Set();
   scene.traverse((o) => {
     if (!o.isMesh || !o.geometry) return;
     const g = o.geometry;
-    const P = g.attributes.position, N = g.attributes.normal;
+    const P = g.attributes.position, N = g.attributes.normal, C = g.attributes.color;
     if (!P) return;
     const matName = Array.isArray(o.material) ? o.material[0]?.name : o.material?.name;
     const slot = materialSlot(matName, unknown);
@@ -400,6 +401,8 @@ export function shipGlbDataFromScene(scene) {
       else uvs.push(px, pz);
       mat.push(slot);
       car.push(cargo);
+      // ton panelu (−1..1) i AO (0..1) z COLOR_0 (bajty znormalizowane — getX / getY oddają 0..1)
+      if (C) shd.push(C.getX(i) * 2 - 1, C.getY(i)); else shd.push(0, 1);
     }
     const flip = o.matrixWorld.determinant() < 0;
     if (g.index) {
@@ -430,6 +433,7 @@ export function shipGlbDataFromScene(scene) {
     mat: Float32Array.from(mat),
     // 1 — wierzchołek ładunku (kontener, pokrywa ładowni): partia proxy ruchu chowa go na pustym przebiegu
     cargo: Float32Array.from(car),
+    shade: Float32Array.from(shd),
     index: vc > 65535 ? Uint32Array.from(idx) : Uint16Array.from(idx),
     vertexCount: vc,
     triangleCount: idx.length / 3,
@@ -453,7 +457,7 @@ export async function parseShipGlb(arrayBuffer) {
 /**
  * Dane modelu ułożone na kadłubie (`uklad` [skala, dx, dy] — wpis kadłuba ruchu, src/data/trafficHullLayouts.js): nowe
  * pozycje (x, y, z) → (s · x + dx, s · y + dy, s · z) i pudło; normalne, uv (wzór paneli skaluje się z modelem),
- * materiały, ładunek i indeks wspólne z danymi pliku. Bez `uklad` — te same dane.
+ * materiały, ładunek, ton i AO oraz indeks wspólne z danymi pliku. Bez `uklad` — te same dane.
  */
 export function placeShipGlbData(data, uklad) {
   if (!data || !uklad) return data;
@@ -471,6 +475,14 @@ export function placeShipGlbData(data, uklad) {
   return { ...data, position, bounds };
 }
 
+// Ton i AO danych (dane zarejestrowane bez `shade` — testy, dawne wywołania: ton 0, AO 1).
+function shadeOf(d) {
+  if (d.shade && d.shade.length === d.vertexCount * 2) return Float32Array.from(d.shade);
+  const s = new Float32Array(d.vertexCount * 2);
+  for (let i = 1; i < s.length; i += 2) s[i] = 1;
+  return s;
+}
+
 /** Część modelu z interfejsem MeshBuilder3D (build / toGeometry / vcount) — kopie tablic, jak budowniczy. */
 export class ShipGlbBuilder {
   constructor(data) { this.data = data; this.source = 'glb'; }
@@ -480,7 +492,7 @@ export class ShipGlbBuilder {
     return {
       position: Float32Array.from(d.position), normal: Float32Array.from(d.normal), uv: Float32Array.from(d.uv),
       mat: Float32Array.from(d.mat), cargo: d.cargo ? Float32Array.from(d.cargo) : new Float32Array(d.vertexCount),
-      index: d.index.slice(), vertexCount: d.vertexCount, triangleCount: d.triangleCount
+      shade: shadeOf(d), index: d.index.slice(), vertexCount: d.vertexCount, triangleCount: d.triangleCount
     };
   }
   toGeometry(THREE, scale = 1) {
@@ -493,6 +505,7 @@ export class ShipGlbBuilder {
     g.setAttribute('aMat', new THREE.BufferAttribute(d.mat, 1));
     // ładunek (aCargo — czyta tylko partia proxy ruchu, proxyModelBatch3D.js; materiały NPC go nie wiążą)
     g.setAttribute('aCargo', new THREE.BufferAttribute(d.cargo, 1));
+    g.setAttribute('aShade', new THREE.BufferAttribute(d.shade, 2));
     g.setIndex(new THREE.BufferAttribute(d.index, 1));
     g.computeBoundingBox();
     g.computeBoundingSphere();

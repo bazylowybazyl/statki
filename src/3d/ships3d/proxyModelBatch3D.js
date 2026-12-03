@@ -99,9 +99,8 @@ export class ProxyModelBatchNodeMaterial extends THREE.MeshStandardNodeMaterial 
  */
 export function createProxyModelMaterial(palettes) {
   const g = proxyModelGraph();
-  // shade: true — ton paneli i AO z atrybutu `aShade` modeli z Blendera, jak wspólne grafy modeli NPC (sesja materiału
-  // modeli, 2026-12-03; opcja bez skutku, dopóki createShipMaterial jej nie zna). AGENT: gdy wspólne grafy dostaną
-  // strojenie globalne (setShipModels3DLook: tone / dirt / ao), materiał partii proxy musi być na liście strojonych.
+  // shade: true — ton paneli i AO z atrybutu `aShade` modeli z Blendera, jak wspólne grafy modeli NPC; siły (tone / dirt /
+  // ao) stroi razem z nimi shipModels3DGame.js (flagi `?statkiTon=0`, `?statkiAo=0`, setShipModels3DLook).
   const mat = createShipMaterial({
     name: 'okręt 3D (partia proxy ruchu)', materialClass: ProxyModelBatchNodeMaterial,
     palettes, paletteIndex: g.rot.z, shade: true

@@ -72,6 +72,7 @@ function buildWGSL(mesh) {
   b.scene = new THREE.Scene();
   b.camera = new THREE.OrthographicCamera();
   b.context.material = mesh.material;
+  b.lightsNode = renderer.lighting.createNode([]); // aoNode (ton i AO modeli, shade: true) dokłada węzeł do świateł buildera
   b.build();
   return { vertex: b.vertexShader, fragment: b.fragmentShader };
 }

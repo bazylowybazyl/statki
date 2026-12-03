@@ -240,23 +240,25 @@ export function hullSkinLattice3D(structure, anchorDX, anchorDY, anchorDZ) {
  * trójkąty dzielone na połówki krawędzi, aż najdłuższa krawędź ≤ maxEdgeCells komórek (wgniecenia z FFD
  * potrzebują wierzchołków w komórkach), z atrybutami aLat (położenie w komórkach kratownicy `lattice`,
  * hullSkinLattice) i aOwn (najbliższa komórka pierwotnej konstrukcji). Bez indeksu (każdy trójkąt
- * osobno). Źródło bez zmian.
+ * osobno). Źródło bez zmian. Źródło z `aShade` (ton panelu, AO — modele okrętów) → skóra też (połówki krawędzi:
+ * średnia).
  */
 export function buildHullSkinGeometry(srcGeometry, lattice, scale = 1, maxEdgeCells = 2) {
   const src = srcGeometry.index ? srcGeometry.toNonIndexed() : srcGeometry;
-  const P = src.attributes.position, N = src.attributes.normal, U = src.attributes.uv, M = src.attributes.aMat;
+  const P = src.attributes.position, N = src.attributes.normal, U = src.attributes.uv, M = src.attributes.aMat, SH = src.attributes.aShade;
   const cs = lattice.cs, d = lattice.dims, occ = lattice.occ;
   // aLat = (środek sprite'a + pozycja) / cs − ½ (środek komórki i = latticeMin + (i + ½)·cs); z = 0.
   const o = { x: -lattice.ax, y: -lattice.ay };
   const maxEdge2 = (maxEdgeCells * cs) ** 2;
-  const pos = [], nrm = [], uvs = [], mat = [];
-  const pushV = (v) => { pos.push(v[0], v[1], v[2]); nrm.push(v[3], v[4], v[5]); uvs.push(v[6], v[7]); mat.push(v[8]); };
+  const pos = [], nrm = [], uvs = [], mat = [], shd = [];
+  const pushV = (v) => { pos.push(v[0], v[1], v[2]); nrm.push(v[3], v[4], v[5]); uvs.push(v[6], v[7]); mat.push(v[8]); if (SH) shd.push(v[9], v[10]); };
   const mid = (a, b) => {
-    const m = new Array(9);
+    const m = new Array(11);
     for (let k = 0; k < 8; k++) m[k] = (a[k] + b[k]) * 0.5;
     const l = Math.hypot(m[3], m[4], m[5]) || 1;
     m[3] /= l; m[4] /= l; m[5] /= l;
     m[8] = a[8];
+    m[9] = (a[9] + b[9]) * 0.5; m[10] = (a[10] + b[10]) * 0.5;
     return m;
   };
   const e2 = (a, b) => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2;
@@ -272,7 +274,8 @@ export function buildHullSkinGeometry(srcGeometry, lattice, scale = 1, maxEdgeCe
     P.getX(i) * scale, P.getY(i) * scale, P.getZ(i) * scale,
     N ? N.getX(i) : 0, N ? N.getY(i) : 0, N ? N.getZ(i) : 1,
     U ? U.getX(i) : 0, U ? U.getY(i) : 0,
-    M ? M.getX(i) : 0
+    M ? M.getX(i) : 0,
+    SH ? SH.getX(i) : 0, SH ? SH.getY(i) : 1
   ];
   for (let i = 0; i + 2 < P.count; i += 3) emit(vert(i), vert(i + 1), vert(i + 2), 0);
   const n = pos.length / 3;
@@ -311,6 +314,7 @@ export function buildHullSkinGeometry(srcGeometry, lattice, scale = 1, maxEdgeCe
   g.setAttribute('aMat', new THREE.BufferAttribute(new Float32Array(mat), 1));
   g.setAttribute('aLat', new THREE.BufferAttribute(lat, 3));
   g.setAttribute('aOwn', new THREE.BufferAttribute(own, 3));
+  if (SH) g.setAttribute('aShade', new THREE.BufferAttribute(new Float32Array(shd), 2));
   g.computeBoundingSphere();
   if (src !== srcGeometry) src.dispose();
   return g;
@@ -524,6 +528,7 @@ function applyHullSkinDamage(mat, vLat, dmg) {
   const baseColor = mat.colorNode;
   const baseEmissive = mat.emissiveNode;
   const baseRough = mat.roughnessNode;
+  const baseAo = mat.aoNode;
   mat.colorNode = Fn(() => {
     const W = wound();
     const burnt = mix(vec3(1.0), vec3(0.10, 0.085, 0.075), max(W.scorch, W.tear.mul(0.9)))
@@ -531,9 +536,11 @@ function applyHullSkinDamage(mat, vLat, dmg) {
     return baseColor.mul(burnt).mul(W.crease.mul(-0.32).add(1));
   })();
   // światło pośrednie (mapa otoczenia) — osmalona blacha i lej go nie odbijają
+  // (AO bryły modelu — aShade, createShipMaterial — mnoży się z ranami)
   mat.aoNode = Fn(() => {
     const W = wound();
-    return float(1.0).sub(max(W.scorch, W.tear).mul(0.85)).mul(float(1.0).sub(W.hole.mul(0.95)));
+    const a = float(1.0).sub(max(W.scorch, W.tear).mul(0.85)).mul(float(1.0).sub(W.hole.mul(0.95)));
+    return baseAo ? a.mul(baseAo) : a;
   })();
   if (baseRough) {
     mat.roughnessNode = Fn(() => {
