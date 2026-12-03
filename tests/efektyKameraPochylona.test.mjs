@@ -154,3 +154,28 @@ test('z warstwy → z obrazu (tiltLayerShift): Core3D ustawia tk = −tg·(sin r
     Core3D.isInitialized = false;
   }
 });
+
+test('kwady do kamery przy pochyleniu: róg wzdłuż promienia do z środka — w kadrze ten sam, głębia płaska; z góry i w 3D bez zmian', async () => {
+  const W = 1600, H = 900;
+  const Core3D = await core3dWithCameras(W, H);
+  try {
+    const U = billboard3DUniforms;
+    const cam = { x: 900_000, y: 400_000, zoom: 0.7, roll: 0.5, tilt: 40 * DEG };
+    Core3D.syncCamera(cam);
+    const O = Core3D.cameraOrtho;
+    O.updateMatrixWorld();
+    assert.ok(near(U.uTiltFlat.value, 1 / Math.cos(cam.tilt), 1e-12));
+    const C = new THREE.Vector3(cam.x - 200, -cam.y + 100, 15);
+    for (const [ox, oy] of [[120, 0], [0, 120], [-80, 60]]) {
+      const bill = U.uCamRight.value.clone().multiplyScalar(ox).add(U.uCamUp.value.clone().multiplyScalar(oy));
+      const flat = bill.clone().addScaledVector(U.uCamFwd.value, bill.z * U.uTiltFlat.value);
+      assert.ok(Math.abs(flat.z) < 1e-9, `głębia płaska: ${flat.z}`);
+      const a = pix(O, C.clone().add(bill)), b = pix(O, C.clone().add(flat));
+      assert.ok(near(a.x * W / 2, b.x * W / 2, 1e-4) && near(a.y * H / 2, b.y * H / 2, 1e-4), 'ten sam piksel');
+    }
+    Core3D.syncCamera({ x: 0, y: 0, zoom: 1 });
+    assert.equal(U.uTiltFlat.value, 0, 'z góry 0');
+  } finally {
+    Core3D.isInitialized = false;
+  }
+});

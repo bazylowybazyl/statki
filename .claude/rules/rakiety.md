@@ -78,6 +78,8 @@ paths:
   `DistortionField.heat(…, scale)`, `C.w` źródła; 1 = wzór dema bit w bit) — bez niego 4 nakładające się haze dawały
   „wafel” (A/B 2026-10-05). Test: `tests/barrage.test.mjs`.
 
+- **Kamera pochylona** (audyt efektów 2026-12-03, etap 2; `tests/rakietyKameraPochylona.test.mjs`): każda pula (`glow`, `fireballs`, `smoke`, `plumes`, `arcs`, `sparks`, `missileBodies`, `nebula`) niesie per duszek Z OBRAZU (`zi`) i przesuwa wierzchołek o `tiltLayerShift(z − zi)`; kształty do kamery (`billboardOffset` / `streakAcross`), mapa gęstości dymu płaska (pozycja nieprzesunięta). KONTRAKT dla wszystkich pchających do pul (explosionFx, reactorBlast, pył hal K-7): wpis `s.zi` (domyślnie 0 = płaszczyzna gry) zerowany po `push`, `add(…, zi = 0)`; rzecz na prawdziwej wysokości podaje `zi = z`. Reżyser: rakieta na wysokości obrazu h + podniesienie startu z wyrzutni (`modelMuzzleAt(strzelec)`, gaśnie e^(−t / `LAUNCH_LIFT_TAU` 0,4 s)), wybuch na poszyciu na pokładzie (`modelTopAt`), w próżni i tarcza / Supernowa — 0; `LIFT_K` (perspektywa z góry) przy pochyleniu 0. `rocketFx.imageZNear(x, y, r)` — wysokość obrazu najbliższej rakiety (obrona punktowa, hak `WeaponFx.pdTargetZOf`). Iskry tarcia (`sparkSystem3D` `grindImageZ`) — połowa burty niższego kadłuba, gdy rekord niesie encję (dziś `SPARK_BURST` / `SPARK_SEAM` jej nie niosą — 0).
+
 - **Obrona punktowa kontra rakiety 3D** (2026-10-12; dawniej PD widziało tylko rakiety / torpedy z `bullets` — salw 3D nie
   dało się zestrzelić): `rocketSystem3D.syncThreats(graczBufor, wrogBufor, SimClock.sim, widać)` w `ciwsStep` dopisuje rakiety
   w locie do `_pdPlayerRocketBuffer` / `_pdEnemyRocketBuffer` (= `window.__playerRocketThreats` / `__npcRocketThreats` dla AI)

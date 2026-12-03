@@ -293,6 +293,33 @@ tilt = 0 obraz ma zostać bit w bit), `tests/kameraPochylona.test.mjs`.
   wzdłuż ścięcia (kernel `gasOccupancy` z dryfem kolumny na warstwę) — dopiero gdy zbliżenia wybuchów przy pochyleniu
   będą za drogie.
 
+## 8b. Etap 2 — zrobione (2026-12-03, decyzja użytkownika „Tak, etap 2”)
+
+- **Wspólne narzędzia:** `tiltLayerShift(dz)` / `tiltLayerK` / `fxTiltK` (`src/3d/tsl/billboard3D.js`) — z warstwy → z
+  obrazu (przesunięcie wierzchołka w scenie, głębia bez zmian; z góry i w kamerach 3D 0); `fxTiltFlat` — róg kwadu do
+  kamery (`billboardOffset`, `streakAcross`) wzdłuż promienia do z środka (duży kwad nie schodzi pod ściśniętą głębię
+  modeli); rejestr `src/3d/modelHeight.js` (`modelTopAt`, `modelMuzzleAt`, `ModelHeight.active` — wypełnia moduł modeli).
+- **Broń** (2.4, 3, 4): warstwy pul 15, pocisków i smug 14, wiązek 16 przez `tiltLayerShift`; trafienie w daleką burtę
+  na pokładzie (`_farSideLift`), wiązki od lufy do trafienia z szerokością `streakAcross`, obrona punktowa na wysokości
+  obrazu rakiety (`pdTargetZOf` = `rocketFx.imageZNear`; laser PD, pocisk CIWS z `liftZ1`). Test
+  `tests/efektyBroniPochylenie.test.mjs`.
+- **Rakiety** (2.4, 3, 4): z obrazu per duszek we wszystkich pulach (kontrakt `s.zi`, domyślnie płaszczyzna gry), rakieta
+  na wysokości lotu + start z wyrzutni (`LAUNCH_LIFT_TAU` 0,4 s), wybuch na poszyciu na pokładzie, Supernowa w jednej
+  wysokości, `LIFT_K` 0 przy pochyleniu, kształty do kamery, iskry tarcia na połowie burty (gdy rekord niesie encję).
+  Test `tests/rakietyKameraPochylona.test.mjs`. Para hal K-7 (pula dymu rakiet) zostaje na swojej wysokości (`zi = z`).
+- **Wybuchy, reaktor, odłamki, łuki, mostek** (2.4, 3, 4): błyski gazu i kule plazmy do kamery z płaską głębią, strumienie
+  i smugi żaru `streakAcross`, wszystkie warstwy wybuchu rdzenia na pokładzie (`reactorDeckZNear`), rozpad stacji z opcją
+  `z`, odłamki kadłuba i łuki ran z pokładu, obudowa rdzenia na pokładzie, błysk i wyrzut mostka na wysokości okna, bank
+  Fx3D do kamery. Test `tests/efektyWybuchowPochylenie.test.mjs`.
+- Sprawdzenie: zrzuty `bitwa`, `bitwa-blisko`, `wybuch`, `wraki`, `galeria-rakiet`, `-trafienie`, `-supernowa`
+  (`.tmp/audyt-efekty/e2-tilt40`, `e2-izo0`): z góry liczby HDR jak po etapie 1, 1–16 pikseli o 1/255 (szum); tryb workera
+  (`statki3d-gra.mjs`) 0 błędów, pipeline'y sync 0 / 0. Pełny zestaw testów 5302 / 5316 (7 niepowodzeń poza obszarem —
+  te same co przed etapem; 2 TODO).
+- Zostało (poza etapem 2): iskry tarcia z rekordów `SPARK_BURST` / `SPARK_SEAM` (bez encji — na płaszczyźnie), trafienie
+  Hexlance i laser naprowadzający promienia (rekord bez encji), szczeliny okien mostka bez modelu, dysze SIDE (rozdział 5),
+  refrakcja i gorące powietrze, pył (etap 3), kanwa 2D (bomby, kanonierka). Commit zbiorczy 6a2d0b0a (12:06) zabrał
+  etap 1 i część etapu 2 w trakcie pracy — reszta w drzewie.
+
 ## 9. Przy okazji (poza pochyleniem)
 
 - **Wrak pirata jest biały, nie czerwony** (zrzut `wybuch`): encja wraku (`hullBodies.js:3614`) nie dziedziczy

@@ -473,6 +473,7 @@ class HallDustSystem {
         S.temp = 0; S.pal = SMOKE_KIND.VAPOR;
         S.opacity = pick(T.puffOpacity) * (big ? 1 : 0.8);
         S.age = 0; S.angle = NaN;
+        S.zi = S.z;   // para w hali na swojej prawdziwej wysokości (z obrazu = z; pula dymu rakiet domyślnie kładzie na płaszczyźnie)
         sm.push();
       }
       const nb = Math.round(T.puffBloom * (big ? 1 : 0.4));
@@ -487,6 +488,7 @@ class HallDustSystem {
         S.size0 = (13 + R.next() * 8) * k; S.growth = (56 + R.next() * 34) * k;
         S.life = 1.6 + R.next() * 1.1; S.temp = 0; S.pal = SMOKE_KIND.VAPOR;
         S.opacity = (0.26 + R.next() * 0.14) * (big ? 1 : 0.8); S.age = 0; S.angle = NaN;
+        S.zi = S.z;   // para w hali na swojej prawdziwej wysokości (z obrazu = z; pula dymu rakiet domyślnie kładzie na płaszczyźnie)
         sm.push();
       }
     }
@@ -512,6 +514,7 @@ class HallDustSystem {
         S.size0 = 5 + R.next() * 4; S.growth = 28 + R.next() * 22;
         S.life = 0.7 + R.next() * 0.5; S.temp = 0; S.pal = SMOKE_KIND.VAPOR;
         S.opacity = (0.22 + R.next() * 0.16) * v; S.age = 0; S.angle = NaN;
+        S.zi = S.z;   // para w hali na swojej prawdziwej wysokości (z obrazu = z; pula dymu rakiet domyślnie kładzie na płaszczyźnie)
         sm.push();
       }
     }

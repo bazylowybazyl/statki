@@ -102,7 +102,10 @@ paths:
   idą twarzą do kamery (osie z `syncCamera`, „góra” = (cos·góra kadru, sin), przód = kierunek promienia ścięcia).
   Pochylenie znają dziś: marsz gazu wybuchów (`GasVolume._rayView` — promień i oko z macierzy rzutu) i plazmy warpa
   (`tiltViewDir`, `viewRoll.js`), połówki gazu przestrzeni (`tiltPlaneShift`), lampki gotowości wież i wysokość lufy
-  (`turretMuzzleZ` — błysk, pocisk, gaz wystrzału; audyt efektów 2026-12-03), maska słońca (`uViewWorldSize.y / cos`), mgła wojny (`uFogTiltInv`, pudło kół; pamięć szumu
+  (`turretMuzzleZ` — błysk, pocisk, gaz wystrzału; audyt efektów 2026-12-03), warstwy efektów broni, rakiet, wybuchów,
+  reaktora i mostka (`tiltLayerShift`, `fxTiltK`, kwady płaskie w głębi `fxTiltFlat`; trafienia, odłamki, łuki ran, start
+  rakiet i obrona punktowa z wysokości modelu — `src/3d/modelHeight.js`; etap 2 audytu, reguła `webgpu-tsl` „KAMERA
+  POCHYLONA a efekty”), maska słońca (`uViewWorldSize.y / cos`), mgła wojny (`uFogTiltInv`, pudło kół; pamięć szumu
   wyłączona), kamera ringu „Halo” (`_syncCamera` bierze macierz rzutu `cameraPersp`), pudła kadru modułów z
   `rolledHalfExtents` (poza warpem „Nurt”), migawka workera (`HEAD.CAM_TILT` / `CAMNS_TILT` → `cam.tilt` / `camNs.tilt`),
   nakładka czujników (shadery liczą w px płaszczyzny: `czujnikiPlane` / `planePx` w `czujniki/kontaktyTSL.js` — piksel
@@ -163,7 +166,7 @@ paths:
   kadrem. Bez pochylenia tiltK = 0 — obraz jak z góry. Okna i lampy mostków na prawdziwej wysokości (`bridge3D.js`
   `ctx.tiltZ`). NIE znają (stan prototypu, przegląd 2026-12-01): planetoida bazy piratów, soczewka warpa przy ciałach
   (`lensOn`), skóry kadłubów / proxy ruchu / wraki to płaskie czworokąty ze sprite'a, płaskie efekty
-  spoza `billboard3D` (dysze SIDE, wiązki z = 16, płomienie i dym rakiet, drobiny warpa; struga MAIN zna pochylenie od
+  spoza `billboard3D` (dysze SIDE, drobiny warpa; struga MAIN zna pochylenie od
   2026-12-03 — oś dzwonu modelu, kwad do kamery, głębia w warstwie kadłuba: reguła `silniki`), źródła
   zniekształceń i gorące powietrze (rzut px / zoom bez pochylenia), soczewka świata i warp „Nurt”, pył kosmiczny i gwiazdy
   (paralaksa ekranowa), gaz przestrzeni (dwie płaszczyzny), tarcze ciał w masce (`_resolveShaftDiscs`), `Core3D.viewZoom`
