@@ -37,7 +37,7 @@ import {
 // Struga w obrazie z wysokością (2026-12-03): kwad wokół osi dyszy twarzą do kamery (billboard3D.js — z góry dawna
 // prostopadła w płaszczyźnie, bit w bit), głębia w warstwie kadłuba (modelSlabDepth.js — jak bryła modelu).
 import { streakAcross, billboard3DUniforms } from './tsl/billboard3D.js';
-import { modelSlabDepthOnNode, SLAB_HULL } from './ships3d/modelSlabDepth.js';
+import { modelSlabDepthOnNode, slabDepthValue, SLAB_HULL } from './ships3d/modelSlabDepth.js';
 import { zbierzZakres, zbierzZakresy, zbierzZakresyCaly } from './zakresyWysylki.js';
 import { WARIANT_INSTANCJI } from './rozgrzewka.js';
 import { Core3D } from './core3d.js';
@@ -187,9 +187,8 @@ function slabDepthNode(vSlab) {
     const t = clamp(zw.sub(vSlab.x).div(max(vSlab.y.sub(vSlab.x), 1e-3)), 0, 1);
     const zm = mix(float(SLAB_HULL.lo), float(SLAB_HULL.hi), t);
     const on = step(0.5, modelSlabDepthOnNode).mul(step(vSlab.x.add(1e-3), vSlab.y));
-    const zv = positionView.z.add(zm.sub(zw).mul(on));
-    const clip = cameraProjectionMatrix.mul(vec4(positionView.x, positionView.y, zv, 1));
-    return clip.z.div(clip.w);
+    // w passach gry głębia wprost z płaszczyzny kamery (jak kadłub — ta sama precyzja i ta sama kolejność z rufą)
+    return slabDepthValue(zm, zw, on);
   })();
 }
 

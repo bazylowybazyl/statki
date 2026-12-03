@@ -302,6 +302,7 @@ try {
   const q = RenderWorld.pageSearch ? new URLSearchParams(RenderWorld.pageSearch) : null;
   if (q && q.get('statkiTon') === '0') { _shadeLook.tone = 0; _shadeLook.dirt = 0; }
   if (q && q.get('statkiAo') === '0') _shadeLook.ao = 0;
+  if (q && q.get('statkiBrud') === '0') _shadeLook.grime = 0;   // bez zużycia (brud zagłębień, plamy tonu)
 } catch (e) { /* bez adresu */ }
 
 // Model z pliku GLB, którego plik jeszcze idzie (worker przed `prepare`, strona przed startGame): zasób niegotowy, NIE
@@ -654,7 +655,7 @@ let SHIP3D_ENV_INTENSITY = 3.5; // A/B 2026-09-30: 1,6 — kadłub za ciemny w �
  * Strojenie wyglądu (konsola / harness): env — siła mapy otoczenia materiałów okrętów; tone / dirt / ao — siły tonu
  * paneli, brudu i AO wspólnych grafów modeli (uniformy, bez przebudowy).
  */
-export function setShipModels3DLook({ env, tone, dirt, ao, key, fill, spec, amb, self, grid, gridSun, gridGain, umbra, elev, aoDir, niebo, lamp, beams } = {}) {
+export function setShipModels3DLook({ env, tone, dirt, ao, grime, key, fill, spec, amb, self, grid, gridSun, gridGain, umbra, elev, aoDir, niebo, lamp, beams } = {}) {
   setShipLightLook({ key, fill, spec, amb, self, grid, gridSun, gridGain, umbra, elev, aoDir });
   // światła własne modeli w siatce (shipModelLights3D.js): moc lamp pokładowych, moc reflektorów i lamp nawigacyjnych
   if (Number.isFinite(lamp) && lamp >= 0) SHIP_MODEL_LIGHTS.lamp = lamp;
@@ -666,7 +667,7 @@ export function setShipModels3DLook({ env, tone, dirt, ao, key, fill, spec, amb,
     SHIP3D_ENV_INTENSITY = env;
     for (const mm of _envMats) mm.envMapIntensity = env;
   }
-  const set = { tone, dirt, ao };
+  const set = { tone, dirt, ao, grime };
   for (const k of Object.keys(set)) {
     if (!Number.isFinite(set[k])) continue;
     _shadeLook[k] = set[k];
@@ -675,7 +676,7 @@ export function setShipModels3DLook({ env, tone, dirt, ao, key, fill, spec, amb,
   }
   const u = _sharedBases.values().next().value?.userData.uniforms;
   return {
-    env: SHIP3D_ENV_INTENSITY, tone: u?.tone.value ?? _shadeLook.tone, dirt: u?.dirt.value ?? _shadeLook.dirt, ao: u?.ao.value ?? _shadeLook.ao,
+    env: SHIP3D_ENV_INTENSITY, tone: u?.tone.value ?? _shadeLook.tone, dirt: u?.dirt.value ?? _shadeLook.dirt, ao: u?.ao.value ?? _shadeLook.ao, grime: u?.grime?.value ?? _shadeLook.grime,
     ...shipLightLook(), niebo: _envSky, lamp: SHIP_MODEL_LIGHTS.lamp, beams: SHIP_MODEL_LIGHTS.beams
   };
 }
@@ -1276,7 +1277,7 @@ function proxyModelMaterial() {
     _proxyMat = createProxyModelMaterial(SHARED_PALETTES);
     // siły tonu, brudu i AO jak wspólne grafy modeli (flagi adresu, setShipModels3DLook)
     const pu = _proxyMat.userData.uniforms;
-    for (const k of ['tone', 'dirt', 'ao']) if (pu?.[k] && Number.isFinite(_shadeLook[k])) pu[k].value = _shadeLook[k];
+    for (const k of ['tone', 'dirt', 'ao', 'grime']) if (pu?.[k] && Number.isFinite(_shadeLook[k])) pu[k].value = _shadeLook[k];
     applyShipEnv(_proxyMat);
     applySunShadowToBuiltinMaterial(_proxyMat);
     // światło modeli (wariant D, shipLight3D.tsl.js) jak modele NPC — awans proxy → NPC nie zmienia światła w kadrze;

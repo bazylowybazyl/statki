@@ -14,10 +14,21 @@
 //     nad płomieniem SIDE (z = −5: płomień wychodzi spod dzwonu), pod efektami.
 // Warstwa per obiekt: userData.slab = Vector4(zb, zt, lo, hi) (z świata; uniform().onObjectUpdate); partie wież
 // (turretBatch3D.js) — per instancja, węzeł vec4 z rekordu wieży.
-// Precyzja: depth24plus przy near 1 / far 400 000 = ~0,024 j. na stopień — ~210 stopni na kadłub.
+// PRECYZJA (2026-12-03, kamera pochylona — okręty z Blendera): bufor głębi jest zmiennoprzecinkowy (depth24plus = float32
+// w Dawn), więc krok głębi w świecie = odległość od płaszczyzny NEAR × 2⁻²⁴…2⁻²³, a nie zakres / 2²⁴. Przy kamerze passów
+// na wysokości 150 000 j. z near = 1 płaszczyzna gry leży 150 000 j. od near: krok ~0,012 j., do tego z widoku liczone we
+// float32 o tej wielkości ma krok 1 / 64 j. — kadłub w warstwie 5,1 j. dostawał ~210–330 stopni na CAŁĄ wysokość modelu
+// (Bellator 201 j. → ~0,6–0,9 j. wysokości na stopień): szkielet i płyty pancerza bliżej niż to walczyły o piksel
+// schodkami, które migotały z ruchem. Dlatego:
+//   • Core3D w passach gry (ortho, tarcze) przysuwa near kamery ortho do płaszczyzny gry (`orthoGameNear` — kilkanaście
+//     wysokości kadru, więc krok głębi maleje razem z pikselem) i podaje tu głębię płaszczyzny z = 0 i jej przyrost na
+//     jednostkę z (`setModelSlabDepthPlane`), policzone na CPU w double;
+//   • materiał liczy głębię WPROST: głębia = D0 + z_warstwy · Dz — bez z widoku o wielkości 150 000 we float32.
+// Krok głębi kadłuba: ~(odległość near od płaszczyzny) × 1,2e-7 j. — przy zoomie 1,5 (kadr 960 j.) ~0,0014 j., tysiące
+// stopni na warstwę. Poza passami gry Core3D (kamery 3D, cień, rozgrzewka, dema) — dawny wzór przez macierz rzutu.
 // ============================================================
 import * as THREE from 'three/webgpu';
-import { Fn, uniform, positionWorld, positionView, cameraProjectionMatrix, vec4, clamp, mix, max, select } from 'three/tsl';
+import { Fn, uniform, positionWorld, positionView, cameraProjectionMatrix, vec4, clamp, mix, max, select, renderGroup } from 'three/tsl';
 
 export const SLAB_HULL = Object.freeze({ lo: -10.4, hi: -5.3 });
 // Holownik serwisowy ze statkiem na pokładzie (src/game/serviceTugGame.js): holownik w dolnej części pasma kadłubów,
@@ -39,6 +50,36 @@ export function setModelSlabDepthOn(on) {
   uSlabOn.value = on ? 1 : 0;
 }
 
+// GŁĘBIA WPROST w passach gry Core3D: (D0, Dz, wł.) — głębia punktu o z świata = D0 + z · Dz (kamera ortho patrzy
+// wzdłuż −z świata, ścięcie pochylenia nie rusza wiersza z macierzy rzutu). Ustawia Core3D przed renderem passa
+// (`setModelSlabDepthPlane`); wł. = 0 poza passami gry (kamery 3D, mapa cienia, rozgrzewka, dema) — dawny wzór.
+// Grupa renderu: wartość zmienia się między passami jednej klatki (jeden zapis na render(), nie na obiekt).
+const uPlane = uniform(new THREE.Vector3(0, 0, 0)).setGroup(renderGroup);
+/** Węzeł (D0, Dz, wł.) dla efektów piszących głębię w warstwie kadłuba (struga MAIN — mainExhaust3D.js). */
+export const modelSlabDepthPlaneNode = uPlane;
+/**
+ * Głębia płaszczyzny z = 0 (`d0`) i przyrost głębi na jednostkę z świata (`dz`) kamery tego passa — liczone na CPU
+ * w double; `on` = false wyłącza głębię wprost (materiał wraca do macierzy rzutu).
+ */
+export function setModelSlabDepthPlane(d0, dz, on = true) {
+  if (on && Number.isFinite(d0) && Number.isFinite(dz)) uPlane.value.set(d0, dz, 1);
+  else uPlane.value.set(0, 0, 0);
+}
+/** Para (d0, dz) z kamery ortho three patrzącej w dół (WebGPU: głębia 0…1): głębia(z) = P[2][2] · (z − camZ) + P[2][3]. */
+export function orthoDepthPlane(camera, out = { d0: 0, dz: 0 }) {
+  const e = camera.projectionMatrix.elements;
+  out.dz = e[10];
+  out.d0 = e[14] - e[10] * camera.position.z;
+  return out;
+}
+/** Głębia z świata `zm` w warstwie: wprost (passy gry) albo przez macierz rzutu z przesuniętym z widoku. */
+export function slabDepthValue(zm, zw, on) {
+  const zv = positionView.z.add(zm.sub(zw).mul(on));
+  const clip = cameraProjectionMatrix.mul(vec4(positionView.x, positionView.y, zv, 1));
+  const exact = uPlane.x.add(zm.mul(uPlane.y));
+  return select(uPlane.z.mul(on).greaterThan(0.5), exact, clip.z.div(clip.w));
+}
+
 /** Materiał zapisuje głębię w warstwie obiektu (userData.slab) albo z węzła `slab` (vec4: zb, zt, lo, hi). */
 export function applyModelSlabDepth(mat, slab = null) {
   const uSlab = slab || uniform(new THREE.Vector4()).onObjectUpdate(({ object }) => object?.userData?.slab || _default);
@@ -47,9 +88,7 @@ export function applyModelSlabDepth(mat, slab = null) {
     const t = clamp(zw.sub(uSlab.x).div(max(uSlab.y.sub(uSlab.x), 1e-3)), 0, 1);
     const zm = mix(uSlab.z, uSlab.w, t);
     // kamera ortho patrzy wzdłuż −z świata: przesunięcie z świata = przesunięcie z widoku
-    const zv = select(uSlabOn.greaterThan(0.5), positionView.z.add(zm.sub(zw)), positionView.z);
-    const clip = cameraProjectionMatrix.mul(vec4(positionView.x, positionView.y, zv, 1));
-    return clip.z.div(clip.w);
+    return slabDepthValue(zm, zw, uSlabOn);
   })();
   return mat;
 }

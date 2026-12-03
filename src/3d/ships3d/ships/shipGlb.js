@@ -187,6 +187,8 @@ export const SHIP_GLB_MATERIAL_SLOT = Object.freeze({
   rdzenNiebieski: M.E_CYAN,
   superlaserMieta: M.E_TURQ,
   poleSilowe: M.E_ICE,
+  // napisy i godła (naklejki eksportu zamienione na geometrię farby — scripts/statki-glb-gry.mjs, NAKLEJKI)
+  napis: M.DARK,
   pasOstrzegawczy: M.HANGAR,
   farbaOstrzegawcza: M.HANGAR,
   // Kontenery na pokładzie (frachtowce i prom TN): lakier kontenerów w dwóch wolnych wpisach palet GLB (GLASS,

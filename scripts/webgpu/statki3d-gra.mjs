@@ -4,7 +4,7 @@
 // błędy konsoli (strona i worker).
 //
 //   node scripts/webgpu/statki3d-gra.mjs [--query renderWorker=1] [--query izo=0] [--out .tmp/statki3d] [--rozmiar 1600x900]
-//        [--port 5463] [--czekaj 1500] [--kadry flota,gracz,tn,piraci,rany,tnCitadella,citadellaLod0,citadellaLod2,tnPancernik@2,gracz@1] [--warstwa 0] [--glb <katalog>] [--drgniecie 1]
+//        [--gleboko 1] [--port 5463] [--czekaj 1500] [--kadry flota,gracz,tn,piraci,rany,tnCitadella,citadellaLod0,citadellaLod2,tnPancernik@2,gracz@1] [--warstwa 0] [--glb <katalog>] [--drgniecie 1]
 //   (kadr `<klucz>@<zoom>[:dx;dy]` — kamera na okręcie (przesunięta w osiach okrętu) z tym zoomem, plik `<klucz>_z<zoom>…png`;
 //   kadry rozdzielone przecinkami, więc przesunięcie po średniku; A/B tonu i AO modeli:
 //   --query "statkiTon=0&statkiAo=0")
@@ -118,6 +118,9 @@ try {
   report.tryb = await ev('window.RenderWorkerHost ? "worker" : "off"');
   report.gracz = await ev(`(() => ({ kadlub: window.Game?.player?.activeHullId || window.ship.activeHullId, rama: window.ship.shipFrame, model: window.ship.model3DProfileId, w: window.ship.w, h: window.ship.h }))()`);
   report.syncStart = { strona: await syncPage(), worker: syncWorker() };
+  // --gleboko 1: gracz w głębi przestrzeni, w słońcu (bez flagi: start przy Ziemi, w cieniu planety — czarny kadłub i światła
+  // własne); punkt jak swiatlo-okretow-gra.mjs i koszt-klatki --scena kosmos
+  if (args.gleboko) { await ev('(() => { window.DevScene.teleport(6210000, 5390000, 0); return true; })()'); await ev('window.__harness.step(30).then(() => true)'); }
   // Flota: Terra Nova (niebiescy sojusznicy) i piraci — każda klasa, w rzędach obok gracza.
   report.spawn = await ev(`(async () => {
     const s = window.ship; const errs = []; const out = {};

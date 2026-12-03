@@ -21,7 +21,7 @@ import { createCanvas2D, imageSize } from '../canvas2d.js';
 import {
   Fn, attribute, uv, texture, uniform, uniformArray, vec2, vec3, float, int,
   mix, step, smoothstep, fract, floor, min, max, clamp, dot, fwidth, normalize, pow, abs,
-  normalLocal, normalView, positionViewDirection, transformNormalToView
+  normalLocal, normalView, positionViewDirection, transformNormalToView, positionGeometry
 } from 'three/tsl';
 import { SHIP3D_MAT as M, SHIP3D_MAT_COUNT } from './meshBuilder3D.js';
 
@@ -53,7 +53,12 @@ def(M.HANGAR, '#07090c', 0.8, 0.1, { emissive: '#ffb060', power: 0.35, seams: 0 
  * Ton paneli i AO modeli (o.shade): domyślne siły (uniformy `tone`, `dirt`, `ao` materiału — strojenie
  * setShipModels3DLook) i barwa brudu (liniowa, jak w materiałach Cycles eksportów TN).
  */
-export const SHIP3D_SHADE = Object.freeze({ tone: 0.2, dirt: 0.3, ao: 1, dirtColor: Object.freeze([0.30, 0.25, 0.18]) });
+export const SHIP3D_SHADE = Object.freeze({
+  tone: 0.2, dirt: 0.3, ao: 1, dirtColor: Object.freeze([0.30, 0.25, 0.18]),
+  // ZUŻYCIE jak w demie dema/statki-3d (materialPancerza: brud w zagłębieniach z AO, plamy tonu 30–60 j., drobna
+  // nierówność farby ~10 j.): `grime` — siła brudu zagłębień (0 — fabrycznie czysty), barwa brudu dema (PALETA_TN.grime)
+  grime: 1, grimeColor: Object.freeze([0.144, 0.109, 0.072])
+});
 
 /** Paleta w postaci danych (eksport GLB, testy). */
 export const SHIP3D_PALETTE = Object.freeze(PAL.map((p) => Object.freeze({ ...p })));
@@ -69,6 +74,22 @@ const hash12 = Fn(([p]) => {
   const r = q.add(dot(q, q.yx.add(33.33)));
   return fract(r.x.add(r.y).mul(r.x));
 });
+
+// Szum wartości 3D (−1…1, wygładzony) z haszem bez sinusa — wklejany w graf (bez setLayout: pułapka 35).
+function hash13(p) {
+  const p3 = fract(p.mul(0.1031));
+  const q = p3.add(dot(p3, p3.zyx.add(31.32)));
+  return fract(q.x.add(q.y).mul(q.z));
+}
+function szum3(p) {
+  const i = floor(p);
+  const f = fract(p);
+  const w = f.mul(f).mul(f.mul(-2.0).add(3.0));
+  const h = (x, y, z) => hash13(i.add(vec3(x, y, z)));
+  const d0 = mix(mix(h(0, 0, 0), h(1, 0, 0), w.x), mix(h(0, 1, 0), h(1, 1, 0), w.x), w.y);
+  const d1 = mix(mix(h(0, 0, 1), h(1, 0, 1), w.x), mix(h(0, 1, 1), h(1, 1, 1), w.x), w.y);
+  return mix(d0, d1, w.z).mul(2.0).sub(1.0);
+}
 
 /**
  * Materiał okrętu. deckMap — tekstura sprite'a (pokład), deckNormalMap — normalne z
@@ -97,7 +118,8 @@ export function createShipMaterial(o = {}) {
     panel: uniform(new THREE.Vector2(o.panelW ?? 88, o.panelH ?? 30)), // rozmiar płyty (px sprite'a)
     tone: uniform(o.tone ?? SHIP3D_SHADE.tone),  // siła tonu panelu (aShade.x): barwa × (1 + ton · tone)
     dirt: uniform(o.dirt ?? SHIP3D_SHADE.dirt),  // brud paneli o ciemnym tonie (mieszanie do barwy brudu)
-    ao: uniform(o.ao ?? SHIP3D_SHADE.ao)         // siła AO (aShade.y) w świetle pośrednim: 0 — bez AO
+    ao: uniform(o.ao ?? SHIP3D_SHADE.ao),        // siła AO (aShade.y) w świetle pośrednim: 0 — bez AO
+    grime: uniform(o.grime ?? SHIP3D_SHADE.grime) // zużycie: brud w zagłębieniach (AO) i plamy tonu; 0 — czysta farba
   };
 
   // Paleta okrętu: domyślna + nadpisania (o.palette: { [SHIP3D_MAT]: { color, rough, metal, … } }) —
@@ -139,10 +161,24 @@ export function createShipMaterial(o = {}) {
   // Ton panelu (Cycles: baza × (1 + ton · 0,17), panele o tonie < −0,25 mieszane do brudu do 30%; smoothstep z
   // rosnącymi krawędziami na −ton — pułapka 6) i AO światła pośredniego.
   const shade = o.shade ? attribute('aShade', 'vec2') : null;
-  const palColor = shade
+  const palTone = shade
     ? mix(palColor0.mul(shade.x.mul(u.tone).add(1.0)), vec3(SHIP3D_SHADE.dirtColor[0], SHIP3D_SHADE.dirtColor[1], SHIP3D_SHADE.dirtColor[2]),
       smoothstep(0.25, 1.0, shade.x.negate()).mul(u.dirt))
     : palColor0;
+  // ZUŻYCIE (wzór: dema/statki-3d/obraz/materialy.js, materialPancerza): plamy tonu i brud w zagłębieniach z AO, w układzie
+  // SPOCZYNKOWYM modelu (positionGeometry — wzór jedzie z płytą, nie pływa po wgnieceniach skóry). Tylko wpisy palety bez
+  // emisji (lampy i okna zostają czyste); wszystko × `grime` (0 — obraz bez zużycia).
+  let palColor = palTone;
+  if (shade) {
+    const pr = positionGeometry;
+    const plama = szum3(pr.mul(0.019));                                      // −1…1, plamy 30–60 j.
+    const mora = szum3(pr.mul(0.09).add(vec3(3.1, 8.7, 5.3)));               // drobna nierówność farby ~10 j.
+    const zagl = float(1.0).sub(smoothstep(0.42, 0.97, shade.y));            // naroża wewnętrzne, stopy ścian, rowy
+    const brud = clamp(zagl.mul(plama.mul(0.25).add(0.65)).mul(0.8), 0.0, 0.85);
+    const farba = float(1.0).sub(step(1e-3, P.z)).mul(u.grime);              // 1 — wpis bez emisji
+    const jasnosc = plama.mul(0.055).add(mora.mul(0.025)).mul(farba).add(1.0);
+    palColor = mix(palTone.mul(jasnosc), vec3(SHIP3D_SHADE.grimeColor[0], SHIP3D_SHADE.grimeColor[1], SHIP3D_SHADE.grimeColor[2]), brud.mul(0.75).mul(farba));
+  }
   if (shade) mat.aoNode = mix(float(1), shade.y, u.ao);
 
   // --- emisja ---

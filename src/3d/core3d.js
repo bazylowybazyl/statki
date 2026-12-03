@@ -13,6 +13,7 @@ import * as THREE from 'three/webgpu';
 import { requestIdle } from './harmonogram.js';
 import { RenderWorld } from '../render/renderWorld.js';
 import { cameraRoll, cameraTilt, cameraTiltFromSearch } from './viewRoll.js';
+import { setModelSlabDepthPlane, orthoDepthPlane } from './ships3d/modelSlabDepth.js';
 // Niepowtarzalne uuid węzłów TSL + strażnik kolizji (pułapka 38) — PRZED resztą zależności: węzły tworzone
 // w modułach Core3D dostają już uuid z licznikiem (src/3d/tsl/uuidWezlow.js).
 import { tslUuidStan } from './tsl/uuidWezlow.js';
@@ -606,6 +607,30 @@ const _bbUp = new THREE.Vector3();
 const _bbFwd = new THREE.Vector3();
 // Wysokość kamery ortho kamery z góry nad płaszczyzną gry (gałąź płaska syncCamera).
 const ORTHO_CAM_Z = 150000;
+// NEAR KAMERY ORTHO W PASSACH GRY (2026-12-03, okręty z Blendera pod kamerą pochyloną — src/3d/ships3d/modelSlabDepth.js):
+// bufor głębi jest zmiennoprzecinkowy, więc krok głębi w świecie rośnie z odległością od płaszczyzny near. Z near = 1
+// (149 999 j. nad płaszczyzną gry) krok przy okrętach to ~0,012 j. i warstwa głębi kadłuba (5,1 j.) miała kilkaset
+// stopni. Passy gry (`ortho`, `tarcze` — wspólna głębia) rysują więc z near przysuniętym do płaszczyzny gry na
+// `viewHeights` wysokości kadru (nie bliżej niż `minHeight` j.): krok głębi maleje razem z pikselem (zoom 1,5: near
+// 11,5 tys. j. nad płaszczyzną, krok ~0,0014 j.), a przy małym zoomie near wraca do 1 — obraz i zasięg jak dotąd.
+// Rzecz passu gry wyższa niż to (ponad kilkanaście wysokości kadru nad płaszczyzną) byłaby przycięta — passy ciał
+// niebieskich, ringu i FG zostają przy near = 1. A/B: `?statkiGlebia=0` (dawna głębia), `?statkiGlebia=wzor` (sam wzór
+// głębi wprost, near = 1), `Core3D.gameDepthNear` / `slabDepthExact` w biegu.
+const ORTHO_NEAR = 1;
+export const ORTHO_GAME_NEAR = Object.freeze({ viewHeights: 12, minHeight: 6000 });
+/** Near kamery ortho passów gry dla kadru o wysokości `viewHeight` [j. świata] (kamera na wysokości `camZ`). */
+export function orthoGameNear(viewHeight, camZ = ORTHO_CAM_Z) {
+  const vh = Number.isFinite(viewHeight) && viewHeight > 0 ? viewHeight : Infinity;
+  const above = Math.min(camZ - ORTHO_NEAR, Math.max(ORTHO_GAME_NEAR.minHeight, ORTHO_GAME_NEAR.viewHeights * vh));
+  return camZ - above;
+}
+/** `?statkiGlebia=0|wzor` → { near, exact } (domyślnie oba włączone). */
+export function gameDepthFromSearch(search) {
+  let v = null;
+  try { v = new URLSearchParams(String(search || '')).get('statkiGlebia'); } catch (e) { v = null; }
+  return { near: !(v === '0' || v === 'wzor'), exact: v !== '0' };
+}
+const _slabPlane = { d0: 0, dz: 0 };
 // POCHYLENIE KAMERY (cam.tilt, prototyp `?izo=` — src/render/viewRoll.js): ścięcie w przestrzeni widoku kamery z góry
 //   y' = y·cos(tilt) + (z świata)·sin(tilt),   z świata = z widoku + wysokość kamery
 // dołożone do macierzy rzutu (P' = P·S). W kamerze ortho daje dokładnie obraz kamery pochylonej o `tilt` (dema/
@@ -1084,6 +1109,8 @@ export const Core3D = {
     // warstwa 0 (ortho); odsłanianie, szew i żar — materiał kadłuba (hexShips3D.tsl.js).
     // Pochylona kamera (`?izo=`): planety i FG kamerą gry (TILT_ORTHO_EXTRA_LAYERS).
     this.tiltPasses = tiltPassesFromSearch(RenderWorld.pageSearch);
+    // głębia passów gry: near przy płaszczyźnie gry i głębia modeli wprost (ORTHO_GAME_NEAR wyżej)
+    { const gd = gameDepthFromSearch(RenderWorld.pageSearch); this.gameDepthNear = gd.near; this.slabDepthExact = gd.exact; }
     this.renderPassBg = makeScenePass('bg', 'bg', 1, false, true);
     this.renderPassPlanets = makeScenePass('planets', 'planets', PLANET_RENDER_LAYER, this.tiltPasses, false);
     this.planetHaloPass = makeFullscreenBlendPass('Core3D.planetHaloBlend', 'planets', this.planetHaloTarget.texture, BLEND_ADD_ONE_ONE);
@@ -1836,6 +1863,10 @@ export const Core3D = {
     this.cameraOrtho.right = halfW;
     this.cameraOrtho.top = halfH;
     this.cameraOrtho.bottom = -halfH;
+    // near passów gry (ORTHO_GAME_NEAR): tu kamera wraca do szerokiego zakresu, przysuwa go _passDepthRange na czas passa
+    this.cameraOrtho.near = ORTHO_NEAR;
+    this._orthoGameNear = orthoGameNear(2 * halfH);
+    this._orthoTiltNow = tilt;
     this.cameraOrtho.updateProjectionMatrix();
 
     // Po kamerze 3D (free3d) w cameraPersp zostają jej FOV, near i far — kamera z góry wraca do swoich.
@@ -2405,6 +2436,7 @@ export const Core3D = {
       else if (!inPass && clearDepth) renderer.clear(false, true, false);
       const camera = this.getPassCamera(pass.ortho);
       camera.layers.set(pass.layer);
+      const tightDepth = this._passDepthRange(pass, camera);
       const hooks = this._passHooks ? this._passHooks[pass.name] : null;
       if (hooks) for (let i = 0; i < hooks.length; i++) hooks[i](camera, pass);
       // Rulon warpa: pass świata gnie się (hak w materiałach — rulon.js); post i cienie nie.
@@ -2427,8 +2459,39 @@ export const Core3D = {
       }
       this._renderPassScene(renderer, this.scene, camera, clearNext, clearColor);
       RULON.pass.value = 0;
+      this._passDepthRestore(camera, tightDepth);
     }
     this._addRenderInfoDelta(pass.bucket, performance.now() - t0, before);
+  },
+
+  // GŁĘBIA PASSA (ORTHO_GAME_NEAR; src/3d/ships3d/modelSlabDepth.js): passy gry z kamerą ortho (`ortho`, `tarcze` — tarcze
+  // testują głębię passa ortho, więc ten sam zakres) rysują z near przysuniętym do płaszczyzny gry, a materiały warstwy
+  // głębi modeli dostają głębię płaszczyzny z = 0 i jej przyrost na jednostkę z (liczone tu w double). Zmienia się tylko
+  // wiersz z macierzy rzutu (ścięcie pochylenia go nie rusza) — kadr, promienie i culling w płaszczyźnie bez zmian.
+  // Zwraca true, gdy near został przysunięty (do _passDepthRestore).
+  _passDepthRange(pass, camera) {
+    if (camera !== this.cameraOrtho || camera.isOrthographicCamera !== true) {
+      setModelSlabDepthPlane(0, 0, false);
+      return false;
+    }
+    const game = pass === this.renderPassOrtho || pass === this.renderPassShields;
+    const near = game && this.gameDepthNear !== false && Number.isFinite(this._orthoGameNear) ? this._orthoGameNear : ORTHO_NEAR;
+    const tight = near !== camera.near;
+    if (tight) this._setOrthoNear(camera, near);
+    if (this.slabDepthExact !== false) {
+      orthoDepthPlane(camera, _slabPlane);
+      setModelSlabDepthPlane(_slabPlane.d0, _slabPlane.dz, true);
+    } else setModelSlabDepthPlane(0, 0, false);
+    return tight;
+  },
+  _passDepthRestore(camera, tight) {
+    if (tight) this._setOrthoNear(camera, ORTHO_NEAR);
+    setModelSlabDepthPlane(0, 0, false);
+  },
+  _setOrthoNear(camera, near) {
+    camera.near = near;
+    camera.updateProjectionMatrix();
+    if (this._orthoTiltNow) tiltProjection(camera, this._orthoTiltNow, ORTHO_CAM_Z);
   },
 
   // Render sceny passa do celu sceny; clear — z czyszczeniem w tym samym passie GPU (loadOp clear: kolor przy clearColor,

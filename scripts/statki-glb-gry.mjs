@@ -40,6 +40,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { MeshoptSimplifier, MeshoptEncoder } from 'meshoptimizer';
+import { decodePng } from './webgpu/png.mjs';
 
 const KORZEN = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -117,6 +118,20 @@ const KAT_ZALAMANIA = 40;                      // ° — normalne gładkie międ
 const SPAW = 256;                              // spawanie wierzchołków: krata 1/256 j.
 const KLUCZ_KRAWEDZI = 67108864;               // 2^26 — klucz pary wierzchołków < 2^52
 const MAT_BEZ_ODCHUDZANIA = /^(lampa|okno|zar|rdzen|superlaser|pole)/i;
+// NAKLEJKI → GEOMETRIA (2026-12-03, „napisy TERRA NOVA i godła jak w demie”): prostokąt z teksturą z alfą nad płytą staje
+// się ciemną farbą z prostokątów tuż nad pancerzem (materiał `napis` — shipGlb.js: slot DARK). Oczko maski per poziom:
+// plik pełny drobniej, LOD0 grubiej; LOD1 / LOD2 bez napisów (okręt krótszy niż ~450–900 px — napis ma kilkadziesiąt px).
+export const NAKLEJKI = Object.freeze({
+  material: 'napis', barwa: [0.05, 0.047, 0.043], szorstkosc: 0.62, metal: 0,
+  oczkoPelny: 0.125,     // j. — bok komórki maski w pliku `_pelny`
+  oczkoLod0: 0.25,       // j. — w LOD0
+  nad: 0.3,              // j. — farba nad powierzchnią płyty (krok głębi warstwy modeli w grze przy 450 px okrętu ~0,1 j.)
+  kwant: 0.05,           // j. — kwant wysokości przy łączeniu komórek w prostokąty
+  mapa: 0.25,            // j. — oczko mapy wysokości płyt pod naklejką
+  nawis: 0.5,            // j. — płyta wyżej niż naklejka o więcej: nawis innej bryły, komórka pusta
+  // napisy najwyżej tyle budżetu trójkątów LOD0 (ponad — oczko × 2, aż się zmieszczą); plik pełny: ten sam mnożnik oczka
+  udzialBudzetu: 0.08
+});
 // Wieże broni z pliku i wielkie wieże główne (Bellator, flagowiec) — w ich miejscu gra stawia własne obrotowe wieże
 // (gniazda gry; wielkie działa = Yamato L / Yamato, decyzja użytkownika 2026-12-02); naklejki — tekstury z alfą.
 const POMIN_OBIEKT = (n) => /^detal__bron-/.test(n) || /wieza-glowna/.test(n) || /naklejka/.test(n);
@@ -646,6 +661,203 @@ function opisMaterialu(json, i) {
   };
 }
 
+// ------------------------------------------------------------------------------------------------ naklejki
+
+/**
+ * Naklejki eksportu (prymitywy z materiałem `naklejka*`, tekstura barwy z alfą): pozycje w układzie świata glTF, uv
+ * (v = 0 — górny wiersz obrazu) i maska alfy obrazu (wiersz 0 = góra). Obraz, którego dekoder nie czyta — pominięta.
+ * @returns {{ obiekt: string, material: string, pos: Float64Array, uv: Float32Array, maska: { szer: number, wys: number, alfa: Uint8Array } }[]}
+ */
+export function naklejkiSceny(glb, { log = () => {} } = {}) {
+  const { json, bin } = glb;
+  const materialy = (json.materials || []).map((m) => String(m.name || '').replace(/\.\d+$/, ''));
+  const maski = new Map();
+  const maskaMaterialu = (mi) => {
+    if (maski.has(mi)) return maski.get(mi);
+    let maska = null;
+    try {
+      const tex = json.materials[mi]?.pbrMetallicRoughness?.baseColorTexture?.index;
+      const img = tex !== undefined ? json.images?.[json.textures[tex].source] : null;
+      if (img && img.bufferView !== undefined) {
+        const bv = json.bufferViews[img.bufferView];
+        const png = decodePng(Buffer.from(bin.buffer, bin.byteOffset + (bv.byteOffset || 0), bv.byteLength));
+        const alfa = new Uint8Array(png.width * png.height);
+        for (let i = 0; i < alfa.length; i++) alfa[i] = png.data[i * 4 + 3];
+        maska = { szer: png.width, wys: png.height, alfa };
+      }
+    } catch (e) { log(`  naklejka ${materialy[mi]}: obraz nieczytelny (${e?.message || e}) — pominięta`); }
+    maski.set(mi, maska);
+    return maska;
+  };
+  const out = [];
+  const odwiedz = (ni, rodzic, nazwaRodzica) => {
+    const n = json.nodes[ni];
+    const m = razy(rodzic, macierzWezla(n));
+    const wlasna = String(n.name || '');
+    const nazwa = /^[a-z]+__/.test(wlasna) ? wlasna : (nazwaRodzica || wlasna);
+    if (n.mesh !== undefined) {
+      for (const p of json.meshes[n.mesh].primitives) {
+        const mi = p.material ?? -1;
+        if (mi < 0 || !POMIN_MATERIAL(materialy[mi]) || p.attributes.TEXCOORD_0 === undefined) continue;
+        // etykiety kontenerów i pokryw ładowni: ładunek gra chowa na pustym przebiegu (aCargo) — napis wisiałby w powietrzu
+        if (OBIEKT_LADUNKU.test(nazwa)) continue;
+        const maska = maskaMaterialu(mi);
+        if (!maska) continue;
+        const pos = akcesor(glb, p.attributes.POSITION), uv = akcesor(glb, p.attributes.TEXCOORD_0);
+        const W = new Float64Array(pos.length);
+        for (let i = 0; i < pos.length; i += 3) {
+          const x = pos[i], y = pos[i + 1], z = pos[i + 2];
+          W[i] = m[0] * x + m[4] * y + m[8] * z + m[12];
+          W[i + 1] = m[1] * x + m[5] * y + m[9] * z + m[13];
+          W[i + 2] = m[2] * x + m[6] * y + m[10] * z + m[14];
+        }
+        out.push({ obiekt: nazwa, material: materialy[mi], pos: W, uv, maska });
+      }
+    }
+    for (const c of n.children || []) odwiedz(c, m, nazwa);
+  };
+  const jedn = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+  for (const r of json.scenes[json.scene || 0].nodes) odwiedz(r, jedn, '');
+  return out;
+}
+
+/**
+ * Naklejki → trójkąty farby (układ glTF, +Y w górę; wzór: dema/statki-3d/obraz/modelGlbDane.js `naklejkiNaCzesci`): maska
+ * alfy uśredniona do komórek o boku `oczko` j., komórki zapalone łączone w prostokąty (ciągi w wierszu, przedłużane
+ * w pionie), każdy prostokąt `nad` j. NAD powierzchnią płyt pod nim (mapa wysokości ze ścian zwróconych ku górze —
+ * farba leży na podniesionych panelach i w kieszeniach). Komórka bez płyty pod spodem albo pod nawisem — pusta.
+ * @param {object[]} naklejki   wynik naklejkiSceny (po układzie źródła)
+ * @param {Float32Array} T      trójkąty modelu (9 liczb), `nT` — ich liczba
+ * @returns {{ pos: Float32Array, nor: Float32Array, idx: Uint32Array, raport: object }}
+ */
+export function geometriaNaklejek(naklejki, T, nT, { oczko = NAKLEJKI.oczkoLod0, nad = NAKLEJKI.nad } = {}) {
+  const raport = { naklejki: 0, pominiete: [], prostokaty: 0, trojkaty: 0, komorki: 0, bezPlyty: 0 };
+  const P = [], I = [];
+  const pomin = (n, powod) => { if (raport.pominiete.length < 40) raport.pominiete.push(`${n.obiekt}: ${powod}`); };
+  for (const n of naklejki || []) {
+    const pos = n.pos, uv = n.uv, nW = pos.length / 3;
+    if (!n.maska || nW < 3 || uv.length < nW * 2) { pomin(n, 'brak maski, pozycji albo uv'); continue; }
+    // odwzorowanie afiniczne uv → pozycja z trzech wierzchołków o największym polu w uv
+    let i1 = -1, i2 = -1, detNaj = 0;
+    for (let a = 1; a < nW; a++) for (let b = a + 1; b < nW; b++) {
+      const det = (uv[a * 2] - uv[0]) * (uv[b * 2 + 1] - uv[1]) - (uv[b * 2] - uv[0]) * (uv[a * 2 + 1] - uv[1]);
+      if (Math.abs(det) > Math.abs(detNaj)) { detNaj = det; i1 = a; i2 = b; }
+    }
+    if (!(Math.abs(detNaj) > 1e-9)) { pomin(n, 'zdegenerowane uv'); continue; }
+    const du1 = uv[i1 * 2] - uv[0], dv1 = uv[i1 * 2 + 1] - uv[1], du2 = uv[i2 * 2] - uv[0], dv2 = uv[i2 * 2 + 1] - uv[1];
+    const A = [0, 0, 0], B = [0, 0, 0], P0 = [0, 0, 0];
+    for (let d = 0; d < 3; d++) {
+      const p1 = pos[i1 * 3 + d] - pos[d], p2 = pos[i2 * 3 + d] - pos[d];
+      A[d] = (p1 * dv2 - p2 * dv1) / detNaj;
+      B[d] = (p2 * du1 - p1 * du2) / detNaj;
+      P0[d] = pos[d] - uv[0] * A[d] - uv[1] * B[d];
+    }
+    // poziomo: X i Z (glTF), w górę: Y
+    const dlA = Math.hypot(A[0], A[2]), dlB = Math.hypot(B[0], B[2]);
+    if (!(dlA > 1e-6 && dlB > 1e-6)) { pomin(n, 'naklejka pionowa albo zerowa'); continue; }
+    const { szer: W, wys: H, alfa } = n.maska;
+    const nx = Math.max(1, Math.min(W, Math.round(dlA / oczko))), ny = Math.max(1, Math.min(H, Math.round(dlB / oczko)));
+    const kom = new Uint8Array(nx * ny);
+    let zapalone = 0;
+    for (let cy = 0; cy < ny; cy++) {
+      const y0 = Math.floor((cy * H) / ny), y1 = Math.max(y0 + 1, Math.floor(((cy + 1) * H) / ny));
+      for (let cx = 0; cx < nx; cx++) {
+        const x0 = Math.floor((cx * W) / nx), x1 = Math.max(x0 + 1, Math.floor(((cx + 1) * W) / nx));
+        let sm = 0;
+        for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) sm += alfa[y * W + x];
+        if (sm >= 127.5 * (x1 - x0) * (y1 - y0)) { kom[cy * nx + cx] = 1; zapalone++; }
+      }
+    }
+    if (!zapalone) { pomin(n, 'pusta maska'); continue; }
+    // mapa wysokości płyt pod naklejką: najwyższa ściana zwrócona ku górze, nie wyżej niż naklejka + nawis
+    let bx0 = Infinity, bz0 = Infinity, bx1 = -Infinity, bz1 = -Infinity, by1 = -Infinity;
+    for (let i = 0; i < nW; i++) {
+      bx0 = Math.min(bx0, pos[i * 3]); bx1 = Math.max(bx1, pos[i * 3]);
+      bz0 = Math.min(bz0, pos[i * 3 + 2]); bz1 = Math.max(bz1, pos[i * 3 + 2]);
+      by1 = Math.max(by1, pos[i * 3 + 1]);
+    }
+    const kr = NAKLEJKI.mapa, mx = Math.ceil((bx1 - bx0) / kr) + 1, mz = Math.ceil((bz1 - bz0) / kr) + 1;
+    const mapa = new Float32Array(mx * mz).fill(-Infinity);
+    const sufit = by1 + NAKLEJKI.nawis;
+    for (let t = 0; t < nT; t++) {
+      const o = t * 9;
+      const ax = T[o], ay = T[o + 1], az = T[o + 2], bx = T[o + 3], by = T[o + 4], bz = T[o + 5], cx = T[o + 6], cy = T[o + 7], cz = T[o + 8];
+      if (Math.max(ax, bx, cx) < bx0 || Math.min(ax, bx, cx) > bx1 || Math.max(az, bz, cz) < bz0 || Math.min(az, bz, cz) > bz1) continue;
+      // normalna ku górze (Y): składowa y iloczynu wektorowego
+      const ny2 = (bz - az) * (cx - ax) - (bx - ax) * (cz - az);
+      const pole = (bx - ax) * (cz - az) - (bz - az) * (cx - ax);
+      if (!(ny2 > 1e-9) || Math.abs(pole) < 1e-12) continue;
+      const gx0 = Math.max(0, Math.floor((Math.min(ax, bx, cx) - bx0) / kr)), gx1 = Math.min(mx - 1, Math.ceil((Math.max(ax, bx, cx) - bx0) / kr));
+      const gz0 = Math.max(0, Math.floor((Math.min(az, bz, cz) - bz0) / kr)), gz1 = Math.min(mz - 1, Math.ceil((Math.max(az, bz, cz) - bz0) / kr));
+      const inv = 1 / pole;
+      for (let gz = gz0; gz <= gz1; gz++) {
+        const z = bz0 + (gz + 0.5) * kr;
+        for (let gx = gx0; gx <= gx1; gx++) {
+          const x = bx0 + (gx + 0.5) * kr;
+          const l1 = ((x - ax) * (cz - az) - (z - az) * (cx - ax)) * inv;
+          const l2 = ((bx - ax) * (z - az) - (bz - az) * (x - ax)) * inv;
+          const l0 = 1 - l1 - l2;
+          if (l0 < -1e-4 || l1 < -1e-4 || l2 < -1e-4) continue;
+          const y = l0 * ay + l1 * by + l2 * cy;
+          if (y > sufit) continue;
+          const mi = gz * mx + gx;
+          if (y > mapa[mi]) mapa[mi] = y;
+        }
+      }
+    }
+    const BRAK = -2147483648;
+    const wys = new Int32Array(nx * ny);
+    for (let cy = 0; cy < ny; cy++) for (let cx = 0; cx < nx; cx++) {
+      const m = cy * nx + cx;
+      if (!kom[m]) { wys[m] = BRAK; continue; }
+      const u = (cx + 0.5) / nx, v = (cy + 0.5) / ny;
+      const x = P0[0] + u * A[0] + v * B[0], z = P0[2] + u * A[2] + v * B[2];
+      const gx = Math.floor((x - bx0) / kr), gz = Math.floor((z - bz0) / kr);
+      const h = gx >= 0 && gz >= 0 && gx < mx && gz < mz ? mapa[gz * mx + gx] : -Infinity;
+      if (!(h > -Infinity)) { wys[m] = BRAK; raport.bezPlyty++; continue; }
+      wys[m] = Math.round((h + nad) / NAKLEJKI.kwant);
+      raport.komorki++;
+    }
+    const prostokat = (c0, c1, r0, r1, hq) => {
+      const y = hq * NAKLEJKI.kwant, v0 = P.length / 3;
+      const rog = (cu, cv) => { const u = cu / nx, v = cv / ny; P.push(P0[0] + u * A[0] + v * B[0], y, P0[2] + u * A[2] + v * B[2]); };
+      rog(c0, r0); rog(c1, r0); rog(c1, r1); rog(c0, r1);
+      // obieg tak, żeby normalna szła ku górze (+Y)
+      const q = v0 * 3;
+      const ny3 = (P[q + 5] - P[q + 2]) * (P[q + 6] - P[q]) - (P[q + 3] - P[q]) * (P[q + 8] - P[q + 2]);
+      if (ny3 >= 0) I.push(v0, v0 + 1, v0 + 2, v0, v0 + 2, v0 + 3); else I.push(v0, v0 + 2, v0 + 1, v0, v0 + 3, v0 + 2);
+      raport.prostokaty++;
+    };
+    let otwarte = new Map();
+    for (let cy = 0; cy <= ny; cy++) {
+      const teraz = new Map();
+      if (cy < ny) {
+        for (let cx = 0; cx < nx;) {
+          const hq = wys[cy * nx + cx];
+          if (hq === BRAK) { cx++; continue; }
+          let c1 = cx + 1;
+          while (c1 < nx && wys[cy * nx + c1] === hq) c1++;
+          const klucz = `${cx}|${c1}|${hq}`;
+          teraz.set(klucz, otwarte.has(klucz) ? otwarte.get(klucz) : cy);
+          cx = c1;
+        }
+      }
+      for (const [klucz, r0] of otwarte) {
+        if (teraz.has(klucz)) continue;
+        const [c0, c1, hq] = klucz.split('|').map(Number);
+        prostokat(c0, c1, r0, cy, hq);
+      }
+      otwarte = teraz;
+    }
+    raport.naklejki++;
+  }
+  const nV = P.length / 3;
+  const nor = new Float32Array(nV * 3);
+  for (let i = 0; i < nV; i++) nor[i * 3 + 1] = 1;
+  raport.trojkaty = I.length / 3;
+  return { pos: Float32Array.from(P), nor, idx: Uint32Array.from(I), raport };
+}
+
 /** Układ źródła → układ gry na trójkątach sceny (w miejscu); `uklad` null — bez zmian. Wspólne dla plików i rzutu sprite'a. */
 function zastosujUklad(obiekty, uklad) {
   if (!uklad) return;
@@ -657,7 +869,7 @@ function zastosujUklad(obiekty, uklad) {
 }
 
 /** Plik eksportu (Buffer) → { poziomy: [{ glb: Buffer, raport }] (LOD0…), raport }. */
-export async function konwertuj(buf, { budzety, kierunki = 96, kierunkiAo = 128, aoPiksel = 1 / 2800, nazwa = 'okręt', log = () => {}, zamekBrzegow = false, pelny = false, uklad = null, bezMaterialow = [] } = {}) {
+export async function konwertuj(buf, { budzety, kierunki = 96, kierunkiAo = 128, aoPiksel = 1 / 2800, nazwa = 'okręt', log = () => {}, zamekBrzegow = false, pelny = false, uklad = null, bezMaterialow = [], naklejki = true, tonObcy = null } = {}) {
   await MeshoptSimplifier.ready;
   await MeshoptEncoder.ready;
   const t0 = Date.now();
@@ -667,6 +879,13 @@ export async function konwertuj(buf, { budzety, kierunki = 96, kierunkiAo = 128,
   // sprite'a kadłuba). W osiach okrętu: x' = skala · x + dx (dziób), y' = skala · y + dy (lewa burta), z' = skala · z
   // (oś dysz MAIN zostaje na z = 0); glTF: X = x, Y = z, Z = −y.
   zastosujUklad(obiekty, uklad);
+  // 1c. naklejki (napisy, godła): osobno od trójkątów modelu — nie biorą udziału w widoczności ani odchudzaniu, do
+  // poziomów wchodzą jako geometria farby (krok 5b)
+  const nakl = naklejki ? naklejkiSceny(glb, { log }) : [];
+  if (uklad && nakl.length) {
+    const sk = Number(uklad.skala) > 0 ? Number(uklad.skala) : 1, dx = Number(uklad.dx) || 0, dy = Number(uklad.dy) || 0;
+    for (const n of nakl) for (let i = 0; i < n.pos.length; i += 3) { n.pos[i] = n.pos[i] * sk + dx; n.pos[i + 1] *= sk; n.pos[i + 2] = n.pos[i + 2] * sk - dy; }
+  }
   // 2. orientacja per obiekt
   let T = [], M = [], X = [], wejscie = 0, odwrocone = 0, powielone = 0;
   for (const [nazwaObiektu, o] of obiekty) {
@@ -711,15 +930,44 @@ export async function konwertuj(buf, { budzety, kierunki = 96, kierunkiAo = 128,
     const opis = opisMaterialu(glb.json, mat >= 0 ? mat & (LADUNEK - 1) : mat);
     if (mat >= 0 && (mat & LADUNEK)) opis.nazwa += PRZYROSTEK_LADUNKU;
     const bez = MAT_BEZ_ODCHUDZANIA.test(opis.nazwa);
-    siatki.push({ mat, opis, idx: s.idx, pos: Float32Array.from(s.pos), bez, tony: indeksTonu(Tm, tonT, lista.length) });
+    // `tonObcy` — ton z innego pliku (poziom z brył bez COLOR_0 bierze ton paneli pełnego modelu: najbliższa ściana)
+    siatki.push({ mat, opis, idx: s.idx, pos: Float32Array.from(s.pos), bez, tony: tonObcy || indeksTonu(Tm, tonT, lista.length) });
     if (bez) stale += lista.length; else doOdchudzenia += lista.length;
   }
   // 4b–5. poziomy szczegółów: każdy z pełnego zestawu widocznych trójkątów (nie z poprzedniego poziomu) — LOD0 bez
   // odchudzania świateł, LOD1+ odchudza też światła (lampy i okna z daleka mają kilka pikseli)
-  const poziomy = budzety.map((budzet, lod) => poziom(siatki, { budzet, lod, rozpietosc, stale, doOdchudzenia, nazwa, log, t0, zamekBrzegow }));
+  // napisy LOD0 mieszczą się w budżecie poziomu: odchudzanie dostaje budżet pomniejszony o ich trójkąty
+  let nakLod0 = null, nakSkala = 1;
+  if (nakl.length) {
+    const limit = NAKLEJKI.udzialBudzetu * budzety[0];
+    for (let proba = 0; proba < 5; proba++, nakSkala *= 2) {
+      nakLod0 = geometriaNaklejek(nakl, TT, nT, { oczko: NAKLEJKI.oczkoLod0 * nakSkala });
+      if (nakLod0.idx.length / 3 <= limit) break;
+    }
+  }
+  const trNak0 = nakLod0 ? nakLod0.idx.length / 3 : 0;
+  const poziomy = budzety.map((budzet, lod) => poziom(siatki, { budzet: lod === 0 ? Math.max(1, budzet - trNak0) : budzet, lod, rozpietosc, stale, doOdchudzenia, nazwa, log, t0, zamekBrzegow }));
   // PEŁNY (2026-12-03, opcja grafiki „Geometria okrętów: Wysoka”): cała widoczna geometria bez odchudzania — z bliska
   // zamiast LOD0 (odchudzenie drobnych detali do budżetu LOD0 zostawia kropkowane rysy wzdłuż krawędzi)
   if (pelny) poziomy.push(poziom(siatki, { budzet: Infinity, lod: 0, plik: 'pelny', rozpietosc, stale, doOdchudzenia, nazwa, log, t0, zamekBrzegow }));
+  // 5b. NAKLEJKI → geometria farby w LOD0 i w pliku pełnym (LOD1 / LOD2 bez napisów): ponad budżetem poziomu, bez
+  // odchudzania; ton 0, AO jak reszta (krok 6)
+  if (nakl.length) {
+    for (const p of poziomy) {
+      if (p.raport.lod !== 0) continue;
+      const g = p.raport.przyrostek === '_pelny' ? geometriaNaklejek(nakl, TT, nT, { oczko: NAKLEJKI.oczkoPelny * nakSkala }) : nakLod0;
+      if (!g.idx.length) continue;
+      const nV = g.pos.length / 3, K = new Uint8Array(nV * 4);
+      for (let v = 0; v < nV; v++) { K[v * 4] = 128; K[v * 4 + 1] = 255; K[v * 4 + 3] = 255; }
+      p.prymitywy.push({ material: { nazwa: NAKLEJKI.material, barwa: NAKLEJKI.barwa, metal: NAKLEJKI.metal, szorstkosc: NAKLEJKI.szorstkosc, emisja: null }, pos: g.pos, nor: g.nor, idx: g.idx, kol: K });
+      p.raport.trojkaty += g.idx.length / 3;
+      if (p.raport.budzet !== null) p.raport.budzet += g.idx.length / 3;   // budżet poziomu z tabeli (odchudzanie miało pomniejszony)
+      p.raport.wierzcholki += nV;
+      p.raport.materialy.push({ nazwa: NAKLEJKI.material, trojkaty: g.idx.length / 3 });
+      p.raport.naklejki = g.raport;
+      log(`  naklejki${p.raport.przyrostek || ' LOD0'}: ${g.raport.naklejki} z ${nakl.length}, ${g.raport.prostokaty} prostokątów (${g.idx.length / 3} trójkątów), komórki bez płyty ${g.raport.bezPlyty}${g.raport.pominiete.length ? `, pominięte: ${g.raport.pominiete.join('; ')}` : ''}`);
+    }
+  }
   // 6. AO wierzchołków wszystkich poziomów (pozycja i normalna wyniku) z PEŁNEJ siatki widocznej — wszystkie materiały
   // zasłaniają wszystkie; jeden przebieg kierunków dla wszystkich poziomów. AO wierzchołka = średnia próbki w wierzchołku
   // i próbek w jego trójkątach (AO_W_GLAB drogi do środka trójkąta): na dużych trójkątach odchudzonych poziomów sam
@@ -790,7 +1038,13 @@ export async function konwertuj(buf, { budzety, kierunki = 96, kierunkiAo = 128,
     pominieteObiekty: pominiete.obiekty,
     czasMs: Date.now() - t0
   };
-  return { poziomy, raport };
+  // indeks tonu ścian widocznych całego modelu (leniwie) — dla poziomów z własnych plików bez COLOR_0 (`zrodlaLod`)
+  const tonModelu = () => {
+    const Tv = new Float32Array(nVis * 9), tv = new Float32Array(nVis);
+    for (let t = 0, i = 0; t < nT; t++) if (vis[t]) { Tv.set(TT.subarray(t * 9, t * 9 + 9), i * 9); tv[i++] = TON[t]; }
+    return indeksTonu(Tv, tv, nVis);
+  };
+  return { poziomy, raport, tonModelu };
 }
 
 // ------------------------------------------------------------------------------------------------ ton paneli
@@ -1058,17 +1312,21 @@ if (glowny) {
       }
       if (arg.includes('--sprite')) continue;
     } else if (arg.includes('--sprite')) continue;
-    const { poziomy, raport } = await konwertuj(fs.readFileSync(zr), {
+    const { poziomy, raport, tonModelu } = await konwertuj(fs.readFileSync(zr), {
       budzety: opcja('budzet0', null) ? [Number(opcja('budzet0', 0)), ...m.budzety.slice(1)] : m.budzety, kierunki: Number(opcja('kierunki', 96)), pelny: m.pelny === true,
       kierunkiAo: Number(opcja('kierunkiAo', 128)), aoPiksel: 1 / Number(opcja('aoRozdzielczosc', 2800)), uklad: m.uklad || null, bezMaterialow: m.bezMaterialow || [], nazwa: m.zrodlo, log: console.log,
       zamekBrzegow: { wolne: false, zamek: true, lod0: 'lod0' }[opcja('brzegi', 'wolne')] ?? false
     });
     // poziomy z własnych plików źródłowych (wpis `zrodlaLod`: numer poziomu → nazwa pliku w folderze eksportu, bez .glb):
     // te same kroki (układ, orientacja, widoczność), odchudzenie tylko gdy plik przekracza budżet poziomu
+    let tonPelnego = null;
     for (const [k, plik] of Object.entries(m.zrodlaLod || {})) {
       const lod = Number(k), zl = path.join(path.dirname(zr), `${plik}.glb`);
       if (!fs.existsSync(zl)) { console.warn(`  LOD${lod}: brak pliku ${zl} — poziom z odchudzania`); continue; }
+      // plik brył nie niesie tonu paneli (COLOR_0) — ton z pełnego modelu (najbliższa ściana o zgodnej normalnej); bez napisów
+      if (!tonPelnego) tonPelnego = tonModelu();
       const w = await konwertuj(fs.readFileSync(zl), {
+        tonObcy: tonPelnego, naklejki: false,
         budzety: m.budzety.map((b, i) => (i === lod ? b : Infinity)), kierunki: Number(opcja('kierunki', 96)), uklad: m.uklad || null, nazwa: m.zrodlo,
         kierunkiAo: Number(opcja('kierunkiAo', 128)), aoPiksel: 1 / Number(opcja('aoRozdzielczosc', 2800))
       });

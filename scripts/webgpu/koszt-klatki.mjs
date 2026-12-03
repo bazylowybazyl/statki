@@ -83,7 +83,11 @@ const WARIANTY = {
   cienPlanety: `(on) => import('/src/3d/ships3d/shipModels3DGame.js').then((m) => m.setShipModels3DLook(on ? { umbra: 0, grid: 1, gridSun: 0 } : { umbra: 1, grid: 0, gridSun: 0 }))`,
   // Górna granica kosztu świateł własnych: B = lampy pokładowe, reflektory i światła efektów na modelach TAKŻE w słońcu
   // (pętla po światłach komórki na każdym pikselu kadłuba — tyle kosztuje flota w cieniu planety), A = bez świateł siatki.
-  swiatlaWlasne: `(on) => import('/src/3d/ships3d/shipModels3DGame.js').then((m) => m.setShipModels3DLook(on ? { umbra: 0, grid: 1, gridSun: 1 } : { umbra: 0, grid: 0, gridSun: 0 }))`
+  swiatlaWlasne: `(on) => import('/src/3d/ships3d/shipModels3DGame.js').then((m) => m.setShipModels3DLook(on ? { umbra: 0, grid: 1, gridSun: 1 } : { umbra: 0, grid: 0, gridSun: 0 }))`,
+  // zużycie modeli okrętów (brud zagłębień z AO, plamy tonu — shipMaterials3D.tsl.js, 2026-12-03): A — bez, B — z
+  brudModeli: `(on) => import('/src/3d/ships3d/shipModels3DGame.js').then((m) => m.setShipModels3DLook({ grime: on ? 1 : 0 }))`,
+  // głębia modeli (near passów gry przy płaszczyźnie gry + głębia wprost — modelSlabDepth.js, 2026-12-03): A — dawna, B — nowa
+  glebiaModeli: `(on) => { window.Core3D.gameDepthNear = !!on; window.Core3D.slabDepthExact = !!on; }`
 };
 // Pomocnik wariantów lod*: wymuszenie ustawia tylko wariant B, zdejmuje tylko ten, który je ustawił (kilka wariantów lod
 // w jednym --ab). Czekanie na skóry — stan kolejki modułu (limit awaryjny 20 s).
