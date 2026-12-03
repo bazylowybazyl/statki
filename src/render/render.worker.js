@@ -959,6 +959,9 @@ if (isWorker) {
     const cns = st.camNs || (st.camNs = { x: 0, y: 0, zoom: 1, roll: 0, tilt: 0 });
     cns.x = h[H.CAMNS_X]; cns.y = h[H.CAMNS_Y]; cns.zoom = h[H.CAMNS_ZOOM]; cns.roll = h[H.CAMNS_ROLL] || 0; cns.tilt = h[H.CAMNS_TILT] || 0;
     globalThis.camera = cns;
+    // Kamera „bez wstrząsu” dla modułów (niebo i planety, warp, pył): w kamerze 3D strona podaje im TEN SAM obiekt co
+    // rendererowi (render(): camNoShake = kamera free3d) — z samym x / y / zoom moduły brały kamerę z góry: płaskie
+    // niebo i gwiazdy zostawały jako „podłoga” pod horyzontem, planety i pył szły rzutem z góry.
     const c = st.cull;
     c.x = h[H.CULL_X]; c.y = h[H.CULL_Y]; c.halfW = h[H.CULL_HALF_W]; c.halfH = h[H.CULL_HALF_H];
     c.drawHalfW = h[H.CULL_DRAW_HALF_W]; c.drawHalfH = h[H.CULL_DRAW_HALF_H];
@@ -988,7 +991,7 @@ if (isWorker) {
       // czas; bez zegara — dt klatki „Nurtu” tej strony
       const pageDt = Number.isFinite(mir.frame.dt) ? mir.frame.dt : dt;
       wf.dt = st.mods.warpWorld.warpFxDt(st.warpFxClock, st.warpMir.fxClock, pageDt);
-      wf.cam = cns; wf.camShake = cam; wf.camFollow = mir.frame.camFollow;
+      wf.cam = free3d ? cam : cns; wf.camShake = cam; wf.camFollow = mir.frame.camFollow;
       // kotwica kadru skoku (DECYZJE M3) — jak `o.anchorSX / SY` klatki „Nurtu” strony
       wf.anchorSX = st.warpMir.anchorSX; wf.anchorSY = st.warpMir.anchorSY;
       // oś β soczewki świata (warpLensPhase.js) — rekord strony gry z migawki (jak `o.lensPhase` klatki „Nurtu” w off)
@@ -1000,7 +1003,7 @@ if (isWorker) {
       const cns = st.camNs || (st.camNs = { x: 0, y: 0, zoom: 1 });
       cns.x = h[H.CAMNS_X]; cns.y = h[H.CAMNS_Y]; cns.zoom = h[H.CAMNS_ZOOM]; cns.roll = h[H.CAMNS_ROLL] || 0; cns.tilt = h[H.CAMNS_TILT] || 0;
       if (globalThis.setSkyZone) globalThis.setSkyZone(st.skyZone || null);
-      globalThis.updatePlanets3D(h[H.FRAME_DT], cns);
+      globalThis.updatePlanets3D(h[H.FRAME_DT], free3d ? cam : cns);
     } } catch (e) { modFail('planety', e); }
     try { if (st.haloRings && v.blocks.ring && v.blocks.ring.f64) {
       const mir = st.mods.ringBlockMod.applyRingBlock(v.blocks.ring, st.dict, st.ringMirror);
@@ -1046,7 +1049,7 @@ if (isWorker) {
     try { if (st.czujniki) st.czujniki.submit(st.czujnikiBlk.czujnikiInputOf(v)); } catch (e) { modFail('czujniki', e); }
     try { if (st.dust) {
       const cns = st.camNs || (st.camNs = { x: h[H.CAMNS_X], y: h[H.CAMNS_Y], zoom: h[H.CAMNS_ZOOM], roll: h[H.CAMNS_ROLL] || 0, tilt: h[H.CAMNS_TILT] || 0 });
-      st.dust.frame(dt, cns, null, st.dustOn !== false);
+      st.dust.frame(dt, free3d ? cam : cns, null, st.dustOn !== false);
     } } catch (e) { modFail('pył', e); }
     try { stations.updateStations3D(rm.stations); } catch (e) { modFail('stacje', e); }
     try {
