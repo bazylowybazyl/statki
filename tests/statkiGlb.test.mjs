@@ -10,12 +10,15 @@ import { readFileSync, existsSync } from 'node:fs';
 const {
   SHIP_GLB_MODELS, SHIP_GLB_PALETTES, SHIP_GLB_MATERIAL_SLOT, parseShipGlb, shipGlbHull, registerShipGlb, resetShipGlbs, shipGlbPaintOf,
   SHIP_GLB_LOD, SHIP_GLB_LODS, shipGlbLodFor, skinEdgeCells, ShipGlbBuilder, SHIP_GLB_QUALITY, SHIP_GEOMETRY_LEVELS, shipGlbQuality,
-  shipGlbUrl
+  shipGlbUrl, placeShipGlbData
 } = await import('../src/3d/ships3d/ships/shipGlb.js');
+const { TRAFFIC_HULLS } = await import('../src/data/trafficHulls.js');
 const { buildShip3D, SHIP3D_MODELS } = await import('../src/3d/ships3d/ships/ships3D.js');
 const { getHullRenderSize, npcHullFrame, PIRATE_HULL_AS_TERRAN, resolveEntityHullProfileId, npcFlightHullId } = await import('../src/data/ships.js');
 const { MODELE, orientuj, widoczne, kierunkiSfery } = await import('../scripts/statki-glb-gry.mjs');
 
+// płótno sprite'a: okręty niżej, kadłuby ruchu — TRAFFIC_HULLS[].png (sprite = rzut modelu)
+const spritePx = (id) => SPRITE_PX[id] || TRAFFIC_HULLS[id]?.png;
 const SPRITE_PX = {
   terran_frigate: [2400, 1792], terran_destroyer: [768, 573], terran_battleship: [1158, 714],
   terran_supercapital: [1672, 941], terran_flagship: [3200, 960], terran_carrier: [2160, 800],
@@ -26,12 +29,19 @@ const SPRITE_PX = {
 const fileOf = (f, lod = 0) => new URL(`../assets/ships3d/${f}${lod ? `_lod${lod}` : ''}.glb`, import.meta.url);
 const data = new Map();
 const lodData = new Map();
+// Plik czytany raz (kadłuby ruchu dzielą modele), dane kadłuba — ułożone jego `uklad` jak w loaderze gry.
+const files = new Map();
 for (const [id, m] of Object.entries(SHIP_GLB_MODELS)) {
-  const list = [];
-  for (let lod = 0; lod < SHIP_GLB_LODS; lod++) {
-    const b = readFileSync(fileOf(m.file, lod));
-    list.push(await parseShipGlb(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)));
+  let raw = files.get(m.file);
+  if (!raw) {
+    raw = [];
+    for (let lod = 0; lod < SHIP_GLB_LODS; lod++) {
+      const b = readFileSync(fileOf(m.file, lod));
+      raw.push(await parseShipGlb(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)));
+    }
+    files.set(m.file, raw);
   }
+  const list = raw.map((d) => placeShipGlbData(d, m.uklad));
   data.set(id, list[0]);
   lodData.set(id, list);
 }
@@ -51,6 +61,15 @@ const LOD_RANGES = {
   // Reaver piratów (własny model, 2026-12-03) — klasa niszczyciela
   pirate_destroyer: [[20000, 40000], [5000, 10000], [1000, 2000]]
 };
+// Kadłuby ruchu z modelem dzielonym (ruch cywilny tylko w 3D, src/data/trafficHullModels.js): zakres pliku. Frachtowiec TN
+// S / M / L — ponad klasę „proxy ruchu” (z tysięcy płyt: przy 15 / 4 / 0,8 tys. rozsypywał się, błąd 50–380 j.).
+const FILE_RANGES = {
+  'frachtowiec-tn-s': [[20000, 40000], [8000, 15000], [4000, 9000]],
+  'frachtowiec-tn-m': [[20000, 40000], [8000, 18000], [4000, 9000]],
+  'frachtowiec-tn-l': [[30000, 50000], [12000, 25000], [6000, 12000]]
+};
+const rangesOf = (id, file) => LOD_RANGES[id] || FILE_RANGES[file]
+  || LOD_RANGES[Object.keys(LOD_RANGES).find((k) => SHIP_GLB_MODELS[k]?.file === file)];
 
 test('pliki gry: trzy poziomy szczegółów każdego wpisu, wpis narzędzia, model w SHIP3D_MODELS; budżety klas', () => {
   for (const [id, m] of Object.entries(SHIP_GLB_MODELS)) {
@@ -60,7 +79,7 @@ test('pliki gry: trzy poziomy szczegółów każdego wpisu, wpis narzędzia, mod
     const list = lodData.get(id);
     for (let lod = 0; lod < SHIP_GLB_LODS; lod++) {
       assert.ok(existsSync(fileOf(m.file, lod)), `${id}: plik LOD${lod}`);
-      const d = list[lod], [lo, hi] = LOD_RANGES[id][lod];
+      const d = list[lod], [lo, hi] = rangesOf(id, m.file)[lod];
       assert.ok(d.triangleCount <= tool.budzety[lod] * 1.05, `${id} LOD${lod}: ${d.triangleCount} trójkątów (budżet ${tool.budzety[lod]})`);
       assert.ok(d.triangleCount >= lo * 0.9 && d.triangleCount <= hi, `${id} LOD${lod}: ${d.triangleCount} poza zakresem klasy ${lo}–${hi}`);
       assert.deepEqual(d.unknownMaterials, [], `${id} LOD${lod}: materiały bez wpisu palety`);
@@ -104,7 +123,8 @@ test('geometria okrętów (opcja grafiki): progi ustawień, pełne pliki — ca�
     const f = new URL(`../assets/ships3d/${m.file}_pelny.glb`, import.meta.url);
     assert.ok(existsSync(f), `${id}: plik _pelny`);
     const b = readFileSync(f);
-    const d = await parseShipGlb(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength));
+    // kadłub ruchu: pełny plik ułożony jak LOD0 (`uklad` wpisu — loadShipGlbFull)
+    const d = placeShipGlbData(await parseShipGlb(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)), m.uklad);
     assert.ok(d.triangleCount > data.get(id).triangleCount * 2, `${id}: pełny (${d.triangleCount}) wyraźnie gęstszy od LOD0`);
     assert.deepEqual(d.unknownMaterials, []);
     const THREE = await import('three/webgpu');
@@ -150,7 +170,7 @@ const NOSE_OVER = {};
 
 test('model leży na płótnie sprite\'a swojego kadłuba (środek płótna = 0, rozmiar renderu)', () => {
   for (const [id, d] of data) {
-    const [pw, ph] = SPRITE_PX[id];
+    const [pw, ph] = spritePx(id);
     const size = getHullRenderSize(id, pw, ph);
     const b = d.bounds;
     // ±3% zapasu: wystające drobiazgi (maszty, dysze) i zaokrąglenie rozmiaru renderu

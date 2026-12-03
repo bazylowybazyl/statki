@@ -162,3 +162,22 @@ rozrzut przebiegów ±0,4 ms, bez mierzalnej różnicy; CPU bez zmian.
 - Mostek proxy rysuje się na wszystkich komórkach pod modelem (u NPC część modelu nad brzegiem kadłuba bez węzła
   znika) — strefy leżą na kadłubie (strażnik `trafficHullData`), różnica tylko na krawędzi.
 - Wieże i lampy z edytora użytkownika (`hpEditor.v1`) — proxy domyślne.
+
+## 8. Ruch cywilny tylko w 3D (2026-12-03)
+
+Decyzja użytkownika: „cały ruch cywilny na 3D — trzeba wyrzucić te 2D”. Decyzja sesji prowadzącej: maska fizyki kadłuba
+ruchu = rzut modelu z góry (długość z danych, szerokość z modelu). Opis stanu — reguła `ruch-banka`, „Obraz”.
+
+- Kwady ze sprite'em, ich materiał (`shipProxyBatch3D.tsl.js`, fragment skóry belek `hullProxyFragmentNode`), wygląd
+  rodzaju (`acquireProxyHullLook`, mapy proxy jako zapas NPC — `mapWithFallback`), mostki i obudowy rdzeni proxy, dziura
+  luku w skórze proxy (`setBayCutResolver`) i A/B `?proxyModele=0` — usunięte.
+- Frachtowiec TN z odchudzania przy budżetach klasy proxy (15 / 4 / 0,8 tys.) rozsypywał się (błąd 50–380 j. przy 634–914 j.
+  długości); przy S 30 / 14 / 6 tys. błąd 2 / 3 / 10 j., M 34 / 17 / 7,2 tys. — 3 / 5 / 36 j., L 46 / 22 / 10,5 tys. —
+  3 / 5 / 36 j. (LOD2 rysuje się poniżej 130 px długości — błąd ≤ 5 px).
+- Skutki szerokości śladu (kadłuby węższe niż dawne sprite'y): kolizje i trafienia z węższej maski; stanowiska, doki
+  i gabaryty kursów bez zmian (profil kadłuba — `trafficHullFootprint`); poziom mostka z pola kadłuba spadł (np.
+  dalekiego zasięgu III → II); sloty ładowni z miejsc kontenerów modelu (prom 4, S 8, M 16, L 32 — dawniej 8 / 18 / 28 /
+  48), luk przeładunku tej samej powierzchni (liczby kontenerów, chwytów i dronów E12 bez zmian, poza promem — luk z
+  obwiedni kontenerów); dron naprawczy w szerokości dawnego obrysu (92 j. długości zamiast 49).
+- Pomiar kosztu partii i zrzuty w grze — do zrobienia (harnessy wstrzymane na czas gry użytkownika).
+

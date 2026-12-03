@@ -4,11 +4,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { TRAFFIC_HULLS } from '../src/data/trafficHulls.js';
-import { TRAFFIC_HULL_MODELS, trafficModelFit, trafficHullsWithStandIn } from '../src/data/trafficHullModels.js';
-import { TRAFFIC_HULL_OUTLINES } from '../src/data/trafficHullOutlines.js';
+import { TRAFFIC_HULL_MODELS, trafficHullsWithStandIn } from '../src/data/trafficHullModels.js';
 import { npcHullFrame } from '../src/data/ships.js';
 import { SHIP_GLB_MODELS } from '../src/3d/ships3d/ships/shipGlb.js';
-import { allOutlines } from '../scripts/obrysy-kadlubow-ruchu.mjs';
+import { TRAFFIC_HULL_LAYOUTS } from '../src/data/trafficHullLayouts.js';
+import { readPng } from '../scripts/webgpu/png.mjs';
+import { fileURLToPath } from 'node:url';
 
 const glb = (file, lod) => new URL(`../assets/ships3d/${file}${lod ? `_lod${lod}` : ''}.glb`, import.meta.url);
 
@@ -25,22 +26,17 @@ test('każdy kadłub ruchu ma model 3D: wpis tabeli, pliki trzech poziomów, wpi
   for (const id of Object.keys(TRAFFIC_HULL_MODELS)) assert.ok(TRAFFIC_HULLS[id], `${id}: wpis tabeli modeli bez kadłuba ruchu`);
 });
 
-test('obrysy sprite\'ów aktualne (node scripts/obrysy-kadlubow-ruchu.mjs --zapisz)', () => {
-  const now = allOutlines();
-  assert.deepEqual(Object.keys(TRAFFIC_HULL_OUTLINES).sort(), Object.keys(TRAFFIC_HULLS).sort());
-  for (const [id, o] of Object.entries(now)) assert.deepEqual([...TRAFFIC_HULL_OUTLINES[id]], o, `${id}: obrys nieaktualny`);
-});
-
-test('ułożenie na obrysie: skala jednakowa, model w obrysie i styka się z nim w jednym wymiarze, środek w środku', () => {
-  const bounds = { min: [-317, -52, -40], max: [317, 52, 60] };
-  for (const outline of [[298.63, 88.46, 1.23, -2.29], [121, 42, -2.7, -2], [49, 36, 0.4, -2.6]]) {
-    const f = trafficModelFit(bounds, outline);
-    const L = 634 * f.s, B = 104 * f.s;
-    assert.ok(L <= outline[0] + 1e-6 && B <= outline[1] + 1e-6, 'model w obrysie');
-    assert.ok(Math.abs(L - outline[0]) < 1e-6 || Math.abs(B - outline[1]) < 1e-6, 'styka się w jednym wymiarze');
-    assert.ok(Math.abs(f.dx - outline[2]) < 1e-9, 'środek x');
-    assert.ok(Math.abs(f.dy + outline[3]) < 1e-9, 'środek y (oś Y modelu = −y sprite\'a)');
+test('maska fizyki = rzut modelu: sprite z assets/ships/ruch, płótno i dysze MAIN z ułożenia (scripts/kadluby-ruchu-3d.mjs)', () => {
+  for (const [id, L] of Object.entries(TRAFFIC_HULL_LAYOUTS)) {
+    assert.equal(TRAFFIC_HULLS[id].sprite, L.sprite, `${id}: sprite kadłuba = rzut modelu`);
+    assert.ok(existsSync(new URL(L.sprite)), `${id}: brak pliku sprite'a ${L.sprite}`);
+    const img = readPng(fileURLToPath(L.sprite));
+    assert.deepEqual([img.width, img.height], [...TRAFFIC_HULLS[id].png], `${id}: płótno jak dawny sprite (ten sam rozmiar w grze)`);
+    if (L.main.length) assert.deepEqual(TRAFFIC_HULLS[id].main, L.main, `${id}: dysze MAIN z modelu`);
+    assert.ok(Array.isArray(L.uklad) && L.uklad[0] > 0, `${id}: ułożenie modelu`);
   }
+  // każdy kadłub z modelem kładzionym na kadłub ma ułożenie
+  for (const [id, m] of Object.entries(TRAFFIC_HULL_MODELS)) if (m.fit) assert.ok(TRAFFIC_HULL_LAYOUTS[id], `${id}: brak ułożenia`);
 });
 
 test('modele zastępcze: lista do zamówienia w Blenderze', () => {

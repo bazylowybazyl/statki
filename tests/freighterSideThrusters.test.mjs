@@ -23,6 +23,7 @@ import { SIDE_THRUSTER_PALETTE, sideThrusterPaletteFor } from '../src/3d/ships3d
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const SHIPS = SHIP_EDITOR_DEFAULTS.ships;
+const SIDE_ON_BAY_EDGE = new Set(['inter_station_shuttle', 'crew_shuttle']);
 const LOCOMOTIVE = MEGAFREIGHTER_TRAIN_MODULES.find((m) => m.role === 'front');
 
 // Wpis edytora → sprite, który gra rysuje (getHullSpriteForNpc: HULL_SPRITE_PATHS_BY_ID / TRAFFIC_HULLS, lokomotywa —
@@ -162,7 +163,9 @@ test('sponsony poza lukami ładowni (cargoBays.js) i strefą mostka lokomotywy',
     if (h.bays) {
       const bays = CARGO_BAY_HULLS[h.bays];
       assert.deepEqual([bays.png.w, bays.png.h], [img.width, img.height], `${h.key}: ładownie na tym samym płótnie`);
-      for (const m of side) {
+      // Prom międzystacyjny z modelu 3D (2026-12-03): pokład kontenerów sięga między gondolami silników na całą szerokość —
+      // sponsony na skraju luku (scripts/znaczniki-ruchu-3d.mjs, tryb „sponsony na skraju ładowni”).
+      if (!SIDE_ON_BAY_EDGE.has(h.key)) for (const m of side) {
         for (const b of bays.bays) assert.ok(!overlaps(plateRect(m, R), b.x, b.y, b.w, b.h, 2), `${h.key}/${m.id} na ładowni ${b.id}`);
       }
     }

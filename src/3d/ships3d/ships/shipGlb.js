@@ -71,9 +71,8 @@ export const SHIP_GLB_MODELS = Object.freeze({
   // Niszczyciel piratów „Reaver” (2026-12-03, pierwszy własny model piratów — „składak z łupów”): rama `pirate_destroyer`,
   // sprite kadłuba to rzut tego modelu z góry (src/assets/ships/niszczyciel-piraci.png, `uklad` narzędzia: skala 0,5287).
   // `paint` — własna paleta modelu (rdza, łaty, farby piratów) zamiast malowania per egzemplarz (biel TN / czerwień).
-  // `turretTier` — skala wież 3D gry na tym modelu u NPC = klasa kadłuba (M, jak rekordy Turret2D i punkty wylotu): barbety
-  // modelu mają r 13 j.; bez wpisu wieże NPC rysują się w skali Capital (shipModels3DGame.js, syncTurrets).
-  pirate_destroyer: Object.freeze({ file: 'niszczyciel-piraci', label: 'Reaver — niszczyciel piratów', paint: 'reaver', turretTier: 'M' }),
+  // Wieże 3D gry na nim u NPC — w skali klasy kadłuba (M) jak u każdego NPC (turretTier3D, shipModels3DGame.js): barbety r 13 j.
+  pirate_destroyer: Object.freeze({ file: 'niszczyciel-piraci', label: 'Reaver — niszczyciel piratów', paint: 'reaver' }),
   // Citadella (2026-12-03): sprite kadłuba to rzut tego modelu z góry (`src/assets/ships/citadella-tn.png`), dawny model z
   // automatu (autoHulls3D) buduje się z tego samego sprite'a — zapas, gdy pliku brak.
   terran_carrier: Object.freeze({ file: 'citadella-tn', label: 'Citadella — lotniskowiec Terra Nova' })
@@ -300,8 +299,11 @@ const _vp = new Vector3();
 const _vn = new Vector3();
 const _nm = new Matrix3();
 
+// Przyrostek materiału ŁADUNKU w pliku gry (scripts/statki-glb-gry.mjs: kontenery i pokrywy ładowni) — atrybut aCargo.
+const CARGO_SUFFIX = '~ladunek';
+
 function materialSlot(name, unknown) {
-  const key = String(name || '').replace(/\.\d+$/, '');
+  const key = String(name || '').replace(/\.\d+$/, '').replace(CARGO_SUFFIX, '');
   const slot = SHIP_GLB_MATERIAL_SLOT[key];
   if (slot !== undefined) return slot;
   unknown.add(key || '(bez nazwy)');
@@ -372,14 +374,16 @@ function deckHeight(map) {
  */
 export function shipGlbDataFromScene(scene) {
   scene.updateMatrixWorld(true);
-  const pos = [], nrm = [], uvs = [], mat = [], idx = [];
+  const pos = [], nrm = [], uvs = [], mat = [], car = [], idx = [];
   const unknown = new Set();
   scene.traverse((o) => {
     if (!o.isMesh || !o.geometry) return;
     const g = o.geometry;
     const P = g.attributes.position, N = g.attributes.normal;
     if (!P) return;
-    const slot = materialSlot(Array.isArray(o.material) ? o.material[0]?.name : o.material?.name, unknown);
+    const matName = Array.isArray(o.material) ? o.material[0]?.name : o.material?.name;
+    const slot = materialSlot(matName, unknown);
+    const cargo = String(matName || '').includes(CARGO_SUFFIX) ? 1 : 0;
     const base = pos.length / 3;
     _nm.getNormalMatrix(o.matrixWorld);
     for (let i = 0; i < P.count; i++) {
@@ -395,6 +399,7 @@ export function shipGlbDataFromScene(scene) {
       else if (ax >= ay) uvs.push(py, pz);
       else uvs.push(px, pz);
       mat.push(slot);
+      car.push(cargo);
     }
     const flip = o.matrixWorld.determinant() < 0;
     if (g.index) {
@@ -423,6 +428,8 @@ export function shipGlbDataFromScene(scene) {
     normal: Float32Array.from(nrm),
     uv: Float32Array.from(uvs),
     mat: Float32Array.from(mat),
+    // 1 — wierzchołek ładunku (kontener, pokrywa ładowni): partia proxy ruchu chowa go na pustym przebiegu
+    cargo: Float32Array.from(car),
     index: vc > 65535 ? Uint32Array.from(idx) : Uint16Array.from(idx),
     vertexCount: vc,
     triangleCount: idx.length / 3,
@@ -443,6 +450,27 @@ export async function parseShipGlb(arrayBuffer) {
   });
 }
 
+/**
+ * Dane modelu ułożone na kadłubie (`uklad` [skala, dx, dy] — wpis kadłuba ruchu, src/data/trafficHullLayouts.js): nowe
+ * pozycje (x, y, z) → (s · x + dx, s · y + dy, s · z) i pudło; normalne, uv (wzór paneli skaluje się z modelem),
+ * materiały, ładunek i indeks wspólne z danymi pliku. Bez `uklad` — te same dane.
+ */
+export function placeShipGlbData(data, uklad) {
+  if (!data || !uklad) return data;
+  const [sc, dx, dy] = uklad;
+  const src = data.position;
+  const position = new Float32Array(src.length);
+  const bounds = { min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity] };
+  for (let i = 0; i < src.length; i += 3) {
+    const x = src[i] * sc + dx, y = src[i + 1] * sc + dy, z = src[i + 2] * sc;
+    position[i] = x; position[i + 1] = y; position[i + 2] = z;
+    if (x < bounds.min[0]) bounds.min[0] = x; if (x > bounds.max[0]) bounds.max[0] = x;
+    if (y < bounds.min[1]) bounds.min[1] = y; if (y > bounds.max[1]) bounds.max[1] = y;
+    if (z < bounds.min[2]) bounds.min[2] = z; if (z > bounds.max[2]) bounds.max[2] = z;
+  }
+  return { ...data, position, bounds };
+}
+
 /** Część modelu z interfejsem MeshBuilder3D (build / toGeometry / vcount) — kopie tablic, jak budowniczy. */
 export class ShipGlbBuilder {
   constructor(data) { this.data = data; this.source = 'glb'; }
@@ -451,7 +479,8 @@ export class ShipGlbBuilder {
     const d = this.data;
     return {
       position: Float32Array.from(d.position), normal: Float32Array.from(d.normal), uv: Float32Array.from(d.uv),
-      mat: Float32Array.from(d.mat), index: d.index.slice(), vertexCount: d.vertexCount, triangleCount: d.triangleCount
+      mat: Float32Array.from(d.mat), cargo: d.cargo ? Float32Array.from(d.cargo) : new Float32Array(d.vertexCount),
+      index: d.index.slice(), vertexCount: d.vertexCount, triangleCount: d.triangleCount
     };
   }
   toGeometry(THREE, scale = 1) {
@@ -462,6 +491,8 @@ export class ShipGlbBuilder {
     g.setAttribute('normal', new THREE.BufferAttribute(d.normal, 3));
     g.setAttribute('uv', new THREE.BufferAttribute(d.uv, 2));
     g.setAttribute('aMat', new THREE.BufferAttribute(d.mat, 1));
+    // ładunek (aCargo — czyta tylko partia proxy ruchu, proxyModelBatch3D.js; materiały NPC go nie wiążą)
+    g.setAttribute('aCargo', new THREE.BufferAttribute(d.cargo, 1));
     g.setIndex(new THREE.BufferAttribute(d.index, 1));
     g.computeBoundingBox();
     g.computeBoundingSphere();
@@ -489,7 +520,6 @@ export function shipGlbHull(id, data, spec = {}, lods = null) {
     scale: 1,
     palette: SHIP_GLB_PALETTES[SHIP_GLB_MODELS[id]?.paint] || SHIP_GLB_PALETTES.tn,
     paint: SHIP_GLB_MODELS[id]?.paint || null,
-    turretTier: SHIP_GLB_MODELS[id]?.turretTier || null,
     deckZ,
     builder: new ShipGlbBuilder(data),
     // poziomy szczegółów (LOD0 = builder): ten sam układ atrybutów — ten sam pipeline; brak pliku poziomu — sąsiedni
@@ -560,19 +590,33 @@ export function loadShipGlbs({ fetchFn = fetchArrayBuffer, enabled = true } = {}
   if (_loading) return _loading;
   if (!enabled) { _loading = Promise.resolve({ files: [], disabled: true }); return _loading; }
   for (const id of Object.keys(SHIP_GLB_MODELS)) if (!_state.has(id)) _state.set(id, 'loading');
+  // Plik wczytany RAZ na nazwę (kilka kadłubów ruchu dzieli model — prom, frachtowiec S / M / L), kadłub dostaje dane
+  // ułożone swoim `uklad` (placeShipGlbData).
+  const files = new Map();
+  const fileLods = (file) => {
+    let p = files.get(file);
+    if (!p) {
+      p = (async () => {
+        const data = await parseShipGlb(await fetchFn(shipGlbUrl(file)));
+        if (data.unknownMaterials.length) console.warn(`[statki GLB] ${file}: nieznane materiały ${data.unknownMaterials.join(', ')} — PANEL`);
+        // LOD1 / LOD2 (równolegle): brak pliku = ostrzeżenie, poziom bierze sąsiedni (registerShipGlb)
+        const more = await Promise.all(Array.from({ length: SHIP_GLB_LODS - 1 }, (_, i) => i + 1).map(async (k) => {
+          try { return await parseShipGlb(await fetchFn(shipGlbUrl(file, k))); } catch (e) {
+            console.warn(`[statki GLB] ${file}_lod${k}: ${e?.message || e} — poziom z sąsiedniego`);
+            return null;
+          }
+        }));
+        return [data, ...more];
+      })();
+      files.set(file, p);
+    }
+    return p;
+  };
   _loading = Promise.all(Object.entries(SHIP_GLB_MODELS).map(async ([id, m]) => {
     try {
       const t0 = typeof performance !== 'undefined' ? performance.now() : 0;
-      const data = await parseShipGlb(await fetchFn(shipGlbUrl(m.file)));
-      if (data.unknownMaterials.length) console.warn(`[statki GLB] ${m.file}: nieznane materiały ${data.unknownMaterials.join(', ')} — PANEL`);
-      // LOD1 / LOD2 (równolegle): brak pliku = ostrzeżenie, poziom bierze sąsiedni (registerShipGlb)
-      const more = await Promise.all(Array.from({ length: SHIP_GLB_LODS - 1 }, (_, i) => i + 1).map(async (k) => {
-        try { return await parseShipGlb(await fetchFn(shipGlbUrl(m.file, k))); } catch (e) {
-          console.warn(`[statki GLB] ${m.file}_lod${k}: ${e?.message || e} — poziom z sąsiedniego`);
-          return null;
-        }
-      }));
-      const lods = [data, ...more];
+      const lods = (await fileLods(m.file)).map((d) => placeShipGlbData(d, m.uklad));
+      const data = lods[0];
       registerShipGlb(id, data, lods);
       return { id, file: m.file, ok: true, triangles: lods.map((d) => d?.triangleCount || 0), ms: Math.round((typeof performance !== 'undefined' ? performance.now() : 0) - t0) };
     } catch (err) {
@@ -595,9 +639,12 @@ export function registerShipGlbFull(id, data) { if (data) _full.set(id, data); }
  */
 export function loadShipGlbFull({ fetchFn = fetchArrayBuffer, onModel = null } = {}) {
   if (_fullLoading) return _fullLoading;
+  const files = new Map();
   _fullLoading = Promise.all(Object.entries(SHIP_GLB_MODELS).map(async ([id, m]) => {
     try {
-      const data = await parseShipGlb(await fetchFn(shipGlbUrl(m.file, 'pelny')));
+      let p = files.get(m.file);
+      if (!p) { p = fetchFn(shipGlbUrl(m.file, 'pelny')).then(parseShipGlb); files.set(m.file, p); }
+      const data = placeShipGlbData(await p, m.uklad);
       registerShipGlbFull(id, data);
       if (onModel) onModel(id);
       return { id, ok: true, triangles: data.triangleCount };

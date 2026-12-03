@@ -692,7 +692,7 @@ function hullTearFray(tear, uvNode, P) {
 // opts.perObject  węzły per kadłub — bufor storage slotu (hullObjectStoreNodes / hullBatchStoreNodes, zadanie 23)
 // opts.tear       float|null — rozdarcie narożnika (partie skór belek): poszarpany brzeg dziur, hullTearFray
 // opts.patchCode  bool — `shade` niesie kod łaty polowej (decodeHullPatchShade; skóra belek)
-// opts.cutDiscard (uv) => void — własne wycięcie skóry zamiast uBayCut (proxy statków ruchu: luk z przenikaniem wrót)
+// opts.cutDiscard (uv) => void — własne wycięcie skóry zamiast uBayCut
 // perObject.uRotCS vec2 (cos, sin) obrotu — zamiast cos / sin z uRotation (proxy: z atrybutu instancji)
 function hullFragmentNode(opts) {
   const P = opts.perObject;
@@ -1087,18 +1087,6 @@ function hullFragmentNode(opts) {
 
     return vec4(out, alpha);
   })();
-}
-
-/**
- * Fragment pełnego kadłuba dla PROXY statków ruchu v2 (E17, shipProxyBatch3D.tsl.js): ten sam graf co skóra belek
- * (oświetlenie v2 z mapą powierzchni, lakier, glow, lampy statku i strefy dysz z HullLightStore, maska słońca, ośrodek
- * pasa, światła efektów z siatki — błyski, światła pola i lampy hali K-7, E17b) — bez mapy ran, maskowania, warpa
- * i żaru (to ma dopiero NPC po awansie).
- * `perObject` — węzły wartości z instancji (klucze jak objectStoreNodesFor + uRotCS), tekstury per obiekt z
- * `material.uniforms` (uSprite, uSurfaceMap, uShapeMap, uNormalMap). Zmieniając fragment kadłuba, zmieniasz i proxy.
- */
-export function hullProxyFragmentNode({ perObject, spriteUV, localWorld, lodOpacity, cutDiscard = null }) {
-  return hullFragmentNode({ perObject, spriteUV, localWorld, lodOpacity, cutDiscard, shade: null, heat: null, damage: false, effectLights: true });
 }
 
 // Fragment warstwy DIST maskowania: RG — przesunięcie tła w px bufora (osie sceny), B / A — maska ekranu

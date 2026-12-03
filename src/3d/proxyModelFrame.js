@@ -9,5 +9,7 @@
 // Moduł bez zależności — oba moduły go importują (jak proxyTurretFrame.js).
 export const ProxyModelFrame = {
   list: [],
-  count: 0
+  count: 0,
+  // (zoom) → rysunek partii z tej listy, gdy klatki nie rysuje syncShipModels3D (dema) — ustawia shipModels3DGame.js
+  drawStandalone: null
 };

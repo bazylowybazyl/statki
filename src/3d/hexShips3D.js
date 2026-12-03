@@ -43,7 +43,7 @@ import { COLD_WRECK_CONFIG } from '../game/coldWrecks.js';
 import { HullLacquer, MAX_ENGINE_ZONES, computeEngineZones } from './hullLacquer.js';
 // Oświetlenie kadłubów v2 (2026-10-06): model PBR (hullLighting.js) i mapy powierzchni ze sprite'ów.
 import { HullLighting } from './hullLighting.js';
-import { HullSurface, HULL_SURFACE_FLAT } from './hullSurface.js';
+import { HullSurface } from './hullSurface.js';
 import { EngineFrame } from './engineFrame.js';
 import { MAIN_EXHAUST_PALETTES } from '../data/engineFx.js';
 import { HULL_SDF_OCCLUDER_FLOATS, HullShadowSdf, packHullShaftOccluder } from './hullShadowSdf.js';
@@ -764,126 +764,10 @@ function writeShipLightSlot(slot, lights, count) {
   HullLightStore.markDirty(slot, 0, count * 3);
 }
 
-// ── Proxy statków ruchu v2 (E17, shipProxyBatch3D.js) ─────────────────────────────────────────────────────────
-// Proxy rysuje się fragmentem PEŁNEGO kadłuba (hullProxyFragmentNode). To, co kadłub NPC dostaje per encja, a co
-// dla proxy jest stałe na rodzaj (obraz + kadłub), siedzi tu: tekstura sprite'a, mapa powierzchni (oświetlenie v2)
-// i mapa kształtu lakieru — te same obiekty `{ value }` co u kadłuba NPC z tego obrazu (licznik referencji; awans
-// proxy → NPC niczego nie piecze drugi raz) — oraz slot HullLightStore z WŁASNYMI lampami i strefami dysz rodzaju
-// (pozycje w px siatki kadłuba = j. świata sprite'a, jak kadłub NPC z getNpcHexInitSource). Na instancję zostaje
-// tylko bramka lamp (promień na ekranie, jak SHIP_LIGHT_SHADER_MIN_PX) i odblask lakieru.
-
-/** Lampy proxy w shaderze od tego promienia kadłuba na ekranie [px] — jak u pełnych kadłubów. */
-export const PROXY_LIGHT_SHADER_MIN_PX = SHIP_LIGHT_SHADER_MIN_PX;
-// Mapy proxy mniejsze niż kadłuba NPC (obraz proxy to osobny obiekt — mapy się nie mieszają): ~27 kadłubów ruchu
-// przy porcie naraz, mapa powierzchni 1536 px to ~6 MB VRAM na kadłub (768 px — 1,6 MB); kształt lakieru piecze się
-// na wątku renderu (384 px ~10 ms, 192 px ~3 ms). Wypieki są niezależne od rozdzielczości (ułamki boku sprite'a).
-const PROXY_SURFACE_MAX_SIDE = 768;
-const PROXY_SHAPE_MAX_SIDE = 192;
-
-/**
- * Wygląd rodzaju proxy: `image` — obraz kadłuba (sprite; null = rozgrzewka: tekstury zastępcze),
- * `spec` — { lightView (encja-widok z blokiem lamp i skalą hardpointu albo null), grid ({ srcWidth, srcHeight,
- * pivot }), main / side (dysze w j. świata od środka sprite'a: { offset, forward }) }.
- * Zwraca obiekt wyglądu: `uniforms` materiału, `lightBase` (vec4 slotu), `lightCount`, `zoneCount`.
- */
-export function acquireProxyHullLook(image, spec = null) {
-  const look = {
-    image: image || null,
-    hullId: spec?.hullId || null,
-    uniforms: {
-      uSprite: { value: image ? acquireSharedVisualTexture(image) : HULL_EMPTY_SPRITE_TEXTURE },
-      uSurfaceMap: image ? HullSurface.acquireUniform(image, PROXY_SURFACE_MAX_SIDE) : HullSurface.flatUniform,
-      uShapeMap: image ? HullLacquer.acquireShapeUniform(image, PROXY_SHAPE_MAX_SIDE) : HullLacquer.flatShapeUniform,
-      uNormalMap: { value: HULL_FLAT_NORMAL_TEXTURE }
-    },
-    lightView: spec?.lightView || null,
-    grid: spec?.grid || null,
-    main: spec?.main || null,
-    side: spec?.side || null,
-    lightSlot: -1,
-    lightBase: 0,
-    lightCount: 0,
-    zoneCount: 0,
-    zoneMul: NaN
-  };
-  if (look.hullId && image && !_proxyLooksByHull.has(look.hullId)) _proxyLooksByHull.set(look.hullId, look);
-  refreshProxyHullLook(look);
-  return look;
-}
-
-// Kadłub ruchu (id z TRAFFIC_HULLS = `shipFrame` NPC po awansie) → wygląd jego proxy: zapas map kadłuba NPC.
-const _proxyLooksByHull = new Map();
-
-// Mapa `{ value }` kadłuba, która do czasu wypieku (wartość płaska) pokazuje mapę zapasową — getter czytany przy rysunku.
-function mapWithFallback(own, fallback, flatValue) {
-  return { get value() { const v = own.value; return v === flatValue ? fallback.value : v; } };
-}
-
-/** Raz na klatkę na rodzaj: strefy dysz za strojeniem lakieru (engineZoneMul); lampy rodzaju są stałe. */
-export function refreshProxyHullLook(look) {
-  if (!look || !look.grid) return;
-  const tune = HullLacquer.getTuning();
-  const zoneMulRaw = Number(tune.engineZoneMul);
-  const zoneMul = Number.isFinite(zoneMulRaw) ? zoneMulRaw : 1;
-  if (look.zoneMul === zoneMul) return;
-  const first = Number.isNaN(look.zoneMul);
-  look.zoneMul = zoneMul;
-  const zones = computeEngineZones(look.main, look.side, look.grid, tune);
-  const zoneCount = Math.min(MAX_ENGINE_ZONES, zones.length);
-  let lights = null;
-  let lightCount = look.lightCount;
-  if (first && look.lightView) {
-    const payload = buildShipLightShaderPayload(look.lightView, look.grid, MAX_SHADER_SHIP_LIGHTS);
-    lights = payload.lights;
-    lightCount = Math.min(MAX_SHADER_SHIP_LIGHTS, payload.count | 0);
-  }
-  if (look.lightSlot < 0 && (zoneCount > 0 || lightCount > 0)) {
-    look.lightSlot = HullLightStore.acquire();
-    // Pula pełna: rodzaj bez lamp i stref (lakier także na dyszach).
-    if (look.lightSlot < 0) { look.lightCount = 0; look.zoneCount = 0; look.lightBase = 0; return; }
-    look.lightBase = look.lightSlot * HullLightStore.slotVec4;
-  }
-  if (look.lightSlot < 0) return;
-  if (lights && lightCount > 0) writeShipLightSlot(look.lightSlot, lights, lightCount);
-  look.lightCount = lightCount;
-  if (zoneCount > 0) {
-    const arr = HullLightStore.array();
-    const base = HullLightStore.slotFloatOffset(look.lightSlot) + HULL_LIGHT_ZONE_OFFSET * 4;
-    for (let i = 0; i < zoneCount; i++) {
-      const zone = zones[i];
-      const o = base + i * 4;
-      arr[o] = zone.x; arr[o + 1] = zone.y; arr[o + 2] = zone.r; arr[o + 3] = 0;
-    }
-    HullLightStore.markDirty(look.lightSlot, HULL_LIGHT_ZONE_OFFSET, zoneCount);
-  }
-  look.zoneCount = zoneCount;
-}
-
-export function releaseProxyHullLook(look) {
-  if (!look) return;
-  if (look.hullId && _proxyLooksByHull.get(look.hullId) === look) _proxyLooksByHull.delete(look.hullId);
-  if (look.image) {
-    releaseSharedVisualTexture(look.image);
-    HullSurface.releaseUniform(look.image);
-    HullLacquer.releaseShapeUniform(look.image);
-  }
-  if (look.lightSlot >= 0) HullLightStore.release(look.lightSlot);
-  look.lightSlot = -1;
-  look.lightCount = 0;
-  look.zoneCount = 0;
-}
-
-/**
- * Odblask lakieru kadłuba o promieniu `bodyRadiusPx` na ekranie — jak syncEntityLacquer (flota z daleka to nie
- * brokat); proxy liczy go na instancję.
- */
-export function hullLacquerGlintAt(bodyRadiusPx) {
-  const tune = HullLacquer.getTuning();
-  const glintMin = clamp(tune.glintMinPx, 0, 10000);
-  const glintFull = Math.max(glintMin + 1, clamp(tune.glintFullPx, 0, 10000));
-  const g = clamp((bodyRadiusPx - glintMin) / (glintFull - glintMin), 0, 1);
-  return g * g * (3 - 2 * g);
-}
+// ── Proxy statków ruchu v2 (shipProxyBatch3D.js) ─────────────────────────────────────────────────────────────
+// Od 2026-12-03 (ruch cywilny tylko w 3D) proxy rysują modele 3D z Blendera (partia proxyModelBatch3D.js) — dawny wygląd
+// kwadu ze sprite'em (fragment pełnego kadłuba, mapy rodzaju, slot lamp) usunięty. Zostały widoki lamp pozycyjnych,
+// modele dysz SIDE i cień SDF proxy (niżej).
 
 // Lampy pozycyjne proxy jako billboardy (ShipLights3D, warstwa FG — jak lampy pełnych kadłubów): widoki encji
 // z blokiem lamp rodzaju (`editorLights`, skala hardpointu, poza instancji) pisze ShipProxyBatch3D w swojej klatce
@@ -1017,13 +901,6 @@ function acquireSkinBatch(data) {
   // Mapa powierzchni (oświetlenie v2) — z obrazu partii (jak sprite), referencja na życie partii.
   const surfaceImg = data.visualImageRef || data.armorImageRef || null;
   let surface = surfaceImg ? HullSurface.acquireUniform(surfaceImg) : HullSurface.flatUniform;
-  // Kadłub ruchu v2 po awansie z proxy (E17): do czasu wypieku własnych map (~0,3 s, płaskie światło) — mapy proxy
-  // tego samego kadłuba (ten sam sprite; wypieki niezależne od rozdzielczości) — bez skoku wyglądu przy awansie.
-  const proxyLook = _proxyLooksByHull.get(data.hull?.entity?.shipFrame);
-  if (proxyLook) {
-    surface = mapWithFallback(surface, proxyLook.uniforms.uSurfaceMap, HULL_SURFACE_FLAT);
-    shape = mapWithFallback(shape, proxyLook.uniforms.uShapeMap, HullLacquer.flatShapeUniform.value);
-  }
   const material = new HullNodeMaterial('beamBatch', {
     uSprite: { value: texture || HULL_EMPTY_SPRITE_TEXTURE },
     uNormalMap: { value: normal || HULL_FLAT_NORMAL_TEXTURE },

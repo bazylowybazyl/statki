@@ -1,9 +1,10 @@
 // src/data/trafficHullOutlines.js
 //
-// PLIK GENEROWANY — node scripts/obrysy-kadlubow-ruchu.mjs --zapisz (nie edytuj ręcznie).
-// Obrys alfy sprite'a każdego kadłuba ruchu v2 (TRAFFIC_HULLS) w j. gry: [długość, szerokość, środek x, środek y]
-// względem środka płótna, y jak na sprite'cie (w dół = prawa burta). Na ten prostokąt gra kładzie model 3D kadłuba,
-// który nie powstał na jego sprite'cie (src/data/trafficHullModels.js, `fit`).
+// OBRYSY DAWNYCH SPRITE'ÓW kadłubów ruchu v2 (zamrożone 2026-12-03, przed przejściem ruchu cywilnego na modele 3D):
+// [długość, szerokość, środek x, środek y] alfy dawnego sprite'a w j. gry, y jak na sprite'cie (w dół = prawa burta).
+// Z nich bierze się DŁUGOŚĆ kadłuba i środek x przy układaniu modelu (scripts/kadluby-ruchu-3d.mjs) — sprite kadłuba jest
+// dziś rzutem modelu, więc obrysu nie liczy się już z obrazu. Szerokość i środek y — tylko zapis stanu sprzed zmiany
+// (raport skutków dla stanowisk, kolizji i tabel znaczników).
 export const TRAFFIC_HULL_OUTLINES = Object.freeze({
   inter_station_shuttle: Object.freeze([63.52, 29.15, -0.1, -0.41]),
   container_ship: Object.freeze([298.63, 88.46, 1.23, -2.29]),

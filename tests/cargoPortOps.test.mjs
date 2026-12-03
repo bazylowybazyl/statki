@@ -93,7 +93,9 @@ test('forma i rodzina: gazy/ciecze w zbiornikach, tanie sypkie w zsypach, reszta
 });
 
 test('układy ładowni: liczby slotów z pustych pokładów, sloty w płótnie i w sylwetce, bez nakładania', () => {
-  const expect = { inter_station_shuttle: 8, container_ship: 18, long_haul_freighter: 28, heavy_freighter: 48, megafreighter: 20, megafreighter_wagon: 32 };
+  // Frachtowce ruchu z modelu 3D (2026-12-03, ruch cywilny tylko w 3D): slot = miejsce stosu kontenerów modelu (prom 2 × 2,
+  // frachtowiec S 4 × 2, M 8 × 2, L 8 × 4 — src/data/trafficHullMarkers.js); dawne pokłady Z11: 8 / 18 / 28 / 48.
+  const expect = { inter_station_shuttle: 4, container_ship: 8, long_haul_freighter: 16, heavy_freighter: 32, megafreighter: 20, megafreighter_wagon: 32 };
   for (const [id, n] of Object.entries(expect)) {
     const L = CARGO_HOLD_LAYOUTS[id];
     const slots = cargoHoldSlots(L);
@@ -144,7 +146,7 @@ test('liczba kontenerów = ceil(sloty × masa / ładownia), podział między sur
   assert.equal(tiny.reduce((s, a) => s + a.count, 0), 1);
   // Pokład: grupy surowców w kolejności zapełniania, od środka ładowni.
   const fill = cargoDeckFill('container_ship', { iron_ore: 60, steel: 30 }, 160);
-  assert.equal(fill.count, cargoContainerCount(18, 90, 160));
+  assert.equal(fill.count, cargoContainerCount(8, 90, 160), 'kontenerowiec — 8 slotów (frachtowiec S z modelu 3D)');
   const order = cargoFillOrder('container_ship');
   const seq = [...order].map((s) => fill.slots[s]).filter((r) => r >= 0);
   assert.deepEqual(seq, [...seq].sort((a, b) => seq.indexOf(a) - seq.indexOf(b)), 'surowce grupami');

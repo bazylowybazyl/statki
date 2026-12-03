@@ -43,7 +43,6 @@ const spriteOf = (key) => {
     terran_supercapital: 'src/assets/ships/terransupercapital.png',
     terran_flagship: 'src/assets/ships/flagowiec-tn.png',
     pirate_supercapital: 'src/assets/ships/piratecapital.png',
-    capital_carrier: 'assets/carrier.png',
     megafreighter_front: 'assets/megafreighterfront.png'
   };
   if (extra[key]) return fileURLToPath(new URL(`../${extra[key]}`, import.meta.url));

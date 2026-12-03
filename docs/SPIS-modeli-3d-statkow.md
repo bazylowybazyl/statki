@@ -29,7 +29,7 @@ model, każdy inny — dawny model `ships3d`; skóra sprite'a tylko na proxy ruc
 | `flagowiec-tn` | `flagowiec-tn` (12-02, po poprawkach) | `terran_flagship` — superkapitał TN w całej grze: okręt startowy gracza, kadłub z rynku, NPC „supercapital”, piracki Iron Skull SC | 765 tys. | 127 606 / 31 261 / 4 679 | 145 / 36 / 5,1 tys. | 3,40 + 0,97 + 0,15 | flagowiec = dopracowany Colossus (user 2026-12-03); sprite = rzut modelu z góry (`src/assets/ships/flagowiec-tn.png`), dwie wielkie wieże → Yamato (3 lufy) |
 | `prom-tn` | `.tmp/blender/prom-tn` (2026-12-03, wzór „prom b”, user: „tak jest git, wgraj do gry”) | `inter_station_shuttle` (prom międzystacyjny) i `crew_shuttle` (ten sam sprite) — po awansie z bańki do NPC, wahadłowiec z wezwań, kadłub gracza z portu; proxy w bańce dalej sprite | 46 tys. | 14 214 / 2 267 / 797 | nie mierzone | 0,43 + 0,06 + 0,03 | eksport w skali frachtowca TN — narzędzie kładzie go na sprite'cie kadłuba (`uklad`: skala 0,17, długość 63,5 j.); LOD1 i LOD2 z brył złożonych w Blenderze (`zrodlaLod`), nie z odchudzania; kontenery są częścią modelu; dysze modelu 1,8 j. szerzej niż markery MAIN sprite'a |
 | `megafrachtowiec-tn` | `.tmp/blender/megafrachtowiec-tn` (2026-12-03, user: „tak jest git, wgraj do gry”) | `megafreighter` — megafrachtowiec ruchu v2 (jeden kadłub) po awansie z bańki do NPC; proxy w bańce dalej sprite (teraz rzut modelu); pociąg gracza (`megafreighter_front` / `_wagon` / `_back`) bez zmian | 396 tys. | 137 151 / 25 733 / 3 677 | nie mierzone | 3,63 + 0,82 + 0,14 | model 2144 × 284 j. nie mieścił się w dawnym sprite'cie (2700 × 863 j.) — narzędzie skaluje go do długości kadłuba gry (`uklad`: skala 1,285, dx 88,67 → 2755 × 365 j.) i robi z rzutu nowy sprite kadłuba `assets/ships/megafrachtowiec-tn.png` (2760 × 400) oraz wariant bez kontenerów i pokryw `_empty` (ładownia roju); kolizje z nowego obrysu (kadłub węższy: 365 j. zamiast 863); kontenery są częścią modelu; budżety klasy superkapitału (przy 90 tys. zbiorniki i dzwony silników wychodziły pogniecione); mostek TN IV na dachu kabiny; narzędzie `scripts/webgpu/megafrachtowiec-gra.mjs` |
-| `niszczyciel-piraci` | `.tmp/blender/niszczyciel-piraci` (2026-12-03, user: „jest ok pokaz jak wyglada w grze”) | `pirate_destroyer` — Reaver, pierwszy własny model piratów („składak z łupów”); `uklad` skala 0,5287 (342,6 j.), sprite ramy = rzut modelu (1440 × 480, 4 px/j.), własna paleta `reaver`, wieże gry w skali klasy M (`turretTier`) | 183 tys. | 37 675 / 9 082 / 1 846 (pełny 154 208) | 38 / 9 / 1,8 tys. | 1,08 + 0,37 + 0,09 (pełny 3,68) | zrzuty: `node scripts/webgpu/niszczyciel-piraci-gra.mjs` |
+| `niszczyciel-piraci` | `.tmp/blender/niszczyciel-piraci` (2026-12-03, user: „jest ok pokaz jak wyglada w grze”) | `pirate_destroyer` — Reaver, pierwszy własny model piratów („składak z łupów”); `uklad` skala 0,5287 (342,6 j.), sprite ramy = rzut modelu (1440 × 480, 4 px/j.), własna paleta `reaver`, wieże gry w skali klasy M (`turretTier`) | 183 tys. | 37 459 / 8 316 / 1 765 (pełny 154 208); LOD1 i LOD2 z brył (`zrodlaLod`, `gra/lod_bryly.py`) | 38 / 9 / 1,8 tys. | 1,07 + 0,22 + 0,07 (pełny 3,68) | zrzuty: `node scripts/webgpu/niszczyciel-piraci-gra.mjs` |
 | `citadella-tn` | `citadella-tn` (12-03 09:24, etap 2) | `terran_carrier` (Citadella, lotniskowiec) | 1,10 mln | 88 681 / 22 580 / 3 228 | — | 2,61 + 0,76 + 0,12 | sprite = rzut modelu z góry (`src/assets/ships/citadella-tn.png`, 2160 × 800, płótno 1080 × 400 j. — dawny `terrancarrier.png` miał 1080 × 608 j. i inny obrys, zostaje w demach); gniazda z raportu (10 main, 17 aux, 2 special, 11 hangar: 8 wylotów i 3 wrota dachowe) z id dawnych; pole siłowe wylotów hangarów pominięte (nieprzezroczysty materiał gry zasłoniłby wnętrza — świeci obrzeże) |
 
 Poziomy szczegółów (2026-12-03, budżety klas od użytkownika: superkapitał 100–150 / 25–40 / 3–5 tys., pancernik i lotniskowiec 60–100 /
@@ -50,6 +50,24 @@ piratów, zoom 0,1, 1920 × 1080, tryb off, A/B w jednej stronie; wynik `.tmp/st
 
 LOD zdejmuje ~94% trójkątów i ~połowę czasu GPU klatki takiej bitwy; CPU bez zmian (rysunków tyle samo — koszt CPU three
 zależy od liczby rysunków, nie trójkątów).
+
+POZIOMY UPROSZCZONE Z BLENDERA (2026-12-03; user: „Modele sie rozjezdzaja, trójkątują” — przyczyna: LOD1 / LOD2 z
+odchudzania tysięcy osobnych płyt; zasada użytkownika: „jak teraz cos odpalamy to model glowny+lod robimy”): LOD1 i LOD2
+składa Blender z brył modelu (`gra/lod_bryly.py` w folderze modelu → `eksport/<model>-lod1.glb`, `-lod2.glb`, wpis
+`zrodlaLod` w `MODELE`). Okręty TN: wspólny rdzeń `.tmp/blender/lod-wspolne/lod_tn.py` (masy → ściany i płyty z połaciami,
+etapy modelu przez filtr prymitywów, WARP po cięciach, Blender w tle na kopii sceny — `tlo.py`). Pilot: niszczyciel TN
+(zaakceptowany 2026-12-03; zrzuty `.tmp/lod-z-blendera/pilot-plansza.png`: LOD2 z odchudzania gubił skrzydła delty).
+Trójkąty plików poziomów (po krokach narzędzia — orientacja, widoczność; bez odchudzania):
+
+| model | LOD1 odchudzanie → bryły | LOD2 odchudzanie → bryły | budżet | stan |
+|---|---|---|---|---|
+| `prom-tn` | — → 2 267 | — → 797 | 4 000 / 800 | w grze (`zrodlaLod`) |
+| `niszczyciel-piraci` | — → 8 316 | — → 1 765 | 9 000 / 1 800 | w grze (`zrodlaLod`, sesja Reavera) |
+| `niszczyciel-tn` | 8 677 → 8 411 | 1 682 → 1 467 | 9 000 / 1 800 | `zrodlaLod` wpisany, pliki gry do przeliczenia |
+| `fregata-tn` | 6 588 → 6 959 | 1 329 → 991 | 7 000 / 1 500 | pliki eksportu gotowe, bez sprawdzenia w grze |
+| `pancernik-tn` | 19 470 → 19 612 | 2 727 → 1 983 | 20 000 / 3 000 | pliki eksportu gotowe, bez sprawdzenia w grze |
+| `flagowiec-tn` | 31 261 → 28 508 | 4 679 → 2 949 | 32 000 / 4 500 | pliki eksportu gotowe, bez sprawdzenia w grze |
+| `citadella-tn`, `megafrachtowiec-tn`, `frachtowiec-tn-s/m/l` | odchudzanie | odchudzanie | | do zrobienia (pancernik piratów — jego sesja) |
 
 GEOMETRIA OKRĘTÓW — opcja grafiki (2026-12-03, user: „geometria low/med/high w ustawieniach”; Opcje → Grafika, pole
 `shipGeometry`): kropkowane rysy wzdłuż krawędzi i postrzępione brzegi na modelach z bliska bierze odchudzenie drobnych
@@ -104,13 +122,23 @@ Marauder / Reaver / Iron Skull). Fregata zwiadu z ładowni = `terran_frigate`.
 | `pirate_battleship` | Iron Skull, pancernik piratów | piraci | `piratebattleship.png` | 720 × 380 | w grze rama `terran_battleship` (model TN, czerwony) |
 | `pirate_supercapital` | Iron Skull SC | piraci | `piratecapital.png` | 1200 × 676 | w grze rama flagowca `terran_flagship` (model TN, czerwony) |
 | `supercapital` | profil „supercapital” (sprite Colossusa) | Terra Nova | jak Colossus | 1200 × 675 | dawny-a; czy jest spawnowany — nieustalone |
-| `capital_carrier` | Legacy Capital Carrier | Terra Nova | `assets/carrier.png` | 720 × 468 | dawny-a; bez szablonu i sprite'a w grze — prawdopodobnie martwy |
+| `capital_carrier` | Legacy Capital Carrier | Terra Nova | `assets/carrier.png` | 720 × 468 | USUNIĘTY 2026-12-03 — żadna ścieżka spawnu nie dawała typu `capital_carrier` (wsparcie, fale, panel dev); profil, model z automatu i jego rozgrzewka, gniazda edytora, lampy, dysze, osiągi i sprite zdjęte (odzyskanie: tag `checkpoint-2d-2026-12-02`) |
 
 Inne frakcje (Stocznie Marsjańskie, Konsorcjum Wewnętrzne, Unia Pasa, Konsorcjum Zewnętrzne) latają kadłubami `terran_*`
 (`shipyards.js:58-96`); w `assets/ships/` leży 16 niepodpiętych PNG frakcji (`{mars,inner,belt,outer}_{frigate,destroyer,cruiser,carrier}.png`).
 Korwety ani osobnego krążownika w grze nie ma. Drednot istnieje tylko w kreatorze kadłubów.
 
 ## 3. Ruch v2 (statki cywilne i bojowe ruchu)
+
+**Stan 2026-12-03 (ruch cywilny tylko w 3D):** każdy kadłub ruchu rysuje model z Blendera — w bańce (partia proxy) i po
+awansie; tabela kadłub → model: `src/data/trafficHullModels.js`, sprite kadłuba = rzut modelu (`assets/ships/ruch/`).
+Własne: prom (`inter_station_shuttle`, `crew_shuttle`), frachtowiec TN S (`container_ship`, `crew_liner`), M
+(`long_haul_freighter`, `colony_liner`), L (`heavy_freighter`), megafrachtowiec, okręty TN i Reaver (rama NPC).
+Zastępcze (do zamówienia w Blenderze): prom — `belter`, `surveyor`, `construction_tug`, `distress_beacon_ship`,
+`rescue_ship`, `repair_drone`, `work_mlyn`, `work_rampowiec`, `work_dzwig`; frachtowiec L — `tanker`, `heavy_harvester`,
+`refinery_tender`, `salvage_hauler`, `service_tug`, `work_zlomiarz`, `work_paszcza`, `work_rafineria`; fregata TN —
+`pirate_raider`, `smuggler` (w czerwieni), `bounty_hunter`, `police_cutter`. Lotniskowiec `terran_carrier` — Citadella
+(rama NPC, po scaleniu gałęzi Citadelli). Tabela niżej opisuje stan sprzed zmiany (dawne sprite'y).
 
 Wszystkie: dawny-a, żaden nie ma modelu z Blendera. W bańce rysują się jako proxy (fragment skóry sprite'a, do ~400
 naraz) — model 3D dostają dopiero po awansie do NPC. Przy pochylonej kamerze proxy też potrzebują brył (partia
@@ -180,5 +208,5 @@ Tłum w scenie „Wojna” to impostory z atlasu 10 sprite'ów (`warBackdrop3D.j
 - GLB ważą 12–63 MB i mają 0,26–1,23 mln trójkątów — budżet i LOD dla gry (dziesiątki okrętów naraz, proxy ruchu)
   do ustalenia przed wpięciem.
 - Proxy ruchu (do ~400 encji) nigdy nie rysują modelu 3D — przy pochylonej kamerze potrzebna partia instancjonowana brył.
-- Nieustalone w kodzie: czy `capital_carrier` i profil `supercapital` są spawnowane, czy `salvage_hauler` jeszcze lata,
+- Nieustalone w kodzie: czy profil `supercapital` jest spawnowany (typ `supercapital` lata ramą flagowca `terran_flagship`), czy `salvage_hauler` jeszcze lata,
   rozmiary dron roju i górniczych.

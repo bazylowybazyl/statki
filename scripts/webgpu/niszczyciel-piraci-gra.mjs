@@ -4,9 +4,9 @@
 // SYNCHRONICZNYCH (ma być 0), błędy konsoli.
 //
 //   node scripts/webgpu/niszczyciel-piraci-gra.mjs [--query renderWorker=1] [--query izo=0] [--out .tmp/niszczyciel-piraci-gra/zrzuty]
-//        [--rozmiar 1600x900] [--port 5469] [--czekaj 1500] [--kurs 0] [--wieze S|M|L]
+//        [--rozmiar 1600x900] [--port 5469] [--czekaj 1500] [--kurs 0] [--wieze S|M|L] [--lod 0|1|2]
 //
-// --wieze — próba: skala wież 3D wg klasy kadłuba (`npc.weaponTier`; gra dziś rysuje wieże NPC zawsze w skali Capital).
+// --wieze — próba: wymuszona klasa skali wież 3D (`npc.weaponTier`; bez przełącznika — klasa kadłuba, M, jak w grze).
 // Domyślnie tryb narzędzi (off — render na wątku strony); tryb gracza: --query renderWorker=1. --kurs — kąt okrętu [°].
 import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -124,6 +124,12 @@ try {
     e.x = x; e.y = y; if (e.pos) { e.pos.x = x; e.pos.y = y; } e.vx = 0; e.vy = 0; if (e.vel) { e.vel.x = 0; e.vel.y = 0; }
     e.angle = ${kurs}; e.desiredAngle = ${kurs}; e.angVel = 0; e.angularVelocity = 0; return true; })()`);
   await ev('window.__harness.hold && window.__harness.hold(true)');
+  // --lod 0|1|2: wymuszony poziom szczegółów modeli (tylko tryb narzędzi — w trybie gracza moduł modeli żyje w workerze)
+  if (args.lod != null && args.lod !== '') {
+    report.lod = await ev(`(async () => { if (window.RenderWorkerHost) return 'worker — bez wymuszenia';
+      const m = await import('/src/3d/ships3d/shipModels3DGame.js'); return m.setShipGlbLodMode(${Number(args.lod)}); })()`);
+    console.log('wymuszony LOD:', report.lod);
+  }
   await krok(20);
   await cam(0, 2.6); await shot('caly');
   await cam(105, 3.2); await shot('dziob');

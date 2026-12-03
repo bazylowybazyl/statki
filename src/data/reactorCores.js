@@ -22,6 +22,8 @@
 // Klucz = id profilu renderu kadłuba (HULL_RENDER_PROFILES, getNpcHullRenderProfileId).
 
 import { workHullRows } from './workHulls.js';
+// Ruch cywilny tylko w 3D (2026-12-03): komora reaktora kadłubów ruchu na masce z rzutu modelu 3D.
+import { TRAFFIC_HULL_MARKERS } from './trafficHullMarkers.js';
 
 const marker = (m) => Object.freeze([Object.freeze(m)]);
 
@@ -64,7 +66,13 @@ export const REACTOR_CORE_MARKERS = Object.freeze({
   // Promy z ludźmi (workforce W7): rdzeń kadłuba bazowego (ten sam sprite do PNG z generatora — AGENT: potem ustawić na nowo).
   crew_shuttle: marker({ id: 'crew_shuttle_A', x: -330, y: -10, r: 182.4, hr: 71.5, tier: 'R1', model: 'terran' }),
   crew_liner: marker({ id: 'crew_liner_A', x: -650, y: -10, r: 110.9, hr: 45.5, tier: 'R2', model: 'terran' }),
-  colony_liner: marker({ id: 'colony_liner_A', x: -580, y: -10, r: 78.8, hr: 46, tier: 'R3', model: 'terran' })
+  colony_liner: marker({ id: 'colony_liner_A', x: -580, y: -10, r: 78.8, hr: 46, tier: 'R3', model: 'terran' }),
+  // Kadłuby ruchu z maską z rzutu modelu 3D (sprite = rzut modelu): komora na nowej masce — najgłębsze miejsce rufowej
+  // połowy, obudowa z dala od mostka, poziom rdzenia = poziom mostka (src/data/trafficHullMarkers.js —
+  // scripts/znaczniki-ruchu-3d.mjs). Zastępuje wpisy wyżej; rodzaj modelu obudowy jak wyżej (piraci — pirate).
+  ...Object.fromEntries(Object.entries(TRAFFIC_HULL_MARKERS).filter(([, m]) => m.core).map(([id, m]) => [id, marker({
+    id: `${id}_A`, ...m.core, model: id === 'smuggler' || id === 'pirate_raider' ? 'pirate' : 'terran'
+  })]))
 });
 
 // Barwa plazmy reaktora per frakcja (liniowe RGB „ciała”, jak REACTOR_COLORS dema).
@@ -106,12 +114,10 @@ export function reactorModelParams(marker, pxToWorld) {
 // `node scripts/rdzenie-auto-ruchu.mjs` na prawdziwym kadłubie belkowym (nowy kadłub ruchu bez markera albo nowy
 // sprite → przeliczyć i wkleić; strażnik tests/reactorCoreProxy.test.mjs). Rozgrywka ich nie czyta.
 export const TRAFFIC_AUTO_CORE_MARKERS = Object.freeze({
-  // megafrachtowiec: sprite z rzutu modelu z Blendera (2026-12-03). Jawny marker pod kluczem `megafreighter` łapałby też
-  // moduły pociągu gracza (ten sam profil renderu) — zostaje automat (komora pod pokładem ładunkowym).
   megafreighter: Object.freeze({ x: -22.5, y: 2.5, r: 60 }),
-  service_tug: Object.freeze({ x: -93.51, y: 8.02, r: 21.37 }),
+  service_tug: Object.freeze({ x: 13.36, y: -2.67, r: 21.37 }),
   pirate_frigate: Object.freeze({ x: -448.15, y: -31.12, r: 246.46 }),
-  pirate_destroyer: Object.freeze({ x: -90, y: -30, r: 132 })
+  pirate_destroyer: Object.freeze({ x: -90, y: -30, r: 132 }),
 });
 
 /** Marker rdzenia kadłuba ruchu `hullId` dla obrazu proxy: z tabeli (jak ReactorGame.attach) albo z automatu. */

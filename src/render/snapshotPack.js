@@ -31,6 +31,7 @@ import { createRenderIds } from './renderIds.js';
 import { describeEntity, describeCore, describeStation } from './describeEntity.js';
 import { describeBodyTopology } from './mirrorBody.js';
 import { packWarpWorld } from './warpWorldMirror.js';
+import { getEntityWeaponTier } from '../data/ships.js';
 
 const EF = ENT.F64, EI = ENT.I32;
 const BF = BODY.F64, BI = BODY.I32;
@@ -877,7 +878,9 @@ export class SnapshotPacker {
     B[tb + 9] = rs ? raw(rs.naturalWidth) : NaN;
     B[tb + 10] = rs ? raw(rs.naturalHeight) : NaN;
     const dict = this.dict, BI_ = this._tierBI;
-    BI_[tbi + 3] = dict.code(e.weaponTier);
+    // klasa skali wież 3D NPC (turretTier3D, shipModels3DGame.js): liczona na stronie z encji gry — worker nie ma
+    // pól, z których wynika (typ, rama, kadłub), więc dostaje gotową klasę
+    BI_[tbi + 3] = dict.code(e.weaponTier || (e.isPlayer ? undefined : getEntityWeaponTier(e)));
     BI_[tbi + 4] = dict.code(e.faction);
     BI_[tbi + 5] = dict.code(e.factionId);
     BI_[tbi + 6] = dict.code(e.__hullId);

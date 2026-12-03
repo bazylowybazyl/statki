@@ -40,6 +40,8 @@
 // ============================================================
 
 /** Kontener standardowy [j. świata]: L wzdłuż, W w poprzek, H wysokość; gap — szczelina w module. */
+import { TRAFFIC_HULL_MARKERS } from './trafficHullMarkers.js';
+
 export const CARGO_CONTAINER = Object.freeze({ L: 16, W: 8, H: 8, gap: 0.25 });
 
 /** Tony na kontener — warianty do decyzji (tabela pojemności w demie i w DEMO-LADOWNIA.md). */
@@ -106,7 +108,8 @@ const hull = (o) => Object.freeze({
  * Strefy: wolne od hardpointów, silników i mostków (zapas jak mostek — bridgeZoneMargin),
  * w sylwetce; przy „over” także pas parkowania skrzydeł (tests/cargoBays.test.mjs).
  */
-export const CARGO_BAY_HULLS = Object.freeze({
+/** Kadłuby z ładowniami przed nadpisaniem kadłubów ruchu z modelu 3D (dawne luki — wymiary; scripts/znaczniki-ruchu-3d.mjs). */
+export const CARGO_BAY_HULLS_BASE = Object.freeze({
   // Atlas (decyzja użytkownika 2026-10-11): luk 346 × 275 j. (PNG x −290…431, y −286…286 — scripts/hangary-pomiar.mjs,
   // największy wolny prostokąt grzbietu bez przesuwania gniazd), wrota kieszeniowe ×3 (teleskop pod poszyciem).
   // Mieści 6 Custosów / 2 Hasty / Hastę + 2 Custosy + pole myśliwców 60 × 60 j.; w misji 1 — fregata zwiadu
@@ -229,6 +232,26 @@ export const CARGO_BAY_HULLS = Object.freeze({
       bay({ id: 'prawa', label: 'Luki prawe', x: -6, y: 105, w: 908, h: 144, door: 'pocket', module: { nx: 4, ny: 4, nz: 2 } })
     ]
   })
+});
+
+// Ruch cywilny tylko w 3D (2026-12-03): kadłuby ruchu z maską z rzutu modelu 3D — sprite pustej ładowni = rzut modelu bez
+// kontenerów i pokryw (assets/ships/ruch/<id>_empty.png), ładownia = obwiednia kontenerów modelu (src/data/
+// trafficHullMarkers.js — scripts/znaczniki-ruchu-3d.mjs), szerokość kadłuba na płótnie (beamPx) z maski; reszta jak wyżej.
+export const CARGO_BAY_HULLS = Object.freeze({
+  ...CARGO_BAY_HULLS_BASE,
+  ...Object.fromEntries(Object.entries(TRAFFIC_HULL_MARKERS).filter(([id, m]) => m.cargo && CARGO_BAY_HULLS_BASE[id]).map(([id, m]) => {
+    const b = CARGO_BAY_HULLS_BASE[id];
+    const old = b.bays[0];
+    // Luk na pokładzie ładunkowym modelu (scripts/znaczniki-ruchu-3d.mjs — ≥ 97% na kadłubie pustej ładowni): wymiary
+    // dawne, gdy się mieszczą (te same liczby kontenerów, chwytów i dronów przeładunku E12), inaczej węższy i dłuższy o to
+    // samo pole, a gdy i to nie — obwiednia kontenerów modelu (prom).
+    const w = m.cargo.bayW || old.w, h = m.cargo.bayH || old.h;
+    return [id, hull({
+      // hullSprite — maska kadłuba (pełny rzut modelu, fizyka): rzut pustej ładowni jest ażurowy (kontenery w kratownicy)
+      ...b, sprite: `assets/ships/ruch/${id}_empty.png`, hullSprite: `assets/ships/ruch/${id}.png`, beamPx: m.cargo.beamPx,
+      bays: [bay({ ...old, x: m.cargo.bay.x, y: m.cargo.bay.y, w, h })]
+    })];
+  }))
 });
 
 export const CARGO_BAY_HULL_ORDER = Object.freeze(Object.keys(CARGO_BAY_HULLS));

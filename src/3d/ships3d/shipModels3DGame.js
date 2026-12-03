@@ -64,7 +64,7 @@ import { ThrusterBatch, createThrusterBatchMaterial, sideThrusterInstanceScratch
 import {
   buildSideThrusterArrays, sideThrusterPaletteFor, SIDE_THRUSTER_AXIS_Z, SIDE_THRUSTER_HALF_WIDTH
 } from './thrusters/sideThruster3D.js';
-import { resolveEntityHullProfileId } from '../../data/ships.js';
+import { resolveEntityHullProfileId, getEntityWeaponTier } from '../../data/ships.js';
 // Osie dysz MAIN na modelu (2026-12-03, hak NozzleAxis — struga MAIN z dzwonu modelu, nie z płaszczyzny gry).
 import { NozzleAxis } from '../nozzleAxis.js';
 import { MAIN_NOZZLE_AXES, MAIN_NOZZLE_AXIS_Z_GLB, nearestNozzleAxisZ } from '../../data/mainNozzleAxes.js';
@@ -1032,6 +1032,7 @@ let _frame = 0;
  */
 const _org = { x: 0, y: 0 };
 export function syncShipModels3D(p) {
+  _gameDrawsProxyModels = true;
   _frame++;
   _heightView = _cfg.view3D || cameraTilt(RenderWorld.camera) > 0;
   ModelHeight.active = _heightView;   // rejestr wysokości obrazu dla efektów (src/3d/modelHeight.js)
@@ -1258,6 +1259,13 @@ function syncProxyModels(p) {
   for (const b of _proxyBatches.values()) { b.end(); _proxyDraws += b.draws; }
 }
 
+// Rysunek samodzielny (dema na Core3D bez syncShipModels3D — ShipProxyBatch3D.end woła go co klatkę): gra rysuje partie
+// w syncShipModels3D (po wieżach, z zoomAt kamer 3D), więc po pierwszym jej wywołaniu hak nic nie robi.
+let _gameDrawsProxyModels = false;
+ProxyModelFrame.drawStandalone = (zoom) => {
+  if (!_gameDrawsProxyModels) syncProxyModels({ zoom });
+};
+
 /** Partie modeli proxy (testy, harness): rysunki, proxy w kadrze, poziomy szczegółów. */
 export function proxyModels3DStats() {
   return { shown: _proxyShown, draws: _proxyDraws, batches: _proxyBatches.size, lods: _proxyLods.slice() };
@@ -1270,10 +1278,19 @@ export const TURRET3D_HIDE_PX = 2.0; // = TURRET_HIDE_PX Turret2D (kanwa od tego
 // Rekord instancji wieży (pola — bez wywołań z liczbami double w gorącej pętli).
 const _rec = turretInstanceScratch();
 
+/**
+ * Klasa skali wieży 3D (WEAPON_TIER_SCALE): gracz — Capital; NPC — klasa kadłuba (decyzja użytkownika 2026-12-03),
+ * ta sama co rekordy Turret2D i punkty wylotu, więc błysk wychodzi z końca lufy. Jedno źródło: `getEntityWeaponTier`
+ * — strona liczy z encji gry (tryb off), worker czyta `weaponTier` lustra (migawka pakuje klasę policzoną na stronie),
+ * proxy ruchu v2 — `weaponTier` widoku z kadłuba ruchu (shipProxyBatch3D.js). Liczona tylko przy tworzeniu stanu wieży.
+ */
+export function turretTier3D(e) {
+  if (!e || e.isPlayer) return 'Capital';
+  return e.weaponTier || getEntityWeaponTier(e);
+}
+
 function syncTurrets(inst, e, recs, ox, oy, c, s, scx, scy, k, dt, onModel, zoom, zoomAt) {
   const hull3D = onModel ? inst.assets?.hull : null;
-  // model z własną skalą wież (wpis `turretTier` rejestru GLB — Reaver piratów: barbety pod wieże klasy kadłuba)
-  const tier = e.isPlayer ? 'Capital' : (e.weaponTier || hull3D?.turretTier || 'Capital');
   const slab = onModel ? SLAB_TURRET_ON_MODEL : SLAB_TURRET_ON_SPRITE;
   const B = _batches;
   const T = _rec;
@@ -1296,7 +1313,7 @@ function syncTurrets(inst, e, recs, ox, oy, c, s, scx, scy, k, dt, onModel, zoom
     if (rpx < TURRET3D_HIDE_PX) continue;
     let t = inst.turrets.get(rec.key);
     if (!t || t.weaponId !== rec.weaponId) {
-      t = new TurretState(fam, rec.weaponId, tier);
+      t = new TurretState(fam, rec.weaponId, turretTier3D(e));
       t.key = rec.key;
       inst.turrets.set(rec.key, t);
     }
@@ -1455,6 +1472,8 @@ function mainNozzleAxisZ(id, src, ox, oy) {
 
 NozzleAxis.ship = mainNozzleAxisShip;
 NozzleAxis.mainZ = mainNozzleAxisZ;
+// dysze SIDE: oś dzwonu modelu dyszy (syncSideNozzles: podstawa = oś − SIDE_THRUSTER_AXIS_Z · R; funkcja niżej, hoisting)
+NozzleAxis.sideZ = (id, src, ox, oy) => nozzleAxisOnModel(id, src, ox, oy);
 
 // ---------------------------------------------------------------------------
 // Dysze SIDE 3D (model: thrusters/sideThruster3D.js, partia: thrusterBatch3D.js). Rekordy z SideNozzleFrame — oś
@@ -1644,7 +1663,7 @@ Core3D.warmup?.add({ name: 'modele 3D statków i broni (kamery 3D)', objects: ()
 // (kamery 3D, „Statki 3D”). Pipeline'y wszystkich modeli są wspólne (stałe nazwy buforów palety —
 // shipMaterials3D.tsl.js), zostaje sama budowa grafu (~1 s CPU na flotę) — w tle PO ekranie ładowania (phase
 // 'after'): w kolejce ekranu ładowania wypierała za limit flush() skałę, bazę i niebo kamer 3D.
-const WARM_FLEET = Object.keys(SHIP3D_MODELS).filter((id) => /^(terran|pirate)_/.test(id) || id === 'supercapital' || id === 'capital_carrier');
+const WARM_FLEET = Object.keys(SHIP3D_MODELS).filter((id) => /^(terran|pirate)_/.test(id) || id === 'supercapital');
 Core3D.warmup?.add({ name: 'modele 3D floty', objects: () => warmupShipModels3D(WARM_FLEET), layer: 0, phase: 'after' });
 Core3D.warmup?.add({ name: 'modele 3D floty (kamery 3D)', objects: () => warmupShipModels3D(WARM_FLEET), layer: 0, ortho: false, phase: 'after' });
 // Modele proxy statków ruchu (zapas floty w K-7 od pierwszej klatki kampanii) — ekran ładowania, obie kamery.

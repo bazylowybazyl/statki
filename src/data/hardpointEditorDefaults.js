@@ -2,6 +2,10 @@ import { ATLAS_EDITOR_DEFAULTS } from './atlasHardpointDefaults.js';
 import { PIRATE_SUPERCAPITAL_EDITOR_DEFAULTS } from './pirateSupercapitalDefaults.js';
 import { withShipNavLights } from './shipNavLights.js';
 import { workHullRows } from './workHulls.js';
+// Ruch cywilny tylko w 3D (2026-12-03): kadłuby ruchu z maską z rzutu modelu — dysze i gniazda na nowej masce
+// (scripts/znaczniki-ruchu-3d.mjs), dysze MAIN z modelu (TRAFFIC_HULLS[].main).
+import { TRAFFIC_HULL_MARKERS } from './trafficHullMarkers.js';
+import { TRAFFIC_HULLS } from './trafficHulls.js';
 
 export const PLAYER_EDITOR_DEFAULTS = ATLAS_EDITOR_DEFAULTS;
 
@@ -276,221 +280,6 @@ export const SHIP_EDITOR_DEFAULTS = {
     crew_shuttle: crewCopyOf('Prom rotacyjny', SHUTTLE_MAIN, SHUTTLE_SIDE),
     crew_liner: crewCopyOf('Liniowiec kontraktowy', CONTAINER_MAIN, CONTAINER_SIDE),
     colony_liner: crewCopyOf('Liniowiec dalekiego zasięgu', LONG_HAUL_MAIN, LONG_HAUL_SIDE),
-    "capital_carrier": {
-    "label": "Legacy Capital Carrier",
-    "frontAxis": "+X",
-    "hardpoints": [
-        {
-            "id": "m_x1w5hv4",
-            "type": "main",
-            "x": 566.31,
-            "y": -99.41
-        },
-        {
-            "id": "m_4ekq98x",
-            "type": "main",
-            "x": 567.82,
-            "y": 105.43
-        },
-        {
-            "id": "m_nhdb4m1",
-            "type": "main",
-            "x": 271.11,
-            "y": 367.5
-        },
-        {
-            "id": "m_cj2pkc0",
-            "type": "main",
-            "x": 173.21,
-            "y": 364.49
-        },
-        {
-            "id": "m_4a2xrek",
-            "type": "main",
-            "x": 268.1,
-            "y": -381.06
-        },
-        {
-            "id": "m_nwfgalt",
-            "type": "main",
-            "x": 192.79,
-            "y": -381.06
-        },
-        {
-            "id": "m_uth8wcm",
-            "type": "main",
-            "x": 605.47,
-            "y": -1.51
-        },
-        {
-            "id": "m_eexf7qk",
-            "type": "main",
-            "x": -323.82,
-            "y": -268.1
-        },
-        {
-            "id": "m_zfoin64",
-            "type": "main",
-            "x": -200.32,
-            "y": -265.08
-        },
-        {
-            "id": "m_s44qaek",
-            "type": "main",
-            "x": -331.35,
-            "y": 266.59
-        },
-        {
-            "id": "m_j5vcdqp",
-            "type": "main",
-            "x": -192.79,
-            "y": 265.08
-        },
-        {
-            "id": "m_5hyfuoo",
-            "type": "missile",
-            "x": 9.04,
-            "y": -146.1
-        },
-        {
-            "id": "m_5by6204",
-            "type": "missile",
-            "x": 9.04,
-            "y": 141.58
-        },
-        {
-            "id": "m_bztvim7",
-            "type": "aux",
-            "x": -378.04,
-            "y": -225.92
-        },
-        {
-            "id": "m_zipvtab",
-            "type": "aux",
-            "x": -385.58,
-            "y": 195.8
-        },
-        {
-            "id": "m_7l06cq8",
-            "type": "aux",
-            "x": -260.56,
-            "y": 268.1
-        },
-        {
-            "id": "m_k8fkvy1",
-            "type": "aux",
-            "x": -257.55,
-            "y": -274.12
-        },
-        {
-            "id": "m_hppm7uc",
-            "type": "aux",
-            "x": -137.06,
-            "y": -231.95
-        },
-        {
-            "id": "m_xxxu5i8",
-            "type": "aux",
-            "x": -149.11,
-            "y": 234.96
-        },
-        {
-            "id": "m_5nrltje",
-            "type": "aux",
-            "x": 219.9,
-            "y": 364.49
-        },
-        {
-            "id": "m_kg0zehh",
-            "type": "aux",
-            "x": 322.32,
-            "y": 325.33
-        },
-        {
-            "id": "m_bjq4x7q",
-            "type": "aux",
-            "x": 93.38,
-            "y": 308.76
-        },
-        {
-            "id": "m_8pzyo0w",
-            "type": "aux",
-            "x": 597.94,
-            "y": 51.21
-        },
-        {
-            "id": "m_nbo2rni",
-            "type": "aux",
-            "x": 599.45,
-            "y": -51.21
-        },
-        {
-            "id": "m_teyv12z",
-            "type": "aux",
-            "x": 474.44,
-            "y": -115.97
-        },
-        {
-            "id": "m_ow7v5rh",
-            "type": "aux",
-            "x": 489.5,
-            "y": 128.02
-        },
-        {
-            "id": "m_y2gc3cc",
-            "type": "aux",
-            "x": 312.97,
-            "y": -352.39
-        },
-        {
-            "id": "m_a89xras",
-            "type": "aux",
-            "x": 228.16,
-            "y": -361.94
-        },
-        {
-            "id": "m_19kyqfu",
-            "type": "aux",
-            "x": 133.79,
-            "y": -360.75
-        },
-        {
-            "id": "m_mcc2lsw",
-            "type": "aux",
-            "x": 133.79,
-            "y": -361.94
-        },
-        {
-            "id": "m_xw6kds6",
-            "type": "hangar",
-            "x": -245.06,
-            "y": 166.79
-        },
-        {
-            "id": "m_pdsyelk",
-            "type": "hangar",
-            "x": 205.28,
-            "y": 238.64
-        },
-        {
-            "id": "m_fcyh54v",
-            "type": "hangar",
-            "x": 206.57,
-            "y": -233.51
-        },
-        {
-            "id": "m_oq42o1d",
-            "type": "hangar",
-            "x": -243.77,
-            "y": -166.79
-        }
-    ],
-    "cores": [],
-    "engines": {
-        "main": [],
-        "side": []
-    }
-},
         // Citadella TN (2026-12-03, model z Blendera citadella-tn): gniazda z raportu eksportu (.tmp/blender/citadella-tn/eksport/raport.json)
         // przeliczone na px sprite'a z rzutu (src/assets/ships/citadella-tn.png, 2 px/j., y w dół): 10 main, 17 aux, 2 special (zakryte),
         // 11 hangar — 8 wylotów bocznych (środek pokładu hangaru) i 3 wrota dachowe; 5 dysz MAIN z raportu, 4 dysze SIDE. Id gniazd
@@ -1491,6 +1280,20 @@ export const SHIP_EDITOR_DEFAULTS = {
 },
   }
 };
+
+// Kadłuby ruchu v2 z maską z rzutu modelu 3D (ruch cywilny tylko w 3D, 2026-12-03): dysze MAIN = dysze modelu
+// (TRAFFIC_HULLS[].main), dysze SIDE i miejsca gniazd okrętów policzone na nowej masce (src/data/trafficHullMarkers.js —
+// scripts/znaczniki-ruchu-3d.mjs). Reszta wpisu (etykieta, gniazda — rozmiary i typy, sideOnly) bez zmian.
+for (const [id, mk] of Object.entries(TRAFFIC_HULL_MARKERS)) {
+  const cfg = SHIP_EDITOR_DEFAULTS.ships[id];
+  if (!cfg || !cfg.engines) continue;
+  const main = TRAFFIC_HULLS[id]?.main;
+  if (main && main.length) cfg.engines.main = main.map(([x, y], i) => trafficMain(`main_${i + 1}`, x, y));
+  if (mk.side && mk.side.length) cfg.engines.side = mk.side.map(([sid, x, y, mount]) => civilSide(sid, x, y, mount));
+  if (mk.hardpoints && Array.isArray(cfg.hardpoints)) {
+    cfg.hardpoints = cfg.hardpoints.map((hp) => (mk.hardpoints[hp.id] ? { ...hp, x: mk.hardpoints[hp.id][0], y: mk.hardpoints[hp.id][1] } : hp));
+  }
+}
 
 // Światła nawigacyjne każdego kadłuba (src/data/shipNavLights.js): sześć lamp z tabeli i reflektory otoczenia; wpis niesie
 // je dalej — NPC (applyLayoutToNpc, applySideOnlyLayout), gracz i proxy statków ruchu (shipProxyBatch3D.js) świecą tak samo.

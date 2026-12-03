@@ -96,7 +96,8 @@ test('promy z ludźmi (W7): do PNG z generatora sprite frachtowca bazowego (D14)
 });
 
 test('poziom mostka = klasa z pola kadłuba; strefa = obrys poziomu / s (wahadłowiec i dron — pomniejszone)', () => {
-  const SHRUNK = { inter_station_shuttle: 0.93, crew_shuttle: 0.93, repair_drone: 0.8 };
+  // prom z modelu 3D (2026-12-03): kadłub 29 j. szerokości — strefa × 0,8 jak dron (lampy mostka po bokach strefy)
+  const SHRUNK = { inter_station_shuttle: 0.8, crew_shuttle: 0.8, repair_drone: 0.8 };
   for (const id of HULLS) {
     const img = png(id);
     const s = scaleOf(id);
