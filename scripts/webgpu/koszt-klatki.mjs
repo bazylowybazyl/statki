@@ -9,8 +9,7 @@
 // --scena:  bitwa — 24 × 24 okręty w próżni, zoom 0,12, czas rzeczywisty (jak zrzuty.mjs --wydajnosc);
 //           bitwa-duza — jak scripts/profil-bitwy.mjs (--bok, domyślnie 60 na stronę), zoom 0,1;
 //           hud — statek przy Ziemi (ring, K-7 w kadrze), zoom 1, czas stoi; kosmos — próżnia, zoom 1, czas
-//           stoi; pole — gęste pole asteroid (pas, scena „pole” dema), czas stoi; port — hale K-7 Ziemi z zapasem floty
-//           i ruchem v2 (bańka po rozgrzewce, --zoom, domyślnie 0,25), czas stoi.
+//           stoi; pole — gęste pole asteroid (pas, scena „pole” dema), czas stoi.
 // --ab:     warianty (A = stan wyjściowy, B = przełączony) z tablicy WARIANTY niżej; bez --ab — sam pomiar.
 // --okno:   klatek na okno wariantu (czas stoi: klatki na żądanie; czas rzeczywisty: tyle klatek gry).
 // --root:   gra z innego drzewa (np. worktree tagu — tylko warianty bez kodu Core3D z portu).
@@ -70,10 +69,7 @@ const WARIANTY = {
   // po przełączeniu czeka, aż skóry poziomu się zbudują (budowa porcjami w klatkach). Tylko tryb off (moduł strony).
   lod0: `(on) => window.__kosztLod(0, on)`,
   lod1: `(on) => window.__kosztLod(1, on)`,
-  lod2: `(on) => window.__kosztLod(2, on)`,
-  // Modele 3D proxy statków ruchu v2 (2026-12-03) — B = proxy z modelem z Blendera rysują się dawnym sprite'em. Tylko
-  // tryb off (moduł strony; worker — przebiegi po kolei z ?proxyModele=0).
-  proxySprite: `(on) => import('/src/3d/shipProxyBatch3D.js').then((m) => m.ShipProxyBatch3D.setModelsEnabled(!on))`
+  lod2: `(on) => window.__kosztLod(2, on)`
 };
 // Pomocnik wariantów lod*: wymuszenie ustawia tylko wariant B, zdejmuje tylko ten, który je ustawił (kilka wariantów lod
 // w jednym --ab). Czekanie na skóry — stan kolejki modułu (limit awaryjny 20 s).
@@ -114,12 +110,6 @@ const SCENY = {
       for (let i = 0; i < 900 && !S.hullsReady(); i++) await H.frames(2);
       return count;` },
   hud: { real: false, js: `S.cam(ship.pos.x, ship.pos.y, 1.0); return 0;` },
-  // Port Ziemi: hale K-7 z zapasem floty TN (okręty z modelami z Blendera) i ruch v2 przy stanowiskach. Czeka na encje
-  // bańki z obrazem (TrafficBubble), kamera nad halą domową gracza.
-  port: { real: false, js: `S.cam(ship.pos.x, ship.pos.y, ${Number(args.zoom || 0.25)});
-      for (let i = 0; i < 600 && !((window.TrafficBubble?.stats?.actors || window.TrafficBubble?.actors?.length || 0) > 20); i++) await H.frames(2);
-      await H.frames(30);
-      return window.TrafficBubble?.stats?.actors ?? window.TrafficBubble?.actors?.length ?? -1;` },
   kosmos: { real: false, js: `DevScene.teleport(${DEEP.x}, ${DEEP.y + 60000}, 0); S.cam(ship.pos.x, ship.pos.y, 1.0); return 0;` },
   // Gęste pole asteroid: miejsce sceny „pole” dema (asteroidy-gra.mjs, BELT_SCENES).
   pole: { real: false, belt: true, js: `const W = await import('/dema/asteroidy-webgpu/world.js'); const B = window.__asteroidBelt; void B;
@@ -203,10 +193,6 @@ try {
     const res = await ev(`(() => { const a = window.__koszt; a.on = false; return { cpu: a.cpu.slice(), okres: a.okres.slice(), dc: a.dc.slice(), fx: a.fx.slice(),
       npc: (window.npcs || []).filter((n) => !n.dead).length, pociski: (window.bullets || []).length }; })()`);
     // warianty lod*: trójkąty kadłubów z Blendera w kadrze i liczba egzemplarzy na poziomach (stan modułu strony)
-    if (scena === 'port' || warianty.includes('proxySprite')) {
-      res.proxy = await ev(`(async () => { const m = await import('/src/3d/ships3d/shipModels3DGame.js'); const p = await import('/src/3d/shipProxyBatch3D.js');
-        const s = m.proxyModels3DStats(); const q = p.ShipProxyBatch3D.stats; return { modele: s.shown, rysunkiModeli: s.draws, lods: s.lods, kwady: q.drawn - q.models, rysunkiKwadow: q.drawCalls, cpuProxyMs: +q.cpuMs.toFixed(3) }; })()`);
-    }
     if (warianty.some((w) => w.startsWith('lod'))) {
       res.modele = await ev(`(async () => { const m = await import('/src/3d/ships3d/shipModels3DGame.js'); const s = m.shipModels3DStats();
         return { hullTris: s.hullTris, lods: s.lods }; })()`);
@@ -228,7 +214,7 @@ try {
       const z = await zbierz();
       const d = zebrane[n];
       d.cpu.push(...z.cpu); d.okres.push(...z.okres); d.gpu.push(...z.gpu); d.dc.push(...z.dc); d.fx.push(...z.fx);
-      d.okna.push({ cpu: +med(z.cpu).toFixed(3), okres: +(med(z.okres) ?? 0).toFixed(3), gpu: +(med(z.gpu) ?? 0).toFixed(3), npc: z.npc, pociski: z.pociski, ...(z.modele ? { modele: z.modele } : {}), ...(z.proxy ? { proxy: z.proxy } : {}) });
+      d.okna.push({ cpu: +med(z.cpu).toFixed(3), okres: +(med(z.okres) ?? 0).toFixed(3), gpu: +(med(z.gpu) ?? 0).toFixed(3), npc: z.npc, pociski: z.pociski, ...(z.modele ? { modele: z.modele } : {}) });
     }
     for (const w of warianty) await ev(`(${WARIANTY[w]})(false)`);
   }

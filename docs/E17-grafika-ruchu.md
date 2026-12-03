@@ -162,3 +162,18 @@ rozrzut przebiegów ±0,4 ms, bez mierzalnej różnicy; CPU bez zmian.
 - Mostek proxy rysuje się na wszystkich komórkach pod modelem (u NPC część modelu nad brzegiem kadłuba bez węzła
   znika) — strefy leżą na kadłubie (strażnik `trafficHullData`), różnica tylko na krawędzi.
 - Wieże i lampy z edytora użytkownika (`hpEditor.v1`) — proxy domyślne.
+
+## 7. Modele z Blendera na proxy (2026-12-03)
+
+Zgłoszenie użytkownika: w hali K-7 na starcie kampanii okręty TN (zapas floty) stały sprite'ami, choć mają modele z Blendera — „statki ruchu muszą mieć modele”. Proxy kadłuba z modelem (rama NPC: piraci → TN tej klasy) rysuje się partią modeli (`src/3d/ships3d/proxyModelBatch3D.js`; opis — reguła `ruch-banka`, „MODELE 3D Z BLENDERA NA PROXY”).
+
+Pomiar w trybie worker, `ruch-wyglad-gra.mjs --sceny koszt` (średnie 24 próbek, przebiegi po kolei; „z” — proxy rysowane, „bez” — `TrafficBubble.hideRender`):
+
+| kadr (encji bańki) | modele: GPU z / bez [ms] | modele: klatka workera z / bez [ms] | sprite'y (`?proxyModele=0`): GPU z / bez | sprite'y: klatka z / bez |
+|---|---|---|---|---|
+| port, zoom 0,045 (334) | 0,628 / 0,525 | 4,82 / 2,99 | 0,644 / 0,525 | 4,80 / 3,02 |
+| zatoki, 0,12 (329) | 0,319 / 0,250 | 2,47 / 2,00 | 0,310 / 0,254 | 2,24 / 1,87 |
+| hala, 0,2 (372) | 0,842 / 0,743 | 2,33 / 2,00 | 0,852 / 0,739 | 2,11 / 1,83 |
+| hala z bliska, 0,5 (385) | 1,032 / 0,932 | 2,20 / 1,93 | 1,029 / 0,977 | 2,19 / 1,80 |
+
+Wniosek: koszt proxy z modelami jest taki sam jak ze sprite'ami (różnice w granicach szumu przebiegów). Pipeline'y synchroniczne: 0 (strona i worker). Hala domowa z Atlasem na C-01 (`k7-blender-gra.mjs`, tryb off): rysunki 54 / 55, trójkąty 2,965 / 2,960 mln (modele / sprite'y). Awans Bellatora z zapasu do NPC: klatka awansu = klatka proxy (różnica pikseli kadłuba ≤ 24/255 na 0% pola). Powrót NPC do bańki: proxy w pozie NPC, potem zapas floty wraca na swój pad — tak samo przy sprite'ach.
