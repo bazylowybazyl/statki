@@ -93,9 +93,12 @@ export class ProxyModelBatchNodeMaterial extends THREE.MeshStandardNodeMaterial 
  */
 export function createProxyModelMaterial(palettes) {
   const g = proxyModelGraph();
+  // shade: true — ton paneli i AO z atrybutu `aShade` modeli z Blendera, jak wspólne grafy modeli NPC (sesja materiału
+  // modeli, 2026-12-03; opcja bez skutku, dopóki createShipMaterial jej nie zna). AGENT: gdy wspólne grafy dostaną
+  // strojenie globalne (setShipModels3DLook: tone / dirt / ao), materiał partii proxy musi być na liście strojonych.
   const mat = createShipMaterial({
     name: 'okręt 3D (partia proxy ruchu)', materialClass: ProxyModelBatchNodeMaterial,
-    palettes, paletteIndex: g.rot.z
+    palettes, paletteIndex: g.rot.z, shade: true
   });
   applyModelSlabDepth(mat, g.slab);
   return mat;
@@ -106,13 +109,13 @@ export function createProxyModelMaterial(palettes) {
 // ---------------------------------------------------------------------------
 const START_CAPACITY = 16;
 
-/** InstancedBufferGeometry na atrybutach geometrii modelu `src` z buforem instancji na `capacity` proxy. */
+/**
+ * InstancedBufferGeometry na atrybutach geometrii modelu `src` z buforem instancji na `capacity` proxy. Wszystkie
+ * atrybuty modelu (position, normal, uv, aMat i nowe, np. `aShade` — ton i AO), więc układ = układ bryły NPC.
+ */
 export function createProxyModelGeometry(src, capacity) {
   const g = new THREE.InstancedBufferGeometry();
-  for (const name of ['position', 'normal', 'uv', 'aMat']) {
-    const a = src.getAttribute(name);
-    if (a) g.setAttribute(name, a);
-  }
+  for (const name of Object.keys(src.attributes)) g.setAttribute(name, src.attributes[name]);
   if (src.index) g.setIndex(src.index);
   const data = new Float32Array(Math.max(1, capacity) * PROXY_MODEL_INST_STRIDE);
   const buffer = new THREE.InstancedInterleavedBuffer(data, PROXY_MODEL_INST_STRIDE, 1);
