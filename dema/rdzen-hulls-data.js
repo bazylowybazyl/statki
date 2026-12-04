@@ -67,9 +67,10 @@ export const HULLS = Object.freeze({
     label: 'Iron Skull',
     editorKey: 'pirate_battleship',
     renderProfile: 'pirate_battleship',
-    spritePath: 'src/assets/ships/piratebattleship.png',
-    pngWidth: 1727,
-    pngHeight: 911,
+    // sprite = rzut modelu z Blendera `pancernik-piraci` (2026-12-04, 2 px/j.) — jak rama gry
+    spritePath: 'src/assets/ships/pancernik-piraci.png',
+    pngWidth: 1440,
+    pngHeight: 640,
     player: false,
     hull: 12000,
     shield: 7200,
@@ -79,11 +80,11 @@ export const HULLS = Object.freeze({
     npcType: 'battleship',
     pirate: true,
     candidates: Object.freeze([
-      Object.freeze({ id: 'skull_A', label: 'A: przy środku masy (dziobowo od mostka)', x: -60, y: 0, r: 62.64, armorMul: 3 }),
-      Object.freeze({ id: 'skull_B', label: 'B: śródokręcie (największy zapas)', x: 10, y: 0, r: 62.64, armorMul: 3 })
+      Object.freeze({ id: 'skull_A', label: 'A: za cytadelą z mostkiem (miejsce gry)', x: -140, y: 0, r: 52.2, armorMul: 3 }),
+      Object.freeze({ id: 'skull_B', label: 'B: między rufowymi barbetami', x: -386, y: 0, r: 52.2, armorMul: 3 })
     ]),
     cores: Object.freeze([
-      Object.freeze({ id: 'skull_A', x: -60, y: 0, r: 62.64, armorMul: 3 })
+      Object.freeze({ id: 'skull_A', x: -140, y: 0, r: 52.2, armorMul: 3 })
     ])
   })
 });

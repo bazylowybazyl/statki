@@ -25,6 +25,7 @@ const SPRITE_PX = {
   inter_station_shuttle: [1774, 887], crew_shuttle: [1774, 887],
   megafreighter: [2760, 400],
   pirate_destroyer: [1440, 480],
+  pirate_battleship: [1440, 640],
   atlas: [3747, 1677]
 };
 const fileOf = (f, lod = 0) => new URL(`../assets/ships3d/${f}${lod ? `_lod${lod}` : ''}.glb`, import.meta.url);
@@ -61,16 +62,19 @@ const LOD_RANGES = {
   megafreighter: [[100000, 150000], [25000, 40000], [3000, 5000]],
   // Reaver piratów (własny model, 2026-12-03) — klasa niszczyciela
   pirate_destroyer: [[20000, 40000], [5000, 10000], [1000, 2000]],
+  // Iron Skull piratów (własny model, 2026-12-04) — klasa pancernika
+  pirate_battleship: [[60000, 100000], [15000, 25000], [2000, 4000]],
   // Atlas gracza (2026-12-04) — klasa superkapitału; LOD0 = cała widoczna geometria eksportu (61,5 tys., pod budżetem
   // klasy — bez odchudzania), LOD1 / LOD2 z brył
   atlas: [[55000, 150000], [25000, 40000], [3000, 5000]]
 };
 // Kadłuby ruchu z modelem dzielonym (ruch cywilny tylko w 3D, src/data/trafficHullModels.js): zakres pliku. Frachtowiec TN
-// S / M / L — ponad klasę „proxy ruchu” (z tysięcy płyt: przy 15 / 4 / 0,8 tys. rozsypywał się, błąd 50–380 j.).
+// S / M / L (312–1800 j. na kadłubach gry) — LOD0 ponad klasę „proxy ruchu”; LOD1 i LOD2 z brył Blendera (`zrodlaLod`,
+// 2026-12-04 — z odchudzania LOD2 rozsypywał się na żebra ram nawet przy 6–10,5 tys. trójkątów).
 const FILE_RANGES = {
-  'frachtowiec-tn-s': [[20000, 40000], [8000, 15000], [4000, 9000]],
-  'frachtowiec-tn-m': [[20000, 40000], [8000, 18000], [4000, 9000]],
-  'frachtowiec-tn-l': [[30000, 50000], [12000, 25000], [6000, 12000]]
+  'frachtowiec-tn-s': [[20000, 40000], [3000, 6000], [1000, 2000]],
+  'frachtowiec-tn-m': [[20000, 40000], [4000, 8000], [1300, 2500]],
+  'frachtowiec-tn-l': [[30000, 50000], [5000, 10000], [2000, 3500]]
 };
 const rangesOf = (id, file) => LOD_RANGES[id] || FILE_RANGES[file]
   || LOD_RANGES[Object.keys(LOD_RANGES).find((k) => SHIP_GLB_MODELS[k]?.file === file)];
@@ -230,7 +234,7 @@ test('piraci na kadłubach TN, flagowiec zamiast Colossusa: rama NPC, profil bez
   assert.equal(npcHullFrame('terran_battleship'), 'terran_battleship');
   assert.equal(npcHullFrame('terran_supercapital'), 'terran_flagship', 'flagowiec = dopracowany Colossus (2026-12-03)');
   assert.equal(npcHullFrame('pirate_supercapital'), 'terran_flagship');
-  assert.equal(resolveEntityHullProfileId({ type: 'battleship', isPirate: true }), 'terran_battleship');
+  assert.equal(resolveEntityHullProfileId({ type: 'battleship' }), 'terran_battleship');
   assert.equal(resolveEntityHullProfileId({ type: 'pirate_supercapital', isPirate: true }), 'terran_flagship');
   assert.equal(resolveEntityHullProfileId({ type: 'supercapital' }), 'terran_flagship');
   assert.equal(resolveEntityHullProfileId({ type: 'battleship', isPirate: true, shipFrame: 'pirate_battleship' }), 'pirate_battleship');
@@ -240,7 +244,12 @@ test('piraci na kadłubach TN, flagowiec zamiast Colossusa: rama NPC, profil bez
   assert.equal(resolveEntityHullProfileId({ type: 'destroyer', isPirate: true }), 'pirate_destroyer');
   assert.equal(resolveEntityHullProfileId({ type: 'destroyer' }), 'terran_destroyer');
   assert.equal(npcFlightHullId({ isPirate: true }, 'pirate_destroyer'), 'pirate_destroyer');
-  assert.equal(npcFlightHullId({ isPirate: true }, 'terran_battleship'), 'pirate_battleship');
+  // pancernik piratów: własna rama i model (Iron Skull z Blendera, 2026-12-04) — poza tabelą ram TN
+  assert.equal(PIRATE_HULL_AS_TERRAN.pirate_battleship, undefined);
+  assert.equal(npcHullFrame('pirate_battleship'), 'pirate_battleship');
+  assert.equal(resolveEntityHullProfileId({ type: 'battleship', isPirate: true }), 'pirate_battleship');
+  assert.equal(npcFlightHullId({ isPirate: true }, 'pirate_battleship'), 'pirate_battleship');
+  assert.equal(npcFlightHullId({ isPirate: true }, 'terran_battleship'), 'terran_battleship', 'jawna rama TN (statek ruchu po awansie)');
   assert.equal(npcFlightHullId({ isPirate: true }, 'terran_flagship'), 'pirate_supercapital');
   assert.equal(npcFlightHullId({ isPirate: false }, 'terran_flagship'), 'terran_flagship', 'NPC flagowiec: wpis z liczbami Colossusa');
   assert.equal(npcFlightHullId({ isPirate: true, isPlayer: true }, 'terran_destroyer'), 'terran_destroyer');

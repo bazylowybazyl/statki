@@ -60,7 +60,10 @@ test('call-in hull frame: piraci na kadłubach Terra Novy tej klasy (PIRATE_HULL
   assert.equal(getCallInHullFrame('battleship', getCallInSpawnPolicy('dummy')), 'terran_battleship');
 
   const friendlyPirateTemplate = getCallInSpawnPolicy('friendly', { pirate: true });
-  assert.equal(getCallInHullFrame('battleship', friendlyPirateTemplate), 'terran_battleship');
+  // pancernik piratów: własny model i rama (Iron Skull z Blendera, 2026-12-04)
+  assert.equal(getCallInHullFrame('battleship', friendlyPirateTemplate), 'pirate_battleship');
+  assert.equal(getCallInHullFrame('pirate_battleship', getCallInSpawnPolicy('pirate')), 'pirate_battleship');
+  assert.equal(getCallInHullFrame('battleship', getCallInSpawnPolicy('friendly')), 'terran_battleship');
   // superkapitał TN i piracki — rama flagowca (flagowiec = dopracowany Colossus, 2026-12-03)
   assert.equal(getCallInHullFrame('pirate_supercapital', getCallInSpawnPolicy('pirate')), 'terran_flagship');
 

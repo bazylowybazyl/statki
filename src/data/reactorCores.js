@@ -38,7 +38,10 @@ export const REACTOR_CORE_MARKERS = Object.freeze({
   // modelu z Blendera gra nie rysuje); preset kreatora `citadella` zostaje przy dawnym sprite'cie (rama `game: false`).
   terran_carrier: marker({ id: 'citadella_A', x: -200, y: 0, r: 120, hr: 48, tier: 'R5', model: 'terran' }),
   terran_supercapital: marker({ id: 'colossus_A', x: -353.2, y: -2, r: 64.3, hr: 32.2, tier: 'R6', model: 'terran' }),
-  pirate_battleship: marker({ id: 'skull_A', x: -60, y: 0, r: 62.64, armorMul: 3, tier: 'R4', model: 'pirate' }),
+  // Iron Skull (model z Blendera `pancernik-piraci`, sprite z rzutu 2 px/j., 2026-12-04): automat kładzie komorę pod
+  // cytadelą (−45, −5 — w strefie mostka), więc komora stoi za strefą mostka w osi pokładu (x −140 px = −70 j.; odstęp od strefy 30 px ≥ margines 28 px);
+  // promień komory jak dawniej w j. świata (26 j.).
+  pirate_battleship: marker({ id: 'skull_A', x: -140, y: 0, r: 52.2, armorMul: 3, tier: 'R4', model: 'pirate' }),
   // Kadłuby ruchu v2 (E13, 2026-10-22): komora w maszynowni za ładownią (blok rufowy sprite'a), promień komory
   // r = 0,6–1,6 komórki siatki belek (małe kadłuby — mniej, żeby zmieścić zbiornik i mostek; frachtowiec ciężki —
   // 3 komórki), poziom rdzenia = poziom mostka (klasa z pola kadłuba), obudowa hr = promień modułu `reactor`

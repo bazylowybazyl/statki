@@ -366,7 +366,8 @@ test('a render pose overrides the physics pose (interpolated player hull)', () =
 const BRIDGE_HULL_SPRITES = {
   atlas: ['assets/capital_ship_rect_v1.png', 3747, 1677, 'atlas'],
   battleship: ['src/assets/ships/terranbattleship.png', 1158, 714, 'terran_battleship'],
-  pirate_battleship: ['src/assets/ships/piratebattleship.png', 1727, 911, 'pirate_battleship'],
+  // Iron Skull (2026-12-04): sprite = rzut modelu z Blendera `pancernik-piraci` (2 px/j.); wariant `dawny` — dawny sprite 1727 × 911
+  pirate_battleship: ['src/assets/ships/pancernik-piraci.png', 1440, 640, 'pirate_battleship'],
   frigate: ['src/assets/ships/terranfrigate.png', 2400, 1792, 'terran_frigate'],
   destroyer: ['src/assets/ships/terrandestroyer.png', 768, 573, 'terran_destroyer'],
   terran_carrier: ['src/assets/ships/citadella-tn.png', 2160, 800, 'terran_carrier'],
@@ -407,7 +408,8 @@ test('proposed zones clear every hardpoint, engine slot and core of the editor d
     const margin = cfg.sideOnly ? 14 : bridgeZoneMargin(Math.min(size.w / pw, size.h / ph), getWeaponTierForHull(profile));
     for (const [variant, list] of Object.entries(entry.variants)) {
       // dawna strefa Reavera (sprite 1840 × 854 — tylko dawny model mostka); gniazda są już na sprite'cie z rzutu modelu
-      if (key === 'pirate_destroyer' && variant === 'dawny') continue;
+      // (to samo Iron Skull — dawna strefa na sprite'cie 1727 × 911)
+      if ((key === 'pirate_destroyer' || key === 'pirate_battleship') && variant === 'dawny') continue;
       const issues = validateBridgeLayout(list, cfg, { margin });
       assert.deepEqual(issues, [], `${key}/${variant}: ${JSON.stringify(issues)}`);
       // Strefa w obrysie sprite'a. Megafrachtowiec ruchu (wariant `sklad`) ma własne płótno — sprite z rzutu modelu.

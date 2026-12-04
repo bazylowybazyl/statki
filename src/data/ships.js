@@ -368,8 +368,8 @@ export function getWeaponTierForHull(hullProfileId) {
 // (terran_supercapital) zostaje w danych (kreator kadłubów, dawne zapisy), jak Atlas — poza rynkiem gracza (`npcOnly`).
 export const PIRATE_HULL_AS_TERRAN = Object.freeze({
   pirate_frigate: 'terran_frigate',
-  // (niszczyciel piratów — poza tabelą od 2026-12-03: własny model z Blendera `niszczyciel-piraci` na ramie `pirate_destroyer`)
-  pirate_battleship: 'terran_battleship',
+  // (niszczyciel piratów — poza tabelą od 2026-12-03: własny model z Blendera `niszczyciel-piraci` na ramie `pirate_destroyer`;
+  // pancernik — od 2026-12-04: `pancernik-piraci` „Iron Skull” na ramie `pirate_battleship`)
   pirate_supercapital: 'terran_flagship'
 });
 /** Kadłuby TN NPC zastąpione nowym modelem: rama dawna → rama nowa. */
@@ -400,7 +400,8 @@ export function resolveEntityHullProfileId(entity) {
   if (entity.shipFrame) return resolveHullRenderProfileId(entity.shipFrame);
   if (entity.activeHullId) return resolveHullRenderProfileId(entity.activeHullId);
   // NPC bez ramy: piraci na kadłubach TN (PIRATE_HULL_AS_TERRAN).
-  if (type === 'battleship') return 'terran_battleship';
+  // pancernik piratów ma własny model (Iron Skull z Blendera, 2026-12-04) — rama `pirate_battleship`
+  if (type === 'battleship') return entity.isPirate === true ? 'pirate_battleship' : 'terran_battleship';
   // niszczyciel piratów ma własny model (Reaver z Blendera, 2026-12-03) — rama `pirate_destroyer`
   if (type === 'destroyer') return entity.isPirate === true ? 'pirate_destroyer' : 'terran_destroyer';
   if (type.includes('frigate')) return 'terran_frigate';

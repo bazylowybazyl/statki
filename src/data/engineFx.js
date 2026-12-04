@@ -241,7 +241,8 @@ export const ENGINE_FX_DEFAULTS = Object.freeze({
   destroyer: Object.freeze({ mainNozzle: 32, ...PLUME, ...TERRAN }),
   frigate: Object.freeze({ mainNozzle: 110, ...PLUME, ...TERRAN }),
   pirate_supercapital: Object.freeze({ mainNozzle: 100, ...PLUME, ...PIRATE }),
-  pirate_battleship: Object.freeze({ mainNozzle: 105, ...PLUME, ...PIRATE }),
+  // Iron Skull z Blendera: cztery dzwony r 18,6 j. — średnica ~37 j. = 75 px sprite'a (2 px/j.).
+  pirate_battleship: Object.freeze({ mainNozzle: 75, ...PLUME, ...PIRATE }),
   // Reaver z Blendera: dzwony r 8,3 j. (środkowy) i 6,6 j. (boczne) — średnica ~15 j. = 60 px sprite'a (4 px/j.).
   pirate_destroyer: Object.freeze({ mainNozzle: 60, ...PLUME, ...PIRATE }),
   pirate_frigate: Object.freeze({ mainNozzle: 120, ...PLUME, ...PIRATE }),

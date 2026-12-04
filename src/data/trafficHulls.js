@@ -181,8 +181,9 @@ const TRAFFIC_HULLS_BASE = Object.freeze({
     editorKey: 'pirate_destroyer'
   }),
   pirate_battleship: Object.freeze({
-    sprite: new URL('../assets/ships/piratebattleship.png', import.meta.url).href,
-    png: [1727, 911],
+    // sprite = rzut modelu z Blendera `pancernik-piraci` (scripts/statki-glb-gry.mjs, 2 px/j.)
+    sprite: new URL('../assets/ships/pancernik-piraci.png', import.meta.url).href,
+    png: [1440, 640],
     editorKey: 'pirate_battleship'
   }),
   // Sprite'y Z11 (E13, 2026-10-22; opisy assets/ships/*.prompt.md): role łowcy, policji i ratownika dostały własne

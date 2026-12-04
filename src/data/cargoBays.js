@@ -178,10 +178,12 @@ export const CARGO_BAY_HULLS_BASE = Object.freeze({
     bays: [bay({ id: 'luk', label: 'Luk IRON SKULL', x: -44.4, y: 4.2, w: 176, h: 48, door: 'pocket' })]
   }),
   pirate_battleship: hull({
-    label: 'Iron Skull', family: 'piraci', sprite: 'src/assets/ships/piratebattleship.png', png: { w: 1727, h: 911 },
+    // sprite = rzut modelu z Blendera `pancernik-piraci` (2026-12-04, 2 px/j.); luk w pokładzie za cytadelą (właz z kratą,
+    // kontenery na pokładzie), między cytadelą a rufowymi ciężkimi wieżami
+    label: 'Iron Skull', family: 'piraci', sprite: 'src/assets/ships/pancernik-piraci.png', png: { w: 1440, h: 640 },
     renderLength: 720, profile: 'pirate_battleship', editorKey: 'pirate_battleship', bridgeKey: 'pirate_battleship',
     cargoToday: 180, todayNote: 'cargoCap gracza',
-    bays: [bay({ id: 'luk', label: 'Luk IRON SKULL', x: 168, y: -8, w: 318, h: 140, door: 'pocket', module: { ny: 2, nz: 2 } })]
+    bays: [bay({ id: 'luk', label: 'Luk IRON SKULL', x: -200, y: 0, w: 180, h: 104, door: 'pocket', module: { ny: 2, nz: 2 } })]
   }),
   // --- Frachtowce (Z11, puste pokłady): pokrywy luków to namalowane zatoki ---
   inter_station_shuttle: hull({

@@ -3,8 +3,9 @@ import { SHIP_EDITOR_DEFAULTS } from './hardpointEditorDefaults.js';
 
 // Kadłuby, których sprite zastąpił RZUT MODELU z Blendera (inny kształt — dawnych pozycji nie da się przeskalować):
 // zapis edytora sprzed tej rewizji sprite'a ustępuje nowemu układowi domyślnemu. Reaver (`pirate_destroyer`) —
-// model `niszczyciel-piraci`, 2026-12-03, rewizja 3.
-const MODEL_SPRITE_REVISION = { pirate_destroyer: 3 };
+// model `niszczyciel-piraci`, 2026-12-03, rewizja 3; Iron Skull (`pirate_battleship`) — model `pancernik-piraci`,
+// 2026-12-04, rewizja 3 (dawne przeliczenie REVISIONS niżej zostaje dla historii — rewizja modelu ma pierwszeństwo).
+const MODEL_SPRITE_REVISION = { pirate_destroyer: 3, pirate_battleship: 3 };
 
 // Legacy editor positions use the original PNG pixels. Keep saved custom layouts
 // when switching to the v2 sprites; unchanged preset markers follow the new mounts.

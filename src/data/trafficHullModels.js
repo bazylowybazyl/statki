@@ -76,7 +76,7 @@ export const TRAFFIC_HULL_MODELS = Object.freeze({
   terran_battleship: Object.freeze({ file: 'pancernik-tn', own: true, frame: true }),
   pirate_frigate: Object.freeze({ file: 'fregata-tn', own: true, frame: true }),
   pirate_destroyer: Object.freeze({ file: 'niszczyciel-piraci', own: true, frame: true }),
-  pirate_battleship: Object.freeze({ file: 'pancernik-tn', own: true, frame: true })
+  pirate_battleship: Object.freeze({ file: 'pancernik-piraci', own: true, frame: true })
 });
 
 /** Kadłuby ruchu z modelem zastępczym (lista modeli do zamówienia w Blenderze). */

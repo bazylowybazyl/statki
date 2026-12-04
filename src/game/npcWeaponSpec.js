@@ -21,7 +21,8 @@ export function resolveNpcSpecFrameId(npc, ships) {
   const type = String(npc.type || '').toLowerCase();
   // Piraci na kadłubach Terra Novy (ships.js, PIRATE_HULL_AS_TERRAN, 2026-12-02): sloty ramy TN, broń z frakcji.
   let id = null;
-  if (type === 'battleship' || type === 'pirate_battleship') id = 'terran_battleship';
+  // pancernik piratów — własna rama (Iron Skull z Blendera, 2026-12-04)
+  if (type === 'battleship' || type === 'pirate_battleship') id = npc.isPirate === true || type === 'pirate_battleship' ? 'pirate_battleship' : 'terran_battleship';
   else if (type === 'destroyer') id = npc.isPirate === true ? 'pirate_destroyer' : 'terran_destroyer'; // Reaver z Blendera — własna rama
   else if (type.includes('frigate')) id = 'terran_frigate';
   else if (type === 'carrier') id = 'terran_carrier';

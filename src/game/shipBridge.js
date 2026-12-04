@@ -122,7 +122,14 @@ const BRIDGE_LAYOUT_BASE = Object.freeze({
     windowColor: '#ff9a4a',
     variants: Object.freeze({
       standard: Object.freeze([
-        // Rufowa nadbudówka nowego sprite'a Iron Skull (1727 × 911 px).
+        // Model z Blendera `pancernik-piraci` (2026-12-04; sprite = rzut modelu, 1440 × 640, 2 px/j.): mostek na dachu
+        // cytadeli w osi okrętu (środek cytadeli x 20 j. modelu = 10,4 j. gry; piętro okien ~67 j. gry w przekroju),
+        // model poziomu IV klasy pancernika (78 × 40 j.).
+        Object.freeze({ id: 'mostek', label: 'Mostek', role: 'primary', x: 20.8, y: 0, w: 156, h: 80, rot: 0, level: 4 })
+      ]),
+      // Dawny sprite Iron Skulla (1727 × 911): rufowa nadbudówka — na nią skrojony jest dawny model mostka
+      // (`ironskull` w bridge3DShapes; zostaje w atlasie rodzajów). Gra tego wariantu nie wybiera.
+      dawny: Object.freeze([
         Object.freeze({ id: 'mostek', label: 'Mostek', role: 'primary', x: -312.5, y: 0.5, w: 254, h: 150, rot: 0 })
       ])
     }),

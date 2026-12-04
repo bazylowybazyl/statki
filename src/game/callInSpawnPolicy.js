@@ -47,7 +47,8 @@ export function getCallInHullFrame(type, policy, template = {}) {
   if (key.includes('frigate')) return 'terran_frigate';
   // niszczyciel piratów ma własny model (Reaver z Blendera, 2026-12-03) — rama `pirate_destroyer`
   if (key === 'destroyer') return pirateHull ? 'pirate_destroyer' : 'terran_destroyer';
-  if (key === 'battleship' || key === 'pirate_battleship') return 'terran_battleship';
+  // pancernik piratów ma własny model (Iron Skull z Blendera, 2026-12-04) — rama `pirate_battleship`
+  if (key === 'battleship' || key === 'pirate_battleship') return pirateHull ? 'pirate_battleship' : 'terran_battleship';
   if (key === 'carrier') return pirateHull ? null : 'terran_carrier';
   if (key === 'megafreighter') return 'megafreighter';
   // superkapitał TN — rama flagowca (flagowiec = dopracowany Colossus, decyzja użytkownika 2026-12-03)

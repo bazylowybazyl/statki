@@ -813,118 +813,118 @@ export const SHIP_EDITOR_DEFAULTS = {
     "frontAxis": "+X",
     "hardpoints": [
         {
-            "id": "m_p5pgvkj",
+            "id": "m_42v3ntq",
             "type": "special",
-            "x": -235.5,
-            "y": -189.5
-        },
-        {
-            "id": "m_92mp3nj",
-            "type": "special",
-            "x": -235.5,
-            "y": 194.5
-        },
-        {
-            "id": "m_wsxghs2",
-            "type": "special",
-            "x": 570.5,
-            "y": 5.5
+            "x": 318.97,
+            "y": -243.13
         },
         {
             "id": "m_vpidpf9",
             "type": "special",
-            "x": 309.5,
-            "y": 187.5
+            "x": 318.97,
+            "y": 243.13
         },
         {
-            "id": "m_42v3ntq",
+            "id": "m_p5pgvkj",
             "type": "special",
-            "x": 309.5,
-            "y": -180.5
+            "x": 64.42,
+            "y": -181.82
+        },
+        {
+            "id": "m_wsxghs2",
+            "type": "special",
+            "x": 581.84,
+            "y": 0
+        },
+        {
+            "id": "m_92mp3nj",
+            "type": "special",
+            "x": -509.11,
+            "y": 0
         },
         {
             "id": "m_m5m6eqq",
             "type": "main",
-            "x": 474.5,
-            "y": -118.5
-        },
-        {
-            "id": "m_rik6o0v",
-            "type": "main",
-            "x": 474.5,
-            "y": 117.5
+            "x": 290.92,
+            "y": -83.12
         },
         {
             "id": "m_e5sllp3",
             "type": "main",
-            "x": 440.5,
-            "y": -189.5
+            "x": 290.92,
+            "y": -166.24
+        },
+        {
+            "id": "m_rik6o0v",
+            "type": "main",
+            "x": 290.92,
+            "y": 83.12
         },
         {
             "id": "m_c3vevjg",
             "type": "main",
-            "x": 440.5,
-            "y": 190.5
+            "x": 290.92,
+            "y": 166.24
         },
         {
             "id": "m_y9aspbk",
             "type": "main",
-            "x": -72.5,
-            "y": -152.5
-        },
-        {
-            "id": "m_bar4xf8",
-            "type": "main",
-            "x": -72.5,
-            "y": 157.5
+            "x": -386.51,
+            "y": -89.35
         },
         {
             "id": "m_c35kkmu",
             "type": "main",
-            "x": -357.5,
-            "y": -340.5
+            "x": -386.51,
+            "y": -172.47
+        },
+        {
+            "id": "m_bar4xf8",
+            "type": "main",
+            "x": -386.51,
+            "y": 89.35
         },
         {
             "id": "m_oekr20o",
             "type": "main",
-            "x": -357.5,
-            "y": 342.5
-        },
-        {
-            "id": "m_su8eq18",
-            "type": "aux",
-            "x": -188.5,
-            "y": -245.5
-        },
-        {
-            "id": "m_svc3mqq",
-            "type": "aux",
-            "x": -188.5,
-            "y": 242.5
-        },
-        {
-            "id": "m_v034d1y",
-            "type": "aux",
-            "x": 95.5,
-            "y": -152.5
-        },
-        {
-            "id": "m_ilidmdw",
-            "type": "aux",
-            "x": 95.5,
-            "y": 157.5
+            "x": -386.51,
+            "y": 172.47
         },
         {
             "id": "m_ggf5qyn",
             "type": "aux",
-            "x": 687.5,
-            "y": 1.5
+            "x": 234.81,
+            "y": -238.97
         },
         {
             "id": "m_ny1a0ou",
             "type": "aux",
-            "x": -513.5,
-            "y": 0.5
+            "x": 369.88,
+            "y": 220.27
+        },
+        {
+            "id": "m_v034d1y",
+            "type": "aux",
+            "x": 64.42,
+            "y": -241.05
+        },
+        {
+            "id": "m_ilidmdw",
+            "type": "aux",
+            "x": 64.42,
+            "y": 241.05
+        },
+        {
+            "id": "m_su8eq18",
+            "type": "aux",
+            "x": -272.22,
+            "y": -245.2
+        },
+        {
+            "id": "m_svc3mqq",
+            "type": "aux",
+            "x": -272.22,
+            "y": 245.2
         }
     ],
     "cores": [],
@@ -932,32 +932,32 @@ export const SHIP_EDITOR_DEFAULTS = {
         "main": [
             {
                 "id": "m_llge2x6",
-                "x": -763.5,
-                "y": -95.5,
+                "x": -675.35,
+                "y": -72.73,
                 "deg": 90,
                 "offsetX": 0,
                 "offsetY": 0
             },
             {
                 "id": "m_lftjcis",
-                "x": -763.5,
-                "y": -235.5,
+                "x": -675.35,
+                "y": -187.02,
                 "deg": 90,
                 "offsetX": 0,
                 "offsetY": 0
             },
             {
                 "id": "m_lrnj6rk",
-                "x": -763.5,
-                "y": 104.5,
+                "x": -675.35,
+                "y": 72.73,
                 "deg": 90,
                 "offsetX": 0,
                 "offsetY": 0
             },
             {
                 "id": "m_25d19is",
-                "x": -763.5,
-                "y": 244.5,
+                "x": -675.35,
+                "y": 187.02,
                 "deg": 90,
                 "offsetX": 0,
                 "offsetY": 0
@@ -965,7 +965,7 @@ export const SHIP_EDITOR_DEFAULTS = {
         ],
         "side": []
     },
-    "spriteRevision": 2
+    "spriteRevision": 3
 },
     "pirate_destroyer": {
     "label": "Piraci: Destroyer",

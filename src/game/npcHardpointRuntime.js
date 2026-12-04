@@ -86,7 +86,9 @@ function getEditorShipIdForNpc(npc) {
   if (type === 'pirate_supercapital') return 'terran_flagship';
   if (type === 'supercapital') return 'terran_flagship';
   if (type === 'carrier') return 'terran_carrier';
-  if (type === 'battleship') return 'battleship';
+  // pancernik piratów ma własny model (Iron Skull z Blendera, 2026-12-04) — rama `pirate_battleship`
+  // (jawna rama TN — statek ruchu pirata po awansie — zostaje przy gniazdach TN)
+  if (type === 'battleship') return npc.isPirate === true && shipFrame !== 'terran_battleship' ? 'pirate_battleship' : 'battleship';
   // niszczyciel piratów ma własny model (Reaver z Blendera, 2026-12-03) — rama `pirate_destroyer`
   // (jawna rama TN — statek ruchu pirata po awansie — zostaje przy gniazdach TN)
   if (type === 'destroyer') return npc.isPirate === true && shipFrame !== 'terran_destroyer' ? 'pirate_destroyer' : 'destroyer';

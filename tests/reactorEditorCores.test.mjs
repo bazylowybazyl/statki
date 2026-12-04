@@ -41,6 +41,9 @@ test('rdzenie: komora poza strefami mostków we wszystkich wariantach', () => {
     const size = getHullRenderSize(def.renderProfile, def.pngWidth, def.pngHeight);
     const margin = bridgeZoneMargin(size.w / def.pngWidth, getWeaponTierForHull(def.renderProfile));
     for (const [variant, list] of Object.entries(entry.variants)) {
+      // wariant `dawny` Iron Skulla: strefa w układzie dawnego sprite'a 1727 × 911 (tylko dawny model mostka) —
+      // komora stoi już na sprite'cie z rzutu modelu `pancernik-piraci`, gra tego wariantu nie wybiera
+      if (def.id === 'pirate_battleship' && variant === 'dawny') continue;
       for (const core of def.cores) {
         for (const z of normalizeBridgeList(list)) {
           const gap = bridgeZoneDistance(z, core.x, core.y) - core.r;

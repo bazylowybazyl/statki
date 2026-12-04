@@ -46,7 +46,8 @@ function killAllCells(e, b = 0) {
 test('bridge hull keys follow the NPC editor mapping; other hulls have no bridges', () => {
   assert.equal(resolveBridgeHullKey({ type: 'battleship' }), 'battleship');
   // Piraci na kadłubach Terra Novy (2026-12-02): bez ramy — mostki kadłuba TN; jawna rama piracka — piracka.
-  assert.equal(resolveBridgeHullKey({ type: 'battleship', isPirate: true }), 'battleship');
+  // pancernik piratów ma własny model (Iron Skull z Blendera, 2026-12-04) — mostki ramy `pirate_battleship`
+  assert.equal(resolveBridgeHullKey({ type: 'battleship', isPirate: true }), 'pirate_battleship');
   assert.equal(resolveBridgeHullKey({ type: 'battleship', isPirate: true, shipFrame: 'pirate_battleship' }), 'pirate_battleship');
   assert.equal(resolveBridgeHullKey({ type: 'battleship', shipFrame: 'atlas' }), 'atlas');
   // Od 2026-09-25 mostki ma cała flota bojowa (i lokomotywa megafrachtowca), od E13 (2026-10-22) — kadłuby ruchu v2

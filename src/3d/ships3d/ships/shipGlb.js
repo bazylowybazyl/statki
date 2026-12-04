@@ -78,6 +78,9 @@ export const SHIP_GLB_MODELS = Object.freeze({
   // `paint` — własna paleta modelu (rdza, łaty, farby piratów) zamiast malowania per egzemplarz (biel TN / czerwień).
   // Wieże 3D gry na nim u NPC — w skali klasy kadłuba (M) jak u każdego NPC (turretTier3D, shipModels3DGame.js): barbety r 13 j.
   pirate_destroyer: Object.freeze({ file: 'niszczyciel-piraci', label: 'Reaver — niszczyciel piratów', paint: 'reaver' }),
+  // Pancernik piratów „Iron Skull” (2026-12-04, ta sama flota co Reaver): rama `pirate_battleship`, sprite kadłuba to rzut
+  // tego modelu z góry (src/assets/ships/pancernik-piraci.png, `uklad` narzędzia: skala 0,5195), paleta `reaver`.
+  pirate_battleship: Object.freeze({ file: 'pancernik-piraci', label: 'Iron Skull — pancernik piratów', paint: 'reaver' }),
   // Citadella (2026-12-03): sprite kadłuba to rzut tego modelu z góry (`src/assets/ships/citadella-tn.png`), dawny model z
   // automatu (autoHulls3D) buduje się z tego samego sprite'a — zapas, gdy pliku brak.
   terran_carrier: Object.freeze({ file: 'citadella-tn', label: 'Citadella — lotniskowiec Terra Nova' })

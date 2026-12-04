@@ -22,9 +22,11 @@ const tank = (m) => Object.freeze([Object.freeze(m)]);
 export const FUEL_TANK_MARKERS = Object.freeze({
   // Atlas: rufowa sekcja napędu, burta przeciwna do komory reaktora (rdzeń: x −275, y 94).
   atlas: Object.freeze([Object.freeze({ id: 'atlas_fuel', x: -980, y: -20, r: 64, capacity: 820 })]),
-  // Bellator i Iron Skull: za komorą reaktora (rdzeń przy środku), w trzonie rufy.
+  // Bellator: za komorą reaktora (rdzeń przy środku), w trzonie rufy.
   terran_battleship: Object.freeze([Object.freeze({ id: 'bellator_fuel', x: -300, y: 0, r: 42, capacity: 540 })]),
-  pirate_battleship: Object.freeze([Object.freeze({ id: 'skull_fuel', x: -330, y: 0, r: 48, capacity: 600 })]),
+  // Iron Skull (model z Blendera `pancernik-piraci`, sprite 2 px/j., 2026-12-04): zbiornik zewnętrzny modelu na lewej burcie
+  // śródokręcia (raport eksportu `zbiornik`: oś x −134…−282, y 234 j. modelu, r 34 → środek −108 / +122 j. gry).
+  pirate_battleship: Object.freeze([Object.freeze({ id: 'skull_fuel', x: -216, y: -243, r: 35, capacity: 600 })]),
   // Kadłuby ruchu v2 (E13, 2026-10-22): zbiornik w części rufowej z dala od komory reaktora (tankowiec, rafineria,
   // statek z boją, ratownik — na namalowanym zbiorniku), r = 0,75–1,2 komórki (frachtowiec ciężki 2,5), pojemność
   // z automatu (pole kadłuba). Komórki w kadłubie, poza komorą — tests/trafficHullData.test.mjs.

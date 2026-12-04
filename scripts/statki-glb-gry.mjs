@@ -58,7 +58,8 @@ export const MODELE = [
   // `zrodlaLod` (okręty TN, 2026-12-03): LOD1 i LOD2 złożone w Blenderze z brył modelu — `gra/lod_bryly.py` w folderze modelu
   // na rdzeniu `.tmp/blender/lod-wspolne/lod_tn.py`; odchudzanie tysięcy osobnych płyt gubiło skrzydła delty (LOD2) i gniotło LOD1
   { zrodlo: 'niszczyciel-tn', budzety: [38000, 9000, 1800], pelny: true, zrodlaLod: { 1: 'niszczyciel-tn-lod1', 2: 'niszczyciel-tn-lod2' } },
-  { zrodlo: 'pancernik-tn', budzety: [70000, 20000, 3000], pelny: true },
+  // Bellator: LOD2 z odchudzania (2026-12-04, user: „na maks oddaleniu zmienia sie w brzydkiego”) — ciemna, poszarpana rufa i burty z luźnych trójkątów
+  { zrodlo: 'pancernik-tn', budzety: [70000, 20000, 3000], pelny: true, zrodlaLod: { 1: 'pancernik-tn-lod1', 2: 'pancernik-tn-lod2' } },
   // Flagowiec nie ma sprite'a z gry — sprite (maska silnika belek, ikony UI) to rzut modelu z góry: płótno
   // [−polX, polX] × [−polY, polY] j. wokół (0, 0) modelu, pxNaJ pikseli na jednostkę (gniazda edytora = model × pxNaJ).
   { zrodlo: 'flagowiec-tn', budzety: [130000, 32000, 4500], pelny: true, sprite: { plik: 'src/assets/ships/flagowiec-tn.png', pxNaJ: 2, polX: 800, polY: 240 } },
@@ -102,13 +103,28 @@ export const MODELE = [
     // nitowanych płyt do 9 tys. trójkątów dawało pogniecioną blachę
     zrodlaLod: { 1: 'niszczyciel-piraci-lod1', 2: 'niszczyciel-piraci-lod2' }
   },
+  // Pancernik piratów „Iron Skull” (kadłub `pirate_battleship`, 2026-12-04 — drugi własny model piratów, ta sama flota
+  // co Reaver). Eksport w skali Reavera (1300 j. od taranu do wylotu dysz, środek w x 0) — `uklad` kładzie go na płótnie
+  // kadłuba gry 720 j. (profil 1200 × 0,6): 1300 × 0,5195 = 675,4 j. (długość obrysu dawnego sprite'a Iron Skulla), oś
+  // dysz w osi płótna. Sprite kadłuba to rzut tego modelu z góry (płótno 720 × 320 j., 2 px/j. — gniazda edytora =
+  // j. gry × 2, y odwrócone); wieże w `detal__bron-*` wycięte — w ich miejscach wieże gry z gniazd. LOD1 i LOD2 z brył
+  // (`gra/lod_bryly.py` w folderze modelu, jak u Reavera). Budżet LOD0 96 tys.: świecące materiały LOD0 nie są odchudzane,
+  // więc plik wychodzi ~3 tys. ponad budżet (98 846 — w zakresie klasy 60–100 tys.; przy 100 tys. było 101 835).
+  {
+    zrodlo: 'pancernik-piraci', budzety: [96000, 25000, 4000], pelny: true, uklad: { skala: 0.5195, dx: 0, dy: 0 },
+    sprite: { plik: 'src/assets/ships/pancernik-piraci.png', pxNaJ: 2, polX: 360, polY: 160 },
+    zrodlaLod: { 1: 'pancernik-piraci-lod1', 2: 'pancernik-piraci-lod2' }
+  },
   // Frachtowiec TN S / M / L (2026-12-03, ruch cywilny 3D — kadłuby ruchu i modele zastępcze, src/data/trafficHullModels.js):
   // eksporty w układzie Blendera frachtowca (S 634, M 914, L 914 × 176 j.); na kadłub gry kładzie je gra (`uklad` z tabeli
   // src/data/trafficHullLayouts.js — scripts/kadluby-ruchu-3d.mjs), plik zostaje w układzie eksportu. Budżety ponad klasę
   // „proxy ruchu”: model z tysięcy płyt przy 15 / 4 / 0,8 tys. rozsypywał się (błąd 50–380 j.), przy 30 / 14 / 6 tys. — 2 / 5 / 10 j.; LOD1 ponad dwa LOD2 (strażnik statkiGlb)
-  { zrodlo: 'frachtowiec-tn-s', plikZrodla: 'frachtowiec-tn/eksport/s/frachtowiec-tn-s.glb', budzety: [30000, 14000, 6000], pelny: true },
-  { zrodlo: 'frachtowiec-tn-m', plikZrodla: 'frachtowiec-tn/eksport/frachtowiec-tn.glb', budzety: [34000, 17000, 7200], pelny: true },
-  { zrodlo: 'frachtowiec-tn-l', plikZrodla: 'frachtowiec-tn/eksport/l/frachtowiec-tn-l.glb', budzety: [46000, 22000, 10500], pelny: true },
+  // LOD1 / LOD2 z brył (2026-12-04, user: „frachtowce na maks lod” brzydkie — LOD2 z odchudzania to same żebra ram bez
+  // kontenerów i kręgosłupa): `gra/lod_bryly.py` w folderze frachtowca (masy z poszycie(), kręgosłup z pełnych belek, kontenery
+  // i pokrywy jako pudła z nazwami ładunku `detal__kontener-*` / `detal__pokrywa-*`); budżety LOD1 / LOD2 z brył
+  { zrodlo: 'frachtowiec-tn-s', plikZrodla: 'frachtowiec-tn/eksport/s/frachtowiec-tn-s.glb', budzety: [30000, 5000, 1500], pelny: true, zrodlaLod: { 1: 'frachtowiec-tn-s-lod1', 2: 'frachtowiec-tn-s-lod2' } },
+  { zrodlo: 'frachtowiec-tn-m', plikZrodla: 'frachtowiec-tn/eksport/frachtowiec-tn.glb', budzety: [34000, 7000, 2000], pelny: true, zrodlaLod: { 1: 'frachtowiec-tn-m-lod1', 2: 'frachtowiec-tn-m-lod2' } },
+  { zrodlo: 'frachtowiec-tn-l', plikZrodla: 'frachtowiec-tn/eksport/l/frachtowiec-tn-l.glb', budzety: [46000, 9000, 3000], pelny: true, zrodlaLod: { 1: 'frachtowiec-tn-l-lod1', 2: 'frachtowiec-tn-l-lod2' } },
   // Citadella (lotniskowiec, 2026-12-03): sprite z rzutu jak flagowiec — płótno 1080 × 400 j. (długość profilu 1800 ×
   // 0,6 = 1080 j. jak dawny sprite). `bezMaterialow`: pole siłowe wylotów hangarów — w eksporcie półprzezroczysta
   // emisja, a materiał modeli gry jest nieprzezroczysty: płaszczyzna zasłoniłaby wnętrza hangarów (i test widoczności

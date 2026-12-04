@@ -20,7 +20,7 @@ import terranCarrierImg from '../assets/ships/citadella-tn.png';
 import flagshipImg from '../assets/ships/flagowiec-tn.png';
 import pirateFrigateImg from '../assets/ships/piratefrigate.png';
 import pirateDestroyerImg from '../assets/ships/niszczyciel-piraci.png';
-import pirateBattleshipImg from '../assets/ships/piratebattleship.png';
+import pirateBattleshipImg from '../assets/ships/pancernik-piraci.png';
 
 /**
  * Ładowność Atlasa [t] (kontenery-łup D1, 2026-10-27; wcześniej 20 t z BASE_PLAYER_PROFILE). Ładowności pozostałych

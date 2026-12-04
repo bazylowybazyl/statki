@@ -5,7 +5,7 @@ import terranCarrierImg from '../assets/ships/citadella-tn.png';
 import terranSupercapitalImg from '../assets/ships/terransupercapital.png';
 import pirateFrigateImg from '../assets/ships/piratefrigate.png';
 import pirateDestroyerImg from '../assets/ships/niszczyciel-piraci.png';
-import pirateBattleshipImg from '../assets/ships/piratebattleship.png';
+import pirateBattleshipImg from '../assets/ships/pancernik-piraci.png';
 import pirateSupercapitalImg from '../assets/ships/piratecapital.png';
 import { composeShipThrusterCommand, updateShipThrusterState } from '../game/shipEntity.js';
 import { SHIP_EDITOR_DEFAULTS } from '../data/hardpointEditorDefaults.js';

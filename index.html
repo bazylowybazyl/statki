@@ -1753,7 +1753,7 @@
     // Statki Piratów
     import pirateFrigateImg from "./src/assets/ships/piratefrigate.png";
     import pirateDestroyerImg from "./src/assets/ships/niszczyciel-piraci.png";
-    import pirateBattleshipImg from "./src/assets/ships/piratebattleship.png";
+    import pirateBattleshipImg from "./src/assets/ships/pancernik-piraci.png";
 
     // Frachtowce cywilne — leżały w assets nieużywane. Bez nich vany towarowe
     // renderowały się jako sam pasek statusu bez kadłuba pod spodem.
@@ -6700,7 +6700,8 @@
       if (shipFrameId && shipFrameId !== 'atlas' && String(npc?.shipFrame || '').trim()) return npcHullFrame(shipFrameId);
       const type = String(npc?.type || '').toLowerCase();
       if (FREIGHTER_HULL_BY_TYPE[type]) return FREIGHTER_HULL_BY_TYPE[type];
-      if (type === 'battleship') return 'terran_battleship';
+      // pancernik piratów ma własny model (Iron Skull z Blendera, 2026-12-04) — rama `pirate_battleship`
+      if (type === 'battleship') return npc?.isPirate === true ? 'pirate_battleship' : 'terran_battleship';
       // niszczyciel piratów ma własny model (Reaver z Blendera, 2026-12-03) — rama `pirate_destroyer`
       if (type === 'destroyer') return npc?.isPirate === true ? 'pirate_destroyer' : 'terran_destroyer';
       if (type.includes('frigate')) return 'terran_frigate';

@@ -35,7 +35,8 @@ export const TRAFFIC_HULL_OUTLINES = Object.freeze({
   terran_carrier: Object.freeze([1070.31, 433.42, -0.97, -8.4]),
   pirate_frigate: Object.freeze([175.49, 67.53, 0.94, 1.48]),
   pirate_destroyer: Object.freeze([341.75, 89.75, -0.37, -5.12]),
-  pirate_battleship: Object.freeze([675.39, 364.79, 10.21, 0]),
+  // pancernik piratów: obrys rzutu modelu `pancernik-piraci` (2026-12-04); dawny sprite — [675.39, 364.79, 10.21, 0]
+  pirate_battleship: Object.freeze([676, 285.5, 0, 1.75]),
   bounty_hunter: Object.freeze([253.88, 67.71, 0.45, -0.74]),
   police_cutter: Object.freeze([159.5, 66.26, 0.2, 0]),
   rescue_ship: Object.freeze([216.19, 83.07, 0, -0.2]),

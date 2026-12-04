@@ -54,7 +54,8 @@ export const BRIDGE3D_EMIT = Object.freeze({ WINDOW: 0, BEACON: 1, STRIP: 2 });
 // i AO względem Bellatora (duże nadbudówki mają większe płyty).
 function kindSpec(index, o) {
   const entry = BRIDGE_LAYOUT_PROPOSALS[o.hull];
-  // `variant` — strefa z innego wariantu niż domyślny (dawny mostek Reavera: kadłub ma dziś sprite z rzutu modelu z Blendera)
+  // `variant` — strefa z innego wariantu niż domyślny (dawne mostki Reavera i Iron Skulla: kadłuby mają dziś sprite'y z rzutu
+  // modeli z Blendera)
   const list = entry?.variants?.[o.variant || entry.defaultVariant] || [];
   const zone = list.find((z) => z.id === o.zone) || null;
   if (!zone) throw new Error(`brak strefy ${o.hull}/${o.zone} w BRIDGE_LAYOUT_PROPOSALS`);
@@ -135,7 +136,7 @@ const BELLATOR_AREA = (236 * 624 / 1158) * (92 * 385 / 714);
 const LEVEL_CAPACITY = [0, 256, 256, 192, 256, 96, 64, 8];
 const KIND_DEFS = [
   ...BRIDGE_LEVELS.map((lv) => [lv.model, { label: `Terra Nova — mostek ${lv.roman}`, level: lv.level, capacity: LEVEL_CAPACITY[lv.level] }]),
-  ['ironskull', { label: 'Iron Skull — mostek', hull: 'pirate_battleship', zone: 'mostek', png: [1727, 911], profile: 'pirate_battleship', capacity: 256, detail: 1 }],
+  ['ironskull', { label: 'Iron Skull — mostek', hull: 'pirate_battleship', zone: 'mostek', variant: 'dawny', png: [1727, 911], profile: 'pirate_battleship', capacity: 256, detail: 1 }],
   ['atlas_main', { label: 'Atlas — mostek rufowy', hull: 'atlas', zone: 'mostek_rufowy', png: [3747, 1677], profile: 'atlas', capacity: 160, detail: 1 }],
   ['atlas_backup', { label: 'Atlas — mostek zapasowy', hull: 'atlas', zone: 'mostek_zapasowy', png: [3747, 1677], profile: 'atlas', capacity: 160, detail: 1 }],
   ['pirate_frigate', { label: 'Fregata piratów — mostek', hull: 'pirate_frigate', zone: 'mostek', png: [1942, 809], profile: 'pirate_frigate', capacity: 256 }],
