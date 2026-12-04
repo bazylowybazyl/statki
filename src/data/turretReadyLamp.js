@@ -48,7 +48,9 @@ export const TURRET_LAMP_TUNE = {
   back: 0.32,
   lift: 0.6,
   // Świecące akcenty wieży (pasy E_* modelu): przy wyłączonym okręcie gasną do `darkGlow`, zmiana ze stałą czasu `glowTau` [s].
-  darkGlow: 0.06,
+  // 0 (2026-12-04, zgłoszenie użytkownika o wyłączonym Bellatorze: „działko na środku Yamato” świeciło) — w cieniu planety
+  // kadłub jest czarny i resztka 0,06 akcentów E_* (moc ~4) zostawała widoczną kreską.
+  darkGlow: 0,
   glowTau: 0.22
 };
 

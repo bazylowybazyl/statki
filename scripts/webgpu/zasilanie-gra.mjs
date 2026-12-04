@@ -4,7 +4,8 @@
 //     bez zmian), tarcza wymuszona wył., kierowanie ogniem zimne, sygnatura AI × 0,3; − włącza (rozruch 5 s → PRACA),
 //     tarcza wraca; pirat 9 km od wyłączonego gracza go traci;
 //   • NPC: ShipPower.off — broń milczy, dryf; ShipPower.on — rozruch i zapłon silników;
-//   • zrzuty: włączony, gaszenie, wyłączony, rozruch (fala), praca; daleki kadr; pipeline'y w klatkach (ma być 0).
+//   • zrzuty: włączony, gaszenie, wyłączony, rozruch (fala), praca; daleki kadr; modele 3D w cieniu planety (Bellator
+//     i mostek flagowca: praca, wyłączony, rozruch — światła palety modelu); pipeline'y w klatkach (ma być 0).
 //
 //   node scripts/webgpu/zasilanie-gra.mjs [--out .tmp/webgpu/zasilanie-gra] [--port 5364] [--query renderWorker=1]
 import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
@@ -87,6 +88,7 @@ try {
 
   // Atlas w głębokim kosmosie, pirat-fregata 9 km przed dziobem (uśpiony — nie strzela), Bellator Terra Novy 1,6 km obok.
   result.kroki.scena = await ev(`(async () => { const S = window.__harness.scene, H = window.__harness; H.reseed(0x5eac);
+    window.__ZasStart = { x: ship.x ?? ship.pos.x, y: ship.y ?? ship.pos.y };
     DevScene.teleport(${DEEP.x}, ${DEEP.y}, 0);
     ship.angle = 0; if (ship.vel) { ship.vel.x = 0; ship.vel.y = 0; }
     const spawn = (key, mode, x, y) => { const before = new Set(npcs); spawnCallInShip(key, { mode, pos: { x, y }, spawnPos: { x, y }, spawnAngle: Math.PI }); return npcs.find((n) => !before.has(n)); };
@@ -211,6 +213,41 @@ try {
   // Daleki kadr: wyłączony obok włączonego.
   await ev(`(async () => { window.ShipPower.off(window.__ZasScene.ally); await window.__harness.step(150); window.__harness.scene.cam(${DEEP.x}, ${DEEP.y} - 800, 0.2); return true; })()`);
   await shot('8-daleko-sojusznik-wylaczony');
+
+  // Modele 3D w CIENIU PLANETY (zgłoszenie 2026-12-04: wyłączony Bellator świecił oknami mostka, rdzeniem i lampkami
+  // modelu — mostek i rdzeń są w geometrii modelu z Blendera, materiał gasi je kanałami zasilania): start gry przy Ziemi
+  // leży w cieniu, kadłub jest czarny i widać tylko światła własne. Bellator: praca, wyłączony (ciemny, czerwone lampy
+  // awaryjne), rozruch (najpierw rdzeń, potem okna po kolei, na końcu lampy); mostek flagowca gracza włączony i wyłączony.
+  result.kroki.cien = await ev(`(async () => { const H = window.__harness, S = H.scene, P = window.__ZasStart;
+    DevScene.teleport(P.x, P.y, 0); ship.angle = 0; if (ship.vel) { ship.vel.x = 0; ship.vel.y = 0; }
+    const before = new Set(npcs);
+    spawnCallInShip('battleship', { mode: 'dummy', pos: { x: P.x + 200, y: P.y - 900 }, spawnPos: { x: P.x + 200, y: P.y - 900 }, spawnAngle: 0 });
+    const a = npcs.find((n) => !before.has(n)); window.__ZasShade = a;
+    for (let it = 0; it < 400 && !S.hullsReady(); it++) await H.frames(2);
+    for (let it = 0; it < 900 && a && (a.state === 'warping_in' || a.__warpExitSlide || a.__warpReturn); it++) await H.step(2);
+    await H.step(120); if (a) { a.vx = 0; a.vy = 0; }
+    return a ? { x: a.x, y: a.y } : null; })()`, 300000);
+  console.log('cień', JSON.stringify(result.kroki.cien));
+  if (result.kroki.cien) {
+    const C = result.kroki.cien;
+    // po teleporcie w nowy rejon worker dogrywa i rozgrzewa — kadr idzie z opóźnieniem: kamera, kilkanaście klatek, kamera
+    const camAt = async (e) => { await ev(e); await ev('window.__harness.frames(15)'); await ev(e); };
+    const camB = () => camAt(`window.__harness.scene.cam(${C.x}, ${C.y}, 1.6)`);
+    const camM = () => camAt(`window.__harness.scene.cam(window.__ZasStart.x - 450, window.__ZasStart.y, 2.2)`);
+    await camB(); await shot('9a-cien-bellator-praca');
+    await camM(); await shot('9b-cien-mostek-praca');
+    await ev(`(async () => { window.PlayerPower.off(); window.ShipPower.off(window.__ZasShade); await window.__harness.step(200); return true; })()`);
+    await camB(); await shot('9c-cien-bellator-wylaczony');
+    await camM(); await shot('9d-cien-mostek-wylaczony');
+    await ev(`(async () => { window.PlayerPower.on(); window.ShipPower.on(window.__ZasShade); return true; })()`);
+    await camB();
+    await stepSec(1.2); await shot('9e-cien-bellator-rozruch-1s');
+    await stepSec(1.3); await shot('9f-cien-bellator-rozruch-2-5s');
+    await stepSec(1.3); await shot('9g-cien-bellator-rozruch-4s');
+    await stepSec(2);
+    const st2 = await ev('({ gracz: ship.shipPower.state, bellator: window.__ZasShade.shipPower.state })');
+    check(st2.gracz === 2 && st2.bellator === 2, `cień: po rozruchu PRACA (${JSON.stringify(st2)})`);
+  }
 
   result.pipelineStrona = JSON.parse(await ev(`JSON.stringify((window.__harness?.pipes?.list || []).filter((p) => p.sync && !p.compute && !p.budowa).map((p) => p.nazwa))`));
   console.log('pipeline sync strona:', result.pipelineStrona.length, result.pipelineStrona.slice(0, 12));

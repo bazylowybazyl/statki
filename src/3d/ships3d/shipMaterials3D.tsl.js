@@ -50,6 +50,58 @@ def(M.E_WINDOW, '#2b2518', 0.3, 0.1, { emissive: '#ffdcaa', power: 2.6, seams: 0
 def(M.HANGAR, '#07090c', 0.8, 0.1, { emissive: '#ffb060', power: 0.35, seams: 0 });
 
 /**
+ * ZASILANIE OKRĘTU NA MODELU (o.power — modele okrętów, shipModels3DGame.js; stan i kanały: src/game/shipPower.js,
+ * reguła zasilanie-okretu). Okręt rysowany modelem z Blendera ma mostek, rdzeń reaktora i lampy W GEOMETRII (światła
+ * palety E_*), a dawny model mostka (bridge3D) i obudowa reaktora są przy nim schowane — bez tego wyłączony okręt
+ * świecił oknami, rdzeniem i lampkami jak w pracy. Wpisy palety gasną kanałami stanu:
+ *   okna (E_WINDOW)              — kanał mostka, każde okno przy swoim progu (ziarno z położenia w układzie spoczynkowym
+ *                                  — gasną i zapalają się po kolei, jak okna bridge3D);
+ *   rdzeń (E_CYAN, E_TURQ)       — kanał reaktora (zapala się pierwszy, gaśnie ostatni);
+ *   lampy (E_WHITE, HANGAR)      — kanał reflektorów i lamp pokładowych;
+ *   czerwone i zielone (E_RED, E_MINT) — kanał lamp nawigacyjnych;
+ *   reszta (żar dysz E_AMBER, pole siłowe E_ICE, …) — poziom fali; wnętrza dysz E_ENGINE bez zmian (ciąg).
+ * Wyłączony: ~co ósme okno świeci słabo na czerwono (lampa awaryjna — `emergency`), światło bojowe floty / alarm —
+ * okna na czerwono, migotanie (faza świetlówek rozruchu, trafienie dużego kalibru) — krótkie zaniki okien i lamp.
+ * Wejście: `a` = ciemność kanałów (1 − reaktor, 1 − mostek, 1 − reflektory, 1 − nawigacyjne), `b` = (1 − poziom,
+ * migotanie, tryb bojowy, lampa awaryjna) — ZERA = praca (pułapka 46: wektor zerowany w biegu startuje od zer, więc
+ * w kompilacji i u okrętu bez stanu oba wektory to zera), `time` — zegar klatki [s].
+ */
+export const SHIP_POWER_LOOK = Object.freeze({
+  windowCell: 0.3,        // 1 / bok komórki ziarna okna [j. modelu] (~3 j. — okno, nie pas okien)
+  emergencyShare: 0.12,   // część okien z lampą awaryjną
+  emergencyGain: 1.6,     // jasność lampy awaryjnej × moc okna × `emergency` (kanał stanu, 0,22)
+  red: Object.freeze([1.0, 0.1, 0.05]), // czerwień awaryjna i bojowa (liniowo)
+  flickRate: 17,          // zaniki migotania [1/s]
+  flickShare: 0.55,       // część okien i lamp w zaniku przy pełnym migotaniu
+  flickFloor: 0.08        // jasność w zaniku
+});
+function shipPowerEmission(pw, aMat, isEngine, emisColor, power) {
+  const L = SHIP_POWER_LOOK;
+  const dA = pw.a, dB = pw.b;
+  const isSlot = (k) => step(float(k - 0.5), aMat).mul(step(aMat, float(k + 0.5)));
+  const win = isSlot(M.E_WINDOW);
+  const core = isSlot(M.E_CYAN).add(isSlot(M.E_TURQ));
+  const lamp = isSlot(M.E_WHITE).add(isSlot(M.HANGAR));
+  const nav = isSlot(M.E_RED).add(isSlot(M.E_MINT));
+  const rest = float(1).sub(win).sub(core).sub(lamp).sub(nav).sub(isEngine);
+  const seed = hash13(floor(positionGeometry.mul(L.windowCell)).add(vec3(17.0, 3.0, 11.0)));
+  // okno świeci, gdy kanał mostka przekroczył jego próg (jak bridge3D: 0,08 + 0,84 · ziarno)
+  const winOn = step(seed.mul(0.84).add(0.08), float(1).sub(dA.y));
+  const drop = step(hash13(vec3(seed.mul(97.0), floor(pw.time.mul(L.flickRate)), 5.0)), dB.y.mul(L.flickShare));
+  const flick = float(1).sub(drop.mul(1 - L.flickFloor));
+  const gain = win.mul(winOn).mul(flick)
+    .add(core.mul(float(1).sub(dA.x)))
+    .add(lamp.mul(float(1).sub(dA.z)).mul(flick))
+    .add(nav.mul(float(1).sub(dA.w)))
+    .add(rest.mul(float(1).sub(dB.x)))
+    .add(isEngine);
+  const red = vec3(L.red[0], L.red[1], L.red[2]);
+  const color = mix(emisColor, red, win.mul(dB.z));
+  const emerg = win.mul(step(seed, L.emergencyShare)).mul(float(1).sub(winOn)).mul(dB.w).mul(L.emergencyGain);
+  return color.mul(power).mul(gain).add(red.mul(power).mul(emerg));
+}
+
+/**
  * Ton paneli i AO modeli (o.shade): domyślne siły (uniformy `tone`, `dirt`, `ao` materiału — strojenie
  * setShipModels3DLook) i barwa brudu (liniowa, jak w materiałach Cycles eksportów TN).
  */
@@ -102,7 +154,8 @@ function szum3(p) {
  * Partie z farbą per instancja (dysze SIDE: thrusterBatch3D.js): palettes — lista nadpisań palety (jak `palette`),
  * paletteIndex — węzeł TSL z numerem palety (płaski varying z rekordu instancji); engineNode — węzeł mnożnika
  * wnętrz dysz (zamiast uniformu `engine`), emissiveAdd — węzeł vec3 dodany do emisji, emissiveScaleNode — węzeł float
- * mnożący światła palety (partie wież: akcenty wyłączonego okrętu). Bez nich graf jak dawniej.
+ * mnożący światła palety (partie wież: akcenty wyłączonego okrętu), power — { a, b, time } kanały zasilania okrętu
+ * per obiekt (modele okrętów — SHIP_POWER_LOOK wyżej). Bez nich graf jak dawniej.
  * @returns {THREE.MeshStandardNodeMaterial} z `userData.uniforms` (engine, seams, bump, emissive)
  */
 export function createShipMaterial(o = {}) {
@@ -195,7 +248,8 @@ export function createShipMaterial(o = {}) {
   // Krawędź sylwetki: (1 − |n·v|)⁴ w chłodnym odcieniu — okręt nie znika w cieniu na czarnym tle.
   const rim = pow(float(1).sub(abs(dot(normalView, positionViewDirection))).max(0.0), 4.0);
   const rimGlow = vec3(0.030, 0.042, 0.062).mul(rim).mul(u.rim);
-  const emission = emis.element(pid).mul(power).add(rimGlow);
+  let emission = emis.element(pid).mul(power).add(rimGlow);
+  if (o.power) emission = shipPowerEmission(o.power, aMat, isEngine, emis.element(pid), power).add(rimGlow);
   mat.emissiveNode = o.emissiveAdd ? emission.add(o.emissiveAdd) : emission;
   // składnik krawędzi osobno: gra gasi go w cieniu planety (udawane światło nieba — shipLight3D.tsl.js applyShipLighting)
   mat.shipRimNode = rimGlow;

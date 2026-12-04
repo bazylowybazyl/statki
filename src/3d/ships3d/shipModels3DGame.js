@@ -84,6 +84,9 @@ import {
 } from './ships/shipGlb.js';
 // Lampki gotowości przy wieżach (2026-11-11): kod z rekordu wieży (gra — Turret2D, pole `ready`), billboardy CargoLights.
 import { TURRET_LAMP, TURRET_LAMP_TUNE, turretLampColor } from '../../data/turretReadyLamp.js';
+// Stan zasilania okrętu na modelu (2026-12-04): kanały świateł z SAMEGO stanu i czasu fazy (encja gry albo lustro
+// `shipPower { state, t }`) — czysta funkcja, ta sama co w grze i w hexShips3D.
+import { shipPowerLook, SHIP_POWER_TUNE } from '../../game/shipPower.js';
 import { CARGO_LIGHT_VIEW, CargoLights } from '../cargo/drones.tsl.js';
 import { WARIANT_INSTANCJI } from '../rozgrzewka.js';
 import { SHIP_MODEL_LIGHTS, beginShipModelLights, noteShipModelLights, shipModelLightsStats } from './shipModelLights3D.js';
@@ -239,6 +242,21 @@ function attachHeight(mat, m) {
 // (`material.uniforms.deckMap` / `deckNormalMap`). Paleta spoza listy — dawny graf na model.
 const SHARED_PALETTES = [null, ...Object.values(FLEET3D_PALETTES), ...Object.values(SHIP_GLB_PALETTES)];
 const _sharedBases = new Map();
+// Kanały zasilania okrętu w materiale modelu (shipMaterials3D.tsl.js — SHIP_POWER_LOOK): ciemność kanałów per obiekt
+// (`userData.pwrA` / `pwrB` siatek egzemplarza — syncEntityPower), zera = praca (obiekt bez danych, rozgrzewka, przekrój
+// w dziurach); zegar migotania — jeden na klatkę.
+const PWR_ZERO = Object.freeze(new THREE.Vector4(0, 0, 0, 0));
+let _powerNodes = null;
+function powerNodes() {
+  if (!_powerNodes) {
+    _powerNodes = {
+      a: uniform(new THREE.Vector4(0, 0, 0, 0)).onObjectUpdate(({ object }) => object?.userData?.pwrA || PWR_ZERO),
+      b: uniform(new THREE.Vector4(0, 0, 0, 0)).onObjectUpdate(({ object }) => object?.userData?.pwrB || PWR_ZERO),
+      time: uniform(0)
+    };
+  }
+  return _powerNodes;
+}
 function _sharedBase(deck, skin) {
   const key = (deck ? 2 : 0) + (skin ? 1 : 0);
   let b = _sharedBases.get(key);
@@ -246,6 +264,7 @@ function _sharedBase(deck, skin) {
   const o = {
     palettes: SHARED_PALETTES,
     shade: true, ..._shadeLook,
+    power: powerNodes(),
     paletteIndex: uniform(0).onObjectUpdate((frame) => frame.material?.uniforms?.palIndex?.value || 0),
     name: `okręt 3D${deck ? ' (pokład' + (skin ? ', skóra)' : ')') : (skin ? ' (skóra)' : '')}`
   };
@@ -868,7 +887,9 @@ function createInstance(entity) {
   const inst = {
     entity, modelId: null, assets: null, root, modelGroup,
     hullMesh: null, skinMesh: null, skinKey: null, lightMesh: null, slab: new THREE.Vector4(),
-    turrets: new Map(), frame: 0, lod: -1
+    turrets: new Map(), frame: 0, lod: -1,
+    // kanały zasilania okrętu dla materiału modelu (syncEntityPower): ciemność kanałów, zera = praca
+    pwrA: new THREE.Vector4(0, 0, 0, 0), pwrB: new THREE.Vector4(0, 0, 0, 0), pwrBattle: -1, pwrAt: 0, pwrNav: true, pwrFlood: true
   };
   _instances.set(entity, inst);
   return inst;
@@ -890,6 +911,8 @@ function setInstanceModel(inst, id) {
   mesh.receiveShadow = true;
   mesh.userData.slab = inst.slab;
   mesh.userData.hmScale = 1; // cień własny: geometria sztywna w układzie modelu
+  mesh.userData.pwrA = inst.pwrA;
+  mesh.userData.pwrB = inst.pwrB;
   mesh.layers.set(0);
   inst.modelGroup.add(mesh);
   inst.hullMesh = mesh;
@@ -938,6 +961,8 @@ function syncSkin(inst, hull) {
     mesh.frustumCulled = false;
     mesh.userData.slab = inst.slab;
     mesh.userData.lat = sg.lat;
+    mesh.userData.pwrA = inst.pwrA;
+    mesh.userData.pwrB = inst.pwrB;
     mesh.layers.set(0);
     inst.root.add(mesh);
     inst.skinMesh = mesh;
@@ -1107,10 +1132,59 @@ let _frame = 0;
  *   zoomAt(x, y) — px ekranu na jednostkę świata w punkcie (kamera 3D: rzut perspektywy); bez niej — zoom
  *   dt       — czas klatki
  */
+// ZASILANIE OKRĘTU NA MODELU (2026-12-04; zgłoszenie użytkownika o wyłączonym Bellatorze: „dużo rzeczy jest włączone —
+// biało-zielone światełka, rdzeń na środku świeci … mostek też się pali”): model z Blendera niesie mostek, rdzeń i lampy
+// w geometrii, a dawny model mostka i obudowa reaktora są przy nim schowane (bridgeModelVisibility) — materiał modelu
+// gasi światła palety kanałami stanu (shipMaterials3D.tsl.js, SHIP_POWER_LOOK). Ciemność kanałów do wektorów egzemplarza
+// (zera = praca): reaktor, mostek, reflektory, nawigacyjne | poziom fali, migotanie, tryb bojowy, lampa awaryjna. Wrak —
+// ciemny cały; utrata dowodzenia (hulk mostka) — okna gasną, zostaje lampa awaryjna. Tryb bojowy (światło bojowe floty,
+// alarm) przechodzi w 1,2 s jak lampy kadłuba (hexShips3D POWER_BATTLE_FADE_S).
+const _pwrLook = {};
+const PWR_BATTLE_FADE_S = 1.2;
+/** Kanały zasilania okrętu do wektorów egzemplarza (`inst`: pwrA, pwrB, pwrBattle, pwrAt, pwrNav, pwrFlood) — też testy. */
+export function syncEntityPower(inst, e, nowMs) {
+  const A = inst.pwrA, B = inst.pwrB;
+  if (e.isWreck === true) {
+    A.set(1, 1, 1, 1); B.set(1, 0, 0, 0);
+    inst.pwrNav = false; inst.pwrFlood = false;
+    return;
+  }
+  const pw = e.shipPower;
+  const L = shipPowerLook(pw ? pw.state : -1, pw ? (Number(pw.t) || 0) : 0, _pwrLook);
+  let bridge = L.bridge, emergency = L.emergency;
+  if (e.isBridgeHulk === true || e.bridgeState?.commandLost === true) {
+    bridge = 0;
+    emergency = Math.max(emergency, SHIP_POWER_TUNE.emergency);
+  }
+  const goal = e.__battleLights === true || e.__alarmCode > 0 ? 1 : 0;
+  if (inst.pwrBattle < 0) inst.pwrBattle = goal;
+  else {
+    const dt = Math.max(0, Math.min(0.25, (nowMs - inst.pwrAt) * 0.001));
+    const s = dt / PWR_BATTLE_FADE_S;
+    inst.pwrBattle += Math.max(-s, Math.min(s, goal - inst.pwrBattle));
+  }
+  inst.pwrAt = nowMs;
+  // migotanie: faza świetlówek rozruchu (słabnie ku końcowi fazy) albo trafienie dużego kalibru (`__powerFlick` 0..1)
+  let flick = 0;
+  if (L.flicker > 0) {
+    const u0 = SHIP_POWER_TUNE.floodAt[0], u1 = SHIP_POWER_TUNE.floodAt[1];
+    const uu = ((Number(pw?.t) || 0) / SHIP_POWER_TUNE.startupTime - u0) / Math.max(1e-3, u1 - u0);
+    flick = 1 - Math.max(0, Math.min(1, uu));
+  }
+  const hit = Number(e.__powerFlick) || 0;
+  if (hit > flick) flick = hit;
+  A.set(1 - L.reactor, 1 - bridge, 1 - L.flood, 1 - L.nav);
+  B.set(1 - L.level, flick, inst.pwrBattle, emergency);
+  inst.pwrNav = L.nav > 0.5;
+  inst.pwrFlood = L.flood > 0.5;
+}
+
 const _org = { x: 0, y: 0 };
 export function syncShipModels3D(p) {
   _gameDrawsProxyModels = true;
   _frame++;
+  const nowMs = Core3D.frameNowMs();
+  if (_powerNodes) _powerNodes.time.value = (nowMs * 0.001) % 3600;
   _heightView = _cfg.view3D || cameraTilt(RenderWorld.camera) > 0;
   ModelHeight.active = _heightView;   // rejestr wysokości obrazu dla efektów (src/3d/modelHeight.js)
   // skóry modeli z Blendera w kolejce — porcje w budżecie klatki (przed rysunkiem: gotowa skóra wchodzi od tej klatki)
@@ -1187,14 +1261,16 @@ export function syncShipModels3D(p) {
         if (inst.hullMesh) inst.hullMesh.userData.hmScale = hmOn ? 1 : 0;
         if (inst.skinMesh) inst.skinMesh.userData.hmScale = hmOn ? 1 / (k || 1) : 0;
         syncCutWalls(inst, hull, skinned && _cfg.view3D);
+        // stan zasilania okrętu → światła palety modelu (okna mostka, rdzeń, lampy) i kule lamp modelu
+        syncEntityPower(inst, e, nowMs);
         // światła własne okrętu w siatce (poza renderu kadłuba — ta sama co model)
         noteShipModelLights(e, ex, ey, angle, inst);
         const lm = inst.lightMesh;
         if (lm) {
           lm.visible = !e.isWreck;
-          lm.userData.lightT = Core3D.frameNowMs() * 0.001;
-          lm.userData.lightsOn = !e.lightsOff;
-          lm.userData.roadOn = !e.roadLightsOff;
+          lm.userData.lightT = nowMs * 0.001;
+          lm.userData.lightsOn = !e.lightsOff && inst.pwrNav;
+          lm.userData.roadOn = !e.roadLightsOff && inst.pwrFlood;
         }
       } else {
         if (inst.skinMesh) inst.skinMesh.visible = false;
