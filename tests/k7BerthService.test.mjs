@@ -9,10 +9,11 @@ import { readFileSync } from 'node:fs';
 
 const {
   K7_POSE_OWNER, K7_SERVICE_TUNE, K7_SERVICE_DOCK, K7_SERVICE_RELEASE, K7_SERVICE_LAMP,
-  createK7BerthService, stepK7BerthService, syncK7BerthLamps, k7BerthServiceState
+  createK7BerthService, stepK7BerthService, syncK7BerthLamps, k7BerthServiceState, applyK7BerthTow
 } = await import('../src/game/k7BerthService.js');
 const { HaloRingCollider } = await import('../src/game/haloRingCollision.js');
-const { k7BerthPose } = await import('../src/game/story/k7Dock.js');
+const { k7BerthPose, k7HubToGame, k7GameToHub } = await import('../src/game/story/k7Dock.js');
+const { k7BerthShift, k7BerthShiftDir } = await import('../src/game/k7BerthFit.js');
 const { createK7Layout } = await import('../src/3d/haloRing/haloPortK7Layout.js');
 const { HALL_DUST_IN, hallDustDomain } = await import('../src/3d/gasField/hallDustLayout.js');
 const { packHallService } = await import('../src/game/hallDustInput.js');
@@ -102,7 +103,7 @@ test('bez podpięcia: za szybko, obrót, poza polem, kurs poza tolerancją, kad�
     ['kurs +15°', (s) => { s.angle += 15 * DEG; }],
     ['kurs −15° od odwrotnego', (s) => { s.angle += Math.PI - 15 * DEG; }],
     ['kadłub 2200 j.', (s) => { s.w = 2200; }],
-    ['kadłub 900 × 400', (s) => { s.w = 900; s.h = 400; }],
+    ['kadłub 480 × 200 (nie okręt kapitałowy)', (s) => { s.w = 480; s.h = 200; }],
     ['martwy', (s) => { s.dead = true; }]
   ];
   for (const [tag, mod] of cases) {
@@ -303,4 +304,155 @@ test('klej: czysty moduł, krok w świecie ringów gry (HaloRingWorld.frame) prz
   const story = strip(readFileSync(new URL('../src/game/story/storyGame.js', import.meta.url), 'utf8'));
   assert.ok(/target\.owner = K7_POSE_OWNER\.story/.test(story), 'fabuła oznacza swoją pozę');
   assert.ok(/_releaseHallPose\(\)/.test(story.slice(story.indexOf('_reset(reason)'))), 'reset oddaje pozę');
+});
+
+// ── Dociąganie zamkami pola (prośba użytkownika 2026-12-04: krótszy okręt „też ma się dosuwać do słupków paliwowych”)
+
+const BELLATOR = { w: 624, h: 200 };
+
+/** Krok jak w grze: fizyka (całkowanie, dociąganie zamkami pola z `manual(i)`), potem klatka automatu. */
+function runTow(w, ship, sec, manual = () => false, each = null) {
+  const list = [ship];
+  const n = Math.round(sec / DT);
+  for (let i = 0; i < n; i++) {
+    ship.pos.x += ship.vel.x * DT; ship.pos.y += ship.vel.y * DT;
+    applyK7BerthTow(w.svc, w.place, ship, DT, manual(i));
+    stepK7BerthService(w.svc, DT, w.place, list, 1);
+    if (each && each(i) === false) break;
+  }
+}
+
+/** Statek `size` w punkcie huba stanowiska (dz wzdłuż z od środka, dx w poprzek), kurs stanowiska + turn. */
+function shipAtHub(w, size, dz = 0, dx = 0, turn = 0, id = 'C-01', hall = 0) {
+  const p = k7BerthPose(w.planet, id, hall);
+  const g = k7HubToGame(w.planet, p.frame, p.hub.x + dx, p.hub.z + dz, {});
+  return { pos: { x: g.x, y: g.y }, vel: { x: 0, y: 0 }, angle: p.angle + turn, angVel: 0, w: size.w, h: size.h, berth: p };
+}
+
+/** Miejsce okrętu o długości `len` (jak StoryGame._dockPlace): gra i hub. */
+function towTarget(w, len, id = 'C-01', hall = 0) {
+  const p = k7BerthPose(w.planet, id, hall);
+  const hz = p.hub.z + k7BerthShiftDir(p.berth) * k7BerthShift(len);
+  return { ...k7HubToGame(w.planet, p.frame, p.hub.x, hz, {}), hz, pose: p };
+}
+
+const headErr = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+
+test('miejsce krótszego okrętu: Atlas i dłuższe na środku, Bellator przy słupkach (koniec kadłuba 60 j. przed końcem Atlasa)', () => {
+  assert.equal(k7BerthShift(1800), 0);
+  assert.equal(k7BerthShift(2000), 0);
+  assert.equal(k7BerthShift(624), 900 - 60 - 312);
+  assert.equal(k7BerthShift(0), 0);
+  const w = world();
+  const p = k7BerthPose(w.planet, 'C-01', 0);
+  // słupki paliwowe stanowiska capital leżą od strony bramy (+z huba)
+  assert.ok(p.berth.serviceAnchors.every((a) => a.z > p.berth.z));
+  assert.equal(k7BerthShiftDir(p.berth), 1);
+});
+
+test('okręt krótszy niż Atlas: postój na pasie od środka do słupków → zamki pola dociągają go na miejsce fabuły, kurs prosto, potem podpięcie', () => {
+  const sh = k7BerthShift(BELLATOR.w);
+  const cases = [
+    ['środek, kurs zgodny', 0, 0, 0, 0],
+    ['środek, kurs odwrotny (dziobem ku bramie — jak fabuła)', 0, 0, Math.PI, 0],
+    ['bliżej słupków, 100 j. w poprzek, +8°', 300, 100, Math.PI, 8 * DEG],
+    ['za miejscem (bliżej bramy), −6°', sh + 120, -60, 0, -6 * DEG],
+    ['C-03 hali 1, kurs odwrotny', 150, 0, Math.PI, 0, 'C-03', 1]
+  ];
+  for (const [tag, dz, dx, turn, dAng, id = 'C-01', hall = 0] of cases) {
+    const w = world();
+    const ship = shipAtHub(w, BELLATOR, dz, dx, turn + dAng, id, hall);
+    const pose = poseOf(w, id, hall);
+    const tgt = towTarget(w, BELLATOR.w, id, hall);
+    runTow(w, ship, K7_SERVICE_TUNE.dwell - 0.1);
+    assert.equal(stateOf(w, id, hall).state, 'settle', `${tag}: postój na pasie stanowiska`);
+    runTow(w, ship, 0.2);
+    const st = stateOf(w, id, hall);
+    assert.equal(st.state, 'tow', `${tag}: dociąganie`);
+    assert.ok(Math.abs(st.tow.z - tgt.hz) < 1e-6, `${tag}: cel — miejsce fabuły`);
+    assert.equal(st.lamp, K7_SERVICE_LAMP.occupied);
+    let vMax = 0, armsEarly = false, steps = 0;
+    runTow(w, ship, 40, () => false, () => {
+      steps++;
+      const s = stateOf(w, id, hall).state;
+      vMax = Math.max(vMax, Math.sqrt(ship.vel.x * ship.vel.x + ship.vel.y * ship.vel.y));
+      if (s === 'tow' && (pose.extension > 0 || pose.seat > 0 || pose.lock > 0 || pose.flow > 0)) armsEarly = true;
+      return s !== 'docked';
+    });
+    assert.equal(stateOf(w, id, hall).state, 'docked', `${tag}: podpięty (${(steps * DT).toFixed(1)} s)`);
+    assert.ok(!armsEarly, `${tag}: w dociąganiu same zamki pola`);
+    assert.ok(vMax <= K7_SERVICE_TUNE.towSpeed + 1e-6, `${tag}: prędkość dociągania ${vMax.toFixed(1)} j/s`);
+    const d = Math.sqrt((ship.pos.x - tgt.x) ** 2 + (ship.pos.y - tgt.y) ** 2);
+    assert.ok(d < 0.5, `${tag}: na miejscu (${d.toFixed(2)} j.)`);
+    const want = tgt.pose.angle + turn;
+    assert.ok(headErr(ship.angle, want) < 1e-3, `${tag}: kurs stanowiska (${(headErr(ship.angle, want) / DEG).toFixed(3)}°)`);
+    assert.equal(ship.vel.x, 0);
+    assert.equal(ship.vel.y, 0);
+    for (const k of ['clamp', 'extension', 'seat', 'lock', 'flow']) assert.equal(pose[k], 1, `${tag}: ${k}`);
+    // po dociągnięciu statek stoi — automat już go nie prowadzi
+    const x0 = ship.pos.x;
+    runTow(w, ship, 1);
+    assert.equal(ship.pos.x, x0);
+    assert.equal(stateOf(w, id, hall).state, 'docked');
+  }
+});
+
+test('dociąganie: ręczne sterowanie zrywa (awaryjne odpięcie, statek leci dalej); stojący na miejscu — bez dociągania; Atlas bez dociągania', () => {
+  const w = world();
+  const ship = shipAtHub(w, BELLATOR, 0, 0, Math.PI);
+  runTow(w, ship, K7_SERVICE_TUNE.dwell + 3);
+  assert.equal(stateOf(w).state, 'tow');
+  const v0 = Math.sqrt(ship.vel.x ** 2 + ship.vel.y ** 2);
+  assert.ok(v0 > 20, `w drodze ${v0.toFixed(1)} j/s`);
+  const clamp0 = poseOf(w).clamp;
+  assert.equal(clamp0, 1, 'zamki pola trzymają');
+  runTow(w, ship, 0.1, () => true);
+  assert.equal(stateOf(w).state, 'release', 'zerwane — awaryjne odpięcie');
+  const v1 = Math.sqrt(ship.vel.x ** 2 + ship.vel.y ** 2);
+  assert.ok(Math.abs(v1 - v0) < 3, `prędkość zostaje (${v0.toFixed(1)} → ${v1.toFixed(1)})`);
+  assert.equal(applyK7BerthTow(w.svc, w.place, ship, DT, false), false, 'automat już nie prowadzi statku');
+  runTow(w, ship, K7_SERVICE_RELEASE.end + 0.2);
+  assert.notEqual(stateOf(w).state, 'tow');
+  assert.ok(KEYS.every((k) => poseOf(w)[k] === 0), 'stanowisko zwinięte');
+
+  // stojący już na miejscu fabuły (kurs prosto): od razu podpięcie
+  const w2 = world();
+  const s2 = shipAtHub(w2, BELLATOR, k7BerthShift(BELLATOR.w), 0, Math.PI);
+  let sawTow = false;
+  runTow(w2, s2, 9, () => false, () => { if (stateOf(w2).state === 'tow') sawTow = true; });
+  assert.ok(!sawTow, 'bez dociągania');
+  assert.equal(stateOf(w2).state, 'docked');
+
+  // Atlas: pole przy środku, bez dociągania, poza bez zmian
+  const w3 = world();
+  const atlas = shipOn(w3);
+  const x0 = atlas.pos.x, y0 = atlas.pos.y;
+  let atlasTow = false;
+  runTow(w3, atlas, 9, () => false, () => { if (stateOf(w3).state === 'tow') atlasTow = true; });
+  assert.ok(!atlasTow);
+  assert.equal(stateOf(w3).state, 'docked');
+  assert.equal(atlas.pos.x, x0);
+  assert.equal(atlas.pos.y, y0);
+  // Atlas 220 j. wzdłuż ku słupkom — poza polem jak dawniej
+  const w4 = world();
+  const a4 = shipAtHub(w4, { w: 1800, h: 806 }, 220, 0, 0);
+  runTow(w4, a4, 9);
+  assert.equal(stateOf(w4).state, 'idle');
+  // Bellator dalej niż miejsce + pole — poza polem
+  const w5 = world();
+  const s5 = shipAtHub(w5, BELLATOR, k7BerthShift(BELLATOR.w) + 220, 0, 0);
+  runTow(w5, s5, 9);
+  assert.equal(stateOf(w5).state, 'idle');
+});
+
+test('dociąganie — klej: krok fizyki gracza po zamku fabuły, ręczne sterowanie z gry, bez alokacji; fabuła stawia okręt tam samo', () => {
+  const mod = strip(readFileSync(new URL('../src/game/k7BerthService.js', import.meta.url), 'utf8'));
+  const tow = mod.slice(mod.indexOf('export function applyK7BerthTow'), mod.indexOf('export function syncK7BerthLamps'));
+  assert.ok(tow.length > 200 && !/new |\[\]|=\s*\{/.test(tow), 'dociąganie bez alokacji');
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const lock = html.indexOf('StoryGame.applyPlayerLock(ship, dt);');
+  const tw = html.indexOf('haloWorld.applyBerthTow(ship, dt, playerHasManualInput());');
+  assert.ok(lock > 0 && tw > lock && tw < html.indexOf('SimClock.advance(dt);', lock), 'po zamku fabuły, w kroku fizyki');
+  const story = strip(readFileSync(new URL('../src/game/story/storyGame.js', import.meta.url), 'utf8'));
+  assert.match(story, /const shift = k7BerthShift\(this\.deps\.ship\?\.\(\)\?\.w\);/, 'fabuła — to samo miejsce');
 });

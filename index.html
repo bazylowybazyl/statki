@@ -30598,6 +30598,9 @@
       ship.pos.y += ship.vel.y * dt;
       // Fabuła: Atlas w doku K-7 / wysuwany ze stanowiska — pozę prowadzi reżyser (src/game/story/storyGame.js).
       StoryGame.applyPlayerLock(ship, dt);
+      // Hala K-7 w grze swobodnej: zamki pola dociągają okręt krótszy niż Atlas do słupków paliwowych
+      // (src/game/k7BerthService.js); ręczne sterowanie zrywa dociąganie.
+      if (haloWorld) haloWorld.applyBerthTow(ship, dt, playerHasManualInput());
       // Maskowanie (src/game/cloak.js): energia, włączanie, przeładowanie. W chwili ukrycia wrogowie gubią
       // gracza jako cel (datalink i wieże przestają go widzieć same — fleetAwareness, capitalAI, aiUtils).
       if (ship.cloak) {

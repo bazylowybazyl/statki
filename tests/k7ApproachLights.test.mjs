@@ -156,10 +156,11 @@ test('bez podejścia: w poprzek pasa, za szybko, poza pasem, statek za krótki; 
   moveTo(w, s, C01.x + half + 120, 5000, { vhz: -100 });
   run(w, s, 0.1);
   assert.equal(rec(w).approach, false, 'powrót na brzeg nie włącza (ścisły warunek)');
-  // za krótki kadłub (fregata) — stanowisko go nie obsłuży, reflektor nie reaguje
+  // za krótki kadłub (fregata 192 j. — poniżej okrętów kapitałowych, K7_SERVICE_TUNE.minLength) — stanowisko go nie
+  // obsłuży, reflektor nie reaguje
   const w2 = world();
   const f = shipAt(w2, C01.x, 4000, { vhz: -100 });
-  f.w = 600; f.h = 240;
+  f.w = 192; f.h = 80;
   run(w2, f, 0.5);
   assert.equal(rec(w2).approach, false, 'fregata');
 });

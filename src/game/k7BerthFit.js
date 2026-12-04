@@ -15,14 +15,33 @@
 // zmianie (maska, położenie, kurs) — w doku raz. Czysty moduł (bez three i DOM).
 import { hullFootprint, hullFootprintBit } from './hullFootprint.js';
 import { hallToGameAffine, gameToHall } from './hallDustInput.js';
+import { K7_ATLAS } from '../3d/haloRing/haloPortK7Layout.js';
 
 export const K7_BERTH_FIT = Object.freeze({
   reachMin: 280,    // najbliżej barku słupka [j.] (ramię nie składa się nad samym słupkiem)
   reachMax: 550,    // najdalej (człony 300 + 280 = 580 — zapas na złączkę)
   reachPref: 470,   // odległość wygodna
   across: 440,      // środek okrętu w poprzek od osi stanowiska [j.] — dalej: okręt nie stoi na stanowisku
-  along: 1150       // wzdłuż od środka stanowiska
+  along: 1150,      // wzdłuż od środka stanowiska
+  endGap: 60        // okręt krótszy niż Atlas: koniec kadłuba tyle przed końcem Atlasa od strony słupków [j.]
 });
+
+/**
+ * MIEJSCE OKRĘTU KRÓTSZEGO NIŻ ATLAS na stanowisku capital (fabuła — StoryGame._dockPlace, gra swobodna — dociąganie
+ * zamkami pola w k7BerthService.js): środek przesunięty od środka stanowiska ku słupkom paliwowym tak, że koniec
+ * kadłuba leży `endGap` przed końcem Atlasa — ramiona SCARA sięgają wtedy jego pancerza. Zwraca przesunięcie [j.] ≥ 0
+ * dla długości `length` (Atlas i dłuższe — 0, środek jak dawniej); kierunek — `k7BerthShiftDir`.
+ */
+export function k7BerthShift(length, T = K7_BERTH_FIT) {
+  const hl = Math.max(0, Number(length) || 0) * 0.5;
+  return hl > 0 ? Math.max(0, K7_ATLAS.w * 0.5 - T.endGap - hl) : 0;
+}
+
+/** Kierunek przesunięcia wzdłuż z huba (+1 / −1): ku słupkom paliwowym stanowiska (`serviceAnchors`; brak — +1). */
+export function k7BerthShiftDir(berth) {
+  const a = berth && Array.isArray(berth.serviceAnchors) ? berth.serviceAnchors[0] : null;
+  return a && a.z < berth.z ? -1 : 1;
+}
 
 /** Pola dopasowania w pozie obsługi (NaN — brak: rozstaw zamków i wlewy stanowiska). */
 export const K7_BERTH_FIT_KEYS = Object.freeze(['fx0', 'fz0', 'fx1', 'fz1', 'cx0', 'cx1', 'cz0', 'cz1']);

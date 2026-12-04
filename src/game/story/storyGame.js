@@ -25,7 +25,8 @@ import { beltAmbushReached, planBeltAmbush } from './beltAmbush.js';
 import { createCloak, isCloakHidden } from '../cloak.js';
 import { K7_POSE_OWNER } from '../k7BerthService.js';
 import { ENGINE_OFF, igniteEngine, setEngineState } from '../engineIgnition.js';
-import { K7_ATLAS, K7_SERVICE_UNDOCK, k7ServiceDisconnectPose, k7ServiceStep } from '../../3d/haloRing/haloPortK7Layout.js';
+import { K7_SERVICE_UNDOCK, k7ServiceDisconnectPose, k7ServiceStep } from '../../3d/haloRing/haloPortK7Layout.js';
+import { k7BerthShift } from '../k7BerthFit.js';
 import { MISSION01 } from './missions/mission01.js';
 import { CAMPAIGN_PHASES, runCampaign } from './campaign.js';
 
@@ -101,7 +102,6 @@ export const StoryGame = {
   REVEAL_VIEW_HEIGHT: 14500,  // j. świata w pionie kadru przy cięciu (hala 10 440 × 7 150 + zapas)
   REVEAL_SEC: 2.2,
   REVEAL_DELAY_SEC: 0.5,
-  DOCK_END_GAP: 60,       // okręt krótszy niż Atlas: koniec kadłuba tyle przed końcem Atlasa (od bramy)
   // ciemna hala po otwarciu dachu, zanim zapalą się światła (czas klatki; zapalanie po kolei — haloPortK7Lights.js)
   HALL_DARK_HOLD_SEC: 1.5,
   _hallLightsIn: 0,
@@ -440,10 +440,9 @@ export const StoryGame = {
     if (!pose) return false;
     // Okręt krótszy niż Atlas staje bliżej słupków paliwowych (koniec stanowiska od bramy — prośba użytkownika
     // 2026-12-04: „slot jest dla Atlasa — chwytaki doku trzymają powietrze”): koniec kadłuba tam, gdzie kończy się Atlas
-    // (bez 60 j.), więc ramiona SCARA sięgają jego wlewów; Atlas — jak dawniej, na środku. Wlewy i zamki pola liczy
-    // z maski kadłuba src/game/k7BerthFit.js.
-    const hl = Math.max(0, Number(this.deps.ship?.()?.w) || 0) * 0.5;
-    const shift = hl > 0 ? Math.max(0, K7_ATLAS.w * 0.5 - this.DOCK_END_GAP - hl) : 0;
+    // (bez 60 j.), więc ramiona SCARA sięgają jego wlewów; Atlas — jak dawniej, na środku. Miejsce wspólne z automatem
+    // gry swobodnej (k7BerthShift — dociąganie zamkami pola); wlewy i zamki pola liczy z maski kadłuba k7BerthFit.js.
+    const shift = k7BerthShift(this.deps.ship?.()?.w);
     if (shift > 0) {
       const p = k7HubToGame(earth, pose.frame, pose.hub.x, pose.hub.z + shift, {});
       pose.x = p.x;

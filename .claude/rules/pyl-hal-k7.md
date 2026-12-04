@@ -120,7 +120,8 @@ paths:
     albo odwrotny ±12°) 2 s → podpięcie (`K7_SERVICE_DOCK`: zamki pola → ramiona SCARA nad wlewy → złączki na wlewy →
     rygle → przepływ); rusza (> 45 j/s albo zjazd z pola z zapasem 80 j.) → AWARYJNE ODPIĘCIE (`K7_SERVICE_RELEASE`:
     przepływ, krótki upust, rygle szybko — buch pary, złączki w górę, ramiona się składają, zamki od razu). Sekwencje są
-    wspólne z fabułą, `K7Docking` i automatem portu (`haloPortK7Layout.js`). Tylko obraz i gaz (sterowanie bez zmian), lampki
+    wspólne z fabułą, `K7Docking` i automatem portu (`haloPortK7Layout.js`). Tylko obraz i gaz (sterowanie bez zmian; wyjątek —
+    okręt krótszy niż Atlas: zamki pola dociągają go do słupków, reguła `k7-obsluga`, „DOCIĄGANIE ZAMKAMI POLA”), lampki
     stanowiska z automatu (`syncK7BerthLamps`: postój — zarezerwowane, obsługa — zajęte). WŁAŚCICIEL POZY = pole `owner`:
     fabuła pisze `'story'` (`StoryGame._applyHallState`; oddaje na końcu odcumowania i w `_reset`), automat `'auto'` / null;
     poza z innym niepustym właścicielem jest CUDZA — automat jej nie dotyka, a po oddaniu statek musi najpierw zjechać z

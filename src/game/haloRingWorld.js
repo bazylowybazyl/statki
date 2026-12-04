@@ -20,7 +20,7 @@
 
 import { HALO_RING_PLANETS, haloRingKey } from './haloRingPlanets.js';
 import { HaloRingCollider } from './haloRingCollision.js';
-import { createK7BerthService, stepK7BerthService, syncK7BerthLamps } from './k7BerthService.js';
+import { applyK7BerthTow, createK7BerthService, stepK7BerthService, syncK7BerthLamps } from './k7BerthService.js';
 import { K7_HALL_POWER_END, k7BeaconClock } from '../3d/haloRing/haloPortK7Lights.js';
 import { k7BerthFit, clearK7BerthFit } from './k7BerthFit.js';
 import { resolveHaloProfile } from '../3d/haloRing/haloRingProfiles.js';
@@ -266,6 +266,19 @@ export class HaloRingWorld {
       if (res.hit) hit = res;
     }
     return hit;
+  }
+
+  // Dociąganie zamkami pola w hali K-7 (k7BerthService.js, applyK7BerthTow): okręt krótszy niż Atlas po postoju na
+  // stanowisku capital jedzie do miejsca przy słupkach paliwowych. Krok fizyki gracza po całkowaniu; manual — ręczne
+  // sterowanie gracza zrywa dociąganie. True, gdy automat prowadził pozę statku.
+  applyBerthTow(ship, dt, manual = false) {
+    if (!ship) return false;
+    let moved = false;
+    for (let i = 0; i < this.entries.length; i++) {
+      const e = this.entries[i];
+      if (applyK7BerthTow(e.service, e.place, ship, dt, manual)) moved = true;
+    }
+    return moved;
   }
 
   // Odległość wzdłuż kursu do płyty najbliższego ringu (HaloRingCollider.rayToSlab) albo Infinity.
