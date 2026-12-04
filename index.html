@@ -4717,6 +4717,16 @@
     // ceny — jedyny wyjątek od „magazyn + zamontowane = const” poza migracją zapisu bez `weaponStock`); zdjęta broń
     // wraca do magazynu. Wyrzutnie startują z podwójnym zapasem salw.
     const CAMPAIGN_MISSILE_AMMO_MUL = 2;
+    // Kampania od początku (bez zapisu gracza): misja 1 na ATLASIE (prośba użytkownika 2026-12-04, po wpięciu modelu
+    // Atlasa z Blendera) — także gdy zapis wyposażenia (localStorage `loadout`) ma inny aktywny kadłub, np. flagowiec
+    // z lat 2026-12-02…04. Przesiadka w startGame PRZED przygotowaniem sceny workera i rozgrzewką (model Atlasa idzie
+    // do rozgrzewki, nie do pierwszej klatki); kadłub zostaje w zapisie wyposażenia. Gra swobodna — bez zmian.
+    const CAMPAIGN_START_HULL_ID = 'atlas';
+    function boardCampaignStartHull() {
+      ensurePlayerOwnsHull(CAMPAIGN_START_HULL_ID);
+      if (normalizePlayerHullId(PLAYER.activeHullId || ship.activeHullId || DEFAULT_PLAYER_HULL_ID) === CAMPAIGN_START_HULL_ID) return false;
+      return applyPlayerHullProfile(CAMPAIGN_START_HULL_ID, { preserveDamageRatio: false, syncVisuals: true });
+    }
     function equipCampaignLoadout() {
       grantFitKits();
       const plan = buildPlayerFitPlan(FIT_PRESETS[FIT_START_PRESET], 'buy', null, { weaponPrice: () => 0 });
@@ -37311,6 +37321,8 @@
       const storyStartPhase = loadCheckpoint?.mode === 'campaign' ? loadCheckpoint.startPhase : StoryOptions.devStartPhase();
       // Gracz z zapisu PRZED przygotowaniem sceny workera (ringi przy statku) i skrzydłem (initFleet — przy Atlasie).
       if (loadedSave) applyPlayerSave(loadedSave, { place: !storyCampaign });
+      // Kampania od początku: misja 1 na Atlasie (boardCampaignStartHull) — przed sceną workera i rozgrzewką.
+      else if (storyCampaign) boardCampaignStartHull();
 
       // Tło menu: najazd kamery na Ziemię, menu zjeżdża; render tła trwa pod
       // ekranem ładowania aż do stopMenuBackdrop() przed pierwszą klatką gry.

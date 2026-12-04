@@ -1,12 +1,14 @@
 // START KAMPANII W K-7 w prawdziwej grze (prośby użytkownika 2026-12-04: „halę pokażemy ciemną, wszystkie światła
 // wyłączone, po czym włączymy wszystko po kolei”, „jak gracz siedzi w Bellatorze, to slot jest dla Atlasa — chwytaki
 // doku trzymają powietrze”): lot intro przewinięty, odsłonięcie dachu nad ciemną halą, kadry zapalania po kolei (stan
-// `powerT` hali z rejestru), zbliżenia stanowiska C-01 z flagowcem i — z `--kadlub` — z innym kadłubem po ponownym
+// `powerT` hali z rejestru), zbliżenia stanowiska C-01 z okrętem gracza (kampania — Atlas) i — z `--kadlub` — z innym kadłubem po ponownym
 // zadokowaniu (dopasowanie stanowiska: wlewy fx / fz i zasięg kadłuba cx / cz z pozy), pipeline'y synchroniczne workera
 // i błędy (ma być 0).
 //
 //   node scripts/webgpu/hala-start-gra.mjs [--query renderWorker=1] [--out .tmp/hala-start] [--chwile 0.5,2,3.5,5,6.5,9]
-//        [--zoom 0.6] [--kadlub battleship]
+//        [--zoom 0.6] [--kadlub battleship] [--zapis flagship]
+// --zapis <kadłub>: zapis wyposażenia z tym aktywnym kadłubem przed startem (kampania i tak sadza gracza w Atlasie —
+// boardCampaignStartHull, prośba użytkownika 2026-12-04: „w pierwszej misji gracz leci Atlasem”).
 // Zbliżenia (--zoom) kamerą gry ze strony — w trybie off (domyślnym); kadry zapalania w obu trybach.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -31,7 +33,8 @@ cdp.on((msg) => {
   if (msg.sessionId && msg.method === 'Runtime.exceptionThrown') workerLogs.push(`[exception] ${msg.params.exceptionDetails?.exception?.description || msg.params.exceptionDetails?.text}`.slice(0, 600));
 });
 await cdp.send('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: false, flatten: true });
-await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: "try { localStorage.setItem('sc_story_campaign', '1'); localStorage.setItem('sc_story_tutorial', '1'); } catch (e) {}" });
+const zapis = args.zapis ? `localStorage.setItem('loadout', JSON.stringify({ activeHullId: '${args.zapis}', ownedHullIds: ['${args.zapis}', 'atlas'] }));` : '';
+await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: `try { localStorage.setItem('sc_story_campaign', '1'); localStorage.setItem('sc_story_tutorial', '1'); ${zapis} } catch (e) {}` });
 const pw = () => ev(`(() => { const h = window.__haloWorld?.hall('earth', 0); return h ? h.powerT : 'brak'; })()`);
 const shot = async (name) => {
   await screenshotPng(cdp, join(out, `${name}.png`));
@@ -55,7 +58,7 @@ try {
   if (!await waitFor(cdp, '!!(window.__menuBackdrop && window.__menuBackdrop.flight)', 300000, 200)) throw new Error('brak lotu w tle menu');
   await ev(`(() => { const S = window.StoryGame; S.REVEAL_SEC = 1.0; S.REVEAL_DELAY_SEC = 0.2; const f = window.__menuBackdrop.flight; f.devTime = NaN; f.t = f.duration; return true; })()`);
   if (!await waitFor(cdp, '!!window.StoryGame.reveal', 120000, 50)) throw new Error('brak odsłonięcia');
-  res.typ = await ev(`({ typ: ship.type, w: ship.w, h: ship.h })`);
+  res.typ = await ev(`({ kadlub: ship.activeHullId, rama: window.Game?.player?.shipFrame, w: ship.w, h: ship.h, zapis: JSON.parse(localStorage.getItem('loadout') || '{}').activeHullId || null })`);
   console.log('okręt', JSON.stringify(res.typ));
   if (!await waitFor(cdp, '!window.StoryGame.reveal', 30000, 30)) throw new Error('koniec odsłonięcia');
   await sleep(400);
@@ -67,10 +70,11 @@ try {
   }
   if (args.zoom) {
     const Z = Number(args.zoom);
-    await camOn(Z, 0); await sleep(1500); await shot('2-flagowiec');
-    await camOn(Z * 1.7, 1); await sleep(1500); await shot('3-flagowiec-dziob');
-    res.fitFlagowiec = await fit();
-    console.log('dopasowanie flagowca', JSON.stringify(res.fitFlagowiec));
+    await camOn(Z, 0); await sleep(1500); await shot('2-gracz');
+    await camOn(Z * 1.7, 1); await sleep(1500); await shot('3-gracz-dziob');
+    await camOn(Z * 1.7, -1); await sleep(1500); await shot('3b-gracz-rufa');
+    res.fitGracz = await fit();
+    console.log('dopasowanie okrętu gracza', JSON.stringify(res.fitGracz));
     if (args.kadlub) {
       res.zmiana = await ev(`(() => { const ok = window.DevScene.setHull('${args.kadlub}'); window.StoryGame._dockPlace('C-01'); window.StoryGame._applyHallState?.(true); return { ok: !!ok, w: ship.w, h: ship.h, typ: ship.type }; })()`);
       console.log('kadłub', JSON.stringify(res.zmiana));

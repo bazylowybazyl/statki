@@ -178,3 +178,19 @@ test('zamki pola: bez dopasowania rozstaw stanowiska, z dopasowaniem płyty przy
   k7ClampMatrix(m, cl, 1, pose, 0);
   assert.ok(m.equals(new THREE.Matrix4()));
 });
+
+test('kampania od początku na Atlasie (prośba użytkownika 2026-12-04): przesiadka przed sceną workera i rozgrzewką, zapis gracza — jak w zapisie', async () => {
+  const { readFileSync } = await import('node:fs');
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+  assert.match(html, /const CAMPAIGN_START_HULL_ID = 'atlas';/);
+  const fn = html.slice(html.indexOf('function boardCampaignStartHull()'), html.indexOf('function equipCampaignLoadout()'));
+  assert.ok(fn.includes('ensurePlayerOwnsHull(CAMPAIGN_START_HULL_ID)') && fn.includes('applyPlayerHullProfile(CAMPAIGN_START_HULL_ID'), 'przesiadka ścieżką hangaru');
+  const sg = html.slice(html.indexOf('async function startGame(opts = {})'));
+  const call = sg.indexOf('else if (storyCampaign) boardCampaignStartHull();');
+  assert.ok(call > 0, 'tylko kampania bez zapisu gracza (gałąź else wczytania zapisu)');
+  const save = sg.indexOf('if (loadedSave) applyPlayerSave(loadedSave, { place: !storyCampaign });');
+  assert.ok(save > 0 && save < call && call - save < 300, 'zaraz po wczytaniu zapisu gracza');
+  for (const later of ['rwHost.prepare(ship.pos.x, ship.pos.y, 25000', 'initFleet();', 'equipCampaignLoadout();']) {
+    assert.ok(sg.indexOf(later) > call, `przesiadka przed: ${later}`);
+  }
+});
