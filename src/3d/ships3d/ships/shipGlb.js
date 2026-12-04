@@ -60,6 +60,10 @@ export const SHIP_GLB_MODELS = Object.freeze({
   // NPC_HULL_REPLACED), Colossus z Blendera (`colossus-tn`, user: słabo) poza grą. Kadłub tylko z GLB (sprite to rzut
   // tego modelu): bez pliku nie ma modelu (skóra sprite'a).
   terran_flagship: Object.freeze({ file: 'flagowiec-tn', label: 'Flagowiec Terra Nova', only: true }),
+  // Atlas — okręt gracza (2026-12-04): model leży na dawnym sprite'cie kadłuba (assets/capital_ship_rect_v1.png, 1 j. =
+  // 1 j. gry, bez `uklad`); własna paleta `atlas` (grafitowy pancerz w trzech tonach, niebieski żar dysz). Bez pliku —
+  // dawny model z budowniczego (atlasHull3D.js).
+  atlas: Object.freeze({ file: 'atlas', label: 'Atlas — okręt gracza', paint: 'atlas' }),
   // Prom międzystacyjny TN (2026-12-03, wzór „prom b” — rodzeństwo frachtowca TN): kadłub ruchu v2 po awansie do NPC,
   // wahadłowiec z wezwań i kadłub gracza z portu; prom rotacyjny lata tym samym sprite'em, więc i tym samym modelem.
   // Model leży na sprite'cie kadłuba przez `uklad` narzędzia (skala 0,17). Proxy ruchu w bańce rysują dalej sprite.
@@ -221,7 +225,13 @@ export const SHIP_GLB_MATERIAL_SLOT = Object.freeze({
   // skrzydła wrót jak grafit (wolnych slotów palety nie ma — GLASS i E_MAGENTA to lakier kontenerów)
   lampaBursztynowa: M.E_AMBER,
   obrysPola: M.E_ICE,
-  pancerzWrota: M.DARK
+  pancerzWrota: M.DARK,
+  // Atlas (paleta `atlas`, 2026-12-04): trzy tony pancerza w slotach pancerza TN, żar dzwonów dysz MAIN jak `zar`
+  // (E_ENGINE — świeci za stanem silników), w palecie Atlasa niebieski
+  atlasPancerz: M.PAINT,
+  atlasPancerzJasny: M.BRIGHT,
+  atlasPancerzCiemny: M.PANEL,
+  atlasZar: M.E_ENGINE
 });
 
 const lin2srgb = (c) => (c <= 0.0031308 ? 12.92 * c : 1.055 * Math.pow(c, 1 / 2.4) - 0.055);
@@ -290,8 +300,20 @@ const REAVER = {
   [M.E_WHITE]: light([1, 0.9, 0.7], 3.2)
 };
 
+// Atlas — okręt gracza (2026-12-04): pancerz z materiałów eksportu (raport.json — liniowo, metaliczność, szorstkość),
+// reszta jak TN; żar dzwonów dysz (`atlasZar` → E_ENGINE) niebieski — barwa emisji eksportu, moc jak żar TN.
+const ATLAS = {
+  ...TN,
+  // szare płyty i jasne łaty przyciemnione względem materiałów eksportu (0,27 / 0,56) do jasności płyt sprite'a kadłuba —
+  // w świetle gry okręt wychodził jasnoszary zamiast grafitowego
+  [M.PAINT]: solid([0.17, 0.19, 0.245], 0.5, 0.15),         // atlasPancerz
+  [M.BRIGHT]: solid([0.38, 0.41, 0.48], 0.48, 0.1),         // atlasPancerzJasny
+  [M.PANEL]: solid([0.06, 0.07, 0.09], 0.52, 0.25),         // atlasPancerzCiemny
+  [M.E_ENGINE]: light([0.25, 0.62, 1], 5.5)                 // atlasZar
+};
+
 /** Palety modeli z Blendera (wpisy w tablicy palet wspólnego grafu modeli — shipModels3DGame.js, SHARED_PALETTES). */
-export const SHIP_GLB_PALETTES = Object.freeze({ tn: Object.freeze(TN), pirate: Object.freeze(PIRATE), reaver: Object.freeze(REAVER) });
+export const SHIP_GLB_PALETTES = Object.freeze({ tn: Object.freeze(TN), pirate: Object.freeze(PIRATE), reaver: Object.freeze(REAVER), atlas: Object.freeze(ATLAS) });
 
 /** Malowanie egzemplarza: piraci — czerwone, reszta — biel TN. Model z własną paletą (`paint` wpisu) — zawsze ona. */
 export function shipGlbPaintOf(entity) {

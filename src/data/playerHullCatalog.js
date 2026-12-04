@@ -49,8 +49,8 @@ export function createPlayerHullCatalog({ ships, basePhysics, baseProfile }) {
   const flagshipSize = getHullRenderSize('terran_flagship', 3200, 960);
   const megafreighterSize = getHullRenderSize('megafreighter');
   return {
-    // FLAGOWIEC TERRA NOVY — okręt startowy gracza od 2026-12-02 (decyzja użytkownika: „Atlasa chwilowo nie ma —
-    // graczowi dajemy flagowiec”). Statystyki, ładowność, osiągi i systemy F Atlasa (gracz gra jak dotąd — decyzja
+    // FLAGOWIEC TERRA NOVY — okręt startowy gracza 2026-12-02…04 (decyzja użytkownika: „Atlasa chwilowo nie ma —
+    // graczowi dajemy flagowiec”; od 2026-12-04 startowym jest znów Atlas z modelem z Blendera — DEFAULT_PLAYER_HULL_ID). Statystyki, ładowność, osiągi i systemy F Atlasa (gracz gra jak dotąd — decyzja
     // użytkownika 2026-12-03: „statystyki Atlasa”, nie Colossusa); kształt,
     // gniazda i model — flagowiec z Blendera (rama terran_flagship). Atlas zostaje w katalogu (wróci).
     flagship: {

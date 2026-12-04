@@ -62,6 +62,11 @@ export const MODELE = [
   // Flagowiec nie ma sprite'a z gry — sprite (maska silnika belek, ikony UI) to rzut modelu z góry: płótno
   // [−polX, polX] × [−polY, polY] j. wokół (0, 0) modelu, pxNaJ pikseli na jednostkę (gniazda edytora = model × pxNaJ).
   { zrodlo: 'flagowiec-tn', budzety: [130000, 32000, 4500], pelny: true, sprite: { plik: 'src/assets/ships/flagowiec-tn.png', pxNaJ: 2, polX: 800, polY: 240 } },
+  // Atlas — okręt gracza (kadłub `atlas`, 2026-12-04). Eksport leży na sprite'cie gry assets/capital_ship_rect_v1.png
+  // (płótno 1800 × 806 j. = profil 3000 × 0,6; 1 j. = 1 j. gry, środek płótna = (0, 0)) — bez `uklad` i bez własnego
+  // sprite'a. Budżety klasy superkapitału; cała widoczna geometria LOD0 (~61,5 tys.) mieści się pod budżetem, więc LOD0 =
+  // plik pełny (bez odchudzania). LOD1 i LOD2 z brył (`gra/lod_bryly.py` w folderze modelu, blokout v3).
+  { zrodlo: 'atlas', budzety: [130000, 32000, 4500], pelny: true, zrodlaLod: { 1: 'atlas-lod1', 2: 'atlas-lod2' } },
   // Prom międzystacyjny TN (kadłuby `inter_station_shuttle` i `crew_shuttle`, klasa „proxy ruchu” 5–15 / 1–4 tys. /
   // 300–800). Eksport jest w skali frachtowca TN (ten sam kontener 54 × 33 × 28 j., x = 0 środek ramy-pierścienia) —
   // `uklad` kładzie go na sprite'cie kadłuba gry (assets/inter_station_shuttle.png: płótno 120 × 60 j., obrys alfy
@@ -117,7 +122,7 @@ const AO_PIKSEL_MAX = 0.3;                     // j. — najgrubszy piksel bufor
 const KAT_ZALAMANIA = 40;                      // ° — normalne gładkie między ścianami bliższymi niż ten kąt
 const SPAW = 256;                              // spawanie wierzchołków: krata 1/256 j.
 const KLUCZ_KRAWEDZI = 67108864;               // 2^26 — klucz pary wierzchołków < 2^52
-const MAT_BEZ_ODCHUDZANIA = /^(lampa|okno|zar|rdzen|superlaser|pole)/i;
+const MAT_BEZ_ODCHUDZANIA = /^(lampa|okno|zar|atlasZar|rdzen|superlaser|pole)/i;
 // NAKLEJKI → GEOMETRIA (2026-12-03, „napisy TERRA NOVA i godła jak w demie”): prostokąt z teksturą z alfą nad płytą staje
 // się ciemną farbą z prostokątów tuż nad pancerzem (materiał `napis` — shipGlb.js: slot DARK). Oczko maski per poziom:
 // plik pełny drobniej, LOD0 grubiej; LOD1 / LOD2 bez napisów (okręt krótszy niż ~450–900 px — napis ma kilkadziesiąt px).

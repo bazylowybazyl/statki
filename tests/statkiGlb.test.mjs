@@ -24,7 +24,8 @@ const SPRITE_PX = {
   terran_supercapital: [1672, 941], terran_flagship: [3200, 960], terran_carrier: [2160, 800],
   inter_station_shuttle: [1774, 887], crew_shuttle: [1774, 887],
   megafreighter: [2760, 400],
-  pirate_destroyer: [1440, 480]
+  pirate_destroyer: [1440, 480],
+  atlas: [3747, 1677]
 };
 const fileOf = (f, lod = 0) => new URL(`../assets/ships3d/${f}${lod ? `_lod${lod}` : ''}.glb`, import.meta.url);
 const data = new Map();
@@ -59,7 +60,10 @@ const LOD_RANGES = {
   // megafrachtowiec TN: najdłuższy kadłub gry (2760 j.) — budżety klasy superkapitału
   megafreighter: [[100000, 150000], [25000, 40000], [3000, 5000]],
   // Reaver piratów (własny model, 2026-12-03) — klasa niszczyciela
-  pirate_destroyer: [[20000, 40000], [5000, 10000], [1000, 2000]]
+  pirate_destroyer: [[20000, 40000], [5000, 10000], [1000, 2000]],
+  // Atlas gracza (2026-12-04) — klasa superkapitału; LOD0 = cała widoczna geometria eksportu (61,5 tys., pod budżetem
+  // klasy — bez odchudzania), LOD1 / LOD2 z brył
+  atlas: [[55000, 150000], [25000, 40000], [3000, 5000]]
 };
 // Kadłuby ruchu z modelem dzielonym (ruch cywilny tylko w 3D, src/data/trafficHullModels.js): zakres pliku. Frachtowiec TN
 // S / M / L — ponad klasę „proxy ruchu” (z tysięcy płyt: przy 15 / 4 / 0,8 tys. rozsypywał się, błąd 50–380 j.).
@@ -125,7 +129,10 @@ test('geometria okrętów (opcja grafiki): progi ustawień, pełne pliki — ca�
     const b = readFileSync(f);
     // kadłub ruchu: pełny plik ułożony jak LOD0 (`uklad` wpisu — loadShipGlbFull)
     const d = placeShipGlbData(await parseShipGlb(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)), m.uklad);
-    assert.ok(d.triangleCount > data.get(id).triangleCount * 2, `${id}: pełny (${d.triangleCount}) wyraźnie gęstszy od LOD0`);
+    // LOD0 pod budżetem narzędzia (Atlas: cała widoczna geometria mniejsza od budżetu) = plik pełny bez odchudzania
+    const lod0 = data.get(id).triangleCount;
+    if (lod0 < tool.budzety[0] * 0.9) assert.equal(d.triangleCount, lod0, `${id}: LOD0 bez odchudzania = pełny`);
+    else assert.ok(d.triangleCount > lod0 * 2, `${id}: pełny (${d.triangleCount}) wyraźnie gęstszy od LOD0`);
     assert.deepEqual(d.unknownMaterials, []);
     const THREE = await import('three/webgpu');
     const g0 = new ShipGlbBuilder(data.get(id)).toGeometry(THREE, 1), gp = new ShipGlbBuilder(d).toGeometry(THREE, 1);

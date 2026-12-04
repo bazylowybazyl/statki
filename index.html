@@ -15144,10 +15144,10 @@
 
 
 
-    // Okręt startowy gracza: FLAGOWIEC Terra Novy (decyzja użytkownika 2026-12-02: „Atlasa chwilowo nie ma — graczowi dajemy
-    // flagowiec”; playerHullCatalog: flagship, rama terran_flagship). Atlas zostaje w danych (wróci) — kod luku zwiadu
-    // i sceny dźwięków pyta o 'atlas' wprost.
-    const DEFAULT_PLAYER_HULL_ID = 'flagship';
+    // Okręt startowy gracza: ATLAS (2026-12-04 — Atlas ma model z Blendera, assets/ships3d/atlas*.glb; od 2026-12-02 do
+    // tego dnia startowym był flagowiec Terra Novy, „Atlasa chwilowo nie ma”). Flagowiec (`flagship`) zostaje w katalogu i na
+    // rynku; zapis z aktywnym flagowcem (localStorage `loadout`) lata nim dalej — kadłub zmienia hangar.
+    const DEFAULT_PLAYER_HULL_ID = 'atlas';
     const BASE_PLAYER_PHYSICS = {
       speed: SHIP_PHYSICS.SPEED,
       reverseMult: SHIP_PHYSICS.REVERSE_MULT,
