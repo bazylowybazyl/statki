@@ -20,7 +20,7 @@
 // Zegar: `clock` z wejścia (zegar migania świateł hali) — koguty i upusty w tej samej fazie; dt — czas gry
 // (pauza = 0: buchy stoją jak symulacja).
 import { K7_VENT_DUR, K7_VENT_WARN, k7LightRig, k7VentEnvelope } from '../haloRing/haloPortK7Lights.js';
-import { k7FuelCouplerAt, k7FuelGeometry } from '../haloRing/haloPortK7Fuel.js';
+import { k7FuelCouplerAt, k7FuelGeometry, k7FuelRetarget } from '../haloRing/haloPortK7Fuel.js';
 import { HALL_DUST_IN, HALL_DUST_SERVICE, HALL_DUST_SERVICE_BERTHS } from './hallDustLayout.js';
 
 /** Strojenie źródeł (na żywo: HallDustTune.gas). Gęstości pary [jednostki pola / s], prędkości [j/s]. */
@@ -180,7 +180,10 @@ export function writeHallGasSources(src, J, first, max, IN, dom, dt, T = HALL_GA
     const seat = Math.min(1, Math.max(0, Number(IN[so + S.seat]) || 0));
     const flow = Number(IN[so + S.flow]) || 0;
     const vent = Number(IN[so + S.vent]) || 0;
-    // złączka tam, gdzie niesie ją ramię (bez dynamiki — ta jest w renderze; różnica ułamka sekundy)
+    // złączka tam, gdzie niesie ją ramię (bez dynamiki — ta jest w renderze; różnica ułamka sekundy); wlew na kadłubie
+    // stojącym na stanowisku (k7BerthFit.js; NaN — wlew stanowiska)
+    const neg = H.geom.side < 0;
+    k7FuelRetarget(H.geom, IN[so + (neg ? S.fx0 : S.fx1)], IN[so + (neg ? S.fz0 : S.fz1)]);
     k7FuelCouplerAt(H.geom, ext, seat, _c);
     H.cx = _c.x; H.cy = _c.y; H.cz = _c.z;
     H.venting = vent;

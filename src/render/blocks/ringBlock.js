@@ -5,17 +5,19 @@
 // (`world.clock`), dynamiczną część rejestru kolidera każdego ringu — na halę wersję i zajętość stanowisk
 // (`berthVersion`, `layout.berths[].occupied / reserved` → lampki), poziom reflektora podejścia stanowiska
 // (`layout.berths[].approachLight` — automat obsługi stanowisk, co klatkę; NaN — brak), poziom lamp (`lampLevel`),
+// zasilanie hali (`powerT` — start gry: ciemna hala zapala się po kolei; NaN — praca),
 // pozy obsługi stanowisk (`poses`: zamki pola, ramiona, przewody paliwowe, upust; `settle`, właściciel) — obrys kadłuba
 // gracza w hubie (`collider.hubOutline(ship)`) i nadpisanie dachu hali przez fabułę (intro nad K-7). Geometria kolidera
 // (płyta, hale, zatoki, przekształcenia) jest statyczna — worker buduje ją sam z układu ringu; ten blok niesie tylko
 // to, co się zmienia. Lustro po stronie renderu: `createRingMirror()` + `applyRingBlock(blk, dict, mirror)` →
-// `mirror.entries[key] = { hub, halls: [{ berthVersion, lampLevel, berths: [{ id, occupied, reserved, approachLight }],
+// `mirror.entries[key] = { hub, halls: [{ berthVersion, lampLevel, powerT, berths: [{ id, occupied, reserved, approachLight }],
 // poses: Map }] }`, `mirror.clock`, `mirror.roof`.
 //
 // Rejestracja (strona gry): `packer.addBlock(createRingBlock())`, w fazie begin `frame.ringWorld = haloWorld`,
 // `frame.ringShip = ship`, `frame.ringRoof = nadpisanie dachu albo null`. Czysty moduł (bez three, DOM i `window`).
 
-const POSE_KEYS = ['clamp', 'extension', 'seat', 'lock', 'flow', 'vent'];
+// pozy obsługi + dopasowanie stanowiska do kadłuba (src/game/k7BerthFit.js: wlewy fx/fz, zasięg kadłuba cx/cz; NaN — brak)
+const POSE_KEYS = ['clamp', 'extension', 'seat', 'lock', 'flow', 'vent', 'fx0', 'fz0', 'fx1', 'fz1', 'cx0', 'cx1', 'cz0', 'cz1'];
 
 export const RING_BLOCK = Object.freeze({
   HEAD: Object.freeze({ N: 0, CLOCK: 1, ROOF: 2, ROOF_KEY: 3, ROOF_HALL: 4, ROOF_CUT: 5, ROOF_FADE: 6, USED: 7, STRIDE: 8 }),
@@ -35,7 +37,7 @@ function entryWords(e, ship) {
   let w = 3 + (hub ? hub.length * 2 : 0);
   const halls = reg && Array.isArray(reg.halls) ? reg.halls : [];
   for (const h of halls) {
-    w += 4;
+    w += 5;
     const berths = h && h.layout && Array.isArray(h.layout.berths) ? h.layout.berths : [];
     w += berths.length * RING_BLOCK.BERTH;
     w += (h && h.poses ? h.poses.size : 0) * (3 + POSE_KEYS.length);
@@ -81,6 +83,7 @@ export function createRingBlock() {
           const poses = h && h.poses ? h.poses : null;
           F[o++] = num(h && h.berthVersion);
           F[o++] = num(h && h.lampLevel);
+          F[o++] = num(h && h.powerT);
           F[o++] = berths.length;
           F[o++] = poses ? poses.size : -1;
           for (const b of berths) {
@@ -133,11 +136,12 @@ export function applyRingBlock(blk, dict, mirror) {
       for (let i = 0; i < hn; i++) { m.hub[i].x = F[o++]; m.hub[i].z = F[o++]; }
     }
     const nh = F[o++] | 0;
-    if (m.halls.length !== nh) m.halls = Array.from({ length: nh }, () => ({ berthVersion: NaN, lampLevel: NaN, berths: [], poses: null }));
+    if (m.halls.length !== nh) m.halls = Array.from({ length: nh }, () => ({ berthVersion: NaN, lampLevel: NaN, powerT: NaN, berths: [], poses: null }));
     for (let i = 0; i < nh; i++) {
       const h = m.halls[i];
       h.berthVersion = F[o++];
       h.lampLevel = F[o++];
+      h.powerT = F[o++];
       const nb = F[o++] | 0;
       const np = F[o++];
       if (h.berths.length !== nb) h.berths = Array.from({ length: nb }, () => ({ id: null, occupied: null, reserved: null, approachLight: NaN }));

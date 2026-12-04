@@ -37013,6 +37013,8 @@
       shake: (mag, dur) => camera.addShake(mag, dur),
       // zajętość stanowiska hali (lampka) — stan gry w rejestrze świata ringów; obraz przenosi go na lampki hali
       k7SetBerth: (i, id, occupied, reserved, force) => !!haloWorld?.setBerthState('earth', i, id, occupied, reserved, force),
+      // zasilanie hali K-7 (start gry: 'dark' — ciemna, 'start' — zapalanie po kolei, null — praca)
+      k7HallPower: (i, mode) => !!haloWorld?.setHallPower('earth', i, mode),
       // pozy obsługi stanowisk hali (zamki pola, przewody paliwowe) — stan gry w rejestrze kolidera: z niego rysuje hala
       // i biorą się źródła gazu z przewodów (pył hal, src/3d/gasField/)
       k7HallPoses: (i = 0) => haloWorld?.hall('earth', i)?.poses || null,

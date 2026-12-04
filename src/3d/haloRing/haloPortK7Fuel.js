@@ -117,6 +117,7 @@ export function k7FuelGeometry(b, a) {
     exit: { x: a.x + inward * F.exit.out, y: F.exit.y, z: a.z },
     stowTip: { x: a.x + inward * F.stowTip.out, z: a.z + F.stowTip.along },
     port: { x: a.target.x, y: a.target.y, z: a.target.z },
+    port0: { x: a.target.x, z: a.target.z },   // wlew stanowiska (Atlas) — k7FuelRetarget(g, NaN) wraca do niego
     wristUp: F.couplerUp + F.wrist,
     wristSeat: a.target.y + F.wrist,
     q1s: 0, q2s: 0, q1w: 0, q2w: 0, dq1: 0
@@ -135,6 +136,38 @@ export function k7FuelGeometry(b, a) {
 }
 
 /**
+ * WLEW NA KADŁUBIE, KTÓRY STOI NA STANOWISKU (prośba użytkownika 2026-12-04: „chwytaki doku trzymają powietrze” —
+ * wlewy stanowiska są liczone dla Atlasa, a krótszy okręt kończy się przed nimi). Poza obsługi niesie wlew policzony
+ * przez grę z maski kadłuba (src/game/k7BerthFit.js: pola `fx0, fz0` — słupek po stronie −1, `fx1, fz1` — +1;
+ * NaN — wlew stanowiska). Zmiana wlewu przelicza kąty ramienia nad wlewem (IK) — geometria bez stanu, tania.
+ * Zwraca true, gdy wlew się zmienił.
+ */
+export function k7FuelRetarget(g, x, z) {
+  // (0, 0) huba leży za ścianą tylną — wyzerowane wejście (Float64Array) to „brak wlewu”, jak NaN
+  const set = x === x && z === z && (x !== 0 || z !== 0);
+  const tx = set ? x : g.port0.x;
+  const tz = set ? z : g.port0.z;
+  if (Math.abs(tx - g.port.x) < 0.5 && Math.abs(tz - g.port.z) < 0.5) return false;
+  g.port.x = tx;
+  g.port.z = tz;
+  const ik = { q1: 0, q2: 0, reach: true };
+  k7ScaraIK(g.sx, g.sz, tx, tz, g.l1, g.l2, K7_FUEL_STATION.elbowSide, ik);
+  g.q1w = ik.q1;
+  g.q2w = ik.q2;
+  g.reach = ik.reach;
+  g.dq1 = k7AngleDelta(g.q1w, g.q1s);
+  return true;
+}
+
+/** Wlew z pozy obsługi dla słupka po stronie `side` (−1 / +1): { x, z } albo NaN (wlew stanowiska). */
+export function k7FuelPosePort(pose, side, out) {
+  out.x = pose ? Number(side < 0 ? pose.fx0 : pose.fx1) : NaN;
+  out.z = pose ? Number(side < 0 ? pose.fz0 : pose.fz1) : NaN;
+  if (!(out.x === out.x) || !(out.z === out.z)) { out.x = NaN; out.z = NaN; }
+  return out;
+}
+
+/**
  * Kąty przegubów zadane pozą `extension` (0 złożone … 1 nad wlewem). Poza jest już wygładzona przez sekwencję
  * (k7Phase) — tu bez drugiego wygładzenia (ruch nie „stoi” na końcach); bezwładność dodaje napęd przegubów.
  */
@@ -147,6 +180,7 @@ export function k7FuelJoints(g, extension, out) {
 
 const _j = { q1: 0, q2: 0 };
 const _t = { x: 0, z: 0, ex: 0, ez: 0 };
+const _port = { x: NaN, z: NaN };
 
 /**
  * Złączka zadana pozą (bez dynamiki): oś wysięgnika z kątów `extension`, wysokość z `seat` (środek złączki).
@@ -585,6 +619,9 @@ export function stepK7FuelRig(rig, dt, poses, hull) {
   setHull(rig, hull);
   for (const h of rig.hoses) {
     const pose = poses && typeof poses.get === 'function' ? poses.get(h.berthId) || null : null;
+    // wlew na kadłubie stojącym na stanowisku (z pozy — k7BerthFit.js); zmiana wlewu budzi przewód i układa go od nowa
+    k7FuelPosePort(pose, h.g.side, _port);
+    if (k7FuelRetarget(h.g, _port.x, _port.z)) { h.asleep = false; h.quiet = 0; h.settleKey = NaN; }
     const pk = poseKey(pose);
     // kierunek rygla (z klatki na klatkę): naprowadzanie złączki na wlew tylko przy ryglowaniu, nie przy odryglowaniu
     if (n > 0) {

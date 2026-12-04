@@ -778,25 +778,32 @@ function directionArrow(f, x, z, angle, length, mat) {
 // Zamki magnetyczne pola stanowiska capital (poza `clamp`): płyty na pokładzie wzdłuż burt zadokowanego kadłuba
 // (stanowiska capital mają kurs −π/2 — kadłub wzdłuż z huba); listwy świecą (emisja grupy), gdy zamki trzymają
 // statek. Ciemne podstawy i żółte obrzeża — część stała.
+// Zamki pola stanowiska: po cztery płyty z listwą statusu na każdej burcie. Każda burta to OSOBNA grupa ruchoma
+// (2026-12-04, „chwytaki doku trzymają powietrze”): obraz dosuwa płyty do burt kadłuba stojącego na stanowisku
+// i rozkłada je na jego długość (dopasowanie z pozy — src/game/k7BerthFit.js; haloPortK7.js `_clampMatrix`).
+// Rozstaw spoczynkowy (bez okrętu) — jak dla Atlasa.
+export const K7_CLAMP_PADS = Object.freeze({ across: 470, dz: Object.freeze([-760, -260, 260, 760]), w: 64, len: 210 });
 function buildClampPads(f, b, addGroup) {
   const M = K7_MAT;
-  const g = addGroup({ kind: 'clamps', berthId: b.id });
+  const P = K7_CLAMP_PADS;
+  const groups = [];
   f.tag = 'clamps';
-  const across = 470;
   for (const side of [-1, 1]) {
-    for (const dz of [-760, -260, 260, 760]) {
-      const x = b.x + side * across;
+    const g = addGroup({ kind: 'clamps', berthId: b.id, side });
+    groups.push(g);
+    f.group = g;
+    for (const dz of P.dz) {
+      const x = b.x + side * P.across;
       const z = b.z + dz;
       f.place('clamp-pad', x, 0, z, side < 0 ? Math.PI : 0, g);
-      f.box(x, 3, z, 64, 6, 210, M.dark);
+      f.box(x, 3, z, P.w, 6, P.len, M.dark);
       f.box(x + side * 24, 4, z, 8, 3, 198, M.yellow);
       for (const ez of [-1, 1]) f.box(x, 6.5, z + ez * 98, 50, 3, 6, M.rail);
-      f.group = g;
       f.box(x - side * 6, 7, z, 20, 2, 176, M.status);
-      f.group = 0;
     }
+    f.group = 0;
   }
-  return { berthId: b.id, group: g };
+  return { berthId: b.id, groups, x: b.x, z: b.z };
 }
 
 // Stanowisko paliwowe (słupek `a` stanowiska `b`, K7_FUEL_STATION): cokół i kolumna, bęben przewodu na licu ku

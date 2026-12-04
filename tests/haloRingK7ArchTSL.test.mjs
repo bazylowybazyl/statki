@@ -15,7 +15,7 @@ import { createHaloUniforms, HALO_UNIFORM_BLOCK } from '../src/3d/haloRing/haloR
 import { haloPortComplexAngles } from '../src/3d/haloRing/haloRingConfig.js';
 import { createK7Layout } from '../src/3d/haloRing/haloPortK7Layout.js';
 import { haloBayLayouts } from '../src/3d/haloRing/haloPortBays.js';
-import { HaloPortK7, K7_GROUPS_BLOCK, K7_SURF_BLOCK, K7_SURF_LAYOUT, k7Graphs } from '../src/3d/haloRing/haloPortK7.js';
+import { HaloPortK7, K7_GROUPS_BLOCK, K7_MAX_GROUPS, K7_SURF_BLOCK, K7_SURF_LAYOUT, k7Graphs } from '../src/3d/haloRing/haloPortK7.js';
 import { haloNodeMaterial } from '../src/3d/haloRing/haloRingMegastructure.js';
 import { ArchBatch } from '../src/3d/haloRing/arch/archFrame.js';
 import { ArchLights, ArchMaterials, archBatchMesh, archHemisphere, archPointsMesh, archTreeGeometry, archUnitGeometries } from '../src/3d/haloRing/arch/archMaterials.js';
@@ -164,7 +164,7 @@ test('K-7: tablice hali pakowane per obiekt (grupy ruchome, emisja, lampy, palet
   assert.equal(surf.updateType, THREE.NodeUpdateType.OBJECT);
   const hall = halls[2];
   const material = meshesOf(hall).K7_bg_box.material;
-  groups.value = new Float32Array(40 * 16);
+  groups.value = new Float32Array(K7_MAX_GROUPS * 16);
   surf.value = new Float32Array(K7_SURF_LAYOUT.length * 4);
   groups.update({ material });
   surf.update({ material });

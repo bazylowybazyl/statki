@@ -986,6 +986,7 @@ if (isWorker) {
           const dst = halls[i], src = r.halls[i];
           if (Number.isFinite(src.berthVersion)) dst.berthVersion = src.berthVersion;
           if (Number.isFinite(src.lampLevel)) dst.lampLevel = src.lampLevel;
+          dst.powerT = src.powerT;   // zasilanie hali (NaN — praca)
           const db = dst.layout && dst.layout.berths;
           if (db) for (let j = 0; j < db.length && j < src.berths.length; j++) {
             const sb = src.berths[j];

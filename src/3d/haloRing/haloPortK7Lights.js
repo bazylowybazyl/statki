@@ -128,6 +128,88 @@ export function k7ApproachSpotGain(level) {
   return K7_APPROACH_SPOT.idle + (1 - K7_APPROACH_SPOT.idle) * t * t * (3 - 2 * t);
 }
 
+/**
+ * ZASILANIE HALI — START GRY (prośba użytkownika 2026-12-04: „halę pokażemy ciemną, wszystkie światła wyłączone, po
+ * czym włączymy wszystko po kolei”). Stan hali w rejestrze świata ringów (`hall.powerT`, src/game/haloRingWorld.js):
+ * NaN — praca (wszystko świeci), < 0 — ciemna, ≥ 0 — sekundy od początku zapalania (czas klatki). Każde światło
+ * zapala się w swojej chwili: rodzaj ma początek i rozpiętość fali biegnącej od ściany tylnej (z = `zBack`) ku bramie
+ * G-01 (z = `zFront`) plus rozrzut z położenia — listwy i świecące panele, potem lampy, szyby, reflektory, na końcu
+ * soczewki. Świetlówki (listwy, lampy) przez `flicker` s po zapaleniu migoczą (zaniki), reflektory i szyby
+ * rozjarzają się w `ramp` s, soczewki zapalają się od razu (dalej migają swoim kodem). JEDNO źródło: lampy, reflektory
+ * i siatka świateł liczą to na CPU (`k7HallPowerGain`), listwy, szyby i soczewki — lustro TSL w haloPortK7.js
+ * (`k7HallPowerTSL`, te same stałe i hasz).
+ */
+export const K7_HALL_POWER = Object.freeze({
+  zBack: 250, zFront: 7400,
+  // obrys WNĘTRZA hali w hubie (= createK7Layout: halfWidth, frontHalfWidth, bodyEndZ — strażnik w teście): słońce
+  // gaśnie tylko w nim (zewnętrze hali, fartuch przed bramą i zatoki zostają w słońcu)
+  halfWidth: 5220, frontHalfWidth: 3200, bodyEndZ: 6000, feather: 150,
+  emit: Object.freeze([0.2, 3.0]),     // listwy, panele i oprawy (emisja palety hali) — [początek, rozpiętość fali] [s]
+  lamp: Object.freeze([1.0, 2.8]),     // lampy dookólne nad pokładem i nad zatokami
+  glow: Object.freeze([1.6, 3.0]),     // szyby (wieża kontroli, okna)
+  spot: Object.freeze([3.2, 2.4]),     // reflektory ścian i bram — po jednym
+  beacon: Object.freeze([4.8, 2.4]),   // soczewki (przeszkodowe, stanowisk, stroboskopy, koguty zaworów)
+  jitter: 0.35,                        // rozrzut chwili zapalenia z położenia [s]
+  cell: 180,                           // komórka huba [j.] — rozrzut i migotanie wspólne w komórce
+  flicker: 0.5,                        // migotanie świetlówki po zapaleniu [s]
+  flickRate: 14,                       // zaniki migotania [1/s]
+  flickFloor: 0.08,                    // jasność w zaniku
+  ramp: 0.6                            // rozjarzanie reflektora / szyby [s]
+});
+/** Koniec zapalania [s] — od tej chwili hala świeci w całości (świat ringów wraca do NaN). */
+export const K7_HALL_POWER_END = K7_HALL_POWER.beacon[0] + K7_HALL_POWER.beacon[1] + K7_HALL_POWER.jitter + K7_HALL_POWER.flicker + 0.2;
+/** Rodzaje światła harmonogramu (indeks w shaderze — kolejność wpisów). */
+export const K7_HALL_POWER_KINDS = Object.freeze(['emit', 'lamp', 'glow', 'spot', 'beacon']);
+
+// Hasz 2D (lustro `haloHash12` z haloRingTSL.js: Hoskins, bez sinusa — tego używa k7HallPowerTSL) z KOMÓRKI huba
+// (`cell` j.): wszystko w jednej komórce zapala się i migocze razem (listwa w shaderze nie „sypie się” pikselami).
+function hash12(px, py) {
+  let a = fractJs(px * 0.1031), b = fractJs(py * 0.1031), c = fractJs(px * 0.1031);
+  const d = a * (b + 33.33) + b * (c + 33.33) + c * (a + 33.33);
+  a += d; b += d; c += d;
+  return fractJs((a + b) * c);
+}
+function fractJs(v) { return v - Math.floor(v); }
+
+/** Chwila zapalenia [s od początku zapalania] światła rodzaju `kind` w punkcie huba (x, z). */
+export function k7HallPowerOnAt(kind, x, z, P = K7_HALL_POWER) {
+  const k = P[kind] || P.emit;
+  const u = Math.min(1, Math.max(0, (z - P.zBack) / (P.zFront - P.zBack)));
+  return k[0] + k[1] * u + P.jitter * hash12(Math.floor(x / P.cell), Math.floor(z / P.cell));
+}
+
+/**
+ * Jasność 0…1 światła rodzaju `kind` w punkcie huba (x, z) przy stanie zasilania hali `t` (NaN — praca: 1; < 0 —
+ * ciemna: 0). Lampy i listwy migoczą jak świetlówki, reflektory i szyby rozjarzają się, soczewki od razu.
+ */
+export function k7HallPowerGain(kind, x, z, t, P = K7_HALL_POWER) {
+  if (typeof t !== 'number' || !(t === t)) return 1;
+  if (t < 0) return 0;
+  const u = t - k7HallPowerOnAt(kind, x, z, P);
+  if (u <= 0) return 0;
+  if (kind === 'spot' || kind === 'glow') {
+    const r = Math.min(1, u / P.ramp);
+    return r * r * (3 - 2 * r);
+  }
+  if (kind === 'beacon' || u >= P.flicker) return 1;
+  const h = hash12(Math.floor(t * P.flickRate) * 7.31 + Math.floor(x / P.cell), Math.floor(z / P.cell) + 911);
+  return h < 0.55 * (1 - u / P.flicker) ? P.flickFloor : 1;
+}
+
+/**
+ * Słońce pod dachem hali przy zasilaniu (0 — pełne, 1 — brak): wnętrze hali w grze oświetla słońce, jakby dachu nie
+ * było (kamera widzi halę przez wycięty dach), więc ciemna hala w dzień byłaby jasna. Na czas ciemności i zapalania
+ * słońce pod dachem gaśnie (pokład hali — shader K-7, kadłuby w hali — pole maski słońca, k7HallSunField.js) i wraca
+ * razem z lampami i reflektorami: pełne od początku lamp, zero po ostatnim reflektorze. NaN — praca: 0.
+ */
+export function k7HallSunDark(t, P = K7_HALL_POWER) {
+  if (typeof t !== 'number' || !(t === t)) return 0;
+  if (t < 0) return 1;
+  const a = P.lamp[0], b = P.spot[0] + P.spot[1] + P.jitter + P.ramp;
+  const u = Math.min(1, Math.max(0, (t - a) / (b - a)));
+  return 1 - u * u * (3 - 2 * u);
+}
+
 /** Zegar migania: czas ściany [s] zawinięty (float32 w shaderze trzyma ~0,5 ms). */
 export function k7BeaconClock(nowMs) {
   return ((Number(nowMs) || 0) * 0.001) % K7_BEACON_WRAP;

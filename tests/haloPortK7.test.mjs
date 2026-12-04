@@ -260,7 +260,7 @@ test('scena K-7: nic nad kamerą gry przy zoomie 3,2, pokład pod płaszczyzną 
   assert.ok(k7HeightToZ(0) < -100, 'pokład hali pod płaszczyzną lotu');
   assert.ok(s.labels.length > 50 && s.fuel.length === 8 && s.clamps.length === 4, 'słupki paliwowe z ramionami i zamki pola');
   assert.ok(!s.groups.some((g) => /bridge|trolley|spreader|jaw|cables/.test(g.kind)), 'bez suwnic');
-  assert.ok(s.groups.length + 1 <= 40, `grupy ruchome ${s.groups.length} (MAX_GROUPS 40)`);
+  assert.ok(s.groups.length + 1 <= 44, `grupy ruchome ${s.groups.length} (MAX_GROUPS 44)`);
 });
 
 test('scena K-7: nad otworami bram (nad płaszczyzną lotu) tylko zestaw FG — okręt w bramie jest POD nadprożem', () => {

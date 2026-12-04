@@ -2,6 +2,8 @@
 paths:
   - "src/3d/haloRing/haloPortK7*.js"
   - "src/game/k7BerthService.js"
+  - "src/game/k7BerthFit.js"
+  - "scripts/webgpu/hala-start-gra.mjs"
   - "dema/dok-k7-webgpu.html"
   - "scripts/blender/k7/**"
 ---
@@ -33,11 +35,13 @@ paths:
   i zajętości), hala mnoży nim moc reflektora ściany tylnej — opis w regule `pyl-hal-k7`, „REFLEKTORY PODEJŚCIA”. Nowy
   pisarz zajętości stanowiska (`occupied` / `reserved`) zapala reflektor sam (cel poziomu).
 
+- DOPASOWANIE STANOWISKA DO KADŁUBA (prośba użytkownika 2026-12-04: „jak gracz siedzi w Bellatorze, to slot jest dla Atlasa — chwytaki doku trzymają powietrze”): wlewy `K7_ATLAS_FUEL_PORTS` i rozstaw zamków pola są dla Atlasa — przy innym kadłubie złączki wisiały przed dziobem, a płyty zamków stały obok burt. Gra liczy dopasowanie z MASKI kadłuba gracza (`src/game/k7BerthFit.js`, `hullFootprint` — żywe komórki siatki belek) w układzie huba hali, co klatkę w `HaloRingWorld.frame` (`_fitBerths`) dla stanowiska capital w obsłudze (zamki, ramiona albo rygle > 0) z graczem na nim (środek ≤ `across` / `along` od środka stanowiska); pamięć — maska, położenie, kurs. Wynik to POLA POZY obsługi (`K7_BERTH_FIT_KEYS`; NaN — brak: rozstaw i wlewy stanowiska): `cx0 … cx1`, `cz0 … cz1` — zasięg kadłuba w poprzek / wzdłuż, `fx0, fz0` / `fx1, fz1` — wlew dla słupka po stronie −1 / +1: żywy teksel maski z czterema sąsiadami (złączka na pancerzu, nie na krawędzi ani w szczelinie rozwidlonego dziobu flagowca), po stronie słupka, w odległości od barku `reachMin` 280 … `reachMax` 550 j. (człony 300 + 280), najbliżej `reachPref` 470; poza zasięgiem — najbliższy. Pola idą z pozą wszędzie: blok `ring` migawki (`POSE_KEYS`), blok obsługi wejścia pyłu hal (`HALL_DUST_SERVICE.fx0 … fz1` — para złączki). RAMIĘ: `k7FuelRetarget(g, x, z)` (`haloPortK7Fuel.js`) przelicza IK nad nowym wlewem (`g.port`, `q1w`, `q2w`, `dq1`; NaN albo (0, 0) — wlew stanowiska `g.port0`), woła je `stepK7FuelRig` z pozy (`k7FuelPosePort`) i źródła gazu (`writeHallGasSources`); zmiana wlewu budzi przewód i układa go od nowa. ZAMKI POLA: każda burta stanowiska to osobna grupa ruchoma (`buildClampPads` — `K7_CLAMP_PADS`, `MAX_GROUPS` 44: 8 słupków × 4 + 4 stanowiska × 2 burty + 0); `k7ClampMatrix` (`haloPortK7.js`) z pozy: płyta burty listwą statusu przy burcie (+10 j. na zewnątrz, płyta do połowy pod kadłubem), cztery płyty rozłożone na długość kadłuba wokół jego środka (skala wzdłuż osi stanowiska, 0,25 … 1), dojazd z pozą `clamp`. Fabuła stawia krótszy okręt bliżej słupków (reguła `fabula`, „OKRĘT KRÓTSZY NIŻ ATLAS W DOKU”) — automat gry swobodnej nie przesuwa okrętu: krótki okręt zaparkowany na środku pola dostaje najbliższy możliwy wlew. Testy `tests/k7HallStart.test.mjs`, w grze `node scripts/webgpu/hala-start-gra.mjs --zoom 0.6 --kadlub battleship`.
+
 - GEOMETRIA (`K7_FUEL_STATION` — jedno źródło brył, kolizji i fizyki): cokół z kolumną (kolizja `FUEL PEDESTAL`), bęben
   przewodu na licu ku stanowisku, obrotnica barku; człony 300 / 280 j. na wysokościach 330 / 300 K-7 (nad płaszczyzną lotu
   — nie kolidują z kadłubem), łokieć ku bramie (`elbowSide`); wlewy Atlasa `K7_ATLAS_FUEL_PORTS` (0,36 długości od
   środka, 0,13 szerokości od osi — w obrysie przy obu kierunkach postoju). Bryły: `buildFuelStation` (grupy: człon 1,
-  człon 2, trzon wysięgnika, złączka) i `buildClampPads` w `haloPortK7Build.js`; grupy ruchome ≤ 40 (`MAX_GROUPS`).
+  człon 2, trzon wysięgnika, złączka) i `buildClampPads` w `haloPortK7Build.js`; grupy ruchome ≤ 44 (`MAX_GROUPS`).
 
 - FIZYKA (`haloPortK7Fuel.js`, czysty, testy `tests/k7Fuel.test.mjs`): przeguby i wysięgnik nadążają za pozą jak napęd
   z masą (sprężyna z tłumieniem), interpolacja w przestrzeni przegubów (końcówka idzie łukiem); złączka wisi na linie

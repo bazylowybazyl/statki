@@ -35,6 +35,8 @@ import { HALO_RING_PLANETS, haloGameToLocal } from '../../game/haloRingPlanets.j
 import { WARP_RING_LENS } from '../warp/worldLens.js';
 import { cameraRoll, cameraTilt, rolledHalfExtents } from '../viewRoll.js';
 import { RoofCover } from '../roofCover.js';
+import { k7HallSunDark } from './haloPortK7Lights.js';
+import { K7HallSunField } from './k7HallSunField.js';
 
 const _zAxis = new THREE.Vector3(0, 0, 1);
 const _qRot = new THREE.Quaternion();
@@ -138,7 +140,7 @@ export class HaloRingGame {
     this._hubC = { x: 0, y: 0 };
     this._cut0 = { x: 0, y: 0, angle: 0, a: 0, b: 0, strength: 0 };
     this._cut1 = { x: 0, y: 0, angle: 0, a: 0, b: 0, strength: 0 };
-    this._hallOpts = { poses: null, berths: null, roofFade: 0, daylight: 1, clock: 0, gameDt: 0, hull: null };
+    this._hallOpts = { poses: null, berths: null, roofFade: 0, daylight: 1, clock: 0, gameDt: 0, hull: null, power: NaN };
     // obrys kadłuba gracza w hubie rysowanej hali (przewody paliwowe kładą się na kadłubie) — bufor bez alokacji
     this._hallHull = [];
     // Fabuła: { key: 'earth', hall: 0, roofFade: 0..1 (1 = dachu nie ma), cut: 0..1 } albo null (dach z kadłuba gracza).
@@ -388,6 +390,8 @@ export class HaloRingGame {
     const t0 = performance.now();
     const gameDt = Number.isFinite(opts.gameDt) ? Math.max(0, opts.gameDt) : dt;
     if (opts.quality) this.setQuality(opts.quality);
+    // słońce pod dachem hali przy zasilaniu hali (start gry) — ustawia _portVisuals; bez hali w zapalaniu pole znika
+    this._sunFieldSet = false;
     const target = Core3D.composerTarget;
     const vw = target?.width || this.renderer?.domElement?.width || 1920;
     const vh = target?.height || this.renderer?.domElement?.height || 1080;
@@ -482,6 +486,7 @@ export class HaloRingGame {
       this._portVisuals(e, dt, opts.ship || null, gameDt);
       if (!lensOn) this._workLights(e, cx, cy, halfW, halfH);
     }
+    if (!this._sunFieldSet && this._sunField) this._sunField.release();
     this.stats.visible = visible;
     this.stats.updateMs = performance.now() - t0;
   }
@@ -613,6 +618,17 @@ export class HaloRingGame {
       opts.poses = owner?.poses || null;
       // stanowiska hali w rejestrze: poziom reflektorów podejścia (`approachLight` — automat obsługi stanowisk)
       opts.berths = owner?.layout?.berths || null;
+      // zasilanie hali (start gry: ciemna hala zapala się po kolei) — stan gry w rejestrze (`powerT`, NaN — praca)
+      opts.power = owner && typeof owner.powerT === 'number' ? owner.powerT : NaN;
+      // ciemna hala w dzień: słońce pod dachem gaśnie też na kadłubach w hali (pole maski słońca, k7HallSunField.js)
+      if (opts.power === opts.power) {
+        const dark = k7HallSunDark(opts.power);
+        if (dark > 0.001) {
+          if (!this._sunField) this._sunField = new K7HallSunField();
+          this._sunField.update(e.place, owner.frame, owner.layout, dark);
+          this._sunFieldSet = true;
+        }
+      }
       // ramiona i przewody w czasie gry (pauza i sceny fabuły — stoją), obrys kadłuba gracza w hubie TEJ hali
       opts.gameDt = gameDt;
       opts.hull = hull && owner?.inv ? this._hullInHall(hull, owner.inv) : null;

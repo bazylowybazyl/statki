@@ -36,15 +36,17 @@ import { teksturaObiektu, teksturaZastepcza } from '../tsl/teksturaObiektu.js';
 import { HALO_PI, haloHash12, haloRingTSL } from './haloRingTSL.js';
 import { haloNodeMaterial, haloQrot } from './haloRingMegastructure.js';
 import { K7_ABOVE_SCALE, K7_FUEL_STATION, K7_STOWED_POSE, k7Frame, k7HeightToZ, k7Phase } from './haloPortK7Layout.js';
-import { K7_INSTANCE_STRIDE, K7_MAT, buildK7Scene } from './haloPortK7Build.js';
+import { K7_CLAMP_PADS, K7_INSTANCE_STRIDE, K7_MAT, buildK7Scene } from './haloPortK7Build.js';
 import { haloFrameToFrame, haloXfPoint } from './haloPortBays.js';
 import { resolveHaloProfile } from './haloRingProfiles.js';
-import { K7_BEACON, K7_BEACON_LOOK, K7_VENT_DUR, K7_VENT_WARN, k7ApproachSpotGain } from './haloPortK7Lights.js';
+import { K7_BEACON, K7_BEACON_LOOK, K7_HALL_POWER, K7_VENT_DUR, K7_VENT_WARN, k7ApproachSpotGain, k7HallPowerGain, k7HallSunDark } from './haloPortK7Lights.js';
 import { K7_HOSE_NODES, createK7FuelRig, stepK7FuelRig } from './haloPortK7Fuel.js';
 import { K7_GLB_TAGS, K7_GLB_TUNE, acquireK7GlbGeometry, k7GlbData, releaseK7GlbGeometry } from './haloPortK7Glb.js';
 import { zbierzZakres } from '../zakresyWysylki.js';
 
-const MAX_GROUPS = 40;   // 8 słupków paliwowych × 4 grupy (człony ramienia, wysięgnik, złączka) + 4 zamki pola + grupa 0
+const MAX_GROUPS = 44;   // 8 słupków paliwowych × 4 grupy (człony ramienia, wysięgnik, złączka) + 4 stanowiska × 2 burty zamków pola + grupa 0
+/** Grupy ruchome hali (macierze i emisja per hala w tablicach `k7Groups` / `k7Surf`). */
+export const K7_MAX_GROUPS = MAX_GROUPS;
 const MAX_LAMPS = 16;    // lampy hali (8, haloPortK7Lights.js) + po trzy nad każdą z 2 zatok kompleksu (pasy MEGA, grzebień)
 const HOSE_RINGS = 72;   // przekrojów rury na przewód (próbkowanie liny po długości łuku)
 const HOSE_SIDES = 10;   // wierzchołków w przekroju
@@ -103,6 +105,27 @@ function packK7Groups(frame, node) {
   if (!mats || !out || typeof out.length !== 'number') return undefined; // budowa (bez klatki)
   for (let i = 0; i < MAX_GROUPS; i++) out.set(mats[i].elements, i * 16);
   return undefined;
+}
+
+/**
+ * Macierz grupy zamków pola jednej burty stanowiska (`cl` — rekord z buildClampPads: x, z środka stanowiska): bez
+ * dopasowania — jednostkowa (rozstaw Atlasa); z dopasowaniem (pola pozy `cx0 … cz1` — zasięg kadłuba w hubie,
+ * src/game/k7BerthFit.js) płyty burty stoją listwą statusu przy burcie (płyta do połowy pod kadłubem), a cztery płyty
+ * rozkładają się na długość kadłuba wokół jego środka (skala wzdłuż osi stanowiska). `c` — poza `clamp` (0…1): płyty
+ * dojeżdżają do kadłuba w czasie zamykania zamków.
+ */
+export function k7ClampMatrix(m, cl, side, pose, c) {
+  const x0 = Number(pose && pose.cx0), x1 = Number(pose && pose.cx1);
+  const z0 = Number(pose && pose.cz0), z1 = Number(pose && pose.cz1);
+  if (!(x1 >= x0) || !(z1 >= z0) || !(c > 0)) return m.identity();
+  const P = K7_CLAMP_PADS;
+  const edge = side < 0 ? x0 : x1;
+  const dx = edge + side * 10 - (cl.x + side * P.across);
+  const half = P.dz[P.dz.length - 1] + P.len * 0.5;
+  const kz = Math.min(1, Math.max(0.25, ((z1 - z0) * 0.5 * 0.9) / half));
+  const k = 1 + (kz - 1) * c;
+  const dz = ((z0 + z1) * 0.5 - cl.z) * c;
+  return m.makeScale(1, 1, k).setPosition(dx * c, 0, cl.z * (1 - k) + dz);
 }
 
 // wektor (Vector3 / Vector4) do slotu vec4 tablicy (bez domknięć — wołane przy każdym rysowaniu hali)
@@ -205,6 +228,9 @@ export function k7Graphs(u) {
   // wartości hali (per obiekt)
   const hub = perObject(new THREE.Matrix4(), 'uHub');
   const hallLights = perObject(new THREE.Vector4(), 'uHallLights');
+  // zasilanie hali (start gry — ciemna hala zapala się po kolei): x = 1 w czasie zapalania / ciemności (0 — praca),
+  // y — sekundy od początku zapalania (< 0 — ciemna); zera = praca (pułapka 46)
+  const hallPower = perObject(new THREE.Vector4(), 'uHallPower');
   const roofOpacity = perObject(1, 'uRoofOpacity');
   const groups = uniformArray(Array.from({ length: MAX_GROUPS * 4 }, () => new THREE.Vector4()), 'vec4').setName(K7_GROUPS_BLOCK);
   groups.onObjectUpdate(packK7Groups);
@@ -218,6 +244,36 @@ export function k7Graphs(u) {
     return i.lessThan(K7_PAL_SIZE).select(surf.element(int(S.pal).add(min(i, int(K7_PAL_SIZE - 1)))).xyz, vec3(0.02, 0.022, 0.025));
   };
   const k7Emit = (m) => surf.element(int(S.k7Emit).add(int(clamp(floor(m.add(0.5)).sub(14.0), 0.0, 4.0)))).xyz;
+
+  // ZASILANIE HALI — lustro TSL `k7HallPowerGain` (haloPortK7Lights.js, K7_HALL_POWER — te same stałe i hasz komórki):
+  // jasność 0…1 światła rodzaju `kind` ('emit' — listwy i panele, migoczą jak świetlówki; 'glow' — szyby, rozjarzają
+  // się; 'beacon' — soczewki, od razu) w punkcie huba; poza zapalaniem (uHallPower.x = 0) — 1.
+  const PW = K7_HALL_POWER;
+  const k7HallPowerTSL = (kind, hubP) => {
+    const k = PW[kind];
+    const t = hallPower.y;
+    const cell = floor(vec2(hubP.x, hubP.z).div(PW.cell)).toVar();
+    const u = clamp(hubP.z.sub(PW.zBack).div(PW.zFront - PW.zBack), 0.0, 1.0);
+    const du = t.sub(float(k[0]).add(u.mul(k[1])).add(haloHash12(cell).mul(PW.jitter))).toVar();
+    let g;
+    if (kind === 'glow') {
+      const r = clamp(du.div(PW.ramp), 0.0, 1.0);
+      g = r.mul(r).mul(float(3.0).sub(r.mul(2.0)));
+    } else if (kind === 'beacon') {
+      g = step(0.0, du);
+    } else {
+      const h = haloHash12(vec2(floor(t.mul(PW.flickRate)).mul(7.31).add(cell.x), cell.y.add(911.0)));
+      const dim = step(h, float(0.55).mul(float(1.0).sub(clamp(du.div(PW.flicker), 0.0, 1.0)))).mul(step(du, PW.flicker));
+      g = step(0.0, du).mul(mix(float(1.0), float(PW.flickFloor), dim));
+    }
+    return mix(float(1.0), g, hallPower.x);
+  };
+  // 1 we wnętrzu hali (obrys K7_HALL_POWER: zwężenie ku bramie, miękki brzeg), 0 na zewnątrz — tam słońce nie gaśnie
+  const k7HallInside = (hubP) => {
+    const hw = mix(float(PW.halfWidth), float(PW.frontHalfWidth), clamp(hubP.z.sub(PW.bodyEndZ).div(PW.zFront - PW.bodyEndZ), 0.0, 1.0));
+    const d = max(abs(hubP.x).sub(hw), max(float(PW.zBack).sub(hubP.z), hubP.z.sub(PW.zFront)));
+    return float(1.0).sub(smoothstep(-PW.feather, 0.0, d));
+  };
 
   // Płyty jak tekstura K-7: 3 × 4 płyty na kafel 260 j. (pokład 4 × 4), jaśniejsza
   // krawędź od góry-lewej, ciemna spoina, śruby w narożnikach, zacieki (dawne k7Plates;
@@ -337,7 +393,8 @@ export function k7Graphs(u) {
       metal.assign(mix(0.1, metal, cover));
     }
     const coverMix = (lit, own) => (cover ? mix(lit, own, cover) : own);
-    const sunVis = H.haloSunVisibility(p.add(N.mul(2.0)), L).toVar();
+    // słońce pod dachem hali gaśnie przy zasilaniu hali (start gry: ciemna hala — uHallPower.z, k7HallSunDark)
+    const sunVis = H.haloSunVisibility(p.add(N.mul(2.0)), L).mul(float(1.0).sub(hallPower.z.mul(k7HallInside(v.hub)))).toVar();
     const NdL = max(dot(N, L), 0.0).toVar();
     const NdV = max(dot(N, V), 1e-3).toVar();
     const Hv = normalize(L.add(V)).toVar();
@@ -366,11 +423,15 @@ export function k7Graphs(u) {
     // odbicie otoczenia: kosmos czarny, planeta poniżej
     color.addAssign(F0.mul(float(0.02).add(float(0.05).mul(float(1.0).sub(max(N.z, 0.0))))).mul(float(1.0).sub(rough)));
     If(inRange(m, 13.5, 18.5), () => {
-      color.assign(coverMix(color, k7Emit(m).mul(float(0.85).add(float(0.15).mul(sin(hallLights.z.mul(2.0).add(v.hub.x.mul(0.01))))))));
+      // listwy i panele świecą z zasilaniem hali (start gry: ciemna hala zapala się po kolei)
+      const pw = k7HallPowerTSL('emit', v.hub);
+      color.assign(coverMix(color, k7Emit(m).mul(float(0.85).add(float(0.15).mul(sin(hallLights.z.mul(2.0).add(v.hub.x.mul(0.01)))))).mul(pw)));
     });
-    If(inRange(m, 18.5, 19.5), () => { color.assign(coverMix(color, surf.element(int(S.emit).add(int(group.add(0.5)))).xyz)); });
+    // emisja grup (listwy zamków pola, złączki) — też z zasilaniem hali (ciemna hala: zgaszone)
+    If(inRange(m, 18.5, 19.5), () => { color.assign(coverMix(color, surf.element(int(S.emit).add(int(group.add(0.5)))).xyz.mul(k7HallPowerTSL('emit', v.hub)))); });
     If(inRange(m, 10.5, 11.5), () => {
-      const glow = surf.element(S.glow).xyz.add(surf.element(S.glow + 1).xyz.mul(float(0.3).add(float(0.7).mul(float(1.0).sub(hallLights.y)))));
+      const glow = surf.element(S.glow).xyz.add(surf.element(S.glow + 1).xyz.mul(float(0.3).add(float(0.7).mul(float(1.0).sub(hallLights.y)))))
+        .mul(k7HallPowerTSL('glow', v.hub));
       color.addAssign(cover ? glow.mul(cover) : glow);
     });
     return max(color, vec3(0.0));
@@ -454,7 +515,7 @@ export function k7Graphs(u) {
     // soczewka światła hali: emisja z kodu migania (haloPortK7Lights.js), zgaszona — ciemne szkło w barwie światła
     const blink = vec3(vi.blink).toVar();
     If(blink.x.greaterThan(0.5), () => {
-      const lvl = k7BeaconLevelTSL(blink.x, hallLights.w, blink.y, blink.z);
+      const lvl = k7BeaconLevelTSL(blink.x, hallLights.w, blink.y, blink.z).mul(k7HallPowerTSL('beacon', vi.hub));
       c.assign(k7BeaconColorTSL(blink.x).mul(float(0.012).add(lvl)));
     });
     return vec4(c, roofOpacity);
@@ -503,7 +564,7 @@ export function k7Graphs(u) {
     If(a.lessThan(0.02), () => { Discard(); });
     const N = normalize(vl.n).toVar();
     const ring = vec3(vl.ring).toVar();
-    const sunVis = H.haloSunVisibility(ring.add(N.mul(2.0)), U.uSunDir).toVar();
+    const sunVis = H.haloSunVisibility(ring.add(N.mul(2.0)), U.uSunDir).mul(float(1.0).sub(hallPower.z)).toVar();
     const NdL = max(dot(N, U.uSunDir), 0.0);
     const amb = vec3(0.05, 0.056, 0.066).add(H.haloPlanetshine(ring, N));
     const col = vec3(vColor).mul(U.uSunColor.mul(sunVis).mul(NdL).add(amb)).mul(0.9).toVar();
@@ -529,7 +590,7 @@ export function k7Graphs(u) {
     const rib = step(0.75, fract(uvh.y.mul(16.0)));
     const braid = step(0.9, fract(uvh.x.add(uvh.y.mul(2.0)).mul(16.0)));
     const albedo = vec3(...hoseColor).mul(mix(1.0, 0.45, rib)).mul(mix(1.0, 1.2, braid)).mul(0.8).toVar();
-    const sunVis = H.haloSunVisibility(ring.add(N.mul(2.0)), U.uSunDir).toVar();
+    const sunVis = H.haloSunVisibility(ring.add(N.mul(2.0)), U.uSunDir).mul(float(1.0).sub(hallPower.z)).toVar();
     const NdL = max(dot(N, U.uSunDir), 0.0);
     const Hv = normalize(U.uSunDir.add(V));
     const spec = pow(max(dot(N, Hv), 0.0), 24.0).mul(0.08).toVar();
@@ -827,16 +888,24 @@ export class HaloPortK7 {
     const spots = Array.from({ length: MAX_SPOTS * 3 }, () => new THREE.Vector4(0, 0, 0, 0));
     // reflektory podejścia stanowisk (berthId): barwa bazowa × k7ApproachSpotGain(poziom podejścia) — update()
     this._spotBerth = [];
+    // wszystkie reflektory: barwa bazowa × mnożnik podejścia (stanowisko) × zasilanie hali (start gry) — _writeSpots
+    this._spots = [];
     rig.spots.slice(0, MAX_SPOTS).forEach((sp, i) => {
       spots[i * 3].set(sp.x, k7HeightToZ(sp.y), sp.z, sp.range);
       spots[i * 3 + 1].set(sp.dir[0], sp.dir[1], sp.dir[2], sp.cosOuter);
       spots[i * 3 + 2].set(sp.color[0] * sp.intensity * K7_SPOT_DECK_GAIN, sp.color[1] * sp.intensity * K7_SPOT_DECK_GAIN,
         sp.color[2] * sp.intensity * K7_SPOT_DECK_GAIN, sp.cosInner);
+      const c = spots[i * 3 + 2];
+      let berth = -1;
       if (sp.berthId) {
-        const c = spots[i * 3 + 2];
+        berth = this._spotBerth.length;
         this._spotBerth.push({ slot: i * 3 + 2, id: sp.berthId, at: -1, r: c.x, g: c.y, b: c.z, gain: 1 });
       }
+      this._spots.push({ slot: i * 3 + 2, x: sp.x, z: sp.z, r: c.x, g: c.y, b: c.z, berth, gain: 1 });
     });
+    // zasilanie hali: NaN — praca; lampy (typ w .w; 0 — zgaszona) i reflektory gasną i zapalają się po kolei
+    this._powerT = NaN;
+    this._lampType = null;
     const q = {};
     for (const { layout: bl, xf } of this.bays) {
       const zc = (bl.backZ + bl.openZ) * 0.5;
@@ -849,6 +918,7 @@ export class HaloPortK7 {
       haloXfPoint(xf, bl.aisle.x, zc + 200, q);
       lamps[li++].set(q.x, ly, q.z, 2);
     }
+    this._lampType = lamps.map((v) => v.w);
     const groupMats = Array.from({ length: MAX_GROUPS }, () => new THREE.Matrix4());
     const groupEmit = Array.from({ length: MAX_GROUPS }, () => new THREE.Vector3(1.2, 0.7, 0.28));
     this.k7Uniforms = {
@@ -857,6 +927,7 @@ export class HaloPortK7 {
       uGroupEmit: { value: groupEmit },
       uRoofOpacity: { value: 1 },
       uHallLights: { value: new THREE.Vector4(0.22, 1, 0, 0) },
+      uHallPower: { value: new THREE.Vector4(0, 0, 0, 0) },
       uLamps: { value: lamps },
       uK7Spots: { value: spots },
       uK7Pal: { value: [] },
@@ -867,7 +938,9 @@ export class HaloPortK7 {
     this.k7Uniforms.uK7Pal.value = kp.pal.map((c) => new THREE.Vector3(...c));
     this.k7Uniforms.uK7Emit.value = kp.emit.map((c) => new THREE.Vector3(...c));
     this.k7Uniforms.uK7Glow.value = kp.glow.map((c) => new THREE.Vector3(...c));
-    this.roofUniforms = { ...this.k7Uniforms, uRoofOpacity: { value: 1 } };
+    // dach (zewnątrz hali) świeci zawsze — zasilanie hali na starcie gry gasi tylko wnętrze (dach przechodzi z lotu intro
+    // z menu zapalony, bez przeskoku)
+    this.roofUniforms = { ...this.k7Uniforms, uRoofOpacity: { value: 1 }, uHallPower: { value: new THREE.Vector4(0, 0, 0, 0) } };
     const common = { ...uniforms, ...this.k7Uniforms };
     const commonRoof = { ...uniforms, ...this.roofUniforms };
 
@@ -1142,11 +1215,16 @@ export class HaloPortK7 {
         else e.set(0.3, 1.12, 1.28);
       } else e.set(1.28, 0.78, 0.3);
     }
-    // zamki pola: listwy gasną (ciemny turkus) albo świecą, gdy zamki trzymają statek
+    // zamki pola: listwy gasną (ciemny turkus) albo świecą, gdy zamki trzymają statek; płyty dosuwają się do burt
+    // kadłuba na stanowisku i rozkładają na jego długość (dopasowanie z pozy — k7BerthFit.js)
     for (const cl of this.scene.clamps) {
       const pose = this._pose.get(cl.berthId) || K7_STOWED_POSE;
       const c = Math.min(1, Math.max(0, Number(pose.clamp) || 0));
-      emit[cl.group].set(0.015 + 0.16 * c, 0.05 + 0.85 * c, 0.07 + 1.2 * c);
+      for (let k = 0; k < cl.groups.length; k++) {
+        const g = cl.groups[k];
+        emit[g].set(0.015 + 0.16 * c, 0.05 + 0.85 * c, 0.07 + 1.2 * c);
+        k7ClampMatrix(mats[g], cl, k === 0 ? -1 : 1, pose, c);
+      }
     }
   }
 
@@ -1303,7 +1381,6 @@ export class HaloPortK7 {
    * (uK7Spots), bez zmiany grafu i liczby reflektorów.
    */
   setApproachLights(berths) {
-    const spots = this.k7Uniforms.uK7Spots.value;
     for (let k = 0; k < this._spotBerth.length; k++) {
       const s = this._spotBerth[k];
       let b = berths && s.at >= 0 && s.at < berths.length ? berths[s.at] : null;
@@ -1312,7 +1389,18 @@ export class HaloPortK7 {
         b = null;
         if (berths) for (let j = 0; j < berths.length; j++) if (berths[j] && berths[j].id === s.id) { s.at = j; b = berths[j]; break; }
       }
-      const gain = k7ApproachSpotGain(b ? b.approachLight : NaN);
+      s.gain = k7ApproachSpotGain(b ? b.approachLight : NaN);
+    }
+    this._writeSpots();
+  }
+
+  // Moc reflektorów na pokładzie: barwa bazowa × mnożnik podejścia (reflektor stanowiska) × zasilanie hali.
+  _writeSpots() {
+    const spots = this.k7Uniforms.uK7Spots.value;
+    const t = this._powerT;
+    for (let k = 0; k < this._spots.length; k++) {
+      const s = this._spots[k];
+      const gain = (s.berth >= 0 ? this._spotBerth[s.berth].gain : 1) * k7HallPowerGain('spot', s.x, s.z, t);
       if (gain === s.gain) continue;
       s.gain = gain;
       spots[s.slot].x = s.r * gain;
@@ -1321,14 +1409,40 @@ export class HaloPortK7 {
     }
   }
 
+  /**
+   * ZASILANIE HALI (start gry — prośba użytkownika 2026-12-04: „halę pokażemy ciemną, wszystkie światła wyłączone,
+   * po czym włączymy wszystko po kolei”): stan `t` z rejestru świata ringów (`hall.powerT`: NaN — praca, < 0 — ciemna,
+   * ≥ 0 — sekundy zapalania). Lampy (zgaszona — typ 0 w uLamps.w; świetlówka migocze) i reflektory (rozjarzanie) —
+   * tu; listwy, szyby i soczewki — shader (uHallPower, k7HallPowerTSL). Harmonogram: haloPortK7Lights.js.
+   */
+  setHallPower(t) {
+    const pw = typeof t === 'number' && t === t ? t : NaN;
+    const was = this._powerT;
+    if (pw === was || (pw !== pw && was !== was)) return;
+    this._powerT = pw;
+    const hp = this.k7Uniforms.uHallPower.value;
+    hp.x = pw === pw ? 1 : 0;
+    hp.y = pw === pw ? pw : 0;
+    hp.z = k7HallSunDark(pw);
+    const lamps = this.k7Uniforms.uLamps.value;
+    for (let i = 0; i < lamps.length; i++) {
+      const type = this._lampType[i];
+      if (!(type > 0.5)) continue;
+      lamps[i].w = k7HallPowerGain('lamp', lamps[i].x, lamps[i].z, pw) > 0.5 ? type : 0;
+    }
+    this._writeSpots();
+  }
+
   // roofFade: 0 = dach nieprzezroczysty, 1 = statek w hali (dach znika)
   // clock — zegar migania świateł hali (k7BeaconClock; ten sam dostaje siatka świateł pyłu hali)
   // gameDt — czas gry klatki dla obsługi paliwowej (ramiona, przewody; pauza i sceny = 0; domyślnie dt),
   // hull — obrys kadłuba statku w hubie TEJ hali (punkty { x, z }; przewody kładą się na nim) albo null,
-  // berths — stanowiska hali w rejestrze (reflektory podejścia: `approachLight`) albo null (pełna moc)
-  update(dt, { poses = null, berths = null, roofFade = 0, daylight = 1, clock = null, gameDt = null, hull = null } = {}) {
+  // berths — stanowiska hali w rejestrze (reflektory podejścia: `approachLight`) albo null (pełna moc),
+  // power — zasilanie hali z rejestru (`hall.powerT`: NaN — praca, < 0 — ciemna, ≥ 0 — sekundy zapalania)
+  update(dt, { poses = null, berths = null, roofFade = 0, daylight = 1, clock = null, gameDt = null, hull = null, power = NaN } = {}) {
     this.time += dt;
     if (poses) this.setServicePoses(poses);
+    this.setHallPower(power);
     this.setApproachLights(berths);
     stepK7FuelRig(this.fuelRig, Number.isFinite(gameDt) ? Math.max(0, gameDt) : dt, this._pose, hull);
     this._updateGroups();

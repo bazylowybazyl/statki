@@ -207,7 +207,7 @@ test('port bez udawanego życia: wszystkie stanowiska wolne, bez statków NPC w 
   assert.ok(s.plates.length <= 12, `wielokąty sceny: ${s.plates.length}`);
 });
 
-test('scena kompleksu: stanowiska zatok w tych samych instancjach co hala (lampki, napisy, grupy ≤ 40)', async () => {
+test('scena kompleksu: stanowiska zatok w tych samych instancjach co hala (lampki, napisy, grupy ≤ K7_MAX_GROUPS)', async () => {
   const { buildK7Scene } = await import('../src/3d/haloRing/haloPortK7Build.js');
   const f = k7Frame(ring, haloPortComplexAngles()[0]);
   const l = createK7Layout();
@@ -216,7 +216,8 @@ test('scena kompleksu: stanowiska zatok w tych samych instancjach co hala (lampk
   const ids = new Set(s.lamps.map((v) => v.berthId));
   for (const b of [...l.berths, ...bays.flatMap((v) => v.layout.berths)]) assert.ok(ids.has(b.id), `brak lampki ${b.id}`);
   assert.equal(s.lamps.length, 28 + 2 * 14);
-  assert.ok(s.groups.length + 1 <= 40, `grupy ruchome ${s.groups.length}`);
+  const { K7_MAX_GROUPS } = await import('../src/3d/haloRing/haloPortK7.js');
+  assert.ok(s.groups.length + 1 <= K7_MAX_GROUPS, `grupy ruchome ${s.groups.length}`);
   for (const b of bays.flatMap((v) => v.layout.berths)) assert.ok(s.labels.some((v) => v.text === b.id), `brak napisu ${b.id}`);
   // instancje zatok leżą w obrysie zatok (hub hali), pod płaszczyzną lotu pokładu
   const q = {};

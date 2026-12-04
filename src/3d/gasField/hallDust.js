@@ -25,10 +25,10 @@ import { EngineFrame } from '../engineFrame.js';
 import { engineSmokeFlow } from '../../game/engineIgnition.js';
 import { fxNoise } from '../fx/noise.js';
 import { createK7Layout, k7ForceFieldList, k7HeightToZ } from '../haloRing/haloPortK7Layout.js';
-import { K7_BEACON, K7_BEACON_GRID, K7_BEACON_LOOK, k7ApproachSpotGain, k7BeaconLevel, k7LightRig } from '../haloRing/haloPortK7Lights.js';
+import { K7_BEACON, K7_BEACON_GRID, K7_BEACON_LOOK, K7_HALL_POWER, k7ApproachSpotGain, k7BeaconLevel, k7HallPowerGain, k7LightRig } from '../haloRing/haloPortK7Lights.js';
 import {
   HALL_DUST_IN, HALL_DUST_MASK, HALL_DUST_SERVICE, HALL_DUST_SHIP, hallBodyFieldSpan, hallBodyUniforms, hallDustDomain,
-  hallDomainDistance, rasterizeHallCells
+  hallDomainDistance, hallPowerFromInput, rasterizeHallCells
 } from './hallDustLayout.js';
 import { GasField2D, jetSourceIntegralCpu } from './gasField2D.js';
 import { GasFieldLayer } from './gasFieldLayer.js';
@@ -538,7 +538,10 @@ class HallDustSystem {
     const hx = (by * dx - bx * dy) / det;
     const hz = (ax * dy - ay * dx) / det;
     if (hallDomainDistance(dom, hx, hz) > 0) return 0;
-    return (T.lampBase + (Number(IN[I.lamps]) || 0)) / (T.lampBase + 1);
+    // zasilanie hali (start gry): przy ciemnej hali pod dachem nie ma światła lamp
+    const pw = hallPowerFromInput(IN[I.power]);
+    const lit = pw === pw ? Math.min(1, Math.max(0, (pw - K7_HALL_POWER.lamp[0]) / K7_HALL_POWER.lamp[1])) : 1;
+    return lit * (T.lampBase + (Number(IN[I.lamps]) || 0)) / (T.lampBase + 1);
   }
 
   /**
@@ -560,8 +563,11 @@ class HallDustSystem {
     const t = IN[I.clock];
     const n0 = grid.count;
     const lampK = T.lampGain * (T.lampBase + (Number(IN[I.lamps]) || 0));
+    // zasilanie hali (start gry — ciemna hala zapala się po kolei; harmonogram k7HallPowerGain jak shader hali)
+    const pw = hallPowerFromInput(IN[I.power]);
     for (const L of this.rig.lamps) {
-      const k = L.intensity * lampK;
+      const k = L.intensity * lampK * k7HallPowerGain('lamp', L.x, L.z, pw);
+      if (!(k > 0)) continue;
       grid.addWorld(p0x + L.x * ax + L.z * bx, p0y + L.x * ay + L.z * by, k7HeightToZ(L.y), L.range,
         L.color[0] * k, L.color[1] * k, L.color[2] * k, T.lampScatter);
     }
@@ -571,7 +577,9 @@ class HallDustSystem {
       const s = spots[si];
       // reflektor podejścia stanowiska: moc × poziom podejścia z bloku obsługi (ten sam mnożnik co pokład hali)
       const sb = this._spotBerth[si];
-      const k = s.intensity * spotK * (sb >= 0 ? k7ApproachSpotGain(IN[I.service + sb * HALL_DUST_SERVICE.stride + HALL_DUST_SERVICE.light]) : 1);
+      const k = s.intensity * spotK * (sb >= 0 ? k7ApproachSpotGain(IN[I.service + sb * HALL_DUST_SERVICE.stride + HALL_DUST_SERVICE.light]) : 1)
+        * k7HallPowerGain('spot', s.x, s.z, pw);
+      if (!(k > 0)) continue;
       const dx = s.dir[0], dz = s.dir[2];
       // oś: hala (x, z) → gra (liniowo), scena = (x, −y gry); pion = wysokość sceny
       const gx = dx * ax + dz * bx;
@@ -589,7 +597,7 @@ class HallDustSystem {
       if (bi >= 0) kind = IN[I.service + bi * S.stride + S.occupied] > 0.5 ? K7_BEACON.HOLD : K7_BEACON.CLEAR;
       const G = K7_BEACON_GRID[kind];
       if (!G) continue;
-      const lvl = k7BeaconLevel(kind, t, b.phase, b.period) * G.gain * bk;
+      const lvl = k7BeaconLevel(kind, t, b.phase, b.period) * G.gain * bk * k7HallPowerGain('beacon', b.x, b.z, pw);
       if (!(lvl > 0.03)) continue;
       const c = K7_BEACON_LOOK[kind].color;
       grid.addWorld(p0x + b.x * ax + b.z * bx, p0y + b.x * ay + b.z * by, k7HeightToZ(b.y) + 6, G.range,

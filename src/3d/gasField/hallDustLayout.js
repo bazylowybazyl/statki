@@ -26,7 +26,9 @@ export const HALL_DUST_SERVICE_BERTHS = 4;
  * wysięgnik ze złączką na wlewie (haloPortK7Layout.K7_SERVICE_KEYS), poziom reflektora podejścia stanowiska
  * (0…1 z automatu obsługi stanowisk — `approachLight`; NaN — pełna moc: haloPortK7Lights.k7ApproachSpotGain).
  */
-export const HALL_DUST_SERVICE = Object.freeze({ lock: 0, extension: 1, flow: 2, vent: 3, occupied: 4, seat: 5, light: 6, stride: 7 });
+// fx0, fz0 / fx1, fz1 — wlew na kadłubie stojącym na stanowisku dla słupka −1 / +1 (hub; NaN — wlew stanowiska;
+// src/game/k7BerthFit.js) — para złączki tam, gdzie ramię niesie ją do tego wlewu
+export const HALL_DUST_SERVICE = Object.freeze({ lock: 0, extension: 1, flow: 2, vent: 3, occupied: 4, seat: 5, light: 6, fx0: 7, fz0: 8, fx1: 9, fz1: 10, stride: 11 });
 
 /**
  * Maska OBRYSU kadłuba w rekordzie okrętu (src/game/hullFootprint.js — z żywych węzłów siatki belek): w × h
@@ -72,8 +74,22 @@ export const HALL_DUST_IN = Object.freeze({
   header: 16,
   stride: HALL_DUST_SHIP.stride,
   service: 16 + HALL_DUST_SHIP.stride * HALL_DUST_MAX_SHIPS,
-  size: 16 + HALL_DUST_SHIP.stride * HALL_DUST_MAX_SHIPS + HALL_DUST_SERVICE_BERTHS * HALL_DUST_SERVICE.stride
+  // zasilanie hali (start gry — ciemna hala zapala się po kolei): 0 — praca, −1 — ciemna, 1 + sekundy zapalania
+  // (rejestr `hall.powerT` — hallPowerToInput / hallPowerFromInput; zera = praca); za blokiem obsługi — nagłówek
+  // i rekordy okrętów zostają na dawnych miejscach
+  power: 16 + HALL_DUST_SHIP.stride * HALL_DUST_MAX_SHIPS + HALL_DUST_SERVICE_BERTHS * HALL_DUST_SERVICE.stride,
+  size: 17 + HALL_DUST_SHIP.stride * HALL_DUST_MAX_SHIPS + HALL_DUST_SERVICE_BERTHS * HALL_DUST_SERVICE.stride
 });
+
+/** Zasilanie hali z rejestru (`powerT`: NaN — praca, < 0 — ciemna, ≥ 0 — sekundy) → słowo wejścia (0 — praca). */
+export function hallPowerToInput(powerT) {
+  if (typeof powerT !== 'number' || !(powerT === powerT)) return 0;
+  return powerT < 0 ? -1 : powerT + 1;
+}
+/** Słowo wejścia → stan zasilania hali dla harmonogramu (k7HallPowerGain: NaN — praca). */
+export function hallPowerFromInput(v) {
+  return !(v === v) || v === 0 ? NaN : v < 0 ? -1 : v - 1;
+}
 
 /**
  * Uniformy kadłuba `s` dla pola gazu (gasField2D: bodyA, bodyB, bodyC — 12 liczb od `o`): kotwica [komórki

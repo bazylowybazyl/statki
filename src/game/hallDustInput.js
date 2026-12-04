@@ -9,7 +9,7 @@
 // referencji do encji).
 import {
   HALL_DUST_IN, HALL_DUST_MASK, HALL_DUST_MAX_SHIPS, HALL_DUST_SERVICE, HALL_DUST_SERVICE_BERTHS, HALL_DUST_SHIP,
-  hallDustDomain, hallDomainDistance
+  hallDustDomain, hallDomainDistance, hallPowerToInput
 } from '../3d/gasField/hallDustLayout.js';
 import { createK7Layout } from '../3d/haloRing/haloPortK7Layout.js';
 import { hullFootprint } from './hullFootprint.js';
@@ -91,6 +91,8 @@ export function packHallService(out, poses, berths = null) {
     out[o + S.vent] = p ? num(p.vent) : 0;
     out[o + S.occupied] = p && (num(p.clamp) > 0.5 || num(p.lock) > 0.5) ? 1 : 0;
     out[o + S.seat] = p ? num(p.seat) : 0;
+    out[o + S.fx0] = p ? num(p.fx0, NaN) : NaN; out[o + S.fz0] = p ? num(p.fz0, NaN) : NaN;
+    out[o + S.fx1] = p ? num(p.fx1, NaN) : NaN; out[o + S.fz1] = p ? num(p.fz1, NaN) : NaN;
     let light = NaN;
     if (berths) {
       // stanowiska capital stoją na początku układu K-7 (createK7Layout) — zwykle trafienie od razu
@@ -197,6 +199,7 @@ export function packHallDustFrame(out, o = {}) {
   out[I.active] = 1;
   out[I.hall] = key;
   out[I.lamps] = num(bestOwner.lampLevel, 0.22);
+  out[I.power] = hallPowerToInput(bestOwner.powerT);
   packHallService(out, bestOwner.poses, bestOwner.layout ? bestOwner.layout.berths : null);
   out[I.p0x] = _best.p0x; out[I.p0y] = _best.p0y;
   out[I.ax] = _best.ax; out[I.ay] = _best.ay;

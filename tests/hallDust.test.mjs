@@ -158,8 +158,10 @@ test('przekształcenie hala → gra: zgodne z ramką hali i układem ringu we ws
 test('wejście klatki: stały układ, hala przy kamerze, okręty w układzie hali, pauza = dt 0, limit 16 okrętów', () => {
   const I = HALL_DUST_IN;
   assert.equal(I.service, I.header + I.stride * HALL_DUST_MAX_SHIPS, 'blok obsługi za okrętami');
-  assert.equal(I.size, I.service + HALL_DUST_SERVICE_BERTHS * HALL_DUST_SERVICE.stride);
-  const keys = Object.entries(I).filter(([k]) => !['header', 'stride', 'size', 'service'].includes(k)).map(([, v]) => v);
+  // za blokiem obsługi: słowo zasilania hali (start gry — ciemna hala zapala się po kolei; nagłówek i okręty bez zmian)
+  assert.equal(I.power, I.service + HALL_DUST_SERVICE_BERTHS * HALL_DUST_SERVICE.stride, 'zasilanie hali za blokiem obsługi');
+  assert.equal(I.size, I.power + 1);
+  const keys = Object.entries(I).filter(([k]) => !['header', 'stride', 'size', 'service', 'power'].includes(k)).map(([, v]) => v);
   assert.equal(new Set(keys).size, keys.length, 'pola bez nakładania');
   assert.ok(Math.max(...keys) < I.header);
   const col = new HaloRingCollider({ id: 'earth', name: 'earth', x: 6123456.7, y: 4234567.8 });

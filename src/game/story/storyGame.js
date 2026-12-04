@@ -25,7 +25,7 @@ import { beltAmbushReached, planBeltAmbush } from './beltAmbush.js';
 import { createCloak, isCloakHidden } from '../cloak.js';
 import { K7_POSE_OWNER } from '../k7BerthService.js';
 import { ENGINE_OFF, igniteEngine, setEngineState } from '../engineIgnition.js';
-import { K7_SERVICE_UNDOCK, k7ServiceDisconnectPose, k7ServiceStep } from '../../3d/haloRing/haloPortK7Layout.js';
+import { K7_ATLAS, K7_SERVICE_UNDOCK, k7ServiceDisconnectPose, k7ServiceStep } from '../../3d/haloRing/haloPortK7Layout.js';
 import { MISSION01 } from './missions/mission01.js';
 import { CAMPAIGN_PHASES, runCampaign } from './campaign.js';
 
@@ -101,6 +101,10 @@ export const StoryGame = {
   REVEAL_VIEW_HEIGHT: 14500,  // j. świata w pionie kadru przy cięciu (hala 10 440 × 7 150 + zapas)
   REVEAL_SEC: 2.2,
   REVEAL_DELAY_SEC: 0.5,
+  DOCK_END_GAP: 60,       // okręt krótszy niż Atlas: koniec kadłuba tyle przed końcem Atlasa (od bramy)
+  // ciemna hala po otwarciu dachu, zanim zapalą się światła (czas klatki; zapalanie po kolei — haloPortK7Lights.js)
+  HALL_DARK_HOLD_SEC: 1.5,
+  _hallLightsIn: 0,
   letterbox: false,
   hudHidden: false,
   _freeze: new Set(),     // powody zamrożenia świata
@@ -216,6 +220,8 @@ export const StoryGame = {
     c.pathResolve = null;
     if (this.reveal) this.deps?.setHallRoof?.(null);
     this.reveal = null;
+    this.deps?.k7HallPower?.(0, null);
+    this._hallLightsIn = 0;
     this.letterbox = false;
     this.lock = null;
     this.dock.berthId = null; this.dock.service = 0; this.dock.serviceTarget = 0; this.dock.seq = null;
@@ -248,6 +254,10 @@ export const StoryGame = {
     this.time += dt;
     if (!this.active) return;
     this._stepReveal(dt);
+    if (this._hallLightsIn > 0) {
+      this._hallLightsIn -= dt;
+      if (this._hallLightsIn <= 0) this.deps.k7HallPower?.(0, 'start');
+    }
     this.dialogue.tick(dt);
     this._pumpSay();
     this._stepService(dt);
@@ -325,6 +335,9 @@ export const StoryGame = {
     if (r.t >= r.delay + r.dur) {
       this.reveal = null;
       this.deps.setHallRoof?.(null);
+      // dach otwarty nad ciemną halą — po chwili ciemności światła zapalają się po kolei (czas klatki; biegnie też
+      // w odprawie)
+      this._hallLightsIn = Math.max(1e-3, this.HALL_DARK_HOLD_SEC);
       // kamera gry wraca do zoomu statku sprężyną (zbliżenie na zadokowanego Atlasa)
       this.deps.releaseGameCamera?.();
       this._freeze.delete('cinema');
@@ -425,6 +438,17 @@ export const StoryGame = {
     if (!earth) return false;
     const pose = k7BerthPose(earth, berthId);
     if (!pose) return false;
+    // Okręt krótszy niż Atlas staje bliżej słupków paliwowych (koniec stanowiska od bramy — prośba użytkownika
+    // 2026-12-04: „slot jest dla Atlasa — chwytaki doku trzymają powietrze”): koniec kadłuba tam, gdzie kończy się Atlas
+    // (bez 60 j.), więc ramiona SCARA sięgają jego wlewów; Atlas — jak dawniej, na środku. Wlewy i zamki pola liczy
+    // z maski kadłuba src/game/k7BerthFit.js.
+    const hl = Math.max(0, Number(this.deps.ship?.()?.w) || 0) * 0.5;
+    const shift = hl > 0 ? Math.max(0, K7_ATLAS.w * 0.5 - this.DOCK_END_GAP - hl) : 0;
+    if (shift > 0) {
+      const p = k7HubToGame(earth, pose.frame, pose.hub.x, pose.hub.z + shift, {});
+      pose.x = p.x;
+      pose.y = p.y;
+    }
     this.dock.berthId = berthId;
     this.dock.planet = earth;
     this.dock.frame = pose.frame;
@@ -1328,6 +1352,9 @@ export const StoryGame = {
             d.forceClassicCamera?.();
             d.setGameCamera?.(s.pos.x, s.pos.y, zoom);
             d.setHallRoof?.({ key: 'earth', hall: 0, roofFade: 0, cut: 1 });
+            // START GRY (prośba użytkownika 2026-12-04: „halę pokażemy ciemną, wszystkie światła wyłączone, po czym
+            // włączymy wszystko po kolei”): hala gaśnie pod zamkniętym dachem, zapala się po otwarciu (_stepReveal)
+            d.k7HallPower?.(0, 'dark');
             self._freeze.add('cinema');
             self._block.add('cinema');
             self.setLetterbox(true);

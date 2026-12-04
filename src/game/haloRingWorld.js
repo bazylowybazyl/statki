@@ -21,7 +21,8 @@
 import { HALO_RING_PLANETS, haloRingKey } from './haloRingPlanets.js';
 import { HaloRingCollider } from './haloRingCollision.js';
 import { createK7BerthService, stepK7BerthService, syncK7BerthLamps } from './k7BerthService.js';
-import { k7BeaconClock } from '../3d/haloRing/haloPortK7Lights.js';
+import { K7_HALL_POWER_END, k7BeaconClock } from '../3d/haloRing/haloPortK7Lights.js';
+import { k7BerthFit, clearK7BerthFit } from './k7BerthFit.js';
 import { resolveHaloProfile } from '../3d/haloRing/haloRingProfiles.js';
 import { createEcumenePlan } from '../3d/haloRing/arch/ecumenePlan.js';
 import { createBudowaPlan } from '../3d/haloRing/arch/budowaPlan.js';
@@ -152,6 +153,20 @@ export class HaloRingWorld {
   }
 
   /**
+   * ZASILANIE HALI K-7 (start gry — prośba użytkownika 2026-12-04: „halę pokażemy ciemną, wszystkie światła
+   * wyłączone, po czym włączymy wszystko po kolei”): `mode` 'dark' — hala ciemna (czeka), 'start' — zapalanie po
+   * kolei (harmonogram K7_HALL_POWER w haloPortK7Lights.js; czas klatki), null — praca. Stan w rejestrze hali
+   * (`powerT`: NaN — praca, < 0 — ciemna, ≥ 0 — sekundy zapalania; po K7_HALL_POWER_END wraca do NaN) — czyta go obraz
+   * hali (blok `ring` migawki) i siatka świateł pyłu hal (wejście klatki).
+   */
+  setHallPower(key, hallIndex, mode) {
+    const owner = this.hall(key, hallIndex);
+    if (!owner) return false;
+    owner.powerT = mode === 'dark' ? -1 : mode === 'start' ? 0 : NaN;
+    return true;
+  }
+
+  /**
    * Klatka gry (render(), przed obrazem ringów i wejściem pyłu hal): zegar migania świateł hal (zegar ściany —
    * jak dawniej), automat obsługi stanowisk w czasie gry (0 w pauzie i scenach fabuły) dla gracza, lampki
    * z automatu, poziom lamp hal ze słońca gry, poziom reflektorów podejścia stanowisk (`berth.approachLight` —
@@ -178,6 +193,31 @@ export class HaloRingWorld {
         if (syncK7BerthLamps(e.service, k, owner.layout.berths)) owner.berthVersion++;
         const o = owner.frame?.origin;
         if (o) owner.lampLevel = HALO_WORLD.lampDay + HALO_WORLD.lampNight * (1 - this.daylight(e, o.x, o.y));
+        // zapalanie hali po kolei w czasie klatki (jak reflektory podejścia: w scenach fabuły też biegnie)
+        if (owner.powerT >= 0) {
+          owner.powerT += lightDt;
+          if (owner.powerT >= K7_HALL_POWER_END) owner.powerT = NaN;
+        }
+        this._fitBerths(e, owner, alive ? ship : null);
+      }
+    }
+  }
+
+  // Stanowiska capital w obsłudze (zamki, ramiona, rygle — fabuła albo automat) dopasowane do kadłuba gracza
+  // (k7BerthFit.js: zasięg kadłuba dla zamków pola, wlewy dla ramion paliwowych) — pola pozy; bez obsługi albo
+  // bez gracza na stanowisku — NaN (rozstaw i wlewy stanowiska).
+  _fitBerths(e, owner, ship) {
+    const poses = owner.poses;
+    const berths = owner.layout && owner.layout.berths;
+    if (!poses || !berths) return;
+    for (let i = 0; i < berths.length; i++) {
+      const b = berths[i];
+      if (b.size !== 'CAPITAL') continue;
+      const p = poses.get(b.id);
+      if (!p) continue;
+      const busy = (Number(p.clamp) || 0) > 1e-3 || (Number(p.extension) || 0) > 1e-3 || (Number(p.lock) || 0) > 1e-3;
+      if (!busy || !ship || !k7BerthFit(ship, e.collider.place, owner.frame, b, p)) {
+        if (p.fx0 === p.fx0 || p.cx0 === p.cx0) clearK7BerthFit(p);
       }
     }
   }
