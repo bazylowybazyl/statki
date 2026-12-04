@@ -158,6 +158,13 @@ try {
   await shot('7-praca');
   await ev(`window.__harness.scene.cam(${DEEP.x} - 300, ${DEEP.y}, 1.1)`);
   await shot('7b-praca-blisko');
+  // Żar dzwonów dysz (2026-12-04): przy pracy z silnikami WYŁ. dzwony są zimne (7b), po zapłonie świecą (7b2), po
+  // zgaszeniu stygną kilka sekund (7b3 — 1 s po gaszeniu jeszcze ciepłe).
+  result.kroki.silniki = await ev(`(async () => { window.PlayerEngines.ignite(); await window.__harness.step(200); return window.PlayerEngines.state(); })()`);
+  await shot('7b2-praca-silniki-blisko');
+  await ev(`(async () => { window.PlayerEngines.shutdown(); await window.__harness.step(120); return true; })()`);
+  await shot('7b3-silniki-stygna-blisko');
+  await ev(`(async () => { await window.__harness.step(600); return true; })()`);
   await ev(`(async () => { ship.__battleLights = true; await window.__harness.step(120); return true; })()`);
   await shot('7c-praca-bojowe-blisko');
   await ev(`(async () => { ship.__battleLights = false; await window.__harness.step(90); return true; })()`);

@@ -39,7 +39,7 @@ const SUFITY = {
   'import:src/game/cometNucleus.js': 1,
   'import:src/game/comets.js': 1,
   'import:src/game/coreModel.js': 3,
-  'import:src/game/engineIgnition.js': 3,
+  'import:src/game/engineIgnition.js': 4, // 2026-12-04 żar dysz modelu: +1 — shipModels3DGame.js gasi wnętrza dysz (E_ENGINE, materiał `zar` modeli z Blendera) za mocą strugi z automatu zapłonu (enginePlumeScale na lustrze `engineIgn`, ta sama czysta funkcja co struga MAIN), klasa A
   'import:src/game/fxRandomGame.js': 1, // 2026-10-15 RW-20 (rw-bronie): strumień losowy gry dla modułów kanwy wątku głównego (collisionSparks; canvasParticleSystem usunięty 2026-12-03)
   'import:src/game/haloRingPlanets.js': 2,
   'import:src/game/hullBodies.js': 8,

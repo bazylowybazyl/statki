@@ -86,7 +86,10 @@ import {
 import { TURRET_LAMP, TURRET_LAMP_TUNE, turretLampColor } from '../../data/turretReadyLamp.js';
 // Stan zasilania okrętu na modelu (2026-12-04): kanały świateł z SAMEGO stanu i czasu fazy (encja gry albo lustro
 // `shipPower { state, t }`) — czysta funkcja, ta sama co w grze i w hexShips3D.
-import { shipPowerLook, SHIP_POWER_TUNE } from '../../game/shipPower.js';
+import { shipPowerLook, SHIP_POWER_TUNE, powerAllowsEngines } from '../../game/shipPower.js';
+// Żar wnętrz dysz modelu (E_ENGINE — w modelach z Blendera materiał `zar` dzwonów MAIN) za stanem silników okrętu:
+// moc strugi z automatu zapłonu (czysta funkcja — ta sama co struga MAIN w engineVfxSystem).
+import { enginePlumeScale } from '../../game/engineIgnition.js';
 import { CARGO_LIGHT_VIEW, CargoLights } from '../cargo/drones.tsl.js';
 import { WARIANT_INSTANCJI } from '../rozgrzewka.js';
 import { SHIP_MODEL_LIGHTS, beginShipModelLights, noteShipModelLights, shipModelLightsStats } from './shipModelLights3D.js';
@@ -252,7 +255,9 @@ function powerNodes() {
     _powerNodes = {
       a: uniform(new THREE.Vector4(0, 0, 0, 0)).onObjectUpdate(({ object }) => object?.userData?.pwrA || PWR_ZERO),
       b: uniform(new THREE.Vector4(0, 0, 0, 0)).onObjectUpdate(({ object }) => object?.userData?.pwrB || PWR_ZERO),
-      time: uniform(0)
+      time: uniform(0),
+      // ostygnięcie wnętrz dysz (1 − żar; 0 = silniki pracują — pułapka 46 jak wyżej): `userData.pwrE.v`
+      engDark: uniform(0).onObjectUpdate(({ object }) => object?.userData?.pwrE?.v || 0)
     };
   }
   return _powerNodes;
@@ -265,6 +270,8 @@ function _sharedBase(deck, skin) {
     palettes: SHARED_PALETTES,
     shade: true, ..._shadeLook,
     power: powerNodes(),
+    // wnętrza dysz (E_ENGINE) świecą żarem silników okrętu — zamiast wspólnego uniformu `engine` (stałe 1)
+    engineNode: float(1).sub(powerNodes().engDark),
     paletteIndex: uniform(0).onObjectUpdate((frame) => frame.material?.uniforms?.palIndex?.value || 0),
     name: `okręt 3D${deck ? ' (pokład' + (skin ? ', skóra)' : ')') : (skin ? ' (skóra)' : '')}`
   };
@@ -889,7 +896,9 @@ function createInstance(entity) {
     hullMesh: null, skinMesh: null, skinKey: null, lightMesh: null, slab: new THREE.Vector4(),
     turrets: new Map(), frame: 0, lod: -1,
     // kanały zasilania okrętu dla materiału modelu (syncEntityPower): ciemność kanałów, zera = praca
-    pwrA: new THREE.Vector4(0, 0, 0, 0), pwrB: new THREE.Vector4(0, 0, 0, 0), pwrBattle: -1, pwrAt: 0, pwrNav: true, pwrFlood: true
+    pwrA: new THREE.Vector4(0, 0, 0, 0), pwrB: new THREE.Vector4(0, 0, 0, 0), pwrBattle: -1, pwrAt: 0, pwrNav: true, pwrFlood: true,
+    // żar wnętrz dysz (syncEngineGlow): v = 1 − żar
+    pwrE: { v: 0, heat: -1, at: 0 }
   };
   _instances.set(entity, inst);
   return inst;
@@ -913,6 +922,7 @@ function setInstanceModel(inst, id) {
   mesh.userData.hmScale = 1; // cień własny: geometria sztywna w układzie modelu
   mesh.userData.pwrA = inst.pwrA;
   mesh.userData.pwrB = inst.pwrB;
+  mesh.userData.pwrE = inst.pwrE;
   mesh.layers.set(0);
   inst.modelGroup.add(mesh);
   inst.hullMesh = mesh;
@@ -963,6 +973,7 @@ function syncSkin(inst, hull) {
     mesh.userData.lat = sg.lat;
     mesh.userData.pwrA = inst.pwrA;
     mesh.userData.pwrB = inst.pwrB;
+    mesh.userData.pwrE = inst.pwrE;
     mesh.layers.set(0);
     inst.root.add(mesh);
     inst.skinMesh = mesh;
@@ -1179,6 +1190,30 @@ export function syncEntityPower(inst, e, nowMs) {
   inst.pwrFlood = L.flood > 0.5;
 }
 
+// ŻAR DYSZ MODELU (2026-12-04, na prośbę użytkownika: żar w dzwonach dysz flagowca świecił przy wyłączonych silnikach):
+// wnętrza dysz (E_ENGINE; w modelach z Blendera materiał `zar` dzwonów MAIN) świecą żarem silników — cel = moc strugi
+// z automatu zapłonu (`enginePlumeScale`: praca 1, zapłon narasta, gaszenie opada, WYŁ. 0), bez zasilania, hulk mostka
+// i wrak — 0. Żar ma bezwładność cieplną: rozgrzewa się szybko (`heatUp`), stygnie kilka sekund (`coolDown`) — jak
+// stygnące gardło wylotu strugi MAIN. Okręt bez automatu silników (NPC poza dokiem) — praca.
+export const ENGINE_GLOW_TUNE = { heatUp: 0.35, coolDown: 2.8 };
+/** Żar wnętrz dysz egzemplarza (`inst.pwrE`: v = 1 − żar, heat, at) — też testy. */
+export function syncEngineGlow(inst, e, nowMs) {
+  const E = inst.pwrE;
+  let goal = 1;
+  if (e.isWreck === true || e.isBridgeHulk === true || e.bridgeState?.commandLost === true) goal = 0;
+  else if (e.shipPower && !powerAllowsEngines(e)) goal = 0;
+  else goal = Math.max(0, Math.min(1, enginePlumeScale(e)));
+  if (E.heat < 0) E.heat = goal;
+  else {
+    const dt = Math.max(0, Math.min(0.25, (nowMs - E.at) * 0.001));
+    const tau = goal > E.heat ? ENGINE_GLOW_TUNE.heatUp : ENGINE_GLOW_TUNE.coolDown;
+    E.heat += (goal - E.heat) * (1 - Math.exp(-dt / Math.max(1e-3, tau)));
+    if (Math.abs(goal - E.heat) < 0.01) E.heat = goal; // koniec wykładniczego ogona (bez wiecznego 0,5% żaru)
+  }
+  E.at = nowMs;
+  E.v = 1 - E.heat;
+}
+
 const _org = { x: 0, y: 0 };
 export function syncShipModels3D(p) {
   _gameDrawsProxyModels = true;
@@ -1263,6 +1298,7 @@ export function syncShipModels3D(p) {
         syncCutWalls(inst, hull, skinned && _cfg.view3D);
         // stan zasilania okrętu → światła palety modelu (okna mostka, rdzeń, lampy) i kule lamp modelu
         syncEntityPower(inst, e, nowMs);
+        syncEngineGlow(inst, e, nowMs);
         // światła własne okrętu w siatce (poza renderu kadłuba — ta sama co model)
         noteShipModelLights(e, ex, ey, angle, inst);
         const lm = inst.lightMesh;

@@ -9,7 +9,10 @@ import assert from 'node:assert/strict';
 const THREE = await import('three/webgpu');
 const { uniform } = await import('three/tsl');
 const { createShipMaterial, SHIP_POWER_LOOK } = await import('../src/3d/ships3d/shipMaterials3D.tsl.js');
-const { syncEntityPower } = await import('../src/3d/ships3d/shipModels3DGame.js');
+const { syncEntityPower, syncEngineGlow, ENGINE_GLOW_TUNE } = await import('../src/3d/ships3d/shipModels3DGame.js');
+const { SHIP_GLB_MATERIAL_SLOT, SHIP_GLB_PALETTES } = await import('../src/3d/ships3d/ships/shipGlb.js');
+const { SHIP3D_MAT: M } = await import('../src/3d/ships3d/meshBuilder3D.js');
+const { ENGINE_OFF, ENGINE_RUNNING, ENGINE_SHUTDOWN, ENGINE_IGNITION_TUNE } = await import('../src/game/engineIgnition.js');
 const { SHIP_POWER_TUNE, POWER_OFF, POWER_ON, POWER_STARTUP, POWER_SHUTDOWN } = await import('../src/game/shipPower.js');
 const { TURRET_LAMP_TUNE } = await import('../src/data/turretReadyLamp.js');
 
@@ -106,4 +109,41 @@ test('kanały modelu: wrak ciemny cały, hulk mostka — okna gasną, tryb bojow
 
 test('akcenty wież wyłączonego okrętu gasną do zera (w cieniu planety kadłub jest czarny)', () => {
   assert.equal(TURRET_LAMP_TUNE.darkGlow, 0);
+});
+
+// Żar dzwonów dysz (2026-12-04, prośba użytkownika: żar w dyszach flagowca świecił przy wyłączonych silnikach):
+// materiał `zar` modeli z Blendera = wnętrze dyszy (E_ENGINE), jasność = żar silników okrętu z bezwładnością cieplną.
+test('żar dysz modelu: `zar` na wnętrzu dyszy w barwie dawnego bursztynu; żar za silnikami, stygnie kilka sekund', () => {
+  assert.equal(SHIP_GLB_MATERIAL_SLOT.zar, M.E_ENGINE);
+  assert.deepEqual(SHIP_GLB_PALETTES.tn[M.E_ENGINE], SHIP_GLB_PALETTES.tn[M.E_AMBER], 'wygląd przy pracy bez zmian');
+  assert.deepEqual(SHIP_GLB_PALETTES.reaver[M.E_ENGINE], SHIP_GLB_PALETTES.tn[M.E_ENGINE]);
+  const g = () => ({ pwrE: { v: 0, heat: -1, at: 0 } });
+  const s = g();
+  syncEngineGlow(s, { engineIgn: null }, 0);
+  assert.equal(s.pwrE.v, 0, 'bez automatu silników (NPC) — żar pełny');
+  const off = g();
+  syncEngineGlow(off, { engineIgn: { state: ENGINE_OFF, t: 0 } }, 0);
+  assert.equal(off.pwrE.v, 1, 'silniki WYŁ. — dzwony zimne od razu (nowy egzemplarz bez rozjarzania)');
+  // pracujące silniki gasną: żar stygnie wykładniczo ze stałą coolDown
+  const run = g();
+  const e = { engineIgn: { state: ENGINE_RUNNING, t: 0 } };
+  syncEngineGlow(run, e, 0);
+  assert.equal(run.pwrE.v, 0);
+  e.engineIgn = { state: ENGINE_SHUTDOWN, t: ENGINE_IGNITION_TUNE.shutdownTime + 0.1 };
+  e.engineIgn.state = ENGINE_OFF;
+  for (let t = 16; t <= 1000; t += 16) syncEngineGlow(run, e, t);
+  assert.ok(run.pwrE.heat > 0.6 && run.pwrE.heat < 0.8, `po 1 s żar ~e^(−1/${ENGINE_GLOW_TUNE.coolDown}) (${run.pwrE.heat.toFixed(3)})`);
+  for (let t = 1016; t <= 15000; t += 16) syncEngineGlow(run, e, t);
+  assert.equal(run.pwrE.v, 1, 'po kilkunastu sekundach zimne');
+  // zapłon: rozgrzewa się szybko
+  e.engineIgn = { state: ENGINE_RUNNING, t: 0 };
+  for (let t = 15016; t <= 16000; t += 16) syncEngineGlow(run, e, t);
+  assert.ok(run.pwrE.heat > 0.9, `po 1 s pracy żar (${run.pwrE.heat.toFixed(3)})`);
+  // bez zasilania, hulk, wrak — dzwony stygną mimo stanu silników
+  for (const ent of [{ engineIgn: { state: ENGINE_RUNNING, t: 0 }, shipPower: { state: POWER_OFF, t: 0 } },
+    { engineIgn: null, isBridgeHulk: true }, { engineIgn: null, isWreck: true }]) {
+    const k = g();
+    syncEngineGlow(k, ent, 0);
+    assert.equal(k.pwrE.v, 1, JSON.stringify(ent));
+  }
 });

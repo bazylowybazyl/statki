@@ -183,7 +183,9 @@ export const SHIP_GLB_MATERIAL_SLOT = Object.freeze({
   lampaBiala: M.E_WHITE,
   lampaCzerwona: M.E_RED,
   lampaZielona: M.E_MINT,
-  zar: M.E_AMBER,
+  // żar dzwonów dysz MAIN: wnętrze dyszy (E_ENGINE) — świeci za stanem silników okrętu (shipModels3DGame.js,
+  // syncEngineGlow); do 2026-12-04 E_AMBER — świecił stale, także przy wyłączonych silnikach
+  zar: M.E_ENGINE,
   rdzenNiebieski: M.E_CYAN,
   superlaserMieta: M.E_TURQ,
   poleSilowe: M.E_ICE,
@@ -253,6 +255,7 @@ const TN = {
   [M.E_RED]: light([1, 0.07, 0.04], 4.2),
   [M.E_MINT]: light([0.08, 1, 0.22], 3.8),
   [M.E_AMBER]: light([1, 0.5, 0.18], 5.5),
+  [M.E_ENGINE]: light([1, 0.5, 0.18], 5.5),                // żar dzwonów dysz (`zar`) — barwa i moc dawnego E_AMBER
   [M.E_CYAN]: light([0.521, 0.863, 1], 3.2),               // rdzeń reaktora: jasny cyjan jak okna dema, mocniej (bloom)
   [M.E_TURQ]: light([0.15, 1, 0.53], 4.5),
   [M.E_ICE]: light([0.2, 0.6, 1], 2.2)
