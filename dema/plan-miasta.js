@@ -4,7 +4,8 @@
 // morzu [°], od wschodu) &rot=0.35 (kąt siatki [rad]) &stolica=1|0 &rzeka=1|0 &zoom=1 &x=0 &y=0 (kadr startowy:
 // mnożnik skali, środek [m]). Mysz: przeciągnij — przesuń, kółko — przybliż, dwuklik — kadr startowy.
 import { planMiasta, STREFY } from '../src/game/cityPlan/planMiasta.js';
-import { srodekOczkaW, oczkoW } from '../src/game/cityPlan/zapytaniaPlanu.js';
+import { srodekOczkaW } from '../src/game/cityPlan/zapytaniaPlanu.js';
+import { naWielokaty, ramkaKsztaltu } from '../src/game/cityPlan/ksztalty.js';
 
 const P = new URLSearchParams(location.search);
 const liczba = (k, d) => (P.has(k) && Number.isFinite(Number(P.get(k))) ? Number(P.get(k)) : d);
@@ -135,16 +136,17 @@ function rysuj() {
       p.closePath();
     }
   }
-  // pierzeje: kwartały wzdłuż dróg poza siatką (gniazda planu)
-  for (const q of plan.pierzeje || []) {
-    const k0 = (() => { const o = oczkoW(plan, q.x, q.y); return o.i < -N || o.i > N || o.j < -N || o.j > N ? -1 : (o.i + N) * W + (o.j + N); })();
-    const p = sciezka((BARWA_STREFY[STREFY[k0 >= 0 ? strefa[k0] : 0]] || '#888888') + 'a0');
-    const c = Math.cos(q.obrot), sn = Math.sin(q.obrot);
-    [[hu, hv], [-hu, hv], [-hu, -hv], [hu, -hv]].forEach(([a, b], m) => {
-      const x = q.x + a * c - b * sn, y = q.y + a * sn + b * c;
-      m ? p.lineTo(ex(x), ey(y)) : p.moveTo(ex(x), ey(y));
-    });
-    p.closePath();
+  // strefy nieregularne (`plan.strefyZabudowy`, reszta strefy poza kwartałami oczek: kliny przy przekątnych, łuki
+  // rond, pola celów, rzeka) — obrys kształtu w barwie strefy miasta (otwory: przeciwny obieg, wypełnienie nonzero)
+  for (const z of plan.strefyZabudowy || []) {
+    if (!z.reszta) continue;
+    const r = ramkaKsztaltu(z.reszta);
+    if (ex(r.x1) < -50 || ex(r.x0) > Wp + 50 || Math.max(ey(r.y0), ey(r.y1)) < -50 || Math.min(ey(r.y0), ey(r.y1)) > Hp + 50) continue;
+    const p = sciezka((BARWA_STREFY[STREFY[z.strefa]] || '#888888') + 'a0');
+    for (const pr of naWielokaty(z.reszta, { tol: 0.5 })) {
+      pr.p.forEach(([x, y], m) => (m ? p.lineTo(ex(x), ey(y)) : p.moveTo(ex(x), ey(y))));
+      p.closePath();
+    }
   }
   for (const [kolor, p] of sciezki) { g.fillStyle = kolor; g.fill(p); }
 

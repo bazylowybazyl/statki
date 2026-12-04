@@ -114,6 +114,7 @@ export const STYLE_UKLADU = Object.freeze({
 });
 
 import { osSiatki, ZAPAS_NABRZEZNEJ } from '../../src/game/cityPlan/siatkaMiasta.js';
+import { zabudujStrefe, KATALOG_STREF } from '../../src/game/cityPlan/zabudowaStrefy.js';
 
 // ------------------------------------------------------------------------------------------------ hasze
 
@@ -687,7 +688,43 @@ export function ukladMiasta(miasto, cele = [], opcje = {}) {
     // trybach puste (bruk warstwy gruntu)
     const wiezeKlinow = !!opcje.lz && opcje.kliny !== false;
     liczby.wiezeKlinow = 0;
-    for (const g of opcje.plan.pierzeje || []) {
+    // STREFY NIEREGULARNE planu (`plan.strefyZabudowy`, `strefyZabudowy.js`): ziemia bloku przecięta drogą ukośną, łukiem,
+    // rondem, rzeką albo polem celu. Kwartały oczek zabudowy stawia siatka wyżej; reszta strefy (strefa minus komórki
+    // tych oczek) zabudowuje się po krawędzi — `zabudujStrefe`: pierzeja styczna do łuku, narożniki, rzędy w głąb,
+    // wieże w środku. Kwartał wchodzi tam, gdzie mieści się cały prostokąt, wieże kupionego generatora (`ccg`) —
+    // przy `wiezeKlinow`; resztę strefy kryje płyta warstwy gruntu.
+    const katalogStref = wiezeKlinow ? KATALOG_STREF : KATALOG_STREF.filter((k) => k.siatka);
+    liczby.strefy = { nieregularne: 0, budynki: 0, kwartaly: 0, wieze: 0 };
+    for (const z of opcje.plan.strefyZabudowy || []) {
+      if (z.regularna) continue;
+      const dz = dzielnice[z.dzielnica] || dzielnice[0];
+      if (!dz) continue;
+      // reszta strefy z planu (strefa ∩ komórki oczek bez kwartału; komórki oczek zabudowy zajmuje siatka)
+      const reszta = z.reszta;
+      if (!reszta) continue;
+      const w = zabudujStrefe({ id: z.id, ksztalt: reszta }, { ziarno, katalog: katalogStref, liczby: false });
+      liczby.strefy.nieregularne++;
+      for (const b of w.budynki) {
+        const hx = Math.round(b.x), hy = Math.round(b.y);
+        if (b.klocek === 'kwartal') {
+          const q = h01(ziarno, 69, hx, hy) < 0.3 ? dz.kwartal[1] : dz.kwartal[0];
+          dodaj('kwartal', q, b.x, b.y, b.obrot + (h01(ziarno, 77, hx, hy) < 0.5 ? 0 : Math.PI), h01(ziarno, 37, hx, hy), dz.id);
+          pozycje[pozycje.length - 1].pierzeja = true;
+          liczby.strefy.kwartaly++;
+        } else {
+          const odm = Number(/(\d+)$/.exec(b.klocek)?.[1]) || 1;
+          pozycje.push({
+            rodzaj: 'ccg', odmiana: odm, x: b.x, y: b.y, obrot: +(b.obrot + (h01(ziarno, 82, hx, hy) < 0.5 ? 0 : Math.PI)).toFixed(5),
+            ziarno: +h01(ziarno, 83, hx, hy).toFixed(5), r: PROMIEN_RODZAJU.ccg, dzielnica: dz.id, k: 1, pierzeja: true, rola: b.rola
+          });
+          liczby.strefy.wieze++;
+          liczby.wiezeKlinow++;
+        }
+        liczby.strefy.budynki++;
+      }
+    }
+    // (dawne gniazda pierzei planu — plan bez `strefyZabudowy`)
+    for (const g of opcje.plan.strefyZabudowy ? [] : opcje.plan.pierzeje || []) {
       const dz = dzielnice[g.dzielnica] || dzielnice[0];
       if (!dz) continue;
       const hx = Math.round(g.x), hy = Math.round(g.y);
@@ -1004,6 +1041,63 @@ function budowleLaczone(pozycje, kat, k) {
 }
 
 /** Promień obrysu [m] w kierunku punktu (x, y) — z tablicy `uklad.obrys`. */
+/**
+ * UKŁAD PLANSZY STREF (widok „Plansza kształtów” strony złożonej): każda strefa `{ id, ksztalt, siatka? }`
+ * (`src/game/cityPlan/planszaStref.js`) wypełniona `zabudujStrefe` — kwartał jako budowla łączona `lz` (model z haszu
+ * położenia, jak kwartały stref planu; bez `lz` — kwartał starych osiedli), wieże `ccg-wieza-NN` jako `ccg`. Wynik
+ * w kształcie `ukladMiasta` (bez celów, brzegu, alei) — wejście `zbudujMiasto({ uklad })`.
+ */
+export function ukladPlanszy(strefy, { ziarno = 1, lz = null, kliny = true } = {}) {
+  const kat = lz ? kategorieLz(lz.modele) : null;
+  const zLz = !!kat?.K.length;
+  const katalog = zLz && kliny ? KATALOG_STREF : KATALOG_STREF.filter((k) => k.siatka);
+  const pozycje = [];
+  const liczby = { strefy: strefy.length, budynki: 0, kwartaly: 0, wieze: 0, ...(zLz ? { lz: { razem: 0, rodzaje: { kwartal: 0 }, modele: {} } } : {}) };
+  for (const s of strefy) {
+    const w = zabudujStrefe(s, { ziarno, katalog, liczby: false });
+    for (const b of w.budynki) {
+      const hx = Math.round(b.x), hy = Math.round(b.y);
+      if (b.klocek === 'kwartal') {
+        const obrot = b.obrot + (h01(ziarno, 77, hx, hy) < 0.5 ? 0 : Math.PI);
+        if (zLz) {
+          const m = kat.K[Math.floor(h01(ziarno, 98, hx, hy) * kat.K.length) % kat.K.length];
+          pozycje.push({
+            rodzaj: 'lz', lz: m.rodzaj, model: m.nazwa, odmiana: m.idx + 1, x: +b.x.toFixed(2), y: +b.y.toFixed(2), obrot: +obrot.toFixed(5),
+            ziarno: +h01(ziarno, 37, hx, hy).toFixed(5), r: Math.round(0.5 * Math.hypot(m.rzut[0], m.rzut[1])), dzielnica: 0, k: 1,
+            rzut: m.rzut.slice(), oczka: [1, 1], pierzeja: true, strefa: s.id, rola: b.rola
+          });
+          liczby.lz.razem++; liczby.lz.rodzaje.kwartal++; liczby.lz.modele[m.nazwa] = (liczby.lz.modele[m.nazwa] || 0) + 1;
+        } else {
+          pozycje.push({
+            rodzaj: 'kwartal', odmiana: 1 + (Math.floor(h01(ziarno, 69, hx, hy) * 4) % 4), x: +b.x.toFixed(2), y: +b.y.toFixed(2), obrot: +obrot.toFixed(5),
+            ziarno: +h01(ziarno, 37, hx, hy).toFixed(5), r: PROMIEN_RODZAJU.kwartal, dzielnica: 0, k: 1, pierzeja: true, strefa: s.id, rola: b.rola
+          });
+        }
+        liczby.kwartaly++;
+      } else {
+        pozycje.push({
+          rodzaj: 'ccg', odmiana: Number(/(\d+)$/.exec(b.klocek)?.[1]) || 1, x: +b.x.toFixed(2), y: +b.y.toFixed(2),
+          obrot: +(b.obrot + (h01(ziarno, 82, hx, hy) < 0.5 ? 0 : Math.PI)).toFixed(5), ziarno: +h01(ziarno, 83, hx, hy).toFixed(5),
+          r: PROMIEN_RODZAJU.ccg, dzielnica: 0, k: 1, pierzeja: true, strefa: s.id, rola: b.rola
+        });
+        liczby.wieze++;
+      }
+      liczby.budynki++;
+    }
+  }
+  const R = 2200;
+  return {
+    R, styl: 'plansza', obrys: new Array(64).fill(R),
+    brzeg: { s: [1, 0], d: 1e6 },
+    siatka: { u: [1, 0], v: [0, 1], oczko: [250, 180] },
+    pozycje,
+    dzielnice: [{ id: 0, typ: 'srodmiescie', x: 0, y: 0, rho: 0, obrot: 0, kompleks: [1], kwartal: [1, 2], arkologia: 1, bloki: 0, rMax: R, sasiedzi: [] }],
+    aleje: [], cele: [], aleja: null,
+    liczby,
+    ...(lz ? { lzUwaga: zLz ? null : 'tryb lz: w spisie brak modeli rodzaju kwartal [1, 1] — tryb wyłączony' } : {})
+  };
+}
+
 export function promienObrysuUkladu(uklad, x, y) {
   let t = Math.atan2(y, x) / (Math.PI * 2);
   t = (t - Math.floor(t)) * 64;

@@ -10,6 +10,7 @@
 // co przed złączeniem). Stanowisko rudy w teście kroczy trybem szybkim (ta sama księga i ten sam rytm, bez ciał).
 // Testy nie mierzą czasu ściany.
 import test from 'node:test';
+import { DLUGI } from './helpers/dlugie.mjs';
 import assert from 'node:assert/strict';
 import { createStationGeometry } from '../dema/ring-dzielnice/huta/ruda/geometria.js';
 import { ORES } from '../dema/ring-dzielnice/huta/ruda/rudy.js';
@@ -545,7 +546,7 @@ function warehouseChecker() {
   };
 }
 
-test('kompleks/księga i rytm (stal): bilans całości 0 po każdym kroku przez ≥ 6 obiegów, styki, ciągłość cech, przestoje, powtarzalność', () => {
+test('kompleks/księga i rytm (stal): bilans całości 0 po każdym kroku przez ≥ 6 obiegów, styki, ciągłość cech, przestoje, powtarzalność', DLUGI, () => {
   let bad = 0;
   let first = null;
   let maxErr = 0;
@@ -627,7 +628,7 @@ test('kompleks/księga i rytm (stal): bilans całości 0 po każdym kroku przez 
   assert.equal(r2.hash, r.hash);
 });
 
-test('kompleks/księga i rytm (miedź): bilans 0 po każdym kroku przez ≥ 3 obiegi, zielona ruda do komory', () => {
+test('kompleks/księga i rytm (miedź): bilans 0 po każdym kroku przez ≥ 3 obiegi, zielona ruda do komory', DLUGI, () => {
   let bad = 0;
   let first = null;
   const r = runComplex({
@@ -641,7 +642,7 @@ test('kompleks/księga i rytm (miedź): bilans 0 po każdym kroku przez ≥ 3 ob
   checkRun(r, { name: 'miedź', minLiveT: 8, cycles: 3 });
 });
 
-test('kompleks/gospodarz rudy: tryb kroków na zamówienie — rozkazy z numerem kroku, ten sam przebieg przy innym podziale żądań', () => {
+test('kompleks/gospodarz rudy: tryb kroków na zamówienie — rozkazy z numerem kroku, ten sam przebieg przy innym podziale żądań', DLUGI, () => {
   // zamówienie w kroku 7 (ziarno jedzie od zasuw do końca taśmy ok. 9 s), zator w krokach 700…759, tryb pełny od 800
   const N = 1000;
   const plan = [[7, RUN_CMD.ORDER, 120], [700, RUN_CMD.HOLD, 1], [760, RUN_CMD.HOLD, 0], [800, RUN_CMD.FAST, 0]];
@@ -700,7 +701,7 @@ test('kompleks/gospodarz rudy: tryb kroków na zamówienie — rozkazy z numerem
   }
 });
 
-test('kompleks/zasada G: elementy z opcjami domyślnymi — te same skróty co przed złączeniem (strony rudy i wytopu bez zmian)', () => {
+test('kompleks/zasada G: elementy z opcjami domyślnymi — te same skróty co przed złączeniem (strony rudy i wytopu bez zmian)', DLUGI, () => {
   // skróty sprzed etapu 2 (`.tmp/huta/kompleks/etap2/hasze-przed.json`)
   const fnv = (str) => { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(16); };
   const ser = (o) => JSON.stringify(o, (k, v) => (k === 'tail' && v === null ? undefined : typeof v === 'function' ? `fn:${v.length}` : ArrayBuffer.isView(v) ? Array.from(v).map((q) => +q.toFixed(4)) : typeof v === 'number' ? +v.toFixed(6) : v));
@@ -889,7 +890,7 @@ test('kompleks/widoki: kadry kamery gry (32:9 i 16:9), cały kompleks w kadrze 1
   assert.ok(VIEWS.every((v) => typeof v.sub === 'string' && v.sub.length > 10), 'opis widoku w panelu');
 });
 
-test('kompleks/rozbieg: na pierwszej klatce pracuje wszystko (kopiec, statek, piec po zrzucie, taśma stali, kaseta, krąg)', () => {
+test('kompleks/rozbieg: na pierwszej klatce pracuje wszystko (kopiec, statek, piec po zrzucie, taśma stali, kaseta, krąg)', DLUGI, () => {
   const { K } = runComplex({ metal: 0, cycles: 9, maxSteps: ROZBIEG.maxSteps + 10, full: true, untilRunUp: true });
   assert.ok(!K.runUp, 'rozbieg skończony');
   assert.ok(K.steps <= 60 * 130, `rozbieg ${(K.steps / 60).toFixed(1)} s`);
@@ -985,7 +986,7 @@ test('kompleks/magazyn — krok bez alokacji (stan ustalony JIT: suwnice wydają
   assert.ok(M.view.l[ML.nWydK] + M.view.l[ML.nWydR] > 0 || busy() > 0, 'suwnice pracowały w pomiarze');
 });
 
-test('kompleks/magazyn — ciepło: ten sam model co kaseta i krąg w elemencie (krok elementu = krok magazynu)', () => {
+test('kompleks/magazyn — ciepło: ten sam model co kaseta i krąg w elemencie (krok elementu = krok magazynu)', DLUGI, () => {
   // arkusze kasety w ODBIORZE i krąg na saniach: kopia rekordów → jeden krok wzoru magazynu (1/60 s) wobec kroku elementu
   // (cztery podkroki 1/240 s); przyrost T zgodny do 1 %
   const res = { kas: null, kr: null };
@@ -1049,7 +1050,7 @@ test('kompleks/magazyn — ciepło: ten sam model co kaseta i krąg w elemencie 
   assert.equal(SHIELD, 0.12);
 });
 
-test('kompleks/magazyn — pełny magazyn (bez zamówień): linia nie czeka, wyroby wychodzą z marszu, bilans 0', () => {
+test('kompleks/magazyn — pełny magazyn (bez zamówień): linia nie czeka, wyroby wychodzą z marszu, bilans 0', DLUGI, () => {
   let bad = 0;
   let first = null;
   const MC = warehouseChecker();

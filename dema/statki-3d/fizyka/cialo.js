@@ -49,10 +49,15 @@
 //                           wciskania), 0 bez zapisu haka
 //   ped     Float32Array(nx·ny·3)  pęd broni dołożony komórce (`impulsBroni`; obraz), 0 poza trafieniem
 //   wlasciciel Int16Array(nx·ny)   ciało komórki w chwili śmierci (−1 — żyje albo nigdy nie żyła)
+//   odlam   Uint8Array(nx·ny)   1 — komórka zginęła jako DROBNICA ROZPADU (wyspa mniejsza niż próg odłamu silnika
+//                           `splitMinNodes`; małe odłamy — `fizyka/styk.js`, `ustawMaleOdlamy`), prędkość z haka = ruch odłamu
 //   GŁADKI OBRAZ (`fizyka/gladko.js`): cialaPrzed, cialaPrzed2 — pozy ciał (jak `ciala`) z końca kroków N−1 i N−2
 //   (zapis przed każdym krokiem; nowy wrak dziedziczy historię rodzica); czasPrzed — czas pozy N−1 [s]. Z
 //   `cialo.gladko = true` śmierć komórki dostaje czas t_{N−1} − 1/120 i pozę ½ (P_{N−1} + P_{N−2}) właściciela (zegar
-//   obrazu strony); bez — czas `czas` i pozę z końca kroku (jak dawniej).
+//   obrazu strony); bez — czas `czas` i pozę z końca kroku (jak dawniej). Wspólne jądro obrazu (`cialo.gladkoSpline = true`,
+//   `gladko.js`, tryb `spline`): czas t_{N−1} − 1/60 i poza ¼ P_{N−1} + ½ P_{N−2} + ¼ P_{N−3} (`cialaPrzed3`).
+//   rodzicHistorii — [nr ciała] → nr ciała, od którego wrak dostał historię pozy (−1 — bez historii): filtr wgnieceń
+//   (`HistoriaWgniecen`, tryb `spline`) trzyma komórkę, która przeszła do takiego wraku.
 //   STOPNIE ZNISZCZENIA (`utworzCialoOkretu({ rany: true })`, `fizyka/rany.js`; bez opcji — dotychczasowy krater na wylot
 //   co do bitu): pola `tablicaRan` (rana, stopien, tStopnia, zerwanie, zerwaniePoza, ranaPoza, ranaV, noweRany,
 //   ranyStare, liczbaNowychRan, wersjaRan). `traf` broni z kraterem dokłada komórkom w promieniu krateru głębokość z
@@ -62,13 +67,14 @@
 //   `WGNIECENIE_RANY` komórki) po kraterach. Wynik `traf` ma wtedy `stopnie` [n1, n2, n3] — komórki zasięgu
 //   tego trafienia w stopniu 1 i 2 (żywe) i zabite tym trafieniem — oraz `promien` (R krateru broni).
 import { HullBodies, hullSpriteRotation } from '../../../src/game/hullBodies.js';
+import { computeStoreInertia } from '../../../src/game/beamBody3D.js';
 import { craterOptsFor, rocketCraterHit, rocketHullContact } from '../../../src/game/hullCraters.js';
 import { CZAS_BEZ_RANY, glebokoscTrafienia, profilRany, stopienZGlebokosci, tablicaRan, zasiegRany } from './rany.js';
 import { MASTER_WEAPONS } from '../../../src/data/weapons.js';
 import { masyPancernika, wRzucieMasy } from '../gen/forma/masy.js';
 import { normalizujSpec } from '../gen/kontrakt.js';
 import { KOMORKA_PX, OBRYS_ZDERZEN, maskaRzutu, oknoMaski, obrysZderzen, ukladSiatki } from './siatka.js';
-import { POL_KROKU, kopiujPoze, mieszajPoze, rekordPozy } from './gladko.js';
+import { POL_KROKU, OPOZNIENIE_SPLINE, kopiujPoze, mieszajPoze, pozaStartuObrazu, rekordPozy } from './gladko.js';
 
 /** Bronie z wyników próby fizyki (`.tmp/statki-3d/fizyka/siatka/proba.mjs`). */
 export const BRONIE = Object.freeze({
@@ -150,14 +156,42 @@ function podepnijHak() {
 // Śmierć węzła: hak silnika `onNodeDebris` (body, i, świat, prędkość) — opakowany RAZ (oryginał gry woła się dalej), żeby
 // obraz wiedział, z jaką prędkością odleciał metal komórki. Węzeł → instancja przez encję ciała (`_wlasciciel`).
 let _hakSmierci = null;
+// DROBNICA ROZPADU (małe odłamy — `fizyka/styk.js`, `ustawMaleOdlamy`): silnik zwiększa licznik `perf.splitDestroyedSmall`
+// o liczność wyspy TUŻ PRZED zniszczeniem jej węzłów (`processSplits`) — licznik dostaje akcesor, a tyle następnych
+// śmierci węzłów to komórki tej wyspy. Wyspa co najmniej tak duża jak najmniejszy odłam GRY (`_splitMinNodesGry` —
+// próg sprzed podniesienia, zwykle 4) byłaby bez podniesionego progu wrakiem: jej komórki to ODŁAM (`StanCiala.odlam`);
+// mniejsze (okruchy, pojedyncze węzły zgniotu — zgniot zabija węzły przez zerwane belki i rozpad wysp) — jak dotąd.
+// Sam odczyt: przebieg silnika bez zmian.
+let _odlamZostalo = 0, _odlamTak = false, _wOdlamie = false;
+function podepnijLicznikOdlamow(D) {
+  const perf = D && D.perf;
+  if (!perf) return;
+  const d = Object.getOwnPropertyDescriptor(perf, 'splitDestroyedSmall');
+  if (!d || d.get) return;
+  let v = Number(d.value) || 0;
+  Object.defineProperty(perf, 'splitDestroyedSmall', {
+    configurable: true, enumerable: true,
+    get() { return v; },
+    set(n) {
+      const d = n - v;
+      v = n;
+      const prog = Number(D.config && D.config._splitMinNodesGry) || 4;
+      _odlamZostalo = d > 0 ? d : 0; _odlamTak = d >= prog;
+    },
+  });
+}
 function podepnijHakSmierci() {
   const D = HullBodies.engine;
+  podepnijLicznikOdlamow(D);
   if (!D || (_hakSmierci && D.onNodeDebris === _hakSmierci)) return;
   const oryginal = D.onNodeDebris;
   _hakSmierci = function hakSmierciKomorki(body, i, wx, wy, wz, vx, vy, vz) {
     const e = body && body.hull ? body.hull.entity : null;
     const c = e ? _wlasciciel.get(e) : null;
+    _wOdlamie = _odlamZostalo > 0 && _odlamTak;
+    if (_odlamZostalo > 0) _odlamZostalo--;
     if (c) c._smiercWezla(body, i, vx, vy, vz, wx, wy, wz);
+    _wOdlamie = false;
     if (typeof oryginal === 'function') return oryginal.call(this, body, i, wx, wy, wz, vx, vy, vz);
     return undefined;
   };
@@ -287,7 +321,8 @@ export function utworzCialoOkretu(o = {}) {
     ciala: [], liczbaCial: 0, wersja: 0, krok: 0, czas: 0,
     smierc: new Float32Array(N * 4).fill(0), smiercPoza: new Float32Array(N * 4), przesunOst: new Float32Array(N * 2),
     noweSmierci: new Int32Array(N), liczbaNowych: 0,
-    cialaPrzed: [], cialaPrzed2: [], czasPrzed: 0,
+    cialaPrzed: [], cialaPrzed2: [], cialaPrzed3: [], rodzicHistorii: [-1], czasPrzed: 0,
+    odlam: new Uint8Array(N),
     przyczyna: new Uint8Array(N), kop: new Float32Array(N * 3), ped: new Float32Array(N * 3), wlasciciel: new Int16Array(N).fill(-1),
   };
   for (let k = 0; k < N; k++) { st.smierc[k * 4] = CZAS_NIGDY; st.smiercPoza[k * 4] = 1; }
@@ -317,15 +352,20 @@ export function utworzCialoOkretu(o = {}) {
     perf: { silnikMs: 0, stanMs: 0 },
     /** Gładki obraz (`fizyka/gladko.js`): czas i poza śmierci komórek w bazie zegara obrazu strony. */
     gladko: false,
+    /** …i wspólne jądro obrazu (`gladko.js`, tryb `spline`; ma sens z `gladko`). */
+    gladkoSpline: false,
 
     _nowyWrak(w, rodzic) {
       _wlasciciel.set(w, cialo);
       // historia pozy wraku = historia rodzica (w chwili oddzielenia komórki mają tę samą pozę co u rodzica)
       const nr = encje.length, r = rodzic ? encje.indexOf(rodzic) : -1;
       dopiszHistorie(nr);
+      st.rodzicHistorii[nr] = -1;
       if (r >= 0 && st.cialaPrzed[r].zywe) {
         kopiujPoze(st.cialaPrzed[r], st.cialaPrzed[nr]); st.cialaPrzed[nr].zywe = 1;
         kopiujPoze(st.cialaPrzed2[r], st.cialaPrzed2[nr]); st.cialaPrzed2[nr].zywe = st.cialaPrzed2[r].zywe;
+        kopiujPoze(st.cialaPrzed3[r], st.cialaPrzed3[nr]); st.cialaPrzed3[nr].zywe = st.cialaPrzed3[r].zywe;
+        st.rodzicHistorii[nr] = r;
       }
       encje.push(w);
       zywe.push(w);
@@ -352,6 +392,7 @@ export function utworzCialoOkretu(o = {}) {
       st.kop[k * 3] = Number.isFinite(kx) ? kx : 0; st.kop[k * 3 + 1] = Number.isFinite(ky) ? ky : 0; st.kop[k * 3 + 2] = 0;
       st.ped[k * 3] = 0; st.ped[k * 3 + 1] = 0; st.ped[k * 3 + 2] = 0;
       st.przyczyna[k] = _wBroni ? PRZYCZYNA.BRON : PRZYCZYNA.ZGNIOT;   // krok bez styku → ROZDARCIE w `_poKroku`
+      st.odlam[k] = _wOdlamie ? 1 : 0;
       if (!_hak[k]) { _hak[k] = 1; _hakLista[_hakIle++] = k; }
     },
 
@@ -482,11 +523,11 @@ export function utworzCialoOkretu(o = {}) {
       const qx = X - _pzT.tx, qy = Y - _pzT.ty;
       const px = _pzT.c * qx + _pzT.s * qy, py = -_pzT.s * qx + _pzT.c * qy;
       // chwila i poza zdarzenia — jak śmierć komórki w stan() (gładki obraz: czas pozy S_{N−1} i ½ (P_{N−1} + P_{N−2}))
-      const tNow = cialo.gladko ? st.czasPrzed - POL_KROKU : st.czas;
+      const tNow = cialo.gladko ? st.czasPrzed - (cialo.gladkoSpline ? OPOZNIENIE_SPLINE : POL_KROKU) : st.czas;
       let pz = _pzT;
       if (cialo.gladko && nr >= 0 && nr < st.cialaPrzed.length) {
         const a = st.cialaPrzed[nr], bb = st.cialaPrzed2[nr];
-        if (a && a.zywe) pz = mieszajPoze(a, 0.5, bb && bb.zywe ? bb : a, 0.5, _pzR);
+        if (a && a.zywe) pz = cialo.gladkoSpline ? pozaStartuObrazu(a, bb, st.cialaPrzed3[nr], _pzR) : mieszajPoze(a, 0.5, bb && bb.zywe ? bb : a, 0.5, _pzR);
       }
       // komórki trafionego ciała (węzeł warstwy 0) w zasięgu profilu
       const zas = zasiegRany(prof, R, cs), zas2 = zas * zas;
@@ -667,9 +708,10 @@ export function utworzCialoOkretu(o = {}) {
           let pz = r;
           if (cialo.gladko) {
             // zegar obrazu (`fizyka/gladko.js`): czas pozy S_{N−1} = ½ (P_{N−1} + P_{N−2}) właściciela
-            st.smierc[o] = st.czasPrzed - POL_KROKU;
+            // (wspólne jądro: czas t_{N−1} − 1/60 i poza ¼ P_{N−1} + ½ P_{N−2} + ¼ P_{N−3} — obraz w chwili α = 0)
+            st.smierc[o] = st.czasPrzed - (cialo.gladkoSpline ? OPOZNIENIE_SPLINE : POL_KROKU);
             const a = st.cialaPrzed[stary], b = st.cialaPrzed2[stary];
-            if (a && a.zywe) pz = mieszajPoze(a, 0.5, b && b.zywe ? b : a, 0.5, _pzS);
+            if (a && a.zywe) pz = cialo.gladkoSpline ? pozaStartuObrazu(a, b, st.cialaPrzed3[stary], _pzS) : mieszajPoze(a, 0.5, b && b.zywe ? b : a, 0.5, _pzS);
           }
           st.smiercPoza[o] = pz.c; st.smiercPoza[o + 1] = pz.s; st.smiercPoza[o + 2] = pz.tx; st.smiercPoza[o + 3] = pz.ty;
           st.wlasciciel[k] = stary;
@@ -680,6 +722,7 @@ export function utworzCialoOkretu(o = {}) {
             st.smierc[o + 3] = 0;
             st.kop[k * 3] = 0; st.kop[k * 3 + 1] = 0; st.kop[k * 3 + 2] = 0;
             st.ped[k * 3] = 0; st.ped[k * 3 + 1] = 0; st.ped[k * 3 + 2] = 0;
+            st.odlam[k] = 0;
             st.przyczyna[k] = _bronCzeka ? PRZYCZYNA.BRON : (st.krok - _ostatniStyk <= STYK_PAMIEC ? PRZYCZYNA.ZGNIOT : PRZYCZYNA.ROZDARCIE);
           }
           st.noweSmierci[st.liczbaNowych++] = k;
@@ -712,18 +755,21 @@ export function utworzCialoOkretu(o = {}) {
   const _pzS = rekordPozy();
   const _pzT = rekordPozy(), _pzR = rekordPozy(), _nwR = { x: 0, y: 0, z: 0 };
   function dopiszHistorie(nr) {
-    while (st.cialaPrzed.length <= nr) { st.cialaPrzed.push(rekordPozy()); st.cialaPrzed2.push(rekordPozy()); }
+    while (st.cialaPrzed.length <= nr) { st.cialaPrzed.push(rekordPozy()); st.cialaPrzed2.push(rekordPozy()); st.cialaPrzed3.push(rekordPozy()); }
+    while (st.rodzicHistorii.length <= nr) st.rodzicHistorii.push(-1);
   }
-  /** Przed krokiem: P_{N−2} ← P_{N−1}, P_{N−1} ← poza z końca poprzedniego kroku (encje przed całkowaniem). */
+  /** Przed krokiem: P_{N−3} ← P_{N−2}, P_{N−2} ← P_{N−1}, P_{N−1} ← poza z końca poprzedniego kroku (encje przed całkowaniem). */
   function zapiszHistorie() {
     dopiszHistorie(encje.length - 1);
     for (let nr = 0; nr < encje.length; nr++) {
-      const e = encje[nr], h = e.beamHull, a = st.cialaPrzed[nr], b = st.cialaPrzed2[nr];
-      if (!h || h.entity !== e || !h.body || h.body.dead || h.body.activeNodes <= 0) { a.zywe = 0; b.zywe = 0; continue; }
+      const e = encje[nr], h = e.beamHull, a = st.cialaPrzed[nr], b = st.cialaPrzed2[nr], b3 = st.cialaPrzed3[nr];
+      if (!h || h.entity !== e || !h.body || h.body.dead || h.body.activeNodes <= 0) { a.zywe = 0; b.zywe = 0; b3.zywe = 0; continue; }
+      if (b.zywe) { kopiujPoze(b, b3); b3.zywe = 1; }
       if (a.zywe) { kopiujPoze(a, b); b.zywe = 1; }
       pozaCiala(h, e, siatka, a);
       a.zywe = 1;
       if (!b.zywe) { kopiujPoze(a, b); b.zywe = 1; }
+      if (!b3.zywe) { kopiujPoze(b, b3); b3.zywe = 1; }
     }
     st.czasPrzed = st.czas;
   }
@@ -741,6 +787,40 @@ export function utworzCialoOkretu(o = {}) {
   cialo.stan();
   zapiszHistorie();                 // historia póz od pozy startowej (bez kroków: P_{N−1} = P_{N−2} = P_N)
   return cialo;
+}
+
+/**
+ * CIĘŻAR ŁADUNKU (ładunek rudy, `dema/statki-3d/ladunek/`; przełącznik strony „ciężar rudy”): masa węzłów komórek
+ * okrętu (ciało 0, przed pierwszym krokiem) × `mnoznik[k]` (Float32Array na komórkę siatki, 1 — bez zmiany), potem masa,
+ * odwrotność masy i tensor bezwładności ciała z magazynu (`computeStoreInertia`) i początek układu ciała przesunięty do
+ * nowego środka masy — ten sam wzór co odrost kadłuba w grze (`finishRegrow` / `shiftBodyOrigin` w `hullBodies.js`):
+ * magazyn i `latticeMin` razem, kotwica sprite'a i encja zostają, ciało bierze pozę od encji. Silnik bez zmian — demo
+ * pisze tylko pola ciała. Zwraca { przed, po } masę zderzeń ciała albo null (brak ciała).
+ */
+export function dociazKomorki(cialo, mnoznik) {
+  const e = cialo.encje[0], h = e && e.beamHull, b = h && h.body;
+  if (!b || !mnoznik) return null;
+  const s = b.nodeStore, nx = cialo.siatka.nx, N = mnoznik.length, przed = b.mass;
+  for (let i = 0; i < s.count; i++) {
+    if (!s.active[i] || s.iz[i] !== 0) continue;
+    const k = s.ix[i] + s.iy[i] * nx;
+    if (k >= 0 && k < N && mnoznik[k] > 0 && mnoznik[k] !== 1) s.mass[i] *= mnoznik[k];
+  }
+  const info = computeStoreInertia(s, b.cellSize);
+  if (!info) return null;
+  const D = HullBodies.engine, c = info.com;
+  if (c.x || c.y || c.z) {
+    D._shiftStore(s, c.x, c.y, c.z);
+    b.latticeMin.x -= c.x; b.latticeMin.y -= c.y; b.latticeMin.z -= c.z;
+    if (b._region) b._region.dirtyAll = true;
+    s.shapeVersion++;
+    b._hashTick = -1;
+    D._touchGeometry(b);
+  }
+  b.mass = Math.max(1, info.mass);
+  if (!b.static && !b.anchored) b.invMass = 1 / b.mass;
+  b.invInertiaLocal = info.invInertia;
+  return { przed, po: b.mass };
 }
 
 const _wspolna = [];

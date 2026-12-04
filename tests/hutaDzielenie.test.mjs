@@ -2,6 +2,7 @@
 // wiarygodności ruchu, brył i materiałów (bez czasu ściany). Projekty: `.tmp/huta/formowanie/PROJEKT-dzielenie.md`,
 // `.tmp/huta/formowanie/PROJEKT-chwyt-zwijanie.md` § 8.6. Moduły: `dema/ring-dzielnice/huta/dzielenie/`.
 import test from 'node:test';
+import { DLUGI } from './helpers/dlugie.mjs';
 import assert from 'node:assert/strict';
 import { KOMORA } from '../dema/ring-dzielnice/huta/wytop/geometria.js';
 import { LICZNIK, STAN, UNITS_PER_TON, createMeltChamber } from '../dema/ring-dzielnice/huta/wytop/komora.js';
@@ -565,7 +566,7 @@ test('dzielenie/długość z drogi i odpad § 12.1 F: zmienny przepływ 0,7…1,
   assert.ok(L[LICZ.dobre] >= lens.length - 1);
 });
 
-test('dzielenie/bilans: linia + dzielenie = 0 po KAŻDYM podkroku (prawdziwa komora, 2 obiegi stali, miedź, dobieg); pęd; masy kaset = arkusze', () => {
+test('dzielenie/bilans: linia + dzielenie = 0 po KAŻDYM podkroku (prawdziwa komora, 2 obiegi stali, miedź, dobieg); pęd; masy kaset = arkusze', DLUGI, () => {
   const sim = createMeltChamber({ seed: 7, prewarm: true });
   const r = rig({ seed: 11 });
   const last = { v: sim.counters[LICZNIK.delivered] };
@@ -744,7 +745,7 @@ test('dzielenie/klasyfikacja: metal mieszany → odpad, wymiar poza tolerancją 
   assert.ok(found, 'kawałek z domieszką miedzi do przetopu');
 });
 
-test('dzielenie/zasada G: taśma przy F3 bit w bit (linia z dzieleniem i bez, 60 s); nóż nie zależy od tego, co dzieje się z arkuszem (chwyt / bez chwytu / odbiór stop)', () => {
+test('dzielenie/zasada G: taśma przy F3 bit w bit (linia z dzieleniem i bez, 60 s); nóż nie zależy od tego, co dzieje się z arkuszem (chwyt / bez chwytu / odbiór stop)', DLUGI, () => {
   const a = rig({ seed: 11 });
   const mill = createRollingMill();
   const b = { line: createFormingLine({ seed: 11, kin: mill }), inp: new Float64Array(LIN_WEJ_N) };
@@ -851,13 +852,13 @@ test('dzielenie/iskry szczeliny (zasada G): liczba = round(8 · jedn. szczeliny)
   assert.ok(sparkN > 200 && sparkDown / sparkN > 0.8, `iskry pod nożem w dół: ${sparkDown} / ${sparkN}`);
 });
 
-test('dzielenie/powtarzalność: ten sam hasz przy tym samym ziarnie, inny przy innym ziarnie linii', () => {
+test('dzielenie/powtarzalność: ten sam hasz przy tym samym ziarnie, inny przy innym ziarnie linii', DLUGI, () => {
   const run = (seed) => { const r = rig({ seed }); for (let i = 0; i < 30 * 60; i++) r.line.step(DT, r.inp); return r.div.hash() + r.line.hash(); };
   assert.equal(run(11), run(11));
   assert.notEqual(run(11), run(12));
 });
 
-test('dzielenie/bez alokacji: krok linii z walcownią i dzieleniem (lot, grzebień, kasety), iskry szczeliny, wypełnienie buforów instancji', async () => {
+test('dzielenie/bez alokacji: krok linii z walcownią i dzieleniem (lot, grzebień, kasety), iskry szczeliny, wypełnienie buforów instancji', DLUGI, async () => {
   const fl = await import('../dema/ring-dzielnice/huta/formowanie/linia.js?dzielenie');
   const fm = await import('../dema/ring-dzielnice/huta/formowanie/walcownia.js?dzielenie');
   const fz = await import('../dema/ring-dzielnice/huta/formowanie/zgorzelina.js?dzielenie');
@@ -1448,7 +1449,7 @@ function metalSequence({ order = [1, 2, 0], rest = 8, sec = 345 } = {}) {
   return { ...st, r };
 }
 
-test('bateria/zmiana metalu stal → miedź → glin → stal: linia bez głodu i bez zatrzymania, złom mieszany na zmianę ≤ ok. 9 t (pasmo < 95 %) i ≤ 2 arkusze, partie ≥ 95 %, bilans 0 po każdym podkroku; wyrób niesie metal główny', () => {
+test('bateria/zmiana metalu stal → miedź → glin → stal: linia bez głodu i bez zatrzymania, złom mieszany na zmianę ≤ ok. 9 t (pasmo < 95 %) i ≤ 2 arkusze, partie ≥ 95 %, bilans 0 po każdym podkroku; wyrób niesie metal główny', DLUGI, () => {
   const st = metalSequence({});
   assert.equal(st.dumps.length, 3, 'trzy zmiany metalu');
   for (const d of st.dumps) assert.ok(d.blonaT > 6 && d.blonaT < 14, `błona przy zrzucie ${d.blonaT.toFixed(1)} t`);
@@ -1542,7 +1543,7 @@ function metalChangeRun({ sec = 345 } = {}) {
   return { ...st, r, mz: Array.from(D.view.metale) };
 }
 
-test('bateria/zmiana metalu w dzieleniu (D-13): kaseta zamyka się niepełna, krąg odcięty przed pasmem przejściowym, pasmo do przetopu, żadna kaseta ani krąg z dwoma metalami, bilans 0', () => {
+test('bateria/zmiana metalu w dzieleniu (D-13): kaseta zamyka się niepełna, krąg odcięty przed pasmem przejściowym, pasmo do przetopu, żadna kaseta ani krąg z dwoma metalami, bilans 0', DLUGI, () => {
   const st = metalChangeRun({});
   assert.equal(st.dumps, 3);
   assert.equal(st.bad, 0, 'bilans linii i dzielenia po każdym podkroku');

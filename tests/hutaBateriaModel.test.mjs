@@ -12,6 +12,7 @@
 //   • (DŁUGI, 2–4 min) prawdziwe stanowiska rudy: ≥ 2 obroty, księga 0, statki bez kolizji na pasie dokowym, czekanie na
 //     pas ograniczone, wsad niepełny tylko z braku zapasu dostępnego, linia bez postoju.
 import test from 'node:test';
+import { DLUGI } from './helpers/dlugie.mjs';
 import assert from 'node:assert/strict';
 import { createBattery, createBatteryOreController } from '../dema/ring-dzielnice/huta/kompleks/bateria.js';
 import { createOreStations, localOreTransport } from '../dema/ring-dzielnice/huta/kompleks/rudaBaterii.js';
@@ -204,7 +205,7 @@ function yardChecks(B, Y) {
 let RUN1 = null;
 const run1 = () => (RUN1 ||= runBattery({ q: 1, ore: 'simple', pours: 7 }));
 
-test('bateria/model — ≥ 2 obroty (q 1,0, proste źródło rudy): księga 0 po każdym kroku, kolejność, linia bez głodu i postoju, trzymanie ≤ 45 s, błona przy nowym metalu ok. 8 t, zgoda → warga z pomiaru, gałąź pusta przed następnym zrzutem, ogon nierosnący', () => {
+test('bateria/model — ≥ 2 obroty (q 1,0, proste źródło rudy): księga 0 po każdym kroku, kolejność, linia bez głodu i postoju, trzymanie ≤ 45 s, błona przy nowym metalu ok. 8 t, zgoda → warga z pomiaru, gałąź pusta przed następnym zrzutem, ogon nierosnący', DLUGI, () => {
   const r = run1();
   const B = r.B;
   assert.equal(r.auditBad, 0, `księga baterii ≠ 0: ${JSON.stringify(r.firstBad)}`);
@@ -238,7 +239,7 @@ test('bateria/model — ≥ 2 obroty (q 1,0, proste źródło rudy): księga 0 p
   for (let i = 0; i < 3; i++) for (const p of B.stats.proc[i]) assert.ok(p > 95 && p < 125, `${KOTLY[i].id}: zamówienie → gotowość ${p.toFixed(1)} s`);
 });
 
-test('bateria/model — wyroby przy zmianie metalu (D-13): kaseta i krąg jednego metalu, kasety niepełne przy zmianie, pasmo przejściowe do przetopu, złom ≤ ok. 10 t na zmianę, partie ≥ 95 %; programy: stal na zmianę, miedź kręgi, glin kasety', () => {
+test('bateria/model — wyroby przy zmianie metalu (D-13): kaseta i krąg jednego metalu, kasety niepełne przy zmianie, pasmo przejściowe do przetopu, złom ≤ ok. 10 t na zmianę, partie ≥ 95 %; programy: stal na zmianę, miedź kręgi, glin kasety', DLUGI, () => {
   const r = run1();
   const D = r.B.divider;
   assert.ok(r.cassettes.length >= 6, `kaset ${r.cassettes.length}`);
@@ -270,7 +271,7 @@ test('bateria/model — wyroby przy zmianie metalu (D-13): kaseta i krąg jedneg
   assert.ok(good > 0.9, `wyjście błony ≥ 95 %: ${(100 * good).toFixed(1)} % czasu`);
 });
 
-test('bateria/model — kominy dymią tylko za gazem swojego kotła, wspólne zbiorniki napełniają się, stan po rozbiegu (każdy kocioł w innym stanie, pasmo, kopce, składy)', () => {
+test('bateria/model — kominy dymią tylko za gazem swojego kotła, wspólne zbiorniki napełniają się, stan po rozbiegu (każdy kocioł w innym stanie, pasmo, kopce, składy)', DLUGI, () => {
   const r = run1();
   const B = r.B;
   assert.equal(r.stackBad, 0, 'komin dymi bez gazu swojego kotła');
@@ -288,7 +289,7 @@ test('bateria/model — kominy dymią tylko za gazem swojego kotła, wspólne zb
   assert.ok(s.yard > 0, 'w składach stoi zapas');
 });
 
-test('bateria/model — przepływ 1,4 (miedź 1,3, glin 1,5): księga 0, kolejność, bez głodu i postoju, trzymanie ≤ 50 s', () => {
+test('bateria/model — przepływ 1,4 (miedź 1,3, glin 1,5): księga 0, kolejność, bez głodu i postoju, trzymanie ≤ 50 s', DLUGI, () => {
   const r = runBattery({ q: 1.4, ore: 'simple', pours: 4 });
   const B = r.B;
   assert.equal(r.auditBad, 0, `księga baterii ≠ 0: ${JSON.stringify(r.firstBad)}`);
@@ -304,7 +305,7 @@ test('bateria/model — przepływ 1,4 (miedź 1,3, glin 1,5): księga 0, kolejno
   for (const c of r.cassettes) assert.equal(c.metals.length, 1);
 });
 
-test('bateria/model — stepPart w dowolnej kolejności = step, powtarzalność z ziarna (proste źródło i prawdziwe stanowiska)', () => {
+test('bateria/model — stepPart w dowolnej kolejności = step, powtarzalność z ziarna (proste źródło i prawdziwe stanowiska)', DLUGI, () => {
   for (const [ore, sec] of [['simple', 125], ['host', 25]]) {
     const A = createBattery({ q: 1, ore });
     const Bt = createBattery({ q: 1, ore });
@@ -325,7 +326,7 @@ test('bateria/model — stepPart w dowolnej kolejności = step, powtarzalność 
   }
 });
 
-test('bateria/model — stanowisko na wątku = gospodarz workera (te same przyjścia, cechy i liczniki)', () => {
+test('bateria/model — stanowisko na wątku = gospodarz workera (te same przyjścia, cechy i liczniki)', DLUGI, () => {
   const B = createBattery({ q: 1, ore: 'host' });
   const drv = B.drivers[2];
   const msgs = [];
@@ -356,7 +357,7 @@ test('bateria/model — stanowisko na wątku = gospodarz workera (te same przyj�
   assert.ok(JAZDA_ZIARNA[2] > 21 && JAZDA_ZIARNA[2] < 24);
 });
 
-test('bateria/model — tryb external za stanowiskami strony (`rudaBaterii.js`, interfejs `ctl`) = tryb host: te same zamówienia, zgody pasa, kotły i przesypy, księga 0', async () => {
+test('bateria/model — tryb external za stanowiskami strony (`rudaBaterii.js`, interfejs `ctl`) = tryb host: te same zamówienia, zgody pasa, kotły i przesypy, księga 0', DLUGI, async () => {
   const N = 80 * 60;               // pierwsze zgody pasa ok. 60–70 s
   const H = createBattery({ q: 1, ore: 'host' });
   H.begin();
@@ -394,7 +395,7 @@ test('bateria/model — tryb external za stanowiskami strony (`rudaBaterii.js`, 
   assert.throws(() => createBatteryOreController(createBattery({ q: 1, ore: 'external', L: 3 })).step(1, S.ctl), /L stanowisk/);
 });
 
-test('bateria/model z prawdziwymi stanowiskami rudy (DŁUGI, ok. 2–4 min): ≥ 2 obroty, księga 0 po każdym kroku, statki bez kolizji na pasie, czekanie na pas ograniczone, linia bez postoju, wsad niepełny tylko z braku zapasu dostępnego', () => {
+test('bateria/model z prawdziwymi stanowiskami rudy (DŁUGI, ok. 2–4 min): ≥ 2 obroty, księga 0 po każdym kroku, statki bez kolizji na pasie, czekanie na pas ograniczone, linia bez postoju, wsad niepełny tylko z braku zapasu dostępnego', DLUGI, () => {
   const r = runBattery({ q: 1, ore: 'host', pours: 6, ships: true });
   const B = r.B;
   assert.equal(r.auditBad, 0, `księga baterii ≠ 0: ${JSON.stringify(r.firstBad)}`);
@@ -421,7 +422,7 @@ test('bateria/model z prawdziwymi stanowiskami rudy (DŁUGI, ok. 2–4 min): ≥
   assert.ok(r.shipFarMinX < DOLOT_X + 50, `najdalej widoczny statek x ${r.shipFarMinX.toFixed(0)} (dolot od ${DOLOT_X})`);
 });
 
-test('bateria/model — magazyn trzech metali i kosz złomu na prawdziwym dzieleniu (≥ 2 obroty, etap 7b): księga z kontami kosza i metali 0 po każdym kroku, wyrób jednego metalu w strefie swojego metalu, niepełne i nietypowe kasety, tor nadąża, linia nie staje, kosz bez przepełnienia', () => {
+test('bateria/model — magazyn trzech metali i kosz złomu na prawdziwym dzieleniu (≥ 2 obroty, etap 7b): księga z kontami kosza i metali 0 po każdym kroku, wyrób jednego metalu w strefie swojego metalu, niepełne i nietypowe kasety, tor nadąża, linia nie staje, kosz bez przepełnienia', DLUGI, () => {
   const r = run1();
   const B = r.B;
   const Y = r.yard;

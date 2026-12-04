@@ -9,6 +9,7 @@
 //     odcinek w 2–4 s, metal zawsze w barwie (składzie) swojego kotła;
 //   • kształt ogona (czysta funkcja) i kolejka zdarzeń `until` strony.
 import test from 'node:test';
+import { DLUGI } from './helpers/dlugie.mjs';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 
@@ -108,7 +109,7 @@ test('bateria/montaż — kształt ogona: nić tylko w kolumnie po końcu dopły
   assert.ok(out[Math.ceil(400 / (L / n))] < 0.2, 'na samym ogonie cienka nić');
 });
 
-test('bateria/montaż — odwzorowanie stanu gałęzi modelu → obraz: czoło i ogon bez cofania, nić ogona, czoło przebiega widoczny odcinek w 2–4 s, skład kotła (prawdziwy model, K-S i K-P)', async () => {
+test('bateria/montaż — odwzorowanie stanu gałęzi modelu → obraz: czoło i ogon bez cofania, nić ogona, czoło przebiega widoczny odcinek w 2–4 s, skład kotła (prawdziwy model, K-S i K-P)', DLUGI, async () => {
   const { createBattery } = await import('../dema/ring-dzielnice/huta/kompleks/bateria.js');
   const { shapeBranchProfile, branchEnd, OPEN_FROM } = await import('../dema/ring-dzielnice/huta/kompleks/galezieObraz.js');
   const { GAL_NBIN } = await import('../dema/ring-dzielnice/huta/kompleks/galezieTSL.js');
@@ -367,7 +368,7 @@ test('bateria/K1 — ciąg dysz z ruchu statku rudy: MAIN tylko przy przyspiesza
   assert.ok(profile.length > 100);
 });
 
-test('bateria/K1 — księga baterii co krok bez alokacji (`auditCheck`) = pełna księga (`audit`); statystyki o stałym rozmiarze', async () => {
+test('bateria/K1 — księga baterii co krok bez alokacji (`auditCheck`) = pełna księga (`audit`); statystyki o stałym rozmiarze', DLUGI, async () => {
   const { createBattery, statList, capRec, capNum, STAT_CAP } = await import('../dema/ring-dzielnice/huta/kompleks/bateria.js');
   const { allocatedBytes, untilSteady } = await import('./helpers/alokacje.mjs');
   const B = createBattery({ q: 1, ore: 'simple' });

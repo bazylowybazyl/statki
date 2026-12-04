@@ -5,7 +5,8 @@
 //
 //   node scripts/webgpu/dysze-main-gra.mjs [--query renderWorker=1] [--query izo=0] [--out .tmp/dysze-main/<k>]
 //        [--rozmiar 1600x900] [--port 5471] [--czekaj 900] [--kursy 0,90,180,270,225] [--zoom 0.42] [--blisko 1.5]
-//        [--dopalacz 1] [--limit 60]
+//        [--dopalacz 1] [--flota 1] [--side 1] [--limit 60]
+// --side 1 — wymuszony ciąg dysz SIDE gracza i kadr `bok-<deg>` na dyszy SIDE przy środku burty.
 //
 // Wynik: <out>/kurs-<deg>.png (cały okręt), <out>/rufa-<deg>.png (zbliżenie na dysze), <out>/raport.json (pipeline'y
 // synchroniczne strony i workera — ma być 0, błędy konsoli, strugi MAIN).
@@ -74,6 +75,18 @@ const cam = (where, z) => ev(`(() => {
       x += lx * c0 - ly * s0; y += lx * s0 + ly * c0;
     }
   }
+  if (${JSON.stringify(where)} === 'bok') {
+    // dysza SIDE najbliżej środka burty (najmniejsze |x| markera), kadr przesunięty o ~200 j. na zewnątrz burty
+    let best = null;
+    for (const t of (s.visual?.torqueThrusters || [])) if (t?.offset && (!best || Math.abs(t.offset.x) < Math.abs(best.offset.x))) best = t;
+    if (best) {
+      const sc = Number(s.visual?.spriteScale) || 1;
+      const a = s.angle || 0, c0 = Math.cos(a), s0 = Math.sin(a);
+      const oy = best.offset.y + Math.sign(best.offset.y || 1) * 200 / sc;
+      const lx = best.offset.x * sc, ly = oy * sc;
+      x += lx * c0 - ly * s0; y += lx * s0 + ly * c0;
+    }
+  }
   if (c.mode !== 'rts' && typeof c.enterRtsMode === 'function') c.enterRtsMode();
   c.x = c.targetX = x; c.y = c.targetY = y; c.manualZoom = true; c.zoom = c.targetZoom = ${z};
   window.DevScene?.syncCamera?.();
@@ -120,6 +133,7 @@ try {
       n++;
     }
     ${args.dopalacz === '1' ? "window.GameState && (window.GameState.boost = true);" : ''}
+    ${args.side === '1' ? "for (const t of (s.visual?.torqueThrusters || [])) Object.defineProperty(t, '__throttle', { configurable: true, get: () => 1, set: () => {} });" : ''}
     return n;
   })()`);
   await ev('window.__harness.step(60).then(() => true)');
@@ -171,6 +185,11 @@ try {
     await pose(deg);
     await cam('rufa', zoomNear);
     await shot(`rufa-${deg}`, { deg, zoom: zoomNear });
+    if (args.side === '1') {
+      await pose(deg);
+      await cam('bok', zoomNear * 1.4);
+      await shot(`bok-${deg}`, { deg, zoom: zoomNear * 1.4 });
+    }
   }
   await ev('window.__harness.step(30).then(() => true)');
   await sleep(800);

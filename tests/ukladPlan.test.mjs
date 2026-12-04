@@ -1,11 +1,13 @@
 // Układ osiedli (dema/budynki-miasta/uklad.js) z planem miasta (src/game/cityPlan/): opcja `plan` tylko odbiera oczka
 // zabudowie — plan z samą „zabudową” daje wynik identyczny jak bez planu; z prawdziwym planem żadna bryła nie stoi na
-// oczku drogi, działki, placu ani wody. Cele: żywe `cityTargets` albo nagranie testów planu. Bez modeli GLB.
+// oczku drogi, działki, placu ani wody; ziemia przy łukach rond (strefy nieregularne planu) jest zabudowana. Cele: żywe
+// `cityTargets` albo nagranie testów planu. Bez modeli GLB.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { planMiasta, UZYCIA } from '../src/game/cityPlan/planMiasta.js';
 import { oczkoW } from '../src/game/cityPlan/zapytaniaPlanu.js';
+import { wKsztalcie } from '../src/game/cityPlan/ksztalty.js';
 import { ukladMiasta } from '../dema/budynki-miasta/uklad.js';
 
 const SIEGE = new URL('../src/3d/planetGen/planetGenSiege.js', import.meta.url);
@@ -22,6 +24,8 @@ const PRZYPADKI = [
 ];
 const celeDla = (p) => (cityTargets ? cityTargets([{ dir: [0, 0, 1], ...p.rek }], 6000) : structuredClone(NAGRANE[p.nazwa]));
 const ZABUDOWA = UZYCIA.indexOf('zabudowa');
+// spis budowli łączonych kupionego generatora (migawka, bez modeli GLB) — tryb domyślny strony złożonej
+const SPIS_LZ = JSON.parse(readFileSync(new URL('./helpers/lzSpis.json', import.meta.url), 'utf8')).modele;
 /** Rzut bryły w układzie siatki (u — długi bok kwartału): połowy wymiarów [m]. */
 const POLOWY = { kwartal: [112, 77], kompleks: [360, 258], zespol: [235, 168], arkologia: [235, 168], wieza: [50, 50] };
 
@@ -31,7 +35,7 @@ for (const P of PRZYPADKI) {
   test(`układ osiedli z planem (${P.nazwa}): plan z samą zabudową = wynik bez planu`, () => {
     const plan = planMiasta(rek, celeDla(P));
     // plan na siatce stałej (bez `linie`) z samą zabudową — sam filtr oczek, bez siatki gęstej
-    const pelny = { ...plan, siatka: { ...plan.siatka, linie: undefined }, pierzeje: [], oczka: { ...plan.oczka, uzycie: new Uint8Array(plan.oczka.uzycie.length).fill(ZABUDOWA) } };
+    const pelny = { ...plan, siatka: { ...plan.siatka, linie: undefined }, strefyZabudowy: [], oczka: { ...plan.oczka, uzycie: new Uint8Array(plan.oczka.uzycie.length).fill(ZABUDOWA) } };
     const bez = ukladMiasta(rek, celeDla(P));
     const z = ukladMiasta(rek, celeDla(P), { plan: pelny });
     assert.equal(JSON.stringify(z), JSON.stringify(bez));
@@ -51,7 +55,7 @@ for (const P of PRZYPADKI) {
     let sprawdzone = 0;
     for (const p of u.pozycje) {
       if (p.rodzaj === 'nabrzeze') continue;               // pas nabrzeży leży za siatką oczek (przy brzegu)
-      if (p.pierzeja) continue;                             // pierzeja: gniazdo planu w klinie przy drodze poza siatką
+      if (p.pierzeja) continue;                             // zabudowa strefy nieregularnej (klin, łuk) — poza siatką oczek
       if (p.zastepczy) { assert.equal(UZYCIA[naOczku(p.x, p.y)], 'dzialka', `zastępczy ${p.zastepczy} poza działką`); continue; }
       const [hu, hv] = POLOWY[p.rodzaj] || [40, 40];
       // próbki rzutu (bez 20 m marginesu — ulice między oczkami bloku należą do osiedla)
@@ -64,9 +68,33 @@ for (const P of PRZYPADKI) {
       }
     }
     assert.ok(sprawdzone > 200, `za mało brył: ${sprawdzone / 9}`);
-    // siatka gęsta: szerokie drogi biorą tylko swoją szerokość, działki mają zabudowę zastępczą, kliny — pierzeje;
-    // klocków co najmniej tyle, co bez planu
+    // siatka gęsta: szerokie drogi biorą tylko swoją szerokość, działki mają zabudowę zastępczą, kliny i łuki — zabudowę
+    // stref nieregularnych; klocków co najmniej tyle, co bez planu
     assert.ok(u.pozycje.length >= bez.pozycje.length, `pozycje: ${u.pozycje.length} z planem, ${bez.pozycje.length} bez`);
-    assert.ok(u.liczby.pierzeje > 0 && Object.keys(u.liczby.zastepcze).length > 0);
+    assert.ok(u.liczby.strefy.budynki > 0 && Object.keys(u.liczby.zastepcze).length > 0);
+  });
+
+  test(`układ osiedli z planem (${P.nazwa}): ziemia przy łukach rond zabudowana`, (t) => {
+    const plan = planMiasta(rek, celeDla(P));
+    // tryb domyślny strony złożonej: `lz` z wieżami `ccg` w strefach nieregularnych
+    const u = ukladMiasta(rek, celeDla(P), { plan, lz: { modele: SPIS_LZ } });
+    const reszty = plan.strefyZabudowy.filter((z) => z.reszta);
+    const strefowe = u.pozycje.filter((p) => p.pierzeja);
+    // próbki 30 m za krawędzią pierścienia ronda (co 5°): próbka w reszcie strefy = ziemia przy łuku; najbliższy
+    // budynek strefy w 90 m (front pierzei przy łuku — rzut do ~100 × 76 m)
+    let przyLuku = 0, zabudowane = 0;
+    for (const r of plan.ronda) {
+      const c = Math.cos(r.obrot), sn = Math.sin(r.obrot);
+      for (let k = 0; k < 72; k++) {
+        const f = (k / 72) * Math.PI * 2, a = r.a + r.pas / 2 + 30, b = r.b + r.pas / 2 + 30;
+        const lx = a * Math.cos(f), ly = b * Math.sin(f), x = r.x + c * lx - sn * ly, y = r.y + sn * lx + c * ly;
+        if (!reszty.some((z) => wKsztalcie(z.reszta, x, y))) continue;
+        przyLuku++;
+        if (strefowe.some((p) => (p.x - x) ** 2 + (p.y - y) ** 2 < 90 * 90)) zabudowane++;
+      }
+    }
+    t.diagnostic(`ronda ${plan.ronda.length}, próbki przy łuku ${przyLuku}, zabudowane ${zabudowane}`);
+    if (plan.ronda.length) assert.ok(przyLuku > 0, 'brak ziemi stref przy łukach rond');
+    assert.ok(zabudowane >= 0.9 * przyLuku, `przy łukach zabudowane ${zabudowane} z ${przyLuku}`);
   });
 }

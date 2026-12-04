@@ -8,6 +8,7 @@
 //     z arbitra bez nachodzących rezerwacji, rezerwacja liczona jak w stanowisku.
 // Bez czasu ściany (kroki i stan).
 import test from 'node:test';
+import { DLUGI } from './helpers/dlugie.mjs';
 import assert from 'node:assert/strict';
 
 const canvas = { width: 1, height: 1, style: {}, addEventListener() {}, removeEventListener() {}, getContext() { return null; } };
@@ -460,7 +461,7 @@ function oreImageFrame(X, simDt) {
 }
 const sameBits = (a, b) => Buffer.compare(Buffer.from(a.buffer, a.byteOffset, a.byteLength), Buffer.from(b.buffer, b.byteOffset, b.byteLength)) === 0;
 
-test('ruda/K2-P — podwójny bufor obrazu rudy: obraz w każdej klatce jak bez bufora (240 / 144 / 120 / 60 / 30 kl/s, także z opóźnionymi migawkami); w klatce końca kroku bez przygotowania migawek', async () => {
+test('ruda/K2-P — podwójny bufor obrazu rudy: obraz w każdej klatce jak bez bufora (240 / 144 / 120 / 60 / 30 kl/s, także z opóźnionymi migawkami); w klatce końca kroku bez przygotowania migawek', DLUGI, async () => {
   // jedna para zestawów (budowa stanowisk ok. 5 s), odcinki z różnym tempem klatek po kolei w tym samym przebiegu
   const delay = (i, k) => (k * 7 + i * 3) % 5;
   const A = await oreImageSetup({ double: false, delay });
@@ -508,7 +509,7 @@ test('ruda/K2-P — podwójny bufor obrazu rudy: obraz w każdej klatce jak bez 
   A.B.dispose(); Bx.B.dispose();
 });
 
-test('ruda/K2-P — przygotowanie i zamiana migawki bez alokacji (kraty przyrostowe, ziarna w ruchu)', async () => {
+test('ruda/K2-P — przygotowanie i zamiana migawki bez alokacji (kraty przyrostowe, ziarna w ruchu)', DLUGI, async () => {
   const { allocatedBytes, untilSteady } = await import('./helpers/alokacje.mjs');
   const { SNAP, snapViews } = await import('../dema/ring-dzielnice/huta/ruda/ruda.worker.js');
   const X = await oreImageSetup({ double: true });

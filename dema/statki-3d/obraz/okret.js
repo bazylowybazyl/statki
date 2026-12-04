@@ -24,6 +24,10 @@
 //    `wzorPlyty`, jeden materiał `materialy.plyty`) na slot ciała i kopię brył, instancje = lista komórek złomu
 //    (`_listaPlyt`); płatki (kopia odłamków) — tylko komórki z losem PŁATKI. Bufory złomu, tabela
 //    brył i indeksy kopii brył idą na GPU tylko przy zmianie (`zlom.wersja`).
+// KOZIOŁKOWANIE ODŁAMÓW (`fizyka/koziol.js`, pole `kozly` — obiekt z metodą `poza(nr, czas, out)`; null — bez): kopia
+// wraku, który koziołkuje, i płyty sterty jego slotu dostają macierz pozy ciała × przekształcenie kozła w układzie
+// modelu (`_macierzKozla`) — złom przy ranie odłamu (ta sama kopia) jedzie z nim; obrys ciał (`obrysCial` — kadr „wszystko
+// w kadrze” i bryła cienia) liczy rogi pudła odłamu po kozłowaniu. Bez kozła — macierz jak dotąd (co do bitu).
 // RAMA OBRAZU: `ustawPozy(rama)` — punkt świata dema (X, Y) leży w ramie w (c·X − s·Y + tx, s·X + c·Y + ty); bez ramy —
 // rama ciała 0 (okręt stoi w kadrze, wraki jadą względem niego).
 // Każda siatka: castShadow + receiveShadow, wartości materiału w `userData.s3d`
@@ -252,6 +256,7 @@ export class OkretObraz {
     this.plyty = [];
     this._ilePlyt = 0;
     this._wersjaZlomu = -1;
+    this._wersjaBryl = 0;
     /** Rozgrzewka: kopie brył widoczne w pełnym zakresie (kompilacja pipeline'ów pod kurtyną). */
     this._rozgrzewka = false;
     /** Kula cienia (rama obrazu: środek (0, 0, z), promień r) — bryły poza nią nie odświeżają mapy cienia; null — zawsze. */
@@ -277,6 +282,9 @@ export class OkretObraz {
     this._rama = null;
     this._czas = 0;
     this._pozy = null;              // pozy OBRAZU ciał (`fizyka/gladko.js`) albo null — ze stanu
+    /** Koziołkowanie odłamów (`fizyka/koziol.js`: `poza(nr, czas, out)`) albo null. */
+    this.kozly = null;
+    this._koz = { r: new Float64Array(9), t: new Float64Array(3) };
     this._odlIx0 = -1; this._odlIx1 = -1;
     this.gMax = 0;
   }
@@ -695,6 +703,7 @@ export class OkretObraz {
         zl.zapiszBryly(mb.tablica);
         mb.atrybut.addUpdateRange(zl.bazaBryl * WIERSZE_BRYLY * 4, zl.M * WIERSZE_BRYLY * 4); mb.atrybut.needsUpdate = true;
       }
+      this._wersjaBryl = zl.wersjaBryl | 0; zl._bZm0 = Infinity; zl._bZm1 = -1;
     }
     this._przydzielSloty(st, N);
     this._zakresyCial(st, N);
@@ -710,6 +719,18 @@ export class OkretObraz {
     for (const s of this.siatki) if (s.userData.komorki) s.visible = this._zakres(s, 0);
     this._indeksBryl(st, N);
     this._listaPlyt(st);
+  }
+
+  /** Tabela brył po odbiciach: zapis wierszy i wysyłka tylko zakresu zmienionych (`zl._bZm0 … _bZm1`). */
+  _wyslijBryly(zl) {
+    this._wersjaBryl = zl.wersjaBryl | 0;
+    const mb = this.materialy.bryly;
+    if (mb && zl._bZm1 >= zl._bZm0) {
+      zl.zapiszBryly(mb.tablica);
+      const W = WIERSZE_BRYLY * 4;
+      mb.atrybut.addUpdateRange((zl.bazaBryl + zl._bZm0) * W, (zl._bZm1 - zl._bZm0 + 1) * W); mb.atrybut.needsUpdate = true;
+    }
+    zl._bZm0 = Infinity; zl._bZm1 = -1;
   }
 
   /**
@@ -789,6 +810,8 @@ export class OkretObraz {
     const zl = st.zlom || null;
     // złom zmieniony bez nowego stanu (budżet brył usunął bryłę) — bufory i zakresy
     if (zl && zl.wersja !== this._wersjaZlomu) { this._przeliczZakresy(st, st.cialo.length); zmiana = true; }
+    // odbicia kawałków (`fizyka/odbicia.js`): zmienione same wiersze tabeli brył — na GPU tylko ich zakres
+    else if (zl && (zl.wersjaBryl | 0) !== this._wersjaBryl) { this._wyslijBryly(zl); zmiana = true; }
     const sp = this._zrodloPoz(st);
     const ramaR = rama || this._ramaCiala0(sp);
     const p = this._poza;
@@ -803,7 +826,8 @@ export class OkretObraz {
     for (const kopia of this.kopie) {
       if (!kopia.visible) continue;
       if (!pozaWRamie(sp, kopia.userData.s3dCialo, ramaR, p)) { kopia.visible = false; continue; }
-      if (this._macierz(kopia, p, kopia.userData.oryginal.position.z, this._skala)) zmiana = true;
+      if (this.kozly && this.kozly.poza(kopia.userData.s3dCialo, czas, this._koz)) { this._macierzKozla(kopia, p, kopia.userData.oryginal.position.z, this._skala, this._koz); zmiana = true; }
+      else if (this._macierz(kopia, p, kopia.userData.oryginal.position.z, this._skala)) zmiana = true;
       wraki++;
     }
     this._wrakiWidoczne = wraki;
@@ -855,7 +879,10 @@ export class OkretObraz {
       else {
         const c = m.userData.slot === 0 ? 0 : m.userData.s3dCialo;
         m.visible = (c === 0 ? zyje0 : c !== CIALO_BRAK) && pozaWRamie(sp, c, ramaR, _pozaPl);
-        if (m.visible) this._macierz(m, _pozaPl, 0, this._skala);
+        if (m.visible) {
+          if (c > 0 && this.kozly && this.kozly.poza(c, czas, this._koz)) this._macierzKozla(m, _pozaPl, 0, this._skala, this._koz);
+          else this._macierz(m, _pozaPl, 0, this._skala);
+        }
       }
       if (m.visible || m.visible !== byla) zmiana = true;
     }
@@ -954,11 +981,27 @@ export class OkretObraz {
    */
   _macierz(m, p, z, k = 1) {
     const e = m.matrix.elements, zk = z * k;
-    if (e[0] === p.c && e[1] === p.s && e[12] === p.tx && e[13] === p.ty && e[14] === zk && e[5] === p.c && e[10] === k) return false;
+    if (e[0] === p.c && e[1] === p.s && e[12] === p.tx && e[13] === p.ty && e[14] === zk && e[5] === p.c && e[10] === k && e[2] === 0 && e[6] === 0 && e[8] === 0) return false;
     e[0] = p.c; e[1] = p.s; e[2] = 0; e[3] = 0;
     e[4] = -p.s; e[5] = p.c; e[6] = 0; e[7] = 0;
     e[8] = 0; e[9] = 0; e[10] = k; e[11] = 0;
     e[12] = p.tx; e[13] = p.ty; e[14] = zk; e[15] = 1;
+    m.matrixWorldNeedsUpdate = true;
+    return true;
+  }
+
+  /**
+   * Macierz siatki koziołkującego wraku: poza ciała (obrót o (c, s) wokół Z, przesunięcie (tx, ty, z·k)) × kozioł
+   * w układzie modelu (`K` — r wierszami, t; v' = r·v + t). Zawsze zapisuje (kozioł się rusza).
+   */
+  _macierzKozla(m, p, z, k, K) {
+    const e = m.matrix.elements, r = K.r, t = K.t;
+    // A = [[c, −s, 0], [s, c, 0], [0, 0, k]]; M = A · r; T = A · t + (tx, ty, z·k)
+    for (let j = 0; j < 3; j++) {
+      const r0 = r[j], r1 = r[3 + j], r2 = r[6 + j];          // kolumna j macierzy r
+      e[j * 4] = p.c * r0 - p.s * r1; e[j * 4 + 1] = p.s * r0 + p.c * r1; e[j * 4 + 2] = k * r2; e[j * 4 + 3] = 0;
+    }
+    e[12] = p.c * t[0] - p.s * t[1] + p.tx; e[13] = p.s * t[0] + p.c * t[1] + p.ty; e[14] = k * t[2] + z * k; e[15] = 1;
     m.matrixWorldNeedsUpdate = true;
     return true;
   }
@@ -1069,13 +1112,26 @@ export class OkretObraz {
       if (this._ixMin[k] < 0 || !(st.ciala[k].zywe > 0)) continue;
       if (!pozaWRamie(sp, k, ramaR, p)) continue;
       const x0 = P[k * 4] - zapas, y0 = P[k * 4 + 1] - zapas, x1 = P[k * 4 + 2] + zapas, y1 = P[k * 4 + 3] + zapas;
+      const kz = this._skala || 1;
+      if (k > 0 && this.kozly && this.kozly.poza(k, this._czas, this._koz)) {
+        // koziołkujący odłam: 8 rogów pudła (wysokość modelu) po kozłowaniu, potem poza
+        const K = this._koz, r = K.r, t = K.t, z0 = this.bounds.min[2], z1 = this.bounds.max[2];
+        for (let i = 0; i < 8; i++) {
+          const x = i & 1 ? x1 : x0, y = i & 2 ? y1 : y0, z = i & 4 ? z1 : z0;
+          const qx = r[0] * x + r[1] * y + r[2] * z + t[0], qy = r[3] * x + r[4] * y + r[5] * z + t[1], qz = (r[6] * x + r[7] * y + r[8] * z + t[2]) * kz;
+          const X = p.c * qx - p.s * qy + p.tx, Y = p.s * qx + p.c * qy + p.ty;
+          if (X < out.min[0]) out.min[0] = X; if (X > out.max[0]) out.max[0] = X;
+          if (Y < out.min[1]) out.min[1] = Y; if (Y > out.max[1]) out.max[1] = Y;
+          if (qz < out.min[2]) out.min[2] = qz; if (qz > out.max[2]) out.max[2] = qz;
+        }
+        continue;
+      }
       for (let i = 0; i < 4; i++) {
         const x = i & 1 ? x1 : x0, y = i & 2 ? y1 : y0;
         const X = p.c * x - p.s * y + p.tx, Y = p.s * x + p.c * y + p.ty;
         if (X < out.min[0]) out.min[0] = X; if (X > out.max[0]) out.max[0] = X;
         if (Y < out.min[1]) out.min[1] = Y; if (Y > out.max[1]) out.max[1] = Y;
       }
-      const kz = this._skala || 1;
       if (this.bounds.min[2] * kz < out.min[2]) out.min[2] = this.bounds.min[2] * kz;
       if (this.bounds.max[2] * kz > out.max[2]) out.max[2] = this.bounds.max[2] * kz;
     }

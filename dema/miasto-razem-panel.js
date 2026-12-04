@@ -21,12 +21,17 @@ if (P.get('panel') !== '0') {
 
 function zbudujPanel() {
   const stare = () => P.get('lz') !== '1';
+  const plansza = () => P.get('plansza') === '1';
   /**
    * Grupa: `klucz` parametru, `domyslna` wartość (bez parametru), `opcje` [wartość, napis, podpowiedź]; `jawnie` —
    * wartość zawsze wpisana do adresu (nie zależy od wartości domyślnej strony); `gdy` — grupa widoczna warunkowo;
    * `czysc` — parametry zdejmowane przy zmianie.
    */
   const GRUPY = [
+    { nazwa: 'Widok', klucz: 'plansza', domyslna: '0', czysc: ['kadr'], opcje: [
+      ['0', 'Miasto', 'Złożone miasto: plan, grunt, drogi i zabudowa'],
+      ['1', 'Plansza kształtów', 'Odosobnione strefy zabudowy: koło, elipsa, prostokąt z łukiem ronda, klin, L, wklęsły wielokąt, wycinek pierścienia, prostokąt z otworem, pełny blok — grunt i zabudowa po obrysie']
+    ] },
     { nazwa: 'Budynki', klucz: 'lz', domyslna: '1', jawnie: true, opcje: [
       ['1', 'Nowe (kupiony generator)', 'Budowle łączone: kwartały z podwórkiem, landmarki, megabudynki, centra'],
       ['0', 'Stare osiedla', 'Osiedla z własnego generatora: kompleksy, zespoły, kwartały, arkologie']
@@ -41,13 +46,13 @@ function zbudujPanel() {
     { nazwa: 'Wieże generatora w starych osiedlach', klucz: 'ccg', domyslna: '0', gdy: stare, opcje: [
       ['0', 'Bez'], ['1', 'W zespołach'], ['2', 'W zespołach i kompleksach']
     ] },
-    { nazwa: 'Układ miasta', klucz: 'styl', domyslna: 'neon', opcje: [
+    { nazwa: 'Układ miasta', klucz: 'styl', domyslna: 'neon', gdy: () => !plansza(), opcje: [
       ['neon', 'Neon'], ['ziemski', 'Ziemski'], ['monument', 'Monument']
     ] },
-    { nazwa: 'Wielkość', klucz: 'stolica', domyslna: '1', czysc: ['r'], opcje: [
+    { nazwa: 'Wielkość', klucz: 'stolica', domyslna: '1', czysc: ['r'], gdy: () => !plansza(), opcje: [
       ['1', 'Stolica (9 km)'], ['0', 'Zwykłe miasto (6 km)']
     ] },
-    { nazwa: 'Położenie', klucz: 'morze', domyslna: '1', opcje: [
+    { nazwa: 'Położenie', klucz: 'morze', domyslna: '1', gdy: () => !plansza(), opcje: [
       ['1', 'Nad morzem'], ['0', 'W głębi lądu']
     ] }
   ];
@@ -129,7 +134,7 @@ function zbudujPanel() {
   }
 
   // — inne miasto: ziarno planu (to samo ziarno = to samo miasto; adres je pamięta)
-  {
+  if (!plansza()) {
     const rzad = dodajGrupe('Miasto');
     przycisk(rzad, 'Pierwsze', 'Miasto z ziarna domyślnego', !P.has('ziarno'), () => { P.delete('ziarno'); przeladuj('Miasto: pierwsze…'); });
     const losuj = () => { P.set('ziarno', String(1 + (Date.now() % 89990) / 10)); przeladuj('Miasto: nowe z losowego ziarna…'); };
@@ -159,7 +164,7 @@ function zbudujPanel() {
 
   {
     const p = document.createElement('div'); p.className = 'podpis';
-    p.textContent = 'Przeciągnij — przesuw · kółko — zbliżenie · 1–5 — kadry · N — noc · H — ukryj panel';
+    p.textContent = 'Przeciągnij — przesuw · kółko — zbliżenie · 1–9 — kadry · N — noc · H — ukryj panel';
     panel.appendChild(p);
   }
 

@@ -12,6 +12,7 @@
 // na wyjściu, czoło i koniec przez klatki bez teleportacji (chwyty, pętle), bilans z komorą, krok bez alokacji, styk
 // taśmy z walcami, bryły walcowni poza drogą taśmy, iskry zgorzeliny.
 import test from 'node:test';
+import { DLUGI } from './helpers/dlugie.mjs';
 import assert from 'node:assert/strict';
 import { KOMORA, gasPipeRoute, pathSample } from '../dema/ring-dzielnice/huta/wytop/geometria.js';
 import { LICZNIK, PROCES, STAN, UNITS_PER_TON, createMeltChamber } from '../dema/ring-dzielnice/huta/wytop/komora.js';
@@ -270,7 +271,7 @@ test('formowanie/złożenie: widok 1 (perspektywa gry) obejmuje kołnierz, wylew
   assert.ok(inside(proj(F.x, HALA.deckY, F.z)), 'dok żużla w kadrze');
 });
 
-test('formowanie/kropla: zawór wylewki — klapy w płaszczyźnie wargi zakrywają otwór, otwarte odchylają się z biegiem strugi; metal wychodzi z wylewki tylko przy otwartym zaworze', () => {
+test('formowanie/kropla: zawór wylewki — klapy w płaszczyźnie wargi zakrywają otwór, otwarte odchylają się z biegiem strugi; metal wychodzi z wylewki tylko przy otwartym zaworze', DLUGI, () => {
   const K = SPUST.klapy;
   const Z = ZAWOR;
   assert.ok(K.apo >= K.rAp);
@@ -339,7 +340,7 @@ test('formowanie/kropla: zawór wylewki — klapy w płaszczyźnie wargi zakrywa
   assert.equal(crossedClosed, 0, 'metal wychodzi z wylewki tylko przy otwartym zaworze');
 });
 
-test('formowanie/złożenie: dok żużla — bilans przyjęte = w skrzyni + oddane, poziom w pojemności, granulat z odbieralnika komory', () => {
+test('formowanie/złożenie: dok żużla — bilans przyjęte = w skrzyni + oddane, poziom w pojemności, granulat z odbieralnika komory', DLUGI, () => {
   const dock = createSlagDock();
   let delivered = 0;
   for (let i = 0; i < 300 * 60; i++) {
@@ -440,7 +441,7 @@ function profile(line) {
   return out;
 }
 
-test('formowanie/pasmo: bilans linii = 0 po każdym kroku w 2 obiegach z prawdziwą komorą; dopływ linii = metal oddany gardzielą', () => {
+test('formowanie/pasmo: bilans linii = 0 po każdym kroku w 2 obiegach z prawdziwą komorą; dopływ linii = metal oddany gardzielą', DLUGI, () => {
   const sim = createMeltChamber({ seed: 7, prewarm: true });
   const line = createFormingLine({ seed: 11 });
   const inp = new Float64Array(LIN_WEJ_N);
@@ -486,7 +487,7 @@ test('formowanie/pasmo: temperatura nierosnąca wzdłuż pasma w stanie ustalony
   }
 });
 
-test('formowanie/pasmo: front krzepnięcia przesuwa się z przepływem (0,8 → 1 → 1,25 Q), zawsze przed F1 − 200', () => {
+test('formowanie/pasmo: front krzepnięcia przesuwa się z przepływem (0,8 → 1 → 1,25 Q), zawsze przed F1 − 200', DLUGI, () => {
   for (const metal of [0, 1]) {
     const fronts = [0.8, 1, 1.25].map((k) => {
       const line = createFormingLine({ seed: 5, metal });
@@ -501,7 +502,7 @@ test('formowanie/pasmo: front krzepnięcia przesuwa się z przepływem (0,8 → 
   }
 });
 
-test('formowanie/pasmo: start linii z zimnej (czoło po spływie, przez bramy po kolei) i koniec wsadu (odcięcie, ogon, nowe czoło)', () => {
+test('formowanie/pasmo: start linii z zimnej (czoło po spływie, przez bramy po kolei) i koniec wsadu (odcięcie, ogon, nowe czoło)', DLUGI, () => {
   // START z prawdziwą komorą: przed spływem nic, czoło przy zasobniku ≥ 30 t, czoło jedzie bez skoków przez G0…G4, za
   // front krzepnięcia, F1…F3 i bramę „DO ZWIJARKI”
   const sim = createMeltChamber({ seed: 7, prewarm: true });
@@ -665,7 +666,7 @@ test('formowanie/pasmo: fala — impuls na wylocie biegnie z v + c (± 15 %), ga
   }
 });
 
-test('formowanie/pasmo: powtarzalność (ten sam hasz z tego samego ziarna), krok linii i stacje bez alokacji', async () => {
+test('formowanie/pasmo: powtarzalność (ten sam hasz z tego samego ziarna), krok linii i stacje bez alokacji', DLUGI, async () => {
   const run = (seed) => {
     const sim = createMeltChamber({ seed: 7, prewarm: true });
     const line = createFormingLine({ seed });
@@ -930,7 +931,7 @@ test('formowanie/wyciskanie: wypływ taśmy rośnie z posuwem zacisku (mocniejsz
   assert.ok(hi.dV > lo.dV, 'błona ubywa szybciej');
 });
 
-test('formowanie/wyciskanie: z prawdziwą komorą — między zrzutami zacisk jedzie monotonicznie ku gardzieli, gdy masy ubywa; za zaciskiem nie ma metalu', () => {
+test('formowanie/wyciskanie: z prawdziwą komorą — między zrzutami zacisk jedzie monotonicznie ku gardzieli, gdy masy ubywa; za zaciskiem nie ma metalu', DLUGI, () => {
   const sim = createMeltChamber({ seed: 7, prewarm: true });
   const line = createFormingLine({ seed: 11 });
   const inp = new Float64Array(LIN_WEJ_N);
@@ -1010,7 +1011,7 @@ test('formowanie/wyciskanie: zrzut — zacisk otwiera rękaw przed strugą, meta
   assert.ok(Math.abs(tubeVolume(CV) - S[LIN_STAN.resV] * VOL_UNIT) < 1e-6 * S[LIN_STAN.resV] * VOL_UNIT, 'rękaw = masa błony');
 });
 
-test('formowanie/wyciskanie: bilans 0 po każdym podkroku (z prawdziwą komorą, krok 1/240 s) i rękaw = masa błony', () => {
+test('formowanie/wyciskanie: bilans 0 po każdym podkroku (z prawdziwą komorą, krok 1/240 s) i rękaw = masa błony', DLUGI, () => {
   const sim = createMeltChamber({ seed: 7, prewarm: true });
   const line = createFormingLine({ seed: 11 });
   const inp = new Float64Array(LIN_WEJ_N);
@@ -1059,7 +1060,7 @@ test('formowanie/wyciskanie: stan taśmy przy F1 w przepływie nominalnym bez zm
   }
 });
 
-test('formowanie/wyciskanie: mocniejszy ścisk po zrzucie — przepływ do 1,4 Q_nom (stal) / 1,3 (miedź), front zostaje ≥ 200 j. przed F1', () => {
+test('formowanie/wyciskanie: mocniejszy ścisk po zrzucie — przepływ do 1,4 Q_nom (stal) / 1,3 (miedź), front zostaje ≥ 200 j. przed F1', DLUGI, () => {
   for (const metal of [0, 1]) {
     const sim = createMeltChamber({ seed: 7, metal, prewarm: true });
     const line = createFormingLine({ seed: 11, metal });
@@ -1230,7 +1231,7 @@ function stripSpeedAt(line, mill, x) {
   return { v: SL[q.o + PL.u] * mill.stretch[Math.max(0, ix)], A: SL[q.o + PL.A], a: SL[q.o + PL.a], s };
 }
 
-test('formowanie/walcowanie: stałość przepływu masy przez każdą klatkę (szerokość × grubość × prędkość); grubość 30 → 20 → 13 → 9', () => {
+test('formowanie/walcowanie: stałość przepływu masy przez każdą klatkę (szerokość × grubość × prędkość); grubość 30 → 20 → 13 → 9', DLUGI, () => {
   for (const metal of [0, 1]) {
     for (const q of [0.8, 1, 1.25]) {
       const mill = createRollingMill();
@@ -1404,7 +1405,7 @@ test('formowanie/walcowanie: czoło wchodzi w klatki po kolei (chwyt, udar, pęt
   assert.ok(V2.dL[0] < 0.5 && V2.dL[1] < 0.5, 'pętle opadły po wyjściu końca');
 });
 
-test('formowanie/walcowanie: bilans całej linii = 0 po każdym kroku z prawdziwą komorą (z walcownią); dopływ = metal z gardzieli', () => {
+test('formowanie/walcowanie: bilans całej linii = 0 po każdym kroku z prawdziwą komorą (z walcownią); dopływ = metal z gardzieli', DLUGI, () => {
   const sim = createMeltChamber({ seed: 7, prewarm: true });
   const mill = createRollingMill();
   const line = createFormingLine({ seed: 11, kin: mill });
@@ -1425,7 +1426,7 @@ test('formowanie/walcowanie: bilans całej linii = 0 po każdym kroku z prawdziw
   assert.ok(minLoop > 15, `pętle trzymane przez cały obieg (najniżej ${minLoop.toFixed(1)} j.)`);
 });
 
-test('formowanie/walcowanie: krok linii z walcownią, iskry walcowni i stacje bez alokacji', async () => {
+test('formowanie/walcowanie: krok linii z walcownią, iskry walcowni i stacje bez alokacji', DLUGI, async () => {
   // (świeże egzemplarze modułów: wcześniejsze testy wołają te same funkcje z innymi kinematykami — `openMill`, brak —
   // i kompilator wybiera dla nich wolniejsze ścieżki; na stronie dema linia, walcownia i stacje są jedne)
   const fresh = await import('../dema/ring-dzielnice/huta/formowanie/linia.js?walcowanie');
@@ -1568,7 +1569,7 @@ test('formowanie/walcowanie: zgorzelina i iskry walcowni — salwa przy chwycie 
   }
 });
 
-test('formowanie/walcowanie (runda 9, „Gorętsza taśma”): temperatura końca walcowania za F3 — stal 1150 K, miedź 1000 K (noże C3 z regulatorem); 0,7 / 1 / 1,4 (miedź 1,3); front przed F1', () => {
+test('formowanie/walcowanie (runda 9, „Gorętsza taśma”): temperatura końca walcowania za F3 — stal 1150 K, miedź 1000 K (noże C3 z regulatorem); 0,7 / 1 / 1,4 (miedź 1,3); front przed F1', DLUGI, () => {
   // Dawniej noże C3 dmuchały pełną mocą i gasiły taśmę za F3 z ok. 1300 do ok. 900 K (stal) / 1015 → 755 K (miedź) —
   // arkusze z kamery gry nie świeciły. Regulator trzyma temperaturę za nożami (pirometr wyjścia) w celu `Tfin`; poniżej
   // celu (mały przepływ — taśma stygnie dłużej przed F3) noże stoją i taśmy nie grzeją. Paleta żaru bez zmian.
@@ -1607,7 +1608,7 @@ test('formowanie/walcowanie (runda 9, „Gorętsza taśma”): temperatura końc
   }
 });
 
-test('formowanie/walcowanie (runda 7): pętlowniki pracują w stanie ustalonym — zakłócenia przepływu (szum grubości, bicie walców, napęd), ramię nadąża za pętlą; cały zakres przepływu', () => {
+test('formowanie/walcowanie (runda 7): pętlowniki pracują w stanie ustalonym — zakłócenia przepływu (szum grubości, bicie walców, napęd), ramię nadąża za pętlą; cały zakres przepływu', DLUGI, () => {
   // obieg z prawdziwą komorą: prędkość odlewania zmienia się 0,7 ↔ 1,4 nominału; pętle żyją, ale trzymają luz (nie
   // napinają taśmy, nie rosną bez końca), ramię pętlownika idzie za pętlą (głowica pod taśmą)
   for (const metal of [0, 1]) {
@@ -1705,7 +1706,7 @@ function stripStations(line, mill) {
   return { st, filler, out };
 }
 
-test('formowanie/runda7: jeziorko — klin cieczy z góry zwęża się od brzegów ku środkowi i kończy na froncie; dłuższy przy większym przepływie', () => {
+test('formowanie/runda7: jeziorko — klin cieczy z góry zwęża się od brzegów ku środkowi i kończy na froncie; dłuższy przy większym przepływie', DLUGI, () => {
   for (const metal of [0, 1]) {
     const tips = [];
     for (const q of [0.7, 1, 1.3]) {
@@ -1734,7 +1735,7 @@ test('formowanie/runda7: jeziorko — klin cieczy z góry zwęża się od brzeg�
   }
 });
 
-test('formowanie/runda7: nacisk bram z liczonego stanu — G1 > G2 > G3 > G4, rośnie z przepływem i z falą grubości; powłoka pola dociska metal na bramie i sięga do emiterów', () => {
+test('formowanie/runda7: nacisk bram z liczonego stanu — G1 > G2 > G3 > G4, rośnie z przepływem i z falą grubości; powłoka pola dociska metal na bramie i sięga do emiterów', DLUGI, () => {
   const P = [];
   for (const q of [0.7, 1, 1.3]) {
     const { line, mill } = steadyLine(q);
@@ -1791,7 +1792,7 @@ test('formowanie/runda7: nacisk bram z liczonego stanu — G1 > G2 > G3 > G4, ro
   assert.deepEqual(Array.from(fc.press), [0, 0, 0, 0, 0]);
 });
 
-test('formowanie/runda7: chłodnice — strumień ciepła paneli z modelu ciepła linii; gorąca strefa paneli idzie z frontem przy większym przepływie, miedź oddaje więcej', () => {
+test('formowanie/runda7: chłodnice — strumień ciepła paneli z modelu ciepła linii; gorąca strefa paneli idzie z frontem przy większym przepływie, miedź oddaje więcej', DLUGI, () => {
   const center = [];
   const sum = [];
   for (const metal of [0, 1]) {
@@ -1815,7 +1816,7 @@ test('formowanie/runda7: chłodnice — strumień ciepła paneli z modelu ciepł
   assert.ok(createStationFiller().chillFlux(cold).every((v) => v === 0));
 });
 
-test('formowanie/runda7: lico emitera bram i żar paneli w materiale otoczenia (WGSL w Node, 12 × vec4 kanałów pola); stacje z naciskiem i strumień chłodnic bez alokacji', async () => {
+test('formowanie/runda7: lico emitera bram i żar paneli w materiale otoczenia (WGSL w Node, 12 × vec4 kanałów pola); stacje z naciskiem i strumień chłodnic bez alokacji', DLUGI, async () => {
   const THREE = await import('three/webgpu');
   const { ZlozenieObraz } = await import('../dema/ring-dzielnice/huta/formowanie/obrazZlozenia.js');
   const { WytopObraz } = await import('../dema/ring-dzielnice/huta/wytop/obraz.js');
@@ -1968,7 +1969,7 @@ function runRealDump(cb, maxSeconds = 160) {
   assert.fail('obieg nie skończył się w czasie');
 }
 
-test('formowanie/struga: ogon spływu płynny — wypływ na wylewce nie rośnie, koniec strugi przy błonie nie cofa się i nie skacze, zawór zamyka się raz; bilans 0', () => {
+test('formowanie/struga: ogon spływu płynny — wypływ na wylewce nie rośnie, koniec strugi przy błonie nie cofa się i nie skacze, zawór zamyka się raz; bilans 0', DLUGI, () => {
   const rec = [];
   runRealDump((r) => rec.push({ t: r.t, du: r.du, pipe: r.pipe, jet: r.jet, lipOut: r.lipOut, end: r.end, start: r.start, spout: r.spout, want: r.want, q: r.stan[LIN_STAN.lipQ], v: r.stan[LIN_STAN.lipV] }));
   // OGON: od chwili, gdy dopływ z gardzieli spada poniżej 0,7 szczytu (lej się opróżnia), do pustej rury i strugi
@@ -2027,7 +2028,7 @@ test('formowanie/struga: ogon spływu płynny — wypływ na wylewce nie rośnie
   assert.ok(rec[rec.length - 1].spout === 0, 'zawór zamknięty po spływie');
 });
 
-test('formowanie/struga: wejście w błonę na widocznej powierzchni metalu — stopa zlania, bez czubka nad powierzchnią i bez przebicia przez metal', () => {
+test('formowanie/struga: wejście w błonę na widocznej powierzchni metalu — stopa zlania, bez czubka nad powierzchnią i bez przebicia przez metal', DLUGI, () => {
   let n = 0;
   let worstAbove = 0;
   let worstBelow = 0;
@@ -2052,7 +2053,7 @@ test('formowanie/struga: wejście w błonę na widocznej powierzchni metalu — 
   assert.ok(worstFoot >= 1.3, `stopa zlania: promień przy powierzchni ${worstFoot.toFixed(2)} × promień wyżej`);
 });
 
-test('formowanie/struga: rura spustowa — kolumna nie rozrywa się, wypływ z wypełnienia (pełna rura = pełny spływ), czoło spływu cienką strugą', () => {
+test('formowanie/struga: rura spustowa — kolumna nie rozrywa się, wypływ z wypełnienia (pełna rura = pełny spływ), czoło spływu cienką strugą', DLUGI, () => {
   const qs = [];
   let maxPipe = 0;
   let firstLip = -1;
@@ -2071,7 +2072,7 @@ test('formowanie/struga: rura spustowa — kolumna nie rozrywa się, wypływ z w
   assert.ok(maxPipe / UNITS_PER_TON < 60, `w rurze najwięcej ${(maxPipe / UNITS_PER_TON).toFixed(1)} t`);
 });
 
-test('formowanie/struga (runda 8): pola wzoru płyną wzdłuż strugi — kilka pól naraz, średnia jasność strugi bez skoków (pełny spływ i ogon)', async () => {
+test('formowanie/struga (runda 8): pola wzoru płyną wzdłuż strugi — kilka pól naraz, średnia jasność strugi bez skoków (pełny spływ i ogon)', DLUGI, async () => {
   // Model wzoru na CPU (`strugaWzor.js` — te same szumy, stałe i bilans ciepła odcinka co shader metalu), stany stacji
   // z prawdziwej komory, klatki co 1/30 s jak seria zrzutów. Przed rundą 8: na widocznej strudze 1,6 pola (najmniej 1),
   // średnia jasność skakała do 23 % na klatkę i wahała się 0,46…2,05 × średniej — cała struga migała.
@@ -2148,7 +2149,7 @@ function xiBand(line, a, b) {
 // (runda 9, poprawki: rekord ciała 46 → 48 pól — wózek chwytu, siła pola w płaszczyźnie widoku)
 const ARK_REC = Object.freeze({ n: 48, cap: 96, st: 0, xi: 20, age: 39 });
 
-test('formowanie/czysta stal: tlenek za stacją odzgorzania < 0,005 przy 0,7 / 1 / 1,4 Q (stal) i 0,7 / 1 / 1,3 Q (miedź); arkusze czyste; sprawność maleje z prędkością', () => {
+test('formowanie/czysta stal: tlenek za stacją odzgorzania < 0,005 przy 0,7 / 1 / 1,4 Q (stal) i 0,7 / 1 / 1,3 Q (miedź); arkusze czyste; sprawność maleje z prędkością', DLUGI, () => {
   for (const metal of [0, 1]) {
     const qs = metal ? [0.7, 1.0, 1.3] : [0.7, 1.0, 1.4];
     const keep = [];
@@ -2455,7 +2456,7 @@ function steadyLineGlin(metal, k, { sec = 34, warm = 24 } = {}) {
   return st;
 }
 
-test('bateria/glin w stanie ustalonym: front krzepnięcia ≥ 200 j. przed F1 w całym zakresie regulatora (0,7 … regHiAl), bilans 0 po każdym podkroku, T końca walcowania przy celu', () => {
+test('bateria/glin w stanie ustalonym: front krzepnięcia ≥ 200 j. przed F1 w całym zakresie regulatora (0,7 … regHiAl), bilans 0 po każdym podkroku, T końca walcowania przy celu', DLUGI, () => {
   const F1x = LINIA.stands[0].x;
   for (const k of [PASMO.regLo, 1, 1.25, PASMO.regHiAl]) {
     const st = steadyLineGlin(2, k);
@@ -2470,7 +2471,7 @@ test('bateria/glin w stanie ustalonym: front krzepnięcia ≥ 200 j. przed F1 w 
   }
 });
 
-test('bateria/stare wejście „udział miedzi x”: hasze linii, walcowni, dzielenia i zwijarek bit w bit jak przed etapem 1 (stal, miedź, stal → miedź → stal)', () => {
+test('bateria/stare wejście „udział miedzi x”: hasze linii, walcowni, dzielenia i zwijarek bit w bit jak przed etapem 1 (stal, miedź, stal → miedź → stal)', DLUGI, () => {
   // wartości policzone na kodzie sprzed etapu 1 (`.tmp/huta/bateria/etap1/hasze.mjs`, plik `hasze-przed.json`)
   const EXP = { stal: { t60: ['38a3674c', '110b8ed'], t120: ['cefacd6b', '2e95f010'] }, miedz: { t60: ['4da10a91', '847036f1'], t120: ['64e52a40', 'cac39bdf'] }, stalMiedz: { t60: ['3b24dc9a', '91d375d5'], t120: ['c144b109', '3ef47a1a'] } };
   const dump = () => {

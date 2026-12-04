@@ -237,6 +237,24 @@ test('próg punktów: kawałek PĘKA (ocena 2026-10-07: „duże kawałki, brak 
   assert.ok(fragmentsOf(p).length >= 2, 'odłamy żyją po krokach');
 });
 
+test('pocisk w kawałek rozbity w tym samym kroku (przed step): bez wyjątku, encja bez kadłuba pominięta', () => {
+  const site = freshSite('piers');
+  const p = pieceOf(site, 'YA-1');
+  const c = boxCenter(p.chunk.box);
+  const at = place.toGame(c.x, c.z, {});
+  // listy encji są z ostatniego step(): kawałek żywy, jego encja w liście orki
+  assert.ok(worldBodies.entities().some((e) => e.worldPiece === p), 'kawałek w liście encji');
+  seeded(1, () => worldBodies.breakPiece(p, at.x, at.y, { power: 1.4, speed: 70, outX: at.x - CENTER.x, outY: at.y - CENTER.y }));
+  const stale = worldBodies.entities().filter((e) => e.worldPiece === p);
+  assert.ok(stale.length > 0 && stale.every((e) => !e.beamHull), 'lista jeszcze nie przebudowana: encje bez kadłuba');
+  const from = place.toGame(c.x, p.chunk.box.z1 + 700, {}), to = place.toGame(c.x, p.chunk.box.z0 - 600, {});
+  const b = { x: from.x, y: from.y, vx: 0, vy: 9000, damage: 150, r: 4 };
+  assert.doesNotThrow(() => worldBodies.hitBullet(site.id, b, from.x, from.y, to.x, to.y));
+  assert.doesNotThrow(() => worldBodies.plowLance(site.id, { x: from.x, y: from.y, vx: 0, vy: 12000 }, from.x, from.y, to.x, to.y));
+  run(1);
+  assert.ok(!worldBodies.entities().some((e) => e.worldPiece === p && !e.beamHull), 'po step lista bez encji bez kadłuba');
+});
+
 test('rozpad kawałka STATYCZNEGO (poza bańką): ciało powstaje na miejscu i pęka', () => {
   const site = newSite('piers');
   worldBodies.step(DT, [{ x: CENTER.x + 1e6, y: CENTER.y }]);   // gracz daleko — wszystko statyką

@@ -158,6 +158,9 @@ function zwolnijScene(scena) {
  * @param {boolean} [o.naklejki]    naklejki jako geometria (domyślnie tak)
  * @param {string[]} [o.bez]        pomiń obiekty z tymi napisami w nazwie
  * @param {string | false} [o.szkielet]   adres `szkielet.json`; false — nie szukaj; brak — `szkielet.json` obok pliku
+ * @param {number} [o.skala]        skala modelu (domyślnie 1): eksport w innej skali niż kadłub w grze (niszczyciel
+ *                                  piratów: 0,5287 — `uklad` w `scripts/statki-glb-gry.mjs`); skaluje scenę przed
+ *                                  odczytem (części, naklejki) i węzły grafu belek — progi adaptera działają w j. okrętu
  * @param {(tekst: string) => void} [o.postep]
  */
 export async function wczytajModelGlb(adres, o = {}) {
@@ -186,6 +189,14 @@ export async function wczytajModelGlb(adres, o = {}) {
   }
 
   o.postep?.('składanie części modelu…');
+  const skala = Number(o.skala) > 0 ? Number(o.skala) : 1;
+  if (skala !== 1) {
+    // macierze świata węzłów (`prymitywyZeSceny`) niosą skalę; normalne liczy macierz dopełnień i normalizacja
+    scena.scale.multiplyScalar(skala);
+    if (szkielet && Array.isArray(szkielet.wezly)) {
+      szkielet = { ...szkielet, wezly: szkielet.wezly.map((w) => (Array.isArray(w) ? w.map((v) => v * skala) : w)) };
+    }
+  }
   const { prymitywy, naklejki } = prymitywyZeSceny(scena);
   const bez = Array.isArray(o.bez) ? o.bez.filter(Boolean) : [];
   const klucz = decodeURIComponent(url.pathname.split('/').pop() || 'model').replace(/\.glb$/i, '');
@@ -210,6 +221,7 @@ export async function wczytajModelGlb(adres, o = {}) {
   dane.raport.zrodlo = url.pathname;
   dane.raport.bajty = bufor.byteLength;
   dane.raport.szkieletZ = szkieletAdres;
+  if (skala !== 1) dane.raport.skala = skala;
   dane.raport.czasyMs = { pobranie: Math.round(t1 - t0), loader: Math.round(t2 - t1), skladanie: Math.round(t3 - t2) };
   return dane;
 }
@@ -220,8 +232,9 @@ export async function wczytajModelGlb(adres, o = {}) {
  * @param {string} adres
  * @param {URLSearchParams} params  parametry adresu strony (glbPodzial, glbUklad, glbNaklejki, glbBez, glbSzkielet)
  * @param {(tekst: string) => void} [postep]
+ * @param {{ skala?: number }} [dodatki]  nastawy spoza adresu (tryb pary: skala modelu z katalogu okrętów)
  */
-export function generatorZGlb(adres, params, postep) {
+export function generatorZGlb(adres, params, postep, dodatki = {}) {
   const liczba = (nazwa) => { const v = params?.get(nazwa); if (v === null || v === undefined || v === '') return undefined; const n = Number(v); return Number.isFinite(n) ? n : undefined; };
   const plik = String(adres).split(/[\\/]/).pop().replace(/\?.*$/, '').replace(/\.glb$/i, '');
   const szk = params?.get('glbSzkielet');
@@ -234,6 +247,7 @@ export function generatorZGlb(adres, params, postep) {
     naklejki: params?.get('glbNaklejki') !== '0',
     bez: (params?.get('glbBez') || '').split(',').map((s) => s.trim()).filter(Boolean),
     szkielet: szk === '0' ? false : szk || undefined,
+    skala: dodatki && Number(dodatki.skala) > 0 ? Number(dodatki.skala) : undefined,
     postep,
   };
   return {

@@ -8,6 +8,8 @@
 //   node scripts/webgpu/drogi-zrzuty.mjs --razem [--kadry …] [--query 'lz=1']   strona dema/miasto-razem.html (grunt
 //        i drogi + osiedla wg planu): kadry centrum, arteria, wezel, nabrzeze, skrzyzowanie — dzień i noc
 //        (domyślnie bez skrzyżowania); --out .tmp/drogi-miasta/razem
+//   node scripts/webgpu/drogi-zrzuty.mjs --plansza [--kadry …]   plansza kształtów strony złożonej (`?plansza=1`):
+//        cała plansza dzień / noc, łuk ronda, koło, wycinek pierścienia, klin; --out .tmp/drogi-miasta/plansza
 //
 // Wynik: <out>/<kadr>.png + <out>/raport.json (błędy konsoli, stats() strony: czasy budowy planu i gruntu, trójkąty,
 // rysunki na kadr). NIEUDANE (kod 1): błąd konsoli albo strony, pusty kadr, pipeline skompilowany w klatce po
@@ -32,10 +34,19 @@ const KADRY = {
   'arteria-dzien': { kadr: 'arteria', pora: 'dzien' },
   'arteria-noc': { kadr: 'arteria', pora: 'noc' },
   'nabrzeze-dzien': { kadr: 'nabrzeze', pora: 'dzien' },
-  'nabrzeze-noc': { kadr: 'nabrzeze', pora: 'noc' }
+  'nabrzeze-noc': { kadr: 'nabrzeze', pora: 'noc' },
+  'rondo-dzien': { kadr: 'rondo', pora: 'dzien' },
+  'rondo-noc': { kadr: 'rondo', pora: 'noc' },
+  'plansza-dzien': { kadr: 'plansza', pora: 'dzien' },
+  'plansza-noc': { kadr: 'plansza', pora: 'noc' },
+  'luk-dzien': { kadr: 'luk', pora: 'dzien' },
+  'kolo-dzien': { kadr: 'kolo', pora: 'dzien' },
+  'wycinek-dzien': { kadr: 'wycinek', pora: 'dzien' },
+  'klin-dzien': { kadr: 'klin', pora: 'dzien' }
 };
 const KADRY_DROG = ['centrum-dzien', 'centrum-noc', 'wezel-dzien', 'wezel-noc', 'skrzyzowanie-dzien', 'skrzyzowanie-noc'];
-const KADRY_RAZEM = ['centrum-dzien', 'centrum-noc', 'arteria-dzien', 'arteria-noc', 'wezel-dzien', 'wezel-noc', 'nabrzeze-dzien', 'nabrzeze-noc'];
+const KADRY_PLANSZY = ['plansza-dzien', 'plansza-noc', 'luk-dzien', 'kolo-dzien', 'wycinek-dzien', 'klin-dzien'];
+const KADRY_RAZEM = ['centrum-dzien', 'centrum-noc', 'arteria-dzien', 'arteria-noc', 'wezel-dzien', 'wezel-noc', 'nabrzeze-dzien', 'nabrzeze-noc', 'rondo-dzien', 'rondo-noc'];
 class Blad extends Error { constructor(m, kod = KOD.BLAD) { super(m); this.kod = kod; } }
 const args = parseArgs();
 const czytajJson = (s) => { s = String(s).trim(); try { return JSON.parse(s); } catch { return JSON.parse(s.replace(/([{,]\s*)([A-Za-z_]\w*)\s*:/g, '$1"$2":')); } };
@@ -76,11 +87,12 @@ process.on('unhandledRejection', (e) => zakoncz(KOD.BLAD, e));
 async function przebieg() {
   const rozm = /^(\d{3,5})x(\d{3,5})$/i.exec(String(args.rozm || '1600x1000'));
   if (!rozm) throw new Blad('--rozm: <szer>x<wys>', KOD.UZYCIE);
-  const razem = args.razem !== undefined && !/^(0|false|nie)$/i.test(String(args.razem));
+  const plansza = args.plansza !== undefined && !/^(0|false|nie)$/i.test(String(args.plansza));
+  const razem = plansza || (args.razem !== undefined && !/^(0|false|nie)$/i.test(String(args.razem)));
   if (razem) STRONA = 'dema/miasto-razem.html';
-  const kadry = String(args.kadry || (razem ? KADRY_RAZEM : KADRY_DROG).join(',')).split(',').map((s) => s.trim()).filter(Boolean);
+  const kadry = String(args.kadry || (plansza ? KADRY_PLANSZY : razem ? KADRY_RAZEM : KADRY_DROG).join(',')).split(',').map((s) => s.trim()).filter(Boolean);
   if (kadry.some((k) => !KADRY[k])) throw new Blad(`--kadry: znane ${Object.keys(KADRY).join(', ')}`, KOD.UZYCIE);
-  out = resolve(repo, String(args.out || (razem ? '.tmp/drogi-miasta/razem' : '.tmp/drogi-miasta/zrzuty')));
+  out = resolve(repo, String(args.out || (plansza ? '.tmp/drogi-miasta/plansza' : razem ? '.tmp/drogi-miasta/razem' : '.tmp/drogi-miasta/zrzuty')));
   const widokDod = args.widok !== undefined ? czytajJson(args.widok) : {};
   const gry = args.mimoGry ? [] : await gryUzytkownika();
   if (gry.length) throw new Blad(`użytkownik gra — zrzuty wstrzymane (${gry.join(', ')})`, KOD.GRA);
@@ -103,6 +115,7 @@ async function przebieg() {
   const ev = (w, limit = 120000) => evaluate(cdp, w, limit);
   const wolaj = (w) => ev(`(async () => { await ${HAK}.${w}; return true; })()`);
   const q = ['panel=0'];
+  if (plansza) q.push('plansza=1');
   if (args.query) q.push(String(args.query).replace(/^[?&]+/, ''));
   const adres = `${vite.base}/${STRONA}?${q.join('&')}`;
   raport.adres = adres;

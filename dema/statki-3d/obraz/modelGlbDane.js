@@ -190,6 +190,30 @@ export function tonZNazwy(nazwa) {
  * Pozycje i normalne prymitywu (układ lokalny glTF) → układ okrętu. `macierz` — 16 liczb kolumnami (świat glTF) albo
  * null. Zwraca nowe tablice i znak wyznacznika (−1: trzeba odwrócić kolejność trójkątów).
  */
+/**
+ * Pudła osiowe obiektów KONTENERÓW (nazwa obiektu z „kontener-” albo „pokrywa-kont”, z przedrostkiem warstwy lub bez)
+ * w układzie okrętu: [{ obiekt, min: [x, y, z], max: [x, y, z] }] — ładunek rudy w demie fizyki (`dema/statki-3d/ladunek/`).
+ * Pokrywy łączą się z kontenerem, z którym się przecinają (inaczej — osobne pudło).
+ */
+export function pudlaKontenerow(rekordy) {
+  const m = new Map();
+  for (const r of rekordy) {
+    const n = String(r.obiekt || '');
+    if (!/kontener-|pokrywa-kont/.test(n)) continue;
+    let b = m.get(n);
+    if (!b) { b = { obiekt: n, min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity] }; m.set(n, b); }
+    const q = r.pos;
+    for (let i = 0; i < q.length; i += 3) for (let d = 0; d < 3; d++) { const v = q[i + d]; if (v < b.min[d]) b.min[d] = v; if (v > b.max[d]) b.max[d] = v; }
+  }
+  const kont = [], pokr = [];
+  for (const b of m.values()) { if (!(b.max[0] > b.min[0])) continue; (/pokrywa-kont/.test(b.obiekt) ? pokr : kont).push(b); }
+  for (const p of pokr) {
+    const k = kont.find((b) => p.min[0] < b.max[0] && p.max[0] > b.min[0] && p.min[1] < b.max[1] && p.max[1] > b.min[1] && p.min[2] <= b.max[2] + 2 && p.max[2] >= b.min[2] - 2);
+    if (k) for (let d = 0; d < 3; d++) { k.min[d] = Math.min(k.min[d], p.min[d]); k.max[d] = Math.max(k.max[d], p.max[d]); }
+  }
+  return kont;
+}
+
 export function naUkladOkretu(pos, nor, macierz) {
   const n = Math.floor(pos.length / 3);
   const P = new Float32Array(n * 3), N = new Float32Array(n * 3);
@@ -1013,6 +1037,9 @@ export function zbudujDaneModelu(prymitywy, o = {}) {
     szkielet: szkielet ? { wezly: szkielet.wezly.length / 3, belki: szkielet.belki.length } : null,
     naklejki: stNaklejek,
   };
+  // — ŁADOWNIE (ładunek rudy, `dema/statki-3d/ladunek/`): pudła obiektów kontenerów (nazwa z „kontener-”) w układzie okrętu;
+  //   w raporcie — kontrakt OkretDane (pola danych) bez zmian
+  raport.ladownie = pudlaKontenerow(rekordy).map((b) => ({ obiekt: b.obiekt, min: b.min.map(r3), max: b.max.map(r3) }));
   return { spec, bounds: { min, max }, czesci, semantyka, raport };
 }
 

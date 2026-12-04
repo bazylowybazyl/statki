@@ -34,6 +34,8 @@ import {
   obetnijPolplaszczyzna, prostokatZaokraglony, przecieciaLamanych, wycinekLamanej, odlLamanejOdPunktu
 } from './geometria.js';
 import { GrafDrog, KLASY_DROG, aGwiazdkaZakretami } from './grafDrog.js';
+import { wybierzRonda, wstawRondo, obrysRonda, RONDO } from './ronda.js';
+import { strefyZabudowy } from './strefyZabudowy.js';
 
 export { KLASY_DROG } from './grafDrog.js';
 export { KWARTAL, ULICA, OCZKO, BLOK } from './siatkaMiasta.js';
@@ -75,11 +77,6 @@ const ZAPAS_CELU = 30;
 const PRZEDLUZENIE_ALEI = 1600;
 /** Kara kolei za zakręt (czas trasy przy 90°; ~600 m arterii) — linia biegnie prosto, nie schodkuje po ulicach. */
 const KARA_ZAKRETU_KOLEI = 7.5;
-/**
- * Gniazdo wieży w klinie (`pierzeje` z `rozmiar: 'wieza'`) [m]: obrys największej wieży kupionego generatora
- * (`ccg-wieza-04`: 100 × 75 m) z zapasem — długi bok wzdłuż osi gniazda.
- */
-export const WIEZA_KLINU = Object.freeze({ dl: 104, gl: 78 });
 /** Promień rzutu węzła wielopoziomowego [m] wg typu. */
 export const WEZEL_R = Object.freeze({ koniczyna: 300, turbina: 330, polkoniczyna: 220 });
 /**
@@ -806,6 +803,33 @@ export function planMiasta(miasto, cele = [], opcje = {}) {
     }
     for (const e of doZmiany) { e.klasa = 'aleja'; e.linia = -4; }
   }
+  // RONDA: część skrzyżowań alei i arterii (cztery wloty w poziomie gruntu) — pierścień ulicy wokół wyspy (koło albo
+  // elipsa, `ronda.js`). Oczka, których kwartał wchodzi na pierścień albo wyspę, oddają zabudowę: róg bloku traci
+  // ćwiartkę elipsy i zostaje strefą nieregularną (kąt prosty z jednej strony, łuk ronda z drugiej). Rondo przy
+  // działce, placu, węźle wielopoziomowym albo polu celu — nie.
+  const ronda = [];
+  {
+    const wykluczone = [
+      ...wezlyDrogowe.map((w) => ({ x: w.x, y: w.y, r: w.r })),
+      ...celeM.map((c) => ({ x: c.x, y: c.y, r: c.r })),
+      { x: C[0], y: C[1], r: rDrogiPlacu }
+    ];
+    const polPierscienia = KLASY_DROG[RONDO.klasa].szer / 2;
+    for (const r of wybierzRonda(G, { ziarno: Z, wykluczone })) {
+      const doOddania = [];
+      let przyDzialce = false;
+      pasOczek(obrysRonda(r), polPierscienia + 2, (i, j) => {
+        const k = idx(i, j);
+        if (k < 0) return;
+        if (dzialkaR[k] >= 0 || uzycie[k] === U_.plac || uzycie[k] === U_.cel) przyDzialce = true;
+        doOddania.push([i, j]);
+      });
+      if (przyDzialce) continue;
+      if (!wstawRondo(G, r)) continue;
+      for (const [i, j] of doOddania) ustaw(i, j, U_.droga, [U_.zabudowa]);
+      ronda.push({ ...r, pas: polPierscienia * 2 });
+    }
+  }
   // obwodnica: łączy się tylko z arteriami (węzły), nad resztą wiadukty
   if (obwodnica) G.wstawLamana(obwodnica, 'autostrada', { laczy: (e) => e.klasa === 'arteria' && e.linia >= 0, linia: -5, typWezla: 'wezel' });
   // autostrady wylotowe: od węzła na obwodnicy (początek łamanej) w teren, bez skrzyżowań w poziomie
@@ -1023,174 +1047,10 @@ export function planMiasta(miasto, cele = [], opcje = {}) {
     d.strefa = STREFY[k >= 0 ? strefa[k] : 0];
   }
 
-  // ── PIERZEJE (zabudowa wzdłuż dróg poza siatką): oczka przecięte drogą ukośną, łukiem obwodnicy, drogą placu,
-  //    nabrzeżną albo polem celu zostają klinami ziemi bez kwartału. Wzdłuż każdej drogi (i wokół pól celów) idą
-  //    gniazda kwartałów (224 × 154 m, długi bok wzdłuż drogi, 3 m od pasa drogi), które mieszczą się w klinie: nie
-  //    wchodzą na drogi, pola celów, plac, wodę, morze, obrys ani na kwartały oczek zabudowy, działek i parków.
-  //    Układ brył stawia na gnieździe kwartał dzielnicy, warstwa gruntu — płytę.
-  const pierzeje = [];
-  {
-    // gniazdo kwartału (224 × 154 m); drugi przebieg — gniazda WIEŻ (`WIEZA_KLINU`) w tym, co zostało z klinów
-    let HX = KWARTAL.dl / 2, HY = KWARTAL.gl / 2, rozmiar = 'kwartal';
-    const ODSTEP = 3, KROK = 12;
-    const KOM = 150;
-    const kratka = new Map();
-    const dodajDoKratki = (x0, y0, x1, y1, ob) => {
-      for (let cx = Math.floor(x0 / KOM); cx <= Math.floor(x1 / KOM); cx++) for (let cy = Math.floor(y0 / KOM); cy <= Math.floor(y1 / KOM); cy++) {
-        const k = `${cx},${cy}`;
-        if (!kratka.has(k)) kratka.set(k, []);
-        kratka.get(k).push(ob);
-      }
-    };
-    // przeszkody: odcinki z połową szerokości (drogi, rzeka), koła (cele, węzły, plac), prostokąty (kwartały, gniazda)
-    for (const e of G.krawedzie) {
-      const A = G.wezly[e.a], B = G.wezly[e.b];
-      const pol = (e.klasa === 'autostrada' ? 35 : e.szer / 2) + ODSTEP;
-      dodajDoKratki(Math.min(A.x, B.x) - pol, Math.min(A.y, B.y) - pol, Math.max(A.x, B.x) + pol, Math.max(A.y, B.y) + pol, { t: 's', ax: A.x, ay: A.y, bx: B.x, by: B.y, pol });
-    }
-    if (rzeka) for (let k = 1; k < rzeka.punkty.length; k++) {
-      const [ax, ay] = rzeka.punkty[k - 1], [bx, by] = rzeka.punkty[k], pol = rzeka.szer / 2 + 8;
-      dodajDoKratki(Math.min(ax, bx) - pol, Math.min(ay, by) - pol, Math.max(ax, bx) + pol, Math.max(ay, by) + pol, { t: 's', ax, ay, bx, by, pol });
-    }
-    const kola = celeM.map((c) => ({ x: c.x, y: c.y, r: c.r + 6 }));
-    kola.push({ x: C[0], y: C[1], r: rPlac });
-    for (const w of wezlyDrogowe) kola.push({ x: w.x, y: w.y, r: w.r + ODSTEP });
-    for (const k of kola) dodajDoKratki(k.x - k.r, k.y - k.r, k.x + k.r, k.y + k.r, { t: 'k', ...k });
-    const prost = (x, y, c, s, hx, hy) => {
-      const ex = Math.abs(c) * hx + Math.abs(s) * hy, ey = Math.abs(s) * hx + Math.abs(c) * hy;
-      return { t: 'p', x, y, c, s, hx, hy, ex, ey };
-    };
-    const dodajOczka = (rodzaj) => {
-      for (const s of oczka.values()) {
-        if (uz(s.i, s.j) !== rodzaj) continue;
-        const d = dzialkaR[idx(s.i, s.j)];
-        if (d >= 0 && dzialki[d].rodzaj === 'wezel') continue;
-        const P = prost(s.x, s.y, ux, uy, HX + ODSTEP, HY + ODSTEP);
-        dodajDoKratki(s.x - P.ex, s.y - P.ey, s.x + P.ex, s.y + P.ey, P);
-      }
-    };
-    dodajOczka(U_.dzialka);
-    dodajOczka(U_.zabudowa);
-    // test kolizji gniazda (prostokąt w (x, y), oś (c, s)) z przeszkodą
-    const koliduje = (g, ob) => {
-      if (ob.t === 's') {
-        // odcinek w układzie gniazda
-        const l = (px, py) => [(px - g.x) * g.c + (py - g.y) * g.s, -(px - g.x) * g.s + (py - g.y) * g.c];
-        const [au, av] = l(ob.ax, ob.ay), [bu, bv] = l(ob.bx, ob.by);
-        return odlProstokataOdOdcinka(-g.hx, g.hx, -g.hy, g.hy, au, av, bu, bv) < ob.pol;
-      }
-      if (ob.t === 'k') {
-        const du = (ob.x - g.x) * g.c + (ob.y - g.y) * g.s, dv = -(ob.x - g.x) * g.s + (ob.y - g.y) * g.c;
-        return Math.hypot(Math.max(0, Math.abs(du) - g.hx), Math.max(0, Math.abs(dv) - g.hy)) < ob.r;
-      }
-      // dwa prostokąty: osie rozdzielające (SAT)
-      const dx = ob.x - g.x, dy = ob.y - g.y;
-      for (const [ax, ay] of [[g.c, g.s], [-g.s, g.c], [ob.c, ob.s], [-ob.s, ob.c]]) {
-        const rg = g.hx * Math.abs(g.c * ax + g.s * ay) + g.hy * Math.abs(-g.s * ax + g.c * ay);
-        const ro = ob.hx * Math.abs(ob.c * ax + ob.s * ay) + ob.hy * Math.abs(-ob.s * ax + ob.c * ay);
-        if (Math.abs(dx * ax + dy * ay) > rg + ro) return false;
-      }
-      return true;
-    };
-    const wolne = (g) => {
-      // narożniki: w obrysie, na lądzie przed drogą nabrzeżną
-      for (const [a, b] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
-        const x = g.x + g.c * g.hx * a - g.s * g.hy * b, y = g.y + g.s * g.hx * a + g.c * g.hy * b;
-        if (rhoP(x, y) > 1) return false;
-        if (morze && x * sx + y * sy > linNabrzezna - KLASY_DROG.aleja.szer / 2 - ODSTEP) return false;
-      }
-      const byly = new Set();
-      for (let cx = Math.floor((g.x - g.ex) / KOM); cx <= Math.floor((g.x + g.ex) / KOM); cx++) {
-        for (let cy = Math.floor((g.y - g.ey) / KOM); cy <= Math.floor((g.y + g.ey) / KOM); cy++) {
-          for (const ob of kratka.get(`${cx},${cy}`) || []) {
-            if (byly.has(ob)) continue;
-            byly.add(ob);
-            if (koliduje(g, ob)) return false;
-          }
-        }
-      }
-      return true;
-    };
-    const sprobujGniazdo = (x, y, kx, ky) => {
-      const g = prost(x, y, kx, ky, HX, HY);
-      if (!wolne(g)) return false;
-      const G2 = prost(x, y, kx, ky, HX + ODSTEP, HY + ODSTEP);
-      dodajDoKratki(x - G2.ex, y - G2.ey, x + G2.ex, y + G2.ey, G2);
-      const { i, j } = { i: Math.round(tU(toU(x, y))), j: Math.round(tV(toV(x, y))) };
-      const k = idx(i, j);
-      const dz = k >= 0 && dzielnicaR[k] >= 0 ? dzielnicaR[k] : najblizszaDzielnica(x, y);
-      pierzeje.push({ id: pierzeje.length, x: r1(x), y: r1(y), obrot: +Math.atan2(ky, kx).toFixed(5), dl: 2 * HX, gl: 2 * HY, rozmiar, dzielnica: dz });
-      return true;
-    };
-    const najblizszaDzielnica = (x, y) => {
-      let best = -1, bd = Infinity;
-      for (const dz of dzielnice) { const d = odl(x, y, dz.x, dz.y); if (d < bd) { bd = d; best = dz.id; } }
-      return best;
-    };
-    // źródła: łamane dróg poza siatką (droga placu, przekątne, oś monumentu, obwodnica, wyloty, nabrzeżna), potem
-    // odcinki grafu (po obu stronach) i okręgi pól celów; krok wzdłuż, po udanym gnieździe skok o kwartał
-    // w klinie między drogą a siatką gniazdo próbuje kilku ułożeń: długim bokiem wzdłuż drogi, bokiem do drogi i wzdłuż
-    // osi siatki (u, v — kwartał w schodkowym klinie obok kwartałów oczek), z odsunięciem od drogi do 27 m (pas przed
-    // kwartałem węższy niż 30 m)
-    const wzdluz = (pts, pol, sprobuj = sprobujGniazdo) => {
-      const L = dlugoscLamanej(pts);
-      if (L < 2 * HY) return;
-      for (const zn of [1, -1]) {
-        for (let s = HY; s <= L - HY + 1e-6;) {
-          const [x0, y0] = punktNaLamanej(pts, Math.max(0, s - 6)), [x1, y1] = punktNaLamanej(pts, Math.min(L, s + 6));
-          const l = odl(x0, y0, x1, y1) || 1, tx = (x1 - x0) / l, ty = (y1 - y0) / l;
-          const nx = -ty * zn, ny = tx * zn;
-          const [px, py] = punktNaLamanej(pts, s);
-          let skok = 0;
-          for (const [c, sn] of [[tx, ty], [nx, ny], [ux, uy], [vx, vy]]) {
-            // zasięg prostokąta wzdłuż normalnej i stycznej drogi
-            const eN = HX * Math.abs(c * nx + sn * ny) + HY * Math.abs(-sn * nx + c * ny);
-            const eT = HX * Math.abs(c * tx + sn * ty) + HY * Math.abs(-sn * tx + c * ty);
-            if (s < eT - 1 || s > L - eT + 1) continue;
-            for (const dod of [0, 9, 18, 27]) {
-              const d = pol + ODSTEP + eN + dod;
-              if (sprobuj(px + nx * d, py + ny * d, c, sn)) { skok = 2 * eT + 2 * ODSTEP; break; }
-            }
-            if (skok) break;
-          }
-          s += skok || KROK;
-        }
-      }
-    };
-    // źródła gniazd (dodatkowe odsunięcie `dalej` — kolejny rząd w głąb klinu)
-    const zrodla = (dalej) => {
-      // pierścienie: droga placu i skraje pól celów (kwartały stykiem do pola)
-      if (drogaPlacuO.length >= 2) wzdluz(drogaPlacuO.concat([drogaPlacuO[0]]), KLASY_DROG.aleja.szer / 2 + dalej);
-      for (const c of celeM) {
-        const n = 72, obw = [];
-        for (let q = 0; q <= n; q++) { const a = (q / n) * Math.PI * 2; obw.push([c.x + Math.cos(a) * (c.r + 3), c.y + Math.sin(a) * (c.r + 3)]); }
-        wzdluz(obw, 3 + dalej);
-      }
-      for (const ar of ramiona) {
-        if (ar.typ !== 'siatka') wzdluz(ar.wew, ar.szer / 2 + dalej);
-        if (ar.zew) wzdluz(ar.zew, 35 + dalej);
-      }
-      if (obwodnica) wzdluz(obwodnica.concat([obwodnica[0]]), 35 + dalej);
-      if (nabrzezna) wzdluz(nabrzezna, KLASY_DROG.aleja.szer / 2 + dalej);
-      if (rzeka) wzdluz(rzeka.punkty, rzeka.szer / 2 + 8 + dalej);
-      for (const e of G.krawedzie) {
-        if (e.klasa === 'dojazd') continue;
-        const A = G.wezly[e.a], B = G.wezly[e.b];
-        wzdluz([[A.x, A.y], [B.x, B.y]], (e.klasa === 'autostrada' ? 35 : e.szer / 2) + dalej);
-      }
-    };
-    zrodla(0);
-    // przebieg 2: WIEŻE w resztkach klinów — gniazda mniejsze (obrys wieży z kupionego generatora), trzy rzędy w głąb;
-    // układ brył stawia na nich wieżę `ccg` w trybie budowli łączonych (`lz`), w innych trybach zostają brukiem
-    HX = WIEZA_KLINU.dl / 2; HY = WIEZA_KLINU.gl / 2; rozmiar = 'wieza';
-    for (const rzad of [0, 1, 2]) zrodla(rzad * (WIEZA_KLINU.gl + ODSTEP));
-
-  }
-
   // ── TYPY WĘZŁÓW, MOSTY, WIADUKTY ──
   adj = adjG();
   for (const w of G.wezly) {
-    if (w.typ === 'wezel' || w.typ === 'brama' || w.typ === 'wylot') continue;
+    if (w.typ === 'wezel' || w.typ === 'brama' || w.typ === 'wylot' || w.typ === 'rondo') continue;
     const st = adj[w.id].length;
     if (st >= 3) {
       const klasy = new Set(adj[w.id].map(({ e }) => G.krawedzie[e].klasa));
@@ -1312,7 +1172,7 @@ export function planMiasta(miasto, cele = [], opcje = {}) {
       return { krawedz: e, klasa: G.krawedzie[e].klasa, kat: +Math.atan2(B.y - A.y, B.x - A.x).toFixed(4) };
     })
   }));
-  const liczby = { oczka: 0, zabudowa: 0, droga: 0, dzialka: 0, cel: 0, plac: 0, woda: 0, wezly: wezly.length, krawedzie: krawedzie.length, dzialki: dzialki.length, stacje: stacje.length, linie: linie.length, korytarze: korytarze.length, ladowiska: ladowiska.length, mosty: mosty.filter((m) => m.typ === 'most').length, wiadukty: mosty.filter((m) => m.typ === 'wiadukt').length, wyloty: wyloty.length, wezlyWielopoziomowe: wezlyWiel.length, pierzeje: pierzeje.length };
+  const liczby = { oczka: 0, zabudowa: 0, droga: 0, dzialka: 0, cel: 0, plac: 0, woda: 0, wezly: wezly.length, krawedzie: krawedzie.length, dzialki: dzialki.length, stacje: stacje.length, linie: linie.length, korytarze: korytarze.length, ladowiska: ladowiska.length, mosty: mosty.filter((m) => m.typ === 'most').length, wiadukty: mosty.filter((m) => m.typ === 'wiadukt').length, wyloty: wyloty.length, wezlyWielopoziomowe: wezlyWiel.length, ronda: ronda.length };
   for (const s of oczka.values()) {
     const u = uzycie[idx(s.i, s.j)];
     if (u === U_.poza || u === U_.brzeg) continue;
@@ -1331,7 +1191,7 @@ export function planMiasta(miasto, cele = [], opcje = {}) {
   }
   for (const z of strefySum) if (z.oczek) { z.x = Math.round(z.x / z.oczek); z.y = Math.round(z.y / z.oczek); }
 
-  return {
+  const wynikPlanu = {
     wersja: WERSJA_PLANU,
     R, styl, stolica, srodek: [r1(C[0]), r1(C[1])],
     obrys: Array.from(obrys, (v) => r1(v)),
@@ -1361,12 +1221,21 @@ export function planMiasta(miasto, cele = [], opcje = {}) {
     },
     powietrze: { poziomy: POZIOMY_POWIETRZA.filter(Boolean).filter((p) => PS.poziomy.includes(p.n) || (p.n === poziomArterii)), korytarze, ladowiska, zakazane: zakazane.map((z) => ({ ...z, r: Math.round(z.r) })) },
     dzialki,
-    pierzeje,
+    // ronda: oś pierścienia (elipsa a × b, obrót), szerokość pasa pierścienia; wyspa — elipsa (a − pas / 2) × (b − pas / 2)
+    ronda: ronda.map((r) => ({ x: r1(r.x), y: r1(r.y), typ: r.typ, a: r.a, b: r.b, obrot: r.obrot, pas: r.pas })),
     energia,
     przemysl: [...przemysl].sort((p, q) => p - q),
     port: port ? { t0: Math.round(port.t0), t1: Math.round(port.t1), glebokosc: port.glebokosc } : null,
     liczby
   };
+  // STREFY ZABUDOWY z prawdziwej geometrii (`strefyZabudowy.js`): teren bloku minus korytarze dróg, wyspy rond,
+  // koła węzłów, plac, pola celów, rzeka, działki i pas nabrzeży — strefa przecięta łukiem, elipsą albo skosem jest
+  // nieregularna i zabudowuje się po krawędzi (`zabudowaStrefy.js`, układ brył). Dane do edycji (city builder).
+  // (pole `strefy` to podsumowanie stref miasta — centrum, osiedla, port…; strefy zabudowy mają osobne pole)
+  wynikPlanu.strefyZabudowy = strefyZabudowy(wynikPlanu);
+  wynikPlanu.liczby.strefyZabudowy = wynikPlanu.strefyZabudowy.length;
+  wynikPlanu.liczby.strefyNieregularne = wynikPlanu.strefyZabudowy.filter((z) => !z.regularna).length;
+  return wynikPlanu;
 }
 
 /** Odległość prostokąta [u0, u1] × [v0, v1] od odcinka (a → b) w układzie (u, v). */

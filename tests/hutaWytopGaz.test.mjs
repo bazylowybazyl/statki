@@ -4,6 +4,7 @@
 // odciągu. Pole gazu na GPU — następne etapy (projekt `.tmp/huta/wytop/PROJEKT-gaz.md`, poza repo).
 // Testy nie mierzą czasu ściany.
 import test from 'node:test';
+import { DLUGI } from './helpers/dlugie.mjs';
 import assert from 'node:assert/strict';
 import { GRAIN } from '../dema/ring-dzielnice/huta/ruda/rudy.js';
 import { KOMORA, funnelFloorAt, gasPipeRoute, pathSample } from '../dema/ring-dzielnice/huta/wytop/geometria.js';
@@ -176,7 +177,7 @@ function runGas(metal, seconds) {
   return { c, R, GU };
 }
 
-test('wytop/gaz: STAL — bilans 0 po każdym kroku przez 10 minut; źródła w swoich fazach i zakresach; kąpiel, odciąg, zbiorniki', () => {
+test('wytop/gaz: STAL — bilans 0 po każdym kroku przez 10 minut; źródła w swoich fazach i zakresach; kąpiel, odciąg, zbiorniki', DLUGI, () => {
   const { c, R, GU } = runGas(0, 600);
   const C = c.counters;
   const gasCycleT = CHARGE_GRAINS * GU / UNITS_PER_TON;
@@ -213,7 +214,7 @@ test('wytop/gaz: STAL — bilans 0 po każdym kroku przez 10 minut; źródła w 
   assert.ok(C[LICZNIK.gasOut] >= 6 * c.tankCap);
 });
 
-test('wytop/gaz: MIEDŹ — bilans 0 przez 5 minut; gazu o połowę mniej niż stali; żużel cięższy, kula i obieg te same', () => {
+test('wytop/gaz: MIEDŹ — bilans 0 przez 5 minut; gazu o połowę mniej niż stali; żużel cięższy, kula i obieg te same', DLUGI, () => {
   const { c, R, GU } = runGas(1, 300);
   assert.equal(GU, 1);
   assert.ok(R.cycles.length >= 2);
@@ -279,7 +280,7 @@ function runPulse(metal) {
   return R;
 }
 
-test('wytop/gaz: CYKL ODCIĄGU w dokarmianiu (runda 6) — narastanie → ciąg dwa razy, komora wyraźnie się przeczyszcza; bilans 0; poza dokarmianiem odciąg bez zmian (oba metale)', () => {
+test('wytop/gaz: CYKL ODCIĄGU w dokarmianiu (runda 6) — narastanie → ciąg dwa razy, komora wyraźnie się przeczyszcza; bilans 0; poza dokarmianiem odciąg bez zmian (oba metale)', DLUGI, () => {
   const P = GAZ_PROCES;
   assert.ok(P.pulseHold < P.pulsePeriod && 2 * P.pulsePeriod <= PROCES.feedTime, 'dwa pełne okresy mieszczą się w dokarmianiu');
   for (const metal of [0, 1]) {
@@ -331,7 +332,7 @@ test('wytop/gaz: CYKL ODCIĄGU w dokarmianiu (runda 6) — narastanie → ciąg 
   assert.deepEqual([...GAZ_HOOD_LIGHT], [0.55, 0.78, 1.0]);
 });
 
-test('wytop/gaz: ŻUŻEL I KULA BEZ ZMIAN — kąt wysp i czapy, promienie kuli i obieg równe wartościom z rundy 4 (oba metale)', () => {
+test('wytop/gaz: ŻUŻEL I KULA BEZ ZMIAN — kąt wysp i czapy, promienie kuli i obieg równe wartościom z rundy 4 (oba metale)', DLUGI, () => {
   // wartości policzone kodem rundy 4 (jednostka 1/384 t) dla ziarna 7: rafinacja + 3 s pierwszego obiegu
   const REF = { capAlpha: 0.5404611015286329, islands: 40, sumAngle: 2.805443989112973, sumTons: 120.00000314926729, n: 40, rMax: 270.32389114124476, rClean: 236.14967045249324, cycle: 96.2166666666893 };
   for (const metal of [0, 1]) {
@@ -363,7 +364,7 @@ test('wytop/gaz: ŻUŻEL I KULA BEZ ZMIAN — kąt wysp i czapy, promienie kuli 
   }
 });
 
-test('wytop/gaz: powtarzalność (skrót z gazem) i krok z takeGas bez alokacji (bąble, wyrzuty, kłąb uderzenia, zbiorniki)', async () => {
+test('wytop/gaz: powtarzalność (skrót z gazem) i krok z takeGas bez alokacji (bąble, wyrzuty, kłąb uderzenia, zbiorniki)', DLUGI, async () => {
   const run = () => {
     const c = createMeltChamber({ seed: 3 });
     const out = new Float32Array(GAZ_SLOTS * GAZ_STRIDE);
@@ -736,7 +737,7 @@ test('wytop/gaz pole: fizyka na małej siatce CPU (16 × 17 × 16) — 0 g: gor�
   }
 });
 
-test('wytop/gaz pole: upust i źródło (CPU 24 × 26 × 24) — masa wychodzi tylko przez okapy, nawiew jest czysty, źródło wstrzykuje masę rekordu', () => {
+test('wytop/gaz pole: upust i źródło (CPU 24 × 26 × 24) — masa wychodzi tylko przez okapy, nawiew jest czysty, źródło wstrzykuje masę rekordu', DLUGI, () => {
   const az = KOMORA.gaz.hoods.az[0] * DEG;
   const run = (wentyl) => {
     const inp = gasInput();
@@ -777,7 +778,7 @@ test('wytop/gaz pole: upust i źródło (CPU 24 × 26 × 24) — masa wychodzi t
   assert.ok(s.temp > 0.5, 'gaz ze źródła jest gorący');
 });
 
-test('wytop/gaz pole: wejście kroku z symulacji — pełny obieg stali: skończone, bryła i światło w fazach, masa źródeł = jednostki, wentylacja z trybu; scalanie kroków; sonda', async () => {
+test('wytop/gaz pole: wejście kroku z symulacji — pełny obieg stali: skończone, bryła i światło w fazach, masa źródeł = jednostki, wentylacja z trybu; scalanie kroków; sonda', DLUGI, async () => {
   const { mergeGasInput, analyseColumns } = await import('../dema/ring-dzielnice/huta/wytop/gazKrok.js');
   const { DISPLAY_COOL, DISPLAY_WARM } = await import('../dema/ring-dzielnice/huta/wytop/wyswietlacz.js');
   const { heatPowerJs } = await import('../dema/ring-dzielnice/huta/wytop/obraz.js');

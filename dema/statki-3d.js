@@ -34,6 +34,13 @@
 //        AO, siatki, warstwy, rozbiór (adapter i jego parametry ?glbPodzial= ?glbUklad= ?glbFaza= ?glbDwustronne=
 //        ?glbLampy= ?glbNaklejki= ?glbBez= ?glbSzkielet= — obraz/modelGlb.js),
 //        np. ?glb=/.tmp/blender/pancernik-tn/eksport/pancernik-tn.glb
+//        ?o1=<id>&o2=<id> — TRYB PARY: dwa okręty z modeli Blendera (katalog `dema/statki-3d/okrety.js`: flagowiec,
+//        citadella, pancernik, niszczyciel, fregata, niszczyciel-piraci, frachtowiec-s / -m / -l) i ich zderzenia; adres ustawiają PRZYCISKI panelu („Okręt 1”,
+//        „Okręt 2”, „Wczytaj”), sam włącza fizykę i zastępuje ?fizyka= ?scena= ?glb= ?frachtowiec= (opis przy PARA).
+//        ?filtr= ?maleOdlamy= ?kozly= ?odbicia= (=1 / =0) — przełączniki ODŁAMKÓW dla narzędzi (w panelu: grupa „Odłamki”;
+//        domyślnie włączone w trybie pary, wyłączone w dawnych scenach — opis przy ODLAMKI).
+//        ?ladunek=pusty|ruda ?ruda=<id rudy> ?ciezar=1 — ŁADUNEK RUDY frachtowca (panel: grupa „Ładunek”; opis przy LADUNEK);
+//        ?styk=bezOdbicia — wariant styku bez odbicia w zgniocie (przycisk „bez odbicia”).
 //        ?slonceMoc= ?wypelnienie= ?otoczenie= (moce świateł — diagnostyka), ?m_<nastawa>=<liczba> (nastawy materiału,
 //        np. ?m_zuzycie=0&m_linie=0), ?s_<nastawa>=<liczba albo a,b,c> (nastawy światła i nieba z NASTAWY_SCENY).
 // Hak narzędzi (BRIEF § 6): window.__statki3d = { ready, error, setView(v), runFrames(n), stats(), bounds }.
@@ -53,6 +60,11 @@ import { utworzMaterialy, utworzMaterialyBryly, NASTAWY_ZYWE, BRYLY_NA_OKRET, KO
 import { OkretObraz } from './statki-3d/obraz/okret.js';
 import { ZlomOkretu, LOS } from './statki-3d/fizyka/zlom.js';
 import { IskryObraz, iskryZeSmierci, iskryZeZgniotu, iskryZRan } from './statki-3d/obraz/iskry.js';
+import { KOLEJNOSC_OKRETOW, OKRETY_DEMA, adresPary, lotOkretu, paraZAdresu, wyborPoczatkowy } from './statki-3d/okrety.js';
+import { LadunekRudy, PulaZiaren, bilansRudy } from './statki-3d/ladunek/ruda.js';
+import { ZiarnaObraz } from './statki-3d/ladunek/obraz.js';
+import { PulaPylu } from './statki-3d/ladunek/pyl.js';
+import { PylObraz } from './statki-3d/ladunek/pylObraz.js';
 
 // Generatory znane serwerowi Vite (lista z dysku — brak pliku nie daje żądania 404 w konsoli).
 const WARIANTY = import.meta.glob('./statki-3d/warianty/*/index.js');
@@ -141,10 +153,30 @@ window.addEventListener('unhandledrejection', (e) => zglos(`Promise: ${e.reason?
 // okrętu 1 (kamera idzie za nim; taran — rama startuje w miejscu zderzenia i jedzie za środkiem obu okrętów, więc
 // sklejone okręty nie wyjeżdżają z kadru).
 // Hak: __statki3d.fizyka = { traf(x, y, bron, opc), tnij(x0, y0, x1, y1, opc), reset(), kroki(n), stan(), auto(wl),
-// strzal(px, py, bron), taran(v, opc), ster(ciag, obrot), okret(i), rama(tryb), sprawdz() → Promise } — punkty
+// strzal(px, py, bron), taran(v, opc), ster(ciag, obrot), okret(i), rama(tryb), sprawdz() → Promise,
+// odlamki({ filtr, male, kozly, odbicia }) → stan przełączników, ladunek({ ruda, ciezar, pyl }) → stan i bilans ziaren,
+// klatki240(n, opc) — pomiar płynności } — punkty
 // w układzie okrętu (ciało 0) okrętu `opc.okret` (domyślnie ostatnio wybranego — `okret(i)`, 0 = okręt 1);
 // traf / tnij / reset / kroki / taran przejmują zegar fizyki (krok tylko przez kroki(n)).
-const FIZYKA = params.get('fizyka') === '1';
+/**
+ * PARA OKRĘTÓW (?o1=<id>&o2=<id>, `dema/statki-3d/okrety.js`): tryb do prób zderzeń — okręt 1 (ster) i okręt 2 to dowolne
+ * dwa modele z katalogu (pancernik, niszczyciel, fregata, frachtowiec S / M / L), każdy z własnym ciałem fizyki. Parę
+ * wybiera się PRZYCISKAMI panelu (wiersz „Okręt 1 / Okręt 2”, potem „Wczytaj” — strona przeładowuje się z nową parą);
+ * adres z `o1` / `o2` sam włącza fizykę, a `fizyka`, `scena`, `glb`, `frachtowiec` nie są wtedy czytane.
+ * Fizyka jak w scenie frachtowiec, dla dowolnej pary: oba okręty liczą się na WSPÓLNYM OKNIE maski (shader zna jedną
+ * siatkę komórek; z pancernikiem — okno pancernika poszerzone o drugi okręt, `oknoWspolne`; bez niego — `oknoPudel`),
+ * maska pancernika z rzutu brył (`maskaPancernikaWOknie` — komórki jak we wszystkich wcześniejszych scenach), pozostałych
+ * z rzutu z góry trójkątów modelu (`maskaModelu`); pancerz zderzeń, masa encji i osiągi lotu (ster, pilot NPC) z danych
+ * gry. Dwa razy ten sam model — jedna geometria na GPU, dwa stany. Para pancernik + frachtowiec M liczy się co do
+ * komórki jak `?scena=frachtowiec`.
+ */
+const PARA = paraZAdresu(params);
+const FIZYKA = params.get('fizyka') === '1' || !!PARA;
+/**
+ * Pojemność buforów stanu komórek shadera [komórek obu okrętów razem] (`utworzMaterialy`, opis przy `KOMOREK_MAX`):
+ * tryb pary — 2 × limit jednego okrętu (dwa duże okręty: flagowiec 108 × 36 komórek okna), inne sceny — jak dotąd.
+ */
+const KOMOREK_BUFORA = PARA ? 2 * KOMOREK_MAX : KOMOREK_MAX;
 const FIZYKA_HZ = 60;
 const FIZYKA_KROKI_MAX = 5;          // kroków fizyki na klatkę (dogonienie po przycięciu karty)
 /**
@@ -155,10 +187,55 @@ const FIZYKA_KROKI_MAX = 5;          // kroków fizyki na klatkę (dogonienie po
  */
 const GLADKO = params.get('gladko') !== '0';
 /**
- * STYK (`fizyka/styk.js`): wariant prawa kontaktu — nastawy silnika podane przez demo (gra bez zmian): gra | miekki (bez
- * odbicia: okręty po zderzeniu zostają przy sobie) | taran (głębszy zgniot przy prędkościach lotu). K — następny wariant.
+ * ODŁAMKI (zadanie „odłamki i drgania”, 2026-12-03) — cztery przełączniki panelu (grupa „Odłamki”, hak
+ * `__statki3d.fizyka.odlamki({ … })`); domyślnie WŁĄCZONE w trybie pary (?o1=&o2=), wyłączone w dawnych scenach (te
+ * zostają co do bitu); flaga adresu (=1 / =0) nadpisuje domyślne — dla narzędzi:
+ *  - filtr (?filtr=) — WSPÓLNE JĄDRO OBRAZU (`fizyka/gladko.js`, tryb `spline`): pozy ciał i wgniecenia przez ten sam filtr
+ *    (FIR2 + kwadratowy B-spline), jedno opóźnienie obrazu (1 krok w chwili α = 0) dla ramy, póz, wgnieceń, czasu i pozy
+ *    śmierci komórki, złomu przy ścianie, bryły sceny pion i cienia; komórka w wraku dziedziczącym historię pozy nie skacze
+ *    przy rozpadzie. Działa z gładkim obrazem (bez ?gladko=0);
+ *  - male (?maleOdlamy=) — MAŁE ODŁAMY JAKO KAWAŁKI 3D (`fizyka/styk.js`, `ustawMaleOdlamy`; `fizyka/zlom.js`, styl 6):
+ *    odłam silnika mniejszy niż `PROG_ODLAMU` komórek nie zostaje słupem na całą wysokość okrętu — silnik go rozbija, a jego
+ *    komórki lecą kawałkami złomu 3D (góra / dół / wnętrze) z prędkością odłamu; kawałki 3D z mocniejszym pionem
+ *    i szybszym koziołkowaniem (czytelne pod kątem 40°);
+ *  - kozly (?kozly=) — KOZIOŁKOWANIE ŚREDNICH ODŁAMÓW W OBRAZIE (`obraz/okret.js`, `fizyka/koziol.js`): wrak od progu małych
+ *    do `KOZIOL_MAX` komórek obraca się w obrazie wokół osi w płaszczyźnie gry i dryfuje w pionie (od zera w chwili
+ *    oderwania); fizyka zostaje płaska;
+ *  - odbicia (?odbicia=) — KAWAŁKI 3D ODBIJAJĄ SIĘ OD OKRĘTÓW (`fizyka/odbicia.js`): raz na krok test kawałków z tabeli
+ *    brył przeciw żywym kadłubom (mapa wysokości + żywe komórki), odbicie ze stratą energii, tor ciągły w położeniu.
  */
-const STYK_START = ['gra', 'miekki', 'taran', 'banan'].includes(params.get('styk')) ? params.get('styk') : 'gra';
+/**
+ * ŁADUNEK RUDY (`dema/statki-3d/ladunek/`, zadanie „ładunek rudy”, 2026-12-04): frachtowiec (S / M / L) wiezie rudę
+ * z „fizycznej rudy” huty (`dema/ring-dzielnice/huta/ruda/rudy.js` — pięć rud) w kontenerach modelu (`ladownie` z adaptera
+ * GLB); ruda jest zapasem komórek, a gdy komórka ginie (albo pęka obok niej kadłub) ziarna wysypują się i lecą w próżni
+ * (tor w shaderze — `ladunek/obraz.js`, odbicia od kadłubów raz na krok, budżet puli). Panel: grupa „Ładunek” (pusty / ruda
+ * i rodzaj rudy, „ciężar rudy”); hak `__statki3d.fizyka.ladunek({ ruda, ciezar })`. Domyślnie: w trybie pary RUDA ŻELAZA
+ * u każdego okrętu z kontenerami (frachtowce), dawne sceny — bez ładunku (bez siatki ziaren). ?ladunek=pusty|ruda,
+ * ?ruda=<id rudy> (zelazo, miedz, glin, tytan, weglista), ?ciezar=1 — CIĘŻAR RUDY: masa węzłów komórek z ładunkiem ×
+ * (1 + zapas / największy zapas komórki), środek masy i bezwładność od nowa (`fizyka/cialo.js`, `dociazKomorki`); domyślnie
+ * wyłączony — zmienia wynik zderzenia (liczby w raporcie zadania).
+ */
+const LADUNEK = {
+  wl: !!PARA && params.get('ladunek') !== 'pusty',
+  ruda: ['zelazo', 'miedz', 'glin', 'tytan', 'weglista'].includes(params.get('ruda')) ? params.get('ruda') : 'zelazo',
+  ciezar: params.get('ciezar') === '1',
+  // PYŁ z rozerwanych kontenerów (`ladunek/pyl.js`, `ladunek/pylObraz.js`): kłęby w barwie rudy z każdego wysypu;
+  // ?pyl=0 — bez pyłu (obraz i liczby jak przed pyłem)
+  pyl: params.get('pyl') !== '0',
+};
+const przelacznikOdlamkow = (nazwa) => (params.get(nazwa) === '1' ? true : params.get(nazwa) === '0' ? false : !!PARA);
+const ODLAMKI = {
+  filtr: GLADKO && przelacznikOdlamkow('filtr'),
+  male: przelacznikOdlamkow('maleOdlamy'),
+  kozly: przelacznikOdlamkow('kozly'),
+  odbicia: przelacznikOdlamkow('odbicia'),
+};
+/**
+ * STYK (`fizyka/styk.js`): wariant prawa kontaktu — nastawy silnika podane przez demo (gra bez zmian): gra | miekki (bez
+ * odbicia: okręty po zderzeniu zostają przy sobie) | taran (głębszy zgniot przy prędkościach lotu) | banan | bezOdbicia (jak
+ * gra, w zgniocie `restitution` 0 — taranowany okręt nie drga co krok). K — następny wariant.
+ */
+const STYK_START = ['gra', 'miekki', 'taran', 'banan', 'bezOdbicia'].includes(params.get('styk')) ? params.get('styk') : 'gra';
 /**
  * PILOT NPC (`fizyka/styk.js`, `pilotNpc`): okręt bez steru hamuje dryf i obrót jak NPC bez rozkazu w grze (regulator
  * prędkości lotu: do 400 j/s², 34°/s²) — po zderzeniu nie odpływa bez końca; taranujący trzyma prędkość do styku.
@@ -246,7 +323,7 @@ function losFizykiWl() { if (ZIARNO_FIZYKI !== null) Math.random = _losZZiarnem;
 function losFizykiWyl() { if (ZIARNO_FIZYKI !== null) Math.random = _mathRandom; }
 /** Nowa sekwencja losowań fizyki (reset sceny, taran) — każdy scenariusz od resetu jest powtarzalny. */
 function ziarnoOdNowa() { if (ZIARNO_FIZYKI !== null) _losFizyki.a = ZIARNO_FIZYKI; }
-const OKRETY = FIZYKA && params.get('okrety') === '1' ? 1 : 2;
+const OKRETY = !PARA && FIZYKA && params.get('okrety') === '1' ? 1 : 2;
 /**
  * SCENY MAS (?scena=…): okręty o różnej wielkości i masie (każdy okręt własna skala — maska fizyki w tej skali przy tej
  * samej komórce 15 j., masa zderzeń z powierzchni jak w grze; `fizyka/skala.js` tłumaczy stan na obraz przypięty raz).
@@ -261,7 +338,7 @@ const SCENY_MAS = Object.freeze({
   masy: Object.freeze([{ skala: 1.968, profil: 'atlas', masaGry: 800000, nazwa: 'dubler Atlasa' }, { skala: 1, nazwa: 'pancernik' }]),
   masy2: Object.freeze([{ skala: 1, nazwa: 'pancernik' }, { skala: 0.41, profil: 'terran_destroyer', masaGry: 9000, nazwa: 'mały okręt' }]),
 });
-const SCENA = FIZYKA ? (params.get('scena') || '') : '';
+const SCENA = FIZYKA && !PARA ? (params.get('scena') || '') : '';
 /**
  * SCENA FRACHTOWIEC (?scena=frachtowiec): okręt 1 = pancernik (`?glb=` jak dotąd), okręt 2 = długi frachtowiec TN z
  * własnego GLB (`FRACHTOWCE`, ?frachtowiec=s|m|l, domyślnie m; ?frachtowiecGlb=<adres> — inny plik). Shader żywych
@@ -283,10 +360,17 @@ const KLASA_FRACHTOWCA = Object.hasOwn(FRACHTOWCE, params.get('frachtowiec') || 
 const GLB_FRACHTOWCA = params.get('frachtowiecGlb') || FRACHTOWCE[KLASA_FRACHTOWCA];
 /** Pancerz zderzeń frachtowca (profil gry) i masa encji gry (ciąg — zderzenia liczy masa z powierzchni). */
 const PROFIL_FRACHTOWCA = 'long_haul_freighter';
-// okręty sceny frachtowiec: okno i maski dopisuje `przygotujFizyke` (zależą od obrysu modelu)
-const OKRETY_SCENY = SCENA_FRACHT
+// okręty sceny frachtowiec i pary: okno i maski dopisuje `przygotujFizyke` (zależą od obrysu modelu)
+const OKRETY_SCENY = PARA
+  ? [PARA.o1, PARA.o2].map((id) => {
+    const w = OKRETY_DEMA[id];
+    return { skala: 1, profil: w.profil, ...(w.masaGry > 0 ? { masaGry: w.masaGry } : {}), nazwa: w.nazwa };
+  })
+  : SCENA_FRACHT
   ? [{ skala: 1, nazwa: 'pancernik' }, { skala: 1, profil: PROFIL_FRACHTOWCA, nazwa: `frachtowiec ${KLASA_FRACHTOWCA.toUpperCase()}` }]
   : SCENY_MAS[SCENA] || [{ skala: 1 }, { skala: 1 }];
+/** Nazwy okrętów 1 i 2 w napisach panelu (tryb pary — z katalogu; dawne sceny — „okręt 1 / 2”). */
+const NAZWY_OKRETOW = PARA ? [OKRETY_DEMA[PARA.o1].nazwa, OKRETY_DEMA[PARA.o2].nazwa] : ['okręt 1', 'okręt 2'];
 /**
  * SCENA PION (?scena=pion): okręt 2 to ten sam pancernik POSTAWIONY W PIONIE (oś długości wzdłuż Z świata, płaszczyzna
  * gry przecina go w połowie długości, pokład ku +Y — ku okrętowi 1) jako BRYŁA 3D silnika gry (`fizyka/bryla.js`,
@@ -301,31 +385,84 @@ const WIEZA = SCENA_PION ? (WIEZE[params.get('wieza')] || WIEZE.pelna) : null;
 const ZAWIES = SCENA_PION && params.get('zawies') === '1';
 /** Prędkości tarana sceny pion: T, Shift+T, Y [j/s]. */
 const TARAN_PION = Object.freeze({ KeyT: 300, ShiftKeyT: 800, KeyY: 1500 });
-/** Drugi okręt „stoi obok”: prawa burta okrętu 1, odstęp ~60 j. między oknami masek (skala 1: y = −480). */
-const POZA_OKRETU_2 = SCENA_PION
+/**
+ * Drugi okręt „stoi obok”: prawa burta okrętu 1, odstęp ~60 j. między oknami masek (skala 1: y = −480). Tryb pary:
+ * `przygotujFizyke` podmienia pozę na liczoną z SZABLONÓW obu okrętów (60 j. między burtami).
+ */
+let POZA_OKRETU_2 = SCENA_PION
   ? Object.freeze({ x: 0, y: -330, kat: 0 })        // bryła: pokład (y + 60) ~60 j. od prawej burty okrętu 1 (y −210)
   : SCENA_FRACHT
     // frachtowiec (burta szablonu ±60 j., klasa L ±105) ~60 j. od prawej burty pancernika
     ? Object.freeze({ x: 0, y: -(210 + 60 + (KLASA_FRACHTOWCA === 'l' ? 105 : 60)), kat: 0 })
   : Object.freeze({ x: 0, y: -(210 * ((OKRETY_SCENY[0].skala || 1) + (OKRETY_SCENY[1].skala || 1)) + 60), kat: 0 });
-/** Osiągi pancernika z gry (src/data/shipFlightSpecs.js, klasa battleship). */
-const LOT = Object.freeze({ maxSpeed: 643, accel: 325, decel: 400, turnRate: 30 * Math.PI / 180, turnAccel: 34 * Math.PI / 180 });
+/** Osiągi pancernika z gry (src/data/shipFlightSpecs.js, klasa battleship); tryb pary — osiągi okrętu 1 z katalogu. */
+const LOT = PARA ? lotOkretu(PARA.o1) : Object.freeze({ maxSpeed: 643, accel: 325, decel: 400, turnRate: 30 * Math.PI / 180, turnAccel: 34 * Math.PI / 180 });
+/** Tryb pary: osiągi pilota NPC każdego okrętu (hamowanie dryfu i obrotu jak NPC tej klasy w grze, `fizyka/styk.js`). */
+const LOTY_PILOTA = PARA
+  ? [PARA.o1, PARA.o2].map((id) => { const L = lotOkretu(id); return Object.freeze({ decel: L.decel, turnAccel: L.turnAccel, tau: 0.3 }); })
+  : null;
+const opcjePilota = (nr, o = {}) => (LOTY_PILOTA && LOTY_PILOTA[nr] ? { ...o, lot: LOTY_PILOTA[nr] } : o);
 /** Bronie klawiszy 1–3 (klucze `BRONIE` z fizyka/cialo.js) i cięcie. */
 const BRONIE_DEMA = Object.freeze({ Digit1: 'yamato', Digit2: 'torpeda', Digit3: 'armata', KeyC: 'ciecie' });
 const SONDA_KLIKU = 12;              // j. — sonda strzału z kliku: trafienie tam, gdzie wskazano (nie pierwszy węzeł na torze)
 const KLIK_PX = 5, KLIK_MS = 450;    // klik = puszczenie bliżej niż 5 px od wciśnięcia i szybciej niż 0,45 s
 
-const kurtynaTekst = (t) => { $('kurtyna-tekst').textContent = t; };
+// tryb pary: kurtyna mówi, która para się wczytuje
+const kurtynaTekst = (t) => { $('kurtyna-tekst').textContent = PARA ? `${NAZWY_OKRETOW[0]} + ${NAZWY_OKRETOW[1]} — ${t}` : t; };
 if (params.get('panel') === '0') document.body.classList.add('czysto');
+
+// ------------------------------------------------------------------------------------- panel: wybór pary okrętów
+
+/**
+ * Przyciski „Okręt 1” i „Okręt 2” (katalog `statki-3d/okrety.js`): klik zaznacza wybór (obwódka przerywana), „Wczytaj”
+ * przeładowuje stronę z parą w adresie (?o1=&o2= — `adresPary` zdejmuje parametry dawnych scen). Wczytana para ma
+ * przyciski wypełnione. Podpięte PRZED startem strony, więc działają także, gdy wczytanie modelu się nie powiedzie
+ * (kurtyna z błędem zostaje pod panelem — klasa `blad-startu`).
+ */
+function panelPary() {
+  const wczytaj = $('b-wczytaj'), rzedy = [$('w-o1'), $('w-o2')];
+  if (!wczytaj || !rzedy[0] || !rzedy[1]) return;
+  const start = wyborPoczatkowy(params);
+  const wybrane = [start.o1, start.o2];
+  const wczytane = start.wczytana ? [start.o1, start.o2] : [null, null];
+  const przyciski = [[], []];
+  const odswiez = () => {
+    for (let i = 0; i < 2; i++) {
+      for (const b of przyciski[i]) {
+        const id = b.dataset.okret;
+        b.classList.toggle('wl', id === wczytane[i]);
+        b.classList.toggle('wybrany', id === wybrane[i] && id !== wczytane[i]);
+      }
+    }
+    wczytaj.classList.toggle('trzeba', wybrane[0] !== wczytane[0] || wybrane[1] !== wczytane[1]);
+    wczytaj.textContent = `Wczytaj: ${OKRETY_DEMA[wybrane[0]].nazwa} + ${OKRETY_DEMA[wybrane[1]].nazwa}`;
+  };
+  for (let i = 0; i < 2; i++) {
+    for (const id of KOLEJNOSC_OKRETOW) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.dataset.okret = id;
+      b.textContent = OKRETY_DEMA[id].nazwa;
+      b.title = `${OKRETY_DEMA[id].opis} — okręt ${i + 1}${i === 0 ? ' (ster W / S / A / D)' : ''}`;
+      b.addEventListener('click', () => { wybrane[i] = id; odswiez(); b.blur(); });
+      rzedy[i].appendChild(b);
+      przyciski[i].push(b);
+    }
+  }
+  wczytaj.addEventListener('click', () => { location.search = adresPary(location.search, wybrane[0], wybrane[1]); });
+  odswiez();
+}
+panelPary();
 
 // ------------------------------------------------------------------------------------------------- generator okrętu
 
 async function wczytajGenerator() {
-  const glb = params.get('glb');
+  // tryb pary: okręt 1 z katalogu (adres pliku z `okrety.js`), inaczej ?glb= albo wariant generatora
+  const glb = PARA ? OKRETY_DEMA[PARA.o1].glb : params.get('glb');
   if (glb) {
     // model z pliku GLB zamiast wariantu: adapter oddaje „moduł” o kształcie wariantu (zbudujOkret → OkretDane)
     const { generatorZGlb } = await import('./statki-3d/obraz/modelGlb.js');
-    return generatorZGlb(glb, params, kurtynaTekst);
+    return generatorZGlb(glb, params, kurtynaTekst, PARA ? { skala: OKRETY_DEMA[PARA.o1].skala } : {});
   }
   const nazwa = params.get('wariant');
   const znane = Object.keys(WARIANTY).map((k) => k.split('/').slice(-2, -1)[0]).sort();
@@ -427,20 +564,46 @@ async function zbudujDane(gen) {
  * Fizyka okrętu (?fizyka=1): ciało okrętu (silnik belek gry), przypięcie części do komórek (pole `komorka` na
  * wierzchołek, w miejscu — części dostają nowe tablice), mapa wysokości do celowania. Zwraca stan trybu na żywo.
  */
-async function przygotujFizyke(dane, daneFrachtowca = null) {
+async function przygotujFizyke(dane, daneDrugiego = null) {
   kurtynaTekst('fizyka okrętu…');
   const t0 = performance.now();
-  const [{ utworzCialoOkretu: utworzCialoSilnika, krokCial, maskaPancernikaWOknie }, { indeksNajblizszych, MASKA_PANCERNIKA }, P, { MapaWysokosci }, { StanObrazuSkali }, G, STYKM] = await Promise.all([
+  const [{ utworzCialoOkretu: utworzCialoSilnika, krokCial, maskaPancernikaWOknie, dociazKomorki }, { indeksNajblizszych, MASKA_PANCERNIKA }, P, { MapaWysokosci }, { StanObrazuSkali }, G, STYKM, { KozlyOkretu }] = await Promise.all([
     import('./statki-3d/fizyka/cialo.js'), import('./statki-3d/fizyka/siatka.js'),
     import('./statki-3d/fizyka/przypiecie.js'), import('./statki-3d/fizyka/obrazStanu.js'), import('./statki-3d/fizyka/skala.js'),
-    import('./statki-3d/fizyka/gladko.js'), import('./statki-3d/fizyka/styk.js')
+    import('./statki-3d/fizyka/gladko.js'), import('./statki-3d/fizyka/styk.js'), import('./statki-3d/fizyka/koziol.js')
   ]);
+  const { OdbiciaKawalkow } = await import('./statki-3d/fizyka/odbicia.js');
   STYKM.ustawStyk(STYK_START);
   // stopnie zniszczenia komórek (opis przy RANY): każdy okręt sceny z tą samą opcją
   const utworzCialoOkretu = (o = {}) => utworzCialoSilnika({ rany: RANY, ped: PED_RAN, ...o });
-  // scena frachtowiec: wspólne okno maski obu okrętów i maski w nim (opis przy SCENA_FRACHT)
-  let MM = null, infoFrachtowca = null;
-  if (daneFrachtowca) {
+  // scena frachtowiec i tryb pary: wspólne okno maski obu okrętów i maski w nim (opis przy SCENA_FRACHT i PARA);
+  // `daneDrugiego` — geometria okrętu 2, gdy to inny model niż okręt 1 (null — ten sam model, jedna geometria)
+  let MM = null, infoFrachtowca = null, infoPary = null;
+  if (PARA) {
+    MM = await import('./statki-3d/fizyka/maskaModelu.js');
+    const tm = performance.now();
+    const modele = [dane, daneDrugiego || dane];
+    const rodzaj = [OKRETY_DEMA[PARA.o1].maska, OKRETY_DEMA[PARA.o2].maska];
+    // z pancernikiem: jego okno poszerzone o drugi okręt (komórki pancernika jak w innych scenach); bez — okno z pudeł
+    let okno;
+    if (rodzaj.includes('masy')) {
+      okno = MASKA_PANCERNIKA;
+      for (let i = 0; i < 2; i++) if (rodzaj[i] !== 'masy') okno = MM.oknoWspolne(okno, modele[i].bounds, 30);
+    } else {
+      okno = MM.oknoPudel([modele[0].bounds, modele[1].bounds], 30);
+    }
+    const maski = [];
+    for (let i = 0; i < 2; i++) {
+      maski[i] = i === 1 && !daneDrugiego ? maski[0]
+        : rodzaj[i] === 'masy' ? maskaPancernikaWOknie(okno) : MM.maskaModelu(modele[i], okno);
+      Object.assign(OKRETY_SCENY[i], { siatkaMaski: okno, obraz: maski[i] });
+    }
+    infoPary = {
+      o1: PARA.o1, o2: PARA.o2, okno, wspolnaGeometria: !daneDrugiego,
+      pikseleRzutu: maski.map((m) => (Number.isFinite(m.pikseleRzutu) ? m.pikseleRzutu : null)), maskaMs: Math.round(performance.now() - tm),
+    };
+  } else if (daneDrugiego) {
+    const daneFrachtowca = daneDrugiego;
     MM = await import('./statki-3d/fizyka/maskaModelu.js');
     const tm = performance.now();
     const okno = MM.oknoWspolne(MASKA_PANCERNIKA, daneFrachtowca.bounds, 30);
@@ -526,59 +689,101 @@ async function przygotujFizyke(dane, daneFrachtowca = null) {
       }
     }
     for (let k = 0; k < NK; k++) pokrycie[k] = Math.min(1, pokrycie[k] / (s.cs * s.cs));
-    return { ind, mapa, trKom, zMinKom, zMaxKom, zPokladu, zDna, pokrycie };
+    return { ind, mapa, trKom, zMinKom, zMaxKom, zPokladu, zDna, pokrycie, zSrodek: (b.min[2] + b.max[2]) / 2, ladownie: dane.raport && Array.isArray(dane.raport.ladownie) ? dane.raport.ladownie : [] };
   };
   const geom0 = przypnijGeometrie(dane, ind);
   const { mapa, trKom } = geom0;
   /** Geometria okrętu sceny `nr` (scena frachtowiec — własna dla okrętu 2; inne sceny — wspólna). */
   const geometrie = [geom0];
   let indObrazu = ind;
-  if (daneFrachtowca) {
-    // szablon frachtowca na siatce obrazu (ciało próbne, zwolnione od razu) — przypięcie jego geometrii do jego komórek
-    const wzorF = utworzCialoOkretu(OKRETY_SCENY[1]);
-    wzorF.zwolnij();
+  if (daneDrugiego || PARA) {
+    const scena = PARA ? 'para okrętów' : 'scena frachtowiec';
+    // szablon okrętu 2 na siatce obrazu (ciało próbne, zwolnione od razu) — przypięcie jego geometrii do jego komórek;
+    // ten sam model dwa razy (para bez `daneDrugiego`) — szablon i przypięcie okrętu 1
+    let wzorF = cialo;
+    if (daneDrugiego) { wzorF = utworzCialoOkretu(OKRETY_SCENY[1]); wzorF.zwolnij(); }
     const sf = wzorF.siatka;
     if (sf.nx !== s.nx || sf.ny !== s.ny || sf.X0 !== s.X0 || sf.Y0 !== s.Y0 || sf.cs !== s.cs) {
-      throw new Error(`scena frachtowiec: siatka frachtowca ${sf.nx}×${sf.ny} (${sf.X0}, ${sf.Y0}) ≠ siatka obrazu ${s.nx}×${s.ny} (${s.X0}, ${s.Y0})`);
+      throw new Error(`${scena}: siatka okrętu 2 ${sf.nx}×${sf.ny} (${sf.X0}, ${sf.Y0}) ≠ siatka obrazu ${s.nx}×${s.ny} (${s.X0}, ${s.Y0})`);
     }
-    if (2 * s.nx * s.ny > KOMOREK_MAX) throw new Error(`scena frachtowiec: 2 × ${s.nx}×${s.ny} komórek > bufor stanu shadera (${KOMOREK_MAX})`);
-    const indF = indeksNajblizszych(s, wzorF.szablon);
-    geometrie[1] = przypnijGeometrie(daneFrachtowca, indF);
-    // tabela najbliższych komórek SHADERA (jedna dla obu okrętów): z sumy szablonów, zapas mieszczący się w buforze
-    const unia = new Uint8Array(s.nx * s.ny);
-    for (let k = 0; k < unia.length; k++) unia[k] = szablonObrazu[k] | wzorF.szablon[k];
+    if (s.nx * s.ny > KOMOREK_MAX) throw new Error(`${scena}: okno ${s.nx}×${s.ny} komórek > limit komórek jednego okrętu (${KOMOREK_MAX}) — para za duża na jedno okno`);
+    if (2 * s.nx * s.ny > KOMOREK_BUFORA) throw new Error(`${scena}: 2 × ${s.nx}×${s.ny} komórek > bufor stanu shadera (${KOMOREK_BUFORA})`);
     const zapas = MM.zapasTabeli(s, KOMOREK_MAX);
-    indObrazu = indeksNajblizszych(s, unia, zapas);
+    if (zapas < 0) throw new Error(`${scena}: tabela najbliższych komórek ${s.nx}×${s.ny} nie mieści się w buforze shadera (${KOMOREK_MAX})`);
+    if (daneDrugiego) {
+      const indF = indeksNajblizszych(s, wzorF.szablon);
+      geometrie[1] = przypnijGeometrie(daneDrugiego, indF);
+      // tabela najbliższych komórek SHADERA (jedna dla obu okrętów): z sumy szablonów, zapas mieszczący się w buforze
+      const unia = new Uint8Array(s.nx * s.ny);
+      for (let k = 0; k < unia.length; k++) unia[k] = szablonObrazu[k] | wzorF.szablon[k];
+      indObrazu = indeksNajblizszych(s, unia, zapas);
+    } else if (zapas < ind.zapas) {
+      // ten sam model: tabela shadera z szablonu okrętu 1, zapas mieszczący się w buforze (długie okno frachtowca)
+      indObrazu = indeksNajblizszych(s, szablonObrazu, zapas);
+    }
     const zf = MM.zasiegSzablonu(wzorF);
-    Object.assign(infoFrachtowca, {
-      komorki: wzorF.szablon.reduce((a, v) => a + v, 0), zasieg: zf, siatka: { nx: s.nx, ny: s.ny, X0: s.X0, Y0: s.Y0 }, zapasTabeli: zapas,
-    });
+    const opis = { komorki: wzorF.szablon.reduce((a, v) => a + v, 0), zasieg: zf, siatka: { nx: s.nx, ny: s.ny, X0: s.X0, Y0: s.Y0 }, zapasTabeli: zapas };
+    if (infoFrachtowca) Object.assign(infoFrachtowca, opis);
+    if (infoPary) {
+      // okręt 2 obok okrętu 1: 60 j. między burtami SZABLONÓW (prawa burta okrętu 1, lewa okrętu 2)
+      const z1 = MM.zasiegSzablonu(cialo);
+      POZA_OKRETU_2 = Object.freeze({ x: 0, y: z1.y0 - 60 - zf.y1, kat: 0 });
+      Object.assign(infoPary, {
+        komorki: [szablonObrazu.reduce((a, v) => a + v, 0), opis.komorki], zasieg: [z1, zf], siatka: opis.siatka, zapasTabeli: zapas,
+        pozaOkretu2: POZA_OKRETU_2,
+      });
+    }
   }
   const t2 = performance.now();
   /**
    * Okręt sceny: ciało, stan fizyki `st`, stan OBRAZU `sto` (okręt w skali ≠ 1 — tłumacz `StanObrazuSkali`), złom
    * (`zlom` — istniejący przy nowym ciele tego samego okrętu: reset; `nr` — numer okrętu, pozycje w tabeli brył).
    */
+  /** Ciężar rudy (opis przy LADUNEK): mnożnik masy węzłów komórek z zapasem — 1 + zapas / największy zapas komórki. */
+  const dociazLadunkiem = (c, l) => {
+    let zmax = 0;
+    for (let k = 0; k < l.N; k++) if (l.zapas[k] > zmax) zmax = l.zapas[k];
+    if (!(zmax > 0)) return null;
+    const m = new Float32Array(l.N);
+    for (let k = 0; k < l.N; k++) m[k] = 1 + l.zapas[k] / zmax;
+    return dociazKomorki(c, m);
+  };
   const okretSceny = (c, nr = 0, zlom = null) => {
     c.gladko = GLADKO;
+    c.gladkoSpline = GLADKO && ODLAMKI.filtr;
     const o = { cialo: c, st: c.stan(), sto: null, tlumacz: c.skala !== 1 ? new StanObrazuSkali(s, szablonObrazu, c) : null, obraz: null };
     o.sto = o.tlumacz ? o.tlumacz.przelicz(o.st) : o.st;
     // geometria okrętu: mapa wysokości i tabela kotwic do celowania, miary złomu (scena frachtowiec — własne okrętu 2)
     const g = o.geom = geometrie[nr] || geom0;
-    o.zlom = zlom || new ZlomOkretu({ siatka: s, trojkaty: g.trKom, zMin: g.zMinKom, zMax: g.zMaxKom, zPokladu: g.zPokladu, zDna: g.zDna, pokrycie: g.pokrycie, bazaBryl: nr * BRYLY_NA_OKRET, wlaczony: ZLOM, styl: ZLOM_STYL, obrazC1: GLADKO && ZLOM && ZLOM_STYL >= 2 });
+    o.zlom = zlom || new ZlomOkretu({ siatka: s, trojkaty: g.trKom, zMin: g.zMinKom, zMax: g.zMaxKom, zPokladu: g.zPokladu, zDna: g.zDna, pokrycie: g.pokrycie, bazaBryl: nr * BRYLY_NA_OKRET, wlaczony: ZLOM, styl: ZLOM_STYL, obrazC1: GLADKO && ZLOM && ZLOM_STYL >= 2, obrazSpline: GLADKO && ODLAMKI.filtr, maleOdlamy: ODLAMKI.male });
     if (zlom) zlom.reset();
+    o.zlom.obrazSpline = GLADKO && ODLAMKI.filtr;
+    o.zlom.maleOdlamy = ODLAMKI.male;
     o.sto.zlom = o.zlom;
     // gładki obraz: pozy obrazu ciał (rekordy dopisywane raz), historia wgnieceń obrazu (FIR3) i pole obrazu
     o.pozy = { liczbaCial: 0, ciala: [] };
     // styl 2 złomu: pole wgnieceń obrazu gładkie w prędkości (front zgniotu i złom bez załamań co krok przy 240 Hz)
     const c1 = ZLOM && ZLOM_STYL >= 2;
-    o.hist = GLADKO ? new G.HistoriaWgniecen(s.nx * s.ny, 2, { c1 }) : null;
+    // (wspólne jądro — `ODLAMKI.filtr`: przełączane w biegu polem `spline`)
+    o.hist = GLADKO ? new G.HistoriaWgniecen(s.nx * s.ny, 2, { c1, spline: ODLAMKI.filtr }) : null;
     o.wgn = GLADKO ? new Float32Array(s.nx * s.ny * 2) : null;
-    o.pilot = STYKM.pilotNpc(c);
+    o.pilot = STYKM.pilotNpc(c, opcjePilota(nr));
+    // koziołkowanie średnich odłamów w obrazie (opis przy ODLAMKI; `fizyka/koziol.js`) — stan od zera z każdym ciałem
+    o.kozly = new KozlyOkretu({ szablon: o.st.cialo.map((v) => (v >= 0 ? 1 : 0)), zSrodek: g.zSrodek, ziarno: nr });
+    // ładunek rudy (opis przy LADUNEK): okręt z kontenerami w modelu (skala 1 — tryb pary)
+    o.ladunek = PARA && !o.tlumacz && g.ladownie && g.ladownie.length
+      ? new LadunekRudy({ siatka: s, ladownie: g.ladownie, szablon: o.st.cialo.map((v) => (v >= 0 ? 1 : 0)), ruda: LADUNEK.ruda, ziarno: nr })
+      : null;
+    if (o.ladunek) {
+      if (!LADUNEK.wl) o.ladunek.napelnij(false);
+      o.masaLadunku = LADUNEK.wl && LADUNEK.ciezar ? dociazLadunkiem(c, o.ladunek) : null;
+    }
     return o;
   };
   return {
     utworzCialoOkretu, krokCial, s, ind, mapa, okretSceny, G, STYKM, styk: STYKM.biezacyStyk(),
+    // odbicia kawałków 3D od okrętów (opis przy ODLAMKI; `fizyka/odbicia.js`): liczniki i czasy w `odbicia.licz`
+    odbicia: new OdbiciaKawalkow(), _zlomy: [], _kadluby: [],
     // tabela najbliższych komórek dla shadera (scena frachtowiec — z sumy szablonów obu okrętów; inne sceny — `ind`)
     indObrazu, zasiegSzablonu: MM ? MM.zasiegSzablonu : null,
     // okręty: { cialo, st, sto, tlumacz, obraz } — obraz dokłada strona po zbudowaniu siatek
@@ -596,14 +801,17 @@ async function przygotujFizyke(dane, daneFrachtowca = null) {
     srodek: null,
     ster: { ciag: 0, obrot: 0, aktywny: false },
     auto: true, akum: 0, bron: 'yamato', kursor: null, taranuje: 0,
-    perf: { kroki: 0, silnikMs: 0, stanMs: 0, obrazMs: 0, klatki: 0, obrazMaxMs: 0, maxKrokMs: 0 },
+    // pilot NPC włączony (przełącznik panelu; start z ?pilot=0 — wyłączony)
+    pilotWl: PILOT,
+    perf: { kroki: 0, silnikMs: 0, stanMs: 0, obrazMs: 0, klatki: 0, obrazMaxMs: 0, maxKrokMs: 0, rudaMs: 0, rudaMaxMs: 0 },
     info: {
       sposob: ciecie ? 'cięcie liniami siatki' : 'komórka pod środkiem trójkąta (powielone wierzchołki) + kawałki',
       cialoMs: Math.round(t1 - t0), przypiecieMs: Math.round(t2 - t1), kawalkiMs: Math.round(kawalkiMs),
       trojkatyPrzed: trPrzed, trojkatyPo: trPo, wierzcholkiPrzed: wPrzed, wierzcholkiPo: wPo, powielone,
       kawalki, powieloneKawalki,
-      komorki: s.nx * s.ny, szablon: szablonObrazu.reduce((a, v) => a + v, 0), scena: SCENA || 'rowne',
-      ...(infoFrachtowca ? { frachtowiec: infoFrachtowca } : {})
+      komorki: s.nx * s.ny, szablon: szablonObrazu.reduce((a, v) => a + v, 0), scena: PARA ? 'para' : SCENA || 'rowne',
+      ...(infoFrachtowca ? { frachtowiec: infoFrachtowca } : {}),
+      ...(infoPary ? { para: infoPary } : {})
     }
   };
 }
@@ -701,7 +909,7 @@ async function main() {
   if (params.has('wypelnienie')) scena.wypelnienie.intensity = Math.max(0, liczba('wypelnienie', NASTAWY_SCENY.wypelnienieMoc));
   if (params.has('otoczenie')) scena.scena.environmentIntensity = Math.max(0, liczba('otoczenie', NASTAWY_SCENY.otoczenieMoc));
 
-  const materialy = utworzMaterialy(KONTRAKT.MATERIALY, { dwustronne: params.get('dwustronne') === '1' });
+  const materialy = utworzMaterialy(KONTRAKT.MATERIALY, { dwustronne: params.get('dwustronne') === '1', komorek: KOMOREK_BUFORA });
   // zwykły uniform: oba style w jednym grafie (bez nowych pipeline'ów); bez fizyki i przy ?zlom=0 — gałęzie rundy 1
   // (obraz co do bitu jak dotąd)
   materialy.zlomStyl.value = FIZYKA && ZLOM ? ZLOM_STYL : 1;
@@ -725,16 +933,19 @@ async function main() {
   kurtynaTekst('budowa okrętu…');
   const gen = await wczytajGenerator();
   S.wariant = gen.nazwa;
-  $('p-wariant').textContent = gen.nazwa === 'docelowy' ? 'okręt docelowy' : `wariant: ${gen.nazwa}`;
+  $('p-wariant').textContent = PARA ? `${NAZWY_OKRETOW[0]} + ${NAZWY_OKRETOW[1]}`
+    : gen.nazwa === 'docelowy' ? 'okręt docelowy' : `wariant: ${gen.nazwa}`;
   const dane = await zbudujDane(gen);
-  // scena frachtowiec: drugi model (własny GLB) tym samym torem — adapter, wypiek AO (czasy i specyfikacja zostają okrętu 1)
+  // scena frachtowiec i para dwóch RÓŻNYCH modeli: drugi model (własny GLB) tym samym torem — adapter, wypiek AO
+  // (czasy i specyfikacja zostają okrętu 1); para z dwóch takich samych okrętów dzieli geometrię okrętu 1
   let daneFrachtowca = null;
-  if (FIZYKA && SCENA_FRACHT && OKRETY > 1) {
-    kurtynaTekst('frachtowiec…');
+  const glbDrugiego = PARA ? (PARA.o2 !== PARA.o1 ? OKRETY_DEMA[PARA.o2].glb : '') : (FIZYKA && SCENA_FRACHT && OKRETY > 1 ? GLB_FRACHTOWCA : '');
+  if (glbDrugiego) {
+    kurtynaTekst(PARA ? `${NAZWY_OKRETOW[1]}…` : 'frachtowiec…');
     const { generatorZGlb } = await import('./statki-3d/obraz/modelGlb.js');
     const zapis = { spec: S.spec, g: S.czasGeneratoraMs, a: S.czasAoMs, w: S.aoWWatku };
     const tF = performance.now();
-    daneFrachtowca = await zbudujDane(generatorZGlb(GLB_FRACHTOWCA, params, kurtynaTekst));
+    daneFrachtowca = await zbudujDane(generatorZGlb(glbDrugiego, params, kurtynaTekst, PARA ? { skala: OKRETY_DEMA[PARA.o2].skala } : {}));
     S.czasFrachtowcaMs = Math.round(performance.now() - tF);
     S.spec = zapis.spec; S.czasGeneratoraMs = zapis.g; S.czasAoMs = zapis.a; S.aoWWatku = zapis.w;
   }
@@ -757,6 +968,7 @@ async function main() {
         const c = B.utworzBryleOkretu({ x: p.x, y: p.y, masa: S3.masaPlaska * WIEZA.masa, pancerz: WIEZA.pancerz || undefined });
         c.zawieszenie = ZAWIES;
         c.gladko = GLADKO;
+        c.gladkoSpline = GLADKO && ODLAMKI.filtr;
         const st = c.stan();
         // bryłę całkuje silnik (encja jest lustrem) — bez pilota NPC; wgniecenia bez filtru (bufor 3D)
         return { cialo: c, st, sto: st, tlumacz: null, obraz: null, bryla: true, pozy: { liczbaCial: 0, ciala: [] }, hist: null, wgn: null, pilot: null };
@@ -782,20 +994,22 @@ async function main() {
       };
     } else if (OKRETY > 1 && daneFrachtowca) {
       // okręt 2 = frachtowiec: WŁASNA geometria (przypięta do jego komórek siatki obrazu), druga połowa bufora stanu
-      kurtynaTekst('siatki frachtowca…');
+      const nazwa2 = PARA ? NAZWY_OKRETOW[1] : 'frachtowiec';
+      kurtynaTekst(PARA ? `siatki: ${nazwa2}…` : 'siatki frachtowca…');
       const N = fiz.s.nx * fiz.s.ny;
-      const okret2 = new OkretObraz({ materialy, warstwy: KONTRAKT.WARSTWY, baza: N, nazwa: 'frachtowiec' });
+      const okret2 = new OkretObraz({ materialy, warstwy: KONTRAKT.WARSTWY, baza: N, nazwa: nazwa2 });
       okret2.zbuduj(daneFrachtowca, { siatka: fiz.s });
-      for (const u of okret2.statystyki().uwagi) uwaga(`frachtowiec: ${u}`);
+      for (const u of okret2.statystyki().uwagi) uwaga(`${nazwa2}: ${u}`);
       scena.scena.add(okret2.grupa);
       obrazy.push(okret2);
       const o2 = fiz.okretSceny(fiz.utworzCialoOkretu({ ...OKRETY_SCENY[1], ...POZA_OKRETU_2 }), 1);
       o2.obraz = okret2;
       fiz.okrety.push(o2);
-      fiz.info.frachtowiec.masa = Math.round(o2.cialo.okret.beamHull.body.mass);
-      fiz.info.frachtowiec.trojkaty = okret2.statystyki().trojkaty;
-      fiz.info.frachtowiec.czasMs = S.czasFrachtowcaMs;
-      $('p-wariant').textContent += ` + frachtowiec ${KLASA_FRACHTOWCA.toUpperCase()}`;
+      const info2 = fiz.info.frachtowiec || fiz.info.para;
+      info2.masa = Math.round(o2.cialo.okret.beamHull.body.mass);
+      info2.trojkaty = okret2.statystyki().trojkaty;
+      info2.czasMs = S.czasFrachtowcaMs;
+      if (!PARA) $('p-wariant').textContent += ` + frachtowiec ${KLASA_FRACHTOWCA.toUpperCase()}`;
     } else if (OKRETY > 1) {
       const N = fiz.s.nx * fiz.s.ny;
       const okret2 = new OkretObraz({ materialy, warstwy: KONTRAKT.WARSTWY, baza: N, nazwa: 'okręt 2' });
@@ -806,7 +1020,7 @@ async function main() {
       o2.obraz = okret2;
       fiz.okrety.push(o2);
     }
-    if (GLADKO) for (const o of fiz.okrety) (o.bryla ? fiz.G.pozyGladkieBryly(o.st, 1, o.pozy) : fiz.G.pozyGladkie(o.st, 1, o.cialo.skala, o.pozy));
+    if (GLADKO) for (const o of fiz.okrety) (o.bryla ? fiz.G.pozyGladkieBryly(o.st, 1, o.pozy, true, ODLAMKI.filtr) : fiz.G.pozyGladkie(o.st, 1, o.cialo.skala, o.pozy, true, ODLAMKI.filtr));
     for (const o of fiz.okrety) o.obraz.ustawStan(o.sto, fiz.rama, GLADKO ? o.pozy : undefined);
     // żywe zniszczenia: siatka komórek w uniformach materiałów (bez niej obraz jak bez fizyki)
     materialy.ustawSiatkeKomorek(fiz.s, fiz.indObrazu);
@@ -820,6 +1034,24 @@ async function main() {
   //   ramy obrazu i zegar co klatkę (`pozyFizyki`); w scenie przed kompilacją (pipeline gotowy przed pierwszą iskrą)
   const iskry = fiz && ISKRY ? new IskryObraz() : null;
   if (iskry) { okret.grupa.add(iskry.siatka); iskry.ustawRame(fiz.rama); }
+  // — ładunek rudy (opis przy LADUNEK): jedna pula ziaren w locie i jedna partia rysunku w grupie okrętu 1 (jak iskry),
+  //   w scenie przed kompilacją; tylko gdy któryś okręt ma kontenery
+  const rudaPula = fiz && fiz.okrety.some((o) => o.ladunek) ? new PulaZiaren() : null;
+  const rudaObraz = rudaPula ? new ZiarnaObraz({ pula: rudaPula, ruda: LADUNEK.ruda }) : null;
+  if (rudaObraz) { okret.grupa.add(rudaObraz.siatka); rudaObraz.ustawRame(fiz.rama); }
+  // pył z wysypów (opis przy LADUNEK): jedna partia kłębów, w scenie przed kompilacją
+  const rudaPyl = rudaPula ? new PulaPylu() : null;
+  const pylObraz = rudaPyl ? new PylObraz({ pula: rudaPyl, ruda: LADUNEK.ruda }) : null;
+  if (pylObraz) { rudaPyl.wlaczony = LADUNEK.wl && LADUNEK.pyl; okret.grupa.add(pylObraz.siatka); pylObraz.ustawRame(fiz.rama); }
+  const _kierSlonca = new THREE.Vector3();
+  /** Pył: rama, słońce sceny (kierunek ku słońcu w świecie, barwa × moc) i zegar obrazu — co klatkę. */
+  function pylKlatki(czas) {
+    if (!pylObraz) return;
+    pylObraz.ustawRame(fiz.rama);
+    _kierSlonca.copy(scena.slonce.position).sub(scena.slonce.target.position);
+    pylObraz.ustawSlonce(_kierSlonca, scena.slonce.color, scena.slonce.intensity);
+    pylObraz.aktualizuj(czas);
+  }
   /**
    * Iskry okrętu o (wołać zaraz po `stan()` / przeliczeniu skali): z komórek, które zginęły od poprzedniego `stan()`,
    * a w kroku fizyki (`krok` — gładki obraz: stan po każdym kroku) także ze zgniotu bez śmierci (fałdowanie w styku).
@@ -832,7 +1064,7 @@ async function main() {
     if (o.sto.liczbaNowychRan > 0) iskryZRan(iskry.pula, o.sto, g ? g.zMinKom : null, g ? g.zMaxKom : null);
     if (krok && o.sto.przesun) {
       if (!o.iskryPrev) o.iskryPrev = new Float32Array(o.sto.nx * o.sto.ny * 2).fill(NaN);
-      iskryZeZgniotu(iskry.pula, o.sto, o.iskryPrev, g ? g.zMinKom : null, g ? g.zMaxKom : null, o.st.czasPrzed - fiz.G.POL_KROKU, 1 / FIZYKA_HZ);
+      iskryZeZgniotu(iskry.pula, o.sto, o.iskryPrev, g ? g.zMinKom : null, g ? g.zMaxKom : null, o.st.czasPrzed - fiz.G.opoznienieObrazu(ODLAMKI.filtr), 1 / FIZYKA_HZ);
     }
   }
 
@@ -1085,14 +1317,17 @@ async function main() {
   /** Pozy OBRAZU wszystkich ciał w chwili α (`fizyka/gladko.js`). */
   function pozyObrazu(alfa) {
     for (const o of fiz.okrety) {
-      if (o.bryla) fiz.G.pozyGladkieBryly(o.st, alfa, o.pozy);
-      else fiz.G.pozyGladkie(o.st, alfa, o.cialo.skala, o.pozy);
+      if (o.bryla) fiz.G.pozyGladkieBryly(o.st, alfa, o.pozy, true, ODLAMKI.filtr);
+      else fiz.G.pozyGladkie(o.st, alfa, o.cialo.skala, o.pozy, true, ODLAMKI.filtr);
     }
   }
-  /** Zegar obrazu [s]: czas pozy S_{N−1} + α kroku (bez kroku od startu — czas stanu − ½ kroku). */
+  /**
+   * Zegar obrazu [s]: czas pozy S_{N−1} + α kroku (bez kroku od startu — czas stanu − ½ kroku); wspólne jądro
+   * (`ODLAMKI.filtr`) — t_{N−1} − 1/60 + α kroku.
+   */
   function zegarObrazu(alfa) {
     const st = fiz.okrety[0].st;
-    return st.czasPrzed - fiz.G.POL_KROKU + alfa * (st.czas - st.czasPrzed);
+    return st.czasPrzed - fiz.G.opoznienieObrazu(ODLAMKI.filtr) + alfa * (st.czas - st.czasPrzed);
   }
   /** Pozy siatek w ramie i zegar obrazu (co klatkę: kawałki lecą także między krokami fizyki). */
   function pozyFizyki() {
@@ -1101,6 +1336,8 @@ async function main() {
       const czas = fiz.okrety[0].st.czas + (fiz.auto ? fiz.akum : 0);
       materialy.czas.value = czas;
       if (iskry) { iskry.ustawRame(fiz.rama); iskry.aktualizuj(czas); }
+      if (rudaObraz) { rudaObraz.ustawRame(fiz.rama); rudaObraz.aktualizuj(czas); }
+      pylKlatki(czas);
       let zm = false;
       for (const o of fiz.okrety) if (o.zlom) o.zlom.budzet(czas, wKadrzeSwiata);
       for (const o of fiz.okrety) if (o.obraz.ustawPozy(fiz.rama, czas)) zm = true;
@@ -1112,6 +1349,8 @@ async function main() {
     const czas = zegarObrazu(alfa);
     materialy.czas.value = czas;
     if (iskry) { iskry.ustawRame(fiz.rama); iskry.aktualizuj(czas); }
+    if (rudaObraz) { rudaObraz.ustawRame(fiz.rama); rudaObraz.aktualizuj(czas); }
+    pylKlatki(czas);
     let zm = false;
     // budżet brył-wraków: ponad budżetem znikają najstarsze, tylko poza kadrem
     for (const o of fiz.okrety) if (o.zlom) o.zlom.budzet(czas, wKadrzeSwiata);
@@ -1132,6 +1371,8 @@ async function main() {
       if (o.zlom) o.zlom.aktualizuj(o.sto, o.hist ? o.wgn : null, materialy.czas.value);
       if (o.hist) o.hist.zapisz(o.sto, false);     // akcja bez kroku: podmiana ostatniego wpisu historii
     }
+    // ładunek rudy: śmierci z akcji (trafienie, cięcie) — wysyp bez kroku (struga rusza w następnych krokach)
+    if (rudaPula) rudaKroku(kadlubyKroku(), false);
     const alfa = GLADKO ? alfaObrazu() : 1;
     if (GLADKO) pozyObrazu(alfa);
     aktualizujRame();
@@ -1168,7 +1409,7 @@ async function main() {
     const dt = 1 / FIZYKA_HZ;
     if (fiz.ster.aktywny) steruj(fiz.okrety[0].cialo.okret, dt);
     // pilot NPC (okręt bez steru hamuje dryf i obrót; taranujący — dopiero po końcu styku, `poStyku`) i klej styku wariantu „miękki”
-    if (PILOT) {
+    if (fiz.pilotWl) {
       const styk = fiz.STYKM.kontaktyKroku() > 0;
       for (let i = 0; i < fiz.okrety.length; i++) {
         const o = fiz.okrety[i];
@@ -1204,6 +1445,73 @@ async function main() {
         if (o.zlom) o.zlom.aktualizuj(o.sto, o.hist ? o.wgn : null, materialy.czas.value);
         if (o.hist) o.hist.zapisz(o.sto, true);
       }
+    }
+    if (ODLAMKI.kozly) kozlyKroku();
+    if (ODLAMKI.odbicia || rudaPula) {
+      const tZ = kadlubyKroku();
+      if (rudaPula) rudaKroku(tZ, true);
+      if (ODLAMKI.odbicia) fiz.odbicia.krok(fiz._zlomy, fiz._kadluby, tZ);
+    }
+  }
+  /**
+   * Ładunek rudy (opis przy LADUNEK): wysyp z komórek zabitych od poprzedniego `stan()` (i struga rozerwanych), a po
+   * kroku (`krok`) — odbicia ziaren od kadłubów (pozy obrazu w chwili tZ, co drugie ziarno na krok przy dużej puli)
+   * i budżet puli (najstarsze poza kadrem, odlot).
+   */
+  function rudaKroku(tZ, krok) {
+    const t0 = performance.now();
+    for (const o of fiz.okrety) {
+      if (!o.ladunek) continue;
+      if (!o._opcRudy) o._opcRudy = { energia: 0, pozy: null, tZ: 0 };
+      o.ladunek.pyl = rudaPyl;
+      const q = o._opcRudy;
+      q.energia = o.zlom ? o.zlom.energiaStyku : 0; q.pozy = GLADKO ? o._pozy0 : null; q.tZ = tZ;
+      o.ladunek.aktualizuj(o.sto, rudaPula, q);
+    }
+    if (krok && rudaPula.zywe > 0) {
+      const co = rudaPula.zywe > 9000 ? 3 : rudaPula.zywe > 3000 ? 2 : 1;
+      fiz._fazaRudy = (fiz._fazaRudy | 0) + 1;
+      rudaPula.odbijZiarna(fiz._kadluby, tZ, co, fiz._fazaRudy);
+      if (!fiz._srodekRudy) fiz._srodekRudy = [0, 0];
+      fiz._srodekRudy[0] = -fiz.rama.tx; fiz._srodekRudy[1] = -fiz.rama.ty;
+      rudaPula.budzet(tZ, wKadrzeSwiata, fiz._srodekRudy);
+    }
+    const ms = performance.now() - t0;
+    fiz.perf.rudaMs += ms; if (ms > fiz.perf.rudaMaxMs) fiz.perf.rudaMaxMs = ms;
+  }
+  /**
+   * Kadłuby do odbić (kawałki złomu — opis przy ODLAMKI — i ziarna rudy): po kroku listy złomów i kadłubów w pozach OBRAZU
+   * w chwili α = 0 nowego kroku (kawałek, ziarno i kadłub z jednego zegara). Zwraca tę chwilę. Bez alokacji w kroku.
+   */
+  function kadlubyKroku() {
+    const zl = fiz._zlomy, kd = fiz._kadluby;
+    zl.length = 0;
+    let n = 0;
+    for (const o of fiz.okrety) {
+      if (o.bryla || o.tlumacz || !o.zlom) continue;
+      zl.push(o.zlom);
+      if (!o._pozy0) o._pozy0 = { liczbaCial: 0, ciala: [] };
+      if (GLADKO) fiz.G.pozyGladkie(o.st, 0, o.cialo.skala, o._pozy0, true, ODLAMKI.filtr);
+      const g = o.geom || fiz;
+      if (!kd[n]) kd[n] = { st: null, pozy: null, mapa: null, zMin: null };
+      const h = kd[n++];
+      h.st = o.st; h.pozy = GLADKO ? o._pozy0 : null; h.mapa = g.mapa; h.zMin = g.zMinKom || null;
+    }
+    kd.length = n;
+    const st = fiz.okrety[0].st;
+    return GLADKO ? st.czasPrzed - fiz.G.opoznienieObrazu(ODLAMKI.filtr) : st.czas;
+  }
+  /**
+   * Koziołkowanie odłamów (opis przy ODLAMKI): po kroku — styki ciał, start i pauza kozłów (`fizyka/koziol.js`). Chwila
+   * zdarzeń = obraz w chwili α = 0 nowego kroku.
+   */
+  function kozlyKroku() {
+    for (const o of fiz.okrety) {
+      if (!o.kozly || o.bryla || o.tlumacz) continue;
+      if (!GLADKO) o.st = o.cialo.stan();
+      const tZ = o.st.czasPrzed - (GLADKO ? fiz.G.opoznienieObrazu(ODLAMKI.filtr) : 0);
+      if (!o._maStyk) o._maStyk = (nr) => fiz.STYKM.maStykCiala(o.cialo, nr, _ciala);
+      o.kozly.krok(o.st, tZ, o._maStyk);
     }
   }
   /** Rzaz w poprzek ciała k okrętu i (wzdłuż osi Y jego układu okrętu) przez punkt x jego układu (fizyki — j. świata). */
@@ -1248,10 +1556,14 @@ async function main() {
       zLosemFizyki(() => o.cialo.zwolnij());
       const n = zLosemFizyki(() => (o.bryla ? fiz.okretBryly(p) : fiz.okretSceny(fiz.utworzCialoOkretu({ ...OKRETY_SCENY[i], ...p }), i, o.zlom)));
       o.cialo = n.cialo; o.st = n.st; o.sto = n.sto; o.tlumacz = n.tlumacz; o.pilot = n.pilot;
+      o.ladunek = n.ladunek; o.masaLadunku = n.masaLadunku;
+      if (n.kozly) { o.kozly = n.kozly; if (o.obraz) o.obraz.kozly = ODLAMKI.kozly ? o.kozly : null; }
       if (o.hist) o.hist.ile = 0;                     // nowe ciało: historia wgnieceń od zera
     }
     listaCial();
     if (iskry) iskry.wyczysc();
+    if (rudaPula) rudaPula.wyczysc();
+    if (rudaPyl) rudaPyl.wyczysc();
     for (const o of fiz.okrety) { if (o.zlom) o.zlom.energiaStyku = 0; if (o.iskryPrev) o.iskryPrev.fill(NaN); }
     fiz.akum = 0;
     fiz.ster.ciag = 0; fiz.ster.obrot = 0; fiz.ster.aktywny = false;
@@ -1275,7 +1587,7 @@ async function main() {
     const odstep = Number.isFinite(opc.odstep) ? opc.odstep : 3;
     let burta = sc.Y0 + sc.ny * sc.cs, dziob = sa.X0 + sa.nx * sa.cs;
     let x1 = Number.isFinite(opc.x) ? opc.x : 0;
-    if (SCENA_FRACHT && fiz.zasiegSzablonu) {
+    if ((SCENA_FRACHT || PARA) && fiz.zasiegSzablonu) {
       // wspólne okno masek jest dużo szersze od okrętów: burta celu i dziób taranującego z SZABLONÓW, tor w połowę
       // długości szablonu celu (dziób taranującego na osi y = 0 jego układu — oba okręty są symetryczne)
       const za = fiz.zasiegSzablonu(fiz.okrety[a].cialo), zc = fiz.zasiegSzablonu(fiz.okrety[c].cialo);
@@ -1287,11 +1599,12 @@ async function main() {
     pozy[c] = { x: 0, y: 0, kat: 0 };
     noweOkrety(pozy);
     fiz.okrety[a].cialo.okret.vy = v;          // gra: y w dół — +vy gry = ku −Y świata dema
-    fiz.okrety[a].pilot = fiz.STYKM.pilotNpc(fiz.okrety[a].cialo, { poStyku: true });
+    fiz.okrety[a].pilot = fiz.STYKM.pilotNpc(fiz.okrety[a].cialo, opcjePilota(a, { poStyku: true }));
     fiz.rama.c = 1; fiz.rama.s = 0; fiz.rama.tx = -x1; fiz.rama.ty = -burta; fiz.sledz = false;
     fiz.srodek = opc.ramaStoi ? null : { x0: x1, y0: burta, mx: NaN, my: NaN };
     stanDoObrazu();
     fiz.ostatni = { taran: v, odstep, taranuje: a + 1 };
+    fiz.taranV = v;
     return { v, odstep, taranuje: a + 1, krokiDoStyku: Math.ceil(odstep / (v / FIZYKA_HZ)) };
   }
   /**
@@ -1317,9 +1630,15 @@ async function main() {
   /** Zamiana ról w taranie (Z): kto taranuje — okręt 1 (ster) albo okręt 2. Zwraca numer taranującego (1 / 2). */
   function zamienRole() {
     fiz.taranuje = fiz.taranuje ? 0 : 1;
-    const el = $('o-taranuje');
-    if (el) el.textContent = `taranuje okręt ${fiz.taranuje + 1}`;
+    napisTaranujacego();
     return fiz.taranuje + 1;
+  }
+  /** Napis „kto taranuje” w panelu (tryb pary — z nazwą okrętu i celu). */
+  function napisTaranujacego() {
+    const el = $('o-taranuje');
+    if (!el) return;
+    const a = fiz.taranuje ? 1 : 0;
+    el.textContent = PARA ? `taranuje ${NAZWY_OKRETOW[a]} (okręt ${a + 1}) → ${NAZWY_OKRETOW[1 - a]}` : `taranuje okręt ${a + 1}`;
   }
   // — pomiar płynności (hak klatki240): pozycja ekranowa punktu siatki / kawałka [px CSS]
   const _pk = new THREE.Vector3();
@@ -1426,6 +1745,36 @@ async function main() {
     _pk.set(_pzl.c * _pp[0] - _pzl.s * _pp[1] + _pzl.tx, _pzl.s * _pp[0] + _pzl.c * _pp[1] + _pzl.ty, _pp[2] * sk).applyMatrix4(o.obraz.grupa.matrixWorld);
     return naPiksel(_pk);
   }
+  /**
+   * Punkt komórki k Z WGNIECENIEM okrętu o po pełnym torze obrazu: poza OBRAZU jej ciała × (spoczynek + wgniecenie
+   * OBRAZU — pole `o.wgn`, które dostał shader) na wysokości 30 j. [px]; martwa — null.
+   */
+  function pikselWgniecenia(o, k) {
+    const st = o.sto, nr = st.cialo[k];
+    if (nr < 0) return null;
+    const prz = o.hist && GLADKO ? o.wgn : st.przesun;
+    const ix = k % st.nx, iy = (k - ix) / st.nx;
+    const x = st.X0 + (ix + 0.5) * st.cs + prz[k * 2], y = st.Y0 + (iy + 0.5) * st.cs + prz[k * 2 + 1];
+    if (!fiz.pozaWRamie(GLADKO ? o.pozy : st, nr, fiz.rama, _pzl)) return null;
+    const sk = st.skala > 0 ? st.skala : 1;
+    _pk.set(_pzl.c * x - _pzl.s * y + _pzl.tx, _pzl.s * x + _pzl.c * y + _pzl.ty, 30 * sk).applyMatrix4(o.obraz.grupa.matrixWorld);
+    return naPiksel(_pk);
+  }
+  /**
+   * ZAŁAMANIA CO KROK: średnia druga różnica serii [px] w klatkach przy kroku fizyki (krok między klatką i − 1 a i albo
+   * i a i + 1 — `kroki`) i w pozostałych; stosunek ≈ 1 — obraz bez załamań prędkości na granicy kroków.
+   */
+  function zalamania(v, kroki) {
+    let a = 0, na = 0, b = 0, nb = 0;
+    for (let i = 1; i < v.length - 1; i++) {
+      const p = v[i - 1], q = v[i], r = v[i + 1];
+      if (!p || !q || !r) continue;
+      const dx = r[0] - 2 * q[0] + p[0], dy = r[1] - 2 * q[1] + p[1], d = Math.sqrt(dx * dx + dy * dy);
+      if (kroki[i] || kroki[i + 1]) { a += d; na++; } else { b += d; nb++; }
+    }
+    const sa = na ? a / na : 0, sb = nb ? b / nb : 0;
+    return { przyKroku: Math.round(sa * 1000) / 1000, miedzy: Math.round(sb * 1000) / 1000, stosunek: sb > 0 ? Math.round((sa / sb) * 100) / 100 : null };
+  }
   /** Największa druga różnica serii punktów [px] (null — przerwa w serii). */
   function drugaRoznica(v) {
     let max = 0, n = 0, suma = 0;
@@ -1444,9 +1793,92 @@ async function main() {
     const nowy = nazwa && fiz.STYKM.WARIANTY_STYKU[nazwa] ? nazwa : K[(K.indexOf(fiz.styk) + 1) % K.length];
     fiz.styk = fiz.STYKM.ustawStyk(nowy);
     for (const o of fiz.okrety) if (!o.bryla) fiz.STYKM.pancerzCiala(o.cialo, fiz.styk);
-    const el = $('o-styk');
-    if (el) el.textContent = fiz.STYKM.WARIANTY_STYKU[fiz.styk].nazwa;
+    oznaczStyk();
     return fiz.styk;
+  }
+  /** Przyciski wariantu styku w panelu: wypełniony = wariant działający w silniku. */
+  function oznaczStyk() {
+    for (const b of document.querySelectorAll('button[data-styk]')) b.classList.toggle('wl', b.dataset.styk === fiz.styk);
+  }
+  /**
+   * PRZEŁĄCZNIKI ODŁAMKÓW (opis przy ODLAMKI): `o` — { filtr, male, kozly, odbicia } (pola pominięte bez zmian).
+   * Zmiana działa od razu na wszystkich okrętach (filtr: obraz przelicza się w tej klatce — możliwy jeden skok obrazu;
+   * małe odłamy: próg silnika od następnego kroku). Zwraca bieżący stan.
+   */
+  function ustawOdlamki(o = {}) {
+    if (typeof o.filtr === 'boolean') {
+      ODLAMKI.filtr = GLADKO && o.filtr;
+      for (const q of fiz.okrety) {
+        q.cialo.gladkoSpline = ODLAMKI.filtr;
+        if (q.hist) q.hist.spline = ODLAMKI.filtr;
+        if (q.zlom) q.zlom.obrazSpline = ODLAMKI.filtr;
+      }
+    }
+    if (typeof o.male === 'boolean') { ODLAMKI.male = o.male; ustawMale(); }
+    if (typeof o.kozly === 'boolean') {
+      ODLAMKI.kozly = o.kozly;
+      // stan kozłów od zera (wyłączone — macierze kopii wracają do póz płaskich w tej klatce)
+      for (const q of fiz.okrety) if (q.kozly) { q.kozly.reset(); if (q.obraz) q.obraz.kozly = ODLAMKI.kozly ? q.kozly : null; }
+    }
+    if (typeof o.odbicia === 'boolean') ODLAMKI.odbicia = o.odbicia;
+    for (const [k, id] of [['filtr', 'c-filtr'], ['male', 'c-male'], ['kozly', 'c-kozly'], ['odbicia', 'c-odbicia']]) {
+      const c = $(id);
+      if (c) c.checked = ODLAMKI[k];
+    }
+    stanDoObrazu();
+    return { ...ODLAMKI };
+  }
+  /**
+   * ŁADUNEK (opis przy LADUNEK): `o.ruda` — 'pusty' albo id rudy (paleta i wielkość ziarna od razu; pusty → zapas i pula
+   * zerowane; z pustego → ładunek wraca do żywych komórek), `o.ciezar` — ciężar rudy (od następnego resetu / tarana).
+   * Zwraca stan i bilans ziaren.
+   */
+  function ustawLadunek(o = {}) {
+    if (!rudaPula) return null;
+    if (typeof o.ruda === 'string') {
+      if (o.ruda === 'pusty') {
+        LADUNEK.wl = false;
+        for (const q of fiz.okrety) if (q.ladunek) q.ladunek.napelnij(false);
+        rudaPula.wyczysc();
+      } else if (['zelazo', 'miedz', 'glin', 'tytan', 'weglista'].includes(o.ruda)) {
+        const byl = LADUNEK.wl;
+        LADUNEK.wl = true; LADUNEK.ruda = o.ruda;
+        rudaObraz.ustawRude(o.ruda);
+        if (pylObraz) pylObraz.ustawRude(o.ruda);
+        if (!byl) for (const q of fiz.okrety) if (q.ladunek) q.ladunek.napelnijZywe(q.sto);
+      }
+    }
+    if (typeof o.ciezar === 'boolean') LADUNEK.ciezar = o.ciezar;
+    if (typeof o.pyl === 'boolean') LADUNEK.pyl = o.pyl;
+    if (rudaPyl) { rudaPyl.wlaczony = LADUNEK.wl && LADUNEK.pyl; if (!rudaPyl.wlaczony) rudaPyl.wyczysc(); }
+    oznaczLadunek();
+    return stanLadunku();
+  }
+  function oznaczLadunek() {
+    for (const b of document.querySelectorAll('button[data-ruda]')) b.classList.toggle('wl', LADUNEK.wl ? b.dataset.ruda === LADUNEK.ruda : b.dataset.ruda === 'pusty');
+    const c = $('c-ciezar');
+    if (c) c.checked = LADUNEK.ciezar;
+    const cp = $('c-pyl');
+    if (cp) cp.checked = LADUNEK.pyl;
+  }
+  /** Stan ładunku do haka i podsumowania: ruda, bilans ziaren, pula, okręty (zapas, komórki z ładunkiem, masa). */
+  function stanLadunku() {
+    if (!rudaPula) return null;
+    const lad = fiz.okrety.map((q) => q.ladunek);
+    const b = bilansRudy(lad, rudaPula), L = rudaPula.licz;
+    return {
+      wl: LADUNEK.wl, ruda: LADUNEK.ruda, ciezar: LADUNEK.ciezar, bilans: b,
+      pyl: rudaPyl ? { wl: LADUNEK.pyl, zywe: rudaPyl.zywe(materialy.czas.value), ...rudaPyl.licz } : null,
+      pula: { max: rudaPula.max, uzyte: rudaPula.uzyte, zywe: rudaPula.zywe, narodzone: L.narodzone, usuniete: L.usuniete, przepadle: L.przepadle, budzet: L.budzet, odbicia: L.odbicia, testy: L.testy,
+        odbiciaSrMs: L.odbiciaKroki ? +(L.odbiciaMs / L.odbiciaKroki).toFixed(4) : 0, odbiciaMaxMs: +L.odbiciaMsMax.toFixed(3) },
+      okrety: fiz.okrety.map((q) => (q.ladunek ? { komorki: q.ladunek.komorkiLadunku, start: q.ladunek.start, zapas: q.ladunek.zapasRazem(), masa: q.masaLadunku ? { przed: Math.round(q.masaLadunku.przed), po: Math.round(q.masaLadunku.po) } : null } : null)),
+      trojkaty: rudaObraz ? rudaObraz.trojkaty() : 0,
+    };
+  }
+  /** Małe odłamy (opis przy ODLAMKI): próg silnika i styl kawałków 3D złomu. */
+  function ustawMale() {
+    fiz.STYKM.ustawMaleOdlamy(ODLAMKI.male);
+    for (const q of fiz.okrety) if (q.zlom) q.zlom.maleOdlamy = ODLAMKI.male;
   }
   function wybierzBron(b) {
     fiz.bron = b;
@@ -1459,10 +1891,42 @@ async function main() {
     if (fiz.okrety.length > 1) document.body.classList.add('dwa-okrety');
     if (SCENA_PION) document.body.classList.add('pion');
     for (const el of document.querySelectorAll('input[name="bron"]')) el.addEventListener('change', () => { if (el.checked) fiz.bron = el.value; });
-    { const el = $('o-styk'); if (el) el.textContent = fiz.STYKM.WARIANTY_STYKU[fiz.styk].nazwa; }
-    $('b-reset').addEventListener('click', resetFizyki);
-    $('b-taran')?.addEventListener('click', () => taran(300));
-    $('b-zamien')?.addEventListener('click', () => zamienRole());
+    // przyciski panelu zamiast parametrów adresu: prędkość tarana, zamiana ról, wariant styku, pilot NPC
+    // (po kliku przycisk oddaje fokus — spacja i Enter nie powtarzają akcji, klawisze steru idą do okrętu)
+    $('b-reset').addEventListener('click', (e) => { resetFizyki(); e.currentTarget.blur(); });
+    for (const b of document.querySelectorAll('button[data-taran]')) {
+      b.addEventListener('click', () => { taran(Number(b.dataset.taran) || 300); b.blur(); });
+    }
+    $('b-zamien')?.addEventListener('click', (e) => { zamienRole(); e.currentTarget.blur(); });
+    napisTaranujacego();
+    for (const b of document.querySelectorAll('button[data-styk]')) {
+      b.addEventListener('click', () => { przelaczStyk(b.dataset.styk); b.blur(); });
+    }
+    oznaczStyk();
+    {
+      const c = $('c-pilot');
+      if (c) { c.checked = fiz.pilotWl; c.addEventListener('change', () => { fiz.pilotWl = c.checked; c.blur(); }); }
+    }
+    // przełączniki odłamków (opis przy ODLAMKI); filtr bez gładkiego obrazu (?gladko=0) — nieczynny
+    for (const [k, id] of [['filtr', 'c-filtr'], ['male', 'c-male'], ['kozly', 'c-kozly'], ['odbicia', 'c-odbicia']]) {
+      const c = $(id);
+      if (!c) continue;
+      c.checked = ODLAMKI[k];
+      if (k === 'filtr' && !GLADKO) c.disabled = true;
+      c.addEventListener('change', () => { ustawOdlamki({ [k]: c.checked }); c.blur(); });
+    }
+    ustawMale();
+    for (const q of fiz.okrety) if (q.kozly && q.obraz) q.obraz.kozly = ODLAMKI.kozly ? q.kozly : null;
+    // ładunek rudy (opis przy LADUNEK): grupa panelu tylko z okrętem, który ma kontenery
+    if (rudaPula) {
+      document.body.classList.add('ladunek');
+      for (const b of document.querySelectorAll('button[data-ruda]')) b.addEventListener('click', () => { ustawLadunek({ ruda: b.dataset.ruda }); b.blur(); });
+      const c = $('c-ciezar');
+      if (c) c.addEventListener('change', () => { ustawLadunek({ ciezar: c.checked }); c.blur(); });
+      const cp = $('c-pyl');
+      if (cp) cp.addEventListener('change', () => { ustawLadunek({ pyl: cp.checked }); cp.blur(); });
+      oznaczLadunek();
+    }
     const klawiszeSteru = { KeyW: 0, KeyS: 0, KeyA: 0, KeyD: 0 };
     const ster = () => {
       fiz.ster.ciag = klawiszeSteru.KeyW - klawiszeSteru.KeyS;
@@ -1542,12 +2006,22 @@ async function main() {
       zamien() { return zamienRole(); },
       /** Wariant styku: 'gra' | 'miekki' | 'taran' (bez argumentu — następny, jak klawisz K). */
       styk(nazwa) { return przelaczStyk(nazwa); },
+      /** Przełączniki odłamków (jak panel, opis przy ODLAMKI): { filtr, male, kozly, odbicia } → bieżący stan. */
+      odlamki(o = {}) { return ustawOdlamki(o || {}); },
+      /** Ładunek rudy (jak panel, opis przy LADUNEK): { ruda: 'pusty' | id rudy, ciezar, pyl } → stan i bilans ziaren. */
+      ladunek(o = {}) { return ustawLadunek(o || {}); },
+      /** Pilot NPC (jak przełącznik panelu): okręt bez steru hamuje dryf i obrót; false — dryf bez końca. */
+      pilot(wl = true) { fiz.pilotWl = !!wl; const c = $('c-pilot'); if (c) c.checked = fiz.pilotWl; return fiz.pilotWl; },
       /**
        * POMIAR PŁYNNOŚCI (D1): `n` klatek obrazu po 1 / hz s (domyślnie 240 Hz) — zegar przesuwany tak jak w pętli strony
        * (`petlaFizyki`: akumulator, kroki 60 Hz, stan → obraz, pozy), bez rysowania. W każdej klatce pozycja EKRANOWA [px]
        * punktów: okręt 1, okręt 2, wrak (pierwszy żywy), kawałek (komórka zabita najpóźniej — wzór toru z shadera bez
        * haszu kawałka). Zwraca serie i miarę: największa druga różnica |p(i+1) − 2 p(i) + p(i−1)| [px] (ruch gładki — 0).
        * `opc.taran` — [v, opc] tarana przed pomiarem, `opc.przed` — klatki rozbiegu przed zapisem, `opc.ster` — [ciąg, obrót].
+       * WGNIECENIA (punkt 0 zadania „odłamki”): `opc.wgnPunkty` (domyślnie 6) komórek z największym wgnieceniem (> 2 j.)
+       * w chwili pierwszej klatki, w której są — stałe przez serię; pozycja ekranowa po pełnym torze obrazu (poza obrazu
+       * ciała × (spoczynek + wgniecenie obrazu)) → `serie.wgn` / `miara.wgn` (na punkt i razem) i `zalamania` (druga
+       * różnica przy klatkach z krokiem fizyki / w pozostałych, dla okrętów i wgnieceń: stosunek ≈ 1 — bez załamań co krok).
        */
       klatki240(n = 120, opc = {}) {
         const hz = Number(opc.hz) > 0 ? Number(opc.hz) : 240;
@@ -1558,6 +2032,25 @@ async function main() {
         if (!opc.bezZerowania) fiz.akum = 0;
         for (let i = 0; i < (opc.przed | 0); i++) petlaFizyki(1 / hz);
         const serie = { okret1: [], okret2: [], wrak: [], kawalek: [], bryla: [], zlom: [], sciana: [], plyta: [], nadmiar: [] };
+        const serieWgn = [], kroki = [];
+        let wgK = null;
+        const wybierzWgn = () => {
+          const kand = [];
+          for (let oi = 0; oi < fiz.okrety.length; oi++) {
+            const o = fiz.okrety[oi];
+            if (o.bryla) continue;
+            const st = o.sto, prz = st.przesun;
+            for (let k = 0; k < st.cialo.length; k++) {
+              if (st.cialo[k] < 0) continue;
+              const m = Math.sqrt(prz[k * 2] * prz[k * 2] + prz[k * 2 + 1] * prz[k * 2 + 1]);
+              if (m > 2) kand.push([m, oi, k]);
+            }
+          }
+          if (!kand.length) return;
+          kand.sort((a, b) => b[0] - a[0]);
+          wgK = kand.slice(0, Number(opc.wgnPunkty) > 0 ? Number(opc.wgnPunkty) : 6).map(([m, oi, k]) => ({ oi, k, m: Math.round(m * 10) / 10 }));
+          for (let j = 0; j < wgK.length; j++) serieWgn.push(new Array(kroki.length).fill(null));
+        };
         // styl 5: arkusz nadmiaru w odlocie (najpóźniej wypuszczony; wybór przy pierwszej klatce, w której jest)
         let ndOk = -1, ndL = -1;
         let wrakNr = -1, wrakOk = -1, wrakPkt = null, kawK = -1, kawOk = -1;
@@ -1576,13 +2069,15 @@ async function main() {
         let msPetli = 0, msMax = 0;
         for (let i = 0; i < n; i++) {
           const t0 = performance.now();
-          petlaFizyki(1 / hz);
+          kroki.push(petlaFizyki(1 / hz) > 0);
           const ms = performance.now() - t0;
           msPetli += ms; if (ms > msMax) msMax = ms;
           kam.kamera.updateMatrixWorld();
           for (const ob of obrazy) ob.grupa.updateMatrixWorld(true);
           serie.okret1.push(pikselPunktu(fiz.okrety[0].obraz.siatki[0], 100, 40, 40));
           serie.okret2.push(fiz.okrety.length > 1 ? pikselPunktu(fiz.okrety[1].obraz.siatki[0], 100, 40, 40) : null);
+          if (!wgK) wybierzWgn();
+          if (wgK) for (let j = 0; j < wgK.length; j++) serieWgn[j].push(pikselWgniecenia(fiz.okrety[wgK[j].oi], wgK[j].k));
           // wrak: pierwsza widoczna kopia (stały okręt i ciało przez serię), punkt = środek jego komórki
           if (wrakNr < 0) {
             for (let oi = 0; oi < fiz.okrety.length && wrakNr < 0; oi++) {
@@ -1647,7 +2142,12 @@ async function main() {
         fiz.auto = autoPrzed;
         const miara = {};
         for (const [k, v] of Object.entries(serie)) miara[k] = drugaRoznica(v);
-        return { hz, n, gladko: GLADKO, styk: fiz.styk, zoom: kam.zoom, msNaKlatke: Math.round((msPetli / n) * 1000) / 1000, msMax: Math.round(msMax * 100) / 100, krok: fiz.okrety[0].st.krok, miara, serie: opc.serie ? serie : undefined, wrak: wrakNr, kawalek: kawK, bryla: brI, zlom: zlK, nadmiar: ndL };
+        // wgniecenia: na punkt i razem (średnia ze średnich, największe maksimum); załamania co krok
+        const mw = serieWgn.map((v) => drugaRoznica(v));
+        miara.wgn = { punkty: mw, max: mw.reduce((a, q) => Math.max(a, q.max), 0), srednia: mw.length ? Math.round((mw.reduce((a, q) => a + (q.srednia || 0), 0) / mw.length) * 1000) / 1000 : null };
+        const zal = { okret1: zalamania(serie.okret1, kroki), okret2: zalamania(serie.okret2, kroki), wgn: serieWgn.map((v) => zalamania(v, kroki)) };
+        if (opc.serie) serie.wgn = serieWgn;
+        return { hz, n, gladko: GLADKO, filtr: ODLAMKI.filtr, wgnPunkty: wgK, zalamania: zal, styk: fiz.styk, zoom: kam.zoom, msNaKlatke: Math.round((msPetli / n) * 1000) / 1000, msMax: Math.round(msMax * 100) / 100, krok: fiz.okrety[0].st.krok, miara, serie: opc.serie ? serie : undefined, wrak: wrakNr, kawalek: kawK, bryla: brI, zlom: zlK, nadmiar: ndL };
       },
       /**
        * ZŁOM (`fizyka/zlom.js`): podsumowanie losów (bryły, złom, płatki, usunięte) i MIARA „CO ZOSTAJE” — trójkąty
@@ -2129,15 +2629,18 @@ async function main() {
       stan: 'ok', ...fiz.info, krok: o0.krok, czas: Math.round(fiz.okrety[0].st.czas * 1000) / 1000, wersja: o0.wersja,
       liczbaCial: o0.liczbaCial, komorkiCial: o0.komorkiCial, ciala: o0.ciala, okrety,
       auto: fiz.auto, bron: fiz.bron, cel: fiz.cel, ostatni: fiz.ostatni || null, taranuje: fiz.taranuje + 1,
-      gladko: GLADKO, pilot: PILOT, zlomWlaczony: ZLOM, zlomStyl: ZLOM_STYL, zarNowy: materialy.nastawyZywe.zarNowy.value, rany: RANY,
+      gladko: GLADKO, pilot: PILOT, odlamki: { ...ODLAMKI }, ladunek: stanLadunku(), zlomWlaczony: ZLOM, zlomStyl: ZLOM_STYL, zarNowy: materialy.nastawyZywe.zarNowy.value, rany: RANY,
       iskry: iskry ? { emitowane: iskry.pula.licz.emitowane, instancje: iskry.siatka.geometry.instanceCount } : null, styk: fiz.styk, stykNazwa: fiz.STYKM.WARIANTY_STYKU[fiz.styk].nazwa,
-      etykietaStyku: (document.getElementById('o-styk') || {}).textContent || null,
+      etykietaStyku: (document.querySelector('button[data-styk].wl') || {}).textContent || null,
       rama: { sledz: fiz.sledz, srodek: !!fiz.srodek, x: -fiz.rama.tx, y: -fiz.rama.ty }, ster: { ...fiz.ster },
       kopieWrakow: o0.kopieWrakow, kopieWidoczne: o0.kopieWidoczne, wrakiWidoczne: o0.wrakiWidoczne, wrakiBezSlotu: o0.wrakiBezSlotu,
       klatka: { rysunki: S.rysunkiKlatki, trojkaty: S.trojkatyKlatki },
       perf: {
         kroki: p.kroki, sredniKrokMs: p.kroki ? +(p.silnikMs / p.kroki).toFixed(4) : 0, maxKrokMs: +p.maxKrokMs.toFixed(3),
-        sredniObrazMs: p.klatki ? +(p.obrazMs / p.klatki).toFixed(4) : 0, maxObrazMs: +p.obrazMaxMs.toFixed(3), klatki: p.klatki
+        sredniObrazMs: p.klatki ? +(p.obrazMs / p.klatki).toFixed(4) : 0, maxObrazMs: +p.obrazMaxMs.toFixed(3), klatki: p.klatki,
+        odbicia: (() => { const L = fiz.odbicia.licz; return { kroki: L.kroki, odbicia: L.odbicia, wKadlubie: L.wKadlubie, testy: L.testy, sredniMs: L.kroki ? +(L.msSuma / L.kroki).toFixed(4) : 0, maxMs: +L.msMax.toFixed(3), krokMax: L.krokMax, odbiciaWMax: L.odbiciaWMax }; })(),
+        kozly: fiz.okrety.map((o) => (o.kozly ? o.kozly.aktywne() : 0)),
+        sredniRudaMs: p.kroki ? +(p.rudaMs / p.kroki).toFixed(4) : 0, maxRudaMs: +p.rudaMaxMs.toFixed(3)
       }
     };
   }
@@ -2210,8 +2713,9 @@ async function main() {
   }
   /** Klatka fizyki strony bez rysowania (hak klatki240): kroki jak w pętli i pozy obrazu w chwili klatki. */
   function petlaFizyki(dt) {
-    petlaKrokow(dt);
+    const n = petlaKrokow(dt);
     pozyFizyki();
+    return n;
   }
   function klatka(teraz) {
     const dt = S.ostatnia > 0 ? ogranicz((teraz - S.ostatnia) / 1000, 0, 0.1) : 1 / 60;
@@ -2316,6 +2820,8 @@ async function main() {
   renderer.setAnimationLoop(bezpiecznaKlatka);
   await czekajKlatek(KLATKI_POD_KURTYNA);
   for (const o of obrazy) if (o.rozgrzewka) o.rozgrzewka(false);
+  if (rudaObraz) { rudaObraz.zawszeWidoczna = false; rudaObraz.aktualizuj(materialy.czas.value); }
+  if (pylObraz) { pylObraz.zawszeWidoczna = false; pylKlatki(materialy.czas.value); }
   S.czasRozgrzewkiMs = Math.round(performance.now() - tR);
   for (const u of okret.statystyki().uwagi) uwaga(u);
 
@@ -2353,4 +2859,9 @@ async function main() {
   if (!hak.error) hak.ready = true;
 }
 
-main().catch((e) => { kurtynaTekst('Błąd startu — szczegóły na dole strony.'); zglos(`Start: ${e?.stack || e}`); });
+main().catch((e) => {
+  kurtynaTekst('Błąd startu — szczegóły na dole strony.');
+  // panel nad kurtyną: przyciski wyboru pary działają dalej (np. brak pliku modelu — można wczytać inną parę)
+  document.body.classList.add('blad-startu');
+  zglos(`Start: ${e?.stack || e}`);
+});

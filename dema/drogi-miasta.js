@@ -11,6 +11,8 @@
 //   ?pochylenie=55                      pochylenie kamery od pionu [°]
 //   ?zoom=<px na m>                     zoom startowy (bez — wg kadru)
 //   ?panel=0                            bez przycisków (zrzuty)
+//   ?plansza=1                          (strona złożona) plansza kształtów zamiast miasta: odosobnione strefy zabudowy
+//                                       (`src/game/cityPlan/planszaStref.js`) z gruntem i zabudową po obrysie
 // Sterowanie: przeciąganie — przesuw, kółko — zoom do kursora, 1 / 2 / 3 — kadry, N — dzień / noc.
 // Hak narzędzi: window.__drogi = { ready, error, setView({ kadr, pora, zoom, x, y }), runFrames(n), stats() }.
 import * as THREE from 'three/webgpu';
@@ -22,6 +24,8 @@ import { compileAsyncNaCelu } from '../src/3d/rozgrzewka.js';
 import { planMiasta } from '../src/game/cityPlan/planMiasta.js';
 import { gruntMiasta } from '../src/game/cityPlan/grunt/gruntMiasta.js';
 import { RODZAJE } from '../src/game/cityPlan/grunt/przekroje.js';
+import { strefyPlanszy, gruntPlanszy, kadrStrefy } from '../src/game/cityPlan/planszaStref.js';
+import { ukladPlanszy } from './budynki-miasta/uklad.js';
 import { utworzMaterialGruntu, zbudujSiatkiGruntu } from '../src/3d/miasto/gruntMiasta3D.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { utworzScene } from './statki-3d/obraz/scena.js';
@@ -42,9 +46,28 @@ const DEG = Math.PI / 180;
  */
 const RAZEM = window.__MIASTO_RAZEM === true || P.get('osiedla') === '1';
 const MODELE = Object.keys(import.meta.glob('./budynki-miasta/modele/*.glb')).map((k) => k.replace(/^.*\//, '').replace(/\.glb$/, '')).sort();
-const KADRY = RAZEM ? ['centrum', 'arteria', 'wezel', 'nabrzeze', 'skrzyzowanie'] : ['centrum', 'wezel', 'skrzyzowanie'];
+/**
+ * PLANSZA KSZTAŁTÓW (`?plansza=1` na stronie złożonej; panel: „Widok”): zamiast miasta odosobnione strefy zabudowy —
+ * koło, elipsa, prostokąt z łukiem ronda, klin, L, wklęsły wielokąt, wycinek pierścienia, prostokąt z otworem, pełny
+ * blok (`planszaStref.js`); grunt `gruntPlanszy` (płyta, chodnik i krawężnik po obrysie), zabudowa `ukladPlanszy`
+ * (`zabudujStrefe` → `lz` / `ccg`). Kadry: cała plansza i strefy z bliska.
+ */
+const PLANSZA = RAZEM && P.get('plansza') === '1';
+const STREFY_PLANSZY = PLANSZA ? strefyPlanszy() : null;
+const KADRY_PLANSZY = [['plansza', 'Plansza', 'Wszystkie strefy'], ['luk', 'Łuk ronda', 'Prostokąt z kątem prostym i łukiem elipsy ronda'], ['kolo', 'Koło'], ['elipsa', 'Elipsa'], ['klin', 'Klin'], ['L', 'L'], ['wklesly', 'Wklęsły'], ['wycinek', 'Wycinek pierścienia'], ['otwor', 'Z otworem']];
+const KADRY = PLANSZA ? KADRY_PLANSZY.map((k) => k[0]) : RAZEM ? ['centrum', 'arteria', 'wezel', 'nabrzeze', 'skrzyzowanie', 'rondo'] : ['centrum', 'wezel', 'skrzyzowanie'];
+if (PLANSZA) {
+  // przyciski kadrów planszy zamiast kadrów miasta (przed przyciskiem pory)
+  const panel = $('panel'), pora = $('p-pora');
+  for (const b of Array.from(panel?.querySelectorAll('button[id^="k-"]') || [])) b.remove();
+  KADRY_PLANSZY.forEach(([id, napis, opis], k) => {
+    const b = document.createElement('button');
+    b.id = `k-${id}`; b.textContent = napis; b.title = `${opis || napis} (${k + 1})`;
+    panel?.insertBefore(b, pora);
+  });
+}
 
-const S = { pora: P.get('noc') === '1' || P.get('pora') === 'noc' ? 'noc' : 'dzien', kadr: KADRY.includes(P.get('kadr')) ? P.get('kadr') : 'centrum', klatki: 0, czekajacy: [], bledy: [], uwagi: [], pipelineSync: 0, pipelineSyncNazwy: [], pominiete: 0, odsloniete: false, cienKlatki: 3 };
+const S = { pora: P.get('noc') === '1' || P.get('pora') === 'noc' ? 'noc' : 'dzien', kadr: KADRY.includes(P.get('kadr')) ? P.get('kadr') : KADRY[0], klatki: 0, czekajacy: [], bledy: [], uwagi: [], pipelineSync: 0, pipelineSyncNazwy: [], pominiete: 0, odsloniete: false, cienKlatki: 3 };
 const uwaga = (t) => { if (S.uwagi.length < 40 && !S.uwagi.includes(t)) S.uwagi.push(t); };
 const hak = window.__drogi = { ready: false, error: null, setView() { return null; }, runFrames() { return Promise.resolve(false); }, stats() { return { bledy: S.bledy.slice() }; } };
 function zglos(t) {
@@ -95,20 +118,20 @@ async function main() {
   if (!adapter) { kurtyna('Demo wymaga przeglądarki z WebGPU.'); zglos('Brak adaptera WebGPU'); return; }
 
   // — plan i grunt
-  kurtyna('plan miasta…');
+  kurtyna(PLANSZA ? 'plansza kształtów…' : 'plan miasta…');
   let cele = [];
-  try {
+  if (!PLANSZA) try {
     const adres = new URL('../src/3d/planetGen/planetGenSiege.js', import.meta.url).href;
     const { cityTargets } = await import(/* @vite-ignore */ adres);
     cele = cityTargets([{ ...rekord, sea: rekord.sea || [Math.cos(katMorza), Math.sin(katMorza)] }], 6000);
   } catch (e) { console.warn('drogi miasta: brak modułu celów — plan bez celów', e); }
   const t0 = performance.now();
-  const plan = planMiasta(rekord, cele, { rzeka: P.has('rzeka') ? P.get('rzeka') === '1' : undefined });
+  const plan = PLANSZA ? null : planMiasta(rekord, cele, { rzeka: P.has('rzeka') ? P.get('rzeka') === '1' : undefined });
   const tPlan = performance.now() - t0;
   kurtyna('grunt i drogi…');
   await new Promise((ok) => setTimeout(ok, 0));
   const t1 = performance.now();
-  const dane = gruntMiasta(plan);
+  const dane = PLANSZA ? gruntPlanszy(STREFY_PLANSZY) : gruntMiasta(plan);
   const tGrunt = performance.now() - t1;
   window.__planMiasta = plan;
 
@@ -194,6 +217,7 @@ async function main() {
     try {
       miasto = await zbudujMiasto({
         scena, mat, params: P, modele: MODELE, uwaga, kurtynaTekst: kurtyna, rekord: rekordMiasta, plan, grunt: false, kliny: P.get('kliny') !== '0',
+        ...(PLANSZA ? { uklad: ({ lz }) => ukladPlanszy(STREFY_PLANSZY, { ziarno: liczba('ziarno', 417.3), lz, kliny: P.get('kliny') !== '0' }) } : {}),
         wczytajModel: (n) => wczytajModel(n).catch((e) => { throw new Error(`${n}: ${e.message}`); })
       });
     } catch (e) {
@@ -258,13 +282,22 @@ async function main() {
   }
 
   // — kadry
-  const wezlyGrafu = plan.drogi.wezly, krawedzie = plan.drogi.krawedzie;
+  const wezlyGrafu = plan ? plan.drogi.wezly : [], krawedzie = plan ? plan.drogi.krawedzie : [];
   const klasyWezla = new Map();
   for (const e of krawedzie) for (const n of [e.a, e.b]) { if (!klasyWezla.has(n)) klasyWezla.set(n, []); klasyWezla.get(n).push(e.klasa); }
   function miejsce(kadr) {
+    if (PLANSZA) {
+      const s = STREFY_PLANSZY.find((z) => z.id === kadr);
+      return s ? kadrStrefy(s) : { x: 0, y: 0, szer: 4400 };
+    }
     if (kadr === 'wezel') {
       const w = plan.wezly.filter((q) => q.typ === 'koniczyna').sort((a, b) => b.r - a.r)[0] || plan.wezly[0];
       if (w) return { x: w.x, y: w.y, szer: RAZEM ? 2000 : 1700 };
+    }
+    if (kadr === 'rondo' && plan.ronda?.length) {
+      // rondo najbliżej placu (strefy z kątem prostym i łukiem elipsy ronda po czterech stronach)
+      const r = plan.ronda.slice().sort((p, q) => Math.hypot(p.x - plan.plac.x, p.y - plan.plac.y) - Math.hypot(q.x - plan.plac.x, q.y - plan.plac.y))[0];
+      return { x: r.x, y: r.y, szer: 900 };
     }
     if (kadr === 'skrzyzowanie') {
       let best = null, bd = Infinity;
@@ -432,7 +465,7 @@ async function main() {
   hak.runFrames = (n = 1) => czekajKlatek(n);
   hak.stats = () => ({
     kadr: S.kadr, pora: S.pora, widok: { ...widok },
-    tryb: RAZEM ? 'razem' : 'drogi',
+    tryb: PLANSZA ? 'plansza' : RAZEM ? 'razem' : 'drogi',
     czasy: { planMs: Math.round(tPlan), gruntMs: Math.round(tGrunt), osiedlaMs: Math.round(tOsiedla), rozgrzewkaMs: Math.round(tRozgrzewki), odStartuMs: Math.round(tGotowe) },
     osiedla: miasto ? (() => { const st = miasto.stats(); return { okno: st.okno, pozycje: st.uklad.pozycje, liczby: st.uklad.liczby, partie: st.partie, lz: st.lz, ccg: st.ccg, zestaw: st.zestaw }; })() : null,
     uwagi: S.uwagi.slice(),

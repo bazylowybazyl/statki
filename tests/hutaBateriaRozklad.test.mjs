@@ -10,6 +10,7 @@
 //     model bit w bit z `step()`, księga po każdym kroku, obraz linii z kopii stanu z końca kroku (`zamrozenieLinii.js`) =
 //     stan modelu referencyjnego w każdej klatce; moduły obrazu czytają tylko pola kopii (strażnik źródeł).
 import test from 'node:test';
+import { DLUGI } from './helpers/dlugie.mjs';
 import assert from 'node:assert/strict';
 import { createBattery, createBatteryOreController } from '../dema/ring-dzielnice/huta/kompleks/bateria.js';
 import { createOreStations, localOreTransport } from '../dema/ring-dzielnice/huta/kompleks/rudaBaterii.js';
@@ -19,7 +20,7 @@ import { PHASE, STAN, createMeltChamber } from '../dema/ring-dzielnice/huta/wyto
 
 const DT = 1 / 60;
 
-test('komora — stepBegin + stepRest = step (skrót stanu przez zbieranie, topienie i zrzut)', () => {
+test('komora — stepBegin + stepRest = step (skrót stanu przez zbieranie, topienie i zrzut)', DLUGI, () => {
   const a = createMeltChamber({ seed: 5, metal: 0, feeder: true });
   const b = createMeltChamber({ seed: 5, metal: 0, feeder: true });
   const seen = new Set();
@@ -34,7 +35,7 @@ test('komora — stepBegin + stepRest = step (skrót stanu przez zbieranie, topi
   assert.ok(seen.has(PHASE.GATHER), 'przebieg obejmuje zbieranie');
 });
 
-test('bateria — jednostki w kolejności rozkładu = step() (skrót co 10 s, 170 s z rozbiegiem)', () => {
+test('bateria — jednostki w kolejności rozkładu = step() (skrót co 10 s, 170 s z rozbiegiem)', DLUGI, () => {
   assert.equal(JEDNOSTKI, 7);
   assert.deepEqual([...KOLEJNOSC_JEDNOSTEK].sort(), [0, 1, 2, 3, 4, 5, 6]);
   assert.equal(KOLEJNOSC_JEDNOSTEK[KOLEJNOSC_JEDNOSTEK.length - 1], JEDNOSTKA_LINII);
@@ -77,7 +78,7 @@ function pageRun(split, steps) {
   }
   return { bat, B };
 }
-test('strona — stepBegin + jednostki + stepFinish = step (bateria i stanowiska rudy, 40 s)', () => {
+test('strona — stepBegin + jednostki + stepFinish = step (bateria i stanowiska rudy, 40 s)', DLUGI, () => {
   const n = 60 * 40;
   const A = pageRun(false, n);
   const S = pageRun(true, n);
@@ -214,7 +215,7 @@ test('odkurzacze trzech stanowisk scalone — te same instancje (przesunięte o 
   assert.throws(() => mergeBuildingScenes([y, y, y]), /lamp/);
 });
 
-test('bryła ruchoma komory — zależy tylko od headX, mouthX, mouthY, trayDump i hood (klucz pamięci obrazu)', async () => {
+test('bryła ruchoma komory — zależy tylko od headX, mouthX, mouthY, trayDump i hood (klucz pamięci obrazu)', DLUGI, async () => {
   const { Budowniczy, buildChamberDynamic } = await import('../dema/ring-dzielnice/huta/wytop/wyposazenie.js');
   const { STAN_N } = await import('../dema/ring-dzielnice/huta/wytop/komora.js');
   const ch = createMeltChamber({ seed: 3, metal: 1, feeder: true });
@@ -236,7 +237,7 @@ test('bryła ruchoma komory — zależy tylko od headX, mouthX, mouthY, trayDump
   assert.ok(checked > 30);
 });
 
-test('bryła ruchoma komory — żaluzje okapów na końcu: przebudowa samego końca = pełna przebudowa', async () => {
+test('bryła ruchoma komory — żaluzje okapów na końcu: przebudowa samego końca = pełna przebudowa', DLUGI, async () => {
   const { Budowniczy, buildChamberDynamic, buildChamberDynamicBase, buildHoodLouvers } = await import('../dema/ring-dzielnice/huta/wytop/wyposazenie.js');
   const ch = createMeltChamber({ seed: 4, metal: 0, feeder: true });
   const snap = (B) => [B.n, B.pos.slice(0, B.n * 3), B.nor.slice(0, B.n * 3), B.col.slice(0, B.n * 3), B.aux.slice(0, B.n * 2)];
@@ -338,7 +339,7 @@ function lineSourceDiff(a, b) {
 }
 const liveSource = (bat) => ({ line: bat.line, mill: bat.mill, divider: bat.divider, yard: bat.yard, sep: bat.sepTanks.view.st, pouring: bat.pouring });
 
-test('K2-P — linia przed klatką końca kroku: model bit w bit z `step()`, księga 0 po każdym kroku; obraz linii, dzielenia, zwijarek, magazynu i separatora w każdej klatce = stan z końca kroku (240 / 144 / 120 / 60 / 30 kl/s, przez zrzut)', async () => {
+test('K2-P — linia przed klatką końca kroku: model bit w bit z `step()`, księga 0 po każdym kroku; obraz linii, dzielenia, zwijarek, magazynu i separatora w każdej klatce = stan z końca kroku (240 / 144 / 120 / 60 / 30 kl/s, przez zrzut)', DLUGI, async () => {
   const { createLineFreeze } = await import('../dema/ring-dzielnice/huta/kompleks/zamrozenieLinii.js');
   const A = createBattery({ q: 1, ore: 'simple' });
   const B = createBattery({ q: 1, ore: 'simple' });

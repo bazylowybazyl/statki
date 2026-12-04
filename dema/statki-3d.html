@@ -44,6 +44,21 @@
   .bronie label { display: flex; align-items: center; gap: 4px; cursor: pointer; }
   .bronie input { accent-color: var(--accent); }
   .bronie kbd { color: var(--muted); font: 11px ui-monospace, Consolas, monospace; }
+  /* wybór pary okrętów (zawsze widoczny) i grupy przycisków trybu fizyki */
+  .para, .para .wybor, .grupa { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+  .para { gap: 4px 14px; }
+  .grupa { display: none; }
+  body.fizyka .grupa.styk, body.fizyka .grupa.odlamki, body.dwa-okrety .grupa.taran-grupa, body.ladunek .grupa.ladunek-grupa { display: flex; }
+  .para .nazwa, .grupa .nazwa { color: var(--muted); white-space: nowrap; }
+  .grupa > kbd { color: var(--muted); font: 11px ui-monospace, Consolas, monospace; }
+  .grupa label { display: flex; align-items: center; gap: 4px; cursor: pointer; margin-left: 8px; }
+  .grupa input { accent-color: var(--accent); }
+  button.wl { background: #3a2a1c; border-color: var(--accent); color: #fff; }
+  button.wybrany { border-color: var(--accent); border-style: dashed; }
+  #b-wczytaj { display: none; background: var(--accent); border-color: var(--accent); color: #14100c; font-weight: 600; }
+  #b-wczytaj.trzeba { display: inline-block; }
+  /* błąd startu (np. brak pliku modelu): panel nad kurtyną — można wybrać inną parę */
+  body.blad-startu #panel { z-index: 75; }
 
   #wzor { position: fixed; right: 10px; bottom: 10px; z-index: 35; width: min(34vw, 720px); border: 1px solid var(--line); border-radius: 6px; display: none; pointer-events: none; }
   #errors { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 80; max-width: 80vw; max-height: 40vh; overflow: auto; padding: 8px 10px; background: #2a0b0bee; border: 1px solid #a33; border-radius: 6px; font: 11px ui-monospace, Consolas, monospace; white-space: pre-wrap; display: none; }
@@ -58,6 +73,11 @@
 <div id="root"></div>
 <div id="panel">
   <div class="tytul"><b>STATKI 3D</b><span id="p-wariant">generator</span></div>
+  <div class="para" id="para" title="Zderzenia: wybierz dwa okręty i wczytaj parę (strona przeładuje się z nowymi modelami)">
+    <div class="wybor" id="w-o1"><span class="nazwa">Okręt 1</span></div>
+    <div class="wybor" id="w-o2"><span class="nazwa">Okręt 2</span></div>
+    <button id="b-wczytaj" type="button">Wczytaj</button>
+  </div>
   <div class="suwak"><label for="s-kat">Kąt kamery</label><input id="s-kat" type="range" min="0" max="70" step="1" value="40"><output id="o-kat"></output></div>
   <div class="suwak"><label for="s-obrot">Kurs okrętu</label><input id="s-obrot" type="range" min="0" max="360" step="1" value="35"><output id="o-obrot"></output></div>
   <div class="suwak"><label for="s-rozbior">Rozbiór</label><input id="s-rozbior" type="range" min="0" max="1" step="0.01" value="0"><output id="o-rozbior"></output></div>
@@ -71,13 +91,49 @@
     <label><input type="radio" name="bron" value="armata">armata<kbd>3</kbd></label>
     <label><input type="radio" name="bron" value="ciecie">cięcie<kbd>C</kbd></label>
     <button id="b-reset" title="Nowe, całe okręty">Reset<kbd>R</kbd></button>
-    <button id="b-taran" class="taran" title="Okręt taranujący rozpędzony 300 j/s w burtę drugiego (Shift+T — 800 j/s)">Taran<kbd>T</kbd></button>
-    <button id="b-zamien" class="taran bez-pionu" title="Zamiana ról w taranie: kto taranuje — okręt 1 (ster) albo okręt 2">Zamień<kbd>Z</kbd></button>
-    <span id="o-taranuje" class="taran nazwa bez-pionu">taranuje okręt 1</span>
+  </div>
+  <div class="grupa taran-grupa" id="g-taran" title="Taran od nowa: okręt taranujący rozpędzony do wybranej prędkości trafia dziobem w połowę burty drugiego">
+    <span class="nazwa">Taran</span>
+    <button type="button" data-taran="150">150</button>
+    <button type="button" data-taran="300">300<kbd>T</kbd></button>
+    <button type="button" data-taran="500">500</button>
+    <button type="button" data-taran="800">800<kbd>Shift+T</kbd></button>
+    <button type="button" data-taran="1500">1500</button>
+    <span class="nazwa">j/s</span>
+    <button id="b-zamien" type="button" class="bez-pionu" title="Zamiana ról w taranie: kto taranuje — okręt 1 (ster) albo okręt 2">Zamień<kbd>Z</kbd></button>
+    <span id="o-taranuje" class="nazwa bez-pionu">taranuje okręt 1</span>
+  </div>
+  <div class="grupa styk" id="g-styk">
+    <span class="nazwa">Styk</span>
+    <button type="button" data-styk="gra" title="Prawo kontaktu gry">jak w grze</button>
+    <button type="button" data-styk="miekki" title="Bez odbicia: okręty po zderzeniu zostają przy sobie">miękki</button>
+    <button type="button" data-styk="taran" title="Głębszy zgniot przy prędkościach lotu">taran</button>
+    <button type="button" data-styk="banan" title="Cel taranowany w środek zagina się wokół dziobu">banan</button>
+    <button type="button" data-styk="bezOdbicia" title="Jak w grze, ale w zgniocie bez odbicia (restitution 0) — taranowany okręt nie drga co krok">bez odbicia</button>
+    <kbd>K</kbd>
+    <label title="Okręt bez steru hamuje dryf i obrót jak NPC w grze; wyłączony — okręty dryfują bez końca"><input type="checkbox" id="c-pilot" checked>pilot NPC</label>
+  </div>
+  <div class="grupa odlamki" id="g-odlamki" title="Odłamki i drgania (nowe zachowanie; domyślnie włączone w trybie pary, w dawnych scenach wyłączone)">
+    <span class="nazwa">Odłamki</span>
+    <label title="Pozy ciał i wgniecenia przez ten sam filtr obrazu (bez drgań przy taranie i rozpadzie); wyłączony — dawny obraz"><input type="checkbox" id="c-filtr">wspólny filtr obrazu</label>
+    <label title="Odłam mniejszy niż próg rozpada się od razu na kawałki 3D (góra, dół, wnętrze) zamiast lecieć słupem na całą wysokość okrętu"><input type="checkbox" id="c-male">małe → kawałki 3D</label>
+    <label title="Średnie odłamy koziołkują w obrazie (obrót wokół osi w płaszczyźnie gry, dryf w pionie); fizyka zostaje płaska"><input type="checkbox" id="c-kozly">koziołkowanie</label>
+    <label title="Kawałki 3D odbijają się od żywych kadłubów okrętów i wraków (ze stratą energii)"><input type="checkbox" id="c-odbicia">odbicia od okrętów</label>
+  </div>
+  <div class="grupa ladunek-grupa" id="g-ladunek" title="Ładunek frachtowca: ruda w kontenerach wysypuje się, gdy kadłub pęka (ruda z huty)">
+    <span class="nazwa">Ładunek</span>
+    <button type="button" data-ruda="pusty" title="Kontenery puste">pusty</button>
+    <button type="button" data-ruda="zelazo" title="Ruda żelaza (hematyt)">żelazo</button>
+    <button type="button" data-ruda="miedz" title="Ruda miedzi (malachit)">miedź</button>
+    <button type="button" data-ruda="glin" title="Ruda glinu (boksyt)">glin</button>
+    <button type="button" data-ruda="tytan" title="Ruda tytanu (ilmenit)">tytan</button>
+    <button type="button" data-ruda="weglista" title="Ruda węglista">węglista</button>
+    <label title="Kłęby pyłu w barwie rudy z rozerwanych kontenerów"><input type="checkbox" id="c-pyl" checked>pył</label>
+    <label title="Komórki z ładunkiem cięższe (masa zderzeń okrętu rośnie) — działa od następnego resetu / tarana"><input type="checkbox" id="c-ciezar">ciężar rudy</label>
   </div>
   <div id="p-stat"></div>
   <div class="hint">Kółko — zoom do miejsca pod kursorem · przeciąganie — przesuw · A / D — obrót okrętu · F<span class="bez-fizyki"> albo dwuklik</span> — cały okręt · V — obraz-wzór · H — panel</div>
-  <div class="hint hint-fizyka">Klik w okręt — strzał wybraną bronią w to miejsce · C — cięcie w poprzek okrętu pod kursorem · R — nowe okręty · F — wszystko w kadrze (oba okręty i odcięte części) · K — styk: <b id="o-styk">jak w grze</b> (miękki — bez odbicia, okręty zostają przy sobie; taran — głębszy zgniot; &amp;styk=gra|miekki|taran|banan) · okręt bez steru hamuje jak NPC (&amp;pilot=0 — dryf bez końca) · &amp;gladko=0 — obraz bez interpolacji (A/B)<span class="dwa"> · W / S — ciąg, A / D — obrót okrętu 1 (kadr obraca suwak kursu) · T — taran 300 j/s, Shift+T — 800 j/s · Z — zamiana ról (kto taranuje) · sceny mas: &amp;scena=masy (okręt 1 — dubler Atlasa, ×1,97), &amp;scena=masy2 (okręt 2 — mały okręt, ×0,41), &amp;scena=pion (okręt 2 postawiony w pionie)</span><span class="pion"> · scena pion: okręt 2 stoi w pionie (bryła 3D, płaszczyzna gry w połowie długości, pokład ku okrętowi 1) · W / S — ciąg, A / D — obrót okrętu 1 · T — taran przez środek 300 j/s, Shift+T — 800 j/s, Y — 1500 j/s · klik w okręt 2 — strzał tylko w pasie broni (±70 j. od płaszczyzny gry; wyżej i niżej broń nie sięga) · C nad okrętem 2 — rzaz przez cały przekrój w pasie · B — kadr z boku (długość pionowego okrętu) · &amp;wieza=lekka (¼ masy, pancerz 1 — taran przebija przy Y), &amp;zawies=1 (okręt 2 trzymany w płaszczyźnie)</span></div>
+  <div class="hint hint-fizyka">Klik w okręt — strzał wybraną bronią w to miejsce · C — cięcie w poprzek okrętu pod kursorem · R — nowe okręty · F — wszystko w kadrze (oba okręty i odcięte części) · K — następny wariant styku · &amp;gladko=0 — obraz bez interpolacji (A/B)<span class="dwa"> · W / S — ciąg, A / D — obrót okrętu 1 (kadr obraca suwak kursu) · T — taran 300 j/s, Shift+T — 800 j/s · Z — zamiana ról (kto taranuje) · dawne sceny pod parametrami adresu: &amp;scena=masy, &amp;scena=masy2, &amp;scena=pion (okręt 2 postawiony w pionie)</span><span class="pion"> · scena pion: okręt 2 stoi w pionie (bryła 3D, płaszczyzna gry w połowie długości, pokład ku okrętowi 1) · W / S — ciąg, A / D — obrót okrętu 1 · T — taran przez środek 300 j/s, Shift+T — 800 j/s, Y — 1500 j/s · klik w okręt 2 — strzał tylko w pasie broni (±70 j. od płaszczyzny gry; wyżej i niżej broń nie sięga) · C nad okrętem 2 — rzaz przez cały przekrój w pasie · B — kadr z boku (długość pionowego okrętu) · &amp;wieza=lekka (¼ masy, pancerz 1 — taran przebija przy Y), &amp;zawies=1 (okręt 2 trzymany w płaszczyźnie)</span></div>
 </div>
 <img id="wzor" alt="obraz-wzór">
 <div id="errors"></div>

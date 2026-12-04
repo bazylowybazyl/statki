@@ -6,6 +6,7 @@
 // ścianę), struga w świetle rury, martwy zapas zasieku, sufit zasieku. Testy nie mierzą czasu ściany (próg czasu
 // kroku — osobny test z opcją WYDAJNOSC).
 import test from 'node:test';
+import { DLUGI } from './helpers/dlugie.mjs';
 import assert from 'node:assert/strict';
 import { LANES } from '../dema/ring-dzielnice/huta/uklad.js';
 import { GRAIN, ORES, TRAIT, angleBand, grainHalfMax, tonsToGrains, traitFromHash } from '../dema/ring-dzielnice/huta/ruda/rudy.js';
@@ -185,7 +186,7 @@ test('ruda: krata — pojedyncze ziarno leży, komin się osypuje do reguły, st
   assert.equal(g.rec[mid * REC_WORDS + 1] & 255, 9, 'cechy wierzchniego ziarna w rekordzie');
 });
 
-test('ruda: tryb szybki, 9 minut — bilans 0 po każdym kroku, pętla statków i pieca, rozładunek 50–70 s', () => {
+test('ruda: tryb szybki, 9 minut — bilans 0 po każdym kroku, pętla statków i pieca, rozładunek 50–70 s', DLUGI, () => {
   const st = createOreStation({ ore: 0, seed: 7, fast: true });
   const c0 = st.counters();
   assert.equal(c0.hold, SHIP, 'statek startowy pełny');
@@ -221,7 +222,7 @@ test('ruda: tryb szybki, 9 minut — bilans 0 po każdym kroku, pętla statków 
   assert.equal(st.balance(), 0);
 });
 
-test('ruda: tryb z ciałami, 90 s — bilans 0 po każdym kroku, ciała w murach i nad dnem, pula, rozładunek 50–70 s', () => {
+test('ruda: tryb z ciałami, 90 s — bilans 0 po każdym kroku, ciała w murach i nad dnem, pula, rozładunek 50–70 s', DLUGI, () => {
   const st = createOreStation({ ore: 0, seed: 7 });
   const hold = st.bodies.hold;
   const bunker = st.bodies.bunker;
@@ -254,7 +255,7 @@ test('ruda: tryb z ciałami, 90 s — bilans 0 po każdym kroku, ciała w murach
   assert.equal(c.loaded, sumCounters(c));
 });
 
-test('ruda: mała pula ciał — ziarna czekają (rura, strome ściany), nic nie ginie, potem wszystko osiada', () => {
+test('ruda: mała pula ciał — ziarna czekają (rura, strome ściany), nic nie ginie, potem wszystko osiada', DLUGI, () => {
   const st = createOreStation({ ore: 3, seed: 11, initialStock: 200, tune: { bodiesBunker: 1024, jetReserve: 256, bodiesHold: 512, minStock: 1e9, shipGap: 1e9 } });
   for (let s = 0; s < 45 * 60; s++) {
     st.step(DT);
@@ -278,7 +279,7 @@ test('ruda: mała pula ciał — ziarna czekają (rura, strome ściany), nic nie
   assert.equal(st.grids.bunker.unstableCount(), 0);
 });
 
-test('ruda: dwa przebiegi z jednego ziarna losowości są identyczne (skrót stanu), inne ziarno — inny przebieg', () => {
+test('ruda: dwa przebiegi z jednego ziarna losowości są identyczne (skrót stanu), inne ziarno — inny przebieg', DLUGI, () => {
   const mk = (seed) => createOreStation({ ore: 1, seed, initialStock: 150 });
   const a = mk(21);
   const b = mk(21);
@@ -306,7 +307,7 @@ test('ruda: dwa przebiegi z jednego ziarna losowości są identyczne (skrót sta
 
 const pileAngle = new Map();          // zmierzony kąt kopca usypanego ciałami (test kolejności rud niżej)
 for (const ore of ORES) {
-  test(`ruda: kąt usypu — ${ore.id} ${ore.angle}° ± 3° (kopiec z jednego statku, usypany ciałami, 16 kierunków)`, () => {
+  test(`ruda: kąt usypu — ${ore.id} ${ore.angle}° ± 3° (kopiec z jednego statku, usypany ciałami, 16 kierunków)`, DLUGI, () => {
     // pusty zasiek, piec stoi, drugi statek nie przylatuje: jeden pełny rozładunek i czekanie, aż ruch ustanie
     const st = createOreStation({ ore: ore.index, seed: 7, prewarm: false, tune: { minStock: 1e9, shipGap: 1e9 } });
     let s = 0;
@@ -401,7 +402,7 @@ test('ruda: odbiór — krater nad zasuwami, zbocza sypią się ciałami, taśma
   assert.equal(st.balance(), 0);
 });
 
-test('ruda: taśmociąg — tor z łagodnym łukiem i łagodną niweletą; ziarno jedzie jedną taśmą od zasuwy do galerii bez skoków', async () => {
+test('ruda: taśmociąg — tor z łagodnym łukiem i łagodną niweletą; ziarno jedzie jedną taśmą od zasuwy do galerii bez skoków', DLUGI, async () => {
   const { createConveyorTrack, conveyorSection, CONVEYOR_FRAME } = await import('../dema/ring-dzielnice/kit/tasmociag.js');
   const geo = createStationGeometry();
   const Bt = geo.belt;
@@ -687,7 +688,7 @@ test('ruda: dane dla obrazu (ciała, rura, taśma, krata, zdarzenia pyłu, stan 
   assert.equal(st.balance(), 0);
 });
 
-test('ruda: ssawa — ziarno wchodzi POD krawędź dzwonu (nie przez ścianę) i jedzie po powierzchni; śluza cyklonu daje równą strugę', () => {
+test('ruda: ssawa — ziarno wchodzi POD krawędź dzwonu (nie przez ścianę) i jedzie po powierzchni; śluza cyklonu daje równą strugę', DLUGI, () => {
   const st = createOreStation({ ore: 0, seed: 7 });
   const hb = st.bodies.hold;
   const B = st.geo.bell;
@@ -755,7 +756,7 @@ test('ruda: ssawa — ziarno wchodzi POD krawędź dzwonu (nie przez ścianę) i
   assert.ok(st.unloadTime >= 50 && st.unloadTime <= 70, `rozładunek ${st.unloadTime.toFixed(1)} s`);
 });
 
-test('ruda: ziarno w oknie rury mieści się w świetle rury (z bryłką), a pozycja z początku kroku leży na tej samej spirali', () => {
+test('ruda: ziarno w oknie rury mieści się w świetle rury (z bryłką), a pozycja z początku kroku leży na tej samej spirali', DLUGI, () => {
   for (const ore of [1, 3]) {
     const st = createOreStation({ ore, seed: 5 });
     const geo = st.geo;
@@ -805,7 +806,7 @@ test('ruda: ziarno w oknie rury mieści się w świetle rury (z bryłką), a poz
   }
 });
 
-test('ruda: martwy zapas — zasuwy na jednej linii nie opróżnią zasieku; reachable() przewiduje, ile wypłynie; piec nie woła nad pustym kraterem', () => {
+test('ruda: martwy zapas — zasuwy na jednej linii nie opróżnią zasieku; reachable() przewiduje, ile wypłynie; piec nie woła nad pustym kraterem', DLUGI, () => {
   for (const ore of [0, 2]) {
     const st = createOreStation({ ore, seed: 7, auto: false, start: 'away', initialStock: 300 });
     const total = st.counters().bunker;
@@ -848,7 +849,7 @@ test('ruda: martwy zapas — zasuwy na jednej linii nie opróżnią zasieku; rea
   assert.equal(st.state().furnace.want, 0);
 });
 
-test('ruda: sufit zasieku — kopiec 900 t stromej rudy pod y = 116; głód pieca nad martwym zapasem sprowadza statek', () => {
+test('ruda: sufit zasieku — kopiec 900 t stromej rudy pod y = 116; głód pieca nad martwym zapasem sprowadza statek', DLUGI, () => {
   const apex = (st) => { const g = st.grids.bunker; let top = -1e9; for (let c = 0; c < g.N; c++) if (g.n[c] > 0 && g.lvl[c] > top) top = g.lvl[c]; return top * g.layer; };
   // 540 t + statek, piec stoi: glin (najstromszy) i miedź
   for (const ore of [2, 1]) {
@@ -940,7 +941,7 @@ test('ruda: krok KOLEJNEGO stanowiska w tym samym izolacie alokuje najwyżej ok.
   assert.ok(per60 < 8192, `alokacje ${per60} B na 60 kroków`);
 });
 
-test('ruda: PIERWSZE stanowisko w izolacie V8 nie alokuje w kroku ani w migawce (demo: jeden worker = jedno stanowisko)', async () => {
+test('ruda: PIERWSZE stanowisko w izolacie V8 nie alokuje w kroku ani w migawce (demo: jeden worker = jedno stanowisko)', DLUGI, async () => {
   const { Worker } = await import('node:worker_threads');
   const stUrl = new URL('../dema/ring-dzielnice/huta/ruda/stanowisko.js', import.meta.url).href;
   const alUrl = new URL('./helpers/alokacje.mjs', import.meta.url).href;

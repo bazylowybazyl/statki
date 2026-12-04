@@ -8,7 +8,7 @@
 // miejscach co w oknie pancernika (komórki pancernika są te same co w innych scenach). Każdy okręt ma w tym oknie własną
 // maskę: pancernik — rzut brył (`maskaPancernikaWOknie`, cialo.js), model — rzut z góry WSZYSTKICH trójkątów geometrii
 // (`maskaModelu`), domknięty i poszerzony jak obrys zderzeń pancernika (`obrysZderzen`, siatka.js).
-import { KOMORKA_PX, obrysZderzen } from './siatka.js';
+import { KOMORKA_PX, MASKA_PANCERNIKA, obrysZderzen } from './siatka.js';
 
 /**
  * Obrys zderzeń modelu z Blendera: rzut z góry to już prawdziwy obrys płyt (okap pancernika — 8 j. — nadrabiał płyty,
@@ -34,6 +34,31 @@ export function oknoWspolne(bazowe, pudlo, zapas = 30, komorkaPx = KOMORKA_PX) {
     x0: bazowe.x0 - lewo * cs, yGora: bazowe.yGora + gora * cs,
     szer: bazowe.szer + (lewo + prawo) * cs, wys: bazowe.wys + (gora + dol) * cs,
   });
+}
+
+/**
+ * Okno maski pary okrętów BEZ pancernika (tryb pary strony, `dema/statki-3d/okrety.js`): najmniejsze okno obejmujące
+ * wszystkie pudła `pudla` (j. okrętu, każdy okręt w swoim układzie) z zapasem `zapas` j., o bokach z całych komórek i
+ * liniach siatki na miejscach okna `wzor` (domyślnie okna pancernika — każda para ma linie siatki w tych samych
+ * miejscach). Nie mniejsze niż 4 × 2 komórki (`ukladSiatki`).
+ * @param {{ min: number[], max: number[] }[]} pudla
+ */
+export function oknoPudel(pudla, zapas = 30, komorkaPx = KOMORKA_PX, wzor = MASKA_PANCERNIKA) {
+  const cs = komorkaPx;
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (const p of pudla || []) {
+    if (!p || !Array.isArray(p.min) || !Array.isArray(p.max)) continue;
+    if (p.min[0] < x0) x0 = p.min[0]; if (p.max[0] > x1) x1 = p.max[0];
+    if (p.min[1] < y0) y0 = p.min[1]; if (p.max[1] > y1) y1 = p.max[1];
+  }
+  if (!(x1 >= x0) || !(y1 >= y0)) return wzor;
+  const lewo = wzor.x0 + Math.floor((x0 - zapas - wzor.x0) / cs + 1e-9) * cs;
+  let prawo = wzor.x0 + Math.ceil((x1 + zapas - wzor.x0) / cs - 1e-9) * cs;
+  const gora = wzor.yGora + Math.ceil((y1 + zapas - wzor.yGora) / cs - 1e-9) * cs;
+  let dol = wzor.yGora + Math.floor((y0 - zapas - wzor.yGora) / cs + 1e-9) * cs;
+  if (prawo - lewo < 4 * cs) prawo = lewo + 4 * cs;
+  if (gora - dol < 2 * cs) dol = gora - 2 * cs;
+  return Object.freeze({ x0: lewo, yGora: gora, szer: prawo - lewo, wys: gora - dol });
 }
 
 /**

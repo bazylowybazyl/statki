@@ -3,6 +3,7 @@
 // Demo: dema/huta-wytop.html; specyfikacja i raporty: .tmp/huta/wytop/ (poza repo).
 // Testy nie mierzą czasu ściany (próg czasu kroku — osobny test z opcją WYDAJNOSC).
 import test from 'node:test';
+import { DLUGI } from './helpers/dlugie.mjs';
 import assert from 'node:assert/strict';
 import { GRAIN } from '../dema/ring-dzielnice/huta/ruda/rudy.js';
 import { CHEVRON, KOMORA, VORTEX, chevronAt, createMeltTrack, funnelContactY, funnelFloorAt, funnelLevelOf, funnelRadiusAt, funnelSlope, funnelVolumeTo, slagAngle } from '../dema/ring-dzielnice/huta/wytop/geometria.js';
@@ -247,7 +248,7 @@ test('wytop: geometria — LEJ NA CAŁE DNO (bez płaskiej posadzki, objętość
   assert.ok(K.deckY > capTop + 40 && K.k7(K.deckY) === 116);
 });
 
-test('wytop: cykl v2 — kolejność faz; kupa rośnie przed grzaniem; kula powstaje dopiero po docisku; zrzut tylko przy grawitacji', () => {
+test('wytop: cykl v2 — kolejność faz; kupa rośnie przed grzaniem; kula powstaje dopiero po docisku; zrzut tylko przy grawitacji', DLUGI, () => {
   const c = createMeltChamber({ seed: 7 });
   const S = c.view.stan;
   const C = c.counters;
@@ -389,7 +390,7 @@ test('wytop: cykl v2 — kolejność faz; kupa rośnie przed grzaniem; kula pows
   assert.equal(impacts, 3);
 });
 
-test('wytop: kupa ziaren — bryła z ziaren (stykają się, nie przenikają), nieregularna, większa w planie od małej kuli; topienie od środka', () => {
+test('wytop: kupa ziaren — bryła z ziaren (stykają się, nie przenikają), nieregularna, większa w planie od małej kuli; topienie od środka', DLUGI, () => {
   const c = createMeltChamber({ seed: 5 });
   const S = c.view.stan;
   const C = c.counters;
@@ -493,7 +494,7 @@ test('wytop: kupa ziaren — bryła z ziaren (stykają się, nie przenikają), n
   assert.equal(c.audit().balance, 0);
 });
 
-test('wytop: bilans mas = 0 po każdym kroku przez 10 minut pracy; receptura 3 rudy → 2 metalu; pule z zapasem', () => {
+test('wytop: bilans mas = 0 po każdym kroku przez 10 minut pracy; receptura 3 rudy → 2 metalu; pule z zapasem', DLUGI, () => {
   const c = createMeltChamber({ seed: 7 });
   const S = c.view.stan;
   const C = c.counters;
@@ -552,7 +553,7 @@ test('wytop: bilans mas = 0 po każdym kroku przez 10 minut pracy; receptura 3 r
   assert.equal(GRAIN_UNITS * GRAIN.perTon, UNITS_PER_TON);
 });
 
-test('wytop: dwa przebiegi z jednego ziarna losowości są identyczne; inne ziarno — inny przebieg; metal nie zmienia liczb', () => {
+test('wytop: dwa przebiegi z jednego ziarna losowości są identyczne; inne ziarno — inny przebieg; metal nie zmienia liczb', DLUGI, () => {
   // (metal zmienia gaz, masę żużla i barwy — skrót bez gazu `hash(false)` jest wspólny; pełny skrót gaz obejmuje)
   const run = (o, gas = true) => {
     const c = createMeltChamber(o);
@@ -573,7 +574,7 @@ test('wytop: dwa przebiegi z jednego ziarna losowości są identyczne; inne ziar
   assert.ok(c.counters[LICZNIK.cycles] >= 1, 'krok 1/30 s: pełny obieg');
 });
 
-test('wytop: ziarno nie przelatuje przez kulę (wtapia się przy styku) i nie ucieka z komory; brama 0 g i taśma', () => {
+test('wytop: ziarno nie przelatuje przez kulę (wtapia się przy styku) i nie ucieka z komory; brama 0 g i taśma', DLUGI, () => {
   const c = createMeltChamber({ seed: 9 });
   const S = c.view.stan;
   const C = c.counters;
@@ -686,7 +687,7 @@ test('wytop: struga przy dużej kuli — rozgrzewające się ziarna owijają kul
   assert.ok(maxFlight < POOL.flight * 0.5, `ziaren w locie najwyżej ${maxFlight} z ${POOL.flight}`);
 });
 
-test('wytop: żużel — JEDEN system: drobiny tylko przy wtopieniach, wyspy bez skoków, łączą się i spływają na górny biegun, ssawa ściąga czapę do zera', () => {
+test('wytop: żużel — JEDEN system: drobiny tylko przy wtopieniach, wyspy bez skoków, łączą się i spływają na górny biegun, ssawa ściąga czapę do zera', DLUGI, () => {
   const c = createMeltChamber({ seed: 4 });
   const S = c.view.stan;
   const C = c.counters;
@@ -808,7 +809,7 @@ test('wytop: żużel — JEDEN system: drobiny tylko przy wtopieniach, wyspy bez
   assert.equal(KOMORA.catcher, undefined, 'stary łapacz usunięty');
 });
 
-test('wytop: odbieralnik — żużel z nitki po drodze rurociągiem wypada jako granulki, stygnie w korycie, przed następnym ściąganiem koryto się opróżnia', () => {
+test('wytop: odbieralnik — żużel z nitki po drodze rurociągiem wypada jako granulki, stygnie w korycie, przed następnym ściąganiem koryto się opróżnia', DLUGI, () => {
   const c = createMeltChamber({ seed: 6 });
   const S = c.view.stan;
   const C = c.counters;
@@ -906,7 +907,7 @@ function massParts(f, thr, minVol = 0) {
   return n;
 }
 
-test('wytop: zrzut — kula faluje w locie, uderza w lej i zostaje JEDNĄ masą: fałda wjeżdża po ścianie i wraca, garb w środku, uspokojenie, całość spływa gardzielą', () => {
+test('wytop: zrzut — kula faluje w locie, uderza w lej i zostaje JEDNĄ masą: fałda wjeżdża po ścianie i wraca, garb w środku, uspokojenie, całość spływa gardzielą', DLUGI, () => {
   const runDrop = (seed, full) => {
     const c = createMeltChamber({ seed });
     const S = c.view.stan;
@@ -1265,7 +1266,7 @@ test('wytop: MASA W LEJU — pole grubości: masa zachowana, grubość nieujemna
   assert.ok(skew.volErr < 1e-9);
 });
 
-test('wytop: WYŚWIETLACZ GRAWITACJI — szewrony krążą → stają → obracają się w dół → płyną w dół → wracają; kula nie spada przed stanem „w dół”', () => {
+test('wytop: WYŚWIETLACZ GRAWITACJI — szewrony krążą → stają → obracają się w dół → płyną w dół → wracają; kula nie spada przed stanem „w dół”', DLUGI, () => {
   const D = KOMORA.display;
   // wzór szewronu (ten sam liczy shader): przy obiegu grot wskazuje kierunek obiegu (+cu), po obrocie — dół lica (+cv)
   const centroid = (turn) => {
@@ -1364,7 +1365,7 @@ test('wytop: WYŚWIETLACZ GRAWITACJI — szewrony krążą → stają → obraca
   assert.equal(c.audit().balance, 0);
 });
 
-test('wytop: ZASYSANIE — gardziel ciągnie przez cały spływ: obrót pola przy gardzieli, wgłębienie rośnie z opadaniem poziomu', () => {
+test('wytop: ZASYSANIE — gardziel ciągnie przez cały spływ: obrót pola przy gardzieli, wgłębienie rośnie z opadaniem poziomu', DLUGI, () => {
   assert.ok(VORTEX.floor > 0.2 && VORTEX.floor < 0.6 && VORTEX.radius > 1 && MASA.swirlV > 100);
   const c = createMeltChamber({ seed: 7 });
   const S = c.view.stan;
@@ -1425,7 +1426,7 @@ test('wytop: ZASYSANIE — gardziel ciągnie przez cały spływ: obrót pola prz
   assert.equal(S[STAN.dimple], 0);
 });
 
-test('wytop: CEWKI — klatka współśrodkowa z bryłą: segmenty na stałej szerokości kątowej, odstęp od powierzchni dodatni w całym obiegu (górny i dolny pierścień)', () => {
+test('wytop: CEWKI — klatka współśrodkowa z bryłą: segmenty na stałej szerokości kątowej, odstęp od powierzchni dodatni w całym obiegu (górny i dolny pierścień)', DLUGI, () => {
   const M = KOMORA.mach;
   for (const seed of [7, 3]) {
     const c = createMeltChamber({ seed });
@@ -1478,7 +1479,7 @@ test('wytop: CEWKI — klatka współśrodkowa z bryłą: segmenty na stałej sz
   }
 });
 
-test('wytop: krople odrywają się przy dokarmianiu i wracają do kuli; tryb ręczny czeka na zgodę na zrzut (kula wisi w 0 g)', () => {
+test('wytop: krople odrywają się przy dokarmianiu i wracają do kuli; tryb ręczny czeka na zgodę na zrzut (kula wisi w 0 g)', DLUGI, () => {
   const c = createMeltChamber({ seed: 21, auto: false });
   const S = c.view.stan;
   const C = c.counters;
@@ -1514,7 +1515,7 @@ test('wytop: krople odrywają się przy dokarmianiu i wracają do kuli; tryb rę
   assert.equal(c.audit().balance, 0);
 });
 
-test('wytop: styk — wsad przez feed() bez wbudowanego podajnika (acceptsFeed); rozbieg strony zostawia cykl w toku', () => {
+test('wytop: styk — wsad przez feed() bez wbudowanego podajnika (acceptsFeed); rozbieg strony zostawia cykl w toku', DLUGI, () => {
   const c = createMeltChamber({ seed: 2, feeder: false });
   const C = c.counters;
   for (let k = 0; k < 5 * 60; k++) c.step(DT);
@@ -1581,7 +1582,7 @@ test('wytop: trzy metale gotowe (stal, miedź, glin — bateria, etap 1) — inn
   assert.equal(metalOf(1).id, 'miedz');
 });
 
-test('wytop: kula żyje — kołysanie niskich modów przy dokarmianiu 3–8 % promienia, przesunięcie w polu wraca; promień z masy', () => {
+test('wytop: kula żyje — kołysanie niskich modów przy dokarmianiu 3–8 % promienia, przesunięcie w polu wraca; promień z masy', DLUGI, () => {
   const c = createMeltChamber({ seed: 7 });
   const S = c.view.stan;
   const dirs = [];
@@ -1627,7 +1628,7 @@ test('wytop: kula żyje — kołysanie niskich modów przy dokarmianiu 3–8 % p
   assert.ok(Math.abs(radiusOfTons(12) - 87) < 0.5 && Math.abs(radiusOfTons(8 * 12) / radiusOfTons(12) - 2) < 1e-9);
 });
 
-test('wytop: krok nie alokuje (zbieranie z tysiącami ziaren w locie i w kupie, topienie, wyspy żużla, ssawa i granulki, masa w leju)', async () => {
+test('wytop: krok nie alokuje (zbieranie z tysiącami ziaren w locie i w kupie, topienie, wyspy żużla, ssawa i granulki, masa w leju)', DLUGI, async () => {
   const c = createMeltChamber({ seed: 7 });
   const C = c.counters;
   // rozgrzewka: pełny obieg (każda gałąź kroku wykonana)
@@ -1686,7 +1687,7 @@ test('wytop: czas kroku 1/60 s — średnio < 1 ms przez dwa obiegi', WYDAJNOSC,
   assert.ok(ms < 1, `krok ${ms.toFixed(3)} ms`);
 });
 
-test('wytop: obraz — WGSL wszystkich materiałów buduje się w Node; bryły komory, maszyneria, lej, wyświetlacz, pokład i uniformy bez NaN', async () => {
+test('wytop: obraz — WGSL wszystkich materiałów buduje się w Node; bryły komory, maszyneria, lej, wyświetlacz, pokład i uniformy bez NaN', DLUGI, async () => {
   const THREE = await import('three/webgpu');
   const { WytopObraz, GRAIN_K, threadGeometry } = await import('../dema/ring-dzielnice/huta/wytop/obraz.js');
   const { Budowniczy, RODZAJ, buildChamberDynamic, buildChamberStatic, wallStripAngles } = await import('../dema/ring-dzielnice/huta/wytop/wyposazenie.js');

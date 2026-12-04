@@ -104,6 +104,8 @@
 // (f2, τ skręcenia, grubość × bok, σ).
 
 /** Losy zabitej komórki (wiersz 3 bufora stanu, `.y`). */
+import { pozaStartuObrazu } from './gladko.js';
+
 export const LOS = Object.freeze({ PLATKI: 0, ZLOM: 1, BRYLA: 2, BRYLA_ZE_ZLOMU: 3, BRAK: 4 });
 
 /** Nastawy złomu (jednostki: komórki, j., s, j/s, rad/s). Czasy przejść i kształt zgniotu — `NASTAWY_ZYWE` w materialy.js. */
@@ -182,6 +184,12 @@ export const NASTAWY_ZLOMU = Object.freeze({
   pion6: 0.75,           // …pionu: górna bryła w górę, dolna w dół, pozostałe — 55% w górę, 45% w dół
   ped6: 0.5,             // nadmiar sterty (podpora żywa): część prędkości wciskania, którą zabiera kawałek (pęd tarana)
   obrot6: 1.5,           // rad/s — koziołkowanie kawałka o promieniu 16 j. (∝ 16 / R, oś z pełnej kuli)
+  // — styl 6 z MAŁYMI ODŁAMAMI (`maleOdlamy`): głębia czytelna pod kątem 40° (wyrzut ~100 j/s ginął w prędkości okrętu,
+  //   obrót raz na 6–20 s czytał się jak bezruch)
+  pion6m: 1.6,           // …waga pionu w kierunku wyrzutu (styl 6: 0,75)
+  vz6m: 0.7,             // najmniejszy udział pionu w kierunku wyrzutu (|sin| kąta nad płaszczyzną gry)
+  v6MinM: 45,            // j/s — najmniejszy wyrzut (styl 6: 10)
+  obrot6m: 3.2,          // rad/s — koziołkowanie (∝ 16 / R w granicach 0,45…2; obrót w ~1–4 s)
 });
 
 export const T_PRZEJSCIA = 0.2;   // s — przesunięcie warstwy złomu (ta sama liczba co `zlomPrzesun` w NASTAWY_ZYWE)
@@ -246,6 +254,21 @@ export class ZlomOkretu {
     this.energiaStyku = 0;
     /** Pole wgnieceń obrazu w trybie c1 (`HistoriaWgniecen` z `c1`): ściana jedzie tuż po kroku z prędkością S_{N−1} − S_{N−2}. */
     this.obrazC1 = !!o.obrazC1;
+    /**
+     * Wspólne jądro obrazu (`fizyka/gladko.js`, tryb `spline`; strona przełącza pole w biegu): pole wgnieceń obrazu z FIR2
+     * + B-spline — prędkość ściany S_k − S_{k−1} = ½ (d_k − d_{k−2}) / dt (`_vSciany`), poza żywej podpory w chwili α = 0
+     * ¼ P_{N−1} + ½ P_{N−2} + ¼ P_{N−3} (`_pozaZywej6`).
+     */
+    this.obrazSpline = !!o.obrazSpline;
+    /**
+     * MAŁE ODŁAMY JAKO KAWAŁKI 3D (styl 6; strona przełącza pole w biegu — `fizyka/styk.js`, `ustawMaleOdlamy`):
+     * komórka zabita jako drobnica rozpadu (`StanCiala.odlam` — wyspa poniżej progu odłamu silnika) idzie w bryły jak
+     * rozdarcie, ale bez ściany krateru (wnętrze leci z górną bryłą — odłam nie ma już kadłuba obok) i z prędkością
+     * swojego węzła (ruch odłamu). Do tego kawałki 3D z mocniejszym pionem wyrzutu i szybszym koziołkowaniem
+     * (`NASTAWY_ZLOMU`: `pion6m`, `vz6m`, `obrot6m`, `v6MinM`) — głębia czytelna pod kątem 40°. Wyłączone — co do bitu
+     * jak styl 6.
+     */
+    this.maleOdlamy = !!o.maleOdlamy;
     this.n = { ...NASTAWY_ZLOMU, ...(o.nastawy || {}) };
     this.bazaBryl = o.bazaBryl | 0;
     this.trojkaty = o.trojkaty ? Float64Array.from(o.trojkaty) : new Float64Array(N).fill(1);
@@ -319,6 +342,8 @@ export class ZlomOkretu {
     };
     this._p4 = [0, 0, 0, 0];
     this._nrBryly = 0;
+    /** Odbicia kawałków (`fizyka/odbicia.js`): licznik przepisanych wierszy tabeli brył i ich zakres (do wysyłki). */
+    this.wersjaBryl = 0; this._bZm0 = Infinity; this._bZm1 = -1;
     // — robocze (bez alokacji w klatce)
     this._grupa = new Int32Array(N).fill(-1);
     this._kolejka = new Int32Array(N);
@@ -630,6 +655,15 @@ export class ZlomOkretu {
    */
   _vSciany(c, wstecz, out) {
     out[0] = 0; out[1] = 0;
+    if (this.obrazSpline) {
+      // wspólne jądro: S_k = ½ (d_k + d_{k−1}) → S_k − S_{k−1} = ½ (d_k − d_{k−2})
+      if (!this._hist || this._histIle < 3 + wstecz) return out;
+      const H = this._hist, i = this._histI;
+      const a = H[(i - wstecz + 5) % 5], e = H[(i - wstecz + 3) % 5], s = 0.5 / this._histDt;
+      out[0] = (a[c * 2] - e[c * 2]) * s;
+      out[1] = (a[c * 2 + 1] - e[c * 2 + 1]) * s;
+      return out;
+    }
     if (!this._hist || this._histIle < 4 + wstecz) return out;
     const H = this._hist, i = this._histI;
     const a = H[(i - wstecz + 5) % 5], b = H[(i - wstecz + 4) % 5], e = H[(i - wstecz + 3) % 5], f = H[(i - wstecz + 2) % 5];
@@ -642,7 +676,7 @@ export class ZlomOkretu {
   /** V przejścia po zmianie celu: V + (v ściany starej, krok miniony) − (v ściany nowej, krok zaczynany), ograniczone. */
   _vPrzejscia(vx, vy, stara, nowa, out) {
     const a = this._vSciany(stara, 1, this._va || (this._va = [0, 0]));
-    const b = this._vSciany(nowa, this.obrazC1 ? 1 : 0, this._vb || (this._vb = [0, 0]));
+    const b = this._vSciany(nowa, this.obrazC1 || this.obrazSpline ? 1 : 0, this._vb || (this._vb = [0, 0]));
     let x = vx + a[0] - b[0], y = vy + a[1] - b[1];
     const l = Math.sqrt(x * x + y * y), m = 400;
     if (l > m) { x *= m / l; y *= m / l; }
@@ -682,13 +716,16 @@ export class ZlomOkretu {
     }
     // styl 5: komórki zgniecione w tym zdarzeniu (wolne do rezerwacji, dopóki nie przejdą kroku 1)
     const styl5 = this.styl === 5;
-    if (styl5) for (let q = 0; q < st.liczbaNowych; q++) { const k = st.noweSmierci[q]; if (!przy || przy[k] === 1) this._nowa5[k] = 1; }
+    const odl = this.maleOdlamy && st.odlam ? st.odlam : null;
+    if (styl5) for (let q = 0; q < st.liczbaNowych; q++) { const k = st.noweSmierci[q]; if ((!przy || przy[k] === 1) && !(odl && odl[k])) this._nowa5[k] = 1; }
     // — 1. zgniot: kierunek i podpora (jak runda 1) + prędkość startu przejścia
     for (let q = 0; q < st.liczbaNowych; q++) {
       const k = st.noweSmierci[q];
       this.bryla[k] = -1; this.brylaDol[k] = -1; this.podpora[k] = -1;
       const p = przy ? przy[k] : 2;
       if (styl5) { this._nowa5[k] = 0; this.lider[k] = -1; this.nadm5[k] = 0; }
+      // małe odłamy: drobnica rozpadu — własna grupa (2) brył, bez sterty i bez ściany krateru
+      if (odl && odl[k]) { if (styl5) this._ark[k] = -1; grupa[k] = 2; this._lista[ileGrupy++] = k; continue; }
       if (p !== 1) { if (styl5) this._ark[k] = -1; grupa[k] = p === 2 ? 0 : 1; this._lista[ileGrupy++] = k; continue; }
       // styl 5: komórka z prostokąta arkusza, który się formuje — dołącza do niego (podpora i rama lidera)
       if (styl5) {
@@ -1662,7 +1699,8 @@ export class ZlomOkretu {
         for (const k of sk) { ex += this._sx(k); ey += this._sy(k); }
         ex /= sk.length; ey /= sk.length;
         for (const reg of regiony) if (reg.length) this._nowaBryla2(st, reg, g === 0 ? 'bron' : 'rozdarcie', teraz, ex, ey);
-        this._wnetrzeDoSciany(st, komorki, ex, ey, teraz);
+        // małe odłamy (grupa 2): wnętrze leci z górną bryłą (podpora −1 z kroku 1)
+        if (g !== 2) this._wnetrzeDoSciany(st, komorki, ex, ey, teraz);
       } else {
         for (const reg of regiony) if (reg.length) this._nowaBryla(st, reg, g === 0 ? 'bron' : 'rozdarcie', teraz);
       }
@@ -1949,7 +1987,7 @@ export class ZlomOkretu {
     const kl = Math.sqrt(kx * kx + ky * ky);
     let vEj;
     if (rodzaj === 'bron') vEj = Math.min(nZ.vMax, Math.max(nZ.vMin, P * nZ.pedBroni / Math.sqrt(n)));
-    else vEj = Math.min(nZ.v6Max, Math.max(nZ.v6Min, nZ.wyrzut6 * Math.max(e, nZ.e6Min) / Math.sqrt(n)));
+    else vEj = Math.min(nZ.v6Max, Math.max(this.maleOdlamy ? nZ.v6MinM : nZ.v6Min, nZ.wyrzut6 * Math.max(e, nZ.e6Min) / Math.sqrt(n)));
     vEj *= 0.65 + 0.7 * hasz(nr * 4 + czesc, 601);
     // kierunek z kuli (równomiernie) + przewagi
     const u = hasz(nr * 4 + czesc, 603) * 2 - 1, a = hasz(nr * 4 + czesc, 605) * Math.PI * 2, rr = Math.sqrt(Math.max(0, 1 - u * u));
@@ -1957,21 +1995,30 @@ export class ZlomOkretu {
     let iz = u * nZ.kula6;
     if (rodzaj === 'bron' && P > 1) { ix += wdx * nZ.ud6; iy += wdy * nZ.ud6; iz += wdz * nZ.ud6; }
     else if (kl > 1) { ix += (kx / kl) * nZ.ud6; iy += (ky / kl) * nZ.ud6; }
-    iz += czesc === 1 ? nZ.pion6 : czesc === 2 ? -nZ.pion6 : (hasz(nr * 4 + czesc, 607) < 0.55 ? 1 : -1) * nZ.pion6;
+    const pion = this.maleOdlamy ? nZ.pion6m : nZ.pion6;
+    iz += czesc === 1 ? pion : czesc === 2 ? -pion : (hasz(nr * 4 + czesc, 607) < 0.55 ? 1 : -1) * pion;
     const il = Math.sqrt(ix * ix + iy * iy + iz * iz) || 1;
     ix /= il; iy /= il; iz /= il;
+    // nowy tryb: pion wyrzutu co najmniej `vz6m` × wyrzut (znak z kierunku) — kawałek wychodzi z płaszczyzny gry
+    if (this.maleOdlamy && Math.abs(iz) < nZ.vz6m) {
+      const zn = iz < 0 ? -1 : 1, h = Math.sqrt(ix * ix + iy * iy) || 1, r = Math.sqrt(1 - nZ.vz6m * nZ.vz6m);
+      ix = (ix / h) * r; iy = (iy / h) * r; iz = zn * nZ.vz6m;
+    }
     const ped = zywa ? nZ.ped6 : 0;
     b.vx[j] = vrx + ix * vEj + kx * ped; b.vy[j] = vry + iy * vEj + ky * ped; b.vz[j] = vrz + iz * vEj;
     b.v0x[j] = 0; b.v0y[j] = 0; b.v0z[j] = 0; b.k0[j] = 0;
     b.ox[j] = 0; b.oy[j] = 0; b.oz[j] = 0;
     // koziołkowanie wokół wszystkich trzech osi (oś z pełnej kuli), ∝ 16 / R
     const qu = hasz(nr * 4 + czesc, 611) * 2 - 1, qa = hasz(nr * 4 + czesc, 613) * Math.PI * 2, qr = Math.sqrt(Math.max(0, 1 - qu * qu));
-    const w = nZ.obrot6 * (0.4 + 0.9 * hasz(nr * 4 + czesc, 617)) * Math.min(2.5, Math.max(0.2, 16 / Math.max(R, 1)));
+    const w = this.maleOdlamy
+      ? nZ.obrot6m * (0.6 + 0.8 * hasz(nr * 4 + czesc, 617)) * Math.min(2, Math.max(0.45, 16 / Math.max(R, 1)))
+      : nZ.obrot6 * (0.4 + 0.9 * hasz(nr * 4 + czesc, 617)) * Math.min(2.5, Math.max(0.2, 16 / Math.max(R, 1)));
     b.wx[j] = qr * Math.cos(qa) * w; b.wy[j] = qr * Math.sin(qa) * w; b.wz[j] = qu * w;
   }
 
   /**
-   * STYL 6: poza ciała ŻYWEJ podpory s w obrazie (gładki obraz: ½ (P_{N−1} + P_{N−2}) jak poza śmierci komórki,
+   * STYL 6: poza ciała ŻYWEJ podpory s w obrazie (gładki obraz: ½ (P_{N−1} + P_{N−2}), wspólne jądro: ¼ P_{N−1} + ½ P_{N−2}
+   * + ¼ P_{N−3} — jak poza śmierci komórki,
    * `fizyka/cialo.js`; bez historii — poza z końca kroku) i prędkość świata tego ciała w punkcie podpory →
    * [c, s, tx, ty, vx, vy] (tablica wielokrotnego użytku).
    */
@@ -1980,7 +2027,12 @@ export class ZlomOkretu {
     const nr = st.cialo[s], A = st.ciala[nr];
     const a1 = st.cialaPrzed ? st.cialaPrzed[nr] : null, a2 = st.cialaPrzed2 ? st.cialaPrzed2[nr] : null;
     let c = A.c, sn = A.s, tx = A.tx, ty = A.ty;
-    if (a1 && a1.zywe) {
+    if (a1 && a1.zywe && this.obrazSpline) {
+      // wspólne jądro: obraz w chwili α = 0 (skala okrętu — długość (c, s) z historii)
+      const k = Math.sqrt(a1.c * a1.c + a1.s * a1.s) || 1;
+      const p = pozaStartuObrazu(a1, a2, st.cialaPrzed3 ? st.cialaPrzed3[nr] : null, this._p6r || (this._p6r = { c: 1, s: 0, tx: 0, ty: 0, x: 0, y: 0, kat: 0 }));
+      c = p.c * k; sn = p.s * k; tx = p.tx; ty = p.ty;
+    } else if (a1 && a1.zywe) {
       const b2 = a2 && a2.zywe ? a2 : a1;
       const k = Math.sqrt(a1.c * a1.c + a1.s * a1.s) || 1;
       c = a1.c * 0.5 + b2.c * 0.5; sn = a1.s * 0.5 + b2.s * 0.5;

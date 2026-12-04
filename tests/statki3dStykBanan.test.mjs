@@ -18,7 +18,8 @@ function migawka() {
 test('banan: wariant istnieje, jest czwarty w kolejności i ma pola zgniotu szybkiego', () => {
   const w = STYK.WARIANTY_STYKU.banan;
   assert.ok(w, 'wariant banan');
-  assert.deepEqual([...STYK.KOLEJNOSC_STYKU], ['gra', 'miekki', 'taran', 'banan']);
+  // piąty — „bez odbicia” (2026-12-03, `tests/statki3dOdlamki.test.mjs`)
+  assert.deepEqual([...STYK.KOLEJNOSC_STYKU], ['gra', 'miekki', 'taran', 'banan', 'bezOdbicia']);
   assert.ok(w.zgniotSzybki.prog > 0 && w.zgniotSzybki.crushStrength > 0);
   for (const k of ['globalBreakMul', 'plasticFatigue', 'plasticRate', 'mountMinSupportRatio', 'activeMotionThreshold', 'activeSettleFrames']) {
     assert.ok(k in w.zgniotSzybki.plus, `plus.${k}`);

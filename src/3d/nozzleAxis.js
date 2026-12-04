@@ -9,10 +9,13 @@
 //     out.id — model, out.k — skala modelu (j. świata na j. modelu), out.zb / out.zt — dół i góra bryły [j. modelu]
 //     (ta sama warstwa głębi co kadłub: modelSlabDepth.js — struga chowa się za wysoką rufą jak bryła za bryłą);
 //   mainZ(id, źródło dyszy, ox, oy) → wysokość osi dyszy MAIN pod markerem (ox, oy — offset dyszy w układzie sprite'a,
-//     y w dół, jak SideNozzleFrame) [j. modelu]; moduł modeli pamięta wynik per źródło dyszy i model.
+//     y w dół, jak SideNozzleFrame) [j. modelu]; moduł modeli pamięta wynik per źródło dyszy i model;
+//   sideZ(id, źródło dyszy, ox, oy) → wysokość osi dzwonu dyszy SIDE na modelu [j. modelu] — ta sama, na której moduł
+//     modeli stawia model dyszy (połowa burty pod markerem); struga i gaz SIDE wychodzą z dzwonu.
 //
 // Bez haka (testy, narzędzia bez modeli) albo z góry (`?izo=0`) — dawna struga na MAIN_EXHAUST_Z, obraz bit w bit.
 export const NozzleAxis = {
   ship: null,
-  mainZ: null
+  mainZ: null,
+  sideZ: null
 };

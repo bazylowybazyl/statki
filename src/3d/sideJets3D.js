@@ -29,6 +29,8 @@ import { Core3D } from './core3d.js';
 import { fxNoise } from './fx/noise.js';
 import { fxRandom } from './fx/fxRandom.js';
 import { blendAddytywnePremul } from './tsl/mieszanie.js';
+// Obraz z wysokością (2026-12-03): kwad strugi wokół osi dyszy twarzą do kamery (z góry dawna prostopadła, bit w bit).
+import { streakAcross } from './tsl/billboard3D.js';
 import { zbierzZakres } from './zakresyWysylki.js';
 import { WeaponFx } from './weapons/weaponFx.js';
 import { K } from './weapons/gpuFx.js';
@@ -139,13 +141,17 @@ function makeJetMaterial(noiseTex) {
     const dl = length(B.xy);
     const dir = select(dl.greaterThan(1e-5), B.xy.div(max(dl, 1e-5)), vec2(1.0, 0.0)).toVar();
     const perp = vec2(dir.y.negate(), dir.x);
-    const p = A.xy.add(dir.mul(s.mul(A.w))).add(perp.mul(t.mul(B.z)));
+    // szerokość: z góry prostopadła w płaszczyźnie (dawny kwad), w obrazie z wysokością — prostopadła do osi i promienia
+    // kamery (pełna szerokość w każdym kierunku wydechu)
+    const dir3 = vec3(dir, 0.0);
+    const across = streakAcross(dir3, perp);
+    const p = vec3(A.xy, A.z).add(dir3.mul(s.mul(A.w))).add(across.mul(t.mul(B.z)));
     vST.assign(vec4(s, t, B.w.div(max(B.z, 1e-3)), 0.0));
     vC.assign(attribute('iJetC', 'vec4'));
     vCore.assign(attribute('iJetD', 'vec4'));
     vBody.assign(attribute('iJetE', 'vec4'));
     vEdge.assign(attribute('iJetF', 'vec4').xyz);
-    return vec3(p, A.z);
+    return p;
   })();
   m.fragmentNode = Fn(() => {
     const s = clamp(vST.x, -0.12, 1.0).toVar();
@@ -377,6 +383,8 @@ export const SideJets3D = {
    *   palette       indeks palety MAIN okrętu
    *   gain          jasność (widoczność maskowania × suwak gracza)
    *   entity, fromRender — nośnik gazu (writeCarrier)
+   *   z             wysokość osi dzwonu w obrazie z wysokością (kamera pochylona, kamery 3D — oś dzwonu modelu dyszy):
+   *                 struga na tej wysokości, gaz z nośnikiem podniesionym o nią; NaN — dawna struga na SIDE_JET_Z
    * Zwraca stan (moc, żar — dla modelu dyszy i gorącego powietrza).
    */
   push(state, p) {
@@ -398,7 +406,7 @@ export const SideJets3D = {
       const d = data;
       const len = R * (T.len0 + T.len1 * state.power + T.lenIgn * state.ignite);
       const halfW = R * (T.w0 + T.w1 * state.power + T.wIgn * state.ignite);
-      d[o] = p.x - originX; d[o + 1] = p.y - originY; d[o + 2] = SIDE_JET_Z; d[o + 3] = len;
+      d[o] = p.x - originX; d[o + 1] = p.y - originY; d[o + 2] = Number.isFinite(p.z) ? p.z : SIDE_JET_Z; d[o + 3] = len;
       d[o + 4] = p.dirX; d[o + 5] = p.dirY; d[o + 6] = halfW; d[o + 7] = R;
       d[o + 8] = state.power; d[o + 9] = state.ignite; d[o + 10] = state.seed; d[o + 11] = state.time;
       d[o + 12] = pal.core[0]; d[o + 13] = pal.core[1]; d[o + 14] = pal.core[2]; d[o + 15] = gain;
@@ -409,7 +417,9 @@ export const SideJets3D = {
     // 2. gaz (cząstki GPU) — tylko w kadrze i gdy dysza ma kilka pikseli
     const wantGas = this.gas && gain >= 0.5 && px >= T.minGasPx && (events !== 0 || state.power > 0.02);
     if (wantGas && WeaponFx.available && WeaponFx._inView(wx, wy, R * 12)) {
-      ActiveCarrier.set(writeCarrier(p.entity, wx, wy, !!p.fromRender, _carrier));
+      writeCarrier(p.entity, wx, wy, !!p.fromRender, _carrier);
+      if (Number.isFinite(p.z)) _carrier.z += p.z;   // gaz z wylotu dzwonu (obraz z wysokością)
+      ActiveCarrier.set(_carrier);
       try {
         p.sparks = px >= T.minSparkPx;
         emitGas(state, p, pal, events, R, dt);

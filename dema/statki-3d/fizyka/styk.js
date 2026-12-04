@@ -16,6 +16,7 @@
 //    separationPercent (część penetracji na krok, przy zgniocie × (1 − crushTransfer)) i — największe — PĘD ZGNIATANYCH
 //    WĘZŁÓW: węzeł frontu dostaje prędkość taranu, belki ciągną za nim resztę ciała lżejszego, które po styku jedzie
 //    szybciej niż taranujący (pancernik w mały okręt 800 j/s: mały o 62–65 j/s szybciej).
+//  - WARIANT „bez odbicia” (`bezOdbicia`): `restitution` 0 tylko w zgniocie (opis przy wariancie).
 //  - TARCIE I SKLEJANIE: friction (impuls styczny ≤ friction · impuls normalny); sklejania (spawu po zgniocie) prawo nie
 //    ma — po styku ciała łączy tylko tarcie i dalsze zbliżanie.
 import { HullBodies, HULL_BODY_CONFIG } from '../../../src/game/hullBodies.js';
@@ -40,6 +41,19 @@ export const WARIANTY_STYKU = Object.freeze({
   // szczelinę. Przy szybkim zbliżaniu (> prog) niższa granica zgniotu, mocniejsze belki i BEZ zmęczenia belek
   // (plasticFatigue 0 — przeciążona belka pękała po kilku krokach mimo progu zerwania, węzeł bez belek ginął i środek
   // burty wypadał), szerszy obszar solvera (próg ruchu 0,1·cs, 16 kroków ciszy). Wolne pchanie — jak w grze.
+  // BEZ ODBICIA (pomiar `.tmp/statki-3d/para/narz/drgania-fizyki.mjs`, 2026-12-03): w ciągłym styku z ciężkim taranującym
+  // taranowany okręt drga jako całość z okresem 2 kroków (30 Hz; autokorelacja przyspieszeń z sąsiednim krokiem −0,64) —
+  // przestrzał korekty przenikania i odbicie co krok. Przy zbliżaniu w styku (> prog 20 j/s — cały zgniot, także długie
+  // dopychanie po uderzeniu; z progiem 200 jak „taran” zostaje połowa drgania: 1,29) `restitution` 0, reszta nastaw gry
+  // (granica zgniotu gry); spoczynek i rozchodzenie się — jak w grze. Flagowiec → Bellator 800 j/s: drganie 1,58 → 0,97
+  // j./krok², okres 2 kroków znika, Bellator traci 281 komórek zamiast 315; Bellator → frachtowiec M: 0,355 → 0,298,
+  // 114 zabitych zamiast 121.
+  bezOdbicia: Object.freeze({
+    nazwa: 'bez odbicia',
+    silnik: Object.freeze({}),
+    pancerz: 1,
+    zgniotSzybki: Object.freeze({ prog: 20, crushStrength: HULL_BODY_CONFIG.crushStrength, plus: Object.freeze({ restitution: 0 }) }),
+  }),
   banan: Object.freeze({
     nazwa: 'banan',
     silnik: Object.freeze({}),
@@ -53,7 +67,7 @@ export const WARIANTY_STYKU = Object.freeze({
     }),
   }),
 });
-export const KOLEJNOSC_STYKU = Object.freeze(['gra', 'miekki', 'taran', 'banan']);
+export const KOLEJNOSC_STYKU = Object.freeze(['gra', 'miekki', 'taran', 'banan', 'bezOdbicia']);
 
 let _baza = null, _biezacy = 'gra';
 /** Klucze nadpisywane przez którykolwiek wariant (także zgniot szybki: crushStrength + pola `plus`). */
@@ -79,6 +93,26 @@ export function nastawyGry() {
   const cfg = HullBodies.engine.config, o = {};
   for (const k of KLUCZE) o[k] = _baza ? _baza[k] : cfg[k];
   return o;
+}
+
+/**
+ * MAŁE ODŁAMY JAKO KAWAŁKI 3D (przełącznik strony „małe → kawałki 3D”, opis przy ODLAMKI w `dema/statki-3d.js`): próg
+ * odłamu silnika `splitMinNodes` (gra: 4) podniesiony do `PROG_ODLAMU` na czas sesji dema — wyspa rozpadu mniejsza niż
+ * próg nie zostaje ciałem (słupem na całą wysokość okrętu: obrys komórek × wysokość, ruch tylko w płaszczyźnie gry),
+ * tylko silnik niszczy jej węzły jak drobnicę rozpadu (`destructorBeams3D.js`, `processSplits`: `splitDestroyedSmall`),
+ * każdy z prędkością węzła; `cialo.js` znakuje te komórki (`StanCiala.odlam`), a złom stylu 6 (`zlom.js`,
+ * `maleOdlamy`) robi z nich kawałki 3D (góra, dół, wnętrze) w locie z prędkością odłamu. Okruch wraku poniżej progu
+ * (`dissolveCrumbWreck` w `hullBodies.js`) — ten sam próg. Wyłączenie wraca do wartości silnika sprzed pierwszego
+ * włączenia. Wartość dobrana pomiarem (`.tmp/statki-3d/odlamki/male-node.mjs`).
+ */
+export const PROG_ODLAMU = 32;
+let _progBaza = null;
+export function ustawMaleOdlamy(wl, prog = PROG_ODLAMU) {
+  HullBodies.init();
+  const cfg = HullBodies.engine.config;
+  if (_progBaza === null) { _progBaza = cfg.splitMinNodes; cfg._splitMinNodesGry = _progBaza; }
+  cfg.splitMinNodes = wl ? Math.max(_progBaza, prog | 0) : _progBaza;
+  return cfg.splitMinNodes;
 }
 
 /**
@@ -168,6 +202,23 @@ export function zgniotSzybki(cA, cB) {
     }
   }
   return szybko;
+}
+/**
+ * Czy ciało nr okrętu `cialo` (encja `cialo.encje[nr]`) ma styk z jakimkolwiek innym żywym ciałem okrętów `ciala`
+ * (okno styku silnika `HullBodies.hasContact`, w obie strony). Koziołkowanie odłamów (`fizyka/koziol.js`). Bez alokacji.
+ */
+export function maStykCiala(cialo, nr, ciala) {
+  const e = cialo.encje[nr];
+  if (!zywa(e)) return false;
+  for (let i = 0; i < ciala.length; i++) {
+    const E = ciala[i].encje;
+    for (let j = 0; j < E.length; j++) {
+      const f = E[j];
+      if (f === e || !zywa(f)) continue;
+      if (HullBodies.hasContact(e, f) || HullBodies.hasContact(f, e)) return true;
+    }
+  }
+  return false;
 }
 function zywa(e) {
   const h = e && e.beamHull;

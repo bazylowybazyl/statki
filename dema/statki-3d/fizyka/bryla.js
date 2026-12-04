@@ -31,7 +31,8 @@
 //            x, y, z (środek masy), vx, vy, vz, wx, wy, wz, kat, pochylenie }]
 //            punkt modelu p ciała leży w świecie w m·p + t
 //   liczbaCial, wersja, krok, czas, noweSmierci, liczbaNowych — jak StanCiala (`fizyka/cialo.js`)
-//   cialaPrzed, cialaPrzed2, czasPrzed, pole `gladko` bryły — historia póz i zegar obrazu jak w `cialo.js` (`gladko.js`)
+//   cialaPrzed, cialaPrzed2, cialaPrzed3, rodzicHistorii, czasPrzed, pola `gladko` / `gladkoSpline` bryły — historia póz
+//   i zegar obrazu jak w `cialo.js` (`gladko.js`)
 import { HullBodies, HEX_PITCH_PX, HULL_BODY_CONFIG } from '../../../src/game/hullBodies.js';
 import { buildBeamStructure } from '../../../src/game/beamBody3D.js';
 import { bridgeVoxelComponents } from '../../../src/game/voxelBody3D.js';
@@ -39,7 +40,7 @@ import { bodyRotation } from '../../../src/game/beamBand3D.js';
 import { craterOptsFor, rocketCraterHit } from '../../../src/game/hullCraters.js';
 import { MASTER_WEAPONS } from '../../../src/data/weapons.js';
 import { masyPancernika, wRzucieMasy, wysokoscGory } from '../gen/forma/masy.js';
-import { POL_KROKU, kopiujPozeBryly, mieszajPozeBryly, rekordPozyBryly } from './gladko.js';
+import { POL_KROKU, OPOZNIENIE_SPLINE, kopiujPozeBryly, mieszajPozeBryly, pozaStartuObrazuBryly, rekordPozyBryly } from './gladko.js';
 import { normalizujSpec } from '../gen/kontrakt.js';
 import { BRONIE, HEXLANCE, MASA_GRY, PROFIL, SILNIKI_RZUT, impulsBroni, utworzCialoOkretu, zarejestrujWlasciciela } from './cialo.js';
 
@@ -288,7 +289,7 @@ export function utworzBryleOkretu(o = {}) {
     cialo: new Int16Array(N), przesun: new Float32Array(N * 3), przesunOst: new Float32Array(N * 3),
     smierc: new Float32Array(N * 4), smiercPoza: new Float32Array(N * 8),
     ciala: [], liczbaCial: 0, wersja: 0, krok: 0, czas: 0, noweSmierci: new Int32Array(N), liczbaNowych: 0,
-    cialaPrzed: [], cialaPrzed2: [], czasPrzed: 0,
+    cialaPrzed: [], cialaPrzed2: [], cialaPrzed3: [], rodzicHistorii: [-1], czasPrzed: 0,
   };
   for (let k = 0; k < N; k++) { st.smierc[k * 4] = CZAS_NIGDY; st.smiercPoza[k * 8 + 3] = 1; }
   const _stare = new Int16Array(N).fill(-3);
@@ -318,14 +319,19 @@ export function utworzBryleOkretu(o = {}) {
 
     /** Gładki obraz (`fizyka/gladko.js`): czas i poza śmierci komórek w bazie zegara obrazu strony. */
     gladko: false,
+    /** …i wspólne jądro obrazu (`gladko.js`, tryb `spline`). */
+    gladkoSpline: false,
 
     _nowyWrak(w, rodzic) {
       zarejestrujWlasciciela(w, bryla); _wlBryly.add(w);
       const nr = encje.length, r = rodzic ? encje.indexOf(rodzic) : -1;
       dopiszHistorie(nr);
+      st.rodzicHistorii[nr] = -1;
       if (r >= 0 && st.cialaPrzed[r].zywe) {
         kopiujPozeBryly(st.cialaPrzed[r], st.cialaPrzed[nr]); st.cialaPrzed[nr].zywe = 1;
         kopiujPozeBryly(st.cialaPrzed2[r], st.cialaPrzed2[nr]); st.cialaPrzed2[nr].zywe = st.cialaPrzed2[r].zywe;
+        kopiujPozeBryly(st.cialaPrzed3[r], st.cialaPrzed3[nr]); st.cialaPrzed3[nr].zywe = st.cialaPrzed3[r].zywe;
+        st.rodzicHistorii[nr] = r;
       }
       encje.push(w); zywe.push(w);
     },
@@ -526,9 +532,9 @@ export function utworzBryleOkretu(o = {}) {
           st.smierc[o4] = st.czas;
           let pz = r;
           if (bryla.gladko) {
-            st.smierc[o4] = st.czasPrzed - POL_KROKU;
+            st.smierc[o4] = st.czasPrzed - (bryla.gladkoSpline ? OPOZNIENIE_SPLINE : POL_KROKU);
             const a = st.cialaPrzed[stary], b = st.cialaPrzed2[stary];
-            if (a && a.zywe) pz = mieszajPozeBryly(a, 0.5, b && b.zywe ? b : a, 0.5, _pzS);
+            if (a && a.zywe) pz = bryla.gladkoSpline ? pozaStartuObrazuBryly(a, b, st.cialaPrzed3[stary], _pzS) : mieszajPozeBryly(a, 0.5, b && b.zywe ? b : a, 0.5, _pzS);
           }
           st.smiercPoza[o8] = pz.qx; st.smiercPoza[o8 + 1] = pz.qy; st.smiercPoza[o8 + 2] = pz.qz; st.smiercPoza[o8 + 3] = pz.qw;
           st.smiercPoza[o8 + 4] = pz.tx; st.smiercPoza[o8 + 5] = pz.ty; st.smiercPoza[o8 + 6] = pz.tz; st.smiercPoza[o8 + 7] = 0;
@@ -580,18 +586,21 @@ export function utworzBryleOkretu(o = {}) {
   const _lista = [];
   const _pzS = rekordPozyBryly();
   function dopiszHistorie(nr) {
-    while (st.cialaPrzed.length <= nr) { st.cialaPrzed.push(rekordPozyBryly()); st.cialaPrzed2.push(rekordPozyBryly()); }
+    while (st.cialaPrzed.length <= nr) { st.cialaPrzed.push(rekordPozyBryly()); st.cialaPrzed2.push(rekordPozyBryly()); st.cialaPrzed3.push(rekordPozyBryly()); }
+    while (st.rodzicHistorii.length <= nr) st.rodzicHistorii.push(-1);
   }
   /** Przed krokiem: P_{N−2} ← P_{N−1}, P_{N−1} ← poza z końca poprzedniego kroku (jak `cialo.js`). */
   function zapiszHistorie() {
     dopiszHistorie(encje.length - 1);
     for (let nr = 0; nr < encje.length; nr++) {
-      const e = encje[nr], h = e.beamHull, a = st.cialaPrzed[nr], b = st.cialaPrzed2[nr];
-      if (!h || h.entity !== e || !h.body || h.body.dead || h.body.activeNodes <= 0) { a.zywe = 0; b.zywe = 0; continue; }
+      const e = encje[nr], h = e.beamHull, a = st.cialaPrzed[nr], b = st.cialaPrzed2[nr], b3 = st.cialaPrzed3[nr];
+      if (!h || h.entity !== e || !h.body || h.body.dead || h.body.activeNodes <= 0) { a.zywe = 0; b.zywe = 0; b3.zywe = 0; continue; }
+      if (b.zywe) { kopiujPozeBryly(b, b3); b3.zywe = 1; }
       if (a.zywe) { kopiujPozeBryly(a, b); b.zywe = 1; }
       pozaBryly(h.body, s, a);
       a.zywe = 1;
       if (!b.zywe) { kopiujPozeBryly(a, b); b.zywe = 1; }
+      if (!b3.zywe) { kopiujPozeBryly(b, b3); b3.zywe = 1; }
     }
     st.czasPrzed = st.czas;
   }

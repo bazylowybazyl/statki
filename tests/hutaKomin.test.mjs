@@ -8,6 +8,7 @@
 //   • BRYŁY: komin i skrzynia na płycie stacji, kanał pod pokładem hali, nic nad piecem, linią ani kopcem;
 //   • WGSL partii smugi buduje się w Node.
 import test from 'node:test';
+import { DLUGI } from './helpers/dlugie.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { GAZ_SLOTS, GAZ_STRIDE } from '../dema/ring-dzielnice/huta/wytop/gaz.js';
@@ -95,7 +96,7 @@ test('kompleks/komin — model: emisja za gazem z opóźnieniem kanału i trzonu
   assert.ok(b < 4096, `krok komina alokuje ${b} B na 600 kroków`);
 });
 
-test('kompleks/komin — w kompleksie: emisja idzie za gazem zebranym przez odciąg (opóźnienie), konto emisji w księdze, bilans 0', () => {
+test('kompleks/komin — w kompleksie: emisja idzie za gazem zebranym przez odciąg (opóźnienie), konto emisji w księdze, bilans 0', DLUGI, () => {
   // (runda 2, etap 4) bez separatora — cały gaz do komina (etap 5): opóźnienie emisji wobec zebranego mierzy się na tym
   // samym gazie (z separatorem udział dymu zmienia się w obiegu)
   const K = createComplex({ metal: 0, fullAfterRunUp: false, separator: false });
@@ -197,7 +198,7 @@ test('kompleks/separator — opar do zbiorników, dym do kanału (udział dymu p
   assert.ok(b < 4096, `krok separatora alokuje ${b} B na 600 kroków`);
 });
 
-test('kompleks/separator — w kompleksie: zbiorniki napełniają się w obiegu, księga = obraz (konta zbiorników, tlen do sieci, emisja), bilans 0', () => {
+test('kompleks/separator — w kompleksie: zbiorniki napełniają się w obiegu, księga = obraz (konta zbiorników, tlen do sieci, emisja), bilans 0', DLUGI, () => {
   const K = createComplex({ metal: 0, fullAfterRunUp: false });
   const host = createRudaHost((m) => { if (m.type === 'arrived') K.arrived(m); else if (m.type === 'snap') host.handle({ type: 'recycle', buf: m.buf }); });
   host.handle({ type: 'init', gen: 1, ore: K.metal.ore, seed: 7, sun: [0.3, 0.7, 0.2], run: true, station: stationInitOptions() });

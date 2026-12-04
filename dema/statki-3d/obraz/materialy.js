@@ -46,6 +46,11 @@ export const RODZAJE = Object.freeze(['pancerz', 'metal', 'emisja']);
  * `fizyka/przypiecie.js`, `kawalkiCzesci`), a siatka — numer ciała, które pokazuje (`userData.s3dCialo`), i tryb
  * (`userData.s3dTryb`: 0 — ciało, 1 — ODŁAMKI). Bez przypięcia (okręt próbny, warianty generatora, glb bez fizyki):
  * aKomorka −1, ciało 0, siatka komórek wyłączona → pozycja i normalna dokładnie jak w atrybutach: obraz co do bitu jak dotąd.
+ * KOMOREK_MAX to limit komórek JEDNEGO okrętu (numer komórki w siatce — do niego shader przycina numery — i rozmiar
+ * tabeli najbliższych komórek) oraz domyślna POJEMNOŚĆ buforów stanu, złomu, ran i listy płyt (komórki wszystkich
+ * okrętów razem: baza + komórki ≤ pojemność). Większą pojemność podaje `utworzMaterialy(…, { komorek })` — tryb pary
+ * strony: 2 × KOMOREK_MAX (dwa duże okręty, np. flagowiec); tablice storage w WGSL nie mają rozmiaru, więc kod
+ * shadera jest ten sam przy każdej pojemności.
  */
 export const KOMOREK_MAX = 4096;
 /** Wierszy vec4 na komórkę w buforze stanu. */
@@ -2535,6 +2540,8 @@ function materialEmisji(Zm) {
  */
 export function utworzMaterialy(MATERIALY, opcje = {}) {
   const N = NASTAWY_MATERIALOW;
+  // pojemność buforów stanu, złomu, ran i listy płyt [komórek wszystkich okrętów razem] — opis przy KOMOREK_MAX
+  const K = Math.max(KOMOREK_MAX, Math.floor(Number(opcje.komorek) || 0));
   const nastawy = {
     panel: uniform(new THREE.Vector2(N.panelX, N.panelY)),
     scalanie: uniform(N.scalanie),
@@ -2558,9 +2565,9 @@ export function utworzMaterialy(MATERIALY, opcje = {}) {
     odprysk: uniform(new THREE.Color().setRGB(N.odprysk[0], N.odprysk[1], N.odprysk[2]))
   };
   // stan komórek: jeden bufor vec4 dla trzech materiałów i obu okrętów (pisze go OkretObraz.ustawStan)
-  const stanTablica = new Float32Array(KOMOREK_MAX * WIERSZE * 4);
+  const stanTablica = new Float32Array(K * WIERSZE * 4);
   const stanAtrybut = new THREE.StorageBufferAttribute(stanTablica, 4);
-  const stanWezel = storage(stanAtrybut, 'vec4', KOMOREK_MAX * WIERSZE).toReadOnly().setName('s3dKomorki');
+  const stanWezel = storage(stanAtrybut, 'vec4', K * WIERSZE).toReadOnly().setName('s3dKomorki');
   // siatka komórek (X0, Y0, 1 / cs, nx; nx = 0 — żywe zniszczenia wyłączone), (ny, cs, —, —) i tabela najbliższych
   // komórek szablonu (zapas, ex, ey) — `ustawSiatkeKomorek`
   const uSiatka = uniform(new THREE.Vector4(0, 0, 0, 0));
@@ -2576,10 +2583,10 @@ export function utworzMaterialy(MATERIALY, opcje = {}) {
   uGoly = nastawyZywe.golyMetal;
   // złom: WIERSZE_ZLOMU × vec4 na komórkę (bazy okrętów jak w buforze stanu) i tabela brył WIERSZE_BRYLY × vec4 na bryłę
   // (`fizyka/zlom.js`)
-  const zlomTablica = new Float32Array(KOMOREK_MAX * WIERSZE_ZLOMU * 4);
-  for (let k = 0; k < KOMOREK_MAX; k++) zlomTablica[k * WIERSZE_ZLOMU * 4] = -1;
+  const zlomTablica = new Float32Array(K * WIERSZE_ZLOMU * 4);
+  for (let k = 0; k < K; k++) zlomTablica[k * WIERSZE_ZLOMU * 4] = -1;
   const zlomAtrybut = new THREE.StorageBufferAttribute(zlomTablica, 4);
-  const zlomWezel = storage(zlomAtrybut, 'vec4', KOMOREK_MAX * WIERSZE_ZLOMU).toReadOnly().setName('s3dZlom');
+  const zlomWezel = storage(zlomAtrybut, 'vec4', K * WIERSZE_ZLOMU).toReadOnly().setName('s3dZlom');
   const brylyTablica = new Float32Array(BRYLY_MAX * WIERSZE_BRYLY * 4);
   const brylyAtrybut = new THREE.StorageBufferAttribute(brylyTablica, 4);
   const brylyWezel = storage(brylyAtrybut, 'vec4', BRYLY_MAX * WIERSZE_BRYLY).toReadOnly().setName('s3dBryly');
@@ -2588,9 +2595,9 @@ export function utworzMaterialy(MATERIALY, opcje = {}) {
   const uMaska = uniform(0);
   // STOPNIE ZNISZCZENIA (`fizyka/rany.js`, `zapiszRany`): vec4 na komórkę (bazy okrętów jak w buforze stanu) — zera:
   // bez ran (stopień 0, żar od czasu 0 mnożony przez stopień 0)
-  const ranyTablica = new Float32Array(KOMOREK_MAX * WIERSZE_RAN * 4);
+  const ranyTablica = new Float32Array(K * WIERSZE_RAN * 4);
   const ranyAtrybut = new THREE.StorageBufferAttribute(ranyTablica, 4);
-  const ranyWezel = storage(ranyAtrybut, 'vec4', KOMOREK_MAX * WIERSZE_RAN).toReadOnly().setName('s3dRany');
+  const ranyWezel = storage(ranyAtrybut, 'vec4', K * WIERSZE_RAN).toReadOnly().setName('s3dRany');
   const G = { uSiatka, uSiatka2, uNaj, uCzas, Z: nastawyZywe, Zl: zlomWezel, Br: brylyWezel, uStyl, Rn: ranyWezel };
   // zgięcie przy dziurze: płyty pancerza i światła na nich — pełne, kratownica, rury i maszynownia — słabiej
   const Zp = wezlyZywe(stanWezel, najWezel, G, 1.0, true);
@@ -2618,9 +2625,9 @@ export function utworzMaterialy(MATERIALY, opcje = {}) {
   }
   // STYL 4: GRUBE PŁYTY sterty — lista komórek instancji (numery komórek okrętu od jego bazy w buforze stanu; dwa okręty
   // piszą swoje zakresy) i materiał siatki płyt (jeden graf; wartości farby — klucz pancerza w `userData.s3d`)
-  const plytyTablica = new Float32Array(KOMOREK_MAX);
+  const plytyTablica = new Float32Array(K);
   const plytyAtrybut = new THREE.StorageBufferAttribute(plytyTablica, 1);
-  const plytyWezel = storage(plytyAtrybut, 'float', KOMOREK_MAX).toReadOnly().setName('s3dPlyty');
+  const plytyWezel = storage(plytyAtrybut, 'float', K).toReadOnly().setName('s3dPlyty');
   const Zpl = wezlyPlyty(stanWezel, G, plytyWezel);
   const materialPlyt = materialPlyty(nastawy, Zpl, nastawyZywe, uMaska, uSiatka2);
   // styl 5: ARKUSZE sterty — osobny graf i materiał, ta sama lista instancji (lider arkusza zamiast komórki)
@@ -2649,8 +2656,10 @@ export function utworzMaterialy(MATERIALY, opcje = {}) {
     zlomStyl: uStyl,
     /** Maska pomiarowa (`value` 1 — kolory klas: bryły, złom, nietknięty pokład; 2 — komórki ze znacznikiem; 0 — obraz). */
     maska: uMaska,
+    /** Pojemność buforów stanu, złomu, ran i listy płyt [komórek wszystkich okrętów razem] (`opcje.komorek`, ≥ KOMOREK_MAX). */
+    pojemnosc: K,
     /**
-     * Stan komórek dla shadera: `tablica` (KOMOREK_MAX × WIERSZE × vec4 — `fizyka/zgniot.js`, `zapiszKomorki`) +
+     * Stan komórek dla shadera: `tablica` (pojemność × WIERSZE × vec4 — `fizyka/zgniot.js`, `zapiszKomorki`) +
      * `atrybut` (po zmianie: `atrybut.needsUpdate = true`).
      */
     stanKomorek: { tablica: stanTablica, atrybut: stanAtrybut, wiersze: WIERSZE },

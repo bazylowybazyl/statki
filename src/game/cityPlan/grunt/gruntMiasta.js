@@ -24,7 +24,8 @@
 //  - kolej: belka 24 m nad osią drogi, łuki na załamaniach, filar w pasie środkowym albo brama nad jezdnią.
 import { WYS, PRZEKROJE, LACZNICA, PRZESWIT_MIN, krawedzJezdni, krawedzPasa, osPasa, R, LINIE_SWIETLNE, SWIATLA, swiatloDrogi } from './przekroje.js';
 import { Bufor } from './bufor.js';
-import { strefaW, osiePlanu } from '../zapytaniaPlanu.js';
+import { strefaW, osiePlanu, oczkoW } from '../zapytaniaPlanu.js';
+import { naTrojkaty, naWielokaty, wKsztalcie } from '../ksztalty.js';
 import { UZYCIA } from '../planMiasta.js';
 import { odl, odlOdOdcinka } from '../geometria.js';
 import { promienObrysuZ } from '../siatkaMiasta.js';
@@ -1181,6 +1182,8 @@ export function gruntMiasta(plan, opcje = {}) {
     const k = (i + NR) * WR + (j + NR);
     const u = uzycie[k];
     if (u !== U.zabudowa && u !== U.dzialka && u !== U.cel) return 0;
+    // oczko celu z planem stref: poza kręgiem pola jest resztą strefy nieregularnej (płyta po obrysie niżej)
+    if (u === U.cel && plan.strefyZabudowy) return 0;
     const d = dzialka[k];
     if (d >= 0 && plan.dzialki[d].rodzaj === 'wezel') return 0;
     // nazwany park — zieleń; kosmodrom — utwardzona płyta lądowisk (jak plac)
@@ -1212,15 +1215,44 @@ export function gruntMiasta(plan, opcje = {}) {
       B.sciana(P[a][0], P[a][1], P[b][0], P[b][1], 0, WYS.plyta, 0, WYS.plyta, -1);
     }
   }
-  // płyty pierzei (gniazda kwartałów wzdłuż dróg poza siatką): prostokąt kwartału + 4 m, z licem
-  for (const g of plan.pierzeje || []) {
-    if (g.rozmiar === 'wieza') continue;          // gniazdo wieży w klinie stoi na bruku (wieża może nie powstać)
-    const c = Math.cos(g.obrot), sn = Math.sin(g.obrot), hx = g.dl / 2 + 4, hy = g.gl / 2 + 4;
-    const P = [[-hx, -hy], [hx, -hy], [hx, hy], [-hx, hy]].map(([a, b]) => [g.x + c * a - sn * b, g.y + sn * a + c * b]);
-    B.zacznij('grunt', g.x, g.y).pedzel(R.plyta);
-    B.quadPoziomy(P, WYS.plyta, P.map((q) => q[0]), P.map((q) => q[1]));
+  // płyty STREF NIEREGULARNYCH (`plan.strefyZabudowy[].reszta` — część strefy w komórkach oczek bez kwartału:
+  // kliny przy łuku ronda, przekątnej, polu celu, rzece, placu) po prawdziwym obrysie (łuk, nie schodki); krawężnik
+  // tam, gdzie za krawędzią nie ma płyty oczka zabudowy (droga, pole, woda)
+  for (const z of plan.strefyZabudowy || []) {
+    if (!z.reszta) continue;
+    const { pozycje: pz, indeksy: iz } = naTrojkaty(z.reszta, { tol: 0.05 });
+    if (!iz.length) continue;
+    B.zacznij('grunt', pz[0], pz[1]).pedzel(R.plyta);
+    const baza = [];
+    for (let q = 0; q < pz.length; q += 2) baza.push(B.v(pz[q], pz[q + 1], WYS.plyta, 0, 0, 1, pz[q], pz[q + 1]));
+    for (let q = 0; q < iz.length; q += 3) B.t(baza[iz[q]], baza[iz[q + 1]], baza[iz[q + 2]]);
     B.pedzel(R.kraweznik);
-    for (let q = 0; q < 4; q++) { const a = P[q], b = P[(q + 1) % 4]; B.sciana(a[0], a[1], b[0], b[1], 0, WYS.plyta, 0, WYS.plyta, -1); }
+    for (const pr of naWielokaty(z.reszta, { tol: 0.05 })) {
+      const p = pr.p;
+      for (let q = 0; q < p.length; q++) {
+        const A = p[q], Bq = p[(q + 1) % p.length];
+        const L = Math.hypot(Bq[0] - A[0], Bq[1] - A[1]);
+        if (L < 0.05) continue;
+        // na zewnątrz krawędzi (wnętrze po lewej): płyta oczka zabudowy / działki — bez lica
+        const mx = (A[0] + Bq[0]) / 2 + ((Bq[1] - A[1]) / L) * 1.5, my = (A[1] + Bq[1]) / 2 - ((Bq[0] - A[0]) / L) * 1.5;
+        if (wKsztalcie(z.ksztalt, mx, my)) {
+          const o = oczkoW(plan, mx, my);
+          if (plytaW(o.i, o.j)) continue;
+        }
+        B.sciana(A[0], A[1], Bq[0], Bq[1], 0, WYS.plyta, 0, WYS.plyta, -1);
+      }
+    }
+  }
+  // wyspy rond: elipsa wewnątrz pierścienia (oś pierścienia − pół pasa), zieleń na wysokości chodnika z krawężnikiem
+  for (const r of plan.ronda || []) {
+    const n = 48, a = r.a - r.pas / 2 - 0.5, b = r.b - r.pas / 2 - 0.5, c = Math.cos(r.obrot), sn = Math.sin(r.obrot);
+    if (a < 8 || b < 8) continue;
+    const obw = [];
+    for (let q = 0; q < n; q++) { const t = (q / n) * Math.PI * 2, lx = Math.cos(t) * a, ly = Math.sin(t) * b; obw.push([r.x + lx * c - ly * sn, r.y + lx * sn + ly * c]); }
+    B.zacznij('grunt', r.x, r.y).pedzel(R.park);
+    B.wachlarz(r.x, r.y, WYS.chodnik, obw, true, [0, 0]);
+    B.pedzel(R.kraweznik);
+    for (let q = 0; q < n; q++) { const p0 = obw[q], p1 = obw[(q + 1) % n]; B.sciana(p0[0], p0[1], p1[0], p1[1], 0, WYS.chodnik, 0, WYS.chodnik, -1); }
   }
   // pola celów (krąg celu na płycie)
   for (const c of plan.cele) {

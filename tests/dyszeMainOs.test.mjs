@@ -164,3 +164,34 @@ test('wpięcie: engineVfxSystem pyta hak osi raz na okręt, wysokość idzie do 
   // rozgrzewka: strugi i wyloty w rejestrze
   assert.match(read('src/3d/mainExhaust3D.js'), /const strugi = \(\) => \(ensureBuilt\(\) \? \[mesh, mouthMesh\] : \[\]\);/);
 });
+
+test('dysze SIDE w obrazie z wysokością: struga i gaz z osi dzwonu modelu dyszy, kwad wokół osi do kamery', async () => {
+  const { SideJets3D, SideJetInternals, SIDE_JET_Z, createSideJetState } = await import('../src/3d/sideJets3D.js');
+  // WGSL: szerokość przez streakAcross (fxCamFwd), z z rekordu instancji, zmienne przypisane przed użyciem
+  const tex = new THREE.DataTexture(new Uint8Array(16 * 4), 4, 4);
+  const base = new THREE.PlaneGeometry(1, 1);
+  const g = new THREE.InstancedBufferGeometry();
+  g.setIndex(base.index);
+  g.setAttribute('position', base.getAttribute('position'));
+  g.setAttribute('uv', base.getAttribute('uv'));
+  const buf = new THREE.InstancedInterleavedBuffer(new Float32Array(SideJetInternals.STRIDE), SideJetInternals.STRIDE, 1);
+  for (const [name, off] of SideJetInternals.ATTRS) g.setAttribute(name, new THREE.InterleavedBufferAttribute(buf, 4, off));
+  g.instanceCount = 1;
+  const w = buildWGSL(new THREE.Mesh(g, SideJetInternals.makeJetMaterial(tex)));
+  assert.match(w.vertex, /fxCamFwd/);
+  assert.match(w.vertex, /fxBill3D/, 'z góry dawna prostopadła w płaszczyźnie');
+  assert.deepEqual(useBeforeAssign(w.vertex), []);
+  // push: z strugi = p.z (oś dzwonu), bez niej SIDE_JET_Z; wpięcie w engineVfxSystem i w module modeli
+  const src = read('src/3d/sideJets3D.js');
+  assert.match(src, /d\[o \+ 2\] = Number\.isFinite\(p\.z\) \? p\.z : SIDE_JET_Z;/);
+  assert.match(src, /if \(Number\.isFinite\(p\.z\)\) _carrier\.z \+= p\.z;/, 'gaz z wylotu dzwonu');
+  assert.equal(SIDE_JET_Z, 1.6);
+  const eng = read('src/3d/engineVfxSystem.js');
+  assert.match(eng, /jp\.z = axisOn && NozzleAxis\.sideZ \? NozzleAxis\.sideZ\(axisShip\.id, slot\.source \|\| slot, offset\.x \|\| 0, offset\.y \|\| 0\) \* axisShip\.k : NaN;/);
+  const models = read('src/3d/ships3d/shipModels3DGame.js');
+  assert.match(models, /NozzleAxis\.sideZ = \(id, src, ox, oy\) => nozzleAxisOnModel\(id, src, ox, oy\);/);
+  // ta sama oś, na której stoi model dyszy (podstawa = oś − SIDE_THRUSTER_AXIS_Z · R)
+  assert.match(models, /zb = nozzleAxisOnModel\(modelId, F\.source\[i\], F\.ox\[i\], F\.oy\[i\]\) \* k - SIDE_THRUSTER_AXIS_Z \* R;/);
+  assert.equal(typeof SideJets3D.push, 'function');
+  assert.equal(typeof createSideJetState, 'function');
+});

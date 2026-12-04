@@ -4,6 +4,7 @@
 // z `tail.via` na pierścieniu 1 536 komórek, ruda na stanowisko, trzy stanowiska w jednym procesie (niezależne
 // i powtarzalne), worker z pełnym opisem egzemplarza. Bez czasu ściany: liczby kroków.
 import test from 'node:test';
+import { DLUGI } from './helpers/dlugie.mjs';
 import assert from 'node:assert/strict';
 import { BELT_CELLS, DOLOT_EKRANY, DOLOT_X, DOLOT_ZAPAS, NABRZEZE, PAS, RUDA_STANOWISK, STANOWISKA, TASMY, kadrLewaX, shipPathB, stationInitB } from '../dema/ring-dzielnice/huta/kompleks/ukladBaterii.js';
 import { PANEL_PX } from '../dema/ring-dzielnice/huta/kompleks/widoki.js';
@@ -143,7 +144,7 @@ test('bateria/ruda: droga statku — ciągła, w granicach z masy, obrót w okr�
   for (const [k, v] of Object.entries(timesD)) { const d = v - times[k]; assert.ok(d > 10 && d < 13, `${k}: dolot / odlot +${d.toFixed(2)} s`); }
 });
 
-test('bateria/ruda: stanowisko z pasem dokowym — cykl statku, poza w migawce i w stanie, ładunek jedzie w spoczynku, bilans 0 w manewrze', () => {
+test('bateria/ruda: stanowisko z pasem dokowym — cykl statku, poza w migawce i w stanie, ładunek jedzie w spoczynku, bilans 0 w manewrze', DLUGI, () => {
   const st = createOreStation(stationOptionsFrom(stationInitB(1, { laneGrant: 'auto', outlet: false, autoFurnace: true, start: 'away' })));
   assert.equal(st.ore.id, 'zelazo');
   const snap = st.createSnapshot();
@@ -196,7 +197,7 @@ test('bateria/ruda: stanowisko z pasem dokowym — cykl statku, poza w migawce i
   assert.equal(os.ship[SHIP_POSE.z], old.geo.berthZ + old.state().ship.off);
 });
 
-test('bateria/K1 — dolot i odlot statku rudy: wlatuje spoza kadru i wylatuje poza kadr (32:9 i 16:9, z panelem i bez), widoczny całą drogą, poza ciągła, znika dopiero poza kadrem', () => {
+test('bateria/K1 — dolot i odlot statku rudy: wlatuje spoza kadru i wylatuje poza kadr (32:9 i 16:9, z panelem i bez), widoczny całą drogą, poza ciągła, znika dopiero poza kadrem', DLUGI, () => {
   // lewa krawędź widzianego obszaru kadrów 1 i 2 (kamera gry z góry) na płaszczyźnie gry — najdalsza z ekranów
   let left = Infinity;
   for (const k of ['1', '2']) for (const [W, H] of DOLOT_EKRANY) for (const pn of [0, PANEL_PX]) left = Math.min(left, kadrLewaX(k, W, H, pn));
@@ -248,7 +249,7 @@ test('bateria/K1 — dolot i odlot statku rudy: wlatuje spoza kadru i wylatuje p
   assert.ok(farSteps > 600, `statek widoczny poza dzielnicą (dolot i odlot) ${farSteps} kroków z ${visSteps}`);
 });
 
-test('bateria/ruda: pas wspólny — arbiter z rezerwacjami: trzy statki bez nachodzenia obrysów, nikt nie czeka bez końca', () => {
+test('bateria/ruda: pas wspólny — arbiter z rezerwacjami: trzy statki bez nachodzenia obrysów, nikt nie czeka bez końca', DLUGI, () => {
   // Arbiter testowy (sterownik baterii będzie później): zgłoszenia w kolejności, zgoda, gdy rezerwacja (bloki [t0, t1,
   // x0, x1] od chwili zgody, przesunięte o dx stanowiska) nie nachodzi na żadną przyznaną. Rytm baterii 1,4 nominału:
   // wsad 90 t co 51 s (360 t na ok. 205 s); trzy stanowiska zaczynają naraz bez statku — od razu konflikt na pasie.
@@ -351,7 +352,7 @@ test('bateria/ruda: pas wspólny — arbiter z rezerwacjami: trzy statki bez nac
   if (outPairs > 0) assert.ok(minGapOut > SHIP_TUNE.luz, `odstęp na dolocie / odlocie ${minGapOut.toFixed(1)} j. (${outPairs} próbek)`);
 });
 
-test('bateria/ruda: długie taśmy S-A / S-B / S-C na pierścieniu 1 536 — ziarno całą drogą bez skoków i bez znikania na łukach, czas jazdy', () => {
+test('bateria/ruda: długie taśmy S-A / S-B / S-C na pierścieniu 1 536 — ziarno całą drogą bez skoków i bez znikania na łukach, czas jazdy', DLUGI, () => {
   const OUT = new Float32Array(MOVING_STRIDE * 12000);
   const CO = new Float64Array(4 * 12000);
   const OFF = 4096;
@@ -410,7 +411,7 @@ test('bateria/ruda: długie taśmy S-A / S-B / S-C na pierścieniu 1 536 — zia
   assert.throws(() => createOreStation({ geometry: STANOWISKA[0].geo, beltCells: 1024, prewarm: false }), /dłuższa niż pierścień/);
 });
 
-test('bateria/ruda: pełny pierścień — taśma S-A załadowana na całej długości, zator i ponowny bieg, bilans 0', () => {
+test('bateria/ruda: pełny pierścień — taśma S-A załadowana na całej długości, zator i ponowny bieg, bilans 0', DLUGI, () => {
   // Zapas 800 t, zamówienie 300 t: zasuwy sypią ok. 21 ziaren na komórkę przez cały czas jazdy — po ok. 29 s taśma jest
   // zajęta od zasuw do końca (1 525 z 1 536 komórek pierścienia). ZATOR (`setHold`) na 10 s: taśma stoi z pełnym
   // ładunkiem (żadne ziarno się nie rusza ani nie znika), potem ponowny bieg i odbiór do końca.
@@ -480,7 +481,7 @@ test('bateria/ruda: ruda na stanowisko — glin, żelazo, miedź z tabeli; inny 
   }
 });
 
-test('bateria/ruda: trzy stanowiska w jednym procesie — niezależne i powtarzalne (skrót samotnie = w trójce)', () => {
+test('bateria/ruda: trzy stanowiska w jednym procesie — niezależne i powtarzalne (skrót samotnie = w trójce)', DLUGI, () => {
   const mk = (i, fast) => createOreStation(stationOptionsFrom(stationInitB(i, { laneGrant: 'auto', outlet: false, autoFurnace: true, fast, start: i === 1 ? 'dock' : 'away' })));
   // (1) tryb szybki: 120 s (statki, pas, zasuwy, taśma) — samotnie i w trójce
   // (2) tryb pełny (ciała): 15 s — rozładunek S-B z ciałami w ładowni i w zasieku

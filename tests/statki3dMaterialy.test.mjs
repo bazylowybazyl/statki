@@ -10,7 +10,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three/webgpu';
-import { ALBEDO_MAX, NASTAWY_MATERIALOW, RODZAJE, utworzMaterialy } from '../dema/statki-3d/obraz/materialy.js';
+import { ALBEDO_MAX, KOMOREK_MAX, NASTAWY_MATERIALOW, RODZAJE, WIERSZE, WIERSZE_ZLOMU, utworzMaterialy } from '../dema/statki-3d/obraz/materialy.js';
 import { OkretObraz, ROZBIOR, WARSTWY_DOMYSLNE } from '../dema/statki-3d/obraz/okret.js';
 import { KameraOkretu } from '../dema/statki-3d/obraz/kamera.js';
 import { NASTAWY_SCENY, utworzScene } from '../dema/statki-3d/obraz/scena.js';
@@ -680,5 +680,33 @@ test('statki3d/sklejenie: wariant „zero” + wypieczAO dają dane, które obra
     assert.ok(!/NaN|undefined/.test(w.vertex + w.fragment), s.name);
     if (kody.has(s.material)) assert.equal(w.fragment, kody.get(s.material), `${s.name}: ten sam kod co inne siatki materiału`);
     kody.set(s.material, w.fragment);
+  }
+});
+
+test('statki3d/materiały: pojemność buforów stanu (opcja `komorek`, tryb pary strony) — domyślnie limit jednego okrętu, większa nie zmienia kodu shadera', () => {
+  const A = utworzMaterialy(MATERIALY), B = utworzMaterialy(MATERIALY, { komorek: 2 * KOMOREK_MAX });
+  assert.equal(A.pojemnosc, KOMOREK_MAX, 'domyślnie jak dotąd');
+  assert.equal(B.pojemnosc, 2 * KOMOREK_MAX);
+  assert.equal(utworzMaterialy(MATERIALY, { komorek: 100 }).pojemnosc, KOMOREK_MAX, 'nie mniej niż limit jednego okrętu');
+  for (const [M, K] of [[A, KOMOREK_MAX], [B, 2 * KOMOREK_MAX]]) {
+    assert.equal(M.stanKomorek.tablica.length, K * WIERSZE * 4);
+    assert.equal(M.stanKomorek.atrybut.count, K * WIERSZE);
+    assert.equal(M.zlomKomorek.tablica.length, K * WIERSZE_ZLOMU * 4);
+    assert.equal(M.stanRan.tablica.length, K * M.stanRan.wiersze * 4);
+    assert.equal(M.plyty.lista.tablica.length, K);
+    assert.equal(M.arkusze.lista.tablica, M.plyty.lista.tablica);
+    // bufor złomu: „bez podpory” (−1) w każdej komórce całej pojemności
+    for (const k of [0, 1, K >> 1, K - 1]) assert.equal(M.zlomKomorek.tablica[k * WIERSZE_ZLOMU * 4], -1, `komórka ${k}`);
+  }
+  // tablice storage w WGSL nie mają rozmiaru: ten sam kod wierzchołków i fragmentu przy obu pojemnościach
+  const kody = [A, B].map((materialy) => {
+    const okret = new OkretObraz({ materialy, warstwy: WARSTWY });
+    okret.zbuduj(okretProbny());
+    for (const s of okret.siatki) s.receiveShadow = false;
+    return ['pancerz/pancerz', 'systemy/miedz', 'emisja/okno'].map((n) => { const w = zbudujWGSL(okret.siatki.find((s) => s.name === n)); return w.vertex + w.fragment; });
+  });
+  for (let i = 0; i < kody[0].length; i++) {
+    assert.ok(kody[0][i].includes('s3dKomorki'), 'materiał czyta bufor stanu komórek');
+    assert.equal(kody[1][i], kody[0][i], 'kod shadera niezależny od pojemności buforów');
   }
 });

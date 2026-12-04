@@ -665,7 +665,10 @@ export class WorldBodies {
       const p = e.worldPiece;
       if (!p || (siteId && p.site.id !== siteId)) continue;
       const hull = e.beamHull;
-      const pad = (hull?.radius || 0) + radius;
+      // AGENT: listy encji przebudowuje dopiero step() — kawałek rozbity w tym kroku (breakPiece / _checkPiece
+      // przez wcześniejszy pocisk) ma encję bez kadłuba (oddała go wrakowi); taki kandydat wywracał orkę.
+      if (!hull || hull.entity !== e || !hull.body || hull.body.dead) continue;
+      const pad = (hull.radius || 0) + radius;
       const ex = e.x - x0, ey = e.y - y0;
       const sx = x1 - x0, sy = y1 - y0;
       const sl2 = sx * sx + sy * sy;

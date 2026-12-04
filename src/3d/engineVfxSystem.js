@@ -746,7 +746,7 @@ const axisShip = { id: null, k: 1, zb: 0, zt: 0 };
 // Dysza SIDE dla SideJets3D.push (obiekt wielokrotnego użytku — gorąca pętla klatki).
 const sidePush = {
   x: 0, y: 0, dirX: 0, dirY: -1, radius: 0, fire: 0, idle: 0, dead: false, palette: 0, gain: 1,
-  entity: null, fromRender: false, sparks: false
+  entity: null, fromRender: false, sparks: false, z: NaN
 };
 
 function updateEffects(entity, fxData, dt) {
@@ -1041,6 +1041,9 @@ function updateEffects(entity, fxData, dt) {
       jp.gain = cloakVis * jetGain;
       jp.entity = entity;
       jp.fromRender = interpPose !== null;
+      // obraz z wysokością (axisOn — jak struga MAIN): struga i gaz z osi dzwonu modelu dyszy (ta sama wysokość, na której
+      // shipModels3DGame stawia model dyszy); z góry i bez modelu — NaN, dawna struga na SIDE_JET_Z
+      jp.z = axisOn && NozzleAxis.sideZ ? NozzleAxis.sideZ(axisShip.id, slot.source || slot, offset.x || 0, offset.y || 0) * axisShip.k : NaN;
       SideJets3D.push(item.jet, jp);
       jp.entity = null;
       jetPower = item.jet.power;
