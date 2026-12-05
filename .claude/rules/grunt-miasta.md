@@ -32,10 +32,14 @@ paths:
 - STRONA ZŁOŻONA `dema/miasto-razem.html` (= `drogi-miasta.html?osiedla=1`): grunt i drogi + osiedla strony budynków
   (`dema/budynki-miasta/miasto.js`) z planu — `ukladMiasta(…, { plan })`, `zbudujMiasto({ rekord, plan, grunt: false,
   kliny })`; scena dema statków (jak strona budynków), cień za oknem zabudowy, kamera 40° jak gra, kadry centrum /
-  arteria / węzeł / nabrzeże / skrzyżowanie. Wybór PRZYCISKAMI w panelu `dema/miasto-razem-panel.js` (klik = ten sam
+  arteria / węzeł / nabrzeże / skrzyżowanie / rondo. Widok (grupa panelu): Miasto albo PLANSZA KSZTAŁTÓW
+  (`?plansza=1`) — strefy `planszaStref.js` z gruntem `gruntPlanszy` (bruk, chodnik 6 m, krawężnik i płyta po
+  obrysie) i zabudową `ukladPlanszy` (`dema/budynki-miasta/uklad.js`, `zbudujMiasto({ uklad: ({ lz }) => … })`);
+  kadry: cała plansza i każda strefa z bliska. Wybór PRZYCISKAMI w panelu `dema/miasto-razem-panel.js` (klik = ten sam
   adres z nowym parametrem i przeładowanie; `?panel=0` — bez panelu, harness): budynki `lz` (domyślnie — budowle
   łączone z kupionego generatora, wieże `ccg` w klinach) albo stare osiedla (`lz=0`, frakcja `zestaw`, wieże `ccg`),
-  kliny (wieże / bruk), układ miasta, wielkość, położenie, ziarno. Nowy przełącznik = grupa w `GRUPY` panelu.
+  kliny (wieże / bruk), widok (miasto / plansza kształtów), układ miasta, wielkość, położenie, ziarno. Nowy
+  przełącznik = grupa w `GRUPY` panelu.
 - Katalogi modeli (`dema/budynki-miasta/modele/`, `ccg/`, `lz/`) nie są w repozytorium — strona złożona potrzebuje ich
   na dysku; testy czytają migawki z `tests/helpers/` (`lzSpis.json`, `pokrycieKlockow.json`).
 - Niewpięte: propy, ruch pojazdów, budowle szczególne na działkach (zastępczo kwartały), planeta, gra.
@@ -47,6 +51,9 @@ paths:
   parkiem; resztek trawy i pustych płyt nie ma. Po zagęszczeniu: „tak znacznie lepiej”.
 - 2026-12-03: budynki z kupionego generatora (`lz`, `ccg`) są stanem DOMYŚLNYM strony złożonej; warianty przełącza się
   przyciskami na stronie, nie flagami w adresie („prosze porządne demo z klikaniem zamiast flagami”).
+- 2026-12-03: „programujemy nieregularne strefy, kola,elipsy oraz niestandardowe ksztalty” — strefa przy rondzie (kąt
+  prosty z jednej strony, łuk elipsy z drugiej) zabudowuje się po łuku; grunt idzie po tym samym obrysie (moduły
+  i zasady: reguła `plan-miasta`).
 
 ## Zasady (rozstrzygnięcia sesji, nie decyzje użytkownika)
 
@@ -68,7 +75,9 @@ paths:
   środkowym, brama nad jezdnią bez pasa środkowego, słup poza drogą.
 - Płyty: oczka zabudowy / działek / celów na 0,15 m (położenia z osi planu — `osiePlanu`), krawędź na kwartale przy
   linii między blokami; działka węzła i plac bez płyt; park — rodzaj `park`; kosmodrom — płyta jak plac; pole celu —
-  krąg na płycie; pierzeja kwartału — prostokąt + 4 m (gniazdo wieży w klinie — bez płyty, stoi na bruku). Ziemia
+  krąg na płycie; reszta strefy nieregularnej (`plan.strefyZabudowy[].reszta`) — płyta po obrysie kształtu
+  (`naTrojkaty`, tol 0,05 m: łuk, nie schodki), krawężnik na krawędziach bez płyty oczka obok; oczko celu przy planie
+  ze strefami nie ma płyty pola (poza kręgiem jest resztą strefy); wyspa ronda — elipsa zieleni z krawężnikiem. Ziemia
   w obrysie poza zabudową, drogami, placem i parkami — rodzaj `bruk` (płyty 8 m); za obrysem teren (trawa, pola).
   Teren z maski lądu (morze, kanał): kwadraty maszerujące 20 m w kawałkach z wodą, ściany brzegu.
 - Noc: emisja = albedo × barwa × plama latarni (`noc.w` — odstęp latarń; < 0 — plama okrągła łaty; > 1000 — kratka
@@ -81,14 +90,16 @@ paths:
   długich trójkątów (krawędź nawierzchni < 250 m), jezdnie poza polami celów i działkami, ciągłość pasów, prześwit
   wiaduktów ≥ 5 m, 8 łącznic w węźle 4-ramiennym.
 - `node --test tests/ukladPlan.test.mjs` — plan na siatce stałej z samą zabudową = układ bez planu (bit w bit); bryły
-  tylko na oczkach „zabudowa” (pierzeje i zastępcze — osobno); klocków co najmniej tyle, co bez planu.
+  tylko na oczkach „zabudowa” (strefy nieregularne i zastępcze — osobno); klocków co najmniej tyle, co bez planu;
+  ziemia przy łukach rond zabudowana (≥ 90% próbek 30 m za pierścieniem).
 - `node --test tests/gestoscMiasta.test.mjs` — tryb `lz`: każde oczko zabudowy i działka zastępcza z klockiem,
   pokrycie terenu budowlanego płytami i bryłami w strefach, puste pasy > 30 m.
 - Bilans powierzchni: `node scripts/miasto/bilans-miasta.mjs [--lz 1] [--zestaw neon] [--maski
   .tmp/miasto-gestosc/maski-klockow.json] [--out …]` (raster 5 m z warstwy gruntu i masek modeli, mapa PNG — magenta
   = środek pustego pasa > 30 m); maski: `node scripts/miasto/pokrycie-klockow.mjs`.
-- Zrzuty: `node scripts/webgpu/drogi-zrzuty.mjs [--razem]` (strona złożona: kadry dzień / noc, raport: czasy,
-  rysunki, pipeline'y w klatce = 0). Tylko gdy ciężkie narzędzia są dozwolone (użytkownik bywa w grze).
+- Zrzuty: `node scripts/webgpu/drogi-zrzuty.mjs [--razem]` (strona złożona: kadry dzień / noc — także `rondo-dzien`,
+  `rondo-noc`; raport: czasy, rysunki, pipeline'y w klatce = 0) i `--plansza` (plansza kształtów: cała dzień / noc,
+  łuk ronda, koło, wycinek, klin). Tylko gdy ciężkie narzędzia są dozwolone (użytkownik bywa w grze).
 
 ## Pułapki
 

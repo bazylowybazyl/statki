@@ -4,6 +4,8 @@ paths:
   - "dema/plan-miasta.html"
   - "dema/plan-miasta.js"
   - "tests/cityPlan.test.mjs"
+  - "tests/ksztalty.test.mjs"
+  - "tests/zabudowaStrefy.test.mjs"
   - "tests/helpers/cityPlanCele.json"
 ---
 # Plan miasta na planecie: strefy, drogi, kolej, korytarze powietrzne (moduł niewpięty)
@@ -50,6 +52,17 @@ paths:
   `trasa(plan, x0, y0, x1, y1, { klasy, waga })` → { punkty, dl, czas, krawedzie }; indeks w `WeakMap` (plan zostaje
   czystymi danymi, da się go serializować); `osiePlanu`, `srodekOczkaW`, `prostokatDzialki` — pozycje oczek ZAWSZE
   przez nie (na siatce gęstej `i · 250` jest błędem).
+- `ksztalty.js` — kształty jako dane (drzewo JSON: prostokąt, koło, elipsa, wielokąt, wycinek pierścienia, pas,
+  suma, część wspólna, różnica, odsunięcie) z funkcją odległości ze znakiem; obrys `naWielokaty` (marsz kwadratów
+  z doprecyzowaniem, łuki z tolerancją, ostre naroża), `naTrojkaty`, `poleKsztaltu`, `obwodKsztaltu`,
+  `prostokatWKsztalcie` (test zachowawczy ~0,05 m), `odcinkiKrawedzi`. Obrys w pamięci per OBIEKT kształtu
+  (WeakMap, klucz tolerancji) — układ i grunt biorą ten sam obiekt (`reszta` strefy) i jedną pamięć.
+- `ronda.js` — `RONDO` (udział 0,3, odstęp 1,4 km, koło 80 m / elipsa 118 × 78 m pół na pół, zapas 160 m, pierścień
+  klasy ulica, łuki co 15°), `wybierzRonda`, `wstawRondo`, `obrysRonda`.
+- `strefyZabudowy.js` — `strefyZabudowy(plan)`: lista stref zabudowy w prawdziwych kształtach (pole niżej).
+- `zabudowaStrefy.js` — `zabudujStrefe(strefa, { ziarno, katalog })`, `KATALOG_STREF` (kwartał 224 × 154 — siatka,
+  wieże `ccg-wieza-01..05`), `ZABUDOWA` (przerwa 3 m, ostry narożnik 35°, do 4 rzędów).
+- `planszaStref.js` — plansza kształtów dema: `strefyPlanszy`, `gruntPlanszy`, `kadrStrefy`.
 - Wejście jak w `ukladMiasta`: rekord `planetCities` (`radiusKm`, `sea`, `rot`, `seed`, `style`, `capital`,
   opcjonalnie `kind`) i `cityTargets([rekord], rKm)`. Wyjście w METRACH, x = wschód, y = północ, środek miasta = 0.
 
@@ -76,8 +89,14 @@ paths:
   podstacji (grupy ~4 dzielnic), cel z najbliższej.
 - `cele` (jak w układzie + `dojazd` — węzeł grafu, `brama` — węzeł na skraju pola).
 - `siatka.linie` { u, v: [[c, m]] } — szerokości linii między blokami (linia c między blokiem c i c + 1, oś
-  w t = 3c + 1,5); `pierzeje` [{ x, y, obrot, dl, gl, rozmiar: 'kwartal' | 'wieza', dzielnica }] — gniazda zabudowy
-  w klinach; działki `park` (z `nazwa`).
+  w t = 3c + 1,5); działki `park` (z `nazwa`).
+- `ronda` [{ x, y, typ: kolo | elipsa, a, b, obrot, pas }] — oś pierścienia, wyspa = elipsa (a − pas / 2) ×
+  (b − pas / 2).
+- `strefyZabudowy` [{ id: 'a,b', blok, ksztalt, reszta, regularna, dzielnica, strefa, siatka: { u, oczka, kwartal },
+  ciete }] — `ksztalt` = teren bloku minus przeszkody (pasy dróg, wyspy rond, koła węzłów, pola celów, plac, rzeka,
+  działki, morze, obrys), `reszta` = część strefy w komórkach oczek bez kwartału (null w strefie regularnej);
+  `liczby.ronda`, `liczby.strefyZabudowy`, `liczby.strefyNieregularne`. Pole `strefy` zostaje podsumowaniem stref
+  miasta (centrum, osiedla, port…).
 
 ## Zasady planu (rozstrzygnięcia sesji, nie decyzje użytkownika)
 
@@ -90,9 +109,11 @@ paths:
   boki obwodnicy, linie alei → siatka gęsta). Aleje między dzielnicami = krawędzie rogów na granicy dzielnic (klasa
   alei, gdy linia ma ≥ 60 m); przedłużenie alei — dalsze krawędzie tej samej linii do szerokiej drogi w zasięgu
   1,6 km. Drogi poza siatką (przekątne, łuki obwodnicy, droga placu, nabrzeżna, objazdy) zajmują oczka, których
-  kwartał wchodzi na ich pas; kliny wypełniają PIERZEJE — gniazda kwartałów (224 × 154 m, wzdłuż drogi, bokiem albo
-  wzdłuż osi siatki) wzdłuż dróg, rzeki i pól celów, potem gniazda wież (`WIEZA_KLINU` 104 × 78 m, trzy rzędy w głąb
-  klinu). Powód: rząd oczek oddany pod drogę 60–90 m zostawiał po bokach pasy trawy 60–95 m, a użytkownik chce
+  kwartał wchodzi na ich pas. Ziemia bloku przecięta drogą poza siatką, łukiem ronda, polem celu, rzeką albo placem
+  to STREFA NIEREGULARNA: jej reszta (komórki oczek bez kwartału ∩ strefa w prawdziwym kształcie) zabudowuje się po
+  krawędzi — `zabudujStrefe`: kwartały tylko w całości w strefie, narożniki, pierzeja po cięciwach łuku pod dowolnym
+  kątem, rzędy w głąb, wieże w środku; bez wyjścia poza obrys i bez nakładania (przerwa 3 m); wynik strefy zależy
+  tylko od niej i ziarna (zmiana jednej strefy nie przestawia innych — kierunek city buildera). Powód: rząd oczek oddany pod drogę 60–90 m zostawiał po bokach pasy trawy 60–95 m, a użytkownik chce
   miasta bez luk (reguła `grunt-miasta`, „Decyzje użytkownika”).
 - CENTRUM: plac wokół kapitolu (miasto bez kapitolu — plac ratusza w środku) i droga placu (aleja) — z niej wychodzą
   ARTERIE: cztery wzdłuż siatki, przekątne wg stylu (neon 4, ziemski 2, monument 0; miasto do 12 km najwyżej 2),
@@ -106,6 +127,11 @@ paths:
 - PARKI: zieleń tylko w nazwanych parkach — park 2 × 1 i skwer 1 × 1 w każdej dzielnicy poza przemysłem, przy linii
   między blokami. Działki 1 × 1 (podstacja, stacja, skwer) tylko na oczkach przy linii między blokami; dojazd działki
   nie podpina się do środka węzła wielopoziomowego.
+- RONDA: ~30% skrzyżowań alei / arterii z czterema ramionami w poziomie gruntu (bez autostrad i dojazdów, nie przy
+  węzłach, celach i placu, co najmniej 1,4 km od siebie) — koło R 80 m albo elipsa 118 × 78 m wzdłuż siatki; pierścień
+  ulicą (linia −6), wloty skrócone do elipsy, oczka pod pierścieniem idą na „droga”. Prośba użytkownika (2026-12-03):
+  „programujemy nieregularne strefy, kola,elipsy oraz niestandardowe ksztalty” — strefa z kątem prostym i łukiem
+  elipsy przy rondzie ma się zabudować.
 - POLA CELÓW zostają tam, gdzie daje je `cityTargets`: drogi je omijają (zapas: połowa jezdni + 30 m), do każdego celu
   prowadzi dojazd z bramą na skraju pola. Działki i ulice nie wchodzą na pola.
 - STREFY: z typu dzielnicy układu (śródmieście / osiedla / obrzeża), PRZEMYSŁ — dzielnice poza śródmieściem przy
@@ -136,8 +162,13 @@ paths:
 - Grunt (`gruntMiasta(plan)`, reguła `grunt-miasta`) liczy z planu siatki gruntu i dróg; układ brył
   (`ukladMiasta(…, { plan })`, `dema/budynki-miasta/uklad.js`) w siatce gęstej odtwarza `siatkaMiasta(…, { linie })`
   krok w krok: oczko wolne ⇔ `plan.oczka.uzycie` = zabudowa, dzielnice z planu, działki dostają zabudowę zastępczą,
-  pierzeje — kwartały i wieże w klinach. Bez planu `ukladMiasta` daje wynik jak przed planem (bit w bit).
-- Zmiana pól planu → testy `gruntMiasta`, `ukladPlan`, `gestoscMiasta`.
+  strefy nieregularne (`plan.strefyZabudowy[].reszta`) — `zabudujStrefe` (kwartał `lz` tam, gdzie mieści się cały,
+  wieże `ccg` przy `kliny`). Bez planu `ukladMiasta` daje wynik jak przed planem (bit w bit).
+- Zmiana pól planu → testy `cityPlan`, `gruntMiasta`, `ukladPlan`, `gestoscMiasta`, `zabudowaStrefy`.
+- Czego brakuje w klockach (zamówienie dla Blendera, stan 2026-12-03): narożniki (L, ścięty róg, klin 30° / 45° /
+  60°), segmenty pierzei po łuku (trapez, front 30–60 m, głębokość 20–25 m, 4–10 kondygnacji), płytkie budynki
+  liniowe 40–120 × 15–25 m, mniejsze kwartały (112 × 154, 150 × 100 m), niskie bryły podwórkowe — dziś wszystko poza
+  kwartałem stoi na wysokich wieżach `ccg` (ściana wież przy rondzie, „ząbki” na ciasnym łuku, puste podwórka).
 - Do zrobienia po stronie układu: strefa wybiera zestaw klocków (przemysł — hale i warsztaty, port — magazyny przy
   nabrzeżach, obrzeża — niska zabudowa), działki → bryły budowli szczególnych w `x, y, obrot`.
 
@@ -163,6 +194,11 @@ paths:
   (Canvas 2D, bez WebGPU).
 - Gęstość zabudowy: `node --test tests/gestoscMiasta.test.mjs`, bilans powierzchni z mapą:
   `node scripts/miasto/bilans-miasta.mjs` (reguła `grunt-miasta`, „Weryfikacja”).
+- Kształty i strefy: `node --test tests/ksztalty.test.mjs` (prymitywy, działania, obrys, trójkąty, pole, test
+  prostokąta), `node --test tests/zabudowaStrefy.test.mjs` (koło, elipsa, prostokąt z łukiem ronda, klin, L, wklęsły,
+  wycinek pierścienia, prostokąt z otworem: w obrysie, bez nakładania, pokrycie ≥ 58%, front ≥ 68%, powtarzalność,
+  niezależność stref; pełny blok = 9 kwartałów w środkach oczek; plansza); podgląd 2D bez przeglądarki:
+  `node scripts/miasto/plansza-stref.mjs` (`.tmp/strefy/plansza.png`).
 
 ## Pułapki
 
@@ -173,3 +209,6 @@ paths:
   skrzyżowaniem w poziomie; `wstawLamana` tworzy dla wierzchołków nowe węzły (wyjątek: węzeł przecięcia dodany chwilę
   wcześniej).
 - Droga nabrzeżna bez łączników z ulicami odpadała od grafu przy obcięciu do składowej spójnej.
+- Pole planu `strefy` to podsumowanie stref miasta (czyta je mapa i test) — strefy zabudowy są w `strefyZabudowy`.
+- `poleKsztaltu` z korektą łuków na kształcie o wielu składnikach (reszta strefy) liczy się minutami — pole reszt
+  z `naWielokaty` (wzór pola wielokąta).
