@@ -14,6 +14,9 @@
 //        cała plansza dzień / noc, łuk ronda, koło, wycinek pierścienia, klin; --out .tmp/drogi-miasta/plansza
 //   Strona złożona idzie BEZ Bellatora (`?statek=0` — kamera na kadr); `--statek 1` — z lotem (kadr przenosi okręt,
 //        kamera za nim, zoom kadru lotu).
+//   --miejsca zabawa,plac,ogrod [--zoomMiejsc 5] [--pochylenieMiejsc 40] [--nrMiejsca 0]   po kadrach: zbliżenie na
+//        miejsce wypełnień (`src/game/cityPlan/wypelnienia.js`) danego rodzaju — największe z 25 najbliższych środka
+//        ostatniego kadru (`--nrMiejsca k` — k-te z kolei), dzień i noc → miejsce-<rodzaj>-<pora>.png
 //
 // Wynik: <out>/<kadr>.png + <out>/raport.json (błędy konsoli, stats() strony: czasy budowy planu i gruntu, trójkąty,
 // rysunki na kadr). NIEUDANE (kod 1): błąd konsoli albo strony, pusty kadr, pipeline skompilowany w klatce po
@@ -48,10 +51,17 @@ const KADRY = {
   'wycinek-dzien': { kadr: 'wycinek', pora: 'dzien' },
   'klin-dzien': { kadr: 'klin', pora: 'dzien' },
   'poziom1-dzien': { kadr: 'poziom1', pora: 'dzien' },
+  'poziom1-noc': { kadr: 'poziom1', pora: 'noc' },
   'poziom2-dzien': { kadr: 'poziom2', pora: 'dzien' },
   'poziom3-dzien': { kadr: 'poziom3', pora: 'dzien' },
   'poziomy-dzien': { kadr: 'poziomy', pora: 'dzien' },
   'poziomy-noc': { kadr: 'poziomy', pora: 'noc' },
+  // lasy (strona złożona): skraj lasu przy autostradzie wylotowej, krawędź miasta z lasem, największy park planu
+  'las-dzien': { kadr: 'las', pora: 'dzien' },
+  'las-noc': { kadr: 'las', pora: 'noc' },
+  'skraj-dzien': { kadr: 'skraj', pora: 'dzien' },
+  'park-dzien': { kadr: 'park', pora: 'dzien' },
+  'park-noc': { kadr: 'park', pora: 'noc' },
   'p1-dzien': { kadr: 'p1', pora: 'dzien' },
   'p2-dzien': { kadr: 'p2', pora: 'dzien' },
   'p3-dzien': { kadr: 'p3', pora: 'dzien' },
@@ -155,8 +165,11 @@ async function przebieg() {
   if (s0.osiedla) console.log(`osiedla: pozycje ${s0.osiedla.pozycje}, partie ${s0.osiedla.partie}, lz ${JSON.stringify(s0.osiedla.lz?.tekstury ?? null)}`);
   if (s0.uwagi?.length) console.log(`uwagi strony: ${s0.uwagi.slice(0, 6).join(' | ')}`);
   mkdirSync(out, { recursive: true });
-  for (const nazwa of kadry) {
-    const widok = { ...KADRY[nazwa], ...widokDod };
+  // `--zoomy 0.3,0.8,1.6` — każdy kadr przy każdym zoomie [px/m] → <kadr>-z<zoom>.png (seria lasów, pasma szczegółu)
+  const zoomy = args.zoomy ? String(args.zoomy).split(',').map(Number).filter((v) => v > 0) : [null];
+  for (const [kadrN, zoomK] of kadry.flatMap((k) => zoomy.map((zz) => [k, zz]))) {
+    const nazwa = zoomK ? `${kadrN}-z${zoomK}` : kadrN;
+    const widok = { ...KADRY[kadrN], ...widokDod, ...(zoomK ? { zoom: zoomK } : {}) };
     await wolaj(`setView(${JSON.stringify(widok)})`);
     await wolaj(`runFrames(${Math.max(2, Number(args.klatki || 12) | 0)})`);
     const { data } = await cdp.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
@@ -164,9 +177,35 @@ async function przebieg() {
     writeFileSync(join(out, `${nazwa}.png`), png);
     const obraz = statystykiObrazu(png);
     const st = JSON.parse(await ev(`JSON.stringify(${HAK}.stats())`));
-    raport.kadry[nazwa] = { plik: `${nazwa}.png`, widok, obraz, klatka: st.klatka, osiedla: st.osiedla?.okno ?? null };
-    console.log(`zrzut ${nazwa}: jasność ${obraz.jasnosc}, rysunki ${st.klatka.rysunki}, trójkąty ${st.klatka.trojkaty}, CPU renderu ${st.klatka.renderCpuMs} ms${st.osiedla ? `, instancje ${st.osiedla.okno.instancje}` : ''}`);
+    const la = st.lasy ? { pasmo: st.lasy.pasmo, zoom: st.lasy.zoom, f: st.lasy.fq, instancje: st.lasy.instancje, trojkaty: st.lasy.trojkaty, rysunki: st.lasy.rysunki, komorki: st.lasy.komorki, czasy: st.lasy.czasy } : null;
+    raport.kadry[nazwa] = { plik: `${nazwa}.png`, widok, obraz, klatka: st.klatka, gpu: st.gpu ?? null, osiedla: st.osiedla?.okno ?? null, lasy: la };
+    console.log(`zrzut ${nazwa}: jasność ${obraz.jasnosc}, rysunki ${st.klatka.rysunki}, trójkąty ${st.klatka.trojkaty}, CPU renderu ${st.klatka.renderCpuMs} ms${st.gpu?.renderMs ? `, GPU ${st.gpu.renderMs.p50} ms` : ''}${st.osiedla ? `, instancje ${st.osiedla.okno.instancje}` : ''}${la ? `, lasy ${la.pasmo} f ${la.f}: ${la.instancje} drzew, ${la.trojkaty} tr., ${la.rysunki} rys., komórki ${la.komorki.gotowe}/${la.komorki.wOknie}` : ''}`);
     if (obraz.jednolity) throw new Blad(`kadr ${nazwa} jednolity (pusty obraz)`);
+  }
+  // MIEJSCA WYPEŁNIEŃ: zbliżenie na plac zabaw / plac / ogród najbliżej środka ostatniego kadru, dzień i noc
+  if (args.miejsca) {
+    const wszystkie = JSON.parse(await ev(`JSON.stringify(${HAK}.miejscaWypelnien ? ${HAK}.miejscaWypelnien() : [])`));
+    const sr = JSON.parse(await ev(`JSON.stringify(${HAK}.stats().widok)`));
+    const zoom = Number(args.zoomMiejsc || 5), poch = Number(args.pochylenieMiejsc || 40), nr = Math.max(0, Number(args.nrMiejsca || 0) | 0);
+    raport.miejsca = {};
+    for (const rodzaj of String(args.miejsca).split(',').map((s) => s.trim()).filter(Boolean)) {
+      const lista = wszystkie.filter((m) => m.rodzaj === rodzaj).sort((a, b) => Math.hypot(a.x - sr.x, a.y - sr.y) - Math.hypot(b.x - sr.x, b.y - sr.y));
+      // domyślnie największe z 25 najbliższych (pełne miejsce w kadrze); `--nrMiejsca k` — k-te z kolei
+      const m = args.nrMiejsca !== undefined ? lista[Math.min(nr, lista.length - 1)] : lista.slice(0, 25).reduce((a, q) => (q.r > a.r ? q : a), lista[0]);
+      if (!m) { console.log(`miejsce ${rodzaj}: brak w układzie`); continue; }
+      for (const pora of ['dzien', 'noc']) {
+        const nazwa = `miejsce-${rodzaj}-${pora}`;
+        const widok = { x: m.x, y: m.y, zoom, pochylenie: poch, pora };
+        await wolaj(`setView(${JSON.stringify(widok)})`);
+        await wolaj(`runFrames(${Math.max(2, Number(args.klatki || 12) | 0)})`);
+        const { data } = await cdp.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
+        const png = Buffer.from(data, 'base64');
+        writeFileSync(join(out, `${nazwa}.png`), png);
+        const st1 = JSON.parse(await ev(`JSON.stringify(${HAK}.stats())`));
+        raport.kadry[nazwa] = { plik: `${nazwa}.png`, widok, miejsce: m, obraz: statystykiObrazu(png), klatka: st1.klatka, wypelnienia: st1.wypelnienia?.propy ?? null };
+        console.log(`zrzut ${nazwa}: (${Math.round(m.x)}, ${Math.round(m.y)}) r ${m.r}, propy w oknie ${st1.wypelnienia?.propy?.instancje ?? '—'}, trójkąty ${st1.klatka.trojkaty}`);
+      }
+    }
   }
   const st = JSON.parse(await ev(`JSON.stringify(${HAK}.stats())`));
   raport.stats = st;

@@ -57,6 +57,14 @@ function zbudujPanel() {
       ['1', 'Wieże generatora', 'Resztki klinów, w które nie wchodzi kwartał, zabudowane wieżami z kupionego generatora (ccg)'],
       ['0', 'Bruk', 'Kliny zostają placykami z bruku']
     ] },
+    { nazwa: 'Między budynkami', klucz: 'wypelnienia', domyslna: '1', gdy: () => !stare(), opcje: [
+      ['1', 'Place, chodniki, trawa', 'Gęsto: trawniki dziedzińców, chodniki wokół budynków z ławkami i lampami, ścieżki z ludźmi, futurystyczne place zabaw (kopuła, wieża z rurą zjeżdżalni, huśtawka, bujaki), place z fontanną albo rzeźbą świetlną, boiska z neonowymi liniami, ogrody z altaną, kąciki (stoliki, automaty, kiosk, lądowisko drona, ładowarka, ogródek, pomnik), rabaty kwiatowe, drzewa, parki z alejkami — propy z generatora w Blenderze'],
+      ['0', 'Bez (dawne)', 'Jak przed wypełnieniami: szara płyta między budynkami']
+    ] },
+    { nazwa: 'Drzewa i lasy', klucz: 'lasy', domyslna: '1', gdy: () => !stare(), opcje: [
+      ['1', 'Lasy i gatunki drzew', 'Za obrysem miasta lasy (bór, mieszany, liściasty — dąb, buk, brzoza, świerk, sosna, topola, suche drzewa) z polanami, skrajem z krzewami, podszytem i runem (kłody, pniaki, głazy), łąki przy mieście, wodzie i drogach; z daleka las przechodzi w barwę koron w gruncie. W mieście drzewa trawników, parków i wysp rond jako gatunki (parki — zagajniki z krzewami) — modele z Blendera'],
+      ['0', 'Dawne (trzy drzewa, pola)', 'Jak przed lasami: trzy drzewa propów w mieście, za obrysem pola uprawne']
+    ] },
     { nazwa: 'Frakcja starych osiedli', klucz: 'zestaw', domyslna: 'neon', gdy: stare, opcje: [
       ['neon', 'Neon'], ['terra', 'Terra Nova'], ['mars', 'Mars'], ['zlom', 'Złomiarze']
     ] },

@@ -57,6 +57,16 @@ paths:
   z doprecyzowaniem, łuki z tolerancją, ostre naroża), `naTrojkaty`, `poleKsztaltu`, `obwodKsztaltu`,
   `prostokatWKsztalcie` (test zachowawczy ~0,05 m), `odcinkiKrawedzi`. Obrys w pamięci per OBIEKT kształtu
   (WeakMap, klucz tolerancji) — układ i grunt biorą ten sam obiekt (`reszta` strefy) i jedną pamięć.
+- `wypelnienia.js` — WYPEŁNIENIA MIĘDZY BUDYNKAMI (trawnik, chodniki wokół elementów pierzei, place zabaw, place,
+  ogrody, ścieżki, drzewa; parki planu i wyspy rond): `wypelnieniaMiasta(uklad, { katalog, ziarno, plan, kamera })` →
+  nawierzchnie w kawałkach `Bufor` (rodzaje `trawnik`, `sciezka`, `plac_zabaw`, `plac_kamien` dopisane na końcu
+  `RODZAJE`) i propy { rodzina, wariant, x, y, z, kat, skala, ziarno }. Wolna ziemia — raster i dwie mapy odległości
+  (`edt` Felzenszwalba: do budynku `dB`, do brzegu obszaru `dO`); `parkiPlanu(plan)` — czworokąty oczek działek `park`
+  jak płyty gruntu. Obraz, decyzje i pułapki: reguła `grunt-miasta`, „WYPEŁNIENIA MIĘDZY BUDYNKAMI”.
+- `lasy.js` — LASY I GATUNKI DRZEW: katalog gatunków (`KATALOG_DRZEW`, `katalogDrzew(manifest)`), mapa pokrycia terenu
+  `mapaLasow(plan)` (las / łąka / drzewostan / wiek), drzewa komórki `drzewaKomorki` z rangą hierarchiczną, gatunki drzew
+  miejskich (`gatunekObszaru`, `drzewoGatunku`, `krzewyZagajnikow`) dla `wypelnieniaMiasta(…, { gatunki })`. Obraz,
+  decyzje i pułapki: reguła `grunt-miasta`, „LASY I GATUNKI DRZEW”.
 - `ronda.js` — `RONDO` (udział 0,3, odstęp 1,4 km, koło 80 m / elipsa 118 × 78 m pół na pół, zapas 160 m, pierścień
   klasy ulica, łuki co 15°), `wybierzRonda`, `wstawRondo`, `obrysRonda`.
 - `strefyZabudowy.js` — `strefyZabudowy(plan)`: lista stref zabudowy w prawdziwych kształtach (pole niżej).

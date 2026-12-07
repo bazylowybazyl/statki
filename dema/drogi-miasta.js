@@ -38,11 +38,16 @@ import { RODZAJE } from '../src/game/cityPlan/grunt/przekroje.js';
 import { strefyPlanszy, strefyPoziomow, gruntPlanszy, kadrPlanszy } from '../src/game/cityPlan/planszaStref.js';
 import { poziomMiejsca } from '../src/game/cityPlan/poziomyZabudowy.js';
 import { ukladPlanszy } from './budynki-miasta/uklad.js';
-import { utworzMaterialGruntu, zbudujSiatkiGruntu } from '../src/3d/miasto/gruntMiasta3D.js';
+import { utworzMaterialGruntu, zbudujSiatkiGruntu, ustawPokrycie } from '../src/3d/miasto/gruntMiasta3D.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { utworzScene } from './statki-3d/obraz/scena.js';
 import { utworzMaterialy } from './budynki-miasta/material.js';
 import { zbudujMiasto } from './budynki-miasta/miasto.js';
+import { wypelnieniaMiasta, katalogPropow, parkiPlanu } from '../src/game/cityPlan/wypelnienia.js';
+import { wczytajZestawPropow, utworzPropyWypelnien } from './budynki-miasta/wypelnienia3D.js';
+import { mapaLasow, katalogDrzew, probkaMapy } from '../src/game/cityPlan/lasy.js';
+import { wczytajZestawDrzew, utworzLasy } from './budynki-miasta/lasy3D.js';
+import { promienObrysuZ } from '../src/game/cityPlan/siatkaMiasta.js';
 
 const $ = (id) => document.getElementById(id);
 const P = new URLSearchParams(location.search);
@@ -78,13 +83,26 @@ const STATEK = RAZEM && P.get('statek') !== '0';
  * wokselach (`dema/miasto-lot/zniszczenia.js`), strzelanie LPM (`strzelanie.js`), taran okrętem.
  */
 const ZNISZCZENIA = STATEK && P.get('zniszczenia') !== '0';
+/**
+ * WYPEŁNIENIA MIĘDZY BUDYNKAMI (panel: „Między budynkami”, `?wypelnienia=0` — bez, dawny wygląd): trawniki dziedzińców,
+ * chodniki wokół budynków, ścieżki, futurystyczne place zabaw, place, ogrody i drzewa (`src/game/cityPlan/wypelnienia.js`
+ * — plan i nawierzchnie w warstwie gruntu; propy z Blendera w oknie kamery — `dema/budynki-miasta/wypelnienia3D.js`).
+ */
+const WYPELNIENIA = RAZEM && P.get('wypelnienia') !== '0';
+/**
+ * LASY I GATUNKI DRZEW (panel „Drzewa i lasy”, `?lasy=0` — dawne: trzy drzewa propów, pola za obrysem): za obrysem
+ * miasta mapa pokrycia terenu (`src/game/cityPlan/lasy.js` — las, łąki, drzewostan; grunt: ściółka z bliska, barwa
+ * koron z daleka) i drzewa gatunków z Blendera (`dema/budynki-miasta/lasy3D.js` — komórki lasu wokół kadru), w mieście
+ * drzewa wypełnień jako gatunki. Plansza kształtów — tylko gatunki w wypełnieniach (bez mapy lasu).
+ */
+const LASY_ON = RAZEM && P.get('lasy') !== '0';
 /** Kadr lotu: wysokość kadru [m] na starcie (zoom = wysokość okna / ta liczba), granice zoomu kółka [px/m]. */
 const KADR_LOTU = Object.freeze({ wysokosc: 1300, zoomMin: 0.15, zoomMax: 8, okno: { zapas: 450, krok: 500, maks: 7000 } });
 const STREFY_PLANSZY = PLANSZA ? (PLANSZA_POZIOMOW ? strefyPoziomow() : strefyPlanszy()) : null;
 const KADRY_PLANSZY = PLANSZA_POZIOMOW
   ? [['poziomy', 'Wszystkie poziomy', 'Pełny blok, łuk ronda i koło na czterech poziomach'], ['p1', '1 niska', 'Kamienice 4–8 pięter (zbliżenie: kwartały i łuk ronda)'], ['p2', '2 średnia', '8–14 pięter z trzonami z ekranami (zbliżenie: kwartały i łuk ronda)'], ['p3', '3 wysoka', 'Kwartały wieżowe, smukłe wieże, wieże generatora (zbliżenie: kwartały i łuk ronda)'], ['p4', '4 MEGA', 'Landmarki, megaramiona, kwartały wieżowe (zbliżenie: kwartały i łuk ronda)']]
   : [['plansza', 'Plansza', 'Wszystkie strefy'], ['luk', 'Łuk ronda', 'Prostokąt z kątem prostym i łukiem elipsy ronda'], ['kolo', 'Koło'], ['elipsa', 'Elipsa'], ['klin', 'Klin'], ['L', 'L'], ['wklesly', 'Wklęsły'], ['wycinek', 'Wycinek pierścienia'], ['otwor', 'Z otworem']];
-const KADRY = PLANSZA ? KADRY_PLANSZY.map((k) => k[0]) : RAZEM ? ['centrum', 'arteria', 'wezel', 'nabrzeze', 'skrzyzowanie', 'rondo', 'poziom1', 'poziom2', 'poziom3'] : ['centrum', 'wezel', 'skrzyzowanie'];
+const KADRY = PLANSZA ? KADRY_PLANSZY.map((k) => k[0]) : RAZEM ? ['centrum', 'arteria', 'wezel', 'nabrzeze', 'skrzyzowanie', 'rondo', 'poziom1', 'poziom2', 'poziom3', 'las', 'skraj', 'park'] : ['centrum', 'wezel', 'skrzyzowanie'];
 if (PLANSZA) {
   // przyciski kadrów planszy zamiast kadrów miasta (przed przyciskiem pory)
   const panel = $('panel'), pora = $('p-pora');
@@ -282,7 +300,8 @@ async function main() {
     scena.add(niebo);
   }
 
-  const { material, U } = utworzMaterialGruntu({ rodzaje: RODZAJE });
+  // lasy: materiał z mapą pokrycia terenu (tekstura zastępcza zer do `ustawPokrycie` — obraz jak bez lasów)
+  const { material, U } = utworzMaterialGruntu({ rodzaje: RODZAJE, pokrycie: LASY_ON && !PLANSZA });
   const siatki = zbudujSiatkiGruntu(dane, material);
   scena.add(siatki.grupa);
 
@@ -310,6 +329,66 @@ async function main() {
       return;
     }
     tOsiedla = performance.now() - t2;
+  }
+
+  // — WYPEŁNIENIA MIĘDZY BUDYNKAMI: nawierzchnie (siatki gruntu, materiał gruntu strony) i propy zestawu z Blendera
+  //   (okno wokół kadru — `ustawWidok` w klatce); układ bez pola `wypelnienia` (stare osiedla) — nic
+  // lasy: zestaw drzew z Blendera (`drzewa-neon.glb` + `.json`); brak plików — uwaga i dawne drzewa (strona działa)
+  let zestawDrzew = null, gatunkiDrzew = null;
+  if (LASY_ON) {
+    try { zestawDrzew = await wczytajZestawDrzew('neon', uwaga); gatunkiDrzew = katalogDrzew(zestawDrzew.manifest); } catch (e) {
+      uwaga(`lasy: brak zestawu drzew (${e?.message || e}) — dawne drzewa i pola`);
+      zestawDrzew = null; gatunkiDrzew = null;
+    }
+  }
+  let wyp = null, tWyp = 0, drzewaLas = [];
+  if (miasto && WYPELNIENIA && miasto.uklad.wypelnienia) {
+    kurtyna('wypełnienia: place, chodniki, trawa…');
+    const t3 = performance.now();
+    try {
+      const zestaw = await wczytajZestawPropow('neon', uwaga);
+      // plan miasta: parki i wyspy rond (plansza — bez planu); lasy — drzewa gatunków (`rodzina: 'las'` → lasy3D)
+      const wynik = wypelnieniaMiasta(miasto.uklad, { katalog: katalogPropow(zestaw.manifest), ziarno: Math.round(liczba('ziarno', 417.3) * 1000), plan: PLANSZA ? null : plan, gatunki: gatunkiDrzew });
+      const siatkiW = zbudujSiatkiGruntu(wynik.dane, material);
+      siatkiW.grupa.name = 'wypełnienia: grunt';
+      scena.add(siatkiW.grupa);
+      drzewaLas = gatunkiDrzew ? wynik.propy.filter((p) => p.rodzina === 'las') : [];
+      const propyW = utworzPropyWypelnien({ propy: gatunkiDrzew ? wynik.propy.filter((p) => p.rodzina !== 'las') : wynik.propy, zestaw, uwaga });
+      scena.add(propyW.grupa);
+      wyp = { wynik, siatki: siatkiW, propy: propyW };
+    } catch (e) {
+      uwaga(`wypełnienia: ${e?.message || e}`);
+      zglos(`Wypełnienia: ${e?.stack || e}`);
+      wyp = null;
+    }
+    tWyp = performance.now() - t3;
+  }
+
+  // — LASY: mapa pokrycia terenu za obrysem (grunt: łąki, ściółka, barwa koron z daleka) i drzewa gatunków — komórki
+  //   lasu wokół kadru (budżet klatki) + drzewa wypełnień (`lasy3D.js`)
+  let lasy = null, mapaL = null, tLasy = 0;
+  if (LASY_ON && zestawDrzew) {
+    kurtyna('lasy…');
+    await new Promise((ok) => setTimeout(ok, 0));
+    const t4 = performance.now();
+    try {
+      if (plan) {
+        mapaL = mapaLasow(plan);
+        const n = mapaL.W * mapaL.H, dane = new Uint8Array(n * 4);
+        for (let k = 0; k < n; k++) { dane[4 * k] = mapaL.las[k]; dane[4 * k + 1] = mapaL.laka[k]; dane[4 * k + 2] = mapaL.typ[k]; dane[4 * k + 3] = mapaL.wiek[k]; }
+        const ks = scenaApi?.kierunek;
+        ustawPokrycie(U, { dane, W: mapaL.W, H: mapaL.H, x0: mapaL.x0, y0: mapaL.y0, krok: mapaL.krok }, ks ? [ks.x, ks.y] : null);
+      }
+      lasy = utworzLasy({ zestaw: zestawDrzew, katalog: gatunkiDrzew, mapa: mapaL, drzewa: drzewaLas, uwaga });
+      // A/B pomiaru (narzędzia): `?lasyCien=0` — poziom daleki bez rzucania cienia (w biegu: `__drogi.lasy.cien(false)`)
+      if (P.get('lasyCien') === '0') lasy.cien(false);
+      scena.add(lasy.grupa);
+    } catch (e) {
+      uwaga(`lasy: ${e?.message || e}`);
+      zglos(`Lasy: ${e?.stack || e}`);
+      lasy = null;
+    }
+    tLasy = performance.now() - t4;
   }
 
   // — Bellator (przed rozgrzewką: jego materiały kompilują się pod kurtyną razem z miastem)
@@ -492,6 +571,52 @@ async function main() {
         }
       }
     }
+    // LASY: skraj lasu przy autostradzie wylotowej za obrysem, krawędź miasta z lasem, największy park planu
+    if (kadr === 'park' && plan) {
+      let best = null, bp = 0;
+      for (const pk of parkiPlanu(plan)) {
+        let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, pole = 0;
+        for (const q of pk.czworokaty) {
+          for (const [x, y] of q) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+          let a = 0; for (let k = 0; k < 4; k++) a += q[k][0] * q[(k + 1) % 4][1] - q[(k + 1) % 4][0] * q[k][1]; pole += Math.abs(a) / 2;
+        }
+        if (pole > bp) { bp = pole; best = { x: (x0 + x1) / 2, y: (y0 + y1) / 2, szer: Math.max(500, (x1 - x0) * 1.35) }; }
+      }
+      if (best) return best;
+    }
+    if (kadr === 'las' && plan) {
+      // punkt wylotu za obrysem (≥ 250 m) z największą gęstością lasu po bokach (pas 60–300 m od osi); kadr na skraju
+      let best = null, bs = -1;
+      for (const a of plan.arterie) {
+        const p = a.wylot;
+        if (!p || p.length < 2) continue;
+        for (let k = 1; k < p.length; k++) {
+          const dx = p[k][0] - p[k - 1][0], dy = p[k][1] - p[k - 1][1], L = Math.hypot(dx, dy) || 1;
+          for (let s = 0; s <= L; s += 60) {
+            const x = p[k - 1][0] + (dx * s) / L, y = p[k - 1][1] + (dy * s) / L;
+            if (Math.hypot(x, y) < promienObrysuZ(plan.obrys, x, y) + 250) continue;
+            for (const str of [-1, 1]) {
+              let g = 0;
+              if (mapaL) for (const o of [80, 140, 200, 260]) g += probkaMapy(mapaL, 'las', x - (dy / L) * o * str, y + (dx / L) * o * str);
+              if (g > bs) { bs = g; best = { x: x - (dy / L) * 90 * str, y: y + (dx / L) * 90 * str, szer: 1000 }; }
+            }
+          }
+        }
+      }
+      if (best) return best;
+    }
+    if (kadr === 'skraj' && plan) {
+      // kierunek z najgęstszym lasem tuż za obrysem; kadr na krawędzi miasta
+      let best = null, bs = -1;
+      for (let k = 0; k < 128; k++) {
+        const t = (k / 128) * Math.PI * 2, c = Math.cos(t), s = Math.sin(t);
+        const R0 = promienObrysuZ(plan.obrys, c, s);
+        let g = 0;
+        if (mapaL) for (const o of [120, 220, 320, 420]) g += probkaMapy(mapaL, 'las', (R0 + o) * c, (R0 + o) * s);
+        if (g > bs) { bs = g; best = { x: (R0 + 60) * c, y: (R0 + 60) * s, szer: 1500 }; }
+      }
+      if (best) return best;
+    }
     if (kadr === 'nabrzeze' && miasto) {
       const m = miasto.miejsca.nabrzeze;
       return { x: m[0], y: m[1], szer: 1900 };
@@ -537,6 +662,8 @@ async function main() {
       niebo.color.setRGB(...A.niebo); niebo.groundColor.setRGB(...A.ziemia); niebo.intensity = A.nieboMoc;
       uTlo.value.copy(_k.setRGB(...A.tlo));
     }
+    if (wyp) wyp.propy.ustawNoc(noc);
+    if (lasy) lasy.ustawNoc(noc);
     $('p-pora').textContent = noc ? 'Dzień' : 'Noc';
     S.cienKlatki = Math.max(S.cienKlatki, 1);
   }
@@ -643,6 +770,20 @@ async function main() {
   // — klatka
   /** Grunt w środku kadru [x, y] — punkt kamery rzucony wzdłuż promienia widoku na z = 0 (bez okrętu: sam punkt). */
   const _srodek = [0, 0];
+  /** Okno propów wypełnień: środek widocznego gruntu, pół przekątnej kadru [m] i zoom; true — okno przeliczone. */
+  function oknoWypelnien() {
+    const c = srodekGruntu(), th = widok.pochylenie * DEG;
+    const w = innerWidth / (2 * widok.zoom), h = innerHeight / (2 * widok.zoom) / Math.cos(th);
+    return wyp.propy.ustawWidok(c[0], c[1], Math.sqrt(w * w + h * h), widok.zoom);
+  }
+  /** Okno lasów: środek widocznego gruntu, półboki widocznego prostokąta [m] (x, y) i zoom; komórki w budżecie klatki. */
+  function oknoLasow(przygotuj = false) {
+    const c = srodekGruntu(), th = widok.pochylenie * DEG;
+    const pw = innerWidth / (2 * widok.zoom), ph = innerHeight / (2 * widok.zoom) / Math.cos(th);
+    if (przygotuj) { lasy.przygotuj(c[0], c[1], pw, ph, widok.zoom); return true; }
+    lasy.ustawWidok(c[0], c[1], pw, ph, widok.zoom);
+    return lasy.klatka();
+  }
   function srodekGruntu() {
     const f = przod(), k = Math.max(0, widok.z) * Math.tan(widok.pochylenie * DEG);
     _srodek[0] = widok.x + f[0] * k; _srodek[1] = widok.y + f[1] * k;
@@ -721,6 +862,8 @@ async function main() {
       if (S.cienKlatki > 0) { S.cienKlatki--; slonce.shadow.needsUpdate = true; }
       // osiedla: okno zabudowy idzie za gruntem w środku kadru (przeliczenie po przesunięciu; wtedy też bryła cienia)
       if (miasto) { const c = srodekGruntu(); if (miasto.klatka(c[0], c[1])) cienMiasta(); }
+      if (wyp) { if (oknoWypelnien()) S.cienKlatki = Math.max(S.cienKlatki, 1); wyp.propy.czas(tk / 1000); }
+      if (lasy) { if (oknoLasow()) S.cienKlatki = Math.max(S.cienKlatki, 1); lasy.czas(tk / 1000); }
       const t = performance.now();
       pipeline.render();
       S.renderMsOstatni = performance.now() - t;
@@ -764,6 +907,8 @@ async function main() {
     klatkaLotu(performance.now());
   }
   if (miasto) { const c = srodekGruntu(); if (miasto.klatka(c[0], c[1])) cienMiasta(); }
+  if (wyp) oknoWypelnien();
+  if (lasy) oknoLasow(true);
   kurtyna('kompilacja shaderów…');
   const tR = performance.now();
   scena.updateMatrixWorld(true);
@@ -775,6 +920,10 @@ async function main() {
   const przywrocStrz = lot?.bron ? lot.bron.rozgrzewka() : null;
   const przywrocWyb = wyb ? wyb.rozgrzewka() : null;
   const przywrocDal = dal ? dal.rozgrzewka() : null;
+  // wypełnienia: partie propów (też bryły koron drzew) z licznikiem ≥ 2 — pass sceny i cienia
+  const przywrocWyp = wyp ? wyp.propy.wymusInstancje() : null;
+  // lasy: trzy poziomy szczegółu każdej pozycji katalogu z licznikiem ≥ 2 i z cieniem (pass sceny i cienia)
+  const przywrocLas = lasy ? lasy.wymusInstancje() : null;
   if (renderer.info.calls === 0) renderer.info.calls = 1;
   {
     const poprz = renderer.getRenderTarget();
@@ -786,16 +935,23 @@ async function main() {
   if (przywrocStrz) przywrocStrz();
   if (przywrocWyb) przywrocWyb();
   if (przywrocDal) przywrocDal();
+  if (przywrocWyp) przywrocWyp();
+  if (przywrocLas) przywrocLas();
   if (przywrocInstancje) { przywrocInstancje(); S.cienKlatki = Math.max(S.cienKlatki, 2); await czekajKlatek(2); }
   const tRozgrzewki = performance.now() - tR;
   const tGotowe = performance.now() - T_START;
 
-  hak.setView = ustawWidok;
+  // pomiar (`?gpuCzas=1`): po zmianie widoku pierścienie czasów GPU i odstępów od nowa — stats() opisuje ten kadr
+  hak.setView = (v) => { if (GPU_CZAS) { gpuN = 0; odstepN = 0; } return ustawWidok(v); };
   hak.runFrames = (n = 1) => czekajKlatek(n);
+  // miejsca wypełnień ({ rodzaj: 'zabawa' | 'plac' | 'ogrod', x, y, r }) — narzędzie zrzutów (`drogi-zrzuty.mjs --miejsca`)
+  hak.miejscaWypelnien = () => (wyp ? wyp.wynik.miejsca : []);
   hak.stats = () => ({
     kadr: S.kadr, pora: S.pora, widok: { ...widok },
     tryb: PLANSZA ? 'plansza' : RAZEM ? 'razem' : 'drogi',
-    czasy: { planMs: Math.round(tPlan), gruntMs: Math.round(tGrunt), osiedlaMs: Math.round(tOsiedla), rozgrzewkaMs: Math.round(tRozgrzewki), odStartuMs: Math.round(tGotowe) },
+    czasy: { planMs: Math.round(tPlan), gruntMs: Math.round(tGrunt), osiedlaMs: Math.round(tOsiedla), wypelnieniaMs: Math.round(tWyp), rozgrzewkaMs: Math.round(tRozgrzewki), odStartuMs: Math.round(tGotowe) },
+    wypelnienia: wyp ? { liczby: wyp.wynik.liczby, grunt: wyp.wynik.dane.liczby, trojkatyGruntu: wyp.siatki.trojkaty, propy: wyp.propy.stats() } : null,
+    lasy: lasy ? { ...lasy.stats(), mapa: mapaL ? mapaL.liczby : null, budowaMs: Math.round(tLasy) } : null,
     osiedla: miasto ? (() => { const st = miasto.stats(); return { okno: st.okno, pozycje: st.uklad.pozycje, liczby: st.uklad.liczby, partie: st.partie, lz: st.lz, ccg: st.ccg, zestaw: st.zestaw }; })() : null,
     uwagi: S.uwagi.slice(),
     grunt: dane.liczby, siatki: siatki.siatki.length, trojkatySiatek: siatki.trojkaty,
@@ -846,7 +1002,7 @@ async function main() {
       for (const b of zn.katalog) {
         v.set(b.x, b.y, b.h * 0.3).project(kam);
         if (Math.abs(v.x) > 0.8 || Math.abs(v.y) > 0.8) continue;
-        out.push({ id: b.id, plik: b.plik, stan: b.stan, h: Math.round(b.h), dx: Math.round(v.x * innerWidth / 2), dy: Math.round(-v.y * innerHeight / 2), px: Math.round(Math.hypot(v.x * innerWidth / 2, v.y * innerHeight / 2)) });
+        out.push({ id: b.id, plik: b.plik, stan: b.stan, h: Math.round(b.h), dx: Math.round(v.x * innerWidth / 2), dy: Math.round(-v.y * innerHeight / 2), px: Math.round(Math.hypot(v.x * innerWidth / 2, v.y * innerHeight / 2)), luk: !!b.luk, kappa: b.kappa || 0 });
       }
       return out.sort((a, b) => a.px - b.px);
     },
@@ -867,7 +1023,7 @@ async function main() {
         return { n, msNaKrok: +(ms / n).toFixed(3), zakres: zn.zakres, wezly: zn.stats().wezly };
       } finally { renderer.setAnimationLoop(klatka); }
     },
-    katalog: () => zn.katalog.map((b) => ({ id: b.id, plik: b.plik, x: Math.round(b.x), y: Math.round(b.y), h: Math.round(b.h), r: Math.round(b.r), stan: b.stan, n: b.n })),
+    katalog: () => zn.katalog.map((b) => ({ id: b.id, plik: b.plik, x: Math.round(b.x), y: Math.round(b.y), h: Math.round(b.h), r: Math.round(b.r), stan: b.stan, n: b.n, luk: !!b.luk, kappa: b.kappa || 0, obrot: b.obrot })),
     stan: () => zn.stats(),
     wnetrze: { zn, strz }
   } : null;
@@ -896,7 +1052,15 @@ async function main() {
     salwa: (x, y, z = 0) => lot.bomby.rakiety.ogien(new THREE.Vector3(x, y, z), null),
     stats: () => lot.bomby.stats(),
   } : null;
-  hak.wnetrze = { renderer, scena, kam, plan, dane, U, slonce, niebo, miasto, mat, scenaApi };
+  // hak lasów (narzędzia, A/B w biegu): nastawy obrazu (`N` — np. `budzetMs`, `lod0`, `wiatr`; po zmianie progów
+  // `odswiez()`), rzucanie cienia przez poziom daleki, stan
+  hak.lasy = lasy ? {
+    N: lasy.N, stats: () => lasy.stats(), odswiez: () => { lasy.odswiez(); S.cienKlatki = Math.max(S.cienKlatki, 1); return true; },
+    cien: (v) => { const r = lasy.cien(v); S.cienKlatki = Math.max(S.cienKlatki, 1); return r; },
+    budzet: (ms) => { lasy.N.budzetMs = Math.max(0.1, Number(ms) || 3); return lasy.N.budzetMs; },
+    mapa: mapaL ? mapaL.liczby : null
+  } : null;
+  hak.wnetrze = { renderer, scena, kam, plan, dane, U, slonce, niebo, miasto, mat, scenaApi, lasy, mapaLasow: mapaL };
   S.odsloniete = true;
   $('kurtyna').classList.add('gotowe');
   if (!hak.error) hak.ready = true;

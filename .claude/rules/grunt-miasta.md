@@ -101,6 +101,71 @@ paths:
   64 i 130 m czekają na wolną pamięć (wypiek ~1,8 mln trójkątów źródła zjadał ~5 GB wolnej pamięci).
 - Niewpięte: propy, ruch pojazdów, budowle szczególne na działkach (zastępczo kwartały), planeta, gra.
 
+- WYPEŁNIENIA MIĘDZY BUDYNKAMI (2026-12-07, stan domyślny; panel „Między budynkami”: „Bez (dawne)” = `?wypelnienia=0`,
+  dawna szara płyta): plan w czystym JS `src/game/cityPlan/wypelnienia.js` (`wypelnieniaMiasta(uklad, { katalog, ziarno,
+  plan, kamera })`), obraz — nawierzchnie w siatkach gruntu (`zbudujSiatkiGruntu`, ten sam materiał gruntu) i propy
+  z Blendera `dema/budynki-miasta/wypelnienia3D.js`. Co powstaje:
+  - TRAWNIK pod oczkiem kwartału z elementów i pod strefą łuków poziomów 0–2 (pasy koszenia wzdłuż kwartału), PŁYTY pod
+    strefą poziomu 3–4; CHODNIK (fartuch 3 m z płyt, wygięty jak budynek) za tyłem i szczytami każdego elementu pierzei,
+    przed frontem tylko rzędu wewnętrznego (front rzędu 0 stoi przy chodniku ulicy),
+  - MIEJSCA w wolnych kołach: PLAC ZABAW (miękka nawierzchnia w 12 klinach morska zieleń / indygo, jasna podłoga pod
+    kopułą-geodą albo wieżą z rurą zjeżdżalni, huśtawki, piaskownica, bujaki, obręcz z neonem — nocą emiter HDR),
+    PLAC (kamień w pierścieniach, fontanna albo rzeźba świetlna, ławki na łuku, latarnie z pierścieniem, od r 12 m
+    pierścień drzew w kratach z ławkami), OGRÓD (altana ze stołem, donice, żywopłoty), BOISKO (prostokąt 26 × 14,
+    20 × 11 albo 16 × 9 m z liniami — nocą neon, barierki, latarnie, ławki, gracze; oś wzdłuż najbliższej ściany);
+    ŚCIEŻKI z płyt od miejsca do najbliższego chodnika budynku albo brzegu (ulicy), na nich ludzie; DRZEWA (odstęp
+    ≥ 7 m, ≥ 4 m od ściany, ≥ 4,2 m od brzegu obszaru),
+  - ZAGĘSZCZENIE (prośba użytkownika 2026-12-07, § „Decyzje”): KĄCIKI — małe płyty z zestawem propów w pasach przy
+    chodnikach (płyta dotyka chodnika budynku, ścieżki albo brzegu): skwer, stolik, automaty, kiosk, lądowisko drona,
+    ładowarka z robotem, recykling, technika, tablica, ogródek, pomnik, mały plac zabaw (losowanie z wagami, płyta na
+    miarę zestawu); MEBLE na chodnikach przy budynkach co ~8 m (niskie lampy, ławki, kosze, hydranty, automaty, słupki,
+    ludzie; przodem od ściany); RABATY kwiatowe na trawnikach (wzór gruntu `rabata`, cztery motywy barw, część wokół
+    drzew; nocą kwiaty lekko świecą) — w parkach rzadko i tylko przy alejkach (inaczej „konfetti”). Rejestr zajętej
+    ziemi (`Zajete`) pilnuje, żeby nic na siebie nie wchodziło: miejsca → ścieżki → meble → kąciki → drzewa → rabaty.
+  - PARKI planu (działki `park`; grunt `park` zostaje): plac w środku, place zabaw i ogrody, aleje do ulic, zagajniki
+    (szum wartości — łąki między nimi); WYSPY ROND: pomnik (rzeźba świetlna w skali) na kamiennym kole, dwa pierścienie
+    drzew.
+  - Układ (`uklad.js`) zapisuje `wypelnienia` = { kwartaly (oczko, obrót, poziom, klucz szablonu), strefy (kształt,
+    poziom), szablony (elementy w układzie oczka) }; kwartał z szablonu liczy wolną ziemię RAZ na szablon i obrót.
+  - Propy: partie na węzeł `prop__*` zestawu `dema/propy-miasta` (materiał propów bez lamp analitycznych, `uNoc` jak
+    grunt), OKNO wokół kadru (pół przekątnej × 1,3, do 7 km; przeliczenie po wyjściu kadru z okna albo zmianie pasma
+    szczegółu), prop od zoomu, przy którym ma ≥ 3 px, drzewa poniżej 1 px/m — bryła korony (20 trójkątów).
+  - Stolica po zagęszczeniu: ~380 tys. propów (180 tys. mebli, 45 tys. drzew, 26 tys. kącików), 72 tys. rabat;
+    w oknie kadru do kilkunastu tysięcy, ale małe propy rysują się dopiero z bliska (≥ 3 px); liczenie ~3 s pod
+    kurtyną (mapa odległości stref, plan, nawierzchnie). GPU na kadrze poziomu 1 (1600 × 1000): 0,93 ms bez wypełnień,
+    1,32 ms z nimi.
+
+- LASY I GATUNKI DRZEW (2026-12-07, stan domyślny; panel „Drzewa i lasy”: „Dawne (trzy drzewa, pola)” = `?lasy=0`):
+  - ZESTAW DRZEW `dema/propy-miasta/modele/drzewa-neon.glb` + `.json` (umowa `drzewa-1` — `dema/propy-miasta/README.md`):
+    30 pozycji (gatunek-wariant) × 3 poziomy szczegółu z jednego opisu drzewa (LOD0 model 160–540 trójkątów, LOD1
+    70–200, LOD2 gładka bryła korony 20–32). Z własnego generatora w Blenderze: dąb ×3, brzoza ×3, topola ×2, świerk ×3,
+    sosna ×3, krzew ×3, podszyt ×3, runo ×4 (kłoda, pniak, głaz, suchy pień); PRZEROBIONE Z DODATKU EASY TREE: buk ×4
+    i suche drzewo ×2 (szkielet gałęzi z atrybutów siatki dodatku → rury low-poly, położenia liści → kępy k-średnimi).
+    Skrypty poza gitem: `.tmp/blender/drzewa-miasta/` (README; Blender bez okna, most na porcie 47981).
+  - ROZMIESZCZENIE `src/game/cityPlan/lasy.js` (czysty JS): `mapaLasow(plan)` — MAPA POKRYCIA TERENU (raster 20 m na
+    kawałkach terenu warstwy gruntu; kanały las / łąka / drzewostan / wiek): las tylko za obrysem (pas łąki 40 m; oczka
+    planu wystające za obrys należą do miasta), ≥ 15 m od wody, poza korytarzami dróg i kolei (test dokładny pnia
+    `wolnyPien`), plamy z fBm (próg z kwantyla — udział 0,58; po polanach i skraju ~0,5 lądu za obrysem), polany, miękki
+    skraj. `drzewaKomorki(mapa, katalog, kx, ky)` — czysta funkcja komórki 192 m (siatka 32 × 32, rozrzut na całe
+    oczko): gatunek z drzewostanu (bór ↔ mieszany ↔ liściasty) i skupisk, skraj — brzozy, niższe drzewa i krzewy;
+    w lesie podszyt i runo; RANGA HIERARCHICZNA — prefiks listy posortowanej po randze = las równomiernie przerzedzony.
+    Gatunek ze `skala` (buk, suche, runo): wysokość = wysokość MODELU wariantu × skala, nie wspólny przedział gatunku.
+  - MIASTO: `wypelnieniaMiasta(…, { gatunki })` — trawniki kwartałów i stref (gatunek dominujący obszaru, promień korony
+    ≤ 5,4 m), parki (zagajniki gęstsze — odstęp 6 m, skupiska gatunków, krzewy na skraju, podszyt), wyspy rond (jeden
+    gatunek na pierścień) dostają `rodzina: 'las'`; `gatunki: null` → wynik jak bez lasów (test). Drzewa „w kratach” na
+    dużych placach zostają propem `drzewo`.
+  - OBRAZ `dema/budynki-miasta/lasy3D.js`: jeden lekki materiał TSL (rekord instancji 8 liczb; kołysanie wiatrem
+    × `COLOR_0.B`; światło nieba jak propy, nocą × 2,4), na pozycję katalogu JEDEN bufor instancji i trzy siatki LOD.
+    Poziom jest globalny z zoomu (kamera ortograficzna): LOD0 od 5 px/m, LOD1 od 2,2, LOD2 niżej; poniżej 1,5 px/m
+    PRZERZEDZENIE f = (zoom / 1,5)² przez prefiks rangi (korony × min(1,8; 1/√f)), poniżej 0,3 px/m drzewa lasu
+    wyłączone. Komórki liczą się leniwie w budżecie 3 ms klatki (okno = widok + 35%), rysowany prostokąt = widok + 8%.
+  - GRUNT POD LASEM: `utworzMaterialGruntu({ pokrycie: true })` + `ustawPokrycie` — mapa jako tekstura RGBA8: łąka
+    zamiast pól, pod lasem ściółka z mchem, a z daleka (piksel 1,2–2,5 m) BARWA KORON z kopułami i plamistością 25 m.
+  - Liczby (stolica, 1600 × 1000): mapa 0,24 s; kadr lasu przy 1,6 px/m — 17 tys. drzew, 0,45 mln trójkątów,
+    +26 rysunków, GPU 0,70 ms (to samo miejsce bez lasów 0,53); parki i centrum bez różnicy. 5120 × 1440, najgęstszy
+    las: szacunek do ~3,8 mln trójkątów lasu (LOD1 przy 2,2 px/m). Lot 1440 j/s nad lasem: komórki zawsze gotowe,
+    przepisanie okna ~0,5 ms, pipeline'y w klatce 0.
+
 ## Decyzje użytkownika
 
 - 2026-12-03, po pierwszym złożeniu: „zbyt rzadko, oczekuje zatloczonych dzielnic i budynkow obok siebie. prawdziwe
@@ -124,6 +189,20 @@ paths:
   („takie tipy”) — przy rondzie i w strefach z łukami stoją budynki GIĘTE po łuku (dowolnym: elipsa, koło, zaokrąglenie),
   a koło / elipsa to osiedle okrągłe z pierścieni. Moja interpretacja (nie jego słowa): pierścień identycznych wież
   przy rondzie zastąpiła pierzeja gięta; dawny wygląd został przyciskiem.
+- 2026-12-07: „dorbze fillery miedzy budynkami - place, chodniki, trawa, place zabwa futurystyczne” — wypełnienia ziemi
+  między budynkami (§ „Stan”). Moja interpretacja (nie jego słowa): także parki planu (dotąd gołe zielone prostokąty)
+  i wyspy rond; propy z zestawu z Blendera (`dema/propy-miasta`, styl neon), dawny wygląd — przycisk „Bez (dawne)”.
+- 2026-12-07, po zrzucie dziedzińca z jednym okrągłym placem: „potrzebuje zebys wypelnial - mocniej zagescil. zobacz
+  0- tylko jeden okragly plac, mozna tam napackac roznych innych rzeczy” — wypełnienia mają być GĘSTE i różnorodne:
+  więcej miejsc (boiska), kąciki z różnymi propami, meble na chodnikach, rabaty, ludzie. Moja interpretacja: w parkach
+  gęstość z umiarem (rabaty przy alejkach), bo rozsypane równo wyglądały sztucznie.
+- 2026-12-07: lasy i drzewa — pytanie „robi to fable? czy szukać jakichś drzew gotowych?” rozstrzygnięte własnym
+  generatorem w Blenderze; w trakcie pracy: „ulatwilem robote - mamy dodatek do blendera easy tree” — dodatek Easy Tree
+  (Blender 5.2, extensions.blender.org, GPL-3.0; tekstury CC0) jest ŹRÓDŁEM kształtu buka i suchego drzewa. Jego drzew
+  wprost użyć się nie da (200–570 tys. trójkątów na drzewo, liście-kartki z teksturą, tylko liściaste) — bierzemy
+  szkielet i rozkład liści, bez siatek i tekstur dodatku. Moja interpretacja (nie jego słowa): zakres miejsc (lasy za
+  obrysem, parki, trawniki, wyspy rond; bez szpalerów w pasach zieleni dróg) i to, że drzewa z Easy Tree DOCHODZĄ do
+  zestawu obok drzew generatora — obie rzeczy czekają na jego potwierdzenie.
 
 ## Zasady (rozstrzygnięcia sesji, nie decyzje użytkownika)
 
@@ -175,6 +254,11 @@ paths:
 - Bilans powierzchni: `node scripts/miasto/bilans-miasta.mjs [--lz 1] [--zestaw neon] [--maski
   .tmp/miasto-gestosc/maski-klockow.json] [--out …]` (raster 5 m z warstwy gruntu i masek modeli, mapa PNG — magenta
   = środek pustego pasa > 30 m); maski: `node scripts/miasto/pokrycie-klockow.mjs`.
+- Wypełnienia: `node --test tests/wypelnieniaMiasta.test.mjs` (EDT dokładny, wolna ziemia, przedpole od kamery, plansza
+  poziomów — nawierzchnie nad płytą, miejsca ≥ r + 2 m od budynków, propy poza budynkami, drzewa ≥ 4 m od ścian,
+  powtarzalnie; miasto z planem — parki i wyspy rond; WGSL gruntu). Zbliżenia w przeglądarce: `drogi-zrzuty.mjs --razem
+  --kadry rondo-dzien,poziom1-dzien --miejsca zabawa,plac,ogrod [--zoomMiejsc 5]` (największe z 25 miejsc najbliżej
+  środka ostatniego kadru, dzień i noc; kadr poziomu 1 na końcu — w MEGA miejsca chowają wieżowce).
 - Zrzuty: `node scripts/webgpu/drogi-zrzuty.mjs [--razem]` (strona złożona: kadry dzień / noc — także `rondo-dzien`,
   `rondo-noc`; raport: czasy, rysunki, pipeline'y w klatce = 0) i `--plansza` (plansza kształtów: cała dzień / noc,
   łuk ronda, koło, wycinek, klin). Tylko gdy ciężkie narzędzia są dozwolone (użytkownik bywa w grze). Strona złożona
@@ -194,8 +278,24 @@ paths:
   i `pipelineSync` (ma być 0 także po zmianie poziomu szczegółów). Pomiar 2026-12-05 (1024 × 768, panel w tle): GPU
   ~3,3–4,5 ms na klatkę z mapą cienia co klatkę i bez (bez różnicy w szumie), CPU renderu ~4,5–7 ms z mapą co klatkę
   wobec ~3 ms bez.
+- Lasy: `node --test tests/lasyMiasta.test.mjs` (katalog, mapa — las tylko za obrysem / na lądzie / poza drogami, ranga
+  i prefiks, komórka niezależna od sąsiadów, gatunki wg drzewostanu, wypełnienia z `gatunki: null` = dawny wynik, WGSL
+  gruntu z mapą). W przeglądarce: `drogi-zrzuty.mjs --razem --kadry las-dzien,las-noc,skraj-dzien,park-dzien,park-noc
+  [--zoomy 0.3,3,6.5] [--query gpuCzas=1]` (raport: drzewa, trójkąty, rysunki, pasmo, komórki); lot nad lasem —
+  `node scripts/webgpu/lasy-lot.mjs` (pełny ciąg z dopalaczem: komórki gotowe / w kolejce, pipeline'y w klatce, zrzuty).
+  Z `lasy=0` kadry `las` i `skraj` wskazują INNE miejsce (liczą się z mapy lasu) — A/B tego samego miejsca przez
+  `--widok '{"x":…,"y":…,"zoom":…}'`. Kontrola pliku zestawu w Node: wzór `.tmp/lasy/sprawdz-glb.mjs` (GLTFLoader.parse).
 
 ## Pułapki
+
+- WYPEŁNIENIA a kamera pochylona 40° (północ u góry): budynek o wysokości H zasłania ziemię 0,84 · H za sobą (na
+  północ). Miejsce wybiera ocena min(d, 16) + 0,45 · przedpole (wolna ziemia od obręczy w stronę kamery do 22 m; brzeg
+  obszaru = ulica — wolne) + 0,02 · d (remis w otwartym parku → miejsca od środka, nie pod brzegiem); bez przedpola
+  place zabaw lądowały za budynkami. Mapa odległości rastra różni się od prawdziwej o ≤ 0,71 · h (komórki budynku
+  z zapasem pół przekątnej) — promienie miejsc i próg drzew mają ten zapas odjęty / doliczony.
+- Materiał gruntu: `atan2(0, 0)` jest w WGSL nieokreślony — kąt wokół środka (plac zabaw, plac) ma przesunięte s
+  w samym środku; NaN z `mix(kol, X, 0)` (X = NaN) psułby też stare rodzaje (bloom rozlewa NaN na cały ekran). Nowe
+  wzory gaszą wzór drobniejszy niż piksel (`fwidth`), linia neonu ma pokrycie piksela ograniczone szerokością linii.
 
 - `Fn` TSL zwraca węzeł, nie obiekt — barwa, szorstkość i emisja to osobne `Fn`; emisja bierze albedo z
   `diffuseColor`.
@@ -215,3 +315,11 @@ paths:
   z `gniazda.js` na pokładzie zostają puste barbety.
 - Punkt kamery w locie to OKRĘT (z > 0), więc grunt w środku kadru leży z · tg 40° dalej na północ — okno zabudowy
   i cień idą za gruntem w środku kadru (`srodekGruntu`), nie za (x, y) okrętu.
+- LASY: (1) raster mapy pokrycia ma pokrywać KAWAŁKI terenu (okno ±(R + 1600) zaokrąglone do pełnego km) — przy
+  rastrze ±(R + 1600) las urywał się prostą linią przed końcem terenu; (2) rozrzut kandydata mniejszy niż całe oczko
+  siatki zostawia widoczne rzędy drzew, a las przerzedzony (same punkty poziomu ≥ 1) wymaga rozrzutu rosnącego
+  z poziomem (`rozrzutPoziomu`); (3) kopuły koron w barwie gruntu muszą zgasnąć, zanim mają < 3 px (kratka komórek
+  dawała morę przy 0,3 px/m), a barwa koron z daleka to ŚREDNIA obrazu drzew przy ~1 px/m, nie barwa cienia (las
+  ciemniał skokiem); (4) powiększenie bufora instancji = nowa geometria o tym samym układzie atrybutów (bez nowego
+  pipeline'u), stare bufory GPU three r183 nie zwalnia — notatka `AGENT:` w `lasy3D.js`; (5) eksport Blendera daje
+  `COLOR_0` jako VEC4 tylko z alfą barwy podpiętą w materiale eksportu (inaczej VEC3).
