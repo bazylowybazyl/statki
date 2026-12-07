@@ -63,6 +63,38 @@ JSON: `wymiary` (`hx`, `hy`, `wysokosc`, `grubosc`, `modul`), `sciany` (środek,
 — kierunek do wnętrza [rad], `szer`), `slupy` (`p`, `kat`), `brama` (przejazd na ulicę, ściana południowa), `lampy`
 (układ podwórka). Pas nad parterem (z 4,0–4,7 m) to miejsce szyldów; pod `dostawy` staje `tunel_dostaw`.
 
+## Zestaw drzew (`drzewa-1`, 2026-12-07)
+
+Drzewa lasów i zieleni miasta (strona złożona `dema/miasto-razem.html`; rozmieszczenie `src/game/cityPlan/lasy.js`, obraz
+`dema/budynki-miasta/lasy3D.js`) to OSOBNY zestaw z własnego generatora w Blenderze: `modele/drzewa-<styl>.glb` +
+`drzewa-<styl>.json`. Skrypty generatora (poza gitem): `.tmp/blender/drzewa-miasta/` (README tam; most Blendera bez okna,
+port 47981).
+
+- Gatunki (`gatunki` w manifeście; `grupa`) — 30 pozycji: `dab` ×3 i `brzoza` ×3 (`lisciaste`), `topola` ×2 (`smukle`),
+  `swierk` ×3 i `sosna` ×3 (`iglaste`), `krzew` ×3 (`krzew`; trzeci kwitnie), `podszyt` ×3 (`podszyt`: paproć, młody
+  świerk, kępa siewek), `runo` ×4 (`podszyt`: kłoda z mchem, pniak, głaz, suchy pień) oraz Z DODATKU EASY TREE: `buk` ×4
+  (`lisciaste`: rozłożysty, wysoki, kulisty, młody) i `suche` ×2 (`martwe`: sam szkielet gałęzi). Drzewa 11–23 m, krzewy
+  1,5–2,7 m, podszyt 0,7–2 m.
+- Drzewa z Easy Tree (dodatek Blendera z extensions.blender.org, GPL-3.0, autor Jacob Johnston; grupa węzłów geometrii
+  „Simple Tree Generator”): dodatek daje drzewo o 200–570 tys. trójkątów z liśćmi-kartkami na teksturze, więc do zestawu
+  idzie tylko jego KSZTAŁT — szkielet gałęzi odczytany z atrybutów siatki (`basePos` pierścieni rur) przebudowany na
+  rury low-poly i położenia liści pogrupowane k-średnimi w kępy-otoczki tego zestawu. Siatek, tekstur ani materiałów
+  dodatku w pliku nie ma.
+- Węzły `drzewo__<gatunek>-<wariant>__lod<k>`, każdy w początku układu (kotwica = grunt pod pniem), jedna siatka:
+  k = 0 model (160–540 trójkątów; krzew i podszyt ≤ 200), 1 uproszczony (70–200: kępy łączone w grupy, pień 4-kąt),
+  2 daleki (20–32: jedna gładka bryła korony + pień 3-kąt; iglaki — dwa stożki). Trzy poziomy powstają z tego samego
+  opisu drzewa, więc obrys i objętość korony się zgadzają.
+- `COLOR_0` (VEC4, liniowo) — INNE znaczenie niż w propach: R = ton × 0,5 + 0,5 (wypieczone cieniowanie −1…1 na
+  wierzchołek: spód i wnętrze korony ciemne, wierzch jasny; jasność = 1 + ton × `tonK`), G = id materiału / 15 (WŁASNA
+  paleta drzew — `materialy` w manifeście drzew: kora, kora brzozy i sosny, liście, igły, krzew, kwiat, paproć…; pole
+  `zielen` = materiał dostaje odcień egzemplarza i plamistość liści), B = waga kołysania wiatrem 0…1 (0 przy ziemi,
+  1 na końcach korony), A = 1 (wolne). Bez `TEXCOORD_0`, bez świateł.
+- `drzewa` w manifeście — dla każdego gatunku-wariantu: `nazwa` (`<gatunek>-<wariant>`), `gatunek`, `grupa`, `wariant`,
+  `wysokosc`, `rKorony` (od osi korony `srodekKorony`), `zKorony` [dół, góra], `rPnia`, `rzut` (`min`, `max`, `r`),
+  `lod` [{ `wezel`, `trojkaty` } × 3].
+- Drzewa propów `drzewo-1…3` (w kracie z lampkami) zostają dla placów miejskich; trawniki, parki, wyspy rond i lasy
+  biorą gatunki z tego zestawu.
+
 ## Zestaw stylu `neon` (krok 1)
 
 Tabela propów z liczbą trójkątów: `propy` w `modele/propy-neon.json` (generowana przy eksporcie).

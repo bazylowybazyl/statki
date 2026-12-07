@@ -1,0 +1,1518 @@
+{
+ "umowa": "drzewa-1",
+ "styl": "neon",
+ "plik": "drzewa-neon.glb",
+ "bajty": 716424,
+ "trojkaty": [
+  7991,
+  2693,
+  721
+ ],
+ "uklad": "Blender: +Z gora, 1 j. = 1 m, poczatek = grunt pod pniem; plik glTF: +Y gora (X bez zmian, Z = -Y Blendera)",
+ "atrybuty": {
+  "COLOR_0": "liniowo: R = ton * 0.5 + 0.5 (wypieczone cieniowanie -1..1; jasnosc = 1 + ton * 0.35), G = id materialu / 15 (paleta drzew), B = waga kolysania 0..1, A = 1"
+ },
+ "tonK": 0.35,
+ "materialy": [
+  {
+   "id": 0,
+   "nazwa": "kora",
+   "barwa": [
+    0.105,
+    0.08,
+    0.058
+   ],
+   "szorstkosc": 0.92,
+   "zielen": 0
+  },
+  {
+   "id": 1,
+   "nazwa": "kora_c",
+   "barwa": [
+    0.052,
+    0.043,
+    0.036
+   ],
+   "szorstkosc": 0.94,
+   "zielen": 0
+  },
+  {
+   "id": 2,
+   "nazwa": "kora_brzozy",
+   "barwa": [
+    0.6,
+    0.59,
+    0.54
+   ],
+   "szorstkosc": 0.8,
+   "zielen": 0
+  },
+  {
+   "id": 3,
+   "nazwa": "kora_sosny",
+   "barwa": [
+    0.215,
+    0.115,
+    0.06
+   ],
+   "szorstkosc": 0.88,
+   "zielen": 0
+  },
+  {
+   "id": 4,
+   "nazwa": "lisc",
+   "barwa": [
+    0.095,
+    0.185,
+    0.058
+   ],
+   "szorstkosc": 0.86,
+   "zielen": 1
+  },
+  {
+   "id": 5,
+   "nazwa": "lisc_c",
+   "barwa": [
+    0.06,
+    0.118,
+    0.045
+   ],
+   "szorstkosc": 0.88,
+   "zielen": 1
+  },
+  {
+   "id": 6,
+   "nazwa": "lisc_j",
+   "barwa": [
+    0.15,
+    0.235,
+    0.062
+   ],
+   "szorstkosc": 0.84,
+   "zielen": 1
+  },
+  {
+   "id": 7,
+   "nazwa": "igla",
+   "barwa": [
+    0.04,
+    0.095,
+    0.062
+   ],
+   "szorstkosc": 0.9,
+   "zielen": 1
+  },
+  {
+   "id": 8,
+   "nazwa": "igla_j",
+   "barwa": [
+    0.07,
+    0.128,
+    0.052
+   ],
+   "szorstkosc": 0.9,
+   "zielen": 1
+  },
+  {
+   "id": 9,
+   "nazwa": "krzew",
+   "barwa": [
+    0.085,
+    0.16,
+    0.055
+   ],
+   "szorstkosc": 0.88,
+   "zielen": 1
+  },
+  {
+   "id": 10,
+   "nazwa": "kwiat",
+   "barwa": [
+    0.8,
+    0.56,
+    0.62
+   ],
+   "szorstkosc": 0.8,
+   "zielen": 0
+  },
+  {
+   "id": 11,
+   "nazwa": "paproc",
+   "barwa": [
+    0.105,
+    0.205,
+    0.062
+   ],
+   "szorstkosc": 0.84,
+   "zielen": 1
+  },
+  {
+   "id": 12,
+   "nazwa": "mech",
+   "barwa": [
+    0.085,
+    0.125,
+    0.04
+   ],
+   "szorstkosc": 0.92,
+   "zielen": 1
+  },
+  {
+   "id": 13,
+   "nazwa": "drewno",
+   "barwa": [
+    0.36,
+    0.27,
+    0.16
+   ],
+   "szorstkosc": 0.85,
+   "zielen": 0
+  },
+  {
+   "id": 14,
+   "nazwa": "sciolka",
+   "barwa": [
+    0.07,
+    0.06,
+    0.04
+   ],
+   "szorstkosc": 0.95,
+   "zielen": 0
+  },
+  {
+   "id": 15,
+   "nazwa": "kamien",
+   "barwa": [
+    0.205,
+    0.205,
+    0.195
+   ],
+   "szorstkosc": 0.9,
+   "zielen": 0
+  }
+ ],
+ "gatunki": [
+  {
+   "nazwa": "dab",
+   "grupa": "lisciaste",
+   "warianty": 3,
+   "opis": "dab / klon: szeroka korona z kep na rozgalezionym pniu (1 szeroki, 2 wyzszy owalny, 3 nieregularny, pochylony)"
+  },
+  {
+   "nazwa": "brzoza",
+   "grupa": "lisciaste",
+   "warianty": 3,
+   "opis": "brzoza: bialy smukly pien z ciemnymi pregami, lekka waska korona z drobnych kep (1 prosta, 2 wygieta, 3 dwupienna)"
+  },
+  {
+   "nazwa": "topola",
+   "grupa": "smukle",
+   "warianty": 2,
+   "opis": "topola / cyprys: kolumnowa korona od ziemi (1 smukla wysoka, 2 szersza, ciemniejsza)"
+  },
+  {
+   "nazwa": "swierk",
+   "grupa": "iglaste",
+   "warianty": 3,
+   "opis": "swierk / jodla: stozek z okolkow o postrzepionym obrysie (1 klasyczny, 2 waski wysoki, 3 nizszy szeroki)"
+  },
+  {
+   "nazwa": "sosna",
+   "grupa": "iglaste",
+   "warianty": 3,
+   "opis": "sosna: wysoki nagi pien (rudy u gory), korona z plaskich oblokow w gornej czesci (1 parasol, 2 wysoka waska, 3 krzywa)"
+  },
+  {
+   "nazwa": "krzew",
+   "grupa": "krzew",
+   "warianty": 3,
+   "opis": "krzew: 1 kulisty, 2 niski rozlozysty, 3 kwitnacy (jasne kwiaty)"
+  },
+  {
+   "nazwa": "podszyt",
+   "grupa": "podszyt",
+   "warianty": 3,
+   "opis": "podszyt: 1 paproc, 2 mlody swierk, 3 kepa siewek i traw"
+  },
+  {
+   "nazwa": "runo",
+   "grupa": "podszyt",
+   "warianty": 4,
+   "opis": "runo lesne: 1 kloda z mchem, 2 pniak, 3 glaz omszaly, 4 suchy pien (stojacy, zlamany)"
+  },
+  {
+   "nazwa": "buk",
+   "grupa": "lisciaste",
+   "warianty": 4,
+   "opis": "buk / lipa z dodatku Easy Tree: naturalne rozgalezienia, korona z kep w miejscach lisci (1 rozlozysty, 2 wysoki, 3 kulisty, 4 mlody smukly)"
+  },
+  {
+   "nazwa": "suche",
+   "grupa": "martwe",
+   "warianty": 2,
+   "opis": "suche drzewo z dodatku Easy Tree: sam szkielet galezi (1 duze, 2 mniejsze)"
+  }
+ ],
+ "drzewa": [
+  {
+   "nazwa": "dab-1",
+   "gatunek": "dab",
+   "grupa": "lisciaste",
+   "wariant": 1,
+   "wysokosc": 12.64,
+   "rKorony": 5.59,
+   "srodekKorony": [
+    -0.36,
+    0.33
+   ],
+   "zKorony": [
+    3.86,
+    12.64
+   ],
+   "rPnia": 0.42,
+   "rzut": {
+    "min": [
+     -5.78,
+     -4.7
+    ],
+    "max": [
+     4.86,
+     5.32
+    ],
+    "r": 5.84
+   },
+   "lod": [
+    {
+     "wezel": "drzewo__dab-1__lod0",
+     "trojkaty": 452
+    },
+    {
+     "wezel": "drzewo__dab-1__lod1",
+     "trojkaty": 126
+    },
+    {
+     "wezel": "drzewo__dab-1__lod2",
+     "trojkaty": 26
+    }
+   ]
+  },
+  {
+   "nazwa": "dab-2",
+   "gatunek": "dab",
+   "grupa": "lisciaste",
+   "wariant": 2,
+   "wysokosc": 15.38,
+   "rKorony": 4.32,
+   "srodekKorony": [
+    0.13,
+    0.41
+   ],
+   "zKorony": [
+    5.92,
+    15.38
+   ],
+   "rPnia": 0.38,
+   "rzut": {
+    "min": [
+     -4.11,
+     -3.24
+    ],
+    "max": [
+     3.86,
+     3.96
+    ],
+    "r": 4.42
+   },
+   "lod": [
+    {
+     "wezel": "drzewo__dab-2__lod0",
+     "trojkaty": 408
+    },
+    {
+     "wezel": "drzewo__dab-2__lod1",
+     "trojkaty": 114
+    },
+    {
+     "wezel": "drzewo__dab-2__lod2",
+     "trojkaty": 26
+    }
+   ]
+  },
+  {
+   "nazwa": "dab-3",
+   "gatunek": "dab",
+   "grupa": "lisciaste",
+   "wariant": 3,
+   "wysokosc": 13.69,
+   "rKorony": 5.54,
+   "srodekKorony": [
+    -0.15,
+    0.71
+   ],
+   "zKorony": [
+    4.23,
+    13.69
+   ],
+   "rPnia": 0.4,
+   "rzut": {
+    "min": [
+     -5.52,
+     -3.64
+    ],
+    "max": [
+     4.66,
+     5.97
+    ],
+    "r": 6.08
+   },
+   "lod": [
+    {
+     "wezel": "drzewo__dab-3__lod0",
+     "trojkaty": 378
+    },
+    {
+     "wezel": "drzewo__dab-3__lod1",
+     "trojkaty": 116
+    },
+    {
+     "wezel": "drzewo__dab-3__lod2",
+     "trojkaty": 26
+    }
+   ]
+  },
+  {
+   "nazwa": "brzoza-1",
+   "gatunek": "brzoza",
+   "grupa": "lisciaste",
+   "wariant": 1,
+   "wysokosc": 15.02,
+   "rKorony": 2.64,
+   "srodekKorony": [
+    -0.24,
+    0.06
+   ],
+   "zKorony": [
+    3.17,
+    15.02
+   ],
+   "rPnia": 0.19,
+   "rzut": {
+    "min": [
+     -2.8,
+     -2.27
+    ],
+    "max": [
+     2.07,
+     2.45
+    ],
+    "r": 2.89
+   },
+   "lod": [
+    {
+     "wezel": "drzewo__brzoza-1__lod0",
+     "trojkaty": 366
+    },
+    {
+     "wezel": "drzewo__brzoza-1__lod1",
+     "trojkaty": 116
+    },
+    {
+     "wezel": "drzewo__brzoza-1__lod2",
+     "trojkaty": 26
+    }
+   ]
+  },
+  {
+   "nazwa": "brzoza-2",
+   "gatunek": "brzoza",
+   "grupa": "lisciaste",
+   "wariant": 2,
+   "wysokosc": 14.05,
+   "rKorony": 3.51,
+   "srodekKorony": [
+    0.3,
+    0.85
+   ],
+   "zKorony": [
+    3.58,
+    14.05
+   ],
+   "rPnia": 0.19,
+   "rzut": {
+    "min": [
+     -3.09,
+     -1.66
+    ],
+    "max": [
+     2.59,
+     4.08
+    ],
+    "r": 4.11
+   },
+   "lod": [
+    {
+     "wezel": "drzewo__brzoza-2__lod0",
+     "trojkaty": 366
+    },
+    {
+     "wezel": "drzewo__brzoza-2__lod1",
+     "trojkaty": 112
+    },
+    {
+     "wezel": "drzewo__brzoza-2__lod2",
+     "trojkaty": 26
+    }
+   ]
+  },
+  {
+   "nazwa": "brzoza-3",
+   "gatunek": "brzoza",
+   "grupa": "lisciaste",
+   "wariant": 3,
+   "wysokosc": 15.75,
+   "rKorony": 3.88,
+   "srodekKorony": [
+    0.0,
+    0.0
+   ],
+   "zKorony": [
+    3.0,
+    15.75
+   ],
+   "rPnia": 0.19,
+   "rzut": {
+    "min": [
+     -3.54,
+     -2.48
+    ],
+    "max": [
+     3.25,
+     2.42
+    ],
+    "r": 3.88
+   },
+   "lod": [
+    {
+     "wezel": "drzewo__brzoza-3__lod0",
+     "trojkaty": 540
+    },
+    {
+     "wezel": "drzewo__brzoza-3__lod1",
+     "trojkaty": 158
+    },
+    {
+     "wezel": "drzewo__brzoza-3__lod2",
+     "trojkaty": 32
+    }
+   ]
+  },
+  {
+   "nazwa": "topola-1",
+   "gatunek": "topola",
+   "grupa": "smukle",
+   "wariant": 1,
+   "wysokosc": 21.97,
+   "rKorony": 2.1,
+   "srodekKorony": [
+    0.0,
+    0.0
+   ],
+   "zKorony": [
+    -0.5,
+    21.97
+   ],
+   "rPnia": 0.3,
+   "rzut": {
+    "min": [
+     -1.84,
+     -1.66
+    ],
+    "max": [
+     1.64,
+     1.81
+    ],
+    "r": 2.1
+   },
+   "lod": [
+    {
+     "wezel": "drzewo__topola-1__lod0",
+     "trojkaty": 256
+    },
+    {
+     "wezel": "drzewo__topola-1__lod1",
+     "trojkaty": 82
+    },
+    {
+     "wezel": "drzewo__topola-1__lod2",
+     "trojkaty": 20
+    }
+   ]
+  },
+  {
+   "nazwa": "topola-2",
+   "gatunek": "topola",
+   "grupa": "smukle",
+   "wariant": 2,
+   "wysokosc": 18.03,
+   "rKorony": 2.64,
+   "srodekKorony": [
+    0.0,
+    0.0
+   ],
+   "zKorony": [
+    -0.27,
+    18.03
+   ],
+   "rPnia": 0.3,
+   "rzut": {
+    "min": [
+     -1.78,
+     -2.07
+    ],
+    "max": [
+     2.6,
+     2.07
+    ],
+    "r": 2.64
+   },
+   "lod": [
+    {
+     "wezel": "drzewo__topola-2__lod0",
+     "trojkaty": 234
+    },
+    {
+     "wezel": "drzewo__topola-2__lod1",
+     "trojkaty": 82
+    },
+    {
+     "wezel": "drzewo__topola-2__lod2",
+     "trojkaty": 20
+    }
+   ]
+  },
+  {
+   "nazwa": "swierk-1",
+   "gatunek": "swierk",
+   "grupa": "iglaste",
+   "wariant": 1,
+   "wysokosc": 18.0,
+   "rKorony": 3.78,
+   "srodekKorony": [
+    0.0,
+    0.0
+   ],
+   "zKorony": [
+    0.39,
+    18.0
+   ],
+   "rPnia": 0.3,
+   "rzut": {
+    "min": [
+     -3.49,
+     -3.58
+    ],
+    "max": [
+     3.31,
+     3.6
+    ],
+    "r": 3.78
+   },
+   "lod": [
+    {
+     "wezel": "drzewo__swierk-1__lod0",
+     "trojkaty": 185
+    },
+    {
+     "wezel": "drzewo__swierk-1__lod1",
+     "trojkaty": 84
+    },
+    {
+     "wezel": "drzewo__swierk-1__lod2",
+     "trojkaty": 24
+    }
+   ]
+  },
+  {
+   "nazwa": "swierk-2",
+   "gatunek": "swierk",
+   "grupa": "iglaste",
+   "wariant": 2,
+   "wysokosc": 21.5,
+   "rKorony": 3.21,
+   "srodekKorony": [
+    0.0,
+    0.0
+   ],
+   "zKorony": [
+    1.18,
+    21.5
+   ],
+   "rPnia": 0.3,
+   "rzut": {
+    "min": [
+     -3.2,
+     -2.9
+    ],
+    "max": [
+     2.6,
+     2.91
+    ],
+    "r": 3.21
+   },
+   "lod": [
+    {
+     "wezel": "drzewo__swierk-2__lod0",
+     "trojkaty": 206
+    },
+    {
+     "wezel": "drzewo__swierk-2__lod1",
+     "trojkaty": 84
+    },
+    {
+     "wezel": "drzewo__swierk-2__lod2",
+     "trojkaty": 24
+    }
+   ]
+  },
+  {
+   "nazwa": "swierk-3",
+   "gatunek": "swierk",
+   "grupa": "iglaste",
+   "wariant": 3,
+   "wysokosc": 14.8,
+   "rKorony": 4.08,
+   "srodekKorony": [
+    0.0,
+    0.0
+   ],
+   "zKorony": [
+    -0.05,
+    14.8
+   ],
+   "rPnia": 0.3,
+   "rzut": {
+    "min": [
+     -3.61,
+     -3.47
+    ],
+    "max": [
+     3.94,
+     3.59
+    ],
+    "r": 4.08
+   },
+   "lod": [
+    {
+     "wezel": "drzewo__swierk-3__lod0",
+     "trojkaty": 164
+    },
+    {
+     "wezel": "drzewo__swierk-3__lod1",
+     "trojkaty": 69
+    },
+    {
+     "wezel": "drzewo__swierk-3__lod2",
+     "trojkaty": 24
+    }
+   ]
+  },
+  {
+   "nazwa": "sosna-1",
+   "gatunek": "sosna",
+   "grupa": "iglaste",
+   "wariant": 1,
+   "wysokosc": 20.0,
+   "rKorony": 5.02,
+   "srodekKorony": [
+    -0.39,
+    -0.52
+   ],
+   "zKorony": [
+    10.45,
+    20.0
+   ],
+   "rPnia": 0.34,
+   "rzut": {
+    "min": [
+     -4.21,
+     -4.56
+    ],
+    "max": [
+     4.59,
+     3.96
+    ],
+    "r": 4.66
+   },
+   "lod": [
+    {
+     "wezel": "drzewo__sosna-1__lod0",
+     "trojkaty": 400
+    },
+    {
+     "wezel": "drzewo__sosna-1__lod1",
+     "trojkaty": 112
+    },
+    {
+     "wezel": "drzewo__sosna-1__lod2",
+     "trojkaty": 32
+    }
+   ]
+  },
+  {
+   "nazwa": "sosna-2",
+   "gatunek": "sosna",
+   "grupa": "iglaste",
+   "wariant": 2,
+   "wysokosc": 23.4,
+   "rKorony": 3.31,
+   "srodekKorony": [
+    -0.03,
+    0.39
+   ],
+   "zKorony": [
+    14.02,
+    23.4
+   ],
+   "rPnia": 0.34,
+   "rzut": {
+    "min": [
+     -3.21,
+     -2.93
+    ],
+    "max": [
+     2.67,
+     3.32
+    ],
+    "r": 3.54
+   },
+   "lod": [
+    {
+     "wezel": "drzewo__sosna-2__lod0",
+     "trojkaty": 446
+    },
+    {
+     "wezel": "drzewo__sosna-2__lod1",
+     "trojkaty": 140
+    },
+    {
+     "wezel": "drzewo__sosna-2__lod2",
+     "trojkaty": 32
+    }
+   ]
+  },
+  {
+   "nazwa": "sosna-3",
+   "gatunek": "sosna",
+   "grupa": "iglaste",
+   "wariant": 3,
+   "wysokosc": 17.59,
+   "rKorony": 6.21,
+   "srodekKorony": [
+    1.28,
+    -1.64
+   ],
+   "zKorony": [
+    9.03,
+    17.59
+   ],
+   "rPnia": 0.34,
+   "rzut": {
+    "min": [
+     -4.47,
+     -5.74
+    ],
+    "max": [
+     5.23,
+     3.57
+    ],
+    "r": 6.38
+   },
+   "lod": [
+    {
+     "wezel": "drzewo__sosna-3__lod0",
+     "trojkaty": 438
+    },
+    {
+     "wezel": "drzewo__sosna-3__lod1",
+     "trojkaty": 126
+    },
+    {
+     "wezel": "drzewo__sosna-3__lod2",
+     "trojkaty": 32
+    }
+   ]
+  },
+  {
+   "nazwa": "krzew-1",
+   "gatunek": "krzew",
+   "grupa": "krzew",
+   "wariant": 1,
+   "wysokosc": 2.17,
+   "rKorony": 1.2,
+   "srodekKorony": [
+    0.0,
+    0.0
+   ],
+   "zKorony": [
+    0.2,
+    2.17
+   ],
+   "rPnia": 0.06,
+   "rzut": {
+    "min": [
+     -1.07,
+     -1.18
+    ],
+    "max": [
+     1.06,
+     1.07
+    ],
+    "r": 1.2
+   },
+   "lod": [
+    {
+     "wezel": "drzewo__krzew-1__lod0",
+     "trojkaty": 90
+    },
+    {
+     "wezel": "drzewo__krzew-1__lod1",
+     "trojkaty": 34
+    },
+    {
+     "wezel": "drzewo__krzew-1__lod2",
+     "trojkaty": 20
+    }
+   ]
+  },
+  {
+   "nazwa": "krzew-2",
+   "gatunek": "krzew",
+   "grupa": "krzew",
+   "wariant": 2,
+   "wysokosc": 1.54,
+   "rKorony": 1.87,
+   "srodekKorony": [
+    0.0,
+    0.0
+   ],
+   "zKorony": [
+    0.0,
+    1.54
+   ],
+   "rPnia": 0.06,
+   "rzut": {
+    "min": [
+     -1.6,
+     -1.81
+    ],
+    "max": [
+     1.69,
+     1.78
+    ],
+    "r": 1.87
+   },
+   "lod": [
+    {
+     "wezel": "drzewo__krzew-2__lod0",
+     "trojkaty": 90
+    },
+    {
+     "wezel": "drzewo__krzew-2__lod1",
+     "trojkaty": 30
+    },
+    {
+     "wezel": "drzewo__krzew-2__lod2",
+     "trojkaty": 20
+    }
+   ]
+  },
+  {
+   "nazwa": "krzew-3",
+   "gatunek": "krzew",
+   "grupa": "krzew",
+   "wariant": 3,
+   "wysokosc": 2.67,
+   "rKorony": 1.42,
+   "srodekKorony": [
+    0.0,
+    0.0
+   ],
+   "zKorony": [
+    0.05,
+    2.67
+   ],
+   "rPnia": 0.06,
+   "rzut": {
+    "min": [
+     -1.17,
+     -1.32
+    ],
+    "max": [
+     1.29,
+     1.12
+    ],
+    "r": 1.42
+   },
+   "lod": [
+    {
+     "wezel": "drzewo__krzew-3__lod0",
+     "trojkaty": 194
+    },
+    {
+     "wezel": "drzewo__krzew-3__lod1",
+     "trojkaty": 58
+    },
+    {
+     "wezel": "drzewo__krzew-3__lod2",
+     "trojkaty": 20
+    }
+   ]
+  },
+  {
+   "nazwa": "podszyt-1",
+   "gatunek": "podszyt",
+   "grupa": "podszyt",
+   "wariant": 1,
+   "wysokosc": 0.72,
+   "rKorony": 0.93,
+   "srodekKorony": [
+    0.0,
+    0.0
+   ],
+   "zKorony": [
+    0.06,
+    0.72
+   ],
+   "rPnia": 0.0,
+   "rzut": {
+    "min": [
+     -0.92,
+     -0.72
+    ],
+    "max": [
+     0.86,
+     0.83
+    ],
+    "r": 0.93
+   },
+   "lod": [
+    {
+     "wezel": "drzewo__podszyt-1__lod0",
+     "trojkaty": 36
+    },
+    {
+     "wezel": "drzewo__podszyt-1__lod1",
+     "trojkaty": 10
+    },
+    {
+     "wezel": "drzewo__podszyt-1__lod2",
+     "trojkaty": 10
+    }
+   ]
+  },
+  {
+   "nazwa": "podszyt-2",
+   "gatunek": "podszyt",
+   "grupa": "podszyt",
+   "wariant": 2,
+   "wysokosc": 2.1,
+   "rKorony": 0.76,
+   "srodekKorony": [
+    0.0,
+    0.0
+   ],
+   "zKorony": [
+    -0.06,
+    2.1
+   ],
+   "rPnia": 0.05,
+   "rzut": {
+    "min": [
+     -0.61,
+     -0.72
+    ],
+    "max": [
+     0.73,
+     0.71
+    ],
+    "r": 0.76
+   },
+   "lod": [
+    {
+     "wezel": "drzewo__podszyt-2__lod0",
+     "trojkaty": 69
+    },
+    {
+     "wezel": "drzewo__podszyt-2__lod1",
+     "trojkaty": 38
+    },
+    {
+     "wezel": "drzewo__podszyt-2__lod2",
+     "trojkaty": 21
+    }
+   ]
+  },
+  {
+   "nazwa": "podszyt-3",
+   "gatunek": "podszyt",
+   "grupa": "podszyt",
+   "wariant": 3,
+   "wysokosc": 1.06,
+   "rKorony": 0.82,
+   "srodekKorony": [
+    0.0,
+    0.0
+   ],
+   "zKorony": [
+    0.02,
+    1.06
+   ],
+   "rPnia": 0.03,
+   "rzut": {
+    "min": [
+     -0.67,
+     -0.59
+    ],
+    "max": [
+     0.51,
+     0.72
+    ],
+    "r": 0.82
+   },
+   "lod": [
+    {
+     "wezel": "drzewo__podszyt-3__lod0",
+     "trojkaty": 84
+    },
+    {
+     "wezel": "drzewo__podszyt-3__lod1",
+     "trojkaty": 34
+    },
+    {
+     "wezel": "drzewo__podszyt-3__lod2",
+     "trojkaty": 20
+    }
+   ]
+  },
+  {
+   "nazwa": "runo-1",
+   "gatunek": "runo",
+   "grupa": "podszyt",
+   "wariant": 1,
+   "wysokosc": 0.62,
+   "rKorony": 1.96,
+   "srodekKorony": [
+    0.0,
+    0.0
+   ],
+   "zKorony": [
+    0.47,
+    0.61
+   ],
+   "rPnia": 0.0,
+   "rzut": {
+    "min": [
+     -2.51,
+     -0.38
+    ],
+    "max": [
+     2.51,
+     0.58
+    ],
+    "r": 2.52
+   },
+   "lod": [
+    {
+     "wezel": "drzewo__runo-1__lod0",
+     "trojkaty": 84
+    },
+    {
+     "wezel": "drzewo__runo-1__lod1",
+     "trojkaty": 36
+    },
+    {
+     "wezel": "drzewo__runo-1__lod2",
+     "trojkaty": 28
+    }
+   ]
+  },
+  {
+   "nazwa": "runo-2",
+   "gatunek": "runo",
+   "grupa": "podszyt",
+   "wariant": 2,
+   "wysokosc": 0.67,
+   "rKorony": 0.74,
+   "srodekKorony": [
+    0.0,
+    0.0
+   ],
+   "zKorony": [
+    0.09,
+    0.67
+   ],
+   "rPnia": 0.0,
+   "rzut": {
+    "min": [
+     -0.72,
+     -0.6
+    ],
+    "max": [
+     0.56,
+     0.6
+    ],
+    "r": 0.74
+   },
+   "lod": [
+    {
+     "wezel": "drzewo__runo-2__lod0",
+     "trojkaty": 55
+    },
+    {
+     "wezel": "drzewo__runo-2__lod1",
+     "trojkaty": 34
+    },
+    {
+     "wezel": "drzewo__runo-2__lod2",
+     "trojkaty": 27
+    }
+   ]
+  },
+  {
+   "nazwa": "runo-3",
+   "gatunek": "runo",
+   "grupa": "podszyt",
+   "wariant": 3,
+   "wysokosc": 1.08,
+   "rKorony": 1.26,
+   "srodekKorony": [
+    0.0,
+    0.0
+   ],
+   "zKorony": [
+    0.02,
+    1.08
+   ],
+   "rPnia": 0.0,
+   "rzut": {
+    "min": [
+     -0.88,
+     -0.94
+    ],
+    "max": [
+     1.17,
+     0.72
+    ],
+    "r": 1.26
+   },
+   "lod": [
+    {
+     "wezel": "drzewo__runo-3__lod0",
+     "trojkaty": 44
+    },
+    {
+     "wezel": "drzewo__runo-3__lod1",
+     "trojkaty": 24
+    },
+    {
+     "wezel": "drzewo__runo-3__lod2",
+     "trojkaty": 20
+    }
+   ]
+  },
+  {
+   "nazwa": "runo-4",
+   "gatunek": "runo",
+   "grupa": "podszyt",
+   "wariant": 4,
+   "wysokosc": 7.51,
+   "rKorony": 1.24,
+   "srodekKorony": [
+    0.0,
+    0.0
+   ],
+   "zKorony": [
+    0.0,
+    7.51
+   ],
+   "rPnia": 0.28,
+   "rzut": {
+    "min": [
+     -0.95,
+     -0.52
+    ],
+    "max": [
+     0.62,
+     1.09
+    ],
+    "r": 1.24
+   },
+   "lod": [
+    {
+     "wezel": "drzewo__runo-4__lod0",
+     "trojkaty": 64
+    },
+    {
+     "wezel": "drzewo__runo-4__lod1",
+     "trojkaty": 26
+    },
+    {
+     "wezel": "drzewo__runo-4__lod2",
+     "trojkaty": 7
+    }
+   ]
+  },
+  {
+   "nazwa": "buk-1",
+   "gatunek": "buk",
+   "grupa": "lisciaste",
+   "wariant": 1,
+   "wysokosc": 14.45,
+   "rKorony": 8.12,
+   "srodekKorony": [
+    -0.37,
+    -0.64
+   ],
+   "zKorony": [
+    3.54,
+    14.45
+   ],
+   "rPnia": 0.436,
+   "rzut": {
+    "min": [
+     -7.14,
+     -7.31
+    ],
+    "max": [
+     6.69,
+     7.14
+    ],
+    "r": 8.09
+   },
+   "lod": [
+    {
+     "wezel": "drzewo__buk-1__lod0",
+     "trojkaty": 544
+    },
+    {
+     "wezel": "drzewo__buk-1__lod1",
+     "trojkaty": 200
+    },
+    {
+     "wezel": "drzewo__buk-1__lod2",
+     "trojkaty": 26
+    }
+   ]
+  },
+  {
+   "nazwa": "buk-2",
+   "gatunek": "buk",
+   "grupa": "lisciaste",
+   "wariant": 2,
+   "wysokosc": 17.69,
+   "rKorony": 6.69,
+   "srodekKorony": [
+    -0.54,
+    2.17
+   ],
+   "zKorony": [
+    8.82,
+    17.69
+   ],
+   "rPnia": 0.456,
+   "rzut": {
+    "min": [
+     -5.7,
+     -1.83
+    ],
+    "max": [
+     6.0,
+     5.85
+    ],
+    "r": 6.54
+   },
+   "lod": [
+    {
+     "wezel": "drzewo__buk-2__lod0",
+     "trojkaty": 436
+    },
+    {
+     "wezel": "drzewo__buk-2__lod1",
+     "trojkaty": 162
+    },
+    {
+     "wezel": "drzewo__buk-2__lod2",
+     "trojkaty": 26
+    }
+   ]
+  },
+  {
+   "nazwa": "buk-3",
+   "gatunek": "buk",
+   "grupa": "lisciaste",
+   "wariant": 3,
+   "wysokosc": 10.86,
+   "rKorony": 6.16,
+   "srodekKorony": [
+    0.21,
+    0.67
+   ],
+   "zKorony": [
+    2.3,
+    10.86
+   ],
+   "rPnia": 0.237,
+   "rzut": {
+    "min": [
+     -4.62,
+     -5.49
+    ],
+    "max": [
+     5.61,
+     5.81
+    ],
+    "r": 6.41
+   },
+   "lod": [
+    {
+     "wezel": "drzewo__buk-3__lod0",
+     "trojkaty": 430
+    },
+    {
+     "wezel": "drzewo__buk-3__lod1",
+     "trojkaty": 168
+    },
+    {
+     "wezel": "drzewo__buk-3__lod2",
+     "trojkaty": 26
+    }
+   ]
+  },
+  {
+   "nazwa": "buk-4",
+   "gatunek": "buk",
+   "grupa": "lisciaste",
+   "wariant": 4,
+   "wysokosc": 11.78,
+   "rKorony": 3.56,
+   "srodekKorony": [
+    -0.31,
+    -0.26
+   ],
+   "zKorony": [
+    4.26,
+    11.78
+   ],
+   "rPnia": 0.261,
+   "rzut": {
+    "min": [
+     -3.65,
+     -3.44
+    ],
+    "max": [
+     2.61,
+     3.21
+    ],
+    "r": 3.95
+   },
+   "lod": [
+    {
+     "wezel": "drzewo__buk-4__lod0",
+     "trojkaty": 298
+    },
+    {
+     "wezel": "drzewo__buk-4__lod1",
+     "trojkaty": 130
+    },
+    {
+     "wezel": "drzewo__buk-4__lod2",
+     "trojkaty": 26
+    }
+   ]
+  },
+  {
+   "nazwa": "suche-1",
+   "gatunek": "suche",
+   "grupa": "martwe",
+   "wariant": 1,
+   "wysokosc": 9.22,
+   "rKorony": 2.95,
+   "srodekKorony": [
+    0.0,
+    0.0
+   ],
+   "zKorony": [
+    0.0,
+    9.22
+   ],
+   "rPnia": 0.268,
+   "rzut": {
+    "min": [
+     -2.94,
+     -2.76
+    ],
+    "max": [
+     2.66,
+     2.73
+    ],
+    "r": 2.95
+   },
+   "lod": [
+    {
+     "wezel": "drzewo__suche-1__lod0",
+     "trojkaty": 422
+    },
+    {
+     "wezel": "drzewo__suche-1__lod1",
+     "trojkaty": 124
+    },
+    {
+     "wezel": "drzewo__suche-1__lod2",
+     "trojkaty": 30
+    }
+   ]
+  },
+  {
+   "nazwa": "suche-2",
+   "gatunek": "suche",
+   "grupa": "martwe",
+   "wariant": 2,
+   "wysokosc": 7.36,
+   "rKorony": 2.48,
+   "srodekKorony": [
+    0.0,
+    0.0
+   ],
+   "zKorony": [
+    0.0,
+    7.36
+   ],
+   "rPnia": 0.214,
+   "rzut": {
+    "min": [
+     -2.36,
+     -1.92
+    ],
+    "max": [
+     2.36,
+     1.12
+    ],
+    "r": 2.48
+   },
+   "lod": [
+    {
+     "wezel": "drzewo__suche-2__lod0",
+     "trojkaty": 212
+    },
+    {
+     "wezel": "drzewo__suche-2__lod1",
+     "trojkaty": 64
+    },
+    {
+     "wezel": "drzewo__suche-2__lod2",
+     "trojkaty": 24
+    }
+   ]
+  }
+ ]
+}
