@@ -620,6 +620,15 @@ const _planetCullEdgeY = new THREE.Vector3();
 // Soczewka świata (worldLens.js) liczy w osiach EKRANU: obraz → świat w głębokości ciała — lensImageToWorld (worldLens.js,
 // czysta funkcja z testem; j. świata na px w `k`). Jeden obiekt wyniku (bez alokacji).
 const _lensWorld = { x: 0, y: 0, k: 1 };
+// HAK OBRAZU CIAŁA (2026-12-04 — dema warpa w rzucie izometrycznym: dema/warp-iso/scena.js, soczewka osiowa
+// src/3d/warp/axialLens.js; gra go nie ustawia): położenie i wielkość OBRAZU planety, księżyca i słońca podaje strona.
+// `BODY_IMAGE.fn(kind, id, x, y, r, out)` — kind 'planet' | 'moon' | 'sun', (x, y) prawdziwy środek [świat gry], r — promień
+// rysowanej kuli [j.]; zwraca true i pisze out.x, out.y (środek obrazu w płaszczyźnie gry), out.k (promień obrazu /
+// prawdziwy, > 0) i out.shadow (siła smugi cienia ciała w masce słońca, 0..1) — ciało rysuje się wtedy w obrazie (culling,
+// smuga cienia i pas cienia ringu za obrazem; kierunek do słońca prawdziwy). null (gra) — ciało w prawdziwym miejscu,
+// liczby bez zmian.
+export const BODY_IMAGE = { fn: null };
+const _bodyImg = { x: 0, y: 0, k: 1, shadow: 1 };
 // POCHYLONA KAMERA (prototyp `?izo=` — Core3D.tiltPasses, src/render/viewRoll.js): planety, księżyce, małe ciała
 // i słońce rysuje kamera gry (ortho ze ścięciem), więc sylwetka kuli stoi w miejscu z rozgrywki (studnia, radar, cel
 // warpa), gdy środek kuli na wysokości zc leży przesunięty o −zc·tg(tilt) w stronę „góry kadru” (oś ekranu
@@ -1019,15 +1028,25 @@ class DirectPlanet {
             : (this.data.r || 100) * PLANET_SIZE_MULTIPLIER;
         // planeta z ringiem przy pochyleniu: tarcza w elipsie ringu (ringPlanetTiltFit); elektrownia KOREK — liny do ringu
         const tiltFit = anchoredToRing ? ringPlanetTiltFit(cam) : 1;
+        // Hak obrazu ciała (BODY_IMAGE — dema warpa; promień rysowanej kuli): położenie i wielkość z obrazu (wiersze
+        // `if (img)` nadpisują wynik zwykłej ścieżki); bez haka — prawdziwe miejsce, liczby bez zmian.
+        const img = BODY_IMAGE.fn !== null && !lensOn
+            && BODY_IMAGE.fn('planet', String(this.data.id || this.name), Number(this.data.x) || 0, Number(this.data.y) || 0, scale * tiltFit, _bodyImg) === true;
+        const bodyX = img ? _bodyImg.x : this.data.x;
+        const bodyY = img ? _bodyImg.y : this.data.y;
+        const imgK = img ? Math.max(1e-6, _bodyImg.k) : 1;
+        if (img) this.group.position.set(bodyX, -bodyY, visualZ);
         this._tiltFit = tiltFit;
         if (this.plant) this._fitPlant(tiltFit);
         const visScale = scale * tiltFit;
         this.group.scale.set(visScale, visScale, visScale);
+        if (img) this.group.scale.multiplyScalar(imgK);
         // Zgłoszenie tarczy PRZED cullingiem — analityczny cień w shaderze
         // shaftów musi działać także, gdy planeta jest poza kadrem. Z głębokością:
         // tarcza planety tła (perspektywa) idzie w masce tam, gdzie planetę widać.
         // W soczewce warpa tarczę zgłasza _lensPlace (ciało stoi gdzie indziej).
-        if (!lensOn && typeof Core3D.pushShaftDiscWorld === 'function') Core3D.pushShaftDiscWorld(this.data.x, this.data.y, visScale, 1, visualZ);
+        if (!lensOn && !img && typeof Core3D.pushShaftDiscWorld === 'function') Core3D.pushShaftDiscWorld(this.data.x, this.data.y, visScale, 1, visualZ);
+        if (img && typeof Core3D.pushShaftDiscWorld === 'function') Core3D.pushShaftDiscWorld(bodyX, bodyY, visScale * imgK, _bodyImg.shadow, visualZ);
         // Skok gracza: kadr i rozstawienie robi soczewka świata (applyWarpWorldLens) po wszystkich ciałach.
         if (lensOn) { this._lensPrepare(dt, scale, visualZ); return; }
         if (this._lensed) this._lensRestore();
@@ -1053,8 +1072,8 @@ class DirectPlanet {
             const primaryCullRadius = worldCullRadius + cullMarginPx /
                 Math.max(0.0001, Number(cam.zoom) || 1);
             const visiblePrimary = isCircleVisibleInGameCamera(
-                Number(this.data.x) || 0,
-                Number(this.data.y) || 0,
+                Number(bodyX) || 0,
+                Number(bodyY) || 0,
                 primaryCullRadius,
                 cam,
                 viewportWidth,
@@ -1065,8 +1084,8 @@ class DirectPlanet {
                 const secondaryCullRadius = worldCullRadius + cullMarginPx /
                     Math.max(0.0001, Number(Core3D.activeCam2.zoom) || 1);
                 visibleSecondary = isCircleVisibleInGameCamera(
-                    Number(this.data.x) || 0,
-                    Number(this.data.y) || 0,
+                    Number(bodyX) || 0,
+                    Number(bodyY) || 0,
                     secondaryCullRadius,
                     Core3D.activeCam2,
                     viewportWidth,
@@ -1094,8 +1113,8 @@ class DirectPlanet {
                 cullMarginPx / Math.max(0.0001, Number(camZoom) || 1);
             const halfVpX = (RenderWorld.viewWidth || 1920) * 0.5 / camZoom + planetRadius;
             const halfVpY = (RenderWorld.viewHeight || 1080) * 0.5 / camZoom + planetRadius;
-            const dx = this.data.x - (cam.x || 0);
-            const dy = this.data.y - (cam.y || 0);
+            const dx = bodyX - (cam.x || 0);
+            const dy = bodyY - (cam.y || 0);
             offScreen = Math.abs(dx) > halfVpX || Math.abs(dy) > halfVpY;
         }
         this._visibilityCulled = offScreen;
@@ -1122,6 +1141,14 @@ class DirectPlanet {
             } else if (atmU?.sunPosition) {
                 atmU.sunPosition.value.set(RenderWorld.sun.x, -RenderWorld.sun.y, sunZ);
             }
+            if (img) {
+                // obraz ciała (BODY_IMAGE): słońce przesunięte razem z obrazem — kierunek do słońca prawdziwy
+                const sunX = RenderWorld.sun.x + (bodyX - this.data.x);
+                const sunY = RenderWorld.sun.y + (bodyY - this.data.y);
+                this.uniforms.sunPosition.value.set(sunX, -sunY, sunZ);
+                if (this.cloudUniforms) this.cloudUniforms.sunPosition.value.set(sunX, -sunY, sunZ);
+                if (!atmU?.uSunDir && atmU?.sunPosition) atmU.sunPosition.value.set(sunX, -sunY, sunZ);
+            }
         }
         if (this.isRingAnchored && this._ringShadowRadius > 0) {
             // Cień ringu gaśnie razem z wyłączeniem shadow shafts (opcja Off) i do podpięcia brył ringu.
@@ -1129,6 +1156,12 @@ class DirectPlanet {
             this.uniforms.uRingShadowRadius.value = this._ringShadowRadius;
             this.uniforms.uRingShadowReach.value = this._ringShadowReach;
             this.uniforms.uRingShadowCenter.value.set(Number(this.data.x) || 0, -(Number(this.data.y) || 0));
+            if (img) {
+                // obraz ciała (BODY_IMAGE): pas cienia ringu w skali i miejscu obrazu
+                this.uniforms.uRingShadowRadius.value = this._ringShadowRadius * imgK;
+                this.uniforms.uRingShadowReach.value = this._ringShadowReach * imgK;
+                this.uniforms.uRingShadowCenter.value.set(Number(bodyX) || 0, -(Number(bodyY) || 0));
+            }
         }
         this._spin(dt);
         // Po przylocie skokiem — ustawienie tarczy z soczewki (_lensFace), inaczej orientacja gry.
@@ -1486,11 +1519,25 @@ class DirectMoon {
         const place = moonPlaceInto(_moonPlace, parentX, parentY, this.orbitAngle, orbitRadius);
         const mx = place.x;
         const my = place.y;
+        // Hak obrazu ciała (BODY_IMAGE — dema warpa): środek (ix, iy) i wielkość obrazu (mk) — wiersze `if (img)` nadpisują
+        // wynik zwykłej ścieżki; kierunek do słońca z prawdziwego środka (mx, my). Bez haka liczby bez zmian.
+        let ix = mx;
+        let iy = my;
+        let mk = 1;
+        const img = BODY_IMAGE.fn !== null && !lensOn && !!this.mesh
+            && BODY_IMAGE.fn('moon', String(this.tune?.id || 'moon'), mx, my, moonBodyRadius(this.tune, parentR, this.isRingAnchored), _bodyImg) === true;
+        const imgShadow = img ? _bodyImg.shadow : 1;
+        if (img) {
+            ix = _bodyImg.x;
+            iy = _bodyImg.y;
+            mk = Math.max(1e-6, _bodyImg.k);
+        }
         // pochylona kamera (`?izo=` — tiltBodyPlace): księżyc tła w płaszczyźnie gry, kamerą gry
         const z = this.isRingAnchored || tiltBodiesOn(cam)
             ? RING_PLANET_VISUAL_Z
             : (Number(this.tune?.z ?? MOON_TUNE.z) || MOON_TUNE.z);
         this.group.position.set(mx, -my, z);
+        if (img) this.group.position.set(ix, -iy, z);
 
         if (this.mesh) {
             // Słońce księżyca w płaszczyźnie gry, jak planet (moonSurface.tsl.js: dzień i zmrok świateł nocnych
@@ -1499,8 +1546,10 @@ class DirectMoon {
             // promień bryły (src/data/moonBodies.js — ten sam liczy gra: zwolnienie skoku przy mijanym księżycu)
             const scale = moonBodyRadius(this.tune, parentR, this.isRingAnchored);
             this.mesh.scale.set(scale, scale, scale);
+            if (img) this.mesh.scale.multiplyScalar(mk);
             // Z głębokością (księżyc tła — tam, gdzie go widać); w soczewce tarczę zgłasza _lensPlace.
-            if (!lensOn && typeof Core3D.pushShaftDiscWorld === 'function') Core3D.pushShaftDiscWorld(mx, my, scale, 1, z);
+            if (!lensOn && !img && typeof Core3D.pushShaftDiscWorld === 'function') Core3D.pushShaftDiscWorld(mx, my, scale, 1, z);
+            if (img && typeof Core3D.pushShaftDiscWorld === 'function') Core3D.pushShaftDiscWorld(ix, iy, scale * mk, imgShadow, z);
             this._spinAngle = (this._spinAngle + this.spinSpeed * Math.max(0, Number(dt) || 0)) % TAU;
             // Skok gracza: kadr i rozstawienie robi soczewka świata (applyWarpWorldLens).
             if (lensOn) { this._lensPrepare(mx, my, z, scale); return; }
@@ -1508,14 +1557,17 @@ class DirectMoon {
             this.mesh.rotation.set(0, this._spinAngle, 0);
             if (this.halo) {
                 this.halo.scale.set(scale, scale, scale);
+                if (img) this.halo.scale.multiplyScalar(mk);
                 if (RenderWorld.sun) {
                     this.halo.material.uniforms.sunPosition.value.set(RenderWorld.sun.x, -RenderWorld.sun.y, z);
+                    // obraz ciała (BODY_IMAGE): słońce przesunięte razem z obrazem — kierunek prawdziwy
+                    if (img) this.halo.material.uniforms.sunPosition.value.set(RenderWorld.sun.x + (ix - mx), -(RenderWorld.sun.y + (iy - my)), z);
                 }
             }
             // Księżyc nie ma własnego cullingu (frustum robi three), więc flagę
             // warstw liczymy osobno — z promieniem poświaty i szerokim marginesem.
             if (typeof Core3D.markPlanetLayersActive === 'function'
-                && isBodyLikelyOnScreen(mx, my, z, scale * MOON_HALO_DEFAULTS.size, this.isRingAnchored, cam)) {
+                && isBodyLikelyOnScreen(ix, iy, z, scale * mk * MOON_HALO_DEFAULTS.size, this.isRingAnchored, cam)) {
                 Core3D.markPlanetLayersActive(this.isRingAnchored, true);
             }
         } else if (typeof Core3D.markPlanetLayersActive === 'function') {
@@ -1878,11 +1930,18 @@ class DirectSun {
             this._lensPrepare(gx, gy, R);
         } else {
             if (this._lensed) this._lensRestore();
-            if (tiltBodiesOn(cam) && cameraTilt(cam)) this._placeTilt(gx, gy, R, cam);
-            else this._place(gx, gy, R);
+            // Hak obrazu ciała (BODY_IMAGE — dema warpa): kula i korona w obrazie; światło słońca z prawdziwego środka.
+            let ix = gx, iy = gy, iR = R;
+            if (BODY_IMAGE.fn !== null && BODY_IMAGE.fn('sun', 'sun', gx, gy, R, _bodyImg) === true) {
+                ix = _bodyImg.x;
+                iy = _bodyImg.y;
+                iR = R * Math.max(1e-6, _bodyImg.k);
+            }
+            if (tiltBodiesOn(cam) && cameraTilt(cam)) this._placeTilt(ix, iy, iR, cam);
+            else this._place(ix, iy, iR);
             // Pass ring-planet ma pracę, gdy tarcza albo korona jest w kadrze. W soczewce — _lensPlace.
             if (typeof Core3D.markPlanetLayersActive === 'function'
-                && isBodyLikelyOnScreen(gx, gy, 0, R * SUN_CORONA.outer, true, cam)) {
+                && isBodyLikelyOnScreen(ix, iy, 0, iR * SUN_CORONA.outer, true, cam)) {
                 Core3D.markPlanetLayersActive(true, true);
             }
         }

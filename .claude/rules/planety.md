@@ -108,6 +108,13 @@ paths:
   `_fitPlant` — `applyLook` + `attachRing` przy przełączeniu K, ~0,5 s CPU raz). Skala przed pierwszą klatką
   (budowa na ekranie ładowania) — z pochylenia w adresie strony (`ringPlanetTiltFitDefault`).
 
+- HAK OBRAZU CIAŁA `BODY_IMAGE` (`planet3d.assets.js`, 2026-12-04 — dema warpa w rzucie izometrycznym, soczewka osiowa
+  `src/3d/warp/axialLens.js`; gra go nie ustawia): `BODY_IMAGE.fn(kind, id, x, y, r, out)` dla planet, księżyców z bryłą
+  i słońca (r — promień RYSOWANEJ kuli, planeta z ringiem × `ringPlanetTiltFit`) → true i `out.x / y` (środek obrazu),
+  `out.k` (promień obrazu / prawdziwy), `out.shadow` (siła smugi cienia); wtedy położenie, wielkość, culling, tarcza
+  w masce słońca i pas cienia ringu idą z obrazu, a kierunek do słońca zostaje prawdziwy (słońce w uniformach przesunięte
+  razem z obrazem). `fn` = null — kod i liczby bez zmian. Małe ciała haka nie mają.
+
 - `initPlanets3D(planets, SUN)` — inicjalizacja.
 
 - `updatePlanets3D(dt, cam)` — aktualizacja. W skoku gracza ciała rozstawia soczewka świata (`applyWarpWorldLens`, reguła `warp` — SOCZEWKA ŚWIATA); planeta z ringiem „Halo” publikuje przy tym slot ringu (`warpRingLensSlot` → `WARP_RING_LENS`: obraz, skala, obrót przelotu — ring jedzie z planetą, reguła `ring-halo`), poza soczewką `on = false`. Planeta, do której gracz przyleciał skokiem, zostaje z ustawieniem tarczy z soczewki (`DirectPlanet._lensFace` — pasy do kierunku przylotu, bez obrotu przy końcu soczewki); zwykła klatka orientuje bryłę przez `_orient(null, this._lensFace)` — nowa ścieżka orientacji planety też je składa.

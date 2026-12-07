@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Warp — kilwater Gemini na silniku gry</title>
+<base href="/">
+<link rel="icon" href="data:,">
+<style>
+  :root { --ink: #d9e4ea; --muted: #7f929c; --line: #9fc6d626; --panel: #060c12e0; --accent: #7fc4ff; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; color: var(--ink); font: 12px/1.4 "Segoe UI", system-ui, sans-serif; }
+  #webgl-layer { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  #panel { position: fixed; right: 12px; top: 12px; z-index: 40; width: 236px; padding: 9px 11px 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; max-height: calc(100vh - 24px); overflow-y: auto; }
+  #panel h1 { font-size: 12px; margin: 0; letter-spacing: .1em; text-transform: uppercase; }
+  #status { color: var(--muted); font: 11px ui-monospace, Consolas, monospace; margin: 3px 0 2px; min-height: 15px; }
+  #panel h2 { font-size: 10px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 10px 0 5px; font-weight: 600; }
+  .btns { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+  .btns.four { grid-template-columns: 1fr 1fr 1fr 1fr; }
+  button { background: #0d1822; color: var(--ink); border: 1px solid #2a4252; border-radius: 4px; padding: 4px 6px; font: inherit; cursor: pointer; text-align: left; }
+  .four button { text-align: center; padding: 4px 2px; font: 11px ui-monospace, Consolas, monospace; }
+  button:hover { border-color: var(--accent); }
+  button.on { background: #10222c; border-color: var(--accent); color: #fff; }
+  button kbd { float: right; color: var(--muted); font: 10px ui-monospace, Consolas, monospace; }
+  #b-auto { width: 100%; margin-bottom: 4px; }
+  #b-skok { width: 100%; margin-top: 10px; text-align: center; padding: 6px; border-color: #3f6a86; }
+  #b-tempo { width: 100%; margin-top: 4px; }
+  #b-nar { width: 100%; margin-top: 4px; }
+  .btns.three { grid-template-columns: 1fr 1fr 1.25fr; margin-top: 4px; }
+  .btns.three button { text-align: center; padding: 4px 2px; }
+  .hint { color: var(--muted); font-size: 10.5px; line-height: 1.35; margin: 4px 0 2px; }
+  .hint .s2only { display: inline; }
+  body:not(.s2) .hint .s2only { display: none; }
+  #ladowanie { display: grid; gap: 2px; }
+  #ladowanie label { display: flex; align-items: center; gap: 6px; cursor: pointer; padding: 1px 2px; border-radius: 3px; }
+  #ladowanie label:hover { background: #10222c; }
+  #ladowanie input { margin: 0; accent-color: var(--accent); }
+  #ladowanie .sub { color: var(--muted); font-size: 10px; text-transform: uppercase; letter-spacing: .06em; margin: 6px 0 1px; }
+  #b-podglad { width: 100%; margin-top: 5px; }
+  #b-wir { width: 100%; margin-top: 4px; }
+  body:not(.s2) #b-podglad.s1only { display: block; }
+  #b-gra { text-align: left; }
+  #b-panel { position: fixed; right: 12px; bottom: 12px; z-index: 41; opacity: .55; }
+  #errors { position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%); z-index: 60; max-width: 60vw; max-height: 40vh; overflow: auto; padding: 8px; background: #2a0b0bee; border: 1px solid #a33; border-radius: 6px; font: 11px ui-monospace, monospace; white-space: pre-wrap; display: none; }
+  #loading { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 70; padding: 12px 18px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
+  #nogpu { position: fixed; inset: 0; z-index: 80; display: none; align-items: center; justify-content: center; background: #000000f2; font-size: 15px; text-align: center; }
+  body.clean #panel { display: none; }
+  body.s2 .s1only { display: none; }
+  body:not(.s2) .s2only { display: none; }
+  .btns.wide { grid-template-columns: 1fr; }
+</style>
+</head>
+<body>
+<canvas id="webgl-layer"></canvas>
+<div id="loading">Ładowanie Atlasa i shaderów…</div>
+<div id="errors"></div>
+<div id="nogpu"><div>Demo wymaga przeglądarki z WebGPU.<br><span id="nogpu-detail" style="color:#7f929c"></span></div></div>
+<div id="panel">
+  <h1>Warp · kilwater Gemini</h1>
+  <div id="status"></div>
+
+  <h2>Scena</h2>
+  <div class="btns wide">
+    <button id="b-s1">Skok gracza</button>
+    <button id="b-s2">Przyloty i odloty obok</button>
+  </div>
+
+  <div class="s1only">
+  <h2>Kierunek lotu</h2>
+  <button id="b-auto" class="on">Pętla automatyczna</button>
+  <div class="btns four" id="kierunki"></div>
+  </div>
+
+  <div class="s2only">
+  <h2>Jednostki</h2>
+  <div class="btns">
+    <button id="b-przylot">Przylot teraz</button>
+    <button id="b-odlot">Odlot teraz</button>
+    <button id="b-fala">Fala 3</button>
+    <button id="b-kj" class="on">Kilwater: wł.</button>
+    <button id="b-flota">Flota 60 vs 60</button>
+    <button id="b-odlot-floty">Odlot floty</button>
+  </div>
+  </div>
+
+  <h2>Kilwater — szerokość fali</h2>
+  <div class="btns four" id="szerokosci"></div>
+  <button id="b-nar" class="on">Narastanie od statku: wł.</button>
+
+  <h2>Ładowanie — łącz efekty</h2>
+  <div id="ladowanie"></div>
+  <button id="b-podglad" class="s1only">Ładowanie w pętli (bez skoku): wył.</button>
+  <button id="b-wir" class="on">Wir odlotu: stojący 3D</button>
+
+  <h2>Kamera</h2>
+  <div class="btns">
+    <button id="b-tilt" class="on">Pochylona 40°<kbd>K</kbd></button>
+    <button id="b-top">Z góry<kbd>K</kbd></button>
+  </div>
+  <div class="btns three zoom">
+    <button id="b-zoom-">− Oddal</button>
+    <button id="b-zoom+">+ Przybliż</button>
+    <button id="b-zoom-0">Środek · 1,0×</button>
+  </div>
+  <div class="hint">Kółko myszy — zoom do kursora<span class="s2only"> · przeciągnij — przesuń kadr · podwójne kliknięcie — środek</span> · klawisze + / − / 0</div>
+  <button id="b-tempo">Tempo: 1,0×</button>
+
+  <div class="s1only">
+  <h2>Skok</h2>
+  <button id="b-gra" class="on" style="width:100%">Wejście i wyjście z gry: wł.</button>
+
+  <button id="b-skok">Skocz teraz<kbd>Spacja</kbd></button>
+  </div>
+</div>
+<button id="b-panel">Panel<kbd>H</kbd></button>
+<script type="module" src="/dema/warp-kilwater-gemini/scena.js"></script>
+</body>
+</html>

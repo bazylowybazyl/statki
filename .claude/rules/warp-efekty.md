@@ -8,6 +8,13 @@ paths:
   - "src/3d/warp/sparkRecipes.js"
   - "src/3d/warp/arrivals.js"
   - "tests/warpSparks.test.mjs"
+  - "src/3d/warp/wakeFx.js"
+  - "src/3d/warp/axialLens.js"
+  - "tests/warpWakeFx.test.mjs"
+  - "tests/warpAxialLens.test.mjs"
+  - "dema/warp-kilwater.*"
+  - "dema/warp-iso/**"
+  - "scripts/webgpu/warp-kilwater-demo.mjs"
 ---
 
 # Warp: efekty boków kadru (W1–W3) i przylot / wylot „jak w Gwiezdnych Wojnach”
@@ -111,3 +118,59 @@ paths:
   CPU `sparkPositionCpu` zgodne z shaderem (wierzchołki bez rozgałęzień — oba tryby liczone, wybór maską; pułapka 39);
   drobina nie czyta stanu innych obiektów — „niewrażliwość” to zasada, nie strojenie. Test `tests/warpSparks.test.mjs`;
   zrzuty — sceny warpa jak wyżej (`--query warpDrobiny=0` — przed); fala piratów w grze: `?story=counter` (13 okrętów).
+
+## Warp „Kilwater” (demo, niewpięte)
+
+- CEL (2026-12-04): nowy efekt skoku gracza pod RZUT IZOMETRYCZNY — kamera ortho pochylona 40°, kadr BEZ obrotu (statek
+  leci w dowolną stronę ekranu, `cam.roll` = 0). Motyw 1 z 2 do porównania (motyw 2 — „Tunel”, `dema/warp-tunel.*`); po
+  wyborze użytkownika osobna sesja wdroży zwycięzcę. Stary warp gracza (soczewka O1 `worldLens.js`, „Nurt”, W1–W3 wyżej,
+  obrót kadru z `cameraRig.js`) powstał pod widok z góry z kursem w górę — NIE jest wzorem wyglądu, kodu ani zasad. Wiążą
+  oceny użytkownika: wszystko płynie wzdłuż kursu (bez zbiegania do punktu), tory ciał proste, kadłub czysty, refrakcja
+  z lekką mgłą (bez rysowanego obrysu), drobiny niewrażliwe, przylot = jedno zdarzenie, nowy moduł prosty.
+- SCENA `dema/warp-iso/scena.js` (napisana od zera, wspólna dla obu motywów — pliki sceny prowadzi sesja kilwateru):
+  z gry tylko Core3D z kamerą pochyloną, planety, księżyce, słońce i niebo (`planet3d.assets.js`), model Atlasa z Blendera
+  jako SAM OBRAZ (rekord partii modeli gry `ProxyModelFrame` + `drawStandalone`; bez kadłuba na belkach i `hexShips3D`, więc
+  bez strug dysz MAIN), fizyka skoku z `warpDrive.js` (plan przelotu, `warpSpeedFactor` z podłogą, zwolnienie przy ciałach,
+  rampa wyjścia z pędem) i napędy z `driveModes.js`. Własne: strona (DOM i styl buduje scena — HTML dema to `<base>`
+  + skrypt), pętla (fizyka w podkrokach ≤ 1/120 s z czasu klatki — poza renderu = stan statku), panel, HUD, kamera (postój —
+  kadr z kadłubem 30% wysokości; ładowanie — lekkie oddalenie; lot — 7,5% i wyprzedzenie 0,42 drogi do krawędzi wzdłuż
+  kursu; przylot — brzeg sylwetki celu na 0,8 drogi przed dziobem; sprężyny w logarytmie zoomu), trasy (Ziemia → Jowisz
+  z Marsem 75 tys. j. z boku, przelot nad Marsem, skok w próżni) i kierunek kursu na ekranie (CAŁY UKŁAD obrócony wokół
+  startu trasy; start i koniec liczone od brzegu SYLWETKI — kamera pochylona: kula ma koło o promieniu kuli, droga
+  wzdłuż kursu skraca się × |(dx, dy·cos)|). API: `startWarpIsoScene({ effect: { init(api), setFrame(fr) }, lens, groups,
+  hudLines, shipImage(fr, out) → dx, dy, dz, yaw, bank, pitch, flyby })`; rekord `fr` (poza, kurs, faza skoku `jump`,
+  prędkość, zwolnienie, kamera, ciała i `flyBodies`); zegar efektów `Core3D.fxNowMs` = zegar sceny, `Core3D.fxFrameKey`
+  = numer klatki sceny (krok `Core3D.fx` raz na KAŻDĄ klatkę sceny — także w harnessie, który liczy kilka klatek w jednym
+  zadaniu). Przechył / pochylenie obrazu statku — obrót siatki partii Atlasa wokół środka obrazu.
+- SOCZEWKA OSIOWA `src/3d/warp/axialLens.js` (czysta): układ kursu a (wzdłuż), l (w poprzek); obraz a' = F(a) =
+  sgn(a)·s·A·ln(1 + |a|/A), l' = s·l (STAŁA skala w poprzek — tory proste i równoległe do kursu, bez punktu zbiegu),
+  wielkość k = F'(a) (największa w trawersie; kMul 1 — tarcza zakrywa oś kursu tylko przy prawdziwym przelocie, więc ciało
+  na osi przechodzi POD statkiem). s 0,12 (Jowisz w trawersie ~36% wysokości kadru lotu), A 20 tys. j. (cel 3 mln j. przed
+  dziobem ~12 tys. j. obrazu — w kadrze). Udział β mieszany GEOMETRYCZNIE: a_β = a·(F(a)/a)^β, l_β = s^β·l, k_β = k^β —
+  przy mieszaniu liniowym położenia środek wracał wolniej niż promień i planeta startu odjeżdżała za kadr w ładowaniu.
+  Tryb przejścia ciała raz na przejście (RUCH — prawdziwy obraz w kadrze, liczone w px EKRANU, albo cel przy wyjściu;
+  WYNURZENIE / ZANURZENIE — reszta), KIESZEŃ KADŁUBA dla ciała startu (brzeg sylwetki obrazu ≥ pół kadłuba + 15% za
+  środkiem statku, nie więcej niż prawdziwy odstęp — ciągłe od pierwszej klatki), kropka ≥ 2 px × β, smuga cienia ciała
+  × (1 − β). β ≤ 1e-6 — `image` zwraca false (dokładnie obraz gry). Oś β (scena): ładowanie 0 → 0,9, kop → 1, wyjście
+  1 → 0 do chwili zatrzymania. Ciała przestawia HAK `BODY_IMAGE` w `planet3d.assets.js` (reguła `planety`).
+- KILWATER `src/3d/warp/wakeFx.js` (wszystko na płaszczyźnie gry, w układzie świata): ładowanie — 3 elipsy wydłużone
+  wzdłuż kursu zbiegają się do statku po kolei; kop — błysk przy rufie i JEDNA fala (koło) od statku; lot — V za rufą
+  (pół-kąt 26° → 14° z prędkością), ramiona = grzbiety refrakcji (DIST) z cienką, przerywaną poświatą (kreski płyną od
+  wierzchołka, gasną z odległością), między ramionami wydłużone pasma przepływu ku rufie, łuk spiętrzenia przed dziobem;
+  wyjście — wierzchołek V dogania statek (od 0,95 hl za rufą do 4 hl przed środkiem) i gaśnie w chwili zatrzymania razem
+  z błyskiem przy dziobie i małą falą; strugi — smugi wzdłuż kursu na trzech wysokościach (pod płaszczyzną ciemne
+  i wolniejsze, na niej, rzadkie nad statkiem bez testu głębi — przechodzą przed kadłubem). Trzy rysunki: refrakcja (DIST),
+  poświata (warstwa 0, z = −4, test głębi — kadłub ją zasłania) i strugi (2 siatki instancji). ZASADY: pole analityczne
+  (TSL `wakeField` = lustro CPU `wakeFieldCpu`, test bez fałd przy zoomie 0,02–0,6 i 1080 / 1440); amplituda każdego
+  grzbietu ≤ gMax · min(σ, ½ krzywizny) [px] / e^½ (σ ≥ 50 px przy 1080) — mała elipsa nie składa obrazu; spiętrzenie
+  przesuwa wzdłuż kursu (bez krzywizny); maska kadłuba w refrakcji i poświacie; refrakcja gaśnie przy krawędzi kadru;
+  przesunięcie DIST: osie gry → sceny → ekran (pion × cos). FAZY w OKRESACH wzoru (faza += prędkość obrazu / długość wzoru
+  · dt, limit 3 okresy / s), strugi w ROZPIĘTOŚCIACH zawijania z tempem skwantowanym do 1/256 (zawinięcie fazy co 256 bez
+  przeskoku, zmiana zoomu rozciąga wzór wokół statku) — nie świat × faza (przy zmianie zoomu wzór „ścigał się”).
+  Prędkość obrazu = |v| · ((1 − β) + β·s). Losowość `fxRandom`, siatki w `Core3D.warmup`, krok `Core3D.addFxStep`.
+- PRZYCISKI: kierunek kursu (↑ → ↓ ↗), trasa, soczewka / świat prawdziwy, warstwy efektu (ładowanie, kop, kilwater,
+  spiętrzenie, wyjście, strugi, refrakcja, poświata), napęd Mk I–III, kamera pochylona / z góry, kadr lotu / statek
+  w środku, skocz teraz, pętla, pauza, ×0,25. Adres: `?trasa= ?kurs= ?naped= ?izo=0 ?soczewka=0 ?kadr=srodek ?clean=1
+  ?test=1`. Testy: `tests/warpAxialLens.test.mjs`, `tests/warpWakeFx.test.mjs`; zrzuty faz:
+  `node scripts/webgpu/warp-kilwater-demo.mjs --base http://localhost:<port> [--rozmiar 5120x1440] [--kursy …]
+  [--trasy …] [--kamery izo,gora] [--js "WakeFx.layers.mist = false"]` (→ `.tmp/warp-kilwater/`).
