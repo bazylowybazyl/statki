@@ -103,15 +103,20 @@ function scalGeometrie(gltfScene) {
   return { geo, trojkaty: nI / 3, bezKoloru: czesci.some((c) => !c.g.getAttribute('color')) };
 }
 
-/** Partia: siatka z `InstancedBufferGeometry` na geometrii modelu, rekord instancji o pojemności `cap`. */
-function utworzPartie(baza, cap, material, nazwa, bm) {
+/**
+ * Partia: siatka z `InstancedBufferGeometry` na geometrii modelu, rekord instancji o pojemności `cap`. `giecie` —
+ * elementy pierzei giętej (`lz-pz-…`): rekord dłuższy o `iBmC` = (κ, yF, 0, 0) — materiał `materialCcg(…, { giecie })`.
+ */
+function utworzPartie(baza, cap, material, nazwa, bm, giecie = false) {
+  const rek = giecie ? REKORD + 4 : REKORD;
   const ig = new THREE.InstancedBufferGeometry();
   for (const k of ['position', 'normal', 'color', 'uv']) ig.setAttribute(k, baza.getAttribute(k));
   ig.setIndex(baza.index);
-  const dane = new Float32Array(Math.max(2, cap) * REKORD);
-  const bufor = new THREE.InstancedInterleavedBuffer(dane, REKORD, 1);
+  const dane = new Float32Array(Math.max(2, cap) * rek);
+  const bufor = new THREE.InstancedInterleavedBuffer(dane, rek, 1);
   ig.setAttribute('iBmA', new THREE.InterleavedBufferAttribute(bufor, 4, 0));
   ig.setAttribute('iBmB', new THREE.InterleavedBufferAttribute(bufor, 4, 4));
+  if (giecie) ig.setAttribute('iBmC', new THREE.InterleavedBufferAttribute(bufor, 4, 8));
   ig.instanceCount = 0;
   const mesh = new THREE.Mesh(ig, material);
   mesh.name = nazwa;
@@ -119,7 +124,7 @@ function utworzPartie(baza, cap, material, nazwa, bm) {
   mesh.castShadow = true;
   mesh.receiveShadow = true;
   mesh.userData.bm = bm;
-  return { mesh, ig, dane, bufor, cap: Math.max(2, cap), n: 0 };
+  return { mesh, ig, dane, bufor, cap: Math.max(2, cap), n: 0, rek };
 }
 
 /**
@@ -162,7 +167,7 @@ export async function zbudujMiasto(ctx) {
   }
   // `ctx.uklad` — gotowy układ albo funkcja ({ lz }) → układ (plansza stref strony złożonej: `ukladPlanszy`, bez
   // celów; funkcja dostaje spis `lz` wczytany wyżej); inaczej układ z rekordu (i planu)
-  const uklad = typeof ctx.uklad === 'function' ? ctx.uklad({ lz }) : ctx.uklad || ukladMiasta(rekord, siege.targets, { kompleksy, zespoly, ccg, ...(lz ? { lz } : {}), ...(ctx.plan ? { plan: ctx.plan, kliny: ctx.kliny !== false } : {}) });
+  const uklad = typeof ctx.uklad === 'function' ? ctx.uklad({ lz }) : ctx.uklad || ukladMiasta(rekord, siege.targets, { kompleksy, zespoly, ccg, ...(lz ? { lz } : {}), ...(ctx.plan ? { plan: ctx.plan, kliny: ctx.kliny !== false, luki: ctx.luki !== false } : {}), poziomy: ctx.poziomy !== false && params.get('poziomy') !== '0' });
   if (uklad.lzUwaga) { uwaga(uklad.lzUwaga); lz = null; }
   if (lz) {
     const kat = kategorieLz(lz.modele);
@@ -208,14 +213,21 @@ export async function zbudujMiasto(ctx) {
     return p;
   };
   const modeleGeo = new Map();
+  // modele stawiane z gięciem (pozycje z `luk` — pierzeja gięta, `zabudowaLukow.js`): partia z rekordem `iBmC`
+  const gietePliki = new Set();
+  for (const p of uklad.pozycje) if (p.luk && p.rodzaj === 'lz') gietePliki.add(p.model);
   for (const n of nazwy) {
     const { raport, gltf } = wczytane.get(n);
     const { geo, trojkaty, bezKoloru } = scalGeometrie(gltf.scene);
     const zCcg = zTekstur(n);
     if (bezKoloru && !zCcg) uwaga(`${n}: część siatek bez COLOR_0`);
     // wieża / budowla generatora (`ccg-…`, `lz-…`): własny materiał z tekstur (materiał na model), paleta 0 (tabele nieużywane)
+    // `material` — zawsze materiał PROSTEJ partii (moduły lotu klonują go dla własnych rekordów); partia gięta rysuje się
+    // wariantem `materialGiety` (rekord z `iBmC`)
+    const giecie = zCcg && gietePliki.has(n);
     const material = zCcg ? materialCcg(mat.U, n, raport, wczytane.get(n).tekstury, { partia: true }) : mat.partia;
-    modeleGeo.set(n, { geo, trojkaty, raport, material, paleta: zCcg ? 0 : paletaDla(raport, n) });
+    const materialGiety = giecie ? materialCcg(mat.U, n, raport, wczytane.get(n).tekstury, { partia: true, giecie: true }) : null;
+    modeleGeo.set(n, { geo, trojkaty, raport, material, materialGiety, paleta: zCcg ? 0 : paletaDla(raport, n), giecie });
   }
   const paletaMorza = palety.length;
   palety.push({ klucz: 'morze', modele: [], styl: 'morze' });
@@ -236,7 +248,7 @@ export async function zbudujMiasto(ctx) {
   for (const [plik, idx] of partiaPliku) {
     const g = modeleGeo.get(plik);
     const bm = { od: 0, n: 0, paleta: g.paleta, odSwiata: new THREE.Matrix4() };
-    const pa = utworzPartie(g.geo, idx.length, g.material, `partia ${plik}`, bm);
+    const pa = utworzPartie(g.geo, idx.length, g.giecie ? g.materialGiety : g.material, `partia ${plik}${g.giecie ? ' (gięta)' : ''}`, bm, g.giecie);
     pa.nazwa = plik; pa.trojkaty = g.trojkaty;
     // umowa 1.2 (osiedla z polem `wieze`): flaga w rekordzie — numer wieży z COLOR_0.A w materiale
     pa.umowa = flagaUmowy(uklad.pozycje[idx[0]].rodzaj, g.raport);
@@ -340,45 +352,58 @@ export async function zbudujMiasto(ctx) {
 
   // ------------------------------------------------------------------------------------------------ okno i stany
 
-  const zapiszRekord = (pa, k, x, y, obrot, ziarno, stan, wys, umowa) => {
-    const o = k * REKORD, d = pa.dane;
+  const zapiszRekord = (pa, k, x, y, obrot, ziarno, stan, wys, umowa, luk = null) => {
+    const o = k * pa.rek, d = pa.dane;
     d[o] = x; d[o + 1] = y; d[o + 2] = Math.cos(obrot); d[o + 3] = Math.sin(obrot);
     d[o + 4] = ziarno; d[o + 5] = stan; d[o + 6] = wys; d[o + 7] = umowa;
+    if (pa.rek > REKORD) { d[o + 8] = luk ? luk.kappa : 0; d[o + 9] = luk ? luk.yF : 0; d[o + 10] = 0; d[o + 11] = 0; }
   };
   const listaLamp = [];
   let liczbaLamp = 0;
+  // Pozycje schowane (lot Bellatorem, etap 2: budynek obudzony w solverze wokseli rysują woksele, nie instancja GLB).
+  const ukryte = new Uint8Array(uklad.pozycje.length);
+  // AGENT: zmiana `ukryte` tylko znaczy okno do przeliczenia (raz, w najbliższej `klatka` — przed rysunkiem tej samej
+  // klatki). Wypełnienie to przebieg po wszystkich pozycjach i pełna wysyłka buforów wszystkich partii: przy taranie
+  // z dopalaczem kilkanaście pobudek i wyparć w jednym kroku dawało kilkanaście wypełnień pod rząd (przestój ~220 ms).
+  let oknoBrudne = false;
+  // Po każdym wypełnieniu okna: (cx, cy, R) — moduły rysujące to, co jest POZA oknem (lot Bellatorem: dalekie miasto
+  // z atlasu skóry, `dema/miasto-lot/dalekieMiasto.js`)
+  const poOknie = [];
   /** Instancje w oknie wokół (cx, cy), lampy stojących celów w oknie. */
   function wypelnijOkno(cx, cy) {
+    oknoBrudne = false;
     okno.x = cx; okno.y = cy;
     const R2 = okno.R * okno.R;
     for (const pa of partie) pa.n = 0;
     const P = uklad.pozycje;
     for (let i = 0; i < P.length; i++) {
       const k = partiaPozycji[i];
-      if (k < 0) continue;
+      if (k < 0 || ukryte[i]) continue;
       const p = P[i];
       const dx = p.x - cx, dy = p.y - cy;
       if (dx * dx + dy * dy > R2) continue;
       const pa = partie[k];
-      zapiszRekord(pa, pa.n++, p.x, p.y, p.obrot, p.ziarno, stanPozycji[i], p.k, pa.umowa);
+      zapiszRekord(pa, pa.n++, p.x, p.y, p.obrot, p.ziarno, stanPozycji[i], p.k, pa.umowa, p.luk);
     }
     for (const pa of partie) { pa.ig.instanceCount = pa.n; pa.bufor.needsUpdate = true; }
     listaLamp.length = 0;
     for (const c of cele) {
       const d = Math.hypot(c.x - cx, c.y - cy) - c.r;
-      c.widoczny = d < okno.R;
+      // `okno.celeZawsze` (lot Bellatorem: dalekie miasto) — cele rysują się i poza oknem (kilka siatek), lampy tylko w oknie
+      c.widoczny = d < okno.R || okno.celeZawsze === true;
       zapiszRekord(c.pa, 0, c.x, c.y, c.obrot, ((c.id * 0.6180339) % 1), c.stan, 1, -1);      // −1: cel (bez odcienia z ziarna)
       c.pa.n = c.widoczny ? 1 : 0;
       c.pa.ig.instanceCount = c.pa.n;
       c.pa.bufor.needsUpdate = true;
       c.bm.n = 0;
-      if (c.widoczny && c.stan < 2) listaLamp.push(c);
+      if (d < okno.R && c.stan < 2) listaLamp.push(c);
     }
     liczbaLamp = wpiszLampy(mat.U, listaLamp);
     for (const c of listaLamp) wpiszPozycjeLamp(mat.U, c, c.swiatOdBudynku);
     if (grunt) grunt.userData.bm.n = liczbaLamp;
     if (morze) morze.userData.bm.n = liczbaLamp;
     if (aleje) { aleje.userData.bm.n = liczbaLamp; aleje.userData.okno(cx, cy, okno.R); }
+    for (const f of poOknie) f(cx, cy, okno.R);
   }
 
   /** Promień okna zabudowy [m] (kadr przeglądu — większy); przeliczenie przy najbliższej `klatka`. */
@@ -389,10 +414,16 @@ export async function zbudujMiasto(ctx) {
     okno.R = r; okno.x = NaN; okno.y = NaN;
   }
 
-  /** Okno idzie za kamerą (krata `KRATA_OKNA`). Zwraca true, gdy przeliczone (mapa cienia do odświeżenia). */
+  /**
+   * Okno idzie za kamerą (krata `KRATA_OKNA`). Zwraca true, gdy okno się przesunęło (mapa cienia do odświeżenia); zmiana
+   * schowanych pozycji (`ukryj`) przelicza okno w miejscu, bez przesunięcia.
+   */
   function klatka(celX, celY) {
     const dx = celX - okno.x, dy = celY - okno.y;
-    if (Number.isFinite(okno.x) && dx * dx + dy * dy < PRZESUW_OKNA * PRZESUW_OKNA) return false;
+    if (Number.isFinite(okno.x) && dx * dx + dy * dy < PRZESUW_OKNA * PRZESUW_OKNA) {
+      if (oknoBrudne) wypelnijOkno(okno.x, okno.y);
+      return false;
+    }
     wypelnijOkno(Math.round(celX / KRATA_OKNA) * KRATA_OKNA, Math.round(celY / KRATA_OKNA) * KRATA_OKNA);
     return true;
   }
@@ -561,9 +592,24 @@ export async function zbudujMiasto(ctx) {
     return `baterie ${o.batteries[0]}/${o.batteries[1]} · osłony ${o.shields[0]}/${o.shields[1]} · bazy ${o.bases[0]}/${o.bases[1]} · desant ${o.landingOpen ? 'OTWARTY' : 'zamknięty'}`;
   }
 
+  /**
+   * Lot Bellatorem, etap 2: pozycja `i` układu schowana (true) albo z powrotem (false) — instancja znika z partii przy
+   * przeliczeniu okna w najbliższej `klatka` (przed rysunkiem tej samej klatki, razem z wokselami).
+   */
+  function ukryj(i, tak = true) {
+    const v = tak ? 1 : 0;
+    if (ukryte[i] === v) return;
+    ukryte[i] = v;
+    oknoBrudne = true;          // przeliczenie raz, w najbliższej `klatka` (AGENT przy `oknoBrudne`)
+  }
+  /** Plik modelu pozycji układu (partia klocków) albo null. */
+  const plikPozycji = (i) => (partiaPozycji[i] >= 0 ? partie[partiaPozycji[i]].nazwa : null);
+
   return {
     zestaw, styl, rekord, uklad, okno, grupa, grunt, morze, aleje, partie, cele, miejsca, palety,
     klatka, wypelnijOkno, ustawOkno, przeglad: PRZEGLAD, trafienie, odbuduj, seria, wymusInstancje, stats, opisObrony,
-    celWgId, promienRodzaju: PROMIEN_RODZAJU, rodzaje: RODZAJE_KLOCKOW
+    celWgId, promienRodzaju: PROMIEN_RODZAJU, rodzaje: RODZAJE_KLOCKOW,
+    // lot Bellatorem, etap 2 (zniszczenia na wokselach): modele (geometria, raport, materiał, tekstury), plik pozycji, chowanie instancji
+    modele: modeleGeo, tekstury: (n) => wczytane.get(n)?.tekstury ?? null, plikPozycji, ukryj, czyUkryta: (i) => ukryte[i] === 1, poOknie
   };
 }

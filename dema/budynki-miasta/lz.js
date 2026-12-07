@@ -12,8 +12,13 @@ export const KATALOG_LZ = '/dema/budynki-miasta/lz';
 export const KATALOG_CCG = '/dema/budynki-miasta/ccg';
 /** Katalog modelu z prefiksu nazwy: `lz-…` → `lz/`, reszta (`ccg-…`) → `ccg/`. */
 export const katalogModelu = (nazwa) => (String(nazwa).startsWith('lz-') ? KATALOG_LZ : KATALOG_CCG);
-/** Rodzaje i rozmiary (oczka [u, v]) dozwolone w umowie `ccg-2`. */
-export const RODZAJE_LZ = Object.freeze({ kwartal: ['1,1'], landmark: ['1,1'], megabudynek: ['2,1', '2,2'], centrum: ['2,2'] });
+/**
+ * Rodzaje i rozmiary (oczka [u, v]) dozwolone w umowie `ccg-2`. `pierzeja` — element PIERZEI GIĘTEJ (zabudowa łukami,
+ * `src/game/cityPlan/zabudowaLukow.js`): poza siatką oczek ([0, 0]), wpis ma `luk` { yF, xMin, xMax } i `klasa` n / w / h.
+ */
+export const RODZAJE_LZ = Object.freeze({ kwartal: ['1,1'], landmark: ['1,1'], megabudynek: ['2,1', '2,2'], centrum: ['2,2'], pierzeja: ['0,0'] });
+/** Klasy wysokości elementów pierzei: n — kamienice niskie, w — wysokie (z trzonem z ekranami), h — wieże, m — megaramiona (poziom MEGA). */
+export const KLASY_PIERZEI = Object.freeze(['n', 'w', 'h', 'm']);
 
 /**
  * Sprawdza spis: { modele: [wpisy poprawne], bledy: [teksty] }. Wpis poprawny: nazwa `lz-…` (litery, cyfry, „-”),
@@ -35,6 +40,13 @@ export function sprawdzSpisLz(spis) {
     if (!RODZAJE_LZ[m.rodzaj]) { bledy.push(`${n}: rodzaj „${m.rodzaj}” spoza umowy`); continue; }
     if (!oczka || !RODZAJE_LZ[m.rodzaj].includes(oczka.join(','))) { bledy.push(`${n}: oczka ${JSON.stringify(m.oczka)} nie dla rodzaju ${m.rodzaj}`); continue; }
     if (!rzut || !(rzut[0] > 0 && rzut[1] > 0)) { bledy.push(`${n}: zły rzut ${JSON.stringify(m.rzut)}`); continue; }
+    if (m.rodzaj === 'pierzeja') {
+      const l = m.luk;
+      if (!l || !(Number(l.xMax) > Number(l.xMin)) || !Number.isFinite(Number(l.yF)) || !KLASY_PIERZEI.includes(m.klasa)) { bledy.push(`${n}: element pierzei bez poprawnego \`luk\` / \`klasa\``); continue; }
+      nazwy.add(n);
+      modele.push({ nazwa: n, rodzaj: m.rodzaj, oczka, rzut, wysokosc: Number(m.wysokosc) || 0, trojkaty: Number(m.trojkaty) || 0, klasa: m.klasa, luk: { yF: Number(l.yF), xMin: Number(l.xMin), xMax: Number(l.xMax) } });
+      continue;
+    }
     if (rzut[0] > oczka[0] * 250 || rzut[1] > oczka[1] * 180) { bledy.push(`${n}: rzut ${rzut.join(' × ')} większy niż ${oczka[0]} × ${oczka[1]} oczek`); continue; }
     nazwy.add(n);
     modele.push({ nazwa: n, rodzaj: m.rodzaj, oczka, rzut, wysokosc: Number(m.wysokosc) || 0, trojkaty: Number(m.trojkaty) || 0 });

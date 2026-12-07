@@ -356,6 +356,29 @@ bez zmian (`?ccg=` działa jak dotąd; razem z `?lz=1` — pominięte).
   30 MB). Znane: w płaskich, bardzo ciemnych polach emisji koder BC7 gubi do 1 poziomu w kanale (nocą do ~6 / 255
   w jednym kanale na ciemnych ekranach) — do poprawy w `bcn.py` (blok jednobarwny z interpolacją końców).
 
+## Pierzeja gięta (`lz`, rodzaj `pierzeja`, 2026-12-06)
+
+Budynki GIĘTE po łuku (zabudowa łukami — strefy przy rondach, węzłach i placu miasta, każda strefa planszy kształtów;
+algorytm `src/game/cityPlan/zabudowaLukow.js`, reguła `plan-miasta`; strona i panel — reguła `grunt-miasta`).
+
+- **Element** = PROSTY szereg kamienic z kupionego generatora (`lz-pz-<L>-<klasa>`: L 24 / 32 / 44 / 60 / 80 m frontu
+  kamienic, klasa `n` 4–8 pięter, `w` 8–14 z trzonem z ekranami, `h` pary smukłych wież 22–40 pięter, L 32 / 44 / 60),
+  wypieczony bez płyty kwartału, z jednym cokołem sklepów pod całym szeregiem i bryłą pociętą pionowo co 4 m.
+  Układ: X wzdłuż frontu, front = najmniejsze Y (−Y patrzy na ulicę), początek = środek rzutu na gruncie.
+- **Umowa** (dodatek do `ccg-2`): wpis spisu `{ nazwa, rodzaj: 'pierzeja', oczka: [0, 0], rzut: [dl, gl], klasa: 'n' | 'w'
+  | 'h', luk: { yF, xMin, xMax } }` — `yF` y frontu, `xMin…xMax` zasięg wzdłuż frontu (z cokołem); JSON modelu dodatkowo
+  `luk: 1`, `ciecie`, `front`, `xMin`, `xMax`. `sprawdzSpisLz` przyjmuje element tylko z poprawnym `luk` i `klasa`;
+  `kategorieLz` go pomija (kategorie siatki), katalog elementów daje `katalogPierzei` (`uklad.js`).
+- **Pozycja** w układzie: `rodzaj: 'lz'`, `lz: 'pierzeja'`, `model`, `rzut`, `luk: { kappa, yF, xMin, xMax }` — (x, y, obrot)
+  jak zwykła instancja (środek prostego rzutu, kierunek osi X), `kappa` — krzywizna gięcia [1/m] (> 0: środek łuku po
+  stronie budynku). Obrót bez losowego π (front zawsze na ulicę).
+- **Obraz**: `materialCcg(U, n, raport, tekstury, { partia: true, giecie: true })` — wygięcie w `positionNode` przed
+  obrotem instancji (wzór `giecieBudynkow.js`, normalne obrócone o κ·x); partia giętego modelu ma rekord 12 liczb
+  (`iBmC` = κ, yF, 0, 0), `miasto.modele.get(plik).material` zostaje materiałem PROSTEJ partii, wariant gięty —
+  `materialGiety`. Zniszczenia wokselowe (`dema/miasto-lot/zniszczenia.js`) i dalekie miasto pomijają elementy gięte
+  (szablon z prostej siatki — do zrobienia na wygiętej siatce pozycji).
+- **Zestaw 2026-12-06**: 13 elementów, 200–1900 trójkątów, tekstury 1024² (ORM 512²), KTX2 13,2 MB na dysku, 30 MB na GPU.
+
 ## Modele
 
 | Plik | Rodzaj | Uwagi |

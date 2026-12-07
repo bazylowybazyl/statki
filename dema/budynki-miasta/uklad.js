@@ -115,6 +115,67 @@ export const STYLE_UKLADU = Object.freeze({
 
 import { osSiatki, ZAPAS_NABRZEZNEJ } from '../../src/game/cityPlan/siatkaMiasta.js';
 import { zabudujStrefe, KATALOG_STREF } from '../../src/game/cityPlan/zabudowaStrefy.js';
+import { zabudujStrefeLukami } from '../../src/game/cityPlan/zabudowaLukow.js';
+import { ramkaKsztaltu } from '../../src/game/cityPlan/ksztalty.js';
+import { POZIOMY_ZABUDOWY, poziomMiejsca, parametryPoziomu, szablonKwartalu } from '../../src/game/cityPlan/poziomyZabudowy.js';
+
+/**
+ * PIERZEJA GIĘTA (zabudowa łukami, `src/game/cityPlan/zabudowaLukow.js`): elementy `pierzeja` ze spisu `lz` (umowa
+ * `ccg-2`, pole `luk`: { yF, xMin, xMax }, `klasa` n / w / h) → katalog { klocek, klasa, dl, gl, yF, xMin, xMax, idx }.
+ * Spis bez elementów → [] (zabudowa łukami wyłączona — strefy jak dotąd).
+ */
+export function katalogPierzei(modele) {
+  const out = [];
+  (Array.isArray(modele) ? modele : []).forEach((m, idx) => {
+    if (m?.rodzaj !== 'pierzeja' || !m.luk || !Array.isArray(m.rzut)) return;
+    out.push({ klocek: m.nazwa, klasa: m.klasa || 'n', dl: Number(m.rzut[0]), gl: Number(m.rzut[1]), yF: Number(m.luk.yF), xMin: Number(m.luk.xMin), xMax: Number(m.luk.xMax), idx });
+  });
+  return out.filter((e) => e.dl > 0 && e.gl > 0 && Number.isFinite(e.yF) && e.xMax > e.xMin);
+}
+/** Rekord pozycji elementu pierzei giętej z budynku `zabudujStrefeLukami` (bez losowego obrotu — front patrzy na ulicę). */
+function pozycjaPierzei(b, kat, ziarno, dzielnica, strefa) {
+  const hx = Math.round(b.x), hy = Math.round(b.y);
+  const e = kat.find((q) => q.klocek === b.klocek);
+  return {
+    rodzaj: 'lz', lz: 'pierzeja', model: b.klocek, odmiana: (e ? e.idx : 0) + 1, x: b.x, y: b.y, obrot: b.obrot,
+    ziarno: +h01(ziarno, 37, hx, hy).toFixed(5), r: Math.round(0.5 * Math.hypot(b.dl, b.gl)), dzielnica, k: 1,
+    rzut: [b.dl, b.gl], oczka: [0, 0], pierzeja: true, strefa, rola: b.rola, luk: b.luk
+  };
+}
+/** Rekord pozycji elementu z szablonu kwartału (układ oczka) postawionego w (cx, cy) z obrotem `ob`. */
+function pozycjaZSzablonu(q, cx, cy, ob, dzielnica, ziarno) {
+  const c = Math.cos(ob), s = Math.sin(ob);
+  const x = cx + q.x * c - q.y * s, y = cy + q.x * s + q.y * c;
+  const hx = Math.round(x), hy = Math.round(y);
+  return {
+    rodzaj: 'lz', lz: 'pierzeja', model: q.klocek, odmiana: (q.idx ?? 0) + 1, x: +x.toFixed(2), y: +y.toFixed(2), obrot: +(q.obrot + ob).toFixed(5),
+    ziarno: +h01(ziarno, 37, hx, hy).toFixed(5), r: Math.round(0.5 * Math.hypot(q.dl, q.gl)), dzielnica, k: 1,
+    rzut: [q.dl, q.gl], oczka: [0, 0], pierzeja: true, rola: q.rola, luk: q.luk
+  };
+}
+/** Czy strefa leży przy rondzie planu (ramka reszty bliżej środka ronda niż jego większa półoś + `zapas`). */
+export function strefaPrzyRondzie(ksztalt, ronda, zapas = 80) {
+  if (!ronda?.length) return false;
+  const r = ramkaKsztaltu(ksztalt);
+  for (const q of ronda) {
+    const dx = Math.max(r.x0 - q.x, 0, q.x - r.x1), dy = Math.max(r.y0 - q.y, 0, q.y - r.y1);
+    if (dx * dx + dy * dy < (Math.max(q.a, q.b) + zapas) ** 2) return true;
+  }
+  return false;
+}
+/**
+ * Czy strefa leży przy ŁUKU planu, po którym idzie zabudowa łukami: rondo (`strefaPrzyRondzie`), koło węzła
+ * wielopoziomowego (promień rzutu + pół autostrady + `zapas`) albo pierścień placu centralnego (droga placu + `zapas`).
+ */
+export function strefaPrzyLuku(ksztalt, plan, zapas = 80) {
+  if (strefaPrzyRondzie(ksztalt, plan?.ronda, zapas)) return true;
+  const r = ramkaKsztaltu(ksztalt);
+  const odl = (x, y) => Math.hypot(Math.max(r.x0 - x, 0, x - r.x1), Math.max(r.y0 - y, 0, y - r.y1));
+  for (const w of plan?.wezly || []) if (odl(w.x, w.y) < w.r + 45 + zapas) return true;
+  const pl = plan?.plac;
+  if (pl && Number.isFinite(pl.rDrogi) && odl(pl.x, pl.y) < pl.rDrogi + zapas) return true;
+  return false;
+}
 
 // ------------------------------------------------------------------------------------------------ hasze
 
@@ -658,6 +719,25 @@ export function ukladMiasta(miasto, cele = [], opcje = {}) {
     }
   }
 
+  // — POZIOMY ZABUDOWY (`opcje.poziomy !== false`, tryb `lz` ze spisem z elementami pierzei klas n i w; prośba
+  //   użytkownika 2026-12-06: „level 1 — niska, level 2 — średnia, level 3 — wysoka, level 4 — MEGA”): poziom miejsca
+  //   maleje od środka: MEGA 4 — centrum (koło placu planu do `rCentrum`, bez planu — kapitol + zapas zespołów) i śródmieście,
+  //   wysoka 3 — mieszkaniowa, średnia 2 — obrzeża do połowy pasa obrzeży (`rho` ≤ (pas + 1) / 2), niska 1 — skraj miasta. Pełne oczka poziomów 1–2 — kwartały z elementów (`szablonKwartalu`), budowle wielkie tylko
+  //   na poziomie 4 (`budowleLaczone`), strefy nieregularne — łuki z klasami poziomu (niżej)
+  const katPoziomow = opcje.lz && opcje.poziomy !== false ? katalogPierzei(opcje.lz.modele) : [];
+  const poziomyMiasta = katPoziomow.some((e) => e.klasa === 'n') && katPoziomow.some((e) => e.klasa === 'w') ? (() => {
+    const pl = opcje.plan?.plac;
+    const centrum = pl && Number.isFinite(pl.rCentrum) ? { x: pl.x, y: pl.y, r: pl.rCentrum }
+      : kapitol ? { x: kapitol.x, y: kapitol.y, r: kapitol.r + P.zespKapitol } : null;
+    const kw = KATALOG_STREF.find((q) => q.siatka);
+    const rhoSrednia = (P.pas + 1) / 2;
+    return {
+      centrum, rhoSrednia,
+      poziom: (x, y, dzId) => poziomMiejsca(dzielnice[dzId], x, y, { centrum, rhoSrednia }),
+      szablon: (lv, h) => szablonKwartalu(lv, h, katPoziomow, { dl: kw.dl, gl: kw.gl })
+    };
+  })() : null;
+
   // — siatka gęsta: ZABUDOWA ZASTĘPCZA działek budowli szczególnych (do czasu modeli z Blendera) — kwartał dzielnicy
   //   na każdym oczku działki poza węzłem, kosmodromem (płyta lądowisk), placem i parkiem (pozycja z polem
   //   `zastepczy` = rodzaj działki); PIERZEJE planu — kwartał dzielnicy na gnieździe wzdłuż drogi poza siatką
@@ -694,7 +774,14 @@ export function ukladMiasta(miasto, cele = [], opcje = {}) {
     // wieże w środku. Kwartał wchodzi tam, gdzie mieści się cały prostokąt, wieże kupionego generatora (`ccg`) —
     // przy `wiezeKlinow`; resztę strefy kryje płyta warstwy gruntu.
     const katalogStref = wiezeKlinow ? KATALOG_STREF : KATALOG_STREF.filter((k) => k.siatka);
-    liczby.strefy = { nieregularne: 0, budynki: 0, kwartaly: 0, wieze: 0 };
+    // ZABUDOWA ŁUKAMI (`opcje.luki !== false`, spis `lz` z elementami `pierzeja`): strefy PRZY RONDACH planu dostają pierzeję
+    // giętą po łuku ronda i zaokrąglonych narożnikach, pierścień wewnętrzny i wieże w środku (`zabudowaLukow.js`);
+    // pozostałe strefy nieregularne — jak dotąd (`zabudujStrefe`)
+    const pierzejeLuku = opcje.lz && opcje.luki !== false ? katalogPierzei(opcje.lz.modele) : [];
+    const wiezeLuku = wiezeKlinow ? KATALOG_STREF.filter((k) => !k.siatka) : [];
+    liczby.strefy = { nieregularne: 0, budynki: 0, kwartaly: 0, wieze: 0, luki: 0, giete: 0 };
+    // POZIOMY ZABUDOWY (`poziomyMiasta`): KAŻDA strefa nieregularna zabudowuje się łukami według poziomu swojego miejsca
+    // (klasy elementów z `POZIOMY_ZABUDOWY`, wieże tylko od poziomu wysokiego); bez poziomów — łuki tylko przy łukach planu
     for (const z of opcje.plan.strefyZabudowy || []) {
       if (z.regularna) continue;
       const dz = dzielnice[z.dzielnica] || dzielnice[0];
@@ -702,6 +789,29 @@ export function ukladMiasta(miasto, cele = [], opcje = {}) {
       // reszta strefy z planu (strefa ∩ komórki oczek bez kwartału; komórki oczek zabudowy zajmuje siatka)
       const reszta = z.reszta;
       if (!reszta) continue;
+      let lvStrefy = 0;
+      if (poziomyMiasta) { const rr = ramkaKsztaltu(reszta); lvStrefy = poziomyMiasta.poziom((rr.x0 + rr.x1) / 2, (rr.y0 + rr.y1) / 2, dz.id); }
+      if (pierzejeLuku.length && (lvStrefy || strefaPrzyLuku(reszta, opcje.plan))) {
+        const opcjeLuku = lvStrefy
+          ? { parametry: parametryPoziomu(lvStrefy), wieze: POZIOMY_ZABUDOWY[lvStrefy].wieze ? wiezeLuku : [] }
+          : { wieze: wiezeLuku };
+        const wl = zabudujStrefeLukami({ id: z.id, ksztalt: reszta }, { ziarno, pierzeje: pierzejeLuku, ...opcjeLuku, liczby: false });
+        liczby.strefy.nieregularne++; liczby.strefy.luki++;
+        if (lvStrefy) liczby.strefy.poziomy = (liczby.strefy.poziomy || 0) + 1;
+        for (const b of wl.budynki) {
+          const hx = Math.round(b.x), hy = Math.round(b.y);
+          if (b.luk) { pozycje.push(pozycjaPierzei(b, pierzejeLuku, ziarno, dz.id, z.id)); liczby.strefy.giete++; }
+          else {
+            pozycje.push({
+              rodzaj: 'ccg', odmiana: Number(/(\d+)$/.exec(b.klocek)?.[1]) || 1, x: b.x, y: b.y, obrot: +(b.obrot + (h01(ziarno, 82, hx, hy) < 0.5 ? 0 : Math.PI)).toFixed(5),
+              ziarno: +h01(ziarno, 83, hx, hy).toFixed(5), r: PROMIEN_RODZAJU.ccg, dzielnica: dz.id, k: 1, pierzeja: true, rola: b.rola
+            });
+            liczby.strefy.wieze++; liczby.wiezeKlinow++;
+          }
+          liczby.strefy.budynki++;
+        }
+        continue;
+      }
       const w = zabudujStrefe({ id: z.id, ksztalt: reszta }, { ziarno, katalog: katalogStref, liczby: false });
       liczby.strefy.nieregularne++;
       for (const b of w.budynki) {
@@ -803,7 +913,14 @@ export function ukladMiasta(miasto, cele = [], opcje = {}) {
     if (!kat.K.length) lzUwaga = 'tryb lz: w spisie brak modeli rodzaju kwartal [1, 1] — tryb wyłączony';
     else {
       lzAktywny = true;
-      pozycjeWynik = budowleLaczone(pozycje, kat, { ziarno, rot, ux, uy, vx, vy, OU, OV, mU, mV, tU: osU.t, tV: osV.t, dzielnice, kapitol, zespKapitol: P.zespKapitol, liczby });
+      pozycjeWynik = budowleLaczone(pozycje, kat, { ziarno, rot, ux, uy, vx, vy, OU, OV, mU, mV, tU: osU.t, tV: osV.t, dzielnice, kapitol, zespKapitol: P.zespKapitol, liczby, ...(poziomyMiasta ? { poziom: poziomyMiasta.poziom, szablon: poziomyMiasta.szablon } : {}) });
+      // elementy pierzei giętej (zabudowa łukami przy rondach) przechodzą bez zmian — tu tylko liczby
+      for (const p of pozycjeWynik) {
+        if (p.lz !== 'pierzeja') continue;
+        liczby.lz.razem++;
+        liczby.lz.rodzaje.pierzeja = (liczby.lz.rodzaje.pierzeja || 0) + 1;
+        liczby.lz.modele[p.model] = (liczby.lz.modele[p.model] || 0) + 1;
+      }
     }
   }
 
@@ -846,7 +963,8 @@ export function ukladMiasta(miasto, cele = [], opcje = {}) {
     cele: celeM,
     aleja,
     liczby,
-    ...(opcje.lz ? { lzUwaga } : {})
+    ...(opcje.lz ? { lzUwaga } : {}),
+    ...(poziomyMiasta ? { poziomy: { centrum: poziomyMiasta.centrum, rhoSrednia: poziomyMiasta.rhoSrednia } } : {})
   };
 }
 
@@ -903,13 +1021,17 @@ function budowleLaczone(pozycje, kat, k) {
     if (kapitol && Math.hypot(x - kapitol.x, y - kapitol.y) - kapitol.r < zespKapitol) return LZ.centrum.kapitol;
     return LZ.centrum[dzielnice[dz]?.typ] ?? LZ.centrum.obrzeza;
   };
-  /** Budowla nu × nv oczek od rogu (a0, b0); kategoria bez modeli → kwartały. */
+  // POZIOMY ZABUDOWY (`k.poziom(x, y, dz)` → 1…4; bez niego — jak dotąd): budowle wielkie (centrum, megabudynek, landmark)
+  // tylko na poziomie MEGA, kwartały poziomów 1–2 — z elementów pierzei (`k.szablon`)
+  const poziomy = typeof k.poziom === 'function';
+  let lvBiez = 0;
+  /** Budowla nu × nv oczek od rogu (a0, b0); kategoria bez modeli (albo poniżej poziomu MEGA) → kwartały. */
   const dodaj = (kt, a0, b0, nu, nv, dz, ob) => {
-    if (kt !== 'K' && !kat[kt].length) {
-      for (let a = 0; a < nu; a++) for (let b = 0; b < nv; b++) bud.push({ kat: 'K', a0: a0 + a, b0: b0 + b, nu: 1, nv: 1, dz, ob, kandL: false });
+    if (kt !== 'K' && (!kat[kt].length || (poziomy && lvBiez < 4))) {
+      for (let a = 0; a < nu; a++) for (let b = 0; b < nv; b++) bud.push({ kat: 'K', a0: a0 + a, b0: b0 + b, nu: 1, nv: 1, dz, ob, kandL: false, lv: lvBiez });
       return;
     }
-    bud.push({ kat: kt, a0, b0, nu, nv, dz, ob, kandL: false });
+    bud.push({ kat: kt, a0, b0, nu, nv, dz, ob, kandL: false, lv: lvBiez });
   };
   for (const p of pozycje) {
     if (!ZASTEPOWANE[p.rodzaj]) { nowa.push(p); continue; }
@@ -917,9 +1039,11 @@ function budowleLaczone(pozycje, kat, k) {
     if (p.pierzeja) { pierzeje.push(p); continue; }
     const A = tU(p.x * ux + p.y * uy), B = tV(p.x * vx + p.y * vy);
     const dz = p.dzielnica;
+    lvBiez = poziomy ? k.poziom(p.x, p.y, dz) : 0;
     if (p.rodzaj === 'kwartal') {
       const i = Math.round(A), j = Math.round(B);
-      bud.push({ kat: 'K', a0: i, b0: j, nu: 1, nv: 1, dz, ob: p.obrot, kandL: dzielnice[dz]?.typ === 'srodmiescie' && h01(ziarno, 97, i, j) < LZ.landmarkS });
+      const kandL = (poziomy ? lvBiez >= 4 : dzielnice[dz]?.typ === 'srodmiescie') && h01(ziarno, 97, i, j) < LZ.landmarkS;
+      bud.push({ kat: 'K', a0: i, b0: j, nu: 1, nv: 1, dz, ob: p.obrot, kandL, lv: lvBiez });
       continue;
     }
     if (p.rodzaj === 'zespol') {
@@ -1014,6 +1138,18 @@ function budowleLaczone(pozycje, kat, k) {
     }
     const x = mU(ca) * ux + mV(cb) * vx, y = mU(ca) * uy + mV(cb) * vy;
     const obrot = b.ob + (h01(ziarno, 100, ha, hb) < 0.5 ? 0 : Math.PI);
+    // poziomy 1–2: kwartał z elementów pierzei (szablon poziomu, odmiana z haszu oczka) zamiast kwartału wieżowego
+    if (poziomy && b.kat === 'K' && b.lv <= 2 && k.szablon) {
+      const kawalki = k.szablon(b.lv, Math.floor(h01(ziarno, 102, ha, hb) * 1e6));
+      if (kawalki.length) {
+        for (const q of kawalki) {
+          const p = pozycjaZSzablonu(q, x, y, obrot, b.dz, ziarno);
+          nowa.push(p);
+          lz.razem++; lz.rodzaje.pierzeja = (lz.rodzaje.pierzeja || 0) + 1; lz.modele[p.model] = (lz.modele[p.model] || 0) + 1;
+        }
+        continue;
+      }
+    }
     nowa.push({
       rodzaj: 'lz', lz: m.rodzaj, model: m.nazwa, odmiana: m.idx + 1,
       x: +x.toFixed(2), y: +y.toFixed(2), obrot: +obrot.toFixed(5), ziarno: +h01(ziarno, 101, ha, hb).toFixed(5),
@@ -1047,26 +1183,56 @@ function budowleLaczone(pozycje, kat, k) {
  * położenia, jak kwartały stref planu; bez `lz` — kwartał starych osiedli), wieże `ccg-wieza-NN` jako `ccg`. Wynik
  * w kształcie `ukladMiasta` (bez celów, brzegu, alei) — wejście `zbudujMiasto({ uklad })`.
  */
-export function ukladPlanszy(strefy, { ziarno = 1, lz = null, kliny = true } = {}) {
+export function ukladPlanszy(strefy, { ziarno = 1, lz = null, kliny = true, luki = true, poziom = 0 } = {}) {
   const kat = lz ? kategorieLz(lz.modele) : null;
   const zLz = !!kat?.K.length;
   const katalog = zLz && kliny ? KATALOG_STREF : KATALOG_STREF.filter((k) => k.siatka);
+  // zabudowa łukami (`luki`, spis z elementami `pierzeja`): każda strefa planszy — pierzeja gięta, pierścienie, wieże w środku
+  const pierzejeLuku = zLz && luki ? katalogPierzei(lz.modele) : [];
   const pozycje = [];
-  const liczby = { strefy: strefy.length, budynki: 0, kwartaly: 0, wieze: 0, ...(zLz ? { lz: { razem: 0, rodzaje: { kwartal: 0 }, modele: {} } } : {}) };
+  const liczby = { strefy: strefy.length, budynki: 0, kwartaly: 0, wieze: 0, ...(zLz ? { lz: { razem: 0, rodzaje: { kwartal: 0 }, modele: {} } } : {}), ...(pierzejeLuku.length ? { giete: 0 } : {}) };
+  // POZIOM ZABUDOWY strefy (`s.poziom` — plansza poziomów — albo `poziom` całej planszy; 0 — bez poziomu, mieszanka klas):
+  // klasy elementów łuków z `POZIOMY_ZABUDOWY`, wieże od poziomu wysokiego, pełne oczka poziomów 1–2 — kwartał z elementów
+  // (`szablonKwartalu`), poziomu MEGA — co trzecie landmark
+  const kwSiatki = katalog.find((k) => k.siatka);
   for (const s of strefy) {
-    const w = zabudujStrefe(s, { ziarno, katalog, liczby: false });
+    const lv = pierzejeLuku.length ? (s.poziom || poziom || 0) : 0;
+    const P = lv ? POZIOMY_ZABUDOWY[lv] : null;
+    const w = pierzejeLuku.length
+      ? zabudujStrefeLukami(s, { ziarno, pierzeje: pierzejeLuku, wieze: !P || P.wieze ? katalog.filter((k) => !k.siatka) : [], kwartal: kwSiatki, ...(P ? { parametry: parametryPoziomu(lv) } : {}), liczby: false })
+      : zabudujStrefe(s, { ziarno, katalog, liczby: false });
+    if (P) liczby.poziomy = { ...(liczby.poziomy || {}), [lv]: ((liczby.poziomy || {})[lv] || 0) + 1 };
     for (const b of w.budynki) {
+      if (b.luk) {
+        pozycje.push(pozycjaPierzei(b, pierzejeLuku, ziarno, 0, s.id));
+        liczby.lz.razem++; liczby.lz.rodzaje.pierzeja = (liczby.lz.rodzaje.pierzeja || 0) + 1; liczby.lz.modele[b.klocek] = (liczby.lz.modele[b.klocek] || 0) + 1;
+        liczby.giete++; liczby.budynki++;
+        continue;
+      }
       const hx = Math.round(b.x), hy = Math.round(b.y);
       if (b.klocek === 'kwartal') {
         const obrot = b.obrot + (h01(ziarno, 77, hx, hy) < 0.5 ? 0 : Math.PI);
+        if (P && P.oczka === 'pierzeja') {
+          // kwartał z elementów pierzei poziomu (odmiana z haszu oczka)
+          for (const q of szablonKwartalu(lv, Math.floor(h01(ziarno, 102, hx, hy) * 1e6), pierzejeLuku, { dl: kwSiatki.dl, gl: kwSiatki.gl })) {
+            const p = pozycjaZSzablonu(q, b.x, b.y, obrot, 0, ziarno);
+            p.strefa = s.id;
+            pozycje.push(p);
+            liczby.lz.razem++; liczby.lz.rodzaje.pierzeja = (liczby.lz.rodzaje.pierzeja || 0) + 1; liczby.lz.modele[p.model] = (liczby.lz.modele[p.model] || 0) + 1;
+            liczby.giete++; liczby.budynki++;
+          }
+          liczby.kwartaly++;
+          continue;
+        }
         if (zLz) {
-          const m = kat.K[Math.floor(h01(ziarno, 98, hx, hy) * kat.K.length) % kat.K.length];
+          const listaK = P?.wielkie && kat.L.length && h01(ziarno, 97, hx, hy) < 0.34 ? kat.L : kat.K;
+          const m = listaK[Math.floor(h01(ziarno, 98, hx, hy) * listaK.length) % listaK.length];
           pozycje.push({
             rodzaj: 'lz', lz: m.rodzaj, model: m.nazwa, odmiana: m.idx + 1, x: +b.x.toFixed(2), y: +b.y.toFixed(2), obrot: +obrot.toFixed(5),
             ziarno: +h01(ziarno, 37, hx, hy).toFixed(5), r: Math.round(0.5 * Math.hypot(m.rzut[0], m.rzut[1])), dzielnica: 0, k: 1,
             rzut: m.rzut.slice(), oczka: [1, 1], pierzeja: true, strefa: s.id, rola: b.rola
           });
-          liczby.lz.razem++; liczby.lz.rodzaje.kwartal++; liczby.lz.modele[m.nazwa] = (liczby.lz.modele[m.nazwa] || 0) + 1;
+          liczby.lz.razem++; liczby.lz.rodzaje[m.rodzaj] = (liczby.lz.rodzaje[m.rodzaj] || 0) + 1; liczby.lz.modele[m.nazwa] = (liczby.lz.modele[m.nazwa] || 0) + 1;
         } else {
           pozycje.push({
             rodzaj: 'kwartal', odmiana: 1 + (Math.floor(h01(ziarno, 69, hx, hy) * 4) % 4), x: +b.x.toFixed(2), y: +b.y.toFixed(2), obrot: +obrot.toFixed(5),

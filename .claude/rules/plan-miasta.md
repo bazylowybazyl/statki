@@ -63,6 +63,36 @@ paths:
 - `zabudowaStrefy.js` — `zabudujStrefe(strefa, { ziarno, katalog })`, `KATALOG_STREF` (kwartał 224 × 154 — siatka,
   wieże `ccg-wieza-01..05`), `ZABUDOWA` (przerwa 3 m, ostry narożnik 35°, do 4 rzędów).
 - `planszaStref.js` — plansza kształtów dema: `strefyPlanszy`, `gruntPlanszy`, `kadrStrefy`.
+- `giecieBudynkow.js` — GIĘCIE prostego modelu po łuku krzywizny κ (x = długość łuku wzdłuż frontu y = yF, y − yF =
+  odsunięcie po normalnej, z bez zmian; κ > 0 — środek łuku po stronie budynku): `wygnijPunkt`, `wygnijKierunek`,
+  `wygnijDoSwiata` (jak rekord instancji: środek prostego rzutu, obrót osi x), `krzywiznaTrzechPunktow`, `lancuchRzutu`
+  (rzut wygiętego jako czworokąty wypukłe); |κ| < `KAPPA_ZERO` liczy się jak ±KAPPA_ZERO. Ten sam wzór liczy materiał
+  TSL budynków (`dema/budynki-miasta/ccg.js`, `giecie: true`) — zmiana wzoru = zmiana w obu miejscach (strażnik źródła
+  w `tests/giecieBudynkow.test.mjs`).
+- `zabudowaLukow.js` — ZABUDOWA ŁUKAMI jednej strefy: `zabudujStrefeLukami(strefa, { ziarno, pierzeje, wieze, kwartal })`,
+  `liniaZabudowy(pierścień)`, `ZABUDOWA_LUKOW`. Kolejność: (0) kwartały siatki, jak `zabudujStrefe`; BRAMY — gdy obrys
+  zewnętrzny to jeden bieg zamknięty BEZ NAROŻY (`gladki`: koło, elipsa), promieniste przejścia 18 m od środka (liczba:
+  obwód / 420 m, 3–6) zajmują indeks; wielokąt z zaokrąglonymi narożami też daje jeden bieg zamknięty, ale bram nie dostaje; (1) LINIA ZABUDOWY: wierzchołek ze skrętem ≥ 22° to naroże — wypukłe ≤ 140° dostaje łuk zaokrąglenia
+  r 28–42 m (styczne ≤ 45% sąsiednich boków), wklęsłe, ostrzejsze i STYKAJĄCE SIĘ z łukiem wklęsłym (krawędź o sumie
+  skrętów < −0,15 rad: rondo, plac, koło węzła — łuki zaokrągleń zjadały krótki łuk ronda i front na rondo zostawał
+  pusty) przerywa bieg; łuki kształtu idą gęsto; (2) ELEMENTY wzdłuż biegu: klasa z wag rzędu (`klasyRzedow`: rząd 0
+  w 0,55 / n 0,25 / h 0,2, rząd 1 h / w, …) i haszu, długość od preferowanej z haszu w dół; PRÓBNIK — początek odcinka
+  (5 m, głębokość min(najpłytszy element − 1 m, 6 m)) zajęty → krok bez kandydatów; gięcie z okręgu przez początek, środek i koniec
+  odcinka linii; kolejność sprawdzeń od najtańszego: ściśnięcie tyłu ≥ 0,34 (wypukłe) / rozciągnięcie ≤ 2,3 (wklęsłe),
+  odchyłka frontu od linii ≤ 1,2 m, kolizje łańcucha czworokątów (ogniwo 8 m, SAT 0,25 m, kratka indeksu 48 m), na końcu
+  (tylko rząd 0) zawieranie z funkcji odległości kształtu — front wychodzi ze strefy ≤ 0,3 m, tył w każdej próbce, przód
+  i środek co drugą (próbki co 4 m); przerwa 0,3 m, brak miejsca — krok 3 m; (3) rząd następny po obrysie odsuniętym
+  o głębokość najgłębszego elementu POSTAWIONEGO w rzędzie (nie katalogu) + ulicę wewnętrzną `pas` 12 m (`odsuniecie`),
+  do `rzedyMaks` 5 rzędów; (4) wieże na kratce w środku. Czas: 99 stref
+  stolicy (rondo, plac, węzły) ~0,8 s narzutu na układ miasta w Node. Wynik: budynki jak `zabudujStrefe` + `luk` { kappa, yF, xMin, xMax } elementów giętych.
+- `poziomyZabudowy.js` — POZIOMY ZABUDOWY (decyzja użytkownika 2026-12-06: „level 1 — niska, level 2 — średnia, level 3 —
+  wysoka, level 4 — MEGA”): `POZIOMY_ZABUDOWY` (na poziom: wagi klas elementów w rzędach zabudowy łukami, klasy
+  zapasowe — bez wyższych, wieże w środku od 3, pełne oczko: 1–2 kwartał z elementów, 3–4 kwartał wieżowy `lz`, budowle
+  wielkie tylko 4; poziomy 1–2: ulica między rzędami 8 m i do 9 rzędów — bez wież w środku rzędy idą do środka strefy), `poziomMiejsca(dz, x, y, { centrum, rhoSrednia })` (maleje od środka: centrum i śródmieście 4,
+  mieszkaniowa 3, obrzeża do `rhoSrednia` 2, skraj 1), `parametryPoziomu`, `szablonKwartalu(poziom, odmiana, pierzeje)`
+  (zabudowa łukami prostokąta oczka 224 × 154 m, `ODMIANY_KWARTALU` = 6, z pamięci: blok obwodowy — dwa pierścienie
+  kamienic z zaokrąglonymi narożnikami i element w środku, pokrycie oczka 66–68%). Klasy elementów: `n` 4–8 pięter,
+  `w` 8–14 z trzonem z ekranami, `h` smukłe wieże 22–40 pięter, `m` megaramiona 95–140 pięter.
 - Wejście jak w `ukladMiasta`: rekord `planetCities` (`radiusKm`, `sea`, `rot`, `seed`, `style`, `capital`,
   opcjonalnie `kind`) i `cityTargets([rekord], rKm)`. Wyjście w METRACH, x = wschód, y = północ, środek miasta = 0.
 
@@ -165,10 +195,10 @@ paths:
   strefy nieregularne (`plan.strefyZabudowy[].reszta`) — `zabudujStrefe` (kwartał `lz` tam, gdzie mieści się cały,
   wieże `ccg` przy `kliny`). Bez planu `ukladMiasta` daje wynik jak przed planem (bit w bit).
 - Zmiana pól planu → testy `cityPlan`, `gruntMiasta`, `ukladPlan`, `gestoscMiasta`, `zabudowaStrefy`.
-- Czego brakuje w klockach (zamówienie dla Blendera, stan 2026-12-03): narożniki (L, ścięty róg, klin 30° / 45° /
-  60°), segmenty pierzei po łuku (trapez, front 30–60 m, głębokość 20–25 m, 4–10 kondygnacji), płytkie budynki
-  liniowe 40–120 × 15–25 m, mniejsze kwartały (112 × 154, 150 × 100 m), niskie bryły podwórkowe — dziś wszystko poza
-  kwartałem stoi na wysokich wieżach `ccg` (ściana wież przy rondzie, „ząbki” na ciasnym łuku, puste podwórka).
+- Czego brakuje w klockach (zamówienie dla Blendera, stan 2026-12-06): pierzeja po łuku i zaokrąglone narożniki są —
+  elementy GIĘTE `lz-pz-…` (zabudowa łukami, strefy przy rondach i plansza; reguła `grunt-miasta`); dalej brak: kliny
+  w ostrych narożach (< 40°, dziś przerwa biegu i plac), mniejsze kwartały (112 × 154, 150 × 100 m), niskie bryły
+  podwórkowe; strefy nieregularne z dala od rond nadal stoją na wieżach `ccg` (`zabudujStrefe`).
 - Do zrobienia po stronie układu: strefa wybiera zestaw klocków (przemysł — hale i warsztaty, port — magazyny przy
   nabrzeżach, obrzeża — niska zabudowa), działki → bryły budowli szczególnych w `x, y, obrot`.
 
@@ -212,3 +242,9 @@ paths:
 - Pole planu `strefy` to podsumowanie stref miasta (czyta je mapa i test) — strefy zabudowy są w `strefyZabudowy`.
 - `poleKsztaltu` z korektą łuków na kształcie o wielu składnikach (reszta strefy) liczy się minutami — pole reszt
   z `naWielokaty` (wzór pola wielokąta).
+- Bieg zamknięty ≠ osiedle okrągłe: prostokąt (każdy wielokąt wypukły) z zaokrąglonymi narożami to też JEDEN bieg
+  zamknięty linii zabudowy. Warunek bram bez sprawdzenia naroży dawał kwartałom z kamienic po trzy bramy 18 m —
+  pierzeja rozpadała się na litery C / U (pokrycie oczka 43–49% zamiast 66–68%). Bramy tylko przy pierścieniu bez
+  naroży (`gladki`).
+- Odsunięcie następnego rzędu o najgłębszy element KATALOGU, nie rzędu: megaramię MEGA (48 m) odsuwało drugi pierścień
+  kwartału z kamienic (23 m) tak daleko, że nic się już nie mieściło — liczy się najgłębszy element postawiony w rzędzie.

@@ -8,8 +8,12 @@
 //   node scripts/webgpu/drogi-zrzuty.mjs --razem [--kadry …] [--query 'lz=1']   strona dema/miasto-razem.html (grunt
 //        i drogi + osiedla wg planu): kadry centrum, arteria, wezel, nabrzeze, skrzyzowanie — dzień i noc
 //        (domyślnie bez skrzyżowania); --out .tmp/drogi-miasta/razem
+//   node scripts/webgpu/drogi-zrzuty.mjs --poziomy [--kadry …]   plansza poziomów zabudowy (`?plansza=2`): wszystkie
+//        poziomy dzień / noc i kolumny poziomów 1–4 (p1…p4); --out .tmp/drogi-miasta/poziomy
 //   node scripts/webgpu/drogi-zrzuty.mjs --plansza [--kadry …]   plansza kształtów strony złożonej (`?plansza=1`):
 //        cała plansza dzień / noc, łuk ronda, koło, wycinek pierścienia, klin; --out .tmp/drogi-miasta/plansza
+//   Strona złożona idzie BEZ Bellatora (`?statek=0` — kamera na kadr); `--statek 1` — z lotem (kadr przenosi okręt,
+//        kamera za nim, zoom kadru lotu).
 //
 // Wynik: <out>/<kadr>.png + <out>/raport.json (błędy konsoli, stats() strony: czasy budowy planu i gruntu, trójkąty,
 // rysunki na kadr). NIEUDANE (kod 1): błąd konsoli albo strony, pusty kadr, pipeline skompilowany w klatce po
@@ -42,10 +46,20 @@ const KADRY = {
   'luk-dzien': { kadr: 'luk', pora: 'dzien' },
   'kolo-dzien': { kadr: 'kolo', pora: 'dzien' },
   'wycinek-dzien': { kadr: 'wycinek', pora: 'dzien' },
-  'klin-dzien': { kadr: 'klin', pora: 'dzien' }
+  'klin-dzien': { kadr: 'klin', pora: 'dzien' },
+  'poziom1-dzien': { kadr: 'poziom1', pora: 'dzien' },
+  'poziom2-dzien': { kadr: 'poziom2', pora: 'dzien' },
+  'poziom3-dzien': { kadr: 'poziom3', pora: 'dzien' },
+  'poziomy-dzien': { kadr: 'poziomy', pora: 'dzien' },
+  'poziomy-noc': { kadr: 'poziomy', pora: 'noc' },
+  'p1-dzien': { kadr: 'p1', pora: 'dzien' },
+  'p2-dzien': { kadr: 'p2', pora: 'dzien' },
+  'p3-dzien': { kadr: 'p3', pora: 'dzien' },
+  'p4-dzien': { kadr: 'p4', pora: 'dzien' }
 };
 const KADRY_DROG = ['centrum-dzien', 'centrum-noc', 'wezel-dzien', 'wezel-noc', 'skrzyzowanie-dzien', 'skrzyzowanie-noc'];
 const KADRY_PLANSZY = ['plansza-dzien', 'plansza-noc', 'luk-dzien', 'kolo-dzien', 'wycinek-dzien', 'klin-dzien'];
+const KADRY_POZIOMOW = ['poziomy-dzien', 'poziomy-noc', 'p1-dzien', 'p2-dzien', 'p3-dzien', 'p4-dzien'];
 const KADRY_RAZEM = ['centrum-dzien', 'centrum-noc', 'arteria-dzien', 'arteria-noc', 'wezel-dzien', 'wezel-noc', 'nabrzeze-dzien', 'nabrzeze-noc', 'rondo-dzien', 'rondo-noc'];
 class Blad extends Error { constructor(m, kod = KOD.BLAD) { super(m); this.kod = kod; } }
 const args = parseArgs();
@@ -87,12 +101,13 @@ process.on('unhandledRejection', (e) => zakoncz(KOD.BLAD, e));
 async function przebieg() {
   const rozm = /^(\d{3,5})x(\d{3,5})$/i.exec(String(args.rozm || '1600x1000'));
   if (!rozm) throw new Blad('--rozm: <szer>x<wys>', KOD.UZYCIE);
-  const plansza = args.plansza !== undefined && !/^(0|false|nie)$/i.test(String(args.plansza));
+  const poziomy = args.poziomy !== undefined && !/^(0|false|nie)$/i.test(String(args.poziomy));
+  const plansza = poziomy || (args.plansza !== undefined && !/^(0|false|nie)$/i.test(String(args.plansza)));
   const razem = plansza || (args.razem !== undefined && !/^(0|false|nie)$/i.test(String(args.razem)));
   if (razem) STRONA = 'dema/miasto-razem.html';
-  const kadry = String(args.kadry || (plansza ? KADRY_PLANSZY : razem ? KADRY_RAZEM : KADRY_DROG).join(',')).split(',').map((s) => s.trim()).filter(Boolean);
+  const kadry = String(args.kadry || (poziomy ? KADRY_POZIOMOW : plansza ? KADRY_PLANSZY : razem ? KADRY_RAZEM : KADRY_DROG).join(',')).split(',').map((s) => s.trim()).filter(Boolean);
   if (kadry.some((k) => !KADRY[k])) throw new Blad(`--kadry: znane ${Object.keys(KADRY).join(', ')}`, KOD.UZYCIE);
-  out = resolve(repo, String(args.out || (plansza ? '.tmp/drogi-miasta/plansza' : razem ? '.tmp/drogi-miasta/razem' : '.tmp/drogi-miasta/zrzuty')));
+  out = resolve(repo, String(args.out || (poziomy ? '.tmp/drogi-miasta/poziomy' : plansza ? '.tmp/drogi-miasta/plansza' : razem ? '.tmp/drogi-miasta/razem' : '.tmp/drogi-miasta/zrzuty')));
   const widokDod = args.widok !== undefined ? czytajJson(args.widok) : {};
   const gry = args.mimoGry ? [] : await gryUzytkownika();
   if (gry.length) throw new Blad(`użytkownik gra — zrzuty wstrzymane (${gry.join(', ')})`, KOD.GRA);
@@ -115,7 +130,9 @@ async function przebieg() {
   const ev = (w, limit = 120000) => evaluate(cdp, w, limit);
   const wolaj = (w) => ev(`(async () => { await ${HAK}.${w}; return true; })()`);
   const q = ['panel=0'];
-  if (plansza) q.push('plansza=1');
+  if (plansza) q.push(poziomy ? 'plansza=2' : 'plansza=1');
+  // strona złożona domyślnie z lotem Bellatorem (kamera za okrętem) — kadry gruntu i zabudowy bez okrętu; `--statek 1` — z nim
+  if (razem && !/^(1|true|tak)$/i.test(String(args.statek ?? '0'))) q.push('statek=0');
   if (args.query) q.push(String(args.query).replace(/^[?&]+/, ''));
   const adres = `${vite.base}/${STRONA}?${q.join('&')}`;
   raport.adres = adres;

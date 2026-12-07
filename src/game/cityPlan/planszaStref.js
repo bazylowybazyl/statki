@@ -44,6 +44,44 @@ export function kadrStrefy(s) {
 }
 
 /**
+ * PLANSZA POZIOMÓW ZABUDOWY (`poziomyZabudowy.js`: 1 niska, 2 średnia, 3 wysoka, 4 MEGA): te same strefy — pełny blok
+ * oczek, prostokąt z łukiem ronda, koło (osiedle okrągłe) — w czterech kolumnach, po jednej na poziom. Strefa ma `poziom`
+ * i `grupa` (`p1`…`p4` — kadr poziomu); łuk ronda ma `zblizenie` — kadr poziomu to jego zbliżenie (kwartały oczek i pierzeja
+ * gięta; cała kolumna 3 × ~700 m w kadrze 16 : 10 byłaby niewiele bliżej niż cała plansza). Środki w kratce 4 × 3 co
+ * `POZIOMY_PLANSZY.rozstaw` [m].
+ */
+export const POZIOMY_PLANSZY = Object.freeze({ rozstaw: Object.freeze([980, 760]) });
+export function strefyPoziomow() {
+  const [sx, sy] = POZIOMY_PLANSZY.rozstaw;
+  const out = [];
+  for (let lv = 1; lv <= 4; lv++) {
+    const x = (lv - 2.5) * sx;
+    const rzedy = [
+      ['blok', 'pełny blok', (y) => ({ ksztalt: prostokat(x, y, 0, 724, 514), siatka: siatkaBloku(x, y, 0), regularna: true })],
+      ['luk', 'prostokąt z łukiem ronda', (y) => ({ ksztalt: roznica(prostokat(x, y, 0, 724, 514), elipsa(x + 362, y + 257, 0, 260, 200)), siatka: siatkaBloku(x, y, 0) })],
+      ['kolo', 'koło', (y) => ({ ksztalt: kolo(x, y, 300) })]
+    ];
+    rzedy.forEach(([id, nazwa, f], r) => out.push({ id: `p${lv}-${id}`, nazwa: `${nazwa} — poziom ${lv}`, poziom: lv, grupa: `p${lv}`, ...(id === 'luk' ? { zblizenie: true } : {}), ...f((1 - r) * sy) }));
+  }
+  return out;
+}
+
+/**
+ * Kadr planszy: strefa o danym `id`, grupa stref (`grupa`, np. poziom — strefy grupy z `zblizenie`, a bez nich cała
+ * grupa) albo — dla każdego innego id — cała plansza (ramka wszystkich stref).
+ */
+export function kadrPlanszy(strefy, id) {
+  const s = strefy.find((z) => z.id === id);
+  if (s) return kadrStrefy(s);
+  const g = strefy.filter((z) => z.grupa === id);
+  const zb = g.filter((z) => z.zblizenie);
+  const lista = zb.length ? zb : g.length ? g : strefy;
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const z of lista) { const r = ramkaKsztaltu(z.ksztalt); x0 = Math.min(x0, r.x0); y0 = Math.min(y0, r.y0); x1 = Math.max(x1, r.x1); y1 = Math.max(y1, r.y1); }
+  return { x: (x0 + x1) / 2, y: (y0 + y1) / 2, szer: Math.max(x1 - x0, (y1 - y0) * 1.6) + 260 };
+}
+
+/**
  * GRUNT PLANSZY w formacie `gruntMiasta` (kawałki dla `zbudujSiatkiGruntu`): pod całą planszą bruk, wokół każdej strefy
  * chodnik 6 m z krawężnikiem po zewnętrznym obrysie, na strefie płyta — wszystko po prawdziwym obrysie kształtu
  * (łuk, nie schodki: `naTrojkaty` / `naWielokaty`, tolerancja 0,05 m).

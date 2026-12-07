@@ -21,20 +21,37 @@ if (P.get('panel') !== '0') {
 
 function zbudujPanel() {
   const stare = () => P.get('lz') !== '1';
-  const plansza = () => P.get('plansza') === '1';
+  const plansza = () => P.get('plansza') === '1' || P.get('plansza') === '2';
   /**
    * Grupa: `klucz` parametru, `domyslna` wartość (bez parametru), `opcje` [wartość, napis, podpowiedź]; `jawnie` —
    * wartość zawsze wpisana do adresu (nie zależy od wartości domyślnej strony); `gdy` — grupa widoczna warunkowo;
    * `czysc` — parametry zdejmowane przy zmianie.
    */
   const GRUPY = [
+    { nazwa: 'Statek', klucz: 'statek', domyslna: '1', opcje: [
+      ['1', 'Bellator — lot', 'Pancernik Terra Novy z gry (model z Blendera): lot jak w grze, do tego góra / dół; kamera za okrętem'],
+      ['0', 'Bez statku', 'Kamera swobodna: przeciąganie — przesuw, kółko — zbliżenie do kursora']
+    ] },
+    { nazwa: 'Zniszczenia', klucz: 'zniszczenia', domyslna: '1', gdy: () => P.get('statek') !== '0', opcje: [
+      ['1', 'Woksele: strzelanie i taran', 'Cyfry — broń w ręku (1 Tempest, 2 Yamato L, 3–5 rakiety i bomby, 6 Helios PD), LPM — ogień w punkt pod kursorem; każda broń trafia inaczej, Yamato wybija wyrwę i krater w gruncie; wieża po serii trafień przewraca się w całości od strzelającego i może zwalić sąsiada (fizyka wiązanych wokseli z misji 1); okręt przewraca wieże taranem; O — odbudowa'],
+      ['0', 'Bez fizyki', 'Budynki jak bryły, okręt przelatuje przez nie (etap 1)']
+    ] },
     { nazwa: 'Widok', klucz: 'plansza', domyslna: '0', czysc: ['kadr'], opcje: [
       ['0', 'Miasto', 'Złożone miasto: plan, grunt, drogi i zabudowa'],
-      ['1', 'Plansza kształtów', 'Odosobnione strefy zabudowy: koło, elipsa, prostokąt z łukiem ronda, klin, L, wklęsły wielokąt, wycinek pierścienia, prostokąt z otworem, pełny blok — grunt i zabudowa po obrysie']
+      ['1', 'Plansza kształtów', 'Odosobnione strefy zabudowy: koło, elipsa, prostokąt z łukiem ronda, klin, L, wklęsły wielokąt, wycinek pierścienia, prostokąt z otworem, pełny blok — grunt i zabudowa po obrysie'],
+      ['2', 'Plansza poziomów', 'Pełny blok, łuk ronda i koło na czterech poziomach zabudowy obok siebie: 1 niska, 2 średnia, 3 wysoka, 4 MEGA']
+    ] },
+    { nazwa: 'Poziomy zabudowy (miasto)', klucz: 'poziomy', domyslna: '1', gdy: () => !stare() && !plansza(), opcje: [
+      ['1', 'Według dzielnic', 'Poziom maleje od środka: 4 MEGA — śródmieście i centrum (megabudynki, centra, landmarki, megaramiona gięte), 3 wysoka — dzielnice mieszkaniowe (kwartały wieżowe, smukłe wieże), 2 średnia — wewnętrzna część obrzeży, 1 niska — skraj miasta (kwartały z kamienic, pierzeje gięte)'],
+      ['0', 'Bez poziomów (dawne)', 'Jak przed poziomami: budowle łączone w całym mieście, łuki tylko przy rondach, placu i węzłach']
     ] },
     { nazwa: 'Budynki', klucz: 'lz', domyslna: '1', jawnie: true, opcje: [
       ['1', 'Nowe (kupiony generator)', 'Budowle łączone: kwartały z podwórkiem, landmarki, megabudynki, centra'],
       ['0', 'Stare osiedla', 'Osiedla z własnego generatora: kompleksy, zespoły, kwartały, arkologie']
+    ] },
+    { nazwa: 'Zabudowa łuków (ronda; na planszy — każda strefa)', klucz: 'luki', domyslna: '1', gdy: () => !stare(), opcje: [
+      ['1', 'Budynki gięte po łuku', 'Pierzeja z szeregów kamienic kupionego generatora wygięta po łuku ronda, kole i elipsie, z zaokrąglonymi narożnikami; drugi rząd — wygięte wysokie płyty, w środku wieże. W kole i elipsie pierścienie współśrodkowe (osiedle okrągłe)'],
+      ['0', 'Dawna (wieże)', 'Jak przed budynkami giętymi: przy rondzie i w kształtach planszy wieże kupionego generatora']
     ] },
     { nazwa: 'Kliny przy drogach ukośnych i polach', klucz: 'kliny', domyslna: '1', gdy: () => !stare(), opcje: [
       ['1', 'Wieże generatora', 'Resztki klinów, w które nie wchodzi kwartał, zabudowane wieżami z kupionego generatora (ccg)'],
@@ -84,6 +101,8 @@ function zbudujPanel() {
   window.addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.altKey || e.metaKey || e.repeat) return;
     if (e.code === 'KeyH') { document.body.classList.toggle('czysto'); return; }
+    // cyfry przenoszą kadr tylko bez okrętu — w locie wybierają broń w ręku (`dema/miasto-lot/bronWReku.js`)
+    if (P.get('statek') !== '0') return;
     const m = /^Digit([1-9])$/.exec(e.code);
     const b = m && przyciskiKadrow()[Number(m[1]) - 1];
     if (b) kadr = b.id.slice(2);
@@ -164,7 +183,9 @@ function zbudujPanel() {
 
   {
     const p = document.createElement('div'); p.className = 'podpis';
-    p.textContent = 'Przeciągnij — przesuw · kółko — zbliżenie · 1–9 — kadry · N — noc · H — ukryj panel';
+    p.textContent = P.get('statek') === '0'
+      ? 'Przeciągnij — przesuw · kółko — zbliżenie · 1–9 — kadry · N — noc · H — ukryj panel'
+      : `Lot: W / S — ciąg / hamulec · A / D — obrót · Q / E — boki · Spacja / C — góra / dół · Shift — dopalacz · kółko — zbliżenie${P.get('zniszczenia') === '0' ? '' : ' · cyfry — broń w ręku (1 Tempest, 2 Yamato L, 3–5 rakiety i bomby, 6 Helios PD) · LPM — ogień · O — odbudowa'} · kadry — przyciski (okręt do kadru) · N — noc · H — ukryj panel`;
     panel.appendChild(p);
   }
 

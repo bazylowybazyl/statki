@@ -23,9 +23,10 @@
 // instancji) albo w atlasie — jeden graf, jedno wiązanie na rodzaj mapy.
 import * as THREE from 'three/webgpu';
 import {
-  Fn, attribute, cameraWorldMatrix, clamp, dot, float, floor, max, min, mix, normalLocal, normalWorld,
-  positionGeometry, positionViewDirection, reflect, smoothstep, step, texture, uniform, uv, varying, vec3, vec4
+  Fn, abs, attribute, cameraWorldMatrix, clamp, cos, dot, float, floor, max, min, mix, normalLocal, normalWorld,
+  positionGeometry, positionViewDirection, reflect, select, sin, smoothstep, step, texture, uniform, uv, varying, vec3, vec4
 } from 'three/tsl';
+import { KAPPA_ZERO } from '../../src/game/cityPlan/giecieBudynkow.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { NIEBO, hasz31, szum3, szum3x2 } from './material.js';
 import { KATALOG_CCG, katalogModelu } from './lz.js';
@@ -177,9 +178,13 @@ export function pamiecTekstur(prefiks = '') {
 /**
  * Materiał wieży generatora (graf na model — próba). `partia` — rekord instancji jak klocki miasta (`iBmA`, `iBmB`),
  * geometria w układzie Blendera (Z w górę, `scalGeometrie` w `miasto.js`); bez — zwykła siatka glTF (arkusz).
+ * `giecie` (z `partia`; elementy pierzei `lz-pz-…`) — trzeci wektor rekordu `iBmC` = (κ, yF, 0, 0): model wygięty po łuku
+ * PRZED obrotem i przesunięciem instancji, wzór `wygnijPunkt` / `wygnijKierunek` z `src/game/cityPlan/giecieBudynkow.js`
+ * (x — długość łuku wzdłuż frontu y = yF, y − yF — odsunięcie po normalnej łuku; normalne obrócone o κ·x).
  */
-export function materialCcg(U, nazwa, raport, tekstury, { partia = false } = {}) {
-  const klucz = `${nazwa}|${partia ? 1 : 0}`;
+export function materialCcg(U, nazwa, raport, tekstury, { partia = false, giecie = false } = {}) {
+  const zGieciem = partia && giecie;
+  const klucz = `${nazwa}|${partia ? 1 : 0}${zGieciem ? '|g' : ''}`;
   if (_materialy.has(klucz)) return _materialy.get(klucz);
   const skala = Number.isFinite(raport.emisjaSkala) ? raport.emisjaSkala : 20;
 
@@ -190,6 +195,7 @@ export function materialCcg(U, nazwa, raport, tekstury, { partia = false } = {})
   if (partia) {
     const iA = attribute('iBmA', 'vec4');
     const iB = attribute('iBmB', 'vec4');
+    const iC = zGieciem ? attribute('iBmC', 'vec4') : null;
     positionNode = Fn(() => {
       const p = vec3(0.0).toVar();
       p.assign(positionGeometry);
@@ -200,6 +206,19 @@ export function materialCcg(U, nazwa, raport, tekstury, { partia = false } = {})
       const z = p.z.mul(mix(1.0, k, zn));
       const c = iA.z, s = iA.w;
       const nl = attribute('normal', 'vec3');
+      if (iC) {
+        // gięcie po łuku (układ modelu, przed obrotem instancji): |κ| < KAPPA_ZERO liczy się jak ±KAPPA_ZERO (prosto co do mm)
+        const kap = select(abs(iC.x).lessThan(KAPPA_ZERO), select(iC.x.lessThan(0.0), float(-KAPPA_ZERO), float(KAPPA_ZERO)), iC.x).toVar();
+        const yF = iC.y;
+        const a = kap.mul(p.x).toVar();
+        const sa = sin(a).toVar(), ca = cos(a).toVar(), hs = sin(a.mul(0.5)).toVar();
+        const d = p.y.sub(yF);
+        const bx = sa.div(kap).sub(sa.mul(d)).toVar();
+        const by = yF.add(hs.mul(hs).mul(2.0).div(kap)).add(ca.mul(d)).toVar();
+        const nx = nl.x.mul(ca).sub(nl.y.mul(sa)).toVar(), ny = nl.x.mul(sa).add(nl.y.mul(ca)).toVar();
+        normalLocal.assign(vec3(nx.mul(c).sub(ny.mul(s)), nx.mul(s).add(ny.mul(c)), nl.z));
+        return vec3(bx.mul(c).sub(by.mul(s)).add(iA.x), bx.mul(s).add(by.mul(c)).add(iA.y), z);
+      }
       normalLocal.assign(vec3(nl.x.mul(c).sub(nl.y.mul(s)), nl.x.mul(s).add(nl.y.mul(c)), nl.z));
       return vec3(p.x.mul(c).sub(p.y.mul(s)).add(iA.x), p.x.mul(s).add(p.y.mul(c)).add(iA.y), z);
     })();
@@ -261,7 +280,7 @@ export function materialCcg(U, nazwa, raport, tekstury, { partia = false } = {})
   })();
 
   const m = new THREE.MeshStandardNodeMaterial();
-  m.name = `${nazwa.startsWith('lz-') ? 'budowla lz' : 'wieża ccg'} ${nazwa}${partia ? ' (partia)' : ''}`;
+  m.name = `${nazwa.startsWith('lz-') ? 'budowla lz' : 'wieża ccg'} ${nazwa}${partia ? (zGieciem ? ' (partia gięta)' : ' (partia)') : ''}`;
   if (positionNode) m.positionNode = positionNode;      // pass cienia bierze `positionNode` materiału
   m.colorNode = vec4(powierzchnia.rgb, 1.0);
   m.roughnessNode = powierzchnia.a;
