@@ -38,7 +38,7 @@ Poziomy szczegółów (2026-12-03, budżety klas od użytkownika: superkapitał 
 gra wybiera poziom wg długości okrętu na ekranie (LOD0 od 900 px, LOD2 poniżej 130 px, histereza 15%) — zoom z góry:
 flagowiec LOD0 od ~0,58 / LOD2 poniżej ~0,084, Citadella 0,83 / 0,12, pancernik 1,45 / 0,21, niszczyciel 3,6 / 0,52, fregata LOD0 nigdy /
 LOD2 poniżej 0,85. Skóra FFD (wgniecenia z węzłów kadłuba) dzieli długie krawędzie z krokiem per poziom — przyrost
-≤ 1,2–1,25 × trójkątów pliku (kolumna „skóra”). Opis drogi: reguła `modele-3d`, § „Okręty z Blendera w grze”.
+≤ 1,2–1,25 × trójkątów pliku (kolumna „skóra”). Opis drogi: reguła `okrety-glb`.
 
 Pomiar 2026-12-03 (`node scripts/webgpu/koszt-klatki.mjs --scena bitwa-duza --ab lod0,lod1 --rundy 6`: 120 okrętów TN i
 piratów, zoom 0,1, 1920 × 1080, tryb off, A/B w jednej stronie; wynik `.tmp/statki3d/koszt-lod.json`):
@@ -68,12 +68,62 @@ ruchu w porcie Ziemi):
 | `prom-tn` | — → 2 267 | — → 797 | 4 000 / 800 | w grze (`zrodlaLod`) |
 | `niszczyciel-piraci` | — → 8 316 | — → 1 765 | 9 000 / 1 800 | w grze (`zrodlaLod`, sesja Reavera) |
 | `pancernik-piraci` | — → 19 161 | — → 3 378 | 25 000 / 4 000 | w grze (`zrodlaLod`, 2026-12-04) |
-| `niszczyciel-tn` | 8 677 → 8 411 | 1 682 → 1 467 | 9 000 / 1 800 | w grze (`zrodlaLod`) |
+| `niszczyciel-tn` | 8 677 → 8 411 | 1 682 → 1 467 → 1 870 (mapa materiałów, 2026-12-07) | 9 000 / 1 900 | w grze (`zrodlaLod`; 2026-12-07 — mapa materiałów LOD2 i AO z pełnego modelu, niżej) |
 | `fregata-tn` | 6 588 → 6 959 | 1 329 → 991 | 7 000 / 1 500 | pliki eksportu gotowe, bez sprawdzenia w grze |
-| `pancernik-tn` | 19 470 → 19 612 | 2 727 → 2 260 | 20 000 / 3 000 | w grze (`zrodlaLod`, 2026-12-04; LOD2 z odchudzania potrzebował błędu 99,8 j.; LOD2 z brył z bębnem rowu osi i pasem rdzenia) |
+| `pancernik-tn` | 19 470 → 19 612 | 2 727 → 2 260 → 3 414 (mapa materiałów, 2026-12-06) | 20 000 / 3 600 | w grze (`zrodlaLod`, 2026-12-04; LOD2 z odchudzania potrzebował błędu 99,8 j.; LOD2 z brył z bębnem rowu osi i pasem rdzenia; 2026-12-06 — mapa materiałów LOD2 i AO z pełnego modelu, niżej) |
 | `flagowiec-tn` | 31 261 → 28 508 | 4 679 → 2 949 | 32 000 / 4 500 | pliki eksportu gotowe, bez sprawdzenia w grze |
 | `frachtowiec-tn-s` / `-m` / `-l` | 6 tys. / 7,2 tys. / 10,5 tys. (budżet dawny) → 3 698 / 5 248 / 6 919 | 6 000 / 7 200 / 10 500 → 1 140 / 1 647 / 2 460 | 5 000 / 7 000 / 9 000 — 1 500 / 2 000 / 3 000 | w grze (`zrodlaLod`, 2026-12-04; `gra/lod_bryly.py` frachtowca: masy z `poszycie()`, kręgosłup z pełnych belek, kontenery i pokrywy jako pudła z nazwami ładunku) |
 | `citadella-tn`, `megafrachtowiec-tn` | odchudzanie | odchudzanie | | do zrobienia |
+
+POZIOMY Z BRYŁ Z DALEKA — „BIAŁA BRYŁA” (2026-12-06, Bellator; user: „finalnie widzę białą bryłę na oddaleniu”). Pomiar w
+grze (`.tmp/bellator-lod/narzedzia/lod-pomiar.mjs`: kadr z tłem bez modelu, maska okrętu, jasność = średnia luminancja sRGB
+w rdzeniu maski, różnica LODk − LOD0 z tego samego przebiegu; preset Ultra, słońce): poziomy z brył wszystkich modeli z
+`zrodlaLod` są z daleka jaśniejsze i gładsze niż LOD0 — Bellator LOD2 +0,033…+0,066, LOD1 +0,033…+0,041 (pochylona 40°),
+Hasta, Iron Skull, frachtowce i prom podobnie, Reaver i Atlas słabiej. Przyczyny: AO plików z brył liczone na samych bryłach
+(duże otwarte płyty: AO pancerza 0,83 wobec 0,54 w LOD0 — w słońcu też się liczy: światło pośrednie, `aoDir`, brud
+zagłębień) i jednolity jasny wierzch płyt. Poprawka Bellatora (opcje włączane per model): mapa materiałów modelu głównego
+na wierzchu płyt LOD2 (rdzeń TN, `mapa`) i AO z pełnego modelu (`aoZPelnego` narzędzia). A/B (dL0z — różnica jasności;
+dOdch — odchylenie LODk − LOD0; pochylona, słońce):
+
+| wariant | LOD2 20 / 35 / 60 / 90 px | LOD1 35 / 90 / 130 / 200 px |
+|---|---|---|
+| przed | +0,066 / +0,040 / +0,038 / +0,034 | +0,034 / +0,038 / +0,041 / +0,041 |
+| sama mapa materiałów LOD2 (LOD1: mapa 4 j.) | +0,053 / +0,030 / +0,029 / +0,024 | +0,037 / +0,040 / +0,043 / +0,043 |
+| samo AO z pełnego modelu (średnia w kuli 8 / 4 j.) | +0,004 / −0,017 / −0,022 / −0,026 | +0,016 / +0,017 / +0,020 / +0,020 |
+| mapa + AO, waga widoku kamery gry, AO w przestrzeni shadera | −0,004 / −0,031 / −0,033 / −0,038 | −0,000 / +0,004 / +0,006 / +0,006 |
+| mapa + AO + ton z jasności pełnego modelu (odrzucone) | −0,020 / −0,045 / −0,047 / −0,051 | −0,023 / −0,019 / −0,015 / −0,015 |
+| **po** (LOD2: mapa + AO o średnim brudzie zagłębień; LOD1: AO) | +0,012 / −0,013 / −0,013 / −0,018 | −0,000 / +0,004 / +0,006 / +0,006 |
+| po, kamera z góry (przed: LOD2 +0,055…+0,058, LOD1 +0,023…+0,036) | −0,007 / +0,001 / −0,004 / −0,004 | −0,014 / −0,003 / −0,013 / −0,005 |
+
+Odchylenie (struktura) po: LOD2 −0,008…−0,014 (pochylona, 35–90 px), −0,022…−0,026 (z góry), LOD1 −0,004…−0,022 — LOD0 ma
+więcej drobnego ciemnego detalu (szczeliny, rury), którego bryły nie mają. Przy 20 px (maks. oddalenie, ok. 22 px okrętu)
+jasność samego LOD0 waha się między przebiegami o ±0,015 (0,632 / 0,647 / 0,633) — liczby 20 px są przybliżone. Ciemny rów
+osi od śródokręcia do dziobu LOD0 przy 20 px jest w LOD2 słabszy (rury i wnętrze rowu widziane pod kątem — mapa na połaciach
+okapu go nie dała). Pliki gry: LOD0 i `_pelny` bajt w bajt jak przed; plansze `.tmp/bellator-lod/po/`, przebiegi
+`.tmp/bellator-lod/ab/`.
+
+Hasta (2026-12-07, ta sama droga; pochylona, słońce, preset Ultra — LOD2 wg ekranu przy 20–60 px, LOD1 przy 90–200 px;
+przebiegi Hasty są powtarzalne co do liczby, także przy 20 px). Mapa LOD2: komórka 6 × 5 j., 4 × 4 próbki, `mapa_ciemne` 0,2
+(większością prawie żadna komórka nie była ciemna — stal ciemna z góry to 15% pola w wąskich listwach); AO z pełnego modelu
+w kuli 3 j. bez trybu brudu (dL0z / dOdch):
+
+| wariant | LOD2 20 / 35 / 60 px | LOD1 90 / 130 / 200 px |
+|---|---|---|
+| przed | +0,057 / +0,053 / +0,049 (odch −0,028 / −0,029 / −0,025) | +0,031 / +0,034 / +0,036 |
+| mapa (większość, 6 × 5 j.) + AO kula 6 j., brud; LOD1 kula 4 j. | −0,001 / −0,002 / −0,003 (odch −0,054 / −0,041 / −0,047) | −0,020 / −0,016 / −0,014 |
+| j.w., LOD2 bez brudu | −0,026 / −0,029 / −0,029 (odch −0,033 / −0,034 / −0,040) | j.w. |
+| mapa 5 × 5 j., LOD1 kula 6 j. | +0,000 / −0,002 / −0,003 (bez zmiany wobec 6 × 5) | −0,033 / −0,029 / −0,027 |
+| mapa `mapa_ciemne` 0,2, AO kula 3 j., brud | +0,013 / +0,007 / +0,003 (odch −0,032 / −0,029 / −0,030) | −0,011 / −0,006 / −0,005 |
+| j.w., AO LOD2 kula 2 j., brud | +0,030 / +0,024 / +0,022 | j.w. |
+| samo AO kula 3 j. (LOD2 bez mapy) | +0,013 / +0,012 / +0,009 (odch −0,032 / −0,026 / −0,030) | j.w. |
+| **po** (`mapa_ciemne` 0,2 + AO kula 3 j. obu poziomów, bez brudu) | +0,002 / −0,002 / −0,007 (odch −0,019 / −0,024 / −0,023) | −0,011 / −0,006 / −0,005 (odch −0,010 / −0,017 / −0,010) |
+| po, kamera z góry (przed: LOD2 +0,067…+0,079, LOD1 +0,029…+0,041) | +0,015 / +0,001 / +0,001 | −0,018 / −0,009 / −0,007 |
+
+Mapa daje mało (dL0z −0,01…−0,016 i odchylenie +0,006…+0,013 wobec samego AO): Hasta z góry ma mało ciemnego detalu na
+wierzchu płyt, a więcej maszynowni na burtach niż LOD0. LOD2 1 870 trójkątów (budżet 1 800 → 1 900, klasa 1–2 tys.), LOD1
+bez zmian geometrii (plik eksportu z 12-03 zostaje: obecny rdzeń składa LOD1 Hasty minimalnie inaczej — 8 391 zamiast
+8 411 widocznych). LOD0 i `_pelny` bajt w bajt jak przed. Plansze `.tmp/bellator-lod/hasta-po/`, przebiegi
+`.tmp/bellator-lod/hasta/ab/`.
 
 GEOMETRIA OKRĘTÓW — opcja grafiki (2026-12-03, user: „geometria low/med/high w ustawieniach”; Opcje → Grafika, pole
 `shipGeometry`): kropkowane rysy wzdłuż krawędzi i postrzępione brzegi na modelach z bliska bierze odchudzenie drobnych

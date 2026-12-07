@@ -24,7 +24,9 @@
 //      panel; geometria i odchudzanie bez zmian — ton trójkąta wyniku z najbliższej ściany źródła o zgodnej normalnej,
 //      wierzchołki rozdzielone na granicy tonów), G = AO — odsetek nieba widziany z wierzchołka wyniku (ważony cosinusem
 //      półkuli normalnej, średnia z próbki w wierzchołku i w jego trójkątach) z programowego bufora głębi PEŁNEJ siatki
-//      widocznej; próbka odsunięta od powierzchni co najmniej o błąd odchudzenia poziomu.
+//      widocznej; próbka odsunięta od powierzchni co najmniej o błąd odchudzenia poziomu. Poziom z brył z wpisem
+//      `aoZPelnego` bierze AO z PEŁNEGO modelu (indeksAo: średnia w kuli wokół próbki, ważona tym, co widzi kamera gry)
+//      zamiast liczyć je na bryłach — AO samych brył (duże otwarte płyty) robiło z daleka białą bryłę.
 //
 // Użycie:  node scripts/statki-glb-gry.mjs                 — wszystkie modele z tabeli MODELE
 //          node scripts/statki-glb-gry.mjs fregata-tn       — wybrane (nazwy z tabeli)
@@ -33,7 +35,11 @@
 //          --zrodla=<katalog> (domyślnie .tmp/blender — eksporty sesji Blendera; worktree bez .tmp: folder główny)
 //          --wyjscie=<katalog> (domyślnie assets/ships3d; inny katalog — bez zapisu sprite'a)
 //          --brzegi=wolne|lod0|zamek (A/B: brzegi siatek materiałów zablokowane przy odchudzaniu — w LOD0 albo wszędzie)
+//          --aoZPelnego=0 | <poziom>:<promień>[:brud],… (A/B: AO poziomów z brył z pełnego modelu zamiast wpisu `aoZPelnego`)
+//          --aoWzm=<x> (A/B: wzmocnienie AO przy uśrednianiu `aoZPelnego`; 1 — zwykła średnia)
+//          --aoWidok=0 (A/B: uśrednianie `aoZPelnego` bez wagi widoku kamery gry — samym polem)
 //          diagnostyka: --kierunki=0 (bez usuwania geometrii niewidocznej)  --budzet0=<n> (budżet LOD0 zamiast tabeli)
+//          --budzety=<LOD0>,<LOD1>,<LOD2> (A/B budżetów poziomów zamiast tabeli)
 // Wymaga devDependency `meshoptimizer` (npm i).
 // ============================================================
 import fs from 'node:fs';
@@ -57,9 +63,22 @@ export const MODELE = [
   { zrodlo: 'fregata-tn', budzety: [26000, 7000, 1500], pelny: true },
   // `zrodlaLod` (okręty TN, 2026-12-03): LOD1 i LOD2 złożone w Blenderze z brył modelu — `gra/lod_bryly.py` w folderze modelu
   // na rdzeniu `.tmp/blender/lod-wspolne/lod_tn.py`; odchudzanie tysięcy osobnych płyt gubiło skrzydła delty (LOD2) i gniotło LOD1
-  { zrodlo: 'niszczyciel-tn', budzety: [38000, 9000, 1800], pelny: true, zrodlaLod: { 1: 'niszczyciel-tn-lod1', 2: 'niszczyciel-tn-lod2' } },
+  // Hasta 2026-12-07 (ten sam objaw co Bellator, ta sama poprawka): LOD2 z mapą materiałów (`mapa` 6 × 5 j., `mapa_ciemne` 0,2;
+  // 1 870 trójkątów — budżet 1 800 → 1 900, w zakresie klasy 1–2 tys.), AO obu poziomów z pełnego modelu w kuli 3 j. (A/B: kula
+  // 4–6 j. dawała poziomy ciemniejsze o 0,015–0,03; tryb brudu na LOD2 — jasność ±0,01, ale płaska plama: odchylenie −0,03…−0,05)
+  {
+    zrodlo: 'niszczyciel-tn', budzety: [38000, 9000, 1900], pelny: true, zrodlaLod: { 1: 'niszczyciel-tn-lod1', 2: 'niszczyciel-tn-lod2' },
+    aoZPelnego: { 1: 3, 2: 3 }
+  },
   // Bellator: LOD2 z odchudzania (2026-12-04, user: „na maks oddaleniu zmienia sie w brzydkiego”) — ciemna, poszarpana rufa i burty z luźnych trójkątów
-  { zrodlo: 'pancernik-tn', budzety: [70000, 20000, 3000], pelny: true, zrodlaLod: { 1: 'pancernik-tn-lod1', 2: 'pancernik-tn-lod2' } },
+  // 2026-12-06 (user: „finalnie widzę białą bryłę na oddaleniu”): poziomy z brył z daleka o 5–10% jaśniejsze i gładsze niż LOD0 —
+  // LOD2 z mapą materiałów modelu głównego na wierzchu płyt (rdzeń TN, `mapa`; 3 414 trójkątów — budżet 3 600, w zakresie klasy
+  // 2–4 tys.), AO obu poziomów z pełnego modelu (`aoZPelnego`: LOD1 — średnie AO w kuli 6 j., LOD2 — kula 8 j. i AO o średnim
+  // brudzie zagłębień: duże płyty LOD2 ze średnim AO dostawały brud na całej powierzchni i wychodziły ciemniejsze niż LOD0)
+  {
+    zrodlo: 'pancernik-tn', budzety: [70000, 20000, 3600], pelny: true, zrodlaLod: { 1: 'pancernik-tn-lod1', 2: 'pancernik-tn-lod2' },
+    aoZPelnego: { 1: 6, 2: { promien: 8, brud: true } }
+  },
   // Flagowiec nie ma sprite'a z gry — sprite (maska silnika belek, ikony UI) to rzut modelu z góry: płótno
   // [−polX, polX] × [−polY, polY] j. wokół (0, 0) modelu, pxNaJ pikseli na jednostkę (gniazda edytora = model × pxNaJ).
   { zrodlo: 'flagowiec-tn', budzety: [130000, 32000, 4500], pelny: true, sprite: { plik: 'src/assets/ships/flagowiec-tn.png', pxNaJ: 2, polX: 800, polY: 240 } },
@@ -135,6 +154,9 @@ export const MODELE = [
 const WYJSCIE = path.join(KORZEN, 'assets', 'ships3d');
 const AO_W_GLAB = 0.35;                       // próbki AO w trójkątach wierzchołka: ułamek drogi wierzchołek → środek
 const AO_PIKSEL_MAX = 0.3;                     // j. — najgrubszy piksel bufora głębi AO (rowki paneli ~1 j.)
+// wzmocnienie AO w shaderze modeli (SHIP3D_SHADE.aoGain, src/3d/ships3d/shipMaterials3D.tsl.js) — AO z pełnego modelu
+// (`aoZPelnego`) uśrednia się po nim (indeksAo); strażnik równości: tests/statkiGlb.test.mjs
+export const AO_WZMOCNIENIE_GRY = 1.25;
 const KAT_ZALAMANIA = 40;                      // ° — normalne gładkie między ścianami bliższymi niż ten kąt
 const SPAW = 256;                              // spawanie wierzchołków: krata 1/256 j.
 const KLUCZ_KRAWEDZI = 67108864;               // 2^26 — klucz pary wierzchołków < 2^52
@@ -530,6 +552,136 @@ export function aoPunktow(T, nT, P, N, kierunki, h, { przesun = 2 * h, eps = h, 
   return ao;
 }
 
+/**
+ * AO Z PEŁNEGO MODELU dla poziomów z brył (wpis MODELE `aoZPelnego`, 2026-12-06 — Bellator: „finalnie widzę białą bryłę na
+ * oddaleniu”). AO liczone na samych bryłach poziomu jest za jasne: duża otwarta płyta widzi prawie całe niebo (AO pancerza
+ * LOD2 0,83), a pokład pełnego modelu jest zagracony detalem (0,54) — a AO mnoży w grze światło pośrednie, część słońca
+ * (`aoDir`) i steruje zużyciem (brud zagłębień), więc z daleka poziom z brył wychodził o ~10% jaśniejszy i gładszy niż LOD0.
+ * Indeks trójkątów pliku pełnego (albo LOD0): środek, normalna, pole, AO = średnia AO rogów (krok 6 `konwertuj`), w siatce
+ * kubełków o boku `kom`. `srednia(x, y, z, nx, ny, nz, R)` → AO pełnego modelu uśrednione po powierzchni w kuli R
+ * (ważone polem, tylko trójkąty o normalnej zgodnej: cos > 0,5 — bez ścian tyłem i kopii płyt otwartych); NaN — nic w kuli.
+ * `wzmocnienie` — średnia AO TAK, JAK JE UŻYWA SHADER: min(1, AO × aoGain) uśrednione, potem ÷ aoGain (shader liczy
+ * min(1, AO × aoGain) — przy zwykłej średniej pokład z AO 0,8–1 i zakamarki dawały za jasno).
+ * `widok` (na trójkąt, widokGry) — waga „ile tego trójkąta widzi kamera gry”: pole × widok. Bez niej średnia brała z pełną
+ * wagą dna szczelin i powierzchnie widoczne tylko z boku albo z dołu (ciemne AO) — poziom z brył wychodził ciemniejszy niż LOD0.
+ */
+export function indeksAo(prymitywy, kom, { wzmocnienie = 1, widok = null } = {}) {
+  let n = 0;
+  for (const pr of prymitywy) n += pr.idx.length / 3;
+  const C = new Float32Array(n * 3), Nf = new Float32Array(n * 3), A = new Float32Array(n), O = new Float32Array(n);
+  const Z = new Float32Array(n);                    // brud zagłębień trójkąta (zaglebienie(AO) — zapytanie z `brud`)
+  const mn = [Infinity, Infinity, Infinity], mx = [-Infinity, -Infinity, -Infinity];
+  let t = 0;
+  for (const pr of prymitywy) {
+    const I = pr.idx, Q = pr.pos, K = pr.kol;
+    for (let c = 0; c < I.length; c += 3, t++) {
+      const a = I[c] * 3, b = I[c + 1] * 3, d = I[c + 2] * 3;
+      const ux = Q[b] - Q[a], uy = Q[b + 1] - Q[a + 1], uz = Q[b + 2] - Q[a + 2];
+      const vx = Q[d] - Q[a], vy = Q[d + 1] - Q[a + 1], vz = Q[d + 2] - Q[a + 2];
+      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+      const l = Math.sqrt(nx * nx + ny * ny + nz * nz);
+      A[t] = (l / 2) * (widok ? widok[t] : 1);
+      if (l > 0) { Nf[t * 3] = nx / l; Nf[t * 3 + 1] = ny / l; Nf[t * 3 + 2] = nz / l; }
+      for (let k = 0; k < 3; k++) {
+        const s = (Q[a + k] + Q[b + k] + Q[d + k]) / 3;
+        C[t * 3 + k] = s;
+        if (s < mn[k]) mn[k] = s; if (s > mx[k]) mx[k] = s;
+      }
+      const ao = (K[I[c] * 4 + 1] + K[I[c + 1] * 4 + 1] + K[I[c + 2] * 4 + 1]) / 765;
+      O[t] = Math.min(1, ao * wzmocnienie);
+      Z[t] = zaglebienie(ao);
+    }
+  }
+  const D = [0, 1, 2].map((k) => Math.max(1, Math.ceil((mx[k] - mn[k]) / kom) + 1));
+  const kub = (k, v) => Math.min(D[k] - 1, Math.max(0, Math.floor((v - mn[k]) / kom)));
+  // kubełki: sortowanie trójkątów po kluczu kubełka (początek i koniec zakresu na kubełek)
+  const klucz = new Int32Array(n), kol = new Int32Array(n);
+  for (let i = 0; i < n; i++) { klucz[i] = kub(0, C[i * 3]) + D[0] * (kub(1, C[i * 3 + 1]) + D[1] * kub(2, C[i * 3 + 2])); kol[i] = i; }
+  kol.sort((a, b) => klucz[a] - klucz[b]);
+  const start = new Map();
+  for (let i = 0; i < n; i++) { const k = klucz[kol[i]]; if (!start.has(k)) start.set(k, [i, i + 1]); else start.get(k)[1] = i + 1; }
+  // średnia wartości trójkątów V w kuli R, ważona polem (× widok), normalna zgodna
+  const zbierz = (V, x, y, z, nx, ny, nz, R) => {
+    const r = Math.ceil(R / kom), R2 = R * R;
+    const bx = Math.floor((x - mn[0]) / kom), by = Math.floor((y - mn[1]) / kom), bz = Math.floor((z - mn[2]) / kom);
+    let s = 0, w = 0;
+    for (let k = Math.max(0, bz - r); k <= Math.min(D[2] - 1, bz + r); k++) {
+      for (let j = Math.max(0, by - r); j <= Math.min(D[1] - 1, by + r); j++) {
+        for (let i = Math.max(0, bx - r); i <= Math.min(D[0] - 1, bx + r); i++) {
+          const z0 = start.get(i + D[0] * (j + D[1] * k));
+          if (!z0) continue;
+          for (let q = z0[0]; q < z0[1]; q++) {
+            const t = kol[q];
+            if (Nf[t * 3] * nx + Nf[t * 3 + 1] * ny + Nf[t * 3 + 2] * nz < 0.5) continue;
+            const dx = C[t * 3] - x, dy = C[t * 3 + 1] - y, dz = C[t * 3 + 2] - z;
+            if (dx * dx + dy * dy + dz * dz > R2) continue;
+            s += A[t] * V[t]; w += A[t];
+          }
+        }
+      }
+    }
+    return w > 0 ? s / w : NaN;
+  };
+  const srednia = (x, y, z, nx, ny, nz, R, brud = false) => {
+    const a = zbierz(O, x, y, z, nx, ny, nz, R) / wzmocnienie;
+    return brud && Number.isFinite(a) ? aoDlaZaglebienia(zbierz(Z, x, y, z, nx, ny, nz, R), a) : a;
+  };
+  return { srednia, trojkaty: n, kom };
+}
+
+// BRUD ZAGŁĘBIEŃ shadera modeli (createShipMaterial, ZUŻYCIE): zagl = 1 − smoothstep(0,42; 0,97; min(1, AO × aoGain)) —
+// strażnik stałych: tests/statkiGlb.test.mjs (czyta źródło shadera)
+export const BRUD_AO = Object.freeze([0.42, 0.97]);
+export function zaglebienie(ao) {
+  const x = Math.min(1, Math.max(0, (Math.min(1, ao * AO_WZMOCNIENIE_GRY) - BRUD_AO[0]) / (BRUD_AO[1] - BRUD_AO[0])));
+  return 1 - x * x * (3 - 2 * x);
+}
+/**
+ * AO o średnim brudzie zagłębień `g` (tryb `brud` indeksAo): brud shadera jest nieliniowy w AO, więc AO uśrednione po pokładzie
+ * pełnego modelu (jasne wierzchy + ciemne szczeliny) dawało brud na CAŁEJ płycie (z daleka brązowa nadbudówka, ciemniej niż
+ * LOD0) — tu AO takie, by brud płyty = średni brud pełnego modelu. Poza zakresem przejścia (brud 0 albo 1) — średnie AO `a`.
+ */
+export function aoDlaZaglebienia(g, a) {
+  if (!(g > 1e-3 && g < 1 - 1e-3)) return a;
+  const sm = 1 - g, x = 0.5 - Math.sin(Math.asin(1 - 2 * sm) / 3);       // odwrotność smoothstep 3x² − 2x³
+  return (BRUD_AO[0] + (BRUD_AO[1] - BRUD_AO[0]) * x) / AO_WZMOCNIENIE_GRY;
+}
+
+// Kierunki patrzenia kamery gry (glTF: Y w górę): z góry i pochylona 40° (domyślna) — w pierścieniu 8 kursów okrętu.
+export const KIERUNKI_KAMERY_GRY = Object.freeze((() => {
+  const out = [[0, -1, 0]], a = (40 * Math.PI) / 180;
+  for (let k = 0; k < 8; k++) { const f = (k * Math.PI) / 4; out.push([Math.sin(a) * Math.cos(f), -Math.cos(a), Math.sin(a) * Math.sin(f)]); }
+  return out;
+})());
+
+/**
+ * Waga widoku kamery gry na trójkąt prymitywów (indeksAo `widok`): średnia po KIERUNKI_KAMERY_GRY z (trójkąt widoczny
+ * z kierunku — bufor głębi `widoczne`) × cos kąta do widza — pole rzutu widziane przez kamerę gry na jednostkę pola.
+ */
+export function widokGry(prymitywy, h) {
+  let n = 0;
+  for (const pr of prymitywy) n += pr.idx.length / 3;
+  const T = new Float32Array(n * 9), Nf = new Float32Array(n * 3);
+  let t = 0;
+  for (const pr of prymitywy) {
+    const I = pr.idx, Q = pr.pos;
+    for (let c = 0; c < I.length; c += 3, t++) {
+      for (let k = 0; k < 3; k++) for (let j = 0; j < 3; j++) T[t * 9 + k * 3 + j] = Q[I[c + k] * 3 + j];
+      const o = t * 9, ux = T[o + 3] - T[o], uy = T[o + 4] - T[o + 1], uz = T[o + 5] - T[o + 2];
+      const vx = T[o + 6] - T[o], vy = T[o + 7] - T[o + 1], vz = T[o + 8] - T[o + 2];
+      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, l = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
+      Nf[t * 3] = nx / l; Nf[t * 3 + 1] = ny / l; Nf[t * 3 + 2] = nz / l;
+    }
+  }
+  const w = new Float32Array(n);
+  for (const d of KIERUNKI_KAMERY_GRY) {
+    const vis = widoczne(T, n, [d], h);
+    for (let i = 0; i < n; i++) if (vis[i]) w[i] += Math.max(0, -(Nf[i * 3] * d[0] + Nf[i * 3 + 1] * d[1] + Nf[i * 3 + 2] * d[2]));
+  }
+  for (let i = 0; i < n; i++) w[i] /= KIERUNKI_KAMERY_GRY.length;
+  return w;
+}
+
 // ------------------------------------------------------------------------------------------------ normalne
 
 /**
@@ -890,7 +1042,7 @@ function zastosujUklad(obiekty, uklad) {
 }
 
 /** Plik eksportu (Buffer) → { poziomy: [{ glb: Buffer, raport }] (LOD0…), raport }. */
-export async function konwertuj(buf, { budzety, kierunki = 96, kierunkiAo = 128, aoPiksel = 1 / 2800, nazwa = 'okręt', log = () => {}, zamekBrzegow = false, pelny = false, uklad = null, bezMaterialow = [], naklejki = true, tonObcy = null } = {}) {
+export async function konwertuj(buf, { budzety, kierunki = 96, kierunkiAo = 128, aoPiksel = 1 / 2800, nazwa = 'okręt', log = () => {}, zamekBrzegow = false, pelny = false, uklad = null, bezMaterialow = [], naklejki = true, tonObcy = null, indeksAoKom = 0, indeksAoWzm = AO_WZMOCNIENIE_GRY, indeksAoWidok = true, aoObce = null } = {}) {
   await MeshoptSimplifier.ready;
   await MeshoptEncoder.ready;
   const t0 = Date.now();
@@ -995,6 +1147,7 @@ export async function konwertuj(buf, { budzety, kierunki = 96, kierunkiAo = 128,
   // wierzchołek w zakamarku rozmazywał ciemny klin na całą płytę. Odsunięcie próbek ≥ błąd odchudzenia poziomu
   // (odchudzona płyta leży pod prawdziwą — inaczej czarna).
   const hAo = Math.min(rozpietosc * aoPiksel, AO_PIKSEL_MAX);
+  let aoObceRaport = null;
   if (kierunkiAo > 0) {
     const Tv = new Float32Array(nVis * 9);
     for (let t = 0, i = 0; t < nT; t++) if (vis[t]) Tv.set(TT.subarray(t * 9, t * 9 + 9), (i++) * 9);
@@ -1025,6 +1178,18 @@ export async function konwertuj(buf, { budzety, kierunki = 96, kierunkiAo = 128,
       od.fill(odsun, o0, o);
     }
     const aoP = aoPunktow(Tv, nVis, P, N, kierunkiSfery(kierunkiAo), hAo, { przesunP: od });
+    // `aoObce` ({ indeks: indeksAo pełnego modelu, promien [j.], brud }) — poziom z brył: AO próbki = AO pełnego modelu
+    // uśrednione w kuli wokół niej (normalna zgodna; `brud` — AO o średnim brudzie zagłębień); bez powierzchni pełnego
+    // modelu w kuli — AO własne (wyżej)
+    if (aoObce) {
+      let z = 0;
+      for (let k = 0; k < nP; k++) {
+        const a = aoObce.indeks.srednia(P[k * 3], P[k * 3 + 1], P[k * 3 + 2], N[k * 3], N[k * 3 + 1], N[k * 3 + 2], aoObce.promien, aoObce.brud === true);
+        if (Number.isFinite(a)) { aoP[k] = a; z++; }
+      }
+      log(`  AO z pełnego modelu (kula ${aoObce.promien} j.${aoObce.brud ? ', brud zagłębień' : ''}): ${z} z ${nP} próbek`);
+      aoObceRaport = { promien: aoObce.promien, brud: aoObce.brud === true, probki: nP, zPelnego: z };
+    }
     const suma = new Float32Array(nW), licz = new Uint16Array(nW);
     for (let k = 0; k < nP; k++) { suma[wl[k]] += aoP[k]; licz[wl[k]]++; }
     o = 0;
@@ -1044,6 +1209,13 @@ export async function konwertuj(buf, { budzety, kierunki = 96, kierunkiAo = 128,
     const lod0 = poziomy[0].prymitywy.map((pr) => `${pr.material.nazwa} ${pr.aoSrednio.toFixed(2)}`).join(', ');
     log(`  AO ${nW} wierzchołków poziomów (${nP} próbek, piksel ${hAo.toFixed(3)} j., kierunki ${kierunkiAo}); LOD0 średnio (obie strony płyt otwartych — tył w grze niewidoczny): ${lod0} — ${Date.now() - t0} ms`);
   }
+  // indeks AO pełnego modelu (pliku `_pelny`, bez niego LOD0) dla poziomów z brył (`aoZPelnego` wpisu MODELE)
+  let aoIndeks = null;
+  if (indeksAoKom > 0 && kierunkiAo > 0) {
+    const zr = poziomy[pelny ? poziomy.length - 1 : 0].prymitywy;
+    aoIndeks = indeksAo(zr, indeksAoKom, { wzmocnienie: indeksAoWzm, widok: indeksAoWidok ? widokGry(zr, h) : null });
+    log(`  indeks AO pełnego modelu (${aoIndeks.trojkaty} trójkątów${indeksAoWidok ? ', waga widoku kamery gry' : ''}) — ${Date.now() - t0} ms`);
+  }
   for (const p of poziomy) {
     p.glb = zapiszGlb(p.prymitywy, { nazwa: `${nazwa}${p.raport.przyrostek}`, extras: { zrodlo: nazwa, lod: p.raport.lod, ...(p.raport.przyrostek === '_pelny' ? { poziom: 'pelny' } : {}), trojkaty: p.raport.trojkaty, wierzcholki: p.raport.wierzcholki } });
     p.raport.bajty = p.glb.length;
@@ -1056,6 +1228,7 @@ export async function konwertuj(buf, { budzety, kierunki = 96, kierunkiAo = 128,
     barwyWierzcholkow: 'COLOR_0 (bajty): R = ton panelu × 0,5 + 0,5, G = AO (niebo widziane z wierzchołka)',
     pudlo: { min: mn.map((v) => +v.toFixed(2)), max: mx.map((v) => +v.toFixed(2)) },
     poziomy: poziomy.map((p) => p.raport),
+    ...(aoObceRaport ? { aoZPelnego: aoObceRaport } : {}),
     pominieteObiekty: pominiete.obiekty,
     czasMs: Date.now() - t0
   };
@@ -1065,7 +1238,7 @@ export async function konwertuj(buf, { budzety, kierunki = 96, kierunkiAo = 128,
     for (let t = 0, i = 0; t < nT; t++) if (vis[t]) { Tv.set(TT.subarray(t * 9, t * 9 + 9), i * 9); tv[i++] = TON[t]; }
     return indeksTonu(Tv, tv, nVis);
   };
-  return { poziomy, raport, tonModelu };
+  return { poziomy, raport, tonModelu, aoIndeks };
 }
 
 // ------------------------------------------------------------------------------------------------ ton paneli
@@ -1317,7 +1490,9 @@ if (glowny) {
   const glowneWyjscie = wyjscie === WYJSCIE;
   fs.mkdirSync(wyjscie, { recursive: true });
   const raporty = {};
-  for (const m of lista) {
+  for (const m0 of lista) {
+    // --budzety=a,b,c — A/B budżetów poziomów bez zmiany tabeli
+    const m = opcja('budzety', null) ? { ...m0, budzety: opcja('budzety', '').split(',').map(Number) } : m0;
     const zr = sciezkaZrodla(m, path.resolve(opcja('zrodla', path.join(KORZEN, '.tmp', 'blender'))));
     if (!fs.existsSync(zr)) { console.warn(`${m.zrodlo}: brak eksportu ${zr} — pominięty`); continue; }
     console.log(`${m.zrodlo}: ${(fs.statSync(zr).size / 1e6).toFixed(1)} MB`);
@@ -1333,7 +1508,15 @@ if (glowny) {
       }
       if (arg.includes('--sprite')) continue;
     } else if (arg.includes('--sprite')) continue;
-    const { poziomy, raport, tonModelu } = await konwertuj(fs.readFileSync(zr), {
+    // `aoZPelnego` ({ poziom: promień kuli [j.] | { promien, brud } }, poziomy z brył) — AO poziomu z AO pełnego modelu
+    // (indeksAo), nie z samych brył; `brud` — AO o średnim brudzie zagłębień (aoDlaZaglebienia)
+    // (A/B bez zmiany tabeli: --aoZPelnego=0 — AO z samych brył, --aoZPelnego=1:6,2:8:brud — poziomy)
+    const aoOpc = opcja('aoZPelnego', null);
+    const aoSpec = !m.zrodlaLod ? null : aoOpc === null ? (m.aoZPelnego || null) : aoOpc === '0' ? null
+      : Object.fromEntries(aoOpc.split(',').map((s) => { const [l, r, b] = s.split(':'); return [l, { promien: Number(r), brud: b === 'brud' }]; }));
+    const aoZPelnego = aoSpec && Object.fromEntries(Object.entries(aoSpec).map(([l, v]) => [l, typeof v === 'number' ? { promien: v, brud: false } : v]));
+    const { poziomy, raport, tonModelu, aoIndeks } = await konwertuj(fs.readFileSync(zr), {
+      indeksAoKom: aoZPelnego ? Math.max(...Object.values(aoZPelnego).map((v) => v.promien)) : 0, indeksAoWzm: Number(opcja('aoWzm', AO_WZMOCNIENIE_GRY)), indeksAoWidok: opcja('aoWidok', '1') !== '0',
       budzety: opcja('budzet0', null) ? [Number(opcja('budzet0', 0)), ...m.budzety.slice(1)] : m.budzety, kierunki: Number(opcja('kierunki', 96)), pelny: m.pelny === true,
       kierunkiAo: Number(opcja('kierunkiAo', 128)), aoPiksel: 1 / Number(opcja('aoRozdzielczosc', 2800)), uklad: m.uklad || null, bezMaterialow: m.bezMaterialow || [], nazwa: m.zrodlo, log: console.log,
       zamekBrzegow: { wolne: false, zamek: true, lod0: 'lod0' }[opcja('brzegi', 'wolne')] ?? false
@@ -1347,12 +1530,16 @@ if (glowny) {
       // plik brył nie niesie tonu paneli (COLOR_0) — ton z pełnego modelu (najbliższa ściana o zgodnej normalnej); bez napisów
       if (!tonPelnego) tonPelnego = tonModelu();
       const w = await konwertuj(fs.readFileSync(zl), {
-        tonObcy: tonPelnego, naklejki: false,
+        tonObcy: tonPelnego, naklejki: false, aoObce: aoIndeks && aoZPelnego[lod] ? { indeks: aoIndeks, ...aoZPelnego[lod] } : null,
         budzety: m.budzety.map((b, i) => (i === lod ? b : Infinity)), kierunki: Number(opcja('kierunki', 96)), uklad: m.uklad || null, nazwa: m.zrodlo,
         kierunkiAo: Number(opcja('kierunkiAo', 128)), aoPiksel: 1 / Number(opcja('aoRozdzielczosc', 2800))
       });
       poziomy[lod] = w.poziomy[lod];
       poziomy[lod].raport.zrodloPlik = path.relative(KORZEN, zl).replace(/\\/g, '/');
+      if (w.raport.aoZPelnego) {
+        poziomy[lod].raport.aoZPelnego = w.raport.aoZPelnego;
+        console.log(`  LOD${lod}: AO z pełnego modelu (kula ${w.raport.aoZPelnego.promien} j.${w.raport.aoZPelnego.brud ? ', brud zagłębień' : ''}) w ${w.raport.aoZPelnego.zPelnego} z ${w.raport.aoZPelnego.probki} próbek, reszta — AO brył`);
+      }
       raport.poziomy[lod] = poziomy[lod].raport;
       console.log(`  LOD${lod} z pliku ${plik}.glb: widoczne ${w.raport.widoczne} z ${w.raport.poOrientacji}, błąd odchudzania ${poziomy[lod].raport.bladOdchudzania} j.`);
     }

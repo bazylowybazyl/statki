@@ -146,7 +146,7 @@ Obowiązują w każdym obszarze — tu najczęściej psuje się grę „obok”.
 | `render-worker` | Render w workerze: szew gra ↔ render, migawka, strumień rozkazów, sloty, rytm obrazu |
 | `uklady-gwiezdne` | Układy gwiezdne: rejestr `starSystems.js`, jeden układ na stronę (inny = przeładowanie), dom gracza, treść ręczna tylko w Sol, założenia Sol do zdjęcia |
 | `planety` | Planety, słońce, księżyce, małe ciała, atmosfery Jowisza i Saturna, generator map |
-| `generator-planet` | Generator planet z ziarna (inne układy gwiezdne): rodzaje, wypiek map na GPU, materiały z hakami grafów gry (rzeźba z cieniem terenu, detal ponad mapę, morze, chmury), ruiny, olbrzymy na wspólnym silniku atmosfery (czapy polarne, cień pierścieni), rzeki ze spływu wody i mozaika biomów (terran / ocean), prowincje roślinności, dno płytkiej wody, spójność między poziomami zbliżenia, pasma gór ze śniegiem, pustynie, planety z plików map, dema (niewpięty) |
+| `generator-planet` | Generator planet z ziarna (inne układy gwiezdne): rodzaje, wypiek map na GPU, materiały z hakami grafów gry, ruiny, olbrzymy na wspólnym silniku atmosfery, rzeki ze spływu wody i mozaika biomów (terran / ocean), prowincje roślinności, dno płytkiej wody, spójność między poziomami zbliżenia, pasma gór ze śniegiem, pustynie, planety z plików map, dema (niewpięty) |
 | `planeta-z-bliska` | Planeta generatora z bliska (demo, niewpięte): okna mapy pod kamerą — stos okien z poziomem z piksela ekranu, lawa, erupcja, chmury z cieniem; widok orbitalny (chmury jako bryła, burze z piorunami, atmosfera po promieniu, zorza), pogoda (ruchome chmury: wiatr w pasach, cyklony, mapa pogody), głębokie poziomy okna i strumienie regionu, mapa terenu — trzeci poziom dla ostrzału z orbity i desantu (prototyp) |
 | `plan-miasta` | Plan miasta (`src/game/cityPlan/`, niewpięty): strefy, drogi, kolej, korytarze powietrzne, działki |
 | `grunt-miasta` | Grunt i drogi miasta w 3D, strona złożona z osiedlami, gęstość |
@@ -213,6 +213,7 @@ Obowiązują w każdym obszarze — tu najczęściej psuje się grę „obok”.
 | `opcje-grafiki` | Opcje grafiki: presety, dobór automatyczny, rozdzielczość dynamiczna, VSync, limit klatek |
 | `stacje` | Stacje i obiekty świata 3D, rozpad stacji, pojemności magazynów stacji |
 | `modele-3d` | Statki tylko 3D: modele statków i broni, Blender, kamery 3D |
+| `okrety-glb` | Okręty z Blendera w grze (GLB): eksport, LOD z brył, palety, gniazda |
 | `oswietlenie-kadlubow` | Oświetlenie kadłubów v2 |
 | `swiatla-nawigacyjne` | Światła nawigacyjne: sześć lamp na każdym kadłubie, „blink blink” czerwono-zielone, oświetlanie tylko w błysku, style (żółte ostrzegawcze), migracja zapisu edytora |
 | `wejscie` | Warstwa wejścia, pad, skróty klawiszowe |

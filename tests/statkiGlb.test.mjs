@@ -314,6 +314,42 @@ test('narzędzie: ton trójkąta po odchudzeniu z najbliższej ściany źródła
   assert.ok(n.ton.some((t) => t < -0.7) && n.ton.some((t) => t > 0.5));
 });
 
+test('narzędzie: AO z pełnego modelu dla poziomów z brył (indeksAo) — średnia w kuli jak w shaderze, normalna zgodna', async () => {
+  const { indeksAo, AO_WZMOCNIENIE_GRY } = await import('../scripts/statki-glb-gry.mjs');
+  const { SHIP3D_SHADE } = await import('../src/3d/ships3d/shipMaterials3D.tsl.js');
+  assert.equal(AO_WZMOCNIENIE_GRY, SHIP3D_SHADE.aoGain, 'wzmocnienie AO narzędzia = aoGain shadera');
+  // dwa trójkąty pokładu (normalna +z, pola równe): AO 0,9 i 0,3; trzeci — sufit (normalna −z) z AO 0 nad nimi
+  const pr = {
+    pos: Float32Array.from([0, 0, 0, 4, 0, 0, 0, 4, 0, 4, 4, 0, 0, 0, 1, 4, 0, 1, 0, 4, 1]),
+    idx: Uint32Array.from([0, 1, 2, 1, 3, 2, 4, 6, 5]),
+    kol: Uint8Array.from([0, 230, 0, 255, 0, 230, 0, 255, 0, 230, 0, 255, 0, 77, 0, 255, 0, 0, 0, 255, 0, 0, 0, 255, 0, 0, 0, 255])
+  };
+  // AO rogów: trójkąt 0 — (230, 230, 230)/255 ≈ 0,90; trójkąt 1 — (230, 77, 230)/255 ≈ 0,70
+  const a0 = (230 * 3) / 765, a1 = (230 * 2 + 77) / 765;
+  const surowa = indeksAo([pr], 2).srednia(2, 2, 0.1, 0, 0, 1, 6);
+  assert.ok(Math.abs(surowa - (a0 + a1) / 2) < 1e-6, `średnia ważona polem bez sufitu (normalna przeciwna): ${surowa}`);
+  const g = AO_WZMOCNIENIE_GRY;
+  const gry = indeksAo([pr], 2, { wzmocnienie: g }).srednia(2, 2, 0.1, 0, 0, 1, 6);
+  assert.ok(Math.abs(gry - (Math.min(1, a0 * g) + Math.min(1, a1 * g)) / 2 / g) < 1e-6, 'średnia min(1, AO × aoGain) ÷ aoGain');
+  assert.ok(Number.isNaN(indeksAo([pr], 2).srednia(50, 50, 0, 0, 0, 1, 6)), 'nic w kuli — NaN (AO własne poziomu)');
+  assert.ok(Math.abs(indeksAo([pr], 2).srednia(2, 2, 0.9, 0, 0, -1, 6)) < 1e-6, 'normalna −z: sam sufit');
+  // tryb `brud`: AO o średnim brudzie zagłębień (stałe jak w shaderze), odwrotność w obie strony
+  const { BRUD_AO, zaglebienie, aoDlaZaglebienia } = await import('../scripts/statki-glb-gry.mjs');
+  const src = readFileSync(new URL('../src/3d/ships3d/shipMaterials3D.tsl.js', import.meta.url), 'utf8');
+  assert.ok(src.includes(`smoothstep(${BRUD_AO[0]}, ${BRUD_AO[1]}, shade.y)`), 'stałe brudu zagłębień = shader');
+  for (const a of [0.4, 0.5, 0.6, 0.7]) assert.ok(Math.abs(aoDlaZaglebienia(zaglebienie(a), 0) - a) < 1e-6, `AO ${a} w obie strony`);
+  // waga widoku kamery gry (glTF: Y w górę): pokład otwarty — widoczny, pokład pod dachem — 0
+  const { widokGry, KIERUNKI_KAMERY_GRY } = await import('../scripts/statki-glb-gry.mjs');
+  const kw = (y, x0) => [x0, y, 0, x0 + 4, y, 0, x0, y, -4];                    // trójkąt w płaszczyźnie y (normalna +Y)
+  const sc = { pos: Float32Array.from([...kw(0, 0), ...kw(0, 20), ...[18, 1, -30, 18, 1, 30, 50, 1, -30]]), idx: Uint32Array.from([0, 1, 2, 3, 4, 5, 6, 7, 8]) };
+  const wg = widokGry([sc], 0.1);
+  const oczek = KIERUNKI_KAMERY_GRY.reduce((s, d) => s - d[1], 0) / KIERUNKI_KAMERY_GRY.length;
+  assert.ok(Math.abs(wg[0] - oczek) < 1e-6, `otwarty pokład: średni cos kamer (${wg[0]})`);
+  assert.equal(wg[1], 0, 'pokład pod dachem');
+  const b = indeksAo([pr], 2).srednia(2, 2, 0.1, 0, 0, 1, 6, true);
+  assert.ok(Math.abs(zaglebienie(b) - (zaglebienie(a0) + zaglebienie(a1)) / 2) < 1e-6, 'brud płyty = średni brud pełnego modelu');
+});
+
 // Okręty, których pliki MAJĄ ton paneli i AO (przeliczone konwerterem z COLOR_0); pozostałe pliki (bez barw) dostają
 // (0, 1) z loadera — zakresy sprawdzane tylko, gdy plik ma COLOR_0.
 const Z_TONEM_I_AO = ['terran_frigate', 'terran_destroyer', 'terran_flagship', 'terran_carrier'];
@@ -343,7 +379,11 @@ test('pliki gry: ton paneli i AO w COLOR_0 → aShade (ton −1..1 zmienny, AO 0
       if (!Z_TONEM_I_AO.includes(id)) continue;
       assert.ok(tMax - tMin > 1, `${id} LOD${lod}: ton paneli zmienny (${tMin}..${tMax})`);
       assert.ok(aoMin < 0.3, `${id} LOD${lod}: AO bez zakamarków (min ${aoMin})`);
-      assert.ok(goraN > 0 && gora / goraN > 0.6, `${id} LOD${lod}: pancerz zwrócony w górę jasny (AO ${(gora / goraN).toFixed(2)})`);
+      // poziom z AO z pełnego modelu (wpis MODELE `aoZPelnego`): wierzch płyty niesie uśrednione AO zagraconego pokładu
+      // pełnego modelu (Hasta 2026-12-07: ~0,6 przy kuli 3 j.; LOD0 ~0,83) — próg 0,5 nadal łapie odwrócone AO (0,1–0,3)
+      const zPelnego = MODELE.find((t) => t.zrodlo === SHIP_GLB_MODELS[id].file)?.aoZPelnego?.[lod];
+      const prog = zPelnego ? 0.5 : 0.6;
+      assert.ok(goraN > 0 && gora / goraN > prog, `${id} LOD${lod}: pancerz zwrócony w górę jasny (AO ${(gora / goraN).toFixed(2)}, próg ${prog})`);
     }
   }
 });
