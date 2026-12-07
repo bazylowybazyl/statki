@@ -3,10 +3,29 @@
 import { zbudujPlan } from './budowa.js';
 import { PLANY_POKAZU } from './scenyPokazu.js';
 import { zbudujKawalki, wybierzZbrojenie, nakladkaKruchosci } from './kawalki.js';
+import { szablonBudynku, buforySzablonu } from './szablon.js';
 
 const pamiecStatyki = new Map();
 
-self.onmessage = ({ data: { id, ziarno, lodS1, miasto, kawalki, kruchosc, sztywnosc, ciagliwosc } }) => {
+/**
+ * Szablon wokseli budynku z siatki modelu (miasto lotu Bellatorem, etap 2; szablon.js): wiadomość { szablon: { klucz, pozycje, indeksy, dx, g, nakladka } }
+ * → { szablon: klucz, wynik } (tablice przeniesione) albo { szablon: klucz, blad }. Wiadomości bez pola `szablon` — sceny dema i gry jak dotąd.
+ */
+function budujSzablon(o) {
+  try {
+    const wynik = szablonBudynku(o);
+    self.postMessage({ szablon: o.klucz, wynik }, buforySzablonu(wynik));
+  } catch (e) {
+    self.postMessage({ szablon: o.klucz, blad: String(e?.stack || e) });
+  }
+}
+
+self.onmessage = ({ data }) => {
+  if (data?.szablon) { budujSzablon(data.szablon); return; }
+  sceny(data);
+};
+
+function sceny({ id, ziarno, lodS1, miasto, kawalki, kruchosc, sztywnosc, ciagliwosc }) {
   try {
     const plan = PLANY_POKAZU[id](ziarno, lodS1, miasto);
     // Przełącznik kruchości dema (kawalki.js, KRUCHOSC): inne granice gięcia w wypieku. Bez pola fizyka jak dotąd.
@@ -34,4 +53,4 @@ self.onmessage = ({ data: { id, ziarno, lodS1, miasto, kawalki, kruchosc, sztywn
   } catch (e) {
     self.postMessage({ id, blad: String(e?.stack || e) });
   }
-};
+}

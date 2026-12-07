@@ -61,7 +61,11 @@ export const STATEK_SDF = Object.freeze({ szer: 256, wys: 128 });
 // AGENT: `falaPion` (demo, druga opinia Fable 2026-11-11, U4): w konstrukcji połączonej z kotwicami fala łamiąca liczy tylko składową prędkości wzdłuż grawitacji
 // stałej (w dół). Szczyt wieży 1400 j. nad zawiasem przekracza próg 60 j./s już przy obrocie 2,5°/s, więc sztywny przewrót sam kruszył głowę; zawalenie to ruch w dół
 // i dalej łamie (S1 miażdży się co do liczb tak samo). Bez flagi WGSL kF bez zmian (gra).
-export function createWokseleSolver({ maxNodes = 26000, par = PARAMETRY, ciagliwe = false, limityF0 = false, statek = false, falaPion = false, liny = 0 } = {}) {
+// AGENT: `obrotWiazan` (miasto lotu Bellatorem, etap 2: budynki pod dowolnym kątem do osi świata): kierunek projektowy wiązania n0 (sprężenie F0 i próg wypieku
+// obrotu) obrócony wokół z o kąt z wolnego pola rekordu wiązania (w2.w, `pula.dopisz` pisze tam obrót budynku). Bez flagi n0 prosto z tabeli, a WGSL kF bez zmian.
+// AGENT: `statekZ` (miasto lotu Bellatorem: taran okrętem w 3D): kadłub z pola odległości rzutu (kanał r) i zakresu wysokości na teksel (g: góra, b: dół, układ
+// kadłuba), zamiast płyty ±uStH.z. Bez flagi kernel kadłuba jak dotąd (demo Atlasa), a bez `statek` żadnego.
+export function createWokseleSolver({ maxNodes = 26000, par = PARAMETRY, ciagliwe = false, limityF0 = false, statek = false, falaPion = false, liny = 0, obrotWiazan = false, statekZ = false } = {}) {
   const MAX = maxNodes;
   const ILE_T = ciagliwe ? ILE_TAB + 6 : ILE_TAB;
   const N_KOM = par.nKom;
@@ -199,6 +203,13 @@ export function createWokseleSolver({ maxNodes = 26000, par = PARAMETRY, ciagliw
   const v3 = (e) => { const v = vec3(0).toVar(); v.assign(e); return v; };
   const v4 = (e) => { const v = vec4(0).toVar(); v.assign(e); return v; };
 
+  // Kierunek projektowy wiązania budynku obróconego wokół z o kąt `kat` (flaga obrotWiazan). Wklejane, woła się tylko w Fn.
+  const obrocN0 = (t, kat) => {
+    const c = fv(cos(kat));
+    const s = fv(sin(kat));
+    return v3(vec3(t.x.mul(c).sub(t.y.mul(s)), t.x.mul(s).add(t.y.mul(c)), t.z));
+  };
+
   const haszKomorki = (a, b, c) => uint(a.mul(int(73856093)).bitXor(b.mul(int(19349663))).bitXor(c.mul(int(83492791)))).bitAnd(uint(N_KOM - 1));
   const komorkaOsi = (x) => iv(floor(x.mul(uIKom)));
 
@@ -311,7 +322,7 @@ export function createWokseleSolver({ maxNodes = 26000, par = PARAMETRY, ciagliw
       });
       // Sprężenie martwe: siła wzdłuż kierunku projektowego. Wypiek przy uplastycznieniu, obrocie wiązania albo oderwaniu od kotwicy.
       If(f0b.notEqual(0), () => {
-        const n0 = v3(wTabR.element(d).xyz);
+        const n0 = obrotWiazan ? obrocN0(wTabR.element(d).xyz, w2.w) : v3(wTabR.element(d).xyz);
         const ft = fv(f.add(f0b));
         const limS = fv(select(ft.greaterThan(0), w2.x, w2.y).mul(kap));
         const oderw = uCap.greaterThan(0).and(max(eI, eJ).greaterThanEqual(uCap));
@@ -1012,8 +1023,10 @@ export function createWokseleSolver({ maxNodes = 26000, par = PARAMETRY, ciagliw
   const aStatek = statek ? new THREE.StorageInstancedBufferAttribute(new Uint32Array(ST_N), 1) : null;
   const wStatekA = statek ? storage(aStatek, 'uint', ST_N).setName('wokStatek').toAtomic() : null;
   const wStatekW = statek ? storage(aStatek, 'uint', ST_N).setName('wokStatek') : null;
-  const sdfDane = statek ? new Uint16Array(STATEK_SDF.szer * STATEK_SDF.wys).fill(THREE.DataUtils.toHalfFloat(1000)) : null;
-  const sdfTex = statek ? new THREE.DataTexture(sdfDane, STATEK_SDF.szer, STATEK_SDF.wys, THREE.RedFormat, THREE.HalfFloatType) : null;
+  // statekZ: cztery kanały na teksel (r — pole odległości rzutu, g — wierzch, b — spód kadłuba [j., układ kadłuba], a — wolne).
+  const sdfDane = statek ? new Uint16Array(STATEK_SDF.szer * STATEK_SDF.wys * (statekZ ? 4 : 1)).fill(statekZ ? 0 : THREE.DataUtils.toHalfFloat(1000)) : null;
+  if (sdfDane && statekZ) for (let k = 0; k < sdfDane.length; k += 4) sdfDane[k] = THREE.DataUtils.toHalfFloat(1000);
+  const sdfTex = statek ? new THREE.DataTexture(sdfDane, STATEK_SDF.szer, STATEK_SDF.wys, statekZ ? THREE.RGBAFormat : THREE.RedFormat, THREE.HalfFloatType) : null;
   if (sdfTex) {
     sdfTex.minFilter = THREE.LinearFilter;
     sdfTex.magFilter = THREE.LinearFilter;
@@ -1058,14 +1071,19 @@ export function createWokseleSolver({ maxNodes = 26000, par = PARAMETRY, ciagliw
     If(lx.abs().greaterThan(uStH.x.add(r)).or(ly.abs().greaterThan(uStH.y.add(r))).or(d.z.abs().greaterThan(uStH.z.add(r))), () => { Return(); });
     const uu = fv(lx.div(uStH.x.mul(2)).add(0.5));
     const vv = fv(ly.div(uStH.y.mul(2)).add(0.5));
-    const sd = fv(texture(sdfTex, vec2(uu, vv)).level(0).r);
+    // statekZ: wierzch i spód kadłuba z tekstury (bryła z mapy wysokości modelu), bez niego płyta ±uStH.z — graf i kolejność węzłów jak dotąd.
+    const tx = statekZ ? v4(texture(sdfTex, vec2(uu, vv)).level(0)) : null;
+    const sd = statekZ ? fv(tx.r) : fv(texture(sdfTex, vec2(uu, vv)).level(0).r);
     const penXY = fv(r.sub(sd));
     If(penXY.lessThanEqual(0), () => { Return(); });
-    const penZ = fv(uStH.z.add(r).sub(d.z.abs()));
+    const penG = statekZ ? fv(tx.g.add(r).sub(d.z)) : null;
+    const penD = statekZ ? fv(d.z.sub(tx.b).add(r)) : null;
+    if (statekZ) If(penG.lessThanEqual(0).or(penD.lessThanEqual(0)), () => { Return(); });
+    const penZ = statekZ ? fv(min(penG, penD)) : fv(uStH.z.add(r).sub(d.z.abs()));
     const n = v3(vec3(0, 0, 1));
     const gl = fv(penXY);
     If(penZ.lessThan(penXY), () => {
-      n.assign(vec3(0, 0, select(d.z.lessThan(0), float(-1), float(1))));
+      n.assign(vec3(0, 0, statekZ ? select(penG.lessThan(penD), float(1), float(-1)) : select(d.z.lessThan(0), float(-1), float(1))));
       gl.assign(penZ);
     }).Else(() => {
       // Gradient pola różnicą środkową, w j. (teksel to 2·hx / szer w x i 2·hy / wys w y): normalna obrysu w układzie kadłuba, potem obrót do układu węzłów.
@@ -1489,6 +1507,27 @@ export function createWokseleSolver({ maxNodes = 26000, par = PARAMETRY, ciagliw
       wiazU[b + 6] = w.nbr[q] >= 0 ? slowoSasiada(w.nbr[q], w.klasaW[q]) : slowoSasiada(0, 0);
       wiazF[b + 7] = 0;
     }
+    wpiszTablice(w);
+    atrybuty.lista.array.fill(0);
+    atrybuty.komLicz.array.fill(0);
+    atrybuty.czasU.array.fill(1e30);
+    atrybuty.licz.array.fill(0);
+    atrybuty.blastK.array.fill(0);
+    atrybuty.blysk.array.fill(0);
+    atrybuty.zar.array.fill(0);
+    aGinie.array.fill(0);
+    aGinie.needsUpdate = true;
+    if (aStatek) { aStatek.array.fill(0); aStatek.needsUpdate = true; }
+    // Zakresy zostawione przez pulę (dopisz) zmieniłyby pełną wysyłkę w wysyłkę wycinków.
+    for (const k of Object.values(atrybuty)) { k.clearUpdateRanges(); k.needsUpdate = true; }
+    for (const k of Object.values(kernele)) if (!STALA_LICZBA.has(k)) k.setCount(n);
+    resetPlanu();
+    ustawUniformy(w);
+    pula = null;
+  }
+
+  /** Tabela stała solvera (kierunki projektowe, klasy mięknięcia z parametrów wypieku, LUT kierunku po różnicy ijk): wspólna dla wczytaj i wczytajPule. */
+  function wpiszTablice(w) {
     const tab = atrybuty.tab.array;
     for (let d = 0; d < ND; d++) { tab[4 * d] = N0X[d]; tab[4 * d + 1] = N0Y[d]; tab[4 * d + 2] = N0Z[d]; tab[4 * d + 3] = 0; }
     for (let k = 0; k < 12; k++) {
@@ -1514,6 +1553,31 @@ export function createWokseleSolver({ maxNodes = 26000, par = PARAMETRY, ciagliw
         tab[b + 3] = cg ? cg.twardy : 1 + par.rozcHard;
       }
     }
+  }
+
+  // ── PULA (miasto lotu Bellatorem, etap 2: budzenie budynków na żądanie, plan LOD metoda A) ──
+  // Pusta scena o pojemności C węzłów: krok układu buforów stanu uN = C (część „nowa” [uN + i] i stałe [2 · uN + 2i] w wStan, druga połowa wMaska stoją
+  // w miejscu), więc dopisanie budynku nie przesuwa stanu żywych węzłów. Kernele po węzłach liczą tylko [0, zakres) (setCount), więc koszt idzie za węzłami
+  // obudzonych budynków, a reszta pojemności to martwe węzły (w < 0) poza zakresem. Stałe sceny (K, h, podkroki, kontakty, tabela klas i kierunków) z `wzor`:
+  // wypieku szablonu tego samego dx, materiału i grawitacji (szablon.js). WGSL bez zmian: to tylko dane i liczniki.
+  // AGENT: po wczytajPule na GPU idą WYŁĄCZNIE zakresy (addUpdateRange): pełna wysyłka atrybutu (needsUpdate bez zakresu — wczytaj, wgraj, ustawPlan z czasami
+  // albo bitPas) nadpisałaby stan żywych węzłów starą kopią z CPU. Plan zdarzeń (ustawPlan bez czasów: same kratery z dodajKratery) — raz, przed pierwszym dopisaniem.
+  let pula = null;
+  const doWysylki = (a, start, count) => { if (count > 0) { a.addUpdateRange(start, count); a.needsUpdate = true; } };
+
+  /** Pusta pula o pojemności C (≤ maxNodes) ze stałymi sceny z wypieku `wzor`. Zwraca C. Pełna wysyłka buforów — tylko tu. */
+  function wczytajPule(wzor, pojemnosc = MAX) {
+    const C = Math.min(MAX, Math.max(1, pojemnosc | 0));
+    ({ sekwencja, lista: listaKroku } = listaNa(wzor.podkrokiEf, wzor.rytmEf ?? RYTM));
+    wypiek = { ...wzor, n: C, nieruchomy: Uint8Array.of(1), pula: true };
+    const wez = atrybuty.wez.array;
+    wez.fill(0);
+    for (let i = 0; i < C; i++) wez[12 * i + 3] = -1;
+    atrybuty.stan.array.fill(0);
+    atrybuty.maska.array.fill(0);
+    atrybuty.ijk.array.fill(0);
+    wiazF.fill(0);
+    wpiszTablice(wzor);
     atrybuty.lista.array.fill(0);
     atrybuty.komLicz.array.fill(0);
     atrybuty.czasU.array.fill(1e30);
@@ -1524,10 +1588,85 @@ export function createWokseleSolver({ maxNodes = 26000, par = PARAMETRY, ciagliw
     aGinie.array.fill(0);
     aGinie.needsUpdate = true;
     if (aStatek) { aStatek.array.fill(0); aStatek.needsUpdate = true; }
-    for (const k of Object.values(atrybuty)) k.needsUpdate = true;
-    for (const k of Object.values(kernele)) if (!STALA_LICZBA.has(k)) k.setCount(n);
+    for (const k of Object.values(atrybuty)) { k.clearUpdateRanges(); k.needsUpdate = true; }
     resetPlanu();
-    ustawUniformy(w);
+    ustawUniformy(wypiek);
+    pula = { C, zakres: 0, cap: wzor.capEtyk };
+    uCap.value = wzor.capEtyk;
+    ustawZakres(0);
+    return C;
+  }
+
+  /**
+   * Dopisanie szablonu budynku do puli w węzłach [od, od + n): pozycje obrócone o `kat` wokół z i przesunięte o (x, y), sąsiedzi wiązań + od, pole ijk
+   * przesunięte o (oi, oj) w grupie og (dwa bity: własne pole budynku — lista kontaktów rozpoznaje parę związaną po różnicy ijk, sąsiedni budynek nie może
+   * leżeć w ijk tuż obok), kąt budynku w wolnym polu rekordu wiązania (flaga obrotWiazan). Wysyłka zakresami. Zwraca { od, n }.
+   */
+  function dopisz(sz, { od, x = 0, y = 0, kat = 0, oi = 0, oj = 0, og = 0 }) {
+    if (!pula) throw new Error('dopisz bez wczytajPule');
+    const w = sz.w ?? sz, n = w.n, C = pula.C;
+    if (!(od >= 0) || od + n > C) throw new Error(`dopisz: węzły [${od}, ${od + n}) poza pulą ${C}`);
+    const c = Math.cos(kat), s = Math.sin(kat);
+    const wez = atrybuty.wez.array, stan = atrybuty.stan.array, maska = atrybuty.maska.array, ijkA = atrybuty.ijk.array, czasU = atrybuty.czasU.array, zar = atrybuty.zar.array;
+    for (let q = 0; q < n; q++) {
+      const i = od + q, b = 12 * i;
+      const px = w.pos[3 * q], py = w.pos[3 * q + 1];
+      wez[b] = x + c * px - s * py; wez[b + 1] = y + s * px + c * py; wez[b + 2] = w.pos[3 * q + 2]; wez[b + 3] = w.rk[q];
+      for (let k = 4; k < 12; k++) wez[b + k] = 0;
+      const si = 4 * i, sN = 4 * (C + i), st0 = 4 * (2 * C + 2 * i), st1 = st0 + 4;
+      stan[si] = 0; stan[si + 1] = 0; stan[si + 2] = w.etyk[q]; stan[si + 3] = 0;
+      stan[sN] = 0; stan[sN + 1] = 0; stan[sN + 2] = w.etyk[q]; stan[sN + 3] = 0;
+      stan[st0] = w.bMax2W[q]; stan[st0 + 1] = w.rozlewW[q]; stan[st0 + 2] = w.szokW[q]; stan[st0 + 3] = w.iN0[q];
+      stan[st1] = w.kUd[q]; stan[st1 + 1] = w.aLos[q]; stan[st1 + 2] = 0; stan[st1 + 3] = w.flagi[q];
+      maska[i] = w.maska[q];
+      maska[C + i] = w.maska[q];
+      ijkA[i] = slowoIjk(w.ijk[3 * q] + oi, w.ijk[3 * q + 1] + oj, w.ijk[3 * q + 2], og);
+      czasU[i] = 1e30;
+      zar[i] = 0;
+    }
+    const baza = STRONA * od;
+    for (let q = 0; q < STRONA * n; q++) {
+      const b = 8 * (baza + q);
+      wiazF[b] = w.L[q]; wiazF[b + 1] = 0; wiazF[b + 2] = w.F0[q]; wiazF[b + 3] = w.R0[q];
+      wiazF[b + 4] = w.Ft[q]; wiazF[b + 5] = w.Fc[q];
+      wiazU[b + 6] = w.nbr[q] >= 0 ? slowoSasiada(w.nbr[q] + od, w.klasaW[q]) : slowoSasiada(0, 0);
+      wiazF[b + 7] = obrotWiazan ? kat : 0;
+    }
+    doWysylki(atrybuty.wez, 12 * od, 12 * n);
+    doWysylki(atrybuty.stan, 4 * od, 4 * n);
+    doWysylki(atrybuty.stan, 4 * (C + od), 4 * n);
+    doWysylki(atrybuty.stan, 4 * (2 * C + 2 * od), 8 * n);
+    doWysylki(atrybuty.maska, od, n);
+    doWysylki(atrybuty.maska, C + od, n);
+    doWysylki(atrybuty.wiaz, 8 * baza, 8 * STRONA * n);
+    doWysylki(atrybuty.ijk, od, n);
+    doWysylki(atrybuty.czasU, od, n);
+    doWysylki(atrybuty.zar, od, n);
+    if (w.capEtyk > pula.cap) { pula.cap = w.capEtyk; uCap.value = w.capEtyk; }
+    return { od, n };
+  }
+
+  /** Węzły [od, od + n) giną (w < 0, maski 0): budynek wraca do puli. Wysyłka zakresami. */
+  function zwolnij(od, n) {
+    if (!pula || !(n > 0)) return;
+    const wez = atrybuty.wez.array, maska = atrybuty.maska.array, C = pula.C;
+    for (let i = od; i < od + n; i++) {
+      wez[12 * i + 3] = -1;
+      wez[12 * i + 4] = 0; wez[12 * i + 5] = 0; wez[12 * i + 6] = 0;
+      maska[i] = 0;
+      maska[C + i] = 0;
+    }
+    doWysylki(atrybuty.wez, 12 * od, 12 * n);
+    doWysylki(atrybuty.maska, od, n);
+    doWysylki(atrybuty.maska, C + od, n);
+  }
+
+  /** Zakres liczenia kerneli po węzłach: [0, z) zaokrąglone w górę do 64 (najmniej 64). Bez nowego pipeline'u. */
+  function ustawZakres(z) {
+    const k = Math.min(MAX, Math.max(64, Math.ceil(z / 64) * 64));
+    for (const kern of Object.values(kernele)) if (!STALA_LICZBA.has(kern)) kern.setCount(k);
+    if (pula) pula.zakres = z;
+    return k;
   }
 
   /** Migawka Node na GPU (§ 8): stan z pól POLA_MIGAWKI, liczniki siatki od zera. Tablice stałe zostają z `wczytaj`. */
@@ -1686,6 +1825,9 @@ export function createWokseleSolver({ maxNodes = 26000, par = PARAMETRY, ciagliw
     wczytaj, wgraj, ustawUniformy, ustawPlan, strzel, dodajKratery, puscKolo, puscCzesc, ustawGinie, ustawWysokosciSkaly, promienSkalyNa, odczytGinie, zdarzeniaKlatki, krok, podkrokPorownania, calkuj, rozgrzej, odczyt, odczytLekki,
     gPole: gNaWezle, // pole grawitacji w punkcie, dla gruzu obrazu (wklejane, woła się tylko w Fn)
     statek: statek ? { ustaw: ustawStatek, ksztalt: ustawKsztaltStatku, ...odczytStatku } : null,
+    /** Pula budynków dopisywanych w biegu (miasto lotu Bellatorem): wczytaj(wzor, C), dopisz(szablon, { od, x, y, kat, oi, oj, og }), zwolnij(od, n), ustawZakres(z). */
+    pula: { wczytaj: wczytajPule, dopisz, zwolnij, ustawZakres, get C() { return pula?.C ?? 0; }, get zakres() { return pula?.zakres ?? 0; }, get aktywna() { return pula !== null; } },
+    obrotWiazan, statekZ,
     liny: LINY_MAX ? { max: LINY_MAX, wczytaj: wczytajLiny, atrybuty: { e: aLinyE, p: aLinyP }, uLinyN, get n() { return uLinyN.value; } } : null,
     get wypiek() { return wypiek; },
     get strzalCzeka() { return strzalCzeka !== null; },
