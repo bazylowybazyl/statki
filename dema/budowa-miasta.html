@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Budowa miasta: drogi, strefy i budynki z cytadeli (WebGPU)</title>
+<link rel="icon" href="data:,">
+<style>
+  html, body { margin: 0; height: 100%; background: #0b0c0b; overflow: hidden; color: #dde4ea; font: 12px/1.35 "Segoe UI", system-ui, sans-serif; user-select: none; }
+  #root { position: fixed; inset: 0; }
+  #root canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; outline: none; touch-action: none; cursor: crosshair; }
+  #root canvas.ciagnie { cursor: grabbing; }
+  #panel { position: fixed; left: 10px; top: 10px; z-index: 40; width: 236px; padding: 8px; background: #080c12e0; border: 1px solid #b0c8d826; border-radius: 6px; }
+  #panel h3 { margin: 6px 0 4px; font-size: 11px; font-weight: 600; color: #8fa3b3; text-transform: uppercase; letter-spacing: .04em; }
+  #panel h3:first-child { margin-top: 0; }
+  #panel .rzad { display: flex; flex-wrap: wrap; gap: 4px; }
+  #panel button { flex: 1 1 auto; background: #10161f; color: #dde4ea; border: 1px solid #2c3d4d; border-radius: 4px; padding: 4px 7px; font: inherit; cursor: pointer; }
+  #panel button:hover { border-color: #ffb070; }
+  #panel button.wl { border-color: #ffb070; background: #1d2633; }
+  #g-poziom span { flex: 2 1 auto; align-self: center; text-align: center; color: #e6eef6; font: 11px ui-monospace, Consolas, monospace; }
+  #g-poziom.nieaktywne { opacity: .45; }
+  #panel button:disabled { opacity: .4; cursor: default; }
+  #panel button .kropka { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; vertical-align: 0; }
+  #pasek { position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%); z-index: 40; max-width: 76vw; padding: 6px 12px; background: #080c12d8; border: 1px solid #b0c8d826; border-radius: 6px; text-align: center; pointer-events: none; }
+  #pasek .podpowiedz { color: #dde4ea; }
+  #pasek .stan { margin-top: 2px; color: #8fa3b3; font: 11px ui-monospace, Consolas, monospace; }
+  #pasek .blad { color: #ff8a70; }
+  #dlugosc { position: fixed; z-index: 45; padding: 2px 7px; background: #080c12d0; border: 1px solid #b0c8d840; border-radius: 4px; color: #e6eef6; font: 12px system-ui, sans-serif; pointer-events: none; display: none; white-space: nowrap; }
+  #errors { position: fixed; left: 50%; bottom: 70px; transform: translateX(-50%); z-index: 80; max-width: 80vw; max-height: 40vh; overflow: auto; padding: 8px 10px; background: #2a0b0bee; border: 1px solid #a33; border-radius: 6px; font: 11px ui-monospace, Consolas, monospace; white-space: pre-wrap; display: none; }
+  #kurtyna { position: fixed; inset: 0; z-index: 70; display: flex; align-items: center; justify-content: center; background: #0b0c0b; transition: opacity .25s ease; }
+  #kurtyna div { padding: 10px 16px; background: #080c12d8; border: 1px solid #b0c8d826; border-radius: 6px; }
+  #kurtyna.gotowe { opacity: 0; pointer-events: none; }
+  body.czysto #panel, body.czysto #pasek { display: none; }
+  body.czysto #kurtyna { transition: none; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<div id="panel">
+  <h3>Droga</h3>
+  <div class="rzad" id="g-klasa">
+    <button data-klasa="dojazd" title="Dojazd: 1 + 1 pas, 14 m — poziom zabudowy 1 (niska)">Dojazd</button>
+    <button data-klasa="ulica" title="Ulica: 2 + 2 pasy, 26 m — poziom 2 (średnia)">Ulica</button>
+    <button data-klasa="aleja" title="Aleja: 3 + 3 pasy z pasem zieleni, 60 m — poziom 3 (wysoka)">Aleja</button>
+    <button data-klasa="arteria" title="Arteria: 4 + 4 pasy z pasem zieleni, 70 m — poziom 4 (MEGA)">Arteria</button>
+  </div>
+  <div class="rzad" id="g-ksztalt" style="margin-top:4px">
+    <button data-ksztalt="prosta" title="Prosta: klik — początek, klik — koniec (następna zaczyna się na końcu; Esc / PPM — koniec)">Prosta</button>
+    <button data-ksztalt="luk" title="Łuk: klik — początek, klik — koniec, ruch — wygięcie, klik — położenie">Łuk</button>
+    <button data-ksztalt="krzywa" title="Krzywa: wciśnij i prowadź kursor, puść — położenie">Krzywa</button>
+    <button id="n-siatka" title="Siatka budowy: końce dróg i środek ronda przyciągają się do węzłów, kierunek blisko osi albo 45° — zablokowany (wyłączona — wolne rysowanie)">Siatka</button>
+  </div>
+  <div class="rzad" id="g-poziom" style="margin-top:4px" title="Poziom końca drogi: most nad drogą, tunel pod drogą i strefą. Początek bierze poziom drogi, do której się przyczepia; pochylnia najwyżej 8% (dojazd, ulica) albo 6% (aleja, arteria).">
+    <button id="p-nizej" title="Poziom końca drogi niżej (N): tunel — co 6 m, do −2">▼ N</button>
+    <span id="p-poziom">grunt</span>
+    <button id="p-wyzej" title="Poziom końca drogi wyżej (M): most — co 6 m, do +3">▲ M</button>
+  </div>
+  <h3>Rondo</h3>
+  <div class="rzad" id="g-rondo">
+    <button data-rondo="kolo" title="Rondo okrągłe (oś pierścienia 80 m) — klik na skrzyżowaniu albo na drodze">Koło</button>
+    <button data-rondo="elipsa" title="Rondo eliptyczne (118 × 78 m, dłuższa oś wzdłuż najszerszej drogi)">Elipsa</button>
+  </div>
+  <h3>Strefy (klik — wylanie, przeciągnięcie — prostokąt komórek)</h3>
+  <div class="rzad" id="g-strefa">
+    <button data-strefa="mieszkaniowa" title="Mieszkaniowa: pierzeja kamienic po łuku drogi z podwórkiem"><span class="kropka" style="background:#3fae4a"></span>Mieszkaniowa</button>
+    <button data-strefa="handlowa" title="Handlowa: niskie bloki z witrynami i halą (na razie stary zestaw) i kamienice z ekranami"><span class="kropka" style="background:#4a78e8"></span>Handlowa</button>
+    <button data-strefa="przemyslowa" title="Przemysłowa: place składowe z hangarami i dźwigami (na razie stary zestaw, działki 224 × 154 m)"><span class="kropka" style="background:#e8b03a"></span>Przemysłowa</button>
+    <button data-strefa="biurowa" title="Biurowa: wieże kupionego generatora (poziom 3–4), niżej kamienice z ekranami"><span class="kropka" style="background:#9a52d8"></span>Biurowa</button>
+    <button data-strefa="wyczysc" title="Wyczyść komórki: klik — stykające się komórki tego samego typu po tej stronie drogi, przeciągnięcie — prostokąt">Wyczyść</button>
+  </div>
+  <h3>Narzędzia</h3>
+  <div class="rzad">
+    <button id="n-klasa" title="Zmień klasę odcinka drogi pod kursorem na wybraną klasę (przyciski Drogi)">Zmień klasę</button>
+    <button id="n-buldozer" title="Buldożer: usuwa odcinek drogi między skrzyżowaniami (rondo — w całości)">Buldożer</button>
+    <button id="n-cofnij" title="Cofnij (Ctrl + Z)">Cofnij</button>
+  </div>
+  <h3>Widok</h3>
+  <div class="rzad">
+    <button id="w-pora" title="Dzień / noc (P)">Noc</button>
+    <button id="w-cytadela" title="Kamera nad cytadelę (Home)">Cytadela</button>
+    <button id="w-przesun" title="Bez narzędzia: przeciąganie przesuwa widok (Esc)">Rozglądanie</button>
+    <button id="w-obrot-l" title="Obróć widok o 90° przeciwnie do zegara wokół środka ekranu (Q)">↺ Obrót (Q)</button>
+    <button id="w-obrot-p" title="Obróć widok o 90° zgodnie z zegarem wokół środka ekranu (E)">↻ Obrót (E)</button>
+  </div>
+  <div class="rzad" style="margin-top:4px">
+    <button id="w-bliska" class="wl" title="Budynki z bliska — nowe: od zbliżenia ~2,5 px/m elementy pierzei mają model z prawdziwą geometrią (attyki, neony, szyldy, daszki sklepów, anteny) i ostrzejsze tekstury; dawne: zawsze skorupa (wygląd sprzed próby). Dotyczy pierzei klas n (kamienice 4–8 pięter) i w (8–14 pięter z trzonem z ekranami), bez wież h, MEGA i wież biurowych.">Budynki z bliska: nowe</button>
+    <button id="w-bloom" title="Bloom w dzień — jak w grze: poświata od progu 0,9 (neony za dnia świecą mgiełką na cały budynek); słabszy: za dnia próg 2,0 — neony zostają, obraz ostrzejszy; noc bez zmian.">Bloom w dzień: jak w grze</button>
+  </div>
+</div>
+<div id="pasek"><div class="podpowiedz" id="podpowiedz"></div><div class="stan" id="stan"></div></div>
+<div id="dlugosc"></div>
+<div id="errors"></div>
+<div id="kurtyna"><div id="kurtyna-tekst">Start WebGPU…</div></div>
+<script type="module" src="/dema/budowa-miasta.js"></script>
+</body>
+</html>

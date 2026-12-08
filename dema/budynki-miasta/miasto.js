@@ -61,7 +61,7 @@ const _v = new THREE.Vector3();
  * Scala siatki sceny glTF w jedną geometrię w układzie budynku (Blender: +X przód, +Z góra): poza węzłów z pliku,
  * glTF +Y → +Z. Atrybuty: position, normal, color (vec4), uv; indeks Uint32.
  */
-function scalGeometrie(gltfScene) {
+export function scalGeometrie(gltfScene) {
   const uklad = new THREE.Matrix4().makeRotationX(Math.PI / 2);
   gltfScene.updateMatrixWorld(true);
   const czesci = [];
@@ -107,7 +107,7 @@ function scalGeometrie(gltfScene) {
  * Partia: siatka z `InstancedBufferGeometry` na geometrii modelu, rekord instancji o pojemności `cap`. `giecie` —
  * elementy pierzei giętej (`lz-pz-…`): rekord dłuższy o `iBmC` = (κ, yF, 0, 0) — materiał `materialCcg(…, { giecie })`.
  */
-function utworzPartie(baza, cap, material, nazwa, bm, giecie = false) {
+export function utworzPartie(baza, cap, material, nazwa, bm, giecie = false) {
   const rek = giecie ? REKORD + 4 : REKORD;
   const ig = new THREE.InstancedBufferGeometry();
   for (const k of ['position', 'normal', 'color', 'uv']) ig.setAttribute(k, baza.getAttribute(k));

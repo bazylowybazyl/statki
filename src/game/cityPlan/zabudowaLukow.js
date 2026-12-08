@@ -50,8 +50,11 @@ function ziarnoNapisu(s) { let h = 2166136261; for (let k = 0; k < s.length; k++
  * zasięg wzdłuż frontu), `wieze` — rzuty prostokątne [{ klocek, dl, gl }]. Wynik: { budynki: [{ id, klocek, x, y,
  * obrot, dl, gl, rola: 'pierzeja' | 'wnetrze', rzad, luk?: { kappa, yF, xMin, xMax } }], liczby } — (x, y, obrot) jak
  * rekord instancji: środek prostego rzutu i kierunek osi x modelu; `luk` — gięcie (`giecieBudynkow.js`).
+ * `front` (kształt, opcjonalnie; city builder `src/game/cityBuilder/`) — rząd 0 stoi tylko na tych kawałkach linii
+ * zabudowy, które leżą w kształcie `front` (pas wzdłuż dróg strefy): pierzeja patrzy na ulicę, nie na tył pasa strefy
+ * ani na granicę z sąsiednią strefą. Bez `front` — wynik jak dotąd (bit w bit).
  */
-export function zabudujStrefeLukami(strefa, { ziarno = 0, pierzeje = [], wieze = [], kwartal = null, parametry = ZABUDOWA_LUKOW, rzedyMaks, liczby: zLiczbami = true } = {}) {
+export function zabudujStrefeLukami(strefa, { ziarno = 0, pierzeje = [], wieze = [], kwartal = null, parametry = ZABUDOWA_LUKOW, rzedyMaks, liczby: zLiczbami = true, front = null } = {}) {
   const P = parametry;
   const K = strefa.ksztalt;
   const budynki = [];
@@ -110,7 +113,7 @@ export function zabudujStrefeLukami(strefa, { ziarno = 0, pierzeje = [], wieze =
     const przed = budynki.length;
     const wagi = P.klasyRzedow[Math.min(rzad, P.klasyRzedow.length - 1)];
     pierscienie.forEach((r, kp) => {
-      const biegi = liniaZabudowy(r.p, P);
+      const biegi = front && rzad === 0 ? biegiFrontu(liniaZabudowy(r.p, P), front) : liniaZabudowy(r.p, P);
       biegi.forEach((bieg, kb) => wypelnijBieg(bieg, rzad, kp * 64 + kb, wagi));
     });
     if (budynki.length === przed) break;
@@ -328,6 +331,43 @@ export function liniaZabudowy(p0, P = ZABUDOWA_LUKOW) {
   }
   if (biez.length > 1) biegi.push(lamana(biez, false));
   return biegi;
+}
+
+/**
+ * Kawałki biegów linii zabudowy, które leżą we `front` (kształt; próbki co 1 m): bieg zamknięty cały we froncie zostaje,
+ * reszta dzieli się na biegi otwarte od wejścia do wyjścia z frontu (krótsze niż 8 m odpadają — element i tak się nie
+ * zmieści). Dla city buildera: pierzeja tylko wzdłuż dróg strefy.
+ */
+export function biegiFrontu(biegi, front) {
+  const out = [];
+  const KROK = 1;
+  for (const b of biegi) {
+    const L = b.L;
+    if (!(L > 0)) continue;
+    const n = Math.max(2, Math.ceil(L / KROK));
+    const w = new Uint8Array(n + 1);
+    let ile = 0;
+    for (let i = 0; i <= n; i++) { const p = punktNa(b, (L * i) / n); w[i] = odlKsztaltu(front, p[0], p[1]) <= 0 ? 1 : 0; ile += w[i]; }
+    if (ile === n + 1) { out.push(b); continue; }
+    if (!ile) continue;
+    // przedziały próbek we froncie; bieg zamknięty (okres n próbek) — od pierwszej próbki poza frontem (zawinięcie)
+    const okres = b.zamkniety ? n : n + 1;
+    const start = b.zamkniety ? w.indexOf(0) : 0;
+    let i = 0;
+    while (i < okres) {
+      if (!w[(start + i) % okres]) { i++; continue; }
+      let j = i;
+      while (j + 1 < okres && w[(start + j + 1) % okres]) j++;
+      let s0 = (L * (start + i)) / n, s1 = (L * (start + j)) / n;
+      if (s0 >= L - 1e-9) { s0 -= L; s1 -= L; }
+      if (s1 - s0 >= 8) {
+        const pts = s1 <= L + 1e-9 ? wycinek(b, s0, Math.min(s1, L)) : wycinek(b, s0, L).concat(wycinek(b, 0, s1 - L).slice(1));
+        if (pts.length > 1) out.push(lamana(pts, false));
+      }
+      i = j + 1;
+    }
+  }
+  return out;
 }
 
 /** Łuk od T1 (styczny do kierunku d1) do T2, punkty co ≤ 2 m (bez T1 i T2 włącznie z końcami). */
