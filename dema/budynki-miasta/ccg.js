@@ -161,18 +161,19 @@ export async function wczytajCcg(nazwa) {
  * pomijanie poziomów KTX2.
  */
 export function pamiecTekstur(prefiks = '') {
-  let b = 0, modele = 0, skompresowane = 0, zwykle = 0;
+  let b = 0, modele = 0, skompresowane = 0, zwykle = 0, zwolnione = 0;
   for (const [n, t] of _tekstury) {
     if (!n.startsWith(prefiks)) continue;
     modele++;
     for (const x of [t.albedo, t.emisja, t.orm]) {
-      if (x.isCompressedTexture) { skompresowane++; b += bajtyTeksturySkompresowanej(x); continue; }
+      if (x.isCompressedTexture) { skompresowane++; if (x.userData?.ktx2?.zwolnione) zwolnione++; b += bajtyTeksturySkompresowanej(x); continue; }
       zwykle++;
       const w = x.image?.width || 2048, h = x.image?.height || 2048;
       b += w * h * 4 * (4 / 3);
     }
   }
-  return { modele, mb: +(b / 1048576).toFixed(1), skompresowane, zwykle, poziom: _poziomTekstur };
+  // `zwolnione` — ile tekstur KTX2 oddało już dane poziomów z pamięci JS (po wysłaniu na kartę)
+  return { modele, mb: +(b / 1048576).toFixed(1), skompresowane, zwykle, zwolnione, poziom: _poziomTekstur };
 }
 
 /**

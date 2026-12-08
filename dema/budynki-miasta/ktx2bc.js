@@ -61,7 +61,7 @@ export function maksPominiecia(w, h, poziomy) {
  * `pominPoziomy` — ile NAJWYŻSZYCH poziomów pominąć bez rozpakowywania (0 = pełna rozdzielczość, 1 = połowa wymiaru,
  * ćwierć pamięci); ograniczone przez `maksPominiecia`. Błąd (po polsku) — wołający dokleja nazwę pliku.
  */
-export async function teksturaZKtx2(bufor, { pominPoziomy = 0 } = {}) {
+export async function teksturaZKtx2(bufor, { pominPoziomy = 0, zwolnijPoWyslaniu = true } = {}) {
   const bajty = bufor instanceof Uint8Array ? bufor : new Uint8Array(bufor);
   let k;
   try {
@@ -113,12 +113,25 @@ export async function teksturaZKtx2(bufor, { pominPoziomy = 0 } = {}) {
   t.generateMipmaps = false;
   t.flipY = false;
   t.needsUpdate = true;
-  t.userData.ktx2 = { format: opis.nazwa, vkFormat: k.vkFormat, pominiete: pom, poziomyPliku: n, rozmiarPliku: [W, H] };
+  let bajtyGpu = 0;
+  for (const m of mipmapy) bajtyGpu += m.data.byteLength;
+  t.userData.ktx2 = { format: opis.nazwa, vkFormat: k.vkFormat, pominiete: pom, poziomyPliku: n, rozmiarPliku: [W, H], bajtyGpu, zwolnione: false };
+  // Po wysłaniu na kartę dane poziomów nie są już potrzebne (three woła `onUpdate` raz, po wgraniu — `Textures.js`):
+  // bez zwolnienia zostają w pamięci JS w tej samej ilości co na karcie. Wymiary poziomów zostają (liczba poziomów
+  // tekstury). Tekstury zwolnionej nie da się wgrać ponownie (`needsUpdate` po wgraniu) — trzeba ją wczytać od nowa.
+  if (zwolnijPoWyslaniu) {
+    t.onUpdate = () => {
+      for (const m of mipmapy) m.data = null;
+      t.userData.ktx2.zwolnione = true;
+      t.onUpdate = null;
+    };
+  }
   return t;
 }
 
 /** Bajty tekstury skompresowanej na GPU: suma poziomów. */
 export function bajtyTeksturySkompresowanej(t) {
+  if (Number.isFinite(t.userData?.ktx2?.bajtyGpu)) return t.userData.ktx2.bajtyGpu;   // dane mogą być już zwolnione
   let b = 0;
   for (const m of t.mipmaps || []) b += m.data?.byteLength || 0;
   return b;
