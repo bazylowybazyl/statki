@@ -7,7 +7,7 @@ import { spawn } from 'node:child_process';
 import { createReadStream, existsSync, statSync, mkdirSync, writeFileSync } from 'node:fs';
 import { extname, join, normalize, resolve, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
-import { startVite, evaluate, sleep, repo, Cdp, closeChrome } from '../../dema/rdzen-cdp.js';
+import { startVite, evaluate, sleep, repo, Cdp, closeChrome, trackChromeProfile, sweepStaleProfiles } from '../../dema/rdzen-cdp.js';
 
 export { startVite, evaluate, sleep, repo };
 
@@ -27,6 +27,8 @@ export async function startChrome(o = {}) {
   if (!CHROME) throw new Error('Nie znaleziono chrome.exe');
   const W = o.width || 1920;
   const H = o.height || 1080;
+  // porzucone profile wcześniejszych przebiegów (ubitych przed zamknięciem) — rdzen-cdp.js, „PROFILE CHROME NARZĘDZI”
+  try { sweepStaleProfiles(); } catch { /* sprzątanie nie blokuje startu */ }
   const profile = join(tmpdir(), `webgpu-cdp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`);
   mkdirSync(profile, { recursive: true });
   const dbgPort = 9400 + Math.floor(Math.random() * 500);
@@ -45,6 +47,7 @@ export async function startChrome(o = {}) {
     `--window-size=${W},${H}`, 'about:blank'
   ];
   const chrome = spawn(CHROME, args, { stdio: 'ignore' });
+  trackChromeProfile(chrome, profile);   // wyjście node (także wyjątek, Ctrl+C) zabija Chrome i usuwa profil
   let target = null;
   for (let i = 0; i < 80 && !target; i++) {
     try {

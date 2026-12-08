@@ -1,13 +1,110 @@
 // Narzędzia node dla dema rdzenia: Vite (dev server) + headless Chrome przez
 // DevTools Protocol (WebSocket z Node 22, bez zależności). Wzorzec:
 // scripts/halo-ring-shots.mjs. Uruchamiają i sprzątają WŁASNE procesy.
-import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, rmSync } from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, rmSync, readdirSync, renameSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 
 export const repo = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+
+// PROFILE CHROME NARZĘDZI W %TEMP% (2026-12-08: 60 porzuconych profili po 0,4–0,8 GB, ~22 GB na C:). Profil znika
+// w `closeChrome`, ale nie, gdy przebieg nie dojdzie do zamknięcia (limit `timeout`, `taskkill`, wyjątek) albo gdy
+// procesy potomne Chrome (GPU, renderer) trzymają jeszcze pliki. Stąd: zamknięcie zabija CAŁE drzewo procesów, wyjście
+// procesu node sprząta żywe profile, a każdy start Chrome usuwa porzucone profile starsze niż `PROFIL_STARY_MS`.
+// AGENT: nowe miejsce, które startuje Chrome z profilem w %TEMP%, nazywa go `webgpu-cdp-<Date.now()>-<los>` (albo
+// `rdzen-cdp-…`), woła `trackChromeProfile(chrome, profile)` i `sweepStaleProfiles()`, a zamyka przez `closeChrome`.
+const PROFIL_RE = /^(?:webgpu-cdp|rdzen-cdp)-(\d{12,})-[a-z0-9]+(\.usuwany)?$/;
+const PROFIL_STARY_MS = 3 * 3600 * 1000;
+/** Żywe profile tego procesu: ścieżka → proces Chrome. */
+const _zywe = new Map();
+
+/** Zabija proces Chrome z potomkami (na Windows `chrome.kill()` kończy tylko proces główny). */
+function killChromeTree(chrome) {
+  if (!chrome?.pid || chrome.exitCode !== null || chrome.signalCode !== null) return;
+  if (process.platform === 'win32') {
+    try { spawnSync('taskkill', ['/PID', String(chrome.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true, timeout: 10000 }); } catch { /* */ }
+  }
+  try { chrome.kill(); } catch { /* */ }
+}
+
+/** Rejestruje profil żywego Chrome: wyjście procesu node (także po wyjątku i Ctrl+C) zabije Chrome i usunie profil. */
+export function trackChromeProfile(chrome, profile) {
+  if (profile) _zywe.set(profile, chrome);
+}
+
+process.once('exit', () => {
+  for (const [profile, chrome] of _zywe) {
+    killChromeTree(chrome);
+    try { rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch { /* zostaje — usunie go sweepStaleProfiles */ }
+  }
+});
+// Ctrl+C / zamknięcie konsoli: bez własnej obsługi sygnału w skrypcie node kończy proces BEZ zdarzenia 'exit'. Gdy
+// skrypt ma własną obsługę, decyduje ona (tu nic nie robimy).
+for (const [sig, kod] of [['SIGINT', 130], ['SIGTERM', 143], ['SIGHUP', 129]]) {
+  try { process.on(sig, () => { if (process.listenerCount(sig) === 1) process.exit(kod); }); } catch { /* sygnał niedostępny */ }
+}
+
+/**
+ * Usuwa porzucone profile narzędzi z %TEMP%: starsze niż `maxAgeMs` (wiek z nazwy) i NIEUŻYWANE — profil najpierw
+ * zmienia nazwę na `….usuwany`; na Windows to się nie udaje, póki Chrome trzyma w nim otwarte pliki (działający
+ * przebieg innej sesji zostaje nietknięty). Zwraca liczbę usuniętych.
+ */
+export function sweepStaleProfiles({ maxAgeMs = PROFIL_STARY_MS, dir = tmpdir(), sieroty = true } = {}) {
+  let names;
+  try { names = readdirSync(dir); } catch { return 0; }
+  const now = Date.now();
+  let n = 0;
+  const zajete = [];
+  const usun = (p) => { try { rmSync(p, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 }); n++; } catch { /* następnym razem */ } };
+  for (const name of names) {
+    const m = PROFIL_RE.exec(name);
+    if (!m) continue;
+    const p = join(dir, name);
+    if (_zywe.has(p)) continue;
+    if (m[2]) { usun(p); continue; }
+    if (now - Number(m[1]) < maxAgeMs) continue;
+    try { renameSync(p, `${p}.usuwany`); } catch { zajete.push(p); continue; }   // w użyciu albo brak praw — zostaje
+    usun(`${p}.usuwany`);
+  }
+  // Stary profil w użyciu: Chrome, którego proces node padł twardo (`timeout`, `taskkill` — bez zdarzenia 'exit'),
+  // działa dalej sam i trzyma pamięć (10–30 GB z WebGPU). Sierotę (rodzic nie żyje albo to już inny proces) zabijamy.
+  if (sieroty && zajete.length && process.platform === 'win32') {
+    for (const p of killOrphanChromes(zajete)) {
+      try { renameSync(p, `${p}.usuwany`); usun(`${p}.usuwany`); } catch { /* następnym razem */ }
+    }
+  }
+  return n;
+}
+
+/**
+ * Windows: procesy główne Chrome z `--user-data-dir` z listy `profiles`, których rodzic nie żyje, nie jest node.exe
+ * albo powstał PO Chrome (numer procesu użyty ponownie) — zabija ich drzewo. Zwraca profile zabitych.
+ */
+function killOrphanChromes(profiles) {
+  const ps = "Get-CimInstance Win32_Process | Select-Object ProcessId, ParentProcessId, Name, CommandLine, @{n='t';e={$_.CreationDate.ToFileTimeUtc()}} | ConvertTo-Json -Compress";
+  let lista;
+  try {
+    const r = spawnSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', ps], { encoding: 'utf8', windowsHide: true, timeout: 20000, maxBuffer: 64 * 1024 * 1024 });
+    lista = JSON.parse(r.stdout || '[]');
+  } catch { return []; }
+  const byPid = new Map(lista.map((p) => [p.ProcessId, p]));
+  const zabite = [];
+  for (const prof of profiles) {
+    const glowny = lista.find((p) => p.Name === 'chrome.exe' && p.CommandLine && !p.CommandLine.includes('--type=')
+      && p.CommandLine.includes(`--user-data-dir=${prof}`));
+    if (!glowny) continue;
+    const rodzic = byPid.get(glowny.ParentProcessId);
+    const sierota = !rodzic || rodzic.Name !== 'node.exe' || rodzic.t > glowny.t;
+    if (!sierota) continue;
+    try { spawnSync('taskkill', ['/PID', String(glowny.ProcessId), '/T', '/F'], { stdio: 'ignore', windowsHide: true, timeout: 10000 }); } catch { continue; }
+    zabite.push(prof);
+  }
+  // chwila na zwolnienie plików przez zabite procesy (sprzątanie jest synchroniczne)
+  if (zabite.length) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 800);
+  return zabite;
+}
 
 const CHROME = [
   'C:/Program Files/Google/Chrome/Application/chrome.exe',
@@ -65,6 +162,7 @@ export async function startChrome(o = {}) {
   if (!CHROME) throw new Error('Nie znaleziono chrome.exe');
   const W = o.width || 1920;
   const H = o.height || 1080;
+  try { sweepStaleProfiles(); } catch { /* sprzątanie nie blokuje startu */ }
   const profile = join(tmpdir(), `rdzen-cdp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`);
   mkdirSync(profile, { recursive: true });
   const dbgPort = 9400 + Math.floor(Math.random() * 500);
@@ -79,6 +177,7 @@ export async function startChrome(o = {}) {
     `--window-size=${W},${H}`, 'about:blank'
   ];
   const chrome = spawn(CHROME, args, { stdio: 'ignore' });
+  trackChromeProfile(chrome, profile);
   let target = null;
   for (let i = 0; i < 80 && !target; i++) {
     try {
@@ -115,10 +214,12 @@ export async function startChrome(o = {}) {
 export async function closeChrome(chrome, ws, profile) {
   try { ws?.close(); } catch { /* */ }
   const exited = new Promise((ok) => { if (chrome.exitCode !== null || chrome.signalCode !== null) ok(); else chrome.once('exit', ok); });
-  try { chrome.kill(); } catch { /* */ }
+  // całe drzewo: proces GPU i renderery trzymały pliki profilu po śmierci procesu głównego — rmSync się nie udawał
+  killChromeTree(chrome);
   await Promise.race([exited, sleep(5000)]);
   if (profile) {
-    try { rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); } catch { /* zostaje w %TEMP% */ }
+    _zywe.delete(profile);
+    try { rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); } catch { /* zostaje w %TEMP% — usunie go sweepStaleProfiles */ }
   }
 }
 
