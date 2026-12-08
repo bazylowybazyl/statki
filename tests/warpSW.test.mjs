@@ -640,7 +640,10 @@ test('sterownik: odlot NPC (oś z rejestru gry, okręt prowadzony departAxisPose
     setWarpSW(false);
     at(tMouth);
     assert.equal(streaks(), 0);
-    assert.ok(WarpNurt.frame.flashes.count >= 1 && WarpNurt.frame.waves.count >= 1, 'domyślny wygląd — błysk i fala w punkcie skoku');
+    // nowy warp „kilwater” (domyślny): falę punktu skoku zastępuje tafla jednostki (arrivals.js: v.kilwater); `?warp=stary` — fala
+    const kw = WarpNurt._visual(902).dress.kilwater === true;
+    assert.ok(WarpNurt.frame.flashes.count >= 1 && (kw ? WarpNurt.frame.waves.count === 0 : WarpNurt.frame.waves.count >= 1),
+      'domyślny wygląd — błysk (i fala przy dawnym warpie) w punkcie skoku');
     setEntityHiddenTest((e) => e === npc);
     at(tTrail);
     assert.equal(tell(), 0, 'domyślny wygląd, mgła wojny — nic w klatce (nurkowanie)');

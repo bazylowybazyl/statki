@@ -34,12 +34,14 @@ import {
   KSZTALT, kilwaterOptsFromSearch, growEndOf, growSoftOf, overFrontOf, overSoftOf, overSpreadOf, surgeNarrowOf,
   chargeFxWeights, kickFxWeights, ending, settleState, LAGODNA, gentleFade
 } from './ksztalt.js';
-import { Vortex3D } from './wir3d.js';
+import { Vortex3D, isGameVortexRecord } from './wir3d.js';
+import { KilwaterJednostek } from './kilwaterJednostek.js';
 import { KILWATER_STAN } from './stan.js';
 import { createWarpDeparture, warpSizeScale, sampleWarpExitRamp } from '../../../game/warpDrive.js';
 import { sparksDepartGather, sparksArrivalHerald, sparksArrivalTrail, sparksArrivalBrake, warpSparkStyle } from '../sparkRecipes.js';
 import { warpPalette } from '../palette.js';
 import { WARP_SW } from '../warpSW.js';
+import { rolledHalfExtents } from '../../../render/viewRoll.js';
 
 /** Strojenie sprzęgu (jak LINK w wejscieGry.js dema — nie ze wzoru i nie z gry). */
 export const KILWATER_LINK = Object.freeze({
@@ -60,6 +62,8 @@ const SETTLE_VIEW = 1.3;
 const GATHER_TUNE = Object.freeze({ passFade: 0.2, maxHold: 1.2 });
 /** LOD gradientu tafli (kilwaterTSL.js: U.uLod): pełny (demo), auto (trzy próbki na treści), tani (z pochodnych ekranu). */
 export const KILWATER_LOD = Object.freeze({ full: 1, auto: 2, cheap: 3 });
+/** Górny limit slotów tafli jednostek z pełnym gradientem (preset grafiki — GFX_EFFECTS.warpKilwaterFull). */
+export const UNIT_FULL_MAX = 32;
 
 const clamp01 = (x) => (x < 0 ? 0 : x > 1 ? 1 : x);
 const smooth01 = (x) => { const t = clamp01(x); return t * t * (3 - 2 * t); };
@@ -139,7 +143,11 @@ export class KilwaterGracza {
     this._arrStyle = warpSparkStyle(null);
     this._exitSeen = false;
     this.meshes = null;
-    this.stats = { frames: 0, visible: 0, phase: 'DRIFT', vortex: 0 };
+    // kilwater jednostek (etap B — przyloty i odloty NPC, floty; kilwaterJednostek.js)
+    this.units = new KilwaterJednostek();
+    this.unitsOn = false;         // tafle jednostek w tej klatce (nowy warp, kamera z góry jednego gracza)
+    this._unitHalf = { hw: 0, hh: 0 };
+    this.stats = { frames: 0, visible: 0, phase: 'DRIFT', vortex: 0, units: 0, unitSlots: 0, unitVortex: 0 };
   }
 
   /** Siatki, rozgrzewka i krok Core3D.fx (raz — WarpNurt.init po Core3D.init). */
@@ -160,7 +168,9 @@ export class KilwaterGracza {
     scene.add(vortex.mesh);
     this.meshes = { plane, lower, upper, list: [lower, plane, upper] };
     this.vortex = vortex;
+    const units = this.units.attach(scene, Core3D.kilwaterBackdrop.texture);
     const W = Core3D.warmup;
+    W?.add({ name: 'kilwater: partia tafli jednostek', objects: () => units.warmupMeshes(), layer: KILWATER_PLANE_LAYER, phase: 'loading' });
     W?.add({ name: 'kilwater: tafla', objects: () => [plane], layer: KILWATER_PLANE_LAYER, phase: 'loading' });
     W?.add({ name: 'kilwater: strugi dolne', objects: () => [lower], layer: KILWATER_UNDER_LAYER, phase: 'loading' });
     W?.add({ name: 'kilwater: strugi górne', objects: () => [upper], layer: 0, phase: 'loading' });
@@ -169,11 +179,40 @@ export class KilwaterGracza {
     return this;
   }
 
-  /** LOD gradientu tafli z presetu grafiki (graphicsQuality.js: GFX_EFFECTS.warpKilwaterLod). */
-  setLod(lod) {
+  /**
+   * LOD gradientu tafli z presetu grafiki (graphicsQuality.js: GFX_EFFECTS.warpKilwaterLod) i limit slotów tafli jednostek
+   * z pełnym gradientem (GFX_EFFECTS.warpKilwaterFull; LOD „tani” — 0: wszystkie z pochodnych ekranu).
+   */
+  setLod(lod, fullMax) {
     const v = Number(lod);
     this.lod = v === KILWATER_LOD.full || v === KILWATER_LOD.cheap ? v : KILWATER_LOD.auto;
+    const f = Number(fullMax);
+    if (Number.isFinite(f)) this.units.fullMax = Math.max(0, Math.min(UNIT_FULL_MAX, Math.round(f)));
+    if (this.lod === KILWATER_LOD.cheap) this.units.fullMax = 0;
     return this.lod;
+  }
+
+  /**
+   * Klatka jednostek (WarpNurt.update, po _updateArrivals — pozy i widoczność jednostek tej klatki): automat w czasie osi
+   * rejestru t, sloty partii z cullingiem i LOD wokół kamery (camX, camY), zoom [px bufora / j.], view — WarpNurt._viewParams,
+   * o — klatka „Nurtu”.
+   * Rysuje tylko nowy warp w kamerze z góry jednego gracza (`lensAllowed`) — inaczej jednostki gasną (automat idzie dalej).
+   */
+  unitsFrame(N, o, t, camX, camY, zoom, view) {
+    const U8 = this.units;
+    const on = this.on && !!o && o.lensAllowed !== false;
+    this.unitsOn = on;
+    U8.step(t, this.opts, on);
+    this.stats.units = U8.units.size;
+    if (!on || U8.units.size === 0) {
+      U8.commit(camX, camY, 0, 0, 0, 1);
+      this.stats.unitSlots = 0;
+      return;
+    }
+    const z = Math.max(1e-6, zoom);
+    const bufW = Math.max(1, Number(view?.bufW) || 1), bufH = Math.max(1, Number(view?.bufH) || 1);
+    const h = rolledHalfExtents(bufW * 0.5 / z, bufH * 0.5 / z, N._roll || 0, this._unitHalf, N._tilt || 0);
+    this.stats.unitSlots = U8.commit(camX, camY, z, h.hw, h.hh, bufW);
   }
 
   /** Nowy warp włączony (adres strony — `?warp=stary` wyłącza); woła WarpNurt na początku klatki. */
@@ -447,6 +486,23 @@ export class KilwaterGracza {
   commitSparks(frame, camX, camY, zoom, view) {
     const V = this.vortex;
     if (V) V.begin();
+    // wir odlotu jednostek (etap B; demo: wejscieGry.js — rekordy wiru gry → wir stojący 3D, wyjęte z klatki drobin);
+    // pula wiru pełna — rekord zostaje płaskim wirem gry
+    const P0 = frame && frame.sparks;
+    let unitVortex = 0;
+    if (V && P0 && this.on && this.unitsOn && this.opts.wir3d !== false) {
+      for (let i = 0; i < P0.count; i++) {
+        const r = P0.items[i];
+        if (!isGameVortexRecord(r) || !V.fromGameRecord(r, zoom)) continue;
+        const last = P0.count - 1;
+        P0.items[i] = P0.items[last];
+        P0.items[last] = r;
+        P0.count = last;
+        i--;
+        unitVortex++;
+      }
+    }
+    this.stats.unitVortex = unitVortex;
     if (this.on && this.visible && frame && typeof frame.addSparks === 'function') {
       if (this.arr) this._arrivalSparks(frame, camX, camY);
       const g = this.gather;
@@ -467,7 +523,7 @@ export class KilwaterGracza {
     }
     if (V) {
       V.commit(camX, camY, zoom, view ? view.bufW : 1, view ? view.bufH : 1);
-      if (!this.visible) V.mesh.visible = false;
+      if (!this.visible && unitVortex === 0) V.mesh.visible = false;
       this.stats.vortex = V.count;
     }
   }
@@ -503,6 +559,15 @@ export class KilwaterGracza {
     const on = this.on && this.visible;
     for (const m of M.list) m.visible = on;
     this.stats.visible = on ? 1 : 0;
+    // tafle jednostek (partia ustawiona w unitsFrame): pierwsze użycie — kompilacja w tle jak u gracza, zgłoszenie passa
+    const B = this.units.batch;
+    if (B && this.units.visible) {
+      if (!this._unitsCompiled && Core3D.warmup && typeof Core3D.warmup.compileNow === 'function') {
+        this._unitsCompiled = true;
+        Core3D.warmup.compileNow([B.mesh], { name: 'kilwater: partia tafli jednostek (pierwszy przylot)', layer: KILWATER_PLANE_LAYER });
+      }
+      Core3D.setKilwaterLayerActive(true);
+    }
     if (!on) return;
     // pierwsza klatka z kilwaterem: siatki, których rejestr jeszcze nie rozgrzał (kolejka w tle po ekranie ładowania czeka
     // na wolny czas — strona bez limitu klatek go nie ma), kompilują się teraz w tle zamiast synchronicznie w rysunku

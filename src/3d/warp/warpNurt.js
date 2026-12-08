@@ -403,6 +403,8 @@ export const WarpNurt = {
     const view = this._viewParams(zoom);
     // Kilwater skoku gracza: automat faz ze stanu WarpPlayerFx (po advance / fill), poza, zegary (rysunek — krok Core3D.fx).
     if (this.kilwater) this.kilwater.frame(this, o, t, dt, zoom, hasPlayer && !useHyper);
+    // Kilwater jednostek (etap B): automat przylotów i odlotów NPC w czasie osi rejestru, partia z LOD i cullingiem.
+    if (this.kilwater) this.kilwater.unitsFrame(this, o, Number.isFinite(o.trafficTime) ? o.trafficTime : t, camX, camY, zoom, view);
     this._commitWorldLens(o, t, dt, camX, camY, zoom, view, hasPlayer);
     const vh = rolledHalfExtents(view.bufW * 0.5, view.bufH * 0.5, this._roll, this._rollHalf);
     cullWarpFrameToView(frame, vh.hw, vh.hh, view.focal, view.camZ);
@@ -889,6 +891,9 @@ export const WarpNurt = {
     const departure = kind === 'departure';
     const v = { id, kind, fx, entity: entity || null, dress: null };
     v.dress = departure ? dressWarpDeparture(fx) : dressWarpArrival(fx);
+    // nowy warp „kilwater” (etap B): tafla kilwatera jednostki zastępuje fale hamowania i kopu oraz błysk kopu gry
+    v.dress.kilwater = !!(this.kilwater && this.kilwater.syncMode());
+    if (v.dress.kilwater) this.kilwater.units.begin(id, kind, fx);
     this.arrivals.push(v);
     return v;
   },
@@ -907,6 +912,7 @@ export const WarpNurt = {
       const e = list[i].entity;
       if (e) e.__warpNurtMode = null;
       list.splice(i, 1);
+      this.kilwater?.units.end(id);
       return;
     }
   },
@@ -946,6 +952,8 @@ export const WarpNurt = {
         const pose = en ? entityPose(en, this._pose) : null;
         // widoczność encji (mgła wojny, soczewka, maskowanie) — każdy wygląd; przed attach zostaje 1 (zwiastun planu)
         if (en) v.dress.swVis = this._swVis(en);
+        // kilwater jednostki (etap B): poza i widoczność tej klatki (przed attach — bez pozy)
+        if (v.dress.kilwater) this.kilwater.units.frame(v.id, t, pose, en ? v.dress.swVis : 0);
         warpArrivalFxState(fx, t, frame, camX, camY, pose, v.dress, sw, sparks);
         if (en) {
           if (t < fx.tAppear) this._hideHull(en);
@@ -958,6 +966,8 @@ export const WarpNurt = {
         const pose = alive ? entityPose(e, this._pose) : null;
         // widoczność encji — każdy wygląd; po zniknięciu encji zostaje ostatnia (błysk i fala w punkcie skoku)
         if (alive) v.dress.swVis = this._swVis(e);
+        // kilwater jednostki (etap B): po zniknięciu encji — ostatnia poza i widoczność (klin gaśnie w punkcie skoku)
+        if (v.dress.kilwater) this.kilwater.units.frame(v.id, t, pose, v.dress.swVis);
         warpDepartureFxState(fx, t, frame, camX, camY, pose, v.dress, sw, sparks);
         if (alive) {
           this._applyHull(e, v.dress.hull);
@@ -985,6 +995,7 @@ export const WarpNurt = {
   clear() {
     for (const v of this.arrivals) if (v.entity) { v.entity.__warpNurtMode = null; v.entity.__warpHullU = null; }
     this.arrivals.length = 0;
+    this.kilwater?.units.clear();
     this.player?.reset();
     this.lastBusyT = -1e9;
     this._reseed = true;
@@ -994,6 +1005,7 @@ export const WarpNurt = {
   warpClear() {
     for (const v of this.arrivals) if (v.entity) { v.entity.__warpNurtMode = null; v.entity.__warpHullU = null; }
     this.arrivals.length = 0;
+    this.kilwater?.units.clear();
   }
 };
 

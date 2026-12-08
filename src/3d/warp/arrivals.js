@@ -275,7 +275,9 @@ export function warpArrivalFxState(a, t, frame, camX, camY, ship, v = a, sw = nu
     frame.addFlash(bx, by, L * 0.55, k * 1.8, pal, false);
     frame.addGlare(bx, by, a.angle + Math.PI * 0.5, L * 1.6, k * 1.2, pal);
   }
-  if (tb >= 0 && tb < 1.3) {
+  // nowy warp „kilwater” (v.kilwater — warpNurt.js: warpBegin): falę hamowania zastępuje tafla kilwatera jednostki
+  // (zakończenie „Osiadanie” — jeden obraz na zdarzenie, jak w demie); błysk i blask dziobu zostają
+  if (!v.kilwater && tb >= 0 && tb < 1.3) {
     const age = tb / 1.3;
     const wx = (a.moving ? ship.x : a.x) + c * L * 0.5 - camX;
     const wy = (a.moving ? ship.y : a.y) + sn * L * 0.5 - camY;
@@ -375,8 +377,9 @@ export function warpDepartureFxState(d, t, frame, camX, camY, ship, v = d, sw = 
   if (shown && kt >= 0) {
     const kx = d.x - d.dirX * L * 0.6 - camX;
     const ky = d.y - d.dirY * L * 0.6 - camY;
-    if (kt < 0.3) frame.addFlash(kx, ky, L * 0.55, Math.pow(1 - kt / 0.3, 2) * 1.6 * vis, pal, false);
-    if (kt < 1.2) {
+    // nowy warp „kilwater” (v.kilwater): błysk i falę kopu zastępuje tafla jednostki (błysk Gemini, refrakcja do wewnątrz)
+    if (!v.kilwater && kt < 0.3) frame.addFlash(kx, ky, L * 0.55, Math.pow(1 - kt / 0.3, 2) * 1.6 * vis, pal, false);
+    if (!v.kilwater && kt < 1.2) {
       const age = kt / 1.2;
       frame.addWave(kx, ky, L * (0.2 + 3.0 * easeOut3(age)), L * 0.22, 9 * (1 - age) ** 2 * vis);
     }
@@ -387,7 +390,7 @@ export function warpDepartureFxState(d, t, frame, camX, camY, ship, v = d, sw = 
     const mx = v.mouthX - camX;
     const my = v.mouthY - camY;
     if (ti < 0.25) frame.addFlash(mx, my, L * (swE ? WARP_SW.departFlashL : 0.5), Math.pow(1 - ti / 0.25, 2) * 1.5 * vis, pal, false);
-    if (ti < 1.1) {
+    if (!v.kilwater && ti < 1.1) {
       const age = ti / 1.1;
       frame.addWave(mx, my, L * (0.2 + 2.2 * easeOut3(age)), L * 0.18, 7 * (1 - age) ** 2 * vis);
     }

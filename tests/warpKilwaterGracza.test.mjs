@@ -262,3 +262,231 @@ test('kadr skoku jak w demie (nowy warp): waga rośnie w ładowaniu, trzyma prze
   assert.match(html, /warpZoomLog \+= \(kwLog - warpZoomLog\) \* _kwCam\.w;/);
   assert.match(html, /rigX \+= \(followX \+ _kwFrame\.offX - rigX\) \* _kwCam\.w;/);
 });
+
+// ── Kilwater jednostek (etap B — przyloty i odloty NPC, floty; kilwaterJednostek.js) ─────────────────────────────────
+import { KilwaterJednostek, UNIT_LOD, UNIT_WAKE } from '../src/3d/warp/kilwater/kilwaterJednostek.js';
+import { createUnitWakeBatch, UNIT_STRIDE } from '../src/3d/warp/kilwater/kilwaterTSL.js';
+import { planWarpArrivalAxis, planWarpDepartureAxis, arrivalAxisPose, departAxisPose, createWarpTraffic } from '../src/game/warpTraffic.js';
+import { dressWarpArrival, dressWarpDeparture, warpArrivalFxState, warpDepartureFxState } from '../src/3d/warp/arrivals.js';
+import { WarpFrame } from '../src/3d/warp/frame.js';
+import { SnapshotPacker, createSnapshotFrame } from '../src/render/snapshotPack.js';
+import { applyWarpBlock, createWarpBlock, createWarpMirror } from '../src/render/blocks/warpBlock.js';
+
+const KW_OPTS = kilwaterOptsFromSearch('');
+
+test('WGSL: partia tafli jednostek buduje się; tło z kopii celu próbką z poziomem (bez pochodnych w gałęzi)', () => {
+  const B = createUnitWakeBatch(new THREE.Texture());
+  B.geo.instanceCount = 2;
+  const p = buildMesh(B.mesh);
+  assert.match(p.fragment, /textureSampleLevel/);
+  assert.doesNotMatch(p.fragment, /textureSample\(/);
+  assert.match(p.vertex, /kilwaterUnitSlots/);
+});
+
+/** Przebieg jednostki w czasie osi t0…t1 (pozy z osi rejestru gry — okręt prowadzony przez rejestr). */
+function runUnit(kind, fx, t0, t1, { dt = 1 / 60, vis = () => 1, cb } = {}) {
+  const U8 = new KilwaterJednostek();
+  U8.begin(7, kind, fx);
+  const pose = { x: 0, y: 0, angle: fx.angle, vx: 0, vy: 0 };
+  for (let t = t0; t <= t1; t += dt) {
+    if (kind === 'arrival') arrivalAxisPose(fx, t, pose); else departAxisPose(fx, t, pose);
+    pose.angle = fx.angle;
+    if (U8.units.has(7)) U8.frame(7, t, pose, vis(t));
+    U8.step(t, KW_OPTS, true);
+    cb?.(t, U8.units.get(7) || null, U8);
+  }
+  return U8;
+}
+
+test('jednostka — przylot: klin od pojawienia się (ścieśniony, narasta), hamowanie z „Osiadaniem” (kotwica w ośrodku), potem znika', () => {
+  const a = planWarpArrivalAxis({ x: 40000, y: 20000, angle: 0.3, hullLength: 1200, hullWidth: 500, appearTime: 10 });
+  let before = false, rush = 0, squeezeMax = 0, settled = 0, shift = 0, maxBump = 0;
+  const U8 = runUnit('arrival', a, a.tAppear - 0.5, a.tBrake + 3.5, {
+    cb(t, u) {
+      if (!u) return;
+      if (t < a.tAppear && u.wakeOn) before = true;
+      if (t > a.tAppear + 0.2 && t < a.tBrake) { rush = Math.max(rush, u.gk.wake); squeezeMax = Math.max(squeezeMax, u.gk.squeeze); }
+      if (t > a.tBrake + 0.05 && t < a.tBrake + 2.5 && u.st.active) { settled++; shift = Math.max(shift, u.g.settleShift); maxBump = Math.max(maxBump, u.gk.settle.y); }
+    }
+  });
+  assert.equal(before, false, 'przed pojawieniem się — bez tafli');
+  assert.ok(rush > 0.95, `wlot: klin pełny (${rush})`);
+  assert.ok(squeezeMax > 5 && squeezeMax <= UNIT_WAKE.squeeze + 1e-9, `wlot: klin ścieśniony w smugę (${squeezeMax})`);
+  assert.ok(settled > 30, 'hamowanie: osiadanie trwa');
+  assert.ok(shift > 0, 'osiadanie: klin zostaje w ośrodku — przesunięcie = droga okrętu od hamowania (ślizg z pędem)');
+  assert.ok(maxBump > 0, 'osiadanie: wybrzuszenie');
+  assert.equal(U8.units.size, 0, 'po osiadaniu jednostka znika');
+  assert.equal(U8.list.length, 0);
+});
+
+test('jednostka — odlot: ładowanie (efekty 1 + 2 + 4, korytarz do wiru), kop (błysk Gemini, refrakcja do wewnątrz), klin rośnie, gaśnie po zniknięciu', () => {
+  const d = planWarpDepartureAxis({ x: 60000, y: 40000, angle: 1.1, hullLength: 1500, hullWidth: 600, startTime: 10, drive: true });
+  let charge = 0, kickNeg = false, flash = 0, wake = 0, vortexS = 1e5, gone = false;
+  const U8 = runUnit('departure', d, d.t0 - 0.2, d.tEnd + 2, {
+    cb(t, u) {
+      if (!u) return;
+      if (t > d.t0 && t < d.tDive) { charge = Math.max(charge, u.gk.charge); if (u.gk.kickT < 0) kickNeg = true; vortexS = Math.min(vortexS, u.gk.vortexS); }
+      if (t >= d.tDive) { flash = Math.max(flash, u.gk.flash); wake = Math.max(wake, u.gk.wake); }
+      if (u.gone) gone = true;
+    }
+  });
+  assert.ok(charge > 0.9, `ładowanie (${charge})`);
+  assert.ok(kickNeg, 'kop refrakcją do wewnątrz — czas do kopu ujemny w ładowaniu');
+  assert.ok(vortexS > 0 && vortexS < 1e4, `korytarz kończy się w punkcie skoku osi (${vortexS})`);
+  assert.ok(flash > 0.9 && wake > 0.5, `kop: błysk ${flash}, klin ${wake}`);
+  assert.ok(gone, 'zniknięcie w punkcie skoku');
+  assert.equal(U8.units.size, 0, 'po zaniku klina jednostka znika');
+});
+
+test('jednostka: mgła wojny i maskowanie — ukryta bez tafli, częściowo × widoczność; kamera bez tafli (podzielony ekran) — bez slotu', () => {
+  const a = planWarpArrivalAxis({ x: 40000, y: 20000, angle: 0, hullLength: 1200, hullWidth: 500, appearTime: 10 });
+  const tMid = (a.tAppear + a.tBrake) * 0.5;
+  const at = (vis, on = true) => {
+    const U8 = new KilwaterJednostek();
+    U8.begin(1, 'arrival', a);
+    const pose = { x: 0, y: 0, angle: 0, vx: 0, vy: 0 };
+    for (let t = a.tAppear; t <= tMid; t += 1 / 60) { arrivalAxisPose(a, t, pose); pose.angle = 0; U8.frame(1, t, pose, vis); U8.step(t, KW_OPTS, on); }
+    return U8.units.get(1);
+  };
+  const full = at(1), half = at(0.5), hid = at(0), off = at(1, false);
+  assert.ok(full.wakeOn && full.gk.wake > 0.9);
+  assert.ok(Math.abs(half.gk.wake - 0.5 * full.gk.wake) < 1e-9, 'częściowo — × widoczność');
+  assert.equal(hid.wakeOn, false, 'ukryta — bez tafli');
+  assert.equal(hid.gk.wake, 0);
+  assert.equal(off.wakeOn, false, 'kilwater jednostek wyłączony (kamera bez tafli) — automat idzie, tafli nie ma');
+});
+
+test('jednostka: rekord skończony przed hamowaniem (okręt zniknął z gry) — bez śladu; oś czytana z żywego rekordu (warp-in piratów)', () => {
+  const a = planWarpArrivalAxis({ x: 0, y: 0, angle: 0, hullLength: 1000, hullWidth: 400, appearTime: 5 });
+  const U8 = new KilwaterJednostek();
+  U8.begin(3, 'arrival', a);
+  const pose = { x: 0, y: 0, angle: 0, vx: 0, vy: 0 };
+  const t = a.tAppear + 0.1;
+  arrivalAxisPose(a, t, pose);
+  U8.frame(3, t, pose, 1);
+  U8.step(t, KW_OPTS, true);
+  // gra zmienia oś po WARP_BEGIN (setArrivalMovingBrake, wymiary przy attach) — jednostka widzi zmianę w klatce
+  a.hullLength = 2000;
+  U8.frame(3, t + 0.01, pose, 1);
+  assert.equal(U8.units.get(3).L, 2000);
+  U8.end(3);
+  a.hullLength = 1;                       // slot lustra użyty ponownie — jednostka trzyma kopię
+  U8.frame(3, t + 0.02, pose, 1);
+  assert.equal(U8.units.get(3).L, 2000);
+  U8.step(t + 0.02, KW_OPTS, true);
+  assert.equal(U8.units.size, 0, 'koniec przed hamowaniem — jednostka znika od razu');
+});
+
+test('partia: LOD (pełny gradient najwyżej fullMax największym ≥ 40 px, < 4 px — bez slotu), culling poza kadrem, ≥ 2 instancje', () => {
+  const U8 = new KilwaterJednostek();
+  U8.attach(new THREE.Scene(), new THREE.Texture());
+  U8.fullMax = 2;
+  const pose = { x: 0, y: 0, angle: 0, vx: 0, vy: 0 };
+  const add = (id, x, L) => {
+    const a = planWarpArrivalAxis({ x, y: 0, angle: 0, hullLength: L, hullWidth: L * 0.4, appearTime: 0 });
+    U8.begin(id, 'arrival', a);
+    const t = (a.tAppear + a.tBrake) * 0.5;
+    arrivalAxisPose(a, t, pose); pose.angle = 0;
+    U8.frame(id, t, pose, 1);
+    return t;
+  };
+  let t = 0;
+  for (let i = 0; i < 5; i++) t = add(10 + i, i * 3000, 1500 + i * 100);   // duże w kadrze
+  add(20, 6000, 60);                                                        // małe: 60 j. × zoom 0,05 = 3 px
+  add(21, 900000, 1500);                                                    // poza kadrem
+  for (const u of U8.list) u.g.lastT = NaN;
+  U8.step(t, KW_OPTS, true);
+  const n = U8.commit(6000, 0, 0.05, 40000, 20000, 1920);
+  assert.equal(n, 5);
+  assert.equal(U8.lodStats.full, 2, 'pełny gradient — fullMax największych');
+  assert.equal(U8.lodStats.cheap, 3);
+  assert.equal(U8.lodStats.skip, 1, `< ${UNIT_LOD.min} px — bez slotu`);
+  assert.equal(U8.lodStats.cull, 1, 'poza kadrem — bez slotu');
+  assert.equal(U8.batch.geo.instanceCount, 5);
+  const A = U8.batch.slots.array;
+  const lods = [];
+  for (let j = 0; j < n; j++) lods.push(A[j * UNIT_STRIDE + 2].w);
+  assert.deepEqual(lods, [0.5, 0.5, 1, 1, 1], 'sloty od największej');
+  assert.ok(A[0 + 2].x > A[(n - 1) * UNIT_STRIDE + 2].x, 'największa pierwsza (k)');
+  // jedna jednostka — 2 instancje (drugi slot pusty)
+  U8.clear();
+  add(30, 6000, 1500);
+  U8.step(t, KW_OPTS, true);
+  assert.equal(U8.commit(6000, 0, 0.05, 40000, 20000, 1920), 1);
+  assert.equal(U8.batch.geo.instanceCount, 2);
+  assert.equal(A[UNIT_STRIDE + 2].x, 0, 'pusty drugi slot');
+});
+
+test('arrivals.js: przy nowym warpie bez fal hamowania, kopu i punktu skoku oraz błysku kopu NPC (zastępuje je tafla); `?warp=stary` — z nimi', () => {
+  const a = planWarpArrivalAxis({ x: 40000, y: 20000, angle: 0, hullLength: 1200, hullWidth: 500, appearTime: 10 });
+  const d = planWarpDepartureAxis({ x: 60000, y: 40000, angle: 0, hullLength: 1200, hullWidth: 500, startTime: 10, drive: true });
+  const count = (kw) => {
+    const out = { waves: 0, kickFlash: 0, brakeFlash: 0 };
+    const va = dressWarpArrival(a); va.kilwater = kw;
+    const vd = dressWarpDeparture(d); vd.kilwater = kw;
+    const F = new WarpFrame();
+    const pose = { x: 0, y: 0, angle: 0, vx: 0, vy: 0 };
+    for (let t = a.tBrake; t < a.tBrake + 1.2; t += 1 / 60) {
+      F.reset(); arrivalAxisPose(a, t, pose); warpArrivalFxState(a, t, F, 0, 0, pose, va, null, false);
+      out.waves += F.waves.count;
+      for (let i = 0; i < F.flashes.count; i++) if (!F.flashes.items[i].raw) out.brakeFlash++;
+    }
+    for (let t = d.tDive; t < d.tGone + 1.0; t += 1 / 60) {
+      F.reset(); departAxisPose(d, t, pose); warpDepartureFxState(d, t, F, 0, 0, t < d.tGone ? pose : null, vd, null, false);
+      out.waves += F.waves.count;
+      for (let i = 0; i < F.flashes.count; i++) if (Math.abs(F.flashes.items[i].size - d.hullLength * 0.55) < 1 && !F.flashes.items[i].raw) out.kickFlash++;
+    }
+    return out;
+  };
+  const kw = count(true), old = count(false);
+  assert.equal(kw.waves, 0, 'nowy warp — bez fal gry');
+  assert.equal(kw.kickFlash, 0, 'nowy warp — bez błysku kopu gry (błysk Gemini tafli)');
+  assert.ok(kw.brakeFlash > 0, 'błysk i blask dziobu przy hamowaniu zostają');
+  assert.ok(old.waves > 0 && old.kickFlash > 0, 'dawny warp — fale i błysk kopu');
+});
+
+test('off ≡ worker: jednostka z rekordu gry i z lustra migawki (blok warpa) — te same parametry tafli w każdej klatce', () => {
+  const traffic = createWarpTraffic();
+  const packer = new SnapshotPacker({ shared: false });
+  packer.addBlock(createWarpBlock());
+  const frame = createSnapshotFrame();
+  const mirror = createWarpMirror();
+  const nurt = { dt: 0, camFollow: true, lensAllowed: true };
+  const rec = traffic.planArrival({ x: 30000, y: -5000, angle: 0.7, hullLength: 1400, hullWidth: 560, delay: 0.3, pirate: true });
+  const npc = { x: 0, y: 0, angle: 0.7, vx: 0, vy: 0 };
+  const dep = traffic.depart({ x: 9000, y: 9000, angle: -0.4, vx: 0, vy: 0, hullLength: 900 }, { drive: true });
+  const G = new KilwaterJednostek(), M = new KilwaterJednostek();
+  const pose = { x: 0, y: 0, angle: 0, vx: 0, vy: 0 };
+  let began = false, compared = 0;
+  const KEYS = ['wake', 'squeeze', 'over', 'charge', 'chargeP', 'flash', 'shockA', 'shockR', 'kickT', 'vortexS', 'growEnd', 'growSoft', 'wakeShift', 'wakeDetail', 'pirate', 'wakePhase'];
+  for (let i = 0; i < 60 * 9; i++) {
+    const dt = 1 / 60;
+    traffic.step(dt);
+    nurt.dt = dt;
+    frame.warpTraffic = traffic; frame.warpNurt = nurt;
+    packer.begin(frame);
+    applyWarpBlock(packer.view.blocks.warp, packer.dict, mirror);
+    packer.finish(frame);
+    const t = traffic.time;
+    if (!began) {
+      G.begin(rec.id, 'arrival', rec.fx); M.begin(rec.id, 'arrival', mirror.recordAt(rec.id).fx);
+      G.begin(dep.id, 'departure', dep.fx); M.begin(dep.id, 'departure', mirror.recordAt(dep.id).fx);
+      began = true;
+    }
+    for (const [id, fx, kind] of [[rec.id, rec.fx, 'arrival'], [dep.id, dep.fx, 'departure']]) {
+      if (kind === 'arrival') arrivalAxisPose(fx, t, pose); else departAxisPose(fx, t, pose);
+      pose.angle = fx.angle;
+      G.frame(id, t, pose, 1); M.frame(id, t, pose, 1);
+    }
+    G.step(t, KW_OPTS, true); M.step(t, KW_OPTS, true);
+    assert.equal(G.units.size, M.units.size);
+    for (const u of G.list) {
+      const m = M.units.get(u.id);
+      for (const k of KEYS) assert.ok(Object.is(u.gk[k], m.gk[k]), `t ${t.toFixed(3)} ${u.kind} ${k}: ${u.gk[k]} ≠ ${m.gk[k]}`);
+      assert.equal(u.wakeOn, m.wakeOn);
+      compared++;
+    }
+  }
+  assert.ok(compared > 300, `porównane klatki jednostek (${compared})`);
+  void npc;
+});

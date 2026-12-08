@@ -17,7 +17,9 @@ import {
   Fn, float, vec2, vec3, vec4, attribute, positionGeometry, uv, max, exp, smoothstep, length, select
 } from 'three/tsl';
 
-export const GLOW_CAP = 256;
+// Pojemność duszków: błyski + blaski + smugi klatki (frame.js: WARP_FRAME_CAPS 220 + 64 + 160) i poświaty gracza —
+// 640 × 3 atrybuty vec4 = 30 720 B GPU (etap B kilwatera, 2026-12-08; dawniej 256 — 12 288 B).
+export const GLOW_CAP = 640;
 export const GLOW_ROUND = 0;
 export const GLOW_STREAK = 1;
 export const GLOW_LINE = 2;

@@ -23,7 +23,8 @@
 import * as THREE from 'three/webgpu';
 import {
   Fn, If, Discard, abs, clamp, cos, dot, exp, float, floor, fract, length, max, min, mix, pow, positionGeometry, screenUV,
-  select, sign, sin, sqrt, uniform, uv, varying, vec2, vec3, vec4, texture, attribute, mod, dFdx, dFdy
+  select, sign, sin, sqrt, uniform, uv, varying, varyingProperty, vec2, vec3, vec4, texture, attribute, mod, dFdx, dFdy,
+  uniformArray, instanceIndex, int
 } from 'three/tsl';
 import { IMPLOZJA } from './ksztalt.js';
 
@@ -599,3 +600,188 @@ export function mulberry32(seed) {
   };
 }
 
+// ---------------------------------------------------------------------------
+// ETAP B (2026-12-08) — KILWATER JEDNOSTEK: partia tafli przylotów i odlotów NPC z dema (`dema/warp-kilwater-gemini/
+// kilwaterTSL.js`: newUnitWakeParams, createUnitWakeBatch, packUnitSlot — wzory, stałe i barwy bez zmian). Różnica: tło
+// z kopii celu Core3D (pass `kilwater`), próbki z poziomem jak w tafli gracza. Automat i LOD — kilwaterJednostek.js.
+// ---------------------------------------------------------------------------
+/** Parametry jednostki (`mesh.userData.gk`) — wartości startowe. */
+export function newUnitWakeParams() {
+  return {
+    time: 0, wakePhase: 0, wake: 0, charge: 0, flash: 0, shockOrigin: new THREE.Vector2(0, 0), shockR: 0, shockA: 0,
+    overOff: 0, over: 0, squeeze: 1, overSqueeze: 1, rect: new THREE.Vector4(0, 0, 0, 0), rot: new THREE.Vector2(1, 0),
+    refrK: 1, pirate: 0, tail: 60, front: 32,
+    // kształt i narastanie (ksztalt.js): jak U gracza — wartości startowe = kilwater bez zmian
+    wideK: 1, growEnd: -1e5, growSoft: 1, overFront: 1e5, overSoft: 1, overSpread: 1, surgeK: 1, chargeSize: 1, chargeWave: 1,
+    // efekty ładowania (ksztalt.js: LADOWANIE) i postęp ładowania — od zer (pułapka 46)
+    fxA: new THREE.Vector4(0, 0, 0, 0), fxB: new THREE.Vector4(0, 0, 0, 0), chargeP: 0,
+    kickFx: new THREE.Vector2(0, 0), kickT: 1e3, vortexS: 1e5,
+    // zakończenie „Osiadanie”: przesunięcie klina w ośrodku, żyłki, podniesienie z samej refrakcji (s, amplituda)
+    wakeShift: 0, wakeDetail: 1, settle: new THREE.Vector2(0, 0)
+  };
+}
+
+
+// ---------------------------------------------------------------------------
+// PARTIA TAFLI JEDNOSTEK (flota — uwaga użytkownika 2026-12-06: „LOD i stresstest — co jak przywołamy flotę 60 statków vs
+// 60 statków”): wszystkie tafle jednostek JEDNYM rysunkiem (kwady instancji), parametry w bloku uniformów ze slotem
+// (UNIT_STRIDE vec4 na jednostkę — pisze przyloty.js: packUnitSlot) zamiast ~35 uniformów na obiekt (onObjectUpdate) i rysunku
+// na jednostkę (~15–25 µs CPU każdy w three r183). Ten sam obraz co tafla jednostki (createUnitWakePlane — zostaje dla A/B
+// `?partia=0`). LOD na jednostkę (slot v2.w — przyloty.js wybiera z długości kadłuba na ekranie): 0 — gradient tafli z trzech
+// próbek w każdym pikselu (jak dotąd), 0,5 — z trzech próbek tylko tam, gdzie tafla ma treść (wartość albo spadek z
+// pochodnych ekranu ≥ progu — pusta reszta prostokąta wokół ramion klina idzie tanio, obraz bez zmian), 1 — gradient
+// z pochodnych ekranu jednej próbki w całym prostokącie (~3 × taniej; okręty małe na ekranie — szczegół żył i tak poniżej
+// piksela). Jednostki poza kadrem albo mniejsze niż próg — bez instancji.
+// ---------------------------------------------------------------------------
+export const UNIT_STRIDE = 14;
+export const UNIT_BATCH_CAP = 144;
+
+/**
+ * Slot jednostki w bloku partii (A — tablica Vector4 bloku, i — numer instancji): gk — parametry tafli jednostki
+ * (newUnitWakeParams), px, py — środek okrętu wzoru względem siatki partii (scena: y w górę), k — skala, lod — 0 / 1.
+ */
+export function packUnitSlot(A, i, gk, px, py, k, lod) {
+  const o = i * UNIT_STRIDE;
+  A[o].set(px, py, gk.rot.x, gk.rot.y);
+  A[o + 1].set(gk.rect.x, gk.rect.y, gk.rect.z, gk.rect.w);
+  A[o + 2].set(k, gk.refrK, gk.pirate, lod);
+  A[o + 3].set(gk.time, gk.wakePhase, gk.wake, gk.charge);
+  A[o + 4].set(gk.flash, gk.shockR, gk.shockA, gk.overOff);
+  A[o + 5].set(gk.over, gk.squeeze, gk.overSqueeze, gk.wideK);
+  A[o + 6].set(gk.growEnd, gk.growSoft, gk.overFront, gk.overSoft);
+  A[o + 7].set(gk.tail, gk.front, gk.overSpread, gk.surgeK);
+  A[o + 8].set(gk.chargeSize, gk.chargeWave, gk.chargeP, gk.kickT);
+  A[o + 9].copy(gk.fxA);
+  A[o + 10].copy(gk.fxB);
+  A[o + 11].set(gk.shockOrigin.x, gk.shockOrigin.y, gk.kickFx.x, gk.kickFx.y);
+  A[o + 12].set(gk.vortexS, gk.wakeShift, gk.wakeDetail, 0);
+  A[o + 13].set(gk.settle.x, gk.settle.y, 0, 0);
+}
+
+/** Partia tafli jednostek: { mesh, slots (uniformArray — .array: Vector4), cap }; mesh.position = kamera (pisze wołający). */
+export function createUnitWakeBatch(backdrop, cap = UNIT_BATCH_CAP) {
+  const slots = uniformArray(Array.from({ length: cap * UNIT_STRIDE }, () => new THREE.Vector4(0, 0, 0, 0)), 'vec4')
+    .setName('kilwaterUnitSlots');
+  const m = new THREE.MeshBasicNodeMaterial();
+  m.name = 'kilwater: partia tafli jednostek';
+  m.transparent = false;
+  m.depthWrite = false;
+  m.depthTest = false;
+  m.side = THREE.DoubleSide;
+  m.lights = false;
+  m.fog = false;
+  m.blending = THREE.CustomBlending;
+  m.blendEquation = THREE.AddEquation;
+  m.blendSrc = THREE.SrcAlphaFactor;
+  m.blendDst = THREE.OneMinusSrcAlphaFactor;
+  m.blendEquationAlpha = THREE.AddEquation;
+  m.blendSrcAlpha = THREE.ZeroFactor;
+  m.blendDstAlpha = THREE.OneFactor;
+  m.premultipliedAlpha = false;
+  const vP = varyingProperty('vec2', 'vKwUnitP');
+  const vI = varyingProperty('float', 'vKwUnitI');
+  m.positionNode = Fn(() => {
+    const b = int(instanceIndex).mul(UNIT_STRIDE).toVar();
+    const v0 = slots.element(b).toVar();
+    const v1 = slots.element(b.add(1)).toVar();
+    const v2 = slots.element(b.add(2)).toVar();
+    const sx = mix(v1.x, v1.y, positionGeometry.x.add(0.5)).toVar();
+    const uz = mix(v1.z, v1.w, positionGeometry.y.add(0.5)).toVar();
+    vP.assign(vec2(sx, uz));
+    vI.assign(float(instanceIndex));
+    // układ tafli (X = kurs, Y = −w poprzek) × k, obrót sceny o −kąt (rot = (cos, sin) kursu w świecie gry), środek okrętu
+    const lx = sx.mul(v2.x).toVar();
+    const ly = uz.negate().mul(v2.x).toVar();
+    return vec3(v0.x.add(lx.mul(v0.z)).add(ly.mul(v0.w)), v0.y.sub(lx.mul(v0.w)).add(ly.mul(v0.z)), 0.0);
+  })();
+  // tło pod taflą — kopia celu sceny przed passem gry (Core3D.kilwaterBackdrop, pass `kilwater`), jak tafla gracza
+  const bg = texture(backdrop, vec2(0.0, 0.0));
+  const bgAt = (q) => bg.sample(clamp(q, 0.001, 0.999)).level(0);
+  m.colorNode = Fn(() => {
+    const bi = int(vI.add(0.5)).mul(UNIT_STRIDE).toVar();
+    const v = [];
+    for (let k = 0; k < UNIT_STRIDE; k++) v.push(slots.element(bi.add(k)).toVar());
+    const Q = {
+      uTime: v[3].x, uWakePhase: v[3].y, uShipPos: vec2(0.0, 0.0), uForward: vec2(1.0, 0.0), uRight: vec2(0.0, 1.0),
+      uWakeStrength: v[3].z, uChargeTension: v[3].w, uFlashIntensity: v[4].x,
+      uShockOrigin: vec2(v[11].x, v[11].y), uShockRadius: v[4].y, uShockAlpha: v[4].z,
+      uOvertakeOffset: v[4].w, uOvertakeStrength: v[5].x, uWakeSqueeze: v[5].y, uOverSqueeze: v[5].z, uWideK: v[5].w,
+      uGrowEnd: v[6].x, uGrowSoft: v[6].y, uOverFront: v[6].z, uOverSoft: v[6].w,
+      uTail: v[7].x, uFront: v[7].y, uOverSpread: v[7].z, uSurgeK: v[7].w,
+      uChargeSize: v[8].x, uChargeWave: v[8].y, uChargeP: v[8].z, uKickT: v[8].w,
+      uChargeFxA: v[9], uChargeFxB: v[10], uKickFx: vec2(v[11].z, v[11].w), uVortexS: v[12].x,
+      uWakeShift: v[12].y, uWakeDetail: v[12].z, uSettle: vec2(v[13].x, v[13].y)
+    };
+    const rot = vec2(v[0].z, v[0].w).toVar();
+    const P = vec2(vP).toVar();
+    const eps = 0.16;
+    const c0 = evaluateSpaceSurface(P, Q).toVar();
+    // pochodne ekranu — zawsze i jawnie przypisane tutaj (pułapki 15, 29: pochodna tylko w jednolitym przepływie sterowania)
+    const dH = vec4(0.0).toVar();
+    dH.assign(vec4(dFdx(c0.x), dFdy(c0.x), dFdx(c0.z), dFdy(c0.z)));
+    const dP = vec4(0.0).toVar();
+    dP.assign(vec4(dFdx(P), dFdy(P)));
+    // gradient z pochodnych ekranu: [dP/dx; dP/dy] · g = (dH/dx, dH/dy) — zawsze (tani), LOD 1 i pusta część prostokąta
+    const det = dP.x.mul(dP.w).sub(dP.y.mul(dP.z)).toVar();
+    const inv = float(1.0).div(select(abs(det).lessThan(1e-12), float(1e-12), det)).toVar();
+    const gl = vec2(dH.x.mul(dP.w).sub(dP.y.mul(dH.y)), dP.x.mul(dH.y).sub(dH.x.mul(dP.z))).mul(inv).toVar();   // z odcieniem
+    const gr = vec2(dH.z.mul(dP.w).sub(dP.y.mul(dH.w)), dP.x.mul(dH.w).sub(dH.z.mul(dP.z))).mul(inv).toVar();   // sama refrakcja
+    // treść tafli w pikselu (LOD 0,5): wartość albo spadek ≥ progu — poniżej obraz i tak znika (próg widoczności 0,0025)
+    const lod = v[2].w;
+    const busy = abs(c0.x).add(abs(c0.y)).add(abs(c0.z)).add(length(gl)).add(length(gr)).greaterThanEqual(0.002);
+    If(lod.lessThan(0.25).or(lod.lessThan(0.75).and(busy)), () => {
+      // LOD 0 (i 0,5 z treścią): trzy próbki tafli (jak createUnitWakePlane)
+      const cx = evaluateSpaceSurface(P.add(vec2(eps, 0.0)), Q).toVar();
+      const cz = evaluateSpaceSurface(P.add(vec2(0.0, eps)), Q).toVar();
+      gl.assign(vec2(cx.x.sub(c0.x), cz.x.sub(c0.x)).div(eps));
+      gr.assign(vec2(cx.z.sub(c0.z), cz.z.sub(c0.z)).div(eps));
+    });
+    const glr = gl.add(gr).toVar();
+    const gradT = vec2(gl.x.mul(rot.x).sub(gl.y.mul(rot.y)), gl.x.mul(rot.y).add(gl.y.mul(rot.x))).toVar();
+    const gradWorld = vec2(glr.x.mul(rot.x).sub(glr.y.mul(rot.y)), glr.x.mul(rot.y).add(glr.y.mul(rot.x))).toVar();
+    const gradMag = length(gradT).toVar();
+    const gradAll = length(gradWorld).toVar();
+    const foam = c0.y.toVar();
+    const flashGlow = float(0.0).toVar();
+    If(Q.uFlashIntensity.greaterThan(0.001), () => {
+      const dShip = length(P);
+      flashGlow.assign(exp(dShip.mul(-0.16)).mul(1.35).add(exp(dShip.mul(-0.045)).mul(0.42)).mul(Q.uFlashIntensity));
+    });
+    const activity = gs(0.0025, 0.035, gradAll.add(foam).add(flashGlow)).toVar();
+    If(activity.lessThanEqual(0.001), () => { Discard(); });
+    const uvOffset = vec2(gradWorld.x, gradWorld.y.negate()).mul(0.021).mul(v[2].y).toVar();
+    const offLen = length(uvOffset).toVar();
+    If(offLen.greaterThan(0.065), () => { uvOffset.assign(uvOffset.div(offLen).mul(0.065)); });
+    const off = vec2(uvOffset.x, uvOffset.y.negate()).toVar();
+    const r = bgAt(screenUV.add(off.mul(0.84))).r;
+    const g = bgAt(screenUV.add(off.mul(1.00))).g;
+    const b = bgAt(screenUV.add(off.mul(1.18))).b;
+    const refractedBg = vec3(r, g, b);
+    const tint0 = vec3(0.08, 0.34, 0.72).mul(clamp(gradMag.mul(0.22), 0.0, 0.45)).toVar();
+    const ridgeLow = gs(0.06, 0.55, foam);
+    const ridgeMid = gs(0.35, 1.05, foam);
+    const ridgePeak = gs(0.82, 1.75, foam);
+    const crest0 = vec3(0.07, 0.36, 0.88).mul(ridgeLow).mul(0.85)
+      .add(vec3(0.24, 0.76, 1.00).mul(ridgeMid).mul(1.15))
+      .add(vec3(0.92, 0.98, 1.00).mul(ridgePeak).mul(1.45)).toVar();
+    const specularWave = pow(clamp(gradMag.mul(0.42), 0.0, 1.0), 2.4).mul(0.65);
+    crest0.addAssign(vec3(0.45, 0.85, 1.0).mul(specularWave));
+    crest0.addAssign(vec3(0.68, 0.91, 1.0).mul(flashGlow));
+    const crest = mix(crest0, vec3(crest0.z, crest0.y.mul(0.45), crest0.x), v[2].z);
+    const tint = mix(tint0, vec3(tint0.z, tint0.y.mul(0.45), tint0.x), v[2].z);
+    return vec4(refractedBg.add(tint).add(crest), activity);
+  })();
+  const base = new THREE.PlaneGeometry(1, 1);
+  const geo = new THREE.InstancedBufferGeometry();
+  geo.setIndex(base.index);
+  geo.setAttribute('position', base.getAttribute('position'));
+  geo.setAttribute('uv', base.getAttribute('uv'));
+  geo.instanceCount = 2;
+  geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e9);
+  const mesh = new THREE.Mesh(geo, m);
+  mesh.name = m.name;
+  mesh.frustumCulled = false;
+  mesh.renderOrder = -1e6 + 1;
+  mesh.visible = false;
+  return { mesh, slots, cap, geo };
+}

@@ -42564,7 +42564,7 @@
         belt.cfg.maxShadowShips = fx.beltShadowShips;
       }
       WarpNurt.setMediumCount?.(fx.warpParticles);   // czeka, aż ośrodek warpa uśnie
-      WarpNurt.kilwater?.setLod(fx.warpKilwaterLod);  // kilwater skoku gracza: gradient tafli (od następnej klatki)
+      WarpNurt.kilwater?.setLod(fx.warpKilwaterLod, fx.warpKilwaterFull);  // kilwater: gradient tafli gracza, sloty pełne jednostek
       HALL_DUST_TUNE.enabled = gfxSettings.hallDust !== 'off';
       _portCargoLiveSlots = fx.cargoSwarmSlots ?? 8;   // przeładunek w portach: rój na żywo (blok `cargoOps`)
       // gaz przestrzeni: wejście gry (działa też w workerze renderu — bez wejścia render nic nie liczy)

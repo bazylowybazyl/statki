@@ -80,8 +80,13 @@ class Pool {
 // Smugi (`streaks`, prototyp przylotu i wylotu „jak w Gwiezdnych Wojnach” — `?warpSW=1`, warpSW.js): kształt GLOW_STREAK
 // duszków; ≥ 48 miejsc (scena „Wojna”: 45 okrętów co 0,12 s), smugi spoza kadru odcinane przy zgłoszeniu.
 // Drobiny przylotu i odlotu NPC (`sparks` — rekordy emisji, sparkRecipes.js / sparks.js): do 3 rekordów na okręt.
+// POJEMNOŚĆ FLOT (warp „kilwater”, etap B, 2026-12-08): błyski, blaski, smugi i drobiny jak w demie
+// `dema/warp-kilwater-gemini` przy flocie 60 na 60 (wejscieGry.js: BIG_POOLS) — rejestr ruchu warpa gry (48 rekordów
+// naraz, warpTraffic.js) mieści się w nich z zapasem: do 3 rekordów drobin, 2 smug i 3 błysków / blasków na okręt.
+// Fale zostają 24: przy nowym warpie tafla kilwatera zastępuje fale przylotów i odlotów NPC (arrivals.js: v.kilwater).
+// Pamięć: pule klatki to obiekty CPU; GPU — duszki (sprites.js: GLOW_CAP) i blok drobin (sparks.js: SPARK_CAP).
 export const WARP_FRAME_CAPS = Object.freeze({
-  bubbles: 16, lens: 8, waves: 24, flashes: 64, glares: 16, streaks: 64, sparks: 128
+  bubbles: 16, lens: 8, waves: 24, flashes: 220, glares: 64, streaks: 160, sparks: 384
 });
 
 export class WarpFrame {

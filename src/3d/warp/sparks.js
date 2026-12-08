@@ -19,8 +19,12 @@ import {
   exp, sqrt, pow, max, min, clamp, mix, smoothstep, fract, floor, step, sin, cos, length, abs, vec4
 } from 'three/tsl';
 
-/** Najwięcej rekordów emisji na klatkę (scena „Wojna”: ~45 okrętów, po 1–3 rekordy). */
-export const SPARK_CAP = 128;
+/**
+ * Najwięcej rekordów emisji na klatkę (scena „Wojna”: ~45 okrętów, po 1–3 rekordy; rejestr ruchu warpa — 48 naraz):
+ * 384 × 10 vec4 = 61 440 B bloku uniformów (limit wiązania 64 KiB; etap B kilwatera, 2026-12-08 — dawniej 128, 20 480 B;
+ * wysyłka tylko przy zmianie rekordów, rysunek = rekordy × K instancji, więc pusta reszta bloku nic nie kosztuje).
+ */
+export const SPARK_CAP = 384;
 /** vec4 na rekord (układ — pack niżej). */
 export const SPARK_STRIDE = 10;
 /** Kolejność w liście przezroczystych passa ortho: przed błyskami warpa (sprites.js: GLOW_RENDER_ORDER 20). */

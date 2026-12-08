@@ -152,11 +152,14 @@ export const GFX_EXPLOSIONS = Object.freeze({
 // postoju, Średnia 4, Wysoka i Ultra 8 = pojemność puli). warpKilwaterLod — gradient tafli kilwatera skoku gracza
 // (src/3d/warp/kilwater/kilwaterGracza.js: KILWATER_LOD; 2026-12-08): 2 — „auto” (trzy próbki pola tylko tam, gdzie tafla
 // ma treść — obraz dema), 3 — tani (z pochodnych ekranu w całym kadrze — przy dużym kadłubie schodki wzdłuż ramion; Niska).
+// warpKilwaterFull — tafle jednostek (przyloty i odloty NPC, etap B; kilwaterJednostek.js) z pełnym gradientem (trzy
+// próbki na treści, jak w demie przy ≥ 40 px kadłuba): najwyżej tyle największych na ekranie, reszta z pochodnych ekranu
+// (ciężki przypadek — kilkanaście dużych klinów w zbliżeniu; Niska — 0, tani LOD i tak wszystkim).
 export const GFX_EFFECTS = Object.freeze({
-  low: Object.freeze({ sideJetLights: 12, sideJetGasPx: 2.2, weaponMuzzles: 16, weaponImpacts: 16, beltLitShips: 3, beltShadowShips: 1, warpParticles: 400000, cargoSwarmSlots: 0, warpKilwaterLod: 3 }),
-  medium: Object.freeze({ sideJetLights: 24, sideJetGasPx: 1.5, weaponMuzzles: 32, weaponImpacts: 32, beltLitShips: 4, beltShadowShips: 1, warpParticles: 700000, cargoSwarmSlots: 4, warpKilwaterLod: 2 }),
-  high: Object.freeze({ sideJetLights: 48, sideJetGasPx: 1.1, weaponMuzzles: 48, weaponImpacts: 48, beltLitShips: 6, beltShadowShips: 2, warpParticles: 1000000, cargoSwarmSlots: 8, warpKilwaterLod: 2 }),
-  ultra: Object.freeze({ sideJetLights: 64, sideJetGasPx: 0.9, weaponMuzzles: 64, weaponImpacts: 64, beltLitShips: 8, beltShadowShips: 3, warpParticles: 1000000, cargoSwarmSlots: 8, warpKilwaterLod: 2 })
+  low: Object.freeze({ sideJetLights: 12, sideJetGasPx: 2.2, weaponMuzzles: 16, weaponImpacts: 16, beltLitShips: 3, beltShadowShips: 1, warpParticles: 400000, cargoSwarmSlots: 0, warpKilwaterLod: 3, warpKilwaterFull: 0 }),
+  medium: Object.freeze({ sideJetLights: 24, sideJetGasPx: 1.5, weaponMuzzles: 32, weaponImpacts: 32, beltLitShips: 4, beltShadowShips: 1, warpParticles: 700000, cargoSwarmSlots: 4, warpKilwaterLod: 2, warpKilwaterFull: 4 }),
+  high: Object.freeze({ sideJetLights: 48, sideJetGasPx: 1.1, weaponMuzzles: 48, weaponImpacts: 48, beltLitShips: 6, beltShadowShips: 2, warpParticles: 1000000, cargoSwarmSlots: 8, warpKilwaterLod: 2, warpKilwaterFull: 8 }),
+  ultra: Object.freeze({ sideJetLights: 64, sideJetGasPx: 0.9, weaponMuzzles: 64, weaponImpacts: 64, beltLitShips: 8, beltShadowShips: 3, warpParticles: 1000000, cargoSwarmSlots: 8, warpKilwaterLod: 2, warpKilwaterFull: 16 })
 });
 
 // Skala bloomu (Core3D.bloomResolutionScale) i włącznik (perfToggles.bloom).
@@ -182,7 +185,7 @@ export function gfxRenderRecord(settings, renderScale) {
     explosions: { ...ex },
     effects: { sideJetLights: fx.sideJetLights, sideJetGasPx: fx.sideJetGasPx, weaponMuzzles: fx.weaponMuzzles,
       weaponImpacts: fx.weaponImpacts, beltLitShips: fx.beltLitShips, beltShadowShips: fx.beltShadowShips, warpParticles: fx.warpParticles,
-      warpKilwaterLod: fx.warpKilwaterLod }
+      warpKilwaterLod: fx.warpKilwaterLod, warpKilwaterFull: fx.warpKilwaterFull }
   };
 }
 
