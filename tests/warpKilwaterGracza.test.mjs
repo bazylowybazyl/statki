@@ -10,7 +10,7 @@ import { kilwaterOptsFromSearch, KILWATER_LADOWANIE_GRY, chargeBits } from '../s
 import { U, createWakePlaneMaterial, createStreakLayer, streakAttributes, mulberry32 } from '../src/3d/warp/kilwater/kilwaterTSL.js';
 import { Vortex3D } from '../src/3d/warp/kilwater/wir3d.js';
 import { KilwaterGracza, kilwaterFieldVisibility, KILWATER_LOD } from '../src/3d/warp/kilwater/kilwaterGracza.js';
-import { PHASE } from '../src/3d/warp/kilwater/automat.js';
+import { PHASE } from '../src/render/kilwaterAutomat.js';
 import { WarpPlayerFx } from '../src/3d/warp/player.js';
 import { createWarpExitRamp } from '../src/game/warpDrive.js';
 import { packWarpWorld, createWarpWorldMirror, applyWarpWorld } from '../src/render/warpWorldMirror.js';
@@ -222,4 +222,43 @@ test('WarpPlayerFx.kilwater: w skoku gracza bez fali i błysku kopu, małej fali
   assert.equal(nowy.brakeWaves, 0, 'hamowanie bez małej fali przed dziobem');
   assert.ok(nowy.brakeFlashes > 0, 'błysk i blask dziobu przy hamowaniu zostają');
   assert.ok(stary.kickWaves > 0 && stary.kickFlashes > 0 && stary.stars > 0 && stary.brakeWaves > 0, 'dawny obraz bez zmian');
+});
+
+test('kadr skoku jak w demie (nowy warp): waga rośnie w ładowaniu, trzyma przez skok, rampę i ślizg, gaśnie po nim; zoom 96 j. wzoru na szerokość', async () => {
+  const { createKilwaterCamera, stepKilwaterCamera, kilwaterCameraFrame, KILWATER_CAMERA } = await import('../src/game/warpKilwaterCamera.js');
+  const st = createKilwaterCamera();
+  const warp = { state: 'idle', charge: 0, chargeTime: 0.8, dir: { x: 0, y: 1 }, kickSim: NaN, exitRamp: null, exitSlide: null };
+  const dt = 1 / 120;
+  let sim = 0;
+  const step = () => { sim += dt; stepKilwaterCamera(st, warp, sim, dt, 0); };
+  step();
+  assert.equal(st.w, 0, 'bez skoku — kamera gry');
+  warp.state = 'charging';
+  const wCharge = [];
+  for (let i = 0; i < 96; i++) { warp.charge = Math.min(0.8, warp.charge + dt); step(); wCharge.push(st.w); }
+  assert.ok(wCharge[10] > 0 && wCharge[10] < 1, 'w ładowaniu narasta (nie skokiem)');
+  assert.equal(wCharge[wCharge.length - 1], 1, 'od 60% ładowania pełny kadr dema');
+  warp.state = 'active'; warp.kickSim = sim;
+  let lagMax = -Infinity;
+  for (let i = 0; i < 240; i++) { step(); lagMax = Math.max(lagMax, st.lag); assert.equal(st.w, 1); }
+  assert.ok(lagMax > 2, `kop wyrzuca statek do przodu w kadrze (camLagAlong ${lagMax})`);
+  assert.ok(Math.abs(st.dirY - 1) < 1e-9, 'kurs skoku');
+  warp.state = 'idle';
+  warp.exitRamp = createWarpExitRamp({ v0: 175000, hullLength: L, dirX: 0, dirY: 1, vEnd: 1800 });
+  for (let i = 0; i < 240; i++) { warp.exitRamp.age += dt; step(); assert.equal(st.w, 1, 'rampa wyjścia — kadr dema'); }
+  warp.exitRamp = null; warp.exitSlide = { active: true, speed: 1500 };
+  for (let i = 0; i < 240; i++) { step(); assert.equal(st.w, 1, 'ślizg — kadr dema'); }
+  warp.exitSlide.active = false;
+  let t = 0;
+  while (st.w > 0 && t < 10) { step(); t += dt; }
+  assert.ok(t > 1 && t < 5, `powrót do kamery gry gładko (${t.toFixed(2)} s, osiadanie + ${KILWATER_CAMERA.rampOut} s)`);
+  const fr = kilwaterCameraFrame(st, 1920, 1797);
+  assert.ok(Math.abs(fr.zoom - 1920 / (96 * 1797 / KILWATER_CAMERA.shipLen)) < 1e-9, 'zoom = szerokość / (96 · k)');
+  // klej strony: waga miesza człon log(zoom) i środek kadru; poza kamerą statku / w hipercruisie / podzielonym ekranie — 0
+  const { readFileSync } = await import('node:fs');
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  assert.match(html, /stepKilwaterCamera\(_kwCam, warp, SimClock\.sim, gameDt, ship \? ship\.angle : 0\);/);
+  assert.match(html, /if \(!\(w\.enabled && !w\.suspend && !hyperCam && !splitScreenMode && !View3D\.active\)\) \{ _kwCam\.u = 0; _kwCam\.w = 0;/);
+  assert.match(html, /warpZoomLog \+= \(kwLog - warpZoomLog\) \* _kwCam\.w;/);
+  assert.match(html, /rigX \+= \(followX \+ _kwFrame\.offX - rigX\) \* _kwCam\.w;/);
 });

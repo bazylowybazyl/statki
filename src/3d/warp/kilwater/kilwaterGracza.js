@@ -2,7 +2,7 @@
 // 2026-12-08; opis, decyzje użytkownika i miejsca w grze: docs/WARP-KILWATER-wdrozenie.md, reguła `warp-efekty`).
 //
 // Obraz bez zmian względem dema (scena 1 „Skok gracza” z „Wejściem i wyjściem z gry: wł.”): tafla przestrzeni i strugi
-// wzoru Gemini (kilwaterTSL.js), automat faz (automat.js), kształt — szerokość 0,5, narastanie, zakończenie „Osiadanie”
+// wzoru Gemini (kilwaterTSL.js), automat faz (src/render/kilwaterAutomat.js), kształt — szerokość 0,5, narastanie, zakończenie „Osiadanie”
 // (ksztalt.js), efekty ładowania 1 + 2 + 4 i kop „refrakcja do wewnątrz” (KILWATER_LADOWANIE_GRY), wir odlotu stojący 3D
 // (wir3d.js) i drobiny gracza recepturami NPC (wir zbierania w punkcie skoku, nić zwiastuna, ślad wlotu, snop hamowania).
 // Sprzęg z warpem gry jak `GameWarpLink` dema (wejscieGry.js), ale stan skoku czyta z gry, nie ustawia go:
@@ -29,7 +29,7 @@ import { RenderWorld } from '../../../render/renderWorld.js';
 import { warpKilwaterFromSearch } from '../../../render/warpKilwaterMode.js';
 import { warpLensChargeBeta, WARP_LENS_PHASE } from '../../../render/warpLensPhase.js';
 import { U, SU, createWakePlane, createStreakLayer, streakAttributes, mulberry32 } from './kilwaterTSL.js';
-import { PHASE, createGeminiState, enterPhase, updateSimulation } from './automat.js';
+import { PHASE, createGeminiState, enterPhase, updateSimulation } from '../../../render/kilwaterAutomat.js';
 import {
   KSZTALT, kilwaterOptsFromSearch, growEndOf, growSoftOf, overFrontOf, overSoftOf, overSpreadOf, surgeNarrowOf,
   chargeFxWeights, kickFxWeights, ending, settleState, LAGODNA, gentleFade

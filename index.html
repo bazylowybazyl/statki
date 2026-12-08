@@ -1843,7 +1843,8 @@
     import { createSupportWarpCallIns, createSupportReturn, supportWarpCourse } from "./src/game/supportWarp.js";
     // Ruch warpa „Nurt” po stronie gry (RW-28): przyloty i odloty NPC tunelem w CZASIE GRY — harmonogram, prowadzenie
     // okrętów w tunelu (duch), onGone, warp-in piratów; render (WarpNurt) rysuje je z rekordów WARP_* strumienia rozkazów.
-    import { createWarpTraffic } from "./src/game/warpTraffic.js";
+    import { createWarpTraffic, entityWarpHullLength } from "./src/game/warpTraffic.js";
+    import { createKilwaterCamera, stepKilwaterCamera, kilwaterCameraFrame } from "./src/game/warpKilwaterCamera.js";
     import { installWarpTrafficCommands } from "./src/3d/warp/warpTrafficCommands.js";
     // Holownik serwisowy (2026-10-08): naprawa rojem, „paka” i lot do K-7 — logika src/game/serviceTug.js, klej serviceTugGame.js.
     import { ServiceTugGame, TUG_PHASE } from "./src/game/serviceTugGame.js";
@@ -36167,6 +36168,12 @@
     // „Kamera w hipercruisie i warpie” schowana w menu; dawny obraz (`?warp=stary`) — opcja i `?hcKamera=` jak przedtem.
     // Soczewka świata też tylko w dawnym obrazie (warpLensOverlayAllowed — znaczniki HUD-u, kropki jednostek, proxy ruchu).
     const WARP_KILWATER_ON = warpKilwaterFromSearch(location.search);
+    // STAŁY KADR SKOKU JAK W DEMIE (nowy warp; decyzja użytkownika 2026-12-08: „Stały kadr jak w demie” —
+    // src/game/warpKilwaterCamera.js): waga kadru dema rośnie w ładowaniu, trzyma przez skok, rampę, ślizg i osiadanie, gaśnie
+    // po nim; miesza człon log(zoom) riga (updateCameraWarpKick) i środek kadru (render) z kadrem dema — 96 j. wzoru na
+    // szerokość okna, środek w początku układu wzoru kilwatera. Opcja „Kop kamery w warpie: wył.” — kamera jak w zwykłym locie.
+    const _kwCam = createKilwaterCamera();
+    const _kwFrame = { zoom: 1, offX: 0, offY: 0 };
     function cameraHyperRollMode() {
       if (WARP_KILWATER_ON) return 'off';
       return _hyperRollUrl || normalizeCameraHyperRollMode(OPTIONS.cameraHyperRoll);
@@ -36365,7 +36372,22 @@
       // Reżyser kadru (cameraDirector.js): jego oddalenie to drugi człon log(zoom) — tylko kamera statku; przejście
       // prowadzące zoom i inne tryby zerują go od razu (wejście w RTS przenosi je wcześniej na zoom gracza).
       if (camera.mode !== 'ship' || w.suspend) resetCameraDirector(cameraDirector);
-      camera.zoomImpulseLog = cameraRig.warpZoomLog + cameraDirector.zoomLog;
+      // Nowy warp (kilwater): stały kadr skoku jak w demie — człon log(zoom) riga zmieszany z zoomem kadru dema wagą _kwCam.w
+      // (src/game/warpKilwaterCamera.js; środek kadru — render()).
+      let warpZoomLog = cameraRig.warpZoomLog;
+      if (WARP_KILWATER_ON) {
+        stepKilwaterCamera(_kwCam, warp, SimClock.sim, gameDt, ship ? ship.angle : 0);
+        if (!(w.enabled && !w.suspend && !hyperCam && !splitScreenMode && !View3D.active)) { _kwCam.u = 0; _kwCam.w = 0; _kwCam.active = false; }
+        if (_kwCam.w > 0) {
+          kilwaterCameraFrame(_kwCam, W, entityWarpHullLength(ship), _kwFrame);
+          const kwLog = Math.log(_kwFrame.zoom / Math.max(1e-6, cameraZoomBase(camera)));
+          warpZoomLog += (kwLog - warpZoomLog) * _kwCam.w;
+          camera.zoomImpulseWide = true;
+          const kwFloor = _kwFrame.zoom * 0.999;
+          camera.zoomImpulseMin = cameraRig.warpZoomFloor > 0 ? Math.min(cameraRig.warpZoomFloor, kwFloor) : kwFloor;
+        }
+      }
+      camera.zoomImpulseLog = warpZoomLog + cameraDirector.zoomLog;
       // Przejścia strefy: trzeci człon log(zoom) — osobna funkcja (strażnik `tests/cameraRig.test.mjs` ładuje tę funkcję
       // bez kleju strefy, a wiersz kopa warpa wyżej zostaje dosłownie).
       if (typeof zoneJumpCameraTerm === 'function') zoneJumpCameraTerm(gameDt, w.suspend);
@@ -37944,6 +37966,13 @@
         const offW = rollToWorld(cameraRig.offsetX / zoomSafe, cameraRig.offsetY / zoomSafe, rigRoll, _rollTmp);
         let rigX = followX + offW.x;
         let rigY = followY + offW.y;
+        // Nowy warp (kilwater): stały kadr skoku jak w demie — środek kadru w początku układu wzoru (statek przed środkiem
+        // o camLagAlong + 0,4625 j. wzoru wzdłuż kursu — src/game/warpKilwaterCamera.js), waga _kwCam.w (updateCameraWarpKick).
+        if (_kwCam.w > 0 && !scouting) {
+          kilwaterCameraFrame(_kwCam, W, entityWarpHullLength(ship), _kwFrame);
+          rigX += (followX + _kwFrame.offX - rigX) * _kwCam.w;
+          rigY += (followY + _kwFrame.offY - rigY) * _kwCam.w;
+        }
         // Ujęcie fabuły (StoryGame cinema.lookAt): kamera odjeżdża od statku nad punkt i wraca — waga w czasie
         // rzeczywistym, cel riga mieszany z punktem; zoom niżej.
         const storyLookW = stepStoryCameraLook(frameDt || 0);

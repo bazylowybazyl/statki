@@ -1,4 +1,5 @@
-// src/3d/warp/kilwater/automat.js — automat faz kilwatera skoku gracza (kopia `dema/warp-kilwater-gemini/gemini.js`
+// src/render/kilwaterAutomat.js — automat faz kilwatera skoku gracza (czysty: wspólny dla renderu — src/3d/warp/kilwater/
+// kilwaterGracza.js — i strony gry — kadr skoku src/game/warpKilwaterCamera.js) (kopia `dema/warp-kilwater-gemini/gemini.js`
 // bez zmian w liczbach; wdrożenie 2026-12-08, docs/WARP-KILWATER-wdrozenie.md). W grze fazy prowadzi stan skoku gry
 // (kilwaterGracza.js: ładowanie, kop, lot, wyjście i hamowanie z WarpPlayerFx — ten sam zegar efektu co błyski i smugi
 // warpa gry); automat liczy krzywe faz wzoru (napięcie ładowania, siła klina, fala doganiająca, wychylenie statku

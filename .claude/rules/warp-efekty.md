@@ -34,7 +34,7 @@ paths:
   efekty ładowania 1 · wgniecenie + 2 · zasysanie + 4 · korytarz kursu (do wiru; decyzja użytkownika 2026-12-08: „TAK
   1+2+4”), kop „refrakcja do wewnątrz”, wir odlotu
   stojący 3D, drobiny gracza recepturami NPC (wir zbierania, nić zwiastuna, ślad wlotu, snop hamowania). Moduł
-  `src/3d/warp/kilwater/`: `kilwaterTSL.js` (TSL — wzory, stałe i barwy dema), `automat.js` (fazy wzoru), `ksztalt.js`
+  `src/3d/warp/kilwater/`: `kilwaterTSL.js` (TSL — wzory, stałe i barwy dema), `src/render/kilwaterAutomat.js` (fazy wzoru — wspólne z kadrem skoku strony), `ksztalt.js`
   (kształt, efekty ładowania, zakończenia; nastawy gry `KILWATER_LADOWANIE_GRY`), `wir3d.js`, `kilwaterGracza.js`
   (sterownik), `stan.js` (stan dla innych modułów). Wygląd jest WYBRANY — zmiana wzoru, stałej albo barwy tylko na słowo
   użytkownika; najpierw w demie `dema/warp-kilwater-gemini.html`, potem w module (te same wzory w obu).
@@ -45,8 +45,13 @@ paths:
   Przy nowym warpie `WarpPlayerFx.kilwater` (player.js: bez fali i błysku kopu, małej fali przed dziobem, smug gwiazd),
   `WarpNurt` pomija `_commitWorldLens` (`resetWarpWorldLens`), smugi i limit kamery gwiazd w skoku gracza (`_commitStars`)
   i boki kadru (`_commitEdge`); hipercruise, przyloty i odloty NPC — bez zmian. Zostają z gry: smugi kopu i przylotu „jak
-  w Gwiezdnych Wojnach”, błysk i blask dziobu przy hamowaniu, żar kadłuba, rampa, ślizg, wstrząsy, kamera skoku z rigu
-  (oddalenie, kadr lotu, kadr przylotu K1) — BEZ obrotu kadru (`cameraHyperRollMode()` → 'off', opcja schowana).
+  w Gwiezdnych Wojnach”, błysk i blask dziobu przy hamowaniu, żar kadłuba, rampa, ślizg, wstrząsy, BEZ obrotu kadru (`cameraHyperRollMode()` → 'off',
+  opcja schowana). KADR SKOKU JAK W DEMIE (decyzja użytkownika 2026-12-08: „Stały kadr jak w demie”;
+  `src/game/warpKilwaterCamera.js`): 96 j. wzoru na szerokość okna, środek kadru w początku układu wzoru (statek
+  camLagAlong + 0,4625 j. wzoru przed nim — ten sam automat co tafla), waga rośnie w ładowaniu (pełna od 60%), trzyma przez
+  skok, rampę, ślizg i osiadanie, gaśnie w 1,5 s; miesza człon log(zoom) riga (`updateCameraWarpKick`) i środek kadru
+  (`render`) — kadr ładowania, kadr lotu i kadr przylotu K1 riga zostają dla `?warp=stary`. Opcja „Kop kamery w warpie:
+  wył.”, hipercruise, podzielony ekran i kamery 3D — kamera gry.
   `warpLensOverlayAllowed()` = false: znaczniki HUD-u, kropki jednostek i proxy ruchu bez soczewki. Pas asteroid gaśnie
   w skoku ze stanu skoku (`stan.js: fieldVis` — ładowanie krzywą dawnego „wstawania świata”, od kopu do zatrzymania 0),
   nie z β soczewki.

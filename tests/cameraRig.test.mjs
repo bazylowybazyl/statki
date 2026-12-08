@@ -540,7 +540,8 @@ test('kop warpa w grze: zdarzenia z automatu (skok, wyjście), krok przed zoomem
   const kick = sliceFunction(html, 'function updateCameraWarpKick(gameDt) {');
   assert.match(kick, /stepCameraRigWarp\(cameraRig, w, cameraRigTune\);/);
   // drugi człon log(zoom): oddalenie reżysera kadru (cameraDirector.js), zerowane poza kamerą statku i w przejściu
-  assert.match(kick, /camera\.zoomImpulseLog = cameraRig\.warpZoomLog \+ cameraDirector\.zoomLog;/);
+  // (nowy warp „kilwater”: człon riga mieszany z kadrem dema wagą _kwCam.w — src/game/warpKilwaterCamera.js)
+  assert.match(kick, /let warpZoomLog = cameraRig\.warpZoomLog;[\s\S]*?camera\.zoomImpulseLog = warpZoomLog \+ cameraDirector\.zoomLog;/);
   assert.match(kick, /if \(camera\.mode !== 'ship' \|\| w\.suspend\) resetCameraDirector\(cameraDirector\);/);
   assert.match(kick, /normalizeCameraWarpKickMode\(OPTIONS\.cameraWarpKick\) === 'on'\s*&& camera\.mode === 'ship'/);
   // Nie pisze zoomu ani celu gracza wprost (zoom goni sprężyna, cel ustawia gracz).
@@ -587,7 +588,9 @@ test('kop warpa w grze: updateCameraWarpKick czyta automat, kurs i opcję; poza 
     hypercruise: { speed: 0, vmax: 20000 },
     hypercruiseDriving: () => false,
     // obrót kadru tej klatki (hipercruise — cameraFrameRoll): w warpie 0
-    cameraFrameRoll: () => 0
+    cameraFrameRoll: () => 0,
+    // dawny kadr skoku (`?warp=stary`) — nowy warp „kilwater” ma stały kadr dema (tests/warpKilwaterGracza.test.mjs)
+    WARP_KILWATER_ON: false
   };
   scope.playerWarpArrivalLive = loadIndexFunction(html, 'function playerWarpArrivalLive() {', 'playerWarpArrivalLive', scope);
   const update = loadIndexFunction(html, 'function updateCameraWarpKick(gameDt) {', 'updateCameraWarpKick', scope);
@@ -660,7 +663,9 @@ test('warp gracza (port „Pęd”): zoom skoku od domyślnego zoomu statku, śl
     warpPlayerArriving,
     WARP_EXIT: { settle: 1.3 },
     location: { search: '' },
-    cameraFrameRoll: () => 0
+    cameraFrameRoll: () => 0,
+    // dawny kadr skoku (`?warp=stary`) — nowy warp „kilwater” ma stały kadr dema (tests/warpKilwaterGracza.test.mjs)
+    WARP_KILWATER_ON: false
   };
   scope.playerWarpArrivalLive = loadIndexFunction(html, 'function playerWarpArrivalLive() {', 'playerWarpArrivalLive', scope);
   const update = loadIndexFunction(html, 'function updateCameraWarpKick(gameDt) {', 'updateCameraWarpKick', scope);
@@ -1348,7 +1353,7 @@ test('K1: hamowanie grawitacyjne w updateCameraWarpKick — kadr przylotu zatrza
       cameraDirector: createCameraDirector(), resetCameraDirector, warpRulonEnabled, W: 1600, H: 900,
       defaultShipZoom, warpJumpZoomRef, cameraZoomBase, warpBodyRadius: (p) => p.r, haloRingKey: () => null, warpArrivalDepthK,
       warpPlayerArriving, WARP_EXIT: { settle: 1.3 }, location: { search: '' }, cameraFrameRoll: () => 0,
-      playerWarpArrivalLive: () => false
+      playerWarpArrivalLive: () => false, WARP_KILWATER_ON: false
     };
     scope.playerWarpArrivalLive = loadIndexFunction(html, 'function playerWarpArrivalLive() {', 'playerWarpArrivalLive', scope);
     const update = loadIndexFunction(html, 'function updateCameraWarpKick(gameDt) {', 'updateCameraWarpKick', scope);
