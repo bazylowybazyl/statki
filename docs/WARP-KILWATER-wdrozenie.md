@@ -500,14 +500,35 @@ Wdrożone w gałęzi `claude/warp-kilwater-wdrozenie-3bb29e` (opis zasad: reguł
   (domyślnie nowy warp, `?warp=stary` — dawny obraz skoku), pass Core3D `kilwater` (refrakcja przez kopię tła, bez
   `msaaResolveOnce = false`), sterownik w `WarpNurt.update` (fazy z WarpPlayerFx — obraz off ≡ worker z migawki).
 - Nastawy gry: szerokość 0,5, narastanie, „Osiadanie”, ładowanie 1 + 2 + 4, kop „refrakcja do wewnątrz”, wir 3D.
-- Kamera: bez obrotu kadru w warpie i hipercruisie (opcja „Kamera w hipercruisie i warpie” schowana); reszta kamery skoku
-  z rigu bez zmian.
+- Kamera: bez obrotu kadru w warpie i hipercruisie (opcja „Kamera w hipercruisie i warpie” schowana); od decyzji
+  użytkownika 2026-12-08 („Stały kadr jak w demie”, commit 53b4ad20 w gałęzi) kadr skoku jak w demie — 96 j. wzoru na
+  szerokość, środek w początku układu wzoru (`src/game/warpKilwaterCamera.js`, reguła `warp-efekty`); kadr ładowania,
+  lotu i przylotu K1 riga zostają dla `?warp=stary`.
 - Różnice wobec dema (świadome): skala wzoru z długości kadłuba gry (sprite Atlasa 1797 j.; demo — model 1698 j.: wzór
   ~6% większy względem modelu), płaszczyzna tafli 4000 j. wzoru (demo 360), gradient tafli „auto” (obraz ten sam tam, gdzie
-  tafla ma treść), kadr kamery gry zamiast kadru dema (96 j. wzoru na szerokość): przy 1920 × 1080 w locie statek ~20%
-  mniejszy niż w demie, przy 5120 × 1440 ~2,5 × mniejszy (kadr gry z wysokości, demo z szerokości), w kadrze przylotu K1
-  kamera odsuwa się do 0,022–0,035 (demo 0,059 / 0,158).
+  tafla ma treść). Przed kadrem jak w demie (scalenie etapu A do `main`): kadr kamery gry — przy 1920 × 1080 w locie
+  statek ~20% mniejszy niż w demie, przy 5120 × 1440 ~2,5 × mniejszy, w kadrze przylotu K1 zoom 0,022–0,035 (demo 0,059 /
+  0,158).
 - Pary zrzutów: `.tmp/warp-kilwater-gra/w1080/`, `w5120/` (demo / gra w trybie worker), `off-worker/` (off / worker);
   narzędzie `scripts/webgpu/warp-kilwater-gra.mjs`, arkusze `scripts/webgpu/warp-kilwater-arkusz.py`.
 
 <!-- POMIAR-ETAP-A -->
+
+## 11. Etap B w grze — jednostki (przyloty i odloty NPC, floty; 2026-12-08)
+
+Wdrożone w gałęzi `claude/warp-kilwater-wdrozenie-3bb29e` (zasady: reguła `warp-efekty`, „Kilwater jednostek”).
+
+- Moduł `src/3d/warp/kilwater/kilwaterJednostek.js`: automat `_gemini` / `_settle` / `_overtake` i prostokąty rysunku
+  z dema (wzory i stałe bez zmian, strojenie `UNIT_WAKE` = `SCENE2` dema), partia `createUnitWakeBatch` / `packUnitSlot`
+  w `kilwaterTSL.js` (jeden rysunek, 144 sloty), LOD `UNIT_LOD` z dema.
+- Dane z gry: oś z rekordu rejestru ruchu warpa (żywy rekord do WARP_END, potem kopia), poza z `WarpNurt` (`entityPose`),
+  widoczność `dress.swVis` (mgła wojny, maskowanie), czas osi rejestru. Bez nowych pól migawki.
+- Przy nowym warpie NPC bez fal hamowania, kopu i punktu skoku oraz bez błysku kopu (zastępuje je tafla, jak w demie);
+  wir zbierania odlotu NPC — wir 3D. `?warp=stary` — jak dawniej.
+- Pule: klatka „Nurtu” jak `BIG_POOLS` dema (błyski 220, blaski 64, smugi 160, drobiny 384), duszki 640; fale 24.
+  Rejestr ruchu warpa gry — 48 (rozgrywka, bez zmian). Pamięć GPU: blok drobin 20 480 → 61 440 B, duszki 12 288 → 30 720 B.
+- Pełny gradient tafli najwyżej `fullMax` jednostkom (największe na ekranie) — preset `GFX_EFFECTS.warpKilwaterFull`:
+  Niska 0, Średnia 4, Wysoka 8, Ultra 16.
+- Narzędzie: `scripts/webgpu/warp-kilwater-jednostki-gra.mjs` (sceny `para`, `mgla`, `piraci`, `wojna`).
+
+<!-- POMIAR-ETAP-B -->

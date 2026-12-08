@@ -19,6 +19,8 @@ paths:
   - "src/render/warpKilwaterMode.js"
   - "tests/warpKilwaterGracza.test.mjs"
   - "scripts/webgpu/warp-kilwater-gra.mjs"
+  - "scripts/webgpu/warp-kilwater-jednostki-gra.mjs"
+  - "src/3d/warp/frame.js"
   - "dema/warp-kilwater-gemini.*"
   - "dema/warp-kilwater-gemini/**"
 ---
@@ -44,7 +46,7 @@ paths:
   kod dawnego warpa czeka na sprzątanie (etap C). Strona czyta `location.search`, render — `RenderWorld.pageSearch`.
   Przy nowym warpie `WarpPlayerFx.kilwater` (player.js: bez fali i błysku kopu, małej fali przed dziobem, smug gwiazd),
   `WarpNurt` pomija `_commitWorldLens` (`resetWarpWorldLens`), smugi i limit kamery gwiazd w skoku gracza (`_commitStars`)
-  i boki kadru (`_commitEdge`); hipercruise, przyloty i odloty NPC — bez zmian. Zostają z gry: smugi kopu i przylotu „jak
+  i boki kadru (`_commitEdge`); hipercruise bez zmian, przyloty i odloty NPC — „Kilwater jednostek” niżej. Zostają z gry: smugi kopu i przylotu „jak
   w Gwiezdnych Wojnach”, błysk i blask dziobu przy hamowaniu, żar kadłuba, rampa, ślizg, wstrząsy, BEZ obrotu kadru (`cameraHyperRollMode()` → 'off',
   opcja schowana). KADR SKOKU JAK W DEMIE (decyzja użytkownika 2026-12-08: „Stały kadr jak w demie”;
   `src/game/warpKilwaterCamera.js`): 96 j. wzoru na szerokość okna, środek kadru w początku układu wzoru (statek
@@ -81,8 +83,43 @@ paths:
   off ≡ worker); pary zrzutów demo / gra w tych samych chwilach i koszt GPU: `node scripts/webgpu/warp-kilwater-gra.mjs
   [--rozmiar 5120x1440] [--query renderWorker=1] [--tylko demo,gra] [--koszt 1] [--kurs <stopnie dema>]` (+ arkusze
   `python scripts/webgpu/warp-kilwater-arkusz.py <katalog>`).
-- KILWATER JEDNOSTEK (przyloty, odloty, floty NPC — partia tafli z LOD w demie, `przyloty.js`) — etap B; NPC mają dziś
-  wygląd z gry (płaski wir, fale, błyski).
+
+## Kilwater jednostek (przyloty i odloty NPC, floty — etap B, 2026-12-08)
+
+- OBRAZ Z DEMA BEZ ZMIAN (scena 2 „Przyloty i odloty obok”, `przyloty.js`: `_gemini`, `_settle`, `_overtake`,
+  `_placePlane`, `_commitBatch`): moduł `src/3d/warp/kilwater/kilwaterJednostek.js` (`KilwaterJednostek` — automat
+  i partia), partia `createUnitWakeBatch` / `packUnitSlot` w `kilwaterTSL.js` (jeden rysunek, 14 vec4 na jednostkę,
+  144 sloty). Nastawy jak u gracza (szerokość 0,5, narastanie od źródła z końcem w ośrodku, zakończenie „Osiadanie”,
+  ładowanie 1 + 2 + 4, kop „refrakcja do wewnątrz”), piraci na czerwono (`fx.pirate`), strojenie `UNIT_WAKE` (ścieśnienie
+  ×10, ogon 40, czoło 32, zanik po zniknięciu 0,6 s), `UNIT_LOD` (≥ 40 px kadłuba — gradient z trzech próbek na treści,
+  mniej — z pochodnych ekranu, < 4 px — bez slotu). Odstępstwo: refrakcja × k · zoom · 48 / szerokość bufora (w kadrze
+  sceny 2 dema — 48 j. wzoru Atlasa — dokładnie demo; przy innym zoomie proporcjonalnie do obrazu klina, demo trzymało
+  k / kAtlasa przy każdym zoomie).
+- DANE TYLKO Z GRY: `WarpNurt.warpBegin` (rekord WARP_BEGIN) ubiera rekord `v.dress.kilwater` i zakłada jednostkę;
+  oś czyta z ŻYWEGO rekordu (gra albo lustro bloku `warp` — te same pola, `WARP_BLOCK.FIELDS`) do WARP_END, potem z kopii
+  (gra zmienia oś po WARP_BEGIN: warp-in piratów — hamowanie w chwili wyjścia, wymiary kadłuba przy `attach`; lustro
+  workera używa slotu ponownie). Poza i widoczność — `_updateArrivals` (`entityPose`, `v.dress.swVis`: mgła wojny
+  i maskowanie — ukryta bez tafli, częściowo × widoczność), czas — oś rejestru (`o.trafficTime`). Jednostka żyje po
+  WARP_END do końca osiadania / zaniku klina; rekord skończony przed hamowaniem przylotu albo przed nurkowaniem odlotu
+  (okręt zniknął, `warpClear`) — znika od razu. Bez nowych pól migawki (test off ≡ worker w `warpKilwaterGracza.test.mjs`).
+- ZAMIAST GRY: przy `v.kilwater` `arrivals.js` nie zgłasza fali hamowania, błysku i fali kopu odlotu ani fali punktu
+  skoku (zastępuje je tafla — w demie `allowWaves() = false`, filtr błysku kopu); zostają: zwiastun (nić, `ripple`),
+  smugi i kadłub ze światła, błysk i blask dziobu przy hamowaniu, błysk punktu skoku, drobiny. Wir zbierania odlotu NPC —
+  wir stojący 3D (rekordy wiru gry z klatki drobin → `Vortex3D`, pula 64; pełna pula — rekord zostaje płaskim wirem gry;
+  `?kwWir=plaski` — płaski). `?warp=stary` — wszystko jak dawniej (bez jednostek).
+- RYSUNEK: `KilwaterGracza.unitsFrame` (WarpNurt.update, po `_updateArrivals`) — krok automatu i sloty partii (culling
+  kadrem z pochyleniem `rolledHalfExtents(…, tilt)`, sortowanie od największej, pełny gradient najwyżej `fullMax`
+  największym — preset `GFX_EFFECTS.warpKilwaterFull`: Niska 0, Średnia 4, Wysoka 8, Ultra 16; ≥ 2 instancje), tafla na
+  `KILWATER_PLANE_LAYER` w passie `kilwater` (zgłasza krok „kilwater gracza”, pierwsze użycie — `compileNow`; rozgrzewka
+  `kilwater: partia tafli jednostek`). Tylko kamera z góry jednego gracza (`lensAllowed`) — inaczej automat idzie, tafli
+  nie ma. Pętle klatki bez alokacji (lista jednostek, sortowanie przez wstawianie).
+- POJEMNOŚĆ (frame.js `WARP_FRAME_CAPS`): błyski 220, blaski 64, smugi 160, drobiny 384 (blok uniformów 61 440 B),
+  duszki 640 (`GLOW_CAP`, 30 720 B GPU) — jak `BIG_POOLS` dema przy flocie 60 na 60; fale 24 (przy kilwaterze NPC nie
+  zgłaszają fal). Rejestr ruchu warpa gry zostaje 48 (rozgrywka; partia ma 144 sloty).
+- Testy `tests/warpKilwaterGracza.test.mjs` (WGSL partii, fazy przylotu z osiadaniem i odlotu, widoczność, koniec przed
+  hamowaniem i żywa oś, LOD i culling, fale gry, off ≡ worker); zrzuty i koszt GPU w grze: `node
+  scripts/webgpu/warp-kilwater-jednostki-gra.mjs [--sceny para,mgla,piraci,wojna] [--rozmiar 5120x1440] [--query
+  renderWorker=1] [--koszt 1]` (A/B — ten sam przebieg z `--query warp=stary`).
 
 ## Boki kadru w skoku gracza
 
@@ -132,7 +169,7 @@ paths:
   skoku: wieże, lampy i plazma dysz zostają do zniknięcia encji w tGone, ~0,06 s);
   GRACZ — smuga przy kopie (6 L, 0,35 s), szczyt smug gwiazd × 2,2 / 1,4, przy hamowaniu przylotu smuga zatrzaskuje się
   w tej samej chwili co błysk (PRZYLOT = JEDNO ZDARZENIE, reguła `warp`); tylko warp i kamera z góry jednego gracza.
-- BEZ NOWYCH PIPELINE'ÓW I PÓL MIGAWKI: smugi = kształt `GLOW_STREAK` duszków „Nurtu” (`frame.addStreak`, pula 64, odcinanie
+- BEZ NOWYCH PIPELINE'ÓW I PÓL MIGAWKI: smugi = kształt `GLOW_STREAK` duszków „Nurtu” (`frame.addStreak`, pula 160, odcinanie
   do kadru przy zgłoszeniu — pudło ustawia sterownik po `frame.reset()`), kadłub ze światła = szew `hullWarp` szerszy niż
   kadłub w trybie −1 z linią przed dziobem (`warpSWHullLight`, bez zmiany WGSL), osie z rejestru gry (blok migawki `warp`).
   WIDOCZNOŚĆ ENCJI (`WarpNurt._swVis` → `v.dress.swVis`, liczona dla KAŻDEGO wyglądu przy żywej encji, w odlocie po
@@ -169,7 +206,7 @@ paths:
   barwy piratów z małą zielenią — po ACES jaśniejsza czerwień przechodziła w łososiowy róż. Nowa frakcja z własnym
   wyglądem — wpis w tabeli stylów + wybór w `warpSparkStyle` (pole osi, które dociera do workera), nie nowe receptury.
 - JEDNA SIATKA w passie gry (warstwa 0), POD KADŁUBAMI: z = `SPARK_Z` (−4) z testem głębi, bez zapisu głębi — okręt, który
-  z pędem wyjścia wjeżdża w swój snop, przykrywa drobiny (jak dawny ośrodek w passie warstwy 8). Rekordy (≤ 128 — pula
+  z pędem wyjścia wjeżdża w swój snop, przykrywa drobiny (jak dawny ośrodek w passie warstwy 8). Rekordy (≤ 384 — pula
   `frame.sparks`, 10 vec4 w bloku `warpSparkSlots`) pakowane co klatkę od zera, instancje = rekordy × K; K z presetu grafiki
   (`warpParticles` / 400 w krokach 64: 1024 / 1728 / 2496 — niski / średni / wysoki i ultra), jasność drobiny × √(2048 / K).
   Smuga drobiny z dwóch położeń wzoru (wiek i wiek − 0,03 s), pół-szerokość ≥ 1,1 px — widać ją przy oddalonej kamerze
