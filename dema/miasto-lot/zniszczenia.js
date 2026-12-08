@@ -41,6 +41,14 @@
 //    a wieża w styku z kadłubem przewraca się wzdłuż lotu (cięcie na wysokości spodu kadłuba).
 //  - OBRAZ: kawałki siatki GLB w ramach węzłów (`kawalkiBudynkow.js`) — pobudka niewidoczna; kostki tylko wnętrze
 //    i przełom (`wokseleObraz.js`).
+//  - BUDYNKI GIĘTE (elementy pierzei `lz-pz-…` z zabudowy łukami i kwartałów poziomów 1–2; prośba użytkownika
+//    2026-12-07 „Tak, dorób” — zniszczenia także dla budynków giętych): pozycja z `luk` = { kappa, yF, xMin, xMax }
+//    i odchyłką gięcia ponad `giecie.tol` to budynek gięty (b.luk, b.kappa, b.yF): szablon na WYGIĘTYCH pozycjach
+//    z wątku budowy (`szablon.js`, opcja `giecie`; klucz model + przedział krzywizny `kBin` — odchyłka węzłów ≤ tol),
+//    solver z flagą `zginLuk` (zginanie od krzywizny spoczynkowej łuku), rama obrazu i kawałki siatki gięte w spoczynku
+//    jak instancja (`wpiszObraz`, `kawalkiBudynkow.js`), geometria po stronie CPU przez odgięcie (`promien.js`: promień
+//    kursora, wysokość pod punktem, pudła rzutu — domino, taran; przewrót wieży). Elementy pierzei (także proste) mają
+//    kontakt węzłów końców przycięty do szczeliny 0,3 m między elementami (`konce`).
 import * as THREE from 'three/webgpu';
 import { Fn, If, Return, Loop, instanceIndex, storage, uniform, uint, int, float, vec4, atomicAdd, abs, dot } from 'three/tsl';
 import { createWokseleSolver, STATEK_SDF } from '../../src/3d/woksele/solver.js';
@@ -51,7 +59,7 @@ import { buildHeightMap } from '../../src/3d/ships3d/ships/shipGlb.js';
 import { wypieczSkore } from './skoraBudynkow.js';
 import { utworzObrazWokseli } from './wokseleObraz.js';
 import { utworzKawalki, ZAM_VEC4 } from './kawalkiBudynkow.js';
-import { promienBudynku, wysokoscPod, kolizjaKadluba, poleIjk, przydzialPuli, doModelu, wybierzDoWyparcia, budynekWKadrze } from './promien.js';
+import { promienBudynku, wysokoscPod, kolizjaKadluba, poleIjk, przydzialPuli, doModelu, zModelu, pudloRzutu, wybierzDoWyparcia, budynekWKadrze } from './promien.js';
 import { poleKadluba } from './kadlub.js';
 
 export const ZNISZCZENIA = Object.freeze({
@@ -109,6 +117,11 @@ export const ZNISZCZENIA = Object.freeze({
   // + `zapasKadru` [j.]; poniżej `rezerwa` · pojemność wolnych węzłów pula zwalnia budynki spoza kadru (jeden na krok).
   wypieranie: Object.freeze({ minWiek: 60, laskaTaranu: 30, cisza: 360, zapasKadru: 60, rezerwa: 0.2 }),
   kawalkiNaModel: 128,         // instancji kawałków siatki na model (obudzone budynki jednego modelu)
+  // BUDYNKI GIĘTE: odchyłka węzłów od prostej bryły ponad `tol` [j.] — budynek gięty, krzywizna szablonu w przedziałach
+  // tak wąskich, że węzły szablonu przedziału leżą najwyżej `tol` od dokładnego gięcia instancji (stolica: ~21,3 tys.
+  // elementów giętych, ~1200 kluczy szablonów); szablony giętych wypiekane z góry do `zasieg` od okrętu, dalej na żądanie;
+  // `szczelina` — odstęp elementów pierzei (kontakt końców).
+  giecie: Object.freeze({ tol: 0.1, zasieg: 2000, szczelina: 0.3 }),
   // ZAMROŻONY GRUZ: węzłów w magazynie (~175 budynków kwartału; 7 vec4 na węzeł — ~59 MB na GPU i tyle samo kopii CPU)
   zamrozone: 524288,
   // BEZCZYNNOŚĆ: bez obudzonych budynków solver i kernele obrazu stoją, chyba że od ostatniego trafienia minęło mniej niż
@@ -142,21 +155,44 @@ export async function utworzZniszczenia(o) {
   // — katalog budowli z fizyką
   const katalog = [];
   const P = miasto.uklad.pozycje;
+  const G = Z.giecie;
+  const zadania = new Map();     // klucz szablonu → { plik, giecie, konce } (klucz = plik — szablon prostego modelu)
+  const _pud = { cx: 0, cy: 0, hx: 0, hy: 0 };
+  const _pm = [0, 0];
   for (let i = 0; i < P.length; i++) {
     const plik = miasto.plikPozycji(i);
     if (!plik || !(plik.startsWith('lz-') || plik.startsWith('ccg-'))) continue;
-    // AGENT: element pierzei giętej (`P[i].luk`, zabudowa łukami) jeszcze bez wokseli — szablon i kawałki są z PROSTEGO
-    // modelu, więc pobudka pokazałaby budynek wyprostowany; zostaje instancją GLB (wygiętą w materiale) do czasu szablonów
-    // z gięciem (szablon na wygiętej siatce pozycji)
-    if (P[i].luk) continue;
     const m = miasto.modele.get(plik);
     if (!m || !miasto.tekstury(plik)) continue;
     if (!m.geo.boundingBox) m.geo.computeBoundingBox();
     const bb = m.geo.boundingBox;
-    const r = Math.hypot(Math.max(-bb.min.x, bb.max.x), Math.max(-bb.min.y, bb.max.y));
-    katalog.push({ id: katalog.length, i, plik, x: P[i].x, y: P[i].y, obrot: P[i].obrot, r, h: bb.max.z, stan: 'spi', od: -1, n: 0, slot: -1, t0: 0, czeka: false, znak: 0,
-      ranny: false, przewrocony: false, tZdarz: 0, taranKrok: -1e9, znakD: 0, zamOd: -1, zamN: 0 });
+    const luk = P[i].luk ?? null;
+    const konce = luk ? { xMin: luk.xMin, xMax: luk.xMax, szczelina: G.szczelina } : null;
+    if (!zadania.has(plik)) zadania.set(plik, { plik, giecie: null, konce });
+    // budynek gięty: odchyłka gięcia na rogach rzutu (strzałka frontu + ściśnięcie tyłu) ponad tol, krzywizna w przedziale
+    let giety = false, kBin = 0, klucz = plik;
+    if (luk) {
+      const L = luk.xMax - luk.xMin, gl = bb.max.y - bb.min.y;
+      const wsp = (L * L) / 8 + (gl * L) / 2;
+      const dk = G.tol / wsp;
+      kBin = Math.round(luk.kappa / dk) * dk;
+      giety = Math.abs(luk.kappa) * wsp > G.tol && kBin !== 0;
+      if (giety) {
+        klucz = `${plik}|k${kBin.toPrecision(7)}|y${luk.yF}`;
+        if (!zadania.has(klucz)) zadania.set(klucz, { plik, giecie: { kappa: kBin, yF: luk.yF }, konce });
+      }
+    }
+    const b = { id: katalog.length, i, plik, klucz, x: P[i].x, y: P[i].y, obrot: P[i].obrot, r: 0, h: bb.max.z, stan: 'spi', od: -1, n: 0, slot: -1, t0: 0, czeka: false, znak: 0,
+      ranny: false, przewrocony: false, tZdarz: 0, taranKrok: -1e9, znakD: 0, zamOd: -1, zamN: 0,
+      luk: giety, kappa: giety ? luk.kappa : 0, kBin: giety ? kBin : 0, yF: luk ? luk.yF : 0 };
+    // promień rzutu wokół (x, y): budynek gięty — z wygiętego obrysu (środek rzutu odchodzi od (x, y) o strzałkę łuku)
+    pudloRzutu(b, bb.min.x, bb.min.y, bb.max.x, bb.max.y, _pud);
+    b.r = giety ? Math.hypot(_pud.cx - b.x, _pud.cy - b.y) + Math.hypot(_pud.hx, _pud.hy)
+      : Math.hypot(Math.max(-bb.min.x, bb.max.x), Math.max(-bb.min.y, bb.max.y));
+    katalog.push(b);
   }
+  /** Szablony budynku gotowe do pobudki: prosty model (kawałki siatki, kolumny) i — budynek gięty — szablon przedziału. */
+  const szablonGotowy = (b) => szablony.has(b.plik) && szablony.has(b.klucz);
   const pliki = [...new Set(katalog.map((b) => b.plik))].sort();
   if (!pliki.length) throw new Error('brak budowli generatora (lz / ccg) w układzie — zniszczenia wyłączone');
   // siatka katalogu: komórka 300 m, budynek w komórkach swojego koła
@@ -197,7 +233,7 @@ export async function utworzZniszczenia(o) {
 
   // — solver, kernele obrazu, pula
   const C = Z.pojemnosc;
-  const solver = createWokseleSolver({ maxNodes: C, par: { ...PARAMETRY, nKom: Z.nKom }, obrotWiazan: true, statek: true, statekZ: true });
+  const solver = createWokseleSolver({ maxNodes: C, par: { ...PARAMETRY, nKom: Z.nKom }, obrotWiazan: true, statek: true, statekZ: true, zginLuk: true });
   const kamAtrapa = new THREE.PerspectiveCamera(40, 1, 1, 1e5);
   const obraz = createWokseleObraz({ solver, camera: kamAtrapa });
   const wzor = szablonBudynku({ ...pudlo(40, 60), dx, g: Z.g, nakladka: Z.material, klucz: 'wzor-puli' }).w;
@@ -322,9 +358,10 @@ export async function utworzZniszczenia(o) {
   }
 
   // — szablony: wątek budowy, kolejka po priorytecie; `poSzablonie` — (plik, szablon) po każdym gotowym (dalekie miasto)
+  // Klucz szablonu: plik (prosty model) albo plik + przedział krzywizny (budynek gięty, `zadania` w katalogu).
   const szablony = new Map();
   const poSzablonie = [];
-  const kolejka = [];            // pliki do zbudowania (pilne z przodu)
+  const kolejka = [];            // klucze szablonów do zbudowania (pilne z przodu)
   const wToku = new Set();
   const bledy = [];
   let watek = null;
@@ -334,66 +371,90 @@ export async function utworzZniszczenia(o) {
   const czasy = [];
   function wyslijNastepny() {
     if (!watek || wToku.size) return;
-    const plik = kolejka.shift();
-    if (!plik) return;
-    const m = miasto.modele.get(plik);
+    const klucz = kolejka.shift();
+    if (!klucz) return;
+    const zad = zadania.get(klucz);
+    const m = miasto.modele.get(zad.plik);
     const pos = m.geo.getAttribute('position').array.slice();
     const ind = m.geo.index ? m.geo.index.array.slice() : null;
-    const nor = m.geo.getAttribute('normal')?.array.slice() ?? null;
-    const tex = m.geo.getAttribute('uv')?.array.slice() ?? null;
-    wToku.add(plik);
+    // szablon gięty bez siatki kawałków (kawałki są z prostego modelu — ta sama kolejność węzłów)
+    const nor = zad.giecie ? null : m.geo.getAttribute('normal')?.array.slice() ?? null;
+    const tex = zad.giecie ? null : m.geo.getAttribute('uv')?.array.slice() ?? null;
+    wToku.add(klucz);
     const przenies = [pos.buffer, ...(ind ? [ind.buffer] : []), ...(nor ? [nor.buffer] : []), ...(tex ? [tex.buffer] : [])];
-    watek.postMessage({ szablon: { klucz: plik, pozycje: pos, indeksy: ind, normalne: nor, uv: tex, dx, g: Z.g, nakladka: Z.material } }, przenies);
+    watek.postMessage({ szablon: { klucz, pozycje: pos, indeksy: ind, normalne: nor, uv: tex, dx, g: Z.g, nakladka: Z.material, giecie: zad.giecie, konce: zad.konce } }, przenies);
   }
   if (watek) {
     watek.onmessage = ({ data }) => {
       if (!data?.szablon) return;
-      const plik = data.szablon;
-      wToku.delete(plik);
-      if (data.blad) { bledy.push(`${plik}: ${data.blad.split('\n')[0]}`); uwaga(`szablon ${plik}: ${data.blad.split('\n')[0]}`); }
+      const klucz = data.szablon;
+      wToku.delete(klucz);
+      if (data.blad) { bledy.push(`${klucz}: ${data.blad.split('\n')[0]}`); uwaga(`szablon ${klucz}: ${data.blad.split('\n')[0]}`); }
       else {
         const sz = data.wynik;
+        const plik = zadania.get(klucz)?.plik ?? klucz;
         sz.slotModelu = atlas.slot.get(plik) ?? 0;
-        szablony.set(plik, sz);
-        kaw.ustawSiatke(plik, sz.siatka);
-        for (const f of poSzablonie) f(plik, sz);
+        szablony.set(klucz, sz);
+        if (klucz === plik) {
+          kaw.ustawSiatke(plik, sz.siatka);
+          for (const f of poSzablonie) f(plik, sz);
+        }
         czasy.push(Math.round(sz.czasMs));
         // budynki trafione przed szablonem budzą się teraz (bez krateru — następne strzały już trafiają w woksele)
-        for (const b of katalog) if (b.czeka && b.plik === plik) { b.czeka = false; obudz(b, 2); }
+        for (const b of katalog) if (b.czeka && b.plik === plik && szablonGotowy(b)) { b.czeka = false; obudz(b, 2); }
       }
       wyslijNastepny();
     };
     watek.onerror = (e) => { bledy.push(`wątek: ${e.message}`); uwaga(`zniszczenia: wątek budowy — ${e.message}`); };
   }
-  /** Kolejka szablonów od modeli najbliżej punktu (x, y) — raz, na starcie. */
+  /**
+   * Kolejka szablonów od modeli najbliżej punktu (x, y) — raz, na starcie: najpierw proste modele, potem szablony
+   * budynków giętych nie dalej niż `giecie.zasieg` (dalsze — na żądanie, `pilneB`).
+   */
   function zaplanuj(x, y) {
-    const odl = new Map();
-    for (const b of katalog) { const d = Math.hypot(b.x - x, b.y - y); if (!odl.has(b.plik) || d < odl.get(b.plik)) odl.set(b.plik, d); }
+    const odl = new Map(), odlG = new Map();
+    for (const b of katalog) {
+      const d = Math.hypot(b.x - x, b.y - y);
+      if (!odl.has(b.plik) || d < odl.get(b.plik)) odl.set(b.plik, d);
+      if (b.luk && d <= G.zasieg && (!odlG.has(b.klucz) || d < odlG.get(b.klucz))) odlG.set(b.klucz, d);
+    }
     kolejka.length = 0;
     kolejka.push(...[...odl.keys()].filter((p) => !szablony.has(p)).sort((p, q) => odl.get(p) - odl.get(q)));
+    kolejka.push(...[...odlG.keys()].filter((p) => !szablony.has(p)).sort((p, q) => odlG.get(p) - odlG.get(q)));
     wyslijNastepny();
   }
-  function pilne(plik) {
-    if (szablony.has(plik) || wToku.has(plik)) return;
-    const k = kolejka.indexOf(plik);
+  function pilne(klucz) {
+    if (szablony.has(klucz) || wToku.has(klucz)) return;
+    const k = kolejka.indexOf(klucz);
     if (k > 0) kolejka.splice(k, 1);
-    if (k !== 0) kolejka.unshift(plik);
+    if (k !== 0) kolejka.unshift(klucz);
     wyslijNastepny();
   }
+  /** Szablony budynku b na początek kolejki (gięty: szablon przedziału, prosty model — przed nim). */
+  const pilneB = (b) => { if (b.klucz !== b.plik) pilne(b.klucz); pilne(b.plik); };
 
-  // — dane obrazu węzłów budynku (układ miasta w buforach obraz.js)
+  // — dane obrazu węzłów budynku (układ miasta w buforach obraz.js). Pozycja w danych obrazu to pozycja w PROSTYM modelu
+  //   (kawałki siatki i skóra liczą się w układzie modelu); rama w spoczynku: obrót budynku, a w budynku giętym pochodna
+  //   gięcia w węźle — obrót o κ·x i skala s = 1 − κ·(y − yF) wzdłuż frontu (kObraz liczy z sąsiadów to samo, kolumny
+  //   ramy z ograniczeniem długości 0,55–1,25). kObraz liczy potem ramę z sąsiadów (cięciwy, osie bez wiązań z iloczynu),
+  //   więc budynek gięty niesie w danych obrazu maskę wiązań osiowych węzła w spoczynku (dane[2i + 1].z, w mieście
+  //   wolne) — kawałki odtwarzają z niej ramę spoczynkową dokładnie (`kawalkiBudynkow.js`).
   function wpiszObraz(sz, od, b) {
-    const w = sz.w, n = w.n;
+    const w = sz.w, n = w.n, pm = sz.posModelu ?? w.pos;
     const dane = AO.dane.array, rama = AO.rama.array;
-    const c = Math.cos(b.obrot), s = Math.sin(b.obrot);
     const ton = 0.9 + 0.2 * haszI(b.i + 77);
-    const maKaw = kaw.ma(b.plik) ? sz.siatka?.maKawalek : null;
+    const szP = szablony.get(b.plik) ?? sz;
+    const maKaw = kaw.ma(b.plik) ? szP.siatka?.maKawalek : null;
+    const kB = b.luk ? b.kBin : 0;
     for (let q = 0; q < n; q++) {
       const i = od + q, d0 = 8 * i, r0 = 12 * i;
-      dane[d0] = w.pos[3 * q]; dane[d0 + 1] = w.pos[3 * q + 1]; dane[d0 + 2] = w.pos[3 * q + 2]; dane[d0 + 3] = sz.slotModelu;
+      dane[d0] = pm[3 * q]; dane[d0 + 1] = pm[3 * q + 1]; dane[d0 + 2] = pm[3 * q + 2]; dane[d0 + 3] = sz.slotModelu;
       // bity ścian: brzeg pryzmatu (0–5), węzeł z kawałkiem siatki modelu (6) — `wokseleObraz.js`
-      dane[d0 + 4] = sz.zewn[q] | (maKaw && maKaw[q] ? 64 : 0); dane[d0 + 5] = ton; dane[d0 + 6] = 0; dane[d0 + 7] = w.flagi[q];
-      rama[r0] = c; rama[r0 + 1] = s; rama[r0 + 2] = 0; rama[r0 + 3] = 0;
+      dane[d0 + 4] = sz.zewn[q] | (maKaw && maKaw[q] ? 64 : 0); dane[d0 + 5] = ton; dane[d0 + 6] = kB ? w.maska[q] & 63 : 0; dane[d0 + 7] = w.flagi[q];
+      const a = b.obrot + kB * pm[3 * q];
+      const sk = kB ? Math.min(1.25, Math.max(0.55, 1 - kB * (pm[3 * q + 1] - b.yF))) : 1;
+      const c = Math.cos(a), s = Math.sin(a);
+      rama[r0] = c * sk; rama[r0 + 1] = s * sk; rama[r0 + 2] = 0; rama[r0 + 3] = 0;
       rama[r0 + 4] = -s; rama[r0 + 5] = c; rama[r0 + 6] = 0; rama[r0 + 7] = 0;
       rama[r0 + 8] = 0; rama[r0 + 9] = 0; rama[r0 + 10] = 1; rama[r0 + 11] = 0;
     }
@@ -425,8 +486,9 @@ export async function utworzZniszczenia(o) {
   function obudz(b, maxKlasa = 1) {
     if (b.stan === 'zyje') return true;
     if (b.stan !== 'spi') return false;
-    const sz = szablony.get(b.plik);
-    if (!sz) { if (!b.czeka) stat.pobudkiCzekaja++; b.czeka = true; pilne(b.plik); return false; }
+    // budynek gięty: szablon przedziału krzywizny (wypiek na wygiętych pozycjach), a kawałki siatki — z prostego modelu
+    const sz = szablony.get(b.klucz);
+    if (!sz || !szablony.has(b.plik)) { if (!b.czeka) stat.pobudkiCzekaja++; b.czeka = true; pilneB(b); return false; }
     const n = sz.w.n;
     let od = przydzial.zajmij(n);
     while (od < 0) {
@@ -597,14 +659,17 @@ export async function utworzZniszczenia(o) {
     const sz = b.sz, d = sz.dx, P = Z.przewrot;
     const kc = Math.max(c.kb + P.ciecieMin, Math.min(Math.floor(zCiecia / d), c.kt - P.ciecieMaxOdGory));
     const zMin = kc * d;
-    // kierunek upadku w układzie modelu, rzut wieży (komórki i0…i1, j0…j1)
-    const cs = Math.cos(b.obrot), sn = Math.sin(b.obrot);
-    const lx = cs * fx + sn * fy, ly = -sn * fx + cs * fy;
+    // kierunek upadku w układzie modelu, rzut wieży (komórki i0…i1, j0…j1); budynek gięty — w lokalnym obrocie łuku
+    // w środku wieży (obrót + κ·x), punkty modelu do świata przez gięcie (`zModelu`)
     const wx = (c.i1 - c.i0 + 1) * d, wy = (c.j1 - c.j0 + 1) * d;
     const cxm = sz.gx0 + ((c.i0 + c.i1 + 1) * d) / 2, cym = sz.gy0 + ((c.j0 + c.j1 + 1) * d) / 2;
+    const katL = b.obrot + (b.luk ? b.kappa * cxm : 0);
+    const cs = Math.cos(katL), sn = Math.sin(katL);
+    const lx = cs * fx + sn * fy, ly = -sn * fx + cs * fy;
     const sk = 0.5 / Math.max(Math.abs(lx) / wx, Math.abs(ly) / wy, 1e-9);
     const pxm = cxm + lx * sk, pym = cym + ly * sk;
-    const piv = [b.x + cs * pxm - sn * pym, b.y + sn * pxm + cs * pym, zMin];
+    zModelu(b, pxm, pym, _pm);
+    const piv = [_pm[0], _pm[1], zMin];
     solver.puscCzesc(renderer, { od: b.od + c.start, n: c.n, zMin, piv, om: [-fy * P.om, fx * P.om, 0] });
     c.przewrocona = true;
     b.przewrocony = true;
@@ -612,12 +677,13 @@ export async function utworzZniszczenia(o) {
     stat.przewroty++;
     // obraz: duży wybuch u podstawy po stronie przeciwnej upadkowi i kurz dookoła cięcia (`wybuchyTrafien.js`)
     if (o.wybuchy) {
-      const ccx = b.x + cs * cxm - sn * cym, ccy = b.y + sn * cxm + cs * cym;
-      o.wybuchy.przewrot(ccx, ccy, zMin + 0.5 * d, 0.5 * Math.hypot(wx, wy), fx, fy);
+      zModelu(b, cxm, cym, _pm);
+      o.wybuchy.przewrot(_pm[0], _pm[1], zMin + 0.5 * d, 0.5 * Math.hypot(wx, wy), fx, fy);
     }
     // pęknięcie u podstawy: błyski i kłęby po stronie przeciwnej upadkowi (rozrywane włókna), bez wycinania kolumn
     const bxm = cxm - lx * sk * 0.9, bym = cym - ly * sk * 0.9;
-    const bx = b.x + cs * bxm - sn * bym, by = b.y + sn * bxm + cs * bym;
+    zModelu(b, bxm, bym, _pm);
+    const bx = _pm[0], by = _pm[1];
     solver.dodajKratery([
       { f: 1, nos: -1, x: bx, y: by, z: zMin + 0.5 * d, r: 0.6 * d, rdzen: 0.2, rS: 1, J: 0, tau: 0.08, rP: d, dz: 0, usunStojace: false, rodz: 'mala' },
       { f: 4, nos: -1, x: (bx + piv[0]) / 2, y: (by + piv[1]) / 2, z: zMin + 0.5 * d, r: 0.6 * d, rdzen: 0.2, rS: 1, J: 0, tau: 0.08, rP: d, dz: 0, usunStojace: false, rodz: 'mala' },
@@ -744,15 +810,18 @@ export async function utworzZniszczenia(o) {
   // — domino
   const domLista = [];           // sloty: { b, c (część — przewrót) albo null (pobudka śpiącego) }
   let domCzyta = false, domLicznik = 0;
-  /** Pudło slotu q: prostokąt komórek i0…i1 × j0…j1 szablonu budynku b (z marginesem), z ∈ [z0, z1], węzły [od, do), rodzaj. */
+  /**
+   * Pudło slotu q: prostokąt komórek i0…i1 × j0…j1 szablonu budynku b (z marginesem; budynek gięty — pudło wygiętego
+   * rzutu w osiach budynku, `pudloRzutu`), z ∈ [z0, z1], węzły [od, do), rodzaj.
+   */
   function pudloSlotu(q, b, sz, i0, i1, j0, j1, z0, z1, od, doW, rodzaj) {
     const A = aDomPudla.array, o = 12 * q;
-    const cxm = sz.gx0 + ((i0 + i1 + 1) * dx) / 2, cym = sz.gy0 + ((j0 + j1 + 1) * dx) / 2;
-    const c = Math.cos(b.obrot), s = Math.sin(b.obrot);
-    A[o] = b.x + c * cxm - s * cym; A[o + 1] = b.y + s * cxm + c * cym; A[o + 2] = c; A[o + 3] = s;
-    A[o + 4] = ((i1 - i0 + 1) * dx) / 2 + D.margines; A[o + 5] = ((j1 - j0 + 1) * dx) / 2 + D.margines; A[o + 6] = z0; A[o + 7] = z1;
+    pudloRzutu(b, sz.gx0 + i0 * dx, sz.gy0 + j0 * dx, sz.gx0 + (i1 + 1) * dx, sz.gy0 + (j1 + 1) * dx, _pudS);
+    A[o] = _pudS.cx; A[o + 1] = _pudS.cy; A[o + 2] = Math.cos(b.obrot); A[o + 3] = Math.sin(b.obrot);
+    A[o + 4] = _pudS.hx + D.margines; A[o + 5] = _pudS.hy + D.margines; A[o + 6] = z0; A[o + 7] = z1;
     A[o + 8] = od; A[o + 9] = doW; A[o + 10] = rodzaj; A[o + 11] = 0;
   }
+  const _pudS = { cx: 0, cy: 0, hx: 0, hy: 0 };
   const _domKol = [];
   const poZdarzeniu = (a, b) => b.tZdarz - a.tZdarz;
   let domZnak = 0;
@@ -1056,43 +1125,66 @@ export async function utworzZniszczenia(o) {
    *  - reszta śpiących (poza solverem, bez szablonu, brak miejsca w puli) → `out.dalekie`: znika z partii miasta
    *    i z katalogu (stan 'zgaszony'), przewraca ją strona bez solvera (`przewrotyDalekie.js` — ten sam obraz w chwili
    *    przejęcia).
-   * `out` = { para, solver, dalekie, wyciecie, kolejka? } — tablice wielokrotnego użytku (czyszczone tu). `maxWezly` —
+   * `out` = { para, solver, dalekie, wyciecie, kolejka?, czeka } — tablice wielokrotnego użytku (czyszczone tu). `maxWezly` —
    * budżet węzłów pobudek na wywołanie: wybrane do solvera ponad niego trafiają do `out.kolejka` (gdy jest) i budzą się
    * później przez `falaBudynku` (kilkanaście pobudek w jednej klatce to skok kilkudziesięciu ms CPU).
+   * ODŁOŻONE WYPAROWANIE (`paraStan(b, d)` strony zamiast `rPara` / `kulaTeraz`: 1 — kula zakrywa budynek teraz,
+   * 2 — zakryje go za chwilę, 0 — nie): front dochodzi do środka szybciej, niż kula rośnie, więc budynek 2 czeka bez
+   * znacznika fali (`out.czeka` — ile czeka); każde wywołanie przegląda od nowa takie budynki do `rCzeka` od punktu, które
+   * front już minął (także bez nowego pierścienia: rOd = rDo), aż strona powie 1 (wyparowuje) albo 0 (fala jak w pierścieniu).
    */
   function falaWybuchu(args, out) {
-    const { id, x, y, rOd, rDo, rPara = 0, kula = 0, kulaTeraz = -1, doSolvera = null } = args;
+    const { id, x, y, rOd, rDo, paraStan = null, rCzeka = 0 } = args;
     out.para.length = 0; out.solver.length = 0; out.dalekie.length = 0; out.wyciecie.length = 0;
     if (out.kolejka) out.kolejka.length = 0;
-    if (!(rDo > rOd)) return out;
+    out.czeka = 0;
     // budżet węzłów pobudek na wywołanie (`maxWezly`): wybrane do solvera ponad budżet idą do `out.kolejka` (dalej śpią,
     // strona budzi je w następnych klatkach — `falaBudynku`); kula plazmy budzi zawsze
-    let budzet = args.maxWezly ?? Infinity;
+    _budzetF = args.maxWezly ?? Infinity;
+    if (paraStan && rCzeka > 0 && rOd > 0) {
+      for (const b of wKole(x, y, rCzeka, _kandF)) {
+        if (b.fala === id) continue;
+        const ex = b.x - x, ey = b.y - y;
+        const d = Math.sqrt(ex * ex + ey * ey);
+        if (Math.max(0, d - 0.5 * b.r) >= rOd) continue;       // front jeszcze nie doszedł — pierścień niżej
+        falaKandydat(b, d, ex, ey, args, out);
+      }
+    }
+    if (!(rDo > rOd)) return out;
     for (const b of wKole(x, y, rDo, _kandF)) {
       if (b.fala === id) continue;
       const ex = b.x - x, ey = b.y - y;
       const d = Math.sqrt(ex * ex + ey * ey);
       const dF = Math.max(0, d - 0.5 * b.r);
       if (dF < rOd || dF >= rDo) continue;
-      b.fala = id;
-      if (b.stan === 'zgaszony' || b.stan === 'zamrozony') continue;
-      // wyparowanie pod kulą (tym, co kula zakrywa teraz)
-      const kT = kulaTeraz >= 0 ? kulaTeraz : kula;
-      if (d < rPara || (kT > 0 && d + 0.6 * b.r < kT)) {
-        if (b.stan === 'zyje') { const k = zyjace.indexOf(b); if (k >= 0) zwolnijBudynek(k, 'zgas'); }
-        else { miasto.ukryj(b.i, true); b.stan = 'zgaszony'; b.czeka = false; }
-        out.para.push(b);
-        continue;
-      }
-      const brzegKuli = kula > 0 && d - b.r < kula;
-      if (b.stan === 'spi' && out.kolejka && !brzegKuli && (doSolvera ? doSolvera(b) : false) && szablony.has(b.plik)) {
-        const n = szablony.get(b.plik).w.n;
-        if (n > budzet) { out.kolejka.push(b); continue; }
-        budzet -= n;
-      }
-      falaJeden(b, d, ex, ey, brzegKuli, args, out);
+      falaKandydat(b, d, ex, ey, args, out);
     }
     return out;
+  }
+  let _budzetF = Infinity;
+  /** Budynek, do którego doszedł front: wyparowanie, odłożenie (czeka na kulę), kolejka pobudek ponad budżet albo `falaJeden`. */
+  function falaKandydat(b, d, ex, ey, args, out) {
+    const { id, rPara = 0, kula = 0, kulaTeraz = -1, paraStan = null, doSolvera = null } = args;
+    if (b.stan === 'zgaszony' || b.stan === 'zamrozony') { b.fala = id; return; }
+    // wyparowanie pod kulą (tym, co kula zakrywa teraz): `paraStan` strony albo środek bliżej `rPara` / rzut w kuli `kulaTeraz`
+    let para;
+    if (paraStan) para = paraStan(b, d);
+    else { const kT = kulaTeraz >= 0 ? kulaTeraz : kula; para = d < rPara || (kT > 0 && d + 0.6 * b.r < kT) ? 1 : 0; }
+    if (para === 2) { out.czeka++; return; }
+    b.fala = id;
+    if (para === 1) {
+      if (b.stan === 'zyje') { const k = zyjace.indexOf(b); if (k >= 0) zwolnijBudynek(k, 'zgas'); }
+      else { miasto.ukryj(b.i, true); b.stan = 'zgaszony'; b.czeka = false; }
+      out.para.push(b);
+      return;
+    }
+    const brzegKuli = kula > 0 && d - b.r < kula;
+    if (b.stan === 'spi' && out.kolejka && !brzegKuli && (doSolvera ? doSolvera(b) : false) && szablonGotowy(b)) {
+      const n = szablony.get(b.klucz).w.n;
+      if (n > _budzetF) { out.kolejka.push(b); return; }
+      _budzetF -= n;
+    }
+    falaJeden(b, d, ex, ey, brzegKuli, args, out);
   }
   /**
    * Budynek z kolejki fali (`out.kolejka` — śpi, oznaczony falą `id`): pobudka i przewrót jak w pierścieniu, albo — gdy
@@ -1109,7 +1201,7 @@ export async function utworzZniszczenia(o) {
     const s = sila ? Math.max(0, Math.min(1, sila(d))) : 1;
     if (b.stan === 'spi') {
       const chce = brzegKuli || (doSolvera ? doSolvera(b) : false);
-      if (!(chce && szablony.has(b.plik) && obudz(b, brzegKuli ? 3 : maxKlasa))) {
+      if (!(chce && szablonGotowy(b) && obudz(b, brzegKuli ? 3 : maxKlasa))) {
         // poza solverem — przejmuje strona (przewrót bez solvera)
         miasto.ukryj(b.i, true); b.stan = 'zgaszony'; b.czeka = false;
         out.dalekie.push(b);
@@ -1195,7 +1287,8 @@ export async function utworzZniszczenia(o) {
     get zakres() { return zakres; },
     stats() {
       return {
-        katalog: katalog.length, modele: pliki.length, szablony: szablony.size, szablonyMs: czasy.slice(), kolejka: kolejka.length, bledy: bledy.slice(),
+        katalog: katalog.length, modele: pliki.length, szablony: pliki.filter((p) => szablony.has(p)).length, szablonyGiete: szablony.size - pliki.filter((p) => szablony.has(p)).length,
+        gieteKatalog: katalog.filter((b) => b.luk).length, szablonyMs: czasy.slice(), kolejka: kolejka.length, bledy: bledy.slice(),
         zyjace: zyjace.length, wezly: zyjace.reduce((a, b) => a + b.n, 0), zakres, wolne: przydzial.wolneWezly, krok: solver.fKlatka,
         zamrozoneTeraz: zamrozoneB.length, wezlyZamrozone: CZ - przydzialZam.wolneWezly, zakresZam,
         atlas: { gestosc: atlas.gestosc, wysokosc: atlas.wysokoscAtlasu }, kadlub: kadlub ? { aktywny: kadlub.aktywny, ped: Math.round(kadlub.ped), dvMax: Math.round(kadlub.dvMax || 0), styki: kadlub.styki, surowe: kadlub.surowe ?? null, kroki: kadlub.krokiOdczytu, kontakt: Math.round(kadlub.kontakt), hx: Math.round(kadlub.hx), hy: Math.round(kadlub.hy) } : null,

@@ -6,7 +6,9 @@
 // plazma błękitne). Atomowa wybucha w powietrzu (170 m nad gruntem pod celem), plazmowa przy styku.
 //
 // FIZYKA (`bombyFala.js`, `zniszczenia.falaWybuchu` / `kulaWybuchu`): front fali r(t) idzie pierścieniami — co klatkę
-// pierścień, który front przeszedł; budynek bliżej `rPara` wyparowuje (zakrywa go kula), wieże dalej przewracają się NA
+// pierścień, który front przeszedł; atom: budynek, który kula ognia zakrywa CAŁY (od gruntu po dach, brzeg rzutu do
+// `rPara`), wyparowuje — front dochodzi do środka szybciej niż kula rośnie, więc taki budynek czeka na kulę
+// (`paraAtomu`, odłożenie w `falaWybuchu`); wysoka wieża, której kula nie zakryje, i reszta przewracają się NA
 // ZEWNĄTRZ od epicentrum w całości (solver — budynki w kadrze od najbliższych, w budżecie puli węzłów; reszta bez
 // solvera — `przewrotyDalekie.js`); plazma tnie kulą (krater w solverze rosnący z kulą — budynek na brzegu zostaje
 // z wyciętym kawałkiem).
@@ -20,13 +22,14 @@
 //    skałą i para; fala krótsza i ostrzejsza (refrakcja).
 // Bez alokacji w klatce (bomby i łuki w pulach), los z ziarna.
 import * as THREE from 'three/webgpu';
-import { BOMBY, promienFrontu, silaFali, wybierzDoSolvera, torBomby, punktToru } from './bombyFala.js';
+import { BOMBY, promienFrontu, silaFali, wybierzDoSolvera, torBomby, punktToru, kulaZakrywa } from './bombyFala.js';
 import { los } from './efektyDymu.js';
 
 /** Dodatki obrazu bomb (strojenie po kadrach). Promienie [m], czasy [s]. */
 export const OBRAZ_FALI = Object.freeze({
   atom: Object.freeze({
     kula: 290, rosnie: 0.12, wznoszenie: 230, ognia: 4.0,
+    paraDo: 0.4,                          // kula rośnie do ~0,35 s, potem się unosi: niezakryty do tej chwili — przewrót
     swiatlo: Object.freeze({ moc: 1.6e6, zasieg: 6000 }),
     slad: Object.freeze({ R: 560 }),
     krater: Object.freeze({ r: 140, g: 0.16, w: 0.05, zar: 0.6 }),
@@ -96,6 +99,8 @@ export function utworzBomby({ zn = null, efekty, obraz, dalekie = null, kratery 
     b.faza = 'wybuch';
     b.tw = 0;
     stat.wybuchy++;
+    // kula ognia teraz (promień, środek nad gruntem — `klatkaAtomu`) i w pełnym rozmiarze (wzór promienia: F.kula + 15)
+    b.kR = 0; b.kZ = b.punkt[2]; b.kRMaks = b.F.kula + 15; b.czekaPara = false;
     strefy.push({ x: b.g[0], y: b.g[1], r: b.B.rPrzewrot + 400, t: zegar });
     efekty.koniecSladu(b.slad);
     if (zn) {
@@ -105,6 +110,7 @@ export function utworzBomby({ zn = null, efekty, obraz, dalekie = null, kratery 
       for (const k of zn.katalog) {
         const d = Math.hypot(k.x - b.g[0], k.y - b.g[1]);
         if (d > b.B.rPrzewrot + k.r || k.stan !== 'spi') continue;
+        if (b.rodzaj === 'atom' && paraAtomu(b, k, d) > 0) continue;     // wyparuje pod kulą — bez miejsca w solverze
         const sz = zn.szablony.get(k.plik);
         v.set(k.x, k.y, k.h * 0.4).project(kamera);
         kand.push({ id: k.id, d, n: sz ? sz.w.n : 0, wKadrze: Math.abs(v.x) < 1.02 && Math.abs(v.y) < 1.05 });
@@ -116,6 +122,7 @@ export function utworzBomby({ zn = null, efekty, obraz, dalekie = null, kratery 
       b.argsFali = {
         id: b.id, x: b.g[0], y: b.g[1], z: b.punkt[2], rOd: 0, rDo: 0, rPara: 0, kula: b.B.kula, kulaTeraz: 0,
         sila: (d) => silaFali(d, b.B), doSolvera: (k) => solver.has(k.id), maxKlasa: 2,
+        paraStan: b.rodzaj === 'atom' ? (k, d) => paraAtomu(b, k, d) : null, rCzeka: b.rodzaj === 'atom' ? b.B.rPara : 0,
       };
     }
     const ob = obraz;
@@ -188,8 +195,9 @@ export function utworzBomby({ zn = null, efekty, obraz, dalekie = null, kratery 
     const R = F.kula * Math.pow(1 - Math.exp(-t / F.rosnie), 0.55) + 15;
     const wz = F.wznoszenie * Math.pow(Math.max(0, t - 0.35), 0.8);
     const kx = b.punkt[0], ky = b.punkt[1], kz = b.punkt[2] + wz;
-    // zasięg kuli na gruncie (spód rozlany po gruncie): budynki pod nim wyparowują (fizyka — `rPara` fali tej klatki)
+    // zasięg kuli na gruncie (spód rozlany po gruncie) i kula teraz — wyparowanie budynków (`paraAtomu`)
     b.rGrunt = R > kz ? Math.sqrt(R * R - kz * kz) : 0;
+    b.kR = R; b.kZ = kz;
     const cieplo = Math.max(0.1, 1 - 0.4 * t);
     const jasn = 10 * Math.exp(-t / 0.1) + 1.8 * Math.exp(-t / 1.2) + 0.45;
     const dym = Math.min(1, Math.max(0, (t - 0.9) / (F.ognia - 0.9)));
@@ -325,6 +333,18 @@ export function utworzBomby({ zn = null, efekty, obraz, dalekie = null, kratery 
   }
 
   /** Wynik pierścienia albo kolejki fali: liczniki, przewroty bez solvera (strona), pył u podstaw budynków w solverze. */
+  /**
+   * Atom — wyparowanie budynku k (d — odległość środka od epicentrum): 1 — kula ognia zakrywa go teraz CAŁEGO (dalszy
+   * brzeg rzutu d + 0,6 r, od gruntu do dachu; `kulaZakrywa`), 2 — zakryje (kula jeszcze rośnie, a w pełnym rozmiarze
+   * go mieści), 0 — nie (przewrót falą).
+   */
+  function paraAtomu(b, k, d) {
+    const e = d + 0.6 * k.r;
+    if (e > b.B.rPara) return 0;
+    if (b.kR > 0 && kulaZakrywa(e, k.h, b.kR, b.kZ)) return 1;
+    return b.tw < b.F.paraDo && kulaZakrywa(e, k.h, b.kRMaks, b.punkt[2]) ? 2 : 0;
+  }
+
   function wynikFali(b, o) {
     stat.para += o.para.length; stat.solver += o.solver.length; stat.dalekie += o.dalekie.length;
     for (const k of o.dalekie) {
@@ -409,13 +429,15 @@ export function utworzBomby({ zn = null, efekty, obraz, dalekie = null, kratery 
           zn.falaBudynku(k, b.argsFali, outQ);
           wynikFali(b, outQ);
         }
-        if (rF > b.rDone) {
-          b.argsFali.rOd = b.rDone; b.argsFali.rDo = rF; b.argsFali.maxWezly = Math.max(0, budzet);
+        // także bez nowego pierścienia, gdy budynki pod kulą czekają, aż kula je zakryje (`out.czeka`)
+        if (rF > b.rDone || b.czekaPara) {
+          b.argsFali.rOd = b.rDone; b.argsFali.rDo = Math.max(rF, b.rDone); b.argsFali.maxWezly = Math.max(0, budzet);
           // wyparowanie tylko pod tym, co kula zakrywa teraz: atom — spód kuli ognia na gruncie (do `rPara`), plazma —
           // bieżąca kula (budynki, do których kula dopiero dojdzie, budzą się i kula wycina je kraterem)
           if (b.rodzaj === 'atom') b.argsFali.rPara = Math.min(b.B.rPara, b.rGrunt || 0);
           else { b.argsFali.rPara = Math.min(b.B.rPara, b.kulaR || 0); b.argsFali.kulaTeraz = b.kulaR || 0; }
           zn.falaWybuchu(b.argsFali, out);
+          b.czekaPara = out.czeka > 0;
           for (const k of out.kolejka) b.kolejka.push(k);
           stat.kolejka += out.kolejka.length;
           wynikFali(b, out);

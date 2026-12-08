@@ -12,13 +12,19 @@
 //  - reszta (podest, bryła szeroka): osiadanie u → 1 (wysokość × 0,1–0,2 z haszu komórki 14 m, jak gruz miasta)
 //    z przechyłem na zewnątrz.
 // Stan miasta (rekord `iBmB`): sadza od fali (stan 1 — osmalenie, część okien gaśnie), po zgnieceniu spalony (2).
+// BUDYNEK GIĘTY (model pierzei z `giecie` w `miasto.modele`, katalog zniszczeń: b.luk, b.kappa, b.yF): rekord dłuższy o
+// `iPrD` = (κ, yF, 0, 0); przewrót i osiadanie liczą się w prostym modelu, a wynik gnie się po łuku (wzór `wygnijPunkt`,
+// normalna obrócona o κ·x) przed obrotem instancji — w chwili przejęcia obraz jak instancja gięta partii miasta.
 // Siatka na model (tekstury modelu — osobne wiązania), instancje = przejęte budynki tego modelu. Bez alokacji w klatce.
 import * as THREE from 'three/webgpu';
-import { Fn, attribute, storage, uniform, int, float, vec2, vec3, vec4, positionGeometry, normalGeometry, normalLocal, normalize, cross, dot, abs, max, min, mix, floor, fract, sin, cos, step, clamp } from 'three/tsl';
+import { Fn, attribute, storage, uniform, int, float, vec2, vec3, vec4, positionGeometry, normalGeometry, normalLocal, normalize, cross, dot, abs, max, min, mix, floor, fract, sin, cos, step, clamp, select } from 'three/tsl';
 import { zbierzZakres } from '../../src/3d/zakresyWysylki.js';
 import { nowyPrzewrot, krokPrzewrotu, PRZEWROT_DALEKI, WIEZ_DALEKICH, zawiasProstokata } from './bombyFala.js';
+import { KAPPA_ZERO } from '../../src/game/cityPlan/giecieBudynkow.js';
+import { zModelu } from './promien.js';
 
 const REK = 16;                // (x, y, cos, sin) (ziarno, stan, k, tryb) (θ0, θ1, θ2, θ3) (lx, ly, u, θ całości)
+const REK_G = 20;              // budynek gięty: + (κ, yF, 0, 0)
 const KOMOREK_MAX = 64 * 64;   // kolumny szablonu na model (większy — tylko tryb całości)
 
 /**
@@ -37,8 +43,10 @@ export function utworzPrzewrotyDalekie({ scena, miasto, zn, pliki, naUderzenie =
     const m = miasto.modele.get(plik);
     if (!m?.material || !m.geo) continue;
     const cap = Math.max(2, licznik.get(plik) || 2);
-    const dane = new Float32Array(REK * cap);
-    const bufor = new THREE.InstancedInterleavedBuffer(dane, REK, 1);
+    const giety = !!m.giecie;
+    const rek = giety ? REK_G : REK;
+    const dane = new Float32Array(rek * cap);
+    const bufor = new THREE.InstancedInterleavedBuffer(dane, rek, 1);
     const g = new THREE.InstancedBufferGeometry();
     for (const k of ['position', 'normal', 'color', 'uv']) { const a = m.geo.getAttribute(k); if (a) g.setAttribute(k, a); }
     g.setIndex(m.geo.index);
@@ -46,6 +54,7 @@ export function utworzPrzewrotyDalekie({ scena, miasto, zn, pliki, naUderzenie =
     g.setAttribute('iBmB', new THREE.InterleavedBufferAttribute(bufor, 4, 4));
     g.setAttribute('iPrB', new THREE.InterleavedBufferAttribute(bufor, 4, 8));
     g.setAttribute('iPrC', new THREE.InterleavedBufferAttribute(bufor, 4, 12));
+    if (giety) g.setAttribute('iPrD', new THREE.InterleavedBufferAttribute(bufor, 4, 16));
     g.instanceCount = 0;
     // AGENT: sfera i pudło z góry (three liczy `computeBoundingSphere` przy pierwszym rysunku; pozycje przestawia wierzchołek)
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e7);
@@ -109,6 +118,16 @@ export function utworzPrzewrotyDalekie({ scena, miasto, zn, pliki, naUderzenie =
       const hk = float(fract(sin(dot(floor(p.xy.div(14)), vec2(12.9898, 78.233)).add(Bm.x.mul(53))).mul(43758.5453))).toVar('prHk');
       const kz = float(mix(float(0.1), float(0.2), hk)).toVar('prKz');
       q.z.assign(q.z.mul(mix(float(1), kz, C.z)));
+      if (giety) {
+        // gięcie po łuku wyniku (układ modelu) przed obrotem instancji — wzór `wygnijPunkt` / `wygnijKierunek`
+        const Dg = attribute('iPrD', 'vec4');
+        const kap = float(select(abs(Dg.x).lessThan(KAPPA_ZERO), select(Dg.x.lessThan(0), float(-KAPPA_ZERO), float(KAPPA_ZERO)), Dg.x)).toVar('prKap');
+        const ag = float(kap.mul(q.x)).toVar('prAg');
+        const sa = float(sin(ag)).toVar('prSa'), ca = float(cos(ag)).toVar('prCa'), hs = float(sin(ag.mul(0.5))).toVar('prHs');
+        const dg = float(q.y.sub(Dg.y)).toVar('prDg');
+        q.assign(vec3(sa.div(kap).sub(sa.mul(dg)), Dg.y.add(hs.mul(hs).mul(2.0).div(kap)).add(ca.mul(dg)), q.z));
+        nr.assign(vec3(nr.x.mul(ca).sub(nr.y.mul(sa)), nr.x.mul(sa).add(nr.y.mul(ca)), nr.z));
+      }
       const ccs = A.z, ssn = A.w;
       normalLocal.assign(normalize(vec3(nr.x.mul(ccs).sub(nr.y.mul(ssn)), nr.x.mul(ssn).add(nr.y.mul(ccs)), nr.z)));
       return vec3(q.x.mul(ccs).sub(q.y.mul(ssn)).add(A.x), q.x.mul(ssn).add(q.y.mul(ccs)).add(A.y), q.z);
@@ -125,7 +144,7 @@ export function utworzPrzewrotyDalekie({ scena, miasto, zn, pliki, naUderzenie =
     scena.add(mesh);
     siatki.push(mesh);
     modele.set(plik, {
-      plik, mesh, geo: g, dane, bufor, cap, lista: [], bb,
+      plik, mesh, geo: g, dane, bufor, cap, lista: [], bb, rek, giety,
       aKol, uSiatka, uNy, uCiecie, uProst, czesciGotowe: false, wieze: null,
     });
   }
@@ -205,7 +224,7 @@ export function utworzPrzewrotyDalekie({ scena, miasto, zn, pliki, naUderzenie =
   function zapisz(wpis) {
     const d = wpis.dane;
     for (let k = 0; k < wpis.lista.length; k++) {
-      const r = wpis.lista[k], b = r.b, st = r.st, o = REK * k;
+      const r = wpis.lista[k], b = r.b, st = r.st, o = wpis.rek * k;
       d[o] = b.x; d[o + 1] = b.y; d[o + 2] = r.c; d[o + 3] = r.s;
       d[o + 4] = r.ziarno; d[o + 5] = r.stan; d[o + 6] = r.k; d[o + 7] = r.tryb;
       const w = st.wieze;
@@ -217,13 +236,14 @@ export function utworzPrzewrotyDalekie({ scena, miasto, zn, pliki, naUderzenie =
         d[o + 15] = 0;
       }
       d[o + 12] = r.lx; d[o + 13] = r.ly; d[o + 14] = st.u;
+      if (wpis.giety) { d[o + 16] = b.luk ? b.kappa : 0; d[o + 17] = b.luk ? b.yF : 0; d[o + 18] = 0; d[o + 19] = 0; }
     }
     wpis.geo.instanceCount = wpis.lista.length;
     wpis.mesh.visible = wpis.lista.length > 0;
-    if (wpis.lista.length) zbierzZakres(wpis.bufor, 0, REK * wpis.lista.length);
+    if (wpis.lista.length) zbierzZakres(wpis.bufor, 0, wpis.rek * wpis.lista.length);
   }
 
-  const _z = [0, 0];
+  const _z = [0, 0], _zs = [0, 0];
   const brudne = new Set();
   const maxKat = (st) => { let m = 0; for (let k = 0; k < st.wieze.length; k++) if (st.wieze[k].th > m) m = st.wieze[k].th; return m; };
   const leza = (st) => { for (let k = 0; k < st.wieze.length; k++) if (st.wieze[k].faza !== 2) return false; return true; };
@@ -248,7 +268,8 @@ export function utworzPrzewrotyDalekie({ scena, miasto, zn, pliki, naUderzenie =
           zawiasProstokata(x0, y0, x1, y1, r.lx, r.ly, _z);
           const mx = _z[0] + r.lx * w.L * 0.5, my = _z[1] + r.ly * w.L * 0.5;
           const fx = r.c * r.lx - r.s * r.ly, fy = r.s * r.lx + r.c * r.ly;
-          api.naUderzenie(r.b, r.b.x + r.c * mx - r.s * my, r.b.y + r.s * mx + r.c * my, Math.max(4, w.zc * 0.5), fx, fy, w.L, Math.max(x1 - x0, y1 - y0));
+          zModelu(r.b, mx, my, _zs);            // budynek gięty — środek leżącej wieży po łuku
+          api.naUderzenie(r.b, _zs[0], _zs[1], Math.max(4, w.zc * 0.5), fx, fy, w.L, Math.max(x1 - x0, y1 - y0));
           stat.uderzenia++;
         }
       }
@@ -272,13 +293,13 @@ export function utworzPrzewrotyDalekie({ scena, miasto, zn, pliki, naUderzenie =
       for (const w of modele.values()) {
         const d = w.dane;
         for (let k = 0; k < 2; k++) {
-          const o = REK * k;
-          d.fill(0, o, o + REK);
+          const o = w.rek * k;
+          d.fill(0, o, o + w.rek);
           d[o + 2] = 1; d[o + 3] = 0; d[o] = 0; d[o + 1] = 0;
           d[o + 12] = 1;
         }
         // daleko pod gruntem: przesunięcie przez z — rekord nie ma z, więc na skraj świata (poza kadrem i bryłą cienia)
-        d[0] = 1e7; d[REK] = 1e7;
+        d[0] = 1e7; d[w.rek] = 1e7;
         w.bufor.needsUpdate = true;
         w.geo.instanceCount = 2;
         w.mesh.visible = true;

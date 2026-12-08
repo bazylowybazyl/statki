@@ -42,6 +42,7 @@ export class WzorzecCpu {
       kind: w.kind, ijk: w.ijk, grupa: w.grupa,
       nbr: w.nbr, R0: w.R0, Ft: w.Ft, Fc: w.Fc, iT: w.iT, iC: w.iC, klasaW: w.klasaW,
       iN0: w.iN0, aLos: w.aLos, rozlewW: w.rozlewW, szokW: w.szokW, kUd: w.kUd, bMax2W: w.bMax2W, rk: w.rk, bezG: w.bezG, ziarnoW: w.ziarnoW,
+      b0Luk: w.b0Luk ?? null,
       zasieg: w.zasieg, iKom: w.iKom, M: w.M, S: w.S, nKom: w.nKom, lutKier: w.lutKier, kruszTab: w.kruszTab,
       wa: w.wa, wb: w.wb, wd: w.wd, mW: w.mW,
     });
@@ -332,7 +333,7 @@ export class WzorzecCpu {
   _przebiegF() {
     const {
       n, pos, vel, acc, nbr, L, R0, D, Ft, Fc, iT, iC, maskaW, maskaW2, aktywny, nieruchomy, bezG, kUd,
-      K, cB, kB, bMax2W, etyk, etyk2, capEtyk, lista, lLicz, M, rk, kC, cC, cT, gruntZ, dx, iN0, kruszTab, klasaW,
+      K, cB, kB, bMax2W, etyk, etyk2, capEtyk, lista, lLicz, M, rk, kC, cC, cT, gruntZ, dx, iN0, kruszTab, klasaW, b0Luk,
       szkoda, szkoda2, rozlewW, szokW, F0, cosWypieku: cosWyp, A, A2, aLos, par: p, sFr, sM, skG, h,
     } = this;
     const iProgSzok = 1 / (p.szokTempo * dx * Math.sqrt(sM));
@@ -469,6 +470,8 @@ export class WzorzecCpu {
       }
 
       // Zginanie: linie osiowe, energia (kB/2)|x_a + x_b − 2 x_srodek|². Środek +2 kB b, końce −kB b. Pięciopunktowo, więc pęd zachowany.
+      // Budynek gięty po łuku (`b0Luk` wypieku — `wygnijSzablon`, dema/miasto-lot/promien.js): linie osi x mają krzywiznę
+      // spoczynkową |b| = b0 środka linii, energia (kB/2)(|b| − b0)², więc b → b · (1 − b0 / |b|). Bez pola jak dotąd.
       for (let d = 0; d < 6; d++) {
         if (!((mI >>> d) & 1)) continue;
         const j = nbr[baza + d];
@@ -477,7 +480,8 @@ export class WzorzecCpu {
         if ((maskaW[j] >>> d) & 1) {
           const jj = nbr[STRONA * j + d];
           const q3 = 3 * jj;
-          const bx = xi + pos[q3] - 2 * pos[j3], by = yi + pos[q3 + 1] - 2 * pos[j3 + 1], bz = zi + pos[q3 + 2] - 2 * pos[j3 + 2];
+          let bx = xi + pos[q3] - 2 * pos[j3], by = yi + pos[q3 + 1] - 2 * pos[j3 + 1], bz = zi + pos[q3 + 2] - 2 * pos[j3 + 2];
+          if (b0Luk && d < 2 && b0Luk[j] > 0) { const f = 1 - b0Luk[j] / Math.max(Math.sqrt(bx * bx + by * by + bz * bz), 1e-9); bx *= f; by *= f; bz *= f; }
           const b2 = bx * bx + by * by + bz * bz;
           if (b2 > bMax2W[j] && b2 <= bMax2W[j] * zlomB2) {
             const sk = Math.sqrt(bMax2W[j] / b2);
@@ -492,7 +496,8 @@ export class WzorzecCpu {
         if (!(d & 1) && ((mI >>> (d ^ 1)) & 1)) {
           const k = nbr[baza + (d ^ 1)];
           const k3 = 3 * k;
-          const bx = pos[j3] + pos[k3] - 2 * xi, by = pos[j3 + 1] + pos[k3 + 1] - 2 * yi, bz = pos[j3 + 2] + pos[k3 + 2] - 2 * zi;
+          let bx = pos[j3] + pos[k3] - 2 * xi, by = pos[j3 + 1] + pos[k3 + 1] - 2 * yi, bz = pos[j3 + 2] + pos[k3 + 2] - 2 * zi;
+          if (b0Luk && d < 2 && b0Luk[i] > 0) { const f = 1 - b0Luk[i] / Math.max(Math.sqrt(bx * bx + by * by + bz * bz), 1e-9); bx *= f; by *= f; bz *= f; }
           const b2 = bx * bx + by * by + bz * bz;
           if (b2 > bMax2W[i] && b2 <= bMax2W[i] * zlomB2) {
             const sk = Math.sqrt(bMax2W[i] / b2);

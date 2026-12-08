@@ -45,6 +45,43 @@ export function wygnijDoSwiata(x, y, b, out = [0, 0]) {
 }
 
 /**
+ * Odwrotność `wygnijPunkt`: punkt po wygięciu (x', y') → punkt prostego modelu (x, y). Wynik do `out`.
+ * Łuk ma środek C = (0, yF + 1/κ), a punkt po wygięciu to C + ρ · (sin a, −cos a), ρ = 1/κ − (y − yF), a = κ·x —
+ * stąd a z kąta wokół C, y z odległości od C (znak κ: po której stronie frontu leży środek). Dokładna dla |a| < π.
+ */
+export function odegnijPunkt(X, Y, kappa, yF, out = [0, 0]) {
+  const k = Math.abs(kappa) < KAPPA_ZERO ? (kappa < 0 ? -KAPPA_ZERO : KAPPA_ZERO) : kappa;
+  const zn = k > 0 ? 1 : -1;
+  const ex = X, ey = Y - (yF + 1 / k);
+  const a = Math.atan2(zn * ex, -zn * ey);
+  const rho = zn * Math.sqrt(ex * ex + ey * ey);
+  out[0] = a / k;
+  out[1] = yF + 1 / k - rho;
+  return out;
+}
+
+/**
+ * Punkt świata → punkt prostego modelu budynku `b` ({ x, y, obrot, kappa, yF }) — odwrotność `wygnijDoSwiata`.
+ * Wynik do `out`.
+ */
+export function odegnijZeSwiata(X, Y, b, out = [0, 0]) {
+  const c = Math.cos(b.obrot), s = Math.sin(b.obrot);
+  const ox = X - b.x, oy = Y - b.y;
+  return odegnijPunkt(c * ox + s * oy, -s * ox + c * oy, b.kappa || 0, b.yF, out);
+}
+
+/**
+ * Rama gięcia w punkcie prostego modelu (x, y): obrót a = κ·x i skala wzdłuż frontu s = 1 − κ·(y − yF) (odcinek
+ * dx wzdłuż x po wygięciu ma długość s · dx; κ > 0 — tył ściśnięty, κ < 0 — rozciągnięty). Pochodna gięcia w punkcie
+ * to R(a) · diag(s, 1). Wynik do `out` [a, s].
+ */
+export function ramaGiecia(x, y, kappa, yF, out = [0, 0]) {
+  out[0] = kappa * x;
+  out[1] = 1 - kappa * (y - yF);
+  return out;
+}
+
+/**
  * Krzywizna ze znakiem okręgu przez trzy punkty (A, M, E po kolei): κ > 0, gdy łuk skręca w lewo (środek po lewej).
  * Punkty prawie współliniowe → 0.
  */

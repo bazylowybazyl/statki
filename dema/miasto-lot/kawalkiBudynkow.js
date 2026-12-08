@@ -13,8 +13,17 @@
 // w układzie modelu, pokrycie rośnie z uszkodzeniem węzła d (kObraz: utracone wiązania przy dziurze); ciemniejsza barwa,
 // większa szorstkość, gasnące okna; żar świeżego trafienia z `wZar` solvera (pomarańczowy, gaśnie ~1 s).
 //
+// BUDYNKI GIĘTE (elementy pierzei `lz-pz-…`, model z `giecie` w `miasto.modele`; zniszczenia budynków giętych, prośba
+// użytkownika 2026-12-07): wierzchołek kawałka w ramie węzła z różnicy WYGIĘTYCH punktów modelu — x_i + F_i · J_i⁻¹ ·
+// (g(p) − g(r_i)), g — gięcie po łuku (κ, yF z rekordu `iKaw.yz`, wzór `wygnijPunkt` z `giecieBudynkow.js` jak w materiale
+// partii giętej `ccg.js`), J_i — rama węzła w spoczynku: postać zamknięta tego, co kObraz liczy z węzłów szablonu
+// przedziału krzywizny κb (`iKaw.w`) przy masce wiązań osiowych węzła w spoczynku (dane[2i + 1].z z `zniszczenia.js`):
+// cięciwa do sąsiadów wzdłuż x (koniec elementu — kąt κb·(r.x ± dx/2)), promień łuku w y, pion w z, osie bez wiązań —
+// iloczyn wektorowy albo rzut ramy startowej. W spoczynku rama F_i = obrót budynku · J_i, więc kawałek leży dokładnie
+// jak instancja gięta (pobudka niewidoczna; w Node błąd ≤ 2 cm), a ruch i obrót węzła niesie kawałek jak w prostym
+// budynku. Sam obrót + skala zamiast pełnej ramy dawał przy łuku 42 m średnio 0,8 m, a w węzłach bez wiązań pionowych 5 m.
 // Siatka na model (tekstury modelu to osobne wiązania), instancje = obudzone budynki tego modelu (rekord jak w partii
-// miasta: `iKaw` = (od węzłów w puli, 0, 0, 0), `iBmB` = (ziarno, stan, k, flaga) — graf materiału czyta z niego
+// miasta: `iKaw` = (od węzłów w puli, κ, yF, κb) — κ = 0: bez gięcia, `iBmB` = (ziarno, stan, k, flaga) — graf materiału czyta z niego
 // ziarno). Przed szablonem siatka zastępcza tego samego układu atrybutów (rozgrzewka pipeline'ów pod kurtyną);
 // pocięta siatka wchodzi przez podmianę `geometry` (ten sam pipeline). Bez alokacji w klatce.
 // ZAMROŻONY GRUZ (`zniszczenia.js`, prośba użytkownika 2026-12-06: „gruz ma zostać i nie znikać”): budynek wyparty
@@ -24,9 +33,10 @@
 import * as THREE from 'three/webgpu';
 import {
   Fn, If, attribute, storage, uint, float, vec2, vec3, vec4, positionGeometry, normalLocal, normalize, varyingProperty, varying, select, exp, max, mix,
-  smoothstep, mx_noise_float,
+  smoothstep, mx_noise_float, abs, sin, cos, clamp, min, dot, cross,
 } from 'three/tsl';
 import { materialCcg } from '../budynki-miasta/ccg.js';
+import { KAPPA_ZERO } from '../../src/game/cityPlan/giecieBudynkow.js';
 
 /** Indeks węzła ≥ tyle = węzeł z magazynu zamrożonego gruzu (indeks − ZAMROZONE_OD); dokładny we float32. */
 export const ZAMROZONE_OD = 1 << 22;
@@ -53,13 +63,14 @@ export function utworzKawalki({ solver, obraz, miasto, U, pliki, cap = 64, zamro
   const wDaneR = storage(obraz.atrybuty.dane, 'vec4', obraz.atrybuty.dane.count).setName('wokDane').toReadOnly();
   const wZarR = storage(solver.atrybuty.zar, 'float', MAX).setName('wokZar').toReadOnly();
   const wZamR = storage(zamrozone, 'vec4', zamrozone.count).setName('wokZamrozone').toReadOnly();
-  const { uTau, uKlatka } = obraz.uniformy;
+  const { uTau, uKlatka, uDx } = obraz.uniformy;
   // ŚLADY TRAFIEŃ na fasadzie: (uszkodzenie węzła d z kObraz, żar świeżego trafienia z wZar solvera)
   const vUszk = varyingProperty('vec2', 'vKawUszk');
 
   // Wierzchołek kawałka w ramie węzła; martwy węzeł (krater, gaśnięcie) — kawałek zapada się w punkt (bez pikseli).
   // Węzeł z puli solvera albo z magazynu zamrożonego gruzu (indeks ≥ ZAMROZONE_OD): te same wielkości, prędkość 0.
-  const pozycja = Fn(() => {
+  // Dwa grafy (raz na moduł): prosty (jak dotąd) i gięty (modele pierzei — BUDYNKI GIĘTE w nagłówku).
+  const grafPozycji = (giety) => Fn(() => {
     const iK = attribute('iKaw', 'vec4');
     const q = attribute('aWezel', 'float');
     const nl = attribute('normal', 'vec3');
@@ -71,6 +82,7 @@ export function utworzKawalki({ solver, obraz, miasto, U, pliki, cap = 64, zamro
     const f2 = vec4(0).toVar('kawF2');
     const r = vec4(0).toVar('kawR');
     const zk = float(0).toVar('kawZk');
+    const dD = giety ? float(0).toVar('kawMaskaR') : null;   // maska wiązań osiowych węzła w spoczynku (dane[2i + 1].z)
     If(i.greaterThanEqual(uint(ZAMROZONE_OD)), () => {
       const z = uint(i.sub(uint(ZAMROZONE_OD)).mul(uint(ZAM_VEC4))).toVar('kawZ');
       pw.assign(wZamR.element(z));
@@ -79,6 +91,7 @@ export function utworzKawalki({ solver, obraz, miasto, U, pliki, cap = 64, zamro
       f2.assign(wZamR.element(z.add(uint(3))));
       r.assign(wZamR.element(z.add(uint(4))));
       zk.assign(wZamR.element(z.add(uint(6))).y);
+      if (giety) dD.assign(wZamR.element(z.add(uint(5))).z);
     }).Else(() => {
       const i3 = uint(uint(3).mul(i)).toVar('kawI3');
       pw.assign(wWezR.element(i3));
@@ -88,15 +101,90 @@ export function utworzKawalki({ solver, obraz, miasto, U, pliki, cap = 64, zamro
       f2.assign(wRamaR.element(i3.add(uint(2))));
       r.assign(wDaneR.element(uint(2).mul(i)));
       zk.assign(wZarR.element(i));
+      if (giety) dD.assign(wDaneR.element(uint(2).mul(i).add(uint(1))).z);
     });
     const P = vec3(0).toVar('kawP');
     const N = vec3(nl).toVar('kawN');
     const Us = vec2(0).toVar('kawUs');
     If(pw.w.greaterThanEqual(0), () => {
       const rel = vec3(positionGeometry.sub(r.xyz)).toVar('kawRel');
+      const nlR = giety ? vec3(nl).toVar('kawNlR') : nl;     // graf prosty — wierzchołek i normalna jak dotąd
+      if (giety) {
+        // różnica wygiętych punktów modelu (wierzchołek p, węzeł r) w ramie węzła w spoczynku: obrót o −κ·r.x, x / s
+        const kap = float(select(abs(iK.y).lessThan(KAPPA_ZERO), select(iK.y.lessThan(0), float(-KAPPA_ZERO), float(KAPPA_ZERO)), iK.y)).toVar('kawKap');
+        const yF = float(iK.z).toVar('kawYF');
+        const giecie = (px, py, nazwa) => {
+          const a = float(kap.mul(px)).toVar(`kawA${nazwa}`);
+          const sa = float(sin(a)).toVar(`kawSa${nazwa}`), hs = float(sin(a.mul(0.5))).toVar(`kawHs${nazwa}`);
+          const d = float(py.sub(yF)).toVar(`kawD${nazwa}`);
+          return vec2(sa.div(kap).sub(sa.mul(d)), yF.add(hs.mul(hs).mul(2.0).div(kap)).add(cos(a).mul(d))).toVar(`kawG${nazwa}`);
+        };
+        const gp = giecie(positionGeometry.x, positionGeometry.y, 'P');
+        const gr = giecie(r.x, r.y, 'R');
+        const D = vec3(gp.sub(gr), positionGeometry.z.sub(r.z)).toVar('kawDg');
+        // RAMA W SPOCZYNKU (układ budynku) — postać zamknięta tego, co kObraz (`obraz.js`) liczy z węzłów szablonu
+        // przedziału κb przy masce wiązań osiowych węzła w spoczynku: kolumna osi ze swoich wiązań (x — cięciwa do
+        // sąsiadów: kąt κb·(r.x ± dx/2), długość s · sin t / t z ograniczeniem 0,55–1,25; y — promień łuku; z — pion),
+        // osie bez wiązań jak kObraz (iloczyn wektorowy dwóch znanych albo rzut starej kolumny — rama startowa
+        // `wpiszObraz`: obrót κb·r.x, skala s), węzeł bez wiązań — rama startowa po ortogonalizacji. W spoczynku rama
+        // węzła F = obrót budynku · Fs, więc wierzchołek = x_i + F · Fs⁻¹ · (g(p) − g(r)) leży dokładnie jak instancja.
+        const kapB = float(select(abs(iK.w).lessThan(KAPPA_ZERO), select(iK.w.lessThan(0), float(-KAPPA_ZERO), float(KAPPA_ZERO)), iK.w)).toVar('kawKapB');
+        const mR = uint(dD.add(0.5)).toVar('kawMR');
+        const bit = (k, nazwa) => float(mR.shiftRight(uint(k)).bitAnd(uint(1))).toVar(`kawB${nazwa}`);
+        const bxp = bit(0, 'xp'), bxm = bit(1, 'xm'), byp = bit(2, 'yp'), bym = bit(3, 'ym'), bzp = bit(4, 'zp'), bzm = bit(5, 'zm');
+        const mx = float(min(bxp.add(bxm), 1)).toVar('kawMx'), my = float(min(byp.add(bym), 1)).toVar('kawMy'), mz = float(min(bzp.add(bzm), 1)).toVar('kawMz');
+        const sR = float(float(1).sub(kapB.mul(r.y.sub(yF)))).toVar('kawSR');
+        const a0 = float(kapB.mul(r.x)).toVar('kawA0');
+        const c0 = float(cos(a0)).toVar('kawC0'), s0 = float(sin(a0)).toVar('kawS0');
+        const sc = float(clamp(sR, 0.55, 1.25)).toVar('kawSc');
+        const nX = float(max(bxp.add(bxm), 1)).toVar('kawNX');
+        const ax = float(kapB.mul(r.x.add(bxp.sub(bxm).mul(uDx.mul(0.5))))).toVar('kawAx');
+        const tX = float(kapB.mul(uDx).mul(nX).mul(0.5)).toVar('kawTX');
+        const lx = float(clamp(sR.mul(sin(tX)).div(tX), 0.55, 1.25)).toVar('kawLx');
+        const Fx = vec3(mix(vec3(c0.mul(sc), s0.mul(sc), 0), vec3(lx.mul(cos(ax)), lx.mul(sin(ax)), 0), mx)).toVar('kawFsx');
+        const Fy = vec3(s0.negate(), c0, 0).toVar('kawFsy');     // promień łuku (ze swoich wiązań i w ramie startowej)
+        const Fz = vec3(0, 0, 1).toVar('kawFsz');
+        const EPS = vec3(1e-5, 2e-5, 3e-5);
+        If(mx.add(my).add(mz).lessThan(0.5), () => {
+          // węzeł bez wiązań osiowych (kObraz „samotny” w spoczynku): rama startowa po ortogonalizacji
+          Fx.assign(normalize(Fx));
+          Fy.assign(normalize(Fy.sub(Fx.mul(dot(Fx, Fy)))));
+          Fz.assign(cross(Fx, Fy));
+        }).Else(() => {
+          If(mx.lessThan(0.5), () => {
+            If(my.add(mz).greaterThan(1.5), () => { Fx.assign(cross(Fy, Fz)); }).Else(() => {
+              const e = vec3(normalize(select(my.greaterThan(0.5), Fy, Fz))).toVar('kawEx');
+              Fx.assign(normalize(Fx.sub(e.mul(dot(Fx, e))).add(EPS)));
+            });
+            mx.assign(float(1));
+          });
+          If(my.lessThan(0.5), () => {
+            If(mz.add(mx).greaterThan(1.5), () => { Fy.assign(cross(Fz, Fx)); }).Else(() => {
+              const e = vec3(normalize(select(mz.greaterThan(0.5), Fz, Fx))).toVar('kawEy');
+              Fy.assign(normalize(Fy.sub(e.mul(dot(Fy, e))).add(EPS)));
+            });
+            my.assign(float(1));
+          });
+          If(mz.lessThan(0.5), () => {
+            If(mx.add(my).greaterThan(1.5), () => { Fz.assign(cross(Fx, Fy)); }).Else(() => {
+              const e = vec3(normalize(select(mx.greaterThan(0.5), Fx, Fy))).toVar('kawEz');
+              Fz.assign(normalize(Fz.sub(e.mul(dot(Fz, e))).add(EPS)));
+            });
+          });
+        });
+        // Fs⁻¹ · v przez iloczyny wektorowe (wzór Cramera)
+        const cyz = vec3(cross(Fy, Fz)).toVar('kawCyz');
+        const det = float(dot(Fx, cyz)).toVar('kawDet');
+        const odwr = (u, nazwa) => vec3(dot(u, cyz), dot(Fx, cross(u, Fz)), dot(Fx, cross(Fy, u))).div(det).toVar(`kawOd${nazwa}`);
+        rel.assign(odwr(D, 'P'));
+        // normalna: obrót o κ·p.x (wzór `wygnijKierunek`) w układzie budynku, potem przez Fs⁻¹ do ramy węzła
+        const an = float(kap.mul(positionGeometry.x)).toVar('kawAn');
+        const can = float(cos(an)).toVar('kawCan'), san = float(sin(an)).toVar('kawSan');
+        nlR.assign(odwr(vec3(can.mul(nl.x).sub(san.mul(nl.y)), san.mul(nl.x).add(can.mul(nl.y)), nl.z), 'N'));
+      }
       const x = vec3(pw.xyz.add(v.mul(uTau))).toVar('kawX');
       P.assign(x.add(f0.xyz.mul(rel.x)).add(f1.xyz.mul(rel.y)).add(f2.xyz.mul(rel.z)));
-      N.assign(normalize(f0.xyz.mul(nl.x).add(f1.xyz.mul(nl.y)).add(f2.xyz.mul(nl.z))));
+      N.assign(normalize(f0.xyz.mul(nlR.x).add(f1.xyz.mul(nlR.y)).add(f2.xyz.mul(nlR.z))));
       // żar: klatka trafienia (wZar = numer klatki + 1, 0 — nigdy), gaśnie z czasem ZAR_TAU
       const zar = float(select(zk.greaterThan(0), exp(max(uKlatka.sub(zk), 0).div(60 * ZAR_TAU).negate()), float(0))).toVar('kawZar');
       Us.assign(vec2(f0.w, zar));
@@ -105,6 +193,8 @@ export function utworzKawalki({ solver, obraz, miasto, U, pliki, cap = 64, zamro
     normalLocal.assign(N);
     return P;
   })();
+  const pozycja = grafPozycji(false);
+  let pozycjaGieta = null;
   /** Osmalenie: plamy z szumu w układzie modelu, pokrycie rośnie z uszkodzeniem węzła (sąsiedzi dziury ciemnieją nierówno). */
   const vPm = varying(positionGeometry, 'vKawPm');
   const sadzaN = mx_noise_float(vPm.mul(0.07)).mul(0.5).add(0.5);
@@ -143,7 +233,9 @@ export function utworzKawalki({ solver, obraz, miasto, U, pliki, cap = 64, zamro
     const baza = materialCcg(U, plik, m.raport, tekstury, { partia: true });
     const mat = baza.clone();
     mat.name = `kawałki ${plik}`;
-    mat.positionNode = pozycja;
+    // model pierzei giętej: graf z gięciem (jeden na moduł, tworzony przy pierwszym takim modelu)
+    if (m.giecie && !pozycjaGieta) pozycjaGieta = grafPozycji(true);
+    mat.positionNode = m.giecie ? pozycjaGieta : pozycja;
     // ślady trafień: osmalenie (barwa, szorstkość, gasnące okna) i żar świeżego trafienia
     mat.colorNode = vec4(baza.colorNode.rgb.mul(mix(float(1), float(SADZA_MIN), pokrycie)), 1);
     mat.roughnessNode = mix(baza.roughnessNode, float(0.95), pokrycie);
@@ -190,7 +282,7 @@ export function utworzKawalki({ solver, obraz, miasto, U, pliki, cap = 64, zamro
     const d = wpis.dane;
     wpis.lista.forEach((b, k) => {
       const o = REKORD * k;
-      d[o] = b.zamOd >= 0 ? ZAMROZONE_OD + b.zamOd : b.od; d[o + 1] = 0; d[o + 2] = 0; d[o + 3] = 0;
+      d[o] = b.zamOd >= 0 ? ZAMROZONE_OD + b.zamOd : b.od; d[o + 1] = b.luk ? b.kappa : 0; d[o + 2] = b.luk ? b.yF : 0; d[o + 3] = b.luk ? b.kBin : 0;
       d[o + 4] = P[b.i]?.ziarno ?? 0; d[o + 5] = 0; d[o + 6] = P[b.i]?.k ?? 1; d[o + 7] = 0;
     });
     wpis.bufor.needsUpdate = true;

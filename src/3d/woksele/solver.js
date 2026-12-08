@@ -65,7 +65,11 @@ export const STATEK_SDF = Object.freeze({ szer: 256, wys: 128 });
 // obrotu) obrócony wokół z o kąt z wolnego pola rekordu wiązania (w2.w, `pula.dopisz` pisze tam obrót budynku). Bez flagi n0 prosto z tabeli, a WGSL kF bez zmian.
 // AGENT: `statekZ` (miasto lotu Bellatorem: taran okrętem w 3D): kadłub z pola odległości rzutu (kanał r) i zakresu wysokości na teksel (g: góra, b: dół, układ
 // kadłuba), zamiast płyty ±uStH.z. Bez flagi kernel kadłuba jak dotąd (demo Atlasa), a bez `statek` żadnego.
-export function createWokseleSolver({ maxNodes = 26000, par = PARAMETRY, ciagliwe = false, limityF0 = false, statek = false, falaPion = false, liny = 0, obrotWiazan = false, statekZ = false } = {}) {
+// AGENT: `zginLuk` (miasto lotu Bellatorem: elementy pierzei giętej po łuku, szablon z opcją `giecie` w `szablon.js`): linie zginania osi x mają krzywiznę
+// spoczynkową b0 węzła środka linii (wolne pole stanu stałego st1.z — `pula.dopisz` pisze `b0Luk` szablonu, inaczej 0), energia (kB/2)(|b| − b0)², więc
+// b → b · (1 − b0 / |b|) przed progami zginania. Bez tego sprężyny zginania prostowały łuk i element o promieniu ≤ 60 m rozsypywał się sam (wzorzec CPU
+// liczy to samo z `w.b0Luk`). Bez flagi WGSL kF bez zmian.
+export function createWokseleSolver({ maxNodes = 26000, par = PARAMETRY, ciagliwe = false, limityF0 = false, statek = false, falaPion = false, liny = 0, obrotWiazan = false, statekZ = false, zginLuk = false } = {}) {
   const MAX = maxNodes;
   const ILE_T = ciagliwe ? ILE_TAB + 6 : ILE_TAB;
   const N_KOM = par.nKom;
@@ -396,6 +400,13 @@ export function createWokseleSolver({ maxNodes = 26000, par = PARAMETRY, ciagliw
         const slJ = ciagliwe ? uv(floatBitsToUint(wWiaz.element(uint(36).mul(j).add(uint(2).mul(dg)).add(uint(1))).z)) : null;
         const jj = ciagliwe ? uv(slJ.bitAnd(uint(0xffffff))) : uv(floatBitsToUint(wWiaz.element(uint(36).mul(j).add(uint(2).mul(dg)).add(uint(1))).z).bitAnd(uint(0xffffff)));
         const b = v3(xi.add(wWez.element(uint(3).mul(jj)).xyz).sub(xj.mul(2)));
+        if (zginLuk) {
+          // krzywizna spoczynkowa linii osi x (środek w j): b0 z pola stanu stałego j
+          If(dg.lessThan(uint(2)), () => {
+            const b0 = fv(wStan.element(uN.mul(uint(2)).add(uint(2).mul(j)).add(uint(1))).z);
+            If(b0.greaterThan(0), () => { b.mulAssign(float(1).sub(b0.div(max(length(b), 1e-9)))); });
+          });
+        }
         const b2 = fv(dot(b, b));
         const bMj = fv(wStan.element(uN.mul(uint(2)).add(uint(2).mul(j))).x);
         If(b2.greaterThan(bMj).and(b2.lessThanEqual(bMj.mul(uZlomB2))), () => {
@@ -413,6 +424,10 @@ export function createWokseleSolver({ maxNodes = 26000, par = PARAMETRY, ciagliw
         const slK = ciagliwe ? uv(floatBitsToUint(wWiaz.element(baza.add(uint(2).mul(dp)).add(uint(1))).z)) : null;
         const k = ciagliwe ? uv(slK.bitAnd(uint(0xffffff))) : uv(floatBitsToUint(wWiaz.element(baza.add(uint(2).mul(dp)).add(uint(1))).z).bitAnd(uint(0xffffff)));
         const b = v3(xj.add(wWez.element(uint(3).mul(k)).xyz).sub(xi.mul(2)));
+        if (zginLuk) {
+          // krzywizna spoczynkowa linii osi x (środek w i): b0 z pola stanu stałego i
+          If(dg.equal(uint(0)).and(st1.z.greaterThan(0)), () => { b.mulAssign(float(1).sub(st1.z.div(max(length(b), 1e-9)))); });
+        }
         const b2 = fv(dot(b, b));
         If(b2.greaterThan(bMi).and(b2.lessThanEqual(bMi.mul(uZlomB2))), () => {
           a.addAssign(b.mul(kB2.mul(sqrt(bMi.div(b2)))));
@@ -1601,6 +1616,8 @@ export function createWokseleSolver({ maxNodes = 26000, par = PARAMETRY, ciagliw
    * Dopisanie szablonu budynku do puli w węzłach [od, od + n): pozycje obrócone o `kat` wokół z i przesunięte o (x, y), sąsiedzi wiązań + od, pole ijk
    * przesunięte o (oi, oj) w grupie og (dwa bity: własne pole budynku — lista kontaktów rozpoznaje parę związaną po różnicy ijk, sąsiedni budynek nie może
    * leżeć w ijk tuż obok), kąt budynku w wolnym polu rekordu wiązania (flaga obrotWiazan). Wysyłka zakresami. Zwraca { od, n }.
+   * Szablon z `katWiazan` (Float32Array STRONA · n — budynek gięty po łuku, `wygnijSzablon` w `dema/miasto-lot/promien.js`):
+   * kąt wiązania = kat + katWiazan (kierunek projektowy sprężenia idzie po łuku); bez pola — kat budynku jak dotąd.
    */
   function dopisz(sz, { od, x = 0, y = 0, kat = 0, oi = 0, oj = 0, og = 0 }) {
     if (!pula) throw new Error('dopisz bez wczytajPule');
@@ -1617,7 +1634,7 @@ export function createWokseleSolver({ maxNodes = 26000, par = PARAMETRY, ciagliw
       stan[si] = 0; stan[si + 1] = 0; stan[si + 2] = w.etyk[q]; stan[si + 3] = 0;
       stan[sN] = 0; stan[sN + 1] = 0; stan[sN + 2] = w.etyk[q]; stan[sN + 3] = 0;
       stan[st0] = w.bMax2W[q]; stan[st0 + 1] = w.rozlewW[q]; stan[st0 + 2] = w.szokW[q]; stan[st0 + 3] = w.iN0[q];
-      stan[st1] = w.kUd[q]; stan[st1 + 1] = w.aLos[q]; stan[st1 + 2] = 0; stan[st1 + 3] = w.flagi[q];
+      stan[st1] = w.kUd[q]; stan[st1 + 1] = w.aLos[q]; stan[st1 + 2] = w.b0Luk ? w.b0Luk[q] : 0; stan[st1 + 3] = w.flagi[q];
       maska[i] = w.maska[q];
       maska[C + i] = w.maska[q];
       ijkA[i] = slowoIjk(w.ijk[3 * q] + oi, w.ijk[3 * q + 1] + oj, w.ijk[3 * q + 2], og);
@@ -1625,12 +1642,13 @@ export function createWokseleSolver({ maxNodes = 26000, par = PARAMETRY, ciagliw
       zar[i] = 0;
     }
     const baza = STRONA * od;
+    const katW = w.katWiazan ?? null;
     for (let q = 0; q < STRONA * n; q++) {
       const b = 8 * (baza + q);
       wiazF[b] = w.L[q]; wiazF[b + 1] = 0; wiazF[b + 2] = w.F0[q]; wiazF[b + 3] = w.R0[q];
       wiazF[b + 4] = w.Ft[q]; wiazF[b + 5] = w.Fc[q];
       wiazU[b + 6] = w.nbr[q] >= 0 ? slowoSasiada(w.nbr[q] + od, w.klasaW[q]) : slowoSasiada(0, 0);
-      wiazF[b + 7] = obrotWiazan ? kat : 0;
+      wiazF[b + 7] = obrotWiazan ? kat + (katW ? katW[q] : 0) : 0;
     }
     doWysylki(atrybuty.wez, 12 * od, 12 * n);
     doWysylki(atrybuty.stan, 4 * od, 4 * n);
@@ -1827,7 +1845,7 @@ export function createWokseleSolver({ maxNodes = 26000, par = PARAMETRY, ciagliw
     statek: statek ? { ustaw: ustawStatek, ksztalt: ustawKsztaltStatku, ...odczytStatku } : null,
     /** Pula budynków dopisywanych w biegu (miasto lotu Bellatorem): wczytaj(wzor, C), dopisz(szablon, { od, x, y, kat, oi, oj, og }), zwolnij(od, n), ustawZakres(z). */
     pula: { wczytaj: wczytajPule, dopisz, zwolnij, ustawZakres, get C() { return pula?.C ?? 0; }, get zakres() { return pula?.zakres ?? 0; }, get aktywna() { return pula !== null; } },
-    obrotWiazan, statekZ,
+    obrotWiazan, statekZ, zginLuk,
     liny: LINY_MAX ? { max: LINY_MAX, wczytaj: wczytajLiny, atrybuty: { e: aLinyE, p: aLinyP }, uLinyN, get n() { return uLinyN.value; } } : null,
     get wypiek() { return wypiek; },
     get strzalCzeka() { return strzalCzeka !== null; },

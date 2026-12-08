@@ -8,7 +8,8 @@
 //   [--slad 1 — taran: profil CPU strony i długie klatki → <out>/taran-slad.json, taran.cpuprofile]
 //   [--bron tempest|yamato|helios — grupa w ręku w ostrzale] [--scenariusz bronie: każda broń na tym samym budynku
 //   (--bronie tempest,yamato,helios --chwileBroni 0.15,0.5,1.2,2.5,4 --zoomBroni <px/m>) i Yamato w grunt obok
-//   (krater, --chwileKrateru, --bezKrateru 1)] [--scenariusz dol: okręt nisko, cel pod okrętem (tylko dolna bateria)
+//   (krater, --chwileKrateru, --bezKrateru 1)] [--giete 1 — cel (skóra, ostrzał, taran) i budynki „stoi” spośród budynków
+//   GIĘTYCH po łuku, najmocniej wygięte najpierw] [--scenariusz dol: okręt nisko, cel pod okrętem (tylko dolna bateria)
 //   i wieża z boku na wysokości okrętu (obie) — strzały z góry i z dołu, przez kadłub ma być 0; --zDol, --bokDol,
 //   --bronieDol tempest,yamato, --ogienDol, --zoomDol, --celA, --celB]
 // Strona złożona (`dema/miasto-razem.html?panel=0`) na WŁASNYM porcie Vite (5611+; 5173 to serwer użytkownika), Chrome
@@ -233,7 +234,16 @@ async function przebieg() {
   const scen = String(args.scenariusz || 'ostrzal');
   const scenLista = scen.split(',');
   const jest = (n) => scenLista.includes(n) || scen === 'oba' || scen === 'wszystko';
-  const wybierz = (w) => (w.find((b) => b.stan === 'spi' && b.h > 150 && b.dy < -140 && Math.abs(b.dx) < 420) || w.find((b) => b.stan === 'spi' && b.h > 150) || w[0])?.id;
+  // --giete 1: budynki gięte po łuku (elementy pierzei), najmocniej wygięte (|κ|) blisko środka kadru najpierw
+  const GIETE = args.giete !== undefined && !/^(0|false|nie)$/i.test(String(args.giete));
+  // (cel strzału — jak zwykły wybór: najpierw budynki nad okrętem na ekranie, okręt ich nie zasłania)
+  const gieteNajpierw = (w, nadOkretem = false) => {
+    const g = w.filter((b) => b.stan === 'spi' && b.luk);
+    const nad = nadOkretem ? g.filter((b) => b.dy < -140 && Math.abs(b.dx) < 420) : [];
+    return (nad.length ? nad : g).sort((a, b) => Math.abs(b.kappa) * 1000 - b.px * 0.05 - (Math.abs(a.kappa) * 1000 - a.px * 0.05));
+  };
+  const wybierz = (w) => (GIETE ? gieteNajpierw(w, true)[0]
+    : w.find((b) => b.stan === 'spi' && b.h > 150 && b.dy < -140 && Math.abs(b.dx) < 420) || w.find((b) => b.stan === 'spi' && b.h > 150) || w[0])?.id;
 
   // SKÓRA: ten sam budynek jako bryła GLB i zaraz po obudzeniu (bez strzału), z bliska — porównanie przejścia
   if (scenLista.includes('skora') || scen === 'wszystko') {
@@ -303,7 +313,8 @@ async function przebieg() {
   // STOI: kilka obudzonych budynków bez strzałów — mają stać (zerwane wiązania, wychylenie, opadanie z analizy GPU)
   if (jest('stoi')) {
     const w = await json(`${HAK}.zniszczenia.wKadrze()`);
-    const ids = w.filter((b) => b.stan === 'spi').slice(0, Number(args.ile || 5)).map((b) => b.id);
+    const ids = (GIETE ? gieteNajpierw(w) : w.filter((b) => b.stan === 'spi')).slice(0, Number(args.ile || 5)).map((b) => b.id);
+    await kadr('stoi-przed');
     for (const id of ids) await ev(`${HAK}.zniszczenia.obudz(${id})`);
     await ev(`${HAK}.runFrames(20)`);
     await kadr('stoi-t0');
@@ -602,7 +613,9 @@ async function przebieg() {
   // w chwilach `--chwileBomby` [s od zrzutu], dla każdego zoomu z `--zoomyBomby` ('lot' — zoom startowy lotu, 'daleko' —
   // cała fala, liczba — px/m przy 1440 px wysokości); przed każdym przebiegiem odbudowa (O). Liczniki fali (wyparowane,
   // solver, bez solvera), pula, odstępy klatek, GPU (`--query gpuCzas=1`), pipeline'y w klatce; `--nagraj 1` — klatki
-  // screencastu `<rodzaj>-<zoom>-klatki/` do GIF-ów.
+  // screencastu `<rodzaj>-<zoom>-klatki/` do GIF-ów; `--abPoBombie 1` — po ostatniej chwili A/B kosztu GPU obrazu po
+  // wybuchu: grupy siatek (kostki i gruz wokseli, kawałki, dym, kule, ślad, przewroty bez solvera, kratery, wszystko)
+  // chowane po kolei maską warstw, cień gruzu (`castShadow`), mapa cienia nie co klatkę; odczyt po `--abCzekajS` s (3,5).
   for (const rodzaj of ['rakiety', 'atom', 'plazma']) {
     if (!scenLista.includes(rodzaj)) continue;
     if (!(await json(`!!${HAK}.bomby`))) throw new Blad('strona bez rakiet i bomb (`__drogi.bomby`)');
@@ -694,6 +707,55 @@ async function przebieg() {
       const st = await json(`${HAK}.stats()`);
       const b = await json(`${HAK}.bomby.stats()`);
       prz.koniec = { bomby: b, zyjace: st.zniszczenia.zyjace, wezly: st.zniszczenia.wezly, pelna: st.zniszczenia.pelna, przewroty: st.zniszczenia.przewroty, odstep: st.klatka.odstepMs, gpu: st.gpu, renderCpuMs: st.klatka.renderCpuMs, rysunki: st.klatka.rysunki, pipelineSync: st.pipelineSync };
+      if (args.abPoBombie !== undefined && !/^(0|false|nie)$/i.test(String(args.abPoBombie))) {
+        // A/B kosztu GPU po wybuchu: grupa schowana maską warstw (moduły przestawiają `visible` same), odczyt po pełnym
+        // oknie próbek GPU (pierścień 120 odczytów); na końcu ponowna baza — dryf obrazu w trakcie A/B
+        const czekajAB = Number(args.abCzekajS || 3.5) * 1000;
+        await ev(`(() => {
+          const W = ${HAK}.wnetrze, zn = ${HAK}.zniszczenia?.wnetrze?.zn ?? null;
+          const poNazwie = (re) => { const a = []; W.scena.traverse((o) => { if ((o.isMesh || o.isPoints) && re.test(o.name + '|' + (o.material?.name ?? ''))) a.push(o); }); return a; };
+          const G = {
+            kostki: zn ? [zn.ow.bryly] : [],
+            gruz: zn ? [zn.ow.gruz, zn.ow.pyl] : [],
+            kawalki: zn ? [...zn.kaw.siatki] : [],
+            dym: poNazwie(/Efekty — (kłęby|smugi dymu|poświaty)/),
+            kule: poNazwie(/Bomba — kula/),
+            slad: poNazwie(/Bomba — ślad/),
+            dalekie: poNazwie(/^przewroty /),
+            kratery: poNazwie(/Kratery w gruncie/),
+          };
+          G.wszystko = [...new Set(Object.values(G).flat())];
+          window.__abB = {
+            G,
+            schowaj(g) { for (const o of G[g]) { o.userData.__maskaAB = o.layers.mask; o.layers.mask = 0; } return G[g].length; },
+            pokaz(g) { for (const o of G[g]) if (o.userData.__maskaAB !== undefined) { o.layers.mask = o.userData.__maskaAB; delete o.userData.__maskaAB; } return true; },
+            cien(v) { for (const o of [...G.kostki, ...G.gruz, ...G.kawalki]) { if (!v) { o.userData.__cienAB = o.castShadow; o.castShadow = false; } else if (o.userData.__cienAB !== undefined) { o.castShadow = o.userData.__cienAB; delete o.userData.__cienAB; } } return true; },
+          };
+          return Object.fromEntries(Object.entries(G).map(([k, v]) => [k, v.length]));
+        })()`);
+        const odczyt = async (grupa, n) => {
+          await sleep(czekajAB);
+          const s2 = await json(`${HAK}.stats()`);
+          const w = { grupa, siatki: n, gpu: s2.gpu?.renderMs ?? null, odstep: s2.klatka.odstepMs, rysunki: s2.klatka.rysunki, trojkaty: s2.klatka.trojkaty, zyjace: s2.zniszczenia?.zyjace, zamrozoneTeraz: s2.zniszczenia?.zamrozoneTeraz };
+          return w;
+        };
+        prz.ab = [];
+        prz.ab.push(await odczyt('baza', 0));
+        for (const g of ['kostki', 'gruz', 'kawalki', 'dym', 'kule', 'slad', 'dalekie', 'kratery', 'wszystko']) {
+          const n = await json(`window.__abB.schowaj('${g}')`);
+          prz.ab.push(await odczyt(g, n));
+          await ev(`window.__abB.pokaz('${g}')`);
+        }
+        await ev('window.__abB.cien(false)');
+        prz.ab.push(await odczyt('cien-gruzu', 0));
+        await ev('window.__abB.cien(true)');
+        await ev(`${HAK}.lot.cienCoKlatke = false`);
+        prz.ab.push(await odczyt('cien-nie-co-klatke', 0));
+        await ev(`${HAK}.lot.cienCoKlatke = true`);
+        prz.ab.push(await odczyt('baza-koniec', 0));
+        const b0 = prz.ab[0].gpu?.p50 ?? NaN;
+        for (const w of prz.ab) console.log(`   A/B ${nazwa}: ${w.grupa}${w.siatki ? ` (${w.siatki} siatek)` : ''} — GPU p50/p95 ${w.gpu?.p50 ?? '—'}/${w.gpu?.p95 ?? '—'} ms (Δ p50 ${Number.isFinite(b0) && w.gpu ? (w.gpu.p50 - b0).toFixed(2) : '—'}), odstęp p50 ${w.odstep?.p50} ms, rysunki ${w.rysunki}, trójkąty ${w.trojkaty}`);
+      }
       prz.klebyMaks = Math.max(0, ...prz.probki.map((p) => p.efekty?.kleby ?? 0));
       // najgorsza chwila: najdłuższy odstęp klatek i najdłuższy czas GPU (okna ostatnich klatek w próbkach co ~0,15 s)
       const maks = (f) => prz.probki.reduce((a, p) => { const v = f(p); return v > a.v ? { v, t: p.t } : a; }, { v: -1, t: null });

@@ -65,6 +65,15 @@ export function czasFrontu(r, F) {
   return F.T + (r - F.R) / v;
 }
 
+/**
+ * Czy kula (promień R, środek zc nad gruntem) zakrywa CAŁY pion budynku od gruntu do dachu h w odległości e od osi
+ * kuli (e — dalszy brzeg rzutu budynku). Kula jest wypukła: wystarczą oba końce pionu.
+ */
+export function kulaZakrywa(e, h, R, zc) {
+  const e2 = e * e, R2 = R * R;
+  return e2 + zc * zc <= R2 && e2 + (h - zc) * (h - zc) <= R2;
+}
+
 /** Siła fali w budynku w odległości d (0…1): 1 przy brzegu wyparowania, 0 na granicy przewrotów. */
 export function silaFali(d, B) {
   const u = (B.rPrzewrot - d) / Math.max(1, B.rPrzewrot - B.rPara);

@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { wygnijPunkt, wygnijKierunek, wygnijDoSwiata, krzywiznaTrzechPunktow, lancuchRzutu, KAPPA_ZERO } from '../src/game/cityPlan/giecieBudynkow.js';
+import { wygnijPunkt, wygnijKierunek, wygnijDoSwiata, krzywiznaTrzechPunktow, lancuchRzutu, KAPPA_ZERO, odegnijPunkt, odegnijZeSwiata, ramaGiecia } from '../src/game/cityPlan/giecieBudynkow.js';
 
 const blisko = (a, b, tol, opis) => assert.ok(Math.abs(a - b) <= tol, `${opis}: ${a} ≠ ${b} (tol ${tol})`);
 
@@ -57,6 +57,36 @@ test('gięcie: wygnijDoSwiata = gięcie, obrót, przesunięcie (jak rekord insta
   const [wx, wy] = wygnijDoSwiata(12, 3, b);
   blisko(wx, 100 + lx * Math.cos(0.7) - ly * Math.sin(0.7), 1e-9, 'x');
   blisko(wy, -40 + lx * Math.sin(0.7) + ly * Math.cos(0.7), 1e-9, 'y');
+});
+
+test('odgięcie: odwrotność gięcia (punkt modelu → wygięty → z powrotem), także ze świata i przy κ ≈ 0', () => {
+  const t = [0, 0], u = [0, 0];
+  for (const kappa of [1 / 35, 1 / 120, -1 / 60, -1 / 300, 0, 3e-7, -3e-7]) {
+    for (const [x, y] of [[0, -11.6], [-42, -11.6], [40, 11.6], [12.5, 0], [-30, 5], [25, -3]]) {
+      wygnijPunkt(x, y, kappa, -11.6, t);
+      odegnijPunkt(t[0], t[1], kappa, -11.6, u);
+      assert.ok(Math.abs(u[0] - x) < 1e-6 && Math.abs(u[1] - y) < 1e-6, `κ ${kappa}: (${x}, ${y}) → (${u[0]}, ${u[1]})`);
+    }
+  }
+  const b = { x: 1200, y: -800, obrot: 2.1, kappa: -1 / 70, yF: -11.6 };
+  for (const [x, y] of [[-30, -11.6], [0, 0], [28, 11]]) {
+    wygnijDoSwiata(x, y, b, t);
+    odegnijZeSwiata(t[0], t[1], b, u);
+    assert.ok(Math.abs(u[0] - x) < 1e-6 && Math.abs(u[1] - y) < 1e-6, `świat: (${x}, ${y}) → (${u[0]}, ${u[1]})`);
+  }
+});
+
+test('rama gięcia = pochodna gięcia: obrót κ·x, skala wzdłuż frontu 1 − κ·(y − yF)', () => {
+  const r = [0, 0], A = [0, 0], B = [0, 0], h = 1e-4;
+  for (const kappa of [1 / 40, -1 / 90]) {
+    for (const [x, y] of [[-20, -11.6], [7, 4], [15, 11]]) {
+      ramaGiecia(x, y, kappa, -11.6, r);
+      wygnijPunkt(x - h, y, kappa, -11.6, A);
+      wygnijPunkt(x + h, y, kappa, -11.6, B);
+      const gx = (B[0] - A[0]) / (2 * h), gy = (B[1] - A[1]) / (2 * h);
+      assert.ok(Math.abs(gx - r[1] * Math.cos(r[0])) < 1e-6 && Math.abs(gy - r[1] * Math.sin(r[0])) < 1e-6, `κ ${kappa} (${x}, ${y})`);
+    }
+  }
 });
 
 test('krzywizna przez trzy punkty: ±1/R na okręgu, 0 na prostej', () => {

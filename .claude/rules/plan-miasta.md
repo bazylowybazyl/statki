@@ -75,7 +75,9 @@ paths:
 - `planszaStref.js` — plansza kształtów dema: `strefyPlanszy`, `gruntPlanszy`, `kadrStrefy`.
 - `giecieBudynkow.js` — GIĘCIE prostego modelu po łuku krzywizny κ (x = długość łuku wzdłuż frontu y = yF, y − yF =
   odsunięcie po normalnej, z bez zmian; κ > 0 — środek łuku po stronie budynku): `wygnijPunkt`, `wygnijKierunek`,
-  `wygnijDoSwiata` (jak rekord instancji: środek prostego rzutu, obrót osi x), `krzywiznaTrzechPunktow`, `lancuchRzutu`
+  `wygnijDoSwiata` (jak rekord instancji: środek prostego rzutu, obrót osi x), odwrotność `odegnijPunkt` /
+  `odegnijZeSwiata` (świat → prosty model; zniszczenia: kursor, wysokość pod punktem), `ramaGiecia` (pochodna gięcia
+  w punkcie: obrót κ·x, skala 1 − κ·(y − yF) wzdłuż frontu), `krzywiznaTrzechPunktow`, `lancuchRzutu`
   (rzut wygiętego jako czworokąty wypukłe); |κ| < `KAPPA_ZERO` liczy się jak ±KAPPA_ZERO. Ten sam wzór liczy materiał
   TSL budynków (`dema/budynki-miasta/ccg.js`, `giecie: true`) — zmiana wzoru = zmiana w obu miejscach (strażnik źródła
   w `tests/giecieBudynkow.test.mjs`).

@@ -78,10 +78,44 @@ paths:
   pierzeją), pipeline'y w klatce 0. OBRAZ: gięcie w materiale (`materialCcg(…, { giecie: true })`,
   rekord instancji partii giętej dłuższy o `iBmC` = (κ, yF, 0, 0) — `utworzPartie(…, giecie)` w `miasto.js`), wzór
   `src/game/cityPlan/giecieBudynkow.js` (x — długość łuku wzdłuż frontu, y − yF — odsunięcie po normalnej, normalne
-  obrócone o κ·x). ZNISZCZENIA: element gięty jeszcze bez wokseli (`zniszczenia.js` pomija pozycje z `luk` — szablon
-  z prostej siatki pokazałby po pobudce budynek wyprostowany); dalekie miasto go nie rysuje (bez slotu w atlasie).
+  obrócone o κ·x). ZNISZCZENIA BUDYNKÓW GIĘTYCH (prośba użytkownika 2026-12-07 „Tak, dorób”; `zniszczenia.js`, BUDYNKI
+  GIĘTE w nagłówku): pozycja z `luk` i odchyłką gięcia > 0,1 m to budynek gięty (b.luk, b.kappa, b.yF; stolica ~21,3 tys.),
+  szablon wokseli na wygiętych pozycjach z wątku budowy (klucz model + przedział krzywizny — węzły ≤ 0,1 m od dokładnego
+  gięcia; ~1200 kluczy, najczęstsze — narożniki kwartałów na łuku 42 m; z góry do 2 km od okrętu, dalej na żądanie; reguła `woksele-zawalen`, „Miasto lotu Bellatorem”),
+  rama obrazu i kawałki siatki gięte w spoczynku jak instancja (`kawalkiBudynkow.js`: x_i + F_i · J_i⁻¹ · (g(p) − g(r_i))),
+  geometria po stronie CPU przez odgięcie (`promien.js`: kursor, wysokość, pudła domina i taranu), przewrót wieży po łuku,
+  przewroty bez solvera z gięciem (`przewrotyDalekie.js`, rekord + `iPrD`). Modele pierzei są w atlasie skóry, więc dalekie
+  miasto rysuje je pudłami (proste — z daleka bez różnicy).
   Modele: wypiek `wypiek_lz.py … luk=1 ciecie=4` (bez płyty kwartału, jeden cokół sklepów na szereg, bryła cięta pionowo
   co 4 m), plany `plany_luk.py`, kolejka `wypiecz_luki.sh` — `.tmp/blender/miasto-ccg/` (README tam).
+- ZNISZCZENIA BUDYNKÓW GIĘTYCH — szczegóły (silnik wokseli: `src/3d/woksele/szablon.js` — opcja `giecie`, `solver.js` —
+  flaga `zginLuk`; przy obu notatki `AGENT:`, reguła `woksele-zawalen` jest pełna — limit rozmiaru):
+  - Pula budynków miasta (`zniszczenia.js`) bierze też elementy pierzei GIĘTE po łuku (zabudowa łukami, kwartały poziomów
+    1–2). SZABLON GIĘTY (`szablonBudynku(…, { giecie: { kappa, yF } })`, wątek budowy): układ,
+    kolumny, części, ijk i kolejność węzłów jak w prostym modelu, a wypiek (`zbuduj`: R0 i L z pozycji, statyka CG,
+    sprężenie) idzie na pozycjach węzłów WYGIĘTYCH (wzór `wygnijPunkt` z `giecieBudynkow.js`, kopia w `wygnijWezel` —
+    moduł renderu nie importuje gry; zgodność pilnuje `tests/wokseleBudynkiGiete.test.mjs`). Wynik dokłada `posModelu`
+    (pozycje w prostym modelu — dane obrazu i kawałki), `w.katWiazan` (κ · x środka wiązania; `pula.dopisz` pisze kąt
+    wiązania = obrót budynku + katWiazan, więc kierunek projektowy sprężenia idzie po łuku) i `w.b0Luk`.
+  - KRZYWIZNA SPOCZYNKOWA (flaga solvera `zginLuk`, tylko pula miasta): sprężyny zginania linii osi x liczą się od
+    |b| = b0 środka linii (pole stanu stałego st1.z węzła — dawniej nieużywana „jasność”; `dopisz` pisze `b0Luk`), energia
+    (kB/2)(|b| − b0)². Bez niej linie ciągnęły do prostej i element o promieniu ≤ 60 m rozsypywał się sam (wzorzec CPU:
+    44-n przy 1/42 — 92 z 208 bitów zerwanych w 3 s); z nią i ze statyką na wygiętych pozycjach elementy n / w / h / m przy
+    skrajnych gięciach stoją (≤ 0,13 m po 2 s, zero zerwanych). Bez flagi WGSL kerneli bajt w bajt jak dotąd. Wzorzec CPU
+    czyta `w.b0Luk` tak samo.
+  - KONTAKT W ELEMENTACH PIERZEI (`konce` = { xMin, xMax, szczelina } szablonu, `przytnijKontaktyKoncow`): sfera kontaktu
+    węzła nie sięga dalej niż pół szczeliny (0,3 m) za koniec elementu, w giętym × skala wzdłuż frontu; ściśnięty tył
+    (κ > 0) — sfera ≤ s · dx · 0,99 − 0,05 (węzły co drugą komórkę łuku 42 m stoją ~9,3 m od siebie, sfery do 9,9 m:
+    wieża `h` odpychała sama siebie i wybuchała). Sąsiednie elementy kwartału stoją 0,3 m od siebie — bez przycięcia dwa
+    obudzone odpychały się przy pobudce.
+  - OBRAZ BUDYNKU GIĘTEGO (`dema/miasto-lot/kawalkiBudynkow.js`): kawałek siatki = x_i + F_i · Fs_i⁻¹ · (g(p) − g(r_i)),
+    g — gięcie dokładnym κ instancji, Fs_i — rama węzła W SPOCZYNKU tak, jak liczy ją kObraz: kolumna x z cięciwy do sąsiadów
+    (koniec elementu — kąt κb·(r.x ± dx/2)), y — promień łuku, z — pion, osie bez wiązań z iloczynu wektorowego albo rzutu
+    ramy startowej. Shader odtwarza ją w postaci zamkniętej z maski wiązań osiowych węzła w spoczynku (dane obrazu
+    [2i + 1].z — w mieście wolne; `wpiszObraz` w `zniszczenia.js`) i κb przedziału szablonu (rekord `iKaw.w`). Sam obrót
+    i skala zamiast pełnej ramy dawały przy łuku 42 m średnio 0,8 m (do 5 m w węzłach bez wiązań pionowych); z ramą
+    spoczynkową w Node ≤ 2 cm, w przeglądarce pobudka narożnika w zbliżeniu 2,4 px/m zmienia 0,003% pikseli > 24/255
+    (prosty budynek 0,014%). Rama startowa w `wpiszObraz`: obrót κb·x, skala s (kObraz zastępuje ją od pierwszego kroku).
 - POZIOMY ZABUDOWY (2026-12-06, stan DOMYŚLNY miasta w trybie `lz`; panel „Poziomy zabudowy (miasto)”: Według dzielnic /
   Bez poziomów (dawne), `?poziomy=0`; reguła `plan-miasta`, `poziomyZabudowy.js`): `ukladMiasta` liczy poziom miejsca
   (`poziomyMiasta`: centrum = koło placu planu do `rCentrum`, bez planu — kapitol + zapas zespołów; `rhoSrednia` =
@@ -271,6 +305,14 @@ paths:
   miasto — gięte tylko w strefach przy rondach, reszta układu bit w bit; wzór gięcia = materiał TSL). Podgląd 2D bez
   przeglądarki: `node scripts/miasto/plansza-lukow.mjs` (`.tmp/strefy/plansza-lukow.png`, katalog ze spisu `lz`).
   W przeglądarce: `drogi-zrzuty.mjs --razem --kadry rondo-dzien,rondo-noc` i `--plansza --kadry plansza-dzien,luk-dzien,kolo-dzien`.
+- Zniszczenia budynków giętych: `node --test tests/wokseleBudynkiGiete.test.mjs` (wzór gięcia szablonu = gra, kolumny
+  i części jak prosty model, kąty wiązań, krzywizna spoczynkowa, kontakt końców, budynek gięty stoi na wzorcu CPU i bez
+  krzywizny spoczynkowej się sypie, odgięcie / kursor / pudła, dopisanie do puli). W przeglądarce:
+  `node scripts/webgpu/miasto-zniszczenia.mjs --scenariusz skora,stoi,ostrzal --giete 1 --kadr poziom1` (cel i budynki
+  „stoi” spośród giętych, najmocniej wygięte najpierw; kadr „stoi-przed” — porównanie pobudki), `--scenariusz taran,atom`.
+  Pomiar 2026-12-07: pobudka 6 narożników (łuk 42 m) — 0% zerwanych, 0° wychylenia po 6 s, kadr przed / po pobudce różni
+  się w 0,03% pikseli (≤ 16/255); bomba atomowa w dzielnicy poziomu 1 — 1127 budynków w solverze, 1654 przewrotów bez
+  solvera, odstęp klatek p95 7,3 ms, pipeline'y w klatce 0.
 - Lot: `node --test tests/miastoLot.test.mjs` (napęd = tabela lotu Bellatora z gry, limity i dopalacz, hamulec
   i wsteczny, obrót, boki, pion i granice wysokości, zegar kroków i interpolacja, powtarzalność, gniazda i skale wież,
   dysze, progi poziomów szczegółów). W przeglądarce: `__drogi.lot` (`wejscie.naprzod = true` … — jak klawisze, `stan()`,

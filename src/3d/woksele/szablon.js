@@ -18,9 +18,17 @@
 //  → SIATKA MODELU POCIĘTA na kawałki węzłów (płaszczyzny komórek): obraz rysuje kawałek w ramie węzła, więc
 //    obudzony budynek w spoczynku wygląda jak bryła GLB, a po rozpadzie fasada jedzie z gruzem.
 // Szablon leży w układzie MODELU; miejsce i obrót nadaje dopisanie do puli solvera (`solver.pula.dopisz`).
+// BUDYNEK GIĘTY (element pierzei giętej `lz-pz-…` z zabudowy łukami, opcja `giecie` = { kappa, yF }): układ, części
+// i kolumny jak w prostym modelu, ale wypiek (długości wiązań, statyka i sprężenie) liczy się na pozycjach węzłów
+// WYGIĘTYCH po łuku — budynek stoi wygięty w równowadze (bez tego wysoki element pełzał: megaramię 437 m przy promieniu
+// 120 m przechylało się ~2 m/s). Wynik dokłada `posModelu` (pozycje w prostym modelu — dane obrazu kawałków),
+// `katWiazan` (κ · x środka wiązania — kierunek projektowy sprężenia po łuku, `solver.pula.dopisz`) i `b0Luk`
+// (krzywizna spoczynkowa linii zginania osi x: solver z flagą `zginLuk` zgina od niej, nie od prostej — inaczej
+// element o promieniu ≤ 60 m rozsypywał się sam). Opcja `konce` = { xMin, xMax, szczelina }: kontakt węzłów końców
+// elementu przycięty do połowy szczeliny między elementami (`przytnijKontaktyKoncow`).
 import { KIND, MATERIAL_MIASTA } from './scena.js';
 import { KLASY_MIASTA } from './scenaMiasta.js';
-import { zbuduj, parametry, KIER, ND } from './budowa.js';
+import { zbuduj, parametry, KIER, ND, STRONA } from './budowa.js';
 
 /** Bok woksela miasta przy kamerze lotu (plan LOD: dx = 10 przy Atlasie — budynek 88 px, rama czytelna). */
 export const DX_SZABLONU = 10;
@@ -418,14 +426,46 @@ export function pocietaSiatka(o, kol, n, ijk) {
 }
 
 /**
+ * Gięcie punktu modelu po łuku — ten sam wzór co `wygnijPunkt` w `src/game/cityPlan/giecieBudynkow.js` (moduł renderu
+ * nie importuje gry; zgodność pilnuje `tests/wokseleBudynkiGiete.test.mjs`). Front x wzdłuż łuku na y = yF, y − yF w głąb.
+ */
+function wygnijWezel(x, y, kappa, yF, out) {
+  const k = Math.abs(kappa) < 1e-6 ? (kappa < 0 ? -1e-6 : 1e-6) : kappa;
+  const a = k * x, s = Math.sin(a), c = Math.cos(a), h = Math.sin(a / 2);
+  const d = y - yF;
+  out[0] = s / k - s * d;
+  out[1] = yF + (2 * h * h) / k + c * d;
+  return out;
+}
+
+/**
+ * KONTAKT KOŃCÓW ELEMENTU (pierzeja: sąsiednie elementy stoją `szczelina` od siebie): promień sfery kontaktu węzła
+ * `rk` nie sięga dalej niż do połowy szczeliny za koniec elementu (xMin, xMax — zasięg frontu w PROSTYM modelu),
+ * z gięciem — odległość do końca × skala wzdłuż frontu 1 − κ·(y − yF). Bez tego węzły końców dwóch obudzonych
+ * sąsiadów (4–5 m od końca, sfera 4,05–4,95) zachodziły na siebie i odpychały elementy przy pobudce. Najmniej 0,5.
+ * `pos` — pozycje w prostym modelu, `rk` zmieniany w miejscu.
+ */
+export function przytnijKontaktyKoncow(pos, n, rk, xMin, xMax, kappa = 0, yF = 0, szczelina = 0.3) {
+  for (let q = 0; q < n; q++) {
+    const x = pos[3 * q], y = pos[3 * q + 1];
+    const s = Math.max(0, 1 - kappa * (y - yF));
+    const lim = Math.max(0.5, s * Math.min(x - xMin, xMax - x) + szczelina / 2);
+    if (rk[q] > lim) rk[q] = lim;
+  }
+  return rk;
+}
+
+/**
  * Pełny szablon budynku: siatka modelu → mapa dachów → kolumny → układ → części (podest, wieże — ciągłe zakresy
- * węzłów) → wypiek `zbuduj` z materiałem miasta → bity ścian na brzegu pryzmatu → siatka modelu pocięta na kawałki
- * węzłów (gdy są normalne).
+ * węzłów) → wypiek `zbuduj` z materiałem miasta (budynek gięty: na pozycjach wygiętych) → bity ścian na brzegu
+ * pryzmatu → siatka modelu pocięta na kawałki węzłów (gdy są normalne).
  * o: { pozycje (Float32Array xyz modelu, Z w górę), indeksy (Uint32Array | Uint16Array | null), normalne, uv (do
  * kawałków), dx, g (grawitacja sceny, materiał skaluje się z nią), nakladka (parametry budowy ponad materiał miasta),
- * klucz (nazwa modelu), prog, uklad (UKLAD_SZABLONU), czesci (CZESCI_SZABLONU) }. Wynik: { klucz, dx, n, nx, ny, nz,
- * gx0, gy0, wys (kolumny — promień kursora po stronie CPU), w (wypiek: tablice na węzeł i wiązanie, stałe sceny),
- * czesci, kolCzesc, zewn (bity ścian brzegu pryzmatu), siatka (albo null), sieroty, czasMs }.
+ * klucz (nazwa modelu), prog, uklad (UKLAD_SZABLONU), czesci (CZESCI_SZABLONU), giecie ({ kappa, yF } — budynek gięty),
+ * konce ({ xMin, xMax, szczelina } — element pierzei) }. Wynik: { klucz, dx, n, nx, ny, nz, gx0, gy0, wys (kolumny —
+ * promień kursora po stronie CPU), w (wypiek: tablice na węzeł i wiązanie, stałe sceny; gięty — także `katWiazan`,
+ * `b0Luk`), posModelu (pozycje węzłów w prostym modelu), czesci, kolCzesc, zewn (bity ścian brzegu pryzmatu), siatka
+ * (albo null), sieroty, giecie, czasMs }. Kolumny, części, ijk i kolejność węzłów nie zależą od gięcia.
  */
 export function szablonBudynku(o) {
   const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
@@ -436,28 +476,62 @@ export function szablonBudynku(o) {
   const cz = czesciKolumn(kol, o.czesci ?? CZESCI_SZABLONU);
   const u = { ...u0, ...przestawCzesci(u0, kol, cz) };
   const klucz = o.klucz ?? 'model';
+  const kappa = o.giecie?.kappa ?? 0, yF = o.giecie?.yF ?? 0, giety = kappa !== 0;
+  let posW = u.pos;
+  if (giety) {
+    posW = new Float32Array(u.pos.length);
+    const t = [0, 0];
+    for (let q = 0; q < u.n; q++) {
+      wygnijWezel(u.pos[3 * q], u.pos[3 * q + 1], kappa, yF, t);
+      posW[3 * q] = t[0]; posW[3 * q + 1] = t[1]; posW[3 * q + 2] = u.pos[3 * q + 2];
+    }
+  }
   const scena = {
-    n: u.n, dx, pos: u.pos, kind: u.kind, ijk: u.ijk, grupa: new Uint8Array(u.n), vel0: null,
-    g: o.g ?? 400, gruntZ: 0, kotwice: true, kluczStatyki: `szablon:${klucz}:dx${dx}`,
+    n: u.n, dx, pos: posW, kind: u.kind, ijk: u.ijk, grupa: new Uint8Array(u.n), vel0: null,
+    g: o.g ?? 400, gruntZ: 0, kotwice: true, kluczStatyki: `szablon:${klucz}:dx${dx}${giety ? `:k${kappa}:yF${yF}` : ''}`,
     meta: { typ: 'miasto', dx, nz: Math.max(1, kol.nz), h: kol.nz * dx, budynki: [{ start: 0, n: u.n, klucz }], grupy: [{ nazwa: 'wieza', start: 0, n: u.n }] },
   };
   const par = parametry({ ...MATERIAL_MIASTA, klasy: KLASY_MIASTA, ...(o.nakladka ?? {}) });
   const w = zbuduj(scena, par);
+  if (giety) {
+    // kąt wiązania = κ · x środka (prosty model), krzywizna spoczynkowa linii osi x przez węzeł: |x_a + x_b − 2 x| na łuku
+    // o promieniu ρ = 1/κ − (y − yF) przy kroku dx — 2 |ρ| (1 − cos κ·dx)
+    const katWiazan = new Float32Array(STRONA * u.n), b0Luk = new Float32Array(u.n);
+    const c1 = 1 - Math.cos(kappa * dx);
+    for (let q = 0; q < u.n; q++) {
+      b0Luk[q] = 2 * Math.abs(1 / kappa - (u.pos[3 * q + 1] - yF)) * c1;
+      for (let d = 0; d < STRONA; d++) {
+        const j = w.nbr[STRONA * q + d];
+        if (j >= 0) katWiazan[STRONA * q + d] = kappa * 0.5 * (u.pos[3 * q] + u.pos[3 * j]);
+      }
+    }
+    w.katWiazan = katWiazan;
+    w.b0Luk = b0Luk;
+    // ŚCIŚNIĘTY TYŁ (κ > 0): węzły co drugą komórkę wzdłuż łuku (para spoza sąsiedztwa ijk, bez wyjątku kontaktu) stoją
+    // 2 · dx · s · sin(κ dx)/(κ dx) od siebie — przy s ≈ 0,46 (wieża `h` na łuku 42 m) ~9,3 m, a sfery kontaktu to do
+    // 9,9 m: budynek odpychał sam siebie i wybuchał. Sfera najwyżej s · dx · 0,99 − 0,05.
+    for (let q = 0; q < u.n; q++) {
+      const sq = 1 - kappa * (u.pos[3 * q + 1] - yF);
+      if (sq < 1) w.rk[q] = Math.min(w.rk[q], Math.max(0.5, sq * dx * 0.99 - 0.05));
+    }
+  }
+  if (o.konce) przytnijKontaktyKoncow(u.pos, u.n, w.rk, o.konce.xMin, o.konce.xMax, kappa, yF, o.konce.szczelina ?? 0.3);
   const zewn = bityPryzmatu(kol, u.ijk, u.n);
   const siatka = o.normalne ? pocietaSiatka(o, kol, u.n, u.ijk) : null;
   const t1 = typeof performance !== 'undefined' ? performance.now() : Date.now();
   return {
     klucz, dx, n: u.n, nx: kol.nx, ny: kol.ny, nz: kol.nz, gx0: kol.gx0, gy0: kol.gy0, wys: kol.wys, w,
-    czesci: u.czesci, kolCzesc: cz.kolCzesc, zewn, siatka, sieroty: u.sieroty, czasMs: t1 - t0,
+    posModelu: u.pos, czesci: u.czesci, kolCzesc: cz.kolCzesc, zewn, siatka, sieroty: u.sieroty,
+    giecie: giety ? { kappa, yF } : null, czasMs: t1 - t0,
   };
 }
 
 /** Bufory szablonu do przeniesienia między wątkami (postMessage, lista transfer). */
 export function buforySzablonu(sz) {
   const w = sz.w, out = new Set();
-  for (const k of ['pos', 'kind', 'ijk', 'grupa', 'nbr', 'R0', 'Ft', 'Fc', 'iT', 'iC', 'klasaW', 'iN0', 'aLos', 'rozlewW', 'szokW', 'kUd', 'bMax2W', 'rk', 'bezG', 'ziarnoW', 'flagi', 'L', 'F0', 'f0', 'maska', 'etyk', 'nieruchomy', 'lutKier', 'kruszTab', 'wa', 'wb', 'wd']) {
+  for (const k of ['pos', 'kind', 'ijk', 'grupa', 'nbr', 'R0', 'Ft', 'Fc', 'iT', 'iC', 'klasaW', 'iN0', 'aLos', 'rozlewW', 'szokW', 'kUd', 'bMax2W', 'rk', 'bezG', 'ziarnoW', 'flagi', 'L', 'F0', 'f0', 'maska', 'etyk', 'nieruchomy', 'lutKier', 'kruszTab', 'wa', 'wb', 'wd', 'katWiazan', 'b0Luk']) {
     if (w[k]?.buffer) out.add(w[k].buffer);
   }
-  for (const a of [sz.wys, sz.kolCzesc, sz.zewn, sz.siatka?.pos, sz.siatka?.nor, sz.siatka?.uv, sz.siatka?.wezel, sz.siatka?.maKawalek]) if (a?.buffer) out.add(a.buffer);
+  for (const a of [sz.wys, sz.kolCzesc, sz.zewn, sz.posModelu, sz.siatka?.pos, sz.siatka?.nor, sz.siatka?.uv, sz.siatka?.wezel, sz.siatka?.maKawalek]) if (a?.buffer) out.add(a.buffer);
   return [...out];
 }

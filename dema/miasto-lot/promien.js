@@ -12,6 +12,12 @@
 //    parę związaną po różnicy ijk — sąsiedni budynek nie może leżeć w ijk tuż obok),
 //  - WYPIERANIE z pełnej puli (taran z dopalaczem budzi kilkadziesiąt budynków na sekundę): kadr na gruncie, klasa
 //    wyparcia obudzonego budynku i wybór — najpierw to, czego zmiana nie widać.
+//  - BUDYNEK GIĘTY (element pierzei giętej `lz-pz-…`, zabudowa łukami; b.luk = true, b.kappa, b.yF — `giecieBudynkow.js`):
+//    układ modelu (kolumny, części szablonu) to PROSTY model, świat — model wygięty po łuku, obrócony i przesunięty (jak
+//    instancja w partii giętej). Przejście świat → model przez odgięcie (`doModelu`), model → świat przez gięcie
+//    (`zModelu`), promień kursora marszem po promieniu w świecie (w układzie modelu promień jest krzywą), pudła rzutu
+//    z wygiętego obrysu (`pudloRzutu`). Szablon wokseli wygięty liczy wątek budowy (`szablon.js`, opcja `giecie`).
+import { wygnijPunkt, odegnijZeSwiata, wygnijDoSwiata } from '../../src/game/cityPlan/giecieBudynkow.js';
 
 /** Bity ścian: 0 +x, 1 −x, 2 +y, 3 −y, 4 +z (wierzch kolumny). */
 export function bityZewnetrzne(sz) {
@@ -39,8 +45,9 @@ export function bityZewnetrzne(sz) {
   return bity;
 }
 
-/** Punkt świata → układ modelu budynku b ({ x, y, obrot }); wynik do `out` [x, y]. */
+/** Punkt świata → układ modelu budynku b ({ x, y, obrot }; gięty: luk, kappa, yF — odgięcie); wynik do `out` [x, y]. */
 export function doModelu(b, x, y, out) {
+  if (b.luk) return odegnijZeSwiata(x, y, b, out);
   const c = Math.cos(b.obrot), s = Math.sin(b.obrot);
   const ox = x - b.x, oy = y - b.y;
   out[0] = c * ox + s * oy;
@@ -48,13 +55,97 @@ export function doModelu(b, x, y, out) {
   return out;
 }
 
+/** Punkt układu modelu (mx, my) budynku b → świat (gięty: wygięcie po łuku); wynik do `out` [x, y]. */
+export function zModelu(b, mx, my, out) {
+  if (b.luk) return wygnijDoSwiata(mx, my, b, out);
+  const c = Math.cos(b.obrot), s = Math.sin(b.obrot);
+  out[0] = b.x + c * mx - s * my;
+  out[1] = b.y + s * mx + c * my;
+  return out;
+}
+
 const _l = [0, 0];
+const _w = [0, 0];
 
 /**
- * Promień (O, D) [świat; D jednostkowy albo nie] na kolumny szablonu `sz` budynku `b` ({ x, y, obrot }): najmniejsze t
- * ∈ [0, tMax] trafienia (ściana albo dach kolumny), albo Infinity.
+ * Pudło rzutu prostokąta [x0, x1] × [y0, y1] układu modelu budynku b w świecie: osie jak obrót budynku (cos, sin
+ * b.obrot), wynik { cx, cy, hx, hy } — środek w świecie i pół boków. Budynek gięty: najmniejszy prostokąt w osiach
+ * budynku z wygiętym obrysem (próbki brzegu co 1/8 boku + strzałka łuku między próbkami).
+ */
+export function pudloRzutu(b, x0, y0, x1, y1, out = { cx: 0, cy: 0, hx: 0, hy: 0 }) {
+  const c = Math.cos(b.obrot), s = Math.sin(b.obrot);
+  let mx = (x0 + x1) / 2, my = (y0 + y1) / 2, hx = (x1 - x0) / 2, hy = (y1 - y0) / 2;
+  if (b.luk) {
+    let ax = Infinity, ay = Infinity, bx = -Infinity, by = -Infinity;
+    const N = 8;
+    for (let k = 0; k <= N; k++) {
+      const x = x0 + ((x1 - x0) * k) / N;
+      for (const y of [y0, y1]) {
+        wygnijPunkt(x, y, b.kappa, b.yF, _w);
+        if (_w[0] < ax) ax = _w[0]; if (_w[0] > bx) bx = _w[0];
+        if (_w[1] < ay) ay = _w[1]; if (_w[1] > by) by = _w[1];
+      }
+    }
+    const strz = (Math.abs(b.kappa) * ((x1 - x0) / N) ** 2) / 8;
+    mx = (ax + bx) / 2; my = (ay + by) / 2; hx = (bx - ax) / 2 + strz; hy = (by - ay) / 2 + strz;
+  }
+  out.cx = b.x + c * mx - s * my;
+  out.cy = b.y + s * mx + c * my;
+  out.hx = hx; out.hy = hy;
+  return out;
+}
+const _pud = { cx: 0, cy: 0, hx: 0, hy: 0 };
+
+/**
+ * Promień (O, D) na budynek GIĘTY: w układzie modelu promień jest krzywą, więc marsz w świecie co ¼ dx w walcu (b.x, b.y,
+ * b.r) i warstwie z ∈ [0, nz · dx] — próbka pod dachem swojej kolumny (odgięta do układu modelu) kończy marsz, miejsce
+ * doprecyzowane połowieniem (12 kroków).
+ */
+function promienGiety(sz, b, O, D, tMax) {
+  const dx = sz.dx, zTop = sz.nz * dx;
+  const ox = O[0] - b.x, oy = O[1] - b.y;
+  const a = D[0] * D[0] + D[1] * D[1], bq = ox * D[0] + oy * D[1], cq = ox * ox + oy * oy - b.r * b.r;
+  let tA = 0, tB = tMax;
+  if (a < 1e-12) { if (cq > 0) return Infinity; } else {
+    const disc = bq * bq - a * cq;
+    if (disc < 0) return Infinity;
+    const sq = Math.sqrt(disc);
+    tA = Math.max(tA, (-bq - sq) / a); tB = Math.min(tB, (-bq + sq) / a);
+  }
+  if (Math.abs(D[2]) < 1e-12) { if (O[2] < 0 || O[2] > zTop) return Infinity; } else {
+    let t0 = -O[2] / D[2], t1 = (zTop - O[2]) / D[2];
+    if (t0 > t1) { const q = t0; t0 = t1; t1 = q; }
+    tA = Math.max(tA, t0); tB = Math.min(tB, t1);
+  }
+  if (!(tA <= tB)) return Infinity;
+  const pod = (t) => {
+    doModelu(b, O[0] + D[0] * t, O[1] + D[1] * t, _l);
+    const i = Math.floor((_l[0] - sz.gx0) / dx), j = Math.floor((_l[1] - sz.gy0) / dx);
+    if (i < 0 || j < 0 || i >= sz.nx || j >= sz.ny) return false;
+    return O[2] + D[2] * t < sz.wys[j * sz.nx + i] * dx;
+  };
+  if (pod(tA)) return tA;
+  const h = (0.25 * dx) / (Math.sqrt(a + D[2] * D[2]) || 1);
+  let t0 = tA;
+  for (let k = 0; k < 100000; k++) {
+    const t1 = Math.min(t0 + h, tB);
+    if (pod(t1)) {
+      let lo = t0, hi = t1;
+      for (let q = 0; q < 12; q++) { const m = (lo + hi) / 2; if (pod(m)) hi = m; else lo = m; }
+      return hi;
+    }
+    if (t1 >= tB) break;
+    t0 = t1;
+  }
+  return Infinity;
+}
+
+/**
+ * Promień (O, D) [świat; D jednostkowy albo nie] na kolumny szablonu `sz` budynku `b` ({ x, y, obrot }; gięty — r, luk,
+ * kappa, yF): najmniejsze t ∈ [0, tMax] trafienia (ściana albo dach kolumny), albo Infinity.
  */
 export function promienBudynku(sz, b, O, D, tMax = Infinity) {
+  if (b.luk) return promienGiety(sz, b, O, D, tMax);
   const dx = sz.dx;
   doModelu(b, O[0], O[1], _l);
   const lx = _l[0], ly = _l[1], lz = O[2];
@@ -111,11 +202,11 @@ export function wysokoscPod(sz, b, x, y) {
  */
 export function kolizjaKadluba(k, sz, b, m = 0) {
   if (k.z0 > sz.nz * sz.dx + m || k.z1 < -m) return false;
-  // środek rzutu budynku w świecie
-  const bxl = sz.gx0 + (sz.nx * sz.dx) / 2, byl = sz.gy0 + (sz.ny * sz.dx) / 2;
+  // środek rzutu budynku w świecie (gięty: pudło wygiętego rzutu w osiach budynku)
   const cb = Math.cos(b.obrot), sb = Math.sin(b.obrot);
-  const bx = b.x + cb * bxl - sb * byl, by = b.y + sb * bxl + cb * byl;
-  const bh = [(sz.nx * sz.dx) / 2 + m, (sz.ny * sz.dx) / 2 + m];
+  pudloRzutu(b, sz.gx0, sz.gy0, sz.gx0 + sz.nx * sz.dx, sz.gy0 + sz.ny * sz.dx, _pud);
+  const bx = _pud.cx, by = _pud.cy;
+  const bh = [_pud.hx + m, _pud.hy + m];
   const kh = [k.hx + m, k.hy + m];
   const ck = Math.cos(k.kurs), sk = Math.sin(k.kurs);
   const osie = [[ck, sk], [-sk, ck], [cb, sb], [-sb, cb]];

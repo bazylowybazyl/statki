@@ -8,7 +8,7 @@ import * as THREE from 'three/webgpu';
 import { uniform } from 'three/tsl';
 import {
   BOMBY, G_MIASTA, promienFrontu, czasFrontu, silaFali, wybierzDoSolvera, nowyPrzewrot, krokPrzewrotu, przewrotSkonczony,
-  zawiasProstokata, torBomby, punktToru,
+  zawiasProstokata, torBomby, punktToru, kulaZakrywa,
 } from '../dema/miasto-lot/bombyFala.js';
 import { parametryRakiety, stanRakiety, wystrzel, krokRakiety, los } from '../dema/miasto-lot/rakietyLot.js';
 import { danePolaSzumu, sortujOdTylu, utworzEfektyDymu } from '../dema/miasto-lot/efektyDymu.js';
@@ -68,6 +68,17 @@ test('siła fali: 1 przy brzegu wyparowania, maleje, 0 na granicy przewrotów i 
     let s0 = 2;
     for (let d = B.rPara; d <= B.rPrzewrot; d += 25) { const s = silaFali(d, B); assert.ok(s <= s0 && s >= 0 && s <= 1); s0 = s; }
   }
+});
+
+test('kula zakrywa pion budynku: oba końce (grunt i dach) w kuli; za szeroko, za wysoko albo kula nad gruntem — nie', () => {
+  // kula atomu w pełnym rozmiarze: R 305, środek 170 m nad gruntem — na gruncie sięga sqrt(305² − 170²) ≈ 253 m
+  assert.equal(kulaZakrywa(127, 160, 305, 170), true);
+  assert.equal(kulaZakrywa(0, 470, 305, 170), true);
+  assert.equal(kulaZakrywa(0, 480, 305, 170), false);           // dach nad kulą
+  assert.equal(kulaZakrywa(250, 20, 305, 170), true);
+  assert.equal(kulaZakrywa(256, 20, 305, 170), false);          // brzeg rzutu poza śladem kuli na gruncie
+  assert.equal(kulaZakrywa(10, 30, 160, 170), false);           // kula jeszcze nie sięga gruntu
+  assert.equal(kulaZakrywa(100, 60, 250, 0), true);             // kula plazmy na gruncie
 });
 
 test('wybór do solvera: tylko w kadrze, z szablonem, od najbliższych, w budżecie węzłów, powtarzalny', () => {
@@ -323,7 +334,7 @@ test('bomby: pełny przebieg atomu i plazmy (40 s) na atrapie zniszczeń — fal
     katalog.push({ id: i, i, plik: 'lz-x', x, y, obrot: (i % 7) * 0.3, r: 35, h: 160, stan: 'spi' });
   }
   const miasto = { uklad: { pozycje }, modele: new Map([['lz-x', { geo, material }]]), ukryj() {} };
-  const liczniki = { pierscienie: 0, kolejka: 0, kula: 0 };
+  const liczniki = { pierscienie: 0, kolejka: 0, kula: 0, czeka: 0 };
   // atrapa `zniszczenia.falaWybuchu / falaBudynku / kulaWybuchu`: pierścień, budżet węzłów, solver z wybranych
   const zn = {
     katalog, szablony: new Map([['lz-x', { w: { n: 4000 } }]]), ZNISZCZENIA: { pojemnosc: 262144, pula: { maxKolumn: 90 } },
@@ -331,18 +342,26 @@ test('bomby: pełny przebieg atomu i plazmy (40 s) na atrapie zniszczeń — fal
     falaWybuchu(a, out) {
       for (const k of ['para', 'solver', 'dalekie', 'wyciecie']) out[k].length = 0;
       if (out.kolejka) out.kolejka.length = 0;
+      out.czeka = 0;
       liczniki.pierscienie++;
       let budzet = a.maxWezly ?? Infinity;
+      // jak `falaKandydat`: odłożone wyparowanie (`paraStan` 2 — bez znacznika fali), wyparowanie, solver w budżecie, reszta
+      const kandydat = (b, d) => {
+        const para = a.paraStan ? a.paraStan(b, d) : d < a.rPara ? 1 : 0;
+        if (para === 2) { out.czeka++; liczniki.czeka++; return; }
+        b.fala = a.id;
+        if (para === 1) { b.stan = 'zgaszony'; out.para.push(b); return; }
+        if (a.doSolvera(b)) {
+          if (4000 > budzet && out.kolejka) { out.kolejka.push(b); return; }
+          budzet -= 4000; b.stan = 'zyje'; out.solver.push(b);
+        } else { b.stan = 'zgaszony'; out.dalekie.push(b); }
+      };
       for (const b of katalog) {
         if (b.fala === a.id || b.stan !== 'spi') continue;
         const d = Math.hypot(b.x - a.x, b.y - a.y), dF = Math.max(0, d - 0.5 * b.r);
-        if (dF < a.rOd || dF >= a.rDo) continue;
-        b.fala = a.id;
-        if (d < a.rPara) { b.stan = 'zgaszony'; out.para.push(b); continue; }
-        if (a.doSolvera(b)) {
-          if (4000 > budzet && out.kolejka) { out.kolejka.push(b); continue; }
-          budzet -= 4000; b.stan = 'zyje'; out.solver.push(b);
-        } else { b.stan = 'zgaszony'; out.dalekie.push(b); }
+        if (dF < a.rOd) { if (a.paraStan && a.rCzeka > 0 && d <= a.rCzeka + b.r) kandydat(b, d); continue; }
+        if (dF >= a.rDo) continue;
+        kandydat(b, d);
       }
       return out;
     },
@@ -379,6 +398,13 @@ test('bomby: pełny przebieg atomu i plazmy (40 s) na atrapie zniszczeń — fal
     assert.equal(st.aktywne, 0, `${rodzaj}: bomba skończona (kolejka pusta)`);
     assert.ok(swiatloMaks > 0 && obraz.swiatlo.intensity === 0, `${rodzaj}: światło wybuchu zapalone i zgaszone`);
     assert.ok(maxKleby > 50 && maxKleby <= 4096, `${rodzaj}: kłęby ${maxKleby}`);
+    if (rodzaj === 'atom') {
+      // cztery budynki najbliżej epicentrum (rzut do 127 m, 160 m wysokości) kula ognia zakrywa całe — wyparowują,
+      // a fala dochodzi do nich wcześniej, niż kula urośnie (czekają)
+      assert.equal(st.para, 4, 'atom: wyparowane pod kulą');
+      assert.ok(liczniki.czeka > 0, 'atom: budynki pod kulą czekały na kulę');
+      assert.equal(katalog.filter((b) => Math.hypot(b.x, b.y) < 110 && b.stan !== 'zgaszony').length, 0);
+    }
     const ruszone = katalog.filter((b) => b.stan !== 'spi').length;
     const zasieg = katalog.filter((b) => Math.hypot(b.x, b.y) - 17.5 < (rodzaj === 'atom' ? 1450 : 950)).length;
     assert.ok(ruszone >= zasieg * 0.95, `${rodzaj}: fala ruszyła ${ruszone} z ${zasieg} budynków w zasięgu`);
