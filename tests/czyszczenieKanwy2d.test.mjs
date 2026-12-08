@@ -53,7 +53,9 @@ test('Osa: lekka rakieta (`bulletRocket`) — ścieżka pocisku zamiast rocketSy
 test('naprowadzanie w pętli pocisków nie zależy od ścieżki rysunku: lekka rakieta zawsze jak dawniej (zapas celu z namiaru)', () => {
   const step = sliceFunction(html, 'function bulletsAndCollisionsStep(dt, emitTrails = true, trailDt = dt) {');
   assert.match(step, /const lightHoming = b\.bulletRocket === true \|\| !threeVisual;/);
-  const iLight = step.indexOf("if (lightHoming && (b.type === 'rocket' || b.type === 'torpedo') && b.homingDelay <= 0) {");
+  // rakieta maszyny z rozgrywką 3D (`missile3D`, myśliwce 3D) naprowadza się w 3D — poza obiema gałęziami 2D
+  assert.match(step, /const missile3D = b\.z3 === true && b\.type === 'rocket';/);
+  const iLight = step.indexOf("if (lightHoming && (b.type === 'rocket' || b.type === 'torpedo') && b.homingDelay <= 0 && !missile3D) {");
   const iThree = step.indexOf("if (!lightHoming && (b.type === 'torpedo' || b.type === 'rocket') && b.homingDelay <= 0 && b.turnRate > 0");
   assert.ok(iLight > 0 && iThree > iLight, 'dwie gałęzie naprowadzania, wykluczające się');
   const light = step.slice(iLight, iThree);

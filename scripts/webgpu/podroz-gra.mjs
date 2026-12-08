@@ -71,7 +71,9 @@ const out = resolve(repo, args.out || '.tmp/podroz', tag);
 const TARGET = String(args.cel || 'alfa-centauri');
 mkdirSync(out, { recursive: true });
 const INJECT = readFileSync(join(repo, 'scripts/webgpu/harness-strona.js'), 'utf8');
-const IGNORE = /favicon|powerPreference|\[vite\]|DevTools|Unable to decode audio|AudioSys/;
+// dziennik kolejki rozgrzewki workera (`[render.worker] rozgrzewka (…)`) wymienia grupy po nazwie — „dysze SIDE (WebGPU)”
+// pasowało do wzorca błędów WebGPU z `wspolne.mjs`, choć to zwykły log
+const IGNORE = /favicon|powerPreference|\[vite\]|DevTools|Unable to decode audio|AudioSys|\[render\.worker\] rozgrzewka \(/;
 const CISZA = Number(args.cisza ?? 20);
 const LIMIT = Number(args.limit ?? 30);
 const STEP_LIMIT = Math.max(10, Number(args.limitKroku ?? 90)) * 1000;
