@@ -28,9 +28,14 @@ test('fighter squadron catalog exposes distinct flight stats and weapons', () =>
   const strike = getFighterSquadronDef('strike');
 
   assert.equal(getDefaultFighterSquadronId(), 'multirole');
-  assert.equal(interceptor.weaponId, 'laser_pd_mk1');
-  assert.equal(multirole.weaponId, 'ciws_mk1');
-  assert.equal(strike.weaponId, 'ciws_mk2');
+  // Własna broń maszyn (przebudowa uzbrojenia 2026-12-03) — nie CIWS i laser PD okrętów, nie wyrzutnie okrętowe.
+  assert.equal(interceptor.weaponId, 'fighter_laser');
+  assert.equal(multirole.weaponId, 'fighter_cannon');
+  assert.equal(strike.weaponId, 'fighter_cannon_heavy');
+  assert.equal(interceptor.missileId, 'fighter_missile');
+  assert.equal(multirole.missileId, 'fighter_missile');
+  assert.equal(strike.missileId, 'fighter_rocket');
+  assert.equal(getFighterSquadronDef('gunship').missileId, 'fighter_missile');
 
   assert.ok(interceptor.maxSpeed > multirole.maxSpeed);
   assert.ok(interceptor.turn > multirole.turn);

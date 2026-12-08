@@ -62,7 +62,8 @@ test('pętla pocisków czyta listę kroku zamiast wszystkich stacji (platformy m
 
 test('pocisk sprawdza skałę olbrzyma tylko przy gotowej siatce, bez starego pola', () => {
   const step = sliceFunction(html, 'function bulletsAndCollisionsStep(dt, emitTrails = true, trailDt = dt) {');
-  assert.match(step, /!hitNPC && beltWorld && beltWorld\.giants\.readyCount > 0 && beltWorld\.pointBlocked\(b\.x, b\.y\)/);
+  // myśliwce 3D (E4): pocisk 3D nad / pod pasem świata (`above3D`) mija skałę
+  assert.match(step, /!hitNPC && (?:!above3D && )?beltWorld && beltWorld\.giants\.readyCount > 0 && beltWorld\.pointBlocked\(b\.x, b\.y\)/);
   assert.doesNotMatch(step, /asteroidField/);
 });
 

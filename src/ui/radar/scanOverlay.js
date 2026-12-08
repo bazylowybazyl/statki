@@ -102,7 +102,7 @@ export function createScanOverlay() {
     },
     get count() { return states.size; },
     /**
-     * view: { W, H, time, ship, project(x, y, out), circle?(x, y, r) → { x, y, r, ys } | null (kamera ortho; ys — skala pionowa płaszczyzny, cos pochylenia),
+     * view: { W, H, time, ship, project(x, y, out, z?), poseOf?(entity) → { x, y, z } | null (myśliwiec na wysokości), circle?(x, y, r) → { x, y, r, ys } | null (kamera ortho; ys — skala pionowa płaszczyzny, cos pochylenia),
      *   halfExtents(entity, out), describe(entity) → { title, sub }, trackNo(entity), hidden(entity),
      *   ownLabel(entity) — byt ma własny podpis (cel misji), blockedRects — panele HUD }
      */
@@ -199,9 +199,13 @@ export function createScanOverlay() {
           states.delete(entity);
           continue;
         }
-        const pos = entity.pos && !Number.isFinite(entity.x) ? entity.pos : entity;
+        let pos = entity.pos && !Number.isFinite(entity.x) ? entity.pos : entity;
+        // myśliwiec 3D (E5): poza obrazu z wysokością (`view.poseOf` → { x, y, z } albo null — okręty po staremu)
+        const pose = view.poseOf ? view.poseOf(entity) : null;
+        const pz = pose !== null ? pose.z : 0;
+        if (pose !== null) pos = pose;
         if (!Number.isFinite(pos.x) || !Number.isFinite(pos.y)) continue;
-        view.project(pos.x, pos.y, p);
+        view.project(pos.x, pos.y, p, pz);
         if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) continue;
         const e = entryFor(used++);
         e.st = st;
@@ -253,7 +257,7 @@ export function createScanOverlay() {
           view.halfExtents?.(entity, ext);
           let x0 = Infinity; let y0 = Infinity; let x1 = -Infinity; let y1 = -Infinity;
           for (let i = 0; i < 4; i++) {
-            view.project(pos.x + ((i & 1) ? ext.hx : -ext.hx), pos.y + ((i & 2) ? ext.hy : -ext.hy), p);
+            view.project(pos.x + ((i & 1) ? ext.hx : -ext.hx), pos.y + ((i & 2) ? ext.hy : -ext.hy), p, pz);
             if (p.depth <= 0 || !Number.isFinite(p.x) || !Number.isFinite(p.y)) continue;
             if (p.x < x0) x0 = p.x; if (p.y < y0) y0 = p.y;
             if (p.x > x1) x1 = p.x; if (p.y > y1) y1 = p.y;

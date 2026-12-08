@@ -26,7 +26,7 @@ if (isWorker) {
     renderMode: 'msg', ticks: 0, waits: 0, abandoned: 0, rendered: 0, msgRenders: 0, msgLagSum: 0, msgN: 0,
     descriptors: [], topologies: [], coreDescs: new Map(), stationDescs: [], resources: [],
     dict: { values: [], value(c) { return c >= 0 ? this.values[c] : undefined; } },
-    cam: { x: 0, y: 0, zoom: 1, roll: 0, tilt: 0 }, cull: { x: 0, y: 0, halfW: 0, halfH: 0, drawHalfW: 0, drawHalfH: 0 },
+    cam: { x: 0, y: 0, zoom: 1, roll: 0, tilt: 0, mode: 'classic', position: { x: 0, y: 0, z: 0 }, quaternion: { x: 0, y: 0, z: 0, w: 1 }, fov: 0, near: 0, far: 0, viewDistance: 0 }, cull: { x: 0, y: 0, halfW: 0, halfH: 0, drawHalfW: 0, drawHalfH: 0 },
     sun: { x: 0, y: 0, r: 0 }, frames: 0, errors: 0,
     // strumień rozkazów (RW-40b): czytelnik pierścienia strony, pociski-lustra po slocie (SHOTS)
     cmd: null, cmdBuf: null, evFrame: -1, pageEv: new Float64Array(64).fill(-1), shots: [], shotList: [],
@@ -178,6 +178,9 @@ if (isWorker) {
     // drony zwiadowcze: blok `spotter` → korpusy i światła (import rejestruje rozgrzewkę)
     st.spotterMods = { blk: await import('./blocks/spotterDroneBlock.js'), shared: (await import('../3d/spotterDrone/spotterDrones3D.js')).sharedSpotterDrones3D };
     st.spotterFrame = st.spotterMods.blk.createSpotterDroneFrame();
+    // myśliwce 3D (E2): blok `fighters` → partie maszyn na rodzaj i bomby (import rejestruje rozgrzewkę)
+    st.fighterMods = { blk: await import('./blocks/fighterBlock.js'), shared: (await import('../3d/fighters/fighters3D.js')).sharedFighters3D };
+    st.fighterFrame = st.fighterMods.blk.createFighterFrame();
     // górnicy i złomiarze NPC w bańce (E24): blok `trafficWork` → drony i lasery w pasie, palniki, iskry, wiązka holu
     // (import rejestruje rozgrzewkę wiązek)
     st.workMods = { blk: await import('./blocks/trafficWorkBlock.js'), view: (await import('../3d/trafficWork3D.js')).TrafficWork3D };
@@ -968,6 +971,34 @@ if (isWorker) {
     const cam = st.cam;
     cam.x = h[H.CAM_X]; cam.y = h[H.CAM_Y]; cam.zoom = h[H.CAM_ZOOM]; cam.roll = h[H.CAM_ROLL] || 0;   // obrót kadru (hipercruise — viewRoll.js)
     cam.tilt = h[H.CAM_TILT] || 0;   // pochylenie kamery (prototyp `?izo=` — viewRoll.js)
+    // KAMERA 3D (free3d — kamery Shift+K, kamera fabuły, kamera pilota myśliwca): poza perspektywy z HEAD strony
+    // (snapshotPack: CAM_MODE, CAM_POS / Q / FOV…). Core3D.syncCamera i moduły pytające isFreePerspectiveCamera
+    // (początek sceny, mostki, myśliwce, pył) biorą ją z tego samego obiektu kamery co w trybie off. Bez tego worker
+    // rysował kamerę 3D jako widok z góry (bez pochylenia), a HUD strony rzutował w perspektywie.
+    const free3d = h[H.CAM_MODE] === 1;
+    if (free3d) {
+      cam.mode = 'free3d';
+      const cp = cam.position, cq = cam.quaternion;
+      cp.x = h[H.CAM_POS_X]; cp.y = h[H.CAM_POS_Y]; cp.z = h[H.CAM_POS_Z];
+      cq.x = h[H.CAM_QX]; cq.y = h[H.CAM_QY]; cq.z = h[H.CAM_QZ]; cq.w = h[H.CAM_QW];
+      cam.fov = h[H.CAM_FOV]; cam.near = h[H.CAM_NEAR]; cam.far = h[H.CAM_FAR]; cam.viewDistance = h[H.CAM_VIEW_DIST];
+      // px ekranu na j. świata w punkcie płaszczyzny gry (LOD modeli i wież w perspektywie — jak shipModel3DZoomAt strony)
+      const z3 = st.zoom3d || (st.zoom3d = { ex: 0, ey: 0, ez: 0, fx: 0, fy: 0, fz: -1, focal: 1, near: 1 });
+      z3.ex = cp.x; z3.ey = cp.y; z3.ez = cp.z;
+      // przód kamery = −Z obrócone kwaternionem
+      z3.fx = -2 * (cq.x * cq.z + cq.w * cq.y);
+      z3.fy = -2 * (cq.y * cq.z - cq.w * cq.x);
+      z3.fz = -(1 - 2 * (cq.x * cq.x + cq.y * cq.y));
+      const fovRad = Math.max(1, Math.min(170, Number(cam.fov) || 58)) * Math.PI / 180;
+      z3.focal = (st.Core3D.height || 1080) * 0.5 / Math.tan(fovRad * 0.5);
+      z3.near = Math.max(0.01, Number(cam.near) || 1);
+      if (!st.zoomAt3d) {
+        st.zoomAt3d = (x, y) => {
+          const depth = (x - z3.ex) * z3.fx + (-y - z3.ey) * z3.fy + (0 - z3.ez) * z3.fz;
+          return depth > z3.near ? z3.focal / depth : 0;
+        };
+      }
+    } else if (cam.mode !== 'classic') cam.mode = 'classic';
     // kamera gry BEZ wstrząsu jako `RenderWorld.camera` workera (strona: window.camera; getter fasady czyta globalThis):
     // LOD strug MAIN za kadrem (prepareMainLod liczy ruch kadru z tej kamery — bez niej worker nie ciął strug nigdy),
     // kierunek słońca odłamków (hullDebris3D), tempo pasm olbrzymów gazowych (gasGiantAtmosphere) — jak w trybie off
@@ -975,6 +1006,9 @@ if (isWorker) {
     const cns = st.camNs || (st.camNs = { x: 0, y: 0, zoom: 1, roll: 0, tilt: 0 });
     cns.x = h[H.CAMNS_X]; cns.y = h[H.CAMNS_Y]; cns.zoom = h[H.CAMNS_ZOOM]; cns.roll = h[H.CAMNS_ROLL] || 0; cns.tilt = h[H.CAMNS_TILT] || 0;
     globalThis.camera = cns;
+    // Kamera „bez wstrząsu” dla modułów (niebo i planety, warp, pył): w kamerze 3D strona podaje im TEN SAM obiekt co
+    // rendererowi (render(): camNoShake = kamera free3d) — z samym x / y / zoom moduły brały kamerę z góry: płaskie
+    // niebo i gwiazdy zostawały jako „podłoga” pod horyzontem, planety i pył szły rzutem z góry.
     const c = st.cull;
     c.x = h[H.CULL_X]; c.y = h[H.CULL_Y]; c.halfW = h[H.CULL_HALF_W]; c.halfH = h[H.CULL_HALF_H];
     c.drawHalfW = h[H.CULL_DRAW_HALF_W]; c.drawHalfH = h[H.CULL_DRAW_HALF_H];
@@ -1004,7 +1038,7 @@ if (isWorker) {
       // czas; bez zegara — dt klatki „Nurtu” tej strony
       const pageDt = Number.isFinite(mir.frame.dt) ? mir.frame.dt : dt;
       wf.dt = st.mods.warpWorld.warpFxDt(st.warpFxClock, st.warpMir.fxClock, pageDt);
-      wf.cam = cns; wf.camShake = cam; wf.camFollow = mir.frame.camFollow;
+      wf.cam = free3d ? cam : cns; wf.camShake = cam; wf.camFollow = mir.frame.camFollow;
       // kotwica kadru skoku (DECYZJE M3) — jak `o.anchorSX / SY` klatki „Nurtu” strony
       wf.anchorSX = st.warpMir.anchorSX; wf.anchorSY = st.warpMir.anchorSY;
       // oś β soczewki świata (warpLensPhase.js) — rekord strony gry z migawki (jak `o.lensPhase` klatki „Nurtu” w off)
@@ -1016,7 +1050,7 @@ if (isWorker) {
       const cns = st.camNs || (st.camNs = { x: 0, y: 0, zoom: 1 });
       cns.x = h[H.CAMNS_X]; cns.y = h[H.CAMNS_Y]; cns.zoom = h[H.CAMNS_ZOOM]; cns.roll = h[H.CAMNS_ROLL] || 0; cns.tilt = h[H.CAMNS_TILT] || 0;
       if (globalThis.setSkyZone) globalThis.setSkyZone(st.skyZone || null);
-      globalThis.updatePlanets3D(h[H.FRAME_DT], cns);
+      globalThis.updatePlanets3D(h[H.FRAME_DT], free3d ? cam : cns);
     } } catch (e) { modFail('planety', e); }
     try { if (st.haloRings && v.blocks.ring && v.blocks.ring.f64) {
       const mir = st.mods.ringBlockMod.applyRingBlock(v.blocks.ring, st.dict, st.ringMirror);
@@ -1068,7 +1102,7 @@ if (isWorker) {
     try { if (st.czujniki) st.czujniki.submit(st.czujnikiBlk.czujnikiInputOf(v)); } catch (e) { modFail('czujniki', e); }
     try { if (st.dust) {
       const cns = st.camNs || (st.camNs = { x: h[H.CAMNS_X], y: h[H.CAMNS_Y], zoom: h[H.CAMNS_ZOOM], roll: h[H.CAMNS_ROLL] || 0, tilt: h[H.CAMNS_TILT] || 0 });
-      st.dust.frame(dt, cns, null, st.dustOn !== false);
+      st.dust.frame(dt, free3d ? cam : cns, null, st.dustOn !== false);
     } } catch (e) { modFail('pył', e); }
     try { stations.updateStations3D(rm.stations); } catch (e) { modFail('stacje', e); }
     try {
@@ -1150,6 +1184,14 @@ if (isWorker) {
         st.spotterMods.shared().update(fr, cam, st.sun, h[H.VFX_TIME], st.Core3D.width || 1920, st.Core3D.height || 1080);
       }
     } catch (e) { modFail('drony zwiadowcze', e); }
+    // myśliwce 3D (E2): maszyny i bomby lotnicze (mgła, soczewka, maskowanie i kadr — rozstrzygnięte przez grę)
+    try {
+      const fblk = v.blocks.fighters;
+      if (fblk && fblk.f64 && st.fighterMods) {
+        const fr = st.fighterMods.blk.applyFighterBlock(fblk, st.fighterFrame);
+        st.fighterMods.shared().update(fr, cam, st.sun);
+      }
+    } catch (e) { modFail('myśliwce 3D', e); }
     // górnicy i złomiarze NPC (E24): przed Core3D.render — pas rysuje drony i lasery w swoim kroku efektów
     try {
       const wblk = v.blocks.trafficWork;
@@ -1188,7 +1230,11 @@ if (isWorker) {
     } } catch (e) { modFail('bitwa w głębi', e); }
     try { if (worldBodiesOn) st.wbMods.w3d.syncWorldBodies3D(); } catch (e) { modFail('ciała świata', e); }
     if (!st.turrets) st.turrets = { recordsFor: (e) => { const a = st.turByEnt.get(e); return a && a.length ? a : null; } };
-    try { models.syncShipModels3D({ entities: rm.lists[L.SEEN_COLD], poseOf: st.playerPoseOf, turrets: st.turrets, inView: null, zoom: cam.zoom, zoomAt: null, dt }); } catch (e) { modFail('modele 3D', e); }
+    // kamera 3D: modele z prawdziwą głębią (bez ściśniętej warstwy widoku z góry) i LOD z rzutu perspektywy — jak strona
+    try {
+      models.setShipModels3DView(free3d);
+      models.syncShipModels3D({ entities: rm.lists[L.SEEN_COLD], poseOf: st.playerPoseOf, turrets: st.turrets, inView: null, zoom: cam.zoom, zoomAt: free3d ? st.zoomAt3d : null, dt });
+    } catch (e) { modFail('modele 3D', e); }
     try { const rs = st.repairSync; rs.dt = dt; rs.zoom = cam.zoom; rs.time = h[H.SIM_RENDER]; st.repairMods.drones.syncRepairDrones3D(rs); } catch (e) { modFail('drony 3D', e); }
     // poza renderu gracza (jak strona: window.__interpShipPose) — bez niej tarcza gracza drżała w ruchu
     try { shields.updateShields3D(dt, rm.lists[L.SEEN], st.players.playerPose); } catch (e) { modFail('tarcze', e); }

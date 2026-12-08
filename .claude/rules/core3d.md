@@ -177,7 +177,9 @@ paths:
   2026-12-03 — oś dzwonu modelu, kwad do kamery, głębia w warstwie kadłuba: reguła `silniki`), soczewka świata i warp
   „Nurt” (poza soczewką bańki na mgławicy), gwiazdy (paralaksa ekranowa; pył kosmiczny i pył gazu znają pochylenie od
   etapu 3 audytu efektów — reguły `pyl-kosmiczny`, `gaz-przestrzeni`), tarcze ciał w masce (`_resolveShaftDiscs`), `Core3D.viewZoom`
-  (jedna liczba), resztki kanwy 2D (myśliwce, bomby, rakieta Osa, liny holownicze — `docs/PLAN-czyszczenie-po-2d.md`).
+  (jedna liczba), resztki kanwy 2D (rakieta Osa, liny holownicze — `docs/PLAN-czyszczenie-po-2d.md`; myśliwce i bomby
+  lotnicze są bryłami 3D w Core3D — `src/3d/fighters/`, reguła `mysliwce`, „OBRAZ 3D”; dawny sprite kanwy tylko za
+  `?mysliwce2d=1`).
   Warstwa efektów pod pochyleniem — audyt z miejscami i kolejnością poprawek: `docs/AUDYT-efekty-kamera-pochylona-2026-12-03.md`
   (marsz gazu wybuchów i plazmy warpa z pionowym promieniem, wysokość lufy tylko przy `view3D`, lampki gotowości wież,
   dwie płaszczyzny gazu przestrzeni, „z warstwy” efektów jako przesunięcie w kadrze, osie dysz MAIN / SIDE).

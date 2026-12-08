@@ -91,7 +91,9 @@ export const MUZZLE_WORDS = 6 + ENT_WORDS; // znaleziona (0/1), x, y, kąt, skal
 export const SHOT = Object.freeze({
   KIND: 0, WEAPON: 1, SHOOTER: 2, X: 4, Y: 5, IS_BEAM: 6, BEAM_MODE: 7, DIR_X: 8, DIR_Y: 9,
   HAS_BEAM: 10, B_KIND: 11, B_MODE: 12, B_SX: 13, B_SY: 14, B_EX: 15, B_EY: 16, B_WIDTH: 17, B_HIT: 18,
-  B_NX: 20, B_NY: 21, B_UID: 22, MUZZLE: 23, WORDS: 23 + MUZZLE_WORDS
+  B_NX: 20, B_NY: 21, B_UID: 22, MUZZLE: 23,
+  // Myśliwce 3D (E4): wysokość początku i końca wiązki impulsowej (laser PD do maszyny w powietrzu, laser myśliwca).
+  B_SZ: 23 + MUZZLE_WORDS, B_EZ: 24 + MUZZLE_WORDS, WORDS: 25 + MUZZLE_WORDS
 });
 // Pocisk w rekordzie (pola, które receptury czytają przy zdarzeniu) — blok BULLET.
 export const BULLET = Object.freeze({
@@ -125,7 +127,9 @@ export const CHARGE = Object.freeze({
   WEAPON: 0, X: 1, Y: 2, ANGLE: 3, SCALE: 4, U: 5, DT: 6, KEY: 7, HAS_CARRIER: 9, CARRIER: 10, WORDS: 10 + CARRIER_WORDS
 });
 export const PD_LASER = Object.freeze({
-  WEAPON: 0, X0: 1, Y0: 2, X1: 3, Y1: 4, SHOOTER: 5, TARGET: 7, MUZZLE: 9, WORDS: 9 + MUZZLE_WORDS
+  WEAPON: 0, X0: 1, Y0: 2, X1: 3, Y1: 4, SHOOTER: 5, TARGET: 7, MUZZLE: 9,
+  // Myśliwce 3D (E4): wysokość wylotu i końca impulsu (cel w powietrzu — maszyna, torpeda lotnicza).
+  Z0: 9 + MUZZLE_WORDS, Z1: 10 + MUZZLE_WORDS, WORDS: 11 + MUZZLE_WORDS
 });
 export const HEX = Object.freeze({
   // HEX_CHARGE: x, y, dirX, dirY, dt, u, index, nośnik
@@ -343,9 +347,11 @@ export class RenderCommandWriter {
       d[o + S.B_WIDTH] = Number(beam.width);
       this._ent(d, o + S.B_HIT, beam.hitEntity);
       d[o + S.B_NX] = Number(beam.nx); d[o + S.B_NY] = Number(beam.ny);
+      d[o + S.B_SZ] = Number(beam.startZ) || 0; d[o + S.B_EZ] = Number(beam.endZ) || 0;
     } else {
       d[o + S.B_SX] = d[o + S.B_SY] = d[o + S.B_EX] = d[o + S.B_EY] = d[o + S.B_WIDTH] = 0;
       d[o + S.B_HIT] = -1; d[o + S.B_HIT + 1] = 0; d[o + S.B_NX] = d[o + S.B_NY] = 0;
+      d[o + S.B_SZ] = d[o + S.B_EZ] = 0;
     }
     // Wylot: impuls / PD — z początku wiązki, strzał — z punktu strzału (jak dawny efekt wylotu WeaponFx).
     const isBeam = !!(beam && detail.isBeam);
@@ -377,14 +383,15 @@ export class RenderCommandWriter {
     this._commit();
   }
 
-  /** Laser PD gracza: impuls od (x0, y0) do (x1, y1), cel (null — rakieta); lufa rozwiązana tutaj. */
-  pdLaser(weaponId, x0, y0, x1, y1, shooter, target) {
+  /** Laser PD gracza: impuls od (x0, y0, z0) do (x1, y1, z1), cel (null — rakieta); lufa rozwiązana tutaj. */
+  pdLaser(weaponId, x0, y0, x1, y1, shooter, target, z0 = 0, z1 = 0) {
     const P = PD_LASER;
     const wid = this.str(weaponId);
     const o = this._begin(RC.PD_LASER, P.WORDS);
     const d = this.ring.data;
     d[o + P.WEAPON] = wid;
     d[o + P.X0] = x0; d[o + P.Y0] = y0; d[o + P.X1] = x1; d[o + P.Y1] = y1;
+    d[o + P.Z0] = Number(z0) || 0; d[o + P.Z1] = Number(z1) || 0;
     this._ent(d, o + P.SHOOTER, shooter);
     this._ent(d, o + P.TARGET, target);
     this._muzzle(d, o + P.MUZZLE, weaponId, x0, y0, shooter, true);

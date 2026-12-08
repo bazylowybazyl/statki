@@ -20,6 +20,7 @@ import { getWreckIndex, wreckLowerBound } from './aiWreckIndex.js';
 import { staticRouteAim } from './staticRoutes.js';
 import { npcHasEngineBurst, stepNpcShipSystem } from './npcShipSystem.js';
 import { modifierFireRate, weaponRangeFor } from '../game/shipModifiers.js';
+import { craftZ, flatShotReaches, WEAPONS3D_STATS } from '../game/weapons3D.js';
 import {
   flightSpeedLimit,
   flightTurnTime,
@@ -1721,6 +1722,20 @@ function stepNpcWeaponCharge(npc, weapon, aimErr, dt) {
   return res === CHARGE_FIRE;
 }
 
+// BROŃ W 3D (myśliwce 3D, E4 — src/game/weapons3D.js): obrona punktowa i flak liczą zasięg do celu w powietrzu
+// (maszyna, torpeda lotnicza) w 3D; broń płaska (działa, wiązki okrętów) nie wybiera maszyny, której płaski pocisk
+// nie sięga (|z| > promień) — inaczej wieże marnują ogień. Rakiety i torpedy okrętów zostają 2D (zapalnik 2D).
+// `?mysliwcePlasko=1` (FighterAITune.flat): z = 0 wszędzie — wybór celów bit w bit jak przed E4.
+function weapons3DOn() {
+  return !(typeof window !== 'undefined' && window.FighterAITune && window.FighterAITune.flat === true);
+}
+/** Rodzaj broni wobec maszyn w powietrzu: 1 — przeciwlotnicza (PD, flak: zasięg 3D), 2 — rakieta / torpeda (2D), 0 — płaska. */
+function weaponAirClass(weapon) {
+  if (weapon.pd || weapon.def?.category === 'flak') return 1;
+  const cat = weapon.def?.category;
+  return (cat === 'rocket' || cat === 'torpedo') ? 2 : 0;
+}
+
 // Eksport dla testów (tests/pointDefenseTargeting.test.mjs); gra woła przez mózgi.
 export function processAutonomousWeapons(npc, dt) {
   if (!npc) return;
@@ -1746,6 +1761,7 @@ export function processAutonomousWeapons(npc, dt) {
   let losCount = 0;
   // PD CHIP to cecha okrętu, nie działa — pytamy raz na wywołanie.
   const pdHullsAllowed = window.hasShipChip?.(npc, PD_CHIP_ID) === true;
+  const air3D = weapons3DOn();
 
   for (let wIdx = 0; wIdx < npc.autoWeapons.length; wIdx++) {
     const weapon = npc.autoWeapons[wIdx];
@@ -1785,7 +1801,9 @@ export function processAutonomousWeapons(npc, dt) {
       (bestTarget.x == null && bestTarget.pos?.x == null) ||
       // Cel sprzed zmiany reguł (albo sprzed zdjęcia chipa) może być kadłubem —
       // PD bez chipa nie trzyma go ani jednej decyzji dłużej.
-      (weapon.pd && !pdHullsAllowed && !isPdTargetWithoutChip(bestTarget));
+      (weapon.pd && !pdHullsAllowed && !isPdTargetWithoutChip(bestTarget)) ||
+      // Broń płaska: maszyna wyszła poza zasięg płaskiego pocisku (wzniosła się) — nowy cel.
+      (air3D && bestTarget.fighter === true && weaponAirClass(weapon) === 0 && !flatShotReaches(bestTarget));
 
     if (mustRescan) {
       bestTarget = null;
@@ -1802,7 +1820,9 @@ export function processAutonomousWeapons(npc, dt) {
         for (let i = 0; i < cache.rockets.length; i++) {
           const b = cache.rockets[i];
           if (!(b.life > 0)) continue;   // zestrzelona od zbudowania listy
-          const distSq = (b.x - npc.x) ** 2 + (b.y - npc.y) ** 2;
+          // Torpeda lotnicza z rozgrywką 3D: zasięg w 3D.
+          const bz = b.z3 === true ? (Number(b.z) || 0) : 0;
+          const distSq = (b.x - npc.x) ** 2 + (b.y - npc.y) ** 2 + bz * bz;
           if (distSq <= rocketRangeSq) {
             const score = getTargetScoreForWeapon(weapon, b, true) - distSq * 0.001;
             if (score > bestScore) {
@@ -1818,10 +1838,19 @@ export function processAutonomousWeapons(npc, dt) {
       for (let i = 0; i < cache.enemies.length; i++) {
         const candidate = cache.enemies[i];
         if (candidate === weapon._blockedTarget && weapon._blockedTargetT > 0) continue;
-        const distSq = cache.enemyDistSq[i];
+        let distSq = cache.enemyDistSq[i];
+        const candidateKind = cache.enemyKinds[i];
+        // Broń w 3D: maszyna w powietrzu — PD / flak liczą zasięg w 3D, broń płaska jej nie bierze.
+        if (air3D && candidate.fighter === true) {
+          const cz = craftZ(candidate);
+          if (cz !== 0) {
+            const airClass = weaponAirClass(weapon);
+            if (airClass === 1) distSq += cz * cz;
+            else if (airClass === 0 && !flatShotReaches(candidate)) { WEAPONS3D_STATS.flatSkip++; continue; }
+          }
+        }
         if (distSq > rangeSq) continue;
 
-        const candidateKind = cache.enemyKinds[i];
         // PD bez chipa: z okrętów tylko myśliwce (rakiety zebrała pętla wyżej).
         if (weapon.pd && !pdHullsAllowed && candidateKind !== 'fighter') continue;
         if (weapon.strict && weapon.prefers.indexOf(candidateKind) < 0) continue;

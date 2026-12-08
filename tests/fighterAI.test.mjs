@@ -142,6 +142,7 @@ function simulate(fighters, seconds, { hz = 60, others = [], onTick = null, brai
       stepFighterFlight(f, dt);
       f.x += f.vx * dt;
       f.y += f.vy * dt;
+      if (f.vz !== undefined) f.z = (Number(f.z) || 0) + f.vz * dt;   // myśliwce 3D (E1): jak npcStep
     }
     for (const o of others) {
       if (o.dead || o.fighter) continue;
@@ -295,7 +296,7 @@ test('engagement envelope scales with gun range, speed and turn radius', () => {
   const multirole = fighterEnvelope(makeFighter('multirole'));
   const strike = fighterEnvelope(makeFighter('strike'));
 
-  assert.equal(multirole.gunRange, MASTER_WEAPONS.ciws_mk1.baseRange);
+  assert.equal(multirole.gunRange, MASTER_WEAPONS.fighter_cannon.baseRange);
   assert.ok(multirole.dogfightEnter > multirole.gunRange, 'kocioł zaczyna się poza zasięgiem ognia');
   assert.ok(multirole.dogfightExit > multirole.dogfightEnter * 1.5, 'histereza wejścia/wyjścia');
   assert.ok(multirole.dogfightEnter > 1500, 'obwiednia nie może zostać przy starych 600 u');
@@ -439,6 +440,36 @@ test('a fighter closes on its target, gets it in the gun cone and fires', () => 
   resetWorld();
 });
 
+test('altitude (E3): master switch flat — the brain never sets a vertical intent; default 3D — fighters climb to cruise, hold it and still fire', () => {
+  for (const flat of [true, false]) {
+    resetWorld();
+    FIGHTER_AI_TUNE.flat = flat;
+    const npc = makeFighter('multirole', { x: 0, y: 0, vx: 300, vy: 0, z: 0, vz: 0 });
+    const target = makeEnemyFighter(6000, 1500, { vx: 900, vy: 0, z: 300, vz: 0 });
+    world.npcs = [npc, target];
+    npc.target = target;
+    npc.targetCommitT = 30;
+    npc.retargetTimer = 30;
+    window.aiPickBestTarget = () => target;
+    let lateMin = Infinity;
+    let lateMax = -Infinity;
+    simulate([npc], 8, { others: [target], onTick: (t) => {
+      target.angle = 0;
+      if (t > 4) { lateMin = Math.min(lateMin, npc.z); lateMax = Math.max(lateMax, npc.z); }
+    } });
+    if (flat) {
+      assert.equal(npc.__flWz, undefined, 'bez zamiaru pionowego');
+      assert.equal(npc.z, 0);
+      assert.equal(npc.vz, 0);
+    } else {
+      assert.ok(lateMin > 150 && lateMax < 560, `wysokość w pościgu celu na 300 j.: ${lateMin.toFixed(0)}–${lateMax.toFixed(0)}`);
+    }
+    assert.ok(world.shots.some((s) => s.owner === npc && s.target === target), 'strzela do celu');
+  }
+  FIGHTER_AI_TUNE.flat = false;
+  resetWorld();
+});
+
 test('a fighter with no target flies formation on its leader and faces its travel direction', () => {
   resetWorld();
   const leader = { x: 5000, y: 0, angle: 0, dead: false, radius: 300 };
@@ -465,7 +496,7 @@ test('nextGunCooldown carries the late part of one brain tick, never more', () =
 
 test('fighter gun fires at the weapon rate, not rounded up to the 20 Hz brain tick', () => {
   resetWorld();
-  const gunDef = MASTER_WEAPONS.ciws_mk1;
+  const gunDef = MASTER_WEAPONS.fighter_cannon;
   const npc = makeFighter('multirole', { mslAmmo: 0, gunCD: 0 });
   const target = makeEnemyFighter(600, 0);
   world.npcs = [npc, target];
@@ -484,7 +515,7 @@ test('fighter gun fires at the weapon rate, not rounded up to the 20 Hz brain ti
     }
     const expected = seconds / gunDef.cooldown;
     assert.ok(gunShots >= expected - 2 && gunShots <= expected + 1,
-      `ciws_mk1 powinien oddać ~${expected} strzałów w ${seconds} s, oddał ${gunShots}`);
+      `fighter_cannon powinien oddać ~${expected} strzałów w ${seconds} s, oddał ${gunShots}`);
   } finally {
     window.spawnBulletAdapter = realAdapter;
     resetWorld();

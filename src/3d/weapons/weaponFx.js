@@ -48,7 +48,7 @@ import { getEntityWeaponTier, WEAPON_TIER_SCALE } from '../../data/ships.js';
 import { weaponImpactScale } from '../../game/weaponFeel.js';
 import { HullDamageMap } from '../hullDamageMap.js';
 import { ModelHeight, modelTopAt, modelMuzzleAt } from '../modelHeight.js';
-import { tiltLayerK } from '../tsl/billboard3D.js';
+import { tiltLayerK, billboard3DView } from '../tsl/billboard3D.js';
 
 // ---------------------------------------------------------------------------
 // Budżety i progi
@@ -196,7 +196,7 @@ function createBulletState() {
   return {
     bullet: null, active: false, frame: -1, family: null, recipe: null, conf: null, trail: null,
     flyAcc: 0, lastX: 0, lastY: 0, drawX: 0, drawY: 0, rvx: 0, rvy: 0, power: 1, seed: 0,
-    wScale: 1, minW: 0, endX: 0, endY: 0, endSet: false, clock: CLOCK_SIM, ivx: 0, ivy: 0, visible: false,
+    wScale: 1, minW: 0, minGrow: 0, endX: 0, endY: 0, endSet: false, clock: CLOCK_SIM, ivx: 0, ivy: 0, visible: false,
     ivz: 0, z: 0, rvz: 0, lastZ: 0, endZ: NaN, liftZ0: 0, liftZ1: 0
   };
 }
@@ -545,6 +545,19 @@ export const WeaponFx = {
     return z > 0 ? z : 1;
   },
 
+  /**
+   * Px ekranu na jednostkę świata w punkcie (x, y gry, wysokość z): ortho — zoom kamery gry (dawny wzór); kamera
+   * perspektywy (kamery 3D, widok zza myśliwca) — ogniskowa / odległość od oka (tsl/billboard3D.js billboard3DView).
+   * Zoom gry w kamerze zza maszyny (oko ~200 j. za nią) dawał progi LOD i szerokości o rząd wielkości za duże.
+   */
+  _pxAt(x, y, z) {
+    const V = billboard3DView;
+    if (!V.persp) return this._zoom();
+    const dx = x - V.x, dy = -y - V.y, dz = z - V.z;
+    const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+    return V.focal / (d > 1 ? d : 1);
+  },
+
   // -------------------------------------------------------------------------
   // Strzał (szyna) — zdarzenia A–E
 
@@ -646,7 +659,7 @@ export const WeaponFx = {
 
   /** Receptura wylotu z LOD i budżetem klatki (m, nośnik gotowe). */
   _emitMuzzle(recipe, w, m, carrier, shooter = null) {
-    const screenPx = 45 * m.scale * this._zoom();
+    const screenPx = 45 * m.scale * this._pxAt(m.x, m.y, carrier ? carrier.z : 0);
     if (screenPx < MUZZLE_MIN_PX) return false;
     ActiveCarrier.set(carrier);
     try {
@@ -773,7 +786,8 @@ export const WeaponFx = {
     const sx = Number(beam.startX); const sy = Number(beam.startY);
     const ex = Number(beam.endX); const ey = Number(beam.endY);
     if (!Number.isFinite(sx + sy + ex + ey)) return;
-    this._firePulse(w, recipe, style, sx, sy, ex, ey, shooter, beam.hitEntity || null, beam.nx, beam.ny, Number(beam.width) || 5, pre);
+    this._firePulse(w, recipe, style, sx, sy, ex, ey, shooter, beam.hitEntity || null, beam.nx, beam.ny, Number(beam.width) || 5, pre,
+      Number(beam.startZ) || 0, Number(beam.endZ) || 0);
   },
 
   /**
@@ -781,7 +795,7 @@ export const WeaponFx = {
    * (PULSE_SPEED), trafienie po dojściu — sam obraz (obrażenia liczy gra). Pierścień o stałej
    * pojemności — najstarszy nadpisywany.
    */
-  _firePulse(w, recipe, style, sx, sy, ex, ey, shooter, hitEntity, nx, ny, gameWidth, pre = undefined) {
+  _firePulse(w, recipe, style, sx, sy, ex, ey, shooter, hitEntity, nx, ny, gameWidth, pre = undefined, z0 = 0, z1 = 0) {
     const inView = this._inView(sx, sy) || this._inView(ex, ey);
     // wylot (błysk, odrzut wieżyczki) — też poza kadrem: odrzut prowadzi Turret2D
     const dx = ex - sx; const dy = ey - sy;
@@ -809,12 +823,18 @@ export const WeaponFx = {
     const nl = Math.sqrt(nx * nx + ny * ny);
     if (nl > 1e-6) { P.hnx = nx / nl; P.hny = ny / nl; } else { P.hnx = dist > 1e-6 ? -dx / dist : 0; P.hny = dist > 1e-6 ? -dy / dist : -1; }
     // obraz z wysokością: początek na wylocie lufy modelu, koniec — obraz rakiety (laser PD, pdTargetZOf) albo trafienie
-    // w daleką burtę na krawędzi pokładu; z góry oba 0 (rysunek i trafienie jak dawniej)
-    P.z0 = modelMuzzleAt(shooter, sx, sy);
-    let z1 = 0;
-    if (style === BEAM.PD && this.pdTargetZOf !== null && ModelHeight.active) z1 = Math.max(0, Number(this.pdTargetZOf(ex, ey)) || 0);
-    if (!(z1 > 0)) z1 = this._farSideLift(P.hitEntity, ex, ey, P.hnx, P.hny);
-    P.z1 = z1;
+    // w daleką burtę na krawędzi pokładu; z góry oba 0 (rysunek i trafienie jak dawniej).
+    // Myśliwce 3D (broń w 3D): wiązka z wysokością ROZGRYWKI (laser PD do maszyny w powietrzu, laser myśliwca — z0 / z1
+    // z rekordu ≠ 0) rysuje się od z0 do z1 bez podniesienia obrazu.
+    if (z0 !== 0 || z1 !== 0) {
+      P.z0 = z0; P.z1 = z1;
+    } else {
+      P.z0 = modelMuzzleAt(shooter, sx, sy);
+      let zEnd = 0;
+      if (style === BEAM.PD && this.pdTargetZOf !== null && ModelHeight.active) zEnd = Math.max(0, Number(this.pdTargetZOf(ex, ey)) || 0);
+      if (!(zEnd > 0)) zEnd = this._farSideLift(P.hitEntity, ex, ey, P.hnx, P.hny);
+      P.z1 = zEnd;
+    }
     P.seed = fxRandom.next() * 10;
     this.stats.pulses++;
   },
@@ -823,12 +843,12 @@ export const WeaponFx = {
    * Laser obrony punktowej gracza (ciwsStep): wylot z wieżyczki p_aux, impuls do celu, trafienie.
    * Rakietę zestrzeloną laserem obsługuje dodatkowo spawnBulletImpactEffect (wybuch).
    */
-  pdLaser(weaponId, x0, y0, x1, y1, shooter, target, pre = undefined) {
+  pdLaser(weaponId, x0, y0, x1, y1, shooter, target, pre = undefined, z0 = 0, z1 = 0) {
     if (!this.available) return false;
     const w = weaponCtx(weaponId);
     const recipe = RECIPES[w.fx] || RECIPES.laserPD;
     this.stats.shots++;
-    this._firePulse(w, recipe, BEAM.PD, x0, y0, x1, y1, shooter, target || null, x0 - x1, y0 - y1, 5, pre);
+    this._firePulse(w, recipe, BEAM.PD, x0, y0, x1, y1, shooter, target || null, x0 - x1, y0 - y1, 5, pre, Number(z0) || 0, Number(z1) || 0);
     return true;
   },
 
@@ -1855,22 +1875,28 @@ export const WeaponFx = {
     st.z = Number(b.z) || 0; st.rvz = (Number(b.vz) || 0) - st.ivz; st.lastZ = st.z; st.endZ = NaN;
     st.clock = b.clock === CLOCK_RENDER ? CLOCK_RENDER : CLOCK_SIM;
     st.power = SIZE_POWER[b.weaponSize] || 1;
-    st.minW = PROJECTILE_LOOK.minPx[b.weaponSize] || PROJECTILE_LOOK.minPx.M;
+    // broń maszyn (`craft`): własny próg w px i sufit powiększenia (pocisk działka w widoku zza maszyny to głowica)
+    st.minW = conf.minPx > 0 ? conf.minPx : (PROJECTILE_LOOK.minPx[b.weaponSize] || PROJECTILE_LOOK.minPx.M);
+    st.minGrow = conf.minGrow > 0 ? conf.minGrow : 0;   // 0 — PROJECTILE_LOOK.minGrow (strojenie na żywo)
     st.endSet = false;
-    // grubość pocisku wg klasy okrętu strzelca (dawny weapon3DSystem: WEAPON_TIER_SCALE.bullet)
+    // grubość pocisku wg klasy okrętu strzelca (dawny weapon3DSystem: WEAPON_TIER_SCALE.bullet); broń maszyn
+    // (`craft` w konfiguracji receptury) ma rozmiary w skali maszyny — bez mnożnika klasy
     const tier = b.source ? getEntityWeaponTier(b.source) : 'Capital';
-    st.wScale = (WEAPON_TIER_SCALE[tier] || WEAPON_TIER_SCALE.Capital).bullet;
+    st.wScale = conf.craft === true ? 1 : (WEAPON_TIER_SCALE[tier] || WEAPON_TIER_SCALE.Capital).bullet;
     // początek smugi: wylot (pocisk mógł już przelecieć kawałek — x − v·wiek)
     const age = Math.max(0, Number(b.age) || 0);
     const rvx = vx - st.ivx; const rvy = vy - st.ivy;
     const sx = x - vx * age; const sy = y - vy * age;
     // wysokość lufy strzelca w punkcie wylotu (kamera pochylona, kamery 3D — muzzleZOf; z góry i bez strzelca 0): pocisk
     // startuje przy lufie modelu, nie pod nią, i schodzi do płaszczyzny gry (trafia w burtę celu) — sam obraz, lot 2D
-    st.liftZ0 = this.muzzleZOf !== null && b.source ? Math.max(0, Number(this.muzzleZOf(b.source, sx, sy)) || 0) : 0;
+    // Myśliwce 3D (broń w 3D): pocisk z wysokością ROZGRYWKI (`z3` — broń myśliwców, PD / flak do celu w powietrzu;
+    // w workerze lustro bez flagi: z ≠ 0 albo vz ≠ 0) rysuje się tam, gdzie jest — bez podniesienia lufy obrazu.
+    const gameZ = b.z3 === true || (Number(b.z) || 0) !== 0 || (Number(b.vz) || 0) !== 0;
+    st.liftZ0 = !gameZ && this.muzzleZOf !== null && b.source ? Math.max(0, Number(this.muzzleZOf(b.source, sx, sy)) || 0) : 0;
     // Obrona punktowa (pocisk CIWS): schodzi z lufy na wysokość OBRAZU rakiety, w którą celuje — najbliższa rakieta przy
     // środku toru (droga do końca życia, kierunek lotu w świecie; pdTargetZOf), raz przy narodzinach (bez skoków w locie).
     st.liftZ1 = 0;
-    if (b.type === 'ciws' && this.pdTargetZOf !== null && ModelHeight.active) {
+    if (!gameZ && b.type === 'ciws' && this.pdTargetZOf !== null && ModelHeight.active) {
       const sp = Math.sqrt(vx * vx + vy * vy);
       const reach = Math.min(CIWS_TARGET_REACH_MAX, sp * (age + Math.max(0, Number(b.life) || 0)));
       if (sp > 1e-6 && reach > 1) {
@@ -1901,12 +1927,22 @@ export const WeaponFx = {
     const shutter = spd * Math.min(this._frameDt * PROJECTILE_LOOK.shutter, age);
     if (shutter > len) len = shutter;
     let width = conf.width * wScale;
+    const zImg = st ? (st.z || 0) : 0;
+    // Płomień rakiety maszyny: głowa stylu (dysza) cofnięta o `back` wzdłuż lotu — korpus rysuje partia myśliwców
+    // w miejscu pocisku, dysza jest na jego końcu.
+    let hx = x, hy = y, hz = zImg;
+    if (conf.back > 0) {
+      const bk = conf.back * wScale;
+      hx -= dxs * bk; hy += dys * bk; hz -= dzs * bk;
+    }
     if (st && st.minW > 0) {
-      const minW = Math.min(st.minW / this._syncZoom, width * PROJECTILE_LOOK.minGrow);
+      // px na jednostkę: zoom kadru (ortho) albo z odległości od oka (kamera perspektywy) — _pxAt
+      const pxu = billboard3DView.persp ? this._pxAt(hx, hy, hz + PROJECTILE_LAYER_Z) : this._syncZoom;
+      const minW = Math.min(st.minW / pxu, width * (st.minGrow > 0 ? st.minGrow : PROJECTILE_LOOK.minGrow));
       if (minW > width) width = minW;
     }
     const c = conf.color;
-    this.projectiles.add(x - ox, -y - oy, PROJECTILE_LAYER_Z + (st ? (st.z || 0) : 0), conf.style, dxs, dys, len, width, c[0], c[1], c[2], seed, dzs);
+    this.projectiles.add(hx - ox, -hy - oy, PROJECTILE_LAYER_Z + hz, conf.style, dxs, dys, len, width, c[0], c[1], c[2], seed, dzs);
   },
 
   _syncRicochets(ox, oy) {

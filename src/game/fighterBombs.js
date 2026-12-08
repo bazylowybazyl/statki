@@ -10,6 +10,14 @@
 // Bomba nie leci w płaszczyźnie gry i nie jest pociskiem w `bullets`: nie trafia innych okrętów, nie jest
 // celem obrony punktowej (spada 0,5 s — obronę przed bombowcem daje zestrzelenie go nad kadłubem).
 //
+// PRAWDZIWY SPADEK (myśliwce 3D, etap E4; env.fall3D() → true — gra poza `?mysliwcePlasko=1`): bomba rusza z miejsca
+// i z prędkością bombowca (x, y, z, vx, vy, vz — w świecie, więc względem celu niesie prędkość bombowca względem niego)
+// i spada ku pasowi kadłuba celu (env.bandOf(cel) → { zBot, zTop }) z przyspieszeniem `fallAccel` (broń albo
+// FIGHTER_BOMB_FALL_ACCEL: 90 j. w 0,5 s). Gdy dojdzie do zTop (spod kadłuba — do zBot), rozstrzyga punkt (x, y) w tej
+// chwili (cofnięty w ruchu względnym do chwili przejścia w kroku): tarcza → poszycie → dziura / obok kadłuba = chybienie.
+// Mózg bombowca zrzuca z wyprzedzeniem — `impactPoint` / `canDrop` liczą punkt upadku w układzie celu. Bomby są
+// niezestrzeliwalne (obrona punktowa ich nie widzi). Wyłączone (płasko) — dawny model bit w bit.
+//
 // Moduł CZYSTY: bez window, DOM i three; losowanie tylko z generatora `env.random` (bez niego — bez rozrzutu);
 // wszystkie zapytania i skutki przez `env`. Pula o stałej pojemności, bez alokacji na zrzut i na krok.
 //
@@ -24,6 +32,8 @@
 //   velocity(entity, out) → bool        — prędkość { x, y } (domyślnie vel ?? vx/vy) — kierunek wgniecenia
 //   random() → [0, 1)                   — generator gry (rozrzut punktu upadku `def.bombScatter`)
 //   player                              — encja gracza (strona bomby), albo isFriendly(bomber) → bool
+//   fall3D() → bool                     — prawdziwy spadek 3D (myśliwce 3D, E4); bez — dawny model
+//   bandOf(target) → { zBot, zTop }     — pionowy pas kadłuba celu (src/data/hullBands.js); bez — ±70
 
 /** Pojemność puli bomb (bomby w locie naraz). */
 export const FIGHTER_BOMB_CAP = 256;
@@ -31,6 +41,20 @@ export const FIGHTER_BOMB_CAP = 256;
 export const FIGHTER_BOMB_FALL_DEFAULT = 0.5;
 /** Ułamek prędkości bombowca względem celu w chwili zrzutu, który idzie jako kierunek wgniecenia krateru. */
 export const FIGHTER_BOMB_DENT_K = 0.25;
+/** Spadek 3D: przyspieszenie ku pasowi kadłuba [j/s²] — 90 j. (bombowiec na zTop + 90) w 0,5 s, jak dawny fallTime. */
+export const FIGHTER_BOMB_FALL_ACCEL = 720;
+/** Pas kadłuba bez env.bandOf [j.] (słup okrętu). */
+const DEFAULT_BAND = { zBot: -70, zTop: 70 };
+
+/**
+ * Czas spadku bomby z wysokości `h` (> 0, odległość do brzegu pasa) z prędkością początkową `v0` w stronę pasa
+ * i przyspieszeniem `a`: t = (−v0 + √(v0² + 2ah)) / a. h ≤ 0 — 0.
+ */
+export function bombFallTime(h, v0, a = FIGHTER_BOMB_FALL_ACCEL) {
+  if (!(h > 0)) return 0;
+  if (!(a > 0)) return v0 > 0 ? h / v0 : Infinity;
+  return (-v0 + Math.sqrt(v0 * v0 + 2 * a * h)) / a;
+}
 
 const _pose = { x: 0, y: 0, angle: 0 };
 const _vel = { x: 0, y: 0 };
@@ -80,7 +104,16 @@ function makeBomb() {
     relVx: 0,
     relVy: 0,
     /** Cel zniknął w trakcie spadania — bomba stoi w świecie i gaśnie bez wybuchu. */
-    orphan: false
+    orphan: false,
+    /** Wysokość bombowca nad płaszczyzną gry w chwili zrzutu [j.] (obraz 3D: bomba schodzi z z₀ do 0; rozgrywka jej nie czyta). */
+    z0: 0,
+    // --- spadek 3D (E4) ---
+    /** Bomba z prawdziwym spadkiem (pola niżej są rozgrywką). */
+    mode3: false,
+    /** Położenie i prędkość w świecie, położenie z początku kroku (rysunek — interpolacja). */
+    z: 0, vx: 0, vy: 0, vz: 0, px: 0, py: 0, pz: 0,
+    /** Wysokość wybuchu (brzeg pasa celu) i kierunek spadku (−1 w dół, +1 w górę), przyspieszenie [j/s²]. */
+    zHit: 0, dir: -1, accel: FIGHTER_BOMB_FALL_ACCEL
   };
 }
 
@@ -134,14 +167,12 @@ export function createFighterBombs(env = {}) {
     b.heading = pose.angle + b.relHeading;
   }
 
-  function detonate(b) {
+  function detonate(b, x = b.x, y = b.y) {
     const t = b.target;
     if (b.orphan || !targetAlive(t)) {
       stats.lost++;
       return;
     }
-    const x = b.x;
-    const y = b.y;
     if (typeof env.shieldBlocks === 'function' && env.shieldBlocks(t, x, y)) {
       stats.shield++;
       if (typeof env.hitShield === 'function') env.hitShield(t, x, y, b.damage, b.def, b);
@@ -156,18 +187,55 @@ export function createFighterBombs(env = {}) {
     if (typeof env.miss === 'function') env.miss(x, y, b.def, b);
   }
 
+  function fall3D() {
+    return typeof env.fall3D === 'function' && env.fall3D() === true;
+  }
+  function bandOf(t) {
+    const b = typeof env.bandOf === 'function' ? env.bandOf(t._realEntity || t) : null;
+    return b || DEFAULT_BAND;
+  }
+  function accelOf(def) {
+    const a = Number(def && def.fallAccel);
+    return a > 0 ? a : FIGHTER_BOMB_FALL_ACCEL;
+  }
+
   const api = {
     /** Bomby w locie: pierwsze `count` wpisów (kolejność dowolna, wpisy z puli — tylko do odczytu). */
     list: pool,
     count: 0,
     stats,
 
-    /** Czy pod bombowcem jest poszycie celu — test dla mózgu bombowca (bez env.hullAt: true). */
-    canDrop(bomber, target) {
-      if (!bomber || !targetAlive(target)) return false;
-      if (!defaultPose(bomber, _pose)) return false;
+    /**
+     * Punkt upadku bomby zrzuconej TERAZ z `bomber` na `target` (spadek 3D): w świecie w obecnej pozie celu (ruch
+     * względny przez czas spadku, bez obrotu celu) → out { x, y, t (czas spadku) }. Płasko — punkt pod bombowcem.
+     */
+    impactPoint(bomber, target, out, def = null) {
+      if (!bomber || !targetAlive(target) || !defaultPose(bomber, _pose)) return false;
+      out.x = _pose.x;
+      out.y = _pose.y;
+      out.t = 0;
+      if (!fall3D()) return true;
+      const z = Number(bomber.z) || 0;
+      const band = bandOf(target);
+      const down = z >= (band.zBot + band.zTop) * 0.5;
+      const h = down ? z - band.zTop : band.zBot - z;
+      const v0 = (down ? -1 : 1) * (Number(bomber.vz) || 0);
+      const tf = bombFallTime(h, v0, accelOf(def));
+      velOf(bomber, _vel);
+      const bvx = _vel.x;
+      const bvy = _vel.y;
+      velOf(target, _vel);
+      out.x += (bvx - _vel.x) * tf;
+      out.y += (bvy - _vel.y) * tf;
+      out.t = tf;
+      return true;
+    },
+
+    /** Czy bomba zrzucona teraz spadnie na poszycie celu — test dla mózgu bombowca (bez env.hullAt: true). */
+    canDrop(bomber, target, def = null) {
+      if (!api.impactPoint(bomber, target, _impact, def)) return false;
       if (typeof env.hullAt !== 'function') return true;
-      return !!env.hullAt(target, _pose.x, _pose.y);
+      return !!env.hullAt(target, _impact.x, _impact.y);
     },
 
     /**
@@ -204,6 +272,7 @@ export function createFighterBombs(env = {}) {
       b.t = 0;
       b.radius = Number(def.bombRadius) > 0 ? Number(def.bombRadius) : 5;
       b.orphan = false;
+      b.z0 = Number.isFinite(bomber.z) ? bomber.z : 0;
       const c = Math.cos(_pose.angle);
       const s = Math.sin(_pose.angle);
       const dx = bx - _pose.x;
@@ -221,16 +290,38 @@ export function createFighterBombs(env = {}) {
       velOf(target, _vel);
       b.relVx = (bvx - _vel.x) * FIGHTER_BOMB_DENT_K;
       b.relVy = (bvy - _vel.y) * FIGHTER_BOMB_DENT_K;
+      b.mode3 = fall3D();
+      if (b.mode3) {
+        // Spadek 3D: bomba w świecie z prędkością bombowca, ku brzegowi pasa celu po swojej stronie.
+        const band = bandOf(target);
+        const z = Number(bomber.z) || 0;
+        b.dir = z >= (band.zBot + band.zTop) * 0.5 ? -1 : 1;
+        b.zHit = b.dir < 0 ? band.zTop : band.zBot;
+        b.z = z;
+        b.pz = z;
+        b.px = bx;
+        b.py = by;
+        b.vx = bvx;
+        b.vy = bvy;
+        b.vz = Number(bomber.vz) || 0;
+        b.accel = accelOf(def);
+        b.fallTime = bombFallTime((b.zHit - z) * b.dir, b.vz * b.dir, b.accel);
+        if (!(b.fallTime > 0)) b.fallTime = 1e-3;
+      }
       stats.dropped++;
       return true;
     },
 
-    /** Krok spadania (czas gry): bomby jadą z celem, po fallTime wybuchają. */
+    /** Krok spadania (czas gry): bomby jadą z celem, po fallTime wybuchają (spadek 3D — przy dojściu do pasa celu). */
     step(dt) {
       const d = Number(dt) || 0;
       if (!(d > 0) || api.count === 0) return;
       for (let i = api.count - 1; i >= 0; i--) {
         const b = pool[i];
+        if (b.mode3) {
+          if (step3D(b, d)) release(i);
+          continue;
+        }
         b.age += d;
         if (!b.orphan) {
           if (targetAlive(b.target) && poseOf(b.target, _pose)) place(b, _pose);
@@ -243,6 +334,8 @@ export function createFighterBombs(env = {}) {
         }
       }
     },
+
+    /** Rysunek: bomba spadku 3D ma położenie w świecie (x, y, z) i z początku kroku (px, py, pz). */
 
     /** fn(bomba) dla każdej bomby w locie (rysunek). */
     forEach(fn) {
@@ -261,5 +354,49 @@ export function createFighterBombs(env = {}) {
       api.count = 0;
     }
   };
+  // Spadek 3D w kroku: stałe przyspieszenie ku pasowi (całkowanie dokładne — ten sam tor przy 60 i 120 Hz); przejście
+  // przez brzeg pasa w kroku → punkt (x, y) cofnięty w RUCHU WZGLĘDNYM celu do chwili przejścia (cel stoi już w pozie
+  // końca kroku). true — bomba skończona (wybuch, chybienie albo zgubiony cel).
+  function step3D(b, d) {
+    b.age += d;
+    b.px = b.x; b.py = b.y; b.pz = b.z;
+    const a = b.accel * b.dir;
+    const z1 = b.z + b.vz * d + 0.5 * a * d * d;
+    const crossed = b.dir < 0 ? z1 <= b.zHit : z1 >= b.zHit;
+    let tc = d;
+    if (crossed) {
+      // z(t) = z + vz·t + ½·a·t² = zHit — mniejszy dodatni pierwiastek.
+      const A = 0.5 * a;
+      const B = b.vz;
+      const C = b.z - b.zHit;
+      if (A !== 0) {
+        const disc = B * B - 4 * A * C;
+        const r = Math.sqrt(disc > 0 ? disc : 0);
+        const t1 = (-B - r) / (2 * A);
+        const t2 = (-B + r) / (2 * A);
+        tc = t1 >= 0 && t1 <= d ? t1 : (t2 >= 0 && t2 <= d ? t2 : d);
+      } else if (B !== 0) {
+        tc = -C / B;
+        if (!(tc >= 0 && tc <= d)) tc = d;
+      }
+    }
+    b.x += b.vx * d;
+    b.y += b.vy * d;
+    b.z = z1;
+    b.vz += a * d;
+    b.heading = Math.atan2(b.vy, b.vx);
+    const span = b.z0 - b.zHit;
+    b.t = span !== 0 ? Math.min(1, Math.max(0, (b.z0 - b.z) / span)) : 1;
+    if (!crossed) return false;
+    b.t = 1;
+    b.z = b.zHit;
+    if (b.orphan || !targetAlive(b.target)) { b.orphan = true; detonate(b); return true; }
+    velOf(b.target, _vel);
+    const back = d - tc;
+    detonate(b, b.x - (b.vx - _vel.x) * back, b.y - (b.vy - _vel.y) * back);
+    return true;
+  }
+
   return api;
 }
+const _impact = { x: 0, y: 0, t: 0 };

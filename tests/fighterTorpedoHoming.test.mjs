@@ -39,5 +39,9 @@ test('pętla pocisków: naprowadzanie pocisku z WeaponFx — tylko jawny turnRat
   assert.match(loop, /const lightHoming = b\.bulletRocket === true \|\| !threeVisual;/);
   assert.match(loop, /if \(isTargetAlive\(target\)\) steerHomingBullet\(b, target, b\.turnRate \|\| SIDE_ROCKET_TURN_RATE, dt\);/);
   // Gałąź WeaponFx: pocisk z obrazem 3D (bez lekkiej rakiety), torpeda / rakieta, po homingDelay, turnRate > 0, własny cel.
-  assert.match(loop, /if \(!lightHoming && \(b\.type === 'torpedo' \|\| b\.type === 'rocket'\) && b\.homingDelay <= 0 && b\.turnRate > 0\s*&& isTargetAlive\(b\.target\)\) \{\s*steerHomingBullet\(b, b\.target, b\.turnRate, dt\);/);
+  // Rakieta maszyny z rozgrywką 3D (`missile3D`, przebudowa uzbrojenia 2026-12-03) — poza naprowadzaniem 2D.
+  assert.match(loop, /if \(!lightHoming && \(b\.type === 'torpedo' \|\| b\.type === 'rocket'\) && b\.homingDelay <= 0 && b\.turnRate > 0\s*&& !missile3D && isTargetAlive\(b\.target\)\) \{\s*steerHomingBullet\(b, b\.target, b\.turnRate, dt\);/);
+  // …naprowadza się w 3D niezależnie od ścieżki rysunku (gałąź poza warunkiem threeVisual).
+  assert.match(loop, /const missile3D = b\.z3 === true && b\.type === 'rocket';/);
+  assert.match(loop, /\n\s*if \(missile3D\) stepMissile3D\(b, dt\);/);
 });

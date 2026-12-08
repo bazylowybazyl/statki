@@ -500,6 +500,67 @@ export const MASTER_WEAPONS = {
     recoil: 3, shake: 1.5,
     description: 'Szybkostrzelne działko w wieżyczce kanonierki — bije bez przerwy, krążąc wokół celu.'
   },
+  // --------------------------------------------------------------------------
+  // DZIAŁKA, LASER I RAKIETY MASZYN (przebudowa uzbrojenia myśliwców, 2026-12-03 — prośba użytkownika: „myśliwce
+  // korzystają z ciws tego samego co statki; powinny mieć własne bronie i rakiety”). Dawniej karty eskadr dawały maszynom
+  // CIWS Mk I / Mk II i laser PD okrętów oraz rakiety z wyrzutni okrętowych (Osa — rysunek kanwy, Fast Missile Rack —
+  // rakieta 3D okrętów z rozgrywką 2D). Liczby rozgrywki zostają jak u dawnych broni ról (balans bez zmian): działka
+  // dalej mają kategorię `ciws` (20% obrażeń w kadłuby i tarcze okrętów, zapalnik zbliżeniowy przy maszynie, zestrzelenie
+  // rakiet i torped przelotem), laser — `beam` z drogą lasera PD (`pdBeam`: impuls BEAM.PD, test samego celu).
+  // `fighterGun` — działo maszyny (klasa trafienia w tarczę 'pd' jak dawne aux; obraz: receptury `fighterGun*`,
+  // pocisk-głowica twarzą do kamery — czytelny także w widoku zza maszyny, src/3d/weapons/projectiles.js PSTYLE.DART).
+  // --------------------------------------------------------------------------
+  fighter_cannon: {
+    id: 'fighter_cannon', name: 'Działko Szerszeń', mountType: 'fighter', category: 'ciws', size: 'S', fighterGun: true,
+    baseDamage: 12, baseRange: 1500, baseSpeed: 2000, cooldown: 0.06, spread: 0.10,
+    energyCost: 0, vfxColor: '#ffd36b',
+    recoil: 0.6, shake: 0.4,
+    description: 'Dwa szybkostrzelne działka w skrzydłach myśliwca: gęsta seria smugowców, prowadzona nosem maszyny.'
+  },
+  fighter_cannon_heavy: {
+    id: 'fighter_cannon_heavy', name: 'Działko Taran', mountType: 'fighter', category: 'ciws', size: 'M', fighterGun: true,
+    baseDamage: 18, baseRange: 2200, baseSpeed: 2400, cooldown: 0.05, spread: 0.09,
+    energyCost: 0, vfxColor: '#ffad5c',
+    recoil: 0.9, shake: 0.6,
+    description: 'Cięższe działka myśliwca szturmowego: dłuższy zasięg i grubszy pocisk do przelotów nad okrętami.'
+  },
+  fighter_laser: {
+    id: 'fighter_laser', name: 'Laser Iskra', mountType: 'fighter', category: 'beam', size: 'S', fighterGun: true, pdBeam: true,
+    baseDamage: 16, baseRange: 1000, baseSpeed: Infinity, cooldown: 0.18, duration: 0.09, spread: 0.0,
+    energyCost: 0, vfxColor: '#7ff6ff',
+    recoil: 0.3, shake: 0.2,
+    description: 'Laser impulsowy myśliwca przechwytującego: krótkie, celne impulsy w maszyny wroga.'
+  },
+  fighter_turret_gun: {
+    id: 'fighter_turret_gun', name: 'Działko obronne', mountType: 'fighter', category: 'ciws', size: 'S', fighterGun: true,
+    baseDamage: 12, baseRange: 1500, baseSpeed: 2000, cooldown: 0.06, spread: 0.10,
+    energyCost: 0, vfxColor: '#ffe39a',
+    recoil: 0.6, shake: 0.4,
+    description: 'Działko w wieżyczce grzbietowej bombowca i torpedowca — samoobrona przed myśliwcami.'
+  },
+  // Rakiety maszyn: pocisk w `bullets` z ROZGRYWKĄ 3D (`bulletRocket` — bez rocketSystem3D okrętów; `z3` z planShot3D:
+  // start z wysokości maszyny, naprowadzanie w 3D — steerMissile3D, src/game/weapons3D.js), zestrzeliwalne obroną
+  // punktową (bufory rakiet ciwsStep, killRocketThreat; `pdHp` jak dawna broń roli). Obraz: korpus w partii myśliwców
+  // (src/3d/fighters/, ramka `missile*`), płomień i smuga — styl PSTYLE.MISSILE pocisków WeaponFx (receptura fighterMissile).
+  //   lightMissile — lekka rakieta powietrze–powietrze (okno salw mózgu jak dawniej dla Osy).
+  fighter_missile: {
+    id: 'fighter_missile', name: 'Rakieta Żądło', mountType: 'fighter', category: 'rocket', size: 'S',
+    bulletRocket: true, lightMissile: true,
+    baseDamage: 280, baseRange: 2000, baseSpeed: 3000, cooldown: 1.0,
+    turnRate: 1200, homingDelay: 0.05, explosionRadius: 36, vfxColor: '#9fe8ff',
+    bulletRadius: 8, ordnancePerMissile: 0.2,
+    recoil: 0.5, shake: 0.4,
+    description: 'Lekka rakieta powietrze–powietrze: zwrotna, naprowadza się na maszynę w trzech wymiarach.'
+  },
+  fighter_rocket: {
+    id: 'fighter_rocket', name: 'Rakieta Grom', mountType: 'fighter', category: 'rocket', size: 'S',
+    bulletRocket: true,
+    baseDamage: 700, baseRange: 3000, baseSpeed: 3200, cooldown: 2.2,
+    turnRate: 120, homingDelay: 0.12, explosionRadius: 42, vfxColor: '#ffc07a',
+    bulletRadius: 9, pdHp: 40, ordnancePerMissile: 0.2,
+    recoil: 1.0, shake: 0.8,
+    description: 'Ciężka rakieta myśliwca szturmowego przeciw okrętom: szybka, lekko kierowana, schodzi w pas kadłuba celu.'
+  },
 
   // ==========================================================================
   // SUPERBRONIE (Special)
@@ -781,7 +842,8 @@ function profileOf(weaponOrId) {
 export function shieldImpactClass(weaponOrId) {
   const def = weaponDef(weaponOrId);
   const mount = def?.mountType;
-  if (mount === 'aux') return 'pd';
+  // Działka i laser maszyn (`fighterGun`, 2026-12-03) — jak dawne bronie aux, które nosiły maszyny.
+  if (mount === 'aux' || def?.fighterGun === true) return 'pd';
   const heavy = mount === 'special' || mount === 'special_missile' || mount === 'builtin' || def?.size === 'Capital';
   if (!heavy) return 'main';
   // Szybkostrzelne specjale (Goliath 45 obr. co 0,32 s, Plasma Gatling 160 co 0,25 s) — efekt i przebicie

@@ -19,6 +19,8 @@ export const RADAR_TUNE = {
   trackMature: 2,
   // Identyfikacja klasy: z bliska (sygnatura / wzrok), po impulsie skanera X, przy namiarze.
   classifyRange: 7000,
+  // Myśliwce 3D (E5): znacznik wysokości maszyny (mały grot w górę / w dół obok symbolu) od |z| ≥ altMarkMin [j.].
+  altMarkMin: 60,
   // Wektor prędkości WŁASNEGO okrętu: czas wyprzedzenia = zasięg / vectorBase (20 km → 10 s), sufit długości.
   vectorBase: 2000,
   vectorMaxFrac: 0.42,

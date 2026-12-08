@@ -18,7 +18,7 @@ HULLFALL to gra o okrętach kapitałowych (gracz prowadzi Atlasa): rozgrywka na 
 
 ## Zasady żelazne
 
-1. Rozgrywka (fizyka, kolizje, obrażenia, wejście, AI) liczy się w 2D i jest źródłem prawdy. 3D to wyłącznie obraz: model, kamera 3D ani ścieżka rysowania (np. czy pocisk rysuje `WeaponFx`) nie zmieniają wyniku gry.
+1. Rozgrywka (fizyka, kolizje, obrażenia, wejście, AI) liczy się w 2D i jest źródłem prawdy. 3D to wyłącznie obraz: model, kamera 3D ani ścieżka rysowania (np. czy pocisk rysuje `WeaponFx`) nie zmieniają wyniku gry. Wyjątek (decyzja użytkownika): myśliwce i ich bomby / torpedy latają w 3D (`z`, `vz`, pas trafień kadłuba — reguła `mysliwce`); okręty zostają płaskie.
 2. Jeden renderer: `Core3D` (`src/3d/core3d.js`, `WebGPURenderer` z `three/webgpu`). Żadnych innych `WebGPURenderer` / `WebGLRenderer`, urządzeń GPU, kanw 3D, composerów ani drugiego bloomu — post i bloom są jedne, w Core3D (strażnik `tests/overlayContextMerge.test.mjs`).
 3. Tylko TSL (`three/tsl`): bez GLSL, `ShaderMaterial` / `RawShaderMaterial`, `onBeforeCompile`, `EffectComposer` i API WebGL (strażnik `tests/graBezGlsl.test.mjs`). `wgslFn` tylko dla wyizolowanej czystej funkcji, z uzasadnieniem w commicie. Przed pisaniem materiału — pułapki three r183 / TSL / WGSL (reguła `webgpu-tsl`).
 4. Graf węzłów RAZ na moduł / rodzaj / wariant (budowa NodeBuildera kosztuje ~1–12 ms CPU); obiekty dostają lekkie materiały na wspólnych węzłach, wartości per obiekt w `material.uniforms` (`{ value }`), w buforach storage ze slotem albo w atrybutach instancji. Bez `defines` / `needsUpdate` w biegu (każda kombinacja = nowy pipeline) i bez przełączania `light.visible` (gaś `intensity = 0`).
@@ -173,6 +173,7 @@ Obowiązują w każdym obszarze — tu najczęściej psuje się grę „obok”.
 | `wybuchy-gaz` | Wybuchy WebGPU i gaz 3D: domeny, przeszkody, zbiorniki paliwa, dym zgniotu |
 | `flota-ai` | Szyk floty, formacje, omijanie przeszkód, rozkazy RTS, AI poza krokiem fizyki |
 | `mysliwce` | Myśliwce: pilot, role, bomby, eskadry gracza |
+| `pilot-mysliwca` | Gracz za sterami myśliwca (prototyp) |
 | `bron-gracza` | Zasięgi broni, kierowanie ogniem, celownik, tryby okrętu pod ŚPM |
 | `systemy-f` | Systemy F i modyfikatory okrętu |
 | `zasilanie-okretu` | Zasilanie okrętu: włącz / wyłącz (−), sygnatura i osłona gazu w wykrywaniu, lampy pokładowe, alarmy z kogutami, prąd z komory reaktora po siatce belek, światło bojowe floty, reflektor dziobowy (;) |

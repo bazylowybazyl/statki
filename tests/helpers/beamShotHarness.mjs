@@ -10,7 +10,7 @@ import { isTargetAlive, targetPoint as scannerTargetPoint, getTargetX, getTarget
 import { HullBodies } from '../../src/game/hullBodies.js';
 import { isEntityShieldBlocking, getEntityShieldBlockingRadius, getEntityShieldRayEnter } from '../../shieldSystem.js';
 import { spatialCellKey } from '../../src/game/spatialCellKey.js';
-import { createPdBeamHit, resolvePdBeamHit } from '../../src/game/pdBeamFastPath.js';
+import { createPdBeamHit, resolvePdBeamHit, resolvePdBeamHit3D } from '../../src/game/pdBeamFastPath.js';
 import { isPointDefenseWeapon } from '../../src/ai/pointDefenseTargeting.js';
 import { readIndexHtml, sliceFunction } from './indexSource.mjs';
 import { CARRIER_SCOPE } from './carrierScope.mjs';
@@ -89,6 +89,7 @@ export function createBeamHarness({ html = readIndexHtml(), extraScope = {} } = 
     getEntityShieldRayEnter,
     createPdBeamHit,
     resolvePdBeamHit,
+    resolvePdBeamHit3D,
     isPointDefenseWeapon,
     spawnLaserBeam: (a, b, w) => log.push(['beam2d', r1(a.x), r1(a.y), r1(b.x), r1(b.y), w]),
     // Krater: kadłub, punkt, obrażenia i źródło stempla mapy ran (id broni — szósty argument applyHexImpact).

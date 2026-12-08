@@ -187,7 +187,11 @@ export function isFlakFighterTarget(entity) {
 /**
  * Zbiera trafienia jednego pęknięcia.
  *
- * @param {{x:number,y:number,radius:number,damage:number,falloff:number,hullFactor:number,friendly:boolean,source:object}} burst
+ * Myśliwce 3D (E4): `burst.z` — wysokość pęknięcia (domyślnie 0), `burst.bandOf(e)` → { zBot, zTop } — pas kadłuba.
+ * Maszyna (`fighter`) obrywa w kuli 3D (odległość do jej kuli), kadłub — z odstępem pęknięcia od pasa w pionie.
+ * Przy z = 0 wszędzie wynik bit w bit jak w 2D.
+ *
+ * @param {{x:number,y:number,z?:number,radius:number,damage:number,falloff:number,hullFactor:number,friendly:boolean,source:object,bandOf?:Function}} burst
  * @param {Array<object>} candidates  encje z polami x, y, radius (npc, myśliwce, rakiety)
  * @param {Array<object>} out         bufor wyniku (reużywalny) — czyszczony na wejściu
  * @returns {Array<{entity:object,damage:number,dist:number}>}
@@ -205,6 +209,8 @@ export function collectFlakBurstHits(burst, candidates, out = []) {
   const falloff = clamp(num(burst.falloff, FLAK_SIZE_DEFAULTS.M.falloff), 0, 1);
   const hullFactor = clamp(num(burst.hullFactor, FLAK_SIZE_DEFAULTS.M.hullFactor), 0, 1);
   const shooterFriendly = burst.friendly === true;
+  const bz = num(burst.z, 0);
+  const bandOf = typeof burst.bandOf === 'function' ? burst.bandOf : null;
 
   for (let i = 0; i < candidates.length; i++) {
     const e = candidates[i];
@@ -217,7 +223,16 @@ export function collectFlakBurstHits(burst, candidates, out = []) {
 
     // Odłamki liczą się do OBRYSU celu, nie do jego środka — inaczej wielki
     // kadłub stojący krawędzią w chmurze odłamków nie dostawałby nic.
-    const dist = Math.max(0, Math.hypot(dx, dy) - Math.max(0, num(e.radius, 0)));
+    let dist = Math.max(0, Math.hypot(dx, dy) - Math.max(0, num(e.radius, 0)));
+    // 3D: maszyna — kula (odległość 3D do środka minus promień), kadłub — odstęp od pasa w pionie.
+    if (e.fighter === true) {
+      const dz = num(e.z, 0) - bz;
+      if (dz !== 0) dist = Math.max(0, Math.sqrt(dx * dx + dy * dy + dz * dz) - Math.max(0, num(e.radius, 0)));
+    } else if (bz !== 0 && bandOf !== null) {
+      const b = bandOf(e._realEntity || e);
+      const dz = bz > b.zTop ? bz - b.zTop : (bz < b.zBot ? b.zBot - bz : 0);
+      if (dz !== 0) dist = Math.sqrt(dist * dist + dz * dz);
+    }
     if (dist >= radius) continue;
 
     let dmg = flakDamageAt(dist, radius, damage, falloff);

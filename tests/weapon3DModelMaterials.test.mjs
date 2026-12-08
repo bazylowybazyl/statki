@@ -32,8 +32,11 @@ test('efekty broni nie budują modeli wieżyczek 3D (wieżyczki zostają na kanw
 
 // Pociski: 8 stylów z dema w JEDNYM draw callu (instancje z bufora), addytywnie, alfa = max(rgb)
 // (konwencja gry dla addytywnych), bez zapisu głębi.
-test('pociski: 8 stylów w jednym instancjonowanym draw callu, addytywnie z alfą max(rgb)', () => {
-  assert.equal(Object.keys(PSTYLE).length, 8);
+test('pociski: 8 stylów + DART / MISSILE maszyn w jednym instancjonowanym draw callu, addytywnie z alfą max(rgb)', () => {
+  // 8 stylów dema + 2 style broni maszyn (2026-12-03: DART — głowica działka, MISSILE — płomień rakiety; oś w kadrze)
+  assert.equal(Object.keys(PSTYLE).length, 10);
+  assert.equal(PSTYLE.DART, 8);
+  assert.equal(PSTYLE.MISSILE, 9);
   const proj = read('projectiles.js');
   assert.match(proj, /this\.mesh = new THREE\.Mesh\(new THREE\.PlaneGeometry\(1, 1\), mat\);/);
   assert.match(proj, /return vec4\(c, max\(c\.x, max\(c\.y, c\.z\)\)\);/);

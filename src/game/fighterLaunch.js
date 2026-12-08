@@ -15,7 +15,8 @@ export const FIGHTER_LAUNCH = Object.freeze({
   CHEVRON_WING_GAP: 130,// krok w bok między skrzydłowymi
   CHEVRON_STANDOFF: 340,// prześwit od burty do klina
   CHEVRON_GAP: 220,     // odstęp między kolejnymi klinami tej samej burty
-  MIN_CLEARANCE: 40     // minimalne wysunięcie punktu startu poza hardpoint
+  MIN_CLEARANCE: 40,    // minimalne wysunięcie punktu startu poza hardpoint
+  CHEVRON_Z_STEP: 22    // myśliwce 3D: piętrowanie skrzydłowych — schodek wysokości na rząd klina [j.]
 });
 
 /**
@@ -64,7 +65,10 @@ export function chevronFormationOffset(sideRank, side, slot, squadSize, halfBeam
 
   return {
     x: anchorX - row * cfg.CHEVRON_ROW_GAP,
-    y: s * (halfBeam + cfg.CHEVRON_STANDOFF + wing * row * step)
+    y: s * (halfBeam + cfg.CHEVRON_STANDOFF + wing * row * step),
+    // Myśliwce 3D (E3): skrzydło wewnętrzne (od burty) schodzi w górę, zewnętrzne w dół — rząd o schodek (mózg dokłada
+    // wysokość eskadry); slot 0 na wysokości eskadry.
+    z: -wing * row * (cfg.CHEVRON_Z_STEP || 0)
   };
 }
 

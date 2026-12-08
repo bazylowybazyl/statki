@@ -12,10 +12,12 @@ import {
 // spoza tabeli) — test pilnuje, żeby nikt jej nie przeoczył.
 
 const FAMILIES = new Set(['tempest', 'vulcan', 'autocannon', 'helios', 'armata', 'goliath', 'yamato', 'plasmaGatling',
-  'hexlance', 'mjolnir', 'valkyrie', 'beamC', 'beamP', 'laserPD', 'ciws', 'flak', 'deathRay']);
+  'hexlance', 'mjolnir', 'valkyrie', 'beamC', 'beamP', 'laserPD', 'ciws', 'flak', 'deathRay',
+  // broń maszyn eskadr (2026-12-03)
+  'fighterGun', 'fighterGunHeavy', 'fighterLaser', 'fighterMissile']);
 
 test('27 broni z dema + 3 warianty rozmiarowe broni specjalnej + Lanca M / L + działko kanonierki + promień śmierci mają wpis w tabeli efektów, rodziny z listy receptur', () => {
-  assert.equal(WEAPON_FX_IDS.length, 34);
+  assert.equal(WEAPON_FX_IDS.length, 40);
   for (const id of WEAPON_FX_IDS) {
     assert.ok(MASTER_WEAPONS[id], `${id}: brak w MASTER_WEAPONS`);
     assert.ok(FAMILIES.has(WEAPON_FX[id].fx), `${id}: nieznana rodzina ${WEAPON_FX[id].fx}`);

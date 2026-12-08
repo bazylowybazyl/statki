@@ -47,6 +47,8 @@ paths:
 
 - Cele priorytetowe (T / U) to dawna lista `lockedTargets`; T TRZYMANE + kursor po wrogach = MALOWANIE kilku celów (`fcPaintStep`, do `RADAR_UI_MAX_TARGETS`; cel spod kursora w chwili stuknięcia wraca dopiero, gdy kursor z niego zejdzie). Kandydaci (`refreshFireControlCandidates`, co 0,25 s, zasięg najdalszego działa ALBO wyrzutni): cele priorytetowe i wrogie okręty w zasięgu, BEZ uśpionych (`combatDisabled`). Ocena: kaliber × szansa trafienia, zagrożenie (`threat`: trafił gracza w 6 s — znacznik `__fcHitPlayerAt` stawiany przy trafieniu gracza w kolizjach pocisków i flaku — albo ma go za cel), dobijanie, skupienie ognia (kara dopiero za nadmiar, ≤ 2 cele naraz). Nowa ścieżka obrażeń gracza od pocisku NPC — stempluj `__fcHitPlayerAt` strzelca.
 
+- MASZYNA NA WYSOKOŚCI (myśliwce 3D, E5): cel pod kursorem (`fcPickNearPoint`) porównuje kursor z WIDOCZNYM punktem płaszczyzny maszyny (`env.tz`, `env.viewK` — `src/game/craftView.js`), celownik celu priorytetowego i strzałki — w rzucie z wysokością (`targetScreenInto`), znacznik wyprzedzenia celu-maszyny — wyprzedzenie 3D (`leadAim3D`) na wysokości spotkania (reguła `mysliwce`, „HUD i wybór”).
+
 - Moduł jest czysty — całą grę podaje `env` (`_fcEnv` w bloku „KIEROWANIE OGNIEM” w `index.html`, diagnostyka `window.__fcEnv`); krok `stepPlayerFireControl` w `physicsStep` zamiast dawnej kolejki `rail`. Wstrząs kamery od wież na auto × 0,1 (`WeaponFx.shotShakeScale`). Pod maskowaniem i na rozkaz misji (`fireControl.storyHold`) wieże na auto milczą.
 
 - Wieże gracza: człon prędkości (feed-forward) i obrót wg rozmiaru broni — `turretDriveFor` (`src/game/weaponAim.js`: S 126°/s, M 90°/s, L 60°/s, Capital ~43°/s); pocisk gracza leci wzdłuż lufy.

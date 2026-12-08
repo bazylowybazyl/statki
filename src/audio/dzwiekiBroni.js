@@ -28,6 +28,12 @@ export const WYSTRZAL_BRONI = Object.freeze({
   vulcan_minigun: SERIA,
   gatling_s: SERIA,
   gunship_autocannon: 'dzialkoS',
+  // Broń maszyn (2026-12-03): strzelec-myśliwiec gra `mysliwiecDzialko` (niżej, DZIAŁKO MYŚLIWCA); mapa — zapas bez tej
+  // warstwy (szybkostrzelne działka — seria, laser — laser PD)
+  fighter_cannon: SERIA,
+  fighter_cannon_heavy: SERIA,
+  fighter_turret_gun: SERIA,
+  fighter_laser: 'laserPD',
   heavy_autocannon: 'dzialkoM',
   heavy_autocannon_l: 'dzialkoL',
   special_goliath_autocannon: 'dzialkoC',
@@ -67,6 +73,8 @@ export const WYSTRZAL_BRONI = Object.freeze({
   roj_pod: 'rakietaS',
   fast_missile_rack: 'rakietaS',
   aerial_torpedo: 'rakietaS',
+  fighter_missile: 'rakietaS',
+  fighter_rocket: 'rakietaS',
   missile_rack: 'rakieta',
   hydra_mirv: 'rakieta',
   grad_launcher: 'rakietaL',

@@ -94,6 +94,13 @@ export const INPUT_ACTIONS = Object.freeze([
   { id: 'wpn.energy', name: 'Strzał energii tarczy', cat: 'bron', kind: 'edge', ctx: G },
   { id: 'wpn.posture', name: 'Postawa ognia', cat: 'bron', kind: 'edge', ctx: G },
   { id: 'wpn.fighters', name: 'Myśliwce', cat: 'bron', kind: 'edge', ctx: G },
+  // pilotowanie myśliwca przez gracza (prototyp — reguła `mysliwce`, „Pilotowanie przez gracza”): za sterami maszyny
+  // Q / E i A / D należą do niej (bramka FighterPilot.active — rozłączna z lotem okrętu, stąd `shares`)
+  { id: 'fighter.pilot', name: 'Myśliwiec: za stery / powrót na okręt', cat: 'bron', kind: 'edge', ctx: G },
+  { id: 'pilot.rollLeft', name: 'Pilot myśliwca: beczka w lewo', cat: 'lot', kind: 'hold', ctx: G, shares: 'fly.strafeLeft' },
+  { id: 'pilot.rollRight', name: 'Pilot myśliwca: beczka w prawo', cat: 'lot', kind: 'hold', ctx: G, shares: 'fly.strafeRight' },
+  { id: 'pilot.dodgeLeft', name: 'Pilot myśliwca: unik w lewo', cat: 'lot', kind: 'edge', ctx: G, shares: 'fly.left' },
+  { id: 'pilot.dodgeRight', name: 'Pilot myśliwca: unik w prawo', cat: 'lot', kind: 'edge', ctx: G, shares: 'fly.right' },
   { id: 'wpn.rocket', name: 'Rakiety (dawna ścieżka pada)', cat: 'bron', kind: 'hold', ctx: G, legacy: true },
   { id: 'wpn.specialFire', name: 'Broń specjalna albo rakiety (dawna ścieżka pada)', cat: 'bron', kind: 'hold', ctx: G, legacy: true },
   { id: 'tgt.priority', name: 'Cel priorytetowy', cat: 'cele', kind: 'edge', ctx: G },
@@ -203,6 +210,11 @@ export const KEYBOARD_LAYOUT = Object.freeze({
   'wpn.energy': ['Digit6', 'Numpad6'],
   'wpn.posture': ['KeyY'],
   'wpn.fighters': ['KeyZ'],
+  'fighter.pilot': ['Backspace'],
+  'pilot.rollLeft': ['KeyQ'],
+  'pilot.rollRight': ['KeyE'],
+  'pilot.dodgeLeft': ['KeyA'],
+  'pilot.dodgeRight': ['KeyD'],
   'wpn.rocket': null,
   'wpn.specialFire': null,
   'tgt.priority': ['KeyT'],
@@ -301,6 +313,11 @@ export const PAD_LAYOUT = Object.freeze({
   'wpn.energy': null,
   'wpn.posture': null,
   'wpn.fighters': null,
+  'fighter.pilot': null,
+  'pilot.rollLeft': null,
+  'pilot.rollRight': null,
+  'pilot.dodgeLeft': null,
+  'pilot.dodgeRight': null,
   'wpn.rocket': { button: PB.B },
   'wpn.specialFire': { button: PB.LT },
   'tgt.priority': null,
@@ -378,7 +395,7 @@ export const KEYDOWN_ORDER = Object.freeze([
   'wpn.group1', 'wpn.group2', 'wpn.group3', 'tgt.priority', 'tgt.queue', 'wpn.posture', 'wpn.special',
   'wpn.lance', 'wpn.energy', 'ui.cicMap', 'ui.journal', 'mode.fleet', 'fly.damper', 'ship.lights',
   'fly.stabilizer', 'ui.pause', 'tgt.scan', 'ui.cic', 'cic.pan', 'cic.trade', 'cic.coverage', 'radar.look', 'ship.ram', 'wpn.rocketKey', 'ship.scout', 'tgt.drone',
-  'cic.systemView', 'wpn.fighters', 'ship.repair', 'fly.driveMode', 'ship.engines', 'ship.power', 'ship.searchlight', 'nav.hypercruise', 'nav.jump'
+  'cic.systemView', 'wpn.fighters', 'fighter.pilot', 'pilot.dodgeLeft', 'pilot.dodgeRight', 'ship.repair', 'fly.driveMode', 'ship.engines', 'ship.power', 'ship.searchlight', 'nav.hypercruise', 'nav.jump'
 ]);
 
 /**

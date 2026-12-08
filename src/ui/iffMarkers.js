@@ -12,8 +12,9 @@
 // src/game/outOfAction.js), cele misji (własna ramka — missionTargetMarkers.js), cele namierzone (celownik T),
 // byty ukryte mgłą wojny i maskowaniem — bez kwadratu.
 //
-// Rzut dostarcza gra (`view.project(x, y, out)` → px kadru, `depth` ≤ 0 = za kamerą) — działa też z kamerą
-// perspektywy. Bez alokacji w klatce: bufory typowane, dwa rysunki ścieżki na stronę.
+// Rzut dostarcza gra (`view.project(x, y, out, z)` → px kadru, `depth` ≤ 0 = za kamerą) — działa też z kamerą
+// perspektywy. Myśliwiec na wysokości (myśliwce 3D, E5) — `add(…, z)`: kwadrat w rzucie z wysokością, tam gdzie widać
+// bryłę maszyny (okręty z = 0). Bez alokacji w klatce: bufory typowane, dwa rysunki ścieżki na stronę.
 
 import { RADAR_RGB } from './radar/radarConfig.js';
 
@@ -102,7 +103,7 @@ export function createIffMarkers(tune = IFF_TUNE) {
 
   return {
     tune,
-    /** view: { W, H, project(x, y, out) } — początek klatki. */
+    /** view: { W, H, project(x, y, out, z) } — początek klatki. */
     begin(v) {
       view = v;
       n = 0;
@@ -112,11 +113,12 @@ export function createIffMarkers(tune = IFF_TUNE) {
     },
     /**
      * Okręt w pozie świata (x, y); `half` — półbok kwadratu w jednostkach świata (połowa długości kadłuba);
-     * `aff` — IFF_*; `small` — myśliwiec / dron (stały mały kwadrat). true — kwadrat będzie narysowany.
+     * `aff` — IFF_*; `small` — myśliwiec / dron (stały mały kwadrat); `z` — wysokość nad płaszczyzną gry (myśliwiec
+     * 3D; okręt 0). true — kwadrat będzie narysowany.
      */
-    add(x, y, half, aff, small = false) {
+    add(x, y, half, aff, small = false, z = 0) {
       if (!view || n >= CAP || !(W > 0 && H > 0)) return false;
-      view.project(x, y, p);
+      view.project(x, y, p, z);
       if (!(p.depth > 0) || !Number.isFinite(p.x) || !Number.isFinite(p.y)) return false;
       let hp = tune.smallHalf;
       if (!small) {

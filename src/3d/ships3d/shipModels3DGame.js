@@ -76,6 +76,7 @@ import { MAIN_NOZZLE_AXES, MAIN_NOZZLE_AXIS_Z_GLB, nearestNozzleAxisZ } from '..
 // Modele broni z Blendera (GLB, weapons/weaponGlb.js): pliki idą w tle od importu (menu), gra czeka na nie
 // przed ekranem ładowania (prepareShipModels3D) — buildWeapon3D pyta rejestr synchronicznie przy pierwszym użyciu.
 import { loadWeaponGlbs, weaponGlbAutoLod, weaponGlbLodFor, weaponGlbFamilies } from './weapons/weaponGlb.js';
+import { fighterModelsEnabled, loadFighterModels } from '../fighters/fighterModels.js';
 // Modele okrętów z Blendera (GLB, 2026-12-02 — gra ma TYLKO statki 3D): pliki w tle od importu, jak bronie z GLB;
 // malowanie per egzemplarz (piraci — czerwone) = paleta na wspólnym grafie (palIndex).
 import {
@@ -1843,8 +1844,12 @@ let _warmIds = () => [];
 // Okręty z GLB: `?statkiGlb=0` — dawne modele ships3D (A/B).
 let _shipGlbSearch = '';
 try { _shipGlbSearch = RenderWorld.pageSearch || ''; } catch (e) { /* bez adresu */ }
-const _glbLoad = Promise.all([loadWeaponGlbs(), loadShipGlbs({ enabled: shipGlbEnabled(null, _shipGlbSearch) })])
-  .then(([weapons, ships]) => ({ files: weapons.files, ships: ships.files }));
+// Myśliwce i bombowce z Blendera (assets/fighters3d, reguła `mysliwce`): bryły rodzajów przed wpisem rozgrzewki
+// `myśliwce 3D` (faza 'after' — po tym czekaniu); `?mysliwceGlb=0` — bryły zastępcze.
+const _glbLoad = Promise.all([
+  loadWeaponGlbs(), loadShipGlbs({ enabled: shipGlbEnabled(null, _shipGlbSearch) }),
+  loadFighterModels({ enabled: fighterModelsEnabled(_shipGlbSearch) })
+]).then(([weapons, ships, fighters]) => ({ files: weapons.files, ships: ships.files, fighters: fighters.files }));
 // `?statkiGeometria=wysoka` — pełna geometria od startu (bez czekania na opcję z rekordu obrazu)
 if (shipGeometryQuality() === 'high') startFullGeometry();
 // Mapa otoczenia modeli od razu przy imporcie (menu / init workera): materiał okrętu, który dostałby ją PO rozgrzewce,
@@ -1853,7 +1858,7 @@ startShipEnv();
 
 /**
  * Zasoby modeli przed startem gry (startGame, przed pierwszą klatką i rozgrzewką ekranu ładowania; worker — `prepare`):
- * pliki GLB broni i okrętów. Nie odrzuca; po `timeoutMs` gra rusza bez czekania (rodziny bez pliku — budowniczy
+ * pliki GLB broni i okrętów, modele myśliwców (fighterModels.js). Nie odrzuca; po `timeoutMs` gra rusza bez czekania (rodziny bez pliku — budowniczy
  * weapons3D.js; okręt, którego plik jeszcze idzie, rysuje skóra sprite'a, aż plik dojdzie).
  */
 export function prepareShipModels3D({ timeoutMs = 8000 } = {}) {

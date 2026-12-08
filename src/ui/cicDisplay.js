@@ -47,6 +47,27 @@ const CIC_CONFIG = {
 };
 
 const CIC_FIGHTER_TYPES = new Set(['fighter', 'interceptor', 'drone']);
+
+// Myśliwce 3D (E5): mapa to rzut z góry — maszyna wysoko nad / pod płaszczyzną gry dostaje grot wysokości przy znaczniku
+// i liczbę w podpisie („▲340”), od |z| ≥ CIC_ALT_MIN [j.] (ten sam próg co znacznik tarczy radaru — RADAR_TUNE.altMarkMin).
+export const CIC_ALT_MIN = 60;
+/** Podpis wysokości kontaktu („▲340” / „▼280”) albo '' poniżej progu. */
+export function cicAltLabel(alt) {
+  const z = Number(alt);
+  if (!(z >= CIC_ALT_MIN || z <= -CIC_ALT_MIN)) return '';
+  return `${z > 0 ? '▲' : '▼'}${Math.round(Math.abs(z))}`;
+}
+function drawCicAltChevron(ctx, x, y, up, color) {
+  const h = 4;
+  const d = up ? -1 : 1;
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(x, y + d * h);
+  ctx.lineTo(x - h * 0.8, y - d * h * 0.35);
+  ctx.lineTo(x + h * 0.8, y - d * h * 0.35);
+  ctx.closePath();
+  ctx.fill();
+}
 // TRAVEL TO przyciąga do celu w tylu px mapy od kliknięcia (DECYZJE-2 T1 — index.html: travelSnapAt / travelToSnapped).
 const CIC_TRAVEL_SNAP_PX = 28;
 /** Podpis celu TRAVEL TO w menu PPM (skrót — menu ma 160 px, „▶ TRAVEL TO” zajmuje ~83 px monospace 11 px: podpis
@@ -470,7 +491,9 @@ export function createCicHudRadarModel({
       selected: isSelected,
       isGhost: false,
       x: npc.x,
-      y: npc.y
+      y: npc.y,
+      // myśliwce 3D (E5): wysokość maszyny nad płaszczyzną gry (mapa — rzut z góry + znacznik i liczba wysokości)
+      alt: npc.fighter === true && Number.isFinite(npc.z) ? npc.z : 0
     });
   }
 
@@ -1471,10 +1494,12 @@ export const CICDisplay = {
         const label = c.isCapital ? 'CAPITAL' : c.type.toUpperCase();
         ctx.fillText(label, sp.x, sp.y + visualSize + 11);
 
-        // Distance
+        // Distance (myśliwiec wysoko nad / pod płaszczyzną — z wysokością: „1,2 km · ▲340”)
         ctx.fillStyle = CIC_CONFIG.colors.text;
         ctx.font = '8px monospace';
-        ctx.fillText(formatLocalDistance(c.distance), sp.x, sp.y + visualSize + 21);
+        const altMark = cicAltLabel(c.alt);
+        ctx.fillText(altMark ? `${formatLocalDistance(c.distance)} · ${altMark}` : formatLocalDistance(c.distance), sp.x, sp.y + visualSize + 21);
+        if (altMark) drawCicAltChevron(ctx, sp.x + visualSize + 5, sp.y - visualSize * 0.4, c.alt > 0, color);
 
         // HP bar for tracked targets
         if (c.hp != null && c.maxHp) {
@@ -1649,8 +1674,11 @@ export const CICDisplay = {
       ctx.fillStyle = 'rgba(4, 12, 26, 0.86)';
       ctx.strokeStyle = CIC_CONFIG.colors.selected;
       ctx.lineWidth = 1;
-      ctx.fillRect(panelX, panelY, panelW, 160);
-      ctx.strokeRect(panelX + 0.5, panelY + 0.5, panelW - 1, 159);
+      // myśliwiec na wysokości (E5): dodatkowy wiersz WYSOKOŚĆ — panel o wiersz wyższy
+      const tAlt = t.fighter === true && Number.isFinite(t.z) ? t.z : 0;
+      const altRow = cicAltLabel(tAlt) ? 16 : 0;
+      ctx.fillRect(panelX, panelY, panelW, 160 + altRow);
+      ctx.strokeRect(panelX + 0.5, panelY + 0.5, panelW - 1, 159 + altRow);
 
       ctx.fillStyle = CIC_CONFIG.colors.textBright;
       ctx.font = 'bold 12px monospace';
@@ -1668,6 +1696,7 @@ export const CICDisplay = {
         `STATUS:  ${t.isCapitalShip ? 'CAPITAL' : t.friendly ? 'SOJUSZNIK' : 'WRÓG'}`,
         `NAMIAR:  ${((Math.atan2(t.y - ship.pos.y, t.x - ship.pos.x) * 180 / Math.PI + 360) % 360).toFixed(0)}°`,
       ];
+      if (altRow) lines.push(`WYSOKOŚĆ: ${tAlt > 0 ? '+' : '−'}${Math.round(Math.abs(tAlt))} j. ${tAlt > 0 ? 'NAD' : 'POD'} PŁASZCZYZNĄ`);
       for (let i = 0; i < lines.length; i++) {
         ctx.fillText(lines[i], panelX + 10, panelY + 40 + i * 16);
       }
@@ -1677,7 +1706,7 @@ export const CICDisplay = {
       const hint = selCount > 1
         ? `${selCount} ZAZNACZONE  [PPM] ATAK`
         : '[PPM] ATAK / RUCH / TRAVEL TO / DRON';
-      ctx.fillText(hint, panelX + 10, panelY + 148);
+      ctx.fillText(hint, panelX + 10, panelY + 148 + altRow);
     }
 
     ctx.restore();

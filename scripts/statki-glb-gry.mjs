@@ -206,7 +206,7 @@ const ROZMIAR = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT4: 16 };
 const TYP = { 5120: [Int8Array, 1], 5121: [Uint8Array, 1], 5122: [Int16Array, 2], 5123: [Uint16Array, 2], 5125: [Uint32Array, 4], 5126: [Float32Array, 4] };
 
 /** Akcesor → tablica liczb (Float32Array; indeksy → Uint32Array). */
-function akcesor({ json, bin }, i, naIndeksy = false) {
+export function akcesor({ json, bin }, i, naIndeksy = false) {
   const a = json.accessors[i];
   const k = ROZMIAR[a.type], [Typ, bajty] = TYP[a.componentType];
   const out = naIndeksy ? new Uint32Array(a.count * k) : new Float32Array(a.count * k);
@@ -229,7 +229,7 @@ function akcesor({ json, bin }, i, naIndeksy = false) {
   return out;
 }
 
-function macierzWezla(n) {
+export function macierzWezla(n) {
   if (n.matrix) return n.matrix.slice();
   const [tx, ty, tz] = n.translation || [0, 0, 0];
   const [qx, qy, qz, qw] = n.rotation || [0, 0, 0, 1];
@@ -242,7 +242,7 @@ function macierzWezla(n) {
     tx, ty, tz, 1
   ];
 }
-function razy(a, b) {
+export function razy(a, b) {
   const o = new Array(16);
   for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) {
     o[c * 4 + r] = a[r] * b[c * 4] + a[4 + r] * b[c * 4 + 1] + a[8 + r] * b[c * 4 + 2] + a[12 + r] * b[c * 4 + 3];
