@@ -18,6 +18,10 @@
 //    (`campaignCheckpoint`, `CAMPAIGN_RESUME` w story/campaign.js: początek misji 1, misji 2, zasadzka, powrót), a zapis
 //    po nagrodzie misji — od następnego punktu (bez drugiej nagrody); po ukończeniu kampanii — gra swobodna w zapisanym
 //    miejscu. Kredyty zarobione w trakcie powtarzanego odcinka (zestrzelenia, łup) mogą przyjść drugi raz.
+//  - `zone` — OPCJONALNY blok strefy międzygwiezdnej (src/game/zone/zoneSave.js: położenie układ / strefa / bitwa,
+//    paliwo, zegar strefy, eksploracja, floty sektora, trasa); brak bloku = gracz w układzie `systemId`, pełny bak,
+//    eksploracja startowa (stare zapisy ważne — wersja zapisu bez zmian). Blok sprawdza wołający (`parseZoneSave` —
+//    inne ziarno albo wersja sektora odrzuca sam blok).
 // Kadłub (uszkodzenia belek), NPC i wraki nie są zapisywane — po wczytaniu kadłub jest cały.
 // Bez DOM i three (testy node: tests/playerSave.test.mjs).
 
@@ -102,7 +106,8 @@ export function campaignMissionNumber(phase, resume) {
  *  - `worldSeed`, `systemId`, `savedAt` (ms), `playTimeSec`;
  *  - `player`: { x, y, angle, credits, cargo, cargoCost, miningCharges, reputation, progress, hullId, crew };
  *    `cargoCost` — średnia cena zakupu partii w ładowni [CR/szt.] (komputer handlowy E23a: zysk wobec ceny zakupu);
- *  - `campaign`: { active, phase, done, m1, bossEscaped } albo null (gra swobodna).
+ *  - `campaign`: { active, phase, done, m1, bossEscaped } albo null (gra swobodna);
+ *  - `zone`: blok strefy (`buildZoneSave`) — tylko gdy podany (bez niego kształt zapisu jak dawniej).
  */
 export function buildPlayerSave(input = {}) {
   const p = input.player || {};
@@ -143,7 +148,8 @@ export function buildPlayerSave(input = {}) {
       done: !!c.done,
       m1: c.m1 && typeof c.m1 === 'object' ? { ...c.m1 } : null,
       bossEscaped: !!c.bossEscaped
-    } : null
+    } : null,
+    ...(input.zone && typeof input.zone === 'object' ? { zone: input.zone } : {})
   };
 }
 
@@ -152,6 +158,8 @@ export function buildPlayerSave(input = {}) {
  * inne ziarno świata niż `opts.worldSeed` (zapis z innego układu planet — pozycja trafiłaby w inne miejsce), inny
  * układ gwiezdny niż `opts.systemId` (strona zbudowała inny układ),
  * pozycja poza światem (`opts.bounds`: { w, h }). `reason` — powód odrzucenia do dziennika.
+ * `opts.zonePage` — strona pustki (`?strefa=1`): zapis gracza W STREFIE albo W BITWIE (blok `zone`, położenie 'zone' /
+ * 'battle') wczytuje się mimo innego `systemId` (= ostatnio opuszczony układ).
  */
 export function parsePlayerSave(raw, opts = {}) {
   if (raw === null || raw === undefined || raw === '') return { save: null, reason: 'brak' };
@@ -165,7 +173,9 @@ export function parsePlayerSave(raw, opts = {}) {
     return { save: null, reason: `inne ziarno świata (${data.worldSeed})` };
   }
   // Strona zbudowała inny układ gwiezdny (np. `?uklad=`) — pozycja z zapisu leży w innym układzie.
-  if (opts.systemId !== undefined && String(data.systemId || DEFAULT_SYSTEM_ID) !== String(opts.systemId)) {
+  const zoneKind = data.zone && typeof data.zone === 'object' ? data.zone.location?.kind : null;
+  const zoneOnVoid = !!opts.zonePage && (zoneKind === 'zone' || zoneKind === 'battle');
+  if (!zoneOnVoid && opts.systemId !== undefined && String(data.systemId || DEFAULT_SYSTEM_ID) !== String(opts.systemId)) {
     return { save: null, reason: `inny układ (${data.systemId})` };
   }
   const p = data.player;

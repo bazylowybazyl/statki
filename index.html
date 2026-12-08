@@ -5,6 +5,60 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <title>HULLFALL</title>
+  <!-- CZASY STARTU STRONY (narzędzie `podroz-gra.mjs --czasy 1`): `window.__pageT` — znaczniki [ms od początku TEGO
+       dokumentu], `stara` — chwila `location.replace` poprzedniej strony (przeładowanie z gry; sessionStorage). -->
+  <script>
+    (function () {
+      // zegar rzeczywisty: harness narzędzi podmienia performance.now() na wirtualny (`__harness.realNow` — prawdziwy)
+      var now = function () { var h = window.__harness; return h && h.realNow ? h.realNow() : performance.now(); };
+      var T = window.__pageT = { naglowek: Math.round(now()) };
+      try {
+        var v = sessionStorage.getItem('hullfall.czasy.t0');
+        if (v) { sessionStorage.removeItem('hullfall.czasy.t0'); T.stara = Math.round(Number(v) - performance.timeOrigin); }
+      } catch (e) { /* bez sessionStorage */ }
+    })();
+  </script>
+  <!-- ZAKRYCIE STRONY Z WCZYTANIEM (zgłoszenie z gry 2026-11-25: „wlot do układu pokazuje main menu”): adres z
+       `wczytaj=1` (przeładowanie z gry — przylot do innego układu, bitwa, „Wczytaj” zapisu z innego układu) → klasa
+       `hf-wczytaj` na <html>: menu główne nie rysuje się ani razu, od pierwszej klatki dokumentu leży zakrycie
+       `#hf-wczytaj-zakrycie` (treść — skrypt na początku <body>, z rekordu `hullfall.zakrycie` starej strony). Zdejmuje
+       je gra (`endAutoLoadCover` — koniec ekranu ładowania albo wczytanie nieudane: menu wraca). Zwykła strona — bez
+       zmian (element ukryty). -->
+  <script>
+    (function () {
+      try { if (new URLSearchParams(location.search).get('wczytaj') === '1') document.documentElement.classList.add('hf-wczytaj'); } catch (e) { /* zwykła strona */ }
+    })();
+  </script>
+  <style>
+    html.hf-wczytaj #main-menu { display: none !important; }
+    #hf-wczytaj-zakrycie { display: none; }
+    html.hf-wczytaj #hf-wczytaj-zakrycie {
+      display: block; position: fixed; inset: 0; z-index: 10000; pointer-events: none; overflow: hidden;
+      background: #050505; color: #e6ebee; font-family: system-ui, "Segoe UI", sans-serif;
+    }
+    /* ekran przejścia (układ kanwy `drawZoneLoading`: nagłówek −34 px, nazwa +14, opis +42, pasek +74 od środka) */
+    #hf-wczytaj-zakrycie .hf-wz-blysk { position: absolute; inset: 0; animation: hf-wz-odslon 0.5s linear forwards; }
+    #hf-wczytaj-zakrycie .hf-wz-p { position: absolute; left: 0; right: 0; text-align: center; white-space: nowrap; opacity: 0; animation: hf-wz-napisy 0.5s linear forwards; }
+    #hf-wczytaj-zakrycie .hf-wz-n1 { top: calc(50% - 45px); font: 600 12px/12px system-ui, "Segoe UI", sans-serif; letter-spacing: 4px; }
+    #hf-wczytaj-zakrycie .hf-wz-n2 { top: calc(50% - 26px); font: 300 44px/44px system-ui, "Segoe UI", sans-serif; letter-spacing: 1px; color: rgba(240, 246, 255, 0.97); }
+    #hf-wczytaj-zakrycie .hf-wz-n3 { top: calc(50% + 29px); font: 400 14px/14px system-ui, "Segoe UI", sans-serif; color: rgba(190, 205, 228, 0.9); }
+    #hf-wczytaj-zakrycie .hf-wz-tor { left: calc(50% - min(180px, 20vw)); right: auto; top: calc(50% + 74px); width: min(360px, 40vw); height: 2px; background: rgba(255, 255, 255, 0.14); overflow: hidden; }
+    /* bieg odcinka po torze (`ZONE_LOADING_BAR_RUN_HZ` 0,45 — ten sam co na kanwie): odcinek 18% toru, od −100% do +555,6% */
+    #hf-wczytaj-zakrycie .hf-wz-tor span { position: absolute; left: 0; top: 0; height: 100%; width: 18%; animation: hf-wz-bieg 2.222s linear infinite; }
+    /* zwykły ekran ładowania (jak `#loading`; gdy `#loading` się pokaże, treść zakrycia ustępuje jego treści) */
+    #hf-wczytaj-zakrycie .hf-wz-std {
+      position: absolute; left: var(--mm-left, 48px); bottom: calc(70 * var(--mm-u, 1px)); width: min(calc(480 * var(--mm-u, 1px)), 80vw);
+      display: flex; flex-direction: column; gap: calc(12 * var(--mm-u, 1px));
+    }
+    #hf-wczytaj-zakrycie .hf-wz-std-t { font-family: var(--mm-display, system-ui); font-weight: 600; font-size: calc(30 * var(--mm-u, 1px)); letter-spacing: 0.2em; text-transform: uppercase; color: #fff; text-shadow: 0 2px 12px rgba(0, 0, 0, 0.8); }
+    #hf-wczytaj-zakrycie .hf-wz-std-tor { position: relative; height: 3px; background: rgba(255, 255, 255, 0.14); overflow: hidden; }
+    #hf-wczytaj-zakrycie .hf-wz-std-tor span { position: absolute; left: 0; top: 0; height: 100%; width: 18%; background: linear-gradient(90deg, #ff6a1a, #ffb347); animation: hf-wz-bieg 2.222s linear infinite; }
+    #hf-wczytaj-zakrycie .hf-wz-std-o { font-family: var(--mm-mono, monospace); font-size: calc(12.5 * var(--mm-u, 1px)); letter-spacing: 0.14em; text-transform: uppercase; color: #aeb9c0; }
+    html.hf-wczytaj:has(#loading:not(.hidden)) #hf-wczytaj-zakrycie .hf-wz-std { visibility: hidden; }
+    @keyframes hf-wz-odslon { from { opacity: 1; } to { opacity: 0; } }
+    @keyframes hf-wz-napisy { 0% { opacity: 0; } 35% { opacity: 0; } 100% { opacity: 1; } }
+    @keyframes hf-wz-bieg { from { transform: translateX(-100%); } to { transform: translateX(555.6%); } }
+  </style>
   <!-- ZEROWANIE ZAPISU — musi stac PRZED modulami, bo one czytaja localStorage juz przy imporcie.
        Ctrl+F5 czysci tylko cache HTTP, a "usuwanie ciastek" nie rusza localStorage, wiec stary
        uklad hardpointow z edytora (hpEditor.v1) przezywal kazde odswiezenie i wygrywal z nowym
@@ -117,6 +171,44 @@
 </head>
 
 <body>
+  <!-- ZAKRYCIE STRONY Z WCZYTANIEM (opis w <head>): treść z rekordu `hullfall.zakrycie` starej strony (`zoneStoreReloadCover`)
+       — przejście: barwa błysku przechodzi w toń ekranu ładowania przejścia z nazwą celu i biegiem paska (kanwa
+       `#zone-loading` przejmuje to samo, `revealed`); bez rekordu przejścia — zwykły ekran ładowania z biegiem paska. -->
+  <div id="hf-wczytaj-zakrycie" aria-hidden="true"></div>
+  <script>
+    (function () {
+      var root = document.documentElement;
+      if (!root.classList.contains('hf-wczytaj')) return;
+      var el = document.getElementById('hf-wczytaj-zakrycie');
+      var c = null;
+      var kind = null;
+      try { c = JSON.parse(sessionStorage.getItem('hullfall.zakrycie') || 'null'); sessionStorage.removeItem('hullfall.zakrycie'); } catch (e) { c = null; }
+      try { kind = new URLSearchParams(location.search).get('przejscie'); } catch (e) { kind = null; }
+      var add = function (parent, cls, text, css) {
+        var d = document.createElement(cls === 'span' ? 'span' : 'div');
+        if (cls !== 'span') d.className = cls;
+        if (text) d.textContent = String(text);
+        if (css) d.style.cssText = css;
+        parent.appendChild(d);
+        return d;
+      };
+      if (c && kind && c.kind === kind && typeof c.tone === 'string') {
+        el.style.background = c.tone;
+        add(el, 'hf-wz-blysk', '', 'background:' + c.flash);
+        add(el, 'hf-wz-p hf-wz-n1', c.head, 'color:' + c.accent + '0.85)');
+        add(el, 'hf-wz-p hf-wz-n2', c.title);
+        if (c.sub) add(el, 'hf-wz-p hf-wz-n3', c.sub);
+        add(add(el, 'hf-wz-p hf-wz-tor'), 'span', '', 'background:' + c.accent + '0.6)');
+        window.__hfZakrycie = { kind: c.kind };
+      } else {
+        var box = add(el, 'hf-wz-std');
+        add(box, 'hf-wz-std-t', 'Ładowanie');
+        add(add(box, 'hf-wz-std-tor'), 'span');
+        add(box, 'hf-wz-std-o', (c && c.sub) || 'Wczytywanie zapisu');
+        window.__hfZakrycie = { kind: null };
+      }
+    })();
+  </script>
   <!-- --- HUD TOP CONTAINER --- -->
   <div id="hud-top-container">
     <div class="hud-dock" id="hud-top-dock">
@@ -877,13 +969,48 @@
 
   <script type="module">
     
+    // CZASY STARTU (narzędzie `podroz-gra.mjs --czasy 1`): znaczniki `window.__pageT` [ms od początku dokumentu] — ta
+    // linia wykonuje się, gdy cały graf importów modułu gry jest wczytany i wykonany (importy idą przed ciałem modułu)
+    // zegar rzeczywisty (harness narzędzi podmienia performance.now() na wirtualny — `__harness.realNow` to prawdziwy)
+    const pageRealNow = () => (window.__harness?.realNow ? window.__harness.realNow() : performance.now());
+    const pageMark = (k) => { const T = window.__pageT || (window.__pageT = {}); if (T[k] === undefined) T[k] = Math.round(pageRealNow()); };
+    pageMark('modul');
+    // ZAKRYCIE STRONY Z WCZYTANIEM (skrypt inline w <head> i na początku <body>): strona z `wczytaj=1` startuje grę
+    // sama (`autoLoad` niżej) — bez tła menu (worker `menu3d: false`, bez `startMenuBackdrop`), bez czekania na zjazd
+    // menu i bez przejścia przez czerń; zakrycie zdejmuje `endAutoLoadCover` (koniec ekranu ładowania, wczytanie nieudane).
+    const AUTO_LOAD_PAGE = document.documentElement.classList.contains('hf-wczytaj');
+    const AUTO_LOAD_COVER = (AUTO_LOAD_PAGE && window.__hfZakrycie) || null;
+    function endAutoLoadCover({ failed = false } = {}) {
+      document.documentElement.classList.remove('hf-wczytaj');
+      document.getElementById('hf-wczytaj-zakrycie')?.remove();
+      // wczytanie nieudane: ekran ładowania przejścia (kanwa nad wszystkim) też schodzi — menu wraca
+      if (failed) { try { zoneLoadingScreen?.stop(); } catch { /* bez ekranu */ } }
+    }
     import { DEFAULT_PLANET_SCALE, TIME_SCALE } from './src/config/constants.js';
     import { formatLocalDistance, formatVelocity, resolveWorldUnitsPerAu } from './src/config/units.js';
     import { BELT_DEFINITIONS, getOutermostBeltEdgeAu } from './src/data/asteroidTypes.js';
     import { buildSystemMap, SYSTEM_MAP_CONSTANTS, normalizeWorldSeed, resolveWorldSeed, systemMapAngleForSeed, sunWellRadius } from './src/data/systemMap.js';
-    import { DEFAULT_STAR_SYSTEM_ID, getStarSystem, resolveStarSystemId, systemHome } from './src/data/starSystems.js';
+    import { DEFAULT_STAR_SYSTEM_ID, getStarSystem, resolveStarSystemId, systemHome, VOID_SYSTEM, VOID_SYSTEM_ID, isVoidPageSearch, starSector } from './src/data/starSystems.js';
     import { systemBeltDefinitions, systemBeltOfKind, systemBeltWorldOptions } from './src/data/systemBelts.js';
     import { systemEntrySpawn } from './src/game/systemEntry.js';
+    // Strefa międzygwiezdna w grze (blok „STREFA MIĘDZYGWIEZDNA”, reguła `strefa-w-grze`).
+    import { createZoneMode } from './src/game/zone/zoneMode.js';
+    import { zoneRouteIndex, zoneSystemName, setZoneRoute } from './src/game/zone/zoneState.js';
+    import { parseZoneSave, restoreZoneState, buildZoneSave } from './src/game/zone/zoneSave.js';
+    import { systemBoundaryRadius, boundaryProbe, clampToBoundary, systemBoundaryEntry, ZONE_RULES } from './src/game/zone/zoneRules.js';
+    import { transitionSessionRecord, parseTransitionSession, TRANSITION_SESSION_KEY } from './src/game/zone/zoneTransitions.js';
+    import { fillZoneViewState } from './src/game/zone/zoneViewFill.js';
+    import { jumpPointPosition, cornerAngle, ZONE as SECTOR_ZONE } from './src/game/sector/sectorZone.js';
+    import { SECTOR_FLIGHT } from './src/game/sector/sectorFlight.js';
+    import { planEncounter, nextWave, waveFormation, encounterOrigin, encounterOutcome, ZONE_BATTLE } from './src/game/zone/zoneBattle.js';
+    import { createZoneOverlay, drawZoneTransitionCover, zoneHudAlpha, zoneSystemHudAlpha, zoneTextScale } from './src/ui/zone/zoneOverlay.js';
+    import { installZoneFxSpecs } from './src/game/zone/zoneFxSpecs.js';
+    import { zoneFxLook, newZoneFxLook } from './src/render/zoneFxLook.js';
+    import { installZoneJumpChoreo } from './src/game/zone/zoneJumpChoreo.js';
+    // Straż graniczna (blokada granicy układu zamiast ściany — blok „STRAŻ GRANICZNA”, reguła `straz-graniczna`).
+    import { createBorderGuard, setBlockade, stepBorderGuard, drainGuardEvents, resetBorderGuard, guardMessage, guardMessageTone, guardSnapshot, guardWaveSize, guardFine, nearestBuoyIndex, buoyAt, patrolAt, GUARD_STATE, GUARD_EVT, BORDER_GUARD_TUNE } from './src/game/zone/borderGuard.js';
+    import { createSensorState, entitySignature } from './src/game/sensorDetection.js';
+    import { startZoneLoadingScreen, zoneFxHoldCss, zoneLoadingCover } from './src/ui/zone/zoneLoadingScreen.js';
     import { WORLD, setWorldSize } from './src/world/world.js';
     import { initShieldSystem, updateShieldFx, registerShieldImpact, resizeShieldSystem, triggerEnergyShot as applyEnergyShot, isEntityShieldBlocking, isShieldChargedEnoughToActivate, setEntityShieldForcedOff, getEntityShieldBaseRadius, getEntityShieldBlockingProgress, getEntityShieldRadiusTowards, getEntityShieldBlockingRadius, getEntityShieldRayEnter } from './shieldSystem.js';
     // DODANO IMPORT SHIP_PHYSICS
@@ -919,7 +1046,7 @@
     } from "./src/game/shipModifiers.js";
     // Warstwa wejścia (docs/PLAN-pad.md, etap 1): pady, akcje, konteksty — klej w bloku „WEJŚCIE / PAD”.
     import { createInput } from "./src/input/input.js";
-    import { buildKeydownMap } from "./src/input/inputActions.js";
+    import { buildKeydownMap, ZONE_KEYDOWN_ORDER, ZONE_PAD_ACTIONS, ZONE_TALK_PAD_ACTIONS } from "./src/input/inputActions.js";
     import { PAD_FAMILY_IDS } from "./src/input/padDevice.js";
     import {
       applyNpcFlightVector,
@@ -1205,7 +1332,8 @@
       trafficGrudgeTarget, trafficActorHasCourse, trafficRamLead
     } from "./src/game/trafficPromotion.js";
     import {
-      createLootContainers, spillLootCargo, stepLootContainers, nearestLootD2, fillLootRenderFrame
+      createLootContainers, spillLootCargo, stepLootContainers, nearestLootD2, fillLootRenderFrame,
+      spillLootFuelCells, clearLootContainers, LOOT_FUEL_CELL_KEY
     } from "./src/game/lootContainers.js";
     import {
       createTrafficSalvage, noteTrafficWreck, stepTrafficSalvage, onTrafficSalvageTaken, fillTrafficWorkFrame,
@@ -1220,7 +1348,7 @@
     } from "./src/data/lootGear.js";
     import {
       createEscapePods, launchEscapePods, stepEscapePods, setEscapePodRoute, escapePodsAllowed, POD_KIND,
-      fillEscapePodRenderFrame, escapePodCloakHidden, retargetEscapePods, bindEscapePodBays
+      fillEscapePodRenderFrame, escapePodCloakHidden, retargetEscapePods, bindEscapePodBays, clearEscapePods
     } from "./src/game/escapePods.js";
     import {
       createEscapePodRouter, syncEscapePodRouter, pickEscapePodStation, routeEscapePod, POD_PATH_STRIDE
@@ -2320,6 +2448,7 @@
 
     function hideLoadingOverlay() {
       if (loadingEl) loadingEl.classList.add('hidden');
+      endAutoLoadCover();
     }
 
     // Pełnoekranowa czerń do przejść (start gry z tła menu): on = zaciemnij.
@@ -2497,7 +2626,9 @@
       menuBackdrop.setActive(menuLaunching || (!gameStarted && isMainMenuVisible()));
     }
     function startMenuBackdrop() {
-      if (menuBackdrop || gameStarted) return;
+      // strona z wczytaniem (`?wczytaj=1`, blok „ZAKRYCIE STRONY Z WCZYTANIEM”): menu nie widać — bez tła menu (ring Ziemi
+      // i klatki tła w workerze dla menu, którego nikt nie zobaczy); wczytanie nieudane — menu na tle CSS
+      if (menuBackdrop || gameStarted || AUTO_LOAD_PAGE) return;
       // Tło menu = Ziemia z ringiem Układu Słonecznego (ring „Halo” ze świata strony): układ proceduralny Ziemi nie ma —
       // menu na tle CSS (worker dostaje `menu3d: false` i nie czeka na tło przed bankiem skał i efektami).
       let enabled = !!haloRings && SYSTEM_HANDMADE;
@@ -2622,9 +2753,9 @@
     function hideMainMenu() {
       if (mainMenuEl) mainMenuEl.classList.add('hidden');
 
-      // POKAZ HUD GRY TYLKO JESLI GRA JEST ROZPOCZETA
+      // POKAZ HUD GRY TYLKO JESLI GRA JEST ROZPOCZETA (w strefie międzygwiezdnej i na mapie gwiezdnej — schowany)
       if (gameStarted) {
-        toggleGameUI(true);
+        toggleGameUI(!(ZoneMode && ZoneMode.showsZone));
         setPaused(false);
       }
     }
@@ -5686,6 +5817,10 @@
         env.travelTarget = null;
       }
       env.features = radarFeaturesWithPirateRock(hudRadarWorldFeatures);   // + planetoida pod bazą piratów (misja 1)
+      // granica układu (strefa międzygwiezdna, blok „STREFA MIĘDZYGWIEZDNA”): punkt na kursie trasy i punkt najbliższy Atlasowi
+      env.jumpPoints = ZoneMode && !ZoneMode.voidPage && ZoneMode.mode === 'system' ? zoneBoundaryRadarMarks() : null;
+      // straż graniczna (blok „STRAŻ GRANICZNA”): boje najbliższe Atlasowi i patrole w zasięgu
+      env.guardMarks = borderGuardMarks(range);
       env.rings = haloWorld ? haloWorld.entries : null;
       env.belt = beltWorld || null;
       _neaRadarBodies.length = 0;
@@ -7023,16 +7158,20 @@
     // Strona buduje JEDEN układ przy starcie: `?uklad=<id>`, potem układ z zapisu gracza (`game`, playerSave.js), potem
     // Układ Słoneczny. Inny układ = przeładowanie strony. Ciała mają id lokalne dla układu ('earth') — drugi układ nigdy
     // nie jest załadowany obok.
+    // Strona pustki (`?strefa=1`, strefa międzygwiezdna — blok „STREFA MIĘDZYGWIEZDNA”): świat bez planet, pasów, stacji
+    // i treści ręcznej, gra w trybie strefy od startu. Zapis gracza nie wskazuje pustki (systemId = ostatni układ).
+    const VOID_PAGE = isVoidPageSearch(location.search);
+    window.VOID_PAGE = VOID_PAGE;
     const CURRENT_SYSTEM_INFO = (() => {
       let savedSystemId = null;
       try { savedSystemId = JSON.parse(localStorage.getItem(PLAYER_SAVE_KEY) || 'null')?.systemId ?? null; } catch { savedSystemId = null; }
       return resolveStarSystemId(location.search, savedSystemId);
     })();
-    const CURRENT_SYSTEM = getStarSystem(CURRENT_SYSTEM_INFO.id);
+    const CURRENT_SYSTEM = VOID_PAGE ? VOID_SYSTEM : getStarSystem(CURRENT_SYSTEM_INFO.id);
     // Dom gracza w układzie (start gry swobodnej, POWRÓT, port wezwań, holownik) — null w układzie bez domu.
     const SYSTEM_HOME = systemHome(CURRENT_SYSTEM);
     window.CURRENT_SYSTEM_ID = CURRENT_SYSTEM.id;
-    if (CURRENT_SYSTEM_INFO.rejected) console.warn(`[układ] nieznany układ „${CURRENT_SYSTEM_INFO.rejected}” — buduję ${CURRENT_SYSTEM.id}`);
+    if (CURRENT_SYSTEM_INFO.rejected && !VOID_PAGE) console.warn(`[układ] nieznany układ „${CURRENT_SYSTEM_INFO.rejected}” — buduję ${CURRENT_SYSTEM.id}`);
     // Układ z treścią ręczną (Układ Słoneczny): fabuła, ekonomia ruchu v2, ringi, doki, K-7, NEA, komety, małe ciała, baza
     // piratów. Układ proceduralny (wpis z sektora mapy gwiezdnej) ma tylko gwiazdę, planety z generatora i pasy z wpisu.
     const SYSTEM_HANDMADE = !!CURRENT_SYSTEM.handmade;
@@ -7070,6 +7209,10 @@
     const WORLD_TARGET_DIAMETER = SYSTEM_MAP_CONSTANTS.worldTargetDiameter;
     const WORLD_SAFETY_MARGIN_AU = SYSTEM_MAP_CONSTANTS.safetyMarginAu;
     const WORLD_EDGE_MARGIN_AU = WORLD_SAFETY_MARGIN_AU;
+    // AGENT: pamięć promienia granicy układu (`zoneBoundaryR` w bloku „STREFA MIĘDZYGWIEZDNA”) — deklaracja TUTAJ, bo
+    // funkcję woła już start statku w układzie bez domu (wyżej niż blok strefy); `let` przy funkcji dawał błąd
+    // „before initialization” przy wczytaniu strony układu proceduralnego i strony pustki.
+    let _zoneBoundaryR = 0;
     const PLANET_3D_SIZE_MULTIPLIER = SYSTEM_MAP_CONSTANTS.planet3dSizeMultiplier;
 
     function getRingBeltDefinition(id) {
@@ -8032,9 +8175,9 @@
         camera.targetX = spawnPos.x;
         camera.targetY = spawnPos.y;
       } else if (!SYSTEM_HOME) {
-        // Układ bez domu (proceduralny): Atlas wchodzi w rogu świata jak z punktu skoku strefy międzygwiezdnej
-        // (worldEntryFromJump — róg zwrócony ku Słońcu, kurs na gwiazdę; src/game/systemEntry.js).
-        const entry = systemEntrySpawn(CURRENT_SYSTEM, { sunX: SUN.x, sunY: SUN.y, worldHalf: Math.min(WORLD.w, WORLD.h) / 2 });
+        // Układ bez domu (proceduralny): Atlas wchodzi przez GRANICĘ UKŁADU jak ze strefy międzygwiezdnej (kąt ku
+        // Słońcu w strefie, kurs na gwiazdę; src/game/systemEntry.js, zoneRules.systemBoundaryRadius).
+        const entry = systemEntrySpawn(CURRENT_SYSTEM, { sunX: SUN.x, sunY: SUN.y, worldHalf: Math.min(WORLD.w, WORLD.h) / 2, radius: zoneBoundaryR() - ZONE_RULES.entryMargin });
         ship.pos.x = entry.x;
         ship.pos.y = entry.y;
         ship.vel.x = 0;
@@ -9106,8 +9249,9 @@
     let _systemJumpPoint = null;
     function systemJumpPoint() {
       if (!_systemJumpPoint) {
-        const e = systemEntrySpawn(CURRENT_SYSTEM, { sunX: SUN.x, sunY: SUN.y, worldHalf: Math.min(WORLD.w, WORLD.h) / 2 });
-        _systemJumpPoint = { x: e.x, y: e.y, r: 0, id: `jump:${e.key}`, jumpPoint: true };
+        // wezwania w układzie bez domu przylatują od granicy układu (kąt ku Słońcu w strefie)
+        const e = systemEntrySpawn(CURRENT_SYSTEM, { sunX: SUN.x, sunY: SUN.y, worldHalf: Math.min(WORLD.w, WORLD.h) / 2, radius: zoneBoundaryR() - ZONE_RULES.entryMargin });
+        _systemJumpPoint = { x: e.x, y: e.y, r: 0, id: 'jump:granica', jumpPoint: true };
       }
       return _systemJumpPoint;
     }
@@ -13008,7 +13152,7 @@
       const vp = getViewportForCamera(cam);
       v.vpX = vp.x; v.vpY = vp.y; v.vpW = vp.w; v.vpH = vp.h;
       v.time = _rrRenderTime;
-      v.alpha = _hudLensAlpha;
+      v.alpha = _hudLensAlpha * _zoneSysHudA;
       v.player = ship;
       v.playerDestroyed = !!ship?.destroyed;
       radarRangeOverlay.draw(ctx, sensorPicture, v);
@@ -13084,7 +13228,7 @@
       // ślad względem klasy kadłuba (sigEff obrazu niesie już ciąg, napęd, ciszę, zasilanie i osłonę)
       const base = ship ? Math.max(0.1, Number(getEntitySizeModifier(ship)) || 1) : 1;
       I.sig = sensorPicture.ready ? sensorPicture.player.sigEff / base : 1;
-      I.alpha = _hudLensAlpha;
+      I.alpha = _hudLensAlpha * _zoneSysHudA;
       czujkaBodies();
       stepCzujkaView(czujkaView, frameDt, I);
       packCzujkaView(czujkaView, czujnikiIn, I);
@@ -17868,11 +18012,17 @@
     }
 
     function buildCurrentPlayerSave() {
-      const spot = Number.isFinite(playerSaveSpot.x) ? playerSaveSpot : { x: ship.pos.x, y: ship.pos.y, angle: ship.angle };
+      // Przeładowanie przejścia (blok „STREFA MIĘDZYGWIEZDNA”, P2b): zapis CELU — układ, róg wejścia, Atlas w rogu.
+      const zo = zoneSaveOverride;
+      const spot = zo ? zo : Number.isFinite(playerSaveSpot.x) ? playerSaveSpot : { x: ship.pos.x, y: ship.pos.y, angle: ship.angle };
       const story = StoryGame.active || StoryGame.completed;
       return buildPlayerSave({
         worldSeed: WORLD_SEED,
-        systemId: CURRENT_SYSTEM.id,
+        // układ strony; w strefie na stronie pustki — ostatnio opuszczony (ZoneMode.saveSystemId)
+        systemId: zo ? zo.systemId : ZoneMode ? ZoneMode.saveSystemId() : CURRENT_SYSTEM.id,
+        // blok strefy (src/game/zone/zoneSave.js): położenie, paliwo, zegar, eksploracja, floty sektora, trasa
+        // rozmowa z flotą nie jest stanem zapisu: banda, która dopadła Atlasa, w zapisie wraca do pościgu (`saveFleetPatch`)
+        zone: ZoneMode?.state ? buildZoneSave(ZoneMode.state, zo ? zo.location : ZoneMode.saveLocation(), zo ? null : { fleetPatch: ZoneMode.saveFleetPatch() }) : null,
         savedAt: Date.now(),
         playTimeSec,
         player: {
@@ -17899,7 +18049,9 @@
     function writePlayerSave() {
       if (window.__SAVE_LOCKED || !playerSaveSession || !gameStarted || splitScreenMode) return false;
       try {
-        localStorage.setItem(PLAYER_SAVE_KEY, JSON.stringify(buildCurrentPlayerSave()));
+        // bitwa w strefie: zapis trzyma stan z POCZĄTKU spotkania (F5, autozapis, śmierć — spotkanie od początku)
+        const battleJson = ZoneMode?.mode === 'battle' && !zoneSaveOverride ? ZoneBattle.saveJson : null;
+        localStorage.setItem(PLAYER_SAVE_KEY, battleJson || JSON.stringify(buildCurrentPlayerSave()));
         return true;
       } catch (error) {
         console.warn('[zapis] zapis gracza się nie udał', error);
@@ -17941,7 +18093,7 @@
     function readPlayerSave() {
       let raw = null;
       try { raw = localStorage.getItem(PLAYER_SAVE_KEY); } catch { return { save: null, reason: 'brak dostępu' }; }
-      return parsePlayerSave(raw, { worldSeed: WORLD_SEED, systemId: CURRENT_SYSTEM.id, bounds: { w: WORLD.w, h: WORLD.h } });
+      return parsePlayerSave(raw, { worldSeed: WORLD_SEED, systemId: CURRENT_SYSTEM.id, bounds: { w: WORLD.w, h: WORLD.h }, zonePage: VOID_PAGE });
     }
 
     /** Start gry: bez wczytanego zapisu stary zapis gracza znika (jak ekonomia — „Nowa gra” od zera). */
@@ -17998,6 +18150,2221 @@
         playerSaveSpot.y = ship.pos.y;
         playerSaveSpot.angle = p.angle;
       }
+    }
+
+
+    // ============================================================
+    // STREFA MIĘDZYGWIEZDNA (etap 1A, 2026-11-24; docs/PLAN-mapa-gwiezdna.md § „SPEC wdrożenia w grze”, reguła
+    // `strefa-w-grze`) — tryb strony (`ZoneMode.mode`: 'system' | 'zone'; 'battle' — etap 2), lot Atlasa po mapie
+    // gwiezdnej, wylot rogiem świata (P1, bez przeładowania), powrót do układu strony (P2a) i przylot do innego układu
+    // (P2b — zapis, przeładowanie `?uklad=<id>&wczytaj=1&przejscie=arrive`), podgląd mapy gwiezdnej z układu (P3).
+    // Logika: src/game/zone/ (czysta), nakładka 2D: src/ui/zone/zoneOverlay.js. Obraz GPU strefy: src/3d/sector/zoneView.js
+    // (etap 1B) — bez modułu strefę rysuje nakładka (obraz zastępczy), w trybie worker na kanwie gry wprost.
+    // W trybie strefy świat strony STOI: gałąź `zoneLoopFrame` w loop() przed slotami renderu — bez physicsStep, ruchu
+    // v2, fabuły, dźwięków świata i render(); autozapis działa (blok `zone` zapisu gracza). Floty sektora liczą się na
+    // żywo w każdym trybie (`ZoneMode.frame` — w układzie z czasem gry kroków fizyki).
+    // ============================================================
+    /** Kontroler trybu strony (src/game/zone/zoneMode.js) — od startu gry (`ensureZoneMode`). */
+    let ZoneMode = null;
+    let zoneOverlay = null;
+    /** Obraz GPU strefy (etap 1B) albo null — import przez glob Vite (bez pliku: pusty słownik, bez błędu 404). */
+    let ZoneView = null;
+    let zoneViewState = null;
+    let zoneViewOn = false;
+    let _zoneViewMods = {};
+    try { _zoneViewMods = import.meta.glob('./src/3d/sector/zoneView.js'); } catch { _zoneViewMods = {}; }
+    const _zoneViewLoader = _zoneViewMods['./src/3d/sector/zoneView.js'] || null;
+    const zoneViewReady = _zoneViewLoader
+      ? _zoneViewLoader().then((m) => { ZoneView = m.ZoneView || m.default || null; }).catch((err) => { console.warn('[strefa] obraz strefy (zoneView) niedostępny — nakładka 2D:', err); })
+      : Promise.resolve();
+    /**
+     * GRANICA UKŁADU [j.] (decyzja użytkownika 2026-11-25; zoneRules.systemBoundaryRadius): okrąg wokół gwiazdy
+     * `boundaryInset` wewnątrz zacisku krawędzi świata (ten sam margines co zacisk pozycji gracza w fizyce — 2 AU mapy).
+     */
+    function zoneBoundaryR() {
+      if (_zoneBoundaryR > 0) return _zoneBoundaryR;
+      const au = getAuToWorldUnits();
+      const R = systemBoundaryRadius(Math.min(WORLD.w, WORLD.h) / 2, Math.max(50, (Number(au) || 0) * WORLD_EDGE_MARGIN_AU));
+      if (Number(au) > 0) _zoneBoundaryR = R;   // skala AU znana — promień stały dla strony
+      return R;
+    }
+    /**
+     * ZNACZNIKI GRANICY UKŁADU — stałe obiekty (klucze śladów radaru, cel TRAVEL TO): `route` — punkt granicy na kursie
+     * trasy (kąt kierunku do układu celu w strefie; `on` — trasa wyznaczona), `near` — punkt granicy najbliższy Atlasowi.
+     * Odświeża `zoneUpdateBoundaryMarks()` (HUD, radar, CIC, cele TRAVEL TO) — bez alokacji.
+     */
+    const ZONE_BOUNDARY_MARKS = {
+      route: { x: 0, y: 0, theta: 0, r: 0, on: false, name: 'GRANICA UKŁADU · KURS', id: 'jump:kurs', jumpPoint: true, key: 'KURS' },
+      near: { x: 0, y: 0, theta: 0, r: 0, on: false, name: 'GRANICA UKŁADU', id: 'jump:granica-blisko', jumpPoint: true, key: 'GRANICA' }
+    };
+    const _zoneBoundaryRadar = [];
+    /** TRAVEL TO kursem trasy celuje tyle [j.] ZA granicę — przekroczenie rusza wylot (zacisk krawędzi świata: +15 km). */
+    const ZONE_TRAVEL_PAST = 10000;
+    // napisy znaczników granicy pieczone przy zmianie (bez napisów w klatce): namiar punktu kursu przy brzegu kadru
+    const _zoneMarkText = { routeK: NaN, route: '', labelK: NaN, label: '', nearK: NaN, near: '' };
+    /**
+     * Krycie HUD-u UKŁADU w przejściu z wpisem efektu (`zoneSystemHudAlpha`: wylot gaśnie w `out` krzywą `hudFrom`,
+     * przylot wchodzi w `in` / `settle` krzywą `hudTo`) — mnożnik alfy HUD-u na kanwie (celownik, czujka, znaczniki,
+     * kontakty, granica) i krycie kokpitu DOM; 1 bez przejścia i przy `?przejscia=fade`. Liczy `zoneApplySystemHudAlpha`.
+     */
+    let _zoneSysHudA = 1;
+    let _zoneSysHudOpacity = 1;
+    function zoneApplySystemHudAlpha() {
+      const a = ZoneMode ? zoneSystemHudAlpha(ZoneMode.transition) : 1;
+      _zoneSysHudA = a;
+      const o = a >= 0.999 ? 1 : Math.round(a * 100) / 100;
+      if (o === _zoneSysHudOpacity) return;
+      _zoneSysHudOpacity = o;
+      for (const el of getGameUIElements()) if (el) el.style.opacity = o >= 1 ? '' : String(o);
+    }
+    /** Zapis przed przeładowaniem przejścia (P2b): stan celu — `beforeunload` nie nadpisuje go stanem strony. */
+    let zoneSaveOverride = null;
+    /** Podgląd mapy otwarty z CIC (oddalenie poza najdalszy zoom) — zamknięcie wraca do CIC. */
+    let zoneMapFromCic = false;
+    /** Tryb worker po powrocie do układu: kanwa gry wprost, aż worker złoży nowe klatki (stara bitmapa sprzed wylotu). */
+    let _zoneDirectHold = 0;
+    /** Klatki pętli gry w trybie strefy (narzędzia: gra ruszyła, gdy świat stoi i `__frameId` nie rośnie). */
+    let zoneLoopFrames = 0;
+    /** Komunikat nakładki strefy (HUD kokpitu jest schowany w strefie). */
+    const zoneBanner = { text: '', until: 0, tone: '' };
+    const _zoneInput = { thrust: 0, turn: 0, burn: false, manual: false, panX: 0, panY: 0 };
+    const _zoneScr = { x: 0, y: 0 };
+    const _zoneScr2 = { x: 0, y: 0 };
+    const _zoneDrag = { on: false, x: 0, y: 0, moved: false, button: 0 };
+    /** Podgląd mapy z układu: klawisze przesuwu mapy trzymane poza warstwą wejścia (lot Atlasa ich nie widzi). */
+    const ZONE_PAN_CODES = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
+    const _zonePanKeys = new Set();
+    const zonePanKey = (a, b) => (_zonePanKeys.has(a) || _zonePanKeys.has(b) ? 1 : 0);
+    const ZONE_KEYDOWN = buildKeydownMap(ZONE_KEYDOWN_ORDER);
+    const ZONE_KEYS = { jump: 'Enter', map: 'M', scan: 'X', attack: 'F', route: 'R', autopilot: 'T' };
+    const ZONE_DASH_NONE = [];
+    const ZONE_DASH_WELL = [6, 8];
+    const ZONE_DASH_CIC = [4, 6];
+    /** Efekty przejść (etap 3): wpisy rejestru — czasy faz i funkcja zakrycia (zoneFxSpecs.js); `?przejscia=fade` — dawne wygaszenie. */
+    const ZONE_FX_ON = installZoneFxSpecs(location.search);
+    /** Przejście z poprzedniej strony (P2b): `przejscie=<kind>` + sessionStorage — wznowienie od `hold` po starcie gry. */
+    const ZONE_PAGE_TRANSITION = (() => {
+      const q = new URLSearchParams(location.search);
+      const kind = q.get('przejscie');
+      if (!kind) return null;
+      let raw = null;
+      try { raw = sessionStorage.getItem(TRANSITION_SESSION_KEY); sessionStorage.removeItem(TRANSITION_SESSION_KEY); } catch { raw = null; }
+      q.delete('przejscie');
+      try { history.replaceState(history.state, '', `${location.pathname}${q.toString() ? `?${q}` : ''}${location.hash}`); } catch { /* adres bez zmian */ }
+      return parseTransitionSession(raw, kind);
+    })();
+    /** Przejście wznowione na tej stronie z rekordu sessionStorage (`ZoneDev.stats().resumedFrom` — narzędzia). */
+    let zoneResumedFrom = null;
+    // Ekran ładowania w wyglądzie przejścia (tunel / tunel zerwany) nad zwykłym ekranem ładowania — do wejścia w `in`.
+    // Zakrycie strony z wczytaniem pokazało już błysk i odsłonięcie tego przejścia (`revealed`) — kanwa bez drugiego błysku.
+    const zoneLoadingScreen = !ZONE_FX_ON ? null : startZoneLoadingScreen(ZONE_PAGE_TRANSITION, {
+      phase: () => (zoneResumedFrom ? (ZoneMode?.transition?.phase || 'done') : null), onStop: () => pageMark('ekranPrzylotuZdjety'),
+      revealed: !!(ZONE_PAGE_TRANSITION && AUTO_LOAD_COVER && AUTO_LOAD_COVER.kind === ZONE_PAGE_TRANSITION.kind)
+    });
+
+    /** Kontroler strefy (sektor ze stałego ziarna, floty, eksploracja) — raz, przy starcie gry. */
+    function ensureZoneMode() {
+      if (ZoneMode) return ZoneMode;
+      const sector = starSector();
+      ZoneMode = createZoneMode({
+        sector,
+        pageSystemId: VOID_PAGE ? null : CURRENT_SYSTEM.id,
+        voidPage: VOID_PAGE,
+        hooks: {
+          departBlockers: zoneDepartBlockers,
+          borderGuard: borderGuardHoldsBoundary,
+          craftAboard: zoneCraftAboard,
+          recallCraft: zoneRecallCraft,
+          onDepartCharge: zoneDepartCharge,
+          freezeWorld: zoneFreezeWorld,
+          unfreezeWorld: zoneUnfreezeWorld,
+          reloadInto: zoneReloadInto,
+          setZoneView: zoneSetView,
+          showGameUi: zoneShowGameUi,
+          message: zoneMessage,
+          battleBegin: zoneBattleBegin,
+          reloadIntoBattle: zoneReloadIntoBattle,
+          disengageBlockers: zoneDisengageBlockers,
+          onDisengageCharge: zoneDisengageCharge,
+          battleResult: zoneBattleResult,
+          battleClear: zoneBattleClear,
+          arrived: zoneArrived,
+          mapClosed: zoneMapClosed,
+          mapOpened: zoneMapOpened,
+          viewReady: zoneViewIsReady,
+          atlasAngle: zoneAtlasAngle,
+          // spotkania flot (rozmowa — src/game/zone/zoneContact.js): kredyty gracza (okup)
+          credits: () => PLAYER.credits,
+          addCredits: zoneContactCredits,
+          contactOpened: zoneContactOpened
+        }
+      });
+      // stan strefy daje applyZoneSave (zapis albo świeży — jeden rozbieg flot)
+      zoneOverlay = createZoneOverlay(sector);
+      window.ZoneMode = ZoneMode;
+      // czasy startu strony (podroz-gra --czasy): fazy przejścia (wznowionego po przeładowaniu — od `hold`)
+      ZoneMode.transitions.onPhase((kind, phase) => pageMark(`przejscie_${phase}`));
+      // Choreografia skoku w strefę (etap 3, zoneJumpChoreo.js): słuchacz faz wylotu i skoku z pola — kurs, rozpęd,
+      // odjazd kamery; tylko zamiary (rozkaz autopilota Atlasa; kamera — człon przejściowy w updateCameraWarpKick),
+      // sprzątanie w `hold` i przy przerwaniu.
+      window.ZoneJumpChoreo = installZoneJumpChoreo(ZoneMode.transitions, {
+        ship, zone: ZoneMode, enabled: () => ZONE_FX_ON,
+        setCommand: (cmd) => { ship.command = cmd; }, getCommand: () => ship.command,
+        approach: (x, y, arrival) => createApproachCommand({ point: { x, y }, arrival })
+      });
+      // ZoneView.init — w startGame przed Core3D.warmup.flush() (zoneViewInitBeforeFlush); moduł, którego import
+      // skończył się po czekaniu startu, dostaje init, gdy dojdzie
+      zoneViewReady.then(() => { if (_zoneViewWanted) zoneViewInit(); });
+      return ZoneMode;
+    }
+
+    let _zoneViewWanted = false;
+    /** Obraz strefy (etap 1B): `ZoneView.init(sector, fleets)` RAZ — stan strefy już z zapisu (`applyZoneSave`). */
+    function zoneViewInit() {
+      if (!ZoneView || !ZoneMode?.state || zoneViewState) return;
+      try {
+        ZoneView.init(ZoneMode.sector, ZoneMode.state.fleets);
+        zoneViewState = ZoneView.createViewState();
+        if (zoneViewOn) ZoneView.setActive(true);
+      } catch (err) {
+        console.error('[strefa] ZoneView.init:', err);
+        ZoneView = null;
+        zoneViewState = null;
+      }
+      zoneSyncDirectCanvas();
+    }
+    /**
+     * Start gry: init obrazu strefy PRZED `Core3D.warmup.flush()` — rozgrzewka sceny strefy i obrazy tła idą pod kurtyną
+     * ładowania (worker: obraz powstaje na klatce zero). Import modułu zaczyna się przy imporcie strony (zwykle dawno
+     * skończony); limit — start gry nie czeka bez końca.
+     */
+    async function zoneViewInitBeforeFlush() {
+      _zoneViewWanted = true;
+      await Promise.race([zoneViewReady, new Promise((resolve) => setTimeout(resolve, 4000))]);
+      zoneViewInit();
+    }
+    /**
+     * Obraz GPU strefy w ogóle jest: moduł 1B z `init` i stanem widoku, `ZoneView.usable !== false` (SPEC — false przy
+     * `?strefaObraz=0` albo niezgodnym sektorze workera; pole czytane co klatkę, bo niezgodność workera przychodzi później).
+     * Bez niego — obraz zastępczy nakładki 2D jak bez modułu (tryb worker: kanwa gry wprost, bez lekkich stron).
+     */
+    function zoneGpuImage() {
+      return !!(ZoneView && ZoneView.usable !== false && !ZoneView.disabled && zoneViewState);
+    }
+    /**
+     * Obraz GPU strefy narysowany na kanwie `g` tej klatki: tryb off — `ZoneView.blit` (false = obraz jeszcze
+     * niegotowy, kanwa czyszczona pod obraz zastępczy), worker — kanwa przezroczysta nad bitmapą workera, gdy obraz
+     * gotowy (`ready`); niegotowy — obraz zastępczy nakładki nad nią (lekkie strony idą dalej — worker kończy wypiek).
+     */
+    function zoneBlitGpu(g, clearIfWorker) {
+      if (!zoneGpuImage() || !zoneViewOn) return false;
+      if (!RW_WORKER) {
+        let drawn = false;
+        if (typeof ZoneView.blit === 'function') {
+          try { drawn = ZoneView.blit(g, W, H) !== false; } catch (err) { console.error('[strefa] ZoneView.blit:', err); }
+        }
+        return drawn;
+      }
+      if (clearIfWorker) g.clearRect(0, 0, W, H);
+      return zoneViewIsReady();
+    }
+    /**
+     * Podgląd mapy gwiezdnej z układu otwarty (po `hold` przejścia mapOpen do `hold` mapClose) — zakrywa świat w całości;
+     * tryb off pomija wtedy render świata (świat liczy się dalej), worker dostaje stronę pełną z flagą strefy.
+     */
+    function zoneMapCoversWorld() {
+      return !!(ZoneMode && ZoneMode.map.open && ZoneMode.mode === 'system' && zoneViewOn);
+    }
+    /** Obraz strefy gotowy (hak `viewReady` kontrolera): bez modułu albo bez pola `ready` — gotowy. */
+    function zoneViewIsReady() {
+      // bez modułu albo z obrazem niezdatnym (`usable` false) nie ma na co czekać — obraz zastępczy nakładki
+      if (!ZoneView || ZoneView.usable === false || ZoneView.disabled) return true;
+      try { return ZoneView.ready !== false; } catch { return true; }
+    }
+
+    /** Stan strefy z bloku zapisu gracza (albo świeży); zapis w strefie — tryb strefy od startu strony. */
+    function applyZoneSave(save) {
+      const zm = ensureZoneMode();
+      const { zone, reason } = parseZoneSave(save?.zone ?? null, zm.sector);
+      if (save?.zone && !zone) console.warn(`[strefa] blok strefy zapisu odrzucony (${reason}) — stan startowy`);
+      const { state } = restoreZoneState(zm.sector, zone);
+      if (!zone) state.lastSystemId = VOID_PAGE ? (save?.systemId || 'sol') : CURRENT_SYSTEM.id;
+      zm.setState(state);
+      const loc = zone?.location;
+      if (loc?.kind === 'system' && loc.id === CURRENT_SYSTEM.id) zm.entryAngle = loc.angle;
+      if (loc?.kind === 'zone') zm.enterZoneDirect();
+      // 'battle' (strona pustki): spotkanie od początku — skład bandy minus straty, świat bitwy od razu (blok „BITWA W
+      // STREFIE”); banda nieznana / bez okrętów bojowych — lot w strefie w miejscu spotkania
+      else if (loc?.kind === 'battle') {
+        zm.enterBattleDirect(loc);
+        if (!zoneBattleBegin(zm.battle)) {
+          console.warn('[strefa] zapis w bitwie: banda nieznana albo bez okrętów — lot w strefie w miejscu spotkania');
+          zm.battle = null;
+          zm.enterZoneDirect();
+        }
+      }
+      else if (VOID_PAGE) zm.startFreshVoid();
+      return zm;
+    }
+
+    // ── haki świata ─────────────────────────────────────────────────────────────────────────────────────────────
+
+    /** Kąt granicy układu strony ku układowi celu trasy (kierunek w strefie) albo NaN (bez trasy, cel = strona, pustka). */
+    function zoneRouteAngle() {
+      const zm = ZoneMode;
+      if (!zm || zm.voidPage || zm.pageIndex < 0 || !zm.state) return NaN;
+      const ri = zoneRouteIndex(zm.state);
+      if (ri < 0 || ri === zm.pageIndex) return NaN;
+      const a = zm.sector.systems[zm.pageIndex];
+      const b = zm.sector.systems[ri];
+      return Math.atan2(b.y - a.y, b.x - a.x);
+    }
+    /** Znaczniki granicy (ZONE_BOUNDARY_MARKS) na tę chwilę: punkt kursu trasy i punkt najbliższy Atlasowi. */
+    function zoneUpdateBoundaryMarks() {
+      const R = zoneBoundaryR();
+      const m = ZONE_BOUNDARY_MARKS;
+      const th = zoneRouteAngle();
+      m.route.on = Number.isFinite(th);
+      if (m.route.on) { m.route.theta = th; m.route.x = SUN.x + Math.cos(th) * R; m.route.y = SUN.y + Math.sin(th) * R; m.route.r = R; }
+      m.near.on = !!ship?.pos;
+      if (m.near.on) {
+        const a = Math.atan2(ship.pos.y - SUN.y, ship.pos.x - SUN.x);
+        m.near.theta = a; m.near.x = SUN.x + Math.cos(a) * R; m.near.y = SUN.y + Math.sin(a) * R; m.near.r = R;
+      }
+      return m;
+    }
+    /** Rekordy radaru granicy (punkt kursu, punkt najbliższy) — tablica bez alokacji. */
+    function zoneBoundaryRadarMarks() {
+      const m = zoneUpdateBoundaryMarks();
+      _zoneBoundaryRadar.length = 0;
+      if (m.route.on) _zoneBoundaryRadar.push(m.route);
+      if (m.near.on) _zoneBoundaryRadar.push(m.near);
+      return _zoneBoundaryRadar;
+    }
+    /** Warunki twarde granicy układu (zoneRules.departBlockReason) — hipercruise i pęd wyjścia z warpa jej nie zamykają. */
+    function zoneDepartBlockers() {
+      return {
+        massLocked: playerMassLocked(performance.now()),
+        campaign: !!(StoryGame.active && !StoryGame.completed),
+        cinematic: !!StoryGame.cinematic,
+        rts: camera.mode === 'rts',
+        dead: !ship || ship.destroyed,
+        split: !!splitScreenMode
+      };
+    }
+    /** Kąt Atlasa wokół gwiazdy strony (podgląd mapy: statek strefy pod tym kątem — tam wyleci). */
+    function zoneAtlasAngle() {
+      return ship?.pos ? Math.atan2(ship.pos.y - SUN.y, ship.pos.x - SUN.x) : null;
+    }
+    /**
+     * GRANICA UKŁADU w kroku fizyki (tryb układu, za kolizjami doków): przekroczenie okręgu na zewnątrz — wylot bez
+     * klawisza (`ZoneMode.boundaryStep`), granica zamknięta — miękka ściana (położenie na okręgu, ruch na zewnątrz
+     * wygaszony, hipercruise zerwany jak na konstrukcji doku); warp w tunelu kończy się na granicy (wyjście z pędem —
+     * pęd przenosi Atlas przez nią).
+     */
+    const _zoneProbe = { dist: 0, vr: 0, theta: 0, ux: 0, uy: 0, R: 0, belt: 0, heading: 0 };
+    function zoneBoundaryStep() {
+      const zm = ZoneMode;
+      if (!zm || zm.voidPage || zm.pageIndex < 0 || zm.mode !== 'system' || !ship?.pos || ship.destroyed) return;
+      const R = zoneBoundaryR();
+      const p = boundaryProbe(ship.pos.x, ship.pos.y, ship.vel.x, ship.vel.y, SUN.x, SUN.y, _zoneProbe);
+      p.R = R;
+      p.belt = ZONE_RULES.warnBelt;
+      p.heading = ship.angle;
+      if (p.dist > R && p.vr > 0 && warp.state !== 'idle') {
+        if (warp.state === 'active') { warp.state = 'idle'; exitWarp(); } else { warp.state = 'idle'; warp.charge = 0; }
+      }
+      if (zm.boundaryStep(p) !== 'wall') return;
+      clampToBoundary(ship.pos, ship.vel, SUN.x, SUN.y, R);
+      // granica zamknięta: TRAVEL TO za nią nie dojdzie (komunikat podał kontroler)
+      if (travelNav.active || travelNav.target) cancelTravel(null);
+      ship.x = ship.pos.x;
+      ship.y = ship.pos.y;
+      if (hypercruiseDriving(hypercruise)) {
+        hypercruise.reason = 'boundary';
+        resetHypercruise(hypercruise);
+        const vx = ship.vel.x, vy = ship.vel.y, v = Math.sqrt(vx * vx + vy * vy), vmax = HYPERCRUISE_TUNE.exitSpeed;
+        if (v > vmax) { ship.vel.x = vx * vmax / v; ship.vel.y = vy * vmax / v; }
+      }
+    }
+    /** Fregata zwiadu w ładowni (albo brak / stracona) i żadnej eskadry w powietrzu. */
+    function zoneCraftAboard() {
+      const ph = ScoutBay.phase;
+      const scoutHome = ph === SCOUT_PHASE.NONE || ph === SCOUT_PHASE.STOWED || ph === SCOUT_PHASE.LOST;
+      return scoutHome && pruneSquadList() === 0;
+    }
+    function zoneRecallCraft() {
+      try { ScoutBay.recall(); } catch { /* fregata w ładowni */ }
+      if (pruneSquadList() > 0) SQUAD.order = 'return';
+    }
+    /** `charge` wylotu: kurs TRAVEL TO gaśnie (POWRÓT skrzydła — w `hold`, `zoneFreezeWorld`). */
+    function zoneDepartCharge() {
+      if (travelNav.active) cancelTravel(null);
+    }
+    /**
+     * POWRÓT skrzydła POD ZAKRYCIEM (`hold` wylotu i skoku z pola — przegląd etapu 2, uwaga 6; dawniej w `charge`, więc
+     * przerwany wylot / skok zostawiał gracza bez skrzydła): rozkaz POWRÓT i od razu koniec skoku — świat zaraz staje,
+     * skrzydło nie wisi w pół skoku do powrotu na stronę.
+     */
+    function zoneWingHome() {
+      try { returnSupportWingToEarth(); } catch (err) { console.warn('[strefa] POWRÓT skrzydła:', err); }
+      for (const npc of npcs.slice()) if (npc && !npc.dead && npc.__warpReturn) dematerializeSupportUnit(npc);
+      try { supportReturn.clear(); } catch { /* bez powrotów w toku */ }
+    }
+    /** `hold` wylotu: świat strony staje (dźwięki, HUD, CIC, lina holownicza); Atlas stoi w rogu wylotu. */
+    function zoneFreezeWorld() {
+      zoneWingHome();
+      releaseWreckTow('HOL: LINA PUSZCZONA — SKOK W STREFĘ');
+      if (CICDisplay.active) CICDisplay.close();
+      try { closeWorldCommandMenu(); } catch { /* menu zamknięte */ }
+      if (travelNav.active || travelNav.target) cancelTravel(null);
+      try { SND?.zatrzymajWszystko?.(); } catch { /* dźwięk wyłączony */ }
+      try { HALL_SND?.zatrzymajWszystko?.(); } catch { /* bez hali */ }
+      ship.vel.x = 0; ship.vel.y = 0; ship.angVel = 0;
+      boost.state = 'idle';
+      // warp, kurs skoku i hipercruise nie przeżywają zamrożenia (po powrocie warp skakałby starym kursem); wylot przez
+      // granicę bywa w pędzie wyjścia z warpa — rampa i ślizg też gasną
+      if (warp.state === 'charging') { warp.state = 'idle'; warp.charge = 0; }
+      else if (warp.state !== 'idle') { warp.state = 'idle'; exitWarp({ abrupt: true }); }
+      warp.exitRamp = null;
+      stopPlayerWarpSlide();
+      warpCourse.aim = null;
+      warpCourse.autoExit = false;
+      try { if (hypercruiseBusy(hypercruise)) stopPlayerHypercruise('zone', true); } catch { /* bez hipercruise'u */ }
+      ship.command = null;
+      releaseAllInput();
+      zoneOverlay?.resetTail();
+      toggleGameUI(false);
+    }
+    /** Teleport Atlasa (wzór DevScene.teleport + syncCamera): kamera, stan poprzedni interpolacji, doki. */
+    function zoneTeleportShip(x, y, angle) {
+      ship.pos.x = x; ship.pos.y = y; ship.x = x; ship.y = y;
+      ship.vel.x = 0; ship.vel.y = 0; ship.angVel = 0;
+      if (Number.isFinite(angle)) ship.angle = angle;
+      // rozkaz autopilota i stabilizator kursu sprzed wylotu nie ciągną Atlasa ku staremu punktowi i kątowi
+      ship.command = null;
+      const stab = getShipStabilizerState(ship);
+      stab.targetAngle = wrapAngle(ship.angle);
+      stab.lastAngle = ship.angle;
+      stab.targetOffset = 0;
+      syncPortDocks();
+      portDocks.constrainShip(ship);
+      camera.x = camera.targetX = ship.pos.x;
+      camera.y = camera.targetY = ship.pos.y;
+      camera.transition = null;
+      prevCameraState.x = camera.x;
+      prevCameraState.y = camera.y;
+      saveState();
+      playerSaveSpot.x = ship.pos.x;
+      playerSaveSpot.y = ship.pos.y;
+      playerSaveSpot.angle = ship.angle;
+    }
+    /**
+     * Atlas za granicą układu strony pod kątem θ (`entryMargin` w głąb), kurs statku strefy (do środka), pęd bojowy
+     * wzdłuż kursu — przylot P2a i strona celu po przeładowaniu P2b (promień granicy TEJ strony).
+     */
+    function zonePlaceAtBoundary(theta, heading) {
+      const e = systemBoundaryEntry(theta, heading, SUN.x, SUN.y, zoneBoundaryR());
+      zoneTeleportShip(e.x, e.y, e.angle);
+      const v = Number(resolveShipFlightSpec(ship)?.maxSpeed) || 0;
+      ship.vel.x = Math.cos(e.angle) * v;
+      ship.vel.y = Math.sin(e.angle) * v;
+      return e;
+    }
+    /** `hold` przylotu do układu strony (P2a): Atlas za granicą pod kątem θ wlotu, kurs ze strefy, pęd bojowy. */
+    function zoneUnfreezeWorld(theta, tr) {
+      zonePlaceAtBoundary(theta, tr?.params?.heading);
+      releaseAllInput();
+      zoneOverlay?.resetTail();
+      zoneShowGameUi(false);
+      _zoneDirectHold = rwHost ? (rwHost.composed | 0) + 3 : 0;
+    }
+    /**
+     * `hold` przylotu do INNEGO układu (P2b): zapis celu (położenie `system` z kątem θ, Atlas za granicą — promień tej
+     * strony; strona celu stawia go dokładnie promieniem swojej granicy przy wznowieniu przejścia), rekord przejścia,
+     * przeładowanie.
+     */
+    function zoneReloadInto(systemId, theta, tr) {
+      const e = systemBoundaryEntry(theta, tr?.params?.heading, SUN.x, SUN.y, zoneBoundaryR());
+      zoneSaveOverride = { systemId, x: e.x, y: e.y, angle: e.angle, location: { kind: 'system', id: systemId, angle: theta } };
+      writePlayerSave();
+      try { sessionStorage.setItem(TRANSITION_SESSION_KEY, JSON.stringify(transitionSessionRecord(tr))); } catch { /* bez wznowienia — sam fade nowej strony */ }
+      zoneStoreReloadCover(tr, `Skok: ${tr?.params?.targetName || systemId}`);
+      const q = new URLSearchParams(location.search);
+      q.delete('strefa');
+      q.delete('przejscie');
+      q.set('uklad', systemId);
+      q.set('wczytaj', '1');
+      q.set('przejscie', tr.kind);
+      console.info(`[strefa] przylot do ${systemId} (granica, kąt ${(theta * 180 / Math.PI).toFixed(1)}°) — przeładowanie strony`);
+      zoneMarkReloadT0();
+      location.replace(`?${q.toString()}`);   // bez wpisu historii — stara strona nie zostaje w bfcache (blok „PAMIĘĆ PODRĘCZNA WSTECZ / DALEJ”)
+    }
+    /**
+     * Zakrycie nowej strony (skrypt inline w `index.html` — od pierwszej klatki dokumentu, zanim moduły ruszą): wygląd
+     * ekranu ładowania przejścia (`zoneLoadingCover` — barwa błysku, toń, napisy) albo zwykły ekran ładowania z opisem
+     * `sub` (`?przejscia=fade`, „Wczytaj” zapisu z innego układu). Klucz sessionStorage `hullfall.zakrycie`.
+     */
+    function zoneStoreReloadCover(tr, sub = '') {
+      let c = null;
+      try { c = ZONE_FX_ON && tr ? zoneLoadingCover(transitionSessionRecord(tr), innerWidth, innerHeight) : null; } catch { c = null; }
+      try { sessionStorage.setItem('hullfall.zakrycie', JSON.stringify(c || { kind: 'load', sub })); } catch { /* zakrycie bez rekordu — zwykły ekran */ }
+    }
+    /** Czasy startu (podroz-gra --czasy): chwila przeładowania z gry — nowa strona liczy od niej (`__pageT.stara`). */
+    function zoneMarkReloadT0() {
+      try { sessionStorage.setItem('hullfall.czasy.t0', String(performance.timeOrigin + pageRealNow())); } catch { /* bez sessionStorage */ }
+    }
+    /** Strona pustki z zapisem w strefie („Wczytaj” na stronie innego układu). */
+    function reloadIntoVoid({ load = true } = {}) {
+      const q = new URLSearchParams(location.search);
+      q.delete('uklad');
+      q.set('strefa', '1');
+      if (load) q.set('wczytaj', '1'); else q.delete('wczytaj');
+      if (load) zoneStoreReloadCover(null, 'Wczytywanie zapisu · strefa międzygwiezdna');
+      console.info('[strefa] przeładowanie strony w strefę międzygwiezdną (strona pustki)');
+      zoneMarkReloadT0();
+      location.replace(`?${q.toString()}`);   // bez wpisu historii — stara strona nie zostaje w bfcache (blok „PAMIĘĆ PODRĘCZNA WSTECZ / DALEJ”)
+    }
+    window.reloadIntoVoid = reloadIntoVoid;
+    /** Obraz strefy zamiast świata: ZoneView (etap 1B) albo nakładka 2D na kanwie gry. */
+    function zoneSetView(on) {
+      zoneViewOn = !!on;
+      // podgląd mapy z układu: klawisze lotu przechodzą do mapy — trzymane puszczamy (Atlas nie leci dalej sam)
+      if (zoneViewOn && ZoneMode?.mode === 'system') releaseAllInput();
+      _zonePanKeys.clear();
+      if (ZoneView) { try { ZoneView.setActive(zoneViewOn); } catch (err) { console.error('[strefa] ZoneView.setActive:', err); } }
+      zoneSyncDirectCanvas();
+    }
+    // Tryb worker bez obrazu GPU strefy: worker nie dostaje stron, więc pierścień nakładek się nie przełącza — strefę
+    // pokazuje kanwa gry wprost (zwykle niewidoczna — cel zdarzeń myszy). Z ZoneView strony lekkie idą przez pierścień.
+    function zoneSyncDirectCanvas() {
+      if (!RW_WORKER) return;
+      const direct = !!(ZoneMode && ZoneMode.mode === 'zone' && zoneViewOn && !zoneGpuImage())
+        || !!(rwHost && (rwHost.composed | 0) < _zoneDirectHold);
+      const want = direct ? '1' : '0';
+      if (canvas.style.opacity !== want) canvas.style.opacity = want;
+    }
+    function zoneShowGameUi(on) {
+      if (isMainMenuVisible()) return;
+      toggleGameUI(!!on && !(ZoneMode && ZoneMode.showsZone));
+    }
+    function zoneMessage(text, sec = 2, tone = '') {
+      if (ZoneMode && ZoneMode.showsZone) {
+        zoneBanner.text = text;
+        zoneBanner.until = performance.now() + sec * 1000;
+        zoneBanner.tone = tone;
+      } else pushZoneMessage(text, sec, tone ? { tone } : {});
+    }
+    function zoneArrived(params) {
+      const name = String(params?.targetName || params?.systemId || '').toUpperCase();
+      pushZoneMessage(`UKŁAD ${name}${params?.first ? ' — PIERWSZY PRZYLOT' : ''}`, 3.2, { tone: 'good', label: 'STREFA' });
+    }
+
+    // ── akcje ───────────────────────────────────────────────────────────────────────────────────────────────────
+
+    /**
+     * Enter (GRANICA UKŁADU, 2026-11-25 — przejścia bez klawisza): w strefie nic; na polu bitwy — skok z pola (P5);
+     * w układzie z wyznaczoną trasą — TRAVEL TO kursem (przez granicę: warp kończy się na niej, pęd wyjścia przenosi).
+     */
+    function zoneJumpAction() {
+      const zm = ZoneMode;
+      if (!zm) return false;
+      if (zm.mode === 'zone') return false;
+      if (zm.mode === 'battle') return zoneBattleJumpAction();
+      if (zm.map.open) return false;
+      if (Number.isFinite(zoneRouteAngle())) { zoneTravelToBoundary(); return true; }
+      return false;
+    }
+    /**
+     * TRAVEL TO kursem trasy: punkt `ZONE_TRAVEL_PAST` za granicą układu pod kątem kierunku do układu celu w strefie —
+     * warp kończy się na granicy (wyjście z pędem), hipercruise i autopilot ją przelatują; przekroczenie rusza wylot,
+     * granica zamknięta zrywa TRAVEL TO (`zoneBoundaryStep`).
+     */
+    function zoneTravelToBoundary() {
+      const th = zoneRouteAngle();
+      if (!Number.isFinite(th)) return false;
+      const R = zoneBoundaryR() + ZONE_TRAVEL_PAST;
+      const ri = zoneRouteIndex(ZoneMode.state);
+      const label = `GRANICA UKŁADU · KURS: ${zoneSystemName(ZoneMode.state, ri).toUpperCase()}`;
+      if (!setTravelTarget(SUN.x + Math.cos(th) * R, SUN.y + Math.sin(th) * R, label)) return false;
+      travelNav.jumpCorner = -1;
+      return true;
+    }
+    /** Koniec TRAVEL TO kursem trasy — wylot rusza sam przy przekroczeniu granicy układu (`zoneBoundaryStep`). */
+    function zoneTravelArrived() {}
+    /**
+     * Mapa gwiezdna: w strefie — kamera swobodna; w układzie — podgląd (przejście mapOpen / mapClose). `toCic` — zamknięcie
+     * podglądu wraca do CIC (Tab, przybliżenie mapy otwartej z CIC); M zamyka do gry (cykl gra → CIC → mapa → gra).
+     */
+    function zoneMapAction({ toCic = false } = {}) {
+      const zm = ZoneMode;
+      if (!zm) return false;
+      const wasOpen = zm.map.open;
+      // z CIC: przy wpiętych efektach CIC zostaje do `hold` (kurczy się do gwiazdy układu — zoneCicFxDraw), przy `fade` — jak dawniej
+      if (zm.mode === 'system' && !wasOpen && CICDisplay.active) { if (!ZONE_FX_ON) CICDisplay.close(); zoneMapFromCic = true; }
+      if (zm.mode === 'system' && wasOpen) { _zoneMapToCic = !!toCic; zoneMapFromCic = false; }
+      const open = zm.toggleMap();
+      if (SND) soundSceneUi(open ? 'panelOtwarty' : 'panelZamkniety');
+      return open;
+    }
+    let _zoneMapToCic = false;
+    /** `hold` otwarcia podglądu (hak kontrolera): CIC, z którego otwarto mapę gwiezdną, zamyka się pod zakryciem. */
+    function zoneMapOpened() {
+      if (CICDisplay.active) CICDisplay.close();
+    }
+    /** `hold` zamknięcia podglądu (hak kontrolera): powrót do CIC, gdy o to proszono. */
+    function zoneMapClosed() {
+      if (!_zoneMapToCic) return;
+      _zoneMapToCic = false;
+      if (!CICDisplay.active) CICDisplay.open();
+    }
+    /** Okup z rozmowy z bandą (hak `addCredits`): kredyty gracza, najmniej 0. */
+    function zoneContactCredits(delta) {
+      const d = Number(delta) || 0;
+      PLAYER.credits = Math.max(0, (Number(PLAYER.credits) || 0) + d);
+      if (d < 0) zoneMessage(`OKUP: ${-d} KR`, 2.2, 'warn');
+    }
+    /** Rozmowa otwarta (hak `contactOpened`): trzymane klawisze lotu puszczone — po rozmowie Atlas nie rusza sam. */
+    function zoneContactOpened() {
+      releaseAllInput();
+      _zoneDrag.on = false;
+    }
+    /** Wybór rozmowy z klawisza cyfry (`Digit1` / `Numpad1` → 0). */
+    function zoneTalkDigit(code) {
+      const m = /^(?:Digit|Numpad)(\d)$/.exec(String(code || ''));
+      return m ? Number(m[1]) - 1 : -1;
+    }
+    /** Pad w kontekście 'zone' (pumpInput): akcje strefy z wiązaniem pada, zoom LB / RB, Menu; w rozmowie — tylko jej akcje. */
+    function padZoneStep(dt) {
+      if (ZoneMode?.contact) {
+        for (let i = 0; i < ZONE_TALK_PAD_ACTIONS.length; i++) {
+          if (Input.padPressed(ZONE_TALK_PAD_ACTIONS[i])) { runGameAction(ZONE_TALK_PAD_ACTIONS[i]); break; }
+        }
+        return;
+      }
+      for (let i = 0; i < ZONE_PAD_ACTIONS.length; i++) if (Input.padPressed(ZONE_PAD_ACTIONS[i])) runGameAction(ZONE_PAD_ACTIONS[i]);
+      const zin = Input.padHeld('cam.zoomIn') ? 1 : 0;
+      const zout = Input.padHeld('cam.zoomOut') ? 1 : 0;
+      if ((zin || zout) && ZoneMode) ZoneMode.zoomBy(Math.pow(PAD_ZOOM_STEP, (zin - zout) * dt * 60));
+      if (Input.padPressed('ui.menu')) runGameAction('ui.menu');
+    }
+    /** CIC: oddalenie poza najdalszy zoom → mapa gwiezdna (P3). */
+    function zoneCicWheelOut(deltaY) {
+      if (!ZoneMode || deltaY <= 0 || ZoneMode.mode !== 'system' || ZoneMode.transitions.active) return false;
+      if (splitScreenMode || StoryGame.blocksInput || StoryGame.worldFrozen) return false;
+      if (CICDisplay.getView().zoom > CIC_ZONE_ZOOM_OUT) return false;
+      if (!ZONE_FX_ON) CICDisplay.close();
+      zoneMapFromCic = true;
+      ZoneMode.toggleMap();
+      return true;
+    }
+    const CIC_ZONE_ZOOM_OUT = 0.000102;   // CIC_CONFIG.zoomMin (src/ui/cicDisplay.js) + zapas wygładzenia
+
+    // ── wejście w kontekście 'zone' (tryb strefy, mapa gwiezdna) ────────────────────────────────────────────────
+
+    function zoneKeyDown(e) {
+      const ids = ZONE_KEYDOWN.get(e.code);
+      if (!ids) return;
+      for (let i = 0; i < ids.length; i++) {
+        const r = runGameAction(ids[i], e);
+        if (r === GA_STOP || r === GA_HALT) return;
+      }
+    }
+    function zoneReadInput(o) {
+      const preview = ZoneMode.mode !== 'zone';
+      // podgląd z układu: klawisze z własnego zbioru (nie z warstwy wejścia — tam trafiłyby do lotu Atlasa)
+      const kT = preview ? (zonePanKey('KeyW', 'ArrowUp') - zonePanKey('KeyS', 'ArrowDown')) : Input.keyAxis('fly.thrust');
+      const kR = preview ? (zonePanKey('KeyD', 'ArrowRight') - zonePanKey('KeyA', 'ArrowLeft')) : Input.keyAxis('fly.turn');
+      const pT = Input.padAxis('fly.thrust', 0);
+      const pR = Input.padAxis('fly.turn', 0);
+      const thrust = Math.abs(pT) > Math.abs(kT) ? pT : kT;
+      const turn = Math.abs(pR) > Math.abs(kR) ? pR : kR;
+      if (ZoneMode.mode !== 'zone') {
+        // podgląd z układu: W / S / A / D przesuwają mapę (jak w CIC)
+        o.thrust = 0; o.turn = 0; o.burn = false; o.manual = false;
+        o.panX = turn; o.panY = -thrust;
+        return o;
+      }
+      o.thrust = thrust;
+      o.turn = turn;
+      o.burn = Input.keyHeld('fly.boost') || Input.padHeld('fly.boost');
+      o.manual = thrust !== 0 || turn !== 0;
+      o.panX = 0; o.panY = 0;
+      return o;
+    }
+    /** Mysz w trybie strefy / na mapie: LPM — wybór układu, WYZNACZ KURS, przeciągnięcie — przesuw; PPM — autopilot. */
+    function zoneMouseDown(e) {
+      if (!ZoneMode || !ZoneMode.inputZone || !zoneOverlay) return false;
+      e.preventDefault();
+      const px = e.clientX;
+      const py = e.clientY;
+      // rozmowa z flotą: LPM w wybór — wybór; reszta kliknięć nic nie robi (mapa i autopilot stoją)
+      if (ZoneMode.contact) {
+        const k = e.button === 0 ? zoneOverlay.hitContact(px, py) : -1;
+        if (k >= 0) ZoneMode.contactChoose(k);
+        return true;
+      }
+      if (e.button === 0 && zoneOverlay.hitRoute(px, py)) { ZoneMode.plotRoute(); return true; }
+      _zoneDrag.on = true; _zoneDrag.x = px; _zoneDrag.y = py; _zoneDrag.moved = false; _zoneDrag.button = e.button;
+      return true;
+    }
+    function zoneMouseMove(e) {
+      // rozmowa z flotą: wybór pod kursorem podświetlony
+      if (ZoneMode?.contact && zoneOverlay) { const k = zoneOverlay.hitContact(e.clientX, e.clientY); if (k >= 0) ZoneMode.contactSelect(k); return; }
+      if (!_zoneDrag.on || !ZoneMode?.inputZone) return;
+      const dx = e.clientX - _zoneDrag.x;
+      const dy = e.clientY - _zoneDrag.y;
+      if (!_zoneDrag.moved && dx * dx + dy * dy < 25) return;
+      if (_zoneDrag.button !== 0 || !ZoneMode.map.open) return;
+      _zoneDrag.moved = true;
+      const z = ZoneMode.cam.view || ZoneMode.cam.zoom;
+      ZoneMode.panBy(-dx / z, -dy / z);
+      _zoneDrag.x = e.clientX;
+      _zoneDrag.y = e.clientY;
+    }
+    function zoneMouseUp(e) {
+      if (!ZoneMode || !ZoneMode.inputZone || !zoneOverlay) { _zoneDrag.on = false; return false; }
+      const was = _zoneDrag.on && !_zoneDrag.moved;
+      _zoneDrag.on = false;
+      if (!was) return true;
+      const pick = zoneOverlay.pickSystem(ZoneMode, e.clientX, e.clientY);
+      if (e.button === 0) ZoneMode.select(pick);
+      else if (e.button === 2 && ZoneMode.mode === 'zone' && !ZoneMode.locked) {
+        const w = zoneOverlay.toWorld(e.clientX, e.clientY, _zoneScr);
+        ZoneMode.autopilotAt(pick, w.x, w.y);
+      }
+      return true;
+    }
+    function zoneWheel(e) {
+      if (!ZoneMode || !ZoneMode.inputZone) return false;
+      e.preventDefault();
+      const delta = clamp(wheelDeltaPx(e.deltaY, e.deltaMode, H), -240, 240);
+      const f = Math.exp(-delta * 0.0015);
+      // P3: przybliżenie na układ strony ponad najbliższy zoom zamyka podgląd (powrót do układu / CIC)
+      if (ZoneMode.mode === 'system' && ZoneMode.map.open && f > 1 && ZoneMode.atZoomMax()) {
+        zoneMapAction({ toCic: zoneMapFromCic });
+        return true;
+      }
+      ZoneMode.zoomBy(f);
+      return true;
+    }
+
+    // ── klatka ──────────────────────────────────────────────────────────────────────────────────────────────────
+
+    /** Gałąź trybu strefy w loop() (przed slotami renderu): świat stoi, liczy się lot, floty i przejścia. */
+    function zoneLoopFrame(frame, frameStartMs) {
+      const zm = ZoneMode;
+      zoneLoopFrames++;
+      const dt = PAUSED ? 0 : frame;
+      zm.setViewport(W, H);   // kadr [px CSS] i jednostka ekranu strefy (wysokość / 720 — src/render/zoneScreen.js)
+      zm.frame(dt, dt, zoneReadInput(_zoneInput));
+      if (dt > 0) zoneOverlay.pushTail(zm.state.ship.x, zm.state.ship.y, dt);
+      tickPlayerSave(performance.now(), dt);
+      zoneSyncDirectCanvas();
+      zoneViewTransition();
+      zoneViewFrame();
+      // tryb worker z obrazem strefy: LEKKA strona (HEAD + blok strefy) zamiast pełnej migawki świata, nakładka w parze
+      let k = -1;
+      if (zoneGpuImage() && zoneViewOn && rwHost && renderSnapshot && typeof renderSnapshot.packZonePage === 'function') {
+        try { k = renderSnapshot.packZonePage(zoneSnapFrame(frame)); rwHost.postFrame(); } catch (err) { console.error('[strefa] packZonePage:', err); k = -1; }
+      }
+      zoneDrawScreen();
+      if (rwHost && Number.isInteger(k) && k >= 0) { rwHost.resize(W, H); rwHost.commitOverlay(k); }
+      if (firstFrameResolver) { firstFrameResolver(); firstFrameResolver = null; }
+      const frameEndMs = performance.now();
+      PerfHUD.recordFrameTime(frameEndMs - frameStartMs);
+      PerfHUD.flush(frameEndMs);
+      nextLoopFrame();
+    }
+    /** Klatka kontrolera w trybie układu (floty na żywo, przejścia, podgląd mapy) — czas gry kroków fizyki tej klatki. */
+    function zoneSystemFrame(frame, gameDt) {
+      const zm = ZoneMode;
+      if (!zm) return;
+      zm.setViewport(W, H);
+      zm.frame(PAUSED ? 0 : frame, gameDt, zm.map.open ? zoneReadInput(_zoneInput) : null);
+      if (zm.mode === 'battle') zoneBattleFrame(gameDt);
+      zoneViewTransition();
+      if (zm.map.open) zoneViewFrame();
+      if (_zoneDirectHold) zoneSyncDirectCanvas();
+      zoneApplySystemHudAlpha();
+    }
+    /** Widok strefy dla obrazu GPU (etap 1B): pola SPEC § „STYK 1A ↔ 1B” — bez alokacji. */
+    let _zoneViewFresh = false;
+    function zoneViewFrame() {
+      if (!ZoneView || !zoneViewState || !zoneViewOn) return;
+      fillZoneViewState(zoneViewState, ZoneMode, W, H);
+      _zoneViewFresh = true;
+      try { ZoneView.frame(zoneViewState); } catch (err) { console.error('[strefa] ZoneView.frame:', err); }
+    }
+    /**
+     * Widok obrazu wypełniony w TEJ klatce (albo null) dla nakładki strefy: podpisy, okręgi i linie pościgu flot oraz
+     * kamera nakładki z tych samych liczb co obraz klatki (położenia z ekstrapolacją reszty kroku flot 10 Hz) — bez tego
+     * podpisy „Konwój …” drżały względem sylwetek. Zużywa świeżość (nieodświeżony widok nie wraca w kolejnej klatce).
+     */
+    function zoneOverlayView() {
+      const v = _zoneViewFresh ? zoneViewState : null;
+      _zoneViewFresh = false;
+      return v;
+    }
+    /** Stan przejścia dla obrazu (ZoneView.setTransition) — co klatkę w każdym trybie; rekord automatu albo null. */
+    function zoneViewTransition() {
+      if (!ZoneView || typeof ZoneView.setTransition !== 'function') return;
+      try { ZoneView.setTransition(ZoneMode?.transition || null); } catch (err) { console.error('[strefa] ZoneView.setTransition:', err); }
+    }
+    /** Ramka lekkiej strony strefy (packZonePage): pola nagłówka jak w pełnej migawce (zegar klatki, rozmiar, pauza). */
+    function zoneSnapFrame(frame) {
+      const f = _snapFrame;
+      f.frameId = renderFrameId;
+      f.frameDt = frame;
+      f.alpha = 1;
+      f.physDt = PHYS_DT;
+      f.paused = !!PAUSED;
+      f.wall = lastTime;
+      f.wallOrigin = performance.timeOrigin;
+      f.W = W;
+      f.H = H;
+      f.dpr = window.devicePixelRatio || 1;
+      return f;
+    }
+    /** Opcje rysunku nakładki strefy — jeden obiekt na klatki (bez alokacji). */
+    const _zoneOvDraw = { W: 0, H: 0, dpr: 1, gpuImage: false, mouseX: 0, mouseY: 0, keys: ZONE_KEYS, view: null };
+    /** Ekran strefy (kanwa gry): obraz zastępczy albo przezroczyste tło nad obrazem GPU, nakładka, komunikat, zakrycie. */
+    function zoneDrawScreen() {
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      // obraz GPU strefy: tryb off — kopia kanwy Core3D na kanwę gry (ZoneView.blit), worker — kanwa przezroczysta nad
+      // bitmapą; obraz niegotowy (albo bez modułu) — obraz zastępczy nakładki (tło, mgławice, gwiazdy)
+      const gpu = zoneBlitGpu(ctx, true);
+      const ov = _zoneOvDraw;
+      ov.W = W; ov.H = H; ov.gpuImage = gpu; ov.mouseX = mouse.x; ov.mouseY = mouse.y; ov.view = zoneOverlayView();
+      const trz = ZoneMode.transition;
+      if (!gpu && trz && trz.phase === 'hold' && trz.fx && trz.fx !== 'fade') {
+        // `hold` efektu przy niegotowym obrazie strefy (pierwsze włączenie w sesji, worker): pełne zakrycie w barwie
+        // efektu zamiast obrazu zastępczego nakładki (obraz efektu nie ma jeszcze czym zakryć kadru)
+        ctx.fillStyle = zoneFxHoldCss(trz);
+        ctx.fillRect(0, 0, W, H);
+      } else zoneOverlay.draw(ctx, ZoneMode, ov);
+      zoneDrawBanner(ctx);
+      drawZoneTransitionCover(ctx, ZoneMode.transition, W, H, 1);
+    }
+    function zoneDrawBanner(g) {
+      if (!zoneBanner.text || performance.now() > zoneBanner.until) return;
+      // komunikat strefy gaśnie z zakryciem przejścia, jak podpisy nakładki (nie leży nad błyskiem efektu)
+      const tr = ZoneMode?.transition;
+      const a = zoneHudAlpha(tr);
+      if (a <= 0.002) return;
+      g.save();
+      g.globalAlpha = a;
+      // skala napisów strefy (wysokość okna — src/render/zoneScreen.js), jak HUD strefy w nakładce
+      const ts = zoneTextScale(H);
+      g.font = `600 ${Math.round(14 * ts)}px system-ui, sans-serif`;
+      g.textAlign = 'center';
+      g.shadowColor = 'rgba(0, 0, 0, 0.9)';
+      g.shadowBlur = 5;
+      g.fillStyle = zoneBanner.tone === 'warn' ? '#ffb27a' : zoneBanner.tone === 'good' ? '#9ff5c4' : '#cfe6ff';
+      g.fillText(zoneBanner.text, W / 2, 56 * ts);
+      g.restore();
+    }
+    /**
+     * Koniec render() w trybie układu (przed B2cr): punkty skoku w świecie (znacznik, podpis, kurs, podpowiedź skoku),
+     * podgląd mapy gwiezdnej (P3) i zakrycie przejścia — na wierzchu kanwy gry (w workerze — przez pierścień nakładek).
+     */
+    function drawZoneSystemOverlay(g) {
+      const zm = ZoneMode;
+      if (!zm || !gameStarted) return;
+      if (zm.map.open && zm.mode === 'system' && (StoryGame.blocksInput || StoryGame.worldFrozen) && zm.closeMapNow()) {
+        zoneMapFromCic = false;
+        toggleGameUI(!(StoryGame.active && StoryGame.hudHidden) && !isMainMenuVisible());
+      }
+      g.save();
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      if (zm.map.open) {
+        // podgląd z układu: tryb off — obraz strefy z Core3D na kanwę gry (blit kryje świat), worker — strona pełna z flagą
+        // strefy, a kanwę nakładki (HUD świata narysowany wcześniej w tej klatce) czyścimy, by nie prześwitywał
+        const gpu = zoneBlitGpu(g, true);
+        const ov = _zoneOvDraw;
+        ov.W = W; ov.H = H; ov.gpuImage = gpu; ov.mouseX = mouse.x; ov.mouseY = mouse.y; ov.view = zoneOverlayView();
+        zoneOverlay.draw(g, zm, ov);
+        zoneDrawBanner(g);
+      } else if (!CICDisplay.active && zm.mode === 'system' && !StoryGame.cinematic && !splitScreenMode) {
+        drawZoneWorldJumpMarks(g);
+      } else if (zm.mode === 'battle') {
+        drawZoneBattleHud(g);
+      }
+      drawZoneTransitionCover(g, zm.transition, W, H, 1);
+      g.restore();
+    }
+    /** Znaczniki punktów skoku w świecie układu: romb, okrąg strefy, podpis; róg kursu — namiar przy brzegu kadru. */
+    /**
+     * GRANICA UKŁADU w świecie (HUD w płaszczyźnie gry): łuk okręgu wokół gwiazdy przy kadrze (łamana 64 odcinków na
+     * odcinku ~3 przekątnych kadru) i podpis w punkcie najbliższym środka kadru — gdy granica jest w zasięgu kadru.
+     */
+    const _zoneArcP = { x: 0, y: 0 };
+    const ZONE_DASH_BOUND = Object.freeze([14, 10]);
+    /** Namiar na najbliższy punkt granicy przy brzegu kadru — Atlas bliżej granicy niż tyle [j.] (także bez trasy). */
+    const ZONE_BOUNDARY_NEAR_HINT = 300000;
+    /** Namiar przy brzegu kadru w stronę punktu ekranu `s` (strzałka) — zwraca kąt i miejsce podpisu w `_zoneEdge`. */
+    const _zoneEdge = { x: 0, y: 0, a: 0 };
+    function drawZoneEdgeArrow(g, s, color) {
+      const cx = W / 2;
+      const cy = H / 2;
+      const a = Math.atan2(s.y - cy, s.x - cx);
+      const m = 46;
+      const kx = Math.abs(Math.cos(a)) > 1e-6 ? (W / 2 - m) / Math.abs(Math.cos(a)) : Infinity;
+      const ky = Math.abs(Math.sin(a)) > 1e-6 ? (H / 2 - m) / Math.abs(Math.sin(a)) : Infinity;
+      const k = Math.min(kx, ky);
+      const x = cx + Math.cos(a) * k;
+      const y = cy + Math.sin(a) * k;
+      g.fillStyle = color;
+      g.beginPath();
+      g.moveTo(x + Math.cos(a) * 12, y + Math.sin(a) * 12);
+      g.lineTo(x + Math.cos(a + 2.5) * 9, y + Math.sin(a + 2.5) * 9);
+      g.lineTo(x + Math.cos(a - 2.5) * 9, y + Math.sin(a - 2.5) * 9);
+      g.closePath();
+      g.fill();
+      _zoneEdge.x = x; _zoneEdge.y = y; _zoneEdge.a = a;
+      return _zoneEdge;
+    }
+    function drawZoneBoundaryArc(g) {
+      const R = zoneBoundaryR();
+      const c0 = worldToScreenInto(camera.x, camera.y, camera, _zoneScr);
+      const c1 = worldToScreenInto(camera.x + 10000, camera.y, camera, _zoneScr2);
+      const pxPerU = Math.hypot(c1.x - c0.x, c1.y - c0.y) / 10000;
+      if (!(pxPerU > 0)) return;
+      const half = Math.sqrt(W * W + H * H) / 2 / pxPerU;
+      const dc = Math.hypot(camera.x - SUN.x, camera.y - SUN.y);
+      if (Math.abs(dc - R) > half * 1.2) return;
+      const th = Math.atan2(camera.y - SUN.y, camera.x - SUN.x);
+      const span = Math.min(Math.PI, (half * 1.5) / R);
+      g.save();
+      g.strokeStyle = 'rgba(150, 225, 255, 0.8)';
+      g.lineWidth = 2.5;
+      g.setLineDash(ZONE_DASH_BOUND);
+      g.beginPath();
+      for (let i = 0; i <= 64; i++) {
+        const a = th - span + (2 * span * i) / 64;
+        const s = worldToScreenInto(SUN.x + Math.cos(a) * R, SUN.y + Math.sin(a) * R, camera, _zoneArcP);
+        if (i === 0) g.moveTo(s.x, s.y); else g.lineTo(s.x, s.y);
+      }
+      g.stroke();
+      g.setLineDash(ZONE_DASH_NONE);
+      const s = worldToScreenInto(SUN.x + Math.cos(th) * R, SUN.y + Math.sin(th) * R, camera, _zoneArcP);
+      if (s.x > 0 && s.x < W && s.y > 0 && s.y < H) {
+        g.font = '600 11px system-ui, sans-serif';
+        g.textAlign = 'center';
+        g.fillStyle = 'rgba(170, 225, 255, 0.9)';
+        g.fillText('GRANICA UKŁADU', s.x, s.y - 10);
+      }
+      g.restore();
+    }
+    function drawZoneWorldJumpMarks(g) {
+      const zm = ZoneMode;
+      if (zm.voidPage) return;
+      const hudA = (typeof _hudLensAlpha === 'number' ? _hudLensAlpha : 1) * _zoneSysHudA;
+      if (hudA <= 0.01) return;
+      g.globalAlpha = hudA;
+      drawZoneBoundaryArc(g);
+      // punkt granicy na kursie trasy: romb z podpisem na łuku, poza kadrem — namiar przy brzegu kadru
+      const marks = zoneUpdateBoundaryMarks();
+      const p = marks.route;
+      if (p.on) {
+        const s = worldToScreenInto(p.x, p.y, camera, _zoneScr);
+        const ri = zoneRouteIndex(zm.state);
+        if (s.x > 0 && s.x < W && s.y > 0 && s.y < H) {
+          const r = 7;
+          g.fillStyle = 'rgba(150, 240, 255, 0.95)';
+          g.beginPath();
+          g.moveTo(s.x, s.y - r); g.lineTo(s.x + r, s.y); g.lineTo(s.x, s.y + r); g.lineTo(s.x - r, s.y);
+          g.closePath();
+          g.fill();
+          const lk = ri;
+          if (_zoneMarkText.labelK !== lk) { _zoneMarkText.labelK = lk; _zoneMarkText.label = `KURS: ${zoneSystemName(zm.state, ri).toUpperCase()}`; }
+          g.font = '600 11px system-ui, sans-serif';
+          g.textAlign = 'center';
+          g.fillStyle = 'rgba(170, 240, 255, 0.95)';
+          g.fillText(_zoneMarkText.label, s.x, s.y + 20);
+        } else {
+          // namiar na punkt kursu przy brzegu kadru
+          const cx = W / 2;
+          const cy = H / 2;
+          const a = Math.atan2(s.y - cy, s.x - cx);
+          const m = 46;
+          const kx = Math.abs(Math.cos(a)) > 1e-6 ? (W / 2 - m) / Math.abs(Math.cos(a)) : Infinity;
+          const ky = Math.abs(Math.sin(a)) > 1e-6 ? (H / 2 - m) / Math.abs(Math.sin(a)) : Infinity;
+          const k = Math.min(kx, ky);
+          const x = cx + Math.cos(a) * k;
+          const y = cy + Math.sin(a) * k;
+          g.fillStyle = 'rgba(140, 240, 255, 0.9)';
+          g.beginPath();
+          g.moveTo(x + Math.cos(a) * 12, y + Math.sin(a) * 12);
+          g.lineTo(x + Math.cos(a + 2.5) * 9, y + Math.sin(a + 2.5) * 9);
+          g.lineTo(x + Math.cos(a - 2.5) * 9, y + Math.sin(a - 2.5) * 9);
+          g.closePath();
+          g.fill();
+          const d = Math.sqrt((p.x - ship.pos.x) ** 2 + (p.y - ship.pos.y) ** 2);
+          const rk = ri * 1e9 + Math.round(d / 1000) * 2 + (travelNav.active ? 1 : 0);
+          if (_zoneMarkText.routeK !== rk) {
+            _zoneMarkText.routeK = rk;
+            _zoneMarkText.route = `KURS: ${zoneSystemName(zm.state, ri).toUpperCase()} — GRANICA UKŁADU · ${formatLocalDistance(Math.round(d / 1000) * 1000)}${travelNav.active ? '' : ` · ${ZONE_KEYS.jump}: TRAVEL TO`}`;
+          }
+          g.font = '600 11px system-ui, sans-serif';
+          g.textAlign = Math.cos(a) > 0.3 ? 'right' : Math.cos(a) < -0.3 ? 'left' : 'center';
+          g.fillText(_zoneMarkText.route, x - Math.cos(a) * 18, y - Math.sin(a) * 18 + 4);
+        }
+      }
+      // namiar na NAJBLIŻSZY punkt granicy przy brzegu kadru — Atlas bliżej niż 300 km, punkt poza kadrem (także bez trasy;
+      // z trasą pod tym samym kątem namiar kursu już jest)
+      const q = marks.near;
+      const dB = q.on && ship?.pos ? zoneBoundaryR() - Math.hypot(ship.pos.x - SUN.x, ship.pos.y - SUN.y) : Infinity;
+      if (q.on && dB < ZONE_BOUNDARY_NEAR_HINT && !(p.on && Math.abs(Math.atan2(Math.sin(p.theta - q.theta), Math.cos(p.theta - q.theta))) < 0.02)) {
+        const s = worldToScreenInto(q.x, q.y, camera, _zoneScr);
+        if (!(s.x > 0 && s.x < W && s.y > 0 && s.y < H)) {
+          const e = drawZoneEdgeArrow(g, s, 'rgba(150, 225, 255, 0.85)');
+          const nk = Math.round(Math.max(0, dB) / 1000);
+          if (_zoneMarkText.nearK !== nk) {
+            _zoneMarkText.nearK = nk;
+            _zoneMarkText.near = `GRANICA UKŁADU · ${formatLocalDistance(nk * 1000)}`;
+          }
+          g.font = '600 11px system-ui, sans-serif';
+          g.textAlign = Math.cos(e.a) > 0.3 ? 'right' : Math.cos(e.a) < -0.3 ? 'left' : 'center';
+          g.fillStyle = 'rgba(170, 230, 255, 0.9)';
+          g.fillText(_zoneMarkText.near, e.x - Math.cos(e.a) * 18, e.y - Math.sin(e.a) * 18 + 4);
+        }
+      }
+      g.globalAlpha = 1;
+      g.textAlign = 'left';
+    }
+    /** CIC: punkty skoku (romb, podpis) w przekształceniu mapy CIC (`getView`: zoom, przesunięcie od statku). */
+    // ── CIC ↔ mapa gwiezdna (P3, efekty etapu 3): mapa układu kurczy się do gwiazdy układu w `out` otwarcia i rośnie z
+    // niej w `in` zamknięcia. Krzywe (skala 1 ↔ 0,03, krycie) liczy oś czasu efektów `zoneFxLook` (pola `cicScale`, `cic`);
+    // CIC rysuje się sam (resetTransform, własne krycia), więc w tych fazach idzie na kanwę pomocniczą (raz, rozmiar
+    // kadru), a ta — przeskalowana wokół środka kadru (tam po `hold` stoi gwiazda układu strony) na nieprzezroczystym
+    // tle CIC. `?przejscia=fade` i bez przejścia — CIC jak zwykle (skala 1, krycie 1).
+    const ZONE_CIC_BG = 'rgba(4, 12, 24, 0.95)';   // = CIC_CONFIG.colors.bg (src/ui/cicDisplay.js)
+    const _zoneCicLook = newZoneFxLook();
+    let _zoneCicCanvas = null;
+    let _zoneCicCtx = null;
+    function zoneCicFxDraw(g) {
+      const tr = ZONE_FX_ON && ZoneMode ? ZoneMode.transition : null;
+      if (!tr || !((tr.kind === 'mapOpen' && tr.phase === 'out') || (tr.kind === 'mapClose' && tr.phase === 'in'))) return false;
+      zoneFxLook(tr, _zoneCicLook);
+      const s = Math.max(0.001, _zoneCicLook.cicScale);
+      const a = Math.min(1, Math.max(0, _zoneCicLook.cic));
+      if (!_zoneCicCanvas) { _zoneCicCanvas = document.createElement('canvas'); _zoneCicCtx = _zoneCicCanvas.getContext('2d'); }
+      if (_zoneCicCanvas.width !== W || _zoneCicCanvas.height !== H) { _zoneCicCanvas.width = W; _zoneCicCanvas.height = H; }
+      const c = _zoneCicCtx;
+      c.setTransform(1, 0, 0, 1, 0, 0);
+      c.clearRect(0, 0, W, H);
+      CICDisplay.draw(c, W, H, ship, SensorSystem, null, gameTime);
+      drawZoneCicJumpMarks(c);
+      g.save();
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.fillStyle = ZONE_CIC_BG;
+      g.fillRect(0, 0, W, H);
+      if (a > 0.002) {
+        g.globalAlpha = a;
+        g.translate(W / 2, H / 2);
+        g.scale(s, s);
+        g.translate(-W / 2, -H / 2);
+        g.drawImage(_zoneCicCanvas, 0, 0);
+      }
+      g.restore();
+      return true;
+    }
+    function drawZoneCicJumpMarks(g) {
+      if (!ZoneMode || ZoneMode.voidPage || !CICDisplay.active || !ship?.pos) return;
+      const v = CICDisplay.getView();
+      const R = zoneBoundaryR();
+      const ox = ship.pos.x + v.panX;
+      const oy = ship.pos.y + v.panY;
+      const cx = W / 2 + (SUN.x - ox) * v.zoom;
+      const cy = H / 2 + (SUN.y - oy) * v.zoom;
+      const rpx = R * v.zoom;
+      g.save();
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      // okrąg granicy układu (przy dużym zbliżeniu — łamana przy kadrze: łuk o promieniu milionów px nie rysuje się dokładnie)
+      g.strokeStyle = 'rgba(140, 215, 255, 0.55)';
+      g.lineWidth = 1.5;
+      g.setLineDash(ZONE_DASH_CIC);
+      g.beginPath();
+      if (rpx < 20000) g.arc(cx, cy, rpx, 0, Math.PI * 2);
+      else {
+        const th = Math.atan2(H / 2 - cy, W / 2 - cx);
+        const span = Math.min(Math.PI, (Math.sqrt(W * W + H * H) * 1.5) / rpx);
+        for (let i = 0; i <= 64; i++) {
+          const a = th - span + (2 * span * i) / 64;
+          const x = cx + Math.cos(a) * rpx;
+          const y = cy + Math.sin(a) * rpx;
+          if (i === 0) g.moveTo(x, y); else g.lineTo(x, y);
+        }
+      }
+      g.stroke();
+      g.setLineDash(ZONE_DASH_NONE);
+      g.lineWidth = 1;
+      // podpis granicy w punkcie najbliższym środka planszy
+      const ta = Math.atan2(H / 2 - cy, W / 2 - cx);
+      const lx = cx + Math.cos(ta) * rpx;
+      const ly = cy + Math.sin(ta) * rpx;
+      g.font = '10px monospace';
+      g.textAlign = 'center';
+      if (lx > 0 && lx < W && ly > 0 && ly < H) {
+        g.fillStyle = 'rgba(170, 225, 255, 0.85)';
+        g.fillText('GRANICA UKŁADU', lx, ly - 8);
+      }
+      // punkt granicy na kursie trasy
+      const m = zoneUpdateBoundaryMarks().route;
+      if (m.on) {
+        const sx = W / 2 + (m.x - ox) * v.zoom;
+        const sy = H / 2 + (m.y - oy) * v.zoom;
+        if (sx > -40 && sx < W + 40 && sy > -40 && sy < H + 40) {
+          const r = 6;
+          g.fillStyle = 'rgba(150, 240, 255, 0.95)';
+          g.beginPath();
+          g.moveTo(sx, sy - r); g.lineTo(sx + r, sy); g.lineTo(sx, sy + r); g.lineTo(sx - r, sy);
+          g.closePath();
+          g.fill();
+          g.fillStyle = 'rgba(170, 240, 255, 0.95)';
+          g.fillText(m.name, sx, sy - 10);
+        }
+      }
+      g.restore();
+    }
+
+    // ============================================================
+    // BITWA W STREFIE (etap 2 strefy międzygwiezdnej — reguła `strefa-w-grze`, „Etap 2”; SPEC § „Model walki”, P4, P5)
+    // Spotkanie z bandą piratów na STRONIE PUSTKI = zwykła gra (świat liczy się, tryb `battle` kontrolera): Atlas wychodzi
+    // z warpa z pędem wzdłuż kursu ze strefy w miejscu bitwy (ZONE_BATTLE_SITE — 3 mln j. od niewidocznej gwiazdy pustki,
+    // kadr z góry jej nie obejmie), wróg — wezwaniami tunelem warpa (`callInSupport`, tryb 'pirate', uzbrojenie
+    // `equipNpcWeapons` polityki wezwania, tunel od strony pościgu, kolejka wezwań = sygnał reżysera kadru) w szyku klinem
+    // 8–14 km od Atlasa, falami (na polu ≤ 12, kolejna przy < 8). Plan, fale, łup i warunek ucieczki liczy czysty
+    // `src/game/zone/zoneBattle.js`; wynik do flot sektora — `applyPlayerBattle` w kontrolerze (`disengage`, hold).
+    // Zestrzelony okręt wyrzuca swoją część manifestu bandy jako kontenery-łup (towary — `spillLootCargo`, ogniwa paliwa
+    // strefy — `spillLootFuelCells`: +10 paliwa strefy przy podniesieniu, bez miejsca w ładowni). Zapis w bitwie trzyma
+    // stan z POCZĄTKU spotkania (`ZoneBattle.saveJson` — F5, autozapis i śmierć wracają do startu spotkania).
+    // ============================================================
+    const ZONE_BATTLE_SITE = Object.freeze({ dx: 2400000, dy: -1800000 });
+    const ZoneBattle = {
+      plan: null,
+      fleetId: null,
+      /** Okręty wroga z wezwań: { e, rec (okręt planu — null: dodatkowy kadłub wezwania), done }. */
+      tracked: [],
+      destroyed: 0,
+      failed: 0,
+      pendingCalls: 0,
+      t: 0,
+      nextWaveAt: 0,
+      waveIndex: 0,
+      cleared: false,
+      victory: false,
+      saveJson: null,
+      canJump: false,
+      nearest: Infinity,
+      checkT: 0,
+      lootConfirmUntil: 0,
+      hudKey: NaN,
+      hudText: '',
+      fuelCells: 0
+    };
+    function zoneBattleReset() {
+      const B = ZoneBattle;
+      B.plan = null; B.fleetId = null; B.tracked.length = 0;
+      B.destroyed = 0; B.failed = 0; B.pendingCalls = 0; B.t = 0; B.nextWaveAt = 0; B.waveIndex = 0;
+      B.cleared = false; B.victory = false; B.saveJson = null; B.canJump = false; B.nearest = Infinity; B.checkT = 0;
+      B.lootConfirmUntil = 0; B.hudKey = NaN; B.hudText = ''; B.fuelCells = 0;
+    }
+    /** Miejsce bitwy w świecie strony pustki. */
+    function zoneBattleSite(out = {}) {
+      out.x = SUN.x + ZONE_BATTLE_SITE.dx;
+      out.y = SUN.y + ZONE_BATTLE_SITE.dy;
+      return out;
+    }
+
+    /**
+     * Świat bitwy (hak `battleBegin`; też start strony z zapisem w bitwie — `applyZoneSave`): plan spotkania ze składu
+     * bandy minus straty, Atlas w miejscu bitwy z pędem wzdłuż kursu ze strefy, zapis początku spotkania. Fale wroga
+     * wzywa klatka bitwy (`zoneBattleFrame`). false — banda bez okrętów bojowych / nieznana (lot w strefie dalej).
+     */
+    function zoneBattleBegin(battle) {
+      const zm = ZoneMode;
+      const st = zm?.state;
+      const fleet = st?.fleets?.fleets?.find((f) => f.id === battle?.fleetId);
+      if (!fleet || fleet.kind !== 'pirate') return false;
+      // kierunek przylotu wroga: od Atlasa do bandy w strefie (pościg — zza rufy, atak — przed dziobem)
+      const plan = planEncounter(fleet, { initiator: battle.initiator, dirX: fleet.x - battle.x, dirY: fleet.y - battle.y, heading: battle.heading });
+      if (!plan.total) return false;
+      zoneBattleReset();
+      const B = ZoneBattle;
+      B.plan = plan;
+      B.fleetId = fleet.id;
+      battle.name = battle.name || String(fleet.name || '');
+      // Atlas: wyjście z warpa z pędem (prędkość bojowa wzdłuż kursu — jak przylot P2a; bez rampy i ślizgu warpa)
+      const site = zoneBattleSite();
+      if (warp.state !== 'idle') { warp.state = 'idle'; warp.charge = 0; }
+      zoneTeleportShip(site.x, site.y, battle.heading);
+      const v = Number(resolveShipFlightSpec(ship)?.maxSpeed) || 0;
+      ship.vel.x = Math.cos(battle.heading) * v;
+      ship.vel.y = Math.sin(battle.heading) * v;
+      releaseAllInput();
+      zoneOverlay?.resetTail();
+      _zoneDirectHold = rwHost ? (rwHost.composed | 0) + 3 : 0;
+      // zapis początku spotkania (tryb `battle` kontrolera już ustawiony — położenie `battle`)
+      try { B.saveJson = JSON.stringify(buildCurrentPlayerSave()); } catch (err) { B.saveJson = null; console.warn('[strefa] bitwa: zapis początku spotkania', err); }
+      console.info(`[strefa] bitwa z bandą ${fleet.id} (${battle.initiator}): ${plan.total} okrętów, z kierunku ${plan.dirX.toFixed(2)}, ${plan.dirY.toFixed(2)}`);
+      return true;
+    }
+
+    /** Kadłuby wezwania fali → śledzone okręty wroga (pierwszy kadłub = okręt planu z częścią łupu). */
+    function zoneBattleTrack(list, rec, plan) {
+      const B = ZoneBattle;
+      if (B.plan !== plan) {
+        // wezwanie spóźnione za koniec spotkania (skok z pola) — okręt znika bez śladu
+        for (const e of list || []) if (e && !e.dead) dematerializeSupportUnit(e);
+        return;
+      }
+      B.pendingCalls = Math.max(0, B.pendingCalls - 1);
+      let main = true;
+      for (const e of list || []) {
+        if (!e || e.dead || e.fighter || e.isFighter) continue;
+        e.__zoneBattle = true;
+        B.tracked.push({ e, rec: main ? rec : null, done: false });
+        main = false;
+      }
+      if (main) B.failed++;
+    }
+
+    /** Fala z planu: wezwania tunelem warpa od strony pościgu, szyk klinem wokół bieżącego miejsca Atlasa. */
+    function zoneBattleSpawnWave(wave) {
+      const B = ZoneBattle;
+      const plan = B.plan;
+      const wi = B.waveIndex++;
+      const pts = waveFormation(plan, wi, wave.length, ship.pos.x, ship.pos.y);
+      const origin = encounterOrigin(plan, ship.pos.x, ship.pos.y);
+      for (let k = 0; k < wave.length; k++) {
+        const rec = plan.ships[wave[k]];
+        const p = pts[k];
+        B.pendingCalls++;
+        let res = null;
+        try {
+          res = callInSupport(rec.key, {
+            mode: rec.mode, spawnPos: { x: p.x, y: p.y }, origin, __zoneBattle: true,
+            onSpawned: (list) => zoneBattleTrack(list, rec, plan)
+          });
+        } catch (err) { console.error('[strefa] bitwa: wezwanie', rec.key, err); }
+        if (!res) {
+          B.pendingCalls = Math.max(0, B.pendingCalls - 1);
+          B.failed++;
+          console.warn(`[strefa] bitwa: wezwanie ${rec.key} nieudane — okręt pominięty`);
+        }
+      }
+      pushZoneMessage(wi === 0
+        ? `BITWA: ${String(plan.name).toUpperCase()} — ${plan.total} ${plan.total === 1 ? 'OKRĘT' : 'OKRĘTÓW'} WYCHODZI Z WARPA`
+        : `FALA ${wi + 1}: +${wave.length} Z WARPA`, 3.2, { tone: 'warn', label: 'BITWA' });
+    }
+
+    /** Zestrzelony okręt: jego część manifestu bandy jako kontenery-łup (towary i ogniwa paliwa strefy). */
+    function zoneBattleSpillLoot(t) {
+      const e = t.e;
+      const l = t.rec?.loot;
+      if (!e || !l) return;
+      const x = Number.isFinite(e.x) ? e.x : e.pos?.x;
+      const y = Number.isFinite(e.y) ? e.y : e.pos?.y;
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+      const vx = Number(e.vx) || 0;
+      const vy = Number(e.vy) || 0;
+      const len = Math.max(120, Number(e.length) || Number(e.h) || (Number(e.radius) || 150) * 2);
+      const wid = Math.max(60, Number(e.width) || Number(e.w) || len * 0.4);
+      const seed = (Math.imul(ZoneBattle.waveIndex + 1, 0x9e3779b1) ^ (t.rec.i * 0x85ebca6b) ^ (ZoneBattle.t * 1000)) | 0;
+      let mass = 0;
+      for (const k in l.cargo) mass += (Number(l.cargo[k]) || 0) * (Number(RESOURCES[k]?.mass) || 1);
+      spillLootCargo(lootContainers, { x, y, vx, vy, angle: Number(e.angle) || 0, length: len, width: wid, cargo: l.cargo, mass, seed });
+      if (l.fuelCells > 0) spillLootFuelCells(lootContainers, { x, y, vx, vy, count: l.fuelCells, seed: seed ^ 0x51ed, radius: len * 0.5 });
+    }
+
+    /** Odległość najbliższego wroga (żywe okręty i wezwania w drodze) i dostępność skoku z pola (≥ 30 km). */
+    function zoneBattleCheckJump() {
+      const B = ZoneBattle;
+      if (!ship) { B.canJump = false; return false; }
+      // tryb bitwy bez planu (sprzątnięcie przerwane wyjątkiem w `hold` skoku — przegląd etapu 2, uwaga 5): nie ma z kim
+      // walczyć — skok dostępny, inaczej wieczne „WRÓG BLIŻEJ NIŻ 30 KM”
+      if (!B.plan) { B.canJump = true; B.nearest = Infinity; return true; }
+      const px = ship.pos.x;
+      const py = ship.pos.y;
+      let best = Infinity;
+      for (let i = 0; i < B.tracked.length; i++) {
+        const t = B.tracked[i];
+        if (t.done || !t.e || t.e.dead) continue;
+        const dx = t.e.x - px;
+        const dy = t.e.y - py;
+        const d2 = dx * dx + dy * dy;
+        if (d2 < best) best = d2;
+      }
+      const pend = supportCallIns.pending;
+      for (let i = 0; i < pend.length; i++) {
+        const o = pend[i].req?.opts;
+        if (!o || !o.__zoneBattle || !o.spawnPos) continue;
+        const dx = o.spawnPos.x - px;
+        const dy = o.spawnPos.y - py;
+        const d2 = dx * dx + dy * dy;
+        if (d2 < best) best = d2;
+      }
+      B.nearest = Math.sqrt(best);
+      const can = !(B.nearest < ZONE_BATTLE.disengageRange);
+      if (can !== B.canJump) {
+        B.canJump = can;
+        // bez podpowiedzi w trakcie skoku z pola (warunki sprawdza wtedy kontroler co klatkę)
+        if (can && B.t > 1 && !ZoneMode?.transitions.active) pushZoneMessage('ŻADEN WRÓG BLIŻEJ NIŻ 30 KM — ENTER: SKOK W STREFĘ', 3, { tone: 'good', label: 'BITWA' });
+      }
+      return can;
+    }
+
+    /**
+     * Śmierci okrętów wroga od ostatniego przeglądu: licznik zestrzeleń (`spill` — z łupem i komunikatem; okręt zniknięty
+     * bez zniszczenia — pominięty). Zwraca liczbę żywych śledzonych okrętów.
+     */
+    function zoneBattleCountDeaths(spill) {
+      const B = ZoneBattle;
+      let alive = 0;
+      for (let i = 0; i < B.tracked.length; i++) {
+        const t = B.tracked[i];
+        if (t.done) continue;
+        const e = t.e;
+        if (e.dead || e.removed) {
+          t.done = true;
+          if (!t.rec) continue;
+          if (e.warpedOut) { B.failed++; continue; }
+          B.destroyed++;
+          if (spill) {
+            zoneBattleSpillLoot(t);
+            pushZoneMessage(`WRÓG ZNISZCZONY: ${B.destroyed} / ${B.plan.total}`, 1.8, { tone: 'good', label: 'BITWA' });
+          }
+          continue;
+        }
+        alive++;
+      }
+      return alive;
+    }
+    /** Klatka bitwy (po kroku świata, czas gry): śmierci i łup, fale, koniec spotkania, dostępność skoku z pola. */
+    function zoneBattleFrame(dt) {
+      const B = ZoneBattle;
+      if (!B.plan || !(dt > 0)) return;
+      B.t += dt;
+      const alive = zoneBattleCountDeaths(true);
+      if (!ship || ship.destroyed) return;
+      // fala: tylko póki skład nie jest cały wezwany (nextWave bez fali — wspólna pusta tablica, bez alokacji)
+      if (B.plan.spawned < B.plan.total && B.t >= B.nextWaveAt) {
+        const wave = nextWave(B.plan, alive + B.pendingCalls);
+        if (wave.length) {
+          zoneBattleSpawnWave(wave);
+          B.nextWaveAt = B.t + ZONE_BATTLE.waveCooldown;
+        }
+      }
+      if (!B.cleared && B.plan.spawned >= B.plan.total && B.pendingCalls === 0 && alive === 0) {
+        B.cleared = true;
+        B.victory = B.destroyed >= B.plan.total;
+        pushZoneMessage(B.victory ? 'ZWYCIĘSTWO — BANDA ROZBITA. ENTER: SKOK W STREFĘ' : 'POLE CZYSTE — ENTER: SKOK W STREFĘ', 4, { tone: 'good', label: 'BITWA' });
+      }
+      B.checkT -= dt;
+      if (B.checkT <= 0) { B.checkT = 0.25; zoneBattleCheckJump(); }
+    }
+
+    /** Hak `disengageBlockers`: skok z pola — Atlas cały, żaden wróg bliżej niż 30 km. */
+    function zoneDisengageBlockers() {
+      const can = zoneBattleCheckJump();
+      return { dead: !ship || !!ship.destroyed, enemyNear: !can, nearest: ZoneBattle.nearest };
+    }
+    /** `charge` skoku z pola: kurs TRAVEL TO gaśnie (POWRÓT skrzydła — w `hold`, `zoneFreezeWorld`). */
+    function zoneDisengageCharge() {
+      if (travelNav.active) cancelTravel(null);
+    }
+    /**
+     * WSZYSTKIE zaplanowane przyloty wezwań w drodze (wróg i wsparcie gracza — przegląd etapu 2, uwaga 4) odwołane, efekt
+     * przylotu gaśnie: strona pustki ma po skoku z pola zamrożony świat, a miejsce bitwy jest stałe — okręt wezwania
+     * przyleciałby w następnej bitwie.
+     */
+    function zoneBattleCancelCalls() {
+      const pend = supportCallIns.pending;
+      for (let i = pend.length - 1; i >= 0; i--) warpTraffic.cancelArrival?.(pend[i].rec);
+      pend.length = 0;
+      ZoneBattle.pendingCalls = 0;
+    }
+    /**
+     * Świat bitwy sprzątnięty (hold skoku z pola): wszystkie okręty strony pustki znikają bez wraku (wróg, skrzydło
+     * w POWROCIE, myśliwce), wezwania w drodze odwołane, wraki (gorące i zimne), pociski, rakiety, zdarzenia rdzeni
+     * reaktorów, odroczone starty myśliwców, kapsuły ratunkowe (stracone — strona pustki nie ma stacji) i niezebrane kontenery przepadają — po powrocie do bitwy (to samo miejsce) nic nie zostaje ze starego pola.
+     */
+    function zoneBattleClearField() {
+      zoneBattleCancelCalls();
+      for (const npc of npcs.slice()) if (npc && !npc.dead) dematerializeSupportUnit(npc);
+      try { supportReturn.clear(); } catch { /* bez powrotów */ }
+      for (const w of wrecks.slice()) removeWreckFromWorld(w);
+      for (const w of coldWrecks.slice()) {
+        coldWreckSystem.forget(w);
+        w.dead = true;
+        w.isCollidable = false;
+        recycleWreckEntity(w);
+      }
+      coldWrecks.length = 0;
+      bullets.length = 0;
+      try { window.rocketSystem3D?.clearAll?.(); } catch (err) { console.warn('[strefa] bitwa: rakiety', err); }
+      // rdzenie reaktorów: strumienie, kule, wybuchy wtórne i detonacje odroczone (zegar stoi w strefie — ożyłyby w
+      // następnej bitwie w tym samym miejscu); odroczone starty myśliwców nosicieli. GameBlasts kolejki nie ma — wybuch
+      // idzie od razu rekordem do renderu.
+      try { ReactorGame.clear(); } catch (err) { console.warn('[strefa] bitwa: rdzenie reaktorów', err); }
+      __carrierSpawnQueue.length = 0;
+      __fighterLaunchQueue.length = 0;
+      // kapsuły ratunkowe (okręty skrzydła gracza zniszczone w bitwie): strona pustki nie ma stacji — kapsuły bez celu
+      // dryfują do rozliczenia „stracona”; świat stoi w strefie, więc wisiałyby do następnej bitwy — stracone teraz
+      escapePods.stats.lost += escapePods.count;
+      clearEscapePods(escapePods);
+      clearLootContainers(lootContainers);
+    }
+    /** Hak `battleResult` (hold skoku z pola): wynik spotkania i kurs Atlasa — bez zmian świata. */
+    function zoneBattleResult() {
+      const B = ZoneBattle;
+      // zestrzelenia z klatki `hold` (kontroler idzie przed klatką bitwy) — do wyniku, bez fal i łupu (przegląd
+      // etapu 2, uwaga 8: inaczej ostatni okręt zestrzelony tuż przed skokiem dawał `escape` zamiast `victory`)
+      if (B.plan) zoneBattleCountDeaths(false);
+      const destroyed = B.destroyed;
+      const outcome = B.plan ? encounterOutcome(B.plan, destroyed, false) : 'escape';
+      return { outcome, destroyed, heading: Number(ship?.angle) || 0 };
+    }
+    /** Hak `battleClear` (hold skoku z pola, na końcu — po wyniku, trybie i zamrożeniu): sprzątnięcie świata bitwy. */
+    function zoneBattleClear() {
+      zoneBattleClearField();
+      zoneBattleReset();
+    }
+    /** Hak `reloadIntoBattle` (przechwycenie na stronie UKŁADU): zapis spotkania, rekord przejścia, strona pustki. */
+    function zoneReloadIntoBattle(battle, tr) {
+      const zm = ZoneMode;
+      const spot = Number.isFinite(playerSaveSpot.x) ? playerSaveSpot : { x: ship.pos.x, y: ship.pos.y, angle: ship.angle };
+      zoneSaveOverride = { systemId: zm.saveSystemId(), x: spot.x, y: spot.y, angle: spot.angle, location: zm.battleLocation(battle) };
+      writePlayerSave();
+      try { sessionStorage.setItem(TRANSITION_SESSION_KEY, JSON.stringify(transitionSessionRecord(tr))); } catch { /* bez wznowienia — sam fade nowej strony */ }
+      zoneStoreReloadCover(tr, 'Przechwycenie · strefa międzygwiezdna');
+      const q = new URLSearchParams(location.search);
+      q.delete('uklad');
+      q.delete('przejscie');
+      q.set('strefa', '1');
+      q.set('wczytaj', '1');
+      q.set('przejscie', tr.kind);
+      console.info(`[strefa] przechwycenie przez ${battle.fleetId} — przeładowanie w stronę pustki`);
+      zoneMarkReloadT0();
+      location.replace(`?${q.toString()}`);   // bez wpisu historii — stara strona nie zostaje w bfcache (blok „PAMIĘĆ PODRĘCZNA WSTECZ / DALEJ”)
+    }
+
+    /** Enter na polu bitwy: skok w strefę; niezebrane kontenery — najpierw ostrzeżenie (drugi Enter w 4 s skacze). */
+    function zoneBattleJumpAction() {
+      const zm = ZoneMode;
+      const B = ZoneBattle;
+      const n = lootContainers.count;
+      const now = performance.now();
+      if (n > 0 && !zm.transitions.active && !zm.pendingDisengage && !(now < B.lootConfirmUntil) && zoneBattleCheckJump()) {
+        B.lootConfirmUntil = now + 4000;
+        pushZoneMessage(`NIEZEBRANE KONTENERY (${n}) PRZEPADNĄ — ENTER PONOWNIE: SKOK W STREFĘ`, 4, { tone: 'warn', label: 'BITWA' });
+        return true;
+      }
+      B.lootConfirmUntil = 0;
+      zm.requestDisengage();
+      return true;
+    }
+
+    /** Wiersz HUD-u bitwy (pieczony przy zmianie: zniszczone, skład, dostępność skoku, odległość wroga w km). */
+    function drawZoneBattleHud(g) {
+      const B = ZoneBattle;
+      // w trakcie skoku z pola (charge / out) wiersz z podpowiedzią „ENTER: SKOK W STREFĘ” schowany — wraca po przerwaniu
+      if (!B.plan || CICDisplay.active || ZoneMode?.transitions.active) return;
+      const km = B.canJump ? -1 : Math.round(B.nearest / 1000);
+      const key = B.destroyed * 1e6 + B.plan.total * 1e3 + (B.canJump ? 999 : Math.min(998, Math.max(0, km)));
+      if (B.hudKey !== key) {
+        B.hudKey = key;
+        const head = `BITWA: ${String(B.plan.name).toUpperCase()} — ZNISZCZONE ${B.destroyed} / ${B.plan.total}`;
+        B.hudText = B.canJump ? `${head} · ENTER: SKOK W STREFĘ` : `${head} · SKOK: WRÓG ${km} KM (ZA BLISKO, < 30 KM)`;
+      }
+      g.font = '600 13px system-ui, sans-serif';
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillStyle = B.canJump ? 'rgba(150, 255, 190, 0.92)' : 'rgba(255, 170, 140, 0.92)';
+      g.fillText(B.hudText, W / 2, Math.round(H * 0.16));
+    }
+
+    // Konsola i narzędzia (scripts/webgpu/podroz-gra.mjs): stan, skoki, teleport w strefie, przejścia.
+    window.ZoneDev = {
+      get mode() { return ZoneMode?.mode || null; },
+      /** Prostokąt „WYZNACZ KURS” karty mapy ostatniej klatki w px CSS (HUD strefy rysuje się × skala napisów). */
+      overlayRoute() {
+        const r = zoneOverlay?.hit?.route;
+        const k = zoneOverlay?._hs || 1;
+        return r ? { on: !!r.on, x: r.x * k, y: r.y * k, w: r.w * k, h: r.h * k } : null;
+      },
+      get frames() { return zoneLoopFrames; },
+      state: () => ZoneMode?.state || null,
+      /** Widok obrazu strefy ostatniej klatki (`fillZoneViewState`; null bez ZoneView) — sondy narzędzi. */
+      view: () => zoneViewState,
+      boundaryMarks: () => zoneUpdateBoundaryMarks(),
+      /** Promień granicy układu strony [j.]. */
+      boundaryR: () => zoneBoundaryR(),
+      /**
+       * GRANICA UKŁADU: Atlas `inside` j. przed granicą pod kątem θ (liczba [rad]; albo róg 0–3 — kąt rogu), dziobem na
+       * zewnątrz, prędkość 0 — wzór DevScene.teleport. Lot dalej na zewnątrz (`crossBoundary`) przekracza granicę.
+       */
+      toBoundary(theta = cornerAngle(0), inside = 5000) {
+        const th = Number.isInteger(theta) && theta >= 0 && theta <= 3 ? cornerAngle(theta) : Number(theta);
+        const r = zoneBoundaryR() - inside;
+        zoneTeleportShip(SUN.x + Math.cos(th) * r, SUN.y + Math.sin(th) * r, th);
+        return { x: ship.pos.x, y: ship.pos.y, theta: th, R: zoneBoundaryR(), dist: r };
+      },
+      /** Zgodność narzędzi: Atlas przy granicy pod kątem rogu `corner` (dawne punkty skoku). */
+      toCorner(corner = 0) { return window.ZoneDev.toBoundary(cornerAngle(corner)); },
+      /** Atlas przy granicy leci na zewnątrz z prędkością `v` [j/s] wzdłuż kąta położenia (przekroczenie w kilku krokach). */
+      crossBoundary(v = 600) {
+        const th = Math.atan2(ship.pos.y - SUN.y, ship.pos.x - SUN.x);
+        ship.angle = th;
+        ship.vel.x = Math.cos(th) * v;
+        ship.vel.y = Math.sin(th) * v;
+        return th;
+      },
+      /** Wylot wprost (bez przekroczenia — warunki twarde i jednostki), kąt położenia Atlasa. */
+      depart(theta = Math.atan2(ship.pos.y - SUN.y, ship.pos.x - SUN.x)) { return ZoneMode.requestDepart(theta, ship.angle); },
+      /** Wejście wprost do najbliższego układu pod bieżącym kątem statku strefy (bez wlotu do okręgu). */
+      arrive() { return ZoneMode.requestArrive(); },
+      /**
+       * Statek strefy tuż za okręgiem układu `id` pod kątem rogu `corner` (albo `theta` [rad]): `inward` — w ruchu do
+       * środka (wlot w kilku klatkach → przylot bez klawisza), bez — stoi.
+       */
+      toJumpPoint(id, corner = 0, inward = false, theta = null) {
+        const st = ZoneMode.state;
+        const sys = st.sector.byId.get(id);
+        const th = Number.isFinite(theta) ? theta : cornerAngle(corner);
+        const r = SECTOR_ZONE.jumpRadius + 0.01;
+        st.ship.x = sys.x + Math.cos(th) * r; st.ship.y = sys.y + Math.sin(th) * r;
+        st.ship.heading = th + Math.PI; st.ship.omega = 0; st.ship.slide = 0;
+        const v = inward ? 0.08 : 0;
+        st.ship.vx = Math.cos(th + Math.PI) * v; st.ship.vy = Math.sin(th + Math.PI) * v; st.ship.speed = v; st.ship.drive = inward ? 0.5 : 0;
+        st.autopilot = null;
+        ZoneMode.cam.init = false;
+        return { x: st.ship.x, y: st.ship.y, theta: th };
+      },
+      route(id) { return setZoneRoute(ZoneMode.state, id); },
+      /** Bitwa (etap 2): stan spotkania. */
+      battle() {
+        const B = ZoneBattle;
+        let alive = 0;
+        for (const t of B.tracked) if (!t.done && t.e && !t.e.dead) alive++;
+        const site = zoneBattleSite();
+        return {
+          mode: ZoneMode?.mode || null, active: !!B.plan, fleetId: B.fleetId, total: B.plan?.total ?? 0, spawned: B.plan?.spawned ?? 0,
+          destroyed: B.destroyed, failed: B.failed, pending: B.pendingCalls, alive, tracked: B.tracked.length, waves: B.waveIndex,
+          canJump: B.canJump, nearestKm: Number.isFinite(B.nearest) ? Math.round(B.nearest / 100) / 10 : null, cleared: B.cleared,
+          victory: B.victory, loot: lootContainers.count, fuelCells: B.fuelCells, hasSave: !!B.saveJson,
+          battle: ZoneMode?.battle ? { ...ZoneMode.battle } : null, site: { x: Math.round(site.x), y: Math.round(site.y) },
+          atlas: ship ? { x: Math.round(ship.pos.x), y: Math.round(ship.pos.y), v: Math.round(Math.hypot(ship.vel.x, ship.vel.y)), angle: +(+ship.angle).toFixed(3), dead: !!ship.destroyed } : null,
+          npcs: npcs.filter((n) => n && !n.dead).length, wrecks: wrecks.length + coldWrecks.length, bullets: bullets.length
+        };
+      },
+      /**
+       * Spotkanie (narzędzia): banda piratów `id` (albo najbliższa) tuż przy statku strefy — zza rufy przy przechwyceniu,
+       * przed dziobem przy ataku — i przejście `intercept`. Zwraca id bandy albo null.
+       */
+      /**
+       * Spotkania flot (narzędzia): flota `id` (albo najbliższa w drodze; `kind` — rodzaj, gdy bez id) tuż przed dziobem
+       * statku strefy (`dist` ly) i rozmowa — `initiator` 'pirate' jak przechwycenie (banda stawia warunki). Zwraca stan
+       * rozmowy (`contactState`) albo null.
+       */
+      contact(id = null, initiator = 'player', kind = null, dist = 0.12) {
+        const st = ZoneMode?.state;
+        if (!st || ZoneMode.mode !== 'zone') return null;
+        const list = st.fleets.fleets;
+        let f = id ? list.find((x) => x.id === id) : null;
+        if (!f) {
+          let bd = Infinity;
+          for (const x of list) {
+            if ((kind && x.kind !== kind) || x.mode === 6 || x.mode === 0) continue;
+            const d = (x.x - st.ship.x) ** 2 + (x.y - st.ship.y) ** 2;
+            if (d < bd) { bd = d; f = x; }
+          }
+        }
+        if (!f) return null;
+        f.x = st.ship.x + Math.cos(st.ship.heading) * dist;
+        f.y = st.ship.y + Math.sin(st.ship.heading) * dist;
+        if (!ZoneMode.openContact(list.indexOf(f), initiator === 'pirate' ? 'pirate' : 'player', 'dev')) return null;
+        return window.ZoneDev.contactState();
+      },
+      /** Wybór `n` w rozmowie (indeks od 0 albo id: 'fight', 'pay', 'flee', 'attack', 'leave', 'news', 'report'). */
+      choose(n) {
+        const r = ZoneMode?.contactChoose(n);
+        return r ? { ...r, contact: window.ZoneDev.contactState() } : null;
+      },
+      /** Rozmowa: stan (bez funkcji) albo null; `hits` — prostokąty wyborów w px CSS ostatniej klatki. */
+      contactState() {
+        const c = ZoneMode?.contact;
+        if (!c) return null;
+        return {
+          fleetId: c.fleetId, kind: c.kind, initiator: c.initiator, demands: c.demands, name: c.name, ships: c.ships,
+          classes: c.classes.map((g) => `${g.n}×${g.cls}`), lines: c.lines.slice(), ransom: c.ransom, escape: c.escape ? { ...c.escape } : null,
+          choices: c.choices.map((x) => ({ id: x.id, label: x.label, enabled: x.enabled, why: x.why })), selected: c.selected,
+          hits: zoneOverlay ? zoneOverlay.contactHitRects() : [], credits: PLAYER.credits, fuel: ZoneMode.state.ship.fuel
+        };
+      },
+      encounter(id = null, initiator = 'player') {
+        const st = ZoneMode?.state;
+        if (!st) return null;
+        const list = st.fleets.fleets;
+        let f = id ? list.find((x) => x.id === id) : null;
+        if (!f) {
+          let bd = Infinity;
+          for (const x of list) {
+            if (x.kind !== 'pirate' || x.mode === 6 || x.mode === 0) continue;
+            const d = (x.x - st.ship.x) ** 2 + (x.y - st.ship.y) ** 2;
+            if (d < bd) { bd = d; f = x; }
+          }
+        }
+        if (!f) return null;
+        const a = st.ship.heading + (initiator === 'player' ? 0 : Math.PI);
+        f.x = st.ship.x + Math.cos(a) * 0.1;
+        f.y = st.ship.y + Math.sin(a) * 0.1;
+        return ZoneMode.beginEncounter(f.id, initiator) ? f.id : null;
+      },
+      /** Dev: `n` żywych okrętów wroga zniszczonych zwykłą ścieżką śmierci (obrażenia od gracza). */
+      killEnemies(n = Infinity) {
+        let k = 0;
+        for (const t of ZoneBattle.tracked) {
+          if (k >= n) break;
+          const e = t.e;
+          if (t.done || !e || e.dead) continue;
+          if (e.shield) e.shield.val = 0;
+          applyDamageToNPC(e, Math.max(1e5, (Number(e.maxHp) || Number(e.hp) || 1000) * 4), 'dev', { bypassShield: true }, true);
+          k++;
+        }
+        return k;
+      },
+      /** Dev: paczki łupu przy luku Atlasa z jego prędkością — wiązka chwyta je zwykłą ścieżką w kolejnych krokach. */
+      pullLoot() {
+        const L = lootContainers;
+        for (let i = 0; i < L.count; i++) {
+          L.x[i] = ship.pos.x + ((i % 4) - 1.5) * 50;
+          L.y[i] = ship.pos.y + (Math.floor(i / 4) % 4 - 1.5) * 50;
+          L.vx[i] = ship.vel.x;
+          L.vy[i] = ship.vel.y;
+        }
+        return L.count;
+      },
+      /** Dev: Atlas `dist` od środka żywych wrogów (ucieczka — skok z pola dostępny), ten sam kurs i prędkość 0. */
+      fleeEnemies(dist = 60000) {
+        let sx = 0, sy = 0, n = 0;
+        for (const t of ZoneBattle.tracked) if (!t.done && t.e && !t.e.dead) { sx += t.e.x; sy += t.e.y; n++; }
+        for (const p of supportCallIns.pending) { const o = p.req?.opts; if (o?.__zoneBattle && o.spawnPos) { sx += o.spawnPos.x; sy += o.spawnPos.y; n++; } }
+        if (!n) return null;
+        sx /= n; sy /= n;
+        let dx = ship.pos.x - sx, dy = ship.pos.y - sy;
+        const d = Math.hypot(dx, dy) || 1;
+        dx /= d; dy /= d;
+        zoneTeleportShip(sx + dx * dist, sy + dy * dist, ship.angle);
+        return zoneBattleCheckJump();
+      },
+      /** Skok w strefę z pola bitwy (bez ostrzeżenia o kontenerach). */
+      disengage() { ZoneBattle.lootConfirmUntil = 0; return ZoneMode.requestDisengage(); },
+      map() { return zoneMapAction(); },
+      /** Mapa gwiezdna z CIC (P3; CIC otwierane, gdy zamknięte) i powrót z mapy do CIC (Tab). */
+      mapFromCic() { if (!CICDisplay.active) CICDisplay.open(); return zoneMapAction(); },
+      mapToCic() { return zoneMapAction({ toCic: true }); },
+      select(id) { ZoneMode.select(id == null ? -1 : ZoneMode.sector.indexOf.get(id)); },
+      stats() {
+        const zm = ZoneMode;
+        if (!zm) return null;
+        const st = zm.state;
+        const tr = zm.transition;
+        return {
+          mode: zm.mode, map: zm.map.open, voidPage: zm.voidPage, page: zm.pageSystemId,
+          ship: { x: Math.round(st.ship.x * 1000) / 1000, y: Math.round(st.ship.y * 1000) / 1000, speed: Math.round(st.ship.speed * 1000) / 1000, fuel: Math.round(st.ship.fuel * 10) / 10 },
+          clock: Math.round(st.clock * 10) / 10, fleetsT: Math.round(st.fleets.t * 10) / 10,
+          jump: st.jumpActive ? { id: st.sector.systems[st.jump.index].id, corner: st.jump.corner } : null,
+          route: st.route?.targetId || null, lastSystemId: st.lastSystemId,
+          transition: tr ? { kind: tr.kind, phase: tr.phase, u: Math.round(tr.u * 100) / 100, cover: Math.round(tr.cover * 100) / 100 } : null,
+          cic: !!CICDisplay.active, fxOn: !!ZONE_FX_ON,
+          worldCorner: -1, boundary: ship?.pos ? { R: Math.round(zoneBoundaryR()), dist: Math.round(Math.hypot(ship.pos.x - SUN.x, ship.pos.y - SUN.y)), theta: +zoneAtlasAngle().toFixed(4) } : null, entryAngle: ZoneMode?.entryAngle ?? null, zoomFxLog: ZoneMode?.zoomFxLog ?? 0, zoneView: !!ZoneView, zoneGpu: zoneGpuImage(), zoneReady: zoneViewIsReady(), zoneImage: zoneGpuImage() && typeof ZoneView.stats === 'function' ? ZoneView.stats() : null, viewOn: zoneViewOn,
+          canvasOpacity: canvas.style.opacity, zoneFrames: zoneLoopFrames, resumedFrom: zoneResumedFrom, log: st.log.map((l) => l.text)
+        };
+      }
+    };
+
+    // ============================================================
+    // STRAŻ GRANICZNA (2026-11-25; docs/PLAN-mapa-gwiezdna.md § „Straż graniczna — blokada granicy zamiast ściany”,
+    // reguła `straz-graniczna`). Blokada granicy układu (dziś: kampania w toku; `?blokada=1` i `ZoneDev.blockade(true)` —
+    // próby poza kampanią) nie jest ścianą: kontroler strefy dostaje hak `borderGuard` → 'guard' (bez przycięcia i bez
+    // wylotu), a granicy pilnuje straż — czysty automat `src/game/zone/borderGuard.js` (boje i patrole z kąta, wykrycie
+    // z sygnatury Atlasa, eskalacja: ostrzeżenie 1 → 2 → przechwycenie → odwołanie / przejęcie / kolejna fala).
+    // Tu: wejścia automatu (położenie względem gwiazdy, sygnatura ze stanem — zasilanie, maskowanie, ciąg, napęd,
+    // osłona), komunikaty łączności, wiersz alarmu w HUD-zie. Stan NIE idzie do zapisu (po wczytaniu spokój).
+    // ============================================================
+    const BORDER_GUARD_QUERY = new URLSearchParams(location.search).get('blokada');
+    /** Blokada z narzędzi: true / false — wymuszona, null — z gry (kampania, `?blokada=1`). */
+    let borderGuardDevBlockade = BORDER_GUARD_QUERY === '1' ? true : (BORDER_GUARD_QUERY === '0' ? false : null);
+    /** Mnożnik sygnatury zamaskowanego Atlasa wobec straży (boje widzą tylko z bliska; linia — zawsze). */
+    const BORDER_GUARD_CLOAK_MUL = 0.15;
+    let BorderGuard = null;
+    const _guardInp = { R: 0, x: 0, y: 0, vx: 0, vy: 0, sig: 0, alive: true, immobilized: false, fleetAlive: 0, fleetNear: Infinity };
+    const _guardSensor = createSensorState();
+    const _guardHud = { key: '', text: '', sub: '' };
+    function ensureBorderGuard() {
+      if (BorderGuard) return BorderGuard;
+      BorderGuard = createBorderGuard({
+        systemId: CURRENT_SYSTEM?.id || '',
+        faction: SYSTEM_HANDMADE ? 'terran' : '',
+        factionName: SYSTEM_HANDMADE ? 'TERRA NOVA' : `STRAŻ ${String(CURRENT_SYSTEM?.name || 'UKŁADU').toUpperCase()}`,
+        strength: 1
+      });
+      window.BorderGuard = BorderGuard;
+      return BorderGuard;
+    }
+    /** Powód blokady granicy teraz (napis łączności) albo '' — granica otwarta. */
+    function borderGuardReason() {
+      if (VOID_PAGE) return '';
+      if (borderGuardDevBlockade === false) return '';
+      if (StoryGame.active && !StoryGame.completed) return 'KAMPANIA W TOKU';
+      if (borderGuardDevBlockade === true) return 'ROZKAZ DOWÓDZTWA';
+      return '';
+    }
+    /**
+     * Hak kontrolera strefy (`ZoneMode.boundaryStep`): true — granicy pilnuje straż (bez ściany, bez wylotu).
+     * Zamknięcia techniczne (podzielony ekran, widok RTS, scena fabuły) zostają ścianą — wtedy false.
+     */
+    function borderGuardHoldsBoundary() {
+      const G = BorderGuard;
+      if (!G || !G.blockade) return false;
+      if (splitScreenMode || camera.mode === 'rts' || StoryGame.cinematic) return false;
+      return !!ship && !ship.destroyed;
+    }
+    /** Sygnatura Atlasa wobec straży: klasa × zasilanie × reflektor × stan (ciąg, napęd, ostrzał) × osłona × maskowanie. */
+    function borderGuardPlayerSignature() {
+      const A = radarRangeAdapters;
+      const s = _guardSensor;
+      A.writeState(ship, s, true);
+      const ps = sensorPicture ? sensorStateOf(sensorPicture, ship) : null;
+      s.fireHeat = ps ? ps.fireHeat : 0;
+      s.pingHeat = ps ? ps.pingHeat : 0;
+      let sig = entitySignature(A.baseSigOf(ship), s) * A.coverAt(ship.pos.x, ship.pos.y);
+      if (isCloakHidden(ship)) sig *= BORDER_GUARD_CLOAK_MUL;
+      return sig;
+    }
+    /** Atlas unieruchomiony (przejęcie): zasilanie wyłączone, silniki główne martwe albo kadłub poniżej progu. */
+    function borderGuardImmobilized() {
+      if (!playerPowered()) return true;
+      if (mainEngineFraction(ship) <= 0) return true;
+      const h = ship.hull;
+      return !!(h && h.max > 0 && h.val / h.max < BORDER_GUARD_TUNE.seizeHullFrac);
+    }
+    // ── FLOTA PRZECHWYTUJĄCA (część B): fale z warpa przy Atlasie, odprowadzenie, odlot, przejęcie ──────────────
+    // Okręty Terra Novy z wezwań (`callInSupport`, tryb 'dummy' — kadłuby i uzbrojenie frakcji, bez skrzydła i floty
+    // gracza) przestawione na wroga samego gracza (`playerGrudge`: mózg i wieże biją gracza i jego jednostki, nie ruch
+    // frakcji; bez frakcji — zestrzelenie nie zmienia reputacji). Tunel od strony gwiazdy (baza straży w głębi), szyk
+    // łukiem 9–13 km przed Atlasem po stronie granicy, wyjście z pędem jak każde wezwanie.
+    /** Kolejne kadłuby fali (klucze wezwań; od fali 2 z pancernikiem). */
+    const GUARD_WAVE_KEYS = Object.freeze(['destroyer', 'frigate_laser', 'frigate_pd', 'destroyer', 'frigate_laser', 'battleship', 'frigate_pd', 'destroyer', 'battleship']);
+    const GuardFleet = {
+      /** Okręty straży w świecie. */
+      ships: [],
+      /** Wezwania w drodze (przylot tunelem). */
+      pending: 0,
+      nearest: Infinity,
+      /** Przejęcie: 0 — brak, 1 — zakrycie narasta, 2 — zakrycie schodzi; `t` [s]. */
+      seize: 0,
+      seizeT: 0,
+      seizeFine: 0
+    };
+    const GUARD_SEIZE_FADE = 1.4;
+    /** Okręty straży żywe + wezwania w drodze; odległość najbliższego okrętu [j.]. */
+    function borderGuardFleetCount() {
+      const F = GuardFleet;
+      let w = 0;
+      let best = Infinity;
+      const px = ship.pos.x, py = ship.pos.y;
+      for (let i = 0; i < F.ships.length; i++) {
+        const e = F.ships[i];
+        if (!e || e.dead || e.removed || e.warpedOut) continue;
+        F.ships[w++] = e;
+        const dx = e.x - px, dy = e.y - py;
+        const d2 = dx * dx + dy * dy;
+        if (d2 < best) best = d2;
+      }
+      F.ships.length = w;
+      let pend = 0;
+      const P = supportCallIns.pending;
+      for (let i = 0; i < P.length; i++) if (P[i].req?.opts?.__borderGuard) pend++;
+      F.pending = pend;
+      F.nearest = Math.sqrt(best);
+      return w + pend;
+    }
+    /** Kierunek od gwiazdy do Atlasa (na zewnątrz) → `out` { x, y }. */
+    function borderGuardOutward(out) {
+      const dx = ship.pos.x - SUN.x, dy = ship.pos.y - SUN.y;
+      const d = Math.sqrt(dx * dx + dy * dy) || 1;
+      out.x = dx / d; out.y = dy / d;
+      return out;
+    }
+    const _guardDir = { x: 1, y: 0 };
+    /** Fala `G.wave`: wezwania tunelem warpa od strony gwiazdy, szyk łukiem przed Atlasem po stronie granicy. */
+    function borderGuardSpawnWave(G) {
+      const n = guardWaveSize(G, G.wave);
+      const u = borderGuardOutward(_guardDir);
+      const base = Math.atan2(u.y, u.x);
+      const px = ship.pos.x, py = ship.pos.y;
+      const origin = { x: px - u.x * 400000, y: py - u.y * 400000 };
+      const shift = Math.max(0, G.wave - 1) * 5;
+      let planned = 0;
+      for (let k = 0; k < n; k++) {
+        const key = GUARD_WAVE_KEYS[(k + shift) % GUARD_WAVE_KEYS.length];
+        const a = base + (k - (n - 1) / 2) * 0.3;
+        const d = 9000 + 2000 * (k % 3);
+        const spawnPos = { x: px + Math.cos(a) * d, y: py + Math.sin(a) * d };
+        let res = null;
+        try {
+          res = callInSupport(key, { mode: 'dummy', spawnPos, origin, __borderGuard: true, onSpawned: (list) => borderGuardTrack(list) });
+        } catch (err) { console.error('[straż] wezwanie', key, err); }
+        if (res) planned++;
+        else console.warn(`[straż] wezwanie ${key} nieudane — okręt pominięty`);
+      }
+      console.info(`[straż] fala ${G.wave}: ${planned}/${n} okrętów z warpa`);
+    }
+    /** Mózg walki okrętu straży (ten sam co wezwania) — tylko z urazą do gracza; bez — odprowadzenie. */
+    function borderGuardAI(e, dt) {
+      if (e.__guardEscort) { borderGuardEscortAI(e, dt); return; }
+      runCallInCombatAI(e, e.type, dt);
+    }
+    /** Odprowadzenie: okręt trzyma miejsce 6–9 km od Atlasa po stronie granicy, z prędkością Atlasa. */
+    function borderGuardEscortAI(e, dt) {
+      e.target = null;
+      e.forceTarget = null;
+      if (!(usesShipFlightModel(e) || npcHasPhysicalThrusters(e)) || !window.capitalArriveTo) return;
+      const u = borderGuardOutward(_guardDir);
+      const k = e.__guardSlot | 0;
+      const a = Math.atan2(u.y, u.x) + ((k % 5) - 2) * 0.35;
+      const d = 6000 + 1500 * (k % 3);
+      const tx = ship.pos.x + Math.cos(a) * d;
+      const ty = ship.pos.y + Math.sin(a) * d;
+      const dx = tx - e.x, dy = ty - e.y;
+      window.capitalArriveTo(e, tx, ty, {
+        dt, arrival: Math.max(120, (e.radius || 30) + 90),
+        matchVx: ship.vel.x, matchVy: ship.vel.y,
+        speedMode: dx * dx + dy * dy > 9e6 ? 'travel' : 'cruise',
+        combatFacing: Math.atan2(ship.pos.y - e.y, ship.pos.x - e.x)
+      });
+    }
+    /** Okręty wezwania fali → straż (wróg samego gracza). Spóźnione (blokada zdjęta, przejęcie) — znikają. */
+    function borderGuardTrack(list) {
+      const G = BorderGuard;
+      const live = G && (G.state === GUARD_STATE.INTERCEPT || G.state === GUARD_STATE.STANDDOWN);
+      for (const e of list || []) {
+        if (!e || e.dead) continue;
+        if (!live) { dematerializeSupportUnit(e); continue; }
+        if (e.fighter || e.isFighter) continue;
+        e.__borderGuard = true;
+        e.__guardSlot = GuardFleet.ships.length;
+        e.supportData = null;
+        e.combatDisabled = false;
+        borderGuardHostile(e, G.state === GUARD_STATE.INTERCEPT);
+        e.ai = (dt) => borderGuardAI(e, dt);
+        GuardFleet.ships.push(e);
+      }
+    }
+    /** Wrogość okrętu straży: true — uraza do gracza (walka), false — odprowadzenie (bez celu). */
+    function borderGuardHostile(e, on) {
+      e.playerGrudge = !!on;
+      e.friendly = !on;
+      e.__guardEscort = !on;
+      if (!on) { e.target = null; e.forceTarget = null; }
+    }
+    /** Odlot całej floty straży tunelem ku gwieździe; wezwania w drodze odwołane. `now` — bez odlotu (zakrycie). */
+    function borderGuardDismiss(now = false) {
+      const P = supportCallIns.pending;
+      let w = 0;
+      for (let i = 0; i < P.length; i++) {
+        if (P[i].req?.opts?.__borderGuard) { warpTraffic.cancelArrival?.(P[i].rec); continue; }
+        P[w++] = P[i];
+      }
+      P.length = w;
+      const list = GuardFleet.ships.filter((e) => e && !e.dead && !e.removed);
+      GuardFleet.ships.length = 0;
+      GuardFleet.pending = 0;
+      if (!list.length) return 0;
+      if (now) { for (const e of list) dematerializeSupportUnit(e); return list.length; }
+      for (const e of list) borderGuardHostile(e, false);
+      const u = borderGuardOutward(_guardDir);
+      return storyWarpOutUnits(list, { x: ship.pos.x - u.x * 600000, y: ship.pos.y - u.y * 600000 });
+    }
+    /** Przejęcie: zakrycie narasta (czas gry), pod pełnym — port domowy, kara, flota znika; potem zakrycie schodzi. */
+    function borderGuardSeizeStep(dt) {
+      const F = GuardFleet;
+      if (!F.seize) return;
+      F.seizeT += dt;
+      if (F.seize === 1) {
+        releaseAllInput();
+        if (F.seizeT < GUARD_SEIZE_FADE) return;
+        borderGuardSeizeApply();
+        F.seize = 2;
+        F.seizeT = 0;
+      } else if (F.seizeT >= GUARD_SEIZE_FADE) {
+        F.seize = 0;
+        F.seizeT = 0;
+      }
+    }
+    /** Miejsce odstawienia: tuż za studnią planety domu (jak start bez zapisu) albo wejście do układu bez domu. */
+    function borderGuardHomeSpot() {
+      const st = SYSTEM_HOME ? stations.find((s) => s.id === SYSTEM_HOME.stationId) : null;
+      const planet = st?.planet;
+      if (planet && Number.isFinite(planet.x)) {
+        const radii = window.planetOrbitRadii ? window.planetOrbitRadii(planet) : null;
+        const r = Number.isFinite(radii?.gravityWell) ? radii.gravityWell + 1500 : Math.max((planet.r || 0) + 900, (st.r || 0) + 200);
+        const a = planet.angle || 0;
+        return { x: planet.x + Math.cos(a) * r, y: planet.y + Math.sin(a) * r, angle: a + Math.PI };
+      }
+      const e = systemEntrySpawn(CURRENT_SYSTEM, { sunX: SUN.x, sunY: SUN.y, worldHalf: Math.min(WORLD.w, WORLD.h) / 2, radius: zoneBoundaryR() - ZONE_RULES.entryMargin - BORDER_GUARD_TUNE.recallDepth });
+      return { x: e.x, y: e.y, angle: e.angle };
+    }
+    function borderGuardSeizeApply() {
+      const G = BorderGuard;
+      const fine = GuardFleet.seizeFine;
+      borderGuardDismiss(true);
+      if (travelNav.active || travelNav.target) cancelTravel(null);
+      if (warp.state === 'charging') { warp.state = 'idle'; warp.charge = 0; }
+      else if (warp.state !== 'idle') { warp.state = 'idle'; exitWarp({ abrupt: true }); }
+      warp.exitRamp = null;
+      stopPlayerWarpSlide();
+      try { if (hypercruiseBusy(hypercruise)) stopPlayerHypercruise('zone', true); } catch { /* bez hipercruise'u */ }
+      ship.command = null;
+      const spot = borderGuardHomeSpot();
+      zoneTeleportShip(spot.x, spot.y, spot.angle);
+      ship.vel.x = 0; ship.vel.y = 0; ship.angVel = 0;
+      try { if (!playerPowered()) setEntityPower(ship, true); } catch { /* zasilanie bez zmian */ }
+      const paid = Math.min(Math.max(0, Number(PLAYER.credits) || 0), fine);
+      PLAYER.credits = (Number(PLAYER.credits) || 0) - paid;
+      if (G) { resetBorderGuard(G); drainGuardEvents(G, () => {}); }
+      pushZoneMessage(`OKRĘT ODHOLOWANY DO PORTU DOMOWEGO — KARA ${paid} CR`, 5, { label: `ŁĄCZNOŚĆ · ${G?.factionName || 'STRAŻ'}`, tone: 'warn' });
+      console.info(`[straż] przejęcie: port domowy, kara ${paid} CR`);
+    }
+    // ── WIDOCZNOŚĆ (część C): boje i patrole w świecie (znaczniki HUD), na radarze i na CIC ─────────────────────────
+    // Boje i patrole nie są bytami w całym układzie: położenie z kąta (boje) i z zegara straży (patrole) — automat
+    // `borderGuard.js`. W świecie rysują się tylko najbliższe (znak HUD w płaszczyźnie gry — boi jako bryły 3D nie ma
+    // w tej wersji: brak istniejącego obiektu, nowych modeli nie robimy), na radarze — rekordy `env.guardMarks`
+    // (`radarFeed.collect`, rodzaj 'station', klasy 'BOJA' / 'PATROL'), na CIC — wszystkie patrole i boje przy kadrze.
+    /** Pula rekordów radaru / znaczników (stałe obiekty — klucze śladów radaru). */
+    const GUARD_MARK_BUOYS = 5;
+    const _guardMarks = [];
+    const _guardMarkPool = [];
+    function _guardMark(i) {
+      let m = _guardMarkPool[i];
+      if (!m) { m = { x: 0, y: 0, name: '', cls: 'BOJA', aff: 'neutral', id: `straz:${i}`, guard: 'buoy', k: -1 }; _guardMarkPool[i] = m; }
+      return m;
+    }
+    const _gp = { x: 0, y: 0, angle: 0, chasing: false };
+    /**
+     * Znaczniki straży przy Atlasie (bez alokacji): `GUARD_MARK_BUOYS` boi najbliższych kątowi Atlasa (tylko w pasie
+     * `warn1Belt` × 1,5 od granicy) i patrole bliżej niż `range`. Wrogie barwy od przechwycenia.
+     */
+    function borderGuardMarks(range = 400000) {
+      _guardMarks.length = 0;
+      const G = BorderGuard;
+      const zm = ZoneMode;
+      if (!G || !G.blockade || !zm || zm.mode !== 'system' || zm.voidPage || !ship?.pos || !(G.R > 0)) return _guardMarks;
+      const hot = G.state === GUARD_STATE.INTERCEPT || G.state === GUARD_STATE.WARN2;
+      const aff = hot ? 'hostile' : 'neutral';
+      let n = 0;
+      if (G.depth < BORDER_GUARD_TUNE.warn1Belt * 1.5) {
+        const k0 = nearestBuoyIndex(G, G.theta);
+        const half = (GUARD_MARK_BUOYS - 1) >> 1;
+        for (let j = -half; j <= half; j++) {
+          buoyAt(G, k0 + j, _gp);
+          const m = _guardMark(n++);
+          m.x = SUN.x + _gp.x; m.y = SUN.y + _gp.y;
+          m.k = ((k0 + j) % G.buoyN + G.buoyN) % G.buoyN;
+          m.name = `BOJA ${m.k + 1}`; m.cls = 'BOJA'; m.aff = aff; m.guard = 'buoy';
+          _guardMarks.push(m);
+        }
+      }
+      const r2 = range * range;
+      for (let i = 0; i < G.patrolN; i++) {
+        patrolAt(G, i, _gp);
+        const x = SUN.x + _gp.x, y = SUN.y + _gp.y;
+        const dx = x - ship.pos.x, dy = y - ship.pos.y;
+        if (dx * dx + dy * dy > r2) continue;
+        const m = _guardMark(n++);
+        m.x = x; m.y = y; m.k = i;
+        m.name = `PATROL ${i + 1}${_gp.chasing ? ' · POŚCIG' : ''}`; m.cls = 'PATROL'; m.aff = aff; m.guard = 'patrol';
+        _guardMarks.push(m);
+      }
+      return _guardMarks;
+    }
+    const _guardScr = { x: 0, y: 0 };
+    const _guardScr2 = { x: 0, y: 0 };
+    /**
+     * Boje i patrole w świecie (HUD w płaszczyźnie gry): romb boi z migającą lampą, koło zasięgu wykrycia boi wobec
+     * Atlasa (moc × sygnatura), trójkąt patrolu z podpisem. Gasną z soczewką skoku (`_hudLensAlpha`).
+     */
+    function drawBorderGuardWorld(g) {
+      const G = BorderGuard;
+      if (!G || !G.blockade || GuardFleet.seize) return;
+      const zm = ZoneMode;
+      if (!zm || zm.mode !== 'system' || zm.map.open || CICDisplay.active || StoryGame.cinematic || splitScreenMode) return;
+      const list = borderGuardMarks();
+      if (!list.length) return;
+      const hudA = (typeof _hudLensAlpha === 'number' ? _hudLensAlpha : 1) * _zoneSysHudA;
+      if (hudA <= 0.01) return;
+      const hot = G.state === GUARD_STATE.INTERCEPT || G.state === GUARD_STATE.WARN2;
+      const blink = (Math.sin(G.clock * 5) > 0.2) ? 1 : 0.35;
+      g.save();
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.font = '600 11px system-ui, sans-serif';
+      g.textAlign = 'center';
+      for (let i = 0; i < list.length; i++) {
+        const m = list[i];
+        worldToScreenInto(m.x, m.y, camera, _guardScr);
+        const sx = _guardScr.x, sy = _guardScr.y;
+        if (m.guard === 'buoy') {
+          // zasięg wykrycia boi wobec Atlasa (tylko najbliższa — środkowa w liście)
+          if (i === ((GUARD_MARK_BUOYS - 1) >> 1) && G.detectR > 0) {
+            worldToScreenInto(m.x + G.detectR, m.y, camera, _guardScr2);
+            const rpx = Math.sqrt((_guardScr2.x - sx) ** 2 + (_guardScr2.y - sy) ** 2);
+            if (rpx > 20 && rpx < 40000) {
+              g.globalAlpha = hudA * 0.5;
+              g.strokeStyle = hot ? 'rgba(255, 90, 70, 0.7)' : 'rgba(255, 190, 80, 0.55)';
+              g.setLineDash(ZONE_DASH_CIC);
+              g.beginPath();
+              g.arc(sx, sy, rpx, 0, Math.PI * 2);
+              g.stroke();
+              g.setLineDash(ZONE_DASH_NONE);
+            }
+          }
+          if (sx < -40 || sy < -40 || sx > W + 40 || sy > H + 40) continue;
+          g.globalAlpha = hudA;
+          g.strokeStyle = hot ? 'rgba(255, 110, 90, 0.95)' : 'rgba(255, 200, 100, 0.9)';
+          g.beginPath();
+          g.moveTo(sx, sy - 7); g.lineTo(sx + 6, sy); g.lineTo(sx, sy + 7); g.lineTo(sx - 6, sy); g.closePath();
+          g.stroke();
+          g.globalAlpha = hudA * blink;
+          g.fillStyle = hot ? '#ff4a3a' : '#ffc860';
+          g.fillRect(sx - 1.5, sy - 1.5, 3, 3);
+          g.globalAlpha = hudA * 0.85;
+          g.fillStyle = 'rgba(255, 220, 160, 0.85)';
+          g.fillText(m.name, sx, sy - 12);
+        } else {
+          if (sx < -40 || sy < -40 || sx > W + 40 || sy > H + 40) continue;
+          g.globalAlpha = hudA;
+          g.strokeStyle = hot ? 'rgba(255, 110, 90, 0.95)' : 'rgba(150, 220, 255, 0.9)';
+          g.beginPath();
+          g.moveTo(sx, sy - 8); g.lineTo(sx + 7, sy + 6); g.lineTo(sx - 7, sy + 6); g.closePath();
+          g.stroke();
+          g.fillStyle = 'rgba(200, 235, 255, 0.9)';
+          g.fillText(m.name, sx, sy - 13);
+        }
+      }
+      g.restore();
+    }
+    /** Straż na mapie CIC (po `CICDisplay.draw`): patrole z kąta (wszystkie), boje przy kadrze, pościg. */
+    function drawBorderGuardCic(g) {
+      const G = BorderGuard;
+      if (!G || !G.blockade || !ZoneMode || ZoneMode.voidPage || ZoneMode.mode !== 'system' || !CICDisplay.active || !ship?.pos || !(G.R > 0)) return;
+      const v = CICDisplay.getView();
+      const ox = ship.pos.x + v.panX;
+      const oy = ship.pos.y + v.panY;
+      const hot = G.state === GUARD_STATE.INTERCEPT || G.state === GUARD_STATE.WARN2;
+      g.save();
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.font = '10px monospace';
+      g.textAlign = 'center';
+      // boje: tylko gdy odstęp na mapie ≥ 6 px (inaczej okrąg granicy już je pokazuje), w kadrze
+      const stepPx = G.buoyStep * G.R * v.zoom;
+      if (stepPx >= 6) {
+        const cx = W / 2 + (SUN.x - ox) * v.zoom;
+        const cy = H / 2 + (SUN.y - oy) * v.zoom;
+        const ta = Math.atan2(H / 2 - cy, W / 2 - cx);
+        const k0 = nearestBuoyIndex(G, ta);
+        const span = Math.min(G.buoyN >> 1, Math.ceil((Math.sqrt(W * W + H * H) / stepPx)) + 1);
+        g.fillStyle = hot ? 'rgba(255, 110, 90, 0.9)' : 'rgba(255, 200, 100, 0.85)';
+        for (let j = -span; j <= span; j++) {
+          buoyAt(G, k0 + j, _gp);
+          const sx = W / 2 + (SUN.x + _gp.x - ox) * v.zoom;
+          const sy = H / 2 + (SUN.y + _gp.y - oy) * v.zoom;
+          if (sx < -10 || sy < -10 || sx > W + 10 || sy > H + 10) continue;
+          g.beginPath();
+          g.moveTo(sx, sy - 4); g.lineTo(sx + 4, sy); g.lineTo(sx, sy + 4); g.lineTo(sx - 4, sy); g.closePath();
+          g.fill();
+        }
+      }
+      // patrole: trójkąt i podpis (także poza zasięgiem świata — z kąta i zegara straży); przy małym okręgu (cały układ
+      // w kilkudziesięciu px) — bez podpisów, inaczej zlewają się nad gwiazdą
+      const labels = G.R * v.zoom >= 120;
+      for (let i = 0; i < G.patrolN; i++) {
+        patrolAt(G, i, _gp);
+        const sx = W / 2 + (SUN.x + _gp.x - ox) * v.zoom;
+        const sy = H / 2 + (SUN.y + _gp.y - oy) * v.zoom;
+        if (sx < -20 || sy < -20 || sx > W + 20 || sy > H + 20) continue;
+        g.strokeStyle = _gp.chasing || hot ? 'rgba(255, 110, 90, 0.95)' : 'rgba(150, 220, 255, 0.9)';
+        g.lineWidth = 1.5;
+        g.beginPath();
+        g.moveTo(sx, sy - 6); g.lineTo(sx + 5, sy + 4); g.lineTo(sx - 5, sy + 4); g.closePath();
+        g.stroke();
+        if (!labels) continue;
+        g.fillStyle = 'rgba(200, 235, 255, 0.85)';
+        g.fillText(`PATROL ${i + 1}${_gp.chasing ? ' · POŚCIG' : ''}`, sx, sy - 10);
+      }
+      g.lineWidth = 1;
+      g.fillStyle = hot ? 'rgba(255, 120, 100, 0.95)' : 'rgba(255, 210, 120, 0.9)';
+      g.textAlign = 'left';
+      g.fillText(`BLOKADA GRANICY — ${G.factionName} · BOJE ${G.buoyN} · PATROLE ${G.patrolN}`, 14, 122);
+      g.restore();
+    }
+    /** Krok straży (czas gry kroków fizyki tej klatki) — tryb układu, po klatce strefy. */
+    function borderGuardFrame(dt) {
+      const zm = ZoneMode;
+      if (!gameStarted || !zm || zm.voidPage || zm.pageIndex < 0 || !ship?.pos) return;
+      const G = ensureBorderGuard();
+      borderGuardSeizeStep(dt > 0 ? dt : 0);
+      if (GuardFleet.seize === 1) return;
+      const reason = borderGuardReason();
+      if (!!reason !== G.blockade || (reason && reason !== G.reason)) setBlockade(G, !!reason, { reason });
+      if (zm.mode !== 'system' || zm.transitions.active) { drainGuardEvents(G, borderGuardEvent); return; }
+      if (!(dt > 0)) return;
+      const I = _guardInp;
+      I.R = zoneBoundaryR();
+      I.x = ship.pos.x - SUN.x;
+      I.y = ship.pos.y - SUN.y;
+      I.vx = ship.vel.x;
+      I.vy = ship.vel.y;
+      I.alive = !ship.destroyed;
+      // sygnatura (pole pasa, stan czujników) tylko przy granicy albo w eskalacji — daleko, w spokoju, nie ma czego wykryć
+      const near = G.state !== GUARD_STATE.CALM || zoneBoundaryR() - Math.sqrt(I.x * I.x + I.y * I.y) < BORDER_GUARD_TUNE.warn1Belt * 1.5;
+      I.sig = 0;
+      I.immobilized = false;
+      if (G.blockade && I.alive && near) {
+        I.sig = borderGuardPlayerSignature();
+        I.immobilized = borderGuardImmobilized();
+      }
+      I.fleetAlive = G.state === GUARD_STATE.INTERCEPT || G.state === GUARD_STATE.STANDDOWN || GuardFleet.ships.length ? borderGuardFleetCount() : 0;
+      I.fleetNear = GuardFleet.nearest;
+      stepBorderGuard(G, dt, I);
+      drainGuardEvents(G, borderGuardEvent);
+    }
+    /** Zdarzenie automatu: komunikat łączności (alarm — dźwięk komunikatu HUD), wpis dziennika. */
+    function borderGuardEvent(code) {
+      const G = BorderGuard;
+      if (!G) return;
+      // flota przechwytująca: fale, wrogość, odlot, przejęcie
+      if (code === GUARD_EVT.INTERCEPT || code === GUARD_EVT.REENGAGE) {
+        if (borderGuardFleetCount() === 0) borderGuardSpawnWave(G);
+        else for (const e of GuardFleet.ships) borderGuardHostile(e, true);
+      } else if (code === GUARD_EVT.WAVE) {
+        borderGuardSpawnWave(G);
+      } else if (code === GUARD_EVT.STANDDOWN) {
+        for (const e of GuardFleet.ships) borderGuardHostile(e, false);
+      } else if (code === GUARD_EVT.CALM || code === GUARD_EVT.LIFTED || code === GUARD_EVT.LOST || code === GUARD_EVT.RESET) {
+        if (GuardFleet.ships.length || GuardFleet.pending) borderGuardDismiss(false);
+      } else if (code === GUARD_EVT.SEIZE) {
+        GuardFleet.seize = 1;
+        GuardFleet.seizeT = 0;
+        GuardFleet.seizeFine = guardFine(G);
+      }
+      if (code === GUARD_EVT.RESET) return;
+      const text = guardMessage(G, code);
+      if (!text) return;
+      const tone = guardMessageTone(code);
+      pushZoneMessage(text, tone === 'warn' ? 5 : 3.5, { label: `ŁĄCZNOŚĆ · ${G.factionName}`, tone: tone === 'warn' ? 'warn' : 'status' });
+      console.info(`[straż] ${G.state}: ${text}`);
+    }
+    /** Wiersz alarmu blokady w HUD-zie (ostrzeżenia, przechwycenie, odprowadzenie); napis pieczony przy zmianie. */
+    function drawBorderGuardHud(g) {
+      const G = BorderGuard;
+      // przejęcie: zakrycie kadru (narasta, port domowy pod pełnym, schodzi)
+      if (GuardFleet.seize) {
+        const u = Math.min(1, GuardFleet.seizeT / GUARD_SEIZE_FADE);
+        g.save();
+        g.setTransform(1, 0, 0, 1, 0, 0);
+        g.globalAlpha = GuardFleet.seize === 1 ? u : 1 - u;
+        g.fillStyle = '#000';
+        g.fillRect(0, 0, W, H);
+        g.globalAlpha = 1;
+        g.restore();
+        return;
+      }
+      if (!G || !G.blockade || G.state === GUARD_STATE.CALM || G.state === GUARD_STATE.SEIZED) return;
+      const zm = ZoneMode;
+      if (!zm || zm.mode !== 'system' || zm.map.open || CICDisplay.active || StoryGame.cinematic || splitScreenMode) return;
+      const T = G.tune;
+      const km = Math.round(G.depth / 1000);
+      let key = '';
+      let left = 0;
+      if (G.state === GUARD_STATE.WARN1) { left = Math.max(0, Math.ceil(T.warn1Sec - G.pushT)); key = `1:${km}:${left}`; }
+      else if (G.state === GUARD_STATE.WARN2) { left = Math.max(0, Math.ceil(T.warn2Sec - G.pushT)); key = `2:${km}:${left}`; }
+      else if (G.state === GUARD_STATE.INTERCEPT) key = `3:${G.wave}`;
+      else if (G.state === GUARD_STATE.STANDDOWN) { left = Math.max(0, Math.ceil(T.standdownSec - G.t)); key = `4:${left}`; }
+      const H_ = _guardHud;
+      if (H_.key !== key) {
+        H_.key = key;
+        const where = km >= 0 ? `GRANICA ${km} KM` : `ZA GRANICĄ ${-km} KM`;
+        if (G.state === GUARD_STATE.WARN1) { H_.text = `BLOKADA GRANICY — ${G.factionName}: ZAWRÓĆ`; H_.sub = `${where} · OSTATNIE OSTRZEŻENIE ZA ${left} S`; }
+        else if (G.state === GUARD_STATE.WARN2) { H_.text = 'OSTATNIE OSTRZEŻENIE — ZAWRÓĆ'; H_.sub = `${where} · PRZECHWYCENIE ZA ${left} S`; }
+        else if (G.state === GUARD_STATE.INTERCEPT) { H_.text = `PRZECHWYCENIE — ${G.factionName} · FALA ${G.wave}`; H_.sub = `ZAWRÓĆ ${Math.round(T.recallDepth / 1000)} KM W GŁĄB ALBO WYŁĄCZ ZASILANIE (−), BY SIĘ PODDAĆ`; }
+        else { H_.text = 'ODPROWADZENIE OD GRANICY'; H_.sub = `FLOTA ODLATUJE ZA ${left} S`; }
+      }
+      const alarm = G.state === GUARD_STATE.WARN2 || G.state === GUARD_STATE.INTERCEPT;
+      const hudA = (typeof _hudLensAlpha === 'number' ? _hudLensAlpha : 1) * _zoneSysHudA;
+      const pulse = alarm ? 0.72 + 0.28 * Math.sin(G.clock * 7) : 1;
+      g.save();
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.globalAlpha = hudA * pulse;
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.font = '700 15px system-ui, sans-serif';
+      g.fillStyle = alarm ? 'rgba(255, 96, 80, 0.95)' : (G.state === GUARD_STATE.STANDDOWN ? 'rgba(150, 220, 255, 0.92)' : 'rgba(255, 200, 90, 0.95)');
+      g.fillText(H_.text, W / 2, Math.round(H * 0.12));
+      g.globalAlpha = hudA;
+      g.font = '600 12px system-ui, sans-serif';
+      g.fillStyle = 'rgba(235, 235, 240, 0.85)';
+      g.fillText(H_.sub, W / 2, Math.round(H * 0.12) + 20);
+      g.restore();
+    }
+    // Narzędzia (konsola, scripts/webgpu/straz-gra.mjs): blokada wymuszona i stan automatu.
+    if (window.ZoneDev) {
+      /** Blokada granicy: true — wymuszona (poza kampanią), false — zdjęta (też w kampanii: ściana), null — z gry. */
+      window.ZoneDev.blockade = (on = true) => {
+        borderGuardDevBlockade = on === null ? null : !!on;
+        const G = ensureBorderGuard();
+        const reason = borderGuardReason();
+        setBlockade(G, !!reason, { reason });
+        drainGuardEvents(G, borderGuardEvent);
+        return guardSnapshot(G);
+      };
+      /** Stan straży (migawka automatu) + flota przechwytująca i przejęcie. */
+      window.ZoneDev.guard = () => {
+        if (!BorderGuard) return null;
+        const snap = guardSnapshot(BorderGuard);
+        snap.fleet = { ships: GuardFleet.ships.filter((e) => e && !e.dead).length, pending: GuardFleet.pending, nearest: Number.isFinite(GuardFleet.nearest) ? Math.round(GuardFleet.nearest) : null,
+          hostile: GuardFleet.ships.filter((e) => e && !e.dead && e.playerGrudge).length, seize: GuardFleet.seize };
+        return snap;
+      };
+      /** Znaczniki straży przy Atlasie (boje, patrole) z miejscem na ekranie — sonda narzędzi. */
+      window.ZoneDev.guardMarks = () => borderGuardMarks().map((m) => {
+        const p = worldToScreenInto(m.x, m.y, camera, { x: 0, y: 0 });
+        return { name: m.name, cls: m.cls, aff: m.aff, d: Math.round(Math.hypot(m.x - ship.pos.x, m.y - ship.pos.y)), sx: Math.round(p.x), sy: Math.round(p.y) };
+      });
+      /** Rekordy radaru kokpitu z klasą straży (BOJA / PATROL) — sonda narzędzi (ostatnie zebranie radaru). */
+      window.ZoneDev.guardRadar = () => {
+        const f = hudRadarSnapshot;
+        if (!f) return null;
+        const out = [];
+        for (let i = 0; i < f.count; i++) { const t = f.targets[i]; if (t && (t.cls === 'BOJA' || t.cls === 'PATROL')) out.push(`${t.name}:${t.aff}`); }
+        return out;
+      };
+      /** Zestrzelenie okrętów straży (narzędzia: kolejna fala) — zwykła ścieżka śmierci. */
+      window.ZoneDev.guardKill = (n = 99) => {
+        let k = 0;
+        for (const e of GuardFleet.ships.slice()) {
+          if (k >= n || !e || e.dead) continue;
+          if (e.shield) e.shield.val = 0;
+          applyDamageToNPC(e, Math.max(1e5, (Number(e.maxHp) || Number(e.hp) || 1000) * 4), 'dev', { bypassShield: true }, true);
+          k++;
+        }
+        return k;
+      };
+      /** Spokój bez komunikatu (narzędzia). */
+      window.ZoneDev.guardReset = () => { if (BorderGuard) { resetBorderGuard(BorderGuard); drainGuardEvents(BorderGuard, () => {}); } return window.ZoneDev.guard(); };
     }
 
     // ============================================================
@@ -19905,12 +22272,21 @@
       px: 0, py: 0, pvx: 0, pvy: 0, shipSpeed: 0, cx: 0, cy: 0, gear: null,
       visible: (x, y) => SensorSystem.pointVisible(x, y, 0),
       free: () => getPlayerCargoFree(),
-      take: (key, units) => Number(addToPlayerCargo({ [key]: units })[key]) || 0,
+      take: (key, units) => (key === LOOT_FUEL_CELL_KEY ? zoneTakeFuelCells(units) : Number(addToPlayerCargo({ [key]: units })[key]) || 0),
       onCollect: (key, units, x, y) => {
-        noteLootCollected(key, units);
+        if (key === LOOT_FUEL_CELL_KEY) pushZoneMessage(`OGNIWO PALIWA STREFY: +${units * ZONE_BATTLE.fuelCellFuel} PALIWA`, 2, { tone: 'good', label: 'ŁUP' });
+        else noteLootCollected(key, units);
         if (SND) soundSceneAreaEvent('kontenerZbior', x, y);
       }
     };
+    /** Ogniwa paliwa strefy z łupu bitwy: +10 paliwa strefy na ogniwo (do pełnego baku), bez miejsca w ładowni. */
+    function zoneTakeFuelCells(units) {
+      const sh = ZoneMode?.state?.ship;
+      if (!sh) return 0;
+      sh.fuel = Math.min(SECTOR_FLIGHT.fuelMax, (Number(sh.fuel) || 0) + units * ZONE_BATTLE.fuelCellFuel);
+      ZoneBattle.fuelCells += units;
+      return units;
+    }
     const _lootGearParams = {};
     let _lootGearHull = null;
     let _lootGearId = undefined;
@@ -21955,6 +24331,8 @@
       };
       travelNav.label = String(label || '');
       travelNav.active = true;
+      // dawny róg świata (punkt skoku strefy) — wylot rusza teraz przekroczenie granicy układu (zoneBoundaryStep)
+      travelNav.jumpCorner = -1;
       travelNav.leg = null;
       travelNav.exitByNav = false;
       warpCourse.aim = null;
@@ -22026,8 +24404,11 @@
         const leg = nextTravelLeg();
         if (!leg) {
           const where = nav.label;
+          const jumpCorner = nav.jumpCorner;
           cancelTravel(null);
           pushZoneMessage(where ? `TRAVEL: NA MIEJSCU — ${where}` : 'TRAVEL: NA MIEJSCU', 2.0, { tone: 'good' });
+          // wylot w strefę rusza przekroczenie granicy układu (blok „STREFA MIĘDZYGWIEZDNA”), nie koniec podróży
+          zoneTravelArrived(jumpCorner);
           return;
         }
         if (leg.kind === 'drive') {
@@ -22228,6 +24609,11 @@
         out.push({ x: body.x, y: body.y, r: well, snapR: warpBodyRadius(body), tx: p.x, ty: p.y,
           label: String(body.label || body.name || body.id || 'CIAŁO'), kind: 'body', ref: body });
       }
+      // Granica układu na kursie trasy (strefa międzygwiezdna — blok „STREFA MIĘDZYGWIEZDNA”): cel podróży = punkt za granicą.
+      if (ZoneMode && !ZoneMode.voidPage) {
+        const p = zoneUpdateBoundaryMarks().route;
+        if (p.on) out.push({ x: p.x, y: p.y, r: 0, snapR: 60000, tx: p.x, ty: p.y, label: p.name, kind: 'boundary', ref: p, corner: -1 });
+      }
       for (const st of stations) {
         if (!st || !Number.isFinite(st.x) || !Number.isFinite(st.y) || st.dead || st.hp <= 0 || hides(st)) continue;
         const sr = Math.max(120, Number(st.hitR) || Number(st.r) || 0);
@@ -22373,10 +24759,11 @@
     function travelSnapAt(worldX, worldY, radius) {
       if (!ship) return null;
       const c = snapTravelTarget(worldX, worldY, collectTravelTargets(ship.pos), Math.max(0, Number(radius) || 0));
-      return c ? { x: c.tx ?? c.x, y: c.ty ?? c.y, label: c.label, kind: c.kind } : null;
+      return c ? { x: c.tx ?? c.x, y: c.ty ?? c.y, label: c.label, kind: c.kind, corner: c.corner } : null;
     }
     function travelToSnapped(worldX, worldY, radius) {
       const snap = travelSnapAt(worldX, worldY, radius);
+      if (snap && snap.kind === 'boundary') return zoneTravelToBoundary();
       if (snap) return setTravelTarget(snap.x, snap.y, snap.label);
       return setTravelTarget(worldX, worldY, 'PUNKT');
     }
@@ -22747,11 +25134,42 @@
       'wpn.special': { gate: gaFireControl, run() { tryFireSpecialMissiles(true); } },
       'wpn.lance': { gate: gaNoPanels, run() { if (ScoutBay.controlling) { scoutLongScanKey(); return; } tryFireMountedBuiltInWeapons(); } },
       'wpn.energy': { gate: gaNoPanels, run() { triggerEnergyShot(); } },
-      // M to stary skrót mapy sektora — mapa została usunięta, więc otwiera CIC.
+      // Strefa międzygwiezdna (blok „STREFA MIĘDZYGWIEZDNA”; GRANICA UKŁADU — przejścia bez klawisza): Enter — w układzie z
+      // wyznaczonym kursem TRAVEL TO za granicę na kursie, na polu bitwy skok z pola; w strefie (kontekst 'zone') M / View —
+      // mapa gwiezdna, X skan, F / RT atak na bandę, T / A autopilot do okręgu układu celu, R wyznacz kurs.
+      'nav.jump': {
+        gate: () => !!ZoneMode && gameStarted && !stationUI.open && (ZoneMode.mode === 'battle'
+          || (ZoneMode.mode === 'system' && Number.isFinite(zoneRouteAngle()))),
+        run(ev) { ev?.preventDefault?.(); zoneJumpAction(); return GA_STOP; }
+      },
+      'zone.jump': { gate: () => !!ZoneMode?.inputZone, run(ev) { ev?.preventDefault?.(); zoneJumpAction(); return GA_STOP; } },
+      'zone.map': { gate: () => !!ZoneMode?.inputZone, run(ev) { ev?.preventDefault?.(); zoneMapAction(); return GA_STOP; } },
+      'zone.scan': { gate: () => !!ZoneMode?.inputZone, run() { ZoneMode.scan(); return GA_STOP; } },
+      'zone.attack': { gate: () => !!ZoneMode?.inputZone, run() { ZoneMode.hail(); return GA_STOP; } },
+      // rozmowa z flotą (spotkania flot): bramka — rozmowa otwarta; inaczej klawisz idzie dalej (Enter — skok, A — autopilot)
+      'zone.talkOk': { gate: () => !!ZoneMode?.contact, run(ev) { ev?.preventDefault?.(); ZoneMode.contactConfirm(); return GA_STOP; } },
+      'zone.talkUp': { gate: () => !!ZoneMode?.contact, run(ev) { ev?.preventDefault?.(); ZoneMode.contactMove(-1); return GA_STOP; } },
+      'zone.talkDown': { gate: () => !!ZoneMode?.contact, run(ev) { ev?.preventDefault?.(); ZoneMode.contactMove(1); return GA_STOP; } },
+      'zone.talkPick': {
+        gate: () => !!ZoneMode?.contact,
+        run(ev) { const k = zoneTalkDigit(ev?.code); if (k >= 0 && k < ZoneMode.contact.choices.length) ZoneMode.contactChoose(k); return GA_STOP; }
+      },
+      'zone.talkLeave': { gate: () => !!ZoneMode?.contact, run(ev) { ev?.preventDefault?.(); ZoneMode.contactLeave(); return GA_STOP; } },
+      'zone.autopilot': { gate: () => !!ZoneMode?.inputZone, run() { ZoneMode.autopilotToRoute(); return GA_STOP; } },
+      'zone.route': { gate: () => !!ZoneMode?.inputZone, run() { ZoneMode.plotRoute(); return GA_STOP; } },
+      // M: cykl gra → CIC → mapa gwiezdna (blok „STREFA MIĘDZYGWIEZDNA”, SPEC P3) → gra; pierwsze naciśnięcie jak dawniej
+      // otwiera CIC. Bez strefy (przed startem gry, podzielony ekran) — samo CIC.
       'ui.cicMap': {
         gate: () => !stationUI.open,
         run() {
           closeWorldCommandMenu();
+          if (CICDisplay.active && ZoneMode && gameStarted && !splitScreenMode && ZoneMode.mode === 'system' && !ZoneMode.transitions.active) {
+            if (!ZONE_FX_ON) CICDisplay.close();
+            zoneMapFromCic = true;
+            ZoneMode.toggleMap();
+            if (SND) soundSceneUi('panelOtwarty');
+            return;
+          }
           const state = CICDisplay.toggle();
           if (SND) soundSceneUi(state ? 'panelOtwarty' : 'panelZamkniety');
           pushZoneMessage(state ? 'CIC: ONLINE' : 'CIC: OFFLINE', 1.5);
@@ -22823,9 +25241,11 @@
         }
       },
       'ui.cic': {
-        gate: () => !stationUI.open,
+        // w trybie strefy CIC zamrożonego układu nie ma (Tab nic nie robi); z podglądu mapy gwiezdnej — powrót do CIC
+        gate: () => !stationUI.open && !(ZoneMode && ZoneMode.mode === 'zone'),
         run(ev) {
           ev.preventDefault();
+          if (ZoneMode && ZoneMode.map.open) { zoneMapAction({ toCic: true }); return GA_STOP; }
           const state = CICDisplay.toggle();
           if (SND) soundSceneUi(state ? 'panelOtwarty' : 'panelZamkniety');
           pushZoneMessage(state ? 'CIC: ONLINE' : 'CIC: OFFLINE', 1.5);
@@ -22941,7 +25361,9 @@
       'fly.driveMode': { gate: () => !CICDisplay.active, run() { cyclePlayerDriveMode(1); } },
       // --- spoza głównego keydown: Esc (osobny słuchacz wyżej) i pad ---
       'ui.menu': {
-        gate: () => !stationUI.open,
+        // rozmowa z flotą: Esc to „Odleć” (akcja 'zone.talkLeave'), gdy jest w wyborach; banda, która stawia warunki
+        // (bez „Odleć”) — Esc otwiera menu jak zwykle (czas strefy i tak stoi, rozmowa czeka)
+        gate: () => !stationUI.open && !ZoneMode?.contactCanLeave,
         run(ev) {
           if (worldCommandMenu.open) {
             closeWorldCommandMenu();
@@ -23002,6 +25424,16 @@
       if (isMainMenuVisible()) return;
       // Fabuła: kino, sceny i dok K-7 — sterowanie i broń wyłączone (Esc zostaje — menu).
       if (StoryGame.blocksInput) return;
+      // Strefa międzygwiezdna / mapa gwiezdna (kontekst 'zone'): akcje strefy, lot czyta klatka strefy z warstwy wejścia.
+      if (ZoneMode && ZoneMode.inputZone) {
+        // podgląd mapy z układu: świat leci dalej — klawisze nie idą do lotu (ciąg, TRAVEL TO „kurs ręczny”), tylko
+        // przesuwają mapę; w trybie strefy (świat stoi) lot strefy czyta warstwa wejścia
+        if (ZoneMode.mode === 'system') { if (ZONE_PAN_CODES.has(e.code)) _zonePanKeys.add(e.code); }
+        else Input.keyDown(e.code);
+        if (e.code === 'Tab' || e.code === 'Enter') e.preventDefault();
+        zoneKeyDown(e);
+        return;
+      }
       Input.keyDown(e.code);
       const ids = KEYDOWN_ACTIONS.get(e.code);
       if (ids) {
@@ -23015,6 +25447,7 @@
     });
     function releaseGameKey(code) {
       Input.keyUp(code);
+      _zonePanKeys.delete(code);
       CICDisplay.onKeyUp(code);
       if ((code === 'ShiftLeft' || code === 'ShiftRight') && camera.mode !== 'rts') {
         handleShiftUp();
@@ -25308,6 +27741,7 @@
       const { m } = _getMouseForScreen(e.clientX);
       m.x = e.clientX; m.y = e.clientY;
       m.overCanvas = true;
+      zoneMouseMove(e);
       Input.noteMouse();   // ostatnio użyte urządzenie (podpowiedzi — etap 5 planu padów)
       // CIC panning
       if (CICDisplay.active) {
@@ -25392,6 +27826,8 @@
     canvas.addEventListener('mousedown', e => {
       // Fabuła: kino, sceny i dok — mysz nie strzela (klik na oknie dialogu obsługuje nakładka).
       if (StoryGame.blocksInput) return;
+      // Strefa międzygwiezdna / mapa gwiezdna: wybór układu, WYZNACZ KURS, przesuw, autopilot (blok „STREFA MIĘDZYGWIEZDNA”).
+      if (zoneMouseDown(e)) return;
       if (LineSpawnState.active && e.button === 0) {
         if (LineSpawnState.selectedKey) beginLineSpawnDrag(e.clientX, e.clientY);
         e.preventDefault();
@@ -25530,6 +27966,7 @@
     canvas.addEventListener('mouseup', e => {
       // czujka żyje tylko przy trzymanym PPM — puszczenie gasi ją zawsze, przed resztą obsługi
       if (e.button === 2) czujkaInput.held = false;
+      if (ZoneMode && ZoneMode.inputZone) { zoneMouseUp(e); return; }
       if (LineSpawnState.active && e.button === 0) {
         if (LineSpawnState.dragging) finishLineSpawnDrag(e.clientX, e.clientY);
         e.preventDefault();
@@ -25617,7 +28054,9 @@
     canvas.addEventListener('wheel', e => {
       if (stationUI.open) return;
       e.preventDefault();
-      if (CICDisplay.active) { CICDisplay.onWheel(e.deltaY); return; }
+      // Strefa międzygwiezdna / mapa gwiezdna: zoom mapy; CIC oddalone poza najdalszy zoom → mapa gwiezdna (P3).
+      if (zoneWheel(e)) return;
+      if (CICDisplay.active) { if (zoneCicWheelOut(e.deltaY)) return; CICDisplay.onWheel(e.deltaY); return; }
       // deltaMode: Firefox potrafi podać linie (3 na ząbek) zamiast pikseli.
       const wheelDelta = clamp(wheelDeltaPx(e.deltaY, e.deltaMode, H), -240, 240);
       const f = Math.exp(-wheelDelta * camera.wheelSpeed);
@@ -25655,7 +28094,7 @@
     const PAD_ZOOM_STEP = 1.025;       // × na 1/60 s (dawne 2,5% na klatkę przy 60 Hz)
     const PAD_CIC_ZOOM_STEP = 0.21;    // CIC: dawne ±140 „ząbków” kółka na klatkę przy 60 Hz (× 1 ± 0,21)
     const PAD_FAMILY_LABEL = Object.freeze({ xbox: 'Xbox', playstation: 'PlayStation', nintendo: 'Nintendo', generic: 'pad' });
-    const _inputFlags = { menu: false, split: false, started: false, story: false, paused: false, station: false, cic: false };
+    const _inputFlags = { menu: false, split: false, started: false, story: false, paused: false, station: false, zone: false, cic: false };
     const _padVec = new Float32Array(2);
     const _padFlightWas = new Uint8Array(2);
     let _padChangesSeen = 0;
@@ -25682,6 +28121,7 @@
       f.story = gameStarted && storyBlocksPad();
       f.paused = PAUSED;
       f.station = !!stationUI.open;
+      f.zone = !!(ZoneMode && ZoneMode.inputZone);
       f.cic = !!CICDisplay.active;
       if (!Input.update(now, f)) return false;
       const dev = Input.device;
@@ -25698,15 +28138,19 @@
         case 'story': padStoryStep(); break;
         case 'pause': if (Input.padPressed('ui.menu')) runGameAction('ui.menu'); break;
         case 'station': if (Input.padPressed('station.close')) runGameAction('station.close'); break;
+        // strefa międzygwiezdna: lot gałką czyta klatka strefy (zoneReadInput); Y skok, View mapa, RT atak, A autopilot,
+        // LB / RB zoom, Menu — menu
+        case 'zone': padZoneStep(dt); break;
         case 'cic':
         case 'game': padGameStep(dt); break;
         default: break;
       }
       // Spust i dopalacz pada: poza kontekstem gry akcje dają fałsz — puszczają się same.
       fcTrigger.pad = Input.padHeld('wpn.fire');
-      padBoostStep(!ScoutBay.controlling && Input.padHeld('fly.boost'));
+      // w strefie (kontekst 'zone') dopalacz i gałka idą do lotu strefy, nie do zamrożonego Atlasa
+      padBoostStep(!ScoutBay.controlling && Input.ctx !== 'zone' && Input.padHeld('fly.boost'));
       padP2Step(dt);
-      padFlightStep();
+      if (Input.ctx !== 'zone') padFlightStep();
       return true;
     }
 
@@ -30946,6 +33390,8 @@
       stepShipRingCollisions(dt);
       // Doki portów bez ringu (E14): lite bryły krzyża, okręgu i koła — gracz i NPC.
       stepShipDockCollisions(dt);
+      // Granica układu (strefa międzygwiezdna): przekroczenie na zewnątrz — wylot, granica zamknięta — miękka ściana.
+      zoneBoundaryStep();
       // Statki ruchu v2 (E6): taran gracza — obrys kadłuba proxy.
       stepTrafficRam();
       // Kontenery-łup (K1): dryf paczek, wiązka gniazda ZBIÓRKA, chwyt do ładowni.
@@ -32499,6 +34945,16 @@
       r.enabled = cameraFrameRollAllowed() && !!ship && !ship.destroyed;
       stepCameraRigRoll(cameraRig, r, cameraRigTune);
     }
+    // Przejścia strefy (src/game/zone/zoneJumpChoreo.js): odjazd i dojazd kamery układu — wylot i przylot przez granicę
+    // układu, skok z pola bitwy. Trzeci człon przejściowy log(zoom) obok kopu warpa i reżysera kadru, z podłogą pod limit
+    // kadłuba na czas odjazdu (bez zatrzaśniętego kadru przylotu warpa). Woła `updateCameraWarpKick` po swojej sumie.
+    function zoneJumpCameraTerm(gameDt, suspended) {
+      const choreo = window.ZoneJumpChoreo;
+      if (!choreo || camera.mode !== 'ship' || suspended) return;
+      const log = choreo.zoomLog(ZoneMode ? ZoneMode.transition : null, gameDt);
+      if (log < 0 && !(camera.zoomImpulseMin > 0)) camera.zoomImpulseMin = choreo.zoomFloor(cameraZoomBase(camera));
+      camera.zoomImpulseLog += log;
+    }
     function updateCameraWarpKick(gameDt) {
       const w = _cameraWarpInput;
       w.dt = gameDt;
@@ -32595,6 +35051,9 @@
       // prowadzące zoom i inne tryby zerują go od razu (wejście w RTS przenosi je wcześniej na zoom gracza).
       if (camera.mode !== 'ship' || w.suspend) resetCameraDirector(cameraDirector);
       camera.zoomImpulseLog = cameraRig.warpZoomLog + cameraDirector.zoomLog;
+      // Przejścia strefy: trzeci człon log(zoom) — osobna funkcja (strażnik `tests/cameraRig.test.mjs` ładuje tę funkcję
+      // bez kleju strefy, a wiersz kopa warpa wyżej zostaje dosłownie).
+      if (typeof zoneJumpCameraTerm === 'function') zoneJumpCameraTerm(gameDt, w.suspend);
     }
     // OŚ β SOCZEWKI ŚWIATA gracza (nowy warp, DECYZJE P1 — src/render/warpLensPhase.js): raz na klatkę renderu (render(),
     // przed migawką i klatką „Nurtu”), ZEGAREM GRY (SimClock.render — w pauzie stoi): ładowanie podnosi świat, kop domyka,
@@ -32663,6 +35122,9 @@
       scoutFrameInput();
       // Rozdzielczość dynamiczna (blok „OPCJE GRAFIKI”): skala renderu z czasu GPU — także w pauzie (render trwa).
       stepDynamicResolution(now);
+      // Strefa międzygwiezdna (blok „STREFA MIĘDZYGWIEZDNA”): świat strony ZAMROŻONY — przed slotami renderu (cykl slotów
+      // nie rusza, lustra workera zostają), bez fizyki, ruchu v2, fabuły, dźwięków świata i render(); lot, floty, zapis.
+      if (ZoneMode && ZoneMode.worldFrozen) { zoneLoopFrame(frame, frameStartMs); return; }
       // Sloty renderu (src/render/renderSlots.js): jeden cykl mark & sweep na klatkę — rozkazy z fizyki, migawka i RET
       // w tej samej epoce; koniec po renderze.
       beginRenderSlotsFrame();
@@ -32791,6 +35253,10 @@
       }
       // Zapis gracza (blok „ZAPIS GRACZA”): miejsce w zwykłym locie, czas gry, autozapis.
       tickPlayerSave(performance.now(), steps * PHYS_DT);
+      // Strefa międzygwiezdna: floty sektora na żywo (czas gry), przejścia (wylot, mapa gwiezdna), podgląd mapy.
+      zoneSystemFrame(frame, steps * PHYS_DT);
+      // Straż graniczna: blokada granicy układu (ostrzeżenia, przechwycenie) — czas gry.
+      borderGuardFrame(steps * PHYS_DT);
       // Załoga i kabiny (workforce W6): kontrakty wygasają z czasem gry, przeładowanie wież z załogi.
       tickPlayerCrew(steps * PHYS_DT);
 
@@ -32995,8 +35461,9 @@
           autoGfx: window.__gfxAutoWorker || null,
           // VSync wył. (Electron, Opcje → Grafika): bez stałego wieku obrazu — złożenie od razu po przyjściu
           pacing: !(window.hullfallApp && window.hullfallApp.vsync === false),
-          // Tło menu = Ziemia z ringiem Układu Słonecznego; świat workera w układzie proceduralnym Ziemi nie ma
-          menu3d: SYSTEM_HANDMADE
+          // Tło menu = Ziemia z ringiem Układu Słonecznego; świat workera w układzie proceduralnym Ziemi nie ma; strona
+          // z wczytaniem (`?wczytaj=1`) menu nie pokazuje — worker nie czeka na tło przed bankiem skał i efektami
+          menu3d: SYSTEM_HANDMADE && !AUTO_LOAD_PAGE
         });
         window.RenderWorkerHost = rwHost;
         // RW-41c: strona bez urządzenia GPU — brak WebGPU w workerze = komunikat w menu; teren ringu Ziemi z mapy CPU
@@ -33016,12 +35483,28 @@
         rwHost.ringQuality = window.OPTIONS?.planetQuality || 'high';
         rwHost.syncPlanets(planets, SUN, window.smallBodies, null);
         // RW-41c: przygotowanie sceny (ringi przy statku, rozgrzewka gry) w menu — worker robi je dopiero w wolnym czasie,
-        // po tle menu, efektach i banku pasa (`idle`); „Start” czeka tylko na to, czego jeszcze nie skończył
-        rwHost.prepare(ship.pos.x, ship.pos.y, 120000, false, true);
+        // po tle menu, efektach i banku pasa (`idle`); „Start” czeka tylko na to, czego jeszcze nie skończył. Strona
+        // z wczytaniem (`?wczytaj=1`) menu nie ma, a statek stoi tu jeszcze w miejscu startowym (zapis wczytuje dopiero
+        // `startGame`): przygotowanie budowałoby ring Ziemi przy hali K-7 (pomiar przylotu do Słońca przez granicę
+        // 2026-11-25: 10–12 s pracy GPU workera obok banku skał, ringu na granicy nie widać) — przygotowanie z prawdziwym
+        // położeniem wysyła `startGame`.
+        if (!AUTO_LOAD_PAGE) rwHost.prepare(ship.pos.x, ship.pos.y, 120000, false, true);
       } catch (err) {
         console.error('[render worker] start nieudany:', err);
       }
     }
+    // PAMIĘĆ PODRĘCZNA WSTECZ / DALEJ (bfcache): nawigacja do nowego wpisu historii (przeładowanie przylotu do innego
+    // układu `location.search = …`, „Wczytaj” zapisu z innego układu, adres w pasku) zostawia STARĄ stronę zamrożoną
+    // w karcie razem z workerem renderu i jego urządzeniem GPU — pomiar 2026-11-25 (`scripts/webgpu/przeladowania-gra.mjs`):
+    // +~2 GB procesu GPU i ~3 GB pamięci systemu na stronę, aż Chrome ją wyrzuci; przy grze w tle czwarte wczytanie nie
+    // dostawało pamięci na obrazy (`The ImageBitmap could not be allocated`), także na `main`. Strona chowana do pamięci
+    // podręcznej oddaje obraz od razu (worker renderu z urządzeniem GPU; tryb off — narzędzia — bez tego), a przywrócona
+    // — przeładowuje się (stan gry i tak poszedł dalej: zapis z `beforeunload`).
+    window.addEventListener('pagehide', (e) => {
+      if (!e.persisted) return;
+      try { rwHost?.release(); } catch { /* worker już nie żyje */ }
+    });
+    window.addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
     // RW-11c: bloki modułów świata (src/render/blocks/) — wejścia klatki modułów renderu w stronie migawki
     if (renderSnapshot) {
       renderSnapshot.addBlock(createGasObstBlock());
@@ -34623,7 +37106,10 @@
       // Źródła zafalowań konsumuje Core3D.render — bez niego trzeba je zerować,
       // inaczej pierwsza klatka po zamknięciu pokazałaby stare.
       // (CICDisplay.draw bez statku nic nie rysuje — wtedy świat zostaje.)
-      const skipWorld3D = CICDisplay.active && !!ship;
+      // Podgląd mapy gwiezdnej z układu (blok „STREFA MIĘDZYGWIEZDNA”, tryb off) też zakrywa cały ekran: strefę rysuje
+      // ZoneView.blit (Core3D.renderZone) albo nieprzezroczysty obraz zastępczy nakładki — render świata pod nim byłby
+      // drugim pełnym renderem z postem na klatkę (i podwójnym czasem GPU dla rozdzielczości dynamicznej).
+      const skipWorld3D = (CICDisplay.active && !!ship) || zoneMapCoversWorld();
       if (skipWorld3D || RW_WORKER) {
         // RW-40a: obraz 3D z workera (B2cr — rwHost), kanwa gry niesie same nakładki
         ctx.clearRect(0, 0, W, H);
@@ -34706,7 +37192,7 @@
         // ==========================================
         // Znaczniki świata gasną w skoku z β soczewki (E4 — _hudLensAlpha; świat stoi w soczewce gdzie indziej). Liny
         // i zaznaczenie rysują z absolutną alfą (globalAlpha = stała) — chowane od progu kropki.
-        const hudLensA = _hudLensAlpha;
+        const hudLensA = _hudLensAlpha * _zoneSysHudA;
         const hudLensWorld = warpLensHudWorld();
         if (hudLensA > 0.01) {
           ctx.save();
@@ -35654,8 +38140,12 @@
       }
 
       // === CIC DISPLAY ===
-      if (CICDisplay.active) {
+      if (CICDisplay.active && !zoneCicFxDraw(ctx)) {
         CICDisplay.draw(ctx, W, H, ship, SensorSystem, null, gameTime);
+        // punkty skoku (rogi świata) na mapie CIC — blok „STREFA MIĘDZYGWIEZDNA”
+        drawZoneCicJumpMarks(ctx);
+        // straż graniczna: boje i patrole (z kąta) — blok „STRAŻ GRANICZNA”
+        drawBorderGuardCic(ctx);
       }
 
       // === SPOTTER DRONE PiP ===
@@ -35668,17 +38158,19 @@
         // Dolny margines znaczników nad paskiem broni i kopułą kokpitu (skala kokpitu, 1080p = 1).
         _contactMarkersLayout.bottom = Math.round(118 * (window.cockpitUI?.scale || 1));
         // znaczniki kontaktów gasną z β soczewki skoku (E4; prawdziwe pozycje nie odpowiadają kropkom soczewki)
-        if (_hudLensAlpha > 0.01) {
+        const contactA = _hudLensAlpha * _zoneSysHudA;
+        if (contactA > 0.01) {
           ctx.save();
-          if (_hudLensAlpha < 0.999) ctx.globalAlpha *= _hudLensAlpha;
+          if (contactA < 0.999) ctx.globalAlpha *= contactA;
           ContactMarkers.draw(ctx, W, H, ship, SensorSystem, gameTime, cam, mercMission, _contactMarkersLayout);
           ctx.restore();
         }
       }
       if (!CICDisplay.active && gameStarted && !stationUI.open && !ship.destroyed && !StoryGame.hudHidden && !StoryGame.letterbox) {
-        if (_hudLensAlpha > 0.01) {
+        const iffA = _hudLensAlpha * _zoneSysHudA;
+        if (iffA > 0.01) {
           ctx.save();
-          if (_hudLensAlpha < 0.999) ctx.globalAlpha *= _hudLensAlpha;
+          if (iffA < 0.999) ctx.globalAlpha *= iffA;
           drawIffMarkers(cam);
           drawStoryTargets(cam);
           drawFogHud(cam);
@@ -35711,6 +38203,11 @@
       }
       mouse.click = false;
       mouse2.click = false;
+      // Strefa międzygwiezdna: punkty skoku w świecie, podgląd mapy gwiezdnej, zakrycie przejścia — na wierzchu.
+      // Straż graniczna: boje i patrole w świecie, wiersz alarmu blokady (pod zakryciem przejścia).
+      drawBorderGuardWorld(ctx);
+      drawBorderGuardHud(ctx);
+      drawZoneSystemOverlay(ctx);
       // B2cr: nakładki klatki k do kanwy pierścienia (para z bitmapą 3D klatki k)
       if (rwHost && renderSnapshot) { rwHost.resize(W, H); rwHost.commitOverlay(renderSnapshot.k); }
     }
@@ -37300,6 +39797,7 @@
     // startGame (podwójne initNPCs / initFleet / pętla gry). `gameStarted` ustawia się dopiero po wczytaniu dźwięków.
     let gameLaunching = null;
     async function startGame(opts = {}) {
+      pageMark('startGame');
       if (gameStarted) return;
       // Tylko WebGPU: bez adaptera gra nie startuje (komunikat w menu).
       if (Core3D.gpuUnsupported || rwHost?.failed) { showWebGpuRequired(); return; }
@@ -37324,18 +39822,42 @@
       if (loadedSave) applyPlayerSave(loadedSave, { place: !storyCampaign });
       // Kampania od początku: misja 1 na Atlasie (boardCampaignStartHull) — przed sceną workera i rozgrzewką.
       else if (storyCampaign) boardCampaignStartHull();
+      // Strefa międzygwiezdna (blok „STREFA MIĘDZYGWIEZDNA”): stan strefy z zapisu (albo świeży, rozbieg flot 90 s);
+      // zapis w strefie albo strona pustki — tryb strefy od startu.
+      applyZoneSave(loadedSave);
+      pageMark('zapis');
+      // Przylot z przeładowaniem (P2b): Atlas od razu za granicą TEJ strony (promień jej skali), nie w położeniu z zapisu —
+      // przygotowanie sceny workera (ringi i rozgrzewka przy statku — pomiar 2026-11-25: ring Ziemi 12 s, którego na
+      // granicy nie widać) i skrzydło (initFleet) liczą się przy prawdziwym miejscu przylotu; wznowienie przejścia przed
+      // pętlą stawia go tam jeszcze raz (to samo miejsce).
+      const startPos0 = { x: ship.pos.x, y: ship.pos.y };
+      const pageArrive = ZONE_PAGE_TRANSITION?.kind === 'arrive' && Number.isFinite(ZONE_PAGE_TRANSITION.params?.angle) ? ZONE_PAGE_TRANSITION.params : null;
+      if (pageArrive && ZoneMode && !ZoneMode.worldFrozen) zonePlaceAtBoundary(pageArrive.angle, pageArrive.heading);
+      // czasy startu (`podroz-gra.mjs --czasy`): położenie z zapisu i przy przygotowaniu sceny, odległość od gwiazdy
+      window.__startPrepPos = { save: [Math.round(startPos0.x), Math.round(startPos0.y)], prep: [Math.round(ship.pos.x), Math.round(ship.pos.y)],
+        sunDist: Math.round(Math.hypot(ship.pos.x - SUN.x, ship.pos.y - SUN.y)), saveSunDist: Math.round(Math.hypot(startPos0.x - SUN.x, startPos0.y - SUN.y)) };
 
       // Tło menu: najazd kamery na Ziemię, menu zjeżdża; render tła trwa pod
       // ekranem ładowania aż do stopMenuBackdrop() przed pierwszą klatką gry.
       const launchT0 = performance.now();
       // kroki startu (ms od kliknięcia) — narzędzia: start-gry.mjs / render-worker-gra.mjs
       const startSteps = window.__startSteps = {};
-      const stepMark = (k) => { startSteps[k] = Math.round(performance.now() - launchT0); };
+      const stepMark = (k) => { startSteps[k] = Math.round(performance.now() - launchT0); pageMark(`krok_${k}`); };
       // RW-41: worker przygotowuje scenę (ringi przy statku, rozgrzewka) równolegle z ekranem ładowania strony.
       // Kampania: także bazę piratów misji 1 (bryła, kratownice, woksele) — dawniej worker budował ją przy wylocie z hali
       // K-7 i obraz stał ~0,6 s, potem jeszcze raz ~0,3 s (2026-11-15, render.worker.js: startPirateBasePrep).
       const rwPrepareExtra = storyCampaign ? { pirateBase: true } : null;
       const rwPrepare = rwHost ? rwHost.prepare(ship.pos.x, ship.pos.y, 25000, false, false, rwPrepareExtra) : null;
+      // Pas asteroid w workerze (bank skał, budowa, rozgrzewka — najdłuższy krok ekranu ładowania, ~19 s z zimną pamięcią
+      // shaderów; pomiar przylotu z przeładowaniem 2026-11-25, `podroz-gra.mjs --czasy 1`) rusza OD RAZU przy starcie, nie
+      // po cieniu pól strony i zjeździe menu: sektory cienia pól dochodzą do workera później (`beltWorld.onOcclusion`).
+      // Czekanie — w kroku pasa niżej (limit liczony od tej chwili, więc dłuższy niż dawne 30 s od cienia pól).
+      const beltOn = !!asteroidBelt;   // obraz pasa jest (krok pasa niżej)
+      let rwBeltReady = null;
+      if (beltOn && rwHost) {
+        beltWorld.onMining(() => wireAsteroidMining());
+        rwBeltReady = rwHost.attachBeltEarly(beltWorld, 45000);
+      }
       // Kampania z lotem intro w tle menu: kamera tła NIE dojeżdża do Ziemi (tylko planeta na środek kadru) — tor intro
       // leci jednym najazdem z tej pozy prosto na dok K-7 (dawniej: dojazd tu + tor „do Ziemi, odjazd, dok”).
       const storyFlightPlanned = storyCampaign && !!menuBackdrop && !storyStartPhase;
@@ -37355,6 +39877,7 @@
       // tryb worker (RW-41): modele broni ładuje i rysuje worker — strona ich nie potrzebuje
       if (!RW_WORKER) await prepareShipModels3D();
       // --- AUDIO END ---
+      stepMark('audio');
 
       gameStarted = true;
       refreshLoadGameButton();
@@ -37382,8 +39905,11 @@
       // w menu pauzy „Nowa gra” zaczyna od nowa przez przeładowanie strony (blok „NOWA GRA W TRAKCIE GRY”)
       if (newGameButton) newGameButton.dataset.hint = 'Porzuca bieżącą grę i zaczyna nową (przeładowanie)';
 
-      // Menu zjeżdża z ekranu (is-launching, ~0,6 s) — dopiero potem je chowamy.
-      const launchWaitMs = 620 - (performance.now() - launchT0);
+      // Menu zjeżdża z ekranu (is-launching, ~0,6 s) — dopiero potem je chowamy; strona z wczytaniem menu nie pokazuje
+      // (tryb worker — bez czekania). AGENT: tryb off zostaje przy 620 ms także tu — bez nich przylot na stronę układu
+      // proceduralnego kompilował w klatce partię skóry `hull:beamBatch` pierwszego kadłuba (A/B 2026-11-25, 4 z 4 przebiegów
+      // `podroz-gra.mjs --czasy 1 --tryby off`; z 620 ms — 0); przyczyna (czego rozgrzewka nie łapie) do zbadania.
+      const launchWaitMs = (AUTO_LOAD_PAGE && RW_WORKER) ? 0 : 620 - (performance.now() - launchT0);
       if (launchWaitMs > 0) await new Promise(resolve => setTimeout(resolve, launchWaitMs));
 
       // 1. Ręcznie ukryj menu i upewnij się, że HUD jest SCHOWANY podczas ładowania
@@ -37395,7 +39921,9 @@
       toggleGameUI(false);
 
       stepMark('menuZjechalo');
-      showLoadingOverlay(0, 'Przygotowanie świata');
+      showLoadingOverlay(0, ZONE_PAGE_TRANSITION?.params?.targetName
+        ? `Skok: ${ZONE_PAGE_TRANSITION.params.targetName}${ZONE_PAGE_TRANSITION.params.spectral ? ` · ${ZONE_PAGE_TRANSITION.params.spectral}` : ''}`
+        : (VOID_PAGE ? 'Strefa międzygwiezdna' : 'Przygotowanie świata'));
       setLoadingProgress(20, 'Inicjalizacja systemów');
       await nextFrame();
 
@@ -37440,19 +39968,21 @@
 
       // Pas asteroid (zadanie 21): cień pól całego układu (~1 s — potem żadnego liczenia
       // w locie) i start GPU pasa (bank kształtów, szumy, materiały, rozgrzewka pipeline'ów).
-      if (asteroidBelt) {
+      if (beltOn) {
         setLoadingProgress(72, 'Cień pól asteroid');
         await beltWorld.precompute((p) => setLoadingProgress(72 + p * 5, 'Cień pól asteroid'));
         stepMark('cienPol');
         setLoadingProgress(77, 'Pola asteroid');
         // tryb worker (RW-41): pas buduje worker (bank skał, rozgrzewka) — mapy promienia kształtów wracają do fizyki
         // wydobycia gry (beltWorld.onMining), strona nie piecze banku na drugim urządzeniu GPU
-        if (rwHost) { beltWorld.onMining(() => wireAsteroidMining()); await rwHost.attachBeltEarly(beltWorld); }
+        if (rwHost) await rwBeltReady;
         else await Core3D.warmup.run('pas asteroid: start GPU (asteroidBelt)', () => asteroidBelt.initGpu());
         // Platforma wydobywcza (zadanie 21b): urobek do ładowni, magazynek ładunków gracza.
         stepMark('pas');
         wireAsteroidMining();
+        stepMark('wydobycie');
         setupNeaFlyby3D();   // przelot NEA: skała z banku pasa (wpis rozgrzewki przed flush)
+        stepMark('nea');
         await nextFrame();
       }
 
@@ -37464,13 +39994,21 @@
       stepMark('komety');
       for (let i = 0; i < 60; i++) npcStep(PHYS_DT);
       setLoadingProgress(80, 'Rozruch silników');
+      stepMark('npcStep');
 
       if (!RW_WORKER) await waitForPlanetsReady();
+      stepMark('planety');
 
       // Rozgrzewka pipeline'ów (src/3d/rozgrzewka.js, zadanie 11): reszta kolejki z menu i wpisy „na start gry”
       // (dysze SIDE, światła pozycyjne, passy Core3D z tym, co już jest w scenie) — pierwsza klatka gry bez kompilacji.
       setLoadingProgress(90, 'Kompilacja shaderów');
-      if (!RW_WORKER) await Core3D.warmup?.flush({ timeoutMs: 4000 });
+      // Obraz strefy (etap 1B): init RAZ, przed flush — rozgrzewka sceny strefy i wczytanie obrazów tła pod kurtyną
+      await zoneViewInitBeforeFlush();
+      stepMark('obrazStrefyInit');
+      // strona z wczytaniem (tryb off): bez zjazdu menu i przejścia przez czerń kolejka nie ma już ~0,6–3 s w tle przed
+      // pierwszą klatką — przylot pokazuje od razu nakładkę przejścia i skrzydło (pomiar 2026-11-25: przy limicie 4 s dwa
+      // pipeline'y w klatce) — dłuższy limit czekania na stan kolejki
+      if (!RW_WORKER) await Core3D.warmup?.flush({ timeoutMs: AUTO_LOAD_PAGE ? 8000 : 4000 });
       // tryb worker: scena workera gotowa (zaczęta przy kliknięciu — zwykle już jest)
       stepMark('flush');
       if (rwPrepare) {
@@ -37509,6 +40047,7 @@
       // Lot intro startuje z NIERUCHOMEGO kadru (planeta już na środku) — bez skoku na pierwszej klatce toru.
       if (storyFlight) await waitForCondition(() => menuBackdrop.launchDone, 3500);
       if (fadeThroughBlack) await fadeScreen(true, 380);
+      stepMark('fade');
       if (storyFlight) await runStoryMenuFlight();
 
       // Fabuła bez lotu w menu: poza kamery tła (przed stop — potem ring wraca do gry) → lot kamery w grze.
@@ -37527,11 +40066,28 @@
           restore: loadedSave ? { campaign: loadedSave.campaign } : null
         });
       }
+      // Przejście z poprzedniej strony (przylot P2b): od `hold` pod zakryciem, `in` po pierwszych klatkach gry.
+      if (ZONE_PAGE_TRANSITION && ZoneMode && !ZoneMode.worldFrozen && ZoneMode.resumeTransition(ZONE_PAGE_TRANSITION)) {
+        const pr = ZONE_PAGE_TRANSITION.params || {};
+        zoneResumedFrom = { kind: ZONE_PAGE_TRANSITION.kind, systemId: pr.systemId ?? null, corner: pr.corner ?? null, angle: pr.angle ?? null };
+        // przylot przez granicę (P2b): Atlas za granicą TEJ strony (promień zależy od skali układu), kurs i pęd ze strefy
+        if (ZONE_PAGE_TRANSITION.kind === 'arrive' && Number.isFinite(pr.angle)) zonePlaceAtBoundary(pr.angle, pr.heading);
+      }
+      stepMark('petla');
       requestAnimationFrame(loop);
       await firstFramePromise;
+      stepMark('pierwszaKlatka');
+      // Start w trybie strefy (zapis w strefie, strona pustki): kurtyna ładowania jest zakryciem — czeka na obraz strefy
+      // (wypiek / rozgrzewka 1B, tryb worker — flaga gotowości z kanału zwrotnego, więc pętla już biegnie)
+      if (ZoneMode?.showsZone && ZoneView && !zoneViewIsReady()) {
+        setLoadingProgress(100, 'Obraz strefy');
+        const ok = typeof ZoneView.whenReady === 'function' ? await ZoneView.whenReady(20000) : true;
+        if (!ok) console.warn('[strefa] obraz strefy niegotowy po 20 s — start bez czekania');
+      }
 
       // Ukryj loading overlay
       hideLoadingOverlay();
+      stepMark('koniecLadowania');
 
       // 2. TERAZ, gdy gra jest gotowa, używamy hideMainMenu() logicznie,
       // aby włączyć HUD i odpauzować grę.
@@ -37588,16 +40144,25 @@
       let raw = null;
       try { raw = localStorage.getItem(PLAYER_SAVE_KEY); } catch { return null; }
       const { save } = parsePlayerSave(raw, { worldSeed: WORLD_SEED, bounds: { w: WORLD.w, h: WORLD.h } });
-      if (!save || save.systemId === CURRENT_SYSTEM.id) return null;
+      if (!save) return null;
+      // zapis w strefie albo w bitwie (blok `zone`): strona lastSystemId albo pustki — inna strona → pustka (SPEC § „Zapis”)
+      const zk = save.zone?.location?.kind;
+      const inZone = zk === 'zone' || zk === 'battle';
+      if (inZone && VOID_PAGE) return null;
+      if (save.systemId === CURRENT_SYSTEM.id) return null;
+      if (inZone) return { id: VOID_SYSTEM_ID, name: 'strefie międzygwiezdnej', void: true };
       return getStarSystem(save.systemId);
     }
 
     function reloadIntoSystem(systemId, { load = false } = {}) {
       const q = new URLSearchParams(location.search);
       q.set('uklad', systemId);
+      q.delete('strefa');
       if (load) q.set('wczytaj', '1'); else q.delete('wczytaj');
+      if (load) zoneStoreReloadCover(null, `Wczytywanie zapisu · ${getStarSystem(systemId)?.name || systemId}`);
       console.info(`[układ] przeładowanie strony w układ ${systemId}${load ? ' (wczytanie zapisu)' : ''}`);
-      location.search = `?${q.toString()}`;
+      zoneMarkReloadT0();
+      location.replace(`?${q.toString()}`);   // bez wpisu historii — stara strona nie zostaje w bfcache (blok „PAMIĘĆ PODRĘCZNA WSTECZ / DALEJ”)
     }
     window.reloadIntoSystem = reloadIntoSystem;
 
@@ -37614,19 +40179,21 @@
       loadGameButton.dataset.hint = save
         ? `Zapis: ${describePlayerSave(save, { resume: CAMPAIGN_RESUME })}`
         : other
-          ? `Zapis w układzie ${other.name} — wczytanie przeładuje stronę`
+          ? (other.void ? 'Zapis w strefie międzygwiezdnej — wczytanie przeładuje stronę' : `Zapis w układzie ${other.name} — wczytanie przeładuje stronę`)
           : (gameStarted ? 'Wczytanie zapisu — z menu głównego po przeładowaniu strony (F5)' : 'Brak zapisu gry');
     }
 
     /** Wczytanie zapisu z menu: ekonomia na świat ruchu, gracz w startGame (pendingPlayerSave). */
     async function loadGameFromSave() {
       if (gameStarted || gameLaunching) return false;
+      pageMark('wczytanie');
       const { save, reason } = readPlayerSave();
       if (!save) {
         const other = playerSaveOtherSystem();
-        if (other) { reloadIntoSystem(other.id, { load: true }); return false; }
+        if (other) { if (other.void) reloadIntoVoid({ load: true }); else reloadIntoSystem(other.id, { load: true }); return false; }
         console.info(`[zapis] brak zapisu gracza do wczytania (${reason})`);
         refreshLoadGameButton();
+        endAutoLoadCover({ failed: true });   // strona z wczytaniem (`?wczytaj=1`): zapisu nie ma — menu wraca (na tle CSS)
         return false;
       }
       // Żeton startu od razu (synchronicznie) — kolejne kliki czekają na ten start.
@@ -37640,6 +40207,7 @@
       } catch (error) {
         console.warn('[zapis] ekonomia z zapisu', error);
       }
+      pageMark('ekonomia');
       pendingPlayerSave = save;
       splitScreenMode = false;
       window.splitScreenMode = false;
@@ -37652,6 +40220,7 @@
           if (gameLaunching === launch) gameLaunching = null;
           pendingPlayerSave = null;
           refreshLoadGameButton();
+          endAutoLoadCover({ failed: true });
         }
       }
       return gameStarted;
@@ -38858,6 +41427,7 @@
 
     // Dawna opcja „Kierowanie ogniem” (Dowodzenie / Klasyczne) usunięta 2026-10-03 — zostaje tylko dowodzenie.
     try { localStorage.removeItem('sc_fire_control'); } catch { }
+    pageMark('modulKoniec');
 
   </script>
 

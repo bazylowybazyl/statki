@@ -152,6 +152,20 @@ const v4Array = (n, name) => uniformArray(Array.from({ length: n }, () => new TH
 const _m = new THREE.Matrix4();
 const byCamDist = (a, b) => a._camD - b._camD;
 
+
+// Zmienna TSL o typie ze STAŁEJ, przypisana w miejscu (pułapka 40, reguła `webgpu-tsl`) — zamiast `wyrażenie.toVar()`
+// tam, gdzie wartość czyta się wiele razy: VarNode z wyrażenia pyta o typ źródła przy KAŻDYM użyciu (three r183 nie
+// pamięta typu), a w marszu gazu (pętla, dziesiątki odczytów `rd`, `ro`, `t`, gęstości) budowa NodeBuildera bryły rosła
+// wykładniczo: ~0,9 s na bryłę, ~20 brył × kamera z góry i 3D = ~11 s CPU na ekranie ładowania w workerze renderu
+// (pomiar przylotu z przeładowaniem 2026-11-25). Ta sama matematyka i to samo miejsce w WGSL (deklaracja z zerem,
+// przypisanie wyrażenia) — obraz bez zmian.
+const GAS_VAR_ZERO = { float: () => float(0.0), int: () => int(0), uint: () => uint(0), vec3: () => vec3(0.0), vec4: () => vec4(0.0) };
+function gasVar(type, expr) {
+  const v = GAS_VAR_ZERO[type]().toVar();
+  v.assign(expr);
+  return v;
+}
+
 export class GasVolume {
   /**
    * @param {object} o
@@ -220,10 +234,10 @@ export class GasVolume {
   /** Przesunięcie startu marszu: biały szum z haszu PCG piksela (IGN dawał regularną kratkę „wafla”). */
   _jitter() {
     const fc = screenCoordinate.xy;
-    const hs = uint(fc.x).add(uint(fc.y).mul(uint(7919))).mul(uint(747796405)).add(uint(2891336453)).toVar();
-    const hw = hs.shiftRight(hs.shiftRight(uint(28)).add(uint(4))).bitXor(hs).mul(uint(277803737)).toVar();
+    const hs = gasVar('uint', uint(fc.x).add(uint(fc.y).mul(uint(7919))).mul(uint(747796405)).add(uint(2891336453)));
+    const hw = gasVar('uint', hs.shiftRight(hs.shiftRight(uint(28)).add(uint(4))).bitXor(hs).mul(uint(277803737)));
     const white = float(hw.shiftRight(uint(22)).bitXor(hw)).mul(1 / 4294967296);
-    return white.sub(0.5).mul(this.U.jitter).add(0.5).toVar();
+    return gasVar('float', white.sub(0.5).mul(this.U.jitter).add(0.5));
   }
 
   /**
@@ -270,20 +284,20 @@ export class GasVolume {
     const g = U.phaseG;
     const g2 = g.mul(g);
     const hg = float(1.0).sub(g2).div(pow(max(float(1.0).add(g2).sub(g.mul(cosT).mul(2.0)), 1e-4), 1.5));
-    return mix(float(1.0), hg, 0.85).toVar();
+    return gasVar('float', mix(float(1.0), hg, 0.85));
   }
 
   /** Przedział [tmin, tmax] promienia w pudle domeny (bmin, h). */
   _boxSpan(ro, rd, bmin, h) {
     const N = this.grid.N;
     const NZ = this.grid.NZ;
-    const inv = vec3(1.0).div(select(abs(rd).lessThan(vec3(1e-6)), vec3(1e-6), rd)).toVar();
+    const inv = gasVar('vec3', vec3(1.0).div(select(abs(rd).lessThan(vec3(1e-6)), vec3(1e-6), rd)));
     const bmax = bmin.add(vec3(h.mul(N), h.mul(N), h.mul(NZ)));
     const t0s = bmin.sub(ro).mul(inv);
     const t1s = bmax.sub(ro).mul(inv);
     const tn = min(t0s, t1s);
     const tf = max(t0s, t1s);
-    return { tmin: max(max(max(tn.x, tn.y), tn.z), 0.0).toVar(), tmax: min(min(tf.x, tf.y), tf.z).toVar() };
+    return { tmin: gasVar('float', max(max(max(tn.x, tn.y), tn.z), 0.0)), tmax: gasVar('float', min(min(tf.x, tf.y), tf.z)) };
   }
 
   /**
@@ -299,21 +313,21 @@ export class GasVolume {
     const N = grid.N;
     const NZ = grid.NZ;
     If(U.occOn.greaterThan(0.5), () => {
-      const pA = ro.add(rd.mul(tmin)).sub(bmin).div(h).toVar();
-      const pB = ro.add(rd.mul(tmax)).sub(bmin).div(h).toVar();
+      const pA = gasVar('vec3', ro.add(rd.mul(tmin)).sub(bmin).div(h));
+      const pB = gasVar('vec3', ro.add(rd.mul(tmax)).sub(bmin).div(h));
       const tap = (v) => clamp(floor(v.sub(0.5)), 0.0, N - 1);
-      const iA = tap(pA.x).toVar();
-      const jA = tap(pA.y).toVar();
+      const iA = gasVar('float', tap(pA.x));
+      const jA = gasVar('float', tap(pA.y));
       If(iA.equal(tap(pB.x)).and(jA.equal(tap(pB.y))), () => {
-        const code = texture(grid.occTex, ivec2(int(iA), int(jA).add(int(slot.add(0.5)).mul(N)))).setSampler(false).x.toVar();
+        const code = gasVar('float', texture(grid.occTex, ivec2(int(iA), int(jA).add(int(slot.add(0.5)).mul(N)))).setSampler(false).x);
         If(code.lessThan(0.0), () => {
           kEnd.assign(0);
         }).Else(() => {
-          const zlo = floor(code.mul(1 / GAS_OCC_PACK)).toVar();
+          const zlo = gasVar('float', floor(code.mul(1 / GAS_OCC_PACK)));
           const zhi = code.sub(zlo.mul(GAS_OCC_PACK));
           const zA = select(zlo.lessThan(0.5), float(-1e6), zlo.sub(0.5));
           const zB = select(zhi.greaterThan(NZ - 2.5), float(1e6), zhi.add(1.5));
-          const dz = rd.z.div(h).toVar();
+          const dz = gasVar('float', rd.z.div(h));
           If(abs(dz).greaterThan(1e-9), () => {
             const ta = tmin.add(zA.sub(pA.z).div(dz));
             const tb = tmin.add(zB.sub(pA.z).div(dz));
@@ -344,14 +358,14 @@ export class GasVolume {
     const curl = this.curl3D;
     If(tmax.greaterThan(tmin), () => {
       const span = tmax.sub(tmin);
-      const nSteps = clamp(int(span.div(h.mul(U.stepCells))).add(1), int(2), U.maxSteps).toVar();
-      const dtW = span.div(float(nSteps)).toVar();       // krok [j. sceny]
-      const dtC = dtW.div(h).toVar();                    // krok [komórki]
-      const t = tmin.add(dtW.mul(jitter)).toVar();
+      const nSteps = gasVar('int', clamp(int(span.div(h.mul(U.stepCells))).add(1), int(2), U.maxSteps));
+      const dtW = gasVar('float', span.div(float(nSteps)));       // krok [j. sceny]
+      const dtC = gasVar('float', dtW.div(h));                    // krok [komórki]
+      const t = gasVar('float', tmin.add(dtW.mul(jitter)));
       const slotZ = slot.mul(NZ);
       // Skala komórki domeny (GasSlot.k, etap D): gęstość optyczna i płomień na komórkę / k, detal i przesunięcie odczytu
       // w tej samej skali względem kuli ognia — drobniejsza siatka zmienia rozdzielczość, nie obraz (k = 1 — jak dawniej).
-      const kS = U.slotK.element(int(slot.add(0.5))).x.toVar();
+      const kS = gasVar('float', U.slotK.element(int(slot.add(0.5))).x);
       const nS = N / (grid.nRef || N);
       // Temperatura poprzedniej próbki (−1 = brak): emisja całkowana po odcinku (niżej).
       const Tprev = float(-1.0).toVar();
@@ -370,7 +384,7 @@ export class GasVolume {
         gridCnt.assign(int(0));
         ownId.assign(slot.add(ownBase));
       }
-      const ambient = ambVis ? U.ambient.mul(U.ambientK.mul(ambVis)).toVar() : U.ambient;
+      const ambient = ambVis ? gasVar('vec3', U.ambient.mul(U.ambientK.mul(ambVis))) : U.ambient;
       // Paleta ognia domeny (fire 0 — ciało czarne, 1 — plazma Yamato, 2 — wodór; etapy E1 / E2): przystanki raz na marsz, przed pętlą.
       const fireStops = gasFireStops(fire);
       const fireK = float(0.0).toVar();
@@ -388,14 +402,14 @@ export class GasVolume {
         If(gstep.lessThan(kStart), () => {
           Tprev.assign(0.0);
         }).Else(() => {
-          const pw = ro.add(rd.mul(t)).toVar();
-          const pc = pw.sub(bmin).div(h).toVar();
+          const pw = gasVar('vec3', ro.add(rd.mul(t)));
+          const pc = gasVar('vec3', pw.sub(bmin).div(h));
           const qz = clamp(pc.z, 0.5, NZ - 0.5);
           const uvw = vec3(pc.x.mul(1 / N), pc.y.mul(1 / N), qz.add(slotZ).mul(1 / (NZ * S)));
           const den0 = texture3D(grid.denA, uvw).level(0);
           If(den0.x.add(den0.y).greaterThan(0.003), () => {
             // Pozycja spoczynkowa gazu (komórki) — detal i przesunięcie odczytu jadą z dymem.
-            const rest = texture3D(grid.restA, uvw).level(0).xyz.toVar();
+            const rest = gasVar('vec3', texture3D(grid.restA, uvw).level(0).xyz);
             const seedV = vec3(seed, seed.mul(0.7), seed.mul(1.3));
             // Przesunięcie odczytu polem wirowym (detal poniżej rozdzielczości siatki — „kalafior”).
             const qw = rest.mul(U.warpScale.div(kS)).add(seedV);
@@ -404,12 +418,12 @@ export class GasVolume {
             const warp = vec3(wa, wb).mul(U.warpAmp.mul(kS));
             const pq = pc.add(warp);
             const uvq = vec3(pq.x.mul(1 / N), pq.y.mul(1 / N), clamp(pq.z, 0.5, NZ - 0.5).add(slotZ).mul(1 / (NZ * S)));
-            const den = texture3D(grid.denA, uvq).level(0).toVar();
-            const lgt = texture3D(grid.lightT, uvq).level(0).toVar();
+            const den = gasVar('vec4', texture3D(grid.denA, uvq).level(0));
+            const lgt = gasVar('vec4', texture3D(grid.lightT, uvq).level(0));
             const n1 = texture3D(noise, rest.mul(U.detailScale.div(kS)).add(seedV)).level(0);
-            const nA = n1.x.toVar();
-            const nB = n1.y.toVar();
-            const nd = nA.mul(0.65).add(nB.mul(0.35)).toVar();
+            const nA = gasVar('float', n1.x);
+            const nB = gasVar('float', n1.y);
+            const nd = gasVar('float', nA.mul(0.65).add(nB.mul(0.35)));
             // Miękkie ściany pudła i elipsoida domeny (symulacja gasi gaz za ~0,97 promienia — zapas).
             const ew = min(pc, vec3(N, N, NZ).sub(pc));
             const halfD = vec3(N * 0.5, N * 0.5, NZ * 0.5);
@@ -421,17 +435,17 @@ export class GasVolume {
             // Ciągły próg pominięcia: gęstość czytamy z PRZESUNIĘTEGO miejsca (warp), a próg — z nieprzesuniętego;
             // skok wkładu z 0 na granicy progu rysował poziomice (bez przesunięcia startu marszu — słoje, z nim — ziarno).
             const gate = smoothstep(0.003, 0.06, den0.x.add(den0.y));
-            const fw = fade.mul(wall).mul(nearK).mul(gate).toVar();
+            const fw = gasVar('float', fade.mul(wall).mul(nearK).mul(gate));
             // Gęstość: detal mnożny + erozja rzadkich brzegów (strzępy zamiast gładkiej mgły).
-            const sm = den.x.mul(fw).toVar();
+            const sm = gasVar('float', den.x.mul(fw));
             const det = mix(float(1.0), nd.mul(2.0), U.detail);
             const ero = U.erosion.mul(float(1.0).sub(nd)).mul(float(1.0).sub(smoothstep(0.0, 1.2, sm)));
-            const rho = max(sm.mul(det).sub(ero.mul(0.35)), 0.0).toVar();
+            const rho = gasVar('float', max(sm.mul(det).sub(ero.mul(0.35)), 0.0));
             const density = U.density.div(kS);
-            const sigma = (densK ? rho.mul(density).mul(densK) : rho.mul(density)).toVar();
+            const sigma = gasVar('float', densK ? rho.mul(density).mul(densK) : rho.mul(density));
             // Ogień: temperatura z językami szumu. Sadza świeci jak ciało czarne (Kirchhoff: emisja =
             // σ_pochłaniania · B(T)); czysty płomień frontu spalania świeci bez sadzy (tempo spalania).
-            const T = den.y.mul(float(1.0).add(nA.sub(0.5).mul(2.0).mul(U.flameNoise))).toVar();
+            const T = gasVar('float', den.y.mul(float(1.0).add(nA.sub(0.5).mul(2.0).mul(U.flameNoise))));
             // Emisja ŚREDNIA na odcinku (temperatura liniowo od poprzedniej próbki, 4 podpróbki — sama arytmetyka):
             // front ognia cieńszy niż krok, próbkowany w tych samych płaszczyznach z (kamera z góry), rysował słoje
             // poziomic (bez przesunięcia startu) albo ziarno (z nim). Całka po odcinku je wygładza.
@@ -453,7 +467,7 @@ export class GasVolume {
             // Domena głęboka z kulą-przeszkodą (skała): cień kuli w punkcie próbki (promień od próbki ku słońcu skały przecina
             // kulę — próbka w cieniu; półcień deepPenumbra) — pył nad terminatorem łapie światło, w cieniu skały gaśnie.
             if (ground) sun = sun.mul(this._groundLit(pw, ground));
-            const alb = U.albedo.mul(tint).toVar();
+            const alb = gasVar('vec3', U.albedo.mul(tint));
             // Blask ognia z objętości światła (kernel liczy go w barwie ciała czarnego) w palecie domeny: luminancja zostaje.
             const glowC = gasFireGlow(lgt.yzw, gasLuma(lgt.yzw), fireK);
             let light = sun.add(ambient).add(glowC.mul(U.glowGain));
@@ -468,7 +482,7 @@ export class GasVolume {
                 const acc = vec3(0.0).toVar();
                 const accS = vec3(0.0).toVar();
                 lg.loop(pw, ({ att, col, scatter, owner, x }) => {
-                  const c = col.mul(att.mul(scatter.mul(U.gridScatter).add(0.5))).toVar();
+                  const c = gasVar('vec3', col.mul(att.mul(scatter.mul(U.gridScatter).add(0.5))));
                   // Własna domena: tylko dalekie pole (bliżej świeci emisja i blask z objętości światła).
                   If(abs(owner.sub(ownId)).lessThan(0.5), () => {
                     accS.addAssign(c.mul(smoothstep(U.ownNear, U.ownFar, x)));
@@ -477,8 +491,8 @@ export class GasVolume {
                   });
                 });
                 // Wspólne kolano (suma wszystkich świateł), potem rozdział: cudze / własne.
-                const ga = acc.add(accS).mul(U.gridGain).toVar();
-                const kn = U.gridGain.div(ga.x.add(ga.y).add(ga.z).mul(U.gridKnee).add(1.0)).toVar();
+                const ga = gasVar('vec3', acc.add(accS).mul(U.gridGain));
+                const kn = gasVar('float', U.gridGain.div(ga.x.add(ga.y).add(ga.z).mul(U.gridKnee).add(1.0)));
                 gridL.assign(acc.mul(kn));
                 gridS.assign(accS.mul(kn));
                 gridCnt.assign(U.gridEvery);
@@ -489,7 +503,7 @@ export class GasVolume {
               light = light.add(gridL.mul(mix(float(1.0), trans, U.gridShadow)).add(gridS).mul(U.gridOn));
             }
             const scat = alb.mul(light);
-            const segT = exp(sigma.mul(dtC).negate()).toVar();
+            const segT = gasVar('float', exp(sigma.mul(dtC).negate()));
             const absorb = float(1.0).sub(alb.x.add(alb.y).add(alb.z).div(3.0));
             const src = scat.add(radiance.mul(absorb)).mul(sigma).add(flame);
             const integ = select(sigma.greaterThan(1e-4), src.mul(float(1.0).sub(segT)).div(max(sigma, 1e-4)), src.mul(dtC));
@@ -614,8 +628,14 @@ export class GasVolume {
         // Promień: z góry (ortho — macierz rzutu [3][3] = 1) wzdłuż osi kamery, inaczej od kamery przez piksel. Kamera
         // pochylona (ścięcie w macierzy rzutu — _rayView) ma promień skośny: kierunek ortho i oko perspektywy z macierzy.
         const ray = this._rayView();
-        const rd = normalize(cameraWorldMatrix.mul(vec4(ray.rdV, 0.0)).xyz).toVar();
-        const ro = select(ray.ortho, P.sub(rd.mul(length(size).mul(2.0))), P.sub(rd.mul(ray.eyeDist))).toVar();
+        // Zmienne o typie ze STAŁEJ, przypisane w miejscu (pułapka 40, reguła `webgpu-tsl`): `rd` i `ro` czyta marsz
+        // setki razy, a `.toVar()` wyrażenia pyta o typ źródła przy każdym użyciu — budowa NodeBuildera bryły ~0,9 s
+        // (8,6 mln wywołań getNodeType na 1,5 tys. węzłów; ~20 brył × kamera z góry i 3D = ~11 s CPU workera na
+        // ekranie ładowania, pomiar przylotu 2026-11-25). Ta sama matematyka, ten sam obraz.
+        const rd = vec3(0.0).toVar();
+        rd.assign(normalize(cameraWorldMatrix.mul(vec4(ray.rdV, 0.0)).xyz));
+        const ro = vec3(0.0).toVar();
+        ro.assign(select(ray.ortho, P.sub(rd.mul(length(size).mul(2.0))), P.sub(rd.mul(ray.eyeDist))));
         const span = this._boxSpan(ro, rd, vA.xyz, h);
         // Płaszczyzna gry: tc — gdzie promień ją przecina (poza zasięgiem — cały promień po stronie kamery).
         // Domena „under” (GasSlot.under, slotK.y = 1): tc = 0, więc przy każdej kamerze cały marsz idzie do warstwy tylnej, a front ma pusty przedział (span.tmin ≥ 0) i nie liczy kroków.
@@ -726,18 +746,21 @@ export class GasVolume {
       const h = vA.w;
       const size = vec3(h.mul(N), h.mul(N), h.mul(NZ));
       const ray = this._rayView();
-      const rd = normalize(cameraWorldMatrix.mul(vec4(ray.rdV, 0.0)).xyz).toVar();
-      const ro = select(ray.ortho, P.sub(rd.mul(length(size).mul(2.0))), P.sub(rd.mul(ray.eyeDist))).toVar();
+      // zmienne o typie ze stałej (pułapka 40 — jak w createMeshes)
+      const rd = vec3(0.0).toVar();
+      rd.assign(normalize(cameraWorldMatrix.mul(vec4(ray.rdV, 0.0)).xyz));
+      const ro = vec3(0.0).toVar();
+      ro.assign(select(ray.ortho, P.sub(rd.mul(length(size).mul(2.0))), P.sub(rd.mul(ray.eyeDist))));
       const span = this._boxSpan(ro, rd, vA.xyz, h);
       // Koniec marszu na kuli-przeszkodzie (skała): pierwsze przecięcie promienia z kulą (gasSphereClipCpu).
       const gc = vD.xyz;
       const gr = vD.w;
-      const tmax = span.tmax.toVar();
+      const tmax = gasVar('float', span.tmax);
       If(gr.greaterThan(0.0), () => {
-        const oc = ro.sub(gc).toVar();
+        const oc = gasVar('vec3', ro.sub(gc));
         const b = dot(oc, rd);
         const q = dot(oc, oc).sub(gr.mul(gr));
-        const disc = b.mul(b).sub(q).toVar();
+        const disc = gasVar('float', b.mul(b).sub(q));
         If(q.greaterThan(0.0).and(disc.greaterThan(0.0)), () => {
           const th = b.negate().sub(disc.max(0.0).sqrt());
           If(th.greaterThan(0.0), () => { tmax.assign(min(tmax, th)); });

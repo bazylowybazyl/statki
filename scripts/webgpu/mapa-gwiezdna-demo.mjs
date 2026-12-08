@@ -55,7 +55,7 @@ try {
   }
   if (want('mglawica')) {
     const st = await ev(`(() => { const s = window.__mapa.sector; const st = s.storms[0]; const p = { x: 0, y: 0 };
-      const n = s.nebulaById.get(st.nebula); return { storm: st.id, nebula: n.id, kind: n.kind, x: n.x, y: n.y, rx: n.rx }; })()`);
+      const n = s.cloudById.get(st.cloud); return { storm: st.id, nebula: n.id, kind: n.form, x: n.x, y: n.y, rx: n.r }; })()`);
     report.burza = st;
     await ev(`window.__mapa.teleport(${st.x}, ${st.y})`);
     await ev('window.__mapa.setZoom(16)');

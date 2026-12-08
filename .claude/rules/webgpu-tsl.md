@@ -228,6 +228,10 @@ Zanim napiszesz materiał albo pass — przeczytaj. Numery (1)–(31) przywołuj
   błędu. Węzeł użyty wiele razy → zmienna o typie ze STAŁEJ przypisana w miejscu (`const v = vec3(0).toVar();
   v.assign(expr)`) — przecina rekurencję i ustala miejsce obliczenia przed gałęziami (wzór `plantVar`,
   `src/3d/earthBitePlantCommon.tsl.js`). Czas budowy sprawdzaj w Node (`renderer.backend.createNodeBuilder(...).build()`).
+  Drugi przypadek (2026-11-25): bryły gazu wybuchów — `rd`, `ro`, `t`, gęstość z `.toVar()` wyrażenia czytane setki razy
+  w pętli marszu: 8,6 mln wywołań `getNodeType`, ~0,9 s na bryłę, ~11 s CPU workera na ekranie ładowania; po `gasVar(typ,
+  wyrażenie)` (`src/3d/gas/gasVolume.js`) — 62 tys., ~0,03 s. `.toVar()` WYRAŻENIA w pętli albo w funkcji wołanej wiele razy
+  = ta pułapka; strażnik liczy wywołania `getNodeType` (deterministyczne, nie czas ściany — `tests/gasVolumeBuild.test.mjs`).
 
 - **Pułapka r183 z gwiazd tła (2026-11-03):** (41) `material.transparent = true` przenosi siatkę do listy przezroczystych,
   którą three rysuje PO WSZYSTKICH nieprzezroczystych tego `render()` — `renderOrder` sortuje tylko w obrębie listy.

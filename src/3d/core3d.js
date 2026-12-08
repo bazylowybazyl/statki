@@ -2857,6 +2857,79 @@ export const Core3D = {
     wyslijZgloszenia(ZGLOSZENIE_POWOD.KADR);
   },
 
+  // Warstwa DIST sceny strefy (efekty przejść): jak _renderFxDistortion, ale siatki sceny strefy i jej kamera.
+  _renderZoneDistortion(scene, camera) {
+    const u = this._postUniforms;
+    const target = this.distortionTarget;
+    if (!u || !u.uDistLayerOn || !target) return;
+    const renderer = this.renderer;
+    const prevTarget = renderer.getRenderTarget();
+    const prevMask = camera.layers.mask;
+    renderer.setRenderTarget(target);
+    renderer.setClearColor(0x000000, 0.0);
+    camera.layers.set(FX_DISTORT_LAYER);
+    renderCzyszczac(renderer, scene, camera, true, false, false);
+    camera.layers.mask = prevMask;
+    renderer.setRenderTarget(prevTarget);
+    u.uDistLayerOn.value = 1;
+  },
+
+  // Scena STREFY MIĘDZYGWIEZDNEJ (src/3d/sector/zoneView.js, SPEC wdrożenia mapy gwiezdnej): WŁASNA scena strefy
+  // (bez świateł gry — klucze materiałów gry bez zmian), ta sama kanwa i post co gra (jeden bloom, ACES gry + sRGB).
+  // Wzór renderBackdrop: bez klatki Core3D.fx, maski słońca, passów gry, nakładki, DIST, gorącego powietrza i mgły
+  // wojny; scena gry STOI (_syncSceneMatrices nie chodzi po zamrożonej scenie). Rulon gaszony na czas tej klatki
+  // (uniform wspólny z passami świata — ustawia go warp, którego w strefie nie ma). Nieaktywna strefa = ta funkcja
+  // nie jest wołana: klatka gry bez zmian.
+  renderZone(scene, camera) {
+    if (!this.isInitialized || !this.gpuReady || !scene || !camera) return;
+    const renderer = this.renderer;
+    const tRenderTotal0 = performance.now();
+    this._gpuTimerGate();
+    if (this._passTogglesDirty) {
+      this._applyPassToggles();
+      this._passTogglesDirty = false;
+    }
+    scene.updateMatrixWorld();
+    camera.updateMatrixWorld();
+    this._beginRenderInfo();
+    const prevAutoClear = renderer.autoClear;
+    const prevClearAlpha = renderer.getClearAlpha();
+    const prevClearColor = this._clearColorScratch;
+    renderer.getClearColor(prevClearColor);
+    const prevRulonK = RULON.k.value;
+    RULON.k.value = 0;
+    renderer.toneMapping = THREE.NoToneMapping;
+    renderer.autoClear = false;
+    this._resolveSkipTarget = null;
+    renderer.setRenderTarget(this.composerTarget);
+    renderer.setClearColor(0x000000, 1);
+    // czyszczenie w passie (jeden render z loadOp „clear” — bez osobnego passu clear z rozwiązaniem MSAA)
+    this._readRenderInfoInto(this._renderInfoBefore);
+    renderCzyszczac(renderer, scene, camera, true, true, true);
+    this._addRenderInfoDelta('bg', performance.now() - tRenderTotal0);
+    if (this.bloomPass && this.perfToggles.bloom !== false) this._applyBloomPassConfig();
+    this._renderOverlayLayer(true);
+    this._renderFxDistortion(true);
+    // Efekty przejść strefy (src/3d/zoneFx/zoneFxGame.js): refrakcja nad sceną strefy — siatki TEJ sceny na warstwie
+    // DIST do distortionTarget (źródła gry zgaszone wyżej; „uber” czyta samą warstwę). Flagę ustawia klatka strefy.
+    if (this.zoneDistortActive === true) this._renderZoneDistortion(scene, camera);
+    this._updatePostUniforms(false, 0);
+    renderer.setRenderTarget(null);
+    this._renderPost();
+    RULON.k.value = prevRulonK;
+    renderer.setClearColor(prevClearColor, prevClearAlpha);
+    renderer.autoClear = prevAutoClear;
+    this._finalizeRenderInfoBuckets();
+    const perf = this.lastFramePerf || (this.lastFramePerf = { renderTotalMs: 0, composerMs: 0 });
+    perf.renderTotalMs = performance.now() - tRenderTotal0;
+    perf.composerMs = 0;
+    this.zoneFrames = (this.zoneFrames | 0) + 1;
+    this._publishRendererInfo();
+    this._gpuSplitHalf = 0;
+    this._gpuTimerFrameEnd();
+    wyslijZgloszenia(ZGLOSZENIE_POWOD.KADR);
+  },
+
   // Rozgrzewka pipeline'ów passa (PLAN §6): compileAsync odtwarza pass — kompiluje
   // dla BIEŻĄCEGO celu (format, MSAA), warstw kamery i frustum, pomija obiekty
   // niewidoczne. Tu: cel composerTarget, kamera passa z warstwą `layer`, obiekty

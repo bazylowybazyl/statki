@@ -394,7 +394,8 @@ test('wybuchy w spoczynku: puste siatki niewidoczne, gaz bez domen bez compute, 
 });
 
 test('CIC: bez renderu świata 3D pod planszą', () => {
-  assert.match(indexHtml, /const skipWorld3D = CICDisplay\.active && !!ship;/);
+  // podgląd mapy gwiezdnej z układu (tryb off) też kryje świat — ta sama gałąź (zoneMapCoversWorld, reguła `strefa-w-grze`)
+  assert.match(indexHtml, /const skipWorld3D = \(CICDisplay\.active && !!ship\)(?: \|\| zoneMapCoversWorld\(\))?;/);
   // tryb worker (RW-40a): obraz 3D z workera — ta sama gałąź bez kopii klatki
   assert.match(indexHtml, /if \(skipWorld3D(?: \|\| RW_WORKER)?\) \{(?:\s*\/\/[^\n]*)?\s*ctx\.clearRect\(0, 0, W, H\);\s*Core3D\.beginHeatHazeFrame\(\);\s*\} else if \(drawHexShips3D\)/);
 });

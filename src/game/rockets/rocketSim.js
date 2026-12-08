@@ -948,6 +948,17 @@ class RocketSystem3D {
         this._qDef[last] = null;
     }
 
+    /**
+     * Sprzątanie pola walki (bitwa w strefie — skok z pola, reguła `strefa-w-grze`): każda rakieta w locie znika bez
+     * detonacji i obrażeń jak zestrzelona (`intercept`, przyczyna 'other'), kolejki salw puste. Zwraca liczbę rakiet.
+     */
+    clearAll() {
+        let n = 0;
+        for (let i = 0; i < this.rockets.length; i++) if (this.rockets[i].active && this.intercept(this.rockets[i], 'other')) n++;
+        while (this._qN > 0) this._qRemove(this._qN - 1);
+        return n;
+    }
+
     /** Czyści kolejki salw strzelca (np. okręt usunięty ze świata bez flagi dead). */
     cancelSalvos(shooter) {
         for (let i = this._qN - 1; i >= 0; i--) if (this._qShooter[i] === shooter) this._qRemove(i);

@@ -1244,7 +1244,7 @@ async function runSession(session, backend, outDir, base) {
     await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: `${session.start ? GRA_SWOBODNA : ''}window.__HARNESS_SEED__ = ${seed};\n${INJECT}` });
     await cdp.send('Page.navigate', { url: `${base}/index.html?${session.query}${QUERY_EXTRA}&renderer=${backend}` });
     // gpuReady: na WebGPU urządzenie powstaje w tle po Core3D.init() (na tagu pola nie ma — undefined).
-    if (!await waitFor(cdp, '!!(window.Core3D && window.Core3D.isInitialized && window.Core3D.gpuReady !== false && window.ship && window.__harness)', 240000, 400)) throw new Error('gra nie wstała (Core3D/ship/urządzenie)');
+    if (!await waitFor(cdp, '!!(window.Core3D && window.Core3D.isInitialized && (window.Core3D.gpuReady !== false || !!window.RenderWorkerHost) && window.ship && window.__harness)', 240000, 400)) throw new Error('gra nie wstała (Core3D/ship/urządzenie)');
     checkUuid(uuidStat);
     const rendererKind = await ev('(() => { const r = window.Core3D.renderer; return r?.isWebGPURenderer ? (r.backend?.isWebGPUBackend ? "webgpu" : "webgpu-webgl2") : "webgl"; })()');
     // Zadanie 11: przestoje (> 50 ms) w klatkach startu — tło menu od wczytania do gotowości, gra od kliknięcia
@@ -1458,7 +1458,7 @@ async function runPerf(backend, outDir, base) {
     const uuidStat = await prepareUuid(cdp);
     await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: `${GRA_SWOBODNA}window.__HARNESS_SEED__ = ${seed};\n${INJECT}` });
     await cdp.send('Page.navigate', { url: `${base}/index.html?dev=1&renderer=${backend}` });
-    if (!await waitFor(cdp, '!!(window.Core3D && window.Core3D.isInitialized && window.Core3D.gpuReady !== false && window.ship && window.__harness)', 240000, 400)) throw new Error('gra nie wstała');
+    if (!await waitFor(cdp, '!!(window.Core3D && window.Core3D.isInitialized && (window.Core3D.gpuReady !== false || !!window.RenderWorkerHost) && window.ship && window.__harness)', 240000, 400)) throw new Error('gra nie wstała');
     checkUuid(uuidStat);
     await ev(`(() => { document.getElementById('btn-mode-single')?.click(); return true; })()`);
     if (!await waitFor(cdp, '(window.__frameId || 0) > 30', 300000, 400)) throw new Error('gra nie ruszyła');

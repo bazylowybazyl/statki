@@ -26,7 +26,7 @@ export function createExploration(sector) {
   const scan = new Float32Array(n);
   sector.systems.forEach((s, i) => {
     if (s.zone === 'core') level[i] = EXPLORE.VISITED;
-    else level[i] = s.nebulaDensity >= HIDDEN_NEBULA_DENSITY ? EXPLORE.HIDDEN : EXPLORE.SEEN;
+    else level[i] = s.cloudDensity >= HIDDEN_NEBULA_DENSITY ? EXPLORE.HIDDEN : EXPLORE.SEEN;
   });
   return { seed: sector.seed, version: sector.version, level, scan };
 }
@@ -50,7 +50,7 @@ export function updateExploration(exp, sector, x, y, sensorMul, dt, events = nul
     let next = lv;
     if (d <= ZONE.jumpRadius) next = EXPLORE.VISITED;
     else {
-      if (lv === EXPLORE.HIDDEN && d <= sense * (1 - 0.5 * s.nebulaDensity)) next = EXPLORE.SEEN;
+      if (lv === EXPLORE.HIDDEN && d <= sense * (1 - 0.5 * s.cloudDensity)) next = EXPLORE.SEEN;
       if (next >= EXPLORE.SEEN && lv < EXPLORE.SCANNED && d <= F.scanRange * Math.max(0.35, sensorMul)) {
         exp.scan[i] += dt;
         if (exp.scan[i] >= F.scanTime) next = EXPLORE.SCANNED;

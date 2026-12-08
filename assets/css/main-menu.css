@@ -802,6 +802,19 @@
   box-shadow: 0 0 12px rgba(255, 106, 26, 0.85);
   transition: width 0.25s ease-out;
 }
+/* bieg jasnego odcinka po torze — pasek nigdy nie stoi (postęp stoi długo w jednym miejscu: pas workera ~20 s);
+   tempo jak zakrycie strony z wczytaniem i kanwa przejścia (`ZONE_LOADING_BAR_RUN_HZ` 0,45 — okres 2,222 s) */
+#loading .loading-bar::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  height: 100%;
+  width: 18%;
+  background: linear-gradient(90deg, rgba(255, 190, 120, 0), rgba(255, 214, 160, 0.75), rgba(255, 190, 120, 0));
+  animation: mm-loading-run 2.222s linear infinite;
+}
+@keyframes mm-loading-run { from { transform: translateX(-100%); } to { transform: translateX(555.6%); } }
 #loading .loading-progress {
   font-family: var(--mm-mono);
   font-size: calc(12.5 * var(--mm-u));

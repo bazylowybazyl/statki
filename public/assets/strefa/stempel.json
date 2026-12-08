@@ -1,0 +1,62 @@
+{
+  "v": 1,
+  "sectorSeed": 1,
+  "sectorVersion": 4,
+  "kodowanie": "srgb8-dither-acesGryInv",
+  "hash": 4254512494,
+  "pliki": [
+    {
+      "name": "tlo",
+      "file": "tlo.webp",
+      "width": 2560,
+      "height": 1600
+    },
+    {
+      "name": "mglawica-gra",
+      "file": "mglawica-gra.webp",
+      "width": 1280,
+      "height": 800
+    },
+    {
+      "name": "mglawica-kolorowa",
+      "file": "mglawica-kolorowa.webp",
+      "width": 1280,
+      "height": 800
+    },
+    {
+      "name": "mglawica-rozeta",
+      "file": "mglawica-rozeta.webp",
+      "width": 1280,
+      "height": 800
+    },
+    {
+      "name": "mglawica-filary",
+      "file": "mglawica-filary.webp",
+      "width": 1280,
+      "height": 800
+    },
+    {
+      "name": "mglawica-fiolet",
+      "file": "mglawica-fiolet.webp",
+      "width": 1280,
+      "height": 800
+    },
+    {
+      "name": "mglawica-pylowa",
+      "file": "mglawica-pylowa.webp",
+      "width": 1280,
+      "height": 800
+    }
+  ],
+  "narzedzie": "scripts/webgpu/strefa-wypiek.mjs",
+  "wypieczono": "2026-11-24",
+  "szum": {
+    "v": 3,
+    "size": 512,
+    "pliki": [
+      "chmury-a.png",
+      "chmury-b.png",
+      "chmury-c.png"
+    ]
+  }
+}
