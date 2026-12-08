@@ -86,7 +86,13 @@ export const U = {
   uKickT: uniform(1e3),
   // środek wiru odlotu wzdłuż kursu względem środka okrętu wzoru [j. wzoru] — korytarz kursu kończy się w nim (daleko — bez
   // wiru: korytarz jak dotąd)
-  uVortexS: uniform(1e5)
+  uVortexS: uniform(1e5),
+  // ZAKOŃCZENIE „Osiadanie” (ksztalt.js: OSIADANIE): klin zakotwiczony w ośrodku — wzór klina liczony w s + uWakeShift [j. wzoru]
+  // (statek wysuwa się z niego), żyłki klina × uWakeDetail (1 → 0: żyłki gasną przed jasnością), podniesienie z samej
+  // refrakcji uSettle = (s środka grzbietu, amplituda). Wartości startowe = kilwater bez zmian (bit w bit).
+  uWakeShift: uniform(0),
+  uWakeDetail: uniform(1),
+  uSettle: uniform(new THREE.Vector2(0, 0))
 };
 
 /** smoothstep GLSL (t·t·(3 − 2t)) dla dowolnych krawędzi (także e0 > e1). */
@@ -131,7 +137,7 @@ const ridgedVeins = Fn(([p0, wakePhase]) => {
 }).setLayout({ name: 'kilwaterGeminiRidgedVeins', type: 'float', inputs: [{ name: 'p0', type: 'vec2' }, { name: 'wakePhase', type: 'float' }] });
 
 /** computeKelvinWakeProfile wzoru (wklejana): vec2(height, foam). */
-function kelvinProfile(sRel, sideAbs, rawSide, flowPhase, wakeLenFade, wp) {
+function kelvinProfile(sRel, sideAbs, rawSide, flowPhase, wakeLenFade, wp, detail = null) {
   // 1. łuk dziobowy
   const bowCurve = float(2.95).sub(rawSide.mul(0.34).mul(rawSide));
   const dBow = sRel.sub(bowCurve).toVar();
@@ -150,11 +156,15 @@ function kelvinProfile(sRel, sideAbs, rawSide, flowPhase, wakeLenFade, wp) {
   const kelvinOsc = pow(max(k0, 0.0), 3.2);
   const innerArms = kelvinOsc.mul(exp(max(0.0, distToArm.negate()).negate().div(float(1.8).add(sBehind.mul(0.095))))).mul(insideMask).toVar();
   const veinCoord = vec2(sBehind.mul(0.26).sub(flowPhase.mul(1.45)), rawSide.mul(1.05).sub(sign(rawSide).mul(sBehind).mul(0.19))).toVar();
-  const veins = ridgedVeins(veinCoord, wp).toVar();
-  const fineVeins = ridgedVeins(veinCoord.mul(2.3).add(vec2(3.7, -1.9)), wp).toVar();
+  // detail (zakończenie „Osiadanie”): żyłki → średnia 0,45 (ramiona gładkie, ta sama jasność); 1 / brak — bez zmian
+  const veinsRaw = ridgedVeins(veinCoord, wp);
+  const fineRaw = ridgedVeins(veinCoord.mul(2.3).add(vec2(3.7, -1.9)), wp);
+  const veins = (detail ? mix(float(0.45), veinsRaw, detail) : veinsRaw).toVar();
+  const fineVeins = (detail ? mix(float(0.45), fineRaw, detail) : fineRaw).toVar();
   // ślad środkowy
   const centerEnv = exp(sq(rawSide).negate().div(float(0.48).add(sBehind.mul(0.045)))).mul(gs(0.6, -2.5, sRel));
-  const centerTurbulence = ridgedVeins(vec2(sBehind.mul(0.38).sub(flowPhase.mul(2.1)), rawSide.mul(2.4)), wp);
+  const turbRaw = ridgedVeins(vec2(sBehind.mul(0.38).sub(flowPhase.mul(2.1)), rawSide.mul(2.4)), wp);
+  const centerTurbulence = detail ? mix(float(0.45), turbRaw, detail) : turbRaw;
   const centerTrack = centerEnv.mul(float(0.35).add(centerTurbulence.mul(0.85))).mul(exp(sBehind.mul(-0.012))).toVar();
   const longTail = exp(sBehind.negate().mul(wakeLenFade));
   const region = inWakeRegion.mul(longTail).toVar();
@@ -287,11 +297,15 @@ function evaluateSpaceSurface(p, Q) {
   // elipsy ładowania ani błysk
   const grow = gs(Q.uGrowEnd.sub(Q.uGrowSoft), Q.uGrowEnd.add(Q.uGrowSoft), s)
     .mul(gs(Q.uTail.negate(), Q.uTail.mul(-0.75), s)).mul(gs(Q.uFront, Q.uFront.mul(0.8), s)).toVar();
-  // A) kilwater V
+  // A) kilwater V — wzór klina w s + uWakeShift (zakończenie „Osiadanie”: klin zakotwiczony w ośrodku; 0 — bez zmian), koniec
+  //    klina i zaniki ogona / czoła w tym samym układzie
   If(Q.uWakeStrength.greaterThan(0.001), () => {
-    const mainWake = kelvinProfile(s, uwAbs.mul(Q.uWakeSqueeze), uw.mul(Q.uWakeSqueeze), Q.uWakePhase, float(0.0042), Q.uWakePhase).toVar();
-    totalH.addAssign(mainWake.x.mul(Q.uWakeStrength).mul(grow));
-    totalFoam.addAssign(mainWake.y.mul(Q.uWakeStrength).mul(grow));
+    const sW = s.add(Q.uWakeShift).toVar();
+    const growW = gs(Q.uGrowEnd.sub(Q.uGrowSoft), Q.uGrowEnd.add(Q.uGrowSoft), sW)
+      .mul(gs(Q.uTail.negate(), Q.uTail.mul(-0.75), sW)).mul(gs(Q.uFront, Q.uFront.mul(0.8), sW)).toVar();
+    const mainWake = kelvinProfile(sW, uwAbs.mul(Q.uWakeSqueeze), uw.mul(Q.uWakeSqueeze), Q.uWakePhase, float(0.0042), Q.uWakePhase, Q.uWakeDetail).toVar();
+    totalH.addAssign(mainWake.x.mul(Q.uWakeStrength).mul(growW));
+    totalFoam.addAssign(mainWake.y.mul(Q.uWakeStrength).mul(growW));
   });
   // B) fala doganiająca przy hamowaniu
   If(Q.uOvertakeStrength.greaterThan(0.001), () => {
@@ -356,6 +370,12 @@ function evaluateSpaceSurface(p, Q) {
     const amp = sin(q.mul(3.14159265)).toVar();
     const core = exp(sq(dK).negate().div(2.2)).mul(gs(0.55, 0.95, q)).mul(float(1.0).sub(q));
     totalHr.addAssign(ring.mul(-2.4).mul(amp).add(core.mul(-1.6)));
+  });
+  // D3) OSIADANIE (ksztalt.js: OSIADANIE — uwaga użytkownika 2026-12-08: koniec bez „lecenia do przodu”): jedno łagodne
+  //     podniesienie z SAMEJ refrakcji przechodzi przez kadłub od rufy i zamiera przed dziobem (w czasie błysku hamowania gry)
+  If(Q.uSettle.y.greaterThan(0.001), () => {
+    const dS = s.sub(Q.uSettle.x).toVar();
+    totalHr.addAssign(exp(sq(dS.div(0.85)).negate()).mul(exp(sq(uw.div(2.6)).negate())).mul(Q.uSettle.y));
   });
   return vec3(totalH, totalFoam, totalHr);
 }
@@ -607,7 +627,9 @@ export function newUnitWakeParams() {
     wideK: 1, growEnd: -1e5, growSoft: 1, overFront: 1e5, overSoft: 1, overSpread: 1, surgeK: 1, chargeSize: 1, chargeWave: 1,
     // efekty ładowania (ksztalt.js: LADOWANIE) i postęp ładowania — od zer (pułapka 46)
     fxA: new THREE.Vector4(0, 0, 0, 0), fxB: new THREE.Vector4(0, 0, 0, 0), chargeP: 0,
-    kickFx: new THREE.Vector2(0, 0), kickT: 1e3, vortexS: 1e5
+    kickFx: new THREE.Vector2(0, 0), kickT: 1e3, vortexS: 1e5,
+    // zakończenie „Osiadanie”: przesunięcie klina w ośrodku, żyłki, podniesienie z samej refrakcji (s, amplituda)
+    wakeShift: 0, wakeDetail: 1, settle: new THREE.Vector2(0, 0)
   };
 }
 
@@ -626,7 +648,8 @@ export function unitWakeMaterial(bgTexture, arm = null) {
     uTail: _ou('tail', 60), uFront: _ou('front', 32), uOverSpread: _ou('overSpread', 1), uSurgeK: _ou('surgeK', 1),
     uChargeSize: _ou('chargeSize', 1), uChargeWave: _ou('chargeWave', 1),
     uChargeFxA: _ou('fxA', new THREE.Vector4(0, 0, 0, 0)), uChargeFxB: _ou('fxB', new THREE.Vector4(0, 0, 0, 0)), uChargeP: _ou('chargeP', 0),
-    uKickFx: _ou('kickFx', new THREE.Vector2(0, 0)), uKickT: _ou('kickT', 1e3), uVortexS: _ou('vortexS', 1e5)
+    uKickFx: _ou('kickFx', new THREE.Vector2(0, 0)), uKickT: _ou('kickT', 1e3), uVortexS: _ou('vortexS', 1e5),
+    uWakeShift: _ou('wakeShift', 0), uWakeDetail: _ou('wakeDetail', 1), uSettle: _ou('settle', new THREE.Vector2(0, 0))
   };
   const uRect = _ou('rect', new THREE.Vector4(0, 0, 0, 0));
   const uRot = _ou('rot', new THREE.Vector2(1, 0));
@@ -727,7 +750,7 @@ export function createUnitWakePlane(bgTexture, arm = null) {
 // z pochodnych ekranu jednej próbki w całym prostokącie (~3 × taniej; okręty małe na ekranie — szczegół żył i tak poniżej
 // piksela). Jednostki poza kadrem albo mniejsze niż próg — bez instancji.
 // ---------------------------------------------------------------------------
-export const UNIT_STRIDE = 13;
+export const UNIT_STRIDE = 14;
 export const UNIT_BATCH_CAP = 144;
 
 /**
@@ -748,7 +771,8 @@ export function packUnitSlot(A, i, gk, px, py, k, lod) {
   A[o + 9].copy(gk.fxA);
   A[o + 10].copy(gk.fxB);
   A[o + 11].set(gk.shockOrigin.x, gk.shockOrigin.y, gk.kickFx.x, gk.kickFx.y);
-  A[o + 12].set(gk.vortexS, 0, 0, 0);
+  A[o + 12].set(gk.vortexS, gk.wakeShift, gk.wakeDetail, 0);
+  A[o + 13].set(gk.settle.x, gk.settle.y, 0, 0);
 }
 
 /** Partia tafli jednostek: { mesh, slots (uniformArray — .array: Vector4), cap }; mesh.position = kamera (pisze wołający). */
@@ -800,7 +824,8 @@ export function createUnitWakeBatch(bgTexture, arm = null, cap = UNIT_BATCH_CAP)
       uGrowEnd: v[6].x, uGrowSoft: v[6].y, uOverFront: v[6].z, uOverSoft: v[6].w,
       uTail: v[7].x, uFront: v[7].y, uOverSpread: v[7].z, uSurgeK: v[7].w,
       uChargeSize: v[8].x, uChargeWave: v[8].y, uChargeP: v[8].z, uKickT: v[8].w,
-      uChargeFxA: v[9], uChargeFxB: v[10], uKickFx: vec2(v[11].z, v[11].w), uVortexS: v[12].x
+      uChargeFxA: v[9], uChargeFxB: v[10], uKickFx: vec2(v[11].z, v[11].w), uVortexS: v[12].x,
+      uWakeShift: v[12].y, uWakeDetail: v[12].z, uSettle: vec2(v[13].x, v[13].y)
     };
     const rot = vec2(v[0].z, v[0].w).toVar();
     const P = vec2(vP).toVar();

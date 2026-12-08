@@ -1,0 +1,483 @@
+# Warp „Kilwater Gemini” — notatka do wdrożenia w grze
+
+Stan na 2026-12-08. Notatka jest dla sesji, która wdroży nowy warp do gry. Opisuje demo, decyzje użytkownika, to,
+co demo bierze z kodu gry, i miejsca w grze, które trzeba ruszyć. Demo jest niewpięte: żaden plik gry nie był
+zmieniany na jego potrzeby.
+
+- Strona: `/dema/warp-kilwater-gemini.html` (Vite gry). Harness: `?test=1` (bez pętli rAF, hak `window.__demo`).
+- Pliki dema są w gicie od commita `67fe41f2` (2026-12-07). Zakończenia kilwatera z 2026-12-08 (sekcja 3.6) leżą
+  w drzewie roboczym bez commita.
+- Wzór wyglądu: prototyp z Gemini `.tmp/warp-gemini/kilwater.html` (poza gitem). Przekład tafli i strug na TSL jest 1:1,
+  potem zmieniany według uwag użytkownika (sekcja 2).
+- Historia etapów, pomiary i katalogi zrzutów: notatki sesji
+  `%APPDATA%/Claude/side-session-notes/local_350f71ca-be65-435a-bb95-06a03e9c25c7/kilwater-gemini-etap1.md`.
+  Harnessy i zrzuty: `.tmp/warp-kilwater-gemini/` (poza gitem).
+
+## 1. Co pokazuje demo
+
+Dwie sceny (przyciski „Scena”, wybór zapamiętany w `localStorage` `kilwaterGeminiScena`, harness `?scena=skok|obok`).
+
+**Scena 1 „Skok gracza”.** Atlas (model z Blendera, partia modeli gry) skacze z planety na planetę w prawdziwym
+układzie z ziarna świata użytkownika: Ziemia → Mars → Jowisz → Saturn → Ziemia (ziarno 1: Ziemia → Mars 1,07 mln j.,
+~10 s; Mars → Jowisz 2,78 mln j., ~20 s, przelot nad Ziemią). Kamera 40° (K — z góry), bez obrotu kadru.
+Przebieg skoku:
+- ładowanie: 0,8 s, czas ładowania z gry;
+- kop: refrakcja zapada się do statku i domyka w chwili kopu, wir iskier w punkcie skoku stoi w 3D;
+- lot: klin kilwatera narasta od rufy, strugi;
+- wyjście: zwolnienie, wlot, hamowanie z rampy gry;
+- przylot: drobiny przylotu jak u NPC, zakończenie kilwatera;
+- ślizg.
+
+**Scena 2 „Przyloty i odloty obok”.** Atlas stoi za ringiem Ziemi. Obok przylatują i odlatują jednostki z Blendera:
+fregata TN, Bellator, flagowiec, frachtowiec, Reaver, Iron Skull (piraci na czerwono). Pętla daje zdarzenie co 3–4 s,
+co czwarte to „Fala 3”. Przyciski:
+- „Przylot teraz”, „Odlot teraz”, „Fala 3”;
+- „Kilwater: wł./wył.” (wył. = sam wygląd z gry);
+- „Flota 60 vs 60”, „Odlot floty”.
+
+Zoom kółkiem do kursora i przeciąganie kadru.
+
+**Ustawienia domyślne** (panel; wybory zapamiętane w `localStorage`, adres — dla harnessu):
+
+| Ustawienie | Domyślnie | Pamięć / adres |
+|---|---|---|
+| Kilwater — szerokość fali | 0,5 (przyciski: wzór / 0,7 / 0,5 / 0,35) | `kilwaterGeminiSzerokosc`, `?szer=` |
+| Narastanie od statku | wł. | `kilwaterGeminiNarastanie`, `?narastanie=0` |
+| Kilwater — zakończenie (hamowanie) | **Osiadanie** (Łagodna fala, Fala Gemini) | `kilwaterGeminiKoniec`, `?koniec=` |
+| Ładowanie — łącz efekty | 3 · fala dziobowa w miejscu + 4 · korytarz kursu | `kilwaterGeminiLadowanie`, `?ladowanie=0011…` |
+| Kop — chwila skoku | refrakcja do wewnątrz wł., pierścień Gemini na zewnątrz wył. | jak wyżej (bity 9–10) |
+| Wir odlotu | stojący 3D (płaski — wir gry) | `kilwaterGeminiWir`, `?wir=plaski` |
+| Wejście i wyjście z gry (scena 1) | wł. | `?gra=0` |
+| Kamera | pochylona 40° (K — z góry) | — |
+
+Użytkownik napisał o efektach ładowania 1 + 2 (wgniecenie, zasysanie): „1 + 2 jest fajne”. Domyślne w kodzie zostały
+3 + 4. Zrzuty zakończeń z 2026-12-08 (`kn1`) są zrobione z 1 + 2 + 4 i refrakcją kopu.
+
+## 2. Decyzje użytkownika (z jego słowami)
+
+- **2026-12-04 — nowy warp pod rzut izometryczny.** „Przeszedłem na 3D rzut izometryczny. Potrzebuję nowy efekt
+  warp. Myślę, że izometria jest OK i nie trzeba obracać kamery jak obecnie w warp i hipercruise”. Potem: „tamten warp
+  (tamte demo) jest nieaktualny i pod rzut 2D, a teraz jest izometria”. To dotyczy:
+  - soczewki świata (`worldLens.js`), „Nurtu”, boków kadru W1–W3, `warpSW.js`;
+  - obrotu kadru i kamery skoku w rigu;
+  - dem `warp-ped`, `warp-webgpu`.
+
+  Te rzeczy nie są wzorem wyglądu, układu ani kodu. Wyjątek: demo z wyboru użytkownika woła części efektów gry z
+  `WarpNurt` (sekcja 4).
+- **2026-12-04 — wygląd z Gemini, nie z Opusa.** „Żaden Opus mi się nie spodobał. Wszystkie 4 jak dla mnie zawiodły.
+  Gemini pod względem grafiki wymiata, ale spartaczył trochę kod”. Kierunek potwierdzony przez użytkownika: demo
+  na silniku gry, z prawdziwym Atlasem, planetami i niebem, przylotem i odlotem z kodu gry, a wygląd z prototypu 1:1.
+- **2026-12-05 — szerokość i narastanie.** „Fala kilwater ogólnie jest za szeroka — zdecydowanie za szeroka”. „Trzeba
+  ją dopracować tak, żeby nie była zero-jedynkowa: teraz masz tak, że nagle pojawia się cały klin”. Zrobione:
+  - szerokość 0,5 wzoru;
+  - klin rośnie od rufy wstecz, z końcem w ośrodku;
+  - fala doganiająca rośnie od wierzchołka.
+
+  Potem: „przylot statku jeszcze robi za szeroką falę”. Zrobione: przy 0,5 fala nie poszerza się, a jej czoło jest
+  ścieśnione.
+- **2026-12-05 — ładowanie.** „Ogromne kółko — Gemini, nie z gry — zdecydowanie za duże; na razie pomniejsz”.
+  Pierścienie ładowania Gemini mają × 0,5. „Dodaj wszystkie 7 propozycji, checkboxy, żebym mógł łączyć efekty” —
+  stąd panel „Ładowanie — łącz efekty”.
+- **2026-12-05 — świat gry bez manipulacji.** „Powiększanie / pomniejszanie wygląda sztucznie. Nie manipulujmy światem
+  gry — niech będą tak, jak są w grze, bez zmian — naturalnie będziemy nad nimi przelatywać, jeśli są po drodze”.
+  W demie planety i ringi stoją w prawdziwych miejscach i wielkościach, a lot idzie planem skoku gry.
+- **2026-12-06 — kadr.** „Przyloty dzieją się czasem za daleko od statku, nie mogę objąć efektu”. Zrobione: zoom
+  i przesuwanie kadru.
+- **2026-12-06 — zasysanie i kop.** „1 + 2 jest fajne, ale zasysanie środka zdecydowanie za duże — duże jednostki mają
+  zasysanie na cały ekran”, „widoczny kwadrat — jakby ścięte”. O okręgu po naładowaniu: „średnio mi się podoba;
+  zamiast okręgu może refrakcja, ale nie na zewnątrz, tylko do wewnątrz”. Zrobione:
+  - zasysanie gaśnie do zera przed brzegiem;
+  - każdy efekt ma prostokąt rysunku wg swojego zasięgu;
+  - kop to pierścień samej refrakcji, który zapada się do statku w ostatnich 0,5 s ładowania.
+- **2026-12-06 — drobiny gracza.** „W skoku gracza nie ma wiru iskier i tej końcowej linii na przylocie do miejsca,
+  którą mają NPC; nie widzę też wiru na odlocie”. Gracz dostał drobiny tymi samymi recepturami co NPC.
+- **2026-12-06 — korytarz i wir.** Trzy uwagi:
+  - „Korytarz kursu niech leci do wiru, nie za wir”;
+  - o strugach w ładowaniu: „nie chcę tego objętościowego efektu, niech się po prostu pojawia w linii”;
+  - „wir jest płaski — przystosowany do kamery gry — postaw go tak, żeby wlatywać w jego środek w 3D”.
+- **2026-12-06 — skala.** „LOD i stresstest — co jak przywołamy flotę 60 statków vs 60 statków”. Zrobione: partia
+  tafli jednostek, LOD, scenariusz floty (sekcja 6).
+- **2026-12-08 — zakończenie.** „Musimy zmienić jeszcze »lecenie« efektu kilwater — jak się skończy efekt, to mocno
+  »leci« do przodu. Jest to zbyt agresywne — przebudować to jakoś i można wgrywać do gry”. Zrobione: trzy zakończenia
+  (sekcja 3.6), domyślne „Osiadanie”.
+- **Zasady oceny** (z uwag 12-05 i 12-06):
+  - efekt nie jest zero-jedynkowy;
+  - szerokość ocenia się w całym przebiegu, także fal wtórnych;
+  - zasięg ocenia się na największej jednostce i wygasza do zera przed brzegiem prostokąta rysunku;
+  - zamiast rysowanych okręgów — sama refrakcja;
+  - efekt, który ma być widać, nie przypada na błysk.
+
+## 3. Pliki dema i ich role
+
+| Plik | Rola |
+|---|---|
+| `dema/warp-kilwater-gemini.html` | strona, panel, style |
+| `dema/warp-kilwater-gemini/scena.js` | scena (opis poniżej tabeli) |
+| `…/gemini.js` | automat faz wzoru Gemini: DRYF, ŁADOWANIE, ZRYW (kop), LOT, HAMOWANIE, WYJŚCIE; fala doganiająca (prędkość, przesunięcie — `overtakeSpeedK`, `overtakeCap`); ładowanie w pętli |
+| `…/kilwaterTSL.js` | cały TSL efektu (opis poniżej tabeli) |
+| `…/ksztalt.js` | opcje, stałe i czyste funkcje: szerokość, narastanie, lista efektów ładowania (bity), kop (`IMPLOZJA`), wir, zakończenia (`KONCE`, `OSIADANIE`, `LAGODNA`, `settleState`, `gentleFade`), pamięć i adres |
+| `…/wejscieGry.js` | `GameWarpLink` — sprzęg z warpem gry (opis poniżej tabeli) |
+| `…/przyloty.js` | `UnitTraffic` — scena 2 (opis poniżej tabeli) |
+| `…/wir3d.js` | `Vortex3D` — wir odlotu stojący w poprzek kursu: rekordy wiru gry zamienione na lejek ze spiralą, smuga w px z rzutu kamery passa, pula 64, LOD drobin z promienia na ekranie |
+| `…/swiat.js` | `RealTravel` — lot przez prawdziwy świat planem skoku gry (`planWarpCruise`, zwolnienia przy ciałach, strefy, rampa wyjścia, skok bez celu) |
+| `…/planety.js` | układ z ziarna świata, trasy postojów; dawna krzywa Gemini planet tylko pod `?planety=gemini` (A/B) |
+
+**`scena.js`:**
+- Core3D, niebo i planety gry, ringi „Halo”, Atlas przez `ProxyModelFrame`;
+- automat, krok `Core3D.addFxStep('kilwater Gemini')`;
+- panel, kamera użytkownika;
+- harness `window.__demo`.
+
+**`kilwaterTSL.js`** (cały TSL efektu):
+- tafla gracza (pełnoekranowa płaszczyzna pod statkiem: wysokość, refrakcja tła, odcień, połysk, piana) i warstwy strug;
+- tafla jednostki i jej PARTIA: `createUnitWakeBatch` — jeden rysunek, 14 vec4 na jednostkę w `uniformArray`, 144 sloty, `packUnitSlot`;
+- efekty ładowania 1–6, kop (D — pierścień Gemini, D2 — refrakcja do wewnątrz), osiadanie (D3 — podniesienie z samej refrakcji);
+- kopia tła pod taflą (`createBgCopyTexture`, `bgCopyNode`).
+
+**`wejscieGry.js`** (`GameWarpLink` — sprzęg z warpem gry):
+- `WarpNurt` gry z rekordem skoku jak `window.warp`;
+- rampa wyjścia i ślizg z gry, wstrząsy z gry;
+- puste kroki starego warpa (sekcja 4);
+- drobiny przylotu i odlotu gracza (`_planArrival`, `_arrivalUpdate`, `_arrivalSparks`, wir zbierania);
+- wir 3D, większe pule (`BIG_POOLS`).
+
+**`przyloty.js`** (`UnitTraffic` — scena 2):
+- rejestr ruchu warpa gry (`createWarpTraffic`: przylot `planArrival` + `attach`, odlot `depart`);
+- modele, automat kilwatera jednostki (`_gemini`, `_settle`, `_overtake`), prostokąty rysunku (`_placePlane`);
+- partia z LOD i cullingiem (`_commitBatch`);
+- flota (`fleet`, `_fleetLayout`, `departAll`), stan dla harnessu (`info`).
+
+### 3.1 Z kodu gry (wołane, nie odwzorowane)
+
+- **Render:**
+  - Core3D: passy, post, rozgrzewka, `addFxStep`, `addPassHook`;
+  - niebo i planety (`planet3d.assets.js`), ringi (`HaloRingWorld`, `HaloRingGame`, `warpLensAnchorSlot` do miejsca
+    obrazu ringu);
+  - modele i LOD (`shipModels3DGame.js`: `prepareShipModels3D`, `warmupProxyModels3D`, `setShipGlbLodMode`;
+    `ProxyModelFrame`; `shipGlb.js`).
+- **Efekty warpa:** `WarpNurt` z `WarpPlayerFx` i wyglądem „jak w Gwiezdnych Wojnach” (`warpSW.js`) — smuga kopu,
+  błysk i blask dziobu, smuga przylotu. Do tego `WarpFrame` / `WARP_FRAME_CAPS`, `GlowSprites`, `WarpSparks`,
+  receptury drobin `sparkRecipes.js`, `palette.js`.
+- **Ruch i plan skoku** (`src/game/warpDrive.js`):
+  - `createWarpExitRamp`, `sampleWarpExitRamp`, `WARP_EXIT_MOMENTUM`, `warpExitMomentum`;
+  - `createWarpDeparture`, `warpSizeScale`, `sampleWarpRush`, `planWarpCruise` i reszta planu skoku.
+- **Rejestr i wstrząsy:** rejestr `createWarpTraffic` (`src/game/warpTraffic.js`); wstrząsy `stepWarpShakes`
+  (`warpShakes.js`) i obraz wstrząsu z `cameraRig.js`.
+- **Dane:** `driveModes.js`, `shipFlightSpecs.js`, `systemMap.js`, `starSystems.js`, `asteroidTypes.js`, `ringScale.js`,
+  ziarno z zapisu gracza (`playerSave.js`), `SimClock`.
+
+### 3.2 Nowe (tylko w demie)
+
+- Tafla kilwatera i strugi (przekład prototypu Gemini) z kształtem: szerokość, narastanie, zakończenia.
+- Automat faz Gemini spięty z warpem gry: ładowanie = `warp.chargeTime` gry (0,8 s), kop Gemini = kop gry,
+  faza WYJŚCIE = zwolnienie i wlot rampy, HAMOWANIE od `tBrake` rampy.
+- Kilwater jednostek: automat na osi przylotu i odlotu z rejestru gry, partia z LOD.
+- Efekty ładowania 1–6, kop „refrakcja do wewnątrz”.
+- Drobiny gracza (gra rysuje je tylko NPC), wir 3D, scenariusz floty.
+
+### 3.3 Uproszczenia względem gry
+
+- **Statek gracza nie jest encją gry.** Atlas to model z partii gry w pozie z automatu wzoru i lotu przez świat.
+  Brakuje:
+  - modelu lotu, kadłuba na belkach i HUD-u;
+  - mgły wojny, maskowania i zasilania;
+  - plazmy silników (MAIN, SIDE, plazma WARP na dyszach);
+  - świateł pozycyjnych.
+- **Cienie.** Maska cienia słońca jest wyłączona (`Core3D.perfToggles.shadowShafts = false` — smuga cienia obrazu
+  planety szła na kadłub). Nie ma długiego cienia okrętu, który rysuje gra.
+- **Ślizg.** Ślizg po przylocie jednostki jest uproszczony: z pędem wyjścia gry (`warpExitMomentum`) zwalnia do zera
+  wzdłuż kursu, bez modelu lotu NPC. Fregata ślizga się ~18 długości kadłuba (2862 j.), flagowiec ~1. Gracz ślizga
+  się jak w grze (`startPlayerWarpSlide`: decel × `slideDecelMul` do prędkości bojowej).
+- **Napęd.** Scena 1 leci napędem warp Atlasa z tabeli (`playerHullDrives('atlas').warp` — Mk II). Napęd
+  `warp_mk1` (`LINK.drive`) to tylko zapas bez lotu przez świat (`?planety=gemini`).
+- **Kamera.**
+  - Kadr stały: 96 j. wzoru na szerokość, Atlas ~5% szerokości, czyli ~9% wysokości przy 16:9.
+  - Bez kamery skoku gry: oddalenia przy kopie, ujednoliconego zoomu i kadru przylotu K1.
+  - Bez obrotu kadru.
+  - Tafla i strugi gracza są wokół środka kadru (początku układu wzoru), statek wychyla się `camLagAlong` wzoru.
+- **Lista planet.** `window.planets = []`: maska gwiazd tła wokół tarcz nie pokrywała się z tarczą w rzucie ortho.
+- **Pule i rejestr** (scena 2): pule `WarpNurt` są większe (`BIG_POOLS`), rejestr ruchu warpa ma 160 (gra: 48).
+- **Refrakcja tafli.** Idzie z kopii celu sceny w chwili rysunku: `viewportTexture` do własnej `FramebufferTexture`
+  HalfFloat, uzbrojonej hakiem passa `ortho`. Wymaga `Core3D.msaaResolveOnce = false` — rozwiązanie MSAA w każdym
+  passie. To nie jest ścieżka gry (sekcja 7.4).
+- **Bez workera renderu.** Core3D działa na wątku strony; demo nie ma migawki ani strumienia rozkazów.
+
+### 3.4 Partia i LOD jednostek
+
+- **Partia.** Jeden rysunek na wszystkie tafle jednostek (`Mesh` z `InstancedBufferGeometry`, sloty w
+  `uniformArray`); `?partia=0` daje dawne osobne tafle (A/B).
+- **LOD** (`przyloty.js`: `UNIT_LOD`) zależy od długości kadłuba w px:
+  - tafla poza kadrem — bez instancji;
+  - kadłub ≥ 40 px — gradient z trzech próbek tylko tam, gdzie tafla ma treść (wartość + spadek z pochodnych ≥ 0,002),
+    reszta prostokąta liczona tanio;
+  - kadłub < 40 px — gradient z pochodnych ekranu (jedna próbka);
+  - kadłub < 4 px — bez tafli.
+- **Dlaczego próg 40 px.** Tani gradient przy kadłubie ~100 px dawał schodki wzdłuż ramion.
+- **Harness:** `setLod('auto' | 'full' | 'cheap')`, `stats().lod`.
+
+### 3.5 Kop i ładowanie
+
+- **Kop.** Refrakcja do wewnątrz to osobny kanał wysokości `totalHr`: działa tylko na przesunięcie UV i widoczność,
+  odcień i połysk liczą się z kanału tafli. Pierścień ugięcia z promienia 11 j. wzoru zapada się do środka statku
+  w ostatnich 0,5 s ładowania i domyka się w chwili kopu, pod błyskiem kopu. Czas względem kopu (`uKickT`, przed kopem
+  ujemny) liczy się tak:
+  - gracz: czas fazy ładowania − jej długość;
+  - jednostka: `t − tDive`.
+- **Korytarz kursu** (efekt 4) rośnie od dziobu do środka wiru odlotu (`uVortexS`) i w nim gaśnie.
+
+### 3.6 Zakończenia kilwatera przy hamowaniu (2026-12-08)
+
+Przyciski „Kilwater — zakończenie (hamowanie)”. Działają u gracza i u jednostek, w obu scenach i we flocie.
+
+- **Osiadanie (domyślne).** Nic nie leci do przodu.
+  - Klin zostaje w ośrodku: wierzchołek zakotwiczony w świecie w chwili hamowania (`uWakeShift`), statek wysuwa się
+    z niego o drogę hamowania i ślizgu.
+  - Ramiona lekko się rozluźniają: ścieśnienie smugi 10 → 3, dalej węższe niż klin w locie.
+  - Żyłki gasną w 0,7 s (`uWakeDetail`), przed jasnością.
+  - Ślad wraca od dalekiego końca do rufy w 1,3 s, jasność trzyma się 1,0 s i schodzi do zera w 0,5 s.
+  - Przez kadłub przechodzi jedno podniesienie z SAMEJ refrakcji (`uSettle`) od rufy do 0,6 długości kadłuba przed
+    dziobem, w 0,35 s błysku hamowania gry.
+  - Stałe: `OSIADANIE` w `ksztalt.js`.
+- **Łagodna fala.** Fala doganiająca wzoru:
+  - wolniejsza: × 0,3;
+  - kończy się najdalej przy przesunięciu 8,3 j. wzoru, czyli czoło ~1,5 długości kadłuba przed dziobem;
+  - amplituda i światło maleją z drogą do zera przed tym miejscem (`gentleFade`).
+- **Fala Gemini.** Stan sprzed zmiany: fala odrywa się przy hamowaniu i leci ~60 j. wzoru przed dziób (12 długości
+  kadłuba).
+
+Zrzuty i GIF-y: `.tmp/warp-kilwater-gemini/kn1/`, `gif/koniec-*.gif`, `gif/koniec-*-arkusz.jpg`.
+
+## 4. Stary warp w demie: co wyłączone, co zostało
+
+`GameWarpLink.init` podmienia kroki `WarpNurt`. W grze te kroki trzeba wyłączyć albo usunąć razem ze starym warpem.
+
+| Krok `WarpNurt` | W demie | Co to jest w grze |
+|---|---|---|
+| `_commitWorldLens` | pusty | soczewka świata „podniesiony świat” (O1, `worldLens.js`) |
+| `_commitStars` | pusty | smugi gwiazd skoku |
+| `_commitSky` | pusty | zgięcie tła, soczewka bańki na mgławicy |
+| `_commitEdge` | pusty | boki kadru W1–W3 |
+| `_commitWaves` | tylko przy `allowWaves()` | fale refrakcji gry: kop w punkcie skoku, mała fala przed dziobem przy hamowaniu |
+| `_commitSprites` | błysk kopu gry gracza zdjęty | błysk kopu przy rufie (R · 0,5) |
+| `_commitSparks` | dokłada drobiny gracza, wiry zamienia na wir 3D | drobiny NPC |
+
+Uwagi do tabeli:
+- `_commitWaves`: w demie fale gry zastępuje tafla (kop, zakończenie). Wracają tylko w scenie 2, gdy kilwater
+  jednostek jest wyłączony.
+- `_commitSprites`: z dwóch błysków kopu zostaje większy, Gemini (wokół statku). Przy hamowaniu zostaje błysk
+  i blask dziobu gry.
+
+Zostaje z gry: smuga kopu i przylotu (`warpSW.js`), błysk i blask dziobu przy hamowaniu, drobiny (`sparkRecipes.js`),
+rampa wyjścia, ślizg, wstrząsy. Ośrodek drobin w skoku gracza i tak śpi. Obrotu kadru i kamery skoku z rigu demo nie
+woła.
+
+## 5. Koszt GPU (5120 × 1440, RTX 5080)
+
+Metoda: pętla rAF, tylko nowe próbki `Core3D.gpuFrameSamples` po 0,8 s ustalenia, mediany. Strażnik:
+- gra użytkownika — przebieg się nie zaczyna;
+- cudzy harness przed startem — czekanie;
+- cudzy harness w trakcie — przebieg od nowa.
+
+Liczby to cała klatka dema: niebo, planety, model, tafle, drobiny.
+
+**Scena 1 (gracz):**
+
+| Chwila | ms |
+|---|---|
+| dryf | 0,6 |
+| lot (etap 1) | 1,8 |
+| hamowanie (etap 1) | 2,9 |
+| lot przez świat, przelot nad Ziemią | 4,0 (p90 5,3) |
+| postój | 1,3 |
+| pusty lot | 1,3 |
+| ładowanie 3 + 4 | ~1,3 |
+| ładowanie, wszystkie efekty | 1,5–2,3 |
+
+**Scena 2 (jednostki), sprzed zakończeń:**
+- baza ~1,55 ms, jedna jednostka ~1,7 ms;
+- fala 3 w szczycie 2,77 ms (po zwężeniu prostokątów; wcześniej 4,34).
+
+**Flota 60 vs 60, sprzed zakończeń** (zakończenie Gemini; „bez tafli” = tafle wyłączone, sama reszta klatki):
+
+| Chwila | osobne tafle | partia, LOD auto | bez tafli |
+|---|---|---|---|
+| kadr floty, szczyt (38 kilwaterów) | 2,05 | 1,84 | 1,53 |
+| zbliżenie 1,6, szczyt | 1,57 | 1,34 | 0,86 |
+| zbliżenie 1,6, przylot dużych (17 klinów w kadrze) | 10,4 (87 kl./s) | 6,4 (136 kl./s) | 1,15 |
+| odlot, kopy | 5,12 | 2,80 | 1,15 |
+| odlot, późne | 6,17 | 3,78 | 1,18 |
+
+W tej samej ciężkiej chwili (przylot dużych) inne warianty LOD dały:
+- partia, pełny gradient — 10,7 ms;
+- partia, tani gradient — 4,6 ms, ze schodkami.
+
+**CPU klatki (1080p, 38 kilwaterów):**
+- osobne tafle: +0,25 ms;
+- partia: ~0;
+- krok sceny dla 120 okrętów: 0,09 ms.
+
+Wszędzie 0 pipeline'ów kompilowanych w klatce i 0 błędów.
+
+**Zakończenia (2026-12-08).** Fala 3 i flota z „Osiadaniem”, dla porównania z dawnym zakończeniem Gemini:
+
+<!-- POMIAR-ZAKONCZEN -->
+
+### Co odchudzić pod 240 Hz
+
+Budżet klatki przy 240 Hz to 4,17 ms na wszystko. Najdroższe miejsca efektu:
+1. **Tafla gracza.** To płaszczyzna na cały kadr: na każdy piksel trzy wyliczenia pola wysokości (gradient z różnic)
+   i wszystkie efekty ładowania pod uniformami. Lot to 1,8 ms całej klatki dema, hamowanie 2,9 ms. Możliwości:
+   - prostokąt wokół klina jak u jednostek;
+   - gradient z pochodnych tam, gdzie tafla nie ma treści (jak „auto” jednostek);
+   - efekty ładowania za gałęzią z uniformu wyboru zamiast mnożenia przez wagę.
+2. **Kopia tła i rozwiązanie MSAA w każdym passie** (`msaaResolveOnce = false`). Ten koszt znika przy refrakcji przez
+   warstwę DIST (sekcja 7.4). W demie nie był mierzony osobno.
+3. **Wiele dużych klinów w zbliżeniu** (17 dużych okrętów w kadrze: 6,4 ms). Możliwości:
+   - górny limit slotów z pełnym gradientem (najbliższe / największe), reszta tanio;
+   - niższy próg `UNIT_LOD.full`, o ile schodki nie wrócą;
+   - prostokąty dopasowane do fazy: osiadanie nie potrzebuje miejsca przed dziobem.
+4. **Wir 3D:** pula 64, LOD drobin z promienia na ekranie. Przy kolumnie wirów floty koszt nie był mierzony osobno.
+
+## 6. Flota 60 vs 60 i pule gry
+
+Scenariusz: Terra Nova z lewej (36 fregat, 16 Bellatorów, 7 frachtowców, flagowiec), piraci z prawej (44 Reavery,
+16 Iron Skulli). Szyk liniami od czoła, plan floty gry `planFleetArrival` (zwiastuny razem, wyrzuty od najmniejszego
+co 0,18 s). Przyloty rozkładają się na ~11,5 s, kilwaterów naraz jest do ~38.
+
+Pule gry nie starczają:
+
+| Pula | W szczycie | Limit gry |
+|---|---|---|
+| rekordy drobin | 136 | `WarpFrame` sparks 128 |
+| błyski | 123 | 64 |
+| rejestr `warpTraffic` | 120 okrętów | `WARP_TRAFFIC_CAP` 48 |
+
+Efekty ponad pulę przepadają bez śladu. Demo podmienia pule sceny 2 (`BIG_POOLS`):
+- klatka: 384 drobin, 160 smug, 220 błysków, 64 blasków, 64 fal;
+- duszki: 640;
+- blok drobin: 384 × 10 vec4.
+
+## 7. Miejsca w grze do zmiany
+
+### 7.1 Skok gracza
+- **Automat warpa** zostaje: `index.html`, blok warpa gracza (`engageWarp`, `exitWarp`, `startPlayerWarpSlide`,
+  `warp.exitRamp`, `warp.route`). Nowy efekt czyta jego stan. Sprzęg dema (`GameWarpLink.step`, `gemini.js` z
+  `G.game`) pokazuje mapowanie:
+  - `charging` (z `chargeTime`) → ładowanie;
+  - kop → zryw, `active` → lot;
+  - rampa (zwolnienie, wlot) → wyjście;
+  - `tBrake` rampy → hamowanie;
+  - ślizg.
+- **Moduł efektu:** nowy moduł w `src/3d/warp/` (tafla, strugi, partia jednostek, wir 3D) jako krok `Core3D.addFxStep`.
+  - Zegar: `Core3D.frameNowMs()` dla animacji, czas gry przez przyrost zegara strony (AGENTS.md, „Haki przekrojowe”).
+  - Poza statku z `RenderWorld.playerPose` (poza renderu), nie z encji.
+  - Tafla trzyma się statku, nie środka kadru: w grze rig przesuwa statek z wyprzedzeniem.
+- **`src/3d/warp/warpNurt.js`:**
+  - kroki starego warpa (sekcja 4) poza nowym warpem;
+  - `_commitWaves` zastępuje tafla;
+  - filtr błysku kopu gracza (`_commitSprites`) — wielkość błysku kopu to sprawa otwarta (sekcja 8).
+- **`src/3d/warp/player.js` (`WarpPlayerFx`).** Dochodzą drobiny gracza, które demo liczy w `wejscieGry.js`:
+  - oś przylotu z rampy wyjścia (`_planArrival`, `rampRemaining`);
+  - nić zwiastuna (`LINK.heraldRise` 0,45 s, `heraldGain` 1,4), ślad wlotu, snop hamowania;
+  - wir zbierania w punkcie skoku (`createWarpDeparture`, 4,5 L przed środkiem kadłuba).
+- **Soczewka świata.** Gdy nowy warp ją zastąpi (użytkownik: „nie manipulujmy światem gry”):
+  - `stepPlayerWarpLensPhase`, pola `WARP_LENS_*` migawki, `worldLens.js`;
+  - rejestr kotwic `WARP_LENS_ANCHORS` — hak w AGENTS.md („Nowa rzecz świata w 3D → … rejestr kotwic soczewki”)
+    i reguły `warp`, `warp-efekty`, `ring-halo` do przepisania razem z nim.
+
+### 7.2 Kamera
+- **Bez obrotu kadru w warpie i hipercruisie** — decyzja użytkownika z 2026-12-04. Miejsca:
+  - `cameraFrameRoll()` / `updateCameraHyperRoll` (`index.html`, blok kopu warpa);
+  - `stepCameraRigRoll` (`src/game/cameraRig.js`);
+  - opcja „Kamera w hipercruisie i warpie” (`OPTIONS.cameraHyperRoll`, domyślnie `'up'`), adres `?hcKamera=`.
+
+  Przy obrocie 0 rzuty HUD-u i moduły dają te same liczby co bez obrotu (reguła `core3d`, OBRÓT KADRU).
+- **Reszta kamery skoku** (oddalenie × `warpZoomOut`, ujednolicony zoom `warpJumpFrame`, kadr przylotu K1 z podłogą
+  zoomu) jest w rigu gry. Demo ma kadr stały, więc kilwater nie był oglądany z tą kamerą.
+
+### 7.3 Jednostki (przyloty i odloty NPC)
+- **Automat kilwatera jednostki** (w demie `UnitTraffic._gemini`) to czysty obraz z osi rekordu rejestru i pozy encji:
+  - przylot: `tAppear`, `tBrake`, `tStop`, `x / y` — koniec hamowania, `ex / ey` — koniec ślizgu, `slide`, kurs,
+    `hullLength / hullWidth`, `pirate`;
+  - odlot: `t0`, `tDive`, `tIn`, `tGone`, punkt skoku `cx / cy`.
+
+  Poza encji z `bridgeRenderPose`.
+- **Pliki gry:**
+  - `src/game/warpTraffic.js` — rejestr, `WARP_TRAFFIC_CAP` 48 (sekcja 6);
+  - `src/3d/warp/arrivals.js` — drobiny, błyski, rekordy wiru → `Vortex3D`;
+  - `src/3d/warp/warpTrafficCommands.js` — dekoder rekordów WARP strumienia rozkazów.
+- **Pule** `WarpFrame` (`WARP_FRAME_CAPS`), `GlowSprites`, `WarpSparks`: większe albo z priorytetem (najbliższe,
+  największe).
+- **Mgła wojny i maskowanie.** Kilwater jednostki ukrytej mgłą albo maskowaniem gaśnie razem z nią: `SensorSystem.hides`,
+  `cloakVisAtWorld` / `entityCloakVisAt`. W demie tego nie ma.
+
+### 7.4 Refrakcja w grze
+- Demo kopiuje cel sceny w środku passa świata. Reguła `core3d` mówi: refrakcja przez `Core3D.fxDistortion()` albo
+  warstwę DIST (`FX_DISTORT_LAYER`), nie własne cele i passy.
+- Droga w grze — rozdzielić taflę na dwie części:
+  - przesunięcie UV (gradient wysokości, kop, osiadanie) → siatka na warstwie DIST: przesunięcie w px do
+    `Core3D.distortionTarget`, zgłoszenie `Core3D.setDistortLayerActive(true)` z kroku `Core3D.fx`;
+  - światło (odcień, połysk, piana, żyłki) → siatka addytywna w passie gry.
+- Warunki:
+  - przesunięcie nie może ruszać pikseli kadłuba — pass DIST ma głębię sceny, sprawdzić test głębi na modelach;
+  - przy pochyleniu przesunięcia DIST są w osiach ekranu × cos (reguła `webgpu-tsl`, „KAMERA POCHYLONA a efekty”, punkt 5).
+- Bez kopii tła znika potrzeba `msaaResolveOnce = false`.
+
+### 7.5 Worker renderu
+- **Migawka** niesie już warp gracza (`src/render/warpWorldMirror.js`, pola `WARP_*` w `snapshotLayout.js`):
+  - stan, ładowanie, czas ładowania, kurs;
+  - zegar kopu (`WARP_KICK_SIM`), zegar efektu (`WARP_FX_CLOCK`);
+  - rampa wyjścia (wszystkie pola), ślizg.
+- **Ruch warpa NPC** idzie rekordami `WARP_BEGIN / ATTACH / END / CLEAR` i lustrem bloku WARP. Sprawdzić, czy lustro
+  ma wszystkie pola osi z 7.3 (`slide`, `ex / ey`, punkt skoku odlotu).
+- **Ustawienia** efektu (szerokość, zakończenie, efekty ładowania, wir) przez `RenderWorld.options` / `config`,
+  nie `localStorage` modułu.
+- **Sprawdzenie:** obraz w trybie `off` i `worker` taki sam (`--query renderWorker=1`).
+
+### 7.6 Rozgrzewka
+- Rozgrzewają się: tafla gracza, dwie warstwy strug, partia jednostek, siatka wiru 3D. Każde przez
+  `Core3D.warmup.add({ name, objects, phase: 'loading' })`; partia jako siatka instancjonowana.
+- W demie są wpisy `kilwater Gemini: wir 3D` i `units.warmupMeshes()`. Uniformy zostają przy zerach do końca
+  rozgrzewki (pułapka 46).
+- Sprawdzenie: `node scripts/webgpu/start-sync-gra.mjs --query renderWorker=1` — 0 pipeline'ów synchronicznych.
+
+## 8. Znane błędy i rzeczy niesprawdzone
+
+**Znane:**
+- **Wir 3D przy kursie w bok ekranu.** Widać go z boku jako pionową kreskę. Kolumna 12 wirów w odlocie floty TN
+  wygląda jak poszarpana ściana (`.tmp/warp-kilwater-gemini/fg/arkusz-odlot.jpg`).
+- **Błysk kopu Gemini u dużych jednostek** zalewa kadr na ~0,3 s.
+- **Fregata w osiadaniu.** Ślizga się ~18 długości kadłuba, więc ślad zostaje daleko za nią jako krótka kreska
+  (`gif/koniec-fregata.gif`). To skutek pędu wyjścia gry, nie efektu.
+- **Pule i rejestr gry** za małe dla floty 120 okrętów (sekcja 6).
+- **Ciężkie chwile** (zbliżenie na przylot dużych okrętów) przekraczają budżet 240 Hz.
+
+**Niesprawdzone:**
+- tryb workera;
+- podzielony ekran, kamery 3D (`View3D`);
+- mgła wojny i maskowanie przy kilwaterze;
+- pauza;
+- HUD gry nad taflą;
+- kamera skoku gry (oddalenie, K1);
+- hipercruise (osobny efekt, reguła `hipercruise`);
+- długie granie w zwykłej przeglądarce;
+- koszt GPU sceny 1 z nowymi zakończeniami (mierzona scena 2).
+
+Zakończenia dotyczą tylko hamowania; klin odlotu się nie zmienił.
+
+## 9. Narzędzia dema (`.tmp/warp-kilwater-gemini/`, poza gitem)
+
+Wszystkie skrypty: własny Vite na porcie 5251 (`--strictPort`), Chrome z `--mute-audio`. Przed przeglądarką czekają
+na ciszę (`sondaGpuWorkera.mjs`: `gryUzytkownika`, `obceProcesy`) i na plik `PAUZA`.
+
+| Skrypt | Co robi |
+|---|---|
+| `zrzuty.mjs` | serie i pary zrzutów |
+| `koniec-proba.mjs`, `koniec-mala.mjs`, `koniec-gif.py` | klatki, GIF-y i arkusze zakończeń |
+| `flota-pomiar2.mjs`, `flota-ciezki.mjs`, `flota-odlot-pomiar.mjs`, `koniec-gpu.mjs` | GPU sceny 2 |
+| `gpu-przelot.mjs` | GPU sceny 1 |
+| `flota-cpu.mjs` | CPU klatki |
+| `flota-sonda.mjs` | liczniki pul |
+| `sonda-nic.mjs`, `sonda-wir.mjs` | rekordy drobin i wiru |
+
+Wzór gry do porównań: `gra-zrzuty.mjs`, `gra-npc.mjs`.

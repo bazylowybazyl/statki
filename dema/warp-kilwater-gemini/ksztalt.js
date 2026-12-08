@@ -42,6 +42,7 @@ export const KSZTALT = Object.freeze({
 });
 
 const KEY_V = 'kilwaterGeminiWir';
+const KEY_K = 'kilwaterGeminiKoniec';
 const KEY_W = 'kilwaterGeminiSzerokosc';
 const KEY_G = 'kilwaterGeminiNarastanie';
 const KEY_L = 'kilwaterGeminiLadowanie';
@@ -97,18 +98,21 @@ export const IMPLOZJA = Object.freeze({ time: 0.5, reach: 20 });
 /** Opcje kilwatera: adres (?szer=, ?narastanie=0, ?ladowanie=01… — harness) przed pamięcią przeglądarki, potem domyślne. */
 export function loadKilwaterOpts(params, storage) {
   // wir3d — wir odlotu stojący w 3D (wir3d.js; uwaga użytkownika 2026-12-06), false — płaski wir gry (`?wir=plaski`)
-  const o = { width: KSZTALT.width, grow: true, charge: {}, wir3d: true };
+  const o = { width: KSZTALT.width, grow: true, charge: {}, wir3d: true, konc: 'osiadanie' };
   for (const e of LADOWANIE) o.charge[e.id] = e.def;
   let w = Number(params.get('szer'));
   let g = params.get('narastanie');
   let l = params.get('ladowanie');
   let v = params.get('wir');
+  let kc = params.get('koniec');
   try {
     if (!(w > 0)) w = Number(storage.getItem(KEY_W));
     if (g == null) g = storage.getItem(KEY_G);
     if (l == null) l = storage.getItem(KEY_L);
     if (v == null) v = storage.getItem(KEY_V);
+    if (kc == null) kc = storage.getItem(KEY_K);
   } catch { /* bez pamięci */ }
+  if (kc != null) o.konc = ending(kc);
   if (v != null) o.wir3d = v !== 'plaski';
   if (w > 0 && w <= 1) o.width = w;
   if (g != null) o.grow = g !== '0';
@@ -122,6 +126,7 @@ export function saveKilwaterOpts(o, storage) {
     storage.setItem(KEY_G, o.grow ? '1' : '0');
     storage.setItem(KEY_L, chargeBits(o.charge));
     storage.setItem(KEY_V, o.wir3d === false ? 'plaski' : '3d');
+    storage.setItem(KEY_K, ending(o.konc));
   } catch { /* bez pamięci */ }
 }
 
@@ -145,3 +150,68 @@ export const overSpreadOf = (w) => Math.max(0, Math.min(1, (w - 0.5) / 0.5));
  * klina), 0,7 — pośrodku.
  */
 export const surgeNarrowOf = (w) => 1 + 0.8 * (1 - overSpreadOf(w));
+
+
+// ---------------------------------------------------------------------------
+// ZAKOŃCZENIE KILWATERA PRZY HAMOWANIU (uwaga użytkownika 2026-12-08: „musimy zmienić jeszcze »lecenie« efektu kilwater —
+// jak się skończy efekt, to mocno »leci« do przodu; jest to zbyt agresywne — przebudować to jakoś”). Fala doganiająca wzoru
+// (kilwaterTSL.js: B) odrywa się przy hamowaniu i leci przed dziób ~60 j. wzoru (12 długości kadłuba). Trzy zakończenia pod
+// przyciskami (gracz i jednostki, obie sceny, flota):
+//   • OSIADANIE (domyślne): nic nie wystrzeliwuje do przodu. Klin zostaje w ośrodku tam, gdzie leży (wierzchołek zakotwiczony
+//     w świecie w chwili hamowania — uWakeShift: statek wysuwa się z niego o swoją drogę hamowania i ślizgu), ramiona lekko się
+//     rozluźniają (ścieśnienie smugi 10 → 3 — dalej węższe niż klin w locie), żyłki gasną przed jasnością (uWakeDetail), ślad
+//     gaśnie od dalekiego końca ku statkowi (koniec klina — growEnd — wraca do rufy w retreatTime), jasność trzyma się do holdTime
+//     i schodzi do zera w fadeTime. Przez kadłub przechodzi jedno łagodne podniesienie z SAMEJ refrakcji (uSettle — bez
+//     świecącego czoła) od rufy do najwyżej 0,6 długości kadłuba przed dziobem, w czasie błysku hamowania gry (0,35 s) —
+//     przylot dalej jest jednym zdarzeniem;
+//   • ŁAGODNA FALA: fala doganiająca wzoru wolniej (× speedK) i najdalej `cap` przesunięcia (czoło ~1,5 długości kadłuba przed
+//     dziobem), amplituda i światło maleją z drogą do zera przy `cap`;
+//   • FALA GEMINI: stan sprzed zmiany, bit w bit.
+// ---------------------------------------------------------------------------
+export const KONCE = Object.freeze([
+  Object.freeze({ id: 'osiadanie', label: 'Osiadanie' }),
+  Object.freeze({ id: 'lagodna', label: 'Łagodna fala' }),
+  Object.freeze({ id: 'gemini', label: 'Fala Gemini' })
+]);
+export const OSIADANIE = Object.freeze({
+  relaxSqueeze: 3.0,      // ścieśnienie ramion po rozluźnieniu (smuga przy hamowaniu: 10; klin w locie: 1)
+  relaxTime: 1.0,
+  detailTime: 0.7,        // żyłki gasną w tym czasie (przed jasnością)
+  retreatTime: 1.3,       // daleki koniec śladu wraca do rufy
+  holdTime: 1.0,          // jasność pełna do …
+  fadeTime: 0.5,          // … i zero po kolejnych 0,5 s (ślad znika w 1,5 s)
+  bumpTime: 0.35,         // podniesienie z samej refrakcji: czas błysku hamowania gry (arrivals.js / player.js: 0,35 s)
+  bumpFrom: -2.6,         // od rufy (s względem środka okrętu wzoru [j. wzoru]; dziób 2,98) …
+  bumpTo: 6.0,            // … do 0,6 długości kadłuba przed dziobem (najwyżej 1 — uwaga użytkownika)
+  bumpAmp: 1.3
+});
+export const LAGODNA = Object.freeze({ speedK: 0.3, cap: 8.3 });   // czoło fali (przesunięcie + 2,2) ≤ dziób + 1,5 długości
+export const ending = (id) => (KONCE.some((k) => k.id === id) ? id : 'osiadanie');
+
+/**
+ * Stan osiadania τ s po początku hamowania: M — ścieśnienie smugi w chwili hamowania (1 — bez smugi), L0 — długość śladu
+ * za rufą w chwili hamowania [j. wzoru] (to, co widać). out: squeeze, strength, detail, growEnd, growSoft, bumpS, bumpA.
+ */
+export function settleState(tau, M, L0, out) {
+  const O = OSIADANIE;
+  const sm = (x) => { const t = x < 0 ? 0 : x > 1 ? 1 : x; return t * t * (3 - 2 * t); };
+  out.squeeze = M > O.relaxSqueeze ? M + (O.relaxSqueeze - M) * sm(tau / O.relaxTime) : M;
+  out.strength = 1 - sm((tau - O.holdTime) / O.fadeTime);
+  out.detail = 1 - sm(tau / O.detailTime);
+  const Lr = Math.max(0, L0) * (1 - sm(tau / O.retreatTime));
+  out.growEnd = growEndOf(Lr);
+  out.growSoft = growSoftOf(Lr);
+  const q = tau / O.bumpTime;
+  if (q >= 0 && q < 1) {
+    out.bumpS = O.bumpFrom + (O.bumpTo - O.bumpFrom) * (1 - (1 - q) * (1 - q));
+    out.bumpA = O.bumpAmp * Math.sin(Math.PI * q);
+  } else { out.bumpS = 0; out.bumpA = 0; }
+  out.active = tau < O.holdTime + O.fadeTime || out.bumpA > 0;
+  return out;
+}
+/** Łagodna fala: mnożnik amplitudy z drogi fali (przesunięcie od −1,5 do cap) — zero przy cap. */
+export function gentleFade(overOff) {
+  const u = (overOff + 1.5) / (LAGODNA.cap + 1.5);
+  const t = u < 0 ? 0 : u > 1 ? 1 : u;
+  return 1 - t * t * (3 - 2 * t);
+}

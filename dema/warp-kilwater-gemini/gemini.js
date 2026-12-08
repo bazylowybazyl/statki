@@ -194,8 +194,9 @@ export function updateSimulation(state, rawDt) {
     const brakeDecel = Math.pow(Math.max(0.0, 1.0 - pNorm * 2.4), 2.2);
     state.warpSpeed = state.game ? state.game.speedFrac() : 0.02 + 0.98 * brakeDecel;
     state.wakeStrength = Math.pow(Math.max(0.0, 1.0 - pNorm * 2.8), 2.0);
-    const waveVel = lerp(34.0, 11.0, pNorm);
-    state.overtakeOffset += waveVel * dt;
+    // zakończenie „Łagodna fala” (ksztalt.js: LAGODNA — scena ustawia): wolniej i najdalej overtakeCap; domyślnie (1, ∞) — wzór
+    const waveVel = lerp(34.0, 11.0, pNorm) * (state.overtakeSpeedK ?? 1);
+    state.overtakeOffset = Math.min(state.overtakeCap ?? Infinity, state.overtakeOffset + waveVel * dt);
     state.overtakeStrength = Math.sin(Math.min(1.0, pNorm * 4.5) * Math.PI * 0.5) * Math.pow(1.0 - pNorm, 1.35) * 1.28;
     const decelJolt = Math.sin(Math.min(1.0, pNorm * 2.2) * Math.PI);
     state.camLagAlong = lerp(state.camLagAlong, -2.2 * decelJolt, 1.0 - Math.exp(-7.5 * dt));
