@@ -16,7 +16,7 @@
 // Wynik w --out (domyślnie .tmp/pilot/gra/<tryb>): raport.json + zrzuty PNG. Gra użytkownika albo cudzy harness w tle —
 // przerwanie przed startem (kod 3; `--czekaj <min>` — czekanie co 90 s). Limit czasu przebiegu `--limit` [min]
 // (domyślnie 15; kod 2).
-//   node scripts/webgpu/mysliwce-pilot-gra.mjs [--query renderWorker=1] [--out .tmp/pilot/gra/<tryb>] [--port 5477] [--czekaj 15]
+//   node scripts/webgpu/mysliwce-pilot-gra.mjs [--query renderWorker=1] [--out .tmp/pilot/gra/<tryb>] [--port 5477] [--czekaj 15] [--mgla 1]
 import { readFileSync, mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parseArgs, startVite, startChrome, attachLogs, waitFor, evaluate, screenshotPng, repo, writeJson, sleep } from './wspolne.mjs';
@@ -29,6 +29,9 @@ const out = resolve(repo, args.out || join('.tmp/pilot/gra', TRYB_Z_ADRESU));
 mkdirSync(out, { recursive: true });
 const INJECT = readFileSync(join(repo, 'scripts/webgpu/harness-strona.js'), 'utf8');
 const VW = 1600, VH = 900, CX = VW / 2, CY = VH / 2;
+// `--mgla 1` — przebieg z mgłą wojny (domyślnie wyłączona: punkty sprawdzają sterowanie i broń, nie czujniki). Zrzuty
+// z mgłą pokazują niebo i horyzont w kamerze pilota (mgła leży na płaszczyźnie gry, niebo ma zostać czyste).
+const MGLA = String(args.mgla || '') === '1';
 
 // `--czekaj <min>` — zajęty komputer: sprawdzanie co 90 s, start od razu po zwolnieniu (najwyżej tyle minut).
 {
@@ -159,7 +162,7 @@ const check = (key, ok, data) => { report.punkty[key] = { ok: !!ok, ...data }; c
 
 try {
   await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: `(() => { try {
-    localStorage.setItem('sc_story_campaign', '0'); localStorage.setItem('sc_story_tutorial', '0'); localStorage.setItem('sc_fog_of_war', '0');
+    localStorage.setItem('sc_story_campaign', '0'); localStorage.setItem('sc_story_tutorial', '0'); localStorage.setItem('sc_fog_of_war', '${MGLA ? 1 : 0}');
   } catch {} })();\nwindow.__HARNESS_SEED__ = ${0x5eed9107};\n${INJECT}` });
   await cdp.send('Page.navigate', { url: `${base}/index.html?dev=1${QUERY ? '&' + QUERY : ''}` });
   if (!await waitFor(cdp, '!!(window.Core3D && window.Core3D.isInitialized && window.ship && window.DevScene)', 240000, 400)) throw new Error('gra nie wstała');

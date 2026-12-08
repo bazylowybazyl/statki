@@ -22,8 +22,8 @@ const wrap01 = (v) => v - Math.floor(v);
 
 /**
  * Wpisuje mgłę do uniformów postu (`u` — wpisy createPostUniforms: `.value`). `view`:
- *  { persp, refX, refY — punkt odniesienia (świat gry), zoom, bufW, bufH, camZ (wysokość oka nad płaszczyzną,
- *    kamery 3D), inv — THREE.Matrix4 (obrót oka · odwrotność rzutu; kamery 3D) }.
+ *  { persp, refX, refY — punkt odniesienia (świat gry), zoom, bufW, bufH, camZ (wysokość oka nad płaszczyzną ze
+ *    znakiem — pod płaszczyzną ujemna; kamery 3D), inv — THREE.Matrix4 (obrót oka · odwrotność rzutu; kamery 3D) }.
  * Zwraca liczbę kół w kadrze (−1 — mgła wyłączona).
  */
 export function packFogView(u, world, view) {
@@ -80,7 +80,9 @@ export function packFogView(u, world, view) {
   u.uFogBuf.value.set(bufW, bufH);
   u.uFogPersp.value = persp ? 1 : 0;
   if (persp) {
-    u.uFogCamZ.value = Math.max(1, Number(view.camZ) || 1);
+    // wysokość oka ZE ZNAKIEM (oko kamery zza myśliwca bywa pod płaszczyzną gry); |z| ≥ 1 — bez dzielenia przez zero
+    const cz = Number(view.camZ) || 0;
+    u.uFogCamZ.value = cz <= -1 ? cz : Math.max(1, cz);
     if (view.inv) u.uFogInv.value.copy(view.inv);
   }
   const t = Math.max(0, Number(world.time) || 0);

@@ -179,6 +179,13 @@ test('świat mgły → uniformy postu: osie sceny, kadr z zapasem, zawinięte ka
   assert.equal(U.uFogPersp.value, 1);
   assert.equal(U.uFogCamZ.value, 8000);
   assert.equal(U.uFogCount.value, 2);
+  // oko POD płaszczyzną gry (kamera zza myśliwca w pasie lotu): wysokość ze znakiem, |z| ≥ 1
+  packFogView(U, world, { persp: true, refX: 5_000_000, refY: 7_000_000, bufW: 1920, bufH: 1080, camZ: -420, inv: null });
+  assert.equal(U.uFogCamZ.value, -420);
+  packFogView(U, world, { persp: true, refX: 5_000_000, refY: 7_000_000, bufW: 1920, bufH: 1080, camZ: 0.2, inv: null });
+  assert.equal(U.uFogCamZ.value, 1);
+  packFogView(U, world, { persp: true, refX: 5_000_000, refY: 7_000_000, bufW: 1920, bufH: 1080, camZ: -0.2, inv: null });
+  assert.equal(U.uFogCamZ.value, 1);
   // wyłączona — post bez mgły
   world.on = false;
   assert.equal(packFogView(U, world, view), -1);
@@ -246,4 +253,19 @@ test('wpięcie w grę: render, celowanie, HUD i post respektują mgłę (źród�
   const render = core.slice(core.indexOf('\n  render() {'), core.indexOf('\n  _runScenePass('));
   assert.ok(render.indexOf('this._updateFogUniforms(freePerspective);') > render.indexOf('this.syncCamera(this.activeCam1, this.composerTarget.width'), 'rzut na kamerę TEGO renderu');
   assert.match(core, /if \(u\.uFogOn\) u\.uFogOn\.value = 0;/, 'tło menu bez mgły');
+});
+
+test('mgła w kamerach 3D: niebo bez mgły, przy horyzoncie mgła gaśnie, oko pod płaszczyzną trafia w nią promieniem w górę', () => {
+  const src = readFileSync(new URL('../src/3d/fog/fogOfWarPost.js', import.meta.url), 'utf8');
+  // przecięcie z wysokości ze znakiem: t = −z_oka / dir.z, trafienie przy t > 0
+  const has = (text, why) => assert.ok(src.includes(text), why);
+  has('const t = U.uFogCamZ.negate().div(dz)', 'przecięcie z wysokości oka ze znakiem');
+  has('If(t.greaterThan(0.0)', 'trafienie w płaszczyznę przy t > 0');
+  // niebo: czysto (bez gałęzi mgły), nie „pełna mgła”
+  has('sky.assign(1.0)', 'promień bez trafienia = niebo');
+  has('sMax.assign(select(sky.greaterThan(0.5), float(1.0e9), sMax))', 'niebo czyste');
+  assert.ok(!src.includes('seen.assign(0.0)') && !src.includes('pełna mgła nieba'), 'bez pełnej mgły nad horyzontem');
+  // promień ślizgający się po płaszczyźnie gasi mgłę (mnożnik siły mgły)
+  has('amt.assign(smoothstep(0.0, float(FOG_PERSP_GRAZE)', 'mgła gaśnie przy horyzoncie');
+  has('const f = float(1.0).sub(vis).mul(amt)', 'mnożnik siły mgły');
 });
