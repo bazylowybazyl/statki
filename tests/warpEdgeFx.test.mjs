@@ -600,7 +600,8 @@ test('moduł renderu: bez Math.random, window, GameState, DOM, importów src/gam
   const nurt = code('src/3d/warp/warpNurt.js');
   assert.match(nurt, /this\.edge = new WarpEdgeFx\(\)\.attach\(Core3D\.scene\);/);
   assert.match(nurt, /this\._finishHulls\(\);\s*this\._commitEdge\(o, t, dt, camX, camY, zoom, hasPlayer\);/);
-  assert.match(nurt, /c\.on = hasPlayer && o\.lensAllowed !== false;/);
+  // boki kadru tylko w dawnym obrazie skoku (`?warp=stary`) — nowy warp „kilwater” (domyślny od 2026-12-08) ich nie ma
+  assert.match(nurt, /c\.on = hasPlayer && o\.lensAllowed !== false && !\(this\.player && this\.player\.kilwater && !this\.player\.hyper\);/);
   assert.match(nurt, /c\.hullWidth = Number\(g\.width\) \|\| 0;/);
   assert.match(nurt, /Core3D\.setWarpLayerActive\(drawMedium\)/);
   assert.doesNotMatch(nurt, /setDistortLayerActive/, 'sterownik nie zgłasza DIST sam');
@@ -608,7 +609,11 @@ test('moduł renderu: bez Math.random, window, GameState, DOM, importów src/gam
 
 // ── wpięcie w sterownik (Core3D zaślepiony, bez GPU) ───────────────────────────────────────────────────────────────
 
-test('sterownik: boki kadru tylko w skoku gracza (ładowanie, kop, lot, wyjście) — nie w hipercruisie ani bez soczewki; fazy z czasu gry; DIST z kroku', async () => {
+test('sterownik: boki kadru tylko w skoku gracza (ładowanie, kop, lot, wyjście) — nie w hipercruisie ani bez soczewki; fazy z czasu gry; DIST z kroku', async (t) => {
+  // dawny obraz skoku (`?warp=stary` — adres strony przez RenderWorld.pageSearch): nowy warp „kilwater” nie ma boków kadru
+  const prevLocation = globalThis.location;
+  globalThis.location = { search: '?warp=stary' };
+  t.after(() => { if (prevLocation === undefined) delete globalThis.location; else globalThis.location = prevLocation; });
   const { Core3D } = await import('../src/3d/core3d.js');
   const { WarpNurt } = await import('../src/3d/warp/warpNurt.js');
   const steps = [];

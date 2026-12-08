@@ -504,6 +504,17 @@ export class KilwaterGracza {
     for (const m of M.list) m.visible = on;
     this.stats.visible = on ? 1 : 0;
     if (!on) return;
+    // pierwsza klatka z kilwaterem: siatki, których rejestr jeszcze nie rozgrzał (kolejka w tle po ekranie ładowania czeka
+    // na wolny czas — strona bez limitu klatek go nie ma), kompilują się teraz w tle zamiast synchronicznie w rysunku
+    // (Core3D.warmup.compileNow — rysunek z pipeline'em w budowie pomija osłona Core3D; rozgrzane wcześniej — pominięte)
+    if (!this._firstCompiled && Core3D.warmup && typeof Core3D.warmup.compileNow === 'function') {
+      this._firstCompiled = true;
+      const W = Core3D.warmup;
+      W.compileNow([M.plane], { name: 'kilwater: tafla (pierwszy skok)', layer: KILWATER_PLANE_LAYER });
+      W.compileNow([M.lower], { name: 'kilwater: strugi dolne (pierwszy skok)', layer: KILWATER_UNDER_LAYER });
+      W.compileNow([M.upper], { name: 'kilwater: strugi górne (pierwszy skok)', layer: 0 });
+      if (this.vortex) W.compileNow(this.vortex.warmupMeshes(), { name: 'kilwater: wir 3D (pierwszy skok)', layer: 0 });
+    }
     this._writeUniforms();
     const ox = this.origin.x, oy = this.origin.y, k = this.k;
     for (const m of M.list) {

@@ -2513,6 +2513,8 @@ export const Core3D = {
       camera.layers.set(KILWATER_UNDER_LAYER);
       renderer.render(this.scene, camera);
       if (backdrop && target && backdrop.width === target.width && backdrop.height === target.height) {
+        // tekstura tła powstaje przy pierwszym wiązaniu (rysunek tafli — po kopii) albo przy resize z gotowym GPU
+        if (!renderer.backend.get(backdrop.texture).texture) renderer.initRenderTarget(backdrop);
         renderer.copyTextureToTexture(target.texture, backdrop.texture);
         this.kilwaterStats.copies++;
       }
