@@ -18,7 +18,7 @@ HULLFALL to gra o okrętach kapitałowych (gracz prowadzi Atlasa): rozgrywka na 
 
 ## Zasady żelazne
 
-1. Rozgrywka (fizyka, kolizje, obrażenia, wejście, AI) liczy się w 2D i jest źródłem prawdy. 3D to wyłącznie obraz: model, kamera 3D ani ścieżka rysowania (np. czy pocisk rysuje `WeaponFx`) nie zmieniają wyniku gry. Wyjątek (decyzja użytkownika): myśliwce i ich bomby / torpedy latają w 3D (`z`, `vz`, pas trafień kadłuba — reguła `mysliwce`); okręty zostają płaskie.
+1. Rozgrywka (fizyka, kolizje, obrażenia, wejście, AI) liczy się w 2D i jest źródłem prawdy. 3D to wyłącznie obraz: model, kamera 3D ani ścieżka rysowania (np. czy pocisk rysuje `WeaponFx`) nie zmieniają wyniku gry. Wyjątek (decyzja użytkownika): myśliwce i ich bomby / torpedy latają w 3D (reguła `mysliwce`).
 2. Jeden renderer: `Core3D` (`src/3d/core3d.js`, `WebGPURenderer` z `three/webgpu`). Żadnych innych `WebGPURenderer` / `WebGLRenderer`, urządzeń GPU, kanw 3D, composerów ani drugiego bloomu — post i bloom są jedne, w Core3D (strażnik `tests/overlayContextMerge.test.mjs`).
 3. Tylko TSL (`three/tsl`): bez GLSL, `ShaderMaterial` / `RawShaderMaterial`, `onBeforeCompile`, `EffectComposer` i API WebGL (strażnik `tests/graBezGlsl.test.mjs`). `wgslFn` tylko dla wyizolowanej czystej funkcji, z uzasadnieniem w commicie. Przed pisaniem materiału — pułapki three r183 / TSL / WGSL (reguła `webgpu-tsl`).
 4. Graf węzłów RAZ na moduł / rodzaj / wariant (budowa NodeBuildera kosztuje ~1–12 ms CPU); obiekty dostają lekkie materiały na wspólnych węzłach, wartości per obiekt w `material.uniforms` (`{ value }`), w buforach storage ze slotem albo w atrybutach instancji. Bez `defines` / `needsUpdate` w biegu (każda kombinacja = nowy pipeline) i bez przełączania `light.visible` (gaś `intensity = 0`).
@@ -147,7 +147,7 @@ Obowiązują w każdym obszarze — tu najczęściej psuje się grę „obok”.
 | `uklady-gwiezdne` | Układy gwiezdne: rejestr `starSystems.js`, jeden układ na stronę (inny = przeładowanie), dom gracza, treść ręczna tylko w Sol, założenia Sol do zdjęcia |
 | `planety` | Planety, słońce, księżyce, małe ciała, atmosfery Jowisza i Saturna, generator map |
 | `generator-planet` | Generator planet z ziarna (inne układy gwiezdne): rodzaje, wypiek map na GPU, materiały z hakami grafów gry, ruiny, olbrzymy na wspólnym silniku atmosfery, rzeki ze spływu wody i mozaika biomów (terran / ocean), prowincje roślinności, dno płytkiej wody, spójność między poziomami zbliżenia, pasma gór ze śniegiem, pustynie, planety z plików map, dema (niewpięty) |
-| `planeta-z-bliska` | Planeta generatora z bliska (demo, niewpięte): okna mapy pod kamerą — stos okien z poziomem z piksela ekranu, lawa, erupcja, chmury z cieniem; widok orbitalny (chmury jako bryła, burze z piorunami, atmosfera po promieniu, zorza), pogoda (ruchome chmury: wiatr w pasach, cyklony, mapa pogody), głębokie poziomy okna i strumienie regionu, mapa terenu — trzeci poziom dla ostrzału z orbity i desantu (prototyp) |
+| `planeta-z-bliska` | Planeta generatora z bliska (demo, niewpięte): okna mapy pod kamerą (stos okien, lawa, erupcja, chmury z cieniem), widok orbitalny (chmury, burze, atmosfera, zorza), pogoda (wiatr, cyklony), głębokie poziomy okna, mapa terenu pod ostrzał z orbity i desant (prototyp) |
 | `plan-miasta` | Plan miasta (`src/game/cityPlan/`, niewpięty): strefy, drogi, kolej, korytarze powietrzne, działki |
 | `grunt-miasta` | Grunt i drogi miasta w 3D, strona złożona z osiedlami, gęstość |
 | `niebo` | Wypiekacz nieba, tło kosmosu |
@@ -186,11 +186,11 @@ Obowiązują w każdym obszarze — tu najczęściej psuje się grę „obok”.
 | `warp` | Warp gracza, TRAVEL TO, wezwania wsparcia, warp „Nurt” w Core3D |
 | `warp-efekty` | Efekty boków kadru w skoku gracza (W1 haze DIST, W2 smugi, W3 zorza): przepływ równoległy do kursu, `?warpFx=`; przylot i wylot „jak w Gwiezdnych Wojnach” (domyślnie, dawny wygląd `?warpSW=0`); niewrażliwe drobiny przylotów i odlotów NPC (bez ośrodka, `?warpDrobiny=0`) |
 | `hipercruise` | Obraz hipercruise'u: warstwa warpa w trybie `hyper`, opływ kadłuba (DIST), plazma dysz w locie, A/B `?hcStary=1` |
-| `mapa-gwiezdna` | Mapa gwiezdna — strefa międzygwiezdna między układami (jak nadprzestrzeń Starsectora; moduł `src/game/sector/` + demo, niewpięte): sektor z ziarna, punkty skoku = rogi świata, lot i paliwo, mgławice i burze, mgła eksploracji, floty kupieckie, patrole i piraci |
-| `strefa-w-grze` | Strefa międzygwiezdna w grze (w budowie): strona układu i pustki, tryby `system` / `zone` / `battle`, logika przejść (granica układu, CIC ↔ mapa gwiezdna, bitwa), blok `zone` zapisu |
-| `strefa-obraz` | Obraz strefy międzygwiezdnej w Core3D: scena mapy gwiezdnej (`src/3d/sector/`), blok migawki `zone`, obrazy tła z plików |
-| `strefa-efekty` | Efekty przejść strefy (`src/3d/zoneFx/`): wpisy czasów i zakrycia, wygląd wylotu / przylotu / bitwy, choreografia skoku, ekran ładowania przylotu, demo |
-| `straz-graniczna` | Straż graniczna: blokada granicy układu (boje, patrole, flota z warpa, przejęcie) zamiast ściany |
+| `mapa-gwiezdna` | Mapa gwiezdna (`src/game/sector/`, demo): sektor z ziarna, punkty skoku, paliwo, mgławice, burze, mgła eksploracji, floty |
+| `strefa-w-grze` | Strefa międzygwiezdna w grze: strony układu i pustki, tryby, przejścia, zapis |
+| `strefa-obraz` | Obraz strefy w Core3D (`src/3d/sector/`, blok migawki `zone`) |
+| `strefa-efekty` | Efekty przejść strefy (`src/3d/zoneFx/`) |
+| `straz-graniczna` | Straż graniczna na granicy układu |
 | `scena-wojna` | Scena „Wojna”: floty z warpa, bitwa w głębi (tłum nad i pod płaszczyzną, planeta w głębi), bohaterowie, ujęcia kamery |
 | `fregata-zwiadu` | Fregata zwiadu w ładowni Atlasa |
 | `holownik` | Uszkodzenie silników i holownik serwisowy |
