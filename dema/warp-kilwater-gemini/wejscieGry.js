@@ -155,6 +155,7 @@ export class GameWarpLink {
     // wir odlotu stojący w 3D (wir3d.js) — siatkę do sceny i rozgrzewki dokłada scena; false — płaski wir gry
     this.vortex = new Vortex3D();
     this.wir3d = true;
+    this.koniec = 'osiadanie';   // zakończenie kilwatera przy hamowaniu (ksztalt.js: KONCE) — pisze scena
   }
 
   /**
@@ -402,7 +403,11 @@ export class GameWarpLink {
     let main = 1, over = 1, keep = 1;
     if (ph === PHASE.BURST) main = 1 + (M - 1) * (1 - smooth01(G.phaseTime / LINK.openTime));
     else if (ph === PHASE.EXIT) main = 1 + (M - 1) * smooth01(G.phaseTime / G.phaseDuration);
-    else if (ph === PHASE.BRAKE) {
+    else if (ph === PHASE.BRAKE && this.koniec === 'osiadanie') {
+      // zakończenie „Osiadanie” (ksztalt.js: settleState — scena.js): klin nie gaśnie z zatrzaskiem smugi gry, fala
+      // doganiająca nie rusza; ścieśnienie ramion, jasność i koniec śladu pisze scena
+      main = M;
+    } else if (ph === PHASE.BRAKE) {
       main = M;
       over = 1 + (M - 1) * (1 - smooth01(G.phaseTime / LINK.overOpen));
       // zwinięty klin („smuga”) gaśnie razem z zatrzaskiem smugi gry w kadłub (warpSW.js: warpSWBrake — snap =

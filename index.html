@@ -529,7 +529,7 @@
                 <p class="mm-note">Wł.: przy skoku statek wyrywa się do przodu w kadrze, na czas skoku kamera się oddala, po wyjściu wraca do ustawionego zoomu. Wył.: kamera w warpie jak w zwykłym locie.</p>
               </div>
               <div class="mm-field">
-                <div class="mm-field-label">Kamera w hipercruisie i warpie</div>
+                <div class="mm-field-label" data-camera-hyper-roll-label>Kamera w hipercruisie i warpie</div>
                 <div class="menu-chip-group" role="group" aria-label="Kamera w hipercruisie i warpie">
                   <button class="menu-chip" data-camera-hyper-roll="up">Za statkiem</button>
                   <button class="menu-chip" data-camera-hyper-roll="off">Północ</button>
@@ -1620,6 +1620,7 @@
     import { createWarpShakeState, stepWarpShakes, stepWarpBurstShakes } from "./src/game/warpShakes.js";
     // Soczewka świata w skoku gracza (nowy warp, etap integracji): oś β z zegara gry i kadr przylotu — czyste moduły szwu.
     import { createWarpLensTrack, createWarpLensPhase, stepWarpLensPhase, warpPlayerArriving, warpLensHudBeta, warpLensDotFor, WARP_LENS_DOT_SWAP } from "./src/render/warpLensPhase.js";
+    import { warpKilwaterFromSearch } from "./src/render/warpKilwaterMode.js";
     import { warpArrivalDepthK } from "./src/render/warpArrivalFrame.js";
     import { installWeaponFxCommands } from "./src/3d/weapons/weaponFxCommands.js";
     import {
@@ -36160,7 +36161,14 @@
       return _hyperWakeW;
     }
     const _hyperRollUrl = (() => { const m = /[?&]hcKamera=(up|right|off)(?:&|$)/.exec(location.search); return m ? m[1] : null; })();
+    // NOWY WARP „KILWATER” (domyślnie od 2026-12-08 — src/render/warpKilwaterMode.js, `?warp=stary` — dawny obraz skoku):
+    // kadr NIE obraca się w warpie ani w hipercruisie (decyzja użytkownika 2026-12-04: „izometria jest OK i nie trzeba
+    // obracać kamery jak obecnie w warp i hipercruise”) — tryb obrotu 'off' (rig wraca do zera i tam stoi), opcja
+    // „Kamera w hipercruisie i warpie” schowana w menu; dawny obraz (`?warp=stary`) — opcja i `?hcKamera=` jak przedtem.
+    // Soczewka świata też tylko w dawnym obrazie (warpLensOverlayAllowed — znaczniki HUD-u, kropki jednostek, proxy ruchu).
+    const WARP_KILWATER_ON = warpKilwaterFromSearch(location.search);
     function cameraHyperRollMode() {
+      if (WARP_KILWATER_ON) return 'off';
       return _hyperRollUrl || normalizeCameraHyperRollMode(OPTIONS.cameraHyperRoll);
     }
     // Obrót kadru TEJ klatki — jedno źródło dla riga, kursu kopu, kamer klatki i HUD-u: kąt riga tylko tam, gdzie kadr się
@@ -37273,7 +37281,7 @@
     // zaznaczenie i ikony infrastruktury (rysują z absolutną alfą, wskazują encje zastąpione kropkami) — chowane od
     // progu kropki (warpLensHudWorld).
     let _hudLensAlpha = 1;
-    function warpLensOverlayAllowed() { return !splitScreenMode && !View3D.active; }
+    function warpLensOverlayAllowed() { return !WARP_KILWATER_ON && !splitScreenMode && !View3D.active; }
     function warpLensHudWorld() { return _hudLensAlpha > 1 - WARP_LENS_DOT_SWAP; }
     function prepareWarpLensDots() {
       const s = _warpLensPhase;
@@ -42527,6 +42535,7 @@
         belt.cfg.maxShadowShips = fx.beltShadowShips;
       }
       WarpNurt.setMediumCount?.(fx.warpParticles);   // czeka, aż ośrodek warpa uśnie
+      WarpNurt.kilwater?.setLod(fx.warpKilwaterLod);  // kilwater skoku gracza: gradient tafli (od następnej klatki)
       HALL_DUST_TUNE.enabled = gfxSettings.hallDust !== 'off';
       _portCargoLiveSlots = fx.cargoSwarmSlots ?? 8;   // przeładunek w portach: rój na żywo (blok `cargoOps`)
       // gaz przestrzeni: wejście gry (działa też w workerze renderu — bez wejścia render nic nie liczy)
@@ -42729,6 +42738,12 @@
     // --- KAMERA W HIPERCRUISIE I WARPIE (obrót kadru kursem w górę — updateCameraHyperRoll, cameraRig.js: stepCameraRigRoll) ---
 
     function updateCameraHyperRollUI() {
+      // nowy warp (kilwater): kadr bez obrotu — opcja nic by nie zmieniła, więc jej pole jest schowane
+      if (WARP_KILWATER_ON) {
+        const label = document.querySelector('[data-camera-hyper-roll-label]');
+        const field = label ? label.parentElement : null;
+        if (field) field.style.display = 'none';
+      }
       const current = normalizeCameraHyperRollMode(window.OPTIONS && window.OPTIONS.cameraHyperRoll);
       document.querySelectorAll('[data-camera-hyper-roll]').forEach(btn => {
         const isActive = (btn.dataset.cameraHyperRoll === current);

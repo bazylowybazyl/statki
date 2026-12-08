@@ -15,11 +15,68 @@ paths:
   - "dema/warp-kilwater.*"
   - "dema/warp-iso/**"
   - "scripts/webgpu/warp-kilwater-demo.mjs"
+  - "src/3d/warp/kilwater/**"
+  - "src/render/warpKilwaterMode.js"
+  - "tests/warpKilwaterGracza.test.mjs"
+  - "scripts/webgpu/warp-kilwater-gra.mjs"
+  - "dema/warp-kilwater-gemini.*"
+  - "dema/warp-kilwater-gemini/**"
 ---
 
 # Warp: efekty boków kadru (W1–W3) i przylot / wylot „jak w Gwiezdnych Wojnach”
 
 > Reguła obszaru (wydzielona z reguły `warp` 2026-10-29 — limit rozmiaru). Claude Code wczytuje ją sam, gdy czytasz albo edytujesz plik pasujący do `paths`. Zasady przekrojowe i indeks reguł: `AGENTS.md`. Skok, soczewka świata i warp „Nurt” — reguła `warp`; kadr skoku i kadr lotu — `kamera`; warstwa DIST — `core3d`. Nową wiedzę o efektach skoku dopisuj tutaj: stan i zasady w czasie teraźniejszym, historię i pomiary — do `docs/` (`docs/PROPOZYCJA-efekty-warpa-2026-10-29.md`, `docs/WARP-kadr-lotu-2026-10-29.md`).
+
+## Warp „kilwater” skoku gracza (domyślny obraz skoku gracza)
+
+- OBRAZ Z DEMA BEZ ZMIAN (wdrożenie 2026-12-08, etap A; decyzje użytkownika, nastawy i koszty: `docs/WARP-KILWATER-wdrozenie.md`):
+  tafla przestrzeni z klinem i strugi wzoru Gemini, kształt (szerokość 0,5, narastanie od rufy, zakończenie „Osiadanie”),
+  efekty ładowania 1 · wgniecenie + 2 · zasysanie + 4 · korytarz kursu (do wiru), kop „refrakcja do wewnątrz”, wir odlotu
+  stojący 3D, drobiny gracza recepturami NPC (wir zbierania, nić zwiastuna, ślad wlotu, snop hamowania). Moduł
+  `src/3d/warp/kilwater/`: `kilwaterTSL.js` (TSL — wzory, stałe i barwy dema), `automat.js` (fazy wzoru), `ksztalt.js`
+  (kształt, efekty ładowania, zakończenia; nastawy gry `KILWATER_LADOWANIE_GRY`), `wir3d.js`, `kilwaterGracza.js`
+  (sterownik), `stan.js` (stan dla innych modułów). Wygląd jest WYBRANY — zmiana wzoru, stałej albo barwy tylko na słowo
+  użytkownika; najpierw w demie `dema/warp-kilwater-gemini.html`, potem w module (te same wzory w obu).
+- PRZEŁĄCZNIK: `src/render/warpKilwaterMode.js` — domyślnie nowy warp, `?warp=stary` — dawny obraz skoku gracza (soczewka
+  świata, smugi gwiazd skoku i limit kamery gwiazd, boki kadru W1–W3, fala i błysk kopu, mała fala przed dziobem przy
+  hamowaniu, obrót kadru w warpie i hipercruisie, opcja „Kamera w hipercruisie i warpie”) — tylko do porównań w harnessie;
+  kod dawnego warpa czeka na sprzątanie (etap C). Strona czyta `location.search`, render — `RenderWorld.pageSearch`.
+  Przy nowym warpie `WarpPlayerFx.kilwater` (player.js: bez fali i błysku kopu, małej fali przed dziobem, smug gwiazd),
+  `WarpNurt` pomija `_commitWorldLens` (`resetWarpWorldLens`), smugi i limit kamery gwiazd w skoku gracza (`_commitStars`)
+  i boki kadru (`_commitEdge`); hipercruise, przyloty i odloty NPC — bez zmian. Zostają z gry: smugi kopu i przylotu „jak
+  w Gwiezdnych Wojnach”, błysk i blask dziobu przy hamowaniu, żar kadłuba, rampa, ślizg, wstrząsy, kamera skoku z rigu
+  (oddalenie, kadr lotu, kadr przylotu K1) — BEZ obrotu kadru (`cameraHyperRollMode()` → 'off', opcja schowana).
+  `warpLensOverlayAllowed()` = false: znaczniki HUD-u, kropki jednostek i proxy ruchu bez soczewki. Pas asteroid gaśnie
+  w skoku ze stanu skoku (`stan.js: fieldVis` — ładowanie krzywą dawnego „wstawania świata”, od kopu do zatrzymania 0),
+  nie z β soczewki.
+- STAN SKOKU Z GRY, OBRAZ OFF ≡ WORKER: sterownik liczy się w `WarpNurt.update` (oba tryby) po `WarpPlayerFx.advance`:
+  fazy automatu z trybu WarpPlayerFx (zegar efektu — ten sam co błysk hamowania i smugi): ładowanie (`charge` ×
+  chargeTime) → CHARGE, kop (`kickT`) → BURST (czas od kopu) → CRUISE, wyjście (`exitT`, wiek rampy) → EXIT do `tBrake`,
+  od hamowania BRAKE, przerwane ładowanie → DRIFT; prędkość strug przy wyjściu z profilu rampy i ślizgu gry ÷ prędkość przy
+  wyjściu. Czas = dt WarpNurt (czas gry od strony; worker — `warpFxDt`), pauza stoi. Wszystko z migawki warpa
+  (`warpWorldMirror.js`) — nowych pól nie trzeba (test parzystości w `tests/warpKilwaterGracza.test.mjs`).
+- TAFLA TRZYMA SIĘ STATKU: skala k = długość kadłuba gry (`entityWarpHullLength`) / 5,035, środek okrętu wzoru 0,4625 k za
+  środkiem kadłuba (poza renderu `RenderWorld.playerPose`), początek układu wzoru = środek okrętu − kurs · camLagAlong · k
+  (w demie środek kadru) — statek leży w układzie wzoru jak w demie przy każdym kadrze rigu; osiadanie: przesunięcie klina
+  = droga statku wzdłuż kursu od hamowania / k. Kurs = `g.angle` WarpNurt (w ładowaniu dziób, w locie kurs skoku).
+- RYSUNEK: tafla (KILWATER_PLANE_LAYER) i dolne strugi (KILWATER_UNDER_LAYER) w passie Core3D `kilwater` przed passem gry
+  (reguła `core3d` — tafla łamie kopię tła `Core3D.kilwaterBackdrop`: niebo, planety, ringi i dolne strugi; okręty i efekty
+  passa gry leżą nad nią, nieprzesunięte); górne strugi i wir 3D na warstwie 0. Krok Core3D.fx „kilwater gracza” pisze
+  uniformy, stawia siatki (z `updateMatrixWorld`) i zgłasza pass (`setKilwaterLayerActive`). Płaszczyzna tafli 4000 j.
+  wzoru (gra oddala kadr w skoku i przylocie — demo 360). Gradient tafli „auto” (`U.uLod` 2: trzy próbki pola tylko tam,
+  gdzie tafla ma treść — obraz dema), preset Niska — 3 (z pochodnych ekranu, schodki przy dużym kadłubie), 1 — wszędzie trzy
+  próbki (A/B); `GFX_EFFECTS.warpKilwaterLod` → `setLod` (strona i worker — `gfxRenderRecord`). Tylko kamera z góry jednego
+  gracza (`lensAllowed`) — podzielony ekran i kamery 3D bez tafli, strug i wiru.
+- ROZGRZEWKA: wpisy `kilwater: tafla / strugi dolne / strugi górne / wir 3D` (faza `loading`); pierwsza klatka z kilwaterem
+  woła `Core3D.warmup.compileNow` (kolejka w tle bez wolnego czasu — harness bez limitu klatek w trybie `off`). Uniformy
+  od zer albo bez powrotu do zer (pułapka 46: LOD 1 / 2 / 3, nie 0).
+- Nastawy z adresu (oba tryby, A/B): `?kwSzer=`, `?kwNarastanie=0`, `?kwLadowanie=<bity LADOWANIE>`, `?kwKoniec=`,
+  `?kwWir=plaski`. Test `tests/warpKilwaterGracza.test.mjs` (przełącznik, nastawy, WGSL, fazy z gry, osiadanie, pole pasa,
+  off ≡ worker); pary zrzutów demo / gra w tych samych chwilach i koszt GPU: `node scripts/webgpu/warp-kilwater-gra.mjs
+  [--rozmiar 5120x1440] [--query renderWorker=1] [--tylko demo,gra] [--koszt 1] [--kurs <stopnie dema>]` (+ arkusze
+  `python scripts/webgpu/warp-kilwater-arkusz.py <katalog>`).
+- KILWATER JEDNOSTEK (przyloty, odloty, floty NPC — partia tafli z LOD w demie, `przyloty.js`) — etap B; NPC mają dziś
+  wygląd z gry (płaski wir, fale, błyski).
 
 ## Boki kadru w skoku gracza
 

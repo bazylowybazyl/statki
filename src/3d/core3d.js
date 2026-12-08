@@ -154,7 +154,7 @@ function passShadowScan(scene, mask, catcher, frustum) {
 }
 // Zastępcze flagi warstw dla wolnej kamery (lot nad miastem): renderuj wszystko poza
 // ośrodkiem warpa (liczony wokół kamery gry w płaszczyźnie gry).
-const LAYERS_ALL_ACTIVE = Object.freeze({ planets: true, halo: true, ringPlanets: true, ringTilt: false, shields: true, warp: false });
+const LAYERS_ALL_ACTIVE = Object.freeze({ planets: true, halo: true, ringPlanets: true, ringTilt: false, shields: true, warp: false, kilwater: false });
 const PLANET_RENDER_LAYER = 3;
 const PLANET_HALO_RENDER_LAYER = 5;
 const RING_PLANET_RENDER_LAYER = 6;
@@ -172,6 +172,13 @@ export const WARP_MEDIUM_RENDER_LAYER = 8;
 // Tło menu głównego (menuBackdrop3D.js): Ziemia z ringiem w kamerze kinowej.
 // Rysuje ją tylko renderBackdrop — passy gry tej warstwy nie widzą.
 export const MENU_BACKDROP_LAYER = 9;
+// KILWATER skoku gracza (src/3d/warp/kilwater/ — tafla przestrzeni z refrakcją tła i strugi wzoru Gemini, 2026-12-08): pass
+// `kilwater` (kamera ortho) zaraz przed passem gry — dolne strugi (KILWATER_UNDER_LAYER) z rozwiązaniem MSAA, kopia celu
+// sceny do `kilwaterBackdrop` (tło pod taflą: niebo, planety, ringi, dolne strugi — bez okrętów i efektów passa gry),
+// potem tafla (KILWATER_PLANE_LAYER) próbkująca kopię. Rysowany tylko po zgłoszeniu z kroku Core3D.fx
+// (setKilwaterLayerActive — kasuje je start klatki efektów, jak DIST); kamery 3D — bez passa.
+export const KILWATER_UNDER_LAYER = 13;
+export const KILWATER_PLANE_LAYER = 14;
 // Limity urządzenia brane z adaptera (PLAN §2, POSTEP § Limity): domyślne
 // urządzenie WebGPU ma minimum ze specyfikacji — 8192 px tekstury (planety 8K,
 // mapy ringu „Ultra” 16K), 16 tekstur i 16 varyingów na etap.
@@ -188,7 +195,7 @@ export const GPU_REQUIRED_LIMITS = Object.freeze([
 const SHIELD_RENDER_LAYER = 7;
 // Warstwy rysowane kamerą ortho (reszta — perspektywą): świat gry, ring-planety,
 // tarcze. Rozgrzewka passa (prewarmPass) bierze z tego kamerę dla warstwy.
-const ORTHO_PASS_LAYERS = new Set([0, RING_PLANET_RENDER_LAYER, SHIELD_RENDER_LAYER, FX_DISTORT_LAYER, FX_OVERLAY_LAYER]);
+const ORTHO_PASS_LAYERS = new Set([0, RING_PLANET_RENDER_LAYER, SHIELD_RENDER_LAYER, FX_DISTORT_LAYER, FX_OVERLAY_LAYER, KILWATER_UNDER_LAYER, KILWATER_PLANE_LAYER]);
 // POCHYLENIE KAMERY (domyślne od 2026-12-02, `?izo=0` — z góry; src/render/viewRoll.js): wszystko, co ma miejsce w świecie gry, rysuje
 // JEDNA kamera — FG (mostki, światła pozycyjne, stacje), planety i ich poświaty też idą kamerą ortho (ciała niebieskie
 // jako kule w miejscu z rozgrywki — planet3d.assets.js, tiltBodyPlace). Perspektywa zostaje tłu (warstwa 1) i warpowi.
@@ -669,7 +676,7 @@ export const Core3D = {
   composerTarget: null, _scenePasses: null, _post: null,
   planetHaloTarget: null, haloDepthMaskMaterial: null,
 
-  renderPassBg: null, renderPassPlanets: null, planetHaloPass: null, renderPassRingPlanets: null, renderPassRingTilt: null, renderPassWarp: null, renderPassOrtho: null, renderPassShields: null, renderPassFg: null,
+  renderPassBg: null, renderPassPlanets: null, planetHaloPass: null, renderPassRingPlanets: null, renderPassRingTilt: null, renderPassWarp: null, renderPassKilwater: null, renderPassOrtho: null, renderPassShields: null, renderPassFg: null,
   heatHazeSources: null, heatHazeDirs: null, heatHazeCount: 0, heatHazeMaxSources: MAX_HEAT_HAZE_SOURCES, _heatHazeWorldScratch: new THREE.Vector3(),
   // cos pochylenia kamery, na którą policzono źródła klatki (_pushHeatHazeForCamera → uHeatTilt, kafle); 1 — z góry
   heatHazeTiltCos: 1,
@@ -814,7 +821,7 @@ export const Core3D = {
   // warstwa NAKŁADKI (FX_OVERLAY_LAYER → overlayTarget; czujniki — po mgle wojny, bez bloomu).
   // fxStats — pomiar klatki (PerfHUD, harness). fxFrameKey — klucz klatki efektów z zewnątrz (worker: numer strony gry —
   // klatka efektów raz na stronę, nie raz na takt rAF workera; NaN — renderer.info.frame, tryb off / inline).
-  fx: null, fxStats: null, fxNowMs: NaN, fxFrameKey: NaN, distortionTarget: null, overlayTarget: null,
+  fx: null, fxStats: null, fxNowMs: NaN, fxFrameKey: NaN, distortionTarget: null, overlayTarget: null, kilwaterBackdrop: null,
 
   _getBloomConfig() {
     const bloom = RenderWorld.devVFX?.bloom || null;
@@ -1072,6 +1079,13 @@ export const Core3D = {
       format: THREE.RGBAFormat, type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter,
       generateMipmaps: false, depthBuffer: false, stencilBuffer: false, samples: 0
     });
+    // Tło pod taflą kilwatera (pass `kilwater` — _runKilwaterPass): kopia rozwiązanego celu sceny przed passem gry; format
+    // celu sceny (copyTextureToTexture wymaga tego samego), rozmiar bufora sceny, bez MSAA i głębi.
+    this.kilwaterBackdrop = new THREE.RenderTarget(w0, h0, {
+      format: THREE.RGBAFormat, type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter,
+      generateMipmaps: false, depthBuffer: false, stencilBuffer: false, samples: 0
+    });
+    this.kilwaterBackdrop.texture.name = 'Core3D.kilwaterBackdrop';
     // Pre-pass halo: głębia planet bez koloru (overrideMaterial, SPIKE 12).
     this.haloDepthMaskMaterial = new THREE.MeshBasicNodeMaterial({ color: 0x000000 });
     this.haloDepthMaskMaterial.name = 'Core3D.haloDepthMask';
@@ -1119,6 +1133,9 @@ export const Core3D = {
     this.renderPassRingTilt = makeScenePass('ringTilt', 'planets', RING_TILT_RENDER_LAYER, true, false);
     // Bez czyszczenia głębi: ośrodek jej nie testuje ani nie pisze (ortho i tak ją czyści).
     this.renderPassWarp = makeScenePass('warp', 'warp', WARP_MEDIUM_RENDER_LAYER, false, false, false);
+    // Kilwater skoku gracza (KILWATER_*_LAYER): bez czyszczenia (głębię czyści pass gry), własny przebieg (_runKilwaterPass).
+    this.renderPassKilwater = makeScenePass('kilwater', 'ortho', KILWATER_PLANE_LAYER, true, false, false);
+    this.renderPassKilwater.kilwater = true;
     this.renderPassOrtho = makeScenePass('ortho', 'ortho', 0, true, false);
     this.renderPassShields = makeScenePass('shields', 'ortho', SHIELD_RENDER_LAYER, true, false, false);
     this.renderPassFg = makeScenePass('fg', 'fg', 2, this.tiltPasses, false);
@@ -1129,6 +1146,7 @@ export const Core3D = {
       this.renderPassRingPlanets,
       this.renderPassRingTilt,
       this.renderPassWarp,
+      this.renderPassKilwater,
       this.renderPassOrtho,
       this.renderPassShields,
       this.renderPassFg
@@ -1563,6 +1581,7 @@ export const Core3D = {
       try { this.sunShadowTarget?.dispose?.(); } catch { }
       try { this.distortionTarget?.dispose?.(); } catch { }
       try { this.overlayTarget?.dispose?.(); } catch { }
+      try { this.kilwaterBackdrop?.dispose?.(); } catch { }
       try { this.composerTarget?.dispose?.(); } catch { }
       try { this.planetHaloTarget?.dispose?.(); } catch { }
       try { this.haloDepthMaskMaterial?.dispose?.(); } catch { }
@@ -1577,6 +1596,7 @@ export const Core3D = {
     this.sunShadowTarget = null;
     this.distortionTarget = null;
     this.overlayTarget = null;
+    this.kilwaterBackdrop = null;
     // Węzeł tekstury nie przyjmuje null — materiały wracają do maski zastępczej.
     sunShadowUniforms.uSunShadowMap.value = SUN_SHADOW_MAP_PLACEHOLDER;
     sunShadowUniforms.uSunShadowOn.value = 0;
@@ -1736,6 +1756,7 @@ export const Core3D = {
     resizeRenderTarget(this.sunShadowTarget, bufW, bufH, readyRenderer);
     resizeRenderTarget(this.distortionTarget, bufW, bufH, readyRenderer);
     resizeRenderTarget(this.overlayTarget, bufW, bufH, readyRenderer);
+    resizeRenderTarget(this.kilwaterBackdrop, bufW, bufH, readyRenderer);
     resizeRenderTarget(this.planetHaloTarget, bufW, bufH, readyRenderer);
     // Bloom sam bierze rozmiar bufora rysowania w każdym renderze (BloomNode.updateBefore);
     // tu tylko skala rozdzielczości.
@@ -2385,7 +2406,8 @@ export const Core3D = {
       } else if (pass === this.renderPassOrtho) this._passSunShadow(t, 1 << pass.layer, this.shadowCatcher, false);
       else if (pass === this.renderPassFg) this._passSunShadow(t, (1 << pass.layer) | (1 << SHADOW_WARM_LAYER), this.shadowCatcherFg, true);
       this._resolveSkipTarget = resolvePass !== null && pass !== resolvePass ? this.composerTarget : null;
-      this._runScenePass(pass, freePerspective);
+      if (pass === this.renderPassKilwater) this._runKilwaterPass(pass);
+      else this._runScenePass(pass, freePerspective);
     }
     this._resolveSkipTarget = null;
     // Zniekształcenia efektów do „uber”: źródła rzutowane na kamerę tego renderu, warstwa DIST.
@@ -2466,6 +2488,51 @@ export const Core3D = {
     }
     this._addRenderInfoDelta(pass.bucket, performance.now() - t0, before);
   },
+
+  // PASS KILWATERA (src/3d/warp/kilwater/, 2026-12-08 — wdrożenie dema `dema/warp-kilwater-gemini`): tafla przestrzeni łamie
+  // tło pod sobą (refrakcja z rozszczepieniem barw ×0,84 / ×1 / ×1,18 przesunięcia — do 6,5% kadru; warstwa DIST ma sufit
+  // aberracji 2,5 px i próbkuje gotową scenę z kadłubami, więc ciągnęłaby kadłub w tło i przesuwała światło grzbietów).
+  // Trzy kroki w celu sceny, kamerą ortho: (1) dolne strugi (KILWATER_UNDER_LAYER) Z ROZWIĄZANIEM MSAA — po nim
+  // composerTarget.texture ma tło pod taflą (wcześniejsze passy trzymały próbki w celu MSAA — _skipIntermediateResolves);
+  // (2) kopia rozwiązanego celu do `kilwaterBackdrop` (copyTextureToTexture — zgłoszenie odkłada zbieracz w kolejności
+  // po passach, które je napisały); (3) tafla (KILWATER_PLANE_LAYER) próbkuje kopię, rozwiązanie jak każdego passa
+  // (_resolveSkipTarget z pętli). Koszt tylko w klatkach ze zgłoszeniem (skok gracza): jedno rozwiązanie MSAA i jedna kopia
+  // celu. Bez głębi (strugi i tafla jej nie testują ani nie piszą; pass gry czyści ją dalej sam).
+  _runKilwaterPass(pass) {
+    const renderer = this.renderer;
+    const target = this.composerTarget;
+    const backdrop = this.kilwaterBackdrop;
+    const before = this._renderInfoBefore;
+    this._readRenderInfoInto(before);
+    const t0 = performance.now();
+    const camera = this.getPassCamera(true);
+    const prevMask = camera.layers.mask;
+    const skip = this._resolveSkipTarget;
+    const hooks = this._passHooks ? this._passHooks[pass.name] : null;
+    if (hooks) for (let i = 0; i < hooks.length; i++) hooks[i](camera, pass);
+    RULON.pass.value = 1;
+    try {
+      this._resolveSkipTarget = null;
+      camera.layers.set(KILWATER_UNDER_LAYER);
+      renderer.render(this.scene, camera);
+      if (backdrop && target && backdrop.width === target.width && backdrop.height === target.height) {
+        // tekstura tła powstaje przy pierwszym wiązaniu (rysunek tafli — po kopii) albo przy resize z gotowym GPU
+        if (!renderer.backend.get(backdrop.texture).texture) renderer.initRenderTarget(backdrop);
+        renderer.copyTextureToTexture(target.texture, backdrop.texture);
+        this.kilwaterStats.copies++;
+      }
+      this._resolveSkipTarget = skip;
+      camera.layers.set(KILWATER_PLANE_LAYER);
+      renderer.render(this.scene, camera);
+      this.kilwaterStats.passes++;
+    } finally {
+      RULON.pass.value = 0;
+      this._resolveSkipTarget = skip;
+      camera.layers.mask = prevMask;
+    }
+    this._addRenderInfoDelta(pass.bucket, performance.now() - t0, before);
+  },
+  kilwaterStats: { passes: 0, copies: 0 },
 
   // GŁĘBIA PASSA (ORTHO_GAME_NEAR; src/3d/ships3d/modelSlabDepth.js): passy gry z kamerą ortho (`ortho`, `tarcze` — tarcze
   // testują głębię passa ortho, więc ten sam zakres) rysują z near przysuniętym do płaszczyzny gry, a materiały warstwy
@@ -3251,6 +3318,8 @@ export const Core3D = {
   setDistortLayerActive(active) { if (this.fx && active) this.fx.distortLayerActive = true; },
   // Warstwa NAKŁADKI (FX_OVERLAY_LAYER — czujniki): zgłoszenie z kroku Core3D.fx, jak DIST (kasuje je start klatki efektów).
   setOverlayLayerActive(active) { if (this.fx && active) this.fx.overlayLayerActive = true; },
+  // Pass KILWATERA (KILWATER_*_LAYER — tafla skoku gracza): zgłoszenie z kroku Core3D.fx, jak DIST (kasuje je start klatki efektów).
+  setKilwaterLayerActive(active) { if (this.fx && active) this.fx.kilwaterLayerActive = true; },
 
   // Pass sceny bez widocznej zawartości pomijamy w całości.
   _scenePassHasContent(pass, activity) {
@@ -3260,6 +3329,7 @@ export const Core3D = {
     if (pass === this.renderPassRingTilt) return activity.ringTilt === true;
     if (pass === this.renderPassShields) return activity.shields !== false;
     if (pass === this.renderPassWarp) return activity.warp === true;
+    if (pass === this.renderPassKilwater) return activity.kilwater !== false && this.fx?.kilwaterLayerActive === true && !!this.kilwaterBackdrop;
     return true;
   },
 

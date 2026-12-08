@@ -28,7 +28,7 @@ import { sampleWarpRush, warpExitMomentum, WARP_EXIT_MOMENTUM } from '../../src/
 import { SHIP_FLIGHT_SPECS } from '../../src/data/shipFlightSpecs.js';
 import { WARP_SW } from '../../src/3d/warp/warpSW.js';
 import { parseShipGlb, placeShipGlbData, shipGlbUrl, SHIP_GLB_MODELS } from '../../src/3d/ships3d/ships/shipGlb.js';
-import { createUnitWakePlane, createUnitWakeBatch, packUnitSlot, newUnitWakeParams } from './kilwaterTSL.js';
+import { createUnitWakePlane, createUnitWakeBatch, packUnitSlot, newUnitWakeParams, UNIT_STRIDE } from './kilwaterTSL.js';
 
 /**
  * LOD TAFLI JEDNOSTEK (partia — kilwaterTSL.js: createUnitWakeBatch; uwaga użytkownika 2026-12-06: „LOD i stresstest”):
@@ -40,7 +40,10 @@ import { createUnitWakePlane, createUnitWakeBatch, packUnitSlot, newUnitWakePara
 // próg `full` z próby obrazu (2026-12-06, `.tmp/warp-kilwater-gemini/fs-lod/zblizenie.jpg`): przy kadłubie ~100 px gradient
 // z pochodnych ekranu daje widoczne schodki wzdłuż ramion klina (pochodne liczone na kwadzie 2 × 2 px) — tani tylko poniżej 40 px
 export const UNIT_LOD = Object.freeze({ full: 40, min: 4 });
-import { KSZTALT, IMPLOZJA, growEndOf, growSoftOf, overFrontOf, overSoftOf, overSpreadOf, surgeNarrowOf, chargeFxWeights, kickFxWeights } from './ksztalt.js';
+import {
+  KSZTALT, IMPLOZJA, growEndOf, growSoftOf, overFrontOf, overSoftOf, overSpreadOf, surgeNarrowOf, chargeFxWeights, kickFxWeights,
+  LAGODNA, ending, settleState, gentleFade
+} from './ksztalt.js';
 
 /** Klasy jednostek: model z Blendera (partia modeli gry), paleta modelu, frakcja, klasa lotu (pęd wyjścia, ślizg). */
 export const UNIT_CLASSES = Object.freeze([
@@ -415,23 +418,36 @@ export class UnitTraffic {
       } else if (t >= fx.tBrake) {
         const tb = t - fx.tBrake;
         const p = tb / 2.75;
-        const snap = Math.max(0.03, Math.min(WARP_SW.brakeSnapMax, fx.brake > 0 ? fx.brake : WARP_SW.brakeSnapMax));
-        wake = Math.pow(Math.max(0, 1 - p * 2.8), 2) * (1 - smooth01(tb / snap));
-        squeeze = M;
-        if (p < 1) {
-          g.overOff += lerp(34, 11, p) * dt;
-          over = Math.sin(Math.min(1, p * 4.5) * Math.PI * 0.5) * Math.pow(1 - p, 1.35) * 1.28;
-          overSqueeze = 1 + (M - 1) * (1 - smooth01(tb / SCENE2.overOpen));
+        const konc = ending(this.opts.konc);
+        if (konc === 'osiadanie') {
+          // zakończenie „Osiadanie” (ksztalt.js): klin w ośrodku, bez fali doganiającej
+          visible = this._settle(u, tb, M);
+          wake = u.st.strength;
+          squeeze = u.st.squeeze;
+        } else {
+          const snap = Math.max(0.03, Math.min(WARP_SW.brakeSnapMax, fx.brake > 0 ? fx.brake : WARP_SW.brakeSnapMax));
+          wake = Math.pow(Math.max(0, 1 - p * 2.8), 2) * (1 - smooth01(tb / snap));
+          squeeze = M;
+          if (p < 1) {
+            over = this._overtake(u, p, dt, konc);
+            overSqueeze = 1 + (M - 1) * (1 - smooth01(tb / SCENE2.overOpen));
+          }
+          visible = p < 1;
         }
-        visible = p < 1;
       }
     } else if (u.state === 'standing' && fx && fx.tBrake !== undefined) {
-      // dokończenie fali doganiającej po przylocie (stan „stoi” przychodzi przed końcem fali)
+      // dokończenie zakończenia po przylocie (stan „stoi” przychodzi przed końcem fali / osiadania)
       const tb = t - fx.tBrake;
       const p = tb / 2.75;
-      if (p < 1) {
-        g.overOff += lerp(34, 11, p) * dt;
-        over = Math.sin(Math.min(1, p * 4.5) * Math.PI * 0.5) * Math.pow(1 - p, 1.35) * 1.28;
+      const konc = ending(this.opts.konc);
+      if (konc === 'osiadanie') {
+        if (g.settle && tb < 3) {
+          visible = this._settle(u, tb, M);
+          wake = u.st.strength;
+          squeeze = u.st.squeeze;
+        }
+      } else if (p < 1) {
+        over = this._overtake(u, p, dt, konc);
         overSqueeze = 1 + (M - 1) * (1 - smooth01(tb / SCENE2.overOpen));
         visible = true;
       }
@@ -491,6 +507,8 @@ export class UnitTraffic {
     gk.chargeP = chargeP;
     gk.kickT = on ? kickT : 1e3;
     gk.vortexS = vortexS;
+    const settling = ending(kw.konc) === 'osiadanie' && !!g.settle && !!u.st && (u.state === 'arriving' || u.state === 'standing')
+      && fx && t >= fx.tBrake && u.st.active;
     if (kw.grow) {
       let D = KSZTALT.far;
       if (Number.isFinite(g.ancX)) {
@@ -511,6 +529,18 @@ export class UnitTraffic {
       gk.overFront = KSZTALT.far;
       gk.overSoft = 1;
     }
+    // osiadanie: koniec śladu wraca do rufy (zamiast narastania), klin zakotwiczony w ośrodku, żyłki, podniesienie refrakcji
+    if (settling) {
+      gk.growEnd = u.st.growEnd;
+      gk.growSoft = u.st.growSoft;
+      gk.wakeShift = g.settleShift;
+      gk.wakeDetail = u.st.detail;
+      gk.settle.set(u.st.bumpS, on ? u.st.bumpA : 0);
+    } else {
+      gk.wakeShift = 0;
+      gk.wakeDetail = 1;
+      gk.settle.set(0, 0);
+    }
     gk.charge = on ? charge : 0;
     gk.flash = on ? flash : 0;
     gk.shockA = on ? shockA : 0;
@@ -521,6 +551,30 @@ export class UnitTraffic {
     gk.front = SCENE2.front;
     u.wakeOn = on && visible;
     if (u.state === 'gone' && !on) u.fadeDone = t >= fx.tGone + 0.2;
+  }
+
+  /**
+   * Osiadanie jednostki τ s po hamowaniu (ksztalt.js: settleState): w pierwszej klatce kotwica klina w ośrodku (środek okrętu
+   * wzoru w świecie) i widoczna długość śladu (narastanie — droga od wyjścia z tunelu, najwyżej ogon); co klatkę przesunięcie
+   * klina = droga okrętu od kotwicy wzdłuż kursu [j. wzoru]. Zwraca, czy zakończenie jeszcze trwa (u.st — stan).
+   */
+  _settle(u, tb, M) {
+    const g = u.g;
+    const o = this._originWorld(u, this._pose);
+    if (!g.settle) g.settle = { ox: o.x, oy: o.y, L0: Math.min(Number.isFinite(g.D) ? g.D : SCENE2.tail, SCENE2.tail) };
+    const a = u.entity.angle;
+    g.settleShift = Math.max(0, ((o.x - g.settle.ox) * Math.cos(a) + (o.y - g.settle.oy) * Math.sin(a)) / u.k);
+    settleState(tb, M, g.settle.L0, u.st || (u.st = {}));
+    return u.st.active;
+  }
+
+  /** Fala doganiająca (fala Gemini — wzór; łagodna fala — wolniej, najdalej LAGODNA.cap, amplituda maleje z drogą). */
+  _overtake(u, p, dt, konc) {
+    const g = u.g;
+    const soft = konc === 'lagodna';
+    g.overOff = Math.min(soft ? LAGODNA.cap : Infinity, g.overOff + lerp(34, 11, p) * dt * (soft ? LAGODNA.speedK : 1));
+    const over = Math.sin(Math.min(1, p * 4.5) * Math.PI * 0.5) * Math.pow(1 - p, 1.35) * 1.28;
+    return soft ? over * gentleFade(g.overOff) : over;
   }
 
   // Środek okrętu wzoru w świecie gry (punkt odniesienia klina: od dziobu wstecz o 2,98 k jednostki).
@@ -594,7 +648,7 @@ export class UnitTraffic {
       n++;
     }
     // liczba instancji ≥ 2 (przejście 1 ↔ > 1 przebudowuje potok) — przy jednej jednostce drugi slot pusty (prostokąt 0)
-    if (n === 1) { const o = 13; for (let k = 0; k < 13; k++) A[o + k].set(0, 0, 0, 0); }
+    if (n === 1) { const o = UNIT_STRIDE; for (let k = 0; k < UNIT_STRIDE; k++) A[o + k].set(0, 0, 0, 0); }
     B.geo.instanceCount = Math.max(2, n);
     B.mesh.visible = n > 0;
     B.mesh.position.set(camX, -camY, 0);
@@ -622,7 +676,10 @@ export class UnitTraffic {
     // ogon klina: do zaniku (tail) albo do miękkiego końca klina (narastanie); szerokość × szerokość fali (1 / wideK)
     const T = Math.min(SCENE2.tail, -gk.growEnd + gk.growSoft);
     const Wd = 1 / gk.wideK;
-    if (gk.wake > 0.001) { const hw = (1.6 + 0.268 * T) * Wd / gk.squeeze + 3; add(-T - 2, 8, -hw, hw); }
+    if (gk.wake > 0.001) { const hw = (1.6 + 0.268 * T) * Wd / gk.squeeze + 3; add(-T - 2 - gk.wakeShift, 8, -hw, hw); }
+    // osiadanie: podniesienie z samej refrakcji przez kadłub (od rufy do 0,6 długości przed dziobem)
+    // (grzbiet: e^−(ds / 0,85)² · e^−(u · wideK / 2,6)² — w poprzek ±7 / wideK, przy szerokości „wzór” ±4 ciąłby go na ~9%)
+    if (gk.settle.y > 0.001) { const hu = Math.max(4, 7 * Wd); add(-5.5, 9, -hu, hu); }
     if (gk.over > 0.001) {
       // fala doganiająca: od zaniku ogona (−T względem okrętu) do czoła przed dziobem; wzór rozszerza ją z odległością
       // (spreadScale = 1 / (1 + 0,014 · przesunięcie)) — szerokość z ramion na końcu ogona
@@ -724,7 +781,8 @@ export class UnitTraffic {
         D: Number.isFinite(u.g.D) ? +Math.min(u.g.D, 9999).toFixed(2) : null,
         L: Math.round(u.m.L), x: Math.round(u.entity.x), y: Math.round(u.entity.y),
         ax: u.rec ? (u.rec.kind === 'arrival'
-          ? { tAppear: u.rec.fx.tAppear, tBrake: u.rec.fx.tBrake, tStop: u.rec.fx.tStop }
+          ? { tAppear: u.rec.fx.tAppear, tBrake: u.rec.fx.tBrake, tStop: u.rec.fx.tStop,
+            sx: Math.round(u.rec.fx.x), sy: Math.round(u.rec.fx.y), ex: Math.round(u.rec.fx.ex), ey: Math.round(u.rec.fx.ey) }
           : { t0: u.rec.fx.t0, tDive: u.rec.fx.tDive, tIn: u.rec.fx.tIn, tGone: u.rec.fx.tGone }) : null })),
       pending: this.pending.length, stats: { ...this.stats }, kilwater: this.kilwater
     };

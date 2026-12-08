@@ -69,6 +69,7 @@ import { WARP_STARS } from '../warp/stars.js';
 import { cameraRoll, cameraTilt, rolledHalfExtents } from '../viewRoll.js';
 import { warpLensExtraBody, setWarpLensExtra, WARP_WORLD_LENS } from '../warp/worldLens.js';
 import { WARP_LENS_DOT_SWAP, warpFieldVisibility, stepWarpFieldFade } from '../../render/warpLensPhase.js';
+import { KILWATER_STAN } from '../warp/kilwater/stan.js';
 import { MiningTiltField } from '../../render/miningTilt.js';
 
 // SOCZEWKA ŚWIATA — OLBRZYMY PASA (DECYZJE E1, etap 3A 2026-10-26): olbrzym ma rekord dodatkowy soczewki skoku gracza
@@ -935,10 +936,15 @@ export class AsteroidBelt {
     st.fieldMapBuilds = this.fieldMap.builds;
   }
 
-  /** Udział prawdziwego widoku pola w skoku gracza: warpFieldVisibility (1 − β / chargeBeta; bez soczewki — 1). */
+  /**
+   * Udział prawdziwego widoku pola w skoku gracza: warpFieldVisibility (1 − β / chargeBeta; bez soczewki — 1); nowy warp
+   * (kilwater — bez soczewki świata) — ze stanu skoku (kilwater/stan.js: fieldVis — ładowanie tą samą krzywą, od kopu do
+   * zatrzymania 0). Pas w skoku nie jest rysowany (decyzja użytkownika 2026-10-27).
+   */
   _lensVisibility() {
     const L = WARP_WORLD_LENS;
-    return warpFieldVisibility(L.active, L.beta);
+    const lens = warpFieldVisibility(L.active, L.beta);
+    return KILWATER_STAN.on ? Math.min(lens, KILWATER_STAN.fieldVis) : lens;
   }
 
   // Zanik pola (stepWarpFieldFade): w dół razem z celem (β soczewki w ładowaniu jest gładka), w górę najwyżej

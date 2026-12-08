@@ -65,7 +65,7 @@ const SUFITY = {
   'import:src/game/traffic/dockLayout.js': 2,
   'import:src/game/traffic/shipyards.js': 2,
   'import:src/game/view3D.js': 1,
-  'import:src/game/warpDrive.js': 2, // 2026-10-16 RW-28: warpNurt.js nie planuje już przylotów (oś — rejestr gry)
+  'import:src/game/warpDrive.js': 3, // 2026-12-08 kilwater skoku gracza (src/3d/warp/kilwater/kilwaterGracza.js): +1 — oś odlotu gry (createWarpDeparture — punkt skoku wiru zbierania), wielkość okrętu (warpSizeScale) i profil rampy wyjścia (sampleWarpExitRamp — prędkość strug przy wyjściu) z tych samych czystych funkcji co gra, klasa A; 2026-10-16 RW-28: warpNurt.js nie planuje już przylotów (oś — rejestr gry)
   'import:src/game/warpTraffic.js': 3, // 2026-10-16 RW-28: osie przylotu / odlotu, wymiary kadłuba i paleta WARP z rejestru ruchu warpa gry — czyste funkcje (obraz bierze oś, harmonogramu nie rusza), klasa A
   'import:src/game/weaponAim.js': 1,
   'import:src/game/weaponFeel.js': 2,

@@ -675,6 +675,7 @@ if (isWorker) {
       if (Number.isFinite(fx.weaponMuzzles)) wf.WeaponFx.muzzlePerFrame = fx.weaponMuzzles;
       if (Number.isFinite(fx.weaponImpacts)) wf.WeaponFx.impactPerFrame = fx.weaponImpacts;
       if (Number.isFinite(fx.warpParticles)) wn.WarpNurt.setMediumCount?.(fx.warpParticles);   // czeka, aż ośrodek uśnie
+      if (Number.isFinite(fx.warpKilwaterLod)) wn.WarpNurt.kilwater?.setLod(fx.warpKilwaterLod);   // kilwater skoku gracza: gradient tafli
       lq.HullLacquer.setEnabled(g.lacquer !== false);
       if (g.hullLight) hl.HullLighting.setModel(g.hullLight);
       if (g.shipGeometry) sm.setShipGeometryQuality(g.shipGeometry);   // geometria okrętów (pełne pliki przy „Wysokiej”)

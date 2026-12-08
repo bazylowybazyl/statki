@@ -229,6 +229,18 @@ paths:
   „Efekty GPU”), kontrola na GPU: `scripts/webgpu/efekty-kontrola.mjs`. Bank `Fx3D` (`fxParticles3D.js`): cztery grafy
   (BB, PLUME, CROSS, WASH) wspólne dla systemów, tekstura per obiekt (`FxMapNode`).
 
+- PASS KILWATERA (`kilwater`, 2026-12-08 — warp „kilwater” skoku gracza, reguła `warp-efekty`): między passem warpa
+  a passem gry, kamera ortho, tylko po zgłoszeniu z kroku `Core3D.fx` (`setKilwaterLayerActive` — flagę kasuje start
+  klatki efektów, jak DIST; kamery 3D — bez passa). `_runKilwaterPass`: (1) warstwa `KILWATER_UNDER_LAYER` (13 — dolne
+  strugi) z WYMUSZONYM rozwiązaniem MSAA (`_resolveSkipTarget = null`) — `composerTarget.texture` ma wtedy tło pod taflą;
+  (2) `copyTextureToTexture` do `Core3D.kilwaterBackdrop` (RGBA16F bez MSAA i głębi, rozmiar celu sceny — resize jak DIST;
+  zgłoszenie kopii odkłada zbieracz w kolejności po passach); (3) warstwa `KILWATER_PLANE_LAYER` (14 — tafla) próbkuje
+  kopię, rozwiązanie jak każdego passa. Bez czyszczenia i głębi. Koszt tylko w klatkach skoku: jedno rozwiązanie MSAA
+  i jedna kopia celu. Refrakcja przez kopię, nie DIST: tafla przesuwa próbkę do 6,5% kadru z rozszczepieniem ×0,84 / ×1 /
+  ×1,18 (DIST ma sufit aberracji 2,5 px i próbkuje gotową scenę z kadłubami — kadłub ciągnąłby się w tło, światło grzbietów
+  by się przesuwało). Nowa rzecz, która ma łamać tło pod płaszczyzną gry bez okrętów — ten pass (warstwy 13 / 14), nie
+  własna kopia celu w środku passa (demo: `viewportTexture` + `msaaResolveOnce = false`). Licznik `Core3D.kilwaterStats`.
+
 - WARSTWA NAKŁADKI (`FX_OVERLAY_LAYER` = 11, `src/3d/fx/fxFrame.js`; 2026-11-11, czujniki): siatki na niej rysuje `_renderOverlayLayer` (kamera ortho, po DIST) do `Core3D.overlayTarget` (RGBA16F bez głębi i MSAA, czyszczony do (0, 0, 0, 0) w passie warstwy), a „uber” kładzie go PO mgle wojny i rulonie, przed wizjerem maskowania i ACES: scena × (1 − alfa) + rgb (premultiplied), bez bloomu (`uOverlayLayerOn`). Właściciel zgłasza zawartość co klatkę Z KROKU `Core3D.fx` — `Core3D.setOverlayLayerActive(true)` (jak DIST; flagę kasuje start klatki efektów); bez zgłoszenia pass się pomija. Tylko widok gracza: kamery 3D, podzielony ekran i tło menu — bez nakładki. Rozgrzewka: wpis z `layer: FX_OVERLAY_LAYER` (`warmupTarget` / `prewarmPass` dają własny cel). Na tę warstwę idzie to, co ma leżeć NAD mgłą wojny (HUD w 3D: kontakty czujników, czujka, granice wykrycia — reguła `kontakt-czujnikow`).
 
 - Pipeline jest HDR-first: emitery (pociski, beamy, dysze) mnożą kolory >1.0, próg bloomu ~0.9 odcina zwykłe powierzchnie. Nowe efekty, które mają świecić, muszą wypychać luminancję >1.

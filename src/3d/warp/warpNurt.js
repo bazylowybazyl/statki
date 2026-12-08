@@ -20,7 +20,12 @@
 //     (kształt GLOW_STREAK duszków) i kadłub ze światła (szew `hullWarp`), bez nowych pipeline'ów i pól migawki;
 //   • DROBINY przylotów i odlotów NPC (sparks.js + sparkRecipes.js, 2026-11-08, domyślnie; dawne przegródki ośrodka
 //     `?warpDrobiny=0`) — własne drobiny każdego okrętu, tor ze wzoru (nic ich nie popycha), jedna siatka w passie gry;
-//     przylot NPC nie budzi wtedy ośrodka.
+//     przylot NPC nie budzi wtedy ośrodka;
+//   • KILWATER skoku gracza (kilwater/kilwaterGracza.js, 2026-12-08 — domyślny obraz skoku gracza; dawny `?warp=stary`):
+//     tafla przestrzeni z klinem, strugi, efekty ładowania, wir odlotu 3D, drobiny gracza. Przy nim (WarpPlayerFx.kilwater)
+//     skok gracza NIE ma soczewki świata (_commitWorldLens), smug gwiazd skoku i limitu kamery gwiazd (_commitStars),
+//     boków kadru (_commitEdge), fali i błysku kopu ani małej fali przed dziobem przy hamowaniu (player.js: fill) —
+//     hipercruise, przyloty i odloty NPC bez zmian.
 // Rozgrywka bez zmian: efekt tylko słucha stanu gry (automat warpa, pozycje encji, osie rekordów ruchu warpa — harmonogram,
 // prowadzenie okrętów w tunelu, duch i onGone liczy gra w czasie gry).
 //
@@ -42,6 +47,7 @@ import { entityWarpHullLength as entityHullLength, entityWarpHullWidth as entity
 import { WARP_WORLD_LENS, WARP_LENS_SHARED, WARP_LENS_GAME_HF, resetWarpWorldLens, setWarpLensAnchor, parseWarpLensTilt } from './worldLens.js';
 import { warpLensBeta } from '../../render/warpLensPhase.js';
 import { WARP_STARS, WARP_STAR_CAMERA, resetWarpStars } from './stars.js';
+import { KilwaterGracza } from './kilwater/kilwaterGracza.js';
 import { writeWarpSkyBend, clearWarpSkyBend } from './skyBend.js';
 import { entityWarpPaletteId } from './palette.js';
 import { WarpEdgeFx } from './warpEdgeFx.js';
@@ -190,6 +196,8 @@ export const WarpNurt = {
     Core3D.addFxStep(this._fxStep);
     // Boki kadru w skoku gracza: siatki (DIST, pass tła), wpisy rozgrzewki i krok zgłaszający warstwę DIST.
     this.edge = new WarpEdgeFx().attach(Core3D.scene);
+    // Kilwater skoku gracza: siatki (pass `kilwater` Core3D i warstwa 0), rozgrzewka, krok Core3D.fx.
+    this.kilwater = new KilwaterGracza().attach(Core3D.scene);
     this.initialized = true;
     if (typeof window !== 'undefined') window.WarpNurt = this;
     return this;
@@ -247,6 +255,8 @@ export const WarpNurt = {
     }
 
     const player = this.player;
+    // Obraz skoku gracza: nowy warp (kilwater) albo dawny (`?warp=stary`) — przed advance / fill tej klatki.
+    player.kilwater = this.kilwater ? this.kilwater.syncMode() : false;
     const map = this._map;
     map.camX = camX;
     map.camY = camY;
@@ -391,6 +401,8 @@ export const WarpNurt = {
     // --- ośrodek: budzenie / sen, plan kroków ---
     // Tylko przegródki w zasięgu pudła ośrodka wokół kamery (daleki przylot go nie budzi).
     const view = this._viewParams(zoom);
+    // Kilwater skoku gracza: automat faz ze stanu WarpPlayerFx (po advance / fill), poza, zegary (rysunek — krok Core3D.fx).
+    if (this.kilwater) this.kilwater.frame(this, o, t, dt, zoom, hasPlayer && !useHyper);
     this._commitWorldLens(o, t, dt, camX, camY, zoom, view, hasPlayer);
     const vh = rolledHalfExtents(view.bufW * 0.5, view.bufH * 0.5, this._roll, this._rollHalf);
     cullWarpFrameToView(frame, vh.hw, vh.hh, view.focal, view.camZ);
@@ -586,6 +598,9 @@ export const WarpNurt = {
   // zwolnienia i zatrzymanie rampy, dolot (ślizg), kadr soczewki z kamery gry (zoom odniesienia, kadr skoku, ułamek kadru
   // przylotu — px CSS → px bufora × Core3D.pxScale), kotwica kadru (o.anchorSX / SY — px CSS), ciało startu.
   _commitWorldLens(o, t, dt, camX, camY, zoom, view, hasPlayer) {
+    // Nowy warp (kilwater): bez soczewki świata — planety, ringi i stacje w prawdziwych miejscach i wielkościach (decyzja
+    // użytkownika 2026-12-05: „nie manipulujmy światem gry”).
+    if (this.player && this.player.kilwater) { resetWarpWorldLens(); return; }
     // Pochylenie mapy O1: w grze płaskie (WARP_LENS_GAME_HF), z adresu `?warpSoczewka=` (worldLens.js: parseWarpLensTilt);
     // ustawiane przy zmianie adresu, więc wpis z konsoli (WARP_LENS_SHARED.params.hf) zostaje do następnej zmiany.
     const search = typeof RenderWorld.pageSearch === 'string' ? RenderWorld.pageSearch : '';
@@ -680,6 +695,8 @@ export const WarpNurt = {
   _commitSprites(camX, camY, zoom) {
     const frame = this.frame;
     const glow = this.glow;
+    // kilwater skoku gracza: poświata punktu zatrzymania (zwiastun przylotu) i rdzeń wiru odlotu
+    if (this.kilwater) this.kilwater.commitSprites(this, frame, camX, camY);
     glow.begin();
     for (let i = 0; i < frame.flashes.count; i++) {
       const f = frame.flashes.items[i];
@@ -710,6 +727,8 @@ export const WarpNurt = {
   _commitSparks(camX, camY, zoom, view) {
     const sp = this.sparks;
     if (!sp) return;
+    // kilwater skoku gracza: drobiny przylotu gracza (receptury NPC) i wir zbierania jako wir stojący 3D
+    if (this.kilwater) this.kilwater.commitSparks(this.frame, camX, camY, zoom, view);
     const vh = rolledHalfExtents(view.bufW * 0.5, view.bufH * 0.5, this._roll, this._rollHalf);
     const k = 1.1 / Math.max(1e-5, zoom);
     sp.commit(this.frame, camX, camY, zoom, vh.hw * k, vh.hh * k);
@@ -770,6 +789,14 @@ export const WarpNurt = {
   _commitStars(o, camX, camY, zoom, ship) {
     const st = this.frame.stars;
     const W = WARP_STARS;
+    // Nowy warp (kilwater): w skoku gracza bez smug gwiazd i bez limitu kamery gwiazd (jak demo — niebo płynie z prawdziwej
+    // drogi statku); hipercruise i zwykły lot — dawna ścieżka.
+    const pk = this.player;
+    if (pk && pk.kilwater && !pk.hyper && (pk.active || pk.mode === 'exit')) {
+      if (W.stretch.value !== 0) resetWarpStars();
+      WARP_STAR_CAMERA.speedCap = 0;
+      return;
+    }
     if (st.stretch > 0.0005) {
       const shake = o.camShake || o.cam;
       const scx = Number(shake?.x) || camX;
@@ -806,7 +833,8 @@ export const WarpNurt = {
     if (!e) return;
     const c = this._edgeCtx;
     const g = this._playerGame;
-    c.on = hasPlayer && o.lensAllowed !== false;
+    // nowy warp (kilwater): bez boków kadru w skoku gracza (hipercruise ma je i tak wygaszone — obwiednia 0)
+    c.on = hasPlayer && o.lensAllowed !== false && !(this.player && this.player.kilwater && !this.player.hyper);
     c.t = t;
     c.dt = dt;
     c.player = this.player;

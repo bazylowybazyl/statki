@@ -37,11 +37,12 @@ import { SYSTEM_MAP_CONSTANTS } from '../../src/data/systemMap.js';
 import { HaloRingWorld } from '../../src/game/haloRingWorld.js';
 import { HaloRingGame } from '../../src/3d/haloRing/haloRingGame.js';
 import { warpLensAnchorSlot } from '../../src/3d/warp/worldLens.js';
-import { GameWarpLink, BIG_POOLS } from './wejscieGry.js';
+import { GameWarpLink, BIG_POOLS, LINK } from './wejscieGry.js';
+const LINK_SQUEEZE = LINK.squeeze;       // ścieśnienie smugi przy wejściu i wyjściu z gry (×10)
 import { UnitTraffic, UNIT_CLASSES, FLEET } from './przyloty.js';
 import {
   KSZTALT, SZEROKOSCI, LADOWANIE, loadKilwaterOpts, saveKilwaterOpts, growEndOf, growSoftOf, overFrontOf, overSoftOf, overSpreadOf,
-  surgeNarrowOf, chargeFxWeights, kickFxWeights
+  surgeNarrowOf, chargeFxWeights, kickFxWeights, KONCE, LAGODNA, ending, settleState, gentleFade
 } from './ksztalt.js';
 import {
   RING_BODIES, SHOW_TARGETS, PLANET_SIZE_MULTIPLIER, WarpedBodies, buildRealSystem, buildChainRoutes, resolveDemoWorldSeed
@@ -234,6 +235,22 @@ function stepGather(d) {
   g.t = GATHER.t;
 }
 
+// ZAKOŃCZENIE „Osiadanie” gracza (ksztalt.js: settleState): w chwili hamowania (wejście w fazę BRAKE) wierzchołek klina zostaje
+// w ośrodku — przesunięcie [j. wzoru] = droga początku kadru (statku w świecie) wzdłuż kursu + zmiana wysunięcia statku w kadrze
+// (camLagAlong) od tej chwili; L0 — długość widocznego śladu (narastanie, najwyżej ~1,3 pół kadru).
+const SETTLE = { phase: -1, ox: 0, oy: 0, lag: 0, shift: 0, L0: 0 };
+const _settle = {};
+function stepSettle() {
+  if (G.phase === PHASE.BRAKE) {
+    if (SETTLE.phase !== PHASE.BRAKE) {
+      SETTLE.ox = origin.x; SETTLE.oy = origin.y; SETTLE.lag = G.camLagAlong;
+      SETTLE.L0 = Math.min(KW.grow ? GW.D : KSZTALT.far, 1.3 * (VIEW_WIDTH_BASE * 0.5) / Math.max(0.25, UCAM.zoom));
+    }
+    SETTLE.shift = ((origin.x - SETTLE.ox) * G.forward.x + (origin.y - SETTLE.oy) * G.forward.y) / S.k + (G.camLagAlong - SETTLE.lag);
+  } else SETTLE.shift = 0;
+  SETTLE.phase = G.phase;
+}
+
 // Narastanie klina gracza (ksztalt.js): długość D od rufy [j. wzoru] — od kopu (wejście w fazę zrywu) rośnie z drogą żył
 // kilwatera wzoru (faza fal × 1,45 / 0,26); bez kopu (stan ustawiony harnessem) — klin cały.
 const GW = { D: KSZTALT.far, prev: -1, phase: 0 };
@@ -327,10 +344,33 @@ function writeUniforms() {
     U.uOverFront.value = KSZTALT.far;
     U.uOverSoft.value = 1;
   }
+  // ZAKOŃCZENIE przy hamowaniu (ksztalt.js: KONCE; uwaga użytkownika 2026-12-08: „jak się skończy efekt, to mocno leci do
+  // przodu — zbyt agresywne”): osiadanie — klin w ośrodku, rozluźnienie, żyłki, ślad gaśnie od końca, podniesienie z samej
+  // refrakcji, bez fali doganiającej; łagodna fala — amplituda maleje z drogą fali; fala Gemini — bez zmian
+  const konc = ending(KW.konc);
+  let overVis = s.overtakeStrength;
+  U.uWakeShift.value = 0;
+  U.uWakeDetail.value = 1;
+  U.uSettle.value.set(0, 0);
+  if (s.phase === PHASE.BRAKE && konc === 'osiadanie') {
+    const st = settleState(s.phaseTime, link && link.on ? LINK_SQUEEZE : 1, SETTLE.L0, _settle);
+    U.uWakeStrength.value = st.strength;
+    U.uWakeSqueeze.value = st.squeeze;
+    U.uWakeDetail.value = st.detail;
+    U.uWakeShift.value = SETTLE.shift;
+    U.uGrowEnd.value = st.growEnd;
+    U.uGrowSoft.value = st.growSoft;
+    U.uOvertakeStrength.value = 0;
+    U.uSettle.value.set(st.bumpS, st.bumpA);
+    overVis = 0;
+  } else if (s.phase === PHASE.BRAKE && konc === 'lagodna') {
+    U.uOvertakeStrength.value = s.overtakeStrength * gentleFade(s.overtakeOffset);
+    overVis = U.uOvertakeStrength.value;
+  }
   SU.uForwardXZ.value.set(s.forward.x, s.forward.y);
   SU.uRightXZ.value.set(s.right.x, s.right.y);
   SU.uStreamDist.value = s.streamDistance;
-  SU.uWarpFactor.value = Math.max(s.warpSpeed, s.overtakeStrength * 0.45);
+  SU.uWarpFactor.value = Math.max(s.warpSpeed, overVis * 0.45);
 }
 Core3D.addFxStep({
   name: 'kilwater Gemini',
@@ -469,6 +509,11 @@ function stepSim(dt) {
   stepGrow();                                // narastanie klina gracza (ksztalt.js)
   stepGather(d);                             // wir iskier z gry przed dziobem gracza (odlot jak u NPC)
   if (link) link.wir3d = KW.wir3d !== false; // wir stojący 3D / płaski z gry (też w krokach harnessu bez rysunku)
+  // zakończenie kilwatera (ksztalt.js: KONCE): łagodna fala — fala doganiająca wolniej i krócej (automat wzoru)
+  const konc = ending(KW.konc);
+  G.overtakeSpeedK = konc === 'lagodna' ? LAGODNA.speedK : 1;
+  G.overtakeCap = konc === 'lagodna' ? LAGODNA.cap : Infinity;
+  if (link) link.koniec = konc;
   if (link) link.step(d);                    // etap 3: stan skoku gry, rampa, ślizg, wstrząsy (po automacie — jak gra)
   if (REAL) {
     // prawdziwy świat: statek (środek kadru) leci po odcinku skoku z prędkością planu gry; scena 2 — stoi
@@ -488,6 +533,7 @@ function stepSim(dt) {
     const ox = origin.x - START.x, oy = origin.y - START.y;
     if (ox * ox + oy * oy > 1e12) { origin.x = START.x; origin.y = START.y; }
   }
+  stepSettle();                              // osiadanie: kotwica klina w ośrodku (przesunięcie od chwili hamowania)
   S.time += d;
   updatePose();
   // scena 2: harmonogram, rejestr ruchu warpa gry, ruch i kilwater jednostek (kadr: pole przylotów w płaszczyźnie)
@@ -641,6 +687,7 @@ function syncPanel() {
   $('b-zoom-0').classList.toggle('on', Math.abs(UCAM.zoom - 1) > 1e-3 || UCAM.panX !== 0 || UCAM.panY !== 0);
   $('b-podglad').classList.toggle('on', !!G.chargeHold);
   $('b-podglad').textContent = `Ładowanie w pętli (bez skoku): ${G.chargeHold ? 'wł.' : 'wył.'}`;
+  for (const b of document.querySelectorAll('#konce button')) b.classList.toggle('on', b.dataset.k === ending(KW.konc));
   $('b-wir').classList.toggle('on', KW.wir3d !== false);
   $('b-wir').textContent = `Wir odlotu: ${KW.wir3d !== false ? 'stojący 3D' : 'płaski (gra)'}`;
   $('b-nar').classList.toggle('on', KW.grow);
@@ -666,6 +713,7 @@ const ACTIONS = {
   ladowanie(id, on) { if (id in KW.charge) { KW.charge[id] = on === undefined ? !KW.charge[id] : !!on; saveKilwaterOpts(KW, STORE); } syncPanel(); },
   podglad(on) { G.chargeHold = on === undefined ? !G.chargeHold : !!on; syncPanel(); },
   wir(on) { KW.wir3d = on === undefined ? KW.wir3d === false : !!on; saveKilwaterOpts(KW, STORE); syncPanel(); },
+  koniec(id) { KW.konc = ending(id); saveKilwaterOpts(KW, STORE); syncPanel(); },
   zoom(factor, mx, my) { zoomAt(factor, mx, my); },
   srodek() { UCAM.zoom = 1; UCAM.panX = 0; UCAM.panY = 0; syncPanel(); }
 };
@@ -719,6 +767,15 @@ function buildPanel() {
     $('szerokosci').appendChild(b);
   }
   $('b-nar').addEventListener('click', () => ACTIONS.narastanie());
+  for (const k of KONCE) {
+    const b = document.createElement('button');
+    b.textContent = k.label;
+    b.dataset.k = k.id;
+    b.title = k.id === 'osiadanie' ? 'Klin zostaje w ośrodku i gaśnie od końca — nic nie leci do przodu'
+      : k.id === 'lagodna' ? 'Fala doganiająca wolniej, najdalej ~1,5 długości kadłuba przed dziobem' : 'Fala doganiająca wzoru Gemini (dawniej)';
+    b.addEventListener('click', () => ACTIONS.koniec(k.id));
+    $('konce').appendChild(b);
+  }
   let group = '';
   for (const e of LADOWANIE) {
     if (e.hidden) continue;
@@ -910,6 +967,7 @@ window.__demo = {
     if (o && o.charge) Object.assign(KW.charge, o.charge);                                          // efekty ładowania
     if (o && o.hold !== undefined) G.chargeHold = !!o.hold;
     if (o && o.wir3d !== undefined) KW.wir3d = !!o.wir3d;                                           // wir 3D / płaski
+    if (o && o.konc !== undefined) KW.konc = ending(o.konc);                                         // zakończenie kilwatera
     syncPanel();
     return { ...KW, D: GW.D };
   },
