@@ -97,7 +97,7 @@ export const IMPLOZJA = Object.freeze({ time: 0.5, reach: 20 });
 /**
  * NASTAWY KILWATERA W GRZE (wdrożenie 2026-12-08 — docs/WARP-KILWATER-wdrozenie.md § 1–2): szerokość 0,5, narastanie wł.,
  * zakończenie „Osiadanie”, wir odlotu stojący 3D; ładowanie: 1 · wgniecenie + 2 · zasysanie + 4 · korytarz kursu i kop
- * „refrakcja do wewnątrz” (zestaw z ostatnich nagrań przyjętych przez użytkownika — w demie domyślne zostały 3 + 4).
+ * „refrakcja do wewnątrz” (decyzja użytkownika 2026-12-08: „TAK 1+2+4”; w demie domyślne zostały 3 + 4).
  * Adres strony (A/B harnessu, oba tryby renderu — RenderWorld.pageSearch): `?kwSzer=0.35..1`, `?kwNarastanie=0`,
  * `?kwLadowanie=<bity LADOWANIE>`, `?kwKoniec=osiadanie|lagodna|gemini`, `?kwWir=plaski`.
  */

@@ -31,7 +31,8 @@ paths:
 
 - OBRAZ Z DEMA BEZ ZMIAN (wdrożenie 2026-12-08, etap A; decyzje użytkownika, nastawy i koszty: `docs/WARP-KILWATER-wdrozenie.md`):
   tafla przestrzeni z klinem i strugi wzoru Gemini, kształt (szerokość 0,5, narastanie od rufy, zakończenie „Osiadanie”),
-  efekty ładowania 1 · wgniecenie + 2 · zasysanie + 4 · korytarz kursu (do wiru), kop „refrakcja do wewnątrz”, wir odlotu
+  efekty ładowania 1 · wgniecenie + 2 · zasysanie + 4 · korytarz kursu (do wiru; decyzja użytkownika 2026-12-08: „TAK
+  1+2+4”), kop „refrakcja do wewnątrz”, wir odlotu
   stojący 3D, drobiny gracza recepturami NPC (wir zbierania, nić zwiastuna, ślad wlotu, snop hamowania). Moduł
   `src/3d/warp/kilwater/`: `kilwaterTSL.js` (TSL — wzory, stałe i barwy dema), `automat.js` (fazy wzoru), `ksztalt.js`
   (kształt, efekty ładowania, zakończenia; nastawy gry `KILWATER_LADOWANIE_GRY`), `wir3d.js`, `kilwaterGracza.js`
