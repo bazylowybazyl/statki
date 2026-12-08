@@ -271,6 +271,14 @@ Zostaje z gry: smuga kopu i przylotu (`warpSW.js`), błysk i blask dziobu przy h
 rampa wyjścia, ślizg, wstrząsy. Ośrodek drobin w skoku gracza i tak śpi. Obrotu kadru i kamery skoku z rigu demo nie
 woła.
 
+**Kilwater gry w demie jest wyłączony** (od scalenia etapu A, 2026-12-08). `WarpNurt` gry ma własny kilwater skoku
+gracza (`WarpNurt.kilwater` — `KilwaterGracza`, sekcja 10). Demo woła `WarpNurt.update` i oryginalne `_commitSprites` /
+`_commitSparks`, więc bez wyłączenia w skoku gracza rysowałby się drugi kilwater: druga tafla, drugie strugi, drugi wir
+i drobiny gracza po dwakroć, a `WarpPlayerFx` przeszedłby w tryb bez fali i błysku kopu. `GameWarpLink.init` ustawia
+`N.kilwater = null` — `WarpPlayerFx` działa wtedy jak przed wdrożeniem (siatki gry zostają w scenie ukryte). Adres
+`?graKilwater=1` zostawia kilwater gry (tylko do porównań). Zrzuty dema na kodzie gry z etapem A (gałąź wdrożenia od
+21:33, main od 23:04) zrobione przed tą poprawką mogą mieć oba kilwatery naraz.
+
 ## 5. Koszt GPU (5120 × 1440, RTX 5080)
 
 Metoda: pętla rAF, tylko nowe próbki `Core3D.gpuFrameSamples` po 0,8 s ustalenia, mediany. Strażnik:
@@ -468,7 +476,9 @@ Zakończenia dotyczą tylko hamowania; klin odlotu się nie zmienił.
 ## 9. Narzędzia dema (`.tmp/warp-kilwater-gemini/`, poza gitem)
 
 Wszystkie skrypty: własny Vite na porcie 5251 (`--strictPort`), Chrome z `--mute-audio`. Przed przeglądarką czekają
-na ciszę (`sondaGpuWorkera.mjs`: `gryUzytkownika`, `obceProcesy`) i na plik `PAUZA`.
+na ciszę (`sondaGpuWorkera.mjs`: `gryUzytkownika`, `obceProcesy`) i na plik `PAUZA`. `koniec-gpu.mjs` i
+`koniec-proba.mjs` czekają też na wolną pamięć (≥ 10 GB RAM, ≥ 22 GB commit), mają twardy limit przebiegu 12 min
+(zamykają Chrome) i przerywają przy cudzym harnessie albo < 3 GB RAM — jeden Chrome z WebGPU naraz na cały komputer.
 
 | Skrypt | Co robi |
 |---|---|
