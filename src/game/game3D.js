@@ -6,11 +6,12 @@
 //   Game3D.frame(...)  — krok riga kamer (camera3DRig.js), poza widoku (View3D) i obiekt kamery
 //                        dla Core3D / modułów 3D: { x, y, zoom, mode: 'free3d', position, quaternion, fov,
 //                        near, far } albo null w kamerze klasycznej (dawny tor ortho + perspektywa z góry).
-//   K                  — kamera gry pochylona ↔ z góry (index.html, toggleCameraTilt); Shift+K — kamery 3D
-//                        (pościg, orbita, kino — FREE_CAMERA_CYCLE) i powrót do kamery gry; „Z góry 3D” i
-//                        „Taktyczna 3/4” dublowały pochyloną kamerę gry (decyzja usera 2026-12-02) — zostały tylko
-//                        dla narzędzi (`Game3D.setCamera('tactical')`);
-//   strzałki           — obrót kamery (pościg i kino przechodzą w orbitę); Home — kamera domyślna.
+//   K                  — kamera gry pochylona (izometryczna) ↔ z góry (index.html, toggleCameraTilt); z kamery 3D
+//                        najpierw powrót do kamery gry. Gracz ma DWIE kamery (decyzja usera 2026-12-03): kamery 3D
+//                        (pościg, orbita, kino — FREE_CAMERA_CYCLE, „Z góry 3D”, „Taktyczna 3/4”) nie mają już klawiszy
+//                        (dawne Shift+K, strzałki, Home) i zostały dla narzędzi (`Game3D.setCamera`, `cycleFreeCamera`,
+//                        `steerCamera`); zapamiętana kamera 3D nie wraca przy starcie. Na tym samym obiekcie free3d
+//                        stoją kamera fabuły (intro K-7) i kamera pilota myśliwca (gałąź mysliwce-pilot).
 // Podzielony ekran: zawsze kamera klasyczna (Core3D renderuje dwa kadry z kamer 2D).
 // Dawna gra 3D (lot w 3D, 6DoF, kadłuby 3D) — wycofana; kopia: Documents/statki-gra3d-kopia-2026-09-30.zip.
 // ============================================================
@@ -23,18 +24,12 @@ import {
 // Nowy klucz (dawny sc_camera3d_mode z wycofanej gry 3D startowałby w pościgu).
 const STORE_CAM = 'sc_camera3d';
 
-function loadPref(key, fallback) {
-  try {
-    const v = globalThis.localStorage?.getItem(key);
-    return v == null ? fallback : v;
-  } catch { return fallback; }
-}
 function savePref(key, value) {
   try { globalThis.localStorage?.setItem(key, String(value)); } catch { /* prywatne okno */ }
 }
 
 const DEG = Math.PI / 180;
-// Shift+K: kamery 3D gracza (bez „top” i „tactical” — te dubluje pochylona kamera gry).
+// Obieg kamer 3D dla narzędzi (bez „top” i „tactical” — te dubluje pochylona kamera gry); gracz go nie ma.
 export const FREE_CAMERA_CYCLE = Object.freeze(['classic', 'chase', 'orbit', 'cinema']);
 
 export const Game3D = {
@@ -53,9 +48,9 @@ export const Game3D = {
   load() {
     if (this._loaded) return;
     this._loaded = true;
-    const mode = loadPref(STORE_CAM, 'classic');
-    // zapamiętana dawna „z góry 3D” / „taktyczna” — start w kamerze gry (gracz ich już nie wybiera)
-    if (FREE_CAMERA_CYCLE.includes(mode)) this.rig.mode = mode;
+    // Start zawsze w kamerze gry: kamer 3D gracz już nie wybiera (decyzja usera 2026-12-03), więc zapamiętana
+    // z wcześniejszej gry (STORE_CAM) nie może go w niej zostawić.
+    this.rig.mode = 'classic';
   },
 
   get mode() { return this.rig.mode; },
@@ -68,7 +63,7 @@ export const Game3D = {
     savePref(STORE_CAM, m);
     return m;
   },
-  /** Shift+K: następna z kamer 3D gracza (FREE_CAMERA_CYCLE), z kamery spoza listy — pierwsza po kamerze gry. */
+  /** Narzędzia: następna z kamer 3D (FREE_CAMERA_CYCLE), z kamery spoza listy — pierwsza po kamerze gry. */
   cycleFreeCamera() {
     const i = FREE_CAMERA_CYCLE.indexOf(this.rig.mode);
     const next = FREE_CAMERA_CYCLE[(i < 0 ? 0 : i + 1) % FREE_CAMERA_CYCLE.length];
@@ -87,7 +82,7 @@ export const Game3D = {
     this.rig.el = CAMERA3D_DEFAULTS.orbitEl;
     this.rig.first = true;
   },
-  /** Obrót kamery strzałkami (°/s × dt): x — azymut, y — pochylenie / wzniesienie. */
+  /** Narzędzia: obrót kamery 3D (°/s × dt): x — azymut, y — pochylenie / wzniesienie. */
   steerCamera(dx, dy, dt) {
     const rig = this.rig;
     const rate = 70 * dt;

@@ -25806,16 +25806,12 @@
       },
       'fly.boost': { gate: gaNotRts, run() { handleShiftDown(); } },
       'fly.gearDown': { gate: gaNotRts, run() { requestPlayerShiftDown(); } },
-      // Kamera (decyzja usera 2026-12-02 — jeden przełącznik): K — kamera gry pochylona ↔ z góry (z kamery 3D najpierw
-      // powrót do kamery gry), Shift+K — kamery 3D (pościg, orbita, kino, src/game/game3D.js), Home — ustawienia domyślne.
+      // Kamera (decyzja usera 2026-12-03 — DWIE kamery gry): K — pochylona (izometryczna) ↔ z góry. Kamery 3D
+      // (pościg, orbita, kino, src/game/game3D.js) gracz już nie wybiera — zostały dla narzędzi (`Game3D.setCamera`);
+      // z takiej kamery K najpierw wraca do kamery gry.
       'cam.next': {
         gate: gaNoPanels,
-        run(ev) {
-          if (ev.shiftKey) {
-            Game3D.cycleFreeCamera();
-            pushZoneMessage(`KAMERA: ${Game3D.label}`, 1.4);
-            return GA_STOP;
-          }
+        run() {
           if (Game3D.mode !== 'classic') {
             Game3D.setCamera('classic');
             pushZoneMessage(`KAMERA: ${cameraFrameTilt() ? 'POCHYLONA' : 'Z GÓRY'}`, 1.4);
@@ -25826,7 +25822,6 @@
           return GA_STOP;
         }
       },
-      'cam.reset': { gate: () => !stationUI.open, run() { Game3D.resetCamera(); return GA_STOP; } },
       // Warp: CapsLock (przełącznik — przeglądarka nie daje wiarygodnego „trzymania” CapsLocka) albo 9.
       'nav.warp': { gate: gaNotRts, run() { attemptWarp(); } },
       'fly.driveAuto': { gate: gaNotRts, run() { togglePlayerDriveAuto(); } },
@@ -38038,13 +38033,9 @@
         camShakePxY += ks.y;
       }
 
-      // --- KAMERY 3D (src/game/game3D.js, camera3DRig.js) — sam widok, rozgrywka w płaszczyźnie ---
+      // --- KAMERY 3D (src/game/game3D.js, camera3DRig.js) — sam widok, rozgrywka w płaszczyźnie; gracz ich nie wybiera
+      // (decyzja usera 2026-12-03: dwie kamery gry, K), włącza je tylko narzędzie (`Game3D.setCamera`) ---
       Game3D.load();
-      if (Game3D.isFree(splitScreenMode) && !isRtsModeActive() && !stationUI.open && !CICDisplay.active && !isMainMenuVisible()) {
-        const camAx = (Input.keyHeld('cam.orbitRight') ? 1 : 0) - (Input.keyHeld('cam.orbitLeft') ? 1 : 0);
-        const camAy = (Input.keyHeld('cam.orbitUp') ? 1 : 0) - (Input.keyHeld('cam.orbitDown') ? 1 : 0);
-        if (camAx || camAy) Game3D.steerCamera(camAx, camAy, frameDt || 0);
-      }
       const cam3d = Game3D.frame({
         dt: frameDt || 0, W, H, zoom: camBaseZoom, focusX: camBaseX, focusY: camBaseY,
         ship: { x: interpPos.x, y: interpPos.y }, heading: interpAngle,

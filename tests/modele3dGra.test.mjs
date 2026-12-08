@@ -103,6 +103,36 @@ test('kamery 3D: sam widok, domyślnie kamera klasyczna, bez 6DoF', async () => 
   assert.match(src, /const STORE_CAM = 'sc_camera3d';/, 'nowy klucz — zapis z wycofanej gry 3D nie startuje w pościgu');
 });
 
+// Decyzja użytkownika 2026-12-03: gracz ma DWIE kamery gry (K — pochylona ↔ z góry). Kamery 3D (pościg, orbita, kino)
+// nie mają klawiszy, zapamiętana z dawnej gry nie wraca przy starcie, a worker renderu czyta kamerę 3D z migawki
+// (kamera fabuły i pilota myśliwca — bez tego w trybie domyślnym rysowały się z góry).
+test('dwie kamery gry: bez klawiszy kamer 3D, start w kamerze gry, kamera 3D w workerze', async () => {
+  const { Game3D } = await import('../src/game/game3D.js');
+  const saved = globalThis.localStorage;
+  globalThis.localStorage = { getItem: (k) => (k === 'sc_camera3d' ? 'chase' : null), setItem() {} };
+  try {
+    Game3D._loaded = false;
+    Game3D.rig.mode = 'classic';
+    Game3D.load();
+    assert.equal(Game3D.rig.mode, 'classic', 'zapamiętany pościg nie wraca — gracz nie ma klawisza, żeby z niego wyjść');
+  } finally {
+    if (saved === undefined) delete globalThis.localStorage; else globalThis.localStorage = saved;
+  }
+  const { INPUT_ACTIONS, KEYBOARD_LAYOUT } = await import('../src/input/inputActions.js');
+  const ids = INPUT_ACTIONS.map((a) => a.id);
+  for (const id of ['cam.reset', 'cam.orbitLeft', 'cam.orbitRight', 'cam.orbitUp', 'cam.orbitDown']) {
+    assert.equal(ids.includes(id), false, `${id} — sterowanie kamer 3D zdjęte`);
+    assert.equal(id in KEYBOARD_LAYOUT, false, `${id} bez klawisza`);
+  }
+  assert.deepEqual(KEYBOARD_LAYOUT['cam.next'], ['KeyK']);
+  const html = read('index.html');
+  assert.doesNotMatch(html, /cycleFreeCamera|shiftKey\) \{\s*Game3D/, 'Shift+K nie przełącza kamer 3D');
+  const worker = read('src/render/render.worker.js');
+  assert.match(worker, /const free3d = h\[H\.CAM_MODE\] === 1;/, 'worker czyta tryb kamery 3D z HEAD');
+  assert.match(worker, /cam\.mode = 'free3d';/);
+  assert.match(worker, /models\.setShipModels3DView\(free3d\)/);
+});
+
 // Kamera 3D (free3d) pisze w Core3D.cameraPersp swoje FOV, near i far. Gałąź płaska syncCamera ich nie
 // przywracała: po pełnym obiegu K (ostatnia — kinowa, 50°) kamera z góry zostawała przy 50°, więc warstwy
 // poza z = 0 (mgławica z = −150 000, planety tła z = −50 000) rysowały się ~1,5× mniejsze.
