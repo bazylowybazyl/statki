@@ -997,7 +997,12 @@ if (isWorker) {
       }
       st.haloRings.hallRoofOverride = mir.roof;
       const frozen = (h[H.FLAGS] & layoutMod.HEAD_FLAG.WORLD_FROZEN) !== 0;
-      st.haloRings.update(h[H.FRAME_DT], cam, { sun: st.sun, ship: rm.player, gameDt: frozen ? 0 : dt, quality: st.ringQuality || 'high', splitScreen: false });
+      // Ring Ziemi należy do tła menu od op `start` do op `stop` (showcaseRing: warstwa MENU_BACKDROP_LAYER, kamera
+      // kinowa, lot intro kampanii) — strona gry w tym czasie (klatka zero spod kurtyny, render(1, 0) przed lotem) ringów
+      // nie rusza, jak w trybie off (tam render() rusza dopiero po stopMenuBackdrop). Update kamerą gry przestawiał ring
+      // na warstwy gry (przy pochylonej kamerze `tiltLayers` — pass ringTilt) i lot intro w tle menu szedł bez bryły
+      // ringu (2026-12-03). Ring wraca do gry w `releaseShowcase` (op `stop`), pierwszy update — następna strona.
+      if (!st.menu) st.haloRings.update(h[H.FRAME_DT], cam, { sun: st.sun, ship: rm.player, gameDt: frozen ? 0 : dt, quality: st.ringQuality || 'high', splitScreen: false });
     } } catch (e) { modFail('ringi', e); }
     try { if (st.cometsView) {
       const tr = h[H.SIM_RENDER];
