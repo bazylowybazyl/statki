@@ -155,6 +155,11 @@ export class WarpPlayerFx {
     this.hull = { on: false, revealMode: 0, revealLine: 0, seamLine: 0, seamW: 0, seam: 0, seamRGB: [0, 0, 0], heat: 0, heatRGB: [0, 0, 0], rimW: 0 };
     this.ramp = { slow: WARP_EXIT.slow, coast: WARP_EXIT.coast, brake: 0.2, vArr: 16000, v0: 16000, tBrake: 1.15, tHalt: 1.35 };
     this._sw = newWarpSWState();   // `?warpSW=1` (warpSW.js): smugi za rufą przy kopie i hamowaniu
+    // Nowy warp „kilwater” (warpNurt.js: kilwater/kilwaterGracza.js — domyślnie; `?warp=stary` — false): w skoku gracza
+    // bez fali i błysku kopu, małej fali przed dziobem przy hamowaniu i smug gwiazd — zastępuje je tafla kilwatera (demo:
+    // GameWarpLink — „jeden obraz na zdarzenie”); błysk i blask dziobu, smugi „jak w Gwiezdnych Wojnach” i żar zostają.
+    // Hipercruise bez zmian.
+    this.kilwater = false;
     this.reset();
   }
 
@@ -381,6 +386,7 @@ export class WarpPlayerFx {
     // przylotu, mocniejszy szczyt smug gwiazd —
     // tylko warp (nie hipercruise), tylko kamera z góry jednego gracza (game.topDown — sterownik: o.lensAllowed).
     const swOn = !this.hyper && game.topDown !== false && warpSWOn();
+    const kilwater = this.kilwater === true && !this.hyper;
 
     // --- bańka gracza w ośrodku ---
     const bub = this.bubble;
@@ -436,6 +442,7 @@ export class WarpPlayerFx {
       st.frontOn = 1;
       st.frontS = lerp(18000, -18000, smooth(0, ramp.slow, tx));
     }
+    if (kilwater) st.stretch = 0;
 
     if (medOn) {
       frame.warpVis = Math.max(frame.warpVis, mode === 'warp' ? smooth(this.kickT, this.kickT + 0.4, t)
@@ -449,8 +456,10 @@ export class WarpPlayerFx {
     if (!hyperCalm && age >= 0 && age < 1.4) {
       const kx = this.kickMX - medium.camMX;
       const ky = this.kickMY - medium.camMY;
-      frame.addWave(kx, ky, 9000 * age * sizeK, 320 * sizeK, 8 * (1 - age / 1.4) ** 2);
-      if (age < 0.35) frame.addFlash(kx - c * L * 0.62, ky - sn * L * 0.62, R * 0.5, (1 - age / 0.35) ** 2, pal, false);
+      if (!kilwater) {
+        frame.addWave(kx, ky, 9000 * age * sizeK, 320 * sizeK, 8 * (1 - age / 1.4) ** 2);
+        if (age < 0.35) frame.addFlash(kx - c * L * 0.62, ky - sn * L * 0.62, R * 0.5, (1 - age / 0.35) ** 2, pal, false);
+      }
       // `?warpSW=1`: smuga za rufą statku (wydłuża się w 0,06 s, gaśnie do 0,35 s)
       if (swOn) {
         const e = warpSWKick(age, this._sw);
@@ -488,7 +497,7 @@ export class WarpPlayerFx {
         frame.addFlash(bx, by, L * 0.55, k * 1.8, pal, false);
         frame.addGlare(bx, by, this.angle + Math.PI * 0.5, L * 1.6, k * 1.2, pal);
       }
-      if (tb >= 0 && tb < 1.3) {
+      if (!kilwater && tb >= 0 && tb < 1.3) {
         const ag = tb / 1.3;
         frame.addWave(sx + c * L * 0.5, sy + sn * L * 0.5, L * (0.25 + 3.2 * easeOut3(ag)), L * 0.24, 11 * (1 - ag) ** 2 * Math.min(1.2, size * 1.2));
       }

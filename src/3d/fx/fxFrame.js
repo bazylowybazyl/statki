@@ -71,6 +71,8 @@ export class FxFrame {
     this.distortLayerActive = false;
     /** Warstwa NAKŁADKI ma w tej klatce widoczną zawartość (Core3D.setOverlayLayerActive — jak DIST). */
     this.overlayLayerActive = false;
+    /** Pass KILWATERA ma w tej klatce zawartość (Core3D.setKilwaterLayerActive — jak DIST). */
+    this.kilwaterLayerActive = false;
     this._warmed = new WeakSet();
     this.view = { x0: 0, y0: 0, x1: 0, y1: 0 };
     this._rollHalf = { hw: 0, hh: 0 };
@@ -238,6 +240,7 @@ export class FxFrame {
     // Warstwa DIST: właściciele zgłaszają zawartość w tej klatce (OR — Core3D.setDistortLayerActive).
     this.distortLayerActive = false;
     this.overlayLayerActive = false;
+    this.kilwaterLayerActive = false;
     const steps = this.steps;
     const n = steps.length;
     // 1. paczki z CPU (stara rama)
