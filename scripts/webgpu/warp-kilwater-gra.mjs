@@ -114,6 +114,8 @@ async function runGame() {
   };
   await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: `(() => {
     try { localStorage.setItem('sc_story_campaign', '0'); localStorage.setItem('sc_story_tutorial', '0'); } catch (e) {}
+    // bez padów maszyny (kierownica / pedały podłączone do komputera dają „ręczny lot” — gra przerywa TRAVEL TO)
+    try { Object.defineProperty(navigator, 'getGamepads', { value: () => [], configurable: true }); } catch (e) {}
     const R = { pipes: [], startIdx: -1 };
     const name = (m, o) => ((m && m.name) || (m && m.type) || '?') + ' @ ' + ((o && o.name) || (o && o.type) || '?');
     const hook = setInterval(() => {
@@ -218,6 +220,14 @@ async function runGame() {
       return true;
     })()`);
     await sleep(300);
+    // TRAVEL TO przerwany od razu (ręczny lot przejął stery — cancelTravel z kursem; zdarza się na starcie): ponów do 3 razy
+    for (let k = 0; k < 3; k++) {
+      const ph = await ev('(() => { const n = window.travelNav; return n ? (n.active ? n.phase : "idle") : null; })()');
+      if (ph && ph !== 'idle') break;
+      console.log('TRAVEL TO bez skutku (faza ' + ph + ') — ponawiam');
+      await ev(`(() => { const s = window.ship; s.vel.x = 0; s.vel.y = 0; s.angVel = 0; window.setTravelTarget(window.__kwRoute.px, window.__kwRoute.py, 'TEST KILWATER'); return true; })()`);
+      await sleep(1000);
+    }
     report.travelDebug = await ev('(() => { try { return window.__travelDebug(); } catch (e) { return String(e); } })()');
     console.log('travel:', JSON.stringify(report.travelDebug).slice(0, 600));
     const t0 = Date.now();
