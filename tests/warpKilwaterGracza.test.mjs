@@ -185,3 +185,41 @@ test('LOD z presetu: tylko 1 / 2 / 3 (bez zera — pułapka 46)', () => {
   assert.equal(kw.setLod(undefined), KILWATER_LOD.auto);
   assert.equal(kw.setLod(1), KILWATER_LOD.full);
 });
+
+test('WarpPlayerFx.kilwater: w skoku gracza bez fali i błysku kopu, małej fali przed dziobem i smug gwiazd; dawny obraz — z nimi', async () => {
+  const { WarpFrame } = await import('../src/3d/warp/frame.js');
+  const run = (kw) => {
+    const p = new WarpPlayerFx();
+    p.kilwater = kw;
+    const frame = new WarpFrame();
+    const warp = { state: 'charging', charge: 0.8, chargeTime: 0.8, exitRamp: null };
+    const seen = { kickWaves: 0, kickFlashes: 0, stars: 0, brakeWaves: 0, brakeFlashes: 0 };
+    let t = 0;
+    const step = (dt, after) => {
+      t += dt;
+      const g = gameRec(warp, 0, 0, 0);
+      frame.reset();
+      p.advance(t, dt, g, map, med);
+      p.fill(t, g, frame, map, med);
+      after();
+    };
+    step(1 / 60, () => {});
+    warp.state = 'active';
+    for (let i = 0; i < 30; i++) step(1 / 60, () => { seen.kickWaves += frame.waves.count; seen.kickFlashes += frame.flashes.count; if (frame.stars.stretch > 0.001) seen.stars++; });
+    warp.state = 'idle';
+    warp.exitRamp = createWarpExitRamp({ v0: 175000, hullLength: L, dirX: 1, dirY: 0, vEnd: 1800 });
+    for (let i = 0; i < 180; i++) {
+      warp.exitRamp.age += 1 / 60;
+      step(1 / 60, () => { if (t - p.exitT >= p.ramp.tBrake) { seen.brakeWaves += frame.waves.count; seen.brakeFlashes += frame.flashes.count; } });
+    }
+    return seen;
+  };
+  const nowy = run(true);
+  const stary = run(false);
+  assert.equal(nowy.kickWaves, 0, 'kop bez fali gry');
+  assert.equal(nowy.kickFlashes, 0, 'kop bez błysku gry (błysk daje tafla)');
+  assert.equal(nowy.stars, 0, 'bez smug gwiazd skoku');
+  assert.equal(nowy.brakeWaves, 0, 'hamowanie bez małej fali przed dziobem');
+  assert.ok(nowy.brakeFlashes > 0, 'błysk i blask dziobu przy hamowaniu zostają');
+  assert.ok(stary.kickWaves > 0 && stary.kickFlashes > 0 && stary.stars > 0 && stary.brakeWaves > 0, 'dawny obraz bez zmian');
+});

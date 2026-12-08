@@ -481,3 +481,23 @@ na ciszę (`sondaGpuWorkera.mjs`: `gryUzytkownika`, `obceProcesy`) i na plik `PA
 | `sonda-nic.mjs`, `sonda-wir.mjs` | rekordy drobin i wiru |
 
 Wzór gry do porównań: `gra-zrzuty.mjs`, `gra-npc.mjs`.
+
+## 10. Etap A w grze — skok gracza (2026-12-08)
+
+Wdrożone w gałęzi `claude/warp-kilwater-wdrozenie-3bb29e` (opis zasad: reguły `warp-efekty` i `core3d`).
+
+- Moduł `src/3d/warp/kilwater/` (wzory, stałe i barwy z dema), przełącznik `src/render/warpKilwaterMode.js`
+  (domyślnie nowy warp, `?warp=stary` — dawny obraz skoku), pass Core3D `kilwater` (refrakcja przez kopię tła, bez
+  `msaaResolveOnce = false`), sterownik w `WarpNurt.update` (fazy z WarpPlayerFx — obraz off ≡ worker z migawki).
+- Nastawy gry: szerokość 0,5, narastanie, „Osiadanie”, ładowanie 1 + 2 + 4, kop „refrakcja do wewnątrz”, wir 3D.
+- Kamera: bez obrotu kadru w warpie i hipercruisie (opcja „Kamera w hipercruisie i warpie” schowana); reszta kamery skoku
+  z rigu bez zmian.
+- Różnice wobec dema (świadome): skala wzoru z długości kadłuba gry (sprite Atlasa 1797 j.; demo — model 1698 j.: wzór
+  ~6% większy względem modelu), płaszczyzna tafli 4000 j. wzoru (demo 360), gradient tafli „auto” (obraz ten sam tam, gdzie
+  tafla ma treść), kadr kamery gry zamiast kadru dema (96 j. wzoru na szerokość): przy 1920 × 1080 w locie statek ~20%
+  mniejszy niż w demie, przy 5120 × 1440 ~2,5 × mniejszy (kadr gry z wysokości, demo z szerokości), w kadrze przylotu K1
+  kamera odsuwa się do 0,022–0,035 (demo 0,059 / 0,158).
+- Pary zrzutów: `.tmp/warp-kilwater-gra/w1080/`, `w5120/` (demo / gra w trybie worker), `off-worker/` (off / worker);
+  narzędzie `scripts/webgpu/warp-kilwater-gra.mjs`, arkusze `scripts/webgpu/warp-kilwater-arkusz.py`.
+
+<!-- POMIAR-ETAP-A -->
