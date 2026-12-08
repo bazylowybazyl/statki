@@ -243,7 +243,7 @@ async function runGame() {
         const kw = await kwState();
         report.gra.push({ name: at, ...s, kilwater: kw });
         console.log('[gra ' + at + ']', JSON.stringify(s), JSON.stringify(kw));
-        if (koszt && (at === '04-lot' || at === '06-hamowanie-01')) {
+        if (koszt && (at === '01-ladowanie' || at === '04-lot' || at === '05-przelot' || at === '06-hamowanie-01' || at === '07-hamowanie-05')) {
           report.koszt = report.koszt || {};
           report.koszt[at] = await measureGpu(ev);
           console.log('  koszt', at, JSON.stringify(report.koszt[at]));
@@ -275,12 +275,13 @@ async function measureGpu(ev) {
     // tryb worker: kanał zwrotny RET_F64 (GPU_FRAME_MS 0, GPU_FRAME_SAMPLES 2 — wzór czujniki-koszt-gra.mjs); off: Core3D strony
     const host = window.RenderWorkerHost, C = window.Core3D;
     const read = () => host && host.stats ? { n: host.stats[2], ms: host.stats[0] } : { n: C.gpuFrameSamples, ms: C.gpuFrameMs };
-    window.__setGamePaused(false);
-    const outv = []; let last = -1;
-    const id = setInterval(() => { const r = read(); if (r.n !== last) { last = r.n; if (r.ms > 0) outv.push(r.ms); } }, 30);
-    setTimeout(() => { clearInterval(id); window.__setGamePaused(true); outv.sort((a, b) => a - b);
+    // ZATRZYMANA KLATKA: gra w pauzie (stan skoku stoi), obraz rysuje się dalej — ten sam kadr skoku przez całe okno
+    // (A/B nowy / stary warp w tej samej chwili skoku; zegar GPU co 4. klatkę — w oknie biegnącej gry było za mało próbek)
+    const outv = []; let last = read().n;
+    const id = setInterval(() => { const r = read(); if (r.n !== last) { last = r.n; if (r.ms > 0) outv.push(r.ms); } }, 20);
+    setTimeout(() => { clearInterval(id); outv.sort((a, b) => a - b);
       const q = (f) => outv.length ? +outv[Math.min(outv.length - 1, Math.floor(f * outv.length))].toFixed(3) : null;
-      res({ probek: outv.length, gpuMsMediana: q(0.5), gpuMsP90: q(0.9) }); }, 1200);
+      res({ probek: outv.length, gpuMsMediana: q(0.5), gpuMsP90: q(0.9) }); }, 3000);
   })`, 20000);
 }
 
