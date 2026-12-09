@@ -79,6 +79,17 @@ test('zapis: sc_gfx wygrywa, bez niego dawne klucze opcji; zapis pisze też dawn
   const bad = memStorage({ sc_gfx: '{zepsute', sc_planet_quality: 'low' });
   assert.equal(G.loadGfxSettings(bad).planetQuality, 'low');
   assert.deepEqual(G.loadGfxSettings(null), G.defaultGfx());
+
+  // Zapis presetu Wysoka sprzed 2026-12-09 (geometria okrętów Średnia) wczytuje się jako dzisiejsza Wysoka (decyzja
+  // użytkownika: „Tak, zmień preset”); Średnia geometria przy innym zestawie zostaje.
+  const oldHigh = { ...G.gfxWithPreset(G.defaultGfx(), 'high'), shipGeometry: 'medium', spaceDust: 'off' };
+  const up = G.loadGfxSettings(memStorage({ sc_gfx: JSON.stringify(oldHigh) }));
+  assert.equal(up.shipGeometry, 'high');
+  assert.equal(up.spaceDust, 'off', 'preferencje spoza presetów bez zmian');
+  assert.equal(G.matchGfxPreset(up), 'high');
+  const own = G.loadGfxSettings(memStorage({ sc_gfx: JSON.stringify({ ...oldHigh, bloom: 'half' }) }));
+  assert.equal(own.shipGeometry, 'medium', 'Własna ze Średnią geometrią zostaje');
+  assert.equal(G.loadGfxSettings(memStorage({ sc_gfx: JSON.stringify(G.gfxWithPreset(G.defaultGfx(), 'medium')) })).shipGeometry, 'medium');
 });
 
 test('?grafika= — polskie i angielskie nazwy presetów', () => {

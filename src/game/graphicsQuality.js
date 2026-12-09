@@ -42,9 +42,9 @@ export const GFX_SETTINGS = Object.freeze({
   lacquer: { values: ['on', 'off'], def: 'on', legacyKey: 'sc_hull_lacquer' },
   hullLight: { values: ['pbr', 'classic'], def: 'pbr', legacyKey: 'sc_hull_light' },
   // Geometria okrętów z Blendera (src/3d/ships3d/ships/shipGlb.js, SHIP_GLB_QUALITY): niska — najwyżej LOD1, średnia —
-  // LOD0 / 1 / 2 jak przed opcją, wysoka — z bliska pełna geometria bez odchudzania (pliki `_pelny`, ~22 MB) i niższe
-  // progi przełączania (2026-12-03, user: „geometria low/med/high w ustawieniach”).
-  shipGeometry: { values: ['low', 'medium', 'high'], def: 'medium' },
+  // LOD0 / 1 / 2 jak przed opcją, wysoka — pełna geometria bez odchudzania (pliki `_pelny`, ~22 MB) aż do prawie
+  // najdalszego oddalenia (Atlas — do ZOOM X0,02; 2026-12-03, user: „geometria low/med/high w ustawieniach”, progi 12-09).
+  shipGeometry: { values: ['low', 'medium', 'high'], def: 'high' },
   spaceDust: { values: ['on', 'off'], def: 'on', legacyKey: 'sc_space_dust', preset: false },
   // Rozdzielczość dynamiczna (src/game/dynamicResolution.js): docelowe FPS — gdy czas GPU klatki przekracza
   // budżet, skala renderu schodzi stopniami poniżej renderScale; 'off' — stała skala. Preferencja poza presetami.
@@ -125,7 +125,9 @@ export const GFX_PRESETS = Object.freeze({
   }),
   high: Object.freeze({
     renderScale: 1, msaa: 4, bloom: 'full', heatHaze: 'on', shadowShafts: 'high', planetQuality: 'high',
-    explosions: 'high', effects: 'high', hallDust: 'on', spaceGas: 'on', lacquer: 'on', hullLight: 'pbr', shipGeometry: 'medium'
+    // geometria okrętów Wysoka (pełne bryły prawie do najdalszego oddalenia) — decyzja użytkownika 2026-12-09: „Tak, zmień
+    // preset” (do tego dnia Średnia — geometria sprzed opcji)
+    explosions: 'high', effects: 'high', hallDust: 'on', spaceGas: 'on', lacquer: 'on', hullLight: 'pbr', shipGeometry: 'high'
   }),
   ultra: Object.freeze({
     renderScale: 1.25, msaa: 4, bloom: 'full', heatHaze: 'on', shadowShafts: 'high', planetQuality: 'ultra',
@@ -251,7 +253,13 @@ export function loadGfxSettings(storage) {
     const v = legacy ? readKey(storage, legacy) : null;
     if (v != null && v !== '') src[k] = v;
   }
-  return normalizeGfx(src);
+  const s = normalizeGfx(src);
+  // Zapis presetu Wysoka sprzed 2026-12-09 (geometria okrętów Średnia) → dzisiejsza Wysoka: 'sc_gfx' trzyma wszystkie
+  // klucze, więc bez tego gracz z presetem Wysoka zostałby na „Własnej” ze starą geometrią.
+  if (saved && s.shipGeometry === 'medium' && GFX_PRESET_KEYS.every((k) => k === 'shipGeometry' || s[k] === GFX_PRESETS.high[k])) {
+    s.shipGeometry = 'high';
+  }
+  return s;
 }
 
 /**

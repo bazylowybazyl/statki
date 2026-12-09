@@ -148,12 +148,15 @@ export function skinEdgeCells(position, index, cs, lod, scale = 1) {
  * pole `shipGeometry`): progi wyboru poziomu [px długości na ekranie] i czy z bliska zamiast LOD0 idzie pełna geometria
  * (`<plik>_pelny.glb` — cała widoczna geometria bez odchudzania; odchudzenie do budżetu LOD0 zostawia kropkowane rysy
  * wzdłuż krawędzi). Średnia = progi sprzed opcji (SHIP_GLB_LOD). Niska — najwyżej LOD1, LOD2 wcześniej.
+ * Wysoka (2026-12-09, user: „LOD ma wchodzić dopiero na 0,02 na prawie maks oddaleniu”): pełna geometria do 128 px
+ * długości, przy oddalaniu schodzi poniżej 128 · (1 − histereza) ≈ 109 px — Atlas (1698 j.) przy zoomie 0,064, na
+ * wskaźniku ZOOM (zoom / maxZoom 3,2) X0,02; LOD2 dopiero poniżej 50 px (Atlas przy najdalszym zoomie 0,035 ma 59 px — zostaje na LOD1).
  */
 export const SHIP_GEOMETRY_LEVELS = Object.freeze(['low', 'medium', 'high']);
 export const SHIP_GLB_QUALITY = Object.freeze({
   low: Object.freeze({ lod0Px: Infinity, lod2Px: 220, hysteresis: SHIP_GLB_LOD.hysteresis, full: false }),
   medium: Object.freeze({ lod0Px: SHIP_GLB_LOD.lod0Px, lod2Px: SHIP_GLB_LOD.lod2Px, hysteresis: SHIP_GLB_LOD.hysteresis, full: false }),
-  high: Object.freeze({ lod0Px: 450, lod2Px: 90, hysteresis: SHIP_GLB_LOD.hysteresis, full: true })
+  high: Object.freeze({ lod0Px: 128, lod2Px: 50, hysteresis: SHIP_GLB_LOD.hysteresis, full: true })
 });
 /** Wpis SHIP_GLB_QUALITY ustawienia (nieznane — średnia). */
 export function shipGlbQuality(level) { return SHIP_GLB_QUALITY[level] || SHIP_GLB_QUALITY.medium; }

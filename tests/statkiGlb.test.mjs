@@ -112,16 +112,28 @@ test('wybór poziomu wg długości na ekranie: progi, histereza, wymuszenie', ()
 test('geometria okrętów (opcja grafiki): progi ustawień, pełne pliki — cała widoczna geometria, ten sam układ co LOD0', async () => {
   const G = await import('../src/game/graphicsQuality.js');
   assert.deepEqual([...G.GFX_SETTINGS.shipGeometry.values], [...SHIP_GEOMETRY_LEVELS]);
-  assert.equal(G.GFX_PRESETS.high.shipGeometry, 'medium', 'Wysoka = geometria sprzed opcji');
+  assert.equal(G.GFX_PRESETS.high.shipGeometry, 'high', 'preset Wysoka = geometria Wysoka (decyzja użytkownika 2026-12-09)');
+  assert.equal(G.GFX_PRESETS.medium.shipGeometry, 'medium');
   assert.equal(G.GFX_PRESETS.ultra.shipGeometry, 'high');
   // średnia = progi sprzed opcji; niska — bez LOD0; wysoka — niższe progi i pełna geometria
   const M = SHIP_GLB_QUALITY.medium, Lo = SHIP_GLB_QUALITY.low, H = SHIP_GLB_QUALITY.high;
   assert.equal(M.lod0Px, SHIP_GLB_LOD.lod0Px); assert.equal(M.lod2Px, SHIP_GLB_LOD.lod2Px); assert.equal(M.full, false);
   assert.equal(shipGlbLodFor(-1, 5000, null, Lo), 1, 'niska: najwyżej LOD1');
   assert.equal(shipGlbLodFor(-1, 200, null, Lo), 2);
-  assert.equal(shipGlbLodFor(-1, 500, null, H), 0, 'wysoka: LOD0 od 450 px');
+  assert.equal(shipGlbLodFor(-1, 500, null, H), 0, 'wysoka: LOD0 (pełna) od 128 px');
   assert.equal(shipGlbLodFor(-1, 500, null, M), 1);
   assert.equal(shipGlbLodFor(-1, 100, null, H), 1);
+  assert.equal(shipGlbLodFor(-1, 40, null, H), 2);
+  // wysoka: Atlas (1698 j.) traci pełną geometrię przy oddalaniu dopiero przy zoomie ≤ 0,064 (wskaźnik ZOOM X0,02 —
+  // zoom / maxZoom 3,2; user 2026-12-09), a LOD2 nie dostaje nawet przy najdalszym zoomie kadłuba (0,035)
+  const atlasLen = 1698;
+  let lod = 0;
+  for (let zoom = 3.2; zoom >= 0.035; zoom *= 0.99) {
+    const next = shipGlbLodFor(lod, atlasLen * zoom, null, H);
+    if (lod === 0 && next !== 0) assert.ok(zoom / 3.2 < 0.0205 && zoom / 3.2 > 0.019, `Atlas traci LOD0 przy X${(zoom / 3.2).toFixed(3)}`);
+    lod = next;
+  }
+  assert.equal(lod, 1, 'Atlas przy najdalszym zoomie: LOD1, nie LOD2');
   assert.ok(H.full && !Lo.full);
   assert.equal(shipGlbQuality('nieznane'), M);
   assert.match(shipGlbUrl('flagowiec-tn', 'pelny'), /flagowiec-tn_pelny\.glb$/);
