@@ -1424,3 +1424,46 @@ test('punkt bez węzła: reszta pozy = reszta najbliższego punktu z węzłem (o
     const d = Math.abs((60 + r[9]) - (40 + r[6]));
     assert.ok(Math.abs(d - 20) < 1e-9, `odstęp 2–3 w obrazie ${d}`);
   });
+
+// Zgłoszenie 12-10 (Atlas: „dziwne trójkąty”, mruganie silników MAIN): naprawa trójkątów płyt w obrazie.
+test('naprawa trójkątów płyt: rozdarty n-kąt, odwrócony duplikat, żar na stali, części pod płyty', async () => {
+  const { naprawTrojkaty, CZESC_W_GLAB } = await import('../dema/statki-szkielet/obraz/naprawaTrojkatow.js');
+  const OM = 8192;
+  const V = [], N = [], O = [], I = [];
+  const w = (x, y, z, n, o) => { V.push(x, y, z); N.push(...n); O.push(o); return O.length - 1; };
+  const tri = (a, b, c) => I.push(a, b, c);
+  // obiekt 0 (płyta, materiał 0): wierzch z = 1 (dwa trójkąty, normalne w górę) + odwrócony bliźniak drugiego
+  // trójkąta z normalnymi ściany bocznej (−1, 0, 0) — jak `plyta__poklad-174`, trójkąt 27
+  const up = [0, 0, 1], bok = [-1, 0, 0];
+  const a = w(0, 0, 1, up, 0), b = w(10, 0, 1, up, 0), c = w(10, 10, 1, up, 0), d = w(0, 10, 1, up, 0);
+  tri(a, b, c); tri(a, c, d);
+  const a2 = w(0, 0, 1, bok, 0), c2 = w(10, 10, 1, bok, 0), d2 = w(0, 10, 1, bok, 0);
+  tri(a2, d2, c2);
+  // rozdarty trójkąt bez bliźniaka (pod wierzchem): normalne boczne → normalna z nawinięcia
+  const e1 = w(0, 0, 0.5, bok, 0), e2 = w(5, 0, 0.5, bok, 0), e3 = w(0, 5, 0.5, bok, 0);
+  tri(e1, e2, e3);
+  // obiekt 1 (część): stal (materiał 0) i żar (materiał 1, emisyjny) w jednej płaszczyźnie z = 5 — zostaje żar
+  const s1 = w(0, 0, 5, up, 1), s2 = w(4, 0, 5, up, 1), s3 = w(0, 4, 5, up, 1);
+  tri(s1, s2, s3);
+  const z1 = w(0, 0, 5, up, 1 + OM), z2 = w(4, 0, 5, up, 1 + OM), z3 = w(0, 4, 5, up, 1 + OM);
+  tri(z1, z2, z3);
+  const n = O.length;
+  const g = { pos: Float32Array.from(V), nor: Float32Array.from(N), col: new Uint8Array(n * 4).fill(255), skA: new Uint8Array(n * 4), skB: new Uint8Array(n * 4), obj: Float32Array.from(O), idx: Uint32Array.from(I) };
+  const r = naprawTrojkaty(g, { objMat: OM, emisyjny: (m) => m === 1, typ: Uint8Array.from([0, 1]) });
+  assert.equal(r.stat.odwrocone, 1, 'odwrócony bliźniak wierzchu zdjęty');
+  assert.equal(r.stat.zgodne, 1, 'stal pod żarem zdjęta');
+  const G = r.g, nT = G.idx.length / 3;
+  assert.equal(nT, 4, 'zostają: dwa trójkąty wierzchu, naprawiony rozdarty, żar');
+  for (let t = 0; t < nT; t++) {
+    const k = G.idx[t * 3];
+    // każdy trójkąt: normalne wierzchołków zgodne z nawinięciem (z = +1 dla wszystkich tu)
+    for (let q = 0; q < 3; q++) assert.ok(G.nor[G.idx[t * 3 + q] * 3 + 2] > 0.99, `trójkąt ${t}: normalna w górę`);
+    if (G.obj[k] % OM === 1) {
+      assert.equal(Math.floor(G.obj[k] / OM), 1, 'z pary żar / stal zostaje żar (materiał emisyjny)');
+      assert.ok(Math.abs(G.pos[k * 3 + 2] - (5 - CZESC_W_GLAB)) < 1e-6, 'część cofnięta pod płyty wzdłuż normalnej');
+    }
+  }
+  // rozdarty trójkąt dostał własne wierzchołki (stare zostają nietknięte dla innych trójkątów)
+  assert.equal(G.pos.length / 3, n + 3);
+  assert.deepEqual(Array.from(G.nor.slice(e1 * 3, e1 * 3 + 3)), bok);
+});

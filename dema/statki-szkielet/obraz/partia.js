@@ -11,6 +11,7 @@ import * as THREE from 'three/webgpu';
 import { Fn, attribute, cos, cross, dot, float, int, length, max, normalGeometry, normalLocal, normalize, positionGeometry, select, sin, storage, uniform, uniformArray, varying, vec3, vec4 } from 'three/tsl';
 import { LOT_FLOAT, POZA_FLOAT } from '../plyty/plyty.js';
 import { zUgieciem } from './drganiaTSL.js';
+import { naprawTrojkaty } from './naprawaTrojkatow.js';
 
 const VEC4_NA_OBIEKT = POZA_FLOAT / 4;
 const VEC4_LOTU = LOT_FLOAT / 4;
@@ -25,8 +26,9 @@ export class PartiePlyt {
    * @param partie   `partieZGlb(...).partie`
    * @param poza     Float32Array (StanPlyt.poza)
    * @param nOb      liczba obiektów
+   * @param opcje    { typ: M.typ (1 — część; cofnięcie pod płyty), naprawa: false — geometria GLB bez naprawy trójkątów (A/B) }
    */
-  constructor(partie, poza, nOb, lot = new Float32Array(nOb * LOT_FLOAT), drg = null) {
+  constructor(partie, poza, nOb, lot = new Float32Array(nOb * LOT_FLOAT), drg = null, opcje = {}) {
     this.nOb = nOb;
     this.drg = drg;                                         // postacie drgań kadłuba (sprężystość) — płyty przypięte
     // LOT płyt na karcie (12-09): rekord startowy na obiekt (`StanPlyt.lot`, 5 × vec4), wysyłany tylko przy zdarzeniu
@@ -55,7 +57,7 @@ export class PartiePlyt {
     for (const P of partie) { nW += P.pos.length / 3; nI += P.idx.length; }
     const pos = new Float32Array(nW * 3), nor = new Float32Array(nW * 3), col = new Uint8Array(nW * 4), skA = new Uint8Array(nW * 4), skB = new Uint8Array(nW * 4);
     const obj = new Float32Array(nW), idx = new Uint32Array(nI);
-    const tab = [];
+    const tab = [], emisyjne = [];
     let w0 = 0, i0 = 0;
     partie.forEach((P, m) => {
       const n = P.pos.length / 3;
@@ -68,15 +70,25 @@ export class PartiePlyt {
       const em = gm.emissiveFactor || [0, 0, 0];
       const es = gm.extensions?.KHR_materials_emissive_strength?.emissiveStrength ?? 1;
       tab.push(new THREE.Vector4(bc[0], bc[1], bc[2], pbr.metallicFactor ?? 0), new THREE.Vector4(em[0] * es, em[1] * es, em[2] * es, pbr.roughnessFactor ?? 0.6));
+      emisyjne.push(em[0] + em[1] + em[2] > 0);
     });
+    // AGENT: NAPRAWA TRÓJKĄTÓW (zgłoszenie 12-10, `naprawaTrojkatow.js`): rozdarte n-kąty, duplikaty w jednej płaszczyźnie
+    // (żar silników na stali), części pod płyty — tylko obraz; dane trafień bez zmian. `?naprawa=0` — surowy GLB (A/B).
+    let G = { pos, nor, col, skA, skB, obj, idx };
+    this.naprawa = null;
+    if (opcje.naprawa !== false) {
+      const t0 = performance.now();
+      const r = naprawTrojkaty(G, { objMat: OBJ_MAT, emisyjny: (mt) => !!emisyjne[mt], typ: opcje.typ || null });
+      G = r.g; this.naprawa = { ...r.stat, ms: Math.round(performance.now() - t0) };
+    }
     const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
-    g.setAttribute('color', new THREE.BufferAttribute(col, 4, true));
-    g.setAttribute('skinA', new THREE.BufferAttribute(skA, 4, true));
-    g.setAttribute('skinB', new THREE.BufferAttribute(skB, 4, true));
-    g.setAttribute('obj', new THREE.BufferAttribute(obj, 1));
-    g.setIndex(new THREE.BufferAttribute(idx, 1));
+    g.setAttribute('position', new THREE.BufferAttribute(G.pos, 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(G.nor, 3));
+    g.setAttribute('color', new THREE.BufferAttribute(G.col, 4, true));
+    g.setAttribute('skinA', new THREE.BufferAttribute(G.skA, 4, true));
+    g.setAttribute('skinB', new THREE.BufferAttribute(G.skB, 4, true));
+    g.setAttribute('obj', new THREE.BufferAttribute(G.obj, 1));
+    g.setIndex(new THREE.BufferAttribute(G.idx, 1));
     // obiekty ruszają się dowolnie (w locie daleko od okrętu) — bez cullingu po kuli geometrii
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e7);
     this.tabelaMat = uniformArray(tab, 'vec4').setName('pbrPlyt');

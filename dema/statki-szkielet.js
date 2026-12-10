@@ -50,6 +50,8 @@ const TARAN_GLB = '/.tmp/blender/pancernik-tn/eksport/pancernik-tn-lod1.glb';
 const KLATKI_POD_KURTYNA = 4;
 /** Stała czasowa kamery za okrętem [s] — bez drgań ramy ciała w kadrze. */
 const KAMERA_TAU = 0.1;
+/** Naprawa trójkątów płyt w obrazie (`obraz/naprawaTrojkatow.js`, zgłoszenie 12-10); `?naprawa=0` — surowy GLB (A/B). */
+const NAPRAWA_TROJKATOW = new URLSearchParams(location.search).get('naprawa') !== '0';
 if (params.get('panel') === '0') document.body.classList.add('czysto');
 
 const S = {
@@ -119,7 +121,8 @@ class ObrazOkretu {
   constructor(d, nazwa) {
     this.nazwa = nazwa; this.d = d;
     this.drg = uniformyDrgan();          // sprężystość: ugięcie kadłuba (płyty przypięte i bryły belek)
-    this.partie = new PartiePlyt(d.glb.partie, new Float32Array(d.M.n * 36), d.M.n, new Float32Array(d.M.n * LOT_FLOAT), this.drg);
+    this.partie = new PartiePlyt(d.glb.partie, new Float32Array(d.M.n * 36), d.M.n, new Float32Array(d.M.n * LOT_FLOAT), this.drg,
+      { typ: d.M.typ, naprawa: NAPRAWA_TROJKATOW });
     this.partie.grupa.name = `płyty: ${nazwa}`;
     // linie szkieletu na żądanie, po jednym zestawie na szkielet (pełna / rzadsze siatki, ze stężeniami i bez) —
     // wspólne materiały: nowy zestaw nie buduje pipeline'ów
@@ -448,7 +451,7 @@ async function main() {
     const dt = dtLok ?? fiz.stat.fizMs;
     budzetIskier = ISKRY_NA_KROK;
     // styk pierwszy (budżet kroku), potem zerwania i oderwania
-    if (dyszeGracza) dyszeGracza.steruj(fiz.sterDysz, DT);
+    if (dyszeGracza) dyszeGracza.steruj(fiz.sterDysz, DT, fiz.wejscie);
     for (const p of fiz.pary) iskryStykuOkretow(p.styk);
     if (T.aktywny) iskryStykuOkretow(fiz.cel.styk);
     fiz.okrety.forEach((ok, i) => { obrazy[i].zapisz(); iskryOkretu(ok); });
@@ -557,6 +560,7 @@ async function main() {
   }
   let fokusGladki = null;
   let cienKlatki = 6;
+  const fokusCienia = [0, 0, 0];
   const _e = [0, 0];
   function klatka(teraz) {
     const tK = performance.now();
@@ -617,10 +621,14 @@ async function main() {
       const srodekPoza = _e[0] < 0 || _e[0] > kam.szer || _e[1] < 0 || _e[1] > kam.wys;
       strzalka(i, srodekPoza && !(ob === obrazGracza()), ob, _e, bg ? Math.hypot(r[0] - bg.x, r[1] - bg.y, r[2] - bg.z) : null);
     }
-    // cień: przerysowanie mapy tylko w klatkach z krokiem fizyki (60 Hz, nie 240) — ruch, odkształcenie, taran, lot
+    // cień: przerysowanie mapy w KAŻDEJ klatce, w której obraz się rusza (ruch gracza, kadr za graczem, odkształcenie,
+    // taran). AGENT: zgłoszenie 12-10 „miganie” w locie — przy przerysowaniu tylko w klatkach z krokiem fizyki (60 Hz) mapa
+    // była przez 3 z 4 klatek 240 Hz z poprzedniej pozy (płyty interpolowane, świat przesuwany za kamerą co klatkę):
+    // cień i trądzik cienia przeskakiwały o v / 60 względem kadłuba. Koszt karty ~0,25 ms na przerysowanie (RAPORT, „Karta”).
     let ruchGracza = false;
-    if (fiz.gracz) { const v = fiz.gracz.model.bodies[0].vel, w = fiz.wejscie; ruchGracza = w.naprzod || w.wstecz || w.lewo || w.prawo || w.bokL || w.bokP || Math.abs(v.x) + Math.abs(v.y) > 0.5; }
-    if ((kroki > 0 && (wyslane > 0 || T.aktywny || ruchGracza)) || cienKlatki > 0) { scena.odswiezCien(); if (cienKlatki > 0) cienKlatki--; }
+    if (fiz.gracz) { const b = fiz.gracz.model.bodies[0], v = b.vel, w = fiz.wejscie; ruchGracza = w.naprzod || w.wstecz || w.lewo || w.prawo || w.bokL || w.bokP || w.gora || w.dol || Math.abs(v.x) + Math.abs(v.y) + Math.abs(v.z) > 0.5 || Math.abs(b.angVel.z) > 1e-3; }
+    const ruchKadru = Math.abs(fokus[0] - fokusCienia[0]) + Math.abs(fokus[1] - fokusCienia[1]) + Math.abs(fokus[2] - fokusCienia[2]) > 1e-3;
+    if (wyslane > 0 || T.aktywny || ruchGracza || ruchKadru || cienKlatki > 0) { scena.odswiezCien(); if (cienKlatki > 0) cienKlatki--; fokusCienia[0] = fokus[0]; fokusCienia[1] = fokus[1]; fokusCienia[2] = fokus[2]; }
     iskry.aktualizuj(fiz.czas - (S.auto && !S.pauza ? (1 - alpha) * DT : 0));
     if (S.cienCoKlatke) scena.odswiezCien();     // pomiar karty (`gpuKlatki`): mapa cienia w każdej klatce
     const tR = performance.now();
@@ -814,7 +822,7 @@ async function main() {
       const c = opisOkretu(fiz.cel);
       return {
         bledy: S.bledy.slice(), uwagi: S.uwagi.slice(), pipelineSync: S.pipelineSync, pipelineSyncNazwy: S.pipelineSyncNazwy.slice(),
-        dysze: { ...dyszeObraz.stat }, wysokosc: fiz.gracz ? +(fiz.gracz.model.bodies[0].pos.z - (fiz.zStartu ?? 0)).toFixed(1) : null,
+        dysze: { ...dyszeObraz.stat }, naprawa: obrazy.map((ob) => ob.partie.naprawa), wysokosc: fiz.gracz ? +(fiz.gracz.model.bodies[0].pos.z - (fiz.zStartu ?? 0)).toFixed(1) : null,
         pominieteRysunki: S.pominieteRysunki, dane: S.dane, czasy: S.czasy,
         klatka: { rysunki: S.rysunki, trojkaty: S.trojkatyKlatki, fps: Math.round(S.fps), ms: +S.msKlatkiSr.toFixed(3), numer: S.klatki },
         fizyka: {

@@ -63,6 +63,13 @@ function geometriaStrug(n) {
 }
 
 const clamp01 = (x) => (x < 0 ? 0 : x > 1 ? 1 : x);
+/**
+ * Zawór pracy AUTOMATU (utrzymanie wysokości, hamowanie obrotu) z histerezą na wygładzonym sterze: otwiera się od `wl`,
+ * zamyka poniżej `wyl`. Zgłoszenie 12-10 („silniki side włączają się / wyłączają”): w zakręcie `ster.pion` skakał co krok
+ * 0,02 ↔ 0,09 (szum prędkości pionowej z fizyki), wygładzony ~0,05 — wokół progu zaworu gry (0,03): dysze dolne zapalały
+ * się i gasły bez wejścia pilota. Wejście pilota (R / F, Q / E, A / D) omija histerezę — dysza rusza od razu.
+ */
+export const ZAWOR_AUTOMATU = Object.freeze({ wl: 0.12, wyl: 0.06 });
 const _p = [0, 0, 0], _d = [0, 0, 0], _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _v = new THREE.Vector3(), _s = new THREE.Vector3(), _y = new THREE.Vector3(0, 1, 0);
 
 /**
@@ -83,7 +90,7 @@ export class DyszeOkretu {
         const q = ex * ex + ey * ey + ez * ez;
         if (q < bd) { bd = q; o = i; }
       }
-      this.lista.push({ p, d: [dx, dy, dz], r: w.r || 12, grupa, plyta: o, stan: createSideJetState(), ster: 0 });
+      this.lista.push({ p, d: [dx, dy, dz], r: w.r || 12, grupa, plyta: o, stan: createSideJetState(), ster: 0, wl: false });
     };
     for (const w of rozstaw.pion || []) dodaj(w, 0, 0, w.nz, w.nz > 0 ? 'gora' : 'dol');
     for (const w of rozstaw.bok || []) dodaj(w, 0, w.ny, 0, w.x >= 0 ? (w.ny > 0 ? 'dziobL' : 'dziobP') : (w.ny > 0 ? 'rufaL' : 'rufaP'));
@@ -91,15 +98,17 @@ export class DyszeOkretu {
   /**
    * Ciąg każdej dyszy z wejścia lotu: ster = { pion (−1 … 1, + w górę), bok (+ w lewo), obrot (+ przeciwnie do
    * zegara) } — przyspieszenia z modelu lotu w udziałach tabeli. Wygładzanie jak struga MAIN (`STRUGA_LOTU`).
+   * wejscie — klawisze pilota (`ScenaSzkieletu.wejscie`): dysza grupy, którą pilot steruje wprost, pomija histerezę automatu.
    */
-  steruj(ster, dt) {
-    const S = STRUGA_LOTU;
+  steruj(ster, dt, wejscie = null) {
+    const S = STRUGA_LOTU, Z = ZAWOR_AUTOMATU;
     for (const n of this.lista) {
-      let cel = 0;
+      let cel = 0, pilot = false;
       // pion: w górę pchają dysze DOLNE (wydech w dół), w dół — GÓRNE
-      if (n.grupa === 'dol') cel = Math.max(0, ster.pion);
-      else if (n.grupa === 'gora') cel = Math.max(0, -ster.pion);
+      if (n.grupa === 'dol') { cel = Math.max(0, ster.pion); pilot = !!wejscie?.gora; }
+      else if (n.grupa === 'gora') { cel = Math.max(0, -ster.pion); pilot = !!wejscie?.dol; }
       else {
+        pilot = !!(wejscie && (wejscie.lewo || wejscie.prawo || wejscie.bokL || wejscie.bokP));
         // bok: ciąg w lewo (+y) = wydech w prawo (−y); obrót CCW: dziób w lewo (wydech dziobu −y), rufa w prawo (+y)
         const ny = n.d[1];
         const bokCel = ster.bok > 0 ? (ny < 0 ? ster.bok : 0) : (ny > 0 ? -ster.bok : 0);
@@ -110,10 +119,11 @@ export class DyszeOkretu {
       }
       cel = clamp01(cel);
       n.ster += (cel - n.ster) * (1 - Math.exp(-dt / (cel > n.ster ? S.narasta : S.opada)));
+      n.wl = n.wl ? n.ster > Z.wyl : n.ster > Z.wl;
       // automat zaworu gry (impulsy PWM, zapłon, moc) — w kroku fizyki (60 Hz, powtarzalnie); obraz tylko czyta stan;
       // dysza na oderwanej płycie — zawór zamknięty
       const martwa = n.plyta >= 0 && this.okret.stan.stan[n.plyta] !== 0;
-      stepSideJet(n.stan, martwa ? 0 : n.ster, dt);
+      stepSideJet(n.stan, martwa || !(n.wl || pilot) ? 0 : n.ster, dt);
     }
   }
 }
