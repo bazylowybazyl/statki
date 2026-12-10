@@ -1,0 +1,679 @@
+// Demo „okręt na szkielecie z płytami” — SCENA FIZYKI (moduł czysty: bez three i DOM; ta sama w stronie i w Node).
+//
+// Dane modelu (szkielet z / bez stężeń, masy, mocowania, partie i trafienia z GLB płyt, mapa wysokości, próbki styku,
+// bryła z mapy) budują się raz na model (`daneModelu`, rejestr `modele.js`). `ScenaSzkieletu` trzyma:
+//  - KUKŁY — okręty na szkielecie z płytami w rzędzie (Bellator, frachtowiec, Iron Skull — te, których dane są);
+//  - GRACZA — okręt na szkielecie (Atlas) z lotem jak w grze (`krokLotu` z dema/miasto-lot/lot.js, napęd z tabeli gry
+//    dla klasy kadłuba): lot pisze prędkość i obrót ciała silnika, styk i zgniot robi fizyka;
+//  - TARAN-BRYŁĘ — sztywny Bellator z 12 pudeł o masie Atlasa (`fizyka/taran.js`, styk `fizyka/styk.js`) w pierwszą
+//    kukłę (przyciski 150 / 300 / 600; wariant porównawczy).
+// Każda para okrętów ma styk powierzchni o bryłę (`fizyka/stykOkretow.js`, symetryczny, oba się gniotą).
+// Krok 60 Hz. Strona dokłada obraz: iskry ze zdarzeń kroku, pozy z `stan.poza` każdego okrętu.
+import { szkieletZJson, masyWezlow, stopnieWezlow, oznaczStezeniaObiektow } from './fizyka/szkielet.js';
+import { ModelSilnik, konfiguracjaGry } from './fizyka/silnik.js';
+import { mapaWysokosci, polePowierzchni, probkiPowierzchni, punktyStyku } from './fizyka/pole.js';
+import { StykSzkieletu, PRAWO_BELLATORA } from './fizyka/styk.js';
+import { StykOkretow, objetoscZMapy } from './fizyka/stykOkretow.js';
+import { Taran, pudlaZModelu } from './fizyka/taran.js';
+import { mocowaniaZJson } from './plyty/mocowania.js';
+import { StanPlyt } from './plyty/plyty.js';
+import { BRONIE, promienWObiekty, pudlaObiektow, strzal } from './plyty/bron.js';
+import { BrylyOkretow } from './plyty/lotOdlamkow.js';
+import { promienWBelki, belkiStrzalu } from './plyty/bronBelki.js';
+import { partieZGlb, trojkatyGlb } from './obraz/glb.js';
+import { ukladSceny, twardoscModelu, stabilizatorModelu, masaGryModelu, MODELE_SZKIELETU } from './modele.js';
+import { K } from './fizyka/szkielet.js';
+import { DrganiaKadluba } from './fizyka/drgania.js';
+import { rzadszyJson, przepnijPlyty } from './fizyka/rzadsza.js';
+import { utworzLot, krokLotu, wejscieLotu, PION } from '../miasto-lot/lot.js';
+import { createDriveTransmission } from '../../src/game/flight/driveTransmission.js';
+
+export const DT = 1 / 60;
+export const MASS_PER_AREA = 1.19;            // HULL_BODY_CONFIG.massPerArea gry
+/** Gęstość masy z objętości: 1,19 na j² pola przy średniej wysokości Bellatora (64 j.) — Bellator ma dawną masę. */
+export const GESTOSC = MASS_PER_AREA / 64;
+export const MASA_TARANU = 800000;            // Atlas w silniku gry
+/** Lot 3D gracza (12-09, „fizyka 3d sterowanie 3d. Góra dół”): granica wysokości od płaszczyzny startu [j.],
+ *  poziomowanie kadłuba gracza [1/s] (model lotu trzyma okręt w poziomie — ruch po trzech osiach + kurs),
+ *  wygaszanie obrotu kukieł [1/s] (łagodne — wrak nie kręci się wiecznie, ale kołysze się w 3D). */
+export const LOT_3D = Object.freeze({ granicaZ: 1000, poziomuj: 2.5, gasnieObrotu: 0.25 });
+/** Poligon (12-09, „statki lubią wylecieć poza kadr”): kukła po `ciszaS` s bez styku i trafień łagodnie wyhamowuje
+ *  ruch postępowy (`gasnieRuchu` [1/s]) — wrak zostaje w zasięgu. W styku i zaraz po nim — pełna fizyka (pęd zachowany). */
+export const POLIGON = Object.freeze({ ciszaS: 2, gasnieRuchu: 0.5 });
+/**
+ * STABILIZATORY działającej kukły (12-09, użytkownik: „działający statek musi stawiać opór… wraki niech będą takie
+ * bezwładne jak teraz”): co krok silniki hamują ruch i obrót ciała głównego z osiągami kadłuba z tabeli lotu gry
+ * (`createDriveTransmission({ hullClass })`): wzdłuż kadłuba `decel` (ruch naprzód) / `accel` (wstecz), w bok
+ * `strafeAccel`, w pionie `PION.trzymaj` (trzymanie wysokości modelu lotu), obrót `turnAccel` [°/s²] we wszystkich osiach
+ * + powrót do poziomu (`poziomuj`, jak model lotu gracza). Siła większa niż ciąg i tak przesuwa okręt.
+ * WRAK (sam, gdy rozbity: ciało główne ma < `wrakWezly` węzłów z początku albo zerwano ≥ `wrakGlowne` belek głównych;
+ * albo ręcznie — tryb kukieł „wraki”): bez stabilizatorów, z dotychczasowym łagodnym wygaszaniem poligonu.
+ */
+export const STABILIZATOR = Object.freeze({ poziomuj: 1.5, wrakWezly: 0.6, wrakGlowne: 0.5, oknoMocnych: 1 });
+/**
+ * SPRĘŻYSTOŚĆ (przełącznik „Sprężystość”, domyślnie wył.; 12-09 do oceny użytkownika): postacie drgań kadłuba
+ * (`fizyka/drgania.js` — tylko obraz) pobudzane impulsami styku okręt ↔ okręt i restytucja zależna od prędkości
+ * zbliżania: `eMala` do `vMala` [j/s], liniowo do `eDuza` przy `vDuza` (dawne prawo — 0,05 zawsze).
+ */
+export const SPREZYSTOSC = Object.freeze({ eMala: 0.5, vMala: 15, eDuza: 0.05, vDuza: 60 });
+export function restytucjaSprezysta(v) {
+  const S = SPREZYSTOSC;
+  if (v <= S.vMala) return S.eMala;
+  if (v >= S.vDuza) return S.eDuza;
+  return S.eMala + (S.eDuza - S.eMala) * (v - S.vMala) / (S.vDuza - S.vMala);
+}
+
+/** PRNG mulberry32 (obraz i płyty — nie Math.random). */
+export function prng(ziarno) { let s = ziarno >>> 0; return () => { s = (s + 0x6D2B79F5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+
+/**
+ * Dane jednego modelu. sj — szkielet-fizyka.json, pj — plyty.json, glbPlyt — `parsujGlb` GLB płyt, uklad — skala
+ * i przesunięcie do skali gry (rejestr). Czyta tylko wspólną część formatu (Bellator / Atlas / frachtowiec).
+ */
+export function daneModelu(sj, pj, glbPlyt, { uklad = null, klucz = '', nazwa = '', rzadki = null } = {}) {
+  const szS = szkieletZJson(sj, { stezenia: true, uklad }), szB = szkieletZJson(sj, { stezenia: false, uklad });
+  const m1 = masyWezlow(szS, 1);
+  const com = [0, 0, 0];
+  { let s = 0; for (let i = 0; i < szS.n; i++) { for (let q = 0; q < 3; q++) com[q] += szS.pos[i * 3 + q] * m1[i]; s += m1[i]; } for (let q = 0; q < 3; q++) com[q] /= s; }
+  const M = mocowaniaZJson(pj, com, uklad);
+  const glb = partieZGlb(glbPlyt, new Map(pj.obiekty.map((o, i) => [o.nazwa, i])), M, com, uklad);
+  glb.trafienia.aabb = pudlaObiektow(glb.trafienia, M.n);
+  const mapa = mapaWysokosci(glb.trafienia.pos, glb.trafienia.tri, 4);
+  const pole = polePowierzchni(mapa);
+  let objetosc = 0, zLo = Infinity, zHi = -Infinity;
+  for (let c = 0; c < mapa.W * mapa.H; c++) if (Number.isFinite(mapa.top[c])) {
+    objetosc += (mapa.top[c] - mapa.bot[c]) * mapa.cell * mapa.cell;
+    if (mapa.bot[c] < zLo) zLo = mapa.bot[c]; if (mapa.top[c] > zHi) zHi = mapa.top[c];
+  }
+  const masa = GESTOSC * objetosc;
+  const twardosc = twardoscModelu(klucz);
+  // promień (rama P0) i obrys mapy — kadr, cień, układ sceny
+  let R = 0;
+  for (let i = 0; i < szS.n; i++) R = Math.max(R, Math.hypot(szS.pos[i * 3] - com[0], szS.pos[i * 3 + 1] - com[1], szS.pos[i * 3 + 2] - com[2]));
+  // rzadki — surowe pliki profilu „rzadki” z Blendera ({ sj, pj }); wariant liczony dopiero, gdy scena go wybierze
+  const rzadkiZrodlo = rzadki && rzadki.sj && rzadki.pj ? { sj: rzadki.sj, pj: rzadki.pj } : null;
+  return { klucz, nazwa, uklad, siatka: 'pelna', szkielet: 'pelny', rzadkiZrodlo, sj, pj, szS, szB, masyS: masyWezlow(szS, masa), masyB: masyWezlow(szB, masa), com, M, glb, mapa, pole, masa,
+    objetoscBryly: objetosc, twardosc,
+    probki: probkiPowierzchni(mapa), objetosc: objetoscZMapy(mapa), promien: R,
+    obrys: { x0: mapa.x0, x1: mapa.x0 + mapa.W * mapa.cell, y0: mapa.y0, y1: mapa.y0 + mapa.H * mapa.cell, z0: zLo, z1: zHi } };
+}
+
+/**
+ * TARAN „WGRYZANIE” (12-10, decyzja sesji prowadzącej po próbach `.tmp/szkielet-opt/wgryz.mjs`): w gałęzi zgniotu styk
+ * okrętów wyrównuje prędkości ze stałą czasową `tau` [s] (cel dogania dziób wykładniczo, jak w solverze 2D: ~0,5–0,6 s),
+ * a granica zgniotu pary jest × `mnoznikGranicy` (przy masach z gry lekki cel nie dogania dziobu od razu). Materiał schodzi
+ * z drogi jak dotąd: belki pękają z odkształcenia, płyty odpadają jako odłamki. Pchanie (dawne prawo) — `ustawZgniot('pchanie')`.
+ */
+export const PRAWO_WGRYZANIA = { tau: 0.33, mnoznikGranicy: 0.25 };
+
+/** Warianty gęstości szkieletu: promień gron [j. gry] (pełna — dane z Blendera bez zmian). */
+export const SIATKI = Object.freeze({ pelna: 0, srednia: 30, rzadka: 40 });
+
+/**
+ * Wariant siatki modelu: szkielet z gron (`fizyka/rzadsza.js`), mocowania przepięte; GLB, mapa, próbki, bryła i rama P0
+ * (com) wspólne z pełną siatką — ten sam obraz płyt, ta sama powierzchnia styku.
+ */
+export function wariantSiatki(d, siatka) {
+  const promien = SIATKI[siatka];
+  if (!promien) return d;
+  const us = d.uklad?.s || 1;
+  const r = rzadszyJson(d.sj, promien / us);
+  const pjR = przepnijPlyty(d.pj, r.mapa);
+  const szS = szkieletZJson(r.sj, { stezenia: true, uklad: d.uklad }), szB = szkieletZJson(r.sj, { stezenia: false, uklad: d.uklad });
+  return { ...d, siatka, sjWariantu: r.sj, pjWariantu: pjR, szS, szB, masyS: masyWezlow(szS, d.masa), masyB: masyWezlow(szB, d.masa),
+    M: mocowaniaZJson(pjR, d.com, d.uklad), mapaWezlow: r.mapa };
+}
+
+/**
+ * SZKIELET: PEŁNY / RZADKI Z BLENDERA (12-10). Pełny — `eksport/szkielet-fizyka.json` (krata modelu + stężenia Henneberga;
+ * przełącznik siatki pełna / średnia / rzadka skleja jego węzły w demie). Rzadki — `eksport/rzadki/` (`rzadki.py`: wręgi co
+ * ~42 j., podłużnice, krzyżulce tylko w płaszczyznach wręg; usztywnienie niosą płyty — stężenia z polem `obiekt`, w fizyce,
+ * niewidoczne, zrywane z obiektem). Dane rzadkie idą bez sklejania. Okręt bez plików `rzadki/` zostaje przy pełnym.
+ */
+export const SZKIELETY = Object.freeze(['pelny', 'rzadki']);
+
+/**
+ * Wariant rzadki modelu: szkielet i mocowania z `eksport/rzadki/`; GLB, mapa, próbki, bryła, masa i rama P0 (com) wspólne
+ * z pełnym — ten sam obraz płyt i ta sama powierzchnia styku (lista obiektów płyt w tej samej kolejności). Bez danych — d.
+ */
+export function wariantRzadki(d) {
+  const r = d.rzadkiZrodlo;
+  if (!r) return d;
+  const szS = szkieletZJson(r.sj, { stezenia: true, uklad: d.uklad }), szB = szkieletZJson(r.sj, { stezenia: false, uklad: d.uklad });
+  const M = mocowaniaZJson(r.pj, d.com, d.uklad);
+  oznaczStezeniaObiektow(szS, M); oznaczStezeniaObiektow(szB, M);
+  return { ...d, szkielet: 'rzadki', siatka: 'pelna', sjWariantu: r.sj, pjWariantu: r.pj, szS, szB, masyS: masyWezlow(szS, d.masa), masyB: masyWezlow(szB, d.masa), M };
+}
+
+/** Pudła taranu-bryły z GLB (Bellator LOD1). */
+export function pudlaTaranu(glbTaran) {
+  const triT = trojkatyGlb(glbTaran, { pomin: (n) => /^emisja/.test(n) });
+  return pudlaZModelu(triT.pos, 12);
+}
+
+const _p = [0, 0, 0], _q = [0, 0, 0], _r = [0, 0, 0], _va = [0, 0, 0], _vb = [0, 0, 0];
+
+/** Okręt na szkielecie: ciało silnika, punkty i styk, płyty, stan belek. */
+// obraz belek odświeżany, gdy węzeł odciętej części odjechał od obrazu dalej niż √ tego [j.²] (`poKroku`)
+const PROG_OBRAZU2 = 0.25 * 0.25;
+export class OkretSzkieletu {
+  constructor(d, stezenia, cfg, ziarno) {
+    this.d = d;
+    const sz = this.sz = stezenia ? d.szS : d.szB;
+    const tw = d.twardosc || 1;
+    this.model = new ModelSilnik(sz, stezenia ? d.masyS : d.masyB, { cfg, com: d.com, wytrz: tw });
+    this.model.twardosc = tw;
+    this.pk = punktyStyku(d.probki, this.model.P0, sz.n, [0, 0, 0]);
+    this.styk = new StykSzkieletu(this.model, this.pk);
+    this.los = prng(ziarno);
+    this.stan = new StanPlyt(d.M, { P0: this.model.P0, stopnie: stopnieWezlow(sz), mapa: d.mapa, com: [0, 0, 0], klasy: d.pj, los: this.los, twardosc: d.twardosc || 1 });
+    // części udające konstrukcję (kratownica pocięta w komórki) — ukryte: konstrukcję rysują bryły belek fizyki
+    for (let o = 0; o < d.M.n; o++) if (/^czesc__kratownica/.test(d.M.nazwa[o])) this.stan.ukryj(o);
+    this.X = new Float64Array(sz.n * 3);
+    this.dmax = this.model.pozycjeWRamie(this.X);
+    this._Xobraz = Float64Array.from(this.X);
+    this.czescWezla = new Uint8Array(sz.n);       // 1 — węzeł odciętej części (ciało ≠ główne): obraz bez ugięcia sprężystości      // X z chwili ostatniego znakowania obrazu (`poKroku`, „OBRAZ ZA CZĘŚCIAMI”)
+    this.zerw = new Uint8Array(sz.a.length); this.plast = new Float32Array(sz.a.length); this.zerwLicz = 0;
+    // stan okrętu: działający (stabilizatory) albo wrak; belki główne do progu rozbicia
+    this.dzialajacy = false; this.wrakPowod = null; this.spec = null; this.mnoznikStab = 1; this.wezly0 = this.model.bodies[0].activeNodes;
+    let ng = 0; for (let e = 0; e < sz.a.length; e++) if (sz.klasa[e] === K.glowna) ng++;
+    this.glowne = ng; this.glowneZerwane = 0;
+    this.ster = { x: 0, y: 0, z: 0, obrot: 0 };      // praca stabilizatorów w tym kroku (udział osiągów, obraz dysz)
+    // postacie drgań strojone na masie z objętości — masy z gry nie zmieniają ugięcia obrazu
+    this.drgania = new DrganiaKadluba(d.obrys, d.masaObjetosci ?? d.masa, d.twardosc || 1);
+    this._jl = [0, 0, 0];
+    this.wymusBelki = true; this._werCial = -1; this._werCialPlyt = -1;
+    // nowo zerwane belki (iskry): po 9 liczb — środek belki (świat), średnia prędkość końców, kierunek rozjazdu końców
+    // (prędkość względna końców; bez niej — oś belki)
+    this.zerwane = [];
+    this._zerwPop = new Uint8Array(sz.a.length);
+    this.liniaBrudna = true; this.brylyBrudne = true;
+    this.t = { belki: 0, plyty: 0 };
+    // stężenia niesione przez obiekty (rzadki szkielet): 1 — obiekt odpadł, jego stężenia zerwane
+    this._stezZerw = sz.stezOb ? new Uint8Array(sz.stezOb.length) : null;
+    this._stezLista = [];
+  }
+
+  /**
+   * AGENT: STĘŻENIA OBIEKTÓW (12-10, rzadki szkielet z Blendera): stężenie z polem `obiekt` istnieje, dopóki jego płyta /
+   * część siedzi na kadłubie — obiekt oderwany (stan 1 — w locie, 3 — rozbity; także strzałem między krokami) zrywa swoje
+   * stężenia w silniku (`zerwijBelki`: rozpad w kolejce, węzły aktywne). Obiekt ukryty (2 — kratownica rysowana belkami)
+   * trzyma dalej. Zwraca liczbę zerwanych.
+   */
+  _stezeniaObiektow() {
+    const sz = this.sz, Z = this._stezZerw;
+    if (!Z) return 0;
+    const st = this.stan.stan, L = this._stezLista, ob = sz.stezOb, od = sz.stezOd, bl = sz.stezBelki;
+    L.length = 0;
+    for (let i = 0; i < ob.length; i++) {
+      if (Z[i]) continue;
+      const s = st[ob[i]];
+      if (s !== 1 && s !== 3) continue;
+      Z[i] = 1;
+      for (let j = od[i]; j < od[i + 1]; j++) L.push(bl[j]);
+    }
+    return L.length ? this.model.zerwijBelki(L) : 0;
+  }
+
+  /** Poza ciała głównego w świecie: początek modelu (x, y, z — oś MAIN modelu) i kurs; prędkość (vx, vy). */
+  ustawPoze(x, y, z, yaw, vx = 0, vy = 0, vz = 0) {
+    const b = this.model.bodies[0], com = this.d.com, c = Math.cos(yaw), s = Math.sin(yaw);
+    // ciało = rama P0 (model − com): położenie ciała = początek modelu + Rz · com
+    b.pos.x = x + c * com[0] - s * com[1]; b.pos.y = y + s * com[0] + c * com[1]; b.pos.z = z + com[2];
+    b.quat.x = 0; b.quat.y = 0; b.quat.z = Math.sin(yaw / 2); b.quat.w = Math.cos(yaw / 2);
+    b._rotTick = -1;
+    b.vel.x = vx; b.vel.y = vy; b.vel.z = vz;
+    b.angVel.x = 0; b.angVel.y = 0; b.angVel.z = 0;
+    b._hashTick = -1;
+    this.model.liczRame();
+    this.dmax = this.model.pozycjeWRamie(this.X);
+    this.styk.dmaxRamy = this.dmax;
+  }
+
+  /** Znacznik węzłów odciętych części (obraz: ugięcie sprężystości tylko ciała głównego) — przy odświeżeniu obrazu. */
+  _czesci() { const m = this.model, c = this.czescWezla; for (let k = 0; k < c.length; k++) c[k] = m.indeksCiala(k) > 0 ? 1 : 0; }
+
+  /** Po kroku silnika (i styku): pozycje w ramie M, stan belek, płyty. taran — bryła (odbicia płyt) albo null. */
+  poKroku(czas, taran, spokojTaranu, bryly = null) {
+    const model = this.model;
+    this.dmax = model.pozycjeWRamie(this.X);
+    this.styk.dmaxRamy = this.dmax;
+    const tB = performance.now();
+    this.zerwane.length = 0;
+    const ruch = model.aktywne() > 0 || model.wersjaCial !== this._werCial || this.wymusBelki;
+    this.wymusBelki = false;
+    let nowe = false;
+    if (ruch) {
+      this._werCial = model.wersjaCial;
+      model.stanBelek(this.zerw, this.plast);
+      let z = 0;
+      for (let e = 0; e < this.zerw.length; e++) z += this.zerw[e];
+      if (z !== this.zerwLicz) {
+        // tylko belki zerwane W TYM kroku (dawniej: dowolne zerwane — iskry z miejsc sprzed sekund)
+        const pop = this._zerwPop, X = this.X;
+        let c = 0;
+        for (let e = 0; e < this.zerw.length; e++) {
+          if (!this.zerw[e] || pop[e]) continue;
+          pop[e] = 1;
+          if (this.sz.niewid && this.sz.niewid[e]) continue;   // niewidoczne stężenie obiektu — bez iskier (iskrzy płyta)
+          if (c >= 30) continue;
+          const a = this.sz.a[e], b = this.sz.b[e];
+          if (!(X[a * 3] === X[a * 3]) || !(X[b * 3] === X[b * 3])) continue;
+          model.zRamy((X[a * 3] + X[b * 3]) * 0.5, (X[a * 3 + 1] + X[b * 3 + 1]) * 0.5, (X[a * 3 + 2] + X[b * 3 + 2]) * 0.5, _p);
+          model.predkosc(a, _va); model.predkosc(b, _vb);
+          let dx = _vb[0] - _va[0], dy = _vb[1] - _va[1], dz = _vb[2] - _va[2];
+          if (dx * dx + dy * dy + dz * dz < 25) {   // końce się nie rozjeżdżają — oś belki (świat)
+            model.zRamy(X[b * 3], X[b * 3 + 1], X[b * 3 + 2], _q); model.zRamy(X[a * 3], X[a * 3 + 1], X[a * 3 + 2], _r);
+            dx = _q[0] - _r[0]; dy = _q[1] - _r[1]; dz = _q[2] - _r[2];
+          }
+          this.zerwane.push(_p[0], _p[1], _p[2], (_va[0] + _vb[0]) * 0.5, (_va[1] + _vb[1]) * 0.5, (_va[2] + _vb[2]) * 0.5, dx, dy, dz);
+          c++;
+        }
+        nowe = true; this.zerwLicz = z;
+        { let g = 0; for (let e = 0; e < this.zerw.length; e++) if (this.zerw[e] && this.sz.klasa[e] === K.glowna) g++; this.glowneZerwane = g; }
+      }
+      this.liniaBrudna = true; this.brylyBrudne = true; this._Xobraz.set(this.X); this._czesci();
+    } else if (model.bodies.length > 1) {
+      // AGENT: OBRAZ ZA CZĘŚCIAMI (12-10, zgłoszenie „szkielet wylatuje z poszycia” / rozciągnięte wręgi): odcięta część,
+      // która dryfuje uśpiona (żaden węzeł w obszarze aktywnym, ciała bez zmian), zmienia X w ramie M co krok, a obraz belek
+      // (tekstura brył, linie, widoczność; w workerze — X w paczce) odświeżał się tylko przy `ruch`: jej szkielet zostawał
+      // przyklejony do ramy ciała głównego (frachtowiec przecięty na pół: połowa szkieletu 2–4 tys. j. od swoich płyt).
+      // Węzeł ciała ≠ głównego odjechany od obrazu o > PROG_OBRAZU → odśwież. Tylko obraz: fizyka bez zmian.
+      const X = this.X, Xo = this._Xobraz, n = X.length / 3;
+      for (let k = 0; k < n; k++) {
+        if (model.indeksCiala(k) <= 0) continue;
+        const dx = X[k * 3] - Xo[k * 3], dy = X[k * 3 + 1] - Xo[k * 3 + 1], dz = X[k * 3 + 2] - Xo[k * 3 + 2];
+        if (dx * dx + dy * dy + dz * dz > PROG_OBRAZU2) { this.liniaBrudna = true; this.brylyBrudne = true; Xo.set(X); this._czesci(); break; }
+      }
+    }
+    const tP = performance.now();
+    // odłamy w ruchu (ciała ≠ główne): ich węzły jadą w ramie M, choć żaden węzeł nie jest „aktywny” — płyta przypięta do
+    // kadłuba i do odłamu musi się sprawdzać co krok (inaczej rozciągała się do kilku × bez zerwania, 12-09)
+    let odlamy = false;
+    for (let i = 1; i < model.bodies.length && !odlamy; i++) { const b = model.bodies[i]; odlamy = !b.dead && b.activeNodes > 0; }
+    this.stan.krok(model, this.X, czas, this.zerw, this.sz, nowe || model.wersjaCial !== this._werCialPlyt, taran, DT, !ruch && !odlamy && spokojTaranu, bryly);
+    this._werCialPlyt = model.wersjaCial;
+    this._stezeniaObiektow();
+    this.t.belki = tP - tB; this.t.plyty = performance.now() - tP;
+  }
+
+  /** Rozbity? (próg wraku — STABILIZATOR); zwraca powód albo null. */
+  ocenRozbicie() {
+    const b0 = this.model.bodies[0];
+    if (b0.dead) return 'ciało główne zniszczone';
+    if (b0.activeNodes < STABILIZATOR.wrakWezly * this.wezly0) return `przełamany: ${b0.activeNodes} z ${this.wezly0} węzłów w kadłubie`;
+    if (this.glowne > 0 && this.glowneZerwane >= STABILIZATOR.wrakGlowne * this.glowne) return `zerwane belki główne ${this.glowneZerwane} z ${this.glowne}`;
+    return null;
+  }
+
+  /** Stabilizatory (działający okręt): hamowanie ruchu i obrotu z osiągami kadłuba, powrót do poziomu. */
+  stabilizuj(dt, mocne = false) {
+    const sp = this.spec, b = this.model.bodies[0], D = this.model.D, st = this.ster;
+    st.x = st.y = st.z = st.obrot = 0;
+    if (!sp || b.dead) return;
+    const R = D._refreshRot(b), v = b.vel, w = b.angVel;
+    // prędkość w osiach kadłuba (Rᵀ v)
+    const lx = R[0] * v.x + R[3] * v.y + R[6] * v.z, ly = R[1] * v.x + R[4] * v.y + R[7] * v.z, lz = R[2] * v.x + R[5] * v.y + R[8] * v.z;
+    // mocne (tłumik bezwładności w zderzeniu): główna oś tabeli × mnożnik okrętu we wszystkich kierunkach
+    const am = mocne ? sp.decel * this.mnoznikStab * dt : 0;
+    const ax = Math.max(am, (lx > 0 ? sp.decel : sp.accel) * dt), ay = Math.max(am, sp.strafeAccel * dt), az = Math.max(am, PION.trzymaj * dt);
+    const dx = -Math.sign(lx) * Math.min(Math.abs(lx), ax), dy = -Math.sign(ly) * Math.min(Math.abs(ly), ay), dz = -Math.sign(lz) * Math.min(Math.abs(lz), az);
+    v.x += R[0] * dx + R[1] * dy + R[2] * dz; v.y += R[3] * dx + R[4] * dy + R[5] * dz; v.z += R[6] * dx + R[7] * dy + R[8] * dz;
+    st.x = ax > 0 ? dx / ax : 0; st.y = ay > 0 ? dy / ay : 0; st.z = az > 0 ? dz / az : 0;
+    // obrót: cel = powrót do poziomu (oś „góra” kadłuba ku +Z), bez obrotu w kursie; przyspieszenie obrotu z tabeli
+    const k = STABILIZATOR.poziomuj, aw = sp.turnAccel * Math.PI / 180 * dt * (mocne ? Math.max(1, sp.decel / sp.strafeAccel * this.mnoznikStab) : 1);
+    const cx = k * R[5] - w.x, cy = -k * R[2] - w.y, cz = -w.z;
+    const ux = Math.sign(cx) * Math.min(Math.abs(cx), aw), uy = Math.sign(cy) * Math.min(Math.abs(cy), aw), uz = Math.sign(cz) * Math.min(Math.abs(cz), aw);
+    w.x += ux; w.y += uy; w.z += uz;
+    st.obrot = aw > 0 ? Math.max(Math.abs(ux), Math.abs(uy), Math.abs(uz)) / aw : 0;
+    if (Math.abs(dx) + Math.abs(dy) + Math.abs(dz) + Math.abs(ux) + Math.abs(uy) + Math.abs(uz) > 1e-9) D.wake(b, D.config.wakeHoldFrames);
+  }
+
+  /** Impuls styku (świat) → postacie drgań kadłuba (rama M). */
+  impulsDrgan(wx, wy, wz, jx, jy, jz) {
+    const m = this.model, p = this._jl, R = m.ramaM.R;
+    m.doRamy(wx, wy, wz, p);
+    this.drgania.impuls(p[0], p[1], p[2], R[0] * jx + R[3] * jy + R[6] * jz, R[1] * jx + R[4] * jy + R[7] * jz, R[2] * jx + R[5] * jy + R[8] * jz);
+  }
+
+  /** Kurs ciała głównego (obrót wokół Z) [rad]. */
+  kurs() { const R = this.model.D._refreshRot(this.model.bodies[0]); return Math.atan2(R[3], R[0]); }
+}
+
+export class ScenaSzkieletu {
+  /**
+   * @param modele  { klucz: daneModelu } — dostępne modele
+   * @param o       { gracz: klucz | null, kukly: [klucze], pudlaT, stezenia }
+   */
+  constructor(modele, { gracz = null, kukly = [], pudlaT = null, stezenia = true, tryb = 'okret', siatka = 'pelna', trybKukiel = 'wraki', stabilizatory = 'mocne',
+    zgniot = 'pchanie', masy = 'objetosc', szkielet = 'pelny' } = {}) {
+    this.modele = modele;
+    // taran okrętów: 'wgryzanie' (`PRAWO_WGRYZANIA`; strona) | 'pchanie' (dawne prawo — domyślnie w Node: dawne testy)
+    this.trybZgniotu = zgniot === 'wgryzanie' ? 'wgryzanie' : 'pchanie';
+    // masy okrętów: 'gra' (`MASY_GRY`; strona) | 'objetosc' (gęstość × objętość mapy — domyślnie w Node)
+    this.masy = masy === 'gra' ? 'gra' : 'objetosc';
+    // stabilizatory działających kukieł: 'mocne' (tłumik bezwładności w zderzeniu) | 'tabela' (tylko osiągi z tabeli lotu)
+    this.trybStabilizatorow = stabilizatory === 'tabela' ? 'tabela' : 'mocne';
+    // kukły: 'dzialajace' (stabilizatory; strona) | 'wraki' (bezwładne — domyślnie w Node: dawne testy pędu i zgniotu)
+    this.trybKukiel = trybKukiel === 'dzialajace' ? 'dzialajace' : 'wraki';
+    this.siatka = SIATKI[siatka] !== undefined ? siatka : 'pelna';
+    // szkielet: 'pelny' (dane z Blendera, siatka wyżej) | 'rzadki' (`eksport/rzadki/`, bez sklejania — `wariantRzadki`)
+    this.szkielet = szkielet === 'rzadki' ? 'rzadki' : 'pelny';
+    this._warianty = {};             // klucz:siatka → dane wariantu (liczone raz)
+    this.kluczGracza = gracz && modele[gracz] ? gracz : null;
+    this.kluczeKukiel = kukly.filter((k) => modele[k]);
+    this.stezenia = stezenia;
+    this.trybTaranu = tryb;                     // przyciski taranu: 'okret' (gracz) | 'bryla' (sztywny Bellator)
+    this.taran = new Taran({ pudla: pudlaT || [{ c: [0, 0, 0], h: [10, 10, 10] }], M: MASA_TARANU });
+    this.wejscie = wejscieLotu();
+    this.sterDysz = { pion: 0, bok: 0, obrot: 0 };
+    this.stat = { kroki: 0, fizMs: 0, fizMax: 0, stykMs: 0, plytyMs: 0, belkiMs: 0, silnikMs: 0, lotMs: 0 };
+    this.reset();
+  }
+
+  /** Wszystkie okręty od nowa w układzie startowym. */
+  reset(o = {}) {
+    if (o.stezenia !== undefined) this.stezenia = !!o.stezenia;
+    if (o.tryb) this.trybTaranu = o.tryb;
+    if (o.siatka && SIATKI[o.siatka] !== undefined) this.siatka = o.siatka;
+    if (o.szkielet) this.szkielet = o.szkielet === 'rzadki' ? 'rzadki' : 'pelny';
+    if (o.masy) this.masy = o.masy === 'gra' ? 'gra' : 'objetosc';
+    if (o.zgniot) this.trybZgniotu = o.zgniot === 'wgryzanie' ? 'wgryzanie' : 'pchanie';
+    this.cfg = konfiguracjaGry();          // nowa konfiguracja = D.init: silnik od zera (kolejki rozpadów, liczniki)
+    const dK = this.kluczeKukiel.map((k) => this.dane(k));
+    const dG = this.kluczGracza ? this.dane(this.kluczGracza) : null;
+    const uk = ukladSceny(dK.map((d) => Math.max(-d.obrys.y0, d.obrys.y1) + 0), dG ? Math.max(-dG.obrys.x0, dG.obrys.x1) : 0);
+    if (o.kukly) this.trybKukiel = o.kukly === 'wraki' ? 'wraki' : 'dzialajace';
+    this.kukly = dK.map((d, i) => {
+      const ok = new OkretSzkieletu(d, this.stezenia, this.cfg, 0x5eed + i * 101);
+      const u = uk.kukly[i];
+      ok.ustawPoze(u.x, u.y, 0, u.kurs);
+      ok.spec = createDriveTransmission({ hullClass: MODELE_SZKIELETU[d.klucz]?.naped || 'battleship' }).flightSpec;
+      ok.mnoznikStab = stabilizatorModelu(d.klucz);
+      ok.dzialajacy = this.trybKukiel === 'dzialajace'; ok.wrakPowod = ok.dzialajacy ? null : 'tryb: wraki';
+      return ok;
+    });
+    this.gracz = null;
+    if (dG) {
+      this.gracz = new OkretSzkieletu(dG, this.stezenia, this.cfg, 0x7a2a);
+      this.gracz.ustawPoze(uk.gracz.x, uk.gracz.y, 0, uk.gracz.kurs);
+      this.zStartu = this.gracz.model.bodies[0].pos.z;      // płaszczyzna startu (granice wysokości ± LOT_3D.granicaZ)
+      this.lot = utworzLot({ x: uk.gracz.x, y: uk.gracz.y, z: 0, kurs: uk.gracz.kurs });
+      this.lot.naped = createDriveTransmission({ hullClass: this.modele[this.kluczGracza].naped || 'atlas' });
+      this.lot.spec = this.lot.naped.flightSpec;
+    }
+    this.okrety = this.gracz ? [this.gracz, ...this.kukly] : this.kukly.slice();
+    // styk każdej pary
+    this.pary = [];
+    for (let i = 0; i < this.okrety.length; i++) for (let j = i + 1; j < this.okrety.length; j++) {
+      const A = this.okrety[i], B = this.okrety[j];
+      this.pary.push({ A, B, styk: new StykOkretow(A.styk, B.styk, A.d.objetosc, B.d.objetosc) });
+    }
+    // odłamki w locie zderzają się z bryłą każdego okrętu (`plyty/lotOdlamkow.js`); `zderzeniaOdlamkow = false` — dawny lot
+    // bez zderzeń (A/B)
+    this.bryly = new BrylyOkretow(this.okrety.map((ok) => ({ model: ok.model, mapa: ok.d.mapa, V: ok.d.objetosc, obrys: ok.d.obrys })));
+    this.ustawSprezystosc(!!this.sprezystosc);
+    this.ustawZgniot(this.trybZgniotu);
+    if (this.zderzeniaOdlamkow === undefined) this.zderzeniaOdlamkow = true;
+    this.uklad = uk;
+    this.taran.aktywny = false;
+    this.czas = 0;
+  }
+
+  /** Taran okrętów: 'wgryzanie' | 'pchanie' (prawo styku wszystkich par; bez resetu). */
+  ustawZgniot(t) {
+    this.trybZgniotu = t === 'wgryzanie' ? 'wgryzanie' : 'pchanie';
+    for (const p of this.pary) p.styk.wgryzanie = this.trybZgniotu === 'wgryzanie' ? PRAWO_WGRYZANIA : null;
+    return this.trybZgniotu;
+  }
+
+  /** Sprężystość (postacie drgań kadłubów + restytucja zależna od prędkości): wł. / wył. */
+  ustawSprezystosc(wl) {
+    this.sprezystosc = !!wl;
+    for (const p of this.pary) {
+      if (!this.sprezystosc) { p.styk.ujscie = null; p.styk.restytucja = null; continue; }
+      const A = p.A, B = p.B;
+      p.styk.ujscie = (strona, wx, wy, wz, jx, jy, jz) => (strona === 0 ? A : B).impulsDrgan(wx, wy, wz, jx, jy, jz);
+      p.styk.restytucja = restytucjaSprezysta;
+    }
+    if (!this.sprezystosc) for (const ok of this.okrety) ok.drgania.zeruj();
+    return this.sprezystosc;
+  }
+
+  /** Tryb kukieł: 'dzialajace' (stabilizatory; rozbite i tak przechodzą w wrak) | 'wraki' (wszystkie bezwładne). */
+  ustawKukly(tryb) {
+    this.trybKukiel = tryb === 'wraki' ? 'wraki' : 'dzialajace';
+    for (const ok of this.kukly) {
+      if (this.trybKukiel === 'wraki') { ok.dzialajacy = false; ok.wrakPowod = 'ręcznie'; continue; }
+      const p = ok.ocenRozbicie();
+      ok.dzialajacy = !p; ok.wrakPowod = p;
+    }
+    return this.trybKukiel;
+  }
+
+  /** Dane modelu w bieżącym wariancie szkieletu i siatki (wariant liczony raz). */
+  dane(k) {
+    const d0 = this.modele[k];
+    const mg = this.masy === 'gra' ? masaGryModelu(k) : null;
+    // rzadki z Blendera (gdy okręt ma pliki): bez sklejania — siatka dotyczy tylko pełnego szkieletu
+    const rz = this.szkielet === 'rzadki' && !!d0.rzadkiZrodlo;
+    const siatka = rz ? 'pelna' : this.siatka;
+    if (!rz && siatka === 'pelna' && !mg) return d0;
+    const key = `${k}:${rz ? 'rzadki' : 'pelny'}:${siatka}:${mg || 0}`;
+    if (this._warianty[key]) return this._warianty[key];
+    let d = rz ? (this._warianty[`${k}:rzadki:pelna:0`] ||= wariantRzadki(d0))
+      : siatka === 'pelna' ? d0 : (this._warianty[`${k}:pelny:${siatka}:0`] ||= wariantSiatki(d0, siatka));
+    // masa z gry: rozkład na węzły jak z objętości (`masyWezlow`), objętość zostaje (drgania, odłamki)
+    if (mg) d = { ...d, masa: mg, masaObjetosci: d0.masa, masyS: masyWezlow(d.szS, mg), masyB: masyWezlow(d.szB, mg) };
+    return (this._warianty[key] = d);
+  }
+
+  // zgodność ze stroną i narzędziami: „cel” = pierwsza kukła
+  get cel() { return this.kukly[0]; }
+  get model() { return this.cel.model; }
+  get styk() { return this.cel.styk; }
+  get stan() { return this.cel.stan; }
+  get X() { return this.cel.X; }
+  get sz() { return this.cel.sz; }
+  get zerwLicz() { return this.cel.zerwLicz; }
+  get taranAktywny() { return this.taran.aktywny; }
+
+  /** Jeden krok 60 Hz. Zwraca czas kroku [ms]. */
+  krok() {
+    const t0 = performance.now();
+    const T = this.taran, st = this.stat, cel = this.cel;
+    this.bryly.poczatekKroku();     // ramy okrętów przed krokiem (także po teleporcie) — początek odcinków ruchu odłamków
+    // lot gracza: stan lotu z ciała (prędkość, kurs, obrót) → krok lotu gry → prędkość i obrót z powrotem w ciało
+    let tLot = 0;
+    if (this.gracz) {
+      const a = performance.now();
+      const b = this.gracz.model.bodies[0], s = this.lot;
+      // oś pionowa z modelu lotu (`PION`: R / F na stronie dema, puszczone — pion gaśnie); wysokość w lot.js liczy się w mieście
+      // (granice nad gruntem) — tu stan lotu trzyma środek przedziału, granica ± LOT_3D.granicaZ od płaszczyzny startu
+      s.vx = b.vel.x; s.vy = b.vel.y; s.vz = b.vel.z; s.z = (PION.minZ + PION.maxZ) / 2; s.kurs = this.gracz.kurs(); s.omega = b.angVel.z;
+      const vz0 = s.vz, om0 = s.omega;
+      krokLotu(s, this.wejscie, DT);
+      // ster dysz (obraz): przyspieszenia z modelu lotu w udziałach tabeli — pion (+ w górę; utrzymanie wysokości
+      // też pracuje dyszami), bok (Q / E), obrót (A / D i hamowanie obrotu)
+      { const sd = this.sterDysz, cl = (v) => (v < -1 ? -1 : v > 1 ? 1 : v);
+        sd.pion = cl((s.vz - vz0) / DT / PION.przysp);
+        sd.bok = (this.wejscie.bokL ? 1 : 0) - (this.wejscie.bokP ? 1 : 0);
+        sd.obrot = cl((s.omega - om0) / DT / Math.max(1e-6, s.spec.turnAccel * Math.PI / 180)); }
+      b.vel.x = s.vx; b.vel.y = s.vy; b.vel.z = s.vz; b.angVel.z = s.omega;
+      const dz = b.pos.z - (this.zStartu ?? b.pos.z), G = LOT_3D.granicaZ;
+      if ((dz >= G && b.vel.z > 0) || (dz <= -G && b.vel.z < 0)) { b.vel.z = 0; s.vz = 0; }
+      // model lotu poziomuje kadłub gracza: ω w osiach x / y obraca „górę” kadłuba ku +Z (kurs zostaje sterem)
+      { const R = this.gracz.model.D._refreshRot(b), k = LOT_3D.poziomuj; b.angVel.x = k * R[5]; b.angVel.y = -k * R[2]; }
+      const w = this.wejscie;
+      if (s.ciagGlowny || w.lewo || w.prawo || w.bokL || w.bokP || w.wstecz || w.gora || w.dol) this.gracz.model.D.wake(b, this.gracz.model.D.config.wakeHoldFrames);
+      tLot = performance.now() - a;
+    }
+    if (T.aktywny) T.przewiduj(DT);
+    // stabilizatory działających kukieł (przed krokiem silnika: hamują ruch, zanim styk go przeliczy)
+    for (const ok of this.kukly) {
+      if (ok.dzialajacy) ok.stabilizuj(DT, this.trybStabilizatorow === 'mocne' && this.czas - (ok.ostatniStyk ?? -1e9) < STABILIZATOR.oknoMocnych);
+      else { const s2 = ok.ster; s2.x = s2.y = s2.z = s2.obrot = 0; }
+    }
+    let tS = 0, tSil = 0;
+    for (const ok of this.okrety) {
+      const a = performance.now();
+      if (ok === cel && T.aktywny) ok.model.krok(DT, (mod, dt) => { const q = performance.now(); cel.styk.krok(T, dt, PRAWO_BELLATORA, cel.X); tS += performance.now() - q; });
+      else ok.model.krok(DT);
+      tSil += performance.now() - a;
+    }
+    if (T.aktywny) T.zakoncz(DT);
+    tSil -= tS;
+    const b = performance.now();
+    for (const p of this.pary) p.styk.krok(DT, PRAWO_BELLATORA, p.A.X, p.B.X, st.kroki);
+    // kukły w pełnym 3D (12-09, „fizyka 3d”): obrót wygasa ŁAGODNIE we wszystkich osiach (wrak nie kręci się
+    // wiecznie), pion i kołysanie zostają z fizyki styku
+    // (wraki; działające — stabilizatory)
+    { const f = Math.exp(-LOT_3D.gasnieObrotu * DT); for (const ok of this.kukly) { if (ok.dzialajacy) continue; for (const b of ok.model.bodies) { if (b.dead) continue; b.angVel.x *= f; b.angVel.y *= f; b.angVel.z *= f; } } }
+    for (const p of this.pary) if (p.styk.stat.kontakty > 0) { p.A.ostatniStyk = this.czas; p.B.ostatniStyk = this.czas; }
+    {
+      const f = Math.exp(-POLIGON.gasnieRuchu * DT);
+      for (const ok of this.kukly) {
+        if (ok.dzialajacy || this.czas - (ok.ostatniStyk ?? -1e9) < POLIGON.ciszaS) continue;
+        for (const b of ok.model.bodies) { if (b.dead) continue; b.vel.x *= f; b.vel.y *= f; b.vel.z *= f; }
+      }
+    }
+    tS += performance.now() - b;
+    // ramy wszystkich okrętów przed płytami (zderzenia odłamków widzą każdy okręt na końcu kroku)
+    for (const ok of this.okrety) ok.model.liczRame();
+    const bryly = this.zderzeniaOdlamkow ? this.bryly : null;
+    if (bryly) bryly.poKrokuSilnika();
+    for (const ok of this.okrety) ok.poKroku(this.czas, ok === cel && T.aktywny ? T : null, !(ok === cel && T.aktywny), bryly);
+    if (this.sprezystosc) for (const ok of this.okrety) ok.drgania.krok();
+    // działający okręt rozbity → wrak (sam)
+    for (const ok of this.kukly) if (ok.dzialajacy) { const p = ok.ocenRozbicie(); if (p) { ok.dzialajacy = false; ok.wrakPowod = p; } }
+    this.czas += DT;
+    const dt = performance.now() - t0;
+    st.kroki++; st.fizMs = dt; if (dt > st.fizMax) st.fizMax = dt;
+    st.stykMs = tS; st.silnikMs = tSil; st.lotMs = tLot;
+    let bel = 0, pl = 0; for (const ok of this.okrety) { bel += ok.t.belki; pl += ok.t.plyty; }
+    st.belkiMs = bel; st.plytyMs = pl;
+    return dt;
+  }
+
+  /**
+   * Taran w pierwszą kukłę: 'prawa' (prawa burta, −Y — strona, z której nadlatuje gracz; lewą zasłania następna kukła),
+   * 'lewa' (+Y), 'dziob', 'rufa'; prędkość względna v [j/s].
+   * tryb 'okret' — gracz ustawiony przed burtą i rozpędzony; 'bryla' — sztywny taran.
+   */
+  taranuj(v, strona) {
+    const cel = this.cel, rm = cel.model.ramaM, R = rm.R, ob = cel.d.obrys;
+    // z góry / od spodu (lot 3D): gracz nad / pod środkiem celu, równolegle do niego, z prędkością pionową ∓ v
+    if ((strona === 'gora' || strona === 'dol') && this.trybTaranu === 'okret' && this.gracz) {
+      const g = this.gracz, sg = strona === 'gora' ? 1 : -1, b0 = cel.model.bodies[0];
+      const yaw = Math.atan2(R[3], R[0]);
+      const odstep = 12 + v * 0.35;
+      // środek ciała gracza: od środka ciała celu o (wierzch celu + spód gracza) w górę albo (spód celu + wierzch gracza) w dół
+      const dzc = sg > 0 ? ob.z1 - g.d.obrys.z0 + odstep : ob.z0 - g.d.obrys.z1 - odstep;
+      const c = Math.cos(yaw), s = Math.sin(yaw), cg = g.d.com;
+      const bx = b0.pos.x, by = b0.pos.y, bz = b0.pos.z + dzc;
+      g.ustawPoze(bx - (c * cg[0] - s * cg[1]), by - (s * cg[0] + c * cg[1]), bz - cg[2], yaw, b0.vel.x, b0.vel.y, b0.vel.z - sg * v);
+      this.taran.aktywny = false;
+      return { v, strona, tryb: 'okret', yaw, pion: -sg };
+    }
+    const kier = { prawa: { p: [0, -1, 0], d: [0, 1, 0] }, lewa: { p: [0, 1, 0], d: [0, -1, 0] }, dziob: { p: [1, 0, 0], d: [-1, 0, 0] }, rufa: { p: [-1, 0, 0], d: [1, 0, 0] } }[strona] || null;
+    if (!kier) return null;
+    const ax = kier.p[0] !== 0 ? 0 : 1;
+    const brzeg = ax === 0 ? (kier.p[0] > 0 ? ob.x1 : ob.x0) : (kier.p[1] > 0 ? ob.y1 : ob.y0);
+    const px = ax === 0 ? brzeg : 0, py = ax === 1 ? brzeg : 0;
+    const dwx = R[0] * kier.d[0] + R[1] * kier.d[1], dwy = R[3] * kier.d[0] + R[4] * kier.d[1];
+    const dl = Math.hypot(dwx, dwy) || 1, dx = dwx / dl, dy = dwy / dl;
+    const pw = cel.model.zRamy(px, py, 0, [0, 0, 0]);
+    const odstep = 12 + v * 0.35;
+    const yaw = Math.atan2(dy, dx);
+    const b0 = cel.model.bodies[0];
+    if (this.trybTaranu === 'okret' && this.gracz) {
+      // gracz przed burtą kukły, dziobem w nią, z prędkością względną v (lot przejmuje od następnego kroku)
+      const g = this.gracz, czubek = g.d.obrys.x1 + g.d.com[0];
+      const z = rm.o[2] - cel.d.com[2];
+      g.ustawPoze(pw[0] - dx * (czubek + odstep), pw[1] - dy * (czubek + odstep), z, yaw, b0.vel.x + dx * v, b0.vel.y + dy * v);
+      this.taran.aktywny = false;
+      return { v, strona, tryb: 'okret', yaw };
+    }
+    const T = this.taran;
+    const z = rm.o[2] - cel.d.com[2];
+    T.ustaw(pw[0] - dx * (T.max[0] + odstep), pw[1] - dy * (T.max[0] + odstep), z, yaw, b0.vel.x + dx * v, b0.vel.y + dy * v);
+    T.aktywny = true;
+    return { v, strona, tryb: 'bryla', start: [T.pos[0], T.pos[1]], yaw };
+  }
+
+  /**
+   * Strzał promieniem w świecie (o, d — jednostkowy): najbliższe trafienie w kukłach (gracz pomijany).
+   * Zwraca wynik prawa obrażeń z `okret`, albo { trafienie: false }.
+   */
+  strzelSwiat(bronId, ox, oy, oz, dx, dy, dz) {
+    const bron = BRONIE[bronId];
+    if (!bron) return null;
+    const t0 = performance.now();
+    let best = null, bestT = Infinity, bestOk = null, bestD = null;
+    const o = [0, 0, 0];
+    for (const ok of this.kukly) {
+      const m = ok.model, R = m.ramaM.R;
+      m.doRamy(ox, oy, oz, o);
+      const ddx = R[0] * dx + R[3] * dy + R[6] * dz, ddy = R[1] * dx + R[4] * dy + R[7] * dz, ddz = R[2] * dx + R[5] * dy + R[8] * dz;
+      const traf = this._promien(ok, o[0], o[1], o[2], ddx, ddy, ddz);
+      if (traf && traf.t < bestT) { bestT = traf.t; best = traf; bestOk = ok; bestD = [ddx, ddy, ddz]; }
+    }
+    const tT = performance.now();
+    if (!best) return { trafienie: false, msPromien: tT - t0 };
+    return this._trafienie(bestOk, best, bron, bestD, t0, tT);
+  }
+
+  /** Strzał w ramie M pierwszej kukły (narzędzia: punkt modelu i kierunek). */
+  strzelM(bronId, ox, oy, oz, dx, dy, dz, okret = null) {
+    const bron = BRONIE[bronId];
+    if (!bron) return null;
+    const cel = okret || this.cel, t0 = performance.now();
+    const traf = this._promien(cel, ox, oy, oz, dx, dy, dz);
+    const tT = performance.now();
+    if (!traf) return { trafienie: false, msPromien: tT - t0 };
+    return this._trafienie(cel, traf, bron, [dx, dy, dz], t0, tT);
+  }
+
+  /**
+   * Promień w okręt (rama M): najbliższe trafienie PŁYTY / części (`promienWObiekty`) albo BELKI szkieletu
+   * (`promienWBelki` — kapsuła z przekrojem; „co widać, to trzyma”: przez dziurę bez płyt trafia się w belki).
+   * Wynik niesie tor (ro, rd) do cięcia belek.
+   */
+  _promien(ok, ox, oy, oz, dx, dy, dz) {
+    ok.stan.pozyWolnychDoPromienia(ok.model);       // płyty w locie: pozy z lotu analitycznego (obraz liczy je na karcie)
+    const tp = promienWObiekty(ok.stan, ok.d.glb.trafienia, ox, oy, oz, dx, dy, dz, (o) => ok.stan.stan[o] >= 2);
+    const tb = promienWBelki(ok.sz, ok.X, ok.zerw, ox, oy, oz, dx, dy, dz);
+    let traf = tp;
+    if (tb && (!tp || tb.t < tp.t)) traf = { o: -1, belka: tb.e, t: tb.t, x: tb.x, y: tb.y, z: tb.z, nx: -dx, ny: -dy, nz: -dz };
+    if (traf) { traf.ro = [ox, oy, oz]; traf.rd = [dx, dy, dz]; }
+    return traf;
+  }
+
+  _trafienie(ok, traf, bron, d, t0, tT) {
+    const w = strzal(ok.model, ok.stan, ok.X, traf, bron, d[0], d[1], d[2], this.czas);
+    ok.ostatniStyk = this.czas;
+    // belki szkieletu na torze pocisku (energia, która przeszła przez płyty) i w promieniu wybuchu
+    if (traf.ro) {
+      const E = traf.o >= 0 ? w.reszta : bron.obrazenia;
+      const hpTab = ok.hpBelek || (ok.hpBelek = new Float32Array(ok.sz.a.length).fill(NaN));
+      const r = belkiStrzalu(ok.sz, ok.X, ok.zerw, ok.d.twardosc || 1, bron, E, traf.ro[0], traf.ro[1], traf.ro[2], traf.rd[0], traf.rd[1], traf.rd[2], 0, traf.x, traf.y, traf.z, hpTab);   // tor od początku: trafiony bywa odłam w środku kadłuba
+      w.belkiZerwane = ok.model.zerwijBelki(r.belki);
+      for (const e of r.belki) ok.zerw[e] = 1;
+    }
+    const tK = performance.now();
+    ok.wymusBelki = true; ok.liniaBrudna = true; ok.brylyBrudne = true;
+    const R = ok.model.ramaM.R;
+    w.nSw = [R[0] * traf.nx + R[1] * traf.ny + R[2] * traf.nz, R[3] * traf.nx + R[4] * traf.ny + R[5] * traf.nz, R[6] * traf.nx + R[7] * traf.ny + R[8] * traf.nz];
+    w.ms = tK - t0; w.msPromien = tT - t0; w.msPrawo = tK - tT;
+    w.traf = traf; w.okret = ok;
+    return w;
+  }
+
+  /** Pęd całości — kontrola zachowania. */
+  ped() {
+    const p = [0, 0, 0];
+    for (const ok of this.okrety) { const q = ok.model.ped(); p[0] += q[0]; p[1] += q[1]; p[2] += q[2]; }
+    if (this.taran.aktywny) { const q = this.taran.ped(); p[0] += q[0]; p[1] += q[1]; }
+    return p;
+  }
+}

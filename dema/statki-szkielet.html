@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<base href="/">
+<title>Okręty na szkielecie z płytami (WebGPU)</title>
+<link rel="icon" href="data:,">
+<style>
+  :root { --ink: #dde4ea; --muted: #7f8f99; --line: #b0c8d826; --panel: #080c12e8; --accent: #ffb070; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #030406; overflow: hidden; color: var(--ink); font: 12px/1.35 "Segoe UI", system-ui, sans-serif; }
+  #root { position: fixed; inset: 0; overflow: hidden; background: #030406; }
+  #root canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; outline: none; touch-action: none; cursor: crosshair; }
+  #panel { position: fixed; left: 10px; right: 10px; top: 10px; z-index: 40; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; padding: 8px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
+  #panel .tytul { display: flex; flex-direction: column; margin-right: 4px; }
+  #panel .tytul b { font-size: 13px; letter-spacing: .08em; }
+  #panel .tytul span { color: var(--muted); font-size: 11px; }
+  .grupa { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+  .grupa .nazwa { color: var(--muted); white-space: nowrap; }
+  button { background: #10161f; color: var(--ink); border: 1px solid #2c3d4d; border-radius: 4px; padding: 5px 9px; font: inherit; cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  button kbd { color: var(--muted); font: 11px ui-monospace, Consolas, monospace; margin-left: 6px; }
+  button.wl { background: #3a2a1c; border-color: var(--accent); color: #fff; }
+  #p-wys { font: 12px ui-monospace, Consolas, monospace; color: #cfe3ff; white-space: nowrap; }
+  #p-stat { color: var(--muted); font: 11px ui-monospace, Consolas, monospace; white-space: nowrap; margin-left: auto; }
+  .hint { flex-basis: 100%; color: var(--muted); font-size: 11px; }
+  #strzalki { position: fixed; inset: 0; pointer-events: none; z-index: 30; }
+  .strzalka { position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 4px; margin: -10px 0 0 -10px; color: #ffd27a; font: 12px ui-monospace, Consolas, monospace; text-shadow: 0 0 3px #000, 0 0 6px #000; white-space: nowrap; }
+  .strzalka .grot { display: inline-block; font-size: 18px; }
+  #errors { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 80; max-width: 80vw; max-height: 40vh; overflow: auto; padding: 8px 10px; background: #2a0b0bee; border: 1px solid #a33; border-radius: 6px; font: 11px ui-monospace, Consolas, monospace; white-space: pre-wrap; display: none; }
+  #kurtyna { position: fixed; inset: 0; z-index: 70; display: flex; align-items: center; justify-content: center; background: #030406; transition: opacity .25s ease; }
+  #kurtyna div { padding: 10px 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
+  #kurtyna.gotowe { opacity: 0; pointer-events: none; }
+  body.czysto #panel { display: none; }
+  body.czysto #kurtyna { transition: none; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<div id="panel">
+  <div class="tytul"><b>SZKIELET + PŁYTY</b><span id="p-gracz">okręty na szkielecie z Blendera, płyty i części na mocowaniach</span></div>
+  <div class="grupa" title="Klik w kukłę — strzał wybraną bronią w to miejsce (lekka: przytrzymanie — seria)">
+    <span class="nazwa">Broń</span>
+    <button type="button" data-bron="lekka">lekka (Tempest)<kbd>1</kbd></button>
+    <button type="button" data-bron="ciezka">ciężka (Yamato L)<kbd>2</kbd></button>
+    <button type="button" data-bron="rakieta">rakieta<kbd>3</kbd></button>
+  </div>
+  <div class="grupa" title="Przyciski taranu: okręt — Twój okręt (Atlas) ustawiony przed pierwszą kukłą i rozpędzony; bryła — sztywny, niezniszczalny Bellator o masie Atlasa (800 tys.) — wariant porównawczy">
+    <span class="nazwa">Taran</span>
+    <button type="button" data-tryb="okret">okręt (gracz)</button>
+    <button type="button" data-tryb="bryla">bryła</button>
+    <kbd>B</kbd>
+  </div>
+  <div class="grupa" title="Taran od nowa w pierwszą kukłę: strona i prędkość względna">
+    <span class="nazwa">w</span>
+    <button type="button" data-strona="prawa">prawą burtę</button>
+    <button type="button" data-strona="dziob">dziób</button>
+    <button type="button" data-strona="rufa">rufę</button>
+    <button type="button" data-strona="gora" title="Twój okręt nad środkiem kukły, opada na jej pokład (tylko taran okrętem)">z góry</button>
+    <button type="button" data-strona="dol" title="Twój okręt pod środkiem kukły, wznosi się w jej dno (tylko taran okrętem)">od spodu</button>
+    <button type="button" data-taran="150">150</button>
+    <button type="button" data-taran="300">300<kbd>T</kbd></button>
+    <button type="button" data-taran="600">600</button>
+    <span class="nazwa">j/s</span>
+  </div>
+  <div class="grupa" title="Stężenia z Blendera (1663 belki klasy „stężenie”): wł. — kadłub gnie się w łuk (c+s), wył. — sam szkielet modelu (c+). Zmiana stawia okręt od nowa">
+    <span class="nazwa">Stężenia</span>
+    <button type="button" data-stezenia="1">wł.</button>
+    <button type="button" data-stezenia="0">wył.</button>
+  </div>
+  <div class="grupa" title="Gęstość szkieletu wszystkich okrętów: pełna — z Blendera; średnia / rzadka — węzły scalone w grona o promieniu 30 / 40 j. gry, stężenia z automatu (płyty i części te same). Zmiana stawia okręty od nowa">
+    <span class="nazwa">Siatka</span>
+    <button type="button" data-siatka="pelna">pełna</button>
+    <button type="button" data-siatka="srednia">średnia</button>
+    <button type="button" data-siatka="rzadka">rzadka</button>
+  </div>
+  <div class="grupa" title="Szkielet okrętów: pełny — krata modelu z Blendera (siatka obok skleja jego węzły); rzadki z Blendera — wręgi co ~42 j., podłużnice, krzyżulce w płaszczyznach wręg, usztywnienie niosą płyty (stężenia płyt są niewidoczne i zrywają się z płytą). Okręt bez danych rzadkich zostaje przy pełnym. Zmiana stawia okręty od nowa">
+    <span class="nazwa">Szkielet</span>
+    <button type="button" data-szkielet="pelny">pełny</button>
+    <button type="button" data-szkielet="rzadki">rzadki z Blendera</button>
+  </div>
+  <div class="grupa" title="Kukły działające: silniki (stabilizatory) hamują ruch i obrót po uderzeniu z osiągami kadłuba z tabeli lotu gry, wracają do poziomu; rozbita kukła (przełamana albo bez połowy belek głównych) sama staje się wrakiem. Wraki: bezwładne">
+    <span class="nazwa">Kukły</span>
+    <button type="button" data-kukly="dzialajace">działające</button>
+    <button type="button" data-kukly="wraki">wraki</button>
+  </div>
+  <div class="grupa" title="Stabilizatory działających kukieł: z tabeli lotu — osiągi kadłuba z tabeli gry (pancernik w bok 80 j/s²); mocne — w zderzeniu i 1 s po nim tłumik bezwładności: główna oś tabeli (400 j/s²) × mnożnik okrętu z rejestru we wszystkich kierunkach">
+    <span class="nazwa">Stabilizatory</span>
+    <button type="button" data-stabilizatory="tabela">z tabeli lotu</button>
+    <button type="button" data-stabilizatory="mocne">mocne</button>
+  </div>
+  <div class="grupa" title="Cień płyt i części w locie (tylko mapa cienia; obraz bez zmian): wszystkie — jak dotąd; duże — sztuki od 30 j.; żadne">
+    <span class="nazwa">Cień odłamków</span>
+    <button type="button" data-cienlotu="wszystkie">wszystkie</button>
+    <button type="button" data-cienlotu="duze">duże</button>
+    <button type="button" data-cienlotu="zadne">żadne</button>
+  </div>
+  <div class="grupa" title="Sprężystość (do oceny): kadłuby uginają się całe po uderzeniu (zginanie w pionie i w poziomie, skręcanie — postacie drgań wzbudzane impulsem styku, powrót w ~1 s; tylko obraz) i przy małej prędkości okręty odbijają się od siebie (restytucja zależna od prędkości). Wył. — jak dotąd">
+    <span class="nazwa">Sprężystość</span>
+    <button type="button" data-sprezystosc="0">wył.</button>
+    <button type="button" data-sprezystosc="1">wł.</button>
+  </div>
+  <div class="grupa" title="Prawo zderzenia okrętów: wgryzanie — dziób wchodzi w cel, a cel dogania go w ~0,5 s (stała czasowa, jak w grze 2D); pchanie — jak dotąd, cel od razu jedzie z dziobem">
+    <span class="nazwa">Zgniot</span>
+    <button type="button" data-zgniot="wgryzanie">wgryzanie</button>
+    <button type="button" data-zgniot="pchanie">pchanie</button>
+  </div>
+  <div class="grupa" title="Masy okrętów w zderzeniach: z gry — tabele gry (Atlas 800 tys., pancernik 50 tys.); z objętości — gęstość × objętość modelu, jak dotąd. Zmiana stawia okręty od nowa">
+    <span class="nazwa">Masy</span>
+    <button type="button" data-masy="gra">z gry</button>
+    <button type="button" data-masy="objetosc">z objętości</button>
+  </div>
+  <div class="grupa" title="Gdzie liczy się krok fizyki: worker — osobny wątek, strona tylko rysuje (ciężki krok zwalnia świat, nie obraz); wątek strony — jak dotąd. Zmiana przeładowuje stronę">
+    <span class="nazwa">Fizyka</span>
+    <button type="button" data-fizyka="worker">worker</button>
+    <button type="button" data-fizyka="strona">wątek strony</button>
+  </div>
+  <div class="grupa">
+    <span class="nazwa">Widok</span>
+    <button type="button" data-widok="plyty">Płyty</button>
+    <button type="button" data-widok="szkielet">Szkielet</button>
+    <button type="button" data-widok="oba">Oba</button>
+    <kbd>V</kbd>
+  </div>
+  <div class="grupa">
+    <span class="nazwa">Kamera</span>
+    <button type="button" data-kamera="gra" title="Pochylona 40°, północ u góry — jak w grze">jak w grze</button>
+    <button type="button" data-kamera="swobodna" title="Prawy przycisk — obrót, Shift + prawy — przesuw">swobodna</button>
+    <kbd>C</kbd>
+  </div>
+  <div class="grupa">
+    <span class="nazwa">Tempo</span>
+    <button type="button" data-tempo="1">1×</button>
+    <button type="button" data-tempo="0.25">¼×</button>
+    <button type="button" id="b-pauza">pauza<kbd>Spacja</kbd></button>
+    <button type="button" id="b-reset" title="Nowy, cały okręt">Reset<kbd>Backspace</kbd></button>
+  </div>
+  <div id="p-wys" title="Wysokość Twojego okrętu od płaszczyzny startu (granica ±1000 j.) i różnica wysokości środków do najbliższej kukły"></div>
+  <div id="p-stat"></div>
+  <div class="hint">Lot: W — ciąg, S — hamulec / wstecz, A / D — obrót, Q / E — bok, R / F — góra / dół, Shift — dopalacz · klik w kukłę — strzał · kółko — zoom do kursora · prawy przycisk — przesuw (kamera swobodna: obrót, Shift — przesuw) · G — kadr · Backspace — wszystko od nowa · B — taran: okręt / bryła · C — kamera · Spacja — pauza · H — panel</div>
+</div>
+<div id="errors"></div>
+<div id="kurtyna"><div id="kurtyna-tekst">Start WebGPU…</div></div>
+<script type="module" src="/dema/statki-szkielet.js"></script>
+</body>
+</html>

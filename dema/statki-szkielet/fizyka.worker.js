@@ -1,0 +1,66 @@
+// Demo „okręt na szkielecie z płytami” — FIZYKA W WORKERZE (12-10). Ten sam `ScenaSzkieletu` co w Node i na stronie;
+// strona wysyła rozkazy, worker liczy kroki i odsyła migawkę (`migawka.js`). Ciężki krok spowalnia świat, nie obraz:
+// strona rysuje i interpoluje dalej z lustra (`fizykaZdalna.js`).
+// Wiadomości (kolejność odpowiedzi = kolejność rozkazów; strona stosuje je po kolei):
+//   { typ: 'init', surowe: { klucz: { sj, pj, ab, meta } }, opcje, ustawienia }   → { typ: 'gotowy', ms }
+//   { typ: 'kroki', id, n, wejscie }                                              → { typ: 'stan', id, kroki: [pakiet kroku], paczka }
+//   { typ: 'rozkaz', id, nazwa, args }                                            → { typ: 'wynik', id, wynik, krok, paczka }
+import { ScenaSzkieletu, daneModelu } from './scena.js';
+import { parsujGlb } from './obraz/glb.js';
+import { zbierzKrok, zbierzPaczke } from './migawka.js';
+
+let sc = null;
+const znane = { wolne: [] };
+
+// wynik strzału bez obiektów silnika (okręt — indeks; pola, których strona używa)
+function wynikStrzalu(w) {
+  if (!w) return null;
+  if (!w.traf) return { trafienie: false, msPromien: w.msPromien };
+  const t = w.traf;
+  return { trafienie: true, okret: sc.okrety.indexOf(w.okret), traf: { o: t.o, belka: t.belka, x: t.x, y: t.y, z: t.z, t: t.t },
+    swiat: w.swiat, nSw: w.nSw, pochloniete: w.pochloniete, reszta: w.reszta, oderwaneN: w.oderwane.length, wezly: w.wezly, belkiZerwane: w.belkiZerwane || 0,
+    hp: t.o >= 0 ? w.okret.stan.hp[t.o] : null, ms: w.ms, msPromien: w.msPromien, msPrawo: w.msPrawo };
+}
+
+const ROZKAZY = {
+  reset: (o) => { sc.reset(o || {}); znane.wolne = []; return true; },
+  taranuj: (v, strona) => sc.taranuj(v, strona),
+  tryb: (t) => { sc.trybTaranu = t === 'bryla' ? 'bryla' : 'okret'; return sc.trybTaranu; },
+  ustawKukly: (t) => sc.ustawKukly(t),
+  ustawSprezystosc: (wl) => sc.ustawSprezystosc(wl),
+  zgniot: (t) => sc.ustawZgniot(t),
+  stabilizatory: (t) => { sc.trybStabilizatorow = t === 'tabela' ? 'tabela' : 'mocne'; return sc.trybStabilizatorow; },
+  odlamki: (wl) => { sc.zderzeniaOdlamkow = !!wl; return sc.zderzeniaOdlamkow; },
+  strzelSwiat: (...a) => wynikStrzalu(sc.strzelSwiat(...a)),
+  strzelM: (bron, ox, oy, oz, dx, dy, dz, idx) => wynikStrzalu(sc.strzelM(bron, ox, oy, oz, dx, dy, dz, idx >= 0 ? sc.okrety[idx] : null))
+};
+
+self.onmessage = (ev) => {
+  const m = ev.data;
+  try {
+    if (m.typ === 'init') {
+      const t0 = performance.now();
+      // modele z surowych plików — te same co na stronie (budowa deterministyczna: lustro strony ma identyczne struktury)
+      const modele = {};
+      for (const [k, r] of Object.entries(m.surowe)) modele[k] = daneModelu(r.sj, r.pj, parsujGlb(r.ab), r.meta);
+      sc = new ScenaSzkieletu(modele, m.opcje);
+      const u = m.ustawienia || {};
+      if (u.zderzeniaOdlamkow !== undefined) sc.zderzeniaOdlamkow = u.zderzeniaOdlamkow;
+      if (u.sprezystosc !== undefined) sc.ustawSprezystosc(u.sprezystosc);
+      self.postMessage({ typ: 'gotowy', ms: performance.now() - t0 });
+    } else if (m.typ === 'kroki') {
+      Object.assign(sc.wejscie, m.wejscie);
+      const kroki = [];
+      for (let i = 0; i < m.n; i++) { const dt = sc.krok(); kroki.push(zbierzKrok(sc, dt)); }
+      const { paczka, transfer } = zbierzPaczke(sc, znane, false);
+      self.postMessage({ typ: 'stan', id: m.id, wymus: !!m.wymus, kroki, paczka }, transfer);
+    } else if (m.typ === 'rozkaz') {
+      const f = ROZKAZY[m.nazwa];
+      const wynik = f ? f(...(m.args || [])) : null;
+      // stan po rozkazie (ramy i ciała — taran przestawia okręt; reszta zbiorczo, po resecie w całości)
+      const krok = zbierzKrok(sc, 0);
+      const { paczka, transfer } = zbierzPaczke(sc, znane, m.nazwa === 'reset');
+      self.postMessage({ typ: 'wynik', id: m.id, nazwa: m.nazwa, args: m.args, wynik, krok, paczka }, transfer);
+    }
+  } catch (e) { self.postMessage({ typ: 'blad', id: m.id, blad: String(e?.stack || e) }); }
+};
