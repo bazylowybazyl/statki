@@ -67,7 +67,9 @@ const odcienZZiarna = (z) => { const h = Math.sin(z * 12.9898 + 78.233) * 43758.
  * `zestaw` — `wczytajZestawPropow`. Zwraca { grupa, U, material, partie, ustawWidok, wymusInstancje, ustawNoc, czas,
  * stats }.
  */
-export function utworzPropyWypelnien({ propy, zestaw, uwaga = () => {}, N = WYPELNIENIA_OBRAZ }) {
+export function utworzPropyWypelnien({ propy, zestaw, uwaga = () => {}, N = WYPELNIENIA_OBRAZ, wszystkie = false }) {
+  // `wszystkie` (strona budowy, propy zmieniane w biegu — `ustawPropy`): partie dla KAŻDEGO propu zestawu od startu (pusta
+  // lista też) — rozgrzewka obejmuje wszystkie, nowa strefa nie tworzy siatki z nowym kluczem; bez — jak dotąd
   const { manifest, geometrie } = zestaw;
   const U = utworzUniformy();
   wczytajTabele(U, manifest);
@@ -95,23 +97,28 @@ export function utworzPropyWypelnien({ propy, zestaw, uwaga = () => {}, N = WYPE
   // — partie: węzeł → egzemplarze (posortowane po kluczu kratki)
   const OFF = 32768, K = N.komorka;
   const klucz = (x, y) => (Math.floor(y / K) + OFF) * 65536 + (Math.floor(x / K) + OFF);
-  const wgWezla = new Map();
   const brak = new Set();
-  for (const p of propy) {
-    const w = wpisPropa(p.rodzina, p.wariant);
-    if (!w) { brak.add(p.rodzina); continue; }
-    if (!wgWezla.has(w.nazwa)) wgWezla.set(w.nazwa, { wpis: w, lista: [] });
-    wgWezla.get(w.nazwa).lista.push(p);
-  }
+  /** Propy → węzeł zestawu: Map(nazwa węzła → { wpis, lista }); `brak` — rodziny spoza zestawu. */
+  const grupuj = (lista) => {
+    const wg = new Map();
+    for (const p of lista) {
+      const w = wpisPropa(p.rodzina, p.wariant);
+      if (!w) { brak.add(p.rodzina); continue; }
+      if (!wg.has(w.nazwa)) wg.set(w.nazwa, { wpis: w, lista: [] });
+      wg.get(w.nazwa).lista.push(p);
+    }
+    return wg;
+  };
+  const wgWezla = grupuj(propy);
   for (const r of brak) uwaga(`wypełnienia: w zestawie propów brak rodziny „${r}”`);
+  if (wszystkie) for (const t of rodziny.values()) for (const w of t) if (!wgWezla.has(w.nazwa)) wgWezla.set(w.nazwa, { wpis: w, lista: [] });
 
   const partie = [];
-  const utworzPartie = (nazwa, baza, egz, minZoom, lod) => {
-    const n = egz.length;
-    const ig = new THREE.InstancedBufferGeometry();
+  /** Geometria i siatka partii o pojemności `cap` (ten sam materiał i układ atrybutów — ten sam pipeline). */
+  const siatkaPartii = (pa, cap) => {
+    const baza = pa.baza, ig = new THREE.InstancedBufferGeometry();
     for (const k of ['position', 'normal', 'color', 'uv']) if (baza.getAttribute(k)) ig.setAttribute(k, baza.getAttribute(k));
     if (baza.index) ig.setIndex(baza.index);
-    const cap = Math.max(2, n);
     const dane = new Float32Array(cap * REKORD);
     const bufor = new THREE.InstancedInterleavedBuffer(dane, REKORD, 1);
     ig.setAttribute('iA', new THREE.InterleavedBufferAttribute(bufor, 4, 0));
@@ -119,12 +126,19 @@ export function utworzPropyWypelnien({ propy, zestaw, uwaga = () => {}, N = WYPE
     ig.setAttribute('iC', new THREE.InterleavedBufferAttribute(bufor, 4, 8));
     ig.instanceCount = 0;
     const mesh = new THREE.Mesh(ig, material);
-    mesh.name = `wypełnienia: ${nazwa}`;
+    mesh.name = `wypełnienia: ${pa.nazwa}`;
     mesh.frustumCulled = false;
     mesh.castShadow = true;
     mesh.receiveShadow = true;
+    // AGENT: powiększenie = NOWA siatka (jak `lasy3D.js`: podmiana geometrii na tej samej siatce w three r183 wiąże stary
+    // bufor instancji), starej geometrii bez `dispose` (zniszczyłby wspólne bufory modelu propu)
+    if (pa.mesh) grupa.remove(pa.mesh);
     grupa.add(mesh);
-    // egzemplarze posortowane po kluczu kratki: klucze + pola (x, y, z, kąt, skala, ziarno)
+    Object.assign(pa, { mesh, ig, dane, bufor, cap, n: 0 });
+  };
+  /** Egzemplarze posortowane po kluczu kratki: klucze + pola (x, y, z, kąt, skala, ziarno); pojemność ≥ liczba. */
+  const daneEgzemplarzy = (pa, egz) => {
+    const n = egz.length;
     const ord = egz.map((p, i) => [klucz(p.x, p.y), i]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
     const klucze = new Float64Array(n), X = new Float32Array(n), Y = new Float32Array(n), Z = new Float32Array(n);
     const KAT = new Float32Array(n), SK = new Float32Array(n), ZI = new Float32Array(n);
@@ -132,8 +146,13 @@ export function utworzPropyWypelnien({ propy, zestaw, uwaga = () => {}, N = WYPE
       const p = egz[i];
       klucze[j] = k; X[j] = p.x; Y[j] = p.y; Z[j] = p.z || 0; KAT[j] = p.kat || 0; SK[j] = p.skala || 1; ZI[j] = p.ziarno || 0;
     });
+    Object.assign(pa, { liczba: n, klucze, X, Y, Z, KAT, SK, ZI });
+    if (!pa.mesh || n > pa.cap) { let c = Math.max(2, pa.cap || 0); while (c < n) c *= 2; siatkaPartii(pa, pa.mesh ? c : Math.max(2, n)); }
+  };
+  const utworzPartie = (nazwa, baza, egz, minZoom, lod, wezel) => {
     const trojkatyBazy = (baza.index ? baza.index.count : baza.getAttribute('position').count) / 3;
-    const pa = { nazwa, mesh, ig, dane, bufor, cap, n: 0, liczba: n, klucze, X, Y, Z, KAT, SK, ZI, minZoom, lod, trojkatyBazy };
+    const pa = { nazwa, wezel, baza, mesh: null, cap: 0, n: 0, minZoom, lod, trojkatyBazy };
+    daneEgzemplarzy(pa, egz);
     partie.push(pa);
     return pa;
   };
@@ -141,9 +160,10 @@ export function utworzPropyWypelnien({ propy, zestaw, uwaga = () => {}, N = WYPE
     const r = wpis.rzut?.r || 1, h = wpis.wysokosc || 1;
     const minZoom = N.pikselMin / Math.max(2 * r, 0.64 * h, 0.5);
     const drzewo = wpis.rodzina === 'drzewo';
-    utworzPartie(nazwa, geometrie.get(nazwa), lista, minZoom, drzewo ? 'pelny' : null);
-    if (drzewo) utworzPartie(`${nazwa} (korona)`, brylaKorony(wpis, N.idLisci), lista, minZoom, 'korona');
+    utworzPartie(nazwa, geometrie.get(nazwa), lista, minZoom, drzewo ? 'pelny' : null, nazwa);
+    if (drzewo) utworzPartie(`${nazwa} (korona)`, brylaKorony(wpis, N.idLisci), lista, minZoom, 'korona', nazwa);
   }
+  let liczbaPropow = propy.length;
 
   // — okno
   const okno = { x: NaN, y: NaN, R: 0, pasmo: -1, wypelnienia: 0, ms: 0 };
@@ -209,13 +229,25 @@ export function utworzPropyWypelnien({ propy, zestaw, uwaga = () => {}, N = WYPE
     let instancje = 0, trojkaty = 0, rysunki = 0;
     for (const pa of partie) { instancje += pa.n; trojkaty += pa.n * pa.trojkatyBazy; if (pa.n) rysunki++; }
     return {
-      partie: partie.length, propy: propy.length, okno: { x: Math.round(okno.x), y: Math.round(okno.y), R: Math.round(okno.R), pasmo: okno.pasmo, wypelnienia: okno.wypelnienia, ms: +okno.ms.toFixed(2) },
+      partie: partie.length, propy: liczbaPropow, okno: { x: Math.round(okno.x), y: Math.round(okno.y), R: Math.round(okno.R), pasmo: okno.pasmo, wypelnienia: okno.wypelnienia, ms: +okno.ms.toFixed(2) },
       instancje, trojkaty: Math.round(trojkaty), rysunki, brak: [...brak]
     };
   }
 
   return {
     grupa, U, material, partie, ustawWidok, wymusInstancje, stats,
+    /**
+     * STRONA BUDOWY (propy zmieniane w biegu, opcja `wszystkie`): nowa lista propów — dane partii od nowa (pojemność rośnie
+     * nową siatką), okno wypełnia się od razu w tym samym miejscu. Rodzina spoza zestawu — uwaga raz.
+     */
+    ustawPropy: (lista) => {
+      const przed = brak.size, wg = grupuj(lista);
+      for (const r of [...brak].slice(przed)) uwaga(`wypełnienia: w zestawie propów brak rodziny „${r}”`);
+      for (const pa of partie) daneEgzemplarzy(pa, wg.get(pa.wezel)?.lista || []);
+      liczbaPropow = lista.length;
+      if (Number.isFinite(okno.x)) wypelnij(okno.x, okno.y, okno.R, okno.zoom);
+      return lista.length;
+    },
     ustawNoc: (noc) => { U.uNoc.value = noc ? 1 : 0; },
     czas: (t) => { U.uCzas.value = t; }
   };

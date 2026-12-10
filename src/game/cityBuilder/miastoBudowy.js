@@ -19,7 +19,7 @@ import { Bufor } from '../cityPlan/grunt/bufor.js';
 import { WYS, R as RODZ } from '../cityPlan/grunt/przekroje.js';
 import { KAWALEK } from '../cityPlan/grunt/gruntMiasta.js';
 import { wypelnieniaMiasta } from '../cityPlan/wypelnienia.js';
-import { CYTADELA, STREFY_BUDOWY, TYPY_STREF, KLASY_BUDOWY, KATALOG_BUDOWY, PRZYCIAGANIE } from './katalogBudowy.js';
+import { CYTADELA, STREFY_BUDOWY, TYPY_STREF, KLASY_BUDOWY, KATALOG_BUDOWY, PRZYCIAGANIE, STYLE_ZABUDOWY } from './katalogBudowy.js';
 import { drogiCytadeli, polozDroge, usunDroge, zmienKlase, wstawRondo, ramkaPunktow, problemySkrzyzowan } from './grafBudowy.js';
 import { wejsciaStref, ksztaltStrefy } from './strefyBudowy.js';
 import { liczKomorki, komorkaPod, zasiegWylania, komorkiProstokata, malujKomorki, typKomorki } from './komorkiBudowy.js';
@@ -30,10 +30,12 @@ import { nowaSiatka } from './siatkaBudowy.js';
 import { POZIOMY, zPoziomu, problemyPoziomow, widokGruntu } from './poziomyDrog.js';
 
 /**
- * Wersja zapisu: 5 — POZIOMY DRÓG (`z` węzła [m], brak = grunt; `poziomyDrog.js`). Zapis wersji 4 (malowanie komórek,
- * bez poziomów) wczytuje się bez zmian jako miasto w całości w gruncie; wcześniejsze odpadają, bez migracji.
+ * Wersja zapisu: 6 — STOPNIOWY WZROST ZABUDOWY (`stan.wzrost`, opcjonalny — `wzrostBudowy.js`: zegar, strefy z postępem
+ * działek, drukarki; brak pola = wszystko zbudowane). Zapis wersji 5 (POZIOMY DRÓG: `z` węzła [m], brak = grunt;
+ * `poziomyDrog.js`) i 4 (malowanie komórek, bez poziomów — miasto w całości w gruncie) wczytuje się bez zmian jako miasto
+ * w całości zbudowane; wcześniejsze odpadają, bez migracji.
  */
-export const WERSJA_MIASTA = 5;
+export const WERSJA_MIASTA = 6;
 /** Historia cofania (najwięcej kroków). */
 export const HISTORIA = 100;
 /** Zapas ramki zmian dróg [m]: łaty skrzyżowań i kawałki dróg (≤ 100 m) zaczęte obok. */
@@ -138,7 +140,7 @@ export function lamanaDrogi(ksztalt, punkty) {
  * Nowe miasto: cytadela zastępcza w (x, y) — cokół z czterema bramami i wolnymi początkami dróg, bez stref. Opcje:
  * `ziarno`, `katalog` (bryły), `x`, `y`.
  */
-export function utworzMiasto({ ziarno = 417, katalog = KATALOG_BUDOWY, x = 0, y = 0 } = {}) {
+export function utworzMiasto({ ziarno = 417, katalog = KATALOG_BUDOWY, x = 0, y = 0, zabudowa = null } = {}) {
   const cytadela = {
     id: 'cytadela', x, y, bok: CYTADELA.bok, sciecie: CYTADELA.sciecie, glebokoscBramy: CYTADELA.glebokoscBramy,
     dlPoczatku: CYTADELA.dlPoczatku, klasa: CYTADELA.klasa, bramy: CYTADELA.bramy.slice()
@@ -148,6 +150,8 @@ export function utworzMiasto({ ziarno = 417, katalog = KATALOG_BUDOWY, x = 0, y 
     wersja: WERSJA_MIASTA, ziarno, cytadela, siatka: nowaSiatka(x, y),
     wezly: drogi.wezly, krawedzie: drogi.krawedzie, ronda: [], licznikRond: 0, strefy: [], budynki: []
   };
+  // styl zabudowy od startu (strona: z domyślnego zestawu — `ZABUDOWA_DOMYSLNA`); bez — dawny układ (jak dotąd)
+  if (zabudowa && Object.keys(zabudowa).length) stan.zabudowa = { ...zabudowa };
   const miasto = nowyObiekt(stan, katalog);
   przelicz(miasto);
   return miasto;
@@ -166,7 +170,7 @@ export function zapiszMiasto(miasto) { return kopia(miasto.stan); }
  */
 export function wczytajMiasto(dane, { katalog = KATALOG_BUDOWY } = {}) {
   const stan = typeof dane === 'string' ? JSON.parse(dane) : kopia(dane);
-  if (stan?.wersja === 4) stan.wersja = WERSJA_MIASTA;            // bez poziomów: wszystkie drogi w gruncie
+  if (stan?.wersja === 4 || stan?.wersja === 5) stan.wersja = WERSJA_MIASTA;   // 4 — drogi w gruncie; 4–5 — bez `wzrost` (wszystko zbudowane)
   if (stan?.wersja !== WERSJA_MIASTA) throw new Error(`zapis miasta: wersja ${stan?.wersja} (oczekiwana ${WERSJA_MIASTA})`);
   for (const k of ['wezly', 'krawedzie', 'ronda', 'strefy', 'budynki']) if (!Array.isArray(stan[k])) throw new Error(`zapis miasta: brak tablicy ${k}`);
   const miasto = nowyObiekt(stan, katalog);
@@ -189,19 +193,23 @@ export function przelicz(miasto) {
   const strefy = [], budynki = [];
   const widziane = new Set();
   for (const we of wejscia) {
-    if (widziane.has(we.klucz)) continue;
-    widziane.add(we.klucz);
-    let wpis = miasto.pamiec.get(we.klucz);
+    // STYL ZABUDOWY typu strefy (`stan.zabudowa`, polecenie 'zabudowa'): klucz strefy z dopiskiem stylu — zmiana stylu to
+    // inne strefy (obraz przelewa je jak każdą zmianę), pamięć trzyma oba układy; bez stylu klucz jak dotąd
+    const styl = st.zabudowa?.[we.typ] || null;
+    const klucz = styl ? `${we.klucz}#${styl}` : we.klucz;
+    if (widziane.has(klucz)) continue;
+    widziane.add(klucz);
+    let wpis = miasto.pamiec.get(klucz);
     if (wpis === undefined) {
       miasto.liczby.strefyLiczone++;
       const ks = ksztaltStrefy(we);
       if (!ks) wpis = null;
       else {
-        const strefa = { klucz: we.klucz, typ: we.typ, poziom: we.poziom, ksztalt: ks.ksztalt, front: ks.front, os: ks.os, pole: ks.pole };
-        const lista = zabudujStrefeBudowy(strefa, { ziarno: st.ziarno, katalog: miasto.katalog });
-        wpis = { strefa, budynki: lista.map((b, i) => ({ id: `${we.klucz}/${i}`, strefa: we.klucz, ...b, poziom: we.poziom, postep: 1, stan: 0 })) };
+        const strefa = { klucz, typ: we.typ, poziom: we.poziom, ksztalt: ks.ksztalt, front: ks.front, os: ks.os, pole: ks.pole };
+        const lista = zabudujStrefeBudowy(strefa, { ziarno: st.ziarno, katalog: miasto.katalog, styl });
+        wpis = { strefa, budynki: lista.map((b, i) => ({ id: `${klucz}/${i}`, strefa: klucz, ...b, poziom: we.poziom, postep: 1, stan: 0 })) };
       }
-      miasto.pamiec.set(we.klucz, wpis);
+      miasto.pamiec.set(klucz, wpis);
     } else miasto.liczby.strefyZPamieci++;
     if (!wpis) continue;
     strefy.push(wpis.strefa);
@@ -288,14 +296,15 @@ function malujPolecenie(miasto, p, typ) {
  *  { typ: 'klasa', x, y, klasa } · { typ: 'rondo', x, y, ksztalt: 'kolo' | 'elipsa', obrot? } ·
  *  { typ: 'wylej', x, y, strefa } (WYLANIE z komórki pod punktem: stykające się komórki tej strony drogi w tym samym
  *  stanie, do skrzyżowań; `strefa` null — czyści) · { typ: 'prostokat', x0, y0, x1, y1, strefa } (PROSTOKĄT komórek
- *  strony komórki pod (x0, y0): kolumny i rzędy od–do) · { typ: 'cofnij' }.
+ *  strony komórki pod (x0, y0): kolumny i rzędy od–do) · { typ: 'zabudowa', strefa, styl } (styl zabudowy typu strefy,
+ *  `STYLE_ZABUDOWY`; null — dawny układ) · { typ: 'cofnij' }.
  * Zwraca { ok, blad?, zmiany: { kawalkiDrog: ['ix,iy'], strefy: { dodane, usuniete }, komorki: { dodane, usuniete }
  * (podpisy stron komórek z malowaniem — siatki obrazu), drogi, ms } }.
  */
 export function wykonaj(miasto, polecenie) {
   const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
   const st = miasto.stan;
-  const przed = { wezly: st.wezly, krawedzie: st.krawedzie, ronda: st.ronda, licznikRond: st.licznikRond };
+  const przed = { wezly: st.wezly, krawedzie: st.krawedzie, ronda: st.ronda, licznikRond: st.licznikRond, zabudowa: st.zabudowa ?? null };
   let po = null, blad = null;
   switch (polecenie?.typ) {
     case 'droga': {
@@ -327,6 +336,17 @@ export function wykonaj(miasto, polecenie) {
       if (r.blad) blad = r.blad; else po = { ...przed, krawedzie: r.krawedzie };
       break;
     }
+    case 'zabudowa': {
+      // styl zabudowy typu strefy (`STYLE_ZABUDOWY`): { typ: 'zabudowa', strefa: 'mieszkaniowa', styl: 'terranova-nowe' | null }
+      const t = polecenie.strefa, s = polecenie.styl ?? null;
+      if (!TYPY_STREF.includes(t)) { blad = `nieznany typ strefy „${t}”`; break; }
+      if (s !== null && !(STYLE_ZABUDOWY[t] || []).includes(s)) { blad = `nieznany styl zabudowy „${s}” strefy ${t}`; break; }
+      if ((st.zabudowa?.[t] ?? null) === s) { blad = 'ten styl zabudowy jest już ustawiony'; break; }
+      const z = { ...(st.zabudowa || {}) };
+      if (s === null) delete z[t]; else z[t] = s;
+      po = { ...przed, zabudowa: Object.keys(z).length ? z : null };
+      break;
+    }
     case 'cofnij': {
       const h = miasto.historia.pop();
       if (!h) blad = 'nie ma czego cofnąć'; else po = h;
@@ -350,6 +370,7 @@ export function wykonaj(miasto, polecenie) {
   const kawalkiDrog = kawalkiZmianDrog(przed, po);
   const obrazPrzed = new Set(miasto.komorki ? miasto.komorki.strony.map((S) => S.obraz) : []);
   st.wezly = po.wezly; st.krawedzie = po.krawedzie; st.ronda = po.ronda; st.licznikRond = po.licznikRond;
+  if (po.zabudowa) st.zabudowa = po.zabudowa; else delete st.zabudowa;          // bez stylu — stan bez pola (zapis jak dotąd)
   const strefy = przelicz(miasto);
   const obrazPo = new Set(miasto.komorki.strony.map((S) => S.obraz));
   const komorki = { dodane: [...obrazPo].filter((k) => !obrazPrzed.has(k)), usuniete: [...obrazPrzed].filter((k) => !obrazPo.has(k)) };
@@ -467,15 +488,18 @@ export function terenJakoLaka(dane) {
  * między budynkami (`wypelnienia.js`: trawnik / płyty, place zabaw, place, ogrody, ścieżki, fartuchy chodników wokół
  * elementów pierzei). Zwraca { kawalki, liczby }.
  */
-export function gruntStrefy(strefa, budynki, { ziarno = 0, wypelnienia = true } = {}) {
+export function gruntStrefy(strefa, budynki, { ziarno = 0, wypelnienia = true, katalog = null, gatunki = null, handel = false } = {}) {
   const T = STREFY_BUDOWY[strefa.typ];
-  if (wypelnienia && (strefa.typ === 'mieszkaniowa' || strefa.typ === 'biurowa')) {
+  // LAS I WYPEŁNIENIA (strona budowy, przycisk „Las i wypełnienia: tak”, 2026-12-09): `katalog` — rzuty propów zestawu,
+  // `gatunki` — drzewa gatunków (`rodzina: 'las'` w `propy`), `handel` — wypełnienia także w strefie handlowej (płyty
+  // placu miejskiego: poziom ≥ 3); wynik dokłada `propy`. Bez opcji — jak dotąd (te same kawałki).
+  if (wypelnienia && (strefa.typ === 'mieszkaniowa' || strefa.typ === 'biurowa' || (handel && strefa.typ === 'handlowa'))) {
     const pozycje = budynki.map((b) => ({ x: b.x, y: b.y, obrot: b.obrot, rzut: [b.dl, b.gl], luk: b.luk || null, strefa: strefa.klucz, rola: b.rola === 'dzialka' ? 'pierzeja' : b.rola, lz: b.luk ? 'pierzeja' : undefined }));
-    const poziom = strefa.typ === 'biurowa' ? Math.max(3, strefa.poziom) : strefa.poziom;
+    const poziom = strefa.typ === 'mieszkaniowa' ? strefa.poziom : Math.max(3, strefa.poziom);
     const uk = { pozycje, wypelnienia: { kwartaly: [], strefy: [{ id: strefa.klucz, ksztalt: strefa.ksztalt, poziom }], szablony: {} } };
-    const w = wypelnieniaMiasta(uk, { katalog: null, ziarno: (ziarno ^ hashKlucza(strefa.klucz)) | 0, plan: null, kamera: [0, -1] });
+    const w = wypelnieniaMiasta(uk, { katalog, ziarno: (ziarno ^ hashKlucza(strefa.klucz)) | 0, plan: null, kamera: [0, -1], gatunki });
     dodajLico(w.dane, strefa);
-    return { kawalki: w.dane.kawalki, liczby: w.liczby };
+    return { kawalki: w.dane.kawalki, liczby: w.liczby, propy: w.propy };
   }
   const B = new Bufor(KAWALEK);
   let tr;

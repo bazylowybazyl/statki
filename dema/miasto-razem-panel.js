@@ -27,14 +27,37 @@ function zbudujPanel() {
    * wartość zawsze wpisana do adresu (nie zależy od wartości domyślnej strony); `gdy` — grupa widoczna warunkowo;
    * `czysc` — parametry zdejmowane przy zmianie.
    */
+  // styl Terra Nova (`?zabudowa=tn`): zniszczenia na wokselach wyłączone (budowle tn-1 bez danych wokseli) — grupy znikają
+  const tn = () => P.get('zabudowa') === 'tn';
   const GRUPY = [
+    { nazwa: 'Styl miasta', klucz: 'zabudowa', domyslna: 'mega', gdy: () => !stare() && !plansza(), opcje: [
+      ['mega', 'Megamiasto', 'Budowle kupionego generatora (cyberpunk — styl Marsa): kamienice i pierzeje gięte, kwartały wieżowe, megabudynki, centra, landmarki; lot, strzelanie i zniszczenia na wokselach'],
+      ['tn', 'Terra Nova', 'Białe, czyste miasto Terra Novy z naszego generatora (te same budowle co na stronie budowy): skraj — szeregowce i niskie bloki, dzielnice — bloki, kwartały z dziedzińcem, osiedla, pierzeje głębokie, wieże na podium, w centrum wieże, osiedla i centra handlowe, przy arteriach i części alei — ulice handlowe (bloki handlowe, sklepiki, pawilony, supermarkety, galerie) z ruchomymi reklamami i neonami; nocą losowe okna. Ten sam plan, drogi, place, trawa i lasy. Lot bez zniszczeń (budowle bez danych wokseli)']
+    ] },
     { nazwa: 'Statek', klucz: 'statek', domyslna: '1', opcje: [
       ['1', 'Bellator — lot', 'Pancernik Terra Novy z gry (model z Blendera): lot jak w grze, do tego góra / dół; kamera za okrętem'],
       ['0', 'Bez statku', 'Kamera swobodna: przeciąganie — przesuw, kółko — zbliżenie do kursora']
     ] },
-    { nazwa: 'Zniszczenia', klucz: 'zniszczenia', domyslna: '1', gdy: () => P.get('statek') !== '0', opcje: [
+    { nazwa: 'Zniszczenia', klucz: 'zniszczenia', domyslna: '1', gdy: () => P.get('statek') !== '0' && !tn(), opcje: [
       ['1', 'Woksele: strzelanie i taran', 'Cyfry — broń w ręku (1 Tempest, 2 Yamato L, 3–5 rakiety i bomby, 6 Helios PD), LPM — ogień w punkt pod kursorem; każda broń trafia inaczej, Yamato wybija wyrwę i krater w gruncie; wieża po serii trafień przewraca się w całości od strzelającego i może zwalić sąsiada (fizyka wiązanych wokseli z misji 1); okręt przewraca wieże taranem; O — odbudowa'],
       ['0', 'Bez fizyki', 'Budynki jak bryły, okręt przelatuje przez nie (etap 1)']
+    ] },
+    { nazwa: 'Budowla pokazowa (materiał)', klucz: 'budowla', domyslna: 'brak', gdy: () => P.get('statek') !== '0' && P.get('zniszczenia') !== '0', opcje: [
+      ['brak', 'Brak', 'Bez budowli pokazowej — strona jak dotąd'],
+      ['beton', 'Beton', 'Wieża kratownicowa z panelami przed dziobem, materiał jak budynki miasta (stoi albo pęka); obraz z części: słupy, dźwigary, stężenia i panele gną się z ukrytą kratownicą, wyrwane panele odlatują w całości'],
+      ['stal', 'Stal', 'Ta sama wieża ze stali: wiązania płyną trwale (wgniecenie, zgięcie, zgniot) i zrywają się daleko za granicą — konstrukcja gnie się i składa zamiast kruszyć']
+    ] },
+    { nazwa: 'Cel: okręt na wokselach (próba)', klucz: 'cel', domyslna: 'brak', gdy: () => P.get('statek') !== '0' && P.get('zniszczenia') !== '0' && !tn(), opcje: [
+      ['brak', 'Brak', 'Bez celu — strona jak dotąd'],
+      ['stoi', 'Stoi', 'Drugi Bellator wisi nad miastem przed dziobem: zbudowany z wiązanych wokseli jak budynek, śpi jako zwykły model do pierwszego trafienia; trafienia robią kratery i przebicia, odcinek kadłuba po serii trafień przełamuje okręt — części spadają; taran okrętem gracza'],
+      ['leci', 'Leci', 'To samo w locie: tor przed graczem, prosta 600 j/s i zakręt 30°/s; części po przełamaniu lecą z prędkością okrętu; strzały z wyprzedzeniem']
+    ] },
+    { nazwa: 'Obraz celu', klucz: 'celObraz', domyslna: 'plyty', gdy: () => P.get('cel') === 'stoi' || P.get('cel') === 'leci', opcje: [
+      ['plyty', 'Blachy (metal)', 'Kratownica niewidoczna: płyty modelu skórowane do węzłów gną się z kadłubem, odrywają się całe i koziołkują; pod wyrwanymi widać szkielet belek; materiał ciągliwy (metal)'],
+      ['kawalki', 'Kawałki wokseli (dawne)', 'Pierwsza próba: siatka pocięta na kawałki węzłów, materiał jak budynki, kostki przełomu i gruz']
+    ] },
+    { nazwa: 'Liczba celów', klucz: 'cele', domyslna: '1', gdy: () => P.get('cel') === 'stoi' || P.get('cel') === 'leci', opcje: [
+      ['1', '1', 'Jeden cel'], ['4', '4', 'Cztery cele (pomiar kosztu)'], ['16', '16', 'Szesnaście celów (pomiar kosztu)']
     ] },
     { nazwa: 'Widok', klucz: 'plansza', domyslna: '0', czysc: ['kadr'], opcje: [
       ['0', 'Miasto', 'Złożone miasto: plan, grunt, drogi i zabudowa'],
@@ -193,7 +216,7 @@ function zbudujPanel() {
     const p = document.createElement('div'); p.className = 'podpis';
     p.textContent = P.get('statek') === '0'
       ? 'Przeciągnij — przesuw · kółko — zbliżenie · 1–9 — kadry · N — noc · H — ukryj panel'
-      : `Lot: W / S — ciąg / hamulec · A / D — obrót · Q / E — boki · Spacja / C — góra / dół · Shift — dopalacz · kółko — zbliżenie${P.get('zniszczenia') === '0' ? '' : ' · cyfry — broń w ręku (1 Tempest, 2 Yamato L, 3–5 rakiety i bomby, 6 Helios PD) · LPM — ogień · O — odbudowa'} · kadry — przyciski (okręt do kadru) · N — noc · H — ukryj panel`;
+      : `Lot: W / S — ciąg / hamulec · A / D — obrót · Q / E — boki · Spacja / C — góra / dół · Shift — dopalacz · kółko — zbliżenie${P.get('zniszczenia') === '0' || tn() ? '' : ' · cyfry — broń w ręku (1 Tempest, 2 Yamato L, 3–5 rakiety i bomby, 6 Helios PD) · LPM — ogień · O — odbudowa'} · kadry — przyciski (okręt do kadru) · N — noc · H — ukryj panel`;
     panel.appendChild(p);
   }
 

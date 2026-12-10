@@ -24,7 +24,8 @@
 import * as THREE from 'three/webgpu';
 import {
   Fn, abs, attribute, cameraWorldMatrix, clamp, cos, dot, float, floor, max, min, mix, normalLocal, normalWorld,
-  positionGeometry, positionViewDirection, reflect, select, sin, smoothstep, step, texture, uniform, uv, varying, vec3, vec4
+  positionGeometry, positionViewDirection, reflect, select, sin, smoothstep, step, texture, uniform, uv, varying, vec3, vec4,
+  int, uniformArray
 } from 'three/tsl';
 import { KAPPA_ZERO } from '../../src/game/cityPlan/giecieBudynkow.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -182,12 +183,18 @@ export function pamiecTekstur(prefiks = '') {
  * `giecie` (z `partia`; elementy pierzei `lz-pz-…`) — trzeci wektor rekordu `iBmC` = (κ, yF, 0, 0): model wygięty po łuku
  * PRZED obrotem i przesunięciem instancji, wzór `wygnijPunkt` / `wygnijKierunek` z `src/game/cityPlan/giecieBudynkow.js`
  * (x — długość łuku wzdłuż frontu y = yF, y − yF — odsunięcie po normalnej łuku; normalne obrócone o κ·x).
+ * `tablice` (z `partia` i `giecie`; zestaw modeli na JEDNYM materiale — strona budowy, 2026-12-08) = { skale: [emisjaSkala
+ * modelu warstwy k] }: `tekstury` to tablice warstw (`CompressedArrayTexture`, warstwa k = model k), numer warstwy w `iBmC.z`
+ * rekordu instancji, skala emisji z tablicy `skale` — jeden graf i jeden pipeline na cały zestaw zamiast materiału na model.
+ * Bez `tablice` materiał jest bit w bit jak dotąd.
  */
-export function materialCcg(U, nazwa, raport, tekstury, { partia = false, giecie = false } = {}) {
+export function materialCcg(U, nazwa, raport, tekstury, { partia = false, giecie = false, tablice = null } = {}) {
   const zGieciem = partia && giecie;
-  const klucz = `${nazwa}|${partia ? 1 : 0}${zGieciem ? '|g' : ''}`;
+  if (tablice && !zGieciem) throw new Error(`materialCcg ${nazwa}: tablice tylko z partią giętą`);
+  const klucz = `${nazwa}|${partia ? 1 : 0}${zGieciem ? '|g' : ''}${tablice ? '|t' : ''}`;
   if (_materialy.has(klucz)) return _materialy.get(klucz);
-  const skala = Number.isFinite(raport.emisjaSkala) ? raport.emisjaSkala : 20;
+  let skala = Number.isFinite(raport.emisjaSkala) ? raport.emisjaSkala : 20;
+  let warstwa = null;
 
   let positionNode = null;
   let ziarno = U.uZiarno;
@@ -227,14 +234,20 @@ export function materialCcg(U, nazwa, raport, tekstury, { partia = false, giecie
     ziarno = inst.x;
     stan = inst.y;
     pB = varying(positionGeometry, 'vCcgLok');
+    if (tablice) {
+      // numer warstwy modelu (iBmC.z) i jego skala emisji — stałe na instancji
+      const wz = varying(iC.z, 'vCcgWarstwa').setInterpolation('flat');
+      warstwa = int(wz.add(0.5));
+      skala = uniformArray(tablice.skale.map((x) => (Number.isFinite(x) ? x : 20)), 'float').element(warstwa);
+    }
   }
   const uszk = step(0.5, stan).mul(step(stan, 1.5));
   const zniszcz = step(1.5, stan);
 
   const t = uv();
-  const tAlb = texture(tekstury.albedo, t);
-  const tEm = texture(tekstury.emisja, t);
-  const tOrm = texture(tekstury.orm, t);
+  const tAlb = warstwa ? texture(tekstury.albedo, t).depth(warstwa) : texture(tekstury.albedo, t);
+  const tEm = warstwa ? texture(tekstury.emisja, t).depth(warstwa) : texture(tekstury.emisja, t);
+  const tOrm = warstwa ? texture(tekstury.orm, t).depth(warstwa) : texture(tekstury.orm, t);
 
   // — barwa i szorstkość (rgb, szorstkość)
   const powierzchnia = Fn(() => {
@@ -281,7 +294,7 @@ export function materialCcg(U, nazwa, raport, tekstury, { partia = false, giecie
   })();
 
   const m = new THREE.MeshStandardNodeMaterial();
-  m.name = `${nazwa.startsWith('lz-') ? 'budowla lz' : 'wieża ccg'} ${nazwa}${partia ? (zGieciem ? ' (partia gięta)' : ' (partia)') : ''}`;
+  m.name = `${nazwa.startsWith('lz-') ? 'budowla lz' : 'wieża ccg'} ${nazwa}${partia ? (zGieciem ? ' (partia gięta)' : ' (partia)') : ''}${tablice ? ' (tablice warstw)' : ''}`;
   if (positionNode) m.positionNode = positionNode;      // pass cienia bierze `positionNode` materiału
   m.colorNode = vec4(powierzchnia.rgb, 1.0);
   m.roughnessNode = powierzchnia.a;

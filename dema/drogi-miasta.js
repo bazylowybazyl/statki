@@ -79,10 +79,30 @@ const PLANSZA_POZIOMOW = PLANSZA && P.get('plansza') === '2';
  */
 const STATEK = RAZEM && P.get('statek') !== '0';
 /**
+ * STYL MIASTA (panel „Styl miasta”: Megamiasto — domyślnie, bez zmian / Terra Nova — `?zabudowa=tn`; 2026-12-09): ten sam
+ * plan, grunt, drogi, wypełnienia i lasy, a na ziemi zabudowy budowle Terra Novy z naszego generatora (umowa `tn-1`,
+ * `dema/budynki-miasta/tn2/`). Przekład układu — `src/game/cityBuilder/terraNovaMiasta.js` (pełne oczka zabudowuje logika
+ * stref strony budowy, elementy łuków zostają w miejscu z gięciem), obraz — moduły strony budowy (`budowa-miasta/
+ * budynki3D.js`: wspólny materiał `materialTn.js`, poziom szczegółu na egzemplarz, partie instancji). Zniszczenia na
+ * wokselach w tym stylu wyłączone: budowle tn-1 nie mają tekstur skóry ani szablonów wokseli (opis: `terraNovaMiasta.js`).
+ */
+const STYL_TN = RAZEM && !PLANSZA && P.get('zabudowa') === 'tn' && P.get('lz') !== '0';
+/**
  * ZNISZCZENIA (etap 2; panel: „Zniszczenia”, `?zniszczenia=0` — bez): budynki z kupionego generatora na wiązanych
  * wokselach (`dema/miasto-lot/zniszczenia.js`), strzelanie LPM (`strzelanie.js`), taran okrętem.
  */
-const ZNISZCZENIA = STATEK && P.get('zniszczenia') !== '0';
+const ZNISZCZENIA = STATEK && P.get('zniszczenia') !== '0' && !STYL_TN;
+/**
+ * PRÓBA „OKRĘT NA WOKSELACH” (panel: „Cel”, `?cel=stoi|leci`, „Liczba celów” `?cele=1|4|16`; bez parametru — bez celu,
+ * strona jak dotąd): drugi Bellator nad miastem na wiązanych wokselach (`dema/miasto-lot/celeOkretow.js`).
+ */
+/**
+ * BUDOWLA POKAZOWA (panel „Budowla pokazowa”, `?budowla=beton|stal`; bez parametru — strona i solver jak dotąd): wieża
+ * kratownicowa z panelami przed dziobem — materiał beton albo stal (klasy ciągliwe solvera), obraz z części skórowanych
+ * do ukrytej kratownicy (`dema/miasto-lot/budowlaStalowa.js`).
+ */
+const BUDOWLA = ZNISZCZENIA && (P.get('budowla') === 'beton' || P.get('budowla') === 'stal') ? { material: P.get('budowla') } : null;
+const CEL = ZNISZCZENIA && (P.get('cel') === 'stoi' || P.get('cel') === 'leci') ? { tryb: P.get('cel'), ile: Math.max(1, Math.min(16, Number(P.get('cele')) || 1)), obraz: P.get('celObraz') === 'kawalki' ? 'kawalki' : 'plyty' } : null;
 /**
  * WYPEŁNIENIA MIĘDZY BUDYNKAMI (panel: „Między budynkami”, `?wypelnienia=0` — bez, dawny wygląd): trawniki dziedzińców,
  * chodniki wokół budynków, ścieżki, futurystyczne place zabaw, place, ogrody i drzewa (`src/game/cityPlan/wypelnienia.js`
@@ -317,10 +337,19 @@ async function main() {
     mat.U.uBrud.value = P.get('brud') === '0' ? 0 : 1;
     // rekord dla celów oblężenia i układu: ten sam co plan (miasto bez morza — kierunek morza jak dla celów)
     const rekordMiasta = { ...rekord, sea: rekord.sea || [Math.cos(katMorza), Math.sin(katMorza)] };
+    // STYL TERRA NOVA: spis budowli tn-1 (warianty tylko z plików, które są) i przekład układu (czysty JS) przed partiami
+    let przekladTn = null;
+    if (STYL_TN) {
+      const [{ ukladTerraNovy }, { spisBudowliTn }] = await Promise.all([import('../src/game/cityBuilder/terraNovaMiasta.js'), import('./budowa-miasta/budowleTn.js')]);
+      const dostepne = await spisBudowliTn();
+      if (!dostepne) uwaga('Terra Nova: brak spisu dema/budynki-miasta/tn2/spis.json — warianty z katalogu bez sprawdzenia plików');
+      przekladTn = (u) => { kurtyna('Terra Nova: przekład zabudowy…'); return ukladTerraNovy(u, { plan, ziarno: Math.round(liczba('ziarno', 417.3) * 1000), dostepne }); };
+    }
     try {
       miasto = await zbudujMiasto({
         scena, mat, params: P, modele: MODELE, uwaga, kurtynaTekst: kurtyna, rekord: rekordMiasta, plan, grunt: false, kliny: P.get('kliny') !== '0', luki: P.get('luki') !== '0', poziomy: P.get('poziomy') !== '0',
         ...(PLANSZA ? { uklad: ({ lz }) => ukladPlanszy(STREFY_PLANSZY, { ziarno: liczba('ziarno', 417.3), lz, kliny: P.get('kliny') !== '0', luki: P.get('luki') !== '0' }) } : {}),
+        ...(przekladTn ? { przeksztalcUklad: przekladTn } : {}),
         wczytajModel: (n) => wczytajModel(n).catch((e) => { throw new Error(`${n}: ${e.message}`); })
       });
     } catch (e) {
@@ -329,6 +358,49 @@ async function main() {
       return;
     }
     tOsiedla = performance.now() - t2;
+  }
+
+  // — STYL TERRA NOVA: budowle tn-1 (`budowa-miasta/budynki3D.js` — partie na wspólnym materiale, model z bliska `lod0`
+  //   i bryła daleka `lod1`, poziom szczegółu na egzemplarz); budynki w oknie zabudowy miasta (`miasto.poOknie`)
+  let budTn = null, tBudTn = 0;
+  const cienTn = { x: NaN, y: NaN, R: 0 };
+  if (miasto && STYL_TN && miasto.uklad.terraNova) {
+    const t5 = performance.now();
+    try {
+      const T = miasto.uklad.terraNova;
+      kurtyna(`Terra Nova: ${T.modele.length} budowli z generatora…`);
+      const B3 = await import('./budowa-miasta/budynki3D.js');
+      budTn = await B3.utworzBudynki({ mat, katalog: { pierzeje: [], wieze: [], dzialki: [] }, tn1: true, uwaga, kurtyna });
+      const wczytane = await budTn.dolozBudowleTn(T.modele);
+      if (wczytane.length < T.modele.length) uwaga(`Terra Nova: wczytane ${wczytane.length} z ${T.modele.length} budowli — reszta miejsc bez budynku`);
+      scena.add(budTn.grupa);
+      // budynki stylu (pozycje `tn` układu) i ich zestaw w oknie zabudowy: przy każdym przeliczeniu okna — różnica
+      const poz = miasto.uklad.pozycje, bud = [];
+      for (let i = 0; i < poz.length; i++) {
+        const p = poz[i];
+        if (p.rodzaj !== 'tn') continue;
+        bud.push({ id: `tn${i}`, model: p.model, klocek: p.model, x: p.x, y: p.y, obrot: p.obrot, r: p.r, luk: p.luk ? { kappa: p.luk.kappa, yF: p.luk.yF } : null, stan: 0 });
+      }
+      const wOknie = new Uint8Array(bud.length);
+      const dodane = [], usuniete = [];
+      miasto.poOknie.push((cx, cy, R) => {
+        dodane.length = 0; usuniete.length = 0;
+        for (let k = 0; k < bud.length; k++) {
+          const b = bud[k], dx = b.x - cx, dy = b.y - cy, rr = R + b.r;
+          const w = dx * dx + dy * dy <= rr * rr ? 1 : 0;
+          if (w === wOknie[k]) continue;
+          wOknie[k] = w;
+          (w ? dodane : usuniete).push(b);
+        }
+        if (dodane.length || usuniete.length) budTn.zmien(dodane, usuniete);
+      });
+      budTn.liczba = bud.length;
+    } catch (e) {
+      uwaga(`Terra Nova: ${e?.message || e}`);
+      zglos(`Terra Nova: ${e?.stack || e}`);
+      budTn = null;
+    }
+    tBudTn = performance.now() - t5;
   }
 
   // — WYPEŁNIENIA MIĘDZY BUDYNKAMI: nawierzchnie (siatki gruntu, materiał gruntu strony) i propy zestawu z Blendera
@@ -417,7 +489,8 @@ async function main() {
       const [Z, S, Wy] = await Promise.all([import('./miasto-lot/zniszczenia.js'), import('./miasto-lot/strzelanie.js'), import('./miasto-lot/wybuchyTrafien.js')]);
       // wybuchy trafień (błysk, kula ognia, dym, pył, iskry, odłamki) — efekt obrazu niezależny od krateru solvera
       wyb = Wy.utworzWybuchy({ scena, U: mat.U });
-      zn = await Z.utworzZniszczenia({ renderer, scena, miasto, U: mat.U, kompiluj: compileAsyncNaCelu, uwaga, geometriaKadluba: lot.model.geometriaKadluba, wybuchy: wyb });
+      if (CEL) kurtyna('fizyka zniszczeń: cel na wokselach…');
+      zn = await Z.utworzZniszczenia({ renderer, scena, miasto, U: mat.U, kompiluj: compileAsyncNaCelu, uwaga, geometriaKadluba: lot.model.geometriaKadluba, wybuchy: wyb, ...(CEL ? { cele: CEL } : {}), ...(BUDOWLA ? { budowla: BUDOWLA } : {}) });
       kurtyna('fizyka zniszczeń: kernele…');
       await zn.rozgrzej();
       // KRATERY W GRUNCIE (`krateryGruntu.js`, osobna siatka nad gruntem — Yamato, bomby; ślady Tempesta i Heliosa) —
@@ -504,6 +577,25 @@ async function main() {
     kam.near = D - gN; kam.far = D + gF;
     kam.updateProjectionMatrix();
     kam.updateMatrixWorld();
+    // STYL TERRA NOVA: poziom szczegółu na egzemplarz (bryła widzenia z kamery, ten sam zoom dla wszystkich w kamerze
+    // ortograficznej, cień w kuli okna zabudowy); `?lodEgz=0` — dawny próg dla całego okna (pomiar A/B jak na stronie budowy)
+    if (budTn) {
+      const c = srodekGruntu();
+      // kula rzucających cień: środek kadru na gruncie i pół przekątnej kadru + 300 m (krok 250 m, jak strona budowy) —
+      // nie całe okno zabudowy: bryły dalekie tn-1 są gęste (okno 2,5 km: ~5 tys. budowli, 13,6 mln trójkątów w cieniu)
+      const ph = h / Math.cos(th);
+      cienTn.x = Math.round(c[0] / 250) * 250; cienTn.y = Math.round(c[1] / 250) * 250;
+      cienTn.R = Math.min(3500, Math.ceil((Math.sqrt(w * w + ph * ph) + 300) / 250) * 250);
+      // prostokąt kadru na gruncie (osie ekranu, krok 50 m) — przy kadrze 32:9 koło łapało ~6× więcej rzucających cień
+      cienTn.fx = Math.cos(widok.kurs); cienTn.fy = Math.sin(widok.kurs);
+      cienTn.pw = Math.ceil((w + 200) / 50) * 50; cienTn.ph = Math.ceil((ph + 200) / 50) * 50;      // + zaokrąglenie środka (≤ 177 m)
+      const tL = performance.now();
+      if (budTn.ustawZoom(widok.zoom * dpr, { x: c[0], y: c[1], kurs: widok.kurs, pw: w, ph: h / Math.cos(th) },
+        P.get('lodEgz') !== '0' ? { kam, wysPx: innerHeight * dpr, cien: cienTn } : null)) S.cienKlatki = Math.max(S.cienKlatki, 1);
+      const dL = performance.now() - tL;
+      S.tnLodMs = S.tnLodMs ? S.tnLodMs * 0.95 + dL * 0.05 : dL;
+      S.tnLodMaks = Math.max(S.tnLodMaks || 0, dL);
+    }
     if (RAZEM) return;          // słońce i bryła cienia idą za oknem zabudowy (cienMiasta)
     // słońce: z lewej i z tyłu kadru, 38° nad horyzontem; bryła cienia = widoczny grunt
     const r = prawo();
@@ -531,7 +623,8 @@ async function main() {
     if (/^poziom[1-3]$/.test(kadr) && miasto) {
       const lv = Number(kadr.slice(-1)), uk = miasto.uklad, pz = uk.poziomy;
       const ile = new Map();
-      for (const p of uk.pozycje) ile.set(p.dzielnica, (ile.get(p.dzielnica) || 0) + 1);
+      // styl Terra Nova: liczba z układu wejścia (`zrodlo`) — oba style pokazują te same miejsca
+      for (const p of (uk.zrodlo || uk).pozycje) ile.set(p.dzielnica, (ile.get(p.dzielnica) || 0) + 1);
       const lvDz = (d) => (pz ? poziomMiejsca(d, d.x, d.y, { centrum: pz.centrum, rhoSrednia: pz.rhoSrednia }) : d.typ === 'mieszkaniowa' ? 3 : d.typ === 'obrzeza' ? (d.rho <= 0.87 ? 2 : 1) : 4);
       const kand = uk.dzielnice.filter((d) => lvDz(d) === lv).sort((a, b) => (ile.get(b.id) || 0) - (ile.get(a.id) || 0));
       if (kand.length) return { x: kand[0].x, y: kand[0].y, szer: 1500 };
@@ -800,9 +893,24 @@ async function main() {
     const poza = lot.L.pozaLotu(lot.stan, a, lot.poza);
     widok.zoom += (lot.zoomCel - widok.zoom) * (1 - Math.exp(-dt * 10));
     widok.x = poza.x; widok.y = poza.y; widok.z = poza.z;
+    // narzędzia (`__drogi.lot.kameraPrzes = [dx, dy]`): środek kadru przesunięty od okrętu (kadr na cel na wokselach)
+    if (lot.kameraPrzes) { widok.x += lot.kameraPrzes[0]; widok.y += lot.kameraPrzes[1]; }
+    // narzędzia (`__drogi.cele.kamera(k)`): kadr za celem k (okręt na wokselach), interpolowany jak śpiący model
+    if (lot.kameraSwiat) { widok.x = lot.kameraSwiat[0]; widok.y = lot.kameraSwiat[1]; widok.z = lot.kameraSwiat[2]; }
+    if (lot.kameraCel != null && zn?.cele) { const c = zn.cele.cele[lot.kameraCel]; if (c) { widok.x = c.p.x + (c.x - c.p.x) * a; widok.y = c.p.y + (c.y - c.p.y) * a; widok.z = c.z; } }
     ustawKamere();
     // cel wież: punkt pod kursorem — śpiący budynek (kolumny szablonu), woksele (odczyt GPU) albo grunt
     let cel = null, celB = null;
+    // narzędzia (`__drogi.cele.celuj(k)`): kursor idzie za punktem celu k (okręt na wokselach)
+    // narzędzia: kursor na punkcie świata (`__drogi.budowla.celuj`) i kadr na punkcie (`__drogi.budowla.kamera`)
+    if (lot.celujSwiat) {
+      const v = _cel3.set(lot.celujSwiat[0], lot.celujSwiat[1], lot.celujSwiat[2]).project(kam);
+      lot.kursor = { x: (v.x * 0.5 + 0.5) * innerWidth, y: (0.5 - v.y * 0.5) * innerHeight };
+    }
+    if (lot.celujCel && zn?.cele) {
+      const q = lot.celujCel, v = zn.cele.punkt(q.k, q.lx, q.ly, q.lz, _cel3).project(kam);
+      lot.kursor = { x: (v.x * 0.5 + 0.5) * innerWidth, y: (0.5 - v.y * 0.5) * innerHeight };
+    }
     if (lot.kursor) {
       ndc.set((lot.kursor.x / innerWidth) * 2 - 1, 1 - (lot.kursor.y / innerHeight) * 2);
       ray.setFromCamera(ndc, kam);
@@ -864,6 +972,7 @@ async function main() {
       if (miasto) { const c = srodekGruntu(); if (miasto.klatka(c[0], c[1])) cienMiasta(); }
       if (wyp) { if (oknoWypelnien()) S.cienKlatki = Math.max(S.cienKlatki, 1); wyp.propy.czas(tk / 1000); }
       if (lasy) { if (oknoLasow()) S.cienKlatki = Math.max(S.cienKlatki, 1); lasy.czas(tk / 1000); }
+      if (budTn) budTn.ustawCzas(tk / 1000);       // ekrany, neony i witryny handlu Terra Novy (`hak.terraNova.zamrozCzas`)
       const t = performance.now();
       pipeline.render();
       S.renderMsOstatni = performance.now() - t;
@@ -901,6 +1010,8 @@ async function main() {
     lot.oknoBaza = miasto ? miasto.okno.R : 0;
     // szablony wokseli: wątek budowy, od modeli najbliżej okrętu (w tle — pod kurtyną i po niej)
     if (zn) zn.zaplanuj(m.x, m.y);
+    if (zn?.cele) zn.cele.ustawStart({ x: lot.stan.x, y: lot.stan.y, z: lot.stan.z, kurs: lot.stan.kurs });
+    if (zn?.budowla) zn.budowla.ustawStart({ x: lot.stan.x, y: lot.stan.y, z: lot.stan.z, kurs: lot.stan.kurs });
     lot.zoomCel = widok.zoom = liczba('zoom', 0) > 0 ? liczba('zoom', 1) : ogranicz(innerHeight / KADR_LOTU.wysokosc, KADR_LOTU.zoomMin, KADR_LOTU.zoomMax);
     lot.hud = zbudujHudLotu(lot.bron, lot.BW);
     lot.hudT = -1e9;
@@ -924,6 +1035,8 @@ async function main() {
   const przywrocWyp = wyp ? wyp.propy.wymusInstancje() : null;
   // lasy: trzy poziomy szczegółu każdej pozycji katalogu z licznikiem ≥ 2 i z cieniem (pass sceny i cienia)
   const przywrocLas = lasy ? lasy.wymusInstancje() : null;
+  // Terra Nova: każda partia (bryła daleka i model z bliska) z licznikiem ≥ 2, oba poziomy widoczne (pass sceny i cienia)
+  const przywrocTn = budTn ? budTn.wymusInstancje() : null;
   if (renderer.info.calls === 0) renderer.info.calls = 1;
   {
     const poprz = renderer.getRenderTarget();
@@ -937,6 +1050,7 @@ async function main() {
   if (przywrocDal) przywrocDal();
   if (przywrocWyp) przywrocWyp();
   if (przywrocLas) przywrocLas();
+  if (przywrocTn) { przywrocTn(); ustawKamere(); S.cienKlatki = Math.max(S.cienKlatki, 2); }
   if (przywrocInstancje) { przywrocInstancje(); S.cienKlatki = Math.max(S.cienKlatki, 2); await czekajKlatek(2); }
   const tRozgrzewki = performance.now() - tR;
   const tGotowe = performance.now() - T_START;
@@ -953,6 +1067,8 @@ async function main() {
     wypelnienia: wyp ? { liczby: wyp.wynik.liczby, grunt: wyp.wynik.dane.liczby, trojkatyGruntu: wyp.siatki.trojkaty, propy: wyp.propy.stats() } : null,
     lasy: lasy ? { ...lasy.stats(), mapa: mapaL ? mapaL.liczby : null, budowaMs: Math.round(tLasy) } : null,
     osiedla: miasto ? (() => { const st = miasto.stats(); return { okno: st.okno, pozycje: st.uklad.pozycje, liczby: st.uklad.liczby, partie: st.partie, lz: st.lz, ccg: st.ccg, zestaw: st.zestaw }; })() : null,
+    styl: STYL_TN ? 'terranova' : 'megamiasto',
+    terraNova: budTn ? { budowle: budTn.liczba, przeklad: miasto.uklad.terraNova.liczby, przekladMs: miasto.uklad.terraNova.czasMs, modele: miasto.uklad.terraNova.modele.length, budowaMs: Math.round(tBudTn), lodCpuMs: +(S.tnLodMs || 0).toFixed(3), lodCpuMaksMs: +(S.tnLodMaks || 0).toFixed(2), obraz: budTn.stats() } : null,
     uwagi: S.uwagi.slice(),
     grunt: dane.liczby, siatki: siatki.siatki.length, trojkatySiatek: siatki.trojkaty,
     klatka: { numer: S.klatki, rysunki: S.rysunki, trojkaty: S.trojkatyKlatki, renderCpuMs: +(S.renderMs || 0).toFixed(2), renderCpuMsOstatni: +(S.renderMsOstatni || 0).toFixed(2),
@@ -1037,7 +1153,8 @@ async function main() {
   // hak lotu (narzędzia): wejście jak klawisze (`wejscie.naprzod = true` …), stan i model
   hak.lot = lot ? {
     wejscie: lot.wejscie, stan: () => lot.stan, model: lot.model,
-    get cienCoKlatke() { return lot.cienCoKlatke !== false; }, set cienCoKlatke(v) { lot.cienCoKlatke = !!v; }
+    get cienCoKlatke() { return lot.cienCoKlatke !== false; }, set cienCoKlatke(v) { lot.cienCoKlatke = !!v; },
+    get kameraPrzes() { return lot.kameraPrzes ?? null; }, set kameraPrzes(v) { lot.kameraPrzes = Array.isArray(v) ? [Number(v[0]) || 0, Number(v[1]) || 0] : null; }
   } : null;
   // hak broni w ręku (narzędzia): wybór grupy (id albo cyfra), spust jak LPM, lista grup ze stanem, kratery w gruncie
   hak.bron = lot?.bron ? {
@@ -1045,6 +1162,30 @@ async function main() {
     kratery: lot.kratery ? { dodaj: (o) => lot.kratery.dodaj(o), slad: (o) => lot.kratery.slad(o), stats: () => lot.kratery.stats() } : null,
     /** Kursor na punkt gruntu (x, y) — cel wież w ziemi (krater). */
     celujGrunt(x, y) { const v = new THREE.Vector3(x, y, 0).project(kam); lot.kursor = { x: (v.x * 0.5 + 0.5) * innerWidth, y: (0.5 - v.y * 0.5) * innerHeight }; return lot.kursor; }
+  } : null;
+  // hak celów na wokselach (narzędzia, `celeOkretow.js`): stan, pobudka, kursor za celem, przełamanie, trafienie w punkt modelu
+  hak.cele = zn?.cele ? {
+    stats: () => zn.cele.stats(),
+    obudz: (k) => zn.cele.obudz(zn.cele.cele[k]),
+    ksztalt: (k = 0) => zn.cele.ksztalt(k),
+    trybyPlyt: (k = 0) => zn.cele.trybyPlyt(k),
+    obudzWszystkie: () => zn.cele.cele.map((c) => zn.cele.obudz(c)),
+    celuj: (k = 0, lx = 0, ly = 0, lz = 0) => { lot.celujCel = k === null ? null : { k, lx, ly, lz }; return true; },
+    kamera: (k = 0) => { lot.kameraCel = k; return true; },
+    punkt: (k, lx = 0, ly = 0, lz = 0) => { const v = zn.cele.punkt(k, lx, ly, lz, new THREE.Vector3()); return [v.x, v.y, v.z]; },
+    przelam: (k, s = 2) => { zn.cele.przelam(k, s); return true; },
+    trafienie: (k, lx, ly, lz, o = {}) => { const v = zn.cele.punkt(k, lx, ly, lz, new THREE.Vector3()); return zn.trafienie({ x: v.x, y: v.y, z: v.z, ...o }); },
+    ustawStart: (st) => zn.cele.ustawStart(st ?? { x: lot.stan.x, y: lot.stan.y, z: lot.stan.z, kurs: lot.stan.kurs }),
+  } : null;
+  // hak budowli pokazowej (narzędzia, `budowlaStalowa.js`): stan, pobudka, kursor i kadr na punkcie wieży, tryby części
+  hak.budowla = zn?.budowla ? {
+    stats: () => zn.budowla.stats(),
+    obudz: () => zn.budowla.obudz(),
+    punkt: (lx = 0, ly = 0, lz = 140) => { const v = zn.budowla.punkt(lx, ly, lz); return [v.x, v.y, v.z]; },
+    celuj: (lx, ly, lz) => { if (lx === null || lx === undefined) { lot.celujSwiat = null; return true; } const v = zn.budowla.punkt(lx, ly, lz); lot.celujSwiat = [v.x, v.y, v.z]; return true; },
+    kamera: (lx = 0, ly = 0, lz = 140) => { if (lx === null) { lot.kameraSwiat = null; return true; } const v = zn.budowla.punkt(lx, ly, lz); lot.kameraSwiat = [v.x, v.y, v.z]; return true; },
+    trybyCzesci: () => zn.budowla.trybyPlyt(),
+    ustawStart: () => zn.budowla.ustawStart({ x: lot.stan.x, y: lot.stan.y, z: lot.stan.z, kurs: lot.stan.kurs }),
   } : null;
   // hak rakiet i bomb (narzędzia, `rakietyIBomby.js`): zrzut bomby w punkt świata, salwa w punkt, stan
   hak.bomby = lot?.bomby ? {
@@ -1060,7 +1201,9 @@ async function main() {
     budzet: (ms) => { lasy.N.budzetMs = Math.max(0.1, Number(ms) || 3); return lasy.N.budzetMs; },
     mapa: mapaL ? mapaL.liczby : null
   } : null;
-  hak.wnetrze = { renderer, scena, kam, plan, dane, U, slonce, niebo, miasto, mat, scenaApi, lasy, mapaLasow: mapaL };
+  hak.wnetrze = { renderer, scena, kam, plan, dane, U, slonce, niebo, miasto, mat, scenaApi, lasy, mapaLasow: mapaL, budTn };
+  // hak stylu Terra Nova (narzędzia): liczby, zamrożony czas reklam (zrzuty), wymuszony poziom szczegółu
+  hak.terraNova = budTn ? { stats: () => budTn.stats(), zamrozCzas: (s) => budTn.zamrozCzas(s), wymusPoziom: (v) => budTn.wymusPoziomBliska(v) } : null;
   S.odsloniete = true;
   $('kurtyna').classList.add('gotowe');
   if (!hak.error) hak.ready = true;

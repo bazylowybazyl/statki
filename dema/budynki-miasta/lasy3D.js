@@ -260,7 +260,9 @@ export function utworzLasy({ zestaw, katalog, mapa = null, drzewa = [], uwaga = 
   // — drzewa wypełnień w komórkach tej samej kratki (zawsze w całości: ranga 0, bez przerzedzenia)
   const K = P.komorka;
   const miejskie = new Map();
-  {
+  /** Drzewa wypełnień → komórki `miejskie` (od nowa); strona budowy woła to po każdej zmianie stref (`ustawMiejskie`). */
+  function liczMiejskie(drzewa) {
+    miejskie.clear();
     const wg = new Map();
     let brak = 0;
     for (const t of drzewa) {
@@ -279,6 +281,8 @@ export function utworzLasy({ zestaw, katalog, mapa = null, drzewa = [], uwaga = 
       miejskie.set(k, rekordyKomorki(kom, 0));
     }
   }
+  liczMiejskie(drzewa);
+  let liczbaMiejskich = drzewa.length;
 
   // — komórki lasu (pamięć) i okno
   const komorki = new Map();      // klucz → { kx, ky, rangaMaks, rek, rangi, grupy, n }
@@ -506,7 +510,7 @@ export function utworzLasy({ zestaw, katalog, mapa = null, drzewa = [], uwaga = 
       skalaRzadka: +U.uSkalaRzadka.value.toFixed(3), instancje: stan.instancje, trojkaty: Math.round(stan.trojkaty), rysunki: stan.rysunki,
       okno: { x0: Math.round(okno.x0), y0: Math.round(okno.y0), x1: Math.round(okno.x1), y1: Math.round(okno.y1), zapas: Math.round(okno.zapas || 0) },
       komorki: { gotowe: mapa ? gotowe : 0, wOknie: mapa ? wszystkie : 0, wKolejce: mapa ? okno.kolejka.length - okno.wsk : 0, wPamieci: komorki.size, drzewWPamieci, klatki: stan.komorekKlatki },
-      miejskie: { komorek: miejskie.size, drzew: drzewa.length },
+      miejskie: { komorek: miejskie.size, drzew: liczbaMiejskich },
       czasy: { komorkiMs: +stan.msKomorek.toFixed(2), przepisanieMs: +stan.msPrzepisania.toFixed(2), przepisania: stan.przepisania },
       pojemnosc: partie.reduce((s, p) => s + (p ? p.cap : 0), 0), wzrosty, partie: partie.filter(Boolean).length,
       cienDaleki: N.cienDaleki
@@ -518,6 +522,26 @@ export function utworzLasy({ zestaw, katalog, mapa = null, drzewa = [], uwaga = 
     ustawNoc: (noc) => { U.uNoc.value = noc ? 1 : 0; },
     czas: (t) => { U.uCzas.value = t; },
     /** Wymuszenie przeliczenia (zmiana nastaw w biegu). */
-    odswiez: () => { stan.lod = -1; stan.brudne = true; okno.x0 = NaN; }
+    odswiez: () => { stan.lod = -1; stan.brudne = true; okno.x0 = NaN; },
+    /**
+     * STRONA BUDOWY (las wypierany przez budowę, 2026-12-09): drzewa wypełnień od nowa (strefy doszły / zniknęły) —
+     * przepisanie okna w najbliższej klatce.
+     */
+    ustawMiejskie: (lista) => { liczMiejskie(lista); liczbaMiejskich = lista.length; stan.brudne = true; },
+    /**
+     * Komórki lasu `kx,ky` do policzenia od nowa (zmieniła się maska zabudowy mapy): stare rekordy zostają do chwili
+     * przeliczenia (bez dziury w lesie), ranga −1 — `klatka` liczy je w budżecie (widoczne najpierw) i przepisuje okno.
+     */
+    uniewaznij: (klucze) => {
+      let n = 0;
+      for (const k of klucze) {
+        const [kx, ky] = String(k).split(',').map(Number);
+        const c = komorki.get(KL(kx, ky));
+        if (!c) continue;
+        c.rangaMaks = -1; n++;
+      }
+      if (n) { okno.wsk = 0; stan.brudne = true; }
+      return n;
+    }
   };
 }

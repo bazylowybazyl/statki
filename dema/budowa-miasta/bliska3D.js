@@ -10,6 +10,8 @@
 // skorupa poniżej progu, model „z bliska” od progu (`POZIOM_BLISKA`, px urządzenia na metr, z histerezą). Oba poziomy są
 // partiami z tym samym rekordem instancji — przełączenie to `visible` dwóch siatek (bez nowego pipeline'u, oba rozgrzane).
 // Model „z bliska” NIE jest w spisie `lz/spis.json` (miasto generowane i strona złożona go nie stawiają).
+// Zestaw Terra Nova (`ZESTAWY_STREF` katalogu, `tn/`): skorupa `tn-pz-…` i model `tn-pz-…-b` z naszego generatora budynków —
+// ten sam format i ta sama droga (`.tmp/blender/miasto-tn/wypiek_tn.py`).
 import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { teksturaZKtx2, bajtyTeksturySkompresowanej } from '../budynki-miasta/ktx2bc.js';

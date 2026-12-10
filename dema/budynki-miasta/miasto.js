@@ -167,8 +167,11 @@ export async function zbudujMiasto(ctx) {
   }
   // `ctx.uklad` — gotowy układ albo funkcja ({ lz }) → układ (plansza stref strony złożonej: `ukladPlanszy`, bez
   // celów; funkcja dostaje spis `lz` wczytany wyżej); inaczej układ z rekordu (i planu)
-  const uklad = typeof ctx.uklad === 'function' ? ctx.uklad({ lz }) : ctx.uklad || ukladMiasta(rekord, siege.targets, { kompleksy, zespoly, ccg, ...(lz ? { lz } : {}), ...(ctx.plan ? { plan: ctx.plan, kliny: ctx.kliny !== false, luki: ctx.luki !== false } : {}), poziomy: ctx.poziomy !== false && params.get('poziomy') !== '0' });
+  let uklad = typeof ctx.uklad === 'function' ? ctx.uklad({ lz }) : ctx.uklad || ukladMiasta(rekord, siege.targets, { kompleksy, zespoly, ccg, ...(lz ? { lz } : {}), ...(ctx.plan ? { plan: ctx.plan, kliny: ctx.kliny !== false, luki: ctx.luki !== false } : {}), poziomy: ctx.poziomy !== false && params.get('poziomy') !== '0' });
   if (uklad.lzUwaga) { uwaga(uklad.lzUwaga); lz = null; }
+  // STYL TERRA NOVA (strona złożona, `src/game/cityBuilder/terraNovaMiasta.js`): przekład gotowego układu — pozycje rodzaju
+  // `tn` (budowle umowy tn-1) nie mają tu partii ani plików; rysuje je moduł strony budowy (`dema/budowa-miasta/budynki3D.js`)
+  if (typeof ctx.przeksztalcUklad === 'function') uklad = ctx.przeksztalcUklad(uklad, { lz });
   if (lz) {
     const kat = kategorieLz(lz.modele);
     for (const [k, opis] of [['L', 'landmark'], ['M21', 'megabudynek 2 × 1'], ['M22', 'megabudynek 2 × 2'], ['C22', 'centrum 2 × 2']]) {
@@ -187,6 +190,7 @@ export async function zbudujMiasto(ctx) {
   const kluczPoz = (p) => (p.rodzaj === 'lz' ? `lz:${p.model}` : `${p.rodzaj}:${p.odmiana}`);
   const plikiKlockow = new Map();
   for (const p of uklad.pozycje) {
+    if (p.rodzaj === 'tn') continue;
     const k = kluczPoz(p);
     if (plikiKlockow.has(k)) continue;
     plikiKlockow.set(k, p.rodzaj === 'lz' ? p.model : plikDla(plikKlocka(p.rodzaj, p.odmiana, zestaw), plikKlocka(p.rodzaj, p.odmiana, 'neon')));

@@ -1,7 +1,7 @@
 // City builder — POZIOMY DRÓG: mosty, pochylnie i tunele (`src/game/cityBuilder/poziomyDrog.js`).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { utworzMiasto, wykonaj, zapiszMiasto, wczytajMiasto, liczbyMiasta, planGruntu } from '../src/game/cityBuilder/miastoBudowy.js';
+import { utworzMiasto, wykonaj, zapiszMiasto, wczytajMiasto, liczbyMiasta, planGruntu, WERSJA_MIASTA } from '../src/game/cityBuilder/miastoBudowy.js';
 import {
   POZIOMY, NACHYLENIE, rodzajeKrawedzi, widokGruntu, widokPoziomow, problemyPoziomow, drogiPodPromieniem, zW
 } from '../src/game/cityBuilder/poziomyDrog.js';
@@ -128,11 +128,14 @@ test('buldożer: most (z = poziom mostu), droga pod nim, cofnij; zapis i wczytan
   assert.ok(!m.stan.krawedzie.some((k) => rodzajeKrawedzi(m.stan)[m.stan.krawedzie.indexOf(k)] === 0 && Math.abs(m.stan.wezly[k.b].x - 900) < 1), 'droga pod mostem zburzona');
   ok(m, { typ: 'cofnij' });
   const zap = zapiszMiasto(m);
-  assert.equal(zap.wersja, 5);
+  assert.equal(zap.wersja, WERSJA_MIASTA);
   assert.equal(JSON.stringify(wczytajMiasto(zap).stan), JSON.stringify(m.stan));
   const v4 = zapiszMiasto(utworzMiasto());
   v4.wersja = 4;
-  assert.equal(wczytajMiasto(v4).stan.wersja, 5);
+  assert.equal(wczytajMiasto(v4).stan.wersja, WERSJA_MIASTA);
+  const v5 = zapiszMiasto(utworzMiasto());
+  v5.wersja = 5;
+  assert.equal(wczytajMiasto(v5).stan.wersja, WERSJA_MIASTA, "zapis 5 (bez wzrostu) wczytuje się jako 6");
 });
 
 test('komórki: wzdłuż mostu i pochylni brak; strefy nie wchodzą pod płytę; powtarzalność', () => {

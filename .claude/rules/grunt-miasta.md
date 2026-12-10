@@ -199,6 +199,57 @@ paths:
     +26 rysunków, GPU 0,70 ms (to samo miejsce bez lasów 0,53); parki i centrum bez różnicy. 5120 × 1440, najgęstszy
     las: szacunek do ~3,8 mln trójkątów lasu (LOD1 przy 2,2 px/m). Lot 1440 j/s nad lasem: komórki zawsze gotowe,
     przepisanie okna ~0,5 ms, pipeline'y w klatce 0.
+- STYL TERRA NOVA W MIEŚCIE ZŁOŻONYM (2026-12-09, nie domyślny; panel „Styl miasta”, `?zabudowa=tn`, tylko tryb `lz`;
+  bez parametru strona bit w bit): przekład układu `src/game/cityBuilder/terraNovaMiasta.js` (`ukladTerraNovy`, hak
+  `zbudujMiasto({ przeksztalcUklad })`, pozycje `tn` bez partii `miasto.js`): pełne oczka — wzorce
+  `zabudujStrefeBudowy` strony budowy, ulice handlowe przy arteriach i połowie odcinków alei (24% oczek), elementy
+  łuków w miejscu z gięciem, megaramię → 6 budowli po tym samym łuku, wieże klinów → największy typ głęboki w rzucie;
+  tylko budowle ze spisu `dema/budynki-miasta/tn2/spis.json`; `uklad.zrodlo` — kadry. Obraz: moduły strony budowy
+  (`dema/budowa-miasta/budynki3D.js` z `tn1: true` + `dolozBudowleTn`, wspólny materiał `materialTn.js`, poziom
+  szczegółu na egzemplarz, okno zabudowy przez `miasto.poOknie`, cień — prostokąt kadru). ZNISZCZENIA w tym stylu są
+  wyłączone (panel chowa grupy): budowle tn-1 nie mają tekstur do „skóry”, kawałków siatki w materiale `ccg` ani partii
+  `miasto.js` do chowania przy pobudce. Koszt: lot nad śródmieściem ~2× GPU megamiasta (bryła daleka tn-1 ma 0,9–3,7 tys.
+  trójkątów). Liczby i dowody: notatka sesji `laczenie-stron-miasta.md`, arkusze `.tmp/miasto-razem/terranova/arkusze/`.
+- LAS I WYPEŁNIENIA NA STRONIE BUDOWY (2026-12-09, domyślnie; przycisk „Las i wypełnienia: tak / bez (dawne)”, `?las=0`
+  — dawna ścieżka kodu): `src/game/cityBuilder/lasBudowy.js` — pokrycie terenu z JEDNEJ wymiennej funkcji
+  `pokrycie(x, y, out)` (podmiana w biegu `hak.pokrycieTerenu(fn)` — miejsce na teren planety), mapa w kształcie
+  `mapaLasow` z polem `wolny`, MASKA ZABUDOWY (raster 4 m: drogi rodzaju 0 i 1 — grunt, most, pochylnia, wykop zjazdu
+  z zapasem 8 m; tunel w pełni pod ziemią nie; strefy + 5 m; cokół cytadeli) → zmienione komórki lasu
+  (`lasy3D.uniewaznij`, przeliczenie w budżecie klatki), tekstura gruntu pod lasem tylko w nich; cofnięcie polecenia
+  przywraca las co do drzewa. Wypełnienia z propami w strefach mieszkaniowych, handlowych i biurowych:
+  `gruntStrefy(…, { katalog, gatunki, handel })`, propy `wypelnienia3D` z `wszystkie` + `ustawPropy`, drzewa stref
+  `lasy3D.ustawMiejskie`. Las jest tylko obrazem — niczego nie blokuje. Uproszczenia: zestaw propów tylko „neon”;
+  w kamerze 3D jeden poziom szczegółu lasu na okno (drzewa tuż przed kamerą bywają bryłą korony).
+- PRZEMYSŁ TERRA NOVY NA STRONIE BUDOWY (2026-12-09, domyślnie; przycisk „Przemysłowa: Terra Nova — fabryki / dawne
+  place”, styl strefy `terranova-przemysl` w stanie miasta): fabryki z generatora (umowa tn-1 § 10,
+  `tn2/spis-przemysl.json` — `spisBudowliTn` czyta sumę spisów) na działkach frontem do drogi (`zabudowaPrzemysluTn`,
+  `zabudowaBudowy.js`): rząd frontowy z kolejki programu poziomu (`PROGRAMY_PRZEMYSLU_TN`: 1 małe fabryki, 2 huta,
+  3–4 kombinat 155,7 × 155,7 m), dopełnienie za działkami, szczelina 0,3 m, wariant pliku w `b.wariant` (sąsiedzi bez
+  powtórzeń); łuki — działki na cięciwie, reszta strefy placem. Materiał `materialTn.js`: role 24–30 (żar, lampy
+  ostrzegawcze, taśmy, szkło hal, plamy światła, pasy — z czasu strony `uCzasTn`); para — osobny materiał przezroczysty
+  `materialTnPara` (zbudowany raz; trójkąty roli 25 w osobnym indeksie, siatka pary dzieli bufor rekordów partii,
+  rozgrzewka `brylaParyTn`); fabryki podniesione o 5 cm (`iBmB.w` rekordu — plac budowli 0,12 m leżał pod płytą strefy
+  0,155 m); granica kamery z wysokości bez pary (`hBezPary`). Decyzje użytkownika: strefa przemysłowa to same fabryki
+  („fabryka produkuje, ma kominy”, mogą mieć mały przyzakładowy magazyn i animacje pracy); elektrownia i magazyn to
+  osobne budowle poza strefą. Ruch suwnic niewdrożony (propozycja: umowa § 10a). Liczby i dowody: notatka
+  `przemysl-w-budowie.md`, arkusze `.tmp/budowa-miasta/przemysl/arkusze/`.
+- STOPNIOWY WZROST ZABUDOWY NA STRONIE BUDOWY (2026-12-10, domyślnie; przyciski „Czas: pauza / 1× / 3×” i „Wzrost:
+  stopniowy / od razu (dawne)”): logika `src/game/cityBuilder/wzrostBudowy.js` (czysta, zegar symulacji w stałych
+  krokach 0,1 s — przewinięcie = kroki klatek; stan w `stan.wzrost`, zapis wersji 6 — zapisy 4–5 = wszystko zbudowane):
+  nowa strefa zaczyna od placów budowy na układzie poziomu 1 (`budynkiPoziomu`), klasa drogi to SUFIT wzrostu; budują
+  DRUKARKI z doków wieży cytadeli (`WZROST.drukarki` = 8; decyzja użytkownika: „drukarki z cytadeli. one beda
+  drukowac”), działki w kolejności z ziarna (rząd frontowy, bliżej cytadeli). Gotowa strefa dojrzewa
+  (`WZROST.dojrzewanie`) i przechodzi na poziom wyżej GRUPAMI PRZEJŚCIA (nowy budynek + stare, na które zachodzi;
+  rozbiórka linią w dół — ujemne tempo w `iBmC.z` — potem druk), ≤ `rownolegle` grup naraz, nowe strefy mają
+  pierwszeństwo; przebudowa drogi (nowy klucz strefy) przejmuje budynki poprzedniej strefy (`poprzedniaStrefa`, poziom
+  min(poprzedni, sufit)). Obraz `dema/budowa-miasta/drukarki3D.js` (drukarki, wiązki, place, doki — partie rozgrzane na
+  starcie): drukarka-suwnica rozsuwa się do szerokości budynku (decyzja użytkownika; rozpiętość na egzemplarz `rozs` ×
+  `iDC.z`, dwie drukarki przy budowli szerszej niż `suwnica.rozpMax`). Druk w materiale: wariant `materialTn(U, { druk:
+  true })` (osobny graf, dwustronny, `maskNode` / `maskShadowNode` nad linią druku) zakładany tylko partiom z budynkiem
+  w druku (`budynki3D.js`: `drukuj`); stan w rekordzie `iBmB.z` = t0, `iBmC.z` = tempo linii [m/s] (0 — gotowy), czas
+  `ustawCzasWzrostuTn`. Dawne zestawy (inne materiały) — budynek pojawia się po druku. „Od razu” = ścieżka sprzed
+  wzrostu (bez `stan.wzrost`, obraz bit w bit). Haki strony: `__budowa.czas`, `przewin`, `wzrost`. Liczby i dowody:
+  notatka `wzrost-zabudowy.md`, arkusze `.tmp/budowa-miasta/wzrost/p3/arkusze/` i `p2/arkusze/`.
 
 ## Decyzje użytkownika
 
@@ -365,3 +416,13 @@ paths:
   ciemniał skokiem); (4) powiększenie bufora instancji = nowa geometria o tym samym układzie atrybutów (bez nowego
   pipeline'u), stare bufory GPU three r183 nie zwalnia — notatka `AGENT:` w `lasy3D.js`; (5) eksport Blendera daje
   `COLOR_0` jako VEC4 tylko z alfą barwy podpiętą w materiale eksportu (inaczej VEC3).
+- PARTIE NA WSPÓLNEJ GEOMETRII MODELU (`budynki3D.js`, `lasy3D.js`, `wypelnienia3D.js`): przy powiększaniu partii nie
+  wołaj `dispose()` starej geometrii — three r183 niszczy wtedy na karcie WSZYSTKIE jej atrybuty i indeks, także wspólne
+  z nową geometrią (pozycje, normalne, indeks modelu): „Buffer used in submit while destroyed”, obraz staje po pierwszej
+  zmianie kadru (notatka `AGENT:` w `pojemnosc`).
+- ROLE WSPÓLNEGO MATERIAŁU tn-1 (`materialTn.js`): paleta ról jest pełna przy fladze +32 — następna rola albo flaga +64
+  (ruch suwnic) wymaga zmiany dekodowania `_rola.x`; maska handlu obejmuje tylko role 16–23.
+- STAN DRUKU W REKORDZIE PARTII: pola `iBmB.z` / `iBmC.z` czytają też materiały kupionego generatora (`materialCcg` —
+  mnożnik wysokości, warstwa tablic), więc stan druku wolno pisać tylko do partii materiału tn-1; nowy materiał budowli
+  tn-1 musi czytać stan druku albo partia dostaje wariant druku tylko na czas druku. Zdarzenia jednego budynku z jednej
+  paczki (długie przewinięcie czasu) składać do stanu końcowego — `zmien` zdejmuje przed dokładaniem.

@@ -1,0 +1,413 @@
+// Budowa miasta — DRUKARKI Z CYTADELI (suwnice), KURTYNY DRUKU, PLACE BUDOWY i DOKI (stopniowy wzrost zabudowy, P1 + P2
+// 2026-12-09; logika: `src/game/cityBuilder/wzrostBudowy.js`). Partie instancji, każda JEDNYM rysunkiem, materiały TSL
+// budowane raz, wszystko rozgrzane na starcie:
+//  - DRUKARKI: mały statek roboczy Terra Novy zbudowany w kodzie (bez plików modeli) — kadłub w ciepłej bieli, kabina,
+//    grafitowy kil, złote linie; po bokach TELESKOPOWE WYSIĘGNIKI (korzeń i cztery człony), pod nimi BELKA DRUKUJĄCA ze
+//    świecącą dyszą na całej długości, na końcach gondole wentylatorów ze światłami pozycyjnymi (czerwone z lewej, zielone
+//    z prawej) i stroboskop na ogonie. Nad działką drukarka ROZSUWA wysięgniki do szerokości budowli (decyzja użytkownika
+//    2026-12-09: „zeby rozsuwala sie do szerokosci drukowanego bloku”): wierzchołki członów, belki i gondoli przesuwają się
+//    w shaderze o (rozpiętość − złożona) × udział członu (atrybut `rozs`), rozpiętość na egzemplarz z rekordu — bez nowych
+//    siatek i pipeline'ów. W locie złożona (~22 m).
+//  - KURTYNY: jasna kurtyna od dyszy w dół do linii druku na całej szerokości belki (pionowa wstęga w osi belki), smugi
+//    biegną w dół, jaśniej przy dyszy i na linii; addytywnie, luminancja > 1, bez zapisu głębi i mgły, dwustronnie.
+//  - PLACE BUDOWY: płyta działki, obrys w pasy, znacznik celu, lampy na narożach (bez zmian z P1).
+//  - DOKI: osiem platform przy pierścieniu wieży cytadeli (pokład z grafitu, belka do wieży, bursztynowa listwa świateł
+//    na krawędzi) — jedna siatka statyczna.
+import * as THREE from 'three/webgpu';
+import {
+  Fn, abs, attribute, clamp, cos, float, fract, fwidth, length, max, min, mix, normalLocal, positionGeometry,
+  sin, smoothstep, step, uniform, varying, vec2, vec3, vec4
+} from 'three/tsl';
+import { pozycjaDrukarki, drukBudynku, rozpietoscDrukarki, dokDrukarki, WZROST } from '../../src/game/cityBuilder/wzrostBudowy.js';
+
+/** Części drukarki (atrybut `czesc`). */
+const CZ = Object.freeze({ biel: 0, grafit: 1, zloto: 2, dysza: 3, czerw: 4, ziel: 5, strob: 6, silnik: 7, szyba: 8, belka: 9 });
+/**
+ * Wygląd i wymiary: barwy części (liniowo), połowa szerokości złożonej (końce wysięgników `zlozona` m od osi), wysokość
+ * dyszy pod środkiem drukarki (`dysza`), plac 0,3 m nad gruntem, doki.
+ */
+export const DRUKARKI = Object.freeze({
+  biel: [0.80, 0.78, 0.73], grafit: [0.05, 0.055, 0.06], zloto: [0.78, 0.56, 0.24], belka: [0.16, 0.17, 0.18],
+  czerw: [0.6, 0.05, 0.04], ziel: [0.04, 0.5, 0.1], szyba: [0.02, 0.035, 0.045], silnik: [0.14, 0.1, 0.08],
+  zlozona: 9.4, czlony: 4, dysza: 2.75, zPlacu: 0.3, obrysPlacu: 1.6, naroze: 2.2,
+  barwaKurtyny: [0.55, 0.86, 1.0], mocKurtyny: 2.4, barwaLinii: [1.0, 0.78, 0.5], mocLinii: 5.0,
+  dok: Object.freeze({ dl: 22, szer: 26, grub: 0.8, wieza: 56 })
+});
+
+// ------------------------------------------------------------------------------------------------ geometria
+
+/** Zbiera prymitywy w jedną geometrię bez indeksu: position, normal, czesc, rozs (przesunięcie y: ± udział rozpiętości). */
+function zbieracz() {
+  const pos = [], nor = [], cz = [], rz = [];
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), s = new THREE.Vector3(), t = new THREE.Vector3(), v = new THREE.Vector3();
+  /** `rozs` — liczba (cały prymityw) albo 'koniec' (wierzchołki y > 0: +1, y < 0: −1 — belka rozciągana). */
+  const dodaj = (g, c, [x, y, z], [rx, ry, rz2] = [0, 0, 0], [sx, sy, sz] = [1, 1, 1], rozs = 0) => {
+    const n = g.index ? g.toNonIndexed() : g;
+    m.compose(t.set(x, y, z), q.setFromEuler(e.set(rx, ry, rz2)), s.set(sx, sy, sz));
+    n.applyMatrix4(m);
+    const P = n.getAttribute('position'), N = n.getAttribute('normal');
+    for (let i = 0; i < P.count; i++) {
+      pos.push(P.getX(i), P.getY(i), P.getZ(i));
+      v.set(N.getX(i), N.getY(i), N.getZ(i)).normalize();
+      nor.push(v.x, v.y, v.z);
+      cz.push(c);
+      rz.push(rozs === 'koniec' ? Math.sign(P.getY(i)) : rozs);
+    }
+  };
+  const geo = () => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    g.setAttribute('czesc', new THREE.Float32BufferAttribute(cz, 1));
+    g.setAttribute('rozs', new THREE.Float32BufferAttribute(rz, 1));
+    return g;
+  };
+  return { dodaj, geo };
+}
+
+/** Drukarka-suwnica (złożona): kadłub, kabina, kil, wysięgniki teleskopowe, belka z dyszą, gondole, światła. */
+function geometriaDrukarki() {
+  const { dodaj, geo } = zbieracz();
+  const R2 = Math.PI / 2, D = DRUKARKI;
+  dodaj(new THREE.CapsuleGeometry(2.4, 9, 4, 12), CZ.biel, [0, 0, 0.4], [0, 0, -R2], [1.25, 1, 0.62]);
+  dodaj(new THREE.CapsuleGeometry(1.05, 2.6, 3, 10), CZ.szyba, [3.7, 0, 1.45], [0, 0, -R2], [1, 1, 0.55]);
+  dodaj(new THREE.BoxGeometry(10, 2.6, 1.2), CZ.grafit, [-0.3, 0, -1.0]);
+  for (const y of [2.98, -2.98]) dodaj(new THREE.BoxGeometry(11, 0.16, 0.16), CZ.zloto, [-0.2, y, 0.7]);
+  dodaj(new THREE.BoxGeometry(7.5, 0.14, 0.14), CZ.zloto, [-1.2, 0, 1.9]);
+  // wysięgniki: korzeń (stały) i człony teleskopu (udział rozpiętości k / n), coraz cieńsze; złota listwa na każdym członie
+  for (const sy of [1, -1]) {
+    dodaj(new THREE.BoxGeometry(2.0, 9, 1.1), CZ.grafit, [0, sy * 4.5, 0], [0, 0, 0], [1, 1, 1], 0);
+    for (let k = 1; k <= D.czlony; k++) {
+      const w = 1.8 - k * 0.2, h = 0.95 - k * 0.08, u = sy * k / D.czlony;
+      dodaj(new THREE.BoxGeometry(w, 9, h), k % 2 ? CZ.biel : CZ.grafit, [0, sy * 4.5, 0], [0, 0, 0], [1, 1, 1], u);
+      dodaj(new THREE.BoxGeometry(0.12, 8.6, 0.12), CZ.zloto, [w / 2 + 0.02, sy * 4.5, h / 2 - 0.1], [0, 0, 0], [1, 1, 1], u);
+    }
+    // gondola wentylatora na końcu (jedzie z całą rozpiętością), żar od spodu, złoty pierścień, światło pozycyjne
+    dodaj(new THREE.CylinderGeometry(1.65, 1.65, 1.0, 16, 1, true), CZ.grafit, [0, sy * D.zlozona, -0.2], [R2, 0, 0], [1, 1, 1], sy);
+    dodaj(new THREE.CylinderGeometry(1.4, 1.4, 0.12, 16), CZ.silnik, [0, sy * D.zlozona, -0.66], [R2, 0, 0], [1, 1, 1], sy);
+    dodaj(new THREE.CylinderGeometry(1.7, 1.7, 0.1, 16, 1, true), CZ.zloto, [0, sy * D.zlozona, 0.32], [R2, 0, 0], [1, 1, 1], sy);
+    dodaj(new THREE.BoxGeometry(0.5, 0.5, 0.5), sy > 0 ? CZ.czerw : CZ.ziel, [0, sy * (D.zlozona + 1.9), -0.2], [0, 0, 0], [1, 1, 1], sy);
+    // wieszak belki pod gondolą
+    dodaj(new THREE.BoxGeometry(0.5, 0.5, 1.6), CZ.grafit, [0, sy * (D.zlozona - 0.6), -1.4], [0, 0, 0], [1, 1, 1], sy);
+  }
+  // belka drukująca (rozciągana od końca do końca) i dysza — świecący pas pod belką
+  dodaj(new THREE.BoxGeometry(1.0, 2 * D.zlozona, 0.6), CZ.belka, [0, 0, -2.25], [0, 0, 0], [1, 1, 1], 'koniec');
+  dodaj(new THREE.BoxGeometry(0.42, 2 * D.zlozona, 0.16), CZ.dysza, [0, 0, -2.62], [0, 0, 0], [1, 1, 1], 'koniec');
+  dodaj(new THREE.BoxGeometry(0.45, 0.45, 0.45), CZ.strob, [-6.95, 0, 0.95]);
+  return geo();
+}
+
+/** Doki: osiem platform przy pierścieniu wieży (pokład, belka do wieży, listwa świateł) — położenia z logiki. */
+function geometriaDokow(W0) {
+  const { dodaj, geo } = zbieracz();
+  const D = DRUKARKI.dok, n = WZROST.drukarki;
+  const Wz = { cytadela: { x: 0, y: 0 }, drukarki: { length: n } };
+  for (let i = 0; i < n; i++) {
+    const p = dokDrukarki(Wz, i, n), a = Math.atan2(p[1], p[0]), c = Math.cos(a), s = Math.sin(a);
+    const zp = p[2] - 3.05 - D.grub / 2;           // pokład pod belką złożonej drukarki
+    const r0 = Math.sqrt(p[0] * p[0] + p[1] * p[1]);
+    dodaj(new THREE.BoxGeometry(D.dl, D.szer, D.grub), CZ.grafit, [c * r0, s * r0, zp], [0, 0, a]);
+    dodaj(new THREE.BoxGeometry(r0 - D.dl / 2 - D.wieza + 1, 3.2, 1.6), CZ.biel, [c * (D.wieza + (r0 - D.dl / 2 - D.wieza) / 2), s * (D.wieza + (r0 - D.dl / 2 - D.wieza) / 2), zp - 0.4], [0, 0, a]);
+    const ro = r0 + D.dl / 2;
+    dodaj(new THREE.BoxGeometry(0.25, D.szer, 0.25), CZ.dysza, [c * ro, s * ro, zp + D.grub / 2], [0, 0, a]);
+    for (const b of [-1, 1]) dodaj(new THREE.BoxGeometry(D.dl, 0.25, 0.25), CZ.zloto, [c * r0 - s * b * D.szer / 2, s * r0 + c * b * D.szer / 2, zp + D.grub / 2], [0, 0, a]);
+  }
+  return geo();
+}
+
+/** Partia instancji: Mesh + InstancedBufferGeometry, rekord `rek` floatów w jednym buforze (pułapki 24 i 42). */
+function partia(baza, cap, rek, nazwy, material, nazwa) {
+  const ig = new THREE.InstancedBufferGeometry();
+  for (const [k, a] of Object.entries(baza.attributes)) ig.setAttribute(k, a);
+  if (baza.index) ig.setIndex(baza.index);
+  const dane = new Float32Array(cap * rek);
+  const bufor = new THREE.InstancedInterleavedBuffer(dane, rek, 1);
+  nazwy.forEach((n, i) => ig.setAttribute(n, new THREE.InterleavedBufferAttribute(bufor, 4, i * 4)));
+  ig.instanceCount = 0;
+  const mesh = new THREE.Mesh(ig, material);
+  mesh.name = nazwa;
+  mesh.frustumCulled = false;
+  mesh.castShadow = false; mesh.receiveShadow = false;
+  return { mesh, ig, dane, bufor, cap, rek, n: 0 };
+}
+function wyslij(pa, n) {
+  pa.n = n;
+  pa.ig.instanceCount = n;
+  pa.bufor.clearUpdateRanges();
+  if (n) pa.bufor.addUpdateRange(0, n * pa.rek);
+  pa.bufor.needsUpdate = true;
+}
+
+// ------------------------------------------------------------------------------------------------ materiały
+
+/** Obrót wektora (x, y, z) o pochylenie (wokół y), przechył (wokół x) i kurs (wokół z). */
+const obroc = (v, kurs, poch, przech) => {
+  const cp = cos(poch), sp = sin(poch), cr = cos(przech), sr = sin(przech), ck = cos(kurs), sk = sin(kurs);
+  const y1 = v.y.mul(cr).sub(v.z.mul(sr)), z1 = v.y.mul(sr).add(v.z.mul(cr));
+  const x2 = v.x.mul(cp).add(z1.mul(sp)), z2 = z1.mul(cp).sub(v.x.mul(sp));
+  return vec3(x2.mul(ck).sub(y1.mul(sk)), x2.mul(sk).add(y1.mul(ck)), z2);
+};
+
+/** Barwa, szorstkość, metaliczność i emisja części (drukarki i doki — ten sam podział części). */
+function wygladCzesci(c, U, uCzas, dane) {
+  const jest = (n) => step(abs(c.sub(n)), 0.5);
+  const D = DRUKARKI;
+  const barwa = vec3(...D.biel).mul(jest(CZ.biel)).add(vec3(...D.grafit).mul(jest(CZ.grafit))).add(vec3(...D.zloto).mul(jest(CZ.zloto)))
+    .add(vec3(0.3, 0.32, 0.34).mul(jest(CZ.dysza))).add(vec3(...D.czerw).mul(jest(CZ.czerw))).add(vec3(...D.ziel).mul(jest(CZ.ziel)))
+    .add(vec3(0.9).mul(jest(CZ.strob))).add(vec3(...D.silnik).mul(jest(CZ.silnik))).add(vec3(...D.szyba).mul(jest(CZ.szyba)))
+    .add(vec3(...D.belka).mul(jest(CZ.belka)));
+  const szorstkosc = float(0.5).sub(jest(CZ.biel).mul(0.12)).sub(jest(CZ.zloto).mul(0.2)).sub(jest(CZ.szyba).mul(0.42));
+  const metal = jest(CZ.zloto).mul(0.85).add(jest(CZ.grafit).mul(0.3)).add(jest(CZ.belka).mul(0.5));
+  const emisja = Fn(() => {
+    const druk = dane.x, id = dane.y, ciag = dane.z, T = uCzas, noc = U.uNoc;
+    const dysza = vec3(0.55, 0.88, 1.0).mul(mix(mix(float(0.15), float(1.2), noc), float(4.5), druk)).mul(sin(T.mul(17.0).add(id)).mul(0.1).add(0.9)).mul(jest(CZ.dysza));
+    const zloto = vec3(1.0, 0.66, 0.26).mul(mix(float(0.06), float(1.3), noc)).mul(jest(CZ.zloto));
+    const silnik = vec3(1.0, 0.52, 0.22).mul(ciag).mul(mix(float(0.9), float(1.8), noc)).mul(jest(CZ.silnik));
+    const blysk = step(fract(T.mul(0.9).add(id.mul(0.173))), 0.12);
+    const poz = blysk.mul(6.0).add(0.5).mul(mix(float(0.6), float(1.0), noc));
+    const nav = vec3(1.0, 0.05, 0.03).mul(jest(CZ.czerw)).add(vec3(0.05, 1.0, 0.15).mul(jest(CZ.ziel))).mul(poz);
+    const strob = vec3(1.0).mul(step(fract(T.mul(0.55).add(id.mul(0.31))), 0.035).mul(9.0)).mul(jest(CZ.strob));
+    const kabina = vec3(0.9, 0.72, 0.45).mul(0.35).mul(noc).mul(jest(CZ.szyba));
+    return dysza.add(zloto).add(silnik).add(nav).add(strob).add(kabina);
+  })();
+  return { barwa, szorstkosc, metal, emisja };
+}
+
+function materialDrukarek(U, uCzas) {
+  const A = attribute('iDA', 'vec4'), B = attribute('iDB', 'vec4'), C = attribute('iDC', 'vec4');
+  const m = new THREE.MeshStandardNodeMaterial();
+  m.name = 'budowa: drukarki (suwnice)';
+  m.positionNode = Fn(() => {
+    // rozsunięcie: wierzchołki członów, belki i gondoli w y o udział × (rozpiętość − złożona) z rekordu (`iDC.z`)
+    const p = positionGeometry.add(vec3(0.0, attribute('rozs', 'float').mul(C.z), 0.0));
+    normalLocal.assign(obroc(attribute('normal', 'vec3'), A.w, B.x, B.y));
+    return obroc(p, A.w, B.x, B.y).mul(C.y).add(A.xyz);
+  })();
+  const c = varying(attribute('czesc', 'float'), 'vDrCzesc').setInterpolation('flat');
+  const dane = varying(vec4(B.z, B.w, C.x, 0.0), 'vDrDane').setInterpolation('flat');
+  const w = wygladCzesci(c, U, uCzas, dane);
+  m.colorNode = w.barwa; m.roughnessNode = w.szorstkosc; m.metalnessNode = w.metal; m.emissiveNode = w.emisja;
+  return m;
+}
+
+function materialDokow(U, uCzas) {
+  const m = new THREE.MeshStandardNodeMaterial();
+  m.name = 'budowa: doki drukarek';
+  const c = attribute('czesc', 'float');
+  const w = wygladCzesci(c, U, uCzas, vec4(0.0, 0.0, 0.0, 0.0));
+  m.colorNode = w.barwa; m.roughnessNode = w.szorstkosc; m.metalnessNode = w.metal; m.emissiveNode = w.emisja;
+  return m;
+}
+
+function materialKurtyn(uCzas) {
+  const A = attribute('iWA', 'vec4'), B = attribute('iWB', 'vec4');
+  const r = attribute('rog', 'vec2');
+  const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+  m.name = 'budowa: kurtyny druku';
+  m.forceSinglePass = true;
+  m.fog = false;
+  m.positionNode = Fn(() => {
+    // pionowa wstęga w osi belki: x = bok (−1…1) × połowa rozpiętości wzdłuż belki (kurs + 90°), y = 0 dół … 1 góra
+    const px = sin(B.w).negate(), py = cos(B.w);
+    return vec3(A.x.add(px.mul(r.x).mul(B.z)), A.y.add(py.mul(r.x).mul(B.z)), mix(A.w, A.z, r.y)).mul(step(0.001, B.x));
+  })();
+  const rv = varying(r, 'vKurRog');
+  const dane = varying(B.xyz, 'vKurDane').setInterpolation('flat');
+  m.colorNode = Fn(() => {
+    const T = uCzas, moc = dane.x, pol = max(dane.z, 0.5);
+    const D = DRUKARKI;
+    // brzegi wygaszone (ostatnie ~1,5 m), smugi biegnące w dół co ~0,9 m, jaśniej przy dyszy i na linii
+    const xm = rv.x.mul(pol);
+    const brzeg = smoothstep(0.0, 1.5, pol.sub(abs(xm)));
+    const smugi = fract(xm.div(0.9).add(sin(xm.mul(0.37)).mul(2.0))).sub(0.5).abs().mul(2.0).mul(0.45).add(0.55);
+    const bieg = fract(rv.y.mul(6.0).add(T.mul(2.2))).mul(0.35).add(0.65);
+    const pion = rv.y.mul(rv.y).mul(0.6).add(0.25).add(float(1.0).sub(smoothstep(0.0, 0.08, rv.y)).mul(1.2));
+    const kurt = vec3(...D.barwaKurtyny).mul(D.mocKurtyny).mul(brzeg).mul(smugi).mul(bieg).mul(pion);
+    const linia = vec3(...D.barwaLinii).mul(D.mocLinii).mul(float(1.0).sub(smoothstep(0.0, 0.025, rv.y))).mul(brzeg);
+    return kurt.add(linia).mul(moc).mul(sin(T.mul(23.0).add(dane.y.mul(3.1))).mul(0.08).add(0.92));
+  })();
+  m.opacityNode = float(1.0);
+  return m;
+}
+
+function materialPlacow(U, uCzas) {
+  const A = attribute('iPA', 'vec4'), B = attribute('iPB', 'vec4');
+  const m = new THREE.MeshStandardNodeMaterial({ polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  m.name = 'budowa: place budowy';
+  const D = DRUKARKI;
+  m.positionNode = Fn(() => {
+    const q = positionGeometry.xy.mul(B.xy);
+    normalLocal.assign(vec3(0.0, 0.0, 1.0));
+    return vec3(q.x.mul(A.z).sub(q.y.mul(A.w)).add(A.x), q.x.mul(A.w).add(q.y.mul(A.z)).add(A.y), D.zPlacu).mul(step(0.01, B.x));
+  })();
+  const lp = varying(positionGeometry.xy.mul(B.xy), 'vPlLok');
+  const pol = varying(B, 'vPlB').setInterpolation('flat');
+  // pochodne przed czymkolwiek (pułapka 15)
+  const fw = max(fwidth(lp.x), fwidth(lp.y)).toVar('plFw');
+  // zwykła funkcja JS składająca węzły (wołana w obu Fn — kompilator scala powtórzenia)
+  const W = () => {
+    const hw = pol.x, hl = pol.y, druk = pol.z, z = pol.w, T = uCzas;
+    const e = min(hw.sub(abs(lp.x)), hl.sub(abs(lp.y))).toVar();
+    const pas = float(1.0).sub(smoothstep(D.obrysPlacu - 0.1, D.obrysPlacu + 0.1, e)).toVar();
+    const paski = step(0.5, fract(lp.x.add(lp.y).div(2.2).sub(druk.mul(T).mul(0.35))));
+    // beton z siatką co 5 m (linie wygładzone fwidth) i szum plam z haszu
+    const gx = fract(lp.x.div(5.0)), gy = fract(lp.y.div(5.0));
+    const d5 = min(min(gx, float(1.0).sub(gx)), min(gy, float(1.0).sub(gy))).mul(5.0);
+    const siatka = float(1.0).sub(smoothstep(0.04, max(float(0.08), fw.mul(1.5)), d5)).mul(float(1.0).sub(smoothstep(0.3, 1.2, fw)));
+    const beton = vec3(0.30, 0.295, 0.285).mul(float(1.0).sub(siatka.mul(0.25)));
+    // znacznik celu w środku: okrąg i krzyż farbą bursztyn
+    const R = min(hw, hl).mul(0.32), rr = length(lp);
+    const sz = max(float(0.22), fw.mul(1.2));
+    const okrag = float(1.0).sub(smoothstep(sz, sz.mul(2.0), abs(rr.sub(R))));
+    const krzyz = float(1.0).sub(smoothstep(sz, sz.mul(2.0), min(abs(lp.x), abs(lp.y)))).mul(step(rr, R.mul(1.25)));
+    // z daleka (piksel > ~0,4 m) znacznik gaśnie — kilkadziesiąt żółtych krążków nie przykrywa strefy
+    const farba = max(okrag, krzyz).mul(float(1.0).sub(smoothstep(0.25, 0.6, fw)));
+    const narozeM = step(hw.sub(D.naroze), abs(lp.x)).mul(step(hl.sub(D.naroze), abs(lp.y)));
+    const bursztyn = vec3(0.50, 0.32, 0.03);
+    let alb = mix(beton, bursztyn.mul(0.85), farba.mul(0.9));
+    alb = mix(alb, mix(vec3(0.03, 0.03, 0.032), bursztyn, paski), pas);
+    alb = mix(alb, vec3(0.08, 0.08, 0.085), narozeM);
+    // lampy na narożach (puls z ziarna działki), nocą mocniej; w druku pasy obrysu lekko świecą nocą
+    const lampa = narozeM.mul(step(length(vec2(hw.sub(abs(lp.x)), hl.sub(abs(lp.y)))), 1.0));
+    const puls = sin(T.mul(3.0).add(z.mul(6.28))).mul(0.35).add(0.65);
+    const em = vec3(1.0, 0.55, 0.12).mul(lampa).mul(puls).mul(mix(float(0.8), float(3.2), U.uNoc))
+      .add(bursztyn.mul(pas).mul(paski).mul(druk).mul(U.uNoc).mul(0.5));
+    return { alb, em };
+  };
+  m.colorNode = Fn(() => W().alb)();
+  m.emissiveNode = Fn(() => W().em)();
+  m.roughnessNode = float(0.85);
+  m.metalnessNode = float(0.0);
+  return m;
+}
+
+
+// ------------------------------------------------------------------------------------------------ obraz
+
+/**
+ * Drukarki, kurtyny, place i doki. `U` — uniformy strony (`uNoc`), `cytadela` — { x, y } (doki). Zwraca { grupa, klatka(W, tS,
+ * dt), ustawPlace(lista), pokaz(b), wymusInstancje() → przywróć, stats() }.
+ */
+export function utworzDrukarki({ U, n = WZROST.drukarki, cytadela = { x: 0, y: 0 } }) {
+  const grupa = new THREE.Group();
+  grupa.name = 'budowa: drukarki, place budowy i doki';
+  const uCzas = uniform(0);
+  const geoD = geometriaDrukarki();
+  const pD = partia(geoD, Math.max(2, n), 12, ['iDA', 'iDB', 'iDC'], materialDrukarek(U, uCzas), 'budowa: drukarki (suwnice)');
+  // kurtyna: wstęga (bok −1…1, wysokość 0…1)
+  const geoW = new THREE.BufferGeometry();
+  geoW.setAttribute('rog', new THREE.Float32BufferAttribute([-1, 0, 1, 0, 1, 1, -1, 1], 2));
+  geoW.setAttribute('position', new THREE.Float32BufferAttribute(new Array(12).fill(0), 3));
+  geoW.setIndex([0, 1, 2, 0, 2, 3]);
+  const pW = partia(geoW, Math.max(2, n), 8, ['iWA', 'iWB'], materialKurtyn(uCzas), 'budowa: kurtyny druku');
+  const geoP = new THREE.BufferGeometry();
+  geoP.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
+  geoP.setAttribute('normal', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1], 3));
+  geoP.setIndex([0, 1, 2, 0, 2, 3]);
+  const pP = partia(geoP, 64, 8, ['iPA', 'iPB'], materialPlacow(U, uCzas), 'budowa: place budowy');
+  pP.mesh.receiveShadow = true;
+  const doki = new THREE.Mesh(geometriaDokow(), materialDokow(U, uCzas));
+  doki.name = 'budowa: doki drukarek';
+  doki.position.set(cytadela.x, cytadela.y, 0);
+  doki.updateMatrixWorld();
+  grupa.add(pP.mesh, doki, pD.mesh, pW.mesh);
+  const trojD = geoD.getAttribute('position').count / 3, trojDok = doki.geometry.getAttribute('position').count / 3;
+
+  // wygładzony kurs w locie, pochylenie i przechył drukarek (obraz — z położeń logiki w chwilach t − h, t, t + h)
+  const gl = Array.from({ length: n }, () => ({ kurs: NaN, poch: 0, przech: 0 }));
+  const p0 = [0, 0, 0], p1 = [0, 0, 0], p2 = [0, 0, 0];
+  const H = 0.15;
+  let widac = true;
+
+  /** Klatka: drukarki i kurtyny ze stanu wzrostu `W` w chwili `W.czas`; `tS` — czas ściany [s] (światła), `dt` — klatki. */
+  function klatka(W, tS, dt) {
+    uCzas.value = tS;
+    if (!W || !widac) { if (pD.n) wyslij(pD, 0); if (pW.n) wyslij(pW, 0); return; }
+    const t = W.czas, a = Math.min(1, dt * 6);
+    let k = 0, w = 0;
+    const dD = pD.dane, dW = pW.dane;
+    for (const d of W.drukarki) {
+      if (k >= pD.cap) break;
+      pozycjaDrukarki(W, d, t, p1);
+      const G = gl[d.id] || (gl[d.id] = { kurs: NaN, poch: 0, przech: 0 });
+      const S = rozpietoscDrukarki(W, d, t);
+      let kurs = G.kurs, poch = 0, przech = 0;
+      if (S) kurs = S.kurs;                                     // nad działką: oś jazdy suwnicy (belka w poprzek budowli)
+      else if (d.stan === 'dok') kurs = Math.atan2(p1[1] - W.cytadela.y, p1[0] - W.cytadela.x) + Math.PI / 2;
+      else {
+        pozycjaDrukarki(W, d, t - H, p0); pozycjaDrukarki(W, d, t + H, p2);
+        const vx = (p2[0] - p0[0]) / (2 * H), vy = (p2[1] - p0[1]) / (2 * H), v = Math.sqrt(vx * vx + vy * vy);
+        if (v > 0.5) kurs = Math.atan2(vy, vx);
+        // przyspieszenie: wzdłuż kursu → pochylenie, w bok → przechył w zakręt
+        const ax = (p2[0] - 2 * p1[0] + p0[0]) / (H * H), ay = (p2[1] - 2 * p1[1] + p0[1]) / (H * H);
+        const c = Math.cos(Number.isFinite(kurs) ? kurs : 0), s = Math.sin(Number.isFinite(kurs) ? kurs : 0);
+        poch = Math.max(-0.3, Math.min(0.3, (ax * c + ay * s) * 0.012));
+        przech = Math.max(-0.4, Math.min(0.4, (-ax * s + ay * c) * -0.012));
+      }
+      if (!Number.isFinite(G.kurs)) G.kurs = Number.isFinite(kurs) ? kurs : 0;
+      else if (Number.isFinite(kurs)) { let dk = kurs - G.kurs; dk -= Math.round(dk / (2 * Math.PI)) * 2 * Math.PI; G.kurs += dk * (S ? Math.min(1, dt * 10) : a); }
+      G.poch += (poch - G.poch) * a; G.przech += (przech - G.przech) * a;
+      const druk = d.stan === 'druk' && d.cel ? drukBudynku(W, d.cel.k, d.cel.i) : null;
+      const rozs = S ? Math.max(0, S.pol - DRUKARKI.zlozona) : 0;
+      const o = k * 12;
+      dD[o] = p1[0]; dD[o + 1] = p1[1]; dD[o + 2] = p1[2]; dD[o + 3] = G.kurs;
+      dD[o + 4] = G.poch; dD[o + 5] = G.przech; dD[o + 6] = druk ? 1 : 0; dD[o + 7] = d.id;
+      dD[o + 8] = d.stan === 'dok' ? 0.15 : 1; dD[o + 9] = 1; dD[o + 10] = rozs; dD[o + 11] = 0;
+      k++;
+      // kurtyna: od dyszy do linii druku (rozbiórka — linia schodzi), na szerokości belki; po rozłożeniu
+      if (druk && S && w < pW.cap && t >= d.tOrb + WZROST.suwnica.rozklad) {
+        const q = W.strefy[d.cel.k].e[d.cel.i];
+        const ow = w * 8, zg = p1[2] - DRUKARKI.dysza;
+        dW[ow] = p1[0]; dW[ow + 1] = p1[1]; dW[ow + 2] = zg; dW[ow + 3] = Math.min(zg - 0.5, druk.p * q.g[5]);
+        dW[ow + 4] = 1; dW[ow + 5] = d.id; dW[ow + 6] = S.pol - 0.6; dW[ow + 7] = G.kurs;
+        w++;
+      }
+    }
+    wyslij(pD, k);
+    wyslij(pW, w);
+  }
+
+  /** Place budowy: [{ x, y, obrot, hw, hl, druk, ziarno }] (środek, obrót, półboki [m], druk 0 / 1, ziarno 0…1). */
+  function ustawPlace(lista) {
+    if (lista.length > pP.cap) {
+      let cap = pP.cap;
+      while (cap < lista.length) cap *= 2;
+      // AGENT: bez `dispose()` starej geometrii (wspólne atrybuty bazy — jak `pojemnosc` w `budynki3D.js`)
+      const nowa = partia(geoP, cap, 8, ['iPA', 'iPB'], pP.mesh.material, pP.mesh.name);
+      pP.mesh.geometry = nowa.ig;
+      Object.assign(pP, { ig: nowa.ig, dane: nowa.dane, bufor: nowa.bufor, cap });
+    }
+    const d = pP.dane;
+    lista.forEach((p, i) => {
+      const o = i * 8;
+      d[o] = p.x; d[o + 1] = p.y; d[o + 2] = Math.cos(p.obrot); d[o + 3] = Math.sin(p.obrot);
+      d[o + 4] = p.hw; d[o + 5] = p.hl; d[o + 6] = p.druk ? 1 : 0; d[o + 7] = p.ziarno || 0;
+    });
+    wyslij(pP, widac ? lista.length : 0);
+    pP.lista = lista;
+  }
+  function pokaz(b) {
+    widac = !!b;
+    grupa.visible = widac;
+    if (!widac) { wyslij(pD, 0); wyslij(pW, 0); wyslij(pP, 0); } else if (pP.lista) wyslij(pP, pP.lista.length);
+  }
+  /** Rozgrzewka: każda partia z licznikiem ≥ 2 (rekordy daleko poza kadrem); zwraca przywrócenie. */
+  function wymusInstancje() {
+    const wid = grupa.visible;
+    grupa.visible = true;
+    for (const pa of [pD, pW, pP]) {
+      for (let k = 0; k < 2; k++) {
+        const o = k * pa.rek;
+        pa.dane.fill(0, o, o + pa.rek);
+        pa.dane[o] = 1e5 + k * 500; pa.dane[o + 1] = 1e5;
+        if (pa === pD) { pa.dane[o + 2] = 50; pa.dane[o + 9] = 1; }
+        if (pa === pW) { pa.dane[o + 2] = 40; pa.dane[o + 3] = 5; pa.dane[o + 4] = 1; pa.dane[o + 6] = 12; }
+        if (pa === pP) { pa.dane[o + 2] = 1; pa.dane[o + 4] = 20; pa.dane[o + 5] = 12; }
+      }
+      wyslij(pa, 2);
+    }
+    return () => { grupa.visible = wid; wyslij(pD, 0); wyslij(pW, 0); if (pP.lista) ustawPlace(pP.lista); else wyslij(pP, 0); };
+  }
+  const stats = () => ({ drukarki: pD.n, kurtyny: pW.n, place: pP.n, trojkatyDrukarki: trojD, trojkatyDokow: trojDok, trojkaty: pD.n * trojD + pW.n * 2 + pP.n * 2 + (grupa.visible ? trojDok : 0), rysunki: (pD.n ? 1 : 0) + (pW.n ? 1 : 0) + (pP.n ? 1 : 0) + (grupa.visible ? 1 : 0) });
+  return { grupa, klatka, ustawPlace, pokaz, wymusInstancje, stats };
+}

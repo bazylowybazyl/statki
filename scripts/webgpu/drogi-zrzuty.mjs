@@ -54,6 +54,8 @@ const KADRY = {
   'poziom1-noc': { kadr: 'poziom1', pora: 'noc' },
   'poziom2-dzien': { kadr: 'poziom2', pora: 'dzien' },
   'poziom3-dzien': { kadr: 'poziom3', pora: 'dzien' },
+  'poziom2-noc': { kadr: 'poziom2', pora: 'noc' },
+  'poziom3-noc': { kadr: 'poziom3', pora: 'noc' },
   'poziomy-dzien': { kadr: 'poziomy', pora: 'dzien' },
   'poziomy-noc': { kadr: 'poziomy', pora: 'noc' },
   // lasy (strona złożona): skraj lasu przy autostradzie wylotowej, krawędź miasta z lasem, największy park planu
@@ -178,7 +180,9 @@ async function przebieg() {
     const obraz = statystykiObrazu(png);
     const st = JSON.parse(await ev(`JSON.stringify(${HAK}.stats())`));
     const la = st.lasy ? { pasmo: st.lasy.pasmo, zoom: st.lasy.zoom, f: st.lasy.fq, instancje: st.lasy.instancje, trojkaty: st.lasy.trojkaty, rysunki: st.lasy.rysunki, komorki: st.lasy.komorki, czasy: st.lasy.czasy } : null;
-    raport.kadry[nazwa] = { plik: `${nazwa}.png`, widok, obraz, klatka: st.klatka, gpu: st.gpu ?? null, osiedla: st.osiedla?.okno ?? null, lasy: la };
+    // styl Terra Nova (`?zabudowa=tn`): budowle w kadrze i w cieniu (poziomy na egzemplarz), pamięć geometrii
+    const tn = st.terraNova ? { trojkaty: st.terraNova.obraz.trojkaty, rysunki: st.terraNova.obraz.rysunki, instancje: st.terraNova.obraz.instancje, egzemplarze: st.terraNova.obraz.egzemplarze, geometriaMb: st.terraNova.obraz.geometriaTnMb } : null;
+    raport.kadry[nazwa] = { plik: `${nazwa}.png`, widok, obraz, klatka: st.klatka, gpu: st.gpu ?? null, osiedla: st.osiedla?.okno ?? null, lasy: la, ...(tn ? { terraNova: tn } : {}) };
     console.log(`zrzut ${nazwa}: jasność ${obraz.jasnosc}, rysunki ${st.klatka.rysunki}, trójkąty ${st.klatka.trojkaty}, CPU renderu ${st.klatka.renderCpuMs} ms${st.gpu?.renderMs ? `, GPU ${st.gpu.renderMs.p50} ms` : ''}${st.osiedla ? `, instancje ${st.osiedla.okno.instancje}` : ''}${la ? `, lasy ${la.pasmo} f ${la.f}: ${la.instancje} drzew, ${la.trojkaty} tr., ${la.rysunki} rys., komórki ${la.komorki.gotowe}/${la.komorki.wOknie}` : ''}`);
     if (obraz.jednolity) throw new Blad(`kadr ${nazwa} jednolity (pusty obraz)`);
   }

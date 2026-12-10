@@ -18,7 +18,7 @@
   #panel button:hover { border-color: #ffb070; }
   #panel button.wl { border-color: #ffb070; background: #1d2633; }
   #g-poziom span { flex: 2 1 auto; align-self: center; text-align: center; color: #e6eef6; font: 11px ui-monospace, Consolas, monospace; }
-  #g-poziom.nieaktywne { opacity: .45; }
+  #g-poziom.nieaktywne, #g-czas.nieaktywne { opacity: .45; }
   #panel button:disabled { opacity: .4; cursor: default; }
   #panel button .kropka { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; vertical-align: 0; }
   #pasek { position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%); z-index: 40; max-width: 76vw; padding: 6px 12px; background: #080c12d8; border: 1px solid #b0c8d826; border-radius: 6px; text-align: center; pointer-events: none; }
@@ -30,7 +30,7 @@
   #kurtyna { position: fixed; inset: 0; z-index: 70; display: flex; align-items: center; justify-content: center; background: #0b0c0b; transition: opacity .25s ease; }
   #kurtyna div { padding: 10px 16px; background: #080c12d8; border: 1px solid #b0c8d826; border-radius: 6px; }
   #kurtyna.gotowe { opacity: 0; pointer-events: none; }
-  body.czysto #panel, body.czysto #pasek { display: none; }
+  body.czysto #panel, body.czysto #pasek, body.czysto #panel-start { display: none; }
   body.czysto #kurtyna { transition: none; }
 </style>
 </head>
@@ -74,19 +74,39 @@
     <button id="n-buldozer" title="Buldożer: usuwa odcinek drogi między skrzyżowaniami (rondo — w całości)">Buldożer</button>
     <button id="n-cofnij" title="Cofnij (Ctrl + Z)">Cofnij</button>
   </div>
+  <h3>Wzrost zabudowy</h3>
+  <div class="rzad" id="g-czas" title="Czas wzrostu: drukarki z cytadeli drukują budynki nowych stref działka po działce — pauza zatrzymuje budowę, 3× przyspiesza.">
+    <button data-predkosc="0" title="Czas: pauza — drukarki i budowa stoją">Czas: pauza</button>
+    <button data-predkosc="1" class="wl" title="Czas: 1× (czas rzeczywisty)">1×</button>
+    <button data-predkosc="3" title="Czas: 3× szybciej">3×</button>
+  </div>
+  <div class="rzad" style="margin-top:4px">
+    <button id="w-wzrost" class="wl" title="Wzrost — stopniowy: nowa strefa zaczyna od placów budowy, drukarki wylatują z cytadeli i drukują budynki od ziemi do góry, strefa zabudowuje się do poziomu 1 (niska; klasa drogi to sufit dalszego wzrostu). Od razu (dawne): zabudowa poziomu drogi stoi od razu, bez drukarek (zachowanie sprzed wzrostu).">Wzrost: stopniowy</button>
+  </div>
   <h3>Widok</h3>
+  <div class="rzad" style="margin-bottom:4px">
+    <button id="w-kamera" class="wl" title="Kamera (K): swobodna 3D — perspektywa, PPM obraca i pochyla wokół punktu gruntu, ŚPM przesuwa, kółko przybliża do kursora, Q / E obracają płynnie; gry — rzut pochylony 40°, obrót co 90°.">Kamera: swobodna 3D</button>
+  </div>
   <div class="rzad">
     <button id="w-pora" title="Dzień / noc (P)">Noc</button>
     <button id="w-cytadela" title="Kamera nad cytadelę (Home)">Cytadela</button>
+    <button id="w-orbita" title="Orbita: kamera odlatuje na orbitę planety — widać planetę i ślad miasta (drogi, budynki, nocą światła); z orbity „Wróć do budowy” — miasto w tym samym stanie." style="display:none">Orbita</button>
     <button id="w-przesun" title="Bez narzędzia: przeciąganie przesuwa widok (Esc)">Rozglądanie</button>
     <button id="w-obrot-l" title="Obróć widok o 90° przeciwnie do zegara wokół środka ekranu (Q)">↺ Obrót (Q)</button>
     <button id="w-obrot-p" title="Obróć widok o 90° zgodnie z zegarem wokół środka ekranu (E)">↻ Obrót (E)</button>
   </div>
   <div class="rzad" style="margin-top:4px">
-    <button id="w-bliska" class="wl" title="Budynki z bliska — nowe: od zbliżenia ~2,5 px/m elementy pierzei mają model z prawdziwą geometrią (attyki, neony, szyldy, daszki sklepów, anteny) i ostrzejsze tekstury; dawne: zawsze skorupa (wygląd sprzed próby). Dotyczy pierzei klas n (kamienice 4–8 pięter) i w (8–14 pięter z trzonem z ekranami), bez wież h, MEGA i wież biurowych.">Budynki z bliska: nowe</button>
+    <button id="w-bliska" class="wl" title="Budynki z bliska — nowe: od zbliżenia ~2,5 px/m elementy pierzei mają model z prawdziwą geometrią (attyki, neony, szyldy, daszki sklepów, anteny) i ostrzejsze tekstury; dawne: zawsze skorupa (wygląd sprzed próby). Dotyczy pierzei klas n (kamienice 4–8 pięter) i w (8–14 pięter z trzonem z ekranami), bez wież h, MEGA i wież biurowych; w zestawie Terra Nova — bloków (loggie z meblami, złote linie, dach z urządzeniami) i wież-żagli h.">Budynki z bliska: nowe</button>
+    <button id="w-las" class="wl" title="Las i wypełnienia — tak: wokół miasta las (bór, mieszany, liściasty: dąb, buk, brzoza, świerk, sosna, topola, krzewy, podszyt i runo) z polanami; droga, strefa, most i wykop tunelu wycinają go ze swojego rzutu (cofnięcie — las wraca); w strefach mieszkaniowych, handlowych i biurowych między budynkami trawniki, chodniki z ławkami i lampami, place zabaw, place, boiska, kąciki, rabaty i drzewa. Bez (dawne): wygląd strony sprzed lasu. Przełączenie przeładowuje stronę z tym samym miastem.">Las i wypełnienia: tak</button>
     <button id="w-bloom" title="Bloom w dzień — jak w grze: poświata od progu 0,9 (neony za dnia świecą mgiełką na cały budynek); słabszy: za dnia próg 2,0 — neony zostają, obraz ostrzejszy; noc bez zmian.">Bloom w dzień: jak w grze</button>
   </div>
+  <div class="rzad" style="margin-top:4px">
+    <button id="w-zestaw" class="wl" title="Wygląd strefy mieszkaniowej (klik — następny): Terra Nova — nowe (domyślny): budowle z naszego generatora bez tekstur, wspólny materiał, kilka wariantów na miejsce (bloki, szeregowce, pierzeja głęboka, kwartały, wieże, osiedla z mostami) i własny układ strefy; Terra Nova (wypiek): bloki z naszego generatora budynków (ciepła biel, zaokrąglone narożniki, loggie w grafitowych ramach, złote linie świecące nocą, dach z lądowiskiem i pergolą); megamiasto: dawne kamienice ze sklepami i neonami. Dotyczy pierzei klas n i w oraz wież h (w Terra Novie — wieża-żagiel z kaskadą tarasów); MEGA i pozostałe strefy bez zmian.">Mieszkaniowa: Terra Nova — nowe</button>
+    <button id="w-zestaw-handel" class="wl" title="Wygląd strefy handlowej (klik — następny): Terra Nova — handel (domyślny): rząd sklepików i bloki handlowe przy ulicy (budowle z naszego generatora), w środku pawilony barów, supermarkety, galerie, wieże i centra handlowe (do czasu budowli z generatora — bryły zastępcze) — ruchome ekrany reklam, neony, szyldy z piktogramami i oświetlone witryny z wnętrzem; dawne bryły: kwartały z witrynami i halą, kamienice z ekranami. Poziom MEGA bez zmian.">Handlowa: Terra Nova — handel</button>
+    <button id="w-zestaw-przemysl" class="wl" title="Wygląd strefy przemysłowej (klik — następny): Terra Nova — fabryki (domyślny): fabryki z naszego generatora frontem do drogi — dojazd: zakłady produkcyjne, warsztaty i odlewnie; ulica: huta z małymi fabrykami; aleja i arteria: wielki kombinat z hutą i małymi; pracują: żar pieców, para z kominów i chłodni, migające lampy ostrzegawcze, taśmociągi, nocą świecące hale i plamy światła na placach; dawne place: place składowe z hangarami i dźwigami (jak przed fabrykami).">Przemysłowa: Terra Nova — fabryki</button>
+  </div>
 </div>
+<div id="panel-start" style="position:fixed;right:10px;top:10px;z-index:41"><button id="w-start" title="Start strony — z orbity (domyślny): planeta z generatora, wybór miejsca, lądowanie cytadeli i budowa na terenie miejsca; od razu (dawne): płaski poligon z cytadelą, jak przed planetą. Przełączenie przeładowuje stronę (miasto zaczyna się od nowa)." style="background:#10161f;color:#dde4ea;border:1px solid #2c3d4d;border-radius:4px;padding:5px 8px;font:inherit;cursor:pointer">Start</button></div>
 <div id="pasek"><div class="podpowiedz" id="podpowiedz"></div><div class="stan" id="stan"></div></div>
 <div id="dlugosc"></div>
 <div id="errors"></div>

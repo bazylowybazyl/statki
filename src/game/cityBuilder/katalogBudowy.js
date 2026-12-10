@@ -142,6 +142,213 @@ export const MODELE_Z_BLISKA = z(Object.fromEntries(
 ));
 
 /**
+ * ZESTAWY OBRAZU STREF (2026-12-08, zlecenie użytkownika „przenosimy do dema, zobaczmy jak prezentują się w grze”): typ
+ * strefy → zestaw → podmiana elementu pierzei na model zestawu (ten sam rzut, front i zasięg `luk` — logika zabudowy
+ * dalej stawia elementy `lz-pz-…`, zmienia się tylko obraz). `null` — elementy katalogu bez podmiany. `bliska` — modele
+ * „z bliska” zestawu (jak `MODELE_Z_BLISKA`). Pierwszy zestaw na liście jest domyślny.
+ *  - mieszkaniowa `terranova` — bloki Terra Novy z WŁASNEGO generatora budynków (`.tmp/blender/generator-budynkow`, przepis
+ *    `terranova`; wypiek `.tmp/blender/miasto-tn/`): klasy n i w, wszystkie długości; klasa h (32 / 44 / 60 m) — wieża-żagiel
+ *    (`terranova-zagiel`, głębokość 18 m jak blok; wieża na podium i dwie wieże z mostami mają 30–32 m głębokości i w rzucie
+ *    elementu h, 24 m, się nie mieszczą); MEGA bez podmiany;
+ *  - mieszkaniowa `megamiasto` — dawne kamienice kupionego generatora (`lz-pz-…`).
+ */
+const ELEMENTY_TN = z(Object.fromEntries([
+  ...['n', 'w'].flatMap((k) => [24, 32, 44, 60, 80].map((L) => [`lz-pz-${L}-${k}`, `tn-pz-${L}-${k}`])),
+  ...[32, 44, 60].map((L) => [`lz-pz-${L}-h`, `tn-pz-${L}-h`])
+]));
+/**
+ * Zestaw `terranova-nowe` (umowa `tn-1`, 2026-12-08): budowle z generatora BEZ tekstur — siatka z danymi w wierzchołkach i jeden
+ * wspólny materiał strony (`dema/budowa-miasta/materialTn.js`), pliki `dema/budynki-miasta/tn2/<nazwa>.glb|json` (węzły `lod0`
+ * / `lod1`; eksport `.tmp/blender/miasto-tn/eksport_zestaw.sh`). Na miejsce elementu (klocek) — LISTA wariantów (ziarna
+ * i odmiany typów generatora, ten sam rzut; eksporter odrzuca budowlę, która z niego wystaje); wybór — `wariantBudynku`:
+ *  - pierzeja `lz-pz-<L>-<n|w>` → bloki `tn-pz-…` (ziarna 1–3 i trzy odmiany typów przy ulicy — po kolei z `ODMIANY_TN2`),
+ *    klasa h → żagle `tn-zg-<L>-h`;
+ *  - szeregowce i pierzeja głęboka (`PIERZEJE_TN`), elementy głębokie (`GLEBOKIE_TN`) → budowle swojego typu.
+ */
+export const ODMIANY_TN2 = z(['tarasowy', 'narozny', 'brama', 'cofniety', 'skrzydla']);
+/** Warianty bloku na miejscu `lz-pz-<L>-<k>`: ziarna 1–3 i trzy odmiany (miejsce i → odmiany i, i + 1, i + 2 z listy). */
+const wariantyPz = (L, k) => {
+  const i = [24, 32, 44, 60, 80].indexOf(L) * 2 + (k === 'w' ? 1 : 0);
+  return z([1, 2, 3].map((n) => `tn-pz-${L}-${k}-z${n}`).concat([0, 1, 2].map((j) => `tn-pz-${L}-${k}-${ODMIANY_TN2[(i + j) % 5]}-z1`)));
+};
+const zakres = (n) => Array.from({ length: n }, (_, i) => i + 1);
+/** Elementy głębokie [m] (kontrakt tn-1, § 6; tabela typów generatora): rzut zajęty dl × gl = k komórek − 0,3, wysokość
+ *  `h` — najwyższa z wariantów (granica kamery, bryła zastępcza), `modele` — nazwa budowli bez ziarna, `ziarna`. */
+const gleboki = (klocek, typ, dl, gl, h, klasa, model, ziarna) => z({ klocek, typ, dl, gl, h, klasa, model, ziarna });
+export const GLEBOKIE_TN = z({
+  'tn-kw-104-n': gleboki('tn-kw-104-n', 'kw', 103.7, 103.7, 37, 'n', 'tn-kw-104x104-n', 2),
+  'tn-kw-78-n': gleboki('tn-kw-78-n', 'kw', 77.7, 77.7, 36, 'n', 'tn-kw-78x78-n', 2),
+  'tn-kw-78-w': gleboki('tn-kw-78-w', 'kw', 77.7, 77.7, 55, 'w', 'tn-kw-78x78-w', 2),
+  'tn-wp-52-h': gleboki('tn-wp-52-h', 'wp', 51.7, 51.7, 95, 'h', 'tn-wp-52x52-h', 3),
+  'tn-dw-78x52-h': gleboki('tn-dw-78x52-h', 'dw', 77.7, 51.7, 92, 'h', 'tn-dw-78x52-h', 3),
+  'tn-os-104-w': gleboki('tn-os-104-w', 'os', 103.7, 103.7, 83, 'w', 'tn-os-104x104-w', 2),
+  'tn-os-104-h': gleboki('tn-os-104-h', 'os', 103.7, 103.7, 80, 'h', 'tn-os-104x104-h', 2),
+  'tn-os-104x78-w': gleboki('tn-os-104x78-w', 'os', 103.7, 77.7, 65, 'w', 'tn-os-104x78-w', 1),
+  'tn-os-104x78-h': gleboki('tn-os-104x78-h', 'os', 103.7, 77.7, 67, 'h', 'tn-os-104x78-h', 1)
+});
+/**
+ * Elementy rzędów Terra Novy poza katalogiem `lz-pz` (zabudowa łukami jak `pz`): SZEREGOWCE klasy d (decyzja 2026-12-08) —
+ * rzut (L + 5,2) × 23,2, front −11,6; PIERZEJA GŁĘBOKA `pg` (budynek L × 49,5 m: U / L / dwa skrzydła z mostem) — rzut
+ * (L + 5,2) × 54,4 (dwa rzędy 23,2 + pas 8), front −27,2, klasy rzędu `gn` / `gw` (stawiana tylko w rzędzie programu `pg`).
+ */
+export const PIERZEJE_TN = z([
+  ...[24, 32, 44].map((L) => pz(`tn-sz-${L}-d`, 'd', L + 5.2, 23.2, -11.6, -(L + 5.2) / 2, (L + 5.2) / 2, 14)),
+  ...['n', 'w'].flatMap((k) => [32, 44, 60].map((L) => pz(`tn-pg-${L}-${k}`, `g${k}`, +(L + 5.2).toFixed(1), 54.4, -27.2, -(L + 5.2) / 2, (L + 5.2) / 2, k === 'n' ? 34 : 51)))
+]);
+const ELEMENTY_TN2 = z(Object.fromEntries([
+  ...['n', 'w'].flatMap((k) => [24, 32, 44, 60, 80].map((L) => [`lz-pz-${L}-${k}`, wariantyPz(L, k)])),
+  ...[32, 44, 60].map((L) => [`lz-pz-${L}-h`, z([1, 2].map((n) => `tn-zg-${L}-h-z${n}`))]),
+  ...[24, 32, 44].map((L) => [`tn-sz-${L}-d`, z(zakres(4).map((n) => `tn-sz-${L}-d-z${n}`))]),
+  ...['n', 'w'].flatMap((k) => [32, 44, 60].map((L) => [`tn-pg-${L}-${k}`, z([1, 2].map((n) => `tn-pg-${L}-${k}-z${n}`))])),
+  ...Object.values(GLEBOKIE_TN).map((e) => [e.klocek, z(zakres(e.ziarna).map((n) => `${e.model}-z${n}`))])
+]));
+/**
+ * HANDEL TERRA NOVY (umowa tn-1, § 9c; zlecenie użytkownika „domodelowac strefę komercyjną Terra Novy, z ruchomymi neonami
+ * reklamami, bary kluby sklepy supermarkety”): rząd przy ulicy — bloki handlowe `hz` na miejscach `lz-pz-<L>-<n|w>`
+ * (odmiany handlowy, rozrywkowy, dom towarowy od 44 m) i rząd sklepików `hs` (klasa d, rzut jak `pz`); środek strefy —
+ * pawilony `hp`, supermarket `hm`, galeria `hg`, wieża z galerią w podium `hw`, centrum handlowe `hc` (jak osiedle).
+ * Do czasu budowli z generatora (etapy H1–H3) — bryły zastępcze strony z handlem (witryny, szyldy, neony, ekrany).
+ */
+export const PIERZEJE_HANDLU_TN = z([24, 32, 44].map((L) => pz(`tn-hs-${L}-d`, 'd', L + 5.2, 23.2, -11.6, -(L + 5.2) / 2, (L + 5.2) / 2, 14)));
+export const GLEBOKIE_HANDLU_TN = z({
+  'tn-hp-26': gleboki('tn-hp-26', 'hp', 25.7, 25.7, 17, 'd', 'tn-hp-26x26-d', 3),
+  'tn-hp-52x26': gleboki('tn-hp-52x26', 'hp', 51.7, 25.7, 17, 'd', 'tn-hp-52x26-d', 2),
+  'tn-hm-78x52': gleboki('tn-hm-78x52', 'hm', 77.7, 51.7, 16, 'd', 'tn-hm-78x52-d', 2),
+  // wieża z galerią i jej odmiana — wieża klubów (`terranova-wieza-handel-kluby`, dopisek umowy 2026-12-08)
+  'tn-hw-52': z({ ...gleboki('tn-hw-52', 'hw', 51.7, 51.7, 90, 'h', 'tn-hw-52x52-h', 2), odmiany: z(['kluby']) }),
+  // galeria (H3): dwa bloki biur nad podium, pasaż pod szklanym sklepieniem; wysokość z eksportu (54–56 m)
+  'tn-hg-104x78': gleboki('tn-hg-104x78', 'hg', 103.7, 77.7, 56, 'n', 'tn-hg-104x78-n', 3),
+  // centrum handlowe (H3): 2–4 budowle wokół placu, układ z ziarna (grono / U / L / para); klasa w — 34–69 m, klasa h
+  // (bloki od 9 kondygnacji, wieża 17–20) — 83–91 m
+  'tn-hc-104': gleboki('tn-hc-104', 'hc', 103.7, 103.7, 69, 'w', 'tn-hc-104x104-w', 5),
+  'tn-hc-104-h': gleboki('tn-hc-104-h', 'hc', 103.7, 103.7, 91, 'h', 'tn-hc-104x104-h', 3)
+});
+/** Bloki handlowe `hz` jako bryły zastępcze miejsc `lz-pz` (dopóki w spisie nie ma budowli zestawu handlowego). */
+export const BLOKI_HANDLU_TN = z(['n', 'w'].flatMap((k) => [24, 32, 44, 60, 80].map((L) => z({ klocek: `tn-hz-${L}-${k}`, typ: 'hz', dl: L + 5.2, gl: 23.2, h: k === 'n' ? 42 : 59 }))));
+const ELEMENTY_HANDLU = z(Object.fromEntries([
+  ...['n', 'w'].flatMap((k) => [24, 32, 44, 60, 80].map((L) => [`lz-pz-${L}-${k}`,
+    z([`tn-hz-${L}-${k}-z1`, `tn-hz-${L}-${k}-z2`, `tn-hz-${L}-${k}-rozrywkowy-z1`, ...(L >= 44 ? [`tn-hz-${L}-${k}-dom-towarowy-z1`] : [])])])),
+  ...[24, 32, 44].map((L) => [`tn-hs-${L}-d`, z(zakres(3).map((n) => `tn-hs-${L}-d-z${n}`))]),
+  ...Object.values(GLEBOKIE_HANDLU_TN).map((e) => [e.klocek, z([...zakres(e.ziarna).map((n) => `${e.model}-z${n}`),
+    ...(e.odmiany || []).flatMap((o) => zakres(e.ziarna).map((n) => `${e.model}-${o}-z${n}`))])])
+]));
+/**
+ * Programy strefy handlowej Terra Novy (poziom → lista; z haszu klucza strefy): `wagi` / `zapasowe` — klasy rzędu przy
+ * ulicy (d — sklepiki, n / w — bloki handlowe), `srodek` — typy środka na zmianę wzdłuż osi strefy (`srodekTerraNovy`).
+ */
+const progH = (wagi, zapasowe, srodek) => z({ wagi: z(wagi), zapasowe: z(zapasowe), srodek: z(srodek) });
+export const PROGRAMY_HANDLU_TN = z({
+  1: z([progH({ d: 0.6, n: 0.4 }, ['n'], ['tn-hm-78x52', 'tn-hp-52x26', 'tn-hp-26']), progH({ d: 0.5, n: 0.5 }, ['n'], ['tn-hp-52x26', 'tn-hp-26', 'tn-hm-78x52'])]),
+  2: z([progH({ n: 0.4, w: 0.6 }, ['n'], ['tn-hg-104x78', 'tn-hm-78x52', 'tn-hp-52x26']), progH({ w: 0.7, n: 0.3 }, ['n'], ['tn-hm-78x52', 'tn-hp-26', 'tn-hg-104x78'])]),
+  3: z([progH({ w: 1 }, ['n'], ['tn-hc-104', 'tn-hw-52', 'tn-hg-104x78']), progH({ w: 1 }, ['n'], ['tn-hw-52', 'tn-hc-104-h', 'tn-hg-104x78', 'tn-hp-52x26'])])
+});
+
+/**
+ * PRZEMYSŁ TERRA NOVY (umowa tn-1, § 10; słowa użytkownika: „fabryka produkuje, ma kominy. Rozne zageszczenie i na tym sie
+ * skupmy”, „Tak, wpinaj”): fabryki z generatora (`dema/budynki-miasta/tn2/`, spis `spis-przemysl.json`). Działka = rzut
+ * zajęty (plac z murkiem należy do budowli), front −Y (bramy, biuro) od strony drogi; typy się nie gną i nie są cięte. Rzuty
+ * z komórek strefy (k × 26 m − 0,3): kombinat 6 × 6 komórek, huta 4 × 4, małe — 2 / 3 komórki frontu × 54,4 m („dwa rzędy
+ * z pasem” umowy). Miejsca katalogu (klocek → warianty): `tn-f-52x54` — pięć małych fabryk w tym samym rzucie (zakład
+ * produkcyjny, warsztaty, odlewnia — sąsiedzi różni), `tn-fz-78x54` — zakład 77,7 m, `tn-fh-104` — huta, `tn-fk-156` —
+ * kombinat. `h` — najwyższy wariant z kominem i obłokiem pary (granica kamery, bryła zastępcza), `wielkosc` — kolejność
+ * zastępowania mniejszym typem (strefa za płytka / za krótka / łuk).
+ */
+const fabryka = (klocek, typ, dl, gl, h, klasa, modele, wielkosc) => z({ klocek, typ, dl, gl, h, klasa, modele: z(modele), wielkosc, fabryka: true });
+export const GLEBOKIE_PRZEMYSLU_TN = z({
+  'tn-fk-156': fabryka('tn-fk-156', 'fk', 155.7, 155.7, 109, 'w', zakres(3).map((n) => `tn-fk-156x156-w-z${n}`), 4),
+  'tn-fh-104': fabryka('tn-fh-104', 'fh', 103.7, 103.7, 73, 'n', zakres(3).map((n) => `tn-fh-104x104-n-z${n}`), 3),
+  'tn-fz-78x54': fabryka('tn-fz-78x54', 'fz', 77.7, 54.4, 57, 'd', zakres(3).map((n) => `tn-fz-78x54-d-z${n}`), 2),
+  'tn-f-52x54': fabryka('tn-f-52x54', 'fz', 51.7, 54.4, 69, 'd',
+    ['tn-fz-52x54-d-z1', 'tn-fw-52x54-d-z1', 'tn-fo-52x54-d-z1', 'tn-fw-52x54-d-z2', 'tn-fo-52x54-d-z2'], 1)
+});
+const ELEMENTY_PRZEMYSLU = z(Object.fromEntries(Object.values(GLEBOKIE_PRZEMYSLU_TN).map((e) => [e.klocek, e.modele])));
+/**
+ * Programy strefy przemysłowej Terra Novy (poziom → lista; strefa bierze jeden z haszu klucza): `front` — kolejka typów
+ * wzdłuż drogi NA ZMIANĘ (typ, który się nie mieści — następny mniejszy), `tyl` — typy dopełnienia za rzędem frontowym
+ * (największe najpierw). Zagęszczenie z poziomu (decyzja użytkownika: „Rozne zageszczenie”): 1 dojazd — małe fabryki,
+ * 2 ulica — huta z małymi, 3–4 aleja i arteria — kombinat z hutą i małymi.
+ */
+const progP = (front, tyl) => z({ front: z(front), tyl: z(tyl) });
+export const PROGRAMY_PRZEMYSLU_TN = z({
+  1: z([progP(['tn-fz-78x54', 'tn-f-52x54', 'tn-f-52x54'], ['tn-fz-78x54', 'tn-f-52x54']), progP(['tn-f-52x54', 'tn-fz-78x54'], ['tn-f-52x54'])]),
+  2: z([progP(['tn-fh-104', 'tn-fz-78x54', 'tn-f-52x54'], ['tn-fz-78x54', 'tn-f-52x54']), progP(['tn-fh-104', 'tn-f-52x54', 'tn-fh-104', 'tn-fz-78x54'], ['tn-f-52x54'])]),
+  3: z([progP(['tn-fk-156', 'tn-fh-104', 'tn-fz-78x54'], ['tn-fh-104', 'tn-f-52x54']), progP(['tn-fk-156', 'tn-f-52x54', 'tn-fh-104'], ['tn-fz-78x54', 'tn-f-52x54'])]),
+  4: z([progP(['tn-fk-156', 'tn-fk-156', 'tn-fh-104'], ['tn-fh-104', 'tn-f-52x54']), progP(['tn-fk-156', 'tn-fh-104'], ['tn-fh-104', 'tn-fz-78x54'])])
+});
+
+// domyślny (pierwszy) — mieszkaniowa: „Terra Nova — nowe” (decyzja sesji prowadzącej 2026-12-08, gdy typy głębokie są
+// prawdziwe; wypiekany zestaw i megamiasto pod przyciskiem); handlowa: „Terra Nova — handel” (od budowli H1 z generatora,
+// decyzja sesji prowadzącej; dawne bryły pod przyciskiem). `styl` — styl zabudowy strefy, który zestaw włącza (własny układ strefy, `STYLE_ZABUDOWY`);
+// `zastepcze` — klocek → bryła zastępcza, gdy żadnego wariantu nie ma w spisie budowli.
+export const ZESTAWY_STREF = z({
+  mieszkaniowa: z({
+    'terranova-nowe': z({ nazwa: 'Terra Nova — nowe', umowa: 'tn-1', elementy: ELEMENTY_TN2, bliska: null, styl: 'terranova-nowe' }),
+    terranova: z({ nazwa: 'Terra Nova', elementy: ELEMENTY_TN, bliska: z(Object.fromEntries(Object.values(ELEMENTY_TN).map((n) => [n, `${n}-b`]))) }),
+    megamiasto: z({ nazwa: 'megamiasto', elementy: null, bliska: null })
+  }),
+  handlowa: z({
+    'terranova-handel': z({ nazwa: 'Terra Nova — handel', umowa: 'tn-1', elementy: ELEMENTY_HANDLU, bliska: null, styl: 'terranova-handel',
+      zastepcze: z(Object.fromEntries(BLOKI_HANDLU_TN.map((e) => [e.klocek.replace('tn-hz-', 'lz-pz-'), e.klocek]))) }),
+    dawne: z({ nazwa: 'dawne bryły', elementy: null, bliska: null })
+  }),
+  // przemysłowa: „Terra Nova — fabryki” (umowa § 10, decyzja użytkownika „Tak, wpinaj”); dawne place składowe z hangarami
+  // (kwartały „złom”) pod przyciskiem — ta sama ścieżka kodu co przed fabrykami
+  przemyslowa: z({
+    'terranova-przemysl': z({ nazwa: 'Terra Nova — fabryki', umowa: 'tn-1', elementy: ELEMENTY_PRZEMYSLU, bliska: null, styl: 'terranova-przemysl' }),
+    dawne: z({ nazwa: 'dawne place', elementy: null, bliska: null })
+  })
+});
+/** Styl zabudowy nowego miasta strony: z domyślnego zestawu typu strefy (zestaw tn-1 ma własny układ strefy). */
+export const ZABUDOWA_DOMYSLNA = z(Object.fromEntries(Object.entries(ZESTAWY_STREF).flatMap(([t, zt]) => {
+  const z0 = zt[Object.keys(zt)[0]];
+  return z0.styl ? [[t, z0.styl]] : [];
+})));
+
+/**
+ * STYL ZABUDOWY STREFY (stan miasta `stan.zabudowa`, polecenie `{ typ: 'zabudowa', strefa, styl }`): `terranova-nowe` —
+ * strefa mieszkaniowa Terra Novy (kontrakt tn-1, § 6): poziom 1 — szeregowce (`PIERZEJE_TN`, klasa d) i niskie bloki;
+ * poziomy 2–3 — rząd frontowy (bloki przy ulicy albo pierzeja głęboka `pg`), w środku strefy ELEMENTY GŁĘBOKIE
+ * (`GLEBOKIE_TN`) — program z haszu strefy (`PROGRAMY_TN`); strefa za płytka na elementy głębokie — rzędy jak w dawnym
+ * układzie (z rzędem `pg` na froncie, gdy program go ma). Poziom 4 (MEGA) — bez zmian.
+ */
+export const STYLE_ZABUDOWY = z({ mieszkaniowa: z(['terranova-nowe']), handlowa: z(['terranova-handel']), przemyslowa: z(['terranova-przemysl']) });
+/**
+ * Programy strefy (poziom → lista; strefa bierze jeden z haszu swojego klucza): `rzad` — rząd frontowy: 'pz' (bloki przy
+ * ulicy, klasy poziomu) albo 'pg' (pierzeja głęboka, końce biegu domykają bloki), `srodek` — elementy głębokie w środku
+ * strefy NA ZMIANĘ wzdłuż osi strefy (`srodekTerraNovy` w `zabudowaBudowy.js`; potem dopełnienie luk). Kwartał 98,8 m
+ * tylko klasy n (klasa w nie mieści się w budżecie trójkątów — decyzja sesji prowadzącej 2026-12-08).
+ */
+const prog = (rzad, srodek) => z({ rzad, srodek: z(srodek) });
+export const PROGRAMY_TN = z({
+  2: z([prog('pz', ['tn-kw-104-n', 'tn-os-104x78-w', 'tn-kw-78-n']), prog('pz', ['tn-os-104x78-w', 'tn-kw-78-n']), prog('pg', ['tn-kw-78-n', 'tn-os-104x78-w', 'tn-kw-78-w']),
+    prog('pz', ['tn-kw-78-w', 'tn-os-104x78-w'])]),
+  3: z([prog('pz', ['tn-os-104-h', 'tn-wp-52-h', 'tn-dw-78x52-h']), prog('pz', ['tn-dw-78x52-h', 'tn-os-104x78-h', 'tn-wp-52-h']), prog('pg', ['tn-os-104x78-h', 'tn-wp-52-h']),
+    prog('pz', ['tn-os-104-w', 'tn-kw-78-w', 'tn-wp-52-h'])])
+});
+/** Wagi klas rzędu pierzei głębokiej wg poziomu i klasy zapasowe (końce biegu, gdzie `pg` się nie mieści — bloki). */
+export const RZAD_PG = z({ 2: z({ wagi: z({ gn: 0.6, gw: 0.4 }), zapasowe: z(['n', 'w']) }), 3: z({ wagi: z({ gw: 1 }), zapasowe: z(['w']) }) });
+
+/** Hasz 32-bitowy napisu i dwóch liczb (bez Math.random). */
+function haszW(s, a = 0) {
+  let h = 2166136261 ^ (a | 0);
+  for (let k = 0; k < s.length; k++) { h ^= s.charCodeAt(k); h = Math.imul(h, 16777619); }
+  h ^= h >>> 15; h = Math.imul(h, 0x2c1b3c6d); h ^= h >>> 12; h = Math.imul(h, 0x297a2d39); h ^= h >>> 15;
+  return h >>> 0;
+}
+/**
+ * WARIANT modelu budynku (0…n−1) z jego id `klucz strefy/nr` (nr = kolejność w strefie — sąsiedzi w rzędzie mają kolejne nr):
+ * powtarzalnie, a kolejne nr dostają RÓŻNE warianty przy n ≥ 2 (krok 1…n−1 z haszu). Koszt O(nr).
+ */
+export function wariantBudynku(id, n) {
+  if (!(n > 1)) return 0;
+  const s = String(id), k = s.lastIndexOf('/');
+  const klucz = k >= 0 ? s.slice(0, k) : s, nr = k >= 0 ? Math.max(0, Number(s.slice(k + 1)) | 0) : 0;
+  let v = haszW(klucz, 7) % n;
+  for (let j = 1; j <= nr; j++) v = (v + 1 + (haszW(klucz, j * 2654435761) % (n - 1))) % n;
+  return v;
+}
+
+/**
  * Bryły, których brakuje (etap 1 stoi na najbliższych modelach) — czego szukać: rodzaj, front × głębokość [m], poziom.
  * Te same dane idą do notatek sesji.
  */

@@ -10,8 +10,13 @@
 /** Katalogi plików (adres strony). */
 export const KATALOG_LZ = '/dema/budynki-miasta/lz';
 export const KATALOG_CCG = '/dema/budynki-miasta/ccg';
-/** Katalog modelu z prefiksu nazwy: `lz-…` → `lz/`, reszta (`ccg-…`) → `ccg/`. */
-export const katalogModelu = (nazwa) => (String(nazwa).startsWith('lz-') ? KATALOG_LZ : KATALOG_CCG);
+/** Zestaw Terra Novy z własnego generatora budynków (`tn-pz-…`, strona budowy miasta; katalog poza gitem jak `lz/`). */
+export const KATALOG_TN = '/dema/budynki-miasta/tn';
+/** Katalog modelu z prefiksu nazwy: `lz-…` → `lz/`, `tn-…` → `tn/`, reszta (`ccg-…`) → `ccg/`. */
+export const katalogModelu = (nazwa) => {
+  const n = String(nazwa);
+  return n.startsWith('lz-') ? KATALOG_LZ : n.startsWith('tn-') ? KATALOG_TN : KATALOG_CCG;
+};
 /**
  * Rodzaje i rozmiary (oczka [u, v]) dozwolone w umowie `ccg-2`. `pierzeja` — element PIERZEI GIĘTEJ (zabudowa łukami,
  * `src/game/cityPlan/zabudowaLukow.js`): poza siatką oczek ([0, 0]), wpis ma `luk` { yF, xMin, xMax } i `klasa` n / w / h.

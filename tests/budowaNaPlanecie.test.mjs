@@ -1,0 +1,114 @@
+// City builder na planecie (start z orbity strony budowy): czysta logika miejsca — układ lokalny, przesunięcia po
+// stycznej, słońce w miejscu i obrót planety do pory, środek miasta na mapie terenu, pokrycie, pytanie „co jest w (x, y)”.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  ukladMiejsca, przesunKierunek, lokalneMetry, slonceWMiejscu, obrotDlaPory, obrocY, srodekMiasta, pakujPokrycie,
+  mapaWMiescie, sredniaBarwa, POKRYCIE, cssPoTonach
+} from '../dema/budowa-miasta/miejscePlanety.js';
+import { uvToDir, dirToUv } from '../src/3d/planetGen/planetGenPlace.js';
+
+const blisko = (a, b, eps, msg) => assert.ok(Math.abs(a - b) <= eps, `${msg}: ${a} ≠ ${b}`);
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+
+test('układ lokalny: ortonormalny, wschód = rosnące u mapy planety, północ = rosnące v', () => {
+  for (const [u, v] of [[0.3, 0.6], [0.81, 0.22], [0.05, 0.5]]) {
+    const d = uvToDir(u, v);
+    const { gora, wschod, polnoc } = ukladMiejsca(d);
+    for (const [a, b] of [[gora, wschod], [gora, polnoc], [wschod, polnoc]]) blisko(dot(a, b), 0, 1e-12, 'prostopadłe');
+    for (const w of [gora, wschod, polnoc]) blisko(dot(w, w), 1, 1e-12, 'jednostkowe');
+    const pe = dirToUv(przesunKierunek(d, 20000, 0, 5675)), pn = dirToUv(przesunKierunek(d, 0, 20000, 5675));
+    assert.ok(pe.u > u && Math.abs(pe.v - v) < 1e-5, 'wschód → u rośnie (v — tylko krzywizna stycznej)');
+    assert.ok(pn.v > v, 'północ → v rośnie');
+  }
+});
+
+test('przesunięcie po stycznej wraca w metrach lokalnych', () => {
+  const d = uvToDir(0.42, 0.37);
+  const [e, n] = lokalneMetry(d, przesunKierunek(d, 3500, -1200, 5675), 5675);
+  blisko(e, 3500, 1e-6, 'wschód');
+  blisko(n, -1200, 1e-6, 'północ');
+});
+
+test('obrót planety daje zadaną wysokość słońca w miejscu (słońce w +X)', () => {
+  for (const [u, v] of [[0.3, 0.6], [0.7, 0.35], [0.12, 0.52]]) {
+    const d = uvToDir(u, v);
+    for (const el of [34, 10, -30]) {
+      const dw = obrocY(d, obrotDlaPory(d, el));
+      blisko(slonceWMiejscu(dw, [1, 0, 0]).el, el, 1e-6, `wysokość ${el}°`);
+    }
+  }
+});
+
+test('środek miasta: suchy punkt najbliżej środka mapy, rzeka przez środek', () => {
+  const n = 256, cellM = 20, cover = new Uint8Array(n * n).fill(POKRYCIE.LAS);
+  for (let y = 0; y < n; y++) for (let x = 120; x < 136; x++) cover[y * n + x] = POKRYCIE.WODA;   // rzeka 320 m przez środek
+  const s = srodekMiasta(cover, n, cellM, { suchy: 460 });
+  assert.ok(s.suche, 'znalezione');
+  assert.ok(s.doWody >= 460, `do wody ${s.doWody}`);
+  assert.ok(s.odSrodka < 900, `od środka ${s.odSrodka}`);
+  // ten sam wynik przy ponownym liczeniu (bez losowości)
+  assert.deepEqual(srodekMiasta(cover, n, cellM, { suchy: 460 }), s);
+});
+
+test('pokrycie RGBA i pytania o punkt miasta', () => {
+  const n = 64, cellM = 25, cover = new Uint8Array(n * n).fill(POKRYCIE.LAKA), height = new Float32Array(n * n);
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { if (x < 10) cover[y * n + x] = POKRYCIE.WODA; if (x > 50) cover[y * n + x] = POKRYCIE.LAS; height[y * n + x] = x * 2; }
+  const pk = pakujPokrycie(cover, n);
+  assert.equal(pk[0], 255, 'woda w R');
+  assert.equal(pk[(5 * n + 60) * 4 + 1], 255, 'las w G');
+  const srodek = { mx: 32 * cellM, my: 32 * cellM };
+  const m = mapaWMiescie({ n, cellM, cover, height }, srodek, {});
+  const w = m.co(-30 * cellM, 0);
+  assert.equal(w.nazwa, 'woda'); assert.ok(w.woda);
+  const l = m.co(25 * cellM, 0);
+  assert.equal(l.nazwa, 'las'); assert.equal(l.las, 1);
+  const s = m.co(0, 0);
+  assert.equal(s.nazwa, 'łąka');
+  blisko(s.stok, 2 / cellM, 1e-3, 'stok z rastra wysokości');
+  assert.equal(m.co(1e6, 0).naMapie, false);
+  // las strony: polana wokół cytadeli, las z mapy dalej
+  const out = {};
+  assert.equal(m.pokrycie(0, 0, out).las, 0, 'polana przy cytadeli');
+  assert.ok(m.pokrycie(25 * cellM, 0, out).las > 0.9, 'las z mapy');
+  const sr = sredniaBarwa(new Uint8Array(n * n * 4).fill(128), cover, n, 1);
+  blisko(sr[0], 0.2158, 1e-3, 'średnia liniowa z sRGB 128');
+  assert.match(cssPoTonach([0.3, 0.36, 0.4]), /^rgb\(\d+, \d+, \d+\)$/);
+});
+
+test('barwy nieba z planety: dzień z mgiełki i lądu, noc ciemniejsza, bez danych — wartości domyślne', async () => {
+  const { koloryNiebaPlanety, barwyNieba } = await import('../dema/budowa-miasta/miejscePlanety.js');
+  const C = koloryNiebaPlanety([0.66, 0.78, 0.98], [0.3, 0.6, 1.0], [0.05, 0.07, 0.04]);
+  const C0 = koloryNiebaPlanety(undefined, undefined, null);
+  assert.deepEqual(C0, C, 'domyślne = planeta terrańska');
+  const d = barwyNieba(C, false), n = barwyNieba(C, true);
+  for (const k of ['zenit', 'horyzont', 'spod']) for (let i = 0; i < 3; i++) {
+    assert.ok(Number.isFinite(d[k][i]) && d[k][i] > 0, `${k} dzień`);
+    assert.ok(n[k][i] < d[k][i] * 0.1, `${k} noc ciemniejsza`);
+  }
+  assert.ok(d.horyzont[2] > d.horyzont[0], 'horyzont z niebieskiej mgiełki');
+});
+
+// Ścieżka startu strony (pierwszy błąd pierwszego uruchomienia, 2026-12-10: `ustawNieboPlanety` czytało `ctx.niebo.U`,
+// zanim strona wypełniła kontekst): funkcje kontrolera, które strona woła PRZED `miastoGotowe()` (rozgrzewka miasta,
+// klatki z planetą), nie sięgają po pola kontekstu ustawiane dopiero po rozgrzewce — tylko po wczesne albo z `?.`.
+test('start z orbity: funkcje wołane przed gotowością budowy nie czytają późnych pól kontekstu', async () => {
+  const { readFileSync } = await import('node:fs');
+  const src = readFileSync(new URL('../dema/budowa-miasta/startZOrbity.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+  const wczesne = new Set(['renderer', 'dpr', 'kurtyna', 'zglos', 'uwaga', 'padla']);
+  const cialo = (nazwa) => {
+    const i = Math.max(src.indexOf(`\n  function ${nazwa}(`), src.indexOf(`\n  const ${nazwa} = `));
+    assert.ok(i >= 0, `brak ${nazwa}`);
+    const j = src.indexOf('\n  }', i);
+    const k = src.indexOf(';\n', i);
+    return src.slice(i, src.slice(i, j + 4).includes('{\n') ? j + 4 : k + 1);
+  };
+  for (const f of ['ustawNieboPlanety', 'krokMgly', 'przedKlatka', 'klatkaPlanety', 'rysujPlanete', 'rysujMiasto', 'rzutujZnaki', 'odswiezPanel', 'wybierz']) {
+    const b = cialo(f);
+    for (const m of b.matchAll(/ctx\.(\w+)(\??\.)?/g)) {
+      if (wczesne.has(m[1])) continue;
+      assert.ok(m[2] === '?.' || /S\.tryb === '(zejscie|ladowanie|powrot)'|S\.wyladowano|S\.miasto/.test(b), `${f}: ctx.${m[1]} bez osłony`);
+    }
+  }
+  assert.ok(/const U = ctx\.niebo\?\.U;/.test(src), 'niebo z kontekstu tylko z ?.');
+});

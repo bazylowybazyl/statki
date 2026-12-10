@@ -422,6 +422,9 @@ export function komorkaMapy(m, kanal, x, y) {
  * i poza korytarzami odcinków (drogi, kolej, kanał — odległość od osi ≥ r odcinka). `zapas` [m] — promień pnia.
  */
 export function wolnyPien(m, x, y, zapas = 0, P = LASY) {
+  // mapa z maską zabudowy (strona budowy, `src/game/cityBuilder/lasBudowy.js`: drogi, strefy, mosty, wykopy) — pień
+  // w zajętej komórce maski odpada; mapy miasta złożonego pola `wolny` nie mają (wynik bez zmian)
+  if (m.wolny && !m.wolny(x, y, zapas)) return false;
   if (Math.sqrt(x * x + y * y) < promienObrysuZ(m.obrys, x, y) + P.odMiasta * 0.5) return false;
   if (m.brzeg.morze && m.brzeg.d - (x * m.brzeg.s[0] + y * m.brzeg.s[1]) < P.odWody + zapas) return false;
   const K = m.kratka;
