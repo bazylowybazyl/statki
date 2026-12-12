@@ -9,9 +9,14 @@ self.onmessage = (ev) => {
   const { id, opts, srodek = null } = ev.data;
   try {
     const t0 = performance.now();
-    const m = generateTerrainMap(opts);
+    const m = generateTerrainMap({ ...opts, normalneTerenu: true });
     const n = m.size;
     const pokrycie = pakujPokrycie(m.cover, n);
+    // R i G to woda i las. W wolnych kanałach materiału miasta mieści się relief, bez trzeciej mapy.
+    for (let i = 0; i < n * n; i++) {
+      pokrycie[i * 4 + 2] = m.normalXY[i * 2];
+      pokrycie[i * 4 + 3] = m.normalXY[i * 2 + 1];
+    }
     const srednia = sredniaBarwa(m.albedo, m.cover, n);
     const sm = srodek || srodekMiasta(m.cover, n, m.cellM);
     const height = m.height instanceof Float32Array ? m.height : Float32Array.from(m.height || []);

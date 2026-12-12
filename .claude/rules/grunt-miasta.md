@@ -251,6 +251,8 @@ paths:
   wzrostu (bez `stan.wzrost`, obraz bit w bit). Haki strony: `__budowa.czas`, `przewin`, `wzrost`. Liczby i dowody:
   notatka `wzrost-zabudowy.md`, arkusze `.tmp/budowa-miasta/wzrost/p3/arkusze/` i `p2/arkusze/`.
 
+- Start z orbity, lądowanie cytadeli, teren planety, światło i woda w demie budowy → reguła `budowa-planeta`.
+
 ## Decyzje użytkownika
 
 - 2026-12-03, po pierwszym złożeniu: „zbyt rzadko, oczekuje zatloczonych dzielnic i budynkow obok siebie. prawdziwe

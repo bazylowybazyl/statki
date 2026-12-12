@@ -149,7 +149,8 @@ Obowiązują w każdym obszarze — tu najczęściej psuje się grę „obok”.
 | `generator-planet` | Generator planet z ziarna (inne układy gwiezdne): rodzaje, wypiek map na GPU, materiały z hakami grafów gry, ruiny, olbrzymy na wspólnym silniku atmosfery, rzeki ze spływu wody i mozaika biomów (terran / ocean), prowincje roślinności, dno płytkiej wody, spójność między poziomami zbliżenia, pasma gór ze śniegiem, pustynie, planety z plików map, dema (niewpięty) |
 | `planeta-z-bliska` | Planeta generatora z bliska (demo, niewpięte): okna mapy pod kamerą (stos okien, lawa, erupcja, chmury z cieniem), widok orbitalny (chmury, burze, atmosfera, zorza), pogoda (wiatr, cyklony), głębokie poziomy okna, mapa terenu pod ostrzał z orbity i desant (prototyp) |
 | `plan-miasta` | Plan miasta (`src/game/cityPlan/`, niewpięty): strefy, drogi, kolej, korytarze powietrzne, działki |
-| `grunt-miasta` | Grunt i drogi miasta w 3D, strona złożona z osiedlami, gęstość |
+| `grunt-miasta` | Grunt, drogi, osiedla 3D i gęstość |
+| `budowa-planeta` | Start z orbity, teren, światło i woda |
 | `niebo` | Wypiekacz nieba, tło kosmosu |
 | `ring-halo` | Ring „Halo” (Ziemia, Mars, Jowisz w budowie — archetyp BUDOWA): świat ringów, kolizje, render |
 | `doki-portow` | Doki portów bez ringu (krzyż, okrąg, koło z wlotem): geometria, ścieżki bańki, kolizje, model |

@@ -647,7 +647,8 @@ export function materialTn(U, { giecie = true, druk = false } = {}) {
     const r = reflect(v.negate(), n).toVar();
     const wDol = smoothstep(0.0, 0.9, r.z.negate());
     const doZenitu = smoothstep(-0.02, 1.0, r.z);
-    const niebo = mix(mix(vec3(...NIEBO.horyzont), vec3(...NIEBO.dol), wDol), vec3(...NIEBO.zenit), doZenitu);
+    const A = U.nieboMiasta;
+    const niebo = mix(mix(A?.uHoryzont ?? vec3(...NIEBO.horyzont), vec3(...NIEBO.dol), wDol), A?.uZenit ?? vec3(...NIEBO.zenit), doZenitu);
     const xf = float(1.0).sub(clamp(dot(n, v), 0.0, 1.0)).toVar();
     const x2 = xf.mul(xf);
     const f0 = SZKLO_CCG.f0;
@@ -655,7 +656,10 @@ export function materialTn(U, { giecie = true, druk = false } = {}) {
     const gladkie = W_.gl.mul(float(1.0).sub(zniszcz)).mul(float(1.0).sub(uszk.mul(0.5)));
     const odbicie = min(niebo.mul(fresnel), vec3(SZKLO_CCG.maks)).mul(gladkie);
     const irr = mix(mix(vec3(...NIEBO.otoczenieSciana), vec3(...NIEBO.otoczenieGora), max(n.z, 0.0)), vec3(...NIEBO.otoczenieDol), max(n.z.negate(), 0.0));
-    const otoczenie = powierzchnia.rgb.mul(irr).mul(float(1.0).sub(gladkie.mul(0.6)));
+    // W budowie światło nieba jest już w mapie otoczenia. Zostaje słabe odbicie od otoczenia
+    // przy ziemi, zabarwione jak horyzont. Neony i linia druku mają osobną moc.
+    const wypelnienie = A ? irr.mul(A.uHoryzont).mul(0.63) : irr;
+    const otoczenie = powierzchnia.rgb.mul(wypelnienie).mul(float(1.0).sub(gladkie.mul(0.6)));
     let sw = swiatla;
     if (DR) {
       // budynek w druku: bez świateł; pas linii druku (> 1 — lekki bloom) i żar świeżej warstwy (ostatnie ~1,5 s)

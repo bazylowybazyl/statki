@@ -343,7 +343,7 @@ export function koloryNiebaPlanety(haze, halo, srednia) {
   const hz = haze || [0.66, 0.78, 0.98], ha = halo || [0.3, 0.6, 1.0];
   const s = srednia || [0.05, 0.07, 0.04];
   const zenit = [ha[0] * 0.27, ha[1] * 0.25, ha[2] * 0.3];
-  const horyzont = [0, 1, 2].map((i) => hz[i] * 0.46 * 0.72 + Math.min(0.5, s[i] * 4.2) * 0.28);
+  const horyzont = [0, 1, 2].map((i) => hz[i] * [0.34, 0.4, 0.46][i] + Math.min(0.5, s[i] * 4.2) * 0.06);
   const spod = [0, 1, 2].map((i) => Math.min(0.5, s[i] * 3.6) * 0.6 + horyzont[i] * 0.4);
   return { zenit, horyzont, spod };
 }

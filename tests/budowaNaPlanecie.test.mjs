@@ -11,6 +11,61 @@ import { uvToDir, dirToUv } from '../src/3d/planetGen/planetGenPlace.js';
 const blisko = (a, b, eps, msg) => assert.ok(Math.abs(a - b) <= eps, `${msg}: ${a} ≠ ${b}`);
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
+test('budowa: pogoda przesuwa jedno pole, pauza zatrzymuje wiatr, noc wygasza słońce', async () => {
+  const { poleChmur } = await import('../dema/budowa-miasta/pogoda3D.js');
+  const { utworzNiebo } = await import('../dema/budowa-miasta/kamera3D.js');
+  const { Vector3, Color } = await import('three/webgpu');
+  const { uniform } = await import('three/tsl');
+  const pole = poleChmur(96);
+  assert.deepEqual(pole, poleChmur(96));
+  assert.ok(pole.some(x => x > 168) && pole.some(x => x < 120));
+  const kierunekSlonca = new Vector3(1, 0, 1).normalize();
+  const niebo = utworzNiebo({ uTlo: uniform(new Color()), kierunekSlonca });
+  const { U, pogoda } = niebo;
+  assert.equal(U.uKierSlonca.value, kierunekSlonca);
+  pogoda.krok(1);
+  const p = pogoda.wiatr.value.clone();
+  pogoda.krok(0);
+  assert.deepEqual(pogoda.wiatr.value, p);
+  pogoda.krok(1);
+  assert.ok(pogoda.wiatr.value.distanceTo(p) > 0);
+  niebo.ustawPore(true);
+  assert.equal(U.uDzien.value, 0);
+  niebo.ustawPore(false);
+  assert.equal(U.uDzien.value, 1);
+});
+
+test('budowa: skrót lądowania ustawia wypalenie i odsłania drogi bez stanu pośredniego', async () => {
+  const { utworzTerenMiejsca } = await import('../dema/budowa-miasta/terenMiejsca3D.js');
+  const { utworzMaterialGruntu } = await import('../src/3d/miasto/gruntMiasta3D.js');
+  const { RODZAJE } = await import('../src/game/cityPlan/grunt/przekroje.js');
+  const { material, U } = utworzMaterialGruntu({ rodzaje: RODZAJE });
+  const t = utworzTerenMiejsca({ material, UG: U, rodzaje: RODZAJE });
+  const graf = material.colorNode;
+  t.ukryjPoczatki(0, 0, 120, true);
+  t.spalenie(0, 0, 420, 0);
+  assert.equal(t.U.uUkryjDrogi.value, 1);
+  assert.equal(t.U.uSpalenie.value, 0);
+  t.ukryjPoczatki(0, 0, 120, false);
+  t.spalenie(0, 0, 420, 1);
+  assert.equal(t.U.uUkryjDrogi.value, 0);
+  assert.equal(t.U.uSpalenie.value, 1);
+  assert.equal(material.colorNode, graf);
+  material.dispose();
+});
+
+test('budowa: z niskiego kąta widać tarczę zachodu i kamera pozostaje nad dachami', async () => {
+  const { utworzKamere3D, KAMERA3D } = await import('../dema/budowa-miasta/kamera3D.js');
+  const k = utworzKamere3D({ R: 6000, wysokoscPod: () => 110 });
+  const w = { x: 0, y: 0, kurs: 0 };
+  k.st.el = 4.5;
+  k.st.d = 300;
+  k.ogranicz(w);
+  k.ustaw(w, 1440, 900);
+  assert.ok(k.kam.position.z >= 110 + KAMERA3D.nadDachem - 1e-5);
+  assert.ok(k.st.fov / 2 - k.st.el > 10);
+});
+
 test('układ lokalny: ortonormalny, wschód = rosnące u mapy planety, północ = rosnące v', () => {
   for (const [u, v] of [[0.3, 0.6], [0.81, 0.22], [0.05, 0.5]]) {
     const d = uvToDir(u, v);

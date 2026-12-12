@@ -8,13 +8,13 @@
 // Maska = rodzaj `teren` albo (lądowanie) pas wokół cytadeli, w którym chowają się początki dróg do przyziemienia.
 // Teren: albedo mapy (teksel 15–20 m) z zaburzeniem współrzędnych szumem (granice klas bez kratki tekseli), maski klas
 // wyostrzone szumem, detal: trawa i kępy z bliska, korony 7 m ze światłocieniem od słońca (las poza mapą lasu strony),
-// woda bez faktury; poza mapą — średnia barwa lądu z szumem; las strony (mapa pokrycia materiału — korony i ściółka,
+// woda z falą i odblaskiem nieba, poza mapą — średnia barwa lądu z szumem. Las strony (mapa pokrycia materiału — korony i ściółka,
 // drzewa 3D nad nimi) przykrywa teren tam, gdzie rośnie. Pochodne i próbki tekstur na początku funkcji (bez gałęzi
 // zależnych od piksela — pułapki 15 i 29).
 import * as THREE from 'three/webgpu';
 import {
   Fn, abs, attribute, clamp, dot, float, floor, fract, fwidth, length, max, mix, positionWorld, smoothstep, step,
-  texture, uniform, vec2, vec3
+  cameraViewMatrix, normalViewGeometry, normalize, sin, texture, uniform, vec2, vec3, vec4
 } from 'three/tsl';
 
 /** Nastawy obrazu terenu. */
@@ -23,7 +23,7 @@ export const TEREN_MIEJSCA = Object.freeze({
   zaburzenie: 1.4, zaburzenieSkala: 0.0105,
   /** Pas chowania początków dróg wokół cytadeli: zewnętrzny promień [m]. */
   pasCytadeli: 240,
-  szorstkoscWody: 0.1
+  szorstkoscWody: 0.22
 });
 
 // (bez `toVar` / `assign` — używane też poza `Fn`, w węzłach współrzędnych mapy)
@@ -63,7 +63,7 @@ function teksturaDanych(dane, n, srgb) {
  * `UG.pokrycie`), `rodzaje` — lista rodzajów (kod = indeks). Zwraca { U, ustawMape(m), wlacz(bool), ukryjPoczatki(…),
  * stats }.
  */
-export function utworzTerenMiejsca({ material, UG, rodzaje }) {
+export function utworzTerenMiejsca({ material, UG, rodzaje, niebo }) {
   const kodTeren = rodzaje.indexOf('teren');
   const U = {
     uTeren: uniform(0),
@@ -71,8 +71,12 @@ export function utworzTerenMiejsca({ material, UG, rodzaje }) {
     uRama: uniform(new THREE.Vector4(-20000, 20000, 1 / 40000, 20)),
     uSrednia: uniform(new THREE.Color(0.045, 0.06, 0.028)),
     // pas chowania początków dróg: środek cytadeli (x, y), promień odsłonięcia [m], włączony (0 / 1)
-    uUkryj: uniform(new THREE.Vector4(0, 0, 0, 0)),
-    uSlonce: uniform(new THREE.Vector2(-0.55, 0.45))
+    // AGENT: w r183 UniformsGroup.updateVector4 porównuje w z offset + 4 zamiast + 3.
+    // Osobne skalary gwarantują przejście 0 → 1 także przy „Pomiń” bez klatki pośredniej.
+    uUkryj: uniform(new THREE.Vector3()), uUkryjDrogi: uniform(0),
+    uSlonce: uniform(new THREE.Vector2(-0.55, 0.45)),
+    // SPALONY KRĄG po lądowaniu cytadeli (trwały ślad): środek (x, y), promień [m], siła 0…1
+    uSpal: uniform(new THREE.Vector3(0, 0, 400)), uSpalenie: uniform(0)
   };
   const texA = zastepcza([46, 62, 30, 255], true), texP = zastepcza([0, 0, 0, 0], false);
   const T = TEREN_MIEJSCA;
@@ -100,7 +104,6 @@ export function utworzTerenMiejsca({ material, UG, rodzaje }) {
     // trawa i kępy (gasną z odległością — bez migotania)
     const trawa = n2.mul(0.16).add(0.92).mul(n3.sub(0.5).mul(0.24).mul(blisko).add(1.0));
     // maski klas wyostrzone szumem (filtr liniowy daje miękkie przejścia o szerokości teksela)
-    const woda = smoothstep(0.4, 0.62, pk.x.add(n1.sub(0.5).mul(0.2))).toVar();
     const las = smoothstep(0.33, 0.66, pk.y.add(n1.sub(0.5).mul(0.32))).toVar();
     // korony z daleka (las mapy poza mapą lasu strony): kopuły 7 m na mijankę, światło od słońca, gasną poniżej piksela
     const q = xy.div(7.0).toVar();
@@ -111,8 +114,12 @@ export function utworzTerenMiejsca({ material, UG, rodzaje }) {
     const kontrast = float(1).sub(smoothstep(1.1, 2.5, ww));
     const korony = mix(float(0.86), sw, kontrast).mul(n1.mul(0.25).add(0.87));
     const kol = alb.mul(mix(trawa, korony, las)).toVar();
-    // woda: bez faktury lądu, lekka zmienność
-    kol.assign(mix(kol, alb.mul(n1.mul(0.08).add(0.96)), woda));
+
+    const woda = smoothstep(0.4, 0.62, pk.x.add(n1.sub(0.5).mul(0.2))).toVar();
+    const nurt = smoothstep(0.51, 0.98, pk.x);
+    const wodaKol = mix(vec3(0.064, 0.198, 0.177), vec3(0.012, 0.069, 0.099), nurt);
+    const wilgoc = smoothstep(0.01, 0.44, pk.x).mul(0.38);
+    kol.assign(mix(kol.mul(wilgoc.oneMinus()), wodaKol.mul(n1.mul(0.14).add(0.93)), woda));
     // poza mapą: średnia barwa lądu z plamami
     const brzeg = smoothstep(0.0, 0.03, uv.x).mul(smoothstep(0.0, 0.03, float(1).sub(uv.x))).mul(smoothstep(0.0, 0.03, uv.y)).mul(smoothstep(0.0, 0.03, float(1).sub(uv.y)));
     kol.assign(mix(U.uSrednia.mul(n1.mul(0.3).add(0.85)), kol, brzeg));
@@ -129,25 +136,47 @@ export function utworzTerenMiejsca({ material, UG, rodzaje }) {
   }
   // pas chowania początków dróg (lądowanie): poza promieniem odsłonięcia, do `pasCytadeli`
   const dc = length(positionWorld.xy.sub(U.uUkryj.xy));
-  const ukryj = U.uUkryj.w.mul(step(U.uUkryj.z, dc)).mul(step(dc, T.pasCytadeli)).mul(float(1).sub(jestTeren));
+  const ukryj = U.uUkryjDrogi.mul(step(U.uUkryj.z, dc)).mul(step(dc, T.pasCytadeli)).mul(float(1).sub(jestTeren));
   const maska = max(jestTeren.mul(float(1).sub(lasStrony)), ukryj);
   // bez gałęzi: wspólny węzeł w obu gałęziach `select` dostaje wartość tylko w pierwszej (pułapka 39) — wybór mnożnikiem;
   // obraz materiału i terenu liczone na początku, w zmiennych przypisanych w miejscu
+  // spalony krąg: zwęglony środek, osmalony pas, jaśniejszy brzeg popiołu (poszarpany szumem); tylko rodzaj `teren`
+  const xyS = positionWorld.xy;
+  const dS = length(xyS.sub(U.uSpal.xy)).div(U.uSpal.z.max(1.0));
+  const nS = szum(xyS.mul(0.018)).mul(0.6).add(szum(xyS.mul(0.11)).mul(0.4)).sub(0.5);
+  const dSn = dS.add(nS.mul(0.22));
+  const zweglony = float(1).sub(smoothstep(0.45, 0.8, dSn));
+  const brzegS = smoothstep(0.72, 0.92, dSn).mul(float(1).sub(smoothstep(0.95, 1.12, dSn)));
+  const barwaSpal = mix(mix(vec3(0.055, 0.042, 0.03), vec3(0.018, 0.016, 0.015), zweglony), vec3(0.15, 0.135, 0.11), brzegS.mul(0.75));
+  const maskaSpal = float(1).sub(smoothstep(0.98, 1.16, dSn)).mul(U.uSpalenie).mul(jestTeren).mul(U.uTeren);
   material.colorNode = Fn(() => {
     const s = vec3(0).toVar(); s.assign(stary);
     const t = vec3(0).toVar(); t.assign(teren);
-    return mix(s, t, maska.mul(U.uTeren));
+    const k = vec3(0).toVar(); k.assign(mix(s, t, maska.mul(U.uTeren)));
+    return mix(k, barwaSpal.mul(szum(xyS.mul(0.6)).mul(0.3).add(0.85)), maskaSpal);
   })();
-  if (staryR) {
-    const wodaR = smoothstep(0.4, 0.62, nP.x).mul(jestTeren).mul(float(1).sub(lasStrony));
-    material.roughnessNode = mix(staryR, float(T.szorstkoscWody), wodaR.mul(U.uTeren));
-  }
+  const nadMapa = smoothstep(0, 0.03, float(0.5).sub(max(abs(uvM.x.sub(0.5)), abs(uvM.y.sub(0.5)))));
+  const udzial = jestTeren.mul(U.uTeren).mul(nadMapa).mul(maskaSpal.oneMinus());
+
+  const wodaR = smoothstep(0.4, 0.62, nP.x).mul(lasStrony.oneMinus());
+  if (staryR) material.roughnessNode = mix(staryR, float(T.szorstkoscWody), wodaR.mul(udzial));
+  const czas = niebo?.pogoda.czas ?? float(0);
+  const relief = nP.zw.mul(255).sub(128).div(127).mul(0.69);
+  const rozmycie = max(fwidth(xy0.x), fwidth(xy0.y));
+  const wir = szum(xy0.mul(0.051).add(czas.mul(0.023))).mul(7.5);
+  const fala = (x, y, v, r) => sin(dot(xy0, vec2(x, y)).add(czas.mul(v)).add(wir))
+    .mul(smoothstep(r, r * 2, rozmycie).oneMinus());
+  const fale = vec2(fala(0.37, 1.12, 1.4, 1.3), fala(-0.15, 0.38, -0.8, 2.2)).mul(0.042)
+    .add(vec2(szum(xy0.mul(0.31)), szum(xy0.mul(0.22))).sub(0.5).mul(0.054));
+  const nachylenie = mix(relief, fale, wodaR);
+  const normalna = normalize(cameraViewMatrix.mul(vec4(nachylenie, 1, 0)).xyz);
+  material.normalNode = normalize(mix(material.normalNode ?? normalViewGeometry, normalna, udzial));
 
   const st = { mapy: 0, n: 0, cellM: 0, L: 0 };
   return {
     U,
     /**
-     * Mapa miejsca: { albedo (RGBA8 sRGB, wiersz 0 = północ), pokrycie (RGBA8 — `pakujPokrycie`), n, cellM, x0, yG
+     * Mapa miejsca: { albedo (RGBA8 sRGB, wiersz 0 = północ), pokrycie (RGBA8 — woda, las, normalna XY), n, cellM, x0, yG
      * (krawędzie mapy w metrach miasta), srednia [r, g, b] (liniowo) }. Ta sama tekstura przy tym samym rozmiarze —
      * podmiana danych; inny rozmiar — nowe obiekty tekstur w tych samych węzłach (bez nowego pipeline'u).
      */
@@ -171,7 +200,9 @@ export function utworzTerenMiejsca({ material, UG, rodzaje }) {
     /** Kierunek słońca na gruncie [x, y] (światłocień koron). */
     slonce(x, y) { const l = Math.hypot(x, y) || 1; U.uSlonce.value.set(x / l, y / l); },
     /** Początki dróg schowane poza promieniem `r` od (cx, cy); `wl` = false — pas wyłączony. */
-    ukryjPoczatki(cx, cy, r, wl = true) { U.uUkryj.value.set(cx, cy, r, wl ? 1 : 0); },
+    ukryjPoczatki(cx, cy, r, wl = true) { U.uUkryj.value.set(cx, cy, r); U.uUkryjDrogi.value = wl ? 1 : 0; },
+    /** Spalony krąg po lądowaniu: środek, promień [m], siła 0…1 (zostaje — trwały ślad). */
+    spalenie(cx, cy, R, sila) { U.uSpal.value.set(cx, cy, R); U.uSpalenie.value = Math.max(0, Math.min(1, sila)); },
     stats: () => ({ ...st, wlaczony: U.uTeren.value > 0.5 })
   };
 }

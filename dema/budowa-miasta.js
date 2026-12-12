@@ -24,7 +24,7 @@
 // (hak `zestaw(nazwa)`) — elementy n i w stref mieszkaniowych rysują się blokami Terra Novy z naszego generatora, h — wieżą-żaglem
 // (`tn-pz-…`, ten sam rzut) albo dawnymi kamienicami i wieżami; domyślnie Terra Nova.
 import * as THREE from 'three/webgpu';
-import { dot, float, fract, max, nodeObject, pass, screenCoordinate, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { abs, attribute, dot, float, fract, max, mix, nodeObject, pass, screenCoordinate, smoothstep, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { BloomGry, hdrBezpieczny } from '../src/3d/tsl/postGry.js';
 import { acesGry, linearDoSrgb } from '../src/3d/tsl/kolorGry.js';
 import { BLOOM_DEFAULTS } from '../src/3d/bloomConfig.js';
@@ -54,6 +54,7 @@ import { utworzMosty } from './budowa-miasta/mosty3D.js';
 import { POZIOMY, zPoziomu, poziomZ, widokGruntu, widokNaWysokosci, drogiPodPromieniem, maPoziomy, zLamanej, rodzajeKrawedzi, nachylenieKlasy, zW } from '../src/game/cityBuilder/poziomyDrog.js';
 import { dlugoscKikuta } from '../src/game/cityBuilder/grafBudowy.js';
 import { KAMERA3D, utworzKamere3D, utworzNiebo, utworzDalekiGrunt, utworzWysokosci } from './budowa-miasta/kamera3D.js';
+import { utworzPowietrze } from './budowa-miasta/powietrze3D.js';
 import { ustawPokrycie } from '../src/3d/miasto/gruntMiasta3D.js';
 import {
   WZROST, utworzWzrost, zastosujZmiany, krok as krokWzrostu, budynkiPoziomu, drukBudynku, liczbyWzrostu, wczytajWzrost, poprzedniaStrefa
@@ -90,6 +91,7 @@ const LAS_ON = P.get('las') !== '0';
  * kodu sprzed zmiany (moduły planety się nie wczytują, materiał gruntu bez owinięcia).
  */
 const START_ORBITA = P.get('start') !== 'dawny';
+const KADR_STARTU = START_ORBITA ? KAMERA3D : { ...KAMERA3D, d: 1150, celStartu: 300, elMin: 15 };
 const ogranicz = (v, a, b) => (v < a ? a : v > b ? b : v);
 /** Odmiana „komórka” po liczbie (1 komórka, 2–4 komórki, 5 komórek, 22 komórki, 12 komórek). */
 const komorekSlowo = (n) => (n === 1 ? 'komórka' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'komórki' : 'komórek');
@@ -149,6 +151,8 @@ async function main() {
   const GPU_CZAS = P.get('gpuCzas') === '1';
   const gpuR = new Float64Array(60);
   let gpuN = 0;
+  const kompilacjeMiasta = [];
+  let rozgrzewamPass = false;
   const renderer = new THREE.WebGPURenderer({ antialias: false, alpha: false, requiredLimits, trackTimestamp: GPU_CZAS });
   const dpr = ogranicz(window.devicePixelRatio || 1, 0.5, 2);
   renderer.setPixelRatio(dpr);
@@ -171,7 +175,10 @@ async function main() {
     if (pu && typeof pu.createRenderPipeline === 'function') {
       const orig = pu.createRenderPipeline;
       pu.createRenderPipeline = function (ro, obietnice) {
-        if (!obietnice && (S.odsloniete || S.planetaWidoczna)) { S.pipelineSync++; if (S.pipelineSyncNazwy.length < 12) S.pipelineSyncNazwy.push(`${ro?.material?.name} @ ${ro?.object?.name}`); }
+        // Warianty cienia i końcowy post ujawniają się dopiero przy renderze. Pod planetą
+        // zleć je tą samą drogą async co compileAsync. Osłona draw wyżej pomija oczekujące.
+        if (!obietnice && rozgrzewamPass) return orig.call(this, ro, kompilacjeMiasta);
+        if (!obietnice && (S.odsloniete || S.planetaWidoczna)) { S.pipelineSync++; if (S.pipelineSyncNazwy.length < 60) S.pipelineSyncNazwy.push(`${ro?.material?.name} @ ${ro?.object?.name}`); }
         return orig.call(this, ro, obietnice);
       };
     }
@@ -180,7 +187,7 @@ async function main() {
   // — START Z ORBITY: planeta pierwsza (widać ją, zanim strona budowy się skompiluje — kurtyna znika), reszta strony
   //   buduje się pod nią; kontekst `ctx` dostaje obiekty strony po rozgrzewce (`ORB.miastoGotowe`)
   const MOD_ORB = START_ORBITA ? await Promise.all([import('./budowa-miasta/startZOrbity.js'), import('./budowa-miasta/terenMiejsca3D.js'), import('./budowa-miasta/ladowanie3D.js')]) : null;
-  const ctxOrb = START_ORBITA ? { renderer, dpr, kurtyna, zglos, uwaga, padla: (e, gdzie) => orbitaPadla(e, gdzie) } : null;
+  const ctxOrb = START_ORBITA ? { renderer, dpr, kurtyna, zglos, uwaga, pomiarGPU, padla: (e, gdzie) => orbitaPadla(e, gdzie) } : null;
   let ORB = null, TM = null, LAD = null;
   /**
    * BŁĄD W STARCIE Z ORBITY: niesprawdzona ścieżka domyślna nie wywraca strony — przebieg się zamyka (warstwy DOM orbity,
@@ -211,24 +218,31 @@ async function main() {
   }
   /** Wywołanie przebiegu z osłoną (wyjątek → `orbitaPadla`). */
   const zOrbity = (fn, gdzie) => { if (!ORB) return undefined; try { return fn(ORB); } catch (e) { orbitaPadla(e, gdzie); return undefined; } };
+
+  // — scena dema statków (jak strona złożona miasta): słońce z cieniem, wypełnienie, otoczenie PMREM — przed kompilacją
+  const scenaApi = utworzScene({ mapaCienia: 8192, nastawy: START_ORBITA ? {
+    slonceBarwa: [1, 0.87, 0.71], slonceMoc: 3.18,
+    wypelnienieBarwa: [0.66, 0.78, 1], wypelnienieMoc: 0.095,
+    nieboZenit: [0.29, 0.395, 0.56], nieboSpod: [0.033, 0.038, 0.042]
+  } : undefined });
+  scenaApi.ustawDpr(dpr);
+  if (!scenaApi.zbudujOtoczenie(renderer)) for (const u of scenaApi.stan.uwagi) uwaga(u);
+  const scena = scenaApi.scena, slonce = scenaApi.slonce;
+  const uTlo = uniform(new THREE.Color().setRGB(...TLO_DNIA));
+  // SWOBODNA KAMERA 3D (`kamera3D.js`): tło i mgła — węzły budowane raz; kamera gry ma tło `uTlo` wprost i mgłę × 0
+  const niebo = utworzNiebo({ uTlo, kierunekSlonca: scenaApi.kierunek, zPogoda: START_ORBITA });
+  if (niebo.pogoda) slonce.shadow.filterNode = niebo.pogoda.filtr;
+  scena.backgroundNode = niebo.backgroundNode;
+  scena.fogNode = niebo.fogNode;
+  const dzien ={ slonceBarwa: slonce.color.clone(), slonceMoc: slonce.intensity, wypelnienieMoc: scenaApi.wypelnienie.intensity, otoczenieMoc: scena.environmentIntensity };
+  // start z orbity: planeta PO otoczeniu PMREM sceny miasta (jego pipeline'y powstają synchronicznie — pod kurtyną, nie pod
+  // widoczną planetą); pierwsze klatki planety też pod kurtyną (`utworzStartZOrbity`)
   if (MOD_ORB) {
     try {
       ORB = await MOD_ORB[0].utworzStartZOrbity(ctxOrb);
       if (ORB) { S.planetaWidoczna = true; $('kurtyna').classList.add('gotowe'); }
     } catch (e) { orbitaPadla(e, 'planeta'); }
   }
-
-  // — scena dema statków (jak strona złożona miasta): słońce z cieniem, wypełnienie, otoczenie PMREM — przed kompilacją
-  const scenaApi = utworzScene({ mapaCienia: 8192 });
-  scenaApi.ustawDpr(dpr);
-  if (!scenaApi.zbudujOtoczenie(renderer)) for (const u of scenaApi.stan.uwagi) uwaga(u);
-  const scena = scenaApi.scena, slonce = scenaApi.slonce;
-  const uTlo = uniform(new THREE.Color().setRGB(...TLO_DNIA));
-  // SWOBODNA KAMERA 3D (`kamera3D.js`): tło i mgła — węzły budowane raz; kamera gry ma tło `uTlo` wprost i mgłę × 0
-  const niebo = utworzNiebo({ uTlo, kierunekSlonca: scenaApi.kierunek });
-  scena.backgroundNode = niebo.backgroundNode;
-  scena.fogNode = niebo.fogNode;
-  const dzien ={ slonceBarwa: slonce.color.clone(), slonceMoc: slonce.intensity, wypelnienieMoc: scenaApi.wypelnienie.intensity, otoczenieMoc: scena.environmentIntensity };
 
   // — miasto (logika) i grunt startowy: teren ±R_TERENU, cytadela
   kurtyna('cytadela i teren…');
@@ -241,7 +255,7 @@ async function main() {
   // las: materiał gruntu z mapą pokrycia (ściółka pod lasem z bliska, barwa koron z daleka) — tylko przy włączonym lesie
   const { material: matGruntu, U: UG } = utworzMaterialGruntu({ rodzaje: RODZAJE, ...(LAS_ON ? { pokrycie: true } : {}) });
   // start z orbity: teren miejsca planety na rodzaju `teren` (owinięcie grafu przed kompilacją; do lądowania — łąka strony)
-  if (ORB) { try { TM = MOD_ORB[1].utworzTerenMiejsca({ material: matGruntu, UG, rodzaje: RODZAJE }); } catch (e) { orbitaPadla(e, 'teren miejsca'); } }
+  if (ORB) { try { TM = MOD_ORB[1].utworzTerenMiejsca({ material: matGruntu, UG, rodzaje: RODZAJE, niebo }); } catch (e) { orbitaPadla(e, 'teren miejsca'); } }
   const grunt = utworzGrunt({ material: matGruntu });
   scena.add(grunt.grupa);
   const mosty = utworzMosty({ grunt, R: R_TERENU });
@@ -267,6 +281,7 @@ async function main() {
   // — budynki (modele katalogu city buildera) i cytadela
   kurtyna('budynki…');
   const mat = utworzMaterialy({ partia: true });
+  if (START_ORBITA) mat.U.nieboMiasta = niebo.U;
   mat.U.uBrud.value = 1;
   let budynki = null;
   try {
@@ -344,10 +359,21 @@ async function main() {
       const dane = LB.danePokrycia(mapa, maska);
       const ks = scenaApi.kierunek;
       ustawPokrycie(UG, { dane, W: mapa.W, H: mapa.H, x0: mapa.x0, y0: mapa.y0, krok: mapa.krok }, ks ? [ks.x, ks.y] : null);
-      const lasy = L3.utworzLasy({ zestaw: zDrzew, katalog: gatunki, mapa, drzewa: [], uwaga });
+      const lasy = L3.utworzLasy({ zestaw: zDrzew, katalog: gatunki, mapa, drzewa: [], uwaga,
+        N: START_ORBITA ? { ...L3.LASY_OBRAZ, skalaMaks: 1.48, wylaczOd: 0.21, pikselMin: 2.45 } : L3.LASY_OBRAZ });
+      const skraj = uniform(new THREE.Vector3());
+      if (START_ORBITA) {
+        lasy.material.emissiveNode = lasy.material.emissiveNode.mul(niebo.U.uDzien.mul(-0.56).add(1));
+        // Na skraju okna trójwymiarowe korony schodzą w warstwę lasu na gruncie.
+        // Kotwica instancji i skala są wspólne dla widoku i rysunku mapy cienia.
+        const korzen = attribute('iA', 'vec4').xyz;
+        const odleglosc = abs(korzen.xy.sub(skraj.xy)).mul(skraj.z);
+        const brzeg = smoothstep(0.79, 1, max(odleglosc.x, odleglosc.y));
+        lasy.material.positionNode = mix(lasy.material.positionNode, korzen, brzeg);
+      }
       const propy = W3.utworzPropyWypelnien({ propy: [], zestaw: zPropow, uwaga, wszystkie: true });
       scena.add(lasy.grupa, propy.grupa);
-      return { LB, lasy, propy, maska, mapa, dane, gatunki, katalog, propyStref: new Map(), czasMs: Math.round(performance.now() - t0), odswiezenia: [] };
+      return { LB, lasy, skraj, propy, maska, mapa, dane, gatunki, katalog, propyStref: new Map(), czasMs: Math.round(performance.now() - t0), odswiezenia: [] };
     } catch (e) { uwaga(`las: ${e?.message || e}`); zglos(`Las: ${e?.stack || e}`); return null; }
   })() : null;
   /**
@@ -402,12 +428,12 @@ async function main() {
   }
   // — SWOBODNA KAMERA 3D (`kamera3D.js`, 2026-12-08): drugi tryb obok kamery gry (przycisk „Kamera”, K). Cel (`widok.x`,
   // `widok.y`) i kurs wspólne z kamerą gry; kąt nad horyzontem, odległość i kąt widzenia — w module. Kamera gry (gałąź
-  // niżej) zostaje bit w bit. Granice: cel w terenie, kąt 15–85°, kamera nad gruntem i nad dachami przy niej (wysokości
+  // niżej) nadal bez mgły. Granice: cel w terenie, kąt 4–85°, kamera nad gruntem i nad dachami przy niej (wysokości
   // budynków z katalogu, wieża cytadeli). Przejście „dolly” (kąt widzenia 2° ↔ 40° przy stałej skali w punkcie patrzenia).
   const wysKlockow = new Map();
   for (const l of [KATALOG_BUDOWY.pierzeje, KATALOG_BUDOWY.wieze, KATALOG_BUDOWY.dzialki, Object.values(GLEBOKIE_TN), PIERZEJE_TN, Object.values(GLEBOKIE_HANDLU_TN), PIERZEJE_HANDLU_TN]) for (const e of l || []) if (Number.isFinite(e.h)) wysKlockow.set(e.klocek, e.h);
   const wysokosci = utworzWysokosci({ wys: wysKlockow, cytadela: () => miasto.stan.cytadela, wysBudynku: (b) => (budynki ? budynki.wysokosc(b) : null) });
-  const k3 = utworzKamere3D({ R: R_TERENU, wysokoscPod: wysokosci.wysokoscPod });
+  const k3 = utworzKamere3D({ R: R_TERENU, wysokoscPod: wysokosci.wysokoscPod, elMin: KADR_STARTU.elMin });
   /** Tryb kamery: 'swobodna' (3D) albo 'gra'; przejście: { do, t0, od: {fov, el, d, kurs}, cel: {…}, skala } albo null. */
   let trybKamery = 'gra', przejscie = null;
   const tryb3D = () => trybKamery === 'swobodna';
@@ -542,7 +568,27 @@ async function main() {
     S.cienKlatki = Math.max(S.cienKlatki, 1);
   }
   const _k = new THREE.Color();
+  let zachod = null;
+  function kierunekDnia(az, el) {
+    scenaApi.ustawSlonce(az, el);
+    cien(true);
+    const k = scenaApi.kierunek, l = Math.sqrt(k.x * k.x + k.y * k.y) || 1;
+    if (UG.pokrycie) UG.pokrycie.uSlonce.value.set(k.x / l, k.y / l);
+    TM?.slonce(k.x, k.y);
+    S.cienKlatki = Math.max(S.cienKlatki, 2);
+  }
+  function koniecZachodu(przywroc) {
+    if (!zachod) return;
+    const z = zachod;
+    zachod = null;
+    kierunekDnia(z.az, z.el);
+    $('w-zachod').classList.remove('wl');
+    $('w-zachod').textContent = 'Zachód słońca';
+    if (przywroc) hak.setView(z.widok);
+    if (z.narzedzie && S.narzedzie === 'widok') ustawNarzedzie(z.narzedzie);
+  }
   function ustawPore(pora) {
+    if (pora === 'noc') koniecZachodu(false);
     S.pora = pora === 'noc' ? 'noc' : 'dzien';
     const noc = S.pora === 'noc';
     UG.uNoc.value = noc ? 1 : 0;
@@ -558,6 +604,15 @@ async function main() {
     progBloomu();
     S.cienKlatki = Math.max(S.cienKlatki, 1);
     zOrbity((o) => o.ustawNieboPlanety(noc), 'niebo planety');   // start z orbity: barwy nieba z planety (dzień), noc w ich odcieniu
+    if (!noc && START_ORBITA) {
+      const cieplo = ogranicz((26 - scenaApi.stan.el) / 19, 0, 1);
+      slonce.color.lerp(_k.setRGB(1, 0.48, 0.21), cieplo);
+      niebo.U.uSlonce.value.copy(slonce.color);
+      niebo.U.uHoryzont.value.lerp(_k.setRGB(0.5, 0.19, 0.075), cieplo);
+      niebo.U.uZenit.value.lerp(_k.setRGB(0.068, 0.093, 0.215), cieplo);
+      niebo.U.uSpod.value.lerp(niebo.U.uHoryzont.value, cieplo);
+      scena.environmentIntensity *= 1 - 0.34 * cieplo;
+    }
   }
 
   // — post: pass (MSAA 4, HDR) → bloom gry → ACES gry → sRGB (+ dither)
@@ -573,7 +628,8 @@ async function main() {
    */
   function progBloomu() { bloom.threshold.value = S.pora === 'noc' || S.bloomDzien !== 'slabszy' ? BLOOM_DEFAULTS.threshold : 2.0; }
   const ign = fract(float(52.9829189).mul(fract(dot(screenCoordinate.xy, vec2(0.06711056, 0.00583715)))));
-  pipeline.outputNode = vec4(linearDoSrgb(acesGry(lin)).add(ign.sub(0.5).div(255.0)), 1.0);
+  const powietrze = START_ORBITA ? utworzPowietrze({ scenePass, niebo, slonce, ign, kolor: lin }) : null;
+  pipeline.outputNode = vec4(linearDoSrgb(acesGry(powietrze?.wynik ?? lin)).add(ign.sub(0.5).div(255.0)), 1.0);
   pipeline.outputColorTransform = false;
 
   // ------------------------------------------------------------------------------------------------ stopniowy wzrost
@@ -914,6 +970,36 @@ async function main() {
   $('n-buldozer').addEventListener('click', (e) => { ustawNarzedzie('buldozer'); e.currentTarget.blur(); });
   $('n-cofnij').addEventListener('click', (e) => { polecenie({ typ: 'cofnij' }).then(() => odswiezPodglad()); e.currentTarget.blur(); });
   $('w-pora').addEventListener('click', (e) => { ustawPore(S.pora === 'noc' ? 'dzien' : 'noc'); e.currentTarget.blur(); });
+  if (!START_ORBITA) $('w-promienie').style.display = $('w-zachod').style.display = 'none';
+  $('w-promienie').addEventListener('click', (e) => {
+    const u = niebo.U.uPromienie;
+    u.value = 1 - u.value;
+    e.currentTarget.classList.toggle('wl', !!u.value);
+    e.currentTarget.textContent = u.value ? 'Promienie: tak' : 'Promienie: nie';
+    e.currentTarget.blur();
+  });
+  $('w-zachod').addEventListener('click', (e) => {
+    e.currentTarget.blur();
+    if (!S.odsloniete || przejscie || S.kameraLotu || !START_ORBITA || (ORB && hak.planeta?.tryb !== 'budowa')) return;
+    if (zachod) { koniecZachodu(true); return; }
+    const { az, el } = scenaApi.stan;
+    zachod = { az, el, widok: { kamera: trybKamery, x: widok.x, y: widok.y, kurs: widok.kurs,
+      d: k3.st.d, el: k3.st.el, zoom: widok.zoom, pora: S.pora } };
+    // Schowaj pustą siatkę na czas podglądu. Trwające wytyczanie drogi zostaje nietknięte.
+    if (S.narzedzie !== 'widok' && !S.start && !S.slad && !S.wcisk) {
+      zachod.narzedzie = S.narzedzie;
+      ustawNarzedzie('widok');
+    }
+    kierunekDnia(az, 9);
+    // Po lądowaniu oś alei biegnie do bramy. Dalej od cytadeli zostaw środek wybranej dzielnicy.
+    const c = miasto.stan.cytadela;
+    const centrum = (widok.x - c.x) ** 2 + (widok.y - c.y) ** 2 < 200 ** 2;
+    const bok = Math.min(0.38, Math.atan(0.25 * innerWidth / innerHeight));
+    hak.setView({ kamera: 'swobodna', pora: 'dzien', kurs: az * DEG + bok, el: 4.5, d: 1550,
+      x: centrum ? c.x : widok.x, y: centrum ? c.y : widok.y });
+    e.currentTarget.textContent = 'Przywróć widok';
+    e.currentTarget.classList.add('wl');
+  });
   /** Przycisk „Budynki z bliska: nowe / dawne” — porównanie modelu „z bliska” ze skorupą (dawne = zawsze skorupa). */
   function ustawBliska(tryb) {
     const t = budynki ? budynki.ustawTrybBliska(tryb) : 'dawne';
@@ -1432,6 +1518,11 @@ async function main() {
   // ------------------------------------------------------------------------------------------------ klatka
 
   let tPop = NaN;
+  function pomiarGPU() {
+    if (!GPU_CZAS || S.gpuCzyta) return;
+    S.gpuCzyta = true;
+    renderer.resolveTimestampsAsync('render').then((r) => { if (Number.isFinite(r)) gpuR[gpuN++ % gpuR.length] = r; S.gpuCzyta = false; }, () => { S.gpuCzyta = false; });
+  }
   function klatka() {
     try {
       const t = performance.now();
@@ -1506,13 +1597,17 @@ async function main() {
       }
       const t1 = performance.now();
       // start z orbity: miasto albo planeta (w czasie rozgrzewki strony oba — na ekranie zostaje planeta)
-      if (!ORB || S.rozgrzewkaMiasta || zOrbity((o) => o.rysujMiasto(), 'klatka') !== false) pipeline.render();
+      if (!ORB || S.rozgrzewkaMiasta || zOrbity((o) => o.rysujMiasto(), 'klatka') !== false) {
+        niebo.pogoda?.krok(dt * Math.min(1, S.predkosc));
+        powietrze?.klatka(scenePass.camera, k3.st.d);
+        if (S.rozgrzewkaMiasta) {
+          rozgrzewamPass = true;
+          try { pipeline.render(); } finally { rozgrzewamPass = false; }
+        } else pipeline.render();
+      }
       S.renderMs = performance.now() - t1;
       if (ORB && zOrbity((o) => o.rysujPlanete(), 'klatka')) zOrbity((o) => o.klatkaPlanety(dt), 'klatka planety');
-      if (GPU_CZAS && !S.gpuCzyta) {
-        S.gpuCzyta = true;
-        renderer.resolveTimestampsAsync('render').then((r) => { if (Number.isFinite(r)) gpuR[gpuN++ % gpuR.length] = r; S.gpuCzyta = false; }, () => { S.gpuCzyta = false; });
-      }
+      pomiarGPU();
       S.klatki++;
       // dziennik klatek (narzędzia: odstępy i koszt klatki przy zdarzeniach wzrostu) — pierścień 600 klatek: CPU renderu,
       // CPU wzrostu (logika, zdarzenia, drukarki), zdarzenia, odświeżenie mapy cienia
@@ -1549,10 +1644,19 @@ async function main() {
       zoom = widok.zoom;
     }
     const rv = Math.sqrt(ex * ex + ey * ey);
-    if (przygotuj) { L.lasy.przygotuj(cx, cy, ex, ey, zoom); L.propy.ustawWidok(cx, cy, rv, zoom); return true; }
+    if (przygotuj) {
+      L.skraj.value.set(cx, cy, tryb3D() ? 1 / ex : 0);
+      L.lasy.przygotuj(cx, cy, ex, ey, zoom); L.propy.ustawWidok(cx, cy, rv, zoom);
+      return true;
+    }
     L.lasy.ustawWidok(cx, cy, ex, ey, zoom);
     const p = L.propy.ustawWidok(cx, cy, rv, zoom);
-    return L.lasy.klatka() || p;
+    const przepisano = L.lasy.klatka();
+    if (przepisano || (L.skraj.value.z > 0) !== tryb3D()) {
+      L.skraj.value.set(cx, cy, tryb3D() ? 1 / ex : 0);
+      return true;
+    }
+    return p;
   }
   /**
    * Klatka od razu (bez czekania na rAF) i koniec pracy GPU — pomiar „od polecenia do gotowego obrazu” niezależny od
@@ -1595,11 +1699,15 @@ async function main() {
   {
     const poprz = renderer.getRenderTarget();
     k3.ustaw(widok, innerWidth, innerHeight);
+    let kompilacje;
+    // Zlecenie kompilacji rysuje też cień. Oddaj cel planetarnemu postowi przed await,
+    // aby nie skompilował przypadkowych wariantów MSAA na celu miasta w następnej klatce.
+    rozgrzewamPass = true;
     try {
       renderer.setRenderTarget(scenePass.renderTarget);
-      await compileAsyncNaCelu(renderer, scena, kam);
-      await compileAsyncNaCelu(renderer, scena, k3.kam);
-    } finally { renderer.setRenderTarget(poprz); }
+      kompilacje = [compileAsyncNaCelu(renderer, scena, kam), compileAsyncNaCelu(renderer, scena, k3.kam)];
+    } finally { renderer.setRenderTarget(poprz); rozgrzewamPass = false; }
+    await Promise.all(kompilacje);
   }
   S.rozgrzewkaMiasta = true;
   renderer.setAnimationLoop(klatka);
@@ -1616,11 +1724,18 @@ async function main() {
   // w kamerze swobodnej (domyślna, decyzja 2026-12-08): punkt przed cytadelą, kąt 32°
   przelaczKamere('swobodna', false);
   await czekajKlatek(3);
-  { const f = przod(); widok.x = miasto.stan.cytadela.x + f[0] * 300; widok.y = miasto.stan.cytadela.y + f[1] * 300; }
-  k3.st.el = KAMERA3D.el; k3.st.d = KAMERA3D.d;
+  { const f = przod(); widok.x = miasto.stan.cytadela.x + f[0] * KADR_STARTU.celStartu; widok.y = miasto.stan.cytadela.y + f[1] * KADR_STARTU.celStartu; }
+  k3.st.el = KADR_STARTU.el; k3.st.d = KADR_STARTU.d;
   ustawKamere();
   // las wokół kadru startowego od razu (pod kurtyną) — cytadela stoi w lesie od pierwszej klatki
   if (L) { oknoLasu(true); S.cienKlatki = Math.max(S.cienKlatki, 2); await czekajKlatek(2); }
+  // Poczekaj na kompilacje także z próbnego widoku perspektywicznego. Odtwórz statyczny
+  // cień po ostatnim pominiętym rysunku, zanim pierwszy kadr będzie dostępny graczowi.
+  while (kompilacjeMiasta.length) {
+    await Promise.all(kompilacjeMiasta.splice(0));
+    S.cienKlatki = Math.max(1, S.cienKlatki);
+    await czekajKlatek(1);
+  }
   const tRozgrzewki = performance.now() - tR;
   ustawNarzedzie('droga', { klasa: 'ulica', ksztalt: 'prosta' });
   pokazStan('Cytadela wylądowała — prowadź drogi od czterech bram (koniec krótkiego początku drogi przy każdej bramie).');
@@ -1722,20 +1837,15 @@ async function main() {
       return { klatek: n, p50: n ? +a[Math.floor(n * 0.5)].toFixed(3) : null, p95: n ? +a[Math.min(n - 1, Math.floor(n * 0.95))].toFixed(3) : null };
     })() : null
   });
-  hak.wnetrze = { renderer, scena, kam, k3, niebo, dalekiGrunt, grunt, budynki, nakl, cyt, mat, UG, bloom, scenePass, drk, get miasto() { return miasto; } };
+  hak.wnetrze = { renderer, scena, kam, k3, niebo, teren: TM, dalekiGrunt, grunt, budynki, nakl, cyt, mat, UG, bloom, scenePass, drk, get miasto() { return miasto; } };
   Object.defineProperty(hak, 'miasto', { get: () => miasto });
   // START Z ORBITY: kontekst strony dla przebiegu (kamera, teren, lądowanie, pora, las, narzędzia) — „Ląduj tutaj” aktywne
   if (ORB) zOrbity(() => {
     Object.assign(ctxOrb, {
       widok, k3, KAMERA3D, teren: TM, lad: LAD, cyt, drk, niebo, ustawKamere, przelaczKamere, trybKamery: () => trybKamery,
       kameraLotu: (v) => { S.kameraLotu = !!v; },
-      ustawSlonce: (az, el) => {
-        scenaApi.ustawSlonce(az, el);
-        cien(true);
-        const k = scenaApi.kierunek, l = Math.hypot(k.x, k.y) || 1;
-        if (UG.pokrycie) UG.pokrycie.uSlonce.value.set(k.x / l, k.y / l);
-        S.cienKlatki = Math.max(S.cienKlatki, 2);
-      },
+      zamknijPodglad: () => koniecZachodu(true),
+      ustawSlonce: kierunekDnia,
       kierunekSlonca: scenaApi.kierunek, ustawPore, pora: () => S.pora,
       pokrycieTerenu: (fn) => hak.pokrycieTerenu(fn),
       przygotujLas: () => { if (L) { oknoLasu(true); S.cienKlatki = Math.max(S.cienKlatki, 2); } },

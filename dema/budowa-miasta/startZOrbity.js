@@ -285,8 +285,6 @@ export async function utworzStartZOrbity(ctx) {
     const s = slonceWMiejscu([dw.x, dw.y, dw.z], [PL.slonce.x, PL.slonce.y, PL.slonce.z]);
     const noc = s.el < K.nocPonizej;
     ctx.ustawSlonce(s.az, noc ? K.slonceDzien : Math.max(3, s.el));
-    const ks = ctx.kierunekSlonca;
-    ctx.teren.slonce(ks.x, ks.y);
     return { ...s, noc };
   }
 
@@ -390,7 +388,6 @@ export async function utworzStartZOrbity(ctx) {
     if (!S.wyladowano) zastosujMape();
     const sl = slonceMiasta();
     ctx.ustawPore(sl.noc ? 'noc' : 'dzien');
-    ustawNieboPlanety(sl.noc);
     ctx.lad.ustawJasnosc(sl.noc ? 0.1 : 1);
     S.poczatek = kierunekMiasta();
     const W = ctx.widok, c = ctx.miasto().stan.cytadela;
@@ -447,7 +444,7 @@ export async function utworzStartZOrbity(ctx) {
       if (r.faza === 'koniec') {
         ctx.teren.ukryjPoczatki(0, 0, 0, false);
         const f = [Math.cos(W.kurs), Math.sin(W.kurs)];
-        L.doStartu = { t: 0, od: { x: W.x, y: W.y, el: k3.st.el, d: k3.st.d, kurs: W.kurs }, cel: { x: c.x + f[0] * 300, y: c.y + f[1] * 300, el: ctx.KAMERA3D.el, d: ctx.KAMERA3D.d, kurs: W.kurs }, s: K.doStartuS };
+        L.doStartu = { t: 0, od: { x: W.x, y: W.y, el: k3.st.el, d: k3.st.d, kurs: W.kurs }, cel: { x: c.x + f[0] * ctx.KAMERA3D.celStartu, y: c.y + f[1] * ctx.KAMERA3D.celStartu, el: ctx.KAMERA3D.el, d: ctx.KAMERA3D.d, kurs: W.kurs }, s: K.doStartuS };
       }
     }
     if (L.doStartu) {
@@ -485,6 +482,7 @@ export async function utworzStartZOrbity(ctx) {
 
   function naOrbite() {
     if (S.tryb !== 'budowa' || !S.wyladowano) return false;
+    ctx.zamknijPodglad();
     const W = ctx.widok, k3 = ctx.k3;
     S.kadrBudowy = { x: W.x, y: W.y, el: k3.st.el, d: k3.st.d, kurs: W.kurs };
     S.narzedziePrzed = ctx.narzedzieTeraz();
@@ -593,7 +591,7 @@ export async function utworzStartZOrbity(ctx) {
     if (S.zamkniete) return;
     const t = performance.now(), dt = Math.min(0.1, (t - tPop) / 1000);
     tPop = t;
-    try { przedKlatka(t, dt); klatkaPlanety(dt); } catch (e) { S.zamkniete = true; padla(e, 'klatka planety'); }
+    try { przedKlatka(t, dt); klatkaPlanety(dt); ctx.pomiarGPU?.(); } catch (e) { S.zamkniete = true; padla(e, 'klatka planety'); }
   });
   czasy.widocznaMs = Math.round(performance.now() - T0);
   S.odslonieta = true;

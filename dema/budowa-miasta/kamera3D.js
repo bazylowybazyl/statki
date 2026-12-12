@@ -1,6 +1,6 @@
 // Budowa miasta — SWOBODNA KAMERA 3D (drugi tryb obok kamery gry, 2026-12-08): perspektywa wokół punktu gruntu
 // (cel x, y na z = 0; kurs — kierunek świata „w głąb ekranu”, jak `widok.kurs` kamery gry; kąt nad horyzontem `el`;
-// odległość `d`). Moduł liczy kamerę, granice (kąt 15–85°, odległość, kamera nad gruntem i nad budynkami przy niej),
+// odległość `d`). Moduł liczy kamerę, granice (kąt 4–85°, odległość, kamera nad gruntem i nad budynkami przy niej),
 // skalę px / m w punkcie, okno kadru na gruncie (wejście budynków), bryłę cienia i PRZEJŚCIE z kamery gry (zbliżenie
 // „dolly”: kąt widzenia 2° → 40° przy stałej skali w punkcie patrzenia — obraz startuje prawie jak rzut ortograficzny).
 // NIEBO I MGŁA: tło sceny i mgła materiałów to węzły TSL budowane RAZ; tryb wybiera uniform (`uTryb`: 0 — kamera gry,
@@ -9,11 +9,12 @@
 // atrybutów kawałków (ten sam pipeline co teren; łąka z pozycji świata — bez szwu), widoczna tylko w trybie 3D.
 import * as THREE from 'three/webgpu';
 import { dot, float, fog, max, mix, normalWorldGeometry, normalize, positionView, rangeFogFactor, smoothstep, uniform, vec4 } from 'three/tsl';
+import { utworzPogode } from './pogoda3D.js';
 
 const DEG = Math.PI / 180;
 /** Nastawy kamery: kąt widzenia [°], kąt nad horyzontem [°], odległość od punktu patrzenia [m], przejście. */
 export const KAMERA3D = Object.freeze({
-  fov: 40, elMin: 15, elMax: 85, dMin: 30, dMax: 9500, el: 32, d: 1150,
+  fov: 40, elMin: 4, elMax: 85, dMin: 30, dMax: 9500, el: 32, d: 1510, celStartu: -90,
   fovPrzejscia: 2, przejscieS: 0.6, elGry: 50,
   /** Najniżej nad gruntem i nad dachem budynku pod kamerą [m]. */
   nadGruntem: 4, nadDachem: 6,
@@ -36,18 +37,23 @@ const WIEZA = [[140, 22], [112, 42], [60, 240], [44, 329], [16, 376], [2, 436]];
  * Niebo i mgła trybu 3D. `uTlo` — uniform barwy tła kamery gry (zostaje wprost w tle przy `uTryb` = 0), `kierunekSlonca`
  * — Vector3 DO słońca (świat). Zwraca { backgroundNode, fogNode, U, ustawPore(noc) }.
  */
-export function utworzNiebo({ uTlo, kierunekSlonca }) {
+export function utworzNiebo({ uTlo, kierunekSlonca, zPogoda = true }) {
   const U = {
     uTryb: uniform(0), uMgla: uniform(0), uMglaOd: uniform(3000), uMglaDo: uniform(12000),
     uZenit: uniform(new THREE.Color()), uHoryzont: uniform(new THREE.Color()), uSpod: uniform(new THREE.Color()),
-    uSlonce: uniform(new THREE.Color()), uKierSlonca: uniform(kierunekSlonca)
+    uSlonce: uniform(new THREE.Color()), uKierSlonca: uniform(kierunekSlonca),
+    uDzien: uniform(1), uPromienie: uniform(1)
   };
+  const pogoda = zPogoda ? utworzPogode(U) : null;
   const d = normalize(normalWorldGeometry);
-  const gora = smoothstep(0.0, 0.6, d.z);
-  const s = max(dot(d, U.uKierSlonca), 0.0);
-  const s2 = s.mul(s), s4 = s2.mul(s2), s8 = s4.mul(s4), s16 = s8.mul(s8), s64 = s16.mul(s16).mul(s16).mul(s16);
-  const niebo = mix(U.uHoryzont, U.uZenit, gora.mul(gora.oneMinus().mul(0.4).add(0.6)))
-    .add(U.uSlonce.mul(s8.mul(0.08).add(s64.mul(0.35)).mul(smoothstep(-0.05, 0.1, d.z))));
+  function dawneNiebo() {
+    const gora = smoothstep(0.0, 0.6, d.z);
+    const s = max(dot(d, U.uKierSlonca), 0.0);
+    const s2 = s.mul(s), s4 = s2.mul(s2), s8 = s4.mul(s4), s16 = s8.mul(s8), s64 = s16.mul(s16).mul(s16).mul(s16);
+    return mix(U.uHoryzont, U.uZenit, gora.mul(gora.oneMinus().mul(0.4).add(0.6)))
+      .add(U.uSlonce.mul(s8.mul(0.08).add(s64.mul(0.35)).mul(smoothstep(-0.05, 0.1, d.z))));
+  }
+  const niebo = pogoda ? pogoda.niebo(d) : dawneNiebo();
   const ziemia = mix(U.uHoryzont, U.uSpod, smoothstep(0.0, 0.25, d.z.negate()));
   const gradient = mix(ziemia, niebo, smoothstep(-0.004, 0.004, d.z));
   // tryb gry: dokładnie dawne tło (`select` zwraca węzeł bez rachunku)
@@ -58,11 +64,12 @@ export function utworzNiebo({ uTlo, kierunekSlonca }) {
   // od 0,3 do 1 początku mgły; kamera gry: 1 − 0 = 1 (krycie bez zmian)
   const widocznosc = float(1).sub(smoothstep(U.uMglaOd.mul(0.3), U.uMglaOd, positionView.z.negate()).mul(U.uMgla));
   function ustawPore(noc) {
+    U.uDzien.value = noc ? 0 : 1;
     const N = noc ? NIEBO.noc : NIEBO.dzien;
     U.uZenit.value.setRGB(...N.zenit); U.uHoryzont.value.setRGB(...N.horyzont); U.uSpod.value.setRGB(...N.spod); U.uSlonce.value.setRGB(...N.slonce);
   }
   ustawPore(false);
-  return { backgroundNode, fogNode, widocznosc, U, ustawPore };
+  return { backgroundNode, fogNode, widocznosc, U, ustawPore, pogoda };
 }
 
 /**
@@ -104,7 +111,7 @@ export function utworzDalekiGrunt({ material, R, wzor, Rdal = 60000, zakladka = 
  * [m] (granica kamery; 0 — grunt). Stan: { x, y, kurs } bierze z `widok` strony (wspólny cel i kurs z kamerą gry),
  * `el`, `d`, `fov` — własne.
  */
-export function utworzKamere3D({ R, wysokoscPod = () => 0 }) {
+export function utworzKamere3D({ R, wysokoscPod = () => 0, elMin = KAMERA3D.elMin }) {
   const kam = new THREE.PerspectiveCamera(KAMERA3D.fov, 1, 1, 20000);
   kam.up.set(0, 0, 1);
   kam.name = 'budowa: kamera 3D';
@@ -117,7 +124,7 @@ export function utworzKamere3D({ R, wysokoscPod = () => 0 }) {
     widok.x = Math.max(-zt, Math.min(zt, widok.x));
     widok.y = Math.max(-zt, Math.min(zt, widok.y));
     st.d = Math.max(KAMERA3D.dMin, Math.min(KAMERA3D.dMax, st.d));
-    st.el = Math.max(KAMERA3D.elMin, Math.min(KAMERA3D.elMax, st.el));
+    st.el = Math.max(elMin, Math.min(KAMERA3D.elMax, st.el));
     // granica wysokości: kamera nie schodzi pod `wysokoscPod` + zapas — odsuwa się wzdłuż osi widzenia przy tym samym
     // kącie (przybliżanie w zabudowie staje na dachach), a kąt podnosi dopiero przy granicy odległości
     const f0 = Math.cos(widok.kurs), f1 = Math.sin(widok.kurs);

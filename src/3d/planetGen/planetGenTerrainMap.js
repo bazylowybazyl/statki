@@ -429,7 +429,7 @@ function growDistributaries({ rng, apex, dcAt, flowAng, W, L, tideK }) {
  */
 export function generateTerrainMap({
   seed = 1, size = 1024, extentKm = 20, biome = 'tajga', river: riverStyle = 'meandry', veg = 'tajga', riverWidthM = 0,
-  flowAngle = null, vegTint = null, now = () => performance.now()
+  flowAngle = null, vegTint = null, normalneTerenu = false, now = () => performance.now()
 } = {}) {
   if (!TERRAIN_MAP_BIOMES.includes(biome)) throw new Error(`mapa terenu: nieznany biom „${biome}”`);
   const RS = RIVER_STYLES[riverStyle];
@@ -1177,6 +1177,9 @@ export function generateTerrainMap({
   }
   // cieniowanie: rzeźba (przesadzona — relief niziny to kilkadziesiąt metrów) i wysokość koron (skraj lasu); morze płaskie
   const albedo = new Uint8ClampedArray(N * N * 4);
+  // Miasto oświetla grunt na żywo. Oddaj mu normalne XY (Y na północ, odwrotnie do wierszy rastra)
+  // i czyste albedo. Podgląd mapy zachowuje wypieczone światło i dotychczasowy format wyniku.
+  const normalXY = normalneTerenu ? new Uint8Array(N * N * 2).fill(128) : null;
   const canS = boxBlur(Float32Array.from(canopy), N, 1, 1);
   const lx = -0.62;
   const ly = -0.55;
@@ -1196,8 +1199,13 @@ export function generateTerrainMap({
         const gx = ((height[xr] - height[xl]) * 7 + (canS[xr] - canS[xl]) * 0.55) / (2 * cs);
         const gy = ((height[yd] - height[yu]) * 7 + (canS[yd] - canS[yu]) * 0.55) / (2 * cs);
         const il = 1 / Math.sqrt(gx * gx + gy * gy + 1);
-        const sh = (-gx * lx - gy * ly + lz) * il;
-        b = 1 + (sh - flatShade) * 0.75;
+        if (normalXY) {
+          normalXY[k * 2] = Math.round(128 - 127 * gx * il);
+          normalXY[k * 2 + 1] = Math.round(128 + 127 * gy * il);
+        } else {
+          const sh = (-gx * lx - gy * ly + lz) * il;
+          b = 1 + (sh - flatShade) * 0.75;
+        }
       }
       albedo[q] = rgb[o] * b;
       albedo[q + 1] = rgb[o + 1] * b;
@@ -1214,6 +1222,7 @@ export function generateTerrainMap({
   stats.ms = now() - t0;
   return {
     size: N, extentKm, cellM: cs, biome, riverStyle, veg, seed, albedo, height, cover, sea: coast,
+    ...(normalXY ? { normalXY } : {}),
     river: { xs: rx, ys: ry, widthM: W }, stats
   };
 }

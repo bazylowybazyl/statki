@@ -26,6 +26,31 @@ test('mapa terenu: ten sam wynik z tego samego ziarna, inny z innego', () => {
   assert.throws(() => generateTerrainMap({ biome: 'nie-ma', size: 64, extentKm: 2 }), /nieznany biom/);
 });
 
+test('mapa dla budowy oddaje relief w osiach miasta i zachowuje wysokości oraz pokrycie', () => {
+  const opts = { seed: 3, size: 128, extentKm: 3, now: () => 0 };
+  const a = generateTerrainMap(opts);
+  const b = generateTerrainMap({ ...opts, normalneTerenu: true });
+  assert.equal(a.normalXY, undefined);
+  assert.equal(b.normalXY.length, 2 * opts.size ** 2);
+  assert.deepEqual(a.height, b.height);
+  assert.deepEqual(a.cover, b.cover);
+  assert.notEqual(sum(a.albedo), sum(b.albedo));
+  // Z zakodowanego N odtwórz światłocień podglądu. Słońce mapy jest skierowane
+  // na zachód i północ. Dopuszczamy błąd kwantyzacji normalnej i obu kolorów.
+  let probki = 0;
+  for (let k = 0; k < b.cover.length; k++) {
+    const x = (b.normalXY[k * 2] - 128) / 127, y = (b.normalXY[k * 2 + 1] - 128) / 127;
+    const z = Math.sqrt(Math.max(0, 1 - x * x - y * y));
+    if (z < 0.6 || z > 0.995) continue;
+    const swiatlo = 1 + (-0.62 * x + 0.55 * y + 0.56 * (z - 1)) * 0.75;
+    const g = b.albedo[k * 4 + 1];
+    if (g < 10 || g >= 250 || g * swiatlo >= 250) continue;
+    assert.ok(Math.abs(g * swiatlo - a.albedo[k * 4 + 1]) < 4);
+    probki++;
+  }
+  assert.ok(probki > 100);
+});
+
 test('mapa terenu: rzeka przecina mapę, ma zakola; las dominuje, są woda i otwarty teren', () => {
   let rivers = 0;
   for (const seed of [1, 2, 5]) {
