@@ -264,6 +264,7 @@ async function main() {
   if (P.get('dbgDither') === '0') opcje.dbgDither = false;
   if (P.get('dbgUv') === '1') opcje.dbgUv = true;
   if (P.get('glebia') === '0') opcje.glebia = false;
+  if (P.get('cienWlasny') === '1') opcje.cienWlasny = true;   // dawny cień obrazków (ukośne paski) — A/B
   const nowe = utworzDrzewaLiscie({ zestaw: zestawL, drzewa, opcje });
   scena.add(nowe.grupa);
   const zestawO = await wczytajZestawDrzew('neon', (t) => S.uwagi.push(t));

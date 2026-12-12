@@ -153,7 +153,7 @@ function poziomMip(u, w, h) {
  * każdej z kilkunastu nakładających się kartek (wycięta alfa wyłącza wczesny test głębi). `mGl` = null bez opcji.
  */
 export function utworzMaterialKartek(U, tx, atlas, opcje = {}) {
-  const O = { a2c: true, mipK: 0.22, ostrosc: 0, zBoku: true, glebia: true, dbgLod: false, dbgDither: true, dbgUv: false, ...opcje };
+  const O = { a2c: true, mipK: 0.22, ostrosc: 0, zBoku: true, glebia: true, dbgLod: false, dbgDither: true, dbgUv: false, cienWlasny: false, ...opcje };
   const iA = attribute('iA', 'vec4');
   const iB = attribute('iB', 'vec4');
   const kol = attribute('color', 'vec4');
@@ -186,7 +186,12 @@ export function utworzMaterialKartek(U, tx, atlas, opcje = {}) {
   const vB = varying(iB, 'vDlB').setInterpolation('flat');
   const vKol = varying(kol, 'vDlKol');
 
-  /** Alfa kartki: wycięcie z atlasu (poziom mipmapy z mniejszej pochodnej), zanik z boku, dither poziomu. */
+  /** Piksel należy do tego poziomu (dither IGN): lod0 bierze d < t0, lod1 — t0 ≤ d < t1. */
+  const mojPiksel = () => {
+    const d = dither();
+    return O.dbgDither ? mix(step(d, vT.x), step(vT.x, d).mul(step(d, vT.y)), vB.w) : float(1.0);
+  };
+  /** Alfa kartki: wycięcie z atlasu (poziom mipmapy z mniejszej pochodnej), zanik z boku; dither poziomu — w masce. */
   const alfaKartki = (u, mip, lisc) => {
     const pV = positionView.toVar();
     const nG = normalize(cross(dFdx(pV), dFdy(pV))).toVar();
@@ -197,11 +202,19 @@ export function utworzMaterialKartek(U, tx, atlas, opcje = {}) {
     const zBoku = O.zBoku ? smoothstep(0.14, 0.42, abs(dot(nG, V))) : float(1.0);
     let aL = lisc.a.mul(mip.mul(O.mipK).add(1.0)).mul(zBoku);
     if (O.ostrosc > 0) aL = clamp(aL.sub(0.5).div(max(fwidth(aL).div(O.ostrosc), 1e-4)).add(0.5), 0.0, 1.0);
-    // dither poziomu: lod0 bierze d < t0, lod1 — t0 ≤ d < t1
-    const d = dither();
-    const moj = O.dbgDither ? mix(step(d, vT.x), step(vT.x, d).mul(step(d, vT.y)), vB.w) : float(1.0);
-    return mix(float(1.0), aL, rodzaj).mul(moj);
+    const a = mix(float(1.0), aL, rodzaj);
+    // dawny obraz (A/B): dither poziomu w alfie — także w passie cienia (wzór IGN w mapie cienia)
+    return O.cienWlasny ? a.mul(mojPiksel()) : a;
   };
+  // AGENT: dither poziomu siedzi w `maskNode` (tylko obraz), a pass cienia dostaje `maskShadowNode`: drzewo rzuca cień
+  // JEDNĄ postacią wybraną na całe drzewo — lod0, gdy ma w kadrze choć trochę pikseli lod0 (t0 > 0), lod1, gdy t0 = 0
+  // i t1 > 0, obrazek dopiero przy t1 = 0. Dawniej dither IGN liczył się też w pikselach mapy cienia: w paśmie przejścia
+  // lod1 ↔ obrazki mapa miała wzór IGN (ukośne kreski), a kartki dostawały cień płaszczyzny własnego obrazka (połowa
+  // korony z prostą granicą) — w kamerze swobodnej ciemny, kreskowany „pasek” przez las (zgłoszenie 2026-12-12). W rzucie
+  // gry pasma nie ma (próg wspólny dla kadru). Kartki w cieniu kartek własnego drzewa — jak poza pasmem.
+  const maskaObrazu = mojPiksel().greaterThan(0.5);
+  const bezT0 = step(vT.x, 0.0);                       // 1, gdy t0 ≤ 0
+  const maskaCienia = mix(bezT0.oneMinus(), bezT0.mul(step(vT.y, 0.0).oneMinus()), vB.w).greaterThan(0.5);
   const glebiaNode = Fn(() => {
     const u = uv().toVar();
     const mip = poziomMip(u, atlas.szer, atlas.wys).toVar();
@@ -246,6 +259,7 @@ export function utworzMaterialKartek(U, tx, atlas, opcje = {}) {
   m.emissiveNode = emisja;
   m.alphaTest = 0.5;
   m.alphaToCoverage = O.a2c;
+  if (!O.cienWlasny) { m.maskNode = maskaObrazu; m.maskShadowNode = maskaCienia; }
   if (!O.glebia) return { m, mGl: null };
   // główny przebieg po przebiegu głębi: bez zapisu głębi, przesunięty ku kamerze (LessEqual wobec głębi z `mGl` przy
   // różnicy zaokrągleń dwóch programów wierzchołków)
@@ -261,13 +275,19 @@ export function utworzMaterialKartek(U, tx, atlas, opcje = {}) {
   mGl.fog = false;
   mGl.alphaTest = 0.5;
   mGl.alphaToCoverage = O.a2c;
+  if (!O.cienWlasny) { mGl.maskNode = maskaObrazu; mGl.maskShadowNode = maskaCienia; }
   return { m, mGl };
 }
 
 // ------------------------------------------------------------------------------------------------ materiał obrazków
 
-/** Materiał obrazków z daleka (graf RAZ): kwad zwrócony do kamery, klatka z kierunku patrzenia (4 klatki, wagi). */
-export function utworzMaterialObrazkow(U, tx, man) {
+/**
+ * Materiał obrazków z daleka (graf RAZ): kwad zwrócony do kamery, klatka z kierunku patrzenia (4 klatki, wagi).
+ * Opcja `cienWlasny` (tylko A/B, wspólna z kartkami) — dawny cień: dither poziomu w alfie (także w passie cienia)
+ * i obrazek w cieniu własnego kwadu cienia (ukośne paski).
+ */
+export function utworzMaterialObrazkow(U, tx, man, opcje = {}) {
+  const O = { cienWlasny: false, ...opcje };
   const imp = man.impostory;
   const NO = man.odmiany.length, NA = imp.azymuty, NE = imp.elewacje.length;
   const E0 = imp.elewacje[0], DE = imp.elewacje[1] - imp.elewacje[0];
@@ -331,8 +351,9 @@ export function utworzMaterialObrazkow(U, tx, man) {
     const a0 = s0.a.mul(float(1).sub(fk)), a1 = s1.a.mul(fk);
     const alfa = a0.add(a1).toVar();
     const rgb = s0.rgb.mul(a0).add(s1.rgb.mul(a1)).div(max(alfa, 1e-4));
-    const moj = step(vT.y, dither());
-    return vec4(rgb.mul(U.uLiscie).mul(odcienLisci(vB.y)), alfa.mul(mip.mul(0.22).add(1.0)).mul(moj));
+    const a = alfa.mul(mip.mul(0.22).add(1.0));
+    // dither poziomu (piksel obrazka: d ≥ t1) — w masce obrazu; dawny obraz (A/B) — w alfie, także w passie cienia
+    return vec4(rgb.mul(U.uLiscie).mul(odcienLisci(vB.y)), O.cienWlasny ? a.mul(step(vT.y, dither())) : a);
   })();
   // normalna obrazka (układ drzewa) → świat (obrót egzemplarza)
   const nSwiat = Fn(() => {
@@ -346,6 +367,26 @@ export function utworzMaterialObrazkow(U, tx, man) {
   m.name = 'drzewa z kartek: obrazki (partia)';
   m.map = null; m.alphaMap = null;
   m.positionNode = positionNode;
+  if (!O.cienWlasny) {
+    // dither poziomu tylko w obrazie; w passie cienia obrazek rzuca cień wyłącznie za drzewo bez kartek w kadrze (t1 = 0)
+    // — w paśmie przejścia cień daje lod1 (wybór na całe drzewo, jak `maskaCienia` kartek)
+    m.maskNode = step(vT.y, dither()).greaterThan(0.5);
+    m.maskShadowNode = step(vT.y, 0.0).greaterThan(0.5);
+    // AGENT: obrazek odbiera cień z punktu przesuniętego WZDŁUŻ promienia słońca do płaszczyzny własnego kwadu cienia.
+    // W passie cienia kwad obraca się do słońca (`doKamery` — kamera cienia), w obrazie do kamery widoku: oba przechodzą
+    // przez środek drzewa, więc część obrazka za płaszczyzną własnego kwadu cienia była w cieniu z PROSTĄ granicą — w lesie
+    // tysiące równoległych ukośnych linii („paski” na koronach w kamerze swobodnej, zgłoszenie 2026-12-12). Przesunięcie
+    // wzdłuż L nie zmienia miejsca odczytu mapy cienia, tylko porównywaną głębię: kwad cienia drzewa stoi prostopadle do L
+    // (głębia stała), więc własny cień znika, cienie sąsiadów i grunt bez zmian. Kierunek z `ustawSlonce` (strona musi go
+    // podawać — to samo słońce co światło z cieniem). Zapas 0,75 m — przesunięcie wiatru (kwad widoku i cienia gną się
+    // w innych płaszczyznach). Dawny obraz (A/B): opcja `cienWlasny`.
+    const vSr = varying(srodek(), 'vImpSr').setInterpolation('flat');
+    m.receivedShadowPositionNode = Fn(() => {
+      const L = normalize(U.uSlonceKier).toVar();
+      const s = max(dot(vSr.sub(positionWorld), L), 0.0).add(0.75);
+      return positionWorld.add(L.mul(s));
+    })();
+  }
   m.colorNode = kolorNode;
   m.normalNode = normalize(cameraViewMatrix.mul(vec4(nSwiat, 0.0)).xyz);
   m.emissiveNode = Fn(() => {
@@ -415,7 +456,7 @@ export function utworzDrzewaLiscie({ zestaw, drzewa, N: N0 = DRZEWA_LISCIE, opcj
   const U = utworzUniformy();
   const man = zestaw.manifest;
   const { m: matK, mGl: matKGl } = utworzMaterialKartek(U, zestaw.tekstury, man.atlas, opcje);
-  const matO = utworzMaterialObrazkow(U, zestaw.tekstury, man);
+  const matO = utworzMaterialObrazkow(U, zestaw.tekstury, man, opcje);
   const grupa = new THREE.Group();
   grupa.name = 'drzewa z kartek';
   const n = drzewa.length;

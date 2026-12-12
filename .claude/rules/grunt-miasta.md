@@ -416,6 +416,13 @@ paths:
   ciemniał skokiem); (4) powiększenie bufora instancji = nowa geometria o tym samym układzie atrybutów (bez nowego
   pipeline'u), stare bufory GPU three r183 nie zwalnia — notatka `AGENT:` w `lasy3D.js`; (5) eksport Blendera daje
   `COLOR_0` jako VEC4 tylko z alfą barwy podpiętą w materiale eksportu (inaczej VEC3).
+- POZIOMY Z DITHEREM A CIEŃ (drzewa z kartek, `dema/budynki-miasta/drzewaLiscie3D.js`, próba `dema/drzewa-proba.html`):
+  dither przejścia poziomów tylko w `maskNode` (obraz), nie w alfie — alfa `colorNode` idzie też do passa cienia, a tam
+  IGN liczy się w pikselach mapy cienia (ukośne kreski). Cień rzuca JEDNA postać na całe drzewo (`maskShadowNode`:
+  kartki, gdy drzewo ma w kadrze choć trochę kartek, obrazek dopiero bez kartek), a obrazek odbiera cień z punktu
+  przesuniętego wzdłuż promienia słońca do płaszczyzny własnego kwadu cienia (`receivedShadowPositionNode`; kierunek
+  z `ustawSlonce` — strona musi go podawać). Bez tego w kamerze swobodnej przez las szedł ciemny, kreskowany pas w paśmie
+  kartki ↔ obrazki (A/B: `?cienWlasny=1`).
 - PARTIE NA WSPÓLNEJ GEOMETRII MODELU (`budynki3D.js`, `lasy3D.js`, `wypelnienia3D.js`): przy powiększaniu partii nie
   wołaj `dispose()` starej geometrii — three r183 niszczy wtedy na karcie WSZYSTKIE jej atrybuty i indeks, także wspólne
   z nową geometrią (pozycje, normalne, indeks modelu): „Buffer used in submit while destroyed”, obraz staje po pierwszej
