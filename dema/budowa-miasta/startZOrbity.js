@@ -585,6 +585,17 @@ export async function utworzStartZOrbity(ctx) {
   const rysujPlanete = () => S.tryb === 'orbita' || S.tryb === 'zejscie' || (S.tryb === 'powrot' && S.powrot?.faza === 'planeta');
   const rysujMiasto = () => !rysujPlanete();
 
+  // pierwsze klatki planety pod kurtyną (pipeline'y postu planety i wypieku okien powstają przy pierwszych rysunkach
+  // synchronicznie — nie mogą przyciąć widocznej planety); krok węzłów jak w pętli animacji (pułapka 44)
+  {
+    const nodes = renderer._nodes;
+    for (let i = 0; i < 4; i++) {
+      if (nodes?.nodeFrame) { if (renderer.info.autoReset === true) renderer.info.reset(); nodes.nodeFrame.update(); renderer.info.frame = nodes.nodeFrame.frameId; }
+      przedKlatka(performance.now(), 1 / 60);
+      klatkaPlanety(1 / 60);
+      await renderer.backend.device.queue.onSubmittedWorkDone();
+    }
+  }
   // pętla samej planety do chwili, gdy strona przejmie pętlę (rozgrzewka miasta)
   let tPop = performance.now();
   renderer.setAnimationLoop(() => {
