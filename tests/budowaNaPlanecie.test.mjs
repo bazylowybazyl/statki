@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   ukladMiejsca, przesunKierunek, lokalneMetry, slonceWMiejscu, obrotDlaPory, obrocY, srodekMiasta, pakujPokrycie,
-  mapaWMiescie, sredniaBarwa, POKRYCIE, cssPoTonach
+  mapaWMiescie, sredniaBarwa, POKRYCIE, cssPoTonach, zapiszOdlegloscBrzegu, JEDNOSTKI_BRZEGU
 } from '../dema/budowa-miasta/miejscePlanety.js';
 import { uvToDir, dirToUv } from '../src/3d/planetGen/planetGenPlace.js';
 
@@ -104,6 +104,44 @@ test('środek miasta: suchy punkt najbliżej środka mapy, rzeka przez środek',
   assert.ok(s.odSrodka < 900, `od środka ${s.odSrodka}`);
   // ten sam wynik przy ponownym liczeniu (bez losowości)
   assert.deepEqual(srodekMiasta(cover, n, cellM, { suchy: 460 }), s);
+});
+
+test('woda: brzeg i płycizny w metrach nie skaczą po podmianie mapy, kolor i klasy zostają', () => {
+  for (const cellM of [40, 20]) {
+    const n = 800 / cellM, cover = new Uint8Array(n * n);
+    for (let i = 0; i < cover.length; i++) if (i % n < n / 2) cover[i] = POKRYCIE.LAKA;
+    const przed = cover.slice();
+    const albedo = new Uint8ClampedArray(n * n * 4).fill(83);
+    zapiszOdlegloscBrzegu(albedo, cover, n);
+    assert.deepEqual(cover, przed);
+    const a = i => albedo[i * 4 + 3];
+    assert.equal(a(n / 2 - 1), 0);
+    assert.equal(a(n / 2), JEDNOSTKI_BRZEGU);
+    assert.equal(a(n - 1), 255);
+    assert.equal(a(n), 0, 'brak zawijania wiersza');
+    const x = n / 2 + 80 / cellM;
+    const d = ((a(x - 1) + a(x)) / (2 * JEDNOSTKI_BRZEGU) - 0.5) * cellM;
+    blisko(d, 80, 1e-6, 'odległość na tej samej płyciźnie');
+    assert.ok(albedo.every((v, j) => j % 4 === 3 || v === 83));
+    cover.fill(POKRYCIE.WODA);
+    zapiszOdlegloscBrzegu(albedo, cover, n);
+    assert.equal(a(0), 255, 'morze bez lądu');
+  }
+});
+
+test('woda: okresowe nachylenie fal jest powtarzalne, zmienne w obu osiach i bez średniego przechyłu', async () => {
+  const { widmoWody } = await import('../dema/budowa-miasta/woda3D.js');
+  const t = widmoWody();
+  assert.deepEqual(t, widmoWody());
+  for (const kanal of [0, 1]) {
+    let suma = 0, energia = 0;
+    for (let j = kanal; j < t.length; j += 4) {
+      suma += t[j] - 128;
+      energia += (t[j] - 128) ** 2;
+    }
+    assert.ok(Math.abs(suma * 4 / t.length) < 0.5);
+    assert.ok(energia * 4 / t.length > 100);
+  }
 });
 
 test('pokrycie RGBA i pytania o punkt miasta', () => {

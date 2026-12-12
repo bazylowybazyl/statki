@@ -48,6 +48,14 @@ export function utworzPogode(U) {
   const poSloncu = K.xy.div(max(K.z, 0.05));
   const probka = (xy, lod) => texture(t, xy.sub(wiatr).div(BOK), float(lod)).r;
   const chmura = x => smoothstep(0.475, 0.655, x);
+  // Przecięcie promienia odbitego od rzeki z tą samą warstwą, która rzuca cień.
+  function odbicie(xy, r, piksel) {
+    const p = xy.add(r.xy.mul(float(WYS).div(max(r.z, 0.012))));
+    // Mała zmiana normalnej przy horyzoncie przesuwa odbicie o kilkaset metrów.
+    // Wygładź przecięcie promienia z chmurami po odjeździe kamery.
+    const lod = smoothstep(0.06, 0.26, r.z).mul(-1.7).add(4.5).add(smoothstep(0.25, 4, piksel).mul(1.6));
+    return chmura(probka(p, lod)).mul(smoothstep(0.013, 0.105, r.z)).mul(U.uDzien);
+  }
   function przeslona(p, lod = 2) {
     const xy = p.xy.add(poSloncu.mul(float(WYS).sub(p.z)));
     return chmura(probka(xy, lod)).mul(smoothstep(WYS, WYS + 160, p.z).oneMinus()).mul(U.uDzien);
@@ -94,5 +102,5 @@ export function utworzPogode(U) {
     czas.value = (czas.value + dt) % BOK;
     wiatr.value.set(13 * czas.value + 2314, 5 * czas.value + 890);
   }
-  return { filtr, niebo, przeslona, krok, czas, wiatr };
+  return { filtr, niebo, przeslona, odbicie, krok, czas, wiatr };
 }

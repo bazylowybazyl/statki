@@ -194,18 +194,11 @@ export function sredniaBarwa(albedo, cover, n, krok = 4) {
   return k ? [r / k, g / k, b / k] : [0.06, 0.08, 0.04];
 }
 
-/**
- * ŚRODEK MIASTA na mapie (bok `n` tekseli, `cellM` m na teksel): najbliższy środkowi mapy punkt, w którego promieniu
- * `suchy` m nie ma wody (cokół cytadeli i początki dróg na lądzie). Środek mapy leży na rzece miejsca (`describePlace`
- * przeskakuje na największą rzekę okolicy), więc miasto staje przy rzece. Szuka w promieniu `szukaj` m, po kołach co
- * teksel. Zwraca { mx, my } [m od lewego górnego rogu mapy], odległość od środka, odległość do wody, albo środek mapy,
- * gdy suchego miejsca nie ma.
- */
-export function srodekMiasta(cover, n, cellM, { suchy = MIEJSCE.suchy, szukaj = MIEJSCE.szukaj } = {}) {
-  // odległość do wody w tekselach — transformata odległości (dwa przejścia, metryka 3-4 ≈ euklidesowa)
+// Odległość do najbliższego teksela wody lub lądu, dwa przejścia z przekątnymi.
+function odleglosci(cover, n, doWody) {
   const D = new Float32Array(n * n);
   const INF = 1e9;
-  for (let i = 0; i < n * n; i++) D[i] = cover[i] === POKRYCIE.WODA ? 0 : INF;
+  for (let i = 0; i < n * n; i++) D[i] = (cover[i] === POKRYCIE.WODA) === doWody ? 0 : INF;
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
     const i = y * n + x;
     let v = D[i];
@@ -228,6 +221,26 @@ export function srodekMiasta(cover, n, cellM, { suchy = MIEJSCE.suchy, szukaj = 
     }
     D[i] = v;
   }
+  return D;
+}
+
+// Alfa albedo w demie pozostaje liniowa także w teksturze sRGB. Brzeg jest w połowie
+// między ostatnią próbką lądu (0) i pierwszą wody (32), niezależnie od rozdzielczości.
+export const JEDNOSTKI_BRZEGU = 32;
+export function zapiszOdlegloscBrzegu(albedo, cover, n) {
+  const D = odleglosci(cover, n, false);
+  for (let i = 0; i < D.length; i++) albedo[i * 4 + 3] = Math.min(255, Math.round(D[i] * JEDNOSTKI_BRZEGU));
+}
+
+/**
+ * ŚRODEK MIASTA na mapie (bok `n` tekseli, `cellM` m na teksel): najbliższy środkowi mapy punkt, w którego promieniu
+ * `suchy` m nie ma wody (cokół cytadeli i początki dróg na lądzie). Środek mapy leży na rzece miejsca (`describePlace`
+ * przeskakuje na największą rzekę okolicy), więc miasto staje przy rzece. Szuka w promieniu `szukaj` m, po kołach co
+ * teksel. Zwraca { mx, my } [m od lewego górnego rogu mapy], odległość od środka, odległość do wody, albo środek mapy,
+ * gdy suchego miejsca nie ma.
+ */
+export function srodekMiasta(cover, n, cellM, { suchy = MIEJSCE.suchy, szukaj = MIEJSCE.szukaj } = {}) {
+  const D = odleglosci(cover, n, true);
   const c = (n - 1) / 2, prog = suchy / cellM, R = Math.min(c - 2, Math.ceil(szukaj / cellM));
   let best = null;
   for (let r = 0; r <= R && !best; r++) {

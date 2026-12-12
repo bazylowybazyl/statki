@@ -19,3 +19,17 @@ paths:
 - ŚWIATŁO. `pogoda3D` łączy chmury i cień, `powietrze3D` korzysta z głębi i mapy słońca. Cel obu kamer oddaj
   przed `await`, cień odśwież po kompilacjach. `uSpalenie` to skalar (r183 gubi zmianę W przy „Pomiń”).
   Szczegóły i weryfikacja w `docs/AUDYT-swiatlo-budowy-miasta-2026-12-11.md`.
+
+## Woda w demie budowy
+
+- Materiał gruntu w `terenMiejsca3D` korzysta z `woda3D`. Worker zapisuje w alfie albedo odległość do lądu
+  w jednostkach 1/32 teksela. Brzeg jest przy wartości 16, przed przeliczeniem na metry odejmujemy pół teksela.
+  Pokrycie i wysokość dla budowy zostają bez zmian. Głębokość optyczna jest przybliżeniem na płaskim gruncie.
+- Okresowa tekstura nachyleń i żwiru jest wspólna dla pięciu skal fal. Czas pochodzi z `pogoda3D`, więc pauza
+  zatrzymuje wiatr, fale i kaustykę. Pochodne licz przed gałęzią wody. Kierunek do oka zależy od `uTryb`.
+  Odbicie tarczy korzysta z barwy światła po filtrze budynków i chmur. Reszta gruntu zachowuje oświetlenie PBR.
+- Alfa celu HDR po materiale gruntu przenosi znacznik tafli i nachylenie w kierunku oka (2 ± 0,45, poza taflą 1).
+  W perspektywie `powietrze3D` szuka odbić obiektów w głębi i kolorze widocznego kadru przed rozpraszaniem.
+  Poza ekranem lub przy chybieniu zostaje niebo z materiału. Post zwraca alfę 1.
+- Weryfikacja przez `node --test tests/budowaNaPlanecie.test.mjs` i w Chrome na tej samej mapie po lądowaniu.
+  Sprawdź oba tryby kamery, odbicie sylwetek i zachód słońca nisko nad rzeką, pauzę oraz powrót na orbitę.

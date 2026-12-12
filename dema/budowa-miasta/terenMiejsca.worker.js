@@ -3,7 +3,7 @@
 // lądu i środek miasta (suchy punkt przy środku mapy — przy rzece). Środek podany w wiadomości (`srodek` z mapy
 // mniejszej) zostaje — miasto nie przeskakuje, gdy dochodzi mapa ostrzejsza.
 import { generateTerrainMap } from '../../src/3d/planetGen/planetGenTerrainMap.js';
-import { pakujPokrycie, sredniaBarwa, srodekMiasta } from './miejscePlanety.js';
+import { pakujPokrycie, sredniaBarwa, srodekMiasta, zapiszOdlegloscBrzegu } from './miejscePlanety.js';
 
 self.onmessage = (ev) => {
   const { id, opts, srodek = null } = ev.data;
@@ -12,6 +12,7 @@ self.onmessage = (ev) => {
     const m = generateTerrainMap({ ...opts, normalneTerenu: true });
     const n = m.size;
     const pokrycie = pakujPokrycie(m.cover, n);
+    zapiszOdlegloscBrzegu(m.albedo, m.cover, n);
     // R i G to woda i las. W wolnych kanałach materiału miasta mieści się relief, bez trzeciej mapy.
     for (let i = 0; i < n * n; i++) {
       pokrycie[i * 4 + 2] = m.normalXY[i * 2];

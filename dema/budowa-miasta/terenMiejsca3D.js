@@ -14,8 +14,9 @@
 import * as THREE from 'three/webgpu';
 import {
   Fn, abs, attribute, clamp, dot, float, floor, fract, fwidth, length, max, mix, positionWorld, smoothstep, step,
-  cameraViewMatrix, normalViewGeometry, normalize, sin, texture, uniform, vec2, vec3, vec4
+  cameraViewMatrix, normalViewGeometry, normalize, texture, uniform, vec2, vec3, vec4
 } from 'three/tsl';
+import { utworzWode } from './woda3D.js';
 
 /** Nastawy obrazu terenu. */
 export const TEREN_MIEJSCA = Object.freeze({
@@ -23,7 +24,7 @@ export const TEREN_MIEJSCA = Object.freeze({
   zaburzenie: 1.4, zaburzenieSkala: 0.0105,
   /** Pas chowania początków dróg wokół cytadeli: zewnętrzny promień [m]. */
   pasCytadeli: 240,
-  szorstkoscWody: 0.22
+  szorstkoscWody: 0.155
 });
 
 // (bez `toVar` / `assign` — używane też poza `Fn`, w węzłach współrzędnych mapy)
@@ -78,7 +79,7 @@ export function utworzTerenMiejsca({ material, UG, rodzaje, niebo }) {
     // SPALONY KRĄG po lądowaniu cytadeli (trwały ślad): środek (x, y), promień [m], siła 0…1
     uSpal: uniform(new THREE.Vector3(0, 0, 400)), uSpalenie: uniform(0)
   };
-  const texA = zastepcza([46, 62, 30, 255], true), texP = zastepcza([0, 0, 0, 0], false);
+  const texA = zastepcza([46, 62, 30, 0], true), texP = zastepcza([0, 0, 0, 0], false);
   const T = TEREN_MIEJSCA;
   const P = attribute('pow', 'vec4');
   const jestTeren = float(1).sub(step(0.5, abs(P.x.sub(kodTeren))));
@@ -90,6 +91,7 @@ export function utworzTerenMiejsca({ material, UG, rodzaje, niebo }) {
   const pw = xy0.add(zab);
   const uvM = vec2(pw.x.sub(U.uRama.x), U.uRama.y.sub(pw.y)).mul(U.uRama.z);
   const nA = texture(texA, uvM), nP = texture(texP, uvM);
+  const woda = utworzWode({ niebo, albedo: nA, teksel: U.uRama.w, szum });
 
   const teren = Fn(() => {
     // pochodne i próbki na początku (przed jakimkolwiek wyborem zależnym od piksela)
@@ -114,12 +116,7 @@ export function utworzTerenMiejsca({ material, UG, rodzaje, niebo }) {
     const kontrast = float(1).sub(smoothstep(1.1, 2.5, ww));
     const korony = mix(float(0.86), sw, kontrast).mul(n1.mul(0.25).add(0.87));
     const kol = alb.mul(mix(trawa, korony, las)).toVar();
-
-    const woda = smoothstep(0.4, 0.62, pk.x.add(n1.sub(0.5).mul(0.2))).toVar();
-    const nurt = smoothstep(0.51, 0.98, pk.x);
-    const wodaKol = mix(vec3(0.064, 0.198, 0.177), vec3(0.012, 0.069, 0.099), nurt);
-    const wilgoc = smoothstep(0.01, 0.44, pk.x).mul(0.38);
-    kol.assign(mix(kol.mul(wilgoc.oneMinus()), wodaKol.mul(n1.mul(0.14).add(0.93)), woda));
+    kol.assign(woda.dno(kol));
     // poza mapą: średnia barwa lądu z plamami
     const brzeg = smoothstep(0.0, 0.03, uv.x).mul(smoothstep(0.0, 0.03, float(1).sub(uv.x))).mul(smoothstep(0.0, 0.03, uv.y)).mul(smoothstep(0.0, 0.03, float(1).sub(uv.y)));
     kol.assign(mix(U.uSrednia.mul(n1.mul(0.3).add(0.85)), kol, brzeg));
@@ -157,18 +154,14 @@ export function utworzTerenMiejsca({ material, UG, rodzaje, niebo }) {
   })();
   const nadMapa = smoothstep(0, 0.03, float(0.5).sub(max(abs(uvM.x.sub(0.5)), abs(uvM.y.sub(0.5)))));
   const udzial = jestTeren.mul(U.uTeren).mul(nadMapa).mul(maskaSpal.oneMinus());
-
-  const wodaR = smoothstep(0.4, 0.62, nP.x).mul(lasStrony.oneMinus());
-  if (staryR) material.roughnessNode = mix(staryR, float(T.szorstkoscWody), wodaR.mul(udzial));
-  const czas = niebo?.pogoda.czas ?? float(0);
+  const rzeka = udzial.mul(lasStrony.oneMinus());
+  const wodaR = woda.tafla.z.mul(lasStrony.oneMinus());
+  const szorstkosc = woda.tafla.w.mul(0.53).add(T.szorstkoscWody);
+  if (staryR) material.roughnessNode = mix(staryR, szorstkosc, wodaR.mul(udzial));
+  woda.oswietl(material, rzeka);
+  // Nachylenie XY w BA pokrycia (normalneTerenu w workerze). Drogi i chodniki zachowują własne normalne.
   const relief = nP.zw.mul(255).sub(128).div(127).mul(0.69);
-  const rozmycie = max(fwidth(xy0.x), fwidth(xy0.y));
-  const wir = szum(xy0.mul(0.051).add(czas.mul(0.023))).mul(7.5);
-  const fala = (x, y, v, r) => sin(dot(xy0, vec2(x, y)).add(czas.mul(v)).add(wir))
-    .mul(smoothstep(r, r * 2, rozmycie).oneMinus());
-  const fale = vec2(fala(0.37, 1.12, 1.4, 1.3), fala(-0.15, 0.38, -0.8, 2.2)).mul(0.042)
-    .add(vec2(szum(xy0.mul(0.31)), szum(xy0.mul(0.22))).sub(0.5).mul(0.054));
-  const nachylenie = mix(relief, fale, wodaR);
+  const nachylenie = mix(relief, woda.tafla.xy, wodaR);
   const normalna = normalize(cameraViewMatrix.mul(vec4(nachylenie, 1, 0)).xyz);
   material.normalNode = normalize(mix(material.normalNode ?? normalViewGeometry, normalna, udzial));
 
@@ -176,7 +169,7 @@ export function utworzTerenMiejsca({ material, UG, rodzaje, niebo }) {
   return {
     U,
     /**
-     * Mapa miejsca: { albedo (RGBA8 sRGB, wiersz 0 = północ), pokrycie (RGBA8 — woda, las, normalna XY), n, cellM, x0, yG
+     * Mapa miejsca: { albedo (RGB sRGB, A odległość od lądu, wiersz 0 = północ), pokrycie (RGBA8 — woda, las, normalna XY), n, cellM, x0, yG
      * (krawędzie mapy w metrach miasta), srednia [r, g, b] (liniowo) }. Ta sama tekstura przy tym samym rozmiarze —
      * podmiana danych; inny rozmiar — nowe obiekty tekstur w tych samych węzłach (bez nowego pipeline'u).
      */
