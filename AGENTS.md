@@ -2,7 +2,7 @@
 
 > Ten plik ładuje się w każdej sesji i w każdym podagencie, więc trzyma tylko to, co dotyczy całej gry. Opisy obszarów (stan, decyzje użytkownika, pułapki, narzędzia) są w `.claude/rules/<obszar>.md` — Claude Code wczytuje regułę sam, gdy czytasz albo edytujesz plik pasujący do jej `paths:`. Pracujesz nad obszarem, a jego reguła jeszcze nie weszła (np. zmiana tylko w `index.html`)? Przeczytaj ją z indeksu na końcu. Rozmiar pilnuje `tests/agentsMd.test.mjs` (limit 40 000 znaków).
 
-HULLFALL to gra o okrętach kapitałowych (gracz prowadzi Atlasa), budowana od 2026-12-13 od nowa w naturalnym 3D: domyślna kamera pochylona 40° z prawdziwą wysokością, rozgrywka na płaszczyźnie z pionem, wolna kamera pod Altem. Plan prowadzący i decyzje użytkownika: `docs/PLAN-nowa-gra-3d.md`. Obraz na three.js r183 (WebGPU, TSL) w jednym rendererze `Core3D`. Stara gra 2D (pętla w dawnym `index.html`) jest w tagu `checkpoint-stara-gra-2026-12-13` — co zostało, co poszło i jak zajrzeć: `docs/stara-gra/CZYTAJ.md`. Teksty gry i dokumentacja po polsku, pliki w UTF-8.
+HULLFALL to gra o okrętach kapitałowych (gracz prowadzi Atlasa), budowana od 2026-12-13 od nowa w naturalnym 3D: domyślna kamera pochylona 40° z prawdziwą wysokością, rozgrywka na płaszczyźnie z pionem, wolna kamera pod Altem. Plan prowadzący i decyzje użytkownika: `docs/PLAN-nowa-gra-3d.md`. Obraz na three.js r183 (WebGPU, TSL) w jednym rendererze `Core3D`, w Electronie — silnik zostaje; warunki powrotu do tematu silnika i pomiary: `docs/PLAN-nowa-gra-3d.md` § 4. Stara gra 2D (pętla w dawnym `index.html`) jest w tagu `checkpoint-stara-gra-2026-12-13` — co zostało, co poszło i jak zajrzeć: `docs/stara-gra/CZYTAJ.md`. Teksty gry i dokumentacja po polsku, pliki w UTF-8.
 
 ## Gdzie dopisywać wiedzę
 
@@ -18,7 +18,7 @@ HULLFALL to gra o okrętach kapitałowych (gracz prowadzi Atlasa), budowana od 2
 
 ## Zasady żelazne
 
-1. Rozgrywka (lot, fizyka, kolizje, obrażenia, wejście, AI) liczy się w 3D w czystych modułach rdzenia — okręty na szkielecie z płytami (`src/okrety-szkielet/`), fizyka w workerze — i to jest źródło prawdy; toczy się na płaszczyźnie z wysokością (pion R / F). Obraz to wyłącznie obraz: model, kamera ani ścieżka rysowania nie zmieniają wyniku gry.
+1. Rozgrywka liczy się w 3D w RDZENIU SYMULACJI (okręty na szkielecie z płytami — `src/okrety-szkielet/`, pociski, AI; fizyka w workerze — źródło prawdy), na płaszczyźnie z wysokością (pion R / F). Rdzeń to czyste moduły: bez three, bez strony / DOM / `window`; rozkazy na wejściu, migawka stanu na wyjściu. Obraz (three.js WebGPU przez `Core3D`, w Electronie) i powłoka strony tylko wysyłają rozkazy i czytają migawkę — model, kamera ani ścieżka rysowania nie zmieniają wyniku gry, a rdzeń da się kiedyś przenieść do kodu natywnego albo podmienić sam obraz bez pisania gry drugi raz (decyzja użytkownika 2026-12-13: zasada czystego rdzenia).
 2. Jeden renderer: `Core3D` (`src/3d/core3d.js`, `WebGPURenderer` z `three/webgpu`). Żadnych innych `WebGPURenderer` / `WebGLRenderer`, urządzeń GPU, kanw 3D, composerów ani drugiego bloomu — post i bloom są jedne, w Core3D (strażnik `tests/overlayContextMerge.test.mjs`).
 3. Tylko TSL (`three/tsl`): bez GLSL, `ShaderMaterial` / `RawShaderMaterial`, `onBeforeCompile`, `EffectComposer` i API WebGL (strażnik `tests/graBezGlsl.test.mjs`). `wgslFn` tylko dla wyizolowanej czystej funkcji, z uzasadnieniem w commicie. Przed pisaniem materiału — pułapki three r183 / TSL / WGSL (reguła `webgpu-tsl`).
 4. Graf węzłów RAZ na moduł / rodzaj / wariant (budowa NodeBuildera kosztuje ~1–12 ms CPU); obiekty dostają lekkie materiały na wspólnych węzłach, wartości per obiekt w `material.uniforms` (`{ value }`), w buforach storage ze slotem albo w atrybutach instancji. Bez `defines` / `needsUpdate` w biegu (każda kombinacja = nowy pipeline) i bez przełączania `light.visible` (gaś `intensity = 0`).
@@ -43,7 +43,7 @@ HULLFALL to gra o okrętach kapitałowych (gracz prowadzi Atlasa), budowana od 2
 
 ## Nowa gra — powłoka w skrócie
 
-Strona `gra.html` to cienka powłoka; pętla, start świata i klej są w `src/gra/`. Symulacja (okręty, lot, pociski, AI) w workerze fizyki w czystych modułach, strona trzyma lustro stanu i rysuje przez `Core3D` (passy: tło → planety → halo → ring-planety → warp → płaszczyzna gry → tarcze → FG, potem post: bloom, „uber”, ACES, sRGB). Kroki budowy „od tego, co gracz robi”, stan i decyzje: `docs/PLAN-nowa-gra-3d.md` § 4–5; opis powłoki — reguła `gra-3d`. Haki dawnej pętli 2D (`physicsStep`, klej `index.html`): `docs/stara-gra/HAKI-rozgrywki-2d.md`.
+Strona `gra.html` to cienka powłoka; pętla, start świata i klej są w `src/gra/`. Symulacja (okręty, lot, pociski, AI) w workerze fizyki w czystych modułach, strona trzyma lustro stanu i rysuje przez `Core3D` (passy: tło → planety → halo → ring-planety → warp → płaszczyzna gry → tarcze → FG, potem post: bloom, „uber”, ACES, sRGB). Kroki budowy „od tego, co gracz robi”, stan i decyzje: `docs/PLAN-nowa-gra-3d.md` § 4–5; opis powłoki — reguła `gra-3d` (pisze ją krok 1; wiersz w indeksie dochodzi razem z plikiem reguły). Haki dawnej pętli 2D (`physicsStep`, klej `index.html`): `docs/stara-gra/HAKI-rozgrywki-2d.md`.
 
 ## Haki przekrojowe: dodajesz X → musisz też Y
 
@@ -108,6 +108,7 @@ Obowiązują w każdym obszarze — tu najczęściej psuje się grę „obok”.
 - [ ] Brak nowych rendererów poza `Core3D`; nowy kod renderu w TSL; nowe materiały i obiekty w rozgrzewce.
 - [ ] Szew gra ↔ render nie rośnie (`tests/szewRenderu.test.mjs`): moduł `src/3d` / `src/vfx` nie czyta nowych zmiennych gry z `window` ani DOM, nie importuje nowych modułów `src/game` / `src/ai` bez klasy i powodu.
 - [ ] Brak alokacji w pętli render / update tam, gdzie były bufory i pule.
+- [ ] Moduły rdzenia symulacji (`src/okrety-szkielet/**` i logika symulacji nowej gry) nie importują three ani nie czytają `window` / DOM.
 - [ ] Brak regresji sterowania i kolizji; spójność osi i obrotów (model, dysze, trafienia).
 - [ ] Mierzalna poprawa albo brak regresji FPS.
 - [ ] Wiedza o obszarze dopisana do jego reguły w `.claude/rules/`, zasada przekrojowa — tutaj.
@@ -116,7 +117,6 @@ Obowiązują w każdym obszarze — tu najczęściej psuje się grę „obok”.
 
 | Reguła | Obszar |
 |---|---|
-| `gra-3d` | Nowa gra 3D: strona `gra.html`, pętla i klej w `src/gra/`, worker fizyki i lustro, kamera izometryczna z wysokością i wolna (Alt), krok po kroku wg `docs/PLAN-nowa-gra-3d.md` |
 | `webgpu-tsl` | Render WebGPU + TSL: zasady, pułapki three r183 / TSL / WGSL (1–46), rozgrzewka pipeline'ów, pisanie modułów 3D (ładuje się przy całym `src/3d/`, `src/vfx/`, `dema/`) |
 | `core3d` | Core3D: klatka i passy, post i bloom, efekty GPU (`Core3D.fx`), maska słońca i cień kadłubów, wydajność renderu |
 | `render-worker` | Render w workerze: szew gra ↔ render, migawka, strumień rozkazów, sloty, rytm obrazu |
