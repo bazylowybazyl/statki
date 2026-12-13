@@ -19,14 +19,18 @@ paths:
 - `/gra.html` — kurtyna, potem od razu gra (bez menu): Atlas na szkielecie z płytami przy Ziemi z ringiem „Halo”
   (po stronie Słońca, `ODSTEP_OD_RINGU` j. za zewnętrzną krawędzią ringu), trzy kukły w rzędzie (Bellator, frachtowiec TN,
   Iron Skull), Słońce, planety, pas asteroid, niebo. Lot jak demo szkieletu (W / S ciąg, A / D obrót, Q / E boki, Shift
-  dopalacz), pion R w górę / F w dół, kółko — zoom, Alt — wolna kamera (PPM obrót, ŚPM / Shift + PPM przesuw), LPM —
+  dopalacz), pion R w górę / F w dół, kółko — zoom, stuknięcie Alt (przy puszczeniu, bez innego klawisza w trakcie) — wolna kamera (PPM obrót, ŚPM / Shift + PPM przesuw), LPM —
   strzał promieniem z kamery w kursor (1 / 2 / 3 — lekka seria / ciężka / rakieta, jak demo), K — kukły działające ↔
   wraki, T — taran pokazowy w pierwszą kukłę, Backspace — okręty od nowa, P — pauza, H — HUD. HUD w DOM (prędkość, kurs,
   wysokość nad płaszczyzną, pion, kl/s, ściąga). Poza krokiem 1: warp, wieże i pociski, AI, kokpit, menu, zapis, worker
   renderu, kolizje z planetami i płytą ringu, dźwięk.
 - Powłoka cienka: `gra.html` (kanwa, kurtyna, HUD) → `src/gra/start.js` (kolejność startu, pętla, wejście DOM, hak
   `window.__gra`). Gra NIE importuje nic z `dema/` (zasada nowej gry) ani starej powłoki (`index.html`, grupa DO ARCHIWUM
-  spisu `docs/nowa-gra/SPIS-importow-2026-12-13.md`, `src/game/hullBodies.js`).
+  spisu `docs/nowa-gra/SPIS-importow-2026-12-13.md`) i nie woła `HullBodies`. Plik `src/game/hullBodies.js` jest jednak
+  dziś w grafie strony POŚREDNIO (stan 2026-12-13): `swiat.js → src/game/haloRingWorld.js → k7BerthFit.js →
+  hullFootprint.js → hullBodies.js` (ring), `src/3d/okretySzkielet/dysze3D.js → src/3d/sideJets3D.js → weapons/weaponFx.js
+  → hullDamageMap.js → hullBodies.js` (strugi dysz SIDE) i `core3d.js → fx/lightGrid.js → hullMounts.js → hullBodies.js`
+  (znika z wycięciem starej powłoki — krok 0). Nowe odwołanie w kodzie gry — nie; te ścieżki do przecięcia (Znane długi).
 
 ## Pliki
 
@@ -120,7 +124,7 @@ paths:
 - Rozgrzewka: `SwiatOkretow3D.zglosRozgrzewke()` (płyty i bryły belek, pass cienia płyt, dysze i iskry z
   `WARIANT_INSTANCJI`) przed `Core3D.warmup.flush`; mapa otoczenia przed materiałami (tekstura w kluczu). Licznik
   pipeline'ów synchronicznych po odsłonięciu w `start.js` (`stats().pipelineSync`) — ma być 0.
-- Losowość obrazu: `prng` (mulberry32), nie `Math.random`; rozrzut strzału — `prng` strony.
+- Losowość obrazu: `prng` (mulberry32, `src/okrety-szkielet/stale.js` — razem z `DT`; obraz bierze je stąd, nie ze `scena.js`, żeby nie wciągać silnika belek), nie `Math.random`; rozrzut strzału — `prng` strony.
 
 ## Znane braki (do decyzji / następnych kroków)
 
@@ -131,12 +135,38 @@ paths:
   i przesłaniania przez ring w kamerze pochylonej).
 - Obraz okrętów to kopia obrazu dema — poprawki wyglądu w demie nie przechodzą same.
 
+## Znane długi (zapisane przy przeglądzie kroku 1, 2026-12-13 — do zrobienia w podanych krokach)
+
+- MATERIAŁ NA OKRĘT: materiał płyt i belek budowany osobno na każdy okręt (`partia.js` — `_materialWspolny` w konstruktorze
+  `PartiePlyt`, tablica PBR `uniformArray` i bufor póz jako węzły okrętu; `obrazOkretow.js` — `materialBelek` w
+  `ObrazOkretu`) — łamie zasadę żelazną 4 (graf raz na rodzaj). Przy trzech kukłach ~4 NodeBuildery pod kurtyną; do zrobienia
+  w kroku 3, gdy okręty zaczną dochodzić w biegu (graf raz, wartości okrętu w slocie bufora / `material.uniforms`).
+- FLOAT32 DALEKO OD POCZĄTKU: bufory iskier (`iskry.js`) i strug dysz (`dysze3D.js`) trzymają współrzędne FIZYKI we
+  float32 bez przesuwania początku — przy okręcie daleko od początku fizyki drgają (krok float32 przy 1e5 j. ~0,008 j.,
+  przy 1e6 ~0,06). Do kroku 2 (lot daleko od Ziemi): początek fizyki albo pul przesuwany za graczem.
+- ZNAKI POZA `uklad.js`: `start.js` (prędkość gry `−vy`, kąt `−yaw`, kierunek do Słońca `−(SUN.y − cam.y)` przy
+  `stan.ship` i świetle belek) i `kamera.js` (`vy = −we.v[1]`, wolna kamera `f.y = −ty`) liczą przejście fizyka ↔ gra same —
+  przenieść do `uklad.js`.
+- PODZIAŁ KATALOGÓW: `fizykaZdalna.js` (klient kanału po stronie STRONY) leży w katalogu rdzenia, a czyste pomocniki obrazu
+  (`obraz/`: naprawa trójkątów, widoczność belek, rozstaw dysz, iskry z fizyki) też — przenieść do strony / obrazu, gdy
+  demo przestanie je brać stąd.
+- ALOKACJE NA KLATKĘ: `start.js` (obiekt stanu do `hud.aktualizuj` co klatkę), `fizykaZdalna.js` (`{ ...wejscie }` przy
+  każdym zamówieniu kroku), `obrazOkretow.js` (`ob.partie.materialy` w pętli obrotu mapy otoczenia — iteracja tablic),
+  `Math.hypot` w `dysze3D.js` (kierunek dyszy) — zasada żelazna 7.
+- `SimClock` NIE ROŚNIE: `swiat.js` woła `SimClock.beginRender(1, 1/60, …)` bez kroków `SimClock` po stronie gry —
+  moduły czytające zegar symulacji (`SimClock.sim`) stoją; dziś nikt w grze go nie potrzebuje (warp, pociski — krok 2–3).
+- STERY DYSZ WYPRZEDZAJĄ CIĄG: stery pilota do dysz (`okrety.js` → `poKroku(F.stery)`) to stery BIEŻĄCEJ klatki, a krok,
+  do którego je dokładamy, liczył worker z wejściem sprzed ~2 kroków (wyprzedzenie kanału) — dysze zapalają się ~33 ms
+  przed ciągiem. Do zdjęcia: stery kroku w pakiecie migawki (`zbierzKrok`).
+
 ## Jak sprawdzić
 
-- Testy: `node --test tests/graNowa.test.mjs` (układ, kamera, promień strzału, akcje, mapa układu, HUD),
-  `tests/statkiSzkielet.test.mjs` (fizyka, lustro, worker — moduły w `src/okrety-szkielet`).
-- Prawdziwa strona: `node scripts/webgpu/gra-zrzuty.mjs [--sceny start,wolna,taran,ostrzal,wysokosc,zoom,pomiar,demo]`
-  (własny Vite na wolnym porcie — nigdy 5173, Chrome bez dźwięku) → `.tmp/gra/*.png`, `raport.json`; kod 1 przy błędzie
+- Testy: `node --test tests/graNowa.test.mjs` (układ, kamera, promień strzału, akcje i stuknięcie Alt, mapa układu, HUD),
+  `tests/rdzenCzysty.test.mjs` (czysty rdzeń), `tests/statkiSzkielet.test.mjs` (fizyka, lustro, worker — moduły w
+  `src/okrety-szkielet`).
+- Prawdziwa strona: `node scripts/webgpu/gra-zrzuty.mjs [--out .tmp/gra] [--rozm 1600x900] [--sceny start,wolna,taran,
+  ostrzal,wysokosc,zoom,pomiar,demo]` (własny Vite na wolnym porcie — nigdy 5173, Chrome bez dźwięku) → `<out>/*.png`,
+  `raport.json` (katalog czyszczony z zrzutów na starcie, `scenyPrzebiegu`; pomiar: 3 s lotu + 2 s serii lekkiej broni); kod 1 przy błędzie
   strony / konsoli, pipeline'ie synchronicznym po starcie albo zepsutym demie szkieletu. Hak: `window.__gra` (`ready`,
   `error`, `stats()`, `runFrames(n)`, `taran(v, strona)`, `strzal(bron, { cel, dx, dy, kierunek })`, `strzalEkran`,
   `kamera({ tryb, zoom, az, kat, przes })`, `ustaw({ klawisze, pauza, bron, kukly })`, `reset()`).
