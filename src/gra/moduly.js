@@ -29,6 +29,22 @@
 // `t` (jeden obiekt, nadpisywany co klatkę — nie trzymaj referencji do wartości): teraz, dtK (czas klatki), dtGry
 // (0 w pauzie), wej, alpha, cam.
 //
+// KAMERA (decyzja użytkownika 2026-12-13: w grze JEDNA kamera — prawdziwa perspektywa 3D; kamery ortograficznej pochylonej
+// 40° w grze nie ma). `t.cam` = `ctx.kam.cam` — obiekt kamery tej klatki, który idzie do `Core3D.syncCamera` (tryb
+// `free3d`; moduł może go zmienić w `poKamerze`, np. kop warpa — wtedy razem z `position` / `quaternion`):
+//   mode 'free3d'; stan 'zablokowana' (domyślny: z południa, północ u góry, pochylenie 40°, odległość z zoomu, środek
+//   kadru z rigu gry) | 'wolna' (Alt: PPM obrót, ŚPM / Shift + PPM przesuw) | 'powrot' (płynny powrót do zablokowanej);
+//   position { x, y, z } (oko w SCENIE: X wschód, Y = −y gry, Z w górę — duże liczby, double), quaternion { x, y, z, w }
+//   (kamera three: patrzy wzdłuż −Z lokalnego), fov (pion, stopnie), near / far (liczone co klatkę z odległości i kul
+//   ciał), aspect, cel [3] (punkt, na który patrzy — scena), przod / prawo / gora [3] (baza kamery w scenie, jednostkowe),
+//   odleglosc (oko ↔ cel), pxNaJednostke (px CSS na jednostkę świata W PUNKCIE `cel`), zoom, x / y (cel w układzie GRY:
+//   y = −Y), viewW / viewH (px CSS okna).
+// `ctx.kam` — stan kamery (tryb, zoom, az / kat, przesunięcie…) dla powłoki; moduł go nie przestawia, tylko czyta
+// (wyjątek: przelaczTryb / kolko z `src/gra/kamera.js`, gdy moduł przejmuje Alt albo kółko). Rzut — CZYSTE funkcje
+// `src/gra/kamera.js` (te same macierze co Core3D, test `jedenSwiat`): `rzutNaEkran(t.cam, X, Y, Z)` → { x, y (px CSS),
+// glebia (wzdłuż osi widoku), przed } dla punktu SCENY; `promienEkranu(t.cam, px, py)` → { o (oko), d (kierunek) }.
+// Punkt z fizyki: scena = (ctx.u.X + x, ctx.u.Y + y, z). Wariantów ortograficznych nie ma.
+//
 // ZASADA CZYSTEGO RDZENIA (plan § 4): moduł strony rozmawia z symulacją wyłącznie rozkazami (`ctx.F`) i czyta migawkę /
 // lustro (`ctx.fiz`); logika rozgrywki (pociski, napęd, czujniki, AI) mieszka w czystych modułach rdzenia, nie tutaj.
 // ============================================================
