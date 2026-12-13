@@ -1110,7 +1110,9 @@ export class CockpitUI {
     const now = perfNow();
     const dt = this.lastUpdateAt > 0 ? clamp((now - this.lastUpdateAt) / 1000, 0, 0.2) : 0;
     this.lastUpdateAt = now;
-    const menuVisible = !document.getElementById('main-menu')?.classList.contains('hidden');
+    // menu główne zasłania kokpit; strona bez menu (nowa gra `gra.html`) — kokpit zawsze widoczny
+    const menuEl = document.getElementById('main-menu');
+    const menuVisible = !!menuEl && !menuEl.classList.contains('hidden');
     if (this.cache.menuVisible !== menuVisible) {
       this.cache.menuVisible = menuVisible;
       this.host.toggleAttribute('hidden', menuVisible);
