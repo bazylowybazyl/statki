@@ -213,6 +213,14 @@ pokładzie, a decyzja użytkownika D3 z 12-06 mówi „pod kadłubem” — do p
   płaszczyźnie; w wolnej kamerze wyłączona), poświata planet na kadłubie przed kulą (niesprawdzone), refrakcja, gorące
   powietrze, nakładka czujników, mgła wojny, pass kilwatera — wchodzą z krokami 2 i 4.
 
+- 2026-12-13 noc: na słowo użytkownika („Tak, startuj”) ruszyły cztery sesje na Opusie: krok 2 (lot planeta–planeta, warp;
+  gałąź `nowa-gra-krok2`), krok 3 (wieże i pociski; `nowa-gra-krok3`; właściciel zmian w rdzeniu okrętów), krok 4 (kokpit,
+  radar, skaner; `nowa-gra-krok4`) i poprawka danych szkieletu rzadkiego (w folderze głównym, narzędzie w `.tmp/blender/
+  fizyka-wspolne`). Przed startem powłoka dostała REJESTR MODUŁÓW (`src/gra/moduly.js`, commit `8bfcdaf3`): każdy krok
+  wpina się jednym modułem z własnego katalogu (`src/gra/naped/`, `walka/`, `interfejs/`) przez stałe haki, bez edycji
+  `start.js` — żeby trzy kroki nie gryzły się przy scalaniu. Wiersze indeksu reguł dopisuje sesja prowadząca przy scaleniu.
+  Każda sesja ma w briefie wymóg pełnych testów przed raportem (po trzech testach tekstu źródła złapanych dopiero po scaleniu).
+
 ## 8. Audyty (2026-12-13, agenci na Opusie, tylko odczyt)
 
 - `docs/nowa-gra/SPIS-importow-2026-12-13.md` — graf importów, klasy plików, bloki `index.html`, testy i skrypty.
