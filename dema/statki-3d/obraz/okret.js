@@ -53,6 +53,27 @@ export const WARSTWY_DOMYSLNE = Object.freeze(['rdzen', 'szkielet', 'systemy', '
  */
 export const ROZBIOR = Object.freeze({ rdzen: -1.1, szkielet: 0, systemy: 0.9, pancerz: 2.0, detal: 2.7, emisja: 2.0 });
 
+/**
+ * KOLEJNOŚĆ RYSOWANIA WARSTW (2026-12-08, koszt zbliżenia): wnętrze (rdzeń, szkielet, systemy) rysuje się PO pancerzu,
+ * detalu i emisji (`renderOrder` 1) — głębia powłoki jest już w buforze, więc zasłonięte wnętrze odpada przed
+ * cieniowaniem (w zbliżeniu po taranie ~6 ms GPU szło na wnętrze schowane pod płytami). Obraz bez zmian: nieprzezroczyste
+ * z testem głębi, kolejność rozstrzyga tylko ściany w tej samej głębi wnętrza i powłoki (nie ma ich — warstwy leżą
+ * jedna pod drugą). Reszta sceny (bryły złomu, płyty i arkusze sterty, ruda — `renderOrder` 0, pył i iskry —
+ * przezroczyste) bez zmian. Tryb 'dawna' — wszystkie siatki warstw z `renderOrder` 0 (hak `fizyka.kolejnosc`).
+ */
+export const KOLEJNOSC_WNETRZA = Object.freeze({ rdzen: 1, szkielet: 1, systemy: 1 });
+let _kolejnosc = 'warstwy';
+/** renderOrder siatki warstwy `warstwa` w bieżącym trybie. */
+export function kolejnoscWarstwy(warstwa) {
+  return _kolejnosc === 'warstwy' ? (KOLEJNOSC_WNETRZA[warstwa] || 0) : 0;
+}
+/** Tryb kolejności ('warstwy' | 'dawna') i przestawienie siatek warstw pod `korzen` (scena). Zwraca tryb. */
+export function ustawKolejnosc(tryb, korzen = null) {
+  _kolejnosc = tryb === 'dawna' ? 'dawna' : 'warstwy';
+  if (korzen) korzen.traverse((o) => { if (o.isMesh && typeof o.userData?.warstwa === 'string') o.renderOrder = kolejnoscWarstwy(o.userData.warstwa); });
+  return _kolejnosc;
+}
+
 const KROK = 19;                 // float32 na wierzchołek
 /** Najwięcej wraków z obrazem na okręt (kopie siatek z pozą); wraki ponad tę liczbę istniejących naraz znikają. */
 export const WRAKI_MAX = 15;
@@ -438,6 +459,7 @@ export class OkretObraz {
         siatka.userData.starty = starty;
         siatka.userData.s3dBaza = this.baza;
         siatka.userData.s3dWarstwa = KOD_WARSTWY[k.warstwa] ?? 0;   // styl 2 złomu: powłoka / wnętrze (materialy.js)
+        siatka.renderOrder = kolejnoscWarstwy(k.warstwa);
         siatka.castShadow = true;
         siatka.receiveShadow = true;
         siatka.frustumCulled = false;      // okręt i tak jest w kadrze; rozgrzewka i kamera cienia nie mogą go odciąć
@@ -489,6 +511,7 @@ export class OkretObraz {
       s.name = `${this.nazwa ? `${this.nazwa}:` : ''}${w.name.replace(/^[^:]*:/, '')}`;
       s.userData = { ...w.userData, s3dBaza: this.baza };
       s.castShadow = true; s.receiveShadow = true; s.frustumCulled = false; s.matrixAutoUpdate = false;
+      s.renderOrder = kolejnoscWarstwy(w.userData.warstwa);
       this.warstwy[w.userData.warstwa].add(s);
       this.siatki.push(s);
     }
@@ -513,6 +536,7 @@ export class OkretObraz {
         const kopia = new THREE.Mesh(geometriaZ(s.geometry), s.material);
         kopia.name = `${s.name}@wrak${k}`;
         kopia.userData = { s3d: s.userData.s3d, slot: k, s3dCialo: CIALO_BRAK, s3dBaza: this.baza, s3dWarstwa: s.userData.s3dWarstwa ?? 0, warstwa: s.userData.warstwa, nosnik: s.userData.nosnik, oryginal: s };
+        kopia.renderOrder = kolejnoscWarstwy(s.userData.warstwa);
         kopia.castShadow = true;
         kopia.receiveShadow = true;
         kopia.frustumCulled = false;
@@ -524,6 +548,7 @@ export class OkretObraz {
       const odl = new THREE.Mesh(geometriaZ(s.geometry), s.material);
       odl.name = `${s.name}@odlamki`;
       odl.userData = { s3d: s.userData.s3d, s3dCialo: CIALO_BRAK, s3dBaza: this.baza, s3dTryb: 1, s3dWarstwa: s.userData.s3dWarstwa ?? 0, warstwa: s.userData.warstwa, nosnik: s.userData.nosnik, oryginal: s };
+      odl.renderOrder = kolejnoscWarstwy(s.userData.warstwa);
       odl.castShadow = true;
       odl.receiveShadow = true;
       odl.frustumCulled = false;
@@ -551,6 +576,7 @@ export class OkretObraz {
         const b = new THREE.Mesh(g, dw(s.material));
         b.name = `${s.name}@bryly${i}`;
         b.userData = { s3d: s.userData.s3d, s3dCialo: CIALO_BRAK, s3dBaza: this.baza, s3dTryb: 2, s3dWarstwa: s.userData.s3dWarstwa ?? 0, ciag: i, warstwa: s.userData.warstwa, nosnik: s.userData.nosnik, oryginal: s, trojkaty: 0 };
+        b.renderOrder = kolejnoscWarstwy(s.userData.warstwa);
         b.castShadow = true;
         b.receiveShadow = true;
         b.frustumCulled = false;

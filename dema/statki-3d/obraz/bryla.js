@@ -13,7 +13,7 @@
 // ODŁAMKI: jedna kopia na siatkę, macierz = rama (kawałki liczą się w świecie dema), zakres = kolumny świeżo martwych.
 // Rozbiór warstw nie dotyczy bryły (warstwy stoją w zerze).
 import * as THREE from 'three/webgpu';
-import { OkretObraz, WRAKI_MAX, geometriaZ } from './okret.js';
+import { OkretObraz, WRAKI_MAX, geometriaZ, kolejnoscWarstwy } from './okret.js';
 import { NASTAWY_ZYWE, WIERSZE } from './materialy.js';
 
 const CIALO_BRAK = 9999;
@@ -62,6 +62,7 @@ export class BrylaObraz extends OkretObraz {
       s.name = `${this.nazwa}:${w.name.replace(/^[^:]*:/, '')}`;
       s.userData = { ...w.userData, s3dBaza: 0, s3dCialo: 0 };
       s.castShadow = true; s.receiveShadow = true; s.frustumCulled = false; s.matrixAutoUpdate = false;
+      s.renderOrder = kolejnoscWarstwy(w.userData.warstwa);   // wnętrze po powłoce (okret.js, KOLEJNOSC_WNETRZA)
       this.warstwy[w.userData.warstwa].add(s);
       this.siatki.push(s);
     }

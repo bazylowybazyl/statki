@@ -196,7 +196,7 @@ function czytajArgumenty() {
     }
     try { etapy = JSON.parse(s); } catch (e) { throw new Blad(`--etapy: to nie jest JSON (${e.message})`, KOD.UZYCIE); }
     if (!Array.isArray(etapy) || !etapy.length) throw new Blad('--etapy: oczekiwana niepusta tablica etapów', KOD.UZYCIE);
-    const AKCJE = new Set(['traf', 'tnij', 'kroki', 'reset', 'auto', 'sprawdz', 'taran', 'ster', 'okret', 'rama', 'widok', 'ruch', 'klik', 'klawisz', 'tnijPrzekroj', 'pomiar', 'styk', 'klatki240', 'zlom', 'maska', 'nastawy', 'listaZlomu', 'oznacz', 'gpuCzas', 'sterta', 'chmura']);
+    const AKCJE = new Set(['traf', 'tnij', 'kroki', 'reset', 'auto', 'sprawdz', 'taran', 'ster', 'okret', 'rama', 'widok', 'ruch', 'klik', 'klawisz', 'tnijPrzekroj', 'pomiar', 'styk', 'klatki240', 'zlom', 'maska', 'nastawy', 'listaZlomu', 'oznacz', 'gpuCzas', 'sterta', 'chmura', 'kolejnosc']);
     for (const e of etapy) {
       if (!e || typeof e.nazwa !== 'string' || !/^[A-Za-z0-9_-]+$/.test(e.nazwa)) throw new Blad(`--etapy: etap bez nazwy z liter, cyfr, „-”, „_”: ${JSON.stringify(e).slice(0, 120)}`, KOD.UZYCIE);
       for (const a of e.akcje || []) {

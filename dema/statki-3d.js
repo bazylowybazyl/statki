@@ -57,7 +57,7 @@ import * as KONTRAKT from './statki-3d/gen/kontrakt.js';
 import { utworzScene, NASTAWY_SCENY } from './statki-3d/obraz/scena.js';
 import { KameraOkretu } from './statki-3d/obraz/kamera.js';
 import { utworzMaterialy, utworzMaterialyBryly, NASTAWY_ZYWE, BRYLY_NA_OKRET, KOMOREK_MAX } from './statki-3d/obraz/materialy.js';
-import { OkretObraz } from './statki-3d/obraz/okret.js';
+import { OkretObraz, ustawKolejnosc } from './statki-3d/obraz/okret.js';
 import { ZlomOkretu, LOS } from './statki-3d/fizyka/zlom.js';
 import { IskryObraz, iskryZeSmierci, iskryZeZgniotu, iskryZRan } from './statki-3d/obraz/iskry.js';
 import { KOLEJNOSC_OKRETOW, OKRETY_DEMA, adresPary, lotOkretu, paraZAdresu, wyborPoczatkowy } from './statki-3d/okrety.js';
@@ -2395,6 +2395,11 @@ async function main() {
        * czekanie na kolejkę GPU — średni czas ściany na rysunek [ms] (CPU three i GPU razem; GPU dominuje przy milionach
        * trójkątów). Karta jest wspólna z innymi programami — porównywać przebiegi naprzemienne.
        */
+      /**
+       * Kolejność rysowania warstw okrętów (2026-12-08): 'warstwy' (domyślna — wnętrze po pancerzu, zasłonięte wnętrze
+       * odpada przed cieniowaniem) albo 'dawna' (wszystkie siatki warstw w jednej grupie kolejności). Obraz ten sam.
+       */
+      kolejnosc(tryb = 'warstwy') { return ustawKolejnosc(tryb, scena.scena); },
       async gpuCzas(n = 40) {
         const dev = renderer.backend && renderer.backend.device;
         if (!dev) return null;
