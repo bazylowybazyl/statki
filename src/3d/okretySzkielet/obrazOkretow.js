@@ -1,0 +1,261 @@
+// ============================================================
+// NOWA GRA (krok 1, 2026-12-13) — OBRAZ OKRĘTÓW NA SZKIELECIE W CORE3D.
+//
+// Źródło: obraz dema `dema/statki-szkielet.js` (klasa ObrazOkretu, iskry, dysze) przeniesiony na scenę i passy Core3D
+// (demo zostaje przy własnym rendererze — tam ocenia użytkownik). Fizyka i lustro: `src/okrety-szkielet/`.
+//
+// UKŁAD: wszystko, co tu rysujemy, wisi w JEDNEJ grupie `grupa` („okręty szkieletu”), której `position` to początek
+// fizyki w scenie Core3D (5–10 mln j. — `src/gra/uklad.js`). Dzieci żyją w układzie FIZYKI (X wschód, Y północ, Z w górę —
+// ten sam kierunek osi co scena: X = x gry, Y = −y gry). three składa `matrixWorld` i `modelViewMatrix` w double na CPU
+// (`renderer.highPrecision`), więc GPU dostaje tylko małe liczby (pułapka float32 świata — reguła `webgpu-tsl`).
+//
+// WARSTWA: 0 (pass gry `ortho` Core3D z zapisem głębi; w wolnej kamerze free3d — pass perspektywy). Wysokość z jest
+// PRAWDZIWA: bez `modelSlabDepth`, bez z jako kolejności warstw — kamera pochylona Core3D to ścięcie rzutu ortho
+// (`tiltProjection`), w którym głębia = z świata; przesłanianie wzdłuż promienia jest więc poprawne (okręt wyżej
+// zasłania niższy).
+//
+// ŚWIATŁO: płyty — `MeshStandardNodeMaterial` oświetlany światłami sceny Core3D (słońce planet z mapą cienia, otoczenie);
+// bryły belek — Lambert z kierunku DO słońca (`kierunekSlonca`, wspólny wektor — strona ustawia go co klatkę jak słońce
+// planet: `planet3d.assets.js`, światło 2600 j. w bok ku Słońcu i 3000 j. w górę od środka kadru).
+// Cień: płyty i części rzucają i odbierają cień słońca (pass mapy cienia Core3D, warstwa 0). Płaszczyzny-łapacze
+// cienia Core3D (z = −2) gra wyłącza (`Core3D.planeShadowCatcher = false`) — w 3D z wysokością nie ma „podłogi”.
+//
+// Bez `window`, DOM i stanu gry: strona podaje fizykę (lustro `ScenaSzkieletu`), kierunek kamery, czas obrazu i alpha;
+// widoczność belek (worker) — funkcja `liczWidocznosc(d, sz) → Promise` z powłoki.
+// ============================================================
+import * as THREE from 'three/webgpu';
+import { Core3D } from '../core3d.js';
+import { WARIANT_INSTANCJI } from '../rozgrzewka.js';
+import { PartiePlyt } from './partia.js';
+import { BelkiBryly, materialBelek, teksturaWezlow } from './belki3D.js';
+import { DyszeObraz, DyszeOkretu } from './dysze3D.js';
+import { uniformyDrgan, ustawDrgania } from './drganiaTSL.js';
+import { IskryObraz } from './iskry.js';
+import { LOT_FLOAT } from '../../okrety-szkielet/plyty/plyty.js';
+import { kwatNaMacierz, macierzNaKwat } from '../../okrety-szkielet/plyty/mocowania.js';
+import { iskryStyku, iskryBelki, iskryPlyty } from '../../okrety-szkielet/obraz/iskryFizyka.js';
+import { BRONIE } from '../../okrety-szkielet/plyty/bron.js';
+import { prng, DT } from '../../okrety-szkielet/scena.js';
+import { DYSZE_MODELI } from '../../okrety-szkielet/modele.js';
+import { rozstawDysz } from '../../okrety-szkielet/obraz/rozstawDysz.js';
+
+/** Iskry: budżet na krok fizyki (wspólny dla styku, zerwanych belek i płyt) — jak demo (zgłoszenie 12-09 „biała plama”). */
+export const ISKRY_GRY = Object.freeze({ naKrok: 36, stykuNaKrok: 18, max: 12288 });
+
+/** Obraz jednego okrętu: partia płyt (bufor póz GPU), bryły belek, interpolacja ramy M między krokami fizyki. */
+export class ObrazOkretu {
+  constructor(d, nazwa, kierunekSlonca, liczWidocznosc) {
+    this.nazwa = nazwa; this.d = d;
+    this.drg = uniformyDrgan();
+    this.partie = new PartiePlyt(d.glb.partie, new Float32Array(d.M.n * 36), d.M.n, new Float32Array(d.M.n * LOT_FLOAT), this.drg,
+      { typ: d.M.typ, naprawa: true });
+    this.partie.grupa.name = `okręt szkieletu: ${nazwa}`;
+    this.matBelek = materialBelek(teksturaWezlow(1), kierunekSlonca, this.drg);
+    this._liczWidocznosc = liczWidocznosc;
+    this.bryly = new Map();
+    this.prev = { o: [0, 0, 0], q: new Float64Array([1, 0, 0, 0]) };
+    this.cur = { o: [0, 0, 0], q: new Float64Array([1, 0, 0, 0]) };
+    this.rama = { pos: [0, 0, 0], R: new Float64Array(9), sh: [0, 0, 0] };
+    this.okret = null;
+    this._qa = new Float64Array(4);
+    this._zakres = [0, 0];
+    this._wyslaneLot = 0;
+    this._wyslijLot = (l, n, w) => { this._wyslaneLot = this.partie.wyslijLot(l, n, w); };
+  }
+  /** Podpięcie okrętu fizyki (lustra): stan płyt pisze od teraz do buforów GPU tego obrazu. */
+  podepnij(okret) {
+    this.okret = okret;
+    if (!okret) { this.partie.grupa.visible = false; return; }
+    this.partie.grupa.visible = true;
+    this.partie.atrPoz.array.set(okret.stan.poza); okret.stan.poza = this.partie.atrPoz.array;
+    this.partie.wyslij(0, okret.stan.n);
+    this.partie.atrLot.array.set(okret.stan.lot); okret.stan.lot = this.partie.atrLot.array;
+    okret.stan.wezLotBrud(() => {}); this.partie.wyslijLot(null, 0, true);
+    this.zapisz(); this.zapisz();
+    for (const B of this.bryly.values()) B.resetWidocznosci();
+    okret.brylyBrudne = true;
+    const B = this.brylyDla(okret);
+    for (const b of this.bryly.values()) b.siatka.visible = b === B;
+    B.podepnijTeksture();
+  }
+  /** Rama M po kroku fizyki → para (poprzednia, bieżąca) do interpolacji. */
+  zapisz() {
+    const r = this.okret.model.ramaM, p = this.prev, c = this.cur;
+    p.o[0] = c.o[0]; p.o[1] = c.o[1]; p.o[2] = c.o[2]; p.q.set(c.q);
+    c.o[0] = r.o[0]; c.o[1] = r.o[1]; c.o[2] = r.o[2];
+    macierzNaKwat(r.R, c.q, 0);
+  }
+  /** Rama obrazu w chwili alpha (układ fizyki), wysyłka zmienionych póz i lotu płyt; zwraca liczbę wysłanych obiektów. */
+  klatka(alpha, czasObrazu) {
+    const p = this.prev, c = this.cur, R = this.rama;
+    for (let q = 0; q < 3; q++) R.pos[q] = p.o[q] + (c.o[q] - p.o[q]) * alpha;
+    let d = 0; for (let q = 0; q < 4; q++) d += p.q[q] * c.q[q];
+    const sg = d < 0 ? -1 : 1, qa = this._qa;
+    for (let q = 0; q < 4; q++) qa[q] = p.q[q] + (sg * c.q[q] - p.q[q]) * alpha;
+    const ql = Math.sqrt(qa[0] * qa[0] + qa[1] * qa[1] + qa[2] * qa[2] + qa[3] * qa[3]) || 1;
+    for (let q = 0; q < 4; q++) qa[q] /= ql;
+    kwatNaMacierz(qa, 0, R.R);
+    this.partie.ustawRame(R);
+    const ok = this.okret;
+    this.partie.ustawLot(czasObrazu, ok.stan.tBazy, R, ok.stan.kotwica);
+    ustawDrgania(this.drg, ok.drgania, alpha);
+    ok.stan.wezLotBrud(this._wyslijLot);
+    ok.stan.wezBrud(this._zakres);
+    const n = this.partie.wyslij(this._zakres[0], this._zakres[1]) + this._wyslaneLot;
+    this._wyslaneLot = 0;
+    if (ok.brylyBrudne) { const B = this.brylyDla(ok); B.ustawWezly(ok.X, ok.czescWezla); B.aktualizujWidocznosc(ok); B.ustawStan(ok.zerw); ok.brylyBrudne = false; }
+    return n;
+  }
+  brylyDla(ok) {
+    let B = this.bryly.get(ok.sz);
+    if (!B) {
+      B = new BelkiBryly(ok.sz, this.matBelek);
+      B.siatka.visible = false;
+      B.siatka.castShadow = false;
+      // widoczność spod płyt — w tle (worker powłoki); do wyniku wszystkie połówki
+      if (this._liczWidocznosc) {
+        this._liczWidocznosc(this.d, ok.sz).then((w) => {
+          if (!w || w.blad) return;
+          B.ustawDaneWidocznosci(w); B.sterczace = w.sterczace;
+          if (this.okret) this.okret.brylyBrudne = true;
+        });
+      }
+      this.partie.grupa.add(B.siatka);
+      this.bryly.set(ok.sz, B);
+    }
+    return B;
+  }
+}
+
+/**
+ * Wszystkie okręty sceny szkieletu w Core3D: grupa na początku fizyki, obrazy okrętów, dysze gracza, iskry.
+ * opcje: { liczWidocznosc(d, sz) → Promise | null }.
+ */
+export class SwiatOkretow3D {
+  constructor(opcje = {}) {
+    this.grupa = new THREE.Group();
+    this.grupa.name = 'okręty szkieletu (nowa gra)';
+    this.kierunekSlonca = new THREE.Vector3(0.4, -0.3, 0.86).normalize();
+    this.liczWidocznosc = opcje.liczWidocznosc || null;
+    this.obrazy = [];
+    this.fiz = null;
+    this.dysze = new DyszeObraz(64);
+    this.dyszeGracza = null;
+    this.iskry = new IskryObraz({ max: ISKRY_GRY.max, ziarno: 0x1f2e3d });
+    this.iskry.siatka.castShadow = false;
+    this.grupa.add(this.dysze.siatka, this.dysze.tuleje, this.iskry.siatka);
+    this._los = prng(0x15c2a);
+    this._budzet = ISKRY_GRY.naKrok;
+    this._emit = (x, y, z, vx, vy, vz, zycie, temp) => this._iskra(x, y, z, vx, vy, vz, zycie, temp);
+    this._kamFwd = [0, 0.64, -0.77];
+    this.stat = { wyslane: 0, klatki: 0 };
+    this._wRozgrzewce = false;
+    Core3D.scene.add(this.grupa);
+  }
+  /** Początek fizyki w scenie Core3D (double). */
+  ustawPoczatek(x, y, z = 0) {
+    this.grupa.position.set(x, y, z);
+    this.grupa.updateMatrixWorld(true);
+  }
+  /** Scena fizyki (lustro) — obraz na każdy okręt w kolejności `fiz.okrety` (gracz pierwszy). */
+  podepnijScene(fiz) {
+    this.fiz = fiz;
+    for (const ok of fiz.okrety) {
+      const ob = new ObrazOkretu(ok.d, ok.d.nazwa || ok.d.klucz, this.kierunekSlonca, this.liczWidocznosc);
+      this.obrazy.push(ob);
+      this.grupa.add(ob.partie.grupa);
+    }
+    this.podepnijWszystkie();
+  }
+  /** Po resecie sceny fizyki (nowe obiekty okrętów w lustrze): obrazy na nowe okręty, dysze gracza od nowa. */
+  podepnijWszystkie() {
+    const fiz = this.fiz;
+    fiz.okrety.forEach((ok, i) => this.obrazy[i].podepnij(ok));
+    const g = fiz.gracz;
+    this.dyszeGracza = g ? new DyszeOkretu(g, DYSZE_MODELI[g.d.klucz] || rozstawDysz(g.d)) : null;
+    this.iskry.wyczysc();
+  }
+  obrazGracza() { return this.fiz?.gracz ? this.obrazy[0] : null; }
+
+  _iskra(x, y, z, vx, vy, vz, zycie, temp = 4) {
+    if (this._budzet <= 0) return;
+    this._budzet--;
+    const L = this._los;
+    this.iskry.pula.dodaj(x, y, z, vx, vy, vz, this.fiz.czas, zycie, L(), 0.7 + 0.7 * L(), temp * (0.8 + 0.45 * L()));
+  }
+  _snop(x, y, z, nx, ny, nz, n, v0, v1, bx, by, bz) {
+    const L = this._los;
+    for (let i = 0; i < n; i++) {
+      let ux = L() * 2 - 1, uy = L() * 2 - 1, uz = L() * 2 - 1;
+      const dd = ux * nx + uy * ny + uz * nz;
+      if (dd < 0) { ux -= 2 * dd * nx; uy -= 2 * dd * ny; uz -= 2 * dd * nz; }
+      const l = Math.sqrt(ux * ux + uy * uy + uz * uz) || 1, v = v0 + (v1 - v0) * L();
+      ux = ux / l * 0.6 + nx * 0.55; uy = uy / l * 0.6 + ny * 0.55; uz = uz / l * 0.6 + nz * 0.55;
+      this._iskra(x, y, z, bx + ux * v, by + uy * v, bz + uz * v, 0.3 + 1.2 * L() * L());
+    }
+  }
+  /**
+   * Po każdym kroku fizyki (lokalnym albo z migawki workera): dysze gracza (automat zaworów w kroku), iskry styku,
+   * zerwanych belek i oderwanych płyt (kierunki z fizyki zdarzenia — `iskryFizyka.js`), para ram do interpolacji.
+   */
+  poKroku() {
+    const fiz = this.fiz;
+    this._budzet = ISKRY_GRY.naKrok;
+    if (this.dyszeGracza) this.dyszeGracza.steruj(fiz.sterDysz, DT, fiz.wejscie);
+    const stykN = ISKRY_GRY.stykuNaKrok, L = this._los, E = this._emit;
+    for (const p of fiz.pary) iskryStyku(p.styk.slady, p.styk.nSladow, stykN, L, E);
+    if (fiz.taran?.aktywny) iskryStyku(fiz.cel.styk.slady, fiz.cel.styk.nSladow, stykN, L, E);
+    fiz.okrety.forEach((ok, i) => {
+      this.obrazy[i].zapisz();
+      const b = ok.model.bodies[0], v = b.vel, zr = ok.zerwane;
+      for (let k = 0; k < zr.length; k += 9) iskryBelki(zr[k], zr[k + 1], zr[k + 2], zr[k + 6], zr[k + 7], zr[k + 8], zr[k + 3], zr[k + 4], zr[k + 5], 3, L, E);
+      for (const z of ok.stan.zdarzenia) iskryPlyty(z.x, z.y, z.z, z.vx, z.vy, z.vz, v.x, v.y, v.z, b.pos.x, b.pos.y, 5, L, E);
+      for (const z of ok.stan.rozbicia) this._snop(z.x, z.y, z.z, z.nx, z.ny, z.nz, 6, 25, 140, z.hx, z.hy, z.hz);
+    });
+  }
+  /** Snop iskier trafienia (wynik strzału fizyki: punkt `swiat`, normalna `nSw`, okręt). */
+  iskryStrzalu(w, bronId) {
+    if (!w || !w.traf) return;
+    const okS = typeof w.okret === 'number' ? this.fiz.okrety[w.okret] : w.okret;
+    if (!okS) return;
+    const bron = BRONIE[bronId], v = okS.model.bodies[0].vel;
+    const n = bron.wybuch > 0 ? 160 : bron.obrazenia > 100 ? 90 : 10;
+    const vmax = bron.wybuch > 0 ? 420 : bron.obrazenia > 100 ? 320 : 180;
+    this._budzet = Math.max(this._budzet, n);
+    this._snop(w.swiat[0], w.swiat[1], w.swiat[2], w.nSw[0], w.nSw[1], w.nSw[2], n, 40, vmax, v.x, v.y, v.z);
+  }
+  /**
+   * Klatka obrazu: rama każdego okrętu w chwili alpha, płyty w locie (czas obrazu), dysze (kierunek kamery w świecie),
+   * iskry. Woła się PRZED `Core3D.render()` (macierze sceny liczy Core3D raz na klatkę).
+   */
+  klatka(alpha, czasObrazu, kamFwd = null) {
+    let wyslane = 0;
+    for (const ob of this.obrazy) if (ob.okret) wyslane += ob.klatka(alpha, czasObrazu);
+    if (kamFwd) { this._kamFwd[0] = kamFwd[0]; this._kamFwd[1] = kamFwd[1]; this._kamFwd[2] = kamFwd[2]; }
+    this.dysze.poczatek(this._kamFwd);
+    const og = this.obrazGracza();
+    if (this.dyszeGracza && og) this.dysze.dodaj(this.dyszeGracza, og.rama);
+    this.dysze.koniec();
+    this.iskry.aktualizuj(czasObrazu);
+    this.stat.wyslane = wyslane; this.stat.klatki++;
+    return wyslane;
+  }
+  /** Siatki do rozgrzewki (wszystkie pokazane na czas kompilacji przez rejestr). */
+  siatkiRozgrzewki() {
+    const out = [];
+    for (const ob of this.obrazy) {
+      for (const s of ob.partie.siatki) out.push(s);
+      if (ob.okret) { const B = ob.brylyDla(ob.okret); B.podepnijTeksture(); B.ustawWezly(ob.okret.X); B.ustawStan(ob.okret.zerw); out.push(B.siatka); }
+    }
+    return out;
+  }
+  /** Wpisy rejestru rozgrzewki Core3D (pass gry i pass mapy cienia). Wołać po `podepnijScene`, przed `warmup.flush`. */
+  zglosRozgrzewke() {
+    Core3D.warmup.add({ name: 'okręty szkieletu: płyty i bryły belek', objects: () => this.siatkiRozgrzewki(), phase: 'loading' });
+    Core3D.warmup.add({ name: 'okręty szkieletu: cień płyt', objects: () => this.obrazy.flatMap((ob) => ob.partie.siatki), phase: 'loading', shadow: true });
+    Core3D.warmup.add({ name: 'okręty szkieletu: dysze i iskry', objects: () => {
+      this.dysze.doRozgrzewki();
+      return [this.dysze.siatka, this.dysze.tuleje, this.iskry.siatka];
+    }, phase: 'loading', variant: WARIANT_INSTANCJI });
+  }
+}

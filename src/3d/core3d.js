@@ -673,6 +673,8 @@ export const Core3D = {
   // WebGPU → gpuReady / ready (render, kompilacja, wgrywanie tekstur czekają).
   ready: gpuReadyPromise, gpuReady: false, gpuUnsupported: false, gpuError: null,
   shadowCatcher: null, shadowCatcherFg: null, shadowCatchersDebug: false,
+  // false — bez płaszczyzn-łapaczy cienia (nowa gra 3D: okręty na prawdziwej wysokości; `_passSunShadowInner`)
+  planeShadowCatcher: true,
   composerTarget: null, _scenePasses: null, _post: null,
   planetHaloTarget: null, haloDepthMaskMaterial: null,
 
@@ -2139,6 +2141,15 @@ export const Core3D = {
   _passSunShadowInner(t, mask, catcher, last) {
     const light = this._sunShadowLight;
     const shadow = light && light.castShadow ? light.shadow : null;
+    // NOWA GRA 3D (krok 1, `src/gra/`): okręty na prawdziwej wysokości z — płaszczyzna-łapacz pod płaszczyzną gry
+    // (z = −2 / −100) kładłaby ich cień na tło jak na podłogę. `planeShadowCatcher = false`: łapacz schowany, mapa cienia
+    // odświeżana przed passem dla odbiorców (bryły rzucają cień na siebie nawzajem, jak w kamerach 3D).
+    if (this.planeShadowCatcher === false) {
+      if (catcher && catcher.visible) catcher.visible = false;
+      this._requestSunShadowUpdate(t, mask);
+      this._shadowMapEmpty = false;
+      return;
+    }
     if (!shadow || !catcher || t.threeShadows === false || t.fgShadows === false) {
       this._requestSunShadowUpdate(t, mask);
       this._shadowMapEmpty = false;
