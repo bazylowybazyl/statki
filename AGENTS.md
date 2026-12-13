@@ -43,7 +43,7 @@ HULLFALL to gra o okrętach kapitałowych (gracz prowadzi Atlasa), budowana od 2
 
 ## Nowa gra — powłoka w skrócie
 
-Strona `gra.html` to cienka powłoka; pętla, start świata i klej są w `src/gra/`. Symulacja (okręty, lot, pociski, AI) w workerze fizyki w czystych modułach, strona trzyma lustro stanu i rysuje przez `Core3D` (passy: tło → planety → halo → ring-planety → warp → płaszczyzna gry → tarcze → FG, potem post: bloom, „uber”, ACES, sRGB). Kroki budowy „od tego, co gracz robi”, stan i decyzje: `docs/PLAN-nowa-gra-3d.md` § 4–5; opis powłoki — reguła `gra-3d` (pisze ją krok 1; wiersz w indeksie dochodzi razem z plikiem reguły). Haki dawnej pętli 2D (`physicsStep`, klej `index.html`): `docs/stara-gra/HAKI-rozgrywki-2d.md`.
+Strona `gra.html` to cienka powłoka; pętla, start świata i klej są w `src/gra/`. Symulacja (okręty, lot, pociski, AI) w workerze fizyki w czystych modułach, strona trzyma lustro stanu i rysuje przez `Core3D` (passy: tło → planety → halo → ring-planety → warp → płaszczyzna gry → tarcze → FG, potem post: bloom, „uber”, ACES, sRGB). Kroki budowy „od tego, co gracz robi”, stan i decyzje: `docs/PLAN-nowa-gra-3d.md` § 4–5; opis powłoki, granicy rdzenia (lista rozkazów, układ migawki) i znanych długów — reguła `gra-3d`. Haki dawnej pętli 2D (`physicsStep`, klej `index.html`): `docs/stara-gra/HAKI-rozgrywki-2d.md`.
 
 ## Haki przekrojowe: dodajesz X → musisz też Y
 
@@ -117,6 +117,7 @@ Obowiązują w każdym obszarze — tu najczęściej psuje się grę „obok”.
 
 | Reguła | Obszar |
 |---|---|
+| `gra-3d` | Nowa gra 3D: strona `gra.html` i powłoka `src/gra/`, okręty na szkielecie z płytami (`src/okrety-szkielet/` — czysty rdzeń: rozkazy na wejściu, migawka na wyjściu; obraz `src/3d/okretySzkielet/`), kamera 40° z prawdziwą wysokością i wolna pod Altem, narzędzie zrzutów, znane długi |
 | `webgpu-tsl` | Render WebGPU + TSL: zasady, pułapki three r183 / TSL / WGSL (1–46), rozgrzewka pipeline'ów, pisanie modułów 3D (ładuje się przy całym `src/3d/`, `src/vfx/`, `dema/`) |
 | `core3d` | Core3D: klatka i passy, post i bloom, efekty GPU (`Core3D.fx`), maska słońca i cień kadłubów, wydajność renderu |
 | `render-worker` | Render w workerze: szew gra ↔ render, migawka, strumień rozkazów, sloty, rytm obrazu |
