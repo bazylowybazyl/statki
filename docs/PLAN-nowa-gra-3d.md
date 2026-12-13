@@ -27,6 +27,13 @@ Kto przejmuje prowadzenie: przeczytaj ten plik, potem pamięć `game-restart-on-
 - 2026-12-13, klawisze pionu: „r/f. daj na G rts tryb będzie zmieniony na command tryb na alcie.” — R góra, F dół; tryb floty
   (dawne G) staje się trybem dowodzenia pod Altem, więc G jest wolne dla akcji, która straciła klawisz.
 - 2026-12-13, kokpit na start (dzisiejszy, kopuła z radarem, podpięty do nowej gry): „ok”.
+- 2026-12-13, klawisz G (przekazane przez poprzednią sesję prowadzącą, słowa użytkownika: „przekaż i powiedz, że taran na
+  G”): taran na G, naprawa dronami na Spację, pauza na P.
+- 2026-12-13, silnik (rozmowa w poprzedniej sesji prowadzącej, pamięć `native-engine-question`): użytkownik — „nadal czuję,
+  że siedzenie na HTML i three.js WebGPU to błąd. Przecież gra nie będzie przeglądarkowa — po co jej przeglądarkowa
+  technologia? Nie lepiej przejść na inny silnik graficzny / własny silnik natywny?”; po odradzeniu zmiany teraz, na pytanie
+  „zostajemy przy obecnym silniku z zasadą czystego rdzenia i przekazuję to, czy najpierw ocena przejścia na natywny?” —
+  „przekaż”. Czyli: silnik zostaje, obowiązuje zasada czystego rdzenia (§ 4).
 
 ## 2. Stan (2026-12-13)
 
@@ -38,7 +45,7 @@ Kto przejmuje prowadzenie: przeczytaj ten plik, potem pamięć `game-restart-on-
   zostają poza gitem jak dotąd.
 - Tag starej gry: `checkpoint-stara-gra-2026-12-13` → `7d76facd` (lokalny, nie wypchnięty). Paczka archiwum:
   `Dokumenty\HULLFALL-archiwum\HULLFALL-checkpoint-stara-gra-2026-12-13.rar` (wzór z 12-02: exe z osobnymi zapisami, źródła,
-  historia gita) — stan budowy w § 7.
+  historia gita) — gotowa, opis w § 7.
 - Starej powłoki z `main` jeszcze NIE wycięto — czeka na zgodę użytkownika na listę z § 3.
 
 ## 3. Spis: co zostaje, co do archiwum, co przenosimy później
@@ -71,6 +78,14 @@ Zasady wycięcia (krok 0, osobna gałąź z `main`, scalenie po przeglądzie):
 
 ## 4. Decyzje techniczne sesji prowadzącej (do zmiany, gdy krok pokaże inaczej)
 
+- CZYSTY RDZEŃ (zasada przyjęta przez użytkownika 12-13): rdzeń symulacji nowej gry — fizyka okrętów, pociski, AI, świat
+  okrętów — to czyste moduły: bez three, bez strony / DOM / `window`, rozkazy na wejściu, migawka stanu na wyjściu. Obraz
+  (three.js WebGPU przez Core3D, w Electronie) i powłoka strony tylko wysyłają rozkazy i czytają migawkę. Cel: rdzeń da się
+  kiedyś przenieść do kodu natywnego obok Electrona albo podmienić sam obraz bez pisania gry drugi raz.
+  Do tematu zmiany silnika wracamy, gdy spełni się jeden z warunków: użytkownik chce konsol; po pierwszej działającej grze
+  bitwa docelowej wielkości nie mieści się w procesorze mimo workera; potrzebna funkcja karty, której WebGPU nie ma. Pierwszym
+  krokiem byłby wtedy rdzeń w kodzie natywnym, nie wymiana całego silnika. Pomiary stojące za radą „nie teraz”: Rust → WASM
+  dla belek × 1,13–1,16 (piki to algorytm, nie język), karta ma zapas, wąskim gardłem jest procesor w fizyce.
 - Renderer: Core3D zostaje jedynym rendererem. Obraz okrętów na szkielecie (płyty, belki, dysze — dziś własny renderer dema)
   przechodzi na Core3D jako moduł.
 - Kamera domyślna: dzisiejsza kamera pochylona 40° (rzut równoległy — to jest rzut izometryczny, głębia między okrętami
@@ -84,8 +99,8 @@ Zasady wycięcia (krok 0, osobna gałąź z `main`, scalenie po przeglądzie):
 - Gra nie mieszka w HTML: strona to cienka powłoka, pętla i klej w modułach `src/`.
 - Alt (interpretacja słów użytkownika z 12-13): naciśnięcie przełącza tryb dowodzenia — wolna kamera, a od kroku z flotą
   także rozkazy (następca trybu floty z G); drugie naciśnięcie wraca do kamery okrętu. W kroku 1 sam przełącznik kamery.
-- Klawisze, które straciły miejsce przez R / F: naprawa dronami (dawne R) i taran / akcja F (dawne F). Jedna idzie na G
-  (która — pytanie 4 w § 6), pauza na P. Żadnej z tych akcji nie ma w krokach 1–2, więc nic nie blokuje.
+- Klawisze, które straciły miejsce przez R / F: taran (dawne F) idzie na G, naprawa dronami (dawne R) na Spację, pauza na P
+  (decyzja użytkownika 12-13). Żadnej z tych akcji nie ma w krokach 1–2.
 
 ## 5. Kroki — od tego, co gracz robi
 
@@ -115,7 +130,8 @@ i skałami pasa, hale K-7; szyki i floty AI, myśliwce; mapa gwiezdna 3D; kampan
 3. (2026-12-13) Kokpit na start: dzisiejszy (kopuła z radarem) przez adapter czy HUD projektowany od nowa pod 3D?
    Rekomendacja: dzisiejszy na start. — odpowiedź: „ok”.
 4. (2026-12-13) Na G idzie naprawa dronami (dawne R) czy taran (dawne F)? Druga akcja dostaje Spację. Rekomendacja:
-   naprawa na G, taran na Spację. — odpowiedź: czeka (nie blokuje kroków 1–2).
+   naprawa na G, taran na Spację. — odpowiedź (przekazana przez poprzednią sesję prowadzącą): „taran na G” — naprawa
+   dostaje Spację.
 
 Rozstrzygnięte przez sesję prowadzącą (bez pytania): § 4; gniazda Tempest 07–10 i Helios 15–16 w danych szkieletu stoją na
 pokładzie, a decyzja użytkownika D3 z 12-06 mówi „pod kadłubem” — do poprawy w eksporcie z Blendera przy kroku 3.
@@ -133,6 +149,14 @@ pokładzie, a decyzja użytkownika D3 z 12-06 mówi „pod kadłubem” — do p
 - 2026-12-13 wieczór: po zgodzie użytkownika ruszyły dwie sesje na Opusie w osobnych gałęziach z `main`: „Krok 0: wycięcie
   starej powłoki” i „Krok 1: lot przy Ziemi, walka od razu” (nowa strona `gra.html`, moduły `src/gra/`). Scalenie po przeglądzie
   sesji prowadzącej. Do czasu scalenia kroku 1 strona główna (`index.html`) po wycięciu to krótka strona z odnośnikami.
+
+- 2026-12-13, 20:51: paczka archiwum gotowa — `Dokumenty\HULLFALL-archiwum\HULLFALL-checkpoint-stara-gra-2026-12-13.rar`,
+  3,07 GB, rekord odzysku 3%, test RAR-a bez błędów. W środku: `CZYTAJ-MNIE.txt`, `gra\HULLFALL-stara-gra-2026-12-13.exe`
+  (552 MB, zapisy w `Dokumenty\HULLFALL-stara-gra`, wersja `0.2.0-stara-gra`), `zrodla\` (stan tagu + 7 katalogów modeli
+  budynków spoza gita, 1,7 GB), `historia-git\hullfall-historia.bundle` (1,49 GB, 135 refów, oba tagi), `zrzuty\` (8 kadrów
+  z exe). Test exe: menu → kampania (intro K-7) → oddokowanie → lot, 0 błędów konsoli; ostrzeżenia: ok. 46 kompilacji shaderów
+  w grze, 5 brakujących obrazków `assets/ships/ruch/*_empty.png` w paczce (są w źródłach, budowa Vite ich nie kopiuje) —
+  nie naprawiane, opisane w `CZYTAJ-MNIE.txt`. Bez folderu `starsze-wydania\` (jest w paczce z 12-02).
 
 ## 8. Audyty (2026-12-13, agenci na Opusie, tylko odczyt)
 
