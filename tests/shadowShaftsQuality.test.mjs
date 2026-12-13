@@ -273,15 +273,8 @@ test('sun shadow mask module shares uniform nodes and keeps the backdrop tint', 
     assert.equal(U[k].isUniformNode, true, k);
     assert.equal(U[k].groupNode?.name, 'render', `${k} w grupie renderu`);
   }
-  // Legacy GLSL (sunShadowMaskGLSL.js — od portu Z4/Z5/Z7 bez importerów; TSL nie re-eksportuje):
-  // tekst bez zmian, barwa smugi = SUN_SHAFT_BACKDROP_TINT.
-  const legacy = await import('../src/3d/sunShadowMaskGLSL.js');
+  // Dawny napis GLSL (sunShadowMaskGLSL.js) usunięty 2026-12-13 (krok 0 nowej gry) — w tagu starej gry.
   assert.equal(mask.SUN_SHADOW_GLSL, undefined, 'sunShadowMask.js bez re-eksportu GLSL');
-  const tint = mask.SUN_SHAFT_BACKDROP_TINT.map((v) => Number(v).toPrecision(6)).join(', ');
-  assert.ok(legacy.SUN_SHADOW_GLSL.includes(`vec3(${tint})`), 'barwa smugi w legacy GLSL = SUN_SHAFT_BACKDROP_TINT');
-  assert.match(legacy.SUN_SHADOW_GLSL, /float sunFill\(float vis\) \{\s*return mix\(uSunShadowFill, 1\.0, vis\) \* \(1\.0 - fieldDarkness\(\) \* uFieldFillCut\);/);
-  assert.match(legacy.SUN_SHADOW_GLSL, /float sunVisibility\(\)/);
-  assert.match(legacy.SUN_SHADOW_GLSL, /vec3 sunShaftBackdrop\(vec3 color\)/);
   const maskSource = readFileSync(new URL('../src/3d/sunShadowMask.js', import.meta.url), 'utf8');
   assert.doesNotMatch(maskSource, /gl_FragCoord\.xy \*|textureLod\(|#include|onBeforeCompile = /, 'sunShadowMask.js bez GLSL');
   // Wbudowane materiały: hak w polach materiału (NodeLibrary.fromMaterial kopiuje je na
