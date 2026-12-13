@@ -151,11 +151,11 @@ test('mapa układu: te same stałe co stara gra (świat 12 mln, Słońce w środ
   for (const id of ['earth', 'mars', 'jupiter']) assert.ok(u.planets.some((p) => p.id === id), id);
   const u2 = zbudujUklad();
   assert.deepEqual(u.planets.map((p) => [p.x, p.y]), u2.planets.map((p) => [p.x, p.y]));
-  const s = miejsceStartu(u, 4200), e = s.ziemia;
+  const s = miejsceStartu(u, 2400), e = s.ziemia;
   const d = Math.hypot(s.x - e.x, s.y - e.y);
-  blisko(d, s.ringR + 4200, 1e-6);
-  // po stronie Słońca
-  assert.ok((u.SUN.x - e.x) * (s.x - e.x) + (u.SUN.y - e.y) * (s.y - e.y) > 0);
+  blisko(d, s.ringR + 2400, 1e-6);
+  // na zachód od Ziemi (jeden świat: kamera 40° widzi start, nie za kulą — test w jedenSwiat)
+  blisko(s.y, e.y, 1e-6); assert.ok(s.x < e.x);
 });
 
 test('HUD: prędkość pozioma, kurs, wysokość nad płaszczyzną, pion', () => {

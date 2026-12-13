@@ -24,9 +24,10 @@ import { utworzWejscieGry, akcjaZbocza, utworzStukniecia, wejscieLotuZAkcji, KOD
 import { utworzStanRenderu, podepnijGlobale, ustawKamereGlobalna, startSwiata, klatkaSwiata } from './swiat.js';
 import { wczytajModele, utworzFizyke, opisOkretu } from './okrety.js';
 import { utworzHud, odczytHud } from './hud.js';
+import { kuleSwiata, wlotWCialo, zakresGlebiKadru } from './cialaNiebieskie.js';
 
 /** Odstęp startu od zewnętrznej krawędzi ringu Ziemi [j.] (po stronie Słońca; rząd kukieł dalej od ringu). */
-const ODSTEP_OD_RINGU = 4200;
+const ODSTEP_OD_RINGU = 2400;
 const KLATKI_POD_KURTYNA = 6;
 
 const $ = (id) => document.getElementById(id);
@@ -100,6 +101,10 @@ async function main() {
   const daneP = wczytajModele(kurtyna);
   kanwa.width = W; kanwa.height = H;
   Core3D.init(kanwa);
+  // JEDEN ŚWIAT 3D (decyzja użytkownika 2026-12-13): obie kamery patrzą na tę samą scenę — ciała w prawdziwym miejscu,
+  // wspólna głębia passów świata w kamerze pochylonej (Core3D + planet3d.assets.js za tą flagą; inne strony bez zmian).
+  // Przed planetami: KOREK i tarcze planet biorą skalę przy budowie.
+  Core3D.jedenSwiat = true;
   Core3D.resize(W, H);
   window.Core3D = Core3D;
   kurtyna('WebGPU…');
@@ -134,6 +139,8 @@ async function main() {
   okr3d.podepnijScene(fiz);
   okr3d.zglosRozgrzewke();
   const zStartu = fiz.gracz ? fiz.gracz.model.ramaM.o[2] : 0;
+  const kule = kuleSwiata(uklad);
+  S.wlot = null;
   // gracz: wymiary dla nieba, pasa i ringu (stan renderu — układ gry)
   if (fiz.gracz) { const ob = fiz.gracz.d.obrys; stan.ship.h = ob.x1 - ob.x0; stan.ship.w = ob.y1 - ob.y0; }
   for (let i = 0; i < 2000 && !F.zdalna.gotowy; i++) await new Promise((ok) => setTimeout(ok, 10));
@@ -224,6 +231,8 @@ async function main() {
     const pos = og ? og.rama.pos : _f;
     _f[0] = b0 ? b0.vel.x : 0; _f[1] = b0 ? b0.vel.y : 0;
     const cam = krokKamery(kam, { dt: dtK, u, poza: pos, v: _f });
+    // zakres głębi kamery pochylonej z kul w kadrze (jeden świat: oko nad najwyższą, far pod najniższą rzeczą w kadrze)
+    if (kam.tryb === 'gra') zakresGlebiKadru(kule, cam.x, cam.y, W * 0.5 / cam.zoom, H * 0.5 / (cam.zoom * Math.cos(tilt)), cam);
     ustawKamereGlobalna(stan, cam, teraz);
     // gracz dla modułów świata (niebo, pas, ring) — układ gry
     fizykaNaGre(u, pos[0], pos[1], _g);
@@ -231,6 +240,8 @@ async function main() {
     sh.pos.x = sh.x = _g[0]; sh.pos.y = sh.y = _g[1];
     sh.vel.x = sh.vx = _f[0]; sh.vel.y = sh.vy = -_f[1]; sh.angle = -yaw;
     stan.playerPose.x = _g[0]; stan.playerPose.y = _g[1]; stan.playerPose.angle = -yaw;
+    // wlot w kulę ciała z atmosferą (lądowanie — w budowie; bez blokady)
+    S.wlot = wlotWCialo(kule, _g[0], _g[1], pos[2]);
     // kierunek DO słońca dla brył belek: jak światło słońca planet (2600 j. w bok ku Słońcu, 3000 j. w górę)
     { let dx = uklad.SUN.x - cam.x, dy = -(uklad.SUN.y - cam.y); const l = Math.sqrt(dx * dx + dy * dy) || 1; okr3d.kierunekSlonca.set(dx / l * 2600, dy / l * 2600, 3000).normalize(); }
     Core3D.syncCamera(cam);
@@ -241,7 +252,7 @@ async function main() {
     S.klatki++; S.fpsK++;
     if (teraz - S.fpsT >= 500) { S.fps = S.fpsK * 1000 / Math.max(1, teraz - S.fpsT); S.fpsK = 0; S.fpsT = teraz; }
     S.msCpu = performance.now() - tK; S.msCpuSr = S.msCpuSr * 0.95 + S.msCpu * 0.05;
-    if (og && b0) hud.aktualizuj(teraz, odczytHud(og.rama, b0.vel, zStartu), S.fps, { bron: S.bron, kamera: kam.tryb, kukly: S.trybKukiel, pauza: S.pauza });
+    if (og && b0) hud.aktualizuj(teraz, odczytHud(og.rama, b0.vel, zStartu), S.fps, { bron: S.bron, kamera: kam.tryb, kukly: S.trybKukiel, pauza: S.pauza, wlot: S.wlot });
     const cz = S.czekajacy;
     for (let i = cz.length - 1; i >= 0; i--) { if (--cz[i].n > 0) continue; const ok = cz[i].ok; cz.splice(i, 1); ok(true); }
   }
@@ -271,11 +282,12 @@ async function main() {
         bledy: S.bledy.slice(), uwagi: S.uwagi.slice(), pipelineSync: S.pipelineSync, pipelineSyncNazwy: S.pipelineSyncNazwy.slice(), czasy: { ...S.czasy },
         klatka: { fps: Math.round(S.fps), cpuMs: +S.msCpuSr.toFixed(3), numer: S.klatki, gpuMs: +(Number(Core3D.gpuFrameMs) || 0).toFixed(3),
           rysunki: Core3D.lastFrameRenderInfo?.total?.drawCalls ?? Core3D.renderer?.info?.render?.drawCalls ?? null },
-        fizyka: { watek: 'worker', czas: +fiz.czas.toFixed(3), krokMs: +(st.fizMs || 0).toFixed(3), krokMaxMs: +(st.fizMax || 0).toFixed(3),
+        fizyka: { watek: 'worker', czas: +fiz.czas.toFixed(3), szkielet: fiz.szkielet,
+          okretySzkielet: fiz.okrety.map((o) => ({ model: o.d.klucz, szkielet: o.d.szkielet || 'pelny', wezly: o.sz.n, belki: o.sz.a.length })), krokMs: +(st.fizMs || 0).toFixed(3), krokMaxMs: +(st.fizMax || 0).toFixed(3),
           stykMs: +(st.stykMs || 0).toFixed(3), zdalna: { ...F.zdalna.licz, initMs: F.zdalna.msInit ?? null }, ostatniStrzal: F.ostatniStrzal,
           ostatniTaran: F.ostatniTaran ? { tryb: F.ostatniTaran.tryb } : null,
           gracz: fiz.gracz ? opisOkretu(fiz.gracz) : null, kukly: fiz.kukly.map(opisOkretu) },
-        gracz: og2(),
+        gracz: og2(), wlot: S.wlot,
         kamera: { tryb: kam.tryb, zoom: +kam.zoom.toFixed(4), az: +kam.az.toFixed(2), kat: +kam.kat.toFixed(2), cam: { x: kam.cam.x, y: kam.cam.y } },
         poczatek: { X: u.X, Y: u.Y }, warmup: Core3D.warmup?.stats ? { flush: Core3D.warmup.stats.flush } : null,
         okretyObraz: okr3d.obrazy.map((ob) => ({ nazwa: ob.nazwa, naprawa: ob.partie.naprawa, belki: ob.okret ? ob.brylyDla(ob.okret).geo.instanceCount : 0 }))
@@ -307,6 +319,31 @@ async function main() {
       return true;
     },
     reset: () => F.reset(),
+    /** Gracz w miejscu względem środka ciała `id` (scena: dx wschód, dy północ; z — wysokość), kurs yaw; bez prędkości. */
+    ustawGracza(id = 'earth', dx = 0, dy = 0, z = 0, yaw = Math.PI / 2) {
+      const k = kule.find((c) => c.id === id) || { x: u.X, y: -u.Y };
+      return F.ustawGracza(k.x + dx - u.X, -k.y + dy - u.Y, z, yaw);
+    },
+    /** Kule świata (gra: x, y; R, atmosfera). */
+    kule: () => kule.map((k) => ({ ...k })),
+    /** Gracz widoczny w obrazie (płyty, belki, dysze) — pomiar widoczności narzędzi. */
+    pokazGracza(wl = true) { okr3d.pokazGracza = !!wl; return okr3d.pokazGracza; },
+    /** Prostokąt rzutu kuli gracza na ekran (px CSS) kamerą ostatniej klatki (pochyloną albo wolną). */
+    rzutGracza() {
+      const og = okr3d.obrazGracza(); if (!og) return null;
+      const c = Core3D.getPassCamera(true), p = og.rama.pos, r = fiz.gracz.d.promien;
+      const v = new (Core3D.cameraOrtho.position.constructor)(u.X + p[0], u.Y + p[1], p[2]).project(c);
+      const e = new (Core3D.cameraOrtho.position.constructor)(u.X + p[0] + r, u.Y + p[1], p[2]).project(c);
+      const cx = (v.x + 1) / 2 * W, cy = (1 - v.y) / 2 * H, rp = Math.max(4, Math.abs(e.x - v.x) / 2 * W);
+      return { cx, cy, r: rp, glebia: v.z, x0: cx - rp, y0: cy - rp, x1: cx + rp, y1: cy + rp };
+    },
+    /** Pozycje i skale siatek ciał niebieskich (planet3d.assets.js — `window._entities`). */
+    pozycjeCial() {
+      return (window._entities || []).filter((e) => e.group).map((e) => {
+        const g = e.group, m = e.mesh;
+        return { id: String(e.data?.id || e.name || ''), x: g.position.x, y: g.position.y, z: g.position.z, s: g.scale.x * (m ? m.scale.x : 1), widoczna: g.visible };
+      });
+    },
     /** Piksel CSS punktu fizyki w kadrze kamery pochylonej (narzędzia). */
     wnetrze: { Core3D, kam, fiz, F, okr3d, sw, u, stan }
   });

@@ -152,6 +152,8 @@ export class SwiatOkretow3D {
     this._emit = (x, y, z, vx, vy, vz, zycie, temp) => this._iskra(x, y, z, vx, vy, vz, zycie, temp);
     this._kamFwd = [0, 0.64, -0.77];
     this.stat = { wyslane: 0, klatki: 0 };
+    /** false — gracz (płyty, belki, dysze) niewidoczny (pomiar widoczności narzędzi: obraz z graczem i bez). */
+    this.pokazGracza = true;
     this._wRozgrzewce = false;
     Core3D.scene.add(this.grupa);
   }
@@ -241,7 +243,8 @@ export class SwiatOkretow3D {
     if (kamFwd) { this._kamFwd[0] = kamFwd[0]; this._kamFwd[1] = kamFwd[1]; this._kamFwd[2] = kamFwd[2]; }
     this.dysze.poczatek(this._kamFwd);
     const og = this.obrazGracza();
-    if (this.dyszeGracza && og) this.dysze.dodaj(this.dyszeGracza, og.rama);
+    if (og && og.partie.grupa.visible !== this.pokazGracza) og.partie.grupa.visible = this.pokazGracza;
+    if (this.dyszeGracza && og && this.pokazGracza) this.dysze.dodaj(this.dyszeGracza, og.rama);
     this.dysze.koniec();
     this.iskry.aktualizuj(czasObrazu);
     this.stat.wyslane = wyslane; this.stat.klatki++;
