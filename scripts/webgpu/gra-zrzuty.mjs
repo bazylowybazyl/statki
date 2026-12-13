@@ -14,7 +14,10 @@
 // obrócona o znany kąt: piksele gwiazd przewidziane rzutem kamery, błąd do najbliższej gwiazdy; A/B dawnego obrotu nieba
 // z drogi — `--query nieboRuch=1`; liczby nie wchodzą do sceny domyślnej — `--sceny niebo`),
 // pomiar (klatki strony i krok fizyki workera: 3 s lotu z ciągiem w górę, potem 2 s serii lekkiej broni w frachtowiec), demo (dema/statki-szkielet.html — czy
-// działa jak przed przeniesieniem fizyki: błędy, uwagi, cztery modele, pipeline'y).
+// działa jak przed przeniesieniem fizyki: błędy, uwagi, cztery modele, pipeline'y), atmosfera (atmosfera planet w jednym
+// świecie, kamera 3D: Ziemia z daleka, limb dnia, terminator na limbie i na tarczy, okręt na tle tarczy i za limbem, kamera
+// w powłoce — po dwa zrzuty: poza izometryczna i z boku; czas GPU klatki z powłoką i bez; tylko na życzenie — nie ma jej na
+// liście domyślnej).
 // Wynik: <out>/*.png, <out>/raport.json (katalog czyszczony z *.png i raportu na starcie; `scenyPrzebiegu`, ścieżki z --out). Kod wyjścia 1: błąd strony / konsoli, pipeline skompilowany w klatce po starcie.
 import { mkdirSync, writeFileSync, readdirSync, rmSync } from 'node:fs';
 import { join, relative } from 'node:path';
@@ -242,6 +245,78 @@ try {
         await json(`${HAK}.ustaw({ pauza: false })`);
         raport.sceny.jedenSwiat = { R, wyniki, altStaly, ciala: pozycjeA.zablokowana };
         console.log(`jeden świat: ${wyniki.map((w) => `${w.miejsce}/${w.kamera}: ${w.widoczny ? 'widoczny' : 'zasłonięty'} (${w.pikseleRoznicy} px)`).join('; ')}; Alt bez zmian ${altStaly}`);
+      } else if (sc === 'atmosfera') {
+        // ATMOSFERA PLANET (jeden świat, JEDNA KAMERA 3D — perspektywa; decyzja użytkownika 12-13: kamera ortho znika z gry):
+        // Ziemia z daleka, limb po stronie dnia, terminator na limbie i na tarczy, okręt na tle tarczy i za limbem, kamera
+        // wewnątrz powłoki — każdy kadr w pozie zablokowanej (jak rzut izometryczny: z południa, 40° od pionu) i z boku
+        // (wolna, azymut 90°, 75° od pionu); na końcu czas GPU klatki z powłoką i bez niej (ta sama strona i kadr, rundy na
+        // zmianę, mediana).
+        await json(`${HAK}.reset()`); await czekaj(300);
+        await json(`${HAK}.ustaw({ pauza: true })`);
+        const kule = await json(`${HAK}.kule()`), Z = kule.find((k) => k.id === 'earth'), S = kule.find((k) => k.id === 'sun');
+        const R = Z.R, atm = Z.atm, t = 40 * Math.PI / 180;
+        // scena: x wschód, y północ, z w górę; poza izometryczna patrzy w kierunku d = (0, sin, −cos) (na północ i w dół)
+        const d = [0, Math.sin(t), -Math.cos(t)];
+        const sl = [S.x - Z.x, -(S.y - Z.y), 0], sll = Math.hypot(sl[0], sl[1]); sl[0] /= sll; sl[1] /= sll;
+        const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+        const norm = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return a.map((v) => v / l); };
+        // limb po stronie dnia: kierunek do Słońca rzutowany na płaszczyznę sylwetki (⟂ d); terminator na limbie: d × Słońce
+        const nDzien = norm([sl[0] - dot(sl, d) * d[0], sl[1] - dot(sl, d) * d[1], sl[2] - dot(sl, d) * d[2]]);
+        const nTerm = norm([d[1] * sl[2] - d[2] * sl[1], d[2] * sl[0] - d[0] * sl[2], d[0] * sl[1] - d[1] * sl[0]]);
+        const przy = (n, h, k = 0) => n.map((v, i) => v * (R + h) + d[i] * k);
+        // punkt dnia na tarczy (między kierunkiem do Słońca a kamerą) — okręt 9000 j. przed nim wzdłuż promienia widzenia
+        const nTarcza = norm([sl[0] - d[0], sl[1] - d[1], sl[2] - d[2]]);
+        const P = (p) => p.map((v) => +v.toFixed(1));
+        const kadry = [
+          { nazwa: 'a-ziemia-z-daleka', p: [0, 0, R + 600], zoom: H / (3.0 * R) },
+          { nazwa: 'b-limb-dzien', p: P(przy(nDzien, 2500)), zoom: 0.1 },
+          { nazwa: 'c-terminator-limb', p: P(przy(nTerm, 2500)), zoom: 0.06 },
+          { nazwa: 'd-terminator-tarcza', p: [0, 0, R + 600], zoom: 0.035 },
+          { nazwa: 'e-okret-na-tarczy', p: P(przy(nTarcza, 0, -9000)), zoom: 0.16 },
+          { nazwa: 'f-okret-za-limbem', p: P(przy(nDzien, Math.max(300, 0.45 * atm), 4000)), zoom: 0.16 },
+          // kamera WEWNĄTRZ powłoki (okręt 400 j. nad dniem, kamera ~1 tys. j. od niego): powłoka od środka
+          { nazwa: 'g-kamera-w-atmosferze', p: P(przy(nDzien, 400)), zoom: 0.9, widoki: [['nisko', 0, 70]] }
+        ];
+        const wyniki = [];
+        for (const k of kadry) {
+          await json(`${HAK}.ustawGracza('earth', ${k.p[0]}, ${k.p[1]}, ${k.p[2]}, ${Math.PI / 2})`);
+          for (const [kn, az, kat] of k.widoki || [['izo', null, null], ['bok', 90, 75]]) {
+            await json(`${HAK}.kamera(${JSON.stringify(az === null ? { tryb: 'zablokowana', zoom: k.zoom } : { tryb: 'wolna', az, kat, zoom: k.zoom })})`);
+            await czekaj(700);
+            await zrzut(`11-atmosfera-${k.nazwa}-${kn}`);
+          }
+          wyniki.push({ kadr: k.nazwa, gracz: k.p, zoom: k.zoom });
+        }
+        // czas GPU klatki (Core3D.gpuFrameMs): powłoka wł. / wył. na tej samej stronie i w tym samym kadrze, 3 rundy na
+        // zmianę po ~2 s, mediana — przebiegi strony różnią się bardziej niż koszt powłoki (maszyna dzielona)
+        const gpu = {};
+        let tune = false;
+        try { tune = await json(`(async () => { window.__atmTune = (await import('/src/3d/atmosferaPlanet.js')).ATMOSFERA_TUNE; return true; })()`); } catch { tune = false; }
+        const probka = async () => { const v = []; for (let i = 0; i < 8; i++) { await czekaj(200); v.push((await json(`${HAK}.stats()`)).klatka.gpuMs); } v.sort((a, b) => a - b); return v[4]; };
+        const mierz = async (n) => {
+          const on = [], off = [];
+          for (let r = 0; r < 3; r++) for (const wl of tune ? [true, false] : [true]) {
+            if (tune) await json(`window.__atmTune.wlaczona = ${wl}`);
+            await czekaj(400);
+            (wl ? on : off).push(await probka());
+          }
+          if (tune) await json('window.__atmTune.wlaczona = true');
+          const med = (a) => a.length ? +a.slice().sort((x, y) => x - y)[Math.floor(a.length / 2)].toFixed(3) : null;
+          gpu[n] = { z: med(on), bez: med(off) };
+        };
+        const izo = (zoom) => json(`${HAK}.kamera({ tryb: 'zablokowana', zoom: ${zoom} })`);
+        await json(`${HAK}.ustawGracza('earth', 0, 0, ${R + 600}, ${Math.PI / 2})`);
+        await izo(0.5 * H / (2 * R)); await czekaj(800); await mierz('ziemiaPolEkranu');
+        await izo(1.6 * H / (2 * R)); await czekaj(800); await mierz('ziemiaCalyEkran');
+        await json(`${HAK}.ustawGracza('earth', ${wyniki[1].gracz.join(', ')}, ${Math.PI / 2})`);
+        await izo(0.1); await czekaj(800); await mierz('limbDnia');
+        await json(`${HAK}.ustawGracza('earth', ${6 * R}, 0, 0, ${Math.PI / 2})`);
+        await izo(H / 4800); await czekaj(800); await mierz('bezPlanety');
+        await json(`${HAK}.kamera({ tryb: 'zablokowana' })`);
+        await json(`${HAK}.ustaw({ pauza: false })`);
+        await json(`${HAK}.reset()`); await czekaj(300);
+        raport.sceny.atmosfera = { R, atm, slonce: sl, nDzien, nTerm, wyniki, gpu };
+        console.log(`atmosfera: GPU [ms, z powłoką / bez] ${JSON.stringify(gpu)}`);
       } else if (sc === 'szkielet') {
         // Atlas i każda kukła z bliska (z góry i z boku, obie kamery): czy bryły belek przebijają poszycie (obraz = fizyka)
         await json(`${HAK}.reset()`); await czekaj(400);

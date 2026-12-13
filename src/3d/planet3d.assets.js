@@ -55,6 +55,8 @@ import { JupiterAtmosphere } from './jupiterAtmosphere.js';
 import { SaturnAtmosphere } from './saturnAtmosphere.js';
 import { starSunColors } from './starLook.js';
 import { requestGenPlanet } from './planetGenGame.js';
+import { AtmosferaPlanety } from './atmosferaPlanet.js';
+import { atmosferaPlanetyDane } from '../data/atmosferyPlanet.js';
 
 if (!RenderWorld.dev) window.Dev = {};
 const PLANET_SIZE_MULTIPLIER = 4.5;
@@ -648,6 +650,9 @@ function tiltBodiesOn(cam) {
 function jedenSwiatOn() {
     return Core3D.jedenSwiat === true;
 }
+// Mgiełka grafu powierzchni przy powłoce atmosfery (jeden świat): część rozpraszania nad tarczą liczy powłoka —
+// pełna barwa + powłoka = mgiełka policzona dwa razy (wyblakły ląd); liczba z dema planeta-zblizenie (HAZE_WITH_SHELL).
+const ATM_HAZE_Z_POWLOKA = 0.6;
 // PLANETA Z RINGIEM PRZY POCHYLENIU (zgłoszenie usera 2026-12-03: „planeta z ringiem rozjeżdża się, jak polecisz na drugą
 // stronę”): kula o promieniu R ma na ekranie koło R, a ring (~1,1 R) — elipsę o półosi pionowej 1,1 R · cos tilt
 // (0,84 R przy 40°): dalsza połowa ringu i statki tuż za nią leżały NA czaszy planety, która wystawała ponad ring
@@ -770,6 +775,7 @@ class DirectPlanet {
         this._visibilityCulled = false;
         this.mesh = null; this.clouds = null; this.cloudUniforms = null; this.atmosphere = null; this.saturnRing = null;
         this.pit = null;
+        this._atmGry = null;
         this.plant = null;
         this.group = new THREE.Group(); this.group.position.z = -50000; this.basePlanetBloom = 0.0; this.visibleRadiusMul = 1.0;
         this.uniforms = {
@@ -959,7 +965,17 @@ class DirectPlanet {
         this.uniforms.uHazeBeta.value.copy(hazeBeta);
 
         atmSize *= HALO_DEFAULTS.sizeMul; atmCoef = atmCoef * HALO_DEFAULTS.coefMul + HALO_DEFAULTS.coefAdd; atmPower = atmPower * HALO_DEFAULTS.powerMul + HALO_DEFAULTS.powerAdd;
-        if (this.isRingAnchored) {
+        // JEDEN ŚWIAT (nowa gra): atmosfera jako bryła w scenie — powłoka z rozpraszaniem z dema planeta-zblizenie
+        // (atmosferaPlanet.js); dawnej poświaty (dysk limbu, powłoka halo pre-passa) w tym trybie nie ma. Powłoka liczy
+        // rozpraszanie nad tarczą, więc barwa mgiełki grafu powierzchni idzie ×0,6 — jak w demie (`setAtmosphere`).
+        const atmDane = jedenSwiatOn() ? atmosferaPlanetyDane(this.data) : null;
+        if (jedenSwiatOn()) {
+            this.atmosphere = null;
+            if (atmDane) {
+                this._atmGry = new AtmosferaPlanety(atmDane, { u: this.uniforms.uHazeColor, mnoznik: ATM_HAZE_Z_POWLOKA });
+                atmSize = this._atmGry.promien;
+            } else atmSize = 1;
+        } else if (this.isRingAnchored) {
             // Ziemia i Mars (pass ortho): poświata limbu z modelu atmosfery, jak w tle menu.
             const ringAtm = createRingAtmosphere(name, resolveRingPlanetWorldRadius(this.data));
             this.atmosphere = ringAtm.mesh;
@@ -968,7 +984,7 @@ class DirectPlanet {
             const atmMat = createAtmosphereMaterial(atmColor, sunsetTint, atmCoef, atmPower, HALO_DEFAULTS.sunMul, this.isRingAnchored);
             this.atmosphere = new THREE.Mesh(new THREE.SphereGeometry(atmSize, 64, 64), atmMat);
         }
-        this.group.add(this.atmosphere);
+        if (this.atmosphere) this.group.add(this.atmosphere);
         this.visibleRadiusMul = Math.max(1.0, atmSize, name === 'saturn' ? SATURN_VISUAL_RING.outerRadius : 1.0);
 
         Core3D.scene.add(this.group);
@@ -991,6 +1007,8 @@ class DirectPlanet {
             enablePlanetLayer(this.group);
             enablePlanetHaloLayer(this.atmosphere);
         }
+        // powłoka jednego świata — po warstwach grupy: zostaje na warstwie 0 (pass gry, po okrętach, wspólna głębia)
+        if (this._atmGry) this.group.add(...this._atmGry.siatki);
         if (name === 'earth') window.EARTH = this;
     }
     // ── Planeta z opisu generatora (planetGenGame.js) ──
@@ -1136,7 +1154,8 @@ class DirectPlanet {
         }
         if (!this.group.visible) this.group.visible = true;
         // Ta sama decyzja co chowanie grupy: planeta w kadrze = jej passy mają pracę.
-        if (typeof Core3D.markPlanetLayersActive === 'function') Core3D.markPlanetLayersActive(anchoredToRing, true);
+        // (jeden świat: bez poświaty pre-passa halo — atmosferę rysuje powłoka w passie gry)
+        if (typeof Core3D.markPlanetLayersActive === 'function') Core3D.markPlanetLayersActive(anchoredToRing, !jedenSwiatOn());
 
         this.uniforms.uPlanetBloom.value = this.basePlanetBloom * ((RenderWorld.devVFX && RenderWorld.devVFX.planetBloomMultiplier !== undefined) ? RenderWorld.devVFX.planetBloomMultiplier : 1.0);
         if (RenderWorld.sun) {
@@ -1153,6 +1172,8 @@ class DirectPlanet {
             } else if (atmU?.sunPosition) {
                 atmU.sunPosition.value.set(RenderWorld.sun.x, -RenderWorld.sun.y, sunZ);
             }
+            // powłoka atmosfery jednego świata: kierunek planeta → Słońce (środek Słońca w płaszczyźnie gry)
+            if (this._atmGry) this._atmGry.ustawSlonce(RenderWorld.sun.x - this.data.x, -(RenderWorld.sun.y - this.data.y), -visualZ);
             if (img) {
                 // obraz ciała (BODY_IMAGE): słońce przesunięte razem z obrazem — kierunek do słońca prawdziwy
                 const sunX = RenderWorld.sun.x + (bodyX - this.data.x);
@@ -1388,6 +1409,8 @@ class DirectPlanet {
         this.uniforms.sunPosition.value.set(gp.x + _lensSun.x * sd, gp.y + _lensSun.y * sd, gp.z + _lensSun.z * sd);
         if (this.cloudUniforms) this.cloudUniforms.sunPosition.value.copy(this.uniforms.sunPosition.value);
         const atmU = this.atmosphere?.material?.uniforms;
+        // powłoka jednego świata: słońce obrócone razem z bryłą (jak powierzchnia)
+        if (this._atmGry) this._atmGry.ustawSlonce(_lensSun.x, _lensSun.y, _lensSun.z);
         if (atmU?.uSunDir) {
             const l = Math.sqrt(_lensSun.x * _lensSun.x + _lensSun.y * _lensSun.y) || 1;
             atmU.uSunDir.value.set(_lensSun.x / l, _lensSun.y / l, 0);

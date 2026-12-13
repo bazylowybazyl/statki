@@ -165,7 +165,8 @@ paths:
     izometrycznej wersji.”): stała macierz świat → niebo, obraz tylko z orientacji kamery; GameStars i zasłona pasa
     wyłączone — reguła `niebo`, § „Nowa gra: niebo nieruchome” (scena `niebo` narzędzia zrzutów).
 - WLOT W PLANETĘ (bez blokady i mechaniki): `wlotWCialo` (`cialaNiebieskie.js`, z mapy układu i pozy gracza) — okręt
-  wewnątrz kuli ciała z atmosferą (`ATMOSFERA`: Ziemia 1250 j., Mars 700, Jowisz 2400, inne 3% R) → linia HUD
+  wewnątrz kuli ciała z atmosferą (`atmosferaPlanety` = powłoka atmosfery obrazu, `src/data/atmosferyPlanet.js`: Ziemia 2646 j., Mars 1800,
+  Jowisz 3360, Merkury 0) → linia HUD
   „<ciało>: wejście w atmosferę — lądowanie w budowie” (`tekstWlotu`), `stats().wlot`. Nad planetą się nie przelatuje.
 - Start gracza i kukieł: na zachód od Ziemi (`miejsceStartu(…, kierunek = [−1, 0])`) — poza kulą i płytą ringu, nie za
   kulą w pozie zablokowanej (patrzy z południa pod 40°: punkt na północ od środka bliżej niż R / cos tilt jest
@@ -174,8 +175,6 @@ paths:
   - maska słońca (smugi i cienie ciał w ekranie, `_renderSunShadowMask`) liczy tarcze ciał jak w płaszczyźnie gry
     (`pushShaftDiscWorld` z promieniem rysowanej kuli) — w perspektywie `free3d` maska jest wyłączona (jak dawniej w wolnej
     kamerze);
-  - poświata planet (pre-pass halo i quad `planetHaloPass`) i poświata limbu ringowych planet to obraz w ekranie
-    z własną maską głębi — przy okręcie przed kulą może świecić na kadłubie (nie sprawdzone);
   - refrakcja DIST, gorące powietrze, nakładka czujników, mgła wojny w poście i pass kilwatera liczą się z płaszczyzny gry
     (w perspektywie `free3d` wyłączone, jak dotąd w wolnej kamerze — teraz w całej grze);
   - pas asteroid: skały gry pod płaszczyzną (z ≈ −1,45 r) i tło skał w perspektywie passa tła — z wspólną głębią mogą
@@ -207,6 +206,11 @@ paths:
 - Obraz okrętów to kopia obrazu dema — poprawki wyglądu w demie nie przechodzą same.
 
 ## Znane długi (zapisane przy przeglądzie kroku 1, 2026-12-13 — do zrobienia w podanych krokach)
+
+- MGŁA ATMOSFERY ZA OKRĘTEM (atmosfera planet, 2026-12-14; reguła `planety`, § „ATMOSFERA W TRYBIE JEDNEGO ŚWIATA”):
+  okręt w powłoce atmosfery dostaje mgiełkę z całej cięciwy, także z powietrza za sobą. Przycięcie całki do głębi sceny
+  wymaga głębi w shaderze powłoki — w three r183 nie ma tego bez nowego passa / kopii (`viewportDepthTexture` na celu
+  MSAA 4 próbek: błąd walidacji i przerwanie passa); drogi i koszt: `docs/nowa-gra/ATMOSFERA-planet-2026-12-13.md` § 6.
 
 - MATERIAŁ NA OKRĘT: materiał płyt i belek budowany osobno na każdy okręt (`partia.js` — `_materialWspolny` w konstruktorze
   `PartiePlyt`, tablica PBR `uniformArray` i bufor póz jako węzły okrętu; `obrazOkretow.js` — `materialBelek` w
