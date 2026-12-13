@@ -25,8 +25,8 @@ import { ukladSceny, twardoscModelu, stabilizatorModelu, masaGryModelu, MODELE_S
 import { K } from './fizyka/szkielet.js';
 import { DrganiaKadluba } from './fizyka/drgania.js';
 import { rzadszyJson, przepnijPlyty } from './fizyka/rzadsza.js';
-import { utworzLot, krokLotu, wejscieLotu, PION } from '../miasto-lot/lot.js';
-import { createDriveTransmission } from '../../src/game/flight/driveTransmission.js';
+import { utworzLot, krokLotu, wejscieLotu, PION } from './lot.js';
+import { createDriveTransmission } from '../game/flight/driveTransmission.js';
 
 export const DT = 1 / 60;
 export const MASS_PER_AREA = 1.19;            // HULL_BODY_CONFIG.massPerArea gry

@@ -11,11 +11,11 @@
 // Świat = pos₀ + R₀ · (p + sh₀), gdzie sh₀ — przesunięcie magazynu ciała głównego po rozpadach (`_shiftStore`
 // przesuwa ox / x razem; sh = ox − P0 dla dowolnego węzła ciała). Obraz płyt i szkieletu żyje w ramie M — w spoczynku
 // i przy ruchu sztywnym okrętu nic się nie wysyła na GPU.
-import { createBeamConfig, DestructorBeams3D as D } from '../../../src/game/destructorBeams3D.js';
-import { packBeamStructure } from '../../../src/game/beamStore3D.js';
-import { computeStoreInertia } from '../../../src/game/beamBody3D.js';
-import { beamConnectivityScratch, findBeamBridgesStore } from '../../../src/game/beamConnectivity3D.js';
-import { activateNode, activeRegion } from '../../../src/game/beamActiveRegion3D.js';
+import { createBeamConfig, DestructorBeams3D as D } from '../../game/destructorBeams3D.js';
+import { packBeamStructure } from '../../game/beamStore3D.js';
+import { computeStoreInertia } from '../../game/beamBody3D.js';
+import { beamConnectivityScratch, findBeamBridgesStore } from '../../game/beamConnectivity3D.js';
+import { activateNode, activeRegion } from '../../game/beamActiveRegion3D.js';
 import { PRAWA, RODZAJ } from './szkielet.js';
 
 export const CS = 15;   // komórka gry [j.] — progi silnika w j/s (próg aktywności 0,4·cs) jak w grze

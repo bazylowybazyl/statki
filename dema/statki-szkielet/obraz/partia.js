@@ -9,9 +9,9 @@
 // Graf raz na okręt (tablica PBR i bufor póz są węzłami okrętu).
 import * as THREE from 'three/webgpu';
 import { Fn, attribute, cos, cross, dot, float, int, length, max, normalGeometry, normalLocal, normalize, positionGeometry, select, sin, storage, uniform, uniformArray, varying, vec3, vec4 } from 'three/tsl';
-import { LOT_FLOAT, POZA_FLOAT } from '../plyty/plyty.js';
+import { LOT_FLOAT, POZA_FLOAT } from '../../../src/okrety-szkielet/plyty/plyty.js';
 import { zUgieciem } from './drganiaTSL.js';
-import { naprawTrojkaty } from './naprawaTrojkatow.js';
+import { naprawTrojkaty } from '../../../src/okrety-szkielet/obraz/naprawaTrojkatow.js';
 
 const VEC4_NA_OBIEKT = POZA_FLOAT / 4;
 const VEC4_LOTU = LOT_FLOAT / 4;

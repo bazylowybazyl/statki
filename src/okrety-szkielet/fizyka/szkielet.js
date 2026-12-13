@@ -5,7 +5,7 @@
 // tu tylko przepisanie do tablic typowanych. Klasy belek → rodzaje belek silnika gry (te same prawa: sztywność,
 // granica plastyczności, zerwanie — BEAM_PRESETS z src/game/beamBody3D.js), jak w próbie `.tmp/szkielet-fizyka/`:
 // główna → BULKHEAD, drugorzędna i łącznik → FRAME, trzeciorzędna i stężenie → INTERIOR.
-import { BEAM_PRESETS, BEAM_TYPE } from '../../../src/game/beamBody3D.js';
+import { BEAM_PRESETS, BEAM_TYPE } from '../../game/beamBody3D.js';
 
 export const KLASY = Object.freeze(['glowna', 'drugorzedna', 'trzeciorzedna', 'lacznik', 'stezenie']);
 export const K = Object.freeze(Object.fromEntries(KLASY.map((k, i) => [k, i])));

@@ -13,8 +13,8 @@ import * as THREE from 'three/webgpu';
 import { Fn, attribute, cross, length, max, normalize, positionGeometry, select, uniform, varyingProperty, vec3, vec4 } from 'three/tsl';
 import { SideJetInternals, SIDE_JET_TUNE as T, SIDE_JET_PALETTES, createSideJetState, stepSideJet } from '../../../src/3d/sideJets3D.js';
 import { fxNoise } from '../../../src/3d/fx/noise.js';
-import { STRUGA_LOTU } from '../../miasto-lot/lot.js';
-import { POZA_FLOAT } from '../plyty/plyty.js';
+import { STRUGA_LOTU } from '../../../src/okrety-szkielet/lot.js';
+import { POZA_FLOAT } from '../../../src/okrety-szkielet/plyty/plyty.js';
 
 const { makeJetMaterial, STRIDE, ATTRS } = SideJetInternals;
 /** Paleta strug Atlasa (MAIN_EXHAUST_PALETTES: 1 — plazma). */
