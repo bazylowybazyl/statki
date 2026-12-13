@@ -21,6 +21,12 @@ Kto przejmuje prowadzenie: przeczytaj ten plik, potem pamięć `game-restart-on-
 - 2026-12-13, zakres archiwum i dalsza praca w `main`: „myślę, że zapisujemy wszystko, city builder będzie robiony z main
   i scalony z główną grą jako opcja, nawet ten prototyp seamless planet, podbicie grafiki — to się łączy z nowym full 3D.
   »Stara gra«, co się »nie łączy«, idzie do archiwum tak jak wersja przed rzutem izometrycznym.”
+- 2026-12-13, kamera (na „domyślna kamera to dzisiejsza pochylona 40°, ale z prawdziwą wysokością”): „tak, z opcją zmiany na
+  wolną kamerę przy alt”.
+- 2026-12-13, wycięcie starej powłoki według § 3 w osobnej gałęzi, ze scaleniem po przeglądzie: „tak”.
+- 2026-12-13, klawisze pionu: „r/f. daj na G rts tryb będzie zmieniony na command tryb na alcie.” — R góra, F dół; tryb floty
+  (dawne G) staje się trybem dowodzenia pod Altem, więc G jest wolne dla akcji, która straciła klawisz.
+- 2026-12-13, kokpit na start (dzisiejszy, kopuła z radarem, podpięty do nowej gry): „ok”.
 
 ## 2. Stan (2026-12-13)
 
@@ -76,6 +82,10 @@ Zasady wycięcia (krok 0, osobna gałąź z `main`, scalenie po przeglądzie):
 - Okręty wyłącznie na szkielecie z płytami; woksele zostają dla miast i budowli.
 - Pierwsza wersja: Układ Słoneczny, start prosto do gry (bez menu), bez kolizji z planetami i płytą ringu, bez zapisu.
 - Gra nie mieszka w HTML: strona to cienka powłoka, pętla i klej w modułach `src/`.
+- Alt (interpretacja słów użytkownika z 12-13): naciśnięcie przełącza tryb dowodzenia — wolna kamera, a od kroku z flotą
+  także rozkazy (następca trybu floty z G); drugie naciśnięcie wraca do kamery okrętu. W kroku 1 sam przełącznik kamery.
+- Klawisze, które straciły miejsce przez R / F: naprawa dronami (dawne R) i taran / akcja F (dawne F). Jedna idzie na G
+  (która — pytanie 4 w § 6), pauza na P. Żadnej z tych akcji nie ma w krokach 1–2, więc nic nie blokuje.
 
 ## 5. Kroki — od tego, co gracz robi
 
@@ -98,11 +108,14 @@ i skałami pasa, hale K-7; szyki i floty AI, myśliwce; mapa gwiezdna 3D; kampan
 
 ## 6. Pytania zadane użytkownikowi (kopia; odpowiedzi dopisywać tutaj)
 
-1. (2026-12-13) Zgoda na wycięcie według § 3 w osobnej gałęzi? Rekomendacja: tak. — odpowiedź: czeka.
+1. (2026-12-13) Zgoda na wycięcie według § 3 w osobnej gałęzi? Rekomendacja: tak. — odpowiedź: „tak”.
 2. (2026-12-13) Klawisze pionu: R / F (naprawa dronami → `=`, system F → Spacja, pauza → P) czy Spacja / C?
-   Rekomendacja: R / F (słowa użytkownika z 12-09). — odpowiedź: czeka.
+   Rekomendacja: R / F (słowa użytkownika z 12-09). — odpowiedź: „r/f. daj na G rts tryb będzie zmieniony na command
+   tryb na alcie.”
 3. (2026-12-13) Kokpit na start: dzisiejszy (kopuła z radarem) przez adapter czy HUD projektowany od nowa pod 3D?
-   Rekomendacja: dzisiejszy na start. — odpowiedź: czeka.
+   Rekomendacja: dzisiejszy na start. — odpowiedź: „ok”.
+4. (2026-12-13) Na G idzie naprawa dronami (dawne R) czy taran (dawne F)? Druga akcja dostaje Spację. Rekomendacja:
+   naprawa na G, taran na Spację. — odpowiedź: czeka (nie blokuje kroków 1–2).
 
 Rozstrzygnięte przez sesję prowadzącą (bez pytania): § 4; gniazda Tempest 07–10 i Helios 15–16 w danych szkieletu stoją na
 pokładzie, a decyzja użytkownika D3 z 12-06 mówi „pod kadłubem” — do poprawy w eksporcie z Blendera przy kroku 3.
@@ -116,6 +129,10 @@ pokładzie, a decyzja użytkownika D3 z 12-06 mówi „pod kadłubem” — do p
   faktyczny archiwum): `demaIndex` (strona dema poza spisem), `hullCutPush`, `hullDamageMap` (stempel ran dema),
   `portBuildingSkinBake` (2 — wypiek kawałków bazy piratów), `warpBezSkal` (gaz przestrzeni: ośrodek pasa `null`),
   `weaponFeelParity` (receptura pocisku dema). Przy wycięciu: testy starej gry znikają, `demaIndex` do poprawy w spisie dem.
+
+- 2026-12-13 wieczór: po zgodzie użytkownika ruszyły dwie sesje na Opusie w osobnych gałęziach z `main`: „Krok 0: wycięcie
+  starej powłoki” i „Krok 1: lot przy Ziemi, walka od razu” (nowa strona `gra.html`, moduły `src/gra/`). Scalenie po przeglądzie
+  sesji prowadzącej. Do czasu scalenia kroku 1 strona główna (`index.html`) po wycięciu to krótka strona z odnośnikami.
 
 ## 8. Audyty (2026-12-13, agenci na Opusie, tylko odczyt)
 
