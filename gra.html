@@ -16,6 +16,7 @@
   #hud .wiersz b { color: #fff; font-weight: 600; }
   #hud .wiersz span { color: var(--muted); }
   #hud .sciaga { color: var(--muted); font-size: 11px; padding: 0 2px; text-shadow: 0 0 3px #000; }
+  #hud .wlot { color: #ffd27a; font: 600 13px ui-monospace, Consolas, monospace; text-shadow: 0 0 4px #000; }
   #hud .stan { color: var(--accent); font: 12px ui-monospace, Consolas, monospace; text-shadow: 0 0 3px #000; }
   body.bez-hud #hud { display: none; }
   #kurtyna { position: fixed; inset: 0; z-index: 70; display: flex; align-items: center; justify-content: center; background: #020305; transition: opacity .3s ease; }
@@ -27,6 +28,7 @@
 <body>
 <canvas id="gl"></canvas>
 <div id="hud">
+  <div class="wlot" id="hud-wlot" hidden></div>
   <div class="stan" id="hud-stan"></div>
   <div class="wiersz">
     <span>prędkość <b id="hud-v">0</b> j/s</span>

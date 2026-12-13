@@ -47,13 +47,15 @@ export function zbudujUklad(seed = ZIARNO_STARTU) {
 
 /**
  * Miejsce startu (układ gry): punkt na zewnątrz ringu „Halo” Ziemi, `odstep` j. za zewnętrzną krawędzią pasa
- * wojskowego, po stronie Słońca (ring i oświetlona półkula w kadrze). Zwraca { x, y, kierunekX, kierunekY, ringR }
- * — kierunek od Ziemi do punktu (jednostkowy, układ gry).
+ * wojskowego, w kierunku `kierunek` od Ziemi (układ gry, domyślnie na ZACHÓD: [−1, 0]). Jeden świat 3D (2026-12-13):
+ * kamera pochylona patrzy ku północy (+Y sceny = −y gry), więc punkt na północ od Ziemi bliżej niż R / cos tilt leży ZA
+ * kulą (zasłonięty); zachód — okręty i ich rząd kukieł (na północ od gracza) widać, ring po prawej, Ziemia w głębi.
+ * Zwraca { x, y, kierunekX, kierunekY, ringR, ziemia }.
  */
-export function miejsceStartu(uklad, odstep = 2600) {
+export function miejsceStartu(uklad, odstep = 2600, kierunek = [-1, 0]) {
   const e = uklad.planets.find((p) => p.id === 'earth');
   const L = computeHaloRingLayout(e);
-  let dx = uklad.SUN.x - e.x, dy = uklad.SUN.y - e.y;
+  let dx = kierunek[0], dy = kierunek[1];
   const l = Math.sqrt(dx * dx + dy * dy) || 1; dx /= l; dy /= l;
   const r = L.outerRadius + odstep;
   return { x: e.x + dx * r, y: e.y + dy * r, kierunekX: dx, kierunekY: dy, ringR: L.outerRadius, ziemia: e };

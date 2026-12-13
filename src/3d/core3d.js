@@ -614,6 +614,24 @@ const _bbUp = new THREE.Vector3();
 const _bbFwd = new THREE.Vector3();
 // Wysokość kamery ortho kamery z góry nad płaszczyzną gry (gałąź płaska syncCamera).
 const ORTHO_CAM_Z = 150000;
+// Far kamery ortho (konstrukcja; tryb jednego świata ustawia go z zakresu ciał w kadrze, inne strony — ta wartość).
+const ORTHO_FAR = 400000;
+// JEDEN ŚWIAT 3D (nowa gra `gra.html`, 2026-12-13, decyzja użytkownika: „na rzucie izometrycznym musi być tak samo, bez
+// sztuczek”): kamera pochylona to prawdziwy rzut równoległy pod `tilt` (ścięcie `tiltProjection` = obraz kamery obróconej,
+// głębia = z świata — monotoniczna wzdłuż promienia), więc wystarczy (1) ciała w prawdziwym miejscu (planet3d.assets.js,
+// `Core3D.jedenSwiat`), (2) WSPÓLNA GŁĘBIA passów świata po tle (jak kamery 3D) i (3) wysokość oraz zakres głębi kamery
+// z rozmiarów ciał w kadrze: gra podaje w kamerze `zMin` / `zMax` [j. świata] — najniżej / najwyżej położone rzeczy, które
+// mogą być w kadrze (kula planety ±R). Głębia ortho jest liniowa: krok ≈ (zMax − zMin) / 2²⁴ (Ziemia: ~0,005 j.).
+export const JEDEN_SWIAT_GLEBIA = Object.freeze({ zapas: 1000, zMinDomyslne: -25000, zMaxDomyslne: 25000 });
+/** Wysokość oka i far kamery ortho jednego świata dla zakresu z [zMin, zMax] (near = 1). */
+export function zakresKameryJedenSwiat(zMin, zMax, out = { camZ: 0, far: 0 }) {
+  const lo = Number.isFinite(zMin) ? Math.min(zMin, -1) : JEDEN_SWIAT_GLEBIA.zMinDomyslne;
+  const hi = Number.isFinite(zMax) ? Math.max(zMax, 1) : JEDEN_SWIAT_GLEBIA.zMaxDomyslne;
+  out.camZ = hi + JEDEN_SWIAT_GLEBIA.zapas;
+  out.far = out.camZ - lo + JEDEN_SWIAT_GLEBIA.zapas;
+  return out;
+}
+const _jsZakres = { camZ: 0, far: 0 };
 // NEAR KAMERY ORTHO W PASSACH GRY (2026-12-03, okręty z Blendera pod kamerą pochyloną — src/3d/ships3d/modelSlabDepth.js):
 // bufor głębi jest zmiennoprzecinkowy, więc krok głębi w świecie rośnie z odległością od płaszczyzny near. Z near = 1
 // (149 999 j. nad płaszczyzną gry) krok przy okrętach to ~0,012 j. i warstwa głębi kadłuba (5,1 j.) miała kilkaset
@@ -675,6 +693,10 @@ export const Core3D = {
   shadowCatcher: null, shadowCatcherFg: null, shadowCatchersDebug: false,
   // false — bez płaszczyzn-łapaczy cienia (nowa gra 3D: okręty na prawdziwej wysokości; `_passSunShadowInner`)
   planeShadowCatcher: true,
+  // true — JEDEN ŚWIAT 3D (nowa gra, `gra.html`): ciała w prawdziwym miejscu w obu kamerach, wspólna głębia passów świata
+  // w kamerze pochylonej, zakres głębi z `zMin` / `zMax` kamery gry (JEDEN_SWIAT_GLEBIA). Inne strony — false (bez zmian).
+  jedenSwiat: false,
+  _orthoCamZ: ORTHO_CAM_Z,
   composerTarget: null, _scenePasses: null, _post: null,
   planetHaloTarget: null, haloDepthMaskMaterial: null,
 
@@ -1008,7 +1030,7 @@ export const Core3D = {
     coreLight.layers.enableAll();
     this.scene.add(coreLight);
 
-    this.cameraOrtho = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 400000);
+    this.cameraOrtho = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, ORTHO_FAR);
     this.cameraPersp = new THREE.PerspectiveCamera(FLAT_PERSP_FOV, RenderWorld.viewWidth / RenderWorld.viewHeight, FLAT_PERSP_NEAR, FLAT_PERSP_FAR);
 
     const w0 = Math.max(1, RenderWorld.viewWidth | 0);
@@ -1914,14 +1936,22 @@ export const Core3D = {
     const roll = cameraRoll(gameCamera);
     if (viewOffsetX === 0) this.viewRoll = roll;
 
-    this.cameraOrtho.position.set(camX, camY, ORTHO_CAM_Z);
+    // jeden świat: oko nad najwyższą rzeczą w kadrze, far pod najniższą (zakres z kamery gry); inne strony — dawne stałe
+    let orthoZ = ORTHO_CAM_Z;
+    if (this.jedenSwiat === true) {
+      zakresKameryJedenSwiat(gameCamera.zMin, gameCamera.zMax, _jsZakres);
+      orthoZ = _jsZakres.camZ;
+      if (this.cameraOrtho.far !== _jsZakres.far) { this.cameraOrtho.far = _jsZakres.far; this.cameraOrtho.updateProjectionMatrix(); }
+    } else if (this.cameraOrtho.far !== ORTHO_FAR) { this.cameraOrtho.far = ORTHO_FAR; this.cameraOrtho.updateProjectionMatrix(); }
+    if (viewOffsetX === 0) this._orthoCamZ = orthoZ;
+    this.cameraOrtho.position.set(camX, camY, orthoZ);
     this.cameraOrtho.rotation.z = -roll;
     this.cameraPersp.position.set(camX, camY, targetZ);
     this.cameraPersp.up.set(Math.sin(roll), Math.cos(roll), 0);
     this.cameraPersp.lookAt(camX, camY, 0);
     if (viewOffsetX === 0) this.viewTilt = tilt;
     if (tilt) {
-      tiltProjection(this.cameraOrtho, tilt, ORTHO_CAM_Z);
+      tiltProjection(this.cameraOrtho, tilt, orthoZ);
       tiltProjection(this.cameraPersp, tilt, targetZ);
     }
 
@@ -2402,6 +2432,10 @@ export const Core3D = {
     // MSAA rozwiązuje tylko OSTATNI pass sceny tego renderu (_skipIntermediateResolves): composerTarget.texture czyta
     // dopiero post, a wcześniejsze passy trzymają próbki (storeOp store) dla następnych.
     const resolvePass = this._lastScenePass(layerActivity);
+    // jeden świat w kamerze pochylonej: tło (perspektywa) czyści kolor i głębię, PIERWSZY pass świata po nim czyści głębię
+    // (głębia tła jest z innej kamery), dalej wspólna głębia — kula planety zasłania okręt za nią, ring przed nią itd.
+    const jedenSwiatOrtho = this.jedenSwiat === true && !freePerspective;
+    let jsGlebiaCzysta = false;
     for (const pass of this._scenePasses) {
       if (!pass || pass.enabled === false) continue;
       // Pusty pass (planety poza kadrem, zero widocznych tarcz) = zero pracy.
@@ -2418,7 +2452,11 @@ export const Core3D = {
       else if (pass === this.renderPassFg) this._passSunShadow(t, (1 << pass.layer) | (1 << SHADOW_WARM_LAYER), this.shadowCatcherFg, true);
       this._resolveSkipTarget = resolvePass !== null && pass !== resolvePass ? this.composerTarget : null;
       if (pass === this.renderPassKilwater) this._runKilwaterPass(pass);
-      else this._runScenePass(pass, freePerspective);
+      else if (jedenSwiatOrtho) {
+        const czysc = !jsGlebiaCzysta && !pass.quad && pass !== this.renderPassBg;
+        if (czysc) jsGlebiaCzysta = true;
+        this._runScenePass(pass, true, czysc);
+      } else this._runScenePass(pass, freePerspective);
     }
     this._resolveSkipTarget = null;
     // Zniekształcenia efektów do „uber”: źródła rzutowane na kamerę tego renderu, warstwa DIST.
@@ -2448,7 +2486,7 @@ export const Core3D = {
 
   // Pass sceny albo pełnoekranowy quad; pomiar draw calli i czasu CPU do
   // kubełka passa (nazwy kubełków czytają harness i PerfHUD).
-  _runScenePass(pass, sharedDepth = false) {
+  _runScenePass(pass, sharedDepth = false, clearDepthFirst = false) {
     const renderer = this.renderer;
     const before = this._renderInfoBefore;
     this._readRenderInfoInto(before);
@@ -2460,7 +2498,7 @@ export const Core3D = {
       // poprzednich (tło → planety → świat → FG). Kamery 3D (sharedDepth): jedna kamera perspektywy dla wszystkich
       // passów, więc wspólna głębia daje prawdziwe przesłanianie (statek za planetą / ringiem, ring przed statkiem).
       const clearColor = pass.clearColor === true;
-      const clearDepth = clearColor || (pass.clearDepth === true && !sharedDepth);
+      const clearDepth = clearColor || (pass.clearDepth === true && !sharedDepth) || clearDepthFirst === true;
       if (clearColor) renderer.setClearColor(0x000000, 0.0);
       // CZYSZCZENIE W PASSIE SCENY (2026-10-29, pole asteroid przy 5120 × 1440): loadOp „clear” passa sceny (autoClear na
       // czas jednego render()) zamiast renderer.clear — three r183 robi z clear() OSOBNY pass z własnym zgłoszeniem
@@ -2551,7 +2589,8 @@ export const Core3D = {
   // wiersz z macierzy rzutu (ścięcie pochylenia go nie rusza) — kadr, promienie i culling w płaszczyźnie bez zmian.
   // Zwraca true, gdy near został przysunięty (do _passDepthRestore).
   _passDepthRange(pass, camera) {
-    if (camera !== this.cameraOrtho || camera.isOrthographicCamera !== true) {
+    // jeden świat: wszystkie passy świata dzielą głębię — ten sam zakres (near = 1) w każdym passie
+    if (camera !== this.cameraOrtho || camera.isOrthographicCamera !== true || this.jedenSwiat === true) {
       setModelSlabDepthPlane(0, 0, false);
       return false;
     }
@@ -2572,7 +2611,7 @@ export const Core3D = {
   _setOrthoNear(camera, near) {
     camera.near = near;
     camera.updateProjectionMatrix();
-    if (this._orthoTiltNow) tiltProjection(camera, this._orthoTiltNow, ORTHO_CAM_Z);
+    if (this._orthoTiltNow) tiltProjection(camera, this._orthoTiltNow, this._orthoCamZ);
   },
 
   // Render sceny passa do celu sceny; clear — z czyszczeniem w tym samym passie GPU (loadOp clear: kolor przy clearColor,

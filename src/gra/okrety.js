@@ -6,14 +6,16 @@
 // do jego chwili (`FizykaZdalna`, wyprzedzenie 2 kroki); obraz interpoluje między krokami (alpha). Ciężki krok (taran)
 // spowalnia świat, nie obraz.
 // Scena jak demo: gracz Atlas, kukły w rzędzie (Bellator, frachtowiec TN, Iron Skull — `KUKLY`), tryb kukieł
-// „działające” (domyślny dema; K — wraki), taran „wgryzanie”, masy z gry, szkielet pełny, sprężystość i zderzenia
-// odłamków włączone (domyślne dema po ocenie użytkownika 12-13).
+// „działające” (domyślny dema; K — wraki), taran „wgryzanie”, masy z gry, sprężystość i zderzenia odłamków włączone
+// (domyślne dema po ocenie użytkownika 12-13); SZKIELET RZADKI z Blendera (`<model>/rzadki/`, decyzja użytkownika 12-13:
+// „rzadki z Blendera wyszedł OK” — domyślny w grze, w demie przełącznik; okręt bez plików rzadkich zostaje przy pełnym).
 // Układ fizyki: wokół POCZĄTKU (`src/gra/uklad.js`); przeliczenie do sceny i gry tylko tam.
 //
 // CZYSTY RDZEŃ (decyzja użytkownika 2026-12-13, plan § 4): rdzeń symulacji (`src/okrety-szkielet/**`) bez three, DOM
 // i okna; strona rozmawia z nim WYŁĄCZNIE przez kanał workera (`FizykaZdalna`):
 //   ROZKAZY (strona → rdzeń): `kroki` z wejściem lotu (stery gracza: naprzod, wstecz, lewo, prawo, bokL, bokP, gora,
 //   dol, dopalacz — kopia `F.stery`, nigdy zapis do lustra), `rozkaz`: reset, taranuj(v, strona), ustawKukly(tryb),
+//   ustawGracza(x, y, z, yaw) (narzędzia),
 //   strzelSwiat(bron, ox, oy, oz, dx, dy, dz) — początek i kierunek w układzie fizyki.
 //   MIGAWKA (rdzeń → strona): pakiet kroku i paczka (`src/okrety-szkielet/migawka.js`) wkładane w LUSTRO — obraz, HUD
 //   i hak narzędzi tylko je czytają. Jedyne metody lustra, które woła strona, to jego przebudowa w protokole kanału
@@ -39,10 +41,10 @@ async function jest(url) {
   try { const r = await fetch(url, { method: 'HEAD' }); return r.ok && !/text\/html/.test(r.headers.get('content-type') || ''); } catch { return false; }
 }
 
-/** Opcje sceny fizyki nowej gry (domyślne dema — `dema/statki-szkielet.js`, bez przełączników z adresu). */
+/** Opcje sceny fizyki nowej gry (domyślne dema — `dema/statki-szkielet.js` — poza szkieletem: rzadki). */
 export function opcjeSceny(graczKlucz, kukly, pudlaT, trybKukiel = 'dzialajace') {
   return { gracz: graczKlucz, kukly, pudlaT, stezenia: true, siatka: 'pelna', tryb: 'okret', trybKukiel,
-    stabilizatory: 'mocne', zgniot: 'wgryzanie', masy: 'gra', szkielet: 'pelny' };
+    stabilizatory: 'mocne', zgniot: 'wgryzanie', masy: 'gra', szkielet: 'rzadki' };
 }
 
 /** Pliki modeli (gracz + kukły) i taranu-bryły → { surowe, modele, glbT, uwagi, ms }. */
@@ -99,6 +101,7 @@ export function utworzFizyke(dane, haki) {
     poWyniku: (nazwa, wynik) => {
       if (nazwa === 'reset') haki.poResecie?.();
       else if (nazwa === 'taranuj') { F.ostatniTaran = wynik; haki.poTaranie?.(wynik); }
+      else if (nazwa === 'ustawGracza') haki.poTaranie?.(wynik);    // skok pozy: rama obrazu bez interpolacji ze starego miejsca
     },
     blad: (t) => haki.blad?.(t),
     swiatStoi: () => !!haki.swiatStoi?.()
@@ -122,8 +125,10 @@ export function utworzFizyke(dane, haki) {
     F.czasStosowania = performance.now() - t0;
     return dt > 0 ? Math.min(1, F.akumulator / DT) : 1;
   };
-  F.reset = () => F.zdalna.rozkaz('reset', { stezenia: true, siatka: 'pelna', masy: 'gra', szkielet: 'pelny' });
+  F.reset = () => F.zdalna.rozkaz('reset', { stezenia: true, siatka: 'pelna', masy: 'gra', szkielet: opcje.szkielet });
   F.taranuj = (v = 300, strona = 'prawa') => F.zdalna.rozkaz('taranuj', v, strona);
+  /** Gracz w miejscu (układ fizyki), bez prędkości — narzędzia. */
+  F.ustawGracza = (x, y, z, yaw = Math.PI / 2) => F.zdalna.rozkaz('ustawGracza', x, y, z, yaw);
   F.ustawKukly = (t) => F.zdalna.rozkaz('ustawKukly', t);
   /** Strzał promieniem (układ fizyki): o — początek, d — kierunek jednostkowy. */
   F.strzel = (bronId, o, d) => {

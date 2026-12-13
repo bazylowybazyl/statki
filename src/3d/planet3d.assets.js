@@ -638,6 +638,13 @@ const _bodyImg = { x: 0, y: 0, k: 1, shadow: 1 };
 function tiltBodiesOn(cam) {
     return Core3D.tiltPasses === true && !Core3D.isFreePerspectiveCamera(cam);
 }
+// JEDEN ŚWIAT 3D (nowa gra `gra.html`, `Core3D.jedenSwiat`; decyzja użytkownika 2026-12-13 „na rzucie izometrycznym musi być
+// tak samo, bez sztuczek”): każde ciało (planety, księżyce, małe ciała, Słońce) ma środek kuli w płaszczyźnie gry (z = 0)
+// i prawdziwy promień rysowanej kuli w OBU kamerach (pochylonej i 3D) — bez `ringPlanetTiltFit`, bez przesunięć
+// `tiltBodyPlace`, bez planet tła pod płaszczyzną; przesłanianie robi wspólna głębia Core3D. Inne strony — bez zmian.
+function jedenSwiatOn() {
+    return Core3D.jedenSwiat === true;
+}
 // PLANETA Z RINGIEM PRZY POCHYLENIU (zgłoszenie usera 2026-12-03: „planeta z ringiem rozjeżdża się, jak polecisz na drugą
 // stronę”): kula o promieniu R ma na ekranie koło R, a ring (~1,1 R) — elipsę o półosi pionowej 1,1 R · cos tilt
 // (0,84 R przy 40°): dalsza połowa ringu i statki tuż za nią leżały NA czaszy planety, która wystawała ponad ring
@@ -646,13 +653,13 @@ function tiltBodiesOn(cam) {
 // płaszczyzną gry, ring wokół niej z każdej strony). Rozgrywka (studnia, kolizje, radar) — bez zmian. Bez pochylenia
 // (K, `?izo=0`), w kamerach 3D i w podzielonym ekranie — 1.
 function ringPlanetTiltFit(cam) {
-    if (!tiltBodiesOn(cam)) return 1;
+    if (jedenSwiatOn() || !tiltBodiesOn(cam)) return 1;
     const t = cameraTilt(cam);
     return t > 0 ? Math.cos(t) : 1;
 }
 // Ta sama skala przed pierwszą klatką (budowa elektrowni KOREK na ekranie ładowania): pochylenie z adresu strony.
 function ringPlanetTiltFitDefault() {
-    if (Core3D.tiltPasses !== true) return 1;
+    if (Core3D.tiltPasses !== true || jedenSwiatOn()) return 1;
     const t = cameraTiltFromSearch(RenderWorld.pageSearch);
     return t > 0 ? Math.cos(t) : 1;
 }
@@ -669,6 +676,7 @@ function tiltBodyPlace(gameX, gameY, zc, cam, out = _tiltPlace) {
 // Kwaternion „twarzą do kamery” dla płaskiej tarczy w płaszczyźnie XY (korona słońca, poświata ringu): obrót o tilt
 // wokół osi „prawo kadru” (cos roll, −sin roll, 0) — normalna (0, 0, 1) przechodzi w kierunek do kamery.
 const _tiltAxis = new THREE.Vector3();
+const _sunToCam = new THREE.Vector3();
 function tiltFaceQuat(cam, out) {
     const r = cameraRoll(cam);
     _tiltAxis.set(Math.cos(r), -Math.sin(r), 0);
@@ -677,6 +685,7 @@ function tiltFaceQuat(cam, out) {
 // Wysokość środka kuli o promieniu R przy pochyleniu: widoczna półkula (od z − R·sin tilt do z + R) w zakresie głębi
 // kamery ortho (z ∈ (−250 000, 150 000) — Core3D.syncCamera); małe ciała mieszczą się przy zc = 0.
 function tiltBodyCenterZ(R, cam) {
+    if (jedenSwiatOn()) return 0;
     const lo = -245000 + R * Math.sin(cameraTilt(cam));
     const hi = 145000 - R;
     if (lo <= 0 && hi >= 0) return 0;
@@ -1021,7 +1030,7 @@ class DirectPlanet {
         const anchoredToRing = this.isRingAnchored;
         // pochylona kamera (`?izo=` — tiltBodyPlace): planeta tła w płaszczyźnie gry, kamerą gry, bez paralaksy
         const tiltBodies = tiltBodiesOn(cam);
-        const visualZ = anchoredToRing || tiltBodies ? RING_PLANET_VISUAL_Z : -50000;
+        const visualZ = anchoredToRing || tiltBodies || jedenSwiatOn() ? RING_PLANET_VISUAL_Z : -50000;
         this.group.position.set(this.data.x, -this.data.y, visualZ);
         const scale = anchoredToRing
             ? resolveRingPlanetWorldRadius(this.data)
@@ -1416,7 +1425,7 @@ class DirectMoon {
         const parentKey = String(parentData?.id || parentData?.name || '').toLowerCase();
         this.isRingAnchored = RING_PLANET_NAMES.has(parentKey);
         this.group = new THREE.Group();
-        this.group.position.z = this.isRingAnchored
+        this.group.position.z = this.isRingAnchored || jedenSwiatOn()
             ? RING_PLANET_VISUAL_Z
             : (Number(this.tune?.z ?? MOON_TUNE.z) || MOON_TUNE.z);
         this.mesh = null;
@@ -1533,7 +1542,7 @@ class DirectMoon {
             mk = Math.max(1e-6, _bodyImg.k);
         }
         // pochylona kamera (`?izo=` — tiltBodyPlace): księżyc tła w płaszczyźnie gry, kamerą gry
-        const z = this.isRingAnchored || tiltBodiesOn(cam)
+        const z = this.isRingAnchored || tiltBodiesOn(cam) || jedenSwiatOn()
             ? RING_PLANET_VISUAL_Z
             : (Number(this.tune?.z ?? MOON_TUNE.z) || MOON_TUNE.z);
         this.group.position.set(mx, -my, z);
@@ -1764,7 +1773,7 @@ class DirectSmallBody {
         if (this._lensed) this._lensRestore();
         this._place(x, y, scale);
         // pochylona kamera (`?izo=` — tiltBodyPlace): środek w płaszczyźnie gry — sylwetka w miejscu z rozgrywki
-        if (tiltBodiesOn(cam)) this.group.position.z = 0;
+        if (tiltBodiesOn(cam) || jedenSwiatOn()) this.group.position.z = 0;
         this._orient();
         if (this.halo && RenderWorld.sun) this.halo.material.uniforms.sunPosition.value.set(RenderWorld.sun.x, -RenderWorld.sun.y, this.group.position.z);
         if (typeof Core3D.markPlanetLayersActive === 'function'
@@ -1938,6 +1947,7 @@ class DirectSun {
                 iR = R * Math.max(1e-6, _bodyImg.k);
             }
             if (tiltBodiesOn(cam) && cameraTilt(cam)) this._placeTilt(ix, iy, iR, cam);
+            else if (jedenSwiatOn() && Core3D.isFreePerspectiveCamera(cam)) this._placeFree3D(ix, iy, iR);
             else this._place(ix, iy, iR);
             // Pass ring-planet ma pracę, gdy tarcza albo korona jest w kadrze. W soczewce — _lensPlace.
             if (typeof Core3D.markPlanetLayersActive === 'function'
@@ -1979,6 +1989,18 @@ class DirectSun {
             this.corona.quaternion.identity();
             this._tiltFaced = false;
         }
+    }
+    // Jeden świat, kamera 3D: środek kuli w płaszczyźnie gry, korona twarzą do kamery perspektywy przed kulą (jak `_placeTilt`).
+    _placeFree3D(x, y, s) {
+        this.group.position.set(x, -y, 0);
+        this.mesh.scale.set(s, s, s);
+        this.corona.scale.set(s, s, 1);
+        const cp = Core3D.cameraPersp;
+        this.corona.quaternion.copy(cp.quaternion);
+        _sunToCam.set(cp.position.x - x, cp.position.y + y, cp.position.z);
+        const l = _sunToCam.length() || 1, d = s + 100;
+        this.corona.position.set(_sunToCam.x / l * d, _sunToCam.y / l * d, _sunToCam.z / l * d);
+        this._tiltFaced = true;
     }
     // Pochylona kamera (`?izo=` — tiltBodyPlace): kula na wysokości, przy której widoczna półkula mieści się w głębi
     // kamery ortho (tiltBodyCenterZ), przesunięta tak, że sylwetka stoi w miejscu z rozgrywki; korona twarzą do kamery,

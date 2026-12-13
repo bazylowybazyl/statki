@@ -40,6 +40,7 @@ import { prng, DT } from '../../okrety-szkielet/stale.js';
 import { DYSZE_MODELI } from '../../okrety-szkielet/modele.js';
 import { rozstawDysz } from '../../okrety-szkielet/obraz/rozstawDysz.js';
 
+const _rzut = new THREE.Vector3();
 /** Iskry: budżet na krok fizyki (wspólny dla styku, zerwanych belek i płyt) — jak demo (zgłoszenie 12-09 „biała plama”). */
 export const ISKRY_GRY = Object.freeze({ naKrok: 36, stykuNaKrok: 18, max: 12288 });
 
@@ -152,6 +153,8 @@ export class SwiatOkretow3D {
     this._emit = (x, y, z, vx, vy, vz, zycie, temp) => this._iskra(x, y, z, vx, vy, vz, zycie, temp);
     this._kamFwd = [0, 0.64, -0.77];
     this.stat = { wyslane: 0, klatki: 0 };
+    /** false — gracz (płyty, belki, dysze) niewidoczny (pomiar widoczności narzędzi: obraz z graczem i bez). */
+    this.pokazGracza = true;
     this._wRozgrzewce = false;
     Core3D.scene.add(this.grupa);
   }
@@ -241,11 +244,26 @@ export class SwiatOkretow3D {
     if (kamFwd) { this._kamFwd[0] = kamFwd[0]; this._kamFwd[1] = kamFwd[1]; this._kamFwd[2] = kamFwd[2]; }
     this.dysze.poczatek(this._kamFwd);
     const og = this.obrazGracza();
-    if (this.dyszeGracza && og) this.dysze.dodaj(this.dyszeGracza, og.rama);
+    if (og && og.partie.grupa.visible !== this.pokazGracza) og.partie.grupa.visible = this.pokazGracza;
+    if (this.dyszeGracza && og && this.pokazGracza) this.dysze.dodaj(this.dyszeGracza, og.rama);
     this.dysze.koniec();
     this.iskry.aktualizuj(czasObrazu);
     this.stat.wyslane = wyslane; this.stat.klatki++;
     return wyslane;
+  }
+  /**
+   * Prostokąt rzutu kuli gracza na ekran (px CSS okna w × h) kamerą passa gry ostatniej klatki (pochyloną albo wolną)
+   * — narzędzia (`__gra.rzutGracza`, pomiar widoczności jednego świata).
+   */
+  rzutGracza(w, h) {
+    const og = this.obrazGracza();
+    if (!og) return null;
+    const c = Core3D.getPassCamera(true), p = og.rama.pos, o = this.grupa.position, r = this.fiz.gracz.d.promien;
+    const v = _rzut.set(o.x + p[0], o.y + p[1], o.z + p[2]).project(c);
+    const cx = (v.x + 1) / 2 * w, cy = (1 - v.y) / 2 * h, glebia = v.z;
+    const e = _rzut.set(o.x + p[0] + r, o.y + p[1], o.z + p[2]).project(c);
+    const rp = Math.max(4, Math.abs(e.x * w / 2 - (cx / w * 2 - 1) * w / 2));
+    return { cx, cy, r: rp, glebia, x0: cx - rp, y0: cy - rp, x1: cx + rp, y1: cy + rp };
   }
   /** Siatki do rozgrzewki (wszystkie pokazane na czas kompilacji przez rejestr). */
   siatkiRozgrzewki() {

@@ -7,6 +7,7 @@ paths:
   - "scripts/webgpu/gra-zrzuty.mjs"
   - "tests/graNowa.test.mjs"
   - "tests/rdzenCzysty.test.mjs"
+  - "tests/jedenSwiat.test.mjs"
 ---
 
 # Nowa gra 3D: strona `gra.html`, okręty na szkielecie, kamera z prawdziwą wysokością
@@ -17,7 +18,8 @@ paths:
 ## Co jest (krok 1 planu, 2026-12-13)
 
 - `/gra.html` — kurtyna, potem od razu gra (bez menu): Atlas na szkielecie z płytami przy Ziemi z ringiem „Halo”
-  (po stronie Słońca, `ODSTEP_OD_RINGU` j. za zewnętrzną krawędzią ringu), trzy kukły w rzędzie (Bellator, frachtowiec TN,
+  (na zachód od Ziemi, `ODSTEP_OD_RINGU` j. za zewnętrzną krawędzią ringu — kamera 40° widzi start, nie za kulą), trzy
+  kukły w rzędzie (Bellator, frachtowiec TN,
   Iron Skull), Słońce, planety, pas asteroid, niebo. Lot jak demo szkieletu (W / S ciąg, A / D obrót, Q / E boki, Shift
   dopalacz), pion R w górę / F w dół, kółko — zoom, stuknięcie Alt (przy puszczeniu, bez innego klawisza w trakcie) — wolna kamera (PPM obrót, ŚPM / Shift + PPM przesuw), LPM —
   strzał promieniem z kamery w kursor (1 / 2 / 3 — lekka seria / ciężka / rakieta, jak demo), K — kukły działające ↔
@@ -51,7 +53,10 @@ paths:
 - `src/gra/okrety.js` — dane okrętów (`assets/statki-szkielet/<model>/`), fizyka w WORKERZE (`src/okrety-szkielet/
   fizyka.worker.js`) i LUSTRO na stronie (`ScenaSzkieletu` z tych samych danych + `FizykaZdalna`, wyprzedzenie 2 kroki),
   najwyżej 2 kroki 60 Hz na klatkę (zatkana klatka — świat zwalnia), rozkazy: reset, taran, kukły, strzał. Opcje sceny =
-  domyślne dema (`opcjeSceny`: działające kukły, wgryzanie, masy z gry, szkielet pełny, sprężystość i zderzenia odłamków).
+  domyślne dema (`opcjeSceny`: działające kukły, wgryzanie, masy z gry, sprężystość i zderzenia odłamków) poza
+  SZKIELETEM: RZADKI z Blendera (`<model>/rzadki/`, decyzja użytkownika 2026-12-13 — „rzadki z Blendera wyszedł OK”; demo
+  ma przełącznik). Obraz = fizyka: bryły belek to te same belki, które liczy fizyka — niczego nie chowamy sztuczką;
+  belka wystająca z poszycia to sprawa danych z Blendera.
 - `src/gra/kamera.js` (czysty) — tryb `gra`: kamera pochylona 40° Core3D (ścięcie `tiltProjection`), środek kadru za
   okrętem NA JEGO WYSOKOŚCI (`kameraNadPunktem`: −z·tg w y gry), wyprzedzenie z rigu gry (`stepCameraRig`, offset w px —
   pion ÷ cos), zoom w sprężynie log raz na klatkę; tryb `wolna`: perspektywa Core3D `free3d` krążąca wokół gracza (baza
@@ -107,9 +112,52 @@ paths:
 
 - WYSOKOŚĆ PRAWDZIWA: okręty leżą na swoim z, bez `modelSlabDepth` i bez „z jako kolejność warstw”. Kamera pochylona Core3D
   to rzut ortho ze ścięciem y' = y·cos + z·sin, a głębia = z świata — wzdłuż promienia ścięcia to ta sama kolejność co
-  w kamerze obróconej o 40°, więc okręt wyżej zasłania niższy (zrzut `05-gracz-nad-kukla`). Zakres głębi: near passa gry
-  ≥ 6000 j. nad płaszczyzną (`ORTHO_GAME_NEAR`), lot ograniczony do ±`LOT_3D.granicaZ` (1000 j.) od płaszczyzny startu —
-  okręt z kadłubem ~150 j. mieści się z zapasem; nowy ruch wyżej niż ~5000 j. → sprawdzić near (`orthoGameNear`).
+  w kamerze obróconej o 40°, więc okręt wyżej zasłania niższy (zrzut `05-gracz-nad-kukla`).
+
+## Jeden świat 3D (decyzja użytkownika 2026-12-13, po pierwszym locie)
+
+- Słowa użytkownika: „na rzucie izometrycznym musi być tak samo, bez sztuczek — […] trzymamy się 3D — taki przelot
+  zainicjuje lądowanie na planecie”. Kamera 40° (domyślna) i wolna (Alt) patrzą na TĘ SAMĄ scenę: te same pozycje
+  i rozmiary ciał i okrętów, prawdziwe przesłanianie; Alt zmienia tylko rzut i punkt widzenia (test: wielokrotny Alt nie
+  rusza żadnej pozycji świata — scena `jedenSwiat`).
+- Flaga `Core3D.jedenSwiat = true` (ustawia ją TYLKO `start.js`, zaraz po `Core3D.init`, przed planetami; inne strony —
+  false, obraz jak dotąd: A/B `warp-ped` i `warp-kilwater-gemini` w raporcie kroku). Za nią:
+  - `planet3d.assets.js` (`jedenSwiatOn()`): każde ciało — planety, księżyce, małe ciała, Słońce — ma środek kuli w płaszczyźnie
+    gry (z = 0) i promień rysowanej kuli bez `ringPlanetTiltFit` (R, nie R·cos), w OBU kamerach (bez planet tła na
+    z = −50 000, bez Słońca „pod podłogą”, bez przesunięć `tiltBodyPlace`); korona Słońca twarzą do kamery w obu (wolna —
+    `_placeFree3D`). Ring w płaszczyźnie wokół planety jak dotąd.
+  - `core3d.js`: kamera pochylona to dalej `cameraOrtho` ze ścięciem (prawdziwy rzut równoległy pod 40° — test `jedenSwiat`
+    porównuje z kamerą obróconą: ten sam piksel i ta sama kolejność głębi), ale (1) WSPÓLNA GŁĘBIA passów świata: tło
+    (perspektywa) czyści kolor i głębię, pierwszy pass świata po nim czyści głębię, dalej bez czyszczenia (planety, ring,
+    świat gry, tarcze, FG) — kula zasłania okręt za nią, okręt przed nią zasłania ją; (2) oko i far kamery z zakresu z
+    kamery gry (`cam.zMin` / `cam.zMax` → `zakresKameryJedenSwiat`): gra liczy go co klatkę z kul w kadrze
+    (`zakresGlebiKadru`, `src/gra/cialaNiebieskie.js`: ±(R + atmosfera + 3000), bez kul ±25 000) — głębia ortho jest liniowa,
+    krok ≈ zakres / 2²⁴ (Ziemia w kadrze ~0,005 j.; Słońce w kadrze ~0,025 j.); (3) bez przysuwania near passów gry
+    (`ORTHO_GAME_NEAR`) — jeden zakres dla wszystkich passów. Wolna kamera — dawna ścieżka `free3d` (wspólna głębia
+    perspektywy, near ≥ 2 j., far 3 mln j.).
+  - Typ kamery passów się nie zmienia (40° — ortho, wolna — perspektywa, jak dotąd) — rozgrzewka bez nowych wpisów;
+    zmienia się tylko czyszczenie głębi (loadOp passa), nie pipeline'y.
+- WLOT W PLANETĘ (bez blokady i mechaniki): `wlotWCialo` (`cialaNiebieskie.js`, z mapy układu i pozy gracza) — okręt
+  wewnątrz kuli ciała z atmosferą (`ATMOSFERA`: Ziemia 1250 j., Mars 700, Jowisz 2400, inne 3% R) → linia HUD
+  „<ciało>: wejście w atmosferę — lądowanie w budowie” (`tekstWlotu`), `stats().wlot`. Nad planetą się nie przelatuje.
+- Start gracza i kukieł: na zachód od Ziemi (`miejsceStartu(…, kierunek = [−1, 0])`) — poza kulą i płytą ringu, nie za
+  kulą w kamerze 40° (punkt na północ od środka bliżej niż R / cos tilt jest zasłonięty; wzór
+  `zaslonietyWKameraPochylonej`, test).
+- CO W NOWEJ ŚCIEŻCE NIE DZIAŁA (lista dla kolejnych kroków, nie do naprawy w kroku 1):
+  - maska słońca (smugi i cienie ciał w ekranie, `_renderSunShadowMask`) liczy tarcze ciał jak w płaszczyźnie gry
+    (`pushShaftDiscWorld` z promieniem rysowanej kuli) — w kamerze 40° cień planety pada „płasko”, w wolnej maska jest
+    wyłączona (dwie kamery cieniują ring i planety różnie);
+  - poświata planet (pre-pass halo i quad `planetHaloPass`) i poświata limbu ringowych planet to obraz w ekranie
+    z własną maską głębi — przy okręcie przed kulą może świecić na kadłubie (nie sprawdzone);
+  - refrakcja DIST, gorące powietrze, nakładka czujników, mgła wojny w poście i pass kilwatera liczą się z płaszczyzny gry
+    (w wolnej kamerze wyłączone jak dotąd; w 40° zakładają ciała pod płaszczyzną);
+  - pas asteroid: skały gry pod płaszczyzną (z ≈ −1,45 r) i tło skał w perspektywie passa tła — z wspólną głębią mogą
+    przesłaniać inaczej niż dawniej; bez sprawdzenia (pas daleko od startu);
+  - soczewka warpa (`lensOn`, `WARP_RING_LENS`) i `BODY_IMAGE` — dalej z dawnymi założeniami (warp poza krokiem 1);
+  - cień rzucany przez kulę planety na okręty — tylko przez mapę cienia słońca (kamera cienia wokół kadru, far 10 000 j.):
+    okręt w cieniu planety nie jest przyciemniany;
+  - Słońce: przy kadrze ze Słońcem zakres głębi ±203 tys. j. (krok ~0,025 j.) — sprawdzić migotanie przy przelotach
+    w kroku 2.
 - DUŻE LICZBY TYLKO NA CPU: wszystko z `src/3d/okretySzkielet` wisi w JEDNEJ grupie z `position` = początek fizyki
   w scenie (5–10 mln j.); dzieci (ramy okrętów, dysze, iskry) w układzie fizyki. three składa `matrixWorld`
   i `modelViewMatrix` w double (`highPrecision`), shadery dostają małe liczby. Nowa rzecz przy okręcie → do tej grupy,
@@ -128,11 +176,7 @@ paths:
 
 ## Znane braki (do decyzji / następnych kroków)
 
-- Wolna kamera: Słońce to kula „pod podłogą” starego obrazu (`planet3d.assets.js`, środek ≥ −245 tys. j.) — w perspektywie
-  widać wielką kulę obok; planety bez ringu leżą pod płaszczyzną (audyt świata § 3). Maska słońca, DIST, gorące powietrze
-  i nakładka w free3d wyłączone (Core3D).
-- Ring i planety rysują się w passach PRZED passem gry z czyszczeniem głębi — okręt zawsze nad nimi (bez kolizji
-  i przesłaniania przez ring w kamerze pochylonej).
+- Kolizji z planetami, Słońcem i płytą ringu nie ma (okręt wlatuje w kulę — linia HUD, lądowanie w budowie).
 - Obraz okrętów to kopia obrazu dema — poprawki wyglądu w demie nie przechodzą same.
 
 ## Znane długi (zapisane przy przeglądzie kroku 1, 2026-12-13 — do zrobienia w podanych krokach)
@@ -155,17 +199,23 @@ paths:
   `Math.hypot` w `dysze3D.js` (kierunek dyszy) — zasada żelazna 7.
 - `SimClock` NIE ROŚNIE: `swiat.js` woła `SimClock.beginRender(1, 1/60, …)` bez kroków `SimClock` po stronie gry —
   moduły czytające zegar symulacji (`SimClock.sim`) stoją; dziś nikt w grze go nie potrzebuje (warp, pociski — krok 2–3).
+- PRZEBICIA SZKIELETU RZADKIEGO (2026-12-13, `node scripts/okrety-przebicia.mjs` — belki rysowane względem mapy wysokości
+  płyt): Atlas 18 belek nad poszyciem (do 33 j., dziób x ≈ 963–984) i 4 pod dnem (do 30 j.), Bellator 15 (≤ 6,3 j.),
+  frachtowiec 1 (3,9 j.), Iron Skull 6 nad (60,7 j., x ≈ −40, y ≈ −35, z 73–104) i 58 pod dnem (do 87 j.) — sprawa danych
+  z Blendera (pełny szkielet: Atlas 1155 nad / 742 pod, Iron Skull 1754 / 1001). Obraz tego nie maskuje.
 - STERY DYSZ WYPRZEDZAJĄ CIĄG: stery pilota do dysz (`okrety.js` → `poKroku(F.stery)`) to stery BIEŻĄCEJ klatki, a krok,
   do którego je dokładamy, liczył worker z wejściem sprzed ~2 kroków (wyprzedzenie kanału) — dysze zapalają się ~33 ms
   przed ciągiem. Do zdjęcia: stery kroku w pakiecie migawki (`zbierzKrok`).
 
 ## Jak sprawdzić
 
-- Testy: `node --test tests/graNowa.test.mjs` (układ, kamera, promień strzału, akcje i stuknięcie Alt, mapa układu, HUD),
+- Testy: `node --test tests/jedenSwiat.test.mjs` (rzut kamery 40° Core3D = kamera obrócona, zakres głębi, bez flagi jak
+  dotąd, wlot, zakres kadru, start nie za kulą), `tests/graNowa.test.mjs` (układ, kamera, promień strzału, akcje i stuknięcie Alt, mapa układu, HUD),
   `tests/rdzenCzysty.test.mjs` (czysty rdzeń), `tests/statkiSzkielet.test.mjs` (fizyka, lustro, worker — moduły w
   `src/okrety-szkielet`).
+- Przebicia szkieletu przez poszycie: `node scripts/okrety-przebicia.mjs` (dane, bez przeglądarki).
 - Prawdziwa strona: `node scripts/webgpu/gra-zrzuty.mjs [--out .tmp/gra] [--rozm 1600x900] [--sceny start,wolna,taran,
-  ostrzal,wysokosc,zoom,pomiar,demo]` (własny Vite na wolnym porcie — nigdy 5173, Chrome bez dźwięku) → `<out>/*.png`,
+  ostrzal,wysokosc,zoom,jedenSwiat,szkielet,pomiar,demo]` (własny Vite na wolnym porcie — nigdy 5173, Chrome bez dźwięku) → `<out>/*.png`,
   `raport.json` (katalog czyszczony z zrzutów na starcie, `scenyPrzebiegu`; pomiar: 3 s lotu + 2 s serii lekkiej broni); kod 1 przy błędzie
   strony / konsoli, pipeline'ie synchronicznym po starcie albo zepsutym demie szkieletu. Hak: `window.__gra` (`ready`,
   `error`, `stats()`, `runFrames(n)`, `taran(v, strona)`, `strzal(bron, { cel, dx, dy, kierunek })`, `strzalEkran`,
