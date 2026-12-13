@@ -31,7 +31,7 @@ export class ObrazWalki {
     this.pociski = new Map();       // serial → obiekt pocisku dla WeaponFx (stały między klatkami)
     this.lista = [];
     this.wolne = [];
-    this._ok = new Map();
+    this._g2 = [0, 0];
     this._proxy = { x: 0, y: 0, z: 0, vx: 0, vy: 0, angVel: 0, angle: 0 };
     this._b = { vfxKey: '', weaponSize: 'M', type: 'bullet', vx: 0, vy: 0, ivx: 0, ivy: 0, z: 0, owner: null };
     this._hit = { nx: 0, ny: 0, relVx: 0, relVy: 0, kind: 'hull', entity: null };
@@ -60,7 +60,7 @@ export class ObrazWalki {
     const W = this.ctx.fiz.walka, zd = W?.zd;
     if (!zd) return;
     if (!WeaponFx.available) { W.zd = null; return; }
-    const g = [0, 0];
+    const g = this._g2;
     const S = zd.strzaly;
     for (let k = 0; k < zd.nStrzalow; k++) {
       const o = k * ZD_STRZAL, id = ID_BRONI[S[o + 9]];
@@ -105,7 +105,7 @@ export class ObrazWalki {
     const ctx = this.ctx, fiz = ctx.fiz, okr = ctx.okr3d;
     this.wieze.klatka(fiz, (ok) => okr.obrazOkretu(ok), czasObrazu, alpha);
     if (!WeaponFx.available) return;
-    const W = fiz.walka, n = W.n, dtO = czasObrazu - fiz.czas, L = this.lista, g = [0, 0];
+    const W = fiz.walka, n = W.n, dtO = czasObrazu - fiz.czas, L = this.lista, g = this._g2;
     L.length = 0;
     for (let i = 0; i < n; i++) {
       const s = W.serial[i];
