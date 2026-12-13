@@ -19,12 +19,12 @@ import { DT, prng } from '../okrety-szkielet/stale.js';
 import { BRONIE } from '../okrety-szkielet/plyty/bron.js';
 import { zbudujUklad, ziarnoZAdresu, miejsceStartu } from './mapaUkladu.js';
 import { utworzUklad, fizykaNaGre, yawZMacierzy, scenaNaFizyke } from './uklad.js';
-import { utworzKamere, ustawOkno, krokKamery, przelaczTryb, kolko, obroc, przesun, promienEkranu, KAMERA_GRY } from './kamera.js';
+import { utworzKamere, ustawOkno, krokKamery, przelaczTryb, kolko, obroc, przesun, promienEkranu, rzutNaEkran } from './kamera.js';
 import { utworzWejscieGry, akcjaZbocza, utworzStukniecia, wejscieLotuZAkcji, KODY_BEZ_DOMYSLNEJ } from './akcje.js';
 import { utworzStanRenderu, podepnijGlobale, ustawKamereGlobalna, startSwiata, klatkaSwiata } from './swiat.js';
 import { wczytajModele, utworzFizyke, opisOkretu } from './okrety.js';
 import { utworzHud, odczytHud } from './hud.js';
-import { kuleSwiata, wlotWCialo, zakresGlebiKadru } from './cialaNiebieskie.js';
+import { kuleSwiata, wlotWCialo } from './cialaNiebieskie.js';
 import { modulyStart, modulyHak, modulyAkcja, modulyWskaznik, modulyLinieHud, modulyHakiNarzedzi } from './moduly.js';
 
 /** Odstęp startu od zewnętrznej krawędzi ringu Ziemi [j.] (po stronie Słońca; rząd kukieł dalej od ringu). */
@@ -222,7 +222,6 @@ async function main() {
   Object.assign(ctx, { input, hud });
   const T = { teraz: 0, dtK: 0, dtGry: 0, wej, alpha: 0, cam: null };     // argument haków klatki (jeden obiekt)
   let dodatkiHud = '', dodatkiT = -1e9;
-  const tilt = KAMERA_GRY.tiltDeg * Math.PI / 180;
   let bledyK = 0;
   function klatka(teraz) {
     const tK = performance.now();
@@ -236,15 +235,13 @@ async function main() {
     const alpha = F.klatka(dtGry, wej);
     const czasObrazu = fiz.czas - (dtGry > 0 ? (1 - alpha) * DT : 0);
     // obraz okrętów (rama gracza w chwili obrazu — z niej kamera; kierunek kamery z poprzedniej klatki dla strug dysz)
-    if (kam.tryb === 'wolna') { const p = kam.baza.przod; _kamFwd[0] = p[0]; _kamFwd[1] = p[1]; _kamFwd[2] = p[2]; }
-    else { _kamFwd[0] = 0; _kamFwd[1] = Math.sin(tilt); _kamFwd[2] = -Math.cos(tilt); }
+    { const p = kam.cam.przod; _kamFwd[0] = p[0]; _kamFwd[1] = p[1]; _kamFwd[2] = p[2]; }
     okr3d.klatka(alpha, czasObrazu, _kamFwd);
     const og = okr3d.obrazGracza(), b0 = fiz.gracz ? fiz.gracz.model.bodies[0] : null;
     const pos = og ? og.rama.pos : _f;
     _f[0] = b0 ? b0.vel.x : 0; _f[1] = b0 ? b0.vel.y : 0;
-    const cam = krokKamery(kam, { dt: dtK, u, poza: pos, v: _f });
-    // zakres głębi kamery pochylonej z kul w kadrze (jeden świat: oko nad najwyższą, far pod najniższą rzeczą w kadrze)
-    if (kam.tryb === 'gra') zakresGlebiKadru(kule, cam.x, cam.y, W * 0.5 / cam.zoom, H * 0.5 / (cam.zoom * Math.cos(tilt)), cam);
+    // JEDNA kamera perspektywy (stan zablokowana / wolna — `kamera.js`); near / far z odległości do celu i kul ciał
+    const cam = krokKamery(kam, { dt: dtK, u, poza: pos, v: _f, kule });
     T.alpha = alpha; T.cam = cam;
     modulyHak('poKamerze', ctx, T);
     ustawKamereGlobalna(stan, cam, teraz);
@@ -268,7 +265,7 @@ async function main() {
     S.klatki++; S.fpsK++;
     if (teraz - S.fpsT >= 500) { S.fps = S.fpsK * 1000 / Math.max(1, teraz - S.fpsT); S.fpsK = 0; S.fpsT = teraz; }
     S.msCpu = performance.now() - tK; S.msCpuSr = S.msCpuSr * 0.95 + S.msCpu * 0.05;
-    if (og && b0) hud.aktualizuj(teraz, odczytHud(og.rama, b0.vel, zStartu), S.fps, { bron: S.bron, kamera: kam.tryb, kukly: S.trybKukiel, pauza: S.pauza, wlot: S.wlot, dodatki: dodatkiHud });
+    if (og && b0) hud.aktualizuj(teraz, odczytHud(og.rama, b0.vel, zStartu), S.fps, { bron: S.bron, kamera: kam.cam.stan, kukly: S.trybKukiel, pauza: S.pauza, wlot: S.wlot, dodatki: dodatkiHud });
     const cz = S.czekajacy;
     for (let i = cz.length - 1; i >= 0; i--) { if (--cz[i].n > 0) continue; const ok = cz[i].ok; cz.splice(i, 1); ok(true); }
   }
@@ -306,7 +303,9 @@ async function main() {
           ostatniTaran: F.ostatniTaran ? { tryb: F.ostatniTaran.tryb } : null,
           gracz: fiz.gracz ? opisOkretu(fiz.gracz) : null, kukly: fiz.kukly.map(opisOkretu) },
         gracz: og2(), wlot: S.wlot,
-        kamera: { tryb: kam.tryb, zoom: +kam.zoom.toFixed(4), az: +kam.az.toFixed(2), kat: +kam.kat.toFixed(2), cam: { x: kam.cam.x, y: kam.cam.y } },
+        kamera: { tryb: kam.tryb, stan: kam.cam.stan, zoom: +kam.zoom.toFixed(4), az: +kam.az.toFixed(4), kat: +kam.kat.toFixed(4), ofs: kam.ofs.map((v) => +v.toFixed(3)),
+          odleglosc: +kam.cam.odleglosc.toFixed(1), near: +kam.cam.near.toFixed(2), far: Math.round(kam.cam.far),
+          pozycja: [kam.cam.position.x, kam.cam.position.y, kam.cam.position.z], cel: kam.cam.cel.slice(), cam: { x: kam.cam.x, y: kam.cam.y } },
         poczatek: { X: u.X, Y: u.Y }, warmup: Core3D.warmup?.stats ? { flush: Core3D.warmup.stats.flush } : null,
         okretyObraz: okr3d.obrazy.map((ob) => ({ nazwa: ob.nazwa, naprawa: ob.partie.naprawa, belki: ob.okret ? ob.brylyDla(ob.okret).geo.instanceCount : 0 }))
       };
@@ -321,8 +320,13 @@ async function main() {
       return F.strzel(bron, [p.x + dx - d[0] * 3000, p.y + dy - d[1] * 3000, p.z - d[2] * 3000], d);
     },
     strzalEkran: (bron, px, py) => strzelEkran(bron, px, py),
+    /** Kamera: tryb 'zablokowana' (alias 'gra') | 'wolna' — jak Alt (powrót płynny; odRazu — koniec powrotu od razu),
+     *  zoom, az / kat / przes (tryb wolny). */
     kamera(o = {}) {
-      if (o.tryb) przelaczTryb(kam, o.tryb);
+      if (o.tryb) {
+        przelaczTryb(kam, o.tryb);
+        if (kam.tryb === 'zablokowana' && kam.powrotT >= 0 && o.odRazu !== false && o.plynnie !== true) kam.powrotT = 1e9;
+      }
       if (Number.isFinite(o.zoom)) { kam.zoomCel = o.zoom; if (o.odRazu !== false) kam.zoom = o.zoom; }
       if (Number.isFinite(o.az)) { kam.azCel = o.az; if (o.odRazu !== false) kam.az = o.az; }
       if (Number.isFinite(o.kat)) { kam.katCel = o.kat; if (o.odRazu !== false) kam.kat = o.kat; }
@@ -346,8 +350,15 @@ async function main() {
     kule: () => kule.map((k) => ({ ...k })),
     /** Gracz widoczny w obrazie (płyty, belki, dysze) — pomiar widoczności narzędzi. */
     pokazGracza(wl = true) { okr3d.pokazGracza = !!wl; return okr3d.pokazGracza; },
-    /** Prostokąt rzutu kuli gracza na ekran (px CSS) kamerą ostatniej klatki (pochyloną albo wolną). */
-    rzutGracza: () => okr3d.rzutGracza(W, H),
+    /** Prostokąt rzutu kuli gracza na ekran (px CSS) kamerą ostatniej klatki — czysty rzut `rzutNaEkran`. */
+    rzutGracza() {
+      const og = okr3d.obrazGracza(); if (!og) return null;
+      const p = og.rama.pos, e = rzutNaEkran(kam.cam, u.X + p[0], u.Y + p[1], p[2]);
+      const rp = Math.max(4, fiz.gracz.d.promien * (kam.cam.viewH / 2) / (Math.max(1e-6, e.glebia) * Math.tan(kam.cam.fov * Math.PI / 360)));
+      return { cx: e.x, cy: e.y, r: rp, glebia: e.glebia, przed: e.przed, x0: e.x - rp, y0: e.y - rp, x1: e.x + rp, y1: e.y + rp };
+    },
+    /** Kamera tej klatki (`t.cam`) — kopia pól kontraktu dla narzędzi. */
+    kameraKlatki: () => JSON.parse(JSON.stringify(kam.cam)),
     /** Pozycje i skale siatek ciał niebieskich (planet3d.assets.js — `window._entities`). */
     pozycjeCial() {
       return (window._entities || []).filter((e) => e.group).map((e, i) => {

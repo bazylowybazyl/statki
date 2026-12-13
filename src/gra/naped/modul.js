@@ -149,7 +149,7 @@ export const modulNapedu = {
       hiper: () => m.rozkaz('hiper'),
       przerwij: () => m.rozkaz('przerwij', 'narzędzia'),
       obraz: () => m.obraz?.stats() || null,
-      /** Nastawy kadru i obrazu skoku (A/B narzędzi): { obrot: 'off' | 'up', kilwaterWolna }. */
+      /** Nastawy kadru skoku (A/B narzędzi): { kop: 0 | 1, oddalenie: 0 | 1 }. */
       kadr: (o = {}) => { for (const k of Object.keys(o)) if (k in KADR_SKOKU) KADR_SKOKU[k] = o[k]; return { ...KADR_SKOKU }; },
       /**
        * Drganie obrazu okrętu (dług FLOAT32): n klatek — ruch ramy obrazu gracza między klatkami (CPU, double), największa

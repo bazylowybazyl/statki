@@ -62,31 +62,29 @@ paths:
 - KINEMATYKA i DUCH: w ładowaniu (obrót), skoku, rampie i hipercruise'ie (lot, wyjście) prędkość i obrót ciała gracza
   pisze automat (bez modelu lotu, pion 0); w skoku, rampie i hipercruise'ie gracz jest duchem — scena pomija styk jego
   par (`naped.wyj.duch`). Ślizg i hamulec to zwykły model lotu (regulator ścina nadmiar) ze sterami autopilota.
-- JEDNA KAMERA 3D (decyzja użytkownika 2026-12-13, plan § 4): obraz skoku i hipercruise'u działa w kamerze PERSPEKTYWY.
-  Za flagą `Core3D.jedenSwiat` (dema bez zmian): pass `kilwater` w perspektywie (`LAYERS_ALL_ACTIVE_JEDEN_SWIAT` w
-  `core3d.js`), warstwa DIST siatek w perspektywie (opływ hipercruise'u — kierunki z `modelViewMatrix`; źródła
-  analityczne zniekształceń w kamerze 3D dalej wyłączone — liczą rzut z góry), tafla kilwatera liczy kierunek refrakcji
-  w osiach ekranu (`kilwaterTSL.js: U.uOsEkranu` — odwrotność jakobianu piksel → tafla z pochodnych ekranu; 0 = wzór
-  dema, ustawia `kilwaterGracza.js` z flagi). Kadr skoku w kamerze 3D (`obrazSkoku.js`, gałąź `free3d`): oddalenie = oko
-  wzdłuż osi widoku, kop = oko cofnięte wzdłuż kursu o `warpLagPx` rigu (px przy 1080 wierszach → j. przez 1 / zoom).
-  Kod pod kamerę ortho 40° (oddalenie przez zoom, zakres głębi z kul, obrót kadru A/B) zostaje do scalenia rundy kamery —
-  nie rozwijać. Po zmianie kamery (`t.cam` kroku 1) — kadr skoku przepiąć w tym jednym miejscu.
+- JEDNA KAMERA 3D (decyzja użytkownika 2026-12-13, plan § 4; kamera w `main` od 12-14 — `t.cam`, nagłówek
+  `src/gra/moduly.js`): obraz skoku i hipercruise'u działa w kamerze PERSPEKTYWY. Za flagą `Core3D.jedenSwiat` (dema bez
+  zmian): pass `kilwater` w perspektywie (`LAYERS_ALL_ACTIVE_JEDEN_SWIAT` w `core3d.js`), warstwa DIST siatek
+  w perspektywie (opływ hipercruise'u — kierunki z `modelViewMatrix`; źródła analityczne zniekształceń w kamerze 3D dalej
+  wyłączone — liczą rzut z góry), tafla kilwatera liczy kierunek refrakcji w osiach ekranu (`kilwaterTSL.js:
+  U.uOsEkranu` — odwrotność jakobianu piksel → tafla z pochodnych ekranu; 0 = wzór dema, ustawia `kilwaterGracza.js`
+  z flagi). Ścieżki kamery ortho w `core3d.js` i kilwaterze zostają (dema) — z kodu GRY zniknęły.
+- KADR SKOKU (`obrazSkoku.js`, hak `poKamerze`): rig `stepCameraRigWarp` (kurs w osiach pozy zablokowanej — północ
+  w górę, jak układ gry); oddalenie = oko `t.cam.position` cofnięte wzdłuż `t.cam.przod` (cel bez zmian, `odleglosc` i
+  `far` poprawione); kop: w pozie zablokowanej przez wyprzedzenie rigu w `kamera.js` (rig niesie `warpLagPx` w offsecie),
+  w stanie wolnym — oko cofnięte tutaj wzdłuż kursu. Bez obrotu kadru (kilwater gracza pod `roll` = 0 — reguła
+  `warp-efekty`). Nastawy A/B: `__gra.naped.kadr({ kop, oddalenie })`.
 - OBRAZ SKOKU (`obrazSkoku.js`): stan napędu → obiekt `warp` i `hyper` w kształcie gry (UKŁAD GRY: y w dół, kąt −yaw)
   + osobna encja gracza dla „Nurtu” (`w` = długość, `h` = szerokość kadłuba — konwencja `entityWarpHullLength`;
   NIE `stan.ship`, gdzie `h` = długość) → `WarpNurt.update` w haku `poKamerze` (po kamerze, przed `syncCamera`).
   Skok = kilwater etapu A (bez soczewki świata — warp nie rusza świata), hipercruise = jego obraz. `lensAllowed` = true
   w każdej kamerze gry.
-- KADR SKOKU: rig gry (`stepCameraRigWarp` — oddalenie `warpZoomOut`, impulsy kopu i wyjścia, `noteCameraRigWarp`;
-  cofnięcie kamery przy kopie idzie wyprzedzeniem riga w `kamera.js`). BEZ OBROTU KADRU — kilwater skoku gracza powstał
-  pod rzut izometryczny z `cam.roll` = 0 (reguła `warp-efekty`, „Warp Kilwater”); obrót kursem w górę zostaje jako A/B
-  (`KADR_SKOKU.obrot = 'up'`: środek kadru liczy wtedy `obrazSkoku.js`, przejście do `kamera.js` w 0,8 s). Zakres głębi
-  z kul w oddalonym kadrze (pół-przekątna). Wolna kamera — samo oddalenie (oko wzdłuż osi widoku).
 - PAS ASTEROID w jednym świecie: skała stoi tam, gdzie jest w 3D — `asteroidBelt.js` bez przesunięcia sylwetki ku
   miejscu z rozgrywki 2D (`tiltKx / tiltKy` = 0 przy `Core3D.jedenSwiat`; dema bez zmian). W wolnej kamerze pas liczy
-  okno pola z `View3D` (`src/game/view3D.js` — widok kamery 3D): `obrazSkoku.js` ustawia go co klatkę z wolnej kamery
-  (`_widok3D`), w kamerze 40° — nieaktywny. Nowa kamera 3D (decyzja „jedna kamera”) musi go dalej zasilać, inaczej pas
-  w perspektywie znika. Skały pasma gry dalej pod
-  płaszczyzną (`beltPlayZ`, czubek pod z = 0): okręt na z = 0 przelatuje NAD nimi (w kamerze 40° — między), bez kolizji.
+  okno pola z `View3D` (`src/game/view3D.js` — widok kamery 3D): `obrazSkoku.js` ustawia go co klatkę z kamery 3D
+  (`_widok3D`, po oddaleniu i kopie). Bez niego pas w perspektywie nie rysuje skał — przy przenosinach do kamery
+  (`kamera.js` / `start.js`) przenieść, nie zgubić. Skały pasma gry dalej pod
+  płaszczyzną (`beltPlayZ`, czubek pod z = 0): okręt na z = 0 przelatuje NAD nimi, bez kolizji.
 - DUŻE LICZBY: fizyka f64 wokół początku przy starcie (Ziemia); lot do Jowisza = 3,1 mln j. od początku — rama i płyty
   przypięte idą macierzami w double; bufory float32 obrazu mają początek za graczem: strugi i tuleje dysz (`pocz` =
   rama gracza co klatkę), pierścień iskier (lepki początek, przeskok > 3000 j. z przesuwem żywych), płyty w locie
