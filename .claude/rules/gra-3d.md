@@ -223,10 +223,15 @@ paths:
   `Math.hypot` w `dysze3D.js` (kierunek dyszy) — zasada żelazna 7.
 - `SimClock` NIE ROŚNIE: `swiat.js` woła `SimClock.beginRender(1, 1/60, …)` bez kroków `SimClock` po stronie gry —
   moduły czytające zegar symulacji (`SimClock.sim`) stoją; dziś nikt w grze go nie potrzebuje (warp, pociski — krok 2–3).
-- PRZEBICIA SZKIELETU RZADKIEGO (2026-12-13, `node scripts/okrety-przebicia.mjs` — belki rysowane względem mapy wysokości
-  płyt): Atlas 18 belek nad poszyciem (do 33 j., dziób x ≈ 963–984) i 4 pod dnem (do 30 j.), Bellator 15 (≤ 6,3 j.),
-  frachtowiec 1 (3,9 j.), Iron Skull 6 nad (60,7 j., x ≈ −40, y ≈ −35, z 73–104) i 58 pod dnem (do 87 j.) — sprawa danych
-  z Blendera (pełny szkielet: Atlas 1155 nad / 742 pod, Iron Skull 1754 / 1001). Obraz tego nie maskuje.
+- PRZEBICIA SZKIELETU RZADKIEGO — ZAMKNIĘTE (2026-12-13b): `node scripts/okrety-przebicia.mjs` daje dla czterech okrętów
+  0 belek nad poszyciem, 0 pod dnem i 0 wystających z wnętrza (dwie miary, te same co `sprawdz.py` przy eksporcie: mapa wysokości
+  z rastrem całych komórek i odczytem round oraz wnętrze z wokseli płyt i części — łapie też belki w powietrzu pod nawisem i bokiem
+  przez burtę; `--stara` — dawna miara punktowa, która wpadała w szczeliny między płytami i nie widziała pionowych burt: to z niej
+  były liczby „Iron Skull 58 pod dnem”). Generator (`.tmp/blender/fizyka-wspolne/`, `rzadki.py` + `wnetrze.py`) stawia każdą
+  widoczną belkę we wnętrzu o pół jej grubości, węzły obrysu o grubość płyty + pół belki głównej od zewnętrza; wsporniki tylko
+  wnętrzem. Wyjątek z nazwą: Iron Skull `czesc__dzwig-008` (wysięgnik dźwigu nad pokładem) jedzie na węzłach kadłuba z własnym
+  progiem 84,6 j. modelu (pole `mocowanieZdala`, próg 80,8) — szkielet do niej nie sięga. Frachtowiec między modułami ładowni ma
+  tylko kręgosłup i szyny: tam nie ma wręg. Pełny szkielet (pod przełącznikiem dema) ma przebicia dalej (Atlas 746 nad / 433 pod).
 - STERY DYSZ WYPRZEDZAJĄ CIĄG: stery pilota do dysz (`okrety.js` → `poKroku(F.stery)`) to stery BIEŻĄCEJ klatki, a krok,
   do którego je dokładamy, liczył worker z wejściem sprzed ~2 kroków (wyprzedzenie kanału) — dysze zapalają się ~33 ms
   przed ciągiem. Do zdjęcia: stery kroku w pakiecie migawki (`zbierzKrok`).
@@ -238,7 +243,8 @@ paths:
   poza zablokowana, Alt tam i z powrotem, near / far, promień strzału, akcje i stuknięcie Alt, mapa układu, HUD),
   `tests/rdzenCzysty.test.mjs` (czysty rdzeń), `tests/statkiSzkielet.test.mjs` (fizyka, lustro, worker — moduły w
   `src/okrety-szkielet`).
-- Przebicia szkieletu przez poszycie: `node scripts/okrety-przebicia.mjs` (dane, bez przeglądarki).
+- Przebicia szkieletu przez poszycie: `node scripts/okrety-przebicia.mjs` (dane, bez przeglądarki; kilka minut — woksele czterech
+  okrętów, `--bez-wokseli` bez miary wnętrza, `--stara` z dawną miarą punktową). Ta sama miara pilnuje eksportu (`sprawdz.py <model> rzadki`).
 - Prawdziwa strona: `node scripts/webgpu/gra-zrzuty.mjs [--out .tmp/gra] [--rozm 1600x900] [--sceny start,wolna,taran,
   ostrzal,wysokosc,zoom,jedenSwiat,szkielet,pomiar,demo]` (scena `kamera`: Alt prawdziwym klawiszem, zrzuty
   zablokowana / wolna / w trakcie powrotu / po powrocie; `zoom`: liczby głębi i migotanie) (własny Vite na wolnym porcie — nigdy 5173, Chrome bez dźwięku) → `<out>/*.png`,
