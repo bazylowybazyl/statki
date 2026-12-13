@@ -63,7 +63,10 @@ export const NAPED = Object.freeze({
   /** [s] po ilu sekundach rampa wyjścia znika z migawki po zatrzymaniu (kamera i obraz — WARP_EXIT.settle + zapas) */
   rampaPoZatrzymaniu: WARP_EXIT.settle + 0.3,
   /** [s] komunikat w HUD */
-  komunikatS: 5
+  komunikatS: 5,
+  /** wysokość w podróży: prowadzenie kinematyczne ku z celu [1/s] i sufit prędkości pionowej [j/s]; lot zwykły — R / F
+   *  autopilota poza pasem ± `pionTol` [j.] */
+  pionK: 1.5, pionMaks: 20000, pionTol: 60
 });
 
 /**
@@ -296,7 +299,7 @@ export class NapedGracza {
         w.v += (cel - w.v) * Math.min(1, 6 * dt);
         w.speed = w.v;
         o.kinematyka = true; o.duch = true;
-        o.vx = w.dir.x * w.v; o.vy = w.dir.y * w.v; o.vz = 0; o.omega = 0;
+        o.vx = w.dir.x * w.v; o.vy = w.dir.y * w.v; o.vz = this._pionKu(w.koniec.z, s.z); o.omega = 0;
         return;
       }
     }
@@ -306,7 +309,7 @@ export class NapedGracza {
       const p = sampleWarpExitRamp(r, r.age, this._probka || (this._probka = {}));
       w.v = p.speed; w.speed = p.speed;
       o.kinematyka = true; o.duch = true;
-      o.vx = r.dirX * p.speed; o.vy = r.dirY * p.speed; o.vz = 0; o.omega = 0;
+      o.vx = r.dirX * p.speed; o.vy = r.dirY * p.speed; o.vz = w.koniec ? this._pionKu(w.koniec.z, s.z) : 0; o.omega = 0;
       if (r.age >= r.tHalt) {
         r.active = false; r.age = r.tHalt;
         w.slide = r.vEnd > (this.spec?.maxSpeed || 500) + 1;
@@ -361,6 +364,18 @@ export class NapedGracza {
     if (this.podroz) this._koniecPodrozy(false, 'skok ręczny');
     this._zacznijLadowanie({ x: s.x + dx * d, y: s.y + dy * d, z: s.z }, s.yaw, 'kurs', null);
     this._zglos(`WARP: skok kursem ${(d / 1000).toFixed(0)} tys. j.${r.kula && d < NAPED.skokKursem ? ` (przed: ${r.kula.nazwa || r.kula.id})` : ''}`);
+  }
+
+  /** Prędkość pionowa prowadzenia ku wysokości `zc` (podróż: płaszczyzna ciał). */
+  _pionKu(zc, z) {
+    const v = ((Number(zc) || 0) - z) * NAPED.pionK;
+    return v > NAPED.pionMaks ? NAPED.pionMaks : v < -NAPED.pionMaks ? -NAPED.pionMaks : v;
+  }
+
+  /** Lot zwykły w podróży: R / F autopilota ku wysokości `zc`. */
+  _pionStery(st, zc, z) {
+    const d = (Number(zc) || 0) - z;
+    if (d > NAPED.pionTol) st.gora = true; else if (d < -NAPED.pionTol) st.dol = true;
   }
 
   _strefa(x, y) {
@@ -418,7 +433,7 @@ export class NapedGracza {
       }
       o.kinematyka = true; o.duch = true;
       const c = Math.cos(s.yaw), sn = Math.sin(s.yaw);
-      o.vx = c * hc.speed; o.vy = sn * hc.speed; o.vz = 0; o.omega = om;
+      o.vx = c * hc.speed; o.vy = sn * hc.speed; o.vz = hc.target ? this._pionKu(this._hiperZ || 0, s.z) : 0; o.omega = om;
     } else if (zdarzenie === 'arrive' || zdarzenie === 'exit') {
       // koniec prowadzenia: okręt wraca do modelu lotu z prędkością wyjścia wzdłuż dzioba
       o.kinematyka = true;
@@ -478,22 +493,25 @@ export class NapedGracza {
       } else if (p.rodzaj === 'hiper') {
         if (blad < NAPED.stozekLotu && Math.abs(s.omega) < 0.03) {
           engageHypercruise(this.hc, { target: { x: q.x, y: q.y }, spool: hypercruiseLegSpool(this.hc.spool, d) });
+          this._hiperZ = q.z || 0;
           this.licz.hiper++;
           p.etap = 'rozruch';
           return;
         }
       }
-      this._autopilotObrot(s, kat, dt);
+      this._pionStery(this._autopilotObrot(s, kat, dt), q.z, s.z);
       return;
     }
     if (p.etap === 'slizg') {
       // ślizg z pędem: bez sterów, aż regulator zetnie nadmiar; potem hamulec
       if (!this.warp.slide && v <= (this.spec?.maxSpeed || 500) + 1) p.etap = 'hamuj';
-      else { this._steruj(); return; }
+      else { this._pionStery(this._steruj(), q.z, s.z); return; }
     }
     if (p.etap === 'hamuj') {
-      if (v <= NAPED.stoj) { p.i++; this._wybierzOdcinek(s); return; }
+      // zatrzymany: odcinek od nowa z bieżącego miejsca (blisko punktu — następny; daleko, np. hipercruise przerwany — dolot / skok)
+      if (v <= NAPED.stoj) { this._wybierzOdcinek(s); return; }
       const st = this._steruj(); st.wstecz = true;
+      this._pionStery(st, q.z, s.z);
       return;
     }
     if (p.etap === 'dolot') this._autopilotDolot(s, q, d, kat, v, dt);
@@ -522,6 +540,7 @@ export class NapedGracza {
   /** Autopilot bojowy: dolot do punktu q i zatrzymanie (profil prędkości z hamulca, dziób do celu). */
   _autopilotDolot(s, q, d, kat, v, dt) {
     const st = this._autopilotObrot(s, kat, dt);
+    this._pionStery(st, q.z, s.z);
     const blad = Math.abs(zawin(kat - s.yaw));
     const hamulec = Math.max(60, (this.spec?.decel || 200));
     const vCel = Math.min((this.spec?.maxSpeed || 500), Math.sqrt(2 * hamulec * 0.7 * Math.max(0, d - NAPED.przylot * 0.3)));

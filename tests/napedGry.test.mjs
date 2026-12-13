@@ -235,6 +235,21 @@ test('automat: stery ręczne przerywają podróż w locie zwykłym, nie w skoku 
   assert.ok(S2.n.cel, 'cel zostaje');
 });
 
+test('automat: podróż z wysokości sprowadza okręt do płaszczyzny ciał (z celu = 0) — w skoku i w locie zwykłym', () => {
+  const S = utworzSym([], { x: 0, y: 0, z: 38300, yaw: Math.PI / 2 });
+  S.n.ustawCel({ x: 0, y: 300000, z: 0, nazwa: 'punkt' }); S.n.lec();
+  let t = 0;
+  while (t < 90) { S.krok(); t += DT; if (!S.n.podroz && t > 0.1) break; }
+  assert.ok(S.n.ostatniaPodroz, 'przylot');
+  assert.ok(Math.abs(S.st.z) < 200, `wysokość po podróży ${S.st.z.toFixed(0)}`);
+  // krótki dolot (bez skoku) też schodzi na wysokość celu
+  const S2 = utworzSym([], { x: 0, y: 0, z: 600, yaw: Math.PI / 2 });
+  S2.n.ustawCel({ x: 0, y: 5000, z: 0, nazwa: 'punkt' }); S2.n.lec();
+  t = 0;
+  while (t < 90) { S2.krok(); t += DT; if (!S2.n.podroz && t > 0.1) break; }
+  assert.ok(Math.abs(S2.st.z) < 150, `wysokość po dolocie ${S2.st.z.toFixed(0)}`);
+});
+
 test('automat: migawka — kształt pól czytanych przez stronę (obraz skoku, HUD)', () => {
   const S = utworzSym([], { x: 0, y: 0, yaw: 0 });
   const m = S.n.migawka();

@@ -3,11 +3,11 @@
 //
 // Stan napędu przychodzi migawką kroku (`fiz.napedStan`, układ FIZYKI — automat `src/okrety-szkielet/naped/`). Tu:
 //  - KADR SKOKU (hak `poKamerze`): rig gry `src/game/cameraRig.js` — oddalenie na czas ładowania i skoku
-//    (`stepCameraRigWarp`: warpZoomOut, impulsy kopu i wyjścia, cofnięcie kamery przy kopie) i obrót kadru kursem
-//    w górę (`stepCameraRigRoll`, sprężyna `warpJumpRollOmega`) — jak demo „Pęd” i stara gra. Kamera pochylona 40° to
-//    prawdziwy rzut równoległy jednego świata (Core3D obraca ją o −roll, ścięcie idzie w osiach kadru), więc obrót
-//    kadru = patrzenie wzdłuż kursu, nie sztuczka; środek kadru liczony tu z obrotem (wyprzedzenie riga z `kamera.js`
-//    jest w osiach świata — w obrocie przechodzi na kop), zakres głębi z kul w obróconym kadrze.
+//    (`stepCameraRigWarp`: warpZoomOut, impulsy kopu i wyjścia, cofnięcie kamery przy kopie — przez wyprzedzenie riga
+//    w `kamera.js`). BEZ obrotu kadru: kilwater skoku gracza powstał pod rzut izometryczny z `cam.roll` = 0 (statek leci
+//    w dowolną stronę ekranu — reguła `warp-efekty`, „Warp Kilwater”, decyzje przy wdrożeniu etapu A); obrót kursem
+//    w górę zostaje jako A/B (`KADR_SKOKU.obrot = 'up'`, środek kadru liczony wtedy tutaj). Zakres głębi z kul w kadrze
+//    po oddaleniu.
 //  - OBRAZ SKOKU: warp „Nurt” (`src/3d/warp/warpNurt.js`) — skok gracza = KILWATER (etap A w `main`: tafla
 //    przestrzeni z klinem, strugi, efekty ładowania, wir odlotu; bez soczewki świata — warp nie rusza świata, decyzja
 //    użytkownika 2026-12-05), hipercruise — jego obraz (smugi, opływ). Encja gracza dla „Nurtu” = osobny obiekt w
@@ -25,12 +25,14 @@ import { KAMERA_GRY } from '../kamera.js';
 const DEG = Math.PI / 180;
 
 /** Strojenie kadru skoku w nowej grze (liczby rigu — `cameraRigTune`). */
-export const KADR_SKOKU = Object.freeze({
-  /** obrót kadru kursem w górę w skoku warpa i w hipercruise'ie ('up' | 'off') */
-  obrot: 'up',
+export const KADR_SKOKU = {
+  /** obrót kadru w skoku i hipercruise'ie: 'off' (jak kilwater w grze — decyzja etapu A) | 'up' (kurs w górę — A/B) */
+  obrot: 'off',
   /** [s] przejście środka kadru z obrotem (kop) ↔ środek `kamera.js` (wyprzedzenie riga) */
-  przejscie: 0.8
-});
+  przejscie: 0.8,
+  /** A/B: obraz skoku „Nurtu” (kilwater) także w wolnej kamerze perspektywy (dziś tylko kamera 40° — `lensAllowed`) */
+  kilwaterWolna: false
+};
 
 export class ObrazSkoku {
   constructor(ctx) {
@@ -156,7 +158,7 @@ export class ObrazSkoku {
       cam.zoom = kam.zoom * mnoz;
       cam.roll = roll;
       // środek kadru z obrotem: statek + przesunięcie wysokości wzdłuż „góry” obróconego kadru + kop (lag riga)
-      const chce = (Math.abs(roll) > 1e-4 || warpZajety || hiperZajety) ? 1 : 0;
+      const chce = Math.abs(roll) > 1e-4 ? 1 : 0;   // bez obrotu — środek z `kamera.js` (wyprzedzenie riga wzdłuż kursu + kop)
       const k = dtK > 0 ? Math.min(1, dtK / KADR_SKOKU.przejscie) : 1;
       this._waga += (chce - this._waga) * (chce > this._waga ? 1 : k);
       if (this._waga > 1e-3) {
@@ -182,7 +184,7 @@ export class ObrazSkoku {
       const R = this.ramka;
       R.dt = dt; R.cam = cam; R.camShake = cam; R.camFollow = true;
       R.trafficTime = this._czas;
-      R.lensAllowed = kam.tryb === 'gra';
+      R.lensAllowed = kam.tryb === 'gra' || KADR_SKOKU.kilwaterWolna;
       R.anchorSX = -(kam.rig.nominalX || 0); R.anchorSY = -(kam.rig.nominalY || 0);
       WarpNurt.player?.setLensFrame?.(kam.zoom, kam.zoom * tune.warpZoomOut, tune.warpArrivalFill, w.exitSlide);
       WarpNurt.update(R);

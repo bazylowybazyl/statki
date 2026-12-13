@@ -19,18 +19,19 @@ export function utworzSym(kule, start = { x: 0, y: 0, yaw: Math.PI / 2 }, pas = 
   const lot = model.utworzLotSym();
   const n = new NapedGracza({ spec: lot.spec, dlugosc: 1980, kadlub: 'atlas', model });
   n.ustawKule(kule, pas);
-  const st = { x: start.x, y: start.y, z: 0, vx: 0, vy: 0, vz: 0, yaw: start.yaw ?? Math.PI / 2, omega: 0 };
+  const st = { x: start.x, y: start.y, z: start.z || 0, vx: 0, vy: 0, vz: 0, yaw: start.yaw ?? Math.PI / 2, omega: 0 };
   const reka = wejscieLotu();
   const log = { minOdKul: Infinity, kulaMin: null, maxV: 0, kroki: 0 };
   function krok() {
     const o = n.krok(st, reka, DT);
     if (o.kinematyka) { st.vx = o.vx; st.vy = o.vy; st.vz = o.vz; st.omega = o.omega; }
     else {
-      lot.vx = st.vx; lot.vy = st.vy; lot.vz = st.vz; lot.kurs = st.yaw; lot.omega = st.omega; lot.x = st.x; lot.y = st.y;
+      // wysokość: jak scena — stan lotu w środku przedziału PION (bez przycięcia), pion z modelu lotu
+      lot.vx = st.vx; lot.vy = st.vy; lot.vz = st.vz; lot.kurs = st.yaw; lot.omega = st.omega; lot.x = st.x; lot.y = st.y; lot.z = 1000;
       krokLotu(lot, o.stery || reka, DT);
-      st.vx = lot.vx; st.vy = lot.vy; st.omega = lot.omega;
+      st.vx = lot.vx; st.vy = lot.vy; st.vz = lot.vz; st.omega = lot.omega;
     }
-    st.x += st.vx * DT; st.y += st.vy * DT;
+    st.x += st.vx * DT; st.y += st.vy * DT; st.z += st.vz * DT;
     st.yaw += st.omega * DT;
     st.yaw = Math.atan2(Math.sin(st.yaw), Math.cos(st.yaw));
     for (const k of kule) {

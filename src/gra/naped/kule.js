@@ -14,6 +14,11 @@ import { RING_PLANET_WORLD_RADII, normalizeRingPlanetKey } from '../../3d/ringSc
 import { BELT_DEFINITIONS } from '../../data/asteroidTypes.js';
 import { graNaFizyke, fizykaNaGre } from '../uklad.js';
 
+/** Polskie nazwy ciał (mapa układu ma nazwy angielskie). */
+export const NAZWY_CIAL = Object.freeze({ sun: 'Słońce', mercury: 'Merkury', venus: 'Wenus', earth: 'Ziemia', mars: 'Mars', jupiter: 'Jowisz',
+  saturn: 'Saturn', uranus: 'Uran', neptune: 'Neptun' });
+const nazwaCiala = (id, zapas) => NAZWY_CIAL[id] || zapas || id;
+
 /** Zapas omijania ponad atmosferę / płytę ringu [j.]: planety, Słońce (korona i żar). */
 export const ZAPAS_KUL = Object.freeze({ planeta: 2500, slonce: 20000 });
 
@@ -32,7 +37,7 @@ export function kuleFizyki(uklad, u) {
     const ring = promienRingu(p);
     const zapas = k.id === 'sun' ? ZAPAS_KUL.slonce : ZAPAS_KUL.planeta;
     graNaFizyke(u, k.x, k.y, g);
-    out.push({ id: k.id, nazwa: k.nazwa, x: g[0], y: g[1], z: 0, R: k.R, atm: k.atm, ring, rOmin: Math.max(k.R + k.atm, ring) + zapas });
+    out.push({ id: k.id, nazwa: nazwaCiala(k.id, k.nazwa), x: g[0], y: g[1], z: 0, R: k.R, atm: k.atm, ring, rOmin: Math.max(k.R + k.atm, ring) + zapas });
   }
   return out;
 }
@@ -54,12 +59,16 @@ export function punktPasa(pas, x, y) {
   return { x: pas.x + dx * pas.rSr, y: pas.y + dy * pas.rSr, z: 0 };
 }
 
-/** Lista celów podróży (kolejność listy w HUD): planety od Słońca i pas asteroid między Marsem a Jowiszem. */
+/**
+ * Lista celów podróży (kolejność listy w HUD): planety od Słońca, pas asteroid między Marsem a Jowiszem i START przy
+ * Ziemi (początek fizyki — tam stoją kukły; powrót z dalekiej podróży do miejsca walki).
+ */
 export function celePodrozy(uklad) {
   const pl = uklad.planets.slice().sort((a, b) => (a.orbitRadius || 0) - (b.orbitRadius || 0));
   const out = [];
   for (const p of pl) {
-    out.push({ id: p.id, nazwa: p.label || p.name || p.id, rodzaj: 'planeta' });
+    out.push({ id: p.id, nazwa: nazwaCiala(p.id, p.label || p.name), rodzaj: 'planeta' });
+    if (p.id === 'earth') out.push({ id: 'start', nazwa: 'Start (kukły)', rodzaj: 'punkt' });
     if (p.id === 'mars') out.push({ id: 'pas', nazwa: 'Pas asteroid', rodzaj: 'pas' });
   }
   if (!out.some((c) => c.id === 'pas')) out.push({ id: 'pas', nazwa: 'Pas asteroid', rodzaj: 'pas' });
@@ -68,6 +77,7 @@ export function celePodrozy(uklad) {
 
 /** Odległość okrętu (fizyka x, y) od celu [j.]: planeta — od brzegu strefy omijania, pas — od środka szerokości. */
 export function odlegloscCelu(c, kule, pas, x, y) {
+  if (c.id === 'start') return Math.hypot(x, y);
   if (c.id === 'pas') {
     const d = Math.hypot(x - pas.x, y - pas.y);
     return Math.max(0, Math.abs(d - pas.rSr) - (pas.r1 - pas.r0) / 2);

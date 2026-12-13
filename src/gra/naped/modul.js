@@ -10,7 +10,7 @@
 // ============================================================
 import { kuleFizyki, pasFizyki, punktPasa, celePodrozy, odlegloscCelu, tekstOdleglosci } from './kule.js';
 import { SCIAGA_NAPEDU } from './akcje.js';
-import { ObrazSkoku } from './obrazSkoku.js';
+import { ObrazSkoku, KADR_SKOKU } from './obrazSkoku.js';
 
 const ETAPY = {
   obrot: 'obrót na kurs', ladowanie: 'ładowanie skoku', skok: 'SKOK', rampa: 'wyjście ze skoku', slizg: 'ślizg z pędem',
@@ -56,6 +56,8 @@ export const modulNapedu = {
   /** Cel dla rdzenia: planeta — { id }; pas — punkt pasa najbliżej okrętu. */
   _celRdzenia(c) {
     if (c.id === 'pas') { const p = this._poz(), q = punktPasa(this.pas, p.x, p.y); return { id: 'pas', nazwa: c.nazwa, x: q.x, y: q.y, z: 0 }; }
+    // start: początek fizyki (miejsce startu gracza; kukły stoją w rzędzie na północ od niego)
+    if (c.id === 'start') return { id: 'start', nazwa: c.nazwa, x: 0, y: 0, z: 0 };
     return { id: c.id };
   },
 
@@ -138,6 +140,8 @@ export const modulNapedu = {
       hiper: () => m.rozkaz('hiper'),
       przerwij: () => m.rozkaz('przerwij', 'narzędzia'),
       obraz: () => m.obraz?.stats() || null,
+      /** Nastawy kadru i obrazu skoku (A/B narzędzi): { obrot: 'off' | 'up', kilwaterWolna }. */
+      kadr: (o = {}) => { for (const k of Object.keys(o)) if (k in KADR_SKOKU) KADR_SKOKU[k] = o[k]; return { ...KADR_SKOKU }; },
       /**
        * Drganie obrazu okrętu (dług FLOAT32): n klatek — ruch ramy obrazu gracza między klatkami (CPU, double), największa
        * współrzędna w buforach float32 dysz, odległość gracza od początku pierścienia iskier i od kotwicy płyt w locie,

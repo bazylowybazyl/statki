@@ -659,7 +659,9 @@ export class AsteroidBelt {
     v.zoom = zoom;
     // Pochylona kamera (`?izo=` — src/render/viewRoll.js): skała pasma gry ma środek pod płaszczyzną (beltPlayZ), więc
     // jej sylwetka stoi w miejscu z rozgrywki (kolizja, wydobycie), gdy leży przesunięta o −z·tg(tilt) ku „górze kadru”.
-    const tilt1 = cam2 ? 0 : cameraTilt(cam1);
+    // JEDEN ŚWIAT 3D (`Core3D.jedenSwiat` — tylko nowa gra, krok 2 planu 2026-12-13): skała stoi tam, gdzie jest w 3D
+    // (bez przesunięcia sylwetki ku miejscu z rozgrywki 2D) — kamera 40° i wolna widzą ją w tym samym miejscu.
+    const tilt1 = cam2 || Core3D.jedenSwiat ? 0 : cameraTilt(cam1);
     const tk = tilt1 ? Math.tan(tilt1) : 0;
     const roll1 = cameraRoll(cam1);
     v.tiltKx = tk * Math.sin(roll1);
