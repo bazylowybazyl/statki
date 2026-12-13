@@ -277,6 +277,13 @@ pokładzie, a decyzja użytkownika D3 z 12-06 mówi „pod kadłubem” — do p
 - 2026-12-14: uwaga użytkownika po warpie (§ 1) → sesja na Opusie „Niebo nieruchome w nowej grze 3D” (gałąź
   `nowa-gra-niebo`, start z `main` z jedną kamerą); krok 2 dostał dopisek: nie opierać wrażenia prędkości na ruchu nieba.
   Zrzut „Mars od razu za Ziemią” policzony z mapy układu (§ 4 „Skala układu”) — pytanie 5 w § 6 czeka na odpowiedź.
+- 2026-12-14: informacja od sesji „Nowy efekt warp izometryczny”: użytkownik wybrał „Lejek ze śladem” (kilwater jako bryła
+  refrakcji wokół wygiętego toru), najpierw demo — sesja „Warp: lejek ze śladem — demo na silniku” (gałąź
+  `claude/warp-lejek-285cd5`; nowe `src/3d/warp/kilwater/lejek*.js`, `dema/warp-lejek.html`). STYK Z KROKIEM 2: kopiuje
+  linia w linię jego zmiany w `src/3d/core3d.js`, `kilwaterTSL.js`, `kilwaterGracza.js` — przy scalaniu kroku 2 przekazać
+  jej, co w tych plikach doszło po `e4f99609`, i dać znać o wejściu kroku 2 do `main`. Lejek do `main` i wpięcie w
+  `src/gra/naped/obrazSkoku.js` — dopiero po ocenie użytkownika. Krok 2 dostał doprecyzowanie: ścieżek kamery ortho
+  w tych trzech plikach nie usuwać (dema), warianty ortho znikają tylko z kodu gry.
 
 ## 8. Audyty (2026-12-13, agenci na Opusie, tylko odczyt)
 
