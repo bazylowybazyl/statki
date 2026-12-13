@@ -41,6 +41,9 @@ Kto przejmuje prowadzenie: przeczytaj ten plik, potem pamięć `game-restart-on-
   sztuczek — zrobimy tak, że zamiast przelatywać nad planetą, np. włazem w ringu wzdłuż planety, żeby oszczędzić czas na
   travel to, trzymamy się 3D — taki przelot zainicjuje lądowanie na planecie. Ujednolić to i sprawdź szkielet.”
 
+- 2026-12-13, atmosfera planet: „efekt halo był robiony na starą 2D grę — tło atmosfery planety jest znacznie lepsze
+  w `dema/planeta-seamless.html` oraz `dema/planeta-zblizenie.html` — odpal też na to agenta”.
+
 ## 2. Stan (2026-12-13)
 
 - Dane czterech okrętów dema szkieletu są w repo: `assets/statki-szkielet/<model>/` (commit `95749ab5`). Narzędzie eksportu
@@ -220,6 +223,10 @@ pokładzie, a decyzja użytkownika D3 z 12-06 mówi „pod kadłubem” — do p
   wpina się jednym modułem z własnego katalogu (`src/gra/naped/`, `walka/`, `interfejs/`) przez stałe haki, bez edycji
   `start.js` — żeby trzy kroki nie gryzły się przy scalaniu. Wiersze indeksu reguł dopisuje sesja prowadząca przy scaleniu.
   Każda sesja ma w briefie wymóg pełnych testów przed raportem (po trzech testach tekstu źródła złapanych dopiero po scaleniu).
+
+- 2026-12-13 noc: piąta sesja na Opusie — „Atmosfera planet w nowej grze jak w demach” (gałąź `nowa-gra-atmosfera`): w trybie
+  jednego świata dawna poświata planet (pre-pass halo, `planetHaloPass`, płaska tarcza limbu) ma ustąpić atmosferze z dem
+  `planeta-seamless` / `planeta-zblizenie` jako prawdziwej bryle ze wspólną głębią, w obu kamerach; dema bez zmian.
 
 ## 8. Audyty (2026-12-13, agenci na Opusie, tylko odczyt)
 
