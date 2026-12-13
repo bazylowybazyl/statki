@@ -319,15 +319,18 @@ test('Core3D: wpięcie klatki efektów, zniekształceń, warstwy DIST i rozgrzew
   const at = (s) => render.indexOf(s);
   assert.ok(at('this._beginRenderInfo();') > 0 && at('this._runFxFrame(freePerspective);') > at('this._beginRenderInfo();'), 'klatka efektów po wyzerowaniu liczników');
   assert.ok(at('this._runFxFrame(freePerspective);') < at('this._runScenePass(pass, freePerspective)'), 'przed passami scen');
-  assert.ok(at('this._renderFxDistortion(freePerspective || t.fxDistortion === false);') > at('this._runScenePass(pass, freePerspective)'));
+  // źródła analityczne: w kamerze 3D wyłączone; warstwa DIST siatek: w kamerze 3D tylko w jednym świecie nowej gry
+  assert.ok(at('this._renderFxDistortion(freePerspective || t.fxDistortion === false,') > at('this._runScenePass(pass, freePerspective)'));
+  assert.ok(at('(freePerspective && this.jedenSwiat !== true) || t.fxDistortion === false);') > at('this._renderFxDistortion(freePerspective'), 'warstwa DIST w kamerze 3D tylko przy jedenSwiat');
   assert.ok(at('this._renderFxDistortion(') < at('this._renderPost();'), 'źródła i warstwa przed postem');
   const backdrop = bodyOf(core, '\n  renderBackdrop(camera) {');
   assert.match(backdrop, /this\._renderFxDistortion\(true\);\s*this\._updatePostUniforms\(false, 0\);/, 'tło menu bez zniekształceń');
-  const dist = bodyOf(core, '  _renderFxDistortion(off) {');
+  const dist = bodyOf(core, '  _renderFxDistortion(off, layerOff = off) {');
   assert.match(dist, /camera\.layers\.set\(FX_DISTORT_LAYER\);/);
   assert.match(dist, /renderer\.setRenderTarget\(target\);/);
   assert.match(dist, /u\.uDistLayerOn\.value = layerOn \? 1 : 0;/);
   assert.match(dist, /fx\.distortLayerActive === true/, 'tylko gdy właściciel zgłosił zawartość');
+  assert.match(dist, /const layerOn = !layerOff && fx\.distortLayerActive === true/, 'warstwa wg layerOff (źródła wg off)');
   const create = bodyOf(core, '  _createPost(renderer) {');
   assert.equal((create.match(/distortion, distortionLayer, overlayLayer \}\)\)/g) || []).length, 2, 'oba pipeline’y postu z blokiem, warstwą DIST i NAKŁADKĄ');
   const prewarm = bodyOf(core, '  prewarmPass(object3d, layer = 0, opts = {}) {');

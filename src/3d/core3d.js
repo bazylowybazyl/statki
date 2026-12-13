@@ -155,6 +155,9 @@ function passShadowScan(scene, mask, catcher, frustum) {
 // Zastępcze flagi warstw dla wolnej kamery (lot nad miastem): renderuj wszystko poza
 // ośrodkiem warpa (liczony wokół kamery gry w płaszczyźnie gry).
 const LAYERS_ALL_ACTIVE = Object.freeze({ planets: true, halo: true, ringPlanets: true, ringTilt: false, shields: true, warp: false, kilwater: false });
+// JEDEN ŚWIAT 3D (nowa gra, `Core3D.jedenSwiat`; decyzja użytkownika 2026-12-13 „jedna kamera 3D”): kamera perspektywy jest
+// kamerą gry — pass kilwatera skoku gracza działa i w niej (zgłoszenie kroku `kilwater gracza` dalej decyduje o rysunku).
+const LAYERS_ALL_ACTIVE_JEDEN_SWIAT = Object.freeze({ ...LAYERS_ALL_ACTIVE, kilwater: true });
 const PLANET_RENDER_LAYER = 3;
 const PLANET_HALO_RENDER_LAYER = 5;
 const RING_PLANET_RENDER_LAYER = 6;
@@ -2375,7 +2378,7 @@ export const Core3D = {
 
     // Warstwy bez widocznej zawartości (flagi od właścicieli). Wolna kamera lotu
     // nad miastem widzi scenę inaczej niż culling planet — tam rysujemy wszystko.
-    const layerActivity = freePerspective ? LAYERS_ALL_ACTIVE : this.layerActivity;
+    const layerActivity = freePerspective ? (this.jedenSwiat === true ? LAYERS_ALL_ACTIVE_JEDEN_SWIAT : LAYERS_ALL_ACTIVE) : this.layerActivity;
 
     // Liczniki renderera zerujemy PRZED maską cieni, żeby jej quad trafił do
     // kubełka 'shafts' (pre-pass halo liczy się w 'other').
@@ -2461,7 +2464,10 @@ export const Core3D = {
     }
     this._resolveSkipTarget = null;
     // Zniekształcenia efektów do „uber”: źródła rzutowane na kamerę tego renderu, warstwa DIST.
-    this._renderFxDistortion(freePerspective || t.fxDistortion === false);
+    // Kamera 3D: źródła analityczne zniekształceń (fale, gorące powietrze — rzut z góry) wyłączone; warstwa DIST siatek
+    // (kierunki z modelViewMatrix — np. opływ hipercruise'u) w jednym świecie nowej gry działa i w perspektywie.
+    this._renderFxDistortion(freePerspective || t.fxDistortion === false,
+      (freePerspective && this.jedenSwiat !== true) || t.fxDistortion === false);
     // Nakładka czujników (po mgle wojny w „uber”): tylko widok gracza — bez kamer 3D i podzielonego ekranu.
     this._renderOverlayLayer(freePerspective || RenderWorld.splitScreenMode === true);
     renderer.setRenderTarget(null);
@@ -2799,7 +2805,7 @@ export const Core3D = {
   // Na każdy render: źródła zniekształceń rzutowane na kamerę tego renderu (blok „uber”) i warstwa
   // DIST (FX_DISTORT_LAYER, kamera ortho) do distortionTarget — tylko gdy właściciel zgłosił w tej
   // klatce zawartość (setDistortLayerActive), inaczej „uber” jej nie próbkuje (uDistLayerOn = 0).
-  _renderFxDistortion(off) {
+  _renderFxDistortion(off, layerOff = off) {
     const fx = this.fx;
     const u = this._postUniforms;
     if (!fx || !u || !this.composerTarget) return;
@@ -2809,7 +2815,7 @@ export const Core3D = {
     // Przygaszenie od efektów (implozja Supernowej, fx.post — gałąź efektów „uber”).
     if (u.uFxExposure) u.uFxExposure.value = off ? 1 : (Number(fx.post?.exposure) || 1);
     const target = this.distortionTarget;
-    const layerOn = !off && fx.distortLayerActive === true && !!target;
+    const layerOn = !layerOff && fx.distortLayerActive === true && !!target;
     fx.stats.distortLayer = layerOn;
     u.uDistLayerOn.value = layerOn ? 1 : 0;
     if (!layerOn) return;

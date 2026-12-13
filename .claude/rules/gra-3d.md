@@ -176,16 +176,21 @@ paths:
     (`pushShaftDiscWorld` z promieniem rysowanej kuli) — w perspektywie `free3d` maska jest wyłączona (jak dawniej w wolnej
     kamerze);
   - refrakcja DIST, gorące powietrze, nakładka czujników, mgła wojny w poście i pass kilwatera liczą się z płaszczyzny gry
-    (w perspektywie `free3d` wyłączone, jak dotąd w wolnej kamerze — teraz w całej grze);
-  - pas asteroid: skały gry pod płaszczyzną (z ≈ −1,45 r) i tło skał w perspektywie passa tła — z wspólną głębią mogą
-    przesłaniać inaczej niż dawniej; bez sprawdzenia (pas daleko od startu);
-  - soczewka warpa (`lensOn`, `WARP_RING_LENS`) i `BODY_IMAGE` — dalej z dawnymi założeniami (warp poza krokiem 1);
+    (w perspektywie `free3d` wyłączone, jak dotąd w wolnej kamerze — teraz w całej grze; pass kilwatera skoku gracza
+    działa w perspektywie od kroku 2 — reguła `naped-gry`);
+  - pas asteroid: skały gry pod płaszczyzną (z ≈ −1,45 r), w jednym świecie bez przesunięcia sylwetki (krok 2 — reguła
+    `naped-gry`); w perspektywie okno pola z `View3D` — zasila go moduł napędu (`obrazSkoku.js: _widok3D`); tło skał
+    w perspektywie passa tła — bez osobnego sprawdzenia;
+  - soczewka warpa (`lensOn`, `WARP_RING_LENS`) i `BODY_IMAGE` — skok gracza w nowej grze to kilwater BEZ soczewki
+    (warp nie rusza świata; reguła `naped-gry`);
   - cień rzucany przez kulę planety na okręty — tylko przez mapę cienia słońca (kamera cienia wokół kadru, far 10 000 j.):
     okręt w cieniu planety nie jest przyciemniany;
   - Słońce i dalekie ciała: far sięga za najdalszą kulę (do 10 mln j.) — przy oku daleko od celu krok głębi przy
-    dalekich ciałach rośnie z D²; sprawdzić migotanie przy przelotach w kroku 2.
+    dalekich ciałach rośnie z D²; trasy podróży omijają Słońce o 220 tys. j. (krok 2), migotania przy przelotach nie widać
+    w zrzutach kroku 2.
 - DUŻE LICZBY TYLKO NA CPU: wszystko z `src/3d/okretySzkielet` wisi w JEDNEJ grupie z `position` = początek fizyki
-  w scenie (5–10 mln j.); dzieci (ramy okrętów, dysze, iskry) w układzie fizyki. three składa `matrixWorld`
+  w scenie (5–10 mln j.); dzieci (ramy okrętów, dysze, iskry) w układzie fizyki. Bufory float32 przy okręcie mają
+  własny początek za graczem (dysze, iskry, kotwica płyt w locie — krok 2, reguła `naped-gry`, „DUŻE LICZBY”). three składa `matrixWorld`
   i `modelViewMatrix` w double (`highPrecision`), shadery dostają małe liczby. Nowa rzecz przy okręcie → do tej grupy,
   w układzie fizyki; nie wpisuj pozycji sceny do atrybutów ani buforów.
 - Warstwa 0 (pass gry z zapisem głębi, wspólna głębia perspektywy). Płyty: `MeshStandardNode-
@@ -216,9 +221,6 @@ paths:
   `PartiePlyt`, tablica PBR `uniformArray` i bufor póz jako węzły okrętu; `obrazOkretow.js` — `materialBelek` w
   `ObrazOkretu`) — łamie zasadę żelazną 4 (graf raz na rodzaj). Przy trzech kukłach ~4 NodeBuildery pod kurtyną; do zrobienia
   w kroku 3, gdy okręty zaczną dochodzić w biegu (graf raz, wartości okrętu w slocie bufora / `material.uniforms`).
-- FLOAT32 DALEKO OD POCZĄTKU: bufory iskier (`iskry.js`) i strug dysz (`dysze3D.js`) trzymają współrzędne FIZYKI we
-  float32 bez przesuwania początku — przy okręcie daleko od początku fizyki drgają (krok float32 przy 1e5 j. ~0,008 j.,
-  przy 1e6 ~0,06). Do kroku 2 (lot daleko od Ziemi): początek fizyki albo pul przesuwany za graczem.
 - ZNAKI POZA `uklad.js`: `start.js` (prędkość gry `−vy`, kąt `−yaw`, kierunek do Słońca `−(SUN.y − cam.y)` przy
   `stan.ship` i świetle belek) i `kamera.js` (`vy = −we.v[1]`, wolna kamera `f.y = −ty`) liczą przejście fizyka ↔ gra same —
   przenieść do `uklad.js`.
@@ -227,7 +229,7 @@ paths:
   demo przestanie je brać stąd.
 - ALOKACJE NA KLATKĘ: `start.js` (obiekt stanu do `hud.aktualizuj` co klatkę), `fizykaZdalna.js` (`{ ...wejscie }` przy
   każdym zamówieniu kroku), `obrazOkretow.js` (`ob.partie.materialy` w pętli obrotu mapy otoczenia — iteracja tablic),
-  `Math.hypot` w `dysze3D.js` (kierunek dyszy) — zasada żelazna 7.
+  — zasada żelazna 7.
 - `SimClock` NIE ROŚNIE: `swiat.js` woła `SimClock.beginRender(1, 1/60, …)` bez kroków `SimClock` po stronie gry —
   moduły czytające zegar symulacji (`SimClock.sim`) stoją; dziś nikt w grze go nie potrzebuje (warp, pociski — krok 2–3).
 - PRZEBICIA SZKIELETU RZADKIEGO — ZAMKNIĘTE (2026-12-13b): `node scripts/okrety-przebicia.mjs` daje dla czterech okrętów
@@ -248,7 +250,7 @@ paths:
 - Testy: `node --test tests/jedenSwiat.test.mjs` (rzut i promień kamery gry = macierze `Core3D.cameraPersp` po
   `syncCamera`, gałąź ortho bez gry, bez flagi jak dotąd, wlot, start nie za kulą), `tests/graNowa.test.mjs` (układ,
   poza zablokowana, Alt tam i z powrotem, near / far, promień strzału, akcje i stuknięcie Alt, mapa układu, HUD),
-  `tests/rdzenCzysty.test.mjs` (czysty rdzeń), `tests/statkiSzkielet.test.mjs` (fizyka, lustro, worker — moduły w
+  `tests/rdzenCzysty.test.mjs` (czysty rdzeń), `tests/napedGry.test.mjs` (napęd — reguła `naped-gry`), `tests/statkiSzkielet.test.mjs` (fizyka, lustro, worker — moduły w
   `src/okrety-szkielet`).
 - Przebicia szkieletu przez poszycie: `node scripts/okrety-przebicia.mjs` (dane, bez przeglądarki; kilka minut — woksele czterech
   okrętów, `--bez-wokseli` bez miary wnętrza, `--stara` z dawną miarą punktową). Ta sama miara pilnuje eksportu (`sprawdz.py <model> rzadki`).

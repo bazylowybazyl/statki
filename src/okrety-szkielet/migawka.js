@@ -38,7 +38,9 @@ export function zbierzKrok(sc, dt) {
     czas: sc.czas, dt, stat: { ...sc.stat }, ramy, ciala, drg, zerwane, zdarzenia, rozbicia, ster, slady,
     sladyTaranu: T.aktywny && cel.styk.nSladow ? { n: cel.styk.nSladow, d: cel.styk.slady.slice(0, cel.styk.nSladow * SLAD) } : null,
     taran: { aktywny: T.aktywny, pos: [T.pos[0], T.pos[1], T.pos[2]], yaw: T.yaw, v: [T.v[0], T.v[1]] },
-    sterDysz: sc.sterDysz ? { ...sc.sterDysz } : null
+    sterDysz: sc.sterDysz ? { ...sc.sterDysz } : null,
+    // AGENT (krok 2 — napęd): stan automatu napędu gracza (worker) — lustro strony trzyma go w `napedStan`
+    naped: sc.naped ? sc.naped.migawka() : null
   };
 }
 
@@ -85,6 +87,7 @@ export function zbierzPaczke(sc, znane, pelna = false) {
 /** Strona: pakiet kroku → lustro (przed obrazem tego kroku: iskry, zapis ram obrazu). */
 export function zastosujKrok(sc, k) {
   sc.czas = k.czas;
+  if (k.naped !== undefined) sc.napedStan = k.naped;     // AGENT (krok 2 — napęd): stan automatu napędu (tylko odczyt)
   Object.assign(sc.stat, k.stat);
   sc.okrety.forEach((ok, i) => {
     const r = ok.model.ramaM, o = i * (RAMA + 6);

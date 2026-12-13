@@ -22,6 +22,8 @@ export const POZA_FLOAT = 36;
 export const LOT_FLOAT = 20;
 /** Co ile sekund czas rekordów przesuwa się do nowej bazy (float32 na karcie: t − t0 bez utraty dokładności). */
 export const BAZA_CZASU_S = 300;
+/** [j.] kotwica rekordów lotu przeskakuje na ramę okrętu dalej niż tyle od niej (float32 na karcie — krok 2, lot daleko). */
+export const KOTWICA_ZA_OKRETEM = 4000;
 export const SPREZYSTOSC = STROJ_LOTU.sprezystosc, TARCIE = STROJ_LOTU.tarcie, OBROT_ZOSTAJE = STROJ_LOTU.obrotZostaje;
 /** Kopnięcie oderwanej płyty od kadłuba [j/s] (płyta nie zostaje w miejscu, w którym siedziała) i rozrzut obrotu. */
 export const ODSKOK = 6, KOZIOL = 0.35;
@@ -354,6 +356,18 @@ export class StanPlyt {
       this.tBazy += BAZA_CZASU_S;
       for (let i = 0; i < n; i++) if (this.stan[L[i]] === 1) this._zapiszLot(L[i]);
       this.lotWszystko = true;
+    }
+    // AGENT (krok 2 — dług FLOAT32, 2026-12-13): KOTWICA ZA OKRĘTEM — rekord karty (p0 − kotwica) i uniform obrazu (rama −
+    // kotwica) to float32; okręt, który odleciał od miejsca pierwszego oderwania (lot planeta–planeta: miliony j.), dawał
+    // drgania płyt w locie (krok float32 przy 1e6 j. ~0,06 j.). Kotwica przeskakuje na ramę okrętu, rekordy w locie od nowa.
+    if (this.kotwicaUst) {
+      const o = model.ramaM.o, K = this.kotwica, ax = o[0] - K[0], ay = o[1] - K[1], az = o[2] - K[2];
+      if (ax * ax + ay * ay + az * az > KOTWICA_ZA_OKRETEM * KOTWICA_ZA_OKRETEM) {
+        K[0] = o[0]; K[1] = o[1]; K[2] = o[2];
+        let w = 0;
+        for (let i = 0; i < n; i++) if (this.stan[L[i]] === 1) { this._zapiszLot(L[i]); w++; }
+        if (w) this.lotWszystko = true;
+      }
     }
     for (let i = 0; i < n; i++) {
       const o = L[i];
