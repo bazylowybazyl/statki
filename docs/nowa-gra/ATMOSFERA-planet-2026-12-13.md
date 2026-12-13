@@ -42,6 +42,16 @@ quad). Grubość atmosfery w rozgrywce (`cialaNiebieskie.js`): z tabeli `1250 / 
 gry) na powłokę obrazu `0,07 R` — Ziemia 2646 j., Mars 1800, Jowisz 3360 (liczby dema; przy 1250 j. powietrze na
 brzegu ma jeszcze e^(−2,75) ≈ 6% gęstości przy gruncie — brzeg powłoki byłby widoczną krawędzią).
 
+## 3a. Jedna kamera 3D (zmiana założenia w trakcie pracy)
+
+Decyzja użytkownika 2026-12-13 (plan § 1 i § 4, wiadomość sesji prowadzącej): gra ma JEDNĄ kamerę — perspektywę Core3D
+(`free3d`), w pozie zablokowanej jak rzut izometryczny (z południa, 40°) i wolnej; kamera ortho pochylona znika. Atmosfera
+działa w perspektywie (ta sama ścieżka w obu pozach); zrzuty i pomiary niżej z kamery 3D (scena `atmosfera`: poza `izo` =
+wolna, azymut 0, 40° od pionu, i `bok` = azymut 90°, 75° od pionu). Zrobione wcześniej pod kamerę ortho i zostawione bez
+rozwijania: gałąź promienia równoległego (`uShCam.w = 1`, kierunek ścięcia z macierzy rzutu) i wpis rozgrzewki
+`atmosfery planet (jeden świat): kamera 40°` — dopóki `gra.html` ma kamerę ortho (runda kroku 1 w toku), bez nich byłyby
+pipeline'y w klatce; do usunięcia razem z kamerą ortho. Pomiary i zrzuty kamery 40° w punkcie 4–5 są z tego okresu.
+
 ## 4. Pomiary GPU (`Core3D.gpuFrameMs`, 5120 × 1440, RTX, headless; maszyna obciążona innymi sesjami)
 
 Klatka całej gry, przebiegi na zmianę (`gra-zrzuty.mjs --sceny atmosfera --rozm 5120x1440`; przed = drzewo `bcb9b5c2`):
@@ -63,6 +73,10 @@ samej stronie i tym samym kadrze, 5 rund na zmianę, mediana (`.tmp/atmosfera/ab
 | limb dnia z bliska (zoom 0,1) | 1,66 / 1,61 (+0,05) | 2,33 / 1,18 (szum: próbki 1,2 ↔ 2,6) |
 | bez planety | 1,19 / 1,19 (0) | 1,19 / 1,19 (0) |
 
+Kamera 3D (poza izometryczna, scena `atmosfera`, z powłoką / bez, 3 rundy na zmianę, mediana) — 5120 × 1440:
+Ziemia ~pół ekranu 3,34 / 3,72, Ziemia na cały ekran 3,45 / 3,43, limb dnia z bliska 3,31 / 2,58, bez planety 0,96 / 0,96;
+1600 × 900: 0,99 / 0,98, 0,81 / 1,41, 1,03 / 1,29, 0,85 / 0,88. Różnice w obie strony — w szumie.
+
 Wniosek: powłoka kosztuje do ~0,3 ms przy Ziemi na całym ekranie 5120 × 1440 (10 próbek marszu na piksel tarczy
 z atmosferą), ~0,1 ms przy pół ekranu, 0 bez planety — tyle co dawny dysk, w granicach szumu tej maszyny. CPU: jeden
 hak passa (macierz odwrotna na widoczną planetę), budowa grafu ~50 ms raz (rozgrzewka). Pipeline'y synchroniczne po
@@ -70,8 +84,10 @@ starcie: 0 (wszystkie kadry, obie kamery, kamera w powłoce).
 
 ## 5. Ocena obrazu obok dem (`.tmp/atmosfera/pary/*.png`)
 
-Pary: `1-ziemia-z-daleka`, `2-limb-dzien`, `3-terminator`, `4-okret-tarcza-limb` (demo zbliżenia, demo seamless,
-gra przed / po w 40° i w wolnej), `5-planety` (Mars, Jowisz, Saturn, Wenus, Uran, Neptun — powłoka wł. / wył.),
+Pary KAMERY 3D (aktualne): `.tmp/atmosfera/pary3d/` — `1-ziemia-z-daleka`, `2-limb-dzien`, `3-terminator`,
+`4-okret-tarcza-limb` (demo zbliżenia, demo seamless, gra przed w wolnej kamerze 40°, gra po w pozie izometrycznej i z
+boku, kamera w atmosferze). Pary z okresu dwóch kamer: `.tmp/atmosfera/pary/` — te same nazwy (gra przed / po w 40°
+i w wolnej), `5-planety` (Mars, Jowisz, Saturn, Wenus, Uran, Neptun — powłoka wł. / wył.),
 `6-zoom-limb` (seria zoomu 0,02–0,6 przy limbie).
 
 - Barwa i grubość limbu: ten sam model i te same liczby co demo zbliżenia dla Ziemi — błękit przy krawędzi, miękko

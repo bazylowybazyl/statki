@@ -147,8 +147,12 @@ paths:
     poświaty na kadłubie), okręt i ring za limbem dostają mgiełkę tylko tam, gdzie promień idzie przez powietrze.
     UPROSZCZENIE: całka po całej cięciwie powłoki, także za okrętem stojącym w powietrzu (okręt w atmosferze przy limbie
     dostaje mgiełkę grubszą niż ta przed nim); rzeczy z passów po passie gry (tarcze, FG) mgiełki nie dostają.
+  - JEDNA KAMERA 3D (decyzja użytkownika 2026-12-13, plan § 4): gra ma tylko perspektywę Core3D (`free3d`, poza zablokowana
+    jak rzut izometryczny i wolna) — atmosferę ocenia się i rozwija TYLKO w niej. Gałąź kamery ortho pochylonej
+    (`uShCam.w = 1`, wpis rozgrzewki `…: kamera 40°`) została z czasu, gdy gra miała obie — nie rozwijać, usunąć razem
+    z kamerą ortho (do tego czasu chroni przed pipeline'ami w klatce).
   - PROMIEŃ (to, czego demo nie ma): kamera 40° — rzut równoległy ze ŚCIĘCIEM, kierunek z macierzy rzutu
-    (`kierunekKamery`: (0, sin, −cos) sceny), start w punkcie powłoki; wolna — z pozycji kamery, start w punkcie powłoki
+    (`kierunekKamery`: (0, sin, −cos) sceny), start w punkcie powłoki; perspektywa — z pozycji kamery, start w punkcie powłoki
     (pozycja kamery 80 R dalej gubiła we float32 cięciwę przy limbie); kamera WEWNĄTRZ powłoki — druga siatka od środka
     (BackSide, `uShCam.w = 2`), start w kamerze. Kamera, kierunek i słońce w układzie siatki liczone na CPU w double:
     kamera w haku passa gry (`addPassHook('ortho')` — kamera TEGO passa), słońce w `DirectPlanet.update` (i z obrotem
@@ -157,8 +161,8 @@ paths:
     `atmosfery planet (jeden świat): kamera 40°` i `…: wolna kamera` (obie siatki, `ortho: true / false` — typ kamery
     w kluczu pipeline'u).
   - Narzędzia: `node scripts/webgpu/gra-zrzuty.mjs --sceny atmosfera [--rozm 5120x1440]` (Ziemia z daleka, limb dnia,
-    terminator na limbie i na tarczy, okręt na tle tarczy i za limbem, wolna kamera w atmosferze — 40° i wolna; czas GPU
-    klatki z Ziemią na pół ekranu i bez planety), A/B w stronie: `(await import('/src/3d/atmosferaPlanet.js'))
+    terminator na limbie i na tarczy, okręt na tle tarczy i za limbem, kamera w atmosferze — kamera 3D w pozie jak rzut
+    izometryczny i z boku; czas GPU klatki z powłoką i bez na tej samej stronie), A/B w stronie: `(await import('/src/3d/atmosferaPlanet.js'))
     .ATMOSFERA_TUNE.wlaczona = false`; testy `node --test tests/atmosferaPlanet.test.mjs`. Pomiary i ocena obok dem:
     `docs/nowa-gra/ATMOSFERA-planet-2026-12-13.md`.
   - NIE zrobione: planety generatora (`_attachGen` — inne układy) mają w tym trybie dawną powłokę halo na warstwie 5,
