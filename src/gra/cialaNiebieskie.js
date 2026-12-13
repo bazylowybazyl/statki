@@ -15,8 +15,6 @@ import { resolveRingPlanetWorldRadius, RING_PLANET_WORLD_RADII, normalizeRingPla
 export const MNOZNIK_PROMIENIA_PLANETY = 4.5;
 /** Grubość atmosfery [j.]: planety z ringiem — wysokość powłoki poświaty (`RING_ATMOSPHERE_TUNE`), inne — ułamek R. */
 export const ATMOSFERA = Object.freeze({ earth: 1250, mars: 700, jupiter: 2400, ulamekInnych: 0.03 });
-/** Zapas zakresu głębi kamery pochylonej ponad kule w kadrze [j.] i zakres bez ciał (okręty, pas, ring ±3000). */
-export const GLEBIA_KADRU = Object.freeze({ zapas: 3000, bezCial: 25000 });
 
 /** Promień rysowanej kuli planety [j.]. */
 export function promienPlanety(p) {
@@ -52,27 +50,8 @@ export function wlotWCialo(kule, x, y, z) {
 }
 
 /**
- * Zakres wysokości z rzeczy, które mogą być w kadrze kamery pochylonej o środku (cx, cy) gry i pół-kadrze (polW, polH)
- * w płaszczyźnie gry (pion już ÷ cos): kule, których koło (z zapasem) zachodzi na kadr, dają ±R; bez kul ±`bezCial`.
- * → out { zMin, zMax } (do kamery Core3D w trybie jednego świata).
- */
-export function zakresGlebiKadru(kule, cx, cy, polW, polH, out = { zMin: 0, zMax: 0 }) {
-  let r = GLEBIA_KADRU.bezCial;
-  for (const k of kule) {
-    // kula sięga w kadr pochylony także wysokością: sylwetka to koło R wokół rzutu środka (z = 0) — test pudła z R
-    // (zachowawczo: koło na ekranie to w płaszczyźnie elipsa R × R / cos — zapas × 1,4 w obu osiach)
-    const R = (k.R + k.atm) * 1.4;
-    const dx = Math.abs(k.x - cx) - polW, dy = Math.abs(k.y - cy) - polH;
-    const ox = dx > 0 ? dx : 0, oy = dy > 0 ? dy : 0;
-    if (ox * ox + oy * oy <= R * R && k.R + k.atm > r) r = k.R + k.atm;
-  }
-  out.zMin = -(r + GLEBIA_KADRU.zapas);
-  out.zMax = r + GLEBIA_KADRU.zapas;
-  return out;
-}
-
-/**
- * Punkt (gra: x, y, z) zasłonięty kulą w kamerze pochylonej o `tilt` (patrzy ku północy sceny, −y gry)? Promień od punktu
+ * Punkt (gra: x, y, z) zasłonięty kulą przy patrzeniu jak poza zablokowana kamery (z południa, `tilt` od pionu — kierunek
+ * z daleka; kamera perspektywy z bliska widzi podobnie)? Promień od punktu
  * do kamery: scena (0, −sin, cos) — w grze (0, +sin, cos). Zwraca kulę, która zasłania, albo null (tylko kule, sam punkt
  * poza nimi). Wzór dla testów i wyboru miejsc (start, kadr) — obraz liczy to samo wspólną głębią.
  */
