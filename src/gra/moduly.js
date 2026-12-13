@@ -16,6 +16,8 @@
 //   przedKrokiem(ctx, t)        — co klatkę przed krokami fizyki: `t.wej` (stery lotu gracza) można zmienić
 //   poKrokuFizyki(ctx, stery)   — po każdym kroku fizyki przyjętym z workera (lustro ma stan po kroku)
 //   poKamerze(ctx, t)           — po policzeniu kamery klatki (`t.cam`), przed `Core3D.syncCamera` i światem
+//   przedRenderem(ctx, t)       — po kamerze i świecie klatki (`SimClock.beginRender`, planety, ring, pas), tuż przed
+//                                 `Core3D.render()` (np. `WeaponFx.sync` — zapis początku pul efektów)
 //   poRenderze(ctx, t)          — po `Core3D.render()` (HUD w DOM, nakładki 2D)
 //   liniaHud(ctx) → string      — krótki dopisek do linii stanu HUD ('' = nic)
 //   hak(ctx) → obiekt           — funkcje dla narzędzi (`scripts/webgpu/gra-zrzuty.mjs`), pod `window.__gra.<nazwa>`

@@ -260,6 +260,7 @@ async function main() {
     { let dx = uklad.SUN.x - cam.x, dy = -(uklad.SUN.y - cam.y); const l = Math.sqrt(dx * dx + dy * dy) || 1; okr3d.kierunekSlonca.set(dx / l * 2600, dy / l * 2600, 3000).normalize(); }
     Core3D.syncCamera(cam);
     klatkaSwiata(sw, cam, dtGry, dtK, teraz);
+    modulyHak('przedRenderem', ctx, T);
     Core3D.render();
     modulyHak('poRenderze', ctx, T);
     if (teraz - dodatkiT >= 200) { dodatkiT = teraz; dodatkiHud = modulyLinieHud(ctx); }
