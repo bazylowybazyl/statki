@@ -5,7 +5,7 @@
 // `keyUp` i zbocza na `akcjaZbocza(code)`.
 //
 // Klawisze lotu jak demo szkieletu (`dema/statki-szkielet.js` — W / S ciąg, A / D obrót, Q / E boki, Shift dopalacz),
-// pion: R w górę, F w dół (decyzja użytkownika 2026-12-13: „r/f”). Alt — wolna kamera (docelowo tryb dowodzenia, plan § 4).
+// pion: R w górę, F w dół (decyzja użytkownika 2026-12-13: „r/f”). Alt — kamera wolna ↔ zablokowana (docelowo tryb dowodzenia, plan § 4).
 // Nowa akcja = wpis tutaj (id, nazwa, rodzaj, klawisze) + obsługa w powłoce; kolizje klawiszy pilnuje test `graAkcje`.
 // ============================================================
 import { createInput } from '../input/input.js';
@@ -28,7 +28,7 @@ const AKCJE_BAZOWE = [
   { id: 'lot.gora', nazwa: 'W górę', rodzaj: 'hold', klawisze: ['KeyR'] },
   { id: 'lot.dol', nazwa: 'W dół', rodzaj: 'hold', klawisze: ['KeyF'] },
   { id: 'lot.dopalacz', nazwa: 'Dopalacz', rodzaj: 'hold', klawisze: ['ShiftLeft', 'ShiftRight'] },
-  { id: 'kamera.wolna', nazwa: 'Wolna kamera wł. / wył. (stuknięcie)', rodzaj: 'tap', klawisze: ['AltLeft', 'AltRight'] },
+  { id: 'kamera.wolna', nazwa: 'Kamera wolna ↔ zablokowana (stuknięcie)', rodzaj: 'tap', klawisze: ['AltLeft', 'AltRight'] },
   { id: 'bron.lekka', nazwa: 'Broń lekka (Tempest)', rodzaj: 'edge', klawisze: ['Digit1', 'Numpad1'] },
   { id: 'bron.ciezka', nazwa: 'Broń ciężka (Yamato L)', rodzaj: 'edge', klawisze: ['Digit2', 'Numpad2'] },
   { id: 'bron.rakieta', nazwa: 'Rakieta', rodzaj: 'edge', klawisze: ['Digit3', 'Numpad3'] },
@@ -94,5 +94,5 @@ export function wejscieLotuZAkcji(input, w) {
 
 /** Jedna linia ściągi klawiszy do HUD. */
 export function sciagaKlawiszy() {
-  return 'W/S ciąg · A/D obrót · Q/E bok · R/F góra/dół · Shift dopalacz · LPM strzał · 1/2/3 broń · Alt wolna kamera (PPM obrót) · kółko zoom · K kukły · T taran · Backspace od nowa · P pauza · H HUD';
+  return 'W/S ciąg · A/D obrót · Q/E bok · R/F góra/dół · Shift dopalacz · LPM strzał · 1/2/3 broń · Alt kamera wolna ↔ zablokowana (PPM obrót w wolnej) · kółko zoom · K kukły · T taran · Backspace od nowa · P pauza · H HUD';
 }
