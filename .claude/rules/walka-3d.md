@@ -39,7 +39,7 @@ paths:
   `skalaWiezy` = `weapon3DScale`.
 - `walka/gniazda.js` — wieże z danych szkieletu (`plyty.json`): `czesc__bron-<rodzaj>-NNN` (wieża jest częścią modelu:
   czop w `transformacja.poczatek`, obraz chowa część i rysuje model broni — poza Iron Skullem, którego wieże pirackie nie
-  mają modelu 3D) i `czesc__gniazdo-NNN` Atlasa (rodzaj z rozmiaru pudła — `ATLAS_GNIAZDA`, Yamato na `YAMATO_ATLASA`;
+  mają modelu 3D — `rodzinaObrazu` null, rysuje je samo GLB; `rodzina` zostaje dla geometrii wylotu) i `czesc__gniazdo-NNN` Atlasa (rodzaj z rozmiaru pudła — `ATLAS_GNIAZDA`, Yamato na `YAMATO_ATLASA`;
   małe gniazda obrony punktowej i pokrywy komór — bez broni). Dolna wieża (czop poniżej połowy wysokości kadłuba) — do góry
   nogami. DANE: Tempest 07–10 i Helios 15–16 Bellatora stoją na pokładzie, choć decyzja użytkownika D3 (2026-12-06) każe
   pod kadłub — poprawka w eksporcie z Blendera, nie w kodzie.
@@ -84,11 +84,19 @@ paths:
   tylko kursem — tu nieużywana.
 - `src/gra/walka/efekty.js` — `WeaponFx` WPROST (render na wątku strony): pociski = stałe obiekty po serialu, pozycja na
   chwilę obrazu, `z3`; strzał `_onShot` (lufa z rdzenia, skala = skala wieży, nośnik = prędkość wylotu na wysokości
-  wylotu); trafienie `impact` z `ActiveCarrier`; `SimClock.advance(DT)` co krok (nośniki). Rakiety — smuga pocisku
-  `type: 'rocket'` (bez `RocketFx`). Błysk i wybuch receptur leżą w płaszczyźnie poziomej na wysokości zdarzenia; pule
-  rysują się 14–16 j. nad zdarzeniem w perspektywie (warstwy pul). Worker renderu → adapter na rekordy SHOT / IMPACT.
+  wylotu); trafienie `impact` z `ActiveCarrier`. JEDNA KAMERA (perspektywa): pule rysują się na z warstwy + z podanej
+  (`PROJECTILE_LAYER_Z` 14, `FX_LAYER_Z` 15) — adapter podaje z ZDARZENIA minus warstwę, obraz leży na prawdziwej
+  wysokości. Rakiety — smuga pocisku `type: 'rocket'` (bez `RocketFx`). Błysk i wybuch receptur leżą poziomo (receptury 2D).
+  Zegar `SimClock.sim` przesuwa powłoka (`start.js`, raz na krok) — moduł nie woła `advance`. Przeliczenia fizyka → gra —
+  `uklad.js`.
 - Hak `przedRenderem` (`moduly.js`): po świecie klatki, przed `Core3D.render()` — wieże i `WeaponFx.sync`.
-- Hak narzędzi `window.__gra.walka`: `tryb`, `grupa`, `spust`, `punktCelowania()`, `grupy()`, `okrety()`,
+- `src/gra/walka/stanWalki.js` (czysty, test `walkaStrona`): cel do rdzenia tylko po zmianie (≥ 2 j., okręt, rodzaj —
+  porównanie liczb, stałe obiekty celu), spust grupy, RESET świata (`poResecie`: spust i cel od nowa, lista okrętów F6
+  pusta — F8 nie usuwa cudzego id).
+- Wartości okrętu w grafie wspólnym płyt (`onObjectUpdate`) czytają `object.material.uniforms` — w passie mapy cienia three
+  podmienia materiał ramki na wspólny materiał cienia bez `uniforms` (`wartoscObiektu`, `partia.js`).
+- Hak narzędzi `window.__gra.walka`: `tryb`, `grupa`, `spust`, `punktCelowania()` (scena — do `rzutNaEkran(t.cam, …)` —
+  i fizyka), `grupy()`, `okrety()`,
   `dodajOkret(model, miejsce?)`, `usunOkret(id)`, `ustaw({ tryb, grupa })`, `ogien(trzymaj)`, `celuj(cel | null)`,
   `kosztDodania()`, `klatki()` / `zerujKlatki()`, `stats()`.
 
@@ -100,7 +108,15 @@ paths:
 - `node scripts/webgpu/gra-zrzuty.mjs --sceny salwa,wyzej,rozpad,dodanie,testowa --out .tmp/gra3` — zrzuty 10–14,
   `raport.json` (`sceny.dodanie`: pipeline'y sync przed / po, najdłuższa klatka, koszt strony).
 
-## Znane braki
+## Znane braki i długi
+- ODSTĘPSTWO (przyjęte przez sesję prowadzącą do czasu workera renderu): moduł strony woła `WeaponFx` wprost zamiast
+  rekordów strumienia rozkazów (SHOT / IMPACT).
+- FLOAT32 DALEKO OD POCZĄTKU: macierze instancji wież (`wieze3D.js`) są we float32 w układzie fizyki — jak iskry i strugi
+  dysz (dług w regule `gra-3d`); do zdjęcia z przesuwaniem początku fizyki za graczem (krok 2).
+- Stała pula płyt `PULA_PLYT.obiekty` = 131 072 obiektów (~19 MB póz + ~10 MB lotu w GPU) — przy większych flotach
+  podnieść albo przejść na pule rosnące.
+- `D._tick` przed krokiem modelu (`scena.js`) zakłada brak `D.pairFilter` (komentarz `AGENT:`).
+- Alokacje na trafienie (rzadkie): obiekt wyniku promienia i tablice `ro` / `rd` (`trafienia.js`), wynik `strzal`.
 
 - Obrona punktowa (76 małych gniazd Atlasa, Helios PD Bellatora) — wieże bez celów (krok 5: rakiety wroga).
 - `RocketFx` (płomień, dym rakiet gry) niewpięty — rakiety rysują się smugą pocisku.

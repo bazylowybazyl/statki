@@ -538,6 +538,8 @@ export class ScenaSzkieletu {
     // okrętów (okręt dodany w biegu daleko zmieniał przebieg pozostałych). Licznik przed krokiem modelu = 2 × krok świata
     // (+1 dla każdego okrętu poza pierwszym): pierwszy widzi tiki nieparzyste, reszta parzyste — dokładnie jak dawniej
     // w scenie z dwoma okrętami (gracz + kukła) i z jednym (testy, demo), a niezależnie od tego, ile okrętów dojdzie.
+    // Poprawne tylko bez `D.pairFilter` (filtr par liczy fazę z `_tick + id` — okręty na szkielecie go nie ustawiają);
+    // ustawienie filtra wymaga własnej fazy na model.
     const kS = this._krokSwiata++;
     for (let io = 0; io < this.okrety.length; io++) {
       const ok = this.okrety[io];
