@@ -121,6 +121,10 @@ try {
         await json(`${HAK}.kamera({ tryb: 'gra', zoom: 0.55 })`);
         await czekaj(350);
         await zrzut('10-salwa-wiez-40');
+        // jedna kamera 3D (decyzja użytkownika 12-13): kamera wolna w pozie jak rzut izometryczny (z południa, 40°)
+        await json(`${HAK}.kamera({ tryb: 'wolna', az: 0, kat: 40, zoom: 0.55, przes: [0, 0, 0] })`);
+        await czekaj(300);
+        await zrzut('10e-salwa-wolna-poza-izo');
         const sr = [(bel.pozycja[0] + gr.pozycja[0]) / 2 - gr.pozycja[0], (bel.pozycja[1] + gr.pozycja[1]) / 2 - gr.pozycja[1], 0];
         await json(`${HAK}.kamera({ tryb: 'wolna', az: -20, kat: 35, zoom: 0.5, przes: [${sr}] })`);
         await czekaj(500);
