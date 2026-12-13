@@ -62,11 +62,20 @@ paths:
 - KINEMATYKA i DUCH: w ładowaniu (obrót), skoku, rampie i hipercruise'ie (lot, wyjście) prędkość i obrót ciała gracza
   pisze automat (bez modelu lotu, pion 0); w skoku, rampie i hipercruise'ie gracz jest duchem — scena pomija styk jego
   par (`naped.wyj.duch`). Ślizg i hamulec to zwykły model lotu (regulator ścina nadmiar) ze sterami autopilota.
+- JEDNA KAMERA 3D (decyzja użytkownika 2026-12-13, plan § 4): obraz skoku i hipercruise'u działa w kamerze PERSPEKTYWY.
+  Za flagą `Core3D.jedenSwiat` (dema bez zmian): pass `kilwater` w perspektywie (`LAYERS_ALL_ACTIVE_JEDEN_SWIAT` w
+  `core3d.js`), warstwa DIST siatek w perspektywie (opływ hipercruise'u — kierunki z `modelViewMatrix`; źródła
+  analityczne zniekształceń w kamerze 3D dalej wyłączone — liczą rzut z góry), tafla kilwatera liczy kierunek refrakcji
+  w osiach ekranu (`kilwaterTSL.js: U.uOsEkranu` — odwrotność jakobianu piksel → tafla z pochodnych ekranu; 0 = wzór
+  dema, ustawia `kilwaterGracza.js` z flagi). Kadr skoku w kamerze 3D (`obrazSkoku.js`, gałąź `free3d`): oddalenie = oko
+  wzdłuż osi widoku, kop = oko cofnięte wzdłuż kursu o `warpLagPx` rigu (px przy 1080 wierszach → j. przez 1 / zoom).
+  Kod pod kamerę ortho 40° (oddalenie przez zoom, zakres głębi z kul, obrót kadru A/B) zostaje do scalenia rundy kamery —
+  nie rozwijać. Po zmianie kamery (`t.cam` kroku 1) — kadr skoku przepiąć w tym jednym miejscu.
 - OBRAZ SKOKU (`obrazSkoku.js`): stan napędu → obiekt `warp` i `hyper` w kształcie gry (UKŁAD GRY: y w dół, kąt −yaw)
   + osobna encja gracza dla „Nurtu” (`w` = długość, `h` = szerokość kadłuba — konwencja `entityWarpHullLength`;
   NIE `stan.ship`, gdzie `h` = długość) → `WarpNurt.update` w haku `poKamerze` (po kamerze, przed `syncCamera`).
-  Skok = kilwater etapu A (bez soczewki świata — warp nie rusza świata), hipercruise = jego obraz. Tylko kamera 40°
-  (`lensAllowed`).
+  Skok = kilwater etapu A (bez soczewki świata — warp nie rusza świata), hipercruise = jego obraz. `lensAllowed` = true
+  w każdej kamerze gry.
 - KADR SKOKU: rig gry (`stepCameraRigWarp` — oddalenie `warpZoomOut`, impulsy kopu i wyjścia, `noteCameraRigWarp`;
   cofnięcie kamery przy kopie idzie wyprzedzeniem riga w `kamera.js`). BEZ OBROTU KADRU — kilwater skoku gracza powstał
   pod rzut izometryczny z `cam.roll` = 0 (reguła `warp-efekty`, „Warp Kilwater”); obrót kursem w górę zostaje jako A/B
@@ -86,11 +95,11 @@ paths:
 
 ## Co nie działa (do decyzji / następnych kroków)
 
-- Wolna kamera (perspektywa) w skoku: bez obrazu skoku — „Nurt” dostaje `lensAllowed` = false. Próba A/B
-  (`__gra.naped.kadr({ kilwaterWolna: true })`, scena `kilwaterWolna` narzędzia zrzutów): wir odlotu 3D i smugi gwiazd
-  się rysują, TAFLI i strug kilwatera nie ma — pass `kilwater` Core3D działa tylko z kamerą ortho, a tafla liczy refrakcję
-  w px kadru z góry. Decyzja użytkownika „jedna kamera 3D” (plan § 4, 2026-12-13) czyni ten port obowiązkowym —
-  następna runda kroku 2.
+- Hipercruise w kamerze 3D: żar dysz, kop i oddalenie, opływ DIST (na pustym tle subtelny), niebo płynie z drogi
+  statku — ale BEZ smug jasnych gwiazd (sfera nieba kamer 3D — `sky3D.js` — liczy jasne gwiazdy na piksel, bez kwadów ze
+  smugą wzdłuż kursu) i bez strug dysz MAIN w opływie (okręty szkieletu nie zgłaszają dysz `HyperFlow.nozzle`).
+- Tafla kilwatera leży na płaszczyźnie z = 0 wokół statku: okręt na wysokości (do ±1000 j. w zwykłym locie) ma ją pod
+  sobą; tafla przed planetą bliżej kamery niż tafla nie jest przez nią zasłaniana (pass bez testu głębi).
 - Księżyce nie są w kulach trasy (ruchome orbity): skok może przejść przez księżyc (nie ma kolizji, wlot = linia HUD).
 - Skały pasa: bez kolizji; pod płaszczyzną (okręt nad nimi). Rozrzut skał wokół z = 0 (lot MIĘDZY nimi w pionie) —
   decyzja użytkownika.
@@ -104,7 +113,8 @@ paths:
 - `node --test tests/napedGry.test.mjs` (kule, omijanie kul — 5 ziaren × 80 par, automat skoku, wyjście z pędem,
   hipercruise z bezpiecznikiem, skok kursem przed kulą, stery ręczne, migawka; mini-symulacja `tests/helpers/napedSym.mjs`
   na modelu lotu gry), `tests/rdzenCzysty.test.mjs`.
-- Gra: `node scripts/webgpu/gra-zrzuty.mjs --sceny lot,pas,powrot,drganie` — TRAVEL TO Ziemia → Mars, Ziemia → pas
+- Gra: `node scripts/webgpu/gra-zrzuty.mjs --sceny lot,pas,powrot,drganie` (podróże w kamerze 3D: poza jak izometryczna
+  i z boku) — TRAVEL TO Ziemia → Mars, Ziemia → pas
   (+ widoki pasa w obu kamerach i przelot dopalaczem) → Jowisz, Jowisz → Ziemia → start (kukły na miejscu), drganie
   przy Ziemi i Jowiszu (`__gra.naped.drganie(n)`: ruch ramy, największa współrzędna dysz, odległość od początków pul);
   zrzuty `11-*` … `14-*`, w raporcie czasy podróży, etapy, `pipelineSyncPodroz` (ma być 0).
