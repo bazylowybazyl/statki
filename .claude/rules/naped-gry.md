@@ -56,7 +56,7 @@ paths:
   (`NapedGracza.migawka()`: tryb, `warp` w kształcie warpa gry — stan, ładowanie, kierunek, prędkość, rampa z wiekiem,
   ślizg — `hiper`, `podroz` z etapem i trasą, `ostatniaPodroz`, komunikat). Strona nie liczy napędu.
 - KULE (`kule.js`): Słońce i planety z `kuleSwiata` (promienie jak obraz jednego świata) z `rOmin` = max(R + atmosfera,
-  zewnętrzna krawędź płyty ringu „Halo”) + zapas (planety 2500 j., Słońce 20 000 j.). Nowe ciało, którego trasa ma nie
+  zewnętrzna krawędź płyty ringu „Halo”) + zapas (planety 2000 j., Słońce 20 000 j.). Nowe ciało, którego trasa ma nie
   przecinać → do listy kul. Księżyce (ruchome: orbity 220–1016 s) trasa dziś pomija — „Co nie działa”.
 - KINEMATYKA i DUCH: w ładowaniu (obrót), skoku, rampie i hipercruise'ie (lot, wyjście) prędkość i obrót ciała gracza
   pisze automat (bez modelu lotu, pion 0); w skoku, rampie i hipercruise'ie gracz jest duchem — scena pomija styk jego
@@ -82,8 +82,11 @@ paths:
 
 ## Co nie działa (do decyzji / następnych kroków)
 
-- Wolna kamera w skoku: bez obrazu skoku (kilwater, smugi, boki kadru, opływ hipercruise'u liczą się w kamerze z góry —
-  `lensAllowed`); okręt leci, świat mija prawdziwie, ale bez efektu. Port efektu na perspektywę — osobna praca.
+- Wolna kamera (perspektywa) w skoku: bez obrazu skoku — „Nurt” dostaje `lensAllowed` = false. Próba A/B
+  (`__gra.naped.kadr({ kilwaterWolna: true })`, scena `kilwaterWolna` narzędzia zrzutów): wir odlotu 3D i smugi gwiazd
+  się rysują, TAFLI i strug kilwatera nie ma — pass `kilwater` Core3D działa tylko z kamerą ortho, a tafla liczy refrakcję
+  w px kadru z góry. Decyzja użytkownika „jedna kamera 3D” (plan § 4, 2026-12-13) czyni ten port obowiązkowym —
+  następna runda kroku 2.
 - Księżyce nie są w kulach trasy (ruchome orbity): skok może przejść przez księżyc (nie ma kolizji, wlot = linia HUD).
 - Skały pasa: bez kolizji; pod płaszczyzną (okręt nad nimi). Rozrzut skał wokół z = 0 (lot MIĘDZY nimi w pionie) —
   decyzja użytkownika.

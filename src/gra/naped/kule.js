@@ -19,8 +19,8 @@ export const NAZWY_CIAL = Object.freeze({ sun: 'Słońce', mercury: 'Merkury', v
   saturn: 'Saturn', uranus: 'Uran', neptune: 'Neptun' });
 const nazwaCiala = (id, zapas) => NAZWY_CIAL[id] || zapas || id;
 
-/** Zapas omijania ponad atmosferę / płytę ringu [j.]: planety, Słońce (korona i żar). */
-export const ZAPAS_KUL = Object.freeze({ planeta: 2500, slonce: 20000 });
+/** Zapas omijania ponad atmosferę / płytę ringu [j.]: planety (start gry stoi 2400 j. za ringiem Ziemi — poza strefą), Słońce (korona i żar). */
+export const ZAPAS_KUL = Object.freeze({ planeta: 2000, slonce: 20000 });
 
 /** Zewnętrzny promień płyty ringu „Halo” planety [j.] albo 0 (planeta bez ringu). */
 export function promienRingu(p) {

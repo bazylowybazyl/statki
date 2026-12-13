@@ -156,9 +156,27 @@ export function punktPrzyCiele(k, skad, odstep = TRASA.odstepDolotu) {
   return { x: k.x + ux * r, y: k.y + uy * r, z: 0 };
 }
 
+/** Promień bryły ciała bez zapasu (kula z atmosferą albo płyta ringu; bez tych pól — 0,95 promienia omijania). */
+export function promienBryly(k) {
+  const r = Math.max((Number(k.R) || 0) + (Number(k.atm) || 0), Number(k.ring) || 0);
+  return r > 0 ? r : k.rOmin * 0.95;
+}
+
+/** Pierwsze przecięcie promienia z kulą o promieniu r (t > 0) albo Infinity; w kuli: 0, gdy idzie ku środkowi. */
+function tKuli(px, py, pz, dx, dy, dz, r) {
+  const b = px * dx + py * dy + pz * dz, c = px * px + py * py + pz * pz - r * r;
+  if (c <= 0) return b < 0 ? 0 : Infinity;
+  const disc = b * b - c;
+  if (disc < 0) return Infinity;
+  const t = -b - Math.sqrt(disc);
+  return t > 0 ? t : Infinity;
+}
+
 /**
  * Odległość wzdłuż promienia (o, kierunek d jednostkowy, 3D) do pierwszego wejścia w strefę omijania którejś kuli
- * (Infinity — brak; kula, w której stoi o, pominięta, chyba że promień idzie ku jej środkowi). → { t, kula }.
+ * → { t, kula } (Infinity — brak). Okręt stojący już w strefie ZAPASU kuli (między bryłą a promieniem omijania — np.
+ * start przy ringu Ziemi) blokuje tylko promień, który trafia w samą bryłę (kula z atmosferą albo płyta ringu): t = 0;
+ * wylot w bok i na zewnątrz jest wolny.
  */
 export function promienDoKuli(ox, oy, oz, dx, dy, dz, kule, out = { t: Infinity, kula: null }) {
   out.t = Infinity; out.kula = null;
@@ -166,12 +184,11 @@ export function promienDoKuli(ox, oy, oz, dx, dy, dz, kule, out = { t: Infinity,
     const r = k.rOmin;
     if (!(r > 0)) continue;
     const px = ox - k.x, py = oy - k.y, pz = oz - (k.z || 0);
-    const b = px * dx + py * dy + pz * dz, c = px * px + py * py + pz * pz - r * r;
-    if (c <= 0) { if (b < 0 && 0 < out.t) { out.t = 0; out.kula = k; } continue; }
-    const disc = b * b - c;
-    if (disc < 0) continue;
-    const t = -b - Math.sqrt(disc);
-    if (t > 0 && t < out.t) { out.t = t; out.kula = k; }
+    const d2 = px * px + py * py + pz * pz;
+    let t;
+    if (d2 <= r * r) t = tKuli(px, py, pz, dx, dy, dz, promienBryly(k)) < Infinity ? 0 : Infinity;
+    else t = tKuli(px, py, pz, dx, dy, dz, r);
+    if (t < out.t) { out.t = t; out.kula = k; }
   }
   return out;
 }
