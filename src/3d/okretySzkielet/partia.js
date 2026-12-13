@@ -33,8 +33,11 @@ export const OBJ_MAT = 8192;
 /** Pojemność pul: obiekty płyt wszystkich okrętów (Iron Skull ~4300, Atlas ~2150) i wektory PBR (2 na materiał GLB). */
 export const PULA_PLYT = Object.freeze({ obiekty: 131072, wektoryPbr: 8192 });
 
-// wartość okrętu z `material.uniforms` rysowanego obiektu (graf wspólny)
-const zObiektu = (klucz, init, typ) => uniform(init, typ).onObjectUpdate(({ material }) => material.uniforms?.[klucz]?.value ?? init);
+// wartość okrętu z `material.uniforms` rysowanego OBIEKTU (graf wspólny). AGENT: z `object.material`, nie z `material`
+// ramki — w passie mapy cienia three podmienia materiał na wspólny materiał cienia (bez `uniforms`): wartości spadały do
+// zera i cień każdego okrętu poza pierwszym (i płyt w locie) liczył się z cudzych danych puli.
+export const wartoscObiektu = (klucz, init) => ({ object, material }) => (object?.material?.uniforms ?? material?.uniforms)?.[klucz]?.value ?? init;
+const zObiektu = (klucz, init, typ) => uniform(init, typ).onObjectUpdate(wartoscObiektu(klucz, init));
 
 /**
  * Pule GPU płyt wszystkich okrętów (jedna na świat obrazu) + materiał bazowy (graf raz) + geometria raz na model.

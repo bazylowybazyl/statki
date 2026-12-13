@@ -251,6 +251,26 @@ try {
         await json(`${HAK}.kamera({ tryb: 'zablokowana', zoom: 0.25 })`);
         console.log(`dodanie: ${JSON.stringify(raport.sceny.dodanie)}`);
         if (sync1 > sync0) kod = 1;
+      } else if (sc === 'cienie') {
+        // krok 3: cień okrętu dodanego w biegu (frachtowiec nad Bellatorem) i płyt w locie — wartości okrętu w passie
+        // mapy cienia (graf wspólny płyt): każdy okręt i każda płyta rzuca SWÓJ cień
+        await json(`${HAK}.reset()`); await czekaj(400);
+        const bel = (await json(`${HAK}.walka.okrety()`)).find((o) => o.model === 'bellator'), gr = (await json(`${HAK}.walka.okrety()`)).find((o) => o.gracz);
+        await json(`${HAK}.walka.dodajOkret('frachtowiec', { x: ${bel.pozycja[0] - 60}, y: ${bel.pozycja[1] + 20}, z: ${bel.pozycja[2] + 170}, kurs: 0.3, dzialajacy: false })`);
+        await klatki(10);
+        await json(`${HAK}.walka.ustaw({ tryb: 'test' })`);
+        for (const [dx, dy] of [[150, 40], [-120, -30]]) { await json(`${HAK}.strzal('rakieta', { cel: 'bellator', dx: ${dx}, dy: ${dy}, kierunek: [0.2, -0.3, -0.93] })`); await klatki(3); }
+        await czekaj(350);
+        await json(`${HAK}.ustaw({ pauza: true })`);
+        await json(`${HAK}.kamera({ tryb: 'wolna', az: 0, kat: 25, zoom: 1.3, przes: [${bel.pozycja[0] - gr.pozycja[0]}, ${bel.pozycja[1] - gr.pozycja[1]}, 0] })`);
+        await czekaj(500);
+        await zrzut('15-cien-okretu-i-plyt-w-locie');
+        await json(`${HAK}.kamera({ tryb: 'wolna', az: 70, kat: 55, zoom: 1.1 })`);
+        await czekaj(400);
+        await zrzut('15b-cien-z-boku');
+        await json(`${HAK}.ustaw({ pauza: false })`);
+        await json(`${HAK}.walka.ustaw({ tryb: 'wieze' })`);
+        await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0], zoom: 0.25 })`);
       } else if (sc === 'testowa') {
         // krok 3: broń testowa z dema pod F7 (promień z kamery) — dalej działa
         await json(`${HAK}.reset()`); await czekaj(400);

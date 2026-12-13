@@ -33,7 +33,8 @@ export const YAMATO_ATLASA = Object.freeze(['czesc__gniazdo-001', 'czesc__gniazd
   'czesc__gniazdo-087', 'czesc__gniazdo-088', 'czesc__gniazdo-113', 'czesc__gniazdo-114']);
 
 /**
- * Definicje wież modelu `d` (`daneModelu` / wariant — lista obiektów ta sama): tablica { o, nazwa, bron, grupa, rodzina,
+ * Definicje wież modelu `d` (`daneModelu` / wariant — lista obiektów ta sama): tablica { o, nazwa, bron, grupa, rodzina
+ * (geometria wylotu), rodzinaObrazu (model wieży w obrazie albo null),
  * skala, p: [x, y, z] (czop, rama P0 = model − com), gora (+1 / −1), yaw0, wyrzutnia, ukryjCzesc }. Liczone raz na
  * model (pamięć w `d._wieze`; warianty szkieletu dzielą listę obiektów i GLB).
  */
@@ -80,6 +81,10 @@ export function wiezeModelu(d) {
     const komora = d.klucz === 'atlas' && B.rodzaj === 1;
     out.push(Object.freeze({
       o, nazwa: n, bron, grupa: grupaBroni(bron), rodzina: komora ? null : (R ? B.rodzina : null),
+      // model wieży w obrazie: tylko tam, gdzie część GLB znika (`ukryjCzesc`) albo jej nie ma (gniazdo Atlasa); wieże
+      // pirackie Iron Skulla rysuje SAMO GLB (decyzja sesji prowadzącej 12-14 — bez zastępczego modelu, bez dwóch wież
+      // w jednym miejscu); `rodzina` zostaje dla geometrii wylotu w rdzeniu
+      rodzinaObrazu: komora || !R ? null : (mb && !ukryj ? null : B.rodzina),
       skala: skala || 1, p: Object.freeze(p), gora, yaw0, wyrzutnia: !!(R?.wyrzutnia) || komora, ukryjCzesc: ukryj
     }));
   }

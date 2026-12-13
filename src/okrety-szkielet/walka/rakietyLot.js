@@ -1,5 +1,5 @@
 // RAKIETY: lot w 3D (czysty moduł: bez three i DOM). Przeniesione z dema miasta (`dema/miasto-lot/rakietyLot.js` —
-// tam re-eksport; obraz i trafienia dema — `rakiety.js`) do rdzenia nowej gry (krok 3: rakiety okrętów, `walka/pociski.js`
+// tam re-eksport; obraz i trafienia dema — `rakiety.js`) do rdzenia nowej gry (krok 3: rakiety okrętów, `walka/walka.js`
 // — bez grawitacji i gruntu: `krokRakiety(r, dt, 0, -Infinity)`).
 //
 // Lot Bellatorem nad miastem — RAKIETY:

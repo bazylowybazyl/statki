@@ -6,6 +6,7 @@ paths:
   - "src/3d/okretySzkielet/wieze3D.js"
   - "src/3d/okretySzkielet/partia.js"
   - "tests/walkaRdzen.test.mjs"
+  - "tests/walkaStrona.test.mjs"
 ---
 
 # Nowa gra: walka 3D — wieże, pociski, świat okrętów w biegu (krok 3 planu)

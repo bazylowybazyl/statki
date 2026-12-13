@@ -107,8 +107,8 @@ export class WiezeObraz {
       const st = ok.stan.stan;
       for (let i = 0; i < def.length; i++) {
         const w = def[i];
-        if (!w.rodzina) continue;
-        const R = this.rodziny.get(w.rodzina);
+        if (!w.rodzinaObrazu) continue;
+        const R = this.rodziny.get(w.rodzinaObrazu);
         if (!R) continue;
         const s = st[w.o];
         if (s === 0) this._mocowanie(ob, ok, w);
@@ -160,34 +160,32 @@ export class WiezeObraz {
     for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) _M[r * 3 + c] = c === 0 ? _Rw[r * 3 + c] : _Rw[r * 3 + c] * g;
   }
 
+  // macierz części: [M · a · s | P + M · t · s] (a — osie części w układzie wieży, t — przesunięcie w układzie wieży)
+  _baza(s, a00, a01, a02, a10, a11, a12, a20, a21, a22, tx, ty, tz) {
+    const M = _M, P = _P;
+    _m.set(
+      (M[0] * a00 + M[1] * a10 + M[2] * a20) * s, (M[0] * a01 + M[1] * a11 + M[2] * a21) * s, (M[0] * a02 + M[1] * a12 + M[2] * a22) * s, P[0] + (M[0] * tx + M[1] * ty + M[2] * tz) * s,
+      (M[3] * a00 + M[4] * a10 + M[5] * a20) * s, (M[3] * a01 + M[4] * a11 + M[5] * a21) * s, (M[3] * a02 + M[4] * a12 + M[5] * a22) * s, P[1] + (M[3] * tx + M[4] * ty + M[5] * tz) * s,
+      (M[6] * a00 + M[7] * a10 + M[8] * a20) * s, (M[6] * a01 + M[7] * a11 + M[8] * a21) * s, (M[6] * a02 + M[7] * a12 + M[8] * a22) * s, P[2] + (M[6] * tx + M[7] * ty + M[8] * tz) * s,
+      0, 0, 0, 1);
+    return _m;
+  }
+
   // instancje części: pierścień (mocowanie), obudowa (kurs), lufy (kurs + pochylenie wokół czopu, przesunięcie lufy)
   _instancje(R, w, yaw, pitch) {
-    const s = w.skala, M = _M, P = _P, m = R.model;
+    const s = w.skala, m = R.model;
     const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
-    // baza: [M · s | P]
-    const baza = (a00, a01, a02, a10, a11, a12, a20, a21, a22, tx, ty, tz) => {
-      // wynik = [M] · [a] (lokalne osie części w układzie wieży) · s, przesunięcie P + M · t · s
-      _m.set(
-        (M[0] * a00 + M[1] * a10 + M[2] * a20) * s, (M[0] * a01 + M[1] * a11 + M[2] * a21) * s, (M[0] * a02 + M[1] * a12 + M[2] * a22) * s, P[0] + (M[0] * tx + M[1] * ty + M[2] * tz) * s,
-        (M[3] * a00 + M[4] * a10 + M[5] * a20) * s, (M[3] * a01 + M[4] * a11 + M[5] * a21) * s, (M[3] * a02 + M[4] * a12 + M[5] * a22) * s, P[1] + (M[3] * tx + M[4] * ty + M[5] * tz) * s,
-        (M[6] * a00 + M[7] * a10 + M[8] * a20) * s, (M[6] * a01 + M[7] * a11 + M[8] * a21) * s, (M[6] * a02 + M[7] * a12 + M[8] * a22) * s, P[2] + (M[6] * tx + M[7] * ty + M[8] * tz) * s,
-        0, 0, 0, 1);
-      return _m;
-    };
-    for (const c of R.czesci) {
-      if (c.nazwa === 'ring') { R.dodaj(c, baza(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)); continue; }
-      if (c.nazwa === 'housing') { R.dodaj(c, baza(cy, -sy, 0, sy, cy, 0, 0, 0, 1, 0, 0, 0)); continue; }
-      // lufa / wirnik: Rz(yaw) · (czop + Ry(pitch) · (v + przesunięcie))
+    const C = R.czesci;
+    for (let ci = 0; ci < C.length; ci++) {
+      const c = C[ci];
+      if (c.nazwa === 'ring') { R.dodaj(c, this._baza(s, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)); continue; }
+      if (c.nazwa === 'housing') { R.dodaj(c, this._baza(s, cy, -sy, 0, sy, cy, 0, 0, 0, 1, 0, 0, 0)); continue; }
+      // lufa / wirnik: Rz(yaw) · (czop + Ry(pitch) · (v + przesunięcie)); Ry podnosi +X ku +Z: [cp 0 −sp; 0 1 0; sp 0 cp]
       const tx = m.trunnion[0], tz = m.trunnion[1];
       for (let k = 0; k < c.na; k++) {
         const L = m.barrels[k], ox = m.barrelShift ? m.barrelShift[k] : 0, oy = L[0], oz = L[1];
-        // Ry(pitch) (podnosi +X ku +Z): [cp 0 −sp; 0 1 0; sp 0 cp]; potem Rz(yaw)
-        const a00 = cy * cp, a01 = -sy, a02 = -cy * sp;
-        const a10 = sy * cp, a11 = cy, a12 = -sy * sp;
-        const a20 = sp, a21 = 0, a22 = cp;
-        // przesunięcie: Rz · (czop + Ry · off)
         const rx = cp * ox - sp * oz + tx, ry = oy, rz = sp * ox + cp * oz + tz;
-        R.dodaj(c, baza(a00, a01, a02, a10, a11, a12, a20, a21, a22, cy * rx - sy * ry, sy * rx + cy * ry, rz));
+        R.dodaj(c, this._baza(s, cy * cp, -sy, -cy * sp, sy * cp, cy, -sy * sp, sp, 0, cp, cy * rx - sy * ry, sy * rx + cy * ry, rz));
       }
     }
   }
@@ -199,6 +197,7 @@ export class WiezeObraz {
     return out;
   }
   zglosRozgrzewke() {
-    Core3D.warmup.add({ name: 'wieże okrętów (gra)', objects: () => this.siatkiRozgrzewki(), phase: 'loading', variant: WARIANT_INSTANCJI });
+    // gra ma jedną kamerę — perspektywę (`ortho: false`)
+    Core3D.warmup.add({ name: 'wieże okrętów (gra)', objects: () => this.siatkiRozgrzewki(), phase: 'loading', variant: WARIANT_INSTANCJI, ortho: false });
   }
 }

@@ -12,8 +12,9 @@
 // dodawanie i usuwanie okrętów, spust i cel ręcznie.
 // ============================================================
 import { ObrazWalki } from './efekty.js';
+import { utworzStanWalki, wyslijOgien as ogienS, celuj as celujS, poResecie } from './stanWalki.js';
 import { promienEkranu } from '../kamera.js';
-import { scenaNaFizyke, fizykaNaGre } from '../uklad.js';
+import { scenaNaFizyke, fizykaNaScene } from '../uklad.js';
 import { celKursora } from '../../okrety-szkielet/walka/celowanie.js';
 import { GRUPY, NAZWY_GRUP } from '../../okrety-szkielet/walka/bronie.js';
 import { wiezeModelu } from '../../okrety-szkielet/walka/gniazda.js';
@@ -23,50 +24,33 @@ import { DT } from '../../okrety-szkielet/stale.js';
 const KUKLY_F6 = ['bellator', 'frachtowiec', 'iron-skull'];
 const GRUPA_Z_AKCJI = { 'bron.lekka': GRUPY.DZIALA, 'bron.ciezka': GRUPY.BATERIA, 'bron.rakieta': GRUPY.RAKIETY };
 
-const S = {
-  tryb: 'wieze', grupa: GRUPY.DZIALA, spust: false, mysz: { x: 0, y: 0, jest: false },
-  cel: null, celRecznie: null, celKlucz: '', punkt: { fizyka: [0, 0, 0], gra: [0, 0], okret: null },
-  dodane: [], nrKukly: 0, obraz: null, gotowy: false, czasDodania: [], kosztDodania: [],
-  klatki: { ost: 0, n: 0, suma: 0, max: 0 }     // odstępy klatek (pomiar dodawania okrętów w biegu)
-};
-const _o = [0, 0, 0], _g = [0, 0];
+const S = utworzStanWalki();
+const _o = [0, 0, 0], _r = { o: [0, 0, 0], d: [0, 0, 0] };
 
 function gracz(ctx) { return ctx.fiz?.gracz || null; }
-
-function wyslijOgien(ctx) {
-  const g = gracz(ctx);
-  if (!g) return;
-  ctx.F.ogien(g.id, 0, false);
-  if (S.tryb === 'wieze' && S.spust) ctx.F.ogien(g.id, S.grupa, true);
-}
-
-function celuj(ctx, cel) {
-  const g = gracz(ctx);
-  if (!g) return;
-  const k = !cel ? '-' : cel.okret != null ? `o${cel.okret}:${cel.lokalny.map((v) => Math.round(v / 2)).join(',')}` : `p${cel.punkt.map((v) => Math.round(v / 2)).join(',')}`;
-  if (k === S.celKlucz) return;
-  S.celKlucz = k; S.cel = cel;
-  ctx.F.celuj(g.id, cel);
-}
+const wyslijOgien = (ctx) => ogienS(S, ctx.F, gracz(ctx)?.id);
+const celuj = (ctx, cel) => celujS(S, ctx.F, gracz(ctx)?.id, cel);
 
 /** Punkt celowania z kursora: okręt pod kursorem (lustro) albo płaszczyzna na wysokości gracza. */
 function celZKursora(ctx) {
   const g = gracz(ctx);
   if (!g || !S.mysz.jest) return null;
-  const r = promienEkranu(ctx.kam, S.mysz.x, S.mysz.y);
+  const r = promienEkranu(ctx.kam, S.mysz.x, S.mysz.y, _r);
   scenaNaFizyke(ctx.u, r.o[0], r.o[1], r.o[2], _o);
   const d = r.d, fiz = ctx.fiz;
   const traf = celKursora(fiz.okrety, _o[0], _o[1], _o[2], d[0], d[1], d[2], g);
   const P = S.punkt;
   if (traf) {
     P.fizyka[0] = traf.swiat[0]; P.fizyka[1] = traf.swiat[1]; P.fizyka[2] = traf.swiat[2]; P.okret = traf.id;
-    return { okret: traf.id, lokalny: traf.lokalny };
+    const c = S.celO; c.okret = traf.id; c.lokalny[0] = traf.lokalny[0]; c.lokalny[1] = traf.lokalny[1]; c.lokalny[2] = traf.lokalny[2];
+    return c;
   }
   const zg = g.model.ramaM.o[2];
   let t = Math.abs(d[2]) > 1e-4 ? (zg - _o[2]) / d[2] : -1;
   if (!(t > 0)) t = 3000;
   P.fizyka[0] = _o[0] + d[0] * t; P.fizyka[1] = _o[1] + d[1] * t; P.fizyka[2] = _o[2] + d[2] * t; P.okret = null;
-  return { punkt: [P.fizyka[0], P.fizyka[1], P.fizyka[2]] };
+  const c = S.celP; c.punkt[0] = P.fizyka[0]; c.punkt[1] = P.fizyka[1]; c.punkt[2] = P.fizyka[2];
+  return c;
 }
 
 /** Kukła przed dziobem gracza (burtą do niego, `odl` j. przed dziobem; kolejne na zmianę w lewo i w prawo). */
@@ -116,6 +100,7 @@ export const modulWalki = {
     await S.obraz.start();
     // obraz okrętów za listą lustra (dodanie / usunięcie w biegu, reset)
     ctx.F.naZmianeOkretow.push((co) => {
+      if (co === 'reset') poResecie(S, ctx.F, gracz(ctx)?.id);
       const t0 = performance.now(), r = ctx.okr3d.synchronizuj();
       if (co === 'dodajOkret') S.kosztDodania.push({ lustroMs: +(ctx.F.czasLustraDodania || 0).toFixed(2), obrazMs: +(performance.now() - t0).toFixed(2), ...r });
     });
@@ -159,8 +144,7 @@ export const modulWalki = {
     const fiz = ctx.fiz;
     const czasObrazu = fiz.czas - (t.dtGry > 0 ? (1 - t.alpha) * DT : 0);
     S.obraz.przedRenderem(czasObrazu, t.dtGry > 0 ? t.alpha : 1);
-    fizykaNaGre(ctx.u, S.punkt.fizyka[0], S.punkt.fizyka[1], _g);
-    S.punkt.gra[0] = _g[0]; S.punkt.gra[1] = _g[1];
+    fizykaNaScene(ctx.u, S.punkt.fizyka[0], S.punkt.fizyka[1], S.punkt.fizyka[2], S.punkt.scena);
   },
 
   liniaHud(ctx) {
@@ -174,8 +158,11 @@ export const modulWalki = {
       get tryb() { return S.tryb; },
       get grupa() { return S.grupa; },
       get spust() { return S.spust; },
-      /** Punkt celowania gracza: fizyka (x, y, z), gra (x, y), okręt pod kursorem (id) albo null. */
-      punktCelowania: () => ({ fizyka: [...S.punkt.fizyka], gra: [...S.punkt.gra], z: S.punkt.fizyka[2], okret: S.punkt.okret }),
+      /**
+       * Punkt celowania gracza: SCENA (x, y, z — do `rzutNaEkran(t.cam, …)`, celownik kroku 4), fizyka (x, y, z),
+       * okręt pod kursorem (id) albo null.
+       */
+      punktCelowania: () => ({ scena: [...S.punkt.scena], fizyka: [...S.punkt.fizyka], okret: S.punkt.okret }),
       /** Grupy broni gracza: wieże, żywe, gotowe do strzału, przeładowanie [s], w ręku. */
       grupy: () => stanGrup(ctx),
       /** Okręty świata (lustro). */
@@ -198,7 +185,7 @@ export const modulWalki = {
       /** Spust (narzędzia): trzymaj true / false — grupa w ręku. */
       ogien(trzymaj = true) { S.spust = !!trzymaj; wyslijOgien(ctx); return S.spust; },
       /** Cel ręcznie (narzędzia): { punkt: [x, y, z] } (fizyka) albo { okret: id, lokalny: [x, y, z] }; null — znów kursor. */
-      celuj(cel) { S.celRecznie = cel || null; S.celKlucz = ''; return true; },
+      celuj(cel) { S.celRecznie = cel || null; S.wyslany.rodzaj = 0; return true; },
       ostatnioDodane: () => S.czasDodania.slice(),
       /** Koszt dodania okrętu na STRONIE [ms]: okręt lustra i obraz (zakres puli, kopie materiałów). */
       kosztDodania: () => S.kosztDodania.slice(),

@@ -7,12 +7,18 @@
 // dociągnięta na chwilę obrazu (p + v · (czas obrazu − czas kroku)), z wysokością rozgrywki (`z`, `vz`, `z3`), prędkość
 // odziedziczona (`ivx`…) — smuga z prędkości względnej. Strzał: `_onShot` z lufą rozwiązaną w rdzeniu (punkt, kurs
 // w płaszczyźnie) i nośnikiem = prędkość wylotu na wysokości wylotu. Trafienie: `impact` z nośnikiem `ActiveCarrier`
-// (prędkość celu, wysokość punktu), normalna w płaszczyźnie. Układ: gra x = X sceny, y = −Y (`uklad.js`).
-// SimClock: krok gry → `advance(DT)` (nośniki efektów jadą z okrętami).
-// WIEDZA: błysk i trafienie receptur leżą w płaszczyźnie poziomej na wysokości zdarzenia (receptury 2D) — w wolnej
-// kamerze pule rysują się 14–16 j. nad zdarzeniem (warstwy pul); lot pocisku jest w pełni 3D.
+// (prędkość celu, wysokość punktu), normalna w płaszczyźnie. Układ: przeliczenia fizyka → gra tylko przez `uklad.js`.
+// JEDNA KAMERA (perspektywa, decyzja użytkownika 12-13): pule rysują się na z warstwy + z podanej (pociski
+// `PROJECTILE_LAYER_Z`, błyski i trafienia `FX_LAYER_Z`; przesunięcie warstw `tiltLayerShift` działało tylko w dawnej
+// kamerze ortho) — adapter podaje z ZDARZENIA minus warstwę, więc obraz leży na prawdziwej wysokości.
+// SimClock (zegar nośników) przesuwa powłoka raz na krok fizyki (`start.js`).
+// WIEDZA: błysk i wybuch receptur leżą w płaszczyźnie poziomej (receptury 2D); lot pocisku jest w pełni 3D.
+// ODSTĘPSTWO (przyjęte przez sesję prowadzącą do czasu workera renderu): moduł strony woła `WeaponFx` wprost zamiast
+// rekordów strumienia rozkazów (SHOT / IMPACT).
 // ============================================================
 import { WeaponFx } from '../../3d/weapons/weaponFx.js';
+import { FX_LAYER_Z } from '../../3d/weapons/gpuFx.js';
+import { PROJECTILE_LAYER_Z } from '../../3d/weapons/projectiles.js';
 import { Core3D } from '../../3d/core3d.js';
 import { WARIANT_INSTANCJI } from '../../3d/rozgrzewka.js';
 import { ActiveCarrier } from '../../game/carrierVelocity.js';
@@ -22,7 +28,7 @@ import { WiezeObraz } from '../../3d/okretySzkielet/wieze3D.js';
 import { ID_BRONI, ZD_STRZAL, ZD_TRAF } from '../../okrety-szkielet/walka/walka.js';
 import { RODZAJ } from '../../okrety-szkielet/walka/bronie.js';
 import { wiezeModelu } from '../../okrety-szkielet/walka/gniazda.js';
-import { DT } from '../../okrety-szkielet/stale.js';
+import { fizykaNaGre, predkoscNaGre } from '../uklad.js';
 
 export class ObrazWalki {
   constructor(ctx) {
@@ -31,7 +37,10 @@ export class ObrazWalki {
     this.pociski = new Map();       // serial → obiekt pocisku dla WeaponFx (stały między klatkami)
     this.lista = [];
     this.wolne = [];
-    this._g2 = [0, 0];
+    this._g2 = [0, 0]; this._v2 = [0, 0]; this._n2 = [0, 0];
+    this._iskra = { traf: true, okret: null, swiat: [0, 0, 0], nSw: [0, 0, 0] };
+    this._martwe = (b, s) => { if (b.__zyje) { b.__zyje = false; return; } this.pociski.delete(s); b.life = 0; this.wolne.push(b); };
+    this._obrazOkretu = (ok) => this.ctx.okr3d.obrazOkretu(ok);
     this._proxy = { x: 0, y: 0, z: 0, vx: 0, vy: 0, angVel: 0, angle: 0 };
     this._b = { vfxKey: '', weaponSize: 'M', type: 'bullet', vx: 0, vy: 0, ivx: 0, ivy: 0, z: 0, owner: null };
     this._hit = { nx: 0, ny: 0, relVx: 0, relVy: 0, kind: 'hull', entity: null };
@@ -42,21 +51,20 @@ export class ObrazWalki {
     await this.wieze.przygotuj();
     this.wieze.zglosRozgrzewke();
     try { WeaponFx.ensure(); this.stat.fx = !!WeaponFx.available; } catch (e) { this.ctx.zglos?.(`WeaponFx: ${e?.stack || e}`); }
-    // pule efektów broni także w wolnej kamerze (perspektywa — inny typ kamery w kluczu pipeline'u)
+    // pule efektów broni w kamerze gry (perspektywa — `ortho: false`; krok `weapons` rozgrzewa passem ortho)
     const siatki = () => {
       const s = [];
       for (const k of ['projectiles', 'trails', 'beams']) { const o = WeaponFx[k]; if (o && o.mesh) s.push(o.mesh); }
       for (const m of WeaponFx.gpu?.meshes || []) if (m !== WeaponFx.gpu.distMesh) s.push(m);
       return s;
     };
-    Core3D.warmup.add({ name: 'efekty broni (wolna kamera)', objects: siatki, phase: 'loading', variant: WARIANT_INSTANCJI, ortho: false });
+    Core3D.warmup.add({ name: 'efekty broni (kamera 3D)', objects: siatki, phase: 'loading', variant: WARIANT_INSTANCJI, ortho: false });
   }
 
-  _gra(px, py, out) { const u = this.ctx.u; out[0] = u.X + px; out[1] = -(u.Y + py); return out; }
+  _gra(px, py, out) { return fizykaNaGre(this.ctx.u, px, py, out); }
 
-  /** Po każdym kroku fizyki: zegar nośników, zdarzenia kroku (strzały → błysk, trafienia → wybuch i iskry). */
+  /** Po każdym kroku fizyki: zdarzenia kroku (strzały → błysk, trafienia → wybuch i iskry). */
   poKroku() {
-    SimClock.advance(DT);
     const W = this.ctx.fiz.walka, zd = W?.zd;
     if (!zd) return;
     if (!WeaponFx.available) { W.zd = null; return; }
@@ -66,9 +74,10 @@ export class ObrazWalki {
       const o = k * ZD_STRZAL, id = ID_BRONI[S[o + 9]];
       if (!id) continue;
       this._gra(S[o], S[o + 1], g);
-      const dx = S[o + 3], dy = -S[o + 4];
+      const kd = predkoscNaGre(S[o + 3], S[o + 4], this._n2), dx = kd[0], dy = kd[1];
+      const v = predkoscNaGre(S[o + 6], S[o + 7], this._v2);
       const p = this._proxy;
-      p.x = g[0]; p.y = g[1]; p.z = S[o + 2]; p.vx = S[o + 6]; p.vy = -S[o + 7]; p.angle = Math.atan2(dy, dx);
+      p.x = g[0]; p.y = g[1]; p.z = S[o + 2] - FX_LAYER_Z; p.vx = v[0]; p.vy = v[1]; p.angle = Math.atan2(dy, dx);
       // skala błysku = skala modelu wieży (Yamato L Atlasa 0,62 — receptura gry jest pod wieżę gry)
       const okS = this.ctx.fiz.okrety.find((q) => q.id === S[o + 10]);
       const skala = okS ? (wiezeModelu(okS.d)[S[o + 11]]?.skala || 1) : 1;
@@ -82,9 +91,10 @@ export class ObrazWalki {
       this._gra(T[o], T[o + 1], g);
       const b = this._b, h = this._hit, def = MASTER_WEAPONS[id] || {};
       b.vfxKey = id; b.weaponSize = def.size || 'M'; b.type = T[o + 12] === RODZAJ.RAKIETA ? 'rocket' : 'bullet';
-      b.vx = T[o + 6]; b.vy = -T[o + 7]; b.ivx = T[o + 6]; b.ivy = -T[o + 7]; b.z = T[o + 2];
-      h.nx = T[o + 3]; h.ny = -T[o + 4]; h.relVx = 0; h.relVy = 0; h.kind = T[o + 10] >= 0 ? 'hull' : 'space';
-      ActiveCarrier.set({ vx: T[o + 6], vy: -T[o + 7], t0: SimClock.sim, clock: 0, z: T[o + 2] });
+      const v = predkoscNaGre(T[o + 6], T[o + 7], this._v2), nn = predkoscNaGre(T[o + 3], T[o + 4], this._n2);
+      b.vx = v[0]; b.vy = v[1]; b.ivx = v[0]; b.ivy = v[1]; b.z = T[o + 2] - PROJECTILE_LAYER_Z;
+      h.nx = nn[0]; h.ny = nn[1]; h.relVx = 0; h.relVy = 0; h.kind = T[o + 10] >= 0 ? 'hull' : 'space';
+      ActiveCarrier.set({ vx: v[0], vy: v[1], t0: SimClock.sim, clock: 0, z: T[o + 2] - FX_LAYER_Z });
       try { WeaponFx.impact(b, g[0], g[1], 1, h); } catch { /* receptura */ }
       ActiveCarrier.clear();
       // iskry fizyczne trafienia (obraz okrętów — snop z normalnej)
@@ -92,7 +102,9 @@ export class ObrazWalki {
         const ok = this.ctx.fiz.okrety.find((q) => q.id === T[o + 10]);
         if (ok) {
           const ciezka = T[o + 12] === RODZAJ.RAKIETA ? 'rakieta' : (def.baseDamage || 0) >= 150 ? 'ciezka' : 'lekka';
-          this.ctx.okr3d.iskryStrzalu({ traf: true, okret: ok, swiat: [T[o], T[o + 1], T[o + 2]], nSw: [T[o + 3], T[o + 4], T[o + 5]] }, ciezka);
+          const I = this._iskra;
+          I.okret = ok; I.swiat[0] = T[o]; I.swiat[1] = T[o + 1]; I.swiat[2] = T[o + 2]; I.nSw[0] = T[o + 3]; I.nSw[1] = T[o + 4]; I.nSw[2] = T[o + 5];
+          this.ctx.okr3d.iskryStrzalu(I, ciezka);
         }
       }
       this.stat.trafienia++;
@@ -102,8 +114,8 @@ export class ObrazWalki {
 
   /** Przed renderem: wieże (rama obrazu tej klatki), pociski do WeaponFx na chwilę obrazu. */
   przedRenderem(czasObrazu, alpha) {
-    const ctx = this.ctx, fiz = ctx.fiz, okr = ctx.okr3d;
-    this.wieze.klatka(fiz, (ok) => okr.obrazOkretu(ok), czasObrazu, alpha);
+    const ctx = this.ctx, fiz = ctx.fiz;
+    this.wieze.klatka(fiz, this._obrazOkretu, czasObrazu, alpha);
     if (!WeaponFx.available) return;
     const W = fiz.walka, n = W.n, dtO = czasObrazu - fiz.czas, L = this.lista, g = this._g2;
     L.length = 0;
@@ -120,13 +132,13 @@ export class ObrazWalki {
       b.__zyje = true;
       const x = W.px[i] + W.vx[i] * dtO, y = W.py[i] + W.vy[i] * dtO, z = W.pz[i] + W.vz[i] * dtO;
       this._gra(x, y, g);
-      b.x = g[0]; b.y = g[1]; b.z = z;
-      b.vx = W.vx[i]; b.vy = -W.vy[i]; b.vz = W.vz[i];
-      b.ivx = W.ivx[i]; b.ivy = -W.ivy[i]; b.ivz = W.ivz[i];
+      b.x = g[0]; b.y = g[1]; b.z = z - PROJECTILE_LAYER_Z;
+      const v = predkoscNaGre(W.vx[i], W.vy[i], this._v2); b.vx = v[0]; b.vy = v[1]; b.vz = W.vz[i];
+      const iv = predkoscNaGre(W.ivx[i], W.ivy[i], this._v2); b.ivx = iv[0]; b.ivy = iv[1]; b.ivz = W.ivz[i];
       b.age = W.wiek[i] + Math.max(0, dtO); b.life = 1;
       L.push(b);
     }
-    for (const [s, b] of this.pociski) { if (b.__zyje) { b.__zyje = false; continue; } this.pociski.delete(s); b.life = 0; this.wolne.push(b); }
+    this.pociski.forEach(this._martwe);
     this.stat.pociski = L.length;
     try { WeaponFx.sync(L); } catch (e) { ctx.zglos?.(`WeaponFx.sync: ${e?.stack || e}`); }
   }

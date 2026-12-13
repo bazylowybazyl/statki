@@ -20,7 +20,8 @@ export function wartosciDrgan() {
 
 /** Węzły drgań grafu WSPÓLNEGO okrętów (gra, krok 3): wartości z `material.uniforms` rysowanego obiektu. */
 export function uniformyDrganObiektu() {
-  const z = (k, init) => uniform(init).onObjectUpdate(({ material }) => material.uniforms?.[k]?.value ?? init);
+  // z `object.material` (pass cienia podmienia materiał ramki na wspólny materiał cienia — wzór `partia.js`)
+  const z = (k, init) => uniform(init).onObjectUpdate(({ object, material }) => (object?.material?.uniforms ?? material?.uniforms)?.[k]?.value ?? init);
   return { q: z('drgQ', new THREE.Vector3()), os: z('drgOs', new THREE.Vector4(0, 1, 0, 0)), r: z('drgR', 1) };
 }
 

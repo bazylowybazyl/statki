@@ -156,6 +156,7 @@ export class Walka {
     this.strzaly = new Float64Array(WALKA.maksZdarzen * ZD_STRZAL); this.nStrzalow = 0;
     this.trafienia = new Float64Array(WALKA.maksZdarzen * ZD_TRAF); this.nTrafien = 0;
     this.los = prng(0x3c0a7);
+    this._bezRuchu = false;
     this.krokId = 0;
     this.licz = { strzaly: 0, trafienia: 0, pudla: 0, msKrok: 0, msMax: 0, testyOkretow: 0, promienie: 0, msPromienie: 0 };
   }
@@ -298,7 +299,7 @@ export class Walka {
       this.licz.testyOkretow++;
       // początek w ramie z początku kroku, koniec w ramie z końca (ruch względny)
       const p = W.poprz;
-      if (p.ok) {
+      if (p.ok && !this._bezRuchu) {
         const dx = ax - p.pos[0], dy = ay - p.pos[1], dz = az - p.pos[2], Rp = p.R;
         _q0[0] = Rp[0] * dx + Rp[3] * dy + Rp[6] * dz - p.sh[0]; _q0[1] = Rp[1] * dx + Rp[4] * dy + Rp[7] * dz - p.sh[1]; _q0[2] = Rp[2] * dx + Rp[5] * dy + Rp[8] * dz - p.sh[2];
       } else ok.model.doRamy(ax, ay, az, _q0);
@@ -454,9 +455,10 @@ export class Walka {
     const j = this.n;     // tymczasowy pocisk na końcu puli (bez zwiększania n)
     this.bron[j] = bi; this.rodzaj[j] = RODZAJ.WIAZKA; this.strzelec[j] = ok.id; this.mocObj[j] = w.o; this.wiek[j] = 0;
     const nT = this.nTrafien;
-    const p = ok.walka.poprz.ok; ok.walka.poprz.ok = false;          // własny okręt: ten sam krok (bez ruchu względnego)
+    // wiązka jest natychmiastowa: WSZYSTKIE okręty w ramie z końca kroku (bez ruchu względnego)
+    this._bezRuchu = true;
     const traf = this._zderzenie(j, P[0], P[1], P[2], x1, y1, z1);
-    ok.walka.poprz.ok = p;
+    this._bezRuchu = false;
     const T = this.trafienia, o = (nT) * ZD_TRAF;
     const ex = traf ? T[o] : x1, ey = traf ? T[o + 1] : y1, ez = traf ? T[o + 2] : z1;
     this._zdStrzal(P[0], P[1], P[2], dx, dy, dz, v[0], v[1], v[2], bi, ok.id, i, ex, ey, ez);

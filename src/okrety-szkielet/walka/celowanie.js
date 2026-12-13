@@ -66,15 +66,17 @@ export function liniaPrzezKadlub(M, ax, ay, az, bx, by, bz, krok = LINIA_OGNIA.k
   return false;
 }
 
-const _o = [0, 0, 0], _w = [0, 0, 0];
+const _o = [0, 0, 0], _w = [0, 0, 0], _lo = [0, 0, 0], _hi = [0, 0, 0], _dd = [0, 0, 0];
+const _wynik = { okret: null, id: -1, t: 0, lokalny: [0, 0, 0], swiat: [0, 0, 0] };
 
 /**
  * Promień kursora (o, d — układ fizyki, d jednostkowy) w okręty sceny (lustro): marsz po mapie wysokości każdego okrętu
  * (rama M) w jego pudle; pierwszy punkt między spodem a górą. Wynik { okret (obiekt okrętu), id, t, lokalny [rama M],
- * swiat [fizyka] } albo null. pomin — okręt pominięty (gracz celuje „przez” siebie).
+ * swiat [fizyka] } albo null — JEDEN obiekt modułu (bez alokacji na klatkę; nie trzymaj go po kolejnym wywołaniu). pomin — okręt pominięty (gracz celuje „przez” siebie).
  */
 export function celKursora(okrety, ox, oy, oz, dx, dy, dz, pomin = null, tMax = 2e5) {
   let best = null, bestT = tMax;
+  const lo = _lo, hi = _hi, oo = _o, dd = _dd;
   for (const ok of okrety) {
     if (ok === pomin) continue;
     const m = ok.model, R = m.ramaM.R, M = ok.d.mapa, ob = ok.d.obrys;
@@ -82,7 +84,7 @@ export function celKursora(okrety, ox, oy, oz, dx, dy, dz, pomin = null, tMax = 
     const lx = R[0] * dx + R[3] * dy + R[6] * dz, ly = R[1] * dx + R[4] * dy + R[7] * dz, lz = R[2] * dx + R[5] * dy + R[8] * dz;
     // przedział parametru w pudle obrysu (rama M)
     let t0 = 0, t1 = bestT, pusto = false;
-    const lo = [ob.x0, ob.y0, ob.z0], hi = [ob.x1, ob.y1, ob.z1], oo = [_o[0], _o[1], _o[2]], dd = [lx, ly, lz];
+    lo[0] = ob.x0; lo[1] = ob.y0; lo[2] = ob.z0; hi[0] = ob.x1; hi[1] = ob.y1; hi[2] = ob.z1; dd[0] = lx; dd[1] = ly; dd[2] = lz;
     for (let q = 0; q < 3 && !pusto; q++) {
       if (Math.abs(dd[q]) < 1e-12) { if (oo[q] < lo[q] || oo[q] > hi[q]) pusto = true; continue; }
       let ta = (lo[q] - oo[q]) / dd[q], tb = (hi[q] - oo[q]) / dd[q];
@@ -100,7 +102,11 @@ export function celKursora(okrety, ox, oy, oz, dx, dy, dz, pomin = null, tMax = 
       const c = iy * M.W + ix, g = M.top[c];
       if (!(g > -Infinity)) continue;
       if (z <= g + 0.5 && z >= M.bot[c] - 0.5) {
-        if (t < bestT) { bestT = t; best = { okret: ok, id: ok.id, t, lokalny: [x, y, z], swiat: [ox + dx * t, oy + dy * t, oz + dz * t] }; }
+        if (t < bestT) {
+          bestT = t; best = _wynik; best.okret = ok; best.id = ok.id; best.t = t;
+          best.lokalny[0] = x; best.lokalny[1] = y; best.lokalny[2] = z;
+          best.swiat[0] = ox + dx * t; best.swiat[1] = oy + dy * t; best.swiat[2] = oz + dz * t;
+        }
         break;
       }
     }
