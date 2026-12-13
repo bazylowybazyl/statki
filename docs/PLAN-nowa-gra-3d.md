@@ -49,6 +49,11 @@ Kto przejmuje prowadzenie: przeczytaj ten plik, potem pamięć `game-restart-on-
   powinno ją zostawić i się tylko »zablokować«, »przenieść« na podobną pozycję co rzut izometryczny. Bo widzę, że nadal
   przełączamy kamery.”
 
+- 2026-12-14, NIEBO I GŁĘBIA (po locie z warpem na gałęzi kroku 2): „warp i podróżowanie między planetami obnażyły, że
+  układ słoneczny jest tak jakby 2D LUB mam takie wrażenie przez to, że skybox się rusza przy warpie. Ruszający się
+  skybox — to pozostałość po 2D / izometrycznej wersji.” I do zrzutu z okolic Wenus (Ziemia i Mars obok siebie jako duże
+  tarcze): „spójrz na ten screen z gry — wydaje się, jakby Mars był od razu za Ziemią, brak tej »3D głębi«.”
+
 ## 2. Stan (2026-12-13)
 
 - Dane czterech okrętów dema szkieletu są w repo: `assets/statki-szkielet/<model>/` (commit `95749ab5`). Narzędzie eksportu
@@ -129,6 +134,16 @@ Zasady wycięcia (krok 0, osobna gałąź z `main`, scalenie po przeglądzie):
   także rozkazy (następca trybu floty z G); drugie naciśnięcie wraca do kamery okrętu. W kroku 1 sam przełącznik kamery.
 - Klawisze, które straciły miejsce przez R / F: taran (dawne F) idzie na G, naprawa dronami (dawne R) na Spację, pauza na P
   (decyzja użytkownika 12-13). Żadnej z tych akcji nie ma w krokach 1–2.
+- NIEBO NIERUCHOME (słowa użytkownika 12-14, § 1): w nowej grze niebo jest w nieskończoności — obraz nieba i gwiazd tła
+  zależy wyłącznie od orientacji kamery; lot, hipercruise i warp go nie obracają. Dawne „prawo tempa nieba” (sfera obracana
+  z drogi statku, `src/3d/skyScroll.js`; skok Ziemia → Jowisz obracał niebo o ~90–150°) i płaskie warstwy gwiazd z paralaksą
+  zostają tylko poza flagą jednego świata (dema, stara ścieżka). Wrażenie prędkości w 3D mają dawać rzeczy prawdziwe:
+  efekt napędu, drobiny przy okręcie, paralaksa planet w perspektywie.
+- ZEGAR SYMULACJI: `SimClock.advance` woła tylko powłoka (`start.js`, raz na krok fizyki) — moduły kroków go nie przesuwają.
+- SKALA UKŁADU (stan do decyzji użytkownika, § 6 pkt 5): układ ma skalę gry 2D — promienie planet są ~840 razy za duże
+  względem orbit (Ziemia R 37,8 tys. j. na orbicie 1,06 mln j.; Ziemia ↔ Mars przy ziarnie startu 425 tys. j., czyli ~5,6
+  średnicy Ziemi — bliżej niż Księżyc od Ziemi w tej mierze), a wszystkie środki leżą w jednej płaszczyźnie. W perspektywie
+  daje to wrażenie makiety: z okolic Wenus Ziemia ma 6,7° kadru, Mars 3,2°.
 
 ## 5. Kroki — od tego, co gracz robi
 
@@ -160,6 +175,10 @@ i skałami pasa, hale K-7; szyki i floty AI, myśliwce; mapa gwiezdna 3D; kampan
 4. (2026-12-13) Na G idzie naprawa dronami (dawne R) czy taran (dawne F)? Druga akcja dostaje Spację. Rekomendacja:
    naprawa na G, taran na Spację. — odpowiedź (przekazana przez poprzednią sesję prowadzącą): „taran na G” — naprawa
    dostaje Spację.
+5. (2026-12-14) Brak głębi między planetami (zrzut: Mars „od razu za Ziemią”) — zrobić podgląd pod przełącznikiem w adresie:
+   orbity rozsunięte ×5 i ×10 z prędkościami hipercruise'u i warpa pomnożonymi tak samo (czas podróży bez zmian), planety
+   i ringi w dzisiejszym rozmiarze? Rekomendacja: tak, po scaleniu kroku 2; nachylenia orbit jako druga próba, jeśli samo
+   rozsunięcie nie wystarczy. — odpowiedź: (czeka).
 
 Rozstrzygnięte przez sesję prowadzącą (bez pytania): § 4; gniazda Tempest 07–10 i Helios 15–16 w danych szkieletu stoją na
 pokładzie, a decyzja użytkownika D3 z 12-06 mówi „pod kadłubem” — do poprawy w eksporcie z Blendera przy kroku 3.
@@ -244,6 +263,20 @@ pokładzie, a decyzja użytkownika D3 z 12-06 mówi „pod kadłubem” — do p
   „w obu kamerach” znaczy teraz „w kamerze 3D, w pozie zablokowanej i wolnej”, a wariantów pod kamerę ortho się nie robi
   (krok 2: kilwater w perspektywie obowiązkowo; krok 4: czujka w perspektywie albo plan na osobną rundę). Dopiski czekają
   w kolejce tych sesji do końca ich bieżącej tury — sprawdzić przy przeglądzie.
+
+- 2026-12-14: JEDNA KAMERA W `main` (`27264542`; runda kroku 1: `2c84eb55`, `5071fec7`). Przegląd kodu i zrzutów przez
+  sesję prowadzącą, testy obszaru 31/31, pełny zestaw w worktree scalania: 5724 testy, 10 czerwonych — same znane (7 +
+  3 `budynkiMiasta*` bez modeli w worktree); `/gra.html` na 5173: gotowa, 0 błędów, 0 pipeline'ów synchronicznych, kamera
+  `zablokowana`. Kontrakt `t.cam` i funkcje `rzutNaEkran` / `promienEkranu` — nagłówek `src/gra/moduly.js`, `src/gra/kamera.js`.
+- 2026-12-14: kroki 3, 4 i atmosfera dostały rundę „dociągnij `main`, przepnij na jedną kamerę” (każda gałąź gryzie się
+  z kamerą w 1–2 plikach). Krok 3 przeszedł niezależny przegląd (agent na Opusie, tylko odczyt): rdzeń walki czysty;
+  do poprawy przed scaleniem — cień płyt liczony z cudzych danych w passie cienia (`material.uniforms` zamiast
+  `object.material.uniforms`), stan modułu strony po resecie, podwójne wieże Iron Skulla (rozstrzygnięte: bez modelu
+  zastępczego), pule efektów na prawdziwej wysokości w perspektywie, zegar symulacji do powłoki. Przyjęte odstępstwo do
+  czasu workera renderu: `WeaponFx` wołane wprost z modułu strony (wpis w długach reguły).
+- 2026-12-14: uwaga użytkownika po warpie (§ 1) → sesja na Opusie „Niebo nieruchome w nowej grze 3D” (gałąź
+  `nowa-gra-niebo`, start z `main` z jedną kamerą); krok 2 dostał dopisek: nie opierać wrażenia prędkości na ruchu nieba.
+  Zrzut „Mars od razu za Ziemią” policzony z mapy układu (§ 4 „Skala układu”) — pytanie 5 w § 6 czeka na odpowiedź.
 
 ## 8. Audyty (2026-12-13, agenci na Opusie, tylko odczyt)
 
