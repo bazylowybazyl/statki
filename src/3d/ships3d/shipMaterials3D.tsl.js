@@ -137,7 +137,7 @@ function hash13(p) {
   const q = p3.add(dot(p3, p3.zyx.add(31.32)));
   return fract(q.x.add(q.y).mul(q.z));
 }
-function szum3(p) {
+export function szum3(p) {
   const i = floor(p);
   const f = fract(p);
   const w = f.mul(f).mul(f.mul(-2.0).add(3.0));

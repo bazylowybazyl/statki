@@ -361,6 +361,7 @@
                   <button class="menu-chip" data-gfx-dyn-res="off">Wył.</button>
                   <button class="menu-chip" data-gfx-dyn-res="60">60 FPS</button>
                   <button class="menu-chip" data-gfx-dyn-res="120">120 FPS</button>
+                  <button class="menu-chip" data-gfx-dyn-res="240" title="Opcja tymczasowa do porównania (monitor 240 Hz)">240 FPS (próba)</button>
                 </div>
                 <p class="mm-note">Gdy karta graficzna nie nadąża za wybraną liczbą klatek (np. w dużej bitwie), rozdzielczość renderu schodzi stopniami — najwyżej trzy poniżej ustawionej (100% → 85% → 75% → 67%) — i wraca, gdy jest zapas. <span data-gfx-dyn-now hidden></span></p>
               </div>
@@ -490,6 +491,47 @@
                   <button class="menu-chip" data-gfx-ship-geo="high">Wysoka</button>
                 </div>
                 <p class="mm-note">Ile szczegółów mają modele okrętów. Niska: z bliska model uproszczony. Wysoka: pełna bryła bez upraszczania aż do prawie najdalszego oddalenia (czystsze krawędzie i drobne detale; ok. 22 MB plików więcej i więcej pracy karty).</p>
+              </div>
+              <div class="mm-field">
+                <div class="mm-field-label">Próba: pełna bryła okrętu z bliska</div>
+                <div class="menu-chip-group" role="group" aria-label="Próba: pełna bryła okrętu z bliska">
+                  <button class="menu-chip" data-gfx-ship-full="std">Jak dotąd</button>
+                  <button class="menu-chip" data-gfx-ship-full="late">Dopiero z bardzo bliska</button>
+                </div>
+                <p class="mm-note">Opcja tymczasowa do porównania (działa przy geometrii Wysokiej). Jak dotąd: pełna bryła, gdy okręt ma na ekranie ok. 130 px długości. Dopiero z bardzo bliska: pełna bryła od ok. 1500 px (przy rozdzielczości 125%), wcześniej model uproszczony — mniej pracy karty przy średnim zbliżeniu.</p>
+              </div>
+              <div class="mm-field">
+                <div class="mm-field-label">Próba: cień własny okrętu z bliska</div>
+                <div class="menu-chip-group" role="group" aria-label="Próba: cień własny okrętu z bliska">
+                  <button class="menu-chip" data-gfx-self-shadow="full">Jak dotąd</button>
+                  <button class="menu-chip" data-gfx-self-shadow="cheap">Tańszy</button>
+                </div>
+                <p class="mm-note">Opcja tymczasowa do porównania. Cień, który nadbudówki i wieże rzucają na pokład. Tańszy: na okręcie dużym na ekranie liczony z mniejszej liczby próbek — mniej pracy karty przy zbliżeniu, krawędzie cieni mniej dokładne.</p>
+              </div>
+              <div class="mm-field">
+                <div class="mm-field-label">Próba: wnętrze ran okrętów</div>
+                <div class="menu-chip-group" role="group" aria-label="Próba: wnętrze ran okrętów">
+                  <button class="menu-chip" data-gfx-wound-interior="section">Przekrój</button>
+                  <button class="menu-chip" data-gfx-wound-interior="dark">Ciemne</button>
+                  <button class="menu-chip" data-gfx-wound-interior="off">Wyłączone (dawny wygląd)</button>
+                </div>
+                <p class="mm-note">Opcja tymczasowa do oceny. Co widać przez dziurę w okręcie. Przekrój: ściany rany pokazują wnętrze okrętu (pancerz, kratownicę, systemy) — na razie tylko Bellator, reszta floty jak Ciemne. Ciemne: osmalona komora i ciemne ściany rany. Wyłączone: dawny wygląd (pusta skorupa).</p>
+              </div>
+              <div class="mm-field">
+                <div class="mm-field-label">Próba: rany od broni</div>
+                <div class="menu-chip-group" role="group" aria-label="Próba: rany od broni">
+                  <button class="menu-chip" data-gfx-weapon-wound="sphere">Kula</button>
+                  <button class="menu-chip" data-gfx-weapon-wound="column">Słup (dawny wygląd)</button>
+                </div>
+                <p class="mm-note">Opcja tymczasowa do oceny. Kula: trafienie wybija w burcie okrągły krater na wysokości trafienia, pancerz nad i pod nim zostaje. Słup: dawny wygląd — dziura przez całą wysokość okrętu. Sam wygląd — trafienia i obrażenia bez zmian.</p>
+              </div>
+              <div class="mm-field">
+                <div class="mm-field-label">Próba: głębia zgniotu</div>
+                <div class="menu-chip-group" role="group" aria-label="Próba: głębia zgniotu">
+                  <button class="menu-chip" data-gfx-wound-depth="on">Włączona</button>
+                  <button class="menu-chip" data-gfx-wound-depth="off">Wyłączona (dawny wygląd)</button>
+                </div>
+                <p class="mm-note">Opcja tymczasowa do oceny. Włączona: blacha przy ranie odgina się na zewnątrz w poszarpane płaty (najmocniej po wybuchu, słabiej po zderzeniu, prawie wcale po cięciu wiązką), a zgnieciony kadłub wybrzusza się w górę i w dół. Tylko z bliska. Sam wygląd — trafienia i obrażenia bez zmian.</p>
               </div>
               <div class="mm-field">
                 <div class="mm-field-label">Pył kosmiczny</div>
@@ -1537,7 +1579,9 @@
       syncShipModels3D,
       setShipModels3DWarmIds,
       prepareShipModels3D,
-      setShipGeometryQuality
+      setShipGeometryQuality,
+      setShipCloseVariants,
+      setShipWoundLook
     } from "./src/3d/ships3d/shipModels3DGame.js";
     import { SHIP3D_MODELS } from "./src/3d/ships3d/ships/ships3D.js";
     // Wybuchy WebGPU (src/3d/explosions/ — 2026-10-07, zamiast starego reactorblow.js): kula ognia i dym z gazu na
@@ -42354,7 +42398,8 @@
       renderScale: 'gfxScale', msaa: 'gfxMsaa', bloom: 'gfxBloom', heatHaze: 'gfxHeat', explosions: 'gfxExplosions',
       effects: 'gfxEffects', hallDust: 'gfxHallDust', spaceGas: 'gfxSpaceGas', shadowShafts: 'shaftQ', planetQuality: 'planetQ',
       lacquer: 'lacquer', hullLight: 'hullLight', spaceDust: 'spaceDust', dynamicRes: 'gfxDynRes', vsync: 'gfxVsync',
-      frameLimit: 'gfxFrameLimit', shipGeometry: 'gfxShipGeo'
+      frameLimit: 'gfxFrameLimit', shipGeometry: 'gfxShipGeo', shipFullPx: 'gfxShipFull', selfShadow: 'gfxSelfShadow',
+      woundInterior: 'gfxWoundInterior', weaponWound: 'gfxWeaponWound', woundDepth: 'gfxWoundDepth'
     });
     const gfxChipSelector = (attr) => `[data-${attr.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase())}]`;
     let gfxSettings = normalizeGfx(window.__gfxBoot || null);
@@ -42552,6 +42597,8 @@
       window.Core3DLacquer?.(s.lacquer !== 'off');
       window.HullLighting?.setModel(s.hullLight);
       setShipGeometryQuality(s.shipGeometry);   // modele okrętów strony (tryb off); worker — rekord obrazu niżej
+      setShipCloseVariants({ fullPx: s.shipFullPx, selfShadow: s.selfShadow });   // próby kosztu zbliżenia (tryb off)
+      setShipWoundLook({ interior: s.woundInterior, wound: s.weaponWound, depth: s.woundDepth });   // wnętrze ran, rana-kula, głębia zgniotu (tryb off)
       OPTIONS.spaceDust = s.spaceDust;
       // Skala z opcji albo bieżący stopień rozdzielczości dynamicznej (zmiana innej opcji go nie zeruje;
       // nowa skala z opcji / wyłączenie — sterownik wraca do niej w najbliższym kroku).

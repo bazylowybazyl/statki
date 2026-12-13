@@ -38,8 +38,13 @@ import { WEAPON3D_FAMILY, weapon3DScale } from './weapons/weapons3D.js';
 import { createShipMaterial, createDeckTexture, createDeckNormalTexture } from './shipMaterials3D.tsl.js';
 import {
   hullSkinLattice, buildHullSkinGeometry, makeHullSkinMaterial, makeHullCutMaterial, ensureHullSkinSlot, releaseHullSkinSlot,
-  writeHullSkinField
+  writeHullSkinField, makeHullInteriorMaterial, makeHullSectionMaterial, hullContainTexture
 } from './hullSkin3D.js';
+// Wnętrze ran (2026-12-08): tylne ściany poszycia (wariant „ciemne”), ściany przekroju po konturze pola komórek z wypieczonego
+// wnętrza modelu (wariant „przekrój”), rana od broni jako kula (rejestr wysokości ran po stronie renderu).
+import { buildCutWalls, createCutWallBuffers } from './hullCutWalls.js';
+import { loadShipInteriors, shipInteriorVolume, shipInteriorTexture, interiorVolumeRect } from './hullInterior3D.js';
+import { HullWoundHeights } from '../hullWoundHeights.js';
 import {
   applyModelSlabDepth, setSlab, setModelSlabDepthOn, SLAB_HULL, SLAB_HULL_UNDER, SLAB_HULL_OVER, SLAB_TURRET_ON_MODEL, SLAB_TURRET_ON_SPRITE,
   SLAB_NOZZLE_ON_MODEL, SLAB_NOZZLE_ON_SPRITE
@@ -47,7 +52,7 @@ import {
 import { applySunShadowToBuiltinMaterial } from '../sunShadowMask.js';
 // Światło modeli „bliżej Cycles” (2026-12-03): proporcja klucz / wypełnienie, niebo odbić, cień własny z mapy wysokości.
 import {
-  applyShipLighting, hullSelfShadowNode, hullHeightTexture, setShipSunSource, shipEnvColorNode, setShipLightLook, shipLightLook,
+  applyShipLighting, hullSelfShadowNode, HULL_SELF_SHADOW, hullHeightTexture, setShipSunSource, shipEnvColorNode, setShipLightLook, shipLightLook,
   SHIP_ENV_SKY
 } from './shipLight3D.tsl.js';
 import { HullBodies, hullSpriteRotation } from '../../game/hullBodies.js';
@@ -263,8 +268,9 @@ function powerNodes() {
   }
   return _powerNodes;
 }
-function _sharedBase(deck, skin) {
-  const key = (deck ? 2 : 0) + (skin ? 1 : 0);
+function _sharedBase(deck, skin, wounds = false) {
+  // wounds: skóra okrętu z ranami (rana-kula, odkształcenie kroku D) — osobny graf, okręt bez ran rysuje dawny
+  const key = (deck ? 2 : 0) + (skin ? 1 : 0) + (skin && wounds ? 4 : 0);
   let b = _sharedBases.get(key);
   if (b) return b;
   const o = {
@@ -274,24 +280,24 @@ function _sharedBase(deck, skin) {
     // wnętrza dysz (E_ENGINE) świecą żarem silników okrętu — zamiast wspólnego uniformu `engine` (stałe 1)
     engineNode: float(1).sub(powerNodes().engDark),
     paletteIndex: uniform(0).onObjectUpdate((frame) => frame.material?.uniforms?.palIndex?.value || 0),
-    name: `okręt 3D${deck ? ' (pokład' + (skin ? ', skóra)' : ')') : (skin ? ' (skóra)' : '')}`
+    name: `okręt 3D${deck ? ' (pokład' + (skin ? ', skóra)' : ')') : (skin ? ' (skóra)' : '')}${skin && wounds ? ' z ranami' : ''}`
   };
   if (deck) {
     o.deckMapNode = teksturaObiektu('deckMap', teksturaZastepcza(128, 128, 128, 255, THREE.SRGBColorSpace), uv());
     o.deckNormalNode = teksturaObiektu('deckNormalMap', teksturaZastepcza(128, 128, 255, 255, THREE.NoColorSpace), uv());
   }
   let mat = createShipMaterial(o);
-  if (skin) mat = makeHullSkinMaterial(mat);
+  if (skin) mat = makeHullSkinMaterial(mat, { wounds });
   b = gameMaterial(mat);
   _sharedBases.set(key, b);
   return b;
 }
 // Klon materiału na wspólnych węzłach. userData bazy (węzły uniformów) wspólne — Material.copy robi z userData kopię
 // przez JSON (węzły się nie serializują).
-function sharedModelMaterial(palette, skin, deck = null, deckN = null) {
+function sharedModelMaterial(palette, skin, deck = null, deckN = null, wounds = false) {
   const palIndex = SHARED_PALETTES.indexOf(palette || null);
   if (palIndex < 0) return null;
-  const base = _sharedBase(!!deck, skin);
+  const base = _sharedBase(!!deck, skin, wounds);
   const ud = base.userData;
   base.userData = {};
   const mat = base.clone();
@@ -369,8 +375,12 @@ function modelAssets(id) {
     || gameMaterial(createShipMaterial({ palette: m.hull.palette || null, shade: true, ..._shadeLook, name: `okręt 3D ${id}` }));
   m.skinMaterial = sharedModelMaterial(m.hull.palette, true)
     || gameMaterial(makeHullSkinMaterial(createShipMaterial({ palette: m.hull.palette || null, shade: true, ..._shadeLook, name: `okręt 3D ${id} (skóra)` })));
+  // skóra okrętu z ranami (zabite komórki): rana-kula, krok D — graf osobny, okręt bez ran nie płaci
+  m.skinMaterialW = sharedModelMaterial(m.hull.palette, true, null, null, true)
+    || gameMaterial(makeHullSkinMaterial(createShipMaterial({ palette: m.hull.palette || null, shade: true, ..._shadeLook, name: `okręt 3D ${id} (skóra z ranami)` }), { wounds: true }));
   attachHeight(m.material, m);
   attachHeight(m.skinMaterial, m);
+  attachHeight(m.skinMaterialW, m);
   m.ready = true;
   // Model z Blendera nie ma pokładu ze sprite'a (barwy z palety materiałów pliku) — graf bez pokładu od razu.
   if (spec.sprite && RenderWorld.isBrowser && m.hull.source !== 'glb') {
@@ -382,20 +392,23 @@ function modelAssets(id) {
         || gameMaterial(createShipMaterial({ deckMap: deck, deckNormalMap: deckN, palette: m.hull.palette || null, shade: true, ..._shadeLook, name: `okręt 3D ${id} (pokład)` }));
       const skin = sharedModelMaterial(m.hull.palette, true, deck, deckN)
         || gameMaterial(makeHullSkinMaterial(createShipMaterial({ deckMap: deck, deckNormalMap: deckN, palette: m.hull.palette || null, shade: true, ..._shadeLook, name: `okręt 3D ${id} (pokład, skóra)` })));
+      const skinW = sharedModelMaterial(m.hull.palette, true, deck, deckN, true)
+        || gameMaterial(makeHullSkinMaterial(createShipMaterial({ deckMap: deck, deckNormalMap: deckN, palette: m.hull.palette || null, shade: true, ..._shadeLook, name: `okręt 3D ${id} (pokład, skóra z ranami)` }), { wounds: true }));
       // Materiały z pokładem podmieniane dopiero po kompilacji w tle — bez przestoju klatki.
       const swap = () => {
         m.material = mat;
         m.skinMaterial = skin;
+        m.skinMaterialW = skinW;
         for (const inst of _instances.values()) {
           if (inst.modelId !== id) continue;
           if (inst.hullMesh) inst.hullMesh.material = mat;
-          if (inst.skinMesh) inst.skinMesh.material = skin;
+          if (inst.skinMesh) inst.skinMesh.material = inst.skinWounds ? skinW : skin;
         }
       };
       const w = Core3D.warmup;
       if (!w?.now) { swap(); return; }
       // z góry i w kamerach 3D (perspektywa = inny pipeline) — modele rysują też kamery 3D
-      const holders = () => [_warmHolder(m.geometry, mat, true), _warmHolder(skinWarmGeometry(), skin, true)];
+      const holders = () => [_warmHolder(m.geometry, mat, true), _warmHolder(skinWarmGeometry(), skin, true), _warmHolder(skinWarmGeometry(), skinW, true)];
       Promise.all([w.now(holders(), { layer: 0 }), w.now(holders(), { layer: 0, ortho: false })]).then(swap, swap);
     }).catch((err) => console.warn('[ships3D]', err.message));
   }
@@ -414,9 +427,13 @@ function paintMaterials(m, paint) {
   let v = m.paints.get(paint);
   if (!v) {
     const pal = SHIP_GLB_PALETTES[paint] || m.hull.palette;
-    v = { material: sharedModelMaterial(pal, false) || m.material, skinMaterial: sharedModelMaterial(pal, true) || m.skinMaterial };
+    v = {
+      material: sharedModelMaterial(pal, false) || m.material, skinMaterial: sharedModelMaterial(pal, true) || m.skinMaterial,
+      skinMaterialW: sharedModelMaterial(pal, true, null, null, true) || m.skinMaterialW
+    };
     attachHeight(v.material, m);
     attachHeight(v.skinMaterial, m);
+    attachHeight(v.skinMaterialW, m);
     m.paints.set(paint, v);
   }
   return v;
@@ -492,6 +509,28 @@ function addFullGeometry(m) {
   }
 }
 function _shipGlbSearchEarly() { try { return RenderWorld.pageSearch || ''; } catch (e) { return ''; } }
+// WARIANTY KOSZTU ZBLIŻENIA (2026-12-08, opcje grafiki do oceny użytkownika — graphicsQuality.js `shipFullPx`,
+// `selfShadow`; domyślnie obraz jak dotąd): (B) pełna geometria z bliska dopiero od `_fullFromPx` px BUFORA długości
+// okrętu (0 — od progu LOD0 ustawienia, jak dotąd; niżej plik LOD0), (D) cień własny okrętu dłuższego na ekranie niż
+// `SELF_SHADOW_CHEAP_PX` px bufora z `_selfCheapSteps` próbkami promienia zamiast 20 (0 — wszystkie; uniform per obiekt
+// w hullSelfShadowNode — ten sam pipeline, bez rozgrzewki).
+export const SHIP_FULL_FROM_PX = Object.freeze({ std: 0, late: 1875 });
+export const SELF_SHADOW_CHEAP_PX = 1000;
+export const SELF_SHADOW_STEPS = Object.freeze({ full: 0, cheap: HULL_SELF_SHADOW.cheapSteps });
+let _fullFromPx = 0;
+let _selfCheapSteps = 0;
+/** Warianty zbliżenia z opcji grafiki: { fullPx: 'std' | 'late' | liczba px, selfShadow: 'full' | 'cheap' | liczba próbek }. */
+export function setShipCloseVariants(o = {}) {
+  if ('fullPx' in o) {
+    const v = o.fullPx in SHIP_FULL_FROM_PX ? SHIP_FULL_FROM_PX[o.fullPx] : Number(o.fullPx);
+    _fullFromPx = Number.isFinite(v) && v > 0 ? v : 0;
+  }
+  if ('selfShadow' in o) {
+    const v = o.selfShadow in SELF_SHADOW_STEPS ? SELF_SHADOW_STEPS[o.selfShadow] : Number(o.selfShadow);
+    _selfCheapSteps = Number.isFinite(v) && v >= 1 ? Math.round(v) : 0;
+  }
+  return { fullFromPx: _fullFromPx, selfCheapSteps: _selfCheapSteps };
+}
 /** Poziom szczegółów modeli z Blendera: null — wg ekranu, 0 / 1 / 2 — wymuszony (A/B, harness). */
 export function setShipGlbLodMode(mode) {
   _lodForce = mode === 0 || mode === 1 || mode === 2 ? mode : null;
@@ -515,11 +554,21 @@ let _skinClock = () => (typeof performance !== 'undefined' ? performance.now() :
 export function setSkinBuildClock(fn) { if (typeof fn === 'function') _skinClock = fn; }
 const SKIN_ATTRS = Object.freeze([['position', 3], ['normal', 3], ['uv', 2], ['aMat', 1], ['aLat', 3], ['aOwn', 3], ['aShade', 2]]);
 
-/** Skóra poziomu `lod` (gotowa albo null); brak — praca w kolejce. */
-function skinLod(m, hull, lod) {
+/**
+ * Skóra poziomu `lod` (gotowa albo null); brak — praca w kolejce. `urgent` — praca na początek kolejki (wrak i odłam bez
+ * żadnej gotowej skóry: do jej zbudowania okręt nie ma obrazu — zamiast pełnej sztywnej bryły).
+ */
+function skinLod(m, hull, lod, urgent = false) {
   const key = `${lod}|${skinKey(hull)}`;
   let e = m.skinGeo.get(key);
-  if (e) return e.geo ? e : null;
+  if (e) {
+    if (!e.geo && urgent && e.job && _skinJobs[0] !== e) {
+      const i = _skinJobs.indexOf(e);
+      if (i > 0) { _skinJobs.splice(i, 1); _skinJobs.unshift(e); }
+    }
+    if (urgent && !e.geo) e.urgent = true;
+    return e.geo ? e : null;
+  }
   const structure = HullBodies.structureFor(hull.image, hull.scale);
   if (!structure) return null;
   const lat = hullSkinLattice(structure, hull.anchorDX, hull.anchorDY);
@@ -535,7 +584,7 @@ function skinLod(m, hull, lod) {
     }
   };
   m.skinGeo.set(key, e);
-  _skinJobs.push(e);
+  if (urgent) { e.urgent = true; _skinJobs.unshift(e); } else _skinJobs.push(e);
   return null;
 }
 
@@ -580,6 +629,8 @@ export function pumpSkinJobs(budgetMs = SKIN_BUILD_BUDGET_MS) {
   const t0 = _skinClock();
   while (_skinJobs.length && (steps === 0 || _skinClock() - t0 < budgetMs)) {
     const e = _skinJobs[0];
+    // A/B harnessu (`setShipWoundLook({ skinBusy: true })`): kolejka zajęta innymi okrętami — idą tylko zadania pilne
+    if (_woundLook.skinBusy && !e.urgent) break;
     const s0 = _skinClock();
     const done = skinJobStep(e);
     const dt = _skinClock() - s0;
@@ -895,7 +946,7 @@ function createInstance(entity) {
   const inst = {
     entity, modelId: null, assets: null, root, modelGroup,
     hullMesh: null, skinMesh: null, skinKey: null, lightMesh: null, slab: new THREE.Vector4(),
-    turrets: new Map(), frame: 0, lod: -1,
+    turrets: new Map(), frame: 0, lod: -1, selfSteps: 0,
     // kanały zasilania okrętu dla materiału modelu (syncEntityPower): ciemność kanałów, zera = praca
     pwrA: new THREE.Vector4(0, 0, 0, 0), pwrB: new THREE.Vector4(0, 0, 0, 0), pwrBattle: -1, pwrAt: 0, pwrNav: true, pwrFlood: true,
     // żar wnętrz dysz (syncEngineGlow): v = 1 − żar
@@ -950,6 +1001,10 @@ function disposeInstance(inst) {
 function syncSkin(inst, hull) {
   const m = inst.assets;
   let sg = null;
+  // Wrak i odłam NIGDY nie rysują sztywnej bryły (pełny model bez ran — „wrak wraca do całego okrętu”, każdy odłam jako cały
+  // okręt): bez skóry (budowa, brak miejsca w polu skóry, model bez kratownicy) — −1, kadłub tej części nie rysuje się wcale.
+  const frag = hull.isFragment || inst.entity?.isWreck === true;
+  const none = frag && !_woundLook.rigidBuild ? -1 : false;
   if (m.lodGeo) {
     if (_glbSkinOff) return false;
     const want = inst.slot >= 0 && m.lodGeo[inst.slot] ? inst.slot : (inst.lod >= 0 ? inst.lod : 1);
@@ -959,12 +1014,30 @@ function syncSkin(inst, hull) {
       const e = m.skinGeo.get(`${k}|${skinKey(hull)}`);
       if (e?.geo) sg = e;
     }
-    if (!sg) return false;
+    if (!sg) {
+      // RANNY KADŁUB BEZ GOTOWEJ SKÓRY (2026-12-09, zgłoszenie z gry: „martwy statek przywraca pełny model”, „taran
+      // zduplikował frachtowiec”): skóra FFD buduje się porcjami w kolejce (`pumpSkinJobs`, poziomy po kolei — okręt świeżo
+      // w kadrze, po awansie z ruchu albo po zmianie poziomu czeka dziesiątki klatek), a do tej pory egzemplarz rysował
+      // SZTYWNĄ bryłę — pełny model bez ran: tarany i wraki wyglądały na całe, a każdy odłam wraku (ten sam klucz skóry co
+      // ród) był całym okrętem. Kadłub z ranami (odłam, wrak, mniej węzłów niż najwięcej widziane) dostaje PILNIE najtańszy
+      // poziom (LOD2 — klatka, dwie), odłam i wrak do tej pory bez obrazu kadłuba, żywy okręt — sztywną bryłą jak dawniej.
+      // Dawny obraz (A/B harnessu): `setShipWoundLook({ rigidBuild: true })`.
+      // ranny = mniej węzłów niż komórek pierwotnej konstrukcji (kratownica zamówionej skóry — znana od zamówienia, także
+      // dla okrętu, który wchodzi w kadr już ranny) albo niż najwięcej widziane w tym egzemplarzu
+      const nodes = hull.body.activeNodes;
+      if (!(inst.maxNodes >= nodes)) inst.maxNodes = nodes;
+      const req = m.skinGeo.get(`${want}|${skinKey(hull)}`);
+      const occN = req?.lat?.occ ? latticeOccCount(req.lat) : 0;
+      if (!_woundLook.rigidBuild && (frag || nodes < inst.maxNodes || nodes < occN)) {
+        sg = skinLod(m, hull, SHIP_GLB_LODS - 1, true);
+        if (!sg) return none;
+      } else return false;
+    }
   }
   const key = sg ? sg.key : skinKey(hull);
   if (!inst.skinMesh || inst.skinKey !== key) {
     if (!sg) sg = skinGeometry(m, hull);
-    if (!sg) return false;
+    if (!sg) return none;
     if (inst.skinMesh) inst.root.remove(inst.skinMesh);
     const mesh = new THREE.Mesh(sg.geo, paintMaterials(inst.assets, inst.paint || 'tn').skinMaterial);
     mesh.name = 'kadłub 3D (skóra belek)';
@@ -991,8 +1064,17 @@ function syncSkin(inst, hull) {
     st = ensureHullSkinSlot(hull, inst.skinMesh.userData.lat.occ);
     body.__skin3D = st;
   }
-  if (!st) { inst.skinMesh.visible = false; return false; }
-  writeHullSkinField(hull);
+  if (!st) { inst.skinMesh.visible = false; return none; }
+  // rana od broni jako kula: martwe komórki w ranie dostają zakres wysokości (woundOf — null bez mapy wysokości modelu)
+  writeHullSkinField(hull, woundOf(inst, hull));
+  // WARIANT SKÓRY NA OKRĘT (2026-12-09): okręt bez zabitych komórek rysuje dawny graf (koszt jak przed wnętrzem ran),
+  // okręt z ranami (odłam, wrak, zabite komórki) — graf z raną-kulą i krokiem D. Ten sam układ atrybutów, oba rozgrzane.
+  const lat = inst.skinMesh.userData.lat;
+  const wounds = !!(lat && (hull.isFragment || body.activeNodes < latticeOccCount(lat)));
+  inst.skinWounds = wounds;
+  const pm = paintMaterials(inst.assets, inst.paint || 'tn');
+  const want = wounds && pm.skinMaterialW ? pm.skinMaterialW : pm.skinMaterial;
+  if (inst.skinMesh.material !== want) inst.skinMesh.material = want;
   inst.skinMesh.userData.skin3D = st;
   // Mapa ran rodu (ten slot i uv co skóra sprite'a): bind co klatkę — widoczność dla LRU i stygnięcia w kadrze.
   const du = inst.dmgU || (inst.dmgU = {
@@ -1130,6 +1212,294 @@ function syncCutWalls(inst, hull, show) {
 }
 
 // ---------------------------------------------------------------------------
+// WNĘTRZE RAN (2026-12-08; zgłoszenie użytkownika z widoku z boku: „obrażenia od broni od boku … prostokąt na statku,
+// a powinno być koło”, „przecinając statek w pół ukazują się takie »podłogi« nastackowane na sobie … efekt wydmuszki”).
+// Opcja grafiki „Wnętrze ran” (`setShipWoundLook`): 'off' — dawny wygląd (ścianki przekroju tylko w kamerach 3D),
+// 'dark' — tylne ściany poszycia ciemnym materiałem wnętrza (przez dziurę osmalona komora, nie kosmos i pusta skorupa)
+// i ściany przekroju po konturze pola komórek w ciemnej blasze, 'section' (domyślnie) — to samo, a ściany cieniowane
+// z wypieczonego wnętrza modelu (pancerz, kratownica, systemy, świecenie; model bez pliku — jak 'dark'). Opcja „Rany od
+// broni”: 'sphere' (domyślnie) — rana od broni jako kula (hullWoundHeights.js: martwa komórka znika tylko w zakresie
+// wysokości rany), 'column' — dawny słup. Koszt tylko okrętów z zabitymi komórkami (wnętrze i ściany — tylko wtedy),
+// przebudowa ścian tylko przy zmianie kadłuba (rewizja, ciało, wersja ran, tryb), w klatce bez alokacji.
+// ---------------------------------------------------------------------------
+export const SHIP_WOUND_INTERIOR = Object.freeze(['section', 'dark', 'off']);
+/** Zapas warstwy głębi (ułamek wysokości modelu nad i pod nim) przy włączonej głębi zgniotu (krok D). */
+export const DEFORM_SLAB_MARGIN = 0.3;
+export const SHIP_WEAPON_WOUND = Object.freeze(['sphere', 'column']);
+const _woundLook = { interior: 'section', wound: 'sphere', depth: true, ver: 0, rigidBuild: false, skinBusy: false };
+/** Wygląd ran modeli z opcji grafiki: { interior: 'section' | 'dark' | 'off', wound: 'sphere' | 'column' }. */
+export function setShipWoundLook(o = {}) {
+  if (o.interior !== undefined && SHIP_WOUND_INTERIOR.includes(o.interior) && o.interior !== _woundLook.interior) {
+    _woundLook.interior = o.interior;
+    _woundLook.ver++;
+  }
+  if (o.wound !== undefined && SHIP_WEAPON_WOUND.includes(o.wound)) HullWoundHeights.setMode(o.wound);
+  // tylko A/B harnessu: false — kula w połowie wysokości także w głębi kadłuba (bez krateru od pokładu)
+  if (o.bowl !== undefined) HullWoundHeights.setBowl(o.bowl);
+  // tylko A/B harnessu: true — ranny kadłub bez gotowej skóry rysuje sztywną bryłę (dawny obraz, pełny model)
+  if (o.rigidBuild !== undefined) _woundLook.rigidBuild = !!o.rigidBuild;
+  // tylko A/B harnessu: true — kolejka skór „zajęta” (idą tylko zadania pilne; warunki bitwy z wieloma okrętami)
+  if (o.skinBusy !== undefined) _woundLook.skinBusy = !!o.skinBusy;
+  // krok D „Próba: głębia zgniotu”: 'on' | 'off' (zmiana — ponowny zapis pól skóry: siła płatków w martwych komórkach)
+  if (o.depth !== undefined) {
+    const on = o.depth === true || o.depth === 'on';
+    if (on !== _woundLook.depth) { _woundLook.depth = on; _woundLook.ver++; HullWoundHeights.touch(); }
+  }
+  return shipWoundLook();
+}
+export function shipWoundLook() { return { interior: _woundLook.interior, wound: HullWoundHeights.mode(), depth: _woundLook.depth ? 'on' : 'off' }; }
+
+// Odsunięcie głębi tylnych ścian (applyModelSlabDepth `bias`): ~2 j. modelu Bellatora w warstwie 5 j. / 201 j. wysokości.
+// Wnętrze rysuje się z NAJNIŻSZEGO poziomu skóry (LOD2, 2026-12-09: z pełnej geometrii drugi rysunek kosztował z bliska
+// +0,65 ms na jednym rannym Bellatorze przy 1600 × 900 — wierzchołki skóry FFD liczone drugi raz), więc jego tylne ściany
+// odbiegają od przednich o błąd uproszczenia poziomu: odsunięcie ~12 j. modelu (warstwa: wysokość modelu z zapasem
+// głębi zgniotu to ~8 j. warstwy). Przez dziurę widać przeciwległą burtę — dziesiątki j. dalej.
+export const INTERIOR_DEPTH_BIAS = Object.freeze({ slab: 0.2, real: 8 });
+/** Poziom szczegółów skóry, z którego rysuje się wnętrze ran (modele z poziomami; dawne modele — skóra egzemplarza). */
+export const INTERIOR_SKIN_LOD = 2;
+let _interiorMat = null;
+function interiorMaterial() {
+  if (_interiorMat) return _interiorMat;
+  // oświetlenie awaryjne wnętrz przy zasilaniu: 1 − ciemność kanału reaktora (userData.pwrA siatki — jak kadłub)
+  const m = makeHullInteriorMaterial({ power: float(1).sub(powerNodes().a.x) });
+  applyModelSlabDepth(m, null, INTERIOR_DEPTH_BIAS);
+  _interiorMat = m;
+  return m;
+}
+// Klon wnętrza na model: mapa zawierania pełnego modelu (pokład / dno z rzutu z góry) w `material.uniforms.hullBox` —
+// tylna ściana skorupy uproszczonej rysuje się tylko w objętości pełnego modelu (wnętrze widać wyłącznie przez dziurę).
+function interiorMaterialFor(m) {
+  if (m.interiorMat) return m.interiorMat;
+  const base = interiorMaterial();
+  const ud = base.userData;
+  base.userData = {};
+  const mat = base.clone();
+  base.userData = ud;
+  mat.userData = ud;
+  for (const k of Object.keys(base)) {
+    const v = base[k];
+    if (mat[k] !== v && (typeof v === 'function' || (v && v.isNode === true))) mat[k] = v;
+  }
+  if (!m.contain) m.contain = hullContainTexture(m.hull?.heightMap || null);
+  mat.uniforms = { hullBox: { value: m.contain.texture } };
+  m.interiorMat = mat;
+  return mat;
+}
+let _sectionBase = null;
+function sectionBase() {
+  if (!_sectionBase) _sectionBase = gameMaterial(makeHullSectionMaterial({ power: float(1).sub(powerNodes().a.x) }), { self: false });
+  return _sectionBase;
+}
+// Materiał ścian przekroju modelu: lekki klon wspólnego grafu z teksturą wnętrza modelu w `material.uniforms.interiorVol`
+// (ten sam pipeline dla wszystkich modeli; bez pliku — tekstura zastępcza, `userData.vol.on` = 0).
+function sectionMaterialFor(m) {
+  if (m.sectionMat) {
+    // plik wnętrza doszedł po utworzeniu materiału (worker przed `prepare`) — tekstura od teraz
+    const u = m.sectionMat.uniforms.interiorVol;
+    if (!u.value) u.value = shipInteriorTexture(m.id);
+    return m.sectionMat;
+  }
+  const base = sectionBase();
+  const ud = base.userData;
+  base.userData = {};
+  const mat = base.clone();
+  base.userData = ud;
+  mat.userData = ud;
+  for (const k of Object.keys(base)) {
+    const v = base[k];
+    if (mat[k] !== v && (typeof v === 'function' || (v && v.isNode === true))) mat[k] = v;
+  }
+  if (base.gridLights === true) mat.gridLights = true;
+  mat.uniforms = { interiorVol: { value: shipInteriorTexture(m.id) } };
+  applyShipEnv(mat);
+  m.sectionMat = mat;
+  return mat;
+}
+// Geometria ścian: bufory rosną przy przebudowie (nowa geometria przy wzroście pojemności, jak dawne ścianki).
+function sectionGeometry(cap) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(cap * 3), 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(cap * 3), 3));
+  g.setAttribute('aLat', new THREE.BufferAttribute(new Float32Array(cap * 3), 3));
+  g.setAttribute('aCut', new THREE.BufferAttribute(new Float32Array(cap * 4), 4));
+  g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e7);
+  return g;
+}
+
+/** Liczba komórek pierwotnej konstrukcji kratownicy (raz na kratownicę). */
+function latticeOccCount(lat) {
+  if (lat.occN === undefined) { let n = 0; for (let i = 0; i < lat.occ.length; i++) n += lat.occ[i]; lat.occN = n; }
+  return lat.occN;
+}
+
+// Rana-kula w zapisie pola skóry (writeHullSkinField `wound`): zakres wysokości martwej komórki z rejestru ran rodu
+// i wysokości modelu nad komórką (mapa wysokości z rzutu z góry, j. modelu × skala).
+const _wr = new Float64Array(2);
+// WYSOKOŚĆ KADŁUBA W KOMÓRCE (poprawka 2026-12-09): środek komórki brzegowej często leży poza obrysem modelu z góry
+// (Bellator: 79 z 892 komórek — mapa wysokości daje tam NaN), a rejestr dostawał „brak wysokości” → cała wysokość, czyli
+// prostokąt przy trafieniu w burtę. Próbka 3 × 3 w promieniu `r` [j. modelu]: najwyższy pokład i najniższe dno.
+const _hp = new Float64Array(2);
+export function probeHullHeights(mh, mx, my, r, out = _hp) {
+  let top = -Infinity, bot = Infinity;
+  for (let k = 0; k < 9; k++) {
+    const x = mx + ((k % 3) - 1) * r, y = my + (((k / 3) | 0) - 1) * r;
+    const t = mh.heightAt(x, y), b = mh.bottomAt(x, y);
+    if (Number.isFinite(t) && t > top) top = t;
+    if (Number.isFinite(b) && b < bot) bot = b;
+  }
+  out[0] = bot; out[1] = top;
+  return top - bot > 0;
+}
+/** Czy punkt (mx, my) modelu leży przy brzegu obrysu: któryś z 8 punktów w odległości `d` poza modelem (burta). */
+export function hullEdgeAt(mh, mx, my, d) {
+  for (let k = 0; k < 8; k++) {
+    const a = k * (Math.PI / 4);
+    const x = mx + Math.cos(a) * d, y = my + Math.sin(a) * d;
+    const t = mh.heightAt(x, y), b = mh.bottomAt(x, y);
+    if (!(Number.isFinite(t) && Number.isFinite(b) && t - b > 1)) return true;
+  }
+  return false;
+}
+function woundOf(inst, hull) {
+  const mh = inst.assets?.hull;
+  if (!mh?.heightAt || !mh?.bottomAt) return null;
+  let w = inst.wound;
+  if (!w) {
+    w = inst.wound = { ver: 0, key: 0, cs: 15, ax: 0, ay: 0, k: 1, mh: null, at: null, petal: null };
+    // krok D: siła płatków brzegu z rodzaju zdarzenia (broń / zgniot / rzaz) — w stanie martwej komórki pola skóry
+    w.petal = (ix, iy) => (_woundLook.depth ? HullWoundHeights.petalAt(w.key, ix, iy) : 0);
+    w.at = (ix, iy, out) => {
+      if (!HullWoundHeights.has(w.key)) return false;
+      const mx = ((ix + 0.5) * w.cs - w.ax) / w.k, my = ((iy + 0.5) * w.cs - w.ay) / w.k;
+      if (!probeHullHeights(w.mh, mx, my, 0.45 * w.cs / w.k, _hp)) return false;
+      const zb = _hp[0] * w.k, zt = _hp[1] * w.k;
+      if (!(zt - zb > 1)) return false;
+      return HullWoundHeights.rangeAt(w.key, ix, iy, zb, zt, w.cs, out, hullEdgeAt(w.mh, mx, my, 1.5 * w.cs / w.k));
+    };
+  }
+  w.key = hull.dmgKey; w.cs = hull.body.cellSize; w.ax = hull.anchorDX; w.ay = hull.anchorDY; w.k = hull.scale || 1; w.mh = mh;
+  w.ver = HullWoundHeights.version(hull.dmgKey);
+  return w;
+}
+
+function hideWoundInterior(inst) {
+  const wi = inst.woundIn;
+  if (!wi) return;
+  if (wi.interior && wi.interior.visible) wi.interior.visible = false;
+  if (wi.mesh && wi.mesh.visible) wi.mesh.visible = false;
+}
+
+function syncWoundInterior(inst, hull, show) {
+  if (!show || !inst.skinMesh || !inst.skinMesh.visible) { hideWoundInterior(inst); return; }
+  const body = hull.body;
+  const sud = inst.skinMesh.userData;
+  const lat = sud.lat;
+  const mh = inst.assets.hull;
+  if (!lat || !mh?.heightAt || !mh?.bottomAt) { hideWoundInterior(inst); return; }
+  // koszt tylko okrętu z ranami: odłam / wrak (część kadłuba) albo żywy okręt z zabitymi komórkami
+  const holes = hull.isFragment || body.activeNodes < latticeOccCount(lat);
+  if (!holes) { hideWoundInterior(inst); return; }
+  let wi = inst.woundIn;
+  if (!wi) {
+    wi = inst.woundIn = {
+      interior: null, mesh: null, geo: null, buf: createCutWallBuffers(512), cap: 0, count: 0, alive: null, range: null,
+      // podpis przebudowy (liczby — bez napisu w klatce): ciało, rewizja, strona węzłów, żywe węzły, rany, tryb, kratownica
+      body: null, rev: -1, act: -1, wver: -1, look: -1, lat: null, volSet: null, hAt: null, bAt: null, mh: null, hr: 1,
+      vol: { on: false, o: new THREE.Vector3(), inv: new THREE.Vector3(1, 1, 1), k: 1 }
+    };
+  }
+  // tylne ściany poszycia: ta sama geometria i userData co skóra (pole, mapa ran, warstwa, zasilanie)
+  if (!wi.interior) {
+    const im = new THREE.Mesh(inst.skinMesh.geometry, interiorMaterialFor(inst.assets));
+    im.name = 'wnętrze ran okrętu 3D';
+    im.frustumCulled = false;
+    im.layers.set(0);
+    inst.root.add(im);
+    wi.interior = im;
+  }
+  // geometria wnętrza: skóra najniższego poziomu (budowana w kolejce jak każda; do czasu — poziom 1, potem skóra egzemplarza)
+  let ig = inst.skinMesh.geometry;
+  const am = inst.assets;
+  if (am.lodGeo) {
+    const sg2 = skinLod(am, hull, INTERIOR_SKIN_LOD);
+    const sg1 = sg2 ? null : am.skinGeo.get(`1|${skinKey(hull)}`);
+    if (sg2?.geo) ig = sg2.geo; else if (sg1?.geo) ig = sg1.geo;
+  }
+  if (wi.interior.geometry !== ig) wi.interior.geometry = ig;
+  const imat = interiorMaterialFor(am);
+  if (wi.interior.material !== imat) wi.interior.material = imat;
+  sud.boxRect = am.contain.rect;
+  sud.boxK = hull.scale || 1;
+  wi.interior.userData = sud;
+  wi.interior.visible = true;
+  // ściany przekroju: przebudowa przy zmianie kadłuba, ran albo trybu
+  const wver = HullWoundHeights.version(hull.dmgKey);
+  // geometria ścian zależy tylko od ZBIORU żywych węzłów i ran (położenia węzłów — FFD w shaderze, jak skóra)
+  // (rewizja kadłuba rośnie też przy samym ruchu węzłów — liczba żywych węzłów i wpisów magazynu wystarcza)
+  if (wi.body !== body || wi.rev !== body.nodeStore.count || wi.act !== body.activeNodes || wi.wver !== wver
+      || wi.look !== _woundLook.ver || wi.lat !== lat) {
+    wi.body = body; wi.rev = body.nodeStore.count; wi.act = body.activeNodes; wi.wver = wver;
+    wi.look = _woundLook.ver; wi.lat = lat;
+    const d = body.dims, st = body.nodeStore, W = d.x, H = d.y;
+    if (lat.dims.x !== W || lat.dims.y !== H) { if (wi.mesh) wi.mesh.visible = false; return; }
+    if (!wi.alive || wi.alive.length !== W * H) { wi.alive = new Int32Array(W * H); wi.range = new Float32Array(W * H * 2); }
+    const alive = wi.alive, range = wi.range;
+    alive.fill(-1);
+    range.fill(NaN);
+    const wd = woundOf(inst, hull);
+    const anyWound = wd && HullWoundHeights.has(hull.dmgKey);
+    for (let i = 0; i < st.count; i++) {
+      if (st.iz[i] !== 0) continue;
+      const c = st.ix[i] + st.iy[i] * W;
+      if (st.active[i]) { alive[c] = i; continue; }
+      // martwy wpis magazynu (krater na żywym okręcie) — rana-kula ma swój zakres wysokości
+      if (anyWound && wd.at(st.ix[i], st.iy[i], _wr)) { range[c * 2] = _wr[0]; range[c * 2 + 1] = _wr[1]; }
+    }
+    const b = wi.buf;
+    // wysokości przy brzegu kadłuba z próbki 3 × 3 (punkt konturu bywa poza obrysem modelu z góry — bez tego szczeliny)
+    if (!wi.hAt) {
+      wi.hAt = (mx, my) => (probeHullHeights(wi.mh, mx, my, wi.hr, _hp) ? _hp[1] : NaN);
+      wi.bAt = (mx, my) => (probeHullHeights(wi.mh, mx, my, wi.hr, _hp) ? _hp[0] : NaN);
+    }
+    wi.mh = mh;
+    wi.hr = 0.3 * body.cellSize / (hull.scale || 1);
+    buildCutWalls({
+      W, H, occ: lat.occ, alive, range: anyWound ? range : null, cs: body.cellSize, ax: hull.anchorDX, ay: hull.anchorDY,
+      k: hull.scale || 1, heightAt: wi.hAt, bottomAt: wi.bAt, exactTop: mh.heightAt, exactBot: mh.bottomAt
+    }, b);
+    if (b.count > wi.cap || !wi.mesh) {
+      wi.cap = Math.max(b.cap, 64);
+      if (wi.mesh) { inst.root.remove(wi.mesh); wi.geo?.dispose(); }
+      wi.geo = sectionGeometry(wi.cap);
+      wi.mesh = new THREE.Mesh(wi.geo, sectionMaterialFor(inst.assets));
+      wi.mesh.name = 'przekrój ran okrętu 3D';
+      wi.mesh.frustumCulled = false;
+      wi.mesh.receiveShadow = true;
+      wi.mesh.layers.set(0);
+      inst.root.add(wi.mesh);
+    }
+    const g = wi.geo;
+    g.attributes.position.array.set(b.position.subarray(0, b.count * 3));
+    g.attributes.normal.array.set(b.normal.subarray(0, b.count * 3));
+    g.attributes.aLat.array.set(b.aLat.subarray(0, b.count * 3));
+    g.attributes.aCut.array.set(b.aCut.subarray(0, b.count * 4));
+    for (const name of ['position', 'normal', 'aLat', 'aCut']) g.attributes[name].needsUpdate = true;
+    g.setDrawRange(0, b.count);
+    wi.count = b.count;
+  }
+  if (!wi.mesh) return;
+  // przekrój z wnętrza modelu (wariant 'section' i plik wnętrza) albo ciemna blacha
+  const vol = shipInteriorVolume(inst.modelId);
+  wi.vol.on = _woundLook.interior === 'section' && !!vol;
+  if (vol && wi.volSet !== inst.modelId) { interiorVolumeRect(vol, wi.vol); wi.volSet = inst.modelId; }
+  wi.vol.k = hull.scale || 1;
+  if (wi.mesh.material !== sectionMaterialFor(inst.assets)) wi.mesh.material = sectionMaterialFor(inst.assets);
+  sud.vol = wi.vol;
+  wi.mesh.userData = sud;
+  wi.mesh.visible = wi.count > 0;
+}
+
+// ---------------------------------------------------------------------------
 // Klatka
 // ---------------------------------------------------------------------------
 let _frame = 0;
@@ -1246,7 +1616,8 @@ export function syncShipModels3D(p) {
       const nRecs = recs ? recs.length : 0;
       e.__model3D = !!id;
       if (!id && nRecs === 0) continue;
-      if (p.inView && !p.inView(e)) continue;
+      // drugi argument: egzemplarz był w kadrze w poprzedniej klatce (histereza zapasu kadru — worker, shipModelInView)
+      if (p.inView && !p.inView(e, _instances.get(e)?.frame === _frame - 1)) continue;
       let inst = _instances.get(e);
       if (!inst) inst = createInstance(e);
       inst.frame = _frame;
@@ -1280,23 +1651,49 @@ export function syncShipModels3D(p) {
         if (am.lodGeo) {
           const zpx = p.zoomAt ? p.zoomAt(ex, ey) : (Number(p.zoom) || 1);
           const Q = shipGlbQuality(shipGeometryQuality());
-          const lod = shipGlbLodFor(inst.lod, am.lenModel * k * zpx, _lodForce, Q);
-          // z bliska przy geometrii „Wysokiej” — pełna geometria (gdy plik już doszedł)
-          const slot = lod === 0 && Q.full && am.lodGeo[FULL_SLOT] ? FULL_SLOT : lod;
+          const pxLen = am.lenModel * k * zpx;
+          const lod = shipGlbLodFor(inst.lod, pxLen, _lodForce, Q);
+          // długość okrętu w px BUFORA (skala renderu z opcji i rozdzielczości dynamicznej) — progi wariantów zbliżenia
+          const bufLen = pxLen * (Core3D.pxScale || 1);
+          // z bliska przy geometrii „Wysokiej” — pełna geometria (gdy plik już doszedł); wariant `shipFullPx`: dopiero od
+          // `_fullFromPx` px bufora (niżej LOD0), histereza jak poziomów
+          let slot = lod;
+          if (lod === 0 && Q.full && am.lodGeo[FULL_SLOT]) {
+            if (!(_fullFromPx > 0) || _lodForce === 0) slot = FULL_SLOT;
+            else if (bufLen >= (inst.slot === FULL_SLOT ? _fullFromPx * (1 - Q.hysteresis) : _fullFromPx)) slot = FULL_SLOT;
+          }
+          // wariant `selfShadow`: mniej próbek cienia własnego okrętu dużego na ekranie (0 — liczba domyślna)
+          inst.selfSteps = _selfCheapSteps > 0 && bufLen >= SELF_SHADOW_CHEAP_PX ? _selfCheapSteps : 0;
           inst.lod = lod;
           if (slot !== inst.slot) {
             inst.slot = slot;
             if (inst.hullMesh) inst.hullMesh.geometry = am.lodGeo[slot];
           }
         }
-        setSlab(inst.slab, inst.assets.minZ * k, inst.assets.maxZ * k, slab);
-        const skinned = syncSkin(inst, hull);
-        if (inst.hullMesh) inst.hullMesh.visible = !skinned;
+        // krok D: odgięte płatki i wybrzuszenie wychodzą ponad pokład / pod dno — warstwa głębi z zapasem (tylko z odkształceniem)
+        const zm = _woundLook.depth && am.lodGeo ? DEFORM_SLAB_MARGIN * (inst.assets.maxZ - inst.assets.minZ) * k : 0;
+        setSlab(inst.slab, inst.assets.minZ * k - zm, inst.assets.maxZ * k + zm, slab);
+        const skinState = syncSkin(inst, hull);
+        inst.skinState = skinState; inst.diagHull = hull;
+        // -1 — wrak / odłam, którego skóra jeszcze się buduje: bez obrazu kadłuba (nie pełna sztywna bryła)
+        const skinned = skinState === true;
+        if (inst.hullMesh) inst.hullMesh.visible = skinState === false;
+        if (skinState === -1 && inst.skinMesh) inst.skinMesh.visible = false;
         // cień własny (shipLight3D.tsl.js): pozycja geometrii → układ modelu; najmniejszy poziom szczegółów bez cienia
         const hmOn = !am.lodGeo || inst.lod < 2;
-        if (inst.hullMesh) inst.hullMesh.userData.hmScale = hmOn ? 1 : 0;
-        if (inst.skinMesh) inst.skinMesh.userData.hmScale = hmOn ? 1 / (k || 1) : 0;
-        syncCutWalls(inst, hull, skinned && _cfg.view3D);
+        if (inst.hullMesh) { inst.hullMesh.userData.hmScale = hmOn ? 1 : 0; inst.hullMesh.userData.selfSteps = inst.selfSteps; }
+        if (inst.skinMesh) {
+          inst.skinMesh.userData.hmScale = hmOn ? 1 / (k || 1) : 0; inst.skinMesh.userData.selfSteps = inst.selfSteps;
+          // krok D: głębia zgniotu i ran tylko na skórze z dość gęstą siatką (LOD0 i pełna geometria modeli z Blendera)
+          inst.skinMesh.userData.deform = _woundLook.depth && am.lodGeo && (inst.slot === 0 || inst.slot === FULL_SLOT) ? 1 : 0;
+        }
+        if (_woundLook.interior === 'off') {
+          syncCutWalls(inst, hull, skinned && _cfg.view3D);
+          hideWoundInterior(inst);
+        } else {
+          if (inst.cut?.mesh && inst.cut.mesh.visible) inst.cut.mesh.visible = false;
+          syncWoundInterior(inst, hull, skinned);
+        }
         // stan zasilania okrętu → światła palety modelu (okna mostka, rdzeń, lampy) i kule lamp modelu
         syncEntityPower(inst, e, nowMs);
         syncEngineGlow(inst, e, nowMs);
@@ -1312,6 +1709,7 @@ export function syncShipModels3D(p) {
       } else {
         if (inst.skinMesh) inst.skinMesh.visible = false;
         if (inst.cut?.mesh) inst.cut.mesh.visible = false;
+        hideWoundInterior(inst);
       }
       // Wieże 3D (rekordy partii).
       if (nRecs > 0 && batches) syncTurrets(inst, e, recs, ox, oy, c, s, scx, scy, k, dt, !!id, Number(p.zoom) || 1, p.zoomAt || null);
@@ -1799,6 +2197,7 @@ export function warmupShipModels3D(ids = []) {
       const a = modelAssets(id);
       if (!a?.ready) continue;
       out.push(_warmHolder(a.geometry, a.material, true), _warmHolder(skinWarmGeometry(), a.skinMaterial, true));
+      if (a.skinMaterialW) out.push(_warmHolder(skinWarmGeometry(), a.skinMaterialW, true));
       const lg = lightsGeometry(a);
       if (lg) out.push(_warmHolder(lg, lightMaterial()));
     }
@@ -1808,6 +2207,19 @@ export function warmupShipModels3D(ids = []) {
     cg.setAttribute('normal', new THREE.BufferAttribute(new Float32Array([1, 0, 0, 1, 0, 0, 1, 0, 0]), 3));
     cg.setAttribute('aLat', new THREE.BufferAttribute(new Float32Array(9), 3));
     out.push(_warmHolder(cg, cutMaterial(), true));
+    // wnętrze ran (2026-12-08): tylne ściany poszycia (graf skóry na materiale wnętrza, strona tylna, bez cienia — jak
+    // siatka syncWoundInterior) i ściany przekroju (układ atrybutów sectionGeometry; klony modeli — ten sam pipeline)
+    out.push(_warmHolder(skinWarmGeometry(), interiorMaterial()));
+    for (const id of ids) {
+      const a = modelAssets(id);
+      if (a?.ready) out.push(_warmHolder(skinWarmGeometry(), interiorMaterialFor(a)));
+    }
+    const sg = sectionGeometry(3);
+    out.push(_warmHolder(sg, sectionBase(), true));
+    for (const id of ids) {
+      const a = modelAssets(id);
+      if (a?.ready) out.push(_warmHolder(sg, sectionMaterialFor(a), true));
+    }
   }
   {
     // partia wież: układ atrybutów i stan jak siatki partii (receiveShadow — w kluczu programu three)
@@ -1848,8 +2260,9 @@ try { _shipGlbSearch = RenderWorld.pageSearch || ''; } catch (e) { /* bez adresu
 // `myśliwce 3D` (faza 'after' — po tym czekaniu); `?mysliwceGlb=0` — bryły zastępcze.
 const _glbLoad = Promise.all([
   loadWeaponGlbs(), loadShipGlbs({ enabled: shipGlbEnabled(null, _shipGlbSearch) }),
-  loadFighterModels({ enabled: fighterModelsEnabled(_shipGlbSearch) })
-]).then(([weapons, ships, fighters]) => ({ files: weapons.files, ships: ships.files, fighters: fighters.files }));
+  loadFighterModels({ enabled: fighterModelsEnabled(_shipGlbSearch) }),
+  loadShipInteriors({ enabled: shipGlbEnabled(null, _shipGlbSearch) })
+]).then(([weapons, ships, fighters, interiors]) => ({ files: weapons.files, ships: ships.files, fighters: fighters.files, interiors: interiors.files }));
 // `?statkiGeometria=wysoka` — pełna geometria od startu (bez czekania na opcję z rekordu obrazu)
 if (shipGeometryQuality() === 'high') startFullGeometry();
 // Mapa otoczenia modeli od razu przy imporcie (menu / init workera): materiał okrętu, który dostałby ją PO rozgrzewce,
@@ -1883,6 +2296,25 @@ Core3D.warmup?.add({ name: 'lampki gotowości wież', objects: lampWarm, layer: 
 Core3D.warmup?.add({ name: 'lampki gotowości wież (kamery 3D)', objects: lampWarm, layer: 0, ortho: false, phase: 'loading', variant: WARIANT_INSTANCJI });
 
 /** Stan ostatniej klatki: egzemplarze, widoczne (model albo wieże), wieże w partiach, skóry, rysunki partii. */
+/**
+ * Diagnostyka (harness `wnetrze-ran-gra.mjs`, etapy rozgrywki): egzemplarze tej klatki — czy kadłub rysuje SZTYWNA bryła
+ * (`rigid` — pełny model bez ran), skóra FFD, stan `syncSkin` (true / false / −1), węzły ciała i komórki kratownicy skóry.
+ */
+export function shipModels3DDiag() {
+  const out = [];
+  for (const inst of _instances.values()) {
+    if (inst.frame !== _frame || !inst.root.visible) continue;
+    const h = inst.diagHull, e = inst.entity;
+    out.push({
+      model: inst.modelId, wrak: !!(e && (e.isWreck || e.wreck)), odlam: !!h?.isFragment, stan: inst.skinState,
+      rigid: !!inst.hullMesh?.visible, skora: !!inst.skinMesh?.visible, wezly: h?.body?.activeNodes ?? null,
+      komorek: inst.skinMesh?.userData?.lat ? latticeOccCount(inst.skinMesh.userData.lat) : null, lod: inst.lod, slot: inst.slot,
+      x: Math.round(e?.x ?? e?.pos?.x ?? 0), y: Math.round(e?.y ?? e?.pos?.y ?? 0)
+    });
+  }
+  return out;
+}
+
 export function shipModels3DStats() {
   let turrets = 0, skins = 0, visible = 0, hullTris = 0;
   const lods = [0, 0, 0, 0];
@@ -1897,9 +2329,30 @@ export function shipModels3DStats() {
     if (inst.skinMesh?.visible) { skins++; hullTris += triOf(inst.skinMesh.geometry); } else if (inst.hullMesh?.visible && inst.root.visible) hullTris += triOf(inst.hullMesh.geometry);
     if (inst.assets?.lodGeo && inst.root.visible && inst.slot >= 0) lods[inst.slot]++;
   }
+  // skóry FFD zbudowane w pamięci (wszystkie modele, poziomy i kratownice — także okrętów poza kadrem): liczba i MB
+  let skinGeos = 0, skinBytes = 0;
+  for (const m of _models.values()) {
+    if (!m?.skinGeo) continue;
+    for (const e of m.skinGeo.values()) {
+      if (!e?.geo) continue;
+      skinGeos++;
+      for (const a of Object.values(e.geo.attributes)) skinBytes += a.array ? a.array.byteLength : 0;
+      if (e.geo.index) skinBytes += e.geo.index.array.byteLength;
+    }
+  }
+  // wnętrze ran (2026-12-08): egzemplarze z tylnymi ścianami i ścianami przekroju w kadrze, wierzchołki ścian, rejestr ran-kul
+  let woundInteriors = 0, woundWalls = 0, woundWallVerts = 0, woundSection = 0;
+  for (const inst of _instances.values()) {
+    const wi = inst.woundIn;
+    if (!wi || inst.frame !== _frame || !inst.root.visible) continue;
+    if (wi.interior?.visible) woundInteriors++;
+    if (wi.mesh?.visible) { woundWalls++; woundWallVerts += wi.count || 0; if (wi.vol.on) woundSection++; }
+  }
   const b = _batches;
   return {
     lights: { ...shipModelLightsStats() },
+    skinGeos, skinMB: Math.round(skinBytes / 1048576),
+    wounds: { look: shipWoundLook(), interiors: woundInteriors, walls: woundWalls, wallVerts: woundWallVerts, section: woundSection, registry: HullWoundHeights.stats() },
     instances: _instances.size, visible, turrets, skins, models: [..._models.keys()],
     // poziomy szczegółów modeli z Blendera (egzemplarze na LOD0 / 1 / 2 / pełnej), trójkąty kadłubów w klatce, kolejka
     // skór, ustawienie geometrii

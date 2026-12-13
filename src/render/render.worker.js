@@ -93,6 +93,8 @@ if (isWorker) {
     let pageSearch = '';
     try { pageSearch = m.pageBase ? new URL(m.pageBase).search : ''; } catch (_) { /* adres bez składni URL */ }
     Object.defineProperty(st.players, 'pageSearch', { value: pageSearch, writable: false, enumerable: true });
+    // A/B kadru modeli okrętów (`?statkiKadr=0` — dawne: każdy okręt z listy dostaje model; w biegu `st.modelViewAll`)
+    st.modelViewAll = /[?&]statkiKadr=0(&|$)/.test(pageSearch);
     // Poza renderu gracza (interpolowana między krokami fizyki — window.__interpShipPose strony) z HEAD.INTERP strony:
     // bez niej kadłub gracza (hexShips3D), dysze, rakiety i warp szły w pozie KROKU fizyki (60 Hz), a kamera i wieże za
     // pozą interpolowaną — przy 240 Hz kadłub skakał między 4 położeniami („kilka statków”, w warpie dwa obok siebie;
@@ -158,6 +160,7 @@ if (isWorker) {
     st.repairMirror = { rigs: [], out: 0, _rigs: new Map() };
     // statki ruchu v2 w bańce (E6): blok `traffic` → proxy kadłubów (ShipProxyBatch3D) i dysze MAIN w liście kadłubów
     st.trafficMods = { blk: await import('./blocks/trafficBlock.js'), proxy: (await import('../3d/shipProxyBatch3D.js')).ShipProxyBatch3D };
+    st.shipModelInView = (await import('./drawBox.js')).shipModelInView;
     st.trafficList = [];
     // doki portów bez ringu (E14): blok `portDocks` → budowle krzyż / okrąg / koło (import rejestruje rozgrzewkę szablonów)
     st.portDockMods = { blk: await import('./blocks/portDockBlock.js'), mod: await import('../3d/portDocks3D.js') };
@@ -679,6 +682,8 @@ if (isWorker) {
       lq.HullLacquer.setEnabled(g.lacquer !== false);
       if (g.hullLight) hl.HullLighting.setModel(g.hullLight);
       if (g.shipGeometry) sm.setShipGeometryQuality(g.shipGeometry);   // geometria okrętów (pełne pliki przy „Wysokiej”)
+      sm.setShipCloseVariants({ fullPx: g.shipFullPx || 'std', selfShadow: g.selfShadow || 'full' });   // próby zbliżenia
+      sm.setShipWoundLook({ interior: g.woundInterior || 'section', wound: g.weaponWound || 'sphere', depth: g.woundDepth || 'on' });   // wnętrze ran
       // pył i para hal K-7: symulację i obraz liczy worker (strona tylko pakuje wejście — packHallDustFrame)
       if (typeof g.hallDust === 'boolean') hd.HALL_DUST_TUNE.enabled = g.hallDust;
       applyBeltGfx();
@@ -1234,7 +1239,11 @@ if (isWorker) {
     // kamera 3D: modele z prawdziwą głębią (bez ściśniętej warstwy widoku z góry) i LOD z rzutu perspektywy — jak strona
     try {
       models.setShipModels3DView(free3d);
-      models.syncShipModels3D({ entities: rm.lists[L.SEEN_COLD], poseOf: st.playerPoseOf, turrets: st.turrets, inView: null, zoom: cam.zoom, zoomAt: free3d ? st.zoomAt3d : null, dt });
+      // KADR MODELI (2026-12-08): okręt poza kadrem nie dostaje egzemplarza modelu (poziomu szczegółów, pełnej geometrii
+      // ani budowanej skóry) — jak strona w trybie off (index.html, shipModel3DInView); pudło kadru z migawki
+      // (`st.cull`, fillHexCullInfo strony — z pochyleniem i obrotem kadru), zapas + histereza (shipModelInView).
+      if (!st.modelInView) st.modelInView = (e, was) => st.shipModelInView(e, st.cull, st.cam.zoom, was);
+      models.syncShipModels3D({ entities: rm.lists[L.SEEN_COLD], poseOf: st.playerPoseOf, turrets: st.turrets, inView: st.modelViewAll ? null : st.modelInView, zoom: cam.zoom, zoomAt: free3d ? st.zoomAt3d : null, dt });
     } catch (e) { modFail('modele 3D', e); }
     try { const rs = st.repairSync; rs.dt = dt; rs.zoom = cam.zoom; rs.time = h[H.SIM_RENDER]; st.repairMods.drones.syncRepairDrones3D(rs); } catch (e) { modFail('drony 3D', e); }
     // poza renderu gracza (jak strona: window.__interpShipPose) — bez niej tarcza gracza drżała w ruchu

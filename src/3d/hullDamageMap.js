@@ -47,6 +47,7 @@
 // prostokąta przejętego slotu, stygnięcie gorących w kadrze, naprawa, stemple) i jeden dispatch.
 // Zero alokacji na trafienie i na klatkę (tablice typowane, rekordy slotów stworzone raz).
 
+import { HullWoundHeights } from './hullWoundHeights.js';
 import { attributeArray, uniform } from 'three/tsl';
 import { Core3D } from './core3d.js';
 import { HullBodies } from '../game/hullBodies.js';
@@ -369,6 +370,17 @@ export const HullDamageMap = {
   onHullImpact(entity, r) {
     const self = HullDamageMap;
     const hull = entity?.beamHull;
+    // RANA OD BRONI JAKO KULA (obraz modeli 3D, src/3d/hullWoundHeights.js): krater trafienia (nie rzaz) — środek
+    // w komórkach kratownicy, promień dziury; poza widokiem i bez slotu mapy ran też (rana zostaje na kadłubie)
+    if (hull && r && r.dmgKey > 0 && !hull.solid3D && r.kind !== 'cut' && r.killed > 0
+        && !(self._src.active && self._src.variant === 'kerf')) {
+      const pp = hull.pixelPitch, cs = hull.cellSize;
+      if (pp > 0 && cs > 0 && hull.srcWidth > 0) {
+        const lx = r.u * hull.srcWidth / pp - 0.5, ly = hull.ny - r.v * hull.srcHeight / pp - 0.5;
+        const rad = r.crater > 0 ? r.crater : Math.sqrt(r.killed / Math.PI) * cs;
+        HullWoundHeights.note(r.dmgKey, lx, ly, rad, cs, Math.round(r.x * 3.1 + r.y * 7.7));
+      }
+    }
     if (!hull || !r || !(r.dmgKey > 0) || !self.enabled) return;
     if (self._offView(r.x, r.y)) return;
     if (hull.solid3D) { self._solidImpact(hull, r); return; }
@@ -504,6 +516,10 @@ export const HullDamageMap = {
    */
   onHullNodeLost(entity, hull, u, v, x, y) {
     const self = HullDamageMap;
+    // komórka zniszczona poza bronią (zgniot, rozpad, cięcie wraku) — w modelu 3D cała wysokość, nie rana-kula
+    if (hull && hull.dmgKey > 0 && hull.pixelPitch > 0 && hull.srcWidth > 0) {
+      HullWoundHeights.forceFull(hull.dmgKey, Math.floor(u * hull.srcWidth / hull.pixelPitch), Math.floor(hull.ny - v * hull.srcHeight / hull.pixelPitch));
+    }
     if (!hull || !(hull.dmgKey > 0) || !self.enabled) return;
     const key = hull.dmgKey;
     const cs = hull.cellSize;
@@ -550,6 +566,8 @@ export const HullDamageMap = {
   onHullRepair(entity, dt, changed) {
     const self = HullDamageMap;
     const key = entity?.beamHull?.dmgKey;
+    // pełna naprawa (dok — restoreHull: hak onRepair(e, 0, false); naprawa R woła z dt > 0): rany-kule modelu zapomniane
+    if (!changed && !(Number(dt) > 0) && key > 0) HullWoundHeights.clear(key);
     const s = key > 0 ? self._byKey.get(key) : undefined;
     if (s === undefined) return;
     s.heal += changed ? Math.max(0, Number(dt) || 0) * DMG_HEAL_RATE : 1;

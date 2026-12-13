@@ -46,9 +46,27 @@ export const GFX_SETTINGS = Object.freeze({
   // najdalszego oddalenia (Atlas — do ZOOM X0,02; 2026-12-03, user: „geometria low/med/high w ustawieniach”, progi 12-09).
   shipGeometry: { values: ['low', 'medium', 'high'], def: 'high' },
   spaceDust: { values: ['on', 'off'], def: 'on', legacyKey: 'sc_space_dust', preset: false },
+  // PRÓBY KOSZTU ZBLIŻENIA KAMERY (2026-12-08, wpisy tymczasowe do oceny użytkownika — docs/AUDYT-koszt-zblizenia-
+  // 2026-12-08.md; domyślnie obraz jak dotąd, preferencje poza presetami): pełna geometria okrętów z bliska od progu LOD0
+  // ('std') albo dopiero od ~1500 px długości okrętu przy skali 125% ('late' — 1875 px bufora; niżej plik LOD0) —
+  // działa przy geometrii „Wysokiej” (shipModels3DGame.js, setShipCloseVariants); cień własny okrętów 20 próbek ('full')
+  // albo 8 próbek na okręcie dłuższym niż 1000 px bufora ('cheap').
+  shipFullPx: { values: ['std', 'late'], def: 'std', preset: false },
+  selfShadow: { values: ['full', 'cheap'], def: 'full', preset: false },
+  // WNĘTRZE RAN OKRĘTÓW (2026-12-08, wpis tymczasowy do oceny użytkownika — shipModels3DGame.js setShipWoundLook,
+  // preferencja poza presetami): przez dziurę w modelu okrętu 'section' — ściany przekroju z wypieczonego wnętrza modelu
+  // (pancerz, kratownica, systemy; model bez pliku wnętrza — jak 'dark') i ciemna komora, 'dark' — ciemna komora i ciemne
+  // ściany, 'off' — dawny wygląd (pusta skorupa). Rany od broni: 'sphere' — kula na wysokości trafienia (pancerz nad i pod
+  // kraterem zostaje), 'column' — dawny słup przez całą wysokość burty. Sam obraz — rozgrywka bez zmian.
+  woundInterior: { values: ['section', 'dark', 'off'], def: 'section', preset: false },
+  weaponWound: { values: ['sphere', 'column'], def: 'sphere', preset: false },
+  // Głębia zgniotu i ran (krok D, 2026-12-09, wpis tymczasowy): blacha przy ranie odgięta na zewnątrz w płatki, ściśnięty
+  // kadłub wybrzusza się w pionie ('on'), 'off' — płaska skóra jak dotąd. Sam obraz.
+  woundDepth: { values: ['on', 'off'], def: 'on', preset: false },
   // Rozdzielczość dynamiczna (src/game/dynamicResolution.js): docelowe FPS — gdy czas GPU klatki przekracza
   // budżet, skala renderu schodzi stopniami poniżej renderScale; 'off' — stała skala. Preferencja poza presetami.
-  dynamicRes: { values: ['off', '60', '120'], def: 'off', preset: false },
+  // '240' (2026-12-08, próba do oceny — monitor 240 Hz, budżet 4,2 ms; docs/AUDYT-koszt-zblizenia-2026-12-08.md).
+  dynamicRes: { values: ['off', '60', '120', '240'], def: 'off', preset: false },
   // VSync: 'on' — klatki w takcie odświeżania ekranu, 'off' — bez limitu klatek. Tylko gra w Electronie (flagi
   // Chromium przy starcie procesu — electron/main.js, plik Dokumenty\HULLFALL\uruchomienie.json przez preload;
   // tam też źródło wyboru); w przeglądarce VSync ustawia przeglądarka. Preferencja poza presetami.
@@ -180,7 +198,8 @@ export function gfxRenderRecord(settings, renderScale) {
     renderScale: Number.isFinite(renderScale) && renderScale > 0 ? renderScale : s.renderScale,
     bloom: s.bloom !== 'off', bloomScale: gfxBloomScale(s.bloom), heatHaze: s.heatHaze !== 'off',
     shadowShafts: s.shadowShafts, lacquer: s.lacquer !== 'off', hullLight: s.hullLight, hallDust: s.hallDust !== 'off',
-    shipGeometry: s.shipGeometry,
+    shipGeometry: s.shipGeometry, shipFullPx: s.shipFullPx, selfShadow: s.selfShadow,
+    woundInterior: s.woundInterior, weaponWound: s.weaponWound, woundDepth: s.woundDepth,
     explosions: { ...ex },
     effects: { sideJetLights: fx.sideJetLights, sideJetGasPx: fx.sideJetGasPx, weaponMuzzles: fx.weaponMuzzles,
       weaponImpacts: fx.weaponImpacts, beltLitShips: fx.beltLitShips, beltShadowShips: fx.beltShadowShips, warpParticles: fx.warpParticles,

@@ -15,7 +15,7 @@
 // Zastępcza przy budowie: ścieżkę próbkowania (textureSample / textureLoad) TSL wybiera z
 // tekstury obecnej przy BUDOWIE — zastępcza ma filtr liniowy. Osobny obiekt na każde wiązanie
 // (TextureNode skleja wiązania po uuid tekstury obecnej przy budowie).
-import { DataTexture, LinearFilter, NodeUpdateType, RGBAFormat, TextureNode, UnsignedByteType } from 'three/webgpu';
+import { Data3DTexture, DataTexture, LinearFilter, NodeUpdateType, RGBAFormat, Texture3DNode, TextureNode, UnsignedByteType, ClampToEdgeWrapping } from 'three/webgpu';
 import { nodeObject } from 'three/tsl';
 
 /** Tekstura 1×1 do budowy grafu (filtr liniowy — ścieżka textureSample). */
@@ -62,6 +62,58 @@ export class ObjectTextureNode extends TextureNode {
  */
 export function teksturaObiektu(key, placeholder, uvNode) {
   const node = new ObjectTextureNode(placeholder, uvNode);
+  node.objectKey = key;
+  node.objectFallback = placeholder;
+  return nodeObject(node);
+}
+
+// ---------------------------------------------------------------------------
+// Tekstura 3D per obiekt (2026-12-08, wnętrze ran okrętów — hullSkin3D.js, przekrój z wypieczonego wnętrza): ta sama
+// zasada co ObjectTextureNode, na węźle Texture3DNode (`texture3D`). Zastępcza 1×1×1 RGBA8 z filtrem liniowym (ścieżka
+// textureSample / textureSampleLevel jak tekstury wnętrza modeli).
+// ---------------------------------------------------------------------------
+
+/** Tekstura 3D 1×1×1 do budowy grafu (filtr liniowy, brzeg przycięty). */
+export function teksturaZastepcza3D(r = 0, g = 0, b = 0, a = 0) {
+  const t = new Data3DTexture(new Uint8Array([r, g, b, a]), 1, 1, 1);
+  t.format = RGBAFormat;
+  t.type = UnsignedByteType;
+  t.magFilter = LinearFilter;
+  t.minFilter = LinearFilter;
+  t.wrapS = t.wrapT = t.wrapR = ClampToEdgeWrapping;
+  t.generateMipmaps = false;
+  t.unpackAlignment = 1;
+  t.needsUpdate = true;
+  return t;
+}
+
+export class ObjectTexture3DNode extends Texture3DNode {
+  static get type() {
+    return 'ObjectTexture3DNode';
+  }
+
+  get updateType() {
+    return NodeUpdateType.OBJECT;
+  }
+
+  set updateType(_value) { /* stałe OBJECT — patrz nagłówek */ }
+
+  update(frame) {
+    const value = frame.material?.uniforms?.[this.objectKey]?.value;
+    this.value = (value && value.isTexture === true) ? value : this.objectFallback;
+  }
+
+  clone() {
+    const node = super.clone();
+    node.objectKey = this.objectKey;
+    node.objectFallback = this.objectFallback;
+    return node;
+  }
+}
+
+/** Węzeł tekstury 3D `material.uniforms[key].value` rysowanego obiektu, próbkowany w `uvwNode`. */
+export function teksturaObiektu3D(key, placeholder, uvwNode) {
+  const node = new ObjectTexture3DNode(placeholder, uvwNode);
   node.objectKey = key;
   node.objectFallback = placeholder;
   return nodeObject(node);

@@ -28,7 +28,7 @@
 // stopni na warstwę. Poza passami gry Core3D (kamery 3D, cień, rozgrzewka, dema) — dawny wzór przez macierz rzutu.
 // ============================================================
 import * as THREE from 'three/webgpu';
-import { Fn, uniform, positionWorld, positionView, cameraProjectionMatrix, vec4, clamp, mix, max, select, renderGroup } from 'three/tsl';
+import { Fn, uniform, positionWorld, positionView, cameraProjectionMatrix, vec4, float, clamp, mix, max, select, renderGroup } from 'three/tsl';
 
 export const SLAB_HULL = Object.freeze({ lo: -10.4, hi: -5.3 });
 // Holownik serwisowy ze statkiem na pokładzie (src/game/serviceTugGame.js): holownik w dolnej części pasma kadłubów,
@@ -80,15 +80,30 @@ export function slabDepthValue(zm, zw, on) {
   return select(uPlane.z.mul(on).greaterThan(0.5), exact, clip.z.div(clip.w));
 }
 
-/** Materiał zapisuje głębię w warstwie obiektu (userData.slab) albo z węzła `slab` (vec4: zb, zt, lo, hi). */
-export function applyModelSlabDepth(mat, slab = null) {
+/**
+ * Materiał zapisuje głębię w warstwie obiektu (userData.slab) albo z węzła `slab` (vec4: zb, zt, lo, hi).
+ * `bias` (wnętrze ran, 2026-12-08 — hullSkin3D.js, tylne ściany poszycia): { slab, real } — powierzchnia odsunięta od
+ * kamery o `slab` j. w warstwie (passy gry; cała wysokość modelu to ~5 j. warstwy) albo o `real` j. prawdziwej głębi
+ * (kamery 3D) — tylna ściana na tej samej głębokości co przednia (kopia tyłem płyty otwartej) przegrywa z nią.
+ */
+export function applyModelSlabDepth(mat, slab = null, bias = null) {
   const uSlab = slab || uniform(new THREE.Vector4()).onObjectUpdate(({ object }) => object?.userData?.slab || _default);
+  const bSlab = bias ? Number(bias.slab) || 0 : 0;
+  const bReal = bias ? Number(bias.real) || 0 : 0;
   mat.depthNode = Fn(() => {
     const zw = positionWorld.z;
     const t = clamp(zw.sub(uSlab.x).div(max(uSlab.y.sub(uSlab.x), 1e-3)), 0, 1);
-    const zm = mix(uSlab.z, uSlab.w, t);
-    // kamera ortho patrzy wzdłuż −z świata: przesunięcie z świata = przesunięcie z widoku
-    return slabDepthValue(zm, zw, uSlabOn);
+    const zm0 = mix(uSlab.z, uSlab.w, t);
+    if (!bias) {
+      // kamera ortho patrzy wzdłuż −z świata: przesunięcie z świata = przesunięcie z widoku
+      return slabDepthValue(zm0, zw, uSlabOn);
+    }
+    // warstwa: z niżej = dalej od kamery patrzącej w dół; prawdziwa głębia (warstwa wył.): z widoku dalej o `real`
+    const zm = zm0.sub(float(bSlab).mul(uSlabOn));
+    const zv = positionView.z.add(zm.sub(zw).mul(uSlabOn)).sub(float(bReal).mul(float(1).sub(uSlabOn)));
+    const clip = cameraProjectionMatrix.mul(vec4(positionView.x, positionView.y, zv, 1));
+    const exact = uPlane.x.add(zm.mul(uPlane.y));
+    return select(uPlane.z.mul(uSlabOn).greaterThan(0.5), exact, clip.z.div(clip.w));
   })();
   return mat;
 }

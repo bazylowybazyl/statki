@@ -82,6 +82,24 @@ export function isEntityInDrawBox(entity, cull, cameraZoom) {
 }
 
 /**
+ * KADR MODELI OKRĘTÓW (2026-12-08, worker renderu — `syncShipModels3D({ inView })`): okręt poza kadrem nie dostaje
+ * egzemplarza modelu (poziomu szczegółów, pełnej geometrii z bliska ani budowanej skóry FFD). Zapas jak strona w trybie
+ * off (`shipModel3DInView` w index.html: promień encji, najmniej 300 j.) + margines ekranowy `DRAW_BOX_MARGIN_PX` +
+ * `SHIP_MODEL_VIEW_ENTER` kadru (model i jego skóra powstają, zanim okręt wjedzie w kadr); okręt, który był w kadrze
+ * w poprzedniej klatce (`was`), wypada dopiero za zapasem większym o `SHIP_MODEL_VIEW_STAY` kadru (histereza). Bez
+ * pudła rysowania (`drawHalfW` ≤ 0 albo NaN — przed pierwszą stroną) — każdy okręt w kadrze.
+ */
+export const SHIP_MODEL_VIEW_ENTER = 0.15;
+export const SHIP_MODEL_VIEW_STAY = 0.35;
+export function shipModelInView(entity, cull, cameraZoom, was = false) {
+  if (!cull || !(cull.drawHalfW > 0) || !(cull.drawHalfH > 0)) return true;
+  const ext = cull.drawHalfW > cull.drawHalfH ? cull.drawHalfW : cull.drawHalfH;
+  const r = Math.max(Number(entity?.radius) || 0, 300) + DRAW_BOX_MARGIN_PX / Math.max(0.0001, Number(cameraZoom) || 1)
+    + ext * (was ? SHIP_MODEL_VIEW_STAY : SHIP_MODEL_VIEW_ENTER);
+  return Math.abs(posX(entity) - cull.x) <= cull.drawHalfW + r && Math.abs(posY(entity) - cull.y) <= cull.drawHalfH + r;
+}
+
+/**
  * Promień zasięgu żywych węzłów kadłuba na belkach na ekranie [px] — miara smugi skóry kadłuba
  * (`body._boundsMinMax` silnika belek). `pixelRatio` = px bufora renderu na px CSS (Core3D.pixelRatio).
  */

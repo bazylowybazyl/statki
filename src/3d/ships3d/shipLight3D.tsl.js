@@ -337,6 +337,7 @@ export function shipEnvColorNode(sky = SHIP_ENV_SKY) {
 // ---------------------------------------------------------------------------
 export const HULL_SELF_SHADOW = Object.freeze({
   steps: 20,        // próbek promienia
+  cheapSteps: 8,    // próbek promienia w wariancie „tańszy cień z bliska” (opcja grafiki `selfShadow`)
   startCells: 2.5,  // pierwsza próbka [komórek mapy] — bez samocienia ściany, na której leży punkt
   normalCells: 0.75, // odsunięcie wzdłuż normalnej [komórek]
   soft: 0.03,       // półcień: szerokość ~ odległość · soft (słońce ~1,2° w scenach Blendera)
@@ -421,6 +422,14 @@ export function hullSelfShadowNode() {
   const uScale = uniform(0).onObjectUpdate(({ object }) => Number(object?.userData?.hmScale) || 0);
   const uSun = uniform(new THREE.Vector3(0, 0, 1)).onObjectUpdate(({ object }) => sunDirLocal(object, _sunL));
   const S = HULL_SELF_SHADOW;
+  // TAŃSZY CIEŃ Z BLISKA (2026-12-08, wariant opcji grafiki `selfShadow` — shipModels3DGame.js): obiekt z
+  // `userData.selfSteps` < steps liczy promień z `cheapSteps` próbkami zamiast `steps` — ten sam graf i pipeline
+  // (uniform per obiekt wybiera jedną z dwóch pętli o stałej długości gałęzią jednolitą PRZED pętlą; domyślna ścieżka to
+  // dawna pętla bez zmian — pętla z gałęzią w każdym kroku kosztowała ~0,5 ms przy zoomie 3,2 w 6400 × 1800).
+  const uCheap = uniform(0).onObjectUpdate(({ object }) => {
+    const n = Number(object?.userData?.selfSteps);
+    return n >= 1 && n < S.steps ? 1 : 0;
+  });
   return Fn(() => {
     const vis = float(1.0).toVar();
     If(U.self.greaterThan(0.001).and(uInfo.z.greaterThan(0.5)).and(uScale.greaterThan(0.0)), () => {
@@ -440,8 +449,8 @@ export function hullSelfShadowNode() {
         const t0 = cell.mul(S.startCells);
         const tMax = max(uInfo.x.mul(S.reach).sub(P.z).div(max(L.z, 0.12)), t0.mul(2.0)).toVar();
         const occ = float(0.0).toVar();
-        Loop(S.steps, ({ i }) => {
-          const f = float(i).add(1.0).div(S.steps);
+        const march = (n) => Loop(n, ({ i }) => {
+          const f = float(i).add(1.0).div(n);
           const t = mix(t0, tMax, f.mul(f)).toVar();
           const q = P.add(L.mul(t)).toVar();
           const h = sampleH(q.xy).toVar();
@@ -449,6 +458,7 @@ export function hullSelfShadowNode() {
           occ.assign(max(occ, select(out, h.sub(q.z).div(t.mul(S.soft).add(cell.mul(0.5))), float(0.0))));
           escaped.assign(out);
         });
+        If(uCheap.greaterThan(0.5), () => { march(S.cheapSteps); }).Else(() => { march(S.steps); });
         vis.assign(float(1.0).sub(smoothstep(0.0, 1.0, occ).mul(U.self)));
       });
     });
