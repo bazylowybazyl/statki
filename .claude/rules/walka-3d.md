@@ -21,7 +21,7 @@ paths:
   Kursor = punkt celowania: okręt pod kursorem (punkt na jego powierzchni, jedzie z nim) albo płaszczyzna na wysokości
   gracza; wszystkie wieże obracają się za nim (szybkość z rozmiaru broni, pochylenie w zakresie modelu wieży).
 - F7 — broń testowa z dema (promień z kamery: LPM, 1 / 2 / 3 wracają do powłoki) ↔ wieże; F6 — kukła przed dziobem
-  (Bellator, frachtowiec, Iron Skull po kolei, burtą do gracza), F8 — usuń ostatnio dodany okręt.
+  (Bellator, frachtowiec, Iron Skull po kolei, burtą do gracza), F10 — usuń ostatnio dodany okręt (F5, F8, F9 — klawisze deweloperskie powłoki z kroku 4).
 - NPC jeszcze nie strzelają (krok 5), ale wieże są cechą KAŻDEGO okrętu (Bellator 20, frachtowiec 3, Iron Skull 12),
   a rozkaz ognia przyjmuje okręt i cel.
 
@@ -92,7 +92,7 @@ paths:
 - Hak `przedRenderem` (`moduly.js`): po świecie klatki, przed `Core3D.render()` — wieże i `WeaponFx.sync`.
 - `src/gra/walka/stanWalki.js` (czysty, test `walkaStrona`): cel do rdzenia tylko po zmianie (≥ 2 j., okręt, rodzaj —
   porównanie liczb, stałe obiekty celu), spust grupy, RESET świata (`poResecie`: spust i cel od nowa, lista okrętów F6
-  pusta — F8 nie usuwa cudzego id).
+  pusta — F10 nie usuwa cudzego id).
 - Wartości okrętu w grafie wspólnym płyt (`onObjectUpdate`) czytają `object.material.uniforms` — w passie mapy cienia three
   podmienia materiał ramki na wspólny materiał cienia bez `uniforms` (`wartoscObiektu`, `partia.js`).
 - Hak narzędzi `window.__gra.walka`: `tryb`, `grupa`, `spust`, `punktCelowania()` (scena — do `rzutNaEkran(t.cam, …)` —

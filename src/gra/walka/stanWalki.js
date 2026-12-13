@@ -3,8 +3,8 @@
 // Tryb (wieże / broń testowa), grupa w ręku, spust, cel wysłany do rdzenia, okręty dodane klawiszem F6. Rozkazy idą
 // kanałem `F` (`F.celuj`, `F.ogien` — z najbliższą prośbą o kroki). Cel wysyłany tylko po zmianie (porównanie liczb —
 // bez napisów na klatkę); obiekty celu stałe (kanał kopiuje je przy wysyłce).
-// RESET świata (Backspace — rdzeń buduje okręty i walkę od nowa): `poResecie` zapomina wysłany cel i dodane okręty, a spust
-// i cel wysyła od nowa — inaczej wieże stały, trzymany LPM nie strzelał, a F8 usuwał okręt o cudzym id.
+// RESET świata (rozkaz reset — rdzeń buduje okręty i walkę od nowa): `poResecie` zapomina wysłany cel i dodane okręty, a spust
+// i cel wysyła od nowa — inaczej wieże stały, trzymany LPM nie strzelał, a usuwanie ostatnio dodanego (F10) trafiało w cudze id.
 import { GRUPY } from '../../okrety-szkielet/walka/bronie.js';
 
 const KROK_KLUCZA = 2;   // [j.] cel różny o mniej niż tyle — bez nowego rozkazu

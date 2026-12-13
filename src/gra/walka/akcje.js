@@ -5,5 +5,5 @@
 export const AKCJE_WALKI = Object.freeze([
   { id: 'walka.dodaj', nazwa: 'Dodaj kukłę przed dziobem (deweloperskie)', rodzaj: 'edge', klawisze: ['F6'] },
   { id: 'walka.tryb', nazwa: 'Broń testowa (promień z kamery) ↔ wieże', rodzaj: 'edge', klawisze: ['F7'] },
-  { id: 'walka.usun', nazwa: 'Usuń ostatnio dodany okręt (deweloperskie)', rodzaj: 'edge', klawisze: ['F8'] }
+  { id: 'walka.usun', nazwa: 'Usuń ostatnio dodany okręt (deweloperskie)', rodzaj: 'edge', klawisze: ['F10'] }
 ]);

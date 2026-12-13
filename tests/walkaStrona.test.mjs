@@ -30,7 +30,7 @@ test('stan walki: cel wysyłany tylko po zmianie (≥ 2 j., okręt, rodzaj); spu
   assert.deepEqual(F.log.at(-1), ['ogien', 1, 0, false], 'broń testowa — wieże milczą');
 });
 
-test('stan walki: reset świata — cel i spust idą do rdzenia od nowa, lista dodanych okrętów pusta (F8 nie usuwa cudzego)', async () => {
+test('stan walki: reset świata — cel i spust idą do rdzenia od nowa, lista dodanych okrętów pusta (F10 nie usuwa cudzego)', async () => {
   const { utworzStanWalki, celuj, poResecie } = await import('../src/gra/walka/stanWalki.js');
   const S = utworzStanWalki(), F = kanal();
   S.celP.punkt[0] = 500;

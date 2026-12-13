@@ -7,7 +7,7 @@
 // z okrętem; `celKursora` po mapach wysokości lustra) albo płaszczyzna na wysokości gracza; wszystkie wieże Atlasa celują
 // tam (rozkaz `celuj` z najbliższym krokiem). Grupa w ręku: 1 — działa (Tempest), 2 — bateria główna (Yamato L),
 // 3 — rakiety; LPM trzymany — spust grupy (`ogien`), seria według kadencji wież. F7 — broń testowa z dema (promień z
-// kamery w kursor: LPM i 1 / 2 / 3 wracają do powłoki), F6 — kukła przed dziobem, F8 — usuń ostatnio dodany okręt.
+// kamery w kursor: LPM i 1 / 2 / 3 wracają do powłoki), F6 — kukła przed dziobem, F10 — usuń ostatnio dodany okręt.
 // Hak narzędzi `window.__gra.walka` (krok 4 — celownik i znaczniki): punkt celowania, stan grup broni, lista okrętów,
 // dodawanie i usuwanie okrętów, spust i cel ręcznie.
 // ============================================================
@@ -104,8 +104,8 @@ export const modulWalki = {
       const t0 = performance.now(), r = ctx.okr3d.synchronizuj();
       if (co === 'dodajOkret') S.kosztDodania.push({ lustroMs: +(ctx.F.czasLustraDodania || 0).toFixed(2), obrazMs: +(performance.now() - t0).toFixed(2), ...r });
     });
-    // klawisze deweloperskie bez akcji przeglądarki (F6 — pasek adresu, F7 — przeglądanie kursorem)
-    window.addEventListener('keydown', (e) => { if (e.code === 'F6' || e.code === 'F7' || e.code === 'F8') e.preventDefault(); });
+    // klawisze deweloperskie bez akcji przeglądarki (F6 — pasek adresu, F7 — przeglądanie kursorem, F10 — menu okna)
+    window.addEventListener('keydown', (e) => { if (e.code === 'F6' || e.code === 'F7' || e.code === 'F10') e.preventDefault(); });
     S.gotowy = true;
   },
 
@@ -150,7 +150,7 @@ export const modulWalki = {
   liniaHud(ctx) {
     if (S.tryb !== 'wieze') return 'broń testowa — F7: wieże';
     const g = stanGrup(ctx).find((x) => x.grupa === S.grupa);
-    return g ? `${S.grupa}: ${g.nazwa} ${g.gotowe}/${g.zywe}${S.spust ? ' — ogień' : ''} · F7 broń testowa · F6 kukła` : '';
+    return g ? `${S.grupa}: ${g.nazwa} ${g.gotowe}/${g.zywe}${S.spust ? ' — ogień' : ''} · F7 broń testowa · F6 kukła · F10 usuń` : '';
   },
 
   hak(ctx) {
