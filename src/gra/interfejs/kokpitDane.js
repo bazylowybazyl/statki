@@ -17,7 +17,7 @@ export const UKRYTE_SLOTY = new Set(['4', '5', '6', 'F', 'Z', 'R']);
 export const znak = (v) => (v > 0 ? `+${v}` : v < 0 ? `−${-v}` : '0');
 
 /**
- * Wejście kokpitu (czyste; obiekty trwałe `d`). we = { gracz (encja interfejsu), bron ('lekka'|…), kamera ('gra'|'wolna'),
+ * Wejście kokpitu (czyste; obiekty trwałe `d`). we = { gracz (encja interfejsu), bron ('lekka'|…), kamera ('zablokowana'|'wolna'|'powrot'),
  * skaner, namiar, radar (feed), naped (stan modułu napędu albo null), walka (stan modułu walki albo null), lokacja }.
  */
 export function daneKokpitu(we, d = utworzDaneKokpitu()) {
@@ -71,7 +71,7 @@ export function linieKokpitu(we, o) {
   o.kurs = g ? `KURS ${String(Math.round(kursNawigacyjny(g.kurs)) % 360).padStart(3, '0')}°` : 'KURS ---';
   o.wys = g ? `${znak(Math.round(g.wys))}` : '0';
   o.pion = g ? `PION ${znak(Math.round(g.vz))} J/S` : '';
-  o.kamera = we.kamera === 'wolna' ? 'KAMERA WOLNA' : 'KAMERA 40°';
+  o.kamera = we.kamera === 'wolna' ? 'KAMERA WOLNA' : 'KAMERA ZABLOKOWANA';
   o.czesci = g && g.czesci > 1 ? `CZĘŚCI ${g.czesci}` : '';
   o.naped = we.naped?.tryb ? String(we.naped.tryb).toUpperCase() : '';
   return o;

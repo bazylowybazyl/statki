@@ -7,6 +7,8 @@
 // Rytm: logika skanu, namiaru i czujników — po każdym kroku fizyki (`poKrokuFizyki`, czas fizyki); pozy encji i nakładka
 // — co klatkę obrazu (`poRenderze`, poza obrazu tej klatki); radar ~10 Hz, kokpit ~30 Hz, części okrętów ~10 Hz.
 // Mały HUD kroku 1 (`#hud`) to widok deweloperski — ukryty na starcie, H go pokazuje.
+// Czujka (PPM, `src/3d/czujniki/`) NIE jest wpięta: jej obraz rysuje się tylko kamerą ortograficzną, a gra ma jedną
+// kamerę perspektywy — do rundy „czujka w perspektywie” (plan: reguła `interfejs-gry`) moduł jej nie importuje.
 // Globale okna, które zostają: `window.CockpitUI` / `window.cockpitUI` (ustawia je sam `CockpitUI.init` starej gry).
 // ============================================================
 import { SensorSystem } from '../../game/sensorSystem.js';
@@ -14,18 +16,13 @@ import { createRadarFeed } from '../../ui/radar/radarFeed.js';
 import { DT } from '../../okrety-szkielet/stale.js';
 import { MODELE_SZKIELETU } from '../../okrety-szkielet/modele.js';
 import { utworzSwiatInterfejsu, odswiezSwiat, daneOkretu, afiliacja } from './encje.js';
-import { utworzWidok } from './widok.js';
 import { utworzEnvRadaru, odswiezEnv, cechyTerenu, krokCzujnikow } from './radar.js';
 import { utworzSkaner, impuls, krokSkanera } from './skaner.js';
 import { utworzNamiar, namierzT, namierzNastepny, namierz, zwolnij, pilnujCelu, encjaPodKursorem } from './namierzanie.js';
 import { KokpitGry } from './kokpit.js';
 import { daneKokpitu, utworzDaneKokpitu, opisCelu } from './kokpitDane.js';
 import { utworzNakladke, rzutEncji } from './nakladka.js';
-import { adapteryObrazuCzujnikow, cialaCzujki, wejscieCzujki, pozaCzujki } from './czujka.js';
-import { createSensorPicture, updateSensorPicture, noteSensorPicturePing } from '../../game/sensorPicture.js';
-import { createCzujkaView, createCzujnikiInput, stepCzujkaView, packCzujkaView } from '../../ui/czujkaView.js';
-import { Czujniki } from '../../3d/czujniki/czujniki3D.js';
-import { KAMERA_GRY } from '../kamera.js';
+import { utworzWidok, punktCelowaniaSceny } from './widok.js';
 
 const RADAR_MS = 100;
 const KOKPIT_MS = 33;
@@ -35,14 +32,13 @@ const CZESCI_MS = 100;
 const I = {
   sw: null, widok: null, env: null, feed: null, radar: null, sk: null, namiar: null, kokpit: null, dane: null, nak: null,
   czas: 0, klatka: 0, zPl: 0, odczyty: [], klasy: {}, tRadar: -1e9, tKokpit: -1e9, tCzesci: -1e9, zasieg: 0,
-  ostatniPing: -1, ostatniZasieg: 0, pomiar: { kokpitMs: 0, radarMs: 0, nakladkaMs: 0, encjeMs: 0, czujkaMs: 0 }, gotowy: false, wylaczony: false,
+  ostatniPing: -1, ostatniZasieg: 0, pomiar: { kokpitMs: 0, radarMs: 0, nakladkaMs: 0, encjeMs: 0 }, gotowy: false, wylaczony: false,
+  kursor: '', punkt: [0, 0, 0],
   // wejścia co klatkę (obiekty trwałe — bez alokacji w klatce)
   weEnv: { swiat: null, skaner: null, namiar: null, zasieg: 0, pauza: false, napedCel: null, zasiegiBroni: null },
-  weKokpit: { gracz: null, bron: '', kamera: 'gra', skaner: null, namiar: null, radar: null, naped: null, walka: null, dopalacz: false, lokacja: '' },
-  // czujka (punkt 6): obraz czujników, widok, wejście obrazu
-  obraz: null, czView: null, czIn: null, czInp: null, czWe: null, czCzas: 0, czPing: 0, czSwiat: null,
+  weKokpit: { gracz: null, bron: '', kamera: 'zablokowana', skaner: null, namiar: null, radar: null, naped: null, walka: null, dopalacz: false, lokacja: '' },
   weRys: { widok: null, swiat: null, namiar: null, skaner: null, czas: 0, mysz: { x: 0, y: 0, nad: true }, bron: '', walka: null, kokpit: 0,
-    tracks: null, SensorSystem, pokazCelownik: true, bronZimna: false }
+    tracks: null, SensorSystem, pokazCelownik: true, bronZimna: false, punkt: null }
 };
 
 function stanModulu(h) {
@@ -102,15 +98,7 @@ export const modulInterfejsu = {
     I.mysz = false;
     ctx.kanwa.addEventListener('pointermove', () => { I.mysz = true; }, { passive: true });
     document.documentElement.addEventListener('pointerleave', () => { I.mysz = false; });
-    // CZUJKA / GRANICE WYKRYCIA / KONTAKTY (kamera 40°, PPM trzymany): obraz czujników na encjach, widok, obraz Core3D
-    const tilt = KAMERA_GRY.tiltDeg * Math.PI / 180;
-    I.obraz = createSensorPicture(adapteryObrazuCzujnikow({ ciagGracza: () => (ctx.F.stery.naprzod ? 1 : 0), dopalacz: () => !!ctx.F.stery.dopalacz }));
-    I.czView = createCzujkaView();
-    I.czIn = createCzujnikiInput();
-    I.czInp = { time: 0, on: false, aim: NaN, px: 0, py: 0, shipLen: 1000, sig: 1, picture: I.obraz, poseOf: pozaCzujki(tilt), bodies: cialaCzujki(ctx.kule), alpha: 1, show: false };
-    I.czWe = { gracz: null, widok: I.widok, mysz: ctx.S.mysz, ppm: false, tryb: 'gra', tilt, czas: 0, obraz: I.obraz, ciala: I.czInp.bodies };
-    const brak = [];
-    I.czSwiat = { player: null, npcs: null, stations: null, extraSources: () => brak };
+    I.kursor = ctx.kanwa.style.cursor || '';
     I.gotowy = true;
   },
 
@@ -146,13 +134,9 @@ export const modulInterfejsu = {
       I.nak.scan.reveal(e, { aff: afiliacja(e), kind: 'ship' }, I.czas);
     });
     pilnujCelu(I.namiar, I.sw.gracz);
-    // obraz czujników (przebudowa co 0,2 s czasu logiki); impuls X zdradza gracza
-    if (I.sk.pingSerial !== I.czPing) { I.czPing = I.sk.pingSerial; noteSensorPicturePing(I.obraz, I.sw.gracz); }
-    I.czSwiat.player = I.sw.gracz; I.czSwiat.npcs = I.sw.npcs;
-    updateSensorPicture(I.obraz, DT, I.czSwiat);
   },
 
-  /** Po kamerze tej klatki (przed renderem): pozy encji z obrazu okrętów, widok HUD-u, wejście obrazu czujki. */
+  /** Po kamerze tej klatki (przed renderem): pozy encji z obrazu okrętów, widok HUD-u. */
   poKamerze(ctx, t) {
     if (!I.gotowy) return;
     const t0 = performance.now();
@@ -163,15 +147,6 @@ export const modulInterfejsu = {
     const g = I.sw.gracz;
     if (g) I.widok.zDomyslne = g.z;
     I.pomiar.encjeMs = performance.now() - t0;
-    // czujka: PPM trzymany w kamerze 40° (w wolnej PPM obraca kamerę — czujka gaśnie)
-    I.czCzas += t.dtGry;
-    const we = I.czWe;
-    we.gracz = g; we.ppm = !!ctx.S.mysz.prawy && !I.wylaczony; we.tryb = ctx.kam.tryb; we.czas = I.czCzas;
-    wejscieCzujki(I.czInp, we);
-    stepCzujkaView(I.czView, t.dtK, I.czInp);
-    packCzujkaView(I.czView, I.czIn, I.czInp);
-    Czujniki.submit(I.czIn);
-    I.pomiar.czujkaMs = performance.now() - t0 - I.pomiar.encjeMs;
   },
 
   poRenderze(ctx, t) {
@@ -211,10 +186,13 @@ export const modulInterfejsu = {
     r.mysz.x = m.x; r.mysz.y = m.y; r.mysz.nad = I.mysz === true;
     r.bron = ctx.S.bron; r.walka = walka; r.kokpit = dolKokpitu(); r.tracks = I.kokpit.radar?.tracker?.tracks || null;
     r.bronZimna = !!naped?.warp;
+    // celownik: punkt celowania kroku 3 (punkt sceny z haka `walka.punktCelowania`); bez haka — bez celownika
+    r.punkt = punktCelowaniaSceny(ctx.hak?.walka, ctx.u, I.punkt);
     I.nak.rysuj(r);
     I.pomiar.nakladkaMs = I.nak.stat.rysMs;
-    // kursor systemowy: celownik zastępuje go nad kanwą gry
-    if (ctx.kanwa.style.cursor !== 'none') ctx.kanwa.style.cursor = 'none';
+    // kursor systemowy: celownik zastępuje go nad kanwą gry; bez celownika — kursor strony
+    const kursor = I.nak.stat.celownik ? 'none' : I.kursor;
+    if (ctx.kanwa.style.cursor !== kursor) ctx.kanwa.style.cursor = kursor;
   },
 
   liniaHud() {
@@ -238,7 +216,7 @@ export const modulInterfejsu = {
           namiar: { cel: I.namiar.cel?.klucz || null, powod: I.namiar.ostatniPowod },
           nakladka: { ...I.nak.stat },
           pomiar: { ...I.pomiar },
-          czujka: { ...Czujniki.stats, wlaczona: !!I.czInp?.on, widoczna: !!I.czInp?.show, obraz: !!I.obraz?.ready },
+          kamera: ctx.kam.cam.stan,
           kokpit: { widoczny: !!I.kokpit?.host && !I.kokpit.host.hidden, skala: I.kokpit?.scale }
         };
       },
@@ -266,8 +244,8 @@ export const modulInterfejsu = {
         return wl;
       },
       zasiegRadaru: (r) => { I.kokpit.setRadarRange(r); return I.kokpit.getRadarRange(); },
-      /** Czujka (PPM) wł. / wył. — narzędzia (kierunek z kursora `mysz`). */
-      czujka(wl = true) { ctx.S.mysz.prawy = !!wl; return wl; }
+      /** PPM trzymany / puszczony (narzędzia: w stanie zablokowanym PPM nic nie robi — czujka niewpięta). */
+      ppm(wl = true) { ctx.S.mysz.prawy = !!wl; return wl; }
     };
   }
 };

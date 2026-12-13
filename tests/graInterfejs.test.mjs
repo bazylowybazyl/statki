@@ -2,14 +2,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { utworzSwiatInterfejsu, odswiezSwiat, daneOkretu, afiliacja, STRONA_MODELU } from '../src/gra/interfejs/encje.js';
-import { utworzWidok, rzutWolnej } from '../src/gra/interfejs/widok.js';
+import { utworzWidok, punktCelowaniaSceny } from '../src/gra/interfejs/widok.js';
 import { utworzEnvRadaru, odswiezEnv, cechyTerenu, krokCzujnikow } from '../src/gra/interfejs/radar.js';
 import { utworzSkaner, impuls, krokSkanera, kandydaciSkanu, czasOdkrycia } from '../src/gra/interfejs/skaner.js';
 import { utworzNamiar, namierzT, namierzNastepny, pilnujCelu, zasiegNamiaru, encjaPodKursorem } from '../src/gra/interfejs/namierzanie.js';
 import { daneKokpitu, linieKokpitu } from '../src/gra/interfejs/kokpitDane.js';
 import { AKCJE_INTERFEJSU } from '../src/gra/interfejs/akcje.js';
-import { utworzUklad, fizykaNaScene, scenaNaEkranPochylony } from '../src/gra/uklad.js';
-import { utworzKamere, krokKamery, przelaczTryb, promienEkranu, obroc } from '../src/gra/kamera.js';
+import { utworzUklad, fizykaNaScene } from '../src/gra/uklad.js';
+import { utworzKamere, krokKamery, przelaczTryb, promienEkranu, rzutNaEkran, obroc } from '../src/gra/kamera.js';
 import { createRadarFeed } from '../src/ui/radar/radarFeed.js';
 import { createRadarTracker, stepRadarTracker, radarTheta } from '../src/ui/radar/radarTracker.js';
 import { RADAR_TUNE } from '../src/ui/radar/radarConfig.js';
@@ -62,38 +62,42 @@ test('encje: skupiska węzłów odciętych części → wpisy części (wraki ra
   assert.ok(sw.czesci.every((c) => c.isWreck && c.czesc));
 });
 
-test('widok: kamera 40° — rzut = rzut kamery gry (Core3D), wysokość podnosi znacznik o z·sin·zoom', () => {
+test('widok: stan zablokowany — rzut = `rzutNaEkran` kamery gry, cel wyżej — znacznik wyżej, odwrotność przez promień', () => {
   const u = utworzUklad(1e6, -2e6);
   const kam = utworzKamere(1600, 900);
   krokKamery(kam, { dt: 0, u, poza: [100, 200, 300], v: [0, 0] });
+  assert.equal(kam.cam.stan, 'zablokowana');
   const v = utworzWidok(kam);
-  const p = {}, q = [0, 0];
+  const p = {};
   const S = fizykaNaScene(u, 400, 700, 250);
   v.project(S[0], -S[1], p, 250);
-  scenaNaEkranPochylony(kam.cam, S[0], S[1], 250, 1600, 900, q);
-  assert.ok(Math.abs(p.x - q[0]) < 1e-6 && Math.abs(p.y - q[1]) < 1e-6);
+  const q = rzutNaEkran(kam.cam, S[0], S[1], 250);
+  assert.ok(Math.abs(p.x - q.x) < 1e-9 && Math.abs(p.y - q.y) < 1e-9 && p.depth === q.glebia && p.depth > 0);
   const p0 = {};
   v.project(S[0], -S[1], p0, 250 - 400);
-  assert.ok(Math.abs((p0.y - p.y) - 400 * Math.sin(kam.cam.tilt) * kam.cam.zoom) < 1e-6, 'cel 400 j. wyżej — znacznik wyżej o 400·sin·zoom');
-  // gracz (punkt środka kadru) leży w środku ekranu na swojej wysokości
+  assert.ok(p0.y - p.y > 0.7 * 400 * Math.sin(40 * Math.PI / 180) * kam.cam.zoom, 'cel 400 j. wyżej — znacznik wyżej na ekranie (~400·sin 40°·zoom)');
+  // gracz (cel kamery bez wyprzedzenia) w środku kadru na swojej wysokości
   const Sg = fizykaNaScene(u, 100, 200, 300);
   v.project(Sg[0], -Sg[1], p, 300);
-  assert.ok(Math.abs(p.x - 800) < 1 && Math.abs(p.y - 450) < 1);
+  assert.ok(Math.abs(p.x - 800) < 1e-6 && Math.abs(p.y - 450) < 1e-6);
   // odwrotność: piksel → płaszczyzna na wysokości z → ten sam piksel
   const w = v.screenToWorld(321, 654, {}, 300);
   v.project(w.x, w.y, p, 300);
   assert.ok(Math.abs(p.x - 321) < 1e-6 && Math.abs(p.y - 654) < 1e-6);
+  assert.equal(v.circle(0, 0, 100), null, 'koło płaszczyzny — łamaną z rzutów, nie elipsą ortho');
 });
 
-test('widok: wolna kamera — rzut leży na promieniu kamery przez piksel (lustro `promienEkranu`)', () => {
+test('widok: stan wolny — rzut leży na promieniu kamery przez piksel; za kamerą depth ≤ 0, odbicie wskazuje stronę', () => {
   const u = utworzUklad(1e6, -2e6);
   const kam = utworzKamere(1600, 900);
+  krokKamery(kam, { dt: 0, u, poza: [0, 0, 200], v: [0, 0] });
   przelaczTryb(kam, 'wolna');
   obroc(kam, 120, -60);
   for (let i = 0; i < 60; i++) krokKamery(kam, { dt: 1 / 60, u, poza: [0, 0, 200], v: [0, 0] });
+  assert.equal(kam.cam.stan, 'wolna');
   const v = utworzWidok(kam);
   for (const [px, py] of [[800, 450], [100, 800], [1500, 120]]) {
-    const r = promienEkranu(kam, px, py);
+    const r = promienEkranu(kam.cam, px, py);
     const t = 3000;
     const X = r.o[0] + r.d[0] * t, Y = r.o[1] + r.d[1] * t, Z = r.o[2] + r.d[2] * t;
     const p = {};
@@ -101,10 +105,27 @@ test('widok: wolna kamera — rzut leży na promieniu kamery przez piksel (lustr
     assert.ok(p.depth > 0);
     assert.ok(Math.abs(p.x - px) < 1e-3 && Math.abs(p.y - py) < 1e-3, `piksel ${px},${py} → ${p.x},${p.y}`);
   }
-  // punkt za kamerą: depth ≤ 0
-  const f = kam.free, b = kam.baza, p = {};
-  rzutWolnej(kam, f.position.x - b.przod[0] * 100, f.position.y - b.przod[1] * 100, f.position.z - b.przod[2] * 100, p);
+  // punkt za kamerą, po jej PRAWEJ: depth ≤ 0, surowy rzut odbity (lewa połowa) — znaczniki krawędzi odbijają go
+  // z powrotem (W − x) i wskazują prawą stronę
+  const c = kam.cam, p = {};
+  const X = c.position.x - c.przod[0] * 500 + c.prawo[0] * 300, Y = c.position.y - c.przod[1] * 500 + c.prawo[1] * 300, Z = c.position.z - c.przod[2] * 500 + c.prawo[2] * 300;
+  v.project(X, -Y, p, Z);
   assert.ok(p.depth <= 0);
+  assert.ok(1600 - p.x > 800, 'po odbiciu — prawa strona kadru');
+  // punkt w płaszczyźnie oka: środek kadru, depth 0, bez NaN
+  v.project(c.position.x + c.prawo[0] * 10, -(c.position.y + c.prawo[1] * 10), p, c.position.z + c.prawo[2] * 10);
+  assert.ok(Number.isFinite(p.x) && Number.isFinite(p.y) && p.depth <= 0);
+});
+
+test('widok: punkt celowania kroku 3 — scena albo fizyka + początek; bez haka null', () => {
+  const u = utworzUklad(1e6, -2e6), o = [0, 0, 0];
+  assert.equal(punktCelowaniaSceny(null, u, o), null);
+  assert.equal(punktCelowaniaSceny({}, u, o), null);
+  assert.deepEqual(punktCelowaniaSceny({ punktCelowania: () => ({ scena: [1, 2, 3] }) }, u, o), [1, 2, 3]);
+  assert.deepEqual(punktCelowaniaSceny({ punktCelowania: () => ({ fizyka: [10, 20, 30] }) }, u, o), [1e6 + 10, -2e6 + 20, 30]);
+  assert.deepEqual(punktCelowaniaSceny({ punktCelowania: { scena: [4, 5, 6] } }, u, o), [4, 5, 6]);
+  assert.equal(punktCelowaniaSceny({ punktCelowania: () => { throw new Error('x'); } }, u, o), null);
+  assert.equal(punktCelowaniaSceny({ punktCelowania: () => ({ scena: [NaN, 0, 0] }) }, u, o), null);
 });
 
 test('radar: env z encji — kontakty z wysokością (wysokosc3D), grot względem okrętu, teren z kul', () => {
@@ -175,8 +196,11 @@ test('namierzanie: encja pod kursorem z rzutu z wysokością', () => {
   const p = {};
   v.project(sw.npcs[0].x, sw.npcs[0].y, p, 400);
   assert.equal(encjaPodKursorem(v, sw.npcs, p.x + 3, p.y - 2), sw.npcs[0]);
-  // punkt płaszczyzny pod okrętem (z = 0) leży 400·sin·zoom niżej — tam okrętu nie ma
-  assert.equal(encjaPodKursorem(v, sw.npcs, p.x, p.y + 400 * Math.sin(kam.cam.tilt) * kam.cam.zoom + 60), null);
+  // punkt płaszczyzny pod okrętem (z = 0) leży niżej na ekranie — tam okrętu nie ma
+  const p0 = {};
+  v.project(sw.npcs[0].x, sw.npcs[0].y, p0, 0);
+  assert.ok(p0.y - p.y > 0.7 * 400 * Math.sin(40 * Math.PI / 180) * kam.cam.zoom);
+  assert.equal(encjaPodKursorem(v, sw.npcs, p0.x, p0.y + 60), null, 'pod punktem płaszczyzny (poza obrysem kadłuba w kadrze) — nic');
 });
 
 test('kokpit (dane): prędkość, szkielet / płyty, wysokość i pion, broń w ręku, brak modułów napędu i walki', () => {
@@ -212,30 +236,19 @@ test('akcje interfejsu: X skan, T cel, Tab następny', () => {
   assert.deepEqual(k['interfejs.nastepny'], ['Tab']);
 });
 
-test('czujka: punkt na wysokości i jego punkt płaszczyzny — ten sam piksel w kamerze 40°; obraz czujników na encjach', async () => {
-  const { naPlaszczyzne, adapteryObrazuCzujnikow, wejscieCzujki, cialaCzujki } = await import('../src/gra/interfejs/czujka.js');
+test('czujka (niewpięta — runda perspektywy): obraz czujników na encjach, kierunek struny z promienia kamery', async () => {
+  const { adapteryObrazuCzujnikow, kierunekCzujki } = await import('../src/gra/interfejs/czujka.js');
   const { createSensorPicture, updateSensorPicture } = await import('../src/game/sensorPicture.js');
   const u = utworzUklad(1e6, -2e6);
   const kam = utworzKamere(1600, 900);
   krokKamery(kam, { dt: 0, u, poza: [0, 0, 300], v: [0, 0] });
   const v = utworzWidok(kam);
-  const a = {}, b = {}, q = {};
-  v.project(1e6 + 500, 2e6 - 800, a, 420);
-  naPlaszczyzne(1e6 + 500, 2e6 - 800, 420, kam.cam.tilt, q);
-  v.project(q.x, q.y, b, 0);
-  assert.ok(Math.abs(a.x - b.x) < 1e-6 && Math.abs(a.y - b.y) < 1e-6);
   // obraz czujników: wrogi Bellator w zasięgu — grupa granicy
   const sw = swiatZ([okret('atlas', 0, 0, 300, { gracz: true }), okret('bellator', 0, 6000, 0)], u);
   const P = createSensorPicture(adapteryObrazuCzujnikow());
   updateSensorPicture(P, 0.25, { player: sw.gracz, npcs: sw.npcs, stations: null, extraSources: () => [] }, true);
   assert.ok(P.ready);
   assert.ok(P.borders.n >= 1, 'wróg w zasięgu — granica wykrycia');
-  // wejście widoku: w wolnej kamerze czujka gaśnie, w 40° PPM ją włącza, okręt przesunięty na płaszczyznę
-  const inp = {};
-  wejscieCzujki(inp, { gracz: sw.gracz, widok: v, mysz: { x: 800, y: 100 }, ppm: true, tryb: 'gra', tilt: kam.cam.tilt, czas: 1, obraz: P, ciala: cialaCzujki([]) });
-  assert.equal(inp.on, true);
-  assert.ok(Math.abs(inp.py - (sw.gracz.y - 300 * Math.tan(kam.cam.tilt))) < 1e-6);
-  assert.ok(Math.abs(inp.aim - (-Math.PI / 2)) < 0.05, 'kursor nad okrętem — struna na północ (gra: −y)');
-  wejscieCzujki(inp, { gracz: sw.gracz, widok: v, mysz: { x: 800, y: 100 }, ppm: true, tryb: 'wolna', tilt: kam.cam.tilt, czas: 1, obraz: P });
-  assert.equal(inp.on, false); assert.equal(inp.show, false);
+  // kursor nad okrętem (stan zablokowany, północ u góry) — struna na północ (gra: −y)
+  assert.ok(Math.abs(kierunekCzujki(v, sw.gracz, 800, 100) - (-Math.PI / 2)) < 0.05);
 });

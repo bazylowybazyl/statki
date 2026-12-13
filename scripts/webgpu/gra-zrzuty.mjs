@@ -13,10 +13,11 @@
 // działa jak przed przeniesieniem fizyki: błędy, uwagi, cztery modele, pipeline'y).
 // Krok 4 (interfejs, reguła `interfejs-gry`): kokpit (kokpit przy starcie + wycinek kopuły), radar (trzy kukły na tarczy
 // w kopule, zasięg 10 km, i po N-UP), skan (impuls X: przed / w trakcie / po, liczba wykrytych), namiar (cel 400 j. wyżej
-// niż gracz: kamera 40° i wolna — karta celu, pierścień przy celu, celownik przy kursorze; px znacznika = rzut celu),
-// krawedz (cel poza kadrem — grot przy krawędzi), kokpitPomiar (czas klatki z kokpitem i bez), czujka (PPM w kamerze 40°:
-// struna w stronę kursora, błona, granice wykrycia; gracz 400 j. nad płaszczyzną — błona na kadłubie; w wolnej — gaśnie).
-// Domyślny zestaw scen bez scen kroku 4 (dodaj: --sceny kokpit,radar,skan,namiar,krawedz,kokpitPomiar).
+// niż gracz: kamera zablokowana i wolna — karta celu, pierścień przy celu; px znacznika = rzut celu; celownik w punkcie
+// celowania kroku 3 — bez haka `walka.punktCelowania` go nie ma, z hakiem zastępczym narzędzia: px celownika = rzut punktu),
+// krawedz (cel poza kadrem — grot przy krawędzi w obu stanach kamery), kokpitPomiar (czas klatki z kokpitem i bez), czujka
+// (czujka niewpięta: PPM w stanie zablokowanym nic nie robi — kamera stoi, obraz czujki nie jest w grafie strony).
+// Domyślny zestaw scen bez scen kroku 4 (dodaj: --sceny kokpit,radar,skan,namiar,krawedz,czujka,kokpitPomiar).
 // Wynik: <out>/*.png, <out>/raport.json (katalog czyszczony z *.png i raportu na starcie; `scenyPrzebiegu`, ścieżki z --out). Kod wyjścia 1: błąd strony / konsoli, pipeline skompilowany w klatce po starcie.
 import { mkdirSync, writeFileSync, readdirSync, rmSync } from 'node:fs';
 import { join, relative } from 'node:path';
@@ -318,61 +319,74 @@ try {
         await json(`${HAK}.ustaw({ pauza: true })`);
         await json(`${IF}.namierz('bellator')`);
         const wyniki = [];
-        for (const [nazwa, kam] of [['40', { tryb: 'gra', zoom: 0.22 }], ['wolna', { tryb: 'wolna', az: -25, kat: 62, zoom: 0.22 }]]) {
+        // celownik: bez haka kroku 3 — brak; hak zastępczy narzędzia (punkt celowania = punkt sceny 300 j. nad dziobem
+        // celu) — celownik w rzucie tego punktu
+        const walkaMa = await json(`!!(${HAK}.walka && ${HAK}.walka.punktCelowania)`);
+        await json(`${IF}.mysz(${Math.round(W * 0.62)}, ${Math.round(H * 0.38)})`); await czekaj(150);
+        const bezHaka = walkaMa ? null : (await json(`${IF}.stan()`)).nakladka.celownik;
+        if (bezHaka) { console.log('CELOWNIK: rysuje się bez haka kroku 3'); kod = 1; }
+        const zastepczy = !walkaMa;
+        if (zastepczy) {
+          await json(`(() => { const g = ${HAK}, w = g.wnetrze, b = w.fiz.okrety.find((o) => o.d.klucz === 'bellator').model.bodies[0];
+            g.walka = Object.assign(g.walka || {}, { punktCelowania: () => ({ scena: [w.u.X + b.pos.x + 300, w.u.Y + b.pos.y, b.pos.z + 300] }) }); return true; })()`);
+        }
+        for (const [nazwa, kam] of [['zablokowana', { tryb: 'zablokowana', zoom: 0.22 }], ['wolna', { tryb: 'wolna', az: -25, kat: 62, zoom: 0.22 }]]) {
           await json(`${HAK}.kamera(${JSON.stringify(kam)})`); await czekaj(500);
           const r = await json(`${IF}.rzut('bellator')`);
-          await json(`${IF}.mysz(${Math.round(W * 0.62)}, ${Math.round(H * 0.38)})`);
           await czekaj(150);
           await zrzut(`14-namiar-cel-wyzej-${nazwa}`);
           const st = await json(`${IF}.stan()`);
           const c = st.nakladka.celPx;
           const zgodny = !!c && Math.abs(c.x - r.x) < 0.5 && Math.abs(c.y - r.y) < 0.5;
-          wyniki.push({ kamera: nazwa, rzutCelu: r, znacznik: c, zgodny, cel: st.namiar.cel, dz: st.okrety.find((o) => o.klucz === 'bellator').z - st.gracz.z });
+          // celownik = rzut punktu celowania kamerą tej klatki (`rzutNaEkran`)
+          const rp = await json(`(() => { const p = ${HAK}.walka.punktCelowania(); const c = ${HAK}.kameraKlatki(); const v = [p.scena[0] - c.position.x, p.scena[1] - c.position.y, p.scena[2] - c.position.z];
+            const g = v[0] * c.przod[0] + v[1] * c.przod[1] + v[2] * c.przod[2], t = Math.tan(c.fov * Math.PI / 360);
+            return { x: c.viewW / 2 + (v[0] * c.prawo[0] + v[1] * c.prawo[1] + v[2] * c.prawo[2]) / (g * t * c.aspect) * c.viewW / 2, y: c.viewH / 2 - (v[0] * c.gora[0] + v[1] * c.gora[1] + v[2] * c.gora[2]) / (g * t) * c.viewH / 2 }; })()`);
+          const cp = st.nakladka.celownikPx;
+          const celownikZgodny = !!st.nakladka.celownik && !!cp && Math.abs(cp.x - rp.x) < 0.5 && Math.abs(cp.y - rp.y) < 0.5;
+          if (!celownikZgodny) { console.log(`CELOWNIK ${nazwa}: ${JSON.stringify(cp)} ≠ rzut punktu ${JSON.stringify(rp)}`); kod = 1; }
+          wyniki.push({ kamera: nazwa, stan: st.kamera, rzutCelu: r, znacznik: c, zgodny, celownik: cp, rzutPunktu: rp, celownikZgodny, cel: st.namiar.cel, dz: st.okrety.find((o) => o.klucz === 'bellator').z - st.gracz.z });
           if (c && !c.krawedz) wycinek(`14-namiar-cel-wyzej-${nazwa}`, `14b-namiar-${nazwa}-przy-celu`, c.x - 240, c.y - 200, 480, 400);
           if (!zgodny) { console.log(`NAMIAR ${nazwa}: znacznik ${JSON.stringify(c)} ≠ rzut celu ${JSON.stringify(r)}`); kod = 1; }
         }
-        raport.sceny.namiar = { bellator: pb, wyniki };
-        console.log(`namiar: ${wyniki.map((w) => `${w.kamera}: Δz ${Math.round(w.dz)}, znacznik ${w.zgodny ? '= rzut celu' : 'ROZJAZD'}`).join('; ')}`);
-        await json(`${HAK}.kamera({ tryb: 'gra', zoom: ${(H / 4800).toFixed(4)} })`);
+        if (zastepczy) await json(`(() => { delete ${HAK}.walka.punktCelowania; return true; })()`);
+        raport.sceny.namiar = { bellator: pb, wyniki, celownikBezHaka: bezHaka, hakZastepczy: zastepczy };
+        console.log(`namiar: ${wyniki.map((w) => `${w.kamera}: Δz ${Math.round(w.dz)}, znacznik ${w.zgodny ? '= rzut celu' : 'ROZJAZD'}, celownik ${w.celownikZgodny ? '= rzut punktu' : 'ROZJAZD'}`).join('; ')}; bez haka kroku 3 celownik: ${bezHaka === null ? 'hak jest' : bezHaka ? 'JEST (błąd)' : 'brak'}`);
+        await json(`${HAK}.kamera({ tryb: 'zablokowana', zoom: ${(H / 4800).toFixed(4)} })`);
         await json(`${HAK}.ustaw({ pauza: false })`);
       } else if (sc === 'krawedz') {
         // cel poza kadrem: blisko gracza (zoom 1,2), namiar na Iron Skull (kilka km dalej) — grot celu przy krawędzi,
         // a w wolnej kamerze — cel za kamerą (grot odwrócony)
         await json(`${HAK}.reset()`); await czekaj(400);
         await json(`${IF}.namierz('iron-skull')`);
-        await json(`${HAK}.kamera({ tryb: 'gra', zoom: 1.2 })`); await czekaj(500);
-        await zrzut('15-cel-poza-kadrem-40');
+        await json(`${HAK}.kamera({ tryb: 'zablokowana', zoom: 1.2 })`); await czekaj(500);
+        await zrzut('15-cel-poza-kadrem-zablokowana');
         const st40 = await json(`${IF}.stan()`);
         await json(`${HAK}.kamera({ tryb: 'wolna', az: 180, kat: 70, zoom: 0.5 })`); await czekaj(600);
         await zrzut('15b-cel-poza-kadrem-wolna');
         const stW = await json(`${IF}.stan()`);
-        raport.sceny.krawedz = { kamera40: st40.nakladka, wolna: stW.nakladka, cel: st40.namiar.cel };
+        raport.sceny.krawedz = { zablokowana: st40.nakladka, wolna: stW.nakladka, cel: st40.namiar.cel };
         if (!st40.nakladka.celPx?.krawedz || !stW.nakladka.celPx?.krawedz) { console.log(`KRAWĘDŹ: brak grota (${JSON.stringify(st40.nakladka.celPx)} / ${JSON.stringify(stW.nakladka.celPx)})`); kod = 1; }
-        await json(`${HAK}.kamera({ tryb: 'gra', zoom: ${(H / 4800).toFixed(4)} })`);
+        await json(`${HAK}.kamera({ tryb: 'zablokowana', zoom: ${(H / 4800).toFixed(4)} })`);
         await json(`${IF}.namierz(null)`);
       } else if (sc === 'czujka') {
+        // czujka niewpięta (obraz tylko pod kamerę ortho): PPM trzymany w stanie zablokowanym nic nie robi — kamera stoi
+        // w pozie zablokowanej, bez błędów; moduł obrazu czujki nie jest w grafie strony (bez wpisów rozgrzewki i kroku)
         await json(`${HAK}.reset()`); await czekaj(400);
-        await json(`${HAK}.kamera({ tryb: 'gra', zoom: 0.08 })`);
-        const wyniki = [];
-        for (const [nazwa, dz] of [['plaszczyzna', 0], ['wysoko', 400]]) {
-          if (dz) { await graczPrzy('bellator', 0, -3200, dz); await czekaj(300); }
-          await json(`${IF}.mysz(${Math.round(W * 0.5)}, ${Math.round(H * 0.15)})`);
-          await json(`${IF}.czujka(true)`);
-          await czekaj(1600);
-          await zrzut(`16-czujka-40-${nazwa}`);
-          const st = await json(`${IF}.stan()`);
-          wyniki.push({ nazwa, czujka: st.czujka, gracz: st.gracz });
-          await json(`${IF}.czujka(false)`); await czekaj(500);
-        }
-        await json(`${HAK}.kamera({ tryb: 'wolna', az: 0, kat: 40, zoom: 0.08 })`);
-        await json(`${IF}.czujka(true)`); await czekaj(800);
-        await zrzut('16b-czujka-wolna-gasnie');
-        const stW = await json(`${IF}.stan()`);
-        await json(`${IF}.czujka(false)`);
-        await json(`${HAK}.kamera({ tryb: 'gra', zoom: ${(H / 4800).toFixed(4)} })`);
-        raport.sceny.czujka = { wyniki, wolna: stW.czujka };
-        console.log(`czujka: ${wyniki.map((w) => `${w.nazwa}: aktywna ${w.czujka.active}, struna ${w.czujka.struna}, granice ${w.czujka.granice}, kontakty ${w.czujka.kontakty}`).join('; ')}; wolna: aktywna ${stW.czujka.active}`);
-        if (!wyniki.every((w) => w.czujka.active) || stW.czujka.active) { console.log('CZUJKA: zły stan aktywności'); kod = 1; }
+        await json(`${HAK}.kamera({ tryb: 'zablokowana', zoom: 0.08 })`); await czekaj(300);
+        const k0 = await json(`${HAK}.kameraKlatki()`);
+        await json(`${IF}.mysz(${Math.round(W * 0.5)}, ${Math.round(H * 0.15)})`);
+        await json(`${IF}.ppm(true)`); await czekaj(1200);
+        await zrzut('16-ppm-zablokowana');
+        const k1 = await json(`${HAK}.kameraKlatki()`);
+        const st = await json(`${IF}.stan()`);
+        await json(`${IF}.ppm(false)`);
+        const moduly = await json(`performance.getEntriesByType('resource').map((r) => r.name).filter((n) => /czujniki3D|czujkaView|kontaktyTSL/.test(n))`);
+        const kroki = await json(`(${HAK}.wnetrze.Core3D._fxSteps || ${HAK}.wnetrze.Core3D.fx?.steps || []).map((s) => s.name).filter((n) => /czujnik/.test(n))`);
+        const ruch = Math.abs(k1.position.x - k0.position.x) + Math.abs(k1.position.y - k0.position.y) + Math.abs(k1.position.z - k0.position.z);
+        raport.sceny.czujka = { stan: st.kamera, ruchKamery: ruch, modulyCzujki: moduly, krokiCzujki: kroki };
+        console.log(`czujka (PPM, zablokowana): stan ${st.kamera}, ruch kamery ${ruch.toFixed(3)}, moduły obrazu czujki ${moduly.length}, kroki ${kroki.length}`);
+        if (st.kamera !== 'zablokowana' || ruch > 1e-3 || moduly.length || kroki.length) { console.log('CZUJKA: PPM w stanie zablokowanym coś zmienia albo obraz czujki jest w grafie'); kod = 1; }
       } else if (sc === 'kokpitPomiar') {
         // czas klatki CPU z kokpitem i bez (te same 3 s stania przy kukłach, po kolei)
         await json(`${HAK}.reset()`); await czekaj(500);

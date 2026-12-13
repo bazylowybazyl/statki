@@ -1,10 +1,11 @@
 // ============================================================
 // NOWA GRA — NAKŁADKA 2D INTERFEJSU (kanwa 2D nad obrazem 3D, pod kokpitem): skan X w świecie, kwadraty IFF, cel
-// namierzony, znaczniki krawędzi, celownik przy kursorze. Moduły rysunku ze starej gry (`src/ui`) — wszystkie przez
-// jeden `view` (`widok.js`): każdy znacznik rzutuje punkt Z WYSOKOŚCIĄ celu, tak samo w kamerze 40° i w wolnej.
+// namierzony, znaczniki krawędzi, celownik. Moduły rysunku ze starej gry (`src/ui`) — wszystkie przez jeden `view`
+// (`widok.js`): każdy znacznik rzutuje punkt Z WYSOKOŚCIĄ celu kamerą gry (perspektywa, stan zablokowany i wolny).
 //
-// KURSOR = CENTRUM INFORMACJI (decyzja użytkownika 2026-11-11): celownik `drawWeaponReticle` przy kursorze — krzyż,
-// pierścień (wieże grupy w ręku z modułu walki, gdy są), pod spodem broń w ręku i cel (odległość, Δz); bez ramek.
+// KURSOR = CENTRUM INFORMACJI (decyzja użytkownika 2026-11-11): celownik `drawWeaponReticle` w PUNKCIE CELOWANIA kroku 3
+// (punkt sceny z haka `walka.punktCelowania`, rzut `rzutNaEkran`; bez haka — nic) — krzyż, pierścień (wieże grupy
+// w ręku z modułu walki, gdy są), pod spodem broń w ręku i cel (odległość, Δz); bez ramek.
 // Cel namierzony: pierścień namiaru przy celu (`drawTargetingLockRing`) i krótki podpis; poza kadrem — grot przy krawędzi.
 // Rysunek bez alokacji na klatkę (obiekty robocze modułu); kanwa w px CSS × DPR.
 // ============================================================
@@ -24,8 +25,9 @@ export function utworzNakladke(kanwa) {
   const ctx = kanwa.getContext('2d');
   const scan = createScanOverlay();
   const iff = createIffMarkers();
-  const _p = { x: 0, y: 0, depth: 1 }, _q = { x: 0, y: 0, depth: 1 }, _sw = { x: 0, y: 0 };
+  const _p = { x: 0, y: 0, depth: 1 }, _q = { x: 0, y: 0, depth: 1 };
   const _ring = [];
+  const _cpx = { x: 0, y: 0 };
   const _ro = { scale: 1, distance: NaN, tag: '', tagColor: '', cold: false, missiles: null };
   let celBiez = null, slady = null;
   const _opis = { title: '', sub: '' };
@@ -37,7 +39,7 @@ export function utworzNakladke(kanwa) {
   let dpr = 1, W = 0, H = 0, czysta = false;
   const N = {
     kanwa, ctx, scan, iff, layout,
-    stat: { iff: 0, skan: 0, celNaEkranie: false, celPx: null, rysMs: 0 },
+    stat: { iff: 0, skan: 0, celNaEkranie: false, celPx: null, celownik: false, celownikPx: null, rysMs: 0 },
     /** Rozmiar kanwy z okna (CSS px) i DPR. */
     rozmiar(w, h, d = 1) {
       dpr = Math.max(1, Math.min(2, d || 1)); W = w; H = h;
@@ -46,7 +48,7 @@ export function utworzNakladke(kanwa) {
     },
     /**
      * Rysunek klatki. s = { widok, swiat, namiar, skaner, czas, mysz { x, y, nad }, bron, walka, kokpit (dolny margines
-     * px), tracks, SensorSystem, pokazCelownik }.
+     * px), tracks, SensorSystem, pokazCelownik, punkt (punkt celowania — scena [3] albo null) }.
      */
     rysuj(s) {
       const t0 = performance.now();
@@ -82,7 +84,8 @@ export function utworzNakladke(kanwa) {
       N.stat.celNaEkranie = false; N.stat.celPx = null;
       if (cel && !cel.dead) rysujCel(s, cel, g, v);
       // 5. celownik przy kursorze
-      if (s.pokazCelownik && s.mysz && s.mysz.nad) rysujCelownik(s, g, v, cel);
+      N.stat.celownik = false;
+      if (s.pokazCelownik && s.punkt && s.mysz && s.mysz.nad) N.stat.celownik = rysujCelownik(s, g, v, cel);
       N.stat.rysMs = performance.now() - t0;
     }
   };
@@ -134,11 +137,14 @@ export function utworzNakladke(kanwa) {
   }
 
   function rysujCelownik(s, g, v, cel) {
-    const mx = s.mysz.x, my = s.mysz.y;
-    // punkt celowania: płaszczyzna na wysokości okrętu pod kursorem
-    const pt = v.screenToWorld(mx, my, _sw, g.z || 0);
+    // punkt celowania kroku 3 (scena) → px kadru; za kamerą — bez celownika
+    const P = s.punkt;
+    v.projectScene(P[0], P[1], P[2], _q);
+    if (!(_q.depth > 0)) return false;
+    const mx = _q.x, my = _q.y;
     _ro.scale = Math.max(0.8, Math.min(1.6, H / 1080));
-    _ro.distance = pt ? Math.sqrt((pt.x - g.x) ** 2 + (pt.y - g.y) ** 2) : NaN;
+    const dx = P[0] - g.x, dy = P[1] + g.y, dz = P[2] - (g.z || 0);
+    _ro.distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
     _ro.cold = !!s.bronZimna;
     // wieże grupy w ręku: moduł walki (krok 3) — `walka.celownik = { wieze: [{ state, progress, left }], n }`
     const w = s.walka?.celownik;
@@ -149,6 +155,8 @@ export function utworzNakladke(kanwa) {
     _ro.tag = cel ? `${bron} · CEL ${formatRadarDistance(Math.sqrt((cel.x - g.x) ** 2 + (cel.y - g.y) ** 2 + ((cel.z || 0) - (g.z || 0)) ** 2))}` : bron;
     _ro.tagColor = cel ? KOLOR_CELU : '';
     drawWeaponReticle(ctx, mx, my, _ring, n, _ro);
+    N.stat.celownikPx = _cpx; _cpx.x = mx; _cpx.y = my;
+    return true;
   }
 
   return N;
