@@ -9,13 +9,16 @@
 // Nowa akcja = wpis tutaj (id, nazwa, rodzaj, klawisze) + obsługa w powłoce; kolizje klawiszy pilnuje test `graAkcje`.
 // ============================================================
 import { createInput } from '../input/input.js';
+import { AKCJE_NAPEDU } from './naped/akcje.js';
+import { AKCJE_WALKI } from './walka/akcje.js';
+import { AKCJE_INTERFEJSU } from './interfejs/akcje.js';
 
 /**
  * rodzaj: 'hold' — trzymanie (czyta krok), 'edge' — zbocze (raz na wciśnięcie, `akcjaZbocza`), 'tap' — STUKNIĘCIE: akcja
  * przy PUSZCZENIU klawisza, tylko gdy między wciśnięciem a puszczeniem nie było innego klawisza ani utraty fokusu
  * (`utworzStukniecia`) — Alt + Tab, Alt + F4, Alt + strzałka nie przełączają wolnej kamery.
  */
-export const AKCJE_GRY = Object.freeze([
+const AKCJE_BAZOWE = [
   { id: 'lot.naprzod', nazwa: 'Ciąg naprzód', rodzaj: 'hold', klawisze: ['KeyW'] },
   { id: 'lot.wstecz', nazwa: 'Hamulec / wsteczny', rodzaj: 'hold', klawisze: ['KeyS'] },
   { id: 'lot.lewo', nazwa: 'Obrót w lewo', rodzaj: 'hold', klawisze: ['KeyA'] },
@@ -34,7 +37,9 @@ export const AKCJE_GRY = Object.freeze([
   { id: 'scena.reset', nazwa: 'Okręty od nowa', rodzaj: 'edge', klawisze: ['Backspace'] },
   { id: 'gra.pauza', nazwa: 'Pauza', rodzaj: 'edge', klawisze: ['KeyP'] },
   { id: 'hud.ukryj', nazwa: 'HUD wł. / wył.', rodzaj: 'edge', klawisze: ['KeyH'] }
-]);
+];
+/** Wszystkie akcje gry: powłoka + moduły kroków planu (`src/gra/moduly.js`); kolizje klawiszy pilnuje test `graNowa`. */
+export const AKCJE_GRY = Object.freeze([...AKCJE_BAZOWE, ...AKCJE_NAPEDU, ...AKCJE_WALKI, ...AKCJE_INTERFEJSU]);
 
 export const AKCJA_GRY = Object.freeze(Object.fromEntries(AKCJE_GRY.map((a) => [a.id, a])));
 /** Układ klawiatury dla `createInput` (id → kody). */

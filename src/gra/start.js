@@ -25,6 +25,7 @@ import { utworzStanRenderu, podepnijGlobale, ustawKamereGlobalna, startSwiata, k
 import { wczytajModele, utworzFizyke, opisOkretu } from './okrety.js';
 import { utworzHud, odczytHud } from './hud.js';
 import { kuleSwiata, wlotWCialo, zakresGlebiKadru } from './cialaNiebieskie.js';
+import { modulyStart, modulyHak, modulyAkcja, modulyWskaznik, modulyLinieHud, modulyHakiNarzedzi } from './moduly.js';
 
 /** Odstęp startu od zewnętrznej krawędzi ringu Ziemi [j.] (po stronie Słońca; rząd kukieł dalej od ringu). */
 const ODSTEP_OD_RINGU = 2400;
@@ -97,6 +98,8 @@ async function main() {
   const kam = utworzKamere(W, H);
   stan.camera = krokKamery(kam, { dt: 0, u, poza: [0, 0, 0], v: [0, 0] });
   podepnijGlobale(stan);
+  // kontekst modułów gry (`moduly.js`) — pola dochodzą w trakcie startu
+  const ctx = { S, stan, uklad, u, kam, kanwa, Core3D, zglos, hak, okno: { W, H } };
   // dane okrętów równolegle z urządzeniem GPU
   const daneP = wczytajModele(kurtyna);
   kanwa.width = W; kanwa.height = H;
@@ -128,7 +131,7 @@ async function main() {
   const okr3d = new SwiatOkretow3D({ liczWidocznosc });
   okr3d.ustawPoczatek(u.X, u.Y, 0);
   const F = utworzFizyke(dane, {
-    poKroku: (stery) => okr3d.poKroku(stery),
+    poKroku: (stery) => { okr3d.poKroku(stery); modulyHak('poKrokuFizyki', ctx, stery); },
     poResecie: () => { okr3d.podepnijWszystkie(); },
     poTaranie: () => { const ob = okr3d.obrazGracza(); if (ob) { ob.zapisz(); ob.zapisz(); } },
     poStrzale: (w, bronId) => okr3d.iskryStrzalu(w, bronId),
@@ -141,6 +144,7 @@ async function main() {
   const zStartu = fiz.gracz ? fiz.gracz.model.ramaM.o[2] : 0;
   const kule = kuleSwiata(uklad);
   S.wlot = null;
+  Object.assign(ctx, { F, fiz, okr3d, sw, kule });
   // gracz: wymiary dla nieba, pasa i ringu (stan renderu — układ gry)
   if (fiz.gracz) { const ob = fiz.gracz.d.obrys; stan.ship.h = ob.x1 - ob.x0; stan.ship.w = ob.y1 - ob.y0; }
   for (let i = 0; i < 2000 && !F.zdalna.gotowy; i++) await new Promise((ok) => setTimeout(ok, 10));
@@ -160,6 +164,7 @@ async function main() {
     return F.strzel(bronId, [_o[0], _o[1], _o[2]], r.d);
   };
   const akcja = (id) => {
+    if (modulyAkcja(id, ctx)) return;
     if (id === 'kamera.wolna') przelaczTryb(kam);
     else if (id === 'bron.lekka') S.bron = 'lekka';
     else if (id === 'bron.ciezka') S.bron = 'ciezka';
@@ -193,6 +198,7 @@ async function main() {
     kanwa.setPointerCapture(e.pointerId);
     stukniecia.przerwij();     // Alt + klik to nie stuknięcie Alt
     S.mysz.x = e.clientX; S.mysz.y = e.clientY; S.mysz.shift = e.shiftKey;
+    if (modulyWskaznik('down', e, ctx)) return;
     if (e.button === 0) { S.mysz.lewy = true; S.mysz.ost = performance.now(); strzelEkran(S.bron, e.clientX, e.clientY); }
     if (e.button === 2) S.mysz.prawy = true;
     if (e.button === 1) { S.mysz.srodek = true; e.preventDefault(); }
@@ -200,18 +206,22 @@ async function main() {
   kanwa.addEventListener('pointermove', (e) => {
     const dx = e.clientX - S.mysz.x, dy = e.clientY - S.mysz.y;
     S.mysz.x = e.clientX; S.mysz.y = e.clientY;
+    if (modulyWskaznik('move', e, ctx)) return;
     if (kam.tryb !== 'wolna') return;
     if (S.mysz.srodek || (S.mysz.prawy && e.shiftKey)) przesun(kam, dx, dy);
     else if (S.mysz.prawy) obroc(kam, dx, dy);
   });
-  const pusc = (e) => { if (e.button === 0) S.mysz.lewy = false; if (e.button === 2) S.mysz.prawy = false; if (e.button === 1) S.mysz.srodek = false; };
+  const pusc = (e) => { modulyWskaznik('up', e, ctx); if (e.button === 0) S.mysz.lewy = false; if (e.button === 2) S.mysz.prawy = false; if (e.button === 1) S.mysz.srodek = false; };
   kanwa.addEventListener('pointerup', pusc);
   kanwa.addEventListener('pointercancel', () => { S.mysz.lewy = S.mysz.prawy = S.mysz.srodek = false; });
   kanwa.addEventListener('wheel', (e) => { e.preventDefault(); kolko(kam, e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY); }, { passive: false });
-  window.addEventListener('resize', () => { W = innerWidth; H = innerHeight; Core3D.resize(W, H); ustawOkno(kam, W, H); });
+  window.addEventListener('resize', () => { W = innerWidth; H = innerHeight; ctx.okno.W = W; ctx.okno.H = H; Core3D.resize(W, H); ustawOkno(kam, W, H); });
 
   // ---------------------------------------------------------------------------------------------- klatka
   const hud = utworzHud(document);
+  Object.assign(ctx, { input, hud });
+  const T = { teraz: 0, dtK: 0, dtGry: 0, wej, alpha: 0, cam: null };     // argument haków klatki (jeden obiekt)
+  let dodatkiHud = '', dodatkiT = -1e9;
   const tilt = KAMERA_GRY.tiltDeg * Math.PI / 180;
   let bledyK = 0;
   function klatka(teraz) {
@@ -221,6 +231,8 @@ async function main() {
     input.update(teraz);
     wejscieLotuZAkcji(input, wej);
     const dtGry = S.pauza ? 0 : dtK;
+    T.teraz = teraz; T.dtK = dtK; T.dtGry = dtGry; T.alpha = 0; T.cam = null;
+    modulyHak('przedKrokiem', ctx, T);
     const alpha = F.klatka(dtGry, wej);
     const czasObrazu = fiz.czas - (dtGry > 0 ? (1 - alpha) * DT : 0);
     // obraz okrętów (rama gracza w chwili obrazu — z niej kamera; kierunek kamery z poprzedniej klatki dla strug dysz)
@@ -233,6 +245,8 @@ async function main() {
     const cam = krokKamery(kam, { dt: dtK, u, poza: pos, v: _f });
     // zakres głębi kamery pochylonej z kul w kadrze (jeden świat: oko nad najwyższą, far pod najniższą rzeczą w kadrze)
     if (kam.tryb === 'gra') zakresGlebiKadru(kule, cam.x, cam.y, W * 0.5 / cam.zoom, H * 0.5 / (cam.zoom * Math.cos(tilt)), cam);
+    T.alpha = alpha; T.cam = cam;
+    modulyHak('poKamerze', ctx, T);
     ustawKamereGlobalna(stan, cam, teraz);
     // gracz dla modułów świata (niebo, pas, ring) — układ gry
     fizykaNaGre(u, pos[0], pos[1], _g);
@@ -247,12 +261,14 @@ async function main() {
     Core3D.syncCamera(cam);
     klatkaSwiata(sw, cam, dtGry, dtK, teraz);
     Core3D.render();
+    modulyHak('poRenderze', ctx, T);
+    if (teraz - dodatkiT >= 200) { dodatkiT = teraz; dodatkiHud = modulyLinieHud(ctx); }
     // seria lekkiej broni przy trzymanym LPM
     if (S.mysz.lewy && S.bron === 'lekka' && !S.pauza && teraz - S.mysz.ost >= 1000 / BRONIE.lekka.kadencja) { S.mysz.ost = teraz; strzelEkran('lekka', S.mysz.x, S.mysz.y); }
     S.klatki++; S.fpsK++;
     if (teraz - S.fpsT >= 500) { S.fps = S.fpsK * 1000 / Math.max(1, teraz - S.fpsT); S.fpsK = 0; S.fpsT = teraz; }
     S.msCpu = performance.now() - tK; S.msCpuSr = S.msCpuSr * 0.95 + S.msCpu * 0.05;
-    if (og && b0) hud.aktualizuj(teraz, odczytHud(og.rama, b0.vel, zStartu), S.fps, { bron: S.bron, kamera: kam.tryb, kukly: S.trybKukiel, pauza: S.pauza, wlot: S.wlot });
+    if (og && b0) hud.aktualizuj(teraz, odczytHud(og.rama, b0.vel, zStartu), S.fps, { bron: S.bron, kamera: kam.tryb, kukly: S.trybKukiel, pauza: S.pauza, wlot: S.wlot, dodatki: dodatkiHud });
     const cz = S.czekajacy;
     for (let i = cz.length - 1; i >= 0; i--) { if (--cz[i].n > 0) continue; const ok = cz[i].ok; cz.splice(i, 1); ok(true); }
   }
@@ -263,6 +279,8 @@ async function main() {
   const czekajKlatek = (n = 1) => new Promise((ok) => S.czekajacy.push({ n: Math.max(1, n | 0), ok }));
 
   // ---------------------------------------------------------------------------------------------- rozgrzewka i start
+  kurtyna('moduły gry…');
+  await modulyStart(ctx);
   kurtyna('kompilacja shaderów…');
   const tR = performance.now();
   klatka(performance.now());     // pierwsza klatka zgłasza to, co widać (planety, ring, pas, okręty)
@@ -344,6 +362,7 @@ async function main() {
     const og = okr3d.obrazGracza(), b0 = fiz.gracz?.model.bodies[0];
     return og && b0 ? { ...odczytHud(og.rama, b0.vel, zStartu), pozycja: og.rama.pos.map((v) => +v.toFixed(1)) } : null;
   }
+  modulyHakiNarzedzi(hak, ctx);
   if (!hak.error) hak.ready = true;
 }
 

@@ -43,7 +43,7 @@ export function utworzHud(doc, odstepMs = 100) {
         const t = tekstWlotu(stan.wlot);
         pisz(el.wlot, t); if (el.wlot.hidden !== !t) el.wlot.hidden = !t;
       }
-      pisz(el.stan, `broń: ${NAZWY_BRONI[stan.bron] || stan.bron} · kamera: ${stan.kamera === 'wolna' ? 'wolna (Alt — powrót)' : 'pochylona 40°'} · kukły: ${stan.kukly === 'wraki' ? 'wraki' : 'działające'}${stan.pauza ? ' · PAUZA' : ''}`);
+      pisz(el.stan, `broń: ${NAZWY_BRONI[stan.bron] || stan.bron} · kamera: ${stan.kamera === 'wolna' ? 'wolna (Alt — powrót)' : 'pochylona 40°'} · kukły: ${stan.kukly === 'wraki' ? 'wraki' : 'działające'}${stan.pauza ? ' · PAUZA' : ''}${stan.dodatki ? ` · ${stan.dodatki}` : ''}`);
     }
   };
 }

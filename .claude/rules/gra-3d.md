@@ -76,6 +76,21 @@ paths:
   (`SwiatOkretow3D`: grupa, obraz każdego okrętu, iskry ze zdarzeń kroku, wpisy rozgrzewki). Kopie są świadome — demo ma
   zostać bez zmian; zmiana wyglądu okrętów w grze idzie tutaj (i ewentualnie świadomie w demie).
 
+## Moduły gry — miejsce wpięcia kroków planu (`src/gra/moduly.js`)
+
+- Każdy krok planu wpina się w powłokę JEDNYM modułem z własnego katalogu: `src/gra/naped/` (krok 2), `src/gra/walka/`
+  (krok 3), `src/gra/interfejs/` (krok 4) — `modul.js` (obiekt z hakami) i `akcje.js` (czysta lista akcji, wchodzi do
+  `AKCJE_GRY`). Kontrakt haków, pola `ctx` i `t` — nagłówek `src/gra/moduly.js`; wywołania (czyste, test `graModuly`) —
+  `src/gra/hakiModulow.js`. Haki: `start`, `akcja`, `wskaznik` (mysz), `przedKrokiem`, `poKrokuFizyki`, `poKamerze`,
+  `poRenderze`, `liniaHud`, `hak` (narzędzia: `window.__gra.<nazwa>`).
+- Moduł NIE edytuje `start.js`, `akcje.js` ani `hud.js`. Brakuje haka albo pola `ctx` → dopisz je w `moduly.js`,
+  `hakiModulow.js` i `start.js` jedną małą, osobną zmianą (kilka kroków planu powstaje równolegle — duże zmiany w powłoce
+  gryzą się przy scalaniu). Własne elementy DOM moduł tworzy sam w `start(ctx)` albo dostaje je w `gra.html` w swoim
+  oznaczonym bloku.
+- Logika rozgrywki modułu (napęd, pociski, czujniki) mieszka w czystych modułach rdzenia i idzie rozkazami / migawką
+  (sekcja niżej); `modul.js` to tylko klej strony: wejście → rozkazy, migawka → obraz i HUD.
+- Nowy obszar gry = nowy katalog z `modul.js` + `akcje.js`, wpis na liście `MODULY_GRY` i w `AKCJE_GRY` (`akcje.js`).
+
 ## Granica rdzenia (czysty rdzeń — decyzja użytkownika 2026-12-13, plan § 4)
 
 - Rdzeń symulacji = `src/okrety-szkielet/**` i CAŁY graf jego importów (silnik belek `src/game/destructorBeams3D.js`

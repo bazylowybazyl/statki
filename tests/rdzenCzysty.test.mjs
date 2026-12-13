@@ -11,7 +11,8 @@ import { join, dirname, resolve, relative } from 'node:path';
 const REPO = resolve(import.meta.dirname, '..');
 const RDZEN = 'src/okrety-szkielet';
 /** Czyste moduły strony nowej gry (bez three, DOM i okna — testowane w Node). */
-const CZYSTE_STRONY = ['src/gra/uklad.js', 'src/gra/kamera.js', 'src/gra/akcje.js', 'src/gra/mapaUkladu.js'];
+const CZYSTE_STRONY = ['src/gra/uklad.js', 'src/gra/kamera.js', 'src/gra/akcje.js', 'src/gra/mapaUkladu.js', 'src/gra/hakiModulow.js',
+  'src/gra/naped/akcje.js', 'src/gra/walka/akcje.js', 'src/gra/interfejs/akcje.js'];
 /**
  * Znane wyjątki w grafie rdzenia: plik → [słowo, DOKŁADNA liczba wystąpień w kodzie (bez komentarzy), powód]. Nowe
  * wystąpienie w tym pliku pada (liczba się nie zgadza); dopisanie wymaga powodu — lepiej usunąć odwołanie.
