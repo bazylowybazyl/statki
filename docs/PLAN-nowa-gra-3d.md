@@ -284,6 +284,23 @@ pokładzie, a decyzja użytkownika D3 z 12-06 mówi „pod kadłubem” — do p
   jej, co w tych plikach doszło po `e4f99609`, i dać znać o wejściu kroku 2 do `main`. Lejek do `main` i wpięcie w
   `src/gra/naped/obrazSkoku.js` — dopiero po ocenie użytkownika. Krok 2 dostał doprecyzowanie: ścieżek kamery ortho
   w tych trzech plikach nie usuwać (dema), warianty ortho znikają tylko z kodu gry.
+- 2026-12-14: W `main` — dane szkieletu rzadkiego (`4c4974af`, sesja danych: 0 belek poza poszyciem w czterech okrętach;
+  dawne liczby przebić były w części błędem miary, prawdziwe przebicia ukrywała bryła generatora), NIEBO NIERUCHOME
+  (`34f25d0c`; po 4 s lotu z dopalaczem gwiazdy 0 px zamiast 72 px; płaskie warstwy gwiazd, zasłona pasa i błyski burzy
+  wyłączone w jednym świecie; A/B `?nieboRuch=1`) i ATMOSFERA PLANET jako bryła (`08d8038b`; tylko kamera perspektywy,
+  koszt GPU w granicach szumu). Pełny zestaw na scalonym drzewie: 5733 testy, 10 czerwonych — same znane. `/gra.html` na
+  5173: gotowa, 0 błędów, 0 pipeline'ów synchronicznych.
+- 2026-12-14: KOLEJNOŚĆ SCALANIA DALEJ: krok 2 → krok 3 → krok 4 (ostatni, bo spina dane napędu i walki w kokpicie).
+  Przegląd kroku 4 (agent na Opusie): blokada — encje interfejsu po numerze okrętu na liście zamiast po id (namiar zostaje
+  na „duchu” po usunięciu okrętu w biegu); do tego adaptery stanu kroków 2 i 3. Rozstrzygnięcia sesji prowadzącej: F5
+  zostaje przeładowaniem strony (taran pokazowy → F4; układ deweloperski F4 / F6 / F7 / F8 / F9 / F10); skan i namiar
+  liczone na stronie przyjęte do kroku 5 z warunkiem przeniesienia do rdzenia, zanim sięgnie po nie AI albo broń.
+  Krok 3 po rundzie poprawek (cienie płyt w passie cienia, reset, Iron Skull bez zastępczych wież, pule efektów na
+  prawdziwej wysokości, `SimClock.advance` w powłoce) — gotowy do scalenia po kroku 2.
+- DO ZLECENIA po scaleniu kroku 2 (z raportów i zrzutów): pas asteroid w perspektywie wygląda jak dywan (skały tuż pod
+  płaszczyzną — pozostałość po 2D) → rozrzut w grubą warstwę wokół z = 0; hipercruise w 3D słabo pokazuje prędkość
+  (po zatrzymaniu nieba zostają żar dysz i oddalenie kamery); tafla kilwatera leży na z = 0 także pod okrętem lecącym
+  wyżej; mgła atmosfery z powietrza za okrętem (opcja c z raportu atmosfery: mgła w materiałach okrętów).
 
 ## 8. Audyty (2026-12-13, agenci na Opusie, tylko odczyt)
 
