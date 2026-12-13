@@ -424,6 +424,7 @@ export class ScenaSzkieletu {
     this.uklad = uk;
     this.taran.aktywny = false;
     this.czas = 0;
+    this._krokSwiata = 0;
   }
 
   /** Taran okrętów: 'wgryzanie' | 'pchanie' (prawo styku wszystkich par; bez resetu). */
@@ -532,7 +533,15 @@ export class ScenaSzkieletu {
       else { const s2 = ok.ster; s2.x = s2.y = s2.z = s2.obrot = 0; }
     }
     let tS = 0, tSil = 0;
-    for (const ok of this.okrety) {
+    // AGENT: LICZNIK SILNIKA NIEZALEŻNY OD LICZBY OKRĘTÓW (krok 3 nowej gry): `D.update` dzieli ciała, gdy WSPÓLNY licznik
+    // `D._tick` trafi w wielokrotność `splitCheckInterval`, a każdy model podbija go o 1 — chwile rozpadów zależały od liczby
+    // okrętów (okręt dodany w biegu daleko zmieniał przebieg pozostałych). Licznik przed krokiem modelu = 2 × krok świata
+    // (+1 dla każdego okrętu poza pierwszym): pierwszy widzi tiki nieparzyste, reszta parzyste — dokładnie jak dawniej
+    // w scenie z dwoma okrętami (gracz + kukła) i z jednym (testy, demo), a niezależnie od tego, ile okrętów dojdzie.
+    const kS = this._krokSwiata++;
+    for (let io = 0; io < this.okrety.length; io++) {
+      const ok = this.okrety[io];
+      ok.model.D._tick = 2 * kS + (io === 0 ? 0 : 1);
       const a = performance.now();
       if (ok === cel && T.aktywny) ok.model.krok(DT, (mod, dt) => { const q = performance.now(); cel.styk.krok(T, dt, PRAWO_BELLATORA, cel.X); tS += performance.now() - q; });
       else ok.model.krok(DT);
