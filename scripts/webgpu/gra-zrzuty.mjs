@@ -5,17 +5,21 @@
 //
 // Sceny: start (kamera 40° przy Ziemi z ringiem), wolna (wolna kamera), taran (okręt wgryziony w kukłę), ostrzal
 // (kukła po ostrzale), wysokosc (gracz nad kukłą — zasłanianie; także z boku wolną kamerą), zoom (daleko / blisko),
+// jedenSwiat (jeden świat 3D: Atlas przed Ziemią, za kulą Ziemi, nad biegunem na z = R + 500 — w kamerze 40° i wolnej, widoczność
+// liczona z różnicy pikseli kadru z graczem i bez w prostokącie jego rzutu; pozycje i skale ciał w obu kamerach i po
+// wielokrotnym Alt), szkielet (Atlas i każda kukła z bliska: z góry i z boku, w obu kamerach — przebicia belek przez płyty),
 // pomiar (klatki strony i krok fizyki workera: 3 s lotu z ciągiem w górę, potem 2 s serii lekkiej broni w frachtowiec), demo (dema/statki-szkielet.html — czy
 // działa jak przed przeniesieniem fizyki: błędy, uwagi, cztery modele, pipeline'y).
 // Wynik: <out>/*.png, <out>/raport.json (katalog czyszczony z *.png i raportu na starcie; `scenyPrzebiegu`, ścieżki z --out). Kod wyjścia 1: błąd strony / konsoli, pipeline skompilowany w klatce po starcie.
 import { mkdirSync, writeFileSync, readdirSync, rmSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { startVite, startChrome, evaluate, sleep, parseArgs, repo, attachLogs, screenshotPng } from './wspolne.mjs';
+import { readPng } from './png.mjs';
 
 const args = parseArgs();
 const out = join(repo, args.out || '.tmp/gra');
 const [W, H] = String(args.rozm || '1600x900').split('x').map(Number);
-const sceny = String(args.sceny || 'start,wolna,taran,ostrzal,wysokosc,zoom,pomiar,demo').split(',');
+const sceny = String(args.sceny || 'start,wolna,taran,ostrzal,wysokosc,zoom,jedenSwiat,szkielet,pomiar,demo').split(',');
 mkdirSync(out, { recursive: true });
 // katalog z JEDNEGO przebiegu: stare zrzuty i raport tego katalogu precz (podkatalogi — np. inne rozdzielczości — zostają)
 for (const n of readdirSync(out)) if (/\.png$|^raport\.json$/.test(n)) rmSync(join(out, n), { force: true });
@@ -113,6 +117,83 @@ try {
         await json(`${HAK}.kamera({ zoom: 0.04 })`); await czekaj(500); await zrzut('06-zoom-daleko');
         await json(`${HAK}.kamera({ zoom: 1.6 })`); await czekaj(500); await zrzut('06b-zoom-blisko');
         await json(`${HAK}.kamera({ zoom: ${(H / 4800).toFixed(4)} })`); await czekaj(300);
+      } else if (sc === 'jedenSwiat') {
+        // JEDEN ŚWIAT 3D: te same pozycje ciał w obu kamerach, prawdziwe przesłanianie przez kulę Ziemi (obie kamery)
+        await json(`${HAK}.reset()`); await czekaj(300);
+        await json(`${HAK}.ustaw({ pauza: true })`);
+        const kule = await json(`${HAK}.kule()`), Z = kule.find((k) => k.id === 'earth'), R = Z.R;
+        const miejsca = [
+          { nazwa: 'przed', dx: 0, dy: -(R + 9000), z: 0, widoczny: true },
+          { nazwa: 'za', dx: 0, dy: R + 3000, z: 0, widoczny: false },
+          { nazwa: 'biegun', dx: 0, dy: 0, z: R + 500, widoczny: true }
+        ];
+        // kamera 40° (rzut równoległy) i wolna z tego samego kierunku (azymut 0, 40° od pionu) z daleka (oko za kulą)
+        const kamery = [{ nazwa: '40', o: { tryb: 'gra', zoom: 0.03 } }, { nazwa: 'wolna', o: { tryb: 'wolna', az: 0, kat: 40, zoom: 0.008 } }];
+        const wyniki = [];
+        const roznica = (a, b, r) => {
+          let n = 0, w = 0;
+          const x0 = Math.max(0, Math.floor(r.x0)), x1 = Math.min(a.width - 1, Math.ceil(r.x1)), y0 = Math.max(0, Math.floor(r.y0)), y1 = Math.min(a.height - 1, Math.ceil(r.y1));
+          for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+            const i = (y * a.width + x) * 4; w++;
+            if (Math.max(Math.abs(a.data[i] - b.data[i]), Math.abs(a.data[i + 1] - b.data[i + 1]), Math.abs(a.data[i + 2] - b.data[i + 2])) > 20) n++;
+          }
+          return { pikseleRoznicy: n, pikseleProstokata: w };
+        };
+        const pozycjeA = {};
+        for (const m of miejsca) {
+          await json(`${HAK}.ustawGracza('earth', ${m.dx}, ${m.dy}, ${m.z}, ${Math.PI / 2})`);
+          for (const k of kamery) {
+            await json(`${HAK}.kamera(${JSON.stringify(k.o)})`);
+            await czekaj(600);
+            const plikA = `08-jeden-swiat-${m.nazwa}-${k.nazwa}`;
+            await zrzut(plikA);
+            const rzut = await json(`${HAK}.rzutGracza()`);
+            await json(`${HAK}.pokazGracza(false)`); await czekaj(300);
+            const fB = join(out, `_bez-gracza.png`); await screenshotPng(cdp, fB);
+            await json(`${HAK}.pokazGracza(true)`); await czekaj(200);
+            const d = roznica(readPng(join(out, `${plikA}.png`)), readPng(fB), rzut);
+            rmSync(fB, { force: true });
+            const widoczny = d.pikseleRoznicy >= Math.max(12, 0.01 * d.pikseleProstokata);
+            const st = await json(`${HAK}.stats()`);
+            wyniki.push({ miejsce: m.nazwa, kamera: k.nazwa, oczekiwany: m.widoczny, widoczny, ...d, rzut, gracz: st.gracz?.pozycja, wlot: st.wlot });
+            if (widoczny !== m.widoczny) { console.log(`JEDEN ŚWIAT: ${m.nazwa} / ${k.nazwa} — widoczny ${widoczny}, oczekiwany ${m.widoczny} (${d.pikseleRoznicy} px różnicy)`); kod = 1; }
+            pozycjeA[k.nazwa] = await json(`${HAK}.pozycjeCial()`);
+          }
+          // pozycje i skale ciał: te same w obu kamerach
+          const a = pozycjeA['40'], b = pozycjeA.wolna;
+          for (let i = 0; i < a.length; i++) {
+            const pa = a[i], pb = b.find((q) => q.id === pa.id);
+            if (!pb || Math.abs(pa.x - pb.x) > 1e-6 || Math.abs(pa.y - pb.y) > 1e-6 || Math.abs(pa.z - pb.z) > 1e-6 || Math.abs(pa.s - pb.s) > 1e-6 * Math.max(1, pa.s)) {
+              console.log(`JEDEN ŚWIAT: ciało ${pa.id} różni się między kamerami ${JSON.stringify(pa)} ↔ ${JSON.stringify(pb)}`); kod = 1;
+            }
+          }
+        }
+        // wielokrotny Alt (przełącznik kamery) nie rusza świata: ciała i gracz te same
+        await json(`${HAK}.kamera({ tryb: 'gra', zoom: ${(H / 4800).toFixed(4)} })`); await czekaj(300);
+        const przed = { ciala: await json(`${HAK}.pozycjeCial()`), gracz: (await json(`${HAK}.stats()`)).gracz.pozycja };
+        for (let i = 0; i < 7; i++) { const t = i % 2 ? 'gra' : 'wolna'; await json(`${HAK}.kamera({ tryb: '${t}' })`); await czekaj(120); }
+        await json(`${HAK}.kamera({ tryb: 'gra' })`); await czekaj(300);
+        const po = { ciala: await json(`${HAK}.pozycjeCial()`), gracz: (await json(`${HAK}.stats()`)).gracz.pozycja };
+        const altStaly = JSON.stringify(przed) === JSON.stringify(po);
+        if (!altStaly) { console.log('JEDEN ŚWIAT: Alt zmienił pozycje świata'); kod = 1; }
+        await json(`${HAK}.ustaw({ pauza: false })`);
+        raport.sceny.jedenSwiat = { R, wyniki, altStaly, ciala: pozycjeA['40'] };
+        console.log(`jeden świat: ${wyniki.map((w) => `${w.miejsce}/${w.kamera}: ${w.widoczny ? 'widoczny' : 'zasłonięty'} (${w.pikseleRoznicy} px)`).join('; ')}; Alt bez zmian ${altStaly}`);
+      } else if (sc === 'szkielet') {
+        // Atlas i każda kukła z bliska (z góry i z boku, obie kamery): czy bryły belek przebijają poszycie (obraz = fizyka)
+        await json(`${HAK}.reset()`); await czekaj(400);
+        const st0 = (await json(`${HAK}.stats()`)).fizyka;
+        const okr = [{ m: 'atlas', p: st0.gracz.pozycja, zoom: 0.55 }, ...st0.kukly.map((k) => ({ m: k.model, p: k.pozycja, zoom: 1.1 }))];
+        const gp = st0.gracz.pozycja;
+        for (const o of okr) {
+          const przes = [o.p[0] - gp[0], o.p[1] - gp[1], o.p[2] - gp[2]];
+          for (const [nazwa, kam] of [['gora', { tryb: 'wolna', az: 0, kat: 5, zoom: o.zoom }], ['bok', { tryb: 'wolna', az: 90, kat: 82, zoom: o.zoom }], ['40', { tryb: 'wolna', az: 0, kat: 40, zoom: o.zoom }]]) {
+            await json(`${HAK}.kamera(${JSON.stringify({ ...kam, przes })})`); await czekaj(400);
+            await zrzut(`10-szkielet-${o.m}-${nazwa}`);
+          }
+        }
+        await json(`${HAK}.kamera({ tryb: 'gra', przes: [0, 0, 0], zoom: ${(H / 4800).toFixed(4)} })`); await czekaj(200);
+        raport.sceny.szkielet = { okrety: okr.map((o) => o.m), szkielet: (await json(`${HAK}.stats()`)).fizyka.szkielet, okrety3: (await json(`${HAK}.stats()`)).fizyka.okretySzkielet };
       } else if (sc === 'pomiar') {
         // lot z ciągiem i w górę, potem ostrzał serią — średnie klatki strony i krok workera
         await json(`${HAK}.reset()`); await czekaj(300);
