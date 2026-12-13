@@ -8,17 +8,17 @@ paths:
   - "dema/radar-zasiegi.html"
   - "dema/radar-zasiegi.js"
   - "scripts/webgpu/radar-zasiegi-demo.mjs"
-  - "scripts/webgpu/radar-zasiegi-gra.mjs"
   - "tests/sensorDetection.test.mjs"
   - "tests/sensorCoverage.test.mjs"
   - "tests/sensorPicture.test.mjs"
   - "tests/zasiegiJednostek.test.mjs"
   - "src/data/sensorUnits.js"
   - "src/game/sensorUnitAudit.js"
-  - "scripts/webgpu/zasiegi-jednostek-gra.mjs"
 ---
 
 # Zasięg czujników (radarów): wykrywanie, sygnatura, pokrycie, ocena obustronna w grze i w CIC
+
+> STAN 2026-12-13: opis wpięcia w starą grę jest historyczny (tag `checkpoint-stara-gra-2026-12-13`); nowa gra — `docs/PLAN-nowa-gra-3d.md`.
 
 > Reguła obszaru. Claude Code wczytuje ją sam, gdy czytasz albo edytujesz plik pasujący do `paths`. Zasady przekrojowe i indeks reguł: `AGENTS.md`. Odnośnik „§ X” = nagłówek sekcji w tej albo innej regule (`grep -rn "## X" .claude/rules`). Nową wiedzę o obszarze dopisuj tutaj: stan i zasady w czasie teraźniejszym, historię i wyniki pomiarów — do `docs/`.
 

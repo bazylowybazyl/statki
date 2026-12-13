@@ -4,20 +4,19 @@ paths:
   - "src/game/flight/fighterFlight.js"
   - "src/data/fighterSquadrons.js"
   - "src/game/fighterBombs.js"
-  - "src/vfx/fighterSprite.js"
-  - "src/vfx/fighterBombSprite.js"
   - "src/3d/fighters/**"
   - "src/render/blocks/fighterBlock.js"
   - "src/game/fighterRenderFrame.js"
   - "src/data/hullBands.js"
   - "src/game/weapons3D.js"
   - "src/game/craftView.js"
-  - "scripts/webgpu/mysliwce-*.mjs"
   - "scripts/mysliwce-glb-gry.mjs"
   - "tests/fighter*.test.mjs"
 ---
 
 # Myśliwce: pilot, role, bomby, torpedy lotnicze, eskadry gracza
+
+> STAN 2026-12-13: opis wpięcia w starą grę jest historyczny (tag `checkpoint-stara-gra-2026-12-13`); nowa gra — `docs/PLAN-nowa-gra-3d.md`.
 
 > Reguła obszaru (podział AGENTS.md, 2026-10-19). Claude Code wczytuje ją sam, gdy czytasz albo edytujesz plik pasujący do `paths`. Zasady przekrojowe i indeks reguł: `AGENTS.md`. Odnośnik „§ X” = nagłówek sekcji w tej albo innej regule (`grep -rn "## X" .claude/rules`). Nową wiedzę o obszarze dopisuj tutaj: stan i zasady w czasie teraźniejszym, historię i wyniki pomiarów — do `docs/`.
 

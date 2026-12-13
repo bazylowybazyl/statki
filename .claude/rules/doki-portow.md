@@ -12,6 +12,8 @@ paths:
 
 # Doki portów bez ringu (E14): krzyż, okrąg, koło z wlotem
 
+> STAN 2026-12-13: opis wpięcia w starą grę jest historyczny (tag `checkpoint-stara-gra-2026-12-13`); nowa gra — `docs/PLAN-nowa-gra-3d.md`.
+
 > Reguła obszaru (E14, 2026-10-23). Claude Code wczytuje ją sam, gdy czytasz albo edytujesz plik pasujący do `paths`. Zasady przekrojowe i indeks reguł: `AGENTS.md`. Bańka ruchu: reguła `ruch-banka`, ekonomia: `ruch-v2`. Decyzje, przydział i pomiary: `docs/E14-doki-portow.md`.
 
 ## Stan

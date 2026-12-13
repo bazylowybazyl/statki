@@ -7,8 +7,6 @@ paths:
   - "dema/dzwieki-ai.html"
   - "public/sounds/ai/**"
   - "scripts/dzwieki-elevenlabs*.mjs"
-  - "scripts/webgpu/dzwieki-gra.mjs"
-  - "scripts/webgpu/hala-dzwieki-gra.mjs"
   - "tests/dzwiekiLogika.test.mjs"
   - "tests/dzwiekiBroni.test.mjs"
   - "scripts/dzwieki-pomiar.mjs"
@@ -17,10 +15,11 @@ paths:
   - "src/game/dzwiekiObszarow.js"
   - "tests/dzwiekiObszarow.test.mjs"
   - "scripts/dzwieki-pomiar-bronie.mjs"
-  - "scripts/webgpu/dzwieki-obszary-gra.mjs"
 ---
 
 # Dźwięk: scena dźwięków, warstwa dźwięku gry, synteza, dźwięki robocze z generatora
+
+> STAN 2026-12-13: opis wpięcia w starą grę jest historyczny (tag `checkpoint-stara-gra-2026-12-13`); nowa gra — `docs/PLAN-nowa-gra-3d.md`.
 
 > Reguła obszaru (2026-11-11). Claude Code wczytuje ją sam, gdy czytasz albo edytujesz plik pasujący do `paths`. Zasady przekrojowe i indeks reguł: `AGENTS.md`. Nową wiedzę o obszarze dopisuj tutaj: stan i zasady w czasie teraźniejszym, historię i pomiary — do `docs/`.
 

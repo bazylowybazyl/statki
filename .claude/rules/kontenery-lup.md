@@ -8,11 +8,11 @@ paths:
   - "tests/lootContainers.test.mjs"
   - "tests/lootRender.test.mjs"
   - "tests/lootManifest.test.mjs"
-  - "tests/hullSwitchCargo.test.mjs"
-  - "scripts/webgpu/kontenery-gra.mjs"
 ---
 
 # Kontenery-łup: ładunek zniszczonych statków ruchu, gniazdo ZBIÓRKA (wiązka, drony)
+
+> STAN 2026-12-13: opis wpięcia w starą grę jest historyczny (tag `checkpoint-stara-gra-2026-12-13`); nowa gra — `docs/PLAN-nowa-gra-3d.md`.
 
 > Reguła obszaru (K1, 2026-10-27). Zasady przekrojowe i indeks reguł: `AGENTS.md`. Propozycja, warianty, plan K1–K5 i decyzje D1–D17: `docs/PROPOZYCJA-kontenery-lup.md`. Manifest encji w protokole bańki — reguła `ruch-banka`; wyposażenie gracza — `statek-gracza`.
 

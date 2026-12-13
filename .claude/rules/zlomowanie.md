@@ -6,12 +6,13 @@ paths:
   - "src/game/trafficSalvage.js"
   - "src/3d/trafficWork3D.js"
   - "src/render/blocks/trafficWorkBlock.js"
-  - "scripts/webgpu/zlomowanie-gra.mjs"
   - "tests/scrapPlan.test.mjs"
   - "tests/scrapProcess.test.mjs"
 ---
 
 # Złomowanie jako proces: plan cięć, wysięgniki z laserami, sekcje, paszcza
+
+> STAN 2026-12-13: opis wpięcia w starą grę jest historyczny (tag `checkpoint-stara-gra-2026-12-13`); nowa gra — `docs/PLAN-nowa-gra-3d.md`.
 
 > Reguła obszaru. Zasady przekrojowe i indeks reguł: `AGENTS.md`. Złomiarze NPC w bańce (kto i kiedy pracuje, rejestr wraków gry, hol) — reguła `ruch-banka`, „Praca w bańce”; wraki — `wraki`; silnik belek (rzaz, rozpad) — `kadluby-belki`. Tu stan i zasady w czasie teraźniejszym; historia i pomiary — `docs/`.
 

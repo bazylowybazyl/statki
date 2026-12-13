@@ -10,6 +10,8 @@ paths:
 
 # Wiązane woksele: silnik zawaleń na GPU, obraz bazy piratów w misji 1
 
+> STAN 2026-12-13: opis wpięcia w starą grę jest historyczny (tag `checkpoint-stara-gra-2026-12-13`); nowa gra — `docs/PLAN-nowa-gra-3d.md`.
+
 > Reguła obszaru. Nową wiedzę o obszarze dopisuj tutaj: stan i zasady w czasie teraźniejszym, historię i wyniki pomiarów do `docs/` (`docs/PLAN-zawalenia-lod-miasto.md`, `docs/SPEC-woksele-zawalenia.md`). Zasady przekrojowe i indeks reguł: `AGENTS.md`.
 
 ## Co to jest i gdzie leży

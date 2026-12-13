@@ -6,7 +6,6 @@ paths:
   - "src/game/shipLightRuntime.js"
   - "src/ui/shipLightEditorModel.js"
   - "scripts/lampy-nawigacyjne.mjs"
-  - "scripts/webgpu/lampy-gra.mjs"
   - "tests/shipNavLights.test.mjs"
   - "tests/shipLights3D.test.mjs"
   - "tests/shipLightRuntime.test.mjs"

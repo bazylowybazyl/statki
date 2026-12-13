@@ -6,7 +6,6 @@ paths:
   - "src/game/shipAlarms.js"
   - "src/data/shipDeckLights.js"
   - "scripts/lampy-pokladowe.mjs"
-  - "scripts/webgpu/zasilanie-gra.mjs"
   - "tests/shipPower.test.mjs"
   - "tests/powerSignature.test.mjs"
   - "tests/shipDeckLights.test.mjs"
@@ -14,6 +13,8 @@ paths:
 ---
 
 # Zasilanie okrętu: włącz / wyłącz, sygnatura i gaz, lampy pokładowe, alarmy, prąd z siatki belek, reflektor dziobowy
+
+> STAN 2026-12-13: opis wpięcia w starą grę jest historyczny (tag `checkpoint-stara-gra-2026-12-13`); nowa gra — `docs/PLAN-nowa-gra-3d.md`.
 
 > Reguła obszaru. Claude Code wczytuje ją sam, gdy czytasz albo edytujesz plik pasujący do `paths`. Zasady przekrojowe i indeks reguł: `AGENTS.md`. Nową wiedzę o obszarze dopisuj tutaj: stan i zasady w czasie teraźniejszym, historię i pomiary — do `docs/`.
 

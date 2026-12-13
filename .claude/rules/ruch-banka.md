@@ -23,12 +23,8 @@ paths:
   - "src/3d/roofCover.js"
   - "src/3d/proxyTurretFrame.js"
   - "src/data/trafficProxyTurrets.js"
-  - "scripts/wieze-proxy-ruchu.mjs"
-  - "scripts/rdzenie-auto-ruchu.mjs"
   - "tests/turretProxy.test.mjs"
   - "tests/reactorCoreProxy.test.mjs"
-  - "scripts/webgpu/ruch-banka-gra.mjs"
-  - "scripts/webgpu/ruch-wyglad-gra.mjs"
   - "tests/shipProxyBatch3D.test.mjs"
   - "tests/workerBubble.test.mjs"
   - "tests/trafficBubble.test.mjs"
@@ -37,6 +33,8 @@ paths:
 ---
 
 # Bańka ruchu v2 w grze: encje przy portach, zapas floty, postój, trafienia, awans do NPC, obraz
+
+> STAN 2026-12-13: opis wpięcia w starą grę jest historyczny (tag `checkpoint-stara-gra-2026-12-13`); nowa gra — `docs/PLAN-nowa-gra-3d.md`.
 
 > Reguła obszaru. Ekonomia, rekordy kursów, rozgrzewka świata i pułapki workera — reguła `ruch-v2` (pułapki 3–6 dotyczą też bańki; czas w buforach = czas mostu, pułapka 4). Doki portów bez ringu — `doki-portow`, przeładunek przy stanowiskach — `przeladunek-portow`, mostki i rdzenie kadłubów ruchu — `mostki-reaktor`. Decyzje i pomiary: `docs/E6-banka-w-grze.md`, `docs/E15-widoczny-ruch.md`, `docs/E14-doki-portow.md`.
 

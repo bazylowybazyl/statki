@@ -9,10 +9,11 @@ paths:
   - "src/game/portCargoFrame.js"
   - "src/game/traffic/bubbleCargo.js"
   - "src/render/blocks/cargoOpsBlock.js"
-  - "scripts/webgpu/przeladunek-gra.mjs"
 ---
 
 # Przeładunek w portach: ładownie, rój dronów (symulacja GPU z dema), stoły i taśmociągi przy stanowiskach (E12)
+
+> STAN 2026-12-13: opis wpięcia w starą grę jest historyczny (tag `checkpoint-stara-gra-2026-12-13`); nowa gra — `docs/PLAN-nowa-gra-3d.md`.
 
 > Reguła obszaru (E12, 2026-10-22). Claude Code wczytuje ją sam, gdy czytasz albo edytujesz plik pasujący do `paths`. Zasady przekrojowe i indeks reguł: `AGENTS.md`. Odnośnik „§ X” = nagłówek sekcji w tej albo innej regule (`grep -rn "## X" .claude/rules`). Nową wiedzę o obszarze dopisuj tutaj: stan i zasady w czasie teraźniejszym, historię i wyniki pomiarów — do `docs/E12-przeladunek.md`.
 

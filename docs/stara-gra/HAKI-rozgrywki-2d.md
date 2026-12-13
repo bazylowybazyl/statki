@@ -1,0 +1,44 @@
+# Haki przekrojowe rozgrywki starej gry 2D (archiwum, 2026-12-13)
+
+Sekcja „Haki przekrojowe → Rozgrywka” z `AGENTS.md` w stanie z tagu `checkpoint-stara-gra-2026-12-13`, przeniesiona
+słowo w słowo przy wycięciu starej powłoki (krok 0, `docs/PLAN-nowa-gra-3d.md`). Opisuje klej pętli 2D w starym
+`index.html` (`physicsStep`, `bulletsAndCollisionsStep`, `fireWeaponCore`, globale `window`) i moduły z nim związane.
+Część modułów nadal jest w repo (`src/ai`, `src/game`) i wróci do nowej gry w krokach planu — przy takim kroku hak
+przepisuje się pod rdzeń 3D i wraca do `AGENTS.md` albo do reguły obszaru. W `AGENTS.md` zostały haki modułów, które
+idą bez zmian: ekonomia ruchu v2, wejście przez akcje, układy gwiezdne, tabela napędów, presety grafiki.
+Jak zajrzeć do starego kodu: `docs/stara-gra/CZYTAJ.md`.
+
+**Rozgrywka**
+- Ścieżka, która pokazuje albo celuje we wroga → `SensorSystem.hides(byt)` (mgła wojny); celowanie w gracza i wybór celów AI → `isCloakHidden` (maskowanie).
+- Nowa ścieżka wyboru celu AI (mózg, wieże, myśliwce, obraz sytuacji) albo znacznik wroga w HUD-zie → pomija okręt wyłączony z walki `isOutOfAction(byt)` (`src/game/outOfAction.js`: hulk, wrak, uśpiony z wyłączonym zasilaniem — okręty w remoncie bazy piratów); radar i skan X — strona `derelict` (szary). Rozkaz wprost (RTS, namiar T) działa dalej.
+- Obrażenia i zapytania kadłubów tylko przez `HullBodies` (`sweep`, `impact`, `probe`, `cutSegment`), budowli przez `worldBodies`; gra rusza encję, nie węzły ani `body.pos`. Kod piszący węzły wprost w magazynie → `body._hashTick = -1`.
+- Nowy wrak → `convertToWreck` / `shatter` / hak `onWreck`; usuwanie → `recycleWreckEntity` i `coldWrecks` (`coldWreckSystem.forget`); nowe odwołanie do wraku (cel, lina, rozkaz) → `markColdWreckReferences`; nowe pole stanu węzła albo belki → do migawki zimnych wraków (`src/game/hullColdSnapshot.js`). Wrak w bańce idzie do złomiarzy NPC (E24): wrak, którego nie mają zabrać (misja, łup gracza) → filtr `trafficWreckSpec`; usuwanie bez `w.dead` → `removeWreckFromWorld` (reguła `ruch-banka`, „Praca w bańce”).
+- Śmierć okrętu → wybuch z miejsca zbiornika paliwa (`fuelTankBlast`), nie ze środka; hulki mostka (`isBridgeHulk`) — nowe ścieżki śmierci, AI i celowania je respektują. Nowa ścieżka ŚMIERCI okrętu (nie despawn, warp, powrót do bańki) → też `launchShipEscapePods(encja)` przed zamianą we wrak (kapsuły ratunkowe; piratów, myśliwce i gracza odfiltrowuje sama — reguła `kapsuly-ratunkowe`).
+- Nowe źródło pocisków w `bullets` → `serial: nextProjectileSerial()`, `mech` (`hasHullMechanics`), `pen: null`, znaczniki nośnika (`ivx / ivy`, `clock` z `projectileClockOf(strzelec)`, `bornSim`) — wzór `fireWeaponCore`. Efekt z nośnikiem → `ActiveCarrier.set(writeCarrier(…))` … `clear()`. Test pocisku przeciw celowi w pętli kandydatów → odcinek w ruchu względnym (`segX0`).
+- Broń i obrażenia myśliwców → filtr IFF z `src/game/friendlyFire.js`; jednostka gracza poza frakcjami → `playerOwned = true`.
+- Obrażenia od broni gracza → `applyDamageToNPC(…, byPlayer)` (znacznik trafienia); obrażenia gracza od pocisku NPC → stempel `__fcHitPlayerAt` strzelca; obrażenia zatrzymywane przez tarczę → test przebicia `isShieldBreachedAt`; obrażenia obszarowe → też `RepairSwarm.blast` (drony naprawcze).
+- Zestrzelenie rakiety lub torpedy → tylko `killRocketThreat`.
+- Zmiana gniazd edytora albo sprite'a kadłuba ruchu v2, zestawu broni NPC (`equipNpcWeapons`), łuków gniazd albo markera rdzenia → przelicz tabele obrazu proxy (`node scripts/wieze-proxy-ruchu.mjs`, `node scripts/rdzenie-auto-ruchu.mjs`; strażniki `turretProxy`, `reactorCoreProxy` — reguła `ruch-banka`, „MODELE I CIEŃ NA PROXY”).
+- Nowa ścieżka obrażeń od gracza (wiązka, rakieta, wybuch) → też statki ruchu v2 w bańce (`damageTrafficActor`, `src/game/trafficBubble.js`); zniszczenie tylko tak — kurs i wrak z ładunkiem rozlicza worker ruchu (reguła `ruch-banka`), a ładunek z manifestu encji wypada w przestrzeń (`spillTrafficCargo`, reguła `kontenery-lup`).
+- Przylot, odlot, wezwanie NPC tunelem warpa → rejestr `warpTraffic` (nie `WarpNurt`); wyjście z warpa → `exitWarp`; przylot wroga spoza kolejki wezwań → `noteCameraDirectorCue`; sterowanie skrzydłem pomija jednostki z `__warpReturn`. Nowa ścieżka wyjścia NPC z warpa → pęd z `warpExitMomentum` (punkt przylotu = koniec ślizgu) i flaga `__warpExitSlide` (model lotu trzyma limit bojowy do końca ślizgu), nie zerowanie prędkości.
+- Kamera: wejście ustawia `camera.targetZoom` (sprężyna raz na klatkę renderu, nie w `physicsStep`); offsety kamery tylko w rigu (`src/game/cameraRig.js`); wstrząs z modułu renderu → hak `onShake` (żądanie do gry), nie `window.camera`.
+- Ciąg, skok, szarża, hipercruise → `mainEngineFraction` / `engineThrustScale` / `engineBlocksDrive` (uszkodzenie i stan silników).
+- Prędkość przelotu, hipercruise'u albo warpa (gracz, NPC, ruch v2) → jedna tabela `src/data/driveModes.js`, nie stała w module.
+- Nowy system okrętu gracza albo NPC (broń, obrona punktowa, hangar, drony, tryb, skan) → bramka zasilania (`playerPowered()` / `shipPowerOn(byt)`; wieża — też `hullPointPowered`), nowa ścieżka wykrywania okrętu przez AI → mnożnik sygnatury stanu `__sigMul` (zasilanie × gaz × reflektor) — reguła `zasilanie-okretu`.
+- Modyfikatory okrętu → `setModifierSource`, nigdy `entity.modifiers =`; zasięg i prędkość pocisku broni → `weaponRangeFor` / `weaponSpeedMul`.
+- Nowa ścieżka montażu broni u gracza (fitowanie, zapis wyposażenia, sklep, konsola dev) → przez `playerFitFits` / `savedHardpointBucket` / `weaponBuildCost`: broń `npcOnly` (promień śmierci Colossusa) do gracza nie trafia; broń z `npcFaction` uzbraja tylko tę frakcję (`equipNpcWeapons`).
+- Mózgi NPC liczą się też w klatkach bez kroku fizyki — mózg pisze tylko ZAMIARY (intencja lotu, cel, wieże); mózg całkujący ruch sam musi zostać w kroku (`aiOffStepEligible`).
+- Logika nie czyta klawiszy ani padów wprost: akcje (`Input.*`, rejestr `GameActions`); nowa akcja = wpis w `INPUT_ACTIONS` + układy + `GameActions`.
+- Nowy rodzaj obiektu na radarze → rekord w `radarFeed.collect` (nie rysunek w kokpicie).
+- Logika zakładająca konkretne ciało Układu Słonecznego (Ziemia jako dom, start, POWRÓT, ring po id) → przez układ strony `CURRENT_SYSTEM` / `SYSTEM_HOME` (`src/data/starSystems.js`, reguła `uklady-gwiezdne`); treść ręczna (fabuła, ekonomia z tabel, ringi) tylko przy `CURRENT_SYSTEM.handmade`; id ciał zostają lokalne dla układu.
+- Ruch statku przy Ziemi, Marsie i Jowiszu (spawn, teleport, autopilot) omija płytę ringu — przelot tylko tranzytami, a na Jowiszu (ring w budowie) także przerwami; kod zakładający pełny pierścień albo 4 tranzyty doliczy przerwy z `layout.construction` (reguła `ring-halo`); przy porcie bez ringu — bryły budowli doku (`PortDocks.constrainShip` / `freeSpot` / `pushCruiseObstacles`, reguła `doki-portow`).
+- Kawałek bazy piratów łamie się przez `storyBaseBreak` / `pirateBaseWorld`; konfiguracja pola pasa idzie przez `beltWorld`, nie `asteroidBelt.field`.
+- Nowa budowla w płaszczyźnie gry, w którą mogą wlecieć okręty → przeszkody lotu AI: kapsuły w `statics` indeksu (`rebuildWreckIndex` w takcie AI, `capsuleFromPolygon`; wzór `pirateBaseObstacles`) — mózgi i rozkazy RTS objeżdżają je trasą (`src/ai/staticRoutes.js`); nowy lot NPC sterowany wprost `setFlightArrive` nikogo nie omija — przez `capitalArriveTo` (reguła `flota-ai`).
+- Stała efektu objęta presetem grafiki → zmiana tabeli w `src/game/graphicsQuality.js`.
+- Stan gracza, który ma przeżyć F5 (kredyty, ładownia, postęp, miejsce, stan kampanii między misjami) → zapis gracza `src/game/playerSave.js` (`buildPlayerSave` + `parsePlayerSave` + `applyPlayerSave` w bloku „ZAPIS GRACZA”, reguła `statek-gracza`); ścieżka, która daje graczowi nagrodę w pominiętej misji, respektuje wznowienie z zapisu (`StoryGame._restoreSkipping`).
+- Ekonomia jest jedna — ruch v2 w workerze (reguła `ruch-v2`); gra nie trzyma magazynów stacji. Zmiana zapasu stacji z gry (handel, rozbiórka, zakup w porcie, łup) → `adjustStationStock` (most `trafficV2.stockDelta`); odczyt magazynu, ceny i oferty → `getTradeEconomy` / `getTradeOffer` (kopia rynku z mostu); w świecie ruchu zapas tylko przez `takeStock` / `putStock`, popyt konsumenta spoza receptur → `declareDemand` (API rynku, `marketBook.js`); nowy rynek → `addMarket` / `TrafficBridge.addMarket`; stan ekonomii, który ma przeżyć F5 → `economySave.js` (eksport, wczytanie, `ECONOMY_SAVE_VERSION`).
+
+
+Z części „Obraz i render” (klej starego `index.html`, wycięte przy tym samym przeniesieniu):
+- Nowe zdarzenie efektu z gry: wybuch z gry → `GameBlasts.blast`; mapa ran → `HullDamageEvents` (+ `setSource` / `clearSource`); strzał z wieży → odrzut liczy gra (`Turret2D.recoilForShot`).
+- Rzecz rysowana przy obcym okręcie po stronie gry → poza z `bridgeRenderPose` (interpolowana), nie `npc.x / y`.
