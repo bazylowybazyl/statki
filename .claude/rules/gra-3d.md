@@ -81,7 +81,7 @@ paths:
 - Każdy krok planu wpina się w powłokę JEDNYM modułem z własnego katalogu: `src/gra/naped/` (krok 2), `src/gra/walka/`
   (krok 3), `src/gra/interfejs/` (krok 4) — `modul.js` (obiekt z hakami) i `akcje.js` (czysta lista akcji, wchodzi do
   `AKCJE_GRY`). Kontrakt haków, pola `ctx` i `t` — nagłówek `src/gra/moduly.js`; wywołania (czyste, test `graModuly`) —
-  `src/gra/hakiModulow.js`. Haki: `start`, `akcja`, `wskaznik` (mysz), `przedKrokiem`, `poKrokuFizyki`, `poKamerze`,
+  `src/gra/hakiModulow.js`. Haki: `start`, `akcja`, `wskaznik` (mysz), `przedKrokiem`, `poKrokuFizyki`, `poKamerze`, `przedRenderem`,
   `poRenderze`, `liniaHud`, `hak` (narzędzia: `window.__gra.<nazwa>`).
 - Moduł NIE edytuje `start.js`, `akcje.js` ani `hud.js`. Brakuje haka albo pola `ctx` → dopisz je w `moduly.js`,
   `hakiModulow.js` i `start.js` jedną małą, osobną zmianą (kilka kroków planu powstaje równolegle — duże zmiany w powłoce
@@ -103,7 +103,9 @@ paths:
 - ROZKAZY (strona → rdzeń, kanał `FizykaZdalna`, `src/gra/okrety.js`):
   `kroki { n, wejscie }` — stery gracza co klatkę (`naprzod`, `wstecz`, `lewo`, `prawo`, `bokL`, `bokP`, `gora`, `dol`,
   `dopalacz`; obiekt `F.stery` strony, nigdy `fiz.wejscie` lustra), `rozkaz`: `reset(opcje)`, `taranuj(v, strona)`,
-  `ustawKukly('dzialajace' | 'wraki')`, `strzelSwiat(bron, ox, oy, oz, dx, dy, dz)` (układ fizyki); protokół workera
+  `ustawKukly('dzialajace' | 'wraki')`, `strzelSwiat(bron, ox, oy, oz, dx, dy, dz)` (układ fizyki), `dodajOkret`,
+  `usunOkret`; bez wyniku, z prośbą o kroki (`FizykaZdalna.wKrokach`): `celuj`, `ogien` — walka i świat w biegu: reguła
+  `walka-3d`; protokół workera
   zna też `tryb`, `ustawSprezystosc`, `zgniot`, `stabilizatory`, `odlamki`, `strzelM` (gra ich dziś nie wysyła).
 - MIGAWKA (rdzeń → strona, `src/okrety-szkielet/migawka.js`): pakiet KROKU — `czas`, `dt`, `stat`, na okręt `ramy`
   (rama M: pos 3, R 9, sh 3, o 3 — f64), `ciala` (ciało główne: pos 3, vel 3, angVel 3, quat 4 — f64), `drg` (postacie
@@ -114,8 +116,9 @@ paths:
   (`dzialajacy`, `wrakPowod`), części ciała; całość: `ped`, `bryly`. Strona wkłada ją w LUSTRO (`ScenaSzkieletu` z tymi
   samymi danymi i opcjami — nigdy nie liczy kroku); obraz, HUD i hak `__gra` tylko je czytają.
 - Gdzie strona jeszcze dotyka lustra metodami (świadomie, do zdjęcia przy czystym układzie migawki z tablic): budowa
-  lustra z tymi samymi opcjami co worker (`ustawSprezystosc`, `zderzeniaOdlamkow`) i jego `reset` przy wyniku rozkazu
-  reset (protokół kanału); obraz podmienia tablice lustra `stan.poza` / `stan.lot` na bufory GPU (migawka pisze wprost do
+  lustra z tymi samymi opcjami co worker (`ustawSprezystosc`, `zderzeniaOdlamkow`; lustro z `lustro: true` — okręty bez
+  punktów styku, pary styku z migawki) i jego `reset`, `dodajOkret`, `usunOkret` przy wyniku tych rozkazów (protokół
+  kanału, te same argumenty — te same id); obraz podmienia tablice lustra `stan.poza` / `stan.lot` na bufory GPU (migawka pisze wprost do
   nich — bez kopii) i odbiera listy zmian `stan.wezBrud` / `wezLotBrud`. Strażnik pilnuje, że nikt nie woła na lustrze
   `krok`, `taranuj`, `strzelSwiat`, `strzelM`, `ustawKukly`, `ustawZgniot` ani nie pisze `wejscie`.
 - Demo `dema/statki-szkielet.js` łamie granicę (zostaje, jak jest — tam ocenia użytkownik): w trybie `?fizyka=strona`
@@ -196,10 +199,7 @@ paths:
 
 ## Znane długi (zapisane przy przeglądzie kroku 1, 2026-12-13 — do zrobienia w podanych krokach)
 
-- MATERIAŁ NA OKRĘT: materiał płyt i belek budowany osobno na każdy okręt (`partia.js` — `_materialWspolny` w konstruktorze
-  `PartiePlyt`, tablica PBR `uniformArray` i bufor póz jako węzły okrętu; `obrazOkretow.js` — `materialBelek` w
-  `ObrazOkretu`) — łamie zasadę żelazną 4 (graf raz na rodzaj). Przy trzech kukłach ~4 NodeBuildery pod kurtyną; do zrobienia
-  w kroku 3, gdy okręty zaczną dochodzić w biegu (graf raz, wartości okrętu w slocie bufora / `material.uniforms`).
+- (Zdjęty w kroku 3: MATERIAŁ NA OKRĘT — płyty i belki mają graf raz, pule GPU i kopie materiałów; reguła `walka-3d`.)
 - FLOAT32 DALEKO OD POCZĄTKU: bufory iskier (`iskry.js`) i strug dysz (`dysze3D.js`) trzymają współrzędne FIZYKI we
   float32 bez przesuwania początku — przy okręcie daleko od początku fizyki drgają (krok float32 przy 1e5 j. ~0,008 j.,
   przy 1e6 ~0,06). Do kroku 2 (lot daleko od Ziemi): początek fizyki albo pul przesuwany za graczem.

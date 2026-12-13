@@ -1,0 +1,107 @@
+---
+paths:
+  - "src/okrety-szkielet/walka/**"
+  - "src/okrety-szkielet/swiat/**"
+  - "src/gra/walka/**"
+  - "src/3d/okretySzkielet/wieze3D.js"
+  - "src/3d/okretySzkielet/partia.js"
+  - "tests/walkaRdzen.test.mjs"
+---
+
+# Nowa gra: walka 3D — wieże, pociski, świat okrętów w biegu (krok 3 planu)
+
+> Reguła obszaru. Plan: `docs/PLAN-nowa-gra-3d.md` (krok 3); strona, rdzeń i jego granica: reguła `gra-3d`. Pomiary
+> i przebieg kroku: `docs/nowa-gra/KROK3-walka-2026-12-13.md`. Stan i zasady w czasie teraźniejszym.
+
+## Co gracz ma
+
+- Atlas strzela z wież na swoich gniazdach: LPM — spust grupy w ręku (trzymany = seria według kadencji wież), 1 — działa
+  (12 × Tempest Ion Mk II), 2 — bateria główna (8 × Yamato L), 3 — rakiety (19 komór pionowych, Cruise Missile Rack).
+  Kursor = punkt celowania: okręt pod kursorem (punkt na jego powierzchni, jedzie z nim) albo płaszczyzna na wysokości
+  gracza; wszystkie wieże obracają się za nim (szybkość z rozmiaru broni, pochylenie w zakresie modelu wieży).
+- F7 — broń testowa z dema (promień z kamery: LPM, 1 / 2 / 3 wracają do powłoki) ↔ wieże; F6 — kukła przed dziobem
+  (Bellator, frachtowiec, Iron Skull po kolei, burtą do gracza), F8 — usuń ostatnio dodany okręt.
+- NPC jeszcze nie strzelają (krok 5), ale wieże są cechą KAŻDEGO okrętu (Bellator 20, frachtowiec 3, Iron Skull 12),
+  a rozkaz ognia przyjmuje okręt i cel.
+
+## Rdzeń (czyste moduły, worker fizyki — granica: reguła `gra-3d`)
+
+- `swiat/swiatOkretow.js` — okręty w biegu: `id` (reset numeruje od 1: gracz, kukły), `dodajOkret(sc, klucz, miejsce)` /
+  `usunOkret(sc, id)` (gracza nie), pary styku z SIATKI (pudła wszystkich żywych ciał, zapas `SWIAT_OKRETOW.zapas`,
+  histereza `zapasUsun`; lista par posortowana kluczem id). `ScenaSzkieletu` ma tylko wywołania (`reset`, początek `krok`,
+  metody `dodajOkret` / `usunOkret`, `_ustawPare`). Okręt dodany daleko nie zmienia przebiegu pozostałych BIT W BIT —
+  licznik silnika `D._tick` przed krokiem modelu = 2 × krok świata (+1 poza pierwszym okrętem; komentarz `AGENT:` w
+  `scena.js`): rozpady (`processSplits` w `D.update`) nie zależą od liczby okrętów.
+- `walka/bronie.js` — karta gry (`MASTER_WEAPONS`) → broń rdzenia (`bronOkretu`: obrażenia = `baseDamage`, promień
+  pchnięcia węzłów, wybuch rakiet, prędkość, zasięg, kadencja, rozrzut, lufy, salwa, obrót wieży, zakres pochylenia);
+  `RODZINY_WIEZ` — czop, lufy, wylot, pochylenie modeli broni 3D (liczby z `weapons3D.js` — zgodność pilnuje test);
+  `skalaWiezy` = `weapon3DScale`.
+- `walka/gniazda.js` — wieże z danych szkieletu (`plyty.json`): `czesc__bron-<rodzaj>-NNN` (wieża jest częścią modelu:
+  czop w `transformacja.poczatek`, obraz chowa część i rysuje model broni — poza Iron Skullem, którego wieże pirackie nie
+  mają modelu 3D) i `czesc__gniazdo-NNN` Atlasa (rodzaj z rozmiaru pudła — `ATLAS_GNIAZDA`, Yamato na `YAMATO_ATLASA`;
+  małe gniazda obrony punktowej i pokrywy komór — bez broni). Dolna wieża (czop poniżej połowy wysokości kadłuba) — do góry
+  nogami. DANE: Tempest 07–10 i Helios 15–16 Bellatora stoją na pokładzie, choć decyzja użytkownika D3 (2026-12-06) każe
+  pod kadłub — poprawka w eksporcie z Blendera, nie w kodzie.
+- `walka/walka.js` — `Walka` (na scenie): wieże okrętu (`WiezeOkretu`, leniwie), pula pocisków (tablice typowane,
+  `WALKA.maksPociskow`), rakiety (`rakietyLot.js` bez grawitacji i gruntu; cel na okręcie — punkt w jego ramie M, zapalnik
+  wyłączony: wybuch z trafienia odcinkiem), wiązki (promień do zasięgu). Krok po kroku okrętów: lot i trafienia, potem
+  wieże. ZASADY:
+  - mocowanie wieży = poza obiektu płyt (rama M) × rama M (`ramaWiezy`) — przechył i kołysanie kadłuba obracają wieżę;
+  - wieża żyje, dopóki obiekt jest przypięty i jego węzły są w ciele głównym (oderwany, rozbity, na odciętej części — ginie);
+  - pocisk: prędkość broni wzdłuż lufy (+ rozrzut) + prędkość PUNKTU wylotu (ciało + ω × r) — dziedziczenie 100%;
+    wyprzedzenie (`wyprzedzenie`, `celowanie.js`) z prędkości WZGLĘDNEJ celu;
+  - linia ognia: odcinek wylot → cel w ramie M na mapie wysokości modelu (`liniaPrzezKadlub`) — przez własny kadłub wieża
+    nie strzela (cel przed dziobem na wysokości pokładu zasłania dziób: strzelają tylko wieże dziobowe — to zamierzone);
+  - trafienie: odcinek kroku w RUCHU WZGLĘDNYM każdego okrętu (początek w ramie z początku kroku, koniec — z końca) →
+    pudło okrętu → siatka trafień → promień o długości odcinka; najbliższe wśród WSZYSTKICH okrętów, także własnego
+    (bez mocowania własnej wieży przez `WALKA.wykluczS`); prawo trafienia jak strzał dema (`ScenaSzkieletu._trafienie`).
+- `walka/trafienia.js` — `SiatkaTrafien` okrętu: siatka w rzucie XY ramy M z pudłami obiektów i belek (zapas 6 j.),
+  przebudowa przy dryfie (> 3 j.), zmianie stanu obiektu albo zerwaniu belki; zapytanie — DDA po komórkach odcinka, płyty
+  w locie osobno. `promienWObiekty` / `promienWBelki` (`plyty/`) mają długość i listę kandydatów (bez nich — jak w demie).
+- `walka/celowanie.js` — `wyprzedzenie`, `liniaPrzezKadlub`, `celKursora` (strona: promień kursora po mapach wysokości
+  okrętów LUSTRA — tylko odczyt).
+- `walka/migawkaWalki.js` — pakiet kroku: pociski (tablice), wieże okrętów (kurs, pochylenie, żywa, przeładowanie, błąd,
+  salwa), zdarzenia kroku (`ZD_STRZAL`, `ZD_TRAF`); lustro: `fiz.walka` i `ok.walka` (+ poprzedni kurs do interpolacji).
+- ROZKAZY: `dodajOkret`, `usunOkret` (z wynikiem — lustro wykonuje to samo z tymi samymi argumentami w `przedWynikiem`,
+  `src/gra/okrety.js`), `celuj(id, cel)`, `ogien(id, grupa, trzymaj, cel?)` — BEZ wyniku, z najbliższą prośbą o kroki
+  (`FizykaZdalna.wKrokach`; cel: `{ punkt: [x, y, z] }` fizyki albo `{ okret: id, lokalny: [x, y, z] }` ramy M celu).
+
+## Obraz i strona
+
+- GRAF RAZ NA RODZAJ (dług „MATERIAŁ NA OKRĘT” z reguły `gra-3d` zdjęty): płyty — `ZasobyPlyt` (`partia.js`): pule
+  storage póz, lotu i PBR (zakres na okręt / model, przydział i zwrot w biegu), geometria raz na model, materiał okrętu =
+  `clone()` bazowego z wartościami w `material.uniforms` (`onObjectUpdate`); belki — tekstura węzłów per obiekt
+  (`teksturaObiektu`) i kopia materiału bazowego. Okręt dodany w biegu: zakres puli + kopie materiałów, 0 nowych
+  pipeline'ów; koszt strony ~2–3,5 ms (okręt lustra bez punktów styku + obraz). Pula płyt: `PULA_PLYT.obiekty` (131 072
+  obiektów; pełna — okręt bez obrazu, błąd w konsoli).
+- `SwiatOkretow3D` — obraz po `id` (`synchronizuj()` po rozkazie dodania / usunięcia i po resecie — słuchacz
+  `F.naZmianeOkretow`).
+- `wieze3D.js` — modele broni gry (`buildWeapon3D`, GLB po `loadWeaponGlbs`) jako `InstancedMesh` na część rodziny
+  (pierścień, obudowa, lufy, wirnik) z PEŁNĄ macierzą na instancję (rama obrazu × poza płyty × wieża dolna × kurs ×
+  pochylenie wokół czopu); obiekt w locie — poza z rekordu lotu (wieża leci z płytą). Pojemność stała (`POJEMNOSC` na
+  część) — nowy `InstancedMesh` w biegu to nowy NodeBuilder (pułapka 24 `webgpu-tsl`). Partia gry `turretBatch3D.js` obraca
+  tylko kursem — tu nieużywana.
+- `src/gra/walka/efekty.js` — `WeaponFx` WPROST (render na wątku strony): pociski = stałe obiekty po serialu, pozycja na
+  chwilę obrazu, `z3`; strzał `_onShot` (lufa z rdzenia, skala = skala wieży, nośnik = prędkość wylotu na wysokości
+  wylotu); trafienie `impact` z `ActiveCarrier`; `SimClock.advance(DT)` co krok (nośniki). Rakiety — smuga pocisku
+  `type: 'rocket'` (bez `RocketFx`). Błysk i wybuch receptur leżą w płaszczyźnie poziomej na wysokości zdarzenia; pule
+  rysują się 14–16 j. nad zdarzeniem w perspektywie (warstwy pul). Worker renderu → adapter na rekordy SHOT / IMPACT.
+- Hak `przedRenderem` (`moduly.js`): po świecie klatki, przed `Core3D.render()` — wieże i `WeaponFx.sync`.
+- Hak narzędzi `window.__gra.walka`: `tryb`, `grupa`, `spust`, `punktCelowania()`, `grupy()`, `okrety()`,
+  `dodajOkret(model, miejsce?)`, `usunOkret(id)`, `ustaw({ tryb, grupa })`, `ogien(trzymaj)`, `celuj(cel | null)`,
+  `kosztDodania()`, `klatki()` / `zerujKlatki()`, `stats()`.
+
+## Jak sprawdzić
+
+- `node --test tests/walkaRdzen.test.mjs` (geometria wież, gniazda, pocisk w ruchu względnym, dziedziczenie, cel wyżej /
+  niżej, linia przez kadłub, wieża ginie z płytą, świat w biegu bit w bit, migawka do lustra, koszt kroku — próg z
+  `HULLFALL_TESTY_WYDAJNOSC=1`); `tests/statkiSzkielet.test.mjs` (demo i worker), `tests/rdzenCzysty.test.mjs`.
+- `node scripts/webgpu/gra-zrzuty.mjs --sceny salwa,wyzej,rozpad,dodanie,testowa --out .tmp/gra3` — zrzuty 10–14,
+  `raport.json` (`sceny.dodanie`: pipeline'y sync przed / po, najdłuższa klatka, koszt strony).
+
+## Znane braki
+
+- Obrona punktowa (76 małych gniazd Atlasa, Helios PD Bellatora) — wieże bez celów (krok 5: rakiety wroga).
+- `RocketFx` (płomień, dym rakiet gry) niewpięty — rakiety rysują się smugą pocisku.
+- Celownik i znaczniki celów — krok 4 (hak `__gra.walka`).
+- Iron Skull: wieże bez modelu 3D (część GLB stoi, nie obraca się).
