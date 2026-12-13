@@ -27,7 +27,7 @@ HULLFALL to gra o okrętach kapitałowych (gracz prowadzi Atlasa), budowana od 2
 7. Bez alokacji w gorących pętlach (render, kolizje, AI, efekty): pule, bufory, tablice typowane, `Math.sqrt` zamiast `Math.hypot`.
 8. Krok fizyki `PHYS_HZ` = 60 Hz (`?physHz=120` — A/B). Stałe „na krok” tylko przez `stepDecay120` / `ticksAt120` (`src/game/stepDecay.js`) — inaczej zmiana kroku zmienia grę.
 9. Losowość obrazu i wizualiów: `fxRandom` (moduły renderu) / `fxRandomGame` (wątek gry), nigdy `Math.random` — to sekwencja rozgrywki (strażnik `tests/wizualiaFxRandom.test.mjs`).
-10. Bez nowych frameworków i bundlerów (Vite zostaje). Nie kopiuj do `public/` plików, które `index.html` ładuje z roota — Vite w dev podaje `public/` przed rootem (strażnik `tests/devPublicShadow.test.mjs`).
+10. Bez nowych frameworków i bundlerów (Vite zostaje). Nie kopiuj do `public/` plików, które strony z roota (`index.html`, `gra.html`) ładują z roota — Vite w dev podaje `public/` przed rootem (strażnik `tests/devPublicShadow.test.mjs`).
 
 ## Mapa repozytorium
 
