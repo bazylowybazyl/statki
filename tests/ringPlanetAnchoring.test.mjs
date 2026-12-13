@@ -18,7 +18,8 @@ test('ring planets render through their own orthographic pass before world and f
   assert.match(coreSource, /const camera = this\.getPassCamera\(pass\.ortho\);\s*camera\.layers\.set\(pass\.layer\);/);
   // Kamery 3D (free3d): wspólna głębia passów (sharedDepth) — prawdziwe przesłanianie. Głębia czyszczona w passie sceny
   // (loadOp clear, 2026-10-29 — tests/czyszczenieWPassie.test.mjs) albo dawnym renderer.clear (A/B clearInPass = false).
-  assert.match(coreSource, /const clearDepth = clearColor \|\| \(pass\.clearDepth === true && !sharedDepth\);/);
+  // `clearDepthFirst` — tryb jednego świata nowej gry (`Core3D.jedenSwiat`): pierwszy pass świata po tle czyści głębię
+  assert.match(coreSource, /const clearDepth = clearColor \|\| \(pass\.clearDepth === true && !sharedDepth\) \|\| clearDepthFirst === true;/);
   assert.match(coreSource, /else if \(!inPass && clearDepth\) renderer\.clear\(false, true, false\);/);
 
   const scenePassList = coreSource.match(/_scenePasses\s*=\s*\[([\s\S]*?)\]/)?.[1] || '';
@@ -36,7 +37,8 @@ test('Earth, Mars and Jupiter (ring „Halo”) use physical radius and keep atm
   assert.match(planetSource, /this\.isRingAnchored\s*=\s*RING_PLANET_NAMES\.has\(this\.name\)/);
   assert.match(planetSource, /const\s+scale\s*=\s*anchoredToRing[\s\S]*?resolveRingPlanetWorldRadius\(this\.data\)/);
   // pochylona kamera (`?izo=`) — planety tła też w płaszczyźnie gry (tiltBodies)
-  assert.match(planetSource, /anchoredToRing \|\| tiltBodies\s*\?\s*RING_PLANET_VISUAL_Z\s*:\s*-50000/);
+  // `jedenSwiatOn()` — nowa gra: każde ciało w płaszczyźnie gry; bez flagi planety tła zostają na z = −50 000
+  assert.match(planetSource, /anchoredToRing \|\| tiltBodies \|\| jedenSwiatOn\(\)\s*\?\s*RING_PLANET_VISUAL_Z\s*:\s*-50000/);
   assert.match(planetSource, /if\s*\(this\.isRingAnchored\)\s*\{[\s\S]*?enableRingPlanetLayer\(this\.group\)/);
   assert.match(planetSource, /const\s+visualRadius\s*=\s*RING_PLANET_NAMES\.has\(key\)[\s\S]*?resolveRingPlanetWorldRadius\(planet\)/);
 });
