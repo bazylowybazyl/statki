@@ -162,7 +162,7 @@ try {
           // pozycje i skale ciał: te same w obu kamerach
           const a = pozycjeA['40'], b = pozycjeA.wolna;
           for (let i = 0; i < a.length; i++) {
-            const pa = a[i], pb = b.find((q) => q.id === pa.id);
+            const pa = a[i], pb = b[i];     // ta sama lista ciał (kolejność `window._entities`)
             if (!pb || Math.abs(pa.x - pb.x) > 1e-6 || Math.abs(pa.y - pb.y) > 1e-6 || Math.abs(pa.z - pb.z) > 1e-6 || Math.abs(pa.s - pb.s) > 1e-6 * Math.max(1, pa.s)) {
               console.log(`JEDEN ŚWIAT: ciało ${pa.id} różni się między kamerami ${JSON.stringify(pa)} ↔ ${JSON.stringify(pb)}`); kod = 1;
             }

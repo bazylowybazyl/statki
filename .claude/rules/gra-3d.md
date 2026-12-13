@@ -199,6 +199,10 @@ paths:
   `Math.hypot` w `dysze3D.js` (kierunek dyszy) — zasada żelazna 7.
 - `SimClock` NIE ROŚNIE: `swiat.js` woła `SimClock.beginRender(1, 1/60, …)` bez kroków `SimClock` po stronie gry —
   moduły czytające zegar symulacji (`SimClock.sim`) stoją; dziś nikt w grze go nie potrzebuje (warp, pociski — krok 2–3).
+- PRZEBICIA SZKIELETU RZADKIEGO (2026-12-13, `node scripts/okrety-przebicia.mjs` — belki rysowane względem mapy wysokości
+  płyt): Atlas 18 belek nad poszyciem (do 33 j., dziób x ≈ 963–984) i 4 pod dnem (do 30 j.), Bellator 15 (≤ 6,3 j.),
+  frachtowiec 1 (3,9 j.), Iron Skull 6 nad (60,7 j., x ≈ −40, y ≈ −35, z 73–104) i 58 pod dnem (do 87 j.) — sprawa danych
+  z Blendera (pełny szkielet: Atlas 1155 nad / 742 pod, Iron Skull 1754 / 1001). Obraz tego nie maskuje.
 - STERY DYSZ WYPRZEDZAJĄ CIĄG: stery pilota do dysz (`okrety.js` → `poKroku(F.stery)`) to stery BIEŻĄCEJ klatki, a krok,
   do którego je dokładamy, liczył worker z wejściem sprzed ~2 kroków (wyprzedzenie kanału) — dysze zapalają się ~33 ms
   przed ciągiem. Do zdjęcia: stery kroku w pakiecie migawki (`zbierzKrok`).
@@ -209,6 +213,7 @@ paths:
   dotąd, wlot, zakres kadru, start nie za kulą), `tests/graNowa.test.mjs` (układ, kamera, promień strzału, akcje i stuknięcie Alt, mapa układu, HUD),
   `tests/rdzenCzysty.test.mjs` (czysty rdzeń), `tests/statkiSzkielet.test.mjs` (fizyka, lustro, worker — moduły w
   `src/okrety-szkielet`).
+- Przebicia szkieletu przez poszycie: `node scripts/okrety-przebicia.mjs` (dane, bez przeglądarki).
 - Prawdziwa strona: `node scripts/webgpu/gra-zrzuty.mjs [--out .tmp/gra] [--rozm 1600x900] [--sceny start,wolna,taran,
   ostrzal,wysokosc,zoom,jedenSwiat,szkielet,pomiar,demo]` (własny Vite na wolnym porcie — nigdy 5173, Chrome bez dźwięku) → `<out>/*.png`,
   `raport.json` (katalog czyszczony z zrzutów na starcie, `scenyPrzebiegu`; pomiar: 3 s lotu + 2 s serii lekkiej broni); kod 1 przy błędzie

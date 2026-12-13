@@ -329,19 +329,12 @@ async function main() {
     /** Gracz widoczny w obrazie (płyty, belki, dysze) — pomiar widoczności narzędzi. */
     pokazGracza(wl = true) { okr3d.pokazGracza = !!wl; return okr3d.pokazGracza; },
     /** Prostokąt rzutu kuli gracza na ekran (px CSS) kamerą ostatniej klatki (pochyloną albo wolną). */
-    rzutGracza() {
-      const og = okr3d.obrazGracza(); if (!og) return null;
-      const c = Core3D.getPassCamera(true), p = og.rama.pos, r = fiz.gracz.d.promien;
-      const v = new (Core3D.cameraOrtho.position.constructor)(u.X + p[0], u.Y + p[1], p[2]).project(c);
-      const e = new (Core3D.cameraOrtho.position.constructor)(u.X + p[0] + r, u.Y + p[1], p[2]).project(c);
-      const cx = (v.x + 1) / 2 * W, cy = (1 - v.y) / 2 * H, rp = Math.max(4, Math.abs(e.x - v.x) / 2 * W);
-      return { cx, cy, r: rp, glebia: v.z, x0: cx - rp, y0: cy - rp, x1: cx + rp, y1: cy + rp };
-    },
+    rzutGracza: () => okr3d.rzutGracza(W, H),
     /** Pozycje i skale siatek ciał niebieskich (planet3d.assets.js — `window._entities`). */
     pozycjeCial() {
-      return (window._entities || []).filter((e) => e.group).map((e) => {
+      return (window._entities || []).filter((e) => e.group).map((e, i) => {
         const g = e.group, m = e.mesh;
-        return { id: String(e.data?.id || e.name || ''), x: g.position.x, y: g.position.y, z: g.position.z, s: g.scale.x * (m ? m.scale.x : 1), widoczna: g.visible };
+        return { id: String(e.data?.id || e.name || e.constructor?.name || i), x: g.position.x, y: g.position.y, z: g.position.z, s: g.scale.x * (m ? m.scale.x : 1), widoczna: g.visible };
       });
     },
     /** Piksel CSS punktu fizyki w kadrze kamery pochylonej (narzędzia). */
