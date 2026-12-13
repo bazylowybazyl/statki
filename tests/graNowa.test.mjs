@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { utworzUklad, fizykaNaScene, scenaNaFizyke, fizykaNaGre, graNaFizyke, kursNawigacyjny, yawZMacierzy, kameraNadPunktem, scenaNaEkranPochylony } from '../src/gra/uklad.js';
-import { utworzKamere, krokKamery, przelaczTryb, kolko, bazaWolnej, kwaternionBazy, odlegloscWolnej, promienEkranu, KAMERA_GRY } from '../src/gra/kamera.js';
+import { utworzKamere, krokKamery, przelaczTryb, kolko, obroc, przesun, bazaWolnej, kwaternionBazy, odlegloscWolnej, promienEkranu, rzutNaEkran, zakresPerspektywy, KAMERA_GRY } from '../src/gra/kamera.js';
 import { AKCJE_GRY, UKLAD_KLAWISZY_GRY, akcjaZbocza, utworzStukniecia, utworzWejscieGry, wejscieLotuZAkcji, sciagaKlawiszy } from '../src/gra/akcje.js';
 import { zbudujUklad, miejsceStartu, ziarnoZAdresu, ZIARNO_STARTU } from '../src/gra/mapaUkladu.js';
 import { odczytHud } from '../src/gra/hud.js';
@@ -47,56 +47,77 @@ test('kamera pochylona: punkt na wysokości z stoi w środku kadru (lustro ści�
   blisko(a[1] - b[1], 100 * Math.sin(tilt), 1e-9);
 });
 
-test('kamera: krok trybu gra daje kamerę Core3D (tilt 40°, zoom w sprężynie log), kółko zmienia tylko cel', () => {
-  const k = utworzKamere(1600, 900), u = utworzUklad(0, 0);
-  const z0 = k.zoom;
-  kolko(k, -500);
-  assert.ok(k.zoomCel > z0 && k.zoom === z0);
-  const c = krokKamery(k, { dt: 1 / 60, u, poza: [0, 0, 0], v: [0, 0] });
-  assert.equal(c, k.cam);
-  blisko(c.tilt, KAMERA_GRY.tiltDeg * Math.PI / 180);
-  assert.ok(c.zoom > z0 && c.zoom < k.zoomCel);
-  for (let i = 0; i < 600; i++) krokKamery(k, { dt: 1 / 60, u, poza: [0, 0, 0], v: [0, 0] });
+test('kamera zablokowana: poza „jak rzut izometryczny” — z południa, 40° od pionu, północ u góry, skala = zoom przy celu', () => {
+  const k = utworzKamere(1600, 900), u = utworzUklad(1e6, 2e6), z0 = k.zoom;
+  const c = krokKamery(k, { dt: 1 / 60, u, poza: [10, 20, 30], v: [0, 0] });
+  assert.equal(c.mode, 'free3d'); assert.equal(c.stan, 'zablokowana');
+  const t = KAMERA_GRY.tiltDeg * Math.PI / 180;
+  for (const [a, b] of [[c.przod, [0, Math.sin(t), -Math.cos(t)]], [c.prawo, [1, 0, 0]], [c.gora, [0, Math.cos(t), Math.sin(t)]]]) for (let q = 0; q < 3; q++) blisko(a[q], b[q], 1e-12);
+  // cel = okręt (bez prędkości — bez wyprzedzenia), oko wzdłuż −przód w odległości z zoomu
+  blisko(c.cel[0], 1e6 + 10, 1e-9); blisko(c.cel[1], 2e6 + 20, 1e-9); blisko(c.cel[2], 30, 1e-9);
+  blisko(c.odleglosc, odlegloscWolnej(z0, 900), 1e-9);
+  blisko(c.position.x, c.cel[0], 1e-6); assert.ok(c.position.y < c.cel[1] && c.position.z > c.cel[2], 'oko na południu i nad celem');
+  blisko(c.pxNaJednostke, z0, 1e-12);
+  // kółko zmienia cel zoomu, sprężyna dochodzi; mysz w zablokowanej nie obraca
+  kolko(k, -500); assert.ok(k.zoomCel > z0 && k.zoom === z0);
+  for (let i = 0; i < 600; i++) krokKamery(k, { dt: 1 / 60, u, poza: [10, 20, 30], v: [0, 0] });
   blisko(k.zoom, k.zoomCel, 1e-9);
-  kolko(k, 1e6);
-  assert.equal(k.zoomCel, KAMERA_GRY.zoomMin);
+  obroc(k, 300, 100); przesun(k, 50, 50); krokKamery(k, { dt: 1 / 60, u, poza: [10, 20, 30], v: [0, 0] });
+  assert.equal(k.az, 0); assert.equal(k.kat, KAMERA_GRY.tiltDeg);
+  kolko(k, 1e6); assert.equal(k.zoomCel, KAMERA_GRY.zoomMin);
+  // wyprzedzenie lotu: cel przed okrętem w kierunku ruchu (północ)
+  const k2 = utworzKamere(1600, 900);
+  for (let i = 0; i < 300; i++) krokKamery(k2, { dt: 1 / 60, u, poza: [0, 0, 0], v: [0, 500] });
+  assert.ok(k2.cam.cel[1] > u.Y + 1, 'cel przed okrętem lecącym na północ');
 });
 
-test('wolna kamera: baza ortonormalna, kwaternion obraca osie three na bazę, skala jak kadr pochylony', () => {
+test('Alt: zablokowana → wolna bez skoku, wolna → zablokowana płynnie (~0,5 s) do tej samej pozy', () => {
+  const k = utworzKamere(1600, 900), u = utworzUklad(5e6, -7e6), we = { dt: 1 / 60, u, poza: [100, -50, 250], v: [0, 0] };
+  for (let i = 0; i < 120; i++) krokKamery(k, we);
+  const poza = (c) => [c.position.x, c.position.y, c.position.z, c.quaternion.x, c.quaternion.y, c.quaternion.z, c.quaternion.w];
+  const p0 = poza(k.cam);
+  assert.equal(przelaczTryb(k), 'wolna');
+  krokKamery(k, we);
+  poza(k.cam).forEach((v, i) => blisko(v, p0[i], 1e-6, `wejście w wolną bez skoku [${i}]`));
+  assert.equal(k.cam.stan, 'wolna');
+  obroc(k, 400, -120); przesun(k, 200, 80);
+  for (let i = 0; i < 60; i++) krokKamery(k, we);
+  const pW = poza(k.cam);
+  assert.ok(Math.abs(pW[0] - p0[0]) > 100, 'wolna rusza się od pozy zablokowanej');
+  assert.equal(przelaczTryb(k), 'zablokowana');
+  let maxKrok = 0, prev = poza(k.cam);
+  for (let i = 0; i < 15; i++) { krokKamery(k, we); const p = poza(k.cam); maxKrok = Math.max(maxKrok, Math.hypot(p[0] - prev[0], p[1] - prev[1], p[2] - prev[2])); prev = p; }
+  assert.equal(k.cam.stan, 'powrot');
+  const dW = Math.hypot(pW[0] - p0[0], pW[1] - p0[1], pW[2] - p0[2]);
+  assert.ok(maxKrok < dW * 0.2, `bez teleportu (krok ${maxKrok.toFixed(1)} przy drodze ${dW.toFixed(1)})`);
+  for (let i = 0; i < 30; i++) krokKamery(k, we);       // > 0,5 s od Alt
+  assert.equal(k.cam.stan, 'zablokowana');
+  poza(k.cam).forEach((v, i) => blisko(v, p0[i], 1e-6, `powrót do tej samej pozy [${i}]`));
+  // wejście w wolną W TRAKCIE powrotu — też bez skoku
+  przelaczTryb(k); obroc(k, 300, 0); for (let i = 0; i < 30; i++) krokKamery(k, we);
+  przelaczTryb(k); for (let i = 0; i < 10; i++) krokKamery(k, we);
+  const pM = poza(k.cam); przelaczTryb(k); krokKamery(k, we);
+  poza(k.cam).forEach((v, i) => blisko(v, pM[i], 1e-6, `wolna z połowy powrotu [${i}]`));
+});
+
+test('kamera: near / far z odległości do celu i kul ciał; baza i kwaternion; promień przez środek kadru = oś widoku', () => {
+  const z = zakresPerspektywy(5000, [0, 0, 3000], [{ x: 400000, y: 0, R: 37800, atm: 1250 }]);
+  blisko(z.near, 500, 1e-9); blisko(z.far, Math.hypot(400000, 3000) + 37800 + 1250, 1e-6);
+  blisko(zakresPerspektywy(5000, [0, 0, 3000], [{ x: 40000, y: 0, R: 37800, atm: 1250 }]).far, 205000, 1e-9, 'kula bliżej — zapas od celu');
+  assert.equal(zakresPerspektywy(5, [0, 0, 0]).near, KAMERA_GRY.nearMin);
   const b = bazaWolnej(-35, 62, { prawo: [0, 0, 0], gora: [0, 0, 0], przod: [0, 0, 0] });
   const dot = (p, q) => p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
   blisko(dot(b.prawo, b.gora), 0); blisko(dot(b.prawo, b.przod), 0); blisko(dot(b.gora, b.przod), 0);
-  blisko(dot(b.przod, b.przod), 1);
-  const q = kwaternionBazy(b, { x: 0, y: 0, z: 0, w: 1 });
-  // obrót wektora (0, 0, −1) kwaternionem = przód
-  const v = [0, 0, -1], { x, y, z, w } = q;
-  const tx = 2 * (y * v[2] - z * v[1]), ty = 2 * (z * v[0] - x * v[2]), tz = 2 * (x * v[1] - y * v[0]);
-  const r = [v[0] + w * tx + (y * tz - z * ty), v[1] + w * ty + (z * tx - x * tz), v[2] + w * tz + (x * ty - y * tx)];
+  const q = kwaternionBazy(b, { x: 0, y: 0, z: 0, w: 1 }), v = [0, 0, -1], { x, y, z: qz, w } = q;
+  const tx = 2 * (y * v[2] - qz * v[1]), ty = 2 * (qz * v[0] - x * v[2]), tz = 2 * (x * v[1] - y * v[0]);
+  const r = [v[0] + w * tx + (y * tz - qz * ty), v[1] + w * ty + (qz * tx - x * tz), v[2] + w * tz + (x * ty - y * tx)];
   for (let i = 0; i < 3; i++) blisko(r[i], b.przod[i], 1e-9);
-  // odległość: 1 j. na `zoom` px w środku kadru
-  const d = odlegloscWolnej(0.5, 900, 50);
-  blisko(900 / (2 * d * Math.tan(25 * Math.PI / 180)), 0.5, 1e-9);
   const k = utworzKamere(1600, 900);
-  assert.equal(przelaczTryb(k), 'wolna');
-  assert.equal(k.kat, KAMERA_GRY.katWolnej);
-  const f = krokKamery(k, { dt: 0, u: utworzUklad(1e6, 2e6), poza: [10, 20, 30], v: [0, 0] });
-  assert.equal(f.mode, 'free3d');
-  const dd = Math.hypot(f.position.x - (1e6 + 10), f.position.y - (2e6 + 20), f.position.z - 30);
-  blisko(dd, odlegloscWolnej(k.zoom, 900), 1e-6);
-  assert.equal(przelaczTryb(k), 'gra');
-});
-
-test('promień strzału z kamery pochylonej trafia w punkt płaszczyzny pod kursorem (środek kadru = środek kamery)', () => {
-  const k = utworzKamere(1600, 900), u = utworzUklad(0, 0);
-  krokKamery(k, { dt: 0, u, poza: [0, 0, 0], v: [0, 0] });
-  const r = promienEkranu(k, 800, 450);
-  const t = r.o[2] / -r.d[2];
-  blisko(r.o[0] + r.d[0] * t, k.cam.x, 1e-6);
-  blisko(r.o[1] + r.d[1] * t, -k.cam.y, 1e-6);
-  // punkt ekranu → płaszczyzna → z powrotem na ekran (lustro rzutu)
-  const r2 = promienEkranu(k, 1200, 200), t2 = r2.o[2] / -r2.d[2], e = [0, 0];
-  scenaNaEkranPochylony(k.cam, r2.o[0] + r2.d[0] * t2, r2.o[1] + r2.d[1] * t2, 0, 1600, 900, e);
-  blisko(e[0], 1200, 1e-6); blisko(e[1], 200, 1e-6);
+  krokKamery(k, { dt: 0, u: utworzUklad(0, 0), poza: [0, 0, 0], v: [0, 0] });
+  const p = promienEkranu(k, 800, 450);
+  for (let i = 0; i < 3; i++) blisko(p.d[i], k.cam.przod[i], 1e-12);
+  const e = rzutNaEkran(k.cam, k.cam.cel[0], k.cam.cel[1], k.cam.cel[2]);
+  blisko(e.x, 800, 1e-9); blisko(e.y, 450, 1e-9); assert.ok(e.przed);
 });
 
 test('akcje: unikalne id, bez kolizji klawiszy, R góra / F dół, Alt — wolna kamera', () => {
