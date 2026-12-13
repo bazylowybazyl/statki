@@ -19,10 +19,21 @@
 // UKŁADY: punkt mocowania w px RENDERU sprite'a od jego środka (x ku dziobowi, y w dół obrazu — offsety dysz,
 // lampy × skala hardpointów); siatka belek = ciało − latticeMin (j. świata, Y w górę), jak beamImageToLattice.
 
-import { HullBodies } from './hullBodies.js';
 import { hullPowerMask, hullCellPowered } from './hullPower.js';
 
-const D = HullBodies.engine;
+// AGENT: ten moduł NIE importuje hullBodies.js (2026-12-13, krok 0 nowej gry — docs/PLAN-nowa-gra-3d.md): łańcuch
+// core3d → fx/lightGrid → hullMounts ciągnął przez ten import silnik kadłubów 2D do każdego dema z Core3D. hullBodies.js
+// zgłasza się sam przy wczytaniu (registerHullBodies). Bez niego żaden byt nie ma kadłuba belkowego (rekord `beamHull`
+// tworzy tylko HullBodies, w workerze renderu — lustro z hexShips3D.js, które ładuje hullBodies.js), więc mocowania
+// zachowują się jak dla bytu bez kadłuba.
+let HullBodies = null;
+let D = null;
+
+/** Wołane przez hullBodies.js przy wczytaniu modułu. */
+export function registerHullBodies(hullBodies) {
+  HullBodies = hullBodies;
+  D = hullBodies.engine;
+}
 
 export const HULL_MOUNT = Object.freeze({
   // Promień szukania komórki z węzłem dla mocowania, którego komórka węzła nie ma [komórki siatki].
@@ -31,6 +42,7 @@ export const HULL_MOUNT = Object.freeze({
 
 /** Kadłub belkowy encji (rekord należący do niej, z ciałem) albo null. */
 export function mountHullOf(entity) {
+  if (!HullBodies) return null;
   const h = entity?.beamHull;
   return h && h.entity === entity && h.body ? h : null;
 }
