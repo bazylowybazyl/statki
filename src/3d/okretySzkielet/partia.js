@@ -95,6 +95,8 @@ export class PartiePlyt {
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e7);
     this.tabelaMat = uniformArray(tab, 'vec4').setName('pbrPlyt');
     const m = this._materialWspolny();
+    // gra (Core3D): mapa otoczenia tylko płyt (`otoczenie.js`) — przed pierwszą kompilacją (tekstura w kluczu materiału)
+    if (opcje.envMap) { m.envMap = opcje.envMap; m.envMapIntensity = opcje.envMapIntensity ?? 1; }
     const sm = new THREE.Mesh(g, m);
     sm.name = 'płyty (wszystkie materiały)';
     sm.frustumCulled = false;

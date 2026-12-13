@@ -57,7 +57,8 @@ try {
         await zrzut('01-kamera40-ziemia-ring');
         raport.sceny.start = await json(`${HAK}.stats()`);
       } else if (sc === 'wolna') {
-        await json(`${HAK}.kamera({ tryb: 'wolna', az: -35, kat: 62 })`);
+        // ku Ziemi (start leży po stronie Słońca — Ziemia na południowym wschodzie): okręty, ring i planeta w jednym kadrze
+        await json(`${HAK}.kamera({ tryb: 'wolna', az: -160, kat: 70, zoom: 0.14 })`);
         await czekaj(800);
         await zrzut('02-wolna-kamera');
         await json(`${HAK}.kamera({ tryb: 'wolna', az: 70, kat: 80, zoom: 0.25 })`);
@@ -82,14 +83,22 @@ try {
           await klatki(6);
         }
         for (let i = 0; i < 12; i++) { strzaly.push(await json(`${HAK}.strzal('lekka', { cel: 'frachtowiec', dx: ${-200 + i * 35}, dy: 0, kierunek: [0, 0.6, -0.8] })`)); await klatki(2); }
-        await czekaj(900);
+        await czekaj(2500);
         await zrzut('04-kukly-po-ostrzale');
+        // z bliska: wolna kamera nad pierwszą kukłą (cel kamery przesunięty od gracza do kukły)
+        const g0 = (await json(`${HAK}.stats()`)).fizyka;
+        const bp = g0.kukly[0].pozycja, gp = g0.gracz.pozycja;
+        await json(`${HAK}.kamera({ tryb: 'wolna', az: 15, kat: 50, zoom: 0.6, przes: [${bp[0] - gp[0]}, ${bp[1] - gp[1]}, ${bp[2] - gp[2]}] })`);
+        await czekaj(500);
+        await zrzut('04b-bellator-po-ostrzale-z-bliska');
+        await json(`${HAK}.kamera({ tryb: 'gra', przes: [0, 0, 0] })`);
         raport.sceny.ostrzal = { strzaly, kukly: (await json(`${HAK}.stats()`)).fizyka.kukly };
       } else if (sc === 'wysokosc') {
         await json(`${HAK}.reset()`); await czekaj(400);
         raport.sceny.wysokoscTaran = await json(`${HAK}.taran(40, 'gora')`);
         await czekaj(300);
         const st = await json(`${HAK}.stats()`);
+        await json(`${HAK}.kamera({ zoom: 0.4 })`); await czekaj(200);
         await zrzut('05-gracz-nad-kukla');
         await json(`${HAK}.kamera({ tryb: 'wolna', az: 90, kat: 84, zoom: 0.3 })`);
         await czekaj(500);

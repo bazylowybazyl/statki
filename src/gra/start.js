@@ -286,6 +286,7 @@ async function main() {
       if (Number.isFinite(o.zoom)) { kam.zoomCel = o.zoom; if (o.odRazu !== false) kam.zoom = o.zoom; }
       if (Number.isFinite(o.az)) { kam.azCel = o.az; if (o.odRazu !== false) kam.az = o.az; }
       if (Number.isFinite(o.kat)) { kam.katCel = o.kat; if (o.odRazu !== false) kam.kat = o.kat; }
+      if (Array.isArray(o.przes)) for (let q = 0; q < 3; q++) { kam.przesCel[q] = o.przes[q] || 0; if (o.odRazu !== false) kam.przes[q] = kam.przesCel[q]; }
       return { tryb: kam.tryb, zoom: kam.zoomCel, az: kam.azCel, kat: kam.katCel };
     },
     ustaw(o = {}) {

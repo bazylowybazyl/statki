@@ -31,6 +31,7 @@ import { BelkiBryly, materialBelek, teksturaWezlow } from './belki3D.js';
 import { DyszeObraz, DyszeOkretu } from './dysze3D.js';
 import { uniformyDrgan, ustawDrgania } from './drganiaTSL.js';
 import { IskryObraz } from './iskry.js';
+import { teksturaOtoczenia, OTOCZENIE_OKRETOW } from './otoczenie.js';
 import { LOT_FLOAT } from '../../okrety-szkielet/plyty/plyty.js';
 import { kwatNaMacierz, macierzNaKwat } from '../../okrety-szkielet/plyty/mocowania.js';
 import { iskryStyku, iskryBelki, iskryPlyty } from '../../okrety-szkielet/obraz/iskryFizyka.js';
@@ -44,11 +45,11 @@ export const ISKRY_GRY = Object.freeze({ naKrok: 36, stykuNaKrok: 18, max: 12288
 
 /** Obraz jednego okrętu: partia płyt (bufor póz GPU), bryły belek, interpolacja ramy M między krokami fizyki. */
 export class ObrazOkretu {
-  constructor(d, nazwa, kierunekSlonca, liczWidocznosc) {
+  constructor(d, nazwa, kierunekSlonca, liczWidocznosc, envMap = null) {
     this.nazwa = nazwa; this.d = d;
     this.drg = uniformyDrgan();
     this.partie = new PartiePlyt(d.glb.partie, new Float32Array(d.M.n * 36), d.M.n, new Float32Array(d.M.n * LOT_FLOAT), this.drg,
-      { typ: d.M.typ, naprawa: true });
+      { typ: d.M.typ, naprawa: true, envMap, envMapIntensity: OTOCZENIE_OKRETOW.moc });
     this.partie.grupa.name = `okręt szkieletu: ${nazwa}`;
     this.matBelek = materialBelek(teksturaWezlow(1), kierunekSlonca, this.drg);
     this._liczWidocznosc = liczWidocznosc;
@@ -136,6 +137,8 @@ export class SwiatOkretow3D {
     this.grupa = new THREE.Group();
     this.grupa.name = 'okręty szkieletu (nowa gra)';
     this.kierunekSlonca = new THREE.Vector3(0.4, -0.3, 0.86).normalize();
+    // mapa otoczenia płyt (niebo dema, obracane za słońcem) — raz, przed materiałami
+    this.envMap = teksturaOtoczenia(Core3D.renderer);
     this.liczWidocznosc = opcje.liczWidocznosc || null;
     this.obrazy = [];
     this.fiz = null;
@@ -161,7 +164,7 @@ export class SwiatOkretow3D {
   podepnijScene(fiz) {
     this.fiz = fiz;
     for (const ok of fiz.okrety) {
-      const ob = new ObrazOkretu(ok.d, ok.d.nazwa || ok.d.klucz, this.kierunekSlonca, this.liczWidocznosc);
+      const ob = new ObrazOkretu(ok.d, ok.d.nazwa || ok.d.klucz, this.kierunekSlonca, this.liczWidocznosc, this.envMap);
       this.obrazy.push(ob);
       this.grupa.add(ob.partie.grupa);
     }
@@ -230,6 +233,9 @@ export class SwiatOkretow3D {
    */
   klatka(alpha, czasObrazu, kamFwd = null) {
     let wyslane = 0;
+    // mapa otoczenia: łuna (azymut 0) obrócona ku słońcu (uniform materiału — bez przebudowy)
+    const az = Math.atan2(this.kierunekSlonca.y, this.kierunekSlonca.x);
+    for (const ob of this.obrazy) for (const m of ob.partie.materialy) m.envMapRotation.set(0, 0, az);
     for (const ob of this.obrazy) if (ob.okret) wyslane += ob.klatka(alpha, czasObrazu);
     if (kamFwd) { this._kamFwd[0] = kamFwd[0]; this._kamFwd[1] = kamFwd[1]; this._kamFwd[2] = kamFwd[2]; }
     this.dysze.poczatek(this._kamFwd);
