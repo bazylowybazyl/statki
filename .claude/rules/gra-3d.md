@@ -204,6 +204,11 @@ paths:
 
 ## Znane długi (zapisane przy przeglądzie kroku 1, 2026-12-13 — do zrobienia w podanych krokach)
 
+- MGŁA ATMOSFERY ZA OKRĘTEM (atmosfera planet, 2026-12-14; reguła `planety`, § „ATMOSFERA W TRYBIE JEDNEGO ŚWIATA”):
+  okręt w powłoce atmosfery dostaje mgiełkę z całej cięciwy, także z powietrza za sobą. Przycięcie całki do głębi sceny
+  wymaga głębi w shaderze powłoki — w three r183 nie ma tego bez nowego passa / kopii (`viewportDepthTexture` na celu
+  MSAA 4 próbek: błąd walidacji i przerwanie passa); drogi i koszt: `docs/nowa-gra/ATMOSFERA-planet-2026-12-13.md` § 6.
+
 - MATERIAŁ NA OKRĘT: materiał płyt i belek budowany osobno na każdy okręt (`partia.js` — `_materialWspolny` w konstruktorze
   `PartiePlyt`, tablica PBR `uniformArray` i bufor póz jako węzły okrętu; `obrazOkretow.js` — `materialBelek` w
   `ObrazOkretu`) — łamie zasadę żelazną 4 (graf raz na rodzaj). Przy trzech kukłach ~4 NodeBuildery pod kurtyną; do zrobienia

@@ -4,23 +4,24 @@
 // „tło atmosfery planety jest znacznie lepsze w dema/planeta-seamless.html oraz dema/planeta-zblizenie.html”).
 // Model z dema `planeta-zblizenie` (`src/3d/planetGen/planetGenShell.tsl.js`): powłoka-kula nad planetą, rozpraszanie
 // pojedyncze liczone po promieniu widzenia (gęstość e^(−h / Hs), 10 próbek, droga słońca z funkcji Chapmana z gałęzią za
-// terminatorem, cień planety) — `atmosphereScatter` importowany stamtąd bez zmian. Tu tylko PROMIEŃ, którego demo nie ma:
-//   • kamera pochylona gry (rzut równoległy ze ścięciem — kierunek z macierzy rzutu, nie oś kamery) — `uShDir`;
-//   • wolna kamera (perspektywa) — promień z pozycji kamery, ale start w punkcie powłoki (przy kamerze 80 R pozycja kamery
-//     we float32 gubiła cięciwę przy limbie);
-//   • kamera WEWNĄTRZ powłoki (wolna kamera nisko nad planetą) — siatka od środka (BackSide), start w kamerze.
-// `uShCam.w`: 0 — perspektywa z zewnątrz, 1 — rzut równoległy, 2 — perspektywa od środka powłoki.
+// terminatorem, cień planety) — `atmosphereScatter` importowany stamtąd bez zmian. Tu tylko PROMIEŃ kamery gry — JEDNEJ
+// kamery perspektywy (decyzja użytkownika 2026-12-13; kamery ortho w grze nie ma):
+//   • z zewnątrz — promień z pozycji kamery, start w punkcie powłoki (przy kamerze 80 R pozycja kamery we float32 gubiła
+//     cięciwę przy limbie);
+//   • kamera WEWNĄTRZ powłoki albo bliżej niż bliska płaszczyzna (near = 10% odległości oka od celu przecięłaby przód
+//     powłoki) — siatka od środka (BackSide), start w kamerze (całka od wejścia do powłoki, gdy kamera tuż na zewnątrz).
+// `uShCam.w`: 0 — z zewnątrz, 1 — od środka.
 // Siatka = kula jednostkowa (promień powłoki daje graf), dziecko grupy planety (skala R, bez obrotu). Graf RAZ (zasada
 // żelazna 4); wartości planety w `material.uniforms` (`ATMOSPHERE_UNIFORM_KEYS`). Obraz (zasada żelazna 1).
 import * as THREE from 'three/webgpu';
-import { Fn, float, max, mix, step, sqrt, dot, length, positionGeometry, varying } from 'three/tsl';
+import { Fn, max, mix, step, sqrt, dot, length, positionGeometry, varying } from 'three/tsl';
 import {
   ATMOSPHERE_UNIFORM_KEYS, shellPerObject, shellUniforms, shellMaterial, atmosphereScatter
 } from './planetGen/planetGenShell.tsl.js';
 
 export { ATMOSPHERE_UNIFORM_KEYS };
 /** Tryby promienia (`uShCam.w`). */
-export const ATM_PROMIEN = Object.freeze({ perspektywa: 0, rownolegly: 1, wnetrze: 2 });
+export const ATM_PROMIEN = Object.freeze({ zewnatrz: 0, wnetrze: 1 });
 
 let graf = null;
 function zbuduj() {
@@ -30,12 +31,10 @@ function zbuduj() {
   const fragmentNode = Fn(() => {
     const Ra = U.uAtShape.x;
     const Hs = max(U.uAtShape.y, 1e-5);
-    const w = U.uShCam.w;
-    const rownolegly = step(0.5, w).mul(float(1.0).sub(step(1.5, w)));
-    const wnetrze = step(1.5, w);
+    const wnetrze = step(0.5, U.uShCam.w);
     // punkt powłoki pod pikselem (przód — wejście; od środka — tył powłoki)
     const xf = vDir.mul(Ra).toVar();
-    const rdRaw = mix(xf.sub(U.uShCam.xyz), U.uShDir, rownolegly);
+    const rdRaw = xf.sub(U.uShCam.xyz);
     const rd = rdRaw.div(max(length(rdRaw), 1e-6)).toVar();
     // start: z zewnątrz punkt wejścia (małe liczby), od środka — kamera (|kamera| < Ra)
     const o = mix(xf, U.uShCam.xyz, wnetrze).toVar();

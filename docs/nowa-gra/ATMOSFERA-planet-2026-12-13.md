@@ -48,9 +48,14 @@ Decyzja użytkownika 2026-12-13 (plan § 1 i § 4, wiadomość sesji prowadzące
 (`free3d`), w pozie zablokowanej jak rzut izometryczny (z południa, 40°) i wolnej; kamera ortho pochylona znika. Atmosfera
 działa w perspektywie (ta sama ścieżka w obu pozach); zrzuty i pomiary niżej z kamery 3D (scena `atmosfera`: poza `izo` =
 wolna, azymut 0, 40° od pionu, i `bok` = azymut 90°, 75° od pionu). Zrobione wcześniej pod kamerę ortho i zostawione bez
-rozwijania: gałąź promienia równoległego (`uShCam.w = 1`, kierunek ścięcia z macierzy rzutu) i wpis rozgrzewki
-`atmosfery planet (jeden świat): kamera 40°` — dopóki `gra.html` ma kamerę ortho (runda kroku 1 w toku), bez nich byłyby
-pipeline'y w klatce; do usunięcia razem z kamerą ortho. Pomiary i zrzuty kamery 40° w punkcie 4–5 są z tego okresu.
+rozwijania: gałąź promienia równoległego i wpis rozgrzewki `…: kamera 40°`. 2026-12-14, po scaleniu jednej kamery z `main`
+(`27264542`): obie USUNIĘTE — powłoka liczy promień tylko z perspektywy (`uShCam.w`: 0 z zewnątrz, 1 od środka), jeden wpis
+rozgrzewki. Przy tej okazji poprawka bliskiej płaszczyzny: kamera gry ma near = 10% odległości oka od celu
+(`zakresPerspektywy`), więc kamera tuż za powłoką (np. 300 j. przy near 600) przecinała jej przód — powłoka przechodzi na
+siatkę od środka już przy odległości < 2 × near (`ZAPAS_NEAR`), a graf powierzchni dostaje wtedy pełną barwę mgiełki (tył
+powłoki leży za kulą). Pomiary i zrzuty kamery 40° w punkcie 4–5 są z okresu dwóch kamer; aktualne: `pary3d/7-jedna-kamera.png`
+(poza zablokowana i z boku), przebieg `.tmp/atmosfera/gra-1kam/` (kod 0, 0 pipeline'ów w klatce; GPU 1600 × 900 z powłoką /
+bez: Ziemia pół ekranu 1,034 / 1,027, cały ekran 0,818 / 0,780, limb 0,717 / 0,693, bez planety 0,469 / 0,468 ms).
 
 ## 4. Pomiary GPU (`Core3D.gpuFrameMs`, 5120 × 1440, RTX, headless; maszyna obciążona innymi sesjami)
 
@@ -119,8 +124,20 @@ i w wolnej), `5-planety` (Mars, Jowisz, Saturn, Wenus, Uran, Neptun — powłoka
 ## 6. Wady (gorzej niż w demach) i dlaczego
 
 1. Okręt WEWNĄTRZ powłoki (np. 2500 j. nad Ziemią przy limbie) dostaje mgiełkę z całej cięciwy, także zza siebie
-   (`6-zoom-limb`, kadry 5–7). Poprawka wymaga głębi sceny w shaderze powłoki (kopia głębi celu MSAA co klatkę albo
-   osobny pass po passie gry) — nie zrobione.
+   (`6-zoom-limb`, kadry 5–7). Zostaje w „Znanych długach” (reguła `gra-3d`). Bez nowego passa się nie da: powłoka musiałaby
+   znać głębię sceny w passie gry, a cel sceny ma MSAA 4 próbki. `viewportDepthTexture` three r183
+   (`WebGPUBackend.copyFramebufferToTexture`) kopiuje głębię celu `copyTextureToTexture` do tekstury 1 próbki — przy
+   4 próbkach to błąd walidacji WebGPU — i w środku passa go kończy i otwiera od nowa (z „load” wszystkich załączników).
+   Drogi i koszt (5120 × 1440, 7,4 mln px):
+   - (a) rozwiązanie głębi MSAA quadem / compute czytającym głębię wielopróbkową do R32F po passie gry, potem powłoka:
+     przerwanie passa = zapis i ponowne wczytanie koloru MSAA HalfFloat (~4 × 8 B × 7,4 mln ≈ 240 MB w obie strony) i
+     głębi (~120 MB) — rząd 0,3–0,6 ms GPU na klatkę z planetą w kadrze, plus jeden render (~40 µs CPU);
+   - (b) osobny pass samej głębi okrętów bez MSAA (warstwa 0, materiał zastępczy) przed powłoką: + rysunki okrętów drugi
+     raz (~15–25 µs CPU na rysunek) i ~0,1–0,3 ms GPU — tylko przy planecie w kadrze;
+   - (c) „perspektywa powietrzna” w materiałach okrętów i ringu (fragment sam liczy przepuszczalność i rozpraszanie od
+     kamery do siebie, ~10 próbek tylko na pikselach okrętów przy planecie), a powłoka rysowana PRZED okrętami (pass
+     planet): bez nowego passa, daje też przyciemnienie tego, co za powietrzem (wada 2) — ale wchodzi w materiały okrętów
+     (krok 3) i ringu. Rekomendacja: (c) przy przebudowie materiału okrętów na „graf raz na rodzaj” (dług kroku 3).
 2. Atmosfera tylko dokłada światło — nie przyciemnia tego, co jest za nią (ekstynkcja okrętu / ringu za limbem).
 3. Rzeczy rysowane po passie gry (tarcze, FG) mgiełki nie dostają.
 4. Pasy przy terminatorze w kamerze 40° (pkt 5) — 10 próbek na długiej cięciwie i ostry cień planety w powietrzu.
@@ -135,4 +152,4 @@ i w wolnej), `5-planety` (Mars, Jowisz, Saturn, Wenus, Uran, Neptun — powłoka
 - Terminator powierzchni: demo liczy cień terenu i światło nieba na stokach (`skyFill`); gra ma pas zachodu `SUNSET`
   na płaskiej mapie — wygląda dobrze, ale bez rzeźby.
 - Zorza (powłoka `createGenAuroraMaterial`, ten sam promień) — tani dodatek dla nocnej strony Ziemi.
-- Mgiełka okrętu w powłoce — głębia sceny w powłoce (wada 1).
+- Mgiełka okrętu w powłoce — droga (c) z wady 1.

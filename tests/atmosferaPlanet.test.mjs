@@ -1,8 +1,8 @@
 // ATMOSFERA PLANET W TRYBIE JEDNEGO ŚWIATA (nowa gra, 2026-12-13 — decyzja użytkownika: atmosfera jak w demach
 // planeta-seamless / planeta-zblizenie zamiast poświaty starej gry 2D): powłoka z rozpraszaniem (src/3d/atmosferaPlanet*.js,
 // model z dema planeta-zblizenie — `atmosphereScatter` z planetGenShell.tsl.js), dane `src/data/atmosferyPlanet.js`.
-// Sprawdza: WGSL obu siatek w obu kamerach (Node, bez GPU), jeden graf na wszystkie planety, stan mieszania i głębi,
-// promień z kamery pochylonej Core3D (kierunek ścięcia, nie oś kamery) i wolnej (perspektywa, kamera w powłoce), dane
+// Sprawdza: WGSL obu siatek (Node, bez GPU), jeden graf na wszystkie planety, stan mieszania i głębi, promień jedynej kamery
+// gry — perspektywy (z zewnątrz, tuż przy powłoce wobec bliskiej płaszczyzny, od środka; mgiełka powierzchni), dane
 // i grubość atmosfery w rozgrywce, wyłączenie dawnej poświaty tylko w trybie jednego świata (bez flagi — jak dotąd).
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -10,13 +10,13 @@ import { readFileSync } from 'node:fs';
 import * as THREE from 'three/webgpu';
 import { Core3D } from '../src/3d/core3d.js';
 import { createAtmosferaPlanetyMaterial, atmosferaPlanetyUniformy, grafAtmosferyPlanety, ATM_PROMIEN, ATMOSPHERE_UNIFORM_KEYS } from '../src/3d/atmosferaPlanet.tsl.js';
-import { AtmosferaPlanety, kierunekKamery, ustawKameryAtmosfer } from '../src/3d/atmosferaPlanet.js';
+import { AtmosferaPlanety, ustawKameryAtmosfer } from '../src/3d/atmosferaPlanet.js';
 import { ATMOSFERY_PLANET, atmosferaPlanetyDane } from '../src/data/atmosferyPlanet.js';
 import { atmosferaPlanety, promienPlanety } from '../src/gra/cialaNiebieskie.js';
 import { zbudujUklad } from '../src/gra/mapaUkladu.js';
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
-const DEG = Math.PI / 180, TILT = 40 * DEG, W = 1600, H = 900;
+const W = 1600, H = 900;
 const canvas = { width: 1, height: 1, style: {}, addEventListener() {}, removeEventListener() {}, getContext() { return null; } };
 const renderer = new THREE.WebGPURenderer({ canvas });
 renderer.hasFeature = () => false;
@@ -54,7 +54,7 @@ test('materiał powłoki: WGSL obu siatek w obu kamerach, jeden graf, addytywny 
   // pułapka 46: wektory zerowane w biegu startują od zer (w kamery to tryb promienia)
   assert.equal(u.uShCam.value.w, 0);
   const sfera = (m) => new THREE.Mesh(new THREE.SphereGeometry(1, 8, 8), m);
-  for (const cam of [new THREE.OrthographicCamera(), new THREE.PerspectiveCamera()]) {
+  for (const cam of [new THREE.PerspectiveCamera()]) {
     for (const m of [przod, wnetrze]) {
       const f = build(sfera(m), m, cam);
       assert.match(f, /for\s*\(/, 'marsz jako pętla');
@@ -65,51 +65,46 @@ test('materiał powłoki: WGSL obu siatek w obu kamerach, jeden graf, addytywny 
   }
 });
 
-test('promień: kamera pochylona Core3D — kierunek ścięcia (0, sin, −cos), wolna — pozycja kamery, wnętrze powłoki', () => {
-  Core3D.isInitialized = true;
-  Core3D.cameraOrtho = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 400000);
-  Core3D.cameraPersp = new THREE.PerspectiveCamera(50, W / H, 1, 1e6);
-  Core3D.width = W; Core3D.height = H;
-  Core3D.jedenSwiat = true;
+test('promień kamery perspektywy (jedna kamera gry): z zewnątrz, tuż przy powłoce (bliska płaszczyzna), od środka', () => {
   const u = zbudujUklad(), e = u.planets.find((p) => p.id === 'earth'), R = promienPlanety(e);
-  const cam = { x: e.x, y: e.y + 30000, zoom: 0.02, tilt: TILT, roll: 0, zMin: -R - 6000, zMax: R + 6000 };
-  Core3D.syncCamera(cam, W, H);
-  const o = Core3D.cameraOrtho;
-  o.updateMatrixWorld();
-  const d = kierunekKamery(o, new THREE.Vector3());
-  blisko(d.x, 0, 1e-9, 'x'); blisko(d.y, Math.sin(TILT), 1e-9, 'y'); blisko(d.z, -Math.cos(TILT), 1e-9, 'z');
   // powłoka Ziemi w grupie planety (środek w płaszczyźnie gry, skala R, bez obrotu) — jak DirectPlanet
   const grupa = new THREE.Group();
   grupa.position.set(e.x, -e.y, 0);
   grupa.scale.setScalar(R);
-  const atm = new AtmosferaPlanety(ATMOSFERY_PLANET.earth);
+  const mgielka = { value: new THREE.Vector3(0.5, 0.7, 1.0) };
+  const atm = new AtmosferaPlanety(ATMOSFERY_PLANET.earth, { u: mgielka, mnoznik: 0.6 });
   grupa.add(...atm.siatki);
   grupa.updateMatrixWorld(true);
-  ustawKameryAtmosfer(o);
   const U = atm.uniforms;
-  assert.equal(U.uShCam.value.w, ATM_PROMIEN.rownolegly);
-  blisko(U.uShDir.value.y, Math.sin(TILT), 1e-9); blisko(U.uShDir.value.z, -Math.cos(TILT), 1e-9);
-  assert.ok(atm.przod.visible && !atm.wnetrze.visible);
-  // wolna kamera z zewnątrz: pozycja w układzie powłoki (jednostki R), siatka z przodu
-  const p = Core3D.cameraPersp;
-  p.position.set(e.x + 3 * R, -e.y, R);
-  p.updateMatrixWorld();
-  ustawKameryAtmosfer(p);
-  assert.equal(U.uShCam.value.w, ATM_PROMIEN.perspektywa);
+  blisko(mgielka.value.z, 0.6, 1e-12, 'mgiełka grafu powierzchni przy powłoce ×0,6');
+  const p = new THREE.PerspectiveCamera(50, W / H, 2, 1e6);
+  const ustaw = (x, z, near) => { p.near = near; p.position.set(e.x + x, -e.y, z); p.updateMatrixWorld(); ustawKameryAtmosfer(p); };
+  // z daleka: pozycja w układzie powłoki (jednostki R), siatka z przodu
+  ustaw(3 * R, R, 2);
+  assert.equal(U.uShCam.value.w, ATM_PROMIEN.zewnatrz);
   blisko(U.uShCam.value.x, 3, 1e-9); blisko(U.uShCam.value.z, 1, 1e-9);
   assert.ok(atm.przod.visible && !atm.wnetrze.visible);
-  // kamera w powłoce (500 j. nad powierzchnią): siatka od środka, start promienia w kamerze
-  p.position.set(e.x + R + 500, -e.y, 0);
-  p.updateMatrixWorld();
-  ustawKameryAtmosfer(p);
+  // tuż za powłoką (300 j.), ale near 600 (oko 6000 j. od celu): przód powłoki przy kamerze byłby przecięty — od środka
+  const Ra = R * (1 + ATMOSFERY_PLANET.earth.grubosc);
+  ustaw(Ra + 300, 0, 600);
   assert.equal(U.uShCam.value.w, ATM_PROMIEN.wnetrze);
   assert.ok(!atm.przod.visible && atm.wnetrze.visible);
-  // grupa planety schowana (poza kadrem) — obie siatki schowane
+  blisko(mgielka.value.z, 1.0, 1e-12, 'od środka: pełna mgiełka grafu powierzchni');
+  // ta sama odległość, near 2 — z przodu
+  ustaw(Ra + 300, 0, 2);
+  assert.equal(U.uShCam.value.w, ATM_PROMIEN.zewnatrz);
+  blisko(mgielka.value.z, 0.6, 1e-12);
+  // w powłoce (500 j. nad powierzchnią)
+  ustaw(R + 500, 0, 2);
+  assert.equal(U.uShCam.value.w, ATM_PROMIEN.wnetrze);
+  assert.ok(!atm.przod.visible && atm.wnetrze.visible);
+  // kamera ortho (inne strony) i grupa poza kadrem — obie siatki schowane
+  const o = new THREE.OrthographicCamera(); o.updateMatrixWorld(); ustawKameryAtmosfer(o);
+  assert.ok(!atm.przod.visible && !atm.wnetrze.visible);
   grupa.visible = false;
-  ustawKameryAtmosfer(p);
+  ustaw(3 * R, R, 2);
   assert.ok(!atm.przod.visible && !atm.wnetrze.visible);
   atm.dispose();
-  Core3D.jedenSwiat = false;
 });
 
 test('dane atmosfer: liczby dema, grubość w rozgrywce = powłoka obrazu, Merkury bez atmosfery', () => {
@@ -134,7 +129,7 @@ test('dane atmosfer: liczby dema, grubość w rozgrywce = powłoka obrazu, Merku
 test('wpięcie: dawna poświata tylko poza jednym światem (planet3d.assets.js, core3d.js)', () => {
   const pl = read('src/3d/planet3d.assets.js');
   // jeden świat: powłoka zamiast dysku limbu i powłoki halo; bez flagi — dawna ścieżka (createRingAtmosphere / halo)
-  assert.match(pl, /if \(jedenSwiatOn\(\)\) \{\n\s+this\.atmosphere = null;\n\s+if \(atmDane\) \{\n\s+this\._atmGry = new AtmosferaPlanety\(atmDane\);/);
+  assert.match(pl, /if \(jedenSwiatOn\(\)\) \{\n\s+this\.atmosphere = null;\n\s+if \(atmDane\) \{\n\s+this\._atmGry = new AtmosferaPlanety\(atmDane, \{ u: this\.uniforms\.uHazeColor, mnoznik: ATM_HAZE_Z_POWLOKA \}\);/);
   assert.match(pl, /\} else if \(this\.isRingAnchored\) \{\n\s+\/\/ Ziemia i Mars \(pass ortho\): poświata limbu z modelu atmosfery, jak w tle menu\.\n\s+const ringAtm = createRingAtmosphere\(name/);
   assert.match(pl, /if \(this\._atmGry\) this\.group\.add\(\.\.\.this\._atmGry\.siatki\);/, 'powłoka po warstwach grupy (zostaje na warstwie 0)');
   assert.match(pl, /markPlanetLayersActive\(anchoredToRing, !jedenSwiatOn\(\)\)/);

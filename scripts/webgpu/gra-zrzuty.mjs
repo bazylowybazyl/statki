@@ -243,8 +243,9 @@ try {
       } else if (sc === 'atmosfera') {
         // ATMOSFERA PLANET (jeden świat, JEDNA KAMERA 3D — perspektywa; decyzja użytkownika 12-13: kamera ortho znika z gry):
         // Ziemia z daleka, limb po stronie dnia, terminator na limbie i na tarczy, okręt na tle tarczy i za limbem, kamera
-        // wewnątrz powłoki — każdy kadr w pozie jak rzut izometryczny (wolna: azymut 0, 40° od pionu) i z boku (azymut 90°,
-        // 75° od pionu); na końcu czas GPU klatki z powłoką i bez niej (ta sama strona i kadr, rundy na zmianę, mediana).
+        // wewnątrz powłoki — każdy kadr w pozie zablokowanej (jak rzut izometryczny: z południa, 40° od pionu) i z boku
+        // (wolna, azymut 90°, 75° od pionu); na końcu czas GPU klatki z powłoką i bez niej (ta sama strona i kadr, rundy na
+        // zmianę, mediana).
         await json(`${HAK}.reset()`); await czekaj(300);
         await json(`${HAK}.ustaw({ pauza: true })`);
         const kule = await json(`${HAK}.kule()`), Z = kule.find((k) => k.id === 'earth'), S = kule.find((k) => k.id === 'sun');
@@ -274,8 +275,8 @@ try {
         const wyniki = [];
         for (const k of kadry) {
           await json(`${HAK}.ustawGracza('earth', ${k.p[0]}, ${k.p[1]}, ${k.p[2]}, ${Math.PI / 2})`);
-          for (const [kn, az, kat] of k.widoki || [['izo', 0, 40], ['bok', 90, 75]]) {
-            await json(`${HAK}.kamera(${JSON.stringify({ tryb: 'wolna', az, kat, zoom: k.zoom })})`);
+          for (const [kn, az, kat] of k.widoki || [['izo', null, null], ['bok', 90, 75]]) {
+            await json(`${HAK}.kamera(${JSON.stringify(az === null ? { tryb: 'zablokowana', zoom: k.zoom } : { tryb: 'wolna', az, kat, zoom: k.zoom })})`);
             await czekaj(700);
             await zrzut(`11-atmosfera-${k.nazwa}-${kn}`);
           }
@@ -298,7 +299,7 @@ try {
           const med = (a) => a.length ? +a.slice().sort((x, y) => x - y)[Math.floor(a.length / 2)].toFixed(3) : null;
           gpu[n] = { z: med(on), bez: med(off) };
         };
-        const izo = (zoom) => json(`${HAK}.kamera({ tryb: 'wolna', az: 0, kat: 40, zoom: ${zoom} })`);
+        const izo = (zoom) => json(`${HAK}.kamera({ tryb: 'zablokowana', zoom: ${zoom} })`);
         await json(`${HAK}.ustawGracza('earth', 0, 0, ${R + 600}, ${Math.PI / 2})`);
         await izo(0.5 * H / (2 * R)); await czekaj(800); await mierz('ziemiaPolEkranu');
         await izo(1.6 * H / (2 * R)); await czekaj(800); await mierz('ziemiaCalyEkran');
@@ -306,7 +307,7 @@ try {
         await izo(0.1); await czekaj(800); await mierz('limbDnia');
         await json(`${HAK}.ustawGracza('earth', ${6 * R}, 0, 0, ${Math.PI / 2})`);
         await izo(H / 4800); await czekaj(800); await mierz('bezPlanety');
-        await json(`${HAK}.kamera({ tryb: 'gra' })`);
+        await json(`${HAK}.kamera({ tryb: 'zablokowana' })`);
         await json(`${HAK}.ustaw({ pauza: false })`);
         await json(`${HAK}.reset()`); await czekaj(300);
         raport.sceny.atmosfera = { R, atm, slonce: sl, nDzien, nTerm, wyniki, gpu };

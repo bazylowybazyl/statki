@@ -139,30 +139,32 @@ paths:
   - Powłoka (1 + `grubosc`) R, gęstość e^(−h / `hs`), 10 próbek po cięciwie, droga słońca z funkcji Chapmana z gałęzią za
     terminatorem, cień planety — barwa limbu, mgiełka nad tarczą i czerwień terminatora z jednego wzoru. Liczby Ziemi =
     `atmosphereUniforms` dema dla planety terrańskiej z wodą (0,07 R, Hs 0,012 R). Mgiełka grafu powierzchni przy
-    powłoce ×0,6 (`ATM_HAZE_Z_POWLOKA` — jak `HAZE_WITH_SHELL` dema; pełna barwa + powłoka = podwójna mgiełka).
+    powłoce z zewnątrz ×0,6 (`ATM_HAZE_Z_POWLOKA` — jak `HAZE_WITH_SHELL` dema; pełna barwa + powłoka = podwójna
+    mgiełka), przy siatce od środka ×1 (`AtmosferaPlanety` przełącza `uHazeColor` planety — opcja `mgielka`).
   - Grubość atmosfery w rozgrywce (`atmosferaPlanety` w `src/gra/cialaNiebieskie.js` — wlot w kulę, zakres głębi kadru)
     = powłoka obrazu: R · `grubosc` (Ziemia 2646 j., Mars 1800, Jowisz 3360). Zmiana grubości = jedna liczba w danych.
   - WARSTWA 0 (pass gry), przezroczysta, addytywna (One, One), test głębi bez zapisu, `renderOrder` 40 — rysuje się PO
     nieprzezroczystych passa gry na wspólnej głębi passów świata: okręt przed planetą zasłania powłokę za sobą (bez
     poświaty na kadłubie), okręt i ring za limbem dostają mgiełkę tylko tam, gdzie promień idzie przez powietrze.
-    UPROSZCZENIE: całka po całej cięciwie powłoki, także za okrętem stojącym w powietrzu (okręt w atmosferze przy limbie
-    dostaje mgiełkę grubszą niż ta przed nim); rzeczy z passów po passie gry (tarcze, FG) mgiełki nie dostają.
-  - JEDNA KAMERA 3D (decyzja użytkownika 2026-12-13, plan § 4): gra ma tylko perspektywę Core3D (`free3d`, poza zablokowana
-    jak rzut izometryczny i wolna) — atmosferę ocenia się i rozwija TYLKO w niej. Gałąź kamery ortho pochylonej
-    (`uShCam.w = 1`, wpis rozgrzewki `…: kamera 40°`) została z czasu, gdy gra miała obie — nie rozwijać, usunąć razem
-    z kamerą ortho (do tego czasu chroni przed pipeline'ami w klatce).
-  - PROMIEŃ (to, czego demo nie ma): kamera 40° — rzut równoległy ze ŚCIĘCIEM, kierunek z macierzy rzutu
-    (`kierunekKamery`: (0, sin, −cos) sceny), start w punkcie powłoki; perspektywa — z pozycji kamery, start w punkcie powłoki
-    (pozycja kamery 80 R dalej gubiła we float32 cięciwę przy limbie); kamera WEWNĄTRZ powłoki — druga siatka od środka
-    (BackSide, `uShCam.w = 2`), start w kamerze. Kamera, kierunek i słońce w układzie siatki liczone na CPU w double:
-    kamera w haku passa gry (`addPassHook('ortho')` — kamera TEGO passa), słońce w `DirectPlanet.update` (i z obrotem
-    przelotu w soczewce warpa). Grupa planety bez obrotu — układ siatki = świat × 1/R.
-  - Graf raz (`grafAtmosferyPlanety`), dwa lekkie materiały na planetę na wspólnym obiekcie `uniforms`; rozgrzewka
-    `atmosfery planet (jeden świat): kamera 40°` i `…: wolna kamera` (obie siatki, `ortho: true / false` — typ kamery
-    w kluczu pipeline'u).
+    DŁUG (MGŁA ZA OKRĘTEM): całka po całej cięciwie powłoki, także za okrętem stojącym w powietrzu (okręt w atmosferze
+    przy limbie dostaje mgiełkę grubszą niż ta przed nim) — przycięcie całki do głębi sceny wymaga odczytu głębi w passie
+    gry, a w three r183 `viewportDepthTexture` kopiuje głębię celu MSAA (4 próbki) do tekstury 1 próbki (błąd walidacji
+    WebGPU) i przerywa pass; koszt i droga — `docs/nowa-gra/ATMOSFERA-planet-2026-12-13.md` § 6. Rzeczy z passów po
+    passie gry (tarcze, FG) mgiełki nie dostają.
+  - JEDNA KAMERA (perspektywa Core3D `free3d`, poza zablokowana jak rzut izometryczny i wolna — decyzja użytkownika
+    2026-12-13, reguła `gra-3d`): powłoka liczy promień tylko z kamery perspektywy (kamera ortho — inne strony — powłoki
+    chowa). PROMIEŃ (to, czego demo nie ma): z pozycji kamery, start w punkcie powłoki (pozycja kamery 80 R dalej gubiła
+    we float32 cięciwę przy limbie); kamera WEWNĄTRZ powłoki albo bliżej niż `ZAPAS_NEAR` (2) × near kamery gry (near =
+    10% odległości oka od celu — `zakresPerspektywy`; przód powłoki przy kamerze byłby przecięty: dziura w atmosferze) —
+    druga siatka od środka (BackSide, `uShCam.w = 1`), start w kamerze. Jej tył leży za kulą planety — mgiełkę nad gruntem
+    daje wtedy graf powierzchni w pełnej barwie. Kamera i słońce w układzie siatki liczone na CPU w double: kamera w haku
+    passa gry (`addPassHook('ortho')` — kamera TEGO passa, `ustawKameryAtmosfer`), słońce w `DirectPlanet.update` (i z
+    obrotem przelotu w soczewce warpa). Grupa planety bez obrotu — układ siatki = świat × 1/R.
+  - Graf raz (`grafAtmosferyPlanety`), dwa lekkie materiały na planetę (przód, od środka) na wspólnym obiekcie `uniforms`;
+    rozgrzewka `atmosfery planet (jeden świat)` (obie siatki, kamera perspektywy).
   - Narzędzia: `node scripts/webgpu/gra-zrzuty.mjs --sceny atmosfera [--rozm 5120x1440]` (Ziemia z daleka, limb dnia,
-    terminator na limbie i na tarczy, okręt na tle tarczy i za limbem, kamera w atmosferze — kamera 3D w pozie jak rzut
-    izometryczny i z boku; czas GPU klatki z powłoką i bez na tej samej stronie), A/B w stronie: `(await import('/src/3d/atmosferaPlanet.js'))
+    terminator na limbie i na tarczy, okręt na tle tarczy i za limbem, kamera w atmosferze — poza zablokowana i z boku
+    (wolna); czas GPU klatki z powłoką i bez na tej samej stronie), A/B w stronie: `(await import('/src/3d/atmosferaPlanet.js'))
     .ATMOSFERA_TUNE.wlaczona = false`; testy `node --test tests/atmosferaPlanet.test.mjs`. Pomiary i ocena obok dem:
     `docs/nowa-gra/ATMOSFERA-planet-2026-12-13.md`.
   - NIE zrobione: planety generatora (`_attachGen` — inne układy) mają w tym trybie dawną powłokę halo na warstwie 5,

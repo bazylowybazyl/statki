@@ -969,9 +969,8 @@ class DirectPlanet {
         if (jedenSwiatOn()) {
             this.atmosphere = null;
             if (atmDane) {
-                this._atmGry = new AtmosferaPlanety(atmDane);
+                this._atmGry = new AtmosferaPlanety(atmDane, { u: this.uniforms.uHazeColor, mnoznik: ATM_HAZE_Z_POWLOKA });
                 atmSize = this._atmGry.promien;
-                this.uniforms.uHazeColor.value.multiplyScalar(ATM_HAZE_Z_POWLOKA);
             } else atmSize = 1;
         } else if (this.isRingAnchored) {
             // Ziemia i Mars (pass ortho): poświata limbu z modelu atmosfery, jak w tle menu.

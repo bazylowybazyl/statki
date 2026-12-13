@@ -9,11 +9,13 @@
 //     dostaje mgiełkę tylko tam, gdzie promień widzenia idzie przez powietrze; ring przed kulą zasłania powłokę, ring za
 //     limbem jest pod mgiełką. Znane uproszczenie: całka idzie przez CAŁĄ cięciwę powłoki, także za okrętem stojącym
 //     w powietrzu (okręt przy limbie dostaje mgiełkę grubszą niż ta przed nim).
-//   • Obie kamery jednym grafem: 40° (rzut równoległy ze ścięciem — kierunek promienia z macierzy rzutu) i wolna
-//     (perspektywa; kamera wewnątrz powłoki — druga siatka od środka, BackSide). Promień i słońce w układzie siatki
-//     liczone na CPU w double (pozycje świata 5–10 mln j. nie idą do shadera): kamera w haku passa gry (`addPassHook`),
-//     słońce — `ustawSlonce` z `DirectPlanet.update`.
-//   • Rozgrzewka: obie siatki × obie kamery (typ kamery w kluczu pipeline'u).
+//   • Jedna kamera gry — perspektywa Core3D (`free3d`, poza zablokowana i wolna). Kamera wewnątrz powłoki albo bliżej jej
+//     niż 2 × near (near = 10% odległości oka od celu — przód powłoki byłby przecięty: dziura w atmosferze) — druga siatka
+//     od środka (BackSide). Jej tył leży za kulą planety, więc nad gruntem mgiełkę daje wtedy sam graf powierzchni w pełnej
+//     barwie (`mgielka`: ×0,6 przy powłoce z zewnątrz, ×1 od środka). Promień i słońce w układzie siatki liczone na CPU
+//     w double (pozycje świata 5–10 mln j. nie idą do shadera): kamera w haku passa gry (`addPassHook`), słońce —
+//     `ustawSlonce` z `DirectPlanet.update`. Kamera ortho (inne strony) — powłoki schowane.
+//   • Rozgrzewka: obie siatki, kamera perspektywy.
 import * as THREE from 'three/webgpu';
 import { Core3D } from './core3d.js';
 import { createAtmosferaPlanetyMaterial, atmosferaPlanetyUniformy, ATM_PROMIEN } from './atmosferaPlanet.tsl.js';
@@ -24,32 +26,29 @@ export const ATMOSFERA_TUNE = { wlaczona: true, sunInt: 1.1 };
 const _zywe = new Set();
 const _inv = new THREE.Matrix4();
 const _p = new THREE.Vector3();
-const _a = new THREE.Vector3();
-const _b = new THREE.Vector3();
+const _s = new THREE.Vector3();
 let _hak = null;
 let _rozgrzewka = false;
+/** Zapas bliskiej płaszczyzny: kamera bliżej powłoki niż ZAPAS_NEAR × near → siatka od środka. */
+export const ZAPAS_NEAR = 2;
 
-// Kierunek promienia kamery w świecie (od kamery w scenę) z macierzy rzutu: ścięcie kamery pochylonej to nie oś kamery.
-export function kierunekKamery(camera, out) {
-  _a.set(0, 0, -1).applyMatrix4(camera.projectionMatrixInverse).applyMatrix4(camera.matrixWorld);
-  _b.set(0, 0, 1).applyMatrix4(camera.projectionMatrixInverse).applyMatrix4(camera.matrixWorld);
-  return out.subVectors(_b, _a).normalize();
-}
-const _dir = new THREE.Vector3();
-
-// Hak passa gry: kamera TEGO passa (40° albo wolna) → promień w układzie każdej widocznej powłoki (eksport — testy).
+// Hak passa gry: kamera TEGO passa → promień w układzie każdej widocznej powłoki (eksport — testy).
 export function ustawKameryAtmosfer(camera) {
   if (_zywe.size === 0) return;
   camera.updateMatrixWorld();
-  const ortho = camera.isOrthographicCamera === true;
-  if (ortho) kierunekKamery(camera, _dir);
-  for (const atm of _zywe) atm._kamera(camera, ortho);
+  for (const atm of _zywe) atm._kamera(camera);
 }
 
 export class AtmosferaPlanety {
-  /** `dane` — wpis `ATMOSFERY_PLANET`. Siatki: `przod`, `wnetrze` — dodaj do grupy planety (skala R, bez obrotu). */
-  constructor(dane) {
+  /**
+   * `dane` — wpis `ATMOSFERY_PLANET`. Siatki: `przod`, `wnetrze` — dodaj do grupy planety (skala R, bez obrotu).
+   * `mgielka` — { u: uniform `uHazeColor` grafu powierzchni (obiekt { value: Vector3 }), mnoznik } albo null: przy powłoce
+   * z zewnątrz barwa mgiełki × mnoznik (część rozpraszania liczy powłoka), od środka — pełna.
+   */
+  constructor(dane, mgielka = null) {
     this.dane = dane;
+    this.mgielka = mgielka && mgielka.u ? { u: mgielka.u, baza: mgielka.u.value.clone(), mnoznik: mgielka.mnoznik ?? 0.6, stan: -1 } : null;
+    this._mgielka(0);
     this.promien = 1 + dane.grubosc;
     this.uniforms = atmosferaPlanetyUniformy(dane, ATMOSFERA_TUNE.sunInt);
     const geo = new THREE.SphereGeometry(1, 160, 80);
@@ -67,8 +66,7 @@ export class AtmosferaPlanety {
     if (!_rozgrzewka && Core3D.warmup) {
       _rozgrzewka = true;
       const siatki = () => [..._zywe].flatMap((a) => [a.przod, a.wnetrze]);
-      Core3D.warmup.add({ name: 'atmosfery planet (jeden świat): kamera 40°', objects: siatki, layer: 0, ortho: true, phase: 'loading' });
-      Core3D.warmup.add({ name: 'atmosfery planet (jeden świat): wolna kamera', objects: siatki, layer: 0, ortho: false, phase: 'loading' });
+      Core3D.warmup.add({ name: 'atmosfery planet (jeden świat)', objects: siatki, layer: 0, ortho: false, phase: 'loading' });
     }
   }
   /** Siatki do dodania do grupy planety (po ustawieniu warstw grupy — siatki zostają na warstwie 0). */
@@ -78,25 +76,27 @@ export class AtmosferaPlanety {
     const l = Math.sqrt(x * x + y * y + z * z) || 1;
     this.uniforms.uShSun.value.set(x / l, y / l, z / l, sunInt);
   }
-  _kamera(camera, ortho) {
+  // barwa mgiełki grafu powierzchni: 0 — powłoka z zewnątrz (× mnoznik), 1 — od środka (pełna)
+  _mgielka(stan) {
+    const g = this.mgielka;
+    if (!g || g.stan === stan) return;
+    g.stan = stan;
+    g.u.value.copy(g.baza);
+    if (stan === 0) g.u.value.multiplyScalar(g.mnoznik);
+  }
+  _kamera(camera) {
     const m = this.przod;
     const grupa = m.parent;
-    const widoczna = ATMOSFERA_TUNE.wlaczona !== false && !!grupa && grupa.visible !== false;
-    if (!widoczna) { m.visible = false; this.wnetrze.visible = false; return; }
+    const widoczna = ATMOSFERA_TUNE.wlaczona !== false && !!grupa && grupa.visible !== false && camera.isPerspectiveCamera === true;
+    if (!widoczna) { m.visible = false; this.wnetrze.visible = false; this._mgielka(1); return; }
     _inv.copy(m.matrixWorld).invert();
-    const u = this.uniforms;
-    if (ortho) {
-      _p.copy(_dir).transformDirection(_inv);
-      u.uShDir.value.copy(_p);
-      u.uShCam.value.set(0, 0, 0, ATM_PROMIEN.rownolegly);
-      m.visible = true; this.wnetrze.visible = false;
-      return;
-    }
     _p.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(_inv);
-    // kamera w powłoce (z zapasem na bliską płaszczyznę) — siatka od środka
-    const wnetrze = _p.length() < this.promien * 1.002;
-    u.uShCam.value.set(_p.x, _p.y, _p.z, wnetrze ? ATM_PROMIEN.wnetrze : ATM_PROMIEN.perspektywa);
+    // kamera w powłoce albo bliżej niż ZAPAS_NEAR × near (bliska płaszczyzna przecięłaby przód powłoki) — siatka od środka
+    const skala = _s.setFromMatrixScale(m.matrixWorld).x || 1;
+    const wnetrze = (_p.length() - this.promien) * skala < ZAPAS_NEAR * camera.near;
+    this.uniforms.uShCam.value.set(_p.x, _p.y, _p.z, wnetrze ? ATM_PROMIEN.wnetrze : ATM_PROMIEN.zewnatrz);
     m.visible = !wnetrze; this.wnetrze.visible = wnetrze;
+    this._mgielka(wnetrze ? 1 : 0);
   }
   dispose() {
     _zywe.delete(this);
