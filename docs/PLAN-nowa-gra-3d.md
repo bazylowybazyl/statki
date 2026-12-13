@@ -198,6 +198,21 @@ pokładzie, a decyzja użytkownika D3 z 12-06 mówi „pod kadłubem” — do p
   `gra.html`, dema bez zmian), wykrycie wlotu w kulę planety z linią HUD, scena „jeden świat” w narzędziu zrzutów.
   Kroki 2–4 czekają na tę rundę (krok 2 i 4 zależą od nowej ścieżki kamery).
 
+- 2026-12-13 noc: runda „jeden świat 3D + szkielet rzadki” scalona do `main` (`ea4efdbf`, poprawka testu `9675fd28`).
+  Kamera 40° okazała się już prawdziwym rzutem równoległym — wystarczyła flaga `Core3D.jedenSwiat` (tylko `gra.html`): ciała
+  środkiem w płaszczyźnie gry z prawdziwym promieniem w obu kamerach, wspólna głębia passów świata, zakres głębi z kul w kadrze
+  (krok głębi przy Ziemi ok. 0,005 j.). Scena „jeden świat” narzędzia zrzutów: okręt przed Ziemią widoczny, za kulą zasłonięty,
+  nad biegunem widoczny — tak samo w obu kamerach; Alt nie zmienia pozycji świata. Wlot w kulę planety: linia HUD, bez blokady.
+  Start przeniesiony na zachód od Ziemi. Dema `warp-ped` i `warp-kilwater-gemini` bez zmian obrazu (różnice w progu szumu).
+  Krok fizyki na rzadkim: ok. 0,11 ms w locie, 0,14 ms przy ogniu (pełny: 0,22–0,43).
+- Przebicia belek rzadkiego szkieletu przez poszycie (narzędzie `scripts/okrety-przebicia.mjs`; sprawa DANYCH z Blendera, w obrazie
+  nic nie maskujemy): Atlas 18 belek nad poszyciem (do 33 j., dziób) i 4 pod dnem; Bellator 15 (do 6,3 j.) i 12; frachtowiec 1 i 2;
+  Iron Skull 6 (do 60,7 j.) i 58 pod dnem (do 87 j.). Pełny szkielet dla porównania: Atlas 1155 nad i 742 pod. Do poprawy w
+  `.tmp/blender/fizyka-wspolne/rzadki.py` (osobna praca na danych).
+- Na ścieżce jednego świata nie działa jeszcze (lista w regule `gra-3d`): maska słońca (cienie ciał liczone jak na płaskiej
+  płaszczyźnie; w wolnej kamerze wyłączona), poświata planet na kadłubie przed kulą (niesprawdzone), refrakcja, gorące
+  powietrze, nakładka czujników, mgła wojny, pass kilwatera — wchodzą z krokami 2 i 4.
+
 ## 8. Audyty (2026-12-13, agenci na Opusie, tylko odczyt)
 
 - `docs/nowa-gra/SPIS-importow-2026-12-13.md` — graf importów, klasy plików, bloki `index.html`, testy i skrypty.
