@@ -135,7 +135,7 @@ export function utworzWode({ niebo, albedo, teksel, szum }) {
     return barwa;
   }
 
-  function oswietl(material, udzial) {
+  function oswietl(material, udzial, matowoscDarn) {
     if (!niebo?.pogoda) return;
     const { U, pogoda } = niebo;
     const k = udzial.mul(tafla.z);
@@ -152,6 +152,10 @@ export function utworzWode({ niebo, albedo, teksel, szum }) {
       model.finish = function (b) {
         finish.call(this, b);
         const { outgoingLight, reflectedLight } = b.context;
+        // Między źdźbłami światło trafia na zacienioną ściółkę. Przed odbiciem rzeki
+        // wygaszamy połysk płaszczyzny gruntu, szczególnie widoczny pod słońce.
+        const polysk = reflectedLight.directSpecular.add(reflectedLight.indirectSpecular);
+        outgoingLight.subAssign(polysk.mul(matowoscDarn));
         If(k.greaterThan(0), () => {
           const w = tafla.toVar();
           const N = normalize(vec3(w.xy, 1)).toVar();

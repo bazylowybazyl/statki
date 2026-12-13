@@ -18,6 +18,7 @@ import { LASY } from '../cityPlan/lasy.js';
 import { odlKsztaltu, ramkaKsztaltu } from '../cityPlan/ksztalty.js';
 import { rodzajKrawedzi } from './poziomyDrog.js';
 import { polSzerokosci } from './katalogBudowy.js';
+import { ramkaBudowli, wBudowli } from './budowleBudowy.js';
 
 const z = Object.freeze;
 
@@ -184,6 +185,15 @@ export class MaskaZabudowy {
     if (c) {
       const pol = (c.bok || 280) / 2 + P.zapas.cytadela;
       for (let j = Math.max(0, wie(c.y - pol)); j <= Math.min(H - 1, wie(c.y + pol)); j++) for (let i = Math.max(0, kol(c.x - pol)); i <= Math.min(W - 1, kol(c.x + pol)); i++) zaznacz(i, j);
+    }
+    // — budowle osobne (`budowleBudowy.js`): działka z zapasem strefy
+    for (const b of stan.budowle || []) {
+      const zp = P.zapas.strefa, r = ramkaBudowli(b, zp);
+      if (!Number.isFinite(r.x0)) continue;
+      for (let j = Math.max(0, wie(r.y0)); j <= Math.min(H - 1, wie(r.y1)); j++) {
+        const y = y0 + (j + 0.5) * h;
+        for (let i = Math.max(0, kol(r.x0)); i <= Math.min(W - 1, kol(r.x1)); i++) if (wBudowli(b, x0 + (i + 0.5) * h, y, zp)) zaznacz(i, j);
+      }
     }
     // — strefy: kształt z zapasem (odległość ze znakiem od obrysu)
     for (const s of ksztalty) {

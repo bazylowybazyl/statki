@@ -4,6 +4,10 @@ paths:
   - "src/3d/miasto/**"
   - "dema/drogi-miasta.html"
   - "dema/drogi-miasta.js"
+  - "dema/budowa-miasta.html"
+  - "dema/budowa-miasta.js"
+  - "dema/budowa-miasta/**"
+  - "tests/budowaNaPlanecie.test.mjs"
   - "dema/miasto-razem.html"
   - "dema/miasto-razem-panel.js"
   - "scripts/webgpu/drogi-zrzuty.mjs"
@@ -220,6 +224,19 @@ paths:
   `gruntStrefy(…, { katalog, gatunki, handel })`, propy `wypelnienia3D` z `wszystkie` + `ustawPropy`, drzewa stref
   `lasy3D.ustawMiejskie`. Las jest tylko obrazem — niczego nie blokuje. Uproszczenia: zestaw propów tylko „neon”;
   w kamerze 3D jeden poziom szczegółu lasu na okno (drzewa tuż przed kamerą bywają bryłą korony).
+- DRZEWA Z KARTEK NA STRONIE BUDOWY (2026-12-12, domyślnie przy lesie; przycisk „Drzewa: z kartek / dawne” — `?drzewa=dawne`
+  to dawna ścieżka kodu, przeładowanie z tym samym miastem; „Korony: różnokolorowe / zielone” — uniformy, bez
+  przeładowania): las liczy się jak dotąd (`lasy3D`: komórki, okno, przerzedzenie), ale pozycje dąb, buk, brzoza, topola,
+  świerk i sosna (`GATUNKI_KARTEK` w `budowa-miasta.js`) rysuje `drzewaLiscie3D.js` — `lasy3D` z opcją `zastap` liczy ich
+  rekordy i oddaje je po każdym przepisaniu (`poPrzepisaniu` → `ustawRekordy`: wysokość drzewa ze źródła, skala
+  przerzedzenia, znacznik boru w odcieniu), a poziom szczegółu i kadr liczy moduł na egzemplarz z kamery (`widokKartek`,
+  tylko po zmianie kamery albo rekordów; mapa cienia po zmianie postaci rzucającej cień, najwyżej co 250 ms). Suche,
+  krzewy, podszyt i runo — dawne modele. BARWY KORON (`src/3d/miasto/barwyKoron.js`): paleta 8 barw (zielenie, złota,
+  pomarańczowa, ruda, purpurowa) w plamach szumu ~70 m z domieszką egzemplarza — ta sama funkcja barwi korony liściaste
+  z daleka na gruncie (`utworzMaterialGruntu({ barwyKoron: true })`); świerki i sosny — stała zieleń boru (dwa odcienie).
+  Start z orbity: to samo przygaszenie światła nieba co dawne drzewa i wspólny uniform zaniku na skraju okna (`uSkraj`).
+  Pomiar 1024 × 768: CPU renderu w kadrze lasu 4,3 ms (dawne 6,2), GPU drzew w próbie — kamera gry jak dawne (0,26 ms),
+  kamera 3D 0,6–0,8 ms wobec 0,2–0,3 (kartki z wycinaną alfą); pipeline'y w klatce 0.
 - PRZEMYSŁ TERRA NOVY NA STRONIE BUDOWY (2026-12-09, domyślnie; przycisk „Przemysłowa: Terra Nova — fabryki / dawne
   place”, styl strefy `terranova-przemysl` w stanie miasta): fabryki z generatora (umowa tn-1 § 10,
   `tn2/spis-przemysl.json` — `spisBudowliTn` czyta sumę spisów) na działkach frontem do drogi (`zabudowaPrzemysluTn`,
@@ -252,6 +269,29 @@ paths:
   notatka `wzrost-zabudowy.md`, arkusze `.tmp/budowa-miasta/wzrost/p3/arkusze/` i `p2/arkusze/`.
 
 - Start z orbity, lądowanie cytadeli, teren planety, światło i woda w demie budowy → reguła `budowa-planeta`.
+- PASEK BUDOWY (2026-12-11, `dema/budowa-miasta/ui/pasek.js` + `pasek.css`, wzór `.tmp/ui-budowy/ui-v2.html`): dolny pasek
+  jak w Cities: Skylines jest SKÓRĄ dawnego panelu — narzędzia klikają istniejące przyciski `#panel` (`[data-klasa]`,
+  `[data-ksztalt]`, `[data-rondo]`, `[data-strefa]`, `#n-…`, `#p-…`, `#w-…`), stan czyta z DOM (MutationObserver: `.wl`,
+  tekst, `disabled`, `display`), podpowiedź to lustro `#podpowiedz` / `#stan`. Nowy przycisk dawnego panelu w grupach
+  „Wzrost zabudowy” i „Widok” pojawia się sam w panelu „Wygląd” (tekst „Etykieta: wartość” → wiersz z etykietą) — paska
+  nie trzeba ruszać. Drogi: Jednopasmowa = `dojazd`, Dwupasmowa = `ulica`, Trzypasmowa = `aleja`, Czteropasmowa =
+  `arteria`; Autostrada i Budowle (Elektrownia, Magazyn, Landmark) — wyłączone, „wkrótce”. Przełącznik „Interfejs: nowy /
+  dawny (panel)” — `localStorage['budowa-miasta.interfejs']`, klasy `body.ui-nowy` / `body.ui-dawny`; pasek schowany przy
+  `body.czysto`, `tryb-orbita`, `tryb-lot`. Kompas i skala z `__budowa.kompas()` (`kurs`, `skala` px/m). Ludność i popyt
+  pokazują „—” (bez modelu); ikony dróg to rysunki z makiety (miniatury z prawdziwej drogi — do zrobienia).
+- BUDŻET (decyzja użytkownika „drogi mają kosztować pieniądze”): `src/game/cityBuilder/budzetBudowy.js` (czysty, tabela
+  `BUDZET` do strojenia, testy `cityBuilderBudzet`). Koszt polecenia = max(0, `wartoscDrog(po)` − `wartoscDrog(przed)`) —
+  droga za metr wg klasy z dopłatą mostu / tunelu ze średniej wysokości końców, rondo — kwota stała; ulepszenie = różnica
+  stawek, buldożer bez zwrotu. Brak środków = polecenie wycofane jak „zbuduj + cofnij” w tej samej chwili (bez klatki
+  między), komunikat w `#stan`. „Cofnij” zwraca ostatni wpis księgi — księga ma tyle wpisów co `miasto.historia` (każde
+  polecenie poza `cofnij`, choćby za 0). Miesiąc gry z zegara pętli × prędkość czasu (`krokCzasu`, podstawa bilansu —
+  funkcja liczona dopiero na koniec miesiąca): podatki od GOTOWYCH działek wzrostu wg poziomu strefy minus utrzymanie
+  dróg za km. Zapis: pole opcjonalne `budzet` w `hak.zapisz` / `hak.wczytaj` (wersja stanu bez zmian; po wczytaniu księga
+  pusta, bo historia pusta). Haki: `__budowa.budzet()` (konto, przychód, koszty, różnica, postęp miesiąca),
+  `__budowa.konto(v)` (próby „brak środków”). PUŁAPKA: `wykonaj` podmienia tablice w TYM SAMYM obiekcie `miasto.stan` —
+  migawka „przed” to referencje `wezly` / `krawedzie` / `ronda` / `budowle` sprzed polecenia, nie sam obiekt stanu.
+- BUDOWLE OSOBNE (2026-12-12, usługi i media): paczka z drugiego komputera → `scripts/blender/budowle_osobne_tn.py` →
+  `tn2/tn-bo-*`; logika, zasady i otwarte — nagłówek `src/game/cityBuilder/budowleBudowy.js`; strona: narzędzie „Budowle”.
 
 ## Decyzje użytkownika
 
@@ -290,6 +330,10 @@ paths:
   szkielet i rozkład liści, bez siatek i tekstur dodatku. Moja interpretacja (nie jego słowa): zakres miejsc (lasy za
   obrysem, parki, trawniki, wyspy rond; bez szpalerów w pasach zieleni dróg) i to, że drzewa z Easy Tree DOCHODZĄ do
   zestawu obok drzew generatora — obie rzeczy czekają na jego potwierdzenie.
+- 2026-12-12: „wgraj do dema nowe drzewa - różnokolorowe” (po naprawie pasa cienia w próbie drzew) — drzewa z kartek na
+  stronie budowy, korony w barwach. Moja interpretacja (nie jego słowa): „różnokolorowe” = plamy jesiennych barw w zieleni
+  (paleta `barwyKoron.js`), iglaste (świerk, sosna) też z kartek, ale w zieleni boru — dawne bryły LOD2 obok koron
+  z teksturą wyglądały jak z innej gry; dawne drzewa i sama zieleń — przyciskami.
 
 ## Zasady (rozstrzygnięcia sesji, nie decyzje użytkownika)
 
@@ -373,6 +417,10 @@ paths:
   i `pipelineSync` (ma być 0 także po zmianie poziomu szczegółów). Pomiar 2026-12-05 (1024 × 768, panel w tle): GPU
   ~3,3–4,5 ms na klatkę z mapą cienia co klatkę i bez (bez różnicy w szumie), CPU renderu ~4,5–7 ms z mapą co klatkę
   wobec ~3 ms bez.
+- Drzewa z kartek: `node --test tests/drzewaLiscie.test.mjs` (WGSL kartek, przebiegu głębi i obrazków w Node, maska
+  poziomu, paleta w wierzchołkach, przełącznik barw bez zmiany kodu, rekordy lasu → skala i znacznik boru, poziomy w rzucie
+  ortho, grunt z `barwyKoron` i bez). W przeglądarce: `__budowa.stats().las.kartki` (drzewa, lod0 / lod1 / obrazki,
+  przypisanie ms), `__budowa.las.partie()` (pozycje katalogu w oknie, które rysuje kto), `__budowa.barwyKoron(b)`.
 - Lasy: `node --test tests/lasyMiasta.test.mjs` (katalog, mapa — las tylko za obrysem / na lądzie / poza drogami, ranga
   i prefiks, komórka niezależna od sąsiadów, gatunki wg drzewostanu, wypełnienia z `gatunki: null` = dawny wynik, WGSL
   gruntu z mapą). W przeglądarce: `drogi-zrzuty.mjs --razem --kadry las-dzien,las-noc,skraj-dzien,park-dzien,park-noc
@@ -424,7 +472,12 @@ paths:
   kartki, gdy drzewo ma w kadrze choć trochę kartek, obrazek dopiero bez kartek), a obrazek odbiera cień z punktu
   przesuniętego wzdłuż promienia słońca do płaszczyzny własnego kwadu cienia (`receivedShadowPositionNode`; kierunek
   z `ustawSlonce` — strona musi go podawać). Bez tego w kamerze swobodnej przez las szedł ciemny, kreskowany pas w paśmie
-  kartki ↔ obrazki (A/B: `?cienWlasny=1`).
+  kartki ↔ obrazki (A/B: `?cienWlasny=1`). Wypiek obrazków zostawia korę w surowej barwie tekstury — mnożnik liści na
+  całym obrazku dawał fioletowe pnie; kora / liść z zieloności piksela ((G − B) / G), kora × `uKora`.
+- PODGLĄD BEZ KLATEK: schowany panel wbudowanej przeglądarki nie odpala `requestAnimationFrame` — próba drzew i strona
+  budowy stoją na „kompilacji shaderów”. Kopia strony w `.tmp/` z zamiennikiem rAF na zegarze (`<script>` przed modułem
+  strony, `src` modułu od `/dema/`), serwer „Vite Dev Server” (5199) z `.claude/launch.json`; strona budowy do miasta:
+  `__budowa.planeta.wybierz(0)`, `laduj()`, `pomin()` w zejściu i lądowaniu.
 - PARTIE NA WSPÓLNEJ GEOMETRII MODELU (`budynki3D.js`, `lasy3D.js`, `wypelnienia3D.js`): przy powiększaniu partii nie
   wołaj `dispose()` starej geometrii — three r183 niszczy wtedy na karcie WSZYSTKIE jej atrybuty i indeks, także wspólne
   z nową geometrią (pozycje, normalne, indeks modelu): „Buffer used in submit while destroyed”, obraz staje po pierwszej

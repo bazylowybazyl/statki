@@ -33,6 +33,7 @@
   body.czysto #panel, body.czysto #pasek, body.czysto #panel-start { display: none; }
   body.czysto #kurtyna { transition: none; }
 </style>
+<link rel="stylesheet" href="/dema/budowa-miasta/ui/pasek.css">
 </head>
 <body>
 <div id="root"></div>
@@ -68,6 +69,8 @@
     <button data-strefa="biurowa" title="Biurowa: wieże kupionego generatora (poziom 3–4), niżej kamienice z ekranami"><span class="kropka" style="background:#9a52d8"></span>Biurowa</button>
     <button data-strefa="wyczysc" title="Wyczyść komórki: klik — stykające się komórki tego samego typu po tej stronie drogi, przeciągnięcie — prostokąt">Wyczyść</button>
   </div>
+  <h3>Budowle (usługi i media — klik przy drodze, front do drogi)</h3>
+  <div class="rzad" id="g-budowle"></div>
   <h3>Narzędzia</h3>
   <div class="rzad">
     <button id="n-klasa" title="Zmień klasę odcinka drogi pod kursorem na wybraną klasę (przyciski Drogi)">Zmień klasę</button>
@@ -82,6 +85,8 @@
   </div>
   <div class="rzad" style="margin-top:4px">
     <button id="w-wzrost" class="wl" title="Wzrost — stopniowy: nowa strefa zaczyna od placów budowy, drukarki wylatują z cytadeli i drukują budynki od ziemi do góry, strefa zabudowuje się do poziomu 1 (niska; klasa drogi to sufit dalszego wzrostu). Od razu (dawne): zabudowa poziomu drogi stoi od razu, bez drukarek (zachowanie sprzed wzrostu).">Wzrost: stopniowy</button>
+    <button id="w-ulepszenie" class="wl" title="Ulepszenie poziomu — rusztowanie: grupa budynków owija się rusztowaniem (płot, siatka budowlana), stare znikają dopiero zakryte, nowy budynek drukuje się pod osłoną, która rośnie razem z nim, a gotowy odsłania się, gdy rusztowanie opada. Rozbiórka (dawne): drukarki rozbierają stare na widoku, potem drukują nowe. Działa od następnej grupy przejścia.">Ulepszenie: rusztowanie</button>
+    <button id="w-drogi" class="wl" title="Budowa dróg — drony: położona droga stoi najpierw jako duch (półprzezroczysta, na swojej wysokości), drony z cytadeli lecą parą nad jej początek i kładą nawierzchnię wzdłuż; gotowa — grunt z drogą, skrzyżowania, latarnie. Od razu: droga stoi od razu (jak dawniej). Przy wzroście „od razu (dawne)” drogi zawsze od razu.">Drogi: drony</button>
   </div>
   <h3>Widok</h3>
   <div class="rzad" style="margin-bottom:4px">
@@ -93,6 +98,7 @@
     <button id="w-promienie" class="wl" title="Rozpraszanie promieni słońca w powietrzu w kamerze 3D">Promienie: tak</button>
     <button id="w-cytadela" title="Kamera nad cytadelę (Home)">Cytadela</button>
     <button id="w-orbita" title="Orbita: kamera odlatuje na orbitę planety — widać planetę i ślad miasta (drogi, budynki, nocą światła); z orbity „Wróć do budowy” — miasto w tym samym stanie." style="display:none">Orbita</button>
+    <button id="w-cytadela-model" title="Cytadela — model: statek Iglica z Blendera ląduje na cokole (silniki hamujące, pył, klapy, wrota, korona) i stoi w mieście; dawna bryła: wieża zastępcza i dawne lądowanie. Przełączenie przeładowuje stronę (start z orbity od nowa)." style="display:none">Cytadela: model</button>
     <button id="w-przesun" title="Bez narzędzia: przeciąganie przesuwa widok (Esc)">Rozglądanie</button>
     <button id="w-obrot-l" title="Obróć widok o 90° przeciwnie do zegara wokół środka ekranu (Q)">↺ Obrót (Q)</button>
     <button id="w-obrot-p" title="Obróć widok o 90° zgodnie z zegarem wokół środka ekranu (E)">↻ Obrót (E)</button>
@@ -100,6 +106,8 @@
   <div class="rzad" style="margin-top:4px">
     <button id="w-bliska" class="wl" title="Budynki z bliska — nowe: od zbliżenia ~2,5 px/m elementy pierzei mają model z prawdziwą geometrią (attyki, neony, szyldy, daszki sklepów, anteny) i ostrzejsze tekstury; dawne: zawsze skorupa (wygląd sprzed próby). Dotyczy pierzei klas n (kamienice 4–8 pięter) i w (8–14 pięter z trzonem z ekranami), bez wież h, MEGA i wież biurowych; w zestawie Terra Nova — bloków (loggie z meblami, złote linie, dach z urządzeniami) i wież-żagli h.">Budynki z bliska: nowe</button>
     <button id="w-las" class="wl" title="Las i wypełnienia — tak: wokół miasta las (bór, mieszany, liściasty: dąb, buk, brzoza, świerk, sosna, topola, krzewy, podszyt i runo) z polanami; droga, strefa, most i wykop tunelu wycinają go ze swojego rzutu (cofnięcie — las wraca); w strefach mieszkaniowych, handlowych i biurowych między budynkami trawniki, chodniki z ławkami i lampami, place zabaw, place, boiska, kąciki, rabaty i drzewa. Bez (dawne): wygląd strony sprzed lasu. Przełączenie przeładowuje stronę z tym samym miastem.">Las i wypełnienia: tak</button>
+    <button id="w-drzewa" class="wl" title="Drzewa — z kartek (nowe): drzewa lasu i stref rysują się jako buki z kartek z teksturą liści (z bliska kartki z liśćmi, z daleka obrazki drzewa); liściaste w barwach koron, świerki i sosny w ciemnej zieleni boru; suche drzewa, krzewy i runo bez zmian. Dawne: modele drzew sprzed próby. Przełączenie przeładowuje stronę z tym samym miastem.">Drzewa: z kartek</button>
+    <button id="w-barwy" class="wl" title="Barwy koron drzew z kartek — różnokolorowe: plamy zieleni (ciemnej, jasnej, oliwkowej), złota, pomarańczu, rudości i purpury, w kępach jak jesienią — także las z daleka; zielone: sama zieleń.">Korony: różnokolorowe</button>
     <button id="w-bloom" title="Bloom w dzień — jak w grze: poświata od progu 0,9 (neony za dnia świecą mgiełką na cały budynek); słabszy: za dnia próg 2,0 — neony zostają, obraz ostrzejszy; noc bez zmian.">Bloom w dzień: jak w grze</button>
   </div>
   <div class="rzad" style="margin-top:4px">
@@ -114,5 +122,6 @@
 <div id="errors"></div>
 <div id="kurtyna"><div id="kurtyna-tekst">Start WebGPU…</div></div>
 <script type="module" src="/dema/budowa-miasta.js"></script>
+<script type="module" src="/dema/budowa-miasta/ui/pasek.js"></script>
 </body>
 </html>

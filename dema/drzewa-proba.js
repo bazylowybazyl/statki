@@ -26,7 +26,7 @@ const NOC = Object.freeze({ ksiezycBarwa: [0.55, 0.68, 1.0], ksiezycMoc: 0.5, wy
 const OBECNE = Object.freeze({ lod0: 5.0, lod1: 2.2 });      // progi dzisiejszego lasu (`LASY_OBRAZ`) — tu na egzemplarz
 // odmiana próby → wariant dzisiejszego buka (pokrój najbliższy: 1 kulisty, 2 parasol, 3 szeroki)
 const BUK_OBECNY = [3, 1, 2];
-const S = { bledy: [], uwagi: [], pipelineSync: 0, pipelineSyncNazwy: [], pominiete: 0, odsloniete: false, klatki: 0, czekajacy: [], cienKlatki: 2, cienCoKlatke: false, drzewa: 'liscie', pora: 'dzien', wiatr: true, kamera: '3d' };
+const S = { bledy: [], uwagi: [], pipelineSync: 0, pipelineSyncNazwy: [], pominiete: 0, odsloniete: false, klatki: 0, czekajacy: [], cienKlatki: 2, cienCoKlatke: false, drzewa: 'liscie', pora: 'dzien', wiatr: true, barwy: true, kamera: '3d' };
 const hak = (window.__drzewa = { ready: false, error: null });
 function zglos(t) {
   if (S.bledy.length < 40) S.bledy.push(t);
@@ -345,6 +345,8 @@ async function main() {
     odswiezPanel();
   }
   function ustawWiatr(b) { S.wiatr = !!b; nowe.ustawWiatr(S.wiatr); obecne.ustawWiatr(S.wiatr); odswiezPanel(); }
+  /** Barwy koron drzew z teksturą liści (paleta `PALETA_KORON` / sama zieleń). */
+  function ustawBarwy(b) { S.barwy = nowe.ustawBarwy(b); odswiezPanel(); }
   /** Kadry dowodów (te same dla obu wariantów drzew). */
   const KADRY = {
     drzewo: { kamera: '3d', x: -38, y: -58, z: 7.5, kurs: 75 * DEG, el: 8, d: 30 },
@@ -369,6 +371,8 @@ async function main() {
     $('b-pora').textContent = S.pora === 'noc' ? 'Dzień' : 'Noc';
     $('b-wiatr').textContent = S.wiatr ? 'Wiatr: tak' : 'Wiatr: nie';
     $('b-wiatr').classList.toggle('wl', S.wiatr);
+    $('b-barwy').textContent = `Korony: ${S.barwy ? 'różnokolorowe' : 'zielone'}`;
+    $('b-barwy').classList.toggle('wl', S.barwy);
     $('pasek').textContent = S.kamera === '3d' ? 'lewy przycisk — obrót · prawy — przesunięcie · kółko — zbliżenie' : 'kółko — zbliżenie · prawy (lub lewy) przycisk — przesunięcie';
   }
   document.querySelectorAll('#g-drzewa button').forEach((b) => b.addEventListener('click', () => ustawDrzewa(b.dataset.drzewa)));
@@ -376,6 +380,7 @@ async function main() {
   document.querySelectorAll('#g-kadr button').forEach((b) => b.addEventListener('click', () => widok({ kadr: b.dataset.kadr })));
   $('b-pora').addEventListener('click', () => ustawPore(S.pora === 'noc' ? 'dzien' : 'noc'));
   $('b-wiatr').addEventListener('click', () => ustawWiatr(!S.wiatr));
+  $('b-barwy').addEventListener('click', () => ustawBarwy(!S.barwy));
 
   // — mysz
   const cv = renderer.domElement;
@@ -481,6 +486,7 @@ async function main() {
     if (o.drzewa) ustawDrzewa(o.drzewa);
     if (o.pora) ustawPore(o.pora);
     if (o.wiatr !== undefined) ustawWiatr(o.wiatr);
+    if (o.barwy !== undefined) ustawBarwy(o.barwy);
     if (o.kamera || o.kadr) widok(o);
     return true;
   };

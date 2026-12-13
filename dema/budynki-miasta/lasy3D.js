@@ -177,10 +177,12 @@ const ziarnoPoz = (x, y) => { const h = Math.sin(x * 12.9898 + y * 78.233) * 437
 /**
  * Lasy. `zestaw` — `wczytajZestawDrzew`, `katalog` — `katalogDrzew(manifest)`, `mapa` — `mapaLasow(plan)` (null — tylko
  * drzewa wypełnień), `drzewa` — propy wypełnień `rodzina: 'las'` ({ gatunek, wariant, x, y, z, kat, skala, ziarno }),
- * `zegar` — ms (budżet klatki; testy wstrzykują). Zwraca { grupa, U, material, N, ustawWidok, klatka, przygotuj,
- * wymusInstancje, ustawNoc, czas, cien, stats }.
+ * `zegar` — ms (budżet klatki; testy wstrzykują). `zastap(wpis)` → true: pozycję katalogu rysuje INNY moduł (strona
+ * budowy: drzewa liściaste z kartek, `drzewaLiscie3D`) — jej rekordy okna liczą się jak zwykle, siatki się nie rysują,
+ * a po każdym przepisaniu `poPrzepisaniu([{ wpis, rek, n }])` oddaje rekordy (8 liczb jak niżej). Bez `zastap` — jak
+ * dawniej. Zwraca { grupa, U, material, N, ustawWidok, klatka, przygotuj, wymusInstancje, ustawNoc, czas, cien, stats }.
  */
-export function utworzLasy({ zestaw, katalog, mapa = null, drzewa = [], uwaga = () => {}, N: N0 = LASY_OBRAZ, zegar = () => performance.now(), P = LASY }) {
+export function utworzLasy({ zestaw, katalog, mapa = null, drzewa = [], uwaga = () => {}, N: N0 = LASY_OBRAZ, zegar = () => performance.now(), P = LASY, zastap = null, poPrzepisaniu = null }) {
   const N = { ...N0 };            // nastawy w biegu (A/B: `__drogi.lasy.N`)
   const U = utworzUniformyDrzew();
   wczytajPalete(U, zestaw.manifest);
@@ -195,7 +197,7 @@ export function utworzLasy({ zestaw, katalog, mapa = null, drzewa = [], uwaga = 
     const geo = [0, 1, 2].map((k) => zestaw.geometrie.get(w.lod?.[k]?.wezel || `drzewo__${w.nazwa}__lod${k}`) || null);
     if (!geo[0]) { uwaga(`lasy: w zestawie brak modelu ${w.nazwa}`); return null; }
     for (let k = 1; k < 3; k++) if (!geo[k]) geo[k] = geo[k - 1];
-    const pa = { i, wpis: w, cap: 0, dane: null, bufor: null, iA: null, iB: null, n: 0, geo, siatki: [null, null, null], trojkaty: [] };
+    const pa = { i, wpis: w, cap: 0, dane: null, bufor: null, iA: null, iB: null, n: 0, geo, siatki: [null, null, null], trojkaty: [], zastap: !!(zastap && zastap(w)) };
     for (let k = 0; k < 3; k++) pa.trojkaty.push((geo[k].index ? geo[k].index.count : geo[k].getAttribute('position').count) / 3);
     // od zoomu, przy którym model ma ≥ pikselMin px (rzut albo wysokość w pochylonym kadrze); drzewa — od `wylaczOd`
     pa.minZoom = Math.max(N.wylaczOd, N.pikselMin / Math.max(2 * w.rKorony, 0.64 * w.wysokosc, 0.5));
@@ -374,7 +376,7 @@ export function utworzLasy({ zestaw, katalog, mapa = null, drzewa = [], uwaga = 
       return a - s;
     };
     for (const [c, f] of zrodla) for (let w = 0; w < nW; w++) if (c.grupy[w * 2 + 1]) liczby[w] += prefiks(c, w, f);
-    stan.instancje = 0; stan.trojkaty = 0; stan.rysunki = 0;
+    stan.instancje = 0; stan.trojkaty = 0; stan.rysunki = 0; stan.zastapione = 0;
     for (let w = 0; w < nW; w++) {
       const pa = partie[w];
       if (!pa) continue;
@@ -397,7 +399,7 @@ export function utworzLasy({ zestaw, katalog, mapa = null, drzewa = [], uwaga = 
             off++;
           }
         }
-        if (off) {
+        if (off && !pa.zastap) {
           pa.bufor.clearUpdateRanges();
           pa.bufor.addUpdateRange(0, off * REKORD);
           pa.bufor.needsUpdate = true;
@@ -406,16 +408,18 @@ export function utworzLasy({ zestaw, katalog, mapa = null, drzewa = [], uwaga = 
       n = off;
       pa.n = n;
       for (let k = 0; k < 3; k++) {
-        const m = pa.siatki[k], tak = n > 0 && k === lod;
+        const m = pa.siatki[k], tak = n > 0 && k === lod && !pa.zastap;
         m.visible = tak;
         m.geometry.instanceCount = tak ? n : 0;
       }
-      if (n) { stan.instancje += n; stan.trojkaty += n * pa.trojkaty[lod]; stan.rysunki++; }
+      if (pa.zastap) stan.zastapione += n;
+      else if (n) { stan.instancje += n; stan.trojkaty += n * pa.trojkaty[lod]; stan.rysunki++; }
     }
     stan.brudne = false;
     stan.przepisano = t0;
     stan.przepisania++;
     stan.msPrzepisania = zegar() - t0;
+    if (poPrzepisaniu) poPrzepisaniu(partie.filter((p) => p && p.zastap).map((p) => ({ wpis: p.wpis, rek: p.dane, n: p.n })));
   }
 
   /**
@@ -484,7 +488,7 @@ export function utworzLasy({ zestaw, katalog, mapa = null, drzewa = [], uwaga = 
   function wymusInstancje() {
     const przywroc = [];
     for (const pa of partie) {
-      if (!pa) continue;
+      if (!pa || pa.zastap) continue;
       for (const m of pa.siatki) {
         const c = m.geometry.instanceCount, v = m.visible, cs = m.castShadow;
         m.geometry.instanceCount = Math.max(2, c); m.visible = true; m.castShadow = true;
@@ -508,6 +512,7 @@ export function utworzLasy({ zestaw, katalog, mapa = null, drzewa = [], uwaga = 
     return {
       pasmo: stan.aktywne ? `lod${stan.lod}` : 'wyłączone', zoom: +stan.zoom.toFixed(3), f: +stan.f.toFixed(4), fq: +stan.fq.toFixed(4),
       skalaRzadka: +U.uSkalaRzadka.value.toFixed(3), instancje: stan.instancje, trojkaty: Math.round(stan.trojkaty), rysunki: stan.rysunki,
+      ...(zastap ? { zastapione: stan.zastapione || 0 } : {}),
       okno: { x0: Math.round(okno.x0), y0: Math.round(okno.y0), x1: Math.round(okno.x1), y1: Math.round(okno.y1), zapas: Math.round(okno.zapas || 0) },
       komorki: { gotowe: mapa ? gotowe : 0, wOknie: mapa ? wszystkie : 0, wKolejce: mapa ? okno.kolejka.length - okno.wsk : 0, wPamieci: komorki.size, drzewWPamieci, klatki: stan.komorekKlatki },
       miejskie: { komorek: miejskie.size, drzew: liczbaMiejskich },

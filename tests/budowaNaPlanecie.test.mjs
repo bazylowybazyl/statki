@@ -144,6 +144,99 @@ test('woda: okresowe nachylenie fal jest powtarzalne, zmienne w obu osiach i bez
   }
 });
 
+test('trawa na planecie: woda i piasek bez kęp, rzadsze runo w lesie, normalne bez zmian', () => {
+  const c = POKRYCIE, cover = Uint8Array.of(c.WODA, c.PIASEK, c.LAS, c.LAKA);
+  const xy = Uint8Array.of(11, 12, 21, 22, 31, 32, 41, 42);
+  const p = pakujPokrycie(cover, 2, xy);
+  assert.equal(p[0], 0);
+  assert.equal(p[4], 0);
+  assert.ok(p[8] > 0 && p[8] < p[12]);
+  assert.equal(p[9], 255);
+  assert.equal(p[12], 255);
+  assert.deepEqual(p.filter((_, i) => i % 4 >= 2), xy);
+  assert.deepEqual(cover, Uint8Array.of(c.WODA, c.PIASEK, c.LAS, c.LAKA));
+});
+
+test('trawa: droga i ścieżka wycinają źdźbła, trawnik zostaje krótki, cofnięcie przywraca łąkę', async () => {
+  const { rzutGruntu, BOK_MASKI, N_MASKI } = await import('../dema/budowa-miasta/maskaTrawy.js');
+  const { R } = await import('../src/game/cityPlan/grunt/przekroje.js');
+  const dane = new Uint8Array(N_MASKI ** 2);
+  const px = v => Math.floor(v * N_MASKI / BOK_MASKI);
+  const czytaj = (x, y) => dane[px(y) * N_MASKI + px(x)];
+  const prostokat = (typ, x, y, w, h) => ({
+    visible: true, position: { x: 100 + x, y: -300 + y },
+    geometry: {
+      boundingBox: { min: { x: 0, y: 0 }, max: { x: w, y: h } },
+      attributes: { position: { array: [0, 0, 0, w, 0, 0, w, h, 0, 0, h, 0] }, pow: { array: [typ, 0, 0, 0] } },
+      index: { array: [0, 1, 2, 0, 3, 2] }
+    }
+  });
+  const droga = prostokat(R.jezdnia, -30, -10, 52, 48);
+  const sciezka = prostokat(R.sciezka, 40, 4, 3, 26);
+  const trawnik = prostokat(R.trawnik, 15, 5, 40, 20);
+  rzutGruntu(dane, [droga, sciezka, trawnik], 100, -300);
+  assert.equal(czytaj(18, 8), 0);
+  assert.equal(czytaj(41, 13), 0);
+  assert.equal(czytaj(37, 15), 128);
+  assert.equal(czytaj(23, 1), 255);
+  assert.equal(czytaj(380, 100), 255, 'przecięcie lewej granicy okna nie owija rastra');
+  droga.visible = false;
+  rzutGruntu(dane, [droga, trawnik], 100, -300);
+  assert.equal(czytaj(3, 1), 255);
+  assert.equal(czytaj(18, 8), 128);
+  const tunel = prostokat(R.jezdnia, 10, 10, 50, 20);
+  for (let i = 2; i < 12; i += 3) tunel.geometry.attributes.position.array[i] = -6;
+  const dzialki = new Map([[1, [[120, -290], [130, -280], [120, -270], [110, -280]]]]);
+  rzutGruntu(dane, [tunel], 100, -300, dzialki);
+  assert.equal(czytaj(35, 18), 255, 'łąka nad zamkniętym tunelem');
+  assert.equal(czytaj(20, 21), 0, 'obrócona działka budowli osobnej');
+  assert.equal(czytaj(12, 12), 255, 'narożnik poza obrysem działki');
+  tunel.geometry.attributes.position.array[2] = 0;
+  rzutGruntu(dane, [tunel], 100, -300);
+  assert.equal(czytaj(35, 18), 0, 'otwarty zjazd do tunelu');
+  assert.equal(czytaj(35, 9.6), 0, 'mur wykopu zajmuje pas za drogą');
+  assert.equal(czytaj(35, 8), 255, 'poza murem łąka zostaje');
+});
+
+test('trawa: płaty zakotwiczone w świecie, nieruchoma kamera bez wysyłki, z daleka tylko darń', async () => {
+  const { utworzTerenMiejsca } = await import('../dema/budowa-miasta/terenMiejsca3D.js');
+  const { utworzMaterialGruntu } = await import('../src/3d/miasto/gruntMiasta3D.js');
+  const { RODZAJE: rodzaje } = await import('../src/game/cityPlan/grunt/przekroje.js');
+  const { PerspectiveCamera, OrthographicCamera, WebGPUCoordinateSystem } = await import('three/webgpu');
+  const { material, U: UG } = utworzMaterialGruntu({ rodzaje });
+  const teren = utworzTerenMiejsca({ material, UG, rodzaje });
+  const { mesh, klatka } = teren.trawa;
+  const g = mesh.geometry, plat = g.attributes.plat;
+  const grunt = { siatki: new Map(), rewizja: 1 };
+  const kam = new PerspectiveCamera(40, 1.6, 1, 1000);
+  kam.coordinateSystem = WebGPUCoordinateSystem;
+  kam.updateProjectionMatrix();
+  kam.up.set(0, 0, 1);
+  const widok = (x, z) => {
+    kam.position.set(x, 0, z);
+    kam.lookAt(x, 40, 0);
+    kam.updateMatrixWorld();
+    klatka(kam, grunt, false);
+  };
+  widok(0, 6);
+  assert.equal(mesh.visible, false, 'przed lądowaniem');
+  teren.wlacz(true);
+  widok(0, 6);
+  assert.ok(mesh.visible && g.instanceCount > 1 && g.instanceCount <= plat.count);
+  const n = g.instanceCount, stan = plat.array.slice(0, n * 4), wersja = plat.version;
+  widok(0, 6);
+  assert.equal(plat.version, wersja);
+  widok(700, 6);
+  widok(700, 240);
+  assert.equal(mesh.visible, false);
+  widok(0, 6);
+  assert.equal(g.instanceCount, n);
+  assert.deepEqual(plat.array.subarray(0, n * 4), stan);
+  klatka(new OrthographicCamera(), grunt, false);
+  assert.equal(mesh.visible, false);
+  g.dispose(); mesh.material.dispose(); material.dispose();
+});
+
 test('pokrycie RGBA i pytania o punkt miasta', () => {
   const n = 64, cellM = 25, cover = new Uint8Array(n * n).fill(POKRYCIE.LAKA), height = new Float32Array(n * n);
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { if (x < 10) cover[y * n + x] = POKRYCIE.WODA; if (x > 50) cover[y * n + x] = POKRYCIE.LAS; height[y * n + x] = x * 2; }

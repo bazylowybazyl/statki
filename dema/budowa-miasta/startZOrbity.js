@@ -18,6 +18,7 @@ import * as THREE from 'three/webgpu';
 import { utworzPlanete } from './planeta3D.js';
 import { describePlace } from '../../src/3d/planetGen/planetGenPlace.js';
 import { LADOWANIE } from './ladowanie3D.js';
+import { utworzLadowanieModelu } from './ladowanieModelu.js';
 import {
   ukladMiejsca, przesunKierunek, slonceWMiejscu, obrotDlaPory, mapaWMiescie, typLasuRoslinnosci, cssPoTonach, koloryNiebaPlanety, barwyNieba
 } from './miejscePlanety.js';
@@ -67,7 +68,10 @@ body.tryb-orbita #orbita-miejsca { display: block; }
 #orbita-mgielka { position: fixed; inset: 0; z-index: 60; pointer-events: none; opacity: 0; background: #9fb4c8; }
 #orbita-stan { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 40; padding: 6px 12px; background: #080c12d8; border: 1px solid #b0c8d826; border-radius: 6px; color: #dde4ea; display: none; pointer-events: none; max-width: 70vw; text-align: center; }
 body.tryb-orbita #orbita-stan, body.tryb-lot #orbita-stan { display: block; }
-body.czysto #orbita-panel, body.czysto #orbita-stan, body.czysto #panel-start { display: none !important; }
+body.czysto #orbita-panel, body.czysto #orbita-stan, body.czysto #panel-start, body.czysto #orbita-pomin { display: none !important; }
+#orbita-pomin { position: fixed; right: 14px; bottom: 14px; z-index: 65; display: none; background: #10161fd8; color: #dde4ea; border: 1px solid #2c3d4d; border-radius: 4px; padding: 6px 12px; font: inherit; cursor: pointer; }
+#orbita-pomin:hover { border-color: #ffb070; }
+body.tryb-lot #orbita-pomin { display: block; }
 `;
 const RZEKI = { meandry: 'rzeka nizinna', wielka: 'wielka rzeka', roztoki: 'rzeka roztokowa', delta: 'delta przy morzu' };
 
@@ -89,6 +93,8 @@ export async function utworzStartZOrbity(ctx) {
   const znakiEl = el('div', 'orbita-miejsca');
   const mgielka = el('div', 'orbita-mgielka');
   const stanEl = el('div', 'orbita-stan');
+  const pominEl = el('button', 'orbita-pomin', 'Pomiń ▸▸');
+  pominEl.title = 'Pomiń sekwencję (zejście, lądowanie albo odlot) — od razu do jej końca';
   const panel = el('div', 'orbita-panel', `
     <h3>Planeta — miejsce lądowania cytadeli</h3>
     <div class="opis" id="o-opis">Obróć planetę (LPM), przybliż kółkiem i wskaż miejsce na lądzie. Znaczniki to dobre miejsca: nizina przy rzece albo wybrzeżu.</div>
@@ -177,6 +183,7 @@ export async function utworzStartZOrbity(ctx) {
   PL.podlaczWejscie(wejscie, { klik: bezpiecznie((dir) => wybierz(dir), 'wybór miejsca') });
   $('o-laduj').addEventListener('click', bezpiecznie((e) => { e.currentTarget.blur(); laduj(); }, 'lądowanie'));
   $('o-wroc').addEventListener('click', bezpiecznie((e) => { e.currentTarget.blur(); wrocDoBudowy(); }, 'powrót do budowy'));
+  pominEl.addEventListener('click', bezpiecznie((e) => { e.currentTarget.blur(); pomin(); }, 'pomiń'));
   $('o-nastepne').addEventListener('click', bezpiecznie((e) => { e.currentTarget.blur(); nastepneMiejsce(); }, 'następne miejsce'));
   const przyciskStartu = (b) => b.addEventListener('click', (e) => {
     e.currentTarget.blur();
@@ -267,6 +274,21 @@ export async function utworzStartZOrbity(ctx) {
     if (U) { U.uZenit.value.setRGB(...B.zenit); U.uHoryzont.value.setRGB(...B.horyzont); U.uSpod.value.setRGB(...B.spod); }
     mgielka.style.background = cssPoTonach(B.mgielka, 1.15);
     return !!U;
+  }
+  /**
+   * Niebo z wysokości kamery (wejście w atmosferę, dzień): od ~6 km zenit ciemnieje ku czerni kosmosu, horyzont zostaje
+   * cienkim pasem mgiełki (granat). Nocą i przy gruncie — barwy dnia / nocy z `ustawNieboPlanety`.
+   */
+  function nieboWysokosc(hKam) {
+    const C = S.nieboKolory, U = ctx.niebo?.U;
+    if (!C || !U || ctx.pora() === 'noc') return;
+    const f = Math.max(0, Math.min(1, (hKam - 6000) / 26000)), g = f * f * (3 - 2 * f);
+    U.uZenit.value.setRGB(C.zenit[0] * (1 - g) + 0.0012 * g, C.zenit[1] * (1 - g) + 0.0024 * g, C.zenit[2] * (1 - g) + 0.008 * g);
+    // horyzont (= barwa mgły) zostaje jasnym pasem mgiełki; pod horyzontem wysoko — ta sama barwa (bez szwu na brzegu
+    // dalekiego gruntu, który mgła zakrywa)
+    U.uHoryzont.value.setRGB(C.horyzont[0] * (1 - 0.15 * g), C.horyzont[1] * (1 - 0.1 * g), C.horyzont[2]);
+    const sp = Math.max(0, Math.min(1, (hKam - 2500) / 6000));
+    U.uSpod.value.setRGB(C.spod[0] * (1 - sp) + U.uHoryzont.value.r * sp, C.spod[1] * (1 - sp) + U.uHoryzont.value.g * sp, C.spod[2] * (1 - sp) + U.uHoryzont.value.b * sp);
   }
   /** Barwa mgiełki przejścia scen: horyzont nieba miejsca w porze, którą miasto będzie miało (słońce w miejscu). */
   function kolorMgielki(noc = null) {
@@ -388,13 +410,33 @@ export async function utworzStartZOrbity(ctx) {
     if (!S.wyladowano) zastosujMape();
     const sl = slonceMiasta();
     ctx.ustawPore(sl.noc ? 'noc' : 'dzien');
-    ctx.lad.ustawJasnosc(sl.noc ? 0.1 : 1);
+    ctx.lad?.ustawJasnosc(sl.noc ? 0.1 : 1);
+    if (ctx.ham) {
+      ctx.ham.ustawJasnosc(sl.noc ? 0.12 : 1);
+      const sr = S.mapa?.srednia || [0.06, 0.07, 0.05];
+      // pył: barwa gruntu miejsca w stronę suchego piasku (pył wzbity z gleby jest jaśniejszy i cieplejszy niż las)
+      ctx.ham.ustawBarwePylu([0.4 * Math.min(0.5, sr[0] * 2.6) + 0.6 * 0.27, 0.4 * Math.min(0.5, sr[1] * 2.3) + 0.6 * 0.235, 0.4 * Math.min(0.5, sr[2] * 2.2) + 0.6 * 0.18]);
+    }
     S.poczatek = kierunekMiasta();
     const W = ctx.widok, c = ctx.miasto().stan.cytadela;
     ctx.przelaczKamere('swobodna', false);
     ctx.kameraLotu(true);
     W.kurs = Math.PI / 2;
-    if (S.lot.cel === 'miasto') {
+    if (S.lot.cel === 'miasto' && ctx.model) {
+      // MODEL (Iglica): statek w górze w pozie LOT (klapy otwarte, stopy schowane, wrota zamknięte), reżyseria faz 6–8
+      W.x = c.x; W.y = c.y;
+      ctx.k3.st.el = K.el; ctx.k3.st.d = 3000;
+      ctx.model.grupa.visible = true;
+      ctx.model.ustawPoze({ klapy: 1, stopy: 0, wrota: 0, korona: 1 });
+      ctx.teren.ukryjPoczatki(c.x, c.y, LADOWANIE.drogiR[0], true);
+      S.drkWidac = ctx.drk.grupa.visible;
+      ctx.drk.grupa.visible = false;
+      ctx.narzedzie('widok');
+      // (sama KOŃCÓWKA: hamowanie z góry z ukosa → przyziemienie → finał; wejście w atmosferę odłożone — `atmosfera: false`)
+      S.ladowanie = { t: 0, faza: 'spadek', model: utworzLadowanieModelu({ c, atmosfera: false }), doStartu: null };
+      S.tryb = 'ladowanie';
+      krokLadowaniaModelu(0);
+    } else if (S.lot.cel === 'miasto') {
       W.x = c.x; W.y = c.y;
       ctx.k3.st.el = K.el; ctx.k3.st.d = K.dCiecia;
       ctx.lad.start();
@@ -420,8 +462,66 @@ export async function utworzStartZOrbity(ctx) {
     S.czasyZejscia.doCieciaMs = Math.round(performance.now() - S.czasyZejscia.start);
     mgla(0, K.mgielkaZanikS);
   }
+  /**
+   * Krok lądowania MODELEM (fazy 6–8, `ladowanieModelu.js`): statek (wysokość, przechył, poza części), silniki i pył,
+   * pas początków dróg, kamera ujęć z drganiami (`ctx.kameraWprost`), poziom szczegółu modelu; na końcu cięcie
+   * do kadru startowego budowy.
+   */
+  function krokLadowaniaModelu(dt) {
+    const L = S.ladowanie, c = ctx.miasto().stan.cytadela, M = ctx.model;
+    if (!S.pauzaLadowania) L.t += dt;
+    const r = L.model.klatka(L.t);
+    L.faza = r.faza;
+    L.ujecie = r.ujecie;
+    M.grupa.position.set(c.x, c.y, r.h);
+    M.grupa.rotation.set(r.przechyl[0], r.przechyl[1], 0);
+    M.ustawPoze(r.poza);
+    M.U.uSilniki.value = Math.min(1.2, r.ham);
+    M.U.uOslona.value = r.oslona;
+    M.grupa.updateMatrixWorld(true);
+    ctx.ham.klatka({ ham: r.ham, nap: r.nap, pyl: r.pyl, pylR: r.pylR, ziemia: r.ziemia, czas: L.t, wys: r.h });
+    if (r.drogi != null) ctx.teren.ukryjPoczatki(c.x, c.y, r.drogi, true);
+    else ctx.teren.ukryjPoczatki(0, 0, 0, false);
+    ctx.teren.spalenie(c.x, c.y, L.model.L.spalony, r.spalenie);
+    ctx.cienKlatki(1);
+    const k = r.kamera;
+    ctx.kameraWprost(k.pos, k.cel, k.fov, k.mgla);
+    if (ctx.atm) {
+      if (!L.koncowki) L.koncowki = M.koncowkiKlap();
+      ctx.atm.klatka({ plazma: r.plazma, iskry: r.iskry, smugi: r.smugi, chmury: r.chmury, czas: L.t, koncowki: L.koncowki,
+        kamera: { x: k.pos[0], y: k.pos[1] }, slonce: ctx.pora() === 'noc' ? 0.08 : 1 });
+    }
+    ctx.fala?.(r.fala, c);
+    nieboWysokosc(k.pos[2]);
+    const odl = Math.hypot(k.pos[0] - c.x, k.pos[1] - c.y, k.pos[2] - r.h - 150);
+    M.ustawLod(M.dysze.wysokoscLot * innerHeight * (ctx.dpr || 1) / (2 * odl * Math.tan(k.fov * DEG / 2)));
+    if (r.przyziemienie) {
+      ctx.drk.grupa.visible = S.drkWidac !== false;
+      stan('Cytadela wylądowała.');
+      S.czasyZejscia.przyziemienieMs = Math.round(performance.now() - S.czasyZejscia.start);
+    }
+    if (L.t >= L.model.czas) {
+      // Cięcie do wspólnego kadru budowy. Bramy cytadeli nad panelem drogi.
+      M.grupa.position.set(c.x, c.y, 0); M.grupa.rotation.set(0, 0, 0);
+      M.ustawPoze({ klapy: 0, stopy: 1, wrota: 1, korona: 0 });
+      M.U.uSilniki.value = 0;
+      M.U.uOslona.value = 0;
+      ctx.ham.klatka({});
+      ctx.atm?.klatka({});
+      ctx.fala?.(null, c);
+      ctx.teren.spalenie(c.x, c.y, L.model.L.spalony, 1);
+      ctx.ustawPore(ctx.pora());
+      ctx.teren.ukryjPoczatki(0, 0, 0, false);
+      const W = ctx.widok, k3 = ctx.k3;
+      W.kurs = Math.PI / 2;
+      W.x = c.x; W.y = c.y + ctx.KAMERA3D.celStartu;
+      k3.st.el = ctx.KAMERA3D.el; k3.st.d = ctx.KAMERA3D.d; k3.st.fov = ctx.KAMERA3D.fov;
+      wejdzDoBudowy();
+    }
+  }
   /** Krok lądowania (scena miasta): wieża, efekty, pas początków dróg, kamera; potem przejście do kadru startowego. */
   function krokLadowania(dt) {
+    if (S.ladowanie?.model) { krokLadowaniaModelu(dt); return; }
     const L = S.ladowanie, W = ctx.widok, k3 = ctx.k3, c = ctx.miasto().stan.cytadela;
     if (L.faza !== 'koniec') {
       L.t += dt;
@@ -556,6 +656,25 @@ export async function utworzStartZOrbity(ctx) {
     }
   }
 
+  /** „Pomiń”: zejście — do cięcia scen, lądowanie — do kadru budowy, powrót — na orbitę. */
+  function pomin() {
+    if (S.tryb === 'zejscie' && S.lot && !S.czekaNaMape) { S.lot.t = Math.max(S.lot.t, S.lot.czas - K.mgielkaS); return true; }
+    if (S.tryb === 'ladowanie' && S.ladowanie) {
+      const L = S.ladowanie;
+      S.pauzaLadowania = false;
+      if (L.model) { L.t = L.model.czas; return true; }
+      if (L.doStartu) { L.doStartu.t = L.doStartu.s; return true; }
+      L.t = 1e3;
+      return true;
+    }
+    if (S.tryb === 'powrot' && S.powrot) {
+      if (S.powrot.faza === 'miasto') S.powrot.t = Math.max(S.powrot.t, K.wznoszenieS - K.mgielkaS);
+      else if (S.powrot.faza === 'planeta' && S.lot) S.lot.t = S.lot.czas;
+      return true;
+    }
+    return false;
+  }
+
   // ------------------------------------------------------------------------------------------------ klatka
 
   /** Krok przebiegu przed klatką strony (kamera miasta, lądowanie, powrót, mgiełka). */
@@ -614,13 +733,21 @@ export async function utworzStartZOrbity(ctx) {
     get tryb() { return S.tryb; },
     /** Wybór miejsca: kierunek planety [x, y, z] albo numer podpowiedzi. */
     wybierz: (d) => (Number.isInteger(d) ? (() => { const k = PL.kandydaci[d]; if (!k) return null; S.kandIdx = d; return wybierz(k.dir); })() : wybierz(d)),
-    laduj, naOrbite, wrocDoBudowy, nastepneMiejsce,
+    laduj, naOrbite, wrocDoBudowy, nastepneMiejsce, pomin,
+    /** Zrzuty sekwencji: lądowanie modelem zatrzymane w chwili `t` [s] (null — wznowienie). */
+    czasLadowania(t) {
+      if (t === null || t === undefined) { S.pauzaLadowania = false; return null; }
+      if (!S.ladowanie?.model) return null;
+      S.pauzaLadowania = true;
+      S.ladowanie.t = +t;
+      return S.ladowanie.t;
+    },
     /** Pytanie etapu 2: co jest w punkcie (x, y) miasta (klasa pokrycia, woda, las, wysokość, stok). */
     co: (x, y) => (S.geo ? S.geo.co(x, y) : null),
     stan: () => ({
       tryb: S.tryb, wybrane: S.wybrane ? { dir: S.wybrane.dir, biom: S.wybrane.miejsce.biome, rzeka: S.wybrane.miejsce.map.river, km: S.wybrane.miejsce.map.extentKm, srodek: S.wybrane.srodek, mapy: S.wybrane.mapy } : null,
       mapa: S.mapa ? { n: S.mapa.n, cellM: +S.mapa.cellM.toFixed(2), ms: S.mapa.ms } : null, wyladowano: S.wyladowano, miastoGotowe: S.miasto,
-      ladowanie: S.ladowanie ? { t: +S.ladowanie.t.toFixed(2), faza: S.ladowanie.faza } : null, powrot: S.powrot ? S.powrot.faza : null,
+      ladowanie: S.ladowanie ? { t: +S.ladowanie.t.toFixed(2), faza: S.ladowanie.faza, ujecie: S.ladowanie.ujecie ?? null, model: !!S.ladowanie.model } : null, powrot: S.powrot ? S.powrot.faza : null,
       kamera: { orb: { ...PL.orb }, tryb: PL.trybKamery, wysokoscKm: +((kam.position.length() - 1) * rKm).toFixed(2) },
       czasy: { ...czasy, zejscie: S.czasyZejscia || null, powrot: S.czasyPowrotu || null, pokrycieMs: S.pokrycieMs ?? null },
       sync: { zejscie: S.syncZejscia ?? null, powrot: S.syncPowrotu ?? null }, kandydaci: PL.kandydaci.length, slad: PL.slad.stats(), planeta: PL.stat

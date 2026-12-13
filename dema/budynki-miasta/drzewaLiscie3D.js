@@ -20,6 +20,7 @@ import {
   uniform, uniformArray, uv, varying, vec2, vec3, vec4
 } from 'three/tsl';
 import { NIEBO } from '../propy-miasta/material.js';
+import { PALETA_KORON, barwaKoron, uniformPaletyKoron } from '../../src/3d/miasto/barwyKoron.js';
 
 /** Nastawy (px/m — skala w punkcie drzewa). */
 export const DRZEWA_LISCIE = Object.freeze({
@@ -35,6 +36,15 @@ export const DRZEWA_LISCIE = Object.freeze({
 });
 
 const REKORD = 8;
+
+/** Średnia barwa atlasu liści (liniowo) — mnożnik barwy korony = barwa docelowa / średnia. */
+const SR_ATLASU = Object.freeze([0.117, 0.217, 0.024]);
+/**
+ * BARWY KORON („różnokolorowe”, prośba użytkownika 2026-12-12): paleta i plamy wspólne z barwą koron na gruncie
+ * (`src/3d/miasto/barwyKoron.js`). Mnożnik liści = barwa z palety / średnia atlasu; `uBarwy` = 0 — sama zieleń (bez
+ * nowego pipeline'u).
+ */
+export { PALETA_KORON };
 
 /** Zestaw: { manifest, geometrie: Map(węzeł → geometria, +Z góra), tekstury }. */
 export async function wczytajDrzewaLiscie(baza = '/dema/budynki-miasta/drzewa-liscie') {
@@ -83,6 +93,10 @@ export function pamiecTekstur(t) {
 export function utworzUniformy() {
   return {
     uCzas: uniform(0), uWiatr: uniform(0), uNoc: uniform(0),
+    // barwy koron: 1 — paleta (`PALETA_KORON`, w = udział narastająco), 0 — sama zieleń
+    uBarwy: uniform(1), uPaleta: uniformPaletyKoron(),
+    // zanik na skraju okna (strona budowy, kamera 3D): (cx, cy, 1 / półbok okna); z = 0 — bez zaniku
+    uSkraj: uniform(new THREE.Vector3(0, 0, 0)),
     uKam: uniform(new THREE.Vector3()),      // kamera WIDOKU (próg poziomu taki sam w passie cienia)
     uOrto: uniform(0), uZoom: uniform(1), uPxK: uniform(1000),
     uProgi: uniform(new THREE.Vector4(DRZEWA_LISCIE.lod0, DRZEWA_LISCIE.lod1, DRZEWA_LISCIE.pasmo, 0)),
@@ -127,8 +141,34 @@ function przeswit(U, nW, V, albedo, sila) {
   const tyl = max(dot(nW.negate(), L), 0.0);
   return albedo.mul(U.uSlonceBarwa).mul(pod4.mul(0.55).add(tyl.mul(0.22))).mul(sila).mul(U.uPrzeswit);
 }
-/** Odcień egzemplarza (−1 … 1 → chłodna / ciepła zieleń) — jak `lasy3D`. */
-const odcienLisci = (o) => mix(vec3(0.86, 1.0, 1.12), vec3(1.16, 1.05, 0.76), clamp(o.mul(0.5).add(0.5), 0.0, 1.0));
+/**
+ * DRZEWO BORU w polu odcienia rekordu: odcień + `ZNACZNIK_BORU` (odcień egzemplarza leży w −1…1) — strona budowy rysuje
+ * drzewami z kartek także świerki i sosny lasu (`ustawRekordy`, źródło z `iglaste`); korona boru ma stałą ciemną, chłodną
+ * zieleń `BARWA_BORU` (bez jesiennych barw palety).
+ */
+const ZNACZNIK_BORU = 4;
+/** Zieleń boru: chłodna (świerkowa) i cieplejsza (sosnowa) — odcień na egzemplarz z ziarna. */
+const BARWA_BORU = Object.freeze([[0.052, 0.118, 0.072], [0.075, 0.13, 0.06]]);
+const borZOdcienia = (o) => step(ZNACZNIK_BORU / 2, o);
+/** Odcień egzemplarza (−1 … 1 → chłodna / ciepła zieleń) — jak `lasy3D`; znacznik boru zdjęty. */
+const odcienLisci = (o) => mix(vec3(0.86, 1.0, 1.12), vec3(1.16, 1.05, 0.76), clamp(o.sub(borZOdcienia(o).mul(ZNACZNIK_BORU)).mul(0.5).add(0.5), 0.0, 1.0));
+
+/**
+ * Mnożnik barwy liści egzemplarza (etap wierzchołków → varying płaski): barwa z palety koron w miejscu drzewa (plamy
+ * szumu + ziarno egzemplarza, `barwaKoron`) / średnia atlasu; `uBarwy` = 0 — dawna zieleń (`uLiscie`); drzewo boru
+ * (znacznik w odcieniu) — `BARWA_BORU` zawsze.
+ */
+function mnoznikLisci(U, x, y, ziarno, odcien) {
+  const cel = barwaKoron(U.uPaleta, x, y, ziarno);
+  const lisciaste = mix(vec3(U.uLiscie), cel.div(vec3(...SR_ATLASU)), U.uBarwy);
+  const bor = mix(vec3(...BARWA_BORU[0].map((c, i) => c / SR_ATLASU[i])), vec3(...BARWA_BORU[1].map((c, i) => c / SR_ATLASU[i])), fract(ziarno.mul(3.71)));
+  return mix(lisciaste, bor, borZOdcienia(odcien));
+}
+/** Zanik drzewa na skraju okna (1 w środku, 0 na brzegu kwadratu `uSkraj`; z = 0 — zawsze 1). */
+const zanikSkraju = (U, xy) => {
+  const o = abs(xy.sub(U.uSkraj.xy)).mul(U.uSkraj.z);
+  return float(1.0).sub(smoothstep(0.79, 1.0, max(o.x, o.y)));
+};
 
 /**
  * Poziom mipmapy z MNIEJSZEJ pochodnej uv × rozmiar tekstury (jak dla kartki zwróconej do kamery), do 4.
@@ -163,7 +203,7 @@ export function utworzMaterialKartek(U, tx, atlas, opcje = {}) {
   // pozycja bez wiatru (pass cienia: cień nie drga — mapa cienia nie musi się odświeżać co klatkę) i z wiatrem
   const pozycja = (zWiatrem) => Fn(() => {
     const c = cos(iA.w).toVar(), s = sin(iA.w).toVar();
-    const sk = iB.x.toVar();
+    const sk = iB.x.mul(zanikSkraju(U, iA.xy)).toVar();
     const p = positionGeometry.mul(sk).toVar();
     normalLocal.assign(obrot(n0, c, s));
     if (!zWiatrem) return obrot(p, c, s).add(iA.xyz);
@@ -185,6 +225,7 @@ export function utworzMaterialKartek(U, tx, atlas, opcje = {}) {
   const vT = varying(udzialy(U, iA.xyz.add(vec3(0.0, 0.0, iB.x.mul(8.0)))), 'vDlT').setInterpolation('flat');
   const vB = varying(iB, 'vDlB').setInterpolation('flat');
   const vKol = varying(kol, 'vDlKol');
+  const vMn = varying(mnoznikLisci(U, iA.x, iA.y, iB.z, iB.y), 'vDlMn').setInterpolation('flat');
 
   /** Piksel należy do tego poziomu (dither IGN): lod0 bierze d < t0, lod1 — t0 ≤ d < t1. */
   const mojPiksel = () => {
@@ -230,7 +271,7 @@ export function utworzMaterialKartek(U, tx, atlas, opcje = {}) {
     const rodzaj = step(0.5, vKol.y);
     const lod = vB.w;
     const alfa = alfaKartki(u, mip, lisc);
-    const liscie = lisc.rgb.mul(U.uLiscie).mul(odcienLisci(vB.y));
+    const liscie = lisc.rgb.mul(vMn).mul(odcienLisci(vB.y));
     // ciemność wnętrza korony łagodnie (atlas ma już zacienienie kępy): 0,5 … 1 — tak samo w wypieku obrazków
     const barwa = mix(kora.rgb.mul(U.uKora), liscie, rodzaj).mul(mix(0.5, 1.0, vKol.x));
     if (O.dbgUv) return vec4(fract(u.mul(vec2(64.0, 32.0))).mul(0.6), mip.div(4.0), alfa);
@@ -296,11 +337,13 @@ export function utworzMaterialObrazkow(U, tx, man, opcje = {}) {
   const iB = attribute('iB', 'vec4');
   const q = positionGeometry;            // kwad ±0,5 w XY
 
-  // środek obrazka i kierunek do kamery — liczone osobno w każdym użyciu (pułapka 36 / 39: bez wspólnych węzłów etapów)
+  // skala egzemplarza z zanikiem na skraju okna; środek obrazka i kierunek do kamery — liczone osobno w każdym użyciu
+  // (pułapka 36 / 39: bez wspólnych węzłów etapów)
+  const skE = () => iB.x.mul(zanikSkraju(U, iA.xy));
   const srodek = () => {
     const o = uOdm.element(int(iB.w));
     const c = cos(iA.w), s = sin(iA.w);
-    const sr = o.xyz.mul(iB.x);
+    const sr = o.xyz.mul(skE());
     return iA.xyz.add(vec3(sr.x.mul(c).sub(sr.y.mul(s)), sr.x.mul(s).add(sr.y.mul(c)), sr.z));
   };
   const positionNode = Fn(() => {
@@ -310,10 +353,10 @@ export function utworzMaterialObrazkow(U, tx, man, opcje = {}) {
     const f = k.negate();
     const prawo = normalize(cross(f, vec3(0.0, 0.0, 1.0)).add(vec3(1e-4, 0.0, 0.0))).toVar();
     const gora = cross(prawo, f);
-    const bok = o.w.mul(iB.x);
+    const bok = o.w.mul(skE());
     // wiatr: górna krawędź kołysze się jak korona (amplituda jak kartki przy h ≈ 1)
     const t = U.uCzas;
-    const amp = U.uWiatr.mul(0.3).mul(iB.x).mul(q.y.add(0.5)).mul(sin(t.mul(0.37).add(iA.x.mul(0.012)).add(iA.y.mul(0.009))).mul(0.5).add(0.8));
+    const amp = U.uWiatr.mul(0.3).mul(skE()).mul(q.y.add(0.5)).mul(sin(t.mul(0.37).add(iA.x.mul(0.012)).add(iA.y.mul(0.009))).mul(0.5).add(0.8));
     const wx = sin(t.mul(1.1).add(iB.z.mul(6.2832))).mul(amp).add(amp.mul(0.5));
     normalLocal.assign(k);
     return p.add(prawo.mul(q.x.mul(bok))).add(gora.mul(q.y.mul(bok))).add(vec3(wx, 0.0, 0.0));
@@ -341,6 +384,7 @@ export function utworzMaterialObrazkow(U, tx, man, opcje = {}) {
   const vB = varying(iB, 'vImpB').setInterpolation('flat');
   const vKat = varying(iA.w, 'vImpKat').setInterpolation('flat');
   const vQ = varying(vec2(q.x.add(0.5), float(0.5).sub(q.y)), 'vImpQ');
+  const vMn = varying(mnoznikLisci(U, iA.x, iA.y, iB.z, iB.y), 'vImpMn').setInterpolation('flat');
 
   const W = imp.szer, H = imp.wys;
   const uvK = (kk, ww) => vec2(kk.add(vQ.x).div(NA), ww.add(vQ.y).div(NO * NE));
@@ -352,8 +396,14 @@ export function utworzMaterialObrazkow(U, tx, man, opcje = {}) {
     const alfa = a0.add(a1).toVar();
     const rgb = s0.rgb.mul(a0).add(s1.rgb.mul(a1)).div(max(alfa, 1e-4));
     const a = alfa.mul(mip.mul(0.22).add(1.0));
+    // AGENT: wypiek obrazków zostawia korę w surowej barwie tekstury (× ciemność wnętrza), liście też surowe — mnożnik
+    // liści (niebieski × 2,5) na korze dawał FIOLETOWE pnie. Kora / liść z zieloności piksela (liść: (G − B) / G ≈ 0,85,
+    // kora ≈ 0,2): kora × `uKora` jak w kartkach, liście × barwa korony egzemplarza × odcień
+    const zielen = rgb.y.sub(rgb.z).div(rgb.y.add(0.01));
+    const lisc = smoothstep(0.3, 0.55, zielen);
+    const barwa = rgb.mul(mix(vec3(U.uKora), vMn.mul(odcienLisci(vB.y)), lisc));
     // dither poziomu (piksel obrazka: d ≥ t1) — w masce obrazu; dawny obraz (A/B) — w alfie, także w passie cienia
-    return vec4(rgb.mul(U.uLiscie).mul(odcienLisci(vB.y)), O.cienWlasny ? a.mul(step(vT.y, dither())) : a);
+    return vec4(barwa, O.cienWlasny ? a.mul(step(vT.y, dither())) : a);
   })();
   // normalna obrazka (układ drzewa) → świat (obrót egzemplarza)
   const nSwiat = Fn(() => {
@@ -401,33 +451,57 @@ export function utworzMaterialObrazkow(U, tx, man, opcje = {}) {
 
 // ------------------------------------------------------------------------------------------------ partie
 
-/** Partia: bufor instancji (pojemność stała = liczba drzew) i siatka na geometrii modelu (+ siatka przebiegu głębi). */
-function partia(geo, material, pojemnosc, nazwa, matGl = null) {
-  const dane = new Float32Array(Math.max(2, pojemnosc) * REKORD);
+/**
+ * Partia: bufor instancji i siatka na geometrii modelu (+ siatka przebiegu głębi). Pojemność rośnie (`pojemnoscPartii`)
+ * — nowy bufor, nowe geometrie i NOWE siatki na tym samym materiale i układzie atrybutów (ten sam pipeline).
+ */
+function partia(geo, material, pojemnosc, nazwa, grupa, matGl = null) {
+  const pa = { geo, material, matGl, nazwa, grupa, mesh: null, meshGl: null, dane: null, bufor: null, cap: 0, n: 0,
+    trojkaty: (geo.index ? geo.index.count : geo.getAttribute('position').count) / 3 };
+  pojemnoscPartii(pa, pojemnosc);
+  return pa;
+}
+/**
+ * Bufor instancji o pojemności ≥ n. AGENT: jak `lasy3D.pojemnosc` — podmiana atrybutów na tej samej siatce w three r183
+ * nie wystarcza (obiekt renderu trzyma stary bufor), a starej geometrii nie zwalniamy (`dispose` niszczy też wspólne
+ * bufory pozycji, normalnych i indeksu modelu).
+ */
+function pojemnoscPartii(pa, n) {
+  if (pa.cap >= n) return false;
+  let cap = Math.max(256, pa.cap);
+  while (cap < n) cap *= 2;
+  const dane = new Float32Array(cap * REKORD);
+  if (pa.dane) dane.set(pa.dane.subarray(0, pa.n * REKORD));
   const bufor = new THREE.InstancedInterleavedBuffer(dane, REKORD, 1);
   const ig = new THREE.InstancedBufferGeometry();
-  for (const a of ['position', 'normal', 'uv', 'color']) if (geo.getAttribute(a)) ig.setAttribute(a, geo.getAttribute(a));
-  if (geo.index) ig.setIndex(geo.index);
+  for (const a of ['position', 'normal', 'uv', 'color']) if (pa.geo.getAttribute(a)) ig.setAttribute(a, pa.geo.getAttribute(a));
+  if (pa.geo.index) ig.setIndex(pa.geo.index);
   ig.setAttribute('iA', new THREE.InterleavedBufferAttribute(bufor, 4, 0));
   ig.setAttribute('iB', new THREE.InterleavedBufferAttribute(bufor, 4, 4));
-  ig.instanceCount = 0;
-  const mesh = new THREE.Mesh(ig, material);
-  mesh.name = nazwa;
+  const stara = pa.mesh, staraGl = pa.meshGl;
+  ig.instanceCount = stara ? stara.geometry.instanceCount : 0;
+  const mesh = new THREE.Mesh(ig, pa.material);
+  mesh.name = pa.nazwa;
   mesh.frustumCulled = false;
-  mesh.castShadow = true;
+  mesh.castShadow = !pa.matGl;
   mesh.receiveShadow = true;
   mesh.matrixAutoUpdate = false;
-  const trojkaty = (geo.index ? geo.index.count : geo.getAttribute('position').count) / 3;
+  mesh.visible = stara ? stara.visible : false;
+  if (stara) pa.grupa.remove(stara);
+  pa.grupa.add(mesh);
   let meshGl = null;
-  if (matGl) {
+  if (pa.matGl) {
     // ta sama geometria (licznik instancji wspólny); cień rzuca przebieg głębi (wycięta alfa), główna siatka nie
-    meshGl = new THREE.Mesh(ig, matGl);
-    meshGl.name = `${nazwa} (głębia)`;
+    meshGl = new THREE.Mesh(ig, pa.matGl);
+    meshGl.name = `${pa.nazwa} (głębia)`;
     meshGl.frustumCulled = false; meshGl.castShadow = true; meshGl.receiveShadow = false; meshGl.matrixAutoUpdate = false;
     meshGl.renderOrder = -10;
-    mesh.castShadow = false;
+    meshGl.visible = staraGl ? staraGl.visible : false;
+    if (staraGl) pa.grupa.remove(staraGl);
+    pa.grupa.add(meshGl);
   }
-  return { mesh, meshGl, dane, bufor, n: 0, trojkaty };
+  Object.assign(pa, { mesh, meshGl, dane, bufor, cap });
+  return true;
 }
 function wyslij(pa) {
   pa.mesh.geometry.instanceCount = pa.n;
@@ -447,11 +521,12 @@ function kwad() {
 }
 
 /**
- * Drzewa z kartek. `drzewa` — [{ x, y, z, kat, skala, wariant (0…), odcien (−1…1), ziarno (0…1) }]. Zwraca { grupa, U,
- * ustawWidok(kamera, wysPx, zoomOrto), czas(t), ustawNoc(b), ustawWiatr(b), ustawSlonce(kier, barwa×moc),
- * wymusInstancje(), stats() }.
+ * Drzewa z kartek. `drzewa` — [{ x, y, z, kat, skala, wariant (0…), odcien (−1…1), ziarno (0…1) }] (lista początkowa;
+ * w biegu `ustawDrzewa(lista)` albo `ustawRekordy(źródła)` — rekordy lasu `lasy3D`). Zwraca { grupa, U, N, materialy,
+ * ustawWidok(kamera, wysPx, zoomOrto) → liczba drzew, które zmieniły postać rzucającą cień, ustawDrzewa, ustawRekordy,
+ * czas(t), ustawNoc(b), ustawWiatr(b), ustawBarwy(b), ustawSlonce(kier, barwa, moc), wymusInstancje(), stats() }.
  */
-export function utworzDrzewaLiscie({ zestaw, drzewa, N: N0 = DRZEWA_LISCIE, opcje = {} }) {
+export function utworzDrzewaLiscie({ zestaw, drzewa = [], N: N0 = DRZEWA_LISCIE, opcje = {} }) {
   const N = { ...N0 };
   const U = utworzUniformy();
   const man = zestaw.manifest;
@@ -459,24 +534,76 @@ export function utworzDrzewaLiscie({ zestaw, drzewa, N: N0 = DRZEWA_LISCIE, opcj
   const matO = utworzMaterialObrazkow(U, zestaw.tekstury, man, opcje);
   const grupa = new THREE.Group();
   grupa.name = 'drzewa z kartek';
-  const n = drzewa.length;
-  const odm = man.odmiany.map((o, v) => [0, 1].map((k) => {
+  const cap0 = Math.max(256, drzewa.length);
+  const odm = man.odmiany.map((o) => [0, 1].map((k) => {
     const g = zestaw.geometrie.get(o.lod[k].wezel);
     if (!g) throw new Error(`drzewa z kartek: brak ${o.lod[k].wezel}`);
-    const pa = partia(g, matK, n, `drzewa z kartek: ${o.nazwa} lod${k}`, matKGl);
-    grupa.add(pa.mesh);
-    if (pa.meshGl) grupa.add(pa.meshGl);
-    return pa;
+    return partia(g, matK, cap0, `drzewa z kartek: ${o.nazwa} lod${k}`, grupa, matKGl);
   }));
-  const obrazki = partia(kwad(), matO, n, 'drzewa z kartek: obrazki');
-  grupa.add(obrazki.mesh);
+  const obrazki = partia(kwad(), matO, cap0, 'drzewa z kartek: obrazki', grupa);
   const wszystkie = [...odm.flat(), obrazki];
+  const NO = man.odmiany.length;
   // wysokość odmiany × skala — promień kuli do obcinania
   const wys = man.odmiany.map((o) => o.wysokosc);
   const frustum = new THREE.Frustum(), mPV = new THREE.Matrix4(), kula = new THREE.Sphere();
-  const stan = { instancje: [0, 0, 0], trojkaty: 0, rysunki: 0, ms: 0 };
+  const stan = { instancje: [0, 0, 0], trojkaty: 0, rysunki: 0, ms: 0, wzrosty: 0, msRekordow: 0 };
 
-  /** Przypisanie egzemplarzy do partii z kamery widoku. `wysPx` — wysokość obrazu [px]; `zoom` — px/m (rzut ortho). */
+  // — drzewa w tablicach typowanych (pojemność rośnie); `rzuca` — postać rzucająca cień przy ostatnim `ustawWidok`
+  //   (0 lod0, 1 lod1, 2 obrazek, 3 poza kadrem)
+  const D = { n: 0, cap: 0, x: null, y: null, z: null, kat: null, sk: null, odc: null, zia: null, war: null, rzuca: null };
+  function pojemnoscDrzew(n) {
+    if (D.x && D.cap >= n) return;
+    let cap = Math.max(1024, D.cap);
+    while (cap < n) cap *= 2;
+    const F = (s) => { const a = new Float32Array(cap); if (s) a.set(s.subarray(0, D.n)); return a; };
+    const war = new Uint8Array(cap), rzuca = new Uint8Array(cap).fill(3);
+    if (D.war) { war.set(D.war.subarray(0, D.n)); rzuca.set(D.rzuca.subarray(0, D.n)); }
+    Object.assign(D, { cap, x: F(D.x), y: F(D.y), z: F(D.z), kat: F(D.kat), sk: F(D.sk), odc: F(D.odc), zia: F(D.zia), war, rzuca });
+  }
+  /** Lista drzew od nowa (obiekty jak `drzewa` wyżej). */
+  function ustawDrzewa(lista) {
+    pojemnoscDrzew(lista.length);
+    for (let i = 0; i < lista.length; i++) {
+      const d = lista[i];
+      D.x[i] = d.x; D.y[i] = d.y; D.z[i] = d.z || 0; D.kat[i] = d.kat || 0; D.sk[i] = d.skala || 1;
+      D.odc[i] = d.odcien || 0; D.zia[i] = d.ziarno || 0; D.war[i] = Math.max(0, Math.min(NO - 1, d.wariant | 0));
+    }
+    D.n = lista.length;
+    D.rzuca.fill(3, 0, D.n);
+  }
+  /**
+   * Lista drzew od nowa z rekordów lasu (`lasy3D`, rekord 8 liczb: x, y, z, kąt, skala, odcień, ziarno, rzadka).
+   * `zrodla` = [{ rek, n, wysokosc — wysokość modelu pozycji źródła [m], rzadka — mnożnik skali drzew z rzadka = 1
+   * (przerzedzony las), iglaste — drzewo boru (korona w zieleni boru) }]. Odmiana buka z ziarna, skala — ta sama
+   * wysokość drzewa co w źródle (0,6…1,5 × odmiana).
+   */
+  function ustawRekordy(zrodla) {
+    const t0 = performance.now();
+    let n = 0;
+    for (const z of zrodla) n += z.n;
+    pojemnoscDrzew(n);
+    let i = 0;
+    for (const z of zrodla) {
+      const r = z.rek, h = z.wysokosc, rz = z.rzadka || 1, bor = z.iglaste ? ZNACZNIK_BORU : 0;
+      for (let q = 0; q < z.n; q++, i++) {
+        const o = q * REKORD, zi = r[o + 6];
+        const v = Math.min(NO - 1, Math.floor((((zi * 7.31 + 0.13) % 1) + 1) % 1 * NO));
+        const sk = Math.min(1.5, Math.max(0.6, (h * r[o + 4]) / wys[v])) * (r[o + 7] > 0.5 ? rz : 1);
+        D.x[i] = r[o]; D.y[i] = r[o + 1]; D.z[i] = r[o + 2]; D.kat[i] = r[o + 3];
+        D.sk[i] = sk; D.odc[i] = r[o + 5] + bor; D.zia[i] = zi; D.war[i] = v;
+      }
+    }
+    D.n = n;
+    D.rzuca.fill(3, 0, n);
+    stan.msRekordow = performance.now() - t0;
+  }
+  ustawDrzewa(drzewa);
+
+  /**
+   * Przypisanie egzemplarzy do partii z kamery widoku. `wysPx` — wysokość obrazu [px]; `zoom` — px/m (rzut ortho).
+   * Zwraca liczbę drzew, którym zmieniła się postać rzucająca cień (kartki / obrazek / poza kadrem) — strona odświeża
+   * wtedy mapę cienia (cień kartek drzewa, które już jest obrazkiem, i odwrotnie, ciąłby koronę).
+   */
   function ustawWidok(kam, wysPx, zoom = 1) {
     const t0 = performance.now();
     const orto = !!kam.isOrthographicCamera;
@@ -495,50 +622,71 @@ export function utworzDrzewaLiscie({ zestaw, drzewa, N: N0 = DRZEWA_LISCIE, opcj
     const P0 = orto ? N.lod0Orto : N.lod0, P1 = orto ? N.lod1Orto : N.lod1;
     U.uProgi.value.set(P0, P1, b, 0);
     const sm = (a0, a1, x) => { const t = Math.min(1, Math.max(0, (x - a0) / (a1 - a0))); return t * t * (3 - 2 * t); };
+    const wpisz = (pa, i, w) => {
+      if (pa.n >= pa.cap && pojemnoscPartii(pa, pa.n + 1)) stan.wzrosty++;
+      const o = pa.n++ * REKORD, A = pa.dane;
+      A[o] = D.x[i]; A[o + 1] = D.y[i]; A[o + 2] = D.z[i]; A[o + 3] = D.kat[i];
+      A[o + 4] = D.sk[i]; A[o + 5] = D.odc[i]; A[o + 6] = D.zia[i]; A[o + 7] = w;
+    };
     stan.instancje[0] = stan.instancje[1] = stan.instancje[2] = 0;
-    for (let i = 0; i < n; i++) {
-      const d = drzewa[i], sk = d.skala, v = d.wariant;
-      const cz = d.z + 8 * sk;
-      kula.center.set(d.x, d.y, cz); kula.radius = wys[v] * 0.6 * sk + N.zapasCienia;
-      if (!frustum.intersectsSphere(kula)) continue;
-      const odl = Math.sqrt((d.x - k.x) ** 2 + (d.y - k.y) ** 2 + (cz - k.z) ** 2);
-      const pxm = orto ? zoom : pxK / Math.max(odl, 0.5);
-      // zapas 2% na różnicę float32 / float64 przy krawędziach pasma
-      const t0_ = sm(P0 * (1 - b) * 0.98, P0 * (1 + b) * 1.02, pxm), t1_ = sm(P1 * (1 - b) * 0.98, P1 * (1 + b) * 1.02, pxm);
-      const wpisz = (pa, w) => {
-        const o = pa.n++ * REKORD, D = pa.dane;
-        D[o] = d.x; D[o + 1] = d.y; D[o + 2] = d.z; D[o + 3] = d.kat;
-        D[o + 4] = sk; D[o + 5] = d.odcien; D[o + 6] = d.ziarno; D[o + 7] = w;
-      };
-      if (t0_ > 0) { wpisz(odm[v][0], 0); stan.instancje[0]++; }
-      if (t0_ < 1 && t1_ > 0) { wpisz(odm[v][1], 1); stan.instancje[1]++; }
-      if (t1_ < 1) { wpisz(obrazki, v); stan.instancje[2]++; }
+    let zmiany = 0;
+    for (let i = 0; i < D.n; i++) {
+      const sk = D.sk[i], v = D.war[i], x = D.x[i], y = D.y[i];
+      const cz = D.z[i] + 8 * sk;
+      kula.center.set(x, y, cz); kula.radius = wys[v] * 0.6 * sk + N.zapasCienia;
+      let rz = 3;
+      if (frustum.intersectsSphere(kula)) {
+        const odl = Math.sqrt((x - k.x) ** 2 + (y - k.y) ** 2 + (cz - k.z) ** 2);
+        const pxm = orto ? zoom : pxK / Math.max(odl, 0.5);
+        // zapas 2% na różnicę float32 / float64 przy krawędziach pasma
+        const t0_ = sm(P0 * (1 - b) * 0.98, P0 * (1 + b) * 1.02, pxm), t1_ = sm(P1 * (1 - b) * 0.98, P1 * (1 + b) * 1.02, pxm);
+        if (t0_ > 0) { wpisz(odm[v][0], i, 0); stan.instancje[0]++; }
+        if (t0_ < 1 && t1_ > 0) { wpisz(odm[v][1], i, 1); stan.instancje[1]++; }
+        if (t1_ < 1) { wpisz(obrazki, i, v); stan.instancje[2]++; }
+        rz = t0_ > 0 ? 0 : t1_ > 0 ? 1 : 2;
+      }
+      if (D.rzuca[i] !== rz) { D.rzuca[i] = rz; zmiany++; }
     }
     stan.trojkaty = 0; stan.rysunki = 0;
     for (const pa of wszystkie) { wyslij(pa); if (pa.n) { stan.trojkaty += pa.n * pa.trojkaty; stan.rysunki++; } }
     stan.ms = performance.now() - t0;
+    return zmiany;
   }
 
   /** Rozgrzewka: każda siatka widoczna z licznikiem ≥ 2; zwraca przywrócenie. */
   function wymusInstancje() {
     const przywroc = [];
     for (const pa of wszystkie) {
-      const m = pa.mesh, c = m.geometry.instanceCount, vis = m.visible;
+      const m = pa.mesh, mg = pa.meshGl, c = m.geometry.instanceCount, vis = m.visible;
       if (pa.n < 2) { pa.dane.fill(0, 0, 2 * REKORD); pa.dane[4] = pa.dane[REKORD + 4] = 1; pa.bufor.needsUpdate = true; }
       m.geometry.instanceCount = Math.max(2, c); m.visible = true;
-      if (pa.meshGl) pa.meshGl.visible = true;
-      przywroc.push(() => { m.geometry.instanceCount = c; m.visible = vis; if (pa.meshGl) pa.meshGl.visible = vis; });
+      if (mg) mg.visible = true;
+      przywroc.push(() => { m.geometry.instanceCount = c; m.visible = vis; if (mg) mg.visible = vis; });
     }
     return () => { for (const f of przywroc) f(); };
   }
 
   return {
-    grupa, U, N, materialy: [matK, matO, matKGl].filter(Boolean), partie: wszystkie, ustawWidok, wymusInstancje,
+    grupa, U, N, materialy: [matK, matO, matKGl].filter(Boolean), partie: wszystkie, ustawWidok, ustawDrzewa, ustawRekordy, wymusInstancje,
+    liczba: () => D.n,
     czas: (t) => { U.uCzas.value = t; },
     ustawNoc: (b) => { U.uNoc.value = b ? 1 : 0; },
     ustawWiatr: (b) => { U.uWiatr.value = b ? N.wiatr : 0; },
-    /** Kierunek DO słońca (świat) i barwa × moc światła (przeświecanie liści). */
-    ustawSlonce: (kier, barwa, moc) => { U.uSlonceKier.value.copy(kier).normalize(); U.uSlonceBarwa.value.copy(barwa).multiplyScalar(moc); },
-    stats: () => ({ lod0: stan.instancje[0], lod1: stan.instancje[1], obrazki: stan.instancje[2], trojkaty: Math.round(stan.trojkaty), rysunki: stan.rysunki, przypisanieMs: +stan.ms.toFixed(2) })
+    /** Barwy koron: true — paleta `PALETA_KORON`, false — sama zieleń (uniform, bez nowego pipeline'u). */
+    ustawBarwy: (b) => { U.uBarwy.value = b ? 1 : 0; return !!b; },
+    /**
+     * Kierunek DO słońca (świat) i barwa × moc światła (przeświecanie liści, odbiór cienia przez obrazki). Zapas kuli
+     * drzewa przy obcinaniu do kadru = długość cienia drzewa ~17 m przy tej wysokości słońca (18…160 m).
+     */
+    ustawSlonce: (kier, barwa, moc) => {
+      U.uSlonceKier.value.copy(kier).normalize(); U.uSlonceBarwa.value.copy(barwa).multiplyScalar(moc);
+      const el = Math.asin(Math.max(-1, Math.min(1, U.uSlonceKier.value.z)));
+      N.zapasCienia = Math.min(160, Math.max(N0.zapasCienia, 17 / Math.max(Math.tan(el), 0.05)));
+    },
+    stats: () => ({
+      drzewa: D.n, lod0: stan.instancje[0], lod1: stan.instancje[1], obrazki: stan.instancje[2], trojkaty: Math.round(stan.trojkaty),
+      rysunki: stan.rysunki, przypisanieMs: +stan.ms.toFixed(2), rekordyMs: +stan.msRekordow.toFixed(2), wzrosty: stan.wzrosty,
+      pojemnosc: wszystkie.reduce((s, p) => s + p.cap, 0), barwy: U.uBarwy.value > 0.5, zapasCienia: Math.round(N.zapasCienia)
+    })
   };
 }

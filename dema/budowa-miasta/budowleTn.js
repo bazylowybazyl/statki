@@ -112,8 +112,8 @@ export async function spisBudowliTn({ katalog = KATALOG_TN2, pliki = SPISY_TN2 }
   }
   return zbior;
 }
-/** Spisy budowli w katalogu tn2 (pierwszy obowiązkowy). */
-export const SPISY_TN2 = Object.freeze(['spis.json', 'spis-przemysl.json']);
+/** Spisy budowli w katalogu tn2 (pierwszy obowiązkowy; `spis-osobne.json` — budowle osobne, `scripts/blender/budowle_osobne_tn.py`). */
+export const SPISY_TN2 = Object.freeze(['spis.json', 'spis-przemysl.json', 'spis-osobne.json']);
 
 /** Wczytuje budowlę: { raport, lod0: { geo, trojkaty, wierzcholki }, lod1: { … } }. */
 export async function wczytajBudowleTn(nazwa, { katalog = KATALOG_TN2 } = {}) {

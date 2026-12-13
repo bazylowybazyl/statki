@@ -17,6 +17,7 @@ import {
   positionWorld, sin, smoothstep, step, uniform, uniformArray, vec2, vec3
 } from 'three/tsl';
 import { texture as teksturaTSL } from 'three/tsl';
+import { barwaKoron, uniformPaletyKoron, ZIELEN_KORON } from './barwyKoron.js';
 
 /** Albedo liniowe wg nazwy rodzaju (brak w tabeli — szary). */
 export const ALBEDO = Object.freeze({
@@ -179,7 +180,12 @@ function lasyNaGruncie(kol, xy, pole, n1, n2, n3, LP) {
   const cien = mix(float(0.86), swiatlo.mul(tonKom), kontrast);
   // plamistość drzewostanu w skali ~25 m (zostaje, gdy kopuły zgasną — las z daleka nie jest płaską plamą)
   const kepy = szum(xy.mul(0.04).add(vec2(3.7, 9.1))).mul(0.3).add(0.85);
-  const korony = mix(vec3(...G.koronyBor), vec3(...G.koronyLisc), mp.z).mul(mp.w.mul(-0.12).add(1.04)).mul(n1.mul(0.22).add(0.89)).mul(kepy).mul(cien);
+  // drzewostan liściasty w barwach koron drzew z kartek (opcja `barwyKoron`): ta sama paleta i plamy co drzewa, mnożnik
+  // względem zieleni palety (bór zostaje zielony)
+  const lisc = LP.uBarwyKoron
+    ? vec3(...G.koronyLisc).mul(mix(vec3(1.0), barwaKoron(LP.uPaleta, xy.x, xy.y, 0.5).div(vec3(...ZIELEN_KORON)), LP.uBarwyKoron))
+    : vec3(...G.koronyLisc);
+  const korony = mix(vec3(...G.koronyBor), lisc, mp.z).mul(mp.w.mul(-0.12).add(1.04)).mul(n1.mul(0.22).add(0.89)).mul(kepy).mul(cien);
   const daleko = smoothstep(G.daleko[0], G.daleko[1], ww);
   return mix(k1, mix(sciolka, korony, daleko), lasM);
 }
@@ -189,11 +195,13 @@ function lasyNaGruncie(kol, xy, pole, n1, n2, n3, LP) {
  * pokrycia terenu (lasy, łąki — `ustawPokrycie`; bez wywołania obraz jak bez lasów). Zwraca { material, U }:
  * U.uNoc (0 dzień, 1 noc), U.uMocLatarn (mnożnik plam latarń), U.pokrycie (lasy: węzeł tekstury, rama, słońce).
  */
-export function utworzMaterialGruntu({ rodzaje, pokrycie = false }) {
+export function utworzMaterialGruntu({ rodzaje, pokrycie = false, barwyKoron = false }) {
   const kod = Object.fromEntries(rodzaje.map((n, k) => [n, k]));
   // LASY (`pokrycie: true`): mapa pokrycia terenu jako tekstura (zastępcza 1 × 1 zer — obraz jak bez lasów; prawdziwa —
-  // `ustawPokrycie`), rama mapy (x0, y0, 1 / szer., 1 / wys. [m]) i kierunek słońca na gruncie (światłocień koron)
+  // `ustawPokrycie`), rama mapy (x0, y0, 1 / szer., 1 / wys. [m]) i kierunek słońca na gruncie (światłocień koron);
+  // `barwyKoron: true` — korony liściaste z daleka w barwach palety (`barwyKoron.js`, U.pokrycie.uBarwyKoron 1 / 0)
   const LP = pokrycie ? { tex: teksturaPokrycia(null), uRama: uniform(new THREE.Vector4(0, 0, 0, 0)), uSlonce: uniform(new THREE.Vector2(-0.55, 0.45)), wezel: null } : null;
+  if (LP && barwyKoron) { LP.uBarwyKoron = uniform(1); LP.uPaleta = uniformPaletyKoron(); }
   // węzeł tekstury budowany RAZ poza `Fn` (podmiana `.value` dotyczy tego węzła); poziom 0 — bez pochodnych (pułapka 28)
   if (LP) LP.wezel = teksturaTSL(LP.tex, positionWorld.xy.sub(LP.uRama.xy).mul(LP.uRama.zw), float(0));
   const barwy = rodzaje.map((n) => new THREE.Vector3(...(ALBEDO[n] || [0.3, 0.3, 0.3])));

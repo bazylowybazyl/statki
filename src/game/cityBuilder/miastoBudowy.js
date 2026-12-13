@@ -10,7 +10,9 @@
 //  - strefy: { klucz, typ, poziom, ksztalt, front, os, pole } — składowe malowanych komórek, klucz = skrót wejścia
 //    (`strefyBudowy.js`); komórki są pochodną dróg (`miasto.komorki`, poza zapisem);
 //  - budynki: { id, strefa, klocek, rodzaj, x, y, obrot, dl, gl, rola, rzad, luk?, poziom, postep, stan } — `postep`
-//    0…1 (etap 1: od razu 1 — miejsce na wzrost i animację budowy), `stan` 0 cały (1 uszkodzony, 2 zniszczony).
+//    0…1 (etap 1: od razu 1 — miejsce na wzrost i animację budowy), `stan` 0 cały (1 uszkodzony, 2 zniszczony);
+//  - budowle osobne (usługi, media — `budowleBudowy.js`): `budowle` [{ id, rodzaj, x, y, obrot }] i `licznikBudowli`,
+//    pola opcjonalne (brak — brak budowli).
 // Strefa o niezmienionym kluczu zachowuje swoje obiekty budynków (postęp przeżywa przebudowę obok).
 import { KLASY_DROG } from '../cityPlan/grafDrog.js';
 import { STREFY, UZYCIA } from '../cityPlan/planMiasta.js';
@@ -28,6 +30,7 @@ import { przejsciaStanu } from './przejsciaDrog.js';
 import { rondaStanu, przycinanieRond, problemyRond } from './rondaDrog.js';
 import { nowaSiatka } from './siatkaBudowy.js';
 import { POZIOMY, zPoziomu, problemyPoziomow, widokGruntu } from './poziomyDrog.js';
+import { budowlaPod, nowaBudowla, problemyBudowli, zmianyBudowli } from './budowleBudowy.js';
 
 /**
  * Wersja zapisu: 6 — STOPNIOWY WZROST ZABUDOWY (`stan.wzrost`, opcjonalny — `wzrostBudowy.js`: zegar, strefy z postępem
@@ -297,14 +300,15 @@ function malujPolecenie(miasto, p, typ) {
  *  { typ: 'wylej', x, y, strefa } (WYLANIE z komórki pod punktem: stykające się komórki tej strony drogi w tym samym
  *  stanie, do skrzyżowań; `strefa` null — czyści) · { typ: 'prostokat', x0, y0, x1, y1, strefa } (PROSTOKĄT komórek
  *  strony komórki pod (x0, y0): kolumny i rzędy od–do) · { typ: 'zabudowa', strefa, styl } (styl zabudowy typu strefy,
- *  `STYLE_ZABUDOWY`; null — dawny układ) · { typ: 'cofnij' }.
+ *  `STYLE_ZABUDOWY`; null — dawny układ) · { typ: 'budowla', rodzaj, x, y, obrot } (budowla osobna, `budowleBudowy.js`;
+ *  'usun' w jej działce ją zdejmuje) · { typ: 'cofnij' }.
  * Zwraca { ok, blad?, zmiany: { kawalkiDrog: ['ix,iy'], strefy: { dodane, usuniete }, komorki: { dodane, usuniete }
- * (podpisy stron komórek z malowaniem — siatki obrazu), drogi, ms } }.
+ * (podpisy stron komórek z malowaniem — siatki obrazu), budowle: { dodane, usuniete } (obiekty budowli), drogi, ms } }.
  */
 export function wykonaj(miasto, polecenie) {
   const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
   const st = miasto.stan;
-  const przed = { wezly: st.wezly, krawedzie: st.krawedzie, ronda: st.ronda, licznikRond: st.licznikRond, zabudowa: st.zabudowa ?? null };
+  const przed = { wezly: st.wezly, krawedzie: st.krawedzie, ronda: st.ronda, licznikRond: st.licznikRond, zabudowa: st.zabudowa ?? null, budowle: st.budowle || [], licznikBudowli: st.licznikBudowli || 0 };
   let po = null, blad = null;
   switch (polecenie?.typ) {
     case 'droga': {
@@ -316,6 +320,9 @@ export function wykonaj(miasto, polecenie) {
       break;
     }
     case 'usun': {
+      // buldożer w działce budowli osobnej (`budowleBudowy.js`) zdejmuje budowlę, nie drogę obok
+      const bp = Number.isFinite(polecenie.x) && Number.isFinite(polecenie.y) ? budowlaPod(st, polecenie.x, polecenie.y) : null;
+      if (bp) { po = { ...przed, budowle: przed.budowle.filter((q) => q !== bp) }; break; }
       const r = usunDroge(st, polecenie.x, polecenie.y, 40, { z: polecenie.z });
       if (r.blad) blad = r.blad; else po = { ...przed, wezly: r.stan.wezly, krawedzie: r.stan.krawedzie, ronda: r.ronda };
       break;
@@ -347,6 +354,12 @@ export function wykonaj(miasto, polecenie) {
       po = { ...przed, zabudowa: Object.keys(z).length ? z : null };
       break;
     }
+    case 'budowla': {
+      // BUDOWLA OSOBNA (usługi i media): { typ: 'budowla', rodzaj, x, y, obrot } — miejsce z `dopasujBudowle` narzędzia
+      const r = nowaBudowla(st, polecenie);
+      if (r.blad) blad = r.blad; else po = { ...przed, budowle: [...przed.budowle, r.budowla], licznikBudowli: r.licznik };
+      break;
+    }
     case 'cofnij': {
       const h = miasto.historia.pop();
       if (!h) blad = 'nie ma czego cofnąć'; else po = h;
@@ -357,12 +370,12 @@ export function wykonaj(miasto, polecenie) {
   }
   // skrzyżowania, których łata gruntu wyszłaby zepsuta (kąt ostry, za blisko) — polecenie odrzucone z opisem
   if (!blad && po && ['droga', 'usun', 'klasa', 'rondo'].includes(polecenie.typ)) {
-    const problemy = (s) => [...problemySkrzyzowan(s), ...problemyRond(s), ...problemyPoziomow(s)];
+    const problemy = (s) => [...problemySkrzyzowan(s), ...problemyRond(s), ...problemyPoziomow(s), ...problemyBudowli({ ...s, cytadela: st.cytadela })];
     const stare = new Set(problemy(przed).map((p) => p.klucz));
     const nowe = problemy(po).filter((p) => !stare.has(p.klucz));
     if (nowe.length) blad = nowe[0].opis;
   }
-  if (blad) return { ok: false, blad, zmiany: { kawalkiDrog: [], strefy: { dodane: [], usuniete: [] }, komorki: { dodane: [], usuniete: [] }, drogi: false, ms: 0 } };
+  if (blad) return { ok: false, blad, zmiany: { kawalkiDrog: [], strefy: { dodane: [], usuniete: [] }, komorki: { dodane: [], usuniete: [] }, budowle: { dodane: [], usuniete: [] }, drogi: false, ms: 0 } };
   if (polecenie.typ !== 'cofnij') {
     miasto.historia.push(przed);
     if (miasto.historia.length > HISTORIA) miasto.historia.shift();
@@ -371,13 +384,17 @@ export function wykonaj(miasto, polecenie) {
   const obrazPrzed = new Set(miasto.komorki ? miasto.komorki.strony.map((S) => S.obraz) : []);
   st.wezly = po.wezly; st.krawedzie = po.krawedzie; st.ronda = po.ronda; st.licznikRond = po.licznikRond;
   if (po.zabudowa) st.zabudowa = po.zabudowa; else delete st.zabudowa;          // bez stylu — stan bez pola (zapis jak dotąd)
+  // budowle osobne: pola tylko, gdy są (miasto bez budowli — zapis jak dotąd)
+  const budowle = zmianyBudowli(przed.budowle, po.budowle || []);
+  if (po.budowle && po.budowle.length) st.budowle = po.budowle; else delete st.budowle;
+  if (po.licznikBudowli) st.licznikBudowli = po.licznikBudowli; else delete st.licznikBudowli;
   const strefy = przelicz(miasto);
   const obrazPo = new Set(miasto.komorki.strony.map((S) => S.obraz));
   const komorki = { dodane: [...obrazPo].filter((k) => !obrazPrzed.has(k)), usuniete: [...obrazPrzed].filter((k) => !obrazPo.has(k)) };
   miasto.liczby.polecenia++;
   const ms = (typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0;
   miasto.liczby.ostatnieMs = Math.round(ms * 10) / 10;
-  return { ok: true, zmiany: { kawalkiDrog, strefy, komorki, drogi: kawalkiDrog.length > 0, ms: miasto.liczby.ostatnieMs } };
+  return { ok: true, zmiany: { kawalkiDrog, strefy, komorki, budowle, drogi: kawalkiDrog.length > 0, ms: miasto.liczby.ostatnieMs } };
 }
 
 /** Strona komórek po podpisie obrazu (`zmiany.komorki`) albo null. */

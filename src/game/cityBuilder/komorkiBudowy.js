@@ -32,6 +32,7 @@ import { KOMORKI, SIATKA, KOD_PUSTY, TYP_KODU, STREFY_BUDOWY, polSzerokosci } fr
 import { odlCokolu, sasiedztwoStanu } from './grafBudowy.js';
 import { indeksKrawedzi, skrot } from './indeksBudowy.js';
 import { rodzajeKrawedzi, maPoziomy, zW, POZIOMY } from './poziomyDrog.js';
+import { ramkaBudowli, wBudowli, ZAPAS_KOMOREK } from './budowleBudowy.js';
 
 const ST = Math.PI / 180;
 const r2 = (v) => Math.round(v * 100) / 100;
@@ -185,7 +186,9 @@ export function kontekstKomorek(stan) {
   }
   const rodz = maPoziomy(stan) ? rodzajeKrawedzi(stan) : null;
   const C = staleKomorek(stan);
-  return { stan, C, adj, lancuchy, lancKr, idxKr, seg, indeks: indeksKrawedzi(stan, 200, rodz ? (i) => rodz[i] === 0 : null), cyt: stan.cytadela || null, ronda, podpisKr, rzuty: rodz ? rzutyPoziomow(stan, rodz, C.g / 2) : [] };
+  // BUDOWLE OSOBNE (`budowleBudowy.js`): komórka o środku w działce powiększonej o `ZAPAS_KOMOREK` nie istnieje
+  const budowle = (stan.budowle || []).map((b) => ({ b, ...ramkaBudowli(b, ZAPAS_KOMOREK), opis: `${b.rodzaj},${cm(b.x)},${cm(b.y)},${Math.round(b.obrot * 1e4)}` }));
+  return { stan, C, adj, lancuchy, lancKr, idxKr, seg, indeks: indeksKrawedzi(stan, 200, rodz ? (i) => rodz[i] === 0 : null), cyt: stan.cytadela || null, ronda, podpisKr, rzuty: rodz ? rzutyPoziomow(stan, rodz, C.g / 2) : [], budowle };
 }
 
 /**
@@ -450,6 +453,7 @@ function przygotujStrone(ktx, l, znak) {
   if (c && Math.max(r.x0 - Z - (c.x + c.bok / 2), c.x - c.bok / 2 - (r.x1 + Z), r.y0 - Z - (c.y + c.bok / 2), c.y - c.bok / 2 - (r.y1 + Z)) < 0) wys.push(`c${cm(c.x)},${cm(c.y)},${c.bok},${c.sciecie}`);
   for (const q of ktx.ronda) if (q.x + q.R > r.x0 - Z && q.x - q.R < r.x1 + Z && q.y + q.R > r.y0 - Z && q.y - q.R < r.y1 + Z) wys.push(`r${cm(q.x)},${cm(q.y)},${cm(q.a)},${cm(q.b)},${Math.round(Math.atan2(q.s, q.c) * 1e4)}`);
   for (const q of ktx.rzuty) if (q.x1 > r.x0 - Z && q.x0 < r.x1 + Z && q.y1 > r.y0 - Z && q.y0 < r.y1 + Z) wys.push(`m${q.opis}`);
+  for (const q of ktx.budowle) if (q.x1 > r.x0 - Z && q.x0 < r.x1 + Z && q.y1 > r.y0 - Z && q.y0 < r.y1 + Z) wys.push(`b${q.opis}`);
   const opis = [
     C.g, C.N, l.klasa, znak, l.p.map((q) => `${cm(q[0])},${cm(q[1])}`).join(' '), k0.opis, k1.opis,
     T.map((t) => `${cm(t.s)}:${t.przed.map(cm).join(',')}:${t.po.map(cm).join(',')}`).join(';'),
@@ -569,6 +573,7 @@ function istnieje(ktx, l, K, cx, cy, wlasne, kand) {
   const { seg, cyt, ronda } = ktx;
   if (cyt && odlCokolu(cyt, cx, cy) < 0.5) return false;
   for (const q of ktx.rzuty) if (cx > q.x0 && cx < q.x1 && cy > q.y0 && cy < q.y1 && odlOdcinka(cx, cy, q.ax, q.ay, q.bx, q.by) < q.r) return false;
+  for (const q of ktx.budowle) if (cx > q.x0 && cx < q.x1 && cy > q.y0 && cy < q.y1 && wBudowli(q.b, cx, cy, ZAPAS_KOMOREK)) return false;
   for (const r of ronda) {
     const dx = cx - r.x, dy = cy - r.y, lx = dx * r.c + dy * r.s, ly = -dx * r.s + dy * r.c;
     if ((lx / r.a) ** 2 + (ly / r.b) ** 2 < 1) return false;

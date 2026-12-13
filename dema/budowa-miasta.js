@@ -24,7 +24,7 @@
 // (hak `zestaw(nazwa)`) — elementy n i w stref mieszkaniowych rysują się blokami Terra Novy z naszego generatora, h — wieżą-żaglem
 // (`tn-pz-…`, ten sam rzut) albo dawnymi kamienicami i wieżami; domyślnie Terra Nova.
 import * as THREE from 'three/webgpu';
-import { abs, attribute, dot, float, fract, max, mix, nodeObject, pass, screenCoordinate, smoothstep, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { abs, attribute, dot, float, fract, max, mix, nodeObject, pass, screenCoordinate, smoothstep, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { BloomGry, hdrBezpieczny } from '../src/3d/tsl/postGry.js';
 import { acesGry, linearDoSrgb } from '../src/3d/tsl/kolorGry.js';
 import { BLOOM_DEFAULTS } from '../src/3d/bloomConfig.js';
@@ -40,6 +40,7 @@ import {
 } from '../src/game/cityBuilder/miastoBudowy.js';
 import { najblizszaKrawedz, lancuchKrawedzi, najblizszyWezel, sasiedztwoStanu } from '../src/game/cityBuilder/grafBudowy.js';
 import { dodatkiDrog } from '../src/game/cityBuilder/dodatkiDrog.js';
+import { BUDZET, utworzBudzet, stac, pobierz, zwrot, krokCzasu, kosztDrogi, wartoscDrog, bazaBilansu, bilansMiesieczny, zapiszBudzet, wczytajBudzet } from '../src/game/cityBuilder/budzetBudowy.js';
 import { przejsciaStanu } from '../src/game/cityBuilder/przejsciaDrog.js';
 import { rondaStanu } from '../src/game/cityBuilder/rondaDrog.js';
 import { celPunktu, wezelSiatki, prowadniceOdstepu } from '../src/game/cityBuilder/siatkaBudowy.js';
@@ -57,10 +58,14 @@ import { KAMERA3D, utworzKamere3D, utworzNiebo, utworzDalekiGrunt, utworzWysokos
 import { utworzPowietrze } from './budowa-miasta/powietrze3D.js';
 import { ustawPokrycie } from '../src/3d/miasto/gruntMiasta3D.js';
 import {
-  WZROST, utworzWzrost, zastosujZmiany, krok as krokWzrostu, budynkiPoziomu, drukBudynku, liczbyWzrostu, wczytajWzrost, poprzedniaStrefa
+  WZROST, utworzWzrost, zastosujZmiany, krok as krokWzrostu, budynkiPoziomu, drukBudynku, liczbyWzrostu, wczytajWzrost, poprzedniaStrefa,
+  rusztowaniaWzrostu
 } from '../src/game/cityBuilder/wzrostBudowy.js';
 import { ramkaStrefy } from '../src/game/cityBuilder/miastoBudowy.js';
+import { BUDOWLE, RODZAJE_BUDOWLI, MODELE_BUDOWLI, dopasujBudowle, problemBudowli, rogiBudowli, budowlaPod, naSwiat } from '../src/game/cityBuilder/budowleBudowy.js';
 import { utworzDrukarki } from './budowa-miasta/drukarki3D.js';
+import { utworzDuchaDrog } from './budowa-miasta/duchDrogi3D.js';
+import { utworzBudoweDrog, dodajZadanie, zmienZadanie, usunZadanie, krokBudowyDrog, tPolozenia, liczbyBudowyDrog, drogaNaLamanej, stanBezDrog } from '../src/game/cityBuilder/budowaDrog.js';
 import { ustawCzasWzrostuTn } from './budowa-miasta/materialTn.js';
 /**
  * STOPNIOWY WZROST ZABUDOWY (etap P1, 2026-12-09; przyciski „Czas: pauza / 1× / 3×” i „Wzrost: stopniowy / od razu (dawne)”,
@@ -85,6 +90,18 @@ const $ = (id) => document.getElementById(id);
 const P = new URLSearchParams(location.search);
 const LAS_ON = P.get('las') !== '0';
 /**
+ * DRZEWA Z KARTEK (domyślnie przy lesie, prośba użytkownika 2026-12-12 „wgraj do dema nowe drzewa - różnokolorowe”;
+ * `budynki-miasta/drzewaLiscie3D.js`): drzewa lasu i stref (dąb, buk, brzoza, topola, świerk, sosna) rysują się jako buki
+ * z kartek z teksturą liści (z bliska kartki, z daleka obrazki); liściaste w barwach palety koron
+ * (`src/3d/miasto/barwyKoron.js` — także barwa koron z daleka na gruncie), świerki i sosny — w stałej zieleni boru. Suche,
+ * krzewy, podszyt i runo — dawne modele `lasy3D`. Moja decyzja (nie użytkownika): iglaste też z kartek — dawne bryły LOD2
+ * (stożki, kule na pniach) obok koron z teksturą wyglądały jak z innej gry. Przycisk „Drzewa: z kartek / dawne”
+ * przeładowuje stronę z `?drzewa=dawne` — ścieżka kodu sprzed drzew z kartek (moduł się nie wczytuje, grunt bez barw).
+ */
+const DRZEWA_KARTKI = LAS_ON && P.get('drzewa') !== 'dawne';
+/** Gatunki lasu rysowane drzewami z kartek. */
+const GATUNKI_KARTEK = new Set(['dab', 'buk', 'brzoza', 'topola', 'swierk', 'sosna']);
+/**
  * START Z ORBITY (domyślny, 2026-12-10; `budowa-miasta/startZOrbity.js`): planeta z generatora na tym samym rendererze,
  * wybór miejsca, zejście i lądowanie cytadeli, budowa na terenie miejsca, powrót na orbitę ze śladem miasta. Przycisk
  * „Start: z orbity / od razu (dawne)” przeładowuje stronę z `?start=dawny` — dawny start na płaskim poligonie, ścieżka
@@ -92,6 +109,12 @@ const LAS_ON = P.get('las') !== '0';
  */
 const START_ORBITA = P.get('start') !== 'dawny';
 const KADR_STARTU = START_ORBITA ? KAMERA3D : { ...KAMERA3D, d: 1150, celStartu: 300, elMin: 15 };
+/**
+ * CYTADELA Z MODELU (start z orbity, 2026-12-11; `budowa-miasta/cytadelaModel3D.js` — Iglica B z Blendera): statek
+ * ląduje na cokole (fazy 6–8, `ladowanieModelu.js`), drukarki startują z doków modelu. Przycisk „Cytadela: model / dawna
+ * bryła” przeładowuje stronę z `?cytadela=dawna` (dawna bryła i dawne lądowanie wieży). Dawny start — zawsze dawna bryła.
+ */
+const CYT_MODEL = START_ORBITA && P.get('cytadela') !== 'dawna';
 const ogranicz = (v, a, b) => (v < a ? a : v > b ? b : v);
 /** Odmiana „komórka” po liczbie (1 komórka, 2–4 komórki, 5 komórek, 22 komórki, 12 komórek). */
 const komorekSlowo = (n) => (n === 1 ? 'komórka' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'komórki' : 'komórek');
@@ -102,6 +125,8 @@ const ZOOM = Object.freeze({ min: 0.16, max: 9, start: 0.75 });
 const NOC_RAZEM = Object.freeze({ ksiezycBarwa: [0.55, 0.68, 1.0], ksiezycMoc: 0.5, wypelnienieMoc: 0.014, otoczenieMoc: 0.1, tlo: [0.006, 0.007, 0.009] });
 const TLO_DNIA = [0.09, 0.092, 0.085];
 /** Barwy podglądu (liniowo, krycie). */
+/** Podgląd działki budowli osobnej: można stawiać / kolizja. */
+const B_BUDOWLA = [0.3, 0.9, 0.45, 0.42], B_BUDOWLA_BLAD = [1.0, 0.3, 0.2, 0.42];
 const B_DROGA = [0.35, 0.85, 1.0, 0.42], B_BLAD = [1.0, 0.3, 0.2, 0.45], B_ZNACZNIK = [1.0, 0.85, 0.4, 0.8], B_BULDOZER = [1.0, 0.25, 0.15, 0.4];
 const B_SIATKA = [0.9, 0.95, 1.0, 0.7];
 /** Prowadnica odstępu standardowego: w pobliżu, przyciągnięta. */
@@ -114,14 +139,16 @@ const B_PROWADNICA = [0.4, 0.95, 0.8, 0.4], B_PROWADNICA_TU = [0.45, 1.0, 0.85, 
 const SKROTY_POZIOMU = Object.freeze({ wyzej: 'KeyM', nizej: 'KeyN', nizejWskaz: 'Shift', pora: 'KeyP' });
 /** Obrys tunelu pod ziemią (przy narzędziach dróg). */
 const B_TUNEL = [0.72, 0.6, 1.0, 0.6];
+/** Duch drogi (`duchDrogi3D.js`): podgląd narzędzia, za stromo, droga zamówiona (czeka na drony / w budowie). */
+const B_DUCH = [0.35, 0.85, 1.0, 0.55], B_DUCH_BLAD = [1.0, 0.3, 0.2, 0.6], B_DUCH_ZAMOWIONA = [0.55, 0.95, 1.0, 0.42];
 /** Nakładki nocą: mnożniki [barwy, krycia] (siatka budowy, komórki stref, podgląd narzędzia) i czas przejścia pory [s]. */
 const NAKLADKI_NOC = Object.freeze({ siatka: [0.22, 0.7], komorki: [0.22, 0.6], podglad: [0.55, 0.9], s: 0.4 });
 
 const S = {
   narzedzie: 'droga', klasa: 'ulica', ksztalt: 'prosta', poziom: 0, nizej: false, promien: null, wskazana: null, rondo: 'kolo', strefa: 'mieszkaniowa', pora: 'dzien', siatka: true,
-  wzrost: 'stopniowy', predkosc: 1, cienDruku: 0,
+  wzrost: 'stopniowy', predkosc: 1, cienDruku: 0, ulepszenie: 'rusztowanie', drogi: 'drony', duchPodglad: [],
   klatki: 0, czekajacy: [], bledy: [], uwagi: [], pipelineSync: 0, pipelineSyncNazwy: [], pominiete: 0, odsloniete: false, cienKlatki: 3,
-  kursor: null, start: null, koniec: null, slad: null, zajety: false, pomiary: [], komunikat: '', blad: false
+  kursor: null, start: null, koniec: null, slad: null, zajety: false, pomiary: [], komunikat: '', blad: false, budowla: 'stacja-mediow'
 };
 const uwaga = (t) => { if (S.uwagi.length < 40 && !S.uwagi.includes(t)) S.uwagi.push(t); };
 const hak = window.__budowa = { ready: false, error: null, stats() { return { bledy: S.bledy.slice() }; } };
@@ -188,7 +215,7 @@ async function main() {
   //   buduje się pod nią; kontekst `ctx` dostaje obiekty strony po rozgrzewce (`ORB.miastoGotowe`)
   const MOD_ORB = START_ORBITA ? await Promise.all([import('./budowa-miasta/startZOrbity.js'), import('./budowa-miasta/terenMiejsca3D.js'), import('./budowa-miasta/ladowanie3D.js')]) : null;
   const ctxOrb = START_ORBITA ? { renderer, dpr, kurtyna, zglos, uwaga, pomiarGPU, padla: (e, gdzie) => orbitaPadla(e, gdzie) } : null;
-  let ORB = null, TM = null, LAD = null;
+  let ORB = null, TM = null, LAD = null, CM = null, HAM = null, ATM = null, FALA = null;
   /**
    * BŁĄD W STARCIE Z ORBITY: niesprawdzona ścieżka domyślna nie wywraca strony — przebieg się zamyka (warstwy DOM orbity,
    * worker, pętla planety), strona idzie DAWNYM STARTEM (płaski poligon, łąka, cytadela na cokole, kamera w granicach);
@@ -248,16 +275,27 @@ async function main() {
   kurtyna('cytadela i teren…');
   // styl zabudowy od startu z domyślnego zestawu (mieszkaniowa: „Terra Nova — nowe” — rząd frontowy, elementy głębokie, szeregowce)
   let miasto = utworzMiasto({ ziarno: 417, zabudowa: ZABUDOWA_DOMYSLNA });
+  // BUDŻET (pasek budowy, etap 2): drogi kosztują — `polecenie()` pobiera przyrost wartości sieci dróg, „cofnij” zwraca
+  // całość, czas gry (× prędkość) co miesiąc dopisuje bilans; księga ma tyle wpisów co `miasto.historia`
+  let budzet = utworzBudzet();
+  const kr = (v) => String(Math.round(v)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
   // stopniowy wzrost (domyślnie): stan wzrostu w stanie miasta (zapis) — drukarki w dokach cytadeli
-  const nowyWzrost = () => utworzWzrost({ cytadela: miasto.stan.cytadela, ziarno: miasto.stan.ziarno });
+  // (model cytadeli: drukarki w dokach modelu — `doki` w stanie wzrostu; dawne zapisy bez doków — dawne miejsca)
+  const nowyWzrost = () => {
+    const W = utworzWzrost({ cytadela: miasto.stan.cytadela, ziarno: miasto.stan.ziarno, ...(CM ? { doki: CM.dysze.doki } : {}) });
+    W.oslona = S.ulepszenie !== 'rozbiorka';
+    return W;
+  };
   if (S.wzrost === 'stopniowy') miasto.stan.wzrost = nowyWzrost();
   const wzrostW = () => (S.wzrost === 'stopniowy' ? miasto.stan.wzrost || null : null);
   // las: materiał gruntu z mapą pokrycia (ściółka pod lasem z bliska, barwa koron z daleka) — tylko przy włączonym lesie
-  const { material: matGruntu, U: UG } = utworzMaterialGruntu({ rodzaje: RODZAJE, ...(LAS_ON ? { pokrycie: true } : {}) });
+  // (drzewa z kartek: korony liściaste z daleka w barwach palety drzew — `barwyKoron`)
+  const { material: matGruntu, U: UG } = utworzMaterialGruntu({ rodzaje: RODZAJE, ...(LAS_ON ? { pokrycie: true, ...(DRZEWA_KARTKI ? { barwyKoron: true } : {}) } : {}) });
   // start z orbity: teren miejsca planety na rodzaju `teren` (owinięcie grafu przed kompilacją; do lądowania — łąka strony)
   if (ORB) { try { TM = MOD_ORB[1].utworzTerenMiejsca({ material: matGruntu, UG, rodzaje: RODZAJE, niebo }); } catch (e) { orbitaPadla(e, 'teren miejsca'); } }
   const grunt = utworzGrunt({ material: matGruntu });
   scena.add(grunt.grupa);
+  if (TM) scena.add(TM.trawa.mesh);
   const mosty = utworzMosty({ grunt, R: R_TERENU });
   const wszystkieKawalki = kawalkiRamki({ x0: -R_TERENU, y0: -R_TERENU, x1: R_TERENU - 1, y1: R_TERENU - 1 });
   const tG0 = performance.now();
@@ -302,6 +340,11 @@ async function main() {
         ...Object.values(GLEBOKIE_PRZEMYSLU_TN)] });
     S.budynkiMs = performance.now() - tB0;
     scena.add(budynki.grupa);
+    // BUDOWLE OSOBNE (usługi i media, `budowleBudowy.js`): modele `tn-bo-*` z paczki modelarza (`tn2/spis-osobne.json`) —
+    // ten sam materiał tn-1 i układ atrybutów co fabryki (nowe partie bez nowego pipeline'u)
+    try { kurtyna('budowle osobne…'); S.budowleModele = await budynki.dolozBudowleTn([...MODELE_BUDOWLI]); }
+    catch (e) { uwaga(`budowle osobne: ${e?.message || e}`); S.budowleModele = []; }
+    if (S.budowleModele.length < MODELE_BUDOWLI.length) uwaga(`budowle osobne: wczytane ${S.budowleModele.length} z ${MODELE_BUDOWLI.length} modeli (brak plików w tn2/)`);
   } catch (e) { zglos(`Budynki: ${e?.stack || e}`); }
   /** Szerokości portali cokołu z klas początków dróg (pas początku + 6 m). */
   const szerBram = () => {
@@ -316,8 +359,33 @@ async function main() {
   scena.add(drk.grupa);
   // start z orbity: lądowanie cytadeli (płomień silników, pył; wieża opada na cokół)
   if (ORB) { try { LAD = MOD_ORB[2].utworzLadowanie({ c: miasto.stan.cytadela, wieza: cyt.wieza, hCokolu: CYTADELA.wysokosc }); scena.add(LAD.grupa); } catch (e) { orbitaPadla(e, 'lądowanie'); } }
+  // model cytadeli (statek): zamiast dawnej bryły; silniki hamujące i pył lądowania; doki drukarek z modelu
+  if (ORB && CYT_MODEL) {
+    try {
+      kurtyna('model cytadeli…');
+      // (wejście w atmosferę — `atmosfera3D.js` — odłożone decyzją użytkownika 2026-12-11; strona go nie ładuje)
+      const [MC, MH, MF] = await Promise.all([import('./budowa-miasta/cytadelaModel3D.js'), import('./budowa-miasta/hamowanie3D.js'),
+        import('./budowa-miasta/falaUderzeniowa.js')]);
+      CM = await MC.utworzCytadeleModel({ c: miasto.stan.cytadela, uNoc: mat.U.uNoc });
+      HAM = MH.utworzHamowanie({ dysze: CM.dysze, c: miasto.stan.cytadela });
+      // fala uderzeniowa przyziemienia (refrakcja w poście)
+      FALA = MF.utworzFale();
+      CM.grupa.add(HAM.statek);
+      scena.add(CM.grupa, HAM.ziemia);
+      cyt.mesh.visible = false;
+      const dokiDawne = drk.grupa.getObjectByName('budowa: doki drukarek');
+      if (dokiDawne) dokiDawne.visible = false;
+      if (S.wzrost === 'stopniowy' && !miasto.stan.strefy.length) miasto.stan.wzrost = nowyWzrost();
+    } catch (e) { uwaga(`model cytadeli: ${e?.message || e}`); console.error('[model cytadeli]', e); if (CM) scena.remove(CM.grupa); CM = null; HAM = null; ATM = null; FALA = null; cyt.mesh.visible = true; }
+  }
   const nakl = utworzNakladki();
   scena.add(nakl.grupa);
+  // DUCH DROGI (podgląd narzędzia na prawdziwej wysokości, drogi zamówione) i BUDOWA DRÓG DRONAMI (2026-12-11)
+  const duch = utworzDuchaDrog({ U: mat.U });
+  scena.add(duch.grupa);
+  let BD = utworzBudoweDrog({ cytadela: miasto.stan.cytadela });
+  /** Zadania budowy dróg po stronie strony: id → { kr: Set(indeksów krawędzi planu), p (oś 3D), pol }. */
+  const zadaniaDrog = new Map();
   // komórki zabudowy przy drogach (widoczne przy narzędziach drogi, ronda i stref)
   const kom3D = utworzKomorki();
   scena.add(kom3D.grupa);
@@ -333,12 +401,19 @@ async function main() {
   // widać, gdzie budować, ale światła okien zostają na wierzchu. `uNakladkiNoc` 0 dzień … 1 noc, płynnie w klatce
   // (`NAKLADKI_NOC.s`); dzień: × (1 − 0) = × 1 — obraz bez zmian. Mnożniki: [barwa, krycie] nocą.
   const uNakladkiNoc = uniform(0);
-  for (const [m, [kb, kk]] of [[siatka3D.mesh.material, NAKLADKI_NOC.siatka], [kom3D.material, NAKLADKI_NOC.komorki], [nakl.material, NAKLADKI_NOC.podglad]]) {
+  for (const [m, [kb, kk]] of [[siatka3D.mesh.material, NAKLADKI_NOC.siatka], [kom3D.material, NAKLADKI_NOC.komorki], [nakl.material, NAKLADKI_NOC.podglad], ...duch.materialy.map((q) => [q, NAKLADKI_NOC.podglad])]) {
     m.colorNode = m.colorNode.mul(uNakladkiNoc.mul(1 - kb).oneMinus());
     m.opacityNode = m.opacityNode.mul(uNakladkiNoc.mul(1 - kk).oneMinus());
   }
   /** Budynki stref na stronie (klucz → lista) — do zdjęcia przy usunięciu strefy. */
   const budynkiStref = new Map();
+  /** Budowle osobne w obrazie: id → rekord partii (`budynki.zmien`: model `tn-bo-*` wprost, x, y, obrót, wymiary). */
+  const budowleObrazu = new Map();
+  const rekordBudowli = (b) => ({ id: b.id, model: BUDOWLE[b.rodzaj].model, x: b.x, y: b.y, obrot: b.obrot, dl: BUDOWLE[b.rodzaj].dl, gl: BUDOWLE[b.rodzaj].gl, stan: 0, budowla: b.rodzaj });
+  /** Druk budowli osobnych (linia druku w materiale tn-1, bez drukarek): id → koniec [s czasu wzrostu]. */
+  const drukBudowli = new Map();
+  /** Listy budynków do granicy kamery 3D (`wysokosci.przebuduj`): strefy i budowle osobne. */
+  const listyWysokosci = () => [...budynkiStref.values(), [...budowleObrazu.values()]];
 
   // — LAS I WYPEŁNIENIA (`LAS_ON`): mapa lasu z funkcji pokrycia terenu (wymienna — `hak.pokrycieTerenu`), maska zabudowy
   //   (las wypierany przez drogi, strefy, mosty i wykopy), tekstura gruntu pod lasem, drzewa gatunków (`lasy3D.js` —
@@ -359,10 +434,31 @@ async function main() {
       const dane = LB.danePokrycia(mapa, maska);
       const ks = scenaApi.kierunek;
       ustawPokrycie(UG, { dane, W: mapa.W, H: mapa.H, x0: mapa.x0, y0: mapa.y0, krok: mapa.krok }, ks ? [ks.x, ks.y] : null);
-      const lasy = L3.utworzLasy({ zestaw: zDrzew, katalog: gatunki, mapa, drzewa: [], uwaga,
+      // DRZEWA Z KARTEK (`DRZEWA_KARTKI`): las liczy się jak dotąd (komórki, okno, przerzedzenie — `lasy3D`), ale pozycje
+      // gatunków `GATUNKI_KARTEK` rysuje `drzewaLiscie3D`: po każdym przepisaniu okna dostaje ich rekordy (ta sama
+      // wysokość drzewa, skala przerzedzenia), poziom szczegółu i kadr liczy sam na egzemplarz z kamery (`widokKartek`)
+      const KD = DRZEWA_KARTKI ? await import('./budynki-miasta/drzewaLiscie3D.js') : null;
+      const kartki = KD ? KD.utworzDrzewaLiscie({ zestaw: await KD.wczytajDrzewaLiscie() }) : null;
+      const stanKartek = { brudne: true, kam: null, mac: new Float64Array(32), cienPo: false, cienT: 0 };
+      let lasy = null;
+      const opcjeKartek = kartki ? {
+        zastap: (w) => GATUNKI_KARTEK.has(w.gatunek),
+        poPrzepisaniu: (lista) => {
+          const rz = lasy ? lasy.U.uSkalaRzadka.value : 1;
+          kartki.ustawRekordy(lista.map((z) => ({ rek: z.rek, n: z.n, wysokosc: z.wpis.wysokosc, rzadka: rz, iglaste: z.wpis.grupa === 'iglaste' })));
+          stanKartek.brudne = true;
+        }
+      } : {};
+      lasy = L3.utworzLasy({ zestaw: zDrzew, katalog: gatunki, mapa, drzewa: [], uwaga, ...opcjeKartek,
         N: START_ORBITA ? { ...L3.LASY_OBRAZ, skalaMaks: 1.48, wylaczOd: 0.21, pikselMin: 2.45 } : L3.LASY_OBRAZ });
+      if (kartki) { kartki.ustawWiatr(true); kartki.ustawBarwy(true); }
       const skraj = uniform(new THREE.Vector3());
       if (START_ORBITA) {
+        // drzewa z kartek: to samo przygaszenie światła nieba w dzień i ten sam zanik na skraju okna co dawne drzewa
+        if (kartki) {
+          for (const m of kartki.materialy) if (m.emissiveNode) m.emissiveNode = m.emissiveNode.mul(niebo.U.uDzien.mul(-0.56).add(1));
+          kartki.U.uSkraj.value = skraj.value;
+        }
         lasy.material.emissiveNode = lasy.material.emissiveNode.mul(niebo.U.uDzien.mul(-0.56).add(1));
         // Na skraju okna trójwymiarowe korony schodzą w warstwę lasu na gruncie.
         // Kotwica instancji i skala są wspólne dla widoku i rysunku mapy cienia.
@@ -373,7 +469,8 @@ async function main() {
       }
       const propy = W3.utworzPropyWypelnien({ propy: [], zestaw: zPropow, uwaga, wszystkie: true });
       scena.add(lasy.grupa, propy.grupa);
-      return { LB, lasy, skraj, propy, maska, mapa, dane, gatunki, katalog, propyStref: new Map(), czasMs: Math.round(performance.now() - t0), odswiezenia: [] };
+      if (kartki) scena.add(kartki.grupa);
+      return { LB, lasy, skraj, propy, kartki, stanKartek, maska, mapa, dane, gatunki, katalog, propyStref: new Map(), czasMs: Math.round(performance.now() - t0), odswiezenia: [] };
     } catch (e) { uwaga(`las: ${e?.message || e}`); zglos(`Las: ${e?.stack || e}`); return null; }
   })() : null;
   /**
@@ -599,7 +696,7 @@ async function main() {
     scena.environmentIntensity = noc ? NOC_RAZEM.otoczenieMoc : dzien.otoczenieMoc;
     uTlo.value.setRGB(...(noc ? NOC_RAZEM.tlo : TLO_DNIA));
     niebo.ustawPore(noc);
-    if (L) { L.lasy.ustawNoc(noc); L.propy.ustawNoc(noc); }
+    if (L) { L.lasy.ustawNoc(noc); L.propy.ustawNoc(noc); L.kartki?.ustawNoc(noc); }
     $('w-pora').textContent = noc ? 'Dzień' : 'Noc';
     progBloomu();
     S.cienKlatki = Math.max(S.cienKlatki, 1);
@@ -620,7 +717,11 @@ async function main() {
   const scenePass = pass(scena, kam, { samples: 4 });
   const kolor = hdrBezpieczny(scenePass.getTextureNode('output'));
   const bloom = nodeObject(new BloomGry(kolor, BLOOM_DEFAULTS.strength, BLOOM_DEFAULTS.radius, BLOOM_DEFAULTS.threshold));
-  const lin = max(kolor.rgb.add(bloom.rgb), vec3(0.0));
+  // start z orbity (model cytadeli): fala uderzeniowa przyziemienia — scena i bloom próbkowane z przesuniętym UV
+  // (`falaUderzeniowa.js`; bez fali przesunięcie 0); dawny start i dawna bryła — dawne węzły
+  const lin = FALA
+    ? max(hdrBezpieczny(texture(scenePass.getTextureNode('output'), FALA.uvPostu, float(0))).rgb.add(texture(bloom.getTextureNode(), FALA.uvPostu, float(0)).rgb), vec3(0.0))
+    : max(kolor.rgb.add(bloom.rgb), vec3(0.0));
   /**
    * BLOOM W DZIEŃ (przycisk; A/B 2026-12-08): „jak w grze” — próg `BLOOM_DEFAULTS.threshold` (0,9) zawsze; „słabszy” — za
    * dnia próg 2,0: emisja neonów za dnia (× 0,35) leży w paśmie 0,9–2,0 i jej poświata kładła mgiełkę na cały budynek (przy
@@ -628,7 +729,7 @@ async function main() {
    */
   function progBloomu() { bloom.threshold.value = S.pora === 'noc' || S.bloomDzien !== 'slabszy' ? BLOOM_DEFAULTS.threshold : 2.0; }
   const ign = fract(float(52.9829189).mul(fract(dot(screenCoordinate.xy, vec2(0.06711056, 0.00583715)))));
-  const powietrze = START_ORBITA ? utworzPowietrze({ scenePass, niebo, slonce, ign, kolor: lin }) : null;
+  const powietrze = START_ORBITA ? utworzPowietrze({ scenePass, niebo, slonce, uv: FALA?.uvPostu, ign, kolor: lin }) : null;
   pipeline.outputNode = vec4(linearDoSrgb(acesGry(powietrze?.wynik ?? lin)).add(ign.sub(0.5).div(255.0)), 1.0);
   pipeline.outputColorTransform = false;
 
@@ -706,6 +807,8 @@ async function main() {
       }
     }
     drk.ustawPlace(lista);
+    // rusztowania ulepszeń (z logiki: osłony aktywnych grup — wysokość liczy shader)
+    drk.ustawRusztowania(W ? rusztowaniaWzrostu(W, S.rusztowania || (S.rusztowania = [])) : []);
   }
   /** Układ poziomu dla logiki wzrostu (dojrzewanie strefy — krok woła go w swoim takcie). */
   const opcjeWzrostu = { uklad: (k, p) => { const l = budynkiPoziomu(miasto, k, p); return l ? l.map((b) => ({ ...dlaWzrostu(b), b })) : null; } };
@@ -720,7 +823,7 @@ async function main() {
     const koncowy = new Map(), propy = new Set();
     const dodane = { push: (b) => koncowy.set(b.id, { b, jest: true }) }, usuniete = { push: (b) => koncowy.set(b.id, { b, jest: false }) };
     for (const e of ev) {
-      if (e.typ === 'strefa' || e.typ === 'plac' || e.typ === 'poziom') continue;
+      if (e.typ === 'strefa' || e.typ === 'plac' || e.typ === 'poziom' || e.typ === 'oslona' || e.typ === 'odslona' || e.typ === 'rusztowanie') continue;
       // przejście poziomu: lista strefy i wypełnienia od nowa (kolejne zdarzenia tej strefy mają już nowe numery wpisów)
       if (e.typ === 'przejscie') { przelejStrefe(W, e.k); continue; }
       const lista = budynkiStref.get(e.k), b = lista && lista[e.i];
@@ -741,7 +844,7 @@ async function main() {
     const doD = [], doU = [];
     for (const { b, jest } of koncowy.values()) (jest ? doD : doU).push(b);
     budynki.zmien(doD, doU);
-    if (koncowy.size) wysokosci.przebuduj(budynkiStref.values());
+    if (koncowy.size) wysokosci.przebuduj(listyWysokosci());
     // rozbiórka: propy wypełnień, które stały pod starym budynkiem, wracają
     if (L && propy.size) { for (const k of propy) L.propyStref.set(k, filtrPropow(W, k, (L.propyWsz && L.propyWsz.get(k)) || [])); odswiezPropy(); }
     odswiezPlace();
@@ -767,14 +870,34 @@ async function main() {
       S.wzrost = t;
       if (t === 'stopniowy') miasto.stan.wzrost = nowyWzrost(); else delete miasto.stan.wzrost;
       drk.pokaz(t === 'stopniowy');
+      ustawDrogi();
       przebudujObraz({ kawalkiDrog: [], strefy: { dodane: klucze, usuniete: [] } }, { gotowe: true });
       odswiezPlace();
     }
+    ustawUlepszenie();
     const el = $('w-wzrost');
     if (el) { el.textContent = `Wzrost: ${S.wzrost === 'stopniowy' ? 'stopniowy' : 'od razu (dawne)'}`; el.classList.toggle('wl', S.wzrost === 'stopniowy'); }
     $('g-czas')?.classList.toggle('nieaktywne', S.wzrost !== 'stopniowy');
     pokazStan(S.komunikat || '');
     return S.wzrost;
+  }
+
+  /**
+   * Przycisk „Ulepszenie: rusztowanie / rozbiórka (dawne)” (decyzja użytkownika 2026-12-11: ulepszenie zasłania plac
+   * budowy, budynki nie znikają na widoku): tryb idzie do stanu wzrostu (`W.oslona`, w zapisie) — działa od następnej grupy
+   * przejścia; grupy w toku kończą się po staremu. Bez argumentu — tylko odświeża napis.
+   */
+  function ustawUlepszenie(tryb) {
+    if (tryb === 'rusztowanie' || tryb === 'rozbiorka') S.ulepszenie = tryb;
+    const W = wzrostW();
+    if (W) W.oslona = S.ulepszenie !== 'rozbiorka';
+    const el = $('w-ulepszenie');
+    if (el) {
+      el.textContent = `Ulepszenie: ${S.ulepszenie === 'rozbiorka' ? 'rozbiórka (dawne)' : 'rusztowanie'}`;
+      el.classList.toggle('wl', S.ulepszenie !== 'rozbiorka');
+      el.disabled = S.wzrost !== 'stopniowy';
+    }
+    return S.ulepszenie;
   }
 
   // ------------------------------------------------------------------------------------------------ przebudowa obrazu
@@ -796,12 +919,14 @@ async function main() {
       const okno = { x0, y0, x1: x1 - 0.01, y1: y1 - 0.01 };
       // poziomy dróg: grunt tylko z dróg w gruncie (`widokGruntu` — bez poziomów ten sam stan), dziury wykopów w terenie,
       // mosty i tunele — składowe ze zmienionym podpisem (`mosty3D.js`)
-      const sG = widokGruntu(miasto.stan);
+      // budowa dróg dronami: drogi w budowie poza obrazem gruntu (stoją jako duch, `stanObrazu`)
+      const sO = stanObrazu();
+      const sG = widokGruntu(sO);
       const przejscia = przejsciaStanu(sG), ronda = rondaStanu(sG);
-      const dane = terenJakoLaka(gruntMiasta(planGruntu(miasto, { R: R_TERENU, okno, przejscia, ronda }), { okno }));
-      grunt.ustawDrogi(mosty.zWykopami([...dane.kawalki, ...dodatkiDrog(sG, { okno, przejscia, ronda }).kawalki], miasto.stan), wKawalkach);
+      const dane = terenJakoLaka(gruntMiasta(planGruntu(miasto, { R: R_TERENU, okno, przejscia, ronda, stan: sG }), { okno }));
+      grunt.ustawDrogi(mosty.zWykopami([...dane.kawalki, ...dodatkiDrog(sG, { okno, przejscia, ronda }).kawalki], sO), wKawalkach);
       for (const k of wKawalkach) brudne.add(k);
-      for (const k of mosty.przebuduj(miasto.stan)) brudne.add(k);
+      for (const k of mosty.przebuduj(sO)) brudne.add(k);
       if (cyt.ustawBramy(szerBram())) S.cienKlatki = Math.max(S.cienKlatki, 2);
     }
     const tDrogi = performance.now();
@@ -811,6 +936,17 @@ async function main() {
       for (const k of zmiany.komorki.dodane) { const S = stronaKomorek(miasto, k); if (S) kom3D.dodajStrone(k, S); }
     }
     const dodaneB = [], usunieteB = [];
+    // budowle osobne: rekordy partii ich modeli (zdjęcie kończy druk w toku)
+    const zb = zmiany.budowle;
+    if (zb) {
+      for (const b of zb.usuniete) {
+        const r = budowleObrazu.get(b.id);
+        if (!r) continue;
+        budowleObrazu.delete(b.id); drukBudowli.delete(b.id); usunieteB.push(r);
+        if (budynki) budynki.drukuj(r, null);
+      }
+      for (const b of zb.dodane) { if (!BUDOWLE[b.rodzaj]) continue; const r = rekordBudowli(b); budowleObrazu.set(b.id, r); dodaneB.push(r); }
+    }
     for (const k of zmiany.strefy.usuniete) {
       for (const c of grunt.ustawStrefe(k, null)) brudne.add(c);
       const lista = budynkiStref.get(k);
@@ -855,16 +991,20 @@ async function main() {
       if (L) { (L.propyWsz || (L.propyWsz = new Map())).set(k, g.propy || []); L.propyStref.set(k, W ? filtrPropow(W, k, g.propy || []) : g.propy || []); }
     }
     let lasR = null;
-    if (L && (K.length || zmiany.strefy.dodane.length || zmiany.strefy.usuniete.length)) {
+    if (L && (K.length || zmiany.strefy.dodane.length || zmiany.strefy.usuniete.length || (zb && (zb.dodane.length || zb.usuniete.length)))) {
       lasR = odswiezLas();
       if (zmiany.strefy.dodane.length || zmiany.strefy.usuniete.length) odswiezPropy();
+    }
+    if (TM && zmiany.budowle) {
+      for (const b of zmiany.budowle.usuniete) TM.trawa.dzialki.delete(b.id);
+      for (const b of zmiany.budowle.dodane) TM.trawa.dzialki.set(b.id, rogiBudowli(b));
     }
     const tStref = performance.now();
     grunt.przebuduj([...brudne]);
     const tSiatki = performance.now();
     const bz = budynki ? budynki.zmien(dodaneB, usunieteB) : { partie: 0 };
     if (W || zmiany.strefy.usuniete.length) odswiezPlace();
-    wysokosci.przebuduj(budynkiStref.values());   // granica kamery 3D: dachy przy kamerze (po `zmien` — wysokość z postawionego modelu)
+    wysokosci.przebuduj(listyWysokosci());   // granica kamery 3D: dachy przy kamerze (po `zmien` — wysokość z postawionego modelu)
     const tBud = performance.now();
     S.cienKlatki = Math.max(S.cienKlatki, 2);
     return {
@@ -878,16 +1018,106 @@ async function main() {
    * Polecenie gracza: logika (`wykonaj`), przebudowa obrazu, klatka i koniec pracy GPU — pomiar od polecenia do gotowego
    * obrazu. Zwraca { ok, blad?, pomiar }.
    */
+  // ------------------------------------------------------------------------------------------------ budowa dróg dronami
+
+  /** Drogi stawiają drony (przycisk „Drogi”; tylko przy stopniowym wzroście — „od razu (dawne)” kładzie od razu). */
+  const dronyDrog = () => S.drogi === 'drony' && S.wzrost === 'stopniowy';
+  /** Po każdym poleceniu: zadania dopasowane do planu od nowa (zburzone, cofnięte — odwołane, drony wracają). */
+  function przeliczZadaniaDrog() {
+    for (const [id, z] of [...zadaniaDrog]) {
+      const r = drogaNaLamanej(miasto.stan, z.p);
+      if (!r) { zadaniaDrog.delete(id); usunZadanie(BD, id); continue; }
+      z.kr = r.kr; z.pol = r.pol;
+      zmienZadanie(BD, id, { pol: r.pol });
+    }
+  }
+  /** Stan planu do obrazu gruntu: bez krawędzi dróg w budowie (`stanBezDrog`). */
+  function stanObrazu() {
+    if (!zadaniaDrog.size) return miasto.stan;
+    const usun = new Set();
+    for (const z of zadaniaDrog.values()) for (const i of z.kr) usun.add(i);
+    return stanBezDrog(miasto.stan, usun);
+  }
+  /** Duch: podgląd narzędzia i zamówione drogi (przed frontem dronów). */
+  function odswiezDucha() {
+    const zad = [];
+    for (const [id, z] of zadaniaDrog) {
+      const q = BD.zadania.find((r) => r.id === id);
+      zad.push({ p: z.p, pol: z.pol, c: B_DUCH_ZAMOWIONA, tB: q ? (s) => tPolozenia(q, s) : () => Infinity });
+    }
+    duch.ustaw({ podglad: S.duchPodglad, zadania: zad });
+  }
+  /** Kawałki gruntu wokół osi (koniec budowy: grunt z drogą od nowa, łaty skrzyżowań na końcach). */
+  function kawalkiOsi(p) {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const q of p) { x0 = Math.min(x0, q[0]); y0 = Math.min(y0, q[1]); x1 = Math.max(x1, q[0]); y1 = Math.max(y1, q[1]); }
+    const Z = 80;
+    return kawalkiRamki({ x0: x0 - Z, y0: y0 - Z, x1: x1 + Z, y1: y1 + Z });
+  }
+  /** Droga położona (zdarzenie 'koniec' albo „od razu”): grunt z nią od nowa. */
+  function polozDrogi(ids) {
+    const K = new Set();
+    for (const id of ids) { const z = zadaniaDrog.get(id); if (!z) continue; for (const k of kawalkiOsi(z.p)) K.add(k); zadaniaDrog.delete(id); }
+    if (K.size) { przebudujObraz({ kawalkiDrog: [...K], strefy: { dodane: [], usuniete: [] } }); S.cienKlatki = Math.max(S.cienKlatki, 2); }
+    odswiezDucha();
+  }
+  /** Wszystkie zadania od razu (przełączenie na „od razu”, wczytanie): drony do cytadeli, grunt z drogami. */
+  function polozWszystkieDrogi() {
+    const ids = [...zadaniaDrog.keys()];
+    BD = utworzBudoweDrog({ cytadela: miasto.stan.cytadela });
+    polozDrogi(ids);
+  }
+  /** Przycisk „Drogi: drony / od razu”. */
+  function ustawDrogi(tryb) {
+    if (tryb === 'drony' || tryb === 'odrazu') S.drogi = tryb;
+    if (!dronyDrog() && zadaniaDrog.size) polozWszystkieDrogi();
+    const el = $('w-drogi');
+    if (el) {
+      el.textContent = `Drogi: ${S.drogi === 'drony' ? 'drony' : 'od razu'}`;
+      el.classList.toggle('wl', S.drogi === 'drony');
+      el.disabled = S.wzrost !== 'stopniowy';
+    }
+    return S.drogi;
+  }
+
   async function polecenie(p) {
     if (S.zajety) return { ok: false, blad: 'poprzednie polecenie w toku' };
     S.zajety = true;
     try {
       const t0 = performance.now();
       const syncPrzed = S.pipelineSync;
+      // `wykonaj` podmienia tablice w TYM SAMYM obiekcie `miasto.stan` — migawka to referencje tablic sprzed polecenia
+      const stanPrzed = { wezly: miasto.stan.wezly, krawedzie: miasto.stan.krawedzie, ronda: miasto.stan.ronda, budowle: miasto.stan.budowle };
       const r = wykonaj(miasto, p);
       if (!r.ok) { pokazStan(r.blad, true); return { ok: false, blad: r.blad }; }
+      // BUDŻET: koszt = przyrost wartości sieci dróg; brak środków — polecenie wycofane jak zbudowanie i cofnięcie w tej
+      // samej chwili (bez klatki między), droga nie powstaje, pasek mówi dlaczego
+      let koszt = 0;
+      if (p.typ === 'cofnij') koszt = -zwrot(budzet);
+      else {
+        koszt = Math.max(0, wartoscDrog(miasto.stan) - wartoscDrog(stanPrzed));
+        if (!stac(budzet, koszt)) {
+          przebudujObraz(r.zmiany);
+          const r2 = wykonaj(miasto, { typ: 'cofnij' });
+          if (r2.ok) przebudujObraz(r2.zmiany);
+          const blad = `Brak środków: ${opisPolecenia(p)} kosztuje ${kr(koszt)} kr, na koncie ${kr(budzet.konto)} kr.`;
+          pokazStan(blad, true);
+          return { ok: false, blad, koszt };
+        }
+        pobierz(budzet, koszt, { opis: opisPolecenia(p) });
+        while (budzet.ksiega.length > miasto.historia.length) budzet.ksiega.shift();
+      }
       const tModul = performance.now() - t0;
+      // budowa dróg dronami: nowa droga — zadanie (w obrazie duch, drony z cytadeli); każde polecenie — zadania od nowa
+      if (p.typ === 'droga' && dronyDrog()) {
+        const os = drogaNaLamanej(miasto.stan, lamanaDrogi(p.ksztalt || 'prosta', p.punkty || []));
+        if (os) { const id = dodajZadanie(BD, { p: os.os, pol: os.pol }); zadaniaDrog.set(id, { kr: os.kr, p: os.os, pol: os.pol }); }
+      }
+      if (zadaniaDrog.size) przeliczZadaniaDrog();
       const czasy = przebudujObraz(r.zmiany);
+      // budowla osobna przy stopniowym wzroście drukuje się od ziemi (linia druku w materiale tn-1, czas wzrostu)
+      if (p.typ === 'budowla') for (const b of r.zmiany.budowle.dodane) drukujBudowle(b);
+      odswiezDucha();
       const tCpu = performance.now() - t0;
       await klatkaWymuszona();
       const tObraz = performance.now() - t0;
@@ -897,17 +1127,43 @@ async function main() {
         kawalkiDrog: r.zmiany.kawalkiDrog.length, strefyDodane: r.zmiany.strefy.dodane.length, strefyUsuniete: r.zmiany.strefy.usuniete.length,
         pipelineSync: S.pipelineSync - syncPrzed
       };
+      pomiar.koszt = koszt;
       S.pomiary.push(pomiar);
       if (S.pomiary.length > 200) S.pomiary.shift();
-      pokazStan(`${opisPolecenia(p)} — obraz gotowy po ${Math.round(tObraz)} ms (logika ${Math.round(tModul)} ms, grunt i strefy ${Math.round(czasy.drogiMs + czasy.strefyMs + czasy.siatkiMs)} ms)`);
+      pokazStan(`${opisPolecenia(p)}${koszt > 0 ? ` za ${kr(koszt)} kr` : koszt < 0 ? ` — zwrot ${kr(-koszt)} kr` : ''} — obraz gotowy po ${Math.round(tObraz)} ms (logika ${Math.round(tModul)} ms, grunt i strefy ${Math.round(czasy.drogiMs + czasy.strefyMs + czasy.siatkiMs)} ms)`);
       return { ok: true, pomiar };
     } catch (e) {
       zglos(`Polecenie ${p?.typ}: ${e?.stack || e}`);
       return { ok: false, blad: String(e?.message || e) };
     } finally { S.zajety = false; }
   }
-  const NAZWY = { droga: 'droga', usun: 'buldożer', klasa: 'zmiana klasy', rondo: 'rondo', wylej: 'wylanie strefy', prostokat: 'prostokąt strefy', cofnij: 'cofnięcie' };
-  const opisPolecenia = (p) => `${(p.typ === 'wylej' || p.typ === 'prostokat') && !p.strefa ? (p.typ === 'wylej' ? 'czyszczenie komórek' : 'czyszczenie prostokąta') : NAZWY[p.typ] || p.typ}${p.klasa ? ` (${p.klasa})` : ''}${p.strefa ? ` (${STREFY_BUDOWY[p.strefa]?.nazwa || p.strefa})` : ''}`;
+  const NAZWY = { droga: 'droga', usun: 'buldożer', klasa: 'zmiana klasy', rondo: 'rondo', wylej: 'wylanie strefy', prostokat: 'prostokąt strefy', cofnij: 'cofnięcie', budowla: 'budowa' };
+  const opisPolecenia = (p) => `${(p.typ === 'wylej' || p.typ === 'prostokat') && !p.strefa ? (p.typ === 'wylej' ? 'czyszczenie komórek' : 'czyszczenie prostokąta') : NAZWY[p.typ] || p.typ}${p.klasa ? ` (${p.klasa})` : ''}${p.strefa ? ` (${STREFY_BUDOWY[p.strefa]?.nazwa || p.strefa})` : ''}${p.typ === 'budowla' ? `: ${BUDOWLE[p.rodzaj]?.nazwa || p.rodzaj}` : ''}`;
+  /** Czas druku budowli osobnej [s czasu wzrostu] (bez drukarek — sama linia druku od gruntu po dach). */
+  const DRUK_BUDOWLI_S = 12;
+  /** Druk nowej budowli: przy stopniowym wzroście i modelu tn-1 — linia od gruntu (tempo z wysokości modelu bez pary). */
+  function drukujBudowle(b) {
+    const r = budowleObrazu.get(b.id), W = wzrostW();
+    if (!r || !W || !budynki || !budynki.drukWidac(r)) return;
+    const h = budynki.wysokoscDla(r) || 30;
+    budynki.drukuj(r, { t0: W.czas, v: (h + 1) / DRUK_BUDOWLI_S });
+    drukBudowli.set(b.id, W.czas + DRUK_BUDOWLI_S + 0.2);
+    budynki.zmien([], []);
+  }
+  /** Koniec druku budowli (klatka wzrostu): linia doszła nad dach — rekord gotowy (para wraca). */
+  function krokDrukuBudowli(czas) {
+    if (!drukBudowli.size || !budynki) return;
+    let gotowe = 0;
+    for (const [id, koniec] of drukBudowli) {
+      if (czas < koniec) continue;
+      drukBudowli.delete(id);
+      const r = budowleObrazu.get(id);
+      if (r) { budynki.drukuj(r, null); gotowe++; }
+    }
+    if (!gotowe) return;
+    budynki.zmien([], []);
+    S.cienKlatki = Math.max(S.cienKlatki, 1);
+  }
 
   // ------------------------------------------------------------------------------------------------ panel i narzędzia
 
@@ -921,7 +1177,8 @@ async function main() {
     strefa: 'Strefa — klik w komórkę: wylanie (wszystkie stykające się komórki tej strony drogi do skrzyżowań), przeciągnięcie: prostokąt komórek od–do; budynki drukują drukarki z cytadeli (przycisk „Wzrost”).',
     wyczysc: 'Czyszczenie — klik w komórkę: stykające się komórki tego samego typu po tej stronie drogi, przeciągnięcie: prostokąt komórek.',
     klasa: 'Zmiana klasy — klik na odcinek drogi: dostaje klasę wybraną w grupie Droga.',
-    buldozer: 'Buldożer — klik na odcinek drogi między skrzyżowaniami (rondo znika w całości). Most nad drogą — bierze most; Shift — droga niżej (pod mostem, tunel).',
+    buldozer: 'Buldożer — klik na odcinek drogi między skrzyżowaniami (rondo znika w całości), klik w budowlę — zburzenie budowli. Most nad drogą — bierze most; Shift — droga niżej (pod mostem, tunel).',
+    budowla: 'Budowla — wskaż miejsce przy drodze: działka przyciąga się frontem do najbliższej drogi po stronie kursora (boki na liniach siatki), zielona — można stawiać, czerwona — kolizja; klik: budowa (koszt z budżetu). Strefy pod budowlą znikają, las jest wycinany. Buldożer klikiem w budowlę ją zburzy.',
     widok: 'Rozglądanie — przeciąganie przesuwa widok, kółko przybliża, Q / E obraca widok o 90°.',
     widok3D: 'Rozglądanie (kamera swobodna 3D) — LPM / ŚPM: przesuw, PPM: obrót i pochylenie wokół punktu gruntu, kółko przybliża do kursora, Q / E obraca płynnie, K — kamera gry.'
   };
@@ -948,12 +1205,13 @@ async function main() {
     for (const b of document.querySelectorAll('#g-ksztalt button')) b.classList.toggle('wl', n === 'droga' && b.dataset.ksztalt === S.ksztalt);
     for (const b of document.querySelectorAll('#g-rondo button')) b.classList.toggle('wl', n === 'rondo' && b.dataset.rondo === S.rondo);
     for (const b of document.querySelectorAll('#g-strefa button')) b.classList.toggle('wl', n === 'strefa' && b.dataset.strefa === S.strefa);
+    for (const b of document.querySelectorAll('#g-budowle button')) b.classList.toggle('wl', n === 'budowla' && b.dataset.budowla === S.budowla);
     $('n-klasa').classList.toggle('wl', n === 'klasa');
     $('n-buldozer').classList.toggle('wl', n === 'buldozer');
     $('w-przesun').classList.toggle('wl', n === 'widok');
     $('n-siatka').classList.toggle('wl', S.siatka);
-    siatka3D.pokaz(S.siatka && (n === 'droga' || n === 'rondo'));
-    kom3D.pokaz(n === 'droga' || n === 'rondo' || n === 'strefa');
+    siatka3D.pokaz(S.siatka && (n === 'droga' || n === 'rondo' || n === 'budowla'));
+    kom3D.pokaz(n === 'droga' || n === 'rondo' || n === 'strefa' || n === 'budowla');
     nakl.pokazStrefy(false);
     pokazPodpowiedz();
     // poziomy dróg: przyciski poziomu aktywne przy narzędziu drogi; kursor na płaszczyźnie poziomu narzędzia
@@ -966,6 +1224,17 @@ async function main() {
   for (const b of document.querySelectorAll('#g-ksztalt button')) b.addEventListener('click', (e) => { ustawNarzedzie('droga', { ksztalt: b.dataset.ksztalt }); e.currentTarget.blur(); });
   for (const b of document.querySelectorAll('#g-rondo button')) b.addEventListener('click', (e) => { ustawNarzedzie('rondo', { rondo: b.dataset.rondo }); e.currentTarget.blur(); });
   for (const b of document.querySelectorAll('#g-strefa button')) b.addEventListener('click', (e) => { ustawNarzedzie('strefa', { strefa: b.dataset.strefa }); e.currentTarget.blur(); });
+  // budowle osobne: przyciski z katalogu (`BUDOWLE`) — pasek budowy klika je jak resztę dawnego panelu
+  {
+    const g = $('g-budowle');
+    if (g) for (const r of RODZAJE_BUDOWLI) {
+      const k = BUDOWLE[r], b = document.createElement('button');
+      b.dataset.budowla = r; b.textContent = k.nazwa;
+      b.title = `${k.nazwa} (${k.opis}) — działka ${k.dl} × ${k.gl} m, ${kr(k.koszt)} kr, utrzymanie ${kr(k.utrzymanie)} kr / mies.`;
+      b.addEventListener('click', (e) => { ustawNarzedzie('budowla', { budowla: r }); e.currentTarget.blur(); });
+      g.append(b);
+    }
+  }
   $('n-klasa').addEventListener('click', (e) => { ustawNarzedzie('klasa'); e.currentTarget.blur(); });
   $('n-buldozer').addEventListener('click', (e) => { ustawNarzedzie('buldozer'); e.currentTarget.blur(); });
   $('n-cofnij').addEventListener('click', (e) => { polecenie({ typ: 'cofnij' }).then(() => odswiezPodglad()); e.currentTarget.blur(); });
@@ -1073,7 +1342,7 @@ async function main() {
     // typu przelewają się jak przy każdej zmianie); pozostałe zestawy — dawny układ
     const styl = (z && z.styl) || null;
     if ((miasto.stan.zabudowa?.[typ] ?? null) !== styl) r.uklad = await polecenie({ typ: 'zabudowa', strefa: typ, styl });
-    else wysokosci.przebuduj(budynkiStref.values());   // inne modele — inne wysokości dachów (granica kamery 3D)
+    else wysokosci.przebuduj(listyWysokosci());   // inne modele — inne wysokości dachów (granica kamery 3D)
     return r;
   }
   // przycisk przechodzi po zestawach w kolejności katalogu: Terra Nova — nowe (tn-1, domyślny) → Terra Nova (wypiek) → megamiasto
@@ -1097,11 +1366,17 @@ async function main() {
   $('w-bliska').addEventListener('click', (e) => { ustawBliska(budynki && budynki.stats().bliska.tryb === 'nowe' ? 'dawne' : 'nowe'); e.currentTarget.blur(); });
   for (const b of document.querySelectorAll('#g-czas button')) b.addEventListener('click', (e) => { ustawPredkosc(b.dataset.predkosc); e.currentTarget.blur(); });
   $('w-wzrost')?.addEventListener('click', (e) => { ustawWzrost(S.wzrost === 'stopniowy' ? 'odrazu' : 'stopniowy'); e.currentTarget.blur(); });
+  $('w-drogi')?.addEventListener('click', (e) => { ustawDrogi(S.drogi === 'drony' ? 'odrazu' : 'drony'); e.currentTarget.blur(); });
+  $('w-ulepszenie')?.addEventListener('click', (e) => { ustawUlepszenie(S.ulepszenie === 'rozbiorka' ? 'rusztowanie' : 'rozbiorka'); e.currentTarget.blur(); });
   $('w-cytadela').addEventListener('click', (e) => {
     // kadr nad cytadelą, środek 150 m wstecz od niej (za obrotem kamery — wieża nie zasłania środka ekranu)
     const f = przod();
     widok.x = miasto.stan.cytadela.x - f[0] * 150; widok.y = miasto.stan.cytadela.y - f[1] * 150; widok.zoom = ZOOM.start;
-    if (tryb3D() && !przejscie) { k3.st.el = KAMERA3D.el; k3.st.d = KAMERA3D.d; widok.x += f[0] * 450; widok.y += f[1] * 450; }   // 3D: punkt przed cytadelą
+    if (tryb3D() && !przejscie) {
+      k3.st.el = KADR_STARTU.el; k3.st.d = KADR_STARTU.d;
+      widok.x = miasto.stan.cytadela.x + f[0] * KADR_STARTU.celStartu;
+      widok.y = miasto.stan.cytadela.y + f[1] * KADR_STARTU.celStartu;
+    }
     ustawKamere(); e.currentTarget.blur();
   });
   $('w-kamera')?.addEventListener('click', (e) => { przelaczKamere(tryb3D() ? 'gra' : 'swobodna'); e.currentTarget.blur(); });
@@ -1193,7 +1468,7 @@ async function main() {
     let opis = '';
     if (dz > 0) opis = stromo ? ` · za stromo: potrzeba ≥ ${potrzeba} m (najwięcej ${proc(nachylenieKlasy(S.klasa))})` : ` · poziom ${opisPoziomu(S.start ? S.start.poziom || 0 : 0)} → ${opisPoziomu(S.poziom)} · pochylnia ${proc(dz / Math.max(1e-6, L - s0 - s1))}`;
     else if (S.poziom !== 0) opis = ` · poziom ${opisPoziomu(S.poziom)}`;
-    return { p: p.map((q, i) => [q[0], q[1], Math.max(0, zs[i])]), opis, stromo };
+    return { p: p.map((q, i) => [q[0], q[1], Math.max(0, zs[i])]), pR: p.map((q, i) => [q[0], q[1], zs[i]]), opis, stromo };
   }
   /** Obrysy tuneli pod ziemią (na gruncie) — przy narzędziach dróg, żeby dało się do nich dowiązać i je zburzyć. */
   function obrysyTuneli(pasy) {
@@ -1234,6 +1509,7 @@ async function main() {
   /** Etykieta przy kursorze: tekst `t` w punkcie ekranu (albo ukryta). */
   function etykieta(t, ekranXY) {
     const el = $('dlugosc');
+    el.style.color = '';
     if (!t || !ekranXY) { el.style.display = 'none'; return; }
     el.textContent = t;
     el.style.display = 'block';
@@ -1247,7 +1523,10 @@ async function main() {
     const L = Math.hypot(c.x - S.start.x, c.y - S.start.y);
     if (L < 1) { etykieta(null); return; }
     const oczka = L / miasto.stan.siatka.oczko;
-    etykieta(`${Math.abs(oczka - Math.round(oczka)) < 0.02 ? Math.round(oczka) : oczka.toFixed(1)} oczek · ${Math.round(L)} m${c.blokada === 'os' ? ' · oś' : c.blokada === 'skos' ? ' · 45°' : ''}${S.opisPoziomu || ''}`, ekranXY);
+    // BUDŻET: koszt przy kursorze (cięciwa łuku — przybliżenie; poziom ze średniej końców), czerwony, gdy brakuje środków
+    const koszt = kosztDrogi({ klasa: S.klasa, dlugosc: L, poziom: ((S.start.poziom || 0) + S.poziom) / 2 });
+    etykieta(`${Math.abs(oczka - Math.round(oczka)) < 0.02 ? Math.round(oczka) : oczka.toFixed(1)} oczek · ${Math.round(L)} m · ${kr(koszt)} kr${c.blokada === 'os' ? ' · oś' : c.blokada === 'skos' ? ' · 45°' : ''}${S.opisPoziomu || ''}`, ekranXY);
+    $('dlugosc').style.color = stac(budzet, koszt) ? '' : '#ff8a70';
   }
   function lamanaPodgladu() {
     const c = przyciagnietyKursor();
@@ -1285,6 +1564,8 @@ async function main() {
     const w = S.wskazana;
     return w ? { x: w.x, y: w.y, z: w.z } : { x: S.kursor[0], y: S.kursor[1] };
   }
+  /** Miejsce budowli narzędzia pod kursorem (dosunięcie do drogi, `dopasujBudowle`) albo null. */
+  const miejsceBudowli = () => (S.kursor ? dopasujBudowle(miasto.stan, S.budowla, S.kursor[0], S.kursor[1], { siatka: S.siatka }) : null);
   function odswiezPodglad() {
     const drogi = [], znaczniki = [], pasy = [], elipsy = [], wielokaty = [];
     const st = miasto.stan;
@@ -1307,7 +1588,8 @@ async function main() {
       else { const p = lamanaPodgladu(); if (p) pz = poziomPodgladu(p, c); }
       S.opisPoziomu = pz ? pz.opis : c && c.poziom ? ` · poziom ${opisPoziomu(c.poziom)}` : '';
       pokazDlugosc(c, c ? naEkran(c.x, c.y, zc) : null);
-      if (pz) drogi.push({ p: pz.p, w: polSzerokosci(S.klasa), c: pz.stromo ? B_BLAD : B_DROGA });
+      // duch drogi na prawdziwej wysokości (most w górze, tunel pod ziemią — widać przez teren) zamiast płaskiego pasa
+      S.duchPodglad = pz ? [{ p: pz.pR, pol: polSzerokosci(S.klasa), c: pz.stromo ? B_DUCH_BLAD : B_DUCH }] : [];
       if (S.start) znaczniki.push({ x: S.start.x, y: S.start.y, z: Math.max(0, zPoziomu(S.start.poziom || 0)), r: Math.max(8, 7 / skalaW(S.start.x, S.start.y)), c: B_DROGA });
       if (S.koniec) znaczniki.push({ x: S.koniec.x, y: S.koniec.y, z: Math.max(0, zPoziomu(S.koniec.poziom || 0)), r: Math.max(8, 7 / skalaW(S.koniec.x, S.koniec.y)), c: B_DROGA });
     } else if (S.narzedzie === 'rondo' && S.kursor) {
@@ -1332,13 +1614,37 @@ async function main() {
           : rzedy < 5 ? ' · za płytko dla hal (od 5 rzędów)' : '';
         etykieta(`${S.wcisk && S.wcisk.prostokat ? 'prostokąt' : 'wylanie'} · ${lista.length} ${komorekSlowo(lista.length)}${zmiana < lista.length ? ` (zmiana ${zmiana})` : ''}${plytko}`, ek);
       }
+    } else if (S.narzedzie === 'budowla' && !S.kursor) S.duchPodglad = [];
+    else if (S.narzedzie === 'budowla' && S.kursor) {
+      // BUDOWLA: działka dosunięta frontem do drogi (zielona / czerwona), pas frontu, nazwa, koszt albo przeszkoda
+      const ek = naEkran(S.kursor[0], S.kursor[1]);
+      const b = miejsceBudowli();
+      S.duchPodglad = [];
+      if (!b) etykieta(`${BUDOWLE[S.budowla].nazwa} · podejdź do drogi`, ek);
+      else {
+        const pr = problemBudowli(st, b), R = rogiBudowli(b);
+        wielokaty.push({ p: R, c: pr ? B_BUDOWLA_BLAD : B_BUDOWLA });
+        // duch bryły (moduł ducha drogi: płyta na wysokości dachu i ścianki do gruntu z kreskami co 1 m) — widać go nad lasem
+        const kb = BUDOWLE[b.rodzaj], h = Math.max(8, (budynki && budynki.wysokoscDla({ id: '__duch', model: kb.model })) || 20);
+        S.duchPodglad = [{ p: [[...naSwiat(b, -kb.dl / 2, 0), h], [...naSwiat(b, kb.dl / 2, 0), h]], pol: kb.gl / 2, c: pr ? B_DUCH_BLAD : B_DUCH }];
+        drogi.push({ p: [[R[0][0], R[0][1], 0.3], [R[1][0], R[1][1], 0.3]], w: 1.6, c: pr ? B_BLAD : B_ZNACZNIK });
+        const k = BUDOWLE[b.rodzaj];
+        etykieta(`${k.nazwa} · ${k.dl} × ${k.gl} m · ${pr || `${kr(k.koszt)} kr${budzet.konto < k.koszt ? ' — brak środków' : ''}`}`, naEkran(...naSwiat(b, 0, 0)));
+      }
     } else if ((S.narzedzie === 'buldozer' || S.narzedzie === 'klasa') && S.kursor) {
-      const l = lancuchPodKursorem();
-      if (l) for (const d of l) drogi.push({ p: d.p, w: d.w, c: d.chroniona ? B_BLAD : S.narzedzie === 'buldozer' ? B_BULDOZER : B_DROGA });
+      // buldożer w działce budowli osobnej — zburzy budowlę (nie drogę obok)
+      const bp = S.narzedzie === 'buldozer' ? budowlaPod(st, S.kursor[0], S.kursor[1]) : null;
+      if (bp) wielokaty.push({ p: rogiBudowli(bp), c: B_BUDOWLA_BLAD });
+      else {
+        const l = lancuchPodKursorem();
+        if (l) for (const d of l) drogi.push({ p: d.p, w: d.w, c: d.chroniona ? B_BLAD : S.narzedzie === 'buldozer' ? B_BULDOZER : B_DROGA });
+      }
     }
     if (S.narzedzie === 'droga' || S.narzedzie === 'buldozer' || S.narzedzie === 'klasa') obrysyTuneli(pasy);
-    if (S.narzedzie !== 'droga' && !(S.narzedzie === 'strefa' && S.kursor)) etykieta(null);
+    if (S.narzedzie !== 'droga' && !((S.narzedzie === 'strefa' || S.narzedzie === 'budowla') && S.kursor)) etykieta(null);
+    if (S.narzedzie !== 'droga' && S.narzedzie !== 'budowla') S.duchPodglad = [];
     nakl.ustawPodglad({ drogi, znaczniki, pasy, elipsy, wielokaty });
+    odswiezDucha();
   }
 
   // ------------------------------------------------------------------------------------------------ wejście
@@ -1467,8 +1773,14 @@ async function main() {
     } else if (S.narzedzie === 'strefa') {
       S.wcisk = { x: S.kursor[0], y: S.kursor[1], prostokat: false };
       odswiezPodglad();
+    } else if (S.narzedzie === 'budowla') {
+      const b = miejsceBudowli();
+      if (!b) { pokazStan(`${BUDOWLE[S.budowla].nazwa}: budowla musi stać przy drodze — wskaż miejsce obok drogi`, true); return; }
+      polecenie({ typ: 'budowla', rodzaj: b.rodzaj, x: b.x, y: b.y, obrot: b.obrot }).then(() => odswiezPodglad());
     } else if (S.narzedzie === 'buldozer') {
-      polecenie({ typ: 'usun', ...wskazanie() }).then(() => odswiezPodglad());
+      // budowla pod kursorem — punkt kursora (logika zdejmuje budowlę w działce), inaczej wskazana droga
+      const bp = budowlaPod(miasto.stan, S.kursor[0], S.kursor[1]);
+      polecenie(bp ? { typ: 'usun', x: S.kursor[0], y: S.kursor[1] } : { typ: 'usun', ...wskazanie() }).then(() => odswiezPodglad());
     } else if (S.narzedzie === 'klasa') {
       polecenie({ typ: 'klasa', ...wskazanie(), klasa: S.klasa }).then(() => odswiezPodglad());
     }
@@ -1583,22 +1895,41 @@ async function main() {
           if (S.przelania && S.przelania.size) { const k = S.przelania.values().next().value; S.przelania.delete(k); przelejGrunt(W, k); }
           if (S.predkosc > 0) { const e = krokWzrostu(W, dt * S.predkosc, [], opcjeWzrostu); S.zdarzeniaKlatki = e.length; zdarzeniaWzrostu(e); } else S.zdarzeniaKlatki = 0;
           ustawCzasWzrostuTn(W.czas);
-          drk.klatka(W, t / 1000, dt);
-          if (S.predkosc > 0 && budynki && budynki.liczbaDrukow() > 0 && t / 1000 - S.cienDruku >= WZ_CIEN_S) { S.cienDruku = t / 1000; S.cienKlatki = Math.max(S.cienKlatki, 1); }
+          krokDrukuBudowli(W.czas);
+          drk.klatka(W, t / 1000, dt, dronyDrog() ? BD : null);
+          if (S.predkosc > 0 && budynki && (budynki.liczbaDrukow() > 0 || drk.liczbaRusztowan() > 0) && t / 1000 - S.cienDruku >= WZ_CIEN_S) { S.cienDruku = t / 1000; S.cienKlatki = Math.max(S.cienKlatki, 1); }
           S.wzrostMs = performance.now() - tw;
-        } else drk.klatka(null, t / 1000, dt);
+        } else drk.klatka(null, t / 1000, dt, dronyDrog() ? BD : null);
       }
+      // BUDŻET: miesiąc gry z zegara (× prędkość czasu); podstawa bilansu liczona tylko na koniec miesiąca
+      if (S.predkosc > 0) krokCzasu(budzet, dt * S.predkosc, () => bazaBilansu(miasto.stan, wzrostW()));
+      // BUDOWA DRÓG DRONAMI: zegar budowy (× prędkość), koniec zadania — grunt z drogą; duch i nawierzchnia z czasu budowy
+      let dronyWRuchu = zadaniaDrog.size > 0;
+      for (let i = 0; i < BD.drony.length && !dronyWRuchu; i++) dronyWRuchu = BD.drony[i].stan !== 'dok';
+      if (dronyWRuchu) {
+        BD.cytadela.x = miasto.stan.cytadela.x; BD.cytadela.y = miasto.stan.cytadela.y;
+        if (S.predkosc > 0) {
+          const e = krokBudowyDrog(BD, dt * S.predkosc, []);
+          if (e.some((q) => q.typ === 'start')) odswiezDucha();
+          const konce = e.filter((q) => q.typ === 'koniec').map((q) => q.id);
+          if (konce.length) polozDrogi(konce);
+        }
+      }
+      duch.klatka(BD.czas, t / 1000);
       if (L) {
         // las: okno komórek wokół widoku (komórki w budżecie klatki), propy wypełnień w oknie kadru; zmiana — mapa cienia
         const tl = performance.now();
         if (oknoLasu()) S.cienKlatki = Math.max(S.cienKlatki, 1);
         L.lasy.czas(t / 1000); L.propy.czas(t / 1000);
+        // drzewa z kartek: słońce (kierunek, barwa i moc — przeświecanie liści, odbiór cienia obrazków, zapas cienia)
+        if (L.kartki) { L.kartki.czas(t / 1000); L.kartki.ustawSlonce(scenaApi.kierunek, slonce.color, slonce.intensity); }
         S.lasMs = performance.now() - tl;
       }
       const t1 = performance.now();
       // start z orbity: miasto albo planeta (w czasie rozgrzewki strony oba — na ekranie zostaje planeta)
       if (!ORB || S.rozgrzewkaMiasta || zOrbity((o) => o.rysujMiasto(), 'klatka') !== false) {
         niebo.pogoda?.krok(dt * Math.min(1, S.predkosc));
+        TM?.trawa.klatka(scenePass.camera, grunt, S.rozgrzewkaMiasta);
         powietrze?.klatka(scenePass.camera, k3.st.d);
         if (S.rozgrzewkaMiasta) {
           rozgrzewamPass = true;
@@ -1647,16 +1978,42 @@ async function main() {
     if (przygotuj) {
       L.skraj.value.set(cx, cy, tryb3D() ? 1 / ex : 0);
       L.lasy.przygotuj(cx, cy, ex, ey, zoom); L.propy.ustawWidok(cx, cy, rv, zoom);
+      widokKartek(true);
       return true;
     }
     L.lasy.ustawWidok(cx, cy, ex, ey, zoom);
     const p = L.propy.ustawWidok(cx, cy, rv, zoom);
     const przepisano = L.lasy.klatka();
+    const kartkiCien = widokKartek(false);
     if (przepisano || (L.skraj.value.z > 0) !== tryb3D()) {
       L.skraj.value.set(cx, cy, tryb3D() ? 1 / ex : 0);
       return true;
     }
-    return p;
+    return p || kartkiCien;
+  }
+  /**
+   * DRZEWA Z KARTEK: przypisanie egzemplarzy do poziomów szczegółu (kartki pełne / uproszczone / obrazki — na egzemplarz
+   * z kamery widoku) po zmianie rekordów lasu albo kamery. Zwraca true, gdy trzeba odświeżyć mapę cienia: drzewo zmieniło
+   * postać rzucającą cień (cień obrazka na drzewie, które już jest kartkami, ciąłby koronę) — najwyżej co `KARTKI_CIEN_MS`,
+   * ostatnia zmiana zawsze dochodzi.
+   */
+  const KARTKI_CIEN_MS = 250;
+  function widokKartek(wymus) {
+    const K = L?.kartki, St = L?.stanKartek;
+    if (!K) return false;
+    const kamA = tryb3D() ? k3.kam : kam;
+    kamA.updateMatrixWorld();
+    const a = kamA.matrixWorld.elements, b = kamA.projectionMatrix.elements, M = St.mac;
+    let inna = St.kam !== kamA;
+    for (let i = 0; i < 16 && !inna; i++) inna = M[i] !== a[i] || M[16 + i] !== b[i];
+    const teraz = performance.now();
+    if (wymus || St.brudne || inna) {
+      St.kam = kamA; for (let i = 0; i < 16; i++) { M[i] = a[i]; M[16 + i] = b[i]; }
+      St.brudne = false;
+      if (K.ustawWidok(kamA, innerHeight * dpr, widok.zoom * dpr) > 0) St.cienPo = true;
+    }
+    if (St.cienPo && (wymus || teraz - St.cienT >= KARTKI_CIEN_MS)) { St.cienPo = false; St.cienT = teraz; return true; }
+    return false;
   }
   /**
    * Klatka od razu (bez czekania na rAF) i koniec pracy GPU — pomiar „od polecenia do gotowego obrazu” niezależny od
@@ -1687,11 +2044,15 @@ async function main() {
   // mosty i tunele: próbna składowa w kadrze startowym (warstwa „estakady” — pass cienia materiału gruntu)
   const przywrocMosty = mosty.rozgrzewka(-160, -600);
   // las: trzy poziomy szczegółu każdej pozycji katalogu drzew i każda partia propów z licznikiem ≥ 2 (pass sceny i cienia)
-  const przywrocLas = L ? [L.lasy.wymusInstancje(), L.propy.wymusInstancje()] : null;
+  const przywrocLas = L ? [L.lasy.wymusInstancje(), L.propy.wymusInstancje(), ...(L.kartki ? [L.kartki.wymusInstancje()] : [])] : null;
   // drukarki, wiązki i place budowy (stopniowy wzrost): partie z licznikiem ≥ 2
   const przywrocDrk = drk.wymusInstancje();
+  // duch drogi: odcinek mostu i tunelu (duch, rentgen, położona nawierzchnia)
+  const przywrocDuch = duch.rozgrzewka();
   // lądowanie cytadeli (start z orbity): płomień, struga i pył widoczne na czas kompilacji
   const przywrocLad = LAD ? LAD.rozgrzewka() : null;
+  // model cytadeli: oba poziomy szczegółu, silniki i pył widoczne na czas kompilacji
+  const przywrocCm = CM ? [CM.rozgrzewka(), HAM.rozgrzewka(), ...(ATM ? [ATM.rozgrzewka()] : [])] : null;
   siatka3D.pokaz(true);
   // swobodna kamera 3D: daleki grunt (materiał gruntu) i tło w obu trybach; kompilacja też kamerą perspektywiczną
   dalekiGrunt.visible = true;
@@ -1717,7 +2078,9 @@ async function main() {
   przywrocMosty();
   if (przywrocLas) for (const f of przywrocLas) f();
   przywrocDrk();
+  przywrocDuch();
   if (przywrocLad) przywrocLad();
+  if (przywrocCm) for (const f of przywrocCm) f();
   if (przywrocBud) { przywrocBud(); S.cienKlatki = Math.max(S.cienKlatki, 2); await czekajKlatek(2); }
   dalekiGrunt.visible = false;
   // klatki rozgrzewki w trybie 3D (tło z gradientem, mgła, daleki grunt, pass cienia z bryłą trybu 3D) — potem start
@@ -1778,32 +2141,61 @@ async function main() {
   /** Wskazanie pod pikselem (px, py): drogi pod promieniem kursora od wierzchu (mosty nad drogami, tunele). */
   hak.wskaz = (px, py) => { gruntPod(px, py); return drogiPodPromieniem(miasto.stan, S.promien.slice(0, 3), S.promien.slice(3)); };
   hak.narzedzie = (n, opcje = {}) => { ustawNarzedzie(n, opcje); return true; };
-  hak.zapisz = () => zapiszMiasto(miasto);
+  // BUDŻET: pole opcjonalne `budzet` zapisu (stary zapis bez pola — konto startowe; wersja stanu miasta bez zmian)
+  hak.zapisz = () => ({ ...zapiszMiasto(miasto), budzet: zapiszBudzet(budzet) });
+  /** Budżet dla paska: konto, bilans bieżący (przychód, koszty, różnica / mies.), postęp miesiąca, ostatni rozliczony. */
+  hak.budzet = () => ({ konto: budzet.konto, ...bilansMiesieczny(bazaBilansu(miasto.stan, wzrostW())), miesiace: budzet.miesiace, czasMiesiaca: budzet.czasMiesiaca, miesiacS: BUDZET.miesiacS, ostatni: budzet.ostatniBilans });
+  /** Budżet — ustawienie konta (próby „brak środków”): { konto } → stan konta. */
+  hak.konto = (v) => { if (Number.isFinite(v)) budzet.konto = Math.round(v); return budzet.konto; };
   hak.wczytaj = async (dane) => {
+    if (typeof dane === 'string') dane = JSON.parse(dane);
+    if (dane && 'budzet' in dane) { const { budzet: bz, ...reszta } = dane; budzet = wczytajBudzet(bz); dane = reszta; } else budzet = wczytajBudzet(null);
+    budzet.ksiega = [];   // historia wczytanego miasta jest pusta — nic do cofnięcia
     // wczytanie: obraz od nowa ze stanu (wszystkie strefy jako dodane, wszystkie kawałki dróg brudne). Stopniowy wzrost:
     // stan wzrostu z zapisu (budowa w toku, drukarki w locie); zapis bez niego (wersja 5, „od razu”) — wszystko zbudowane
     const stareStrefy = [...budynkiStref.keys()];
     if (budynki) for (const l of budynkiStref.values()) for (const b of l) budynki.drukuj(b, null);
-    przebudujObraz({ kawalkiDrog: [], strefy: { dodane: [], usuniete: stareStrefy } });
+    przebudujObraz({ kawalkiDrog: [], strefy: { dodane: [], usuniete: stareStrefy }, budowle: { dodane: [], usuniete: miasto.stan.budowle || [] } });
+    // drogi w budowie: wczytane miasto ma drogi gotowe
+    zadaniaDrog.clear();
     miasto = wczytajMiasto(dane);
+    BD = utworzBudoweDrog({ cytadela: miasto.stan.cytadela });
+    odswiezDucha();
     let gotowe = false;
     if (S.wzrost === 'stopniowy') {
       const W = wczytajWzrost(miasto.stan.wzrost);
-      if (W) miasto.stan.wzrost = W; else { miasto.stan.wzrost = nowyWzrost(); gotowe = true; }
+      if (W) { miasto.stan.wzrost = W; S.ulepszenie = W.oslona === false ? 'rozbiorka' : 'rusztowanie'; } else { miasto.stan.wzrost = nowyWzrost(); gotowe = true; }
+      ustawUlepszenie();
     } else delete miasto.stan.wzrost;
-    przebudujObraz({ kawalkiDrog: wszystkieKawalki, strefy: { dodane: miasto.stan.strefy.map((s) => s.klucz), usuniete: [] } }, { gotowe });
+    przebudujObraz({ kawalkiDrog: wszystkieKawalki, strefy: { dodane: miasto.stan.strefy.map((s) => s.klucz), usuniete: [] }, budowle: { dodane: miasto.stan.budowle || [], usuniete: [] } }, { gotowe });
     odswiezPlace();
     wszystkieKomorki();
     await czekajKlatek(2);
     return liczbyMiasta(miasto);
   };
   hak.ekran = naEkran;
+  /**
+   * BUDOWLE OSOBNE (harness): `hak.budowla(rodzaj, x, y)` — budowa w miejscu dosuniętym do drogi najbliższej (x, y) jak
+   * narzędzie (wynik polecenia + miejsce), `hak.budowle()` — lista budowli stanu z drukiem w toku i modelami w obrazie.
+   */
+  hak.budowla = async (rodzaj, x, y) => {
+    const b = dopasujBudowle(miasto.stan, rodzaj, x, y, { siatka: S.siatka });
+    if (!b) return { ok: false, blad: 'brak drogi w zasięgu' };
+    return { ...(await polecenie({ typ: 'budowla', rodzaj, x: b.x, y: b.y, obrot: b.obrot })), miejsce: b };
+  };
+  hak.budowle = () => ({
+    stan: (miasto.stan.budowle || []).map((b) => ({ ...b, druk: drukBudowli.has(b.id), wObrazie: budowleObrazu.has(b.id) })),
+    modele: S.budowleModele || [], wysokosci: Object.fromEntries([...budowleObrazu.values()].map((r) => [r.id, budynki ? budynki.wysokosc(r) : null]))
+  });
   /** Stopniowy wzrost — prędkość czasu: { predkosc: 0 | 1 | 3 } (bez argumentu — odczyt); zwraca { czas, predkosc }. */
   hak.czas = (o = {}) => { if (o && o.predkosc !== undefined) ustawPredkosc(o.predkosc); return { czas: wzrostW() ? wzrostW().czas : null, predkosc: S.predkosc }; };
   /** Przewinięcie wzrostu o `s` s czasu symulacji (od razu, ze zdarzeniami druku); zwraca liczby wzrostu. */
   hak.przewin = (s = 0) => { const W = wzrostW(); if (!W) return null; zdarzeniaWzrostu(krokWzrostu(W, Math.max(0, +s || 0), [], opcjeWzrostu)); if (S.przelania) { for (const k of S.przelania) przelejGrunt(W, k); S.przelania.clear(); } S.cienKlatki = Math.max(S.cienKlatki, 2); return liczbyWzrostu(W); };
   /** Przełącznik „Wzrost”: 'stopniowy' | 'odrazu' (bez argumentu — odczyt). */
   hak.wzrost = (t) => (t ? ustawWzrost(t) : S.wzrost);
+  hak.ulepszenie = (t) => ustawUlepszenie(t);
+  /** Budowa dróg: tryb (`'drony'` / `'odrazu'`; bez argumentu — bez zmiany) i liczby. */
+  hak.drogi = (t) => ({ tryb: ustawDrogi(t), ...liczbyBudowyDrog(BD), duch: duch.stats(), drony: drk.stats().drony });
   /**
    * POKRYCIE TERENU (wymienne — sesja planety poda pokrycie z terenu planety): `fn(x, y, out)` → out = { las, laka, typ,
    * wiek } (0…1), null — domyślne (szum i odległość od cytadeli). Mapa liczy się od nowa w miejscu, wszystkie komórki lasu
@@ -1821,14 +2213,24 @@ async function main() {
     return L.mapa.liczby;
   };
   /** Las (narzędzia): stan okna lasu, propy, maska zabudowy, ostatnie odświeżenia po poleceniach. */
-  hak.las = L ? { stats: () => ({ lasy: L.lasy.stats(), propy: L.propy.stats(), maska: L.maska.liczby, mapa: L.mapa.liczby, odswiezenia: L.odswiezenia.slice(), czasMs: L.czasMs }), N: L.lasy.N } : null;
+  /** Barwy koron drzew z kartek (true — paleta, false — sama zieleń): drzewa i las z daleka na gruncie. */
+  hak.barwyKoron = (v = true) => {
+    if (!L?.kartki) return null;
+    L.kartki.ustawBarwy(!!v);
+    if (UG.pokrycie?.uBarwyKoron) UG.pokrycie.uBarwyKoron.value = v ? 1 : 0;
+    return !!v;
+  };
+  hak.las = L ? { stats: () => ({ lasy: L.lasy.stats(), propy: L.propy.stats(), kartki: L.kartki ? L.kartki.stats() : null, maska: L.maska.liczby, mapa: L.mapa.liczby, odswiezenia: L.odswiezenia.slice(), czasMs: L.czasMs }), N: L.lasy.N, kartki: L.kartki || null,
+    /** Pozycje katalogu z egzemplarzami w oknie: [nazwa, liczba, czy rysują je drzewa z kartek]. */
+    partie: () => L.lasy.partie.filter((p) => p && p.n).map((p) => [p.wpis.nazwa, p.n, p.zastap]) } : null;
   hak.stats = () => ({
     widok: { ...widok }, kamera: { tryb: trybKamery, przejscie: !!przejscie, el: +k3.st.el.toFixed(2), d: +k3.st.d.toFixed(1), fov: +k3.st.fov.toFixed(2), wysokosc: +k3.st.wysokosc.toFixed(1), near: +k3.st.near.toFixed(2), far: Math.round(k3.st.far), mglaOd: Math.round(k3.st.mglaOd), mglaDo: Math.round(k3.st.mglaDo), skala: +skalaW(widok.x, widok.y).toFixed(3), budynkiWysokosci: wysokosci.liczba() }, narzedzie: S.narzedzie, klasa: S.klasa, ksztalt: S.ksztalt, strefa: S.strefa, pora: S.pora, bloomDzien: S.bloomDzien || 'gra', progBloomu: +bloom.threshold.value.toFixed(2),
     poziom: S.poziom, mosty: mosty.stats(), miasto: liczbyMiasta(miasto), grunt: grunt.stats(), budynki: budynki ? budynki.stats() : null, nakladki: nakl.stats(), komorki: kom3D.stats(),
     czasy: { gruntStartMs: Math.round(tGruntuStart), budynkiMs: Math.round(S.budynkiMs || 0), rozgrzewkaMs: Math.round(tRozgrzewki), gotowyMs: Math.round(S.gotowyMs || 0), odStartuMs: Math.round(performance.now() - T_START), zestawWTleMs: S.zestawStartMs ?? null },
     klatka: { numer: S.klatki, rysunki: S.rysunki, trojkaty: S.trojkatyKlatki, renderCpuMs: +(S.renderMs || 0).toFixed(2), ...(L ? { lasCpuMs: +(S.lasMs || 0).toFixed(2) } : {}) },
-    las: L ? { wlaczony: true, okno: L.lasy.stats(), propy: L.propy.stats(), maska: L.maska.liczby, mapa: L.mapa.liczby, czasMs: L.czasMs } : { wlaczony: false },
+    las: L ? { wlaczony: true, okno: L.lasy.stats(), propy: L.propy.stats(), kartki: L.kartki ? L.kartki.stats() : null, maska: L.maska.liczby, mapa: L.mapa.liczby, czasMs: L.czasMs } : { wlaczony: false },
     pomiary: S.pomiary.slice(-30), komunikat: S.komunikat, blad: S.blad,
+    drogi: { tryb: S.drogi, ...liczbyBudowyDrog(BD) },
     wzrost: { tryb: S.wzrost, predkosc: S.predkosc, ...(wzrostW() ? liczbyWzrostu(wzrostW()) : {}), drukowBudynkow: budynki ? budynki.liczbaDrukow() : 0, obraz: drk.stats(), cpuMs: +(S.wzrostMs || 0).toFixed(3) },
     pipelineSync: S.pipelineSync, pipelineSyncNazwy: S.pipelineSyncNazwy.slice(), pominiete: S.pominiete, uwagi: S.uwagi.slice(), bledy: S.bledy.slice(),
     okno: { szer: innerWidth, wys: innerHeight, dpr },
@@ -1839,6 +2241,8 @@ async function main() {
   });
   hak.wnetrze = { renderer, scena, kam, k3, niebo, teren: TM, dalekiGrunt, grunt, budynki, nakl, cyt, mat, UG, bloom, scenePass, drk, get miasto() { return miasto; } };
   Object.defineProperty(hak, 'miasto', { get: () => miasto });
+  // AGENT: pasek budowy (`budowa-miasta/ui/`) — kompas i skala: kierunek świata u góry ekranu [rad] i px ekranu na metr w środku widoku.
+  hak.kompas = () => ({ kurs: widok.kurs, skala: skalaW(widok.x, widok.y) });
   // START Z ORBITY: kontekst strony dla przebiegu (kamera, teren, lądowanie, pora, las, narzędzia) — „Ląduj tutaj” aktywne
   if (ORB) zOrbity(() => {
     Object.assign(ctxOrb, {
@@ -1851,7 +2255,23 @@ async function main() {
       przygotujLas: () => { if (L) { oknoLasu(true); S.cienKlatki = Math.max(S.cienKlatki, 2); } },
       narzedzie: (n, o = {}) => ustawNarzedzie(n, o), narzedzieTeraz: () => S.narzedzie, pokazStan,
       miasto: () => miasto, typStrefy: (b) => strefaMiasta(miasto, b.strefa)?.strefa?.typ ?? null,
-      cienKlatki: (n) => { S.cienKlatki = Math.max(S.cienKlatki, n); }, syncPipeline: () => S.pipelineSync
+      cienKlatki: (n) => { S.cienKlatki = Math.max(S.cienKlatki, n); }, syncPipeline: () => S.pipelineSync,
+      // model cytadeli (statek) i jego silniki; kamera ujęć lądowania — poza wprost (mgła, cień i budynki wokół celu)
+      model: CM, ham: HAM, atm: ATM,
+      /** Fala uderzeniowa w poście: środek, promień, szerokość [m], siła [px przy 2560]; null — bez fali. */
+      fala: (f, c) => { if (!FALA) return; if (f) FALA.ustaw(renderer, k3.kam, c.x, c.y, f.r, f.szer, f.sila); else FALA.wylacz(); },
+      kameraWprost: (pos, cel, fov, mgla = null) => {
+        const dx = cel[0] - pos[0], dy = cel[1] - pos[1], dz = cel[2] - pos[2], d = Math.hypot(dx, dy, dz);
+        widok.x = cel[0]; widok.y = cel[1]; widok.kurs = Math.atan2(dy, dx);
+        k3.st.d = Math.max(400, d); k3.st.el = 30; k3.st.fov = fov;
+        ustawKamere3D();
+        const K = k3.kam;
+        K.position.set(pos[0], pos[1], pos[2]); K.up.set(0, 0, 1); K.lookAt(cel[0], cel[1], cel[2]);
+        // wysoko (wejście w atmosferę): mgła i zasięg rysowania od wysokości kamery
+        if (mgla) { niebo.U.uMglaOd.value = mgla[0]; niebo.U.uMglaDo.value = mgla[1]; }
+        K.fov = fov; K.near = Math.max(0.5, Math.min(pos[2] * 0.3, d * 0.2, 40)); K.far = mgla ? mgla[1] * 1.05 : k3.st.far;
+        K.updateProjectionMatrix(); K.updateMatrixWorld();
+      }
     });
     hak.planeta = ORB.api;
     ORB.miastoGotowe();
@@ -1859,7 +2279,18 @@ async function main() {
   S.rozgrzewkaMiasta = false;
   // przyciski „Orbita” (start z orbity) i „Start: z orbity / od razu (dawne)”
   {
-    const bo = $('w-orbita'), bs = $('w-start');
+    const bo = $('w-orbita'), bs = $('w-start'), bc = $('w-cytadela-model');
+    if (bc) {
+      bc.style.display = START_ORBITA ? '' : 'none';
+      bc.textContent = `Cytadela: ${CM ? 'model' : 'dawna bryła'}`;
+      bc.classList.toggle('wl', !!CM);
+      bc.addEventListener('click', (e) => {
+        e.currentTarget.blur();
+        const a = new URL(location.href);
+        if (CYT_MODEL) a.searchParams.set('cytadela', 'dawna'); else a.searchParams.delete('cytadela');
+        location.assign(a.toString());
+      });
+    }
     if (bo) { bo.style.display = ORB ? '' : 'none'; bo.addEventListener('click', (e) => { e.currentTarget.blur(); if (zOrbity((o) => o.naOrbite(), 'odlot na orbitę') === undefined) bo.style.display = 'none'; }); }
     if (bs) {
       bs.textContent = `Start: ${START_ORBITA ? 'z orbity' : 'od razu (dawne)'}`;
@@ -1902,6 +2333,40 @@ async function main() {
         kurtyna(LAS_ON ? 'Las i wypełnienia: bez (dawne)…' : 'Las i wypełnienia: tak…');
         $('kurtyna').classList.remove('gotowe');
         location.assign(a.toString());
+      });
+    }
+    // PRZYCISK „Drzewa: z kartek / dawne” (`?drzewa=dawne`): przeładowanie z tym samym miastem i widokiem (jak „Las”);
+    // bez lasu — ukryty
+    const bd = $('w-drzewa');
+    if (bd) {
+      bd.style.display = LAS_ON ? '' : 'none';
+      bd.textContent = `Drzewa: ${DRZEWA_KARTKI ? 'z kartek' : 'dawne'}`;
+      bd.classList.toggle('wl', DRZEWA_KARTKI);
+      bd.addEventListener('click', (e) => {
+        e.currentTarget.blur();
+        try {
+          sessionStorage.setItem(KLUCZ_PRZENIES, JSON.stringify({ miasto: zapiszMiasto(miasto), widok: { x: widok.x, y: widok.y, zoom: widok.zoom, kurs: widok.kurs, pora: S.pora, kamera: trybKamery, el: k3.st.el, d: k3.st.d } }));
+        } catch (er) { uwaga(`drzewa: zapis miasta do przeładowania — ${er?.message || er}`); }
+        const a = new URL(location.href);
+        if (DRZEWA_KARTKI) a.searchParams.set('drzewa', 'dawne'); else a.searchParams.delete('drzewa');
+        kurtyna(DRZEWA_KARTKI ? 'Drzewa: dawne…' : 'Drzewa: z kartek…');
+        $('kurtyna').classList.remove('gotowe');
+        location.assign(a.toString());
+      });
+    }
+    // PRZYCISK „Korony: różnokolorowe / zielone” — barwy koron drzew z kartek i lasu z daleka na gruncie (uniformy, bez
+    // przeładowania); tylko przy drzewach z kartek
+    const bb = $('w-barwy');
+    if (bb) {
+      bb.style.display = DRZEWA_KARTKI && L?.kartki ? '' : 'none';
+      const pokazBarwy = (v) => { bb.textContent = `Korony: ${v ? 'różnokolorowe' : 'zielone'}`; bb.classList.toggle('wl', v); };
+      pokazBarwy(true);
+      bb.addEventListener('click', (e) => {
+        e.currentTarget.blur();
+        if (!L?.kartki) return;
+        const v = !(L.kartki.U.uBarwy.value > 0.5);
+        hak.barwyKoron(v);
+        pokazBarwy(v);
       });
     }
     // miasto i widok sprzed przeładowania (przycisk wyżej)

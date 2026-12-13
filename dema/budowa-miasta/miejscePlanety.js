@@ -168,14 +168,22 @@ export function kandydaciMiejsc(drainage, { ocenMiejsce = null, K = MIEJSCE.kand
 
 /**
  * POKRYCIE RGBA8 dla materiału gruntu z warstwy `cover` mapy (bok `n`): R — woda, G — las (zarośla 0,45), B — torfowisko
- * i łąka (0,55), A — piasek. Filtr liniowy daje miękkie udziały na granicach klas.
+ * i łąka (0,55), A — piasek. Z normalnymi XY pakujemy od razu wariant materiału gruntu
+ * (woda ma odległość w alfie albedo) — R gęstość trawy, G las, BA normalna.
  */
-export function pakujPokrycie(cover, n) {
+export function pakujPokrycie(cover, n, normalXY = null) {
   const out = new Uint8Array(n * n * 4);
   for (let i = 0; i < n * n; i++) {
     const c = cover[i], o = i * 4;
-    out[o] = c === POKRYCIE.WODA ? 255 : 0;
     out[o + 1] = c === POKRYCIE.LAS ? 255 : (c === POKRYCIE.ZAROSLA ? 115 : 0);
+    if (normalXY) {
+      out[o] = c === POKRYCIE.LAKA ? 255 : c === POKRYCIE.ZAROSLA ? 207 :
+        c === POKRYCIE.TORF ? 165 : c === POKRYCIE.LAS ? 83 : 0;
+      out[o + 2] = normalXY[i * 2];
+      out[o + 3] = normalXY[i * 2 + 1];
+      continue;
+    }
+    out[o] = c === POKRYCIE.WODA ? 255 : 0;
     out[o + 2] = c === POKRYCIE.TORF ? 255 : (c === POKRYCIE.LAKA ? 140 : 0);
     out[o + 3] = c === POKRYCIE.PIASEK ? 255 : 0;
   }

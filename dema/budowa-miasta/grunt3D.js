@@ -91,6 +91,7 @@ export function utworzGrunt({ material }) {
 
   return {
     grupa, ustawDrogi, ustawStrefe, przebuduj, siatki,
+    get rewizja() { return liczby.przebudowy; },
     stats: () => ({ ...liczby, siatki: siatki.size, strefy: strefy.size })
   };
 }

@@ -16,6 +16,9 @@ paths:
   - "src/3d/planetGen/planetGenC*.js"
   - "dema/planeta-zblizenie.html"
   - "dema/planeta-zblizenie.js"
+  - "dema/planeta-seamless.html"
+  - "dema/planeta-seamless/**"
+  - "tests/planetaSeamless.test.mjs"
   - "dema/mapa-terenu.html"
   - "dema/mapa-terenu.js"
   - "dema/mapa-terenu.worker.js"
@@ -36,6 +39,26 @@ paths:
 > `src/3d/planetGen/`). Opis, decyzje użytkownika, pomiary i błędy po drodze: `docs/OPIS-generator-planet.md` § 10.
 > Cel użytkownika: statki na orbicie ostrzeliwują miasto na planecie, potem desant i mini-RTS — na SAMEJ planecie,
 > ostrej w obu widokach („PLANETA, nie dwuklik na planetę”); osobny panel mapy terenu jest podglądem.
+
+## Ciągły lot z orbity do gruntu (`dema/planeta-seamless.html`, osobny prototyp)
+
+- `lot.js` wypieka raz terrańską planetę 21. Z `baked.drainage` bierze wysokość, temperaturę, wilgotność i graf
+  odpływu 2048 × 1024. Kamera przez cały lot porusza się nad tą samą sferą. Wybór miejsca zmienia współrzędne.
+  Demo działa niezależnie od budowy miasta i okien mapy. Rysuje na rendererze Core3D, po `compileAsyncNaCelu`.
+- `pole.js` i `planeta.js` liczą ten sam grunt w metrach. CPU prowadzi kamerę, TSL odkształca dysk z pierścieni
+  o odstępach rosnących logarytmicznie aż za horyzont. Baza styczna w punkcie pod kamerą, fazy oktaw
+  szumu 3D z pozycji w double, na GPU tylko przesunięcia względem tej bazy. Zmiany kształtu grzbietów,
+  szerokości rzek i profilu brzegów utrzymuj zgodne w obu próbnikach. Rzeki biegną do odbiorcy spływu.
+- `chmury.js` wyznacza odcinek promienia w sferycznej warstwie w kilometrach. W obu materiałach
+  (niebo i grunt) ten sam marsz kończy się najpóźniej na powierzchni. Odległości próbek są niezależne od
+  długości odcinka do gruntu, żeby na sylwetkach gór nie przeskakiwało pole gęstości. Światło wewnątrz
+  chmur oraz cień na terenie próbkują to samo pole w kierunku słońca. Z orbity struktury poniżej rozmiaru
+  piksela przechodzą w średnie pokrycie frontów. Wysokie pierzaste mają osobną cienką powłokę.
+- Rodzaj pogody w trybie zmiennym pochodzi z `cloudRegime`. Wybór ręczny przełącza uniformy `POGODA`
+  i zachowuje materiał. F prowadzi kamerę na pułap chmur, V zmienia rodzaj, C włącza lub wyłącza warstwy
+  wraz z ich cieniem. Weryfikacja przez `node --test tests/planetaSeamless.test.mjs` i w przeglądarce przez
+  `window.__seamless` (`ready`, `view(wysokośćM, indeksMiejsca)`, `frames(n)`, `stats()`). Kółko lub suwak
+  zmienia wysokość, spacja włącza lub zatrzymuje lot, H ukrywa panel, L zmienia światło.
 
 ## Planeta z bliska (demo `dema/planeta-zblizenie.html`, niewpięte)
 
@@ -310,6 +333,8 @@ paths:
   (`TERRAIN_COVER`: woda, piasek, łąka, zarośla, las, torfowisko — także pod rozgrywkę), `river` (oś [m]), `sea`.
   Biomy: `TERRAIN_MAP_BIOMES` (dziś `tajga`). Opcje ze złącza z planetą: `flowAngle` (kierunek spływu rzeki; układ
   mapy: x — wschód, y — południe), `vegTint` (mnożniki barw całej palety roślinności).
+  Opcja `normalneTerenu: true` dla budowy miasta oddaje albedo bez wypalonego światłocienia i dodatkowe
+  `normalXY` (RG8, 128 + 127 × składowa, +Y na północ). Zachowuje układ wierszy rastra, wysokości i pokrycie.
 - ZŁĄCZE Z PLANETĄ (`planetGenPlace.js`, czysty JS): `describePlace(baked, kierunek)` czyta dane miejsca, które
   wypiek zostawił na CPU (`baked.drainage`: drzewo rzek, odległość od morza, `heightM` Int16 [m], `temp` / `moist`
   Uint8 — kodowanie `PLACE_T` / `PLACE_M`, ten sam klimat co barwy planety), i zwraca gotowe opcje

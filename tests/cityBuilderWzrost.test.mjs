@@ -8,7 +8,8 @@ import assert from 'node:assert/strict';
 import { utworzMiasto, wykonaj, zapiszMiasto, wczytajMiasto, strefaMiasta, ramkaStrefy } from '../src/game/cityBuilder/miastoBudowy.js';
 import {
   WZROST, utworzWzrost, zastosujZmiany, krok, przewin, budynkiPoziomu, stanBudynku, drukBudynku, strefaGotowa, liczbyWzrostu,
-  zapiszWzrost, wczytajWzrost, pozycjaDrukarki, dokDrukarki, czasDruku, poprzedniaStrefa, suwnicaDrukarki
+  zapiszWzrost, wczytajWzrost, pozycjaDrukarki, dokDrukarki, czasDruku, poprzedniaStrefa, suwnicaDrukarki,
+  rusztowaniaWzrostu, wysokoscRusztowania
 } from '../src/game/cityBuilder/wzrostBudowy.js';
 import { POZIOM_KLASY, ZABUDOWA_DOMYSLNA } from '../src/game/cityBuilder/katalogBudowy.js';
 
@@ -237,6 +238,54 @@ test('grupy przejścia: druk nowego budynku dopiero po rozbiórce starych, na kt
   }
   assert.ok(maksAktywnych >= 1 && maksAktywnych <= WZROST.rownolegle, `aktywne grupy ${maksAktywnych}`);
   assert.equal(W.strefy[k].poziom, 2);
+});
+
+test('ulepszenie pod rusztowaniem: stare znikają dopiero zakryte, bez rozbiórki drukarkami; druk nowego pod osłoną; osłona opada', () => {
+  const { m, k } = miastoZeStrefa('ulica');
+  const W = wzrostZeStrefa(m, k), opcje = { uklad: ukladDla(m) };
+  assert.equal(W.oslona, true);
+  const ev0 = doWarunku(W, () => !!W.strefy[k].przejscie, opcje);
+  let osl = ev0.filter((e) => e.typ === 'oslona').length, odsl = 0, zeszlo = 0, drukPodOslona = 0;
+  for (let n = 0; n < 4000 && W.strefy[k].przejscie; n++) {
+    const ev = [];
+    przewin(W, 0.2, ev, opcje);
+    const Z = W.strefy[k];
+    // w grupie z rusztowaniem drukarki nie rozbierają (st 4 / 5 nie występuje)
+    assert.ok(Z.e.every((q) => q.st !== 4 && q.st !== 5), 'bez rozbiórki drukarkami');
+    osl += ev.filter((e) => e.typ === 'oslona').length; odsl += ev.filter((e) => e.typ === 'odslona').length;
+    zeszlo += ev.filter((e) => e.typ === 'rusztowanie').length;
+    if (!Z.przejscie) break;
+    const r = rusztowaniaWzrostu(W);
+    for (const G of Z.przejscie.grupy) {
+      if (G.st !== 1 || !G.os) continue;
+      // stary znika, gdy osłona już go zakryła
+      const hStarych = Math.max(...G.stare.map((n) => Z.e[n].g[5]));
+      if (!G.os.zakryte) assert.ok(G.stare.every((n) => Z.e[n].st === 2), 'stare stoją, póki osłona rośnie');
+      else if (G.os.tL === null) assert.ok(Math.min(G.os.hc, (W.czas - G.os.tR) * WZROST.rusztowanie.wznos) >= hStarych, 'osłona nad starymi, gdy znikają');
+    }
+    // linia druku nowego zawsze pod szczytem jego osłony
+    for (const q of r) if (q.v > 0 && q.t0 > -1e3 && q.tL < 0) { const linia = Math.min(q.hN, (W.czas - q.t0) * q.v); assert.ok(wysokoscRusztowania(q, W.czas) >= linia + WZROST.rusztowanie.nad - 1e-6); drukPodOslona++; }
+  }
+  assert.equal(W.strefy[k].poziom, 2);
+  assert.ok(osl >= 1 && osl === odsl && odsl === zeszlo, `osłony ${osl}, odsłony ${odsl}, zejścia ${zeszlo}`);
+  assert.ok(drukPodOslona > 0, 'druk pod osłoną');
+  assert.equal(rusztowaniaWzrostu(W).length, 0, 'po przejściu bez rusztowań');
+});
+
+test('ulepszenie „rozbiórka (dawne)”: `oslona = false` — drukarki rozbierają stare jak przed rusztowaniem', () => {
+  const { m, k } = miastoZeStrefa('ulica');
+  const W = wzrostZeStrefa(m, k), opcje = { uklad: ukladDla(m) };
+  W.oslona = false;
+  const ev = doWarunku(W, () => W.strefy[k].poziom === 2 && strefaGotowa(W, k), opcje, 3000);
+  assert.ok(!ev.some((e) => e.typ === 'oslona'));
+  assert.ok(ev.filter((e) => e.typ === 'start').length > 0);
+  // rozbiórka linią w dół: w zapisie brak `os`, a przy przejściu były stany 5 (sprawdzamy od nowa krokami)
+  const { m: m2, k: k2 } = miastoZeStrefa('ulica');
+  const W2 = wzrostZeStrefa(m2, k2); W2.oslona = false;
+  doWarunku(W2, () => !!W2.strefy[k2].przejscie, { uklad: ukladDla(m2) });
+  let rozb = false;
+  for (let n = 0; n < 2000 && W2.strefy[k2].przejscie && !rozb; n++) { przewin(W2, 0.5, [], { uklad: ukladDla(m2) }); rozb = W2.strefy[k2].e.some((q) => q.st === 5); }
+  assert.ok(rozb, 'drukarki rozbierają');
 });
 
 test('przemysł: małe fabryki ustępują razem pod hutę (grupa z kilkoma starymi i jednym nowym)', () => {

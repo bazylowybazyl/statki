@@ -17,6 +17,7 @@ import {
   cameraViewMatrix, normalViewGeometry, normalize, texture, uniform, vec2, vec3, vec4
 } from 'three/tsl';
 import { utworzWode } from './woda3D.js';
+import { utworzTrawe } from './trawa3D.js';
 
 /** Nastawy obrazu terenu. */
 export const TEREN_MIEJSCA = Object.freeze({
@@ -86,25 +87,34 @@ export function utworzTerenMiejsca({ material, UG, rodzaje, niebo }) {
   const LP = UG?.pokrycie || null;
 
   // współrzędne mapy z zaburzeniem — węzły tekstur budowane RAZ (podmiana `.value` w `ustawMape`)
-  const xy0 = positionWorld.xy;
-  const zab = vec2(szum(xy0.mul(T.zaburzenieSkala)), szum(xy0.mul(T.zaburzenieSkala).add(vec2(17.3, 4.1)))).sub(0.5).mul(U.uRama.w.mul(T.zaburzenie));
-  const pw = xy0.add(zab);
-  const uvM = vec2(pw.x.sub(U.uRama.x), U.uRama.y.sub(pw.y)).mul(U.uRama.z);
+  const uvMapy = xy => {
+    const zab = vec2(szum(xy.mul(T.zaburzenieSkala)), szum(xy.mul(T.zaburzenieSkala).add(vec2(17.3, 4.1)))).sub(0.5).mul(U.uRama.w.mul(T.zaburzenie));
+    const pw = xy.add(zab);
+    return vec2(pw.x.sub(U.uRama.x), U.uRama.y.sub(pw.y)).mul(U.uRama.z);
+  };
+  const promien = xy => {
+    const d = length(xy.sub(U.uSpal.xy)).div(U.uSpal.z.max(1.0));
+    const n = szum(xy.mul(0.018)).mul(0.6).add(szum(xy.mul(0.11)).mul(0.4)).sub(0.5);
+    return d.add(n.mul(0.22));
+  };
+  const wypalenie = r => smoothstep(0.98, 1.16, r).oneMinus().mul(U.uSpalenie);
+  const uvM = uvMapy(positionWorld.xy);
   const nA = texture(texA, uvM), nP = texture(texP, uvM);
   const woda = utworzWode({ niebo, albedo: nA, teksel: U.uRama.w, szum });
+  const trawa = utworzTrawe({ U, niebo, uvMapy, wypalenie: xy => wypalenie(promien(xy)), nA, nP });
+  const rodzaj = k => step(0.5, abs(P.x.sub(rodzaje.indexOf(k)))).oneMinus();
+  const miejska = rodzaj('trawnik').add(rodzaj('zielen')).add(rodzaj('park'));
+  const darn = trawa.darn(positionWorld.xy, nA.rgb, nP.r, miejska.mul(U.uTeren));
 
   const teren = Fn(() => {
     // pochodne i próbki na początku (przed jakimkolwiek wyborem zależnym od piksela)
     const xy = positionWorld.xy.toVar();
     const fw = vec2(0).toVar(); fw.assign(fwidth(xy));
     const ww = max(fw.x, fw.y).toVar();
-    const alb = vec3(0).toVar(); alb.assign(nA.rgb);
+    const alb = vec3(0).toVar(); alb.assign(darn.kolor);
     const pk = nP.toVar();
     const uv = uvM.toVar();
-    const n1 = szum(xy.mul(0.043)).toVar(), n2 = szum(xy.mul(0.31)).toVar(), n3 = szum(xy.mul(1.7)).toVar();
-    const blisko = float(1).sub(smoothstep(0.25, 1.2, ww));
-    // trawa i kępy (gasną z odległością — bez migotania)
-    const trawa = n2.mul(0.16).add(0.92).mul(n3.sub(0.5).mul(0.24).mul(blisko).add(1.0));
+    const n1 = szum(xy.mul(0.043)).toVar();
     // maski klas wyostrzone szumem (filtr liniowy daje miękkie przejścia o szerokości teksela)
     const las = smoothstep(0.33, 0.66, pk.y.add(n1.sub(0.5).mul(0.32))).toVar();
     // korony z daleka (las mapy poza mapą lasu strony): kopuły 7 m na mijankę, światło od słońca, gasną poniżej piksela
@@ -115,7 +125,7 @@ export function utworzTerenMiejsca({ material, UG, rodzaje, niebo }) {
     const sw = clamp(dot(f, U.uSlonce).mul(1.6).add(0.78), 0.35, 1.25).mul(kop.mul(0.35).add(0.65));
     const kontrast = float(1).sub(smoothstep(1.1, 2.5, ww));
     const korony = mix(float(0.86), sw, kontrast).mul(n1.mul(0.25).add(0.87));
-    const kol = alb.mul(mix(trawa, korony, las)).toVar();
+    const kol = alb.mul(mix(float(1), korony, las)).toVar();
     kol.assign(woda.dno(kol));
     // poza mapą: średnia barwa lądu z plamami
     const brzeg = smoothstep(0.0, 0.03, uv.x).mul(smoothstep(0.0, 0.03, float(1).sub(uv.x))).mul(smoothstep(0.0, 0.03, uv.y)).mul(smoothstep(0.0, 0.03, float(1).sub(uv.y)));
@@ -139,15 +149,13 @@ export function utworzTerenMiejsca({ material, UG, rodzaje, niebo }) {
   // obraz materiału i terenu liczone na początku, w zmiennych przypisanych w miejscu
   // spalony krąg: zwęglony środek, osmalony pas, jaśniejszy brzeg popiołu (poszarpany szumem); tylko rodzaj `teren`
   const xyS = positionWorld.xy;
-  const dS = length(xyS.sub(U.uSpal.xy)).div(U.uSpal.z.max(1.0));
-  const nS = szum(xyS.mul(0.018)).mul(0.6).add(szum(xyS.mul(0.11)).mul(0.4)).sub(0.5);
-  const dSn = dS.add(nS.mul(0.22));
+  const dSn = promien(xyS);
   const zweglony = float(1).sub(smoothstep(0.45, 0.8, dSn));
   const brzegS = smoothstep(0.72, 0.92, dSn).mul(float(1).sub(smoothstep(0.95, 1.12, dSn)));
   const barwaSpal = mix(mix(vec3(0.055, 0.042, 0.03), vec3(0.018, 0.016, 0.015), zweglony), vec3(0.15, 0.135, 0.11), brzegS.mul(0.75));
-  const maskaSpal = float(1).sub(smoothstep(0.98, 1.16, dSn)).mul(U.uSpalenie).mul(jestTeren).mul(U.uTeren);
+  const maskaSpal = wypalenie(dSn).mul(jestTeren).mul(U.uTeren);
   material.colorNode = Fn(() => {
-    const s = vec3(0).toVar(); s.assign(stary);
+    const s = vec3(0).toVar(); s.assign(stary.mul(darn.trawnik));
     const t = vec3(0).toVar(); t.assign(teren);
     const k = vec3(0).toVar(); k.assign(mix(s, t, maska.mul(U.uTeren)));
     return mix(k, barwaSpal.mul(szum(xyS.mul(0.6)).mul(0.3).add(0.85)), maskaSpal);
@@ -158,7 +166,7 @@ export function utworzTerenMiejsca({ material, UG, rodzaje, niebo }) {
   const wodaR = woda.tafla.z.mul(lasStrony.oneMinus());
   const szorstkosc = woda.tafla.w.mul(0.53).add(T.szorstkoscWody);
   if (staryR) material.roughnessNode = mix(staryR, szorstkosc, wodaR.mul(udzial));
-  woda.oswietl(material, rzeka);
+  woda.oswietl(material, rzeka, udzial.mul(nP.r).mul(0.94));
   // Nachylenie XY w BA pokrycia (normalneTerenu w workerze). Drogi i chodniki zachowują własne normalne.
   const relief = nP.zw.mul(255).sub(128).div(127).mul(0.69);
   const nachylenie = mix(relief, woda.tafla.xy, wodaR);
@@ -167,9 +175,9 @@ export function utworzTerenMiejsca({ material, UG, rodzaje, niebo }) {
 
   const st = { mapy: 0, n: 0, cellM: 0, L: 0 };
   return {
-    U,
+    U, trawa,
     /**
-     * Mapa miejsca: { albedo (RGB sRGB, A odległość od lądu, wiersz 0 = północ), pokrycie (RGBA8 — woda, las, normalna XY), n, cellM, x0, yG
+     * Mapa miejsca: { albedo (RGB sRGB, A odległość od lądu, wiersz 0 = północ), pokrycie (RGBA8 — trawa, las, normalna XY), n, cellM, x0, yG
      * (krawędzie mapy w metrach miasta), srednia [r, g, b] (liniowo) }. Ta sama tekstura przy tym samym rozmiarze —
      * podmiana danych; inny rozmiar — nowe obiekty tekstur w tych samych węzłach (bez nowego pipeline'u).
      */

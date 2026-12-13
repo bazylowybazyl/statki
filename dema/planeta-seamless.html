@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Planeta 21 · HULLFALL</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./planeta-seamless/styl.css">
+</head>
+<body>
+  <canvas aria-label="Planeta 21. Przeciągaj, żeby zmienić miejsce. Kółko zmienia wysokość."></canvas>
+  <main hidden>
+    <header>
+      <div id="mark">
+        <svg viewBox="0 0 46 46" width="46" height="46" aria-hidden="true">
+          <circle cx="23" cy="23" r="15"/><path d="M8 25Q24 16 38 20M11 32Q28 21 38 24"/>
+          <ellipse cx="23" cy="23" rx="23" ry="6" transform="rotate(-36 23 23)"/><circle cx="40" cy="8" r="2.5" fill="currentColor"/>
+        </svg>
+        <div><small>HULLFALL</small><strong>Planeta 21</strong></div>
+      </div>
+      <nav class="glass" aria-label="Miejsca">
+        <button data-site="0"><svg viewBox="0 0 24 24"><path d="m2 19 9-15 5 9 2-3 5 9ZM7 11l3 2 3-3 2 1"/></svg>Góry</button>
+        <button data-site="1"><svg viewBox="0 0 24 24"><path d="M3 5h10c9 0 9 7 0 7H9c-9 0-9 7 0 7h12M6 8h7M12 16h6"/></svg>Rzeka</button>
+        <button data-site="2"><svg viewBox="0 0 24 24"><path d="M2 14q3 3 6 0t6 0t7 0M2 19q3 3 6 0t6 0t7 0M6 10a6 6 0 0 1 12 0"/></svg>Wybrzeże</button>
+      </nav>
+      <div class="tools glass">
+        <button id="cloud" title="Chmury (C)" aria-pressed="true" aria-label="Chmury"><svg viewBox="0 0 24 24"><path d="M7 18a5 5 0 1 1-1-10 6 6 0 0 1 11 2 4 4 0 1 1 1 8Z"/></svg></button>
+        <select id="pogoda" title="Rodzaj chmur (V)" aria-label="Rodzaj chmur"></select>
+        <button id="light" title="Zmień porę dnia (L)" aria-label="Zmień porę dnia"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/></svg></button>
+        <button id="hide" title="Ukryj panel (H)" aria-label="Ukryj panel"><svg viewBox="0 0 24 24"><path d="M8 4H4v4m12-4h4v4M8 20H4v-4m12 4h4v-4"/></svg></button>
+      </div>
+    </header>
+    <div id="cel" aria-hidden="true"></div>
+    <aside><small>Wysokość nad terenem</small><div id="alt"></div><div id="teren"></div><div id="geo"></div></aside>
+    <footer>
+      <div id="panel" class="glass">
+        <button id="lot"></button>
+        <div id="zoom">
+          <input type="range" min="0" max="1000" value="0" step="1" aria-label="Zbliżenie">
+          <div id="skala">
+            <button data-level="0">Orbita</button><button data-level="1">Region</button>
+            <button data-level="4" title="Lot wśród chmur (F)">Chmury</button>
+            <button data-level="2">Niski lot</button><button data-level="3">Grunt</button>
+          </div>
+        </div>
+      </div>
+      <div id="help"><b>Kółko</b> zbliżenie <i></i> <b>LPM / WASD</b> ruch <i></i> <b>PPM</b> rozglądanie <i></i> <b>Klik</b> wybór miejsca <i></i> <b>H</b> panel</div>
+    </footer>
+  </main>
+  <button id="back" class="glass" hidden>Pokaż panel</button>
+  <div id="start"><small>HULLFALL &nbsp; / &nbsp; PLANETA 21</small><p>Inicjalizacja WebGPU…</p></div>
+  <script type="module" src="./planeta-seamless/lot.js"></script>
+</body>
+</html>

@@ -2,8 +2,11 @@
 // decyzja użytkownika: „no tak drukarki z cytadeli. one beda drukowac”). Nowa strefa zaczyna od placów budowy i zabudowuje
 // się do POZIOMU 1 działka po działce; klasa drogi to SUFIT. Gotowa strefa DOJRZEWA (`dojrzewanie`) i przechodzi na poziom
 // wyżej: układ poziomu + 1 (`opcje.uklad` kroku) dzieli się na GRUPY PRZEJŚCIA — nowy budynek i stare, na które zachodzi
-// (kilka małych ustępuje razem pod jeden duży, np. małe fabryki pod hutę); grupa: drukarki ROZBIERAJĄ stare (linia druku
-// w dół, szybciej niż druk), potem na pustej działce plac i DRUK nowego. Najwyżej `rownolegle` grup strefy naraz (przejście
+// (kilka małych ustępuje razem pod jeden duży, np. małe fabryki pod hutę); grupa ulepszenia owija się RUSZTOWANIEM
+// (`rusztowanie`, decyzja użytkownika 2026-12-11: „zasłania się je placem budowy i rośnie inaczej”): osłona wznosi się
+// nad stare, zakryte znikają w środku, drukarki drukują nowe pod osłoną (osłona rośnie z linią druku), gotowe — osłona
+// opada; `W.oslona === false` (przycisk „Ulepszenie: rozbiórka (dawne)”) — drukarki ROZBIERAJĄ stare (linia druku w dół,
+// szybciej niż druk), potem na pustej działce plac i DRUK nowego. Najwyżej `rownolegle` grup strefy naraz (przejście
 // rozłożone w czasie), drukarki biorą najpierw działki nowych stref i przebudów, potem ulepszenia. Budynek, który na
 // wyższym poziomie stoi w tym samym miejscu (ten sam klocek i obrót), zostaje. PRZEBUDOWA DROGI (nowy klucz strefy —
 // zmiana klasy, kształtu): nowa strefa przejmuje stojące budynki poprzedniej tego samego typu (`poprzedniaStrefa` —
@@ -21,8 +24,9 @@
 // i druk to funkcje czasu — obraz liczy je z tych samych danych (`pozycjaDrukarki`, `suwnicaDrukarki`, `drukBudynku`).
 //
 // Stan (`W`, JSON — w zapisie miasta `stan.wzrost`): { wersja, czas, tick, nr, ziarno, cytadela, strefy: { klucz → strefa },
-// drukarki, pamiec }. Strefa: { klucz, nr, typ, poziom, sufit, e: [wpis], kol: [indeksy wpisów w kolejności], druk: { i →
-// zadanie }, przejscie: null | { cel, typ: 'ulepszenie' | 'przebudowa', t, grupy: [{ stare, nowe, st }], kol }, dojrzewa }.
+// drukarki, pamiec, oslona }. Strefa: { klucz, nr, typ, poziom, sufit, e: [wpis], kol: [indeksy wpisów w kolejności], druk: { i →
+// zadanie }, przejscie: null | { cel, typ: 'ulepszenie' | 'przebudowa', t, grupy: [{ stare, nowe, st, os? }], kol }, dojrzewa }.
+// Rusztowanie grupy `os`: { tR (start), hc (wysokość zakrycia), tZ (zakryte), zakryte, tL (opada od; null) }.
 // Wpis: { b (budynek strony: id, klocek, x, y, obrot, …), g: [x, y, obrot, dl, gl, h] (środek rzutu, rzut, wysokość), p
 // (poziom układu), st, stary? }; st: 0 czeka (plac) · 1 druk · 2 stoi · 3 planowany (grupa jeszcze nie wolna) · 4 do
 // rozbiórki · 5 rozbiórka · 6 rozebrany. Zadanie: { kier: +1 druk | −1 rozbiórka, p0, tp, tempo, dr: [drukarki], n, plan }.
@@ -45,6 +49,11 @@ export const WZROST = Object.freeze({
   // dojrzewanie gotowej strefy przed przejściem na poziom wyżej [s] (± rozrzut z ziarna) i grupy przejścia strefy naraz
   dojrzewanie: Object.freeze({ s: 40, rozrzut: 0.3 }),
   rownolegle: 2,
+  // RUSZTOWANIE ulepszenia (decyzja użytkownika 2026-12-11: „w klasycznych grach zasłania się je placem budowy i rośnie
+  // inaczej”): grupa przejścia owija się rusztowaniem — rzut budynku + `zapas` m z boków, wznosi się `wznos` m/s (co
+  // najmniej `minWznos` s) do najwyższego starego + `nad`; zakryte stare znikają w środku, nowe drukują się pod osłoną,
+  // a osłona nowego trzyma się `nad` m nad linią druku; gotowe — rusztowanie opada w `opadanie` s
+  rusztowanie: Object.freeze({ zapas: 1.2, nad: 1.5, wznos: 6, minWznos: 2.5, opadanie: 3 }),
   // doki drukarek: platformy przy pierścieniu wieży cytadeli (profil `cytadela3D.js`: pierścień 144–150 m nad gruntem,
   // promień 60 m) — postój na promieniu `r`, wysokość `z`
   dok: Object.freeze({ r: 70, z: 147 }),
@@ -67,14 +76,18 @@ const kopia = (o) => JSON.parse(JSON.stringify(o));
 const stoi = (s) => s === 2 || s === 4 || s === 5;
 
 /** Nowy stan wzrostu: drukarki w dokach cytadeli, bez stref. */
-export function utworzWzrost({ cytadela = { x: 0, y: 0 }, ziarno = 0, drukarki = WZROST.drukarki } = {}) {
-  const W = { wersja: WZROST.wersja, czas: 0, tick: 0, nr: 0, ziarno: ziarno | 0, cytadela: { x: cytadela.x || 0, y: cytadela.y || 0 }, strefy: {}, drukarki: [], pamiec: {} };
+export function utworzWzrost({ cytadela = { x: 0, y: 0 }, ziarno = 0, drukarki = WZROST.drukarki, doki = null } = {}) {
+  const W = { wersja: WZROST.wersja, czas: 0, tick: 0, nr: 0, ziarno: ziarno | 0, cytadela: { x: cytadela.x || 0, y: cytadela.y || 0 }, strefy: {}, drukarki: [], pamiec: {}, oslona: true };
+  // doki z modelu cytadeli (wyloty hangarów względem środka cytadeli [m]; strona budowy, model Iglica) — bez nich
+  // dawne platformy przy pierścieniu wieży (`WZROST.dok`); dawne zapisy nie mają tego pola
+  if (Array.isArray(doki) && doki.length) W.doki = doki.map((p) => [+p[0], +p[1], +p[2]]);
   for (let i = 0; i < drukarki; i++) W.drukarki.push({ id: i, stan: 'dok', cel: null, seg: null, poz: dokDrukarki(W, i, drukarki), tPoz: 0, slot: 0, tOrb: 0, skladDo: 0 });
   return W;
 }
 
 /** Miejsce drukarki `i` w doku (platforma przy pierścieniu wieży cytadeli). */
 export function dokDrukarki(W, i, n = W.drukarki.length || WZROST.drukarki) {
+  if (W.doki && W.doki.length) { const p = W.doki[i % W.doki.length]; return [W.cytadela.x + p[0], W.cytadela.y + p[1], p[2]]; }
   const a = (i / n) * 2 * Math.PI + Math.PI / n;
   return [W.cytadela.x + WZROST.dok.r * Math.cos(a), W.cytadela.y + WZROST.dok.r * Math.sin(a), WZROST.dok.z];
 }
@@ -390,7 +403,8 @@ function zwolnij(W, d, t) {
  * Krok symulacji o `dt` [s]: kroki logiki co `WZROST.krok`. `opcje.uklad(klucz, poziom)` → budynki układu poziomu (wejście
  * jak `zastosujZmiany`) — bez niej strefy nie dojrzewają. Zwraca zdarzenia dla obrazu: { typ, k, i }: 'start' (druk albo
  * rozbiórka ruszyła), 'tempo' (druga drukarka), 'koniec' (budynek stoi), 'rozebrany', 'plac' (nowe działki grupy wolne),
- * 'przejscie' (strefa zaczyna poziom wyżej — nowe wpisy), 'poziom' (przejście skończone), 'strefa' (pierwsza zabudowa gotowa).
+ * 'przejscie' (strefa zaczyna poziom wyżej — nowe wpisy), 'poziom' (przejście skończone), 'strefa' (pierwsza zabudowa gotowa),
+ * 'oslona' / 'odslona' / 'rusztowanie' (rusztowanie grupy wznosi się / opada / zeszło).
  */
 export function krok(W, dt, zdarzenia = [], opcje = {}) {
   if (!(dt > 0)) return zdarzenia;
@@ -444,7 +458,17 @@ function tickLogiki(W, T, ev, opcje) {
     if (P) {
       let aktywne = 0;
       for (const G of P.grupy) {
-        if (G.st === 1) {
+        if (G.st === 1 && G.os) {
+          // rusztowanie: zakryte — stare znikają w środku, nowe działki wolne; nowe gotowe — opada; opadło — grupa gotowa
+          const O = G.os;
+          if (!O.zakryte && T >= O.tZ - 1e-9) {
+            O.zakryte = true;
+            for (const i of G.stare) if (z.e[i].st !== 6) { z.e[i].st = 6; ev.push({ typ: 'rozebrany', k: z.klucz, i }); }
+            if (G.nowe.some((i) => z.e[i].st === 3)) { for (const i of G.nowe) if (z.e[i].st === 3) z.e[i].st = 0; ev.push({ typ: 'plac', k: z.klucz, i: -1 }); }
+          }
+          if (O.zakryte && O.tL === null && G.nowe.every((i) => z.e[i].st === 2)) { O.tL = T; ev.push({ typ: 'odslona', k: z.klucz, i: -1 }); }
+          if (O.tL !== null && T >= O.tL + WZROST.rusztowanie.opadanie - 1e-9) { G.st = 2; ev.push({ typ: 'rusztowanie', k: z.klucz, i: -1 }); }
+        } else if (G.st === 1) {
           if (G.nowe.some((i) => z.e[i].st === 3) && G.stare.every((i) => z.e[i].st === 6)) { for (const i of G.nowe) z.e[i].st = 0; ev.push({ typ: 'plac', k: z.klucz, i: -1 }); }
           if (G.stare.every((i) => z.e[i].st === 6) && G.nowe.every((i) => z.e[i].st === 2)) G.st = 2;
         }
@@ -454,7 +478,13 @@ function tickLogiki(W, T, ev, opcje) {
         if (aktywne >= WZROST.rownolegle) break;
         if (G.st !== 0) continue;
         G.st = 1; aktywne++;
-        for (const i of G.stare) if (z.e[i].st === 2) z.e[i].st = 4;
+        if (P.typ === 'ulepszenie' && W.oslona !== false) {
+          // ulepszenie pod rusztowaniem: stare stoją, aż osłona je zakryje (bez drukarek)
+          const R = WZROST.rusztowanie;
+          const hc = Math.max(0, ...G.stare.map((i) => z.e[i].g[5])) + R.nad;
+          G.os = { tR: T, hc: r3(hc), tZ: r3(T + Math.max(R.minWznos, hc / R.wznos)), zakryte: false, tL: null };
+          ev.push({ typ: 'oslona', k: z.klucz, i: -1 });
+        } else for (const i of G.stare) if (z.e[i].st === 2) z.e[i].st = 4;
       }
       if (P.grupy.every((G) => G.st === 2) && z.e.every((q) => q.st === 2 || q.st === 6)) {
         z.poziom = P.cel; z.przejscie = null;
@@ -569,7 +599,45 @@ export function liczbyWzrostu(W) {
     poziomy[z.poziom] = (poziomy[z.poziom] || 0) + 1;
   }
   for (const d of W.drukarki) dr[d.stan]++;
-  return { czas: r3(W.czas), tick: W.tick, strefy: Object.keys(W.strefy).length, poziomy, przejscia, dzialki: dz, wDruku, drukarki: dr };
+  return { czas: r3(W.czas), tick: W.tick, strefy: Object.keys(W.strefy).length, poziomy, przejscia, dzialki: dz, wDruku, drukarki: dr, rusztowania: rusztowaniaWzrostu(W).length };
+}
+
+/**
+ * RUSZTOWANIA (obraz): osłony aktywnych grup ulepszeń — po jednej na stary i nowy budynek grupy: { x, y, obrot, hw, hl
+ * (półboki z zapasem), tR, hc, t0, v, hN, tL }. Wysokość w chwili t (`wysokoscRusztowania`, materiał liczy to samo):
+ * min(max(wznos, nadruk), opad) — wznos = clamp((t − tR) · `wznos`, 0, hc); nadruk (nowy) = clamp((t − t0) · v, 0, hN) +
+ * `nad` (v — prędkość linii druku [m/s], 0 — druk nie ruszył); opad (od tL ≥ 0) = szczyt × (1 − (t − tL) / `opadanie`).
+ */
+export function rusztowaniaWzrostu(W, out = []) {
+  out.length = 0;
+  const R = WZROST.rusztowanie;
+  for (const z of Object.values(W.strefy)) {
+    const P = z.przejscie;
+    if (!P) continue;
+    for (const G of P.grupy) {
+      if (G.st !== 1 || !G.os) continue;
+      const O = G.os;
+      for (const i of [...G.stare, ...G.nowe]) {
+        const q = z.e[i], g = q.g;
+        let t0 = 0, v = 0, hN = 0;
+        if (!q.stary) {
+          hN = g[5];
+          if (q.st === 2) { t0 = -1e4; v = 1; } else { const d = drukBudynku(W, z.klucz, i); if (d && d.tempo > 0) { t0 = d.t0; v = d.tempo * g[5]; } }
+        }
+        out.push({ x: g[0], y: g[1], obrot: g[2], hw: g[3] / 2 + R.zapas, hl: g[4] / 2 + R.zapas, tR: O.tR, hc: O.hc, t0, v, hN, tL: O.tL === null ? -1 : O.tL });
+      }
+    }
+  }
+  return out;
+}
+/** Wysokość rusztowania `r` (wpis `rusztowaniaWzrostu`) w chwili `t` [m]. */
+export function wysokoscRusztowania(r, t) {
+  const R = WZROST.rusztowanie, kl = (x, a, b) => Math.min(b, Math.max(a, x));
+  const wz = kl((t - r.tR) * R.wznos, 0, r.hc);
+  const nd = r.v > 0 ? kl((t - r.t0) * r.v, 0, r.hN) + R.nad : 0;
+  const szczyt = Math.max(r.hc, r.hN > 0 ? r.hN + R.nad : 0);
+  const op = r.tL >= 0 ? szczyt * kl(1 - (t - r.tL) / R.opadanie, 0, 1) : szczyt;
+  return Math.min(Math.max(wz, nd), op);
 }
 
 /**

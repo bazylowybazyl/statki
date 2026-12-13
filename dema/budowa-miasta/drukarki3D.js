@@ -11,14 +11,19 @@
 //  - KURTYNY: jasna kurtyna od dyszy w dół do linii druku na całej szerokości belki (pionowa wstęga w osi belki), smugi
 //    biegną w dół, jaśniej przy dyszy i na linii; addytywnie, luminancja > 1, bez zapisu głębi i mgły, dwustronnie.
 //  - PLACE BUDOWY: płyta działki, obrys w pasy, znacznik celu, lampy na narożach (bez zmian z P1).
+//  - RUSZTOWANIA ULEPSZEŃ (2026-12-11, decyzja użytkownika: „zasłania się je placem budowy i rośnie inaczej”): skrzynia
+//    z siatki budowlanej na rzucie budynku grupy przejścia — płot w pasy u dołu, słupki i rygle co kondygnację, złota
+//    listwa i świecąca linia pracy na szczycie, gdy osłona rośnie, lampy nocą; dach z grafitu. Wysokość liczy shader
+//    z rekordu (wznos, nadruk nad linią druku, opad — `wysokoscRusztowania` logiki) i czasu symulacji; rzuca cień.
 //  - DOKI: osiem platform przy pierścieniu wieży cytadeli (pokład z grafitu, belka do wieży, bursztynowa listwa świateł
 //    na krawędzi) — jedna siatka statyczna.
 import * as THREE from 'three/webgpu';
 import {
-  Fn, abs, attribute, clamp, cos, float, fract, fwidth, length, max, min, mix, normalLocal, positionGeometry,
-  sin, smoothstep, step, uniform, varying, vec2, vec3, vec4
+  Fn, abs, attribute, clamp, cos, float, floor, fract, fwidth, length, max, min, mix, normalGeometry, normalLocal, positionGeometry,
+  sin, smoothstep, step, uniform, varying, varyingProperty, vec2, vec3, vec4
 } from 'three/tsl';
 import { pozycjaDrukarki, drukBudynku, rozpietoscDrukarki, dokDrukarki, WZROST } from '../../src/game/cityBuilder/wzrostBudowy.js';
+import { pozycjaDrona, BUDOWA_DROG } from '../../src/game/cityBuilder/budowaDrog.js';
 
 /** Części drukarki (atrybut `czesc`). */
 const CZ = Object.freeze({ biel: 0, grafit: 1, zloto: 2, dysza: 3, czerw: 4, ziel: 5, strob: 6, silnik: 7, szyba: 8, belka: 9 });
@@ -94,6 +99,32 @@ function geometriaDrukarki() {
   dodaj(new THREE.BoxGeometry(1.0, 2 * D.zlozona, 0.6), CZ.belka, [0, 0, -2.25], [0, 0, 0], [1, 1, 1], 'koniec');
   dodaj(new THREE.BoxGeometry(0.42, 2 * D.zlozona, 0.16), CZ.dysza, [0, 0, -2.62], [0, 0, 0], [1, 1, 1], 'koniec');
   dodaj(new THREE.BoxGeometry(0.45, 0.45, 0.45), CZ.strob, [-6.95, 0, 0.95]);
+  return geo();
+}
+
+/**
+ * DRON DROGOWY (budowa dróg, 2026-12-11): mały kwadrokopter Terra Novy — kadłub w bieli, grafitowa płyta, cztery
+ * wentylatory w osłonach ze złotymi pierścieniami, światła pozycyjne, stroboskop, dysza pod spodem (świeci, gdy kładzie
+ * nawierzchnię). Ten sam układ atrybutów co drukarka (`rozs` 0) — rysuje go materiał drukarek, bez nowego programu.
+ */
+function geometriaDrona() {
+  const { dodaj, geo } = zbieracz();
+  const R2 = Math.PI / 2;
+  dodaj(new THREE.CapsuleGeometry(0.9, 2.2, 3, 10), CZ.biel, [0, 0, 0.2], [0, 0, -R2], [1, 1.1, 0.6]);
+  dodaj(new THREE.CapsuleGeometry(0.42, 0.8, 3, 8), CZ.szyba, [1.25, 0, 0.62], [0, 0, -R2], [1, 1, 0.55]);
+  dodaj(new THREE.BoxGeometry(3.2, 1.3, 0.35), CZ.grafit, [0, 0, -0.42]);
+  dodaj(new THREE.BoxGeometry(2.8, 0.08, 0.08), CZ.zloto, [0, 1.02, 0.25]);
+  dodaj(new THREE.BoxGeometry(2.8, 0.08, 0.08), CZ.zloto, [0, -1.02, 0.25]);
+  for (const [x, y] of [[1.6, 1.7], [1.6, -1.7], [-1.6, 1.7], [-1.6, -1.7]]) {
+    dodaj(new THREE.BoxGeometry(0.3, Math.abs(y) - 0.3, 0.22), CZ.grafit, [x * 0.55, y / 2, 0.0]);
+    dodaj(new THREE.CylinderGeometry(0.95, 0.95, 0.45, 14, 1, true), CZ.grafit, [x, y, 0.0], [R2, 0, 0]);
+    dodaj(new THREE.CylinderGeometry(0.8, 0.8, 0.06, 14), CZ.silnik, [x, y, -0.18], [R2, 0, 0]);
+    dodaj(new THREE.CylinderGeometry(1.0, 1.0, 0.06, 14, 1, true), CZ.zloto, [x, y, 0.24], [R2, 0, 0]);
+  }
+  dodaj(new THREE.BoxGeometry(0.3, 0.3, 0.3), CZ.czerw, [0, 2.85, 0.0]);
+  dodaj(new THREE.BoxGeometry(0.3, 0.3, 0.3), CZ.ziel, [0, -2.85, 0.0]);
+  dodaj(new THREE.BoxGeometry(0.25, 0.25, 0.25), CZ.strob, [-1.75, 0, 0.55]);
+  dodaj(new THREE.BoxGeometry(0.4, 1.0, 0.14), CZ.dysza, [0, 0, -0.66]);
   return geo();
 }
 
@@ -282,6 +313,88 @@ function materialPlacow(U, uCzas) {
 }
 
 
+/**
+ * Rusztowania: skrzynia jednostkowa (x, y −1…1, z 0…1) skalowana w wierzchołkach do półboków i wysokości osłony. Rekord:
+ * iRA (x, y, cos, sin), iRB (hw, hl, tR, hc), iRC (t0, v, hN, tL) — jak `rusztowaniaWzrostu`; `uCzasW` — czas symulacji.
+ */
+function materialRusztowan(U, uCzas, uCzasW) {
+  const A = attribute('iRA', 'vec4'), B = attribute('iRB', 'vec4'), C = attribute('iRC', 'vec4');
+  const R = WZROST.rusztowanie, D = DRUKARKI;
+  const m = new THREE.MeshStandardNodeMaterial();
+  m.name = 'budowa: rusztowania ulepszeń';
+  const vLok = varyingProperty('vec4', 'vRuLok');   // x, y, z lokalnie [m], wysokość osłony
+  const vInf = varyingProperty('vec4', 'vRuInf');   // rośnie (0 / 1), dach, ściana wzdłuż y, ziarno
+  const pol = varying(B.xy, 'vRuB').setInterpolation('flat');
+  m.positionNode = Fn(() => {
+    const t = uCzasW;
+    const wz = clamp(t.sub(B.z).mul(R.wznos), 0.0, B.w);
+    const linia = t.sub(C.x).mul(C.y);
+    const nd = clamp(linia, 0.0, C.z).add(R.nad).mul(step(1e-6, C.y));
+    const szczyt = max(B.w, C.z.add(R.nad).mul(step(0.01, C.z)));
+    const opad = step(0.0, C.w);
+    const op = szczyt.mul(clamp(float(1.0).sub(t.sub(C.w).div(R.opadanie)), 0.0, 1.0));
+    const h = float(0).toVar('ruH');
+    h.assign(min(max(wz, nd), mix(szczyt, op, opad)));
+    // rośnie: wznos przed zakryciem albo szczyt prowadzony linią druku; nie w opadzie
+    const rosnie = max(step(wz.add(0.01), B.w), step(1e-6, C.y).mul(step(linia.add(0.01), C.z)).mul(step(B.w.sub(0.01), nd)))
+      .mul(float(1.0).sub(opad));
+    const p = positionGeometry, n = normalGeometry;
+    const q = vec3(p.x.mul(B.x), p.y.mul(B.y), p.z.mul(h));
+    vLok.assign(vec4(q, h));
+    vInf.assign(vec4(rosnie, step(0.5, n.z), step(0.5, abs(n.x)), fract(A.x.mul(0.0173).add(A.y.mul(0.0311)))));
+    normalLocal.assign(vec3(n.x.mul(A.z).sub(n.y.mul(A.w)), n.x.mul(A.w).add(n.y.mul(A.z)), n.z));
+    return vec3(q.x.mul(A.z).sub(q.y.mul(A.w)).add(A.x), q.x.mul(A.w).add(q.y.mul(A.z)).add(A.y), q.z).mul(step(0.05, h));
+  })();
+  // pochodne przed czymkolwiek (pułapka 15)
+  const wzd = mix(vLok.x, vLok.y, vInf.z);                // wzdłuż ściany [m]
+  const fw = max(max(fwidth(wzd), fwidth(vLok.z)), max(fwidth(vLok.x), fwidth(vLok.y))).toVar('ruFw');
+  const W = () => {
+    const x = vLok.x, y = vLok.y, z = vLok.z, h = vLok.w, rosnie = vInf.x, dach = vInf.y, ziarno = vInf.w;
+    const kreska = (v, okres, gr) => {
+      const f = fract(v.div(okres));
+      const d = min(f, float(1.0).sub(f)).mul(okres);
+      return float(1.0).sub(smoothstep(gr, gr.add(max(fw, 0.02).mul(1.5)), d)).mul(float(1.0).sub(smoothstep(0.6, 1.6, fw.div(gr))));
+    };
+    const zg = h.sub(z);                                    // od szczytu w dół [m]
+    // ściana: płachta siatki budowlanej w panelach (odcień z haszu panelu), słupki co 3,6 m, rygle co kondygnację
+    const panel = floor(wzd.div(3.6));
+    const odc = fract(sin(panel.mul(12.9898).add(ziarno.mul(78.233))).mul(43758.5453)).sub(0.5).mul(0.08);
+    const plachta = vec3(...D.biel).mul(float(0.86).add(odc));
+    const slupki = kreska(wzd, float(3.6), float(0.14)), rygle = kreska(z, float(3.0), float(0.08));
+    const bursztyn = vec3(0.50, 0.32, 0.03), grafit = vec3(...D.grafit);
+    let sciana = mix(plachta, vec3(0.20, 0.205, 0.21), max(slupki, rygle.mul(0.7)));
+    // płot u dołu: pasy bursztyn / grafit, nad nim złota listwa
+    const paski = step(0.5, fract(wzd.add(z).div(1.6)));
+    const plot = step(z, 2.4);
+    sciana = mix(sciana, mix(grafit, bursztyn, paski), plot);
+    sciana = mix(sciana, vec3(...D.zloto), step(2.4, z).mul(step(z, 2.7)));
+    // szczyt: złota listwa (0,25–0,8 m od góry), nad nią grafitowa kapa
+    const listwa = step(zg, 0.8);
+    sciana = mix(sciana, mix(vec3(...D.zloto), grafit, step(zg, 0.25)), listwa);
+    // dach: grafit z siatką co 5 m i złotym obrzeżem
+    const brzeg = min(pol.x.sub(abs(x)), pol.y.sub(abs(y)));
+    const siatkaD = max(kreska(x, float(5.0), float(0.06)), kreska(y, float(5.0), float(0.06)));
+    let dachA = mix(vec3(0.10, 0.105, 0.11), vec3(0.22, 0.225, 0.23), siatkaD.mul(0.6));
+    dachA = mix(dachA, vec3(...D.zloto), step(brzeg, 0.7));
+    const alb = mix(sciana, dachA, dach);
+    // linia pracy (gdy osłona rośnie): pas tuż pod szczytem ściany i obrzeże dachu, barwa linii druku
+    const praca = mix(float(1.0).sub(smoothstep(0.0, 0.35, zg)), float(1.0).sub(smoothstep(0.0, 0.45, brzeg)), dach).mul(rosnie);
+    const puls = sin(uCzas.mul(4.0).add(ziarno.mul(6.28))).mul(0.15).add(0.85);
+    // lampy nocą: co 7,2 m tuż pod listwą (miganie z ziarna)
+    const fl = fract(wzd.div(7.2)).sub(0.5).mul(7.2);
+    const lampa = float(1.0).sub(smoothstep(0.16, 0.28, length(vec2(fl, zg.sub(1.1))))).mul(float(1.0).sub(dach));
+    const mig = sin(uCzas.mul(2.6).add(floor(wzd.div(7.2)).mul(1.7)).add(ziarno.mul(9.0))).mul(0.4).add(0.6);
+    const em = vec3(1.0, 0.74, 0.42).mul(praca).mul(puls).mul(mix(float(1.8), float(3.2), U.uNoc))
+      .add(vec3(1.0, 0.55, 0.12).mul(lampa).mul(mig).mul(mix(float(0.6), float(3.0), U.uNoc)));
+    return { alb, em, metal: listwa.mul(float(1.0).sub(dach)).mul(0.6) };
+  };
+  m.colorNode = Fn(() => W().alb)();
+  m.emissiveNode = Fn(() => W().em)();
+  m.metalnessNode = Fn(() => W().metal)();
+  m.roughnessNode = float(0.8);
+  return m;
+}
+
 // ------------------------------------------------------------------------------------------------ obraz
 
 /**
@@ -299,18 +412,27 @@ export function utworzDrukarki({ U, n = WZROST.drukarki, cytadela = { x: 0, y: 0
   geoW.setAttribute('rog', new THREE.Float32BufferAttribute([-1, 0, 1, 0, 1, 1, -1, 1], 2));
   geoW.setAttribute('position', new THREE.Float32BufferAttribute(new Array(12).fill(0), 3));
   geoW.setIndex([0, 1, 2, 0, 2, 3]);
-  const pW = partia(geoW, Math.max(2, n), 8, ['iWA', 'iWB'], materialKurtyn(uCzas), 'budowa: kurtyny druku');
+  const pW = partia(geoW, Math.max(2, n) + BUDOWA_DROG.drony, 8, ['iWA', 'iWB'], materialKurtyn(uCzas), 'budowa: kurtyny druku');
+  // drony drogowe: materiał drukarek (ten sam program), własna bryła; strumień nawierzchni — kurtyny druku
+  const geoB = geometriaDrona();
+  const pB = partia(geoB, Math.max(2, BUDOWA_DROG.drony), 12, ['iDA', 'iDB', 'iDC'], pD.mesh.material, 'budowa: drony drogowe');
   const geoP = new THREE.BufferGeometry();
   geoP.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
   geoP.setAttribute('normal', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1], 3));
   geoP.setIndex([0, 1, 2, 0, 2, 3]);
   const pP = partia(geoP, 64, 8, ['iPA', 'iPB'], materialPlacow(U, uCzas), 'budowa: place budowy');
   pP.mesh.receiveShadow = true;
+  // rusztowania ulepszeń: skrzynia jednostkowa bez uv (x, y −1…1, z 0…1), cień rzuca i przyjmuje
+  const uCzasW = uniform(0);
+  const geoR = new THREE.BoxGeometry(2, 2, 1).translate(0, 0, 0.5);
+  geoR.deleteAttribute('uv');
+  const pR = partia(geoR, 64, 12, ['iRA', 'iRB', 'iRC'], materialRusztowan(U, uCzas, uCzasW), 'budowa: rusztowania ulepszeń');
+  pR.mesh.castShadow = true; pR.mesh.receiveShadow = true;
   const doki = new THREE.Mesh(geometriaDokow(), materialDokow(U, uCzas));
   doki.name = 'budowa: doki drukarek';
   doki.position.set(cytadela.x, cytadela.y, 0);
   doki.updateMatrixWorld();
-  grupa.add(pP.mesh, doki, pD.mesh, pW.mesh);
+  grupa.add(pP.mesh, pR.mesh, doki, pD.mesh, pB.mesh, pW.mesh);
   const trojD = geoD.getAttribute('position').count / 3, trojDok = doki.geometry.getAttribute('position').count / 3;
 
   // wygładzony kurs w locie, pochylenie i przechył drukarek (obraz — z położeń logiki w chwilach t − h, t, t + h)
@@ -319,10 +441,41 @@ export function utworzDrukarki({ U, n = WZROST.drukarki, cytadela = { x: 0, y: 0
   const H = 0.15;
   let widac = true;
 
-  /** Klatka: drukarki i kurtyny ze stanu wzrostu `W` w chwili `W.czas`; `tS` — czas ściany [s] (światła), `dt` — klatki. */
-  function klatka(W, tS, dt) {
+  const pDr = [0, 0, 0, 0, 0, 0];
+  /** Drony drogowe ze stanu budowy dróg `BD` (w chwili `BD.czas`); kurtyny od indeksu `w`. Zwraca nowe `w`. */
+  function drony(BD, w) {
+    let k = 0;
+    if (BD && widac) {
+      const t = BD.czas, dB = pB.dane, dW = pW.dane;
+      for (const d of BD.drony) {
+        if (k >= pB.cap) break;
+        const p = pozycjaDrona(BD, d, t, pDr);
+        if (!p) continue;
+        const o = k * 12;
+        dB[o] = p[0]; dB[o + 1] = p[1]; dB[o + 2] = p[2]; dB[o + 3] = p[3];
+        dB[o + 4] = 0; dB[o + 5] = 0; dB[o + 6] = p[4]; dB[o + 7] = 20 + d.id;
+        dB[o + 8] = 1; dB[o + 9] = 1; dB[o + 10] = 0; dB[o + 11] = 0;
+        k++;
+        if (p[4] && w < pW.cap) {
+          const ow = w * 8;
+          dW[ow] = p[0]; dW[ow + 1] = p[1]; dW[ow + 2] = p[2] - 0.75; dW[ow + 3] = p[2] - BUDOWA_DROG.zawis;
+          dW[ow + 4] = 0.8; dW[ow + 5] = 20 + d.id; dW[ow + 6] = Math.max(0.6, p[5] - 0.3); dW[ow + 7] = p[3];
+          w++;
+        }
+      }
+    }
+    if (k || pB.n) wyslij(pB, k);
+    return w;
+  }
+
+  /**
+   * Klatka: drukarki i kurtyny ze stanu wzrostu `W` w chwili `W.czas`; `tS` — czas ściany [s] (światła), `dt` — klatki;
+   * `BD` — stan budowy dróg (drony drogowe; null — bez dronów).
+   */
+  function klatka(W, tS, dt, BD = null) {
     uCzas.value = tS;
-    if (!W || !widac) { if (pD.n) wyslij(pD, 0); if (pW.n) wyslij(pW, 0); return; }
+    if (W) uCzasW.value = W.czas;
+    if (!W || !widac) { if (pD.n) wyslij(pD, 0); const w0 = drony(BD, 0); if (w0 || pW.n) wyslij(pW, w0); return; }
     const t = W.czas, a = Math.min(1, dt * 6);
     let k = 0, w = 0;
     const dD = pD.dane, dW = pW.dane;
@@ -364,7 +517,7 @@ export function utworzDrukarki({ U, n = WZROST.drukarki, cytadela = { x: 0, y: 0
       }
     }
     wyslij(pD, k);
-    wyslij(pW, w);
+    wyslij(pW, drony(BD, w));
   }
 
   /** Place budowy: [{ x, y, obrot, hw, hl, druk, ziarno }] (środek, obrót, półboki [m], druk 0 / 1, ziarno 0…1). */
@@ -386,28 +539,51 @@ export function utworzDrukarki({ U, n = WZROST.drukarki, cytadela = { x: 0, y: 0
     wyslij(pP, widac ? lista.length : 0);
     pP.lista = lista;
   }
+  /** Rusztowania ulepszeń: lista `rusztowaniaWzrostu` (logika) — rekordy raz na zmianę, wysokość liczy shader. */
+  function ustawRusztowania(lista) {
+    if (lista.length > pR.cap) {
+      let cap = pR.cap;
+      while (cap < lista.length) cap *= 2;
+      // AGENT: bez `dispose()` starej geometrii (wspólne atrybuty bazy — jak `ustawPlace`)
+      const nowa = partia(geoR, cap, 12, ['iRA', 'iRB', 'iRC'], pR.mesh.material, pR.mesh.name);
+      pR.mesh.geometry = nowa.ig;
+      Object.assign(pR, { ig: nowa.ig, dane: nowa.dane, bufor: nowa.bufor, cap });
+    }
+    const d = pR.dane;
+    for (let i = 0; i < lista.length; i++) {
+      const r = lista[i], o = i * 12;
+      d[o] = r.x; d[o + 1] = r.y; d[o + 2] = Math.cos(r.obrot); d[o + 3] = Math.sin(r.obrot);
+      d[o + 4] = r.hw; d[o + 5] = r.hl; d[o + 6] = r.tR; d[o + 7] = r.hc;
+      d[o + 8] = r.t0; d[o + 9] = r.v; d[o + 10] = r.hN; d[o + 11] = r.tL;
+    }
+    pR.liczba = lista.length;
+    wyslij(pR, widac ? lista.length : 0);
+  }
   function pokaz(b) {
     widac = !!b;
     grupa.visible = widac;
-    if (!widac) { wyslij(pD, 0); wyslij(pW, 0); wyslij(pP, 0); } else if (pP.lista) wyslij(pP, pP.lista.length);
+    if (!widac) { wyslij(pD, 0); wyslij(pW, 0); wyslij(pP, 0); wyslij(pR, 0); } else { if (pP.lista) wyslij(pP, pP.lista.length); wyslij(pR, pR.liczba || 0); }
   }
   /** Rozgrzewka: każda partia z licznikiem ≥ 2 (rekordy daleko poza kadrem); zwraca przywrócenie. */
   function wymusInstancje() {
     const wid = grupa.visible;
     grupa.visible = true;
-    for (const pa of [pD, pW, pP]) {
+    for (const pa of [pD, pW, pP, pR, pB]) {
       for (let k = 0; k < 2; k++) {
         const o = k * pa.rek;
         pa.dane.fill(0, o, o + pa.rek);
         pa.dane[o] = 1e5 + k * 500; pa.dane[o + 1] = 1e5;
-        if (pa === pD) { pa.dane[o + 2] = 50; pa.dane[o + 9] = 1; }
+        if (pa === pD || pa === pB) { pa.dane[o + 2] = 50; pa.dane[o + 9] = 1; }
         if (pa === pW) { pa.dane[o + 2] = 40; pa.dane[o + 3] = 5; pa.dane[o + 4] = 1; pa.dane[o + 6] = 12; }
         if (pa === pP) { pa.dane[o + 2] = 1; pa.dane[o + 4] = 20; pa.dane[o + 5] = 12; }
+        if (pa === pR) { pa.dane[o + 2] = 1; pa.dane[o + 4] = 10; pa.dane[o + 5] = 10; pa.dane[o + 6] = -1e4; pa.dane[o + 7] = 20; pa.dane[o + 11] = -1; }
       }
       wyslij(pa, 2);
     }
-    return () => { grupa.visible = wid; wyslij(pD, 0); wyslij(pW, 0); if (pP.lista) ustawPlace(pP.lista); else wyslij(pP, 0); };
+    return () => { grupa.visible = wid; wyslij(pD, 0); wyslij(pW, 0); wyslij(pB, 0); if (pP.lista) ustawPlace(pP.lista); else wyslij(pP, 0); wyslij(pR, wid ? pR.liczba || 0 : 0); };
   }
-  const stats = () => ({ drukarki: pD.n, kurtyny: pW.n, place: pP.n, trojkatyDrukarki: trojD, trojkatyDokow: trojDok, trojkaty: pD.n * trojD + pW.n * 2 + pP.n * 2 + (grupa.visible ? trojDok : 0), rysunki: (pD.n ? 1 : 0) + (pW.n ? 1 : 0) + (pP.n ? 1 : 0) + (grupa.visible ? 1 : 0) });
-  return { grupa, klatka, ustawPlace, pokaz, wymusInstancje, stats };
+  const stats = () => ({ drukarki: pD.n, drony: pB.n, kurtyny: pW.n, place: pP.n, rusztowania: pR.n, trojkatyDrukarki: trojD, trojkatyDokow: trojDok, trojkaty: pD.n * trojD + pW.n * 2 + pP.n * 2 + pR.n * 12 + (grupa.visible ? trojDok : 0), rysunki: (pD.n ? 1 : 0) + (pB.n ? 1 : 0) + (pW.n ? 1 : 0) + (pP.n ? 1 : 0) + (pR.n ? 1 : 0) + (grupa.visible ? 1 : 0) });
+  /** Liczba rusztowań w obrazie (klatka strony: mapa cienia od nowa, gdy rosną i opadają). */
+  const liczbaRusztowan = () => pR.n;
+  return { grupa, klatka, ustawPlace, ustawRusztowania, liczbaRusztowan, pokaz, wymusInstancje, stats };
 }
