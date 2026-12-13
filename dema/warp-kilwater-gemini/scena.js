@@ -898,6 +898,8 @@ window.__demo = {
   state: G, PHASE, S,
   /** Krok symulacji jak hak wzoru: n = sec · fps kroków po 1 / fps (bez rysunku). */
   advance(sec, fps = 60) {
+    // czas spoza zakresu (NaN, Infinity — np. pusta lista jednostek w harnessie) zawiesiłby stronę w pętli kroków
+    if (!(sec >= 0 && sec < 3600)) throw new Error(`advance: czas ${sec} s poza zakresem 0–3600`);
     const n = Math.round(sec * fps);
     for (let i = 0; i < n; i++) stepSim(1 / fps);
     return this.info();

@@ -271,6 +271,17 @@ Zostaje z gry: smuga kopu i przylotu (`warpSW.js`), błysk i blask dziobu przy h
 rampa wyjścia, ślizg, wstrząsy. Ośrodek drobin w skoku gracza i tak śpi. Obrotu kadru i kamery skoku z rigu demo nie
 woła.
 
+**Kilwater gry w demie jest wyłączony** (od scalenia etapu A, 2026-12-08). `WarpNurt` gry ma własny kilwater skoku
+gracza (`WarpNurt.kilwater` — `KilwaterGracza`, sekcja 10). Demo woła `WarpNurt.update` i oryginalne `_commitSprites` /
+`_commitSparks`, więc bez wyłączenia w skoku gracza rysowałby się drugi kilwater: druga tafla, drugie strugi, drugi wir
+i drobiny gracza po dwakroć, a `WarpPlayerFx` przeszedłby w tryb bez fali i błysku kopu. `GameWarpLink.init` ustawia
+`N.kilwater = null` — `WarpPlayerFx` działa wtedy jak przed wdrożeniem (siatki gry zostają w scenie ukryte). Adres
+`?graKilwater=1` zostawia kilwater gry (tylko do porównań). Sprawdzone klatkami skoku gracza (1600 × 900): z kilwaterem
+gry obraz różni się średnio o 3,5/255, w pierwszej klatce wyjścia o 9,8/255 (31% pikseli > 8/255). Klin jest szerszy
+i jaśniejszy, a po zatrzymaniu różnica znika (`.tmp/warp-kilwater-gemini/gif/demo-kilwater-gry-podwojny.jpg`).
+Zrzuty dema na kodzie gry z etapem A (gałąź wdrożenia od 21:33, main od 23:04), zrobione przed tą poprawką, mają
+więc oba kilwatery naraz. Dotyczy to też strony „demo” w parach `scripts/webgpu/warp-kilwater-gra.mjs`.
+
 ## 5. Koszt GPU (5120 × 1440, RTX 5080)
 
 Metoda: pętla rAF, tylko nowe próbki `Core3D.gpuFrameSamples` po 0,8 s ustalenia, mediany. Strażnik:
@@ -318,7 +329,44 @@ W tej samej ciężkiej chwili (przylot dużych) inne warianty LOD dały:
 
 Wszędzie 0 pipeline'ów kompilowanych w klatce i 0 błędów.
 
-**Zakończenia (2026-12-08).** Fala 3 i flota z „Osiadaniem”, dla porównania z dawnym zakończeniem Gemini:
+**Zakończenia (2026-12-08).** Fala 3 i flota z „Osiadaniem”, dla porównania z dawnym zakończeniem Gemini. Skrypt
+`koniec-gpu.mjs`: jedna świeża strona na zakończenie, w każdej chwili tafle wł. / wył. naprzemiennie (3 rundy), mediany.
+„Bez tafli” = reszta klatki; koszt samych tafli = różnica.
+
+Fala 3 z „Osiadaniem” (Bellator, Reaver, flagowiec TN; hamowania 2,20 / 2,55 / 2,88 s od fali):
+
+| Chwila (s od fali) | kilwaterów | tafle, ms | bez tafli, ms |
+|---|---|---|---|
+| przylot (1,9) | 2 | 1,67 | 1,66 |
+| tuż po ostatnim hamowaniu (3,03) | 3 | 1,71 | 1,67 |
+| + 0,6 s (3,48) | 3 | 1,73 | 1,71 |
+| + 1,2 s (4,08) | 1 | 1,74 | 1,74 |
+
+Tafle fali kosztują 0–0,05 ms. Dawny szczyt fali z zakończeniem Gemini to 2,77 ms całej klatki (pomiar sprzed zakończeń,
+inne chwile). Ten sam skrypt z „Falą Gemini” nie dał wyniku: sześć prób przerwały harnessy innych sesji. Chwila + 2,0 s
+(0 kilwaterów) wyszła z szumem innej pracy na karcie (2,43 / 2,87 ms) i jej nie podaję.
+
+Flota 60 vs 60, partia z LOD „auto”, te same chwile:
+
+| Chwila | Osiadanie: kilwaterów / tafle / bez | Gemini: kilwaterów / tafle / bez | Same tafle: Osiadanie / Gemini |
+|---|---|---|---|
+| szczyt 7,3 s, kadr floty 0,55 | 24 / 2,07 / 1,79 | 38 / 1,86 / 1,55 | + 0,28 / + 0,31 |
+| szczyt 7,3 s, zbliżenie 1,6 | 24 / 1,02 / 0,92 | 38 / 1,36 / 0,87 | + 0,10 / + 0,49 |
+| przylot dużych 11,6 s, zbliżenie 1,6 | 23 / 3,22 (p90 4,8) / 1,18 | 37 / 6,70 / 1,16 | + 2,04 / + 5,54 |
+| po hamowaniu frachtowców 13,0 s, zbliżenie 1,6 | 10 / 2,38 / 1,25 | 24 / szum (8,74 / 11,87) | + 1,13 / — |
+
+- „Osiadanie” gasi ślad w ~1–1,5 s po hamowaniu, więc naraz żyje o 35–60% mniej kilwaterów niż przy fali Gemini.
+- Najcięższa chwila (zbliżenie na przylot dużych) spada z 6,7 do 3,2 ms całej klatki. p90 4,8 ms wciąż przekracza
+  budżet 240 Hz.
+- Wszędzie 0 pipeline'ów kompilowanych w klatce i 0 błędów.
+
+**Obraz „Fali Gemini” po zmianie.** A/B klatek przy 1600 × 900: nowy kod dema wobec kodu z `67fe41f2` (sprzed
+zakończeń), na tym samym kodzie gry, z kilwaterem gry wyłączonym w obu:
+- gracz (107 klatek: wyjście i 2,4 s po hamowaniu): średnio 0,069/255, 0,07% pikseli > 8/255. Tyle samo różnią się dwa
+  przebiegi tego samego kodu dema (przed i po scaleniu etapu A: 0,074/255).
+- jednostka (flagowiec, od wlotu do 2,6 s po hamowaniu): 0,03/255, 0,03% pikseli > 8/255.
+
+Zakończenie „Fala Gemini” rysuje się tak jak przed zmianą.
 
 <!-- POMIAR-ZAKONCZEN -->
 
@@ -468,7 +516,9 @@ Zakończenia dotyczą tylko hamowania; klin odlotu się nie zmienił.
 ## 9. Narzędzia dema (`.tmp/warp-kilwater-gemini/`, poza gitem)
 
 Wszystkie skrypty: własny Vite na porcie 5251 (`--strictPort`), Chrome z `--mute-audio`. Przed przeglądarką czekają
-na ciszę (`sondaGpuWorkera.mjs`: `gryUzytkownika`, `obceProcesy`) i na plik `PAUZA`.
+na ciszę (`sondaGpuWorkera.mjs`: `gryUzytkownika`, `obceProcesy`) i na plik `PAUZA`. `koniec-gpu.mjs` i
+`koniec-proba.mjs` czekają też na wolną pamięć (≥ 10 GB RAM, ≥ 22 GB commit), mają twardy limit przebiegu 12 min
+(zamykają Chrome) i przerywają przy cudzym harnessie albo < 3 GB RAM — jeden Chrome z WebGPU naraz na cały komputer.
 
 | Skrypt | Co robi |
 |---|---|

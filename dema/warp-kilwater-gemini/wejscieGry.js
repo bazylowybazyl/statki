@@ -166,6 +166,10 @@ export class GameWarpLink {
     const N = WarpNurt.init();
     const self = this;
     if (!N.initialized) throw new Error('WarpNurt: brak inicjalizacji');
+    // Gra od etapu A wdrożenia (2026-12-08) ma w WarpNurt WŁASNY kilwater skoku gracza (KilwaterGracza: tafla, strugi, wir 3D,
+    // drobiny; WarpPlayerFx bez fali i błysku kopu). Demo rysuje swój — kilwater gry wyłączony, WarpPlayerFx jak przed
+    // wdrożeniem (inaczej w skoku gracza dwie tafle, dwa wiry, podwójne drobiny). `?graKilwater=1` — z nim (A/B).
+    if (N.kilwater && !/[?&]graKilwater=1(?:&|$)/.test(location.search)) N.kilwater = null;
     if (opts.pools) this._bigPools(N, opts.pools);
     // stary warp poza zakresem dema: soczewka świata, smugi gwiazd, zgięcie tła, boki kadru — puste kroki
     N._commitWorldLens = NOOP;
