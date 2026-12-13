@@ -45,7 +45,7 @@ Kto przejmuje prowadzenie: przeczytaj ten plik, potem pamięć `game-restart-on-
   zostają poza gitem jak dotąd.
 - Tag starej gry: `checkpoint-stara-gra-2026-12-13` → `7d76facd` (lokalny, nie wypchnięty). Paczka archiwum:
   `Dokumenty\HULLFALL-archiwum\HULLFALL-checkpoint-stara-gra-2026-12-13.rar` (wzór z 12-02: exe z osobnymi zapisami, źródła,
-  historia gita) — stan budowy w § 7.
+  historia gita) — gotowa, opis w § 7.
 - Starej powłoki z `main` jeszcze NIE wycięto — czeka na zgodę użytkownika na listę z § 3.
 
 ## 3. Spis: co zostaje, co do archiwum, co przenosimy później
@@ -149,6 +149,14 @@ pokładzie, a decyzja użytkownika D3 z 12-06 mówi „pod kadłubem” — do p
 - 2026-12-13 wieczór: po zgodzie użytkownika ruszyły dwie sesje na Opusie w osobnych gałęziach z `main`: „Krok 0: wycięcie
   starej powłoki” i „Krok 1: lot przy Ziemi, walka od razu” (nowa strona `gra.html`, moduły `src/gra/`). Scalenie po przeglądzie
   sesji prowadzącej. Do czasu scalenia kroku 1 strona główna (`index.html`) po wycięciu to krótka strona z odnośnikami.
+
+- 2026-12-13, 20:51: paczka archiwum gotowa — `Dokumenty\HULLFALL-archiwum\HULLFALL-checkpoint-stara-gra-2026-12-13.rar`,
+  3,07 GB, rekord odzysku 3%, test RAR-a bez błędów. W środku: `CZYTAJ-MNIE.txt`, `gra\HULLFALL-stara-gra-2026-12-13.exe`
+  (552 MB, zapisy w `Dokumenty\HULLFALL-stara-gra`, wersja `0.2.0-stara-gra`), `zrodla\` (stan tagu + 7 katalogów modeli
+  budynków spoza gita, 1,7 GB), `historia-git\hullfall-historia.bundle` (1,49 GB, 135 refów, oba tagi), `zrzuty\` (8 kadrów
+  z exe). Test exe: menu → kampania (intro K-7) → oddokowanie → lot, 0 błędów konsoli; ostrzeżenia: ok. 46 kompilacji shaderów
+  w grze, 5 brakujących obrazków `assets/ships/ruch/*_empty.png` w paczce (są w źródłach, budowa Vite ich nie kopiuje) —
+  nie naprawiane, opisane w `CZYTAJ-MNIE.txt`. Bez folderu `starsze-wydania\` (jest w paczce z 12-02).
 
 ## 8. Audyty (2026-12-13, agenci na Opusie, tylko odczyt)
 
