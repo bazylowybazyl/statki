@@ -24,6 +24,7 @@ export class FizykaZdalna {
     this.id = 1;
     this.obietnice = new Map(); // id → resolve (rozkazy i kroki wymuszone)
     this.gotowy = false;
+    this.wKolejce = [];         // rozkazy bez wyniku (celowanie, spust) — jadą z najbliższą prośbą o kroki
     this.licz = { kroki: 0, rozkazy: 0, czekania: 0, msStosowania: 0, maksKrok: 0, maksObraz: 0, maksPaczka: 0 };
     worker.onmessage = (ev) => this._odbierz(ev.data);
     worker.onerror = (e) => haki.blad?.(`worker fizyki: ${e.message || e}`);
@@ -45,10 +46,18 @@ export class FizykaZdalna {
   /** Zamów kroki naprzód (do `wyprzedzenie`). Woła strona raz na klatkę, gdy świat płynie. */
   zamow(wejscie) {
     while (this.wLocie + this.gotowe < this.wyprzedzenie) {
-      this.w.postMessage({ typ: 'kroki', id: this.id++, n: 1, wejscie: { ...wejscie } });
+      const rozkazy = this._zabierzKolejke();
+      this.w.postMessage({ typ: 'kroki', id: this.id++, n: 1, wejscie: { ...wejscie }, rozkazy });
       this.wLocie++;
     }
   }
+
+  /**
+   * Rozkaz bez wyniku, wykonany w workerze przed najbliższym krokiem (celowanie, spust broni — co klatkę taniej niż
+   * `rozkaz`, który odsyła pełny stan). Kolejność zachowana.
+   */
+  wKrokach(nazwa, ...args) { this.wKolejce.push([nazwa, ...args]); }
+  _zabierzKolejke() { if (!this.wKolejce.length) return null; const r = this.wKolejce; this.wKolejce = []; return r; }
 
   /** Czy na czele kolejki (po wynikach rozkazów) czeka pakiet kroku. */
   maKrok() { this.oproznijRozkazy(); const m = this.kolejka[0]; return !!m && m.typ === 'stan'; }
@@ -122,7 +131,7 @@ export class FizykaZdalna {
     this.wLocie += n;
     return new Promise((ok) => {
       this.obietnice.set(id, ok);
-      this.w.postMessage({ typ: 'kroki', id, n, wejscie: { ...wejscie }, wymus: true });
+      this.w.postMessage({ typ: 'kroki', id, n, wejscie: { ...wejscie }, wymus: true, rozkazy: this._zabierzKolejke() });
     });
   }
 

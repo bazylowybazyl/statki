@@ -3,14 +3,15 @@
 // strona rysuje i interpoluje dalej z lustra (`fizykaZdalna.js`).
 // Wiadomości (kolejność odpowiedzi = kolejność rozkazów; strona stosuje je po kolei):
 //   { typ: 'init', surowe: { klucz: { sj, pj, ab, meta } }, opcje, ustawienia }   → { typ: 'gotowy', ms }
-//   { typ: 'kroki', id, n, wejscie }                                              → { typ: 'stan', id, kroki: [pakiet kroku], paczka }
+//   { typ: 'kroki', id, n, wejscie, rozkazy? }                                    → { typ: 'stan', id, kroki: [pakiet kroku], paczka }
+//     (rozkazy — [[nazwa, ...args]] wykonane przed krokami, bez wyniku: celowanie i spust broni — `walka/walka.js`)
 //   { typ: 'rozkaz', id, nazwa, args }                                            → { typ: 'wynik', id, wynik, krok, paczka }
 import { ScenaSzkieletu, daneModelu } from './scena.js';
 import { parsujGlb } from './obraz/glb.js';
 import { zbierzKrok, zbierzPaczke } from './migawka.js';
 
 let sc = null;
-const znane = { wolne: [] };
+const znane = { wolne: new Map(), stan: new Map() };
 
 // wynik strzału bez obiektów silnika (okręt — indeks; pola, których strona używa)
 function wynikStrzalu(w) {
@@ -23,7 +24,13 @@ function wynikStrzalu(w) {
 }
 
 const ROZKAZY = {
-  reset: (o) => { sc.reset(o || {}); znane.wolne = []; return true; },
+  reset: (o) => { sc.reset(o || {}); znane.wolne = new Map(); znane.stan = new Map(); return true; },
+  // świat okrętów w biegu (`swiat/swiatOkretow.js`) — lustro strony wykonuje to samo z tymi samymi argumentami
+  dodajOkret: (klucz, miejsce) => sc.dodajOkret(klucz, miejsce),
+  usunOkret: (id) => sc.usunOkret(id),
+  // walka (`walka/walka.js`): cel okrętu i spust grupy
+  celuj: (id, cel) => sc.walka.celuj(id, cel),
+  ogien: (id, grupa, trzymaj, cel) => sc.walka.ogien(id, grupa, trzymaj, cel),
   taranuj: (v, strona) => sc.taranuj(v, strona),
   // gracz w miejscu (x, y, z — początek modelu, układ fizyki; kurs yaw), bez prędkości — narzędzia nowej gry (`__gra.ustawGracza`)
   ustawGracza: (x, y, z, yaw = Math.PI / 2) => { if (!sc.gracz) return false; sc.gracz.ustawPoze(x, y, z, yaw); return true; },
@@ -52,6 +59,7 @@ self.onmessage = (ev) => {
       self.postMessage({ typ: 'gotowy', ms: performance.now() - t0 });
     } else if (m.typ === 'kroki') {
       Object.assign(sc.wejscie, m.wejscie);
+      if (m.rozkazy) for (const r of m.rozkazy) { const f = ROZKAZY[r[0]]; if (f) f(...r.slice(1)); }
       const kroki = [];
       for (let i = 0; i < m.n; i++) { const dt = sc.krok(); kroki.push(zbierzKrok(sc, dt)); }
       const { paczka, transfer } = zbierzPaczke(sc, znane, false);

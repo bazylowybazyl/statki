@@ -52,10 +52,13 @@ const _w = [0, 0];
  * Pierwsza belka na promieniu (rama M): kapsuła z przekrojem. zerw — stan belek okrętu (1 — zerwana). Zwraca
  * { e, t, x, y, z } albo null.
  */
-export function promienWBelki(sz, X, zerw, ox, oy, oz, dx, dy, dz) {
-  let best = Infinity, be = -1;
+export function promienWBelki(sz, X, zerw, ox, oy, oz, dx, dy, dz, tMax = Infinity, lista = null, nLista = 0) {
+  // tMax — długość odcinka (pocisk w kroku); lista / nLista — kandydaci z siatki trafień (`walka/trafienia.js`)
+  let best = tMax, be = -1;
   const nw = sz.niewid;     // niewidoczne stężenia obiektów (rzadki szkielet): broń ich nie widzi — rwą się z płytą
-  for (let e = 0; e < sz.a.length; e++) {
+  const ile = lista ? nLista : sz.a.length;
+  for (let i = 0; i < ile; i++) {
+    const e = lista ? lista[i] : i;
     if (zerw[e] || (nw && nw[e])) continue;
     const ia = sz.a[e] * 3, ib = sz.b[e] * 3;
     const ax = X[ia]; if (!(ax === ax)) continue;
