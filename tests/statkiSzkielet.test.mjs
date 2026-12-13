@@ -7,11 +7,11 @@ import { existsSync, readFileSync } from 'node:fs';
 import {
   MAX_MOC, PRZYCZYNA, PROG_ROZCIAGNIECIA, dopasujPoze, kwatNaMacierz, mocowaniaZJson, punktyBiezace, rozciagniecie,
   wagiSkory, warunekOderwania, wierzcholekPoSkorze, wyciagnijObrot
-} from '../dema/statki-szkielet/plyty/mocowania.js';
-import { IndeksStyku } from '../dema/statki-szkielet/fizyka/indeksStyku.js';
+} from '../src/okrety-szkielet/plyty/mocowania.js';
+import { IndeksStyku } from '../src/okrety-szkielet/fizyka/indeksStyku.js';
 import { DLUGI } from './helpers/dlugie.mjs';
-import { przypnijDoWezlow } from '../dema/statki-szkielet/fizyka/pole.js';
-import { szkieletZJson, masyWezlow } from '../dema/statki-szkielet/fizyka/szkielet.js';
+import { przypnijDoWezlow } from '../src/okrety-szkielet/fizyka/pole.js';
+import { szkieletZJson, masyWezlow } from '../src/okrety-szkielet/fizyka/szkielet.js';
 
 const PLYTY = 'assets/statki-szkielet/pancernik-tn/plyty.json';
 const SZKIELET = 'assets/statki-szkielet/pancernik-tn/szkielet-fizyka.json';
@@ -178,7 +178,7 @@ test('Bellator: każdy z 1687 obiektów ma mocowania, poza spoczynkowa = jednost
 });
 
 test('taran: wniknięcie w obróconą bryłę z pudeł — normalna na zewnątrz najbliższej ściany, test wstępny „blisko” obejmuje bryłę', async () => {
-  const { Taran } = await import('../dema/statki-szkielet/fizyka/taran.js');
+  const { Taran } = await import('../src/okrety-szkielet/fizyka/taran.js');
   const T = new Taran({ pudla: [{ c: [0, 0, 0], h: [50, 20, 10] }, { c: [70, 0, 0], h: [20, 10, 8] }], M: 1000 });
   T.ustaw(100, 50, 0, Math.PI / 2);   // dziób (+X okrętu) w +Y świata
   T.przewiduj(1 / 60);
@@ -202,7 +202,7 @@ test('taran: wniknięcie w obróconą bryłę z pudeł — normalna na zewnątrz
 });
 
 test('objętość z mapy wysokości: odległość do brzegu rzutu i kierunek na zewnątrz', async () => {
-  const { objetoscZMapy } = await import('../dema/statki-szkielet/fizyka/stykOkretow.js');
+  const { objetoscZMapy } = await import('../src/okrety-szkielet/fizyka/stykOkretow.js');
   // prostokąt 10 × 6 komórek zajętych w mapie 14 × 10 (ramka pusta)
   const W = 14, H = 10, top = new Float32Array(W * H).fill(-Infinity), bot = new Float32Array(W * H).fill(Infinity);
   for (let y = 2; y < 8; y++) for (let x = 2; x < 12; x++) { top[y * W + x] = 10; bot[y * W + x] = -10; }
@@ -218,8 +218,8 @@ const saGlb = saDane && existsSync('assets/statki-szkielet/pancernik-tn/pancerni
 let _scena = null;
 async function scenaBellatora() {
   if (_scena) return _scena;
-  const { parsujGlb } = await import('../dema/statki-szkielet/obraz/glb.js');
-  const { daneModelu, pudlaTaranu } = await import('../dema/statki-szkielet/scena.js');
+  const { parsujGlb } = await import('../src/okrety-szkielet/obraz/glb.js');
+  const { daneModelu, pudlaTaranu } = await import('../src/okrety-szkielet/scena.js');
   const ab = (f) => { const b = readFileSync(f); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); };
   const E = 'assets/statki-szkielet/pancernik-tn';
   const bellator = daneModelu(JSON.parse(readFileSync(SZKIELET, 'utf8')), JSON.parse(readFileSync(PLYTY, 'utf8')), parsujGlb(ab(`${E}/pancernik-tn-plyty.glb`)), { klucz: 'bellator' });
@@ -228,7 +228,7 @@ async function scenaBellatora() {
 }
 
 test('rama okrętu: początek ramy ciągły przy wyrównaniu środka silnika (bez skoków kotwicy kamery), płyty bez przeliczeń w spokoju', { skip: !saGlb && 'brak danych Bellatora w assets/statki-szkielet' }, async () => {
-  const { ScenaSzkieletu } = await import('../dema/statki-szkielet/scena.js');
+  const { ScenaSzkieletu } = await import('../src/okrety-szkielet/scena.js');
   const { modele, pudlaT } = await scenaBellatora();
   const sc = new ScenaSzkieletu(modele, { kukly: ['bellator'], pudlaT, tryb: 'bryla' });
   sc.taranuj(300, 'prawa');
@@ -253,7 +253,7 @@ test('rama okrętu: początek ramy ciągły przy wyrównaniu środka silnika (be
 });
 
 test('okręt gracza (drugi Bellator) w kukłę: oba się gniotą, nie przechodzi na wylot, styk nie zmienia pędu (względem lotu bez styku)', { skip: !saGlb && 'brak danych Bellatora w assets/statki-szkielet' }, async () => {
-  const { ScenaSzkieletu } = await import('../dema/statki-szkielet/scena.js');
+  const { ScenaSzkieletu } = await import('../src/okrety-szkielet/scena.js');
   const { modele, pudlaT } = await scenaBellatora();
   const przebieg = (kontrola) => {
     const sc = new ScenaSzkieletu(modele, { gracz: 'bellator', kukly: ['bellator'], pudlaT, tryb: 'okret' });
@@ -274,8 +274,8 @@ test('okręt gracza (drugi Bellator) w kukłę: oba się gniotą, nie przechodzi
 const ATLAS = 'assets/statki-szkielet/atlas';
 const saAtlas = existsSync(`${ATLAS}/szkielet-fizyka.json`) && existsSync(`${ATLAS}/plyty.json`) && existsSync(`${ATLAS}/atlas-plyty.glb`);
 test('Atlas: dane (format nadzbiorem Bellatora) — szkielet, mocowania każdego obiektu, partie GLB, masa najwyższa; lot z napędem Atlasa', { skip: !saAtlas && 'brak danych Atlasa w assets/statki-szkielet' }, async () => {
-  const { parsujGlb } = await import('../dema/statki-szkielet/obraz/glb.js');
-  const { daneModelu, ScenaSzkieletu } = await import('../dema/statki-szkielet/scena.js');
+  const { parsujGlb } = await import('../src/okrety-szkielet/obraz/glb.js');
+  const { daneModelu, ScenaSzkieletu } = await import('../src/okrety-szkielet/scena.js');
   const ab = (f) => { const b = readFileSync(f); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); };
   const sj = JSON.parse(readFileSync(`${ATLAS}/szkielet-fizyka.json`, 'utf8')), pj = JSON.parse(readFileSync(`${ATLAS}/plyty.json`, 'utf8'));
   const d = daneModelu(sj, pj, parsujGlb(ab(`${ATLAS}/atlas-plyty.glb`)), { klucz: 'atlas' });
@@ -310,7 +310,7 @@ test('indeks styku z nadmiarem: punkt poza siatką znajduje się w nowym miejscu
 });
 
 test('rzadsza siatka: mniej węzłów i belek, mocowania płyt na węzłach gron, punkty bez zmian', { skip: !saDane && 'brak danych Bellatora w assets/statki-szkielet' }, async () => {
-  const { rzadszyJson, przepnijPlyty } = await import('../dema/statki-szkielet/fizyka/rzadsza.js');
+  const { rzadszyJson, przepnijPlyty } = await import('../src/okrety-szkielet/fizyka/rzadsza.js');
   const E = 'assets/statki-szkielet/pancernik-tn';
   const sj = JSON.parse(readFileSync(`${E}/szkielet-fizyka.json`)), pj = JSON.parse(readFileSync(`${E}/plyty.json`));
   const r30 = rzadszyJson(sj, 30), r40 = rzadszyJson(sj, 40);
@@ -329,9 +329,9 @@ test('rzadsza siatka: mniej węzłów i belek, mocowania płyt na węzłach gron
 const _daneRej = new Map();
 async function daneRejestru(k) {
   if (_daneRej.has(k)) return _daneRej.get(k);
-  const { parsujGlb } = await import('../dema/statki-szkielet/obraz/glb.js');
-  const { daneModelu } = await import('../dema/statki-szkielet/scena.js');
-  const { MODELE_SZKIELETU, plikiModelu } = await import('../dema/statki-szkielet/modele.js');
+  const { parsujGlb } = await import('../src/okrety-szkielet/obraz/glb.js');
+  const { daneModelu } = await import('../src/okrety-szkielet/scena.js');
+  const { MODELE_SZKIELETU, plikiModelu } = await import('../src/okrety-szkielet/modele.js');
   const p = plikiModelu(k), f = (u) => '.' + u;
   if (![p.szkielet, p.plyty, p.glb].every((u) => existsSync(f(u)))) { _daneRej.set(k, null); return null; }
   const ab = (u) => { const b = readFileSync(u); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); };
@@ -343,8 +343,8 @@ const saFracht = existsSync('assets/statki-szkielet/frachtowiec-tn/szkielet-fizy
 
 /** Taran gracz → burta celu (v j/s albo 'ciag' z pozycji startowej); zwraca miary kolców (maks. po krokach) i stan. */
 async function taranOkretem(gracz, cel, v, siatka, krokow = 150) {
-  const { ScenaSzkieletu } = await import('../dema/statki-szkielet/scena.js');
-  const { punktyBiezace, rozciagniecie } = await import('../dema/statki-szkielet/plyty/mocowania.js');
+  const { ScenaSzkieletu } = await import('../src/okrety-szkielet/scena.js');
+  const { punktyBiezace, rozciagniecie } = await import('../src/okrety-szkielet/plyty/mocowania.js');
   const modele = { [gracz]: await daneRejestru(gracz), [cel]: await daneRejestru(cel) };
   const sc = new ScenaSzkieletu(modele, { gracz, kukly: [cel], siatka, tryb: 'okret' });
   if (v === 'ciag') sc.wejscie.naprzod = true; else sc.taranuj(v, 'prawa');
@@ -402,10 +402,10 @@ test('taran Atlas → Bellator: bez kolców we wszystkich siatkach i prędkości
 
 test('reguła klas: Atlas miażdży Bellatora (strata prędkości ≤ 15%, bez zerwanych belek Atlasa), Bellator — frachtowiec o klasę niżej',
   { skip: !(saAtlas && saDane && saFracht) && 'brak danych w assets/statki-szkielet' }, async () => {
-    const { K } = await import('../dema/statki-szkielet/fizyka/szkielet.js');
+    const { K } = await import('../src/okrety-szkielet/fizyka/szkielet.js');
     for (const [g, c] of [['atlas', 'bellator'], ['bellator', 'frachtowiec']]) {
       const r = await taranOkretem(g, c, 400, 'pelna'), kont = await (async () => {
-        const { ScenaSzkieletu } = await import('../dema/statki-szkielet/scena.js');
+        const { ScenaSzkieletu } = await import('../src/okrety-szkielet/scena.js');
         const sc = new ScenaSzkieletu({ [g]: await daneRejestru(g), [c]: await daneRejestru(c) }, { gracz: g, kukly: [c], tryb: 'okret' });
         sc.taranuj(400, 'prawa'); sc.pary[0].styk.krok = () => 0;
         for (let k = 0; k < 150; k++) sc.krok();
@@ -424,10 +424,10 @@ test('reguła klas: Atlas miażdży Bellatora (strata prędkości ≤ 15%, bez z
 
 test('twardość: jedna liczba na okręt w rejestrze; ten sam strzał rakietą zrywa w twardszy okręt mniej płyt i belek',
   { skip: !saGlb && 'brak danych Bellatora w assets/statki-szkielet' }, async () => {
-    const { MODELE_SZKIELETU, twardoscModelu } = await import('../dema/statki-szkielet/modele.js');
+    const { MODELE_SZKIELETU, twardoscModelu } = await import('../src/okrety-szkielet/modele.js');
     for (const [k, w] of Object.entries(MODELE_SZKIELETU)) assert.ok(Number.isFinite(w.twardosc) && w.twardosc > 0, `${k}: twardość w rejestrze`);
     assert.ok(twardoscModelu('atlas') > twardoscModelu('bellator') && twardoscModelu('bellator') > twardoscModelu('frachtowiec'), 'superkapitał > pancernik > frachtowiec');
-    const { ScenaSzkieletu } = await import('../dema/statki-szkielet/scena.js');
+    const { ScenaSzkieletu } = await import('../src/okrety-szkielet/scena.js');
     const { modele } = await scenaBellatora();
     const seria = (tw) => {
       const sc = new ScenaSzkieletu({ bellator: { ...modele.bellator, twardosc: tw } }, { kukly: ['bellator'] });
@@ -440,9 +440,9 @@ test('twardość: jedna liczba na okręt w rejestrze; ten sam strzał rakietą z
 
 test('iskry styku lecą zgodnie z fizyką uderzenia: od uderzonego kadłuba w stronę, z której przyszedł taranujący (względem punktu kadłuba), pion < 25% (cztery kierunki)',
   { skip: !(saAtlas && saDane) && 'brak danych w assets/statki-szkielet' }, async () => {
-    const { ScenaSzkieletu } = await import('../dema/statki-szkielet/scena.js');
-    const { iskryStyku } = await import('../dema/statki-szkielet/obraz/iskryFizyka.js');
-    const { prng } = await import('../dema/statki-szkielet/scena.js');
+    const { ScenaSzkieletu } = await import('../src/okrety-szkielet/scena.js');
+    const { iskryStyku } = await import('../src/okrety-szkielet/obraz/iskryFizyka.js');
+    const { prng } = await import('../src/okrety-szkielet/scena.js');
     const modele = { atlas: await daneRejestru('atlas'), bellator: await daneRejestru('bellator') };
     for (const strona of ['prawa', 'lewa', 'dziob', 'rufa']) {
       const sc = new ScenaSzkieletu(modele, { gracz: 'atlas', kukly: ['bellator'], tryb: 'okret' });
@@ -468,8 +468,8 @@ test('iskry styku lecą zgodnie z fizyką uderzenia: od uderzonego kadłuba w st
 // ---- Lot 3D (12-09: „fizyka 3d sterowanie 3d. Góra dół”) ------------------------------------------------------------
 test('lot 3D: oś pionowa z PION (prędkość maks., gaśnięcie po puszczeniu, granica ±1000 j.), Atlas zostaje w poziomie',
   { skip: !(saAtlas && saDane) && 'brak danych w assets/statki-szkielet' }, async () => {
-    const { ScenaSzkieletu, LOT_3D } = await import('../dema/statki-szkielet/scena.js');
-    const { PION } = await import('../dema/miasto-lot/lot.js');
+    const { ScenaSzkieletu, LOT_3D } = await import('../src/okrety-szkielet/scena.js');
+    const { PION } = await import('../src/okrety-szkielet/lot.js');
     const sc = new ScenaSzkieletu({ atlas: await daneRejestru('atlas'), bellator: await daneRejestru('bellator') }, { gracz: 'atlas', kukly: ['bellator'] });
     const b = sc.gracz.model.bodies[0], z0 = b.pos.z;
     sc.wejscie.gora = true;
@@ -486,7 +486,7 @@ test('lot 3D: oś pionowa z PION (prędkość maks., gaśnięcie po puszczeniu, 
 
 test('lot 3D: taran z góry gniecie górę celu, od spodu — dno; Atlas cały, pęd w styku zachowany; przelot nad kukłą bez styku',
   { skip: !(saAtlas && saDane) && 'brak danych w assets/statki-szkielet' }, async () => {
-    const { ScenaSzkieletu } = await import('../dema/statki-szkielet/scena.js');
+    const { ScenaSzkieletu } = await import('../src/okrety-szkielet/scena.js');
     const modele = { atlas: await daneRejestru('atlas'), bellator: await daneRejestru('bellator') };
     const ped = (sc) => { const p = [0, 0, 0]; for (const ok of sc.okrety) { const q = ok.model.ped(); for (let i = 0; i < 3; i++) p[i] += q[i]; } return p; };
     for (const strona of ['gora', 'dol']) {
@@ -520,7 +520,7 @@ test('lot 3D: taran z góry gniecie górę celu, od spodu — dno; Atlas cały, 
 
 test('lot 3D: kukła trafiona poza środkiem masy obraca się w 3D, obrót wygasa łagodnie, nic nie ucieka',
   { skip: !saGlb && 'brak danych Bellatora w assets/statki-szkielet' }, async () => {
-    const { ScenaSzkieletu } = await import('../dema/statki-szkielet/scena.js');
+    const { ScenaSzkieletu } = await import('../src/okrety-szkielet/scena.js');
     const { modele } = await scenaBellatora();
     const sc = new ScenaSzkieletu(modele, { kukly: ['bellator'] });
     for (let i = 0; i < 3; i++) { sc.strzelM('rakieta', 330, 40, 600, 0, 0, -1); sc.krok(); }
@@ -537,8 +537,8 @@ test('lot 3D: kukła trafiona poza środkiem masy obraca się w 3D, obrót wygas
 
 test('dysze lotu 3D: rozstaw Atlasa w rejestrze — pary symetryczne pionowe (góra i dół) i boczne; ster z lotu; WGSL strugi',
   { skip: !(saAtlas && saDane) && 'brak danych w assets/statki-szkielet' }, async () => {
-    const { DYSZE_MODELI } = await import('../dema/statki-szkielet/modele.js');
-    const { rozstawDysz } = await import('../dema/statki-szkielet/obraz/rozstawDysz.js');
+    const { DYSZE_MODELI } = await import('../src/okrety-szkielet/modele.js');
+    const { rozstawDysz } = await import('../src/okrety-szkielet/obraz/rozstawDysz.js');
     const r = DYSZE_MODELI.atlas, d = await daneRejestru('atlas');
     assert.deepEqual(JSON.parse(JSON.stringify(rozstawDysz(d))), JSON.parse(JSON.stringify(r)), 'rejestr = wynik rozstawu z automatu');
     const gora = r.pion.filter((w) => w.nz > 0), dol = r.pion.filter((w) => w.nz < 0);
@@ -547,7 +547,7 @@ test('dysze lotu 3D: rozstaw Atlasa w rejestrze — pary symetryczne pionowe (g�
     for (const w of gora) assert.ok(w.z > 0, 'górna dysza nad osią'); for (const w of dol) assert.ok(w.z < 0, 'dolna pod osią');
     // ster: w górę — dolne, w dół — górne
     const { DyszeOkretu, materialStrugi3D } = await import('../dema/statki-szkielet/obraz/dysze3D.js');
-    const { ScenaSzkieletu } = await import('../dema/statki-szkielet/scena.js');
+    const { ScenaSzkieletu } = await import('../src/okrety-szkielet/scena.js');
     const sc = new ScenaSzkieletu({ atlas: d, bellator: await daneRejestru('bellator') }, { gracz: 'atlas', kukly: ['bellator'] });
     const dy = new DyszeOkretu(sc.gracz, r);
     sc.wejscie.gora = true; sc.krok();
@@ -574,7 +574,7 @@ test('dysze lotu 3D: rozstaw Atlasa w rejestrze — pary symetryczne pionowe (g�
 
 // ------------------------------------------------------------------ optymalizacja styku okręt ↔ okręt (12-09)
 test('siatka węzłów: zapytanie = węzły w kuli, w kolejności dawnego zapytania indeksu punktów (także z nadmiarem)', async () => {
-  const { SiatkaWezlow } = await import('../dema/statki-szkielet/fizyka/siatkaWezlow.js');
+  const { SiatkaWezlow } = await import('../src/okrety-szkielet/fizyka/siatkaWezlow.js');
   const r = los(21), nW = 900, nPr = 1500, nP = nPr + nW;
   const rest = new Float64Array(nP * 3);
   for (let i = 0; i < nP * 3; i++) rest[i] = r() * 400 - 200;
@@ -606,8 +606,8 @@ test('siatka węzłów: zapytanie = węzły w kuli, w kolejności dawnego zapyta
 
 test('styk okrętów: kandydaci komórkami = dawni kandydaci po filtrze wstępnym (ta sama kolejność), praca mniejsza; krok z krokId bit w bit jak bez',
   { skip: !saGlb && 'brak danych Bellatora w assets/statki-szkielet' }, async () => {
-    const { ScenaSzkieletu } = await import('../dema/statki-szkielet/scena.js');
-    const { przedfiltr } = await import('../dema/statki-szkielet/fizyka/stykOkretow.js');
+    const { ScenaSzkieletu } = await import('../src/okrety-szkielet/scena.js');
+    const { przedfiltr } = await import('../src/okrety-szkielet/fizyka/stykOkretow.js');
     const { modele } = await scenaBellatora();
     const przebieg = (bezKroku, sprawdzaj) => {
       const sc = new ScenaSzkieletu(modele, { gracz: 'bellator', kukly: ['bellator'] });
@@ -662,7 +662,7 @@ test('styk okrętów: kandydaci komórkami = dawni kandydaci po filtrze wstępny
 // ---- Broń: znikanie okrętów, belki w dziurze, bryły belek (12-09) ---------------------------------------------------
 test('broń: seria 10 Yamato we frachtowiec — prędkość środka masy pod progiem, pozy skończone, wrak zostaje w zasięgu',
   { skip: !saFracht && 'brak danych frachtowca w assets/statki-szkielet' }, async () => {
-    const { ScenaSzkieletu } = await import('../dema/statki-szkielet/scena.js');
+    const { ScenaSzkieletu } = await import('../src/okrety-szkielet/scena.js');
     const sc = new ScenaSzkieletu({ frachtowiec: await daneRejestru('frachtowiec') }, { kukly: ['frachtowiec'] });
     const m = sc.cel.model, p0 = { ...m.bodies[0].pos };
     // AGENT: 12-09 (lot analityczny płyt): dawniej każdy strzał trafiał, bo w Node płyta w locie zostawała w pozie z chwili
@@ -686,7 +686,7 @@ test('broń: seria 10 Yamato we frachtowiec — prędkość środka masy pod pro
 
 test('broń trafia w belki: seria Yamato w jedno miejsce frachtowca — w dziurze nie zostaje cała belka; linia strzałów przecina go na dwa ciała',
   { skip: !saFracht && 'brak danych frachtowca w assets/statki-szkielet' }, async () => {
-    const { ScenaSzkieletu } = await import('../dema/statki-szkielet/scena.js');
+    const { ScenaSzkieletu } = await import('../src/okrety-szkielet/scena.js');
     const d = await daneRejestru('frachtowiec');
     {
       const sc = new ScenaSzkieletu({ frachtowiec: d }, { kukly: ['frachtowiec'] });
@@ -738,7 +738,7 @@ test('bryły belek: instancja na pół belki, stan zerwanej belki w atrybucie (w
 
 test('styk okręt ↔ okręt: punkty każdej strony względem bryły DRUGIEGO okrętu (frachtowiec w dziobie Atlasa — styk jest; bez nachodzenia — nie ma)',
   { skip: !(saAtlas && saFracht) && 'brak danych w assets/statki-szkielet' }, async () => {
-    const { ScenaSzkieletu } = await import('../dema/statki-szkielet/scena.js');
+    const { ScenaSzkieletu } = await import('../src/okrety-szkielet/scena.js');
     const modele = { atlas: await daneRejestru('atlas'), frachtowiec: await daneRejestru('frachtowiec') };
     const ustaw = (dz) => {
       const sc = new ScenaSzkieletu(modele, { gracz: 'frachtowiec', kukly: ['atlas'] });
@@ -761,7 +761,7 @@ test('styk okręt ↔ okręt: punkty każdej strony względem bryły DRUGIEGO ok
   });
 
 test('widoczność belek: belka w zamkniętej skrzyni z płyt ukryta (zasłona = płyta), na zewnątrz i przez ścianę — widoczna; odsłonięcie, zerwanie i odjazd węzła dokładają', async () => {
-  const { widocznoscBelek, WidocznoscBelek } = await import('../dema/statki-szkielet/obraz/widocznoscBelek.js');
+  const { widocznoscBelek, WidocznoscBelek } = await import('../src/okrety-szkielet/obraz/widocznoscBelek.js');
   // skrzynia 100³ (środek 0): 6 ścian po 2 trójkąty — każda ściana osobnym obiektem
   const R = 50, pos = [], tri = [], triStart = [0];
   const sciana = (o, u, v) => { const b = pos.length / 3; for (const [s, t] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) pos.push(o[0] + u[0] * s * R + v[0] * t * R, o[1] + u[1] * s * R + v[1] * t * R, o[2] + u[2] * s * R + v[2] * t * R); tri.push(b, b + 1, b + 2, b, b + 2, b + 3); triStart.push(tri.length); };
@@ -834,7 +834,7 @@ function burta(d, x) {
 
 test('odłamki: płyta w burtę odbija się i nie kończy w bryle; szybki drobiazg się rozbija; płyta obok nie zmienia toru',
   { skip: !saGlb && 'brak danych Bellatora w assets/statki-szkielet' }, async () => {
-    const { ScenaSzkieletu } = await import('../dema/statki-szkielet/scena.js');
+    const { ScenaSzkieletu } = await import('../src/okrety-szkielet/scena.js');
     const { modele } = await scenaBellatora();
     const d = modele.bellator, b = burta(d, 0);
     assert.ok(b, 'burta Bellatora');
@@ -878,7 +878,7 @@ test('odłamki: płyta w burtę odbija się i nie kończy w bryle; szybki drobia
   });
 
 test('odłamki: nic nie przelatuje przez Atlasa w ruchu (500 j/s w rząd płyt)', { skip: !(saGlb && saAtlas) && 'brak danych Atlasa / Bellatora w assets/statki-szkielet' }, async () => {
-  const { ScenaSzkieletu } = await import('../dema/statki-szkielet/scena.js');
+  const { ScenaSzkieletu } = await import('../src/okrety-szkielet/scena.js');
   const { modele } = await scenaBellatora();
   const atlas = await daneRejestru('atlas');
   const sc = new ScenaSzkieletu({ ...modele, atlas }, { gracz: 'atlas', kukly: ['bellator'] });
@@ -916,7 +916,7 @@ test('odłamki: nic nie przelatuje przez Atlasa w ruchu (500 j/s w rząd płyt)'
 
 test('stabilizatory: działająca kukła hamuje ruch w bok osiągami z tabeli lotu i gasi obrót, wrak — nie; rozbita sama staje się wrakiem; tryb ręczny',
   { skip: !saGlb && 'brak danych Bellatora w assets/statki-szkielet' }, async () => {
-    const { ScenaSzkieletu } = await import('../dema/statki-szkielet/scena.js');
+    const { ScenaSzkieletu } = await import('../src/okrety-szkielet/scena.js');
     const { modele } = await scenaBellatora();
     const pchnij = (tryb) => {
       const sc = new ScenaSzkieletu(modele, { kukly: ['bellator'], trybKukiel: tryb }), ok = sc.cel, b = ok.model.bodies[0];
@@ -945,7 +945,7 @@ test('stabilizatory: działająca kukła hamuje ruch w bok osiągami z tabeli lo
   });
 
 test('sprężystość: postać drgań — impuls daje ugięcie, powrót < 5% w 1 s, energia nie rośnie; sufit ugięcia', async () => {
-  const { DrganiaKadluba } = await import('../dema/statki-szkielet/fizyka/drgania.js');
+  const { DrganiaKadluba } = await import('../src/okrety-szkielet/fizyka/drgania.js');
   const obrys = { x0: -300, x1: 300, y0: -60, y1: 60, z0: -40, z1: 40 };
   const D = new DrganiaKadluba(obrys, 2e5, 0.6);
   D.impuls(280, 50, 0, 0, -2e5 * 10, 0);          // uderzenie w burtę przy dziobie (10 j/s prędkości sztywnej)
@@ -966,7 +966,7 @@ test('sprężystość: postać drgań — impuls daje ugięcie, powrót < 5% w 1
 
 test('sprężystość: Atlas 20 j/s w burtę Bellatora — z sprężystością okręty odbijają się, bez niej nie; kadłub się ugina; lot pod ciągiem bez zmian',
   { skip: !(saGlb && saAtlas) && 'brak danych Atlasa / Bellatora w assets/statki-szkielet' }, async () => {
-    const { ScenaSzkieletu } = await import('../dema/statki-szkielet/scena.js');
+    const { ScenaSzkieletu } = await import('../src/okrety-szkielet/scena.js');
     const { modele } = await scenaBellatora();
     const atlas = await daneRejestru('atlas');
     const proba = (wl) => {
@@ -988,8 +988,8 @@ test('sprężystość: Atlas 20 j/s w burtę Bellatora — z sprężystością o
 
 test('mocne stabilizatory: w zderzeniu i 1 s po nim hamowanie głównej osi tabeli × mnożnik z rejestru we wszystkich kierunkach; poza nim — z tabeli',
   { skip: !saGlb && 'brak danych Bellatora w assets/statki-szkielet' }, async () => {
-    const { ScenaSzkieletu } = await import('../dema/statki-szkielet/scena.js');
-    const { stabilizatorModelu } = await import('../dema/statki-szkielet/modele.js');
+    const { ScenaSzkieletu } = await import('../src/okrety-szkielet/scena.js');
+    const { stabilizatorModelu } = await import('../src/okrety-szkielet/modele.js');
     const { modele } = await scenaBellatora();
     const v6 = (tryb, styk) => {
       const sc = new ScenaSzkieletu(modele, { kukly: ['bellator'], trybKukiel: 'dzialajace', stabilizatory: tryb }), ok = sc.cel, b = ok.model.bodies[0];
@@ -1007,7 +1007,7 @@ test('mocne stabilizatory: w zderzeniu i 1 s po nim hamowanie głównej osi tabe
 
 test('taran „wgryzanie” (masy z gry): Atlas 500 j/s w burtę wraku Bellatora — dziób wchodzi w ~⅓ burty, cel dogania dziób w ~0,5 s, Atlas cały; pchanie zrywa mniej',
   { skip: !(saAtlas && saDane) && 'brak danych w assets/statki-szkielet' }, async () => {
-    const { ScenaSzkieletu, PRAWO_WGRYZANIA } = await import('../dema/statki-szkielet/scena.js');
+    const { ScenaSzkieletu, PRAWO_WGRYZANIA } = await import('../src/okrety-szkielet/scena.js');
     assert.deepEqual({ ...PRAWO_WGRYZANIA }, { tau: 0.33, mnoznikGranicy: 0.25 }, 'strojenie 12-10 (.tmp/szkielet-opt/wgryz2/WYNIK.md)');
     const modele = { atlas: await daneRejestru('atlas'), bellator: await daneRejestru('bellator') };
     const przebieg = (zgniot) => {
@@ -1041,7 +1041,7 @@ test('taran „wgryzanie” (masy z gry): Atlas 500 j/s w burtę wraku Bellatora
 test('rozpad po taranie: Atlas 1500 j/s przez wrak Bellatora — cel dzieli się na osobne ciała (dwie duże części), nie zostaje jedną bryłą z wiszącymi węzłami',
   { skip: !(saAtlas && saDane) && 'brak danych w assets/statki-szkielet' }, async () => {
     // AGENT: wspólny licznik `D._tick` przy dwóch modelach omijał kolejkę rozpadów celu (silnik.js, „ROZPAD W KAŻDYM MODELU”)
-    const { ScenaSzkieletu } = await import('../dema/statki-szkielet/scena.js');
+    const { ScenaSzkieletu } = await import('../src/okrety-szkielet/scena.js');
     const modele = { atlas: await daneRejestru('atlas'), bellator: await daneRejestru('bellator') };
     const sc = new ScenaSzkieletu(modele, { kukly: ['bellator', 'atlas'], siatka: 'pelna', masy: 'gra', zgniot: 'wgryzanie', trybKukiel: 'wraki', stabilizatory: 'mocne' });
     const cel = sc.cel, at = sc.kukly[1], R = cel.model.ramaM.R, ob = cel.d.obrys, dx = R[1], dy = R[4], v = 1500;
@@ -1056,8 +1056,8 @@ test('rozpad po taranie: Atlas 1500 j/s przez wrak Bellatora — cel dzieli się
 
 test('styk odciętych części z obcym okrętem: Atlas 1500 j/s przez wrak Bellatora — po 2,5 s żaden węzeł dużej części nie siedzi w bryle Atlasa głębiej niż luz; krok styku części zachowuje pęd',
   { skip: !(saAtlas && saDane) && 'brak danych w assets/statki-szkielet' }, async () => {
-    const { ScenaSzkieletu } = await import('../dema/statki-szkielet/scena.js');
-    const { STROJ_OKRETOW, CZESC_BEZ_ZGNIOTU } = await import('../dema/statki-szkielet/fizyka/stykOkretow.js');
+    const { ScenaSzkieletu } = await import('../src/okrety-szkielet/scena.js');
+    const { STROJ_OKRETOW, CZESC_BEZ_ZGNIOTU } = await import('../src/okrety-szkielet/fizyka/stykOkretow.js');
     const modele = { atlas: await daneRejestru('atlas'), bellator: await daneRejestru('bellator') };
     const sc = new ScenaSzkieletu(modele, { kukly: ['bellator', 'atlas'], siatka: 'pelna', masy: 'gra', zgniot: 'wgryzanie', trybKukiel: 'wraki', stabilizatory: 'mocne' });
     const cel = sc.cel, at = sc.kukly[1], R = cel.model.ramaM.R, ob = cel.d.obrys, dx = R[1], dy = R[4], v = 1500;
@@ -1092,11 +1092,11 @@ test('styk odciętych części z obcym okrętem: Atlas 1500 j/s przez wrak Bella
 
 test('fizyka w workerze: lustro strony z migawek = scena liczona na miejscu (bit w bit) po krokach, taranie, strzale i resecie; kolejność rozkazów',
   { skip: !(saGlb && saAtlas) && 'brak danych Atlasa / Bellatora w assets/statki-szkielet' }, async () => {
-    const { ScenaSzkieletu } = await import('../dema/statki-szkielet/scena.js');
-    const { FizykaZdalna } = await import('../dema/statki-szkielet/fizykaZdalna.js');
-    const { MODELE_SZKIELETU, plikiModelu } = await import('../dema/statki-szkielet/modele.js');
-    const { parsujGlb } = await import('../dema/statki-szkielet/obraz/glb.js');
-    const { daneModelu } = await import('../dema/statki-szkielet/scena.js');
+    const { ScenaSzkieletu } = await import('../src/okrety-szkielet/scena.js');
+    const { FizykaZdalna } = await import('../src/okrety-szkielet/fizykaZdalna.js');
+    const { MODELE_SZKIELETU, plikiModelu } = await import('../src/okrety-szkielet/modele.js');
+    const { parsujGlb } = await import('../src/okrety-szkielet/obraz/glb.js');
+    const { daneModelu } = await import('../src/okrety-szkielet/scena.js');
     // surowe pliki jak na stronie (worker buduje z nich te same modele)
     const surowe = {};
     for (const k of ['atlas', 'bellator']) {
@@ -1107,7 +1107,7 @@ test('fizyka w workerze: lustro strony z migawek = scena liczona na miejscu (bit
     // worker w tym samym procesie: wiadomości przez structuredClone (z transferem), asynchronicznie — jak postMessage
     const strona = { onmessage: null };
     globalThis.self = { postMessage: (m, tr) => { const c = structuredClone(m, { transfer: tr }); setTimeout(() => strona.onmessage?.({ data: c }), 0); } };
-    await import('../dema/statki-szkielet/fizyka.worker.js');
+    await import('../src/okrety-szkielet/fizyka.worker.js');
     const W = globalThis.self;     // zostaje (worker woła `self.postMessage` w biegu)
     const fw = { postMessage: (m) => { const c = structuredClone(m); setTimeout(() => W.onmessage({ data: c }), 0); }, set onmessage(f) { strona.onmessage = f; }, set onerror(f) { } };
     const opc = { gracz: 'atlas', kukly: ['bellator'], trybKukiel: 'dzialajace', masy: 'gra', zgniot: 'pchanie' };
@@ -1154,7 +1154,7 @@ test('obraz za częściami: frachtowiec przecięty taranem 600 j/s — obraz bel
   { skip: !(saAtlas && saFracht) && 'brak danych w assets/statki-szkielet' }, async () => {
     // AGENT: „OBRAZ ZA CZĘŚCIAMI” w `scena.js` (zgłoszenie 12-10: szary szkielet wylatywał z białego poszycia po przecięciu
     // na pół — obraz belek stał przyklejony do ramy ciała głównego, gdy odcięta połowa dryfowała uśpiona)
-    const { ScenaSzkieletu } = await import('../dema/statki-szkielet/scena.js');
+    const { ScenaSzkieletu } = await import('../src/okrety-szkielet/scena.js');
     const modele = { atlas: await daneRejestru('atlas'), frachtowiec: await daneRejestru('frachtowiec') };
     const sc = new ScenaSzkieletu(modele, { gracz: 'atlas', kukly: ['frachtowiec'], siatka: 'pelna', masy: 'gra', zgniot: 'wgryzanie', trybKukiel: 'dzialajace', stabilizatory: 'mocne' });
     sc.ustawSprezystosc(true);
@@ -1192,9 +1192,9 @@ const KLUCZE_RZADKIE = ['atlas', 'bellator', 'frachtowiec', 'iron-skull'];
 const _daneRz = new Map();
 async function daneRzadkie(k) {
   if (_daneRz.has(k)) return _daneRz.get(k);
-  const { parsujGlb } = await import('../dema/statki-szkielet/obraz/glb.js');
-  const { daneModelu } = await import('../dema/statki-szkielet/scena.js');
-  const { MODELE_SZKIELETU, plikiModelu } = await import('../dema/statki-szkielet/modele.js');
+  const { parsujGlb } = await import('../src/okrety-szkielet/obraz/glb.js');
+  const { daneModelu } = await import('../src/okrety-szkielet/scena.js');
+  const { MODELE_SZKIELETU, plikiModelu } = await import('../src/okrety-szkielet/modele.js');
   const p = plikiModelu(k), f = (u) => '.' + u;
   if (![p.szkielet, p.plyty, p.glb, p.rzadki.szkielet, p.rzadki.plyty].every((u) => existsSync(f(u)))) { _daneRz.set(k, null); return null; }
   const ab = (u) => { const b = readFileSync(u); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); };
@@ -1226,8 +1226,8 @@ function wydluzenieZywych(ok) {
 
 test('szkielet rzadki: cztery modele wczytują się jako jedno spójne ciało; stężenia obiektów w fizyce, niewidoczne (bryły, linie), broń ich nie widzi; domyślnie pełny',
   { skip: !saRzadkie && 'brak danych rzadkich w assets/statki-szkielet' }, async () => {
-    const { ScenaSzkieletu } = await import('../dema/statki-szkielet/scena.js');
-    const { promienWBelki } = await import('../dema/statki-szkielet/plyty/bronBelki.js');
+    const { ScenaSzkieletu } = await import('../src/okrety-szkielet/scena.js');
+    const { promienWBelki } = await import('../src/okrety-szkielet/plyty/bronBelki.js');
     const modele = {}; for (const k of KLUCZE_RZADKIE) modele[k] = await daneRzadkie(k);
     for (const k of KLUCZE_RZADKIE) {
       const pel = new ScenaSzkieletu(modele, { kukly: [k] });
@@ -1261,7 +1261,7 @@ test('szkielet rzadki: cztery modele wczytują się jako jedno spójne ciało; s
 test('szkielet rzadki: obraz — bryły belek i linie szkieletu pomijają stężenia obiektów', { skip: !saRzadkie && 'brak danych rzadkich w assets/statki-szkielet' }, async () => {
   const { LinieSzkieletu } = await import('../dema/statki-szkielet/obraz/linie.js');
   const d = await daneRzadkie('bellator');
-  const { wariantRzadki } = await import('../dema/statki-szkielet/scena.js');
+  const { wariantRzadki } = await import('../src/okrety-szkielet/scena.js');
   const sz = wariantRzadki(d).szS;
   if (LinieSzkieletu) {
     const L = new LinieSzkieletu(sz, null);
@@ -1284,7 +1284,7 @@ test('szkielet rzadki: obraz — bryły belek i linie szkieletu pomijają stęż
 
 test('szkielet rzadki: stężenie zrywa się z płytą (oderwanie i strzał), stężenia innych obiektów trzymają; obiekt ukryty trzyma',
   { skip: !saRzadkie && 'brak danych rzadkich w assets/statki-szkielet' }, async () => {
-    const { ScenaSzkieletu } = await import('../dema/statki-szkielet/scena.js');
+    const { ScenaSzkieletu } = await import('../src/okrety-szkielet/scena.js');
     const sc = new ScenaSzkieletu({ bellator: await daneRzadkie('bellator') }, { kukly: ['bellator'], szkielet: 'rzadki' });
     const ok = sc.cel, sz = ok.sz, m = ok.model;
     const i0 = 3, o = sz.stezOb[i0], jego = Array.from(sz.stezBelki.subarray(sz.stezOd[i0], sz.stezOd[i0 + 1]));
@@ -1310,7 +1310,7 @@ test('szkielet rzadki: stężenie zrywa się z płytą (oderwanie i strzał), st
 
 test('szkielet rzadki: taran 500 j/s Atlasem w wrak Bellatora (wgryzanie, masy z gry) — Atlas cały, cel uszkodzony w widełkach, żywe belki ≤ 1,5 × (krótsze niż 3 j.: ≤ +1,5 j.)',
   { skip: !saRzadkie && 'brak danych rzadkich w assets/statki-szkielet' }, async () => {
-    const { ScenaSzkieletu } = await import('../dema/statki-szkielet/scena.js');
+    const { ScenaSzkieletu } = await import('../src/okrety-szkielet/scena.js');
     const modele = { atlas: await daneRzadkie('atlas'), bellator: await daneRzadkie('bellator') };
     const sc = new ScenaSzkieletu(modele, { kukly: ['bellator', 'atlas'], szkielet: 'rzadki', masy: 'gra', zgniot: 'wgryzanie', trybKukiel: 'wraki', stabilizatory: 'mocne' });
     const cel = sc.cel, at = sc.kukly[1], R = cel.model.ramaM.R, ob = cel.d.obrys, dx = R[1], dy = R[4], v = 500;
@@ -1336,10 +1336,10 @@ test('szkielet rzadki: taran 500 j/s Atlasem w wrak Bellatora (wgryzanie, masy z
 
 test('fizyka w workerze: szkielet rzadki — opcja w starcie i w resecie, lustro bit w bit (taran, strzał, zerwane stężenia)',
   { skip: !saRzadkie && 'brak danych rzadkich w assets/statki-szkielet' }, async () => {
-    const { ScenaSzkieletu, daneModelu } = await import('../dema/statki-szkielet/scena.js');
-    const { FizykaZdalna } = await import('../dema/statki-szkielet/fizykaZdalna.js');
-    const { MODELE_SZKIELETU, plikiModelu } = await import('../dema/statki-szkielet/modele.js');
-    const { parsujGlb } = await import('../dema/statki-szkielet/obraz/glb.js');
+    const { ScenaSzkieletu, daneModelu } = await import('../src/okrety-szkielet/scena.js');
+    const { FizykaZdalna } = await import('../src/okrety-szkielet/fizykaZdalna.js');
+    const { MODELE_SZKIELETU, plikiModelu } = await import('../src/okrety-szkielet/modele.js');
+    const { parsujGlb } = await import('../src/okrety-szkielet/obraz/glb.js');
     const surowe = {};
     for (const k of ['atlas', 'bellator']) {
       const p = plikiModelu(k), f = (u) => '.' + u, b = readFileSync(f(p.glb)), js = (u) => JSON.parse(readFileSync(f(u), 'utf8'));
@@ -1349,7 +1349,7 @@ test('fizyka w workerze: szkielet rzadki — opcja w starcie i w resecie, lustro
     const modele = Object.fromEntries(Object.entries(surowe).map(([k, r]) => [k, daneModelu(r.sj, r.pj, parsujGlb(r.ab), r.meta)]));
     // worker w tym samym procesie (jak test wyżej; moduł workera ładowany raz na proces — podmieniamy tylko ujście)
     const strona = { onmessage: null };
-    if (!globalThis.self?.onmessage) { globalThis.self = {}; await import('../dema/statki-szkielet/fizyka.worker.js'); }
+    if (!globalThis.self?.onmessage) { globalThis.self = {}; await import('../src/okrety-szkielet/fizyka.worker.js'); }
     const W = globalThis.self;
     W.postMessage = (m, tr) => { const c = structuredClone(m, { transfer: tr }); setTimeout(() => strona.onmessage?.({ data: c }), 0); };
     const fw = { postMessage: (m) => { const c = structuredClone(m); setTimeout(() => W.onmessage({ data: c }), 0); }, set onmessage(f) { strona.onmessage = f; }, set onerror(f) { } };
@@ -1385,7 +1385,7 @@ test('fizyka w workerze: szkielet rzadki — opcja w starcie i w resecie, lustro
 
 test('odłamek bez rozciągnięcia: kształt z chwili oderwania (zamrożone reszty, rysowane przez shader płyt) nie rozciąga żadnej pary mocowań ponad 1 + rozcTwardy; zgniecenie zostaje',
   async () => {
-    const { przytnijRozciagniecie, STROJ_PLYT } = await import('../dema/statki-szkielet/plyty/plyty.js');
+    const { przytnijRozciagniecie, STROJ_PLYT } = await import('../src/okrety-szkielet/plyty/plyty.js');
     // płyta 40 × 20 z czterema mocowaniami; reszty: róg odciągnięty o 30 j. (rozciągnięcie 1,75×), drugi wciśnięty
     const M = { nMoc: Uint8Array.of(4), punkt: new Float64Array(6 * 3) };
     M.punkt.set([0, 0, 0, 40, 0, 0, 40, 20, 0, 0, 20, 0]);
@@ -1410,7 +1410,7 @@ test('odłamek bez rozciągnięcia: kształt z chwili oderwania (zamrożone resz
 
 test('punkt bez węzła: reszta pozy = reszta najbliższego punktu z węzłem (obraz zgniecionej części nie rozciąga się do miejsca sztywnego dopasowania); R, t i miara wygięcia bez zmian',
   async () => {
-    const { dopasujPoze } = await import('../dema/statki-szkielet/plyty/mocowania.js');
+    const { dopasujPoze } = await import('../src/okrety-szkielet/plyty/mocowania.js');
     // cztery punkty w rzędzie co 20 j.; dwa prawe zgniecione o 15 j. w lewo; skrajny prawy bez węzła
     const M = { nMoc: Uint8Array.of(4), punkt: new Float64Array(18) };
     M.punkt.set([0, 0, 0, 20, 0, 0, 40, 0, 0, 60, 0, 0]);
@@ -1427,7 +1427,7 @@ test('punkt bez węzła: reszta pozy = reszta najbliższego punktu z węzłem (o
 
 // Zgłoszenie 12-10 (Atlas: „dziwne trójkąty”, mruganie silników MAIN): naprawa trójkątów płyt w obrazie.
 test('naprawa trójkątów płyt: rozdarty n-kąt, odwrócony duplikat, żar na stali, części pod płyty', async () => {
-  const { naprawTrojkaty, CZESC_W_GLAB } = await import('../dema/statki-szkielet/obraz/naprawaTrojkatow.js');
+  const { naprawTrojkaty, CZESC_W_GLAB } = await import('../src/okrety-szkielet/obraz/naprawaTrojkatow.js');
   const OM = 8192;
   const V = [], N = [], O = [], I = [];
   const w = (x, y, z, n, o) => { V.push(x, y, z); N.push(...n); O.push(o); return O.length - 1; };

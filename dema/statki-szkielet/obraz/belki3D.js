@@ -13,8 +13,8 @@
 // zakresu), `instanceCount` = liczba widocznych. Do czasu wyniku liczenia (worker) — wszystkie połówki, jak dawniej.
 import * as THREE from 'three/webgpu';
 import { Fn, abs, attribute, cross, dot, float, int, ivec2, length, max, min, modelWorldMatrix, normalGeometry, normalize, positionGeometry, select, textureLoad, uniform, varyingProperty, vec3, vec4 } from 'three/tsl';
-import { K } from '../fizyka/szkielet.js';
-import { WidocznoscBelek } from './widocznoscBelek.js';
+import { K } from '../../../src/okrety-szkielet/fizyka/szkielet.js';
+import { WidocznoscBelek } from '../../../src/okrety-szkielet/obraz/widocznoscBelek.js';
 import { zUgieciem } from './drganiaTSL.js';
 
 const SZER = 256;                          // szerokość tekstury węzłów

@@ -5,9 +5,9 @@
 // PŁYTY zawieszone na szkielecie — gną się ze szkieletem, odrywają w całości i lecą jako złom („jak w BeamNG”).
 // GRACZ: Atlas na szkielecie z płytami, lot jak w grze (W / S / A / D / Q / E / Shift — `krokLotu` z dema/miasto-lot/lot.js,
 // napęd z tabeli gry). KUKŁY w rzędzie: Bellator, frachtowiec TN, Iron Skull (te, których pliki są — rejestr
-// `statki-szkielet/modele.js`). Każdy okręt na szkielecie z płytami, styk każdej pary (oba się gniotą).
+// `src/okrety-szkielet/modele.js`). Każdy okręt na szkielecie z płytami, styk każdej pary (oba się gniotą).
 //
-// FIZYKA: `statki-szkielet/scena.js` (moduł czysty — ten sam w Node): ciała silnika gry (sztywne ciało + obszar aktywny),
+// FIZYKA: `src/okrety-szkielet/scena.js` (moduł czysty — ten sam w Node): ciała silnika gry (sztywne ciało + obszar aktywny),
 // styk okręt ↔ okręt (`fizyka/stykOkretow.js`), płyty (`plyty/`), broń w kukły, taran-bryła (sztywny Bellator z 12 pudeł
 // o masie Atlasa, przyciski 150 / 300 / 600) w pierwszą kukłę. Krok 60 Hz z zegara klatek, obraz interpolowany.
 // OBRAZ: własny WebGPURenderer (tylko demo), scena i światło z `dema/statki-3d/obraz/scena.js`, iskry
@@ -28,21 +28,21 @@ import { BLOOM_DEFAULTS } from '../src/3d/bloomConfig.js';
 import { compileAsyncNaCelu } from '../src/3d/rozgrzewka.js';
 import { utworzScene } from './statki-3d/obraz/scena.js';
 import { IskryObraz } from './statki-3d/obraz/iskry.js';
-import { iskryStyku, iskryBelki, iskryPlyty } from './statki-szkielet/obraz/iskryFizyka.js';
-import { daneModelu, pudlaTaranu, ScenaSzkieletu, DT, prng } from './statki-szkielet/scena.js';
-import { MODELE_SZKIELETU, GRACZ, GRACZ_ZAPASOWY, KUKLY, plikiModelu, DYSZE_MODELI } from './statki-szkielet/modele.js';
+import { iskryStyku, iskryBelki, iskryPlyty } from '../src/okrety-szkielet/obraz/iskryFizyka.js';
+import { daneModelu, pudlaTaranu, ScenaSzkieletu, DT, prng } from '../src/okrety-szkielet/scena.js';
+import { MODELE_SZKIELETU, GRACZ, GRACZ_ZAPASOWY, KUKLY, plikiModelu, DYSZE_MODELI } from '../src/okrety-szkielet/modele.js';
 import { DyszeObraz, DyszeOkretu } from './statki-szkielet/obraz/dysze3D.js';
-import { rozstawDysz } from './statki-szkielet/obraz/rozstawDysz.js';
-import { kwatNaMacierz, macierzNaKwat } from './statki-szkielet/plyty/mocowania.js';
-import { BRONIE } from './statki-szkielet/plyty/bron.js';
-import { LOT_FLOAT } from './statki-szkielet/plyty/plyty.js';
+import { rozstawDysz } from '../src/okrety-szkielet/obraz/rozstawDysz.js';
+import { kwatNaMacierz, macierzNaKwat } from '../src/okrety-szkielet/plyty/mocowania.js';
+import { BRONIE } from '../src/okrety-szkielet/plyty/bron.js';
+import { LOT_FLOAT } from '../src/okrety-szkielet/plyty/plyty.js';
 import { uniformyDrgan, ustawDrgania } from './statki-szkielet/obraz/drganiaTSL.js';
-import { parsujGlb, partieProste } from './statki-szkielet/obraz/glb.js';
+import { parsujGlb, partieProste } from '../src/okrety-szkielet/obraz/glb.js';
 import { PartiePlyt, siatkiSztywne, CIEN_LOTU } from './statki-szkielet/obraz/partia.js';
 import { LinieSzkieletu, materialLinii } from './statki-szkielet/obraz/linie.js';
 import { BelkiBryly, materialBelek, teksturaWezlow } from './statki-szkielet/obraz/belki3D.js';
 import { KameraDema } from './statki-szkielet/obraz/kamera.js';
-import { FizykaZdalna } from './statki-szkielet/fizykaZdalna.js';
+import { FizykaZdalna } from '../src/okrety-szkielet/fizykaZdalna.js';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -104,7 +104,7 @@ const czekaWid = new Map();
 function liczWidocznosc(d, sz) {
   if (BELKI_WSZYSTKIE) return Promise.resolve(null);
   if (!workerWid) {
-    workerWid = new Worker(new URL('./statki-szkielet/obraz/widocznoscBelek.worker.js', import.meta.url), { type: 'module' });
+    workerWid = new Worker(new URL('../src/okrety-szkielet/obraz/widocznoscBelek.worker.js', import.meta.url), { type: 'module' });
     workerWid.onmessage = (ev) => { const r = czekaWid.get(ev.data.id); if (r) { czekaWid.delete(ev.data.id); r(ev.data); } };
   }
   const id = ++nrWid, nOb = d.M.n, ukryte = new Uint8Array(nOb);
@@ -280,13 +280,13 @@ async function main() {
   fiz.ustawSprezystosc(params.get('sprezystosc') !== '0');      // domyślnie wł. (12-10, decyzja: użytkownik ma ją zobaczyć od razu)
   // FIZYKA W WORKERZE (12-10; DOMYŚLNIE od 12-10 po sprawdzeniu wejścia, przycisków i pomiarze w takcie 240 Hz; ?fizyka=strona
   // albo przycisk — wątek strony, przełącznik przeładowuje stronę). `fiz` jest wtedy LUSTREM:
-  // te same struktury, obraz czyta z nich jak dotąd, ale kroki liczy worker (`statki-szkielet/fizyka.worker.js`), a strona
-  // wkłada migawkę każdego kroku w lustro, gdy jej zegar dojdzie do jego chwili (`statki-szkielet/fizykaZdalna.js`).
+  // te same struktury, obraz czyta z nich jak dotąd, ale kroki liczy worker (`src/okrety-szkielet/fizyka.worker.js`), a strona
+  // wkłada migawkę każdego kroku w lustro, gdy jej zegar dojdzie do jego chwili (`src/okrety-szkielet/fizykaZdalna.js`).
   // Ciężki krok spowalnia świat, nie obraz.
   const fizykaWorker = params.get('fizyka') !== 'strona';
   let zdalna = null;
   if (fizykaWorker) {
-    const w = new Worker(new URL('./statki-szkielet/fizyka.worker.js', import.meta.url), { type: 'module' });
+    const w = new Worker(new URL('../src/okrety-szkielet/fizyka.worker.js', import.meta.url), { type: 'module' });
     zdalna = new FizykaZdalna(w, fiz, { przedKrokiem: () => przedKrokiem(), poKroku: () => poKrokuObraz(), przedWynikiem: (n, m) => przedWynikiem(n, m), poWyniku: (n, wy) => poWyniku(n, wy), blad: (t) => zglos(t), swiatStoi: () => !S.auto || S.pauza },
       { wyprzedzenie: Math.max(1, Math.min(4, Number(params.get('wyprzedzenie')) || 2)) });
     const doWorkera = {};
@@ -414,7 +414,7 @@ async function main() {
     }
   }
   // AGENT: 12-09 użytkownik: „iskry zawsze się rysują po ukosie albo do góry — powinny się rysować fizycznie, czyli
-  // wjechałem od lewej, to lecą w lewo”. Kierunki z fizyki zdarzenia — `statki-szkielet/obraz/iskryFizyka.js` (styk: na
+  // wjechałem od lewej, to lecą w lewo”. Kierunki z fizyki zdarzenia — `src/okrety-szkielet/obraz/iskryFizyka.js` (styk: na
   // zewnątrz uderzonego kadłuba z prędkością jego punktu, belka: rozjazd końców, płyta: odrzut względem kadłuba).
   const emitIskre = (x, y, z, vx, vy, vz, zycie, temp) => iskra(x, y, z, vx, vy, vz, zycie, temp);
   function iskryOkretu(ok) {

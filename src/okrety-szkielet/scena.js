@@ -25,10 +25,11 @@ import { ukladSceny, twardoscModelu, stabilizatorModelu, masaGryModelu, MODELE_S
 import { K } from './fizyka/szkielet.js';
 import { DrganiaKadluba } from './fizyka/drgania.js';
 import { rzadszyJson, przepnijPlyty } from './fizyka/rzadsza.js';
-import { utworzLot, krokLotu, wejscieLotu, PION } from '../miasto-lot/lot.js';
-import { createDriveTransmission } from '../../src/game/flight/driveTransmission.js';
+import { utworzLot, krokLotu, wejscieLotu, PION } from './lot.js';
+import { createDriveTransmission } from '../game/flight/driveTransmission.js';
 
-export const DT = 1 / 60;
+import { DT, prng } from './stale.js';
+export { DT, prng };
 export const MASS_PER_AREA = 1.19;            // HULL_BODY_CONFIG.massPerArea gry
 /** Gęstość masy z objętości: 1,19 na j² pola przy średniej wysokości Bellatora (64 j.) — Bellator ma dawną masę. */
 export const GESTOSC = MASS_PER_AREA / 64;
@@ -63,8 +64,7 @@ export function restytucjaSprezysta(v) {
   return S.eMala + (S.eDuza - S.eMala) * (v - S.vMala) / (S.vDuza - S.vMala);
 }
 
-/** PRNG mulberry32 (obraz i płyty — nie Math.random). */
-export function prng(ziarno) { let s = ziarno >>> 0; return () => { s = (s + 0x6D2B79F5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+// PRNG mulberry32 i krok DT — `stale.js` (wspólne z obrazem).
 
 /**
  * Dane jednego modelu. sj — szkielet-fizyka.json, pj — plyty.json, glbPlyt — `parsujGlb` GLB płyt, uklad — skala

@@ -8,7 +8,7 @@
 // bloomu. Pozycje w ramie M (grupa wspólna z płytami). Bufory przepisywane tylko, gdy ciało się ruszyło.
 import * as THREE from 'three/webgpu';
 import { attribute, vec4 } from 'three/tsl';
-import { K } from '../fizyka/szkielet.js';
+import { K } from '../../../src/okrety-szkielet/fizyka/szkielet.js';
 
 const BARWY = [
   [0.85, 0.9, 0.95],    // główna
