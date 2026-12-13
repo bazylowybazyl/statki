@@ -14,7 +14,22 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parseArgs, startVite, startChrome, attachLogs, waitFor, evaluate, screenshotPng, repo } from './wspolne.mjs';
-import { STORM_STAGE } from './asteroidy-gra.mjs';
+
+// Burza powtarzalna (przeniesiona z usuniętego scripts/webgpu/asteroidy-gra.mjs — krok 0 nowej gry 3D, 2026-12-13; ten sam symulator
+// src/game/asteroidStorms.js): los symulatora od ziarna, bez piorunów i błysków losowych,
+// piorun wymuszony 1400 j. przed dziobem, błysk w chmurach za 18 klatek (w chwili zrzutu
+// ~4 klatki po starcie), 2600 j. za lewą burtą, 5200 j. pod płaszczyzną. Wolne zmienne:
+// sim, sx, sy, sa (statek), force(x, y) → bool.
+const STORM_STAGE = `
+  const { mulberry32 } = await import('/src/game/asteroidStorms.js');
+  sim.rng = mulberry32(0x5707);
+  sim.strikes.length = 0; sim.sheets.length = 0; sim.cooldown.clear();
+  sim.config.strikeRate = 0; sim.config.sheetRate = 0;
+  const ok = force(sx + Math.cos(sa) * 1400, sy + Math.sin(sa) * 1400);
+  const bx = -Math.sin(sa), by = Math.cos(sa);
+  sim.sheets.push({ id: 900001, t0: sim.time + 18 / 60, pulses: [{ at: 0, amp: 1 }, { at: 0.09, amp: 0.7 }], duration: 0.6,
+    x: sx - Math.cos(sa) * 1200 - bx * 2600, y: sy - Math.sin(sa) * 1200 - by * 2600, z: -5200, range: 8200 });
+  return ok;`;
 
 const args = parseArgs();
 const [W, H] = (args.rozmiar || '1920x1080').split('x').map(Number);
@@ -51,7 +66,7 @@ async function main() {
       // Klatki: komórki pola, ośrodek, mapy cienia (kamera stoi na statku).
       await ev(`(() => { const d = window.__demo; d.S.cam.x = d.S.ship.x; d.S.cam.y = d.S.ship.y; d.step(40, 1 / 60); return true; })()`);
       if (sc.burza) {
-        // Burza powtarzalna — ten sam kod co w grze (STORM_STAGE z asteroidy-gra.mjs).
+        // Burza powtarzalna — STORM_STAGE niżej (dawniej wspólny z asteroidy-gra.mjs starej gry).
         await ev(`(async () => { const d = window.__demo; const s = d.S.ship;
           const sim = d.storm.sim; const sx = s.x, sy = s.y, sa = s.angle;
           const force = (x, y) => d.strike(x, y);

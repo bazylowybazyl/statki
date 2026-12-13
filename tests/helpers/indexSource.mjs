@@ -19,6 +19,17 @@ export function readIndexHtml() {
   return readFileSync(new URL('../../index.html', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 }
 
+/** Czy repo ma tag starej gry (klon bez tagu — narzędzia i testy na starym index.html pomijają się jawnie). */
+export function hasOldIndexHtml() {
+  const cwd = fileURLToPath(new URL('../..', import.meta.url));
+  try {
+    execFileSync('git', ['rev-parse', '--verify', '--quiet', `${STARA_GRA_TAG}^{commit}`], { cwd, stdio: 'ignore' });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Stary index.html (pętla gry 2D) z tagu gita — wymaga tagu w repo. */
 export function readOldIndexHtml() {
   const cwd = fileURLToPath(new URL('../..', import.meta.url));

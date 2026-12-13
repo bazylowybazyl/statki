@@ -1,5 +1,5 @@
 // Struktura pasa asteroid (src/game/asteroidBeltField.js — sampleMacro): luki Kirkwooda, łuki Hild,
-// udział pól, olbrzymy pasa i miejsce zasadzki misji 2 — liczby (JSON) i mapy PNG.
+// udział pól, olbrzymy pasa — liczby (JSON) i mapy PNG (miejsce zasadzki misji 2 — do kroku 0 nowej gry, w tagu starej gry).
 //
 //   node scripts/pas-struktura.mjs [--root <drzewo>] [--tag po] [--out .tmp/pas-struktura]
 //        [--config "mainOuterAu=41.5;kirkwoodGaps=[]"] [--jowisz 250] [--porownaj .tmp/pas-struktura/przed.json]
@@ -32,7 +32,6 @@ const { buildSystemMap } = await imp('src/data/systemMap.js');
 const { BELT_DEFINITIONS, getOutermostBeltEdgeAu } = await imp('src/data/asteroidTypes.js');
 const { AsteroidBeltField } = await imp('src/game/asteroidBeltField.js');
 const { BeltGiants } = await imp('src/game/asteroidBeltGiants.js');
-const { planBeltAmbush } = await imp('src/game/story/beltAmbush.js');
 
 const config = {};
 for (const kv of String(args.config || '').split(';').map((s) => s.trim()).filter(Boolean)) {
@@ -114,23 +113,9 @@ const olbrzymy = giants.entries.map((e) => {
   };
 });
 
-// ── Zasadzka misji 2 (beltAmbush.js): kurs stocznia (57 AU) → Ziemia, Ziemia co 15°, stocznia ±0,5 rad ──
-const earthR = map.planets.find((p) => p.id === 'earth').orbitRadius;
-const beltHud = { inner: mainDef.innerAU * AU, outer: mainDef.outerAU * AU }; // ASTEROID_BELT w index.html
-const gList = giants.entries.map((e) => ({ id: e.id, x: e.x, y: e.y, radius: e.radius }));
+// Zasadzka misji 2 (src/game/story/beltAmbush.js) poszła z fabułą starej gry (krok 0 nowej gry 3D, 2026-12-13; kod w tagu
+// checkpoint-stara-gra-2026-12-13) — lista zasadzek zostaje pusta, raport i mapy bez kwadratów zasadzek.
 const zasadzki = [];
-for (let k = 0; k < 24; k++) {
-  const ea = (k / 24) * Math.PI * 2;
-  const earth = { x: SUN.x + Math.cos(ea) * earthR, y: SUN.y + Math.sin(ea) * earthR };
-  for (const off of [-0.5, 0, 0.5]) {
-    const from = at(57, ea + off);
-    const plan = planBeltAmbush({ from, to: earth, sun: SUN, belt: beltHud, density: (x, y) => field.sampleMacro(x, y).density, giants: gList });
-    if (!plan) continue;
-    const m = { ...field.sampleMacro(plan.x, plan.y) };
-    zasadzki.push({ ziemiaDeg: Math.round(ea * 180 / Math.PI), off, kind: plan.kind, giant: plan.giant, rAu: r3(plan.r / AU),
-      x: plan.x, y: plan.y, gestosc: m.density, cluster: r3(m.cluster), gap: r3(m.gap ?? 1) });
-  }
-}
 const zasSum = {
   kursy: zasadzki.length,
   olbrzym: zasadzki.filter((z) => z.kind === 'giant').length,
@@ -195,7 +180,7 @@ console.log('  regiony r = 44,43 AU:', regiony.map((r) => `${r.nazwa}: ${r.regio
 console.log(`  udział pól (cluster > 0,2): pas główny ${udzialPol.pasGlowny}, okrąg 41,5 AU ${udzialPol.okrag415}`);
 console.log('  luki (gęstość środek / ramiona):', luki.map((l) => `${l.id} ${l.stosunek}`).join(', '));
 for (const o of olbrzymy) console.log(`  olbrzym ${o.id.padEnd(9)} r ${o.rAu} AU, ${o.katDeg}°, gap ${r3(o.gap)} | rdzeń r ${o.rdzen.rAu} AU ${o.rdzen.katDeg}° gęstość ${o.rdzen.gestosc.toExponential(3)} gap ${r3(o.rdzen.gap)}`);
-console.log(`  zasadzka: ${zasSum.kursy} kursów — olbrzym ${zasSum.olbrzym}, pole ${zasSum.pole}, pas ${zasSum.pas}; miejsce w polu (cluster > 0,2) ${zasSum.wPolu}, w luce ${zasSum.wLuce}, średnia gęstość ${zasSum.sredniaGestosc.toExponential(3)}`);
+if (zasSum.kursy) console.log(`  zasadzka: ${zasSum.kursy} kursów — olbrzym ${zasSum.olbrzym}, pole ${zasSum.pole}, pas ${zasSum.pas}; miejsce w polu (cluster > 0,2) ${zasSum.wPolu}, w luce ${zasSum.wLuce}, średnia gęstość ${zasSum.sredniaGestosc.toExponential(3)}`);
 {
   const P = populacje;
   const e = (v) => v.toExponential(2);

@@ -241,11 +241,16 @@ function pliki(dir, root, test, out = []) {
   }
   return out;
 }
-export function korzenieGry(root = repo, { obraz = true } = {}) {
+// `calySrc: true` (strażnicy całego kodu — graBezGlsl, graBezHeksow): dodatkowo KAŻDY plik src/** i ruch-v2.html — moduły
+// grupy „przenosimy później” (src/game, src/ui, src/ai, src/input, src/audio) nie ładuje dziś żadna strona, a mają być czyste,
+// zanim wrócą do gry.
+export function korzenieGry(root = repo, { obraz = true, calySrc = false } = {}) {
   const out = [];
   if (existsSync(join(root, 'gra.html'))) out.push('gra.html');
+  if (calySrc && existsSync(join(root, 'ruch-v2.html'))) out.push('ruch-v2.html');
   out.push(...pliki('dema', root, (n) => n.endsWith('.html')).sort());
-  if (obraz) for (const d of KATALOGI_OBRAZU) out.push(...pliki(d, root, (n) => /\.m?js$/.test(n)).sort());
+  if (calySrc) out.push(...pliki('src', root, (n) => /\.m?js$/.test(n)).sort());
+  else if (obraz) for (const d of KATALOGI_OBRAZU) out.push(...pliki(d, root, (n) => /\.m?js$/.test(n)).sort());
   return out;
 }
 
