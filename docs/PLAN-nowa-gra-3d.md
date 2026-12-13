@@ -1,0 +1,121 @@
+# Plan: nowa gra 3D (start 2026-12-13)
+
+Dokument prowadzący pracy nad nową grą. Stan i decyzje dopisuje sesja prowadząca; szczegóły audytów są w `docs/nowa-gra/`.
+Kto przejmuje prowadzenie: przeczytaj ten plik, potem pamięć `game-restart-on-3d-core`, `working-game-milestone`,
+`ship-skeleton-physics`.
+
+## 1. Decyzje użytkownika (słowo w słowo — nie otwierać na nowo)
+
+- 2026-12-10, cel: „Gra będzie miała domyślną kamerę rzut izometryczny, gameplay na powierzchni płaskiej, jednak tak, będzie
+  góra i dół i tryb wolnej kamery — co za tym idzie — naturalne 3D. Wszystko, co 2D, będzie musiało być przebudowane na 3D.”
+- 2026-12-10, stara gra: „zbackupować do archiwum »starą grę« i przejść na nowe — po co trzymać stary kod? Nie uważasz, że
+  nam »syfi«?”
+- 2026-12-10, miara: „Za »działającą« grę uznam grę, w której można latać od planety do planety i ma pas asteroid oraz
+  działający interfejs, skaner. Mapę gwiezdną 3D trzeba dobudować, warp 3D dopracować, asteroidy już są 3D. Pył, mgła do
+  przebudowy. Kampania do przebudowy — i tak chciałem zacząć inaczej niż misja piracka.”
+- 2026-12-10, walka: „walka i zniszczenia jest tak naprawdę od razu — masz od tego demo, a bronie już są w 3D.”
+- 2026-12-10, diagnoza: „wszystko kręciło się według technikaliów” → plan układamy od tego, co gracz robi; technika wchodzi,
+  gdy potrzebuje jej bieżący krok.
+- 2026-12-13, ocena dema fizyki (`dema/statki-szkielet.html`): wgryzanie — „jest OK”; lot kontrolny przy piracie — „był ok,
+  bez bugów”; dysze w zakręcie — „jest lepiej”; rzadki szkielet z Blendera — „wyszedł OK”.
+- 2026-12-13, zakres archiwum i dalsza praca w `main`: „myślę, że zapisujemy wszystko, city builder będzie robiony z main
+  i scalony z główną grą jako opcja, nawet ten prototyp seamless planet, podbicie grafiki — to się łączy z nowym full 3D.
+  »Stara gra«, co się »nie łączy«, idzie do archiwum tak jak wersja przed rzutem izometrycznym.”
+
+## 2. Stan (2026-12-13)
+
+- Dane czterech okrętów dema szkieletu są w repo: `assets/statki-szkielet/<model>/` (commit `95749ab5`). Narzędzie eksportu
+  `.tmp/blender/fizyka-wspolne/` (poza gitem): `sprawdz.py` po wyniku „OK” kopiuje sprawdzony zestaw do repo.
+- Cała niezacommitowana praca innych sesji z drzewa roboczego `main` zapisana sześcioma commitami (`28c07070` … `7d76facd`):
+  próby obrazu okrętów (wnętrze ran, koszt zbliżenia), snopy reflektorów 3D, dema walki 3D, statki-3d, warp kilwater, city
+  builder z planetą seamless. Modele budynków (`dema/budynki-miasta/{tn,tn2,lz,modele,ccg,cytadela,drzewa-liscie}`, ok. 830 MB)
+  zostają poza gitem jak dotąd.
+- Tag starej gry: `checkpoint-stara-gra-2026-12-13` → `7d76facd` (lokalny, nie wypchnięty). Paczka archiwum:
+  `Dokumenty\HULLFALL-archiwum\HULLFALL-checkpoint-stara-gra-2026-12-13.rar` (wzór z 12-02: exe z osobnymi zapisami, źródła,
+  historia gita) — stan budowy w § 7.
+- Starej powłoki z `main` jeszcze NIE wycięto — czeka na zgodę użytkownika na listę z § 3.
+
+## 3. Spis: co zostaje, co do archiwum, co przenosimy później
+
+Źródło: graf importów od `index.html` (z workerami) i od każdej ze 112 stron dem — `docs/nowa-gra/SPIS-importow-2026-12-13.md`.
+`src/` ma 1074 pliki, 430 tys. linii.
+
+| Grupa | Pliki | Linie | Co to jest |
+|---|---|---|---|
+| ZOSTAJE | 889 | 360,6 tys. | to, co biorą dema i nowa gra: Core3D, efekty, planety, ring, pas, warp, modele, silnik belek 3D, ekonomia ruchu v2, dźwięk, wejście, dane, city builder |
+| PRZENOSIMY PÓŹNIEJ | 128 | 54,5 tys. | dziś używa ich tylko stara gra, ale miara ich potrzebuje: interfejs (kokpit, radar, CIC, panele), AI, model lotu i warp, czujniki i skaner, kierowanie ogniem, myśliwce, strefa międzygwiezdna |
+| DO ARCHIWUM | 57 + `index.html` | 15,1 tys. + 42,9 tys. | stara powłoka: pętla gry, fizyka, kolizje i pociski 2D, fabuła misji pirackiej, holownik, złomowanie i rdzenie na płaskiej kratownicy, sprite'y 2D, lustra kadłubów 2D w szwie renderu |
+
+Zasady wycięcia (krok 0, osobna gałąź z `main`, scalenie po przeglądzie):
+- Znika `index.html` z pętlą gry (42,9 tys. linii: AI i floty 6,7 tys., HUD 5,0, menu i UI stacji 4,4, pętla i fizyka 4,2,
+  pociski 3,6, lot i warp 3,2, fabuła i dev 3,1, ekonomia i zapis 2,8, render i kamera 2,8, kadłuby i wraki 2,4, świat 2,4).
+  To, co z niego będzie potrzebne (klej AI ok. 1,1 tys. linii, logika skanu X ok. 450, automat warpa, rejestr akcji), bierzemy
+  z tagu przy właściwym kroku — jako moduły, nie z powrotem do HTML.
+- Grupa DO ARCHIWUM znika z `src/`; pozycje wątpliwe (fregata zwiadu, `swarm/berthTransfer`, scena „Wojna”, dźwięki hali K-7)
+  ZOSTAJĄ w grupie „później” — tag i paczka mają wszystko, więc kasujemy tylko to, co pewne.
+- Core3D ciągnie dziś silnik kadłubów 2D łańcuchem `core3d → fx/lightGrid → game/hullMounts → game/hullBodies` (przez to
+  24 pliki rozgrywki 2D, 22 tys. linii, „biorą” wszystkie dema). Łańcuch przecinamy w `lightGrid.js`; `hullBodies.js` i to, co
+  żyje tylko z nim (mostki, rdzenie, wraki, holowanie na masce 2D), idzie do archiwum w drugim ruchu, po sprawdzeniu dem.
+  Silnik belek 3D (`destructorBeams3D.js`, `beam*3D.js`) ZOSTAJE — to ciało okrętów dema szkieletu.
+- Testy: 74 z 684 dotyczą wyłącznie plików starej gry, 141 czyta tekst `index.html`. Znikają testy modułów z archiwum i strażnicy
+  tekstu starego `index.html`; testy modułów z grupy „później” (AI, wejście, czujniki, ruch) zostają. Skrypty: 151 harnessów
+  `*-gra.mjs` i profile bitwy sterują starą grą — do archiwum, poza wspólnym rdzeniem harnessu (CDP, zrzuty), który bierze nowa gra.
+- `AGENTS.md` i reguły: zasada 1 („rozgrywka 2D jest źródłem prawdy”) znika; nowy rdzeń zasad pod grę 3D; reguły obszarów
+  z archiwum przechodzą do `docs/` jako opis historyczny.
+
+## 4. Decyzje techniczne sesji prowadzącej (do zmiany, gdy krok pokaże inaczej)
+
+- Renderer: Core3D zostaje jedynym rendererem. Obraz okrętów na szkielecie (płyty, belki, dysze — dziś własny renderer dema)
+  przechodzi na Core3D jako moduł.
+- Kamera domyślna: dzisiejsza kamera pochylona 40° (rzut równoległy — to jest rzut izometryczny, głębia między okrętami
+  wychodzi poprawnie), ale z = prawdziwa wysokość wszędzie; koniec ze ściskaniem głębi modeli i z „z jako kolejność warstw”.
+  Wolna kamera: perspektywa Core3D (`free3d`, już działa dla nieba, ringu, pyłu); to, co w niej gaśnie (maska słońca,
+  refrakcja, czujka), naprawiamy, gdy krok tego potrzebuje.
+- Symulacja: worker fizyki z dema (okręty, lot, pociski, AI) w czystych modułach; strona trzyma lustro i rysuje. Worker renderu
+  odłożony — pierwsza wersja rysuje na wątku strony (fizyka i tak jest w workerze).
+- Okręty wyłącznie na szkielecie z płytami; woksele zostają dla miast i budowli.
+- Pierwsza wersja: Układ Słoneczny, start prosto do gry (bez menu), bez kolizji z planetami i płytą ringu, bez zapisu.
+- Gra nie mieszka w HTML: strona to cienka powłoka, pętla i klej w modułach `src/`.
+
+## 5. Kroki — od tego, co gracz robi
+
+Krok 0 — porządki (nie daje nic do oblecenia; idzie równolegle z krokiem 1): wycięcie według § 3, przecięcie łańcucha
+Core3D → kadłuby 2D, nowe `AGENTS.md` i reguły, przegląd testów.
+
+| Krok | Co gracz robi po kroku | Z czego składamy | Czego brakuje |
+|---|---|---|---|
+| 1. Lot przy Ziemi, walka od razu | Leci Atlasem (z pionem) wokół Ziemi i ringu, w kamerze izometrycznej i wolnej; taranuje i ostrzeliwuje trzy kukły (Bellator, frachtowiec, Iron Skull), które się rozpadają | start świata z `dema/warp-ped.js` (Słońce, planety, ringi, pas, niebo na Core3D); fizyka, worker i lustro z `dema/statki-szkielet/`; `cameraRig.js`; `src/input` | nowa strona gry i adapter stanu (`RenderWorld`); obraz płyt i belek na Core3D; okręt przy prawdziwych współrzędnych (świat 5–10 mln j. — fizyka zmierzona: działa); minimalny HUD (prędkość, kurs, wysokość) |
+| 2. Lot od planety do planety | Skacze Ziemia → Mars → pas → Jowisz, przelatuje przez pas asteroid | czyste moduły `warpDrive.js`, `travelNav.js`, `driveModes.js`; obraz warpa „kilwater” (etap A); pole pasa `beltWorld.js` | automat skoku jako moduł (dziś tylko w starym `index.html`); kadr skoku dla nowej kamery; kilwater w kamerze wolnej; studnie planet jako strefy |
+| 3. Prawdziwa broń | Strzela z wież Atlasa pociskami: odpadają płyty, pękają belki, okręt się rozpada; cele pojawiają się i znikają w biegu | trafienia dema (`strzal`, `belkiStrzalu`), miejsca gniazd w danych szkieletu, modele wież `weapons3D.js`, efekty `WeaponFx`, lot rakiet `rakietyLot.js`, tabele broni | świat okrętów (dodawanie i usuwanie w biegu, odsiewanie par); pociski jako byty świata z wysokością; wieża z pełnym obrotem mocowania; rekord strzału z kierunkiem 3D; celownik |
+| 4. Interfejs i skaner | Widzi kokpit i radar, wykrywa kontakt skanerem, namierza cel, ma znaczniki w świecie i czujkę | `sensorSystem.js`, `sensorPicture.js`, kokpit i radar z `src/ui`, obraz skanu X, `View3D` | adaptery danych (encja z wysokością, `view`), logika skanu X jako moduł, rejestr akcji i mysz od nowa; czujka w kamerze wolnej — osobno |
+| 5. Przeciwnik lata i strzela | Pojedynek Atlas ↔ Bellator, potem jeden na kilku; wrak przestaje strzelać i dryfuje — to jest „działająca gra” według miary | model lotu `shipFlightModel.js` przez adapter (jak gracz w demie), mózgi `capitalAI.js` (decyzje zostają), siatka AI, `leadAim3D` z myśliwców | regulator pionu NPC; warstwa „świat AI” zamiast globali okna; wieże NPC na gniazdach 3D; wybór celu wyjęty ze starego `index.html` |
+
+Po kroku 1 kroki 2, 3 i 4 dotykają różnych plików — mogą iść równolegle w osobnych sesjach; krok 5 potrzebuje 3 i 4.
+
+Dalej, poza miarą (kolejność do ustalenia z użytkownikiem): menu, opcje grafiki i zapis; ruch statków handlowych w tle
+(ruch v2 — most i worker idą bez zmian, jeśli mapa układu zostaje ta sama); stacje i handel; kolizje z ringiem, planetami
+i skałami pasa, hale K-7; szyki i floty AI, myśliwce; mapa gwiezdna 3D; kampania od nowa; worker renderu; city builder jako opcja.
+
+## 6. Pytania zadane użytkownikowi (kopia; odpowiedzi dopisywać tutaj)
+
+1. (2026-12-13) Zgoda na wycięcie według § 3 w osobnej gałęzi? Rekomendacja: tak. — odpowiedź: czeka.
+2. (2026-12-13) Klawisze pionu: R / F (naprawa dronami → `=`, system F → Spacja, pauza → P) czy Spacja / C?
+   Rekomendacja: R / F (słowa użytkownika z 12-09). — odpowiedź: czeka.
+3. (2026-12-13) Kokpit na start: dzisiejszy (kopuła z radarem) przez adapter czy HUD projektowany od nowa pod 3D?
+   Rekomendacja: dzisiejszy na start. — odpowiedź: czeka.
+
+Rozstrzygnięte przez sesję prowadzącą (bez pytania): § 4; gniazda Tempest 07–10 i Helios 15–16 w danych szkieletu stoją na
+pokładzie, a decyzja użytkownika D3 z 12-06 mówi „pod kadłubem” — do poprawy w eksporcie z Blendera przy kroku 3.
+
+## 7. Dziennik
+
+- 2026-12-13: start. Dane okrętów w repo, praca innych sesji zapisana, tag starej gry, pięć audytów (`docs/nowa-gra/`),
+  ten plan. Paczka archiwum: w budowie (agent w tle). Pełne testy na stanie tagu: w toku.
+
+## 8. Audyty (2026-12-13, agenci na Opusie, tylko odczyt)
+
+- `docs/nowa-gra/SPIS-importow-2026-12-13.md` — graf importów, klasy plików, bloki `index.html`, testy i skrypty.
+- `docs/nowa-gra/AUDYT-swiat-obraz-2026-12-13.md` — skąd obraz świata bierze stan, minimum dla nowej strony, założenia 2D w obrazie.
+- `docs/nowa-gra/AUDYT-rdzen-walki-2026-12-13.md` — demo szkieletu i strzelanie 3D: architektura, pomiary, braki wspólnego rdzenia.
+- `docs/nowa-gra/AUDYT-ai-2026-12-13.md` — co z AI zostaje, adapter lotu, wieże NPC, klej w starym `index.html`.
+- `docs/nowa-gra/AUDYT-interfejs-skaner-2026-12-13.md` — interfejs, skaner, wejście, menu, dźwięk, ruch v2: kontrakt danych.
