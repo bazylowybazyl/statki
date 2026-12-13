@@ -221,8 +221,8 @@ paths:
 - ALOKACJE NA KLATKĘ: `start.js` (obiekt stanu do `hud.aktualizuj` co klatkę), `fizykaZdalna.js` (`{ ...wejscie }` przy
   każdym zamówieniu kroku), `obrazOkretow.js` (`ob.partie.materialy` w pętli obrotu mapy otoczenia — iteracja tablic),
   `Math.hypot` w `dysze3D.js` (kierunek dyszy) — zasada żelazna 7.
-- `SimClock` NIE ROŚNIE: `swiat.js` woła `SimClock.beginRender(1, 1/60, …)` bez kroków `SimClock` po stronie gry —
-  moduły czytające zegar symulacji (`SimClock.sim`) stoją; dziś nikt w grze go nie potrzebuje (warp, pociski — krok 2–3).
+- (Zdjęty w kroku 3: `SimClock` NIE ROŚNIE — powłoka przesuwa `SimClock.sim` o DT raz na krok fizyki, `start.js` w `poKroku`;
+  moduły tego nie robią. `beginRender` dalej z alpha = 1.)
 - PRZEBICIA SZKIELETU RZADKIEGO (2026-12-13, `node scripts/okrety-przebicia.mjs` — belki rysowane względem mapy wysokości
   płyt): Atlas 18 belek nad poszyciem (do 33 j., dziób x ≈ 963–984) i 4 pod dnem (do 30 j.), Bellator 15 (≤ 6,3 j.),
   frachtowiec 1 (3,9 j.), Iron Skull 6 nad (60,7 j., x ≈ −40, y ≈ −35, z 73–104) i 58 pod dnem (do 87 j.) — sprawa danych
