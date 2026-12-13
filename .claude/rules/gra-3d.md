@@ -161,6 +161,9 @@ paths:
   - `core3d.js`: gra rysuje ścieżką `free3d` (perspektywa, wspólna głębia passów świata: tło czyści, dalej bez
     czyszczenia — kula zasłania okręt za nią, okręt przed nią zasłania ją); near / far podaje kamera gry. Gałąź ortho
     z flagą (wspólna głębia po tle, `zakresKameryJedenSwiat`) — nieużywana przez grę.
+  - niebo NIERUCHOME, w nieskończoności (uwaga użytkownika 2026-12-14: „Ruszający się skybox — to pozostałość po 2D /
+    izometrycznej wersji.”): stała macierz świat → niebo, obraz tylko z orientacji kamery; GameStars i zasłona pasa
+    wyłączone — reguła `niebo`, § „Nowa gra: niebo nieruchome” (scena `niebo` narzędzia zrzutów).
 - WLOT W PLANETĘ (bez blokady i mechaniki): `wlotWCialo` (`cialaNiebieskie.js`, z mapy układu i pozy gracza) — okręt
   wewnątrz kuli ciała z atmosferą (`ATMOSFERA`: Ziemia 1250 j., Mars 700, Jowisz 2400, inne 3% R) → linia HUD
   „<ciało>: wejście w atmosferę — lądowanie w budowie” (`tekstWlotu`), `stats().wlot`. Nad planetą się nie przelatuje.

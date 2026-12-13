@@ -1185,6 +1185,14 @@ export class AsteroidBelt {
   // Zasłona gęstego pola i noc (updateSky dema): gęstość pyłu przy kamerze, słońce przy
   // kamerze, kierunek słońca na ekranie, błyski burzy głęboko pod płaszczyzną.
   _updateVeil() {
+    // Jeden świat 3D (nowa gra, `Core3D.jedenSwiat` — niebo i tło w nieskończoności nie jadą z drogi, reguła `niebo`,
+    // „Nowa gra: niebo nieruchome”): zasłona to kwad przyklejony do ekranu z kłębami przesuwanymi o 0,002 drogi środka
+    // widoku, a błyski burzy — paralaksa udawanego widoku z góry. Bez prawdziwego obrazu 3D — wyłączone.
+    if (Core3D.jedenSwiat === true) {
+      this.veil.setVisible(false);
+      this.veil.setFlashes(this._flashes, 0);
+      return;
+    }
     const v = this._view;
     const f = this._frame;
     const u = this.veil.u;
