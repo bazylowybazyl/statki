@@ -1,0 +1,204 @@
+// ============================================================
+// NOWA GRA (krok 3, 2026-12-13) — WIEŻE OKRĘTÓW NA MOCOWANIACH (obraz, Core3D).
+//
+// Modele broni gry (`buildWeapon3D` — części: pierścień, obudowa, lufa, wirnik; GLB z Blendera, gdy wczytane przed
+// pierwszym użyciem — `loadWeaponGlbs`) jako instancje z PEŁNĄ macierzą na instancję: mocowanie = poza obiektu płyt
+// (rama M) × rama obrazu okrętu (interpolowana — ta sama co płyty) × odwrócenie wieży dolnej, potem kurs wieży (obudowa,
+// lufa), pochylenie lufy wokół czopu, skala modelu. Partia gry (`turretBatch3D.js`) obraca tylko w kursie kadłuba —
+// okręt na szkielecie przechyla się i kołysze, więc tu instancje `InstancedMesh` (jedna na część rodziny, macierze na
+// procesorze co klatkę; ~60–150 wież w kadrze).
+// Wieża na obiekcie W LOCIE (oderwany) leci z nim: poza z rekordu lotu (`lot` lustra, czas obrazu — jak shader płyt);
+// obiekt rozbity / ukryty — bez wieży. Kurs i pochylenie z migawki walki (`ok.walka`, interpolacja między krokami).
+// Materiał: materiał broni gry (`createShipMaterial`) + mapa otoczenia płyt; jeden materiał, jeden układ atrybutów —
+// jeden pipeline (rozgrzewka: `zglosRozgrzewke`). Wszystko w grupie okrętów (układ fizyki).
+// Bez `window`, DOM i stanu gry.
+// ============================================================
+import * as THREE from 'three/webgpu';
+import { Core3D } from '../core3d.js';
+import { WARIANT_INSTANCJI } from '../rozgrzewka.js';
+import { buildWeapon3D } from '../ships3d/weapons/weapons3D.js';
+import { loadWeaponGlbs } from '../ships3d/weapons/weaponGlb.js';
+import { createShipMaterial } from '../ships3d/shipMaterials3D.tsl.js';
+import { RODZINY_WIEZ } from '../../okrety-szkielet/walka/bronie.js';
+import { wiezeModelu } from '../../okrety-szkielet/walka/gniazda.js';
+import { POZA_FLOAT, LOT_FLOAT, obrotZOmega } from '../../okrety-szkielet/plyty/plyty.js';
+import { kwatNaMacierz } from '../../okrety-szkielet/plyty/mocowania.js';
+
+// Pojemność na część (stała): nowy `InstancedMesh` w biegu = nowy NodeBuilder (uuid siatki w kluczu — pułapka 24),
+// więc bez wzrostu — nadmiar wież się nie rysuje (`stat.pominiete`).
+const POJEMNOSC = 1024;
+const _m = new THREE.Matrix4(), _P = new Float64Array(3), _M = new Float64Array(9), _q = new Float64Array(4), _Rw = new Float64Array(9);
+
+/** Części jednej rodziny jako instancje (pierścień i obudowa — jedna na wieżę, lufa i wirnik — na lufę). */
+class RodzinaWiez {
+  constructor(rodzina, material, rodzic) {
+    this.rodzina = rodzina;
+    const m = buildWeapon3D(rodzina, { lod: 0 });
+    this.model = m;
+    this.lufy = m.barrels.length;
+    this.czesci = [];
+    for (const [nazwa, part] of [['ring', m.parts.ring], ['housing', m.parts.housing], ['barrel', m.parts.barrel], ['spin', m.parts.spin]]) {
+      if (!part || (part.vcount && part.vcount() === 0)) continue;
+      const geo = part.toGeometry(THREE, 1);
+      geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e7);
+      const na = nazwa === 'barrel' || nazwa === 'spin' ? this.lufy : 1;
+      this.czesci.push({ nazwa, geo, na, mesh: null, cap: 0, n: 0 });
+    }
+    this.material = material; this.rodzic = rodzic;
+    for (const c of this.czesci) this._alokuj(c, POJEMNOSC * c.na);
+    this.pominiete = 0;
+  }
+  _alokuj(c, cap) {
+    const mesh = new THREE.InstancedMesh(c.geo, this.material, cap);
+    mesh.name = `wieże okrętów: ${this.rodzina}/${c.nazwa}`;
+    mesh.frustumCulled = false; mesh.castShadow = false; mesh.receiveShadow = true;
+    mesh.count = 0;
+    this.rodzic.add(mesh);
+    c.mesh = mesh; c.cap = cap;
+  }
+  poczatek() { for (const c of this.czesci) c.n = 0; this.pominiete = 0; }
+  dodaj(c, mat) {
+    if (c.n >= c.cap) { this.pominiete++; return; }
+    mat.toArray(c.mesh.instanceMatrix.array, c.n * 16);
+    c.n++;
+  }
+  koniec() {
+    for (const c of this.czesci) {
+      c.mesh.count = c.n;
+      if (c.n) { c.mesh.instanceMatrix.clearUpdateRanges(); c.mesh.instanceMatrix.addUpdateRange(0, c.n * 16); c.mesh.instanceMatrix.needsUpdate = true; }
+      c.mesh.visible = c.n > 0;
+    }
+  }
+}
+
+export class WiezeObraz {
+  /** rodzic — grupa okrętów (układ fizyki); envMap — mapa otoczenia płyt (metal bez niej wychodzi czarny). */
+  constructor(rodzic, envMap = null, envMapIntensity = 1) {
+    this.grupa = new THREE.Group();
+    this.grupa.name = 'wieże okrętów';
+    rodzic.add(this.grupa);
+    const mat = createShipMaterial({ panelW: 7, panelH: 3.5, name: 'wieże okrętów (gra)' });
+    if (envMap) { mat.envMap = envMap; mat.envMapIntensity = envMapIntensity; }
+    this.material = mat;
+    this.rodziny = new Map();
+    this.gotowe = false;
+    this.stat = { wieze: 0, wLocie: 0 };
+  }
+
+  /** Modele GLB broni (przed pierwszym `buildWeapon3D`), potem partie wszystkich rodzin z `RODZINY_WIEZ`. */
+  async przygotuj() {
+    try { await loadWeaponGlbs(); } catch { /* budowniczy */ }
+    for (const r of Object.keys(RODZINY_WIEZ)) this.rodziny.set(r, new RodzinaWiez(r, this.material, this.grupa));
+    this.gotowe = true;
+  }
+
+  /**
+   * Klatka: wieże wszystkich okrętów (obrazy z ramą obrazu tej klatki — po `SwiatOkretow3D.klatka`). czasObrazu — chwila
+   * obrazu (lot obiektów), alpha — interpolacja kursu i pochylenia między krokami.
+   */
+  klatka(fiz, obrazOkretu, czasObrazu, alpha) {
+    if (!this.gotowe) return;
+    for (const R of this.rodziny.values()) R.poczatek();
+    let nW = 0, nL = 0;
+    for (const ok of fiz.okrety) {
+      const W = ok.walka, ob = obrazOkretu(ok);
+      if (!W || !ob || !ob.okret || !ob.partie.grupa.visible) continue;
+      const def = W.def || wiezeModelu(ok.d);
+      const st = ok.stan.stan;
+      for (let i = 0; i < def.length; i++) {
+        const w = def[i];
+        if (!w.rodzina) continue;
+        const R = this.rodziny.get(w.rodzina);
+        if (!R) continue;
+        const s = st[w.o];
+        if (s === 0) this._mocowanie(ob, ok, w);
+        else if (s === 1) { this._wLocie(ok, w, czasObrazu); nL++; }
+        else continue;
+        let yaw = W.yaw[i], pitch = W.pitch[i];
+        if (W.yawPoprz) {
+          let dy = yaw - W.yawPoprz[i];
+          if (dy > Math.PI) dy -= 2 * Math.PI; else if (dy < -Math.PI) dy += 2 * Math.PI;
+          yaw = W.yawPoprz[i] + dy * alpha; pitch = W.pitchPoprz[i] + (pitch - W.pitchPoprz[i]) * alpha;
+        }
+        this._instancje(R, w, yaw, pitch);
+        nW++;
+      }
+    }
+    for (const R of this.rodziny.values()) R.koniec();
+    this.stat.wieze = nW; this.stat.wLocie = nL;
+  }
+
+  // mocowanie przypiętego obiektu: rama obrazu okrętu × poza obiektu (lustro) × B → _P, _M
+  _mocowanie(ob, ok, w) {
+    const rama = ob.rama, Rm = rama.R, A = ok.stan.poza, b = w.o * POZA_FLOAT, p = w.p, sh = rama.sh;
+    const qx = A[b] * p[0] + A[b + 1] * p[1] + A[b + 2] * p[2] + A[b + 3] + sh[0];
+    const qy = A[b + 4] * p[0] + A[b + 5] * p[1] + A[b + 6] * p[2] + A[b + 7] + sh[1];
+    const qz = A[b + 8] * p[0] + A[b + 9] * p[1] + A[b + 10] * p[2] + A[b + 11] + sh[2];
+    _P[0] = rama.pos[0] + Rm[0] * qx + Rm[1] * qy + Rm[2] * qz;
+    _P[1] = rama.pos[1] + Rm[3] * qx + Rm[4] * qy + Rm[5] * qz;
+    _P[2] = rama.pos[2] + Rm[6] * qx + Rm[7] * qy + Rm[8] * qz;
+    const g = w.gora;
+    for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) {
+      const v = Rm[r * 3] * A[b + c] + Rm[r * 3 + 1] * A[b + 4 + c] + Rm[r * 3 + 2] * A[b + 8 + c];
+      _M[r * 3 + c] = c === 0 ? v : v * g;
+    }
+  }
+
+  // obiekt w locie: poza z rekordu lotu (świat = kotwica + rekord) w chwili obrazu
+  _wLocie(ok, w, czasObrazu) {
+    const st = ok.stan, L = st.lot, b = w.o * LOT_FLOAT, K = st.kotwica;
+    const dt = czasObrazu - st.tBazy - L[b + 3];
+    const px = L[b] + K[0] + L[b + 4] * dt, py = L[b + 1] + K[1] + L[b + 5] * dt, pz = L[b + 2] + K[2] + L[b + 6] * dt;
+    _q[0] = L[b + 8]; _q[1] = L[b + 9]; _q[2] = L[b + 10]; _q[3] = L[b + 11];
+    obrotZOmega(_q, 0, L[b + 12], L[b + 13], L[b + 14], dt, _q, 0);
+    kwatNaMacierz(_q, 0, _Rw);
+    const cx = w.p[0] - L[b + 16], cy = w.p[1] - L[b + 17], cz = w.p[2] - L[b + 18];
+    _P[0] = px + _Rw[0] * cx + _Rw[1] * cy + _Rw[2] * cz;
+    _P[1] = py + _Rw[3] * cx + _Rw[4] * cy + _Rw[5] * cz;
+    _P[2] = pz + _Rw[6] * cx + _Rw[7] * cy + _Rw[8] * cz;
+    const g = w.gora;
+    for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) _M[r * 3 + c] = c === 0 ? _Rw[r * 3 + c] : _Rw[r * 3 + c] * g;
+  }
+
+  // instancje części: pierścień (mocowanie), obudowa (kurs), lufy (kurs + pochylenie wokół czopu, przesunięcie lufy)
+  _instancje(R, w, yaw, pitch) {
+    const s = w.skala, M = _M, P = _P, m = R.model;
+    const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
+    // baza: [M · s | P]
+    const baza = (a00, a01, a02, a10, a11, a12, a20, a21, a22, tx, ty, tz) => {
+      // wynik = [M] · [a] (lokalne osie części w układzie wieży) · s, przesunięcie P + M · t · s
+      _m.set(
+        (M[0] * a00 + M[1] * a10 + M[2] * a20) * s, (M[0] * a01 + M[1] * a11 + M[2] * a21) * s, (M[0] * a02 + M[1] * a12 + M[2] * a22) * s, P[0] + (M[0] * tx + M[1] * ty + M[2] * tz) * s,
+        (M[3] * a00 + M[4] * a10 + M[5] * a20) * s, (M[3] * a01 + M[4] * a11 + M[5] * a21) * s, (M[3] * a02 + M[4] * a12 + M[5] * a22) * s, P[1] + (M[3] * tx + M[4] * ty + M[5] * tz) * s,
+        (M[6] * a00 + M[7] * a10 + M[8] * a20) * s, (M[6] * a01 + M[7] * a11 + M[8] * a21) * s, (M[6] * a02 + M[7] * a12 + M[8] * a22) * s, P[2] + (M[6] * tx + M[7] * ty + M[8] * tz) * s,
+        0, 0, 0, 1);
+      return _m;
+    };
+    for (const c of R.czesci) {
+      if (c.nazwa === 'ring') { R.dodaj(c, baza(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)); continue; }
+      if (c.nazwa === 'housing') { R.dodaj(c, baza(cy, -sy, 0, sy, cy, 0, 0, 0, 1, 0, 0, 0)); continue; }
+      // lufa / wirnik: Rz(yaw) · (czop + Ry(pitch) · (v + przesunięcie))
+      const tx = m.trunnion[0], tz = m.trunnion[1];
+      for (let k = 0; k < c.na; k++) {
+        const L = m.barrels[k], ox = m.barrelShift ? m.barrelShift[k] : 0, oy = L[0], oz = L[1];
+        // Ry(pitch) (podnosi +X ku +Z): [cp 0 −sp; 0 1 0; sp 0 cp]; potem Rz(yaw)
+        const a00 = cy * cp, a01 = -sy, a02 = -cy * sp;
+        const a10 = sy * cp, a11 = cy, a12 = -sy * sp;
+        const a20 = sp, a21 = 0, a22 = cp;
+        // przesunięcie: Rz · (czop + Ry · off)
+        const rx = cp * ox - sp * oz + tx, ry = oy, rz = sp * ox + cp * oz + tz;
+        R.dodaj(c, baza(a00, a01, a02, a10, a11, a12, a20, a21, a22, cy * rx - sy * ry, sy * rx + cy * ry, rz));
+      }
+    }
+  }
+
+  /** Siatki do rozgrzewki (każda część z jedną instancją, `WARIANT_INSTANCJI`). */
+  siatkiRozgrzewki() {
+    const out = [];
+    for (const R of this.rodziny.values()) for (const c of R.czesci) { if (c.mesh.count < 2) c.mesh.count = 2; c.mesh.visible = true; out.push(c.mesh); }
+    return out;
+  }
+  zglosRozgrzewke() {
+    Core3D.warmup.add({ name: 'wieże okrętów (gra)', objects: () => this.siatkiRozgrzewki(), phase: 'loading', variant: WARIANT_INSTANCJI });
+  }
+}

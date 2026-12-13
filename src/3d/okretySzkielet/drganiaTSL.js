@@ -13,6 +13,17 @@ export function uniformyDrgan() {
   return { q: uniform(new THREE.Vector3()), os: uniform(new THREE.Vector4(0, 1, 0, 0)), r: uniform(1) };
 }
 
+/** Wartości drgań jednego okrętu (`{ value }` — `ustawDrgania` pisze tu; materiał okrętu: `uniforms.drgQ / drgOs / drgR`). */
+export function wartosciDrgan() {
+  return { q: { value: new THREE.Vector3() }, os: { value: new THREE.Vector4(0, 1, 0, 0) }, r: { value: 1 } };
+}
+
+/** Węzły drgań grafu WSPÓLNEGO okrętów (gra, krok 3): wartości z `material.uniforms` rysowanego obiektu. */
+export function uniformyDrganObiektu() {
+  const z = (k, init) => uniform(init).onObjectUpdate(({ material }) => material.uniforms?.[k]?.value ?? init);
+  return { q: z('drgQ', new THREE.Vector3()), os: z('drgOs', new THREE.Vector4(0, 1, 0, 0)), r: z('drgR', 1) };
+}
+
 /** Punkt p (vec3, rama M) + ugięcie z postaci drgań; waga (float, opcjonalnie) — 0: bez ugięcia (odcięta część). */
 export function zUgieciem(p, drg, waga = null) {
   const xi = clamp(p.x.sub(drg.os.x).div(drg.os.y), -1.0, 1.0);

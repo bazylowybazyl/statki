@@ -83,7 +83,8 @@ export function utworzFizyke(dane, haki) {
   const opcje = opcjeSceny(graczKlucz, kukly, pudlaTaranu(glbT));
   const ustawienia = { zderzeniaOdlamkow: true, sprezystosc: true };
   // LUSTRO: te same dane, opcje i ustawienia co scena workera (identyczne struktury pod migawkę); nigdy nie liczy kroku
-  const fiz = new ScenaSzkieletu(modele, opcje);
+  // (`lustro` — okręty bez punktów styku, pary styku z migawki: okręt dodany w biegu kosztuje stronę ~2 ms mniej)
+  const fiz = new ScenaSzkieletu(modele, { ...opcje, lustro: true });
   fiz.zderzeniaOdlamkow = ustawienia.zderzeniaOdlamkow;
   fiz.ustawSprezystosc(ustawienia.sprezystosc);
   const w = new Worker(new URL('../okrety-szkielet/fizyka.worker.js', import.meta.url), { type: 'module' });
@@ -93,13 +94,22 @@ export function utworzFizyke(dane, haki) {
     stery: { naprzod: false, wstecz: false, lewo: false, prawo: false, bokL: false, bokP: false, gora: false, dol: false, dopalacz: false },
     zdalna: null,
     /** Ostatni wynik strzału (hak harnessu). */
-    ostatniStrzal: null, ostatniTaran: null
+    ostatniStrzal: null, ostatniTaran: null,
+    /** Słuchacze zmiany listy okrętów (dodanie / usunięcie w biegu, reset) — obraz, moduły kroków. */
+    naZmianeOkretow: []
   };
+  const zmianaOkretow = (co) => { for (const f of F.naZmianeOkretow) { try { f(co); } catch (e) { haki.blad?.(`zmiana okrętów: ${e?.stack || e}`); } } };
   F.zdalna = new FizykaZdalna(w, fiz, {
     poKroku: () => haki.poKroku?.(F.stery),
-    przedWynikiem: (nazwa, m) => { if (nazwa === 'reset') fiz.reset(m.args[0]); },
+    // lustro wykonuje te same zmiany świata co worker, z tymi samymi argumentami (te same id i kolejność okrętów)
+    przedWynikiem: (nazwa, m) => {
+      if (nazwa === 'reset') fiz.reset(m.args[0]);
+      else if (nazwa === 'dodajOkret') fiz.dodajOkret(...m.args);
+      else if (nazwa === 'usunOkret') fiz.usunOkret(m.args[0]);
+    },
     poWyniku: (nazwa, wynik) => {
-      if (nazwa === 'reset') haki.poResecie?.();
+      if (nazwa === 'reset') { haki.poResecie?.(); zmianaOkretow('reset'); }
+      else if (nazwa === 'dodajOkret' || nazwa === 'usunOkret') zmianaOkretow(nazwa);
       else if (nazwa === 'taranuj') { F.ostatniTaran = wynik; haki.poTaranie?.(wynik); }
       else if (nazwa === 'ustawGracza') haki.poTaranie?.(wynik);    // skok pozy: rama obrazu bez interpolacji ze starego miejsca
     },
@@ -130,6 +140,13 @@ export function utworzFizyke(dane, haki) {
   /** Gracz w miejscu (układ fizyki), bez prędkości — narzędzia. */
   F.ustawGracza = (x, y, z, yaw = Math.PI / 2) => F.zdalna.rozkaz('ustawGracza', x, y, z, yaw);
   F.ustawKukly = (t) => F.zdalna.rozkaz('ustawKukly', t);
+  /** Okręt w biegu (klucz modelu, miejsce w układzie fizyki: { x, y, z, kurs, vx, vy, vz, dzialajacy }) → Promise id. */
+  F.dodajOkret = (klucz, miejsce) => F.zdalna.rozkaz('dodajOkret', klucz, miejsce);
+  /** Usunięcie okrętu w biegu (gracz zostaje) → Promise true / false. */
+  F.usunOkret = (id) => F.zdalna.rozkaz('usunOkret', id);
+  /** Walka (rozkazy bez wyniku, z najbliższym krokiem): cel okrętu i spust grupy. */
+  F.celuj = (id, cel) => F.zdalna.wKrokach('celuj', id, cel);
+  F.ogien = (id, grupa, trzymaj, cel) => F.zdalna.wKrokach('ogien', id, grupa, trzymaj, cel);
   /** Strzał promieniem (układ fizyki): o — początek, d — kierunek jednostkowy. */
   F.strzel = (bronId, o, d) => {
     const b = BRONIE[bronId];
