@@ -9,6 +9,16 @@
 // „działające” (domyślny dema; K — wraki), taran „wgryzanie”, masy z gry, szkielet pełny, sprężystość i zderzenia
 // odłamków włączone (domyślne dema po ocenie użytkownika 12-13).
 // Układ fizyki: wokół POCZĄTKU (`src/gra/uklad.js`); przeliczenie do sceny i gry tylko tam.
+//
+// CZYSTY RDZEŃ (decyzja użytkownika 2026-12-13, plan § 4): rdzeń symulacji (`src/okrety-szkielet/**`) bez three, DOM
+// i okna; strona rozmawia z nim WYŁĄCZNIE przez kanał workera (`FizykaZdalna`):
+//   ROZKAZY (strona → rdzeń): `kroki` z wejściem lotu (stery gracza: naprzod, wstecz, lewo, prawo, bokL, bokP, gora,
+//   dol, dopalacz — kopia `F.stery`, nigdy zapis do lustra), `rozkaz`: reset, taranuj(v, strona), ustawKukly(tryb),
+//   strzelSwiat(bron, ox, oy, oz, dx, dy, dz) — początek i kierunek w układzie fizyki.
+//   MIGAWKA (rdzeń → strona): pakiet kroku i paczka (`src/okrety-szkielet/migawka.js`) wkładane w LUSTRO — obraz, HUD
+//   i hak narzędzi tylko je czytają. Jedyne metody lustra, które woła strona, to jego przebudowa w protokole kanału
+//   (konstrukcja z tymi samymi opcjami co worker, `reset` przy wyniku rozkazu reset) i odbiór list zmian płyt przez
+//   obraz (`stan.wezBrud`, `wezLotBrud`) — lista w regule `gra-3d`, „Granica rdzenia”.
 // ============================================================
 import { daneModelu, pudlaTaranu, ScenaSzkieletu, DT } from '../okrety-szkielet/scena.js';
 import { MODELE_SZKIELETU, GRACZ, GRACZ_ZAPASOWY, KUKLY, plikiModelu } from '../okrety-szkielet/modele.js';
@@ -69,18 +79,22 @@ export function utworzFizyke(dane, haki) {
   const kukly = KUKLY.filter((k) => modele[k]);
   if (!kukly.length) throw new Error('brak danych żadnej kukły (Bellator)');
   const opcje = opcjeSceny(graczKlucz, kukly, pudlaTaranu(glbT));
+  const ustawienia = { zderzeniaOdlamkow: true, sprezystosc: true };
+  // LUSTRO: te same dane, opcje i ustawienia co scena workera (identyczne struktury pod migawkę); nigdy nie liczy kroku
   const fiz = new ScenaSzkieletu(modele, opcje);
-  fiz.zderzeniaOdlamkow = true;
-  fiz.ustawSprezystosc(true);
+  fiz.zderzeniaOdlamkow = ustawienia.zderzeniaOdlamkow;
+  fiz.ustawSprezystosc(ustawienia.sprezystosc);
   const w = new Worker(new URL('../okrety-szkielet/fizyka.worker.js', import.meta.url), { type: 'module' });
   const F = {
     fiz, opcje, akumulator: 0, krokiOstatnio: 0, czasStosowania: 0,
+    /** Stery gracza wysyłane z rozkazem kroków (strona nie pisze `fiz.wejscie` lustra). */
+    stery: { naprzod: false, wstecz: false, lewo: false, prawo: false, bokL: false, bokP: false, gora: false, dol: false, dopalacz: false },
     zdalna: null,
     /** Ostatni wynik strzału (hak harnessu). */
     ostatniStrzal: null, ostatniTaran: null
   };
   F.zdalna = new FizykaZdalna(w, fiz, {
-    poKroku: () => haki.poKroku?.(),
+    poKroku: () => haki.poKroku?.(F.stery),
     przedWynikiem: (nazwa, m) => { if (nazwa === 'reset') fiz.reset(m.args[0]); },
     poWyniku: (nazwa, wynik) => {
       if (nazwa === 'reset') haki.poResecie?.();
@@ -91,7 +105,7 @@ export function utworzFizyke(dane, haki) {
   }, { wyprzedzenie: 2 });
   const doWorkera = {};
   for (const [k, r] of Object.entries(surowe)) if (modele[k]) doWorkera[k] = { sj: r.sj, pj: r.pj, ab: r.ab, meta: { uklad: MODELE_SZKIELETU[k].uklad, klucz: k, nazwa: MODELE_SZKIELETU[k].nazwa, rzadki: r.rzadki } };
-  F.zdalna.init(doWorkera, opcje, { zderzeniaOdlamkow: true, sprezystosc: true });
+  F.zdalna.init(doWorkera, opcje, ustawienia);
 
   /** Kroki tej klatki (zegar strony, najwyżej KROKI_NA_KLATKE) → alpha obrazu. dt — czas gry klatki [s]. */
   F.klatka = (dt, wejscie) => {
@@ -99,9 +113,9 @@ export function utworzFizyke(dane, haki) {
     const t0 = performance.now();
     if (dt > 0) {
       F.akumulator += dt;
-      Object.assign(fiz.wejscie, wejscie);
+      Object.assign(F.stery, wejscie);
       while (F.akumulator >= DT && n < KROKI_NA_KLATKE && F.zdalna.maKrok()) { F.zdalna.krok(); F.akumulator -= DT; n++; }
-      F.zdalna.zamow(fiz.wejscie);
+      F.zdalna.zamow(F.stery);
       if (F.akumulator > DT) F.akumulator = DT;
     }
     F.krokiOstatnio = n;
@@ -110,7 +124,7 @@ export function utworzFizyke(dane, haki) {
   };
   F.reset = () => F.zdalna.rozkaz('reset', { stezenia: true, siatka: 'pelna', masy: 'gra', szkielet: 'pelny' });
   F.taranuj = (v = 300, strona = 'prawa') => F.zdalna.rozkaz('taranuj', v, strona);
-  F.ustawKukly = (t) => { fiz.ustawKukly(t); return F.zdalna.rozkaz('ustawKukly', t); };
+  F.ustawKukly = (t) => F.zdalna.rozkaz('ustawKukly', t);
   /** Strzał promieniem (układ fizyki): o — początek, d — kierunek jednostkowy. */
   F.strzel = (bronId, o, d) => {
     const b = BRONIE[bronId];

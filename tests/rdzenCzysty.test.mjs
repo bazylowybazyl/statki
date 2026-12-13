@@ -1,0 +1,83 @@
+// Strażnik CZYSTEGO RDZENIA nowej gry (decyzja użytkownika 2026-12-13, `docs/PLAN-nowa-gra-3d.md` § 4; reguła `gra-3d`,
+// „Granica rdzenia”): rdzeń symulacji okrętów (`src/okrety-szkielet/**` i cały graf jego importów — silnik belek, model
+// lotu, tabele) bez three, DOM, okna, kanw i Core3D — da się go przenieść do kodu natywnego albo podmienić obraz bez
+// pisania gry drugi raz. Strona i obraz rozmawiają z rdzeniem tylko rozkazami i migawką (lustrem): nie wołają metod
+// liczących symulację na lustrze i nie piszą jego wejścia.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
+import { join, dirname, resolve, relative } from 'node:path';
+
+const REPO = resolve(import.meta.dirname, '..');
+const RDZEN = 'src/okrety-szkielet';
+/** Czyste moduły strony nowej gry (bez three, DOM i okna — testowane w Node). */
+const CZYSTE_STRONY = ['src/gra/uklad.js', 'src/gra/kamera.js', 'src/gra/akcje.js', 'src/gra/mapaUkladu.js'];
+/**
+ * Znane wyjątki w grafie rdzenia: plik → [słowo, powód]. Dopisanie wymaga powodu; lepiej usunąć odwołanie.
+ */
+const WYJATKI = {
+  // wokselizacja z próbkowaniem tekstur — gałąź za `typeof document`, rdzeń szkieletu jej nie woła (silnik belek gry)
+  'src/game/voxelBody3D.js': ['document', 'próbkowanie tekstur wokselizacji za typeof document — szkielet go nie woła']
+};
+const ZAKAZANE = ['window', 'document', 'Core3D', 'OffscreenCanvas', 'HTMLCanvasElement', 'requestAnimationFrame', 'localStorage', 'navigator'];
+
+const rel = (p) => relative(REPO, p).replace(/\\/g, '/');
+const bezKomentarzy = (src) => src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`\\])\/\/.*$/gm, '$1');
+const plikiJs = (d) => readdirSync(d).flatMap((n) => { const p = join(d, n); return statSync(p).isDirectory() ? plikiJs(p) : (p.endsWith('.js') ? [p] : []); });
+
+/** Graf importów od plików `start` (względne ścieżki), z listą naruszeń. */
+function przejdz(start) {
+  const kolejka = start.map((p) => resolve(REPO, p)), znane = new Set(kolejka), bledy = [];
+  while (kolejka.length) {
+    const f = kolejka.pop();
+    if (!existsSync(f)) { bledy.push(`${rel(f)}: brak pliku`); continue; }
+    const kod = bezKomentarzy(readFileSync(f, 'utf8'));
+    for (const m of kod.matchAll(/(?:import|export)\s[^'"`;]*?from\s*['"]([^'"]+)['"]|import\(\s*['"]([^'"]+)['"]\s*\)|new URL\(\s*['"]([^'"]+)['"]/g)) {
+      const s = m[1] || m[2] || m[3];
+      if (!s.startsWith('.')) { bledy.push(`${rel(f)}: import „${s}” (rdzeń bez bibliotek, w tym three)`); continue; }
+      const p = resolve(dirname(f), s);
+      if (/[\\/](3d|vfx|render|ui|dema)[\\/]/.test(rel(p)) || rel(p).startsWith('dema/')) bledy.push(`${rel(f)}: import obrazu / dema ${rel(p)}`);
+      if (!znane.has(p)) { znane.add(p); kolejka.push(p); }
+    }
+    const w = WYJATKI[rel(f)];
+    for (const slowo of ZAKAZANE) {
+      if (!new RegExp(`\\b${slowo}\\b`).test(kod)) continue;
+      if (w && w[0] === slowo) continue;
+      bledy.push(`${rel(f)}: „${slowo}”`);
+    }
+  }
+  return { pliki: [...znane].map(rel), bledy };
+}
+
+test('rdzeń okrętów (src/okrety-szkielet i cały jego graf) bez three, DOM, okna, kanw i Core3D', () => {
+  const { pliki, bledy } = przejdz(plikiJs(join(REPO, RDZEN)).map(rel));
+  assert.ok(pliki.some((p) => p === 'src/game/destructorBeams3D.js'), 'graf obejmuje silnik belek');
+  assert.deepEqual(bledy, []);
+  // wyjątki muszą być aktualne (plik w grafie i słowo wciąż w nim jest)
+  for (const [plik, [slowo]] of Object.entries(WYJATKI)) {
+    assert.ok(pliki.includes(plik), `wyjątek ${plik} poza grafem rdzenia — usuń go`);
+    assert.match(bezKomentarzy(readFileSync(join(REPO, plik), 'utf8')), new RegExp(`\\b${slowo}\\b`), `wyjątek ${plik}: „${slowo}” już nie występuje — usuń go`);
+  }
+});
+
+test('czyste moduły strony nowej gry (układ, kamera, akcje, mapa) bez three, DOM i okna we własnym kodzie', () => {
+  // tylko własne pliki: ciągną moduły wspólne (rig kamery, mapa układu, stałe), które nie są rdzeniem symulacji
+  const zle = [];
+  for (const p of CZYSTE_STRONY) {
+    const kod = bezKomentarzy(readFileSync(join(REPO, p), 'utf8'));
+    if (/from\s*['"]three/.test(kod)) zle.push(`${p}: three`);
+    for (const slowo of ZAKAZANE) if (new RegExp(`\\b${slowo}\\b`).test(kod)) zle.push(`${p}: „${slowo}”`);
+  }
+  assert.deepEqual(zle, []);
+});
+
+test('strona i obraz nie liczą symulacji na lustrze i nie piszą jego wejścia (tylko rozkazy kanału)', () => {
+  const pliki = [...plikiJs(join(REPO, 'src/gra')), ...plikiJs(join(REPO, 'src/3d/okretySzkielet'))];
+  const zle = [];
+  for (const f of pliki) {
+    const kod = bezKomentarzy(readFileSync(f, 'utf8'));
+    for (const m of kod.matchAll(/\bfiz\.(krok|taranuj|strzelSwiat|strzelM|ustawKukly|ustawZgniot|wejscie)\b/g)) zle.push(`${rel(f)}: fiz.${m[1]}`);
+    for (const m of kod.matchAll(/\bfiz\.(trybTaranu|trybStabilizatorow|masy)\s*=/g)) zle.push(`${rel(f)}: fiz.${m[1]} =`);
+  }
+  assert.deepEqual(zle, []);
+});

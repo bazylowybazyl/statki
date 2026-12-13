@@ -6,6 +6,7 @@ paths:
   - "src/3d/okretySzkielet/**"
   - "scripts/webgpu/gra-zrzuty.mjs"
   - "tests/graNowa.test.mjs"
+  - "tests/rdzenCzysty.test.mjs"
 ---
 
 # Nowa gra 3D: strona `gra.html`, okręty na szkielecie, kamera z prawdziwą wysokością
@@ -65,6 +66,38 @@ paths:
   (pula i materiał z `dema/statki-3d/obraz/iskry.js`), `otoczenie.js` (mapa otoczenia płyt), `obrazOkretow.js`
   (`SwiatOkretow3D`: grupa, obraz każdego okrętu, iskry ze zdarzeń kroku, wpisy rozgrzewki). Kopie są świadome — demo ma
   zostać bez zmian; zmiana wyglądu okrętów w grze idzie tutaj (i ewentualnie świadomie w demie).
+
+## Granica rdzenia (czysty rdzeń — decyzja użytkownika 2026-12-13, plan § 4)
+
+- Rdzeń symulacji = `src/okrety-szkielet/**` i CAŁY graf jego importów (silnik belek `src/game/destructorBeams3D.js`
+  i `beam*3D.js`, model lotu `src/game/flight/*`, tabele `src/data/*`): bez `three`, DOM, okna, kanw, `Core3D`
+  i bibliotek; worker (`fizyka.worker.js`) to tylko transport. Ma się dać przenieść do kodu natywnego albo podmienić obraz
+  bez pisania gry drugi raz. Strażnik `tests/rdzenCzysty.test.mjs` (graf importów, słowa zakazane, jawne wyjątki z powodem
+  — dziś jeden: osłonięte `typeof document` w `src/game/voxelBody3D.js`, gałąź tekstur, której szkielet nie woła).
+  Nowa logika symulacji (lot NPC, pociski, wieże) → do rdzenia, na tych samych zasadach; przeliczenie współrzędnych
+  rdzeń ↔ obraz zostaje po stronie obrazu / adaptera (`src/gra/uklad.js`).
+- ROZKAZY (strona → rdzeń, kanał `FizykaZdalna`, `src/gra/okrety.js`):
+  `kroki { n, wejscie }` — stery gracza co klatkę (`naprzod`, `wstecz`, `lewo`, `prawo`, `bokL`, `bokP`, `gora`, `dol`,
+  `dopalacz`; obiekt `F.stery` strony, nigdy `fiz.wejscie` lustra), `rozkaz`: `reset(opcje)`, `taranuj(v, strona)`,
+  `ustawKukly('dzialajace' | 'wraki')`, `strzelSwiat(bron, ox, oy, oz, dx, dy, dz)` (układ fizyki); protokół workera
+  zna też `tryb`, `ustawSprezystosc`, `zgniot`, `stabilizatory`, `odlamki`, `strzelM` (gra ich dziś nie wysyła).
+- MIGAWKA (rdzeń → strona, `src/okrety-szkielet/migawka.js`): pakiet KROKU — `czas`, `dt`, `stat`, na okręt `ramy`
+  (rama M: pos 3, R 9, sh 3, o 3 — f64), `ciala` (ciało główne: pos 3, vel 3, angVel 3, quat 4 — f64), `drg` (postacie
+  drgań q i qPoprz), zdarzenia iskier (`zerwane` belki, `zdarzenia` oderwań płyt, `rozbicia`), `ster` okrętów, `slady`
+  styku par, `sladyTaranu`, `taran`, `sterDysz`; PACZKA (po krokach) — na okręt: węzły `X` (f64) + `zerw`, `plast`,
+  `czesc` (gdy się ruszyły), zakres póz płyt `poza` (f32, 9 × vec4 na obiekt, od `pozaLo`), rekordy lotu `lotO` / `lot`
+  albo `lotWszystko` (f32, 5 × vec4), nowe płyty w locie `wolne`, `stanPlyt`, liczniki, `tBazy`, `kotwica`, stan kukły
+  (`dzialajacy`, `wrakPowod`), części ciała; całość: `ped`, `bryly`. Strona wkłada ją w LUSTRO (`ScenaSzkieletu` z tymi
+  samymi danymi i opcjami — nigdy nie liczy kroku); obraz, HUD i hak `__gra` tylko je czytają.
+- Gdzie strona jeszcze dotyka lustra metodami (świadomie, do zdjęcia przy czystym układzie migawki z tablic): budowa
+  lustra z tymi samymi opcjami co worker (`ustawSprezystosc`, `zderzeniaOdlamkow`) i jego `reset` przy wyniku rozkazu
+  reset (protokół kanału); obraz podmienia tablice lustra `stan.poza` / `stan.lot` na bufory GPU (migawka pisze wprost do
+  nich — bez kopii) i odbiera listy zmian `stan.wezBrud` / `wezLotBrud`. Strażnik pilnuje, że nikt nie woła na lustrze
+  `krok`, `taranuj`, `strzelSwiat`, `strzelM`, `ustawKukly`, `ustawZgniot` ani nie pisze `wejscie`.
+- Demo `dema/statki-szkielet.js` łamie granicę (zostaje, jak jest — tam ocenia użytkownik): w trybie `?fizyka=strona`
+  liczy krok na stronie (`fiz.krok`, `taranuj`, `strzelSwiat`, `strzelM`), pisze `fiz.wejscie` z klawiszy (także
+  w trybie workera, przed `zamow`), woła na lustrze `ustawZgniot`, `ustawKukly`, `ustawSprezystosc`, pisze
+  `trybTaranu`, `trybStabilizatorow`, `masy`, a narzędzia czytają `ok.model.bodies` / `fiz.stat` wprost.
 
 ## Zasady obrazu okrętów (Core3D)
 

@@ -198,13 +198,14 @@ export class SwiatOkretow3D {
     }
   }
   /**
-   * Po każdym kroku fizyki (lokalnym albo z migawki workera): dysze gracza (automat zaworów w kroku), iskry styku,
+   * Po każdym kroku fizyki (z migawki workera): dysze gracza (automat zaworów w kroku), iskry styku,
    * zerwanych belek i oderwanych płyt (kierunki z fizyki zdarzenia — `iskryFizyka.js`), para ram do interpolacji.
    */
-  poKroku() {
+  poKroku(stery = null) {
     const fiz = this.fiz;
     this._budzet = ISKRY_GRY.naKrok;
-    if (this.dyszeGracza) this.dyszeGracza.steruj(fiz.sterDysz, DT, fiz.wejscie);
+    // ster dysz z migawki kroku; stery pilota (omijają histerezę zaworu) — z rozkazu strony, nie z wejścia lustra
+    if (this.dyszeGracza) this.dyszeGracza.steruj(fiz.sterDysz, DT, stery);
     const stykN = ISKRY_GRY.stykuNaKrok, L = this._los, E = this._emit;
     for (const p of fiz.pary) iskryStyku(p.styk.slady, p.styk.nSladow, stykN, L, E);
     if (fiz.taran?.aktywny) iskryStyku(fiz.cel.styk.slady, fiz.cel.styk.nSladow, stykN, L, E);

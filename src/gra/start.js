@@ -123,7 +123,7 @@ async function main() {
   const okr3d = new SwiatOkretow3D({ liczWidocznosc });
   okr3d.ustawPoczatek(u.X, u.Y, 0);
   const F = utworzFizyke(dane, {
-    poKroku: () => okr3d.poKroku(),
+    poKroku: (stery) => okr3d.poKroku(stery),
     poResecie: () => { okr3d.podepnijWszystkie(); },
     poTaranie: () => { const ob = okr3d.obrazGracza(); if (ob) { ob.zapisz(); ob.zapisz(); } },
     poStrzale: (w, bronId) => okr3d.iskryStrzalu(w, bronId),
