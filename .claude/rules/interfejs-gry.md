@@ -93,7 +93,8 @@ paths:
 ## Czego nie ma / co nie działa
 
 - MGŁA WOJNY wyłączona (post mgły i wzrok liczą się z płaszczyzny; ścieżka jednego świata — reguła `gra-3d`).
-- CZUJKA tylko w kamerze 40° (sekcja niżej); w wolnej kamerze PPM obraca kamerę (powłoka), czujka gaśnie.
+- CZUJKA tylko w kamerze ortho 40° (sekcja niżej, ścieżka do zdjęcia — jedna kamera 3D); w wolnej kamerze PPM obraca
+  kamerę (powłoka), czujka gaśnie; w perspektywie — plan na osobną rundę.
 - Panele na żądanie kokpitu (Alt starej gry: pełny radar, overview, rezerwa) — Alt należy do kamery / trybu dowodzenia;
   pełny radar 360° i lista kontaktów wrócą z trybem dowodzenia.
 - Sylwetka okrętu nad szyną broni (`turretPanel`), kompas łuków, mapa CIC, łączność, dziennik, tablet stacji — bez danych.
@@ -111,8 +112,33 @@ paths:
   w rzucie ukośnym ten sam piksel — widok dostaje pozycje gracza i kontaktów przesunięte o −z · tg (`naPlaszczyzne`,
   `pozaCzujki`), shadery bez zmian. Kierunek struny: punkt pod kursorem na wysokości okrętu. Odległości wykrywania liczy
   obraz z prawdziwych pozycji poziomych.
-- WOLNA KAMERA: czujka gaśnie (PPM obraca kamerę; rzut nakładki czujników tylko w kamerze ortho). Przepisanie pod
-  perspektywę (rzut i `planePx` jako promień ∩ płaszczyzna — wzór posta mgły `fogOfWarPost.js`) — osobna praca.
+- WOLNA KAMERA: czujka gaśnie (PPM obraca kamerę; rzut nakładki czujników tylko w kamerze ortho).
+- JEDNA KAMERA 3D (decyzja użytkownika 2026-12-13, przyszła w trakcie kroku 4 — plan § 1 / § 4): kamera ortho znika z gry,
+  zostaje perspektywa w stanie ZABLOKOWANYM (poza jak dawne 40° — PPM = czujka) i WOLNYM (PPM = obrót). Wszystko w tym
+  pliku zrobione pod kamerę ortho ZOSTAJE, ale się go nie rozwija: gałąź ortho w `widok.js` (do usunięcia po rundzie kamery
+  kroku 1 — widok przejdzie na jej czyste funkcje rzutu), czujka w ortho z przesunięciem `naPlaszczyzne` (po zmianie
+  kamery gaśnie sama — `czujniki3D` pomija kamerę perspektywy). Adaptery obrazu czujników (`adapteryObrazuCzujnikow`,
+  `cialaCzujki`, kierunek struny z `screenToWorld`) nie zależą od kamery i zostają.
+- PLAN CZUJKI W PERSPEKTYWIE (osobna runda — rozpoznanie 2026-12-13; trzy moduły TSL `src/3d/czujniki/` ~1,5 tys. linii +
+  pass Core3D):
+  1. Core3D: warstwa NAKŁADKI (`_renderOverlayLayer`) rysuje się dziś kamerą ortho i jest wyłączona przy
+     `freePerspective` — włączyć ją dla perspektywy (kwady pełnoekranowe, kamera bez znaczenia dla pozycji, ale typ
+     kamery jest w kluczu pipeline'u → wpis rozgrzewki z kamerą perspektywy); to samo DIST (refrakcja błony i tafli).
+  2. Shadery: zamiast `planePx(screenCoordinate)` (px płaszczyzny ortho) punkt płaszczyzny GRY NA WYSOKOŚCI OKRĘTU pod
+     pikselem — promień kamery ∩ płaszczyzna z = zOkrętu (wzór: post mgły `fogOfWarPost.js`, `fogRelPoint`: przecięcie ze
+     znakiem wysokości oka, łagodne wygaszenie przy promieniu ślizgającym się po płaszczyźnie `FOG_PERSP_GRAZE`, niebo
+     bez nakładki); współrzędne względem okrętu (małe liczby we float32), uniform: oko względem okrętu, baza kamery,
+     tg(FOV/2), wymiary bufora.
+  3. Jednostki: dziś bloki niosą środki i promienie w px bufora (`_toBuf`, × `zoomBuf`) — przejść na j. świata względem
+     okrętu; szerokości kresek, pasy liczenia i wzory „w px” przeliczać lokalną skalą px / j. z pochodnej punktu
+     płaszczyzny (`fwidth` PRZED gałęziami — pułapka 15) albo z głębokości; wzory zakotwiczone w świecie (oktawy zoomu
+     `zoomOctaves`) — oktawa z lokalnej skali, nie z zoomu kamery.
+  4. Odrzucanie CPU (`ringInView`, kontakty poza kadrem) — z rzutu perspektywy (punkty koła / pudła kontaktu), nie z
+     prostokąta płaszczyzny.
+  5. Wysokość: płaszczyzna na z okrętu zastępuje przesunięcie `naPlaszczyzne` (do usunięcia); kontakty na swoim z —
+     ich środek z rzutu 3D albo z punktu płaszczyzny pod nimi (do decyzji przy obrazie: koło granicy leży na płaszczyźnie).
+  6. Sprawdzanie: WGSL w Node (`tests/kontaktyCzujnikow.test.mjs` — bez `pow`, stałe nazwy bloków, czas budowy), scena
+     `czujka` w `gra-zrzuty.mjs` w stanie zablokowanym i wolnym, 0 pipeline'ów synchronicznych, koszt GPU przy 5120 × 1440.
 
 ## Jak sprawdzić
 
