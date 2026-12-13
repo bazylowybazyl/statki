@@ -36,7 +36,7 @@ import { LOT_FLOAT } from '../../okrety-szkielet/plyty/plyty.js';
 import { kwatNaMacierz, macierzNaKwat } from '../../okrety-szkielet/plyty/mocowania.js';
 import { iskryStyku, iskryBelki, iskryPlyty } from '../../okrety-szkielet/obraz/iskryFizyka.js';
 import { BRONIE } from '../../okrety-szkielet/plyty/bron.js';
-import { prng, DT } from '../../okrety-szkielet/scena.js';
+import { prng, DT } from '../../okrety-szkielet/stale.js';
 import { DYSZE_MODELI } from '../../okrety-szkielet/modele.js';
 import { rozstawDysz } from '../../okrety-szkielet/obraz/rozstawDysz.js';
 

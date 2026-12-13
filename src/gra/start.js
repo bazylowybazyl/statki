@@ -15,7 +15,7 @@
 // ============================================================
 import { Core3D } from '../3d/core3d.js';
 import { SwiatOkretow3D } from '../3d/okretySzkielet/obrazOkretow.js';
-import { DT, prng } from '../okrety-szkielet/scena.js';
+import { DT, prng } from '../okrety-szkielet/stale.js';
 import { BRONIE } from '../okrety-szkielet/plyty/bron.js';
 import { zbudujUklad, ziarnoZAdresu, miejsceStartu } from './mapaUkladu.js';
 import { utworzUklad, fizykaNaGre, yawZMacierzy, scenaNaFizyke } from './uklad.js';
