@@ -12,8 +12,11 @@
 //    przestrzeni z klinem, strugi, efekty ładowania, wir odlotu; bez soczewki świata — warp nie rusza świata, decyzja
 //    użytkownika 2026-12-05), hipercruise — jego obraz (smugi, opływ). Encja gracza dla „Nurtu” = osobny obiekt w
 //    układzie GRY (x, y w dół, kąt −yaw; `w` = długość, `h` = szerokość kadłuba — konwencja `entityWarpHullLength`).
-//    Obraz tylko w kamerze 40° (`lensAllowed`); w wolnej kamerze efekt skoku gracza jest wyłączony (`WarpNurt`:
-//    kilwater i boki kadru tylko w kamerze z góry jednego gracza) — lista „co nie działa” w regule `naped-gry`.
+//    JEDNA KAMERA 3D (decyzja użytkownika 2026-12-13): obraz skoku działa w kamerze perspektywy — „Nurt” dostaje
+//    `lensAllowed` = true w każdej kamerze gry, Core3D przy `jedenSwiat` puszcza pass `kilwater` i warstwę DIST (opływ
+//    hipercruise'u) także w perspektywie, tafla liczy kierunek refrakcji z osi ekranu (`kilwaterTSL.js: uOsEkranu`).
+//    Kadr skoku w kamerze 3D: oddalenie = oko wzdłuż osi widoku, kop = oko cofnięte wzdłuż kursu. Kod kamery ortho 40°
+//    (oddalenie, zakres głębi z kul, obrót kadru A/B) zostaje do scalenia rundy kamery, bez rozwijania.
 // Przeliczenia fizyka ↔ gra przez `src/gra/uklad.js`.
 // ============================================================
 import { WarpNurt } from '../../3d/warp/warpNurt.js';
@@ -175,23 +178,34 @@ export class ObrazSkoku {
     }
     // WIDOK 3D DLA PASA (jeden świat): pas asteroid w perspektywie liczy okno pola z `View3D` (pudło płaszczyzny gry pod
     // stożkiem kamery — `asteroidBelt._computeView3D`); bez niego w wolnej kamerze nie rysował żadnej skały
-    this._widok3D(cam, kam);
     if (kam.tryb === 'gra') {
       // (oddalenie i zakres głębi kamery 40° — wyżej)
     } else if (cam.mode === 'free3d') {
-      // wolna kamera: oddalenie skoku = odsunięcie oka od celu (pozycja wzdłuż osi widoku)
+      // KAMERA 3D (jedna kamera gry — decyzja 2026-12-13): oddalenie skoku = odsunięcie oka od celu wzdłuż osi widoku;
+      // KOP = cofnięcie oka wzdłuż kursu (rig: warpLagPx, px przy 1080 wierszach → j. świata w odległości celu: 1 / zoom)
       if (Math.abs(mnoz - 1) > 1e-4 && kam.baza) {
         const f = kam.baza.przod, dl = (1 / mnoz - 1) * (ctx.okno.H / (2 * Math.max(1e-6, kam.zoom) * Math.tan(KAMERA_GRY.fov * DEG / 2)));
         cam.position.x -= f[0] * dl; cam.position.y -= f[1] * dl; cam.position.z -= f[2] * dl;
       }
+      const lagPx = kam.rig.warpLagPx || 0;
+      if (lagPx > 1e-3) {
+        const lag = lagPx * (ctx.okno.H / 1080) / Math.max(1e-6, kam.zoom * mnoz);
+        // kurs w scenie: warp — kierunek skoku (gra: y w dół → scena: −y), hipercruise — dziób
+        const kx = hiperZajety && !warpZajety ? Math.cos(yaw) : w.dir.x, ky = hiperZajety && !warpZajety ? Math.sin(yaw) : -w.dir.y;
+        cam.position.x -= kx * lag; cam.position.y -= ky * lag;
+      }
       this._waga = 0;
     }
-    // --- klatka „Nurtu” (kilwater, hipercruise): tylko kamera 40° (efekt gracza w kamerze z góry jednego gracza)
+    // widok 3D dla pasa — po przestawieniu oka (kadr tej klatki)
+    this._widok3D(cam, kam);
+    // --- klatka „Nurtu” (kilwater, hipercruise) — w każdej kamerze gry (kamera 3D: pass kilwatera przy `Core3D.jedenSwiat`)
     if (this.wl) {
       const R = this.ramka;
       R.dt = dt; R.cam = cam; R.camShake = cam; R.camFollow = true;
       R.trafficTime = this._czas;
-      R.lensAllowed = kam.tryb === 'gra' || KADR_SKOKU.kilwaterWolna;
+      // jedna kamera 3D (decyzja użytkownika 2026-12-13): obraz skoku gracza w każdej kamerze gry (perspektywa i — do
+      // scalenia rundy kamery — pochylona 40°); `kilwaterWolna` zostaje dla zgodności narzędzi
+      R.lensAllowed = true;
       R.anchorSX = -(kam.rig.nominalX || 0); R.anchorSY = -(kam.rig.nominalY || 0);
       WarpNurt.player?.setLensFrame?.(kam.zoom, kam.zoom * tune.warpZoomOut, tune.warpArrivalFill, w.exitSlide);
       WarpNurt.update(R);

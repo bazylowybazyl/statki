@@ -98,7 +98,12 @@ export const U = {
   // tafli (1; zero — tafla pusta, przy zerze i tak nic nie rysuje) i mnożnik przesunięcia refrakcji (1 = wzór).
   uLod: uniform(2),
   uVis: uniform(0),
-  uRefrK: uniform(1)
+  uRefrK: uniform(1),
+  // KIERUNEK REFRAKCJI NA EKRANIE (nowa gra, jedna kamera 3D — 2026-12-13): 0 — wzór (spadek tafli w osiach świata wprost
+  // na osie ekranu, jak kamera z góry bez obrotu; dema bit w bit), 1 — kierunek spadku przeniesiony na ekran odwrotnością
+  // jakobianu piksel → tafla (pochodne ekranu; perspektywa, azymut i obrót kadru), długość przesunięcia jak we wzorze.
+  // Od zera (pułapka 46: wartość 1 nie wraca do zera w biegu — ustawia ją gra raz).
+  uOsEkranu: uniform(0)
 };
 
 /** smoothstep GLSL (t·t·(3 − 2t)) dla dowolnych krawędzi (także e0 > e1). */
@@ -454,6 +459,17 @@ export function createWakePlaneMaterial(backdrop) {
     const offLen = length(uvOffset).toVar();
     If(offLen.greaterThan(0.065), () => { uvOffset.assign(uvOffset.div(offLen).mul(0.065)); });
     const off = vec2(uvOffset.x, uvOffset.y.negate()).toVar();
+    // osie ekranu z jakobianu (uOsEkranu): s = J⁻¹ · spadek [px, y w górę — dFdy TSL to −dpdy, pułapka 26], w UV y w dół;
+    // przy kamerze z góry bez obrotu kierunek = wzór; zdegenerowany jakobian (horyzont tafli) — wzór
+    If(U.uOsEkranu.greaterThan(0.5).and(abs(det).greaterThan(1e-12)), () => {
+      const sx = dP.w.mul(gradWorld.x).sub(dP.z.mul(gradWorld.y)).mul(inv);
+      const sy = dP.x.mul(gradWorld.y).sub(dP.y.mul(gradWorld.x)).mul(inv);
+      const sl = length(vec2(sx, sy)).toVar();
+      If(sl.greaterThan(1e-9), () => {
+        const ol = length(off);
+        off.assign(vec2(sx, sy.negate()).div(sl).mul(ol));
+      });
+    });
     const r = bgAt(screenUV.add(off.mul(0.84))).r;
     const g = bgAt(screenUV.add(off.mul(1.00))).g;
     const b = bgAt(screenUV.add(off.mul(1.18))).b;

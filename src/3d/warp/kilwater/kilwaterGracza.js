@@ -532,6 +532,8 @@ export class KilwaterGracza {
     U.uVis.value = 1;
     U.uLod.value = this.lod;
     U.uRefrK.value = 1;
+    // jeden świat 3D (nowa gra — kamera perspektywy): kierunek refrakcji z osi ekranu (kilwaterTSL.js: uOsEkranu); dema — wzór
+    U.uOsEkranu.value = Core3D.jedenSwiat === true ? 1 : 0;
     U.uTime.value = s.time;
     U.uWakePhase.value = s.wakePhaseTime;
     U.uShipPos.value.set(s.shipX, s.shipZ);

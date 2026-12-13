@@ -57,7 +57,10 @@ async function gotowosc(hak, limit = 180000) {
  */
 async function podroz(cel, prefix, limitS = 150) {
   const sync0 = (await json(`${HAK}.stats()`)).pipelineSync;
-  await json(`${HAK}.kamera({ tryb: 'gra', zoom: ${(H / 4800).toFixed(4)}, przes: [0, 0, 0] })`);
+  // JEDNA KAMERA 3D (decyzja użytkownika 2026-12-13): podróż w kamerze perspektywy w pozie jak rzut izometryczny
+  // (z południa, 40° od pionu); zrzuty skoku także z boku. Kamera ortho 40° znika z gry — tu jej już nie fotografujemy.
+  const POZA_3D = `{ tryb: 'wolna', az: 0, kat: 40, zoom: ${(H / 4800).toFixed(4)}, przes: [0, 0, 0] }`;
+  await json(`${HAK}.kamera(${POZA_3D})`);
   await json(`${HAK}.naped.lec('${cel}')`);
   const t0 = Date.now(), etapy = [];
   let ost = '', zrobione = new Set(), maxV = 0, start = null;
@@ -73,10 +76,10 @@ async function podroz(cel, prefix, limitS = 150) {
     if (p && p.etap === 'ladowanie' && !zrobione.has('lad')) { zrobione.add('lad'); await zrzut(`${prefix}-1-ladowanie-skoku`); }
     if (p && p.etap === 'skok' && st.warp.state === 'active' && st.warp.speed > 20000 && !zrobione.has('skok')) {
       zrobione.add('skok');
-      await zrzut(`${prefix}-2-skok-kamera40`);
-      await json(`${HAK}.kamera({ tryb: 'wolna', az: 0, kat: 62, zoom: 0.05 })`); await klatki(6);
-      await zrzut(`${prefix}-3-skok-wolna`);
-      await json(`${HAK}.kamera({ tryb: 'gra' })`);
+      await zrzut(`${prefix}-2-skok-3d`);
+      await json(`${HAK}.kamera({ tryb: 'wolna', az: 70, kat: 72, zoom: ${(H / 4800).toFixed(4)} })`); await klatki(6);
+      await zrzut(`${prefix}-3-skok-3d-z-boku`);
+      await json(`${HAK}.kamera(${POZA_3D})`);
     }
     if (p && p.rodzaj === 'hiper' && p.etap === 'rozruch' && !zrobione.has('hiper')) { zrobione.add('hiper'); await zrzut(`${prefix}-1-hipercruise-rozruch`); }
     if (p && p.etap === 'slizg' && p.i === p.n - 1 && !zrobione.has('wyj')) { zrobione.add('wyj'); await zrzut(`${prefix}-4-wyjscie-slizg`); }
