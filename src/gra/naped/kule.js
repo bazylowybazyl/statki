@@ -1,0 +1,87 @@
+// ============================================================
+// NOWA GRA — KULE I CELE PODRÓŻY DLA AUTOMATU NAPĘDU (krok 2; moduł czysty strony: bez three, DOM i okna).
+//
+// Automat napędu w rdzeniu (`src/okrety-szkielet/naped/`) dostaje od strony KULE świata w układzie FIZYKI: Słońce
+// i planety z mapy układu (`kuleSwiata` — te same promienie co obraz jednego świata) z promieniem OMIJANIA
+// `rOmin` = max(R + atmosfera, zewnętrzna krawędź płyty ringu „Halo”) + zapas — trasa podróży nie wchodzi ani w kulę,
+// ani w płytę ringu (decyzja użytkownika 2026-12-13: „trzymamy się 3D — taki przelot zainicjuje lądowanie”), oraz
+// PIERŚCIEŃ PASA asteroid (strefa warpa × 0,8). Cele podróży: planety (punkt dolotu liczy rdzeń — `punktPrzyCiele`)
+// i pas asteroid (punkt w środku pasa najbliżej okrętu). Księżyce (ruchome — orbity 220–1016 s) trasa dziś pomija.
+// ============================================================
+import { kuleSwiata } from '../cialaNiebieskie.js';
+import { computeHaloRingLayout } from '../../3d/haloRing/haloRingLayout.js';
+import { RING_PLANET_WORLD_RADII, normalizeRingPlanetKey } from '../../3d/ringScale.js';
+import { BELT_DEFINITIONS } from '../../data/asteroidTypes.js';
+import { graNaFizyke, fizykaNaGre } from '../uklad.js';
+
+/** Zapas omijania ponad atmosferę / płytę ringu [j.]: planety, Słońce (korona i żar). */
+export const ZAPAS_KUL = Object.freeze({ planeta: 2500, slonce: 20000 });
+
+/** Zewnętrzny promień płyty ringu „Halo” planety [j.] albo 0 (planeta bez ringu). */
+export function promienRingu(p) {
+  if (!p || !RING_PLANET_WORLD_RADII[normalizeRingPlanetKey(p)]) return 0;
+  try { return Number(computeHaloRingLayout(p)?.outerRadius) || 0; } catch { return 0; }
+}
+
+/** Kule w układzie fizyki: { id, nazwa, x, y, z: 0, R, atm, ring, rOmin }. */
+export function kuleFizyki(uklad, u) {
+  const out = [];
+  const g = [0, 0];
+  for (const k of kuleSwiata(uklad)) {
+    const p = uklad.planets.find((q) => q.id === k.id) || null;
+    const ring = promienRingu(p);
+    const zapas = k.id === 'sun' ? ZAPAS_KUL.slonce : ZAPAS_KUL.planeta;
+    graNaFizyke(u, k.x, k.y, g);
+    out.push({ id: k.id, nazwa: k.nazwa, x: g[0], y: g[1], z: 0, R: k.R, atm: k.atm, ring, rOmin: Math.max(k.R + k.atm, ring) + zapas });
+  }
+  return out;
+}
+
+/** Główny pas asteroid (pierścień wokół Słońca) w układzie fizyki: { x, y, r0, r1, rSr } [j.]. */
+export function pasFizyki(uklad, u) {
+  const def = BELT_DEFINITIONS.find((b) => b.id === 'main') || BELT_DEFINITIONS[0];
+  const au = uklad.auInWorldUnits;
+  const g = graNaFizyke(u, uklad.SUN.x, uklad.SUN.y, [0, 0]);
+  const r0 = def.innerAU * au, r1 = def.outerAU * au;
+  return { x: g[0], y: g[1], r0, r1, rSr: (r0 + r1) / 2 };
+}
+
+/** Punkt pasa (fizyka) najbliżej okrętu w (x, y): środek szerokości pasa na promieniu ku okrętowi. */
+export function punktPasa(pas, x, y) {
+  let dx = x - pas.x, dy = y - pas.y;
+  const l = Math.sqrt(dx * dx + dy * dy);
+  if (l > 1e-6) { dx /= l; dy /= l; } else { dx = 1; dy = 0; }
+  return { x: pas.x + dx * pas.rSr, y: pas.y + dy * pas.rSr, z: 0 };
+}
+
+/** Lista celów podróży (kolejność listy w HUD): planety od Słońca i pas asteroid między Marsem a Jowiszem. */
+export function celePodrozy(uklad) {
+  const pl = uklad.planets.slice().sort((a, b) => (a.orbitRadius || 0) - (b.orbitRadius || 0));
+  const out = [];
+  for (const p of pl) {
+    out.push({ id: p.id, nazwa: p.label || p.name || p.id, rodzaj: 'planeta' });
+    if (p.id === 'mars') out.push({ id: 'pas', nazwa: 'Pas asteroid', rodzaj: 'pas' });
+  }
+  if (!out.some((c) => c.id === 'pas')) out.push({ id: 'pas', nazwa: 'Pas asteroid', rodzaj: 'pas' });
+  return out;
+}
+
+/** Odległość okrętu (fizyka x, y) od celu [j.]: planeta — od brzegu strefy omijania, pas — od środka szerokości. */
+export function odlegloscCelu(c, kule, pas, x, y) {
+  if (c.id === 'pas') {
+    const d = Math.hypot(x - pas.x, y - pas.y);
+    return Math.max(0, Math.abs(d - pas.rSr) - (pas.r1 - pas.r0) / 2);
+  }
+  const k = kule.find((q) => q.id === c.id);
+  return k ? Math.max(0, Math.hypot(x - k.x, y - k.y) - k.rOmin) : NaN;
+}
+
+/** Odległość [j.] → tekst HUD (km / tys. km / mln km; 1 j. = 1 m). */
+export function tekstOdleglosci(d) {
+  if (!Number.isFinite(d)) return '—';
+  if (d < 1000) return `${Math.round(d)} m`;
+  if (d < 1e6) return `${(d / 1000).toFixed(d < 1e4 ? 1 : 0)} km`;
+  return `${(d / 1e6).toFixed(2)} tys. km`;
+}
+
+export { fizykaNaGre };

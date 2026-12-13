@@ -1,0 +1,46 @@
+// Mini-symulacja lotu gracza dla testów automatu napędu (krok 2 nowej gry): ten sam model lotu (`lot.js`) co scena
+// szkieletu, ciało = punkt (pozycja, prędkość, kurs, obrót); kinematyka z automatu jak `zastosujKinematyke`.
+import { utworzLot, krokLotu, wejscieLotu } from '../../src/okrety-szkielet/lot.js';
+import { createDriveTransmission } from '../../src/game/flight/driveTransmission.js';
+import { NapedGracza } from '../../src/okrety-szkielet/naped/automat.js';
+
+export const DT = 1 / 60;
+
+export function modelLotu(kadlub = 'atlas') {
+  return {
+    utworzLotSym: () => { const s = utworzLot({ x: 0, y: 0, z: 0, kurs: 0 }); s.naped = createDriveTransmission({ hullClass: kadlub }); s.spec = s.naped.flightSpec; return s; },
+    krokLotu, wejscieLotu
+  };
+}
+
+/** Automat + punkt-okręt. kule (fizyka, z rOmin), start { x, y, yaw }. */
+export function utworzSym(kule, start = { x: 0, y: 0, yaw: Math.PI / 2 }, pas = null) {
+  const model = modelLotu();
+  const lot = model.utworzLotSym();
+  const n = new NapedGracza({ spec: lot.spec, dlugosc: 1980, kadlub: 'atlas', model });
+  n.ustawKule(kule, pas);
+  const st = { x: start.x, y: start.y, z: 0, vx: 0, vy: 0, vz: 0, yaw: start.yaw ?? Math.PI / 2, omega: 0 };
+  const reka = wejscieLotu();
+  const log = { minOdKul: Infinity, kulaMin: null, maxV: 0, kroki: 0 };
+  function krok() {
+    const o = n.krok(st, reka, DT);
+    if (o.kinematyka) { st.vx = o.vx; st.vy = o.vy; st.vz = o.vz; st.omega = o.omega; }
+    else {
+      lot.vx = st.vx; lot.vy = st.vy; lot.vz = st.vz; lot.kurs = st.yaw; lot.omega = st.omega; lot.x = st.x; lot.y = st.y;
+      krokLotu(lot, o.stery || reka, DT);
+      st.vx = lot.vx; st.vy = lot.vy; st.omega = lot.omega;
+    }
+    st.x += st.vx * DT; st.y += st.vy * DT;
+    st.yaw += st.omega * DT;
+    st.yaw = Math.atan2(Math.sin(st.yaw), Math.cos(st.yaw));
+    for (const k of kule) {
+      const d = Math.hypot(st.x - k.x, st.y - k.y) - k.R;
+      if (d < log.minOdKul) { log.minOdKul = d; log.kulaMin = k.id; }
+    }
+    const v = Math.hypot(st.vx, st.vy);
+    if (v > log.maxV) log.maxV = v;
+    log.kroki++;
+    return o;
+  }
+  return { n, st, reka, krok, log, lot };
+}

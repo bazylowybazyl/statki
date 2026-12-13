@@ -50,6 +50,51 @@ async function gotowosc(hak, limit = 180000) {
   }
 }
 
+/**
+ * TRAVEL TO do celu `cel` (id z listy celów: planeta albo 'pas') z prawdziwą grą: rozkaz przez hak modułu napędu, czekanie
+ * w czasie rzeczywistym na etapy z migawki, zrzuty: ładowanie skoku (rozpęd), skok w kamerze 40° i w wolnej, wyjście
+ * (rampa / ślizg), przylot. → { cel, czas (gra), etapy [{ etap, t }], skoki, blad, pipelineSync w trakcie }.
+ */
+async function podroz(cel, prefix, limitS = 150) {
+  const sync0 = (await json(`${HAK}.stats()`)).pipelineSync;
+  await json(`${HAK}.kamera({ tryb: 'gra', zoom: ${(H / 4800).toFixed(4)}, przes: [0, 0, 0] })`);
+  await json(`${HAK}.naped.lec('${cel}')`);
+  const t0 = Date.now(), etapy = [];
+  let ost = '', zrobione = new Set(), maxV = 0, start = null;
+  for (;;) {
+    await klatki(3);
+    const st = await json(`${HAK}.naped.stan()`);
+    const s = await json(`${HAK}.stats()`);
+    if (s.gracz && s.gracz.v > maxV) maxV = s.gracz.v;
+    const p = st?.podroz;
+    const e = p ? `${p.rodzaj}:${p.etap}` : 'koniec';
+    if (p && !start) start = p;
+    if (e !== ost) { etapy.push({ etap: e, t: +((Date.now() - t0) / 1000).toFixed(2), v: s.gracz?.v, odcinek: p ? p.i : null }); ost = e; }
+    if (p && p.etap === 'ladowanie' && !zrobione.has('lad')) { zrobione.add('lad'); await zrzut(`${prefix}-1-ladowanie-skoku`); }
+    if (p && p.etap === 'skok' && st.warp.state === 'active' && st.warp.speed > 20000 && !zrobione.has('skok')) {
+      zrobione.add('skok');
+      await zrzut(`${prefix}-2-skok-kamera40`);
+      await json(`${HAK}.kamera({ tryb: 'wolna', az: 0, kat: 62, zoom: 0.05 })`); await klatki(6);
+      await zrzut(`${prefix}-3-skok-wolna`);
+      await json(`${HAK}.kamera({ tryb: 'gra' })`);
+    }
+    if (p && p.rodzaj === 'hiper' && p.etap === 'rozruch' && !zrobione.has('hiper')) { zrobione.add('hiper'); await zrzut(`${prefix}-1-hipercruise-rozruch`); }
+    if (p && p.etap === 'slizg' && p.i === p.n - 1 && !zrobione.has('wyj')) { zrobione.add('wyj'); await zrzut(`${prefix}-4-wyjscie-slizg`); }
+    if (!p && etapy.length > 1) break;
+    if ((Date.now() - t0) / 1000 > limitS) { console.log(`PODRÓŻ ${cel}: limit ${limitS} s (etap ${e})`); kod = 1; break; }
+  }
+  await czekaj(600);
+  await zrzut(`${prefix}-5-przylot`);
+  const st = await json(`${HAK}.naped.stan()`), s = await json(`${HAK}.stats()`);
+  const o = st.ostatniaPodroz;
+  const syncW = s.pipelineSync - sync0;
+  const wynik = { cel, ostatnia: o, etapy, maxV, czasRzeczywisty: +((Date.now() - t0) / 1000).toFixed(1), pipelineSyncPodroz: syncW, trasa: start ? start.trasa.length : 0, wlot: s.wlot };
+  console.log(`podróż → ${cel}: ${o ? `${o.czas.toFixed(1)} s gry, ${Math.round(o.dystans / 1000)} tys. j., skoki ${o.skoki}, błąd dolotu ${Math.round(o.blad)} j.` : 'bez przylotu'}; v max ${Math.round(maxV)} j/s; pipeline'y sync w podróży ${syncW}`);
+  if (!o || o.cel === undefined) kod = 1;
+  if (s.wlot) { console.log(`PODRÓŻ ${cel}: okręt w kuli ${s.wlot.nazwa}`); kod = 1; }
+  return wynik;
+}
+
 try {
   if (sceny.some((s) => s !== 'demo')) {
     await cdp.send('Page.navigate', { url: `${base}/gra.html` });
@@ -194,6 +239,47 @@ try {
         }
         await json(`${HAK}.kamera({ tryb: 'gra', przes: [0, 0, 0], zoom: ${(H / 4800).toFixed(4)} })`); await czekaj(200);
         raport.sceny.szkielet = { okrety: okr.map((o) => o.m), szkielet: (await json(`${HAK}.stats()`)).fizyka.szkielet, okrety3: (await json(`${HAK}.stats()`)).fizyka.okretySzkielet };
+      } else if (sc === 'lot' || sc === 'pas' || sc === 'powrot') {
+        // KROK 2 — LOT OD PLANETY DO PLANETY (TRAVEL TO): lot: Ziemia → Mars; pas: Mars → pas asteroid → Jowisz;
+        // powrot: Jowisz → Ziemia (kukły na miejscu). Zrzuty: rozpęd / ładowanie, skok w kamerze 40° i wolnej, wyjście, przylot.
+        const trasy = { lot: [['mars', 'mars']], pas: [['pas', 'pas'], ['jupiter', 'jowisz']], powrot: [['earth', 'ziemia']] }[sc];
+        const nr = { lot: '11', pas: '12', powrot: '13' }[sc];
+        raport.sceny[sc] = [];
+        for (const [cel, nazwa] of trasy) raport.sceny[sc].push(await podroz(cel, `${nr}-${nazwa}`));
+        if (sc === 'powrot') {
+          const st = await json(`${HAK}.stats()`), kule = await json(`${HAK}.kule()`), Z = kule.find((k) => k.id === 'earth');
+          const kk = st.fizyka.kukly.map((k) => ({ model: k.model, pozycja: k.pozycja, dzialajacy: k.dzialajacy }));
+          const gp = st.fizyka.gracz.pozycja;
+          // kukły stoją przy starcie (początek fizyki): odległość od niego i od gracza
+          raport.sceny.powrotKukly = { kukly: kk, gracz: gp, odGracza: kk.map((k) => Math.round(Math.hypot(k.pozycja[0] - gp[0], k.pozycja[1] - gp[1]))) };
+          const p0 = kk[0].pozycja;
+          await json(`${HAK}.kamera({ tryb: 'gra', zoom: 0.05, przes: [0, 0, 0] })`); await czekaj(600);
+          await zrzut(`${nr}c-ziemia-kukly-z-daleka`);
+          console.log(`powrót: kukły ${JSON.stringify(raport.sceny.powrotKukly.odGracza)} j. od gracza; Ziemia R ${Z.R}`);
+          if (Math.hypot(p0[0], p0[1]) > 20000) { console.log('POWRÓT: kukły nie stoją przy starcie'); kod = 1; }
+          await json(`${HAK}.kamera({ tryb: 'gra', zoom: ${(H / 4800).toFixed(4)} })`);
+        }
+      } else if (sc === 'drganie') {
+        // DRGANIE OBRAZU OKRĘTU DALEKO OD ZIEMI (dług FLOAT32): gracz przy Jowiszu w spoczynku — różnica pozycji płyt
+        // obrazu (rama) między klatkami i różnica pikseli dwóch zrzutów w odstępie (kadr okrętu z bliska)
+        await json(`${HAK}.naped.przerwij()`);
+        const kule = await json(`${HAK}.kule()`), J = kule.find((k) => k.id === 'jupiter');
+        const wyn = {};
+        for (const [nazwa, id, dx, dy] of [['ziemia', 'earth', -60000, 0], ['jowisz', 'jupiter', -(J.R + 12000), 0]]) {
+          await json(`${HAK}.ustawGracza('${id}', ${dx}, ${dy}, 0, ${Math.PI / 2})`);
+          await czekaj(1500);
+          await json(`${HAK}.kamera({ tryb: 'gra', zoom: 1.2 })`); await czekaj(800);
+          const d = await json(`${HAK}.naped.drganie(90)`);
+          await zrzut(`14-drganie-${nazwa}-a`);
+          await klatki(30);
+          await zrzut(`14-drganie-${nazwa}-b`);
+          const a = readPng(join(out, `14-drganie-${nazwa}-a.png`)), b = readPng(join(out, `14-drganie-${nazwa}-b.png`));
+          let n = 0; for (let i = 0; i < a.data.length; i += 4) if (Math.max(Math.abs(a.data[i] - b.data[i]), Math.abs(a.data[i + 1] - b.data[i + 1]), Math.abs(a.data[i + 2] - b.data[i + 2])) > 24) n++;
+          wyn[nazwa] = { ...d, pikseleRoznicy: n, odPoczatku: (await json(`${HAK}.stats()`)).gracz.pozycja };
+          console.log(`drganie ${nazwa}: ${JSON.stringify(wyn[nazwa])}`);
+        }
+        raport.sceny.drganie = wyn;
+        await json(`${HAK}.kamera({ tryb: 'gra', zoom: ${(H / 4800).toFixed(4)} })`);
       } else if (sc === 'pomiar') {
         // lot z ciągiem i w górę, potem ostrzał serią — średnie klatki strony i krok workera
         await json(`${HAK}.reset()`); await czekaj(300);

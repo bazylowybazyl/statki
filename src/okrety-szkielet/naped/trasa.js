@@ -1,0 +1,177 @@
+// ============================================================
+// NOWA GRA — TRASA PODRÓŻY W JEDNYM ŚWIECIE 3D (krok 2 planu `docs/PLAN-nowa-gra-3d.md`; moduł czysty: bez three, DOM
+// i okna — rdzeń symulacji, strażnik `tests/rdzenCzysty.test.mjs`).
+//
+// Decyzja użytkownika 2026-12-13: „na rzucie izometrycznym musi być tak samo, bez sztuczek — […] trzymamy się 3D”.
+// Ciała niebieskie stoją w prawdziwym miejscu (środek kuli w płaszczyźnie gry, prawdziwy promień), więc nad planetą się
+// nie przelatuje: KAŻDY odcinek podróży (TRAVEL TO, warp, hipercruise) omija kule Słońca i planet z zapasem, a cel
+// podróży przy ciele to punkt POZA kulą, atmosferą i płytą ringu (`punktPrzyCiele`). Wlot w kulę to w przyszłości
+// lądowanie — trasa go nie robi.
+//
+// Układ: FIZYKA (X wschód, Y północ, Z w górę, liczby wokół początku fizyki — `src/gra/uklad.js`). Kula:
+// { id, nazwa, x, y, z (0), R (promień kuli), rOmin (promień, którego trasa nie przecina: max(R + atmosfera, płyta ringu)
+// + zapas — liczy strona, `src/gra/naped/kule.js`) }.
+// ============================================================
+
+/** Strojenie trasy. */
+export const TRASA = Object.freeze({
+  /** [j.] odstęp punktu dolotu od promienia omijania ciała (tarcza w kadrze, poza płytą ringu) */
+  odstepDolotu: 6000,
+  /** promień punktu objazdu × promień omijania (objazd z zapasem, kolejne odcinki nie zahaczą o kulę) */
+  objazd: 1.18,
+  /** najwyżej tyle podziałów odcinka przy objeździe (głębokość rekurencji) */
+  glebokosc: 10,
+  /** najwięcej punktów trasy */
+  maksPunktow: 24
+});
+
+/** Najbliższy punkt odcinka a → b (3D) do punktu c: parametr t ∈ [0, 1]. */
+export function tNajblizszy(ax, ay, az, bx, by, bz, cx, cy, cz) {
+  const dx = bx - ax, dy = by - ay, dz = bz - az;
+  const L2 = dx * dx + dy * dy + dz * dz;
+  if (!(L2 > 1e-12)) return 0;
+  const t = ((cx - ax) * dx + (cy - ay) * dy + (cz - az) * dz) / L2;
+  return t < 0 ? 0 : t > 1 ? 1 : t;
+}
+
+/** Odległość² odcinka a → b od punktu c. */
+export function odleglosc2Odcinka(a, b, c) {
+  const t = tNajblizszy(a.x, a.y, a.z || 0, b.x, b.y, b.z || 0, c.x, c.y, c.z || 0);
+  const px = a.x + (b.x - a.x) * t - c.x, py = a.y + (b.y - a.y) * t - c.y, pz = (a.z || 0) + ((b.z || 0) - (a.z || 0)) * t - (c.z || 0);
+  return px * px + py * py + pz * pz;
+}
+
+/**
+ * Pierwsza kula (wzdłuż odcinka a → b), której promień omijania odcinek przecina, albo null. Kula, w której stoi `a`
+ * (start w strefie omijania — np. tuż po wylocie z portu), liczy się tylko, gdy odcinek idzie GŁĘBIEJ niż `a` (zbliża
+ * się do środka) — wylot na zewnątrz jest wolny.
+ */
+export function pierwszaKolizja(a, b, kule) {
+  let best = null, bestT = Infinity;
+  for (let i = 0; i < kule.length; i++) {
+    const k = kule[i];
+    const r = k.rOmin;
+    if (!(r > 0)) continue;
+    const t = tNajblizszy(a.x, a.y, a.z || 0, b.x, b.y, b.z || 0, k.x, k.y, k.z || 0);
+    const d2 = odleglosc2Odcinka(a, b, k);
+    if (d2 >= r * r) continue;
+    const ax = a.x - k.x, ay = a.y - k.y, az = (a.z || 0) - (k.z || 0);
+    const da2 = ax * ax + ay * ay + az * az;
+    if (da2 < r * r && d2 >= da2 - 1e-6) continue;   // start w strefie, odcinek nie schodzi głębiej
+    if (t < bestT) { bestT = t; best = k; }
+  }
+  return best;
+}
+
+/** Odcinek a → b nie wchodzi w żadną kulę (promień omijania; wylot ze strefy startu dozwolony). */
+export function odcinekWolny(a, b, kule) {
+  return pierwszaKolizja(a, b, kule) === null;
+}
+
+/** Punkt objazdu kuli k dla odcinka a → b: po stronie najbliższego punktu odcinka, `objazd` × promień omijania. */
+function punktObjazdu(a, b, k, mnoznik) {
+  const t = tNajblizszy(a.x, a.y, a.z || 0, b.x, b.y, b.z || 0, k.x, k.y, k.z || 0);
+  let ux = a.x + (b.x - a.x) * t - k.x, uy = a.y + (b.y - a.y) * t - k.y;
+  let l = Math.sqrt(ux * ux + uy * uy);
+  if (!(l > 1e-6)) {
+    // odcinek przez sam środek kuli: objazd w lewo od kierunku lotu (w płaszczyźnie gry)
+    const dx = b.x - a.x, dy = b.y - a.y, dl = Math.sqrt(dx * dx + dy * dy) || 1;
+    ux = -dy / dl; uy = dx / dl; l = 1;
+  } else { ux /= l; uy /= l; }
+  const r = k.rOmin * mnoznik;
+  // wysokość trasy: liniowo jak odcinek (kula ma środek w płaszczyźnie — objazd w poziomie)
+  return { x: k.x + ux * r, y: k.y + uy * r, z: (a.z || 0) + ((b.z || 0) - (a.z || 0)) * t };
+}
+
+/** Punkt wewnątrz którejś kuli (promień omijania) → wypchnięty na jej brzeg × mnożnik (punkty objazdu dwóch bliskich kul). */
+function wypchnij(p, kule, mnoznik) {
+  for (let n = 0; n < 4; n++) {
+    let ruch = false;
+    for (const k of kule) {
+      const dx = p.x - k.x, dy = p.y - k.y, d = Math.sqrt(dx * dx + dy * dy);
+      const r = k.rOmin * mnoznik;
+      if (d >= k.rOmin) continue;
+      const l = d > 1e-6 ? d : 1;
+      p.x = k.x + (d > 1e-6 ? dx / l : 1) * r; p.y = k.y + (d > 1e-6 ? dy / l : 0) * r;
+      ruch = true;
+    }
+    if (!ruch) break;
+  }
+  return p;
+}
+
+function _odcinek(a, b, kule, glebokosc, out, opcje) {
+  const k = pierwszaKolizja(a, b, kule);
+  if (!k || glebokosc <= 0 || out.length >= opcje.maksPunktow) { out.push(b); return; }
+  const w = wypchnij(punktObjazdu(a, b, k, opcje.objazd), kule, opcje.objazd);
+  _odcinek(a, w, kule, glebokosc - 1, out, opcje);
+  _odcinek(w, b, kule, glebokosc - 1, out, opcje);
+}
+
+/**
+ * Trasa z `a` do `b` omijająca kule: lista punktów (bez `a`, ostatni = `b`). Odcinek przecinający strefę omijania
+ * kuli dostaje punkt objazdu z boku kuli (strona najbliższego punktu odcinka), podział powtarza się do skutku
+ * (`TRASA.glebokosc`), punkty po drodze, które nic nie omijają, wypadają (`uprosc`).
+ */
+export function planujTrase(a, b, kule, opcje = TRASA) {
+  const out = [];
+  _odcinek({ x: a.x, y: a.y, z: a.z || 0 }, { x: b.x, y: b.y, z: b.z || 0 }, kule, opcje.glebokosc ?? TRASA.glebokosc, out,
+    { objazd: opcje.objazd ?? TRASA.objazd, maksPunktow: opcje.maksPunktow ?? TRASA.maksPunktow });
+  return uprosc(a, out, kule);
+}
+
+/** Usuwa punkty pośrednie, bez których odcinek i tak jest wolny (krótsza trasa, mniej skoków). */
+export function uprosc(a, punkty, kule) {
+  const out = [];
+  let p = { x: a.x, y: a.y, z: a.z || 0 };
+  let i = 0;
+  while (i < punkty.length) {
+    // najdalszy punkt osiągalny wprost z p
+    let j = punkty.length - 1;
+    while (j > i && !odcinekWolny(p, punkty[j], kule)) j--;
+    out.push(punkty[j]);
+    p = punkty[j];
+    i = j + 1;
+  }
+  return out;
+}
+
+/** Cała trasa (a + punkty) wolna od kul? */
+export function trasaWolna(a, punkty, kule) {
+  let p = a;
+  for (const q of punkty) { if (!odcinekWolny(p, q, kule)) return false; p = q; }
+  return true;
+}
+
+/**
+ * Punkt dolotu do ciała `k` od strony punktu `skad` (fizyka): na prostej środek → skad, `odstep` za promieniem
+ * omijania (poza kulą, atmosferą i płytą ringu), na wysokości z = 0 (płaszczyzna gry — środek ciała). Wynik
+ * { x, y, z }.
+ */
+export function punktPrzyCiele(k, skad, odstep = TRASA.odstepDolotu) {
+  let ux = skad.x - k.x, uy = skad.y - k.y;
+  const l = Math.sqrt(ux * ux + uy * uy);
+  if (l > 1e-6) { ux /= l; uy /= l; } else { ux = -1; uy = 0; }
+  const r = k.rOmin + odstep;
+  return { x: k.x + ux * r, y: k.y + uy * r, z: 0 };
+}
+
+/**
+ * Odległość wzdłuż promienia (o, kierunek d jednostkowy, 3D) do pierwszego wejścia w strefę omijania którejś kuli
+ * (Infinity — brak; kula, w której stoi o, pominięta, chyba że promień idzie ku jej środkowi). → { t, kula }.
+ */
+export function promienDoKuli(ox, oy, oz, dx, dy, dz, kule, out = { t: Infinity, kula: null }) {
+  out.t = Infinity; out.kula = null;
+  for (const k of kule) {
+    const r = k.rOmin;
+    if (!(r > 0)) continue;
+    const px = ox - k.x, py = oy - k.y, pz = oz - (k.z || 0);
+    const b = px * dx + py * dy + pz * dz, c = px * px + py * py + pz * pz - r * r;
+    if (c <= 0) { if (b < 0 && 0 < out.t) { out.t = 0; out.kula = k; } continue; }
+    const disc = b * b - c;
+    if (disc < 0) continue;
+    const t = -b - Math.sqrt(disc);
+    if (t > 0 && t < out.t) { out.t = t; out.kula = k; }
+  }
+  return out;
+}

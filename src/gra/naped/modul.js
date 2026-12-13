@@ -1,3 +1,166 @@
-// NOWA GRA — MODUŁ NAPĘDU (krok 2 planu `docs/PLAN-nowa-gra-3d.md`: lot od planety do planety, warp, pas asteroid).
-// Kontrakt haków: `src/gra/moduly.js`. Pusty do czasu kroku 2.
-export const modulNapedu = { nazwa: 'naped' };
+// ============================================================
+// NOWA GRA — MODUŁ NAPĘDU (krok 2 planu `docs/PLAN-nowa-gra-3d.md`: lot od planety do planety, warp, hipercruise,
+// TRAVEL TO, pas asteroid). Kontrakt haków: `src/gra/moduly.js`; reguła obszaru `.claude/rules/naped-gry.md`.
+//
+// KLEJ STRONY (logika w rdzeniu — `src/okrety-szkielet/naped/`, liczona w workerze fizyki): wejście → rozkazy
+// `naped` (kule i pas przy starcie, cel, lec, warp, hiper, przerwij), migawka kroku (`fiz.napedStan`) → panel celów,
+// linia HUD, kamera skoku i obraz skoku (`obrazSkoku.js`). Strona nie liczy napędu.
+// Panel celów (DOM, prawy górny róg): lista ciał układu i pas z odległością; N / B — wybór, Enter — TRAVEL TO.
+// Hak narzędzi `window.__gra.naped`: stan(), cele(), kule(), wybierz(id), lec(id), warp(), hiper(), przerwij().
+// ============================================================
+import { kuleFizyki, pasFizyki, punktPasa, celePodrozy, odlegloscCelu, tekstOdleglosci } from './kule.js';
+import { SCIAGA_NAPEDU } from './akcje.js';
+import { ObrazSkoku } from './obrazSkoku.js';
+
+const ETAPY = {
+  obrot: 'obrót na kurs', ladowanie: 'ładowanie skoku', skok: 'SKOK', rampa: 'wyjście ze skoku', slizg: 'ślizg z pędem',
+  hamuj: 'hamowanie', rozruch: 'rozruch hipercruise', dolot: 'dolot'
+};
+
+const tekstV = (v) => (v >= 10000 ? `${(v / 1000).toFixed(v >= 1e5 ? 0 : 1)} tys. j/s` : `${Math.round(v)} j/s`);
+
+function stworzPanel(doc) {
+  const el = doc.createElement('div');
+  el.id = 'naped-panel';
+  el.style.cssText = 'position:fixed;right:12px;top:12px;z-index:20;pointer-events:none;min-width:230px;padding:8px 10px;'
+    + 'background:#070b10cc;border:1px solid #b0c8d826;border-radius:5px;font:12px ui-monospace,Consolas,monospace;color:#dde4ea;';
+  el.innerHTML = '<div style="color:#8b9aa5;margin-bottom:4px">CELE PODRÓŻY</div><div id="naped-lista"></div>'
+    + '<div id="naped-stan" style="margin-top:6px;color:#ffb070;white-space:pre-line"></div>'
+    + `<div style="margin-top:6px;color:#8b9aa5;font-size:11px">${SCIAGA_NAPEDU}</div>`;
+  doc.body.appendChild(el);
+  return { el, lista: el.querySelector('#naped-lista'), stan: el.querySelector('#naped-stan'), wiersze: [] };
+}
+
+export const modulNapedu = {
+  nazwa: 'naped',
+  async start(ctx) {
+    const { uklad, u, F } = ctx;
+    this.ctx = ctx;
+    this.kule = kuleFizyki(uklad, u);
+    this.pas = pasFizyki(uklad, u);
+    this.cele = celePodrozy(uklad);
+    this.wybor = Math.max(0, this.cele.findIndex((c) => c.id === 'mars'));
+    await F.zdalna.rozkaz('naped', 'kule', this.kule, { x: this.pas.x, y: this.pas.y, r0: this.pas.r0, r1: this.pas.r1 });
+    if (typeof document !== 'undefined') this.panel = stworzPanel(document);
+    this._panelT = -1e9;
+    this.obraz = new ObrazSkoku(ctx);
+    await this.obraz.start();
+  },
+
+  /** Stan automatu z migawki ostatniego kroku (lustro) albo null. */
+  stan() { return this.ctx?.fiz?.napedStan || null; },
+
+  /** Pozycja gracza w fizyce (ciało główne lustra). */
+  _poz() { const b = this.ctx?.fiz?.gracz?.model.bodies[0]; return b ? b.pos : { x: 0, y: 0, z: 0 }; },
+
+  /** Cel dla rdzenia: planeta — { id }; pas — punkt pasa najbliżej okrętu. */
+  _celRdzenia(c) {
+    if (c.id === 'pas') { const p = this._poz(), q = punktPasa(this.pas, p.x, p.y); return { id: 'pas', nazwa: c.nazwa, x: q.x, y: q.y, z: 0 }; }
+    return { id: c.id };
+  },
+
+  rozkaz(...a) { return this.ctx.F.zdalna.rozkaz('naped', ...a); },
+
+  akcja(id) {
+    if (!id.startsWith('naped.')) return false;
+    const n = this.cele.length;
+    if (id === 'naped.celNastepny') { this.wybor = (this.wybor + 1) % n; this._panelT = -1e9; }
+    else if (id === 'naped.celPoprzedni') { this.wybor = (this.wybor + n - 1) % n; this._panelT = -1e9; }
+    else if (id === 'naped.lec') {
+      const st = this.stan();
+      if (st && st.podroz) this.rozkaz('przerwij', 'przerwane (Enter)');
+      else this.rozkaz('lec', this._celRdzenia(this.cele[this.wybor]));
+    } else if (id === 'naped.warp') this.rozkaz('warp');
+    else if (id === 'naped.hiper') this.rozkaz('hiper');
+    return true;
+  },
+
+  poKamerze(ctx, t) { this.obraz?.poKamerze(this.stan(), t); },
+
+  poRenderze(ctx, t) {
+    if (!this.panel || t.teraz - this._panelT < 200) return;
+    this._panelT = t.teraz;
+    const p = this._poz(), st = this.stan();
+    const P = this.panel;
+    if (P.wiersze.length !== this.cele.length) {
+      P.lista.textContent = '';
+      P.wiersze = this.cele.map(() => { const d = document.createElement('div'); P.lista.appendChild(d); return d; });
+    }
+    const celPodrozy = st?.podroz?.cel?.id;
+    this.cele.forEach((c, i) => {
+      const d = odlegloscCelu(c, this.kule, this.pas, p.x, p.y);
+      const t2 = `${i === this.wybor ? '▸' : ' '} ${c.nazwa.padEnd(14)} ${tekstOdleglosci(d).padStart(12)}${celPodrozy === c.id ? ' ◂ lot' : ''}`;
+      if (P.wiersze[i].textContent !== t2) P.wiersze[i].textContent = t2;
+      P.wiersze[i].style.color = i === this.wybor ? '#fff' : '#9fb0bc';
+    });
+    const s = this.tekstStanu(st);
+    if (P.stan.textContent !== s) P.stan.textContent = s;
+  },
+
+  /** Stan napędu (panel): tryb, etap podróży, prędkość, komunikat. */
+  tekstStanu(st) {
+    if (!st) return '';
+    const b = this.ctx.fiz?.gracz?.model.bodies[0];
+    const v = b ? Math.hypot(b.vel.x, b.vel.y) : 0;
+    const linie = [];
+    const tryb = st.tryb === 'warp' ? 'WARP' : st.tryb === 'hiper' ? 'HIPERCRUISE' : 'BOJOWY';
+    linie.push(`napęd: ${tryb} · ${tekstV(v)}`);
+    if (st.podroz) {
+      const p = st.podroz;
+      linie.push(`TRAVEL TO: ${p.cel.nazwa} · ${ETAPY[p.etap] || p.etap} · odcinek ${Math.min(p.i + 1, p.n)}/${p.n} · ${p.t.toFixed(0)} s`);
+    } else if (st.ostatniaPodroz) {
+      const o = st.ostatniaPodroz;
+      linie.push(`ostatnio: ${o.cel} w ${o.czas.toFixed(1)} s (${tekstOdleglosci(o.dystans)})`);
+    }
+    if (st.komunikat) linie.push(st.komunikat);
+    return linie.join('\n');
+  },
+
+  liniaHud() {
+    const st = this.stan();
+    if (!st) return '';
+    if (st.tryb === 'warp') return st.warp.state === 'charging' ? 'WARP: ładowanie' : st.warp.state === 'active' ? `WARP ${tekstV(st.warp.speed)}` : 'WARP: wyjście';
+    if (st.tryb === 'hiper') return st.hiper.state === 'spool' ? 'HIPERCRUISE: rozruch' : `HIPERCRUISE ${tekstV(st.hiper.speed)}`;
+    if (st.podroz) return `TRAVEL TO ${st.podroz.cel.nazwa}: ${ETAPY[st.podroz.etap] || st.podroz.etap}`;
+    return '';
+  },
+
+  hak() {
+    const m = this;
+    return {
+      stan: () => m.stan(),
+      cele: () => m.cele.map((c) => ({ ...c, odleglosc: odlegloscCelu(c, m.kule, m.pas, m._poz().x, m._poz().y) })),
+      kule: () => m.kule.map((k) => ({ ...k })),
+      pas: () => ({ ...m.pas }),
+      wybierz: (id) => { const i = m.cele.findIndex((c) => c.id === id); if (i >= 0) m.wybor = i; return i; },
+      lec: (id) => { if (id) m.wybierz?.(id); const c = m.cele.find((q) => q.id === id) || m.cele[m.wybor]; return m.rozkaz('lec', m._celRdzenia(c)); },
+      warp: () => m.rozkaz('warp'),
+      hiper: () => m.rozkaz('hiper'),
+      przerwij: () => m.rozkaz('przerwij', 'narzędzia'),
+      obraz: () => m.obraz?.stats() || null,
+      /**
+       * Drganie obrazu okrętu (dług FLOAT32): n klatek — ruch ramy obrazu gracza między klatkami (CPU, double), największa
+       * współrzędna w buforach float32 dysz, odległość gracza od początku pierścienia iskier i od kotwicy płyt w locie,
+       * oraz krok float32 przy odległości od początku fizyki (tyle drgałyby bufory bez przesuwanego początku).
+       */
+      async drganie(n = 60) {
+        const c = m.ctx, og = c.okr3d.obrazGracza();
+        let maxRuch = 0, maxWsp = 0, prev = null;
+        for (let i = 0; i < n; i++) {
+          await c.hak.runFrames(1);
+          const p = og.rama.pos;
+          if (prev) maxRuch = Math.max(maxRuch, Math.hypot(p[0] - prev[0], p[1] - prev[1], p[2] - prev[2]));
+          prev = [p[0], p[1], p[2]];
+          maxWsp = Math.max(maxWsp, c.okr3d.dysze.stat.maxWsp || 0);
+        }
+        const P = c.okr3d.poczIskier, K = c.fiz.gracz.stan.kotwica, d0 = Math.hypot(prev[0], prev[1], prev[2]);
+        const krok = (x) => { const e = Math.floor(Math.log2(Math.max(1e-9, x))); return 2 ** (e - 23); };
+        return { klatki: n, ruchRamyMax: +maxRuch.toExponential(2), odPoczatkuFizyki: Math.round(d0), krokF32BezPrzesuwu: +krok(d0).toFixed(4),
+          maxWspDysz: +maxWsp.toFixed(1), krokF32Dysz: +krok(Math.max(1, maxWsp)).toExponential(2),
+          odPoczatkuIskier: Math.round(Math.hypot(prev[0] - P[0], prev[1] - P[1], prev[2] - P[2])),
+          kotwicaPlytOdRamy: c.fiz.gracz.stan.kotwicaUst ? Math.round(Math.hypot(prev[0] - K[0], prev[1] - K[1], prev[2] - K[2])) : null };
+      }
+    };
+  },
+  wybierz(id) { const i = this.cele.findIndex((c) => c.id === id); if (i >= 0) this.wybor = i; return i; }
+};
