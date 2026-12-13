@@ -1547,3 +1547,71 @@ export function reactorMeltdownProgress(core) {
   if (!core || core.state !== CORE_STATE.MELTDOWN || !(core.meltdownDuration > 0)) return 0;
   return Math.max(0, Math.min(1, 1 - core.meltdownRemaining / core.meltdownDuration));
 }
+
+/**
+ * Komora z automatu dla kadłuba bez markera: komórka siatki najgłębiej pod powierzchnią
+ * (odległość od pustej komórki / brzegu), z karą za odległość od środka masy. Wynik w
+ * przestrzeni PNG sprite'a (jak marker edytora). null — kadłub za mały. Przeniesione 2026-12-13 (krok 0 nowej gry) z usuniętego
+ * src/game/reactorCoreGame.js (klej rdzenia starej gry) — biorą je narzędzie scripts/rdzenie-auto-ruchu.mjs i testy ruchu v2.
+ */
+export function autoReactorMarker(entity, pngWidth, pngHeight) {
+  const hull = reactorHull(entity);
+  if (!hull) return null;
+  const body = hull.body, s = body.nodeStore, cs = body.cellSize, lm = body.latticeMin;
+  const dx = body.dims.x | 0, dy = body.dims.y | 0;
+  if (dx <= 0 || dy <= 0 || body.activeNodes < 24) return null;
+  const n = dx * dy;
+  const dist = new Int32Array(n).fill(-1);
+  const queue = new Int32Array(n);
+  let comX = 0, comY = 0, cnt = 0;
+  for (let i = 0; i < s.count; i++) {
+    if (!s.active[i]) continue;
+    const ix = s.ix[i], iy = s.iy[i];
+    if (ix < 0 || iy < 0 || ix >= dx || iy >= dy) continue;
+    dist[ix + iy * dx] = 0x3fffffff;
+    comX += s.ox[i]; comY += s.oy[i]; cnt++;
+  }
+  if (cnt < 24) return null;
+  comX /= cnt; comY /= cnt;
+  // BFS od komórek pustych sąsiadujących z kadłubem i od brzegu siatki.
+  let head = 0, tail = 0;
+  for (let y = 0; y < dy; y++) {
+    for (let x = 0; x < dx; x++) {
+      const k = x + y * dx;
+      if (dist[k] < 0) continue;
+      const edge = x === 0 || y === 0 || x === dx - 1 || y === dy - 1
+        || dist[k - 1] < 0 || dist[k + 1] < 0 || dist[k - dx] < 0 || dist[k + dx] < 0;
+      if (edge) { dist[k] = 1; queue[tail++] = k; }
+    }
+  }
+  while (head < tail) {
+    const k = queue[head++];
+    const d = dist[k] + 1;
+    const x = k % dx, y = (k / dx) | 0;
+    if (x > 0 && dist[k - 1] > d) { dist[k - 1] = d; queue[tail++] = k - 1; }
+    if (x < dx - 1 && dist[k + 1] > d) { dist[k + 1] = d; queue[tail++] = k + 1; }
+    if (y > 0 && dist[k - dx] > d) { dist[k - dx] = d; queue[tail++] = k - dx; }
+    if (y < dy - 1 && dist[k + dx] > d) { dist[k + dx] = d; queue[tail++] = k + dx; }
+  }
+  let best = -1, bestScore = -Infinity, bestDepth = 0;
+  for (let i = 0; i < s.count; i++) {
+    if (!s.active[i]) continue;
+    const ix = s.ix[i], iy = s.iy[i];
+    if (ix < 0 || iy < 0 || ix >= dx || iy >= dy) continue;
+    const depth = dist[ix + iy * dx] * cs;
+    const ex = s.ox[i] - comX, ey = s.oy[i] - comY;
+    const score = depth - 0.45 * Math.sqrt(ex * ex + ey * ey);
+    if (score > bestScore) { bestScore = score; best = i; bestDepth = depth; }
+  }
+  if (best < 0) return null;
+  const lx = s.ox[best], ly = s.oy[best];
+  const sxScale = hull.srcWidth / pngWidth, syScale = hull.srcHeight / pngHeight;
+  const uniform = (sxScale + syScale) * 0.5;
+  const R = Math.max(1.6 * cs, Math.min(4 * cs, bestDepth * 0.55));
+  return {
+    id: 'auto',
+    x: (lx - lm.x - hull.anchorDX) / hull.scale / sxScale,
+    y: -(ly - lm.y - hull.anchorDY) / hull.scale / syScale,
+    r: R / (uniform * hull.scale)
+  };
+}

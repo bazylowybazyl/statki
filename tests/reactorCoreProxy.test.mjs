@@ -1,4 +1,5 @@
-// Cień SDF proxy kadłubów ruchu v2. Obudowy rdzenia na proxy nie ma od 2026-12-03 (ruch cywilny tylko w 3D:
+// Rdzenie kadłubów ruchu v2 bez markera (TRAFFIC_AUTO_CORE_MARKERS = autoReactorMarker na prawdziwym kadłubie — czyta je
+// scripts/lampy-pokladowe.mjs) i cień SDF proxy. Obudowy rdzenia na proxy nie ma od 2026-12-03 (ruch cywilny tylko w 3D:
 // proxy rysuje model, jak NPC z modelem — maszynownia w modelu).
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -11,13 +12,26 @@ const { Core3D } = await import('../src/3d/core3d.js');
 const { ShipProxyBatch3D } = await import('../src/3d/shipProxyBatch3D.js');
 const { resolveReactorKind } = await import('../src/3d/reactor3D.js');
 const { TRAFFIC_HULLS } = await import('../src/data/trafficHulls.js');
-const { REACTOR_CORE_MARKERS, TRAFFIC_AUTO_CORE_MARKERS } = await import('../src/data/reactorCores.js');
+const { REACTOR_CORE_MARKERS, TRAFFIC_AUTO_CORE_MARKERS, trafficCoreMarker } = await import('../src/data/reactorCores.js');
 const { getHullRenderSize } = await import('../src/data/ships.js');
 const { readPng } = await import('../scripts/webgpu/png.mjs');
 const { resizeBox } = await import('./helpers/reactorHulls.mjs');
 const { HullBodies } = await import('../src/game/hullBodies.js');
 const { attachReactorCores, reactorCoreFrame } = await import('../src/game/reactorCore.js');
+const { trafficHullsWithAutoCore, autoCoreMarkerFor } = await import('../scripts/rdzenie-auto-ruchu.mjs');
 const { applyTrafficBlock, packTrafficBlock, TRAFFIC_BLOCK } = await import('../src/render/blocks/trafficBlock.js');
+
+test('rdzenie z automatu kadłubów ruchu bez markera: tabela = autoReactorMarker na prawdziwym kadłubie', () => {
+  const ids = trafficHullsWithAutoCore();
+  assert.deepEqual(Object.keys(TRAFFIC_AUTO_CORE_MARKERS).sort(), [...ids].sort(), 'tabela = kadłuby bez markera');
+  for (const id of ids) {
+    const m = autoCoreMarkerFor(id);
+    const t = TRAFFIC_AUTO_CORE_MARKERS[id];
+    assert.ok(m, `${id}: automat`);
+    for (const k of ['x', 'y', 'r']) assert.ok(Math.abs(m[k] - t[k]) < 0.02, `${id}.${k}: tabela ${t[k]}, automat ${m[k]} — node scripts/rdzenie-auto-ruchu.mjs`);
+  }
+  for (const id of Object.keys(TRAFFIC_HULLS)) assert.ok(trafficCoreMarker(id), `${id}: marker rdzenia proxy`);
+});
 
 // Atrapa Core3D bez GPU (jak tests/shipProxyBatch3D.test.mjs).
 Core3D.scene = new THREE.Scene();
