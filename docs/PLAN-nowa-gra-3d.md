@@ -35,6 +35,12 @@ Kto przejmuje prowadzenie: przeczytaj ten plik, potem pamięć `game-restart-on-
   „zostajemy przy obecnym silniku z zasadą czystego rdzenia i przekazuję to, czy najpierw ocena przejścia na natywny?” —
   „przekaż”. Czyli: silnik zostaje, obowiązuje zasada czystego rdzenia (§ 4).
 
+- 2026-12-13, po pierwszym locie w `/gra.html` (ze zrzutem Atlasa z belkami wystającymi z poszycia): „jako domyślny jest
+  szkielet inny niż rzadki z Blendera? Widzę, że się przebija przez model. Jest też problem logiczny — rzut izometryczny jest
+  NAD planetą — zmienienie go na 3D sprawia, że statek jest w innej pozycji. Na rzucie izometrycznym musi być tak samo, bez
+  sztuczek — zrobimy tak, że zamiast przelatywać nad planetą, np. włazem w ringu wzdłuż planety, żeby oszczędzić czas na
+  travel to, trzymamy się 3D — taki przelot zainicjuje lądowanie na planecie. Ujednolić to i sprawdź szkielet.”
+
 ## 2. Stan (2026-12-13)
 
 - Dane czterech okrętów dema szkieletu są w repo: `assets/statki-szkielet/<model>/` (commit `95749ab5`). Narzędzie eksportu
@@ -91,10 +97,15 @@ Zasady wycięcia (krok 0, osobna gałąź z `main`, scalenie po przeglądzie):
   dla belek × 1,13–1,16 (piki to algorytm, nie język), karta ma zapas, wąskim gardłem jest procesor w fizyce.
 - Renderer: Core3D zostaje jedynym rendererem. Obraz okrętów na szkielecie (płyty, belki, dysze — dziś własny renderer dema)
   przechodzi na Core3D jako moduł.
-- Kamera domyślna: dzisiejsza kamera pochylona 40° (rzut równoległy — to jest rzut izometryczny, głębia między okrętami
-  wychodzi poprawnie), ale z = prawdziwa wysokość wszędzie; koniec ze ściskaniem głębi modeli i z „z jako kolejność warstw”.
-  Wolna kamera: perspektywa Core3D (`free3d`, już działa dla nieba, ringu, pyłu); to, co w niej gaśnie (maska słońca,
-  refrakcja, czujka), naprawiamy, gdy krok tego potrzebuje.
+- JEDEN ŚWIAT 3D (decyzja użytkownika 12-13 po locie — zastępuje moją pierwszą wersję tego punktu): kamera domyślna (rzut
+  równoległy pod 40°) i wolna (perspektywa) patrzą na tę samą scenę — te same pozycje i rozmiary ciał i okrętów, prawdziwe
+  przesłanianie (wspólna głębia); Alt zmienia tylko rzut i punkt widzenia. Żadnych sztuczek dawnej kamery pochylonej (planeta
+  zawsze pod statkiem, tarcza zmniejszona do R·cos, ciała na z = −50 000). Ciała niebieskie stoją w płaszczyźnie gry
+  (środek kuli na z = 0, prawdziwy promień). Skutki: nad planetą się nie przelatuje, okręt za kulą planety jest zasłonięty,
+  wlot w kulę planety (np. włazem w ringu) to początek LĄDOWANIA (do zrobienia; łączy się z planetą seamless i city
+  builderem); trasy TRAVEL TO i warp w kroku 2 omijają kule planet. To, co gaśnie na ścieżce wspólnej głębi (maska słońca,
+  refrakcja, nakładka czujników, pass kilwatera), naprawiamy, gdy krok tego potrzebuje — czujka w kroku 4, kilwater w kroku 2.
+- Szkielet domyślny w grze: RZADKI z Blendera (przyjęty przez użytkownika 12-13); pełny zostaje w demie pod przełącznikiem.
 - Symulacja: worker fizyki z dema (okręty, lot, pociski, AI) w czystych modułach; strona trzyma lustro i rysuje. Worker renderu
   odłożony — pierwsza wersja rysuje na wątku strony (fizyka i tak jest w workerze).
 - Okręty wyłącznie na szkielecie z płytami; woksele zostają dla miast i budowli.
@@ -180,6 +191,12 @@ pokładzie, a decyzja użytkownika D3 z 12-06 mówi „pod kadłubem” — do p
   wróciły testy modułów zostających (`fitPlanner`, `storyResztki`, `sparkSystem3D`, `fuelTanks`, strażnicy tabel proxy) i narzędzia
   tabel ruchu v2 (`rdzenie-auto-ruchu`, `wieze-proxy-ruchu` — ten drugi czyta stary `index.html` z tagu); skrypty bez odwołań do
   starej gry. Testy obszaru 81 / 81, `/gra.html` wstaje bez błędów. Kroki 2–4 czekają na słowo użytkownika.
+
+- 2026-12-13 noc, po pierwszym locie użytkownika: gra startowała na szkielecie pełnym (belki przebijały poszycie), a kamera
+  40° pokazywała planetę sztuczkami dawnego prototypu `?izo` — inne miejsce statku niż w wolnej kamerze. Zlecone sesji kroku 1
+  (runda na jej gałęzi): szkielet rzadki domyślny ze sprawdzeniem przebić; jeden świat 3D w obu kamerach (za flagą tylko dla
+  `gra.html`, dema bez zmian), wykrycie wlotu w kulę planety z linią HUD, scena „jeden świat” w narzędziu zrzutów.
+  Kroki 2–4 czekają na tę rundę (krok 2 i 4 zależą od nowej ścieżki kamery).
 
 ## 8. Audyty (2026-12-13, agenci na Opusie, tylko odczyt)
 
