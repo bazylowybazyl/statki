@@ -1,7 +1,7 @@
 // Strażnik portu WebGPU (zadanie 24): gra nie ładuje GLSL ani API WebGL.
 //
-// „Gra” = pliki osiągalne z korzeni gry (scripts/webgpu/grafGry.mjs `korzenieGry`: gra.html, gdy jest, strony dem
-// i cały kod obrazu src/3d, src/vfx, src/render — od kroku 0 nowej gry 3D, 2026-12-13; dawniej index.html starej gry)
+// „Gra” = pliki osiągalne z korzeni gry (scripts/webgpu/grafGry.mjs `korzenieGry` z `calySrc`: gra.html, gdy jest,
+// ruch-v2.html, strony dem i KAŻDY plik src/** — od kroku 0 nowej gry 3D, 2026-12-13; dawniej index.html starej gry)
 // w grafie importów (statyczne, dynamiczne import('…'), re-eksporty, workery new URL('…', import.meta.url), skrypty
 // modułowe strony) — ten sam kod grafu i rozpoznawania GLSL co inwentarz portu, bez ręcznej listy plików. Sprawdzane
 // są moduły `src/` i gra.html; strony i skrypty `dema/` same w sobie to prototypy (część to dawne dema na
@@ -23,7 +23,7 @@ import {
 } from '../scripts/webgpu/grafGry.mjs';
 
 const repo = fileURLToPath(new URL('..', import.meta.url));
-const graf = grafImportow(korzenieGry(repo), repo, { skan: true });
+const graf = grafImportow(korzenieGry(repo, { calySrc: true }), repo, { skan: true });
 const wyjatki = new Map(POZA_PORTEM.map((w) => [w.plik, w.powod]));
 
 test('gra (graf importów od korzeni gry: gra.html, dema, kod obrazu) — moduły src/ bez GLSL i API WebGL', () => {

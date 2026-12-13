@@ -32,7 +32,7 @@
 //   gpu:<plik>           odczyty GPU → CPU (getArrayBufferAsync, readRenderTargetPixels(Async), mapAsync,
 //                        copyTextureToBuffer, readPixels) w module renderu (§ 2.6);
 //   random:<plik>        `Math.random` w module renderu (§ 3.9 — determinizm; wizualia losują z fxRandom).
-import { readFileSync } from 'node:fs';
+import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseAst } from 'rollup/parseAst';
 import { grafImportow, korzenieGry, repo, scriptBlocks, resolveSpec, rel, lex, importsOf } from './grafGry.mjs';
@@ -309,15 +309,24 @@ function parsed(root, f) {
 }
 
 // ── Główny skrypt index.html ───────────────────────────────────────────────────
-function skryptyIndex(root) {
-  const html = readFileSync(join(root, 'index.html'), 'utf8');
+// Strona gry → jej „główny skrypt”: największy skrypt modułowy inline (stary index.html). Strona bez skryptu inline z modułem
+// wejścia (`<script type="module" src>` — gra.html → src/gra/start.js, krok 1 nowej gry) liczy moduł wejścia jako główny
+// skrypt. Od kroku 0 (2026-12-13) index.html to strona z odnośnikami bez skryptów: liczniki `index:` = 0.
+function skryptyIndex(root, plik = 'index.html') {
+  const html = readFileSync(join(root, plik), 'utf8');
   const lineOfHtml = lineIndex(html);
+  const baseAbs = join(root, plik);
   const blocks = scriptBlocks(html).filter((b) => !b.src && /module/.test(b.type));
-  // Od kroku 0 nowej gry 3D (2026-12-13) index.html to strona z odnośnikami, bez skryptu modułowego: liczniki `index:` = 0.
-  if (!blocks.length) return { html, lineOfHtml, main: { body: '', bodyStart: 0 }, small: [] };
+  if (!blocks.length) {
+    const wejscie = scriptBlocks(html).find((b) => b.src && /module/.test(b.type) && !/^[a-z]+:/i.test(b.src));
+    const res = wejscie ? resolveSpec(baseAbs, /^[./]/.test(wejscie.src) ? wejscie.src : `./${wejscie.src}`, root) : null;
+    if (!res) return { html, lineOfHtml, main: { body: '', bodyStart: 0 }, small: [], baseAbs, etykieta: plik };
+    const body = readFileSync(res, 'utf8');
+    return { html: body, lineOfHtml: () => 1, main: { body, bodyStart: 0 }, small: [], baseAbs: res, etykieta: rel(res, root) };
+  }
   let main = blocks[0];
   for (const b of blocks) if (b.body.length > main.body.length) main = b;
-  return { html, lineOfHtml, main, small: blocks.filter((b) => b !== main) };
+  return { html, lineOfHtml, main, small: blocks.filter((b) => b !== main), baseAbs, etykieta: plik };
 }
 
 // Symbole z modułów renderu bez stanu (bez three i bez zapisów `window`) liczą się jako „dane” wspólne — jak
@@ -345,16 +354,18 @@ const JEDNOSTKI_KONFIGURACJI = new Set(['startGame', 'waitForPlanetsReady', 'ini
   'ensurePlanetStationsInit', 'detachPlanetStationsIfNeeded', 'model3DIdOf', 'applyVisualMode', 'applyShaftQuality',
   'applyLacquer', 'updateHullLightUI', 'placeShipAtHaloRing', 'buildHudRadarWorldFeatures', 'planetOrbitRadii',
   'warpBodyRadius']);
+// Strony gry, których główny skrypt liczy się do szwu (klucz `<klucz>:<grupa>`).
+const STRONY_GRY = [{ plik: 'index.html', klucz: 'index' }, { plik: 'gra.html', klucz: 'gra' }];
 const MOST_RENDERU = ['Core3D', 'initStations3D', 'updateStations3D', 'detachPlanetStations3D', 'drawStations3D', 'Destruction3D', 'THREE'];
 
-function odwolaniaIndex(root, graf, renderWrites) {
-  const S = skryptyIndex(root);
+function odwolaniaIndex(root, graf, renderWrites, plik = 'index.html') {
+  const S = skryptyIndex(root, plik);
   const text = S.main.body;
   const ast = parseAst(text);
   const lineOf0 = lineIndex(text);
   const firstLine = S.lineOfHtml(S.main.bodyStart);
   const linia = (off) => lineOf0(off) + firstLine - 1;
-  const indexAbs = join(root, 'index.html');
+  const indexAbs = S.baseAbs;
 
   // globale renderu: zapisy `window.X` w modułach renderu gry + most (małe skrypty index.html)
   const RENDER_GLOBALS = new Map();
@@ -512,7 +523,7 @@ function odwolaniaIndex(root, graf, renderWrites) {
     else g = 'konfiguracja';
     r.grupa = g;
   }
-  return { refs, handles: [...HANDLES].map(([name, from]) => ({ name, from })), renderGlobals: RENDER_GLOBALS.size,
+  return { etykieta: S.etykieta, refs, handles: [...HANDLES].map(([name, from]) => ({ name, from })), renderGlobals: RENDER_GLOBALS.size,
     renderLocals: RENDER_LOCAL.size, units: units.length };
 }
 
@@ -570,8 +581,8 @@ function szewRenderuWlasciwy(root, grafGotowy, nadpisz) {
       else writtenByGame.add(w.name);
     }
   }
-  {
-    const S = skryptyIndex(root);
+  for (const strona of STRONY_GRY.filter((x) => existsSync(join(root, x.plik)))) {
+    const S = skryptyIndex(root, strona.plik);
     for (const b of [S.main, ...S.small]) {
       let a; try { a = parseAst(b.body); } catch { continue; }
       for (const w of windowWrites(a)) writtenByGame.add(w.name);
@@ -583,6 +594,11 @@ function szewRenderuWlasciwy(root, grafGotowy, nadpisz) {
   // (1) index.html → render
   const idx = odwolaniaIndex(root, graf, renderWrites);
   for (const r of idx.refs) { add(`index:${r.grupa}`); gdzie(`index:${r.grupa}`, `index.html:${r.linia} ${r.member}`); }
+  // (1b) nowa gra: gra.html → moduł wejścia (src/gra/start.js) → render, klucze `gra:<grupa>`
+  for (const strona of STRONY_GRY.filter((x) => x.plik !== 'index.html' && existsSync(join(root, x.plik)))) {
+    const st = odwolaniaIndex(root, graf, renderWrites, strona.plik);
+    for (const r of st.refs) { add(`${strona.klucz}:${r.grupa}`); gdzie(`${strona.klucz}:${r.grupa}`, `${st.etykieta}:${r.linia} ${r.member}`); }
+  }
 
   // (2) importy render → symulacja (i odwrotnie — tylko w szczegółach)
   const symDoRenderu = [];
@@ -669,7 +685,7 @@ function szewRenderuWlasciwy(root, grafGotowy, nadpisz) {
 export function podsumowanie(liczniki) {
   const out = {};
   for (const [k, v] of Object.entries(liczniki)) {
-    const fam = k.startsWith('index:') ? k : k.slice(0, k.indexOf(':'));
+    const fam = k.startsWith('index:') || k.startsWith('gra:') ? k : k.slice(0, k.indexOf(':'));
     const s = (out[fam] ||= { klucze: 0, suma: 0 });
     s.klucze++; s.suma += v;
   }

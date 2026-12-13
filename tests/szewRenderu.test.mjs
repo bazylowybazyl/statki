@@ -17,6 +17,9 @@ import { repo } from '../scripts/webgpu/grafGry.mjs';
 const SUFITY = {
   'gpu:src/3d/woksele/solver.js': 8, // 2026-11-06 wiązane woksele w grze: siedem odczytów stanu z GPU tylko w testach silnika (odczyt, odczytLekki), a ósmy to rzadki odczyt liczników kubełków upadku (odczytGinie, co 0,25 s tylko po HP 0, sam obraz uderzeń)
   // index.html → render (`index:` aktualizacja / dane / konfiguracja / zapytanie / zdarzenie): 0 od kroku 0 nowej gry 3D (2026-12-13) — index.html to strona z odnośnikami, pętla starej gry jest w tagu checkpoint-stara-gra-2026-12-13
+  // gra.html → moduł wejścia src/gra/start.js → render (`gra:<grupa>`; grupy dzieli klasyfikator starej pętli po nazwach jednostek, więc w nowej powłoce prawie wszystko to „konfiguracja”)
+  'gra:konfiguracja': 18, // 2026-12-13 krok 0 (runda poprawek): licznik strony obejmuje gra.html — stan faktyczny kroku 1: start.js inicjuje Core3D (init, resize, cień płaszczyzny, renderer), tworzy obraz okrętów (SwiatOkretow3D), co klatkę syncCamera + render, warmup.flush
+  'gra:zapytanie': 1, // 2026-12-13 krok 0 (runda poprawek): start.js czeka na Core3D.ready przed pierwszą klatką
   // importy render → src/game / src/ai (lista dozwolona; klasy A–E w KLASY_IMPORTOW, § 2.2)
   'import:src/game/asteroidBeltField.js': 1,
   'import:src/game/asteroidFieldLight.js': 1,

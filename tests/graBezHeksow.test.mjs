@@ -3,8 +3,8 @@
 // mostki-demo / rdzen-demo) i rusztowanie workera fizyki v2 (src/physics/, ?workerPhysicsV2, benchmark:100k)
 // usunięto z repo; ten test pilnuje, żeby nie wróciły do grafu gry ani do jej kodu.
 //
-// „Gra” = pliki osiągalne z korzeni gry w grafie importów (scripts/webgpu/grafGry.mjs `korzenieGry`: gra.html, gdy
-// jest, strony dem i cały kod obrazu src/3d, src/vfx, src/render — od kroku 0 nowej gry 3D, 2026-12-13; statyczne,
+// „Gra” = pliki osiągalne z korzeni gry w grafie importów (scripts/webgpu/grafGry.mjs `korzenieGry` z `calySrc`:
+// gra.html, gdy jest, ruch-v2.html, strony dem i KAŻDY plik src/** — od kroku 0 nowej gry 3D, 2026-12-13; statyczne,
 // dynamiczne, workery, skrypty modułowe strony). Kod bez komentarzy i napisów (lekser grafGry). Wyjątki: WYJATKI niżej —
 // każdy z powodem i dokładną liczbą trafień; wpis, który przestał być potrzebny, też jest błędem.
 // node --test tests/graBezHeksow.test.mjs
@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { grafImportow, korzenieGry, lex, loadSource } from '../scripts/webgpu/grafGry.mjs';
 
 const repo = fileURLToPath(new URL('..', import.meta.url));
-const graf = grafImportow(korzenieGry(repo), repo);
+const graf = grafImportow(korzenieGry(repo, { calySrc: true }), repo);
 
 // Pliki i katalogi dawnego silnika heksów, jego dem i rusztowania workera fizyki v2.
 const USUNIETE = [
