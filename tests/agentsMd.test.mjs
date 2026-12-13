@@ -14,7 +14,9 @@ const rulesDir = join(root, '.claude', 'rules');
 const CORE_MAX_CHARS = 40000;
 const RULE_MAX_CHARS = 50000;
 
-const chars = (text) => [...text].length;
+// Limit liczy TREŚĆ, nie końce linii: ten sam commit ma w checkoucie z `core.autocrlf=true` o jeden znak CR na linię
+// więcej (folder główny, worktree sesji) — reguła tuż pod limitem padała zależnie od miejsca uruchomienia testu.
+const chars = (text) => [...text.replace(/\r/g, '')].length;
 
 function readRules() {
   return readdirSync(rulesDir)
