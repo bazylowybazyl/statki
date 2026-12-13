@@ -9,7 +9,9 @@
 // liczona z różnicy pikseli kadru z graczem i bez w prostokącie jego rzutu; pozycje i skale ciał w obu kamerach i po
 // wielokrotnym Alt), szkielet (Atlas i każda kukła z bliska: z góry i z boku, w obu kamerach — przebicia belek przez płyty),
 // pomiar (klatki strony i krok fizyki workera: 3 s lotu z ciągiem w górę, potem 2 s serii lekkiej broni w frachtowiec), demo (dema/statki-szkielet.html — czy
-// działa jak przed przeniesieniem fizyki: błędy, uwagi, cztery modele, pipeline'y).
+// działa jak przed przeniesieniem fizyki: błędy, uwagi, cztery modele, pipeline'y), atmosfera (atmosfera planet w jednym
+// świecie: Ziemia z daleka, limb dnia, terminator na limbie i na tarczy, okręt na tle tarczy i za limbem — po dwa zrzuty: 40°
+// i wolna; czas GPU klatki z Ziemią na pół ekranu i bez planety; tylko na życzenie — nie ma jej na liście domyślnej).
 // Wynik: <out>/*.png, <out>/raport.json (katalog czyszczony z *.png i raportu na starcie; `scenyPrzebiegu`, ścieżki z --out). Kod wyjścia 1: błąd strony / konsoli, pipeline skompilowany w klatce po starcie.
 import { mkdirSync, writeFileSync, readdirSync, rmSync } from 'node:fs';
 import { join, relative } from 'node:path';
@@ -179,6 +181,61 @@ try {
         await json(`${HAK}.ustaw({ pauza: false })`);
         raport.sceny.jedenSwiat = { R, wyniki, altStaly, ciala: pozycjeA['40'] };
         console.log(`jeden świat: ${wyniki.map((w) => `${w.miejsce}/${w.kamera}: ${w.widoczny ? 'widoczny' : 'zasłonięty'} (${w.pikseleRoznicy} px)`).join('; ')}; Alt bez zmian ${altStaly}`);
+      } else if (sc === 'atmosfera') {
+        // ATMOSFERA PLANET (jeden świat): Ziemia z daleka, limb po stronie dnia, terminator na limbie i na tarczy, okręt na tle
+        // tarczy i okręt za limbem (patrzymy na niego przez powietrze) — każdy kadr w kamerze 40° i wolnej z tego samego
+        // kierunku (azymut 0, 40° od pionu); na końcu czas GPU klatki: Ziemia na pół ekranu i kadr bez planety.
+        await json(`${HAK}.reset()`); await czekaj(300);
+        await json(`${HAK}.ustaw({ pauza: true })`);
+        const kule = await json(`${HAK}.kule()`), Z = kule.find((k) => k.id === 'earth'), S = kule.find((k) => k.id === 'sun');
+        const R = Z.R, atm = Z.atm, t = 40 * Math.PI / 180;
+        // scena: x wschód, y północ, z w górę; kamera patrzy w kierunku d = (0, sin, −cos) (na północ i w dół)
+        const d = [0, Math.sin(t), -Math.cos(t)];
+        const sl = [S.x - Z.x, -(S.y - Z.y), 0], sll = Math.hypot(sl[0], sl[1]); sl[0] /= sll; sl[1] /= sll;
+        const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+        const norm = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return a.map((v) => v / l); };
+        // limb po stronie dnia: kierunek do Słońca rzutowany na płaszczyznę sylwetki (⟂ d); terminator na limbie: d × Słońce
+        const nDzien = norm([sl[0] - dot(sl, d) * d[0], sl[1] - dot(sl, d) * d[1], sl[2] - dot(sl, d) * d[2]]);
+        const nTerm = norm([d[1] * sl[2] - d[2] * sl[1], d[2] * sl[0] - d[0] * sl[2], d[0] * sl[1] - d[1] * sl[0]]);
+        const przy = (n, h, k = 0) => n.map((v, i) => v * (R + h) + d[i] * k);
+        // punkt dnia na tarczy (między kierunkiem do Słońca a kamerą) — okręt 9000 j. przed nim wzdłuż promienia widzenia
+        const nTarcza = norm([sl[0] - d[0], sl[1] - d[1], sl[2] - d[2]]);
+        const P = (p) => p.map((v) => +v.toFixed(1));
+        const kadry = [
+          { nazwa: 'a-ziemia-z-daleka', p: [0, 0, R + 600], zoom: H / (3.0 * R) },
+          { nazwa: 'b-limb-dzien', p: P(przy(nDzien, 2500)), zoom: 0.1 },
+          { nazwa: 'c-terminator-limb', p: P(przy(nTerm, 2500)), zoom: 0.06 },
+          { nazwa: 'd-terminator-tarcza', p: [0, 0, R + 600], zoom: 0.035 },
+          { nazwa: 'e-okret-na-tarczy', p: P(przy(nTarcza, 0, -9000)), zoom: 0.16 },
+          { nazwa: 'f-okret-za-limbem', p: P(przy(nDzien, Math.max(300, 0.45 * atm), 4000)), zoom: 0.16 },
+          // wolna kamera WEWNĄTRZ powłoki (okręt 400 j. nad dniem, kamera ~1 tys. j. od niego): powłoka od środka
+          { nazwa: 'g-kamera-w-atmosferze', p: P(przy(nDzien, 400)), zoom: 0.9, tylkoWolna: true }
+        ];
+        const wyniki = [];
+        for (const k of kadry) {
+          await json(`${HAK}.ustawGracza('earth', ${k.p[0]}, ${k.p[1]}, ${k.p[2]}, ${Math.PI / 2})`);
+          for (const [kn, ko] of [['40', { tryb: 'gra', zoom: k.zoom }], ['wolna', { tryb: 'wolna', az: 0, kat: k.tylkoWolna ? 70 : 40, zoom: k.zoom }]]) {
+            if (k.tylkoWolna && kn === '40') continue;
+            await json(`${HAK}.kamera(${JSON.stringify(ko)})`);
+            await czekaj(700);
+            await zrzut(`11-atmosfera-${k.nazwa}-${kn}`);
+          }
+          wyniki.push({ kadr: k.nazwa, gracz: k.p, zoom: k.zoom });
+        }
+        // czas GPU klatki (Core3D.gpuFrameMs, średnia z ~2 s): Ziemia na pół ekranu (40° i wolna) i kadr bez planety
+        const gpu = {};
+        const mierz = async (n) => { const v = []; for (let i = 0; i < 10; i++) { await czekaj(200); v.push((await json(`${HAK}.stats()`)).klatka.gpuMs); } v.sort((a, b) => a - b); gpu[n] = +v[Math.floor(v.length / 2)].toFixed(3); };
+        await json(`${HAK}.ustawGracza('earth', 0, 0, ${R + 600}, ${Math.PI / 2})`);
+        await json(`${HAK}.kamera({ tryb: 'gra', zoom: ${0.5 * H / (2 * R)} })`); await czekaj(800); await mierz('ziemiaPolEkranu40');
+        await json(`${HAK}.kamera({ tryb: 'wolna', az: 0, kat: 40, zoom: ${0.5 * H / (2 * R)} })`); await czekaj(800); await mierz('ziemiaPolEkranuWolna');
+        await json(`${HAK}.kamera({ tryb: 'gra', zoom: ${0.8 * H / (2 * R)} })`); await czekaj(800); await mierz('ziemiaCalyEkran40');
+        await json(`${HAK}.ustawGracza('earth', ${6 * R}, 0, 0, ${Math.PI / 2})`);
+        await json(`${HAK}.kamera({ tryb: 'gra', zoom: ${(H / 4800).toFixed(4)} })`); await czekaj(800); await mierz('bezPlanety40');
+        await json(`${HAK}.kamera({ tryb: 'gra' })`);
+        await json(`${HAK}.ustaw({ pauza: false })`);
+        await json(`${HAK}.reset()`); await czekaj(300);
+        raport.sceny.atmosfera = { R, atm, slonce: sl, nDzien, nTerm, wyniki, gpu };
+        console.log(`atmosfera: GPU ${JSON.stringify(gpu)}`);
       } else if (sc === 'szkielet') {
         // Atlas i każda kukła z bliska (z góry i z boku, obie kamery): czy bryły belek przebijają poszycie (obraz = fizyka)
         await json(`${HAK}.reset()`); await czekaj(400);

@@ -162,8 +162,6 @@ paths:
   - maska słońca (smugi i cienie ciał w ekranie, `_renderSunShadowMask`) liczy tarcze ciał jak w płaszczyźnie gry
     (`pushShaftDiscWorld` z promieniem rysowanej kuli) — w kamerze 40° cień planety pada „płasko”, w wolnej maska jest
     wyłączona (dwie kamery cieniują ring i planety różnie);
-  - poświata planet (pre-pass halo i quad `planetHaloPass`) i poświata limbu ringowych planet to obraz w ekranie
-    z własną maską głębi — przy okręcie przed kulą może świecić na kadłubie (nie sprawdzone);
   - refrakcja DIST, gorące powietrze, nakładka czujników, mgła wojny w poście i pass kilwatera liczą się z płaszczyzny gry
     (w wolnej kamerze wyłączone jak dotąd; w 40° zakładają ciała pod płaszczyzną);
   - pas asteroid: skały gry pod płaszczyzną (z ≈ −1,45 r) i tło skał w perspektywie passa tła — z wspólną głębią mogą
