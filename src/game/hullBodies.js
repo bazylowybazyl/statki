@@ -35,6 +35,7 @@ import { CollisionFX, impactEvent, grindEvent } from '../vfx/collisionFx.js';
 import { bandSweep, bandProbe, bandCapsule, bandHit, bodyRotation } from './beamBand3D.js';
 // Losowość warstwy efektów (zadanie 23): wizualia nie zużywają Math.random gry — przebieg rozgrywki nie zależy od obrazu.
 import { fxRandom } from '../3d/fx/fxRandom.js';
+import { registerHullBodies } from './hullMounts.js';
 
 // Odstęp heksów dawnego destruktora (px sprite'a) — jednostka, w której strojono HP
 // kadłubów, kratery i łup. Węzeł siatki `cellPx` liczy się za (cellPx / HEX_PITCH_PX)²
@@ -3851,3 +3852,5 @@ function nowMs() {
 }
 
 if (typeof window !== 'undefined') window.HullBodies = HullBodies;
+// Mocowania lamp i dysz (hullMounts.js) nie importują tego modułu — zgłaszamy się sami (krok 0 nowej gry, 2026-12-13).
+registerHullBodies(HullBodies);

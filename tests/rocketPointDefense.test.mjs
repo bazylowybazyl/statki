@@ -4,19 +4,14 @@
 // node --test tests/rocketPointDefense.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { weaponsForHull } from './helpers/hullWeapons.mjs';
 const MASTER_WEAPONS = weaponsForHull('atlas');
 import { ciwsShotHitsRocket, ciwsRocketReach } from '../src/game/rocketIntercept.js';
-import { loadIndexFunction } from './helpers/indexSource.mjs';
-import { addWeapons3DGlue } from './helpers/weapons3DGlue.mjs';
 
 globalThis.window = globalThis.window ?? {};
 const { initRocketSystem3D, LAUNCH_ELEVATED, ROCKET_PD_TUNE } = await import('../src/game/rockets/rocketSim.js');
 const { SimClock } = await import('../src/game/simClock.js');
-
-const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 
 // Atrapa reżysera efektów: liczy zdarzenia (lot bez obrazu).
 const events = { intercept: 0, detonate: 0, split: 0 };
@@ -212,77 +207,4 @@ test('ciwsShotHitsRocket: odcinek kroku w ruchu względnym — mijanie między k
   // Pościg: rakieta ucieka tym samym kierunkiem szybciej niż pocisk — nie dogania.
   const chase = { x: 100, y: 0, vx: 2600, vy: 0, r: 4 };
   assert.equal(ciwsShotHitsRocket(b, bx0, 0, chase, dt, reach), false);
-});
-
-test('killRocketThreat (index.html): rakieta 3D — intercept, kanwa — efekt i life = -1', () => {
-  const calls = [];
-  const scope = {
-    window: { rocketSystem3D: { pdHit: (rb, cause, dmg) => { calls.push(['3d', cause, dmg]); return 2; } } },
-    SND: null, // scena dźwięków: poza nią warstwy nie ma (hak `if (SND)`)
-    ActiveCarrier: { set: () => {}, clear: () => {} },
-    writeCarrierVelocity: () => null,
-    SimClock: { sim: 0 },
-    _impactCarrier: {},
-    spawnBulletImpactEffect: (rb, x, y, s) => calls.push(['kanwa', s])
-  };
-  addWeapons3DGlue(html, scope);
-  const kill = loadIndexFunction(html, 'function killRocketThreat(rb, cause, fxScale, damage) {', 'killRocketThreat', scope);
-  assert.equal(kill({ rocket3d: true, life: 1 }, 'flak', 0.9, 40), true);
-  const canvas = { life: 2, x: 1, y: 2, ivx: 0, ivy: 0 };
-  assert.equal(kill(canvas, 'ciws', 1.3), true);
-  assert.equal(canvas.life, -1);
-  assert.equal(kill(canvas, 'ciws', 1.3), false, 'już zestrzelona');
-  assert.deepEqual(calls, [['3d', 'flak', 40], ['kanwa', 1.3]]);
-});
-
-test('killRocketThreat (index.html): torpeda kanwy z pdHp traci punkty jak rakieta 3D (model V3)', () => {
-  const calls = [];
-  const scope = {
-    window: { RocketPdTune: { dmgMul: { ciws: 1, laser: 0.5, flak: 0.025, other: 1 } } },
-    SND: null,
-    ActiveCarrier: { set: () => {}, clear: () => {} },
-    writeCarrierVelocity: () => null,
-    SimClock: { sim: 0 },
-    _impactCarrier: {},
-    spawnBulletImpactEffect: (rb, x, y, s) => calls.push(s)
-  };
-  addWeapons3DGlue(html, scope);
-  const kill = loadIndexFunction(html, 'function killRocketThreat(rb, cause, fxScale, damage) {', 'killRocketThreat', scope);
-  // Torpeda lotnicza: 60 punktów — CIWS Mk I (12 obr.) zestrzeliwuje ją piątym trafieniem.
-  const torp = { life: 3, x: 0, y: 0, ivx: 0, ivy: 0, pdHp: 60 };
-  for (let i = 0; i < 4; i++) {
-    assert.equal(kill(torp, 'ciws', 1.3, 12), true, 'trafienie zużywa pocisk obrony');
-    assert.ok(torp.life > 0, `po ${i + 1} trafieniach leci dalej`);
-  }
-  assert.equal(kill(torp, 'ciws', 1.3, 12), true);
-  assert.equal(torp.life, -1, 'piąte trafienie zestrzeliwuje');
-  // Laser PD liczy się w połowie, flak w 2,5% (jak rakiety 3D).
-  const t2 = { life: 3, x: 0, y: 0, ivx: 0, ivy: 0, pdHp: 60 };
-  kill(t2, 'laser', 1.2, 16);
-  assert.equal(t2.pdHp, 52);
-  kill(t2, 'flak', 0.9, 200);
-  assert.equal(t2.pdHp, 47);
-  // Pocisk kanwy bez pdHp — jak dotąd jedno trafienie.
-  const rocket = { life: 2, x: 0, y: 0, ivx: 0, ivy: 0 };
-  assert.equal(kill(rocket, 'ciws', 1.3, 12), true);
-  assert.equal(rocket.life, -1);
-});
-
-test('index.html: obrona punktowa gracza i NPC bierze rakiety 3D (bufory, CIWS obu stron, laser, flak)', () => {
-  const ciws = html.slice(html.indexOf('function ciwsStep(dt) {'), html.indexOf('function fireCIWSGun('));
-  assert.match(ciws, /window\.rocketSystem3D\?\.syncThreats\(_pdPlayerRocketBuffer, _pdEnemyRocketBuffer, SimClock\.sim, _pdHostileRocketVisible\)/);
-  assert.doesNotMatch(ciws, /bullets\.indexOf\(target\)/, 'laser gracza nie szuka rakiety w bullets (rakiety 3D tam nie ma)');
-  assert.match(ciws, /killRocketThreat\(target, 'laser', 1\.2, \(stats\?\.dmg \?\? wDef\.baseDamage\) \|\| LASER_PD_DAMAGE\)/);
-  assert.match(ciws, /const rocketRange = isFlak \? range \* \(Number\(window\.RocketPdTune\?\.flakRocketRange\) \|\| 1\) : range;/,
-    'flak bierze rakiety tylko w paśmie obrony punktowej');
-  assert.match(html, /const _pdHostileRocketVisible = \(x, y\) => SensorSystem\.pointVisible\(x, y\);/);
-  const flak = html.slice(html.indexOf('function detonateFlakShell(b) {'), html.indexOf('function handlePlayerDestroyed('));
-  assert.match(flak, /killRocketThreat\(rb, 'flak', 0\.9, flakDmg\)/);
-  const loop = html.slice(html.indexOf('// --- CIWS INTERCEPT RAKIET ---'), html.indexOf('// --- PRZEBICIA (zadanie 18-B'));
-  assert.match(loop, /if \(b\.type === 'ciws'\) \{/, 'CIWS każdej strony (dawniej tylko owner player)');
-  assert.match(loop, /b\.owner === 'npc' \? _pdPlayerRocketBuffer : _pdEnemyRocketBuffer/);
-  assert.match(loop, /ciwsShotHitsRocket\(b, bx0, by0, rb, span, reach\)/);
-  assert.match(loop, /killRocketThreat\(rb, 'ciws', 1\.3, b\.damage\)/);
-  // Laser PD NPC: trafienie rakiety z szybkiej ścieżki → zestrzelenie, bez obrażeń kadłubów.
-  assert.match(html, /if \(beamHit\.kind === 'rocket'\) \{\n\s*killRocketThreat\(beamHit\.entity, 'laser', 1\.2, damage\);\n\s*beamHit\.entity = null;/);
 });

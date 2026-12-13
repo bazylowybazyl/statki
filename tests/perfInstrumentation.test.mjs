@@ -2,9 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-// PerfHUD ma teraz własny moduł; łączymy źródła aplikacji, bo część liczników
-// jest wywoływana w index.html, a markup i agregacja żyją w perfHud.js.
-const indexHtml = `${readFileSync(new URL('../index.html', import.meta.url), 'utf8')}\n${readFileSync(new URL('../src/ui/perfHud.js', import.meta.url), 'utf8')}`;
+// PerfHUD ma własny moduł: markup i agregacja liczników żyją w perfHud.js.
+const perfHudJs = readFileSync(new URL('../src/ui/perfHud.js', import.meta.url), 'utf8');
 const core3dJs = readFileSync(new URL('../src/3d/core3d.js', import.meta.url), 'utf8');
 const hexShips3dJs = readFileSync(new URL('../src/3d/hexShips3D.js', import.meta.url), 'utf8');
 // Światła dysz (PointLight na pulę najmocniejszych dysz) żyją w batchu dysz —
@@ -81,11 +80,11 @@ const requiredDrawInfoElementIds = [
 ];
 
 test('PerfHUD exposes and resets the measured AI decision cadence', () => {
-  assert.ok(indexHtml.includes('id="perfAiCadence"'), 'perfAiCadence row is missing');
-  assert.ok(indexHtml.includes('aiDecisionTicks: 0'), 'AI decision accumulator is missing');
-  assert.ok(indexHtml.includes('markAiDecisionTick()'), 'AI decision marker is missing');
-  assert.ok(indexHtml.includes('this.display.aiDecisionHz = this.accum.aiDecisionTicks / flushSeconds'), 'actual AI Hz calculation is missing');
-  assert.ok(indexHtml.includes('this.accum.aiDecisionTicks = 0'), 'AI decision accumulator reset is missing');
+  assert.ok(perfHudJs.includes('id="perfAiCadence"'), 'perfAiCadence row is missing');
+  assert.ok(perfHudJs.includes('aiDecisionTicks: 0'), 'AI decision accumulator is missing');
+  assert.ok(perfHudJs.includes('markAiDecisionTick()'), 'AI decision marker is missing');
+  assert.ok(perfHudJs.includes('this.display.aiDecisionHz = this.accum.aiDecisionTicks / flushSeconds'), 'actual AI Hz calculation is missing');
+  assert.ok(perfHudJs.includes('this.accum.aiDecisionTicks = 0'), 'AI decision accumulator reset is missing');
 });
 
 test('PerfHUD exposes physics subsection counters in the panel', () => {
@@ -124,7 +123,7 @@ test('PerfHUD exposes physics subsection counters in the panel', () => {
   ];
 
   for (const id of requiredElementIds) {
-    assert.ok(indexHtml.includes(`id="${id}"`), `${id} row is missing`);
+    assert.ok(perfHudJs.includes(`id="${id}"`), `${id} row is missing`);
   }
 });
 
@@ -153,35 +152,35 @@ test('PerfHUD exposes render subsection counters in the panel', () => {
   ];
 
   for (const id of requiredElementIds) {
-    assert.ok(indexHtml.includes(`id="${id}"`), `${id} row is missing`);
+    assert.ok(perfHudJs.includes(`id="${id}"`), `${id} row is missing`);
   }
 });
 
 test('PerfHUD exposes the untracked frame gap in the panel', () => {
-  assert.ok(indexHtml.includes('id="perfFrameUntracked"'), 'perfFrameUntracked row is missing');
-  assert.ok(indexHtml.includes('id="barFrameUntracked"'), 'barFrameUntracked is missing');
-  assert.ok(indexHtml.includes('frameUntrackedTime'), 'frameUntrackedTime display state is missing');
+  assert.ok(perfHudJs.includes('id="perfFrameUntracked"'), 'perfFrameUntracked row is missing');
+  assert.ok(perfHudJs.includes('id="barFrameUntracked"'), 'barFrameUntracked is missing');
+  assert.ok(perfHudJs.includes('frameUntrackedTime'), 'frameUntrackedTime display state is missing');
   // Untracked = klatka minus wszystkie mierzone buckety najwyższego poziomu
   // (fizyka, rysowanie, deformacje destruktora, lot rakiet — dawny kubełek overlaya).
-  assert.ok(indexHtml.includes('this.display.frameUntrackedTime = Math.max(0, this.display.frameMs'), 'frame gap calculation is missing');
-  assert.ok(indexHtml.includes('- this.display.physicsTime'), 'frame gap should subtract physics time');
-  assert.ok(indexHtml.includes('- this.display.drawTime'), 'frame gap should subtract draw time');
-  assert.ok(indexHtml.includes('- this.display.rocketsTime'), 'frame gap should subtract rocket flight time');
+  assert.ok(perfHudJs.includes('this.display.frameUntrackedTime = Math.max(0, this.display.frameMs'), 'frame gap calculation is missing');
+  assert.ok(perfHudJs.includes('- this.display.physicsTime'), 'frame gap should subtract physics time');
+  assert.ok(perfHudJs.includes('- this.display.drawTime'), 'frame gap should subtract draw time');
+  assert.ok(perfHudJs.includes('- this.display.rocketsTime'), 'frame gap should subtract rocket flight time');
 });
 
 test('PerfHUD exposes enemy versus allied NPC counts', () => {
-  assert.ok(indexHtml.includes('id="perfNpcTeams"'), 'perfNpcTeams row is missing');
-  assert.ok(indexHtml.includes('enemyNpcCount'), 'enemy NPC count display state is missing');
-  assert.ok(indexHtml.includes('friendlyNpcCount'), 'friendly NPC count display state is missing');
-  assert.ok(indexHtml.includes('enemyFighterCount'), 'enemy fighter count display state is missing');
-  assert.ok(indexHtml.includes('friendlyFighterCount'), 'friendly fighter count display state is missing');
+  assert.ok(perfHudJs.includes('id="perfNpcTeams"'), 'perfNpcTeams row is missing');
+  assert.ok(perfHudJs.includes('enemyNpcCount'), 'enemy NPC count display state is missing');
+  assert.ok(perfHudJs.includes('friendlyNpcCount'), 'friendly NPC count display state is missing');
+  assert.ok(perfHudJs.includes('enemyFighterCount'), 'enemy fighter count display state is missing');
+  assert.ok(perfHudJs.includes('friendlyFighterCount'), 'friendly fighter count display state is missing');
 });
 
 test('PerfHUD exposes engine PointLight diagnostics and toggle', () => {
-  assert.ok(indexHtml.includes('id="perfPointLights"'), 'perfPointLights row is missing');
-  assert.ok(indexHtml.includes('id="perfToggleEngineLights"'), 'engine light toggle is missing');
-  assert.ok(indexHtml.includes('enginePointLights'), 'engine point light toggle state is missing');
-  assert.ok(indexHtml.includes('enginePointLightCount'), 'engine point light count is missing');
+  assert.ok(perfHudJs.includes('id="perfPointLights"'), 'perfPointLights row is missing');
+  assert.ok(perfHudJs.includes('id="perfToggleEngineLights"'), 'engine light toggle is missing');
+  assert.ok(perfHudJs.includes('enginePointLights'), 'engine point light toggle state is missing');
+  assert.ok(perfHudJs.includes('enginePointLightCount'), 'engine point light count is missing');
   assert.ok(core3dJs.includes('enginePointLights'), 'Core3D engine light perf toggle is missing');
   assert.ok(engineEffectsJs.includes('userData.enginePointLight'), 'engine exhaust PointLight marker is missing');
   assert.ok(engineEffectsJs.includes('areEnginePointLightsEnabled'), 'engine exhaust PointLight toggle check is missing');
@@ -189,10 +188,10 @@ test('PerfHUD exposes engine PointLight diagnostics and toggle', () => {
 
 test('PerfHUD exposes draw-call pass breakdown rows', () => {
   for (const id of requiredDrawInfoElementIds) {
-    assert.ok(indexHtml.includes(`id="${id}"`), `${id} row is missing`);
+    assert.ok(perfHudJs.includes(`id="${id}"`), `${id} row is missing`);
   }
-  assert.ok(indexHtml.includes('formatDrawInfo'), 'draw-call formatter is missing');
-  assert.ok(indexHtml.includes('ri.passes'), 'PerfHUD does not read Core3D pass breakdowns');
+  assert.ok(perfHudJs.includes('formatDrawInfo'), 'draw-call formatter is missing');
+  assert.ok(perfHudJs.includes('ri.passes'), 'PerfHUD does not read Core3D pass breakdowns');
 });
 
 test('PerfHUD exposes collapsible section controls', () => {
@@ -204,89 +203,27 @@ test('PerfHUD exposes collapsible section controls', () => {
   ];
 
   for (const toggle of requiredToggles) {
-    assert.ok(indexHtml.includes(toggle), `${toggle} is missing`);
+    assert.ok(perfHudJs.includes(toggle), `${toggle} is missing`);
   }
 
-  assert.ok(indexHtml.includes('collapsedSections'), 'PerfHUD collapsed section state is missing');
-  assert.ok(indexHtml.includes('applySectionCollapse'), 'PerfHUD collapse applier is missing');
-  assert.ok(indexHtml.includes('data-perf-caret'), 'PerfHUD caret markers are missing');
+  assert.ok(perfHudJs.includes('collapsedSections'), 'PerfHUD collapsed section state is missing');
+  assert.ok(perfHudJs.includes('applySectionCollapse'), 'PerfHUD collapse applier is missing');
+  assert.ok(perfHudJs.includes('data-perf-caret'), 'PerfHUD caret markers are missing');
 });
 
 test('PerfHUD tracks and resets physics subsection timings', () => {
   for (const key of requiredPhysicsCounters) {
-    assert.ok(indexHtml.includes(`${key}: 0`), `${key} is missing from PerfHUD state`);
-    assert.match(indexHtml, new RegExp(`this\\.display\\.${key}\\s*=\\s*this\\.accum\\.${key}`), `${key} is missing from flush`);
-    assert.match(indexHtml, new RegExp(`this\\.accum\\.${key}\\s*=\\s*0`), `${key} is missing from resetAccum`);
+    assert.ok(perfHudJs.includes(`${key}: 0`), `${key} is missing from PerfHUD state`);
+    assert.match(perfHudJs, new RegExp(`this\\.display\\.${key}\\s*=\\s*this\\.accum\\.${key}`), `${key} is missing from flush`);
+    assert.match(perfHudJs, new RegExp(`this\\.accum\\.${key}\\s*=\\s*0`), `${key} is missing from resetAccum`);
   }
 });
 
 test('PerfHUD tracks and resets render subsection timings', () => {
   for (const key of requiredRenderCounters) {
-    assert.ok(indexHtml.includes(`${key}: 0`), `${key} is missing from PerfHUD state`);
-    assert.match(indexHtml, new RegExp(`this\\.display\\.${key}\\s*=\\s*this\\.accum\\.${key}`), `${key} is missing from flush`);
-    assert.match(indexHtml, new RegExp(`this\\.accum\\.${key}\\s*=\\s*0`), `${key} is missing from resetAccum`);
-  }
-});
-
-test('physicsStep records the missing high-level subsection timings', () => {
-  const requiredTimingCalls = [
-    "PerfHUD.addTiming('preAiTime'",
-    "PerfHUD.addTiming('projectileTime'",
-    "PerfHUD.addTiming('destructiblePrepTime'",
-    "PerfHUD.addTiming('hardpointTime'",
-    "PerfHUD.addTiming('worldZoneTime'",
-    "PerfHUD.addTiming('playerSystemsTime'",
-    "PerfHUD.addTiming('scanUiTime'",
-    "PerfHUD.addTiming('playerFlightTime'",
-    "PerfHUD.addTiming('wreckPrepTime'",
-    "PerfHUD.addTiming('ciwsTime'",
-    "PerfHUD.addTiming('npcFireTime'",
-    "PerfHUD.addTiming('npcFireScanTime'",
-    "PerfHUD.addTiming('npcFireSpawnTime'",
-    "PerfHUD.addTiming('aiSquadsTime'",
-    "PerfHUD.addTiming('aiSupportWingTime'",
-    "PerfHUD.addTiming('aiNpcStepTime'",
-    "PerfHUD.addTiming('aiNpcGridTime'",
-    "PerfHUD.addTiming('aiNpcEnemyBrainTime'",
-    "PerfHUD.addTiming('aiNpcFriendlyBrainTime'",
-    "PerfHUD.addTiming('aiNpcOtherTime'",
-    "PerfHUD.addTiming('aiPirateMissionTime'",
-    "PerfHUD.addTiming('aiSeparationTime'",
-    "PerfHUD.addTiming('aiWeaponScanTime'",
-    "PerfHUD.addTiming('aiTargetPickTime'"
-  ];
-
-  for (const call of requiredTimingCalls) {
-    assert.ok(indexHtml.includes(call), `${call} is not wired in physicsStep`);
-  }
-});
-
-test('render records major draw subsection timings', () => {
-  const requiredTimingCalls = [
-    "PerfHUD.addTiming('renderPrepTime'",
-    "PerfHUD.addTiming('render3dUpdateTime'",
-    "PerfHUD.addTiming('render3dPlanetsUpdateTime'",
-    "PerfHUD.addTiming('render3dRingsUpdateTime'",
-    "PerfHUD.addTiming('render3dStationsUpdateTime'",
-    "PerfHUD.addTiming('render3dWorldUpdateTime'",
-    "PerfHUD.addTiming('render3dAsteroidsUpdateTime'",
-    "PerfHUD.addTiming('render3dDestructionUpdateTime'",
-    "PerfHUD.addTiming('render3dHexUpdateTime'",
-    "PerfHUD.addTiming('render3dShieldsUpdateTime'",
-    "PerfHUD.addTiming('render3dDrawTime'",
-    "PerfHUD.addTiming('render2dWorldTime'",
-    "PerfHUD.addTiming('render2dNpcTime'",
-    "PerfHUD.addTiming('render2dPlayerTime'",
-    "PerfHUD.addTiming('renderHudTime'",
-    "PerfHUD.addTiming('renderUiTime'",
-    "PerfHUD.addTiming('render3dCoreCallTime'",
-    "PerfHUD.addTiming('render3dCoreRenderTime'",
-    "PerfHUD.addTiming('render3dComposerTime'",
-    "PerfHUD.addTiming('render3dBlitTime'"
-  ];
-
-  for (const call of requiredTimingCalls) {
-    assert.ok(indexHtml.includes(call), `${call} is not wired in render`);
+    assert.ok(perfHudJs.includes(`${key}: 0`), `${key} is missing from PerfHUD state`);
+    assert.match(perfHudJs, new RegExp(`this\\.display\\.${key}\\s*=\\s*this\\.accum\\.${key}`), `${key} is missing from flush`);
+    assert.match(perfHudJs, new RegExp(`this\\.accum\\.${key}\\s*=\\s*0`), `${key} is missing from resetAccum`);
   }
 });
 
@@ -354,20 +291,4 @@ test('Core3D: draw calle z render.drawCalls, suma per render, reset liczników r
   info.frame = 8;
   core._beginRenderInfo();
   assert.equal(info.resets, 2);
-});
-
-test('bulletsAndCollisionsStep records projectile hot-path subsection timings', () => {
-  const requiredTimingCalls = [
-    "PerfHUD.addTiming('bulletGridTime'",
-    "PerfHUD.addTiming('bulletMoveVfxTime'",
-    "PerfHUD.addTiming('bulletInterceptTime'",
-    "PerfHUD.addTiming('bulletNpcHitTime'",
-    "PerfHUD.addTiming('bulletAsteroidTime'",
-    "PerfHUD.addTiming('bulletRingTime'",
-    "PerfHUD.addTiming('bulletMiscHitTime'"
-  ];
-
-  for (const call of requiredTimingCalls) {
-    assert.ok(indexHtml.includes(call), `${call} is not wired in bulletsAndCollisionsStep`);
-  }
 });

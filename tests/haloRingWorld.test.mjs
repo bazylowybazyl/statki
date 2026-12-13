@@ -103,16 +103,10 @@ test('klatka: zegar migania z zegara ściany, poziom lamp hal = wzór obrazu (uS
   assert.ok(night > 0, 'część hal po nocnej stronie planety');
 });
 
-test('obraz ringów: bez rozgrywki (kolidery, automat, lampki z rejestru), index.html na świecie ringów', () => {
+test('obraz ringów: bez rozgrywki (kolidery, automat, lampki z rejestru)', () => {
   const game = read('src/3d/haloRing/haloRingGame.js');
   for (const bad of ['new HaloRingCollider(', 'stepK7BerthService(', 'k7BeaconClock(', 'owner.lampLevel =', 'collider.setTerrain(', 'constrainShip(', 'pointInSlab(']) {
     assert.ok(!game.includes(bad), `haloRingGame.js: ${bad}`);
   }
   assert.match(game, /this\.world\.setRingTerrain\(e\.key, \(lx, ly\) => ring\.terrainHeightAt\(lx, ly, 0\)\)/);
-  const story = read('src/game/story/storyGame.js');
-  assert.match(story, /this\.deps\.k7SetBerth\(0, berthId, occ, occ, force\)/);
-  const html = read('index.html');
-  assert.doesNotMatch(html, /haloRings\??\.(constrainShip|pointInSlab|entries\b(?!\.map|\.find))/);
-  assert.doesNotMatch(html, /k7Hall: \(/, 'fabuła nie pisze w obiekcie hali 3D');
-  assert.match(html, /k7HallPoses: \(i = 0\) => haloWorld\?\.hall\('earth', i\)\?\.poses \|\| null,/);
 });

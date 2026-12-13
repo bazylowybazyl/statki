@@ -4,7 +4,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BeltGiants, planBeltGiantSites, BELT_GIANTS_CONFIG } from '../src/game/asteroidBeltGiants.js';
 import { buildGiantPlan, GiantRock, GIANT_PRESET_IDS, fillGiantGrid } from '../src/game/asteroidGiants.js';
-import { createNpcCollisionBody, loadNpcCollisionBody, storeNpcCollisionBody } from '../src/game/npcCollisionBody.js';
 import * as DEMO from '../dema/asteroidy-webgpu/world.js';
 import { wallGiant, syncBuilderFactory, wallBeltGiants } from './helpers/beltGiantWall.mjs';
 
@@ -104,21 +103,6 @@ test('wide hulls are not deeper in the rock than the SDF band allows', () => {
   assert.ok(depth > 100, `kolizja wykryta (${depth.toFixed(1)} j.)`);
   assert.ok(G.x - body.pos.x >= R - 4, `burta wypchnięta przed ścianę (${(G.x - body.pos.x).toFixed(1)} ≥ ${R.toFixed(1)})`);
   assert.ok(body.vel.x < 0, 'odbicie');
-});
-
-test('NPC collides through the kinematics view (x/vx canonical, pos/vel mirror)', () => {
-  const giants = wallBelt('arch', 0, 0);
-  const G = giants.entries[0].giant;
-  const npc = { x: G.x - 450, y: 0, vx: 400, vy: 0, angle: 0, w: 1040, h: 440, radius: 220, pos: { x: 0, y: 0 }, vel: { x: 0, y: 0 } };
-  const body = createNpcCollisionBody();
-  const depth = giants.collideShip(loadNpcCollisionBody(body, npc));
-  assert.ok(depth > 0);
-  storeNpcCollisionBody(body, npc);
-  const R = 440 * BELT_GIANTS_CONFIG.hullCircleRadius;
-  assert.ok(G.x - (npc.x + (520 - R)) >= R - 4, 'NPC wypchnięty przed ścianę');
-  assert.ok(npc.vx < 0, 'NPC odbity');
-  assert.equal(npc.pos.x, npc.x, 'lustro pos');
-  assert.equal(npc.vel.x, npc.vx, 'lustro vel');
 });
 
 test('bullets stop in rock (pointBlocked) and roofAbove sees rock over the plane', () => {

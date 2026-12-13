@@ -298,16 +298,10 @@ test('wpięcie: shader, slot, refrakcja, wieżyczki, dysze, lampy, cień (źród
   assert.match(hex, /syncCloakDist\(_skinBatches\.values\(\), Core3D\.scene\)/);
   assert.match(hex, /if \(cloakHidesShadow\(entity\)\) continue;/);
   assert.ok(hex.indexOf('renderCloakLooks(cloakFrame') < hex.indexOf('buildRoadLightWorldEmitters(visibleHex'));
-  const html = read('index.html');
-  assert.match(html, /const cloakFrame = stepCloakLooks\(renderEntities, performance\.now\(\), bridgeRenderPose, cloakViewer\);/);
-  assert.ok(html.indexOf('stepCloakLooks(renderEntities') < html.indexOf('Turret2D.syncFrame(renderEntities'));
-  assert.ok(html.indexOf('Turret2D.syncFrame(renderEntities') < html.indexOf('updateHexShips3D(cam, renderEntities, _hexCullInfo, coldWrecks, cloakFrame)'));
   assert.doesNotMatch(read('src/3d/cloak/hullCloak.js'), /stepCloakLook\(/, 'krok wyglądu tylko po stronie gry');
   // wieże (B3D — tylko 3D) gasną z komórką kadłuba pod sobą
   assert.match(read('src/3d/ships3d/shipModels3DGame.js'), /if \(e\.__cloakLook && entityCloakVisAt\(e, rec\.wx, rec\.wy\) < 0\.5\) continue;/);
   assert.match(read('src/3d/engineVfxSystem.js'), /cloakVisAtWorld\(cloakLook, nozzleWorldX, -nozzleWorldY\)/);
   assert.match(read('src/game/shipLightRuntime.js'), /entityCloakVisAt\(entity, wx, wy\)/);
   assert.match(read('src/3d/fx/lightGrid.js'), /cloakLightGain\(entity\)/);
-  // dawny „szew” na uniformach warpa usunięty
-  assert.doesNotMatch(read('index.html'), /applyCloakHullLook/);
 });

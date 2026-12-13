@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 // Modele 3D statków i broni w grze 2D (opcje nowej gry „Statki 2D / 3D”, „Bronie 2D / 3D”, 2026-09-30):
-// wybór wyglądu, skóra modelu na kratownicy kadłuba 2D, warstwy głębi i wpięcie w index.html.
+// wybór wyglądu, skóra modelu na kratownicy kadłuba 2D, warstwy głębi.
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 
 test('VisualMode: statki i bronie ZAWSZE 3D (2026-12-02 — opcja „Statki 2D / 3D” usunięta), dawne klucze ignorowane', async () => {
@@ -63,26 +63,7 @@ test('warstwy głębi modeli: kadłub pod strugą MAIN i efektami, nad skałami 
   assert.ok(SLAB_TURRET_ON_SPRITE.lo > 0 && SLAB_TURRET_ON_SPRITE.hi < FX_WASH_Z, 'wieże na sprite\'ach nad skórą, pod efektami');
 });
 
-test('index.html: statki zawsze 3D (bez wyboru w „Nowej grze”), skóra sprite\'a i wieżyczki kanwy oddane modelom, klatka po kadłubach', () => {
-  const html = read('index.html');
-  assert.doesNotMatch(html, /data-visual-ships/, '2026-12-02: bez wyboru „Statki 2D / 3D”');
-  assert.doesNotMatch(html, /data-visual-weapons/, 'B3D: bez wyboru „Bronie 2D / 3D”');
-  // Predykat skóry: model z opcji „Statki 3D” albo z kamery 3D (setShipModels3DView) — shipModel3DIdFor;
-  // ciała świata (budowle i ich odłamy, hull.world) rysuje skóra brył — src/3d/worldBodies3D.js.
-  assert.match(html, /setBeamSkinSuppressor\(\(e\) => !!e\.beamHull\?\.world \|\| !!shipModel3DIdFor\(e\)\);/);
-  assert.match(html, /setShipModels3DView\(View3D\.active\);/);
-  // B3D: kanwa nie rysuje wieżyczek — tylko partia wież 3D (rekordy Turret2D).
-  assert.doesNotMatch(html, /Turret2D\.draw\(|Turret2D\.skipDraw/);
-  assert.match(html, /configureShipModels3D\(\{ ships: true, modelIdOf: model3DIdOf \}\);/);
-  // modele bez bytów ukrytych w mgle wojny (renderSeen — lista po fogSeenInto, src/game/fogOfWar.js) i zimne wraki
-  // z ciałem do rysowania (renderSeenCold = withColdNearWrecks(renderSeen) — model wraku zostaje po zamrożeniu)
-  // (między kadłubami a modelami: wygaszanie wstrząsu strzałów — RW-30 — i koniec klatki strumienia rozkazów — RW-21)
-  // RW-11a/b: gałąź luster (`?szew=inline`) — kadłuby i modele na listach luster, dawna droga w `else`
-  assert.match(html, /updateHexShips3D\(cam, renderEntities, _hexCullInfo, coldWrecks, cloakFrame\);\s*\}(?:\s*\/\/[^\n]*\n\s*(?:stepWeaponShotShake\(weaponShotShake, performance\.now\(\)\);|RenderCommands\.endFrame\(\);))*\s*\/\/[^\n]*\n\s*if \(SZEW_MIRRORS\) \{[\s\S]{0,400}?syncShipModels3D\(\{ entities: renderMirror\.lists\[SNAP_LIST\.SEEN_COLD\],[\s\S]{0,400}?\} else (?:if \(!RW_WORKER\) )?\{\s*syncShipModels3D\(\{ entities: renderSeenCold,/);
-  // Rozgrywka bez zmian: kadłuby dalej ze sprite'a (HullBodies.createHull), bez gałęzi 3D.
-  assert.match(html, /HullBodies\.createHull\(npc, \(hexInit\?\.image \|\| sprite\.image\), \{ visualImage: sprite\.image, hullProfileId: getNpcHullRenderProfileId\(npc\) \}\);/);
-  // Kamery 3D to sam widok: bez kadłubów 3D, lotu w pionie i 6DoF (wycofana gra 3D).
-  assert.doesNotMatch(html, /createHull3D|setFlight3DSixDof|stepSixDof|flight3DLiftInput|setShotQueryZ/);
+test('skóra sprite\'a oddana modelom (hexShips3D), modele: statki i bronie zawsze 3D', () => {
   const hex = read('src/3d/hexShips3D.js');
   assert.match(hex, /if \(beamSkinSuppressor !== null && beamSkinSuppressor\(entity\)\) continue;/);
   const models = read('src/3d/ships3d/shipModels3DGame.js');
@@ -125,8 +106,6 @@ test('dwie kamery gry: bez klawiszy kamer 3D, start w kamerze gry, kamera 3D w w
     assert.equal(id in KEYBOARD_LAYOUT, false, `${id} bez klawisza`);
   }
   assert.deepEqual(KEYBOARD_LAYOUT['cam.next'], ['KeyK']);
-  const html = read('index.html');
-  assert.doesNotMatch(html, /cycleFreeCamera|shiftKey\) \{\s*Game3D/, 'Shift+K nie przełącza kamer 3D');
   const worker = read('src/render/render.worker.js');
   assert.match(worker, /const free3d = h\[H\.CAM_MODE\] === 1;/, 'worker czyta tryb kamery 3D z HEAD');
   assert.match(worker, /cam\.mode = 'free3d';/);

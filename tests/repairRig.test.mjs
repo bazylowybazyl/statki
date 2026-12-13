@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 // Rój dronów naprawczych okrętu (src/game/repairRig.js, rejestr src/game/repairSwarm.js, dane src/data/repairDrones.js):
 // lokalne prostowanie (HullBodies.straightenAt), skan potrzeb (repairNeeds), kolejność pracy, materiał z ładowni
-// nosiciela, punkty kadłuba, łaty (pole węzła `patch`, remont w doku), gniazda broni i broń z inwentarza (index.html),
+// nosiciela, punkty kadłuba, łaty (pole węzła `patch`, remont w doku), gniazda broni,
 // trafienia dronów (pociski, wybuchy, strona), ten sam wynik przy 120 i 60 Hz.
 globalThis.window = globalThis.window || {};
 window.wrecks = [];
@@ -17,7 +17,6 @@ const { HULL_PATCH_SHADE } = await import('../src/3d/beamHullSkin.js');
 const { buildHullSkinTopology, writeHullSkin } = await import('../src/3d/beamHullSkin.js');
 const { damageStampCpu } = await import('../src/3d/hullDamageMap.tsl.js');
 const { makeBeamShip } = await import('./helpers/reactorHulls.mjs');
-const { readIndexHtml, loadIndexFunction } = await import('./helpers/indexSource.mjs');
 
 HullBodies.onRegrow = raiseHullHpForRegrowth;
 
@@ -366,7 +365,7 @@ test('tarcza: dron pod działającą tarczą (hak RepairSwarm.shielded) bez traf
   stepWorld([e], 120 * 2, 1 / 120, [{ step: (dt) => RepairSwarm.step(dt) }]);
   const d = rig.drones.find((x) => x.state === DRONE_STATE.WORK || x.state === DRONE_STATE.FLY);
   assert.ok(d);
-  // Tarcza gry = obrys z postępem aktywacji i przebiciem pola (index.html: repairDroneShielded); tu — koło 2000 j.
+  // Hak tarczy (w grze: obrys z postępem aktywacji i przebiciem pola); tu — koło 2000 j.
   let up = true;
   RepairSwarm.shielded = (ent, x, y) => up && ent === e && Math.hypot(x - e.x, y - e.y) < 2000;
   assert.equal(RepairSwarm.hitSegment(d.wx - 50, d.wy, d.wx + 50, d.wy, 2, false), null);
@@ -383,10 +382,6 @@ test('tarcza: dron pod działającą tarczą (hak RepairSwarm.shielded) bez traf
   up = false;
   assert.ok(RepairSwarm.blast(d.wx, d.wy, 30, REPAIR_TUNE.droneHp * 3, null) >= 1);
   assert.equal(d.state, DRONE_STATE.DEAD);
-  // Kod gry: hak tarczy dla wszystkich rigów (obrys blokującej tarczy, przebicie pola).
-  const html = readIndexHtml();
-  assert.match(html, /RepairSwarm\.shielded = repairDroneShielded;/);
-  assert.match(html, /function repairDroneShielded\(e, x, y\) \{[\s\S]{0,600}getEntityShieldBlockingProgress\(e\)[\s\S]{0,400}isShieldBreachedAt\(e, x, y\)/);
   release(e);
 });
 
@@ -408,7 +403,7 @@ test('R drugi raz: drony wracają do doku, rig nieaktywny; dockAll — od razu',
   release(e);
 });
 
-test('gniazda: zadanie gniazda z gry (env.sockets) kończy się restoreSocket; index.html montuje broń tylko z inwentarza', () => {
+test('gniazda: zadanie gniazda z gry (env.sockets) kończy się restoreSocket', () => {
   const e = damagedAtlas({ cut: false, angVel: 0, vx: 0, vy: 0 });
   const restored = [];
   const rig = new RepairRig({
@@ -423,50 +418,6 @@ test('gniazda: zadanie gniazda z gry (env.sockets) kończy się restoreSocket; i
   assert.deepEqual(restored, [3]);
   assert.equal(rig.stats.sockets, 1);
   release(e);
-
-  // index.html: markHardpointDestroyed pamięta broń, restorePlayerRepairSocket montuje ją tylko z inwentarza.
-  const src = readIndexHtml();
-  const inv = new Map([['railgun_mk2', 1]]);
-  const inventory = {
-    has: (id) => (inv.get(id) || 0) > 0,
-    take: (id) => { const n = inv.get(id) || 0; if (n <= 0) return false; inv.set(id, n - 1); return true; },
-    give: (id) => inv.set(id, (inv.get(id) || 0) + 1)
-  };
-  const ship = { name: 'atlas' };
-  const hps = [
-    { id: 'a', type: 'main', mount: 'railgun_mk2', ammo: null },
-    { id: 'b', type: 'main', mount: 'railgun_mk2', ammo: null }
-  ];
-  const WEAPONS = { railgun_mk2: { id: 'railgun_mk2', name: 'Railgun Mk2', mountType: 'main' } };
-  const HP = { MAIN: 'main', HANGAR: 'hangar', SPECIAL_MISSILE: 'special_missile' };
-  const messages = [];
-  const scope = {
-    ship, Game: { player: { hardpoints: hps, inventory } }, WEAPONS, HP,
-    isHardpointHexSupported: () => true, syncWeaponSystems: () => {}, renderMechanic: undefined,
-    pushZoneMessage: (t) => messages.push(t), applyDamageToPlayer: () => {}, applyDamageToNPC: () => {},
-    computeHardpointHullDamage: () => 0, isHangarSquadronWeapon: () => false, setHardpointHangarSquadrons: () => {}
-  };
-  // setHardpointMount (nagłówek z `{}` — helper go nie wytnie): montaż zdejmuje sztukę z inwentarza, typ gniazda zgodny.
-  scope.setHardpointMount = (hp, id) => {
-    const w = WEAPONS[id];
-    if (!w || w.mountType !== hp.type || hp.destroyed) return;
-    if (!inventory.take(id)) return;
-    hp.mount = id;
-  };
-  const markDestroyed = loadIndexFunction(src, 'function markHardpointDestroyed(entity, hp, hardpointCount) {', 'markHardpointDestroyed', scope);
-  const restore = loadIndexFunction(src, 'function restorePlayerRepairSocket(target, key) {', 'restorePlayerRepairSocket', scope);
-  markDestroyed(ship, hps[0], 2);
-  markDestroyed(ship, hps[1], 2);
-  assert.equal(hps[0].mount, null);
-  assert.equal(hps[0].__lostMount, 'railgun_mk2');
-  assert.equal(restore(ship, 0), true);
-  assert.equal(hps[0].destroyed, false);
-  assert.equal(hps[0].mount, 'railgun_mk2', 'broń z inwentarza zamontowana');
-  assert.equal(inv.get('railgun_mk2'), 0, 'sztuka zdjęta z inwentarza');
-  assert.equal(restore(ship, 1), true);
-  assert.equal(hps[1].destroyed, false, 'gniazdo wraca');
-  assert.equal(hps[1].mount, null, 'bez sztuki w inwentarzu broń nie wraca');
-  assert.equal(restore(ship, 1), false, 'gniazdo już całe');
 });
 
 test('obraz: łata w skórze (kod jasności narożnika), stempel łaty czyści ranę, poza części drona (lustro CPU)', () => {

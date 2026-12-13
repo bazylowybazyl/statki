@@ -3,7 +3,6 @@ paths:
   - "src/3d/sector/**"
   - "src/render/zoneFrame.js"
   - "src/render/blocks/zoneBlock.js"
-  - "scripts/webgpu/strefa-obraz-gra.mjs"
   - "scripts/webgpu/strefa-wypiek.mjs"
   - "scripts/webgpu/strefa-tlo.mjs"
   - "scripts/webgpu/strefa-szyk.mjs"
@@ -12,6 +11,8 @@ paths:
 ---
 
 # Obraz strefy międzygwiezdnej w Core3D (mapa gwiezdna w grze)
+
+> STAN 2026-12-13: opis wpięcia w starą grę jest historyczny (tag `checkpoint-stara-gra-2026-12-13`); nowa gra — `docs/PLAN-nowa-gra-3d.md`.
 
 > Reguła obszaru. Claude Code wczytuje ją sam, gdy czytasz albo edytujesz plik pasujący do `paths`. Zasady przekrojowe i indeks reguł: `AGENTS.md`. Nową wiedzę o obszarze dopisuj tutaj: stan i zasady w czasie teraźniejszym, historię i wyniki pomiarów — do `docs/PLAN-mapa-gwiezdna.md`. Całość wdrożenia strefy (tryby strony, przejścia, zapis, bitwa, granica układu): reguła `strefa-w-grze`.
 

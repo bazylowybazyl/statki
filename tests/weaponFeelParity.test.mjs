@@ -5,9 +5,6 @@ import { RECIPES } from '../src/3d/weapons/recipes.js';
 import { RECIPES as DEMO_RECIPES } from '../dema/bronie-webgpu/recipes.js';
 import { WEAPON_FX } from '../src/3d/weapons/weaponFxTable.js';
 import { continuousBeamState, continuousBeamAngle } from '../src/game/continuousBeam.js';
-import { SimClock } from '../src/game/simClock.js';
-import { loadIndexFunction, readIndexHtml } from './helpers/indexSource.mjs';
-import { createBeamHarness, makeCircleTarget } from './helpers/beamShotHarness.mjs';
 
 const weapon = MASTER_WEAPONS.beam_continuous;
 
@@ -36,24 +33,6 @@ test('wiązka: 2,6 s ognia, 1,1 s przerwy, oddzielne emitery i ponowne naciśni�
   assert.equal(continuousBeamState(shooter, 'b', weapon, 4).start, 4);
   assert.equal(continuousBeamState(shooter, 'a', weapon, 4.5).start, 4.5, 'nowa seria po puszczeniu spustu');
   assert.equal(continuousBeamState(shooter, 'a', weapon, 0).start, 0, 'reset zegara nowej gry');
-});
-
-test('przerwa wiązki w fireWeaponCore nie zadaje obrażeń i nie wysyła wizualnego strzału', () => {
-  const previous = SimClock.sim;
-  const h = createBeamHarness();
-  const shooter = { id: 'beam-feel', x: 0, y: 0, angle: 0 };
-  const target = makeCircleTarget('cel', { x: 300, y: 0, radius: 40 });
-  h.world.npcs.push(target);
-  const muzzle = { pos: { x: 0, y: 0 }, dir: { x: 1, y: 0 }, emitterUid: 'main' };
-  try {
-    for (let i = 0; i <= 74; i++) {
-      SimClock.sim = i * 0.05;
-      const log = h.fire(shooter, target, weapon.id, muzzle);
-      const firing = SimClock.sim < 2.6 || SimClock.sim >= 3.7;
-      assert.equal(log.some(e => e[0] === 'event'), firing, `strzał t=${SimClock.sim}`);
-      assert.equal(log.some(e => e[0] === 'dmgNpc'), firing, `obrażenia t=${SimClock.sim}`);
-    }
-  } finally { SimClock.sim = previous; }
 });
 
 test('powolne cięcie po burcie: bez skoku na początku, ograniczony kąt, ręczny kursor bez dryfu', () => {

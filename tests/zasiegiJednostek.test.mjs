@@ -5,7 +5,6 @@
 // Uzupełnienia nie zmieniają rozgrywki: moc z tabeli jednostek = dawny wynik awaryjny z typu.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 
 const { SHIPS, SHIP_SENSOR_PROFILES, SUPPORT_SHIP_TEMPLATES, CAPITAL_SHIP_TEMPLATES } = await import('../src/data/ships.js');
 const { TRAFFIC_HULLS } = await import('../src/data/trafficHulls.js');
@@ -18,17 +17,7 @@ const { sensorStrengthSourceOf, visionSourceOf } = await import('../src/game/sen
 const { SENSOR_PICTURE_TUNE } = await import('../src/game/sensorPicture.js');
 const { shipRangeClassOf } = await import('../src/data/shipRanges.js');
 
-const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const pos = (v) => Number.isFinite(v) && v > 0;
-
-// Kadłuby dev / awansu ruchu (DEV_HULL_SPAWNS w index.html — klucz → kadłub i typ).
-function devHullSpawns() {
-  const src = read('index.html');
-  const block = src.slice(src.indexOf('const DEV_HULL_SPAWNS = Object.freeze({'), src.indexOf('function spawnDevHull('));
-  const out = [];
-  for (const m of block.matchAll(/^\s*'?([\w-]+)'?: \{ hull: '(\w+)'(?:, type: '([\w-]+)')?/gm)) out.push({ key: m[1], hull: m[2], type: m[3] || m[2] });
-  return out;
-}
 
 // Kształty bytów z miejsc tworzenia (audyt, tabela „Miejsca tworzenia”): pola, które czytają czujniki.
 function spawnShapes() {
@@ -55,15 +44,12 @@ function spawnShapes() {
   S.push({ name: 'fregata-zwiadu', e: { type: 'frigate_pd', shipFrame: 'terran_frigate', friendly: true, sensors: { ...prof('frigate_combat'), role: 'radar', visionRange: 10000 } } });
   // holownik serwisowy
   S.push({ name: 'holownik', e: { type: 'service_tug', shipFrame: 'service_tug', radius: 912, friendly: true } });
-  // awans ruchu v2: okręty (typ klasy, profil z szablonu) i cywile (typ z DEV_HULL_SPAWNS albo kadłub)
-  const dev = new Map(devHullSpawns().map((d) => [d.hull, d]));
+  // awans ruchu v2: okręty (typ klasy, profil z szablonu) i cywile (typ = kadłub)
   for (const id of Object.keys(TRAFFIC_HULLS)) {
     const role = TRAFFIC_COMBAT_HULLS[id];
     const tpl = role ? SUPPORT_SHIP_TEMPLATES[role.template] || CAPITAL_SHIP_TEMPLATES[role.template] : null;
-    S.push({ name: `awans:${id}`, e: { type: role?.type || dev.get(id)?.type || id, shipFrame: id, sensors: tpl?.sensors ? { ...tpl.sensors } : undefined, radius: 30 } });
+    S.push({ name: `awans:${id}`, e: { type: role?.type || id, shipFrame: id, sensors: tpl?.sensors ? { ...tpl.sensors } : undefined, radius: 30 } });
   }
-  // kadłuby dev (spawnDevHull)
-  for (const d of devHullSpawns()) S.push({ name: `dev:${d.key}`, e: { type: d.type, shipFrame: d.hull, radius: 30 } });
   return S;
 }
 
@@ -135,10 +121,4 @@ test('tabela jednostek nie zmienia rozgrywki: moc = dawny profil awaryjny z typu
 test('stacje: wzrok w obrazie czujników = źródło wzroku stacji w mgle wojny', () => {
   assert.equal(SENSOR_PICTURE_TUNE.stationVision, FOG_TUNE.vision.station);
   assert.ok(pos(SENSOR_PICTURE_TUNE.stationStrength) && pos(SENSOR_PICTURE_TUNE.stationSignature));
-});
-
-test('prototyp w grze: moc aktywna z profilu jednostki, tabela jednostek w scenie audytu', () => {
-  const src = read('index.html');
-  assert.match(src, /const prof = unitSensorProfile\(e\);/);
-  assert.match(src, /jednostki\(\) \{ return radarUnitTable\(\); \}/);
 });

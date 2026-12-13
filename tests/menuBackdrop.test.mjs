@@ -2,7 +2,7 @@
 // gry na czas menu (bez drugiego ringu), materiały tła w TSL (bez GLSL), rozgrzewka pipeline'ów na
 // PRAWDZIWYCH obiektach — pieczenie map (te same materiały i cele co bake), bryły ringu przed podpięciem
 // (hak prewarm budowy → Core3D.warmup), Ziemia i niebo przed pierwszą klatką menu — własna warstwa
-// i render przez post Core3D, wpięcie w index.html, oraz halo (poświata limbu) Ziemi i Marsa w grze
+// i render przez post Core3D, oraz halo (poświata limbu) Ziemi i Marsa w grze
 // z tego samego modelu atmosfery co w menu. Bez GPU.
 // node --test tests/menuBackdrop.test.mjs
 import test from 'node:test';
@@ -442,29 +442,6 @@ test('Ziemia tła 2026-10-31: gryz z elektrownią KOREK w kadrze na starcie, sł
     const s = plan.sun(w);
     assert.ok(Math.abs(s.az - out.az) < 1e-12 && Math.abs(s.el - out.el) < 1e-12, `w ${w}`);
   }
-});
-
-test('index.html: tło po initHaloRings, rozgrzewka na ekranie ładowania, ring wraca do gry przed jej pierwszą klatką', () => {
-  const html = read('index.html');
-  assert.match(html, /initHaloRings\(\);\s*applyHaloRingDevSpawn\(\);\s*startMenuBackdrop\(\);/);
-  const start = html.slice(html.indexOf('async function startGame('));
-  const stopAt = start.indexOf('stopMenuBackdrop();');
-  const loopAt = start.indexOf('requestAnimationFrame(loop);');
-  const flushAt = start.indexOf('await Core3D.warmup?.flush(');
-  assert.ok(stopAt > 0 && stopAt < loopAt, 'stopMenuBackdrop przed requestAnimationFrame(loop)');
-  assert.ok(flushAt > start.indexOf('await waitForPlanetsReady();') && flushAt < loopAt, 'reszta kolejki rozgrzewki przed pierwszą klatką gry');
-  assert.match(html, /<link rel="stylesheet" href="assets\/css\/main-menu\.css">/);
-  // id, których szuka JS menu i skrypty dymne (scripts/dym-gry-belki.mjs)
-  for (const id of ['main-menu', 'menu-home-view', 'menu-options-view', 'menu-gamemode-view', 'menu-credits-view',
-    'menu-keybinds-view', 'btn-new-game', 'btn-mode-single', 'btn-mode-split', 'btn-continue', 'btn-load-game',
-    'btn-options', 'btn-editor', 'btn-keybinds', 'btn-credits', 'btn-options-back', 'btn-gamemode-back',
-    'btn-keybinds-back', 'btn-credits-back', 'mm-hint', 'screen-fade']) {
-    assert.match(html, new RegExp(`id="${id}"`), id);
-  }
-  for (const key of ['low', 'medium', 'high', 'ultra']) assert.match(html, new RegExp(`data-planet-q="${key}"`));
-  for (const key of ['master', 'music', 'sfx']) assert.match(html, new RegExp(`data-audio="${key}"`));
-  assert.match(html, /'sc_audio'/, 'zapis głośności w kluczach resetu');
-  assert.equal(typeof Core3D.warmup?.flush, 'function');
 });
 
 test('halo Ziemi i Marsa w grze: poświata limbu z modelu atmosfery menu, gaśnie do zera na brzegu', () => {

@@ -214,7 +214,4 @@ test('obraz pasa bez rozgrywki: brak fizyki skał, platformy, budowy olbrzymów 
   assert.match(src, /this\.world\.attachShapeRadius\(/);
   const mined = read('src/3d/asteroids/minedRocks.js');
   assert.match(mined, /if \(this\.onUploaded\) this\.onUploaded\(body\); else body\.dirtyBox = null;/);
-  const html = read('index.html');
-  assert.doesNotMatch(html, /asteroidBelt\??\.(field|giants|rig|pointBlocked|collideShip)\b/);
-  assert.match(html, /asteroidBelt\.prepareFrame\(beltWorld\.time, beltWorld\.frameDt,/);
 });

@@ -16,12 +16,11 @@ const { getLeadAim } = await import('../src/ai/aiUtils.js');
 const { isFriendlyLineOfFireBlocked } = await import('../src/ai/lineOfFire.js');
 const { processAutonomousWeapons } = await import('../src/ai/capitalAI.js');
 const { cancelCharge } = await import('../src/game/weaponCharge.js');
-const { readIndexHtml } = await import('./helpers/indexSource.mjs');
 
 const DEF = MASTER_WEAPONS.death_ray;
 const DT = 0.05;
 
-// Uzbrojenie NPC jak equipNpcWeapons w index.html (loadout frakcji + domyślne uzbrojenie ramy, limit spec ramy,
+// Uzbrojenie NPC jak equipNpcWeapons starej gry (loadout frakcji + domyślne uzbrojenie ramy, limit spec ramy,
 // broń jednej frakcji — `npcFaction`).
 function equipLikeGame(npc, faction) {
   npc.weapons = { main: [], aux: [], missile: [], hangar: [], special: [], special_missile: [], builtin: [] };
@@ -159,13 +158,4 @@ test('getLeadAim: broń natychmiastowa (baseSpeed Infinity) celuje w cel bez NaN
   const out = getLeadAim({ x: 0, y: 0 }, { x: 5000, y: 300, vx: 120, vy: -40 }, Infinity, { x: 0, y: 0 }, { x: 30, y: 0 });
   assert.equal(out.x, 5000);
   assert.equal(out.y, 300);
-});
-
-test('index.html: equipNpcWeapons zostawia gniazdo puste dla broni innej frakcji (jak equipLikeGame w tym teście)', () => {
-  const html = readIndexHtml().replace(/\r\n/g, '\n');
-  const start = html.indexOf('function equipNpcWeapons(npc, faction) {');
-  assert.ok(start > 0);
-  const body = html.slice(start, html.indexOf('\n    }\n', start));
-  assert.match(body, /Object\.assign\(loadout, specFrameId \? SHIPS\[specFrameId\]\.defaultNpcLoadout : null\);/);
-  assert.match(body, /const onlyFaction = MASTER_WEAPONS\[weaponId\]\.npcFaction;\n\s*if \(onlyFaction && onlyFaction !== faction\) \{\n\s*hp\.mount = null;\n\s*continue;/);
 });

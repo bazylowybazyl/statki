@@ -82,9 +82,3 @@ test('blok warpa w workerze: lustro stosowane PRZED rozkazami strony (WARP_BEGIN
   assert.ok(iApply < iDrain, 'applyWarpBlock przed st.cmd.drain');
   assert.equal(src.split('applyWarpBlock(').length - 1, 1, 'jedno zastosowanie bloku na stronę');
 });
-
-test('blok warpa: wpięcie w grze (rejestracja przy migawce, rejestr i klatka „Nurtu” w fazie begin)', () => {
-  const src = readFileSync(new URL('../index.html', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
-  assert.match(src, /renderSnapshot\.addBlock\(createWarpBlock\(\)\)/);
-  assert.match(src, /function packRenderSnapshotBegin\([^)]*\) \{[\s\S]{0,3000}f\.warpTraffic = warpTraffic;\n\s+f\.warpNurt = _warpNurtFrame\(/);
-});

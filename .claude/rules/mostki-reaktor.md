@@ -8,15 +8,15 @@ paths:
   - "src/3d/reactorBlast/**"
   - "src/data/reactorCores.js"
   - "src/game/coreModel.js"
-  - "scripts/webgpu/reaktory-gra.mjs"
   - "src/data/bridgeLevels.js"
-  - "scripts/webgpu/mostki-gra.mjs"
   - "tests/bridgeLevels.test.mjs"
   - "tests/bridge3DLean.test.mjs"
   - "scripts/webgpu/mostek-drednota.mjs"
 ---
 
 # Mostki (zniszczenie mostka = kill) i rdzeń reaktora
+
+> STAN 2026-12-13: opis wpięcia w starą grę jest historyczny (tag `checkpoint-stara-gra-2026-12-13`); nowa gra — `docs/PLAN-nowa-gra-3d.md`.
 
 > Reguła obszaru (podział AGENTS.md, 2026-10-19). Claude Code wczytuje ją sam, gdy czytasz albo edytujesz plik pasujący do `paths`. Zasady przekrojowe i indeks reguł: `AGENTS.md`. Odnośnik „§ X” = nagłówek sekcji w tej albo innej regule (`grep -rn "## X" .claude/rules`). Nową wiedzę o obszarze dopisuj tutaj: stan i zasady w czasie teraźniejszym, historię i wyniki pomiarów — do `docs/`.
 

@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 
 // Zimne wraki na belkach (etap 3 portu silnika belek): migawka ciała względem szablonu kadłuba
 // (src/game/hullColdSnapshot.js), zamrożenie / odmrożenie w src/game/coldWrecks.js, ciało do rysowania
-// w kadrze, limity i wpięcie w index.html. Prawdziwy silnik belek i HullBodies; atrapą jest tylko obraz
+// w kadrze, limity i obraz (hexShips3D, mostek 3D). Prawdziwy silnik belek i HullBodies; atrapą jest tylko obraz
 // (płyta RGBA) i to, czego system pyta grę (odwołania, kadr, obudzone ciała).
 
 globalThis.window = globalThis.window || {};
@@ -15,8 +15,6 @@ const { beamColdSnapshotBytes, COLD_BEAM_KIND } = await import('../src/game/hull
 const { rebuildWreckIndex, getWreckIndex } = await import('../src/ai/aiWreckIndex.js');
 const { createRadarFeed } = await import('../src/ui/radar/radarFeed.js');
 const { RADAR_TUNE } = await import('../src/ui/radar/radarConfig.js');
-const { buildWreckFields, WRECK_FIELD_CONFIG } = await import('../src/game/wreckFields.js');
-const { readIndexHtml, sliceFunction } = await import('./helpers/indexSource.mjs');
 const { buildHullSkinTopology, writeHullSkin } = await import('../src/3d/beamHullSkin.js');
 const D = HullBodies.engine;
 
@@ -421,15 +419,6 @@ test('limity: maxColdNodes wyrzuca najdalszego bez ładunku; recykling przez Hul
   assert.equal(system.stats.coldNodes, near._coldSnapshot.nodeCount + cargo._coldSnapshot.nodeCount);
 });
 
-test('pola wraków (CIC): promień zimnego wraku na belkach bez skali sprite’a (już w świecie)', () => {
-  const beam = (x) => ({ x, y: 0, radius: 400, visual: { spriteScale: 3 }, isWreck: true, isCold: true,
-    _coldSnapshot: { kind: COLD_BEAM_KIND, summary: null } });
-  const a = beam(0), b = beam(2000);
-  const fields = buildWreckFields([a, b]);
-  assert.equal(fields.length, 1);
-  assert.ok(Math.abs(fields[0].radius - Math.max(WRECK_FIELD_CONFIG.minRadius, 1000 + 400)) < 1, `promień pola ${fields[0].radius}`);
-});
-
 test('indeks przeszkód AI: zimny wrak (bez kolizji) zostaje przeszkodą lotu; radar widzi zimne wraki', () => {
   const hot = { x: 0, y: 0, radius: 300, angle: 0, isWreck: true };
   const cold = { x: 5000, y: 0, radius: 300, angle: 0, isWreck: true, isCold: true, isCollidable: false };
@@ -449,30 +438,7 @@ test('indeks przeszkód AI: zimny wrak (bez kolizji) zostaje przeszkodą lotu; r
   assert.equal(feed.targets.slice(0, feed.count).find((r) => r.key === cold).kind, 'wreck');
 });
 
-test('index.html: wpięcie zimnych wraków na belkach', () => {
-  const src = readIndexHtml();
-  const options = src.slice(src.indexOf('const coldWreckSystem = createColdWreckSystem({'), src.indexOf('function thawWreck(wreck, reason'));
-  assert.match(options, /recycle: recycleWreckEntity,/, 'recykling po rodzaju wraku');
-  // RW-31: bramka z widoku klatki gry (src/game/coldWreckView.js).
-  assert.match(options, /coldFreezeVisuallySafe\(w, _drawView, coldWreckSystem\.config\)/);
-  assert.match(options, /captureBeamColdImpostor\(w, w\._coldSnapshot, coldWreckSystem\.config\)/);
-  assert.doesNotMatch(options, /HullDamageEvents\.invalidate\(w\)|captureColdWreckImpostor/,
-    'wrak na belkach zostaje z siatką skóry (render przejmuje ją bez przebudowy); smuga tylko z migawki gry');
-  assert.doesNotMatch(options, /getSimTimeMs/, 'zegar „ciszy po trafieniu” po rodzaju wraku (HullBodies.simTime)');
-  assert.match(src, /drawn: \(w\) => w\._coldDrawFrame === renderFrameId,\s*config: coldWreckSystem\.config,/);
-  assert.match(src, /const _coldEnsureBody = \(w\) => coldWreckSystem\.ensureRenderBody\(w\);/);
-  assert.match(src, /listedForExtras: \(w\) => w\._coldExtrasFrame === renderFrameId/);
-  const render = sliceFunction(src, 'function withColdNearWrecks(seen)');
-  assert.match(render, /coldWreckSystem\.renderList/);
-  assert.match(src, /const renderSeenCold = withColdNearWrecks\(renderSeen\);/);
-  assert.match(src, /Bridge3D\.update\(renderSeenCold,/);
-  assert.match(src, /BridgeFx3D\.update\(renderSeenCold,/);
-  assert.match(src, /syncShipModels3D\(\{ entities: renderSeenCold,/);
-  assert.match(src, /_reactorCoreLists\[3\] = _coldNearList\.length > 0 \? _coldNearList : null;/);
-  assert.match(src, /updateShields3D\(PAUSED \? 0 : frameDt, renderSeen,/, 'tarcze bez zimnych');
-  // zimne wraki drugim argumentem indeksu przeszkód AI (trzeci — budowle: pirateBaseObstacles)
-  assert.match(src, /window\.rebuildWreckIndex\(wrecks, coldWrecks[,)]/);
-  assert.match(sliceFunction(src, 'function refreshRadarFeed(range)'), /env\.coldWrecks = coldWrecks;/);
+test('hexShips3D: zimne wraki na belkach rysują się przed zapisem slotów lamp', () => {
   const hex = readFileSync(new URL('../src/3d/hexShips3D.js', import.meta.url), 'utf8');
   assert.match(hex, /updateColdBeamWrecks\(coldWrecks, cullInfo, camX, camY, cameraZoom, frameId, valid, validSet\)/);
   assert.ok(hex.indexOf('updateColdBeamWrecks(coldWrecks') < hex.indexOf('HullLightStore.commit();'), 'zimne przed zapisem slotów lamp');

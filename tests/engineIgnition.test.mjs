@@ -1,11 +1,9 @@
 // Odpalanie i gaszenie silników MAIN (etap E2 2026-10-09, src/game/engineIgnition.js): automat stanów (WYŁ. → ZAPŁON →
 // PRACA → GASZENIE), ciąg i moc strugi w każdym stanie, gorący zapłon, przerwania, model lotu NPC i siły dysz gracza
-// (thrusterModel: mainScale), wylot z doku NPC (storyNpcControl — zapłon przed startem, start dopiero w PRACY), wejście
-// (akcja 'ship.engines' na klawiszu 0) i klej gry w index.html (blokady skoku i szarży, autozapłon, kampania).
+// (thrusterModel: mainScale) i wejście (akcja 'ship.engines' na klawiszu 0).
 // node --test tests/engineIgnition.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 
 import {
   ENGINE_OFF, ENGINE_IGNITION, ENGINE_RUNNING, ENGINE_SHUTDOWN, ENGINE_IGNITION_TUNE as T,
@@ -155,33 +153,6 @@ test('siły dysz (thrusterModel): mainScale 0 gasi ciąg główny i wsteczny z o
   assert.ok(Math.abs(Math.hypot(h.localFx, h.localFy) - 0.5 * Math.hypot(a.localFx, a.localFy)) < 1e-6);
 });
 
-test('wylot z doku NPC (storyNpcControl): zapłon przed startem, start dopiero w PRACY; bez stanu — dawny wylot', async () => {
-  globalThis.window = globalThis.window || {};
-  const { createStoryNpcControl } = await import('../src/game/story/storyNpcControl.js');
-  let now = 0;
-  const woke = [];
-  const C = createStoryNpcControl({ gameTime: () => now, wake: (n) => woke.push(n) });
-  const npc = { type: 'destroyer', mission: true, capitalProfile: {}, x: 0, y: 0, vx: 0, vy: 0, angle: 1.2, pos: { x: 0, y: 0 } };
-  setEngineState(npc, ENGINE_OFF);
-  const path = [{ x: 0, y: -600, face: 1.2, speed: 160 }, { x: 0, y: -3000 }];
-  C.launch(npc, path, 5);
-  assert.equal(typeof npc.ai, 'function', 'rozkaz wylotu');
-  now = 1; npc.ai();
-  assert.equal(engineStateOf(npc), ENGINE_OFF, 'daleko przed startem — silniki dalej wyłączone');
-  now = 5 - engineIgnitionDuration() + 0.01; npc.ai();
-  assert.equal(engineStateOf(npc), ENGINE_IGNITION, 'zapłon tyle przed startem, ile trwa');
-  now = 5.1; npc.ai();
-  assert.ok(woke.length === 0 && npc.__dockLaunching, 'start czeka na pracę silników (w zapłonie stoi w stanowisku)');
-  // start bez czasu na zapłon (opóźnienie 0): czeka na PRACĘ
-  const n2 = { type: 'destroyer', mission: true, capitalProfile: {}, x: 0, y: 0, vx: 0, vy: 0, angle: 0, pos: { x: 0, y: 0 } };
-  setEngineState(n2, ENGINE_OFF);
-  C.launch(n2, path, 0);
-  now = 10; n2.ai();
-  assert.equal(engineStateOf(n2), ENGINE_IGNITION, 'opóźnienie 0 — zapłon od razu');
-  const src = readFileSync(new URL('../src/game/story/storyNpcControl.js', import.meta.url), 'utf8');
-  assert.ok(/if \(!engineRunning\(npc\)\) \{ setFlightStop\(npc, holdFace\); return; \}/.test(src), 'start dopiero w pracy');
-});
-
 test('wejście: akcja ship.engines na klawiszu 0 (bez pada), w kolejności keydown i w GameActions', async () => {
   const A = await import('../src/input/inputActions.js');
   assert.ok(A.ACTION_BY_ID['ship.engines']);
@@ -189,26 +160,4 @@ test('wejście: akcja ship.engines na klawiszu 0 (bez pada), w kolejności keydo
   assert.equal(A.PAD_LAYOUT['ship.engines'], null);
   assert.ok(A.KEYDOWN_ORDER.includes('ship.engines'));
   assert.deepEqual(A.buildKeydownMap().get('Digit0'), ['ship.engines'], 'klawisz 0 tylko dla silników');
-});
-
-test('klej gry (index.html): ciąg × stan silników, blokady skoku i szarży z autozapłonem, holownik, kampania, HUD', () => {
-  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  assert.ok(/mainScale: engineThrustScale\(ship\)/.test(html), 'siły dysz gracza × stan silników');
-  assert.ok(/burnDef\.accel \* mainEngineFraction\(ship\) \* engineThrustScale\(ship\)/.test(html), 'szarża × stan silników');
-  assert.ok(/stepPlayerEngineIgnition\(dt\);/.test(html), 'krok automatu w physicsStep');
-  assert.ok(/if \(playerEnginesBlockDrive\('WARP'\)\) return;/.test(html), 'warp ręczny: autozapłon i blokada');
-  assert.ok(/playerEnginesBlockDrive\(def\.label\)/.test(html), 'szarża / zryw: autozapłon i blokada');
-  assert.ok(/autoIgnitePlayerEngines\('SKOK PO ROZRUCHU'\)/.test(html), 'TRAVEL TO czeka na rozruch');
-  assert.ok(/'ship\.engines': \{[\s\S]{0,120}togglePlayerEngines\(\)/.test(html), 'akcja klawisza 0');
-  assert.ok(/shutdownEngine\(ship\);[\s\S]{0,40}\} else \{\s*StoryGame\._block\.delete\('tug'\)/.test(html), 'na pokładzie holownika silniki gasną');
-  assert.ok(/engineHudLabel\(ship\)/.test(html), 'stan silników na sylwetce nad szyną broni');
-  assert.ok(/__explosions\.interiorLight = \(x, y\) => HallDust\.interiorLightAt\(x, y\)/.test(html), 'dym zapłonu w hali: światło wnętrza z pyłu hal');
-  const hd = readFileSync(new URL('../src/3d/gasField/hallDust.js', import.meta.url), 'utf8');
-  assert.ok(/interiorLightAt\(x, y\) \{[\s\S]{0,700}hallDomainDistance\(dom, hx, hz\) > 0\) return 0;/.test(hd), 'światło wnętrza tylko w domenie aktywnej hali');
-  const story = readFileSync(new URL('../src/game/story/storyGame.js', import.meta.url), 'utf8');
-  assert.ok(/setEngineState\(this\.deps\.ship\?\.\(\), ENGINE_OFF\)/.test(story), 'Atlas w doku z wyłączonymi silnikami');
-  // 2026-10-14 (prośba użytkownika): ODDOKUJ nie odpala silników — dym dopiero po pierwszym W (autozapłon gry)
-  const undock = story.match(/_stepUndock\(dt\) \{[\s\S]*?\n {2}\},/)?.[0] || '';
-  assert.ok(undock.length > 0 && !/igniteEngine\(/.test(undock), 'odcumowanie bez zapłonu silników');
-  assert.ok(/autoIgnitePlayerEngines\(\);/.test(html), 'zapłon po ODDOKUJ: autozapłon przy ciągu gracza');
 });

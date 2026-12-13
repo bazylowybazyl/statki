@@ -1,16 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 
-// Katalog akcji i układy (src/input/inputActions.js) oraz klej w index.html (blok „WEJŚCIE / PAD”, GameActions) —
-// docs/PLAN-pad.md § 4, etap 1.
+// Katalog akcji i układy (src/input/inputActions.js) — docs/PLAN-pad.md § 4, etap 1.
 const {
   INPUT_ACTIONS, ACTION_BY_ID, KEYBOARD_LAYOUT, MOUSE_LAYOUT, PAD_LAYOUT, PAD_LAYOUT_P2, KEYDOWN_ORDER, KEY_AXES,
   buildKeydownMap, keyLabel, padButtonLabel, padBindingLabel, actionLabels, padBindings
 } = await import('../src/input/inputActions.js');
 const { PB, PAD_FAMILY } = await import('../src/input/padDevice.js');
 
-const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const FAMILIES = [PAD_FAMILY.XBOX, PAD_FAMILY.PLAYSTATION, PAD_FAMILY.NINTENDO, PAD_FAMILY.GENERIC];
 
 test('katalog: każda akcja ma id, nazwę, rodzaj i konteksty; układy znają każdą akcję', () => {
@@ -132,32 +129,4 @@ test('kolejność głównego keydown = dawny łańcuch (tryby wydobycia i torped
   assert.deepEqual(map.get('ShiftLeft'), ['fly.boost']);
   assert.equal(map.get('Escape'), undefined, 'Esc ma własny słuchacz (ui.menu)');
   assert.deepEqual(KEY_AXES['fly.thrust'], ['fly.back', 'fly.forward']);
-});
-
-test('index.html: każda akcja keydown i pada ma wpis w GameActions', () => {
-  const start = html.indexOf('const GameActions = new Map(Object.entries({');
-  assert.ok(start > 0, 'rejestr GameActions');
-  const end = html.indexOf('window.GameActions = GameActions;', start);
-  const block = html.slice(start, end);
-  const used = new Set([...KEYDOWN_ORDER, 'ui.menu', 'story.confirm', 'story.action', 'story.skip', 'station.close', 'nav.warp', 'ui.cic']);
-  for (const id of used) assert.ok(block.includes(`'${id}': {`), `GameActions bez '${id}'`);
-});
-
-test('index.html: urządzenia czytane w jednym miejscu, logika gry bez keys[...] (warstwa wejścia)', () => {
-  const reads = html.match(/navigator\.getGamepads\s*\(/g) || [];
-  assert.equal(reads.length, 1, 'jeden odczyt pada (createInput → pumpInput)');
-  assert.match(html, /const Input = createInput\(\{ read: \(\) => \(navigator\.getGamepads \? navigator\.getGamepads\(\) : null\) \}\);/);
-  assert.doesNotMatch(html, /\bkeys\[['"]/, 'odczyty keys[...] w logice gry — przez Input.keyHeld / axis / manualFlight');
-  assert.doesNotMatch(html, /function applyGamepad\(|function menuGamepadLoop\(|function getP1GamepadForwardInput\(|function isGamepadActiveForP1\(|function controllerSelectLoop\(|function shipSelectGamepadLoop\(/);
-  assert.doesNotMatch(html, /triggerRailVolley/, 'martwa salwa pada (B11)');
-  // pętla gry: pumpInput przed gałęzią pauzy (strażnik znacznika rAF w Input.update)
-  const loop = html.slice(html.indexOf('function loop(now) {'), html.indexOf('if (PAUSED || StoryGame.worldFrozen) {', html.indexOf('function loop(now) {')));
-  assert.match(loop, /pumpInput\(now\);/);
-  // limit klatek (2026-10-29): wejście raz na RYSOWANĄ klatkę — po limicie; pętla wejścia kończy się z pierwszą klatką gry
-  assert.ok(loop.indexOf('if (!frameLimitTick(now)) return;') < loop.indexOf('pumpInput(now);'), 'pumpInput po limicie klatek');
-  assert.match(loop, /gameLoopLive = true;/);
-  assert.match(html, /function inputFrameLoop\(now\) \{\n\s+if \(gameLoopLive\) return;\n\s+pumpInput\(now\);\n\s+requestAnimationFrame\(inputFrameLoop\);/);
-  // utrata fokusu (B12)
-  assert.match(html, /window\.addEventListener\('blur', releaseAllInput\);/);
-  assert.match(html, /visibilitychange', \(\) => \{ if \(document\.hidden\) releaseAllInput\(\); \}\);/);
 });

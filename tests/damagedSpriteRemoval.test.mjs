@@ -3,7 +3,6 @@ import { existsSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 
 const runtimeFiles = [
-  'index.html',
   'src/3d/hexShips3D.js',
   'src/ui/devTools.js'
 ];

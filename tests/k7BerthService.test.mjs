@@ -282,30 +282,6 @@ test('lampki stanowisk: postój — zarezerwowane, obsługa — zajęte, spoczyn
   assert.deepEqual([c3.occupied, c3.reserved], [null, null]);
 });
 
-test('klej: czysty moduł, krok w świecie ringów gry (HaloRingWorld.frame) przed obrazem ringów, czas gry z index.html, właściciel w fabule', () => {
-  const mod = strip(readFileSync(new URL('../src/game/k7BerthService.js', import.meta.url), 'utf8'));
-  for (const bad of ['window', 'document', "from 'three'", 'Core3D', 'Math.random', 'performance.now']) assert.ok(!mod.includes(bad), `bez ${bad}`);
-  const step = mod.slice(mod.indexOf('export function stepK7BerthService'), mod.indexOf('export function syncK7BerthLamps'));
-  assert.ok(!/new |\[\]|=\s*\{/.test(step), 'krok bez alokacji');
-  // RW-27: automat i lampki po stronie gry (bez bramki widoczności ringu), obraz tylko przenosi lampki
-  const world = strip(readFileSync(new URL('../src/game/haloRingWorld.js', import.meta.url), 'utf8'));
-  const fr = world.slice(world.indexOf('  frame({'), world.indexOf('  _updateSun(e, sun)'));
-  assert.ok(fr.indexOf('stepK7BerthService(') > 0 && fr.indexOf('stepK7BerthService(') < fr.indexOf('syncK7BerthLamps('), 'automat przed lampkami');
-  assert.doesNotMatch(fr, /visible|ring\b/, 'bez bramki widoczności');
-  const game = strip(readFileSync(new URL('../src/3d/haloRing/haloRingGame.js', import.meta.url), 'utf8'));
-  assert.ok(!game.includes('stepK7BerthService(') && !game.includes('syncK7BerthLamps('), 'obraz nie krokuje automatu');
-  const pv = game.slice(game.indexOf('_portVisuals(e, dt, ship'), game.indexOf('_hullInHall(hull, inv)'));
-  assert.ok(pv.indexOf('this._syncBerthLamps(') > 0 && pv.indexOf('this._syncBerthLamps(') < pv.indexOf('hall.update('), 'lampki przed rysowaniem hal');
-  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  // czas gry dla automatu, czas klatki dla poziomu reflektorów podejścia
-  assert.match(html, /haloWorld\.frame\(\{ nowMs: performance\.now\(\), gameDt: \(PAUSED \|\| StoryGame\.worldFrozen\) \? 0 : frameDt, frameDt, ship, sun: SUN \}\);/);
-  assert.ok(html.indexOf('haloWorld.frame({') < html.indexOf('haloRings.update(frameDt, cam, {'), 'świat przed obrazem');
-  assert.ok(html.indexOf('haloRings.update(frameDt, cam, {') < html.indexOf('packHallDustFrame(HallDust.input'), 'przed wejściem pyłu hal');
-  const story = strip(readFileSync(new URL('../src/game/story/storyGame.js', import.meta.url), 'utf8'));
-  assert.ok(/target\.owner = K7_POSE_OWNER\.story/.test(story), 'fabuła oznacza swoją pozę');
-  assert.ok(/_releaseHallPose\(\)/.test(story.slice(story.indexOf('_reset(reason)'))), 'reset oddaje pozę');
-});
-
 // ── Dociąganie zamkami pola (prośba użytkownika 2026-12-04: krótszy okręt „też ma się dosuwać do słupków paliwowych”)
 
 const BELLATOR = { w: 624, h: 200 };
@@ -443,16 +419,4 @@ test('dociąganie: ręczne sterowanie zrywa (awaryjne odpięcie, statek leci dal
   const s5 = shipAtHub(w5, BELLATOR, k7BerthShift(BELLATOR.w) + 220, 0, 0);
   runTow(w5, s5, 9);
   assert.equal(stateOf(w5).state, 'idle');
-});
-
-test('dociąganie — klej: krok fizyki gracza po zamku fabuły, ręczne sterowanie z gry, bez alokacji; fabuła stawia okręt tam samo', () => {
-  const mod = strip(readFileSync(new URL('../src/game/k7BerthService.js', import.meta.url), 'utf8'));
-  const tow = mod.slice(mod.indexOf('export function applyK7BerthTow'), mod.indexOf('export function syncK7BerthLamps'));
-  assert.ok(tow.length > 200 && !/new |\[\]|=\s*\{/.test(tow), 'dociąganie bez alokacji');
-  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  const lock = html.indexOf('StoryGame.applyPlayerLock(ship, dt);');
-  const tw = html.indexOf('haloWorld.applyBerthTow(ship, dt, playerHasManualInput());');
-  assert.ok(lock > 0 && tw > lock && tw < html.indexOf('SimClock.advance(dt);', lock), 'po zamku fabuły, w kroku fizyki');
-  const story = strip(readFileSync(new URL('../src/game/story/storyGame.js', import.meta.url), 'utf8'));
-  assert.match(story, /const shift = k7BerthShift\(this\.deps\.ship\?\.\(\)\?\.w\);/, 'fabuła — to samo miejsce');
 });

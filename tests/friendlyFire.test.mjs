@@ -53,14 +53,6 @@ test('laser PD myśliwca przechodzi przez swoich, nie przez wroga', () => {
   assert.equal(beamPassesAlly(ally, player, player), false);   // wiązka okrętu — jak dotąd
 });
 
-test('index.html: IFF w pętli pocisków i wiązce, myśliwce gracza poza frakcjami', () => {
-  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
-  assert.match(html, /if \(b\.source && b\.source === realNpc\) continue;\n[^\n]*\n\s*if \(projectilePassesAlly\(b, npc\)\) continue;/);
-  assert.match(html, /if \(beamPassesAlly\(shooter, pt, playerShip\)\) continue;/);
-  assert.match(html, /function resolveEntityFaction\(entity\) \{\n\s*if \(!entity\) return null;[\s\S]{0,600}if \(entity\.playerOwned\) return null;/);
-  assert.match(html, /function spawnFighterFromTube\([\s\S]{0,400}f\.playerOwned = true;/);
-});
-
 test('rakieta 3D myśliwca (strona zapamiętana przy wyrzucie) nie rani swojej strony, rani wroga', () => {
   const side = fighterSideOf(ownFighter, player);
   assert.equal(side, 1);

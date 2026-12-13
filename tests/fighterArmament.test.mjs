@@ -1,7 +1,6 @@
 // Przebudowa uzbrojenia myśliwców (2026-12-03, prośba użytkownika: „myśliwce korzystają z ciws tego samego co statki;
 // powinny mieć własne bronie i rakiety”; „strzelanie — są poziome linie”). Rakiety maszyn (Żądło, Grom) — pociski
-// `bullets` z rozgrywką 3D: naprowadzanie w 3D (steerMissile3D), prawdziwa pętla pocisków gry (maszyna — kula 3D,
-// okręt — pas kadłuba), ramka obrazu (korpus w partii myśliwców w miejscu obrazu pocisku), blok migawki, partia rakiet;
+// `bullets` z rozgrywką 3D: naprowadzanie w 3D (steerMissile3D), ramka obrazu (korpus w partii myśliwców w miejscu obrazu pocisku), blok migawki, partia rakiet;
 // pocisk działka i płomień rakiety w płaszczyźnie kadru (PSTYLE.DART / MISSILE) z progiem szerokości z odległości od oka
 // w kamerze perspektywy. Bez alokacji tam, gdzie pętla jest gorąca.
 // node --test tests/fighterArmament.test.mjs
@@ -23,11 +22,8 @@ import { GpuFx } from '../src/3d/weapons/gpuFx.js';
 import { LightGrid } from '../src/3d/fx/lightGrid.js';
 import { createTile2DTexture } from '../src/3d/fx/noise.js';
 import { billboard3DView, billboard3DUniforms, setBillboard3DView } from '../src/3d/tsl/billboard3D.js';
-import { readIndexHtml } from './helpers/indexSource.mjs';
 import { untilSteady, allocatedBytes } from './helpers/alokacje.mjs';
 
-const { createBulletLoop, makeFighter, makeHull, plate, releaseAll, shot } = await import('./helpers/bulletLoopHarness.mjs');
-const html = readIndexHtml();
 const DEG = Math.PI / 180;
 
 function missile({ x = 0, y = 0, z = 300, vx = 3000, vy = 0, vz = 0, ivx = 0, ivy = 0, ivz = 0, turnRate = 1200, life = 2 } = {}) {
@@ -66,44 +62,6 @@ test('missileShipAimZ: w pasie — bez zmian, nad / pod — przycięta do pasu z
   assert.equal(missileShipAimZ(10, -70, 70), 10);
   assert.ok(Math.abs(missileShipAimZ(300, -70, 70) - (70 - 140 * inset)) < 1e-12);
   assert.ok(Math.abs(missileShipAimZ(-400, -70, 70) - (-70 + 140 * inset)) < 1e-12);
-});
-
-test('rakieta maszyny w PRAWDZIWEJ pętli pocisków: trafia maszynę na innej wysokości (kula 3D), przy 60 i 120 Hz', () => {
-  for (const hz of [60, 120]) {
-    const loop = createBulletLoop(html);
-    const g = loop.game;
-    const target = makeFighter(1500, 400, -150, { __name: 'cel', vx: -200, vy: 300, vz: 60 });
-    g.npcs = [target];
-    const b = shot({ x: 0, y: 0, vx: 3000, vy: 0, z: 300, vz: 0, z3: true, type: 'rocket', damage: 280, r: 8, owner: 'player', life: 2 });
-    b.target = target; b.turnRate = MASTER_WEAPONS.fighter_missile.turnRate * DEG; b.homingDelay = 0;
-    g.bullets.push(b);
-    let hit = false;
-    for (let k = 0; k < hz * 2 && !hit; k++) {
-      target.x += target.vx / hz; target.y += target.vy / hz; target.z += target.vz / hz;
-      g.SimClock.sim = (g.SimClock.sim || 0) + 1 / hz;
-      loop.step(1 / hz);
-      hit = loop.events.some((e) => e.type === 'dmg' && e.entity === 'cel');
-    }
-    assert.ok(hit, `${hz} Hz: rakieta trafiła maszynę (z ${target.z.toFixed(0)}, rakieta z ${b.z.toFixed(0)})`);
-  }
-});
-
-test('rakieta maszyny na okręt: z wysokości 300 schodzi w pas kadłuba i trafia (bez celu — leci prosto nad pasem)', () => {
-  const loop = createBulletLoop(html);
-  const g = loop.game;
-  const hull = makeHull(plate(240, 120), 2200, 0, { __name: 'kadlub' });
-  g.npcs = [hull];
-  const b = shot({ x: 0, y: 0, vx: 3200, vy: 0, z: 300, z3: true, type: 'rocket', damage: 700, r: 9, owner: 'player', life: 1.2, serial: 2 });
-  b.target = hull; b.turnRate = MASTER_WEAPONS.fighter_rocket.turnRate * DEG;
-  g.bullets.push(b);
-  const free = shot({ x: 0, y: 40, vx: 3200, vy: 0, z: 300, z3: true, type: 'rocket', damage: 700, r: 9, owner: 'player', life: 1.2, serial: 3 });
-  g.bullets.push(free);
-  try {
-    for (let k = 0; k < 70; k++) { g.SimClock.sim = (g.SimClock.sim || 0) + 1 / 60; loop.step(1 / 60); }
-    const dmg = loop.events.filter((e) => e.type === 'dmg' && e.entity === 'kadlub');
-    assert.equal(dmg.length, 1, `jedno trafienie (kierowana), niekierowana mija pas górą: ${JSON.stringify(loop.events.map((e) => e.type))}`);
-    assert.ok(Math.abs(free.z - 300) < 1e-9, 'niekierowana bez zmiany wysokości');
-  } finally { releaseAll([hull]); }
 });
 
 test('naprowadzanie 3D bez alokacji', async () => {

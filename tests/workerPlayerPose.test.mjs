@@ -54,10 +54,6 @@ test('worker: HEAD.LEAD_* strony → RenderWorld.cameraLead (fregata zwiadu prow
   assert.match(src, /const tf = h\[H\.T_FRAME\];\s*st\.players\.frameClock = tf === tf \? tf : null;/);
   assert.match(read('src/3d/planet3d.assets.js'), /RenderWorld\.frameClock\)/);
   assert.match(read('src/render/snapshotPack.js'), /const cl = f\.cameraLead;/);
-  // strona: obiekt z getterami nad stanem kamery fregaty i pole klatki migawki
-  const html = read('index.html');
-  assert.match(html, /window\.__cameraLead = \{/);
-  assert.match(html, /f\.cameraLead = window\.__cameraLead;/);
   const { RenderWorld, createMirrorPlayersSource } = await import('../src/render/renderWorld.js');
   const s = createMirrorPlayersSource();
   Object.defineProperty(s, 'cameraLead', { value: null, writable: true, enumerable: true });

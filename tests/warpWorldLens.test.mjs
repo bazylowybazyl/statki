@@ -355,7 +355,7 @@ test('stan klatki: reset wyłącza soczewkę', () => {
   assert.equal(WARP_WORLD_LENS.target, null);
 });
 
-test('wpięcie: sterownik warpa pisze stan, planety rozstawia soczewka, gra planuje skok i zwalnia przy ciałach', () => {
+test('wpięcie: sterownik warpa pisze stan, planety rozstawia soczewka', () => {
   const nurt = read('src/3d/warp/warpNurt.js');
   assert.match(nurt, /this\._commitWorldLens\(o, t, dt, camX, camY, zoom, view, hasPlayer\);/);
   assert.match(nurt, /if \(!this\.initialized \|\| !this\.enabled\) \{ resetWarpWorldLens\(\); return; \}/);
@@ -392,11 +392,6 @@ test('wpięcie: sterownik warpa pisze stan, planety rozstawia soczewka, gra plan
   assert.match(planets, /_lensRestore\(\) \{[\s\S]*?this\.mesh\.castShadow = true;/);
   // Rulon gnie siatki sam; soczewka tylko powiększa ciało w lejku i sprawdza kadr po rulonie.
   assert.match(planets, /size \*= rulonBoostCpu\(vx, vy\);[\s\S]*rulonForwardCpu\(vx, vy, _lensRul\);/);
-  const html = read('index.html');
-  assert.match(html, /planPlayerWarp\(dirX, dirY\);/);
-  // strefa × przelot z podłogą (BRIEF-studnie pkt 4) — warpDrive.js: warpSpeedFactor, ta sama funkcja co plan prędkości
-  assert.match(html, /warp\.flybyFactor = playerWarpFlybyFactor\(\);\s*const maxWarpSpeed = \(warp\.cruise \|\| warp\.speed\) \* warpSpeedFactor\(zoneWarpMul, warp\.flybyFactor\);/);
-  assert.match(html, /o\.lensAllowed = !splitScreenMode && !View3D\.active;/);
   // Cel: ustawienie tarczy przy przylocie zamrożone, po skoku własna orientacja planety (bez obrotu przy końcu soczewki).
   assert.match(planets, /if \(!\(L\.exitAge >= 0\) \|\| !this\._lensWasTarget\) \{/);
   assert.match(planets, /_lensRestore\(\) \{[\s\S]*?this\._lensFace\.copy\(this\._lensFaceNow\);[\s\S]*?this\._orient\(null, this\._lensFace\);/);

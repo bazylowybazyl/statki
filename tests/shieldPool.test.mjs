@@ -145,34 +145,18 @@ test('twardość i pokazanie tarczy per slot (tryb TARCZE gracza, twardość Atl
   assert.match(src, /pool\.slotVec\(s, SLOT\.HARD\)\.set\(Math\.max\(0\.05, SHIELD_TUNING\.threshold\) \* rec\.hard/);
   assert.match(src, /rec\.hard = Number\(sh\.hardness\) > 0/);
   assert.match(src, /const showOn = !!sh\.show/);
-  const html = read('index.html');
-  assert.match(html, /ship\.shield\.hardness = \(Number\(ship\.shield\.baseHardness\) \|\| 1\) \* tune\.shieldHardness;/);
-  assert.match(html, /ship\.shield\.show = !!tune\.shieldShow;/);
   assert.match(read('src/data/playerHullCatalog.js'), /hardness: 2\.5/);
 });
 
-test('klej gry: stare tarcze usunięte, krok efektów i rozgrzewka', () => {
+test('shield3D: stare tarcze usunięte, krok efektów i rozgrzewka', () => {
   const src = read('src/3d/shield3D.js');
   assert.doesNotMatch(src, /from '\.\/(shieldImpactFx|shield3D\.tsl)\.js'/);
   assert.match(src, /Core3D\.addFxStep\(\{\s*name: 'tarcze'/);
   assert.match(src, /Core3D\.prewarmPass\(p\.tileMesh, 7\)/);
   assert.match(src, /Core3D\.setDistortLayerActive\(true\)/);
-  const html = read('index.html');
-  assert.doesNotMatch(html, /ShieldImpactFX|SHIELD_IMPACT_PRESETS/);
-  assert.match(html, /window\.ShieldTuning = SHIELD_TUNING/);
 });
 
-test('przebicie: pocisk przez dziurę omija tarczę do końca lotu i trafia pancerz z pominięciem tarczy', () => {
-  const html = read('index.html');
-  // Pocisk wewnątrz pola (po przebiciu) — test okręgu dawałby t = 0 i tarcza łapałaby go od środka.
-  assert.match(html, /if \(b\.shieldPassed === realNpc\) candidateBreach = true;/);
-  assert.match(html, /isShieldBreachedAt\(realNpc, segX0 \+ \(b\.x - segX0\) \* shieldT, segY0 \+ \(b\.y - segY0\) \* shieldT\)/);
-  // Ani blokada tarczy (failsafe kadłuba pod tarczą), ani brak gałęzi kadłuba.
-  assert.match(html, /if \(shieldActive && \(didHitShield \|\| \(hexHit && !hitBreach\)\)\) \{/);
-  assert.match(html, /\} else if \(\(!shieldActive \|\| hitBreach\) && hexHit\) \{/);
-  assert.match(html, /applyDamageToNPC\(hitNPC, npcDamage \* entryK\.hp, b\.type, hitBreach \? SHIELD_BREACH_DAMAGE_OPTS : undefined[,)]/);
-  // Wiązki i rakiety: ta sama dziura.
-  assert.match(html, /out\.breach = hitBreach;/);
+test('przebicie: rakieta przechodzi przez dziurę w tarczy (isShieldBreachedAt)', () => {
   const rockets = read('src/game/rockets/rocketSim.js');
   assert.match(rockets, /window\.isShieldBreachedAt\(target, r\.position\.x, r\.position\.z\)/);
 });

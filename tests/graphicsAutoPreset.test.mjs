@@ -120,7 +120,7 @@ test('pierwsze uruchomienie = brak sc_gfx i dawnych kluczy opcji', () => {
   assert.equal(G.hasSavedGfx(null), false);
 });
 
-test('klej: hak adaptera przed urządzeniem, MSAA presetu do celów sceny, informacja w opcjach', () => {
+test('Core3D: hak adaptera przed urządzeniem, MSAA presetu do celów sceny', () => {
   const core = src('src/3d/core3d.js');
   const hook = core.indexOf('this.onAdapter?.(adapter)');
   const lock = core.indexOf('this._msaaLocked = true;');
@@ -128,9 +128,4 @@ test('klej: hak adaptera przed urządzeniem, MSAA presetu do celów sceny, infor
   assert.ok(hook > 0 && hook < lock && lock < dev, 'onAdapter, potem blokada próbek, potem urządzenie');
   assert.match(core, /if \(msaa !== undefined && !this\._msaaLocked\) \{/);
   assert.match(core, /if \(this\.isInitialized\) this\.setMsaaEnabled\(this\.msaaBoot > 0, 4\);/);
-  const html = src('index.html');
-  assert.match(html, /Core3D\.onAdapter = \(adapter\) => \{/);
-  assert.match(html, /!urlPreset && autoMode !== 'off' && \(autoMode === 'force' \|\| !hasSavedGfx\(localStorage\)\)/);
-  assert.ok(html.includes('data-gfx-auto hidden'), 'informacja „dobrane automatycznie” w opcjach');
-  assert.ok(html.includes("'sc_gfx', 'sc_gfx_auto'"), 'reset zapisu zna klucz doboru');
 });

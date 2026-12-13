@@ -1,7 +1,7 @@
 // Wezwania i POWRÓT skrzydła wsparcia tunelem warpa „Nurt” (src/game/supportWarp.js): kurs od Ziemi,
 // kolejka wezwań (spawn w klatce wyrzutu), automat powrotu (obrót → ładowanie → szczelina →
 // usunięcie), sterownik efektu w Node (Core3D zaślepiony, jak w warpNurt.test.mjs) i spięcie
-// z kokpitem / index.html.
+// z kokpitem.
 // node --test tests/supportWarp.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -372,26 +372,4 @@ test('kokpit: rozkazy skrzydła ESKORTA / ATAK / POWRÓT (bez STÓJ); wezwanie p
   assert.match(ui, /window\.CockpitSupport\?\.returnToEarth\?\.\(\)/);
   assert.match(ui, /window\.callInSupport\?\.\(key,/);
   assert.doesNotMatch(ui, /window\.spawnCallInShip\?\.\(/, 'kokpit nie spawnuje z pominięciem tunelu');
-});
-
-test('gra: callInSupport, POWRÓT w API kokpitu, krok przed render(), wracający poza skrzydłem', () => {
-  const html = read('index.html');
-  assert.match(html, /import \{ createSupportWarpCallIns, createSupportReturn, supportWarpCourse \} from "\.\/src\/game\/supportWarp\.js";/);
-  assert.match(html, /window\.callInSupport = callInSupport;/);
-  assert.match(html, /returnToEarth: \(\) => returnSupportWingToEarth\(\)/);
-  // Krok wezwań i rejestru ruchu warpa w czasie gry (RW-28: 0 w pauzie i przy zamrożonym świecie fabuły), przed render().
-  assert.match(html, /stepSupportWarp\(\(PAUSED \|\| StoryGame\.worldFrozen\) \? 0 : frame\);\n\s*render\(alpha, frame\);/);
-  assert.match(html, /warpTraffic\.step\(dt\);/);
-  assert.match(html, /const earth = planets\.find\(p => p\?\.id === 'earth'\);/);
-  // Piraci — z losowego pola pasa asteroid, reszta — z Ziemi.
-  assert.match(html, /const home = hull\.pirate \? pickPirateCallInOrigin\(\) : getSupportWarpHome\(\);/);
-  assert.match(html, /field\.sampleMacro\(x, y\)\.cluster > PIRATE_CALL_IN_FIELD_MIN/);
-  assert.match(html, /SupportWing\.units = SupportWing\.units\.filter\(data => data\?\.npc && !data\.npc\.dead && !data\.npc\.__warpReturn\);/);
-  // Okręt w tunelu znika bez wraku: bez createWreckage / wybuchu w dematerializacji.
-  const start = html.indexOf('function dematerializeSupportUnit(npc)');
-  assert.ok(start > 0);
-  const body = html.slice(start, html.indexOf('\n    }\n', start));
-  assert.match(body, /npc\.dead = true;/);
-  assert.match(body, /releaseNpcHexBody\(npc\);/);
-  assert.doesNotMatch(body, /createWreckage|triggerReactorBlow3D|spawnExplosion|registerFactionKill/);
 });

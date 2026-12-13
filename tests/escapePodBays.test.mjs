@@ -3,7 +3,7 @@
 // rodu), impuls wyrzutu obraca się z kadłubem; ramka obrazu niesie zatoki (flaga BAY, wiek = −czas do wyrzutu), obraz
 // rysuje samą lampę zatoki z miganiem przyspieszającym do wyrzutu, radar zatok nie pokazuje.
 // Gra: src/game/escapePods.js (bindEscapePodBays, env.bayPose), src/game/hullBodies.js (bindCell / boundCell /
-// rebindCell), index.html (blok „KAPSUŁY RATUNKOWE”); obraz src/3d/escapePods/escapePods3D.js (podBayBlink).
+// rebindCell); obraz src/3d/escapePods/escapePods3D.js (podBayBlink).
 // W grze: node scripts/webgpu/zatoki-reflektory-gra.mjs
 // node --test tests/escapePodBays.test.mjs
 import test from 'node:test';
@@ -277,12 +277,6 @@ test('krok zatok bez alokacji (pozy z kadłuba co krok)', async () => {
   assert.ok(best < 4096, `krok alokuje ${best} B / 2000 kroków`);
 });
 
-test('wpięcie w grze: wiązanie przy wyrzucie z kadłuba na belkach, poza zatoki z HullBodies (z odłamami z listy wraków), ramka w pozie renderu po renderPoses', () => {
-  const src = readFileSync(new URL('../index.html', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
-  assert.match(src, /bindEscapePodBays\(escapePods, uid0, \(bx, by\) => HullBodies\.bindCell\(e, bx, by, Infinity, \{\}\), _podEnv\)/);
-  assert.match(src, /HullBodies\.boundCell\(bind, c\) && !\(HullBodies\.rebindCell\(bind, wrecks\) && HullBodies\.boundCell\(bind, c\)\)/);
-  assert.match(src, /bayPose: \(bind, out\) => podBayPose\(bind, out\)/);
-  assert.match(src, /_podVisible, _lensDotsActive \? _podLensHidden : null, podBayRenderAt\)/);
-  assert.ok(src.indexOf('renderPoses.frame(renderEntities') < src.indexOf('      escapePodRenderFrame(alpha);'), 'ramka kapsuł po pozach renderu');
+test('zatoka miga przed wyrzutem co najmniej sekundę (POD_TUNE.delayMin)', () => {
   assert.ok(POD_TUNE.delayMin >= 1, 'zatoka miga co najmniej sekundę');
 });

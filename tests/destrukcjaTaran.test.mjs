@@ -8,18 +8,13 @@ import { fileURLToPath } from 'node:url';
 import { createPirateBaseLayout } from '../src/3d/portBuildings/pirateBaseLayout.js';
 
 const script = fileURLToPath(new URL('../scripts/destrukcja-taran-sym.mjs', import.meta.url));
-const out = execFileSync(process.execPath, [script, '--tryb', 'czolo,musniecie,wycof,statek,szyja', '--v', '1500,3000', '--dt', '60,120'],
+const out = execFileSync(process.execPath, [script, '--tryb', 'czolo,musniecie,wycof,statek', '--v', '1500,3000', '--dt', '60,120'],
   { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 << 20 });
 const rows = out.split('\n').filter((l) => l.startsWith('{')).map((l) => JSON.parse(l));
-// szyja przy ciągu W+Shift (150 j/s² do 1500) — ma nie dojechać do szyi
-const outW = execFileSync(process.execPath, [script, '--tryb', 'szyja', '--v', '1500', '--ciag', '150', '--dt', '60,120'],
-  { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 << 20 });
-const rowsW = outW.split('\n').filter((l) => l.startsWith('{')).map((l) => JSON.parse(l));
 const czolo = (hz, v) => rows.find((r) => r.hz === hz && r.v === v && r.drum && r.atlas?.penEnd !== undefined && !r.tryb);
 const musn = (hz, v) => rows.find((r) => r.hz === hz && r.v === v && r.atlas?.vxEnd !== undefined);
 const wycof = (hz) => rows.find((r) => r.hz === hz && r.reverseFrom !== undefined);
 const statek = (hz, kind, v) => rows.find((r) => r.hz === hz && r.kind === kind && r.v === v);
-const szyja = (hz, v) => rows.find((r) => r.hz === hz && r.v === v && r.phase);
 
 // Od 2026-11-11 habitat to miasto: tor czołowy (oś x habitatu, ćwiartka S) trafia wieżowiec zewnętrznego pierścienia, a za nim
 // wewnętrzny. RING_FACE — głębokość lica wewnętrznego wieżowca od lica zewnętrznego (dawniej pierścień bębna za ścianą: 470).
@@ -73,33 +68,5 @@ test('Atlas mijający niszczyciel z zakładem 20 j. nie porywa go z własną pr�
     assert.ok(s, `wiersz ${hz} Hz`);
     assert.ok(Math.hypot(s.destroyer.vx, s.destroyer.vy) < 300, `${hz} Hz: niszczyciel ${s.destroyer.vx}, ${s.destroyer.vy}`);
     assert.ok(s.atlas.vx > 1400, `${hz} Hz: Atlas ${s.atlas.vx}`);
-  }
-});
-
-// Silnik 3D (2026-10-15, prośba użytkownika: „ma się przechylić powoli / średnio wolno jak wieża i uderzyć BOKIEM,
-// a bok wieży ma się rozwalić, płaszczyć jak w Teardown”): wieża (H-T) to bryła 3D na przegubie w nasadzie.
-// Od 2026-11-11 (miasto): szarża liczy się z masą taranu z gry (skrypt: --taranMasa, domyślnie 2 = BASE_INTEGRITY_TUNE.chargeRamMass)
-// — bez niej Atlas klinuje się między wieżowcami wewnętrznego pierścienia i nie dochodzi do podstawy wieży. Wieża kładzie się
-// na wieżowcach (dachy ich ciał ~200 j. nad płaszczyzną), więc uderza przy mniejszym przechyle niż o koronę bębna i gniecie się mniej.
-test('wieża habitatu: szarża od prawej zrywa ją, wieża 3D przewraca się powoli w prawo, kładzie się bokiem na wieżowcach; W+Shift — nie', () => {
-  for (const hz of [60, 120]) {
-    const s = szyja(hz, 3000);
-    assert.ok(s, `wiersz ${hz} Hz`);
-    assert.equal(s.phase, 'landed', `${hz} Hz: wieża osiadła`);
-    assert.ok(s.frozen > 0, `${hz} Hz: wieża zamarzła w spoczynku`);
-    // taran leci w −x (od prawej do lewej) → podcięta wieża przewraca się w +x
-    assert.ok(s.fall.x > 0.9, `${hz} Hz: kierunek upadku ${s.fall.x}, ${s.fall.y}`);
-    // powoli / średnio wolno: pierwsze uderzenie kilka sekund po zerwaniu
-    assert.ok(s.impactT > 3 && s.impactT < 9, `${hz} Hz: uderzenie ${s.impactT} s po zerwaniu`);
-    // bokiem: przy pierwszym uderzeniu wieża mocno przechylona (nie spada pionowo w dół)
-    assert.ok(s.tiltAtImpactDeg >= 40, `${hz} Hz: przechył przy uderzeniu ${s.tiltAtImpactDeg}°`);
-    assert.ok(s.impact.x > 300, `${hz} Hz: miejsce uderzenia ${s.impact.x}`);
-    // bok się gniecie (zgniot lokalny — reszta wieży sztywna: tłumienie brył, HULL_BODY_CONFIG.solidNodeDamping), wieża
-    // nie rozsypuje się w pył i leży po stronie upadku
-    assert.ok(s.tower.disp1 >= 0.01 * s.tower.nodes0, `${hz} Hz: zgnieciona wieża ${s.tower.disp1} / ${s.tower.nodes0}`);
-    assert.ok(s.tower.live >= 0.8 * s.tower.nodes0, `${hz} Hz: żywe węzły wieży ${s.tower.live} / ${s.tower.nodes0}`);
-    assert.ok(s.tower.end.x > 300 && Math.abs(s.tower.end.y) < s.tower.end.x, `${hz} Hz: spoczynek ${s.tower.end.x}, ${s.tower.end.y}`);
-    const w = rowsW.find((r) => r.hz === hz && r.phase);
-    assert.ok(w && w.phase === 'attached', `${hz} Hz: W+Shift (1500 j/s) nie zrywa szyi`);
   }
 });

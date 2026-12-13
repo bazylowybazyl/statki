@@ -2,7 +2,6 @@
 // gry (storyBaseFrameState) w polach, które czyta updatePirateBase3D, przez rotację stron i zmianę liczby stanowisk.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { SnapshotPacker, createSnapshotFrame } from '../src/render/snapshotPack.js';
 import { applyPirateBaseBlock, createPirateBaseBlock, createPirateBaseMirror } from '../src/render/blocks/pirateBaseBlock.js';
 
@@ -45,11 +44,4 @@ test('blok bazy piratów: stan renderu = stan gry (flagi, zasilanie, stanowiska,
   applyPirateBaseBlock(packer.view.blocks.pirateBase, mirror);
   packer.finish(frame);
   assert.equal(mirror.present, false, 'bez stanu');
-});
-
-test('blok bazy piratów: wpięcie w grze (stan klatki i dt w fazie begin)', () => {
-  const src = readFileSync(new URL('../index.html', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
-  assert.match(src, /renderSnapshot\.addBlock\(createPirateBaseBlock\(\)\);/);
-  assert.match(src, /f\.pirateBase = storyBaseFrameState\(\);\n\s+f\.pirateBaseDt = \(PAUSED \|\| StoryGame\.worldFrozen\) \? 0 : frameDt;/);
-  assert.match(src, /updatePirateBase3D\(\(PAUSED \|\| StoryGame\.worldFrozen\) \? 0 : frameDt, storyBaseFrameState\(\)\);/);
 });

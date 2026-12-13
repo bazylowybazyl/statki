@@ -1,6 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 
 // Kursor = centralne miejsce informacji (2026-11-11): koło ładowania warpa / rozruchu hipercruise'u na pierścieniu
 // celownika (src/ui/cursorChargeRing.js) i streszczenie stanu skoku pod celownikiem zamiast ramki u góry ekranu
@@ -167,14 +166,4 @@ test('HUD kursu warpa: bez ramki u góry ekranu (pasmo i groty przy statku zosta
   assert.deepEqual(ctx.log.text, [], 'bez napisów — stan skoku jest pod kursorem');
   assert.ok(ctx.log.arcs.some((a) => a.r === 90), 'pasmo ±5° przy statku');
   assert.deepEqual(ctx.log.nan, []);
-});
-
-test('klej gry: kursor dostaje koło ładowania i stan skoku, celownik zimny w warpie', () => {
-  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  const body = html.slice(html.indexOf('function _drawPlayerReticle('), html.indexOf('function _drawPlayerHitMarker('));
-  assert.equal((body.match(/_drawCursorDriveInfo\(cursor, scale/g) || []).length, 2, 'oba warianty celownika (zwykły, torpedy / kopalnia)');
-  assert.match(body, /opts\.cold = [^\n]*warp\.isBusy\(\)/);
-  const fn = html.slice(html.indexOf('function _drawCursorDriveInfo('), html.indexOf('function _drawReticle('));
-  assert.match(fn, /hypercruiseSpoolProgress\(hypercruise\)/);
-  assert.match(fn, /warp\.charge\) \|\| 0\) \/ warp\.chargeTime/);
 });

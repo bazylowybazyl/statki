@@ -4,13 +4,14 @@ paths:
   - "src/game/zone/**"
   - "src/ui/zone/**"
   - "tests/zone*.test.mjs"
-  - "scripts/webgpu/podroz-gra.mjs"
   - "src/data/fleetHulls.js"
   - "src/render/zoneScreen.js"
   - "src/data/zone/**"
 ---
 
 # Strefa międzygwiezdna w grze: tryby strony, przejścia, zapis, bitwa, obraz w Core3D
+
+> STAN 2026-12-13: opis wpięcia w starą grę jest historyczny (tag `checkpoint-stara-gra-2026-12-13`); nowa gra — `docs/PLAN-nowa-gra-3d.md`.
 
 > Reguła obszaru. Claude Code wczytuje ją sam, gdy czytasz albo edytujesz plik pasujący do `paths`. Zasady przekrojowe i indeks reguł: `AGENTS.md`. Nową wiedzę o obszarze dopisuj tutaj: stan i zasady w czasie teraźniejszym, historię i wyniki pomiarów — do `docs/PLAN-mapa-gwiezdna.md`.
 

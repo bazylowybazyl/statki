@@ -1,12 +1,11 @@
 // Bomby lotnicze (src/game/fighterBombs.js, 2026-10-14): bomba spada na punkt kadłuba POD bombowcem
 // w chwili zrzutu, jedzie z celem w jego układzie (ruch i obrót) i po fallTime wybucha: tarcza / kadłub /
-// chybienie / cel zniknął. Rysunek: src/vfx/fighterBombSprite.js.
+// chybienie / cel zniknął.
 // node --test tests/fighterBombs.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { createFighterBombs, FIGHTER_BOMB_CAP } from '../src/game/fighterBombs.js';
-import { drawFighterBombs, bombScreenRadius, bombAlpha, BOMB_MIN_PX } from '../src/vfx/fighterBombSprite.js';
 import { MASTER_WEAPONS } from '../src/data/weapons.js';
 
 const DEF = MASTER_WEAPONS.fighter_bomb;
@@ -234,45 +233,4 @@ test('bomby wybuchają w kolejności zrzutu niezależnie od zwalniania wpisów',
   }
   for (let k = 0; k < 100; k++) B.step(1 / 60);
   assert.deepEqual(log.map((e) => e.dmg), [0, 1, 2, 3, 4, 5]);
-});
-
-test('rysunek: rozmiar na ekranie maleje ze spadaniem, minimum przy dalekim zoomie, blednięcie', () => {
-  assert.ok(bombScreenRadius(5, 1, 0) > bombScreenRadius(5, 1, 1), 'maleje');
-  close(bombScreenRadius(5, 1, 0), 5, 1e-9);
-  assert.ok(bombScreenRadius(5, 0.2, 0) >= BOMB_MIN_PX, 'czytelna przy 0,2');
-  assert.ok(bombScreenRadius(5, 0.2, 1) >= BOMB_MIN_PX * 0.75 - 1e-9);
-  assert.equal(bombAlpha(0), 1);
-  assert.ok(bombAlpha(1) > 0.3 && bombAlpha(1) < 0.6);
-});
-
-test('rysunek: drawFighterBombs na atrapie kanwy — bez NaN, rysuje każdą bombę, przywraca alfę', () => {
-  const calls = [];
-  const ctx = {
-    globalAlpha: 0.77, fillStyle: '', strokeStyle: '', lineWidth: 1,
-    beginPath() {}, closePath() {}, fill() { calls.push('fill'); }, stroke() {},
-    moveTo(...a) { for (const v of a) assert.ok(Number.isFinite(v)); },
-    lineTo(...a) { for (const v of a) assert.ok(Number.isFinite(v)); },
-    arc(...a) { for (const v of a.slice(0, 5)) assert.ok(Number.isFinite(v)); },
-    ellipse(...a) { for (const v of a.slice(0, 7)) assert.ok(Number.isFinite(v)); }
-  };
-  const { env } = makeWorld();
-  const B = createFighterBombs(env);
-  const t = ship(0, 0);
-  B.drop(bomber(10, 0, 0.4), t, DEF);
-  B.drop(bomber(-10, 5, 2.1, { friendly: true }), t, DEF);
-  B.step(0.2);
-  const zs = [];
-  const toScreen = (x, y, out, z) => { zs.push(z); out.x = x * 0.5 + 800; out.y = y * 0.5 + 450; return out; };
-  for (const zoom of [0.2, 0.5, 1.0]) assert.equal(drawFighterBombs(ctx, B, toScreen, zoom), 2);
-  assert.equal(ctx.globalAlpha, 0.77);
-  assert.ok(zs.every((z) => z > 0 && z < 60), 'wysokość bomby nad płaszczyzną (kamery 3D)');
-  assert.equal(drawFighterBombs(ctx, [], toScreen, 1), 0);
-  // poza renderu celu: bomba w tym samym miejscu kadłuba co obraz (cel przesunięty o 40 j. w renderze)
-  const seen = [];
-  drawFighterBombs(ctx, B, (x, y, out) => { seen.push([x, y]); out.x = x; out.y = y; return out; }, 1,
-    (tg, out) => { out.x = tg.x + 40; out.y = tg.y; out.angle = tg.angle; return true; });
-  close(seen[0][0], B.list[0].x + 40, 1e-9, 'x z pozy renderu');
-  close(seen[0][1], B.list[0].y, 1e-9, 'y z pozy renderu');
-  // punkt za kamerą 3D (x = −1e6) — pominięty
-  assert.equal(drawFighterBombs(ctx, B, (x, y, out) => { out.x = -1e6; out.y = -1e6; return out; }, 1), 0);
 });

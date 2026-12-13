@@ -7,7 +7,6 @@ import { buildPirateBaseScene, PBASE_BERTH_BITS } from '../src/3d/portBuildings/
 import { PB_MAX_GROUPS, PB_MAX_LAMPS } from '../src/3d/portBuildings/portBuildingScene.js';
 import { resolvePortBuildingStyle } from '../src/3d/portBuildings/portBuildingStyle.js';
 import { chunkPlanarSolids, chunkSolids } from '../src/3d/portBuildings/buildingChunkSolids.js';
-import { planFuelChain } from '../src/game/story/pirateBaseFuel.js';
 import { placePirateBase, planPirateBase } from '../src/game/story/pirateBaseSite.js';
 import { pirateBaseChunkRaster, pirateBasePinTest } from '../src/game/story/pirateBaseBodies.js';
 import { dryDockSegmentHit } from '../src/game/story/shipyardLayout.js';
@@ -216,24 +215,6 @@ test('reaktory antygrawitacyjne (2026-11-11, w miejscu wieżowców): osobne budo
     {
     }
   }
-});
-
-test('sieć paliwowa: zbiorniki zapalają całą sieć, śluzy zatrzymują front na habitacie', () => {
-  const taps = L.berths.length;
-  const full = planFuelChain(L, 'P', { sluices: false });
-  assert.equal(full.events.filter((e) => e.kind === 'tap').length, taps, 'bez śluz — wszystkie stanowiska');
-  assert.ok(full.events.some((e) => e.kind === 'habitat') && full.events.some((e) => e.kind === 'warehouse'));
-  assert.ok(full.events.every((e, i, a) => i === 0 || a[i - 1].t <= e.t), 'rosnąco w czasie');
-  assert.ok(full.events.at(-1).t < 25, `cała baza w ${full.events.at(-1).t.toFixed(1)} s`);
-  const sl = planFuelChain(L, 'P', { sluices: true });
-  assert.ok(!sl.events.some((e) => e.kind === 'habitat'), 'śluzy: habitat nietknięty');
-  const near = new Set(L.berths.filter((b) => ['Y-A', 'Y-B', 'N-P'].includes(b.pier)).map((b) => b.id));
-  assert.ok(!sl.events.some((e) => e.kind === 'tap' && near.has(e.berth)), 'śluzy: ramiona Y i pomost wschodni bez ognia');
-  const fromH = planFuelChain(L, 'H', { sluices: true });
-  assert.deepEqual(fromH.events.map((e) => e.kind), ['habitat'], 'habitat ze śluzami — ogień zostaje w środku');
-  const done = new Set(full.events.map((e) => e.node).filter(Boolean));
-  const again = planFuelChain(L, 'H', { sluices: false, done });
-  assert.ok(!again.events.some((e) => e.kind === 'tap'), 'węzły wypalone nie zapalają się drugi raz');
 });
 
 test('plan misji: trasy startów nie przecinają innych okrętów, herszt wychodzi z zatoki, miejsce w grze', () => {

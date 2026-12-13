@@ -2,12 +2,13 @@
 paths:
   - "src/game/fighterPilot.js"
   - "src/game/pilotCamera.js"
-  - "scripts/webgpu/mysliwce-pilot-gra.mjs"
   - "tests/fighterPilot*.test.mjs"
   - "tests/fighterManeuvers.test.mjs"
 ---
 
 # Gracz za sterami myśliwca (prototyp): przejęcie sterów, sterowanie, kamera zza maszyny, HUD pilota
+
+> STAN 2026-12-13: opis wpięcia w starą grę jest historyczny (tag `checkpoint-stara-gra-2026-12-13`); nowa gra — `docs/PLAN-nowa-gra-3d.md`.
 
 > Reguła obszaru. Claude Code wczytuje ją sam, gdy czytasz albo edytujesz plik pasujący do `paths`. Zasady przekrojowe i indeks reguł: `AGENTS.md`. Klej jest w `index.html` (blok „PILOTOWANIE MYŚLIWCA PRZEZ GRACZA”) — przy pracy tylko tam przeczytaj tę regułę z indeksu. Kanał manewrów pilota, obrót bryły i mózg maszyny gracza: reguła `mysliwce`, § „Pilotowanie przez gracza”. Nową wiedzę o obszarze dopisuj tutaj: stan i zasady w czasie teraźniejszym, historię i wyniki pomiarów — do `docs/`.
 

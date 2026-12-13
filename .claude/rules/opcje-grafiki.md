@@ -6,10 +6,11 @@ paths:
   - "src/render/frameLimiter.js"
   - "src/render/frameWake.js"
   - "src/render/frameWake.worker.js"
-  - "scripts/webgpu/limit-klatek-gra.mjs"
 ---
 
 # Opcje grafiki: presety, dobór automatyczny, rozdzielczość dynamiczna, VSync, limit klatek
+
+> STAN 2026-12-13: opis wpięcia w starą grę jest historyczny (tag `checkpoint-stara-gra-2026-12-13`); nowa gra — `docs/PLAN-nowa-gra-3d.md`.
 
 > Reguła obszaru (podział AGENTS.md, 2026-10-19). Claude Code wczytuje ją sam, gdy czytasz albo edytujesz plik pasujący do `paths`. Zasady przekrojowe i indeks reguł: `AGENTS.md`. Odnośnik „§ X” = nagłówek sekcji w tej albo innej regule (`grep -rn "## X" .claude/rules`). Nową wiedzę o obszarze dopisuj tutaj: stan i zasady w czasie teraźniejszym, historię i wyniki pomiarów — do `docs/`.
 

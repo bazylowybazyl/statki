@@ -1,6 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 
 // Koło trybów okrętu pod ŚPM — rysunek i animacje (src/ui/shipModeWheel.js, 2026-10-12).
 const {
@@ -296,14 +295,4 @@ test('rozmiar: skala jak kokpit (1080p = 1), koło z opisem mieści się w 720p'
   const s = modeWheelScale(1280, 720);
   const ext = modeWheelExtent(s);
   assert.ok(ext.up + ext.down + 16 <= 720, `${ext.up} + ${ext.down}`);
-});
-
-test('index.html: koło rysuje moduł, puszczenie ŚPM zgłasza animacji wynik', () => {
-  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
-  assert.match(html, /from "\.\/src\/ui\/shipModeWheel\.js"/);
-  assert.match(html, /stepModeWheelFx\(shipModeWheelFx, w\.open, w\.hover, current, now\)/);
-  assert.match(html, /drawModeWheel\(ctx, shipModeWheelFx, v, now\)/);
-  assert.match(html, /noteModeWheelClose\(shipModeWheelFx, kind, SHIP_MODE_IDS\.indexOf\(id\), now\)/);
-  assert.match(html, /'deny' : pointed >= 0 \? 'select' : 'tap'/);
-  assert.doesNotMatch(html, /SHIP_MODE_WHEEL_R/, 'dawny rysunek koła usunięty');
 });

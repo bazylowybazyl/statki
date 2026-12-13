@@ -39,13 +39,6 @@ test('stacje planet: szablony GLB na ekranie ładowania — warstwa FG, wypiek r
   const worker = code('src/render/render.worker.js');
   const prepScene = worker.slice(worker.indexOf('async function prepareScene('), worker.indexOf('const tF = performance.now();'));
   assert.match(prepScene, /if \(m\.afterFrame\) \{[\s\S]*warmStationTemplates3D\(st\.rm\.stations/, 'po klatce zero — lustra stacji już są');
-  // index.html: przed flush() rejestru na ekranie ładowania
-  const html = read('index.html');
-  const start = html.slice(html.indexOf('async function startGame('), html.indexOf('if (newGameButton) {'));
-  const at = start.indexOf('await prepareStations3D(stations);');
-  assert.ok(at > 0 && at < start.indexOf('await Core3D.warmup?.flush('), 'stacje przed flush()');
-  // przed pasem asteroid: rejestr kompiluje stacje w wolnych chwilach, gdy strona czeka na pipeline'y pasa
-  assert.ok(at < start.indexOf('await beltWorld.precompute('), 'stacje przed pasem');
 });
 
 test('rozpad przez rejestr: pass sceny i pass cienia (tylko siatki rzucające cień), trójkąty w miejscu na układzie wypieku', async () => {
@@ -161,10 +154,4 @@ test('stacja gracza (zakładana w biegu): bryła z modelu stacji dopiero z rozgr
     const gate = body.indexOf('isPlayerStation(station) && !playerStationTemplateReady(path)) continue;');
     assert.ok(gate > 0 && gate < body.indexOf('cloneTemplate('), `${fn}: bramka przed klonem`);
   }
-  // kanwa: bez zielonych okręgów (bryła 3D), nazwa i doki zostają
-  const html = read('index.html');
-  const draw = html.slice(html.indexOf('function drawPlayerStations2D('), html.indexOf('Object.assign(DevEconomy, {'));
-  assert.doesNotMatch(draw, /planeCirclePath/);
-  assert.match(draw, /stationPortWorld\(st, i\)/);
-  assert.match(draw, /fillText\(st\.name/);
 });

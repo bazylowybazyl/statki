@@ -107,16 +107,14 @@ const meshesOf = (hall) => {
 
 // ---------------------------------------------------------------------------
 
-test('K-7 i archetypy: bez GLSL w src/3d/haloRing (poza haloRingGLSL.js dla budowli Z7 i narzędzia parzystości)', () => {
+test('K-7 i archetypy: bez GLSL w src/3d/haloRing', () => {
   const files = ['haloPortK7.js', 'arch/archTSL.js', 'arch/archMaterials.js', 'arch/ecumene.js', 'arch/budowa.js', 'arch/archRing.js'];
   for (const f of files) {
     const src = read(`src/3d/haloRing/${f}`);
     assert.doesNotMatch(src, /\/\* glsl \*\/|new THREE\.ShaderMaterial|gl_FragColor|gl_Position|from '\.\/haloRingGLSL\.js'|from '\.\.\/haloRingGLSL\.js'/, `${f}: bez GLSL`);
   }
-  // archGLSL.js usunięty; w katalogu ringu GLSL ma tylko haloRingGLSL.js (poza grą: budowle Z7 poza portem,
-  // narzędzie parzystości GLSL ↔ TSL; tło menu czyta TSL od zadania 11)
+  // archGLSL.js usunięty
   assert.throws(() => read('src/3d/haloRing/arch/archGLSL.js'));
-  assert.match(read('src/3d/haloRing/haloRingGLSL.js'), /export const HALO_GLSL_COMMON = /);
 });
 
 test('K-7: graf na ring (jeden NodeBuilder na rodzaj), wartości hali w material.uniforms, stan renderu jak dawniej', () => {

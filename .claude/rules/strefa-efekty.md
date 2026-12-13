@@ -5,12 +5,13 @@ paths:
   - "src/game/zone/zoneFxSpecs.js"
   - "src/game/zone/zoneJumpChoreo.js"
   - "src/ui/zone/zoneLoadingScreen.js"
-  - "scripts/webgpu/przejscia-gra.mjs"
   - "dema/przejscia-strefy*"
   - "scripts/webgpu/przejscia-demo.mjs"
 ---
 
 # Efekty przejść strefy międzygwiezdnej (wylot, przylot, mapa, bitwa)
+
+> STAN 2026-12-13: opis wpięcia w starą grę jest historyczny (tag `checkpoint-stara-gra-2026-12-13`); nowa gra — `docs/PLAN-nowa-gra-3d.md`.
 
 > Reguła obszaru. Claude Code wczytuje ją sam, gdy czytasz albo edytujesz plik pasujący do `paths`. Zasady przekrojowe i indeks reguł: `AGENTS.md`. Nową wiedzę o obszarze dopisuj tutaj: stan i zasady w czasie teraźniejszym, historię i wyniki pomiarów — do `docs/PLAN-mapa-gwiezdna.md`. Całość wdrożenia strefy (tryby strony, przejścia, zapis, bitwa, granica układu): reguła `strefa-w-grze`.
 

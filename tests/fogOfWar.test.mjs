@@ -223,23 +223,7 @@ test('SensorSystem: z mgłą świadomość = wzrok strony gracza, hides(); bez m
   delete window.ship;
 });
 
-test('wpięcie w grę: render, celowanie, HUD i post respektują mgłę (źródła)', () => {
-  const html = read('index.html');
-  assert.match(html, /const renderSeen = fogSeenInto\(renderEntities, _renderSeenList\);/);
-  // Mostki i modele 3D: lista po mgle + zimne wraki z ciałem do rysowania (teren, src/game/coldWrecks.js).
-  assert.match(html, /const renderSeenCold = withColdNearWrecks\(renderSeen\);/);
-  assert.match(html, /Bridge3D\.update\(renderSeenCold,/);
-  assert.match(html, /updateShields3D\(PAUSED \? 0 : frameDt, renderSeen,/);
-  assert.match(html, /syncShipModels3D\(\{ entities: renderSeenCold,/);
-  // RW-11a: lustra (`?szew=inline`) — flaga mgły ze strony migawki (to samo pytanie przy pakowaniu)
-  // (+ kropka soczewki skoku gracza — etap 3A: encję zastąpioną kropką soczewki chowa ten sam predykat)
-  assert.match(html, /setEntityHiddenTest\(\(e\) => \(e\.__mirror === true \? e\.fogHidden : \(SensorSystem\.hides\(e\) \|\| e\.__lensDot === true\)\)\);/);
-  assert.match(html, /setWorld3DHiddenTest\(\(st\) => SensorSystem\.hides\(st\)\);/);
-  assert.match(html, /isPlayerLockTargetInRange\(target\) && !SensorSystem\.hides\(target\);/, 'namiar tylko na widziane');
-  assert.match(html, /if \(SensorSystem\.hides\(e\)\) return;   \/\/ mgła wojny: wieże/, 'wieże na auto nie strzelają w mgłę');
-  assert.match(html, /SensorSystem\.revealEntity\(b\.source, FOG_FIRE_REVEAL_SEC\)/, 'ostrzał zdradza pozycję');
-  assert.match(html, /Core3D\.setFogOfWar\(SensorSystem\.fogWorld\);/);
-  assert.match(html, /data-fog-of-war="1"/, 'opcja w menu Nowa gra');
+test('wpięcie w obraz: hexShips3D i Core3D respektują mgłę (źródła)', () => {
   const hex = read('src/3d/hexShips3D.js');
   assert.match(hex, /if \(entityHiddenTest && entityHiddenTest\(entity\)\) \{/);
   assert.match(hex, /if \(entity\.__hiddenFromView === true\) continue;   \/\/ mgła wojny: cień zdradzałby okręt/);

@@ -4,7 +4,6 @@
 // nadpisanie dachu przez fabułę — przez rotację stron, zmianę póz i ich usunięcie.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { SnapshotPacker, createSnapshotFrame } from '../src/render/snapshotPack.js';
 import { RING_BLOCK, applyRingBlock, createRingBlock, createRingMirror } from '../src/render/blocks/ringBlock.js';
 import { HaloRingWorld } from '../src/game/haloRingWorld.js';
@@ -71,11 +70,4 @@ test('blok ringów: lustro = świat ringów gry (zegar, stanowiska, lampy, pozy,
     assertMirror(mirror, w, ringShip, r, `klatka ${i}`);
   }
   assert.ok(hub);
-});
-
-test('blok ringów: wpięcie w grze (świat ringów, statek i dach fabuły w fazie begin)', () => {
-  const src = readFileSync(new URL('../index.html', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
-  assert.match(src, /renderSnapshot\.addBlock\(createRingBlock\(\)\);/);
-  assert.match(src, /f\.ringWorld = haloWorld;\n\s+f\.ringShip = ship;\n\s+f\.ringRoof = storyHallRoof;/);
-  assert.match(src, /setHallRoof: \(o\) => \{ storyHallRoof = o \|\| null; if \(haloRings\) haloRings\.hallRoofOverride = o; \}/);
 });

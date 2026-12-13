@@ -4,10 +4,12 @@
 //  - lekser JS (komentarze, napisy, szablony z zagnieżdżonym ${…}, wyrażenia regularne) oddziela kod od napisów;
 //  - napis = GLSL, gdy ma ≥ 2 znaczniki (void main, gl_*, uniform/varying, vecN(, precision, #include…);
 //  - graf: importy statyczne, dynamiczne import('…'), re-eksporty, new URL('…', import.meta.url) (workery),
-//    skrypty modułowe strony HTML; od index.html = pliki ładowane przez grę (dema i narzędzia go nie dotykają);
+//    skrypty modułowe strony HTML; korzenie „gry” od 2026-12-13 (krok 0 nowej gry, docs/PLAN-nowa-gra-3d.md):
+//    `korzenieGry()` — gra.html (gdy jest), każda strona dema i cały kod obrazu (src/3d, src/vfx, src/render);
+//    dawny korzeń index.html (pętla starej gry 2D) jest w tagu checkpoint-stara-gra-2026-12-13;
 //  - API WebGL liczone w samym kodzie (bez komentarzy i napisów), kontekst WebGL także w napisach.
 // Bez zależności (Node ≥ 22).
-import { readFileSync, existsSync, statSync } from 'node:fs';
+import { readFileSync, existsSync, statSync, readdirSync } from 'node:fs';
 import { join, relative, dirname, resolve, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -16,7 +18,7 @@ export const rel = (p, root = repo) => relative(root, p).split('\\').join('/');
 
 // ── Moduły poza portem osiągalne z grafu gry (decyzja użytkownika, PLAN §12 p. 1) ──────────────
 // Jedyna dozwolona droga GLSL do grafu importów gry. Strażnik wymaga, żeby każdy wpis był nadal
-// potrzebny (osiągalny z index.html i z GLSL / API WebGL) — zbędny wpis to błąd testu.
+// potrzebny (osiągalny z korzeni gry i z GLSL / API WebGL) — zbędny wpis to błąd testu.
 export const POZA_PORTEM = Object.freeze([]);
 
 // ── Lekser ────────────────────────────────────────────────────────────────────
@@ -224,12 +226,35 @@ export function resolveSpec(fromFile, spec, root = repo) {
   return null;
 }
 
+// ── Korzenie grafu „gry” ──────────────────────────────────────────────────────
+// Od kroku 0 nowej gry 3D (2026-12-13) nie ma jednej strony gry: korzenie = gra.html (nowa powłoka, gdy już jest),
+// wszystkie strony dem (dema/**/*.html) i KAŻDY plik kodu obrazu (src/3d, src/vfx, src/render) — także ten,
+// którego dziś nic nie ładuje (worker renderu, bloki migawki), bo nowa gra go weźmie.
+const KATALOGI_OBRAZU = ['src/3d', 'src/vfx', 'src/render'];
+function pliki(dir, root, test, out = []) {
+  const abs = join(root, dir);
+  if (!existsSync(abs)) return out;
+  for (const n of readdirSync(abs, { withFileTypes: true })) {
+    const r = dir + '/' + n.name;
+    if (n.isDirectory()) pliki(r, root, test, out);
+    else if (test(n.name)) out.push(r);
+  }
+  return out;
+}
+export function korzenieGry(root = repo, { obraz = true } = {}) {
+  const out = [];
+  if (existsSync(join(root, 'gra.html'))) out.push('gra.html');
+  out.push(...pliki('dema', root, (n) => n.endsWith('.html')).sort());
+  if (obraz) for (const d of KATALOGI_OBRAZU) out.push(...pliki(d, root, (n) => /\.m?js$/.test(n)).sort());
+  return out;
+}
+
 // ── Graf importów ─────────────────────────────────────────────────────────────
-// Pliki osiągalne z `wejscie` (ścieżka względem repo): Map rel → { imports } — z `skan: true` także
-// { glsl, webgl } każdego pliku (jeden przebieg leksera na plik).
-export function grafImportow(wejscie = 'index.html', root = repo, { skan = false } = {}) {
+// Pliki osiągalne z `wejscie` (ścieżka względem repo albo lista ścieżek — np. korzenieGry()): Map rel → { imports }
+// — z `skan: true` także { glsl, webgl } każdego pliku (jeden przebieg leksera na plik).
+export function grafImportow(wejscie = korzenieGry(), root = repo, { skan = false } = {}) {
   const out = new Map();
-  const q = [wejscie];
+  const q = Array.isArray(wejscie) ? [...wejscie] : [wejscie];
   while (q.length) {
     const r = q.pop();
     if (out.has(r)) continue;

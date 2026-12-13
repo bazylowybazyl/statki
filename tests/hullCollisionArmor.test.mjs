@@ -1,6 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { HULL_RENDER_PROFILES, getHullRenderSize } from '../src/data/ships.js';
 import { HULL_COLLISION_ARMOR, getHullCollisionArmor } from '../src/data/hullArmor.js';
 import { planPirateBase } from '../src/game/story/pirateBaseSite.js';
@@ -53,13 +52,6 @@ test('pancerz obejmuje każdy profil kadłuba, a nieznany nie dziedziczy odporno
   assert.ok(getHullCollisionArmor('battleship') > getHullCollisionArmor('destroyer'));
   assert.ok(getHullCollisionArmor('destroyer') > getHullCollisionArmor('frigate_pd'));
   assert.ok(getHullCollisionArmor('heavy_freighter') < getHullCollisionArmor('battleship'));
-});
-
-test('wszystkie ścieżki tworzenia kadłubów gry przekazują profil fizyce', () => {
-  const source = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  const calls = source.split('\n').filter(line => /HullBodies\.createHull\(/.test(line));
-  assert.ok(calls.length >= 4, 'gracz, zmiana kadłuba, NPC i P2');
-  for (const call of calls) assert.match(call, /hullProfileId/, call);
 });
 
 test('pancerz należy do ciała, współdzielony sprite nie zmienia pancerza ani obrażeń od broni drugiego statku', () => {

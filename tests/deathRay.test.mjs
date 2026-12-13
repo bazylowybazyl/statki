@@ -4,7 +4,7 @@
 // kadłub silnikiem belek i zabija, tarcza pada do zera, jeden cel (okręt za celem nietknięty, promień kończy się za
 // wyjściem i za celem strzału), mechanizm przebić i zatrzymania (broń bez `singleTarget`), wrak tnie się bez liczenia do
 // przebić, strzał wizualny bez trafień, rozkaz sceny (ładowanie → strzał w cel), rekordy RAY_* strumienia rozkazów, bez
-// Math.random w kroku, wpięcie w index.html (AI NPC — tests/deathRayNpc.test.mjs).
+// Math.random w kroku (AI NPC — tests/deathRayNpc.test.mjs).
 // node --test tests/deathRay.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -28,7 +28,6 @@ const { weaponBuildCost, weaponCatalog } = await import('../src/game/weaponEcono
 const { buildWeapon3D, WEAPON3D_FAMILY } = await import('../src/3d/ships3d/weapons/weapons3D.js');
 const { BEAM } = await import('../src/3d/weapons/beams.js');
 const shields = await import('../shieldSystem.js');
-const { readIndexHtml } = await import('./helpers/indexSource.mjs');
 
 const DEF = MASTER_WEAPONS.death_ray;
 const DT = 1 / 60;
@@ -502,27 +501,4 @@ test('krok promienia bez Math.random gry (rzaz, tarcze, rekordy)', () => {
     cleanupWorld(world);
   }
   assert.equal(calls, 0);
-});
-
-test('index.html: fireWeaponCore oddaje promień systemowi, krok w physicsStep, haki DevScene i ładowanie NPC przy lufie', () => {
-  const html = readIndexHtml().replace(/\r\n/g, '\n');
-  assert.match(html, /if \(weapon\.deathRay\) return fireDeathRayCore\(shooter, target, weapon, muzzleData\);/);
-  assert.match(html, /npcShootingStep\(dt\);\n(?:.*\n){0,2}\s*deathRays\.step\(dt\);/);
-  for (const hook of ['deathRay(shooter, target, opts = {})', 'deathRayVisual(x0, y0, x1, y1, opts = {})', 'equipDeathRay(npc, weaponId', 'deathRayState()']) {
-    assert.ok(html.includes(hook), `DevScene.${hook}`);
-  }
-  assert.match(html, /if \(weapon\.def\.deathRay\) \{ deathRays\.chargeFx\(/);
-  assert.ok(html.includes("applyDamageToNPC(e, dmg, 'deathray', SHIELD_BREACH_DAMAGE_OPTS"), 'obrażenia z pominięciem tarczy');
-  assert.ok(html.includes('window.DeathRayGame = deathRays'), 'gra: window.DeathRayGame (scena „Wojna”)');
-  // jeden cel: strzał NPC niesie cel; wieża Colossusa na gnieździe builtin (equipDeathRay — wirtualne builtin na dziobie)
-  assert.match(html, /target: aimed \? target : null/);
-  assert.match(html, /e\.weapons\.builtin = \[\{ hp, weapon: def \}\];/);
-  // tylko NPC: gniazda gracza, zapis wyposażenia i konsola dev odrzucają broń `npcOnly`
-  assert.match(html, /function playerFitFits\(def, slot\) \{\n\s*return !!def && def\.npcOnly !== true && /);
-  assert.match(html, /function savedHardpointBucket\(saved\) \{\n\s*if \(saved\?\.mount && WEAPONS\[saved\.mount\]\?\.npcOnly === true\) return null;/);
-  assert.ok(html.includes("isKnown: (id) => !!WEAPONS[id] && WEAPONS[id].npcOnly !== true"), 'magazyn z zapisu bez broni NPC');
-  assert.match(html, /mountSpecial\(weaponId, count = Infinity\) \{\n(?:.*\n){0,1}\s*if \(weaponId && WEAPONS\[weaponId\]\?\.npcOnly === true\) return 0;/);
-  // frakcja: piracka rama Colossusa bez promienia; linia ognia NPC z pasem szerokiej wiązki
-  assert.match(html, /const onlyFaction = MASTER_WEAPONS\[weaponId\]\.npcFaction;/);
-  assert.match(html, /function isLineOfFireBlocked\(shooter, target, weaponRange, pad\) \{/);
 });

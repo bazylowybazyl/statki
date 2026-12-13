@@ -6,7 +6,6 @@
 // Pomiar: node scripts/hipercruise-kolizje-sym.mjs --tryb pociski|rakiety
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 
 globalThis.window = globalThis.window || {};
 const { BulletSpatialGrid } = await import('../src/game/bulletSpatialGrid.js');
@@ -33,17 +32,6 @@ test('siatka pocisków: szybki cel wstawiony z drogą kroku łapie zapytanie odc
   grid.clear();
   grid.insertSwept(target, 90, 0, 0);
   assert.equal(grid.getPotentialTargetsAlongSegment(3990, -200, 3990, 200, 0), 0);
-});
-
-test('pętla pocisków: każdy cel siatki wstawiany z drogą kroku (insertBulletGridTarget)', () => {
-  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  const start = html.indexOf('function bulletsAndCollisionsStep(');
-  const body = html.slice(start, html.indexOf('// --- GLOWNA PETLA KOLIZJI ---', start));
-  assert.ok(start > 0 && body.length > 0);
-  assert.doesNotMatch(body, /SpatialGrid\.insert\(/, 'cel bez drogi kroku');
-  const n = (body.match(/insertBulletGridTarget\([^)]*, dt\)/g) || []).length;
-  assert.equal(n, 4, 'NPC, wraki, gracz, gracz 2');
-  assert.match(html, /function insertBulletGridTarget\(e, dt\) \{\s*stampBulletCollisionRadii\(e\);\s*writeEntityVelocity\(e, _bulletTargetVel\);\s*SpatialGrid\.insertSwept\(e, e\._blkMaxR, _bulletTargetVel\.x \* dt, _bulletTargetVel\.y \* dt\);/);
 });
 
 // Rakieta w fazie naprowadzania leci +x 6000 j/s (100 j. na krok) z (0, 0). Cel 40 tys. j/s w −x stoi w pozie końca

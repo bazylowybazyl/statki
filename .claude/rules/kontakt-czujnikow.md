@@ -4,8 +4,6 @@ paths:
   - "src/ui/czujkaView.js"
   - "src/render/blocks/czujnikiBlock.js"
   - "tests/czujnikiGra.test.mjs"
-  - "scripts/webgpu/czujniki-gra.mjs"
-  - "scripts/webgpu/czujniki-koszt-gra.mjs"
   - "dema/kontakty-czujnikow.html"
   - "dema/kontakty-czujnikow.js"
   - "dema/kontakty-czujnikow/**"
@@ -14,6 +12,8 @@ paths:
 ---
 
 # KONTAKT czujników, CZUJKA na PPM (struna + błona) i GRANICA WYKRYCIA: w grze (TSL na Core3D), demo do dalszych prób
+
+> STAN 2026-12-13: opis wpięcia w starą grę jest historyczny (tag `checkpoint-stara-gra-2026-12-13`); nowa gra — `docs/PLAN-nowa-gra-3d.md`.
 
 > Reguła obszaru. Claude Code wczytuje ją sam, gdy czytasz albo edytujesz plik pasujący do `paths`. Zasady przekrojowe i indeks reguł: `AGENTS.md`. Odnośnik „§ X” = nagłówek sekcji w tej albo innej regule (`grep -rn "## X" .claude/rules`). Nową wiedzę o obszarze dopisuj tutaj: stan i zasady w czasie teraźniejszym, historię i wyniki pomiarów — do `docs/`.
 

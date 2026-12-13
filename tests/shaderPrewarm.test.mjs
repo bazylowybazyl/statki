@@ -9,7 +9,6 @@ import { readFileSync } from 'node:fs';
 // programem niszczy program three. Cofnięcie nie psuje obrazu — tylko klatkę — więc bez testu
 // wróciłoby niezauważone.
 
-const indexHtml = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const explosions = readFileSync(new URL('../src/3d/explosions/explosionFx.js', import.meta.url), 'utf8');
 const shield3d = readFileSync(new URL('../src/3d/shield3D.js', import.meta.url), 'utf8');
 
@@ -41,18 +40,12 @@ test('wybuchy (Core3D): rozgrzewka kroku — kernele gazu i żaru, siatki odsło
   assert.match(explosions, /name: 'wybuchy'[\s\S]{0,300}warm: \(ctx\) => self\._warm\(ctx\)/);
   // Kernel przesunięcia żaru zarejestrowany w początku pul PRZED krokiem (rozgrzewka kroku kompiluje i jego).
   assert.ok(explosions.indexOf('origin.register({') > 0 && explosions.indexOf('origin.register({') < explosions.indexOf('core.addFxStep(this.step)'));
-  // W grze fabryka powstaje przy starcie efektów Core3D (przed ekranem ładowania — rozgrzewka kroku w rejestrze).
-  // Odstęp 2600 znaków: blok startu efektów urósł o rekordy rozkazów RW-22 / RW-23 (GameSparks, rakiety, dekodery).
-  const start = indexHtml.indexOf('SparkSystem3D.init(Core3D.scene);');
-  const factory = indexHtml.indexOf('window.makeReactorBlow = createExplosionFactory(');
-  assert.ok(start > 0 && factory > start && factory - start < 2600, 'fabryka wybuchów przy starcie efektów Core3D');
 });
 
 // Zadanie 17: fabryk trafień broni w overlayu (rail, armata, działko, Yamato) już nie ma — trafienia
 // to receptury WeaponFx (pule GPU w Core3D, rozgrzewane krokiem Core3D.fx: kernele compute
 // i siatki przez prewarmPass). Zadanie 20: overlaya nie ma wcale.
-test('gra: efekty broni rozgrzewa krok Core3D.fx; overlay (i jego rozgrzewka) nie wraca', () => {
-  assert.doesNotMatch(indexHtml, /startOverlay3D|ov\.prewarm|makeRailgunExplosion|makeArmataImpact|makeAutocannonImpact|makeYamatoImpact/);
+test('efekty broni rozgrzewa krok Core3D.fx (WeaponFx)', () => {
   const wfx = readFileSync(new URL('../src/3d/weapons/weaponFx.js', import.meta.url), 'utf8');
   assert.match(wfx, /warm\(c\) \{ self\.gpu\.warm\(c\.renderer, c\.core\); self\._warmSystems\(c\); \}/);
   assert.match(wfx, /core\.prewarmPass\(mesh, 0\)/);
@@ -89,12 +82,7 @@ test('tarcze: pula płytek i iskier rozgrzana na ekranie ładowania (pass tarcz,
   assert.doesNotMatch(body, /\.dispose\(/);
   // Kernele compute (pipeline synchronicznie) — krok efektów „tarcze” z warm.
   assert.match(shield3d, /name: 'tarcze',[\s\S]{0,600}warm\(ctx\)/);
-  const loading = indexHtml.indexOf("setLoadingProgress(70, 'Kompilacja shaderów broni')");
-  // zadanie 11: wywołanie przez rejestr (Core3D.warmup.run('tarcze …', () => prewarmShields3D())) — ta sama chwila
-  const call = indexHtml.indexOf('prewarmShields3D()', loading);
-  assert.ok(loading > 0 && call > loading && call - loading < 1200, 'prewarmShields3D na ekranie ładowania, obok shaderów broni');
-  // tryb worker (RW-41a): strona bez przygotowania 3D — tarcze rozgrzewa worker przy „Start” (prepareScene → gamePrewarm)
-  assert.match(indexHtml, /if \(!RW_WORKER\) Core3D\.warmup\.run\('tarcze \(shield3D\)', \(\) => prewarmShields3D\(\)\);/);
+  // tryb worker (RW-41a): tarcze rozgrzewa worker przy „Start” (prepareScene → gamePrewarm)
   const worker = readFileSync(new URL('../src/render/render.worker.js', import.meta.url), 'utf8');
   assert.match(worker, /st\.gamePrewarm = \(\) => \{[\s\S]{0,300}shields\.prewarmShields3D\(\)/);
 });

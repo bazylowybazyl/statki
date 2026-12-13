@@ -253,13 +253,7 @@ test('rakieta: mały krater w punkcie styku głowicy (ten sam co obraz wybuchu),
   } finally { HullBodies.release(e); }
 });
 
-test('gra: applyHexImpact podaje krater na miarę rany, rakieta — hak applyRocketHullImpact przed obrażeniami HP', () => {
-  const html = read('index.html');
-  const fn = html.slice(html.indexOf('function applyHexImpact('), html.indexOf('// --- Trafienia wiązek'));
-  assert.match(fn, /const craterOpts = craterOptsFor\(fxSource, fxVariant, damage\);/);
-  assert.match(fn, /HullBodies\.impact\(entity, x, y, damage, vel, craterOpts\)/);
-  assert.match(fn, /window\.applyRocketHullImpact = function/);
-  assert.match(fn, /rocketCraterHit\(HullBodies, target, x0, y0, x1, y1, damage, weaponDef \|\| 'rocket', _rocketHullVel, applyHexImpact\)/);
+test('rakieta: hak applyRocketHullImpact w rocketSim przed obrażeniami HP', () => {
   const rs = read('src/game/rockets/rocketSim.js');
   const onHit = rs.slice(rs.indexOf('_onHit(r'), rs.indexOf('_applyBlastDamage(r'));
   const i = onHit.indexOf('window.applyRocketHullImpact(');

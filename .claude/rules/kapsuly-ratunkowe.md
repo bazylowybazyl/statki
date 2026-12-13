@@ -10,12 +10,12 @@ paths:
   - "tests/escapePods.test.mjs"
   - "tests/escapePodRender.test.mjs"
   - "tests/escapePodTransit.test.mjs"
-  - "scripts/webgpu/kapsuly-gra.mjs"
-  - "scripts/webgpu/zatoki-reflektory-gra.mjs"
   - "tests/escapePodBays.test.mjs"
 ---
 
 # Kapsuły ratunkowe: wyrzut po śmierci statku, lot do stacji, dolot, rozliczenie bez obrazu
+
+> STAN 2026-12-13: opis wpięcia w starą grę jest historyczny (tag `checkpoint-stara-gra-2026-12-13`); nowa gra — `docs/PLAN-nowa-gra-3d.md`.
 
 > Reguła obszaru (E22, 2026-11-08). Zasady przekrojowe i indeks reguł: `AGENTS.md`. Plan ekonomii: `docs/PLAN-ekonomia-rynki.md` (E22). Statki ruchu w bańce — reguła `ruch-banka`, ring — `ring-halo`, doki bez ringu — `doki-portow`, obsada i promy — `ruch-v2` § „Workforce”.
 

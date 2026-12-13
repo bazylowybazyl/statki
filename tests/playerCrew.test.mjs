@@ -12,10 +12,9 @@ import {
   serializePlayerCrew, parsePlayerCrew
 } from '../src/game/playerCrew.js';
 import { buildPlayerSave, parsePlayerSave } from '../src/game/playerSave.js';
-import { readIndexHtml } from './helpers/indexSource.mjs';
 
 // Załoga i kabiny gracza (workforce W6, docs/PROPOZYCJA-workforce.md § 6, D10, D11): czysta logika
-// (src/game/playerCrew.js), zapis gracza i klej w index.html (blok „ZAŁOGA I KABINY GRACZA”).
+// (src/game/playerCrew.js) i zapis gracza.
 
 test('dane: każdy kadłub gracza ma skład załogi; Atlas wozi 300 osób w kabinach (D10)', () => {
   // Kadłuby gracza z katalogu (src/data/playerHullCatalog.js importuje sprite'y — czytany jako tekst).
@@ -102,20 +101,4 @@ test('zapis gracza: załoga i ludzie w kabinach przeżywają F5, stary zapis bez
   const old = buildPlayerSave({ worldSeed: 7, player: { x: 1, y: 1 } });
   delete old.player.crew;
   assert.equal(parsePlayerSave(old, { worldSeed: 7 }).save.player.crew.mode, PLAYER_CREW_MODE.FACTION);
-});
-
-test('klej w grze: rój R, przeładowanie (źródło crew), zapis, kabiny w WYPOSAŻENIU, karta KADRY', () => {
-  const src = readIndexHtml();
-  assert.ok(/workRate: \(\) => crewEffects\(PLAYER\.crew, PLAYER\.activeHullId, _crewFx\)\.repair/.test(src), 'rój R z załogi');
-  assert.ok(/setModifierSource\(ship, 'crew', _crewMods\)/.test(src), 'przeładowanie przez setModifierSource');
-  assert.ok(/crew: PLAYER\.crew\b/.test(src) && /PLAYER\.crew = p\.crew \|\| createPlayerCrew\(\)/.test(src), 'zapis gracza');
-  assert.ok(/hullCabins: \{ \.\.\.\(PLAYER\.hullCabins \|\| \{\}\) \}/.test(src), 'kabiny w zapisie wyposażenia');
-  assert.ok(/tickPlayerCrew\(steps \* PHYS_DT\)/.test(src), 'kontrakty wygasają z czasem gry');
-  assert.ok(/adjustStationStock\(station, 'workforce', -n\)/.test(src) && /adjustStationStock\(station, 'workforce', moved\)/.test(src),
-    'kontrakty i werbunek przez most (jedna ekonomia)');
-  assert.ok(src.includes('pane.appendChild(buildCrewShipCard());'), 'karta KADRY: twój okręt');
-  // Zdrada z fabuły (misja przyszła): api skryptu → zależność bloku FABUŁA → ta sama droga co hak konsoli.
-  const story = readFileSync(new URL('../src/game/story/storyGame.js', import.meta.url), 'utf8');
-  assert.ok(/crew: \{\s*betray: \(\) => !!d\.betrayCrew\?\.\(\)/.test(story), 'api.crew.betray w storyGame');
-  assert.ok(/betrayCrew: \(\) => \{[\s\S]{0,120}window\.PlayerCrew\.betray\(\)/.test(src), 'zależność betrayCrew w bloku FABUŁA');
 });

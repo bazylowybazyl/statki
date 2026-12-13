@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 // Odrost zniszczonych węzłów kadłuba (src/game/hullBodies.js: regrowCandidates / regrowCell / restoreHull), magazyn
-// w układzie konstrukcji (keepLayout), punkty kadłuba z sufitem konstrukcji (src/game/hullIntegrity.js) i naprawa
-// w doku (handleRepair w index.html), której sufit już nie cofa.
+// w układzie konstrukcji (keepLayout), punkty kadłuba z sufitem konstrukcji (src/game/hullIntegrity.js) rosnące
+// z odrostem.
 globalThis.window = globalThis.window || {};
 window.wrecks = [];
 const { HullBodies, HULL_BODY_CONFIG } = await import('../src/game/hullBodies.js');
@@ -11,9 +11,6 @@ const { HULL_INTEGRITY, raiseHullHpForRegrowth, hullIntegrityCapFrac } = await i
 const { createHullMountSet, beginHullMountBind, bindHullMount, refreshHullMountSet } = await import('../src/game/hullMounts.js');
 const { computeStoreInertia } = await import('../src/game/beamBody3D.js');
 const { hullImage } = await import('./helpers/reactorHulls.mjs');
-const { readIndexHtml, loadIndexFunction } = await import('./helpers/indexSource.mjs');
-const ED = await import('../src/game/engineDamage.js');
-const HPS = await import('../src/game/hardpointService.js');
 const D = HullBodies.engine;
 
 // Płyta w × h px; `notch` wycina prawą górną ćwiartkę obrazu (kształt nie jest prostokątem).
@@ -522,66 +519,4 @@ test('hak onRegrow: punkty NPC rosną z odrostem do pełna (przy suficie)', () =
     HullBodies.onRegrow = prev;
     release(e);
   }
-});
-
-// ============================ DOK ============================
-
-test('naprawa w doku: kadłub odrasta do szablonu, punkty pełne — sufit konstrukcji jej nie cofa', () => {
-  const html = readIndexHtml();
-  assert.match(html, /HullBodies\.onRegrow = raiseHullHpForRegrowth;/, 'gra podpina punkty pod odrost');
-  const ship = { x: 2e6, y: 5e6, vx: 0, vy: 0, angle: 1.1, angVel: 0, mass: 200000, isPlayer: true, hull: { val: 3000, max: 3000 } };
-  HullBodies.createHull(ship, ATLAS);
-  const fresh = npcAt(0, 0);
-  HullBodies.createHull(fresh, ATLAS);
-  const toasts = [];
-  const scope = {
-    ship, npcs: [], HullBodies, HULL_INTEGRITY, PLAYER: { credits: 5000 },
-    toast: (m) => toasts.push(m), updateStationOverlay: () => {}, stationUI: { tab: 'hangar', station: null },
-    _hullStructState: { active: 0, total: 0, ratio: 1 }, getHexStructuralState: () => null,
-    applyDamageToPlayer: (amount) => { ship.hull.val = Math.max(0, ship.hull.val - amount); },
-    applyDamageToNPC: () => {}, isBridgeHulk: () => false, NPC_CRUSH_DEATH_RATIO: HULL_INTEGRITY.npcCrushDeathRatio
-  };
-  // Remont w doku zdejmuje też zatrzaski zniszczonych dysz MAIN (src/game/engineDamage.js; ten kadłub bez dysz).
-  Object.assign(scope, {
-    mainEngineCounts: ED.mainEngineCounts, repairEngines: ED.repairEngines, ENGINE_REPAIR: ED.ENGINE_REPAIR,
-    _engineCountsScratch: { live: 0, total: 0 }
-  });
-  // Remont wymienia też łaty polowe roju dronów (src/game/repairRig.js; tu kadłub bez łat — koszt 0).
-  scope.repairPatchCost = loadIndexFunction(html, 'function repairPatchCost(patches) {', 'repairPatchCost', scope);
-  // Remont przywraca też zniszczone gniazda broni gracza (src/game/hardpointService.js; tu statek bez gniazd —
-  // koszt 0; gniazda: tests/playerFitSave.test.mjs).
-  Object.assign(scope, {
-    HARDPOINT_SERVICE: HPS.HARDPOINT_SERVICE,
-    countDestroyedHardpoints: HPS.countDestroyedHardpoints,
-    restoreDestroyedHardpoints: HPS.restoreDestroyedHardpoints
-  });
-  scope.dockRemontShip = loadIndexFunction(html, 'function dockRemontShip(target) {', 'dockRemontShip', scope);
-  // Wycena remontu — wspólna dla hangaru, WYPOSAŻENIA i handleRepair.
-  scope.playerDockRepairQuote = loadIndexFunction(html, 'function playerDockRepairQuote() {', 'playerDockRepairQuote', scope);
-  scope.getHullStructuralState = loadIndexFunction(html, 'function getHullStructuralState(entity) {', 'getHullStructuralState', scope);
-  const enforce = loadIndexFunction(html, 'function enforceNpcHexIntegrityBalance() {', 'enforceNpcHexIntegrityBalance', scope);
-  const handleRepair = loadIndexFunction(html, 'function handleRepair() {', 'handleRepair', scope);
-  try {
-    holes(ship, [[-500, 30], [-100, -40], [350, 0]], 48);
-    step([ship], 30);
-    enforce();
-    const ratio = HullBodies.structuralState(ship).ratio;
-    assert.ok(ratio < 0.98);
-    assert.ok(near(ship.hull.val, 3000 * ratio ** 2.35, 1e-9), `punkty na suficie konstrukcji: ${ship.hull.val}`);
-    // Sam wpis punktów bez odrostu (dawna naprawa) sufit cofa w następnym sprawdzeniu.
-    const val = ship.hull.val;
-    ship.hull.val = 3000;
-    enforce();
-    assert.ok(near(ship.hull.val, val, 1e-9), 'bez odrostu sufit cofa naprawę');
-    const cost = Math.ceil((1 - ship.hull.val / 3000) * 600);
-    handleRepair();
-    assert.equal(scope.PLAYER.credits, 5000 - cost, 'cena bez zmian');
-    assert.equal(ship.hull.val, 3000);
-    assert.equal(toasts.at(-1), 'Naprawiono kadłub.');
-    assertTemplate(ship.beamHull, fresh.beamHull, 'po remoncie w doku');
-    for (let k = 0; k < 6; k++) { step([ship], 3); enforce(); }
-    assert.equal(ship.hull.val, 3000, 'naprawa się trzyma');
-    handleRepair();
-    assert.equal(toasts.at(-1), 'Kadłub jest w pełni sprawny');
-  } finally { release(ship, fresh); }
 });

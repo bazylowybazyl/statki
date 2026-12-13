@@ -1,9 +1,11 @@
 // Strażnik portu WebGPU (zadanie 24): gra nie ładuje GLSL ani API WebGL.
 //
-// „Gra” = pliki osiągalne z index.html w grafie importów (statyczne, dynamiczne import('…'), re-eksporty,
-// workery new URL('…', import.meta.url), skrypty modułowe strony) — ten sam kod grafu i rozpoznawania GLSL
-// co inwentarz portu (scripts/webgpu/grafGry.mjs), bez ręcznej listy plików; dema i narzędzia spoza gry
-// nie wchodzą (graf, nie glob). Wyjątki: POZA_PORTEM w grafGry.mjs — moduły poza portem wg decyzji
+// „Gra” = pliki osiągalne z korzeni gry (scripts/webgpu/grafGry.mjs `korzenieGry`: gra.html, gdy jest, strony dem
+// i cały kod obrazu src/3d, src/vfx, src/render — od kroku 0 nowej gry 3D, 2026-12-13; dawniej index.html starej gry)
+// w grafie importów (statyczne, dynamiczne import('…'), re-eksporty, workery new URL('…', import.meta.url), skrypty
+// modułowe strony) — ten sam kod grafu i rozpoznawania GLSL co inwentarz portu, bez ręcznej listy plików. Sprawdzane
+// są moduły `src/` i gra.html; strony i skrypty `dema/` same w sobie to prototypy (część to dawne dema na
+// WebGLRenderer) — strażnik pilnuje modułów, które biorą. Wyjątki: POZA_PORTEM w grafGry.mjs — moduły poza portem wg decyzji
 // użytkownika (PLAN §12 p. 1), każdy z powodem; wpis, który przestał być potrzebny, też jest błędem.
 // Magentowy zamiennik (src/3d/tsl/zamiennik.js) zostaje jako bezpiecznik w biegu (ShaderMaterial spoza
 // repo, np. z dodatków three) — ten test pilnuje kodu repo przed uruchomieniem.
@@ -17,25 +19,26 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  POZA_PORTEM, blokiGlsl, grafImportow, importsOf, lex, trafieniaWebgl
+  POZA_PORTEM, blokiGlsl, grafImportow, importsOf, korzenieGry, lex, trafieniaWebgl
 } from '../scripts/webgpu/grafGry.mjs';
 
 const repo = fileURLToPath(new URL('..', import.meta.url));
-const graf = grafImportow('index.html', repo, { skan: true });
+const graf = grafImportow(korzenieGry(repo), repo, { skan: true });
 const wyjatki = new Map(POZA_PORTEM.map((w) => [w.plik, w.powod]));
 
-test('gra (graf importów od index.html) bez GLSL i API WebGL', () => {
+test('gra (graf importów od korzeni gry: gra.html, dema, kod obrazu) — moduły src/ bez GLSL i API WebGL', () => {
   // Graf naprawdę obejmuje grę: rdzeń renderu, post, efekty, ring, pas asteroid, workery.
   assert.ok(graf.size > 250, `graf gry: tylko ${graf.size} plików`);
   for (const f of ['src/3d/core3d.js', 'src/3d/tsl/postGry.js', 'src/3d/weapons/weaponFx.js',
     'src/3d/haloRing/haloRingTSL.js', 'src/3d/asteroids/asteroidBelt.js', 'src/game/asteroidGiantWorker.js']) {
     assert.ok(graf.has(f), `graf gry nie sięga ${f}`);
   }
-  assert.deepEqual([...graf.keys()].filter((f) => /^(dema|scripts|tests)\//.test(f)), [], 'graf gry sięga dem / narzędzi');
+  assert.deepEqual([...graf.keys()].filter((f) => /^(scripts|tests)\//.test(f)), [], 'graf gry sięga narzędzi / testów');
 
   const problemy = [];
   for (const [plik, e] of graf) {
     if (wyjatki.has(plik)) continue;
+    if (!plik.startsWith('src/') && plik !== 'gra.html') continue;   // strony i skrypty dem — prototypy
     for (const g of e.glsl) problemy.push(`${plik}:${g.linia} GLSL ${g.nazwa || 'napis'} (${g.linie} linii)`);
     for (const w of e.webgl) problemy.push(`${plik}:${w.linia} ${w.co}: ${w.tekst}`);
   }
@@ -123,7 +126,7 @@ function stripComments(code) {
 }
 
 test('GLSL poza grą (dema na WebGL, moduły poza portem): bez słów zarezerwowanych GLSL ES 3.00 jako nazw', () => {
-  const files = [...sourceFiles(join(repo, 'src')), join(repo, 'index.html')];
+  const files = [...sourceFiles(join(repo, 'src'))];
   const problems = [];
   let shaders = 0;
 

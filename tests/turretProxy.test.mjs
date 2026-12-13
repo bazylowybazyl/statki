@@ -1,6 +1,5 @@
-// Wieże okrętów ruchu v2 na proxy bańki (E17b): tabela src/data/trafficProxyTurrets.js = kod gry (gniazda edytora,
-// equipNpcWeapons z index.html, kąty spoczynku initAutonomousWeapons, rekordy Turret2D), a rekordy proxy w klatce
-// (ProxyTurretFrame) leżą tam, gdzie rekordy NPC po awansie w tej samej pozie.
+// Wieże okrętów ruchu v2 na proxy bańki (E17b): rekordy proxy w klatce (ProxyTurretFrame) z tabeli
+// src/data/trafficProxyTurrets.js leżą tam, gdzie rekordy NPC po awansie w tej samej pozie.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -10,22 +9,9 @@ globalThis.window ??= globalThis;
 window.wrecks ??= [];
 
 const { TRAFFIC_PROXY_TURRETS } = await import('../src/data/trafficProxyTurrets.js');
-const { proxyTurretsFor, trafficCombatHullIds } = await import('../scripts/wieze-proxy-ruchu.mjs');
 const { Core3D } = await import('../src/3d/core3d.js');
 const { ShipProxyBatch3D } = await import('../src/3d/shipProxyBatch3D.js');
 const { ProxyTurretFrame } = await import('../src/3d/proxyTurretFrame.js');
-
-test('tabela wież proxy = kod gry dla każdego okrętu ruchu i obu zestawów broni', () => {
-  const ids = trafficCombatHullIds();
-  assert.deepEqual(Object.keys(TRAFFIC_PROXY_TURRETS).sort(), [...ids].sort(), 'tabela = TRAFFIC_COMBAT_HULLS');
-  for (const id of ids) {
-    for (const f of ['terran', 'pirate']) {
-      const want = proxyTurretsFor(id, f);
-      assert.ok(want.length > 0, `${id}/${f}: okręt bez wież`);
-      assert.deepEqual(TRAFFIC_PROXY_TURRETS[id][f].map((r) => [...r]), want, `${id}/${f} — node scripts/wieze-proxy-ruchu.mjs`);
-    }
-  }
-});
 
 Core3D.scene = new THREE.Scene();
 Core3D.isInitialized = true;

@@ -1,6 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 
 // Tryby okrętu pod ŚPM (src/game/shipModes.js), jeden celownik broni (src/ui/weaponReticle.js)
 // i postawa w napędzie (src/game/flight/driveTransmission.js) — przebudowa celownika 2026-10-03.
@@ -194,21 +193,4 @@ test('celownik: gotowe / przeładowanie / poza łukiem — liczba i druga linia'
   drawWeaponReticle(ctx, 0, 0, list, 4, { distance: 1000, cold: true, tag: 'HIPERCRUISE — BROŃ ZIMNA' });
   assert.ok(!ctx.log.text.includes('/4'), 'broń zimna — bez licznika');
   assert.ok(ctx.log.text.includes('HIPERCRUISE — BROŃ ZIMNA'));
-});
-
-test('index.html: ŚPM otwiera koło trybów, dawne tryby celownika i opcja „Klasyczne” usunięte', () => {
-  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  assert.doesNotMatch(html, /TARGETING_MODE|targetingMode\b|confirmTargetingSelection|data-fire-control|isFireControlCommand/);
-  assert.match(html, /openShipModeWheelAt\(mouse\.x, mouse\.y\)/);
-  assert.match(html, /closeShipModeWheel\(\)/);
-  // Hipercruise: broń zimna przez kierowanie ogniem, TARCZE: tarcza przyjmuje mniej.
-  assert.match(html, /env\.canFire = [^;]*!stanceTune\(shipModes\)\.weaponsCold && !hypercruiseBusy\(hypercruise\)/);
-  assert.match(html, /amount \* taken/);
-  assert.match(html, /stanceTune\(shipModes\)\.shieldRegen/);
-  assert.match(html, /stanceTune\(shipModes\)\.turn/);
-  assert.match(html, /applyShipStance\(dt\)/);
-  // PRZELOT i jego biegi usunięte (2026-10-22) — sektor koła włącza hipercruise; warp bez biegów.
-  assert.doesNotMatch(html, /cruiseGear|CRUISE_GEARS|stepCruiseGear|travelUseCruise|setShipMode\('cruise'/);
-  assert.match(html, /else if \(id === 'hypercruise'\) ok = startPlayerHypercruise\(\{ quiet \}\);/);
-  assert.doesNotMatch(html, /gearSpeeds|shiftWarpGearUp|setWarpGear/);
 });

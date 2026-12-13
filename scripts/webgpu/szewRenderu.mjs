@@ -4,9 +4,10 @@
 //   node scripts/webgpu/szewRenderu.mjs --json plik  → pełny wynik (liczniki + szczegóły z miejscami)
 //   node scripts/webgpu/szewRenderu.mjs --sufity     → obiekt sufitów do wklejenia w tests/szewRenderu.test.mjs
 //
-// Graf plików gry = `grafImportow('index.html')` z grafGry.mjs (ten sam co tests/graBezGlsl.test.mjs: importy statyczne,
-// dynamiczne, re-eksporty, workery `new URL`). Kod czyta parser rollupa (`rollup/parseAst`, ESTree) — tylko pliki
-// warstwy renderu i główny skrypt index.html.
+// Graf plików gry = `grafImportow(korzenieGry())` z grafGry.mjs (ten sam co tests/graBezGlsl.test.mjs: od kroku 0 nowej gry
+// 3D, 2026-12-13 — gra.html, strony dem i cały kod obrazu; importy statyczne, dynamiczne, re-eksporty, workery `new URL`).
+// Strony i skrypty dem się nie liczą (nie są grą). Kod czyta parser rollupa (`rollup/parseAst`, ESTree) — tylko pliki
+// warstwy renderu i główny skrypt index.html (od kroku 0 strona z odnośnikami: liczniki `index:` = 0).
 //
 // Warstwa renderu = src/3d, src/vfx, src/effects3d; symulacja = src/game, src/ai. Moduły renderu, które zostają na
 // wątku głównym (kanwa 2D i szyna zderzeń), są w ZOSTAJE_NA_WATKU_GLOWNYM — liczą się osobno (`okno-kanwa:`), DOM
@@ -34,7 +35,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseAst } from 'rollup/parseAst';
-import { grafImportow, repo, scriptBlocks, resolveSpec, rel, lex, importsOf } from './grafGry.mjs';
+import { grafImportow, korzenieGry, repo, scriptBlocks, resolveSpec, rel, lex, importsOf } from './grafGry.mjs';
 
 // Render spoza katalogów renderu: bryła stacji pirackiej (three, kanwy tekstur) i dawne tekstury flar dysz (three).
 export const PLIKI_RENDERU_POZA = Object.freeze(['src/space/pirateStation/pirateStationFactory.js', 'Engineeffects.js']);
@@ -84,6 +85,14 @@ export const KLASY_IMPORTOW = Object.freeze({
   'src/game/asteroidStorms.js': 'A',
   'src/game/beamBand3D.js': 'A',
   'src/game/cargoPortOps.js': 'A',
+  // 2026-12-13 krok 0 nowej gry: kreator kadłubów (src/3d/hullDesign/ — dotąd tylko dema, teraz w zakresie strażnika):
+  // schemat, ładunek, barwy, systemy, płytka i emblematy projektu kadłuba — czyste dane i matematyka projektu
+  'src/game/hullDesign/hullDesignSchema.js': 'A',
+  'src/game/hullDesign/hullDesignCargo.js': 'A',
+  'src/game/hullDesign/hullDesignPaint.js': 'A',
+  'src/game/hullDesign/hullDesignSystems.js': 'A',
+  'src/game/hullDesign/hullDesignBoard.js': 'A',
+  'src/game/hullDesign/hullEmblems.js': 'A',
   'src/game/cloakLook.js': 'A',
   'src/game/coldWrecks.js': 'A',
   'src/game/cometNucleus.js': 'A',
@@ -304,6 +313,8 @@ function skryptyIndex(root) {
   const html = readFileSync(join(root, 'index.html'), 'utf8');
   const lineOfHtml = lineIndex(html);
   const blocks = scriptBlocks(html).filter((b) => !b.src && /module/.test(b.type));
+  // Od kroku 0 nowej gry 3D (2026-12-13) index.html to strona z odnośnikami, bez skryptu modułowego: liczniki `index:` = 0.
+  if (!blocks.length) return { html, lineOfHtml, main: { body: '', bodyStart: 0 }, small: [] };
   let main = blocks[0];
   for (const b of blocks) if (b.body.length > main.body.length) main = b;
   return { html, lineOfHtml, main, small: blocks.filter((b) => b !== main) };
@@ -536,12 +547,13 @@ function grafZNadpisaniem(root, graf, nadpisz) {
 }
 
 /** Graf gry (do ponownego użycia w `szewRenderu(root, { graf })`). */
-export const grafGry = (root = repo) => grafImportow('index.html', root);
+export const grafGry = (root = repo) => grafImportow(korzenieGry(root), root);
 
 function szewRenderuWlasciwy(root, grafGotowy, nadpisz) {
-  let graf = grafGotowy || grafImportow('index.html', root);
+  let graf = grafGotowy || grafImportow(korzenieGry(root), root);
   if (nadpisz) graf = grafZNadpisaniem(root, graf, nadpisz);
-  const gameFiles = [...graf.keys()].filter((f) => /\.m?js$/.test(f));
+  // Strony i skrypty dem (korzenie od kroku 0 nowej gry, 2026-12-13) to nie gra: ich zapisy `window` i importy się nie liczą.
+  const gameFiles = [...graf.keys()].filter((f) => /\.m?js$/.test(f) && !f.startsWith('dema/'));
   const renderFiles = gameFiles.filter(isRender).sort();
   const liczniki = {};
   const add = (k, n = 1) => { liczniki[k] = (liczniki[k] || 0) + n; };

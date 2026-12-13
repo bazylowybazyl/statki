@@ -11,31 +11,20 @@ import {
 } from '../src/game/warpCourse.js';
 import {
   WARP_EMERGENCY, WARP_EXIT, planWarpEmergency, warpExitRampTime, createWarpExitRamp, warpLegTimeline, simulateWarpLeg,
-  planWarpCruise, warpTripTuneFor, warpExitRampDistance, WARP_FLYBY_DEFAULTS, warpMoonReach
+  planWarpCruise, warpTripTuneFor, WARP_FLYBY_DEFAULTS
 } from '../src/game/warpDrive.js';
 import {
-  TRAVEL_TUNE, travelHypercruiseLegOk, travelApproachPoint, snapTravelTarget, planTravelLeg
+  TRAVEL_TUNE, travelHypercruiseLegOk, travelApproachPoint, snapTravelTarget
 } from '../src/game/travelNav.js';
-import { loadIndexFunction } from './helpers/indexSource.mjs';
 import {
-  buildSystemMap, normalizeWorldSeed, planetAngleFromSeed, systemMapAngleForSeed, resolveWorldSeed, SYSTEM_MAP_PLANETS, moonsOf,
-  sunWellRadius
+  buildSystemMap, normalizeWorldSeed, planetAngleFromSeed, systemMapAngleForSeed, resolveWorldSeed, SYSTEM_MAP_PLANETS
 } from '../src/data/systemMap.js';
 import { ECONOMY_SAVE_VERSION } from '../src/game/traffic/economySave.js';
 import { HYPERCRUISE_TUNE, WARP_DRIVES } from '../src/data/driveModes.js';
-import { MOON_BODY_TUNES, moonGameNode, moonStartAngle, moonOrbitRadius, moonBodyRadius } from '../src/data/moonBodies.js';
-import { haloRingKey } from '../src/game/haloRingPlanets.js';
-import { resolveRingPlanetWorldRadius } from '../src/3d/ringScale.js';
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const near = (a, b, eps = 1e-6) => Math.abs(a - b) <= eps;
 const deg = Math.PI / 180;
-const html = read('index.html');
-function sliceFunction(src, head) {
-  const start = src.indexOf(head);
-  assert.ok(start >= 0, head);
-  return src.slice(start, src.indexOf('\n    }\n', start) + 6);
-}
 
 // ── T1: stożek celu ─────────────────────────────────────────────────────────────────────────────────────────────
 test('T1 stożek: odchyłka z tarczą (dziób na studni = 0), ±20°, kolejność — najmniejsza odchyłka, potem najbliższy', () => {
@@ -179,25 +168,6 @@ test('T2 plan trasy: oś czasu = ta sama symulacja co plan prędkości; znacznik
   assert.equal(WARP_EXIT.ahead, undefined, 'wysunięcie swobodnego skoku usunięte');
 });
 
-test('T2 w grze: każdy skok ma koniec — plan trasy przy kopie, wyjście automatyczne, kadr przylotu K1 także dla punktu', () => {
-  const plan = sliceFunction(html, '    function planPlayerWarp(dirX, dirY) {');
-  // skok bez punktu końca (narzędzia) — koniec z planu skoku awaryjnego, wyjście automatyczne
-  assert.match(plan, /if \(!end && !travelNav\.active && !_tugWarp\.active\) \{[\s\S]*?planWarpEmergency\([\s\S]*?warpCourse\.autoExit = true;/);
-  assert.match(plan, /rt\.arrive = warp\.targetBody \? 'body' : 'point';/);
-  // wyjście automatyczne działa bez kursu TRAVEL TO (cel w stożku, skok awaryjny), holownik — osobno
-  const step = sliceFunction(html, '    function stepWarpCourse(dt) {');
-  assert.match(step, /if \(travelNav\.active \|\| PAUSED \|\| _tugWarp\.active\) return;\s*if \(warp\.state === 'active'\) \{/);
-  // kamera: punkt — odległość 0 (kadr skoku bez odsuwania), ciało celu — brzeg tarczy; arriving jak soczewka
-  const kick = sliceFunction(html, '    function updateCameraWarpKick(gameDt) {');
-  assert.match(kick, /const tgt = rt && rt\.active && rt\.arrive === 'point' \? null : warp\.targetBody;/);
-  assert.match(kick, /\} else \{\s*w\.arrivalDist = 0;/);
-  assert.doesNotMatch(kick, /arrivalDist = -1;\s*w\.arrivalDepthK = 0;\s*\}\s*\}/, 'bez gałęzi „swobodny skok — bez celu”');
-  // HUD kursu warpa także bez kursu TRAVEL TO (punkt skoku z klawisza)
-  const hud = sliceFunction(html, '      function drawWarpCourseOverlay(camRef, clipX, clipW) {'.slice(2));
-  assert.match(hud, /const ownAim = !!warpCourse\.aim && !_tugWarp\.active;/);
-  assert.match(hud, /\(!travelNav\.target && !ownAim\)/);
-});
-
 // ── T1: CIC — przyciąganie TRAVEL TO ────────────────────────────────────────────────────────────────────────────
 test('T1 CIC: TRAVEL TO przyciąga do najbliższego celu (tarcza ciała liczy się jak trafienie), w próżni — punkt', () => {
   const st = { x: 1000, y: 0, snapR: 200, label: 'Stacja' };
@@ -217,25 +187,6 @@ test('T1 CIC: TRAVEL TO przyciąga do najbliższego celu (tarcza ciała liczy si
   const cic = read('src/ui/cicDisplay.js');
   assert.match(cic, /window\.travelToSnapped\(worldX, worldY, snapR\)/);
   assert.match(cic, /hint: snap \? cicTravelHint\(snap\.label\) : 'PUNKT'/);
-  assert.match(html, /return setTravelTarget\(worldX, worldY, 'PUNKT'\);/);
-});
-
-test('T1 cele znane grze: ciała, stacje (mgła wojny), misja, pas (olbrzymy, pola), wraki, kontakty — jedna lista dla stożka i CIC', () => {
-  const fn = sliceFunction(html, '    function collectTravelTargets(from = ship?.pos) {');
-  for (const kind of ['body', 'station', 'mission', 'belt', 'wreck', 'contact']) assert.match(fn, new RegExp(`kind: '${kind}'`), kind);
-  assert.match(fn, /hides\(st\)/, 'stacja ukryta mgłą nie jest celem');
-  assert.match(fn, /isCloakHidden\(n\)/, 'maskowany wróg nie jest celem');
-  const start = sliceFunction(html, '    function startManualWarpCharge() {');
-  assert.match(start, /const pick = chooseManualWarpJump\(\);/);
-  assert.match(start, /warp\.chargeAngle = pick\.bearing;/);
-  assert.doesNotMatch(start, /ship\.angle;\s*warp\.state = 'charging'/, 'bez swobodnego skoku w dziób bez końca');
-  // skok awaryjny kończy się przed studniami stref hamowania grawitacyjnego (słońce, baza piratów) — planety przelatuje
-  // (BRIEF-studnie pkt 3)
-  const wells = sliceFunction(html, '    function warpEmergencyWells() {');
-  assert.match(wells, /SUN\.r/);
-  assert.match(wells, /pirateWarpWell\(\)/);
-  assert.doesNotMatch(wells, /planets|smallBodies|planetOrbitRadii/);
-  assert.match(sliceFunction(html, '    function pirateWarpWell() {'), /pirateOrbitRadii\(\)/);
 });
 
 // ── T3: stałe kąty planet ───────────────────────────────────────────────────────────────────────────────────────
@@ -271,18 +222,6 @@ test('T3 ziarno przy starcie strony: ?ziarno=<n> / nowe, zapis tej wersji, bez z
   assert.equal(resolveWorldSeed('?ziarno=-3', null, ECONOMY_SAVE_VERSION, rnd).source, 'new');
 });
 
-test('T3 w grze: wersja zapisu podbita (2), ziarno w zapisie, planety z ziarna, wczytanie tylko w tym samym układzie', () => {
-  assert.equal(ECONOMY_SAVE_VERSION, 2);
-  const seedVer = Number(/const WORLD_SEED_SAVE_VERSION = (\d+);/.exec(html)?.[1]);
-  assert.equal(seedVer, ECONOMY_SAVE_VERSION, 'WORLD_SEED_SAVE_VERSION = ECONOMY_SAVE_VERSION');
-  assert.match(html, /resolveWorldSeed\(location\.search, raw, WORLD_SEED_SAVE_VERSION\)/);
-  // ziarno ustalone, zanim powstaną planety
-  assert.ok(html.indexOf('const WORLD_SEED = WORLD_SEED_INFO.seed;') < html.indexOf('const PLANET_DATA = USE_SOLAR ? makeSolarPlanets()'));
-  assert.match(sliceFunction(html, '    function makeSolarPlanets() {'), /angleFor: systemMapAngleForSeed\(WORLD_SEED\)/);
-  assert.match(sliceFunction(html, '    function buildEconomySave() {'), /worldSeed: WORLD_SEED,/);
-  assert.match(sliceFunction(html, '    function loadEconomyIntoWorld() {'), /if \(saved\.worldSeed !== WORLD_SEED\) \{/);
-});
-
 // ── T4: hipercruise krótkich odcinków ───────────────────────────────────────────────────────────────────────────
 test('T4 hipercruise odcinka TRAVEL TO: start tylko, gdy odcinek ≥ minLeg + stopMargin (bez pętli start / wyjście)', () => {
   // Atlas: wyjście 1000 j/s, hamowanie 200 j/s² → 2500 j. + pół promienia przylotu 1600 j.
@@ -293,12 +232,6 @@ test('T4 hipercruise odcinka TRAVEL TO: start tylko, gdy odcinek ≥ minLeg + st
   assert.equal(travelHypercruiseLegOk(8000, HYPERCRUISE_TUNE.minLeg, margin), false);
   assert.equal(travelHypercruiseLegOk(lim, HYPERCRUISE_TUNE.minLeg, margin), true);
   assert.equal(travelHypercruiseLegOk(NaN, 6000, 0), false);
-  const fn = sliceFunction(html, '    function travelTryHypercruise(leg) {');
-  assert.match(fn, /if \(!travelHypercruiseLegOk\(d, HYPERCRUISE_TUNE\.minLeg, playerHypercruiseStopMargin\(\)\)\) return false;/);
-  // ten sam zapas co automat hipercruise'u (jedna funkcja)
-  assert.match(sliceFunction(html, '    function stepPlayerHypercruise(dt) {'), /c\.stopMargin = playerHypercruiseStopMargin\(c\.exitSpeed\);/);
-  const sm = sliceFunction(html, '    function playerHypercruiseStopMargin(exitSpeed = HYPERCRUISE_TUNE.exitSpeed) {');
-  assert.match(sm, /\(exitSpeed \* exitSpeed\) \/ \(2 \* brakeA\) \+ TRAVEL_TUNE\.arriveRadius \* 0\.5/);
 });
 
 // ── Recenzja T (2026-10-26): obrót w ładowaniu, punkt skoku ze stożka, jądro studni startu, wylot ze studni ───────────
@@ -363,9 +296,6 @@ test('recenzja T ust. 1: dziób dociąga się do namiaru w ładowaniu (0,8 s) �
     assert.ok(maxW <= rate + 1e-9, 'najwyżej alignRate');
     assert.ok(maxDw <= rate * Math.min(1, WARP_CHARGE_TURN.follow / 60) + 1e-9, 'prędkość kątowa bez skoku');
   }
-  // gałąź ładowania gracza woła warpChargeTurn (holownik — jak dawniej)
-  const charging = /else if \(warp\.state === 'charging'\) \{[\s\S]*?ship\.angle = wrapAngle\(ship\.angle \+ ship\.angVel \* dt\);/.exec(html)?.[0] || '';
-  assert.match(charging, /if \(_tugWarp\.active\) ship\.angVel \*= Math\.exp\(-8 \* dt\);\s*else ship\.angVel = warpChargeTurn\(ship\.angle, ship\.angVel, warp\.chargeAngle, warp\.alignRate, dt\);/);
 });
 
 test('recenzja T ust. 8: skok awaryjny ze studni startu — wylot tak, w jądro (ring, planeta) nie', () => {
@@ -386,282 +316,4 @@ test('recenzja T ust. 8: skok awaryjny ze studni startu — wylot tak, w jądro 
   assert.equal(planWarpEmergency(band, -1, 0.6, [home], null).cut, 'none', 'promień mija jądro');
   // bez rIn (dawne wpisy) — wylot jak dawniej
   assert.equal(planWarpEmergency(port, -1, 0, [{ x: 0, y: 0, r: 200000 }], null).cut, 'none');
-});
-
-// Prawdziwe funkcje index.html na zaślepionym świecie (recenzja T ust. 5).
-function indexFns(scope, names) {
-  for (const n of names) scope[n] = loadIndexFunction(html, `    function ${n}(`, n, scope);
-  return scope;
-}
-const clampFn = (v, a, b) => Math.min(b, Math.max(a, v));
-
-test('recenzja T ust. 5/14: collectTravelTargets (prawdziwa) — ciała, stacje (mgła), misja, pas, wraki (żywe, zimne z listy coldWrecks), kontakty', () => {
-  const sc = {
-    ship: { pos: { x: 0, y: 0 } },
-    planets: [{ id: 'mars', label: 'Mars', x: 1e6, y: 0, r: 2000 }],
-    window: { smallBodies: [{ id: 'ceres', label: 'Ceres', x: 0, y: 2e6, r: 4700, smallBody: true }], SensorSystem: { hides: (e) => !!e?.fogged } },
-    planetOrbitRadii: (p) => ({ inner: p.r * 2, outer: p.r * 4, gravityWell: p.r * 30 }),
-    travelApproachPoint, warpBodyRadius: (p) => p.r * 4.5,
-    stations: [{ id: 'st1', name: 'Port Marsa', x: 1.05e6, y: 0, hp: 100, r: 300 }, { name: 'mgła', x: 5e5, y: 5e5, hp: 100, fogged: true },
-      { name: 'trup', x: 1, y: 1, hp: 0 }],
-    StoryGame: { ui: {
-      markers: new Map([['m', { x: 3e5, y: 0, label: 'WARP-IN' }]]),
-      targets: new Map([['t', { label: 'BAZA', radius: 5000, entity: { pos: { x: 4e6, y: 0 }, radius: 3000 } }], ['dead', { entity: { x: 1, y: 2, dead: true } }]])
-    } },
-    beltWorld: {
-      giants: { entries: [{ id: 'g1', x: 2e6, y: 1e6, radius: 30000, site: { preset: { label: 'Olbrzym A' } } }] },
-      field: { familyPeaks: () => [{ x: 2.2e6, y: 1e6, fam: 0 }], families: [{ title: 'Węglowe', label: 'C' }] }
-    },
-    wrecks: [{ x: 1e5, y: 1e5, radius: 500 }, { x: 2e5, y: 2e5, dead: true }, { x: 3e5, y: 3e5, _inPool: true }],
-    coldWrecks: [{ x: 6e5, y: 6e5, radius: 800, isCold: true }, { x: 7e5, y: 7e5, isCold: false }, { x: 8e5, y: 8e5, isCold: true, fogged: true }],
-    npcs: [{ x: 9e5, y: 0, hp: 10, radius: 400, name: 'Rabuś', hostile: true }, { x: 9e5, y: 1, hp: 10, hostile: true, cloaked: true },
-      { x: 9e5, y: 2, hp: 10, hostile: false }, { x: 9e5, y: 3, hp: 0, hostile: true }, { x: 9e5, y: 4, hp: 10, hostile: true, fogged: true }],
-    isHostileNpc: (n) => !!n.hostile, isCloakHidden: (n) => !!n.cloaked, getTargetX: (n) => n.x, getTargetY: (n) => n.y,
-    // granica układu na kursie trasy (blok „STREFA MIĘDZYGWIEZDNA”, reguła `strefa-w-grze`, § „Granica układu”)
-    ZoneMode: { voidPage: false },
-    zoneUpdateBoundaryMarks: () => ({ route: { on: true, x: 5.9e6, y: 0, name: 'GRANICA UKŁADU · KURS' }, near: { on: true } })
-  };
-  indexFns(sc, ['collectTravelTargets']);
-  const out = sc.collectTravelTargets();
-  const by = (k) => out.filter((c) => c.kind === k);
-  assert.deepEqual(by('boundary').map((c) => [c.label, c.x, c.snapR]), [['GRANICA UKŁADU · KURS', 5.9e6, 60000]]);
-  assert.equal(by('jumpPoint').length, 0, 'rogów świata (dawnych punktów skoku) nie ma');
-  assert.deepEqual(by('body').map((c) => c.label), ['Mars', 'Ceres']);
-  const mars = by('body')[0];
-  assert.equal(mars.r, 60000, 'stożek: studnia ciała');
-  assert.equal(mars.snapR, 9000, 'CIC: tarcza ciała');
-  assert.ok(near(mars.tx, 1e6 - 60000 - TRAVEL_TUNE.wellMargin * 2) && near(mars.ty, 0), 'punkt podróży od strony statku');
-  assert.deepEqual(by('station').map((c) => c.label), ['Port Marsa'], 'mgła wojny i zniszczone — poza listą');
-  assert.deepEqual(by('mission').map((c) => c.label), ['WARP-IN', 'BAZA']);
-  assert.deepEqual(by('belt').map((c) => c.label), ['OLBRZYM · OLBRZYM A', 'POLE · Węglowe']);
-  assert.deepEqual(by('wreck').map((c) => c.x), [1e5, 6e5], 'wraki: żywe gorące + zimne z coldWrecks (bez martwych, z puli, mgły)');
-  assert.deepEqual(by('contact').map((c) => c.label), ['KONTAKT · RABUŚ'], 'bez maskowanych, przyjaznych, martwych, we mgle');
-});
-
-function jumpWorld(extra = {}) {
-  const sc = {
-    ship: { pos: { x: 1e6, y: 1e6 }, angle: 0 },
-    travelNav: { target: null, label: '' }, nextTravelLeg: () => null,
-    planets: [], window: { smallBodies: [] },
-    planetOrbitRadii: (p) => ({ inner: p.zr * 0.5, outer: p.zr, gravityWell: p.well }),
-    SUN: { x: 9e6, y: 9e6, r: 30000 }, sunWellRadius, mercMission: null,
-    pirateOrbitRadii: () => ({ inner: 20000, outer: 40000, gravityWell: 100000 }),
-    WORLD: { w: 1e7, h: 1e7 }, WARP_EMERGENCY, planWarpEmergency, _warpEmergencyPlan: {},
-    chooseWarpJump, planTravelLeg, planCruiseRoute: (a, b) => [b], clamp: clampFn,
-    DevFlags: { unlimitedWarp: false }, warp: { fuelMax: 60 },
-    travelMinWarpDist: () => TRAVEL_TUNE.minWarp,
-    cands: [], collectTravelTargets: () => sc.cands,
-    _playerTravelWells: [], haloWorld: null, haloRingKey: () => '',
-    ...extra
-  };
-  return indexFns(sc, ['putPlayerTravelWell', 'playerHullReach', 'playerTravelWells', 'pirateWarpWell', 'warpEmergencyWells', 'warpJumpWells',
-    'planPlayerWarpEmergency', 'travelLegToTarget', 'chooseManualWarpJump']);
-}
-
-test('recenzja T ust. 1/5/7/8: klawisz warpa (prawdziwe chooseManualWarpJump → planista TRAVEL TO, studnie skoku)', () => {
-  // ciało 30° od dzioba, studnia 150 tys. j. w ~462 tys. j. (tarcza w stożku) — skok obraca dziób tylko o 12°, nie o 30°
-  {
-    const sc = jumpWorld();
-    const d = 400000;
-    const body = { id: 'a', x: 1e6 + d, y: 1e6 + d * Math.tan(30 * deg), zr: 60000, well: 150000 };
-    sc.planets.push(body);
-    sc.cands = [{ x: body.x, y: body.y, r: 150000, tx: 0, ty: 0, label: 'A', kind: 'body' }];
-    const j = sc.chooseManualWarpJump();
-    assert.equal(j.kind, 'cone');
-    assert.equal(j.label, 'A');
-    const dist = Math.hypot(body.x - 1e6, body.y - 1e6);
-    assert.ok(near(j.bearing, 30 * deg - Math.atan2(150000, dist), 1e-9), `namiar ${(j.bearing / deg).toFixed(2)}°`);
-    assert.ok(near(Math.hypot(j.aim.x - body.x, j.aim.y - body.y), 150000 + WARP_COURSE_TUNE.coneWellMargin, 1e-6));
-  }
-  // BRIEF-studnie pkt 3: studnia planety nie skraca skoku awaryjnego (przelot nad planetą) — z jej wnętrza (narzędzia;
-  // klawisz odmawia wcześniej — refusePlayerWarpInWell) i przed dziobem (planeta za blisko na cel ze stożka)
-  {
-    const sc = jumpWorld();
-    sc.planets.push({ id: 'home', x: 1e6 - 5000, y: 1e6, zr: 8000, well: 20000 });
-    let j = sc.chooseManualWarpJump();
-    assert.equal(j.kind, 'emergency');
-    assert.ok(near(j.plan.dist, WARP_EMERGENCY.dist) && j.plan.cut === 'none');
-    sc.ship.angle = Math.PI;
-    j = sc.chooseManualWarpJump();
-    assert.equal(j.kind, 'emergency', 'w głąb przez planetę — bez odmowy');
-    assert.ok(near(j.plan.dist, WARP_EMERGENCY.dist) && j.plan.cut === 'none');
-    // planeta 30 tys. j. przed dziobem (punkt skoku do niej bliżej niż minWarp — nie jest celem): skok przelatuje nad nią
-    const near1 = jumpWorld();
-    const p = { id: 'p', x: 1e6 + 30000, y: 1e6, zr: 8000, well: 12000 };
-    near1.planets.push(p);
-    near1.cands = [{ x: p.x, y: p.y, r: p.well, label: 'P', kind: 'body' }];
-    j = near1.chooseManualWarpJump();
-    assert.equal(j.kind, 'emergency');
-    assert.ok(near(j.plan.dist, WARP_EMERGENCY.dist) && j.plan.cut === 'none', `${j.plan.cut} ${j.plan.dist}`);
-  }
-  // studnia hamująca (baza piratów) zostaje: port w jej jądrze — dziób na zewnątrz 400 tys. j., w głąb — odmowa z nazwą;
-  // pas jej studni, dziób na bazę — koniec przed jądrem (z rampą)
-  {
-    const st = { x: 1e6 - 5000, y: 1e6 };
-    const sc = jumpWorld({ mercMission: { station: st } });
-    let j = sc.chooseManualWarpJump();
-    assert.equal(j.kind, 'emergency');
-    assert.ok(near(j.plan.dist, WARP_EMERGENCY.dist));
-    sc.ship.angle = Math.PI;
-    j = sc.chooseManualWarpJump();
-    assert.equal(j.kind, null);
-    assert.equal(j.reason, 'well');
-    assert.equal(j.plan.well.label, 'BAZA PIRATÓW');
-    const band = jumpWorld({ mercMission: { station: { x: 1e6 - 95000, y: 1e6 } } });
-    band.ship.angle = Math.PI;
-    j = band.chooseManualWarpJump();
-    assert.equal(j.kind, 'emergency');
-    assert.ok(near(j.plan.dist, 95000 - 40000 - WARP_EMERGENCY.wellMargin, 1e-6) && j.plan.cut === 'well');
-  }
-  // cel misji w studni bazy piratów (ust. 7): odcinek do celu kończy się na brzegu studni bazy (rampa), nie w niej
-  {
-    const st = { x: 1e6 + 600000, y: 1e6 };
-    const sc = jumpWorld({ mercMission: { station: st } });
-    const ap = travelApproachPoint(st, sc.ship.pos, 5000, 2000);
-    sc.cands = [{ x: st.x, y: st.y, r: 0, tx: ap.x, ty: ap.y, label: 'BAZA', kind: 'mission' }];
-    const j = sc.chooseManualWarpJump();
-    assert.equal(j.kind, 'cone');
-    assert.ok(near(Math.hypot(j.aim.x - st.x, j.aim.y - st.y), 100000 + TRAVEL_TUNE.wellMargin, 1e-6), 'brzeg studni bazy + zapas');
-    sc.planets.push({ id: 'pl', x: 3e6, y: 3e6, zr: 8000, well: 20000 });
-    const wells = sc.warpEmergencyWells();
-    assert.ok(wells.some((w) => w.x === sc.SUN.x && w.rIn === sc.SUN.r && w.r === sunWellRadius(sc.SUN)),
-      'słońce z tarczą jako jądrem, studnia = tarcza × sunWellMul');
-    assert.ok(wells.some((w) => w.x === st.x && w.r === 100000 && w.rIn === 40000), 'baza piratów z jądrem orbit');
-    assert.equal(wells.length, 2, 'skok awaryjny: bez studni planet (BRIEF-studnie pkt 3)');
-    // odcinki do celów ze stożka: studnie gracza (planety, słońce — cel w studni kończy skok na brzegu) + baza piratów
-    const jw = sc.warpJumpWells();
-    assert.deepEqual(jw.map((w) => w.x), [3e6, sc.SUN.x, st.x]);
-    assert.ok(jw[0].noWarpStart && jw[1].noWarpStart && !jw[2].noWarpStart, 'start w studni bazy piratów — jak dawniej');
-  }
-  // cel w stożku = stacja w studni planety: skok kończy się na brzegu studni planety (rampa — „cel kończy skok na brzegu
-  // SWOJEJ studni”), nie przy stacji
-  {
-    const sc = jumpWorld();
-    const pl = { id: 'mars', x: 1e6 + 600000, y: 1e6, zr: 30000, well: 50000 };
-    sc.planets.push(pl);
-    sc.cands = [{ x: pl.x - 20000, y: pl.y, r: 0, tx: pl.x - 21500, ty: pl.y, label: 'PORT MARSA', kind: 'station' }];
-    const j = sc.chooseManualWarpJump();
-    assert.equal(j.kind, 'cone');
-    assert.equal(j.label, 'PORT MARSA');
-    assert.ok(near(Math.hypot(j.aim.x - pl.x, j.aim.y - pl.y), 50000 + TRAVEL_TUNE.wellMargin, 1e-6), 'brzeg studni Marsa + zapas');
-  }
-});
-
-test('recenzja T ust. 5: plan trasy przy kopie (prawdziwe planPlayerWarp) — skok awaryjny narzędzi, mijane ciało, pas, czasy; cel = ciało', () => {
-  const fly = { id: 'fly', x: 2e6 + 250000, y: 2e6 + 30000, r: 2000 };
-  const route = () => ({ active: false, kind: 'none', arrive: 'none', x0: NaN, y0: NaN, x1: NaN, y1: NaN, dist: NaN, exitT: NaN,
-    time: NaN, cruise: NaN, flyBody: null, flyAlong: NaN, flyLateral: NaN, flyT: NaN, beltIn: NaN, beltOut: NaN, beltTIn: NaN, beltTOut: NaN });
-  const mk = () => indexFns({
-    performance, ship: { pos: { x: 2e6, y: 2e6 } }, travelNav: { active: false, leg: null }, _tugWarp: { active: false },
-    warpCourse: { aim: null, autoExit: false, kind: '', label: '' },
-    planWarpEmergency, warpEmergencyWells: () => [], WORLD: { w: 1e7, h: 1e7 }, WARP_EMERGENCY, _warpEmergencyPlan: {},
-    planets: [fly], window: { smallBodies: [] }, planetOrbitRadii: () => ({ inner: 1000, outer: 2000, gravityWell: 5000 }),
-    WARP_ORIGIN_REACH: 100000, WARP_TARGET_REACH: 25000, _warpFlybyBodies: [], _warpFlybyCount: 0, warpBodyRadius: (p) => p.r * 4.5,
-    warp: { speed: 175000, entryDuration: 0.9, cruise: 0, tripPlan: null, originBody: null, targetBody: null, route: route() },
-    detectZones: (p) => ({ current: (p.x - 2e6 >= 100000 && p.x - 2e6 < 200000) ? { id: 'asteroid_belt', warpMultiplier: 0.8 }
-      : { id: 'interplanetary', warpMultiplier: 1 } }),
-    planWarpCruise, warpTripTuneFor, warpLegTimeline, warpExitRampTime, warpExitRampDistance, warpMoonReach, moonsOf,
-    MOON_BODY_TUNES, moonGameNode, moonStartAngle, moonOrbitRadius, moonBodyRadius, haloRingKey, resolveRingPlanetWorldRadius,
-    getPlayerSpeed: () => 0, playerWarpHullLength: () => 1800,
-    driveState: { flightSpec: { maxSpeed: 500 }, brakeAccel: 200 }, PLAYER_WARP_MOMENTUM: { k: 3 }, _playerWarpExit: {},
-    _warpRouteMarks: new Float64Array(3), _warpRouteMarkT: new Float64Array(3), _warpRouteTimeline: { exitT: NaN, exitV: 0, exitS: 0 }
-  }, ['playerWarpLegEnd', 'warpWellEdgeDist', 'warpPlanetNear', 'warpCourseCrossesWell', 'playerWarpExitPlan', 'planPlayerWarp']);
-  // skok bez punktu (narzędzia ustawiają ładowanie wprost) — koniec z planu awaryjnego, wyjście automatyczne
-  const sc = mk();
-  sc.planPlayerWarp(1, 0);
-  const rt = sc.warp.route;
-  assert.equal(rt.active, true);
-  assert.equal(rt.kind, 'emergency');
-  assert.equal(rt.arrive, 'point');
-  assert.equal(sc.warpCourse.autoExit, true);
-  assert.ok(near(rt.x1, 2e6 + WARP_EMERGENCY.dist) && near(rt.y1, 2e6) && near(rt.dist, WARP_EMERGENCY.dist));
-  assert.equal(rt.flyBody, fly);
-  assert.ok(near(rt.flyAlong, 250000) && near(rt.flyLateral, 30000));
-  assert.ok(near(rt.beltIn, 100000) && near(rt.beltOut, 200000));
-  assert.ok(rt.beltTIn > 0 && rt.beltTIn < rt.beltTOut && rt.beltTOut < rt.flyT && rt.flyT < rt.exitT && rt.exitT < rt.time,
-    `${rt.beltTIn} ${rt.beltTOut} ${rt.flyT} ${rt.exitT} ${rt.time}`);
-  assert.equal(rt.cruise, sc.warp.cruise);
-  assert.equal(sc.warp.tripPlan.kind, 'emergency');
-  // narzędzie skacze ze studni w jądro (klawisz by odmówił) — skok i tak ma koniec (bez studni, brzeg świata)
-  const tool = mk();
-  tool.warpEmergencyWells = () => [{ x: 2e6 + 30000, y: 2e6, r: 200000, rIn: 50000 }];
-  tool.planPlayerWarp(1, 0);
-  assert.ok(near(tool.warp.route.dist, WARP_EMERGENCY.dist) && tool.warpCourse.autoExit);
-  // odcinek TRAVEL TO do planety — przylot 'body'
-  const tgt = { id: 'tgt', x: 2e6 + 410000, y: 2e6, r: 2000 };
-  const sb = mk();
-  sb.planets.push(tgt);
-  sb.travelNav.active = true;
-  sb.travelNav.leg = { x: 2e6 + 400000, y: 2e6, kind: 'warp' };
-  sb.planPlayerWarp(1, 0);
-  assert.equal(sb.warp.route.kind, 'travel');
-  assert.equal(sb.warp.route.arrive, 'body');
-  assert.equal(sb.warp.targetBody, tgt);
-  assert.equal(sb.warpCourse.autoExit, false, 'TRAVEL TO — bez punktu z klawisza');
-});
-
-test('recenzja T ust. 5: wyjście przed końcem planu (prawdziwe exitWarp) przenosi koniec trasy, automat przy punkcie — nie', () => {
-  const tgt = { id: 'tgt' };
-  const mk = (x) => indexFns({
-    warp: { dir: { x: 1, y: 0 }, route: { active: true, kind: 'travel', arrive: 'body', x0: 0, y0: 0, x1: 400000, y1: 0, dist: 400000 },
-      targetBody: tgt, chargeAngle: 0, entryProgress: 1, lastDir: null, exitRamp: null },
-    ship: { pos: { x, y: 0 }, angle: 0, angVel: 0 },
-    getPlayerSpeed: () => 175000, playerWarpExitPlan: () => ({ vEnd: 0, total: 12000 }), stopPlayerWarpSlide() {},
-    createWarpExitRamp: (o) => ({ active: true, ...o }), playerWarpHullLength: () => 1800, SimClock: { sim: 0 },
-    PLAYER_WARP_ROUTE_CUT: 5000, warpPlanetNear: (px) => (Math.abs(px - 400000) < 30000 ? tgt : null), WARP_TARGET_REACH: 25000,
-    camera: { addShake() {} }, noteCameraRigWarp() {}, cameraRig: {}, warpBrakeTimer: 0
-  }, ['exitWarp']);
-  const manual = mk(150000);
-  manual.exitWarp();
-  assert.ok(near(manual.warp.route.x1, 162000) && near(manual.warp.route.dist, 162000));
-  assert.equal(manual.warp.route.arrive, 'point', 'ręczne wyjście daleko od celu — kadr punktu');
-  const auto = mk(400000 - 12000);
-  auto.exitWarp();
-  assert.equal(auto.warp.route.x1, 400000);
-  assert.equal(auto.warp.route.arrive, 'body', 'wyjście automatu przy punkcie — plan bez zmian');
-  const brake = mk(150000);
-  brake.exitWarp({ abrupt: true });
-  assert.ok(near(brake.warp.route.x1, 150000) && brake.warp.route.arrive === 'point', 'hamowanie bez rampy — tu');
-  assert.equal(brake.warp.exitRamp, null);
-});
-
-test('recenzja T ust. 8 + BRIEF-studnie pkt 2: studnia planety w skoku nie hamuje (prawdziwe handleZoneTransition); baza piratów — wylot bez hamowania, wejście hamuje', () => {
-  const brakes = [];
-  const sc = indexFns({
-    warp: { state: 'active', dir: { x: 1, y: 0 }, route: { x0: 0, y0: 0 } },
-    ship: { pos: { x: 0, y: 0 } },
-    planets: [{ x: -5000, y: 0, zr: 8000, well: 17000 }], window: { smallBodies: [] },
-    planetOrbitRadii: (p) => ({ inner: p.zr / 2, outer: p.zr, gravityWell: p.well }),
-    SUN: { x: 9e6, y: 9e6 }, mercMission: { station: { x: -3e6, y: 0 } },
-    GRAVITY_WELL_IDS: ['planet_gravity', 'pirate_gravity', 'sun'], WARP_BRAKE_WELL_IDS: ['pirate_gravity', 'sun'],
-    triggerGravityWarpBrake: (id) => brakes.push(id), MISSIONS: { active: [] }, enterPirateInnerOrbit() {}
-  }, ['isGravityWellZoneId', 'isWarpBrakeWellZoneId', 'warpLeavingWell', 'handleZoneTransition']);
-  // wylot z portu, wejście z zewnątrz i przelot w głąb przez ciało — studnia planety nigdy nie hamuje (przelot nad planetą)
-  sc.ship.pos.x = 4000;
-  sc.handleZoneTransition('planet_outer', 'planet_gravity');
-  sc.warp.route.x0 = -100000;
-  sc.ship.pos.x = -21000;
-  sc.handleZoneTransition('interplanetary', 'planet_gravity');
-  sc.warp.route.x0 = -15000;
-  sc.ship.pos.x = 4000;
-  sc.handleZoneTransition('planet_outer', 'planet_gravity');
-  assert.deepEqual(brakes, []);
-  assert.equal(sc.warpLeavingWell('planet_gravity'), false, 'gałąź planet usunięta');
-  // baza piratów: oddalanie się od źródła
-  sc.warp.route.x0 = -2.9e6;
-  assert.equal(sc.warpLeavingWell('pirate_gravity'), true);
-  sc.warp.dir.x = -1;
-  assert.equal(sc.warpLeavingWell('pirate_gravity'), false);
-  sc.warp.dir.x = 1;
-  // wylot ze studni bazy — bez hamowania; wejście z zewnątrz (skok ku bazie) — hamowanie jak dawniej; słońce — hamuje
-  sc.handleZoneTransition('pirate_outer', 'pirate_gravity');
-  assert.deepEqual(brakes, []);
-  sc.warp.dir.x = -1;
-  sc.handleZoneTransition('interplanetary', 'pirate_gravity');
-  assert.deepEqual(brakes, ['pirate_gravity']);
-  sc.warp.dir.x = 1;   // ku słońcu (9e6, 9e6) od punktu skoku
-  sc.handleZoneTransition('interplanetary', 'sun');
-  assert.deepEqual(brakes, ['pirate_gravity', 'sun']);
-  sc.warp.state = 'idle';
-  assert.equal(sc.warpLeavingWell('pirate_gravity'), false, 'poza skokiem — bez wyjątku');
 });

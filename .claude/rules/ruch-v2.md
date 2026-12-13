@@ -9,10 +9,11 @@ paths:
   - "src/data/workforce.js"
   - "scripts/symulacja-ruchu.mjs"
   - "scripts/bramka-bilansu.mjs"
-  - "scripts/webgpu/rynek-gra.mjs"
 ---
 
 # Ruch v2: jedyna ekonomia gry — rynki, API rynku, kursy, napędy, pola górnicze, obsada
+
+> STAN 2026-12-13: opis wpięcia w starą grę jest historyczny (tag `checkpoint-stara-gra-2026-12-13`); nowa gra — `docs/PLAN-nowa-gra-3d.md`.
 
 > Reguła obszaru. Zasady przekrojowe i indeks reguł: `AGENTS.md`. Statki ruchu w grze (bańka przy portach, zapas floty i postój, trafienia, awans do NPC, obraz) — reguła `ruch-banka`. Plan i decyzje użytkownika: `docs/PLAN-ekonomia-rynki.md` (§ 1 decyzje, § 8 stan); założenia ruchu: `docs/BRIEF-ruch-v2.md`. Tu tylko stan i zasady; historia, pomiary i A/B — `docs/E<N>-*.md`.
 

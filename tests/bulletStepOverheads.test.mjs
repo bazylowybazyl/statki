@@ -9,9 +9,6 @@ import {
   stationCollisionRadius
 } from '../src/game/bulletStepFilters.js';
 import { BeltGiants } from '../src/game/asteroidBeltGiants.js';
-import { readIndexHtml, sliceFunction, loadIndexFunction } from './helpers/indexSource.mjs';
-
-const html = readIndexHtml();
 
 // ---------------------------------------------------------------------------
 // Stacje i platformy: raz na krok, tylko te w pudle chmury pocisków
@@ -48,24 +45,9 @@ test('bez skończonego promienia (stacja albo pocisk) filtr niczego nie odrzuca 
   assert.equal(filterCirclesTouchingBounds([{ x: 0, y: 0, hitR: 10 }], empty, stationCollisionRadius, []), 0);
 });
 
-test('pętla pocisków czyta listę kroku zamiast wszystkich stacji (platformy misji usunięte 2026-12-02)', () => {
-  const step = sliceFunction(html, 'function bulletsAndCollisionsStep(dt, emitTrails = true, trailDt = dt) {');
-  assert.match(step, /computeBulletStepBounds\(bullets, dt, _bulletStepBounds\);/);
-  assert.match(step, /const st = _bulletStepStations\[si\];/);
-  assert.doesNotMatch(step, /for \(const st of stations\)/);
-  assert.doesNotMatch(step, /weaponPlatforms/);
-});
-
 // ---------------------------------------------------------------------------
 // Olbrzymy pasa (zadanie 21 — stare pole z raycastem skał usunięte): pocisk pyta
 // o skałę tylko przy gotowej siatce, najpierw obrys, potem jedna próbka SDF.
-
-test('pocisk sprawdza skałę olbrzyma tylko przy gotowej siatce, bez starego pola', () => {
-  const step = sliceFunction(html, 'function bulletsAndCollisionsStep(dt, emitTrails = true, trailDt = dt) {');
-  // myśliwce 3D (E4): pocisk 3D nad / pod pasem świata (`above3D`) mija skałę
-  assert.match(step, /!hitNPC && (?:!above3D && )?beltWorld && beltWorld\.giants\.readyCount > 0 && beltWorld\.pointBlocked\(b\.x, b\.y\)/);
-  assert.doesNotMatch(step, /asteroidField/);
-});
 
 test('pointBlocked: poza obrysem olbrzyma bez próbki SDF', () => {
   const giants = new BeltGiants({ field: null, sites: [{ id: 'arch', seed: 1, x: 0, y: 0 }] });
@@ -84,30 +66,6 @@ test('pointBlocked: poza obrysem olbrzyma bez próbki SDF', () => {
   giants.entries[0].giant.ready = false;
   assert.equal(giants.pointBlocked(10, 0), false, 'siatka w budowie — pocisk leci');
 });
-
-// ---------------------------------------------------------------------------
-// Smugi: raz na klatkę, gęstość niezależna od ?physHz, bez obiektów {x,y}
-
-const bulletTrailCount = loadIndexFunction(html, 'function bulletTrailCount(frameDt) {', 'bulletTrailCount', {
-  BULLET_TRAIL_HZ: 120,
-  BULLET_TRAIL_MAX_PER_FRAME: 4
-});
-
-test('liczba porcji smugi zależy od czasu klatki, nie od liczby kroków fizyki', () => {
-  // 60 fps: dwa kroki 120 Hz albo jeden krok 60 Hz — ta sama gęstość.
-  assert.equal(bulletTrailCount(2 / 120), 2);
-  assert.equal(bulletTrailCount(1 / 60), 2);
-  assert.equal(bulletTrailCount(1 / 120), 1);
-  assert.equal(bulletTrailCount(0.033), 4, 'długa klatka — sufit');
-  assert.equal(bulletTrailCount(0), 1);
-  const step = sliceFunction(html, 'function bulletsAndCollisionsStep(dt, emitTrails = true, trailDt = dt) {');
-  assert.match(step, /const trailCount = emitTrails \? bulletTrailCount\(trailDt\) : 0;/);
-  assert.match(html, /bulletsAndCollisionsStep\(dt, runFrameLogic, frameLogicDt\);/);
-});
-
-// Porcje smugi kanwy (spawnBulletTrail) i pula cząstek CanvasVFX usunięte z kanwą 2D (czyszczenie po 2D, 2026-12-03) —
-// lekka rakieta i pociski mają obraz 3D (WeaponFx); strażniki: tests/czyszczenieKanwy2d.test.mjs. bulletTrailCount zostaje
-// (kilwater torped w dymie rakiet).
 
 // ---------------------------------------------------------------------------
 // Tarcza bez alokacji; sweep heksów tylko do wejścia w tarczę / najlepszego t
@@ -152,11 +110,4 @@ test('sweep po odcinku [0, limit] znajduje ten sam węzeł co pełny, gdy leży 
   } finally {
     HullBodies.release(e);
   }
-  const step = sliceFunction(html, 'function bulletsAndCollisionsStep(dt, emitTrails = true, trailDt = dt) {');
-  const shieldAt = step.indexOf('getEntityShieldRadiusTowards(npc._realEntity || npc, b.x, b.y)');
-  // Sweep kadłuba na belkach (HullBodies).
-  const sweepAt = step.indexOf('hullSweepImpact(realNpc');
-  assert.match(step, /const hullSweepable = !!realNpc\.beamHull;/);
-  assert.ok(shieldAt > 0 && sweepAt > shieldAt, 'tarcza liczona przed sweepem kadłuba');
-  assert.match(step, /if \(shieldT >= 0 && shieldT < sweepLimit\) sweepLimit = shieldT;/);
 });

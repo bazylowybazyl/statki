@@ -3,7 +3,7 @@
 // odpalony = ogień … poruszanie się silników na boki … żeby się nie wyginało tak mocno”):
 //   • plazma WARP „nie ma / jest” (warpPlume3D.js: preheat → zapłon z pchnięciem → dogasanie; warp bez zmian),
 //   • hipercruise bez ośrodka „Nurtu” (player.js: hyperMediumOn — bańka i iskry hamowania to przegródki ośrodka),
-//   • obrót kadru kursem w górę (index.html: updateCameraHyperRoll → cameraRig.roll; rzuty HUD-u z obrotem),
+//   • obrót kadru kursem w górę (opcja obrotu, viewRoll, pył w obróconym kadrze),
 //   • mniejsze wychylenie dysz MAIN w locie (HYPERCRUISE_TUNE.nozzleGimbal).
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -13,15 +13,13 @@ import { WarpPlumeFX, WARP_PLUME_HYPER, WARP_PLUME_HYPER_STARY } from '../src/3d
 import { WarpPlayerFx, hyperMediumOn, warpMediumOn, setWarpMedium } from '../src/3d/warp/player.js';
 import { setHyperLegacyLook } from '../src/3d/warp/hyperLook.js';
 import { WarpFrame, newWarpSlot } from '../src/3d/warp/frame.js';
-import { createCameraRig, cameraRigTune, stepCameraRigRoll, normalizeCameraHyperRollMode } from '../src/game/cameraRig.js';
-import { cameraRoll, cameraTilt, rollToScreen, rollToWorld, rolledHalfExtents } from '../src/render/viewRoll.js';
+import { normalizeCameraHyperRollMode } from '../src/game/cameraRig.js';
+import { cameraRoll, rollToScreen, rollToWorld, rolledHalfExtents } from '../src/render/viewRoll.js';
 import * as viewRoll3d from '../src/3d/viewRoll.js';
 import { HYPERCRUISE_TUNE } from '../src/data/driveModes.js';
 import { writeDustUniforms, SPACE_DUST_TUNE } from '../src/3d/dust/spaceDust.js';
-import { readIndexHtml, loadIndexFunction } from './helpers/indexSource.mjs';
 
 const DT = 1 / 60;
-const html = readIndexHtml();
 
 function run(fx, seconds, dt = DT, each = null) {
   const n = Math.round(seconds / dt);
@@ -126,8 +124,6 @@ test('engineVfxSystem: hipercruise → preheat / active / drop (dogasanie), warp
   // rozgrzewanie i dogasanie bez wolnej instancji — bez zapasowej strugi MAIN na dopalaczu („fallback” — tylko ogień)
   assert.match(vfx, /if \(mode === 'off' \|\| mode === 'drop'\) return 'none';/);
   assert.match(vfx, /if \(!plume\) return mode === 'preheat' \? 'none' : 'fallback';/);
-  // gra: __hyperMode 'drop' w wyjściu (bit HYPER_DROP migawki — renderMirror.test.mjs)
-  assert.match(html, /ship\.__hyperMode = next !== 'idle' \? next : \(hc\.state === 'drop' \? 'drop' : undefined\);/);
 });
 
 // ── ośrodek „Nurtu” w hipercruisie ─────────────────────────────────────────────────────────────────────
@@ -317,236 +313,10 @@ test('viewRoll w warstwie szwu: src/3d/viewRoll.js to re-eksport src/render/view
   assert.equal(viewRoll3d.rolledHalfExtents, rolledHalfExtents);
 });
 
-function hyperRollScope() {
-  const rig = createCameraRig();
-  const scope = {
-    _cameraRollInput: { dt: 0, state: 'idle', dirX: 1, dirY: 0, exitAge: -1, exitHalt: 0, enabled: true, mode: 'up', hold: false },
-    _hyperRollPrev: 'idle',
-    _hyperRollAfter: -1,
-    hypercruise: { state: 'idle' },
-    warp: { state: 'idle', exitRamp: null, exitSlide: null, dir: { x: 0, y: 0 } },
-    hyperLook: { state: 'idle' },
-    ship: { angle: 0, destroyed: false },
-    camera: { mode: 'ship', transition: null },
-    splitScreenMode: false,
-    View3D: { active: false },
-    cameraRig: rig,
-    cameraRigTune,
-    stepCameraRigRoll,
-    cameraHyperRollMode: () => scope.mode,
-    mode: 'up',
-    HYPER_ROLL_AFTER: Number(/const HYPER_ROLL_AFTER = ([\d.]+);/.exec(html)[1]),
-    _hyperInsetW: 0
-  };
-  scope.cameraFrameRollAllowed = loadIndexFunction(html, 'function cameraFrameRollAllowed() {', 'cameraFrameRollAllowed', scope);
-  scope.cameraFrameRoll = loadIndexFunction(html, 'function cameraFrameRoll() {', 'cameraFrameRoll', scope);
-  scope.playerWarpCameraBusy = loadIndexFunction(html, 'function playerWarpCameraBusy() {', 'playerWarpCameraBusy', scope);
-  const update = loadIndexFunction(html, 'function updateCameraHyperRoll(gameDt) {', 'updateCameraHyperRoll', scope);
-  const inset = loadIndexFunction(html, 'function stepHyperInsetWeight(frameDt) {', 'stepHyperInsetWeight', scope);
-  const set = (hc, look) => { scope.hypercruise.state = hc; scope.hyperLook.state = look; };
-  return { rig, scope, update, inset, set };
-}
-
-const wrapPi = (a) => Math.atan2(Math.sin(a), Math.cos(a));
-
-test('kamera za statkiem: od rozruchu kurs w górę ekranu, trzyma przez hamowanie i chwilę po nim, potem północ', () => {
-  const { rig, scope, update, set } = hyperRollScope();
-  scope.ship.angle = 0.4;   // kurs: roll = kurs + π/2
-  set('spool', 'charging');
-  for (let i = 0; i < 240; i++) update(DT);
-  assert.ok(Math.abs(wrapPi(rig.roll - (0.4 + Math.PI / 2))) < 0.02, `rozruch 4 s: kurs w górę (${rig.roll})`);
-  set('active', 'active');
-  scope.ship.angle = 0.9;   // A/D w locie — kadr idzie za dziobem
-  for (let i = 0; i < 180; i++) update(DT);
-  assert.ok(Math.abs(wrapPi(rig.roll - (0.9 + Math.PI / 2))) < 0.02, 'lot: kadr za dziobem');
-  set('drop', 'idle');
-  for (let i = 0; i < 120; i++) update(DT);
-  assert.ok(Math.abs(wrapPi(rig.roll - (0.9 + Math.PI / 2))) < 0.02, 'hamowanie wyjścia: kurs trzymany');
-  set('idle', 'idle');
-  for (let i = 0; i < Math.round(cameraRigTune.warpRollHold / DT) - 3; i++) update(DT);
-  assert.ok(Math.abs(wrapPi(rig.roll - (0.9 + Math.PI / 2))) < 0.05, 'chwilę po wyjściu (warpRollHold) dalej za statkiem');
-  for (let i = 0; i < 300; i++) update(DT);
-  assert.equal(rig.roll, 0, 'potem północ — dokładne zero');
-  // pauza: dt = 0 — kąt stoi
-  set('spool', 'charging');
-  for (let i = 0; i < 30; i++) update(DT);
-  const r0 = rig.roll;
-  for (let i = 0; i < 30; i++) update(0);
-  assert.equal(rig.roll, r0);
-});
-
-test('po hipercruisie zwykły lot ma insety riga i obrót jak przed (okno po wyjściu się kończy)', () => {
-  const { rig, scope, update, inset, set } = hyperRollScope();
-  scope.ship.angle = 0.4;
-  const frame = (n, dt = DT) => { for (let i = 0; i < n; i++) { update(dt); inset(dt); } };
-  assert.equal(inset(DT), 0, "przed hipercruise'em — waga 0");
-  set('spool', 'charging'); frame(240);
-  set('active', 'active'); frame(120);
-  assert.ok(scope._hyperInsetW > 0.99, 'w hipercruisie cały kadłub nad HUD-em');
-  set('drop', 'idle'); frame(60);
-  set('idle', 'idle'); frame(30);
-  assert.ok(scope._hyperRollAfter > 0, 'okno po wyjściu trwa');
-  frame(Math.round((scope.HYPER_ROLL_AFTER + 4) / DT));
-  assert.equal(scope._hyperRollAfter, -1, 'okno po wyjściu zamknięte');
-  assert.equal(scope._hyperInsetW, 0, "waga insetów dokładnie 0 — zwykły lot jak przed hipercruise'em");
-  assert.equal(rig.roll, 0, 'kadr północą');
-  // render: insety = pasy HUD + półwymiar kadłuba × waga (0 → dawne pasy), wyliczenie tylko przy wadze > 0
-  assert.match(html, /const hcInsetW = stepHyperInsetWeight\(frameDt\);\s*const hcWakeW = stepHyperWakeWeight\(frameDt\);\s*let hcHullV = 0;\s*let hcWakeTop = 0;\s*let hcWakeBottom = 0;\s*if \(hcInsetW > 1e-3 && !scouting\) \{/);
-  // kilwater tylko w hipercruisie i oknie po nim (w skoku warpa za rufą nie ma opływu — kadr skoku i przylotu K1 bez zmian)
-  assert.match(html, /const on = \(hypercruise\.state !== 'idle' \|\| _hyperRollAfter >= 0\) && !playerWarpCameraBusy\(\);/);
-  assert.match(html, /const wake = \(Number\(ship\.w\) \|\| 0\) \* sk \* 2 \* HYPER_WAKE_INSET \* hcWakeW;/);
-  // v2 (2026-10-29): nad kokpitem także kawałek kilwateru za rufą (opływ — hyperFlow.js), po stronie rufy na ekranie
-  assert.match(html, /rigIn\.insetTop = _camDirInsets\.top \+ hcHullV \+ hcWakeTop;\s*rigIn\.insetBottom = _camDirInsets\.bottom \+ hcHullV \+ hcWakeBottom;/);
-  assert.match(html, /hcWakeBottom = Math\.max\(0, -Math\.sin\(sa\)\) \* wake;\s*hcWakeTop = Math\.max\(0, Math\.sin\(sa\)\) \* wake;/);
-  // obrót kamery tej klatki: 0 od razu w RTS / podzielonym ekranie / kamerze 3D (rig dogania zero w tle)
-  set('spool', 'charging'); frame(240);
-  assert.ok(Math.abs(scope.cameraFrameRoll()) > 0.1);
-  scope.View3D.active = true;
-  assert.equal(scope.cameraFrameRoll(), 0, 'kamera 3D — kadr bez obrotu od razu');
-  scope.View3D.active = false; scope.camera.mode = 'rts';
-  assert.equal(scope.cameraFrameRoll(), 0, 'RTS — bez obrotu od razu');
-});
-
-test('warp gracza (port „Pęd”): od ładowania kurs skoku w górę (5/s), trzyma przez rampę, ślizg i warpRollHold, potem północ', () => {
-  const { rig, scope, update, set } = hyperRollScope();
-  scope.ship.angle = 2.5;                                   // dziób nieważny — kurs skoku z warp.dir
-  scope.warp.dir = { x: Math.cos(-0.6), y: Math.sin(-0.6) };
-  scope.warp.state = 'charging';
-  set('spool', 'charging');                                  // warp ma pierwszeństwo przed hipercruise'em
-  for (let i = 0; i < 48; i++) update(DT);                   // ładowanie 0,8 s
-  assert.equal(scope._cameraRollInput.omega, cameraRigTune.warpJumpRollOmega);
-  assert.ok(Math.abs(wrapPi(rig.roll - (-0.6 + Math.PI / 2))) < 0.1, `kadr stoi przy kopie (${rig.roll})`);
-  set('idle', 'idle');
-  scope.warp.state = 'active';
-  for (let i = 0; i < 120; i++) update(DT);
-  assert.ok(Math.abs(wrapPi(rig.roll - (-0.6 + Math.PI / 2))) < 1e-3, 'lot: kurs w górę');
-  // rampa wyjścia, potem ślizg z pędem (rampa zdjęta po settle — trzyma `arriving`)
-  scope.warp.state = 'idle';
-  scope.warp.exitRamp = { active: true, age: 0, tHalt: 1.35 };
-  for (let i = 0; i < 60; i++) { scope.warp.exitRamp.age += DT; update(DT); }
-  scope.warp.exitRamp = null;
-  scope.warp.exitSlide = { active: true };
-  for (let i = 0; i < 300; i++) update(DT);
-  assert.equal(scope._cameraRollInput.arriving, true);
-  assert.ok(Math.abs(wrapPi(rig.roll - (-0.6 + Math.PI / 2))) < 1e-3, 'ślizg: kurs trzymany');
-  scope.warp.exitSlide.active = false;
-  for (let i = 0; i < 300; i++) update(DT);
-  assert.equal(rig.roll, 0, 'po ślizgu północ — dokładne zero');
-  // zatrzymanie bez ślizgu: rampa trzyma kurs do tHalt + warpRollHold
-  scope.warp.state = 'active';
-  for (let i = 0; i < 120; i++) update(DT);
-  scope.warp.state = 'idle';
-  scope.warp.exitRamp = { active: false, age: 1.35, tHalt: 1.35 };
-  for (let i = 0; i < Math.round(cameraRigTune.warpRollHold / DT) - 3; i++) { scope.warp.exitRamp.age += DT; update(DT); }
-  assert.ok(Math.abs(wrapPi(rig.roll - (-0.6 + Math.PI / 2))) < 0.05, 'chwilę po zatrzymaniu (warpRollHold) dalej kurs');
-  for (let i = 0; i < 300; i++) { scope.warp.exitRamp.age += DT; update(DT); }
-  assert.equal(rig.roll, 0, 'potem północ');
-  // opcja Północ — warp bez obrotu
-  const b = hyperRollScope();
-  b.scope.mode = 'off';
-  b.scope.warp.dir = { x: 0, y: 1 };
-  b.scope.warp.state = 'active';
-  for (let i = 0; i < 120; i++) b.update(DT);
-  assert.equal(b.rig.roll, 0);
-});
-
-test('obrót tylko dla kamery statku z góry gracza 1; opcja Północ i A/B z adresu', () => {
-  const cases = [
-    ['RTS', (s) => { s.camera.mode = 'rts'; }],
-    ['podzielony ekran', (s) => { s.splitScreenMode = true; }],
-    ['kamera 3D', (s) => { s.View3D.active = true; }],
-    ['przejście fokusu', (s) => { s.camera.transition = { kind: 'focus' }; }],
-    ['opcja Północ', (s) => { s.mode = 'off'; }]
-  ];
-  for (const [name, apply] of cases) {
-    const { rig, scope, update, set } = hyperRollScope();
-    scope.ship.angle = 1;
-    apply(scope);
-    set('spool', 'charging');
-    for (let i = 0; i < 120; i++) update(DT);
-    assert.equal(rig.roll, 0, name);
-  }
+test('opcja obrotu kadru: Północ, w prawo, nieznana wartość — w górę (normalizeCameraHyperRollMode)', () => {
   assert.equal(normalizeCameraHyperRollMode('off'), 'off');
   assert.equal(normalizeCameraHyperRollMode('right'), 'right');
   assert.equal(normalizeCameraHyperRollMode('xyz'), 'up');
-  assert.match(html, /data-camera-hyper-roll="up"/);
-  assert.match(html, /data-camera-hyper-roll="off"/);
-  assert.match(html, /localStorage\.setItem\('sc_camera_hyper_roll', mode\)/);
-  assert.match(html, /cameraHyperRoll: 'up'/);
-  // kolejność w loop(): obrót przed kopem (kurs kopu w osiach ekranu)
-  assert.match(html, /updateCameraHyperRoll\(frame\);\s*updateCameraWarpKick\(frame\);/);
-  assert.match(html, /updateCameraHyperRoll\(0\);\s*updateCameraWarpKick\(0\);/);
-});
-
-test('HUD i mysz: worldToScreenInto / screenToWorld z obrotem — punkt przed dziobem na górze ekranu, mysz → ten sam świat', () => {
-  const scope = {
-    View3D: { active: false, project: () => null, near: 1, pointOnPlaneZ: () => null },
-    Game3D: { rig: { dist: 0 } },
-    camera: { zoom: 0.5 },
-    _currentCam: null,
-    W: 1600, H: 900, _wtsVpW: 0, _wtsVpH: 0, _wtsVpOffX: 0, _wtsVpOffY: 0,
-    _vpScratch: { x: 0, y: 0, w: 0, h: 0 },
-    cameraRoll, cameraTilt
-  };
-  scope.getViewportForCamera = loadIndexFunction(html, 'function getViewportForCamera(cam) {', 'getViewportForCamera', scope);
-  scope.isView3DCamera = loadIndexFunction(html, 'function isView3DCamera(cam) {', 'isView3DCamera', scope);
-  const wts = loadIndexFunction(html, 'function worldToScreenInto(wx, wy, cam, out, wz = 0) {', 'worldToScreenInto', scope);
-  const stw = loadIndexFunction(html, 'function screenToWorld(sx, sy, camRef = camera) {', 'screenToWorld', scope);
-  scope.worldToScreenInto = wts;
-  const angleFor = loadIndexFunction(html, 'function screenAngleFor(angle, cam) {', 'screenAngleFor', scope);
-  const heading = 0.7;
-  const cam = { x: 5_000_000, y: -3_000_000, zoom: 0.5, roll: heading + Math.PI / 2 };
-  const out = { x: 0, y: 0 };
-  // 1000 j. przed dziobem → nad środkiem ekranu (y mniejsze), w osi pionowej
-  wts(cam.x + Math.cos(heading) * 1000, cam.y + Math.sin(heading) * 1000, cam, out);
-  assert.ok(Math.abs(out.x - 800) < 1e-6 && Math.abs(out.y - (450 - 500)) < 1e-6, `przed dziobem: ${out.x}, ${out.y}`);
-  // kąt kursu na ekranie: w górę (−π/2)
-  assert.ok(Math.abs(wrapPi(angleFor(heading, cam) + Math.PI / 2)) < 1e-12);
-  // odwrotność — mysz trafia w ten sam punkt świata (menu PPM, wybór celu, celowanie)
-  for (const [sx, sy] of [[10, 20], [1590, 880], [800, 450], [333, 777]]) {
-    const w = stw(sx, sy, cam);
-    wts(w.x, w.y, cam, out);
-    assert.ok(Math.abs(out.x - sx) < 1e-6 && Math.abs(out.y - sy) < 1e-6, `${sx},${sy} → ${out.x},${out.y}`);
-  }
-  // bez obrotu — liczby jak dawniej
-  const flat = { x: 100, y: 200, zoom: 2 };
-  wts(150, 175, flat, out);
-  assert.equal(out.x, 50 * 2 + 800);
-  assert.equal(out.y, -25 * 2 + 450);
-  assert.deepEqual(stw(900, 400, flat), { x: 150, y: 175 });
-  assert.equal(angleFor(1.25, flat), 1.25);
-  // pochylenie kamery (`cam.tilt`, prototyp `?izo=`): oś „góra kadru” skrócona o cos, wysokość w górę ekranu,
-  // mysz → punkt płaszczyzny gry, kąty na ekranie z rzutu
-  const t = 40 * Math.PI / 180;
-  const tilted = { x: 100, y: 200, zoom: 2, tilt: t };
-  wts(150, 175, tilted, out);
-  assert.equal(out.x, 50 * 2 + 800);
-  assert.ok(Math.abs(out.y - (450 - 25 * 2 * Math.cos(t))) < 1e-9, `pochylenie: ${out.y}`);
-  const yPlane = out.y;
-  wts(150, 175, tilted, out, 100);
-  assert.ok(Math.abs(out.y - (yPlane - 100 * 2 * Math.sin(t))) < 1e-9, 'wysokość nad płaszczyzną — wyżej na ekranie');
-  const both = { x: 5_000_000, y: -3_000_000, zoom: 0.5, roll: 0.9, tilt: t };
-  for (const [sx, sy] of [[10, 20], [1590, 880], [800, 450], [333, 777]]) {
-    const w = stw(sx, sy, both);
-    wts(w.x, w.y, both, out);
-    assert.ok(Math.abs(out.x - sx) < 1e-6 && Math.abs(out.y - sy) < 1e-6, `pochylenie + obrót ${sx},${sy} → ${out.x},${out.y}`);
-  }
-  for (const a of [0, 0.4, 1.3, 2.5, -2]) {
-    const p0 = wts(both.x, both.y, both, { x: 0, y: 0 });
-    const p1 = wts(both.x + Math.cos(a) * 100, both.y + Math.sin(a) * 100, both, { x: 0, y: 0 });
-    assert.ok(Math.abs(wrapPi(angleFor(a, both) - Math.atan2(p1.y - p0.y, p1.x - p0.x))) < 1e-9, `kąt ${a}`);
-  }
-});
-
-test('rig w render(): wejścia ze świata obrócone do osi ekranu, offset i wstrząs z powrotem do świata; roll w kamerach klatki', () => {
-  assert.match(html, /const camRoll = cameraFrameRoll\(\);\s*camera\.roll = camRoll;/);
-  assert.match(html, /const rigRoll = cameraFrameRoll\(\);/);
-  assert.match(html, /const roll = cameraFrameRoll\(\);/);
-  assert.match(html, /let camNoShake = \{ x: camBaseX, y: camBaseY, zoom: camBaseZoom, roll: camRoll, tilt: camTilt \};/);
-  assert.match(html, /let cam = \{ x: camBaseX, y: camBaseY, zoom: camBaseZoom, roll: camRoll, tilt: camTilt \};/);
-  assert.match(html, /const sw = rollToWorld\(_cameraShakePx\.x, _cameraShakePx\.y, camRoll, _rollTmp\);/);
-  // pudło cullingu kadłubów i bramka efektów trafień z obróconego kadru
-  assert.match(html, /rolledHalfExtents\(\(W \* 0\.5\) \/ zoomNow, \(H \* 0\.5\) \/ zoomNow, cameraRoll\(cam\), _cullRollHalf, cameraTilt\(cam\)\)/);
 });
 
 test('pył kosmiczny: obrót kadru w uniformach (G4.yz) i kontener wzoru z obróconego kadru', () => {
@@ -566,6 +336,4 @@ test('dysze MAIN w locie hipercruise\'u: wychylenie × nozzleGimbal tylko w obra
   const vfx = readFileSync(new URL('../src/3d/engineVfxSystem.js', import.meta.url), 'utf8');
   assert.match(vfx, /const hyperGimbalK = \(entity\.__hyperMode === 'active' \|\| entity\.__hyperMode === 'drop'\) \? HYPERCRUISE_TUNE\.nozzleGimbal : 1;/);
   assert.match(vfx, /resolveSlotForward\(slot, slot\.kind === 'side' \? 1 : hyperGimbalK\)/);
-  // rozkaz dysz gry (moment, mainTorqueAssist w fizyce) — bez skali hipercruise'u
-  assert.doesNotMatch(html, /HYPERCRUISE_TUNE\.nozzleGimbal/);
 });

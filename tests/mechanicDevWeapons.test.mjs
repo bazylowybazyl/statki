@@ -25,13 +25,10 @@ test('developer fill tops up every weapon in the master catalog', () => {
   assert.equal(inventory.count('railgun_mk2'), 120, 'a larger existing stock must not be reduced');
 });
 
-test('mechanic cheat control is gated behind the dev query flag', () => {
-  const source = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+test('mechanic cheat control in the fitting panel exists only with api.dev', () => {
   const panel = readFileSync(new URL('../src/ui/station/fittingPanel.js', import.meta.url), 'utf8');
 
-  assert.match(source, /new URLSearchParams\(window\.location\.search\)\.has\('dev'\)/);
-  // WYPOSAŻENIE (src/ui/station/fittingPanel.js): przycisk DEV tylko z api.dev, które klej daje tylko z ?dev.
-  assert.match(source, /dev: isMechanicDevMode\(\) \? \{ fillWeapons: fillMechanicWeapons \} : null/);
+  // WYPOSAŻENIE (src/ui/station/fittingPanel.js): przycisk DEV tylko z api.dev.
   assert.match(panel, /\$\{api\.dev \? '<button class="fit-btn" type="button" data-act="dev-fill">/);
   assert.match(panel, /act === 'dev-fill'\) \{ api\.dev\?\.fillWeapons\?\.\(\);/);
 });

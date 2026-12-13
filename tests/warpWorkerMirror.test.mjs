@@ -247,11 +247,6 @@ test('plan trasy skoku (DECYZJE-2 T2): warp.route → WORLD WARP_ROUTE_* → lus
   delete warp.route;
   pack();
   assert.equal(r.active, false);
-  // gra: plan liczy planPlayerWarp przy kopie, wyjście przed planem przenosi koniec (exitWarp), ładowanie go kasuje
-  const html = read('index.html');
-  assert.match(html, /function planPlayerWarp\(dirX, dirY\) \{[\s\S]*?const rt = warp\.route;[\s\S]*?warpLegTimeline\(/);
-  assert.match(html, /function exitWarp\(opts\) \{[\s\S]*?const rt = warp\.route;/);
-  assert.match(html, /if \(!\(warp\.charge > 0\)\) warp\.route\.active = false;/);
 });
 
 test('SnapshotPacker._packWorld pakuje warp przez warpWorldMirror (te same słowa co packWarpWorld)', () => {
@@ -460,12 +455,6 @@ test('dt efektu w workerze z zegara efektu strony: pominięte strony nie gubią 
   assert.equal(warpFxDt(st, 10 + 3 / 60, 0), 0, 'pauza — zegar stoi');
   assert.equal(warpFxDt(st, 2, 1 / 60), 1 / 60, 'zegar cofnięty (nowa sesja) — dt strony');
   assert.equal(warpFxDt(st, NaN, 0.02), 0.02, 'bez zegara — dt strony');
-  // strona: zegar = suma dt klatek „Nurtu” (przycięte jak WarpNurt.update) w fazie begin migawki
-  const html = read('index.html');
-  assert.match(html, /_warpFxClock \+= Math\.max\(0, Math\.min\(0\.1, Number\(f\.warpNurt\.dt\) \|\| 0\)\);\s*f\.warpFxClock = _warpFxClock;/);
-  assert.match(html, /f\.planets = planets;\s*f\.smallBodies = window\.smallBodies \|\| null;/);
-  // ta sama kolejność ciał, którą strona wysyła workerowi
-  assert.match(html, /rwHost\.syncPlanets\(planets, SUN, window\.smallBodies,/);
 });
 
 test('kotwica kadru skoku (DECYZJE M3): sprężyna riga bez kopu warpa i bez wysunięcia przy wyjściu', () => {
@@ -479,10 +468,6 @@ test('kotwica kadru skoku (DECYZJE M3): sprężyna riga bez kopu warpa i bez wys
   stepCameraRig(rig, input, CAMERA_RIG_DEFAULTS);
   assert.notEqual(rig.offsetY, rig.nominalY);
   assert.ok(Math.abs(rig.nominalY - rig.springY) < 1e-9);
-  const html = read('index.html');
-  assert.match(html, /o\.anchorSX = anchorOn \? -cameraRig\.nominalX : NaN;/);
-  assert.match(html, /o\.anchorSY = anchorOn \? -cameraRig\.nominalY : NaN;/);
-  assert.match(html, /f\.warpAnchorSX = f\.warpNurt\.anchorSX;\s*f\.warpAnchorSY = f\.warpNurt\.anchorSY;/);
   assert.match(read('src/render/render.worker.js'), /wf\.anchorSX = st\.warpMir\.anchorSX; wf\.anchorSY = st\.warpMir\.anchorSY;/);
 });
 
@@ -654,12 +639,7 @@ test('oś β soczewki: strona gry (stepWarpLensPhase, zegar gry) → migawka →
   assert.ok(WARP_LENS_EXIT_SPAN >= 13, 'wiek wyjścia dłuższy niż ślizg + trzymanie celu');
 });
 
-test('oś β w grze: index.html krokuje stepWarpLensPhase raz na klatkę (zegar gry) przed migawką i klatką „Nurtu”, worker czyta rekord z lustra', () => {
-  const html = read('index.html');
-  assert.match(html, /stepWarpLensPhase\(_warpLensTrack, s, warp, SimClock\.render, hyperOn\);/);
-  assert.match(html, /stepPlayerWarpLensPhase\(\);(?:\s*\/\/[^\n]*\n)*\s*if \(renderSnapshot && !SZEW_LATE\) packRenderSnapshotBegin/);
-  assert.match(html, /f\.warpLens = _warpLensPhase;/);
-  assert.match(html, /o\.lensPhase = _warpLensPhase;/);
+test('oś β: worker czyta rekord soczewki z lustra, „Nurt” liczy β z rekordu', () => {
   assert.match(read('src/render/render.worker.js'), /wf\.lensPhase = st\.warpMir\.hasLens \? st\.warpMir\.lens : null;/);
   const nurt = read('src/3d/warp/warpNurt.js');
   assert.match(nurt, /g\.lens = o\.lensPhase \|\| null;/);

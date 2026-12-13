@@ -31,16 +31,6 @@ test('Core3D.frameNowMs: zegar z zewnątrz (worker), inaczej znacznik rAF strony
   }
 });
 
-test('index.html: zegar efektów migawki i strony = znacznik rAF pętli, nie performance.now() po fizyce', () => {
-  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  // na początku klatki narysowanej: po decyzji limitu klatek (2026-10-29), przed wejściem i fizyką
-  const loop = html.slice(html.indexOf('function loop(now) {'), html.indexOf('pumpInput(now);', html.indexOf('function loop(now) {')));
-  assert.ok(loop.length > 0 && loop.length < 2500, 'początek loop()');
-  assert.match(loop, /if \(!frameLimitTick\(now\)\) return;[\s\S]*window\.__frameNowMs = now;/, 'pętla gry wystawia znacznik rAF');
-  assert.match(html, /f\.wall = lastTime;/, 'HEAD.WALL migawki = znacznik rAF klatki');
-  assert.doesNotMatch(html, /f\.wall = performance\.now\(\)/);
-});
-
 test('moduły efektów biorą czas klatki z Core3D.frameNowMs (WeaponFx.sync, kadłuby, odłamki)', () => {
   const src = (p) => readFileSync(new URL(`../src/3d/${p}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
   const sync = src('weapons/weaponFx.js').match(/\n  sync\(bullets\) \{[\s\S]*?\n  \},?\n/);

@@ -10,6 +10,8 @@ paths:
 
 # Okręty z Blendera w grze (GLB): droga eksportu, poziomy LOD z brył, palety, gniazda, kadłuby ruchu v2
 
+> STAN 2026-12-13: opis wpięcia w starą grę jest historyczny (tag `checkpoint-stara-gra-2026-12-13`); nowa gra — `docs/PLAN-nowa-gra-3d.md`.
+
 > Reguła obszaru wydzielona z `modele-3d` (2026-12-07, limit rozmiaru reguły). Claude Code wczytuje ją sam, gdy czytasz albo edytujesz plik pasujący do `paths`. Modele 3D ze sprite'ów, bronie i kamery 3D — reguła `modele-3d`; zasady przekrojowe i indeks reguł: `AGENTS.md`. Odnośnik „§ X” = nagłówek sekcji w tej albo innej regule (`grep -rn "## X" .claude/rules`).
 
 ## Okręty z Blendera w grze (GLB, 2026-12-02)
