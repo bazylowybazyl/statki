@@ -46,7 +46,10 @@ Kto przejmuje prowadzenie: przeczytaj ten plik, potem pamięć `game-restart-on-
 - Tag starej gry: `checkpoint-stara-gra-2026-12-13` → `7d76facd` (lokalny, nie wypchnięty). Paczka archiwum:
   `Dokumenty\HULLFALL-archiwum\HULLFALL-checkpoint-stara-gra-2026-12-13.rar` (wzór z 12-02: exe z osobnymi zapisami, źródła,
   historia gita) — gotowa, opis w § 7.
-- Starej powłoki z `main` jeszcze NIE wycięto — czeka na zgodę użytkownika na listę z § 3.
+- Stara powłoka jest wycięta z `main` (krok 0, scalenie `30a017c8`): `index.html` to krótka strona z odnośnikami, z `src/`
+  zniknęło 40 plików, do tego testy i skrypty samej starej gry; opis w `docs/stara-gra/CZYTAJ.md`.
+- Krok 1 jest w `main` (scalenie `211f758d`): `/gra.html` — Atlas na szkielecie przy Ziemi z ringiem, pion R / F, wolna kamera
+  pod Altem, trzy kukły, taran i ostrzał z dema; opis i znane długi w regule `.claude/rules/gra-3d.md`. Czeka na lot użytkownika.
 
 ## 3. Spis: co zostaje, co do archiwum, co przenosimy później
 
@@ -157,6 +160,20 @@ pokładzie, a decyzja użytkownika D3 z 12-06 mówi „pod kadłubem” — do p
   z exe). Test exe: menu → kampania (intro K-7) → oddokowanie → lot, 0 błędów konsoli; ostrzeżenia: ok. 46 kompilacji shaderów
   w grze, 5 brakujących obrazków `assets/ships/ruch/*_empty.png` w paczce (są w źródłach, budowa Vite ich nie kopiuje) —
   nie naprawiane, opisane w `CZYTAJ-MNIE.txt`. Bez folderu `starsze-wydania\` (jest w paczce z 12-02).
+
+- 2026-12-13 noc: obie gałęzie po niezależnym przeglądzie (2 agentów na Opusie, bez blokad) scalone do `main`
+  (`30a017c8` krok 0, `211f758d` krok 1, wiersz reguły `gra-3d` w indeksie). Pełne testy scalonego drzewa: 5695, czerwonych 10 —
+  7 znanych z tagu i 3 od braku modeli budynków w worktree; `npm test` zielony. `/gra.html` sprawdzony na serwerze użytkownika:
+  gotowy, 0 pipeline'ów synchronicznych. Poprawka `tests/agentsMd.test.mjs`: limit znaków liczony bez CR.
+- Długi po przeglądzie kroku 1 (w regule `gra-3d`, „Znane długi”): materiał płyt i belek budowany osobno na okręt — do KROKU 3
+  (zanim okręty zaczną dochodzić w biegu); bufory iskier i dysz we float32 bez przesuwania początku — do KROKU 2 (lot daleko
+  od Ziemi); przeliczenia znaków poza `src/gra/uklad.js`; `fizykaZdalna.js` w katalogu rdzenia.
+- Poprawki po przeglądzie kroku 0 zlecone sesji wycięcia (druga runda na jej gałęzi): strażnicy `graBezGlsl` / `graBezHeksow`
+  na całe `src/**`, test przecięcia Core3D ↔ `hullBodies`, przywrócenie testów modułów zostających (`fitPlanner`, iskry tarcia,
+  zbiorniki, marker rdzenia ruchu), narzędzia tabel ruchu v2, zepsute pozostałości skryptów, sprostowania w `AGENTS.md`.
+- Do decyzji użytkownika (zgłoszone w rozmowie): tag `checkpoint-stara-gra-2026-12-13` jest tylko lokalny, a narzędzia czytające
+  stary `index.html` z tagu (`readOldIndexHtml`) nie zadziałają w świeżym klonie — rekomendacja: wypchnąć sam tag przy
+  najbliższym pushu użytkownika.
 
 ## 8. Audyty (2026-12-13, agenci na Opusie, tylko odczyt)
 
