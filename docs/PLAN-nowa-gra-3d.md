@@ -175,6 +175,12 @@ pokładzie, a decyzja użytkownika D3 z 12-06 mówi „pod kadłubem” — do p
   stary `index.html` z tagu (`readOldIndexHtml`) nie zadziałają w świeżym klonie — rekomendacja: wypchnąć sam tag przy
   najbliższym pushu użytkownika.
 
+- 2026-12-13 noc: runda poprawek kroku 0 scalona do `main` (`2eeb52b3`): strażnicy `graBezGlsl` / `graBezHeksow` liczą
+  całe `src/**` i `ruch-v2.html`, szew liczy też `gra.html`; nowy test `core3dBezKadlubow2d` (Core3D nie sięga `hullBodies`);
+  wróciły testy modułów zostających (`fitPlanner`, `storyResztki`, `sparkSystem3D`, `fuelTanks`, strażnicy tabel proxy) i narzędzia
+  tabel ruchu v2 (`rdzenie-auto-ruchu`, `wieze-proxy-ruchu` — ten drugi czyta stary `index.html` z tagu); skrypty bez odwołań do
+  starej gry. Testy obszaru 81 / 81, `/gra.html` wstaje bez błędów. Kroki 2–4 czekają na słowo użytkownika.
+
 ## 8. Audyty (2026-12-13, agenci na Opusie, tylko odczyt)
 
 - `docs/nowa-gra/SPIS-importow-2026-12-13.md` — graf importów, klasy plików, bloki `index.html`, testy i skrypty.
