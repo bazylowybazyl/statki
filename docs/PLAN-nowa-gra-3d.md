@@ -41,6 +41,14 @@ Kto przejmuje prowadzenie: przeczytaj ten plik, potem pamięć `game-restart-on-
   sztuczek — zrobimy tak, że zamiast przelatywać nad planetą, np. włazem w ringu wzdłuż planety, żeby oszczędzić czas na
   travel to, trzymamy się 3D — taki przelot zainicjuje lądowanie na planecie. Ujednolić to i sprawdź szkielet.”
 
+- 2026-12-13, atmosfera planet: „efekt halo był robiony na starą 2D grę — tło atmosfery planety jest znacznie lepsze
+  w `dema/planeta-seamless.html` oraz `dema/planeta-zblizenie.html` — odpal też na to agenta”.
+
+- 2026-12-13, JEDNA KAMERA (po locie w wersji z jednym światem): „zaraz — nowy Alt — on przełącza nadal kamerę ortograficzną
+  pochyloną o 40 stopni (oszukaną) i prawdziwą 3D? Jak klikniesz Alt i masz 3D — ona jest fajna — ponowne kliknięcie Alt
+  powinno ją zostawić i się tylko »zablokować«, »przenieść« na podobną pozycję co rzut izometryczny. Bo widzę, że nadal
+  przełączamy kamery.”
+
 ## 2. Stan (2026-12-13)
 
 - Dane czterech okrętów dema szkieletu są w repo: `assets/statki-szkielet/<model>/` (commit `95749ab5`). Narzędzie eksportu
@@ -97,6 +105,12 @@ Zasady wycięcia (krok 0, osobna gałąź z `main`, scalenie po przeglądzie):
   dla belek × 1,13–1,16 (piki to algorytm, nie język), karta ma zapas, wąskim gardłem jest procesor w fizyce.
 - Renderer: Core3D zostaje jedynym rendererem. Obraz okrętów na szkielecie (płyty, belki, dysze — dziś własny renderer dema)
   przechodzi na Core3D jako moduł.
+- JEDNA KAMERA 3D (decyzja użytkownika 12-13, druga uwaga po locie — zastępuje „dwie kamery” z punktu niżej): gra ma jedną
+  kamerę — perspektywę Core3D (ścieżka `free3d`, wspólna głębia). Dwa STANY tej samej kamery: zablokowana (domyślna; poza jak
+  rzut izometryczny — z południa, pochylenie 40°, odległość z zoomu, środek kadru z rigu) i wolna (PPM obrót). Stuknięcie
+  Alt: wolna zaczyna z bieżącej pozy, powrót do zablokowanej płynnie. Kamera ortograficzna pochylona („oszukana”) znika z gry;
+  wszystko, co działało tylko w niej (maska słońca, refrakcja, nakładka czujników, mgła wojny, kilwater), musi zadziałać
+  w perspektywie w swoim kroku — wariantów pod ortho nie rozwijamy.
 - JEDEN ŚWIAT 3D (decyzja użytkownika 12-13 po locie — zastępuje moją pierwszą wersję tego punktu): kamera domyślna (rzut
   równoległy pod 40°) i wolna (perspektywa) patrzą na tę samą scenę — te same pozycje i rozmiary ciał i okrętów, prawdziwe
   przesłanianie (wspólna głębia); Alt zmienia tylko rzut i punkt widzenia. Żadnych sztuczek dawnej kamery pochylonej (planeta
@@ -212,6 +226,24 @@ pokładzie, a decyzja użytkownika D3 z 12-06 mówi „pod kadłubem” — do p
 - Na ścieżce jednego świata nie działa jeszcze (lista w regule `gra-3d`): maska słońca (cienie ciał liczone jak na płaskiej
   płaszczyźnie; w wolnej kamerze wyłączona), poświata planet na kadłubie przed kulą (niesprawdzone), refrakcja, gorące
   powietrze, nakładka czujników, mgła wojny, pass kilwatera — wchodzą z krokami 2 i 4.
+
+- 2026-12-13 noc: na słowo użytkownika („Tak, startuj”) ruszyły cztery sesje na Opusie: krok 2 (lot planeta–planeta, warp;
+  gałąź `nowa-gra-krok2`), krok 3 (wieże i pociski; `nowa-gra-krok3`; właściciel zmian w rdzeniu okrętów), krok 4 (kokpit,
+  radar, skaner; `nowa-gra-krok4`) i poprawka danych szkieletu rzadkiego (w folderze głównym, narzędzie w `.tmp/blender/
+  fizyka-wspolne`). Przed startem powłoka dostała REJESTR MODUŁÓW (`src/gra/moduly.js`, commit `8bfcdaf3`): każdy krok
+  wpina się jednym modułem z własnego katalogu (`src/gra/naped/`, `walka/`, `interfejs/`) przez stałe haki, bez edycji
+  `start.js` — żeby trzy kroki nie gryzły się przy scalaniu. Wiersze indeksu reguł dopisuje sesja prowadząca przy scaleniu.
+  Każda sesja ma w briefie wymóg pełnych testów przed raportem (po trzech testach tekstu źródła złapanych dopiero po scaleniu).
+
+- 2026-12-13 noc: piąta sesja na Opusie — „Atmosfera planet w nowej grze jak w demach” (gałąź `nowa-gra-atmosfera`): w trybie
+  jednego świata dawna poświata planet (pre-pass halo, `planetHaloPass`, płaska tarcza limbu) ma ustąpić atmosferze z dem
+  `planeta-seamless` / `planeta-zblizenie` jako prawdziwej bryle ze wspólną głębią, w obu kamerach; dema bez zmian.
+
+- 2026-12-13 noc: decyzja „jedna kamera 3D” — runda zlecona sesji kroku 1 (kamera, część kamery w `start.js`, kontrakt
+  `t.cam` i czyste funkcje rzutu dla modułów, głębia perspektywy); sesje kroków 2, 3, 4 i atmosfery dostały dopisek, że
+  „w obu kamerach” znaczy teraz „w kamerze 3D, w pozie zablokowanej i wolnej”, a wariantów pod kamerę ortho się nie robi
+  (krok 2: kilwater w perspektywie obowiązkowo; krok 4: czujka w perspektywie albo plan na osobną rundę). Dopiski czekają
+  w kolejce tych sesji do końca ich bieżącej tury — sprawdzić przy przeglądzie.
 
 ## 8. Audyty (2026-12-13, agenci na Opusie, tylko odczyt)
 
