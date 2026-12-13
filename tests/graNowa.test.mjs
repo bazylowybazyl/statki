@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { utworzUklad, fizykaNaScene, scenaNaFizyke, fizykaNaGre, graNaFizyke, kursNawigacyjny, yawZMacierzy, kameraNadPunktem, scenaNaEkranPochylony } from '../src/gra/uklad.js';
 import { utworzKamere, krokKamery, przelaczTryb, kolko, bazaWolnej, kwaternionBazy, odlegloscWolnej, promienEkranu, KAMERA_GRY } from '../src/gra/kamera.js';
-import { AKCJE_GRY, UKLAD_KLAWISZY_GRY, akcjaZbocza, utworzWejscieGry, wejscieLotuZAkcji, sciagaKlawiszy } from '../src/gra/akcje.js';
+import { AKCJE_GRY, UKLAD_KLAWISZY_GRY, akcjaZbocza, utworzStukniecia, utworzWejscieGry, wejscieLotuZAkcji, sciagaKlawiszy } from '../src/gra/akcje.js';
 import { zbudujUklad, miejsceStartu, ziarnoZAdresu, ZIARNO_STARTU } from '../src/gra/mapaUkladu.js';
 import { odczytHud } from '../src/gra/hud.js';
 
@@ -108,15 +108,38 @@ test('akcje: unikalne id, bez kolizji klawiszy, R góra / F dół, Alt — wolna
   }
   assert.deepEqual([...UKLAD_KLAWISZY_GRY['lot.gora']], ['KeyR']);
   assert.deepEqual([...UKLAD_KLAWISZY_GRY['lot.dol']], ['KeyF']);
-  assert.equal(akcjaZbocza('AltLeft'), 'kamera.wolna');
-  assert.equal(akcjaZbocza('AltRight'), 'kamera.wolna');
+  assert.equal(akcjaZbocza('AltLeft'), null, 'Alt to stuknięcie, nie zbocze wciśnięcia');
   assert.equal(akcjaZbocza('KeyW'), null);
+  assert.equal(akcjaZbocza('KeyT'), 'scena.taran');
   const inp = utworzWejscieGry(), w = {};
   inp.keyDown('KeyR'); inp.keyDown('ShiftLeft'); inp.keyDown('KeyQ');
   wejscieLotuZAkcji(inp, w);
   assert.equal(w.gora, true); assert.equal(w.dol, false); assert.equal(w.dopalacz, true); assert.equal(w.bokL, true); assert.equal(w.naprzod, false);
   inp.keyUp('KeyR'); wejscieLotuZAkcji(inp, w); assert.equal(w.gora, false);
   assert.match(sciagaKlawiszy(), /R\/F/);
+});
+
+test('Alt: wolna kamera przy PUSZCZENIU, tylko bez innego klawisza i utraty fokusu w trakcie', () => {
+  const t = utworzStukniecia();
+  // samo stuknięcie (z powtórzeniami przytrzymanego Alt)
+  t.wcisniety('AltLeft'); t.wcisniety('AltLeft'); t.wcisniety('AltLeft');
+  assert.equal(t.puszczony('AltLeft'), 'kamera.wolna');
+  assert.equal(t.puszczony('AltLeft'), null, 'drugie puszczenie bez wciśnięcia nic nie robi');
+  t.wcisniety('AltRight'); assert.equal(t.puszczony('AltRight'), 'kamera.wolna');
+  // Alt + Tab, Alt + F4, Alt + strzałka — inny klawisz w trakcie
+  for (const inny of ['Tab', 'F4', 'ArrowLeft', 'Digit1']) {
+    t.wcisniety('AltLeft'); t.wcisniety(inny); t.puszczony(inny);
+    assert.equal(t.puszczony('AltLeft'), null, `Alt + ${inny}`);
+  }
+  // inny klawisz trzymany przed Alt, puszczony w trakcie — też nie
+  t.wcisniety('KeyW'); t.wcisniety('AltLeft'); t.puszczony('KeyW');
+  assert.equal(t.puszczony('AltLeft'), 'kamera.wolna', 'trzymany W przed Alt nie rozbraja (wciśnięty wcześniej)');
+  // utrata fokusu (Alt + Tab w systemie bywa bez keydown Tab na stronie)
+  t.wcisniety('AltLeft'); t.przerwij();
+  assert.equal(t.puszczony('AltLeft'), null);
+  // oba Alty naraz
+  t.wcisniety('AltLeft'); t.wcisniety('AltRight');
+  assert.equal(t.puszczony('AltRight'), null); assert.equal(t.puszczony('AltLeft'), null);
 });
 
 test('mapa układu: te same stałe co stara gra (świat 12 mln, Słońce w środku, ziarno stałe), start poza ringiem Ziemi', () => {

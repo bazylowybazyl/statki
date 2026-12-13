@@ -10,7 +10,11 @@
 // ============================================================
 import { createInput } from '../input/input.js';
 
-/** rodzaj: 'hold' — trzymanie (czyta krok), 'edge' — zbocze (raz na wciśnięcie, `akcjaZbocza`). */
+/**
+ * rodzaj: 'hold' — trzymanie (czyta krok), 'edge' — zbocze (raz na wciśnięcie, `akcjaZbocza`), 'tap' — STUKNIĘCIE: akcja
+ * przy PUSZCZENIU klawisza, tylko gdy między wciśnięciem a puszczeniem nie było innego klawisza ani utraty fokusu
+ * (`utworzStukniecia`) — Alt + Tab, Alt + F4, Alt + strzałka nie przełączają wolnej kamery.
+ */
 export const AKCJE_GRY = Object.freeze([
   { id: 'lot.naprzod', nazwa: 'Ciąg naprzód', rodzaj: 'hold', klawisze: ['KeyW'] },
   { id: 'lot.wstecz', nazwa: 'Hamulec / wsteczny', rodzaj: 'hold', klawisze: ['KeyS'] },
@@ -21,7 +25,7 @@ export const AKCJE_GRY = Object.freeze([
   { id: 'lot.gora', nazwa: 'W górę', rodzaj: 'hold', klawisze: ['KeyR'] },
   { id: 'lot.dol', nazwa: 'W dół', rodzaj: 'hold', klawisze: ['KeyF'] },
   { id: 'lot.dopalacz', nazwa: 'Dopalacz', rodzaj: 'hold', klawisze: ['ShiftLeft', 'ShiftRight'] },
-  { id: 'kamera.wolna', nazwa: 'Wolna kamera wł. / wył.', rodzaj: 'edge', klawisze: ['AltLeft', 'AltRight'] },
+  { id: 'kamera.wolna', nazwa: 'Wolna kamera wł. / wył. (stuknięcie)', rodzaj: 'tap', klawisze: ['AltLeft', 'AltRight'] },
   { id: 'bron.lekka', nazwa: 'Broń lekka (Tempest)', rodzaj: 'edge', klawisze: ['Digit1', 'Numpad1'] },
   { id: 'bron.ciezka', nazwa: 'Broń ciężka (Yamato L)', rodzaj: 'edge', klawisze: ['Digit2', 'Numpad2'] },
   { id: 'bron.rakieta', nazwa: 'Rakieta', rodzaj: 'edge', klawisze: ['Digit3', 'Numpad3'] },
@@ -44,8 +48,32 @@ export const KODY_BEZ_DOMYSLNEJ = Object.freeze(new Set(['AltLeft', 'AltRight', 
 export function utworzWejscieGry(opcje = {}) {
   return createInput({ keyLayout: UKLAD_KLAWISZY_GRY, read: opcje.read || null });
 }
+const STUKNIECIE_Z_KODU = new Map();
+for (const a of AKCJE_GRY) if (a.rodzaj === 'tap') for (const k of a.klawisze) STUKNIECIE_Z_KODU.set(k, a.id);
 /** Akcja zbocza dla kodu klawisza (albo null). */
 export function akcjaZbocza(code) { return ZBOCZE_Z_KODU.get(code) || null; }
+
+/**
+ * Stuknięcia (rodzaj 'tap'): `wcisniety(code)` — każde wciśnięcie (powtórzenia klawisza też: przytrzymany Alt nie
+ * rozbraja sam siebie), `puszczony(code)` → id akcji albo null, `przerwij()` — utrata fokusu, ukryta karta, przycisk
+ * myszy. Uzbrojone tylko jedno stuknięcie naraz; inny klawisz w trakcie je rozbraja.
+ */
+export function utworzStukniecia() {
+  let uzbrojony = null;
+  return {
+    wcisniety(code) {
+      if (code === uzbrojony) return;
+      uzbrojony = STUKNIECIE_Z_KODU.has(code) && uzbrojony === null ? code : null;
+    },
+    puszczony(code) {
+      if (code !== uzbrojony) { if (uzbrojony !== null && STUKNIECIE_Z_KODU.has(code)) uzbrojony = null; return null; }
+      uzbrojony = null;
+      return STUKNIECIE_Z_KODU.get(code);
+    },
+    przerwij() { uzbrojony = null; },
+    get uzbrojony() { return uzbrojony; }
+  };
+}
 /** Akcja trzymana. */
 export function trzymana(input, id) { return input.keyHeld(id); }
 

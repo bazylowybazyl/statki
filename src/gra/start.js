@@ -20,7 +20,7 @@ import { BRONIE } from '../okrety-szkielet/plyty/bron.js';
 import { zbudujUklad, ziarnoZAdresu, miejsceStartu } from './mapaUkladu.js';
 import { utworzUklad, fizykaNaGre, yawZMacierzy, scenaNaFizyke } from './uklad.js';
 import { utworzKamere, ustawOkno, krokKamery, przelaczTryb, kolko, obroc, przesun, promienEkranu, KAMERA_GRY } from './kamera.js';
-import { utworzWejscieGry, akcjaZbocza, wejscieLotuZAkcji, KODY_BEZ_DOMYSLNEJ } from './akcje.js';
+import { utworzWejscieGry, akcjaZbocza, utworzStukniecia, wejscieLotuZAkcji, KODY_BEZ_DOMYSLNEJ } from './akcje.js';
 import { utworzStanRenderu, podepnijGlobale, ustawKamereGlobalna, startSwiata, klatkaSwiata } from './swiat.js';
 import { wczytajModele, utworzFizyke, opisOkretu } from './okrety.js';
 import { utworzHud, odczytHud } from './hud.js';
@@ -163,18 +163,28 @@ async function main() {
     else if (id === 'gra.pauza') S.pauza = !S.pauza;
     else if (id === 'hud.ukryj') document.body.classList.toggle('bez-hud');
   };
+  const stukniecia = utworzStukniecia();
   window.addEventListener('keydown', (e) => {
     if (KODY_BEZ_DOMYSLNEJ.has(e.code) || e.altKey) e.preventDefault();
     input.keyDown(e.code);
+    stukniecia.wcisniety(e.code);
     if (e.repeat) return;
     const id = akcjaZbocza(e.code);
     if (id) akcja(id);
   });
-  window.addEventListener('keyup', (e) => { if (KODY_BEZ_DOMYSLNEJ.has(e.code)) e.preventDefault(); input.keyUp(e.code); });
-  window.addEventListener('blur', () => { input.clear(); S.mysz.lewy = S.mysz.prawy = S.mysz.srodek = false; });
+  window.addEventListener('keyup', (e) => {
+    if (KODY_BEZ_DOMYSLNEJ.has(e.code)) e.preventDefault();
+    input.keyUp(e.code);
+    const id = stukniecia.puszczony(e.code);
+    if (id) akcja(id);
+  });
+  const utrataFokusu = () => { input.clear(); stukniecia.przerwij(); S.mysz.lewy = S.mysz.prawy = S.mysz.srodek = false; };
+  window.addEventListener('blur', utrataFokusu);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') utrataFokusu(); });
   kanwa.addEventListener('contextmenu', (e) => e.preventDefault());
   kanwa.addEventListener('pointerdown', (e) => {
     kanwa.setPointerCapture(e.pointerId);
+    stukniecia.przerwij();     // Alt + klik to nie stuknięcie Alt
     S.mysz.x = e.clientX; S.mysz.y = e.clientY; S.mysz.shift = e.shiftKey;
     if (e.button === 0) { S.mysz.lewy = true; S.mysz.ost = performance.now(); strzelEkran(S.bron, e.clientX, e.clientY); }
     if (e.button === 2) S.mysz.prawy = true;
