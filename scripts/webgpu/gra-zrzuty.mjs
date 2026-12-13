@@ -1,7 +1,7 @@
 // Zrzuty i pomiary NOWEJ GRY 3D (`gra.html`, krok 1 planu `docs/PLAN-nowa-gra-3d.md`, reguła `gra-3d`).
 // Własny serwer Vite z drzewa (wolny port, NIGDY 5173 — tam gra użytkownika), Chrome headless z WebGPU, bez dźwięku.
 //
-//   node scripts/webgpu/gra-zrzuty.mjs [--out .tmp/gra] [--rozm 1600x900] [--sceny start,kamera,wolna,taran,ostrzal,wysokosc,zoom,jedenSwiat,szkielet,pomiar,demo]
+//   node scripts/webgpu/gra-zrzuty.mjs [--out .tmp/gra] [--rozm 1600x900] [--sceny start,kamera,wolna,taran,ostrzal,wysokosc,zoom,jedenSwiat,szkielet,niebo,pomiar,demo] [--query a=b&c=d]
 //
 // Sceny: start (kamera zablokowana przy Ziemi z ringiem), wolna (wolna kamera), taran (okręt wgryziony w kukłę), ostrzal
 // (kukła po ostrzale), wysokosc (gracz nad kukłą — zasłanianie; także z boku wolną kamerą), zoom (daleko / blisko),
@@ -9,6 +9,10 @@
 // Alt — zrzut w trakcie powrotu i po nim, poza po powrocie = poza przed), jedenSwiat (jeden świat 3D: Atlas przed Ziemią, za kulą Ziemi, nad biegunem na z = R + 500 — w kamerze 40° i wolnej, widoczność
 // liczona z różnicy pikseli kadru z graczem i bez w prostokącie jego rzutu; pozycje i skale ciał w obu kamerach i po
 // wielokrotnym Alt), szkielet (Atlas i każda kukła z bliska: z góry i z boku, w obu kamerach — przebicia belek przez płyty),
+// niebo (NIEBO NIERUCHOME — reguła `niebo`, „Nowa gra: niebo nieruchome”: kamera zablokowana z dala od ciał, zrzut → 4 s lotu
+// z dopalaczem → zrzut, teleport o 1 mln j. → zrzut: przesunięcie gwiazd w px głosowaniem par punktów, ma być 0; wolna kamera
+// obrócona o znany kąt: piksele gwiazd przewidziane rzutem kamery, błąd do najbliższej gwiazdy; A/B dawnego obrotu nieba
+// z drogi — `--query nieboRuch=1`; liczby nie wchodzą do sceny domyślnej — `--sceny niebo`),
 // pomiar (klatki strony i krok fizyki workera: 3 s lotu z ciągiem w górę, potem 2 s serii lekkiej broni w frachtowiec), demo (dema/statki-szkielet.html — czy
 // działa jak przed przeniesieniem fizyki: błędy, uwagi, cztery modele, pipeline'y).
 // Wynik: <out>/*.png, <out>/raport.json (katalog czyszczony z *.png i raportu na starcie; `scenyPrzebiegu`, ścieżki z --out). Kod wyjścia 1: błąd strony / konsoli, pipeline skompilowany w klatce po starcie.
@@ -16,6 +20,7 @@ import { mkdirSync, writeFileSync, readdirSync, rmSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { startVite, startChrome, evaluate, sleep, parseArgs, repo, attachLogs, screenshotPng } from './wspolne.mjs';
 import { readPng } from './png.mjs';
+import { maskiCial, punktyGwiazd, przesuniecieNieba, obrotKamery } from './nieboPomiar.mjs';
 
 const args = parseArgs();
 const out = join(repo, args.out || '.tmp/gra');
@@ -69,7 +74,7 @@ async function gotowosc(hak, limit = 180000) {
 
 try {
   if (sceny.some((s) => s !== 'demo')) {
-    await cdp.send('Page.navigate', { url: `${base}/gra.html` });
+    await cdp.send('Page.navigate', { url: `${base}/gra.html${args.query ? `?${args.query}` : ''}` });
     raport.gotowoscMs = await gotowosc(HAK);
     const s0 = await json(`${HAK}.stats()`);
     raport.start = s0;
@@ -252,6 +257,57 @@ try {
         }
         await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0], zoom: ${(H / 4800).toFixed(4)} })`); await czekaj(200);
         raport.sceny.szkielet = { okrety: okr.map((o) => o.m), szkielet: (await json(`${HAK}.stats()`)).fizyka.szkielet, okrety3: (await json(`${HAK}.stats()`)).fizyka.okretySzkielet };
+      } else if (sc === 'niebo') {
+        // NIEBO NIERUCHOME (jeden świat): kamera zablokowana z dala od ciał, gwiazdy w tych samych pikselach po locie
+        // z dopalaczem i po teleporcie; w wolnej kamerze obrót o znany kąt przesuwa gwiazdy zgodnie z rzutem kamery
+        await json(`${HAK}.reset()`); await czekaj(300);
+        await ev(`document.body.classList.add('bez-hud')`);
+        const kule = await json(`${HAK}.kule()`);
+        const zoom0 = (H / 4800).toFixed(4);
+        await json(`${HAK}.kamera({ tryb: 'zablokowana', zoom: ${zoom0} })`);
+        const DX = -400000, DY = -250000;
+        await json(`${HAK}.ustawGracza('earth', ${DX}, ${DY}, 0, ${Math.PI / 2})`);
+        await json(`${HAK}.ustaw({ pauza: true, klawisze: [] })`); await czekaj(900);
+        const ujecie = async (nazwa) => {
+          await zrzut(nazwa);
+          const cam = await json(`${HAK}.kameraKlatki()`), rg = await json(`${HAK}.rzutGracza()`), g = (await json(`${HAK}.stats()`)).gracz;
+          const maski = maskiCial(cam, kule);
+          if (rg) { const m = Math.max(90, 2.5 * rg.r); maski.push({ prost: true, x0: rg.cx - m, x1: rg.cx + m, y0: rg.cy - m, y1: rg.cy + m * 1.6 }); }
+          const png = readPng(join(out, `${nazwa}.png`));
+          return { cam, maski, g, png, gw: punktyGwiazd(png, maski) };
+        };
+        const A = await ujecie('11-niebo-a-przed-lotem');
+        await json(`${HAK}.ustaw({ pauza: false, klawisze: ['KeyW', 'ShiftLeft'] })`);
+        await sleep(4000);
+        await json(`${HAK}.ustaw({ klawisze: [], pauza: true })`); await czekaj(400);
+        const B = await ujecie('11-niebo-b-po-locie');
+        await json(`${HAK}.ustawGracza('earth', ${DX - 1e6}, ${DY}, 0, ${Math.PI / 2})`); await czekaj(900);
+        const C = await ujecie('11-niebo-c-po-teleporcie');
+        const droga = (p, q) => Math.hypot(q.pozycja[0] - p.pozycja[0], q.pozycja[1] - p.pozycja[1], q.pozycja[2] - p.pozycja[2]);
+        const osieKamery = (p, q) => Math.max(...[0, 1, 2].map((i) => Math.abs(p.przod[i] - q.przod[i])));
+        const lot = { ...przesuniecieNieba(A.gw.punkty, B.gw.punkty), droga: Math.round(droga(A.g, B.g)), predkosc: B.g?.v ?? null, zmianaKierunkuKamery: osieKamery(A.cam, B.cam) };
+        const teleport = { ...przesuniecieNieba(A.gw.punkty, C.gw.punkty), droga: Math.round(droga(A.g, C.g)), zmianaKierunkuKamery: osieKamery(A.cam, C.cam) };
+        // wolna kamera: obrót o znany kąt (az +6°, potem kąt od pionu +7°) — gwiazdy tam, gdzie rzut kamery
+        await json(`${HAK}.kamera({ tryb: 'wolna', az: 20, kat: 55 })`); await czekaj(600);
+        const D = await ujecie('11-niebo-d-wolna');
+        await json(`${HAK}.kamera({ az: 26, kat: 55 })`); await czekaj(600);
+        const E = await ujecie('11-niebo-e-wolna-az+6');
+        await json(`${HAK}.kamera({ az: 26, kat: 62 })`); await czekaj(600);
+        const F = await ujecie('11-niebo-f-wolna-kat+7');
+        const obrot = [
+          { obrot: 'az +6°', ...obrotKamery(D.gw.punkty, D.cam, E.gw.punkty, E.cam) },
+          { obrot: 'kat +7°', ...obrotKamery(E.gw.punkty, E.cam, F.gw.punkty, F.cam) }
+        ];
+        await json(`${HAK}.kamera({ tryb: 'zablokowana', zoom: ${zoom0} })`);
+        await json(`${HAK}.ustaw({ pauza: false })`);
+        await ev(`document.body.classList.remove('bez-hud')`);
+        await json(`${HAK}.reset()`); await czekaj(300);
+        raport.sceny.niebo = { query: args.query || '', lot, teleport, obrot, progi: { a: A.gw.prog, b: B.gw.prog, c: C.gw.prog } };
+        console.log(`niebo: lot ${lot.droga} j. (v ${lot.predkosc}) → gwiazdy przesunięte o ${lot.px} px (${lot.glosy}/${lot.punktyA} par); teleport ${teleport.droga} j. → ${teleport.px} px (${teleport.glosy}/${teleport.punktyA}); obrót: ${obrot.map((o) => `${o.obrot} ruch ${o.ruchMediana} px, błąd mediana ${o.bladMediana} / p90 ${o.bladP90} px (${o.dopasowane}/${o.punkty})`).join('; ')}`);
+        if (!/nieboRuch=1/.test(String(args.query || ''))) {
+          const zle = lot.px > 0.5 || teleport.px > 0.5 || lot.udzial < 0.3 || teleport.udzial < 0.3 || obrot.some((o) => !(o.bladMediana <= 0.75) || o.udzial < 0.3);
+          if (zle) { console.log('NIEBO: gwiazdy nie stoją albo obrót nie zgadza się z rzutem kamery'); kod = 1; }
+        }
       } else if (sc === 'pomiar') {
         // lot z ciągiem i w górę, potem ostrzał serią — średnie klatki strony i krok workera
         await json(`${HAK}.reset()`); await czekaj(300);

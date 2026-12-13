@@ -562,7 +562,10 @@ const StarSystem = {
     },
     update: function (dt, gameCamera, ship) {
         if (!this.uniforms || !gameCamera) return;
-        const flat = !Core3D.isFreePerspectiveCamera(gameCamera);
+        // Jeden świat 3D (nowa gra): GameStars to płaskie warstwy przesuwane paralaksą z ruchu kamery (deep / mid / speed,
+        // starParallax.js) — udawana nieskończoność z gry 2D. Niebo nowej gry leży w nieskończoności (SkySphere._updateFixed),
+        // więc warstwy są wyłączone w każdej kamerze (w perspektywie i tak schowane).
+        const flat = !Core3D.isFreePerspectiveCamera(gameCamera) && !jedenSwiatOn();
         if (this.mesh && this.mesh.visible !== flat) this.mesh.visible = flat;
         if (!flat) return;
         const cx = typeof gameCamera.x === 'number' ? gameCamera.x : 0; const cy = typeof gameCamera.y === 'number' ? gameCamera.y : 0;
