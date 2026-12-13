@@ -21,6 +21,7 @@ import { MASTER_WEAPONS } from '../../data/weapons.js';
 import { WiezeObraz } from '../../3d/okretySzkielet/wieze3D.js';
 import { ID_BRONI, ZD_STRZAL, ZD_TRAF } from '../../okrety-szkielet/walka/walka.js';
 import { RODZAJ } from '../../okrety-szkielet/walka/bronie.js';
+import { wiezeModelu } from '../../okrety-szkielet/walka/gniazda.js';
 import { DT } from '../../okrety-szkielet/stale.js';
 
 export class ObrazWalki {
@@ -68,7 +69,10 @@ export class ObrazWalki {
       const dx = S[o + 3], dy = -S[o + 4];
       const p = this._proxy;
       p.x = g[0]; p.y = g[1]; p.z = S[o + 2]; p.vx = S[o + 6]; p.vy = -S[o + 7]; p.angle = Math.atan2(dy, dx);
-      try { WeaponFx._onShot({ weaponId: id, x: g[0], y: g[1], dirX: dx, dirY: dy, shooter: null }, { x: g[0], y: g[1], angle: p.angle, scale: 1, entity: p }); } catch { /* brak receptury */ }
+      // skala błysku = skala modelu wieży (Yamato L Atlasa 0,62 — receptura gry jest pod wieżę gry)
+      const okS = this.ctx.fiz.okrety.find((q) => q.id === S[o + 10]);
+      const skala = okS ? (wiezeModelu(okS.d)[S[o + 11]]?.skala || 1) : 1;
+      try { WeaponFx._onShot({ weaponId: id, x: g[0], y: g[1], dirX: dx, dirY: dy, shooter: null }, { x: g[0], y: g[1], angle: p.angle, scale: skala, entity: p }); } catch { /* brak receptury */ }
       this.stat.strzaly++;
     }
     const T = zd.trafienia;

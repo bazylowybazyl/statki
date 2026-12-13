@@ -104,7 +104,7 @@ export function utworzFizyke(dane, haki) {
     // lustro wykonuje te same zmiany świata co worker, z tymi samymi argumentami (te same id i kolejność okrętów)
     przedWynikiem: (nazwa, m) => {
       if (nazwa === 'reset') fiz.reset(m.args[0]);
-      else if (nazwa === 'dodajOkret') fiz.dodajOkret(...m.args);
+      else if (nazwa === 'dodajOkret') { const t0 = performance.now(); fiz.dodajOkret(...m.args); F.czasLustraDodania = performance.now() - t0; }
       else if (nazwa === 'usunOkret') fiz.usunOkret(m.args[0]);
     },
     poWyniku: (nazwa, wynik) => {

@@ -26,7 +26,7 @@ const GRUPA_Z_AKCJI = { 'bron.lekka': GRUPY.DZIALA, 'bron.ciezka': GRUPY.BATERIA
 const S = {
   tryb: 'wieze', grupa: GRUPY.DZIALA, spust: false, mysz: { x: 0, y: 0, jest: false },
   cel: null, celRecznie: null, celKlucz: '', punkt: { fizyka: [0, 0, 0], gra: [0, 0], okret: null },
-  dodane: [], nrKukly: 0, obraz: null, gotowy: false, czasDodania: [],
+  dodane: [], nrKukly: 0, obraz: null, gotowy: false, czasDodania: [], kosztDodania: [],
   klatki: { ost: 0, n: 0, suma: 0, max: 0 }     // odstępy klatek (pomiar dodawania okrętów w biegu)
 };
 const _o = [0, 0, 0], _g = [0, 0];
@@ -115,7 +115,10 @@ export const modulWalki = {
     S.obraz = new ObrazWalki(ctx);
     await S.obraz.start();
     // obraz okrętów za listą lustra (dodanie / usunięcie w biegu, reset)
-    ctx.F.naZmianeOkretow.push(() => ctx.okr3d.synchronizuj());
+    ctx.F.naZmianeOkretow.push((co) => {
+      const t0 = performance.now(), r = ctx.okr3d.synchronizuj();
+      if (co === 'dodajOkret') S.kosztDodania.push({ lustroMs: +(ctx.F.czasLustraDodania || 0).toFixed(2), obrazMs: +(performance.now() - t0).toFixed(2), ...r });
+    });
     // klawisze deweloperskie bez akcji przeglądarki (F6 — pasek adresu, F7 — przeglądanie kursorem)
     window.addEventListener('keydown', (e) => { if (e.code === 'F6' || e.code === 'F7' || e.code === 'F8') e.preventDefault(); });
     S.gotowy = true;
@@ -197,6 +200,8 @@ export const modulWalki = {
       /** Cel ręcznie (narzędzia): { punkt: [x, y, z] } (fizyka) albo { okret: id, lokalny: [x, y, z] }; null — znów kursor. */
       celuj(cel) { S.celRecznie = cel || null; S.celKlucz = ''; return true; },
       ostatnioDodane: () => S.czasDodania.slice(),
+      /** Koszt dodania okrętu na STRONIE [ms]: okręt lustra i obraz (zakres puli, kopie materiałów). */
+      kosztDodania: () => S.kosztDodania.slice(),
       /** Odstępy klatek od `zerujKlatki()` [ms]: liczba, średnio, najdłuższy. */
       klatki: () => ({ n: S.klatki.n, srMs: S.klatki.n ? +(S.klatki.suma / S.klatki.n).toFixed(2) : 0, maxMs: +S.klatki.max.toFixed(2) }),
       zerujKlatki() { S.klatki.n = 0; S.klatki.suma = 0; S.klatki.max = 0; S.klatki.ost = 0; return true; },
