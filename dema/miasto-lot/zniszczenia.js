@@ -61,6 +61,8 @@ import { utworzObrazWokseli } from './wokseleObraz.js';
 import { utworzKawalki, ZAM_VEC4 } from './kawalkiBudynkow.js';
 import { promienBudynku, wysokoscPod, kolizjaKadluba, poleIjk, przydzialPuli, doModelu, zModelu, pudloRzutu, wybierzDoWyparcia, budynekWKadrze } from './promien.js';
 import { poleKadluba } from './kadlub.js';
+import { METAL_OKRETU } from './szablonOkretu.js';
+import { stalNaWypieku } from '../../src/3d/woksele/stal.js';
 
 export const ZNISZCZENIA = Object.freeze({
   // węzłów w puli (budynek lz 1,5–3 tys., centrum do 17 tys.): ~85 budynków kwartału — ślad taranu z dopalaczem przez
@@ -233,10 +235,22 @@ export async function utworzZniszczenia(o) {
 
   // — solver, kernele obrazu, pula
   const C = Z.pojemnosc;
-  const solver = createWokseleSolver({ maxNodes: C, par: { ...PARAMETRY, nKom: Z.nKom }, obrotWiazan: true, statek: true, statekZ: true, zginLuk: true });
+  // PRÓBA „OKRĘT NA WOKSELACH” (`o.cele` — panel „Cel”, `celeOkretow.js`): solver z ramami okrętów-celów (kotwice jadą
+  // z pozą celu); bez celów solver jak dotąd (bez kernela ram)
+  // BUDOWLA POKAZOWA (`o.budowla` — panel „Budowla pokazowa”, `budowlaStalowa.js`): stal = klasy ciągliwe solvera (flaga
+  // `ciagliwe`, rzędy 12–17 tabeli z wzoru puli) — tylko na stronie z budowlą stalową; beton i strona bez budowli jak dotąd
+  const STAL_W_PULI = o.budowla?.material === 'stal';
+  const solver = createWokseleSolver({ maxNodes: C, par: { ...PARAMETRY, nKom: Z.nKom }, obrotWiazan: true, statek: true, statekZ: true, zginLuk: true, ...(o.cele ? { ramy: 16 } : {}), ...(STAL_W_PULI ? { ciagliwe: true } : {}) });
+  // DODATKI w tej samej puli (nie są w `zyjace`, pula ich nie wypiera): cele okrętów, budowla pokazowa — wspólne haki
+  // (krok, trafienie, promień kursora, kadłub gracza, pęd taranu, kernele po kroku, rozgrzewka, odbudowa, stan)
+  let cele = null, budowla = null;
+  const dodatki = [];
+  const dodatkiAktywne = () => { for (const d of dodatki) if (d.aktywne()) return true; return false; };
   const kamAtrapa = new THREE.PerspectiveCamera(40, 1, 1, 1e5);
-  const obraz = createWokseleObraz({ solver, camera: kamAtrapa });
-  const wzor = szablonBudynku({ ...pudlo(40, 60), dx, g: Z.g, nakladka: Z.material, klucz: 'wzor-puli' }).w;
+  const obraz = createWokseleObraz({ solver, camera: kamAtrapa, ...(solver.ramy ? { ramy: solver.ramy.wezel } : {}) });
+  // cele okrętów (`o.cele`): klasa „dysk” w tabeli puli = metal okrętu (budynki miasta jej nie używają)
+  const wzor0 = szablonBudynku({ ...pudlo(40, 60), dx, g: Z.g, nakladka: o.cele ? { ...Z.material, klasy: { ...Z.material.klasy, dysk: METAL_OKRETU } } : Z.material, klucz: 'wzor-puli' }).w;
+  const wzor = STAL_W_PULI ? stalNaWypieku(wzor0) : wzor0;
   solver.pula.wczytaj(wzor, C);
   solver.ustawPlan({ czasy: null, kratery: [], pchniecia: [] });
   // jak gra (wGrze.zaladuj): fala łamiąca w bryle oderwanej od kotwic z prędkości WZGLĘDNEJ („sam fakt, że leci, nie
@@ -705,6 +719,15 @@ export async function utworzZniszczenia(o) {
     // płaskim strzale z boku głęboka kula z tunelem ścinała przekrój i wieża padała od jednej salwy).
     // Wynik: { budynek (trafiony budynek z fizyką), wylot ([x, y, z] — przebicie na wylot w zasięgu `glebokosc`, obraz:
     // snop odprysków z drugiej strony), r (promień krateru po ograniczeniu) }.
+    // cel okrętu pod punktem trafienia (`celeOkretow.js`): jego kratery i pula odcinka
+    let wc = null;
+    for (const d of dodatki) { wc = d.trafienie(arguments[0]); if (wc) break; }
+    if (wc) {
+      stat.strzaly++;
+      stat.kratery += wc.kraterow;
+      aktywnyDo = Math.max(aktywnyDo, solver.fKlatka + wc.kraterow + Z.bezczynnoscPoKrokach);
+      return wc;
+    }
     stat.strzaly++;
     const cel = b && b.stan === 'spi' ? b : budynekPod(x, y, z);
     let f = 0;
@@ -788,9 +811,10 @@ export async function utworzZniszczenia(o) {
         if (tb < t) { t = tb; bb = b; zrodlo = 'budynek'; }
       }
     }
+    for (const d of dodatki) { const q = d.cel(O, D, t); if (q) { t = q.t; bb = null; zrodlo = 'okret'; } }
     if (ray.tVox < t) { t = ray.tVox; bb = null; zrodlo = 'woksele'; }
     // zapytanie GPU (jedno w locie): najbliższy żywy węzeł w odległości 0,7 dx od promienia
-    if (!ray.czyta && zakres > 0 && zyjace.length) {
+    if (!ray.czyta && zakres > 0 && (zyjace.length || dodatkiAktywne())) {
       ray.czyta = true;
       const u = solver.uniformy;
       u.uCelO.value.copy(O);
@@ -803,7 +827,7 @@ export async function utworzZniszczenia(o) {
         ray.czyta = false;
         stat.odczyty++;
       }, () => { ray.czyta = false; });
-    } else if (!zyjace.length) ray.tVox = Infinity;
+    } else if (!zyjace.length && !dodatkiAktywne()) ray.tVox = Infinity;
     return { t, b: bb, zrodlo };
   }
 
@@ -931,6 +955,8 @@ export async function utworzZniszczenia(o) {
         }
       }
     }
+    // cele okrętów przy kadłubie: pobudka przed stykiem, kadłub czynny w solverze
+    for (const d of dodatki) if (d.kadlub(k)) aktywny = true;
     kadlub.aktywny = aktywny;
     if (!aktywny) kadlub.kontakt = 0;
     // opór kontaktu: węzły w styku na podkrok z ostatniego odczytu (OPÓR KONTAKTU wyżej)
@@ -960,6 +986,8 @@ export async function utworzZniszczenia(o) {
       kadlub.styki = b[4];
       kadlub.kontakt = b[4] / (kroki * solver.wypiek.podkrokiEf);
       const M = Z.masaKadluba;
+      // cel okrętu w styku: ten sam pęd na jego ramę (obie strony czują taran)
+      for (const d of dodatki) d.odczytPedu(px, py, b[4], s.x, s.y);
       let dvx = -px / M, dvy = -py / M, dvz = -pz / M;
       // składowa wzdłuż ruchu: najwyżej do zatrzymania (kadłub pcha węzły, nie odbija się od nich)
       const v = Math.sqrt(s.vx * s.vx + s.vy * s.vy + s.vz * s.vz);
@@ -979,14 +1007,16 @@ export async function utworzZniszczenia(o) {
   /** Po kroku lotu (60 Hz): kadłub na krok, krok solvera i obrazu, domino co kilka kroków. Najwyżej `krokowNaKlatke` na klatkę. */
   function krok(s, dt) {
     if (krokiKlatki >= Z.krokowNaKlatke) return;
+    for (const d of dodatki) d.krok(dt);
     // kadłub co krok (pobudka budynków na kursie tarana), solver tylko z obudzonymi budynkami albo przy dogasaniu trafień
     taranKrok(s, dt);
     // zapas puli: poniżej rezerwy jeden budynek spoza kadru na krok wraca do snu albo gaśnie (bez zmian obrazu w kadrze)
     if (kadr && przydzial.wolneWezly < W.rezerwa * C) wyprzyj(1, true);
-    if (!zyjace.length && solver.fKlatka >= aktywnyDo) { stat.bezczynne++; return; }
+    if (!zyjace.length && !dodatkiAktywne() && solver.fKlatka >= aktywnyDo) { stat.bezczynne++; return; }
     krokiKlatki++;
     solver.krok(renderer);
     obraz.krok(renderer);
+    for (const d of dodatki) d.poKroku(renderer);
     if (++domLicznik >= D.coKrokow) { domLicznik = 0; domino(); }
   }
   /** Przed rysunkiem: ułamek kroku obrazu (węzły i drobiny jadą o v · τ), odczyt pędu kadłuba. */
@@ -995,6 +1025,7 @@ export async function utworzZniszczenia(o) {
     kaw.klatka();
     obraz.uniformy.uTau.value = alfa / 60;
     if (s) taranOdczyt(s);
+    for (const d of dodatki) d.klatka(alfa);
     if (stat.kratery > 0 || zyjace.length) ow.wlaczEfekty();
   }
 
@@ -1003,6 +1034,7 @@ export async function utworzZniszczenia(o) {
     await solver.rozgrzej(renderer);
     await obraz.rozgrzejKernele(renderer);
     for (const k of [kDomino, kDominoZeruj, kZamroz]) { await renderer.computeAsync(k, [0, 1, 1]); }
+    for (const d of dodatki) await d.rozgrzejKernele(renderer);
     odswiezZakres();
     solver.krok(renderer);
     obraz.krok(renderer);
@@ -1017,12 +1049,15 @@ export async function utworzZniszczenia(o) {
     }
     zyjace.length = 0;
     sloty.clear();
+    if (cele) for (const c of cele.cele) c.slot = -1;
     kaw.wyczysc();
     // magazyn zamrożonego gruzu pusty: cała kopia CPU (martwa) na GPU
     zamrozoneB.length = 0;
     przydzialZam = przydzialPuli(CZ);
     aZam.clearUpdateRanges(); aZam.needsUpdate = true;
     for (const a of [AO.czastki, obraz.pyl.aPyl]) { a.array.fill(0); a.clearUpdateRanges(); a.needsUpdate = true; }
+    // dodatki po katalogu: budowla pokazowa chowa z powrotem budynki pod swoim obrysem
+    for (const d of dodatki) d.odbuduj();
     odswiezZakres();
     odswiezZam();
   }
@@ -1275,6 +1310,39 @@ export async function utworzZniszczenia(o) {
     return n;
   }
 
+  // — PRÓBA „OKRĘT NA WOKSELACH”: cele w tej samej puli węzłów (pula ich nie wypiera — nie są w `zyjace`)
+  if (o.cele) {
+    const { utworzCeleOkretow } = await import('./celeOkretow.js');
+    cele = await utworzCeleOkretow({
+      renderer, scena, solver, obraz, dx, material: Z.material, tryb: o.cele.tryb, ile: o.cele.ile, start: o.cele.start, widokCelu: o.cele.obraz, uwaga,
+      zajmijWezly: (n) => { let od = przydzial.zajmij(n); while (od < 0) { if (!wyprzyj(3)) return -1; od = przydzial.zajmij(n); } return od; },
+      zwolnijWezly: (od) => przydzial.zwolnij(od),
+      zajmijSlot: () => { let slot = 0; while (sloty.has(slot)) slot++; sloty.add(slot); return { slot, ...poleIjk(slot) }; },
+      zwolnijSlot: (q) => sloty.delete(q),
+      odswiezZakres,
+    });
+    dodatki.push(cele);
+  }
+  if (o.budowla) {
+    const { utworzBudowleStalowa } = await import('./budowlaStalowa.js');
+    const schowane = new Set();
+    budowla = await utworzBudowleStalowa({
+      renderer, scena, solver, obraz, dx, material: Z.material, stal: STAL_W_PULI, start: o.budowla.start, uwaga,
+      zajmijWezly: (n) => { let od = przydzial.zajmij(n); while (od < 0) { if (!wyprzyj(3)) return -1; od = przydzial.zajmij(n); } return od; },
+      zwolnijWezly: (od) => przydzial.zwolnij(od),
+      zajmijSlot: () => { let slot = 0; while (sloty.has(slot)) slot++; sloty.add(slot); return { slot, ...poleIjk(slot) }; },
+      zwolnijSlot: (q) => sloty.delete(q),
+      odswiezZakres,
+      // budynki miasta pod obrysem budowli: schowane i wyłączone z fizyki (stan „pod budowlą”); poprzednie miejsce wraca
+      wyczysc: (x, y, R) => {
+        for (const b of schowane) { if (b.stan === 'pod budowla') { b.stan = 'spi'; miasto.ukryj(b.i, false); } }
+        schowane.clear();
+        for (const b of wKole(x, y, R, [])) { if (b.stan !== 'spi') continue; b.stan = 'pod budowla'; miasto.ukryj(b.i, true); schowane.add(b); }
+      },
+    });
+    dodatki.push(budowla);
+  }
+
   return {
     solver, obraz, ow, kaw, atlas, katalog, szablony, ZNISZCZENIA: Z,
     krok, klatka, cel, trafienie, obudz, uspij, zamrozWszystko, zgasZamrozone, odbuduj, rozgrzej, zaplanuj, przewrocBudynek, analiza, ustawKadr, poSzablonie,
@@ -1282,8 +1350,11 @@ export async function utworzZniszczenia(o) {
     rozgrzewkaSiatek: () => {
       const a = ow.rozgrzewka();
       const b = kaw.rozgrzewka();
-      return () => { if (typeof a === 'function') a(); b(); };
+      const c = dodatki.map((d) => d.rozgrzewka());
+      return () => { if (typeof a === 'function') a(); b(); for (const f of c) f(); };
     },
+    get cele() { return cele; },
+    get budowla() { return budowla; },
     get zakres() { return zakres; },
     stats() {
       return {
@@ -1294,6 +1365,8 @@ export async function utworzZniszczenia(o) {
         atlas: { gestosc: atlas.gestosc, wysokosc: atlas.wysokoscAtlasu }, kadlub: kadlub ? { aktywny: kadlub.aktywny, ped: Math.round(kadlub.ped), dvMax: Math.round(kadlub.dvMax || 0), styki: kadlub.styki, surowe: kadlub.surowe ?? null, kroki: kadlub.krokiOdczytu, kontakt: Math.round(kadlub.kontakt), hx: Math.round(kadlub.hx), hy: Math.round(kadlub.hy) } : null,
         tVox: Number.isFinite(ray.tVox) ? Math.round(ray.tVox) : null,
         kawalki: kaw.stats(),
+        ...(cele ? { cele: cele.stats() } : {}),
+        ...(budowla ? { budowla: budowla.stats() } : {}),
         ...stat,
       };
     },

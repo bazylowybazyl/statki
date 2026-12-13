@@ -80,7 +80,10 @@ function zapiszWzory(wy, baza) {
 // spalanie: hak spalania w atmosferze (demo ?planeta=ziemia|mars, spalanie.js): kurczenie węzła i żar z wZar < 0. Bez niego WGSL bez zmian.
 // AGENT: skora (demo bazy, prośba użytkownika 2026-11-09 „nałóż na demo skórkę”): wygląd jak w grze (skóra z wypieku starej bryły, wnętrza, okna fasad, koła habitatu) przy świetle dema:
 // słońce z mapą cienia, bez maski słońca gry i bez przekroju na passy. Wypiek robi strona dema (dema/woksele-zawalenia/skoraDema.js). Gałąź gry (wGrze) bez zmian.
-export function createWokseleObraz({ solver, camera, aoTryb = 'film', wGrze = false, kawalki = false, skora = false, spalanie = null }) {
+// AGENT: `ramy` (próba „okręt na wokselach”, `dema/miasto-lot/celeOkretow.js`): uniformy ram okrętów solvera (`solver.ramy.wezel`) i numer ramy w bitach flag
+// danych obrazu od `bityRamy`. SAMOTNY węzeł okrętu (bez wiązań osiowych) połączony z ramą (etykieta < cap) obraca starą ramę z obrotem okrętu wokół z (ω ramy),
+// a oderwany koziołkuje z limitem jak w grze — toczenie z prędkości bezwzględnej kręciło węzłami kadłuba w locie (600 j/s) z ~67 rad/s. Bez opcji WGSL kObraz jak dotąd.
+export function createWokseleObraz({ solver, camera, aoTryb = 'film', wGrze = false, kawalki = false, skora = false, spalanie = null, ramy = null, bityRamy = 19 }) {
   const WYGLAD = wGrze || skora;
   const MAX = solver.maxNodes;
   const A = solver.atrybuty;
@@ -263,6 +266,18 @@ export function createWokseleObraz({ solver, camera, aoTryb = 'film', wGrze = fa
       const ka = fv(length(vi).mul(uDt).div(uDx.mul(0.9)));
       // Gra: toczenie (v / r) tylko do 0,5–2 rad/s z hasza węzła. W locie blok koziołkuje spokojnie, zamiast kręcić się z prędkością spadku (75 rad/s przy 2700 j./s).
       if (wGrze) ka.assign(min(ka, float(0.5).add(czesc(haszT(i.add(uint(6789))), 4, 255).mul(1.5)).mul(uDt)));
+      if (ramy) {
+        // okręt (opis przy `ramy` w nagłówku funkcji): przy ramie — obrót kursu ramy, oderwany — koziołkowanie z limitem gry
+        const rr = uv_(fl.shiftRight(uint(bityRamy)).bitAnd(uint(31)));
+        If(rr.greaterThan(uint(0)), () => {
+          If(wStanR.element(i).z.lessThan(solver.uniformy.uCap), () => {
+            os.assign(vec3(0, 0, 1));
+            ka.assign(ramy.element(rr.sub(uint(1)).mul(uint(4)).add(uint(1))).w.mul(uDt));
+          }).Else(() => {
+            ka.assign(min(ka, float(0.5).add(czesc(haszT(i.add(uint(6789))), 4, 255).mul(1.5)).mul(uDt)));
+          });
+        });
+      }
       const c = fv(cos(ka));
       const s = fv(sin(ka));
       const obroc = (w) => w.mul(c).add(cross(os, w).mul(s)).add(os.mul(dot(os, w).mul(float(1).sub(c))));

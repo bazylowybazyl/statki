@@ -257,6 +257,8 @@ export function utworzStrzelanie({ scena, okret, zniszczenia = null, wybuchy = n
     _r.crossVectors(_d, _q);
     const a = (losuj() * 2 - 1) * par.rozrzut * dl * 0.5, b = (losuj() * 2 - 1) * par.rozrzut * dl * 0.5;
     p.cel.copy(celTeraz).addScaledVector(_q, a).addScaledVector(_r, b);
+    // próba „okręt na wokselach”: cel w ruchu — punkt przesunięty o drogę celu w czasie lotu pocisku (wyprzedzenie)
+    if (zniszczenia?.cele) zniszczenia.cele.wyprzedz(p.cel, pos.x, pos.y, pos.z, par.v);
     if (zrodloTeraz === 'grunt') p.cel.z = Math.max(0, p.cel.z);
     p.p0.copy(pos);
     p.kier.copy(p.cel).sub(pos);

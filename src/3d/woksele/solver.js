@@ -69,8 +69,15 @@ export const STATEK_SDF = Object.freeze({ szer: 256, wys: 128 });
 // spoczynkową b0 węzła środka linii (wolne pole stanu stałego st1.z — `pula.dopisz` pisze `b0Luk` szablonu, inaczej 0), energia (kB/2)(|b| − b0)², więc
 // b → b · (1 − b0 / |b|) przed progami zginania. Bez tego sprężyny zginania prostowały łuk i element o promieniu ≤ 60 m rozsypywał się sam (wzorzec CPU
 // liczy to samo z `w.b0Luk`). Bez flagi WGSL kF bez zmian.
-export function createWokseleSolver({ maxNodes = 26000, par = PARAMETRY, ciagliwe = false, limityF0 = false, statek = false, falaPion = false, liny = 0, obrotWiazan = false, statekZ = false, zginLuk = false } = {}) {
+// AGENT: `ramy` (liczba ram, wymaga `statek`; próba „okręt na wokselach” w demie lotu nad miastem, `dema/miasto-lot/celeOkretow.js`): kotwice okrętu-celu
+// jadą z pozą jego ramy. Węzeł z bitem kotwicy (flagi bit 0) i numerem ramy r + 1 w bitach flag 19–23 (`BITY_RAMY`) dostaje w każdym podkroku, po kI i kStatek,
+// pozycję C + R(θ) · lokalna i prędkość V + ω × (R · lokalna); C, θ, V, ω — rama na początek kroku (uniformy `uRamy`, cztery vec4 na ramę: [C, θ], [V, ω],
+// [gx0, gy0, z0, 0], [oi, oj, 0, czynna]), czas w kroku z licznika podkroków kadłuba (kStatekTakt), położenie lokalne z pola ijk węzła (i − oi + ½, j − oj + ½,
+// k + ½) · dx. Bez flagi kernela, uniformów i wpisu na liście kroku nie ma: WGSL i lista kroku jak dotąd.
+export const BITY_RAMY = 19;
+export function createWokseleSolver({ maxNodes = 26000, par = PARAMETRY, ciagliwe = false, limityF0 = false, statek = false, falaPion = false, liny = 0, obrotWiazan = false, statekZ = false, zginLuk = false, ramy = 0 } = {}) {
   const MAX = maxNodes;
+  const RAMY = statek ? Math.min(31, Math.max(0, ramy | 0)) : 0;
   const ILE_T = ciagliwe ? ILE_TAB + 6 : ILE_TAB;
   const N_KOM = par.nKom;
   const M = par.slotyListy;
@@ -1140,6 +1147,41 @@ export function createWokseleSolver({ maxNodes = 26000, par = PARAMETRY, ciagliw
     atomicAdd(wStatekA.element(uint(4)), uint(1));
   })().compute(MAX).setName('wokStatek') : null;
 
+  // ── Ramy okrętów (flaga `ramy`, opis przy BITY_RAMY) ── Kotwica z numerem ramy: poza i prędkość z ramy w chwili końca podkroku.
+  const daneRamy = RAMY ? Array.from({ length: 4 * RAMY }, () => new THREE.Vector4(0, 0, 0, 0)) : null;
+  const uRamy = RAMY ? uniformArray(daneRamy, 'vec4').setName('uWokRamy') : null;
+  const kRama = RAMY ? Fn(() => {
+    const i = instanceIndex;
+    If(i.greaterThanEqual(uN), () => { Return(); });
+    const fl = uv(flagiWezla(wStan, i));
+    If(fl.bitAnd(uint(1)).equal(uint(0)), () => { Return(); });
+    const r = uv(fl.shiftRight(uint(BITY_RAMY)).bitAnd(uint(31)));
+    If(r.equal(uint(0)).or(r.greaterThan(uint(RAMY))), () => { Return(); });
+    const b = uv(r.sub(uint(1)).mul(uint(4)));
+    const A = v4(uRamy.element(b));
+    const B = v4(uRamy.element(b.add(uint(1))));
+    const G = v4(uRamy.element(b.add(uint(2))));
+    const O = v4(uRamy.element(b.add(uint(3))));
+    If(O.w.lessThan(0.5), () => { Return(); });
+    const i3 = uv(uint(3).mul(i));
+    const p = v4(wWez.element(i3));
+    If(p.w.lessThan(0), () => { Return(); });
+    const t = fv(float(atomicLoad(wStatekA.element(uint(ST_TAKT)))).mul(uH));
+    const th = fv(A.w.add(B.w.mul(t)));
+    const c = fv(cos(th));
+    const s = fv(sin(th));
+    const w = uv(wIjkR.element(i));
+    const dxR = fv(uDxP.mul(2));
+    const lx = fv(G.x.add(float(int(w.bitAnd(uint(1023))).sub(int(O.x))).add(0.5).mul(dxR)));
+    const ly = fv(G.y.add(float(int(w.shiftRight(uint(10)).bitAnd(uint(1023))).sub(int(O.y))).add(0.5).mul(dxR)));
+    const lz = fv(G.z.add(float(w.shiftRight(uint(20)).bitAnd(uint(1023))).add(0.5).mul(dxR)));
+    const rx = fv(lx.mul(c).sub(ly.mul(s)));
+    const ry = fv(lx.mul(s).add(ly.mul(c)));
+    wWez.element(i3).assign(vec4(A.xyz.add(B.xyz.mul(t)).add(vec3(rx, ry, lz)), p.w));
+    const vv = v4(wWez.element(i3.add(uint(1))));
+    wWez.element(i3.add(uint(1))).assign(vec4(B.xyz.add(vec3(ry.mul(B.w).negate(), rx.mul(B.w), 0)), vv.w));
+  })().compute(MAX).setName('wokRama') : null;
+
   // ── Liny (baza piratów, prośba użytkownika 2026-11-12: „pusta przestrzeń ciągnie w dół — trzeba dodać coś, co trzyma, jakieś druty”) ──
   // Więzy między węzłami RÓŻNYCH części: części nie mają wspólnych wiązań, więc środek bazy nie mógł ciągnąć boków. Rekord: wLinyE [a, b], wLinyP [L0, rozcMax, k, stan].
   // a to koniec „ciężki” (od strony środka, tylko czytany), b — ciągnięty. Napięta lina (L > L0) przyciąga b o (L − L0) · k, najwyżej pół dx na podkrok, i zdejmuje b
@@ -1179,7 +1221,7 @@ export function createWokseleSolver({ maxNodes = 26000, par = PARAMETRY, ciagliw
   })().compute(LINY_MAX).setName('wokLiny') : null;
 
   const kernele = { kF, kI, kWstaw, kLista, kZerujPo, kCzas, kCzysc, kCzyscS, kZerujCel, kCel, kKraterCel, kKrater, kZerujWybuch, kWybuchSuma, kWybuchMoment, kWybuch, kGinieZeruj, kGinieLicz, kPusc, kPuscCzesc,
-    ...(statek ? { kStatekTakt, kStatek, kStatekZeruj } : {}), ...(LINY_MAX ? { kLiny } : {}) };
+    ...(statek ? { kStatekTakt, kStatek, kStatekZeruj } : {}), ...(LINY_MAX ? { kLiny } : {}), ...(RAMY ? { kRama } : {}) };
   // Kernele o stałej liczbie wywołań: nie po węzłach, więc wczytanie sceny nie zmienia im liczby.
   const STALA_LICZBA = new Set([kZerujCel, kKraterCel, kZerujWybuch, kGinieZeruj, ...(statek ? [kStatekTakt, kStatekZeruj] : []), ...(LINY_MAX ? [kLiny] : [])]);
 
@@ -1195,6 +1237,7 @@ export function createWokseleSolver({ maxNodes = 26000, par = PARAMETRY, ciagliw
         if (s % rytm === 0) sek.push(['kWstaw', kWstaw], ['kLista', kLista], ['kZerujPo', kZerujPo]);
         sek.push(['kF', kF], ['kI', kI]);
         if (statek) sek.push(['kStatekTakt', kStatekTakt], ['kStatek', kStatek]);
+        if (RAMY) sek.push(['kRama', kRama]);
         if (LINY_MAX) sek.push(['kLiny', kLiny]);
       }
       l = { sekwencja: sek, lista: sek.map((e) => e[1]) };
@@ -1846,6 +1889,22 @@ export function createWokseleSolver({ maxNodes = 26000, par = PARAMETRY, ciagliw
     /** Pula budynków dopisywanych w biegu (miasto lotu Bellatorem): wczytaj(wzor, C), dopisz(szablon, { od, x, y, kat, oi, oj, og }), zwolnij(od, n), ustawZakres(z). */
     pula: { wczytaj: wczytajPule, dopisz, zwolnij, ustawZakres, get C() { return pula?.C ?? 0; }, get zakres() { return pula?.zakres ?? 0; }, get aktywna() { return pula !== null; } },
     obrotWiazan, statekZ, zginLuk,
+    /**
+     * Ramy okrętów (flaga `ramy`): ustaw(r, { c: [x, y, z], kurs, v: [vx, vy, vz], om, poczatek: [gx0, gy0, z0], oi, oj, czynna }) — poza na początek kroku.
+     * Numer ramy węzła (r + 1) idzie w bitach flag od BITY_RAMY (dopisanie szablonu: flagi | ((r + 1) << BITY_RAMY)).
+     */
+    ramy: RAMY ? {
+      n: RAMY,
+      /** Węzeł uniformów ram (obraz: obrót samotnych węzłów okrętu z ramą — `createWokseleObraz({ ramy })`). */
+      wezel: uRamy,
+      ustaw(r, { c, kurs, v, om, poczatek = null, oi = null, oj = null, czynna = true }) {
+        const a = daneRamy, q = 4 * r;
+        a[q].set(c[0], c[1], c[2], kurs);
+        a[q + 1].set(v[0], v[1], v[2], om);
+        if (poczatek) a[q + 2].set(poczatek[0], poczatek[1], poczatek[2], 0);
+        a[q + 3].set(oi ?? a[q + 3].x, oj ?? a[q + 3].y, 0, czynna ? 1 : 0);
+      },
+    } : null,
     liny: LINY_MAX ? { max: LINY_MAX, wczytaj: wczytajLiny, atrybuty: { e: aLinyE, p: aLinyP }, uLinyN, get n() { return uLinyN.value; } } : null,
     get wypiek() { return wypiek; },
     get strzalCzeka() { return strzalCzeka !== null; },
