@@ -1,6 +1,7 @@
 // Demo „okręt na szkielecie z płytami” — REJESTR MODELI (moduł czysty).
 //
-// Okręt na szkielecie potrzebuje trzech plików z sesji Blendera (`.tmp/blender/<katalog>/eksport/`):
+// Okręt na szkielecie potrzebuje trzech plików z sesji Blendera — w repo: `assets/statki-szkielet/<katalog>/` (tam je
+// odkłada narzędzie eksportu `.tmp/blender/fizyka-wspolne/`, funkcja `opublikuj` w `modele.py`):
 // `szkielet-fizyka.json` (węzły, belki, stężenia), `plyty.json` (obiekty z mocowaniami), `<glb>` (płyty i części jako
 // osobne obiekty). Strona pokazuje okręt, gdy wszystkie trzy istnieją. `uklad` — skala i przesunięcie modelu do skali
 // gry (jak `uklad` w `scripts/statki-glb-gry.mjs`: x' = s·x + dx, y' = s·y + dy, z' = s·z).
@@ -19,14 +20,16 @@
 // MASA z OBJĘTOŚCI modelu (pole rzutu × wysokość z mapy wysokości) × gęstość dobrana tak, że Bellator ma dawną masę
 // z pola (1,19 × pole) — Atlas wychodzi ~7 × Bellatora (z samego pola: 3,6 ×).
 
-const B = '/.tmp/blender';
+/** Katalog danych okrętów na szkielecie w repo (adres strony; w Node — z kropką na początku). */
+export const DANE_SZKIELETU = '/assets/statki-szkielet';
+const B = DANE_SZKIELETU;
 
 export const MODELE_SZKIELETU = Object.freeze({
-  atlas: Object.freeze({ nazwa: 'Atlas', kat: `${B}/atlas/eksport`, glb: 'atlas-plyty.glb', uklad: null, naped: 'atlas', klasa: 'superkapitał', twardosc: 4 }),
-  bellator: Object.freeze({ nazwa: 'Bellator', kat: `${B}/pancernik-tn/eksport`, glb: 'pancernik-tn-plyty.glb', uklad: null, naped: 'battleship', klasa: 'pancernik', twardosc: 0.6, stabilizator: 2 }),
-  frachtowiec: Object.freeze({ nazwa: 'Frachtowiec TN M', kat: `${B}/frachtowiec-tn/eksport`, glb: 'frachtowiec-tn-plyty.glb',
+  atlas: Object.freeze({ nazwa: 'Atlas', kat: `${B}/atlas`, glb: 'atlas-plyty.glb', uklad: null, naped: 'atlas', klasa: 'superkapitał', twardosc: 4 }),
+  bellator: Object.freeze({ nazwa: 'Bellator', kat: `${B}/pancernik-tn`, glb: 'pancernik-tn-plyty.glb', uklad: null, naped: 'battleship', klasa: 'pancernik', twardosc: 0.6, stabilizator: 2 }),
+  frachtowiec: Object.freeze({ nazwa: 'Frachtowiec TN M', kat: `${B}/frachtowiec-tn`, glb: 'frachtowiec-tn-plyty.glb',
     uklad: Object.freeze({ s: 0.556632, dx: 2.186, dy: 0 }), naped: 'battleship', klasa: 'frachtowiec', twardosc: 0.3, stabilizator: 2 }),
-  'iron-skull': Object.freeze({ nazwa: 'Iron Skull', kat: `${B}/pancernik-piraci/eksport`, glb: 'pancernik-piraci-plyty.glb',
+  'iron-skull': Object.freeze({ nazwa: 'Iron Skull', kat: `${B}/pancernik-piraci`, glb: 'pancernik-piraci-plyty.glb',
     uklad: Object.freeze({ s: 0.5195, dx: 0, dy: 0 }), naped: 'battleship', klasa: 'pancernik', twardosc: 0.6, stabilizator: 2 })
 });
 
@@ -37,7 +40,7 @@ export const KUKLY = Object.freeze(['bellator', 'frachtowiec', 'iron-skull']);
 export const GRACZ_ZAPASOWY = 'bellator';
 
 /**
- * Adresy trzech plików modelu. `rzadki` — szkielet i płyty profilu „rzadki” z Blendera (`eksport/rzadki/`, 12-10;
+ * Adresy trzech plików modelu. `rzadki` — szkielet i płyty profilu „rzadki” z Blendera (podkatalog `rzadki/`, 12-10;
  * GLB ten sam, lista obiektów płyt w tej samej kolejności); okręt bez tych plików zostaje przy pełnym szkielecie.
  */
 export function plikiModelu(klucz) {

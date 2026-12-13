@@ -1,6 +1,6 @@
 // Demo „okręt na szkielecie z płytami” (dema/statki-szkielet.html): czyste moduły — mocowania płyt (poza, gięcie,
-// skóra), warunek oderwania, indeks styku, płyty w locie. Dane Bellatora z `.tmp/blender/pancernik-tn/eksport/`
-// (poza gitem) — testy na danych pomijają się, gdy plików nie ma.
+// skóra), warunek oderwania, indeks styku, płyty w locie. Dane okrętów z `assets/statki-szkielet/<model>/` (w repo od
+// 12-13; źródło — eksport Blendera `.tmp/blender/<model>/eksport/`) — testy na danych pomijają się, gdy plików nie ma.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
@@ -13,8 +13,8 @@ import { DLUGI } from './helpers/dlugie.mjs';
 import { przypnijDoWezlow } from '../dema/statki-szkielet/fizyka/pole.js';
 import { szkieletZJson, masyWezlow } from '../dema/statki-szkielet/fizyka/szkielet.js';
 
-const PLYTY = '.tmp/blender/pancernik-tn/eksport/plyty.json';
-const SZKIELET = '.tmp/blender/pancernik-tn/eksport/szkielet-fizyka.json';
+const PLYTY = 'assets/statki-szkielet/pancernik-tn/plyty.json';
+const SZKIELET = 'assets/statki-szkielet/pancernik-tn/szkielet-fizyka.json';
 const saDane = existsSync(PLYTY) && existsSync(SZKIELET);
 
 // prosty PRNG (testy powtarzalne)
@@ -147,7 +147,7 @@ test('przypięcie do węzłów: K najbliższych, wagi sumują się do 1, najbli�
   }
 });
 
-test('Bellator: każdy z 1687 obiektów ma mocowania, poza spoczynkowa = jednostkowa (reszty 0)', { skip: !saDane && 'brak danych Bellatora w .tmp' }, () => {
+test('Bellator: każdy z 1687 obiektów ma mocowania, poza spoczynkowa = jednostkowa (reszty 0)', { skip: !saDane && 'brak danych Bellatora w assets/statki-szkielet' }, () => {
   const pj = JSON.parse(readFileSync(PLYTY, 'utf8')), sj = JSON.parse(readFileSync(SZKIELET, 'utf8'));
   const sz = szkieletZJson(sj);
   const masy = masyWezlow(sz, 221000);
@@ -214,20 +214,20 @@ test('objętość z mapy wysokości: odległość do brzegu rzutu i kierunek na 
   assert.equal(V.dist[1 * W + 1], 0, 'pusta komórka — odległość 0');
 });
 
-const saGlb = saDane && existsSync('.tmp/blender/pancernik-tn/eksport/pancernik-tn-plyty.glb') && existsSync('.tmp/blender/pancernik-tn/eksport/pancernik-tn-lod1.glb');
+const saGlb = saDane && existsSync('assets/statki-szkielet/pancernik-tn/pancernik-tn-plyty.glb') && existsSync('assets/statki-szkielet/pancernik-tn/pancernik-tn-lod1.glb');
 let _scena = null;
 async function scenaBellatora() {
   if (_scena) return _scena;
   const { parsujGlb } = await import('../dema/statki-szkielet/obraz/glb.js');
   const { daneModelu, pudlaTaranu } = await import('../dema/statki-szkielet/scena.js');
   const ab = (f) => { const b = readFileSync(f); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); };
-  const E = '.tmp/blender/pancernik-tn/eksport';
+  const E = 'assets/statki-szkielet/pancernik-tn';
   const bellator = daneModelu(JSON.parse(readFileSync(SZKIELET, 'utf8')), JSON.parse(readFileSync(PLYTY, 'utf8')), parsujGlb(ab(`${E}/pancernik-tn-plyty.glb`)), { klucz: 'bellator' });
   _scena = { modele: { bellator }, pudlaT: pudlaTaranu(parsujGlb(ab(`${E}/pancernik-tn-lod1.glb`))) };
   return _scena;
 }
 
-test('rama okrętu: początek ramy ciągły przy wyrównaniu środka silnika (bez skoków kotwicy kamery), płyty bez przeliczeń w spokoju', { skip: !saGlb && 'brak danych Bellatora w .tmp' }, async () => {
+test('rama okrętu: początek ramy ciągły przy wyrównaniu środka silnika (bez skoków kotwicy kamery), płyty bez przeliczeń w spokoju', { skip: !saGlb && 'brak danych Bellatora w assets/statki-szkielet' }, async () => {
   const { ScenaSzkieletu } = await import('../dema/statki-szkielet/scena.js');
   const { modele, pudlaT } = await scenaBellatora();
   const sc = new ScenaSzkieletu(modele, { kukly: ['bellator'], pudlaT, tryb: 'bryla' });
@@ -252,7 +252,7 @@ test('rama okrętu: początek ramy ciągły przy wyrównaniu środka silnika (be
   assert.ok(maxO < maxPos, `początek ramy (${maxO.toFixed(3)}) gładszy niż body.pos (${maxPos.toFixed(3)})`);
 });
 
-test('okręt gracza (drugi Bellator) w kukłę: oba się gniotą, nie przechodzi na wylot, styk nie zmienia pędu (względem lotu bez styku)', { skip: !saGlb && 'brak danych Bellatora w .tmp' }, async () => {
+test('okręt gracza (drugi Bellator) w kukłę: oba się gniotą, nie przechodzi na wylot, styk nie zmienia pędu (względem lotu bez styku)', { skip: !saGlb && 'brak danych Bellatora w assets/statki-szkielet' }, async () => {
   const { ScenaSzkieletu } = await import('../dema/statki-szkielet/scena.js');
   const { modele, pudlaT } = await scenaBellatora();
   const przebieg = (kontrola) => {
@@ -271,9 +271,9 @@ test('okręt gracza (drugi Bellator) w kukłę: oba się gniotą, nie przechodzi
   assert.ok(Math.abs(p - pk) / Math.abs(pk) < 0.03, `pęd ze stykiem ${p.toFixed(0)} wobec lotu bez styku ${pk.toFixed(0)}`);
 });
 
-const ATLAS = '.tmp/blender/atlas/eksport';
+const ATLAS = 'assets/statki-szkielet/atlas';
 const saAtlas = existsSync(`${ATLAS}/szkielet-fizyka.json`) && existsSync(`${ATLAS}/plyty.json`) && existsSync(`${ATLAS}/atlas-plyty.glb`);
-test('Atlas: dane (format nadzbiorem Bellatora) — szkielet, mocowania każdego obiektu, partie GLB, masa najwyższa; lot z napędem Atlasa', { skip: !saAtlas && 'brak danych Atlasa w .tmp' }, async () => {
+test('Atlas: dane (format nadzbiorem Bellatora) — szkielet, mocowania każdego obiektu, partie GLB, masa najwyższa; lot z napędem Atlasa', { skip: !saAtlas && 'brak danych Atlasa w assets/statki-szkielet' }, async () => {
   const { parsujGlb } = await import('../dema/statki-szkielet/obraz/glb.js');
   const { daneModelu, ScenaSzkieletu } = await import('../dema/statki-szkielet/scena.js');
   const ab = (f) => { const b = readFileSync(f); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); };
@@ -309,9 +309,9 @@ test('indeks styku z nadmiarem: punkt poza siatką znajduje się w nowym miejscu
   assert.equal(ind.nNad, 0);
 });
 
-test('rzadsza siatka: mniej węzłów i belek, mocowania płyt na węzłach gron, punkty bez zmian', { skip: !saDane && 'brak danych Bellatora w .tmp' }, async () => {
+test('rzadsza siatka: mniej węzłów i belek, mocowania płyt na węzłach gron, punkty bez zmian', { skip: !saDane && 'brak danych Bellatora w assets/statki-szkielet' }, async () => {
   const { rzadszyJson, przepnijPlyty } = await import('../dema/statki-szkielet/fizyka/rzadsza.js');
-  const E = '.tmp/blender/pancernik-tn/eksport';
+  const E = 'assets/statki-szkielet/pancernik-tn';
   const sj = JSON.parse(readFileSync(`${E}/szkielet-fizyka.json`)), pj = JSON.parse(readFileSync(`${E}/plyty.json`));
   const r30 = rzadszyJson(sj, 30), r40 = rzadszyJson(sj, 40);
   assert.ok(r30.sj.wezly.length < sj.wezly.length / 3 && r40.sj.wezly.length < r30.sj.wezly.length, `węzły ${sj.wezly.length} → ${r30.sj.wezly.length} → ${r40.sj.wezly.length}`);
@@ -339,7 +339,7 @@ async function daneRejestru(k) {
   _daneRej.set(k, d);
   return d;
 }
-const saFracht = existsSync('.tmp/blender/frachtowiec-tn/eksport/szkielet-fizyka.json');
+const saFracht = existsSync('assets/statki-szkielet/frachtowiec-tn/szkielet-fizyka.json');
 
 /** Taran gracz → burta celu (v j/s albo 'ciag' z pozycji startowej); zwraca miary kolców (maks. po krokach) i stan. */
 async function taranOkretem(gracz, cel, v, siatka, krokow = 150) {
@@ -391,17 +391,17 @@ function sprawdzKolce(r, opis) {
 }
 
 test('taran Atlas → Bellator: bez kolców szkieletu (belki ≤ 1,5 ×, węzły w strefie zgniotu, płyty ≤ 1,3 ×) — pełna siatka 300 j/s i pełny ciąg',
-  { skip: !(saAtlas && saDane) && 'brak danych w .tmp' }, async () => {
+  { skip: !(saAtlas && saDane) && 'brak danych w assets/statki-szkielet' }, async () => {
     for (const v of [300, 'ciag']) sprawdzKolce(await taranOkretem('atlas', 'bellator', v, 'pelna'), `pełna ${v}`);
   });
 
 test('taran Atlas → Bellator: bez kolców we wszystkich siatkach i prędkościach (150 / 300 / 600 j/s, pełny ciąg)',
-  saAtlas && saDane ? DLUGI : { skip: 'brak danych w .tmp' }, async () => {
+  saAtlas && saDane ? DLUGI : { skip: 'brak danych w assets/statki-szkielet' }, async () => {
     for (const siatka of ['pelna', 'srednia', 'rzadka']) for (const v of [150, 300, 600, 'ciag']) sprawdzKolce(await taranOkretem('atlas', 'bellator', v, siatka), `${siatka} ${v}`);
   });
 
 test('reguła klas: Atlas miażdży Bellatora (strata prędkości ≤ 15%, bez zerwanych belek Atlasa), Bellator — frachtowiec o klasę niżej',
-  { skip: !(saAtlas && saDane && saFracht) && 'brak danych w .tmp' }, async () => {
+  { skip: !(saAtlas && saDane && saFracht) && 'brak danych w assets/statki-szkielet' }, async () => {
     const { K } = await import('../dema/statki-szkielet/fizyka/szkielet.js');
     for (const [g, c] of [['atlas', 'bellator'], ['bellator', 'frachtowiec']]) {
       const r = await taranOkretem(g, c, 400, 'pelna'), kont = await (async () => {
@@ -423,7 +423,7 @@ test('reguła klas: Atlas miażdży Bellatora (strata prędkości ≤ 15%, bez z
   });
 
 test('twardość: jedna liczba na okręt w rejestrze; ten sam strzał rakietą zrywa w twardszy okręt mniej płyt i belek',
-  { skip: !saGlb && 'brak danych Bellatora w .tmp' }, async () => {
+  { skip: !saGlb && 'brak danych Bellatora w assets/statki-szkielet' }, async () => {
     const { MODELE_SZKIELETU, twardoscModelu } = await import('../dema/statki-szkielet/modele.js');
     for (const [k, w] of Object.entries(MODELE_SZKIELETU)) assert.ok(Number.isFinite(w.twardosc) && w.twardosc > 0, `${k}: twardość w rejestrze`);
     assert.ok(twardoscModelu('atlas') > twardoscModelu('bellator') && twardoscModelu('bellator') > twardoscModelu('frachtowiec'), 'superkapitał > pancernik > frachtowiec');
@@ -439,7 +439,7 @@ test('twardość: jedna liczba na okręt w rejestrze; ten sam strzał rakietą z
   });
 
 test('iskry styku lecą zgodnie z fizyką uderzenia: od uderzonego kadłuba w stronę, z której przyszedł taranujący (względem punktu kadłuba), pion < 25% (cztery kierunki)',
-  { skip: !(saAtlas && saDane) && 'brak danych w .tmp' }, async () => {
+  { skip: !(saAtlas && saDane) && 'brak danych w assets/statki-szkielet' }, async () => {
     const { ScenaSzkieletu } = await import('../dema/statki-szkielet/scena.js');
     const { iskryStyku } = await import('../dema/statki-szkielet/obraz/iskryFizyka.js');
     const { prng } = await import('../dema/statki-szkielet/scena.js');
@@ -467,7 +467,7 @@ test('iskry styku lecą zgodnie z fizyką uderzenia: od uderzonego kadłuba w st
 
 // ---- Lot 3D (12-09: „fizyka 3d sterowanie 3d. Góra dół”) ------------------------------------------------------------
 test('lot 3D: oś pionowa z PION (prędkość maks., gaśnięcie po puszczeniu, granica ±1000 j.), Atlas zostaje w poziomie',
-  { skip: !(saAtlas && saDane) && 'brak danych w .tmp' }, async () => {
+  { skip: !(saAtlas && saDane) && 'brak danych w assets/statki-szkielet' }, async () => {
     const { ScenaSzkieletu, LOT_3D } = await import('../dema/statki-szkielet/scena.js');
     const { PION } = await import('../dema/miasto-lot/lot.js');
     const sc = new ScenaSzkieletu({ atlas: await daneRejestru('atlas'), bellator: await daneRejestru('bellator') }, { gracz: 'atlas', kukly: ['bellator'] });
@@ -485,7 +485,7 @@ test('lot 3D: oś pionowa z PION (prędkość maks., gaśnięcie po puszczeniu, 
   });
 
 test('lot 3D: taran z góry gniecie górę celu, od spodu — dno; Atlas cały, pęd w styku zachowany; przelot nad kukłą bez styku',
-  { skip: !(saAtlas && saDane) && 'brak danych w .tmp' }, async () => {
+  { skip: !(saAtlas && saDane) && 'brak danych w assets/statki-szkielet' }, async () => {
     const { ScenaSzkieletu } = await import('../dema/statki-szkielet/scena.js');
     const modele = { atlas: await daneRejestru('atlas'), bellator: await daneRejestru('bellator') };
     const ped = (sc) => { const p = [0, 0, 0]; for (const ok of sc.okrety) { const q = ok.model.ped(); for (let i = 0; i < 3; i++) p[i] += q[i]; } return p; };
@@ -519,7 +519,7 @@ test('lot 3D: taran z góry gniecie górę celu, od spodu — dno; Atlas cały, 
   });
 
 test('lot 3D: kukła trafiona poza środkiem masy obraca się w 3D, obrót wygasa łagodnie, nic nie ucieka',
-  { skip: !saGlb && 'brak danych Bellatora w .tmp' }, async () => {
+  { skip: !saGlb && 'brak danych Bellatora w assets/statki-szkielet' }, async () => {
     const { ScenaSzkieletu } = await import('../dema/statki-szkielet/scena.js');
     const { modele } = await scenaBellatora();
     const sc = new ScenaSzkieletu(modele, { kukly: ['bellator'] });
@@ -536,7 +536,7 @@ test('lot 3D: kukła trafiona poza środkiem masy obraca się w 3D, obrót wygas
   });
 
 test('dysze lotu 3D: rozstaw Atlasa w rejestrze — pary symetryczne pionowe (góra i dół) i boczne; ster z lotu; WGSL strugi',
-  { skip: !(saAtlas && saDane) && 'brak danych w .tmp' }, async () => {
+  { skip: !(saAtlas && saDane) && 'brak danych w assets/statki-szkielet' }, async () => {
     const { DYSZE_MODELI } = await import('../dema/statki-szkielet/modele.js');
     const { rozstawDysz } = await import('../dema/statki-szkielet/obraz/rozstawDysz.js');
     const r = DYSZE_MODELI.atlas, d = await daneRejestru('atlas');
@@ -605,7 +605,7 @@ test('siatka węzłów: zapytanie = węzły w kuli, w kolejności dawnego zapyta
 });
 
 test('styk okrętów: kandydaci komórkami = dawni kandydaci po filtrze wstępnym (ta sama kolejność), praca mniejsza; krok z krokId bit w bit jak bez',
-  { skip: !saGlb && 'brak danych Bellatora w .tmp' }, async () => {
+  { skip: !saGlb && 'brak danych Bellatora w assets/statki-szkielet' }, async () => {
     const { ScenaSzkieletu } = await import('../dema/statki-szkielet/scena.js');
     const { przedfiltr } = await import('../dema/statki-szkielet/fizyka/stykOkretow.js');
     const { modele } = await scenaBellatora();
@@ -661,7 +661,7 @@ test('styk okrętów: kandydaci komórkami = dawni kandydaci po filtrze wstępny
 
 // ---- Broń: znikanie okrętów, belki w dziurze, bryły belek (12-09) ---------------------------------------------------
 test('broń: seria 10 Yamato we frachtowiec — prędkość środka masy pod progiem, pozy skończone, wrak zostaje w zasięgu',
-  { skip: !saFracht && 'brak danych frachtowca w .tmp' }, async () => {
+  { skip: !saFracht && 'brak danych frachtowca w assets/statki-szkielet' }, async () => {
     const { ScenaSzkieletu } = await import('../dema/statki-szkielet/scena.js');
     const sc = new ScenaSzkieletu({ frachtowiec: await daneRejestru('frachtowiec') }, { kukly: ['frachtowiec'] });
     const m = sc.cel.model, p0 = { ...m.bodies[0].pos };
@@ -685,7 +685,7 @@ test('broń: seria 10 Yamato we frachtowiec — prędkość środka masy pod pro
   });
 
 test('broń trafia w belki: seria Yamato w jedno miejsce frachtowca — w dziurze nie zostaje cała belka; linia strzałów przecina go na dwa ciała',
-  { skip: !saFracht && 'brak danych frachtowca w .tmp' }, async () => {
+  { skip: !saFracht && 'brak danych frachtowca w assets/statki-szkielet' }, async () => {
     const { ScenaSzkieletu } = await import('../dema/statki-szkielet/scena.js');
     const d = await daneRejestru('frachtowiec');
     {
@@ -737,7 +737,7 @@ test('bryły belek: instancja na pół belki, stan zerwanej belki w atrybucie (w
   });
 
 test('styk okręt ↔ okręt: punkty każdej strony względem bryły DRUGIEGO okrętu (frachtowiec w dziobie Atlasa — styk jest; bez nachodzenia — nie ma)',
-  { skip: !(saAtlas && saFracht) && 'brak danych w .tmp' }, async () => {
+  { skip: !(saAtlas && saFracht) && 'brak danych w assets/statki-szkielet' }, async () => {
     const { ScenaSzkieletu } = await import('../dema/statki-szkielet/scena.js');
     const modele = { atlas: await daneRejestru('atlas'), frachtowiec: await daneRejestru('frachtowiec') };
     const ustaw = (dz) => {
@@ -833,7 +833,7 @@ function burta(d, x) {
 }
 
 test('odłamki: płyta w burtę odbija się i nie kończy w bryle; szybki drobiazg się rozbija; płyta obok nie zmienia toru',
-  { skip: !saGlb && 'brak danych Bellatora w .tmp' }, async () => {
+  { skip: !saGlb && 'brak danych Bellatora w assets/statki-szkielet' }, async () => {
     const { ScenaSzkieletu } = await import('../dema/statki-szkielet/scena.js');
     const { modele } = await scenaBellatora();
     const d = modele.bellator, b = burta(d, 0);
@@ -877,7 +877,7 @@ test('odłamki: płyta w burtę odbija się i nie kończy w bryle; szybki drobia
     }
   });
 
-test('odłamki: nic nie przelatuje przez Atlasa w ruchu (500 j/s w rząd płyt)', { skip: !(saGlb && saAtlas) && 'brak danych Atlasa / Bellatora w .tmp' }, async () => {
+test('odłamki: nic nie przelatuje przez Atlasa w ruchu (500 j/s w rząd płyt)', { skip: !(saGlb && saAtlas) && 'brak danych Atlasa / Bellatora w assets/statki-szkielet' }, async () => {
   const { ScenaSzkieletu } = await import('../dema/statki-szkielet/scena.js');
   const { modele } = await scenaBellatora();
   const atlas = await daneRejestru('atlas');
@@ -915,7 +915,7 @@ test('odłamki: nic nie przelatuje przez Atlasa w ruchu (500 j/s w rząd płyt)'
 });
 
 test('stabilizatory: działająca kukła hamuje ruch w bok osiągami z tabeli lotu i gasi obrót, wrak — nie; rozbita sama staje się wrakiem; tryb ręczny',
-  { skip: !saGlb && 'brak danych Bellatora w .tmp' }, async () => {
+  { skip: !saGlb && 'brak danych Bellatora w assets/statki-szkielet' }, async () => {
     const { ScenaSzkieletu } = await import('../dema/statki-szkielet/scena.js');
     const { modele } = await scenaBellatora();
     const pchnij = (tryb) => {
@@ -965,7 +965,7 @@ test('sprężystość: postać drgań — impuls daje ugięcie, powrót < 5% w 1
 });
 
 test('sprężystość: Atlas 20 j/s w burtę Bellatora — z sprężystością okręty odbijają się, bez niej nie; kadłub się ugina; lot pod ciągiem bez zmian',
-  { skip: !(saGlb && saAtlas) && 'brak danych Atlasa / Bellatora w .tmp' }, async () => {
+  { skip: !(saGlb && saAtlas) && 'brak danych Atlasa / Bellatora w assets/statki-szkielet' }, async () => {
     const { ScenaSzkieletu } = await import('../dema/statki-szkielet/scena.js');
     const { modele } = await scenaBellatora();
     const atlas = await daneRejestru('atlas');
@@ -987,7 +987,7 @@ test('sprężystość: Atlas 20 j/s w burtę Bellatora — z sprężystością o
   });
 
 test('mocne stabilizatory: w zderzeniu i 1 s po nim hamowanie głównej osi tabeli × mnożnik z rejestru we wszystkich kierunkach; poza nim — z tabeli',
-  { skip: !saGlb && 'brak danych Bellatora w .tmp' }, async () => {
+  { skip: !saGlb && 'brak danych Bellatora w assets/statki-szkielet' }, async () => {
     const { ScenaSzkieletu } = await import('../dema/statki-szkielet/scena.js');
     const { stabilizatorModelu } = await import('../dema/statki-szkielet/modele.js');
     const { modele } = await scenaBellatora();
@@ -1006,7 +1006,7 @@ test('mocne stabilizatory: w zderzeniu i 1 s po nim hamowanie głównej osi tabe
   });
 
 test('taran „wgryzanie” (masy z gry): Atlas 500 j/s w burtę wraku Bellatora — dziób wchodzi w ~⅓ burty, cel dogania dziób w ~0,5 s, Atlas cały; pchanie zrywa mniej',
-  { skip: !(saAtlas && saDane) && 'brak danych w .tmp' }, async () => {
+  { skip: !(saAtlas && saDane) && 'brak danych w assets/statki-szkielet' }, async () => {
     const { ScenaSzkieletu, PRAWO_WGRYZANIA } = await import('../dema/statki-szkielet/scena.js');
     assert.deepEqual({ ...PRAWO_WGRYZANIA }, { tau: 0.33, mnoznikGranicy: 0.25 }, 'strojenie 12-10 (.tmp/szkielet-opt/wgryz2/WYNIK.md)');
     const modele = { atlas: await daneRejestru('atlas'), bellator: await daneRejestru('bellator') };
@@ -1039,7 +1039,7 @@ test('taran „wgryzanie” (masy z gry): Atlas 500 j/s w burtę wraku Bellatora
   });
 
 test('rozpad po taranie: Atlas 1500 j/s przez wrak Bellatora — cel dzieli się na osobne ciała (dwie duże części), nie zostaje jedną bryłą z wiszącymi węzłami',
-  { skip: !(saAtlas && saDane) && 'brak danych w .tmp' }, async () => {
+  { skip: !(saAtlas && saDane) && 'brak danych w assets/statki-szkielet' }, async () => {
     // AGENT: wspólny licznik `D._tick` przy dwóch modelach omijał kolejkę rozpadów celu (silnik.js, „ROZPAD W KAŻDYM MODELU”)
     const { ScenaSzkieletu } = await import('../dema/statki-szkielet/scena.js');
     const modele = { atlas: await daneRejestru('atlas'), bellator: await daneRejestru('bellator') };
@@ -1055,7 +1055,7 @@ test('rozpad po taranie: Atlas 1500 j/s przez wrak Bellatora — cel dzieli się
   });
 
 test('styk odciętych części z obcym okrętem: Atlas 1500 j/s przez wrak Bellatora — po 2,5 s żaden węzeł dużej części nie siedzi w bryle Atlasa głębiej niż luz; krok styku części zachowuje pęd',
-  { skip: !(saAtlas && saDane) && 'brak danych w .tmp' }, async () => {
+  { skip: !(saAtlas && saDane) && 'brak danych w assets/statki-szkielet' }, async () => {
     const { ScenaSzkieletu } = await import('../dema/statki-szkielet/scena.js');
     const { STROJ_OKRETOW, CZESC_BEZ_ZGNIOTU } = await import('../dema/statki-szkielet/fizyka/stykOkretow.js');
     const modele = { atlas: await daneRejestru('atlas'), bellator: await daneRejestru('bellator') };
@@ -1091,7 +1091,7 @@ test('styk odciętych części z obcym okrętem: Atlas 1500 j/s przez wrak Bella
   });
 
 test('fizyka w workerze: lustro strony z migawek = scena liczona na miejscu (bit w bit) po krokach, taranie, strzale i resecie; kolejność rozkazów',
-  { skip: !(saGlb && saAtlas) && 'brak danych Atlasa / Bellatora w .tmp' }, async () => {
+  { skip: !(saGlb && saAtlas) && 'brak danych Atlasa / Bellatora w assets/statki-szkielet' }, async () => {
     const { ScenaSzkieletu } = await import('../dema/statki-szkielet/scena.js');
     const { FizykaZdalna } = await import('../dema/statki-szkielet/fizykaZdalna.js');
     const { MODELE_SZKIELETU, plikiModelu } = await import('../dema/statki-szkielet/modele.js');
@@ -1151,7 +1151,7 @@ test('fizyka w workerze: lustro strony z migawek = scena liczona na miejscu (bit
   });
 
 test('obraz za częściami: frachtowiec przecięty taranem 600 j/s — obraz belek (X z chwili znakowania `brylyBrudne`) nie odstaje od fizyki, płyty leżą przy swoich węzłach w obu połowach',
-  { skip: !(saAtlas && saFracht) && 'brak danych w .tmp' }, async () => {
+  { skip: !(saAtlas && saFracht) && 'brak danych w assets/statki-szkielet' }, async () => {
     // AGENT: „OBRAZ ZA CZĘŚCIAMI” w `scena.js` (zgłoszenie 12-10: szary szkielet wylatywał z białego poszycia po przecięciu
     // na pół — obraz belek stał przyklejony do ramy ciała głównego, gdy odcięta połowa dryfowała uśpiona)
     const { ScenaSzkieletu } = await import('../dema/statki-szkielet/scena.js');
@@ -1203,7 +1203,7 @@ async function daneRzadkie(k) {
   _daneRz.set(k, d);
   return d;
 }
-const saRzadkie = KLUCZE_RZADKIE.every((k) => existsSync(`.tmp/blender/${{ atlas: 'atlas', bellator: 'pancernik-tn', frachtowiec: 'frachtowiec-tn', 'iron-skull': 'pancernik-piraci' }[k]}/eksport/rzadki/szkielet-fizyka.json`));
+const saRzadkie = KLUCZE_RZADKIE.every((k) => existsSync(`assets/statki-szkielet/${{ atlas: 'atlas', bellator: 'pancernik-tn', frachtowiec: 'frachtowiec-tn', 'iron-skull': 'pancernik-piraci' }[k]}/rzadki/szkielet-fizyka.json`));
 /**
  * Największe wydłużenie ŻYWEJ belki (w ciałach silnika) względem długości spoczynkowej. Dane rzadkie mają krótkie odcinki
  * wręg (0,7–3 j.: obrys przy poziomach siatki) — dla nich miarą jest wydłużenie o 1,5 j. (= 1,5 × belki 3 j.), nie stosunek.
@@ -1225,7 +1225,7 @@ function wydluzenieZywych(ok) {
 }
 
 test('szkielet rzadki: cztery modele wczytują się jako jedno spójne ciało; stężenia obiektów w fizyce, niewidoczne (bryły, linie), broń ich nie widzi; domyślnie pełny',
-  { skip: !saRzadkie && 'brak danych rzadkich w .tmp' }, async () => {
+  { skip: !saRzadkie && 'brak danych rzadkich w assets/statki-szkielet' }, async () => {
     const { ScenaSzkieletu } = await import('../dema/statki-szkielet/scena.js');
     const { promienWBelki } = await import('../dema/statki-szkielet/plyty/bronBelki.js');
     const modele = {}; for (const k of KLUCZE_RZADKIE) modele[k] = await daneRzadkie(k);
@@ -1258,7 +1258,7 @@ test('szkielet rzadki: cztery modele wczytują się jako jedno spójne ciało; s
     }
   });
 
-test('szkielet rzadki: obraz — bryły belek i linie szkieletu pomijają stężenia obiektów', { skip: !saRzadkie && 'brak danych rzadkich w .tmp' }, async () => {
+test('szkielet rzadki: obraz — bryły belek i linie szkieletu pomijają stężenia obiektów', { skip: !saRzadkie && 'brak danych rzadkich w assets/statki-szkielet' }, async () => {
   const { LinieSzkieletu } = await import('../dema/statki-szkielet/obraz/linie.js');
   const d = await daneRzadkie('bellator');
   const { wariantRzadki } = await import('../dema/statki-szkielet/scena.js');
@@ -1283,7 +1283,7 @@ test('szkielet rzadki: obraz — bryły belek i linie szkieletu pomijają stęż
 });
 
 test('szkielet rzadki: stężenie zrywa się z płytą (oderwanie i strzał), stężenia innych obiektów trzymają; obiekt ukryty trzyma',
-  { skip: !saRzadkie && 'brak danych rzadkich w .tmp' }, async () => {
+  { skip: !saRzadkie && 'brak danych rzadkich w assets/statki-szkielet' }, async () => {
     const { ScenaSzkieletu } = await import('../dema/statki-szkielet/scena.js');
     const sc = new ScenaSzkieletu({ bellator: await daneRzadkie('bellator') }, { kukly: ['bellator'], szkielet: 'rzadki' });
     const ok = sc.cel, sz = ok.sz, m = ok.model;
@@ -1309,7 +1309,7 @@ test('szkielet rzadki: stężenie zrywa się z płytą (oderwanie i strzał), st
   });
 
 test('szkielet rzadki: taran 500 j/s Atlasem w wrak Bellatora (wgryzanie, masy z gry) — Atlas cały, cel uszkodzony w widełkach, żywe belki ≤ 1,5 × (krótsze niż 3 j.: ≤ +1,5 j.)',
-  { skip: !saRzadkie && 'brak danych rzadkich w .tmp' }, async () => {
+  { skip: !saRzadkie && 'brak danych rzadkich w assets/statki-szkielet' }, async () => {
     const { ScenaSzkieletu } = await import('../dema/statki-szkielet/scena.js');
     const modele = { atlas: await daneRzadkie('atlas'), bellator: await daneRzadkie('bellator') };
     const sc = new ScenaSzkieletu(modele, { kukly: ['bellator', 'atlas'], szkielet: 'rzadki', masy: 'gra', zgniot: 'wgryzanie', trybKukiel: 'wraki', stabilizatory: 'mocne' });
@@ -1335,7 +1335,7 @@ test('szkielet rzadki: taran 500 j/s Atlasem w wrak Bellatora (wgryzanie, masy z
   });
 
 test('fizyka w workerze: szkielet rzadki — opcja w starcie i w resecie, lustro bit w bit (taran, strzał, zerwane stężenia)',
-  { skip: !saRzadkie && 'brak danych rzadkich w .tmp' }, async () => {
+  { skip: !saRzadkie && 'brak danych rzadkich w assets/statki-szkielet' }, async () => {
     const { ScenaSzkieletu, daneModelu } = await import('../dema/statki-szkielet/scena.js');
     const { FizykaZdalna } = await import('../dema/statki-szkielet/fizykaZdalna.js');
     const { MODELE_SZKIELETU, plikiModelu } = await import('../dema/statki-szkielet/modele.js');

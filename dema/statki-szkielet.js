@@ -46,7 +46,7 @@ import { FizykaZdalna } from './statki-szkielet/fizykaZdalna.js';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
-const TARAN_GLB = '/.tmp/blender/pancernik-tn/eksport/pancernik-tn-lod1.glb';
+const TARAN_GLB = '/assets/statki-szkielet/pancernik-tn/pancernik-tn-lod1.glb';
 const KLATKI_POD_KURTYNA = 4;
 /** Stała czasowa kamery za okrętem [s] — bez drgań ramy ciała w kadrze. */
 const KAMERA_TAU = 0.1;
