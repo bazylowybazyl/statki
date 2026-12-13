@@ -117,21 +117,21 @@ async function podroz(cel, prefix, limitS = 150) {
 
 /** Pas asteroid po przylocie: kamera 40° i wolna (z ukosa i z boku — przesłanianie skał i okrętu), potem przelot naprzód. */
 async function widokiPasa(prefix) {
-  await json(`${HAK}.kamera({ tryb: 'gra', zoom: 0.12, przes: [0, 0, 0] })`); await czekaj(800);
+  await json(`${HAK}.kamera({ tryb: 'zablokowana', zoom: 0.12, przes: [0, 0, 0] })`); await czekaj(800);
   await zrzut(`${prefix}-1-kamera40`);
   await json(`${HAK}.kamera({ tryb: 'wolna', az: 0, kat: 40, zoom: 0.12 })`); await czekaj(800);
   await zrzut(`${prefix}-2-wolna-40`);
   await json(`${HAK}.kamera({ tryb: 'wolna', az: 30, kat: 80, zoom: 0.12 })`); await czekaj(800);
   await zrzut(`${prefix}-3-wolna-z-boku`);
   // przelot między skałami: dopalacz naprzód 5 s (kamera 40° i z boku)
-  await json(`${HAK}.kamera({ tryb: 'gra', zoom: 0.12 })`);
+  await json(`${HAK}.kamera({ tryb: 'zablokowana', zoom: 0.12 })`);
   await json(`${HAK}.ustaw({ klawisze: ['KeyW', 'ShiftLeft'] })`); await czekaj(5000);
   await zrzut(`${prefix}-4-przelot-kamera40`);
   await json(`${HAK}.kamera({ tryb: 'wolna', az: 90, kat: 75, zoom: 0.1 })`); await czekaj(1500);
   await zrzut(`${prefix}-5-przelot-wolna`);
   await json(`${HAK}.ustaw({ klawisze: ['KeyS'] })`); await czekaj(4000);
   await json(`${HAK}.ustaw({ klawisze: [] })`);
-  await json(`${HAK}.kamera({ tryb: 'gra', zoom: ${(H / 4800).toFixed(4)} })`);
+  await json(`${HAK}.kamera({ tryb: 'zablokowana', zoom: ${(H / 4800).toFixed(4)} })`);
   const s = await json(`${HAK}.stats()`);
   return { gracz: s.gracz, pipelineSync: s.pipelineSync };
 }
@@ -339,11 +339,11 @@ try {
           const gp = st.fizyka.gracz.pozycja;
           // kukły stoją przy starcie (początek fizyki): odległość od niego i od gracza po powrocie do celu „start”
           raport.sceny.powrotKukly = { kukly: kk, gracz: gp, odGracza: kk.map((k) => Math.round(Math.hypot(k.pozycja[0] - gp[0], k.pozycja[1] - gp[1]))) };
-          await json(`${HAK}.kamera({ tryb: 'gra', zoom: 0.18, przes: [0, 0, 0] })`); await czekaj(800);
+          await json(`${HAK}.kamera({ tryb: 'zablokowana', zoom: 0.18, przes: [0, 0, 0] })`); await czekaj(800);
           await zrzut(`${nr}c-start-kukly-na-miejscu`);
           console.log(`powrót: kukły ${JSON.stringify(raport.sceny.powrotKukly.odGracza)} j. od gracza, pierwsza na ${JSON.stringify(kk[0].pozycja)}`);
           if (kk.some((k) => Math.hypot(k.pozycja[0], k.pozycja[1]) > 20000) || raport.sceny.powrotKukly.odGracza.some((d) => d > 20000)) { console.log('POWRÓT: kukły nie na miejscu'); kod = 1; }
-          await json(`${HAK}.kamera({ tryb: 'gra', zoom: ${(H / 4800).toFixed(4)} })`);
+          await json(`${HAK}.kamera({ tryb: 'zablokowana', zoom: ${(H / 4800).toFixed(4)} })`);
         }
       } else if (sc === 'drganie') {
         // DRGANIE OBRAZU OKRĘTU DALEKO OD ZIEMI (dług FLOAT32): gracz przy Jowiszu w spoczynku — różnica pozycji płyt
@@ -354,7 +354,7 @@ try {
         for (const [nazwa, id, dx, dy] of [['ziemia', 'earth', -60000, 0], ['jowisz', 'jupiter', -(J.R + 12000), 0]]) {
           await json(`${HAK}.ustawGracza('${id}', ${dx}, ${dy}, 0, ${Math.PI / 2})`);
           await czekaj(1500);
-          await json(`${HAK}.kamera({ tryb: 'gra', zoom: 1.2 })`); await czekaj(800);
+          await json(`${HAK}.kamera({ tryb: 'zablokowana', zoom: 1.2 })`); await czekaj(800);
           const d = await json(`${HAK}.naped.drganie(90)`);
           await zrzut(`14-drganie-${nazwa}-a`);
           await klatki(30);
@@ -365,7 +365,7 @@ try {
           console.log(`drganie ${nazwa}: ${JSON.stringify(wyn[nazwa])}`);
         }
         raport.sceny.drganie = wyn;
-        await json(`${HAK}.kamera({ tryb: 'gra', zoom: ${(H / 4800).toFixed(4)} })`);
+        await json(`${HAK}.kamera({ tryb: 'zablokowana', zoom: ${(H / 4800).toFixed(4)} })`);
       } else if (sc === 'pomiar') {
         // lot z ciągiem i w górę, potem ostrzał serią — średnie klatki strony i krok workera
         await json(`${HAK}.reset()`); await czekaj(300);
