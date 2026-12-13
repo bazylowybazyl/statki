@@ -1,0 +1,150 @@
+// ============================================================
+// NOWA GRA — KOKPIT (DOM): dzisiejszy kokpit starej gry (`src/ui/cockpitUI.js` — kopuła z radarem, łuki, paski,
+// karta celu, wyniki skanu) z PRAWDZIWYMI danymi Atlasa (decyzja użytkownika 2026-12-13: „kokpit na start — dzisiejszy,
+// kopuła z radarem, podpięty do nowej gry” — „ok”).
+//
+// `KokpitGry` to podklasa bez globali starej gry tam, gdzie kokpit ich szukał:
+//  - wybór i namiar celu (klik w radar, w listę kontaktów, przycisk „Cel”) idą do haków z konstruktora, nie do
+//    `window.CockpitBridge`; opis celu — z encji interfejsu (`describeTarget`);
+//  - Alt NIE przełącza trybu interfejsu (Alt nowej gry = wolna kamera / tryb dowodzenia — plan § 4), panele „na żądanie”
+//    zostają zamknięte (kopuła — przód okrętu; pełny radar 360° — przycisk H-UP / N-UP i kółko nad tarczą działają);
+//  - odczyty: lewy bark — SZKIELET (belki całe), PRĘDKOŚĆ; prawy — PŁYTY (przypięte), WYSOKOŚĆ nad płaszczyzną startu
+//    z prędkością pionową w miejscu biegu; łuk prędkości = v / v_max, łuk „obrotów” = |v pion| / v_max pionu;
+//    nad kopułą linia KURS · KAMERA · CZĘŚCI; sloty: broń 1 / 2 / 3 (Tempest, Yamato L, rakieta — broń w ręku świeci)
+//    i SKAN X; reszta slotów starej gry ukryta (wróci z systemami).
+// `daneKokpitu` (czyste, `kokpitDane.js`) składa trzy obiekty wejścia `CockpitUI.update(ship, systems, environment)` z encji gracza
+// i stanu modułów (napęd `window.__gra.naped`, walka `window.__gra.walka` — opcjonalne, brak nie psuje kokpitu).
+// ============================================================
+import { CockpitUI } from '../../ui/cockpitUI.js';
+import { formatLocalDistance } from '../../config/units.js';
+import { UKRYTE_SLOTY, znak } from './kokpitDane.js';
+
+const CSS_GRY = `
+  .gra-linia { position: absolute; left: 50%; bottom: calc(100% + 4px * var(--s, 1)); transform: translateX(-50%); display: flex; gap: calc(14px * var(--s, 1));
+    white-space: nowrap; font: 600 calc(11px * var(--s, 1)) Consolas, "Courier New", monospace; letter-spacing: .06em; color: #cfe3f2; text-shadow: 0 0 3px #000, 0 0 6px #000; pointer-events: none; }
+  .tone-neutral { color: #7fb4ff; }
+  .gra-linia .wolna { color: #ffd27a; } .gra-linia .czesci { color: #ff8a6a; } .gra-linia:empty { display: none; }
+  .slot.w-reku .slot-icon, .slot.w-reku .slot-name { color: #ffb070; filter: drop-shadow(0 0 5px rgba(255, 140, 60, .9)); }
+`;
+
+/** Kokpit nowej gry. haki: { wybierz(encja), przelaczNamiar(encja|null), opis(encja) → opis karty }. */
+export class KokpitGry extends CockpitUI {
+  constructor(haki = {}) {
+    super();
+    this.haki = haki;
+    this.liniaGry = null;
+    this._opis = {};
+  }
+
+  /** Alt należy do kamery / trybu dowodzenia nowej gry — kokpit go nie słucha. */
+  bindPointerModeKey() {}
+
+  init() {
+    super.init();
+    const sh = this.shadow;
+    const st = document.createElement('style');
+    st.textContent = CSS_GRY;
+    sh.appendChild(st);
+    // odczyty barków: SZKIELET / PŁYTY, WYSOKOŚĆ zamiast obrotów
+    const lab = (id, t) => { const el = this.els[id]?.querySelector('small'); if (el) el.textContent = t; };
+    lab('roHp', 'SZKIELET');
+    lab('roShield', 'PŁYTY');
+    const rpmBox = this.els.spRpm?.closest('.drive-readout');
+    if (rpmBox) {
+      const small = rpmBox.querySelector('small'); if (small) small.textContent = 'WYSOKOŚĆ';
+      const unit = rpmBox.querySelector('.drive-unit'); if (unit) unit.textContent = 'J.';
+    }
+    // pole biegu: prędkość pionowa (obroty starej gry piszą liczbę do `spRpm` — nadpisuje ją wysokość w `aktualizujGre`;
+    // pusta pamięć tekstu biegu = kokpit nie chowa pola przy jednym biegu)
+    if (this.els.spGearWrap) { this.els.spGearWrap.hidden = false; this.els.spGearWrap.textContent = ''; }
+    this.cache.gearText = '';
+    this.els.spMode?.remove();
+    this.els.pwrSwitch?.setAttribute('hidden', '');
+    for (const t of this.telltaleEls) t.element.hidden = !['boost', 'warp'].includes(t.definition.id);
+    for (const s of this.slots) if (UKRYTE_SLOTY.has(s.definition.key)) s.button.hidden = true;
+    const hints = sh.querySelector('.key-hints');
+    if (hints) hints.innerHTML = '<span><kbd>X</kbd>Skan</span><span><kbd>T</kbd>Namierz / zwolnij</span><span><kbd>Tab</kbd>Następny cel</span><span><kbd>H</kbd>HUD dev</span>';
+    // linia nad kopułą: kurs, kamera, części, napęd
+    const linia = document.createElement('div');
+    linia.className = 'gra-linia';
+    this.els.cluster?.appendChild(linia);
+    this.liniaGry = { el: linia, kurs: span(linia), kamera: span(linia), czesci: span(linia, 'czesci'), naped: span(linia) };
+    // wpisy startowe starej gry (Alt, łączność, CapsLock) nie dotyczą nowej gry
+    this.logs.length = 0;
+    this.renderFeed();
+    this.log('Kokpit — dane okrętu z fizyki szkieletu. X skan · T cel · Tab następny.', 'ok');
+    const skanHint = sh.querySelector('#scanPanel .panel-hint');
+    if (skanHint) skanHint.innerHTML = '<kbd>T</kbd> namierz · <kbd>Tab</kbd> następny';
+    return this;
+  }
+
+  /** Dane z `daneKokpitu` (wołane rzadziej niż klatka). */
+  aktualizujGre(d) {
+    this.update(d.ship, d.sys, d.env);
+    const l = this.liniaGry, o = d.linia;
+    if (!l) return;
+    pisz(l.kurs, o.kurs);
+    pisz(l.kamera, o.kamera); l.kamera.classList.toggle('wolna', o.kamera === 'KAMERA WOLNA');
+    pisz(l.czesci, o.czesci); l.czesci.hidden = !o.czesci;
+    pisz(l.naped, o.naped); l.naped.hidden = !o.naped;
+    if (this.els.spRpm && this.els.spRpm.textContent !== o.wys) this.els.spRpm.textContent = o.wys;
+    if (this.els.spGearWrap && this.els.spGearWrap.textContent !== o.pion) this.els.spGearWrap.textContent = o.pion;
+    // broń w ręku świeci
+    for (const s of this.slots) {
+      const t = s.definition.type, w = t ? d.env.weaponHud[t] : null;
+      if (w) s.button.classList.toggle('w-reku', !!w.wReku);
+    }
+  }
+
+  selectContact(contact) {
+    this.selectedContact = contact;
+    this.haki.wybierz?.(contact?.entity || null);
+    this.renderContacts(true);
+  }
+
+  lockCurrentTarget() {
+    const e = this.target || this.selectedContact?.entity || null;
+    if (!this.haki.przelaczNamiar?.(e)) this.pushAlert(e ? 'Cel poza zasięgiem namiaru' : 'Brak wybranego celu', { tone: 'warn', duration: 1.4 });
+  }
+
+  /** Lista kontaktów (skan, overview): strona z encji interfejsu (neutralny frachtowiec nie jest „WRG”). */
+  getOverviewContacts() {
+    const lista = super.getOverviewContacts();
+    for (const c of lista) {
+      const e = c.entity;
+      if (!e || c.type === 'station' || c.type === 'asteroid') continue;
+      c.type = e.strona === 'wrog' && !e.isWreck ? 'hostile' : (e.strona === 'gracz' || e.strona === 'sojusznik') ? 'friendly' : 'neutral';
+    }
+    return lista;
+  }
+
+  /** Wiersz kontaktu: neutralny ma kod NEU (stara gra znała tylko wroga, sojusznika, stację i asteroidę). */
+  buildContactRow(contact, index) {
+    const row = super.buildContactRow(contact, index);
+    if (contact.type === 'neutral' && row.firstChild) { row.firstChild.textContent = 'NEU'; row.firstChild.className = 'tone-neutral'; }
+    return row;
+  }
+
+  describeTarget(target) {
+    return this.haki.opis ? this.haki.opis(target) : super.describeTarget(target);
+  }
+
+  updateTargetLive(info) {
+    super.updateTargetLive(info);
+    const refs = this.targetRefs;
+    if (!refs) return;
+    const meta = `${formatLocalDistance(info.distance)} · Δz ${znak(info.dz || 0)} j.`;
+    if (refs.meta.textContent !== meta) refs.meta.textContent = meta;
+  }
+
+  buildTargetCard(target, info) {
+    super.buildTargetCard(target, info);
+    const caps = this.els.targetBody?.querySelectorAll('.target-bar span');
+    for (const c of caps || []) c.textContent = c.textContent === 'KADŁUB' ? 'SZKIELET' : c.textContent === 'TARCZA' ? 'PŁYTY' : c.textContent;
+    const hint = this.els.targetBody?.querySelector('.panel-hint');
+    if (hint) hint.innerHTML = '<kbd>T</kbd> zwolnij · <kbd>Tab</kbd> następny';
+  }
+}
+
+function span(root, cls = '') { const s = document.createElement('span'); if (cls) s.className = cls; root.appendChild(s); return s; }
+function pisz(el, t) { if (el && el.textContent !== t) el.textContent = t; }

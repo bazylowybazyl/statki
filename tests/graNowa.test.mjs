@@ -110,7 +110,13 @@ test('akcje: unikalne id, bez kolizji klawiszy, R góra / F dół, Alt — wolna
   assert.deepEqual([...UKLAD_KLAWISZY_GRY['lot.dol']], ['KeyF']);
   assert.equal(akcjaZbocza('AltLeft'), null, 'Alt to stuknięcie, nie zbocze wciśnięcia');
   assert.equal(akcjaZbocza('KeyW'), null);
-  assert.equal(akcjaZbocza('KeyT'), 'scena.taran');
+  // krok 4: klawisze deweloperskie kroku 1 na F5 / F8 / F9, litery T / X i Tab — interfejs
+  assert.equal(akcjaZbocza('F5'), 'scena.taran');
+  assert.equal(akcjaZbocza('F8'), 'kukly.tryb');
+  assert.equal(akcjaZbocza('F9'), 'scena.reset');
+  assert.equal(akcjaZbocza('KeyT'), 'interfejs.namierz');
+  assert.equal(akcjaZbocza('KeyX'), 'interfejs.skan');
+  assert.equal(akcjaZbocza('Tab'), 'interfejs.nastepny');
   const inp = utworzWejscieGry(), w = {};
   inp.keyDown('KeyR'); inp.keyDown('ShiftLeft'); inp.keyDown('KeyQ');
   wejscieLotuZAkcji(inp, w);

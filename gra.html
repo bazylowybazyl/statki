@@ -22,11 +22,20 @@
   #kurtyna { position: fixed; inset: 0; z-index: 70; display: flex; align-items: center; justify-content: center; background: #020305; transition: opacity .3s ease; }
   #kurtyna div { padding: 10px 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
   #kurtyna.gotowe { opacity: 0; pointer-events: none; }
+  /* KOKPIT (krok 4 — src/gra/interfejs/, reguła interfejs-gry): kokpit starej gry w shadow root (własny CSS
+     assets/css/cockpit-ui.css), nakładka 2D (skan X, kwadraty IFF, cel, znaczniki krawędzi, celownik) między obrazem 3D
+     a kokpitem; obie pod kurtyną i błędami, przezroczyste dla myszy (poza panelami kokpitu). */
+  #cockpit-ui-host { z-index: 30; }
+  #interfejs-nakladka { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 25; pointer-events: none; display: block; }
   #bledy { position: fixed; left: 50%; top: 16px; transform: translateX(-50%); z-index: 80; max-width: 80vw; max-height: 40vh; overflow: auto; padding: 8px 10px; background: #2a0b0bee; border: 1px solid #a33; border-radius: 6px; font: 11px ui-monospace, Consolas, monospace; white-space: pre-wrap; display: none; }
 </style>
 </head>
 <body>
 <canvas id="gl"></canvas>
+<!-- KOKPIT (krok 4): nakładka 2D interfejsu i miejsce kokpitu (shadow DOM budowany w src/gra/interfejs/kokpit.js) -->
+<canvas id="interfejs-nakladka"></canvas>
+<div id="cockpit-ui-host"></div>
+<!-- /KOKPIT -->
 <div id="hud">
   <div class="wlot" id="hud-wlot" hidden></div>
   <div class="stan" id="hud-stan"></div>

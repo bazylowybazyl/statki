@@ -32,9 +32,10 @@ const AKCJE_BAZOWE = [
   { id: 'bron.lekka', nazwa: 'Broń lekka (Tempest)', rodzaj: 'edge', klawisze: ['Digit1', 'Numpad1'] },
   { id: 'bron.ciezka', nazwa: 'Broń ciężka (Yamato L)', rodzaj: 'edge', klawisze: ['Digit2', 'Numpad2'] },
   { id: 'bron.rakieta', nazwa: 'Rakieta', rodzaj: 'edge', klawisze: ['Digit3', 'Numpad3'] },
-  { id: 'kukly.tryb', nazwa: 'Kukły: działające / wraki', rodzaj: 'edge', klawisze: ['KeyK'] },
-  { id: 'scena.taran', nazwa: 'Taran pokazowy w pierwszą kukłę', rodzaj: 'edge', klawisze: ['KeyT'] },
-  { id: 'scena.reset', nazwa: 'Okręty od nowa', rodzaj: 'edge', klawisze: ['Backspace'] },
+  // klawisze deweloperskie kroku 1 na F5 / F8 / F9 (krok 4 — litery T, K i Backspace dla interfejsu i dalszych kroków)
+  { id: 'kukly.tryb', nazwa: 'Kukły: działające / wraki', rodzaj: 'edge', klawisze: ['F8'] },
+  { id: 'scena.taran', nazwa: 'Taran pokazowy w pierwszą kukłę', rodzaj: 'edge', klawisze: ['F5'] },
+  { id: 'scena.reset', nazwa: 'Okręty od nowa', rodzaj: 'edge', klawisze: ['F9'] },
   { id: 'gra.pauza', nazwa: 'Pauza', rodzaj: 'edge', klawisze: ['KeyP'] },
   { id: 'hud.ukryj', nazwa: 'HUD wł. / wył.', rodzaj: 'edge', klawisze: ['KeyH'] }
 ];
@@ -46,8 +47,9 @@ export const AKCJA_GRY = Object.freeze(Object.fromEntries(AKCJE_GRY.map((a) => [
 export const UKLAD_KLAWISZY_GRY = Object.freeze(Object.fromEntries(AKCJE_GRY.map((a) => [a.id, Object.freeze([...a.klawisze])])));
 const ZBOCZE_Z_KODU = new Map();
 for (const a of AKCJE_GRY) if (a.rodzaj === 'edge') for (const k of a.klawisze) ZBOCZE_Z_KODU.set(k, a.id);
-/** Kody, którym powłoka zabiera domyślną akcję przeglądarki (Alt — menu okna, Backspace — wstecz, Shift + R — nic). */
-export const KODY_BEZ_DOMYSLNEJ = Object.freeze(new Set(['AltLeft', 'AltRight', 'Backspace', 'Space', 'Tab']));
+/** Kody, którym powłoka zabiera domyślną akcję przeglądarki (Alt — menu okna, Backspace — wstecz, F5 — przeładowanie,
+ * F8 / F9 — narzędzia przeglądarki, Tab — fokus). */
+export const KODY_BEZ_DOMYSLNEJ = Object.freeze(new Set(['AltLeft', 'AltRight', 'Backspace', 'Space', 'Tab', 'F5', 'F8', 'F9']));
 
 /** Warstwa wejścia gry: `createInput` z układem nowej gry (pady — bez odczytu w kroku 1). */
 export function utworzWejscieGry(opcje = {}) {
@@ -94,5 +96,5 @@ export function wejscieLotuZAkcji(input, w) {
 
 /** Jedna linia ściągi klawiszy do HUD. */
 export function sciagaKlawiszy() {
-  return 'W/S ciąg · A/D obrót · Q/E bok · R/F góra/dół · Shift dopalacz · LPM strzał · 1/2/3 broń · Alt wolna kamera (PPM obrót) · kółko zoom · K kukły · T taran · Backspace od nowa · P pauza · H HUD';
+  return 'W/S ciąg · A/D obrót · Q/E bok · R/F góra/dół · Shift dopalacz · LPM strzał · 1/2/3 broń · X skan · T cel · Tab następny cel · Alt wolna kamera (PPM obrót) · kółko zoom · F5 taran · F8 kukły · F9 od nowa · P pauza · H HUD';
 }
