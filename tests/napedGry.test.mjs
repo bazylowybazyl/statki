@@ -256,6 +256,21 @@ test('automat: podróż z wysokości sprowadza okręt do płaszczyzny ciał (z c
   assert.ok(Math.abs(S2.st.z) < 150, `wysokość po dolocie ${S2.st.z.toFixed(0)}`);
 });
 
+test('automat: trasa omija okręty sceny (kukły — strefy z obrysu), cel w strefie okrętu wypchnięty na jej brzeg', () => {
+  const S = utworzSym([], { x: 0, y: 0, yaw: Math.PI / 2 });
+  S.n.przeszkody = [{ id: 'okret:0', x: 0, y: 150000, z: 0, R: 900, rOmin: 2400 }, { id: 'okret:1', x: 0, y: 300000, z: 0, R: 900, rOmin: 2400 }];
+  S.n.ustawCel({ x: 0, y: 300000, z: 0, nazwa: 'punkt w kukle' }); S.n.lec();
+  let t = 0, minOd = Infinity;
+  while (t < 120) {
+    S.krok(); t += DT;
+    for (const o of S.n.przeszkody) minOd = Math.min(minOd, Math.hypot(S.st.x - o.x, S.st.y - o.y) - o.R);
+    if (!S.n.podroz && t > 0.1) break;
+  }
+  assert.ok(S.n.ostatniaPodroz, 'przylot');
+  assert.ok(minOd > 0, `najbliżej kadłuba kukły: ${minOd.toFixed(0)} j.`);
+  assert.ok(Math.hypot(S.st.x, S.st.y - 300000) > 2400, 'stoi poza strefą kukły w celu');
+});
+
 test('automat: migawka — kształt pól czytanych przez stronę (obraz skoku, HUD)', () => {
   const S = utworzSym([], { x: 0, y: 0, yaw: 0 });
   const m = S.n.migawka();

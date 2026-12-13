@@ -123,6 +123,8 @@ export class NapedGracza {
     this.poHiperze = this.model ? drogaPoWyjsciu(HYPERCRUISE_TUNE.exitSpeed, this.model) : { droga: 0, slizg: 0, czas: 0 };
     this.kule = [];
     this.pas = null;              // { x, y, r0, r1 } — pierścień pasa asteroid (strefa warpa × 0,8)
+    // okręty sceny poza graczem (kukły) jako strefy omijania trasy: { id, x, y, z, R, rOmin } — pisze wpięcie co krok
+    this.przeszkody = [];
     this.warp = nowyWarp(WARP_DRIVE.chargeTime);
     this.podroz = null;
     this.cel = null;              // wybrany cel (TRAVEL TO rusza rozkazem `lec`)
@@ -452,8 +454,14 @@ export class NapedGracza {
   _zacznijPodroz(s) {
     const c = this.cel;
     if (!c) return;
+    const strefy = this.przeszkody.length ? this.kule.concat(this.przeszkody) : this.kule;
     const cel = c.kula ? punktPrzyCiele(c.kula, s) : { x: c.x, y: c.y, z: c.z };
-    const trasa = planujTrase({ x: s.x, y: s.y, z: s.z }, cel, this.kule);
+    // punkt celu w strefie okrętu (kukły) — wypchnięty na jej brzeg × 1,2 od strony celu (dolot nie w kadłub)
+    for (const o of this.przeszkody) {
+      const dx = cel.x - o.x, dy = cel.y - o.y, d = Math.sqrt(dx * dx + dy * dy);
+      if (d < o.rOmin) { const k = (o.rOmin * 1.2) / (d > 1e-6 ? d : 1); cel.x = o.x + (d > 1e-6 ? dx : 0) * k; cel.y = o.y + (d > 1e-6 ? dy : -o.rOmin * 1.2) * (d > 1e-6 ? k : 1); }
+    }
+    const trasa = planujTrase({ x: s.x, y: s.y, z: s.z }, cel, strefy);
     this.podroz = { cel: { ...cel, nazwa: c.nazwa, id: c.id }, kula: c.kula || null, trasa, i: 0, etap: 'obrot', rodzaj: '', t0: this.czas,
       start: { x: s.x, y: s.y, z: s.z }, dystans: 0, skoki: 0 };
     let p = { x: s.x, y: s.y }, d = 0; for (const q of trasa) { d += Math.hypot(q.x - p.x, q.y - p.y); p = q; }
@@ -580,7 +588,8 @@ export class NapedGracza {
       },
       hiper: { state: hc.state, t: hc.t, spool: hc.spoolNow || hc.spool, speed: hc.speed, vmax: hc.vmax, vcap: hc.vcap, cel: !!hc.target },
       cel: this.cel ? { id: this.cel.id, nazwa: this.cel.nazwa } : null,
-      podroz: p ? { cel: { ...p.cel }, etap: p.etap, rodzaj: p.rodzaj, i: p.i, n: p.trasa.length, trasa: p.trasa.map((q) => ({ x: q.x, y: q.y, z: q.z || 0 })),
+      podroz: p ? { cel: p.celMig || (p.celMig = { ...p.cel }), etap: p.etap, rodzaj: p.rodzaj, i: p.i, n: p.trasa.length,
+        trasa: p.trasaMig || (p.trasaMig = p.trasa.map((q) => ({ x: q.x, y: q.y, z: q.z || 0 }))),
         t: this.czas - p.t0, dystans: p.dystans } : null,
       ostatniaPodroz: this.ostatniaPodroz ? { ...this.ostatniaPodroz } : null,
       komunikat: this.komunikat ? this.komunikat.tekst : '',

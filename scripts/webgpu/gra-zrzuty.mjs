@@ -265,6 +265,8 @@ try {
         // powrot: Jowisz → Ziemia (kukły na miejscu). Zrzuty: rozpęd / ładowanie, skok w kamerze 40° i wolnej, wyjście, przylot.
         const trasy = { lot: [['mars', 'mars']], pas: [['pas', 'pas'], ['jupiter', 'jowisz']], powrot: [['earth', 'ziemia'], ['start', 'start']] }[sc];
         const nr = { lot: '11', pas: '12', powrot: '13' }[sc];
+        // lot zaczyna od startu gry (sceny wcześniej przestawiają gracza, np. „jeden świat” — nad biegun Ziemi)
+        if (sc === 'lot') { await json(`${HAK}.reset()`); await czekaj(600); }
         raport.sceny[sc] = [];
         for (const [cel, nazwa] of trasy) {
           raport.sceny[sc].push(await podroz(cel, `${nr}-${nazwa}`));

@@ -94,7 +94,7 @@ export function celePodrozy(uklad) {
 
 /** Odległość okrętu (fizyka x, y) od celu [j.]: planeta — od brzegu strefy omijania, pas — od środka szerokości. */
 export function odlegloscCelu(c, kule, pas, x, y) {
-  if (c.id === 'start') return Math.hypot(x, y);
+  if (c.id === 'start') return Math.hypot(x, y + 6000);
   if (c.id === 'pas') {
     const d = Math.hypot(x - pas.x, y - pas.y);
     return Math.max(0, Math.abs(d - pas.rSr) - (pas.r1 - pas.r0) / 2);

@@ -29,6 +29,13 @@ export function utworzNapedSceny(sc) {
 }
 
 const _stan = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, omega: 0 };
+/** [j.] zapas strefy omijania okrętu sceny (kukły) ponad promień jego obrysu. */
+export const ZAPAS_OKRETU = 1500;
+/** Promień okrętu w płaszczyźnie (pół przekątnej obrysu modelu). */
+function przeszkodaR(ok) {
+  const ob = ok.d.obrys;
+  return ob ? 0.5 * Math.sqrt((ob.x1 - ob.x0) ** 2 + (ob.y1 - ob.y0) ** 2) : 600;
+}
 
 /**
  * Krok automatu przed lotem gracza (raz na krok sceny). Zwraca wyjście automatu (`NapedGracza.wyj`) albo null (brak
@@ -38,6 +45,14 @@ export function krokNapedu(sc, dt) {
   const n = sc.naped, g = sc.gracz;
   if (!n || !g) return null;
   if (n._gracz !== g) { n.resetuj(); n._gracz = g; }
+  // kukły jako strefy omijania trasy (promień obrysu + zapas) — obiekty przepisywane w miejscu
+  const P = n.przeszkody;
+  P.length = sc.kukly.length;
+  for (let i = 0; i < sc.kukly.length; i++) {
+    const ok = sc.kukly[i], c = ok.model.bodies[0].pos, R = przeszkodaR(ok);
+    const o = P[i] || (P[i] = { id: `okret:${i}`, nazwa: ok.d.nazwa || ok.d.klucz, x: 0, y: 0, z: 0, R: 0, rOmin: 0 });
+    o.x = c.x; o.y = c.y; o.z = 0; o.R = R; o.rOmin = R + ZAPAS_OKRETU;
+  }
   const b = g.model.bodies[0];
   _stan.x = b.pos.x; _stan.y = b.pos.y; _stan.z = b.pos.z - (sc.zStartu ?? 0);
   _stan.vx = b.vel.x; _stan.vy = b.vel.y; _stan.vz = b.vel.z;

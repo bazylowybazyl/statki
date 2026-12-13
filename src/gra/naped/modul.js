@@ -17,6 +17,9 @@ const ETAPY = {
   hamuj: 'hamowanie', rozruch: 'rozruch hipercruise', dolot: 'dolot'
 };
 
+/** [j.] punkt celu „Start (kukły)” na południe od pierwszej kukły (początku fizyki). */
+const ODSTEP_STARTU = 6000;
+
 const tekstV = (v) => (v >= 10000 ? `${(v / 1000).toFixed(v >= 1e5 ? 0 : 1)} tys. j/s` : `${Math.round(v)} j/s`);
 
 function stworzPanel(doc) {
@@ -61,8 +64,9 @@ export const modulNapedu = {
       const p = this._poz(), q = polePasa(this.pas, szczyty, this.ctx.u, p.x, p.y);
       return { id: 'pas', nazwa: c.nazwa, x: q.x, y: q.y, z: 0 };
     }
-    // start: początek fizyki (miejsce startu gracza; kukły stoją w rzędzie na północ od niego)
-    if (c.id === 'start') return { id: 'start', nazwa: c.nazwa, x: 0, y: 0, z: 0 };
+    // start: początek fizyki = pierwsza kukła (rząd kukieł na północ, gracz startuje 1,7 tys. j. na południe) — punkt
+    // postoju `ODSTEP_STARTU` j. na południe od rzędu (dolot z pędem nie w kukły; trasa i tak omija ich strefy)
+    if (c.id === 'start') return { id: 'start', nazwa: c.nazwa, x: 0, y: -ODSTEP_STARTU, z: 0 };
     return { id: c.id };
   },
 
