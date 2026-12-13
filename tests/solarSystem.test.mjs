@@ -1,6 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
 
 import { BELT_DEFINITIONS, getOutermostBeltEdgeAu } from '../src/data/asteroidTypes.js';
 import {
@@ -46,9 +45,7 @@ test('gameplay asteroid belts keep the original stretched map ranges', () => {
 });
 
 test('physical AU metadata does not collapse the stretched gameplay map', () => {
-  // Tabela orbit i skala mapy mieszkają w src/data/systemMap.js — index.html bierze z niej planety.
-  const source = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  assert.match(source, /buildSystemMap\(getOuterAsteroidEdgeAU\(\)/);
+  // Tabela orbit i skala mapy mieszkają w src/data/systemMap.js.
   assert.equal(SYSTEM_MAP_PLANET_BY_ID.earth.orbitAU, 25);
   assert.equal(SYSTEM_MAP_PLANET_BY_ID.mars.orbitAU, 33);
   assert.equal(SYSTEM_MAP_PLANET_BY_ID.neptune.orbitAU, 120);

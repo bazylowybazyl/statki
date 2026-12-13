@@ -204,18 +204,13 @@ test('WGSL partii dronów buduje się w Node (bryła, światła), najwyżej 8 bu
   assert.equal(buildWGSL(meshes[0]).fragment, buildWGSL(again[0]).fragment, 'bryła: ten sam WGSL przy każdej budowie');
 });
 
-test('kanwa: drawDrones bez korpusu (trójkąt zdjęty — korpus w 3D), HUD przy wysokości obrazu; strona i worker wołają obraz', async () => {
+test('kanwa: drawDrones bez korpusu (trójkąt zdjęty — korpus w 3D), HUD przy wysokości obrazu; worker dekoduje blok', async () => {
   const { readFileSync } = await import('node:fs');
   const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
   const src = read('src/game/spotterDrone.js');
   const draw = src.slice(src.indexOf('  drawDrones('), src.indexOf('  drawPiP('));
   assert.doesNotMatch(draw, /applyPlaneTransform|ctx\.fill\(\)/, 'trójkąt korpusu na kanwie');
   assert.match(draw, /worldToScreen\(_pose\.x, _pose\.y, cam, DRONE_CONFIG\.renderZ\)/, 'napis i pasek HP przy korpusie');
-  const html = read('index.html');
-  assert.match(html, /if \(RW_WORKER\) renderSnapshot\.addBlock\(createSpotterDroneBlock\(\)\);/);
-  assert.match(html, /f\.spotter = RW_WORKER \? _spotterRender : null;/);
-  assert.match(html, /sharedSpotterDrones3D\(\)\.update\(_spotterRender, cam,/);
-  assert.match(html, /SpotterDroneSystem\.drawDrones\(ctx, cam, worldToScreen, gameTime, _spotterLag\)/);
   const worker = read('src/render/render.worker.js');
   assert.match(worker, /applySpotterDroneBlock\(sblk, st\.spotterFrame\)/);
 });

@@ -1,9 +1,8 @@
 // Scena „Wojna” (src/game/warScene.js, DevScene.wojna): skład flot, klin bez nakładania kadłubów, plan fal (najmniejsze
-// pierwsze, flagowiec ostatni), floty naprzeciw siebie dziobami do siebie, start tunelu za flotą; wpięcie w grze.
+// pierwsze, flagowiec ostatni), floty naprzeciw siebie dziobami do siebie, start tunelu za flotą.
 //   node --test tests/warScene.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { WAR_SCENE_DEFAULTS, layoutWarWedge, pickDeepSpot, planWarBackdrop, planWarScene, topCameraHeight, warSceneRoster } from '../src/game/warScene.js';
 import { WB_PLANET_DEFAULTS, heroFocus } from '../src/render/warBackdropPlan.js';
 
@@ -64,16 +63,6 @@ test('plan: floty naprzeciw siebie, dziobami do siebie, fale od najmniejszych, f
   // to samo ziarno — ten sam plan
   const again = planWarScene({ seed: 3 }, { x: 1000, y: 2000 }, 0, hull);
   assert.deepEqual(again.fleets.A.ships.map((s) => s.burst), A.ships.map((s) => s.burst));
-});
-
-test('gra: DevScene.wojna / wojnaStop / wojnaState, krok sceny przed wezwaniami, natarcie obu stron, wezwania przez callInSupport', () => {
-  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
-  assert.match(html, /wojna\(opts = \{\}\) \{ return startWarScene\(opts\); \}/);
-  assert.match(html, /function stepSupportWarp\(dt\) \{\n\s+stepWarScene\(dt\);\n\s+supportCallIns\.flush\(dt\);/);
-  assert.match(html, /setFleetStanceOverride\('friendly', 'charge'\);\n\s+setFleetStanceOverride\('pirate', 'charge'\);/);
-  assert.match(html, /function launchWarFleet\(fleet\) \{[\s\S]{0,400}callInSupport\(sh\.key, \{/);
-  assert.ok(!/WarpNurt\.(arrive|planArrival|arriveAll)/.test(html.slice(html.indexOf('function startWarScene'), html.indexOf('function warSceneState'))),
-    'scena nie woła efektu warpa wprost');
 });
 
 test('miejsce sceny w głębi: na okręgu wokół Słońca, z dala od ciał, najpierw ±90° (Słońce w pionie kadru)', () => {

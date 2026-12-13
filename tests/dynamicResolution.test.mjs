@@ -1,6 +1,6 @@
 // Rozdzielczość dynamiczna (src/game/dynamicResolution.js): skala renderu schodzi stopniami, gdy czas GPU klatki
 // przekracza budżet docelowego FPS, wraca przy zapasie; histereza (czasy trzymania, przewidywanie kosztu stopnia
-// wyżej), zmiany rzadko (resize celów najwyżej co ~1 s), bez próbek — bez zmian. Klej: pętla gry, Core3D.setRenderScale.
+// wyżej), zmiany rzadko (resize celów najwyżej co ~1 s), bez próbek — bez zmian.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -127,22 +127,13 @@ test('nowa skala z opcji / inne FPS — sterownik od nowa (z nowej skali), 120 F
   assert.equal(forced.scale, 0.67);
 });
 
-test('klej: krok w pętli gry, resize tylko przy zmianie stopnia, opcja w panelu', () => {
+test('opcja dynamicRes (normalizacja, domyślnie wyłączona, poza presetami) i próbka czasu GPU w Core3D', () => {
   assert.equal(G.normalizeGfxValue('dynamicRes', 60), '60');
   assert.equal(G.normalizeGfxValue('dynamicRes', 'x'), 'off');
   assert.equal(G.defaultGfx().dynamicRes, 'off', 'domyślnie wyłączona');
   assert.ok(!G.GFX_PRESET_KEYS.includes('dynamicRes'), 'preferencja poza presetami');
   assert.equal(G.gfxDynamicTargetFps('off'), 0);
   assert.equal(G.gfxDynamicTargetFps('120'), 120);
-  const html = src('index.html');
-  const loop = html.indexOf('function loop(now) {');
-  const call = html.indexOf('stepDynamicResolution(now);', loop);
-  // pierwszy `return;` pętli to klatka pominięta przez limit klatek (bez rysunku — bez nowej próbki GPU)
-  const limit = html.indexOf('if (!frameLimitTick(now)) return;', loop);
-  const pause = html.indexOf('if (PAUSED || StoryGame.worldFrozen) {', loop);
-  assert.ok(loop > 0 && limit > loop && call > limit && call < pause, 'krok po limicie klatek, przed gałęzią pauzy (render trwa też w pauzie)');
-  assert.match(html, /if \(dynRes\.changed && Core3D\.renderScale !== scale\) \{\s*Core3D\.setRenderScale\(scale\);/);
-  for (const v of ['off', '60', '120']) assert.ok(html.includes(`data-gfx-dyn-res="${v}"`), `chip ${v}`);
   const core = src('src/3d/core3d.js');
   assert.match(core, /if \(type === 'render'\) \{ this\.gpuFrameMs = ms; this\.gpuFrameSamples\+\+; \}/);
 });
@@ -160,12 +151,4 @@ test('limit klatek niższy niż cel (2026-10-29): budżet z limitu — cel 120 p
   assert.ok(free.scale < 1);
   assert.equal(capped.scale, 1);
   assert.equal(capped.changes.length, 0);
-  // klej: krok sterownika i notka w opcjach biorą budżet z limitu
-  const html = src('index.html').replace(/\r\n/g, '\n');
-  const step = html.slice(html.indexOf('function stepDynamicResolution(nowMs) {'), html.indexOf('function updateDynResUI() {'));
-  assert.match(step, /stepDynRes\(dynRes, t, gfxSettings\.renderScale, gfxDynamicBudgetFps\(gfxSettings\.dynamicRes, gfxSettings\.frameLimit\), sample\)/);
-  assert.doesNotMatch(step, /gfxDynamicTargetFps\(/);
-  const ui = html.slice(html.indexOf('function updateDynResUI() {'), html.indexOf('// --- Limit klatek'));
-  assert.match(ui, /gfxDynamicBudgetFps\(gfxSettings\.dynamicRes, gfxSettings\.frameLimit\)/);
-  assert.match(ui, /budżet karty jak dla \$\{budget\} FPS/);
 });

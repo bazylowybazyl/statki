@@ -3,7 +3,6 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
 const capitalAi = readFileSync(new URL('../src/ai/capitalAI.js', import.meta.url), 'utf8');
-const indexHtml = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 
 test('capital AI checks line of fire only when a weapon is ready to fire', () => {
   const fireGate = capitalAi.indexOf('if (weapon.cd <= 0 && weapon._losRetryCd <= 0)');
@@ -22,8 +21,6 @@ test('capital weapon scans reuse geometry and faction rocket buffers', () => {
   assert.ok(capitalAi.includes('cache.enemyDistSq[i]'));
   assert.ok(capitalAi.includes('window.__npcRocketThreats'));
   assert.ok(capitalAi.includes('window.__playerRocketThreats'));
-  assert.ok(indexHtml.includes('window.__npcRocketThreats = _pdEnemyRocketBuffer'));
-  assert.ok(indexHtml.includes('window.__playerRocketThreats = _pdPlayerRocketBuffer'));
 });
 
 test('capital scan cache rejects out-of-range entities before per-weapon scans', () => {
@@ -35,9 +32,4 @@ test('capital weapon AI reuses faction pools and one LOS result per target', () 
   assert.ok(capitalAi.includes('window.getAIFriendlyCandidates?.()'));
   assert.ok(capitalAi.includes('losTargets[i] === bestTarget'));
   assert.equal(capitalAi.match(/isLineOfFireBlocked/g)?.length, 1);
-  // Wybór celu w index.html nie skanuje npcs[]: ścieżka ogólna czyta listę
-  // kontaktów strony z fleetAwareness (tylko widoczni wrogowie — taniej niż
-  // pula frakcji), misja piracka nadal bierze pulę sojuszników.
-  assert.ok(indexHtml.includes('return pickContactTarget(npc, {'));
-  assert.ok(indexHtml.includes('window.getAIFriendlyCandidates?.()'));
 });

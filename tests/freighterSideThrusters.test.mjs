@@ -235,20 +235,6 @@ test('NPC frachtowców: 4 dysze SIDE z kadłubem, wydech na zewnątrz burt, lot,
   }
 });
 
-test('moduły składu megafrachtowca: kadłub ze sprite\'a modułu, nie z obrazka całego składu (TRAFFIC_HULLS.megafreighter)', () => {
-  // Dysze lokomotywy (i strefa mostka, ładownie wagonów) leżą w px sprite'a modułu — kadłub z obrazka całego składu
-  // (proxy ruchu v2) przesuwał je obok kadłuba (w grze skala markerów 2760 / 1774 zamiast 2760 / 1672).
-  assert.notEqual(TRAFFIC_HULLS.megafreighter.sprite, LOCOMOTIVE.spriteSrc);
-  const src = read('index.html');
-  const at = src.indexOf('function getHullSpriteForNpc(npc) {');
-  assert.ok(at > 0, 'getHullSpriteForNpc');
-  const fn = src.slice(at, src.indexOf('\n    }\n', at));
-  const guard = fn.indexOf("if (String(npc?.type || '').startsWith('megafreighter_')) return null;");
-  assert.ok(guard > 0 && guard < fn.indexOf('TRAFFIC_HULLS[hullProfileId]'), 'moduł składu bez sprite\'a z TRAFFIC_HULLS');
-  assert.match(src, /getHullSpriteForNpc\(npc\) \|\| \(npc\.capitalSprite && npc\.capitalSprite\.ready \? npc\.capitalSprite : null\)/,
-    'zapas wywołującego: sprite modułu (capitalSprite)');
-});
-
 test('bez dysz frachtowca: furgony ładunku (sprite fregaty), wagony i ogon megafrachtowca; typ bez ramy jak FREIGHTER_HULL_BY_TYPE', () => {
   const rt = runtime();
   // Furgon ładunku (materializeCargoOrder): rama terran_frigate — rysuje się sprite'em fregaty Terra Nova, markery
@@ -262,11 +248,10 @@ test('bez dysz frachtowca: furgony ładunku (sprite fregaty), wagony i ogon mega
     assert.equal(npc.__editorLayoutShipId, 'disabled', type);
     assert.equal(npc.visual.torqueThrusters, undefined, type);
   }
-  // Typ bez ramy kadłuba (przed assignNpcShipFrame) — wpis jak sprite z FREIGHTER_HULL_BY_TYPE (index.html).
+  // Typ bez ramy kadłuba (przed assignNpcShipFrame) — wpis z FREIGHTER_HULL_BY_TYPE (npcHardpointRuntime.js).
   const pairs = (src) => Object.fromEntries([...src.match(/const FREIGHTER_HULL_BY_TYPE = Object\.freeze\(\{([\s\S]*?)\}\);/)[1]
     .matchAll(/'([^']+)':\s*'([^']+)'/g)].map((m) => [m[1], m[2]]));
-  const game = pairs(read('index.html'));
-  assert.deepEqual(pairs(read('src/game/npcHardpointRuntime.js')), game, 'lustro FREIGHTER_HULL_BY_TYPE');
+  const game = pairs(read('src/game/npcHardpointRuntime.js'));
   for (const [type, key] of Object.entries(game)) {
     const npc = { type, __hardpointScaleX: 0.3, __hardpointScaleY: 0.3 };
     assert.equal(rt.applyLayoutToNpc(npc), true, type);

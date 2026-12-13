@@ -1,6 +1,6 @@
 // Tryb torped jak w World of Warships (2026-09-30, src/game/torpedoAim.js): wachlarz niekierowanych
 // torped (rury = burstCount), wąski / szeroki rozrzut z danych, wskaźnik wyprzedzenia (punkt
-// celowania w układzie wyrzutni), gotowość wyrzutni; wpięcie w index.html i WeaponController.
+// celowania w układzie wyrzutni), gotowość wyrzutni; wpięcie w WeaponController.
 // node --test tests/torpedoAim.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -81,18 +81,9 @@ test('gotowość wyrzutni: przeładowanie / brak amunicji, obrót wieżyczki, go
   assert.equal(torpedoLauncherState(0, 3, NaN), 'turn', 'nieznany błąd celowania — nie strzela');
 });
 
-test('wpięcie: klawisz 8, LPM / PPM trybu, nakładka, krok klatki; PPM rakiet pomija torpedy', () => {
-  const html = read('index.html');
-  // klawisz trybu — akcja 'mode.torpedo' (GameActions w index.html, warstwa wejścia — docs/PLAN-pad.md, etap 1)
-  assert.match(html, /'mode\.torpedo': \{\n\s+gate: \(\) => !stationUI\.open && !CICDisplay\.active,/, 'klawisz trybu w keydown');
+test('wpięcie: klawisz 8 w układzie wejścia; PPM rakiet pomija torpedy', () => {
+  // klawisz trybu — akcja 'mode.torpedo' (warstwa wejścia — docs/PLAN-pad.md, etap 1)
   assert.match(read('src/input/inputActions.js'), /'mode\.torpedo': \['Digit8', 'Numpad8'\]/, 'klawisz 8');
-  assert.match(html, /if \(torpedoMouseDown\(e\)\) \{/, 'mysz trybu');
-  assert.match(html, /drawTorpedoOverlay\(ctx, cam\);/, 'nakładka w rysunku 2D');
-  assert.match(html, /stepTorpedoMode\(\);/, 'tryb gaśnie w klatce');
-  // Torpedy trybu są niekierowane: bez celu i obrotu.
-  const fan = html.slice(html.indexOf('function fireTorpedoFan(lo)'), html.indexOf('function drawTorpedoOverlay('));
-  assert.match(fan, /target: null,\s*turnRate: 0,/);
-  assert.match(fan, /type: 'torpedo'/);
   const ctrl = read('src/game/weaponController.js');
   assert.match(ctrl, /!isTorpedoWeapon\(e\.weapon\)/, 'PPM (rakiety) nie strzela torpedami');
   assert.match(ctrl, /torpedoManual && isTorpedoWeapon\(weapon\)/, 'w trybie torped wyrzutnie celują w kursor');

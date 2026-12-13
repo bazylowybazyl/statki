@@ -1,5 +1,5 @@
 // Czujniki w grze (2026-11-11, reguła kontakt-czujnikow): widok czujki na stronie (src/ui/czujkaView.js — port `step`
-// dema), blok migawki `czujniki`, warstwa NAKŁADKI w Core3D (po mgle wojny w „uber”), wejście PPM / Alt + PPM, misja 1.
+// dema), blok migawki `czujniki`, warstwa NAKŁADKI w Core3D (po mgle wojny w „uber”).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -266,7 +266,7 @@ test('blok migawki `czujniki`: kopia nagłówka i zajętych sekcji; brak wejści
   assert.equal(blk.phase, 'finish');
 });
 
-test('wpięcie: nakładka po mgle wojny w „uber”, worker z bloku, strona w render(), PPM / Alt + PPM, misja 1 bez przelotu kamery', () => {
+test('wpięcie: nakładka po mgle wojny w „uber”, worker z bloku, moduły bez window / DOM / Math.random', () => {
   const post = read('src/3d/tsl/postGry.js');
   const body = post.slice(post.indexOf('export function createUberPost'));
   const fogAt = body.indexOf('applyFogOfWar(fog, sceneColor');
@@ -280,32 +280,6 @@ test('wpięcie: nakładka po mgle wojny w „uber”, worker z bloku, strona w r
   assert.match(cz, /Core3D\.warmup\.add\(\{ name: 'czujniki: refrakcja \(DIST\)', objects: \(\) => Czujniki\.warmupDist\(\), layer: FX_DISTORT_LAYER, phase: 'loading' \}\)/);
   const wk = read('src/render/render.worker.js');
   assert.match(wk, /st\.czujniki\.submit\(st\.czujnikiBlk\.czujnikiInputOf\(v\)\)/);
-  const html = read('index.html');
-  assert.match(html, /renderSnapshot\.addBlock\(createCzujnikiBlock\(\)\);/);
-  assert.match(html, /f\.czujniki = czujnikiIn;/);
-  assert.match(html, /stepCzujniki\(cam, frameDt, window\.__interpShipPose\);/);
-  assert.match(html, /if \(!RW_WORKER\) Czujniki\.submit\(czujnikiIn\);/);
-  // PPM: Alt — menu rozkazów, sam — czujka; puszczenie (także poza kanwą) gasi
-  assert.match(html, /if \(e\.altKey\) \{\n\s+czujkaInput\.held = false;\n\s+openNormalWorldCommandMenuAt\(e\.clientX, e\.clientY\);/);
-  assert.match(html, /closeWorldCommandMenu\(\);\n\s+czujkaInput\.held = true;/);
-  assert.match(html, /window\.addEventListener\('mouseup', \(e\) => \{ if \(e\.button === 2\) czujkaInput\.held = false; \}\);/);
-  // misja 1: po przylocie kamera nigdzie nie leci, bez znacznika miejsca masy
-  const m1 = read('src/game/story/missions/mission01.js');
-  const scout = m1.slice(m1.indexOf("ctx.phase('scout')"), m1.indexOf("ctx.phase('approach')"));
-  assert.doesNotMatch(scout, /cinema\.lookAt/);
-  assert.doesNotMatch(scout, /ui\.marker\('mass'/);
-  assert.match(scout, /hint\('czujka'/);
-  // zasilanie: obraz czujników liczy wyłączone okręty (czujniki bierne, ślad × 0,3); okręty w doku misji 1 wyłączone,
-  // rozruch NPC fabuły nie odpala silników (zapłon z dymem przed wylotem), budzenie / start / działa — od razu w PRACY
-  assert.match(html, /passiveOf\(e\) \{ return resolveAwarenessSensorRange\(e\) \* powerSensorMul\(e\); \}/);
-  assert.match(html, /baseSigOf\(e\) \{ return getEntitySizeModifier\(e\) \* powerSignatureMul\(e\)/);
-  assert.match(html, /isBuilding\(e\) \{ return !!\(e\.isStation \|\| e\.baseStructure\); \}/);
-  assert.match(html, /!e\.__powerManualIgnite && !enginesBefore/);
-  assert.match(html, /function storyWakeNpc\(npc\) \{\n\s+if \(!npc \|\| npc\.dead\) return;\n\s+storyPowerOnNow\(npc\);/);
-  assert.match(html, /launchNpc: \(e, path, delay, opts\) => \{ storyPowerOnNow\(e\);/);
-  assert.match(html, /armNpc: \(e\) => \{ storyPowerOnNow\(e\);/);
-  const sg = read('src/game/story/storyGame.js');
-  assert.match(sg, /this\.deps\.sleepNpc\(e\);[\s\S]{0,400}this\.deps\.powerNpc\?\.\(e, false\);/);
   // moduły bez window / DOM / Math.random
   for (const f of ['src/ui/czujkaView.js', 'src/3d/czujniki/czujniki3D.js', 'src/3d/czujniki/czujnikiLayout.js', 'src/render/blocks/czujnikiBlock.js']) {
     const src = read(f);

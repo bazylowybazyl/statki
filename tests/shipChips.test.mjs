@@ -12,9 +12,6 @@ import {
   removeHullChip,
   chipRemovalRefund
 } from '../src/game/shipChips.js';
-import { readIndexHtml, sliceFunction, loadIndexFunction } from './helpers/indexSource.mjs';
-
-const html = readIndexHtml();
 
 // ---------------------------------------------------------------------------
 // Katalog
@@ -65,26 +62,6 @@ test('hullHasChip patrzy tylko na wskazany kadłub', () => {
   assert.equal(hullHasChip(null, 'terran_frigate', PD_CHIP_ID), false);
 });
 
-test('hasShipChip w index.html: gracz czyta aktywny kadłub, NPC swoje entity.chips', () => {
-  assert.match(html, /window\.hasShipChip = hasShipChip;/);
-  const ship = { id: 'player' };
-  const PLAYER = { activeHullId: 'terran_frigate', hullChips: {} };
-  const hasShipChip = loadIndexFunction(html, 'function hasShipChip(entity, chipId) {', 'hasShipChip', {
-    ship, PLAYER, hullHasChip, chipListHas
-  });
-
-  assert.equal(hasShipChip(ship, PD_CHIP_ID), false, 'bez chipa');
-  PLAYER.hullChips.terran_frigate = [PD_CHIP_ID];
-  assert.equal(hasShipChip(ship, PD_CHIP_ID), true, 'chip na aktywnym kadłubie');
-  PLAYER.activeHullId = 'atlas';
-  assert.equal(hasShipChip(ship, PD_CHIP_ID), false, 'chip jest per kadłub — inny kadłub go nie ma');
-
-  assert.equal(hasShipChip({ chips: [PD_CHIP_ID] }, PD_CHIP_ID), true, 'NPC z tablicą');
-  assert.equal(hasShipChip({ chips: new Set([PD_CHIP_ID]) }, PD_CHIP_ID), true, 'NPC z Setem');
-  assert.equal(hasShipChip({}, PD_CHIP_ID), false, 'NPC domyślnie bez chipów');
-  assert.equal(hasShipChip(null, PD_CHIP_ID), false);
-});
-
 // ---------------------------------------------------------------------------
 // Zapis / odczyt 'loadout'
 
@@ -109,15 +86,6 @@ test('zapis i odczyt przechodzą przez JSON bez strat', () => {
   const back = normalizeHullChips(JSON.parse(json).hullChips);
   assert.deepEqual(back, hullChips);
   assert.equal(hullHasChip(back, 'terran_frigate', PD_CHIP_ID), true);
-});
-
-test('saveLoadout zapisuje hullChips, loadLoadout je czyta (zapis sprzed chipów działa)', () => {
-  const save = sliceFunction(html, 'function saveLoadout() {');
-  assert.match(save, /hullChips: serializeHullChips\(PLAYER\.hullChips\)/);
-  const load = sliceFunction(html, 'function loadLoadout() {');
-  assert.match(load, /PLAYER\.hullChips = normalizeHullChips\(data\?\.hullChips/);
-  // Pole jest opcjonalne: normalizeHullChips(undefined) daje {} (test wyżej).
-  assert.match(html, /hullChips: \{\},/, 'PLAYER startuje bez chipów');
 });
 
 // ---------------------------------------------------------------------------
@@ -151,18 +119,10 @@ test('refit ręczny WYPOSAŻENIA ma sekcję CHIPY z katalogu (klik — instalacj
   assert.match(fittingPanelSrc, /<div class="fit-m-sub">CHIPY<\/div>/);
   assert.match(fittingPanelSrc, /const chips = api\.chips\(\);/);
   assert.match(fittingPanelSrc, /api\.toggleChip\(c\.id\)/);
-  const api = sliceFunction(html, 'function buildFittingApi() {');
-  assert.match(api, /chips: \(\) => CHIP_ORDER\.map\(\(id\) => CHIPS\[id\]\)/);
-  assert.match(api, /if \(hullHasChip\(PLAYER\.hullChips, PLAYER\.activeHullId, id\)\) removeMechanicChip\(id\);\s*else installMechanicChip\(id\);/);
 });
 
-test('lista chipów: kredyty blokują zakup, z ?dev instalacja za darmo, opis mówi o PD', () => {
+test('lista chipów: kredyty blokują zakup, opis mówi o PD', () => {
   assert.match(fittingPanelSrc, /b\.disabled = !c\.installed && c\.cost > api\.credits\(\);/);
-  const api = sliceFunction(html, 'function buildFittingApi() {');
-  assert.match(api, /cost: isMechanicDevMode\(\) \? 0 : \(Number\(def\.cost\) \|\| 0\)/);
-  const install = sliceFunction(html, 'function installMechanicChip(chipId) {');
-  assert.match(install, /const cost = isMechanicDevMode\(\) \? 0 :/);
-  assert.match(install, /PLAYER\.credits -= cost;/);
   // Opis chipa (pokazywany pod przyciskiem) mówi, co się dzieje BEZ chipa.
   assert.match(CHIPS[PD_CHIP_ID].desc, /Bez chipa PD strzela WYŁĄCZNIE do rakiet/);
   assert.match(fittingPanelSrc, /<small>\$\{esc\(c\.desc \|\| ''\)\}<\/small>/);

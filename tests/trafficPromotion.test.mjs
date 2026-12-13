@@ -1,6 +1,6 @@
 // Awans statku ruchu do pełnego NPC (E6, docs/E6-banka-w-grze.md § „Awans do pełnego NPC”): decyzje
 // (`src/game/trafficPromotion.js`) — kolejka z limitem NPC naraz, kto może awansować, rozkaz świeżego NPC, werdykt
-// (żyje / zginął / wraca do bańki) i punkt ucieczki. Klej w grze — blok „BAŃKA RUCHU v2 W GRZE” w index.html.
+// (żyje / zginął / wraca do bańki) i punkt ucieczki.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {

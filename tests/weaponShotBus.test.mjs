@@ -5,9 +5,7 @@ import { readFileSync } from 'node:fs';
 import { WeaponShotBus, on, off, emit, listenerCount } from '../src/game/weaponShotBus.js';
 import { Turret2D } from '../src/vfx/turret2D.js';
 import { MASTER_WEAPONS } from '../src/data/weapons.js';
-import { readIndexHtml, sliceFunction } from './helpers/indexSource.mjs';
 
-const html = readIndexHtml();
 const read = (rel) => readFileSync(new URL(rel, import.meta.url), 'utf8');
 
 // ---------------------------------------------------------------------------
@@ -72,23 +70,14 @@ test('strzał z wnętrza słuchacza nie psuje detail strzału zewnętrznego', ()
   assert.equal(WeaponShotBus.emit('pusto', null, 0, 0), null, 'bez słuchaczy nic się nie dzieje');
 });
 
-test('fireWeaponCore nadaje szyną, CustomEvent zostaje tylko dla superbroni', () => {
-  const fire = sliceFunction(html, 'window.fireWeaponCore = function (shooter, target, weaponId, muzzleData) {');
-  assert.match(fire, /WeaponShotBus\.emit\(\s*weapon\.id,\s*shooter,/);
-  assert.doesNotMatch(html, /new CustomEvent\('game_weapon_fired'/, 'rdzeń broni nie tworzy zdarzeń DOM per strzał');
+test('CustomEvent strzału zostaje tylko dla superbroni; WeaponFx słucha szyny albo rekordów strumienia', () => {
   assert.match(read('../src/game/superweapon.js'), /new CustomEvent\('game_weapon_fired'/);
-  // Słuchacze obu źródeł.
-  assert.match(html, /WeaponShotBus\.on\(soundSceneShot\);/, 'dźwięk strzału: warstwa dźwięku gry');
-  assert.match(html, /window\.addEventListener\('game_weapon_fired', soundSceneSuperShot\);/, 'Hexlance — poza szyną');
-  assert.doesNotMatch(html, /onWeaponShotAudio|playDynamicSound/, 'dawna centrala dźwiękowa uzbrojenia usunięta');
   // Słuchacz 3D: WeaponFx (zadanie 17, dawniej weapon3DSystem.js) — tylko szyna. Hexlance woła
   // efekty wprost z superweapon.js (WeaponFx.hexlanceFire), więc zdarzenia DOM superbroni efekty
   // NIE słuchają (inaczej podwójny wylot).
   const wfx = read('../src/3d/weapons/weaponFx.js');
   assert.match(wfx, /WeaponShotBus\.on\(this\._busListener\)/);
-  // RW-21: w grze strzał idzie rekordem SHOT (słuchacz szyny w index.html), a WeaponFx zdejmuje swojego słuchacza.
-  assert.match(html, /RenderCommands\.writer\.shot\(detail\);/);
-  assert.match(html, /installWeaponFxCommands\(RenderCommands\.reader\);/);
+  // RW-21: strzał idzie rekordem SHOT, a WeaponFx zdejmuje swojego słuchacza.
   assert.match(wfx, /useCommands\(on = true\) \{/);
   assert.doesNotMatch(wfx, /addEventListener\('game_weapon_fired'/);
   assert.match(read('../src/game/superweapon.js'), /RenderCommands\.writer\.hexlanceFire\(/);

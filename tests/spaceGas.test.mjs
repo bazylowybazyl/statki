@@ -349,9 +349,18 @@ test('E3: gaz rzednie w wyrwie — obwiednia z sampleMacro × hole, nowa wersja 
 });
 
 test('GK-5b: wybuchy (pierścień GameBlasts), pociski i raster olbrzyma w wejściu; raster w polu', async () => {
-  const { createExplosionEvents } = await import('../src/game/explosionEvents.js');
-  const writer = { ring: { data: new Float64Array(64) }, str: () => 0, _begin: () => 0, _commit() {} };
-  const ev = createExplosionEvents(writer);
+  // Pierścień ostatnich wybuchów jak dawny HullDamage/ExplosionEvents gry (src/game/explosionEvents.js usunięty
+  // 2026-12-13, krok 0 nowej gry): wejście gazu czyta tylko `ready`, `recent` (x, y, size) i `count`.
+  const ev = {
+    ready: false, recent: new Float64Array(32 * 3), count: 0,
+    blast(o) {
+      if (!ev.ready || !o) return false;
+      const k = (ev.count % 32) * 3;
+      ev.recent[k] = o.x ?? 0; ev.recent[k + 1] = o.y ?? 0; ev.recent[k + 2] = o.size ?? 300;
+      ev.count++;
+      return true;
+    }
+  };
   ev.ready = true;
   const I = SPACE_GAS_IN;
   const out = new Float64Array(I.size);
@@ -1350,20 +1359,6 @@ test('wątki kerneli bez strażnika liczby: okno pola N w górę do wielokrotno�
   packSpaceGasFrame(out, createSpaceGasInputState(), { dt: 1 / 60, camX: 100000, camY: 0, halfW: 3000, halfH: 1700, field: fakeField(), sunX: 0, sunY: 0, windowCells: 250, cell: 64 });
   assert.equal(out[SPACE_GAS_IN.active], 1);
   assert.equal(out[SPACE_GAS_IN.windowCells], 256);
-});
-
-test('narzędzie gpu-pas-gra.mjs: „nowe” i przywrócenia po wariantach dawnych = domyślne SPACE_GAS_TUNE (próbki na teksel, B-spline, zanik drobin pyłu)', async () => {
-  const { SPACE_GAS_TUNE: T } = await import('../src/3d/spaceGas/spaceGas.js');
-  const src = readFileSync(new URL('../scripts/webgpu/gpu-pas-gra.mjs', import.meta.url), 'utf8');
-  const m = /const DRZ_GAZ_NOWE = 'Object\.assign\(S\.spaceGas\.tune, (\{[^']*\})\)';/.exec(src);
-  assert.ok(m, 'DRZ_GAZ_NOWE');
-  const nowe = Function(`return (${m[1]});`)();
-  for (const [k, v] of Object.entries(nowe)) assert.deepEqual(v, T[k], `DRZ_GAZ_NOWE.${k}`);
-  const przywr = [...src.matchAll(/wkP(?:rzywroc)?: '(S\.spaceGas\.tune\.mapTaps = \d+; S\.spaceGas\.tune\.layerCubic = \w+)'/g)].map((x) => x[1]);
-  assert.ok(przywr.length >= 4, `przywrócenia próbek / B-spline: ${przywr.length}`);
-  for (const p of przywr) assert.equal(p, `S.spaceGas.tune.mapTaps = ${T.mapTaps}; S.spaceGas.tune.layerCubic = ${T.layerCubic}`);
-  assert.match(src, new RegExp(`wkPrzywroc: drzTcKod\\(${T.mapTaps}, ${T.layerCubic}\\)`), 'warianty T…C… wracają do domyślnych');
-  assert.ok(src.includes(`S.spaceGas.tune.dustFadePx = [${T.dustFadePx.join(', ')}]`), 'jasność pyłu: przywrócenie zaniku');
 });
 
 // --- Pług wokół OBRYSU kadłuba (2026-11-03: „przelatując przez mgłę widzę, że hitbox statku to prostokąt”) ----------

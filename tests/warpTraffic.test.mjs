@@ -87,18 +87,12 @@ test('warp-in piratów zdarzeniem: przylot w kroku gry, hamowanie po wyjściu z 
   assert.equal(t.records.length, 1);
 });
 
-test('obraz bez rozgrywki: warpNurt.js nie pisze pozy, ducha ani onGone i nie skanuje npcs; gra kroczy rejestr przed render()', () => {
+test('obraz bez rozgrywki: warpNurt.js nie pisze pozy, ducha ani onGone i nie skanuje npcs; kody rekordów WARP_* w torze świata', () => {
   const src = read('src/3d/warp/warpNurt.js');
   for (const bad of ['isCollidable =', '_writePose', '.onGone', 'onGone:', "'warping_in'", 'o.npcs', 'planArrival(', 'depart(entity', 'setMovingBrake', 'arrivalFxPose', 'departFxPose']) {
     assert.ok(!src.includes(bad), `warpNurt.js: ${bad}`);
   }
   assert.match(src, /o\.trafficTime/);
-  const html = read('index.html');
-  assert.match(html, /const warpTraffic = createWarpTraffic\(\{ commands: RenderCommands\.writer \}\);/);
-  assert.match(html, /installWarpTrafficCommands\(RenderCommands\.reader, WarpNurt, \(slot\) => warpTraffic\.recordAt\(slot\)\);/);
-  assert.match(html, /warpTraffic\.noteWarpIn\(npc\);/);
-  assert.match(html, /warpArrivalsFree: \(\) => warpTraffic\.free,/);
-  assert.ok(!/WarpNurt\.(time|arrive|arriveAll|planArrival|attach|depart|arrivals)\b/.test(html), 'gra nie pyta efektu o harmonogram');
   // Kody rekordów w zakresie toru świata (74–127).
   const rc = read('src/render/renderCommands.js');
   for (const [k, v] of [['WARP_BEGIN', 74], ['WARP_ATTACH', 75], ['WARP_END', 76], ['WARP_CLEAR', 77]]) {

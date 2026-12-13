@@ -781,8 +781,6 @@ test('ośrodek w skoku: kamera ośrodka = widoczna droga statku + zmiana offsetu
   cam.x += 100000;
   assert.ok(near(step(), flowStep, 1e-6), 'skok kamery nie przesuwa ośrodka o offset');
   assert.ok(near(bub.vx, WARP_FLOW.travel, 1e-6));
-  const html = read('index.html');
-  assert.match(html, /o\.camFollow = camera\.mode === 'ship' && !camera\.transition;/);
 });
 
 test('ośrodek: krok 240 Hz cofa przegródki (pakowane raz na klatkę) do swojej chwili — warkocz bez kłębów', async () => {

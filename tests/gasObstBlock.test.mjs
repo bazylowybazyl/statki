@@ -77,10 +77,3 @@ test('blok przeszkód gazu: bez wejścia (gra bez reżysera wybuchów) — null 
   packGasObstBlock(dst, new Float64Array(10));   // za krótka tablica — jak brak wejścia
   assert.equal(dst[I.serial], -1);
 });
-
-test('blok przeszkód gazu: wpięcie w grze (rejestracja przy migawce, wejście klatki w fazie finish)', async () => {
-  const { readFileSync } = await import('node:fs');
-  const src = readFileSync(new URL('../index.html', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
-  assert.match(src, /renderSnapshot\.addBlock\(createGasObstBlock\(\)\)/);
-  assert.match(src, /function packRenderSnapshotFinish\(\) \{[\s\S]{0,600}f\.gasObst = window\.__explosions \? gasObstIn : null;/);
-});

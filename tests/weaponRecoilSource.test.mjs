@@ -1,8 +1,8 @@
 // Odrzut, wstrząs i skala trafienia — jedno źródło: dane broni (zadanie 18-D, decyzje
 // docs/webgpu/PROJEKT-BRONI.md §2.6, §5 p. 5–6; src/game/weaponFeel.js). Turret2D bierze odrzut
 // lufy i wstrząs strzału z `recoil` / `shake` broni (FX_PROFILE zostaje tylko kluczem wieżyczki),
-// Hexlance (bez wieżyczki) — wstrząs z danych, `impactScale` mnoży rozmiar w bramce LOD trafienia
-// i wstrząs przy trafieniu (obrazu receptur nie).
+// Hexlance (bez wieżyczki) — wstrząs z danych, `impactScale` mnoży wstrząs przy trafieniu
+// (obrazu receptur nie).
 // node --test tests/weaponRecoilSource.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -17,10 +17,8 @@ import { FxFrame } from '../src/3d/fx/fxFrame.js';
 import { WeaponFx } from '../src/3d/weapons/weaponFx.js';
 import { createRenderCommands } from '../src/render/renderCommands.js';
 import { WEAPON_SHAKE_CAP, createWeaponShotShake, addWeaponShotShake, stepWeaponShotShake, requestCameraShake, requestCameraShakePeak } from '../src/game/cameraShakes.js';
-import { readIndexHtml, loadIndexFunction } from './helpers/indexSource.mjs';
 
 const turretSrc = readFileSync(new URL('../src/vfx/turret2D.js', import.meta.url), 'utf8');
-const html = readIndexHtml();
 
 test('dane: każda broń z efektem ma recoil i shake (wartości FX_PROFILE sprzed 18-D, warianty S/L z dema)', () => {
   for (const id of WEAPON_FX_IDS) {
@@ -178,23 +176,6 @@ test('WeaponFx.impact: wstrząs trafienia × impactScale broni (receptura bez zm
   // Bitwa NPC nie trzęsie kamerą.
   assert.deepEqual(mag({ owner: 'npc', vfxKey: 'siege_railgun', type: 'rail', weaponSize: 'Capital', vx: 25000, vy: 0 }), []);
   assert.equal(WeaponFx._shakeScale, 1, 'poza trafieniem mnożnik 1');
-});
-
-test('bramka efektu trafienia: rozmiar × impactScale broni (index.html spawnBulletImpactEffect)', () => {
-  const sizes = [];
-  const scope = {
-    RenderCommands: { ready: true, writer: { impact() {} } },
-    impactFxKindOf: () => 2,
-    IMPACT_FX_SIZE: [2.4, 1.5, 1.2, 1.0], IMPACT_FX_COOLDOWN_MS: [0, 28, 8, 42], IMPACT_FX_MIN_PX: 3,
-    impactFxScreenPx: (x, y, size) => { sizes.push(size); return 100; },
-    impactFxCooldownReady: () => true,
-    weaponImpactScale, WEAPONS: MASTER_WEAPONS
-  };
-  const spawn = loadIndexFunction(html, 'function spawnBulletImpactEffect(b, x, y, scale = 1.0, hit = null) {', 'spawnBulletImpactEffect', scope);
-  spawn({ vfxKey: 'siege_railgun' }, 0, 0, 1);
-  spawn({ vfxKey: 'railgun_mk2' }, 0, 0, 1);
-  spawn({}, 0, 0, 0.9);
-  assert.deepEqual(sizes, [40 * 1.2 * 5, 40 * 1.2, 40 * 0.9 * 1.2]);
 });
 
 test('Hexlance: wstrząs strzału z danych (shake 14), odrzut z danych (0)', async () => {

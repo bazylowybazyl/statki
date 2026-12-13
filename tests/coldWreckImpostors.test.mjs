@@ -72,7 +72,6 @@ test('hexShips3D: przebieg zimnych przed flush batcha, bez listy encji; smuga z 
   // Jedna ścieżka smugi: gra (RW-31) — dawny zapas renderu (captureColdWreckImpostor, też dla zrzutów heksów)
   // usunięty razem z silnikiem heksów (2026-10-19).
   assert.doesNotMatch(hex, /captureColdWreckImpostor/);
-  assert.match(read('src/game/coldWreckView.js'), /export function captureBeamColdImpostor\(entity, snapshot, config = null\)/);
   const batch = read('src/3d/hexBodyImpostorBatch.js');
   assert.match(batch, /pushRaw\(x, y, rot, halfW, halfH, r, g, b, opacity\) \{/);
   assert.match(batch, /push\(p\) \{\s*return this\.pushRaw\(/);

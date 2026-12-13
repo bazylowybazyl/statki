@@ -10,11 +10,12 @@ import { fileURLToPath } from 'node:url';
 // raw), w zadaniach 17–19 efekty broni, iskry, rakiety i Supernowa przeszły do sceny Core3D,
 // a w zadaniu 20 ostatni efekt overlaya (wybuch reaktora) i sam overlay (drugi renderer,
 // EffectComposer, bloom overlaya, kanwa `overlay3d`) zniknęły: jeden renderer, jedna kanwa 3D,
-// jeden bloom.
+// jeden bloom. Od kroku 0 nowej gry 3D (2026-12-13) stron gry pilnujemy na index.html i gra.html (gdy jest) — dawne
+// asercje kleju starego index.html (kanwy #game-root, wpięcie rakiet i wybuchów) są w tagu checkpoint-stara-gra-2026-12-13.
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const code = (src) => src.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"`])\/\/[^\n]*/g, '$1 ');
-const indexHtml = read('index.html');
+const STRONY_GRY = ['index.html', 'gra.html'].filter((p) => existsSync(new URL(`../${p}`, import.meta.url)));
 
 function jsFiles(dir, out = []) {
   for (const name of readdirSync(dir)) {
@@ -37,41 +38,32 @@ test('w grze jeden renderer: WebGPURenderer tylko w core3d.js, żadnego WebGLRen
   }
   assert.deepEqual(webgl, [], 'WebGLRenderer w src/ (drugi kontekst obok Core3D)');
   assert.deepEqual(webgpu, ['3d/core3d.js'], 'WebGPURenderer tylko w Core3D');
-  const page = code(indexHtml);
-  assert.doesNotMatch(page, /new\s+(THREE\.)?(WebGLRenderer|WebGPURenderer)\s*\(/, 'index.html tworzy renderer poza Core3D');
-  // Kanwy gry: warstwa 3D (#webgl-layer, Core3D) i 2D (#c) — kanwa overlaya efektów nie wraca.
-  const gameRoot = indexHtml.match(/<div id="game-root"[^>]*>([\s\S]*?)<\/div>/)?.[1] || '';
-  assert.deepEqual((gameRoot.match(/<canvas id="[^"]+"/g) || []).map((c) => c.slice(12, -1)), ['webgl-layer', 'c']);
+  for (const p of STRONY_GRY) {
+    assert.doesNotMatch(code(read(p)), /new\s+(THREE\.)?(WebGLRenderer|WebGPURenderer)\s*\(/, `${p} tworzy renderer poza Core3D`);
+  }
   assert.doesNotMatch(read('assets/css/main.css'), /overlay3d/, 'CSS kanwy overlaya');
 });
 
-test('overlay efektów usunięty: moduł, wpięcie w index.html, bloom overlaya', () => {
+test('overlay efektów usunięty: moduł, wpięcie w stronach gry, bloom overlaya', () => {
   assert.equal(existsSync(new URL('../src/effects3d/overlay.js', import.meta.url)), false, 'src/effects3d/overlay.js');
-  const page = code(indexHtml);
-  assert.doesNotMatch(page, /initOverlay|startOverlay3D|overlay3D|resizeOverlay3D|rocketOverlay3D|splitOverlayContexts|overlayView|withRawLayer/);
-  assert.doesNotMatch(page, /EffectComposer|UnrealBloomPass/);
+  for (const p of STRONY_GRY) {
+    const page = code(read(p));
+    assert.doesNotMatch(page, /initOverlay|startOverlay3D|overlay3D|resizeOverlay3D|rocketOverlay3D|splitOverlayContexts|overlayView|withRawLayer/, p);
+    assert.doesNotMatch(page, /EffectComposer|UnrealBloomPass/, p);
+  }
   // Parametry bloomu overlaya (dawny drugi bloom) — bez odbiorcy, usunięte z bloomConfig (panel bloomu F12 usunięty
   // w całości 2026-10-19).
   assert.doesNotMatch(code(read('src/3d/bloomConfig.js')), /overlay/i);
   // Kubełek PerfHUD „Overlay FX 3D” — został sam lot rakiet (wybuchy liczy render Core3D).
   const hud = read('src/ui/perfHud.js');
   assert.doesNotMatch(hud, /overlayFxTime|Overlay FX 3D/);
-  assert.match(page, /PerfHUD\.addTiming\('rocketsTime', rocketsMs\);/);
 });
 
 // Port WebGPU, zadanie 19: rakiety (lot: rocketSystem3D, wygląd: src/3d/rockets/) i iskry
 // (SparkSystem3D) w scenie Core3D; wybuchy (2026-10-07: src/3d/explosions/ — gaz 3D, pule gry; zastąpiły
 // reactorblow.js, „tragiczne, do usunięcia”) też jako krok klatki efektów.
 test('rakiety, iskry i wybuchy WebGPU w scenie Core3D (kroki klatki efektów)', () => {
-  // RW-23: symulacja rakiet (gra) zgłasza zdarzenia adapterowi rekordów RKT_*, reżyser efektów czyta pulę i rekordy.
-  assert.match(indexHtml, /SparkSystem3D\.init\(Core3D\.scene\);[\s\S]{0,200}?GameSparks\.ready = true;\s*const rocketFx = createRocketFx\(Core3D\);[\s\S]{0,300}const rocketSim = initRocketSystem3D\(Core3D\.scene, \{ effects: createRocketCommandAdapter\(RenderCommands\.writer\) \}\);/);
-  assert.match(indexHtml, /installRocketFxCommands\(RenderCommands\.reader, rocketFx\?\.director \|\| null, \(i\) => rocketSim\.rockets\[i\]\);/);
-  assert.doesNotMatch(indexHtml, /createReactorBlowFactory|effects3d\/reactorblow/);
   assert.equal(existsSync(new URL('../src/effects3d/reactorblow.js', import.meta.url)), false, 'stary wybuch usunięty');
-  assert.match(indexHtml, /window\.makeReactorBlow = createExplosionFactory\(Core3D, \{ rocketFx, weaponFx: WeaponFx \}\);/);
-  assert.match(indexHtml, /Destruction3D\.init\(\{\s*scene:\s*Core3D\.scene,\s*reactorFactory:\s*window\.makeReactorBlow,/);
-  const trigger = indexHtml.match(/function triggerReactorBlow3D\([^)]*\) \{[\s\S]*?\n    \}/)?.[0] || '';
-  assert.match(trigger, /GameBlasts\.blast\(\{ x, y, size, \.\.\.options \}, true\);/);
   const blow = code(read('src/3d/explosions/explosionFx.js'));
   assert.match(blow, /core\.addFxStep\(this\.step\)/);
   assert.doesNotMatch(blow, /overlay3D|WebGLRenderer|WebGPURenderer|new THREE\.RenderPipeline/);

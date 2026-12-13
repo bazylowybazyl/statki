@@ -3,7 +3,7 @@
 //      hypercruiseObstacleAction);
 //   2. uderzenie w płytę — prędkość przycięta do prędkości wyjścia; środek, który w kroku przeszedł przez płytę, wraca
 //      do pozy sprzed kroku (blockTunnel) — mały kadłub przy 40 tys. j/s nie przebija płyty Ziemi (452 j.);
-//   3. wyjście z warpa / hipercruise'u w głębi olbrzyma pasa — duch trwa, statek wypychany ku próżni (escapeFromRock).
+//   3. w głębi olbrzyma pasa — kierunek ku próżni (escapeFromRock).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -13,10 +13,8 @@ const { haloLocalToGame } = await import('../src/game/haloRingPlanets.js');
 const H = await import('../src/game/flight/hypercruise.js');
 const { HYPERCRUISE_TUNE } = await import('../src/data/driveModes.js');
 const { wallBeltGiants } = await import('./helpers/beltGiantWall.mjs');
-const { readIndexHtml, loadIndexFunction, sliceFunction } = await import('./helpers/indexSource.mjs');
 
 const DT = 1 / 60;
-const html = readIndexHtml();
 
 // Kierunek świata (z centrum planety) z dala od tranzytów i hal, tam, gdzie płyta jest.
 function solidAngle(col) {
@@ -147,17 +145,7 @@ test('płyta Ziemi: fregata i niszczyciel Mk III (40 tys. j/s) wychodzą przed p
   }
 });
 
-test('index.html: bezpiecznik w stepPlayerHypercruise, test odcinka i przycięcie prędkości w stepShipRingCollisions', () => {
-  const hcStep = sliceFunction(html, 'function stepPlayerHypercruise(dt) {');
-  assert.match(hcStep, /haloWorld\.rayToSlab\(ship\.pos\.x, ship\.pos\.y, Math\.cos\(ship\.angle\), Math\.sin\(ship\.angle\), look \+ reach, reach\)/);
-  assert.match(hcStep, /const act = hypercruiseObstacleAction\(hc, dist, dt\);\s+if \(act === 'drop'\) stopPlayerHypercruise\('ring', true,/);
-  const ring = sliceFunction(html, 'function stepShipRingCollisions(dt) {');
-  assert.match(ring, /tunnel = !!haloWorld\.blockTunnel\(ship, _ringPrevX, _ringPrevY\)/);
-  assert.match(ring, /vmax = HYPERCRUISE_TUNE\.exitSpeed;\s+if \(v > vmax\) \{ ship\.vel\.x = vx \* vmax \/ v; ship\.vel\.y = vy \* vmax \/ v; \}/);
-  assert.match(ring, /_ringPrevOk = !!\(ship && !ship\.dead && hypercruiseDriving\(hypercruise\)\);/);
-});
-
-test('olbrzym pasa: w głębi skały duch trwa i statek leci ku próżni; płytko — zwykły collideShip', () => {
+test('olbrzym pasa: escapeFromRock w głębi skały wskazuje ku próżni; płytko i w próżni — null', () => {
   const giants = wallBeltGiants('arch', 0, 0);
   const G = giants.entries[0].giant;
   // Ściana: skała dla x lokalnego ≥ 0, próżnia po lewej; pasmo SDF ~480 j.
@@ -167,12 +155,4 @@ test('olbrzym pasa: w głębi skały duch trwa i statek leci ku próżni; płytk
   assert.ok(deep.dist > 3000 && deep.dist < 4000 + G.band, `odległość ${deep.dist.toFixed(0)}`);
   assert.equal(giants.escapeFromRock(G.x + 0.2 * G.band, G.y, {}), null, 'płytko — wypycha collideShip');
   assert.equal(giants.escapeFromRock(G.x - 2000, G.y, {}), null, 'próżnia');
-  const ship = { pos: { x: G.x + 4000, y: G.y }, vel: { x: 200, y: 50 }, dead: false };
-  const scope = { ship, beltWorld: { giants }, ROCK_ESCAPE_SPEED: 3000, _rockEscape: { x: 0, y: 0, dist: 0 } };
-  const escape = loadIndexFunction(html, 'function playerRockEscape() {', 'playerRockEscape', scope);
-  assert.equal(escape(), true);
-  assert.ok(ship.vel.x <= -2990 && Math.abs(ship.vel.y) < 400, `prędkość ku próżni (${ship.vel.x.toFixed(0)}, ${ship.vel.y.toFixed(0)})`);
-  ship.pos.x = G.x - 3000;
-  assert.equal(escape(), false, 'poza skałą — nic');
-  assert.match(sliceFunction(html, 'function updatePlayerWarpGhost() {'), /const inRock = playerRockEscape\(\);\s+_warpGhostLinger = inRock \|\| playerHullOverlapsAny\(/);
 });

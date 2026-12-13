@@ -6,9 +6,7 @@ import { weaponRangeFor, setModifierSource, setModifierSourceWithClasses } from 
 import { weaponRangeWithModule, fitStats } from '../src/game/fitStats.js';
 import { moduleModifierSource } from '../src/data/shipModules.js';
 import { visionRangeOf, createFogState, collectFogSources, stepFogEntities, fogHides } from '../src/game/fogOfWar.js';
-import { syncCameraZoomLimits, stepCameraZoom } from '../src/game/cameraZoom.js';
 import { resolveMainBatteryRange } from '../src/ai/capitalAiTuning.js';
-import { readIndexHtml, loadIndexFunction } from './helpers/indexSource.mjs';
 
 const HULLS = ['terran_frigate', 'terran_destroyer', 'terran_battleship', 'terran_carrier', 'atlas'];
 const GUN = MASTER_WEAPONS.railgun_mk2;
@@ -76,33 +74,11 @@ test('zmiana kadłuba gracza: wzrok i rzeczywista widoczność kontaktu od razu 
   assert.equal(visionRangeOf({ activeHullId: 'terran_frigate', sensors: { visionRange: 6500 } }), 6500);
 });
 
-test('kamera: Atlas zachowuje limit, mniejsze klasy mają ciaśniejszy kadr także z impulsem i w RTS', () => {
+test('kamera: Atlas zachowuje limit, mniejsze klasy mają ciaśniejszy kadr (shipMinZoom)', () => {
   assert.equal(shipMinZoom('atlas'), 0.035);
   const limits = HULLS.map(shipMinZoom);
   for (let i = 1; i < limits.length; i++) assert.ok(limits[i - 1] > limits[i]);
   assert.ok(shipMinZoom('terran_frigate') > shipMinZoom('atlas') * 3.5);
-  const player = { activeHullId: 'atlas' };
-  const camera = { mode: 'ship', zoom: 0.035, targetZoom: 0.035, minZoom: 0.035, maxZoom: 3.2 };
-  const update = loadIndexFunction(readIndexHtml(), 'function updateCameraZoom(dt) {', 'updateCameraZoom', {
-    camera, ship: player, syncCameraZoomLimits, stepCameraZoom, prevCameraState: { x: 0, y: 0 }
-  });
-  camera.zoomAnchor = { active: false };
-  player.activeHullId = 'terran_frigate';
-  update(1 / 60);
-  assert.equal(camera.zoom, shipMinZoom(player));
-  for (const mode of ['ship', 'rts']) {
-    camera.mode = mode;
-    camera.targetZoom = 0.001;
-    camera.zoomImpulseLog = Math.log(0.1);
-    update(1 / 60);
-    assert.equal(camera.zoom, shipMinZoom(player));
-    assert.equal(camera.targetZoom, shipMinZoom(player));
-  }
-  player.activeHullId = 'atlas';
-  camera.zoomImpulseLog = 0;
-  camera.targetZoom = 0.035;
-  for (let i = 0; i < 120; i++) update(1 / 60);
-  assert.equal(camera.zoom, 0.035);
 });
 
 test('AI dobiera dystans do efektywnego zasięgu i odświeża pamięć po zmianie kadłuba lub modułu', () => {

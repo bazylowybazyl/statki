@@ -10,103 +10,16 @@ const readSource = (url) => readFileSync(url, 'utf8').replace(/\r\n/g, '\n');
 // puste passy). Cofnięcie którejkolwiek nie psuje obrazu — tylko klatkę —
 // więc bez testu wróciłaby niezauważona.
 
-const indexHtml = readSource(new URL('../index.html', import.meta.url));
 const core3d = readSource(new URL('../src/3d/core3d.js', import.meta.url));
 const hexShips = readSource(new URL('../src/3d/hexShips3D.js', import.meta.url));
 const shield3d = readSource(new URL('../src/3d/shield3D.js', import.meta.url));
 
-function loadCircleArcInRect() {
-  const start = indexHtml.indexOf('const _circleArcScratch');
-  const end = indexHtml.indexOf('function strokeHudDashedArc', start);
-  assert.ok(start > 0 && end > start, 'circleArcInRect musi stać w index.html przed strokeHudDashedArc');
-  const source = indexHtml.slice(start, end);
-  return new Function(`${source}\nreturn circleArcInRect;`)();
-}
-
-const TAU = Math.PI * 2;
-
-function angleInArc(a, arc) {
-  // Kąt a (dowolny) należy do łuku [start, end] z dokładnością do okresu.
-  const span = arc.end - arc.start;
-  let d = (a - arc.start) % TAU;
-  if (d < 0) d += TAU;
-  return d <= span + 1e-9;
-}
-
-test('circleArcInRect: okrąg w całości poza kadrem albo obejmujący cały kadr = nic do rysowania', () => {
-  const circleArcInRect = loadCircleArcInRect();
-  // Daleko w bok.
-  assert.equal(circleArcInRect(5000, 400, 300, 0, 0, 1920, 1080), null);
-  // Zasięg Hexlance (60k j.) przy zoomie 1: kadr leży wewnątrz koła.
-  assert.equal(circleArcInRect(960, 540, 60000, 0, 0, 1920, 1080), null);
-  // Ten sam zasięg przy zoomie 0.035 (2100 px) — nadal obejmuje cały kadr.
-  assert.equal(circleArcInRect(960, 540, 60000 * 0.035, 0, 0, 1920, 1080), null);
-});
-
-test('circleArcInRect: środek w kadrze = pełny okrąg', () => {
-  const circleArcInRect = loadCircleArcInRect();
-  const arc = circleArcInRect(960, 540, 400, 0, 0, 1920, 1080);
-  assert.ok(arc);
-  assert.equal(arc.start, 0);
-  assert.equal(arc.end, TAU);
-});
-
-test('circleArcInRect: środek poza kadrem = łuk obejmujący KAŻDY widoczny punkt obwodu', () => {
-  const circleArcInRect = loadCircleArcInRect();
-  const cases = [
-    { cx: -3000, cy: 540, r: 3500 },       // z lewej, wielki promień
-    { cx: 960, cy: 9000, r: 8700 },        // z dołu
-    { cx: 2500, cy: -700, r: 1400 },       // róg
-    { cx: -60000 + 900, cy: 300, r: 60000 } // zasięg 60k przecinający kadr w RTS
-  ];
-  for (const c of cases) {
-    const arc = circleArcInRect(c.cx, c.cy, c.r, 0, 0, 1920, 1080, { start: 0, end: 0 });
-    assert.ok(arc, `łuk powinien istnieć dla ${JSON.stringify(c)}`);
-    assert.ok(arc.end - arc.start < Math.PI, 'środek poza kadrem => łuk krótszy niż półokrąg');
-    let visible = 0;
-    for (let i = 0; i < 20000; i++) {
-      const a = (i / 20000) * TAU;
-      const x = c.cx + Math.cos(a) * c.r;
-      const y = c.cy + Math.sin(a) * c.r;
-      if (x < 0 || x > 1920 || y < 0 || y > 1080) continue;
-      visible++;
-      assert.ok(angleInArc(a, arc), `punkt pod kątem ${a.toFixed(4)} wypadł z łuku ${arc.start}..${arc.end}`);
-    }
-    assert.ok(visible > 0, 'przypadek testowy musi przecinać kadr');
-  }
-});
-
-test('HUD: okrąg zasięgu idzie przez bramkę kadru; skan X bez pętli po kontaktach do końca gry i bez shadowBlur', () => {
-  const rangeFn = indexHtml.match(/function _drawTargetingRange[\s\S]*?\n      }\n/)?.[0] || '';
-  assert.match(rangeFn, /circleArcInRect\(/);
-  assert.match(rangeFn, /if \(!arc\) return;/);
-
+test('skan X: nakładka skanu gaśnie po SCAN_TAG_LIFE s i rysuje bez shadowBlur', () => {
   // 2026-10-07: dawne okręgi z klamrami wokół każdego zeskanowanego kontaktu (rysowane co klatkę do końca
   // gry) zastąpiła nakładka skanu (src/ui/radar/scanOverlay.js) — wyniki gasną po SCAN_TAG_LIFE s.
-  assert.doesNotMatch(indexHtml, /if \(!radarUiActive && scannerState\.active && scannerContacts\.length\) \{/);
-  assert.match(indexHtml, /scanOverlay\.draw\(ctx, scanOverlayView\)/);
   const overlay = readSource(new URL('../src/ui/radar/scanOverlay.js', import.meta.url));
   assert.match(overlay, /export const SCAN_TAG_LIFE = \d+/);
   assert.doesNotMatch(overlay, /shadowBlur/);
-});
-
-test('kropki hardpointów NPC są tylko za DevFlags.showNpcHardpoints (domyślnie off)', () => {
-  assert.match(indexHtml, /showNpcHardpoints: false/);
-  assert.match(indexHtml, /if \(DevFlags\.showNpcHardpoints\) drawNpcHardpointOverlay\(ctx, npc, s\);/);
-});
-
-// Zadanie 17: trafienie = receptura rodziny z dema bronie-webgpu (WeaponFx.impact) zamiast
-// fabryk overlaya (trigger*3D) i iskier SparkSystem3D.burst — bramki kadru/rozmiaru i
-// cooldownu komórki zostają przed recepturą.
-test('trafienia pocisków: receptura WeaponFx dopiero po bramce kadru/rozmiaru i cooldownu', () => {
-  const fn = indexHtml.match(/function spawnBulletImpactEffect\(b, x, y, scale = 1\.0, hit = null\) \{[\s\S]*?\n    }\n/)?.[0] || '';
-  assert.ok(fn.length > 0);
-  const gate = fn.indexOf('impactFxScreenPx(x, y, fxSize) >= IMPACT_FX_MIN_PX');
-  assert.ok(gate > 0, 'brak bramki rozmiaru/kadru przed efektem trafienia');
-  const cooldown = fn.indexOf('impactFxCooldownReady(');
-  assert.ok(cooldown > gate, 'cooldown komórki za bramką kadru');
-  assert.ok(fn.indexOf('RenderCommands.writer.impact(') > cooldown, 'receptura trafienia (rekord IMPACT, RW-21) musi stać za bramkami');
-  assert.doesNotMatch(fn, /trigger\w+3D\(|spark3D\.burst\(/, 'stare efekty trafień (overlay, iskry) wróciły');
 });
 
 // Port WebGPU: renderer.shadowMap ma tylko enabled / type — mapa cienia odświeża się
@@ -260,9 +173,6 @@ test('hexShips3D: pudło rysowania oddzielone od pudła rozgrzania', () => {
   assert.match(hexShips, /isEntityInCull, isEntityInDrawBox, DRAW_BOX_MARGIN_PX/);
   assert.match(hexShips, /isEntityInDrawBox\(entity, cullInfo, cameraZoom\)/);
   assert.match(hexShips, /for \(const entity of drawHex\) \{/);
-  // Pudło liczy fillHexCullInfo (RW-10 — ten sam wzór dostaje migawka renderu): kadr osobno od pudła rozgrzania.
-  assert.match(indexHtml, /out\.drawHalfW = viewHalfW;/);
-  assert.match(indexHtml, /fillHexCullInfo\(cam, _hexCullInfo, _hexCullBox3D\);/);
 });
 
 // Port WebGPU (zadanie 04): tablice lamp i stref dysz nie są już uniformami per
@@ -296,13 +206,6 @@ test('shield3D: tarcza mniejsza niż 9 px na ekranie nie dostaje slotu puli (pł
   assert.match(shield3d, /p\.tileMesh\.visible = anyAlive;/);
 });
 
-// 2026-10-19: stary panel skanera (scannerOverviewUI) i radar celowania (radarTargetingUI) usunięte —
-// kokpit ma własną listę skanu i kartę celu; w pętli nie zostało nic, co by je karmiło.
-test('stary panel skanera i radar celowania: usunięte razem z klejem w pętli', () => {
-  assert.doesNotMatch(indexHtml, /scannerOverviewUI|radarTargetingUI|legacyScannerPanelVisible|radarUiEnabled|radarUiActive/);
-  assert.doesNotMatch(indexHtml, /scannerPassiveContacts|getRadarTargetScanData|handleRadarAction/);
-});
-
 // ── Druga tura audytu (2026-09-23): przycięcia i stałe koszty w spoczynku ──
 
 const readSrc = (path) => readSource(new URL(`../${path}`, import.meta.url));
@@ -325,11 +228,9 @@ test('wybuchy bez PointLight (światło zmieniało klucz programu) — światło
   assert.match(readSrc('src/3d/rockets/effects.js'), /grid\.addWorld\(/);
 });
 
-test('martwe: bez regl z unpkg, warp „Nurt” bez własnego kontekstu i bez próbkowania gotowej klatki (Core3D)', () => {
-  assert.doesNotMatch(indexHtml, /unpkg\.com\/regl/);
+test('martwe: warp „Nurt” bez własnego kontekstu i bez próbkowania gotowej klatki (Core3D)', () => {
   // Zadanie 22: stara soczewka (warpLensPass / warpLens3D / warpWorldLens / warpFx3D) usunięta
   // razem z no-opami API Core3D; nowy warp to moduły src/3d/warp/ na scenie i kroku efektów Core3D.
-  assert.doesNotMatch(indexHtml, /import[^;]*warpLensPass|updateWarpLens3D\(/);
   assert.doesNotMatch(core3d, /import[^;]*warpLens3D|setWarpLensWorld\(|pushWarpSpaceWorld\(|setWarpViewWorld\(/);
   assert.doesNotMatch(core3d, /warpLensTarget|warpStarTarget|_prepareWarpLens|createWarpLensShader/);
   const nurt = readSrc('src/3d/warp/warpNurt.js');
@@ -393,22 +294,7 @@ test('wybuchy w spoczynku: puste siatki niewidoczne, gaz bez domen bez compute, 
   assert.equal(existsSync(new URL('../src/effects3d/particlePool.js', import.meta.url)), false);
 });
 
-test('CIC: bez renderu świata 3D pod planszą', () => {
-  // podgląd mapy gwiezdnej z układu (tryb off) też kryje świat — ta sama gałąź (zoneMapCoversWorld, reguła `strefa-w-grze`)
-  assert.match(indexHtml, /const skipWorld3D = \(CICDisplay\.active && !!ship\)(?: \|\| zoneMapCoversWorld\(\))?;/);
-  // tryb worker (RW-40a): obraz 3D z workera — ta sama gałąź bez kopii klatki
-  assert.match(indexHtml, /if \(skipWorld3D(?: \|\| RW_WORKER)?\) \{(?:\s*\/\/[^\n]*)?\s*ctx\.clearRect\(0, 0, W, H\);\s*Core3D\.beginHeatHazeFrame\(\);\s*\} else if \(drawHexShips3D\)/);
-});
-
-test('spawn floty: budżet initHexBody na klatkę + rozgrzanie tekstury i lakieru typu kadłuba', () => {
-  // Reset raz na klatkę — w budowie kadłubów NPC (loop(), przed krokami fizyki), nie w passie rysunku.
-  assert.match(indexHtml, /function buildPendingNpcHulls\(\) \{\s*beginHullInitBudgetFrame\(\);/);
-  assert.equal(indexHtml.match(/beginHullInitBudgetFrame\(\);/g)?.length, 1);
-  assert.equal(indexHtml.match(/buildPendingNpcHulls\(\);/g)?.length, 1);
-  assert.match(indexHtml, /\|\| !hullInitBudgetAllows\(\)\) return false;/);
-  // Tekstura skóry kadłuba na belkach = pełny sprite (visualImage), rozgrzany przy budowie kadłuba.
-  assert.match(indexHtml, /HullBodies\.createHull\(npc, \(hexInit\?\.image \|\| sprite\.image\), \{ visualImage: sprite\.image, hullProfileId: getNpcHullRenderProfileId\(npc\) \}\);/);
-  assert.match(indexHtml, /if \(npc\.beamHull\) \{\s*prewarmHexShipVisual\(sprite\.image\);/);
+test('hexShips3D: rozgrzanie tekstury typu kadłuba (prewarmHexShipVisual)', () => {
   assert.match(hexShips, /export function prewarmHexShipVisual\(image\)/);
 });
 

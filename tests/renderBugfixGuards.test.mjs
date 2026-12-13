@@ -3,48 +3,11 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 // Strażnicy poprawek błędów z audytu rysowania (2026-09-23): regexy w stylu repo
-// (index.html i moduły z WebGL nie wczytają się w node). Testy degradacji heks-asteroid
+// (moduły z WebGL nie wczytają się w node). Testy degradacji heks-asteroid
 // odeszły ze starym polem (zadanie 21 portu WebGPU).
 
 // CRLF → LF: regexy niżej liczą na `\n`, a checkout z core.autocrlf daje CRLF.
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
-const indexHtml = read('index.html');
-
-test('kadłub NPC na belkach: budowa w loop() przed fizyką, nie w rysunku; porażka = ponowna próba za 2 s', () => {
-  const fn = indexHtml.match(/function buildNpcBeamHull\(npc\) \{[\s\S]*?\n    }\n/)?.[0] || '';
-  assert.ok(fn.length > 0);
-  assert.match(fn, /HullBodies\.createHull\(npc, [^;]*\);\s*_hullInitSpentMs \+= performance\.now\(\) - nowMs;\s*if \(npc\.beamHull\) \{[\s\S]*?return true;\s*\}/);
-  assert.match(fn, /npc\.__hullInitRetryAtMs = nowMs \+ 2000;/);
-  assert.match(fn, /npc\.__hullInitRetryAtMs > nowMs/);
-  // rysunek nakładek nie buduje kadłuba (czyszczenie po 2D, 2026-12-03)
-  const draw = indexHtml.match(/function drawNPCPretty\(ctx, npc, s\) \{[\s\S]*?\n    }\n/)?.[0] || '';
-  assert.ok(draw.length > 0);
-  assert.doesNotMatch(draw, /HullBodies\.createHull/);
-  // raz na klatkę w loop(), przed gałęzią pauzy i krokami fizyki
-  const loop = indexHtml.match(/function loop\(now\) \{[\s\S]*?if \(PAUSED \|\| StoryGame\.worldFrozen\) \{/)?.[0] || '';
-  assert.match(loop, /buildPendingNpcHulls\(\);/);
-});
-
-test('pauza: rakiety nie są aktualizowane (lot, trafienia, obrażenia)', () => {
-  // koniec gałęzi pauzy: następna klatka przez nextLoopFrame (limit klatek, 2026-10-29) albo dawne rAF
-  const paused = indexHtml.match(/if \(PAUSED(?: \|\| StoryGame\.worldFrozen)?\) \{[\s\S]*?(?:requestAnimationFrame\(loop\)|nextLoopFrame\(\));[^\n]*\s*return;\s*\}/)?.[0] || '';
-  assert.ok(paused.length > 0);
-  assert.doesNotMatch(paused, /rocketSystem3D\.update\(/);
-});
-
-test('paski HP/tarczy tylko przy uszkodzeniu (koniec tautologii)', () => {
-  assert.match(indexHtml, /const showShield = shieldMax > 0 && shieldVal < shieldMax - 0\.5;/);
-});
-
-test('kolizje statek-olbrzym pasa w physicsStep z prawdziwym dt, nie w render()', () => {
-  const render = indexHtml.match(/function render\(alpha, frameDt\) \{[\s\S]*?\n    }\n/)?.[0] || '';
-  assert.ok(render.length > 0);
-  assert.doesNotMatch(render, /collideShip\(/);
-  assert.match(indexHtml, /stepShipAsteroidCollisions\(dt\);/);
-  // Zadanie 21: stare pole (sprite'y + heksy) usunięte — kolizje tylko z olbrzymami pasa (SDF).
-  assert.match(indexHtml, /belt\.collideShip\(ship\)/);
-  assert.doesNotMatch(indexHtml, /asteroidField|OLD_ASTEROIDS_ENABLED|asteroidyStare/);
-});
 
 // Fala z refrakcją (dawne window.trigger3DShockwave) była od 2026-09-24 tylko dla rakiet
 // supernova; od zadania 19 (port WebGPU) nie ma jej wcale — Yamato, wybuchy reaktorów
@@ -74,29 +37,7 @@ test('fala i haze wybuchów w świecie gry (zniekształcenia Core3D); rakiety i 
   for (const f of ['recipes.js', 'weaponFx.js', 'gpuFx.js']) {
     assert.doesNotMatch(code(`src/3d/weapons/${f}`), /trigger3DShockwave|sw3d\(/, `${f}: broń bez fali overlaya`);
   }
-  assert.match(indexHtml, /Destruction3D\.init\(\{[\s\S]{0,400}?shockwaveManager: null,/, 'rozpad stacji bez fali');
   assert.doesNotMatch(code('src/3d/core3d.js'), /Shockwave3DManager|trigger3DShockwave|refractionTarget/, 'Core3D bez fali z refrakcją');
-});
-
-test('dysza SIDE świeci w bloomie tylko przy manewrze (audyt 2026-09-26)', () => {
-  // Barwa płomienia = rdzeń ENGINE_HDR (biały) / brzeg z kelwinów (kanał ≤ 1)
-  // × bloomGain gracza (domyślnie 1,1) × ENGINE_HDR, całość × (1 + 1,5 · ciąg).
-  // Przy 2,4 każda z 8 dysz bocznych Atlasa świeciła w spoczynku jak lampa,
-  // a odpalona zalewała burtę białą plamą.
-  const threshold = Number(read('src/3d/bloomConfig.js').match(/threshold: ([0-9.]+),/)?.[1]);
-  const hdr = Number(read('src/3d/engineExhaustBatch.js').match(/const ENGINE_HDR = ([0-9.]+);/)?.[1]);
-  const defaultBloomGain = Number(indexHtml.match(/vfx: \{ colorTempK: \d+, bloomGain: ([0-9.]+),/)?.[1]);
-  assert.ok(threshold > 0 && hdr > 0 && defaultBloomGain > 0);
-  // Filtr bloomu patrzy na luminancję: brzeg z kelwinów (domyślnie 8000 K + 4000 K · ciąg)
-  // ma ją ≤ 0,90 kanału maksymalnego, rdzeń jest biały.
-  const EDGE_LUM = 0.9;
-  const lum = (mult) => Math.max(hdr, hdr * Math.max(1, defaultBloomGain) * EDGE_LUM) * mult;
-  assert.ok(lum(1) < threshold, `pilot SIDE w spoczynku (${lum(1).toFixed(2)}) ponad progiem ${threshold}`);
-  // Lot bez manewru: moveGlow ≤ 0,48 → ciąg dyszy bocznej ≤ 0,48 · 0,55.
-  const cruise = lum(1 + 1.5 * 0.48 * 0.55);
-  assert.ok(cruise < threshold, `dysza SIDE w samym locie (${cruise.toFixed(2)}) ponad progiem ${threshold}`);
-  // Pełny manewr ma wyraźnie błysnąć.
-  assert.ok(hdr * 2.5 > threshold * 1.5, `odpalona dysza SIDE (${hdr * 2.5}) ledwo nad progiem`);
 });
 
 // Dawny bloom overlaya dostawał od efektów modyfikatory (Supernowa podbijała, Yamato przygaszało)

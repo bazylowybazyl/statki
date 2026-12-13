@@ -13,7 +13,6 @@ const { createRenderIds } = await import('../src/render/renderIds.js');
 const { createShieldBreachReader, shieldProfileOf } = await import('../src/game/shieldBreach.js');
 const L = await import('../src/3d/shield/shieldLattice.js');
 const { getShieldHullAngle, sampleShieldProfileRadius } = await import('../shieldSystem.js');
-const { readIndexHtml } = await import('./helpers/indexSource.mjs');
 const { readFileSync } = await import('node:fs');
 
 function plate(w, h) {
@@ -158,19 +157,9 @@ test('właściciel slotu puli: inny slot puli, inna generacja encji, rekord bez 
   HullBodies.release(a); HullBodies.release(b);
 });
 
-test('wpięcie: render pisze RET, gra odświeża przed fizyką i testuje punkt sama', () => {
+test('wpięcie: render (shield3D) pisze rekordy przebić w RET', () => {
   const shield = readFileSync(new URL('../src/3d/shield3D.js', import.meta.url), 'utf8');
   assert.match(shield, /export function setShieldReturnChannel\(views, keyOf\)/);
   assert.match(shield, /if \(retViews\) \{ writeBreachRecord\(s, rec, breachCpu, s \* wordsPerSlot\); continue; \}/);
   assert.match(shield, /if \(retViews\) retWriteBreach\(retViews, s, -1, 0, 0, breachEpoch, null\);/);
-  const src = readIndexHtml();
-  assert.match(src, /const isShieldBreachedAt = ShieldBreach\.isShieldBreachedAt;/);
-  assert.doesNotMatch(src, /import \{[^}]*isShieldBreachedAt[^}]*\} from "\.\/src\/3d\/shield3D\.js"/);
-  assert.match(src, /setShieldReturnChannel\(RenderReturn, /);
-  const refresh = src.indexOf('ShieldBreach.refresh();');
-  assert.ok(refresh > 0 && refresh < src.indexOf('while (acc >= PHYS_DT && steps < 10)'), 'odświeżenie przed krokami fizyki');
-  const marks = src.indexOf('RenderSlots.entities.slotOf(renderEntities[i]);');
-  assert.ok(marks > 0 && marks < src.indexOf('updateShields3D(PAUSED ? 0 : frameDt, renderSeen'), 'sloty encji przed tarczami');
-  assert.ok(marks < src.indexOf('RenderCommands.endFrame();'), 'znakowanie przed końcem klatki przestrzeni slotów');
-  assert.match(src, /import \{ RenderSlots, beginRenderSlotsFrame, endRenderSlotsFrame \} from \"\.\/src\/render\/renderSlots\.js\";/);
 });

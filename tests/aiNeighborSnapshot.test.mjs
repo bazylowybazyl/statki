@@ -1,14 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readIndexHtml, sliceFunction } from './helpers/indexSource.mjs';
 import {
-  createReferenceAvoidance, createReferenceGrid, createReferenceObstacleCap, createReferenceSeparation
+  createReferenceAvoidance, createReferenceGrid, createReferenceObstacleCap
 } from './helpers/aiNeighborReference.mjs';
 
 // Migawka sąsiadów AI (src/ai/aiSpatialGrid.js, 2026-10-07): siatka trzyma byty w tablicach
-// typowanych, a unik CPA (aiNeighborKernels.js) i separacja (index.html) liczą na nich. Wynik
+// typowanych, a unik CPA (aiNeighborKernels.js) liczy na nich. Wynik
 // MUSI być bit w bit ten sam co w dawnym kodzie dla tych samych danych — wzorce (siatka na Map,
-// computeTrafficAvoidance, applySeparationForces) to dosłowne kopie sprzed zmiany
+// computeTrafficAvoidance) to dosłowne kopie sprzed zmiany
 // (tests/helpers/aiNeighborReference.mjs). Losowe sceny: stłoczone i rozproszone floty, szybkie
 // byty (ścieżka „cała lista”), martwi, myśliwce, tarcze, styki kadłubów, aliasy (ten sam byt
 // dwa razy w siatce), pozycje NaN.
@@ -20,22 +19,6 @@ const { trafficAvoidanceObjects } = await import('../src/ai/aiNeighborKernels.js
 const { isEnemyUnit } = await import('../src/ai/aiUtils.js');
 const { computeTrafficAvoidance, capitalObstacleSpeedCap } = await import('../src/ai/capitalAI.js');
 
-// Nowa separacja: wycięta z index.html razem z pomocnikami, jak w scripts/szyk-floty.mjs.
-const html = readIndexHtml();
-const uid0 = html.indexOf('let __sepUidCounter = 0;');
-const NEW_SEPARATION_SOURCE = [
-  sliceFunction(html, 'function isNpcCombatActive(npc) {'),
-  sliceFunction(html, 'function clampVecLen(x, y, maxLen) {'),
-  html.slice(uid0, html.indexOf('function sepPriority(u) {', uid0)),
-  sliceFunction(html, 'function sepPriority(u) {'),
-  sliceFunction(html, 'function sepYieldFactor(npc, other) {'),
-  sliceFunction(html, 'function shieldPairStandoff(a, b) {'),
-  sliceFunction(html, 'function applySeparationForces(npc, ax, ay) {')
-].join('\n');
-function createNewSeparation(scope) {
-  return new Function('__scope', `with (__scope) {\n${NEW_SEPARATION_SOURCE}\nreturn { applySeparationForces, sepUid };\n}`)(scope);
-}
-
 function rngOf(seed) {
   let s = seed >>> 0;
   return () => {
@@ -45,7 +28,7 @@ function rngOf(seed) {
 }
 
 // Scena jako zwykłe dane — z niej powstają niezależne zestawy obiektów (każda implementacja
-// dostaje własny: __sepUid i bufory separacji są polami bytów).
+// dostaje własny: bufory przeszkód są polami bytów).
 function makeScene(seed) {
   const rnd = rngOf(seed);
   const pick = (list) => list[Math.floor(rnd() * list.length)];
@@ -133,11 +116,6 @@ function instantiate(scene) {
   return { byId, player, list, hullBodies };
 }
 
-const shieldScope = {
-  getEntityShieldBlockingProgress: (e) => (e.__testShield ? e.__testShield.progress : 0),
-  getEntityShieldBaseRadius: (e) => (e.__testShield ? e.__testShield.base : 0)
-};
-
 function sameBits(a, b) {
   return Object.is(a, b);
 }
@@ -162,20 +140,19 @@ function obstacleQuery(scene, e) {
 }
 
 // Pomiar jednej implementacji na jej własnym zestawie obiektów.
-function measure(scene, w, avoid, sep, obstacle) {
+function measure(scene, w, avoid, obstacle) {
   const out = [];
   for (const e of w.byId) {
     const a = avoid(e, { ax: 0, ay: 0 });
-    const s = sep.applySeparationForces(e, 0, 0);
     const q = obstacleQuery(scene, e);
     const capFresh = obstacle(e, q.d1x, q.d1y, q.d2x, q.d2y, q.spec, true);
     const cap = obstacle(e, q.d1x, q.d1y, q.d2x, q.d2y, q.spec, false);
-    out.push({ avoid: { ax: a.ax, ay: a.ay }, sep: { ax: s.ax, ay: s.ay }, capFresh, cap, blk: { ...e.__obsBlk } });
+    out.push({ avoid: { ax: a.ax, ay: a.ay }, capFresh, cap, blk: { ...e.__obsBlk } });
   }
-  return { out, uids: w.byId.map((e) => e.__sepUid) };
+  return { out };
 }
 
-// Dawne liczenie: siatka na Map, unik, separacja i przeszkody dosłownie sprzed zmiany.
+// Dawne liczenie: siatka na Map, unik i przeszkody dosłownie sprzed zmiany.
 function runReference(scene, aiTick) {
   const w = instantiate(scene);
   const win = { ship: w.player, __frameId: 4242 };
@@ -184,11 +161,8 @@ function runReference(scene, aiTick) {
   win.queryAIGrid = grid.queryAIGrid;
   win.isEnemyUnit = isEnemyUnit;
   const avoid = createReferenceAvoidance(win);
-  const sep = createReferenceSeparation({
-    window: win, npcs: w.list, HullBodies: w.hullBodies, aiDecisionTickId: aiTick, performance, ...shieldScope
-  });
   globalThis.window.ship = w.player;
-  return measure(scene, w, avoid, sep, createReferenceObstacleCap(win));
+  return measure(scene, w, avoid, createReferenceObstacleCap(win));
 }
 
 // Nowe liczenie na migawce prawdziwej siatki (window.queryAIGrid z aiSnapshot).
@@ -197,11 +171,7 @@ function runSnapshot(scene, aiTick) {
   globalThis.window.ship = w.player;
   Grid.rebuildAIGrid(w.list, true);
   globalThis.window.queryAIGrid = Grid.queryAIGrid;
-  const win = { ship: w.player, queryAIGrid: Grid.queryAIGrid, isEnemyUnit };
-  const sep = createNewSeparation({
-    window: win, npcs: w.list, HullBodies: w.hullBodies, aiDecisionTickId: aiTick, performance, ...shieldScope
-  });
-  return measure(scene, w, computeTrafficAvoidance, sep, capitalObstacleSpeedCap);
+  return measure(scene, w, computeTrafficAvoidance, capitalObstacleSpeedCap);
 }
 
 // Nowy kod na atrapie siatki (bez aiSnapshot) — droga po obiektach.
@@ -213,12 +183,8 @@ function runObjects(scene, aiTick) {
   const stub = (x, y, r) => grid.queryAIGrid(x, y, r);
   globalThis.window.ship = w.player;
   globalThis.window.queryAIGrid = stub;
-  const win = { ship: w.player, queryAIGrid: stub, isEnemyUnit };
-  const sep = createNewSeparation({
-    window: win, npcs: w.list, HullBodies: w.hullBodies, aiDecisionTickId: aiTick, performance, ...shieldScope
-  });
   try {
-    return measure(scene, w, computeTrafficAvoidance, sep, capitalObstacleSpeedCap);
+    return measure(scene, w, computeTrafficAvoidance, capitalObstacleSpeedCap);
   } finally {
     globalThis.window.queryAIGrid = Grid.queryAIGrid;
   }
@@ -228,26 +194,21 @@ const BLK_KEYS = ['on', 'x', 'y', 'vx', 'vy', 'c', 'along'];
 
 function compareRuns(ref, got, label) {
   let nonzeroAvoid = 0;
-  let nonzeroSep = 0;
   let cappedObstacles = 0;
   for (let i = 0; i < ref.out.length; i++) {
     const r = ref.out[i];
     const g = got.out[i];
     assertSameVec(g.avoid, r.avoid, `${label}: unik bytu ${i}`);
-    assertSameVec(g.sep, r.sep, `${label}: separacja bytu ${i}`);
     assert.ok(sameBits(g.capFresh, r.capFresh) && sameBits(g.cap, r.cap), `${label}: przeszkody bytu ${i}: ${g.cap} zamiast ${r.cap}`);
     for (const k of BLK_KEYS) assert.ok(sameBits(g.blk[k], r.blk[k]), `${label}: przeszkoda na kursie bytu ${i}, pole ${k}`);
     if (r.avoid.ax || r.avoid.ay) nonzeroAvoid++;
-    if (r.sep.ax || r.sep.ay) nonzeroSep++;
     if (Number.isFinite(r.cap)) cappedObstacles++;
   }
-  assert.deepEqual(got.uids, ref.uids, `${label}: kolejność nadawania __sepUid`);
-  return { nonzeroAvoid, nonzeroSep, cappedObstacles };
+  return { nonzeroAvoid, cappedObstacles };
 }
 
-test('unik CPA, separacja i przeszkody na migawce dają bit w bit to samo co dawny kod (losowe sceny)', () => {
+test('unik CPA i przeszkody na migawce dają bit w bit to samo co dawny kod (losowe sceny)', () => {
   let avoidHits = 0;
-  let sepHits = 0;
   let obstacleHits = 0;
   for (let seed = 1; seed <= 60; seed++) {
     const scene = makeScene(seed * 7919);
@@ -256,32 +217,12 @@ test('unik CPA, separacja i przeszkody na migawce dają bit w bit to samo co daw
     const snap = runSnapshot(scene, tick);
     const hits = compareRuns(ref, snap, `ziarno ${seed} (migawka)`);
     avoidHits += hits.nonzeroAvoid;
-    sepHits += hits.nonzeroSep;
     obstacleHits += hits.cappedObstacles;
     compareRuns(ref, runObjects(scene, tick), `ziarno ${seed} (obiekty)`);
   }
   // Scena musi coś liczyć — inaczej porównanie zer niczego nie dowodzi.
   assert.ok(avoidHits > 200, `za mało niezerowych uników: ${avoidHits}`);
-  assert.ok(sepHits > 500, `za mało niezerowych separacji: ${sepHits}`);
   assert.ok(obstacleHits > 300, `za mało przeszkód na kursie: ${obstacleHits}`);
-});
-
-test('separacja bez siatki (lista npcs) — nowa droga po obiektach jak dawna', () => {
-  for (let seed = 1; seed <= 15; seed++) {
-    const scene = makeScene(seed * 104729);
-    const tick = 5000 + seed;
-    const run = (factory) => {
-      const w = instantiate(scene);
-      globalThis.window.ship = w.player;
-      const sep = factory({
-        window: { ship: w.player, isEnemyUnit }, npcs: w.list, HullBodies: w.hullBodies,
-        aiDecisionTickId: tick, performance, ...shieldScope
-      });
-      const out = w.byId.map((e) => ({ avoid: { ax: 0, ay: 0 }, sep: { ...sep.applySeparationForces(e, 0, 0) }, capFresh: 0, cap: 0, blk: {} }));
-      return { out, uids: w.byId.map((e) => e.__sepUid) };
-    };
-    compareRuns(run(createReferenceSeparation), run(createNewSeparation), `ziarno ${seed} (bez siatki)`);
-  }
 });
 
 test('queryAIGrid zwraca te same byty w tej samej kolejności co dawna siatka', () => {
@@ -356,19 +297,6 @@ test('kinematyka migawki odświeża się raz na krok (SimClock / __frameId), cz�
     const got = computeTrafficAvoidance(e, { ax: 0, ay: 0 });
     assertSameVec(got, expected, `unik bytu ${e.id} po ruchu`);
   }
-  // Separacja: obie strony na tych samych obiektach — osobne ticki AI, żeby nie trafić w bufor.
-  const refSep = createReferenceSeparation({
-    window: refWin, npcs: w.list, HullBodies: w.hullBodies, aiDecisionTickId: tick, performance, ...shieldScope
-  });
-  const newSep = createNewSeparation({
-    window: { ship: w.player, queryAIGrid: Grid.queryAIGrid, isEnemyUnit }, npcs: w.list, HullBodies: w.hullBodies,
-    aiDecisionTickId: tick + 1, performance, ...shieldScope
-  });
-  for (const e of w.byId) {
-    const expected = { ...refSep.applySeparationForces(e, 0, 0) };
-    const got = newSep.applySeparationForces(e, 0, 0);
-    assertSameVec(got, expected, `separacja bytu ${e.id} po ruchu`);
-  }
 });
 
 test('ten sam byt wpisany dwa razy liczy się raz (gracz na liście NPC, powtórzony NPC)', () => {
@@ -396,43 +324,4 @@ test('ten sam byt wpisany dwa razy liczy się raz (gracz na liście NPC, powtór
   const expected = trafficAvoidanceObjects(a, player, [a, player, b], 3, { ax: 0, ay: 0 });
   assertSameVec(got, expected, 'unik z aliasami');
   assert.ok(got.ax < 0 || got.ay !== 0, 'czołowe zbliżenie musi dać unik');
-});
-
-test('odstęp tarczy z taktu AI: zmiana tarczy w środku taktu działa od następnej przebudowy siatki', () => {
-  // Dwa sojusznicze okręty 700 j. od siebie: kadłuby (2 × 150) się nie stykają, tarcze (2 × 400) tak.
-  const make = () => {
-    const a = { id: 0, x: 0, y: 0, vx: 0, vy: 0, radius: 150, mass: 20000, friendly: true, isCapitalShip: true,
-      __testShield: { base: 400, progress: 1 } };
-    const b = { id: 1, x: 700, y: 0, vx: 0, vy: 0, radius: 150, mass: 20000, friendly: true, isCapitalShip: true,
-      __testShield: { base: 400, progress: 1 } };
-    return { a, b, list: [a, b] };
-  };
-  const hullBodies = { hasContact: () => false };
-  const sepOf = (w, tick, factory, queryAIGrid) => factory({
-    window: { ship: null, queryAIGrid, isEnemyUnit }, npcs: w.list, HullBodies: hullBodies,
-    aiDecisionTickId: tick, performance, ...shieldScope
-  }).applySeparationForces(w.a, 0, 0);
-
-  globalThis.window.ship = null;
-  const w = make();
-  Grid.rebuildAIGrid(w.list, false);
-  const withShields = { ...sepOf(w, 1, createNewSeparation, Grid.queryAIGrid) };
-  assert.ok(withShields.ax < 0, 'tarcze nachodzą — separacja odpycha a od b');
-
-  // Tarcza b gaśnie w środku taktu; nowy krok fizyki (pozycje odświeżone), ta sama siatka.
-  w.b.__testShield.progress = 0;
-  globalThis.window.__frameId++;
-  const sameCycle = sepOf(w, 2, createNewSeparation, Grid.queryAIGrid);
-  assertSameVec(sameCycle, withShields, 'w tym samym takcie odstęp tarczy z przebudowy');
-
-  // Następny takt: przebudowa siatki bierze nową tarczę — wynik jak w dawnym kodzie na żywo.
-  Grid.rebuildAIGrid(w.list, false);
-  const nextCycle = { ...sepOf(w, 3, createNewSeparation, Grid.queryAIGrid) };
-  const ref = make();
-  ref.b.__testShield.progress = 0;
-  const refGrid = createReferenceGrid({ ship: null });
-  refGrid.rebuildAIGrid(ref.list, false);
-  const expected = sepOf(ref, 3, createReferenceSeparation, refGrid.queryAIGrid);
-  assertSameVec(nextCycle, expected, 'po przebudowie odstęp tarczy z bieżącego stanu');
-  assert.ok(Math.abs(nextCycle.ax) < Math.abs(withShields.ax), 'bez tarczy b odpychanie słabsze');
 });

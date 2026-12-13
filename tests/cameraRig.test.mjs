@@ -21,12 +21,8 @@ import {
   CAMERA_WARP_PULSES,
   normalizeCameraWarpKickMode
 } from '../src/game/cameraRig.js';
-import { warpRulonEnabled } from '../src/game/warpDrive.js';
 import { stepCameraZoom, cameraZoomBase, cameraZoomFloor, syncCameraZoomLimits } from '../src/game/cameraZoom.js';
 import { warpArrivalDepthK, warpArrivalZoom, warpViewEdgePx, WARP_ARRIVAL_FRAME } from '../src/render/warpArrivalFrame.js';
-import { createCameraDirector, resetCameraDirector } from '../src/game/cameraDirector.js';
-import { warpPlayerArriving } from '../src/render/warpLensPhase.js';
-import { readIndexHtml, sliceFunction, loadIndexFunction } from './helpers/indexSource.mjs';
 
 const W = 1920;
 const H = 1080;
@@ -519,208 +515,6 @@ test('kop warpa — jeden warp (sprzątanie S1): w ładowaniu i locie zwykłe wy
   assert.doesNotMatch(readFileSync(new URL('../src/game/cameraRig.js', import.meta.url), 'utf8'), /warpRulonBend|rulonOn/);
 });
 
-// --- index.html ---
-
-const html = readIndexHtml();
-
-test('kop warpa w grze: zdarzenia z automatu (skok, wyjście), krok przed zoomem w czasie gry, człon zoomu, drżenie, opcja', () => {
-  // Rozgrywka tylko zgłasza zdarzenie — jak sygnały walki (noteCameraRigCombat).
-  const engage = sliceFunction(html, 'function engageWarp(dirToMouse) {');
-  assert.match(engage, /warp\.state = 'active';[\s\S]*noteCameraRigWarp\(cameraRig, 'kick'\);/);
-  // Wyjście = rampa przylotu (warpDrive.js): impuls zoomu przy wyjściu bez rampy (hamowanie
-  // grawitacyjne) i na początku hamowania rampy (physicsStep).
-  const exit = sliceFunction(html, 'function exitWarp(opts) {');
-  assert.match(exit, /createWarpExitRamp\(/);
-  assert.match(exit, /if \(abrupt\) \{[\s\S]*?noteCameraRigWarp\(cameraRig, 'exit'\);/);
-  assert.match(html, /if \(!wasBrake && r\.age >= r\.tBrake\) \{[\s\S]*?noteCameraRigWarp\(cameraRig, 'exit'\);/);
-  // Raz na klatkę renderu, przed zoomem; w pauzie czas gry 0 (oś stoi).
-  const loop = sliceFunction(html, 'function loop(now) {');
-  assert.match(loop, /if \(PAUSED(?: \|\| StoryGame\.worldFrozen)?\) \{[\s\S]*?updateCameraWarpKick\(0\);\s*updateCameraZoom\(frame\);/);
-  assert.match(loop, /updateCameraWarpKick\(frame\);\s*updateCameraZoom\(frame\);[\s\S]*?render\(alpha, frame\);/);
-  const kick = sliceFunction(html, 'function updateCameraWarpKick(gameDt) {');
-  assert.match(kick, /stepCameraRigWarp\(cameraRig, w, cameraRigTune\);/);
-  // drugi człon log(zoom): oddalenie reżysera kadru (cameraDirector.js), zerowane poza kamerą statku i w przejściu
-  assert.match(kick, /camera\.zoomImpulseLog = cameraRig\.warpZoomLog \+ cameraDirector\.zoomLog;/);
-  assert.match(kick, /if \(camera\.mode !== 'ship' \|\| w\.suspend\) resetCameraDirector\(cameraDirector\);/);
-  assert.match(kick, /normalizeCameraWarpKickMode\(OPTIONS\.cameraWarpKick\) === 'on'\s*&& camera\.mode === 'ship'/);
-  // Nie pisze zoomu ani celu gracza wprost (zoom goni sprężyna, cel ustawia gracz).
-  assert.doesNotMatch(kick, /camera\.zoom =|targetZoom =/);
-  // Drżenie ładowania pod sufitem wstrząsu; RTS bierze zoom gracza bez kopu.
-  const render = sliceFunction(html, 'function render(alpha, frameDt) {');
-  assert.match(render, /cameraShakeAmplitudePx\(addShakeMag, weaponShakeMag, cameraRigTune, cameraRig\.warpShakePx\)/);
-  // (kadr bitwy reżysera przechodzi przy tym na zoom gracza — foldCameraDirectorZoom)
-  assert.match(html, /enterRtsMode\(\) \{[\s\S]{0,500}?const base = cameraZoomBase\(this\);\s*const dirLog = foldCameraDirectorZoom\(cameraDirector\);[\s\S]{0,300}?this\.targetZoom = kept;/);
-  // Opcja w menu (Sterowanie) i zapis.
-  assert.match(html, /data-camera-warp-kick="on"/);
-  assert.match(html, /data-camera-warp-kick="off"/);
-  assert.match(html, /localStorage\.setItem\('sc_camera_warp_kick', mode\)/);
-  assert.match(html, /cameraWarpKick: 'on'/);
-});
-
-test('kop warpa w grze: updateCameraWarpKick czyta automat, kurs i opcję; poza kamerą statku zdarzenia przepadają', () => {
-  const rig = createCameraRig();
-  const scope = {
-    _cameraWarpInput: { dt: 0, state: 'idle', charge: 0, dirX: 1, dirY: 0, enabled: true },
-    warp: { state: 'charging', charge: 0.4, chargeTime: 0.8, dir: { x: 0, y: -1 } },
-    ship: { angle: 1.2, destroyed: false, pos: { x: 0, y: 0 }, w: 1800, h: 600 },
-    OPTIONS: { cameraWarpKick: 'on' },
-    camera: { mode: 'ship', zoomImpulseLog: 0, minZoom: 0.035, maxZoom: 3.2 },
-    cameraRig: rig,
-    cameraRigTune: tune,
-    stepCameraRigWarp,
-    normalizeCameraWarpKickMode,
-    cameraDirector: createCameraDirector(),
-    resetCameraDirector,
-    warpRulonEnabled,
-    haloRingKey: () => null,
-    warpArrivalDepthK,
-    warpPlayerArriving,
-    // ujednolicony kadr skoku (port „Pęd”): zoom gracza = zoom odniesienia ładowania — człon ujednolicenia w ładowaniu 0
-    // (osobny test niżej); kadr lotu (zoomRefFar) wchodzi dopiero w locie
-    W: 1600, H: 900,
-    defaultShipZoom: () => 0.5,
-    warpJumpZoomRef: () => 0.5 * tune.warpJumpFrame,
-    cameraZoomBase: () => 0.5,
-    warpBodyRadius: () => 1000,
-    location: { search: '?warp=rulon&rulon=1' },
-    // Hipercruise (E5): poza nim człon oddalenia 0.
-    hypercruise: { speed: 0, vmax: 20000 },
-    hypercruiseDriving: () => false,
-    // obrót kadru tej klatki (hipercruise — cameraFrameRoll): w warpie 0
-    cameraFrameRoll: () => 0
-  };
-  scope.playerWarpArrivalLive = loadIndexFunction(html, 'function playerWarpArrivalLive() {', 'playerWarpArrivalLive', scope);
-  const update = loadIndexFunction(html, 'function updateCameraWarpKick(gameDt) {', 'updateCameraWarpKick', scope);
-  for (let i = 0; i < 60; i++) update(1 / 60);
-  assert.equal(scope._cameraWarpInput.charge, 0.5);
-  // Jeden warp (sprzątanie S1): dawny adres `?warp=rulon` / `?rulon=1` nic nie włącza — kamera bez środka lejka przy
-  // każdym adresie (pole wejścia `rulon` rig ignoruje — nie przypinamy jego wartości).
-  const zl = scope.camera.zoomImpulseLog;
-  for (const search of ['?warp=rulon&rulon=1', '?rulon=0', '']) {
-    scope.location.search = search;
-    update(1 / 60);
-    assert.ok(Math.abs(scope.camera.zoomImpulseLog - zl) < 1e-12, search);
-  }
-  // gałąź swobodnego skoku (wysunięcie statku) usunięta — DECYZJE-2 T2
-  assert.equal('warpAheadK' in rig || 'warpLeadScale' in rig, false);
-  scope.location.search = '?warp=rulon&rulon=1';
-  assert.ok(Math.abs(scope.camera.zoomImpulseLog - Math.log(1 - 0.45 * smoothDemo(0.5))) < 1e-9, 'człon ładowania');
-  assert.equal(rig.warpDirX, 0);
-  assert.equal(rig.warpDirY, -1);
-  // Skok przy kamerze RTS: zdarzenie przepada, oddalenie wraca do zoomu gracza.
-  scope.camera.mode = 'rts';
-  scope.warp.state = 'active';
-  noteCameraRigWarp(rig, 'kick');
-  for (let i = 0; i < 120; i++) update(1 / 60);
-  assert.equal(rig.warpKickAge, -1);
-  assert.equal(scope.camera.zoomImpulseLog, 0);
-  // Bez kursu warpa — kurs z dziobu.
-  scope.warp.dir = { x: 0, y: 0 };
-  update(1 / 60);
-  assert.ok(Math.abs(rig.warpDirX - Math.cos(1.2)) < 1e-12 && Math.abs(rig.warpDirY - Math.sin(1.2)) < 1e-12);
-  // Przejście prowadzące zoom (fokus stacji, edytor): kop znika od razu — przejście startuje z zoomu na ekranie.
-  scope.camera.mode = 'ship';
-  scope.warp.dir = { x: 1, y: 0 };
-  for (let i = 0; i < 60; i++) update(1 / 60);
-  noteCameraRigWarp(rig, 'kick');
-  update(1 / 60);
-  update(1 / 60);
-  assert.ok(rig.warpKickAge > 0 && rig.warpLagPx > 0 && rig.warpHold < 1);
-  scope.camera.mode = 'focus';
-  scope.camera.transition = { kind: 'focus' };
-  update(1 / 60);
-  assert.equal(rig.warpKickAge, -1);
-  assert.equal(rig.warpHold, 1);
-  assert.equal(rig.warpLagPx, 0);
-  assert.equal(scope.camera.zoomImpulseLog, 0);
-});
-
-test('warp gracza (port „Pęd”): zoom skoku od domyślnego zoomu statku, ślizg trzyma kadr, kadr przylotu z celu; hipercruise bez', () => {
-  const rig = createCameraRig();
-  const camera = { mode: 'ship', zoomImpulseLog: 0, minZoom: 0.035, maxZoom: 3.2, zoom: 0.2, targetZoom: 0.2 };
-  const scope = {
-    _cameraWarpInput: { dt: 0, state: 'idle', charge: 0, dirX: 1, dirY: 0, enabled: true },
-    warp: { state: 'charging', charge: 0, chargeTime: 0.8, dir: { x: 1, y: 0 }, exitRamp: null, exitSlide: null, targetBody: null },
-    ship: { angle: 0, destroyed: false, pos: { x: 0, y: 0 }, w: 1800, h: 600 },
-    hyperLook: { state: 'idle', charge: 0, dir: 0 },
-    OPTIONS: { cameraWarpKick: 'on' },
-    camera,
-    cameraRig: rig,
-    cameraRigTune: tune,
-    stepCameraRigWarp,
-    normalizeCameraWarpKickMode,
-    cameraDirector: createCameraDirector(),
-    resetCameraDirector,
-    warpRulonEnabled,
-    W: 1600, H: 900,
-    defaultShipZoom, warpJumpZoomRef, cameraZoomBase,
-    warpBodyRadius: (p) => p.r,
-    haloRingKey: (p) => (p && p.ring ? 'earth' : null),
-    warpArrivalDepthK,
-    warpPlayerArriving,
-    WARP_EXIT: { settle: 1.3 },
-    location: { search: '' },
-    cameraFrameRoll: () => 0
-  };
-  scope.playerWarpArrivalLive = loadIndexFunction(html, 'function playerWarpArrivalLive() {', 'playerWarpArrivalLive', scope);
-  const update = loadIndexFunction(html, 'function updateCameraWarpKick(gameDt) {', 'updateCameraWarpKick', scope);
-  // kadr ładowania = domyślny zoom statku; KADR LOTU (2026-10-29: warpJumpZoomRef — × warpJumpFrame, 16:9 wysokości)
-  // wchodzi w locie w warpJumpFrameRise s, odniesienie tej klatki (rig.warpZoomRef) czyta soczewka
-  const zRef = defaultShipZoom(1600, 1800, tune, 0.035, 3.2);
-  const zFar = warpJumpZoomRef(1600, 900, 1800, tune, 0.035, 3.2);
-  assert.ok(zFar < zRef * 0.6, 'lot — kamera dalej niż kadr ładowania');
-  for (let i = 0; i < 48; i++) { scope.warp.charge = Math.min(0.8, (i + 1) / 60); update(1 / 60); }
-  assert.ok(Math.abs(rig.warpZoomRef - zRef) < 1e-15, 'ładowanie w kadrze ładowania (bramka ringu, decyzje wejścia soczewki)');
-  scope.warp.state = 'active';
-  update(1 / 60);
-  assert.ok(rig.warpZoomRef < zRef && rig.warpZoomRef > zFar, 'kadr lotu wchodzi płynnie');
-  for (let i = 0; i < 119; i++) update(1 / 60);
-  const w = scope._cameraWarpInput;
-  assert.ok(Math.abs(w.zoomRef - zRef) < 1e-15, `${w.zoomRef} vs ${zRef}`);
-  assert.ok(Math.abs(w.zoomRefFar - zFar) < 1e-15, `${w.zoomRefFar} vs ${zFar}`);
-  assert.ok(2 > tune.warpJumpFrameRise && Math.abs(rig.warpZoomRef - zFar) < 1e-12, 'po warpJumpFrameRise — kadr lotu');
-  assert.equal(w.zoomBase, 0.2);
-  // każdy skok ma cel albo punkt końca (DECYZJE-2 T2): bez ciała celu — punkt (kadr przylotu K1 bez odsuwania)
-  assert.equal(w.arrivalDist, 0, 'skok bez ciała celu — punkt');
-  // w locie zoom = kadr lotu × warpZoomOut, niezależnie od zoomu gracza
-  const zoom = 0.2 * Math.exp(camera.zoomImpulseLog);
-  assert.ok(Math.abs(zoom - zFar * tune.warpZoomOut) < 1e-6, `${zoom} vs ${zFar * tune.warpZoomOut}`);
-  // ślizg z pędem po rampie: `arriving`, kadr przylotu z odległości od brzegu tarczy celu
-  scope.warp.state = 'idle';
-  scope.warp.targetBody = { x: 50000, y: 0, r: 8000 };
-  scope.warp.exitSlide = { active: true };
-  update(1 / 60);
-  assert.equal(w.arriving, true);
-  assert.equal(w.arrivalDist, 42000);
-  assert.ok(rig.warpUnifyW > 0.99 && rig.warpArrOn, 'ślizg trzyma ujednolicony kadr i kadr przylotu');
-  // cel NA TLE (planeta bez ringu): kadr przylotu z perspektywą (głębokość / ogniskowa w px CSS); ring / małe ciało — 0
-  assert.ok(Math.abs(w.arrivalDepthK - warpArrivalDepthK(900)) < 1e-15 && w.arrivalDepthK > 0);
-  // podłoga zoomu kadru przylotu (K1) idzie do kamery — wyjątek od limitu kadłuba tylko przy zatrzaśniętym kadrze; liczona
-  // z kadru ładowania (dalszy kadr lotu jej nie obniża), kadr lotu trzyma przez ślizg
-  assert.ok(Math.abs(camera.zoomImpulseMin - zRef * tune.warpArrivalFloor) < 1e-12, `podłoga ${camera.zoomImpulseMin}`);
-  assert.ok(Math.abs(rig.warpZoomRef - zFar) < 1e-12, 'kadr lotu trzyma przez wyjście i kadr przylotu');
-  scope.warp.targetBody = { x: 50000, y: 0, r: 8000, ring: true };
-  update(1 / 60);
-  assert.equal(w.arrivalDepthK, 0, 'planeta z ringiem — płaszczyzna gry');
-  scope.warp.targetBody = { x: 50000, y: 0, r: 8000, smallBody: true };
-  update(1 / 60);
-  assert.equal(w.arrivalDepthK, 0, 'małe ciało — płaszczyzna gry');
-  // hipercruise odcinka TRAVEL TO tuż po ślizgu: kadr przylotu warpa (K1) trzyma się warpArrivalHold s i wraca smoothstep
-  // — dopiero potem kamera hipercruise'u (zoom gracza × kop, bez zoomu odniesienia i celu)
-  scope.warp.exitSlide.active = false;
-  scope.warp.targetBody = null;
-  scope.hyperLook.state = 'active';
-  update(1 / 60);
-  assert.ok(w.zoomRef > 0 && rig.warpArrOn, 'kadr przylotu warpa trzyma kamerę po ślizgu');
-  let n = 0;
-  while (rig.warpArrOn && n < 600) { update(1 / 60); n++; }
-  assert.ok(n > 60 * (tune.warpArrivalHold + tune.warpArrivalReturn) * 0.9, `trzymanie + powrót (${n} klatek)`);
-  update(1 / 60);
-  assert.equal(w.zoomRef, 0);
-  assert.equal(w.arriving, false);
-  assert.equal(w.arrivalDist, -1);
-});
-
 test('kadr lotu (zoomRefFar): ładowanie w kadrze ładowania, odsuwanie tylko w locie, trzymanie przez wyjście, bez pompowania', () => {
   const rig = createCameraRig();
   const zRef = 0.2133;
@@ -765,48 +559,6 @@ test('kadr lotu (zoomRefFar): ładowanie w kadrze ładowania, odsuwanie tylko w 
   assert.ok(r2.warpFarU === 0 && Math.abs(r2.warpZoomRef - zRef) < 1e-15);
 });
 
-test('render: kamera statku z riga, bez dawnego ×2,0 za kursorem', () => {
-  const render = sliceFunction(html, 'function render(alpha, frameDt) {');
-  assert.doesNotMatch(render, /lookAheadFactor/);
-  assert.match(render, /stepCameraRig\(cameraRig, rigIn, cameraRigTune\)/);
-  assert.match(render, /rigIn\.lookFrozen = isCameraLookFrozen\(\);/);
-  assert.match(render, /rigIn\.holdDt = PAUSED \? 0 : \(frameDt \|\| 0\);/);
-  // Przejście do statku goni żywy cel riga, potem krok przejścia raz na klatkę.
-  assert.match(render, /camera\.transition\.targetX = rigX;[\s\S]*?stepCameraTransition\(frameDt \|\| 0\);/);
-  const cameraTarget = sliceFunction(html, 'function updateCameraTarget(dt) {');
-  assert.doesNotMatch(cameraTarget, /tr\.elapsed/, 'przejścia nie idą w krokach fizyki');
-});
-
-test('kursor zamrożony przy menu PPM, kole ŚPM, Alt, tablecie i CIC; poza kanwą — trzymany chwilę, potem wraca', () => {
-  const frozen = sliceFunction(html, 'function isCameraLookFrozen() {');
-  for (const cond of ['isHudPointerMode()', 'worldCommandMenu.open', 'shipModes.wheel.open', 'stationUI.open', 'CICDisplay.active']) {
-    assert.ok(frozen.includes(cond), cond);
-  }
-  // 2026-10-11: kursor poza kanwą (panel HUD, poza oknem) nie zamraża kadru na zawsze — rig: lookAway
-  assert.ok(!frozen.includes('!mouse.overCanvas'));
-  const render = sliceFunction(html, 'function render(alpha, frameDt) {');
-  assert.match(render, /rigIn\.lookAway = !mouse\.overCanvas;/);
-  // reżyser kadru przed rigiem: przesunięcie w px tej klatki i tłumienie kursora
-  // (obrót kadru w hipercruisie, 2026-10-23: przesunięcie reżysera do osi ekranu — rollToScreen o −roll)
-  assert.match(render, /stepCameraDirectorFrame\(frameDt \|\| 0, interpPos\.x, interpPos\.y\);\s*const bScr = rollToScreen\(cameraDirector\.biasX \* zoomSafe, cameraDirector\.biasY \* zoomSafe, rigRoll, _rollTmp\);\s*rigIn\.biasX = bScr\.x;\s*rigIn\.biasY = bScr\.y;\s*rigIn\.lookScale = cameraDirector\.lookScale;[\s\S]{0,160}?stepCameraRig\(/);
-});
-
-test('stery fregaty zwiadu: kamera prowadzi fregatę — wyprzedzenie z jej prędkości, bez zaglądania za kursorem', () => {
-  const render = sliceFunction(html, 'function render(alpha, frameDt) {');
-  // prędkość prowadzonego okrętu w osiach ekranu (obrót kadru — rollToScreen)
-  assert.match(render, /const vwx = scouting \? \(Number\(scoutSn\.vx\) \|\| 0\) : ship\.vel\.x;[\s\S]{0,200}?rollToScreen\(vwx, vwy, rigRoll, _rollTmp\);\s*rigIn\.velX = vScr\.x;/);
-  assert.match(render, /rigIn\.maxSpeed = scouting \? Math\.max\(100, Number\(scoutSn\.maxSpeed\) \|\| 400\) : hullVmax;/);
-  assert.match(render, /rigIn\.mode = scouting \? 'never' : OPTIONS\.cameraLook;/);
-  // skok warpa gracza: stałe wyprzedzenie warpJumpLead (= navLead) przy każdej postawie — kotwica soczewki P0 (2026-10-29)
-  assert.match(render, /rigIn\.leadGain = scouting \? cameraRigTune\.scoutLead : \(playerWarpCameraBusy\(\) \? cameraRigTune\.warpJumpLead : NaN\);/);
-  // kadr = prowadzony okręt + offset riga (dawniej offset zerowany — fregata zawsze na środku)
-  assert.match(render, /const offW = rollToWorld\(cameraRig\.offsetX \/ zoomSafe, cameraRig\.offsetY \/ zoomSafe, rigRoll, _rollTmp\);\s*let rigX = followX \+ offW\.x;/);
-  assert.doesNotMatch(render, /rigX \+= \(scoutCamLast\.x - rigX\) \* scoutCamW;/);
-  // uśpione okręty misji nie włączają postawy walki (skradanie z wyprzedzeniem lotu)
-  const sig = sliceFunction(html, 'function sampleCameraCombatSignals(nowMs) {');
-  assert.match(sig, /n\.combatDisabled === true\) continue;/);
-});
-
 test('rig: leadGain zastępuje mieszankę postaw (stery fregaty), wyprzedzenie rośnie z prędkością', () => {
   const base = { dt: 1 / 60, holdDt: 1 / 60, viewW: 1600, viewH: 900, mouseX: 1500, mouseY: 450, maxSpeed: 1400, mode: 'never' };
   const lead = (v, gain) => {
@@ -820,78 +572,6 @@ test('rig: leadGain zastępuje mieszankę postaw (stery fregaty), wyprzedzenie r
   assert.ok(Math.abs(fast - tune.scoutLead * 800 * (1 - Math.exp(-1400 / (tune.leadSpeedRef * 1400)))) < 1, `${fast}`);
   // bez nadpisania — postawa nawigacji (navLead), kursor w 'never' nie rusza kadru
   assert.ok(Math.abs(lead(1400, NaN) - tune.navLead * 800 * (1 - Math.exp(-4))) < 1);
-});
-
-test('trafienie przełącza postawę, obrażenia spoza walki nie', () => {
-  // sliceFunction staje na `{}` domyślnego parametru — wycinek do przypisania na window.
-  const dmgAt = html.indexOf('function applyDamageToPlayer(amount, opts = {}) {');
-  const dmg = html.slice(dmgAt, html.indexOf('window.applyDamageToPlayer = applyDamageToPlayer;', dmgAt));
-  assert.match(dmg, /opts\?\.combat !== false\) noteCameraCombat\(/);
-  const integrity = sliceFunction(html, 'function enforceNpcHexIntegrityBalance() {');
-  const playerCalls = integrity.match(/applyDamageToPlayer\([^)]*\)/g) || [];
-  assert.ok(playerCalls.length >= 2);
-  for (const call of playerCalls) assert.match(call, /combat: false/, call);
-});
-
-function makeCamera(over = {}) {
-  return {
-    x: 0, y: 0, zoom: 0.5, targetX: 0, targetY: 0, targetZoom: 0.5,
-    minZoom: 0.035, maxZoom: 3.2, mode: 'ship', transition: null, ...over
-  };
-}
-
-function loadTransition(camera) {
-  const lerp = (a, b, t) => a + (b - a) * t;
-  const smoothstep01 = (t) => { const x = Math.max(0, Math.min(1, t)); return x * x * (3 - 2 * x); };
-  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-  return loadIndexFunction(html, 'function stepCameraTransition(dt) {', 'stepCameraTransition',
-    { camera, lerp, smoothstep01, clamp, cameraZoomFloor });
-}
-
-test('przejście do statku: goni ruchomy cel, kończy dokładnie na nim, zoomu nie rusza', () => {
-  const camera = makeCamera({
-    x: 0, y: 0, zoom: 0.3,
-    transition: { kind: 'ship', startX: 0, startY: 0, startZoom: 0.3, targetX: 1000, targetY: 0, targetZoom: 2, elapsed: 0, duration: 0.75 }
-  });
-  const step = loadTransition(camera);
-  let targetX = 1000;
-  let prevX = camera.x;
-  let worstJump = 0;
-  const dt = 1 / 144;
-  while (camera.transition) {
-    // render() przestawia cel co klatkę na statek + offset (statek leci).
-    targetX += 3000 * dt;
-    camera.transition.targetX = targetX;
-    step(dt);
-    worstJump = Math.max(worstJump, Math.abs(camera.x - prevX));
-    prevX = camera.x;
-    assert.equal(camera.zoom, 0.3, 'zoom prowadzi sprężyna, nie przejście');
-  }
-  assert.equal(camera.x, targetX, 'koniec na żywym celu — następna klatka riga bez skoku');
-  assert.ok(worstJump < 60, `największy krok klatki: ${worstJump.toFixed(1)} j.`);
-});
-
-test('przejście do fokusu stacji nadal prowadzi zoom, a sprężyna zoomu stoi tylko wtedy', () => {
-  const camera = makeCamera({
-    mode: 'infrastructure', zoom: 0.3,
-    transition: { kind: 'infrastructure', startX: 0, startY: 0, startZoom: 0.3, targetX: 500, targetY: 0, targetZoom: 0.9, elapsed: 0, duration: 0.9 }
-  });
-  const step = loadTransition(camera);
-  step(0.45);
-  assert.ok(camera.zoom > 0.3 && camera.zoom < 0.9);
-  step(1);
-  assert.equal(camera.zoom, 0.9);
-  assert.equal(camera.transition, null);
-
-  const zoomFn = sliceFunction(html, 'function updateCameraZoom(dt) {');
-  assert.match(zoomFn, /if \(camera\.transition && camera\.transition\.kind !== 'ship'\) \{/);
-});
-
-test('powrót z fokusu stacji wraca do zoomu gracza, nie do stałego defaultZoom', () => {
-  // (dawny edytor stacji — zakładka INFRASTRUCTURE — usunięty 2026-12-02; zostaje fokus stacji przy dokowaniu)
-  const clearFocus = html.slice(html.indexOf('      clearFocus() {'), html.indexOf('      clearFocus() {') + 900);
-  assert.match(clearFocus, /this\.returnZoom/);
-  assert.match(html, /focusOnStation\(station\) \{\s*if \(!station\) return;\s*this\.rememberShipZoom\(\);/);
 });
 
 // Kopnięcie kadru od strzałów gracza (2026-10-13, „feel strzelania”).
@@ -1128,13 +808,7 @@ test('K1: podłoga zoomu na ekranie (cameraZoom.js) — wyjątek od limitu kadł
   assert.equal(cameraZoomFloor(cam), cam.minZoom, 'człon ≥ 0 — limit kadłuba');
 });
 
-test('K1 w grze: render() przelicza offset riga przez podłogę zoomu na ekranie (cameraZoomFloor), nie limit kadłuba', () => {
-  const html = readIndexHtml();
-  const render = sliceFunction(html, 'function render(alpha, frameDt) {');
-  assert.match(render, /const zoomSafe = Math\.max\(cameraZoomFloor\(camera\) \|\| 1e-4, camera\.zoom \|\| 1\);/);
-  const kick = sliceFunction(html, 'function updateCameraWarpKick(gameDt) {');
-  assert.match(kick, /camera\.zoomImpulseMin = cameraRig\.warpZoomFloor;/);
-  assert.match(kick, /w\.arrivalDepthK = !haloRingKey\(tgt\) && !tgt\.smallBody \? warpArrivalDepthK\(H\) : 0;/);
+test('K1: miękkość kadru przylotu (WARP_ARRIVAL_FRAME.soft)', () => {
   assert.equal(WARP_ARRIVAL_FRAME.soft, 0.1);
 });
 
@@ -1191,8 +865,6 @@ test('kadr lotu przy dużym zoomie gracza: limit członu jak przy podłodze K1 (
   cam.zoomImpulseLog = -3.31;
   for (let i = 0; i < 120; i++) stepCameraZoom(cam, dt);
   assert.ok(Math.abs(cam.zoom - 3.2 * Math.exp(-3)) < 1e-9, `poza skokiem limit ±3 (${cam.zoom})`);
-  const kick = sliceFunction(readIndexHtml(), 'function updateCameraWarpKick(gameDt) {');
-  assert.match(kick, /camera\.zoomImpulseWide = cameraRig\.warpUnifyW > 0 && Number\.isFinite\(cameraRig\.warpZoomRef\);/);
 });
 // Przylot z celem przy brzegu tarczy (kadr przylotu ~0,015 — poniżej limitu kadłuba), potem trzymanie po ślizgu.
 function k1ArrivalHeld(arrivalDist = 30000) {
@@ -1319,52 +991,4 @@ test('K1: limit członu ±3 jak dawniej (swobodny skok przy dużym zoomie gracza
   }
   assert.ok(Math.abs(cam.zoom - 3.2 * Math.exp(-3)) < 1e-9);
   assert.ok(maxStep < 0.06, `bez skoku przy zdjęciu (${maxStep.toFixed(4)})`);
-});
-
-test('K1: hamowanie grawitacyjne z celem — dolot kamery = warpPlayerArriving jak soczewka; reżyser kadru gaśnie przy kadrze przylotu', () => {
-  const html = readIndexHtml();
-  const kick = sliceFunction(html, 'function updateCameraWarpKick(gameDt) {');
-  assert.match(kick, /w\.arriving = warpPlayerArriving\(warp\);[\s\S]*?if \(tgt\) \{/);
-  assert.match(html, /import \{[^}]*warpPlayerArriving[^}]*\} from "\.\/src\/render\/warpLensPhase\.js";/);
-  const dir = sliceFunction(html, 'function stepCameraDirectorFrame(frameDt, shipX, shipY) {');
-  assert.match(dir, /const warpBusy = playerWarpCameraBusy\(\) \|\| playerWarpArrivalLive\(\) \|\|/);
-  const live = sliceFunction(html, 'function playerWarpArrivalLive() {');
-  assert.match(live, /warp\.state === 'idle' && !!cameraRig\.warpArrOn && cameraRig\.warpUnifyW > 0/);
-});
-
-test('K1: hamowanie grawitacyjne w updateCameraWarpKick — kadr przylotu zatrzaśnięty z celem i bez (punkt — DECYZJE-2 T2)', () => {
-  const html = readIndexHtml();
-  const run = (targetBody) => {
-    const rig = createCameraRig();
-    const camera = { mode: 'ship', zoomImpulseLog: 0, minZoom: 0.035, maxZoom: 3.2, zoom: 0.2, targetZoom: 0.2 };
-    const scope = {
-      _cameraWarpInput: { dt: 0, state: 'idle', charge: 0, dirX: 1, dirY: 0, enabled: true },
-      warp: { state: 'active', charge: 0, chargeTime: 0.8, dir: { x: 1, y: 0 }, exitRamp: null, exitSlide: null, targetBody,
-        gravityBrake: { active: false } },
-      ship: { angle: 0, destroyed: false, pos: { x: 0, y: 0 }, w: 1800, h: 600 },
-      hyperLook: { state: 'idle', charge: 0, dir: 0 },
-      OPTIONS: { cameraWarpKick: 'on' },
-      camera, cameraRig: rig, cameraRigTune: tune, stepCameraRigWarp, normalizeCameraWarpKickMode,
-      cameraDirector: createCameraDirector(), resetCameraDirector, warpRulonEnabled, W: 1600, H: 900,
-      defaultShipZoom, warpJumpZoomRef, cameraZoomBase, warpBodyRadius: (p) => p.r, haloRingKey: () => null, warpArrivalDepthK,
-      warpPlayerArriving, WARP_EXIT: { settle: 1.3 }, location: { search: '' }, cameraFrameRoll: () => 0,
-      playerWarpArrivalLive: () => false
-    };
-    scope.playerWarpArrivalLive = loadIndexFunction(html, 'function playerWarpArrivalLive() {', 'playerWarpArrivalLive', scope);
-    const update = loadIndexFunction(html, 'function updateCameraWarpKick(gameDt) {', 'updateCameraWarpKick', scope);
-    for (let i = 0; i < 120; i++) update(1 / 60);
-    // triggerGravityWarpBrake: warp → idle bez rampy, hamowanie aktywne
-    scope.warp.state = 'idle';
-    scope.warp.gravityBrake.active = true;
-    update(1 / 60);
-    return { rig, w: scope._cameraWarpInput };
-  };
-  const withT = run({ x: 60000, y: 0, r: 8000, smallBody: true });
-  assert.equal(withT.w.arriving, true);
-  assert.ok(withT.rig.warpArrOn, 'z celem — kadr przylotu zatrzaśnięty');
-  // każdy skok ma cel albo punkt końca: hamowanie bez ciała celu — kadr przylotu punktu (odległość 0, bez odsuwania)
-  const point = run(null);
-  assert.equal(point.w.arriving, true);
-  assert.equal(point.w.arrivalDist, 0);
-  assert.ok(point.rig.warpArrOn, 'punkt — kadr przylotu zatrzaśnięty');
 });

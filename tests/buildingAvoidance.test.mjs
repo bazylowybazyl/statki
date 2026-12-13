@@ -4,8 +4,7 @@ import assert from 'node:assert/strict';
 // Omijanie budowli przez okręty AI (2026-10-28, zgłoszenie użytkownika: „supercapital wbija się w habitat zamiast okrążyć
 // budowlę”): budowle jako przeszkody STATYCZNE indeksu AI (src/ai/aiWreckIndex.js — kapsuły z wielokątów brył,
 // capsuleFromPolygon), trasy wokół nich (src/ai/staticRoutes.js — graf widoczności) w pilocie mózgów
-// (capitalArriveControls) i rozkazów RTS (capitalCommandSteer), baza piratów misji 1 (pirateBaseObstacles) i ucieczka
-// okrętu misji (storyNpcControl.flee). Pomiar na całej bazie: node scripts/omijanie-budowli.mjs.
+// (capitalArriveControls) i rozkazów RTS (capitalCommandSteer).
 
 globalThis.window = globalThis.window || {};
 Object.assign(globalThis.window, {
@@ -158,79 +157,4 @@ test('RTS order steering: route waypoint as a detour, not a blocked stop; the or
   } finally {
     Idx.resetWreckIndex();
   }
-});
-
-test('pirate base obstacles: drum as one circle, other hit shapes as covering capsules; broken chunks drop out', async () => {
-  const { planPirateBase } = await import('../src/game/story/pirateBaseSite.js');
-  const BW = await import('../src/game/story/pirateBaseWorld.js');
-  const plan = planPirateBase({ x: 0, y: 0 }, { x: -100000, y: 0 });
-  // budowle z układu (habitat, wieżowce, paliwo, magazyn, pomosty)
-  const owners = Object.fromEntries(Object.keys(plan.dock.layout.structures).map((k) => [k, { id: k }]));
-  BW.attachPirateBaseWorld(owners, plan.dock);
-  try {
-    const list = BW.pirateBaseObstacles();
-    const drum = list.find((o) => o.chunk === 'habitat');
-    assert.ok(drum && drum.h === 0 && drum.w === plan.dock.layout.habitat.drumR && drum.obstacleOwner === owners.habitat);
-    for (const sh of plan.dock.hitShapes) {
-      const o = sh.structure === 'habitat' ? drum : list.find((r) => r.chunk === sh.chunk);
-      assert.ok(o, `brak przeszkody dla ${sh.chunk}`);
-      if (sh.structure !== 'habitat') assert.equal(o.obstacleOwner, owners[sh.structure]);
-      for (const p of sh.pts) assert.ok(capDist(p.x, p.y, o) <= o.w + 1e-6, `${sh.chunk}: wierzchołek poza kapsułą`);
-    }
-    const n0 = list.length;
-    assert.equal(n0, plan.dock.hitShapes.filter((s) => s.structure !== 'habitat').length + 1);
-    BW.breakPirateBaseChunk('NP', {});
-    assert.equal(BW.pirateBaseObstacles().length, n0 - 1);
-    assert.ok(!BW.pirateBaseObstacles().some((o) => o.chunk === 'NP'));
-    // bęben stoi, póki stoi którykolwiek jego kawałek
-    const habChunks = [...new Set(plan.dock.hitShapes.filter((s) => s.structure === 'habitat').map((s) => s.chunk))];
-    for (const id of habChunks.slice(0, -1)) BW.breakPirateBaseChunk(id, {});
-    assert.ok(BW.pirateBaseObstacles().some((o) => o.chunk === 'habitat'));
-    BW.hidePirateBaseChunk(habChunks[habChunks.length - 1]);
-    assert.ok(!BW.pirateBaseObstacles().some((o) => o.chunk === 'habitat'));
-  } finally {
-    BW.detachPirateBaseWorld();
-  }
-  assert.equal(BW.pirateBaseObstacles().length, 0, 'bez bazy — bez przeszkód');
-});
-
-test('mission 1: the fleeing boss supercapital goes around the base instead of through the habitat', async () => {
-  const { planPirateBase } = await import('../src/game/story/pirateBaseSite.js');
-  const BW = await import('../src/game/story/pirateBaseWorld.js');
-  const { createStoryNpcControl } = await import('../src/game/story/storyNpcControl.js');
-  const { pointInPoly } = await import('../src/3d/portBuildings/pirateBaseLayout.js');
-  const plan = planPirateBase({ x: 0, y: 0 }, { x: -100000, y: 0 });
-  BW.attachPirateBaseWorld({ habitat: { id: 'habitat' }, fuel: { id: 'fuel' }, warehouse: { id: 'warehouse' }, piers: { id: 'piers' } }, plan.dock);
-  const boss = plan.parked.find((p) => p.boss);
-  const end = boss.launch.path[boss.launch.path.length - 1];
-  const hab = plan.dock.habitat;
-  const a = Math.atan2(hab.y - end.y, hab.x - end.x);
-  const goal = { x: end.x + Math.cos(a) * 30000, y: end.y + Math.sin(a) * 30000 };
-  // `mission` — okręt misji (StoryGame._park) lata modelem lotu (usesShipFlightModel)
-  const npc = { x: end.x, y: end.y, vx: 0, vy: 0, angle: a, angVel: 0, radius: 600, type: 'pirate_supercapital', shipFrame: 'pirate_supercapital', isPirate: true, mission: true };
-  let time = 0;
-  const npcs = createStoryNpcControl({ gameTime: () => time, wake: () => {} });
-  npcs.flee(npc, goal);
-  const inBase = (x, y) => plan.dock.hitShapes.some((sh) => {
-    const h = plan.dock.toHub(x, y);
-    return pointInPoly(plan.dock.layout.hitSolids.find((s) => s.id === sh.id).poly, h.x, h.z);
-  });
-  let inside = 0;
-  let arrived = false;
-  try {
-    for (let i = 0; i < HZ * 150 && !arrived; i++) {
-      window.__frameId++;
-      if (i % 6 === 0) Idx.rebuildWreckIndex([], null, BW.pirateBaseObstacles());
-      npc.ai(1 / HZ);
-      stepShipFlight(npc, 1 / HZ);
-      time += 1 / HZ;
-      if (inBase(npc.x, npc.y)) inside++;
-      arrived = Math.hypot(npc.x - goal.x, npc.y - goal.y) < 500;
-    }
-  } finally {
-    Idx.resetWreckIndex();
-    BW.detachPirateBaseWorld();
-  }
-  assert.equal(inside, 0, 'herszt przeleciał przez bryły bazy');
-  assert.ok(arrived, 'herszt nie doleciał do punktu ucieczki');
 });

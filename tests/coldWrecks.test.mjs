@@ -1,10 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { forEachTrafficSalvageWreck } from '../src/game/trafficSalvage.js';
 
 // Zimne wraki: warunki zamrożenia, budżety klatki, limit liczby zimnych, ten sam obiekt wraku po odmrożeniu
-// i wpięcie w index.html. Prawdziwe kadłuby na belkach (HullBodies); atrapą jest tylko obraz (płyta RGBA) i to,
+// i liczniki PerfHUD. Prawdziwe kadłuby na belkach (HullBodies); atrapą jest tylko obraz (płyta RGBA) i to,
 // czego system pyta grę (odwołania, kadr, obudzone ciała). Migawka ciała, ciała do rysowania, limit węzłów
 // i warunki właściwe belkom — tests/coldWrecksBeam.test.mjs. (Dawną wersję tych testów na wrakach heksowych
 // usunięto 2026-10-19 razem z silnikiem heksów.)
@@ -14,7 +13,6 @@ window.wrecks = [];
 const { HullBodies } = await import('../src/game/hullBodies.js');
 const { TowConstraintSystem } = await import('../src/game/towSystem.js');
 const { createColdWreckSystem, COLD_WRECK_CONFIG, THAW_RESULT } = await import('../src/game/coldWrecks.js');
-const { readIndexHtml, sliceFunction, loadIndexFunction } = await import('./helpers/indexSource.mjs');
 const D = HullBodies.engine;
 
 function plate(w, h) {
@@ -239,94 +237,7 @@ test('MAX_COLD_WRECKS: wyrzuca najdalszego od gracza, nigdy wraka z ładunkiem',
   }
 });
 
-test('index.html: odwołania do wraku (odzysk, locki, kursor, menu, rozkazy, liny, ładunek) blokują zamrożenie', () => {
-  const src = readIndexHtml();
-  const scope = { _coldRefMarkStamp: 0 };
-  scope.markColdRef = loadIndexFunction(src, 'function markColdRef(entity)', 'markColdRef', scope);
-  const mark = loadIndexFunction(src, 'function markColdWreckReferences(stamp)', 'markColdWreckReferences', scope);
-  const w = () => ({ isWreck: true });
-  const refs = {
-    cutting: w(), towed: w(), locked: w(), locked2: w(), multi: w(), hover: w(), selected: w(),
-    menu: w(), attack: w(), playerCmd: w(), npcCmd: w(), npcForce: w(), cargo: w(), ropeA: w(),
-    // E24: wrak pod palnikiem złomiarza NPC (lina holu idzie przez TowSystem — wyżej)
-    npcCut: w()
-  };
-  const idle = w();
-  const deadNpcCmd = w();
-  const menuClosed = w();
-  Object.assign(scope, {
-    salvageState: { cutting: refs.cutting, towed: refs.towed },
-    lockedTarget: refs.locked,
-    lockedTarget2: refs.locked2,
-    lockedTargets: [refs.multi, { isWreck: false }],
-    scan: { target: refs.hover },
-    scannerSelectedTarget: refs.selected,
-    worldCommandMenu: { open: true, targetEntity: refs.menu },
-    playerAttackState: { target: refs.attack },
-    ship: { command: { targetEntity: refs.playerCmd } },
-    npcs: [
-      { command: { targetEntity: refs.npcCmd }, forceTarget: refs.npcForce },
-      { dead: true, command: { targetEntity: deadNpcCmd }, _cargoWreck: refs.cargo }
-    ],
-    TowSystem: { constraints: [{ bodyA: refs.ropeA, bodyB: { isWreck: false } }] },
-    trafficSalvage: { jobs: new Map([[5, { active: true, rope: null, wreck: refs.npcCut }], [6, { active: false, rope: null, wreck: idle }]]) },
-    forEachTrafficSalvageWreck
-  });
-  mark(7);
-  for (const [name, ref] of Object.entries(refs)) assert.equal(ref._coldRefStamp, 7, name);
-  assert.equal(idle._coldRefStamp, undefined);
-  assert.equal(deadNpcCmd._coldRefStamp, undefined, 'rozkaz martwego NPC nie trzyma wraku');
-
-  scope.worldCommandMenu = { open: false, targetEntity: menuClosed };
-  mark(8);
-  assert.equal(menuClosed._coldRefStamp, undefined, 'zamknięte menu nie trzyma wraku');
-  assert.equal(refs.cutting._coldRefStamp, 8);
-
-  // Wprost: lina. (Ładunek vanów w locie do wraku odszedł ze starą ekonomią — E2, 2026-10-22.)
-  const roped = w();
-  const direct = loadIndexFunction(src, 'function isColdWreckReferencedDirect(wreck)', 'isColdWreckReferencedDirect', {
-    TowSystem: { isAttached: (b) => b === roped }
-  });
-  assert.equal(direct(roped), true);
-  assert.equal(direct(idle), false);
-});
-
-test('index.html: wpięcie — krok przed pętlą wraków, sen w sekundach, jawne budzenie, smugi, PerfHUD', () => {
-  const src = readIndexHtml();
-  const physics = sliceFunction(src, 'function physicsStep(');
-  const stepAt = physics.indexOf('if (runFrameLogic) coldWreckSystem.step(frameLogicDt);');
-  const loopAt = physics.indexOf('// Aktualizacja wraków — podział na aktywne i śpiące');
-  assert.ok(stepAt > 0 && stepAt < loopAt, 'krok zimnych raz na klatkę, przed pętlą wraków');
-  assert.match(physics, /w\._wreckSleptSec = w\._wreckSleeping \? \(Number\(w\._wreckSleptSec\) \|\| 0\) \+ dt : 0;/);
-  assert.match(physics, /distToPlayer > WRECK_DESPAWN_DIST/);
-
-  for (const header of ['function startWreckTow(wreck)', 'function startFieldSalvage(wreck)']) {
-    assert.match(sliceFunction(src, header), /if \(wreck\.isCold\) \{\s*if \(thawWreck\(wreck, '\w+', start\w+\) === THAW_RESULT\.FAILED\)/, header);
-  }
-  // sliceFunction łapie `{` z domyślnego `opts = {}` — tu tniemy do następnej funkcji.
-  const untilNextFunction = (header) => {
-    const start = src.indexOf(header);
-    assert.ok(start >= 0, header);
-    return src.slice(start, src.indexOf('\n    function ', start + header.length));
-  };
-  assert.match(untilNextFunction('function executeNormalWorldCommandAction('), /if \(liveTarget\?\.isCold\) thawWreckForOrder\(liveTarget, action\);/);
-  assert.match(untilNextFunction('function executeRtsWorldCommandAction('), /thawWreckForOrder\(liveTarget, action\);/);
-  assert.match(sliceFunction(src, 'function pickWreckTargetAtWorld(worldPoint)'), /pass === 0 \? window\.wrecks : coldWrecks/);
-  assert.match(src, /const wreckList = pass === 0 \? window\.wrecks : coldWrecks;/, 'hover widzi zimne');
-  assert.match(sliceFunction(src, 'function removeWreckFromWorld(wreck)'), /coldWreckSystem\.forget\(wreck\);\s*recycleWreckEntity\(wreck\);/);
-  // Wrak na belkach zwalnia kadłub (HullBodies) — także zimny z samą migawką.
-  const recycle = sliceFunction(src, 'function recycleWreckEntity(wreck)');
-  assert.match(recycle, /if \(wreck\?\.beamHull \|\| wreck\?\._coldSnapshot\?\.kind === 'beam'\) return HullBodies\.recycleWreck\(wreck\);/);
-  assert.doesNotMatch(recycle, /DestructorSystem/);
-
-  const freezeHook = src.slice(src.indexOf('onBeforeFreeze(w) {'), src.indexOf('onThawed(w, reason) {'));
-  assert.match(freezeHook, /captureBeamColdImpostor\(w, w\._coldSnapshot, coldWreckSystem\.config\);/, 'smuga z migawki przy zamrożeniu');
-  assert.doesNotMatch(freezeHook, /HullDamageEvents\.invalidate/, 'wrak zostaje ze skórą — meshy nie kasujemy');
-  assert.match(freezeHook, /TowSystem\.detachBody\(w, 'wreck-cold'\)/);
-
-  assert.match(src, /updateHexShips3D\(cam, renderEntities, _hexCullInfo, coldWrecks[,)]/);
-  assert.match(src, /for \(const w of wrecks\) if \(w && !w\.dead\) renderEntities\.push\(w\);/, 'renderEntities tylko z wrecks');
-  assert.match(src, /setPerfHudWorldSource\(\(\) => \(\{ ship, npcs, wrecks, coldWrecks, bullets/);
+test('PerfHUD: liczniki wraków gorących, śpiących i zimnych', () => {
   const hud = readFileSync(new URL('../src/ui/perfHud.js', import.meta.url), 'utf8');
   assert.match(hud, /Wraki gorące \/ śpiące \/ zimne/);
   assert.match(hud, /coldWreckCount: Array\.isArray\(coldWrecks\) \? coldWrecks\.length : 0/);

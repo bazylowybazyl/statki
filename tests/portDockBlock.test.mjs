@@ -1,6 +1,6 @@
 // Doki portów bez ringu w obrazie (E14): blok migawki `portDocks` (gra → worker renderu), dane scen trzech rodzajów,
 // budowla PortDock3D na atrapie (three bez GPU) — ramka z wyznacznikiem +1 kładzie bryły na wielokątach kolizji gry,
-// obraca się tylko piasta koła — i klej updatePortDocks3D (pula, limit budowy na klatkę). Wpięcie w index.html i worker.
+// obraca się tylko piasta koła — i klej updatePortDocks3D (pula, limit budowy na klatkę). Wpięcie w worker.
 // node --test tests/portDockBlock.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -218,11 +218,7 @@ test('updatePortDocks3D: budowle z puli, najwyżej jedna nowa na klatkę, niewid
   }
 });
 
-test('wpięcie: blok w migawce (tryb worker), rysunek w trybie off, worker dekoduje blok przed kadłubami', () => {
-  const src = read('../index.html');
-  assert.match(src, /if \(RW_WORKER\) renderSnapshot\.addBlock\(createPortDockBlock\(\)\);/);
-  assert.match(src, /f\.portDocks = RW_WORKER \? _portDockRender : null;/);
-  assert.match(src, /updatePortDocks3D\(_portDockRender\.list, _portDockRender\.count, PAUSED \? 0 : frameDt\);/);
+test('wpięcie: worker dekoduje blok i rysuje doki, klej w rozgrzewce i bez stanu gry', () => {
   const worker = read('../src/render/render.worker.js');
   assert.match(worker, /applyPortDockBlock\(v\.blocks\.portDocks, st\.portDockList\)/);
   assert.match(worker, /updatePortDocks3D\(/);

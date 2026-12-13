@@ -1,6 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
 import {
   NEA_FLYBY_TUNE, NeaFlyby, neaFlybyBlockReason, planNeaFlyby, neaFlybyPoint, neaFlybyDistanceTo, neaFlybyMessage, formatNeaEta
 } from '../src/game/neaFlyby.js';
@@ -204,16 +203,4 @@ test('radar: bodies list → neutral body tracks with name and class, dead ones 
   rock.dead = true;
   collect({ ship: { pos: { x: 0, y: 0 }, vel: { x: 0, y: 0 }, angle: 0 }, range: 20000, bodies: [rock] });
   assert.equal(feed.count, 0);
-});
-
-test('index.html: flyby wired before the belt frame step, campaign session latched, radar bodies, warmup before flush', () => {
-  const src = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  const step = src.indexOf('stepNeaFlyby();');
-  const belt = src.indexOf('stepBeltWorldFrame(frameDt, cam);');
-  assert.ok(step > 0 && belt > step, 'krok przelotu przed krokiem pasa');
-  assert.match(src, /if \(StoryGame\.active\) neaCampaignSession = true;/);
-  assert.match(src, /env\.bodies = neaFlybyRadarBodies\(_neaRadarBodies\);/);
-  const setup = src.indexOf('setupNeaFlyby3D();   // przelot NEA');
-  const flush = src.indexOf('Core3D.warmup?.flush(', setup);
-  assert.ok(setup > 0 && flush > setup, 'obraz przelotu tworzony przed flush rozgrzewki');
 });

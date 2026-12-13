@@ -135,15 +135,6 @@ test('Core3D: skala renderu — kadr kamery z kanwy CSS, px bufora na j. świata
   assert.match(core, /v\.zoom = this\.viewZoom\(cam\);/);
   assert.match(core, /samples: this\.msaaBoot > 0 \? 4 : 0/);
   assert.match(src('src/3d/warp/warpNurt.js'), /const zoom = Core3D\.viewZoom\(cam\);/);
-  // MSAA i skala renderu ustawiane przed Core3D.init (pierwszy moduł strony).
-  const html = src('index.html');
-  const cfg = html.indexOf('Core3D.configureQuality(');
-  const init = html.indexOf('initHexShips3D({ canvas');
-  assert.ok(cfg > 0 && init > 0 && cfg < init, 'configureQuality przed initHexShips3D (Core3D.init)');
-  for (const attr of ['data-gfx-preset="low"', 'data-gfx-preset="ultra"', 'data-gfx-scale="0.67"', 'data-gfx-msaa="0"',
-    'data-gfx-bloom="half"', 'data-gfx-explosions="ultra"', 'data-gfx-effects="low"', 'data-gfx-heat="off"', 'data-gfx-hall-dust="off"']) {
-    assert.ok(html.includes(attr), `brak chipa ${attr}`);
-  }
 });
 
 test('Core3D: _pixelRatioFor — skala z opcji, bez niej dawne min(1,5; DPR), limit tekstury', async () => {
@@ -197,22 +188,11 @@ test('VSync: preferencja poza presetami (domyślnie wł., od ponownego uruchomie
   assert.deepEqual(G.gfxRestartPending(d, null), []);
 });
 
-test('VSync w index.html: chipy, wybór z mostu Electrona przed startem, restart aplikacji, bez stałego wieku obrazu', () => {
-  const html = src('index.html');
-  for (const attr of ['data-gfx-vsync="on"', 'data-gfx-vsync="off"', 'data-gfx-vsync-pending', 'data-gfx-vsync-browser', 'data-gfx-restart-text']) {
-    assert.ok(html.includes(attr), `brak ${attr}`);
-  }
-  assert.match(html, /dynamicRes: 'gfxDynRes', vsync: 'gfxVsync'/);
-  const boot = html.indexOf("vsync: window.hullfallApp.vsyncSaved === false ? 'off' : 'on'");
-  const frozen = html.indexOf('window.__gfxBoot = Object.freeze(');
-  assert.ok(boot > 0 && frozen > 0 && boot < frozen, 'wybór VSync z pliku ustawień startu przed __gfxBoot');
-  assert.match(html, /if \(save\) saveVsyncChoice\(gfxSettings\);/);
-  assert.match(html, /Promise\.resolve\(hullfallApp\.relaunch\(\)\)/);
-  assert.match(html, /pacing: !\(window\.hullfallApp && window\.hullfallApp\.vsync === false\)/);
+test('VSync: host workera renderu domyślnie z tempem VSync', () => {
   assert.match(src('src/render/renderWorkerHost.js'), /pacing: pacingDefault = true, menu3d: menu3dOpt = true \}\)/);
 });
 
-test('render w workerze: rekord obrazu z presetu (gfxRenderRecord) dochodzi do workera i jest tam stosowany (2026-10-28)', () => {
+test('render w workerze: rekord obrazu z presetu (gfxRenderRecord) i jego stosowanie w workerze (2026-10-28)', () => {
   // Dawniej do workera szły tylko skala i MSAA przy starcie — w trybie domyślnym worker liczył zawsze gaz wybuchów
   // i efekty „Wysokie” (atlas fine także przy Średniej), bloom pełny i smugi cieni domyślne Core3D.
   for (const id of G.GFX_PRESET_IDS) {
@@ -231,21 +211,13 @@ test('render w workerze: rekord obrazu z presetu (gfxRenderRecord) dochodzi do w
   }
   assert.equal(G.gfxRenderRecord(G.gfxWithPreset(null, 'high'), 0.75).renderScale, 0.75, 'skala z rozdzielczości dynamicznej');
   assert.equal(G.gfxRenderRecord(G.gfxWithPreset(null, 'medium')).explosions.fineGas, false, 'Średnia: bez atlasu fine');
-  // strona: opcje i rozdzielczość dynamiczna wysyłają rekord do workera; worker stosuje go na swoim Core3D i modułach
-  const html = src('index.html').replace(/\r\n/g, '\n');
-  const apply = html.slice(html.indexOf('function applyGraphicsSettings()'), html.indexOf('function updateGraphicsUI()'));
-  assert.match(apply, /rwHost\.setGfx\(gfxRenderRecord\(s, scale\)\)/);
-  const dyn = html.slice(html.indexOf('function stepDynamicResolution('), html.indexOf('function updateDynResUI()'));
-  assert.match(dyn, /rwHost\.readStats\(\)/, 'próbki GPU z kanału zwrotnego workera');
-  assert.match(dyn, /rwHost\.setGfx\(gfxRenderRecord\(gfxSettings, scale\)\)/);
+  // worker stosuje rekord na swoim Core3D i modułach
   const wk = src('src/render/render.worker.js').replace(/\r\n/g, '\n');
   assert.match(wk, /m\.type === 'gfx'\) st\.gfxChain/);
   const fn = wk.slice(wk.indexOf('async function applyGfx('), wk.indexOf('function applyBeltGfx('));
   for (const re of [/setRenderScale/, /bloomQualityScale/, /setPerfToggles/, /setShadowShaftsQuality/, /EXPLOSION_TUNE/, /muzzlePerFrame/,
     /impactPerFrame/, /setMediumCount/, /SIDE_JET_TUNE\.maxLights/, /HullLacquer\.setEnabled/, /HullLighting\.setModel/, /HALL_DUST_TUNE\.enabled/,
     /setShipGeometryQuality\(g\.shipGeometry\)/]) assert.match(fn, re);
-  assert.match(apply, /setShipGeometryQuality\(s\.shipGeometry\)/, 'strona (tryb off): geometria okrętów');
-  for (const v of ['low', 'medium', 'high']) assert.ok(html.includes(`data-gfx-ship-geo="${v}"`), `chip geometrii ${v}`);
   assert.equal(G.gfxRenderRecord(G.gfxWithPreset(null, 'low')).hallDust, false, 'Niska: pył hal wył. (symulacja w workerze)');
   assert.match(wk, /retMod\.retWriteGpuClock\(st\.ret, Core3D\)/, 'worker pisze liczniki próbek GPU (rozdzielczość dynamiczna strony; test ścieżki: dynResWorker.test.mjs)');
 });
@@ -281,52 +253,7 @@ test('limit klatek: preferencja poza presetami (domyślnie bez limitu), zapis, ?
   assert.equal(G.gfxFrameLimitFromQuery(''), null);
 });
 
-test('limit klatek w index.html: chipy, pętla gry (złożenie przed limitem, wejście po nim), tło menu, worker, PerfHUD', () => {
-  const html = src('index.html').replace(/\r\n/g, '\n');
-  for (const v of ['off', '240', '144', '120', '60']) assert.ok(html.includes(`data-gfx-frame-limit="${v}"`), `chip ${v}`);
-  assert.ok(html.includes('data-gfx-frame-limit-now'));
-  assert.match(html, /frameLimit: 'gfxFrameLimit'/);
-  // ?limitKlatek= przed __gfxBoot (sesja bez zapisu, jak ?grafika=)
-  const q = html.indexOf('const urlFrameLimit = gfxFrameLimitFromQuery(location.search);');
-  assert.ok(q > 0 && q < html.indexOf('window.__gfxBoot = Object.freeze('));
-  // pętla gry: złożenie bitmapy workera w KAŻDYM wywołaniu rAF, potem limit, potem czas klatki i wejście
-  const loop = html.slice(html.indexOf('function loop(now) {'), html.indexOf('if (PAUSED || StoryGame.worldFrozen) {', html.indexOf('function loop(now) {')));
-  const at = (s) => { const i = loop.indexOf(s); assert.ok(i >= 0, `brak w loop(): ${s}`); return i; };
-  assert.ok(at('if (rwHost) rwHost.present();') < at('if (!frameLimitTick(now)) return;'));
-  assert.ok(at('if (!frameLimitTick(now)) return;') < at('lastTime = now;'), 'lastTime tylko w klatce narysowanej (frame obejmuje pominięte)');
-  assert.ok(at('if (!frameLimitTick(now)) return;') < at('pumpInput(now);'));
-  // limiter: harness z zegarem wirtualnym bez limitu (FrameLimiter.bypass — pętla gry i tło menu strony); bez VSync —
-  // pętla na budziku bez rAF (rAF bez taktu po klatce bez zmiany obrazu przychodzi po ~30 ms), z VSync — następne
-  // wywołanie rAF; koniec klatki — nextLoopFrame
-  assert.match(html, /const harnessClockVirtual = \(\) => \{ const h = window\.__harness; return !!h && h\.clock\?\.mode !== 'real'; \};/);
-  assert.match(html, /frameLimiter\.bypass = harnessClockVirtual;/);
-  assert.match(html, /const limitWake = frameLimiter\.wake = createFrameWake\(\{\n\s+onWake: \(\) => loop\(performance\.now\(\)\), strategy: frameWakeStrategyFromQuery\(location\.search\) \|\| '\w+'/);
-  const tick = html.slice(html.indexOf('function frameLimitTick(now) {'), html.indexOf('function applyFrameLimit() {'));
-  assert.match(tick, /function frameLimitTick\(now\) \{\n\s+if \(frameLimiter\.tick\(now\)\) return true;/);
-  assert.match(tick, /if \(limitTimeMode\(\)\) limitWake\.schedule\(frameLimiter\.waitMs\(now\)\);\n\s+else requestAnimationFrame\(loop\);/);
-  assert.match(tick, /function nextLoopFrame\(\) \{\n\s+if \(limitTimeMode\(\)\) limitWake\.schedule\(frameLimiter\.waitMs\(performance\.now\(\)\)\);\n\s+else requestAnimationFrame\(loop\);/);
-  assert.match(html, /const limitTimeMode = \(\) => frameLimiter\.mode === 'time' && !document\.hidden && !harnessClockVirtual\(\);/);
-  // zmiana rozmiaru okna (tryb off): kanwy wyczyszczone — najbliższa klatka gry i tła menu bez limitu; bez VSync
-  // zamówienie budzika przepada, klatka w rAF tej aktualizacji obrazu; tryb worker bez wymuszenia
-  const resized = tick.slice(tick.indexOf('function frameLimitResized() {'));
-  assert.match(resized, /^function frameLimitResized\(\) \{\n\s+if \(rwHost\) return;\n\s+frameLimiter\.forceNext\(\);\n\s+menuBackdrop\?\.forceNextFrame\?\.\(\);\n\s+if \(limitWake\.cancel\(\)\) requestAnimationFrame\(loop\);/);
-  const onResize = html.slice(html.indexOf("window.addEventListener('resize', () => {"), html.indexOf("if (camera.mode === 'focus' && camera.focusStation) {", html.indexOf("window.addEventListener('resize', () => {")));
-  assert.ok(onResize.indexOf('W = canvas.width = innerWidth;') >= 0 && onResize.indexOf('frameLimitResized();') > onResize.indexOf('W = canvas.width = innerWidth;'));
-  const loopAll = html.slice(html.indexOf('function loop(now) {'), html.indexOf('// =============== Render ==============='));
-  assert.equal((loopAll.match(/nextLoopFrame\(\);/g) || []).length, 2, 'koniec klatki: gałąź pauzy i zwykła');
-  assert.doesNotMatch(loopAll, /requestAnimationFrame\(loop\)/, 'loop() zamawia następną klatkę przez nextLoopFrame / frameLimitTick');
-  const apply = html.slice(html.indexOf('function applyFrameLimit() {'), html.indexOf('function updateFrameLimitUI() {'));
-  assert.match(apply, /frameLimiter\.setFps\(fps\);/);
-  assert.match(apply, /frameLimiter\.setVsync\(frameLimitVsync\(\)\);/);
-  assert.match(apply, /menuBackdrop\?\.setFrameLimit\?\.\(fps, frameLimitVsync\(\), harnessClockVirtual\);/);
-  // wątek budzika bez VSync z góry przy limicie (pierwsze klatki nie czekają na start modułu), bez limitu — zamknięty
-  assert.match(apply, /if \(frameLimiter\.mode === 'time'\) limitWake\.prepare\(\);\n\s+else limitWake\.release\(\);/);
-  assert.ok(apply.indexOf('frameLimiter.setVsync(frameLimitVsync());') < apply.indexOf('limitWake.prepare()'), 'tryb limitera przed decyzją');
-  assert.match(html, /const frameLimitVsync = \(\) => !\(hullfallApp && hullfallApp\.vsync === false\);/);
-  const applyGfx = html.slice(html.indexOf('function applyGraphicsSettings()'), html.indexOf('function updateGraphicsUI()'));
-  assert.match(applyGfx, /applyFrameLimit\(\);/);
-  const startBd = html.slice(html.indexOf('function startMenuBackdrop() {'), html.indexOf('function stopMenuBackdrop() {'));
-  assert.match(startBd, /applyFrameLimit\(\);/, 'tło menu dostaje limit przy starcie');
+test('limit klatek: tło menu (pełnomocnik workera, pętla tła) i PerfHUD', () => {
   // tło menu: pełnomocnik trybu worker → op frameLimit → MenuBackdrop3D.setFrameLimit; pętla tła pomija klatki
   assert.match(src('src/render/renderWorkerHost.js'), /setFrameLimit\(fps, vsync = true\) \{ post\(\{ op: 'frameLimit'/);
   const wk = src('src/render/render.worker.js').replace(/\r\n/g, '\n');

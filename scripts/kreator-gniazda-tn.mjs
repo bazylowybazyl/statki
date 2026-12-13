@@ -24,7 +24,7 @@ import { normalizeHullDesign, expandHullDesign, HD_MOUNT_RADIUS_DU } from '../sr
 import { buildHullField, sampleHullField } from '../src/game/hullDesign/hullDesignGeometry.js';
 import { pipeModuleSdf } from '../src/game/hullDesign/hullDesignPipes.js';
 import { serviceChannel, serviceChannelSdf } from '../src/game/hullDesign/hullDesignSystems.js';
-import { readIndexHtml, loadIndexFunction } from '../tests/helpers/indexSource.mjs';
+import { readOldIndexHtml, loadIndexFunction } from '../tests/helpers/indexSource.mjs';
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const args = Object.fromEntries(process.argv.slice(2).reduce((acc, a, i, arr) => {
@@ -65,9 +65,10 @@ export function dedupeMarkers(list) {
   return out;
 }
 
-/** Domyślne uzbrojenie NPC na liście gniazd (equipNpcWeapons z index.html): broń (id) albo '' na gniazdo. */
+/** Domyślne uzbrojenie NPC na liście gniazd (equipNpcWeapons ze starego index.html — z tagu starej gry, krok 0 nowej gry
+ *  2026-12-13; przy kroku 5 planu idzie do modułu): broń (id) albo '' na gniazdo. */
 export function npcLoadout(hull, markers) {
-  const src = readIndexHtml();
+  const src = readOldIndexHtml();
   const equip = loadIndexFunction(src, 'function equipNpcWeapons(npc, faction) {', 'equipNpcWeapons',
     { SHIPS, MASTER_WEAPONS, resolveNpcSpecFrameId, selectSpecSlots });
   // rama presetu wprost — NPC „supercapital” lata od 2026-12-03 ramą flagowca (ships.js, NPC_HULL_REPLACED), preset Colossusa

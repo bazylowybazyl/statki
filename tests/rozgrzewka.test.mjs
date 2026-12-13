@@ -401,11 +401,6 @@ test('Core3D.fx: rozgrzewka kroku (warm) idzie przez rejestr — jedno miejsce d
   fx.addStep({ name: 'krokB', warm: () => { warmed++; } });
   assert.equal(warmed, 2);
   assert.deepEqual(names, ['Core3D.fx: krokA', 'Core3D.fx: krokB']);
-  // index.html: kadłuby, tarcze i start GPU pasa przez Core3D.warmup.run (jedna linia na moduł)
-  const html = read('index.html');
-  assert.match(html, /Core3D\.warmup\.run\('kadłuby i Fx3D \(hexShips3D\)', \(\) => prewarmHexShips3D\(/);
-  assert.match(html, /Core3D\.warmup\.run\('tarcze \(shield3D\)', \(\) => prewarmShields3D\(\)\);/);
-  assert.match(html, /await Core3D\.warmup\.run\('pas asteroid: start GPU \(asteroidBelt\)', \(\) => asteroidBelt\.initGpu\(\)\);/);
 });
 
 // Zadanie 25a: pass MAPY CIENIA w rejestrze (`shadow: true`) — siatki z castShadow przez Core3D.prewarmShadowPass

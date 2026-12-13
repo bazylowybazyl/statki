@@ -1,102 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readIndexHtml, loadIndexFunction, sliceFunction } from './helpers/indexSource.mjs';
-import { ECONOMY_SAVE_VERSION } from '../src/game/traffic/economySave.js';
 import { INPUT_ACTIONS, KEYDOWN_ORDER, KEYBOARD_LAYOUT } from '../src/input/inputActions.js';
 import { createCicTradeLayer, formatTons, CREW_COLOR } from '../src/ui/cicTradeLayer.js';
 
-// Gracz na rynku i zapis (E7): zapis ekonomii w grze (wersja, tolerancyjne wczytanie), klawisz komputera
-// handlowego w CIC i sama warstwa handlu. Worker (zapis / wczytanie / oferta / agregat) —
-// scripts/tests/economySave.test.mjs.
-
-const src = readIndexHtml();
-
-test('zapis ekonomii: ta sama wersja w grze i w workerze', () => {
-  const match = src.match(/const ECONOMY_SAVE_VERSION = (\d+);/);
-  assert.ok(match, 'index.html ma ECONOMY_SAVE_VERSION');
-  assert.equal(Number(match[1]), ECONOMY_SAVE_VERSION);
-  assert.ok(src.includes("economy: ['economy']"), '?reset czyści zapis ekonomii');
-});
-
-test('zapis ekonomii: brak, obca wersja i śmieci nie wywracają startu', () => {
-  const store = new Map();
-  const scope = {
-    localStorage: { getItem: key => (store.has(key) ? store.get(key) : null) },
-    ECONOMY_SAVE_KEY: 'economy',
-    ECONOMY_SAVE_VERSION,
-    console: { info() {}, warn() {} }
-  };
-  const load = loadIndexFunction(src, 'function loadEconomySave()', 'loadEconomySave', scope);
-  assert.equal(load(), null, 'brak zapisu');
-  store.set('economy', '{nie json');
-  assert.equal(load(), null, 'śmieci');
-  store.set('economy', JSON.stringify({ version: 999, world: { version: 999 } }));
-  assert.equal(load(), null, 'obca wersja');
-  const ok = { version: ECONOMY_SAVE_VERSION, world: { version: ECONOMY_SAVE_VERSION, stations: {} }, playerStations: [] };
-  store.set('economy', JSON.stringify(ok));
-  assert.deepEqual(load(), ok, 'zapis tej wersji');
-});
-
-test('nowa gra: gospodarka od zera, zapis tylko po wyborze przed startem', async () => {
-  // Świat ruchu przy starcie strony jest zawsze świeży (bez `restore`), zapis nakłada loadEconomyIntoWorld.
-  const init = sliceFunction(src, 'function initTrafficV2()');
-  assert.ok(!/restore:/.test(init) && !init.includes('loadEconomySave'), 'initTrafficV2 nie wczytuje zapisu');
-  // startGame: kasowanie przed pierwszym autozapisem, po sprawdzeniu WebGPU (bez gry zapis zostaje).
-  const start = sliceFunction(src, 'async function startGame(opts = {}) {');
-  const at = start.indexOf('beginEconomySession(!!loadedSave);');
-  assert.ok(at > start.indexOf('showWebGpuRequired()') && at < start.indexOf('gameStarted = true;'), 'startGame woła beginEconomySession');
-
-  const removed = [];
-  const scope = {
-    localStorage: { removeItem: key => removed.push(key) },
-    ECONOMY_SAVE_KEY: 'economy',
-    economySessionLoaded: false,
-    economySaveCache: { stare: true },
-    trafficV2: null
-  };
-  const begin = loadIndexFunction(src, 'function beginEconomySession(loaded = false)', 'beginEconomySession', scope);
-  // wczytany zapis gracza na stronie bez ruchu v2 (układ proceduralny, ?trafficV2=0) — zapis ekonomii Słońca zostaje
-  assert.equal(begin(true), 'keep');
-  assert.deepEqual(removed, []);
-  assert.equal(begin(), 'new');
-  assert.deepEqual(removed, ['economy'], 'nowa gra kasuje zapis');
-  assert.equal(scope.economySaveCache, null, '…i stan workera do zapisu');
-  scope.economySessionLoaded = true;
-  assert.equal(begin(), 'load', 'wczytany zapis zostaje');
-  assert.equal(removed.length, 1);
-
-  const restores = [];
-  const founded = [];
-  // ziarno kątów planet zapisu = ziarno świata strony (DECYZJE-2 T3 — index.html: WORLD_SEED)
-  const saved = { version: ECONOMY_SAVE_VERSION, worldSeed: 7, world: { version: ECONOMY_SAVE_VERSION, stations: {} },
-    playerStations: [{ id: 'stacja-gracza-1', buildings: [] }] };
-  const loadScope = {
-    trafficV2: { restoreEconomy: state => { restores.push(state); return Promise.resolve({ stations: 3, mining: 0, fleets: 0 }); } },
-    gameStarted: false,
-    economySessionLoaded: false,
-    economySaveCache: null,
-    stations: [],
-    loadEconomySave: () => saved,
-    foundPlayerStation: entry => founded.push(entry.id),
-    WORLD_SEED: 7,
-    console: { info() {}, warn() {} }
-  };
-  const load = loadIndexFunction(src, 'function loadEconomyIntoWorld()', 'loadEconomyIntoWorld', loadScope);
-  // zapis z innego układu planet (strona z `?ziarno=…`) — nie nakłada się
-  loadScope.WORLD_SEED = 8;
-  assert.equal(await load(), null, 'inne ziarno świata — bez wczytania');
-  assert.equal(loadScope.economySessionLoaded, false);
-  loadScope.WORLD_SEED = 7;
-  assert.deepEqual(await load(), { stations: 3, mining: 0, fleets: 0 });
-  assert.equal(restores[0], saved.world, 'zapis idzie do workera');
-  assert.deepEqual(founded, ['stacja-gracza-1'], 'stacje gracza z zapisu');
-  assert.equal(loadScope.economySessionLoaded, true);
-  assert.equal(await load(), null, 'drugi raz nic');
-  loadScope.economySessionLoaded = false;
-  loadScope.gameStarted = true;
-  assert.equal(await load(), null, 'w trakcie gry nic');
-  assert.equal(restores.length, 1);
-});
+// Gracz na rynku (E7): klawisz komputera handlowego w CIC i sama warstwa handlu. Worker (zapis / wczytanie /
+// oferta / agregat) — scripts/tests/economySave.test.mjs.
 
 test('komputer handlowy: H w CIC przed zwiadem i dronem', () => {
   assert.ok(INPUT_ACTIONS.some(action => action.id === 'cic.trade' && action.ctx.includes('cic')));
@@ -104,7 +12,6 @@ test('komputer handlowy: H w CIC przed zwiadem i dronem', () => {
   const order = KEYDOWN_ORDER;
   assert.ok(order.indexOf('cic.trade') >= 0 && order.indexOf('cic.trade') < order.indexOf('ship.scout')
     && order.indexOf('cic.trade') < order.indexOf('tgt.drone'), 'H w CIC nie odpala zwiadu ani drona');
-  assert.ok(src.includes("'cic.trade': {") && src.includes('CICDisplay.toggleTrade()'));
 });
 
 test('warstwa handlu: dane na żądanie, rysunek tras i portów, panel', async () => {
@@ -143,16 +50,6 @@ test('warstwa handlu: dane na żądanie, rysunek tras i portów, panel', async (
   assert.ok(ops.includes('stroke') && ops.includes('drawImage'), 'trasa i podpisy');
   const bottom = layer.drawPanel(ctx, 800, 20, 430);
   assert.ok(bottom > 20, 'panel pod panelem CIC');
-});
-
-test('kadry (W5): karta w terminalu, kontrakty z oferty portu, ludzie poza kartą „Handel”', () => {
-  // klawisz 5 od 2026-12-02 (zakładka INFRASTRUCTURE usunięta — Kadry przesunęły się z 6)
-  assert.ok(src.includes("{ id: 'crew', label: 'KADRY', key: '5' }"), 'zakładka KADRY pod klawiszem 5');
-  assert.ok(src.includes('id="tab-crew"'), 'panel karty w drzewie terminalu');
-  assert.ok(/function updateCrewCards\(station\)[\s\S]*trafficV2\?\.getWorkforce/.test(src), 'karta czyta obsadę z mostu');
-  assert.ok(/function updateCrewCards\(station\)[\s\S]*getTradeOffer\(station, 'workforce'\)/.test(src),
-    'kontrakty z tej samej oferty portu co towar');
-  assert.ok(!/kup(no|ić|uj) ludzi/i.test(src), 'UI nie mówi o kupnie ludzi');
 });
 
 test('warstwa handlu (W5): trasy ludzi osobnym kolorem, obsada portów, zakładnicy pod mgłą wojny', async () => {

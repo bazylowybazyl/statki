@@ -9,7 +9,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { readIndexHtml, sliceFunction } from './helpers/indexSource.mjs';
+import { sliceFunction } from './helpers/indexSource.mjs';
 
 const code = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
   .replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/\/\/[^\n]*/g, ' ');
@@ -26,7 +26,6 @@ const WIZUALIA = [
   'src/3d/engineExhaustBatch.js',
   'src/3d/bridgeFx3D.js',
   'src/3d/stations3D.js',
-  'src/vfx/collisionSparks.js',
   'src/vfx/destruction3D.js',
   'src/vfx/shatterShaderBake.js',
   // efekty z dem (zadania 12, 17–22) — od początku na fxRandom
@@ -57,17 +56,13 @@ const WIZUALIA = [
 
 test('wizualia gry nie wołają Math.random gry (fxRandom — warstwa efektów)', () => {
   for (const p of WIZUALIA) assert.doesNotMatch(code(p), /Math\.random/, `${p}: Math.random w module wizualnym`);
-  // Przeniesione moduły naprawdę losują — z fxRandom (strumień renderu) albo, liczone na wątku głównym, z fxRandomGame
-  // (strumień gry, RW-20: collisionSparks).
-  for (const p of WIZUALIA.slice(0, 12)) assert.match(code(p), /fxRandom(?:Game)?\.next\(\)/, `${p}: brak fxRandom`);
+  // Przeniesione moduły naprawdę losują — z fxRandom (strumień renderu); iskry kanwy (collisionSparks.js, strumień gry
+  // fxRandomGame) usunięte z kanwą 2D starej gry (krok 0 nowej gry, 2026-12-13).
+  for (const p of WIZUALIA.slice(0, 11)) assert.match(code(p), /fxRandom(?:Game)?\.next\(\)/, `${p}: brak fxRandom`);
   // superweapon.js: bez zapasów kanwy (czyszczenie po 2D, 2026-12-02) nic nie losuje — zostaje zakaz Math.random
   // (canvasParticleSystem.js usunięty z kanwą 2D 2026-12-03)
   for (const p of ['src/game/superweapon.js']) {
     assert.doesNotMatch(code(p), /Math\.random/, `${p}: Math.random`);
-  }
-  for (const p of ['src/vfx/collisionSparks.js']) {
-    assert.match(code(p), /fxRandomGame\.next\(\)/, `${p}: wątek główny — strumień gry`);
-    assert.doesNotMatch(code(p), /\bfxRandom\.next\(/, `${p}: bez strumienia renderu`);
   }
 });
 
@@ -76,14 +71,4 @@ test('hullBodies: wygląd odłamka ginącego węzła z fxRandom (fizyka rozpadu 
   const fn = sliceFunction(src, 'function onNodeDebris(');
   assert.doesNotMatch(fn, /Math\.random/);
   assert.match(fn, /fxRandom\.next\(\)/);
-});
-
-// RW-20: wątek główny losuje wizualia ze strumienia GRY (fxRandomGame), nie ze strumienia renderu.
-test('index.html: losowość warstwy dźwięku z fxRandomGame (cząstki kanwy usunięte z kanwą 2D, 2026-12-03)', () => {
-  const html = readIndexHtml();
-  assert.match(html, /import \{ fxRandomGame \} from "\.\/src\/game\/fxRandomGame\.js";/);
-  assert.doesNotMatch(html, /\bfxRandom\.next\(/, 'index.html bez strumienia renderu');
-  assert.doesNotMatch(html, /function spawnBulletTrail\(/, 'ślad pocisku kanwy usunięty');
-  // warstwy dźwięku (gra i hala K-7) losują wariant, ton i głośność ze strumienia gry
-  assert.ok((html.match(/rand: \(\) => fxRandomGame\.next\(\)/g) || []).length >= 2, 'rand warstw dźwięku');
 });

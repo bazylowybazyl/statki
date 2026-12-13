@@ -75,17 +75,6 @@ for (const cssFile of cssFiles) {
   );
 }
 
-const indexHtml = readFileSync(join(root, 'index.html'), 'utf8');
-assert.ok(
-  indexHtml.includes("const hpSize = resolvedKey === 'atlas'"),
-  'Atlas editor hardpoints must display as Capital slots even when legacy markers carry a smaller size'
-);
-// Zakładka WYPOSAŻENIE (dawny MECHANIK, 2026-10-08): karty konfiguracji i refit ręczny (src/ui/station/fittingPanel.js)
-// zamiast list magazynu i gniazd.
-assert.ok(
-  indexHtml.includes('fittingPanel = createFittingPanel(pane, buildFittingApi());'),
-  'the WYPOSAŻENIE tab must mount the fitting panel (configuration cards + manual refit)'
-);
 const fittingCss = readFileSync(join(root, 'assets/css/station-fitting.css'), 'utf8');
 assert.ok(
   fittingCss.includes('#cockpit-ui-host .cockpit-station-slot #tab-mechanic-html.fit-mode.active'),

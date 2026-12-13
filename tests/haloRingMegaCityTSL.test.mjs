@@ -103,17 +103,12 @@ function allWGSL() {
 
 // ---------------------------------------------------------------------------
 
-test('megastruktura i miasto: bez GLSL, GLSL powierzchni i zestawu przemysłowego poza modułami gry', () => {
+test('megastruktura, miasto i zestaw przemysłowy: bez GLSL', () => {
   for (const f of ['haloRingMegastructure.js', 'haloRingCity.js']) {
     const src = read(`src/3d/haloRing/${f}`);
     assert.doesNotMatch(src, /\/\* glsl \*\/|new THREE\.ShaderMaterial|gl_FragColor|gl_Position|from '\.\/haloRingGLSL\.js'/, `${f}: bez GLSL`);
   }
-  // HALO_GLSL_SURFACE nie ma już użytkowników (teren 07, konstrukcja i atmosfera 08, megastruktura i miasto 09)
-  const glsl = read('src/3d/haloRing/haloRingGLSL.js');
-  assert.doesNotMatch(glsl, /export const HALO_GLSL_SURFACE/);
-  // zestaw przemysłowy w GLSL został tylko dla narzędzia parzystości (znika z haloRingGLSL.js)
   assert.doesNotMatch(read('src/3d/haloRing/haloRingIndustryKit.js'), /\/\* glsl \*\/|export const HALO_GLSL_INDKIT/);
-  assert.match(glsl, /export const HALO_GLSL_INDKIT = /);
 });
 
 test('materiały węzłowe ze stanem renderu jak dawny ShaderMaterial (strona, przezroczystość, mieszanie, kolejność)', () => {

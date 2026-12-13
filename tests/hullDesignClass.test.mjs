@@ -1,6 +1,6 @@
 // Klasa okrętu w kreatorze kadłubów (etap 2 stoczni z klocków — src/game/hullDesign/hullDesignClass.js, dane
 // src/data/shipClasses.js, gniazda presetów src/game/hullDesign/hullDesignSystemSlots.js): presety w limitach swojej klasy,
-// gniazda floty TN zgodne z edytorem gniazd gry, uzbrojenie = domyślne NPC, kalibracja rdzeni (~20% zapasu), martwe kable
+// gniazda floty TN zgodne z edytorem gniazd gry, kalibracja rdzeni (~20% zapasu), martwe kable
 // przy niedoborze mocy, straż twardych limitów mostka.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -16,7 +16,7 @@ import {
 import { CORE_CALIBRATION_SPARE, POWER_CATEGORIES, classForHull } from '../src/data/shipClasses.js';
 import { SHIP_EDITOR_DEFAULTS } from '../src/data/hardpointEditorDefaults.js';
 import { WEAPON_TIER_BY_HULL } from '../src/data/ships.js';
-import { TN_MOUNT_HULLS, dedupeMarkers, npcLoadout, fitWeaponToSize, editorMarkersOf } from '../scripts/kreator-gniazda-tn.mjs';
+import { TN_MOUNT_HULLS, dedupeMarkers, editorMarkersOf } from '../scripts/kreator-gniazda-tn.mjs';
 
 const TN = ['custos', 'hasta', 'bellator', 'citadella', 'colossus'];
 const fields = new Map();
@@ -69,25 +69,6 @@ test('gniazda floty TN = edytor gniazd gry: liczba na typ (bez duplikatów), han
   // w miejscu wielkiej wieży modelu z Blendera), Citadella 35 (40, 5 duplikatów), Colossus 56
   const total = (key) => hullDesignMountList(expandHullDesign(hullDesignPreset(key)).modules).length;
   assert.deepEqual(TN.map(total), [4, 8, 32, 35, 56]);
-});
-
-test('uzbrojenie gniazd TN = domyślne NPC (equipNpcWeapons z index.html), broń za duża → rodzina w rozmiarze gniazda', () => {
-  for (const key of TN) {
-    const hull = TN_MOUNT_HULLS[key];
-    const markers = dedupeMarkers(editorMarkersOf(hull));
-    const size = HD_PRESET_MOUNTS[key].size;
-    const npc = npcLoadout(hull, markers).map((w) => (w ? fitWeaponToSize(w, size) : ''));
-    const bag = (list) => list.filter((g) => g.slot !== 'hangar').map((g) => `${g.slot}:${g.weapon}`).sort();
-    const game = markers.map((m, i) => ({ slot: m.type, weapon: npc[i] }));
-    const mine = hullDesignMountList(expandHullDesign(hullDesignPreset(key)).modules);
-    assert.deepEqual(bag(mine), bag(game), `${key}: broń na typ gniazda`);
-  }
-  // Custos: NPC nosi railgun_mk2 (M) w gniazdach S — w kreatorze Tempest Ion S
-  const cus = hullDesignMountList(expandHullDesign(hullDesignPreset('custos')).modules);
-  assert.ok(cus.filter((g) => g.slot === 'main').every((g) => g.weapon === 'tempest_ion_s'));
-  // Colossus: promień śmierci w gnieździe wbudowanym
-  const col = hullDesignMountList(expandHullDesign(hullDesignPreset('colossus')).modules);
-  assert.deepEqual(col.filter((g) => g.slot === 'builtin').map((g) => g.weapon), ['death_ray']);
 });
 
 test('gniazda TN: podstawa cała w kadłubie, bez nakładania na siebie, na systemy i kanały serwisowe', () => {

@@ -28,8 +28,6 @@ const { HullBodies } = await import('../src/game/hullBodies.js');
 const RT = await import('../src/game/shipBridgeRuntime.js');
 const BB = await import('../src/game/shipBridgeBeams.js');
 const { attachReactorCores, reactorCellNode, reactorHull } = await import('../src/game/reactorCore.js');
-const { attachFuelTank } = await import('../src/game/fuelTank.js');
-const { autoReactorMarker } = await import('../src/game/reactorCoreGame.js');
 
 const SHIPS = SHIP_EDITOR_DEFAULTS.ships;
 // Kadłuby ruchu z danymi pełnego kadłuba (bez floty z `editorKey`, megafrachtowca — pociąg modułów — i holownika
@@ -130,7 +128,7 @@ test('odstępy: mostek od dysz i gniazd, obudowa rdzenia od mostka, zbiornik poz
   }
 });
 
-test('prawdziwy kadłub belkowy: mostek ma komórki na kadłubie, komora i zbiornik z tabel (nie z automatu)', () => {
+test('prawdziwy kadłub belkowy: mostek ma komórki na kadłubie, komora reaktora z tabeli (nie z automatu)', () => {
   for (const id of HULLS) {
     const img = png(id);
     const s = scaleOf(id);
@@ -150,9 +148,6 @@ test('prawdziwy kadłub belkowy: mostek ma komórki na kadłubie, komora i zbior
       assert.ok(core && !core.invalid && core.cellX.length >= 1, `${id}: komora reaktora`);
       const rh = reactorHull(e);
       assert.ok(reactorCellNode(rh, Math.floor(core.gx / rh.body.cellSize), Math.floor(core.gy / rh.body.cellSize)) >= 0, `${id}: pod rdzeniem brak kadłuba`);
-      e.reactorCores = [core];
-      const tank = attachFuelTank(e, id);
-      assert.ok(tank && tank.auto === false && tank.cellX.length >= 1, `${id}: zbiornik z tabeli`);
       RT.releaseShipBridges?.(e);
     } finally {
       HullBodies.release(e);
@@ -185,7 +180,7 @@ test('NPC ruchu: cywil — dysze MAIN tylko do obrazu (lot bez zmian) i SIDE; ok
 // Taran w megafrachtowiec (E6, 2026-10-26): statek ruchu awansuje jako JEDEN kadłub na belkach ze sprite'a całego
 // składu (nie pociąg modułów). Od 2026-12-03 sprite to rzut modelu z Blendera (megafrachtowiec TN): mostek — wariant
 // `sklad` (poziom IV na dachu kabiny), rdzeń i zbiornik z automatu.
-test('megafrachtowiec ruchu: kadłub ze sprite\'a z rzutu modelu, mostek `sklad` na kadłubie, rdzeń i zbiornik z automatu', () => {
+test('megafrachtowiec ruchu: kadłub ze sprite\'a z rzutu modelu, mostek `sklad` na kadłubie, rdzeń bez wpisu w tabeli', () => {
   const id = 'megafreighter';
   const img = png(id);
   const s = scaleOf(id);
@@ -214,11 +209,6 @@ test('megafrachtowiec ruchu: kadłub ze sprite\'a z rzutu modelu, mostek `sklad`
     assert.equal(z.level, 4);
     assert.ok(Math.abs(z.w * s.x / lvl.w - 1) < 0.02 && Math.abs(z.h * s.y / lvl.h - 1) < 0.02);
     assert.equal(REACTOR_CORE_MARKERS[id], undefined, 'rdzeń z automatu (ReactorGame.attach) — klucz dzielony z modułami pociągu');
-    const [core] = attachReactorCores(e, [autoReactorMarker(e, img.width, img.height)], { pngWidth: img.width, pngHeight: img.height });
-    assert.ok(core && !core.invalid && core.cellX.length >= 1, 'komora reaktora z automatu');
-    e.reactorCores = [core];
-    const tank = attachFuelTank(e, id);
-    assert.ok(tank && tank.cellX.length >= 1, 'zbiornik');
     RT.releaseShipBridges?.(e);
   } finally {
     HullBodies.release(e);

@@ -1,6 +1,5 @@
 // Port ringu „Halo” do gry (2026-09-25): ringi planet, stacja-port w hali K-7,
-// kolizje (płyta, tranzyty, ściany portu), progi jakości „ultra” i wpięcie
-// w index.html — bez GPU.
+// kolizje (płyta, tranzyty, ściany portu) i progi jakości „ultra” — bez GPU.
 // node --test tests/haloRingGame.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -190,46 +189,10 @@ test('jakość „ultra”: dalszy LOD miasta, drzew, megastruktury i portu; hig
   assert.ok(ul.geomFade[1] > hi.geomFade[1] * 1.5 && ul.k7Pixels < hi.k7Pixels);
 });
 
-test('index.html: ring „Halo” zamiast starego ringu (render, kolizje, stacje, pociski)', () => {
-  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  assert.match(html, /import \{ HaloRingGame \} from "\.\/src\/3d\/haloRing\/haloRingGame\.js";/);
-  assert.match(html, /import \{ computeHaloPortStation, haloRingKey \} from "\.\/src\/game\/haloRingPlanets\.js";/);
-  // planety z ringiem z HALO_RING_PLANETS (Jowisz od Z6), nie lista Ziemia/Mars na sztywno
-  assert.match(html, /const labelRadius = haloRingKey\(pl\)/);
-  assert.match(html, /const hasMegaring = !!haloRingKey\(planet\);/);
-  assert.match(html, /function planetOrbitRadii\(planet\) \{[\s\S]*?if \(haloRingKey\(planet\)\) \{/);
-  for (const gone of ['planetaryRing3D', 'RingCityFlight', 'ZonePainterUI', 'getPotentialPlanetaryRingTargets', 'initRingColorTunerPanel', 'isRingSegment']) {
-    assert.ok(!html.includes(gone), `stary ring: ${gone}`);
-  }
-  // render: kamera tej klatki (cam, ze wstrząsem) przed updateHexShips3D (Core3D.render)
-  const upd = html.indexOf('haloRings.update(frameDt, cam, {');
-  const hex = html.indexOf('updateHexShips3D(cam, renderEntities');
-  assert.ok(upd > 0 && hex > upd, 'haloRings.update przed renderem 3D');
-  // fizyka: płyta i ściany portu po asteroidach, przed destruktorem
-  const phys = html.indexOf('function physicsStep(');
-  const ast = html.indexOf('stepShipAsteroidCollisions(dt);', phys);
-  const ring = html.indexOf('stepShipRingCollisions(dt);', phys);
-  // krok silnika belek z encjami budowli (ciała świata — src/game/worldBodies.js)
-  const destr = html.indexOf('HullBodies.step(dt, worldBodies.withEntities(allDestructibles));', phys);
-  assert.ok(ast > 0 && ring > ast && destr > ring, 'kolejność kolizji w physicsStep');
-  // rozgrywka ringów — świat ringów gry (RW-27, src/game/haloRingWorld.js)
-  assert.match(html, /import \{ HaloRingWorld \} from "\.\/src\/game\/haloRingWorld\.js";/);
-  assert.match(html, /haloWorld\.constrainShip\(ship, true\)/);
-  // NPC: widok kinematyki x/y/vx/vy (zachowanie: tests/npcWorldCollisions.test.mjs)
-  assert.match(html, /haloWorld\.constrainShip\(loadNpcCollisionBody\(body, npc\), false\)/);
-  // pociski: płyta zatrzymuje, stacja-port nie łapie trafień
-  assert.match(html, /haloWorld && haloWorld\.pointInSlab\(b\.x, b\.y\)/);
-  assert.match(html, /b\.source !== st && st\.isCollidable !== false/);
-  // terminal stacji-portu w całej hali K-7
-  assert.match(html, /Number\(station\.terminalRange\)/);
-  // jakość z ustawień „Jakość planet i ringu”
-  assert.match(html, /quality: window\.OPTIONS\?\.planetQuality/);
+test('stations3D: stacja-port bez bryły 3D', () => {
   const st3d = readFileSync(new URL('../src/3d/stations3D.js', import.meta.url), 'utf8');
-  // initStations3D, updateStations3D i prepareStations3D (zadanie 25a — szablony na ekranie ładowania)
   // prepareStations3D, warmStationTemplates3D (szablony w workerze), initStations3D, updateStations3D
   assert.equal((st3d.match(/station\.ringPort\) continue;/g) || []).length, 4, 'stacja-port bez bryły 3D');
-  // siatka budynków stacji (zakładka INFRASTRUCTURE) usunięta 2026-12-02 — nic jej nie rysuje
-  assert.doesNotMatch(html, /InfrastructureUI/);
 });
 
 test('port: 4 kompleksy co 90° od kąta stacji — każdy z halą i dwiema zatokami w ścianach portu', () => {

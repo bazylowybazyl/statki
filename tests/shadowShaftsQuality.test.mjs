@@ -8,7 +8,6 @@ const shipsSource = readFileSync(new URL('../src/3d/hexShips3D.js', import.meta.
 const hullSdfSource = readFileSync(new URL('../src/3d/hullShadowSdf.js', import.meta.url), 'utf8');
 const ringSource = readFileSync(new URL('../src/3d/haloRing/haloRingGame.js', import.meta.url), 'utf8');
 const beltSource = readFileSync(new URL('../src/3d/asteroids/asteroidBelt.js', import.meta.url), 'utf8');
-const gameSource = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 
 test('shadow shafts are fully analytic — screen-space mask is gone', () => {
   // Maska okluzji odeszla w calosci: nie obejmowala okluderow poza kadrem
@@ -235,17 +234,6 @@ test('asteroid belt darkens the sun through the field map, rocks under the plane
   assert.ok(!beltSource.includes('pushShaftDiscWorld'), 'skały pasa bez dysków w smugach słońca');
 });
 
-test('escape menu exposes off/low/medium/high shadow shafts option', () => {
-  for (const level of ['off', 'low', 'medium', 'high']) {
-    assert.ok(gameSource.includes(`data-shaft-q="${level}"`), `missing menu chip for ${level}`);
-  }
-  assert.match(gameSource, /sc_shadow_shafts/);
-  assert.match(gameSource, /window\.Core3DShaftQuality/);
-  // Presety: fast -> low, ultrafast -> off, base -> zapisany poziom.
-  assert.match(gameSource, /setShadowShaftsQuality\?\.\('low'\)/);
-  assert.match(gameSource, /setShadowShaftsQuality\?\.\('off'\)/);
-});
-
 test('sun shadow mask module shares uniform nodes and keeps the backdrop tint', async () => {
   const THREE = await import('three/webgpu');
   const mask = await import('../src/3d/sunShadowMask.js');
@@ -353,7 +341,7 @@ test('emitters and the Halo ring never read the sun shadow mask', () => {
   assert.match(body('_smokeMaterial'), /sunVisibility\(\)[\s\S]*sunFill\(sunVis\)/);
   assert.match(body('_debrisMaterial'), /U\.sunCol\.mul\(0\.35\)\.mul\(shade\)\.mul\(sunVis\)/);
   // Ring ma wlasny model slonca (zacmienie + cien scian, slonce 49°).
-  const ringFiles = ['haloRingGLSL.js', 'haloRingGame.js', 'index.js', 'haloRingTerrain.js', 'haloRingCity.js', 'haloRingMegastructure.js'];
+  const ringFiles = ['haloRingGame.js', 'index.js', 'haloRingTerrain.js', 'haloRingCity.js', 'haloRingMegastructure.js'];
   for (const rel of ringFiles) {
     assert.ok(!/sunShadowUniforms|SUN_SHADOW_GLSL|sunVisibility/.test(read(`haloRing/${rel}`)), `haloRing/${rel} must keep its own sun model`);
   }

@@ -122,16 +122,11 @@ test('wyrzut NPC z tunelu: raz na oś po chwili hamowania, siła 12 · (0,4 + 0,
   assert.deepEqual(out, [[12 * (0.4 + 0.8 * 0.9), 0.35]]);
 });
 
-test('render nie wstrząsa (player.js, warpNurt.js bez onShake); gra zgłasza wstrząsy w kroku fizyki i po kroku rejestru warpa', () => {
+test('render nie wstrząsa (player.js, warpNurt.js bez onShake); demo „Pęd” woła automat wstrząsów w kroku fizyki', () => {
   const player = read('src/3d/warp/player.js');
   const nurt = read('src/3d/warp/warpNurt.js');
   assert.doesNotMatch(player, /onShake\s*\(|this\.onShake\s*=/);
   assert.doesNotMatch(nurt, /this\.onShake\s*\(|_burstShake|player\.onShake/);
-  const html = read('index.html');
-  assert.doesNotMatch(html, /WarpNurt\.onShake\s*=/, 'bez podwójnego wstrząsu w trybie off');
-  assert.match(html, /if \(ship\) ship\.noHullCollisions = updatePlayerWarpGhost\(\);[\s\S]{0,200}stepPlayerWarpShakes\(dt\);/);
-  assert.match(html, /warpTraffic\.step\(dt\);[\s\S]{0,200}stepWarpBurstShakes\(warpTraffic\.records, warpTraffic\.time, _warpBurstSeen, camera\.x, camera\.y, _requestWarpShake\);/);
-  assert.match(html, /const _requestWarpShake = \(mag, dur\) => \{ requestCameraShake\(camera, mag, dur\); \};/);
   // demo „Pęd” — ten sam automat (strona dema nie ma gry, więc woła go w swoim kroku fizyki)
   assert.match(read('dema/warp-ped.js'), /stepWarpShakes\(_warpShakes, _warpShakeIn, dt, addShake\);/);
 });

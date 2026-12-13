@@ -8,7 +8,6 @@ const planetSource = readFileSync(new URL('../src/3d/planet3d.assets.js', import
 // (dane strojenia — src/data/moonBodies.js, re-eksport w moonOrbit.js; zwolnienie skoku gracza przy księżycu czyta je w grze)
 const moonOrbitSource = readFileSync(new URL('../src/data/moonBodies.js', import.meta.url), 'utf8');
 const planetTslSource = readFileSync(new URL('../src/3d/planet3d.assets.tsl.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
-const gameSource = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 
 test('ring planets render through their own orthographic pass before world and foreground', () => {
   assert.match(coreSource, /const\s+RING_PLANET_RENDER_LAYER\s*=\s*6\s*;/);
@@ -93,13 +92,4 @@ test('moons rotate visibly and receive a correctly layered halo', () => {
   assert.match(planetSource, /enablePlanetHaloLayer\(this\.halo\)/);
   assert.match(planetSource, /this\.halo\.scale\.set\(scale,\s*scale,\s*scale\)/);
   assert.match(planetSource, /this\.halo\.material\.uniforms\.sunPosition\.value\.set/);
-});
-
-test('Earth and Mars stations are ring ports in the K-7 hall without offsetting initial player spawn', () => {
-  // port ringu „Halo” zastępuje stację orbitalną (haloRingPlanets.computeHaloPortStation)
-  assert.match(gameSource, /const\s+ringPort\s*=\s*computeHaloPortStation\(pl\)/);
-  assert.match(gameSource, /const\s+orbitRadius\s*=\s*ringPort\s*\?\s*ringPort\.orbitRadius\s*:\s*0/);
-  assert.match(gameSource, /ringPort:\s*ringPort\.key,\s*isCollidable:\s*false/);
-  assert.match(gameSource, /x:\s*planet\.x\s*\+\s*Math\.cos\(spawnAngle\)\s*\*\s*spawnOrbitRadius/);
-  assert.match(gameSource, /y:\s*planet\.y\s*\+\s*Math\.sin\(spawnAngle\)\s*\*\s*spawnOrbitRadius/);
 });

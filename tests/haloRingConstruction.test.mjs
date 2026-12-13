@@ -145,5 +145,4 @@ test('wpięcie: radar rysuje płytę z lukami przerw, światła spawania migocz�
   const radar = read('src/ui/radar/radarTerrain.js');
   assert.match(radar, /col\.construction\?\.active \? col\.construction\.gaps/);
   assert.match(read('src/3d/haloRing/arch/archTSL.js'), /faza ≥ 1: spawanie/);
-  assert.match(read('index.html'), /PRZELOT TRANZYTEM ALBO PRZERWĄ BUDOWY/);
 });

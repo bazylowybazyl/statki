@@ -3,7 +3,6 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
 const filesToCheck = [
-  'index.html',
   'src/ui/hudSystem.js',
   'src/ui/devTools.js'
 ];

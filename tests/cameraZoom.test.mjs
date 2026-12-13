@@ -1,8 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { CAMERA_ZOOM_SMOOTH, stepCameraZoom, cameraZoomBase, wheelDeltaPx, syncCameraZoomLimits } from '../src/game/cameraZoom.js';
-import { readIndexHtml, sliceFunction, loadIndexFunction } from './helpers/indexSource.mjs';
+import { CAMERA_ZOOM_SMOOTH, stepCameraZoom, cameraZoomBase, wheelDeltaPx } from '../src/game/cameraZoom.js';
 
 // Ząbek kółka przy deltaY = 100 i camera.wheelSpeed = 0,002.
 const NOTCH = Math.exp(0.2);
@@ -155,77 +154,4 @@ test('delta kółka: linie (Firefox) i strony liczone jak piksele', () => {
   assert.equal(wheelDeltaPx(-1, 2, 900), -900);
   assert.equal(wheelDeltaPx(undefined, 0), 0);
   assert.ok(CAMERA_ZOOM_SMOOTH.omega > 0);
-});
-
-// --- index.html ---
-
-const indexHtml = readIndexHtml();
-
-function loadUpdateCameraZoom(scope) {
-  return loadIndexFunction(indexHtml, 'function updateCameraZoom(dt) {', 'updateCameraZoom', {
-    ship: { activeHullId: 'atlas' }, syncCameraZoomLimits, ...scope
-  });
-}
-
-test('RTS: punkt świata pod kursorem stoi przez całą animację (też w interpolacji)', () => {
-  const camera = {
-    ...makeCam(1, NOTCH * NOTCH),
-    mode: 'rts',
-    x: 1000,
-    y: 500,
-    targetX: 1000,
-    targetY: 500,
-    transition: null,
-    zoomAnchor: { active: true, dx: 300, dy: -200 },
-  };
-  // Pan w toku: poprzedni krok fizyki był 10 j. wcześniej.
-  const prevCameraState = { x: 990, y: 504 };
-  const updateCameraZoom = loadUpdateCameraZoom({ camera, prevCameraState, stepCameraZoom });
-  const renderedAnchor = (alpha) => ({
-    x: prevCameraState.x + (camera.x - prevCameraState.x) * alpha + camera.zoomAnchor.dx / camera.zoom,
-    y: prevCameraState.y + (camera.y - prevCameraState.y) * alpha + camera.zoomAnchor.dy / camera.zoom,
-  });
-  const start = [0, 0.37, 1].map(renderedAnchor);
-  let frames = 0;
-  while (camera.zoomAnchor.active && frames < 600) {
-    updateCameraZoom(1 / 144);
-    frames++;
-    [0, 0.37, 1].forEach((alpha, i) => {
-      const p = renderedAnchor(alpha);
-      assert.ok(Math.abs(p.x - start[i].x) < 1e-9 && Math.abs(p.y - start[i].y) < 1e-9,
-        `klatka ${frames}, alpha ${alpha}: (${p.x}, ${p.y})`);
-    });
-  }
-  assert.equal(camera.zoom, NOTCH * NOTCH);
-  assert.equal(camera.zoomAnchor.active, false, 'kotwica gaśnie po dojechaniu');
-  assert.equal(camera.targetX, camera.x);
-});
-
-test('przejście kamery prowadzi zoom samo — sprężyna stoi i gubi prędkość', () => {
-  const camera = {
-    ...makeCam(1.5, 0.4),
-    mode: 'ship',
-    x: 0,
-    y: 0,
-    transition: { kind: 'focus' },
-    zoomVel: 2,
-    zoomAnchor: { active: true, dx: 0, dy: 0 },
-  };
-  const updateCameraZoom = loadUpdateCameraZoom({ camera, prevCameraState: { x: 0, y: 0 }, stepCameraZoom });
-  updateCameraZoom(1 / 60);
-  assert.equal(camera.zoom, 1.5);
-  assert.equal(camera.zoomVel, 0);
-  assert.equal(camera.zoomAnchor.active, false);
-});
-
-test('zoom liczony raz na klatkę renderu, nie w krokach fizyki', () => {
-  const cameraTarget = sliceFunction(indexHtml, 'function updateCameraTarget(dt) {');
-  assert.doesNotMatch(cameraTarget, /camera\.zoom \+=/);
-  const loop = sliceFunction(indexHtml, 'function loop(now) {');
-  const paused = loop.match(/if \(PAUSED(?: \|\| StoryGame\.worldFrozen)?\) \{[\s\S]*?render\(0, frame\);/)?.[0] || '';
-  assert.match(paused, /updateCameraZoom\(frame\);/);
-  assert.match(loop, /updateCameraZoom\(frame\);[\s\S]*?render\(alpha, frame\);/);
-  const wheel = indexHtml.match(/canvas\.addEventListener\('wheel', e => \{[\s\S]*?\}, \{ passive: false \}\);/)?.[0] || '';
-  assert.ok(wheel.length > 0);
-  assert.doesNotMatch(wheel, /camera\.zoom =/);
 });

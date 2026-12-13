@@ -303,20 +303,6 @@ test('HUD (E4) i kropki (E2): ta sama oś — warpLensHudBeta / warpLensFrontBet
   assert.equal(warpLensDotFor(fly, 1000, 0, 1, 0, 0.12, true), false, 'mgła wojny: brak kropki');
   assert.equal(warpLensDotFor({ ...s, charge: 0.05 }, 0, 0, 1, 0, 0.12, false), 0.9 * 0.05 * 0.05 * (3 - 0.1) >= WARP_LENS_DOT_SWAP);
   assert.equal(warpLensDotFor({ state: 'idle', exitAge: -1, hyper: false }, 0, 0, 1, 0, 0.12, false), false, 'poza skokiem');
-  // wpięcie strony: znaczniki świata × alfa, kontakty, podpisy planet, nakładki NPC; HUD kursu warpa bez zmian
-  const html = read('index.html');
-  assert.match(html, /_hudLensAlpha = warpLensOverlayAllowed\(\) \? 1 - warpLensHudBeta\(s\) : 1;/);
-  // znaczniki kontaktów: alfa soczewki × krycie HUD-u układu w przejściu strefy (`_zoneSysHudA`, reguła `strefa-w-grze`)
-  assert.match(html, /const contactA = _hudLensAlpha \* _zoneSysHudA;\s*if \(contactA > 0\.01\) \{\s*ctx\.save\(\);\s*if \(contactA < 0\.999\) ctx\.globalAlpha \*= contactA;\s*ContactMarkers\.draw\(/);
-  assert.match(html, /if \(hudLensA < 0\.999\) ctx\.globalAlpha \*= hudLensA;\s*drawPlanetLabels\(ctx, cam\);/);
-  // absolutna alfa w rysunku (zaznaczenie) — chowane od progu kropki (D1)
-  assert.match(html, /function warpLensHudWorld\(\) \{ return _hudLensAlpha > 1 - WARP_LENS_DOT_SWAP; \}/);
-  // liny holownicze: obraz 3D z ramki pracy (rekordy ROPE), która w soczewce jest pusta (czyszczenie po 2D, 2026-12-03)
-  assert.doesNotMatch(html, /drawTowRopes/);
-  assert.match(html, /if \(_lensDotsActive \|\| trafficBubble\.hideRender \|\| trafficSalvage\.hideRender\) \{ trafficSalvage\.frame\.count = 0; return trafficSalvage\.frame; \}[\s\S]{0,400}?return appendTowRopeRecords\(frame, TowSystem, TRAFFIC_WORK_BLOCK\.CAP\);/);
-  assert.match(html, /if \(hudLensWorld\) \{\s*ctx\.save\(\);\s*if \(hudLensA < 0\.999\) ctx\.globalAlpha \*= hudLensA;\s*drawSelectionOverlay\(/);
-  assert.match(html, /_npcFogQuiet = SensorSystem\.hides\(npc\) \|\| npc\.__lensDot === true \|\| _hudLensAlpha < 0\.01;/);
-  assert.doesNotMatch(html, /globalAlpha[^\n]*\n\s*drawWarpCourseHud/, 'HUD kursu warpa zostaje');
 });
 
 test('ukrycie skór przy β (E2): kropka = ukryta jak we mgle (predykat kadłubów, listy *_SEEN, flagi migawki), mgła bez kropki', () => {
@@ -356,18 +342,6 @@ test('ukrycie skór przy β (E2): kropka = ukryta jak we mgle (predykat kadłub�
   packer.finish(frame);
   // lustro workera i predykaty
   assert.match(read('src/render/renderMirror.js'), /m\.lensDot = \(flags & ENT_FLAG\.LENS_DOT\) !== 0;/);
-  const html = read('index.html');
-  assert.match(html, /setEntityHiddenTest\(\(e\) => \(e\.__mirror === true \? e\.fogHidden : \(SensorSystem\.hides\(e\) \|\| e\.__lensDot === true\)\)\);/);
-  assert.match(html, /const _snapHides = \(e\) => SensorSystem\.hides\(e\) \|\| e\.__lensDot === true;/);
-  assert.match(html, /if \(e && !SensorSystem\.hides\(e\) && e\.__lensDot !== true\) out\.push\(e\);/);
-  assert.match(html, /e\.__lensDot = lensDotAt\(ex, ey, SensorSystem\.hides\(e\)\);/);
-  assert.match(html, /return warpLensDotFor\(_warpLensPhase, x - c\.sx, y - c\.sy, c\.cu, c\.cv, 1, hidden\);/);
-  // decyzja klatki przed listami obrazu; proxy ruchu v2 od progu kropki poza listą (W2); zimne wraki — dodatki per wrak (W3)
-  assert.match(html, /prepareWarpLensDots\(\);\s*\/\/[^\n]*\n\s*trafficRenderFrame\(alpha\);\s*lensHideTrafficProxies\(_trafficRender\);/);
-  assert.match(html, /const dot = _lensDotsActive && lensDotAt\(/);
-  assert.match(html, /f\.coldNearExtras = coldWreckSystem\.config\.nearExtras !== false;/);
-  assert.match(html, /if \(e === ship \|\| e === player2Ship\) \{ e\.__lensDot = false; continue; \}/, 'gracz zawsze normalnie');
-  assert.match(html, /if \(e && e\.__lensDot === true\) e\.__lensDot = false;/, 'poza skokiem flagi zdjęte');
   // render: kropka z flagi (lustro / gra), skórę chowa predykat ukrycia (worker: fogHidden ⊃ kropka)
   const hex = read('src/3d/hexShips3D.js');
   assert.match(hex, /if \(lensDots && lensDotFlag\(entity\) && pushEntityLensDot\(entity\)\) lodFrameStats\.lensDots\+\+;\s*if \(entityHiddenTest && entityHiddenTest\(entity\)\) \{/);

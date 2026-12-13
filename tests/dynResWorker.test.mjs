@@ -127,7 +127,7 @@ test('rekord obrazu działa od gotowego GPU, nie po całym init workera (tło me
   assert.match(wk, /if \(!st\.live && st\.tGpu && \(m\.type === 'gfx' \|\| m\.type === 'belt'/);
 });
 
-test('flaga znaczników czasu: worker ustawia GPU_TIMER z Core3D, opcje i PerfHUD czytają ją z RET, nie z Core3D strony', () => {
+test('flaga znaczników czasu: worker ustawia GPU_TIMER z Core3D, host i PerfHUD czytają ją z RET, nie z Core3D strony', () => {
   const v = R.createReturnViews(R.createReturnBuffer(R.RET_DEFAULT_LAYOUT, { shared: false }));
   assert.equal(R.retHasFlag(v, R.RET_FLAG.GPU_TIMER), false);
   R.retSetFlag(v, R.RET_FLAG.GPU_READY | R.RET_FLAG.GPU_TIMER);
@@ -136,10 +136,5 @@ test('flaga znaczników czasu: worker ustawia GPU_TIMER z Core3D, opcje i PerfHU
   assert.match(wk, /Core3D\.gpuTimerSupported \? ret\.RET_FLAG\.GPU_TIMER : 0/);
   assert.match(wk, /retMod\.retWriteGpuClock\(st\.ret, Core3D\)/);
   assert.match(src('src/render/renderWorkerHost.js'), /host\.gpuTimerSupported = \(\) => retHasFlag\(ret, RET_FLAG\.GPU_TIMER\)/);
-  const html = src('index.html');
-  const dyn = html.slice(html.indexOf('function stepDynamicResolution('), html.indexOf('// --- Limit klatek'));
-  assert.match(dyn, /st\[RET_F64\.GPU_FRAME_SAMPLES\]/, 'sterownik: liczniki z RET w trybie worker');
-  assert.match(dyn, /dynResSample\(dynResClock, t, fS, cS, fMs, cMs\)/);
-  assert.match(dyn, /rwHost \? rwHost\.gpuReady\(\) && !rwHost\.gpuTimerSupported\(\)/, 'notka opcji z flagi workera');
   assert.match(src('src/ui/perfHud.js'), /rw \? rw\.gpuTimerSupported\(\)/);
 });

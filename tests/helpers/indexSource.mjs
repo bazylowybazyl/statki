@@ -6,10 +6,23 @@
 // bullets, …), podajemy w obiekcie `scope`. Reszta (Math, Number, …) idzie
 // z globali node.
 
+// Od kroku 0 nowej gry 3D (2026-12-13) index.html to strona z odnośnikami — stary klej czyta `readOldIndexHtml()` z tagu
+// checkpoint-stara-gra-2026-12-13 (narzędzia, które jeszcze biorą z niego dane, np. scripts/kreator-gniazda-tn.mjs).
+
 import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+export const STARA_GRA_TAG = 'checkpoint-stara-gra-2026-12-13';
 
 export function readIndexHtml() {
   return readFileSync(new URL('../../index.html', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+}
+
+/** Stary index.html (pętla gry 2D) z tagu gita — wymaga tagu w repo. */
+export function readOldIndexHtml() {
+  const cwd = fileURLToPath(new URL('../..', import.meta.url));
+  return execFileSync('git', ['show', `${STARA_GRA_TAG}:index.html`], { cwd, encoding: 'utf8', maxBuffer: 64 << 20 }).replace(/\r\n/g, '\n');
 }
 
 export function sliceFunction(source, header) {

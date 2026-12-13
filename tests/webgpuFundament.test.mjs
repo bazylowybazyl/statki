@@ -1,8 +1,8 @@
 // Port WebGPU, zadanie 01 (docs/webgpu/zadania/01-fundament.md): fundament renderu.
 // Core3D na WebGPURenderer (tylko WebGPU, bez zapasu WebGL2), wspólne pomocniki TSL
 // (src/3d/tsl/: adapter uniformów, magentowy zamiennik ShaderMaterial, ACES gry i
-// sRGB), zegar GPU ze znaczników czasu, osłona pipeline'ów w kompilacji, strona
-// z import map i komunikatem „Gra wymaga przeglądarki z WebGPU”. Bez GPU — graf,
+// sRGB), zegar GPU ze znaczników czasu, osłona pipeline'ów w kompilacji, prebundle
+// Vite. Bez GPU — graf,
 // źródła i zachowanie na atrapach.
 // node --test tests/webgpuFundament.test.mjs
 import test from 'node:test';
@@ -285,16 +285,8 @@ test('rozgrzewka passa: compileAsync na celu sceny, kamera passa z warstwą, bez
   }
 });
 
-test('strona: import map three/webgpu i three/tsl, Vite prebundluje razem, komunikat bez WebGPU', () => {
-  const html = read('index.html');
-  assert.match(html, /"three\/webgpu": "\.\/node_modules\/three\/build\/three\.webgpu\.js"/);
-  assert.match(html, /"three\/tsl": "\.\/node_modules\/three\/build\/three\.tsl\.js"/);
+test('Vite prebundluje three, three/webgpu i three/tsl razem', () => {
   assert.match(read('vite.config.js'), /optimizeDeps: \{\s*include: \['three', 'three\/webgpu', 'three\/tsl'\]/);
-  assert.match(html, /note\.textContent = 'Gra wymaga przeglądarki z WebGPU';/);
-  assert.match(html, /Core3D\.ready\?\.then\(\(ok\) => \{ if \(!ok\) showWebGpuRequired\(\); \}\);/);
-  const start = html.slice(html.indexOf('async function startGame('));
-  // RW-41c: w trybie worker urządzenie ma worker — jego brak WebGPU (rwHost.failed) też zatrzymuje start
-  assert.match(start.slice(0, 300), /if \(Core3D\.gpuUnsupported \|\| rwHost\?\.failed\) \{ showWebGpuRequired\(\); return; \}/);
 });
 
 test('jeden renderer: modelBaker usunięty, w src żadnego WebGLRenderer (overlay usunięty w zadaniu 20)', () => {
