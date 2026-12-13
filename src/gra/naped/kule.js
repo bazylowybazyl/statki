@@ -60,6 +60,23 @@ export function punktPasa(pas, x, y) {
 }
 
 /**
+ * Najbliższe GĘSTE pole pasa (fizyka): szczyty pól pasa głównego z modelu pola (`AsteroidBeltField.familyPeaks` —
+ * układ gry) najbliżej okrętu w (x, y) fizyki; bez szczytów — `punktPasa`. Gęstość pasa jest nierówna: punkt środka
+ * szerokości bywa pustą przestrzenią.
+ */
+export function polePasa(pas, szczyty, u, x, y) {
+  if (!Array.isArray(szczyty) || !szczyty.length) return punktPasa(pas, x, y);
+  let best = null, bd = Infinity;
+  const g = [0, 0];
+  for (const q of szczyty) {
+    graNaFizyke(u, q.x, q.y, g);
+    const d = (g[0] - x) * (g[0] - x) + (g[1] - y) * (g[1] - y);
+    if (d < bd) { bd = d; best = { x: g[0], y: g[1], z: 0 }; }
+  }
+  return best;
+}
+
+/**
  * Lista celów podróży (kolejność listy w HUD): planety od Słońca, pas asteroid między Marsem a Jowiszem i START przy
  * Ziemi (początek fizyki — tam stoją kukły; powrót z dalekiej podróży do miejsca walki).
  */

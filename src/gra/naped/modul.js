@@ -8,7 +8,7 @@
 // Panel celów (DOM, prawy górny róg): lista ciał układu i pas z odległością; N / B — wybór, Enter — TRAVEL TO.
 // Hak narzędzi `window.__gra.naped`: stan(), cele(), kule(), wybierz(id), lec(id), warp(), hiper(), przerwij().
 // ============================================================
-import { kuleFizyki, pasFizyki, punktPasa, celePodrozy, odlegloscCelu, tekstOdleglosci } from './kule.js';
+import { kuleFizyki, pasFizyki, polePasa, celePodrozy, odlegloscCelu, tekstOdleglosci } from './kule.js';
 import { SCIAGA_NAPEDU } from './akcje.js';
 import { ObrazSkoku, KADR_SKOKU } from './obrazSkoku.js';
 
@@ -55,7 +55,12 @@ export const modulNapedu = {
 
   /** Cel dla rdzenia: planeta — { id }; pas — punkt pasa najbliżej okrętu. */
   _celRdzenia(c) {
-    if (c.id === 'pas') { const p = this._poz(), q = punktPasa(this.pas, p.x, p.y); return { id: 'pas', nazwa: c.nazwa, x: q.x, y: q.y, z: 0 }; }
+    if (c.id === 'pas') {
+      // najbliższe gęste pole pasa (szczyty pól modelu pasa — `sw.beltWorld.field`, liczone raz przy starcie świata)
+      const f = this.ctx.sw?.beltWorld?.field, szczyty = f ? (f.familyPeaks() || f._famPeaks) : null;
+      const p = this._poz(), q = polePasa(this.pas, szczyty, this.ctx.u, p.x, p.y);
+      return { id: 'pas', nazwa: c.nazwa, x: q.x, y: q.y, z: 0 };
+    }
     // start: początek fizyki (miejsce startu gracza; kukły stoją w rzędzie na północ od niego)
     if (c.id === 'start') return { id: 'start', nazwa: c.nazwa, x: 0, y: 0, z: 0 };
     return { id: c.id };

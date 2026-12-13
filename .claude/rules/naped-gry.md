@@ -15,7 +15,8 @@ paths:
 ## Co gracz robi (stan 2026-12-13)
 
 - Panel CELE PODRÓŻY (prawy górny róg, DOM modułu): planety od Słońca (polskie nazwy), „Start (kukły)” przy Ziemi
-  (początek fizyki — tam stoją kukły) i „Pas asteroid” (punkt w środku szerokości pasa najbliżej okrętu), z odległością
+  (początek fizyki — tam stoją kukły) i „Pas asteroid” (najbliższe GĘSTE pole pasa — szczyty pól `familyPeaks` modelu pasa; środek szerokości pasa
+  bywa pustą przestrzenią), z odległością
   od brzegu strefy omijania. N / B — wybór, Enter — TRAVEL TO (w podróży: przerwij), O — hipercruise kursem (drugi raz /
   S — wyjście), CapsLock / 9 — warp: skok kursem w dziób (w skoku — wyjście teraz, w ładowaniu — przerwanie). Klawisze
   jak w starej grze (decyzja 2026-10-05: warp CapsLock / 9, Shift = dopalacz; hipercruise O); N / B / Enter — nowe.
@@ -72,7 +73,10 @@ paths:
   (`KADR_SKOKU.obrot = 'up'`: środek kadru liczy wtedy `obrazSkoku.js`, przejście do `kamera.js` w 0,8 s). Zakres głębi
   z kul w oddalonym kadrze (pół-przekątna). Wolna kamera — samo oddalenie (oko wzdłuż osi widoku).
 - PAS ASTEROID w jednym świecie: skała stoi tam, gdzie jest w 3D — `asteroidBelt.js` bez przesunięcia sylwetki ku
-  miejscu z rozgrywki 2D (`tiltKx / tiltKy` = 0 przy `Core3D.jedenSwiat`; dema bez zmian). Skały pasma gry dalej pod
+  miejscu z rozgrywki 2D (`tiltKx / tiltKy` = 0 przy `Core3D.jedenSwiat`; dema bez zmian). W wolnej kamerze pas liczy
+  okno pola z `View3D` (`src/game/view3D.js` — widok kamery 3D): `obrazSkoku.js` ustawia go co klatkę z wolnej kamery
+  (`_widok3D`), w kamerze 40° — nieaktywny. Nowa kamera 3D (decyzja „jedna kamera”) musi go dalej zasilać, inaczej pas
+  w perspektywie znika. Skały pasma gry dalej pod
   płaszczyzną (`beltPlayZ`, czubek pod z = 0): okręt na z = 0 przelatuje NAD nimi (w kamerze 40° — między), bez kolizji.
 - DUŻE LICZBY: fizyka f64 wokół początku przy starcie (Ziemia); lot do Jowisza = 3,1 mln j. od początku — rama i płyty
   przypięte idą macierzami w double; bufory float32 obrazu mają początek za graczem: strugi i tuleje dysz (`pocz` =

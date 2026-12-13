@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { zbudujUklad, miejsceStartu } from '../src/gra/mapaUkladu.js';
 import { utworzUklad } from '../src/gra/uklad.js';
-import { kuleFizyki, pasFizyki, punktPasa, celePodrozy } from '../src/gra/naped/kule.js';
+import { kuleFizyki, pasFizyki, punktPasa, polePasa, celePodrozy } from '../src/gra/naped/kule.js';
 import { planujTrase, punktPrzyCiele, odcinekWolny, trasaWolna, promienDoKuli, tNajblizszy } from '../src/okrety-szkielet/naped/trasa.js';
 import { NapedGracza, drogaPoWyjsciu, NAPED } from '../src/okrety-szkielet/naped/automat.js';
 import { WARP_DRIVES, HYPERCRUISE_ENGINES, playerHullDrives } from '../src/data/driveModes.js';
@@ -57,6 +57,12 @@ test('kule: Słońce i planety w układzie fizyki, promień omijania obejmuje at
   assert.ok(pas.r1 > pas.r0 && pas.r0 > 0);
   const q = punktPasa(pas, 0, 0), dq = Math.hypot(q.x - pas.x, q.y - pas.y);
   assert.ok(Math.abs(dq - pas.rSr) < 1e-6, 'punkt pasa na środku szerokości');
+  // gęste pole: najbliższy szczyt pól (układ gry → fizyka), bez szczytów — środek szerokości
+  const { u } = swiat(20261213);
+  const szczyty = [{ x: u.X + 1000, y: -(u.Y + 2000) }, { x: u.X + 500000, y: -u.Y }];
+  const p = polePasa(pas, szczyty, u, 0, 0);
+  assert.ok(Math.abs(p.x - 1000) < 1e-6 && Math.abs(p.y - 2000) < 1e-6, `szczyt ${p.x}, ${p.y}`);
+  assert.deepEqual(polePasa(pas, [], u, 0, 0), punktPasa(pas, 0, 0));
 });
 
 test('trasa: dla losowych par ciał (5 ziaren × 80 par) żaden odcinek nie wchodzi w kulę ani płytę ringu', () => {

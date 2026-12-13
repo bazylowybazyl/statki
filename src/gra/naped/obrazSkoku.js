@@ -20,7 +20,8 @@ import { WarpNurt } from '../../3d/warp/warpNurt.js';
 import { stepCameraRigWarp, stepCameraRigRoll, noteCameraRigWarp, cameraRigTune } from '../../game/cameraRig.js';
 import { fizykaNaGre, yawZMacierzy } from '../uklad.js';
 import { zakresGlebiKadru } from '../cialaNiebieskie.js';
-import { KAMERA_GRY } from '../kamera.js';
+import { KAMERA_GRY, odlegloscWolnej } from '../kamera.js';
+import { View3D } from '../../game/view3D.js';
 
 const DEG = Math.PI / 180;
 
@@ -171,6 +172,12 @@ export class ObrazSkoku {
       // zakres głębi z kul w obróconym i oddalonym kadrze (pół-przekątna w obu osiach)
       const hw = ctx.okno.W * 0.5 / cam.zoom, hh = ctx.okno.H * 0.5 / (cam.zoom * Math.cos(tilt)), d = Math.sqrt(hw * hw + hh * hh);
       if (ctx.kule) zakresGlebiKadru(ctx.kule, cam.x, cam.y, d, d, cam);
+    }
+    // WIDOK 3D DLA PASA (jeden świat): pas asteroid w perspektywie liczy okno pola z `View3D` (pudło płaszczyzny gry pod
+    // stożkiem kamery — `asteroidBelt._computeView3D`); bez niego w wolnej kamerze nie rysował żadnej skały
+    this._widok3D(cam, kam);
+    if (kam.tryb === 'gra') {
+      // (oddalenie i zakres głębi kamery 40° — wyżej)
     } else if (cam.mode === 'free3d') {
       // wolna kamera: oddalenie skoku = odsunięcie oka od celu (pozycja wzdłuż osi widoku)
       if (Math.abs(mnoz - 1) > 1e-4 && kam.baza) {
@@ -189,6 +196,17 @@ export class ObrazSkoku {
       WarpNurt.player?.setLensFrame?.(kam.zoom, kam.zoom * tune.warpZoomOut, tune.warpArrivalFill, w.exitSlide);
       WarpNurt.update(R);
     }
+  }
+
+  /** `View3D` (widok gry dla modułów 3D) = wolna kamera tej klatki; kamera 40° — nieaktywny (pas liczy okno z kamery gry). */
+  _widok3D(cam, kam) {
+    if (cam.mode !== 'free3d' || !kam.baza) { if (View3D.active) { View3D.active = false; View3D.mode = 'classic'; } return; }
+    const p = cam.position, f = kam.baza.przod, d = odlegloscWolnej(kam.zoom, this.ctx.okno.H);
+    const t = this._cel3D || (this._cel3D = { x: 0, y: 0, z: 0 }), up = this._gora3D || (this._gora3D = { x: 0, y: 0, z: 1 });
+    t.x = p.x + f[0] * d; t.y = p.y + f[1] * d; t.z = p.z + f[2] * d;
+    up.x = kam.baza.gora[0]; up.y = kam.baza.gora[1]; up.z = kam.baza.gora[2];
+    View3D.setLookAt(p, t, up, cam.fov, this.ctx.okno.W, this.ctx.okno.H, cam.near, cam.far);
+    View3D.active = true; View3D.mode = 'wolna';
   }
 
   stats() {
