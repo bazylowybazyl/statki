@@ -125,6 +125,30 @@ export class FieldMap {
     this.buildMs = performance.now() - t0;
   }
 
+  /**
+   * Gęstość pyłu (kanał G) w punkcie LOKALNYM — lustro CPU odczytu dwuliniowego ośrodka (ClampToEdge jak tekstura);
+   * mapa nieważna — 0. Bez alokacji (snopy 3D pytają raz na reflektor na klatkę).
+   */
+  sampleDust(lx, ly) {
+    const m = this._map;
+    if (!m.valid) return 0;
+    const fx = Math.max(0, Math.min(RES - 1, ((lx - m.x0) / m.w) * RES - 0.5));
+    const fy = Math.max(0, Math.min(RES - 1, ((ly - m.y0) / m.h) * RES - 0.5));
+    const i0 = Math.floor(fx);
+    const j0 = Math.floor(fy);
+    const i1 = Math.min(RES - 1, i0 + 1);
+    const j1 = Math.min(RES - 1, j0 + 1);
+    const tx = fx - i0;
+    const ty = fy - j0;
+    const D = this.data;
+    const F = THREE.DataUtils.fromHalfFloat;
+    const g00 = F(D[(j0 * RES + i0) * 4 + 1]);
+    const g10 = F(D[(j0 * RES + i1) * 4 + 1]);
+    const g01 = F(D[(j1 * RES + i0) * 4 + 1]);
+    const g11 = F(D[(j1 * RES + i1) * 4 + 1]);
+    return (g00 + (g10 - g00) * tx) + ((g01 + (g11 - g01) * tx) - (g00 + (g10 - g00) * tx)) * ty;
+  }
+
   /** Nowy początek pola / nowa gęstość pola: przebudowa przy następnym update. */
   invalidate() {
     this._map.valid = false;

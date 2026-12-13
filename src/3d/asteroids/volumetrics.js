@@ -40,7 +40,7 @@ import * as THREE from 'three/webgpu';
 import {
   Fn, float, uint, vec2, vec3, vec4, uniform, instanceIndex, textureStore, texture, texture3D,
   positionGeometry, varyingProperty, Loop, If, Return, mix, smoothstep, clamp, exp, max, min, pow,
-  workgroupArray, workgroupBarrier, dot
+  workgroupArray, workgroupBarrier, dot, select
 } from 'three/tsl';
 import { createMediumNoiseVolume } from './rockNoise.js';
 import { getBeltMedium, VOLUME_DEFAULTS } from './beltMedium.js';
@@ -123,6 +123,9 @@ export class VolumeLight {
     this.NZ = this.medium.NZ;
     this.dz = this.medium.dz;
     this.texture = this.medium.texture;
+    // Gęstość ośrodka w punkcie LOKALNYM na CPU (snopy 3D: reflektor w pyle pasa nie dostaje snopu 3D — liczy go
+    // ośrodek); ośrodek wyłączony (pas poza kadrem) — 0. Ten sam wzór co `_column` (bez szumu kłębów).
+    this.medium.dustAt = (lx, ly) => this.dustAtLocal(lx, ly);
     this.noise = createMediumNoiseVolume(renderer, 96);
     this.U = {
       count: uniform(0, 'uint'),
@@ -133,6 +136,7 @@ export class VolumeLight {
       dz: uniform(this.dz),
       density: uniform(cfg.density),
       base: uniform(cfg.base),
+      presK: uniform(cfg.basePresence),
       gain: uniform(cfg.gain),
       ext: uniform(cfg.extinction),
       g: uniform(cfg.phaseG),
@@ -284,7 +288,9 @@ export class VolumeLight {
     const xy = M.origin.add(vec2(float(ix).add(0.5), float(iy).add(0.5)).mul(U.cell)).toVar();
     const muv = clamp(xy.sub(fm.origin).mul(fm.invSize), 0.0, 1.0);
     const fmap = texture(fm.texture, muv).level(0);
-    const macro = U.base.add(fmap.g).mul(U.density).toVar();
+    // podstawa pyłu tylko w obszarze pasa (VOLUME_DEFAULTS.basePresence; 0 — dawna podstawa w całym kadrze)
+    const pres = select(U.presK.greaterThan(0.0), clamp(fmap.g.mul(U.presK), 0.0, 1.0), float(1.0));
+    const macro = U.base.mul(pres).add(fmap.g).mul(U.density).toVar();
     return { xy, macro };
   }
 
@@ -423,6 +429,7 @@ export class VolumeLight {
     U.fine.value = Math.max(0, Math.min(1, (60 - need) / 30));
     U.gain.value = cfg.gain;
     U.base.value = cfg.base;
+    U.presK.value = Math.max(0, Number(cfg.basePresence) || 0);
     // Faza szumu: (początek pola + dryf) / skala, mod 1 (tekstura okresowa).
     const vx = cfg.drift[0];
     const vy = cfg.drift[1];
@@ -453,6 +460,16 @@ export class VolumeLight {
   /** Kernele do rozgrzewki (puste dispatche — licznik kolumn w uniformie = 0 przed pierwszą klatką pola). */
   computeNodes() {
     return [this.node, this.nodeSlices];
+  }
+
+  /** Gęstość ośrodka (makro kolumny, bez szumu) w punkcie LOKALNYM — lustro CPU `_column`; wyłączony — 0. */
+  dustAtLocal(lx, ly) {
+    if (!this.enabled || !(this.medium.U.on.value > 0.5)) return 0;
+    const U = this.U;
+    const g = this.fieldMap.sampleDust(lx, ly);
+    const k = U.presK.value;
+    const pres = k > 0 ? Math.max(0, Math.min(1, g * k)) : 1;
+    return (U.base.value * pres + g) * U.density.value;
   }
 
   /** Pas poza kadrem: ośrodek wyłączony (materiały bez odczytu, kwad dna schowany). */

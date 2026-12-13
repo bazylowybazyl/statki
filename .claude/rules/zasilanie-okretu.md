@@ -65,7 +65,7 @@ paths:
 ## Światło bojowe floty i reflektor dziobowy
 
 - `fleetCoordinator.js` (`markBattleLights`): członkowie strony w szyku bojowym mają `__battleLights` (ENT_FLAG2 `BATTLE_LIGHTS`); gracz — razem ze stroną sojuszniczą (`getFleetPhase('friendly').battle`).
-- Reflektor dziobowy (klawisz ;, `PlayerSearchlight`): kąt ku kursorowi w łuku ± 60° od kursu z ograniczoną prędkością obrotu (`__spotAng` → ENT `SPOT_ANG`), sygnatura × 1,6, gaśnie bez zasilania; obraz — stożek w siatce świateł z dziobu (krok „szperacz dziobowy” w `hexShips3D.js`: kadłuby, skały, pył, gaz). W pustej przestrzeni snopu nie widać (brak ośrodka); cień skał od reflektora — nie (reflektory dalekie pasa mają własny slot cienia).
+- Reflektor dziobowy (klawisz ;, `PlayerSearchlight`): kąt ku kursorowi w łuku ± 60° od kursu z ograniczoną prędkością obrotu (`__spotAng` → ENT `SPOT_ANG`), sygnatura × 1,6, gaśnie bez zasilania; obraz — stożek w siatce świateł z dziobu (krok „szperacz dziobowy” w `hexShips3D.js`: kadłuby, skały, pył, gaz). Snop widać wszędzie — bryła 3D z modułu snopów (reguła `core3d`, „Snopy światła 3D”; w pyle pasa snop liczy ośrodek pasa); cień skał od reflektora — nie (reflektory dalekie pasa mają własny slot cienia).
 
 ## Pułapki
 

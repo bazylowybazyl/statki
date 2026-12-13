@@ -40,6 +40,12 @@ export const VOLUME_DEFAULTS = Object.freeze({
   fadeBot: 320,
   density: 1.0,       // mnożnik gęstości
   base: 0.1,          // pył poza gęstymi polami (rzadki pas) — dodawany do mapy pola
+  // Podstawa tylko TAM, GDZIE JEST PAS (2026-12-09, snopy 3D): base × clamp(G · basePresence, 0, 1) — G mapy pola
+  // (waga pasa) od 1 / basePresence pełna podstawa (wnętrze regionów bez zmian), w dziurach wokół planet (NEA przy
+  // Ziemi), poza regionami i w wyrwach wydobycia pyłu nie ma. Dawniej podstawa wypełniała CAŁY kadr, gdy pas był
+  // aktywny — a pas budzi się od powiększonego kadru, więc przy Ziemi snop reflektora pojawiał się dopiero po oddaleniu
+  // kamery. 0 — dawna podstawa w całym kadrze (A/B: belt.volume.cfg.basePresence = 0).
+  basePresence: 20,
   gain: 0.0014,       // jasność smug (skala: j. drogi × moc świateł)
   extinction: 1.6e-4, // [1/j.] przy gęstości 1
   phaseG: 0.3,        // rozpraszanie w przód (patrząc pod światło jaśniej)
@@ -72,6 +78,9 @@ class BeltMedium {
     tex.generateMipmaps = false;
     tex.colorSpace = THREE.NoColorSpace;
     this.texture = tex;
+    // Gęstość ośrodka na CPU w punkcie LOKALNYM (x, y) → liczba; ustawia VolumeLight pasa (snopy 3D: reflektor w pyle
+    // pasa nie dostaje snopu 3D). Brak pasa — null.
+    this.dustAt = null;
     // Początek pola (scena, double) — ustawia pas co klatkę (Core3D.fx.origin).
     this.originX = 0;
     this.originY = 0;

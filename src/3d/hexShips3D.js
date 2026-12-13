@@ -65,6 +65,7 @@ import { HullDebris3D } from './hullDebris3D.js';
 import { HullSkinBatch } from './hullSkinBatch.js';
 import { HullDamageMap } from './hullDamageMap.js';
 import { hullSkinFieldFxStep } from './ships3d/hullSkin3D.js';
+import { ensureSnopy3D } from './snopy/snopy3D.js';
 import { cloakHidesShadow, cloakHullHolder, syncCloakDist, renderCloakLooks } from './cloak/hullCloak.js';
 
 // Materiały kadłubów (skóra belek, partia skór, maskowanie) są w TSL:
@@ -1344,6 +1345,8 @@ export function prewarmHexShips3D({ canvas = null } = {}) {
   HullDamageMap.ensureStep();
   // Pole skóry 3D (ciała świata, modele okrętów): wysyłka zmienionych komórek rozrzutem — kernel na ekranie ładowania.
   Core3D.addFxStep(hullSkinFieldFxStep());
+  // Snopy światła 3D (src/3d/snopy/snopy3D.js): stożki reflektorów siatki świateł — krok efektów i wpis rozgrzewki.
+  ensureSnopy3D();
   return true;
 }
 
