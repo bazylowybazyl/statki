@@ -93,9 +93,9 @@ paths:
 
 ## Co nie działa (do decyzji / następnych kroków)
 
-- Hipercruise w kamerze 3D: żar dysz, kop i oddalenie, opływ DIST (na pustym tle subtelny), niebo płynie z drogi
-  statku — ale BEZ smug jasnych gwiazd (sfera nieba kamer 3D — `sky3D.js` — liczy jasne gwiazdy na piksel, bez kwadów ze
-  smugą wzdłuż kursu) i bez strug dysz MAIN w opływie (okręty szkieletu nie zgłaszają dysz `HyperFlow.nozzle`).
+- Hipercruise w kamerze 3D: żar dysz, kop i oddalenie, opływ DIST (na pustym tle subtelny) — bez smug gwiazd i bez strug
+  dysz MAIN w opływie (okręty szkieletu nie zgłaszają dysz `HyperFlow.nozzle`). Niebo ma stać (plan § 4 „Niebo
+  nieruchome”), więc wrażenie prędkości hipercruise'u trzeba dać efektem napędu — dziś za słabe (do decyzji).
 - Tafla kilwatera leży na płaszczyźnie z = 0 wokół statku: okręt na wysokości (do ±1000 j. w zwykłym locie) ma ją pod
   sobą; tafla przed planetą bliżej kamery niż tafla nie jest przez nią zasłaniana (pass bez testu głębi).
 - Księżyce nie są w kulach trasy (ruchome orbity): skok może przejść przez księżyc (nie ma kolizji, wlot = linia HUD).
