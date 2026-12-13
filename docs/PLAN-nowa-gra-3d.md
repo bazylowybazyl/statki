@@ -110,7 +110,12 @@ pokładzie, a decyzja użytkownika D3 z 12-06 mówi „pod kadłubem” — do p
 ## 7. Dziennik
 
 - 2026-12-13: start. Dane okrętów w repo, praca innych sesji zapisana, tag starej gry, pięć audytów (`docs/nowa-gra/`),
-  ten plan. Paczka archiwum: w budowie (agent w tle). Pełne testy na stanie tagu: w toku.
+  ten plan. Paczka archiwum: w budowie (agent w tle).
+- 2026-12-13: pełne testy na stanie tagu (`node scripts/pelne-testy.mjs`): 6149 testów, 6031 zielonych, 7 czerwonych,
+  109 pominiętych, 2 „todo”. Czerwone są w pracy innych sesji zapisanej tego dnia bez zmian treści (nie naprawiane — stan
+  faktyczny archiwum): `demaIndex` (strona dema poza spisem), `hullCutPush`, `hullDamageMap` (stempel ran dema),
+  `portBuildingSkinBake` (2 — wypiek kawałków bazy piratów), `warpBezSkal` (gaz przestrzeni: ośrodek pasa `null`),
+  `weaponFeelParity` (receptura pocisku dema). Przy wycięciu: testy starej gry znikają, `demaIndex` do poprawy w spisie dem.
 
 ## 8. Audyty (2026-12-13, agenci na Opusie, tylko odczyt)
 
