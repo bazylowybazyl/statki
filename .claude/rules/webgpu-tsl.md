@@ -19,7 +19,7 @@ Port renderu z WebGL na WebGPU jest zakończony (zadania 01–24, 2026-09-28). H
 - **Jeden renderer, jeden język shaderów.** `Core3D` tworzy wyłącznie `WebGPURenderer` (`three/webgpu`, three r183); materiały
   i shadery tylko w **TSL** (`three/tsl`, materiały węzłowe), wspólne pomocniki w `src/3d/tsl/`. W plikach ładowanych przez grę
   nie ma GLSL, `ShaderMaterial` / `RawShaderMaterial`, `onBeforeCompile`, `WebGLRenderer`, celów WebGL ani `EffectComposer` —
-  pilnuje `tests/graBezGlsl.test.mjs` (graf importów od `index.html`, wzorce i lista wyjątków `POZA_PORTEM` w
+  pilnuje `tests/graBezGlsl.test.mjs` (graf importów od korzeni gry — `gra.html`, `ruch-v2.html`, strony dem i każdy plik `src/**`, `korzenieGry({ calySrc })`; wzorce i lista wyjątków `POZA_PORTEM` w
   `scripts/webgpu/grafGry.mjs`; inwentarz `node scripts/webgpu/inwentarz.mjs` liczy to samo). Tekstowy WGSL (`wgslFn`) tylko
   dla wyizolowanej czystej funkcji, gdy TSL naprawdę nie wystarcza — z uzasadnieniem w commicie (dziś `haloFma` / `haloFmaVec2`:
   `fma()` WGSL, TSL r183 go nie ma).
@@ -61,15 +61,14 @@ Port renderu z WebGL na WebGPU jest zakończony (zadania 01–24, 2026-09-28). H
   jedno zapytanie w locie na typ → `Core3D.gpuFrameMs` / `gpuComputeMs` = ms na JEDNĄ klatkę (rozliczenie
   `src/3d/zegarGpuKlatki.js` — reguła `core3d`, „Zegar GPU na klatkę”); mapę `timestamps` puli three czyści Core3D (three tego nie robi).
 
-- **Weryfikacja:** harness zrzutów `node scripts/webgpu/zrzuty.mjs --backend webgpu --out .tmp/webgpu/<katalog> --baza
-  .tmp/webgpu/baseline/webgl/p1` (sceny deterministyczne; błędy konsoli z walidacją WebGPU, draw calle per pass, HDR, spis
-  materiałów z `spis.zamienniki`; `--uuid osobne` = UUID three z osobnego strumienia — bez tego tysiące węzłów TSL przesuwają
-  `Math.random` gry i świat wychodzi inny niż w bazie; tryb bierze się z bazy). **Bazy:** sceny przeniesione 1:1 (menu, ring,
-  K-7, planety, słońce, kalibracja, stacje, wybuch reaktora, podzielony ekran) — z tagu `webgl-baseline`; sceny z nowymi
-  efektami z dem (galeria broni i rakiet, bitwy, wraki, warp, pas asteroid, wydobycie) — z zatwierdzonego przebiegu `main`
-  (`scripts/webgpu/porownaj.mjs --a <baza main> --b <nowy>`); szczegóły: `docs/webgpu/README.md`. A/B zrzutów (wersja kodu, flaga) — przebiegi PO KOLEI, nie dwa harnessy naraz: sceny z wgrywaniem „w wolnej chwili” (mapa powierzchni kadłuba z workera przez `requestIdleCallback` — nowy okręt tuż przed zrzutem: `galeria-ladowanie`, `galeria-broni`, `warp-przylot`) zależą od czasu CPU klatki; różnicę sprawdzaj próbą samego opóźnienia (2026-10-16, RW-10). Haki `?dev`:
-  `window.DevScene.teleport / syncCamera / preloadHullSprites / startSplit`. Testy: `node --test "tests/*.test.mjs"` (wzorzec w
-  cudzysłowie — `tests/` na Node 22 nie działa) i `npm test`.
+- **Weryfikacja:** nowa gra — `node scripts/webgpu/gra-zrzuty.mjs [--sceny start,wolna,taran,ostrzal,wysokosc,zoom,pomiar,demo]`
+  (własny Vite, Chrome headless z WebGPU: zrzuty scen, błędy konsoli, pipeline'y w klatce po starcie — kod wyjścia 1, pomiar klatek
+  i kroku fizyki workera; reguła `gra-3d`); dema — narzędzia `scripts/webgpu/*-demo.mjs`, `statki-3d-zrzuty.mjs`,
+  `statki-szkielet-gify.mjs` na wspólnym rdzeniu CDP (`scripts/webgpu/wspolne.mjs`, `dema/rdzen-cdp.js`); porównanie zrzutów
+  `scripts/webgpu/porownaj.mjs --a <baza> --b <nowy>`. A/B (wersja kodu, flaga) — przebiegi PO KOLEI, nie dwa harnessy naraz.
+  Dawny harness scen starej gry (`zrzuty.mjs`: sceny deterministyczne, bazy z tagu `webgl-baseline`, `--uuid osobne`, haki
+  `window.DevScene`) poszedł z nią do tagu `checkpoint-stara-gra-2026-12-13` (krok 0 nowej gry, 2026-12-13); opis baz:
+  `docs/webgpu/README.md`. Testy: `node scripts/pelne-testy.mjs` (cały zestaw), pojedynczo `node --test tests/x.test.mjs`, i `npm test`.
 
 - **Resize celów:** `src/3d/renderTargetResize.js` (`resizeRenderTarget`) — `RenderTarget.setSize` r183 zwalnia GPUTexture przez `dispose` celu, bez zmiany `texture.version`; stare wiązania próbkowania nie widzą utraty zasobu. Zmieniony rozmiar → `needsUpdate` wszystkich tekstur celu + `renderer.initRenderTarget` przy gotowym GPU. To obowiązuje także nieaktywne cele (DIST w menu, halo poza kadrem): uniform wyłączający odczyt nie usuwa wiązania shadera. Bez tego przebudowa grupy wiązań po resize może rzucić `Cannot read properties of undefined (reading 'mipLevelCount')`. Test: `tests/renderTargetResize.test.mjs`; stres w grze: `node scripts/webgpu/resize-gra.mjs` (menu / gra / wyłączone efekty, rozmiar i DPR, oba pipeline'y postu).
 
