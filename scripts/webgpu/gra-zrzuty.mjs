@@ -5,11 +5,11 @@
 //
 // Sceny: start (kamera 40° przy Ziemi z ringiem), wolna (wolna kamera), taran (okręt wgryziony w kukłę), ostrzal
 // (kukła po ostrzale), wysokosc (gracz nad kukłą — zasłanianie; także z boku wolną kamerą), zoom (daleko / blisko),
-// pomiar (klatki strony i kroki fizyki workera przez kilka s lotu i ostrzału), demo (dema/statki-szkielet.html — czy
+// pomiar (klatki strony i krok fizyki workera: 3 s lotu z ciągiem w górę, potem 2 s serii lekkiej broni w frachtowiec), demo (dema/statki-szkielet.html — czy
 // działa jak przed przeniesieniem fizyki: błędy, uwagi, cztery modele, pipeline'y).
-// Wynik: <out>/*.png, <out>/raport.json. Kod wyjścia 1: błąd strony / konsoli, pipeline skompilowany w klatce po starcie.
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+// Wynik: <out>/*.png, <out>/raport.json (katalog czyszczony z *.png i raportu na starcie; `scenyPrzebiegu`, ścieżki z --out). Kod wyjścia 1: błąd strony / konsoli, pipeline skompilowany w klatce po starcie.
+import { mkdirSync, writeFileSync, readdirSync, rmSync } from 'node:fs';
+import { join, relative } from 'node:path';
 import { startVite, startChrome, evaluate, sleep, parseArgs, repo, attachLogs, screenshotPng } from './wspolne.mjs';
 
 const args = parseArgs();
@@ -17,9 +17,12 @@ const out = join(repo, args.out || '.tmp/gra');
 const [W, H] = String(args.rozm || '1600x900').split('x').map(Number);
 const sceny = String(args.sceny || 'start,wolna,taran,ostrzal,wysokosc,zoom,pomiar,demo').split(',');
 mkdirSync(out, { recursive: true });
+// katalog z JEDNEGO przebiegu: stare zrzuty i raport tego katalogu precz (podkatalogi — np. inne rozdzielczości — zostają)
+for (const n of readdirSync(out)) if (/\.png$|^raport\.json$/.test(n)) rmSync(join(out, n), { force: true });
 
 const HAK = 'window.__gra';
-const raport = { czas: new Date().toISOString(), rozm: [W, H], sceny: {}, bledyKonsoli: [], zrzuty: [] };
+// `scenyPrzebiegu` — sceny TEGO przebiegu (raport nie miesza się z wcześniejszymi zrzutami w tym samym katalogu)
+const raport = { czas: new Date().toISOString(), rozm: [W, H], out: relative(repo, out).replace(/\\/g, '/'), scenyPrzebiegu: sceny.slice(), sceny: {}, bledyKonsoli: [], zrzuty: [] };
 let kod = 0;
 const { server, base } = await startVite(5560 + Math.floor(Math.random() * 60));
 const chrome = await startChrome({ width: W, height: H });
@@ -27,7 +30,7 @@ const { cdp } = chrome;
 const L = await attachLogs(chrome);
 const ev = (e, t) => evaluate(cdp, e, t);
 const json = async (w, t = 60000) => JSON.parse(await ev(`(async () => JSON.stringify((await (${w})) ?? null))()`, t));
-const zrzut = async (nazwa) => { const f = join(out, `${nazwa}.png`); await screenshotPng(cdp, f); raport.zrzuty.push(`.tmp/gra/${nazwa}.png`); console.log(`  zrzut ${nazwa}.png`); };
+const zrzut = async (nazwa) => { const f = join(out, `${nazwa}.png`); await screenshotPng(cdp, f); raport.zrzuty.push(relative(repo, f).replace(/\\/g, '/')); console.log(`  zrzut ${nazwa}.png`); };
 const klatki = (n) => json(`${HAK}.runFrames(${n})`);
 const czekaj = async (ms) => { const t0 = Date.now(); while (Date.now() - t0 < ms) await klatki(4); };
 
@@ -118,9 +121,19 @@ try {
         for (let i = 0; i < 12; i++) { await czekaj(250); const s = await json(`${HAK}.stats()`); probki.push({ fps: s.klatka.fps, cpuMs: s.klatka.cpuMs, gpuMs: s.klatka.gpuMs, krokMs: s.fizyka.krokMs, z: s.gracz?.z, v: s.gracz?.v }); }
         await json(`${HAK}.ustaw({ klawisze: [] })`);
         await zrzut('07-lot-w-gore');
-        const sr = (k) => +(probki.reduce((a, p) => a + (p[k] || 0), 0) / probki.length).toFixed(3);
-        raport.sceny.pomiar = { probki, srednio: { fps: sr('fps'), cpuMs: sr('cpuMs'), gpuMs: sr('gpuMs'), krokMs: sr('krokMs') }, krokMaxMs: (await json(`${HAK}.stats()`)).fizyka.krokMaxMs };
-        console.log(`pomiar: ${JSON.stringify(raport.sceny.pomiar.srednio)}`);
+        // seria lekkiej broni (Tempest) w frachtowiec, 2 s — klatka i krok przy strzałach i odłamkach
+        const probkiOgnia = [];
+        for (let i = 0; i < 8; i++) {
+          for (let k = 0; k < 3; k++) await json(`${HAK}.strzal('lekka', { cel: 'frachtowiec', dx: ${-180} + ${i * 45 + k * 12}, dy: 0, kierunek: [0, 0.6, -0.8] })`);
+          await czekaj(250);
+          const s = await json(`${HAK}.stats()`);
+          probkiOgnia.push({ fps: s.klatka.fps, cpuMs: s.klatka.cpuMs, gpuMs: s.klatka.gpuMs, krokMs: s.fizyka.krokMs });
+        }
+        await zrzut('07b-seria-w-frachtowiec');
+        const sr = (P, k) => +(P.reduce((a, p) => a + (p[k] || 0), 0) / P.length).toFixed(3);
+        const srednio = (P) => ({ fps: sr(P, 'fps'), cpuMs: sr(P, 'cpuMs'), gpuMs: sr(P, 'gpuMs'), krokMs: sr(P, 'krokMs') });
+        raport.sceny.pomiar = { probki, probkiOgnia, srednio: srednio(probki), srednioOgien: srednio(probkiOgnia), krokMaxMs: (await json(`${HAK}.stats()`)).fizyka.krokMaxMs };
+        console.log(`pomiar: lot ${JSON.stringify(raport.sceny.pomiar.srednio)}; ogień ${JSON.stringify(raport.sceny.pomiar.srednioOgien)}`);
       }
     }
     const sK = await json(`${HAK}.stats()`);
