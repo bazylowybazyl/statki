@@ -17,6 +17,7 @@ import * as THREE from 'three/webgpu';
 import { ROCK_LODS, pickRockLod } from './rockBank.js';
 import { permanentUpdateRange, markLiveRange } from './tslCommon.js';
 import { moonStateAt } from '../../game/asteroidRotation.js';
+import { poleObjetosci } from '../../game/beltVolume.js';
 
 const FLOATS = 20;               // iPos 4, iRot 4, iSpin 4, iShape 4, iStretch 4
 const LOD_CAPACITY = [24576, 12288, 4096, 2048, 512, 128];
@@ -293,8 +294,17 @@ export class RockLayer {
   setOrigin(x, y) {
     this.origin.x = x;
     this.origin.y = y;
-    // Tylko x / y względem początku: z i słońce skały liczone raz przy wczytaniu (_writeSlot) — przeskok początku co
-    // ~20 tys. j. lotu nie przelicza ich dla wszystkich wczytanych skał.
+    // Dawna droga (dywan, dema): pełne przepisanie slotów — przeskok początku odświeża też z i słońce (skały wczytane przed
+    // cieniem pól dostają nową transmitancję), jak w `main`.
+    if (!poleObjetosci()) {
+      for (const o of this.octaves) {
+        for (let s = 0; s < o.count; s++) this._writeSlot(o, s, o.slotRock[s]);
+      }
+      this._version++;
+      return;
+    }
+    // Pole 3D: tylko x / y względem początku — z i słońce skały liczone raz przy wczytaniu (_writeSlot), przeskok początku
+    // co ~20 tys. j. lotu nie przelicza ich dla wszystkich wczytanych skał (~125 ns na skałę).
     for (const o of this.octaves) {
       const d = o.data;
       for (let s = 0; s < o.count; s++) {

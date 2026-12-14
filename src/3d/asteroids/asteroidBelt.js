@@ -706,7 +706,9 @@ export class AsteroidBelt {
     const fovDeg = Number(Core3D.cameraPersp?.fov) || 35;
     const focal = (bufH * 0.5) / Math.tan((fovDeg * Math.PI / 180) * 0.5);
     const z1 = Math.max(1e-4, Number(cam1.zoom) || 1);
-    const dist = (bufH * 0.5 / Math.tan(17.5 * Math.PI / 180)) / z1;
+    // jeden świat (pole 3D): kąt widzenia z View3D — jedno źródło z ogniskową i tangensami bryły; dawna droga — stałe 17,5°
+    const polKata = Core3D.jedenSwiat === true && poleObjetosci() ? (Number(View3D.fov) || 50) * 0.5 : 17.5;
+    const dist = (bufH * 0.5 / Math.tan(polKata * Math.PI / 180)) / z1;
     const reach = Math.min(90000, Math.max(24000, dist * 6));
     const b = View3D.groundBox(reach, this._box3D);
     this._frame.v3 = null;
