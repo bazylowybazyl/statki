@@ -330,6 +330,19 @@ pokładzie, a decyzja użytkownika D3 z 12-06 mówi „pod kadłubem” — do p
   `walka`, `interfejs`. STAN: kroki 0–4 planu są w `main`; krok 5 (przeciwnik lata i strzela) czeka na słowo użytkownika.
   Z raportu sesji nieba — propozycja wrażenia prędkości w 3D: pył kosmiczny jako prawdziwe drobiny wokół okrętu (moduł
   `src/3d/dust/` ma już wariant dla kamery perspektywy; nowa gra go nie ładuje).
+- 2026-12-14: W `main` (`2c099a9d`) RUNDA POPRAWEK KROKU 2 I PODGLĄD SKALI UKŁADU. Poprawki z przeglądu: wyjście ze
+  skoku liczone przed ruchem kroku (najszybszy napęd nie przestrzeliwuje), trasa liczona od nowa po zatrzymaniu, CapsLock
+  w skoku kończy całą podróż TRAVEL TO, pary styku „ducha” bez starych śladów, wysyłki iskier i płyt w skoku tylko
+  zakresem, `zastosujKadr` w `kamera.js` (spójny `t.cam`), w grze z „Nurtu” zostają kilwater i opływ hipercruise'u
+  (flaga `tylkoKilwater`), błąd dolotu ~150 j. zamiast ~1,2 tys. PODGLĄD: `gra.html?orbity=5` / `?orbity=10` — jednostka
+  AU mapy × N w `mapaUkladu.js` (orbity planet i pola pasa), warp i ręczny hipercruise × N, far kamery × N; bez parametru
+  układ bit w bit (test). Liczby sesji: tarcza Ziemi spod Wenus 6,97° → 1,35° → 0,67°, Marsa 3,30° → 0,65° → 0,32°;
+  Ziemia → Mars 60,1 / 57,3 / 57,2 s; przy Jowiszu w ×10 (31 mln j. od początku fizyki) obraz nie drga. NIESKALOWANE (do
+  przeliczenia, gdy użytkownik wybierze skalę): liczba gęstych pól pasa rośnie N² (51 → 1329 → 5379) i start pasa się
+  wydłuża, strefy omijania i studnie z rozmiaru ciał, czas skoku `WARP_TRIP`, progi „Nurtu” (`CAMERA_JUMP`,
+  `WARP_CUT_SPEED`), prędkość strug kilwatera, ekonomia ruchu v2, rozmiar Słońca na niebie. Scalone drzewo = gałąź sesji;
+  u mnie testy obszaru 155 / 157 (2 pominięte), `/gra.html?orbity=10` na 5173: gotowa, 0 błędów. Decyzja o skali — czeka
+  na ocenę użytkownika w locie.
 - 2026-12-14: PODZIAŁ PRACY NAD WARPEM (słowa użytkownika: „w innej sesji od warpa jeszcze pracują nad warpem w 3D”):
   WYGLĄD warpa w 3D powstaje w sesji „Nowy efekt warp izometryczny” / „Warp: lejek ze śladem — demo na silniku”; tutaj
   (krok 2) tylko mechanika napędu, a dzisiejszy kilwater w perspektywie to obraz tymczasowy — nie dopieszczać. Uwagi
