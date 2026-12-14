@@ -84,7 +84,7 @@ export class WiezeObraz {
     this.rodziny = new Map();
     this.gotowe = false;
     this.stat = { wieze: 0, wLocie: 0, maxWsp: 0 };
-    this._maxWsp = 0;
+    this._maxWsp = 0; this._liczWsp = true;
   }
 
   /** Modele GLB broni (przed pierwszym `buildWeapon3D`), potem partie wszystkich rodzin z `RODZINY_WIEZ`. */
@@ -112,6 +112,8 @@ export class WiezeObraz {
       const W = ok.walka, ob = obrazOkretu(ok);
       if (!W || !ob || !ob.okret || !ob.partie.grupa.visible) continue;
       const def = W.def || wiezeModelu(ok.d);
+      // miara precyzji: tylko okręty blisko gracza (daleki okręt ma duże współrzędne, ale na ekranie jest mały)
+      { const rp = ob.rama.pos, dx = rp[0] - pc[0], dy = rp[1] - pc[1], dz = rp[2] - pc[2]; this._liczWsp = dx * dx + dy * dy + dz * dz < 2e4 * 2e4; }
       const st = ok.stan.stan;
       for (let i = 0; i < def.length; i++) {
         const w = def[i];
@@ -179,7 +181,7 @@ export class WiezeObraz {
       (M[6] * a00 + M[7] * a10 + M[8] * a20) * s, (M[6] * a01 + M[7] * a11 + M[8] * a21) * s, (M[6] * a02 + M[7] * a12 + M[8] * a22) * s, P[2] + (M[6] * tx + M[7] * ty + M[8] * tz) * s,
       0, 0, 0, 1);
     const e = _m.elements, a = Math.max(Math.abs(e[12]), Math.abs(e[13]), Math.abs(e[14]));
-    if (a > this._maxWsp) this._maxWsp = a;
+    if (this._liczWsp && a > this._maxWsp) this._maxWsp = a;
     return _m;
   }
 
