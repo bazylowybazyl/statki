@@ -235,15 +235,17 @@ export class BloomGryCompute {
   /**
    * Bloom tego renderu: 12 kerneli w jednym passie compute. `extra` — kernel spoza bloomu w tym samym passie i tym
    * samym zgłoszeniu do kolejki (pamięć szumu mgły wojny: każde renderer.compute to osobne Queue::Submit w procesie
-   * GPU, ~60 µs CPU procesu GPU przy 240 Hz), na początku listy.
+   * GPU, ~60 µs CPU procesu GPU przy 240 Hz), na początku listy. Tablica — kilka kerneli (pamięć szumu mgły, sonda
+   * Słońca) w tej kolejności.
    */
   render(renderer, extra = null) {
     if (this.onRenderBegin) this.onRenderBegin();
     this._resize(renderer);
-    if (extra) {
+    if (extra && (!Array.isArray(extra) || extra.length > 0)) {
       const list = this._withExtra || (this._withExtra = []);
       list.length = 0;
-      list.push(extra);
+      if (Array.isArray(extra)) for (let i = 0; i < extra.length; i++) list.push(extra[i]);
+      else list.push(extra);
       for (let i = 0; i < this._kernels.length; i++) list.push(this._kernels[i]);
       renderer.compute(list);
     } else {
