@@ -107,6 +107,7 @@ paths:
   w okręt z bliska) — następne kroki (plan § 5 „Dalej”).
 - Separacja to odpychanie prędkości zadanej (bez CPA z `aiNeighborKernels` i bez objazdu `computeObstacleDetour`): dwa okręty
   AI lecące na siebie czołowo mogą się otrzeć. Kule planet — odpychanie i punkt na brzegu strefy, bez trasy wokół kuli.
-- Pojedynek z Bellatorem trwa długo (pomiar w Node: ~140 s ognia trzech grup Atlasa z celowaniem przesuwanym po kadłubie do
-  przełamania) — to wytrzymałość kadłuba i próg wraku z kroku 3, nie AI.
+- Pojedynek z Bellatorem trwa 1–2,5 min ognia trzech grup Atlasa z celowaniem przesuwanym po kadłubie (strona: 70 s, Node:
+  141 s; ogień w jeden punkt wybija dziurę i wraku nie daje) — to wytrzymałość kadłuba i próg wraku z kroku 3, nie AI
+  (pomiary: `docs/nowa-gra/KROK5-ai-2026-12-14.md`).
 - Brak dźwięku i komunikatów kokpitu o ataku (np. „wróg namierza”).
