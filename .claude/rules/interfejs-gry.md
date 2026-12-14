@@ -87,6 +87,17 @@ paths:
   ostatnio dodany (krok 3); przeglądarka nie dostaje F4 / F6–F10 (`KODY_BEZ_DOMYSLNEJ`); F5 zostaje PRZEŁADOWANIEM STRONY
   (użytkownik odświeża nim grę), F11 / F12 — przeglądarce.
 
+- CZYTELNOŚĆ NA JASNYM TLE (prośba prowadzącego 2026-12-14, po nowym Słońcu z blaskiem): interfejs ma być czytelny
+  i na czarnym niebie, i na białej tarczy Słońca / jasnej stronie planety — BEZ przygaszania obrazu pod interfejsem i bez
+  zmiany układu. Zasada: każdy napis bez podkładu ma pełny ciemny obrys, każda jasna kreska / grot / pierścień — ciemną
+  obwódkę pod spodem; przygaszenie (alfa) gasi tylko wypełnienie, nie obrys. DOM kokpitu: zmienna `--obrys` w `CSS_GRY`
+  (`kokpit.js` — osiem przesunięć o `max(1px, 1,1 · --u)` + miękki cień; dziennik, strefa, odczyty łuków, sloty, podpowiedzi,
+  linia kursu; przygaszenie spokoju 0,72 / 0,78 zamiast 0,45 / 0,5). Kanwa: `napis` i `kreskaZObwodka` w `nakladka.js`
+  (`OBRYS_TEKSTU`, `OBRYS_LINII`), kwadraty IFF z obwódką 0,85, wspólne `drawTargetingLockRing`, `drawWeaponReticle`,
+  `drawRadarText` (obrys = min(0,92; 1,7 · alfa)) i groty `contactMarkers`. Nowy napis albo kreska w interfejsie — tak samo.
+  Sprawdzenie: scena `czytelnosc` narzędzia (`21-czytelnosc-<tło>.png`: czarne niebo, jasna Ziemia, Słońce z Ziemi
+  i z Merkurego; nowe Słońce z mocnym blaskiem przez hak `__gra.slonce`, gdy jest) w 1600 × 900 i 5120 × 1440.
+
 ## Pliki i rytm
 
 - Czyste (bez three, obrazu, DOM i okna — STRAŻNIK w `tests/graInterfejs.test.mjs` przechodzi CAŁY graf importów; znane
