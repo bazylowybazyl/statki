@@ -47,6 +47,12 @@
 // (szeroki kadr), Ziemia, szczyt pola pasa, Jowisz × kamera zablokowana / z tyłu / z boku, każda z siatką dna i bez
 // (`--pasMiejsca mars,pas` — wybór miejsc; `--pasSonda x0,y0,x1,y1` — w pasie z tyłu chowa po kolei dzieci grupy pasa
 // i liczy zmienione piksele w oknie kadru: co rysuje dany kształt).
+// Krok 5 (AI, reguła `ai-gry`; tylko na życzenie: --sceny aiPojedynek,aiOgien,aiTrzech,aiWysokosc --out .tmp/gra-krok5):
+// aiPojedynek (wrogi Bellator z AI z prawdziwego F3, gracz bierny: dolot, dystans bojowy, ostrzał — szkielet i płyty gracza
+// z kokpitu przed i po; czas kroku fizyki z 0 i 1 okrętem AI; kamera zablokowana i wolna), aiOgien (gracz odpowiada ogniem
+// wszystkich grup, celowanie przesuwane po kadłubie: Bellator → wrak, po rozbiciu 0 strzałów i dryf; `--limitWraku` s),
+// aiTrzech (trzy wrogie Bellatory z F3: zrzuty, krok fizyki z 3 okrętami AI), aiWysokosc (gracz 400 j. wyżej i niżej:
+// NPC idzie za nim w pionie, zrzuty z boku).
 // Domyślny zestaw scen bez scen kroku 4 (dodaj: --sceny kokpit,radar,skan,namiar,krawedz,czujka,kokpitNaped,namiarSalwa,kokpitPomiar).
 // Wynik: <out>/*.png, <out>/raport.json (katalog czyszczony z *.png i raportu na starcie; `scenyPrzebiegu`, ścieżki z --out). Kod wyjścia 1: błąd strony / konsoli, pipeline skompilowany w klatce po starcie.
 import { mkdirSync, writeFileSync, readdirSync, rmSync } from 'node:fs';
@@ -77,7 +83,7 @@ const zrzut = async (nazwa) => { const f = join(out, `${nazwa}.png`); await scre
 const klatki = (n) => json(`${HAK}.runFrames(${n})`);
 const IF = `${HAK}.interfejs`;
 /** Klawisz prawdziwym zdarzeniem CDP (wciśnięcie i puszczenie) — klawisze deweloperskie F4 / F6 / F9 / F10. */
-const VK = { F4: 115, F6: 117, F7: 118, F8: 119, F9: 120, F10: 121 };
+const VK = { F1: 112, F3: 114, F4: 115, F6: 117, F7: 118, F8: 119, F9: 120, F10: 121 };
 const klawisz = async (code) => {
   await cdp.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: code, code, windowsVirtualKeyCode: VK[code] || 0 });
   await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: code, code, windowsVirtualKeyCode: VK[code] || 0 });
@@ -204,6 +210,128 @@ async function widokiPasa(prefix) {
   await json(`${HAK}.kamera({ tryb: 'zablokowana', zoom: ${(H / 4800).toFixed(4)} })`);
   const s = await json(`${HAK}.stats()`);
   return { gracz: s.gracz, pipelineSync: s.pipelineSync };
+}
+
+/** Krok 5: próbki czasu kroku fizyki (worker: cały krok, AI) przez `ms` — średnio i najwięcej. */
+async function probkiKroku(ms) {
+  const P = [];
+  const t0 = Date.now();
+  while (Date.now() - t0 < ms) { await czekaj(200); const s = await json(`${HAK}.stats()`), a = await json(`${HAK}.ai.stats()`); P.push({ krok: s.fizyka.krokMs, ai: a.aiMs, fps: s.klatka.fps, cpu: s.klatka.cpuMs }); }
+  const sr = (k) => +(P.reduce((x, p) => x + p[k], 0) / Math.max(1, P.length)).toFixed(3), mx = (k) => +Math.max(...P.map((p) => p[k])).toFixed(3);
+  return { n: P.length, krokMs: sr('krok'), krokMaxMs: mx('krok'), aiMs: sr('ai'), aiMaxMs: mx('ai'), fps: sr('fps'), cpuMs: sr('cpu') };
+}
+const wrogowieAi = async () => (await json(`${HAK}.ai.stan()`)).filter((o) => o.ai && o.strona === 'piraci');
+/** Czeka (czas rzeczywisty), aż okręt `id` będzie w walce bliżej niż `odl` j. → { t, stan }. */
+async function czekajNaWalke(id, odl = 2600, limitMs = 40000) {
+  const t0 = Date.now();
+  for (;;) {
+    await czekaj(400);
+    const o = (await json(`${HAK}.ai.stan()`)).find((q) => q.id === id);
+    if (o && o.cel >= 0 && o.odl > 0 && o.odl < odl) return { t: (Date.now() - t0) / 1000, stan: o };
+    if (Date.now() - t0 > limitMs) return { t: null, stan: o || null };
+  }
+}
+/** Kamera wolna nad środkiem odcinka gracz ↔ okręt (fizyka), poza jak rzut izometryczny albo z boku. */
+async function kameraMiedzy(pozG, pozW, o = {}) {
+  const przes = [(pozW[0] - pozG[0]) / 2, (pozW[1] - pozG[1]) / 2, (pozW[2] - pozG[2]) / 2];
+  await json(`${HAK}.kamera({ tryb: 'wolna', az: ${o.az ?? 0}, kat: ${o.kat ?? 40}, zoom: ${o.zoom ?? 0.3}, przes: [${przes}] })`);
+  await czekaj(400);
+}
+
+/** Sceny kroku 5 (AI) — wynik do raportu. */
+async function scenaAi(sc) {
+  await json(`${HAK}.reset()`); await czekaj(600);
+  await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0], zoom: 0.2 })`);
+  const IFs = async () => (await json(`${IF}.stan()`)).gracz;
+  const graczPoz = async () => (await json(`${HAK}.ai.stan()`)).find((o) => o.gracz).pozycja;
+  const wynik = {};
+  if (sc === 'aiPojedynek') {
+    wynik.krok0 = await probkiKroku(2500);
+    wynik.kokpitPrzed = await IFs();
+    await json(`${HAK}.ai.zerujStrzaly()`);
+    await klawisz('F3'); await czekaj(800);
+    const w = (await wrogowieAi()).pop();
+    if (!w) { console.log('AI: F3 nie dodał wroga'); kod = 1; return wynik; }
+    wynik.walka = await czekajNaWalke(w.id);
+    if (wynik.walka.t === null) { console.log(`AI: wróg nie podszedł do walki (${JSON.stringify(wynik.walka.stan)})`); kod = 1; }
+    wynik.krok1 = await probkiKroku(6000);
+    const g = await graczPoz(), o = (await json(`${HAK}.ai.stan()`)).find((q) => q.id === w.id);
+    await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0], zoom: 0.2 })`); await czekaj(400);
+    await zrzut('20-ai-pojedynek-40');
+    await kameraMiedzy(g, o.pozycja, { zoom: 0.28 }); await zrzut('20b-ai-pojedynek-wolna-poza-izo');
+    await kameraMiedzy(g, o.pozycja, { az: -70, kat: 76, zoom: 0.3 }); await zrzut('20c-ai-pojedynek-wolna-z-boku');
+    await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0], zoom: 0.2 })`);
+    wynik.kokpitPo = await IFs();
+    wynik.wrog = o; wynik.strzaly = await json(`${HAK}.ai.strzaly()`);
+    const kp = wynik.kokpitPrzed, kq = wynik.kokpitPo;
+    console.log(`aiPojedynek: walka po ${wynik.walka.t} s, odl ${o.odl} j., tryb ${o.tryb}; szkielet gracza ${kp.szkielet[0]} → ${kq.szkielet[0]}, płyty ${kp.plyty[0]} → ${kq.plyty[0]}; krok 0 AI ${wynik.krok0.krokMs} ms, 1 AI ${wynik.krok1.krokMs} ms (AI ${wynik.krok1.aiMs} ms)`);
+    if (!(kq.plyty[0] < kp.plyty[0])) { console.log('AI: gracz nie stracił płyt'); kod = 1; }
+  } else if (sc === 'aiOgien') {
+    const id = await json(`${HAK}.ai.dodaj('bellator', { odl: 3000 })`);
+    wynik.walka = await czekajNaWalke(id);
+    await json(`${HAK}.ai.zerujStrzaly()`);
+    await json(`${HAK}.walka.ustaw({ grupa: 2 })`);
+    await json(`${HAK}.ai.ogienGracza([1, 2, 3], true)`);
+    const limit = Number(args.limitWraku || 240) * 1000, t0 = Date.now();
+    let k = 0, wrak = null, zrobione = false;
+    while (Date.now() - t0 < limit) {
+      // celowanie przesuwane po kadłubie Bellatora (rama M: ± 250 j. wzdłuż, ± 90 w poprzek) — jak gracz kursorem
+      const f = (k * 0.618) % 1, h = (k * 0.377) % 1; k++;
+      await json(`${HAK}.walka.celuj({ okret: ${id}, lokalny: [${(-200 + 500 * f).toFixed(1)}, ${(-90 + 180 * h).toFixed(1)}, 10] })`);
+      await czekaj(1500);
+      const o = (await json(`${HAK}.ai.stan()`)).find((q) => q.id === id);
+      if (!zrobione && Date.now() - t0 > 12000) {
+        zrobione = true;
+        const g = await graczPoz();
+        await kameraMiedzy(g, o.pozycja, { zoom: 0.28 }); await zrzut('21-ai-ogien-wymiana');
+        await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0], zoom: 0.2 })`);
+      }
+      if (o && !o.dzialajacy) { wrak = { t: (Date.now() - t0) / 1000, stan: o }; break; }
+    }
+    await json(`${HAK}.ai.ogienGracza([1, 2, 3], false)`); await json(`${HAK}.walka.ogien(false)`); await json(`${HAK}.walka.celuj(null)`);
+    wynik.wrak = wrak;
+    if (!wrak) { console.log(`aiOgien: Bellator nie stał się wrakiem w ${limit / 1000} s`); kod = 1; return wynik; }
+    const przed = (await json(`${HAK}.ai.strzaly()`))[id] || 0, p0 = (await json(`${HAK}.ai.stan()`)).find((q) => q.id === id).pozycja;
+    await czekaj(8000);
+    const po = (await json(`${HAK}.ai.strzaly()`))[id] || 0, o = (await json(`${HAK}.ai.stan()`)).find((q) => q.id === id), p1 = o.pozycja;
+    wynik.strzalyWrakuPo8s = po - przed; wynik.dryf8s = +Math.hypot(p1[0] - p0[0], p1[1] - p0[1]).toFixed(1); wynik.trybWraku = o.tryb;
+    const g = await graczPoz();
+    await kameraMiedzy(g, p1, { zoom: 0.25 }); await zrzut('21b-ai-wrak-wolna-poza-izo');
+    await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0], zoom: 0.18 })`); await czekaj(400); await zrzut('21c-ai-wrak-40');
+    console.log(`aiOgien: wrak po ${wrak.t} s ognia; strzały wraku przez 8 s: ${wynik.strzalyWrakuPo8s}; dryf ${wynik.dryf8s} j.; tryb ${o.tryb}`);
+    if (wynik.strzalyWrakuPo8s > 0) { console.log('AI: wrak strzela'); kod = 1; }
+  } else if (sc === 'aiTrzech') {
+    for (let i = 0; i < 3; i++) { await klawisz('F3'); await czekaj(500); }
+    const W = await wrogowieAi();
+    if (W.length !== 3) { console.log(`aiTrzech: ${W.length} wrogów zamiast 3`); kod = 1; }
+    wynik.walka = await czekajNaWalke(W[0].id, 3000);
+    await czekaj(4000);
+    wynik.krok3 = await probkiKroku(6000);
+    await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0], zoom: 0.13 })`); await czekaj(400); await zrzut('22-ai-jeden-na-trzech-40');
+    await json(`${HAK}.kamera({ tryb: 'wolna', az: 30, kat: 55, zoom: 0.13, przes: [0, 0, 0] })`); await czekaj(400); await zrzut('22b-ai-jeden-na-trzech-wolna');
+    await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0], zoom: 0.2 })`);
+    wynik.wrogowie = await wrogowieAi(); wynik.kokpit = await IFs();
+    console.log(`aiTrzech: krok z 3 AI ${wynik.krok3.krokMs} ms (maks ${wynik.krok3.krokMaxMs}), AI ${wynik.krok3.aiMs} ms; tryby ${wynik.wrogowie.map((o) => `${o.tryb} ${o.odl}`).join(' | ')}`);
+  } else if (sc === 'aiWysokosc') {
+    const g0 = await graczPoz();
+    for (const [nazwa, dz] of [['wyzej', 400], ['nizej', -400]]) {
+      await json(`${HAK}.ustawGracza('-', ${g0[0]}, ${g0[1]}, ${g0[2] + dz})`); await czekaj(300);
+      const id = await json(`${HAK}.ai.dodaj('bellator', { odl: 3500, dz: ${-dz} })`);
+      await czekajNaWalke(id);
+      await czekaj(6000);
+      const g = await graczPoz(), o = (await json(`${HAK}.ai.stan()`)).find((q) => q.id === id);
+      wynik[nazwa] = { dzGracza: dz, dzWroga: +(o.pozycja[2] - g[2]).toFixed(1), odl: o.odl, tryb: o.tryb };
+      await kameraMiedzy(g, o.pozycja, { az: -90, kat: 84, zoom: 0.3 }); await zrzut(`23-ai-cel-${nazwa}-z-boku`);
+      await kameraMiedzy(g, o.pozycja, { zoom: 0.28 }); await zrzut(`23b-ai-cel-${nazwa}-poza-izo`);
+      await json(`${HAK}.walka.usunOkret(${id})`); await czekaj(300);
+    }
+    await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0], zoom: 0.2 })`);
+    console.log(`aiWysokosc: ${JSON.stringify(wynik)}`);
+    for (const k of ['wyzej', 'nizej']) if (Math.abs(wynik[k].dzWroga - 60) > 120) { console.log(`AI: pion nie idzie za celem (${k})`); kod = 1; }
+  }
+  const s = await json(`${HAK}.stats()`);
+  wynik.pipelineSync = s.pipelineSync; wynik.bledy = s.bledy.length;
+  return wynik;
 }
 
 try {
@@ -1563,6 +1691,8 @@ try {
         raport.sceny.pyl = wyn;
         await json(`(() => { document.getElementById('pyl-bez-dom')?.remove(); return true; })()`);
         await zablokowana();
+      } else if (sc === 'aiPojedynek' || sc === 'aiOgien' || sc === 'aiTrzech' || sc === 'aiWysokosc') {
+        raport.sceny[sc] = await scenaAi(sc);
       } else if (sc === 'pomiar') {
         // lot z ciągiem i w górę, potem ostrzał serią — średnie klatki strony i krok workera
         await json(`${HAK}.reset()`); await czekaj(300);

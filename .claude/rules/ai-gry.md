@@ -1,0 +1,112 @@
+---
+paths:
+  - "src/okrety-szkielet/ai/**"
+  - "src/gra/ai/**"
+  - "src/data/aiOkretow.js"
+  - "src/ai/capitalAiTuning.js"
+  - "tests/aiGry.test.mjs"
+  - "tests/aiGryAlokacje.test.mjs"
+  - "tests/helpers/aiScena.mjs"
+---
+
+# Nowa gra: AI okrętów — przeciwnik lata i strzela (krok 5 planu)
+
+> Reguła obszaru. Plan: `docs/PLAN-nowa-gra-3d.md` (krok 5); audyt AI: `docs/nowa-gra/AUDYT-ai-2026-12-13.md`; rdzeń i jego
+> granica: reguła `gra-3d`; wieże i pociski: reguła `walka-3d`. Stan i zasady w czasie teraźniejszym.
+
+## Co gracz ma
+
+- Wrogi okręt LATA tym samym modelem lotu co Atlas (stery, nie teleport), podchodzi na dystans bojowy, trzyma go na
+  kotwiczonym namiarze z zygzakiem, ustawia się dziobem albo burtą według swoich wież, wisi 60 j. nad celem (gracz w górę
+  albo w dół — idzie za nim w pionie), omija inne okręty i kule planet, uszkodzony odchodzi (osobowość), strzela seriami
+  z przerwami (Tempesty, baterie, rakiety od 1,2 km, obrona punktowa z bliska), traci wieże z płytami. Rozbity (próg wraku
+  `ocenRozbicie`) milknie i DRYFUJE z pędem. Gracz w skoku / hipercruise'ie jest dla AI niewidoczny i nietrafialny; po 3 s
+  pamięci okręt odpuszcza i staje.
+- Klawisze deweloperskie: F3 — wrogi Bellator z AI 5 km przed dziobem (kolejne na zmianę w lewo i w prawo, co 900 j.),
+  F1 — AI wszystkich okrętów poza graczem wł. / wył. (F6 / F10 kroku 3 dalej dodają i usuwają kukły bez AI).
+- Przełączniki w grze (panel F2, na żywo): „Kukły przy starcie” (bierne / z AI — także po F9), „Przeciwnik: celność”
+  (niska / średnia / wysoka), „Przeciwnik: agresja” (ostrożny / zwykły / agresywny).
+- STRONY (`src/okrety-szkielet/ai/strony.js`): gracz i TN kontra piraci, neutralny nikogo nie bije i nie jest celem AI.
+  Kukły i okręty bez jawnej strony — strona modelu: Bellator i Iron Skull — piraci (cele ćwiczebne), frachtowiec —
+  neutralny. TN dodaje się jawnie (`dodajOkret(…, { strona: 'tn' })`, hak `ai.dodaj(model, { strona: 'tn' })`). Ogień
+  gracza nie pyta o stronę. Interfejs (IFF, karta celu, radar, skan) bierze stronę z rdzenia (`stronaInterfejsu`
+  w `src/gra/interfejs/encje.js`: piraci → wróg, TN → sojusznik).
+
+## Rdzeń (czyste moduły, worker fizyki — granica: reguła `gra-3d`)
+
+- `ai/ai.js` — `AiSceny` na scenie (`sc.ai`, tworzona RAZ w konstruktorze sceny: ustawienia i przełącznik kukieł
+  przeżywają reset): rekord okrętu `ok.ai = { wl, zam, wej, lot, m, steruje }`, rozkazy, krok, migawka (`zbierzAi` /
+  `zastosujAi`). Krok AI w `ScenaSzkieletu.krok` PRZED stabilizatorami kukieł: decyzje w takcie (`ticksAt120(12)` = co 6 kroków,
+  faza `(krokSwiata + id) % takt` — mózgi rozłożone), pilot co krok. Okręt sterowany pilotem pomija stabilizator; w oknie styku
+  OKRĘT ↔ OKRĘT (`ostatniStykOkretu`, taran — nie trafienie pociskiem) działa tłumik kukły (`stabilizuj(…, mocne)`).
+- `ai/pilot.js` — stery z zamiaru (`steryZZamiaru`, czyste) → `krokLotu` (`lot.js`, tabela lotu kadłuba z
+  `createDriveTransmission`, ta sama ścieżka co gracz: stan lotu z ciała, prędkość i ω.z z powrotem, poziomowanie, granica
+  ± `LOT_3D.granicaZ` od płaszczyzny startu). Prędkość zadana = prędkość punktu + dolot z hamowaniem tabeli
+  (`decel × pilot.hamowanie`) + separacja; kurs: szybki lot dziobem naprzód, wolno — kurs bojowy, cofanie zostaje dziobem
+  do wroga (`backFace` capitalAI); pion — regulator ku `zc` z `PION.trzymaj`. Pilot NIE pisze pozycji.
+- `ai/mozg.js` — DECYZJE capitalAI (`engageTarget` mózgu pancernika bez szyku) przez CZYSTĄ warstwę decyzji
+  `src/ai/capitalAiTuning.js`: osobowość (`AI_PERSONALITIES`), dystans bojowy (`resolveCapitalIdealRange` — mediana
+  skutecznych zasięgów broni `main` z wież modelu × osobowość, podłoga z promieni), pasmo trzymania (`resolveHoldRange`,
+  z obiektem wyniku `out`), presja i odwrót (`updateCombatPressure` z kondycją kadłuba do progu wraku), punkt na kotwiczonym
+  namiarze (kotwica 6 s, zygzak `AI_OKRETOW.zygzak`), prędkość punktu = prędkość celu poza pasmem trzymania. Samego
+  `capitalAI.js` rdzeń nie importuje (69 × `window`, klej starej gry) — algorytm `engageTarget` jest przepisany na „świat AI”
+  (adapter `npc` z okrętu sceny); nowe zachowanie mózgu = najpierw `capitalAiTuning.js` (czysty), potem `mozg.js`.
+  - KURS BOJOWY Z WIEŻ (`burtyModelu`, raz na model, `d._aiBurty`): kąt celu od dziobu (krok 5°) z największą liczbą dział
+    głównych (grupy 1 i 2) z czystą linią ognia na mapie wysokości (wylot na wysokości czopu modelu + 4 j.), dziób wygrywa
+    przy ≥ 75% najlepszego (`FACING_BOW_PREFERENCE` capitalAI), układ symetryczny — burta bliższa obecnemu kursowi.
+    Dziś: Bellator dziobem (9 z 10 dział), Iron Skull burtą 120° (7 dział), frachtowiec bez dział głównych.
+  - WYBÓR CELU (dawne `aiPickTarget` z `index.html`): najbliższy działający okręt wrogiej strony w wykryciu, co 1,5–2 s.
+  - OGIEŃ: cel wież = punkt na kadłubie celu w JEGO ramie M (środkowa część kadłuba) + błąd celności × odległość (nowy co
+    serię — cała seria z tą samą poprawką); wyprzedzenie liczy wieża (`walka.js`). Spust grupy, gdy cel w zasięgu grupy;
+    seria / przerwa z agresji; rakiety od `rakietyOd` (1,2 km) i nie przy ostrożnym. Wieża NPC strzela tylko na cel w swoim
+    zasięgu (`W.tylkoWZasiegu`, `walka.js`).
+- WYKRYWANIE W RDZENIU (warunek reguły `interfejs-gry`: AI nie czyta skanu ani namiaru strony): okręt widzi okręt wrogiej
+  strony bliżej niż `AI_OKRETOW.wykrycie` (12 tys. j., 3D, pozy kroku fizyki); gracz-duch (napęd: skok, rampa, hipercruise —
+  `sc.naped.wyj.duch`) niewidoczny. DOCELOWO: `SensorSystem` (`src/game/sensorSystem.js` — czujniki × sygnatura × osłona,
+  reguła `zasieg-czujnikow`) jako czysty moduł rdzenia liczony w workerze na tych samych pozach; mózg pyta go w `wybierzCel`
+  zamiast progu odległości (jedno miejsce), a skan / namiar strony czytają wynik z migawki — nie odwrotnie.
+- WALKA (`walka.js`, dopiski kroku 5): okręt NPC, który przestał działać, nie strzela (`blokada`); gracz-duch nie dostaje
+  trafień (`_zderzenie` pomija `_duch`); `W.tylkoWZasiegu`.
+- WRAK OKRĘTU Z AI dryfuje: wygaszanie ruchu poligonu (`POLIGON`) pomija okręty z `ok.ai` (zostaje tłumienie liniowe silnika
+  belek 0,02/s — jak każde ciało — i łagodne wygaszanie obrotu wraków).
+- ROZKAZY (worker `ai(nazwa, …)`, strona `F.ai(nazwa, …)` — bez wyniku, z najbliższym krokiem): `wlacz(id, wl)`,
+  `wszystkie(wl)` (poza graczem), `kukly(wl)` (kukły resetu teraz i po każdym resecie), `ustawienia({ celnosc, agresja })`,
+  `strona(id, s)` (gracza nie). Okręt z AI w biegu: `dodajOkret(klucz, { …, strona, ai: true })` — lustro wykonuje to samo.
+- MIGAWKA: pole `ai` pakietu kroku (Float64Array, 5 liczb na okręt w kolejności `sc.okrety`: indeks strony, AI wł., tryb
+  `TRYB_AI`, id celu, odległość 3D do celu); lustro: `ok.strona`, `ok.aiStan` { wl, tryb, cel, odl }. Okręt ma pola
+  `strona`, `ai`, `aiStan`, `ostatniStyk`, `ostatniStykOkretu` od konstruktora (jeden kształt obiektu).
+- TABELA `src/data/aiOkretow.js`: takt, wykrycie, pamięć, zmiana celu, `nadCelem`, zygzak, separacja (unik taranu),
+  strefa kul planet (R + atmosfera + 1500 j.; kule z automatu napędu `sc.naped.kule` — tylko worker), pilot, poziomy
+  celności i agresji. Prędkości i przyspieszenia lotu — tylko z tabeli lotu kadłuba (nie tutaj).
+- DETERMINIZM: losowość mózgu z `prng` okrętu (ziarno z id); dwa przebiegi z tym samym ziarnem — bit w bit (test).
+
+## Strona (`src/gra/ai/`)
+
+- `modul.js` (w `MODULY_GRY` przed interfejsem), `akcje.js` (F1, F3 — w `KODY_BEZ_DOMYSLNEJ`), `stanAi.js` (czysty:
+  przełączniki, `miejscePrzedDziobem`, odczyt z lustra, linia HUD). Moduł tylko wysyła rozkazy i czyta lustro; licznik
+  strzałów okrętów z migawki (`poKrokuFizyki`) — dla narzędzi.
+- Hak `window.__gra.ai`: `stan()`, `dodaj(model, { odl, bok, dz, strona, ai })`, `dodajW(model, miejsce)`, `wlacz(id, wl)`,
+  `wszystkie(wl)`, `kukly(wl)`, `strona(id, s)`, `ustaw({ celnosc, agresja })`, `ustawienia()`, `strzaly()` /
+  `zerujStrzaly()`, `ogienGracza(grupy, trzymaj)` (narzędzia: kilka grup gracza naraz), `stats()` (AI i krok fizyki [ms]).
+
+## Jak sprawdzić
+
+- `node --test tests/aiGry.test.mjs tests/aiGryAlokacje.test.mjs` — stery z zamiaru, kurs bojowy z wież, dolot i dystans
+  (6 km → dystans bojowy ±20%, 60 j. nad celem, trafienia, gracz traci belki i płyty), cel w ruchu i 400 j. wyżej, wrak
+  (0 strzałów, dryf), determinizm, usunięcie celu i reset (strony, przełącznik kukieł, F1), gracz-duch, migawka do lustra,
+  czyste pomocniki strony; alokacje mózgu i sterów (osobny plik — własny proces).
+- Strona: `node scripts/webgpu/gra-zrzuty.mjs --sceny aiPojedynek,aiOgien,aiTrzech,aiWysokosc --out .tmp/gra-krok5`
+  (`--limitWraku` s — scena ognia gracza do wraku).
+
+## Znane braki i długi
+
+- ALOKACJE: `krokLotu` (model lotu, `driveTransmission`) alokuje ~180 B na wywołanie (liczby w pudełkach V8 przy zapisie
+  pól stanu napędu) — dług wspólny z lotem gracza; mózg — kilkadziesiąt B na decyzję (10 Hz, wynik zależy od JIT; strażnik
+  łapie obiekt / tablicę na decyzję).
+- Szyki, dowódca floty, rozkazy RTS, myśliwce, `fleetAwareness`, unik rakiet, obrona punktowa przeciw rakietom (dziś PD strzela
+  w okręt z bliska) — następne kroki (plan § 5 „Dalej”).
+- Separacja to odpychanie prędkości zadanej (bez CPA z `aiNeighborKernels` i bez objazdu `computeObstacleDetour`): dwa okręty
+  AI lecące na siebie czołowo mogą się otrzeć. Kule planet — odpychanie i punkt na brzegu strefy, bez trasy wokół kuli.
+- Pojedynek z Bellatorem trwa długo (pomiar w Node: ~140 s ognia trzech grup Atlasa z celowaniem przesuwanym po kadłubie do
+  przełamania) — to wytrzymałość kadłuba i próg wraku z kroku 3, nie AI.
+- Brak dźwięku i komunikatów kokpitu o ataku (np. „wróg namierza”).

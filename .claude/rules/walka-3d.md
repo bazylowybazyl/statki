@@ -22,8 +22,10 @@ paths:
   gracza; wszystkie wieże obracają się za nim (szybkość z rozmiaru broni, pochylenie w zakresie modelu wieży).
 - F7 — broń testowa z dema (promień z kamery: LPM, 1 / 2 / 3 wracają do powłoki) ↔ wieże; F6 — kukła przed dziobem
   (Bellator, frachtowiec, Iron Skull po kolei, burtą do gracza), F10 — usuń ostatnio dodany okręt (F5, F8, F9 — klawisze deweloperskie powłoki z kroku 4).
-- NPC jeszcze nie strzelają (krok 5), ale wieże są cechą KAŻDEGO okrętu (Bellator 20, frachtowiec 3, Iron Skull 12),
-  a rozkaz ognia przyjmuje okręt i cel.
+- Wieże są cechą KAŻDEGO okrętu (Bellator 20, frachtowiec 3, Iron Skull 12), a rozkaz ognia przyjmuje okręt i cel.
+  NPC strzelają z AI (krok 5, reguła `ai-gry`): mózg pisze cel i spust wież okrętu; wieża NPC z `W.tylkoWZasiegu` strzela
+  tylko na cel w swoim zasięgu, okręt, który przestał działać, nie strzela, a gracz-duch (skok, hipercruise) nie dostaje
+  trafień.
 
 ## Rdzeń (czyste moduły, worker fizyki — granica: reguła `gra-3d`)
 
@@ -125,7 +127,8 @@ paths:
 - `D._tick` przed krokiem modelu (`scena.js`) zakłada brak `D.pairFilter` (komentarz `AGENT:`).
 - Alokacje na trafienie (rzadkie): obiekt wyniku promienia i tablice `ro` / `rd` (`trafienia.js`), wynik `strzal`.
 
-- Obrona punktowa (76 małych gniazd Atlasa, Helios PD Bellatora) — wieże bez celów (krok 5: rakiety wroga).
+- Obrona punktowa (76 małych gniazd Atlasa bez broni; Helios PD Bellatora z AI strzela w okręt z bliska) — przeciw rakietom
+  wroga jeszcze nie celuje.
 - `RocketFx` (płomień, dym rakiet gry) niewpięty — rakiety rysują się smugą pocisku.
 - Celownik i znaczniki celów — krok 4 (hak `__gra.walka`).
 - Iron Skull: wieże bez modelu 3D (część GLB stoi, nie obraca się).

@@ -78,7 +78,7 @@ paths:
 ## Moduły gry — miejsce wpięcia kroków planu (`src/gra/moduly.js`)
 
 - Każdy krok planu wpina się w powłokę JEDNYM modułem z własnego katalogu: `src/gra/naped/` (krok 2), `src/gra/walka/`
-  (krok 3), `src/gra/interfejs/` (krok 4), `src/gra/pyl/` (pył kosmiczny) — `modul.js` (obiekt z hakami) i `akcje.js` (czysta lista akcji, wchodzi do
+  (krok 3), `src/gra/interfejs/` (krok 4), `src/gra/pyl/` (pył kosmiczny), `src/gra/ai/` (krok 5 — przed interfejsem) — `modul.js` (obiekt z hakami) i `akcje.js` (czysta lista akcji, wchodzi do
   `AKCJE_GRY`). Kontrakt haków, pola `ctx` i `t` — nagłówek `src/gra/moduly.js`; wywołania (czyste, test `graModuly`) —
   `src/gra/hakiModulow.js`. Haki: `start`, `akcja`, `wskaznik` (mysz), `przedKrokiem`, `poKrokuFizyki`, `poKamerze`, `przedRenderem`,
   `poRenderze`, `liniaHud`, `hak` (narzędzia: `window.__gra.<nazwa>`).
@@ -142,13 +142,15 @@ paths:
   `kroki { n, wejscie }` — stery gracza co klatkę (`naprzod`, `wstecz`, `lewo`, `prawo`, `bokL`, `bokP`, `gora`, `dol`,
   `dopalacz`; obiekt `F.stery` strony, nigdy `fiz.wejscie` lustra), `rozkaz`: `reset(opcje)`, `taranuj(v, strona)`,
   `ustawKukly('dzialajace' | 'wraki')`, `strzelSwiat(bron, ox, oy, oz, dx, dy, dz)` (układ fizyki), `dodajOkret`,
-  `usunOkret`; bez wyniku, z prośbą o kroki (`FizykaZdalna.wKrokach`): `celuj`, `ogien` — walka i świat w biegu: reguła
-  `walka-3d`; protokół workera
+  `usunOkret` (miejsce z polami `strona`, `ai` — krok 5); bez wyniku, z prośbą o kroki (`FizykaZdalna.wKrokach`): `celuj`,
+  `ogien` — walka i świat w biegu: reguła `walka-3d`; `ai(nazwa, …)` — AI okrętów (`wlacz`, `wszystkie`, `kukly`,
+  `ustawienia`, `strona`; strona: `F.ai`): reguła `ai-gry`; protokół workera
   zna też `tryb`, `ustawSprezystosc`, `zgniot`, `stabilizatory`, `odlamki`, `strzelM` (gra ich dziś nie wysyła).
 - MIGAWKA (rdzeń → strona, `src/okrety-szkielet/migawka.js`): pakiet KROKU — `czas`, `dt`, `stat`, na okręt `ramy`
   (rama M: pos 3, R 9, sh 3, o 3 — f64), `ciala` (ciało główne: pos 3, vel 3, angVel 3, quat 4 — f64), `drg` (postacie
   drgań q i qPoprz), zdarzenia iskier (`zerwane` belki, `zdarzenia` oderwań płyt, `rozbicia`), `ster` okrętów, `slady`
-  styku par, `sladyTaranu`, `taran`, `sterDysz`; PACZKA (po krokach) — na okręt: węzły `X` (f64) + `zerw`, `plast`,
+  styku par, `sladyTaranu`, `taran`, `sterDysz`, `ai` (krok 5: strona, AI wł., tryb, cel, odległość na okręt → lustro
+  `ok.strona`, `ok.aiStan` — reguła `ai-gry`); PACZKA (po krokach) — na okręt: węzły `X` (f64) + `zerw`, `plast`,
   `czesc` (gdy się ruszyły), zakres póz płyt `poza` (f32, 9 × vec4 na obiekt, od `pozaLo`), rekordy lotu `lotO` / `lot`
   albo `lotWszystko` (f32, 5 × vec4), nowe płyty w locie `wolne`, `stanPlyt`, liczniki, `tBazy`, `kotwica`, stan kukły
   (`dzialajacy`, `wrakPowod`), części ciała; całość: `ped`, `bryly`. Strona wkłada ją w LUSTRO (`ScenaSzkieletu` z tymi

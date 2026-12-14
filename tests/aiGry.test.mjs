@@ -81,6 +81,19 @@ test('NPC dolatuje i trzyma dystans bojowy, wisi nad celem, trafia biernego grac
   assert.ok(g.zerwLicz > 0 && g.stan.licz.oderwane > 0, 'gracz traci belki i płyty');
 });
 
+test('wróg z F3 (5 km przed dziobem) obchodzi rząd kukieł między sobą a graczem i dochodzi do walki', BEZ, async () => {
+  const { miejscePrzedDziobem } = await import('../src/gra/ai/stanAi.js');
+  const sc = await scenaAi('atlas', ['bellator', 'frachtowiec', 'iron-skull']);
+  const L = await licznikOgnia();
+  const g = sc.gracz;
+  const id = sc.dodajOkret('bellator', { ...miejscePrzedDziobem(g.model.ramaM.R, g.model.ramaM.o, g.d.promien, 5000), strona: 'piraci', ai: true });
+  const b = sc.okrety.find((o) => o.id === id);
+  kroki(sc, 20, L.zbierz);
+  const o = odleglosc(b, g);
+  assert.ok(o.d < 1.3 * b.ai.m.idealny, `w walce: ${o.d.toFixed(0)} j. (dystans bojowy ${b.ai.m.idealny.toFixed(0)})`);
+  assert.ok((L.traf.get(`${id}>${g.id}`) || 0) > 5, 'trafia gracza');
+});
+
 test('NPC trafia cel w ruchu i na innej wysokości (gracz krąży 400 j. wyżej), pion idzie za celem', BEZ, async () => {
   const sc = await scenaAi('atlas', []);
   const L = await licznikOgnia();

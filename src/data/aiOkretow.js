@@ -18,8 +18,17 @@ export const AI_OKRETOW = Object.freeze({
   nadCelem: 60,
   /** Zygzak na kotwiczonym namiarze (capitalAI: `WEAVE_DIST_BY_CLASS.battleship`, okres 8–14 s, kotwica 6 s). */
   zygzak: Object.freeze({ amp: 220, okres: Object.freeze([8, 6]), kotwicaS: 6 }),
-  /** Odstęp od innych okrętów (unik taranu): strefa = promienie obu × `strefaK` + `zapas` [j.], siła — ułamek limitu bojowego. */
-  separacja: Object.freeze({ strefaK: 0.75, zapas: 400, sila: 0.8 }),
+  /**
+   * Odstęp od innych okrętów (unik taranu): strefa = promienie obu × `strefaK` + `zapas` [j.], siła — ułamek limitu bojowego,
+   * `obejscie` — składowa styczna (× siła) w stronę punktu zamiaru: okręt obchodzi przeszkodę zamiast stanąć przed nią.
+   */
+  separacja: Object.freeze({ strefaK: 0.75, zapas: 400, sila: 0.8, obejscie: 1 }),
+  /**
+   * Zasłona namiaru: inny okręt bliżej linii okręt → cel niż jego promień × `zaslonaK` (działa i baterie milkną) albo w
+   * strefie wokół punktu trzymania — kotwica namiaru obraca się wokół celu `obrotNamiaru` [rad/s] od przeszkody.
+   */
+  zaslonaK: 0.8,
+  obrotNamiaru: 0.35,
   /** Kule ciał niebieskich: strefa = R + atmosfera + `zapas` [j.]; okręt w strefie — odpychanie ułamkiem limitu bojowego. */
   kule: Object.freeze({ zapas: 1500, sila: 1 }),
   /**

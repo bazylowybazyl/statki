@@ -89,7 +89,7 @@ export function nowyMozg(los) {
     seria: true, seriaT: 0, lok: new Float64Array(3), lokNowy: true,
     tryb: TRYB_AI.CZUWA, odl: 0, idealny: 0, stoiX: NaN, stoiY: NaN,
     // dystans bojowy (zmienia się tylko z celem i osobowością) i wynik pasma trzymania — bez alokacji w takcie
-    idealKlucz: '', idealR: -1, band: { range: 0, holding: false }
+    idealKlucz: '', idealR: -1, band: { range: 0, holding: false }, zaslLinia: false
   };
 }
 
@@ -192,6 +192,10 @@ export function decyzja(sc, ok, A, dt, U, K) {
     M.kotwica = teraz; M.kotwicaCel = M.celId;
     M.zFaza = M.los() * TWO_PI; M.zOkres = AO.zygzak.okres[0] + M.los() * AO.zygzak.okres[1]; M.zT = 0;
   } else M.kotwica += zawin(teraz - M.kotwica) * Math.min(1, dt / AO.zygzak.kotwicaS);
+  // namiar zasłonięty (linia do celu przez inny okręt albo punkt trzymania w jego strefie) — kotwica obraca się wokół celu
+  // w stronę od przeszkody (capitalAI: lineOfFire + objazd; tu: szukanie wolnego namiaru)
+  const zasl = zaslona(sc, ok, cel, p.x, p.y, p.z, tx, ty, tz, M);
+  if (zasl) M.kotwica += zasl * AO.obrotNamiaru * dt;
   M.zT += dt;
   const zyg = (AO.zygzak.amp / Math.max(1, band.range)) * Math.sin(M.zFaza + TWO_PI * M.zT / M.zOkres);
   const a = M.kotwica + zyg;
@@ -221,10 +225,44 @@ export function decyzja(sc, ok, A, dt, U, K) {
   const c = W.cel; c.tryb = 2; c.celId = cel.id; c.x = M.lok[0]; c.y = M.lok[1]; c.z = M.lok[2];
   const zr = M.celTk.radius;
   for (let g = 1; g < W.ogien.length; g++) {
-    let on = M.seria && burty.zasieg[g] > 0 && dist3 <= burty.zasieg[g] + zr;
+    // linia ognia przez inny okręt: działa i baterie wstrzymane (rakiety lecą łukiem z naprowadzaniem — mogą)
+    let on = M.seria && burty.zasieg[g] > 0 && dist3 <= burty.zasieg[g] + zr && (!M.zaslLinia || g === GRUPY.RAKIETY);
     if (g === GRUPY.RAKIETY && (!ag.rakiety || dist3 < AO.rakietyOd)) on = false;
     W.ogien[g] = on ? 1 : 0;
   }
+}
+
+/**
+ * Zasłona namiaru: inny okręt (nie własny, nie cel) na odcinku okręt → cel (promień × `zaslonaK`) albo strefa separacji
+ * innego okrętu wokół punktu trzymania (namiar przy kotwicy). Zwraca kierunek obrotu kotwicy (−1 / +1) albo 0;
+ * `M.zaslLinia` — linia ognia zasłonięta.
+ */
+function zaslona(sc, ok, cel, px, py, pz, tx, ty, tz, M) {
+  const L = sc.okrety, S = AI_OKRETOW.separacja, K = AI_OKRETOW.zaslonaK;
+  const ex = tx - px, ey = ty - py, ez = tz - pz, e2 = ex * ex + ey * ey + ez * ez || 1;
+  let kier = 0; M.zaslLinia = false;
+  for (let i = 0; i < L.length; i++) {
+    const o = L[i];
+    if (o === ok || o === cel) continue;
+    const q = o.model.bodies[0];
+    if (q.dead) continue;
+    const cx = q.pos.x, cy = q.pos.y, cz = q.pos.z;
+    // odcinek okręt → cel
+    let u = ((cx - px) * ex + (cy - py) * ey + (cz - pz) * ez) / e2;
+    u = u < 0 ? 0 : u > 1 ? 1 : u;
+    const qx = px + ex * u - cx, qy = py + ey * u - cy, qz = pz + ez * u - cz, r = o.d.promien * K;
+    const naLinii = u > 0.02 && u < 0.98 && qx * qx + qy * qy + qz * qz < r * r;
+    // punkt na kotwicy (bez zygzaka) w strefie przeszkody
+    const hx = tx + Math.cos(M.kotwica) * M.band.range - cx, hy = ty + Math.sin(M.kotwica) * M.band.range - cy;
+    const st = (ok.d.promien + o.d.promien) * S.strefaK + S.zapas;
+    const wStrefie = hx * hx + hy * hy < st * st;
+    if (!naLinii && !wStrefie) continue;
+    if (naLinii) M.zaslLinia = true;
+    // obrót kotwicy od przeszkody: znak iloczynu wektorowego (okręt − cel) × (przeszkoda − cel)
+    const cr = (px - tx) * (cy - ty) - (py - ty) * (cx - tx);
+    kier = cr > 0 ? -1 : 1;
+  }
+  return kier;
 }
 
 /** Punkt celowania na kadłubie celu (rama M celu ≈ P0 mapy) + błąd celności × odległość (nowy co serię). */
@@ -259,7 +297,11 @@ function separacja(sc, ok, Z, A) {
     if (d2 >= strefa * strefa) continue;
     const d = Math.sqrt(d2), dh = Math.sqrt(dx * dx + dy * dy) || 1;
     const k = (1 - d / strefa) * S.sila * vmax;
-    sx += dx / dh * k; sy += dy / dh * k;
+    const ax = dx / dh, ay = dy / dh;
+    sx += ax * k; sy += ay * k;
+    // obejście: składowa styczna w stronę punktu zamiaru (samo odpychanie zatrzymywało okręt przed przeszkodą na drodze)
+    const wx = Z.px - p.x, wy = Z.py - p.y, sgn = (-ay * wx + ax * wy) >= 0 ? 1 : -1;
+    sx += -ay * sgn * k * S.obejscie; sy += ax * sgn * k * S.obejscie;
   }
   const kule = sc.naped && sc.naped.kule;
   if (kule) for (let i = 0; i < kule.length; i++) {
