@@ -6,10 +6,15 @@
 // y w dół), WYSOKOŚĆ z (nowe — scena / fizyka, ta sama liczba), prędkość, kąt, promień, klasa, strona, stan, kadłub,
 // profil czujników. Ten moduł robi je z odczytu lustra fizyki (`daneOkretu` — tylko czyta pola, które niesie migawka)
 // i trzyma je TRWALE (jeden obiekt na okręt i na skupisko części — radar, skan i namiar trzymają referencje).
+// TOŻSAMOŚĆ: encja należy do OKRĘTU LUSTRA (obiekt `fiz.okrety[i]`), nie do miejsca na liście — okręty dochodzą i znikają
+// w biegu (krok 3: dodaj / usuń), reset buduje nowe obiekty okrętów. Okręt, którego nie ma w odczycie, → jego encja
+// `dead = true` (namiar spada, ślady radaru gasną, wyniki skanu znikają) i nigdy nie wraca; nowy okręt → nowa encja.
 //
 // Strony kukieł (cele ćwiczebne kroku 1) z tabeli `STRONA_MODELU` — frakcje i reputacja przyjdą z AI (krok 5 planu).
 // Części okrętu (ciała odcięte od głównego) migawka niesie tylko jako znacznik węzła (`czescWezla`), bez numeru ciała:
-// skupiska węzłów odciętych w siatce `CZESCI.komorka` → jeden wpis „części” (wrak na radarze) na skupisko.
+// skupiska węzłów odciętych w siatce `CZESCI.komorka` → jeden wpis „części” (wrak na radarze) na skupisko. Wpisy części
+// są przypięte do okrętu i do miejsca: nowe skupisko bierze wpis najbliższego skupiska z poprzedniego przeliczenia
+// (ślad radaru nie skacze), klucz `<model>:czesc-<n>` jest stały dla wpisu.
 // ============================================================
 import { fizykaNaGre, yawZMacierzy } from '../uklad.js';
 import { SHIP_SENSOR_PROFILES } from '../../data/ships.js';
@@ -20,8 +25,9 @@ export const STRONA_MODELU = Object.freeze({ bellator: 'wrog', 'iron-skull': 'wr
 const TYP_KLASY = Object.freeze({ 'superkapitał': 'supercapital', pancernik: 'battleship', frachtowiec: 'freighter-large' });
 /** Profil czujników z tabeli gry (`SHIP_SENSOR_PROFILES`) — gracz (Atlas) i klasy kukieł. */
 const CZUJNIKI_KLASY = Object.freeze({ 'superkapitał': 'atlas_combat', pancernik: 'battleship_combat', frachtowiec: 'frigate_combat' });
-/** Skupiska części okrętów: komórka siatki [j.], najwięcej skupisk na okręt, najmniej węzłów skupiska. */
-export const CZESCI = Object.freeze({ komorka: 220, maksNaOkret: 8, minWezlow: 3 });
+/** Skupiska części okrętów: komórka siatki [j.], najwięcej skupisk na okręt, najmniej węzłów skupiska, zasięg dopasowania
+ * skupiska do wpisu z poprzedniego przeliczenia [j.]. */
+export const CZESCI = Object.freeze({ komorka: 220, maksNaOkret: 8, minWezlow: 3, dopasuj: 1500 });
 
 function nowaEncja(id) {
   return {
@@ -46,6 +52,8 @@ function nowaEncja(id) {
 export function daneOkretu(ok, ob, gracz, out = {}) {
   const b0 = ok.model.bodies[0], rm = ok.model.ramaM;
   const rama = ob && ob.rama && ob.okret === ok ? ob.rama : null;
+  out.ok = ok;
+  out.id = ok.id ?? null;
   out.klucz = ok.d.klucz;
   out.nazwa = ok.d.nazwa || ok.d.klucz;
   out.gracz = !!gracz;
@@ -70,7 +78,7 @@ export function daneOkretu(ok, ob, gracz, out = {}) {
 
 /** Świat interfejsu: gracz, okręty innych (npcs dla modułów HUD), części (wraki), mapa encji. */
 export function utworzSwiatInterfejsu() {
-  return { gracz: null, npcs: [], czesci: [], wszystkie: [], _okrety: [], _pule: { czesci: [] }, _dane: [], _siatka: new Map(), zPlaszczyzny: 0, numer: 0 };
+  return { gracz: null, npcs: [], czesci: [], wszystkie: [], _mapa: new Map(), _okrety: [], _poprz: [], _siatka: new Map(), zPlaszczyzny: 0, numer: 0, _nast: 0 };
 }
 
 const _g = [0, 0];
@@ -102,15 +110,25 @@ function zapiszEncje(e, d, u, zPl, strona) {
 export function odswiezSwiat(sw, we) {
   const { u, dane } = we;
   sw.zPlaszczyzny = we.zPlaszczyzny || 0;
-  sw.numer++;
+  const nr = ++sw.numer;
   const zCzesciami = we.czesci !== false;
   sw.npcs.length = 0;
   sw.wszystkie.length = 0;
-  let nCz = 0;
+  sw.gracz = null;
+  // lista okrętów poprzedniego odświeżenia (wymiana tablic — bez alokacji)
+  const poprz = sw._okrety; sw._okrety = sw._poprz; sw._poprz = poprz;
+  const akt = sw._okrety; akt.length = 0;
   for (let i = 0; i < dane.length; i++) {
     const d = dane[i];
-    let e = sw._okrety[i];
-    if (!e) { e = sw._okrety[i] = nowaEncja(`okret-${i}`); }
+    const klucz = d.ok || d;
+    let e = sw._mapa.get(klucz);
+    if (!e) {
+      e = nowaEncja(`okret-${d.id != null ? d.id : `n${++sw._nast}`}`);
+      e._ok = klucz; e._czesci = [];
+      sw._mapa.set(klucz, e);
+    }
+    e._widziany = nr;
+    akt.push(e);
     const strona = d.gracz ? 'gracz' : (STRONA_MODELU[d.klucz] || 'neutralny');
     zapiszEncje(e, d, u, sw.zPlaszczyzny, strona);
     const klasa = we.klasy?.[d.klucz] || '';
@@ -119,19 +137,42 @@ export function odswiezSwiat(sw, we) {
     if (!e.sensors) { const prof = SHIP_SENSOR_PROFILES[CZUJNIKI_KLASY[klasa] || 'battleship_combat']; e.sensors = { ...prof }; }
     if (d.gracz) sw.gracz = e; else sw.npcs.push(e);
     sw.wszystkie.push(e);
-    if (zCzesciami) nCz = skupiskaCzesci(sw, d, u, nCz);
+    if (zCzesciami) skupiskaCzesci(e, d, u, sw);
   }
+  // okręty, których już nie ma (usunięte w biegu, stare obiekty po resecie): encja i jej części martwe, poza mapą
+  for (let i = 0; i < poprz.length; i++) {
+    const e = poprz[i];
+    if (e._widziany === nr) continue;
+    e.dead = true;
+    for (let k = 0; k < e._czesci.length; k++) e._czesci[k].dead = true;
+    sw._mapa.delete(e._ok);
+  }
+  poprz.length = 0;
   // pozy okrętów co klatkę obrazu, skupiska części rzadziej (`we.czesci === false` — lista części bez zmian)
-  if (!zCzesciami) return sw;
-  for (let i = nCz; i < sw._pule.czesci.length; i++) sw._pule.czesci[i].dead = true;
+  if (!zCzesciami) {
+    // części okrętów usuniętych znikają od razu
+    let w = 0;
+    for (let i = 0; i < sw.czesci.length; i++) if (!sw.czesci[i].dead) sw.czesci[w++] = sw.czesci[i];
+    sw.czesci.length = w;
+    return sw;
+  }
   sw.czesci.length = 0;
-  for (let i = 0; i < nCz; i++) sw.czesci.push(sw._pule.czesci[i]);
+  for (let i = 0; i < akt.length; i++) {
+    const L = akt[i]._czesci;
+    for (let k = 0; k < L.length; k++) if (!L[k].dead) sw.czesci.push(L[k]);
+  }
   return sw;
 }
 
-/** Skupiska węzłów odciętych części okrętu `d` → wpisy wraku „części” (pula `sw._pule.czesci` od indeksu n). */
-function skupiskaCzesci(sw, d, u, n) {
-  if (!(d.czesci > 1) || !d.X || !d.czescWezla) return n;
+/**
+ * Skupiska węzłów odciętych części okrętu `d` → wpisy wraku „części” okrętu `wl` (`wl._czesci`, trwałe). Przypisanie
+ * stałe: każde nowe skupisko bierze najbliższy wolny wpis (środek z poprzedniego przeliczenia, do `CZESCI.dopasuj` j.),
+ * reszta — wolne wpisy, potem nowe; wpisy bez skupiska → `dead`.
+ */
+function skupiskaCzesci(wl, d, u, sw) {
+  const L = wl._czesci;
+  for (let k = 0; k < L.length; k++) L[k]._wolny = true;
+  if (!(d.czesci > 1) || !d.X || !d.czescWezla) { for (let k = 0; k < L.length; k++) L[k].dead = true; return; }
   const kom = CZESCI.komorka, siatka = sw._siatka;
   siatka.clear();
   const X = d.X, cz = d.czescWezla, N = Math.min(d.n, cz.length);
@@ -167,23 +208,40 @@ function skupiskaCzesci(sw, d, u, n) {
     const cx = c.x / c.n, cy = c.y / c.n;
     if (cx < s.x0) s.x0 = cx; if (cx > s.x1) s.x1 = cx; if (cy < s.y0) s.y0 = cy; if (cy > s.y1) s.y1 = cy;
   }
+  // największe skupiska (najwyżej `maksNaOkret`, każde ≥ `minWezlow`)
   sumy.sort((a, b) => b.n - a.n);
-  for (let g = 0, ile = 0; g < sumy.length && ile < CZESCI.maksNaOkret; g++) {
-    const s = sumy[g];
-    if (s.n < CZESCI.minWezlow) continue;
-    let e = sw._pule.czesci[n];
-    if (!e) { e = sw._pule.czesci[n] = nowaEncja(`czesc-${n}`); e.czesc = true; e.isCapitalShip = false; e.type = 'wreck'; e.sensors = null; }
-    fizykaNaGre(u, s.x / s.n, s.y / s.n, _g);
-    e.klucz = `${d.klucz}:czesc`; e.okret = d.klucz; e.nazwa = e.name = `${d.nazwa} — część`;
-    e.x = e.pos.x = _g[0]; e.y = e.pos.y = _g[1]; e.z = s.z / s.n; e.wys = e.z - sw.zPlaszczyzny;
+  const wybrane = [];
+  for (let g = 0; g < sumy.length && wybrane.length < CZESCI.maksNaOkret; g++) if (sumy[g].n >= CZESCI.minWezlow) wybrane.push(sumy[g]);
+  const d2max = CZESCI.dopasuj * CZESCI.dopasuj;
+  for (const s of wybrane) {
+    // środek skupiska w układzie fizyki
+    const sx = s.x / s.n, sy = s.y / s.n, sz = s.z / s.n;
+    let e = null, best = d2max;
+    for (let k = 0; k < L.length; k++) {
+      const c = L[k];
+      if (!c._wolny || c.dead) continue;
+      const dd = (c._fx - sx) ** 2 + (c._fy - sy) ** 2 + (c._fz - sz) ** 2;
+      if (dd < best) { best = dd; e = c; }
+    }
+    if (!e) for (let k = 0; k < L.length && !e; k++) if (L[k]._wolny) e = L[k];
+    if (!e) {
+      e = nowaEncja(`${wl.id}:czesc-${L.length + 1}`);
+      e.czesc = true; e.isCapitalShip = false; e.type = 'wreck'; e.sensors = null; e._nr = L.length + 1;
+      L.push(e);
+    }
+    e._wolny = false;
+    e._fx = sx; e._fy = sy; e._fz = sz;
+    fizykaNaGre(u, sx, sy, _g);
+    e.klucz = `${d.klucz}:czesc-${e._nr}`; e.okret = d.klucz; e.nazwa = e.name = `${d.nazwa} — część`;
+    e.x = e.pos.x = _g[0]; e.y = e.pos.y = _g[1]; e.z = sz; e.wys = e.z - sw.zPlaszczyzny;
     e.vx = e.vel.x = 0; e.vy = e.vel.y = 0; e.vz = 0;
     const r = Math.max(30, 0.5 * Math.max(s.x1 - s.x0, s.y1 - s.y0) + CZESCI.komorka * 0.5);
     e.radius = r; e.dlugosc = e.szerokosc = 2 * r;
     e.isWreck = true; e.dead = false; e.strona = 'neutralny'; e.friendly = false; e.dzialajacy = false;
     e.hp = e.maxHp = 1;
-    n++; ile++;
   }
-  return n;
+  // wpisy bez skupiska — martwe (wolne do ponownego użycia, gdy skupisko wróci)
+  for (let k = 0; k < L.length; k++) if (L[k]._wolny) L[k].dead = true;
 }
 
 /** Wymiary kadłuba dla radaru (`env.hullMetrics`): długość i szerokość w j. świata. */

@@ -28,6 +28,7 @@ function okret(klucz, x, y, z, { gracz = false, vel = [0, 0, 0], zerw = 0, oderw
 function swiatZ(okrety, u = utworzUklad(1e6, -2e6)) {
   const sw = utworzSwiatInterfejsu();
   const dane = okrety.map((o) => daneOkretu(o, null, o._gracz));
+  sw._dane = okrety;
   odswiezSwiat(sw, { u, dane, zPlaszczyzny: 0, klasy: { atlas: 'superkapitał', bellator: 'pancernik', frachtowiec: 'frachtowiec', 'iron-skull': 'pancernik' } });
   return sw;
 }
@@ -46,10 +47,61 @@ test('encje: lustro → układ gry z wysokością, strony, kadłub i płyty', ()
   assert.equal(b.dlugosc, 800);
   assert.equal(f.isWreck, true); assert.equal(afiliacja(f), 'derelict');
   assert.equal(sw.npcs.length, 2);
-  // ten sam obiekt encji w kolejnym odświeżeniu (radar i namiar trzymają referencje)
+  // ten sam obiekt encji w kolejnym odświeżeniu tego samego okrętu (radar i namiar trzymają referencje)
   const przed = sw.npcs[0];
-  odswiezSwiat(sw, { u, dane: [daneOkretu(okret('atlas', 0, 0, 0, { gracz: true }), null, true), daneOkretu(okret('bellator', 0, 0, 0), null, false)], klasy: {} });
+  odswiezSwiat(sw, { u, dane: sw._dane.map((o) => daneOkretu(o, null, o._gracz)), klasy: {} });
   assert.equal(sw.npcs[0], przed);
+  assert.equal(przed.dead, false);
+});
+
+test('encje: tożsamość po okręcie — usunięcie ostatniego i ze środka, dodanie, reset; namiar spada z okrętem', () => {
+  const u = utworzUklad(0, 0);
+  const A = okret('atlas', 0, 0, 0, { gracz: true }), B = okret('bellator', 0, 3000, 0), F = okret('frachtowiec', 2000, 0, 0), I = okret('iron-skull', 0, -3000, 0);
+  A.id = 1; B.id = 2; F.id = 3; I.id = 4;
+  const sw = utworzSwiatInterfejsu();
+  const odsw = (L, czesci = true) => odswiezSwiat(sw, { u, dane: L.map((o) => daneOkretu(o, null, o._gracz)), zPlaszczyzny: 0, klasy: {}, czesci });
+  odsw([A, B, F, I]);
+  const [eB, eF, eI] = sw.npcs;
+  assert.deepEqual([eB.klucz, eF.klucz, eI.klucz], ['bellator', 'frachtowiec', 'iron-skull']);
+  assert.equal(eB.id, 'okret-2');
+  const n = utworzNamiar();
+  // usunięcie OSTATNIEGO (namiar na nim) — encja martwa, namiar spada, reszta bez zmian
+  assert.ok(namierzT(n, sw.gracz, sw.npcs, eI));
+  odsw([A, B, F], false);
+  assert.equal(eI.dead, true);
+  assert.deepEqual(sw.npcs, [eB, eF]);
+  pilnujCelu(n, sw.gracz);
+  assert.equal(n.cel, null, 'cel usunięty — namiar spada');
+  // usunięcie ZE ŚRODKA (namiar na Iron Skullu… już martwy; teraz na frachtowcu za środkiem) — nie przeskakuje na inny
+  odsw([A, B, F, I]);
+  const eI2 = sw.npcs[2];
+  assert.notEqual(eI2, eI, 'okręt raz usunięty nie wraca w starej encji');
+  assert.ok(namierzT(n, sw.gracz, sw.npcs, eI2));
+  odsw([A, F, I]);
+  assert.equal(eB.dead, true);
+  assert.deepEqual(sw.npcs, [eF, eI2]);
+  pilnujCelu(n, sw.gracz);
+  assert.equal(n.cel, eI2, 'usunięcie ze środka listy nie przenosi namiaru');
+  assert.equal(eI2.x, 0); assert.equal(eI2.y, 3000, 'encja celu ma pozę swojego okrętu');
+  // dodanie nowego okrętu — nowa encja, stare bez zmian
+  const N = okret('bellator', 5000, 0, 0); N.id = 5;
+  odsw([A, F, I, N]);
+  assert.equal(sw.npcs.length, 3);
+  assert.ok(![eB, eF, eI, eI2].includes(sw.npcs[2]));
+  assert.equal(sw.npcs[2].id, 'okret-5');
+  assert.equal(n.cel, eI2);
+  // reset: nowe obiekty okrętów (te same id) — wszystkie stare encje martwe, namiar spada, gracz to nowa encja
+  const gPrzed = sw.gracz;
+  const A2 = okret('atlas', 0, 0, 0, { gracz: true }), B2 = okret('bellator', 0, 3000, 0);
+  A2.id = 1; B2.id = 2;
+  odsw([A2, B2]);
+  assert.equal(gPrzed.dead, true); assert.notEqual(sw.gracz, gPrzed);
+  assert.ok([eF, eI2].every((e) => e.dead));
+  pilnujCelu(n, sw.gracz);
+  assert.equal(n.cel, null);
+  // gracz znika z odczytu — sw.gracz wraca do null
+  odsw([B2]);
+  assert.equal(sw.gracz, null);
 });
 
 test('encje: skupiska węzłów odciętych części → wpisy części (wraki radaru)', () => {
@@ -60,6 +112,18 @@ test('encje: skupiska węzłów odciętych części → wpisy części (wraki ra
   const sw = swiatZ([okret('atlas', 0, 0, 0, { gracz: true }), ok]);
   assert.equal(sw.czesci.length, 2, 'dwa skupiska po ≥ 3 węzły (pojedynczy węzeł pominięty)');
   assert.ok(sw.czesci.every((c) => c.isWreck && c.czesc));
+  // stałe przypisanie: mniejsze skupisko urosło ponad większe — wpisy zostają przy swoich miejscach, klucze różne i stałe
+  const [c1, c2] = sw.czesci;
+  assert.notEqual(c1.klucz, c2.klucz);
+  const k1 = c1.klucz, k2 = c2.klucz, x1 = c1.x, x2 = c2.x;
+  ok.sz.n = 10;
+  ok.X = new Float64Array([0, 0, 0, 10, 0, 0, 20, 0, 0, 5000, 0, 0, 5010, 0, 0, 5020, 0, 0, 5030, 0, 0, 5040, 0, 0, 5050, 0, 0, 0, 0, 0]);
+  ok.czescWezla = new Uint8Array([1, 1, 1, 1, 1, 1, 1, 1, 1, 0]);
+  odswiezSwiat(sw, { u: utworzUklad(1e6, -2e6), dane: sw._dane.map((o) => daneOkretu(o, null, o._gracz)), zPlaszczyzny: 0, klasy: {} });
+  assert.equal(sw.czesci.length, 2);
+  const e1 = sw.czesci.find((c) => c.klucz === k1), e2 = sw.czesci.find((c) => c.klucz === k2);
+  assert.equal(e1, c1); assert.equal(e2, c2);
+  assert.ok(Math.abs(e1.x - x1) < 50 && Math.abs(e2.x - x2) < 50, 'ślad części nie przeskakuje na drugie skupisko');
 });
 
 test('widok: stan zablokowany — rzut = `rzutNaEkran` kamery gry, cel wyżej — znacznik wyżej, odwrotność przez promień', () => {
