@@ -16,6 +16,7 @@ import { AKCJE_PRZELACZNIKOW } from './przelaczniki/akcje.js';
 import { AKCJE_PYLU } from './pyl/akcje.js';
 import { AKCJE_SLONCA } from './slonce/akcje.js';
 import { AKCJE_AI } from './ai/akcje.js';
+import { AKCJE_KADRU } from './kadr/akcje.js';
 import { AKCJE_TARCZ } from './tarcze/akcje.js';
 
 /**
@@ -47,7 +48,7 @@ const AKCJE_BAZOWE = [
   { id: 'hud.ukryj', nazwa: 'HUD wł. / wył.', rodzaj: 'edge', klawisze: ['KeyH'] }
 ];
 /** Wszystkie akcje gry: powłoka + moduły kroków planu (`src/gra/moduly.js`); kolizje klawiszy pilnuje test `graNowa`. */
-export const AKCJE_GRY = Object.freeze([...AKCJE_BAZOWE, ...AKCJE_NAPEDU, ...AKCJE_WALKI, ...AKCJE_INTERFEJSU, ...AKCJE_PYLU, ...AKCJE_SLONCA, ...AKCJE_AI, ...AKCJE_TARCZ, ...AKCJE_PRZELACZNIKOW]);
+export const AKCJE_GRY = Object.freeze([...AKCJE_BAZOWE, ...AKCJE_NAPEDU, ...AKCJE_WALKI, ...AKCJE_INTERFEJSU, ...AKCJE_PYLU, ...AKCJE_SLONCA, ...AKCJE_AI, ...AKCJE_TARCZ, ...AKCJE_KADRU, ...AKCJE_PRZELACZNIKOW]);
 
 export const AKCJA_GRY = Object.freeze(Object.fromEntries(AKCJE_GRY.map((a) => [a.id, a])));
 /** Układ klawiatury dla `createInput` (id → kody). */

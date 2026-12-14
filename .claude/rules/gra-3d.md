@@ -188,6 +188,13 @@ paths:
   PPM obrót (az, kąt 0–88° od pionu), ŚPM / Shift + PPM przesuw celu, kółko — zoom. Alt: zablokowana → wolna startuje
   z bieżących az / kąt / przesunięcia (zero skoku — test i scena `kamera`); wolna → zablokowana: stan `powrot`, smoothstep
   `powrotS` = 0,5 s (az najkrótszą drogą do 0, kąt do 40°, przesunięcie do wyprzedzenia riga), zoom zostaje.
+- KADR BITWY (decyzja użytkownika 2026-12-14: „tak kamera sama sie oddala.”): w stanie zablokowanym, w walce (cel na
+  namiarze T albo wróg z włączonym AI w zasięgu broni) kamera sama oddala się i przesuwa środek kadru tak, żeby gracz
+  i przeciwnik mieścili się w kadrze poza kokpitem i panelami; po walce wraca. Zoom na ekranie = zoom gracza (`k.zoom`,
+  kółko) × e^(`k.bitwa.log`) (`zoomNaEkranie`; `t.cam.zoom` / `pxNaJednostke` niosą zoom na ekranie), przesunięcie przez
+  rig (`biasX / biasY`). Czysty moduł `src/gra/kadrBitwy.js`, klej `src/gra/kadr/modul.js` (hak `przedKrokiem`, przed
+  `krokKamery`), przełączniki „Kamera w walce” i „Kamera w walce: najdalej”; całość — reguła `kamera`, § „Nowa gra: kadr
+  bitwy” (scena `kadrWalki` narzędzia).
 - GŁĘBIA: near / far co klatkę (`zakresPerspektywy`): near = 10% odległości oka od celu (≥ 2 j.), far = za najdalszą kulą
   ciała (odległość + R + atmosfera; ≥ d + 200 tys. j., ≤ 10 mln j.). Bufor głębi 24 bity (nie odwrócony) → krok głębi
   ≈ D² / (near · 2²⁴); przy celu D ≈ 10 · near, więc krok ≈ 100 · near / 2²⁴ (zoom 0,19 — d ≈ 5 tys. j.: ~0,003 j.;
@@ -289,7 +296,9 @@ paths:
 - PODZIAŁ KATALOGÓW: `fizykaZdalna.js` (klient kanału po stronie STRONY) leży w katalogu rdzenia, a czyste pomocniki obrazu
   (`obraz/`: naprawa trójkątów, widoczność belek, rozstaw dysz, iskry z fizyki) też — przenieść do strony / obrazu, gdy
   demo przestanie je brać stąd.
-- ALOKACJE NA KLATKĘ: `start.js` (obiekt stanu do `hud.aktualizuj` co klatkę), `fizykaZdalna.js` (`{ ...wejscie }` przy
+- ALOKACJE NA KLATKĘ: `kamera.js: krokKamery` (~150 B / klatkę po kadrze bitwy, wcześniej ~320 B: liczby jako argumenty
+  i wyniki niewklejonych funkcji riga i rzutu — `stepCameraRig` / `springAxis`, `odlegloscWolnej`, `zakresPerspektywy`; wzór
+  naprawy: bufor `Float64Array` jak w `kadrBitwy.js`), `start.js` (obiekt stanu do `hud.aktualizuj` co klatkę), `fizykaZdalna.js` (`{ ...wejscie }` przy
   każdym zamówieniu kroku), `obrazOkretow.js` (`ob.partie.materialy` w pętli obrotu mapy otoczenia — iteracja tablic),
   — zasada żelazna 7.
 - (Zdjęty w kroku 3: `SimClock` NIE ROŚNIE — powłoka przesuwa `SimClock.sim` o DT raz na krok fizyki, `start.js` w `poKroku`;

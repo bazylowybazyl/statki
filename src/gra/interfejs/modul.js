@@ -336,6 +336,11 @@ export const modulInterfejsu = {
         };
       },
       skan: () => modulInterfejsu.akcja('interfejs.skan', ctx),
+      /** Encja na namiarze (obiekt trwały) albo null — kadr bitwy (`src/gra/kadr/modul.js`), co klatkę, bez alokacji. */
+      celNamiaru: () => I.namiar?.cel || null,
+      /** Strefy UI (px CSS, obiekty trwałe: [0] panel napędu, [1] karta celu, [2] skan, [3] kokpit, [4]/[5] przełączniki)
+       * albo null bez widocznego kokpitu — kadr bitwy nie kładzie w nie celów. */
+      strefyUi: () => (I.gotowy && !I.wylaczony && I.kokpit?.host && !I.kokpit.host.hidden ? I.strefy : null),
       /** Id okrętu świata pod namiarem T / Tab (−1 — brak): moduł walki stawia go pierwszym na liście celów automatu. */
       namiarOkret() { const c = I.namiar?.cel; return c && !c.dead && c._ok ? c._ok.id : -1; },
       /** Okręt lustra pod namiarem (obiekt — moduł walki sprawdza, że jest w bieżącym świecie, i stronę) albo null. */
