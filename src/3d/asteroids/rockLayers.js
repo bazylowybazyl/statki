@@ -17,11 +17,37 @@ import * as THREE from 'three/webgpu';
 import { ROCK_LODS, pickRockLod } from './rockBank.js';
 import { permanentUpdateRange, markLiveRange } from './tslCommon.js';
 import { moonStateAt } from '../../game/asteroidRotation.js';
+import { poleObjetosci } from '../../game/beltVolume.js';
 
 const FLOATS = 20;               // iPos 4, iRot 4, iSpin 4, iShape 4, iStretch 4
 const LOD_CAPACITY = [24576, 12288, 4096, 2048, 512, 128];
 const CULL_MARGIN = 0.12;
 const REBUILD_MOVE = 0.05;
+// POLE 3D (nowa gra — `f.v3` z asteroidBelt.js, tryb pola src/game/beltVolume.js): odsiew bryłą widoku kamery perspektywy,
+// rozmiar skały na ekranie z głębi wzdłuż osi kamery (ten sam wzór co shader — rockMaterial.js `L.view3D`). Przebudowa
+// koszyków, gdy oko przesunie się o V3_REBUILD_MOVE odległości od celu albo oś obróci o więcej niż V3_REBUILD_DOT.
+// Zapas bryły (V3_CULL_MARGIN: tg półkątów × 1,2 — ~4° przy fov 50°) większy niż próg obrotu (2°): przebudowa nie co klatkę
+// przy obrocie wolnej kamery, a skała przy brzegu kadru nie wyskakuje (zrzut obrotu — scena pas3d).
+const V3_REBUILD_MOVE = 0.07;
+const V3_REBUILD_DOT = Math.cos(2 * Math.PI / 180);
+export const V3_CULL_MARGIN = 1.2;
+
+/**
+ * Rozmiar skały na ekranie [px promienia] w bryle widoku kamery 3D albo −1 poza nią (pole 3D). Czysta funkcja.
+ * @param {object} v widok (asteroidBelt.js `_v3`): ex, ey, ez (oko LOKALNIE — względem początku warstwy), fx…, rx…, ux…
+ *   (osie kamery), tH, tV (tg półkątów × (1 + margines)), kH, kV (√(1 + tg²)), focal [px]
+ */
+export function rockPx3D(v, x, y, z, r) {
+  const px = x - v.ex, py = y - v.ey, pz = z - v.ez;
+  const rr = r * 1.5;
+  const dep = px * v.fx + py * v.fy + pz * v.fz;
+  if (dep < -rr) return -1;
+  const sx = px * v.rx + py * v.ry + pz * v.rz;
+  if ((sx < 0 ? -sx : sx) - dep * v.tH > rr * v.kH) return -1;
+  const sy = px * v.ux + py * v.uy + pz * v.uz;
+  if ((sy < 0 ? -sy : sy) - dep * v.tV > rr * v.kV) return -1;
+  return r * v.focal / (dep > 1 ? dep : 1);
+}
 
 function cellKey(cx, cy) {
   return (cx + 1048576) * 2097152 + (cy + 1048576);
@@ -164,7 +190,13 @@ export class RockLayer {
     this.perspective = !!o.perspective;
     this.zOf = o.zOf || ((rock) => -rock.z);
     this.sunT = o.sunT || (() => 1);
+    // Słońce skały z wysokością (pole 3D — asteroidBelt.js: skała nad / pod gęstą warstwą łapie więcej słońca); bez —
+    // dawne `sunT(x, y)`.
+    this.sunTz = o.sunTz || null;
     this.minPx = o.minPx ?? 0.6;
+    this.minPx3D = o.minPx3D ?? 0;
+    // Pole 3D: pasmo tła poza warstwą lotu (środek, głębia — beltVolume.js) — okno `f.v3.tlo`, inaczej `f.v3.lot`.
+    this.v3Tlo = !!o.v3Tlo;
     this.maxLod = Math.min(ROCK_LODS.length - 1, o.maxLod ?? ROCK_LODS.length - 1);
     this.fadeZoom = o.fadeZoom || null;
     this.marginFrac = o.marginFrac ?? 0.3;
@@ -193,7 +225,8 @@ export class RockLayer {
     // to zwykła instancja skały (ten sam materiał i siatki), ale krąży — osobne koszyki LOD
     // przepisywane co klatkę z orbity (moonStateAt, czas pasa = zegar shadera skał). Obrót
     // synchroniczny: oś = normalna orbity, tempo = tempo orbity, faza = faza orbity.
-    this._moonRocks = new Set();
+    // skała z księżycem → z jej środka (liczone RAZ przy wczytaniu — w polu 3D `zOf` to hasz i szum, a księżyce idą co klatkę)
+    this._moonRocks = new Map();
     this._moonState = { x: 0, y: 0, ox: 0, oy: 0, oz: 0, theta: 0 };
     this.moonBuckets = new LodBuckets({
       bank: this.bank, material: this.material, renderOrder: o.renderOrder ?? 0, renderOrderOld: o.renderOrderOld,
@@ -261,9 +294,32 @@ export class RockLayer {
   setOrigin(x, y) {
     this.origin.x = x;
     this.origin.y = y;
-    for (const o of this.octaves) {
-      for (let s = 0; s < o.count; s++) this._writeSlot(o, s, o.slotRock[s]);
+    // Dawna droga (dywan, dema): pełne przepisanie slotów — przeskok początku odświeża też z i słońce (skały wczytane przed
+    // cieniem pól dostają nową transmitancję), jak w `main`.
+    if (!poleObjetosci()) {
+      for (const o of this.octaves) {
+        for (let s = 0; s < o.count; s++) this._writeSlot(o, s, o.slotRock[s]);
+      }
+      this._version++;
+      return;
     }
+    // Pole 3D: tylko x / y względem początku — z i słońce skały liczone raz przy wczytaniu (_writeSlot), przeskok początku
+    // co ~20 tys. j. lotu nie przelicza ich dla wszystkich wczytanych skał (~125 ns na skałę).
+    for (const o of this.octaves) {
+      const d = o.data;
+      for (let s = 0; s < o.count; s++) {
+        const rock = o.slotRock[s];
+        const b = s * FLOATS;
+        d[b] = rock.x - this.origin.x;
+        d[b + 1] = -(rock.y - this.origin.y);
+      }
+    }
+    this._version++;
+  }
+
+  /** Zmiana trybu pola (beltVolume.js): wszystkie komórki od nowa (inne z i wyłączenia — pole czyści cache). */
+  reloadAll() {
+    for (const o of this.octaves) if (o.cells.size || o.count) this._unloadAll(o);
     this._version++;
   }
 
@@ -275,8 +331,14 @@ export class RockLayer {
     if (!this.enabled) return;
     const zoom = Math.max(1e-5, f.cam.zoom || 1);
     const camZ = f.focalPx / zoom;
-    let minPx = this.minPx;
-    if (this.fadeZoom) {
+    // pole 3D: własny próg pikseli warstwy (drobnica tła gęsta — bez progu wyższego niż z góry wczytywanie komórek gruzu
+    // w zasięgu ~d · ogniskowa / próg rośnie z kwadratem)
+    // Próg pola 3D skalowany wysokością bufora (`f.v3.pxSkala` = wys. / 900): ten sam próg KĄTOWY w każdej rozdzielczości —
+    // przy 5120 × 1440 próg w pikselach bufora sięgał 1,6× dalej (gruz: ~2,6× więcej komórek, kolejka 8–10 tys. w przelocie).
+    const min3D = f.v3 ? this.minPx3D * (f.v3.pxSkala || 1) : 0;
+    let minPx = min3D > this.minPx ? min3D : this.minPx;
+    // wygaszanie pasm tła przy oddaleniu widoku z góry — w polu 3D (f.v3) nie: skała gaśnie progiem pikseli z głębi
+    if (this.fadeZoom && !f.v3) {
       const [full, gone] = this.fadeZoom;
       const t = Math.min(1, Math.max(0, (full - zoom) / Math.max(1e-6, full - gone)));
       minPx += t * t * (3 - 2 * t) * 60;
@@ -290,18 +352,38 @@ export class RockLayer {
     minPx = loadPx;
     this.effectiveMinPx = drawPx;
     const L = this.material.L;
-    L.pxScale.value = this.perspective ? f.focalPx : zoom;
-    L.camZ.value = this.perspective ? camZ : 0;
+    // Pole 3D (f.v3): oko lokalnie względem początku warstwy (scena: X = x gry, Y = −y gry) — odsiew i LOD bryłą widoku.
+    const v3 = f.v3 || null;
+    if (v3) {
+      v3.ex = v3.eyeX - this.origin.x;
+      v3.ey = v3.eyeY + this.origin.y;
+    }
+    L.pxScale.value = this.perspective || v3 ? f.focalPx : zoom;
+    L.camZ.value = this.perspective && !v3 ? camZ : 0;
     L.minPx.value = drawPx;
+    if (L.view3D) L.view3D.value = v3 ? 1 : 0;
+    if (L.hazeNear && v3) {
+      L.hazeNear.value = v3.hazeNear;
+      // oko i oś kamery GRY (lokalnie) — rozmiar skały na ekranie także w passach map cienia (inna kamera rysunku)
+      L.eye3D.value.set(v3.ex, v3.ey, v3.ez);
+      L.fwd3D.value.set(v3.fx, v3.fy, v3.fz);
+    }
 
     const band = this.band;
-    const spreadFar = this.perspective ? (camZ + band.zFar) / camZ : 1;
+    const spreadFar = this.perspective && !v3 ? (camZ + band.zFar) / camZ : 1;
     const halfW = (f.viewW * 0.5 / zoom) * spreadFar;
     const halfH = (f.viewH * 0.5 / zoom) * spreadFar;
     const marginW = halfW * this.marginFrac;
     const marginH = halfH * this.marginFrac;
+    // Prostokąt warstwy (świat gry): kadr z marginesem; pole 3D — okno warstwy lotu albo tła z asteroidBelt.js (+8%).
+    const box = v3 ? (this.v3Tlo ? v3.tlo : v3.lot) : null;
+    const bmx = box ? (box.x1 - box.x0) * 0.08 : 0, bmy = box ? (box.y1 - box.y0) * 0.08 : 0;
+    const bx0 = box ? box.x0 - bmx : f.cam.x - halfW - marginW;
+    const by0 = box ? box.y0 - bmy : f.cam.y - halfH - marginH;
+    const bx1 = box ? box.x1 + bmx : f.cam.x + halfW + marginW;
+    const by1 = box ? box.y1 + bmy : f.cam.y + halfH + marginH;
     if ((this.field.holeVersion || 0) !== this._holeVersion) {
-      this._reloadHoles(f.cam.x - halfW - marginW, f.cam.y - halfH - marginH, f.cam.x + halfW + marginW, f.cam.y + halfH + marginH);
+      this._reloadHoles(bx0, by0, bx1, by1);
     }
     const pxPerUnitNear = this.perspective ? f.focalPx / (camZ + band.zNear) : zoom;
     const budgetEnd = performance.now() + (f.budgetMs ?? 3);
@@ -309,10 +391,25 @@ export class RockLayer {
     let loaded = 0;
     let instances = 0;
     let cells = 0;
-    const touches = this.field.rectTouchesBelt(f.cam.x - halfW - marginW, f.cam.y - halfH - marginH, f.cam.x + halfW + marginW, f.cam.y + halfH + marginH);
+    const touches = this.field.rectTouchesBelt(bx0, by0, bx1, by1);
     for (const o of this.octaves) {
-      const rPxMax = o.oct.d1 * 0.5 * pxPerUnitNear;
-      const wanted = touches && rPxMax >= minPx;
+      const pad = o.oct.d1 * 0.5;
+      let wx0 = bx0 - pad, wx1 = bx1 + pad;
+      let wy0 = by0 - pad, wy1 = by1 + pad;
+      let wanted;
+      if (v3) {
+        // Pole 3D: oktawa sięga tylko tam, gdzie jej największa skała ma ≥ minPx — kwadrat wokół rzutu oka na płaszczyznę
+        // (odległość w poziomie ≤ odległości od oka), przecięty z oknem pola; oko dalej od warstwy niż ten zasięg — nic.
+        const dLoad = o.oct.d1 * 0.5 * f.focalPx / minPx;
+        if (v3.gx - dLoad > wx0) wx0 = v3.gx - dLoad;
+        if (v3.gx + dLoad < wx1) wx1 = v3.gx + dLoad;
+        if (v3.gy - dLoad > wy0) wy0 = v3.gy - dLoad;
+        if (v3.gy + dLoad < wy1) wy1 = v3.gy + dLoad;
+        wanted = touches && wx0 < wx1 && wy0 < wy1 && v3.slabDist < dLoad;
+      } else {
+        const rPxMax = o.oct.d1 * 0.5 * pxPerUnitNear;
+        wanted = touches && rPxMax >= minPx;
+      }
       if (!wanted) {
         if (o.cells.size) this._unloadAll(o);
         o.active = false;
@@ -320,11 +417,10 @@ export class RockLayer {
       }
       o.active = true;
       const cs = o.oct.cell;
-      const pad = o.oct.d1 * 0.5;
-      const cx0 = Math.floor((f.cam.x - halfW - marginW - pad) / cs);
-      const cx1 = Math.floor((f.cam.x + halfW + marginW + pad) / cs);
-      const cy0 = Math.floor((f.cam.y - halfH - marginH - pad) / cs);
-      const cy1 = Math.floor((f.cam.y + halfH + marginH + pad) / cs);
+      const cx0 = Math.floor(wx0 / cs);
+      const cx1 = Math.floor(wx1 / cs);
+      const cy0 = Math.floor(wy0 / cs);
+      const cy1 = Math.floor(wy1 / cs);
       const r = o.range;
       const rangeChanged = !r || r[0] !== cx0 || r[1] !== cx1 || r[2] !== cy0 || r[3] !== cy1;
       if (rangeChanged || o.pending > 0) {
@@ -338,8 +434,9 @@ export class RockLayer {
         for (let cy = cy0; cy <= cy1; cy++) {
           for (let cx = cx0; cx <= cx1; cx++) {
             if (!o.cells.has(cellKey(cx, cy))) {
-              const dx = (cx + 0.5) * cs - f.cam.x;
-              const dy = (cy + 0.5) * cs - f.cam.y;
+              // kolejka: najbliższe środka kadru (pole 3D — rzutu oka) najpierw
+              const dx = (cx + 0.5) * cs - (v3 ? v3.gx : f.cam.x);
+              const dy = (cy + 0.5) * cs - (v3 ? v3.gy : f.cam.y);
               missing.push(cx, cy, dx * dx + dy * dy);
             }
           }
@@ -375,6 +472,12 @@ export class RockLayer {
     // pochylona kamera (`?izo=`): przesunięcie skały pasma gry o −z · (tiltKx, tiltKy) — sylwetka w miejscu z rozgrywki
     const tkx = this.perspective ? 0 : (f.cam.tiltKx || 0);
     const tky = this.perspective ? 0 : (f.cam.tiltKy || 0);
+    const v3 = f.v3 || null;
+    if (v3) {
+      this._compact3D(f, v3, minPx);
+      return;
+    }
+    if (B.v3) { B.v3 = false; B.version = -1; }   // wyjście z pola 3D — przebudowa dawną drogą
     if (B.version === this._version
       && Math.abs(f.cam.x - B.x) < viewWorldW * REBUILD_MOVE
       && Math.abs(f.cam.y - B.y) < viewWorldW * REBUILD_MOVE
@@ -431,6 +534,61 @@ export class RockLayer {
     for (let i = 0; i < lods.length; i++) lodStats[i] = lods[i].count;
   }
 
+  // Pole 3D (f.v3): koszyki ze skał w bryle widoku kamery perspektywy (rockPx3D), LOD z głębi wzdłuż osi kamery.
+  // Przebudowa przy zmianie danych, progu, ruchu oka > V3_REBUILD_MOVE · odległość od celu albo obrocie osi.
+  _compact3D(f, v3, minPx) {
+    const B = this._built;
+    const ex = v3.ex, ey = v3.ey, ez = v3.ez;
+    const mv = V3_REBUILD_MOVE * v3.dist;
+    if (B.v3 && B.version === this._version && minPx === B.minPx
+      && Math.abs(ex - B.ex) < mv && Math.abs(ey - B.ey) < mv && Math.abs(ez - B.ez) < mv
+      && v3.fx * B.fx + v3.fy * B.fy + v3.fz * B.fz > V3_REBUILD_DOT) return;
+    B.v3 = true; B.version = this._version; B.minPx = minPx;
+    B.ex = ex; B.ey = ey; B.ez = ez; B.fx = v3.fx; B.fy = v3.fy; B.fz = v3.fz;
+    // po wyjściu z trybu dawna droga przebuduje (inny klucz)
+    B.x = NaN; B.zoom = NaN;
+    const buckets = this.buckets;
+    buckets.begin();
+    const M = this.minerals;
+    M?.begin();
+    const maxLod = this.maxLod;
+    const lods = buckets.lods;
+    const hidden = this.hidden.size ? this.hidden : null;
+    for (const o of this.octaves) {
+      if (!o.active || !o.count) continue;
+      const d = o.data;
+      for (let s = 0; s < o.count; s++) {
+        if (hidden && hidden.has(o.slotRock[s].id)) continue;
+        const b = s * FLOATS;
+        const rPx = rockPx3D(v3, d[b], d[b + 1], d[b + 2], d[b + 3]);
+        if (rPx < minPx) continue;
+        const lod = pickRockLod(rPx, maxLod);
+        const dst = buckets.slot(lod);
+        if (dst < 0) continue;
+        const out = lods[lod].data;
+        for (let i = 0; i < FLOATS; i++) out[dst + i] = d[b + i];
+      }
+    }
+    // Minerały od skał NAJWIĘKSZYCH na ekranie (koszyki LOD od góry): pula (12 288) w polu 3D się zapełnia — o tym, które
+    // skały zostają bez kryształów, decyduje rozmiar na ekranie, nie kolejność slotów (bez migania przy wczytywaniu).
+    if (M) {
+      for (let lod = lods.length - 1; lod >= 0; lod--) {
+        const L = lods[lod];
+        const out = L.data;
+        for (let j = 0; j < L.count; j++) {
+          const dst = j * FLOATS;
+          M.appendRock(out, dst, rockPx3D(v3, out[dst], out[dst + 1], out[dst + 2], out[dst + 3]));
+        }
+      }
+      M.commit();
+    }
+    const res = buckets.commit();
+    this.stats.drawn = res.drawn;
+    this.stats.tris = res.tris;
+    const lodStats = this.stats.lods;
+    for (let i = 0; i < lods.length; i++) lodStats[i] = lods[i].count;
+  }
+
   // Księżyce w kadrze co klatkę (krążą): pozycja z orbity w czasie pasa, z = głębokość środka skały
   // + składowa orbity (pasmo gry — orbita pozioma: księżyc mniejszy, nie wystaje nad z = 0).
   _updateMoons(f, zoom, camZ, minPx) {
@@ -451,27 +609,39 @@ export class RockLayer {
     const persp = this.perspective;
     const focal = f.focalPx;
     const lods = B.lods;
-    for (const rock of this._moonRocks) {
+    for (const [rock, zRock] of this._moonRocks) {
       const m = rock.moon;
       // Księżyc znika po SWOIM id: przejęcie pary to dwie operacje (gra: partner klatkę później) —
       // do przejęcia księżyc krąży dalej; kto chowa skały pola, chowa też ich księżyce.
       if (hidden && hidden.has(m.id)) continue;
+      if (f.v3) {
+        // pole 3D: odsiew po gospodarzu przed orbitą — cały układ (orbita + księżyc) poza bryłą albo księżyc < progu
+        const R = m.dist + m.r;
+        const pxR = rockPx3D(f.v3, rock.x - this.origin.x, -(rock.y - this.origin.y), zRock, R);
+        if (pxR < 0 || pxR * (m.r / R) < minPx) continue;
+      }
       moonStateAt(rock, t, st);
       const x = st.x - this.origin.x;
       const y = -(st.y - this.origin.y);
-      const z = this.zOf(rock) + st.oz;
-      let pxPerUnit = zoom;
-      let halfW = baseHalfW;
-      let halfH = baseHalfH;
-      if (persp) {
-        const k = (camZ - z) / camZ;
-        pxPerUnit = focal / (camZ - z);
-        halfW *= k;
-        halfH *= k;
+      const z = zRock + st.oz;
+      let rPx;
+      if (f.v3) {
+        // pole 3D: bryła widoku kamery (jak skały — _compact3D)
+        rPx = rockPx3D(f.v3, x, y, z, m.r);
+      } else {
+        let pxPerUnit = zoom;
+        let halfW = baseHalfW;
+        let halfH = baseHalfH;
+        if (persp) {
+          const k = (camZ - z) / camZ;
+          pxPerUnit = focal / (camZ - z);
+          halfW *= k;
+          halfH *= k;
+        }
+        const rr = m.r * 1.5;
+        if (Math.abs(x - cx) > halfW + rr || Math.abs(y - cy) > halfH + rr) continue;
+        rPx = m.r * pxPerUnit;
       }
-      const rr = m.r * 1.5;
-      if (Math.abs(x - cx) > halfW + rr || Math.abs(y - cy) > halfH + rr) continue;
-      const rPx = m.r * pxPerUnit;
       if (rPx < minPx) continue;
       const lod = pickRockLod(rPx, this.maxLod);
       const b = B.slot(lod);
@@ -483,7 +653,7 @@ export class RockLayer {
       d[b + 4] = m.qx; d[b + 5] = m.qy; d[b + 6] = m.qz; d[b + 7] = m.qw;
       d[b + 8] = m.nx; d[b + 9] = m.ny; d[b + 10] = m.nz; d[b + 11] = m.w;
       d[b + 12] = m.shape; d[b + 13] = m.type; d[b + 14] = m.seed; d[b + 15] = m.phase;
-      d[b + 16] = m.sx; d[b + 17] = m.sy; d[b + 18] = m.sz; d[b + 19] = this.sunT(st.x, st.y);
+      d[b + 16] = m.sx; d[b + 17] = m.sy; d[b + 18] = m.sz; d[b + 19] = this.sunTz ? this.sunTz(st.x, st.y, z) : this.sunT(st.x, st.y);
     }
     this.stats.moons = B.commit().drawn;
   }
@@ -498,7 +668,7 @@ export class RockLayer {
     d[b + 4] = rock.qx; d[b + 5] = rock.qy; d[b + 6] = rock.qz; d[b + 7] = rock.qw;
     d[b + 8] = rock.ax; d[b + 9] = rock.ay; d[b + 10] = rock.az; d[b + 11] = rock.spin;
     d[b + 12] = rock.shape; d[b + 13] = rock.type; d[b + 14] = rock.seed; d[b + 15] = rock.phase;
-    d[b + 16] = rock.sx; d[b + 17] = rock.sy; d[b + 18] = rock.sz; d[b + 19] = this.sunT(rock.x, rock.y);
+    d[b + 16] = rock.sx; d[b + 17] = rock.sy; d[b + 18] = rock.sz; d[b + 19] = this.sunTz ? this.sunTz(rock.x, rock.y, d[b + 2]) : this.sunT(rock.x, rock.y);
   }
 
   _loadCell(o, cx, cy) {
@@ -515,7 +685,7 @@ export class RockLayer {
       o.slotPos[s] = cell.slots.length;
       cell.slots.push(s);
       this._writeSlot(o, s, rocks[i]);
-      if (rocks[i].moon) this._moonRocks.add(rocks[i]);
+      if (rocks[i].moon) this._moonRocks.set(rocks[i], this.zOf(rocks[i]));
     }
     this._version++;
   }
@@ -576,7 +746,7 @@ export class RockLayer {
       if (any) o.pending++;
       // Cień pól przeliczony w wyrwie i za nią (beltWorld.setHoles) — instancja niesie transmitancję z chwili
       // wczytania skały.
-      if (light) for (let s = 0; s < o.count; s++) o.data[s * FLOATS + 19] = this.sunT(o.slotRock[s].x, o.slotRock[s].y);
+      if (light) for (let s = 0; s < o.count; s++) o.data[s * FLOATS + 19] = this.sunTz ? this.sunTz(o.slotRock[s].x, o.slotRock[s].y, o.data[s * FLOATS + 2]) : this.sunT(o.slotRock[s].x, o.slotRock[s].y);
     }
     if (light) this._version++;
   }

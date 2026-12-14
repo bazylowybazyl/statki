@@ -81,6 +81,9 @@ export const KLASY_IMPORTOW = Object.freeze({
   'src/game/asteroidRockKinds.js': 'A',
   'src/game/asteroidShapeRadius.js': 'A',
   'src/game/beltPlayZ.js': 'A',
+  // 2026-12-14 pas jako pole 3D nowej gry: wysokość skały pola (czysta funkcja id i miejsca) + tryb grubości (`stanPasa`,
+  // jeden na stronę — z workerem renderu tryb do migawki) — dana świata wspólna dla gry (`beltWorld.playZ`) i obrazu
+  'src/game/beltVolume.js': 'A',
   'src/game/asteroidRotation.js': 'A',
   'src/game/asteroidStorms.js': 'A',
   'src/game/beamBand3D.js': 'A',
