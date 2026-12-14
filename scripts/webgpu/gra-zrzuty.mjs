@@ -1108,7 +1108,9 @@ try {
           wyniki.zoom = { czesc: zCz, cala: zCa, Rpx, rOkretu: [a.r, b.r] };
           console.log(`smugi: promień tarczy ${Rpx.toFixed(1)} px, zoom część ${zCz.toFixed(3)} (okręt ${a.r.toFixed(0)} px), cała ${zCa.toFixed(3)} (${b.r.toFixed(0)} px)`);
           // 1) część tarczy: pokład okrętu na wysokości środka tarczy — nadbudówki wchodzą w górną połowę
-          await zestaw('1-czesc', () => kameraRufa(zCz, 0, 0, (rCz * 0.05 + Rpx * 0.25)));
+          // (mała tarcza — za wieżą nadbudówki; duża — jak w rundzie 1: pokład na wysokości środka tarczy)
+          const malaTarcza = Rpx < 60;
+          await zestaw('1-czesc', () => malaTarcza ? kameraRufa(zCz, -rCz * 0.62, 0, Rpx * 0.3 + rCz * 0.06) : kameraRufa(zCz, 0, 0, rCz * 0.05 + Rpx * 0.25));
           await podglad('1-czesc');
           // 2) cała tarcza
           await zestaw('2-cala', () => kameraRufa(zCa, 0, 0, -b.r * 0.06));
@@ -1149,7 +1151,7 @@ try {
             const yawDziob = Math.atan2(-d[1], -d[0]);
             await zestaw('7-dziob', async () => {
               await json(`${HAK}.ustawGracza('earth', ${d[0] * odl}, ${d[1] * odl}, 0, ${yawDziob})`);
-              await kameraRufa(zCz * 1.6, 0, 0, rCz * 1.6 * 0.3);
+              await kameraRufa(zCz * 1.6, 0, 0, rCz * 1.6 * 0.2);
             });
             await json(`${HAK}.ustawGracza('earth', ${d[0] * odl}, ${d[1] * odl}, 0, ${yaw})`);
             const bl = await zoomDla(1, W * 0.25);
@@ -1164,7 +1166,7 @@ try {
                 const L = 2500;
                 await json(`${HAK}.ustawGracza('-', ${kb.pozycja[0] - d[0] * L}, ${kb.pozycja[1] - d[1] * L}, ${kb.pozycja[2]}, ${yaw})`);
                 await json(`${HAK}.pokazGracza(false)`);
-                for (const [n, pion] of [['10-bellator', 0.5], ['10-bellator-b', 0.15]]) {
+                for (const [n, pion] of [['10-bellator', 0.06], ['10-bellator-b', 0.0]]) {
                   await zestaw(n, () => json(`${HAK}.kamera({ tryb: 'wolna', az: ${azNa(d).toFixed(4)}, kat: 89.5, zoom: ${zCz * 2.5}, przes: [${d[0] * L}, ${d[1] * L}, ${pion * rCz / zCz}] })`));
                 }
                 await json(`${HAK}.pokazGracza(true)`);
@@ -1177,8 +1179,9 @@ try {
               await slonce({ smugi: p });
               const pliki = [], zas = [];
               for (let i = 0; i < 8; i++) {
-                const pion = (rCz * 0.05 + Rpx * 0.25) + (i - 3.5) * Rpx * 0.45;
-                await kameraRufa(zCz, 0, 0, pion); await czekaj(i === 0 ? 500 : 250);
+                // tarcza za nadbudówką (wieża ~0,62 r od środka okrętu), okręt zjeżdża w dół — tarcza wyłania się zza wieży
+                const pion = Rpx * 0.3 + rCz * (-0.04 + i * 0.035);
+                await kameraRufa(zCz, -rCz * 0.62, 0, pion); await czekaj(i === 0 ? 500 : 250);
                 const n = `${pref}-przesuw-${p}-${i}`; await zrzut(n); pliki.push(n);
                 zas.push((await stanSmug())?.zas ?? null);
               }

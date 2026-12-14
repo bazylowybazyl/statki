@@ -245,7 +245,7 @@ export function zastosujBlaskSlonca(B, sceneColor, uvTex, uAspect) {
         const obecnosc = smoothstep(0.01, 0.08, zas).mul(float(1.0).add(B.smugi.uKsztalt.z.mul(zas).mul(float(1.0).sub(zas)).mul(4.0)));
         const re0 = sm.z;
         const L = max(B.smugi.uKsztalt.x, 1e-3);
-        const snop = sm.w.mul(2.0).mul(exp(re0.negate().div(L))).mul(float(0.5).div(re0.div(L).mul(6.0).add(1.0)).add(0.5))
+        const snop = sm.w.mul(3.0).mul(exp(re0.negate().div(L))).mul(float(0.5).div(re0.div(L).mul(6.0).add(1.0)).add(0.5))
           .add(sm.x.mul(0.25).mul(exp(re0.negate().div(L.mul(0.15)))));
         sceneColor.rgb.addAssign(max(sc.mul(B.smugi.uSila.x.mul(snop).mul(obecnosc)), vec3(0.0)));
         If(smU.podglad.x.greaterThanEqual(0.0), () => { sceneColor.rgb.assign(smU.podglad); });
