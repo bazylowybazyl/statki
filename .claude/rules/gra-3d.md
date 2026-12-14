@@ -115,9 +115,11 @@ paths:
   domyslna, tryb: 'naZywo', przyZmianie: zastosuj }))`. Przełącznik potrzebny PRZED startem modułów (budowa świata) —
   definicja przy swoim kodzie (np. `PRZELACZNIK_SKALI_UKLADU` w `mapaUkladu.js`), rejestracja w `start.js` (małą zmianą).
   Panel jest ostatni w `MODULY_GRY` — widzi przełączniki zarejestrowane przez moduły przed nim.
-- PRZEŁĄCZNIKI DZIŚ: „Skala układu” ×1 / ×5 / ×10 (`orbity`, `przeladuj`; reguła `naped-gry`, § podgląd skali);
-  „Pas asteroid” dywan (dawny) / cienki / gruby (`pasGrubosc`, `naZywo`, domyślnie cienki; `PRZELACZNIK_GRUBOSCI_PASA`
-  w `src/game/beltVolume.js`, rejestracja w `start.js` → `startSwiata({ trybPasa })`; reguła `pas-asteroid`, „Nowa gra: pole 3D”). Parametry
+- PRZEŁĄCZNIKI DZIŚ: „Skala układu” ×1 / ×5 / ×10 (`orbity`, `przeladuj`; reguła `naped-gry`, § podgląd skali); „Słońce”
+  dawne / nowe i „Blask Słońca” słaby / średni / mocny (`slonce`, `slonceBlask`, `naZywo` — moduł `src/gra/slonce/`, reguła
+  `planety`, § „Nowa gra: Słońce i blask”); „Pas asteroid” dywan (dawny) / cienki / gruby (`pasGrubosc`, `naZywo`, domyślnie
+  cienki; `PRZELACZNIK_GRUBOSCI_PASA` w `src/game/beltVolume.js`, rejestracja w `start.js` → `startSwiata({ trybPasa })`;
+  reguła `pas-asteroid`, „Nowa gra: pole 3D”). Parametry
   adresu nowej gry, które zostają NARZĘDZIOWE (decyzje już zapadły albo to pomiar): `ziarno` (świat powtarzalny dla zrzutów),
   `nieboRuch=1` (A/B pomiaru nieba — decyzja: niebo nieruchome), `ton=agx` (A/B krzywej tonów — domyślnie ACES, reguła
   `core3d`), `planety=stare`, `ksiezyce=orbita`, `k7=stara`, `bronieGlb`, `statkiGlebia`, `gpuSubmit=0`, `izo`, `dev`
@@ -206,6 +208,8 @@ paths:
   - `core3d.js`: gra rysuje ścieżką `free3d` (perspektywa, wspólna głębia passów świata: tło czyści, dalej bez
     czyszczenia — kula zasłania okręt za nią, okręt przed nią zasłania ją); near / far podaje kamera gry. Gałąź ortho
     z flagą (wspólna głębia po tle, `zakresKameryJedenSwiat`) — nieużywana przez grę.
+  - SŁOŃCE NOWE (2026-12-14, wzorzec Worldsmith): tarcza z granulacją, korona i blask w poście z sondą zasłonięcia —
+    reguła `planety`, § „Nowa gra: Słońce i blask”; wariant dawne / nowe i siła blasku — przełączniki (`src/gra/slonce/`).
   - niebo NIERUCHOME, w nieskończoności (uwaga użytkownika 2026-12-14: „Ruszający się skybox — to pozostałość po 2D /
     izometrycznej wersji.”): stała macierz świat → niebo, obraz tylko z orientacji kamery; GameStars i zasłona pasa
     wyłączone — reguła `niebo`, § „Nowa gra: niebo nieruchome” (scena `niebo` narzędzia zrzutów).
