@@ -366,9 +366,9 @@ test('backdrop keeps the long shaft; ring-anchored bodies get eclipses', () => {
   assert.match(planetSource, /uSunShadowRecv: \{ value: this\.isRingAnchored \? 1\.0 : 0\.0 \}/);
   // Planeta przy ringu: zaćmienie gasi dzień (światło słońca, mgiełkę i łunę zachodu — w cieniu zapalają
   // się miasta), chmury, poświatę; poświata limbu — do połowy.
-  assert.match(planetTsl, /const sunVisP = mix\(1\.0, sunVisibility\(\), U\.uSunShadowRecv\)\.toVar\(\);[\s\S]*?\.mul\(sunT\)\.mul\(sunVisP\);/);
+  assert.match(planetTsl, /const sunVisP = mix\(1\.0, sunVisibility\(POWIERZCHNIA_CIALA\), U\.uSunShadowRecv\)\.toVar\(\);[\s\S]*?\.mul\(sunT\)\.mul\(sunVisP\);/);
   assert.match(planetTsl, /const cityOn = float\(1\.0\)\.sub\(smoothstep\([^)]*\)\.mul\(sunVisP\)\);/);
-  assert.match(planetTsl, /const sunVisC = mix\(1\.0, sunVisibility\(\), U\.uSunShadowRecv\)\.toVar\(\);\s*const lit = smoothstep\([^)]*\)\.mul\(sunVisC\)/);
-  assert.match(planetTsl, /glow\.mulAssign\(mix\(1\.0, sunVisibility\(\), U\.uSunShadowRecv\.mul\(0\.5\)\)\);/);
+  assert.match(planetTsl, /const sunVisC = mix\(1\.0, sunVisibility\(POWIERZCHNIA_CIALA\), U\.uSunShadowRecv\)\.toVar\(\);\s*const lit = smoothstep\([^)]*\)\.mul\(sunVisC\)/);
+  assert.match(planetTsl, /glow\.mulAssign\(mix\(1\.0, sunVisibility\(POWIETRZE_CIALA\), U\.uSunShadowRecv\.mul\(0\.5\)\)\);/);
   assert.match(planetSource, /if \(this\.isRingAnchored\) applySunShadowToBuiltinMaterial\(material, 'direct'\);/);
 });
