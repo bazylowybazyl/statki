@@ -30,14 +30,14 @@ const LUM = vec3(0.2126, 0.7152, 0.0722);
 /** Rozmiar maski biegunowej: kąty × promienie (stały — nie zależy od bufora sceny). */
 export const SMUGI_MASKA = Object.freeze({ katy: 1024, promienie: 64 });
 /** Odcinek promienia tarczy, z którego piksel bierze widoczność: w tarczy (część promienia) i poza nią (pierścień). */
-export const SMUGI_ODCINEK = Object.freeze({ wTarczy: 0.12, pozaTarcza: 0.4, przejscieOd: 1.0, przejscieDo: 1.6 });
+export const SMUGI_ODCINEK = Object.freeze({ wTarczy: 0.2, pozaTarcza: 0.4, przejscieOd: 1.0, przejscieDo: 1.6 });
 /** Rozmycie po kącie: kanał środkowy i szeroki — krok [°] i liczba próbek z każdej strony. */
 export const SMUGI_ROZMYCIE = Object.freeze({ srodkowy: [0.6, 2], szeroki: [1.0, 7] });
 /**
  * Próg widoczności tarczy (jasność sceny / oczekiwana). Górny próg: rzecz kilka razy JAŚNIEJSZA od tarczy (okna i lampy
  * kadłuba, dysze, wybuchy) to nie tarcza, tylko coś przed nią — duża tarcza ma jasność ~1,1 HDR.
  */
-export const SMUGI_PROG = Object.freeze({ od: 0.12, do: 0.4, goraOd: 1.7, goraDo: 2.6 });
+export const SMUGI_PROG = Object.freeze({ od: 0.12, do: 0.4, goraOd: 1.6, goraDo: 2.3 });
 const widocznoscTarczy = (st) => smoothstep(SMUGI_PROG.od, SMUGI_PROG.do, st).mul(float(1.0).sub(smoothstep(SMUGI_PROG.goraOd, SMUGI_PROG.goraDo, st)));
 const DWA_PI = Math.PI * 2;
 
@@ -221,7 +221,9 @@ export function smugiWUber(B, p) {
     // miękkość rośnie z odległością od brzegu tarczy (ostry → po kącie ~±1,2° → szeroko ~±7°)
     const re = max(D.sub(R), 0.0).toVar();
     const szeroki = Nv.z.add(Nv.w).mul(0.5);
-    const N = mix(mix(Nv.x, Nv.y, smoothstep(0.0, 0.15, re)), szeroki, smoothstep(0.15, 0.9, re));
+    // w tarczy i tuż przy niej kanał rozmyty po kącie (±1,2°): oświetlony pokład przy dużej tarczy (~1,1 HDR) bywa jasny
+    // jak tarcza — ostry kanał rozciągał takie plamki w promieniste pasma na kadłubie
+    const N = mix(Nv.y, szeroki, smoothstep(0.15, 0.9, re));
     // PROMIENIE: szczelina — widoczna, a zasłonięta Z OBU STRON (luki między nadbudówkami, między wieżami); krawędź
     // odsłoniętej części tarczy (zasłonięta z jednej strony) snopu nie daje
     const Nd = mix(Nv.x, Nv.y, smoothstep(0.0, 0.3, re));
