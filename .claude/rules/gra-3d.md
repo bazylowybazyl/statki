@@ -23,8 +23,9 @@ paths:
   Iron Skull), Słońce, planety, pas asteroid, niebo. Lot jak demo szkieletu (W / S ciąg, A / D obrót, Q / E boki, Shift
   dopalacz), pion R w górę / F w dół, kółko — zoom, stuknięcie Alt (przy puszczeniu, bez innego klawisza w trakcie) — kamera
   zablokowana ↔ wolna (w wolnej PPM obrót, ŚPM / Shift + PPM przesuw), LPM —
-  strzał promieniem z kamery w kursor (1 / 2 / 3 — lekka seria / ciężka / rakieta, jak demo), K — kukły działające ↔
-  wraki, T — taran pokazowy w pierwszą kukłę, Backspace — okręty od nowa, P — pauza, H — HUD. HUD w DOM (prędkość, kurs,
+  strzał promieniem z kamery w kursor (1 / 2 / 3 — lekka seria / ciężka / rakieta, jak demo), P — pauza, H — HUD;
+  klawisze deweloperskie: F4 — taran pokazowy w pierwszą kukłę, F8 — kukły działające ↔ wraki, F9 — okręty od nowa
+  (krok 3: F6 / F7 / F10; F5 zostaje przeładowaniem strony — `KODY_BEZ_DOMYSLNEJ` w `akcje.js`). HUD w DOM (prędkość, kurs,
   wysokość nad płaszczyzną, pion, kl/s, ściąga). Poza krokiem 1: warp, wieże i pociski, AI, kokpit, menu, zapis, worker
   renderu, kolizje z planetami i płytą ringu, dźwięk.
 - Powłoka cienka: `gra.html` (kanwa, kurtyna, HUD) → `src/gra/start.js` (kolejność startu, pętla, wejście DOM, hak
