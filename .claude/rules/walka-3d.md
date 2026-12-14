@@ -85,7 +85,13 @@ paths:
 - JEDNO ŹRÓDŁO zasięgu po mnożniku: `lotBroni(B, nastawy)` → `{ zasieg, predkosc, zycie, czasLotu, k }` (pamięć obiektów,
   w kroku przez `Walka.lot(B)` — bez alokacji). Czyta je: życie i prędkość pocisku, wyprzedzenie celowania, linia wiązki,
   rakiety (`czasLotu` lotu `rakietyLot.js` = zasięg × `ZAPAS_RAKIET` / v + 1,3 s; prędkość rakiet z karty w obu trybach),
-  grupy broni strony (`__gra.walka.grupy()`: `zasieg`, `predkosc`, `czasLotu` — kokpit kroku 4). AI (krok 5: dystans
+  grupy broni strony (`__gra.walka.grupy()`, kontrakt niżej — kokpit kroku 4).
+- KONTRAKT `__gra.walka.grupy()` (styk z interfejsem kroku 4): wpis na grupę `{ grupa, nazwa, bron, wieze, zywe, gotowe,
+  przeladowanieS, wRece, zasieg, predkosc, czasLotu }`. `zasieg` [j. świata] — PO mnożniku nastaw, tym wieże grupy naprawdę
+  strzelają: najmniejszy zasięg broni ŻYWYCH wież grupy („w zasięgu” = cała salwa doleci; bez żywych — najmniejszy ze
+  wszystkich), rakiety — zasięg po mnożniku rakiet (karta × k; lot sięga × `ZAPAS_RAKIET` dalej); zmienia się na żywo
+  z przełącznikiem (`zasiegGrupy`, `src/gra/walka/stanWalki.js`, test `walkaStrona`). Interfejs: cel albo punkt
+  celowania dalej niż `zasieg` grupy w ręku → „POZA ZASIĘGIEM” przy celowniku. `predkosc`, `czasLotu` — broń grupy. AI (krok 5: dystans
   ognia NPC, wybór celu w zasięgu) bierze `lotBroni(bronOkretu(id), sc.walka.nastawy).zasieg` — NPC strzelają z tego
   samego zasięgu co gracz; nie czyta `baseRange` z karty.
 - Pociski i rakiety w locie zostają z prędkością, życiem i parametrami lotu ze strzału (przełączenie w biegu nic nie gubi).

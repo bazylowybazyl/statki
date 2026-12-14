@@ -14,7 +14,7 @@
 // dodawanie i usuwanie okrętów, spust i cel ręcznie.
 // ============================================================
 import { ObrazWalki } from './efekty.js';
-import { utworzStanWalki, wyslijOgien as ogienS, celuj as celujS, poResecie } from './stanWalki.js';
+import { utworzStanWalki, wyslijOgien as ogienS, celuj as celujS, poResecie, zasiegGrupy } from './stanWalki.js';
 import { promienEkranu } from '../kamera.js';
 import { scenaNaFizyke, fizykaNaScene } from '../uklad.js';
 import { celKursora } from '../../okrety-szkielet/walka/celowanie.js';
@@ -93,7 +93,7 @@ function stanGrup(ctx) {
     }
     const lot = lotDoOdczytu(bron, S.nastawy);
     out.push({ grupa, nazwa: NAZWY_GRUP[grupa], bron, wieze: n, zywe, gotowe, przeladowanieS: +przel.toFixed(2), wRece: grupa === S.grupa && S.tryb === 'wieze',
-      zasieg: lot?.zasieg ?? 0, predkosc: lot?.predkosc ?? 0, czasLotu: lot?.czasLotu ?? 0 });
+      zasieg: zasiegGrupy(wieze, W ? W.zyje : null, grupa, S.nastawy), predkosc: lot?.predkosc ?? 0, czasLotu: lot?.czasLotu ?? 0 });
   }
   return out;
 }
@@ -173,7 +173,11 @@ export const modulWalki = {
        * okręt pod kursorem (id) albo null.
        */
       punktCelowania: () => ({ scena: [...S.punkt.scena], fizyka: [...S.punkt.fizyka], okret: S.punkt.okret }),
-      /** Grupy broni gracza: wieże, żywe, gotowe do strzału, przeładowanie [s], w ręku, zasięg [j.] i prędkość [j./s] PO mnożniku, czas lotu [s]. */
+      /**
+       * Grupy broni gracza: wieże, żywe, gotowe do strzału, przeładowanie [s], w ręku; `zasieg` [j. świata] PO mnożniku
+       * nastaw (najmniejszy zasięg broni żywych wież grupy — „cała salwa doleci”; rakiety — po mnożniku rakiet; zmienia się
+       * na żywo z przełącznikiem), prędkość [j./s] i czas lotu [s] broni grupy.
+       */
       grupy: () => stanGrup(ctx),
       /** Okręty świata (lustro). */
       okrety: () => ctx.fiz.okrety.map((ok) => {
