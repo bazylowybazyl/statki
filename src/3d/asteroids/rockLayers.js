@@ -25,8 +25,11 @@ const REBUILD_MOVE = 0.05;
 // POLE 3D (nowa gra — `f.v3` z asteroidBelt.js, tryb pola src/game/beltVolume.js): odsiew bryłą widoku kamery perspektywy,
 // rozmiar skały na ekranie z głębi wzdłuż osi kamery (ten sam wzór co shader — rockMaterial.js `L.view3D`). Przebudowa
 // koszyków, gdy oko przesunie się o V3_REBUILD_MOVE odległości od celu albo oś obróci o więcej niż V3_REBUILD_DOT.
-const V3_REBUILD_MOVE = 0.03;
-const V3_REBUILD_DOT = 0.99995;
+// Zapas bryły (V3_CULL_MARGIN: tg półkątów × 1,2 — ~4° przy fov 50°) większy niż próg obrotu (2°): przebudowa nie co klatkę
+// przy obrocie wolnej kamery, a skała przy brzegu kadru nie wyskakuje (zrzut obrotu — scena pas3d).
+const V3_REBUILD_MOVE = 0.07;
+const V3_REBUILD_DOT = Math.cos(2 * Math.PI / 180);
+export const V3_CULL_MARGIN = 1.2;
 
 /**
  * Rozmiar skały na ekranie [px promienia] w bryle widoku kamery 3D albo −1 poza nią (pole 3D). Czysta funkcja.
@@ -191,6 +194,8 @@ export class RockLayer {
     this.sunTz = o.sunTz || null;
     this.minPx = o.minPx ?? 0.6;
     this.minPx3D = o.minPx3D ?? 0;
+    // Pole 3D: pasmo tła poza warstwą lotu (środek, głębia — beltVolume.js) — okno `f.v3.tlo`, inaczej `f.v3.lot`.
+    this.v3Tlo = !!o.v3Tlo;
     this.maxLod = Math.min(ROCK_LODS.length - 1, o.maxLod ?? ROCK_LODS.length - 1);
     this.fadeZoom = o.fadeZoom || null;
     this.marginFrac = o.marginFrac ?? 0.3;
@@ -287,9 +292,23 @@ export class RockLayer {
   setOrigin(x, y) {
     this.origin.x = x;
     this.origin.y = y;
+    // Tylko x / y względem początku: z i słońce skały liczone raz przy wczytaniu (_writeSlot) — przeskok początku co
+    // ~20 tys. j. lotu nie przelicza ich dla wszystkich wczytanych skał.
     for (const o of this.octaves) {
-      for (let s = 0; s < o.count; s++) this._writeSlot(o, s, o.slotRock[s]);
+      const d = o.data;
+      for (let s = 0; s < o.count; s++) {
+        const rock = o.slotRock[s];
+        const b = s * FLOATS;
+        d[b] = rock.x - this.origin.x;
+        d[b + 1] = -(rock.y - this.origin.y);
+      }
     }
+    this._version++;
+  }
+
+  /** Zmiana trybu pola (beltVolume.js): wszystkie komórki od nowa (inne z i wyłączenia — pole czyści cache). */
+  reloadAll() {
+    for (const o of this.octaves) if (o.cells.size || o.count) this._unloadAll(o);
     this._version++;
   }
 
@@ -329,7 +348,12 @@ export class RockLayer {
     L.camZ.value = this.perspective && !v3 ? camZ : 0;
     L.minPx.value = drawPx;
     if (L.view3D) L.view3D.value = v3 ? 1 : 0;
-    if (L.hazeNear && v3) L.hazeNear.value = v3.hazeNear;
+    if (L.hazeNear && v3) {
+      L.hazeNear.value = v3.hazeNear;
+      // oko i oś kamery GRY (lokalnie) — rozmiar skały na ekranie także w passach map cienia (inna kamera rysunku)
+      L.eye3D.value.set(v3.ex, v3.ey, v3.ez);
+      L.fwd3D.value.set(v3.fx, v3.fy, v3.fz);
+    }
 
     const band = this.band;
     const spreadFar = this.perspective && !v3 ? (camZ + band.zFar) / camZ : 1;
@@ -337,8 +361,15 @@ export class RockLayer {
     const halfH = (f.viewH * 0.5 / zoom) * spreadFar;
     const marginW = halfW * this.marginFrac;
     const marginH = halfH * this.marginFrac;
+    // Prostokąt warstwy (świat gry): kadr z marginesem; pole 3D — okno warstwy lotu albo tła z asteroidBelt.js (+8%).
+    const box = v3 ? (this.v3Tlo ? v3.tlo : v3.lot) : null;
+    const bmx = box ? (box.x1 - box.x0) * 0.08 : 0, bmy = box ? (box.y1 - box.y0) * 0.08 : 0;
+    const bx0 = box ? box.x0 - bmx : f.cam.x - halfW - marginW;
+    const by0 = box ? box.y0 - bmy : f.cam.y - halfH - marginH;
+    const bx1 = box ? box.x1 + bmx : f.cam.x + halfW + marginW;
+    const by1 = box ? box.y1 + bmy : f.cam.y + halfH + marginH;
     if ((this.field.holeVersion || 0) !== this._holeVersion) {
-      this._reloadHoles(f.cam.x - halfW - marginW, f.cam.y - halfH - marginH, f.cam.x + halfW + marginW, f.cam.y + halfH + marginH);
+      this._reloadHoles(bx0, by0, bx1, by1);
     }
     const pxPerUnitNear = this.perspective ? f.focalPx / (camZ + band.zNear) : zoom;
     const budgetEnd = performance.now() + (f.budgetMs ?? 3);
@@ -346,11 +377,11 @@ export class RockLayer {
     let loaded = 0;
     let instances = 0;
     let cells = 0;
-    const touches = this.field.rectTouchesBelt(f.cam.x - halfW - marginW, f.cam.y - halfH - marginH, f.cam.x + halfW + marginW, f.cam.y + halfH + marginH);
+    const touches = this.field.rectTouchesBelt(bx0, by0, bx1, by1);
     for (const o of this.octaves) {
       const pad = o.oct.d1 * 0.5;
-      let wx0 = f.cam.x - halfW - marginW - pad, wx1 = f.cam.x + halfW + marginW + pad;
-      let wy0 = f.cam.y - halfH - marginH - pad, wy1 = f.cam.y + halfH + marginH + pad;
+      let wx0 = bx0 - pad, wx1 = bx1 + pad;
+      let wy0 = by0 - pad, wy1 = by1 + pad;
       let wanted;
       if (v3) {
         // Pole 3D: oktawa sięga tylko tam, gdzie jej największa skała ma ≥ minPx — kwadrat wokół rzutu oka na płaszczyznę
@@ -522,10 +553,21 @@ export class RockLayer {
         if (dst < 0) continue;
         const out = lods[lod].data;
         for (let i = 0; i < FLOATS; i++) out[dst + i] = d[b + i];
-        if (M) M.appendRock(out, dst, rPx);
       }
     }
-    M?.commit();
+    // Minerały od skał NAJWIĘKSZYCH na ekranie (koszyki LOD od góry): pula (12 288) w polu 3D się zapełnia — o tym, które
+    // skały zostają bez kryształów, decyduje rozmiar na ekranie, nie kolejność slotów (bez migania przy wczytywaniu).
+    if (M) {
+      for (let lod = lods.length - 1; lod >= 0; lod--) {
+        const L = lods[lod];
+        const out = L.data;
+        for (let j = 0; j < L.count; j++) {
+          const dst = j * FLOATS;
+          M.appendRock(out, dst, rockPx3D(v3, out[dst], out[dst + 1], out[dst + 2], out[dst + 3]));
+        }
+      }
+      M.commit();
+    }
     const res = buckets.commit();
     this.stats.drawn = res.drawn;
     this.stats.tris = res.tris;

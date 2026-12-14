@@ -29,7 +29,7 @@
 import * as THREE from 'three/webgpu';
 import {
   Fn, float, int, vec3, vec4, uniform, uniformArray, attribute, varyingProperty,
-  texture, texture3D, positionGeometry, positionView, positionViewDirection, positionWorld, cameraViewMatrix, modelViewMatrix,
+  texture, texture3D, positionGeometry, positionView, positionViewDirection, positionWorld, cameraViewMatrix,
   If, select, mix, smoothstep, clamp, fract, floor, abs, sign, sqrt, pow, sin, cos, log2, exp,
   min, max, dot, cross, normalize, reflect, step, dFdx, dFdy, fwidth, diffuseColor, Discard, length
 } from 'three/tsl';
@@ -222,7 +222,11 @@ export class RockNodeMaterial extends THREE.NodeMaterial {
       // Pole 3D (nowa gra, rockLayers.js `f.v3`): 1 — rozmiar na ekranie z głębi wzdłuż osi kamery (pxScale = ogniskowa),
       // mgiełka z głębokości w polu (odległość ponad hazeNear — odległość oka od celu kamery); 0 — dawna droga.
       view3D: uniform(0),
-      hazeNear: uniform(0)
+      hazeNear: uniform(0),
+      // oko i oś kamery GRY względem początku pola (rockLayers.js): głębia skały = (P − oko) · oś — ta sama w passie gry
+      // i w passach map cienia reflektorów (tam rysuje kamera lampy); wektory od zer (pułapka 46)
+      eye3D: uniform(new THREE.Vector3(0, 0, 0)),
+      fwd3D: uniform(new THREE.Vector3(0, 0, 0))
     };
     this.V = {
       dir: varyingProperty('vec3', 'vRockDir'),
@@ -262,8 +266,8 @@ export class RockNodeMaterial extends THREE.NodeMaterial {
       // Rozmiar na ekranie: ortho → promień × zoom; persp → ogniskowa / odległość.
       const depth = iPos.z.negate().toVar();
       const pxOld = select(L.camZ.greaterThan(0.0), L.pxScale.div(max(L.camZ.add(depth), 1.0)), L.pxScale);
-      // Pole 3D: głębia środka skały wzdłuż osi kamery (modelViewMatrix w double — pozycje lokalne pola).
-      const viewDep = modelViewMatrix.mul(vec4(iPos.xyz, 1.0)).z.negate().toVar();
+      // Pole 3D: głębia środka skały wzdłuż osi kamery GRY (oko lokalnie względem początku pola — małe liczby).
+      const viewDep = dot(iPos.xyz.sub(L.eye3D), L.fwd3D).toVar();
       const on3D = L.view3D.greaterThan(0.5);
       const pxPerUnit = select(on3D, L.pxScale.div(max(viewDep, 1.0)), pxOld).toVar();
       const radiusPx = iPos.w.mul(pxPerUnit).toVar();
@@ -352,7 +356,10 @@ export class RockNodeMaterial extends THREE.NodeMaterial {
       // tylko część — „kawałek bez światła, reszta prawie biała” (zgłoszenie
       // użytkownika 2026-09-27, drugie). Tak cała skała ma jedną mgłę, a pełna
       // kolumna zostaje nad tłem między skałami (tam widać cienie skał w smudze).
-      const P = this.V.localP;
+      // Pole 3D (`L.view3D` = 1): ośrodek czytany na stałej wysokości stropu warstwy (z = rockLayerTop) — kolumna od
+      // z = 0 w dół mętniła skały pod płaszczyzną, a te nad nią zostawały czyste (szew na z = 0 z boku); 0 — dawna droga.
+      const P0 = this.V.localP;
+      const P = vec3(P0.xy, mix(P0.z, S.rockLayerTop, this.L.view3D));
       const v = S.volume.sampleAlong(P, max(P.z, S.rockLayerTop)).toVar();
       // Świecący pył nad skałą oświetla ją też z góry (rozproszenie w dół ≈ to,
       // które widzi kamera): skała w smudze dostaje barwę smugi na albedo,

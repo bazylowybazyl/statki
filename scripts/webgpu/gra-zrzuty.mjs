@@ -36,7 +36,9 @@
 // w tych samych kadrach: kamera zablokowana, wolna z ukosa, z boku (płaszczyzna gry na wprost), kadr jak obraz wzorcowy
 // Worldsmith (nisko, słońce z boku za kamerą — duża skała blisko, drobnica w głębi); zestawienia trybów obok siebie
 // (`*-obok.png`, ⅓ rozmiaru), czas GPU i CPU klatki na tryb (mediana 8 próbek), przelot z dopalaczem w każdym trybie
-// pola, liczby skał pasa (`getAsteroidBelt().stats`).
+// pola, liczby skał pasa (`getAsteroidBelt().stats`), POMIAR A/B przeplatany (`wynik.ab`: tryby na zmianę na tej samej
+// stronie — mediana i kwartyle GPU klatki i CPU kroku pasa). pasOlbrzym — Labirynt (pierwszy olbrzym) z boku i 40°
+// w każdym trybie (wyłączenie wokół olbrzyma: bryła w 3D, bez komina).
 // Domyślny zestaw scen bez scen kroku 4 (dodaj: --sceny kokpit,radar,skan,namiar,krawedz,czujka,kokpitNaped,namiarSalwa,kokpitPomiar).
 // Wynik: <out>/*.png, <out>/raport.json (katalog czyszczony z *.png i raportu na starcie; `scenyPrzebiegu`, ścieżki z --out). Kod wyjścia 1: błąd strony / konsoli, pipeline skompilowany w klatce po starcie.
 import { mkdirSync, writeFileSync, readdirSync, rmSync } from 'node:fs';
@@ -1010,6 +1012,29 @@ try {
           wynik.tryby[tryb] = t;
           console.log(`pas3d ${tryb}: ${Object.entries(t.ujecia).map(([k, v]) => `${k} GPU ${v.gpuMs} ms, skały ${v.pas?.skaly?.join('/')}`).join('; ')}`);
         }
+        // POMIAR A/B PRZEPLATANY (maszyna bywa zajęta innymi sesjami): na tej samej stronie i w tym samym kadrze tryby
+        // na zmianę, 4 rundy × 5 próbek po 8 klatek na tryb — mediana i kwartyle GPU klatki oraz CPU kroku pasa
+        const czekajNaPas = async () => { const t0 = Date.now(); while (Date.now() - t0 < 8000) { await klatki(4); const p = await statPasa(); if (p && p.wczytywane === 0) return; } };
+        const kw = (a) => { const b = a.slice().sort((x, y) => x - y); const q = (f) => b[Math.min(b.length - 1, Math.floor(f * (b.length - 1) + 0.5))]; return { mediana: +q(0.5).toFixed(3), p25: +q(0.25).toFixed(3), p75: +q(0.75).toFixed(3), n: b.length }; };
+        wynik.ab = {};
+        for (const [nazwa, kam] of ujecia.slice(0, 2)) {
+          await json(`${HAK}.kamera(${kam})`);
+          const pr = {};
+          for (const t of tryby) pr[t] = { gpu: [], cpuPasa: [] };
+          for (let runda = 0; runda < 4; runda++) {
+            for (const tryb of tryby) {
+              await json(`${MOD}.ustawGruboscPasa('${tryb}')`);
+              await czekajNaPas(); await czekaj(300);
+              for (let i = 0; i < 5; i++) {
+                await klatki(8);
+                pr[tryb].gpu.push((await json(`${HAK}.stats()`)).klatka.gpuMs);
+                pr[tryb].cpuPasa.push((await statPasa())?.cpuMs ?? 0);
+              }
+            }
+          }
+          wynik.ab[nazwa] = Object.fromEntries(tryby.map((t) => [t, { gpuMs: kw(pr[t].gpu), cpuPasaMs: kw(pr[t].cpuPasa) }]));
+          console.log(`pas3d A/B ${nazwa}: ${tryby.map((t) => `${t} GPU ${wynik.ab[nazwa][t].gpuMs.mediana} [${wynik.ab[nazwa][t].gpuMs.p25}–${wynik.ab[nazwa][t].gpuMs.p75}] ms, CPU pasa ${wynik.ab[nazwa][t].cpuPasaMs.mediana} ms`).join('; ')}`);
+        }
         await json(`${HAK}.ustaw({ pauza: false })`);
         // zestawienia obok siebie (⅓ rozmiaru, kolejność trybów z --tryby)
         for (const [nazwa] of ujecia) {
@@ -1044,6 +1069,42 @@ try {
         await json(`${HAK}.kamera({ tryb: 'zablokowana', zoom: ${(H / 4800).toFixed(4)} })`);
         wynik.pipelineSync = (await json(`${HAK}.stats()`)).pipelineSync;
         console.log(`pas3d przelot: ${JSON.stringify(wynik.przelot)}; pipeline'y sync ${wynik.pipelineSync}`);
+      } else if (sc === 'pasOlbrzym') {
+        // PAS 3D PRZY OLBRZYMIE (Labirynt — pierwszy olbrzym pasa): wyłączenie wokół olbrzyma w polu 3D to bryła (bez
+        // „komina” skał nad i pod nim), tło poza warstwą lotu; gracz 14 tys. j. na południe od środka olbrzyma, kamera
+        // z boku (89°) i 40° w każdym trybie (`--tryby`), pauza.
+        const P = '21-pasOlbrzym';
+        const MOD = `(await import('/src/game/beltVolume.js'))`;
+        const BELT = `(await import('/src/3d/asteroids/asteroidBelt.js')).getAsteroidBelt()`;
+        const tryby = String(args.tryby || 'dywan,cienki,gruby').split(',');
+        const trybPoczatkowy = await json(`${MOD}.stanPasa.tryb`);
+        // olbrzym w świecie gry → fizyka (u z pozy gracza: gra x = u.X + fx, y = −(u.Y + fy))
+        const o = await json(`(async () => { const b = ${BELT}; const e = b.world.giants.entries[0]; return { x: e.x, y: e.y, hx: e.halfX, hy: e.halfY, hz: e.plan.half[2], label: e.plan.label || e.plan.id }; })()`);
+        const sg = await json(`${HAK}.stats()`);
+        const gp = sg.gracz.pozycja;
+        const statek = await json(`({ x: window.ship.x, y: window.ship.y })`);
+        const uX = statek.x - gp[0], uY = -statek.y - gp[1];
+        const fx = o.x - uX, fy = -o.y - uY;
+        await json(`${HAK}.ustaw({ klawisze: [] })`);
+        await json(`${HAK}.ustawGracza('-', ${fx}, ${fy - (o.hy + 14000)}, 0, ${Math.PI / 2})`);
+        await czekaj(4000);
+        await json(`${HAK}.ustaw({ pauza: true })`);
+        const wynik = { olbrzym: o, tryby: {} };
+        raport.sceny.pasOlbrzym = wynik;
+        for (const tryb of tryby) {
+          await json(`${MOD}.ustawGruboscPasa('${tryb}')`);
+          for (const [nazwa, kam] of [['z-boku', `{ tryb: 'wolna', az: 90, kat: 89, zoom: 0.03, przes: [0, ${o.hy + 14000}, 0] }`], ['kamera40', `{ tryb: 'zablokowana', zoom: 0.04, przes: [0, 0, 0] }`]]) {
+            await json(`${HAK}.kamera(${kam})`); await czekaj(2500);
+            await zrzut(`${P}-${tryb}-${nazwa}`);
+          }
+          const g = await json(`(async () => { const s = (${BELT}).stats; return { olbrzymyGotowe: s.giantsReady, skaly: s.rocks.slice() }; })()`);
+          wynik.tryby[tryb] = g;
+          console.log(`pasOlbrzym ${tryb}: ${JSON.stringify(g)}`);
+        }
+        await json(`${HAK}.ustaw({ pauza: false })`);
+        await json(`${MOD}.ustawGruboscPasa('${trybPoczatkowy}')`);
+        await json(`${HAK}.kamera({ tryb: 'zablokowana', zoom: ${(H / 4800).toFixed(4)} })`);
+        wynik.pipelineSync = (await json(`${HAK}.stats()`)).pipelineSync;
       } else if (sc === 'pomiar') {
         // lot z ciągiem i w górę, potem ostrzał serią — średnie klatki strony i krok workera
         await json(`${HAK}.reset()`); await czekaj(300);

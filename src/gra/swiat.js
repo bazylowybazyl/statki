@@ -52,7 +52,7 @@ export async function startSwiata(uklad, stan, { postep = () => {} } = {}) {
   postep('pas asteroid (pole, cień pól, bank skał)…');
   // Pas jako POLE 3D (reguła `pas-asteroid`, „Nowa gra: pole 3D”): wysokość skał z src/game/beltVolume.js; tryb do oceny
   // użytkownika — przełącznik w grze (do wpięcia w rejestr `src/gra/przelaczniki.js`: `ustawGruboscPasa` działa na żywo).
-  ustawGruboscPasa(GRUBOSC_PASA_GRY);
+  if (Core3D.jedenSwiat === true) ustawGruboscPasa(GRUBOSC_PASA_GRY);
   const beltWorld = createBeltWorld({ planets: uklad.planets, sun: uklad.SUN, auToWorld: uklad.auInWorldUnits });
   beltWorld.familyPeaks();
   const belt = createAsteroidBelt({ world: beltWorld });

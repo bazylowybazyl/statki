@@ -18,10 +18,13 @@
 // rozrzutem (0,12 · T). Rozmiary (rozkład potęgowy: duże rzadko, drobnica gęsto) i skupiska w płaszczyźnie ma już nasze
 // pole (`asteroidBeltField.js`: oktawy z β pasma, gęstość pól i rodzin) — z nich zostają nasze dane rozgrywki (typy, rudy,
 // olbrzymy, rumowiska). Środek skupiska to szum wartości pola w skali `SKALA_SKUPISK` (te same skały sąsiednie mają
-// podobną wysokość — wyspy i półki zamiast równej mgły). Wynik przycięty do ±`PRZYCIECIE` · T · mnożnik pasma.
+// podobną wysokość — wyspy i półki zamiast równej mgły). Wynik przycięty do ±`PRZYCIECIE` · T.
 //
-// Pasma tła (gruz, środek, głębia) w trybie pola: ten sam rozkład × `MNOZNIK_PASMA` — grubsze pasma sięgają dalej nad
-// i pod płaszczyznę (głębia kadru z każdej strony, bez drugiej płaskiej tafli pod okrętem).
+// WARSTWA LOTU (decyzja sesji prowadzącej 2026-12-14, przegląd): w objętości, przez którą leci okręt, są tylko pasmo gry
+// i gruz (drobnica bez kolizji) — rozkład wyżej, |z| ≤ `PRZYCIECIE` · T (`zasiegLotu`). Środek i głębia (duże bryły tła,
+// których świat gry nie zna) leżą POZA warstwą lotu po obu stronach: |z| = zasięg lotu + promień skały + |N(0; 0,42 T · k)|
+// (k: środek 1, głębia 1,8; |g| ≤ 2,5) — głębia kadru nad i pod polem, nie tafla. Wyłączenia wokół olbrzymów liczy pole
+// skał bryłą w 3D dla wszystkich pasm (`AsteroidBeltField.zObjetosci` = `wysokoscPola`, `_excluded3D`).
 
 import { hash32, valueNoise2 } from './asteroidBeltField.js';
 import { beltPlayZ } from './beltPlayZ.js';
@@ -34,13 +37,18 @@ export const GRUBOSCI_PASA = Object.freeze({
 });
 export const TRYBY_PASA = Object.freeze(['dywan', 'cienki', 'gruby']);
 /** Tryb nowej gry (`src/gra/swiat.js`), dopóki użytkownik nie wybierze innego przełącznikiem. */
-export const GRUBOSC_PASA_GRY = 'gruby';
+// 'cienki' od rundy poprawek 2026-12-14: po wyjęciu środka i głębi z warstwy lotu 'gruby' rozmywa pole (rzadkie z ukosa),
+// a 'cienki' w pomiarze A/B nie jest droższy od dywanu (docs/nowa-gra/PAS-pole-3d-2026-12-14.md).
+export const GRUBOSC_PASA_GRY = 'cienki';
 
-/** Mnożnik rozrzutu pasma (indeks `BELT_BAND`: PLAY, RUBBLE, MID, DEEP). */
-export const MNOZNIK_PASMA = Object.freeze([1, 1, 1.25, 1.8]);
+/** Mnożnik rozrzutu tła poza warstwą lotu (indeks `BELT_BAND`: PLAY, RUBBLE — 0 = w warstwie lotu; MID, DEEP). */
+export const MNOZNIK_TLA = Object.freeze([0, 0, 1, 1.8]);
+/** Największy promień skały tła (głębia: d ≤ 4200 — `BELT_BANDS` w asteroidBeltField.js). */
+export const R_MAX_TLA = 2100;
 export const SKALA_SKUPISK = 22000;
 export const UDZIAL_SKUPISK = 0.3;
 export const PRZYCIECIE = 1.6;
+export const PRZYCIECIE_TLA = 2.5;
 const ZIARNO = 0x7A51;
 
 /** Stan trybu (jeden na stronę i na worker). `wersja` rośnie przy każdej zmianie — obraz przepisuje skały. */
@@ -58,13 +66,19 @@ export function poleObjetosci(tryb = stanPasa.tryb) {
   return !!GRUBOSCI_PASA[tryb];
 }
 
-/** Największe |z| skały w trybie (okno pola obrazu, przyszłe kolizje) — 0 w dywanie. */
+/** Największe |z| skały warstwy lotu (pasmo gry, gruz) — 0 w dywanie. */
+export function zasiegLotu(tryb = stanPasa.tryb) {
+  const g = GRUBOSCI_PASA[tryb];
+  return g ? PRZYCIECIE * g.T : 0;
+}
+
+/** Największe |z| skały w trybie (z tłem poza warstwą lotu) — okno pasm tła obrazu; 0 w dywanie. */
 export function zasiegWysokosciPasa(tryb = stanPasa.tryb) {
   const g = GRUBOSCI_PASA[tryb];
   if (!g) return 0;
   let k = 0;
-  for (let i = 0; i < MNOZNIK_PASMA.length; i++) if (MNOZNIK_PASMA[i] > k) k = MNOZNIK_PASMA[i];
-  return PRZYCIECIE * g.T * k;
+  for (let i = 0; i < MNOZNIK_TLA.length; i++) if (MNOZNIK_TLA[i] > k) k = MNOZNIK_TLA[i];
+  return PRZYCIECIE * g.T + R_MAX_TLA + PRZYCIECIE_TLA * 0.42 * g.T * k;
 }
 
 function u01(idLo, idHi, salt) {
@@ -80,22 +94,29 @@ function gauss(idLo, idHi, salt) {
 
 /**
  * Wysokość środka skały pola w trybie pola 3D (z sceny = z gry, z = 0 — płaszczyzna gry) albo null w dywanie (wołający
- * bierze wtedy dawne z: `beltPlayZ` / `−rock.z`). Czysta funkcja id, miejsca i pasma skały.
- * @param {{ id: number, x: number, y: number, band?: number }} rock rekord pola
+ * bierze wtedy dawne z: `beltPlayZ` / `−rock.z`). Czysta funkcja id, miejsca, pasma i promienia skały.
  */
-export function wysokoscSkalyPasa(rock, tryb = stanPasa.tryb) {
+export function wysokoscPola(id, x, y, band, r, tryb = stanPasa.tryb) {
   const g = GRUBOSCI_PASA[tryb];
   if (!g) return null;
-  const id = Number(rock.id) || 0;
-  const idLo = id >>> 0;
-  const idHi = Math.floor(id / 4294967296) >>> 0;
-  const k = MNOZNIK_PASMA[rock.band | 0] || 1;
-  const T = g.T * k;
+  const idn = Number(id) || 0;
+  const idLo = idn >>> 0;
+  const idHi = Math.floor(idn / 4294967296) >>> 0;
+  const T = g.T;
+  const kt = MNOZNIK_TLA[band | 0] || 0;
+  if (kt > 0) {
+    // tło poza warstwą lotu: strona z haszu, odległość od jej brzegu z |N(0; 0,42 T · k)|
+    const strona = u01(idLo, idHi, 23) < 0.5 ? -1 : 1;
+    let a = gauss(idLo, idHi, 29);
+    a = a < 0 ? -a : a;
+    if (a > PRZYCIECIE_TLA) a = PRZYCIECIE_TLA;
+    return strona * (PRZYCIECIE * T + (Number(r) || 0) + a * 0.42 * T * kt);
+  }
   let z;
   if (u01(idLo, idHi, 11) < UDZIAL_SKUPISK) {
     // skupisko: wspólna, falująca wysokość okolicy (szum wartości, ~N(0, 0,35 T)) + mały rozrzut
-    const n = valueNoise2(rock.x / SKALA_SKUPISK, rock.y / SKALA_SKUPISK, ZIARNO + (rock.band | 0) * 31)
-      + valueNoise2(rock.x / (SKALA_SKUPISK * 0.37), rock.y / (SKALA_SKUPISK * 0.37), ZIARNO + 977) * 0.5;
+    const n = valueNoise2(x / SKALA_SKUPISK, y / SKALA_SKUPISK, ZIARNO + (band | 0) * 31)
+      + valueNoise2(x / (SKALA_SKUPISK * 0.37), y / (SKALA_SKUPISK * 0.37), ZIARNO + 977) * 0.5;
     const srodek = (n / 1.5 - 0.5) * 2 * 0.6 * T;   // szum ~równomierny w [−0,6 T; 0,6 T] — σ ≈ 0,35 T
     z = srodek + gauss(idLo, idHi, 13) * 0.12 * T;
   } else {
@@ -104,6 +125,11 @@ export function wysokoscSkalyPasa(rock, tryb = stanPasa.tryb) {
   }
   const lim = PRZYCIECIE * T;
   return z > lim ? lim : (z < -lim ? -lim : z);
+}
+
+/** Wysokość skały pola (rekord `AsteroidBeltField`: id, x, y, band, r) — `wysokoscPola`. */
+export function wysokoscSkalyPasa(rock, tryb = stanPasa.tryb) {
+  return wysokoscPola(rock.id, rock.x, rock.y, rock.band, rock.r, tryb);
 }
 
 /** z skały pasma gry: pole 3D (tryb ze `stanPasa`) albo dawne `beltPlayZ` (dywan — bit w bit). */

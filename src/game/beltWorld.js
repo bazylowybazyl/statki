@@ -29,7 +29,7 @@ import { GiantBuilder } from './asteroidGiantBuilder.js';
 import { AsteroidMining } from './asteroidMining.js';
 import { MiningRig } from './asteroidMiningRig.js';
 import { ShapeRadius } from './asteroidShapeRadius.js';
-import { beltPlayZOrVolume } from './beltVolume.js';
+import { beltPlayZOrVolume, wysokoscPola, stanPasa } from './beltVolume.js';
 
 export const BELT_WORLD_CONFIG = Object.freeze({
   // Przycięcie cache komórek pola gry na klatkę (platforma wydobywcza, radar, zapytania gry).
@@ -75,6 +75,8 @@ export class BeltWorld {
       ...(beltDefs ? { beltDefs } : {}), ...(fieldConfig ? { config: fieldConfig } : {})
     });
     this.field = new AsteroidBeltField(this.fieldArgs);
+    this.field.zObjetosci = wysokoscPola;
+    this._pasWersja = stanPasa.wersja;
     this.occlusion = new FieldSunOcclusion(this.field);
     this.giants = new BeltGiants({
       field: this.field, sunX: this.sun.x, sunY: this.sun.y, au: auToWorld,
@@ -125,6 +127,7 @@ export class BeltWorld {
    */
   createFieldReplica() {
     const field = new AsteroidBeltField(this.fieldArgs);
+    field.zObjetosci = wysokoscPola;
     this.subscribeField((op, arg) => this._applyFieldOp(field, op, arg));
     return field;
   }
@@ -137,7 +140,7 @@ export class BeltWorld {
 
   /** Obszary bez skał gry (elipsy { x, y, rx, ry }) — olbrzymy, małe ciała, stacje. Czyści cache komórek. */
   setExclusions(list) {
-    this._fieldOp('exclusions', (list || []).map((e) => ({ x: e.x, y: e.y, rx: e.rx, ry: e.ry })));
+    this._fieldOp('exclusions', (list || []).map((e) => ({ x: e.x, y: e.y, rx: e.rx, ry: e.ry, rz: e.rz })));
   }
 
   /**
@@ -273,6 +276,8 @@ export class BeltWorld {
    * @param {Array<{x:number,y:number}|null>} [focus] punkty uwagi (środki kamer, pozycje statków)
    */
   frame(dt, paused, focus = null) {
+    // Pole 3D: zmiana trybu (beltVolume.js `ustawGruboscPasa`) zmienia wyłączenia wokół olbrzymów — komórki od nowa.
+    if (stanPasa.wersja !== this._pasWersja) { this._pasWersja = stanPasa.wersja; this.field.clearCache(); }
     const step = paused ? 0 : Math.max(0, Math.min(this.cfg.maxFrameDt, Number(dt) || 0));
     this.time += step;
     this.frameDt = step;

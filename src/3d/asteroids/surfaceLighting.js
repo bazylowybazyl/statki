@@ -62,8 +62,9 @@ export class SurfaceLightingModel extends LightingModel {
     const surge = isSun && s.opposition
       ? float(1.0).add(s.opposition.mul(0.35).mul(exp(float(1.0).sub(dot(L, s.V)).mul(-30.0))))
       : null;
-    const c = (isSun ? (surge ? lightColor.mul(s.sunVis).mul(surge) : lightColor.mul(s.sunVis)) : lightColor).toVar();
-    reflectedLight.directDiffuse.addAssign(s.diffAlbedo.mul(c).mul(diffuse));
+    // wzmocnienie tylko w rozproszeniu (regolit), nie w połysku — jasne skały pod Słońcem za kamerą nie idą w bloom
+    const c = (isSun ? lightColor.mul(s.sunVis) : lightColor).toVar();
+    reflectedLight.directDiffuse.addAssign(s.diffAlbedo.mul(surge ? c.mul(surge) : c).mul(diffuse));
     const ndh = max(dot(s.N, normalize(L.add(s.V))), 0.0).toVar();
     const spec = pow(ndh, s.gloss).mul(isSun ? s.specK : s.specK.add(0.03));
     const sparkle = s.sparkBase.mul(pow(ndh, 10.0));

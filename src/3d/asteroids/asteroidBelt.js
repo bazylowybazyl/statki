@@ -46,14 +46,14 @@ import { compileAsyncNaCelu } from '../rozgrzewka.js';
 import { View3D } from '../../game/view3D.js';
 import { BELT_BAND } from '../../game/asteroidBeltField.js';
 import { FieldSunOcclusion, NIGHT_KNEE, nightKnee } from '../../game/asteroidFieldLight.js';
-import { beltPlayZOrVolume, beltBackZOrVolume, poleObjetosci, stanPasa, zasiegWysokosciPasa, slonceSkalyWysokosc } from '../../game/beltVolume.js';
+import { beltPlayZOrVolume, beltBackZOrVolume, poleObjetosci, stanPasa, zasiegWysokosciPasa, zasiegLotu, slonceSkalyWysokosc } from '../../game/beltVolume.js';
 import { getEntityHullLengthWorld, SHIP_LIGHT_DIR_TUNE } from '../../game/shipLightRuntime.js';
 import { addShipLights, CAVE_SHIP_LIGHTS, FIELD_SHIP_LIGHTS } from '../fx/lightGrid.js';
 import { createShiftKernel } from '../fx/gpuPoolOrigin.js';
 import { RockShapeBankGPU } from './rockBank.js';
 import { createRockNoiseVolume } from './rockNoise.js';
 import { createRockShared, RockNodeMaterial, RockDepthStampMaterial, ROCK_LIGHT_DEFAULTS } from './rockMaterial.js';
-import { RockLayer, ROCK_LOD_ORDER } from './rockLayers.js';
+import { RockLayer, ROCK_LOD_ORDER, V3_CULL_MARGIN } from './rockLayers.js';
 import { MineralTemplates, MineralLayer, MineralMaterial } from './minerals.js';
 import { ShadowAtlas } from './spotShadows.js';
 import { FieldMap } from './fieldMap.js';
@@ -236,7 +236,8 @@ export class AsteroidBelt {
     // świat gry) i odległość oka od warstwy pola (slabDist).
     this._v3 = {
       eyeX: 0, eyeY: 0, ez: 0, ex: 0, ey: 0, gx: 0, gy: 0, fx: 0, fy: 0, fz: -1, rx: 1, ry: 0, rz: 0, ux: 0, uy: 1, uz: 0,
-      tH: 1, tV: 1, kH: 1, kV: 1, focal: 1, dist: 1, hazeNear: 0, slabDist: 0, zMax: 0
+      tH: 1, tV: 1, kH: 1, kV: 1, focal: 1, dist: 1, hazeNear: 0, slabDist: 0, zMax: 0,
+      lot: { x0: 0, x1: 0, y0: 0, y1: 0 }, tlo: { x0: 0, x1: 0, y0: 0, y1: 0 }
     };
     this._box3Da = { x: 0, y: 0, halfW: 1, halfH: 1 };
     this._pasWersja = -1;
@@ -376,7 +377,7 @@ export class AsteroidBelt {
         parent: root, layer: BELT_LAYER_BACK, bank: this.bank, material: new RockNodeMaterial({ shared, backdrop: true }), field: this.field,
         bandIndex: band, perspective: true, renderOrder: RENDER_ORDER.backRocks + i * RENDER_ORDER.backBandStep,
         renderOrderOld: RENDER_ORDER.backRocksOld, minPx: 0.8, fadeZoom: BACK_FADE[band], maxLod: 3, sunT: this.sunT, zOf: beltBackZOrVolume,
-        sunTz, minPx3D: BELT_MIN_PX_3D[band]
+        sunTz, minPx3D: BELT_MIN_PX_3D[band], v3Tlo: band === BELT_BAND.MID || band === BELT_BAND.DEEP
       }));
     });
     // Znaczek głębi skał gry przed passem tła (Core3D.addPassDepthStamp — rejestracja po dodaniu pola do sceny).
@@ -708,18 +709,18 @@ export class AsteroidBelt {
     const reach = Math.min(90000, Math.max(24000, dist * 6));
     const b = View3D.groundBox(reach, this._box3D);
     this._frame.v3 = null;
+    let focalPx = focal;
     if (Core3D.jedenSwiat === true && poleObjetosci()) {
-      // Pole 3D: okno = pudło widoku na płaszczyźnie gry i na granicach warstwy pola (±zMax) — skały nad okrętem
-      // i pod nim; dalej odsiew bryłą widoku (rockLayers.js).
-      const zMax = zasiegWysokosciPasa();
-      for (let s = -1; s <= 1; s += 2) {
-        const a = View3D.groundBox(reach, this._box3Da, s * zMax);
-        const x0 = Math.min(b.x - b.halfW, a.x - a.halfW), x1 = Math.max(b.x + b.halfW, a.x + a.halfW);
-        const y0 = Math.min(b.y - b.halfH, a.y - a.halfH), y1 = Math.max(b.y + b.halfH, a.y + a.halfH);
-        b.x = (x0 + x1) * 0.5; b.y = (y0 + y1) * 0.5; b.halfW = (x1 - x0) * 0.5; b.halfH = (y1 - y0) * 0.5;
-      }
-      this._fillView3D(focal, bufW, bufH, zMax);
-      this._frame.v3 = this._v3;
+      // Pole 3D: okno ośrodka, mapy pola i mgły zostaje pudłem na płaszczyźnie gry (rozdzielczość jak w dywanie); warstwy
+      // skał dostają własne okna — warstwa lotu (pasmo gry, gruz): pudła na z = 0 i ±zasięg lotu, tło (środek, głębia):
+      // pudła na ±zasięg tła (`f.v3.lot*`, `f.v3.tlo*` — świat gry); dalej odsiew bryłą widoku (rockLayers.js).
+      const v3 = this._v3;
+      const zLot = zasiegLotu(), zTlo = zasiegWysokosciPasa();
+      this._unionBox(v3.lot, b, reach, zLot);
+      // tło dalej od płaszczyzny — zasięg pudła powiększony o wysokość tła (duże bryły widać z daleka)
+      this._unionBox(v3.tlo, b, reach + zTlo * 1.5, zTlo);
+      focalPx = this._fillView3D(bufW, bufH, zTlo);
+      this._frame.v3 = v3;
     }
     const w = Math.max(1, b.halfW * 2);
     const h = Math.max(1, b.halfH * 2);
@@ -733,12 +734,25 @@ export class AsteroidBelt {
     const f = this._frame;
     f.viewW = w * zoom;
     f.viewH = h * zoom;
-    f.focalPx = focal;
+    f.focalPx = focalPx;
     return true;
   }
 
-  // Widok kamery 3D dla warstw skał (pole 3D): z View3D tej klatki (oko, osie, fov, cel w odległości `dist`).
-  _fillView3D(focal, bufW, bufH, zMax) {
+  /** Pole 3D: pudło (x0, x1, y0, y1 — świat gry) = suma pudła na z = 0 i pudeł widoku na ±zMax. */
+  _unionBox(out, b, reach, zMax) {
+    out.x0 = b.x - b.halfW; out.x1 = b.x + b.halfW; out.y0 = b.y - b.halfH; out.y1 = b.y + b.halfH;
+    for (let s = -1; s <= 1; s += 2) {
+      const a = View3D.groundBox(reach, this._box3Da, s * zMax);
+      if (a.x - a.halfW < out.x0) out.x0 = a.x - a.halfW;
+      if (a.x + a.halfW > out.x1) out.x1 = a.x + a.halfW;
+      if (a.y - a.halfH < out.y0) out.y0 = a.y - a.halfH;
+      if (a.y + a.halfH > out.y1) out.y1 = a.y + a.halfH;
+    }
+  }
+
+  // Widok kamery 3D dla warstw skał (pole 3D): z View3D tej klatki (oko, osie, fov, cel w odległości `dist`). JEDNO źródło
+  // kąta widzenia — `View3D.fov` (ogniskowa i tangensy bryły). Zwraca ogniskową [px bufora].
+  _fillView3D(bufW, bufH, zMax) {
     const v = this._v3;
     const e = View3D.eye, fw = View3D.fwd, r = View3D.right, u = View3D.up;
     v.eyeX = e.x; v.eyeY = e.y; v.ez = e.z;
@@ -748,15 +762,16 @@ export class AsteroidBelt {
     v.ux = u.x; v.uy = u.y; v.uz = u.z;
     const tanV = Math.tan((Number(View3D.fov) || 50) * 0.5 * Math.PI / 180);
     const tanH = tanV * bufW / Math.max(1, bufH);
-    v.tH = tanH * (1 + 0.12); v.tV = tanV * (1 + 0.12);
+    v.tH = tanH * V3_CULL_MARGIN; v.tV = tanV * V3_CULL_MARGIN;
     v.kH = Math.sqrt(1 + v.tH * v.tH); v.kV = Math.sqrt(1 + v.tV * v.tV);
-    v.focal = focal;
+    v.focal = (bufH * 0.5) / tanV;
     const t = View3D.target;
     const dx = t ? t.x - e.x : 0, dy = t ? t.y - e.y : 0, dz = t ? t.z - e.z : 0;
     v.dist = Math.max(100, Math.sqrt(dx * dx + dy * dy + dz * dz));
     v.hazeNear = v.dist;
     v.zMax = zMax;
     v.slabDist = Math.max(0, Math.abs(e.z) - zMax);
+    return v.focal;
   }
 
   _viewTouchesBelt() {
@@ -845,11 +860,14 @@ export class AsteroidBelt {
       this.root.updateMatrixWorld(true);
     }
     this.medium.setOrigin(origin.x, origin.y);
-    // Tryb pola (src/game/beltVolume.js) zmieniony w biegu: wczytane skały dostają nowe z (to samo przepisanie co przy
-    // nowym początku), światło skał w polu 3D z wzmocnieniem opozycyjnym.
+    // Tryb pola (src/game/beltVolume.js) zmieniony w biegu: inne z i inne wyłączenia wokół olbrzymów (bryła w 3D) —
+    // pole obrazu czyści komórki, warstwy wczytują od nowa (z budżetem klatki); światło skał z wzmocnieniem opozycyjnym.
     if (stanPasa.wersja !== this._pasWersja) {
+      if (this._pasWersja >= 0) {
+        this.field.clearCache();
+        for (const layer of this.layers) layer.reloadAll();
+      }
       this._pasWersja = stanPasa.wersja;
-      for (const layer of this.layers) layer.setOrigin(ox, oy);
     }
     this.shared.opposition.value = this._frame.v3 ? 1 : 0;
     const v = this._view;

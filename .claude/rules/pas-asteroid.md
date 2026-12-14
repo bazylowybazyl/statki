@@ -26,23 +26,22 @@ paths:
 
 - **`src/3d/asteroids/`** — pas asteroid z dema WebGPU (skały, minerały, olbrzymy, ośrodek objętościowy, burze, mgła, skały w wydobyciu i drony platformy); obraz `asteroidBelt.js` (krok `Core3D.fx`, własna instancja pola), świat pasa gry `src/game/beltWorld.js` (RW-25: pole, cień pól, olbrzymy, kolizje, wydobycie, zegar skał), rozgrywka pola w `src/game/asteroid*.js` (kolizje z olbrzymami: `asteroidBeltGiants.js`, wydobycie: `asteroidMining.js` + `asteroidMiningRig.js`). Opis: § „Pas asteroid” niżej.
 
-## Nowa gra: pole 3D (2026-12-14; wzorzec Worldsmith — `docs/ZASLUGI.md`, pomiary i szczegóły `docs/nowa-gra/PAS-pole-3d-2026-12-14.md`)
+## Nowa gra: pole 3D (2026-12-14; Worldsmith — `docs/ZASLUGI.md`; pomiary i DŁUGI: `docs/nowa-gra/PAS-pole-3d-2026-12-14.md`)
 
-- WYSOKOŚĆ SKAŁY = DANA ŚWIATA: `src/game/beltVolume.js` (czysty, `wysokoscSkalyPasa` z id, miejsca i pasma) — czytają ją gra
-  (`beltWorld.playZ`) i obraz (`beltPlayZOrVolume` / `beltBackZOrVolume`); przyszłe kolizje i wydobycie — z tej funkcji.
-  Słońce skały z wysokością: `slonceSkalyWysokosc` (podłoga 30% w środku warstwy).
-- TRYBY: `dywan` (dawny obraz, bit w bit — domyślny tryb modułu: dema i inne strony bez zmian), `cienki` (T 5000 j.),
-  `gruby` (T 14 000 j.; nowa gra — `GRUBOSC_PASA_GRY` w `src/gra/swiat.js`). `ustawGruboscPasa` działa na żywo
-  (`stanPasa.wersja` → pas przepisuje wczytane skały). Przełącznik w grze = wpis rejestru `src/gra/przelaczniki.js`
-  („naZywo”, `przyZmianie: ustawGruboscPasa`) — dopiąć, gdy rejestr będzie w `main`.
-- OBRAZ tylko za `Core3D.jedenSwiat` + trybem pola (`f.v3`): okno pola z pudeł widoku na z = 0 i ±`zasiegWysokosciPasa()`
-  (`View3D.groundBox(reach, out, planeZ)`), koszyki z bryły widoku kamery (`rockPx3D`, `_compact3D`), zasięg wczytywania
-  oktawy z progu pikseli, progi pasm `BELT_MIN_PX_3D` (bez nich gruz wczytywał ~20 tys. komórek), shader `L.view3D`
-  (rozmiar z głębi wzdłuż osi kamery, mgiełka z głębokości w polu), minerały z kierunkiem do kamery z widoku. Schowane
-  płaskie tafle: płaty mgły (`fog.hideAll`), kwad dna pyłu. Słońce skał pod kątem świateł okrętów (~49°), wzmocnienie
-  opozycyjne `S.opposition`. Nowa rzecz w paśmie skał w trybie pola → ta sama bryła widoku, nie prostokąt z góry.
-- Sprawdzenie: `node --test tests/pasPole3D.test.mjs`; gra: `node scripts/webgpu/gra-zrzuty.mjs --sceny pas3d [--tryby …]
-  [--rozm 5120x1440]` (te same kadry w każdym trybie, `*-obok.png`, GPU / CPU, przelot, `getAsteroidBelt().stats`).
+- WYSOKOŚĆ SKAŁY = DANA ŚWIATA: `src/game/beltVolume.js` (czysty, `wysokoscPola(id, x, y, pasmo, r)`) — czytają ją gra
+  (`beltWorld.playZ`), pole skał (`zObjetosci`: wyłączenie wokół olbrzyma = BRYŁA 3D dla wszystkich pasm) i obraz (`beltPlayZOrVolume` / `beltBackZOrVolume`); kolizje i wydobycie — stąd.
+  WARSTWA LOTU (|z| ≤ `zasiegLotu`): tylko pasmo gry i gruz; środek i głębia — tło POZA nią po obu stronach.
+- TRYBY: `dywan` (dawny obraz, bit w bit — domyślny modułu: dema bez zmian), `cienki` (T 5000; nowa gra przy
+  `Core3D.jedenSwiat` — `src/gra/swiat.js`), `gruby` (T 14 000). `ustawGruboscPasa` na żywo: pole gry i obrazu czyści cache, warstwy
+  wczytują od nowa (`reloadAll`). `stanPasa` to stan jednej strony (worker renderu — migawką).
+- OBRAZ tylko za `Core3D.jedenSwiat` + trybem pola (`f.v3`): `_view` (ośrodek, mapa pola, mgła) = pudło na z = 0, warstwy —
+  okna lotu / tła (`View3D.groundBox(reach, out, planeZ)`), koszyki z bryły widoku (`rockPx3D`, `_compact3D`), wczytywanie oktawy z progu pikseli (`BELT_MIN_PX_3D`), kąt widzenia z
+  `View3D.fov`, `setOrigin` przepisuje tylko x / y. Shader `L.view3D`: rozmiar z oka i osi kamery GRY (`L.eye3D`,
+  `L.fwd3D` — też w passach cienia), mgiełka z głębokości w polu, pył na stałej wysokości stropu; minerały od skał
+  największych na ekranie. Bez płatów mgły i dna pyłu. Słońce skał ~49° (kopia stałej `start.js`),
+  wzmocnienie opozycyjne tylko w rozproszeniu, `slonceSkalyWysokosc` (podłoga 30%).
+- Sprawdzenie: `node --test tests/pasPole3D.test.mjs`; gra: `node scripts/webgpu/gra-zrzuty.mjs --sceny pas3d,pasOlbrzym
+  [--tryby …] [--rozm 5120x1440]` (kadry w każdym trybie, `*-obok.png`, A/B przeplatany `wynik.ab`, Labirynt z boku).
 
 ## Pas asteroid (`src/3d/asteroids/`, zadanie 21 portu; decyzje i warunki dema: `docs/webgpu/DEMO-ASTEROIDY.md`)
 
