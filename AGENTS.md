@@ -180,7 +180,7 @@ Obowiązują w każdym obszarze — tu najczęściej psuje się grę „obok”.
 | `scena-wojna` | Scena „Wojna”: floty z warpa, bitwa w głębi (tłum nad i pod płaszczyzną, planeta w głębi), bohaterowie, ujęcia kamery |
 | `fregata-zwiadu` | Fregata zwiadu w ładowni Atlasa |
 | `silniki` | Silniki MAIN / WARP / SIDE, zapłon i gaszenie; marki silników frakcji — sześć dysz i strug w trybach normalny, boost, hipercruise, warp (demo, niewpięte) |
-| `zniszczenia-kadluba` | Efekty zniszczeń kadłuba (demo, niewpięte): rozszczelnienie z upustem powietrza, utrata kontencji silnika (plazma) i urwany hardpoint (naboje, ogniwa, rakiety) w dwóch stylach obrazu — „Gaz” (pula „gaz w próżni”) i „Impuls” (błysk, refrakcja, iskry, łuki) (`src/3d/damageFx/`); zasady wyglądu, droga wpięcia w grę |
+| `zniszczenia-kadluba` | Efekty zniszczeń kadłuba: rozszczelnienie, kontencja silnika, urwany hardpoint w stylach „Gaz” i „Impuls” (`src/3d/damageFx/`); „wnętrzności” okrętu w nowej grze — rdzeń reaktora, silniki, śmierć z wybuchem i dymem (`src/okrety-szkielet/wnetrznosci/`, `src/gra/wnetrznosci/`) |
 | `drony-naprawcze` | Rój dronów naprawczych (R) |
 | `roj-przeladunkowy` | Rój dronów przeładunkowych (demo) |
 | `autostrada` | Autostrada wokół Ziemi (demo, niewpięte): sieć węzłów, ruch IDM i sygnalizacja K-7, Atlas na czerwonym, style wyglądu pasów, ślady z historii pozycji, układ „rama” pod stocznię K-7 (geometria pasów przez `geo`) |

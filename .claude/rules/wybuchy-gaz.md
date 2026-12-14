@@ -14,6 +14,14 @@ paths:
 
 > Reguła obszaru (podział AGENTS.md, 2026-10-19). Claude Code wczytuje ją sam, gdy czytasz albo edytujesz plik pasujący do `paths`. Zasady przekrojowe i indeks reguł: `AGENTS.md`. Odnośnik „§ X” = nagłówek sekcji w tej albo innej regule (`grep -rn "## X" .claude/rules`). Nową wiedzę o obszarze dopisuj tutaj: stan i zasady w czasie teraźniejszym, historię i wyniki pomiarów — do `docs/`.
 
+## Nowa gra (2026-12-14)
+
+- Wybuchy na gazie są w `/gra.html` przez „wnętrzności” okrętu (`src/gra/wnetrznosci/obraz.js`, reguła `zniszczenia-kadluba`,
+  „Nowa gra”): śmierć od rdzenia i przez rozpad, opcja `z` fabryki (kamera perspektywy — domena na wysokości zdarzenia).
+  Gaz w perspektywie rysuje się passem gry / FG bez testu głębi (obraz 2,5D — kula leży nad kadłubami bliżej kamery).
+  Fabryka wpina hak `WeaponFx.muzzleGas` — nowa gra go zdejmuje (gaz z luf — osobna decyzja). Przeszkód gazu (kadłuby)
+  nowa gra nie podaje.
+
 ## Pliki obszaru (z mapy repozytorium)
 
 - **`src/3d/explosions/`, `src/3d/gas/`** — wybuchy WebGPU (`window.makeReactorBlow`): kula ognia i dym z gazu na siatce 3D w compute, strumienie gazu z miejsca wybuchu, żar, pule gry, światła w siatce, fala jako sama refrakcja. Opis: § „Wybuchy WebGPU”.

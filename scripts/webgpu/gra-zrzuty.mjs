@@ -401,9 +401,13 @@ async function scenaWnetrznosci(sc) {
   if (sc === 'wnKoszt') {
     // KOSZT: bitwa z trzema wrogami AI (F3 × 3) i ogniem wszystkich grup gracza — krok fizyki workera i GPU klatki z wnętrznościami
     // i bez (przebiegi po kolei, każdy od resetu, ta sama sekwencja); próbki co 200 ms przez 25 s od wejścia w walkę
-    for (const wl of [true, false, true, false]) {
+    // wariant: [wnętrzności, wybuchy gazu, efekty zniszczeń] — A/B rozkłada koszt obrazu (przebiegi po kolei)
+    const WAR = String(args.wnKoszt || 'wl,wyl,bezGazu,bezZniszczen,wl,wyl').split(',');
+    const DEF = { wl: [true, true, true], wyl: [false, true, true], bezGazu: [true, false, true], bezZniszczen: [true, true, false], bezObrazu: [true, false, false] };
+    for (const nazwa of WAR) {
+      const [wl, gaz, zn] = DEF[nazwa] || DEF.wl;
       await json(`${HAK}.reset()`); await czekaj(600);
-      await json(`${W}.ustaw(${wl})`);
+      await json(`${W}.ustaw(${wl})`); await json(`${W}.strojenie({ wybuchy: ${gaz}, zniszczenia: ${zn} })`);
       await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0], zoom: 0.13 })`);
       for (let i = 0; i < 3; i++) { await klawisz('F3'); await czekaj(400); }
       const wr = await wrogowieAi();
@@ -416,11 +420,11 @@ async function scenaWnetrznosci(sc) {
       const med = (k) => { const v = P.map((p) => p[k]).sort((x, y) => x - y); return +v[v.length >> 1].toFixed(3); };
       const sr = (k) => +(P.reduce((x, p) => x + p[k], 0) / P.length).toFixed(3), mx = (k) => +Math.max(...P.map((p) => p[k])).toFixed(3);
       const st = await json(`${W}.stats()`);
-      const r = { wl, n: P.length, krokMed: med('krok'), krokSr: sr('krok'), krokMax: mx('krok'), gpuMed: med('gpu'), gpuSr: sr('gpu'), gpuMax: mx('gpu'), cpuMed: med('cpu'), fps: med('fps'), stan: await json(`${W}.stan()`), obraz: st.obraz, rdzen: st.rdzen };
+      const r = { wariant: nazwa, wl, n: P.length, krokMed: med('krok'), krokSr: sr('krok'), krokMax: mx('krok'), gpuMed: med('gpu'), gpuSr: sr('gpu'), gpuMax: mx('gpu'), cpuMed: med('cpu'), fps: med('fps'), stan: await json(`${W}.stan()`), obraz: st.obraz, rdzen: st.rdzen };
       (wynik.przebiegi ||= []).push(r);
-      console.log(`wnKoszt wnętrzności ${wl ? 'wł.' : 'wył.'}: krok med ${r.krokMed} / śr ${r.krokSr} / max ${r.krokMax} ms; GPU med ${r.gpuMed} / śr ${r.gpuSr} / max ${r.gpuMax} ms; CPU klatki ${r.cpuMed} ms; ${r.fps} kl/s; zdarzenia ${JSON.stringify(st.obraz && { r: st.obraz.rdzen, s: st.obraz.smierc, sil: st.obraz.silnik, w: st.obraz.wyrwa, st: st.obraz.stanowisko })}`);
+      console.log(`wnKoszt ${nazwa}: krok med ${r.krokMed} / śr ${r.krokSr} / max ${r.krokMax} ms; GPU med ${r.gpuMed} / śr ${r.gpuSr} / max ${r.gpuMax} ms; CPU klatki ${r.cpuMed} ms; ${r.fps} kl/s; zdarzenia ${JSON.stringify(st.obraz && { r: st.obraz.rdzen, s: st.obraz.smierc, sil: st.obraz.silnik, w: st.obraz.wyrwa, st: st.obraz.stanowisko })}`);
     }
-    await json(`${W}.ustaw(true)`);
+    await json(`${W}.ustaw(true)`); await json(`${W}.strojenie({ wybuchy: true, zniszczenia: true })`);
     const s = await json(`${HAK}.stats()`);
     wynik.pipelineSync = s.pipelineSync; wynik.bledy = s.bledy.length;
     return wynik;

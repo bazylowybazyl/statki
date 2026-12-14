@@ -50,10 +50,11 @@ export const WNETRZNOSCI = Object.freeze({
   silnikOdstep: 0.25,       // [s] najmniej między zdarzeniami silnika jednego okrętu (wiele części jednej dyszy)
   // ROZSZCZELNIENIE (etap 2): płyta oderwana nad wnętrzem kadłuba → upust powietrza z wyrwy (obraz). Bez modelu
   // ciśnienia i przedziałów: zapas powietrza okrętu (1) maleje o `wyrwaKoszt` na wyrwę; limity na okręt i na czas.
-  wyrwaKoszt: 0.12,         // zapas powietrza na jedną wyrwę (≈ 8 wyrw do pustego okrętu)
-  wyrwyNaraz: 3,            // najwięcej czynnych wyrw okrętu (upust trwa ~`wyrwaCzas` s)
+  wyrwaKoszt: 0.15,         // zapas powietrza na jedną wyrwę (≈ 6–7 wyrw do pustego okrętu)
+  wyrwyNaraz: 2,            // najwięcej czynnych wyrw okrętu (upust trwa ~`wyrwaCzas` s)
+  wyrwyRazem: 6,            // najwięcej czynnych wyrw wszystkich okrętów (bitwa nie zamienia się w mgłę)
   wyrwaCzas: 7,             // [s] czas upustu (zgodny z obrazem: `DAMAGE_LOOK.ventTime` ≈ 6,5 s × wielkość)
-  wyrwaOdstep: 0.9,         // [s] najmniej między wyrwami jednego okrętu
+  wyrwaOdstep: 1.5,         // [s] najmniej między wyrwami jednego okrętu
   wyrwyNaKrok: 2,           // najwięcej wyrw w jednym kroku (wszystkie okręty)
   wyrwaWnetrze: 14,         // [j.] grubość kadłuba pod płytą (mapa wysokości), od której płyta zamyka wnętrze
   // URWANE STANOWISKO (etap 2): wieża zniszczona albo oderwana z gniazdem → wtórny wybuch zawartości (obraz) i mały impuls
@@ -285,6 +286,7 @@ export class Wnetrznosci {
    */
   _wyrwy(ok, s) {
     const T = WNETRZNOSCI, Z = ok.stan.zdarzenia, M = ok.d.M, mapa = ok.d.mapa, czas = this.sc.czas;
+    if (this._czynneWyrwy() >= T.wyrwyRazem) { this.licz.wyrwyOdrzucone++; return; }
     for (let i = 0; i < Z.length; i++) {
       if (this._wyrwyKroku >= T.wyrwyNaKrok) return;
       if (s.powietrze < T.wyrwaKoszt * 0.5) return;
@@ -311,6 +313,14 @@ export class Wnetrznosci {
       const r = Math.min(45, Math.max(10, 0.45 * M.rozmiar[o]));
       this._zdarzenie(TYP_WN.WYRWA, ok, _p[0], _p[1], _p[2], r, R[1] * ny + R[2] * nz, R[4] * ny + R[5] * nz, R[7] * ny + R[8] * nz);
     }
+  }
+
+  /** Czynne wyrwy wszystkich okrętów (upust w toku). */
+  _czynneWyrwy() {
+    const L = this.sc.okrety, czas = this.sc.czas;
+    let n = 0;
+    for (let i = 0; i < L.length; i++) { const w = L[i].wn; if (!w) continue; for (let k = 0; k < w.wyrwyDo.length; k++) if (w.wyrwyDo[k] > czas) n++; }
+    return n;
   }
 
   /**

@@ -5,8 +5,8 @@
 //
 //  - RDZEŃ (wybuch reaktora): duży wybuch w komorze (profil `capital`, rozmiar z długości kadłuba), po chwili drugi wzdłuż
 //    osi kadłuba (`cut` — strumienie gazu z rozerwanego środka) i dwa mniejsze wtórne w płytach obok;
-//  - ŚMIERĆ przez rozpad konstrukcji: dym zgniotu w środku (`crush` — dużo dymu, słaby błysk) i 3–4 mniejsze wybuchy
-//    wtórne w różnych miejscach kadłuba przez ~2 s.
+//  - ŚMIERĆ przez rozpad konstrukcji: wybuch w środku (`capital`, mniejszy niż reaktor; dym z niego) i 3–4
+//    mniejsze wybuchy wtórne w różnych miejscach kadłuba przez ~2 s.
 // Punkty wtórnych są w RAMIE M okrętu (płyty modelu) i jadą z nim (wrak dryfuje) — świat liczony w chwili wybuchu z lustra.
 // Wysokość: opcja `z` fabryki (kamery 3D — domena gazu, źródła, żar, błysk na prawdziwym z). Czas: kroki fizyki (`fiz.czas`
 // — pauza = sekwencja stoi), losowość `fxRandom`. Obraz nie zmienia wyniku gry.
@@ -30,8 +30,10 @@ const WARSTWA_ZNISZCZEN = 24;
 /** Strojenie sekwencji (rozmiar = ułamek długości kadłuba; jednostka `size` fabryki — kula ognia R = size × profil.fire). */
 export const OBRAZ_WNETRZNOSCI = {
   rdzen: { size: 0.17, sizeMax: 240, cut: 0.1, cutPo: 0.28, wtorne: 2, wtorneSize: 0.05, wtorneOd: 0.5, wtorneDo: 1.6 },
-  smierc: { crush: 0.15, crushMax: 180, wtorne: [3, 4], size: [0.05, 0.085], od: 0.15, do: 2.2, dymPo: 0.9, dym: 0.11 },
-  maksKolejki: 64
+  smierc: { size0: 0.13, size0Max: 180, wtorne: [3, 4], size: [0.05, 0.085], od: 0.25, do: 2.2 },
+  maksKolejki: 64,
+  // A/B kosztu (hak narzędzi `strojenie`): wybuchy na gazie i efekty zniszczeń z dema osobno
+  wybuchy: true, zniszczenia: true
 };
 
 export class ObrazWnetrznosci {
@@ -109,7 +111,7 @@ export class ObrazWnetrznosci {
 
   /** Wybuch w punkcie ramy M okrętu `ok` (lustro): świat z ramy tej chwili, nośnik = prędkość ciała głównego. */
   _wybuchM(ok, lx, ly, lz, profil, size, os = false) {
-    if (!this.wybuch) return false;
+    if (!this.wybuch || !OBRAZ_WNETRZNOSCI.wybuchy) return false;
     const m = ok.model, p = m.zRamy(lx, ly, lz, this._p), g = fizykaNaGre(this.ctx.u, p[0], p[1], this._g);
     const b = ok.model.bodies[0], v = predkoscNaGre(b.vel.x, b.vel.y, this._v), o = this._o;
     o.x = g[0]; o.y = g[1]; o.size = size; o.profile = profil; o.vx = v[0]; o.vy = v[1];
@@ -184,11 +186,12 @@ export class ObrazWnetrznosci {
     } else if (typ === TYP_WN.SMIERC) {
       this.stat.smierc++;
       const S = C.smierc;
-      // dym zgniotu w środku (ciało główne)
+      // wybuch śmierci w środku (ciało główne; profil okrętu liniowego, mniejszy niż reaktor — jak dawny wybuch zbiornika
+      // przy śmierci okrętu): kula ognia, strumienie gazu i dym, który się rozchodzi
       const b = ok.model.bodies[0], p = ok.model.doRamy(b.pos.x, b.pos.y, b.pos.z, this._m);
-      this._wybuchM(ok, p[0], p[1], p[2], 'crush', Math.min(S.crushMax, S.crush * L));
-      // drugi kłąb dymu z przełamania (rozdarte przewody i zbiorniki) chwilę po pierwszym — dym zostaje i rzednie
-      this._kolejka(ok, t + S.dymPo, p[0], p[1], p[2], 'crush', S.dym * L);
+      this._wybuchM(ok, p[0], p[1], p[2], 'capital', Math.min(S.size0Max, S.size0 * L));
+      // AGENT: bez drugiego kłębu `crush` w tym samym miejscu — wpadał do domeny gazu wybuchu głównego, dokładał paliwa
+      // i ogień świecił białą kulą przez ~8 s (zrzut `31-4`, przebieg 12-14); dym niesie sam profil `capital`
       const n = S.wtorne[0] + Math.floor(fxRandom.next() * (S.wtorne[1] - S.wtorne[0] + 1)), q = this._p;
       for (let k = 0; k < n; k++) {
         if (!this._punktKadluba(ok, q)) break;
@@ -213,7 +216,7 @@ export class ObrazWnetrznosci {
 
   /** Zdarzenie efektu zniszczeń (fasada `DamageFx`, styl „Gaz”) w punkcie rekordu, z wysokością i pionem. */
   _zniszczenie(ok, Z, o, rodzaj, opts) {
-    if (!this.stat.damageFx) return;
+    if (!this.stat.damageFx || !OBRAZ_WNETRZNOSCI.zniszczenia) return;
     const e = this._encja(ok), g = fizykaNaGre(this.ctx.u, Z[o + 2], Z[o + 3], this._d), k = this._kierunek(Z, o, this._k || (this._k = { dx: 0, dy: 0, dz: 0 }));
     opts.lz = Z[o + 4] - e.z - WARSTWA_ZNISZCZEN; opts.dz = k.dz; opts.style = DAMAGE_STYLE.GAZ;
     try { DamageFx[rodzaj](e, g[0], g[1], k.dx, k.dy, opts); } catch (err) { this.stat.blad = String(err?.stack || err); }

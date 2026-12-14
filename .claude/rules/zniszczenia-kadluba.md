@@ -5,19 +5,74 @@ paths:
   - "dema/zniszczenia-webgpu.js"
   - "dema/damage-fx-demo.html"
   - "tests/damageFx.test.mjs"
+  - "src/okrety-szkielet/wnetrznosci/**"
+  - "src/gra/wnetrznosci/**"
+  - "tests/wnetrznosciRdzen.test.mjs"
 ---
 
-# Efekty zniszczeń kadłuba: rozszczelnienie, silnik, hardpoint w dwóch stylach (demo, niewpięte)
+# Efekty zniszczeń kadłuba: rozszczelnienie, silnik, hardpoint w dwóch stylach; „wnętrzności” okrętu w nowej grze
 
 > STAN 2026-12-13: opis wpięcia w starą grę jest historyczny (tag `checkpoint-stara-gra-2026-12-13`); nowa gra — `docs/PLAN-nowa-gra-3d.md`.
 
 > Reguła obszaru. Claude Code wczytuje ją sam, gdy czytasz albo edytujesz plik pasujący do `paths`. Zasady przekrojowe i indeks reguł: `AGENTS.md`. Nową wiedzę o obszarze dopisuj tutaj: stan i zasady w czasie teraźniejszym, historię i wyniki pomiarów — do `docs/`.
 
+## Nowa gra: „wnętrzności” okrętu (2026-12-14)
+
+- Słowa użytkownika: „»wnętrzności« statków — rdzeń, silniki oraz dym (ten co był wcześniej, jak statek ginął) / Myślę też,
+  że trzeba dodać rozszczelnienie”; skład: „tak z urwanym stanowiskiem broni, ale bez prądu z rdzenia”; styl: „gaz nie impuls”.
+- RDZEŃ (czysty, worker; `src/okrety-szkielet/wnetrznosci/`, na scenie `sc.wnetrznosci`, stan okrętu `ok.wn`): `dane.js` —
+  komora reaktora na model (`RDZENIE_MODELI`, jednostki gry w układzie modelu → rama P0; z bez wpisu — środek kadłuba z mapy
+  wysokości; Atlas pod wieżą rufową, Bellator — jego części `czesc__rdzen`, Iron Skull x −70, frachtowiec w maszynowni
+  x −180; model bez wpisu — automat), szkielet komory (`KOMORA`: belki w kuli 1,6 r, najmniej 16 najbliższych), silniki
+  (`czesc__silnik-*`: waga = masa części, ramię Y). `wnetrznosci.js`:
+  - CO NISZCZY RDZEŃ: energia pocisku po trafionej płycie I po belkach na torze PRZED komorą (`belkiStrzalu(…, tRdzen)` →
+    `przyRdzeniu`; ten sam tor i ta sama pamięć HP belek co cięcie szkieletu), wybuch rakiety z zanikiem, zerwane ≥ 50%
+    belek komory (taran, cięcie). Lekka broń przez całe poszycie nie dochodzi (test). Hak w `ScenaSzkieletu._trafienie`.
+  - ŚMIERĆ OD RDZENIA: od razu (`ok.zniszczony`, `dzialajacy = false`, powód „rdzeń reaktora”) + WYBUCH REAKTORA w symulacji
+    (`_impuls`: belki w promieniu max(3,2 r, pół szerokości kadłuba) pękają z zanikiem — kadłub pęka w poprzek; płyty
+    i części w 0,65 tego promienia odlatują od komory JAKO PŁYTY (lot `StanPlyt`); węzły — pchnięcie promieniste).
+  - ŚMIERĆ PRZEZ ROZPAD (`ocenRozbicie`, także GRACZ — tylko z wnętrznościami): `smierc` → zdarzenie. Gracz zniszczony: bez
+    lotu i napędu (wrak dryfuje), broń zablokowana (`walka.js`), AI go nie celuje (`mozg.js`); F9 — okręty od nowa.
+  - SILNIKI: część oderwana / rozbita / na odciętej części = bez ciągu. `ciagLotu(ok, s)` → model lotu (`lot.js`: `s.ciag`
+    mnoży ciąg główny, `s.znosCiagu` — składowa w bok, `s.momentCiagu` — moment po sterach z sufitem 0,8 × obrót tabeli,
+    `s.obrotK` — obrót × (0,6 + 0,4 · udział)). Gracz (scena) i NPC (pilot AI — ten sam model; poprawia kurs sterami, nowego
+    mózgu nie ma). Domyślne pola lotu = dawny lot bit w bit.
+  - ROZSZCZELNIENIE (bez ciśnienia i przedziałów): płyta (nie część) oderwana w kroku nad wnętrzem (mapa wysokości pod płytą
+    > 14 j.) → zdarzenie WYRWA z normalną od osi przekroju; zapas powietrza okrętu 1 − 0,15 na wyrwę, ≤ 2 czynne na okręt (7 s), ≤ 6 czynnych w całej
+    bitwie, odstęp 1,5 s na okręt, ≤ 2 na krok. Okręt zniszczony — bez wyrw.
+  - URWANE STANOWISKO: wieża przestaje żyć (`walka.js` `_wieze` → `stanowisko(ok, w, B)`) → mały impuls przy czopie
+    (promień 22 j. × skala wieży) i zdarzenie z rodzajem (`rodzajStanowiska`: rakiety → rakiety, plazma / wiązki → ogniwa,
+    szyny / działka / reszta → naboje — Tempest strzela pociskami z magazynu; decyzja sesji 12-14), odstęp 0,4 s; okręt
+    zniszczony — bez (setki wież giną w wybuchu reaktora). Zerwane rakiety — sam obraz, bez obrażeń.
+  - ZDARZENIA kroku `TYP_WN` (RDZEN, SMIERC, SILNIK, WYRWA, STANOWISKO) — rekord `ZD_WN` (12 liczb, świat fizyki), stan
+    okrętu `STAN_WN` (rdzeń, ciąg, silniki, powietrze, zniszczony) — migawka `wn` (`zbierzWnetrznosci` / `zastosujWnetrznosci`
+    → lustro `ok.wnStan`, `ok.zniszczony`, `sc.wnetrznosci.zdKroku`). Rozkaz `wnetrznosci(wl)` (przeżywa reset); rdzeń
+    domyślnie WYŁ. (testy, dema), gra wysyła stan przełącznika przy starcie i po resecie. Krok bez alokacji (test; bez
+    `performance.now` — w Node alokuje).
+- STRONA (`src/gra/wnetrznosci/`, w `MODULY_GRY` po walce): przełącznik w grze „Wnętrzności okrętu” (wł. / wył., na żywo),
+  linia HUD (gracz zniszczony, rdzeń, silniki), kokpit i karta celu (`kokpitDane.js`: RDZEŃ % · SILNIKI n/m, OKRĘT ZNISZCZONY).
+  `obraz.js`: wybuchy na GAZIE (`createExplosionFactory`, opcja `z` — kamery 3D: domena, źródła, żar na prawdziwej
+  wysokości; hak `muzzleGas` WeaponFx zdejmowany — walka bez gazu z luf jak dotąd): RDZEŃ — `capital` (0,17 L, ≤ 240) + `cut`
+  wzdłuż osi po 0,28 s + 2 × `escort` w płytach; ŚMIERĆ — `capital` w środku (0,13 L, ≤ 180; drugi wybuch w tej samej domenie gazu dokarmia
+  ogień — biała kula przez sekundy) + 3–4 wtórne `cruiser` /
+  `escort` w losowych płytach przez ~2 s (punkty w ramie M — jadą z wrakiem). Efekty zniszczeń z dema (`DamageFx`, styl
+  „Gaz”) na pośredniku encji okrętu (układ gry, poza z ramy obrazu co klatkę): `breach` (WYRWA), `engine` (SILNIK —
+  lanca i wyciek), `hardpoint` (STANOWISKO, odmiana z rekordu).
+- WYSOKOŚĆ W FASADZIE (`damageFx.js`, gra 3D): opcje `lz` (wysokość punktu względem z encji, do nośnika) i `dz` (pion
+  normalnej / wydechu: `KIERUNEK_PIONU` w `recipes.js` — `E()` wpisuje go w paczkę); zerwane rakiety lecą na wysokości
+  stanowiska. Bez opcji — płaszczyzna gry, demo bit w bit (test `damageFx`).
+- Sprawdzenie: `node --test tests/wnetrznosciRdzen.test.mjs`; strona `node scripts/webgpu/gra-zrzuty.mjs --sceny
+  wnRdzen,wnRozpad,wnSilnik,wnWyrwa,wnStanowisko,wnKoszt --out .tmp/gra-wn`. Pomiary i liczby:
+  `docs/nowa-gra/WNETRZNOSCI-2026-12-14.md`.
+- Znane braki: refrakcja (fala, gorące powietrze) w perspektywie się nie rysuje (DIST wyłączona — reguła `gra-3d`); emitery
+  efektów zniszczeń nie gasną z płytą pod sobą (gasną z okrętem usuniętym / po czasie); wydech MAIN okrętów w nowej grze
+  nie istnieje — zniszczony silnik nie ma czego gasić; brak przeszkód gazu z kadłubów (dym przenika przez wrak).
+
 ## Stan
 
 - Zamówienie użytkownika (2026-11-25): odnaleźć stare demo zniszczeń („silnik, kadłub, powietrze”), „odpicować” efekty, potem wdrożyć do gry. Stare demo to `dema/damage-fx-demo.html` (WebGL, GLSL, three z CDN — do gry nie wchodzi): urwany hardpoint z odpalającą się amunicją, rozerwany silnik, rozszczelnienie poszycia z upustem powietrza.
 - Nowa wersja powstaje element po elemencie, każdy do oceny użytkownika przed następnym: **1. rozszczelnienie z upustem powietrza — zrobione** (użytkownik po obejrzeniu: „tak, rób silnik” — bez uwag); **2. silnik (utrata kontencji dyszy MAIN) — zrobiony** (użytkownik po obejrzeniu: „okej, teraz hardpoint” — bez uwag); **3. hardpoint (urwane stanowisko broni, trzy odmiany wg zawartości) — zrobiony, czeka na ocenę**. Po ocenie hardpointu — wpięcie w grę (sekcja niżej).
-- **Dwa style obrazu** (użytkownik 2026-11-25 po hardpoincie: „czemu wszystko zrobiłeś w jednym stylu? dorób jeszcze inny styl — dodaj inny styl do dema, może kompletnie inne efekty”): **„Gaz”** (`gaz`, domyślny — długie strugi mgły, ognia i plazmy z puli „gaz w próżni”) i **„Impuls”** (`impuls` — krótkie zdarzenie ze światła, refrakcji, iskier i łuków, potem cisza z uszkodzeniem widocznym na kadłubie; bez strug gazu). Te same trzy zdarzenia, ten sam interfejs fasady; w demie przełącznik. Który styl (albo które zdarzenie w którym stylu) idzie do gry — decyzja użytkownika, czeka na ocenę.
+- **Dwa style obrazu** (użytkownik 2026-11-25 po hardpoincie: „czemu wszystko zrobiłeś w jednym stylu? dorób jeszcze inny styl — dodaj inny styl do dema, może kompletnie inne efekty”): **„Gaz”** (`gaz`, domyślny — długie strugi mgły, ognia i plazmy z puli „gaz w próżni”) i **„Impuls”** (`impuls` — krótkie zdarzenie ze światła, refrakcji, iskier i łuków, potem cisza z uszkodzeniem widocznym na kadłubie; bez strug gazu). Te same trzy zdarzenia, ten sam interfejs fasady; w demie przełącznik. Do nowej gry idzie „Gaz” (decyzja użytkownika 2026-12-14: „gaz nie impuls”) — sekcja „Nowa gra”; „Impuls” zostaje w demie.
 - Moduł `src/3d/damageFx/` stoi na infrastrukturze gry (krok `Core3D.fx`, początek pul, nośnik, siatka świateł, pule efektów broni), ale gra go nie importuje — wejście to wywołania wprost z dema `dema/zniszczenia-webgpu.html` (szkielet jak `dema/naprawa-webgpu`: Core3D, Atlas na belkach, mapa ran).
 - Gra dziś: utrata wieży (`markHardpointDestroyed`, `index.html`) i dyszy (`stepEngineDamage`, `src/game/engineDamage.js`) nie mają żadnego efektu obrazu; upust powietrza ma tylko baza piratów (`pirateBaseVents3D.js` na banku `Fx3D` — kłęby, reguła `baza-piratow`); okręty nie mają modelu ciśnienia ani przedziałów.
 

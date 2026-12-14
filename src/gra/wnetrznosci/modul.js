@@ -6,7 +6,7 @@
 // utraty ciągu i wybuchów śmierci nie ma, jak przed wnętrznościami). Rozkaz `wnetrznosci` przy starcie i po każdym resecie.
 // Hak narzędzi `window.__gra.wnetrznosci`: stan(), rdzen(id), silniki(id), ustaw(wl), stats().
 // ============================================================
-import { ObrazWnetrznosci } from './obraz.js';
+import { ObrazWnetrznosci, OBRAZ_WNETRZNOSCI } from './obraz.js';
 import { wnetrznosciModelu, rodzajStanowiska } from '../../okrety-szkielet/wnetrznosci/wnetrznosci.js';
 import { wiezeModelu } from '../../okrety-szkielet/walka/gniazda.js';
 import { bronOkretu } from '../../okrety-szkielet/walka/bronie.js';
@@ -87,6 +87,8 @@ export const modulWnetrznosci = {
       },
       ustaw: (wl) => { const v = wl ? 'wl' : 'wyl'; if (ctx.przelaczniki?.ma?.('wnetrznosci')) ctx.przelaczniki.ustaw('wnetrznosci', v); else { S.wl = !!wl; ctx.F.wnetrznosci?.(S.wl); } return S.wl; },
       wl: () => S.wl,
+      /** A/B kosztu obrazu (narzędzia): { wybuchy, zniszczenia } — wybuchy na gazie / efekty zniszczeń z dema wł. / wył. */
+      strojenie: (o = {}) => { for (const k of ['wybuchy', 'zniszczenia']) if (o[k] !== undefined) OBRAZ_WNETRZNOSCI[k] = !!o[k]; return { wybuchy: OBRAZ_WNETRZNOSCI.wybuchy, zniszczenia: OBRAZ_WNETRZNOSCI.zniszczenia }; },
       stats: () => ({ wl: S.wl, rdzen: { ...ctx.fiz.wnetrznosci?.licz }, obraz: S.obraz?.stats() ?? null })
     };
   }
