@@ -31,6 +31,8 @@
 // kokpitNaped (kokpit w hipercruise'ie, w ładowaniu skoku i w skoku — prawdziwy napęd kroku 2; celownik zimny),
 // namiarSalwa (namiar na okręt z prawdziwego F6, salwa wież kroku 3 w namierzony cel, F10 usuwa namierzony — namiar spada,
 // F10 usuwa inny — namiar zostaje, F9 — namiar spada).
+// przelaczniki (panel F2 prawdziwym klawiszem, „Skala układu” ×5 kliknięciem myszy → „Zastosuj” → przeładowanie, wybór po
+// kolejnym przeładowaniu, przełącznik próbny `naZywo`, powrót do ×1; klik w panel nie dochodzi do kanwy — `--sceny przelaczniki`),
 // Domyślny zestaw scen bez scen kroku 4 (dodaj: --sceny kokpit,radar,skan,namiar,krawedz,czujka,kokpitNaped,namiarSalwa,kokpitPomiar).
 // Wynik: <out>/*.png, <out>/raport.json (katalog czyszczony z *.png i raportu na starcie; `scenyPrzebiegu`, ścieżki z --out). Kod wyjścia 1: błąd strony / konsoli, pipeline skompilowany w klatce po starcie.
 import { mkdirSync, writeFileSync, readdirSync, rmSync } from 'node:fs';
@@ -941,6 +943,106 @@ try {
         raport.sceny.wenus = { query: args.query || '', tarcze, zEarthDoMars: Math.round(Math.hypot(K('mars').x - E.x, K('mars').y - E.y)) };
         console.log(`wenus: ${JSON.stringify(tarcze)}`);
         await json(`${HAK}.kamera({ tryb: 'zablokowana', zoom: ${(H / 4800).toFixed(4)} })`);
+      } else if (sc === 'przelaczniki') {
+        // PRZEŁĄCZNIKI W GRZE (panel F2, `src/gra/przelaczniki/`): panel prawdziwym klawiszem, kliki prawdziwą myszą (CDP),
+        // „Skala układu” ×5 → „Zastosuj” → przeładowanie, odległości celów × ~5, wybór przeżywa kolejne przeładowanie,
+        // powrót do ×1; klik w panel nie trafia do kanwy (strzał); przełącznik próbny `naZywo` działa bez przeładowania.
+        // Po scenie zapisany wybór skali = ×1 (kolejne sceny bez zmian).
+        const PZ = `${HAK}.przelaczniki`;
+        const wyn = { etapy: [] };
+        const mysz = async (x, y) => {
+          await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+          await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', buttons: 1, clickCount: 1 });
+          await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', buttons: 0, clickCount: 1 });
+        };
+        /** Środek przycisku panelu (selektor CSS) w px CSS. */
+        const srodek = (sel) => json(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; const r = e.getBoundingClientRect(); return { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 }; })()`);
+        const klik = async (sel) => { const p = await srodek(sel); if (!p) throw new Error(`przełączniki: brak ${sel}`); await mysz(p.x, p.y); return p; };
+        const odlMarsa = async () => (await json(`${HAK}.naped.cele()`)).find((c) => c.id === 'mars')?.odleglosc ?? null;
+        const etap = async (nazwa) => {
+          const s = await json(`${HAK}.stats()`);
+          const e = { nazwa, orbity: await json(`${PZ}.wartosc('orbity')`), wybor: await json(`${PZ}.wybor('orbity')`), mars: await odlMarsa(),
+            panel: await json(`${PZ}.stan()`), pipelineSync: s.pipelineSync, bledy: s.bledy.length };
+          wyn.etapy.push(e);
+          console.log(`przełączniki ${nazwa}: ×${e.orbity} (wybór ×${e.wybor}), Mars ${Math.round(e.mars)} j., panel ${e.panel.otwarty ? 'otwarty' : 'zamknięty'} ${e.panel.odchylenia}`);
+          if (s.pipelineSync > 0 || s.bledy.length) { console.log(`PRZEŁĄCZNIKI ${nazwa}: pipeline'y sync ${s.pipelineSync}, błędy ${JSON.stringify(s.bledy.slice(0, 4))}`); kod = 1; }
+          return e;
+        };
+        /** Klik „Zastosuj” → przeładowanie strony → gotowa gra. */
+        const zastosujIPrzeladuj = async () => {
+          await ev('window.__przedPrzeladowaniem = 1');
+          await klik('#przelaczniki-panel button[data-akcja="zastosuj"]');
+          const t0 = Date.now();
+          for (;;) {
+            let stara = true;
+            try { stara = await ev('window.__przedPrzeladowaniem === 1', 5000); } catch { stara = true; }
+            if (!stara) break;
+            if (Date.now() - t0 > 30000) throw new Error('przełączniki: „Zastosuj” nie przeładował strony');
+            await sleep(200);
+          }
+          await gotowosc(HAK);
+          await czekaj(1200);
+        };
+        await json(`${HAK}.kamera({ tryb: 'zablokowana', zoom: ${(H / 4800).toFixed(4)} })`);
+        await czekaj(600);
+        const e0 = await etap('start');
+        if (e0.orbity !== 1) { console.log('PRZEŁĄCZNIKI: start nie w ×1'); kod = 1; }
+        await zrzut('16-przelaczniki-zamkniety');
+        // F2 prawdziwym klawiszem
+        await cdp.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'F2', code: 'F2', windowsVirtualKeyCode: 113 });
+        await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'F2', code: 'F2', windowsVirtualKeyCode: 113 });
+        await klatki(4);
+        const st1 = await json(`${PZ}.stan()`);
+        if (!st1.otwarty) { console.log('PRZEŁĄCZNIKI: F2 nie otworzył panelu'); kod = 1; }
+        // klik w panel: licznik zdarzeń kanwy i ostatni strzał przed / po (kanwa nie może dostać kliku)
+        await ev(`(() => { window.__klikiKanwy = 0; document.getElementById('gl').addEventListener('pointerdown', () => { window.__klikiKanwy++; }); return 1; })()`);
+        const strzalPrzed = JSON.stringify((await json(`${HAK}.stats()`)).fizyka.ostatniStrzal);
+        await klik('#przelaczniki-panel button[data-akcja="opcja"][data-wartosc="5"]');
+        await klatki(6);
+        const st2 = await json(`${PZ}.stan()`);
+        wyn.klikKanwy = await json('window.__klikiKanwy');
+        wyn.strzalPoKliku = JSON.stringify((await json(`${HAK}.stats()`)).fizyka.ostatniStrzal) !== strzalPrzed;
+        if (wyn.klikKanwy !== 0 || wyn.strzalPoKliku) { console.log(`PRZEŁĄCZNIKI: klik w panel doszedł do gry (kanwa ${wyn.klikKanwy}, strzał ${wyn.strzalPoKliku})`); kod = 1; }
+        if (st2.oczekujace.orbity !== 5) { console.log(`PRZEŁĄCZNIKI: wybór ×5 nie czeka na „Zastosuj” ${JSON.stringify(st2.oczekujace)}`); kod = 1; }
+        if (await json(`${PZ}.wybor('orbity')`) !== 1) { console.log('PRZEŁĄCZNIKI: klik opcji zapisał wybór przed „Zastosuj”'); kod = 1; }
+        await zrzut('17-przelaczniki-wybor-x5');
+        if (st2.prostokat) {
+          const a = st2.prostokat, b = st2.przycisk, x0 = Math.min(a.x0, b.x0), y0 = Math.min(a.y0, b.y0);
+          wycinek('17-przelaczniki-wybor-x5', '17b-panel-wycinek', x0 - 6, y0 - 6, Math.max(a.x1, b.x1) - x0 + 12, Math.max(a.y1, b.y1) - y0 + 12);
+        }
+        await zastosujIPrzeladuj();
+        const e5 = await etap('po ×5');
+        if (e5.orbity !== 5) { console.log('PRZEŁĄCZNIKI: po „Zastosuj” skala nie ×5'); kod = 1; }
+        wyn.stosunekMarsa5 = +(e5.mars / e0.mars).toFixed(3);
+        await zrzut('18-po-przeladowaniu-x5');
+        // wybór przeżywa kolejne przeładowanie (F5 użytkownika)
+        await ev('window.__przedPrzeladowaniem = 1');
+        await cdp.send('Page.reload', {});
+        await sleep(500);
+        await gotowosc(HAK); await czekaj(1000);
+        const e5b = await etap('drugie przeładowanie');
+        if (e5b.orbity !== 5) { console.log('PRZEŁĄCZNIKI: wybór ×5 nie przeżył przeładowania'); kod = 1; }
+        // przełącznik próbny `naZywo` (narzędzie): działa od razu, bez przeładowania
+        await json(`${PZ}.dodaj({ id: 'probaNaZywo', nazwa: 'Próba (narzędzie)', opis: 'Przełącznik próbny sceny zrzutów — zmiana od razu.', opcje: [{ wartosc: 'a', etykieta: 'A' }, { wartosc: 'b', etykieta: 'B' }], domyslna: 'a', tryb: 'naZywo' })`);
+        await cdp.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'F2', code: 'F2', windowsVirtualKeyCode: 113 });
+        await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'F2', code: 'F2', windowsVirtualKeyCode: 113 });
+        await klatki(4);
+        await ev('window.__bezPrzeladowania = 1');
+        await klik('#przelaczniki-panel button[data-akcja="opcja"][data-id="probaNaZywo"][data-wartosc="b"]');
+        await klatki(4);
+        wyn.naZywo = { wartosc: await json(`${PZ}.wartosc('probaNaZywo')`), bezPrzeladowania: await json('window.__bezPrzeladowania === 1') };
+        if (wyn.naZywo.wartosc !== 'b' || !wyn.naZywo.bezPrzeladowania) { console.log(`PRZEŁĄCZNIKI: naZywo ${JSON.stringify(wyn.naZywo)}`); kod = 1; }
+        await zrzut('19-panel-x5-i-proba');
+        await json(`${PZ}.ustaw('probaNaZywo', 'a')`);
+        // powrót do ×1 przez panel
+        await klik('#przelaczniki-panel button[data-akcja="opcja"][data-id="orbity"][data-wartosc="1"]');
+        await klatki(4);
+        await zastosujIPrzeladuj();
+        const e1 = await etap('powrót ×1');
+        if (e1.orbity !== 1 || e1.wybor !== 1) { console.log('PRZEŁĄCZNIKI: powrót do ×1 nie zadziałał'); kod = 1; }
+        wyn.stosunekMarsaPowrot = +(e1.mars / e0.mars).toFixed(3);
+        raport.sceny.przelaczniki = wyn;
+        console.log(`przełączniki: Mars ×5 / ×1 = ${wyn.stosunekMarsa5}, po powrocie ${wyn.stosunekMarsaPowrot}`);
       } else if (sc === 'drganie') {
         // DRGANIE OBRAZU OKRĘTU DALEKO OD ZIEMI (dług FLOAT32): gracz przy Jowiszu w spoczynku — różnica pozycji płyt
         // obrazu (rama) między klatkami i różnica pikseli dwóch zrzutów w odstępie (kadr okrętu z bliska)

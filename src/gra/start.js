@@ -17,7 +17,8 @@ import { Core3D } from '../3d/core3d.js';
 import { SwiatOkretow3D } from '../3d/okretySzkielet/obrazOkretow.js';
 import { DT, prng } from '../okrety-szkielet/stale.js';
 import { BRONIE } from '../okrety-szkielet/plyty/bron.js';
-import { zbudujUklad, ziarnoZAdresu, miejsceStartu, skalaOrbitZAdresu } from './mapaUkladu.js';
+import { zbudujUklad, ziarnoZAdresu, miejsceStartu, PRZELACZNIK_SKALI_UKLADU } from './mapaUkladu.js';
+import { utworzRejestr } from './przelaczniki.js';
 import { utworzUklad, fizykaNaGre, yawZMacierzy, scenaNaFizyke } from './uklad.js';
 import { utworzKamere, KAMERA_GRY, ustawOkno, krokKamery, przelaczTryb, kolko, obroc, przesun, promienEkranu, rzutNaEkran } from './kamera.js';
 import { utworzWejscieGry, akcjaZbocza, utworzStukniecia, wejscieLotuZAkcji, KODY_BEZ_DOMYSLNEJ } from './akcje.js';
@@ -91,8 +92,13 @@ async function main() {
   const kanwa = $('gl');
   let W = innerWidth, H = innerHeight;
   // świat: układ Sol (te same stałe co dotąd), miejsce startu przy ringu Ziemi, początek fizyki
-  // podgląd skali układu (`?orbity=N`, `mapaUkladu.js`): orbity × N, far kamery × N; bez parametru — jak dotąd
-  const uklad = zbudujUklad(ziarnoZAdresu(location.search), { orbity: skalaOrbitZAdresu(location.search) });
+  // PRZEŁĄCZNIKI W GRZE (`przelaczniki.js`, panel F2): wybory użytkownika z localStorage (jeden klucz); parametr adresu
+  // o nazwie przełącznika — tylko nadpisanie narzędzi. Skala układu („Skala układu”, `?orbity=N` dla narzędzi):
+  // orbity × N, far kamery × N; bez wyboru — jak dotąd
+  let magazyn = null;
+  try { magazyn = window.localStorage; } catch { magazyn = null; }
+  const przelaczniki = utworzRejestr({ magazyn, adres: location.search });
+  const uklad = zbudujUklad(ziarnoZAdresu(location.search), { orbity: przelaczniki.dodaj(PRZELACZNIK_SKALI_UKLADU) });
   const start = miejsceStartu(uklad, ODSTEP_OD_RINGU);
   // rząd kukieł (+Y fizyki) ma stać dalej od Ziemi: początek fizyki w punkcie startu, oś Y = północ sceny
   const u = utworzUklad(start.x, -start.y);
@@ -101,7 +107,7 @@ async function main() {
   stan.camera = krokKamery(kam, { dt: 0, u, poza: [0, 0, 0], v: [0, 0] });
   podepnijGlobale(stan);
   // kontekst modułów gry (`moduly.js`) — pola dochodzą w trakcie startu
-  const ctx = { S, stan, uklad, u, kam, kanwa, Core3D, zglos, hak, okno: { W, H } };
+  const ctx = { S, stan, uklad, u, kam, kanwa, Core3D, zglos, hak, przelaczniki, okno: { W, H } };
   // dane okrętów równolegle z urządzeniem GPU
   const daneP = wczytajModele(kurtyna);
   kanwa.width = W; kanwa.height = H;

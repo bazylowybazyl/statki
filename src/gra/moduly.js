@@ -26,7 +26,16 @@
 // `ctx` (jeden obiekt na grę, pola dochodzą w trakcie startu): S (stan powłoki: pauza, mysz, bledy…), stan (stan renderu
 // dla `RenderWorld`), uklad (mapa układu), u (przeliczenie fizyka ↔ gra ↔ scena, `uklad.js`), kam (kamera gry), kanwa,
 // Core3D, zglos(tekst), F (kanał rozkazów do rdzenia fizyki), fiz (LUSTRO rdzenia — tylko odczyt), okr3d (obraz okrętów),
-// sw (świat: planety, ring, pas), kule (ciała niebieskie), input (warstwa wejścia), hud, okno { W, H }.
+// sw (świat: planety, ring, pas), kule (ciała niebieskie), input (warstwa wejścia), hud, okno { W, H },
+// przelaczniki (rejestr PRZEŁĄCZNIKÓW W GRZE — `src/gra/przelaczniki.js`, od początku startu).
+//
+// PRZEŁĄCZNIKI W GRZE (decyzja użytkownika 2026-12-14 — wariant do oceny = przełącznik w grze, nie `?x=`): moduł rejestruje
+// swój w `start(ctx)` JEDNĄ instrukcją, np.
+//   zastosuj(ctx.przelaczniki.dodaj({ id: 'mojWariant', nazwa, opis, opcje: [{ wartosc, etykieta }…], domyslna,
+//     tryb: 'naZywo', przyZmianie: zastosuj }));
+// `dodaj` zwraca wartość (zapis użytkownika → domyślna; parametr adresu `?mojWariant=` — tylko narzędzia). `naZywo` — zmiana
+// w panelu (F2) woła `przyZmianie(v)` od razu; `przeladuj` — wartość czyta start, panel zapisuje wybór i przeładowuje
+// stronę (wpis, który buduje świat przed modułami, rejestruje powłoka — np. „Skala układu” w `start.js`). Reguła `gra-3d`.
 // `t` (jeden obiekt, nadpisywany co klatkę — nie trzymaj referencji do wartości): teraz, dtK (czas klatki), dtGry
 // (0 w pauzie), wej, alpha, cam.
 //
@@ -58,9 +67,11 @@ import { startModulow, hakModulow, akcjaModulow, wskaznikModulow, linieHudModulo
 import { modulNapedu } from './naped/modul.js';
 import { modulWalki } from './walka/modul.js';
 import { modulInterfejsu } from './interfejs/modul.js';
+import { modulPrzelacznikow } from './przelaczniki/modul.js';
 
-/** Kolejność = kolejność wywołań haków (napęd ustawia stery i kamerę skoku, walka strzela, interfejs rysuje na końcu). */
-export const MODULY_GRY = Object.freeze([modulNapedu, modulWalki, modulInterfejsu]);
+/** Kolejność = kolejność wywołań haków (napęd ustawia stery i kamerę skoku, walka strzela, interfejs rysuje na końcu;
+ * panel przełączników — ostatni: rejestruje się po przełącznikach innych modułów). */
+export const MODULY_GRY = Object.freeze([modulNapedu, modulWalki, modulInterfejsu, modulPrzelacznikow]);
 
 export const modulyStart = (ctx) => startModulow(MODULY_GRY, ctx);
 export const modulyHak = (nazwa, ctx, arg) => hakModulow(MODULY_GRY, nazwa, ctx, arg);
