@@ -187,7 +187,7 @@ export class ViewState3D {
    * rzut stożka widzenia do odległości reach na płaszczyznę z = 0 (bez obcinania dołem — obejmuje
    * wszystko, co kamera może widzieć bliżej niż reach).
    */
-  groundBox(reach, out) {
+  groundBox(reach, out, planeZ = 0) {
     const R = Math.max(1, reach);
     const e = this.eye;
     let minX = e.x, maxX = e.x, minY = -e.y, maxY = -e.y;
@@ -202,9 +202,11 @@ export class ViewState3D {
       let dz = f.z + r.z * sxn * tanH + u.z * syn * tanV;
       const l = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1;
       dx /= l; dy /= l; dz /= l;
-      // Do płaszczyzny z = 0, jeśli promień w nią trafia bliżej niż R; inaczej punkt w odległości R.
+      // Do płaszczyzny z = planeZ (domyślnie płaszczyzna gry), jeśli promień w nią trafia bliżej niż R; inaczej punkt
+      // w odległości R. Płaszczyzna nad okiem (pas 3D — warstwa nad okrętem) — promienie w górę.
       let t = R;
-      if (dz < -1e-6) t = Math.min(R, -e.z / dz);
+      if (planeZ === 0) { if (dz < -1e-6) t = Math.min(R, -e.z / dz); }
+      else if (Math.abs(dz) > 1e-6 && (planeZ - e.z) / dz > 0) t = Math.min(R, (planeZ - e.z) / dz);
       if (t < 0) t = R;
       const gx = e.x + dx * t;
       const gy = -(e.y + dy * t);

@@ -21,6 +21,11 @@ paths:
   - "scripts/webgpu/warp-kilwater-gra.mjs"
   - "dema/warp-kilwater-gemini.*"
   - "dema/warp-kilwater-gemini/**"
+  - "dema/warp-lejek.*"
+  - "dema/warp-lejek/**"
+  - "scripts/webgpu/warp-lejek-demo.mjs"
+  - "scripts/webgpu/warp-lejek-arkusz.py"
+  - "tests/warpLejek.test.mjs"
 ---
 
 # Warp: efekty boków kadru (W1–W3) i przylot / wylot „jak w Gwiezdnych Wojnach”
@@ -78,6 +83,96 @@ paths:
   `python scripts/webgpu/warp-kilwater-arkusz.py <katalog>`).
 - KILWATER JEDNOSTEK (przyloty, odloty, floty NPC — partia tafli z LOD w demie, `przyloty.js`) — etap B; NPC mają dziś
   wygląd z gry (płaski wir, fale, błyski).
+
+## Lejek ze śladem (demo `dema/warp-lejek.html`, etap 1 — niewpięty w grę; wygląd odrzucony 2026-12-14 — zastąpiony bryłą)
+
+- DECYZJA UŻYTKOWNIKA 2026-12-14 („Lejek ze śladem”; opis, zrzuty, koszt i pytania: `docs/WARP-KILWATER-wdrozenie.md` § 11):
+  kilwater skoku gracza jako BRYŁA — przezroczysty lejek refrakcji wokół toru lotu — a jego oś to PRAWDZIWA historia toru
+  (łuk wokół kuli planety zostaje wygięty), na wysokości okrętu, we wspólnej głębi jednego świata. WYGLĄD USTALONY (wzór
+  Gemini tafli — „nawet bym nie tonował w dół”): nowa jest tylko geometria; zmiana wzoru, stałej albo barwy — tylko na słowo
+  użytkownika, najpierw w tafli i demie `warp-kilwater-gemini`.
+- MODUŁ `src/3d/warp/kilwater/`: `lejekSlad.js` (czysty: historia toru `SladToru` w Float64Array, próbkowanie po długości
+  łuku, promień przekroju `promienLejka`), `lejekTSL.js` (siatka rury z bufora śladu `uTrail` — `uniformArray` ze stałą
+  nazwą `lejekSlad`, materiał), `lejek.js` (sterownik `LejekKilwatera`: krok Core3D.fx `order: 1` PO kroku „kilwater
+  gracza”). Fazy, kształt, narastanie i osiadanie dalej liczy sterownik tafli (automat etapu A) — lejek czyta jego
+  uniformy `U`; tryb „Lejek”: siła klina przechodzi z tafli na lejek (tafla 0; bez ładowania, kopu, błysku i podniesienia
+  osiadania — ukryta), ładowanie i kop zostają na tafli bez zmian (etap 1).
+- WZÓR NA ŚCIANCE: pole = `evaluateSpaceSurface` tafli w (s, u) — s wzdłuż toru, u = rzut promienia przekroju na kierunek
+  „w poprzek widoku” (prostopadły do osi i do kamery w przekroju; kamera w przekroju — prawa burta, kąt wokół osi). Z zewnątrz
+  lejek pokazuje klin wzoru od sylwetki do sylwetki (z góry = tafla, z boku — klin z grubością), ściany tylne tylko z kamerą
+  w lejku. Kolor i refrakcja — kopia 1:1 fragmentu tafli, kierunek przesunięcia zawsze w osiach ekranu (J⁻¹ · spadek).
+  PRZEKRÓJ = obrys klina z góry: większy z ramienia klina + 2,2 σ zboczy i łuku dziobowego wzoru (parabola wokół kadłuba,
+  gaśnie za rufą) — bez łuku czubek lejka był szpilką zamiast zaokrąglenia tafli.
+- DWIE SIATKI na wspólnej geometrii (dwa warianty materiału): ściany przednie zawsze, tylne tylko z kamerą w lejku albo
+  przy nim (`kameraWLejku` — odległość od osi / promień < `LEJEK.wnetrzeDo` × 1,15). `Discard` w WGSL nie kończy pracy
+  fragmentu (pułapka 13): jedna siatka DoubleSide liczyła pole wzoru na niewidocznych tylnych ścianach z zewnątrz.
+- RYSUNEK: pass `kilwater` (warstwa 14 — po kopii tła), Z TESTEM GŁĘBI bez zapisu (planeta bliżej kamery zasłania lejek),
+  kadłub rysuje pass gry po nim (nie jest łamany); początek siatki = środek kadłuba (double w `mesh.position`), bufor śladu
+  względem niego. KONIEC ŚLADU: 'wzor' (domyślny — jak tafla, koniec przyklejony do żyłek, narastanie przyjęte 12-05)
+  albo 'swiat' (droga statku od kopu po torze) — przycisk w demie, decyzja użytkownika czeka; hamowanie — osiadanie tafli.
+- SKALA UKŁADU (podgląd orbit × n — `gra.html?orbity=`, prędkości × n): od drogi w jednostkach świata zależy tylko koniec
+  'swiat' i próg teleportu historii — przez jeden mnożnik `ustawSkaleUkladu(n)` (`dlugoscOdKopu`: droga od kopu / (k · n)).
+  Wzór, przekrój, odstęp pierścieni i zasięg są w jednostkach wzoru (skala kadłuba), tempo żyłek z automatu (prędkość
+  znormalizowana). Nowa zależność od drogi albo prędkości w j. świata — przez ten mnożnik albo prędkość / prędkość skoku.
+- DEMO: świat i kamera nowej gry (`src/gra/swiat.js`, `kamera.js`, `Core3D.jedenSwiat`), Atlas nowej gry (obraz szkieletu
+  z płytami, lustro bez kroków przesuwane sztywno po torze — `dema/warp-lejek/okret.js`), skok po torze sceny z profilem
+  prędkości `warpDrive.js` (`dema/warp-lejek/skok.js`: tory — prosty, omijanie Ziemi łamaną z planera gry `planujTrase`
+  przelatywaną jednym skokiem z narożnikiem zaokrąglonym łukiem 60 tys. j. (`torZTrasy`, poza promieniem omijania; krok 2
+  leci dziś każdy odcinek osobnym skokiem), przelot obok Marsa), warp „Nurt” gry z kilwaterem etapu A z flagą `tylkoKilwater` jak gra w perspektywie (bez gałęzi
+  liczonych z góry: smugi „jak w Gwiezdnych Wojnach”, soczewka świata, smugi gwiazd, boki kadru). Pozy kamery „od tyłu” / „z boku” = wolna kamera prowadzona
+  kursem (przejście smoothstep 1,2 s), Alt — swobodna. Hak `window.__demo`.
+- SPRAWDZENIE: `node --test tests/warpLejek.test.mjs` (ślad na łuku, promień = klin, WGSL w Node); zrzuty
+  `node scripts/webgpu/warp-lejek-demo.mjs [--tryby start,arkusze,pary,ladowanie,szeroko,obrot,zaslanianie,przebieg,gpu]
+  [--rozm 5120x1440]` (→ `.tmp/warp-lejek/`), arkusze `python scripts/webgpu/warp-lejek-arkusz.py <katalog>`.
+
+## Bryła kilwatera — prototyp Gemini 3D (lot i wyjście skoku gracza w `gra.html`)
+
+- DECYZJA UŻYTKOWNIKA 2026-12-14 (po lejku etapu 1: „nie podobają mi się te puste przestrzenie i widoczne ścięcia — może
+  prawdziwy efekt 3D?”; po prototypie Gemini „Napęd Alcubierre'a 3D — wolumetryczny kilwater przestrzeni”: „dawaj do gry,
+  pamiętaj, że masz do przerobienia wejście i wyjście”): lot skoku gracza rysuje WOLUMETRYCZNY kilwater z prototypu, 1:1.
+  Opis, zrzuty, koszt: `docs/WARP-KILWATER-wdrozenie.md` § 12. Prototyp (z poprawką błędu Gemini — `ShaderPass` podstawiał
+  pusty bufor pod tło) — `.tmp/warp-lejek/gemini3d/kilwater-3d.html` w worktree lejka (poza gitem).
+- MODUŁ `src/3d/warp/kilwater/brylaTSL.js` (TSL — przekład passa `VolumetricWake3DShader`: otoczka, gęstość i barwa, szum
+  `ridgedVeins3D`, marsz Beera-Lamberta, refrakcja z gradientu potencjału w płaszczyźnie kamery; STAŁE, BARWY I PROGI
+  Z PROTOTYPU — zmiana tylko na słowo użytkownika, najpierw w prototypie) + sterownik `lejek.js` w trybie `LEJEK_TRYB.bryla`.
+  Różnice wobec prototypu to geometria gry: oś = historia toru (`SladToru`, jak lejek; bufor `uSlad` — `uniformArray` ze
+  stałą nazwą `brylaSlad`), układ (s, u, v) z rzutu na ramkę toru (dwa przybliżenia indeksu pierścienia), jednostki
+  prototypu = świat / kP (kP = długość kadłuba / 7,6; środek kadłuba w s = +0,5), marsz tylko w OBRYSIE (rura ścian TYLNYCH
+  o promieniu otoczki z denkiem na końcu śladu — jedna warstwa na promień, także z kamerą w środku; wejście — pole
+  odległości obrysu od kamery; promień pierścieni bez wcięć — `promienOtoczki` z biegnącym maksimum), tło = kopia sceny
+  pod passem gry (`Core3D.kilwaterBackdrop`), kadłuby rysuje pass gry PO bryle (nie są łamane ani przykrywane).
+- STAN PROTOTYPU z faz automatu tafli (zegar efektu WarpNurt — pauza stoi): kop → moc pola 0,32 → 1, koniec śladu jak
+  tafla (`U.uGrowEnd` — narastanie przyjęte 12-05; przycisk dema „w miejscu kopu” — droga od kopu) do 115° łuku prototypu
+  (`BRYLA.ogon` ≈ 168,6 j. prot. ≈ 22 długości kadłuba); wyjście i hamowanie — moc gaśnie, ślad odrywa się od rufy
+  (+16 j./s) i kurczy od końca (−12 j./s), najdłużej 4,2 s (dynamika prototypu).
+- WEJŚCIE I WYJŚCIE W 3D (user 2026-12-14 po bryle: „jest git — popraw wyjście z warp, żeby nie było płaskiej linii 2D,
+  tylko 3D od środka statku, i wir też 3D poziomy”): w tej samej objętości, tym samym szumem żyłek i paletą — WIR ładowania:
+  lejek wokół kadłuba z osią POZIOMĄ wzdłuż kursu (wylot za rufą 6 j. prot., szyjka przed dziobem 0,7; pięć spiralnych
+  ramion skręconych wzdłuż osi, krążą, zaciskają się z napięciem ładowania `G.chargeTension`, po kopie gasną τ 0,12 s;
+  `BRYLA.wir`); WIĄZKA od środka kadłuba wzdłuż kursu (rdzeń + halo, żyłki płyną do przodu; `BRYLA.wiazka`) — w ładowaniu
+  rośnie do punktu skoku (4,5 L), po kopie wystrzeliwuje i gaśnie, przy wyjściu sięga miejsca zatrzymania (zwiastun
+  przylotu `kg.arr`: siła `herald`, długość do punktu zatrzymania, najwyżej 60 j. prot.). W trybie bryły tafla jest ukryta
+  CAŁA (zasysanie, wgniecenie i korytarz kursu były płaskie), a płaskie drobiny gracza — wir zbierania, nić zwiastuna,
+  ślad wlotu, snop hamowania i poświaty punktów skoku i zatrzymania — wyłączone flagą `KilwaterGracza.bezDrobinGracza`
+  (stan osi przylotu liczy się dalej); strugi zostają. Wygląd wejścia i wyjścia zaprojektowany tu (nie Gemini) według
+  słów użytkownika — zmiana na jego słowo.
+- RYSUNEK: pass `kilwater` (warstwa 14), `renderOrder` −2e6, test głębi bez zapisu, kolor zastępuje piksel (tło z kopii
+  + światło), `Discard` tam, gdzie nic. DWIE SIATKI na wspólnej geometrii obrysu: kamera POZA obrysem — ściany PRZEDNIE,
+  marsz od fragmentu do wyjścia szukanego krokami po polu odległości obrysu (ściany tylne chowały się za brzegiem bliskiej
+  Ziemi przy starcie i bryła urywała się prosto wzdłuż limbu); kamera W obrysie (`kameraWLejku` q < 0,98) — ściany TYLNE,
+  marsz od kamery. Rzecz, która naprawdę stoi przed bryłą (moduł doku ringu), zasłania ją — to nie ucięcie. Rozgrzewka:
+  wpis `kilwater: lejek` (siatki lejka i obie siatki bryły), `compileNow` przy pierwszym skoku.
+- GRA: `src/gra/naped/obrazSkoku.js` tworzy sterownik po `WarpNurt.init` (przed `flush`) i co klatkę po kadrze skoku podaje
+  środek kadłuba w SCENIE (`fizykaNaScene` — początek fizyki + fizyka; pozycja fizyki daje bryłę miliony jednostek od
+  statku), kurs (kierunek skoku albo dziób) i oko kamery. Wybór obrazu lotu — PRZEŁĄCZNIK W GRZE „Obraz skoku (warp)”
+  (panel F2, `PRZELACZNIK_OBRAZU_SKOKU` w `obrazSkoku.js`, na żywo — trzy obrazy są w rozgrzewce): bryła 3D (domyślnie) /
+  tafla / lejek; narzędzia — `__gra.przelaczniki.ustaw('obrazSkoku', v)`; stan — `__gra.naped.obraz().bryla`.
+- SŁOŃCE: sonda blasku porównuje kolor tarczy — jasna bryła przed tarczą liczy się jako widoczna tarcza (skok ku Słońcu,
+  kamera za statkiem: widoczność 0,98 z bryłą, 0,93 z taflą, siła blasku ta sama); kamera W bryle (od tyłu, blisko) widzi
+  kadr zalany mleczną bielą — wygląd prototypu zza rufy.
+- SPRAWDZENIE: `node --test tests/warpLejek.test.mjs` (obrys, WGSL w Node); demo — przycisk „Bryła 3D (Gemini)” (domyślny),
+  zrzuty `node scripts/webgpu/warp-lejek-demo.mjs --obraz bryla [--tryby …]`, arkusze `… warp-lejek-arkusz.py <kat> --obraz
+  bryla`; gra — `node scripts/webgpu/gra-zrzuty.mjs --sceny lot` (skok na Marsa: zablokowana, z boku, wyjście).
 
 ## Boki kadru w skoku gracza
 

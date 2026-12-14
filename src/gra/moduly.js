@@ -70,10 +70,12 @@ import { modulInterfejsu } from './interfejs/modul.js';
 import { modulPylu } from './pyl/modul.js';
 import { modulSlonca } from './slonce/modul.js';
 import { modulPrzelacznikow } from './przelaczniki/modul.js';
+import { modulAi } from './ai/modul.js';
 
 /** Kolejność = kolejność wywołań haków (napęd ustawia stery i kamerę skoku, walka strzela, pył czyta kamerę po kadrze
- * skoku, interfejs rysuje na końcu; panel przełączników — ostatni: rejestruje się po przełącznikach innych modułów). */
-export const MODULY_GRY = Object.freeze([modulNapedu, modulWalki, modulPylu, modulSlonca, modulInterfejsu, modulPrzelacznikow]);
+ * skoku, Słońce, AI — rozkazy AI i przełączniki przeciwnika (przed interfejsem: znaczniki czytają stronę z rdzenia),
+ * interfejs rysuje na końcu; panel przełączników — ostatni: rejestruje się po przełącznikach innych modułów). */
+export const MODULY_GRY = Object.freeze([modulNapedu, modulWalki, modulPylu, modulSlonca, modulAi, modulInterfejsu, modulPrzelacznikow]);
 
 export const modulyStart = (ctx) => startModulow(MODULY_GRY, ctx);
 export const modulyHak = (nazwa, ctx, arg) => hakModulow(MODULY_GRY, nazwa, ctx, arg);

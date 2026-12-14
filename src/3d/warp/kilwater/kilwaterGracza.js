@@ -107,6 +107,9 @@ export class KilwaterGracza {
     this.on = true;               // nowy warp (`?warp=stary` — false)
     this.lod = KILWATER_LOD.auto;
     this.visible = false;         // tafla, strugi i wir w tej klatce (krok Core3D.fx)
+    // bryła kilwatera (lejek.js, tryb 'bryla') rysuje wejście i wyjście w 3D — płaskie drobiny gracza (wir zbierania, nić
+    // zwiastuna, ślad wlotu, snop) i poświaty punktów skoku / zatrzymania wyłączone; stan osi przylotu liczy się dalej
+    this.bezDrobinGracza = false;
     this.clock = 0;               // zegar efektu WarpNurt.time
     this.k = 1;
     this.L = 1700;
@@ -407,7 +410,7 @@ export class KilwaterGracza {
     const exitT = N.player.exitT;
     if (this.arr) this._arrivalUpdate(frame, camX, camY, exitT);
     const g = this.gather;
-    if (g.on && g.k > 0.002 && this._gatherD) {
+    if (g.on && g.k > 0.002 && this._gatherD && !this.bezDrobinGracza) {
       const d = this._gatherD;
       const pulse = 0.85 + 0.15 * Math.sin(this.clock * (8 + 22 * g.build) + 2.3);
       frame.addFlash(d.cx - camX, d.cy - camY, this.L * (0.08 + 0.18 * g.build),
@@ -432,7 +435,7 @@ export class KilwaterGracza {
     }
     const u = clamp01((t - A.t0) / Math.max(0.05, Math.min(KILWATER_LINK.heraldRise, 0.9 * (A.tBrake - A.t0))));
     A.herald = u * u * (3 - 2 * u) * (t < A.tBrake ? 1 : Math.exp(-(t - A.tBrake) / 0.12));
-    if (A.herald > 0.002 && t < A.tBrake + 0.6) {
+    if (A.herald > 0.002 && t < A.tBrake + 0.6 && !this.bezDrobinGracza) {
       const pulse = 0.85 + 0.15 * Math.sin(t * 17 + 1.7);
       const k = (0.4 + 1.4 * A.herald * A.herald) * pulse;
       frame.addFlash(A.sx - camX, A.sy - camY, this.L * (0.08 + 0.12 * A.herald), k, this._arrPal, true);
@@ -447,7 +450,8 @@ export class KilwaterGracza {
   commitSparks(frame, camX, camY, zoom, view) {
     const V = this.vortex;
     if (V) V.begin();
-    if (this.on && this.visible && frame && typeof frame.addSparks === 'function') {
+    if (this.bezDrobinGracza && this.arr && !this.arr.pending && this.clock > this.arr.tBrake + 1.3) this.arr = null;
+    if (this.on && this.visible && frame && typeof frame.addSparks === 'function' && !this.bezDrobinGracza) {
       if (this.arr) this._arrivalSparks(frame, camX, camY);
       const g = this.gather;
       if (g.on) {

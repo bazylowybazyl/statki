@@ -21,7 +21,7 @@
 // wieża, koniec wiązki) i trafienia (punkt, normalna, prędkość celu, broń, okręt, oderwane płyty, rodzaj).
 // Losowość — `prng` sceny (ziarno stałe), deterministyczna w workerze.
 import { MASTER_WEAPONS } from '../../data/weapons.js';
-import { bronOkretu, RODZAJ, RODZINY_WIEZ } from './bronie.js';
+import { bronOkretu, RODZAJ, RODZINY_WIEZ, lotBroni, nastawyWalki } from './bronie.js';
 import { wiezeModelu } from './gniazda.js';
 import { SiatkaTrafien, promienOdcinka } from './trafienia.js';
 import { parametryRakiety, stanRakiety, wystrzel, krokRakiety } from './rakietyLot.js';
@@ -33,7 +33,7 @@ import { prng, DT } from '../stale.js';
 export const WALKA = Object.freeze({
   maksPociskow: 4096, maksRakiet: 512, maksZdarzen: 1024,
   progCelowania: 0.04,       // [rad] |Δ kursu| + |Δ pochylenia| — wieża strzela
-  zycieZapas: 1.1,           // czas życia pocisku = zasięg / prędkość × zapas
+  // czas życia pocisku i rakiety, zasięg po mnożniku nowej gry — `lotBroni` (`bronie.js`, nastawy `Walka.nastawy`)
   wykluczS: 0.12,            // [s] mocowanie własnej wieży nie łapie pocisku tuż po wylocie
   rozrzutPrzeladowania: 0.06 // przeładowanie × (1 ± tyle) — wieże okrętu nie strzelają w tej samej klatce
 });
@@ -73,6 +73,7 @@ export class WiezeOkretu {
     // cel okrętu: 0 brak, 1 punkt świata (x, y, z), 2 okręt `celId` + punkt w jego ramie M (x, y, z)
     this.cel = { tryb: 0, x: 0, y: 0, z: 0, celId: -1 };
     this.ogien = new Uint8Array(8);           // grupa → trzymany spust
+    this.tylkoWZasiegu = false;                // AI (krok 5): wieża strzela tylko na cel w swoim zasięgu
     this.siatka = null;                        // siatka trafień (rdzeń, leniwie)
     this.poprz = { pos: new Float64Array(3), R: new Float64Array(9), sh: new Float64Array(3), ok: false };
     this.obrys = new Float64Array(6);
@@ -140,8 +141,11 @@ export function wylotLufy(w, yaw, pitch, k, P, M, outP, outD) {
 }
 
 export class Walka {
-  constructor(sc) {
+  constructor(sc, nastawy = undefined) {
     this.sc = sc;
+    // nastawy zasięgu (`bronie.js`: `nastawyWalki`, `lotBroni`) — rozkaz `nastawyWalki`; reset sceny je przenosi
+    this.nastawy = nastawyWalki(nastawy);
+    this._loty = new Map();                    // id broni → lot po nastawach (pamięć do zmiany nastaw)
     const N = WALKA.maksPociskow;
     // pula pocisków (zwarta: [0, n))
     this.n = 0;
@@ -172,6 +176,21 @@ export class Walka {
   wiezeOkretu(ok) {
     if (!ok.walka) { ok.walka = new WiezeOkretu(ok); ok.walka.zapiszRame(); }
     return ok.walka;
+  }
+  /** Lot broni po nastawach (pamięć id → lot; bez alokacji w kroku). */
+  lot(B) {
+    let l = this._loty.get(B.id);
+    if (!l) { l = lotBroni(B, this.nastawy); this._loty.set(B.id, l); }
+    return l;
+  }
+  /**
+   * Nastawy zasięgu (rozkaz `nastawyWalki`; pola pominięte — bez zmian). Pociski i rakiety w locie zostają z prędkością,
+   * życiem i parametrami lotu z chwili strzału.
+   */
+  ustawNastawy(n) {
+    this.nastawy = nastawyWalki(n, this.nastawy);
+    this._loty.clear(); this.parRak.clear();
+    return this.nastawy;
   }
   okretId(id) { const L = this.sc.okrety; for (let i = 0; i < L.length; i++) if (L[i].id === id) return L[i]; return null; }
 
@@ -210,6 +229,9 @@ export class Walka {
     const t0 = performance.now();
     this.krokId++;
     this.nStrzalow = 0; this.nTrafien = 0;
+    // gracz-duch (skok, rampa, hipercruise — warp niewrażliwy): pociski przez niego przechodzą (krok 5 — AI go nie trafia)
+    const nap = this.sc.naped;
+    this._duch = nap && nap.wyj && nap.wyj.duch ? this.sc.gracz : null;
     const L = this.sc.okrety;
     for (let i = 0; i < L.length; i++) this._obrys(this.wiezeOkretu(L[i]));
     this._lotPociskow();
@@ -232,10 +254,10 @@ export class Walka {
     }
   }
 
-  _parRakiety(id, naOkret) {
+  _parRakiety(id, naOkret, czasLotu) {
     let p = this.parRak.get(id);
     if (!p) {
-      const a = parametryRakiety(id);
+      const a = parametryRakiety(id, czasLotu);
       // cel na okręcie: zapalnik zbliżeniowy prawie wyłączony — wybuch z trafienia odcinkiem w płyty (zapalnik 30 j. przed
       // powierzchnią wysadzał rakietę w próżni)
       p = [a, Object.freeze({ ...a, zapalnik: 2 })];
@@ -302,6 +324,7 @@ export class Walka {
     const t0 = performance.now();
     for (let k = 0; k < L.length; k++) {
       const ok = L[k], W = ok.walka, B = W.obrys;
+      if (ok === this._duch) continue;
       if (lx1 < B[0] - 40 || lx0 > B[3] + 40 || ly1 < B[1] - 40 || ly0 > B[4] + 40 || lz1 < B[2] - 40 || lz0 > B[5] + 40) continue;
       this.licz.testyOkretow++;
       // początek w ramie z początku kroku, koniec w ramie z końca (ruch względny)
@@ -371,7 +394,8 @@ export class Walka {
     const maCel = this._punktCelu(W);
     // gracz w skoku, w ładowaniu skoku albo w hipercruise'ie (napęd kroku 2): wieże celują, ale spust jest ignorowany
     // (decyzja sesji prowadzącej 12-14); pociski już wystrzelone lecą dalej
-    const blokada = ok === this.sc.gracz && blokadaNapedu(this.sc.naped);
+    // okręt NPC, który przestał działać (wrak), nie strzela (krok 5); wieże celują dalej (obraz)
+    const blokada = ok === this.sc.gracz ? blokadaNapedu(this.sc.naped) : !ok.dzialajacy;
     const b0 = ok.model.bodies[0], vb = b0.vel, wb = b0.angVel;
     let celOk = null;
     if (W.cel.tryb === 2) celOk = this.okretId(W.cel.celId);
@@ -388,8 +412,9 @@ export class Walka {
       // punkt celowania z wyprzedzeniem (pocisk dziedziczy prędkość strzelca → prędkość względna celu)
       let tx = _cel[0], ty = _cel[1], tz = _cel[2];
       if (celOk && B.rodzaj === RODZAJ.POCISK && B.predkosc > 0) {
+        const vp = this.lot(B).predkosc;
         const cv = celOk.model.bodies[0].vel;
-        wyprzedzenie(tx - _P[0], ty - _P[1], tz - _P[2], cv.x - vb.x, cv.y - vb.y, cv.z - vb.z, B.predkosc, _a);
+        wyprzedzenie(tx - _P[0], ty - _P[1], tz - _P[2], cv.x - vb.x, cv.y - vb.y, cv.z - vb.z, vp, _a);
         tx = _P[0] + _a[0]; ty = _P[1] + _a[1]; tz = _P[2] + _a[2];
       }
       // do układu wieży: l = Mᵀ (t − P)
@@ -410,6 +435,9 @@ export class Walka {
       }
       W.blad[i] = bl;
       if (!W.ogien[w.grupa] || W.przel[i] > 0 || blokada) continue;
+      // wieże NPC z AI (`W.tylkoWZasiegu`, krok 5): spust tylko na cel w zasięgu broni tej wieży
+      // zasięg po nastawach (`this.lot(B)` — ta sama droga co życie pocisku i mózg AI), nie `B.zasieg` z karty
+      if (W.tylkoWZasiegu) { const zs = this.lot(B).zasieg; if ((tx - _P[0]) ** 2 + (ty - _P[1]) ** 2 + (tz - _P[2]) ** 2 > zs * zs) continue; }
       if (B.rodzaj === RODZAJ.RAKIETA) { W.salwa[i] = B.salwa; W.salwaT[i] = 0; this._rakieta(ok, W, i, B, celOk, maCel); continue; }
       if (bl > WALKA.progCelowania) continue;
       // linia ognia przez własny kadłub (rama M ≈ P0 mapy modelu)
@@ -429,7 +457,7 @@ export class Walka {
   }
 
   _strzal(ok, W, i, B, vb, wb) {
-    const w = W.def[i], pos = ok.model.bodies[0].pos, bi = indeksBroni(B.id);
+    const w = W.def[i], pos = ok.model.bodies[0].pos, bi = indeksBroni(B.id), lot = this.lot(B);
     for (let k = 0; k < B.lufy; k++) {
       wylotLufy(w, W.yaw[i], W.pitch[i], k, _P, _M, _wy, _kd);
       // rozrzut: odchylenie w płaszczyźnie ⟂ lufy (dwie osie)
@@ -448,19 +476,20 @@ export class Walka {
       if (this.n >= WALKA.maksPociskow) return;
       const j = this.n++;
       this.px[j] = _wy[0]; this.py[j] = _wy[1]; this.pz[j] = _wy[2];
-      this.vx[j] = dx * B.predkosc + _v[0]; this.vy[j] = dy * B.predkosc + _v[1]; this.vz[j] = dz * B.predkosc + _v[2];
+      this.vx[j] = dx * lot.predkosc + _v[0]; this.vy[j] = dy * lot.predkosc + _v[1]; this.vz[j] = dz * lot.predkosc + _v[2];
       this.ivx[j] = _v[0]; this.ivy[j] = _v[1]; this.ivz[j] = _v[2];
-      this.wiek[j] = 0; this.zycie[j] = B.zasieg / B.predkosc * WALKA.zycieZapas;
+      this.wiek[j] = 0; this.zycie[j] = lot.zycie;
       this.bron[j] = bi; this.rodzaj[j] = RODZAJ.POCISK; this.strzelec[j] = ok.id; this.mocObj[j] = w.o;
       this.serial[j] = this.nastSerial++; this.rak[j] = -1;
       this._zdStrzal(_wy[0], _wy[1], _wy[2], dx, dy, dz, _v[0], _v[1], _v[2], bi, ok.id, i);
-      this.licz.strzaly++;
+      this.licz.strzaly++; ok.strzalyLicz++;
     }
   }
 
   _wiazka(ok, w, i, B, bi, P, dx, dy, dz, v) {
     // promień natychmiast do zasięgu (wszystkie okręty, bez ruchu względnego): wykorzystuje odcinek pocisku
-    const x1 = P[0] + dx * B.zasieg, y1 = P[1] + dy * B.zasieg, z1 = P[2] + dz * B.zasieg;
+    const zs = this.lot(B).zasieg;
+    const x1 = P[0] + dx * zs, y1 = P[1] + dy * zs, z1 = P[2] + dz * zs;
     if (this.n >= WALKA.maksPociskow) return;
     const j = this.n;     // tymczasowy pocisk na końcu puli (bez zwiększania n)
     this.bron[j] = bi; this.rodzaj[j] = RODZAJ.WIAZKA; this.strzelec[j] = ok.id; this.mocObj[j] = w.o; this.wiek[j] = 0;
@@ -472,7 +501,7 @@ export class Walka {
     const T = this.trafienia, o = (nT) * ZD_TRAF;
     const ex = traf ? T[o] : x1, ey = traf ? T[o + 1] : y1, ez = traf ? T[o + 2] : z1;
     this._zdStrzal(P[0], P[1], P[2], dx, dy, dz, v[0], v[1], v[2], bi, ok.id, i, ex, ey, ez);
-    this.licz.strzaly++;
+    this.licz.strzaly++; ok.strzalyLicz++;
   }
 
   _rakieta(ok, W, i, B, celOk, maCel) {
@@ -490,7 +519,7 @@ export class Walka {
     let cx = _wy[0] + _kd[0] * 3000, cy = _wy[1] + _kd[1] * 3000, cz = _wy[2] + _kd[2] * 3000;
     if (maCel) { cx = _cel[0]; cy = _cel[1]; cz = _cel[2]; }
     const ri = this.rakWolne.pop(), r = this.rakiety[ri];
-    const par = this._parRakiety(B.id, !!celOk);
+    const lot = this.lot(B), par = this._parRakiety(B.id, !!celOk, lot.zycie);
     wystrzel(r, par, _wy[0], _wy[1], _wy[2], _kd[0], _kd[1], _kd[2], _v[0], _v[1], _v[2], cx, cy, cz, k, B.salwa, this.los);
     this.rakCel[ri] = celOk ? celOk.id : -1;
     if (celOk) { const c = W.cel; this.rakLok[ri * 3] = c.x; this.rakLok[ri * 3 + 1] = c.y; this.rakLok[ri * 3 + 2] = c.z; }
@@ -498,10 +527,10 @@ export class Walka {
     this.px[j] = _wy[0]; this.py[j] = _wy[1]; this.pz[j] = _wy[2];
     this.vx[j] = r.vx; this.vy[j] = r.vy; this.vz[j] = r.vz;
     this.ivx[j] = _v[0]; this.ivy[j] = _v[1]; this.ivz[j] = _v[2];
-    this.wiek[j] = 0; this.zycie[j] = 12;
+    this.wiek[j] = 0; this.zycie[j] = lot.zycie + 0.5;
     this.bron[j] = bi; this.rodzaj[j] = RODZAJ.RAKIETA; this.strzelec[j] = ok.id; this.mocObj[j] = w.o;
     this.serial[j] = this.nastSerial++; this.rak[j] = ri;
     this._zdStrzal(_wy[0], _wy[1], _wy[2], _kd[0], _kd[1], _kd[2], _v[0], _v[1], _v[2], bi, ok.id, i);
-    this.licz.strzaly++;
+    this.licz.strzaly++; ok.strzalyLicz++;
   }
 }

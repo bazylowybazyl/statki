@@ -118,7 +118,7 @@ test('pierścień celownika: prawa burta od dziobu, potem lewa od rufy (bez alok
 
 // Atrapa kontekstu 2D: liczy łuki według koloru (kompas) i napisy.
 function fakeCtx() {
-  const log = { arcs: [], text: [] };
+  const log = { arcs: [], text: [], obrys: [] };
   const ctx = {
     log, globalAlpha: 1, strokeStyle: '', fillStyle: '', lineWidth: 1, font: '', textAlign: '', textBaseline: '',
     lineCap: '', shadowColor: '', shadowBlur: 0,
@@ -126,6 +126,7 @@ function fakeCtx() {
     arc(x, y, r, a0, a1) { this._arc = { r, a0, a1 }; },
     stroke() { if (this._arc) log.arcs.push({ ...this._arc, color: this.strokeStyle, width: this.lineWidth }); this._arc = null; },
     fillText(t) { log.text.push(String(t)); },
+    strokeText(t) { log.obrys.push(String(t)); },
     measureText(t) { return { width: String(t).length * 8 }; }
   };
   return ctx;
@@ -177,6 +178,9 @@ test('celownik: gotowe / przeładowanie / poza łukiem — liczba i druga linia'
   assert.ok(ctx.log.text.includes('1') && ctx.log.text.includes('/4') && ctx.log.text.includes('12,4 km'), ctx.log.text.join('|'));
   // Przeładowanie wypełnia część segmentu na czerwono.
   assert.ok(ctx.log.arcs.some((a) => a.color === '#ff4d5e'));
+  // Czytelność na jasnym tle: każdy napis ma ciemny obrys, pod pierścieniem — ciemny tor szerszy od segmentów.
+  assert.deepEqual(ctx.log.obrys, ctx.log.text, 'napis bez obrysu');
+  assert.ok(ctx.log.arcs.some((a) => /^rgba\(0, 0, 0/.test(a.color) && a.width > 4.6), 'ciemny tor pod pierścieniem wież');
 
   list[0].state = FC_TURRET.RELOAD; list[0].left = 3; list[0].progress = 0.2;
   list[3].state = FC_TURRET.RELOAD; list[3].left = 0.9; list[3].progress = 0.8;

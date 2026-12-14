@@ -96,14 +96,19 @@ paths:
   `tylkoKilwater` (`warpNurt.js`) wyłącza gałęzie liczone z góry niezależnie od adresu — soczewkę świata, smugi gwiazd
   i ich limit kamery (niebo nieruchome), smugi `?warpSW=1` gracza, boki kadru. `?warp=stary` na `gra.html` daje dawny
   obraz gracza bez soczewki (nie sprawdzany). Przeliczenia znaków fizyka ↔ gra — `uklad.js` (`predkoscNaGre`,
-  `wektorGryNaFizyke`, `katNaGre`).
+  `wektorGryNaFizyke`, `katNaGre`). LOT I WYJŚCIE skoku rysuje BRYŁA kilwatera (prototyp Gemini 3D, 2026-12-14 —
+  reguła `warp-efekty`, „Bryła kilwatera”): sterownik `LejekKilwatera` w trybie 'bryla', wejście co klatkę ze środkiem
+  kadłuba W SCENIE (`fizykaNaScene`), wybór obrazu lotu — przełącznik w grze „Obraz skoku (warp)” (panel F2: bryła 3D /
+  tafla / lejek); w bryle także ładowanie (wir 3D z osią wzdłuż kursu, wiązka od środka kadłuba) i wyjście (wiązka
+  zwiastuna do miejsca zatrzymania) — tafla i płaskie drobiny gracza ukryte.
 - PAS ASTEROID w jednym świecie: skała stoi tam, gdzie jest w 3D — `asteroidBelt.js` bez przesunięcia sylwetki ku
   miejscu z rozgrywki 2D (`tiltKx / tiltKy` = 0 przy `Core3D.jedenSwiat`; dema bez zmian). W wolnej kamerze pas liczy
   okno pola z `View3D` (`src/game/view3D.js` — widok kamery 3D): `obrazSkoku.js` ustawia go co klatkę z kamery 3D
   (`_widok3D`, po oddaleniu i kopie). Bez niego pas w perspektywie nie rysuje skał — przy przenosinach do kamery
-  (`kamera.js` / `start.js`) przenieść, nie zgubić. Skały pasma gry dalej pod
-  płaszczyzną (`beltPlayZ`, czubek pod z = 0): okręt na z = 0 przelatuje NAD nimi, bez kolizji.
-- DUŻE LICZBY: fizyka f64 wokół początku przy starcie (Ziemia); lot do Jowisza = 3,1 mln j. od początku — rama i płyty
+  (`kamera.js` / `start.js`) przenieść, nie zgubić. Skały pasa leżą w
+  OBJĘTOŚCI wokół płaszczyzny (pole 3D, 2026-12-14 — `src/game/beltVolume.js`, reguła `pas-asteroid`, „Nowa gra: pole
+  3D”): okręt na z = 0 leci PRZEZ pole, bez kolizji.
+- DUŻE LICZBY: przy skali układu ×N świat ma ~6,4·N mln j. od zera (×10: krok float32 8 j.) — każdy odczyt w shaderze z `positionWorld` / `cameraPosition` / `modelWorldMatrix` gubi tyle; odczyt cienia Słońca jest względem kamery (reguła `core3d`, mapa cienia; lista miejsc bezpiecznych i do obserwacji — `docs/nowa-gra/CIEN-duze-liczby-2026-12-14.md`). Fizyka f64 wokół początku przy starcie (Ziemia); lot do Jowisza = 3,1 mln j. od początku — rama i płyty
   przypięte idą macierzami w double; bufory float32 obrazu mają początek za graczem: strugi i tuleje dysz (`pocz` =
   rama gracza co klatkę), pierścień iskier (lepki początek, przeskok > 3000 j. z przesuwem żywych), płyty w locie
   (kotwica rekordów przeskakuje na ramę okrętu > 4000 j. — `KOTWICA_ZA_OKRETEM`). Nowy bufor float32 przy okręcie →
@@ -148,8 +153,8 @@ paths:
 - Tafla kilwatera leży na płaszczyźnie z = 0 wokół statku: okręt na wysokości (do ±1000 j. w zwykłym locie) ma ją pod
   sobą; tafla przed planetą bliżej kamery niż tafla nie jest przez nią zasłaniana (pass bez testu głębi).
 - Księżyce nie są w kulach trasy (ruchome orbity): skok może przejść przez księżyc (nie ma kolizji, wlot = linia HUD).
-- Skały pasa: bez kolizji; pod płaszczyzną (okręt nad nimi). Rozrzut skał wokół z = 0 (lot MIĘDZY nimi w pionie) —
-  decyzja użytkownika.
+- Skały pasa: bez kolizji (pole 3D wokół z = 0 od 2026-12-14 — kolizje mają liczyć z `wysokoscSkalyPasa`); grubość pola
+  — decyzja użytkownika (przełącznik).
 - Studni grawitacji (blokady startu skoku przy planecie, strefy × 0,3 przy planetach) nie ma — warp startuje
   wszędzie, skok kursem kończy się przed kulą.
 - Wiek rampy wyjścia idzie z kroku fizyki 60 Hz, między krokami dosuwa go zegar obrazu (`obrazSkoku.js`).

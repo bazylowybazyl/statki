@@ -106,7 +106,7 @@ test('dziedziczenie prędkości: pocisk = prędkość broni wzdłuż lufy + 100%
   let s = null;
   for (let k = 0; k < 240 && !s; k++) { sc.krok(); b.vel.x = 300; b.vel.y = 0; b.vel.z = 0; if (sc.walka.nStrzalow) s = Array.from(sc.walka.strzaly.subarray(0, 15)); }
   assert.ok(s, 'wieża wystrzeliła');
-  const B = bronOkretu('railgun_mk2');
+  const B = sc.walka.lot(bronOkretu('railgun_mk2'));   // prędkość po nastawach zasięgu (domyślnie ×2, rośnie z zasięgiem)
   // pocisk z tego strzału: ostatni w puli z tym wylotem
   const W = sc.walka;
   let j = -1;

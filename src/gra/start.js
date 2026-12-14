@@ -19,6 +19,7 @@ import { DT, prng } from '../okrety-szkielet/stale.js';
 import { BRONIE } from '../okrety-szkielet/plyty/bron.js';
 import { zbudujUklad, ziarnoZAdresu, miejsceStartu, PRZELACZNIK_SKALI_UKLADU } from './mapaUkladu.js';
 import { utworzRejestr } from './przelaczniki.js';
+import { PRZELACZNIK_GRUBOSCI_PASA } from '../game/beltVolume.js';
 import { utworzUklad, fizykaNaGre, yawZMacierzy, scenaNaFizyke } from './uklad.js';
 import { utworzKamere, KAMERA_GRY, ustawOkno, krokKamery, przelaczTryb, kolko, obroc, przesun, promienEkranu, rzutNaEkran } from './kamera.js';
 import { utworzWejscieGry, akcjaZbocza, utworzStukniecia, wejscieLotuZAkcji, KODY_BEZ_DOMYSLNEJ } from './akcje.js';
@@ -99,6 +100,8 @@ async function main() {
   try { magazyn = window.localStorage; } catch { magazyn = null; }
   const przelaczniki = utworzRejestr({ magazyn, adres: location.search });
   const uklad = zbudujUklad(ziarnoZAdresu(location.search), { orbity: przelaczniki.dodaj(PRZELACZNIK_SKALI_UKLADU) });
+  // „Pas asteroid” (grubość pola 3D — `src/game/beltVolume.js`, `naZywo`): wartość startu do budowy świata
+  const trybPasa = przelaczniki.dodaj(PRZELACZNIK_GRUBOSCI_PASA);
   const start = miejsceStartu(uklad, ODSTEP_OD_RINGU);
   // rząd kukieł (+Y fizyki) ma stać dalej od Ziemi: początek fizyki w punkcie startu, oś Y = północ sceny
   const u = utworzUklad(start.x, -start.y);
@@ -128,7 +131,7 @@ async function main() {
   licznikPipelineow(Core3D.renderer);
   Core3D.renderer.backend.device?.addEventListener?.('uncapturederror', (e) => zglos(`WebGPU: ${e.error?.message || e.error}`));
   S.czasy.urzadzenieMs = Math.round(performance.now() - t0);
-  const sw = await startSwiata(uklad, stan, { postep: kurtyna });
+  const sw = await startSwiata(uklad, stan, { postep: kurtyna, trybPasa });
   S.czasy.swiatMs = Math.round(performance.now() - t0);
   const dane = await daneP;
   S.uwagi.push(...dane.uwagi);

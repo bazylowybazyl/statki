@@ -87,6 +87,38 @@ paths:
   ostatnio dodany (krok 3); przeglądarka nie dostaje F4 / F6–F10 (`KODY_BEZ_DOMYSLNEJ`); F5 zostaje PRZEŁADOWANIEM STRONY
   (użytkownik odświeża nim grę), F11 / F12 — przeglądarce.
 
+- CZYTELNOŚĆ NA JASNYM TLE (prośba prowadzącego 2026-12-14, po nowym Słońcu z blaskiem): interfejs ma być czytelny
+  i na czarnym niebie, i na białej tarczy Słońca / jasnej stronie planety — BEZ przygaszania obrazu pod interfejsem i bez
+  zmiany układu. Zasada: każdy napis bez podkładu ma pełny ciemny obrys, każda jasna kreska / grot / pierścień — ciemną
+  obwódkę pod spodem; przygaszenie (alfa) gasi tylko wypełnienie, nie obrys. DOM kokpitu: zmienna `--obrys` w `CSS_GRY`
+  (`kokpit.js` — osiem przesunięć o `max(1px, 1,1 · --u)` + miękki cień; dziennik, strefa, odczyty łuków, sloty, podpowiedzi,
+  linia kursu; przygaszenie spokoju 0,72 / 0,78 zamiast 0,45 / 0,5). Kanwa: `napis` i `kreskaZObwodka` w `nakladka.js`
+  (`OBRYS_TEKSTU`, `OBRYS_LINII`), kwadraty IFF z obwódką 0,85, wspólne `drawTargetingLockRing`, `drawWeaponReticle`,
+  `drawRadarText` (obrys = min(0,92; 1,7 · alfa)) i groty `contactMarkers`. Nowy napis albo kreska w interfejsie — tak samo.
+  Sprawdzenie: scena `czytelnosc` narzędzia (`21-czytelnosc-<tło>.png`: czarne niebo, jasna Ziemia, Słońce z Ziemi
+  i z Merkurego; nowe Słońce z mocnym blaskiem przez hak `__gra.slonce`, gdy jest) w 1600 × 900 i 5120 × 1440.
+
+- UKŁAD NAPISÓW NAKŁADKI (zgłoszenie użytkownika 2026-12-14: podpis celownika broni i podpis celu rysowały się jeden
+  na drugim): każdy napis klatki zajmuje prostokąt (`umiesc` / `napisW` w `nakladka.js`; szerokość z liczby znaków × 0,6 em,
+  bez `measureText`), następny szuka wolnego miejsca przesunięciem o wiersz (najpierw w swoją stronę, potem w przeciwną)
+  albo — etykiety ciał i małe groty — jest pomijany; napis zostaje w kadrze w poziomie i w pionie. Na starcie klatki zajęte
+  są kopuła kokpitu i prostokąty paneli. Pierwszeństwo: pole celownika (krzyż i pierścień) i podpis broni NAD celownikiem →
+  podpis celu POD pierścieniem namiaru albo napis grota celu poza kadrem → podpisy skanu X (`scanOverlay` omija zajęte
+  prostokąty przez `view.blockedRects` i sam zajmuje miejsce przez haki widoku `wolneNapis` / `zajmijNapis`; pas podpisu
+  kontaktu = 4 prostokąty „⟋ …”) → ciała → groty ciał. Punkt celowania w pierścieniu namiaru (kursor na celu) = JEDEN wiersz
+  pod pierścieniem „BATERIA GŁÓWNA · CEL BELLATOR · 1,71 km · Δz +393” w skali celownika (≥ 11 px); HISTEREZA: wejście
+  przy r, wyjście przy r + 8 (kursor na brzegu pierścienia nie miga). Napis przesunięty PAMIĘTA swój wiersz z poprzedniej
+  klatki (`pam`), dopóki tam wolno. Nowy napis nakładki — przez `napisW`, nie wprost `fillText`.
+- „POZA ZASIĘGIEM” = POCISK NIE DOLECI DO KADŁUBA CELU: (odległość 3D środek okrętu gracza – środek celu) − promień celu
+  (połowa dłuższego wymiaru obrysu) > `zasieg` grupy w ręku; bez celu pod kursorem — odległość do punktu celowania.
+  `zasieg` tylko z pola wpisu `walka.grupy()` (moduł walki: po mnożniku zasięgu, najmniejszy z żywych wież grupy; rakiety —
+  zasięg odpalenia, lot sięga dalej — ta sama zasada); bez pola nic — interfejs nie liczy zasięgu z tabeli broni. Dopisek
+  „· POZA ZASIĘGIEM” i barwa `KOLOR_POZA` (podpis, pierścień namiaru, grot celu poza kadrem); w ładowaniu skoku, skoku
+  i hipercruise'ie (broń zimna) — nie.
+- Hak `interfejs.napisy()` (prostokąty klatki); scena `napisy` narzędzia sprawdza parami brak części wspólnej (pola
+  celownika / kokpitu / paneli między sobą i pas skanu wobec wcześniejszych — pominięte): kursor na celu i obok w obu
+  kamerach (po skanie X), cel przy krawędzi, cel z Marsem w linii, cel poza zasięgiem (gdy hak walki podaje `zasieg`).
+
 ## Pliki i rytm
 
 - Czyste (bez three, obrazu, DOM i okna — STRAŻNIK w `tests/graInterfejs.test.mjs` przechodzi CAŁY graf importów; znane

@@ -140,13 +140,20 @@ export function utworzFizyke(dane, haki) {
   /** Gracz w miejscu (układ fizyki), bez prędkości — narzędzia. */
   F.ustawGracza = (x, y, z, yaw = Math.PI / 2) => F.zdalna.rozkaz('ustawGracza', x, y, z, yaw);
   F.ustawKukly = (t) => F.zdalna.rozkaz('ustawKukly', t);
-  /** Okręt w biegu (klucz modelu, miejsce w układzie fizyki: { x, y, z, kurs, vx, vy, vz, dzialajacy }) → Promise id. */
+  /** Okręt w biegu (klucz modelu, miejsce w układzie fizyki: { x, y, z, kurs, vx, vy, vz, dzialajacy, strona, ai }) → Promise id. */
   F.dodajOkret = (klucz, miejsce) => F.zdalna.rozkaz('dodajOkret', klucz, miejsce);
   /** Usunięcie okrętu w biegu (gracz zostaje) → Promise true / false. */
   F.usunOkret = (id) => F.zdalna.rozkaz('usunOkret', id);
   /** Walka (rozkazy bez wyniku, z najbliższym krokiem): cel okrętu i spust grupy. */
   F.celuj = (id, cel) => F.zdalna.wKrokach('celuj', id, cel);
   F.ogien = (id, grupa, trzymaj, cel) => F.zdalna.wKrokach('ogien', id, grupa, trzymaj, cel);
+  /** AI okrętów (krok 5, rozkaz bez wyniku, z najbliższym krokiem): wlacz, wszystkie, kukly, ustawienia, strona (`ai/ai.js`). */
+  F.ai = (nazwa, ...a) => F.zdalna.wKrokach('ai', nazwa, ...a);
+  /**
+   * Nastawy zasięgu broni (`{ zasiegDzial, zasiegRakiet, predkosc }`, `walka/bronie.js`): worker z najbliższym krokiem,
+   * lustro od razu (odczyt strony — grupy broni, kokpit; lustro nie liczy kroku). → nastawy lustra.
+   */
+  F.nastawyWalki = (n) => { F.zdalna.wKrokach('nastawyWalki', n); return fiz.walka.ustawNastawy(n); };
   /** Strzał promieniem (układ fizyki): o — początek, d — kierunek jednostkowy. */
   F.strzel = (bronId, o, d) => {
     const b = BRONIE[bronId];

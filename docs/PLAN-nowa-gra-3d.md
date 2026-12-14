@@ -65,6 +65,14 @@ Kto przejmuje prowadzenie: przeczytaj ten plik, potem pamięć `game-restart-on-
   w tym opensource repo są świetne pola asteroid” oraz „tam jest też bardzo fajne słońce — fajnie świeci z daleka
   i oślepia — w naszej grze słońce jest »do kitu«, stara wersja pod 2D.”
 
+- 2026-12-14, ZASIĘGI BRONI POD 3D (do zrzutu: cel przy ringu Ziemi w 5,6 km, pociski gasną w połowie drogi): „na pewno trzeba
+  też zwiększyć zasięgi broni pod 3D — obecnie na tym screenie strzelam do połowy odległości. Tempesty, Yamato, na pewno
+  jest potrzebny nowy balans.”
+
+- 2026-12-14, TARCZE W 3D (zlecenie): „zlec tarcze, stare (ze statkow izometrycznych) ale w 3d dookola statku”. Czyli
+  mechanika i wygląd dawnych tarcz (niewidoczne w spokoju, płytki w miejscu trafienia, pęknięcie powściągliwe, blokują
+  tylko ostrzał) — ale pole otula całą bryłę okrętu, a nie leży czaszą nad płaskim obrysem.
+
 ## 2. Stan (2026-12-13)
 
 - Dane czterech okrętów dema szkieletu są w repo: `assets/statki-szkielet/<model>/` (commit `95749ab5`). Narzędzie eksportu
@@ -385,6 +393,79 @@ pokładzie, a decyzja użytkownika D3 z 12-06 mówi „pod kadłubem” — do p
   GLSL → TSL z Worldsmith (MIT). Pas: w objętości lotu tylko pasmo gry i gruz (środek i głębia zostają tłem poza warstwą
   lotu, wyłączenia wokół olbrzymów w 3D), pył pasa liczony symetrycznie, wysokość i światło skały raz przy wczytaniu,
   luźniejsze progi przebudowy koszyków. Obie sesje podpinają przełączniki w grze po dociągnięciu `main`.
+- 2026-12-14: W `main` (`9e150d9e`) NOWE SŁOŃCE Z BLASKIEM (tarcza z pociemnieniem brzegowym, granulacja, korona,
+  protuberancje; blask w poście Core3D z sondą zasłonięcia — tylko przy `Core3D.jedenSwiat`, bez flagi WGSL postu jak
+  dotąd; przełączniki „Słońce: dawne / nowe” i „Blask Słońca: słaby / średni / mocny”; kod w części przetłumaczony z GLSL
+  na TSL z Worldsmith — nota w `docs/ZASLUGI.md`). Koszt z pomiaru sesji w jednym przebiegu przy 5120 × 1440: +0,36 ms GPU
+  ze Słońcem w kadrze z Ziemi (cel 0,3 — przyjęte, korona zostaje z 3 oktawami). Scalone drzewo: testy obszaru 144 / 144,
+  pełny zestaw 5822 testy — 10 znanych czerwonych; `/gra.html` na 5173: gotowa, 0 błędów, 0 pipeline'ów synchronicznych.
+  Wcześniej tego dnia weszły przełączniki namierzania planet (`980b8822`: czas ładowania, etykiety, groty; ładowanie stoi
+  przy LPM i przeciąganiu kamery). W TOKU: pas asteroid 3D (poprawki po przeglądzie), czytelność napisów interfejsu na
+  jasnym tle (sesja kroku 4), krok 5 — przeciwnik lata i strzela (karta uruchomiona przez użytkownika).
+- 2026-12-14: TARCZE W 3D → nowa sesja „Tarcze okrętów w 3D (nowa gra)” (`tarcze-3d`, Opus, własny worktree, gałąź
+  z `main` `ae956488`). Zakres: stan tarczy i blokowanie ostrzału w czystym rdzeniu (`src/okrety-szkielet/tarcze/`, wpięcie
+  w lot pocisków i rakiet), kształt = zamknięta powierzchnia wokół bryły okrętu (ta sama tablica dla rdzenia i obrazu),
+  trafienie w punkcie 3D (także z góry i z dołu), obraz na puli płytek `src/3d/shield/` w Core3D, moduł strony
+  `src/gra/tarcze/`, kokpit pokazuje prawdziwą tarczę (dziś pasek tarczy niesie stan płyt), przełącznik F2 „Tarcze”
+  wł. / wył. Rozstrzygnięcia prowadzącej: kształt otula kadłub (nie bańka-kula); PRZEBICIE liczy rdzeń na CPU, nie odczyt
+  z GPU jak w starej grze (obraz nie zmienia wyniku gry) — jeśli nie zmieści się w rundzie, idzie jako etap 2; odwrót AI
+  zostaje wyłączony do osobnej decyzji po tarczach; załamanie obrazu (DIST) w perspektywie poza rundą. Dwa drobne commity
+  czekają na następną partię scalania: pomiar kosztu bryły skoku (`claude/warp-lejek-285cd5`, `34acfffb`: przy 5120 × 1440
+  z zewnątrz tafla + 0,26 ms, w bryle tafla + 1,43 ms) i notatka o koszcie nowego Słońca (`claude/focused-varahamihira-a00fea`,
+  `aeb45b94`: + 0,36 ms z Ziemi). Kolizje pasa i olbrzymów — po tarczach, na słowo użytkownika.
+- 2026-12-14: KROK 5, CIEŃ I OBRAZ SKOKU 3D W `main` (dwie partie przez `orch/nowa-gra`). PARTIA 1 (`6d004c91`): PRZECIWNIK
+  LATA I STRZELA — krok 5 (gałąź `claude/wizardly-dhawan-1df973`, dwa niezależne przeglądy na Opusie + rundy poprawek): pilot
+  i mózg NPC w czystym rdzeniu (`src/okrety-szkielet/ai/`), strony konfliktu, zasięg broni po mnożniku z `walka.lot(B)`,
+  omijanie kul i płyty ringu, wrak milknie i dryfuje, moduł strony `src/gra/ai/` (F3 — wrogi Bellator z AI, F1 — AI wł. / wył.
+  wrogom bojowym, przełącznik „Kukły przy starcie”), reguła `ai-gry` (wiersz w indeksie `AGENTS.md`). Pojedynek przy
+  domyślnym ×2: wróg trzyma ~3 tys. j. (przy ×1 — 1,9 tys.), gracz rozbija Bellatora w ~47 s, wróg trafia gracza rzadziej
+  niż przy ×1 (87 wobec 310 trafień w 40 s — rozrzut z dwa razy większej odległości); podniesienie zasięgu w trakcie walki
+  nie odsuwa wroga (pasmo trzymania) — zostaje do oceny po locie użytkownika. CIEŃ SŁOŃCA WZGLĘDEM KAMERY (gałąź
+  `claude/nowa-gra-krok2-9886d9`, `0c8b573f`; zmianę w `core3d.js` przejrzała prowadząca): czarne pełzające plamy na
+  okręcie przy skali ×10 to samocień z odczytu mapy cienia we float32 (błąd odczytu ×1 — 1,3 j., ×5 — 6,6 j., ×10 — 10,8 j.
+  przy zapasie 3 j.); `PassShadowNode` z opcją `precyzyjny` za flagą jednego świata — po poprawce 0,0007 j. przy każdej
+  skali (A/B przy ×10: 1,59% → 0,17% zmienionych pikseli = tło); lista miejsc z float32 przy ×10:
+  `docs/nowa-gra/CIEN-duze-liczby-2026-12-14.md` (do obserwacji: odblask chmur planet przy kamerze tuż nad nimi, billboardy
+  `fxParticles3D`). Scalone drzewo: testy obszarów 265 / 267, zrzuty (start, pojedynek, trzech wrogów, salwa, zasięgi,
+  kokpit, lot, panel, cień okrętu) kod 0 i 0 pipeline'ów synchronicznych, pełny zestaw 5869 / 10 znanych czerwonych.
+  PARTIA 2 (`5ee17ff2`): OBRAZ SKOKU W 3D z sesji lejka (gałąź `claude/warp-lejek-285cd5`, `087ed32a`; słowa użytkownika
+  w tamtej sesji: „JEST GIT POPRAW WYJSCIE Z WARP (ZEBY NIE BYLO PLASKA LNIIA 2D TYLKO 3D OD SRODKA STATKU I WIR TEZ 3D
+  POZIOMY) I MERGUJ Z MAIN”): przełącznik „Obraz skoku (warp)” bryła 3D (domyślnie) / tafla / lejek, wir i wiązka wejścia
+  oraz wyjścia w 3D; kod przejrzała sesja prowadząca warp, u prowadzącej nową grę sprawdzenie po scaleniu: testy obszarów
+  413 / 414 (znany czerwony gazu), zrzuty (start, lot, kokpit w skoku, pył, Słońce, panel, pojedynek) kod 0 i 0 pipeline'ów
+  synchronicznych, pełny zestaw 5881 / 10 znanych czerwonych. Do zrobienia po stronie warpa: koszt GPU bryły przy
+  5120 × 1440, sonda blasku Słońca liczy bryłę jako tarczę. Gry na 5173 po tych partiach prowadząca nie sprawdzała
+  w przeglądarce (schowany panel — rAF stoi); ten sam kod przeszedł narzędzie zrzutów.
+- 2026-12-14: ZASIĘGI, NAPISY I PAS 3D W `main` (`1bd281f0`; trzy gałęzie po niezależnych przeglądach na Opusie i rundach
+  poprawek; scalone drzewo: testy obszarów 448 / 451 (3 pominięte), narzędzie zrzutów kod 0 i 0 pipeline'ów synchronicznych,
+  pełny zestaw 5843 testy / 10 znanych czerwonych; gra na 5173: gotowa, 0 błędów). ZASIĘGI: mnożnik w rdzeniu, rdzeń bez
+  rozkazu ×1 (karta), domyślne nowej gry ×2 działa / ×1,5 rakiety / prędkość rośnie z zasięgiem tylko z przełączników
+  (panel F2: „Zasięg dział” ×1–×4, „Zasięg rakiet”, „Prędkość pocisków”); zasięg po mnożniku daje `sc.walka.lot(B)`, rekord
+  broni zostaje z kartą; przy ×1 działa = dawne liczby bit w bit, obrażenia nie zależą od prędkości. Pomiar
+  (`docs/nowa-gra/ZASIEGI-broni-2026-12-14.md`): cel ze zrzutu użytkownika (5,6 km) — Yamato L sięga od ×2 (6000 j.),
+  Tempesty dopiero od ×3 (6750 j.); rozrzut nie odbiera celności na dużym okręcie. Stopień wybiera użytkownik w grze —
+  potem liczby do tabeli. NAPISY: układ napisów nakładki bez nakładania (wspólny wiersz „broń · cel”, histereza), „POZA
+  ZASIĘGIEM” = (odległość − promień celu) > zasięg grupy w ręku z haka walki. PAS 3D: pole skał z wysokością (przełącznik
+  „Pas asteroid” dywan / cienki / gruby), olbrzymy jako bryła (marsz po promieniu widoku). DŁUGI PASA przyjęte na osobną
+  rundę „olbrzymy i kolizje pasa w 3D”: pas nie ma w nowej grze kolizji (okręty i pociski przechodzą przez skały i olbrzymy),
+  okręt wewnątrz olbrzyma znika pod skałą, kamera wewnątrz skały, światło olbrzyma inne niż skał obok (lista w
+  `docs/nowa-gra/PAS-pole-3d-2026-12-14.md`). KROK 5: po dwóch przeglądach bez blokad; czeka na przejście AI na
+  `walka.lot(B)` po scaleniu `main` (bez tego NPC strzelałby z ×1), potem scalenie i wiersz `ai-gry` w indeksie reguł.
+  Rozstrzygnięcia prowadzącej dla AI: odwrót wyłączony do czasu tarcz (walka do wraku), frachtowiec bierny, gracz w skoku
+  nietykalny, wrogi Bellator = „wróg” (nie „pirat”), wzrok AI ≥ 1,3 × zasięg własnej broni.
+- 2026-12-14: CZARNE PLAMY NA OKRĘCIE PRZY SKALI ×10 (słowa użytkownika do zrzutu Atlasa: „przy okazji testowania x10
+  zauważyłem zabugowane cienie na statku — albo coś innego — czarnego ruszało się”) → sesja kroku 2 (gałąź
+  `claude/nowa-gra-krok2-9886d9`): odtworzenie ×1 / ×5 / ×10, A/B z cieniem Słońca, naprawa przyczyny i przegląd innych
+  miejsc z float32 przy dużej skali. Hipoteza prowadzącej (do potwierdzenia A/B): odczyt cienia Słońca z pozycji świata we
+  float32 — krok zaokrąglenia rośnie ze skalą układu. Wynik wchodzi do decyzji o skali (§ 6 pkt 5).
+- 2026-12-14: ZASIĘGI BRONI (§ 1) → sesja kroku 3: mnożnik zasięgu w rdzeniu nowej gry (tabela `src/data/weapons.js` bez
+  zmian do wyboru stopnia: dziś Tempest Mk II 2250 j., Yamato L 3000 j., rakiety manewrujące 6000 j. — liczby z decyzji
+  10-07 pod kamerę z góry; kadr zablokowany w perspektywie sięga ~5000 j. w przód i ±8400 j. w bok), domyślnie działa ×2
+  i rakiety ×1,5 z prędkością pocisku rosnącą z zasięgiem, przełączniki w panelu F2 (zasięg dział, zasięg rakiet, prędkość
+  pocisków), pomiar trafień na 50% i 90% zasięgu. W `main` (`dd219560`) obrysy napisów interfejsu (czytelność na tle
+  Słońca). Krok 5 (gałąź `claude/wizardly-dhawan-1df973`): raport oddany, niezależny przegląd (agent na Opusie) w toku,
+  sesja dociąga `main`; AI ma brać zasięg z jednego miejsca rdzenia. Pas 3D: olbrzymy jako dwie płyty z przekrojem —
+  osobna runda po scaleniu pola (sesja opisze zakres). Sesja kroku 4: podpisy celownika i celu nakładają się — do poprawy.
 - 2026-12-14: PODZIAŁ PRACY NAD WARPEM (słowa użytkownika: „w innej sesji od warpa jeszcze pracują nad warpem w 3D”):
   WYGLĄD warpa w 3D powstaje w sesji „Nowy efekt warp izometryczny” / „Warp: lejek ze śladem — demo na silniku”; tutaj
   (krok 2) tylko mechanika napędu, a dzisiejszy kilwater w perspektywie to obraz tymczasowy — nie dopieszczać. Uwagi

@@ -10,7 +10,8 @@
 // w biegu (krok 3: dodaj / usuń), reset buduje nowe obiekty okrętów. Okręt, którego nie ma w odczycie, → jego encja
 // `dead = true` (namiar spada, ślady radaru gasną, wyniki skanu znikają) i nigdy nie wraca; nowy okręt → nowa encja.
 //
-// Strony kukieł (cele ćwiczebne kroku 1) z tabeli `STRONA_MODELU` — frakcje i reputacja przyjdą z AI (krok 5 planu).
+// Strony okrętów z RDZENIA (krok 5: pole `strona` okrętu lustra z migawki — `stronaInterfejsu`: piraci → wróg, TN →
+// sojusznik); bez niego — tabela `STRONA_MODELU`.
 // Części okrętu (ciała odcięte od głównego) migawka niesie tylko jako znacznik węzła (`czescWezla`), bez numeru ciała:
 // skupiska węzłów odciętych w siatce `CZESCI.komorka` → jeden wpis „części” (wrak na radarze) na skupisko. Wpisy części
 // są przypięte do okrętu i do miejsca: nowe skupisko bierze wpis najbliższego skupiska z poprzedniego przeliczenia
@@ -19,8 +20,13 @@
 import { fizykaNaGre, yawZMacierzy } from '../uklad.js';
 import { SHIP_SENSOR_PROFILES } from '../../data/ships.js';
 
-/** Strona modelu (cele ćwiczebne — do zastąpienia frakcjami w kroku 5). 'gracz' | 'wrog' | 'neutralny' | 'sojusznik'. */
+/** Strona modelu — gdy lustro nie niesie strony z rdzenia. 'gracz' | 'wrog' | 'neutralny' | 'sojusznik'. */
 export const STRONA_MODELU = Object.freeze({ bellator: 'wrog', 'iron-skull': 'wrog', frachtowiec: 'neutralny' });
+/** Strona rdzenia (krok 5: 'gracz' | 'tn' | 'piraci' | 'neutralny') → strona interfejsu; bez — strona modelu. */
+const STRONA_Z_RDZENIA = Object.freeze({ gracz: 'gracz', tn: 'sojusznik', piraci: 'wrog', neutralny: 'neutralny' });
+export function stronaInterfejsu(stronaRdzenia, klucz) {
+  return STRONA_Z_RDZENIA[stronaRdzenia] || STRONA_MODELU[klucz] || 'neutralny';
+}
 /** Typ starej gry (klasa radaru, wzrok, sygnatura) z klasy rejestru modeli. */
 const TYP_KLASY = Object.freeze({ 'superkapitał': 'supercapital', pancernik: 'battleship', frachtowiec: 'freighter-large' });
 /** Profil czujników z tabeli gry (`SHIP_SENSOR_PROFILES`) — gracz (Atlas) i klasy kukieł. */
@@ -35,7 +41,7 @@ function nowaEncja(id) {
     // pozycja i ruch w układzie GRY (y w dół) + wysokość z (scena) i wysokość nad płaszczyzną startu (wys)
     x: 0, y: 0, z: 0, wys: 0, pos: { x: 0, y: 0 }, vel: { x: 0, y: 0 }, vx: 0, vy: 0, vz: 0, angle: 0, kurs: 0,
     radius: 100, dlugosc: 200, szerokosc: 100,
-    friendly: false, isPirate: false, playerOwned: false, isCapitalShip: true, isWreck: false, dead: false,
+    friendly: false, isPirate: false, wrogi: false, playerOwned: false, isCapitalShip: true, isWreck: false, dead: false,
     // kadłub: belki szkieletu (całe / wszystkie), płyty (przypięte / wszystkie), części ciała
     hp: 1, maxHp: 1, hull: { val: 1, max: 1 }, plyty: 0, plytyMax: 0, czesci: 1, dzialajacy: true, wrakPowod: null,
     sensors: null, czesc: false, okret: null, wysokosc3D: true,
@@ -72,6 +78,7 @@ export function daneOkretu(ok, ob, gracz, out = {}) {
   out.czesci = ok.zdalne?.czesci ?? 1;
   out.dzialajacy = gracz ? true : ok.dzialajacy !== false;
   out.wrakPowod = ok.wrakPowod || null;
+  out.strona = ok.strona || null;       // strona z rdzenia (krok 5 — `src/okrety-szkielet/ai/strony.js`, migawka)
   out.X = ok.X || null; out.czescWezla = ok.czescWezla || null; out.n = ok.sz ? ok.sz.n : 0;
   return out;
 }
@@ -97,7 +104,9 @@ function zapiszEncje(e, d, u, zPl, strona) {
   e.isWreck = !d.dzialajacy; e.dead = false;
   e.strona = strona;
   e.friendly = strona === 'gracz' || strona === 'sojusznik';
+  // pirat = okręt piracki (model), nie każdy wróg: wrogi Bellator ma znacznik WRÓG ze strony, nie flagę pirata
   e.isPirate = d.klucz === 'iron-skull';
+  e.wrogi = strona === 'wrog';
   e.playerOwned = strona === 'gracz';
   e.isCapitalShip = true;
 }
@@ -129,7 +138,7 @@ export function odswiezSwiat(sw, we) {
     }
     e._widziany = nr;
     akt.push(e);
-    const strona = d.gracz ? 'gracz' : (STRONA_MODELU[d.klucz] || 'neutralny');
+    const strona = d.gracz ? 'gracz' : stronaInterfejsu(d.strona, d.klucz);
     zapiszEncje(e, d, u, sw.zPlaszczyzny, strona);
     const klasa = we.klasy?.[d.klucz] || '';
     e.klasa = klasa;

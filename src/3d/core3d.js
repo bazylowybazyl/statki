@@ -18,8 +18,9 @@ import { setModelSlabDepthPlane, orthoDepthPlane } from './ships3d/modelSlabDept
 // w modułach Core3D dostają już uuid z licznikiem (src/3d/tsl/uuidWezlow.js).
 import { tslUuidStan } from './tsl/uuidWezlow.js';
 import {
-  Continue, Fn, If, Loop, abs, clamp, dot, float, fract, getShadowMaterial, int, length, max, screenCoordinate, screenSize, select,
-  smoothstep, sqrt, texture, uniform, uniformArray, uv, vec2, vec4
+  Continue, Fn, If, Loop, abs, cameraPosition, cameraWorldMatrix, clamp, dot, float, fract, getShadowMaterial, int, length, max,
+  normalWorld, positionView, property, reference, renderGroup, screenCoordinate, screenSize, select, smoothstep, sqrt, texture, uniform,
+  uniformArray, uv, vec2, vec4
 } from 'three/tsl';
 import { BLOOM_DEFAULTS } from './bloomConfig.js';
 import {
@@ -539,15 +540,57 @@ export function createShadowShaftsPass() {
 // cienia warstwy 0 (z = −2) dostawał cień obiektów FG (stacje, rozpad stacji: cień bryły-ducha nad
 // planetą), a drugi widok podzielonego ekranu — mapę z kamery pierwszego. Tu odświeżenie tylko na
 // żądanie Core3D (`shadow.needsUpdate` przed passem), warstwy z `passLayersMask`.
-class PassShadowNode extends THREE.ShadowNode {
+// Pozycja odbiorcy cienia względem kamery passa (świat − oko, małe liczby) — PassShadowNode z `precyzyjny`.
+const _cienWzgl = /*@__PURE__*/ property('vec3', 'cienWzglKamery');
+const _cienT = new THREE.Matrix4();
+
+export class PassShadowNode extends THREE.ShadowNode {
   static get type() {
     return 'PassShadowNode';
   }
 
-  constructor(light) {
+  /**
+   * `precyzyjny` (nowa gra — `Core3D.jedenSwiat`): ODCZYT CIENIA W UKŁADZIE KAMERY. three liczy współrzędne cienia jako
+   * `macierz cienia × positionWorld` we float32 — przy świecie skali ×10 (okręt ~65 mln j. od zera świata) krok float32
+   * to 8 j., a iloczyn z przesunięciem macierzy gubi kilka j. głębi i położenia w mapie: płyty okrętu zacieniają się
+   * same w łatach, które pełzają przy ruchu (zgłoszenie 2026-12-14; A/B — `docs/nowa-gra/CIEN-duze-liczby-2026-12-14.md`).
+   * Tu: pozycja względem oka z `positionView` (modelViewMatrix złożona w double) obrócona do osi świata
+   * (`cameraWorldMatrix × (p, 0)` — bez przesunięcia), macierz cienia × przesunięcie do oka złożona na CPU w double
+   * (`macierzWzgl`). Obejmuje KAŻDEGO odbiorcę cienia Słońca (płyty, wieże, księżyce…) — graf raz, bez nowego
+   * pipeline'u w biegu. Uniform `precyzja` (1 — odczyt precyzyjny, 0 — dawny) — A/B narzędzi w jednym przebiegu.
+   * Bez flagi węzeł jest dokładnie dawnym (dema, stara ścieżka — bit w bit).
+   */
+  constructor(light, { precyzyjny = false } = {}) {
     super(light);
     /** Maska warstw rzucających dla następnego odświeżenia (0 = warstwy kamery cienia bez zmian). */
     this.passLayersMask = 0;
+    this.precyzyjny = precyzyjny === true;
+    this.precyzja = this.precyzyjny ? uniform(1) : null;
+    this._macierzW = new THREE.Matrix4();
+    this.macierzWzgl = this.precyzyjny
+      ? uniform(new THREE.Matrix4()).setGroup(renderGroup).onRenderUpdate(({ camera }) => {
+        const e = camera.matrixWorld.elements;
+        _cienT.makeTranslation(e[12], e[13], e[14]);
+        return this._macierzW.multiplyMatrices(this.shadow.matrix, _cienT);
+      })
+      : null;
+  }
+
+  // Wywoływane przy budowie KAŻDEGO odbiorcy (graf cienia `_node` jest wspólny) — wartość pozycji względnej per materiał.
+  setupShadowPosition(builder) {
+    super.setupShadowPosition(builder);
+    if (!this.precyzyjny) return;
+    const wlasna = builder.material.receivedShadowPositionNode || builder.context.shadowPositionWorld;
+    _cienWzgl.assign(wlasna ? wlasna.sub(cameraPosition) : cameraWorldMatrix.mul(vec4(positionView, 0)).xyz);
+  }
+
+  setupShadowCoord(builder, shadowPosition) {
+    if (this.precyzyjny) {
+      const normalBias = reference('normalBias', 'float', this.shadow).setGroup(renderGroup);
+      const p = this.macierzWzgl.mul(vec4(_cienWzgl.add(normalWorld.mul(normalBias)), 1));
+      shadowPosition = select(this.precyzja.greaterThan(0.5), p, shadowPosition);
+    }
+    return super.setupShadowCoord(builder, shadowPosition);
   }
 
   updateBefore(frame) {
@@ -2160,7 +2203,7 @@ export const Core3D = {
     if (!this._sunShadowLight) return;
     const shadow = this._sunShadowLight.shadow;
     shadow.autoUpdate = false;
-    if (!(shadow.shadowNode instanceof PassShadowNode)) shadow.shadowNode = new PassShadowNode(this._sunShadowLight);
+    if (!(shadow.shadowNode instanceof PassShadowNode)) shadow.shadowNode = new PassShadowNode(this._sunShadowLight, { precyzyjny: this.jedenSwiat === true });
   },
 
   // Mapa cienia przed passem sceny: rzucający z warstw `layersMask` (kamera passa), odbiorcy tego passa

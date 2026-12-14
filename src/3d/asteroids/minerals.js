@@ -475,7 +475,11 @@ export class MineralMaterial extends THREE.NodeMaterial {
       const pos = attribute('position', 'vec3');
       const nrm = attribute('normal', 'vec3');
       const depth = iPos.z.negate();
-      const pxPerUnit = select(L.camZ.greaterThan(0.0), L.pxScale.div(max(L.camZ.add(depth), 1.0)), L.pxScale).toVar();
+      // Pole 3D nowej gry (warstwa skał z `L.view3D` — rockMaterial.js): rozmiar z głębi wzdłuż osi kamery, kierunek do
+      // kamery z pozycji w widoku (nie z góry); bez pola — dawne wyrażenia (`L.view3D` brak albo 0).
+      const on3D = L.view3D ? L.view3D.greaterThan(0.5) : null;
+      const pxOld = select(L.camZ.greaterThan(0.0), L.pxScale.div(max(L.camZ.add(depth), 1.0)), L.pxScale);
+      const pxPerUnit = (on3D ? select(on3D, L.pxScale.div(max(dot(iPos.xyz.sub(L.eye3D), L.fwd3D), 1.0)), pxOld) : pxOld).toVar();
       const radiusPx = iPos.w.mul(pxPerUnit).toVar();
       const fadeScale = smoothstep(L.minPx, L.minPx.mul(2.0), radiusPx);
       // Próg warstwy: minerały rosną z podstawy, zamiast wyskakiwać.
@@ -505,7 +509,10 @@ export class MineralMaterial extends THREE.NodeMaterial {
       V.LN.assign(ln);
       // Do kamery (scena) → układ skały → układ kryształu.
       const camLocal = getBeltMedium().camLocal;
-      const Vscene = select(L.camZ.greaterThan(0.0), normalize(camLocal.sub(scenePos)), vec3(0.0, 0.0, 1.0));
+      const VsceneOld = select(L.camZ.greaterThan(0.0), normalize(camLocal.sub(scenePos)), vec3(0.0, 0.0, 1.0));
+      const Vscene = on3D
+        ? select(on3D, normalize(L.eye3D.sub(scenePos)), VsceneOld)
+        : VsceneOld;
       const qc = vec4(q.xyz.negate(), q.w);
       const mc = vec4(mRot.xyz.negate(), mRot.w);
       V.LV.assign(quatRotate(mc, quatRotate(qc, Vscene)));
@@ -543,7 +550,11 @@ export class MineralMaterial extends THREE.NodeMaterial {
       const P = V.P.toVar();
       const N = normalize(V.N).toVar();
       const Ls = S.sunDir;
-      const Vw = select(this.L.camZ.greaterThan(0.0), normalize(getBeltMedium().camLocal.sub(P)), vec3(0.0, 0.0, 1.0)).toVar();
+      const VwOld = select(this.L.camZ.greaterThan(0.0), normalize(getBeltMedium().camLocal.sub(P)), vec3(0.0, 0.0, 1.0));
+      // pole 3D: kierunek do kamery z widoku (positionViewDirection → scena)
+      const Vw = (this.L.view3D
+        ? select(this.L.view3D.greaterThan(0.5), normalize(this.L.eye3D.sub(P)), VwOld)
+        : VwOld).toVar();
       const ndv = clamp(dot(N, Vw), 0.0, 1.0);
 
       // Promień w bryle: załamanie na ścianie wejścia (n ≈ 1,55).
@@ -683,7 +694,9 @@ export class MineralMaterial extends THREE.NodeMaterial {
       if (!this.backdrop && S.volume) {
         // Pył przed minerałem: ta sama kolumna co nad skałą (do stropu warstwy
         // skał — rockMaterial.js, S.rockLayerTop).
-        const v = S.volume.sampleAlong(P, max(P.z, S.rockLayerTop));
+        // pole 3D: na stałej wysokości stropu (jak skały — rockMaterial.js `L.view3D`)
+        const Pv = this.L.view3D ? vec3(P.xy, mix(P.z, S.rockLayerTop, this.L.view3D)) : P;
+        const v = S.volume.sampleAlong(Pv, max(Pv.z, S.rockLayerTop));
         out.assign(out.mul(v.a).add(v.rgb.mul(a)));
       }
       return vec4(out, a);

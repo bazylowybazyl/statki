@@ -32,6 +32,8 @@ import { resetSwiata, aktualizujPary, dodajOkret, usunOkret } from './swiat/swia
 import { Walka } from './walka/walka.js';
 // AGENT (krok 2 — napęd, 2026-12-13): automat napędu gracza (warp, hipercruise, TRAVEL TO) — `naped/`; tworzy go worker
 import { krokNapedu, zastosujKinematyke } from './naped/wpiecie.js';
+// AGENT (krok 5 — AI): pilot i mózg NPC (`ai/`) — strony okrętów, decyzje 10 Hz, stery modelu lotu; lustro trzyma stan z migawki
+import { AiSceny } from './ai/ai.js';
 
 import { DT, prng } from './stale.js';
 export { DT, prng };
@@ -167,6 +169,11 @@ export class OkretSzkieletu {
     this.d = d;
     this.id = 0;                  // tożsamość w świecie (`swiat/swiatOkretow.js`)
     this.walka = null;            // wieże (`walka/walka.js`, leniwie)
+    // krok 5 (AI): strona, rekord AI (worker) / stan AI z migawki (lustro), ostatni styk okręt ↔ okręt — pola od początku
+    // (jeden kształt obiektu: mózg czyta je w takcie bez dostępu polimorficznego)
+    this.strona = 'neutralny'; this.ai = null; this.aiStan = null; this.ostatniStyk = undefined; this.ostatniStykOkretu = undefined;
+    this.strzalyLicz = 0;         // wystrzały okrętu od powstania (walka; migawka AI — narzędzia, wrak ma milczeć)
+    this.kuklaResetu = false;     // kukła z resetu sceny (przełącznik „Kukły przy starcie” — `ai/ai.js`), nie okręt dodany w biegu
     this._wolneKrok = -1;
     const sz = this.sz = stezenia ? d.szS : d.szB;
     const tw = d.twardosc || 1;
@@ -380,7 +387,9 @@ export class ScenaSzkieletu {
     this.taran = new Taran({ pudla: pudlaT || [{ c: [0, 0, 0], h: [10, 10, 10] }], M: MASA_TARANU });
     this.wejscie = wejscieLotu();
     this.sterDysz = { pion: 0, bok: 0, obrot: 0 };
-    this.stat = { kroki: 0, fizMs: 0, fizMax: 0, stykMs: 0, plytyMs: 0, belkiMs: 0, silnikMs: 0, lotMs: 0, walkaMs: 0 };
+    this.stat = { kroki: 0, fizMs: 0, fizMax: 0, stykMs: 0, plytyMs: 0, belkiMs: 0, silnikMs: 0, lotMs: 0, walkaMs: 0, aiMs: 0 };
+    // AI okrętów (krok 5): ustawienia i przełącznik kukieł przeżywają reset
+    this.ai = new AiSceny(this, { STABILIZATOR, granicaZ: LOT_3D.granicaZ, poziomuj: LOT_3D.poziomuj });
     this.reset();
   }
 
@@ -418,7 +427,9 @@ export class ScenaSzkieletu {
     this.okrety = this.gracz ? [this.gracz, ...this.kukly] : this.kukly.slice();
     // id okrętów i pary styku z siatki (`swiat/swiatOkretow.js`: para powstaje, gdy okręty się zbliżą)
     resetSwiata(this);
-    this.walka = new Walka(this);
+    this.walka = new Walka(this, this.walka?.nastawy);   // nastawy zasięgu przeżywają reset
+    // strony okrętów i AI kukieł (przełącznik „Kukły przy starcie”) — `ai/ai.js`
+    this.ai.poResecie();
     // odłamki w locie zderzają się z bryłą każdego okrętu (`plyty/lotOdlamkow.js`); `zderzeniaOdlamkow = false` — dawny lot
     // bez zderzeń (A/B)
     this.bryly = new BrylyOkretow(this.okrety.map((ok) => ({ model: ok.model, mapa: ok.d.mapa, V: ok.d.objetosc, obrys: ok.d.obrys })));
@@ -536,8 +547,11 @@ export class ScenaSzkieletu {
       tLot = performance.now() - a;
     }
     if (T.aktywny) T.przewiduj(DT);
+    // AI okrętów (krok 5): decyzje w takcie i pilot (stery modelu lotu) — przed krokiem silnika, w miejscu stabilizatorów
+    { const a = performance.now(); this.ai.krok(this._krokSwiata); st.aiMs = performance.now() - a; }
     // stabilizatory działających kukieł (przed krokiem silnika: hamują ruch, zanim styk go przeliczy)
     for (const ok of this.kukly) {
+      if (ok.ai && ok.ai.steruje) continue;          // pilot AI steruje (ster dysz z pilota)
       if (ok.dzialajacy) ok.stabilizuj(DT, this.trybStabilizatorow === 'mocne' && this.czas - (ok.ostatniStyk ?? -1e9) < STABILIZATOR.oknoMocnych);
       else { const s2 = ok.ster; s2.x = s2.y = s2.z = s2.obrot = 0; }
     }
@@ -569,11 +583,13 @@ export class ScenaSzkieletu {
     // wiecznie), pion i kołysanie zostają z fizyki styku
     // (wraki; działające — stabilizatory)
     { const f = Math.exp(-LOT_3D.gasnieObrotu * DT); for (const ok of this.kukly) { if (ok.dzialajacy) continue; for (const b of ok.model.bodies) { if (b.dead) continue; b.angVel.x *= f; b.angVel.y *= f; b.angVel.z *= f; } } }
-    for (const p of this.pary) if (p.styk.stat.kontakty > 0) { p.A.ostatniStyk = this.czas; p.B.ostatniStyk = this.czas; }
+    // `ostatniStyk` — styk albo trafienie (poligon, tłumik kukły); `ostatniStykOkretu` — tylko styk okręt ↔ okręt (AI: taran)
+    for (const p of this.pary) if (p.styk.stat.kontakty > 0) { p.A.ostatniStyk = p.A.ostatniStykOkretu = this.czas; p.B.ostatniStyk = p.B.ostatniStykOkretu = this.czas; }
     {
       const f = Math.exp(-POLIGON.gasnieRuchu * DT);
       for (const ok of this.kukly) {
-        if (ok.dzialajacy || this.czas - (ok.ostatniStyk ?? -1e9) < POLIGON.ciszaS) continue;
+        // wrak okrętu z AI dryfuje z pędem (bez poligonu — `AI_OKRETOW.wrakDryfuje`)
+        if (ok.dzialajacy || (ok.ai && ok.ai.wl) || this.czas - (ok.ostatniStyk ?? -1e9) < POLIGON.ciszaS) continue;
         for (const b of ok.model.bodies) { if (b.dead) continue; b.vel.x *= f; b.vel.y *= f; b.vel.z *= f; }
       }
     }
