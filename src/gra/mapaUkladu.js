@@ -4,7 +4,7 @@
 // z `BELT_DEFINITIONS`, skalą planet `DEFAULT_PLANET_SCALE`, kątami z ziarna świata — żeby ruch statków (ruch v2) dało się
 // podpiąć później bez zmian w danych. Słońce w środku świata (WORLD.w / 2).
 // Ziarno: `?ziarno=` albo stałe ZIARNO_STARTU (krok 1 nie ma zapisu — świat ma być powtarzalny dla zrzutów i ocen).
-// PODGLĄD SKALI UKŁADU (`?orbity=N`, 2026-12-14 — użytkownik: „Tak, zrób podgląd”; wartość wybiera on w locie): JEDNO miejsce
+// PODGLĄD SKALI UKŁADU (przełącznik w grze „Skala układu”, F2 — `PRZELACZNIK_SKALI_UKLADU`; `?orbity=N` tylko narzędzia; 2026-12-14 — użytkownik: „Tak, zrób podgląd”; wartość wybiera on w locie): JEDNO miejsce
 // skali — jednostka AU mapy × N, więc odległości planet od Słońca i promienie oraz szerokości pól pasa (pas liczy się
 // z `auInWorldUnits`) rosną N razy; rozmiary planet, ringów i Słońca, księżyce przy planetach, start przy ringu Ziemi
 // i kukły — bez zmian. Prędkości warpa i hipercruise'u × N dostaje rdzeń napędu (`skalaOrbit` w rozkazie `kule`), far
@@ -26,13 +26,35 @@ export function ziarnoZAdresu(search = '') {
   return n ?? ZIARNO_STARTU;
 }
 
-/** Mnożnik skali orbit z adresu (`?orbity=N` — podgląd; N z [1, 20], inne wartości i brak — 1). */
+/** Mnożnik skali orbit z tekstu (N z [1, 20]) albo null. */
+export function skalaOrbitZTekstu(v) {
+  if (v === null || v === undefined || v === '') return null;
+  const n = Number(v);
+  return Number.isFinite(n) && n >= 1 && n <= 20 ? n : null;
+}
+
+/** Mnożnik skali orbit z adresu (`?orbity=N` — NADPISANIE dla narzędzi i testów; N z [1, 20], inne wartości i brak — 1). */
 export function skalaOrbitZAdresu(search = '') {
   let v = null;
   try { v = new URLSearchParams(String(search || '')).get('orbity'); } catch { v = null; }
-  const n = Number(v);
-  return v != null && Number.isFinite(n) && n >= 1 && n <= 20 ? n : 1;
+  return skalaOrbitZTekstu(v) ?? 1;
 }
+
+/**
+ * PRZEŁĄCZNIK W GRZE „Skala układu” (panel F2, rejestr `src/gra/przelaczniki.js`; decyzja użytkownika 2026-12-14 —
+ * warianty do oceny przełącznikiem w grze, nie `?orbity=`). Tryb `przeladuj`: skala buduje świat przy starcie strony.
+ * Parametr `?orbity=N` zostaje nadpisaniem dla narzędzi (także wartości spoza opcji — `zAdresu`).
+ */
+export const PRZELACZNIK_SKALI_UKLADU = Object.freeze({
+  id: 'orbity',
+  nazwa: 'Skala układu',
+  krotko: 'skala układu',
+  opis: 'Odległości planet od Słońca i szerokość pasa asteroid razy N; rozmiary ciał bez zmian, podróż trwa tyle samo.',
+  opcje: [{ wartosc: 1, etykieta: '×1' }, { wartosc: 5, etykieta: '×5' }, { wartosc: 10, etykieta: '×10' }],
+  domyslna: 1,
+  tryb: 'przeladuj',
+  zAdresu: skalaOrbitZTekstu
+});
 
 /**
  * Układ Sol: { SUN, planets, auInWorldUnits, worldSize, seed, skalaOrbit }. Planety z x, y (układ gry, y w dół).

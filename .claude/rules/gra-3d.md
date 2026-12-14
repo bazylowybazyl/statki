@@ -78,7 +78,7 @@ paths:
 ## Moduły gry — miejsce wpięcia kroków planu (`src/gra/moduly.js`)
 
 - Każdy krok planu wpina się w powłokę JEDNYM modułem z własnego katalogu: `src/gra/naped/` (krok 2), `src/gra/walka/`
-  (krok 3), `src/gra/interfejs/` (krok 4) — `modul.js` (obiekt z hakami) i `akcje.js` (czysta lista akcji, wchodzi do
+  (krok 3), `src/gra/interfejs/` (krok 4), `src/gra/pyl/` (pył kosmiczny) — `modul.js` (obiekt z hakami) i `akcje.js` (czysta lista akcji, wchodzi do
   `AKCJE_GRY`). Kontrakt haków, pola `ctx` i `t` — nagłówek `src/gra/moduly.js`; wywołania (czyste, test `graModuly`) —
   `src/gra/hakiModulow.js`. Haki: `start`, `akcja`, `wskaznik` (mysz), `przedKrokiem`, `poKrokuFizyki`, `poKamerze`, `przedRenderem`,
   `poRenderze`, `liniaHud`, `hak` (narzędzia: `window.__gra.<nazwa>`).
@@ -89,6 +89,47 @@ paths:
 - Logika rozgrywki modułu (napęd, pociski, czujniki) mieszka w czystych modułach rdzenia i idzie rozkazami / migawką
   (sekcja niżej); `modul.js` to tylko klej strony: wejście → rozkazy, migawka → obraz i HUD.
 - Nowy obszar gry = nowy katalog z `modul.js` + `akcje.js`, wpis na liście `MODULY_GRY` i w `AKCJE_GRY` (`akcje.js`).
+
+## Przełączniki w grze (decyzja użytkownika 2026-12-14)
+
+- Słowa użytkownika: „żeby nie dawać flag /? bo to niewygodne, jak już coś dopracowujemy, to przełącznik w grze”. Wariant,
+  A/B albo strojenie do oceny użytkownika = wpis w REJESTRZE `src/gra/przelaczniki.js` (czysty; magazyn i adres wstrzykuje
+  `start.js`) i PANEL W GRZE (`src/gra/przelaczniki/`): F2 albo przycisk „☰ Przełączniki F2” w LEWYM DOLNYM rogu, panel
+  w górę nad nim (lewy górny róg — dziennik kokpitu, prawy górny — cele podróży i karta celu, środek dołu — kokpit; bez
+  kokpitu przycisk staje nad małym HUD-em). Otwarty panel zasłania lewą kolumnę paneli kokpitu (dziś pusta). Przycisk pokazuje krótko wartości inne niż domyślne („· skala układu
+  ×5”), to samo idzie do linii HUD. Panel: nazwa, jednozdaniowy opis, przyciski opcji (bieżąca — obwódka akcentu,
+  wybrana do zastosowania — przerywana); nie pauzuje gry, mysz nad nim nie dochodzi do kanwy (strzał, namiar, obrót
+  kamery), przyciski nie biorą fokusu (Enter / Spacja zostają grze), chowa się z `body.bez-hud`; style — blok
+  „PRZEŁĄCZNIKI” w `gra.html` (zmienne CSS strony).
+- WPIS: `{ id, nazwa, krotko?, opis, opcje: [{ wartosc, etykieta }], domyslna, tryb, przyZmianie?, zAdresu? }`. TRYB
+  `naZywo` — zmiana działa od razu (`przyZmianie(v)` i słuchacze `sluchaj`): wszystko, co da się przestawić w biegu bez
+  nowego pipeline'u (uniform, widoczność, nastawa modułu). `przeladuj` — wartość czyta start (budowa świata, mapa układu,
+  zestaw materiałów, światła sceny): klik zaznacza wybór, „Zastosuj (gra się przeładuje)” zapisuje go i przeładowuje stronę
+  (bez parametru adresu tego przełącznika). Zmiana, która w biegu kompilowałaby pipeline (nowe `defines`, światło, wariant
+  materiału) — `przeladuj`, nie `naZywo` (zasada żelazna 5).
+- WARTOŚĆ: parametr adresu `?<id>=` (NADPISANIE tylko dla narzędzi zrzutów i testów: wygrywa z zapisem, sam się nie
+  zapisuje; `zAdresu` — wartości narzędzi spoza opcji, np. `?orbity=3`) → zapis (`localStorage`, JEDEN klucz
+  `hullfall.gra.przelaczniki`, JSON `{ id: wartość }`) → domyślna. Wartość spoza opcji (stary zapis, zły adres) — pomijana.
+  Użytkownikowi nie podajemy parametrów adresu — mówimy, gdzie w panelu się to przełącza.
+- WZÓR DLA MODUŁU (jedna instrukcja w `start(ctx)`): `zastosuj(ctx.przelaczniki.dodaj({ id, nazwa, opis, opcje,
+  domyslna, tryb: 'naZywo', przyZmianie: zastosuj }))`. Przełącznik potrzebny PRZED startem modułów (budowa świata) —
+  definicja przy swoim kodzie (np. `PRZELACZNIK_SKALI_UKLADU` w `mapaUkladu.js`), rejestracja w `start.js` (małą zmianą).
+  Panel jest ostatni w `MODULY_GRY` — widzi przełączniki zarejestrowane przez moduły przed nim.
+- PRZEŁĄCZNIKI DZIŚ: „Skala układu” ×1 / ×5 / ×10 (`orbity`, `przeladuj`; reguła `naped-gry`, § podgląd skali); „Słońce”
+  dawne / nowe i „Blask Słońca” słaby / średni / mocny (`slonce`, `slonceBlask`, `naZywo` — moduł `src/gra/slonce/`, reguła
+  `planety`, § „Nowa gra: Słońce i blask”). Parametry
+  adresu nowej gry, które zostają NARZĘDZIOWE (decyzje już zapadły albo to pomiar): `ziarno` (świat powtarzalny dla zrzutów),
+  `nieboRuch=1` (A/B pomiaru nieba — decyzja: niebo nieruchome), `ton=agx` (A/B krzywej tonów — domyślnie ACES, reguła
+  `core3d`), `planety=stare`, `ksiezyce=orbita`, `k7=stara`, `bronieGlb`, `statkiGlebia`, `gpuSubmit=0`, `izo`, `dev`
+  (kokpit), `nieboTempo` / `nieboSufit` / `niebo` (bez skutku przy jednym świecie), `uklad` / `strefa` (gra ich nie woła);
+  wygląd warpa (`warp=stary`, `warpSW`, `warpFx`, `warpHaze`, `warpDrobiny`, `warpSoczewka`, `warpOsrodek`, `hcOsrodek`,
+  `hcStary`, `kwSzer`, `kwNarastanie`, `kwLadowanie`, `kwKoniec`, `kwWir`) — czyta `src/3d/warp/**` z adresu; jeśli któryś
+  ma wrócić do oceny użytkownika, przełącznik dopisuje sesja warpa / napędu.
+- Hak narzędzi `window.__gra.przelaczniki`: `lista()`, `wartosc(id)`, `wybor(id)`, `ustaw(id, v)`, `dodaj(wpis)`,
+  `panel(otworz?)`, `wybierz(id, v)` (jak klik opcji), `zastosuj(id)` (jak przycisk — przeładowuje), `stan()`.
+- Sprawdzenie: `node --test tests/przelaczniki.test.mjs`; strona — `node scripts/webgpu/gra-zrzuty.mjs --sceny
+  start,przelaczniki` (F2 prawdziwym klawiszem, kliki myszą, ×5 → „Zastosuj” → przeładowanie, odległość Marsa × ~5,
+  drugie przeładowanie, próbny `naZywo`, powrót do ×1, klik w panel nie dochodzi do kanwy).
 
 ## Granica rdzenia (czysty rdzeń — decyzja użytkownika 2026-12-13, plan § 4)
 
@@ -165,9 +206,14 @@ paths:
   - `core3d.js`: gra rysuje ścieżką `free3d` (perspektywa, wspólna głębia passów świata: tło czyści, dalej bez
     czyszczenia — kula zasłania okręt za nią, okręt przed nią zasłania ją); near / far podaje kamera gry. Gałąź ortho
     z flagą (wspólna głębia po tle, `zakresKameryJedenSwiat`) — nieużywana przez grę.
+  - SŁOŃCE NOWE (2026-12-14, wzorzec Worldsmith): tarcza z granulacją, korona i blask w poście z sondą zasłonięcia —
+    reguła `planety`, § „Nowa gra: Słońce i blask”; wariant dawne / nowe i siła blasku — przełączniki (`src/gra/slonce/`).
   - niebo NIERUCHOME, w nieskończoności (uwaga użytkownika 2026-12-14: „Ruszający się skybox — to pozostałość po 2D /
     izometrycznej wersji.”): stała macierz świat → niebo, obraz tylko z orientacji kamery; GameStars i zasłona pasa
     wyłączone — reguła `niebo`, § „Nowa gra: niebo nieruchome” (scena `niebo` narzędzia zrzutów).
+  - wrażenie prędkości przy nieruchomym niebie daje PYŁ KOSMICZNY: drobiny stojące w świecie wokół okrętu, smugi
+    z prędkości okrętu, w skoku gasną (moduł `src/gra/pyl/`, przełączniki w grze „Pył kosmiczny” i jego gęstość) —
+    reguła `pyl-kosmiczny`, § „Nowa gra: pył 3D” (scena `pyl` narzędzia zrzutów).
 - WLOT W PLANETĘ (bez blokady i mechaniki): `wlotWCialo` (`cialaNiebieskie.js`, z mapy układu i pozy gracza) — okręt
   wewnątrz kuli ciała z atmosferą (`atmosferaPlanety` = powłoka atmosfery obrazu, `src/data/atmosferyPlanet.js`: Ziemia 2646 j., Mars 1800,
   Jowisz 3360, Merkury 0) → linia HUD
@@ -184,7 +230,9 @@ paths:
     działa w perspektywie od kroku 2 — reguła `naped-gry`);
   - pas asteroid: skały gry pod płaszczyzną (z ≈ −1,45 r), w jednym świecie bez przesunięcia sylwetki (krok 2 — reguła
     `naped-gry`); w perspektywie okno pola z `View3D` — zasila go moduł napędu (`obrazSkoku.js: _widok3D`); tło skał
-    w perspektywie passa tła — bez osobnego sprawdzenia;
+    w perspektywie passa tła — bez osobnego sprawdzenia; kwad dna ośrodka objętościowego (`AsteroidBelt:volumeFloor`,
+    płaski prostokąt pod kadrem z widoku z góry — w perspektywie czarna krawędź przez kadr) i zasłona pola z błyskami burzy
+    przy `Core3D.jedenSwiat` się nie rysują (reguła `pas-asteroid`, „Ośrodek objętościowy”); ośrodek dalej barwi skały;
   - soczewka warpa (`lensOn`, `WARP_RING_LENS`) i `BODY_IMAGE` — skok gracza w nowej grze to kilwater BEZ soczewki
     (warp nie rusza świata; reguła `naped-gry`);
   - cień rzucany przez kulę planety na okręty — tylko przez mapę cienia słońca (kamera cienia wokół kadru, far 10 000 j.):

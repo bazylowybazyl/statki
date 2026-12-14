@@ -53,7 +53,7 @@ export const DUST_MESH = Object.freeze({
 export const DUST_LIGHT_CAP = 3.0;
 
 // Varyingi wspólne dla wszystkich grafów wierzchołków (jeden graf fragmentu).
-function dustVaryings() {
+export function dustVaryings() {
   return {
     vS: varyingProperty('float', 'vDustS'),       // wzdłuż smugi [px]: 0 = głowa, −L = ogon
     vT: varyingProperty('float', 'vDustT'),       // w poprzek [px]
@@ -180,11 +180,17 @@ export function createSpaceDustVertex(U, V, grid = null, tune = SPACE_DUST_TUNE)
   })();
 }
 
-/** Graf wierzchołków pyłu kamer 3D (siatka 'free'). */
-export function createSpaceDust3DVertex(U, V, grid = null, tune = SPACE_DUST_TUNE) {
+/**
+ * Graf wierzchołków pyłu kamer 3D (siatka 'free').
+ * `opts.clampDepth` (nowa gra — `pylSwiata3D.js`): głębia klipu przycięta do [0, 1]. Kamera gry ma bliską płaszczyznę
+ * w 10% odległości od celu, więc drobina mijająca kamerę znikałaby na niej skokiem; przycięta rysuje się dalej (przed
+ * wszystkim — nic nie leży bliżej niż bliska płaszczyzna) i gaśnie zanikiem przy kamerze. Bez opcji graf jak dotąd.
+ */
+export function createSpaceDust3DVertex(U, V, grid = null, tune = SPACE_DUST_TUNE, opts = null) {
   const A0 = attribute('dustA', 'vec4');   // baza x, y, z [0, 1), ranga
   const A1 = attribute('dustB', 'vec4');   // promień [px], jasność, faza, slot
   const band = Math.max(1e-3, Number(tune.rankBand) || 0.15);
+  const clampDepth = !!(opts && opts.clampDepth);
   return Fn(() => {
     const T0 = U.element(0);   // pół kadru [px]; czas; migawka
     const T1 = U.element(1);   // smuga max; widoczność w spoczynku; prędkości [px/s]
@@ -232,7 +238,7 @@ export function createSpaceDust3DVertex(U, V, grid = null, tune = SPACE_DUST_TUN
       }
       light.addAssign(plumeLight(U, dust3DPlumeBase(), int(T5.x), rel.xy, T4.w.add(rel.z)));
       const px = writeStreak(V, head, dir, L, w, weight, T3.xyz, light, vec2(soft, A1.z));
-      out.assign(vec4(px.div(T0.xy), cH.z.div(cH.w), 1.0));
+      out.assign(vec4(px.div(T0.xy), clampDepth ? clamp(cH.z.div(cH.w), 0.0, 1.0) : cH.z.div(cH.w), 1.0));
     });
     return out;
   })();
@@ -263,7 +269,7 @@ export function createSpaceDustNodes(U, grid = null, tune = SPACE_DUST_TUNE) {
   return { vertexNode: createSpaceDustVertex(U, V, grid, tune), fragmentNode: createSpaceDustFragment(V), varyings: V };
 }
 
-function createDustMaterial(vertexNode, fragmentNode, cfg, name) {
+export function createDustMaterial(vertexNode, fragmentNode, cfg, name) {
   const m = new THREE.NodeMaterial();
   m.name = name;
   m.lights = false;
@@ -279,7 +285,7 @@ function createDustMaterial(vertexNode, fragmentNode, cfg, name) {
   return m;
 }
 
-function createDustGeometry(inst) {
+export function createDustGeometry(inst) {
   const geometry = new THREE.InstancedBufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array([
     -0.5, -0.5, 0, 0.5, -0.5, 0, -0.5, 0.5, 0, 0.5, 0.5, 0

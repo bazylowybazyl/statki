@@ -225,7 +225,7 @@ export class AsteroidBelt {
     this._box3D = { x: 0, y: 0, halfW: 1, halfH: 1 };
     this._frame = { cam: this._view, viewW: 1, viewH: 1, focalPx: 1, time: 0, budgetMs: 0, fadeMinPx: 0 };
     this._mapFrame = { cam: this._view, viewW: 1, viewH: 1, focalPx: 1, originX: 0, originY: 0, sunT: null, field: this.field };
-    this._volFrame = { camX: 0, camY: 0, zoom: 1, viewW: 1, viewH: 1, time: 0, originX: 0, originY: 0, fade: 1, tiltKx: 0, tiltKy: 0 };
+    this._volFrame = { camX: 0, camY: 0, zoom: 1, viewW: 1, viewH: 1, time: 0, originX: 0, originY: 0, fade: 1, tiltKx: 0, tiltKy: 0, bezDna: false };
     this._fogFrame = { cam: this._view, viewW: 1, viewH: 1, focalPx: 1, time: 0, sunX: this.sun.x, sunY: this.sun.y, originX: 0, originY: 0, sunOcc: true, fade: 1 };
     this._stormFrame = { cam: this._view, viewW: 1, viewH: 1, dt: 0, originX: 0, originY: 0 };
     this._stormOpts = { layer: null, zOf: null, tiltKx: 0, tiltKy: 0 };
@@ -896,6 +896,9 @@ export class AsteroidBelt {
     vf.tiltKx = v.tiltKx || 0; vf.tiltKy = v.tiltKy || 0;   // pochylona kamera: kolumny wzdłuż promienia widoku
     vf.originX = ox; vf.originY = oy;
     vf.fade = this._fade;
+    // Jeden świat 3D (nowa gra, `Core3D.jedenSwiat`): kwad dna ośrodka to płaski prostokąt pod kadrem z widoku z góry —
+    // w perspektywie z boku albo pod kątem widać jego czarną krawędź przez kadr (zgłoszenie 2026-12-14). Wyłączony.
+    vf.bezDna = Core3D.jedenSwiat === true;
     this.volume.update(vf);
     this.volume.compute();
     // Platforma wydobywcza: drony, wiązki, iskry cięcia i zdarzenia (przed krokiem iskier).

@@ -49,10 +49,54 @@ paths:
   (`stanNapedu.zimna`). Pierścień wież grupy w ręku — gdy moduł walki poda `celownik.wieze` (krok 3 dziś nie podaje).
   Kursor systemowy nad kanwą gry schowany, gdy celownik się rysuje. Zasada użytkownika (pamięć `cursor-central-hud`): kursor = centrum informacji,
   bez ramek.
+- NAMIERZANIE CIAŁ KURSOREM (prośba użytkownika 2026-12-14: „ciężko mi podróżować, bo nie mam jak wyznaczyć trasy —
+  daj mi możliwość »namierzania« planety — jak przytrzymam na niej celownik, niech się »naładuje«, planeta oznaczy i mogę
+  ją wtedy prawy klik — warp-to”; „i obieram ją jako cel i mogę warpować”) — `namiarCial.js` (czysty), rysunek w
+  `nakladka.js`, klej w `modul.js` (`krokCial`, hak `wskaznik`):
+  - CELE = lista celów podróży kroku 2 (`naped.celeSwiata()`: planety, „Start (kukły)”, „Pas asteroid” — punkt, do którego
+    poleci TRAVEL TO). Trafienie: promień kamery (`promienEkranu`) w kulę ciała ALBO kursor w promieniu ekranowym wokół rzutu
+    środka (min. 28 px CSS — kropki); kilka — najbliższy kursorowi; OKRĘT POD KURSOREM MA PIERWSZEŃSTWO (namiar T bez zmian);
+    kursor poza kanwą (nad kokpitem / kartą celu — DOM nad kanwą), w strefie kopuły i w prostokątach paneli (napęd, karta
+    celu, wyniki skanu, przycisk i otwarty panel przełączników F2 — `ResizeObserver`, nie co klatkę; panel przełączników
+    startuje po interfejsie, więc jego elementy moduł znajduje w klatce ~10 Hz) niczego nie ładuje. ŁADOWANIE STOI przy
+    wciśniętym LPM (ogień), ŚPM i PPM z przeciągnięciem > 6 px (obrót / przesuw kamery) — `ladowanieWstrzymane`:
+    strzelanie obok planety nie zmienia celu podróży (prośba prowadzącego 2026-12-14).
+  - ŁADOWANIE: kursor trzymany ~0,7 s (`NAMIAR_CIAL.czasLadowania`) — pierścień wokół ciała się wypełnia; zejście — ładunek
+    gaśnie w 0,3 s (powrót przed zgaśnięciem wznawia od tego miejsca), ciało trzymane ma szerszy chwyt (× 1,25 + 10 px —
+    drganie ręki). Naładowane → WYBRANY CEL PODRÓŻY kroku 2 (`naped.wybierz` — ten sam wybór co N / B: panel podświetla
+    wiersz; N / B przenoszą oznaczenie). OZNACZENIE = wybrany cel napędu (jedno źródło prawdy) — także Mars wybrany na starcie.
+  - OZNACZENIE: pierścień z narożnikami, „NAZWA · odległość” (odległość z panelu napędu; „· LOT” w podróży do niego), pod
+    kursorem „PPM — LEĆ”; poza kadrem / za kamerą — grot przy krawędzi (jak cel poza kadrem). Czasu podróży NIE pokazuje —
+    napęd go nie wystawia (szacunek tylko w rdzeniu).
+  - CIAŁA POZA KADREM (kamera zablokowana patrzy 40° w dół — dalekich planet w kadrze nie ma, tylko Ziemia przy starcie):
+    mały grot z nazwą przy krawędzi w stronę ciała (`punktKrawedzi`, `NAMIAR_CIAL.krawedz`); GROT TEŻ SIĘ ŁADUJE I KLIKA —
+    tak namierza się planety w stanie zablokowanym. Ciała małe w kadrze (promień < 10 px) — kropka + mała nazwa
+    (`NAMIAR_CIAL.etykiety`: 'stale' albo 'przyKursorze'); etykiety nie nachodzą na siebie (pomijane), nie wchodzą na kopułę ani
+    panele (przycięcie nakładki).
+  - LOT: PPM KLIK (wciśnięcie i puszczenie bez ruchu > 6 px, < 300 ms) na OZNACZONYM ciele (albo jego grocie) = TRAVEL TO
+    (`naped.lecDoWybranego` — jak Enter, ale trwającej podróży nie przerywa; przerwanie zostaje pod Enter / CapsLock).
+    PPM z przeciągnięciem w stanie wolnym — obrót kamery (zdarzeń moduł nie zużywa). PPM na ciele nieoznaczonym — nic.
+  - PRZEŁĄCZNIKI W GRZE (panel F2, tryb `naZywo`; definicje `PRZELACZNIKI_NAMIARU` w `namiarCial.js`, rejestracja
+    w `start` modułu, wartość → `NAMIAR_CIAL` przez `ustawNastaweNamiaru`): „Namierzanie planet: czas ładowania”
+    (`namiarCzas`: krótki 0,4 s / zwykły 0,7 s / długi 1,2 s — dłuższy, gdy kursor zostawiony na tarczy Ziemi sam
+    przestawia cel), „Etykiety planet” (`namiarEtykiety`: stałe / przy kursorze), „Groty planet przy krawędzi”
+    (`namiarGroty`: włączone / wyłączone). Hak `nastawy(o)` zostaje dla narzędzi (bez zapisu — np. 3 s w scenie „w połowie”).
+    Groty i etykiety ciał są przycięte strefami paneli (także duży grot celu podróży poza kadrem — przycięcie bez kopuły).
 - Klawisze: X skan, T namiar, Tab następny cel. Układ deweloperski (decyzja prowadzącego 2026-12-14): F4 taran pokazowy,
   F6 dodaj kukłę (krok 3), F7 broń testowa ↔ wieże (krok 3), F8 kukły działające ↔ wraki, F9 okręty od nowa, F10 usuń
   ostatnio dodany (krok 3); przeglądarka nie dostaje F4 / F6–F10 (`KODY_BEZ_DOMYSLNEJ`); F5 zostaje PRZEŁADOWANIEM STRONY
   (użytkownik odświeża nim grę), F11 / F12 — przeglądarce.
+
+- CZYTELNOŚĆ NA JASNYM TLE (prośba prowadzącego 2026-12-14, po nowym Słońcu z blaskiem): interfejs ma być czytelny
+  i na czarnym niebie, i na białej tarczy Słońca / jasnej stronie planety — BEZ przygaszania obrazu pod interfejsem i bez
+  zmiany układu. Zasada: każdy napis bez podkładu ma pełny ciemny obrys, każda jasna kreska / grot / pierścień — ciemną
+  obwódkę pod spodem; przygaszenie (alfa) gasi tylko wypełnienie, nie obrys. DOM kokpitu: zmienna `--obrys` w `CSS_GRY`
+  (`kokpit.js` — osiem przesunięć o `max(1px, 1,1 · --u)` + miękki cień; dziennik, strefa, odczyty łuków, sloty, podpowiedzi,
+  linia kursu; przygaszenie spokoju 0,72 / 0,78 zamiast 0,45 / 0,5). Kanwa: `napis` i `kreskaZObwodka` w `nakladka.js`
+  (`OBRYS_TEKSTU`, `OBRYS_LINII`), kwadraty IFF z obwódką 0,85, wspólne `drawTargetingLockRing`, `drawWeaponReticle`,
+  `drawRadarText` (obrys = min(0,92; 1,7 · alfa)) i groty `contactMarkers`. Nowy napis albo kreska w interfejsie — tak samo.
+  Sprawdzenie: scena `czytelnosc` narzędzia (`21-czytelnosc-<tło>.png`: czarne niebo, jasna Ziemia, Słońce z Ziemi
+  i z Merkurego; nowe Słońce z mocnym blaskiem przez hak `__gra.slonce`, gdy jest) w 1600 × 900 i 5120 × 1440.
 
 ## Pliki i rytm
 
@@ -83,6 +127,8 @@ paths:
   - `skaner.js` — logika skanu X wyjęta ze starego `index.html` (tag `checkpoint-stara-gra-2026-12-13`, ~26434–26900),
     bez frakcji, dźwięku i globali; `impuls`, `krokSkanera(czas, naOdkrycie)`.
   - `namierzanie.js` — namiar (T, Tab, pilnowanie, encja pod kursorem z rzutu z wysokością).
+  - `namiarCial.js` — namierzanie ciał kursorem: rzut celów podróży, kandydat pod kursorem (z wykluczeniami — okręt,
+    panele, poza kanwą), punkt grota przy krawędzi, ładowanie i zanik, PPM klik kontra przeciągnięcie; nastawy `NAMIAR_CIAL`.
   - `czujka.js` — NIEWPIĘTY (runda „czujka w perspektywie”): adaptery obrazu czujników, ciała błony, kierunek struny.
   - `kokpitDane.js` — wejście `CockpitUI.update` z encji gracza i ADAPTERY kroków 2 i 3: `stanNapedu` (migawka automatu
     napędu `naped.stan()` — `tryb`, `warp.state`, `hiper.vmax`, `podroz.cel` w układzie fizyki → v_max łuku, kontrolka
@@ -120,8 +166,9 @@ paths:
 
 - Zostają (ustawia je `CockpitUI.init` starej gry): `window.CockpitUI`, `window.cockpitUI`. Nowych globali moduł nie
   dokłada; hak narzędzi `window.__gra.interfejs` (`stan()`, `skan()`, `namierz(klucz)`, `nastepny()`, `rzut(klucz)`,
-  `mysz(x, y)`, `kokpit(wł)`, `zasiegRadaru(r)`, `ppm(wł)`; `namierz` przyjmuje też liczbę — id okrętu świata; `stan()`
-  niesie stan adapterów napędu i walki, linię kokpitu i namiar z id).
+  `mysz(x, y)`, `kokpit(wł)`, `zasiegRadaru(r)`, `ppm(wł)`, `rzutCiala(id)`, `nastawy(o)` (pola `NAMIAR_CIAL`); `namierz` przyjmuje też liczbę — id okrętu
+  świata; `stan()` niesie stan adapterów napędu i walki, linię kokpitu, namiar z id i `ciala` — kandydat, ładunek, wybrany,
+  rzuty z grotami, liczba PPM → lot).
 
 ## Czego nie ma / co nie działa
 
@@ -181,4 +228,9 @@ paths:
   w obu stanach), czujka (PPM w stanie zablokowanym — kamera stoi, obraz czujki poza grafem), kokpit w hipercruise'ie,
   ładowaniu skoku i skoku (`kokpitNaped`: napis trybu, kontrolka WARP, celownik zimny), namiar + salwa wież w cel z
   prawdziwego F6, F10 na namierzonym (namiar spada) i na innym (zostaje), F9 (`namiarSalwa`), czas klatki z kokpitem
-  i bez (`kokpitPomiar`); kod 1 przy rozjeździe, błędach, pipeline'ach.
+  i bez (`kokpitPomiar`), namierzanie ciał (`cialaNamiar`, też `--query orbity=10`: ładowanie w połowie, tarcza i kropka
+  oznaczone jako cel podróży, kursor nad kopułą nic nie ładuje, grot celu podróży poza kadrem, PPM z przeciągnięciem bez lotu,
+  PPM klik — podróż rusza, drugi PPM jej nie przerywa, kamera zablokowana — grot planety przy krawędzi oznaczony i PPM — lot,
+  kursor nad przyciskiem i otwartym panelem przełączników nic nie ładuje, PPM nad panelem bez lotu, panel = strefa
+  przycięcia, klik opcji czasu ładowania działa od razu, LPM trzymany na ciele nie ładuje);
+  kod 1 przy rozjeździe, błędach, pipeline'ach.

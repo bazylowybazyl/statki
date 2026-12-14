@@ -86,6 +86,7 @@ Obowiązują w każdym obszarze — tu najczęściej psuje się grę „obok”.
 - Stała efektu objęta presetem grafiki → zmiana tabeli w `src/game/graphicsQuality.js`.
 - Ekonomia jest jedna — ruch v2 w workerze (reguła `ruch-v2`); gra nie trzyma magazynów stacji. Zmiana zapasu stacji z gry (handel, rozbiórka, zakup w porcie, łup) → `adjustStationStock` (most `trafficV2.stockDelta`); odczyt magazynu, ceny i oferty → `getTradeEconomy` / `getTradeOffer` (kopia rynku z mostu); w świecie ruchu zapas tylko przez `takeStock` / `putStock`, popyt konsumenta spoza receptur → `declareDemand` (API rynku, `marketBook.js`); nowy rynek → `addMarket` / `TrafficBridge.addMarket`; stan ekonomii, który ma przeżyć F5 → `economySave.js` (eksport, wczytanie, `ECONOMY_SAVE_VERSION`).
 - Offsety kamery (kadr bitwy, kop warpa, obrót kadru) tylko w rigu `src/game/cameraRig.js`, nie w module, który ich potrzebuje.
+- Wariant, A/B albo strojenie, które użytkownik ma ocenić albo dopracować → przełącznik W GRZE (nowa gra: rejestr przełączników `src/gra/przelaczniki.js` i panel w grze; zmiana wymagająca przebudowy świata przeładowuje stronę z zapamiętanym wyborem), nie parametr adresu `?x=` — decyzja użytkownika 2026-12-14: „żeby nie dawać flag /? bo to niewygodne, jak już coś dopracowujemy, to przełącznik w grze”. Parametr adresu zostaje najwyżej dla narzędzi zrzutów i testów; użytkownikowi podajesz, gdzie w grze się to przełącza.
 - Nowy rodzaj obiektu na radarze → rekord w `radarFeed.collect` (`src/ui/radar/`), nie rysunek w kokpicie.
 - Modyfikatory okrętu → `setModifierSource` (`src/game/shipModifiers.js`), nigdy `entity.modifiers =`; zasięg i prędkość pocisku broni → `weaponRangeFor` / `weaponSpeedMul`.
 
@@ -195,7 +196,7 @@ Obowiązują w każdym obszarze — tu najczęściej psuje się grę „obok”.
 | `radar-cic` | Radar taktyczny kokpitu, skan X, mapa CIC |
 | `zasieg-czujnikow` | Zasięg czujników (radarów) jak w Starsectorze: czujniki × sygnatura × osłona, KONTAKT / IDENTYFIKACJA, suma stref radarów, obraz czujników z gry, prototyp `?radarZasiegi` (ocena obustronna: wachlarz / struna / błona, warstwa ZASIĘGI w CIC, scena), demo 2D propozycji |
 | `kamera` | Kamera: zoom, rig, reżyser kadru, wstrząsy, kop warpa |
-| `pyl-kosmiczny` | Pył kosmiczny |
+| `pyl-kosmiczny` | Pył kosmiczny: w nowej grze drobiny stojące w świecie 3D (wrażenie prędkości przy nieruchomym niebie, przełącznik w grze), pył starej gry (warstwy paralaksy) |
 | `menu` | Menu główne i jego tło 3D |
 | `opcje-grafiki` | Opcje grafiki: presety, dobór automatyczny, rozdzielczość dynamiczna, VSync, limit klatek |
 | `stacje` | Stacje i obiekty świata 3D, rozpad stacji, pojemności magazynów stacji |

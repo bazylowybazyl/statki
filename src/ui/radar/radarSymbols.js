@@ -471,7 +471,8 @@ export function drawRadarText(ctx, text, x, y, rgb, alpha = 1, align = 'left', b
   ctx.textBaseline = baseline;
   ctx.lineJoin = 'round';
   ctx.lineWidth = outline;
-  ctx.strokeStyle = radarColor(RADAR_RGB.outline, Math.min(1, alpha * 0.85));
+  // obrys mocniejszy od wypełnienia: przygaszony napis (duch, odległość) na jasnym tle (tarcza Słońca) trzyma kształt
+  ctx.strokeStyle = radarColor(RADAR_RGB.outline, Math.min(0.92, alpha * 1.7));
   ctx.strokeText(text, x, y);
   ctx.fillStyle = radarColor(rgb, alpha);
   ctx.fillText(text, x, y);

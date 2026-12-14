@@ -138,7 +138,8 @@ test('akcje: unikalne id, bez kolizji klawiszy, R góra / F dół, Alt — wolna
   assert.equal(akcjaZbocza('F6'), 'walka.dodaj');
   assert.equal(akcjaZbocza('F7'), 'walka.tryb');
   assert.equal(akcjaZbocza('F10'), 'walka.usun');
-  for (const k of ['F4', 'F6', 'F7', 'F8', 'F9', 'F10']) assert.ok(KODY_BEZ_DOMYSLNEJ.has(k), k);
+  for (const k of ['F2', 'F4', 'F6', 'F7', 'F8', 'F9', 'F10']) assert.ok(KODY_BEZ_DOMYSLNEJ.has(k), k);
+  assert.equal(akcjaZbocza('F2'), 'przelaczniki.panel');
   for (const k of ['F5', 'F11', 'F12']) assert.ok(!KODY_BEZ_DOMYSLNEJ.has(k), k);
   assert.equal(akcjaZbocza('F8'), 'kukly.tryb');
   assert.equal(akcjaZbocza('F9'), 'scena.reset');

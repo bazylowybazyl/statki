@@ -6,7 +6,9 @@
 // `naped` (kule i pas przy starcie, cel, lec, warp, hiper, przerwij), migawka kroku (`fiz.napedStan`) → panel celów,
 // linia HUD, kamera skoku i obraz skoku (`obrazSkoku.js`). Strona nie liczy napędu.
 // Panel celów (DOM, prawy górny róg): lista ciał układu i pas z odległością; N / B — wybór, Enter — TRAVEL TO.
-// Hak narzędzi `window.__gra.naped`: stan(), cele(), kule(), wybierz(id), lec(id), warp(), hiper(), przerwij().
+// Hak narzędzi `window.__gra.naped`: stan(), cele(), kule(), wybierz(id), lec(id), warp(), hiper(), przerwij(); wejścia
+// dla interfejsu (namierzanie ciał kursorem — krok 4): celeSwiata(), wybrany(), lecDoWybranego() — te same ścieżki co
+// N / B / Enter (wybór w panelu, rozkaz `lec`), bez nowej logiki.
 // ============================================================
 import { kuleFizyki, pasFizyki, polePasa, celePodrozy, odlegloscCelu, tekstOdleglosci } from './kule.js';
 import { SCIAGA_NAPEDU } from './akcje.js';
@@ -76,6 +78,39 @@ export const modulNapedu = {
   },
 
   rozkaz(...a) { return this.ctx.F.zdalna.rozkaz('naped', ...a); },
+
+  /** Wybór celu po id (jak N / B — panel podświetla wiersz od następnego odświeżenia). → indeks albo −1. */
+  wybierzCel(id) {
+    const i = this.cele.findIndex((c) => c.id === id);
+    if (i >= 0 && i !== this.wybor) { this.wybor = i; this._panelT = -1e9; }
+    return i;
+  },
+
+  /**
+   * Cele podróży z pozycją (układ FIZYKI) i promieniem kuli ciała — lista TRWAŁA (obiekty odświeżane w miejscu):
+   * { id, nazwa, rodzaj, x, y, z, R (0 — punkt: start, pas), odleglosc (jak w panelu) }. Pas — punkt, do którego poleci
+   * TRAVEL TO (najbliższe gęste pole pasa od okrętu).
+   */
+  celeSwiata() {
+    if (!this._celeSw) this._celeSw = this.cele.map((c) => ({ id: c.id, nazwa: c.nazwa, rodzaj: c.rodzaj, x: 0, y: 0, z: 0, R: 0, odleglosc: NaN }));
+    const p = this._poz();
+    for (let i = 0; i < this.cele.length; i++) {
+      const c = this.cele[i], o = this._celeSw[i];
+      const k = c.rodzaj === 'planeta' ? this.kule.find((q) => q.id === c.id) : null;
+      if (k) { o.x = k.x; o.y = k.y; o.z = 0; o.R = k.R; }
+      else { const r = this._celRdzenia(c); o.x = r.x; o.y = r.y; o.z = r.z || 0; o.R = 0; }
+      o.odleglosc = odlegloscCelu(c, this.kule, this.pas, p.x, p.y);
+    }
+    return this._celeSw;
+  },
+
+  /** TRAVEL TO do wybranego celu — jak Enter, ale trwającej podróży NIE przerywa (PPM interfejsu). → czy wysłano rozkaz. */
+  lecDoWybranego() {
+    const st = this.stan();
+    if (st && st.podroz) return false;
+    this.rozkaz('lec', this._celRdzenia(this.cele[this.wybor]));
+    return true;
+  },
 
   akcja(id) {
     if (!id.startsWith('naped.')) return false;
@@ -148,8 +183,12 @@ export const modulNapedu = {
       cele: () => m.cele.map((c) => ({ ...c, odleglosc: odlegloscCelu(c, m.kule, m.pas, m._poz().x, m._poz().y) })),
       kule: () => m.kule.map((k) => ({ ...k })),
       pas: () => ({ ...m.pas }),
-      wybierz: (id) => { const i = m.cele.findIndex((c) => c.id === id); if (i >= 0) m.wybor = i; return i; },
-      lec: (id) => { if (id) m.wybierz?.(id); const c = m.cele.find((q) => q.id === id) || m.cele[m.wybor]; return m.rozkaz('lec', m._celRdzenia(c)); },
+      wybierz: (id) => m.wybierzCel(id),
+      /** Id wybranego celu podróży (panel: wiersz z ▸). */
+      wybrany: () => m.cele[m.wybor]?.id || null,
+      celeSwiata: () => m.celeSwiata(),
+      lecDoWybranego: () => m.lecDoWybranego(),
+      lec: (id) => { if (id) m.wybierzCel(id); const c = m.cele.find((q) => q.id === id) || m.cele[m.wybor]; return m.rozkaz('lec', m._celRdzenia(c)); },
       warp: () => m.rozkaz('warp'),
       hiper: () => m.rozkaz('hiper'),
       przerwij: () => m.rozkaz('przerwij', 'narzędzia'),

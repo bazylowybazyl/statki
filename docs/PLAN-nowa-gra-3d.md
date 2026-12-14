@@ -54,6 +54,21 @@ Kto przejmuje prowadzenie: przeczytaj ten plik, potem pamięć `game-restart-on-
   skybox — to pozostałość po 2D / izometrycznej wersji.” I do zrzutu z okolic Wenus (Ziemia i Mars obok siebie jako duże
   tarcze): „spójrz na ten screen z gry — wydaje się, jakby Mars był od razu za Ziemią, brak tej »3D głębi«.”
 
+- 2026-12-14, PRZEŁĄCZNIK W GRZE, NIE FLAGA (po podglądzie skali układu podanym jako `?orbity=5|10`): „zapisz zasadę, żeby
+  nie dawać flag /? bo to niewygodne, jak już coś dopracowujemy, to przełącznik w grze.”
+
+- 2026-12-14, NAMIERZANIE PLANET: „ciężko mi podróżować, bo nie mam jak wyznaczyć trasy — daj mi możliwość »namierzania«
+  planety — jak przytrzymam na niej celownik, niech się »naładuje«, planeta oznaczy i mogę ją wtedy prawy klik — warp-to”
+  oraz „i obieram ją jako cel i mogę warpować”.
+
+- 2026-12-14, WZORZEC WORLDSMITH (otwarty projekt, MIT; klon obok repo w `GitHub\worldsmith`): „asteroidy wstrzymałem, bo
+  w tym opensource repo są świetne pola asteroid” oraz „tam jest też bardzo fajne słońce — fajnie świeci z daleka
+  i oślepia — w naszej grze słońce jest »do kitu«, stara wersja pod 2D.”
+
+- 2026-12-14, ZASIĘGI BRONI POD 3D (do zrzutu: cel przy ringu Ziemi w 5,6 km, pociski gasną w połowie drogi): „na pewno trzeba
+  też zwiększyć zasięgi broni pod 3D — obecnie na tym screenie strzelam do połowy odległości. Tempesty, Yamato, na pewno
+  jest potrzebny nowy balans.”
+
 ## 2. Stan (2026-12-13)
 
 - Dane czterech okrętów dema szkieletu są w repo: `assets/statki-szkielet/<model>/` (commit `95749ab5`). Narzędzie eksportu
@@ -343,6 +358,54 @@ pokładzie, a decyzja użytkownika D3 z 12-06 mówi „pod kadłubem” — do p
   `WARP_CUT_SPEED`), prędkość strug kilwatera, ekonomia ruchu v2, rozmiar Słońca na niebie. Scalone drzewo = gałąź sesji;
   u mnie testy obszaru 155 / 157 (2 pominięte), `/gra.html?orbity=10` na 5173: gotowa, 0 błędów. Decyzja o skali — czeka
   na ocenę użytkownika w locie.
+- 2026-12-14: dwie decyzje użytkownika (§ 1) → (1) zasada „przełącznik w grze, nie parametr adresu” w `AGENTS.md` (haki
+  przekrojowe, logika gry) i w pamięci; sesja na Opusie „Przełączniki w grze zamiast flag w adresie” (gałąź
+  `nowa-gra-przelaczniki`): czysty rejestr `src/gra/przelaczniki.js`, panel pod F2, `ctx.przelaczniki`, pierwszy
+  przełącznik „Skala układu ×1 / ×5 / ×10” (przeładowanie z zapamiętanym wyborem; parametr adresu zostaje tylko dla
+  narzędzi). (2) NAMIERZANIE PLANET zlecone sesji kroku 4: kursor trzymany ~0,7 s na ciele ładuje pierścień, ciało staje się
+  wybranym celem podróży (tym samym co N / B), prawy klik na oznaczonym = TRAVEL TO; małe ciała łapane w promieniu
+  ekranowym, dyskretne znaczniki ciał; w wolnej kamerze klik odróżniany od przeciągnięcia. Karty „Pas jako bryła” i „Pył 3D”
+  wystawione ponownie z przełącznikiem w grze zamiast parametru adresu; karta „Krok 5” bez zmian.
+- 2026-12-14: WORLDSMITH jako wzorzec (§ 1): klon `C:\Users\Szymon\Documents\GitHub\worldsmith` (z
+  `github.com/ovidiuvio/worldsmith`, commit `6d1c239`; MIT, © 2026 Ovidiu Ionescu; poza naszym repo, tylko do czytania).
+  Surowy WebGL2 + GLSL z własnymi passami — przenosimy metodę na TSL w `Core3D`, nie kod; przy przeniesieniu nota
+  o autorze i licencji w `docs/ZASLUGI.md`. Pola asteroid: `src/render/special/asteroids.js` (skały w objętości, fotometria
+  regolitu, mapa cienia, pył objętościowy); Słońce: `src/render/sky.js` (`SUN_FS`) i blask w `src/render/post.js`.
+  Wystawione karty (czekają na użytkownika): „Słońce nowej gry według worldsmith” i „Pas asteroid 3D według worldsmith”
+  (zastępuje kartę „Pas jako bryła”); użytkownik uruchomił kartę „Pył kosmiczny 3D”; karta „Krok 5” czeka.
+- 2026-12-14: W `main` (`085ef681`) cztery gałęzie scalone razem: PANEL PRZEŁĄCZNIKÓW (F2 / przycisk w lewym dolnym
+  rogu; rejestr `src/gra/przelaczniki.js`, `ctx.przelaczniki`; „Skala układu” ×1 / ×5 / ×10 z „Zastosuj” i przeładowaniem;
+  parametry adresu tylko dla narzędzi), NAMIERZANIE PLANET (kursor ~0,7 s na ciele albo jego grocie przy krawędzi ładuje
+  pierścień, ciało staje się celem podróży, PPM klik = TRAVEL TO; wejścia `celeSwiata` / `wybierz` / `lecDoWybranego`
+  w module napędu), PYŁ KOSMICZNY 3D (drobiny stojące w świecie, smugi z prędkości okrętu, w skoku gasną; przełączniki
+  „Pył kosmiczny” i gęstość; pomiar sesji: koszt GPU w szumie) i POPRAWKA czarnych linii pasa (dno ośrodka pasa schowane
+  w jednym świecie). Kolejność modułów: napęd, walka, pył, interfejs, przełączniki. Na scalonym drzewie: testy obszaru
+  128 / 129, narzędzie zrzutów (start, przełączniki, namierzanie, lot) kod 0 i 0 pipeline'ów synchronicznych, pełny
+  zestaw 5811 testów — 10 znanych czerwonych; `/gra.html` na 5173: gotowa, 0 błędów.
+- 2026-12-14: SŁOŃCE i PAS 3D (karty uruchomione przez użytkownika) po niezależnych przeglądach (agenci na Opusie) dostały
+  rundy poprawek przed scaleniem. Słońce: blask i sonda budowane tylko przy `Core3D.jedenSwiat` (dziś zmieniały shader
+  postu wszystkich stron), blask z kątów przy dużej tarczy ze środkiem poza kadrem, rozgrzewka dawnego Słońca pod
+  przełącznik, cięcia kosztu (pomiar sesji +0,4 ms GPU przy 5120 × 1440, cel 0,3), uczciwa nota: część kodu to tłumaczenie
+  GLSL → TSL z Worldsmith (MIT). Pas: w objętości lotu tylko pasmo gry i gruz (środek i głębia zostają tłem poza warstwą
+  lotu, wyłączenia wokół olbrzymów w 3D), pył pasa liczony symetrycznie, wysokość i światło skały raz przy wczytaniu,
+  luźniejsze progi przebudowy koszyków. Obie sesje podpinają przełączniki w grze po dociągnięciu `main`.
+- 2026-12-14: W `main` (`9e150d9e`) NOWE SŁOŃCE Z BLASKIEM (tarcza z pociemnieniem brzegowym, granulacja, korona,
+  protuberancje; blask w poście Core3D z sondą zasłonięcia — tylko przy `Core3D.jedenSwiat`, bez flagi WGSL postu jak
+  dotąd; przełączniki „Słońce: dawne / nowe” i „Blask Słońca: słaby / średni / mocny”; kod w części przetłumaczony z GLSL
+  na TSL z Worldsmith — nota w `docs/ZASLUGI.md`). Koszt z pomiaru sesji w jednym przebiegu przy 5120 × 1440: +0,36 ms GPU
+  ze Słońcem w kadrze z Ziemi (cel 0,3 — przyjęte, korona zostaje z 3 oktawami). Scalone drzewo: testy obszaru 144 / 144,
+  pełny zestaw 5822 testy — 10 znanych czerwonych; `/gra.html` na 5173: gotowa, 0 błędów, 0 pipeline'ów synchronicznych.
+  Wcześniej tego dnia weszły przełączniki namierzania planet (`980b8822`: czas ładowania, etykiety, groty; ładowanie stoi
+  przy LPM i przeciąganiu kamery). W TOKU: pas asteroid 3D (poprawki po przeglądzie), czytelność napisów interfejsu na
+  jasnym tle (sesja kroku 4), krok 5 — przeciwnik lata i strzela (karta uruchomiona przez użytkownika).
+- 2026-12-14: ZASIĘGI BRONI (§ 1) → sesja kroku 3: mnożnik zasięgu w rdzeniu nowej gry (tabela `src/data/weapons.js` bez
+  zmian do wyboru stopnia: dziś Tempest Mk II 2250 j., Yamato L 3000 j., rakiety manewrujące 6000 j. — liczby z decyzji
+  10-07 pod kamerę z góry; kadr zablokowany w perspektywie sięga ~5000 j. w przód i ±8400 j. w bok), domyślnie działa ×2
+  i rakiety ×1,5 z prędkością pocisku rosnącą z zasięgiem, przełączniki w panelu F2 (zasięg dział, zasięg rakiet, prędkość
+  pocisków), pomiar trafień na 50% i 90% zasięgu. W `main` (`dd219560`) obrysy napisów interfejsu (czytelność na tle
+  Słońca). Krok 5 (gałąź `claude/wizardly-dhawan-1df973`): raport oddany, niezależny przegląd (agent na Opusie) w toku,
+  sesja dociąga `main`; AI ma brać zasięg z jednego miejsca rdzenia. Pas 3D: olbrzymy jako dwie płyty z przekrojem —
+  osobna runda po scaleniu pola (sesja opisze zakres). Sesja kroku 4: podpisy celownika i celu nakładają się — do poprawy.
 - 2026-12-14: PODZIAŁ PRACY NAD WARPEM (słowa użytkownika: „w innej sesji od warpa jeszcze pracują nad warpem w 3D”):
   WYGLĄD warpa w 3D powstaje w sesji „Nowy efekt warp izometryczny” / „Warp: lejek ze śladem — demo na silniku”; tutaj
   (krok 2) tylko mechanika napędu, a dzisiejszy kilwater w perspektywie to obraz tymczasowy — nie dopieszczać. Uwagi
