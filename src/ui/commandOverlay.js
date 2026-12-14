@@ -310,7 +310,7 @@ export function measureSelectionLabel(ctx, title, sub) {
 }
 
 // Czworokąt pasa podpisu (8 liczb: x, y × 4) dla narożnika (sx, sy) ramki, kreski gap i długości len.
-function selectionLabelQuad(frame, sx, sy, gap, len) {
+export function selectionLabelQuad(frame, sx, sy, gap, len) {
   const cx = sx > 0 ? frame.x1 : frame.x0;
   const cy = sy < 0 ? frame.y0 : frame.y1;
   const dx = sx * SELECTION_LABEL_COS;
