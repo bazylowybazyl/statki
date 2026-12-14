@@ -373,6 +373,52 @@ async function scenaSwiatla(sc) {
     await json(`${HAK}.ustaw({ pauza: false })`);
     wyn.faza = await json(`${HAK}.wnetrze.okr3d.zasoby ? [...${HAK}.wnetrze.okr3d.zasoby.geometrie.entries()].map(([k, g]) => ({ model: k, faza: g.faza })) : null`);
     console.log(`faza: ${JSON.stringify(wyn.faza)}`);
+  } else if (sc === 'cienPlanetWyglad') {
+    // CIEŃ CIAŁ A WYGLĄD PLANET (przegląd kodu, pkt 1 i 7): Ziemia z ringiem przy terminatorze, ring po stronie dziennej
+    // i nocnej, Księżyc — pary „Cień planet” wyłączony (= obraz `main`: w perspektywie maska ekranowa wyłączona) / włączony;
+    // ma nie być szwu na terminatorze, a noc i pas zachodu planet bez zmian
+    const P = '38-planety';
+    const kadry = [
+      ['terminator', [v[0] * 1.9 * E.R, v[1] * 1.9 * E.R], azNa(-v[0], -v[1]), 70, 0.012],
+      ['ring-dzien', [-u[0] * 1.8 * E.R, -u[1] * 1.8 * E.R], azNa(u[0], u[1]), 62, 0.02],
+      ['ring-noc', [u[0] * 1.8 * E.R + v[0] * 0.3 * E.R, u[1] * 1.8 * E.R + v[1] * 0.3 * E.R], azNa(-u[0], -u[1]), 62, 0.02],
+      ['noc-planety', [u[0] * 3.2 * E.R, u[1] * 3.2 * E.R], azNa(-u[0], -u[1]), 66, 0.008]
+    ];
+    for (const [nazwa, off, az, kat, zoom] of kadry) {
+      await ustawWzgl('earth', off[0], off[1], 0, 0);
+      await json(`${HAK}.ustaw({ pauza: true })`);
+      for (const [k, c] of [['wyl', 'wylaczony'], ['wl', 'wlaczony']]) {
+        await cien(c);
+        await json(`${HAK}.kamera({ tryb: 'wolna', az: ${az.toFixed(2)}, kat: ${kat}, zoom: ${(zoom * W / 1600).toFixed(4)}, przes: [0, 0, 0] })`); await klatki(14);
+        await zrzut(`${P}-${nazwa}-${k}`);
+      }
+      if (pary) para(`${P}-${nazwa}-wyl`, `${P}-${nazwa}-wl`, `${P}-${nazwa}-para`);
+      const a = readPng(join(out, `${P}-${nazwa}-wyl.png`)), b = readPng(join(out, `${P}-${nazwa}-wl.png`));
+      wyn[nazwa] = roznicaPikseli(a, b, null, 12);
+      await json(`${HAK}.ustaw({ pauza: false })`);
+      console.log(`planety ${nazwa}: piksele różne (cień wył. / wł.) ${JSON.stringify(wyn[nazwa])}`);
+    }
+    await cien('wlaczony');
+    // Księżyc z bliska (strona dzienna / nocna)
+    const luna = await json(`(() => { const C = ${HAK}.wnetrze.Core3D, D = C.shaftDiscs, n = C.shaftDiscCount; let best = null;
+      for (let i = 0; i < n; i++) { const x = D[i * 4], y = D[i * 4 + 1], R = D[i * 4 + 2]; const d = Math.hypot(x - ${Es[0]}, y - ${Es[1]});
+        if (d < 1000 || d > 400000 || R < 500) continue; if (!best || d < best.d) best = { x, y, R, d }; } return best; })()`);
+    if (luna) {
+      const p0 = await json(`${HAK}.wnetrze.u`);
+      const dl2 = Math.hypot(luna.x - Ss[0], luna.y - Ss[1]), ul = [(luna.x - Ss[0]) / dl2, (luna.y - Ss[1]) / dl2], vl = [-ul[1], ul[0]];
+      await json(`${HAK}.ustawGracza('-', ${luna.x + vl[0] * 3 * luna.R} - ${p0.X}, ${luna.y + vl[1] * 3 * luna.R} - ${p0.Y}, 0, 0)`); await czekaj(500);
+      await json(`${HAK}.ustaw({ pauza: true })`);
+      for (const [k, c] of [['wyl', 'wylaczony'], ['wl', 'wlaczony']]) {
+        await cien(c);
+        await json(`${HAK}.kamera({ tryb: 'wolna', az: ${azNa(-vl[0], -vl[1]).toFixed(2)}, kat: 72, zoom: ${(0.035 * W / 1600).toFixed(4)}, przes: [0, 0, 0] })`); await klatki(14);
+        await zrzut(`${P}-ksiezyc-${k}`);
+      }
+      if (pary) para(`${P}-ksiezyc-wyl`, `${P}-ksiezyc-wl`, `${P}-ksiezyc-para`);
+      wyn.ksiezyc = roznicaPikseli(readPng(join(out, `${P}-ksiezyc-wyl.png`)), readPng(join(out, `${P}-ksiezyc-wl.png`)), null, 12);
+      console.log(`planety ksiezyc: ${JSON.stringify(wyn.ksiezyc)}`);
+      await cien('wlaczony');
+      await json(`${HAK}.ustaw({ pauza: false })`);
+    }
   } else if (sc === 'fazaPx') {
     // FAZA — SZEROKOŚĆ MINIMALNA (runda 3): kamera ZABLOKOWANA przy domyślnym zoomie gry i ze średniej odległości,
     // `fazaPx` 2 / 3 (i bez fazy) — start przy Ziemi
@@ -740,6 +786,11 @@ try {
     const s0 = await json(`${HAK}.stats()`);
     raport.start = s0;
     console.log(`gra gotowa w ${raport.gotowoscMs} ms; czasy ${JSON.stringify(s0.czasy)}; pipeline'y sync ${s0.pipelineSync}; błędy ${s0.bledy.length}`);
+    // cień ciał 3D: tryb `sunVisibility()` ustawiony przed pierwszą budową materiałów (inaczej materiał ma dawny graf)
+    raport.trybCieniCial = await json(`(async () => (await import('/src/3d/sunShadowMask.js')).trybCieniCial3D())()`);
+    if (!raport.trybCieniCial || raport.trybCieniCial.przedTrybem !== 0 || raport.trybCieniCial.tryb3D !== true) {
+      console.log(`TRYB CIENIA CIAŁ: ${JSON.stringify(raport.trybCieniCial)} — materiały zbudowane przed ustawieniem trybu`); kod = 1;
+    }
 
     for (const sc of sceny) {
       if (sc === 'start') {
@@ -2826,7 +2877,7 @@ try {
         await ustawPas(trybPoczatkowy);
         await json(`${HAK}.kamera({ tryb: 'zablokowana', zoom: ${(H / 4800).toFixed(4)} })`);
         wynik.pipelineSync = (await json(`${HAK}.stats()`)).pipelineSync;
-      } else if (sc === 'cienPlanety' || sc === 'kadlub' || sc === 'swiatlaWlasne' || sc === 'faza' || sc === 'kierunekSlonca' || sc === 'poswiata' || sc === 'fazaPx') {
+      } else if (sc === 'cienPlanety' || sc === 'kadlub' || sc === 'swiatlaWlasne' || sc === 'faza' || sc === 'kierunekSlonca' || sc === 'poswiata' || sc === 'fazaPx' || sc === 'cienPlanetWyglad') {
         raport.sceny[sc] = await scenaSwiatla(sc);
       } else if (sc === 'pomiar') {
         // lot z ciągiem i w górę, potem ostrzał serią — średnie klatki strony i krok workera

@@ -1,13 +1,15 @@
-// NOWA GRA — worker fazy krawędzi płyt (runda 3, 2026-12-14): `fazaKrawedzi` poza wątkiem strony. Wejście { id, pos, nor,
-// idx } (tablice przekazane), wyjście { id, fazaH (Uint16Array float16 × 4 na narożnik — przekazana), stat, ms }.
-import { fazaKrawedzi } from './fazaKrawedzi.js';
+// NOWA GRA — worker fazy krawędzi płyt (runda 3, 2026-12-14): `fazaKrawedzi` + `ukladZFaza` poza wątkiem strony.
+// Wejście { id, G: { pos, nor, col, skA, skB, obj, idx } } (kopie), wyjście { id, U: nowe tablice (przekazane), stat, ms }.
+import { fazaKrawedzi, ukladZFaza } from './fazaKrawedzi.js';
 
 self.onmessage = (ev) => {
-  const { id, pos, nor, idx } = ev.data;
+  const { id, G } = ev.data;
   try {
     const t0 = performance.now();
-    const F = fazaKrawedzi(pos, nor, idx, { f32: false });
-    self.postMessage({ id, fazaH: F.fazaH, stat: F.stat, ms: performance.now() - t0 }, [F.fazaH.buffer]);
+    const F = fazaKrawedzi(G.pos, G.nor, G.idx, { f32: false });
+    const U = ukladZFaza(G, F);
+    const bufory = [U.pos, U.nor, U.col, U.skA, U.skB, U.obj, U.faza, U.idx].map((a) => a.buffer);
+    self.postMessage({ id, U, stat: { ...F.stat, ...U.stat }, ms: performance.now() - t0 }, bufory);
   } catch (e) {
     self.postMessage({ id, blad: String(e && e.message || e) });
   }

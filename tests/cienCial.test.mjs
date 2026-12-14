@@ -106,12 +106,30 @@ test('pas zachodu: planeta z atmosferą barwi brzeg cienia na czerwono, ciało b
   assert.ok(tm[2] >= tm[0], `zachód Marsa chłodny: ${tm}`);
 });
 
-test('własna kula: punkt na powierzchni ciała (≤ 1,02 R) nie dostaje jego cienia', () => {
+test('terminator: widoczność ciągła przez płaszczyznę terminatora (bez cięcia strony dziennej), także w powietrzu', () => {
+  // krok mniejszy od tarczy Słońca (×10: 1,08° promienia) — gradient w pasie zachodu jest stromy, ale bez skoku
+  for (const [D, atm, krok] of [[338028, null, 0.002], [10563380, ATMOSFERY_PLANET.earth, 0.0002]]) {
+    const R = atm ? 37800 : 9000;
+    const s = stan(D, R, atm);
+    // punkt tuż nad powierzchnią (1,03 R) przesuwany przez płaszczyznę terminatora (x = D) wzdłuż okręgu
+    const r = R * 1.03;
+    let poprz = null;
+    for (let k = -400; k <= 400; k++) {
+      const kat = k * krok;                        // wokół terminatora
+      const v = vis(s, D + r * Math.sin(kat), r * Math.cos(kat));
+      if (poprz) for (let q = 0; q < 3; q++) assert.ok(Math.abs(v[q] - poprz[q]) < 0.05, `skok na terminatorze (${q}): ${poprz[q]} → ${v[q]} przy ${kat}`);
+      poprz = v;
+    }
+  }
+});
+
+test('okręt nisko nad NOCNĄ stroną (0,5% R nad gruntem) — pełny cień; materiał powierzchni (wlasnaKula) — bez cienia własnej kuli', () => {
   const D = 420000, R = 37800;
   const s = stan(D, R);
-  // nocna strona tuż przy powierzchni — bez cienia własnego (planeta liczy terminator sama)
-  assert.deepEqual(vis(s, D + R * 1.01, 0), [1, 1, 1]);
+  assert.equal(lum(vis(s, D + R * 1.005, 0)), 0);
   assert.equal(lum(vis(s, D + R * 1.1, 0)), 0);
+  const v = C.widocznoscSloncaCpu(D + R * 1.005, 0, 0, s, [1, 1, 1], { wlasnaKula: 1.05 });
+  assert.deepEqual(v, [1, 1, 1]);
 });
 
 test('dane ciał z mapy układu: grubość pierścienia powietrza, barwa zachodu, albedo (scena: y = −y gry)', () => {
@@ -155,7 +173,7 @@ test('tryb 3D: sunVisibility() liczy cień kul z pozycji względem oka (position
 test('płyty okrętów: dwa materiały (nowy / dawny) na jednym grafie z hakiem światła kadłuba; WGSL się buduje', async () => {
   const { ZasobyPlyt } = await import('../src/3d/okretySzkielet/partia.js');
   const { SWIATLO_KADLUBA } = await import('../src/3d/okretySzkielet/swiatloKadluba.js');
-  const z = new ZasobyPlyt({ obiekty: 64, wektoryPbr: 16 });
+  const z = new ZasobyPlyt({ obiekty: 64, wektoryPbr: 16, nowyWyglad: true });
   assert.notEqual(z.material, z.materialDawny);
   assert.equal(z.material.positionNode, z.materialDawny.positionNode, 'ten sam graf');
   assert.equal(z.material.setupLightingModel, z.materialDawny.setupLightingModel, 'ten sam hak');
@@ -233,4 +251,102 @@ test('faza krawędzi: krawędź bez sąsiada (szew płyt, cięcie naprawy, brzeg
   const G = fazaKrawedzi(b.attributes.position.array, b.attributes.normal.array, b.index.array);
   for (let i = 0; i < G.faza.length; i++) assert.equal(G.fazaH[i], THREE.DataUtils.toHalfFloat(G.faza[i]), `float16 ${G.faza[i]}`);
   assert.equal(naF16(4096), THREE.DataUtils.toHalfFloat(4096));
+});
+
+test('bez nowego wyglądu (dema): płyty i belki bez haka, cienia ciał, fazy i świateł siatki', async () => {
+  const { ZasobyPlyt } = await import('../src/3d/okretySzkielet/partia.js');
+  const { materialBelek } = await import('../src/3d/okretySzkielet/belki3D.js');
+  const z = new ZasobyPlyt({ obiekty: 64, wektoryPbr: 16 });
+  assert.equal(z.material, z.materialDawny);
+  assert.notEqual(z.material.gridLights, true);
+  assert.equal(Object.prototype.hasOwnProperty.call(z.material, 'setupLightingModel'), false);
+  assert.equal(z.material.normalNode, null);
+  const mb = materialBelek(null);
+  const g = new THREE.BoxGeometry();
+  const fs = zbuduj(mb, g).fs;
+  assert.doesNotMatch(fs, /asin|kadlub/);
+});
+
+test('wybór ciał w aktualizujCienCial: odjęcie oka, sortowanie po rozmiarze kątowym, > 6 ciał, zerowanie miejsc, tarcze soczewki i ciała bez cienia w kadrze pominięte', () => {
+  const S0 = { x: 0, y: 0, r: 200000 };
+  // oko w (1e6, 0, 0): ciała między Słońcem a okiem (mogą zasłonić) i jedno daleko w bok (nie może)
+  const kam = new THREE.PerspectiveCamera(); kam.position.set(1000000, 0, 500); kam.updateMatrixWorld();
+  const D = new Float32Array(64 * 4), src = new Float32Array(64 * 3);
+  const dodaj = (i, x, y, R, oś = 0) => { D.set([x, y, R, 1], i * 4); src.set([0, oś, 0], i * 3); };
+  for (let k = 0; k < 8; k++) dodaj(k, 1000000 - 20000 - k * 1000, 0, 1000 + k * 300);   // 8 ciał między Słońcem a okiem
+  dodaj(8, 1000000, 900000, 50000);                                                    // duże, ale daleko w bok
+  dodaj(9, 1000000 - 30000, 0, 40000, 500);                                            // tarcza soczewki (oś ≠ środek)
+  const C3 = { shaftDiscs: D, shaftDiscSrc: src, shaftDiscCount: 10, cameraPersp: kam, _sunShadowLight: null };
+  C.ustawDaneCial([]);
+  C.aktualizujCienCial(C3, S0, kam);
+  const S = C.STAN_CIENIA;
+  assert.equal(S.n, 6);
+  assert.ok(S.stat.odrzucone >= 1, 'ciało w bok odrzucone');
+  for (let q = 0; q < 5; q++) assert.ok(S.ciala[q].R / Math.abs(S.ciala[q].x - 1000000) >= S.ciala[q + 1].R / Math.abs(S.ciala[q + 1].x - 1000000) - 1e-9, 'malejąco');
+  assert.ok(S.ciala.every((c) => c.R !== 40000 && c.R !== 50000), 'soczewka i ciało w bok poza listą');
+  const u0 = C.cienCialUniforms.cialo[0].value;
+  assert.ok(Math.abs(u0.x - (S.ciala[0].x - 1000000)) < 1e-6 && Math.abs(u0.z + 500) < 1e-6, 'względem oka');
+  // jedno ciało → miejsca 1..5 wyzerowane
+  C3.shaftDiscCount = 1; C.aktualizujCienCial(C3, S0, kam);
+  assert.equal(S.n, 1);
+  for (let q = 1; q < 6; q++) assert.equal(C.cienCialUniforms.cialo[q].value.w, 0);
+});
+
+test('łuna mapy otoczenia: obrót y = elewacja − 49° kładzie łunę na kierunek światła (konwencja PMREMNode three)', () => {
+  // three: odczyt mapy w kierunku R · (x, −y, z) (R z envMapRotation); łuna wypieczona na (cos 49°, 0, sin 49°)
+  const e0 = Math.atan2(3000, 2600);
+  for (const elDeg of [49.1, 30, 0]) {
+    const el = elDeg * Math.PI / 180, R = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(0, el - e0, 0.7));
+    // kierunek świata, w którym widać łunę: R · flip(d) = f → d = flip(R⁻¹ f)
+    const f = new THREE.Vector3(Math.cos(e0), 0, Math.sin(e0)).applyMatrix4(R.clone().invert());
+    const d = new THREE.Vector3(f.x, -f.y, f.z);
+    assert.ok(Math.abs(Math.asin(d.z) - el) < 1e-6, `elewacja łuny ${Math.asin(d.z) * 180 / Math.PI} ≠ ${elDeg}`);
+    assert.ok(Math.abs(Math.atan2(d.y, d.x) - 0.7) < 1e-6, 'azymut za Słońcem');
+  }
+});
+
+test('światła własne: tylko okręt w cieniu, gracz pierwszy, budżet lamp, lampa na płycie w locie gaśnie', async () => {
+  const { krokSwiatel, SWIATLA_WLASNE, statSwiatelWlasnych } = await import('../src/3d/okretySzkielet/swiatlaWlasne.js');
+  const { POZA_FLOAT, LOT_FLOAT } = await import('../src/okrety-szkielet/plyty/plyty.js');
+  const { LightGrid } = await import('../src/3d/fx/lightGrid.js');
+  // stan cienia: Słońce w (0, 0), ciało w (1e6, 0) R 40 000 — okręt za nim (1,1e6) w umbrze, drugi w słońcu (−1e6)
+  const S = C.STAN_CIENIA;
+  S.aktywny = true; S.wlaczony = true; S.slonce = { x: 0, y: 0, z: 0, R: 200000 };
+  S.ciala[0] = { x: 1000000, y: 0, z: 0, R: 40000, atm: 0, tint: [1, 1, 1], albedo: [0.1, 0.1, 0.1], id: '' }; S.n = 1;
+  const okret = (x, nLamp) => {
+    const n = 8, poza = new Float32Array(n * POZA_FLOAT), lot = new Float32Array(n * LOT_FLOAT);
+    for (let o = 0; o < n; o++) { poza[o * POZA_FLOAT] = 1; poza[o * POZA_FLOAT + 5] = 1; poza[o * POZA_FLOAT + 10] = 1; }
+    const grupaRodzic = { matrixWorld: new THREE.Matrix4().makeTranslation(x, 0, 0) };
+    const grupa = { visible: true, parent: grupaRodzic, matrixWorld: new THREE.Matrix4().makeTranslation(x, 0, 0) };
+    const lampy = Array.from({ length: nLamp }, (_, i) => ({ obj: i % n, x: i, y: 0, z: 2, nx: 0, ny: 0, nz: 1, rozm: 5, kol: [9, 8, 7], rodzaj: 'lampa' }));
+    return { okret: {}, d: { obrys: { x0: -300, x1: 300 } }, rama: { pos: [0, 0, 0] }, partie: { lampy, poza, lot, grupa } };
+  };
+  const gracz = okret(1100000, 40), drugi = okret(1100000, 40), wSloncu = okret(-1000000, 40);
+  drugi.partie.lot[3 * LOT_FLOAT + 7] = 1;                           // obiekt 3 w locie
+  const swiat = { obrazy: [drugi, gracz, wSloncu], obrazGracza: () => gracz };
+  const grid = new LightGrid(); grid.begin(1100000, 0);
+  krokSwiatel(swiat, { grid, origin: { x: 1100000, y: 0 } });
+  assert.equal(statSwiatelWlasnych.okrety, 2, 'okręt w słońcu bez lamp');
+  assert.equal(grid.count, 2 * SWIATLA_WLASNE.lampNaOkret, 'budżet lamp na okręt');
+  assert.ok(statSwiatelWlasnych.pominiete >= 1, 'lampa na płycie w locie zgaszona');
+  assert.equal(grid.lights[0] + grid.originX, 1100000 + 0, 'gracz pierwszy (pierwsza lampa gracza w x = 0 obiektu)');
+});
+
+test('faza krawędzi: płyta dwustronna (kopia tylna) i krawędź z więcej niż dwoma trójkątami', async () => {
+  const { fazaKrawedzi } = await import('../src/3d/okretySzkielet/fazaKrawedzi.js');
+  // pudełko + kopia tylna jednej ściany (górnej): kopia nie jest sąsiadem — krawędzie górnej ściany zostają twarde
+  const b = new THREE.BoxGeometry(10, 4, 2);
+  const pos0 = Array.from(b.attributes.position.array), nor0 = Array.from(b.attributes.normal.array), idx0 = Array.from(b.index.array);
+  const nV = pos0.length / 3;
+  // ściana +y (indeksy trójkątów 6..11 w BoxGeometry: px, nx, py, …) — kopia z odwróconą normalną i nawinięciem
+  const t0 = 2 * 6;
+  for (let k = 0; k < 6; k++) { const v = idx0[t0 + k]; pos0.push(...pos0.slice(v * 3, v * 3 + 3)); nor0.push(-nor0[v * 3], -nor0[v * 3 + 1], -nor0[v * 3 + 2]); }
+  for (let t = 0; t < 2; t++) idx0.push(nV + t * 3, nV + t * 3 + 2, nV + t * 3 + 1);
+  const F = fazaKrawedzi(new Float32Array(pos0), new Float32Array(nor0), new Uint32Array(idx0));
+  assert.ok(F.stat.krawedzieTwarde >= 24, `krawędzie pudełka dalej twarde: ${F.stat.krawedzieTwarde}`);
+  // trzy płaty na jednej krawędzi (wachlarz): bez błędu, krawędź oceniona
+  const pos = new Float32Array([0, 0, 0, 0, 0, 5, 5, 0, 0,  0, 0, 0, 0, 0, 5, 0, 5, 0,  0, 0, 0, 0, 0, 5, -5, -5, 0]);
+  const nor = new Float32Array([0, 1, 0, 0, 1, 0, 0, 1, 0,  1, 0, 0, 1, 0, 0, 1, 0, 0,  0.7, -0.7, 0, 0.7, -0.7, 0, 0.7, -0.7, 0]);
+  const G = fazaKrawedzi(pos, nor, new Uint32Array([0, 1, 2, 3, 4, 5, 6, 7, 8]));
+  assert.equal(G.narozniki, 9);
 });

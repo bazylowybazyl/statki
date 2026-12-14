@@ -42,7 +42,7 @@ export function teksturaWezlow(n) {
  * `tekWezlow` w `material.uniforms` rysowanej partii), drgania z węzłów wspólnych (`uniformyDrganObiektu`); partia okrętu
  * dostaje kopię materiału (`clone()` — ten sam program) z własnymi wartościami. `tex` podana — dawny materiał na okręt.
  */
-export function materialBelek(tex, kierunekSlonca = null, drg = null) {
+export function materialBelek(tex, kierunekSlonca = null, drg = null, { nowyWyglad = false } = {}) {
   const m = new THREE.MeshBasicNodeMaterial();
   m.name = 'statkiSzkielet/belki (bryły)';
   const A = attribute('iBelka', 'vec4');      // od, do, długość spoczynkowa, pół grubości
@@ -82,6 +82,7 @@ export function materialBelek(tex, kierunekSlonca = null, drg = null) {
     const base = select(k.lessThan(0.5), c0, select(k.lessThan(1.5), c1, select(k.lessThan(2.5), c2, select(k.lessThan(3.5), c3, c4))));
     // ciemne jak wręgi modelu (Lambert + otoczenie); GRA: człon Słońca × cień ciał 3D (z barwą), otoczenie × wypełnienie
     // (w umbrze 0) — `swiatloKadluba.js`
+    if (!nowyWyglad) return vec4(base.mul(lam.mul(1.5).add(0.35)), 1.0);
     const sw = swiatloBelek();
     return vec4(base.mul(vec3(lam.mul(1.5)).mul(sw.slonce).add(sw.otoczenie.mul(0.35))), 1.0);
   })();

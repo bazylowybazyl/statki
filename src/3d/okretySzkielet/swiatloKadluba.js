@@ -163,12 +163,6 @@ export function zastosujSwiatloKadluba(mat, { tag = 'kadlub', flagaLampy = null,
   mat.__swiatloKadluba = true;
   const prevSetup = Object.prototype.hasOwnProperty.call(mat, 'setupLightingModel') ? mat.setupLightingModel : null;
   const prevKey = Object.prototype.hasOwnProperty.call(mat, 'customProgramCacheKey') ? mat.customProgramCacheKey : null;
-  // poświata krawędzi materiału wież (udawane światło nieba) — gaśnie w cieniu ciał i w nowym wyglądzie (× `krawedz`)
-  if (mat.shipRimNode && mat.shipRimNode.isNode && mat.emissiveNode && mat.emissiveNode.isNode) {
-    const vis = luminancjaWidocznosci(widocznoscSlonca3D(pozycjaWzglOka()));
-    const zostaje = mix(U.umbra, float(1.0), vis).mul(nowe(U.krawedz));
-    mat.emissiveNode = mat.emissiveNode.sub(mat.shipRimNode.mul(float(1.0).sub(zostaje)));
-  }
   // ŚWIATŁA WŁASNE: siatka świateł (flaga w kluczu programu — przed rozgrzewką) z bramką ze zmiennej przypisanej w modelu
   // światła (wspólny węzeł zmiennej — każda budowa deklaruje ją u siebie, przed pętlą świateł)
   enableGridLights(mat);
@@ -177,6 +171,12 @@ export function zastosujSwiatloKadluba(mat, { tag = 'kadlub', flagaLampy = null,
   // luminancja widoczności Słońca i maska krawędzi — zmienne przypisane w modelu światła (przed światłami i emisją)
   const lumSl = float(1.0).toVar('kadlubLumSlonca');
   const maskaKr = float(0.0).toVar('kadlubMaskaKrawedzi');
+  // poświata krawędzi materiału wież (udawane światło nieba) — gaśnie w cieniu ciał i w nowym wyglądzie (× `krawedz`);
+  // widoczność ze zmiennej modelu światła (jedna pętla cienia na shader)
+  if (mat.shipRimNode && mat.shipRimNode.isNode && mat.emissiveNode && mat.emissiveNode.isNode) {
+    const zostaje = mix(U.umbra, float(1.0), lumSl).mul(nowe(U.krawedz));
+    mat.emissiveNode = mat.emissiveNode.sub(mat.shipRimNode.mul(float(1.0).sub(zostaje)));
+  }
   if (flagaLampy && flagaLampy.isNode && mat.emissiveNode && mat.emissiveNode.isNode) {
     mat.emissiveNode = mat.emissiveNode.mul(mix(float(1.0), mix(float(1.0), U.emisjaDzien, lumSl), flagaLampy.mul(U.nowy)));
   }

@@ -163,12 +163,14 @@ export class SwiatOkretow3D {
     this.kierunekSlonca = new THREE.Vector3(0.4, -0.3, 0.86).normalize();
     // mapa otoczenia płyt (niebo dema, obracane za słońcem) — raz, przed materiałami
     this.envMap = teksturaOtoczenia(Core3D.renderer);
-    // nowy wygląd kadłuba: otoczenie „kosmos” (ciemne niebo, łuna Słońca) — `otoczenie.js`, `swiatloKadluba.js`
-    this.envMapNowy = teksturaOtoczeniaKosmos(Core3D.renderer);
+    // NOWY WYGLĄD (hak światła, cień ciał, faza, światła własne, mapa „kosmos”) — tylko gra (`nowyWyglad: true` w `start.js`);
+    // dema (`dema/warp-lejek`) zostają przy dawnym obrazie
+    this.nowyWyglad = opcje.nowyWyglad === true;
+    this.envMapNowy = this.nowyWyglad ? teksturaOtoczeniaKosmos(Core3D.renderer) : null;
     this.liczWidocznosc = opcje.liczWidocznosc || null;
     // graf raz: pule płyt z materiałem bazowym, materiał bazowy belek (tekstura węzłów i drgania per obiekt)
-    this.zasoby = new ZasobyPlyt({ envMap: this.envMap, envMapIntensity: OTOCZENIE_OKRETOW.moc, envMapNowy: this.envMapNowy });
-    this.matBelek = materialBelek(null, this.kierunekSlonca, this.zasoby.drg);
+    this.zasoby = new ZasobyPlyt({ envMap: this.envMap, envMapIntensity: OTOCZENIE_OKRETOW.moc, envMapNowy: this.envMapNowy, nowyWyglad: this.nowyWyglad });
+    this.matBelek = materialBelek(null, this.kierunekSlonca, this.zasoby.drg, { nowyWyglad: this.nowyWyglad });
     // widoczność belek spod płyt — raz na szkielet (wynik workera wspólny dla okrętów tego modelu)
     this._widocznosc = new Map();
     /** Słuchacze przełącznika wyglądu kadłuba (wieże — `src/gra/walka/efekty.js`). */
@@ -194,7 +196,7 @@ export class SwiatOkretow3D {
     this._wRozgrzewce = false;
     Core3D.scene.add(this.grupa);
     // światła własne okrętów w cieniu ciał (krok `Core3D.fx` — siatka świateł; `swiatlaWlasne.js`)
-    this._krokSwiatel = zarejestrujSwiatlaWlasne(this);
+    this._krokSwiatel = this.nowyWyglad ? zarejestrujSwiatlaWlasne(this) : null;
   }
   /** Początek fizyki w scenie Core3D (double). */
   ustawPoczatek(x, y, z = 0) {
@@ -251,7 +253,7 @@ export class SwiatOkretow3D {
    * uniform `SWIATLO_KADLUBA.nowy` (płyty, belki, wieże). Okręty dodane później biorą wygląd z `zasoby.nowy`.
    */
   ustawWyglad(nowy) {
-    nowy = !!nowy;
+    nowy = !!nowy && this.nowyWyglad;
     this.zasoby.nowy = nowy;
     SWIATLO_KADLUBA.nowy.value = nowy ? 1 : 0;
     for (const ob of this.poId.values()) ob.partie.ustawWyglad(nowy);
@@ -342,8 +344,11 @@ export class SwiatOkretow3D {
     // i w pionie: łuna wypieczona na 49° (dawna elewacja) — obrót wokół Y o (49° − elewacja światła) kładzie ją na kierunek światła
     const az = Math.atan2(this.kierunekSlonca.y, this.kierunekSlonca.x);
     const kz = this.kierunekSlonca.z, el = Math.asin(Math.max(-1, Math.min(1, kz)));
-    const pochyl = OTOCZENIE_KOSMOS.elOtoczenia * Math.PI / 180 - el;
-    for (let i = 0; i < this.obrazy.length; i++) { const ob = this.obrazy[i]; for (let k = 0; k < ob.partie.materialy.length; k++) ob.partie.materialy[k].envMapRotation.set(0, pochyl, az); }
+    // three obraca kierunek ODCZYTU (`materialEnvRotation` × (x, −y, z), PMREMNode): łuna wypieczona na elewacji e0 ląduje
+    // na e0 + y — y = elewacja światła − 49° (łuna „kosmos” na 49° → na kierunku światła; dawna, wypieczona na 34°, zostaje
+    // 15° pod nim jak dotąd; przy domyślnych 49° y = 0 — obraz jak przed przełącznikiem)
+    const pochyl = el - OTOCZENIE_KOSMOS.elOtoczenia * Math.PI / 180;
+    for (let i = 0; i < this.obrazy.length; i++) { const ob = this.obrazy[i]; for (let k = 0; k < ob.partie.materialy.length; k++) ob.partie.materialy[k].envMapRotation.set(0, this.nowyWyglad ? pochyl : 0, az); }
     for (let i = 0; i < this.obrazy.length; i++) { const ob = this.obrazy[i]; if (ob.okret) wyslane += ob.klatka(alpha, czasObrazu); }
     this.zasoby.koniecKlatki();
     if (kamFwd) { this._kamFwd[0] = kamFwd[0]; this._kamFwd[1] = kamFwd[1]; this._kamFwd[2] = kamFwd[2]; }
@@ -392,7 +397,7 @@ export class SwiatOkretow3D {
       s.material = m0 === ob.partie.mNowy ? ob.partie.mDawny : ob.partie.mNowy;
       return () => { s.material = m0; };
     } };
-    Core3D.warmup.add({ name: 'okręty szkieletu: płyty (drugi wygląd kadłuba)', objects: () => this.obrazy.flatMap((ob) => ob.partie.siatki), phase: 'loading', variant: drugi });
+    if (this.nowyWyglad) Core3D.warmup.add({ name: 'okręty szkieletu: płyty (drugi wygląd kadłuba)', objects: () => this.obrazy.flatMap((ob) => ob.partie.siatki), phase: 'loading', variant: drugi });
     Core3D.warmup.add({ name: 'okręty szkieletu: cień płyt', objects: () => this.obrazy.flatMap((ob) => ob.partie.siatki), phase: 'loading', shadow: true });
     Core3D.warmup.add({ name: 'okręty szkieletu: dysze i iskry', objects: () => {
       this.dysze.doRozgrzewki();

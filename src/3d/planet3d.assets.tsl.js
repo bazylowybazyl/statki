@@ -61,6 +61,9 @@ const SKY_STAR_TEX = vec2(5120, 3200);
 // maska liczona w płaszczyźnie gry trafiałaby w nie obok), ciała przy ringu (pass ortho) — tak;
 // mgławica i gwiazdy dostają długą smugę tła.
 import { sunShaftBackdrop, sunVisibility } from './sunShadowMask.js';
+// cień ciał 3D (nowa gra): powierzchnia / powietrze ciała nie dostaje cienia od SIEBIE — `sunVisibility({ wlasnaKula })`
+const POWIERZCHNIA_CIALA = Object.freeze({ wlasnaKula: 1.05 });
+const POWIETRZE_CIALA = Object.freeze({ wlasnaKula: 1.8 });
 // Wielki gryz Ziemi: wycięcie kuli i łata (ściany, dno, kołnierz) — uPitMode 1 / 2, earthBite.tsl.js.
 import { earthBiteCoords, earthBiteEast, earthBiteShade, EARTH_BITE_TSL } from './earthBite.tsl.js';
 // Żywa atmosfera Jowisza (rodzaj 'jupiter' = graf powierzchni z barwą dnia z przepływu, jupiterAtmosphere.tsl.js).
@@ -419,7 +422,7 @@ function buildSurfaceGraph(flow = null) {
     // połysk wody tylko z mapy — ściany i dno gryzu go nie mają
     const specular = select(sunL.greaterThan(0.0), pow(NdotH, shininess).mul(waterMask).mul(U.uSpecular).mul(sunL), float(0.0))
       .mul(float(1.0).sub(pitOwn)).toVar();
-    const sunVisP = mix(1.0, sunVisibility(), U.uSunShadowRecv).toVar();
+    const sunVisP = mix(1.0, sunVisibility(POWIERZCHNIA_CIALA), U.uSunShadowRecv).toVar();
 
     // Dzień: Lambert w świetle przefiltrowanym przez atmosferę, połysk wody tym samym światłem.
     const sunT = sunTransmittance(geoMu, U).toVar();
@@ -517,7 +520,7 @@ function buildCloudGraph(flow = null) {
     const maskA = hook?.mask ? hook.mask : mask;
     const geoMu = dot(normal, lightDir).toVar();
     const muSun = geoMu.add(SUNSET.cloudDip).toVar();
-    const sunVisC = mix(1.0, sunVisibility(), U.uSunShadowRecv).toVar();
+    const sunVisC = mix(1.0, sunVisibility(POWIERZCHNIA_CIALA), U.uSunShadowRecv).toVar();
     const lit = smoothstep(-0.02, 0.12, muSun).mul(sunVisC).toVar();
     const alpha = maskA.mul(U.uOpacity).mul(pow(lit, 1.35)).toVar();
     // Nad otworem gryzu chmur nie ma (żar, wznoszenie); uBite = środek gryzu w układzie TEJ kuli (chmury
@@ -585,7 +588,7 @@ function buildAtmosphereGraph() {
     const sunsetFactor = smoothstep(-0.35, -0.05, sunDot).mul(float(1.0).sub(smoothstep(-0.05, 0.25, sunDot))).toVar();
     const baseColor = mix(U.glowColor, U.sunsetTint.mul(1.5), sunsetFactor.mul(0.8));
     const intensity = clamp(rim.mul(dayFactor.add(sunsetFactor.mul(0.3))), 0.0, 1.0);
-    const alpha = intensity.mul(clamp(U.uSunIntensity, 0.2, 1.0)).mul(mix(1.0, sunVisibility(), U.uSunShadowRecv)).toVar();
+    const alpha = intensity.mul(clamp(U.uSunIntensity, 0.2, 1.0)).mul(mix(1.0, sunVisibility(POWIETRZE_CIALA), U.uSunShadowRecv)).toVar();
     Discard(alpha.lessThanEqual(0.001));
     return vec4(baseColor, alpha);
   })();
@@ -624,7 +627,7 @@ function buildRingAtmosphereGraph() {
     const glow = col.mul(U.uGain).mul(float(1.0).sub(exp(tau.negate().mul(vec3(0.35, 0.62, 1.0))))).toVar();
     // cień ringu z maski słońca tylko do połowy: słońce gry leży w płaszczyźnie ringu, więc
     // pełna maska gasiłaby cały limb od strony słońca
-    glow.mulAssign(mix(1.0, sunVisibility(), U.uSunShadowRecv.mul(0.5)));
+    glow.mulAssign(mix(1.0, sunVisibility(POWIETRZE_CIALA), U.uSunShadowRecv.mul(0.5)));
     // Wcięcie gryzu w obrysie (Ziemia; uBite / uBiteEast w układzie dysku, z ku kamerze). Na tarczy (ρ < 1) dysk
     // zasłania kula, ale w otworze kuli nie ma — przez otwór (punkt kuli od kamery w gryzie) poświata prawie gaśnie,
     // a gdzie obie końcówki cięciwy promienia leżą w gryzie, promień nie trafia w skałę (przecięty brzeg tarczy).

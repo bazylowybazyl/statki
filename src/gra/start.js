@@ -144,7 +144,8 @@ async function main() {
 
   // okręty: obraz w Core3D, fizyka w workerze
   kurtyna('okręty: obraz i fizyka…');
-  const okr3d = new SwiatOkretow3D({ liczWidocznosc });
+  // nowy wygląd kadłuba i cień ciał 3D tylko w grze (dema — dawny obraz)
+  const okr3d = new SwiatOkretow3D({ liczWidocznosc, nowyWyglad: true });
   okr3d.ustawPoczatek(u.X, u.Y, 0);
   const F = utworzFizyke(dane, {
     // zegar symulacji (`SimClock.sim` — nośniki efektów broni, moduły czytające czas gry): RAZ na krok fizyki, tylko tutaj

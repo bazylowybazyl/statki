@@ -142,15 +142,19 @@ export function ustawTrybCieniCial3D(wl = true) {
   }
   return _tryb3D;
 }
+/** Czy tryb cienia ciał 3D jest włączony (bez alokacji — co klatkę w Core3D). */
+export function cienCial3DWlaczony() { return _tryb3D; }
 export function trybCieniCial3D() { return { tryb3D: _tryb3D, ustalony: _trybUstalony, przedTrybem: _wywolaniaPrzedTrybem }; }
 
 /** float: 1 = pełne słońce, 0 = umbra planety. Mnoży człon słońca (rozproszone, połysk,
  *  odblask) — światła, żar i glow nigdy. W trybie 3D — × luminancja cienia ciał w pozycji fragmentu. */
-export function sunVisibility() {
+export function sunVisibility(opcje = null) {
   if (!_trybUstalony) _wywolaniaPrzedTrybem++;
   const maska = float(1.0).sub(sunShadowSample().x);
   if (!_tryb3D) return maska;
-  return maska.mul(luminancjaWidocznosci(widocznoscSlonca3D(pozycjaWzglOka())));
+  // `opcje.wlasnaKula` (> 0, w promieniach) — materiał POWIERZCHNI ciała (planeta, chmury, poświata, księżyc): ciało, na
+  // którym leży punkt, go nie zacienia (terminator liczy model światła ciała); reszta (okręty, ring, budowle) — każde ciało
+  return maska.mul(luminancjaWidocznosci(widocznoscSlonca3D(pozycjaWzglOka(), opcje || undefined)));
 }
 
 /** float: mnożnik światła otoczenia przy widoczności `vis` (część otoczenia to słońce);

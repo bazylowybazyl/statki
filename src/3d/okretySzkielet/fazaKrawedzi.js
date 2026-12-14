@@ -154,3 +154,37 @@ export function fazaKrawedzi(pos, nor, idx, opcje = {}) {
   };
   return { narozniki: nT * 3, faza, fazaH, rozindeksuj, stat: { trojkaty: nT, wierzcholkiKanon: nk, krawedzieTwarde: twarde, brzegi, wklesle } };
 }
+
+/**
+ * Układ geometrii z fazą (runda 3, przegląd kodu): rozindeksowane TYLKO trójkąty z co najmniej jedną twardą krawędzią
+ * (nowe narożniki na końcu), reszta zostaje w indeksie na wierzchołkach źródła z fazą „daleko”. G — { pos, nor, col, skA,
+ * skB, obj, idx } (tablice na wierzchołek, indeks trójkątów); F — wynik `fazaKrawedzi(…)` (`fazaH`). Zwraca nowe tablice
+ * tego samego typu + `faza` (Uint16Array float16 × 4) + `idx` (Uint32Array) + `stat`.
+ */
+export function ukladZFaza(G, F) {
+  const idx = G.idx, nT = idx.length / 3, nV = G.pos.length / 3, H = F.fazaH, hDuzo = naF16(FAZA_DUZO);
+  const twardy = new Uint8Array(nT);
+  let nTw = 0;
+  for (let t = 0; t < nT; t++) {
+    for (let q = 0; q < 12; q++) { const v = H[t * 12 + q]; if ((q & 3) !== 3 && v !== hDuzo) { twardy[t] = 1; break; } }
+    if (twardy[t]) nTw++;
+  }
+  const nW = nV + nTw * 3;
+  const kopia = (tab, sk) => { const out = new tab.constructor(nW * sk); out.set(tab.subarray ? tab.subarray(0, nV * sk) : tab); return out; };
+  const pos = kopia(G.pos, 3), nor = kopia(G.nor, 3), col = kopia(G.col, 4), skA = kopia(G.skA, 4), skB = kopia(G.skB, 4), obj = kopia(G.obj, 1);
+  const faza = new Uint16Array(nW * 4);
+  for (let v = 0; v < nV; v++) { faza[v * 4] = hDuzo; faza[v * 4 + 1] = hDuzo; faza[v * 4 + 2] = hDuzo; }
+  const idxN = new Uint32Array(nT * 3);
+  let w = nV;
+  for (let t = 0; t < nT; t++) {
+    if (!twardy[t]) { idxN[t * 3] = idx[t * 3]; idxN[t * 3 + 1] = idx[t * 3 + 1]; idxN[t * 3 + 2] = idx[t * 3 + 2]; continue; }
+    for (let k = 0; k < 3; k++) {
+      const v = idx[t * 3 + k];
+      for (let q = 0; q < 3; q++) { pos[w * 3 + q] = G.pos[v * 3 + q]; nor[w * 3 + q] = G.nor[v * 3 + q]; }
+      for (let q = 0; q < 4; q++) { col[w * 4 + q] = G.col[v * 4 + q]; skA[w * 4 + q] = G.skA[v * 4 + q]; skB[w * 4 + q] = G.skB[v * 4 + q]; faza[w * 4 + q] = H[(t * 3 + k) * 4 + q]; }
+      obj[w] = G.obj[v];
+      idxN[t * 3 + k] = w++;
+    }
+  }
+  return { pos, nor, col, skA, skB, obj, faza, idx: idxN, stat: { wierzcholki: nW, wierzcholkiZrodla: nV, trojkatyZFaza: nTw, trojkaty: nT } };
+}

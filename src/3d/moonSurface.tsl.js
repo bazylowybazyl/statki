@@ -23,6 +23,8 @@
 import * as THREE from 'three/webgpu';
 import { cameraViewMatrix, dot, float, materialEmissive, normalWorldGeometry, smoothstep, uniform, vec3, vec4 } from 'three/tsl';
 import { sunVisibility } from './sunShadowMask.js';
+// cień ciał 3D (nowa gra): księżyc nie zacienia sam siebie — `sunVisibility({ wlasnaKula })`
+const POWIERZCHNIA_KSIEZYCA = Object.freeze({ wlasnaKula: 1.05 });
 
 // Jak miasta planet (planet3d.assets.tsl.js — cityOn, cities): zmrok od μ = 0,06 do −0,10, światła poniżej
 // luminancji 0,006 odcięte, jasne (> ~0,3) dostają poświatę ∝ L² (bloom).
@@ -70,7 +72,7 @@ function nightEmissive(sunMask) {
   let node = _emissive.get(sunMask);
   if (node) return node;
   const mu = dot(normalWorldGeometry, sunDirWorld);
-  const vis = sunMask ? sunVisibility() : float(1.0);
+  const vis = sunMask ? sunVisibility(POWIERZCHNIA_KSIEZYCA) : float(1.0);
   const on = float(1.0).sub(smoothstep(MOON_NIGHT.dusk0, MOON_NIGHT.dusk1, mu).mul(vis));
   const n = vec3(materialEmissive).toVar('moonNight');
   const lum = dot(n, vec3(0.299, 0.587, 0.114));
@@ -95,7 +97,7 @@ function moonLightingModel(builder) {
   model.direct = function moonDirect(input, b) {
     if (isGameSun(input.lightNode?.light)) input.lightDirection = sunDirView;
     else input.lightColor = input.lightColor.mul(moonLightTune.other);
-    if (mask) input.lightColor = input.lightColor.mul(sunVisibility());
+    if (mask) input.lightColor = input.lightColor.mul(sunVisibility(POWIERZCHNIA_KSIEZYCA));
     return direct.call(this, input, b);
   };
   if (typeof indirect === 'function') {
