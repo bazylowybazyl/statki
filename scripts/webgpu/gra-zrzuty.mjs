@@ -1085,34 +1085,35 @@ try {
           for (const t of [1, 2]) { await json(`(${HAK}.wnetrze.Core3D.smugiPodglad = ${t})`); await czekaj(200); await zrzut(`${pref}-${nazwa}-podglad${t}`); }
           await json(`(${HAK}.wnetrze.Core3D.smugiPodglad = 0)`);
         };
-        // zoom, przy którym rzut okrętu (promień kuli w px) ma `ile` promieni tarczy
-        const zoomDla = async (ile) => {
-          let zm = 0.5;
+        // zoom, przy którym rzut okrętu (promień kuli w px) ma `ile` promieni tarczy, nie mniej niż `minPx` (mała tarcza przy
+        // skali ×10 — okręt i tak duży w kadrze, nadbudówki przechodzą przez tarczę)
+        const zoomDla = async (ile, minPx) => {
+          let zm = 0.5, cel = minPx;
           for (let i = 0; i < 3; i++) {
             await kameraRufa(zm); await czekaj(250);
             const rg = await json(`${HAK}.rzutGracza()`), st = await stanSlonca();
             const Rpx = st.R * H / 2;
             if (!rg || !(Rpx > 0)) break;
-            zm = Math.min(40, Math.max(0.02, zm * ile * Rpx / rg.r));
+            cel = Math.max(ile * Rpx, minPx);
+            zm = Math.min(40, Math.max(0.02, zm * cel / rg.r));
           }
-          return zm;
+          return { zm, r: cel };
         };
-        let zCz = 0.5, zCa = 1;
+        let zCz = 0.5, zCa = 1, rCz = 300, Rpx = 100;
         if (!args.smugiTylkoKoszt) {
-          zCz = await zoomDla(1.6);
-          zCa = await zoomDla(5);
+          const a = await zoomDla(1.6, 250 * H / 900), b = await zoomDla(5, 600 * H / 900);
+          zCz = a.zm; rCz = a.r; zCa = b.zm;
           const st0 = await stanSlonca();
-          const Rpx = st0.R * H / 2;
-          wyniki.zoom = { czesc: zCz, cala: zCa, Rpx };
-          console.log(`smugi: promień tarczy ${Rpx.toFixed(1)} px, zoom część ${zCz.toFixed(3)}, cała ${zCa.toFixed(3)}`);
-          // 1) część tarczy: okręt przesunięty o ~0,8 promienia tarczy w bok
-          // (pokład okrętu na wysokości środka tarczy: nadbudówki wchodzą w górną połowę)
-          await zestaw('1-czesc', () => kameraRufa(zCz, 0, 0, Rpx * 0.35));
+          Rpx = st0.R * H / 2;
+          wyniki.zoom = { czesc: zCz, cala: zCa, Rpx, rOkretu: [a.r, b.r] };
+          console.log(`smugi: promień tarczy ${Rpx.toFixed(1)} px, zoom część ${zCz.toFixed(3)} (okręt ${a.r.toFixed(0)} px), cała ${zCa.toFixed(3)} (${b.r.toFixed(0)} px)`);
+          // 1) część tarczy: pokład okrętu na wysokości środka tarczy — nadbudówki wchodzą w górną połowę
+          await zestaw('1-czesc', () => kameraRufa(zCz, 0, 0, (rCz * 0.05 + Rpx * 0.25)));
           await podglad('1-czesc');
           // 2) cała tarcza
-          await zestaw('2-cala', () => kameraRufa(zCa, 0, 0, -Rpx * 0.3));
+          await zestaw('2-cala', () => kameraRufa(zCa, 0, 0, -b.r * 0.06));
           // 3) okręt obok tarczy
-          await zestaw('3-obok', () => kameraRufa(zCz, 0, 0, Rpx * 1.45));
+          await zestaw('3-obok', () => kameraRufa(zCz, 0, 0, Math.max(Rpx * 1.45, rCz * 0.6)));
           // 4) wschód zza limbu Ziemi: gracz po stronie nocnej, tarcza wychodzi zza krawędzi (dwa kroki)
           {
             const za = ziemiaRing.outer + 9000;
@@ -1146,10 +1147,10 @@ try {
             const seria = {};
             for (const p of ['wylaczone', 'mocne']) {
               await slonce({ smugi: p });
-              await kameraRufa(zCz, 0, 0, Rpx * 0.35); await czekaj(400);
+              await kameraRufa(zCz, 0, 0, (rCz * 0.05 + Rpx * 0.25)); await czekaj(400);
               const pliki = [];
               for (let i = 0; i < 8; i++) {
-                await kameraRufa(zCz, 0, i * 0.03, Rpx * 0.35); await klatki(2);
+                await kameraRufa(zCz, 0, i * 0.03, (rCz * 0.05 + Rpx * 0.25)); await klatki(2);
                 const n = `${pref}-obrot-${p}-${i}`; await zrzut(n); pliki.push(n);
               }
               const rozn = [];

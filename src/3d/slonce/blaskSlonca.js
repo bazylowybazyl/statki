@@ -234,11 +234,14 @@ export function zastosujBlaskSlonca(B, sceneColor, uvTex, uAspect) {
       const welon = W0.mul(exp(re.negate().div(min(R, B.uBlaskSkala).mul(0.5).add(0.3))).mul(0.92).add(0.08)).mul(naTarczy).toVar();
       if (cien) welon.mulAssign(cien);
       sceneColor.rgb.addAssign(max(g.mul(S0).add(sc.mul(welon)).mul(vis), vec3(0.0)));
-      // jasne snopy smug: już z zasłonami (Rb), nie × widoczność; zanik od brzegu GEOMETRYCZNEJ tarczy, na tarczy słabiej
+      // jasne snopy smug: już z zasłonami (Rb), nie × widoczność; zanik od brzegu GEOMETRYCZNEJ tarczy, na tarczy słabiej.
+      // Snopy NARASTAJĄ z zasłonięciem (sonda: 1 − widoczność, wygładzona w czasie): Słońce bez zasłon dostaje tylko ~30%
+      // (słaba poświata, zwykły widok bez zmian), okręt / ring / limb przed tarczą — pełne snopy między kadłubami
       if (sm) {
         const re0 = max(r0.sub(R0), 0.0);
-        const zanik = exp(re0.negate().div(R0.mul(0.3).add(0.1))).mul(mix(float(0.25), float(1.0), smoothstep(R0.mul(0.9), R0.mul(1.05), r0)));
-        sceneColor.rgb.addAssign(max(sc.mul(B.smugi.uSila.x.mul(sm.y).mul(zanik)), vec3(0.0)));
+        const zanik = exp(re0.negate().div(R0.mul(0.25).add(0.25))).mul(mix(float(0.25), float(1.0), smoothstep(R0.mul(0.9), R0.mul(1.05), r0)));
+        const zaslony = mix(float(0.3), float(1.0), smoothstep(0.03, 0.2, float(1.0).sub(vis)));
+        sceneColor.rgb.addAssign(max(sc.mul(B.smugi.uSila.x.mul(sm.y).mul(zanik).mul(zaslony)), vec3(0.0)));
         If(smU.podglad.x.greaterThanEqual(0.0), () => { sceneColor.rgb.assign(smU.podglad); });
         If(smU.podglad.x.lessThan(-1.5), () => {
           const st = dot(max(sceneColor.rgb, vec3(0.0)), LUM).div(max(dot(B.uSondaRad.xyz, LUM), 1e-3)).mul(0.5);
