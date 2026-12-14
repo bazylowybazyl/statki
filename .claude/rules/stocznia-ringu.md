@@ -5,6 +5,11 @@ paths:
   - "dema/stocznia-ringu/**"
   - "dema/ring-dzielnice/port/**"
   - "tests/stoczniaRingu.test.mjs"
+  - "src/game/ringStocznia/**"
+  - "src/3d/ringStocznia/**"
+  - "src/gra/stocznia/**"
+  - "tests/ringStoczniaKlocki.test.mjs"
+  - "scripts/webgpu/ring-stocznia-zrzuty.mjs"
 ---
 
 # Port przy ringu z drogą w środku i stocznią (koncept, demo — niewpięty)
@@ -13,6 +18,7 @@ paths:
 
 ## Stan
 
+- MAKIETA Z KLOCKÓW W NOWEJ GRZE (2026-12-14; przełącznik w grze F2 „Stocznia ringu — klocki (próba układu)”, domyślnie wyłączony — moduł obrazu się wtedy nie wczytuje; zmiana przeładowuje grę). Układ w skali Atlasa (1 698 × 594 × 376 j.) przy ringu Ziemi: łuk 18,2 tys. j. (7 komórek) ok. 1,4 tys. j. na południe od startu gracza, 9,7 tys. j. w promieniu. Przekrój od ringu w kosmos według konceptu wybranego przez użytkownika („trójwarstwowy z ruchem puszczonym na dole, wyżej przemysł, od razu z przemysłem hale/hangary za polem siłowym”): rząd hal z wlotem za polem siłowym (środek wlotu na z = 0) → taras przemysłu tuż pod płaszczyzną gry z dokami pod portalami (na zmianę pochylnia „dziobem w kosmos” i dok wzdłuż ringu) → wąwóz ruchu z dnem na −1 100 j. (kręgosłup z rurami, pasy, zastępniki statków sunące w shaderze) → ściana zewnętrzna. Czysty układ `src/game/ringStocznia/ukladStoczni.js` (lista brył — ta sama posłuży kolizjom 3D w rdzeniu), obraz `src/3d/ringStocznia/klockiStoczni3D.js` (jedna partia instancji, lista brył jako dane), klej i przełącznik `src/gra/stocznia/`. Bez kolizji i bez cieni; układ omija hale K-7, zatoki i tranzyty (`tests/ringStoczniaKlocki.test.mjs`). Zrzuty: `node scripts/webgpu/ring-stocznia-zrzuty.mjs`. Ocena użytkownika czeka; znane: z kamery zablokowanej okręt w hali znika pod dachem, a stocznia w skali Atlasa jest ok. 5× szersza niż obręcz ringu widziana z góry.
 - PROTOTYP DO OCENY UŻYTKOWNIKA (2026-11-12 / 13). Obrazek-wzór: stocznia orbitalna z otwartymi dokami i hangarami z polem siłowym; cel: „wlecieć statkiem i latać wewnątrz”. W grze nic nie jest wpięte; kod żyje w `dema/`. Kolejność ustalona z użytkownikiem: najpierw prototyp układu, wygląd (Blender — moduły oglądane z bliska) dopiero po akceptacji wymiarów.
 - DECYZJE UŻYTKOWNIKA:
   - pierwsza wersja (skrzydła na wypustkach z kanionem) odrzucona („nie podoba mi się”);
