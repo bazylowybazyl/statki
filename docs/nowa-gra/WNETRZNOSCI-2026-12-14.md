@@ -96,3 +96,17 @@ Fala w 3 krokach ROZKŁADA koszt (płyty i belki w pasmach), ale go nie zmniejsz
 w locie (~10 µs na płytę na krok, ~800 płyt na śmierć Bellatora), nie zerwanie belek. Stały koszt płyt w locie zdejmuje
 `zderzeniaDoS` = 6 s. Dalsze obniżenie szczytu kroku śmierci — mniej płyt w wybuchu (`plytyPromien`, ocena siły wybuchu
 przez użytkownika) albo rozbijanie drobnych płyt w chwili wybuchu.
+
+## Koszt w 5120 × 1440 (po poprawkach z przeglądu, bez obcych pomiarów — zgłoszony START / KONIEC)
+
+Ta sama bitwa (gracz + 3 Bellatory AI, ogień wszystkich grup), mediana z 25 s, wł. / wył. na przemian:
+
+| przebieg | krok fizyki med / max [ms] | GPU klatki med / max [ms] | CPU klatki [ms] | kl/s |
+|---|---|---|---|---|
+| wł. | 1,55 / 7,5 | 5,22 / 7,4 | 6,73 | 140 |
+| wył. | 1,22 / 3,8 | 4,82 / 5,9 | 6,31 | 149 |
+| wł. | 2,24 / 4,6 | 5,89 / 8,1 | 7,13 | 131 |
+| wył. | 1,91 / 10,9 | 5,21 / 8,1 | 6,82 | 138 |
+
+Wnętrzności: GPU +0,4–0,7 ms (mediana), krok fizyki +0,3 ms. Bitwa bez wnętrzności w 5120 × 1440 sama nie mieści się
+w 4,17 ms klatki 240 Hz (GPU ~4,8–5,2 ms) — budżet klatki to sprawa całej sceny, nie tego zadania.
