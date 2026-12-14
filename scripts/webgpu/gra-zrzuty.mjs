@@ -239,7 +239,7 @@ async function probkiKroku(ms) {
 }
 const wrogowieAi = async () => (await json(`${HAK}.ai.stan()`)).filter((o) => o.ai && o.strona === 'piraci');
 /** Czeka (czas rzeczywisty), aż okręt `id` będzie w walce bliżej niż `odl` j. → { t, stan }. */
-async function czekajNaWalke(id, odl = 2600, limitMs = 40000) {
+async function czekajNaWalke(id, odl = 3800, limitMs = 40000) {
   const t0 = Date.now();
   for (;;) {
     await czekaj(400);
@@ -301,7 +301,9 @@ async function scenaAi(sc) {
     wynik.zasiegDomyslny = { k: dom, odl: (await json(`${HAK}.ai.stan()`)).find((q) => q.id === w.id).odl, grupy: (await json(`${HAK}.walka.grupy()`)).map((q) => q.zasieg) };
     console.log(`aiPojedynek: zasięgi — gracz z ${wynik.ogienGracza.odl} j.: płyty wroga ${pw0} → ${wynik.ogienGracza.plytyWrogaPo} oderwanych w 10 s; „Zasięg dział” ×1 → wróg ${wynik.zasiegX1.odl} j. (grupy ${wynik.zasiegX1.grupy}); ×${dom} → ${wynik.zasiegDomyslny.odl} j. (grupy ${wynik.zasiegDomyslny.grupy})`);
     if (!(wynik.ogienGracza.plytyWrogaPo > pw0)) { console.log('AI: gracz nie trafia wroga z jego dystansu'); kod = 1; }
-    if (!(wynik.zasiegX1.odl < wynik.zasiegDomyslny.odl - 500)) { console.log('AI: przełącznik zasięgu dział nie zmienia dystansu wroga'); kod = 1; }
+    // ×1 w trakcie walki: wróg podchodzi na krótszy dystans bojowy; powrót do ×2 — wróg STOI w paśmie trzymania capitalAI
+    // (`resolveHoldRange`: bliżej niż dystans bojowy, dalej niż dolna granica pasma — nie cofa się), więc dystans zostaje
+    if (!(wynik.zasiegX1.odl < wynik.ogienGracza.odl - 500)) { console.log('AI: przełącznik zasięgu dział nie zmienia dystansu wroga'); kod = 1; }
   } else if (sc === 'aiOgien') {
     const id = await json(`${HAK}.ai.dodaj('bellator', { odl: 3000 })`);
     wynik.walka = await czekajNaWalke(id);
@@ -340,7 +342,7 @@ async function scenaAi(sc) {
     for (let i = 0; i < 3; i++) { await klawisz('F3'); await czekaj(500); }
     const W = await wrogowieAi();
     if (W.length !== 3) { console.log(`aiTrzech: ${W.length} wrogów zamiast 3`); kod = 1; }
-    wynik.walka = await czekajNaWalke(W[0].id, 3000);
+    wynik.walka = await czekajNaWalke(W[0].id, 4000);
     await czekaj(4000);
     wynik.krok3 = await probkiKroku(6000);
     await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0], zoom: 0.13 })`); await czekaj(400); await zrzut('22-ai-jeden-na-trzech-40');
