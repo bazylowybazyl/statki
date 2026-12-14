@@ -23,11 +23,11 @@ export const SWIATLA_WLASNE = {
   prog: 0.5,              // widoczność Słońca w środku okrętu (lustro CPU), poniżej której okręt dostaje lampy
   okretow: 8,
   lampNaOkret: 24,
-  mnoznikZasiegu: 4.0,
-  minZasieg: 18,
+  mnoznikZasiegu: 5.2,
+  minZasieg: 23,
   maxCzescKadluba: 0.08,
   odsuniecie: 0.25,       // światło przed powierzchnią lampy (× zasięg, wzdłuż normalnej obiektu) — płyta pod lampą nie jest styczna
-  moc: 3.0,
+  moc: 6.0,
   scatter: 0.4,
   odcien: { lampa: [1.0, 0.78, 0.52], okno: [0.75, 0.88, 1.0] }
 };

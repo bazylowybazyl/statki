@@ -219,3 +219,18 @@ test('faza krawędzi: wklęsła krawędź (litera L) bez fazy', async () => {
   const F = fazaKrawedzi(pos, nor, idx);
   assert.equal(F.stat.wklesle, 2);
 });
+
+test('faza krawędzi: krawędź bez sąsiada (szew płyt, cięcie naprawy, brzeg blachy) — bez fazy; float16 = float32', async () => {
+  const { fazaKrawedzi, FAZA_DUZO, naF16 } = await import('../src/3d/okretySzkielet/fazaKrawedzi.js');
+  // dwie płaskie płyty obok siebie (nie spawane — szew w x = 5)
+  const pos = new Float32Array([0, 0, 0, 5, 0, 0, 0, 5, 0,  5.0001, 0, 0, 10, 0, 0, 5.0001, 5, 0]);
+  const nor = new Float32Array(18); for (let i = 0; i < 6; i++) nor[i * 3 + 2] = 1;
+  const F = fazaKrawedzi(pos, nor, new Uint32Array([0, 1, 2, 3, 4, 5]));
+  assert.equal(F.stat.krawedzieTwarde, 0);
+  assert.ok(F.faza.every((v, i) => i % 4 === 3 || v === FAZA_DUZO));
+  // pudełko: float16 z szybkiej zamiany = dokładnie zaokrąglona wartość float32
+  const b = new THREE.BoxGeometry(10, 4, 2);
+  const G = fazaKrawedzi(b.attributes.position.array, b.attributes.normal.array, b.index.array);
+  for (let i = 0; i < G.faza.length; i++) assert.equal(G.fazaH[i], THREE.DataUtils.toHalfFloat(G.faza[i]), `float16 ${G.faza[i]}`);
+  assert.equal(naF16(4096), THREE.DataUtils.toHalfFloat(4096));
+});

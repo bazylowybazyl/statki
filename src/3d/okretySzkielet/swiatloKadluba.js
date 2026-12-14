@@ -21,7 +21,7 @@
 // Mapa otoczenia jest w kluczu materiału, więc dawna i nowa to DWA materiały (oba w rozgrzewce) — `obrazOkretow.js`.
 // ============================================================
 import {
-  If, acos, cameraViewMatrix, clamp, diffuseColor, dot, float, length, max, metalness, mix, normalView, normalize, renderGroup,
+  If, acos, min, cameraViewMatrix, clamp, diffuseColor, dot, float, length, max, metalness, mix, normalView, normalize, renderGroup,
   select, sin, smoothstep, uniform, vec3, vec4
 } from 'three/tsl';
 import { enableGridLights } from '../fx/lightGrid.js';
@@ -45,6 +45,13 @@ export const SWIATLO_KADLUBA = Object.freeze({
   belkiOtoczenie: shared(0.4), // bryły belek: stałe otoczenie 0,35 × to (nowy)
   // ŚWIATŁA WŁASNE (siatka świateł w cieniu — `swiatlaWlasne.js`): bramka pętli przy luminancji widoczności < `swiatlaProg`,
   // jasność × (1 − smoothstep(`swiatlaOd`, `swiatlaProg`, luminancja)) — na progu bramki 0 (bez skoku), w umbrze 1
+  // EMISJA LAMP I OKIEN W SŁOŃCU (runda 3): × mix(1, `emisjaDzien`, luminancja widoczności) — oko przyzwyczajone do dnia;
+  // żar silników bez zmian (flaga materiału z puli PBR płyt)
+  emisjaDzien: shared(0.4),
+  // SUFIT POŁYSKU Słońca (runda 3, biała połać dużej płyty przy 30°): energia połysku światła kierunkowego na płaskiej płycie
+  // ≤ `sufitPolysku`, na pasie fazy krawędzi ≤ `sufitKrawedzi` (iskry na krawędziach zostają)
+  sufitPolysku: shared(0.55),
+  sufitKrawedzi: shared(1.5),
   swiatla: shared(1.0),
   swiatlaOd: shared(0.2),
   swiatlaProg: shared(0.45)
@@ -78,14 +85,25 @@ function poswiataPlanety(P) {
   return { L, barwa, wrap: sinb.mul(U.zawiniecie) };
 }
 
-function owin(model, V, fill, P, gasnie) {
+function owin(model, V, fill, P, gasnie, sufit) {
   if (!model || model.__swiatloKadluba === true) return model;
   model.__swiatloKadluba = true;
   const direct = model.direct;
   if (typeof direct === 'function') {
     model.direct = function swiatloKadlubaDirect(input, builder) {
       const ln = input.lightNode;
-      if (isGameSun(ln)) input.lightColor = input.lightColor.mul(V).mul(nowe(U.klucz));
+      if (isGameSun(ln)) {
+        input.lightColor = input.lightColor.mul(V).mul(nowe(U.klucz));
+        // sufit połysku Słońca (płaska płyta — bez białej połaci; krawędź fazy — iskra zostaje)
+        const rl = input.reflectedLight;
+        if (sufit && rl && rl.directSpecular) {
+          const przed = vec3(0.0).toVar();
+          przed.assign(rl.directSpecular);
+          const wynik = direct.call(this, input, builder);
+          rl.directSpecular.assign(przed.add(min(rl.directSpecular.sub(przed), vec3(sufit))));
+          return wynik;
+        }
+      }
       else if (ln && ln.isGridLightsNode === true) {
         // światła własne i efektów (siatka): bez cienia ciał, gasną płynnie ku progowi bramki
         input.lightColor = input.lightColor.mul(gasnie).toVar();
@@ -140,7 +158,7 @@ function owin(model, V, fill, P, gasnie) {
  * Hak światła kadłuba na materiale węzłowym (MeshStandardNodeMaterial płyt, materiał wież). Materiał wraca ten sam.
  * `tag` — rozróżnia klucz programu (np. 'plyty', 'wieze').
  */
-export function zastosujSwiatloKadluba(mat, { tag = 'kadlub' } = {}) {
+export function zastosujSwiatloKadluba(mat, { tag = 'kadlub', flagaLampy = null, maskaKrawedzi = null } = {}) {
   if (!mat || mat.__swiatloKadluba === true) return mat;
   mat.__swiatloKadluba = true;
   const prevSetup = Object.prototype.hasOwnProperty.call(mat, 'setupLightingModel') ? mat.setupLightingModel : null;
@@ -156,6 +174,12 @@ export function zastosujSwiatloKadluba(mat, { tag = 'kadlub' } = {}) {
   enableGridLights(mat);
   const bramka = float(0.0).toVar('kadlubBramkaSiatki');
   mat.gridLightsGate = bramka;
+  // luminancja widoczności Słońca i maska krawędzi — zmienne przypisane w modelu światła (przed światłami i emisją)
+  const lumSl = float(1.0).toVar('kadlubLumSlonca');
+  const maskaKr = float(0.0).toVar('kadlubMaskaKrawedzi');
+  if (flagaLampy && flagaLampy.isNode && mat.emissiveNode && mat.emissiveNode.isNode) {
+    mat.emissiveNode = mat.emissiveNode.mul(mix(float(1.0), mix(float(1.0), U.emisjaDzien, lumSl), flagaLampy.mul(U.nowy)));
+  }
   mat.setupLightingModel = function swiatloKadlubaModel(builder) {
     const model = prevSetup ? prevSetup.call(this, builder) : Object.getPrototypeOf(this).setupLightingModel.call(this, builder);
     // raz na piksel, w głównym stosie (pułapka 39)
@@ -170,7 +194,13 @@ export function zastosujSwiatloKadluba(mat, { tag = 'kadlub' } = {}) {
     const gasnie = float(0.0).toVar();
     gasnie.assign(float(1.0).sub(smoothstep(U.swiatlaOd, U.swiatlaProg, lum)).mul(U.swiatla));
     bramka.assign(select(lum.lessThan(U.swiatlaProg).and(U.swiatla.greaterThan(0.0)), float(1.0), float(0.0)));
-    return owin(model, V, fill, P, gasnie);
+    lumSl.assign(lum);
+    let sufit = null;
+    if (maskaKrawedzi && maskaKrawedzi.isNode) {
+      maskaKr.assign(clamp(maskaKrawedzi, 0.0, 1.0));
+      sufit = mix(float(1e4), mix(U.sufitPolysku, U.sufitKrawedzi, maskaKr), U.nowy);
+    }
+    return owin(model, V, fill, P, gasnie, sufit);
   };
   mat.customProgramCacheKey = function swiatloKadlubaKey() {
     const base = prevKey ? prevKey.call(this) : Object.getPrototypeOf(this).customProgramCacheKey.call(this);

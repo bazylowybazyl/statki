@@ -373,6 +373,23 @@ async function scenaSwiatla(sc) {
     await json(`${HAK}.ustaw({ pauza: false })`);
     wyn.faza = await json(`${HAK}.wnetrze.okr3d.zasoby ? [...${HAK}.wnetrze.okr3d.zasoby.geometrie.entries()].map(([k, g]) => ({ model: k, faza: g.faza })) : null`);
     console.log(`faza: ${JSON.stringify(wyn.faza)}`);
+  } else if (sc === 'fazaPx') {
+    // FAZA — SZEROKOŚĆ MINIMALNA (runda 3): kamera ZABLOKOWANA przy domyślnym zoomie gry i ze średniej odległości,
+    // `fazaPx` 2 / 3 (i bez fazy) — start przy Ziemi
+    const P = '36-fazaPx';
+    await json(`${HAK}.reset()`); await czekaj(1200);
+    await json(`${HAK}.ustaw({ pauza: true })`);
+    for (const [nazwa, zoom] of [['domyslny', (H / 4800).toFixed(4)], ['sredni', (H / 2200).toFixed(4)], ['bliski', (H / 1100).toFixed(4)]]) {
+      const pliki = [];
+      for (const [k, sila, px] of [['bez', 0, 2], ['2px', 1, 2], ['3px', 1, 3]]) {
+        await json(`${SW}.ustaw({ plyty: { fazaSila: ${sila}, fazaPx: ${px} } })`);
+        await json(`${HAK}.kamera({ tryb: 'zablokowana', zoom: ${zoom} })`); await klatki(14);
+        const n = `${P}-${nazwa}-${k}`; await zrzut(n); pliki.push(n);
+      }
+      if (pary) { para(pliki[1], pliki[2], `${P}-${nazwa}-2px-3px`); para(pliki[0], pliki[2], `${P}-${nazwa}-bez-3px`); }
+    }
+    await json(`${SW}.ustaw({ plyty: { fazaSila: 1, fazaPx: 2 } })`);
+    await json(`${HAK}.ustaw({ pauza: false })`);
   } else if (sc === 'kierunekSlonca') {
     // KIERUNEK ŚWIATŁA SŁOŃCA (runda 2): te same kadry przy 49° / 30° / prawdziwym kierunku — kamera zablokowana nad Atlasem,
     // wolna ze Słońcem w kadrze (zgodność światła z tarczą), Bellator (start, kukły)
@@ -414,6 +431,13 @@ async function scenaSwiatla(sc) {
         await zrzut(`${P}-${nazwa}-${k}`);
       }
       if (pary) para(`${P}-${nazwa}-bez`, `${P}-${nazwa}-ze`, `${P}-${nazwa}-para`);
+      if (args.swDiag && nazwa === 'blisko') {
+        // diagnoza jasnych plam: bez emisji lamp w dzień / sufit połysku krawędzi jak płyty / bez połysku Słońca
+        for (const [k, n] of [['emisja0', { emisjaDzien: 0 }], ['sufitKr', { sufitKrawedzi: 0.55 }], ['sufit0', { sufitKrawedzi: 0.0, sufitPolysku: 0.0 }]]) {
+          await json(`${SW}.ustaw({ nastawy: ${JSON.stringify(n)} })`); await klatki(10); await zrzut(`${P}-diag-${k}`);
+          await json(`${SW}.ustaw({ nastawy: { emisjaDzien: 0.4, sufitKrawedzi: 1.5, sufitPolysku: 0.55 } })`);
+        }
+      }
       wyniki.push({ nazwa, odlR: odl, widocznosc: (await visGracza()).lum, poswiata: await json(`(async () => { const U = (await import('/src/3d/slonce/cienCial.js')).cienCialUniforms; return { cialo: U.poswiata.value.toArray(), barwa: U.poswiataBarwa.value.toArray() }; })()`) });
       await json(`${HAK}.ustaw({ pauza: false })`);
     }
@@ -2802,7 +2826,7 @@ try {
         await ustawPas(trybPoczatkowy);
         await json(`${HAK}.kamera({ tryb: 'zablokowana', zoom: ${(H / 4800).toFixed(4)} })`);
         wynik.pipelineSync = (await json(`${HAK}.stats()`)).pipelineSync;
-      } else if (sc === 'cienPlanety' || sc === 'kadlub' || sc === 'swiatlaWlasne' || sc === 'faza' || sc === 'kierunekSlonca' || sc === 'poswiata') {
+      } else if (sc === 'cienPlanety' || sc === 'kadlub' || sc === 'swiatlaWlasne' || sc === 'faza' || sc === 'kierunekSlonca' || sc === 'poswiata' || sc === 'fazaPx') {
         raport.sceny[sc] = await scenaSwiatla(sc);
       } else if (sc === 'pomiar') {
         // lot z ciągiem i w górę, potem ostrzał serią — średnie klatki strony i krok workera

@@ -22,7 +22,7 @@ import { SWIATLO_KADLUBA, klonZHakami, zastosujSwiatloKadluba } from './swiatloK
 import { LOT_FLOAT, POZA_FLOAT } from '../../okrety-szkielet/plyty/plyty.js';
 import { zUgieciem, uniformyDrganObiektu } from './drganiaTSL.js';
 import { naprawTrojkaty } from '../../okrety-szkielet/obraz/naprawaTrojkatow.js';
-import { fazaKrawedzi } from './fazaKrawedzi.js';
+import { fazaKrawedzi, naF16, FAZA_DUZO } from './fazaKrawedzi.js';
 import { zbierzZakresy, scalZakresy } from '../zakresyWysylki.js';
 
 const VEC4_NA_OBIEKT = POZA_FLOAT / 4;
@@ -43,8 +43,10 @@ export const PLYTY_WYGLAD = Object.freeze({
   faza: uniform(0.9), fazaMax: uniform(3.0), fazaPx: uniform(2.0), fazaKat: uniform(0.7), fazaSila: uniform(1), fazaPrzetarcie: uniform(0.35),
   sila: uniform(1), chrop: uniform(0.8), normalna: uniform(0.018), faktura: uniform(0.15), brud: uniform(0.05), skalaFaktury: uniform(0.07)
 });
+/** Wektory PBR na materiał GLB w puli: barwa + metal, emisja + chropowatość, flagi (x — lampa / okno). */
+export const WEKTORY_NA_MATERIAL = 3;
 /** Pojemność pul: obiekty płyt wszystkich okrętów (Iron Skull ~4300, Atlas ~2150) i wektory PBR (2 na materiał GLB). */
-export const PULA_PLYT = Object.freeze({ obiekty: 131072, wektoryPbr: 8192 });
+export const PULA_PLYT = Object.freeze({ obiekty: 131072, wektoryPbr: 12288 });
 
 // wartość okrętu z `material.uniforms` rysowanego OBIEKTU (graf wspólny). AGENT: z `object.material`, nie z `material`
 // ramki — w passie mapy cienia three podmienia materiał na wspólny materiał cienia (bez `uniforms`): wartości spadały do
@@ -80,7 +82,8 @@ export class ZasobyPlyt {
     // DWA materiały bazowe na JEDNYM grafie (hak światła kadłuba — `swiatloKadluba.js`): dawny (mapa otoczenia dema)
     // i nowy (mapa „kosmos”); mapa otoczenia jest w kluczu programu, więc przełącznik „Kadłub” podmienia materiał siatki
     // (oba w rozgrzewce), resztę różnic robią uniformy. Bez `envMapNowy` — oba z tą samą mapą.
-    this.materialDawny = zastosujSwiatloKadluba(this._materialBazowy(), { tag: 'plyty' });
+    const mb = this._materialBazowy();
+    this.materialDawny = zastosujSwiatloKadluba(mb, { tag: 'plyty', flagaLampy: this.flagaLampy, maskaKrawedzi: this.maskaKrawedzi });
     if (envMap) { this.materialDawny.envMap = envMap; this.materialDawny.envMapIntensity = envMapIntensity; }
     this.material = klonZHakami(this.materialDawny);
     this.material.name = 'statkiSzkielet/plyty (nowy)';
@@ -119,7 +122,7 @@ export class ZasobyPlyt {
   pbrDla(klucz, partie) {
     let p = this.pbrModelu.get(klucz);
     if (p) return p;
-    const baza = this.nPbr, n = partie.length * 2;
+    const baza = this.nPbr, n = partie.length * WEKTORY_NA_MATERIAL;
     if (baza + n > this.capPbr) throw new Error(`płyty: pula PBR pełna (${this.capPbr})`);
     const A = this.atrPbr.array, emisyjne = [];
     partie.forEach((P, m) => {
@@ -127,7 +130,9 @@ export class ZasobyPlyt {
       const bc = pbr.baseColorFactor || [0.6, 0.6, 0.6, 1];
       const em = gm.emissiveFactor || [0, 0, 0];
       const es = gm.extensions?.KHR_materials_emissive_strength?.emissiveStrength ?? 1;
-      A.set([bc[0], bc[1], bc[2], pbr.metallicFactor ?? 0, em[0] * es, em[1] * es, em[2] * es, pbr.roughnessFactor ?? 0.6], (baza + m * 2) * 4);
+      // trzeci wektor: x — emisja „lampy / okna” (przygasza się w pełnym słońcu — `emisjaDzien`, nowy wygląd; żar nie)
+      const lampa = LAMPY_MATERIALY[gm.name] ? 1 : 0;
+      A.set([bc[0], bc[1], bc[2], pbr.metallicFactor ?? 0, em[0] * es, em[1] * es, em[2] * es, pbr.roughnessFactor ?? 0.6, lampa, 0, 0, 0], (baza + m * WEKTORY_NA_MATERIAL) * 4);
       emisyjne.push(em[0] + em[1] + em[2] > 0);
     });
     this.nPbr += n;
@@ -172,19 +177,30 @@ export class ZasobyPlyt {
       const r = naprawTrojkaty(G, { objMat: OBJ_MAT, emisyjny: (mt) => !!pbr.emisyjne[mt], typ: d.M.typ || null });
       G = r.g; naprawa = { ...r.stat, ms: Math.round(performance.now() - t0) };
     }
-    // FAZA KRAWĘDZI (runda 2, `fazaKrawedzi.js`): odległość narożnika od twardych wypukłych krawędzi trójkąta (vec4 float16)
-    // — narożniki nie są wspólne, więc geometria BEZ indeksu (wszystkie atrybuty rozindeksowane)
-    let faza = null;
+    // FAZA KRAWĘDZI (`fazaKrawedzi.js`): odległość narożnika od twardych wypukłych krawędzi trójkąta (vec4 float16) —
+    // narożniki nie są wspólne, więc geometria BEZ indeksu (wszystkie atrybuty rozindeksowane). Dane fazy liczy worker
+    // (`faza.worker.js`) — wątek strony tylko rozindeksowuje; do wyniku faza „nietwarda” (FAZA_DUZO), potem wysyłka
+    // samego atrybutu (ten sam układ — bez nowego pipeline'u). Bez Workera (testy w Node) — od razu na wątku.
+    let faza = null, fazaPraca = null;
     if (opcje.faza !== false) {
       const t0 = performance.now();
-      const F = fazaKrawedzi(G.pos, G.nor, G.idx);
-      const ri = F.rozindeksuj;
+      const idx0 = G.idx, nT = idx0.length / 3;
+      const ri = (tab, sk) => {
+        const out = new tab.constructor(nT * 3 * sk);
+        for (let i = 0; i < nT * 3; i++) { const v = idx0[i]; for (let q = 0; q < sk; q++) out[i * sk + q] = tab[v * sk + q]; }
+        return out;
+      };
+      const zrodlo = { pos: G.pos, nor: G.nor, idx: idx0 };
       G = { pos: ri(G.pos, 3), nor: ri(G.nor, 3), col: ri(G.col, 4), skA: ri(G.skA, 4), skB: ri(G.skB, 4), obj: ri(G.obj, 1), idx: null };
-      const h = new Uint16Array(F.faza.length);
-      for (let i = 0; i < h.length; i++) h[i] = THREE.DataUtils.toHalfFloat(F.faza[i]);
-      faza = { h, stat: { ...F.stat, narozniki: F.narozniki, ms: Math.round(performance.now() - t0) } };
-    }
-    const g = new THREE.BufferGeometry();
+      const h = new Uint16Array(nT * 3 * 4).fill(naF16(FAZA_DUZO));
+      faza = { h, stat: { narozniki: nT * 3, msWatekStrony: 0, msWorker: null } };
+      if (opcje.fazaWorker !== false && typeof Worker !== 'undefined') fazaPraca = zrodlo;
+      else {
+        const F = fazaKrawedzi(zrodlo.pos, zrodlo.nor, zrodlo.idx, { f32: false });
+        h.set(F.fazaH); Object.assign(faza.stat, F.stat);
+      }
+      faza.stat.msWatekStrony = Math.round(performance.now() - t0);
+    }    const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(G.pos, 3));
     g.setAttribute('normal', new THREE.BufferAttribute(G.nor, 3));
     g.setAttribute('color', new THREE.BufferAttribute(G.col, 4, true));
@@ -192,7 +208,11 @@ export class ZasobyPlyt {
     g.setAttribute('skinB', new THREE.BufferAttribute(G.skB, 4, true));
     g.setAttribute('obj', new THREE.BufferAttribute(G.obj, 1));
     // atrybut fazy jest w grafie materiału — KAŻDA geometria płyt go ma (bez fazy: same `FAZA_DUZO` — stała krawędź „nietwarda”)
-    if (faza) g.setAttribute('faza', new THREE.Float16BufferAttribute(faza.h, 4));
+    if (faza) {
+      const atr = new THREE.Float16BufferAttribute(faza.h, 4);
+      g.setAttribute('faza', atr);
+      if (fazaPraca) fazaWWorkerze(fazaPraca, atr, faza.stat);
+    }
     else g.setAttribute('faza', new THREE.Float16BufferAttribute(new Uint16Array(G.pos.length / 3 * 4).fill(THREE.DataUtils.toHalfFloat(4096)), 4));
     if (G.idx) g.setIndex(new THREE.BufferAttribute(G.idx.slice ? G.idx.slice() : G.idx, 1));
     // obiekty ruszają się dowolnie (w locie daleko od okrętu) — bez cullingu po kuli geometrii
@@ -209,8 +229,10 @@ export class ZasobyPlyt {
     m.side = THREE.DoubleSide;     // części otwarte (wyloty dysz, spody skrzynek) — jak `doubleSided` w GLB
     m.map = null; m.alphaMap = null;
     const kolor = attribute('color', 'vec4');
-    const mat = int(attribute('obj', 'float')).div(OBJ_MAT).add(int(this.u.bazaMat.div(2)));
-    const a = varying(this.wezelPbr.element(mat.mul(2)), 'vPbrA'), b = varying(this.wezelPbr.element(mat.mul(2).add(1)), 'vPbrB');
+    const mat = int(attribute('obj', 'float')).div(OBJ_MAT).add(int(this.u.bazaMat.div(WEKTORY_NA_MATERIAL)));
+    const a = varying(this.wezelPbr.element(mat.mul(WEKTORY_NA_MATERIAL)), 'vPbrA'), b = varying(this.wezelPbr.element(mat.mul(WEKTORY_NA_MATERIAL).add(1)), 'vPbrB');
+    const c = varying(this.wezelPbr.element(mat.mul(WEKTORY_NA_MATERIAL).add(2)), 'vPbrC');
+    this.flagaLampy = c.x;
     // zróżnicowanie płyt (nowy wygląd): hasz obiektu (etap wierzchołków) i szum w pozycji spoczynkowej
     const W = PLYTY_WYGLAD, k = W.sila.mul(SWIATLO_KADLUBA.nowy);
     const obF = float(int(attribute('obj', 'float')).mod(OBJ_MAT));
@@ -232,6 +254,7 @@ export class ZasobyPlyt {
       return max(t.x, max(t.y, t.z)).mul(wPx).mul(kF);
     };
     const przetarcie = maskaFazy().mul(W.fazaPrzetarcie);
+    this.maskaKrawedzi = maskaFazy();
     m.colorNode = vec4(a.xyz.mul(kolor.rgb).mul(jasnosc).mul(float(1.0).add(przetarcie.mul(0.5))), 1.0);
     m.metalnessNode = a.w;
     m.roughnessNode = clamp(b.w.mul(chrop).mul(float(1.0).sub(przetarcie)), 0.06, 1.0);
@@ -325,6 +348,34 @@ export class ZasobyPlyt {
   koniecKlatki() {
     scalZakresy(this.atrPoz, POZA_FLOAT * 64);
     scalZakresy(this.atrLot, LOT_FLOAT * 64);
+  }
+}
+
+// Worker fazy (jeden na stronę, zadania po kolei); wynik — do atrybutu `faza` geometrii modelu (wysyłka całego atrybutu raz).
+let _wFazy = null, _nrFazy = 0;
+const _czekaFaza = new Map();
+function fazaWWorkerze(z, atr, stat) {
+  try {
+    if (!_wFazy) {
+      _wFazy = new Worker(new URL('./faza.worker.js', import.meta.url), { type: 'module', name: 'faza-krawedzi' });
+      _wFazy.onmessage = (ev) => {
+        const r = ev.data, c = _czekaFaza.get(r.id);
+        if (!c) return;
+        _czekaFaza.delete(r.id);
+        if (r.blad) { console.warn(`[płyty] faza krawędzi: ${r.blad}`); return; }
+        c.atr.array.set(r.fazaH);
+        c.atr.needsUpdate = true;
+        Object.assign(c.stat, r.stat, { msWorker: Math.round(r.ms) });
+      };
+    }
+    const id = ++_nrFazy;
+    _czekaFaza.set(id, { atr, stat });
+    // źródło (indeksowane) nie jest już potrzebne na stronie — przekazanie bez kopii
+    _wFazy.postMessage({ id, pos: z.pos, nor: z.nor, idx: z.idx }, [z.pos.buffer, z.nor.buffer, z.idx.buffer].filter((b, i, a) => a.indexOf(b) === i));
+  } catch (e) {
+    console.warn(`[płyty] faza krawędzi bez workera: ${e?.message || e}`);
+    const F = fazaKrawedzi(z.pos, z.nor, z.idx, { f32: false });
+    atr.array.set(F.fazaH); atr.needsUpdate = true; Object.assign(stat, F.stat);
   }
 }
 
