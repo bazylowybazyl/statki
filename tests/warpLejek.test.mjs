@@ -217,3 +217,33 @@ test('bryła: obrys obejmuje wir ładowania i wiązkę (wejście i wyjście w 3D
   // wiązka od środka kadłuba do końca
   assert.ok(promienObrysu(20, 0, 0, 0, 30) > 0.9 && promienObrysu(40, 0, 0, 0, 30) === 0);
 });
+
+test('bryła: ogon zbiega się (wąski / średni), przy rufie jak prototyp; szeroki = prototyp; shader ma ten sam wzór', async () => {
+  const { BRYLA, BRYLA_OGON, BRYLA_OGON_DOMYSLNY, rozchylOgona, promienOtoczki, promienObrysu, createBrylaMeshes } =
+    await import('../src/3d/warp/kilwater/brylaTSL.js');
+  const { PRZELACZNIK_OGONA_BRYLY } = await import('../src/gra/naped/obrazSkoku.js');
+  assert.equal(BRYLA_OGON.szeroki, 0);
+  assert.ok(BRYLA_OGON.waski > BRYLA_OGON.sredni && BRYLA_OGON.sredni > 0);
+  assert.ok(BRYLA_OGON_DOMYSLNY in BRYLA_OGON);
+  // przełącznik w grze: te same klucze co tabela, domyślny ten sam
+  assert.deepEqual(PRZELACZNIK_OGONA_BRYLY.opcje.map((o) => o.wartosc).sort(), Object.keys(BRYLA_OGON).sort());
+  assert.equal(PRZELACZNIK_OGONA_BRYLY.domyslna, BRYLA_OGON_DOMYSLNY);
+  assert.equal(PRZELACZNIK_OGONA_BRYLY.tryb, 'naZywo');
+  // k = 0 — dokładnie prototyp
+  for (const s of [-160, -40, 0, 3]) assert.equal(promienOtoczki(s, 1, 0), promienOtoczki(s, 1));
+  // przy rufie (1 j. za nią) prawie jak prototyp; na końcu ogona (115° łuku) wąski ≪ średni ≪ prototyp
+  const sKoniec = 3.4 - BRYLA.ogon;
+  const r = (k, s) => promienOtoczki(s, 0, k);
+  assert.ok(r(BRYLA_OGON.waski, 2.4) > 0.97 * r(0, 2.4));
+  assert.ok(r(BRYLA_OGON.waski, sKoniec) < 0.6 * r(BRYLA_OGON.sredni, sKoniec));
+  assert.ok(r(BRYLA_OGON.sredni, sKoniec) < 0.35 * r(0, sKoniec));
+  // szerokość ograniczona: g(sB) < 1 / k
+  for (const k of [BRYLA_OGON.waski, BRYLA_OGON.sredni]) assert.ok(rozchylOgona(1e6, k) < 1 / k);
+  // obrys podaje zbieg dalej
+  assert.equal(promienObrysu(-60, 0, 0, 0, -1e9, BRYLA_OGON.waski), promienOtoczki(-60, 0, BRYLA_OGON.waski));
+  // shader: g(sB) = sB / (1 + sB · k) w otoczce i w gęstości (szerokość stożka i rozchylenie żyłek)
+  const { przod } = createBrylaMeshes(new THREE.Texture());
+  const { fragment } = buildMesh(przod);
+  const k = (fragment.match(/\( (\w+) \/ \( 1\.0 \+ \( \1 \* object\.\w+ \) \) \)/g) || []).length;
+  assert.ok(k >= 2, `wzór zbiegu w WGSL (${k})`);
+});
