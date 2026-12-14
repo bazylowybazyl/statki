@@ -48,7 +48,7 @@ const ZASIEGI_MS = 250;
 const K = {
   we: utworzWejscieKadru(), wy: utworzWynikKadru(),
   weKrok: { dt: 0, walka: false, wynik: null, zoomGracza: 1, blokada: false, wolna: false },
-  wZasiegu: new Map(),        // okręt lustra → w zasięgu walki (histereza)
+  wZasiegu: new WeakMap(),    // okręt lustra → w zasięgu walki (histereza; WeakMap — okręty sprzed resetu odchodzą same)
   zasiegWroga: new Map(),     // klucz modelu → { nastawy, zasieg }
   nasz: 0, tZasiegi: -1e9,
   kand: [], kandOdl: new Float64Array(64), nKand: 0,

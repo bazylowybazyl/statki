@@ -293,7 +293,9 @@ paths:
 - PODZIAŁ KATALOGÓW: `fizykaZdalna.js` (klient kanału po stronie STRONY) leży w katalogu rdzenia, a czyste pomocniki obrazu
   (`obraz/`: naprawa trójkątów, widoczność belek, rozstaw dysz, iskry z fizyki) też — przenieść do strony / obrazu, gdy
   demo przestanie je brać stąd.
-- ALOKACJE NA KLATKĘ: `start.js` (obiekt stanu do `hud.aktualizuj` co klatkę), `fizykaZdalna.js` (`{ ...wejscie }` przy
+- ALOKACJE NA KLATKĘ: `kamera.js: krokKamery` (~150 B / klatkę po kadrze bitwy, wcześniej ~320 B: liczby jako argumenty
+  i wyniki niewklejonych funkcji riga i rzutu — `stepCameraRig` / `springAxis`, `odlegloscWolnej`, `zakresPerspektywy`; wzór
+  naprawy: bufor `Float64Array` jak w `kadrBitwy.js`), `start.js` (obiekt stanu do `hud.aktualizuj` co klatkę), `fizykaZdalna.js` (`{ ...wejscie }` przy
   każdym zamówieniu kroku), `obrazOkretow.js` (`ob.partie.materialy` w pętli obrotu mapy otoczenia — iteracja tablic),
   — zasada żelazna 7.
 - (Zdjęty w kroku 3: `SimClock` NIE ROŚNIE — powłoka przesuwa `SimClock.sim` o DT raz na krok fizyki, `start.js` w `poKroku`;

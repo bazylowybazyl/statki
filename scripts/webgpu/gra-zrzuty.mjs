@@ -885,7 +885,8 @@ try {
         // płyt i belek przełącza całe płaty; zwykła zmiana skali — tylko brzegi)
         await json(`${HAK}.ustaw({ pauza: true })`);
         const migotanie = {};
-        for (const [nazwa, z] of [['daleko', 0.02], ['srednio', 0.19], ['blisko', 1.6]]) {
+        // granicaKadru — najdalszy kadr bitwy (Atlas 10% wysokości kadru, `KADR_BITWY.granica`; długość obrysu 1704 j.)
+        for (const [nazwa, z] of [['daleko', 0.02], ['granicaKadru', +(0.1 * H / 1704).toFixed(5)], ['srednio', 0.19], ['blisko', 1.6]]) {
           await json(`${HAK}.kamera({ zoom: ${z} })`); await czekaj(400);
           await zrzut(`06-zoom-${nazwa}`);
           const r = await json(`${HAK}.rzutGracza()`), kk = (await json(`${HAK}.stats()`)).kamera;
