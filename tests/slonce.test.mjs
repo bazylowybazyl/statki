@@ -212,3 +212,22 @@ test('kwadrat korony z zasięgu tego, co widać (nie stałe 18 h); zegar animacj
   // monotoniczny w jasności
   assert.ok(zasiegKorony(20, 0, 0.01) > zasiegKorony(5, 0, 0.01));
 });
+
+test('moduł Słońca: rejestruje oba przełączniki w rejestrze gry (na żywo), wartość z zapisu działa od startu', async () => {
+  const { utworzRejestr } = await import('../src/gra/przelaczniki.js');
+  const { modulSlonca } = await import('../src/gra/slonce/modul.js');
+  const pam = new Map([['hullfall.gra.przelaczniki', JSON.stringify({ slonceBlask: 'mocny' })]]);
+  const magazyn = { getItem: (k) => pam.get(k) ?? null, setItem: (k, v) => pam.set(k, v) };
+  const R = utworzRejestr({ magazyn });
+  W.ustawSlonce(W.SLONCE_DOMYSLNE);
+  await modulSlonca.start({ przelaczniki: R });
+  assert.ok(R.ma('slonce') && R.ma('slonceBlask'));
+  assert.equal(W.SLONCE_STAN.blask, 'mocny', 'zapisany wybór działa od startu');
+  R.ustaw('slonce', 'dawne');
+  assert.equal(W.SLONCE_STAN.wariant, 'dawne', 'na żywo');
+  const h = modulSlonca.hak();
+  assert.deepEqual(h.ustaw({ wariant: 'nowe', blask: 'slaby', bezBlasku: true }), { wariant: 'nowe', blask: 'slaby', bezBlasku: true });
+  assert.equal(R.wartosc('slonceBlask'), 'slaby', 'hak narzędzi idzie przez rejestr');
+  h.ustaw({ bezBlasku: false });
+  W.ustawSlonce(W.SLONCE_DOMYSLNE);
+});

@@ -115,7 +115,9 @@ paths:
   domyslna, tryb: 'naZywo', przyZmianie: zastosuj }))`. Przełącznik potrzebny PRZED startem modułów (budowa świata) —
   definicja przy swoim kodzie (np. `PRZELACZNIK_SKALI_UKLADU` w `mapaUkladu.js`), rejestracja w `start.js` (małą zmianą).
   Panel jest ostatni w `MODULY_GRY` — widzi przełączniki zarejestrowane przez moduły przed nim.
-- PRZEŁĄCZNIKI DZIŚ: „Skala układu” ×1 / ×5 / ×10 (`orbity`, `przeladuj`; reguła `naped-gry`, § podgląd skali). Parametry
+- PRZEŁĄCZNIKI DZIŚ: „Skala układu” ×1 / ×5 / ×10 (`orbity`, `przeladuj`; reguła `naped-gry`, § podgląd skali); „Słońce”
+  dawne / nowe i „Blask Słońca” słaby / średni / mocny (`slonce`, `slonceBlask`, `naZywo` — moduł `src/gra/slonce/`, reguła
+  `planety`, § „Nowa gra: Słońce i blask”). Parametry
   adresu nowej gry, które zostają NARZĘDZIOWE (decyzje już zapadły albo to pomiar): `ziarno` (świat powtarzalny dla zrzutów),
   `nieboRuch=1` (A/B pomiaru nieba — decyzja: niebo nieruchome), `ton=agx` (A/B krzywej tonów — domyślnie ACES, reguła
   `core3d`), `planety=stare`, `ksiezyce=orbita`, `k7=stara`, `bronieGlb`, `statkiGlebia`, `gpuSubmit=0`, `izo`, `dev`

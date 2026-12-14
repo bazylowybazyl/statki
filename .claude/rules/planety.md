@@ -258,8 +258,10 @@ paths:
   Próbki poza kadrem pominięte, wszystkie poza kadrem — wartość poprzednia. Brzeg za płaszczyzną boczną albo daleko za
   kadrem — bez sondy.
 - PRZEŁĄCZNIKI (decyzja użytkownika 2026-12-14 — wariant do oceny = przełącznik w grze): „Słońce: dawne / nowe”
-  i „Blask: słaby / średni / mocny” (na żywo) — wpisy `src/gra/slonce/przelaczniki.js`, stan w `slonceWybory.js`
-  (`SLONCE_STAN`, `ustawSlonce`; domyślnie nowe, średni).
+  i „Blask Słońca: słaby / średni / mocny” (na żywo, panel F2) — wpisy `src/gra/slonce/przelaczniki.js`, rejestruje je moduł
+  `src/gra/slonce/modul.js` (przed panelem w `MODULY_GRY`; zapisany wybór działa od pierwszej klatki), stan w
+  `slonceWybory.js` (`SLONCE_STAN`; domyślnie nowe, średni). Narzędzia przełączają przez hak `window.__gra.slonce.ustaw`
+  (rejestr, jak panel), bez parametru adresu.
 - Światło sceny bez zmian: kierunek i barwa światła słońca, cienie, strona dzienna planet i atmosfera liczą się z tego
   samego środka co tarcza. Kokpit i znaczniki (DOM) leżą nad blaskiem.
 - Rozgrzewka: wpis `Słońce nowe i dawne (jeden świat)` (warstwa 6, kamera perspektywy) — tarcza i korona nowego oraz kula

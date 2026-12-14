@@ -555,8 +555,8 @@ try {
         // samych kadrów (Merkury, Ziemia, Jowisz, Neptun — skala orbit z `--query orbity=N`), Słońce przy kamerze
         // zablokowanej (Merkury: tarcza zagląda u góry kadru), wschód zza krawędzi Ziemi (seria: widoczność z sondy
         // narasta), Słońce za ringiem i za kadłubem, koszt GPU / CPU (Słońce w kadrze, poza kadrem, zasłonięte; dawne /
-        // nowe). Wybory przełącza narzędzie wprost w module (`ustawSlonce`) — w grze to przełącznik (rejestr `ctx.przelaczniki`).
-        const slonce = (o) => json(`(async () => (await import('/src/3d/slonce/slonceWybory.js')).ustawSlonce(${JSON.stringify(o)}))()`);
+        // nowe). Wybory przez hak modułu `window.__gra.slonce.ustaw` — przez rejestr przełączników, jak z panelu F2.
+        const slonce = (o) => json(`${HAK}.slonce.ustaw(${JSON.stringify(o)})`);
         const sonda = () => json(`(async () => { const C = ${HAK}.wnetrze.Core3D; const f = C._blask ? new Float32Array(await C.renderer.getArrayBufferAsync(C._blask.bufor)) : null; const s = f ? { widocznosc: f[0], srodek: [f[1], f[2]], zmierzona: f[3] } : {}; return { ...s, ...C.slonceStats, kat: C.slonceNowe?.katPrawdziwy ?? null }; })()`);
         const pref = `20-slonce-x${(args.query || '').match(/orbity=(\d+)/)?.[1] || 1}`;
         await json(`${HAK}.reset()`); await czekaj(300);
