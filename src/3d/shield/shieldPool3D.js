@@ -67,11 +67,13 @@ export const TARCZE_3D_STROJENIE = {
 export const BARWA_TARCZY = new THREE.Color('#5992f7');
 
 function geometriaPlytki() {
-  // 6 trójkątów wachlarza: środek (−1, rim 0) → narożnik k → narożnik k + 1 (rim 1)
-  const p = [];
-  for (let k = 0; k < 6; k++) p.push(-1, 0, 0, k, 1, 0, (k + 1) % 6, 1, 0);
+  // 7 wierzchołków z indeksem: środek (−1, rim 0) i narożniki k (k, rim 1); 6 trójkątów wachlarza (stan płytki liczy się
+  // w każdym wierzchołku — 7 zamiast 18 dawnych wierzchołków bez indeksu)
+  const p = [-1, 0, 0], ix = [];
+  for (let k = 0; k < 6; k++) { p.push(k, 1, 0); ix.push(0, 1 + k, 1 + (k + 1) % 6); }
   const geo = new THREE.InstancedBufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(p), 3));
+  geo.setIndex(ix);
   geo.instanceCount = 0;
   geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e9);
   return geo;
@@ -282,6 +284,7 @@ export class ShieldPool3D {
     buf.clearUpdateRanges = () => {};
     this._rz = [{ start: 0, count: 0 }, { start: 0, count: 0 }];
     this.iskraGlowa = 0; this.iskryUzyte = 0; this._iskryOd = -1; this._iskryN = 0;
+    this.iskryKoniec = -Infinity;      // najpóźniejszy koniec życia iskry (czas obrazu) — po nim rysunek i pass tarcz gasną
     const IA = instancedBufferAttribute(buf, 'vec4', ISKRA_3D_FLOAT, 0);   // p0 xyz (rama M), narodziny
     const IB = instancedBufferAttribute(buf, 'vec4', ISKRA_3D_FLOAT, 4);   // v xyz, życie
     const IC = instancedBufferAttribute(buf, 'vec4', ISKRA_3D_FLOAT, 8);   // slot, epoka, żar, rozmiar
@@ -317,6 +320,8 @@ export class ShieldPool3D {
       const cg = vec4(cameraProjectionMatrix.mul(modelViewMatrix.mul(vec4(glowa, 1.0)))).toVar();
       const co = vec4(cameraProjectionMatrix.mul(modelViewMatrix.mul(vec4(ogon, 1.0)))).toVar();
       const pol = vec2(screenSize.mul(0.5)).toVar();
+      // głowa albo ogon za okiem (w ≤ 0) — iskra ginie (dzielenie przez |w| odbijałoby ją w kadr)
+      zyje.mulAssign(step(1e-6, cg.w).mul(step(1e-6, co.w)));
       const wg = float(max(abs(cg.w), 1e-6)).toVar(), wo = float(max(abs(co.w), 1e-6)).toVar();
       const pg = vec2(cg.xy.div(wg).mul(pol)).toVar(), po = vec2(co.xy.div(wo).mul(pol)).toVar();
       const d = vec2(pg.sub(po)).toVar();
@@ -408,12 +413,16 @@ export class ShieldPool3D {
     this._iskryN++;
     this.iskraGlowa = i + 1 === ISKRY_3D ? 0 : i + 1;
     if (i + 1 > this.iskryUzyte) this.iskryUzyte = i + 1;
+    if (t0 + zycie > this.iskryKoniec) this.iskryKoniec = t0 + zycie;
   }
-  /** Wysyłka iskier zapisanych od ostatniej klatki (najwyżej dwa zakresy, bez alokacji) i licznik instancji. */
-  wyslijIskry(widac) {
+  /**
+   * Wysyłka iskier zapisanych od ostatniej klatki (najwyżej dwa zakresy, bez alokacji) i licznik instancji; czas — czas
+   * obrazu: po końcu życia ostatniej iskry siatka znika (pass tarcz bez zawartości się pomija).
+   */
+  wyslijIskry(widac, czas = -Infinity) {
     const n = this._iskryN, F = ISKRA_3D_FLOAT, b = this.iskryBufor;
     this.iskryMesh.geometry.instanceCount = this.iskryUzyte;
-    this.iskryMesh.visible = widac && this.iskryUzyte > 0;
+    this.iskryMesh.visible = widac && this.iskryUzyte > 0 && czas <= this.iskryKoniec;
     if (!n) return;
     this._iskryN = 0;
     const R = b.updateRanges;
@@ -428,5 +437,5 @@ export class ShieldPool3D {
   }
 
   /** Siatki do rozgrzewki (warstwa tarcz, kamera perspektywy — licznik instancji ≥ 2 daje `WARIANT_INSTANCJI`). */
-  siatki() { return [this.mesh, this.iskryMesh]; }
+  siatki() { return this._siatki || (this._siatki = [this.mesh, this.iskryMesh]); }
 }

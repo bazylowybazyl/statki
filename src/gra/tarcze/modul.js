@@ -41,6 +41,8 @@ export const modulTarcz = {
       },
       /** Obraz pól wł. / wył. (pomiar kosztu GPU na tej samej klatce; rdzeń i blokowanie bez zmian). */
       widoczne(wl) { if (S.obraz) S.obraz.pokaz = !!wl; return !!wl; },
+      /** Stres obrazu (pomiar GPU przy pełnej puli): sztuczne trafienia tylko w obrazie w `n` okrętów z tarczą; 0 — wył. */
+      stres(n = 12) { if (S.obraz) S.obraz.stres = Math.max(0, n | 0); return S.obraz ? S.obraz.stres : 0; },
       strojenie: TARCZE_3D_STROJENIE
     };
   }

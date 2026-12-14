@@ -63,8 +63,9 @@ export class ObrazTarcz {
     this._epoka = new Int32Array(SLOTY_3D);
     this.los = prng(0x7a3c1);
     this.pokaz = true;
+    this.stres = 0;
     this._ostZd = null;
-    this.stat = { aktywne: 0, trafienia: 0, iskry: 0, pekniecia: 0, wyparte: 0, modele: 0, plytki: {} };
+    this.stat = { aktywne: 0, trafienia: 0, iskry: 0, pekniecia: 0, wyparte: 0, modele: 0, plytki: {}, klatkiZPassem: 0, klatkiBezPassu: 0 };
     for (const m of this.pula.siatki()) { Core3D.enableShield3D(m); ctx.okr3d.grupa.add(m); }
     this._t = [0, 0, 0]; this._n = [0, 0, 0];
   }
@@ -218,10 +219,38 @@ export class ObrazTarcz {
     }
     if (!this.pokaz) n = 0;    // A/B kosztu obrazu (narzędzia: `__gra.tarcze.widoczne(false)`) — rdzeń bez zmian
     pula.ustawAktywne(this._akt, n);
-    pula.wyslijIskry(this.pokaz);
+    pula.wyslijIskry(this.pokaz, this.czas);
     this.stat.aktywne = n;
-    // pass tarcz tylko z zawartością (płytki obudzonych tarcz albo żywe iskry)
-    Core3D.setShieldLayerActive(n > 0 || pula.iskryMesh.visible);
+    // pass tarcz tylko z zawartością (płytki obudzonych tarcz albo żywe iskry); w spoczynku Core3D go pomija
+    const pass = n > 0 || pula.iskryMesh.visible;
+    Core3D.setShieldLayerActive(pass);
+    if (pass) this.stat.klatkiZPassem++; else this.stat.klatkiBezPassu++;
+    if (this.stres > 0) this._stres(dtGry);
+  }
+
+  /**
+   * STRES (narzędzia — pomiar GPU przy pełnej puli): sztuczne trafienia TYLKO W OBRAZIE (rdzeń nic nie wie) w `n` okrętów
+   * z tarczą, co ~0,12 s w losową płytkę — tarcze stale obudzone, płytki z energią, iskry. 0 — wyłączone.
+   */
+  _stres(dt) {
+    this._stresT = (this._stresT || 0) - Math.max(0, dt || 0);
+    if (this._stresT > 0) return;
+    this._stresT = 0.12;
+    const Z = this._stresZ || (this._stresZ = new Float64Array(16)), L = this.los, fiz = this.ctx.fiz;
+    let k = 0;
+    for (const ok of fiz.okrety) {
+      if (k >= this.stres) break;
+      const T = ok.tarcza, w = T ? this.pula.modele.get(T.K) : null, ob = this.ctx.okr3d.obrazOkretu(ok);
+      if (!w || !ob || !ob.okret) continue;
+      k++;
+      const D = this.pula.tilesB.value.array, o = (w.indeks * POJEMNOSC_3D + Math.floor(L() * w.n)) * PLYTKA_FLOAT;
+      const R = ob.rama.R, P = ob.rama.pos, x = D[o], y = D[o + 1], z = D[o + 2];
+      Z[0] = ok.id; Z[1] = x; Z[2] = y; Z[3] = z; Z[4] = D[o + 4]; Z[5] = D[o + 5]; Z[6] = D[o + 6];
+      Z[7] = L() < 0.15 ? 450 : 10; Z[8] = Z[7] > 150 ? 2 : 1; Z[9] = 0; Z[10] = -1;
+      Z[11] = P[0] + R[0] * x + R[1] * y + R[2] * z; Z[12] = P[1] + R[3] * x + R[4] * y + R[5] * z; Z[13] = P[2] + R[6] * x + R[7] * y + R[8] * z;
+      Z[14] = T.max > 0 ? T.val / T.max : 1; Z[15] = -1;
+      this._trafienie(ok, Z, 0);
+    }
   }
 
   _blokSlotu(s, r, ok, T, rama, w, px, py, pz) {

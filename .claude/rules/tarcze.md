@@ -81,28 +81,36 @@ paths:
   gaszenie (płytki w losowej kolejności), słabe pole (czerwień z HP, drżenie, gaśnięcie komórek, rzadkie czerwone
   błyski), pęknięcie (czoło od ostatniego trafienia: rysy, pył, ~8% odłamków wzdłuż normalnej stygnących do czerwieni),
   dziury (bity binów). Płytka bez energii ZWIJA SIĘ w wierzchołku — tarcza w spoczynku nie rysuje żadnego fragmentu.
+  Płytka = 7 wierzchołków z indeksem (stan liczy się w każdym wierzchołku). Strojenie jasności: promienie trafień = połowa
+  `SHIELD_HIT_CLASS` (10 / 22 / 55 j.), żar z energii klasy × 2,2, szczyt żaru 2,4, błysk 0,75, fala gaśnie z odległością.
   Barwy i rampa żaru — z dawnej puli. ISKRY: pierścień 8192 (CPU pisze przy trafieniu, zakresy wysyłki), smuga jak
-  iskry okrętów, ślizg po kuli przez punkt trafienia wokół środka kształtu, epoka slotu gasi iskry wypartej tarczy.
+  iskry okrętów, ślizg po kuli przez punkt trafienia wokół środka kształtu, epoka slotu gasi iskry wypartej tarczy, iskra
+  za okiem ginie; siatka iskier znika po końcu życia ostatniej (`iskryKoniec`).
   Światło trafienia i pęknięcia — `Core3D.fx.lights.flash` (barwa z HP).
 - PULA: `SLOTY_3D` 12 slotów; slot dostaje tarcza OBUDZONA (trafienie w ostatnich 4,5 s, rozruch, gaszenie, pęknięcie
   do końca animacji); pełna pula wypiera najdawniej obudzoną. Rysunki: płytki (instancje = aktywne sloty × 6144)
   i iskry — warstwa tarcz 7 (pass tarcz Core3D po passie gry, wspólna głębia — płytki za kadłubem zasłonięte), zgłoszenie
-  `setShieldLayerActive` co klatkę. Siatki w grupie okrętów (`okr3d.grupa`, początek fizyki), `position` = rama obrazu
+  `setShieldLayerActive` co klatkę — W SPOCZYNKU PASS TARCZ SIĘ POMIJA: przy `Core3D.jedenSwiat` warstwa tarcz idzie
+  ze zgłoszenia (`LAYERS_JEDEN_SWIAT_BEZ_TARCZ`, mała zmiana w `core3d.js`), liczniki `stat.klatkiZPassem` / `klatkiBezPassu`. Siatki w grupie okrętów (`okr3d.grupa`, początek fizyki), `position` = rama obrazu
   gracza — duże liczby tylko na CPU. Rozgrzewka: wpis „tarcze 3D” (warstwa 7, kamera perspektywy, `WARIANT_INSTANCJI`);
   geometria wszystkich modeli z tarczą wgrana przed rozgrzewką. Czas obrazu = czas gry strony (pauza stoi).
 - STRONA (`src/gra/tarcze/`): moduł `modulTarcz` (po walce w `MODULY_GRY`) — przełącznik w grze „Tarcze”
   (`tarcze`: włączone / wyłączone, `naZywo`, domyślnie włączone → rozkaz `tarcze`), obraz (`obraz.js`: zdarzenia pola
   z każdego NOWEGO pakietu walki — także z wyniku rozkazu, po którym hak kroku nie idzie). Hak `window.__gra.tarcze`:
   `stan()` (tarcze okrętów lustra i pula), `ustaw(wl)` (jak panel), `widoczne(wl)` (obraz wł. / wył. — pomiar GPU),
-  `strojenie` (`TARCZE_3D_STROJENIE`, na żywo).
-- KOKPIT (`kokpitDane.js`): pasek KADŁUBA = płyty (przypięte / wszystkie), pasek TARCZY = HP tarczy (bez tarczy — pusty);
+  `strojenie` (`TARCZE_3D_STROJENIE`, na żywo), `stres(n)` (sztuczne trafienia TYLKO w obrazie w `n` okrętów — pomiar GPU
+  przy pełnej puli).
+- KOKPIT (`kokpitDane.js`): pasek KADŁUBA = płyty (przypięte / wszystkie), pasek TARCZY = HP tarczy, gdy pole istnieje
+  (`T.wl` z migawki — przełącznik i nie-wrak — i stan inny niż WYŁ / GASZENIE; rdzeń ładuje HP także bez pola), inaczej 0;
   karta celu tak samo; szkielet (belki) w podpisie celu „SZKIELET %”. Encja interfejsu: `tarcza`, `tarczaMax`,
   `tarczaStan`, `tarczaBlokuje`.
 - AI: wróg strzela i obrywa przez ten sam rdzeń. Stan tarczy NPC jest w workerze (`ok.tarcza`: `val`, `max`, `stan`,
-  `blokuje()`); odwrót AI zostaje wyłączony (`AI_OKRETOW.odwrot`).
+  `blokuje()`). ODWRÓT NA ODBUDOWĘ TARCZY (decyzja użytkownika 2026-12-14): mózg podaje `ok.tarcza` warstwie decyzji
+  (`npc.shield`) tylko przy włączonych tarczach — okręt ze słabą tarczą odchodzi poza zasięg dział celu i wraca po
+  odbudowie (histereza osobowości); bez tarcz odwrotu nie ma (reguła `ai-gry`, § „Odwrót na odbudowę tarczy”).
 - NIE MA (etapy dalej): załamanie tła przy polu (warstwa DIST wyłączona w kamerze perspektywy — reguła `gra-3d`),
   poświata pola na pancerzu, tarcza POKAZANA (tryb TARCZE gracza), zmarszczki pokazanego pola.
 - JAK SPRAWDZIĆ: `node --test tests/tarczeRdzen.test.mjs tests/tarczeObraz.test.mjs`; strona —
   `node scripts/webgpu/gra-zrzuty.mjs --sceny tarcze --out .tmp/tarcze` (zrzuty 30–37, `raport.sceny.tarcze`: HP,
   płyty, odbudowa, wróg, taran, koszt). Inne sceny narzędzia idą z `tarcze=wyl` w adresie (liczą trafienia w płyty),
-  `--tarcze wl` — z polami. Pomiary i przebieg: `docs/nowa-gra/TARCZE-3d-2026-12-14.md`.
+  `--tarcze wl` — z polami; sceny `start` i `pomiar` włączają tarcze same (ustawienie użytkownika). Pomiary i przebieg: `docs/nowa-gra/TARCZE-3d-2026-12-14.md`.
