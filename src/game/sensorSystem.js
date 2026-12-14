@@ -181,7 +181,7 @@ export const SensorSystem = {
       src.x = deployedProbes[i].x; src.y = deployedProbes[i].y; src.range = deployedProbes[i].range; src.type = 'probe';
     }
 
-    if (window.SpotterDroneSystem) {
+    if (typeof window !== 'undefined' && window.SpotterDroneSystem) {
       window.SpotterDroneSystem.populateSensorSources(getNextSensorSource);
     }
 

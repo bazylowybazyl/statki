@@ -17,15 +17,16 @@ import { Core3D } from '../3d/core3d.js';
 import { SwiatOkretow3D } from '../3d/okretySzkielet/obrazOkretow.js';
 import { DT, prng } from '../okrety-szkielet/stale.js';
 import { BRONIE } from '../okrety-szkielet/plyty/bron.js';
-import { zbudujUklad, ziarnoZAdresu, miejsceStartu } from './mapaUkladu.js';
+import { zbudujUklad, ziarnoZAdresu, miejsceStartu, skalaOrbitZAdresu } from './mapaUkladu.js';
 import { utworzUklad, fizykaNaGre, yawZMacierzy, scenaNaFizyke } from './uklad.js';
-import { utworzKamere, ustawOkno, krokKamery, przelaczTryb, kolko, obroc, przesun, promienEkranu, rzutNaEkran } from './kamera.js';
+import { utworzKamere, KAMERA_GRY, ustawOkno, krokKamery, przelaczTryb, kolko, obroc, przesun, promienEkranu, rzutNaEkran } from './kamera.js';
 import { utworzWejscieGry, akcjaZbocza, utworzStukniecia, wejscieLotuZAkcji, KODY_BEZ_DOMYSLNEJ } from './akcje.js';
 import { utworzStanRenderu, podepnijGlobale, ustawKamereGlobalna, startSwiata, klatkaSwiata } from './swiat.js';
 import { wczytajModele, utworzFizyke, opisOkretu } from './okrety.js';
 import { utworzHud, odczytHud } from './hud.js';
 import { kuleSwiata, wlotWCialo } from './cialaNiebieskie.js';
 import { modulyStart, modulyHak, modulyAkcja, modulyWskaznik, modulyLinieHud, modulyHakiNarzedzi } from './moduly.js';
+import { SimClock } from '../game/simClock.js';
 
 /** Odstęp startu od zewnętrznej krawędzi ringu Ziemi [j.] (po stronie Słońca; rząd kukieł dalej od ringu). */
 const ODSTEP_OD_RINGU = 2400;
@@ -90,12 +91,13 @@ async function main() {
   const kanwa = $('gl');
   let W = innerWidth, H = innerHeight;
   // świat: układ Sol (te same stałe co dotąd), miejsce startu przy ringu Ziemi, początek fizyki
-  const uklad = zbudujUklad(ziarnoZAdresu(location.search));
+  // podgląd skali układu (`?orbity=N`, `mapaUkladu.js`): orbity × N, far kamery × N; bez parametru — jak dotąd
+  const uklad = zbudujUklad(ziarnoZAdresu(location.search), { orbity: skalaOrbitZAdresu(location.search) });
   const start = miejsceStartu(uklad, ODSTEP_OD_RINGU);
   // rząd kukieł (+Y fizyki) ma stać dalej od Ziemi: początek fizyki w punkcie startu, oś Y = północ sceny
   const u = utworzUklad(start.x, -start.y);
   const stan = utworzStanRenderu(uklad);
-  const kam = utworzKamere(W, H);
+  const kam = utworzKamere(W, H, { farMax: KAMERA_GRY.farMax * uklad.skalaOrbit });
   stan.camera = krokKamery(kam, { dt: 0, u, poza: [0, 0, 0], v: [0, 0] });
   podepnijGlobale(stan);
   // kontekst modułów gry (`moduly.js`) — pola dochodzą w trakcie startu
@@ -131,7 +133,8 @@ async function main() {
   const okr3d = new SwiatOkretow3D({ liczWidocznosc });
   okr3d.ustawPoczatek(u.X, u.Y, 0);
   const F = utworzFizyke(dane, {
-    poKroku: (stery) => { okr3d.poKroku(stery); modulyHak('poKrokuFizyki', ctx, stery); },
+    // zegar symulacji (`SimClock.sim` — nośniki efektów broni, moduły czytające czas gry): RAZ na krok fizyki, tylko tutaj
+    poKroku: (stery) => { SimClock.advance(DT); okr3d.poKroku(stery); modulyHak('poKrokuFizyki', ctx, stery); },
     poResecie: () => { okr3d.podepnijWszystkie(); },
     poTaranie: () => { const ob = okr3d.obrazGracza(); if (ob) { ob.zapisz(); ob.zapisz(); } },
     poStrzale: (w, bronId) => okr3d.iskryStrzalu(w, bronId),
@@ -257,6 +260,7 @@ async function main() {
     { let dx = uklad.SUN.x - cam.x, dy = -(uklad.SUN.y - cam.y); const l = Math.sqrt(dx * dx + dy * dy) || 1; okr3d.kierunekSlonca.set(dx / l * 2600, dy / l * 2600, 3000).normalize(); }
     Core3D.syncCamera(cam);
     klatkaSwiata(sw, cam, dtGry, dtK, teraz);
+    modulyHak('przedRenderem', ctx, T);
     Core3D.render();
     modulyHak('poRenderze', ctx, T);
     if (teraz - dodatkiT >= 200) { dodatkiT = teraz; dodatkiHud = modulyLinieHud(ctx); }

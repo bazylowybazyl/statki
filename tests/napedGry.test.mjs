@@ -3,6 +3,7 @@
 // kop, rampa), wyjście z pędem (ślizg modelem lotu), tabela napędów, TRAVEL TO na prawdziwym modelu lotu `lot.js`.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
 import { zbudujUklad, miejsceStartu } from '../src/gra/mapaUkladu.js';
 import { utworzUklad } from '../src/gra/uklad.js';
 import { kuleFizyki, pasFizyki, punktPasa, polePasa, celePodrozy } from '../src/gra/naped/kule.js';
@@ -15,8 +16,8 @@ import { AKCJE_GRY } from '../src/gra/akcje.js';
 import { utworzSym, modelLotu, DT } from './helpers/napedSym.mjs';
 
 /** Układ ze ziarnem i początek fizyki przy starcie (jak `start.js`). */
-function swiat(ziarno) {
-  const uk = zbudujUklad(ziarno);
+function swiat(ziarno, orbity = 1) {
+  const uk = zbudujUklad(ziarno, { orbity });
   const s = miejsceStartu(uk, 2400);
   const u = utworzUklad(s.x, -s.y);
   return { uk, u, kule: kuleFizyki(uk, u), pas: pasFizyki(uk, u) };
@@ -155,8 +156,8 @@ test('automat: TRAVEL TO Ziemia → Mars — trasa omija Ziemię, skok, wyjście
   assert.ok(o.blad < NAPED.przylot * 1.5, `błąd dolotu ${o.blad}`);
   assert.ok(o.skoki >= 1, 'co najmniej jeden skok');
   // okręt nigdy w kuli ani w płycie ringu (zapas do promienia omijania — trajektoria z modelu lotu, nie tylko trasa)
-  for (const k of kule) assert.ok(true, k.id);
   assert.ok(S.log.minOdKul > 0, `najbliżej powierzchni: ${S.log.minOdKul} (${S.log.kulaMin})`);
+  assert.ok(S.log.minOdBryly > 0, `najbliżej atmosfery / płyty ringu: ${S.log.minOdBryly} (${S.log.brylaMin})`);
   // wyjście z pędem: po rampie prędkość = k × limit bojowy, potem ślizg do limitu i hamowanie
   assert.ok(poRampie, 'rampa wyjścia się skończyła');
   assert.ok(Math.abs(poRampie.v - S.n.vWyjscia) < 30, `prędkość po rampie ${poRampie.v} ≈ ${S.n.vWyjscia}`);
@@ -279,3 +280,190 @@ test('automat: migawka — kształt pól czytanych przez stronę (obraz skoku, H
   assert.equal(m.tryb, 'bojowy');
   assert.doesNotThrow(() => structuredClone(m));
 });
+
+// ---- przegląd 12-14: wyjście bez przestrzelenia, trasa po zatrzymaniu, CapsLock w podróży, ślady styku ducha ----------
+
+test('automat: najszybszy napęd (warp Mk III, przelot do ~580 tys. j/s) wychodzi bez przestrzelenia punktu — sprawdzenie przed ruchem', () => {
+  for (const L of [1e7, 3.6e6, 450000]) {
+    const S = utworzSym([], { x: 0, y: 0, yaw: Math.PI / 2 }, null, { warpDrive: 'warp_mk3' });
+    S.n.ustawCel({ x: 0, y: L, z: 0, nazwa: 'punkt' }); S.n.lec();
+    let t = 0, yWyjscia = null, vKroku = 0, yKonca = null;
+    while (t < 200 && (S.n.podroz || t < 0.1)) {
+      const przed = S.n.warp.state;
+      S.krok(); t += DT;
+      if (S.n.warp.state === 'active') vKroku = Math.max(vKroku, S.n.warp.v);
+      if (przed === 'active' && S.n.warp.state !== 'active') yWyjscia = S.st.y;
+      if (S.n.warp.exitRamp && !S.n.warp.exitRamp.active && yKonca === null) yKonca = S.st.y;
+    }
+    const o = S.n.ostatniaPodroz;
+    assert.ok(o && o.blad < NAPED.przylot * 1.5, `L ${L}: błąd dolotu ${o && o.blad}`);
+    assert.ok(yWyjscia !== null && yWyjscia < L, `L ${L}: wyjście przed punktem (${yWyjscia})`);
+    // koniec rampy nie dalej niż punkt minus droga ślizgu i hamulca (z tolerancją jednego kroku przy prędkości wyjścia)
+    assert.ok(yKonca <= L - S.n.poWarpie.droga + S.n.vWyjscia * DT + 1, `L ${L}: koniec rampy ${yKonca.toFixed(0)} wobec ${(L - S.n.poWarpie.droga).toFixed(0)}`);
+    // okręt nigdy za punktem (przestrzelenie o krok przy 400 tys. j/s to ~6,7 tys. j.)
+    assert.ok(S.st.y < L + NAPED.przylot, `L ${L}: koniec ${S.st.y.toFixed(0)}`);
+    if (L === 1e7) assert.ok(vKroku > 400000, `przelot ${vKroku.toFixed(0)} j/s (krok ${(vKroku * DT).toFixed(0)} j.)`);
+  }
+});
+
+test('automat: po zatrzymaniu trasa liczy się od nowa z bieżącego miejsca — każdy odcinek wolny od kul', () => {
+  const { kule } = swiat(20261213);
+  const S = utworzSym(kule, { x: 0, y: 0, yaw: Math.PI / 2 });
+  S.n.ustawCel({ id: 'mars' }); S.n.lec();
+  let t = 0, przeplan = 0, trasa = null;
+  while (t < 240 && (S.n.podroz || t < 0.1)) {
+    S.krok(); t += DT;
+    const p = S.n.podroz;
+    if (p && p.trasa !== trasa) {
+      if (trasa !== null) {
+        przeplan++;
+        assert.ok(trasaWolna({ x: S.st.x, y: S.st.y, z: 0 }, p.trasa.slice(p.i), kule), `przeplanowana trasa wolna (t ${t.toFixed(1)})`);
+      }
+      trasa = p.trasa;
+    }
+  }
+  assert.ok(S.n.ostatniaPodroz && S.n.ostatniaPodroz.cel === 'Mars', 'przylot');
+  assert.ok(przeplan >= 1, `przeplanowania po zatrzymaniu: ${przeplan}`);
+  assert.ok(S.n.licz.hiper + S.n.licz.skoki < 8, `bez pętli rozruchów: skoki ${S.n.licz.skoki}, hipercruise ${S.n.licz.hiper}`);
+});
+
+test('automat: CapsLock w skoku TRAVEL TO kończy całą podróż (cel zostaje), automat nie skacze dalej', () => {
+  const S = utworzSym([], { x: 0, y: 0, yaw: Math.PI / 2 });
+  S.n.ustawCel({ x: 0, y: 2e6, z: 0, nazwa: 'punkt' }); S.n.lec();
+  let t = 0;
+  while (t < 30 && S.n.warp.state !== 'active') { S.krok(); t += DT; }
+  assert.equal(S.n.warp.state, 'active', 'skok trwa');
+  for (let i = 0; i < 30; i++) S.krok();
+  S.n.przelaczWarp();
+  assert.equal(S.n.podroz, null, 'podróż skończona');
+  assert.ok(S.n.cel && S.n.cel.nazwa === 'punkt', 'cel zostaje wybrany');
+  for (let i = 0; i < 60 * 40; i++) S.krok();
+  assert.equal(S.n.licz.skoki, 1, 'bez kolejnego skoku');
+  assert.equal(S.n.warp.state, 'idle');
+  assert.ok(Math.hypot(S.st.vx, S.st.vy) < 600, 'stoi albo leci limitem bojowym');
+});
+
+test('scena: gracz-duch w skoku — pary z graczem bez styku i z wyzerowanymi śladami (iskry nie sypią się przez skok)',
+  { skip: !existsSync('./assets/statki-szkielet/atlas') && 'brak danych w assets/statki-szkielet' }, async () => {
+    const { ScenaSzkieletu, daneModelu } = await import('../src/okrety-szkielet/scena.js');
+    const { parsujGlb } = await import('../src/okrety-szkielet/obraz/glb.js');
+    const { MODELE_SZKIELETU, plikiModelu } = await import('../src/okrety-szkielet/modele.js');
+    const { utworzNapedSceny } = await import('../src/okrety-szkielet/naped/wpiecie.js');
+    const dane = (k) => {
+      const p = plikiModelu(k), f = (u) => '.' + u;
+      const ab = (u) => { const b = readFileSync(u); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); };
+      return daneModelu(JSON.parse(readFileSync(f(p.szkielet), 'utf8')), JSON.parse(readFileSync(f(p.plyty), 'utf8')), parsujGlb(ab(f(p.glb))), { uklad: MODELE_SZKIELETU[k].uklad, klucz: k });
+    };
+    const sc = new ScenaSzkieletu({ atlas: dane('atlas'), bellator: dane('bellator') }, { gracz: 'atlas', kukly: ['bellator'] });
+    sc.naped = utworzNapedSceny(sc);
+    // pary styku powstają z siatki i znikają, gdy okręty się rozjadą (krok 3) — co krok pary BIEŻĄCE z graczem
+    const zGraczem = () => sc.pary.filter((p) => p.A === sc.gracz || p.B === sc.gracz);
+    assert.ok(zGraczem().length >= 1, 'pary z graczem');
+    sc.naped.rozkaz('warp');
+    let k = 0, sprawdzone = 0;
+    while (k < 120) {
+      const pary = zGraczem();
+      for (const p of pary) p.styk.nSladow = 7;
+      sc.krok(); k++;
+      if (sc.naped.wyj.duch) for (const p of pary) if (sc.pary.includes(p)) { assert.equal(p.styk.nSladow, 0, 'ślady pary ducha wyzerowane'); sprawdzone++; }
+    }
+    assert.ok(sprawdzone >= 1, `kroki ducha z parą: ${sprawdzone}`);
+  });
+
+
+test('iskry: przeskok początku pierścienia wysyła sloty [0, uzyte), nie cały bufor', async () => {
+  const { PulaIskier } = await import('../src/3d/okretySzkielet/iskry.js');
+  const p = new PulaIskier(1000), z = [0, 0, 0, 0];
+  p.zakresy(z);
+  for (let i = 0; i < 7; i++) p.dodaj(i, 0, 0, 0, 0, 0, 0, 1, 0.5, 1, 1);
+  p.zakresy(z);
+  p.doUzytych = true;
+  assert.equal(p.zakresy(z), 1);
+  assert.deepEqual(z, [0, 7, 0, 0]);
+  assert.equal(p.zakresy(z), 0, 'raz');
+});
+
+test('kamera: zastosujKadr — oddalenie i przesunięcie przeliczają oko, cel, odległość, skalę, near / far i x / y razem', async () => {
+  const { utworzKamere, krokKamery, zastosujKadr, rzutNaEkran } = await import('../src/gra/kamera.js');
+  const k = utworzKamere(1600, 900);
+  const u = utworzUklad(1e6, -2e6);
+  const c = krokKamery(k, { dt: 0, u, poza: [100, 200, 0], v: [0, 0] });
+  const d0 = c.odleglosc, px0 = c.pxNaJednostke, cel0 = c.cel.slice();
+  zastosujKadr(c, { oddalenie: 2 });
+  assert.ok(Math.abs(c.odleglosc - 2 * d0) < 1e-6, 'odległość × 2');
+  assert.ok(Math.abs(c.pxNaJednostke - px0 / 2) < 1e-9 && c.zoom === c.pxNaJednostke, 'skala przy celu / 2');
+  assert.deepEqual(c.cel, cel0, 'cel stoi');
+  const oko = Math.hypot(c.position.x - c.cel[0], c.position.y - c.cel[1], c.position.z - c.cel[2]);
+  assert.ok(Math.abs(oko - c.odleglosc) < 1e-6, 'oko w odległości od celu');
+  assert.ok(Math.abs(c.near - 0.1 * c.odleglosc) < 1e-6 && c.far > c.odleglosc, `near ${c.near}, far ${c.far}`);
+  // skala przy celu zgodna z rzutem: 100 j. w bok przy celu = 100 · pxNaJednostke px
+  const a = rzutNaEkran(c, c.cel[0], c.cel[1], c.cel[2]), b = rzutNaEkran(c, c.cel[0] + c.prawo[0] * 100, c.cel[1] + c.prawo[1] * 100, c.cel[2] + c.prawo[2] * 100);
+  assert.ok(Math.abs(Math.hypot(b.x - a.x, b.y - a.y) - 100 * c.pxNaJednostke) < 1e-3, 'skala = rzut');
+  zastosujKadr(c, { przesuniecie: [-500, 300, 0] });
+  assert.ok(Math.abs(c.cel[0] - (cel0[0] - 500)) < 1e-9 && Math.abs(c.cel[1] - (cel0[1] + 300)) < 1e-9, 'cel przesunięty');
+  assert.ok(Math.abs(c.x - c.cel[0]) < 1e-9 && Math.abs(c.y + c.cel[1]) < 1e-9, 'x / y = cel w układzie gry');
+});
+
+// ---- podgląd skali układu (`?orbity=N`, 2026-12-14) ------------------------------------------------------------------
+
+test('skala orbit: mapa × N — odległości od Słońca i pas × N, rozmiary ciał bez zmian; bez parametru bit w bit', async () => {
+  const { skalaOrbitZAdresu } = await import('../src/gra/mapaUkladu.js');
+  assert.equal(skalaOrbitZAdresu(''), 1);
+  assert.equal(skalaOrbitZAdresu('?orbity=5'), 5);
+  assert.equal(skalaOrbitZAdresu('?ziarno=7&orbity=10'), 10);
+  assert.equal(skalaOrbitZAdresu('?orbity=0'), 1);
+  assert.equal(skalaOrbitZAdresu('?orbity=abc'), 1);
+  const z = 20261213;
+  assert.deepEqual(zbudujUklad(z, { orbity: 1 }), zbudujUklad(z), 'N = 1 — ten sam układ');
+  const a = zbudujUklad(z);
+  assert.equal(a.skalaOrbit, 1);
+  for (const N of [5, 10]) {
+    const b = zbudujUklad(z, { orbity: N });
+    assert.equal(b.skalaOrbit, N);
+    assert.ok(Math.abs(b.auInWorldUnits / a.auInWorldUnits - N) < 1e-9, 'AU × N');
+    assert.equal(b.SUN.r, a.SUN.r, 'Słońce bez zmian');
+    for (const p of a.planets) {
+      const q = b.planets.find((x) => x.id === p.id);
+      assert.equal(q.r, p.r, `${p.id}: promień bez zmian`);
+      assert.equal(q.angle, p.angle, `${p.id}: kąt bez zmian`);
+      const da = Math.hypot(p.x - a.SUN.x, p.y - a.SUN.y), db = Math.hypot(q.x - b.SUN.x, q.y - b.SUN.y);
+      assert.ok(Math.abs(db / da - N) < 1e-6, `${p.id}: odległość od Słońca × ${N} (${(db / da).toFixed(4)})`);
+    }
+    const pa = pasFizyki(a, utworzUklad(0, 0)), pb = pasFizyki(b, utworzUklad(0, 0));
+    assert.ok(Math.abs(pb.r0 / pa.r0 - N) < 1e-9 && Math.abs(pb.r1 / pa.r1 - N) < 1e-9, 'pas × N');
+    // start przy ringu Ziemi — ten sam odstęp od Ziemi
+    const sa = miejsceStartu(a, 2400), sb = miejsceStartu(b, 2400);
+    assert.ok(Math.abs(Math.hypot(sa.x - sa.ziemia.x, sa.y - sa.ziemia.y) - Math.hypot(sb.x - sb.ziemia.x, sb.y - sb.ziemia.y)) < 1e-6, 'start przy ringu');
+  }
+});
+
+test('skala orbit: TRAVEL TO Ziemia → Mars w × 5 i × 10 trwa jak w × 1, bez przestrzelenia i bez wlotu w kulę', () => {
+  const czasy = {};
+  for (const N of [1, 5, 10]) {
+    const { kule } = swiat(20261213, N);
+    const S = utworzSym(kule, { x: 0, y: 0, yaw: Math.PI / 2 });
+    S.n.ustawSkale(N);
+    const { t } = podroz(S, { id: 'mars' }, 300);
+    const o = S.n.ostatniaPodroz;
+    assert.ok(o && o.cel === 'Mars', `× ${N}: przylot`);
+    assert.ok(o.blad < NAPED.przylot * 1.5, `× ${N}: błąd dolotu ${o.blad}`);
+    assert.ok(S.log.minOdBryly > 0, `× ${N}: najbliżej bryły ${S.log.minOdBryly} (${S.log.brylaMin})`);
+    czasy[N] = t;
+  }
+  for (const N of [5, 10]) assert.ok(Math.abs(czasy[N] / czasy[1] - 1) < 0.12, `czas × ${N}: ${czasy[N].toFixed(1)} s wobec ${czasy[1].toFixed(1)} s`);
+});
+
+test('skala orbit: skok × N — plan skoku tyle samo czasu, prędkości × N, hipercruise × N', () => {
+  const A = utworzSym([], { x: 0, y: 0, yaw: Math.PI / 2 }), B = utworzSym([], { x: 0, y: 0, yaw: Math.PI / 2 });
+  B.n.ustawSkale(10);
+  assert.equal(B.n.hc.vmax, A.n.hc.vmax * 10);
+  assert.equal(B.n.skokKursem, A.n.skokKursem * 10);
+  const czas = (S, L) => { S.n.ustawCel({ x: 0, y: L, z: 0, nazwa: 'p' }); S.n.lec(); let t = 0, vm = 0;
+    while (t < 200 && (S.n.podroz || t < 0.1)) { S.krok(); t += DT; vm = Math.max(vm, S.n.warp.v || 0); }
+    return { t, vm, blad: S.n.ostatniaPodroz?.blad }; };
+  const a = czas(A, 1.2e6), b = czas(B, 1.2e7);
+  assert.ok(Math.abs(b.t / a.t - 1) < 0.05, `czas ${b.t.toFixed(2)} s wobec ${a.t.toFixed(2)} s`);
+  assert.ok(b.vm > 8 * a.vm, `prędkość ${b.vm.toFixed(0)} wobec ${a.vm.toFixed(0)}`);
+  assert.ok(b.blad < NAPED.przylot * 1.5, `błąd dolotu × 10: ${b.blad}`);
+});
+

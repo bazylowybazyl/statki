@@ -311,7 +311,44 @@ pokładzie, a decyzja użytkownika D3 z 12-06 mówi „pod kadłubem” — do p
   w `scena.js`, `migawka.js`, `fizyka.worker.js`, `obrazOkretow.js`, regule) — sesja kroku 3 dociąga `main` sama;
   rozstrzygnięcie: w skoku i ładowaniu skoku wieże gracza nie strzelają. Sesja lejka warpa dostała listę zmian w trzech
   wspólnych plikach.
-- DO ZLECENIA po scaleniu kroku 2 (z raportów i zrzutów): pas asteroid w perspektywie wygląda jak dywan (skały tuż pod
+- 2026-12-14: KROK 3 W `main` (`633b7ec1`; gałąź w stanie `2814e4c1`, po dociągnięciu `main` z krokiem 2): strzał z wież
+  Atlasa (1 / 2 / 3 — działa Tempest, bateria główna Yamato L, rakiety; LPM ogień), świat okrętów w biegu (F6 dodaj kukłę,
+  F10 usuń, F7 dawna broń testowa), graf płyt i belek raz na rodzaj, cienie płyt poprawne w passie cienia, broń gracza
+  zablokowana w skoku i ładowaniu skoku, wieże liczone względem początku przy graczu (scena przy Marsie: 431 tys. j. od
+  początku fizyki, bez drgań). Scalone drzewo różni się od gałęzi sesji tylko wierszem indeksu i planem; sesja: 21 scen
+  narzędzia z kodem 0, 0 pipeline'ów synchronicznych, pełny zestaw — same znane czerwone; u mnie testy obszaru 119 / 121
+  (2 pominięte), `/gra.html` na 5173: gotowa, 0 błędów, haki `naped` i `walka`. Krok 4 dostał sygnał do końcowego scalenia
+  (adaptery napędu i walki, układ panelu celów i karty celu, klawisze F4 / F6–F10 bez F5).
+- 2026-12-14: KROK 4 W `main` (`adf3b501`; gałąź w stanie `cd9669cb`, po dociągnięciu `main` z krokami 2 i 3): kokpit
+  (kopuła z radarem) z danymi okrętu, napędu (łuk prędkości z maksimum trybu, HIPERCRUISE / WARP, cel podróży na radarze)
+  i grup broni (sloty 1 / 2 / 3 z `walka.grupy()`), skan X, namiar T / Tab (encje po okręcie — namiar spada po usunięciu
+  celu i po resecie), znaczniki i celownik w rzucie kamery perspektywy, karta celu pod panelem celów podróży, H chowa cały
+  interfejs. Klawisze deweloperskie: F4 taran pokazowy, F6 kukła, F7 broń testowa, F8 kukły / wraki, F9 okręty od nowa,
+  F10 usuń kukłę (F5 zostaje przeładowaniem strony). Czujka (PPM) odpięta do rundy „czujka w perspektywie” (plan w regule
+  `interfejs-gry`). Pomiar sesji przy 5120 × 1440: kokpit w granicach szumu (nakładka 0,097 ms na klatkę). Scalone drzewo
+  = gałąź sesji + wiersz indeksu; testy obszaru 86 / 87 (1 pominięty), `/gra.html` na 5173: gotowa, 0 błędów, haki `naped`,
+  `walka`, `interfejs`. STAN: kroki 0–4 planu są w `main`; krok 5 (przeciwnik lata i strzela) czeka na słowo użytkownika.
+  Z raportu sesji nieba — propozycja wrażenia prędkości w 3D: pył kosmiczny jako prawdziwe drobiny wokół okrętu (moduł
+  `src/3d/dust/` ma już wariant dla kamery perspektywy; nowa gra go nie ładuje).
+- 2026-12-14: W `main` (`2c099a9d`) RUNDA POPRAWEK KROKU 2 I PODGLĄD SKALI UKŁADU. Poprawki z przeglądu: wyjście ze
+  skoku liczone przed ruchem kroku (najszybszy napęd nie przestrzeliwuje), trasa liczona od nowa po zatrzymaniu, CapsLock
+  w skoku kończy całą podróż TRAVEL TO, pary styku „ducha” bez starych śladów, wysyłki iskier i płyt w skoku tylko
+  zakresem, `zastosujKadr` w `kamera.js` (spójny `t.cam`), w grze z „Nurtu” zostają kilwater i opływ hipercruise'u
+  (flaga `tylkoKilwater`), błąd dolotu ~150 j. zamiast ~1,2 tys. PODGLĄD: `gra.html?orbity=5` / `?orbity=10` — jednostka
+  AU mapy × N w `mapaUkladu.js` (orbity planet i pola pasa), warp i ręczny hipercruise × N, far kamery × N; bez parametru
+  układ bit w bit (test). Liczby sesji: tarcza Ziemi spod Wenus 6,97° → 1,35° → 0,67°, Marsa 3,30° → 0,65° → 0,32°;
+  Ziemia → Mars 60,1 / 57,3 / 57,2 s; przy Jowiszu w ×10 (31 mln j. od początku fizyki) obraz nie drga. NIESKALOWANE (do
+  przeliczenia, gdy użytkownik wybierze skalę): liczba gęstych pól pasa rośnie N² (51 → 1329 → 5379) i start pasa się
+  wydłuża, strefy omijania i studnie z rozmiaru ciał, czas skoku `WARP_TRIP`, progi „Nurtu” (`CAMERA_JUMP`,
+  `WARP_CUT_SPEED`), prędkość strug kilwatera, ekonomia ruchu v2, rozmiar Słońca na niebie. Scalone drzewo = gałąź sesji;
+  u mnie testy obszaru 155 / 157 (2 pominięte), `/gra.html?orbity=10` na 5173: gotowa, 0 błędów. Decyzja o skali — czeka
+  na ocenę użytkownika w locie.
+- 2026-12-14: PODZIAŁ PRACY NAD WARPEM (słowa użytkownika: „w innej sesji od warpa jeszcze pracują nad warpem w 3D”):
+  WYGLĄD warpa w 3D powstaje w sesji „Nowy efekt warp izometryczny” / „Warp: lejek ze śladem — demo na silniku”; tutaj
+  (krok 2) tylko mechanika napędu, a dzisiejszy kilwater w perspektywie to obraz tymczasowy — nie dopieszczać. Uwagi
+  o wyglądzie (słaba prędkość w hipercruise, tafla kilwatera na z = 0) przekazane tamtej sesji jako materiał, razem
+  z informacją o podglądzie orbit (prędkości warpa × 5 / × 10).
+- DO ZLECENIA po scaleniu kroku 2 (z raportów i zrzutów; sprawy wyglądu warpa — patrz wpis wyżej, nie stąd): pas asteroid w perspektywie wygląda jak dywan (skały tuż pod
   płaszczyzną — pozostałość po 2D) → rozrzut w grubą warstwę wokół z = 0; hipercruise w 3D słabo pokazuje prędkość
   (po zatrzymaniu nieba zostają żar dysz i oddalenie kamery); tafla kilwatera leży na z = 0 także pod okrętem lecącym
   wyżej; mgła atmosfery z powietrza za okrętem (opcja c z raportu atmosfery: mgła w materiałach okrętów).

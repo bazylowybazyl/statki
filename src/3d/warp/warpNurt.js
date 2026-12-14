@@ -226,7 +226,8 @@ export const WarpNurt = {
    * statek + offset riga), ship, warp (GameState.warp), hyper (GameState.hyper — hipercruise gracza w kształcie
    * warpa: rozruch = ładowanie, lot = skok; E5 2026-10-22), trafficTime (zegar rejestru ruchu warpa gry — osie
    * przylotów i odlotów NPC), zoneWarpMul, lensPhase (oś β soczewki świata z gry — src/render/warpLensPhase.js),
-   * anchorSX / anchorSY (kotwica kadru skoku, px CSS — DECYZJE M3), lensAllowed }.
+   * anchorSX / anchorSY (kotwica kadru skoku, px CSS — DECYZJE M3), lensAllowed, tylkoKilwater (nowa gra 3D: ze skoku
+   * gracza tylko kilwater i opływ hipercruise'u — bez soczewki świata, smug gwiazd, smug `?warpSW=1` i boków kadru) }.
    */
   update(o) {
     if (!this.initialized || !this.enabled) { resetWarpWorldLens(); return; }
@@ -294,7 +295,7 @@ export const WarpNurt = {
       g.cruise = Number(hyper.speed) || 0;
       g.hyper = true;
       g.lens = null;
-      g.topDown = o.lensAllowed !== false;
+      g.topDown = o.lensAllowed !== false && !o.tylkoKilwater;
       player.advance(t, dt, g, map, med);
       // OPŁYW hipercruise'u (hyperFlow.js, 2026-10-29): otoczka wzdłuż burt i strugi dysz na warstwie DIST — siła z fazy
       // efektu i prędkości prowadzonej; tylko kamera z góry jednego gracza (jak soczewka świata).
@@ -323,7 +324,7 @@ export const WarpNurt = {
       g.hyper = false;
       // oś β soczewki świata z gry (warpLensPhase.js: rekord strony gry — off: index.html, worker: migawka)
       g.lens = o.lensPhase || null;
-      g.topDown = o.lensAllowed !== false;
+      g.topDown = o.lensAllowed !== false && !o.tylkoKilwater;
       player.advance(t, dt, g, map, med);
     } else {
       player.reset();
@@ -598,6 +599,8 @@ export const WarpNurt = {
   // zwolnienia i zatrzymanie rampy, dolot (ślizg), kadr soczewki z kamery gry (zoom odniesienia, kadr skoku, ułamek kadru
   // przylotu — px CSS → px bufora × Core3D.pxScale), kotwica kadru (o.anchorSX / SY — px CSS), ciało startu.
   _commitWorldLens(o, t, dt, camX, camY, zoom, view, hasPlayer) {
+    // Nowa gra 3D (`o.tylkoKilwater`, krok 2): bez soczewki świata w każdym trybie (także `?warp=stary`) — warp nie rusza świata.
+    if (o.tylkoKilwater) { resetWarpWorldLens(); return; }
     // Nowy warp (kilwater): bez soczewki świata — planety, ringi i stacje w prawdziwych miejscach i wielkościach (decyzja
     // użytkownika 2026-12-05: „nie manipulujmy światem gry”).
     if (this.player && this.player.kilwater) { resetWarpWorldLens(); return; }
@@ -792,7 +795,8 @@ export const WarpNurt = {
     // Nowy warp (kilwater): w skoku gracza bez smug gwiazd i bez limitu kamery gwiazd (jak demo — niebo płynie z prawdziwej
     // drogi statku); hipercruise i zwykły lot — dawna ścieżka.
     const pk = this.player;
-    if (pk && pk.kilwater && !pk.hyper && (pk.active || pk.mode === 'exit')) {
+    // nowa gra 3D (`o.tylkoKilwater`): niebo nieruchome — bez smug gwiazd i limitu kamery gwiazd także w hipercruise'ie
+    if (o.tylkoKilwater || (pk && pk.kilwater && !pk.hyper && (pk.active || pk.mode === 'exit'))) {
       if (W.stretch.value !== 0) resetWarpStars();
       WARP_STAR_CAMERA.speedCap = 0;
       return;
@@ -834,7 +838,7 @@ export const WarpNurt = {
     const c = this._edgeCtx;
     const g = this._playerGame;
     // nowy warp (kilwater): bez boków kadru w skoku gracza (hipercruise ma je i tak wygaszone — obwiednia 0)
-    c.on = hasPlayer && o.lensAllowed !== false && !(this.player && this.player.kilwater && !this.player.hyper);
+    c.on = hasPlayer && o.lensAllowed !== false && !o.tylkoKilwater && !(this.player && this.player.kilwater && !this.player.hyper);
     c.t = t;
     c.dt = dt;
     c.player = this.player;

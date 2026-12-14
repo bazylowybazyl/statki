@@ -122,7 +122,7 @@ export function createIffMarkers(tune = IFF_TUNE) {
       if (!(p.depth > 0) || !Number.isFinite(p.x) || !Number.isFinite(p.y)) return false;
       let hp = tune.smallHalf;
       if (!small) {
-        view.project(x + (Number(half) > 0 ? half : 0), y, q);
+        view.project(x + (Number(half) > 0 ? half : 0), y, q, z);    // ta sama wysokość co środek — bok nie rośnie z różnicą z
         const dx = q.x - p.x;
         const dy = q.y - p.y;
         const r = Number.isFinite(dx) && Number.isFinite(dy) ? Math.sqrt(dx * dx + dy * dy) : 0;

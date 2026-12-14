@@ -14,8 +14,11 @@
 //   wskaznik(typ, e, ctx) → bool — mysz na kanwie: typ 'down' | 'move' | 'up'; true = zdarzenie zużyte (powłoka nie
 //                                 wykona swojej domyślnej obsługi: strzału testowego, obrotu wolnej kamery)
 //   przedKrokiem(ctx, t)        — co klatkę przed krokami fizyki: `t.wej` (stery lotu gracza) można zmienić
-//   poKrokuFizyki(ctx, stery)   — po każdym kroku fizyki przyjętym z workera (lustro ma stan po kroku)
+//   poKrokuFizyki(ctx, stery)   — po każdym kroku fizyki przyjętym z workera (lustro ma stan po kroku; `SimClock.sim`
+//                                 już przesunięty o DT — przesuwa go WYŁĄCZNIE powłoka, moduł nie woła `advance`)
 //   poKamerze(ctx, t)           — po policzeniu kamery klatki (`t.cam`), przed `Core3D.syncCamera` i światem
+//   przedRenderem(ctx, t)       — po kamerze i świecie klatki (`SimClock.beginRender`, planety, ring, pas), tuż przed
+//                                 `Core3D.render()` (np. `WeaponFx.sync` — zapis początku pul efektów)
 //   poRenderze(ctx, t)          — po `Core3D.render()` (HUD w DOM, nakładki 2D)
 //   liniaHud(ctx) → string      — krótki dopisek do linii stanu HUD ('' = nic)
 //   hak(ctx) → obiekt           — funkcje dla narzędzi (`scripts/webgpu/gra-zrzuty.mjs`), pod `window.__gra.<nazwa>`
@@ -37,8 +40,13 @@
 //   ciał), aspect, cel [3] (punkt, na który patrzy — scena), przod / prawo / gora [3] (baza kamery w scenie, jednostkowe),
 //   odleglosc (oko ↔ cel), pxNaJednostke (px CSS na jednostkę świata W PUNKCIE `cel`), zoom, x / y (cel w układzie GRY:
 //   y = −Y), viewW / viewH (px CSS okna).
+// KADR MODUŁU (oddalenie, przesunięcie oka i celu — np. kadr skoku) tylko przez `zastosujKadr(t.cam, { oddalenie,
+// przesuniecie }, ctx.kule)` z `src/gra/kamera.js` w haku `poKamerze` — przelicza position, cel, odleglosc,
+// pxNaJednostke / zoom, near / far i x / y razem (ręczne przesuwanie `position` rozjeżdża pola kontraktu).
 // `ctx.kam` — stan kamery (tryb, zoom, az / kat, przesunięcie…) dla powłoki; moduł go nie przestawia, tylko czyta
-// (wyjątek: przelaczTryb / kolko z `src/gra/kamera.js`, gdy moduł przejmuje Alt albo kółko). Rzut — CZYSTE funkcje
+// (wyjątki: przelaczTryb / kolko z `src/gra/kamera.js`, gdy moduł przejmuje Alt albo kółko; moduł napędu w `poKamerze`
+// prowadzi rig skoku na `ctx.kam.rig` — `noteCameraRigWarp` / `stepCameraRigWarp` z `src/game/cameraRig.js`: kop
+// i oddalenie skoku żyją w tym samym rigu co wyprzedzenie lotu, które `krokKamery` czyta w następnej klatce). Rzut — CZYSTE funkcje
 // `src/gra/kamera.js` (te same macierze co Core3D, test `jedenSwiat`): `rzutNaEkran(t.cam, X, Y, Z)` → { x, y (px CSS),
 // glebia (wzdłuż osi widoku), przed } dla punktu SCENY; `promienEkranu(t.cam, px, py)` → { o (oko), d (kierunek) }.
 // Punkt z fizyki: scena = (ctx.u.X + x, ctx.u.Y + y, z). Wariantów ortograficznych nie ma.

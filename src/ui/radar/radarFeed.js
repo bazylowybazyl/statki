@@ -46,7 +46,7 @@ export function createRadarFeed(tune = RADAR_TUNE) {
   const metas = new WeakMap();
   let metaSeq = 0;
   const feed = {
-    own: { x: 0, y: 0, vx: 0, vy: 0, heading: 0, angle: 0, length: 0, width: 0, sprite: null, spriteRot: 0 },
+    own: { x: 0, y: 0, z: 0, vx: 0, vy: 0, heading: 0, angle: 0, length: 0, width: 0, sprite: null, spriteRot: 0 },
     targets: pool,
     count: 0,
     range: 20000,
@@ -136,6 +136,8 @@ export function createRadarFeed(tune = RADAR_TUNE) {
       const ox = finite(ship?.pos?.x);
       const oy = finite(ship?.pos?.y);
       own.x = ox; own.y = oy;
+      // nowa gra 3D (`wysokosc3D`): własna wysokość — znaczniki wysokości kontaktów względem okrętu
+      own.z = ship?.wysokosc3D === true ? finite(ship.z) : 0;
       own.vx = finite(ship?.vel?.x);
       own.vy = finite(ship?.vel?.y);
       own.heading = own.angle = finite(ship?.angle);
@@ -207,7 +209,8 @@ export function createRadarFeed(tune = RADAR_TUNE) {
           r.src = RADAR_SRC.XY;
           r.x = ex; r.y = ey; r.vx = finite(e.vx); r.vy = finite(e.vy); r.angle = finite(e.angle);
           // myśliwce 3D (E5): wysokość maszyny nad płaszczyzną gry (tarcza rysuje rzut z góry + znacznik wysokości)
-          if (e.fighter === true) r.z = finite(e.z);
+          // nowa gra 3D: okręty z prawdziwą wysokością (`wysokosc3D`) — tak samo
+          if (e.fighter === true || e.wysokosc3D === true) r.z = finite(e.z);
           r.kind = e.isWreck ? 'wreck' : meta.fighter ? 'fighter' : (type.includes('drone') ? 'drone' : 'ship');
           const friendly = !!e.friendly;
           const derelict = !friendly && !e.isWreck && outOfAction !== null && outOfAction(e);

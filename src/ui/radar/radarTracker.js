@@ -182,7 +182,7 @@ function readLive(rec, out) {
       out.vy = Number(key?.vy) || 0;
       out.angle = Number.isFinite(Number(key?.angle)) ? Number(key.angle) : rec.angle;
       // myśliwce 3D (E5): żywa wysokość maszyny (reszta — 0)
-      out.z = key?.fighter === true && Number.isFinite(key.z) ? key.z : 0;
+      out.z = (key?.fighter === true || key?.wysokosc3D === true) && Number.isFinite(key.z) ? key.z : 0;
       return out;
     }
     case RADAR_SRC.POS: {

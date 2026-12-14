@@ -13,7 +13,7 @@ import { szkieletZJson, masyWezlow, stopnieWezlow, oznaczStezeniaObiektow } from
 import { ModelSilnik, konfiguracjaGry } from './fizyka/silnik.js';
 import { mapaWysokosci, polePowierzchni, probkiPowierzchni, punktyStyku } from './fizyka/pole.js';
 import { StykSzkieletu, PRAWO_BELLATORA } from './fizyka/styk.js';
-import { StykOkretow, objetoscZMapy } from './fizyka/stykOkretow.js';
+import { objetoscZMapy } from './fizyka/stykOkretow.js';
 import { Taran, pudlaZModelu } from './fizyka/taran.js';
 import { mocowaniaZJson } from './plyty/mocowania.js';
 import { StanPlyt } from './plyty/plyty.js';
@@ -27,6 +27,9 @@ import { DrganiaKadluba } from './fizyka/drgania.js';
 import { rzadszyJson, przepnijPlyty } from './fizyka/rzadsza.js';
 import { utworzLot, krokLotu, wejscieLotu, PION } from './lot.js';
 import { createDriveTransmission } from '../game/flight/driveTransmission.js';
+// świat okrętów w biegu (dodaj / usuń, pary z siatki) i walka (wieże, pociski) — logika w osobnych plikach, tu wywołania
+import { resetSwiata, aktualizujPary, dodajOkret, usunOkret } from './swiat/swiatOkretow.js';
+import { Walka } from './walka/walka.js';
 // AGENT (krok 2 — napęd, 2026-12-13): automat napędu gracza (warp, hipercruise, TRAVEL TO) — `naped/`; tworzy go worker
 import { krokNapedu, zastosujKinematyke } from './naped/wpiecie.js';
 
@@ -159,14 +162,18 @@ const _p = [0, 0, 0], _q = [0, 0, 0], _r = [0, 0, 0], _va = [0, 0, 0], _vb = [0,
 // obraz belek odświeżany, gdy węzeł odciętej części odjechał od obrazu dalej niż √ tego [j.²] (`poKroku`)
 const PROG_OBRAZU2 = 0.25 * 0.25;
 export class OkretSzkieletu {
-  constructor(d, stezenia, cfg, ziarno) {
+  /** opcje.lustro — okręt lustra strony (bez punktów styku: styk liczy tylko worker). */
+  constructor(d, stezenia, cfg, ziarno, { lustro = false } = {}) {
     this.d = d;
+    this.id = 0;                  // tożsamość w świecie (`swiat/swiatOkretow.js`)
+    this.walka = null;            // wieże (`walka/walka.js`, leniwie)
+    this._wolneKrok = -1;
     const sz = this.sz = stezenia ? d.szS : d.szB;
     const tw = d.twardosc || 1;
     this.model = new ModelSilnik(sz, stezenia ? d.masyS : d.masyB, { cfg, com: d.com, wytrz: tw });
     this.model.twardosc = tw;
-    this.pk = punktyStyku(d.probki, this.model.P0, sz.n, [0, 0, 0]);
-    this.styk = new StykSzkieletu(this.model, this.pk);
+    this.pk = lustro ? null : punktyStyku(d.probki, this.model.P0, sz.n, [0, 0, 0]);
+    this.styk = lustro ? { slady: new Float32Array(0), nSladow: 0, dmaxRamy: 0 } : new StykSzkieletu(this.model, this.pk);
     this.los = prng(ziarno);
     this.stan = new StanPlyt(d.M, { P0: this.model.P0, stopnie: stopnieWezlow(sz), mapa: d.mapa, com: [0, 0, 0], klasy: d.pj, los: this.los, twardosc: d.twardosc || 1 });
     // części udające konstrukcję (kratownica pocięta w komórki) — ukryte: konstrukcję rysują bryły belek fizyki
@@ -230,6 +237,8 @@ export class OkretSzkieletu {
     this.model.liczRame();
     this.dmax = this.model.pozycjeWRamie(this.X);
     this.styk.dmaxRamy = this.dmax;
+    // walka: przestawiony okręt (teleport, taran pokazowy) — odcinki pocisków w ruchu względnym od nowej ramy
+    if (this.walka) this.walka.zapiszRame();
   }
 
   /** Znacznik węzłów odciętych części (obraz: ugięcie sprężystości tylko ciała głównego) — przy odświeżeniu obrazu. */
@@ -348,8 +357,10 @@ export class ScenaSzkieletu {
    * @param o       { gracz: klucz | null, kukly: [klucze], pudlaT, stezenia }
    */
   constructor(modele, { gracz = null, kukly = [], pudlaT = null, stezenia = true, tryb = 'okret', siatka = 'pelna', trybKukiel = 'wraki', stabilizatory = 'mocne',
-    zgniot = 'pchanie', masy = 'objetosc', szkielet = 'pelny' } = {}) {
+    zgniot = 'pchanie', masy = 'objetosc', szkielet = 'pelny', lustro = false } = {}) {
     this.modele = modele;
+    // lustro strony (nowa gra): nigdy nie liczy kroku — okręty bez punktów styku, pary styku z migawki
+    this.lustro = !!lustro;
     // taran okrętów: 'wgryzanie' (`PRAWO_WGRYZANIA`; strona) | 'pchanie' (dawne prawo — domyślnie w Node: dawne testy)
     this.trybZgniotu = zgniot === 'wgryzanie' ? 'wgryzanie' : 'pchanie';
     // masy okrętów: 'gra' (`MASY_GRY`; strona) | 'objetosc' (gęstość × objętość mapy — domyślnie w Node)
@@ -369,7 +380,7 @@ export class ScenaSzkieletu {
     this.taran = new Taran({ pudla: pudlaT || [{ c: [0, 0, 0], h: [10, 10, 10] }], M: MASA_TARANU });
     this.wejscie = wejscieLotu();
     this.sterDysz = { pion: 0, bok: 0, obrot: 0 };
-    this.stat = { kroki: 0, fizMs: 0, fizMax: 0, stykMs: 0, plytyMs: 0, belkiMs: 0, silnikMs: 0, lotMs: 0 };
+    this.stat = { kroki: 0, fizMs: 0, fizMax: 0, stykMs: 0, plytyMs: 0, belkiMs: 0, silnikMs: 0, lotMs: 0, walkaMs: 0 };
     this.reset();
   }
 
@@ -387,7 +398,7 @@ export class ScenaSzkieletu {
     const uk = ukladSceny(dK.map((d) => Math.max(-d.obrys.y0, d.obrys.y1) + 0), dG ? Math.max(-dG.obrys.x0, dG.obrys.x1) : 0);
     if (o.kukly) this.trybKukiel = o.kukly === 'wraki' ? 'wraki' : 'dzialajace';
     this.kukly = dK.map((d, i) => {
-      const ok = new OkretSzkieletu(d, this.stezenia, this.cfg, 0x5eed + i * 101);
+      const ok = new OkretSzkieletu(d, this.stezenia, this.cfg, 0x5eed + i * 101, { lustro: this.lustro });
       const u = uk.kukly[i];
       ok.ustawPoze(u.x, u.y, 0, u.kurs);
       ok.spec = createDriveTransmission({ hullClass: MODELE_SZKIELETU[d.klucz]?.naped || 'battleship' }).flightSpec;
@@ -397,7 +408,7 @@ export class ScenaSzkieletu {
     });
     this.gracz = null;
     if (dG) {
-      this.gracz = new OkretSzkieletu(dG, this.stezenia, this.cfg, 0x7a2a);
+      this.gracz = new OkretSzkieletu(dG, this.stezenia, this.cfg, 0x7a2a, { lustro: this.lustro });
       this.gracz.ustawPoze(uk.gracz.x, uk.gracz.y, 0, uk.gracz.kurs);
       this.zStartu = this.gracz.model.bodies[0].pos.z;      // płaszczyzna startu (granice wysokości ± LOT_3D.granicaZ)
       this.lot = utworzLot({ x: uk.gracz.x, y: uk.gracz.y, z: 0, kurs: uk.gracz.kurs });
@@ -405,12 +416,9 @@ export class ScenaSzkieletu {
       this.lot.spec = this.lot.naped.flightSpec;
     }
     this.okrety = this.gracz ? [this.gracz, ...this.kukly] : this.kukly.slice();
-    // styk każdej pary
-    this.pary = [];
-    for (let i = 0; i < this.okrety.length; i++) for (let j = i + 1; j < this.okrety.length; j++) {
-      const A = this.okrety[i], B = this.okrety[j];
-      this.pary.push({ A, B, styk: new StykOkretow(A.styk, B.styk, A.d.objetosc, B.d.objetosc) });
-    }
+    // id okrętów i pary styku z siatki (`swiat/swiatOkretow.js`: para powstaje, gdy okręty się zbliżą)
+    resetSwiata(this);
+    this.walka = new Walka(this);
     // odłamki w locie zderzają się z bryłą każdego okrętu (`plyty/lotOdlamkow.js`); `zderzeniaOdlamkow = false` — dawny lot
     // bez zderzeń (A/B)
     this.bryly = new BrylyOkretow(this.okrety.map((ok) => ({ model: ok.model, mapa: ok.d.mapa, V: ok.d.objetosc, obrys: ok.d.obrys })));
@@ -420,24 +428,35 @@ export class ScenaSzkieletu {
     this.uklad = uk;
     this.taran.aktywny = false;
     this.czas = 0;
+    this._krokSwiata = 0;
   }
 
   /** Taran okrętów: 'wgryzanie' | 'pchanie' (prawo styku wszystkich par; bez resetu). */
   ustawZgniot(t) {
     this.trybZgniotu = t === 'wgryzanie' ? 'wgryzanie' : 'pchanie';
-    for (const p of this.pary) p.styk.wgryzanie = this.trybZgniotu === 'wgryzanie' ? PRAWO_WGRYZANIA : null;
+    for (const p of this.pary) this._ustawPare(p);
     return this.trybZgniotu;
   }
+
+  /** Ustawienia sceny na parze styku (nowa para w biegu i przełączniki): prawo zgniotu, sprężystość. */
+  _ustawPare(p) {
+    if (!p.styk || !p.A) return;
+    p.styk.wgryzanie = this.trybZgniotu === 'wgryzanie' ? PRAWO_WGRYZANIA : null;
+    if (!this.sprezystosc) { p.styk.ujscie = null; p.styk.restytucja = null; return; }
+    const A = p.A, B = p.B;
+    p.styk.ujscie = (strona, wx, wy, wz, jx, jy, jz) => (strona === 0 ? A : B).impulsDrgan(wx, wy, wz, jx, jy, jz);
+    p.styk.restytucja = restytucjaSprezysta;
+  }
+
+  /** Okręt w biegu (`swiat/swiatOkretow.js`): klucz modelu, miejsce { x, y, z, kurs, vx, vy, vz, dzialajacy } → id. */
+  dodajOkret(klucz, miejsce) { return dodajOkret(this, klucz, miejsce); }
+  /** Usunięcie okrętu w biegu (gracz zostaje) → true / false. */
+  usunOkret(id) { return usunOkret(this, id); }
 
   /** Sprężystość (postacie drgań kadłubów + restytucja zależna od prędkości): wł. / wył. */
   ustawSprezystosc(wl) {
     this.sprezystosc = !!wl;
-    for (const p of this.pary) {
-      if (!this.sprezystosc) { p.styk.ujscie = null; p.styk.restytucja = null; continue; }
-      const A = p.A, B = p.B;
-      p.styk.ujscie = (strona, wx, wy, wz, jx, jy, jz) => (strona === 0 ? A : B).impulsDrgan(wx, wy, wz, jx, jy, jz);
-      p.styk.restytucja = restytucjaSprezysta;
-    }
+    for (const p of this.pary) this._ustawPare(p);
     if (!this.sprezystosc) for (const ok of this.okrety) ok.drgania.zeruj();
     return this.sprezystosc;
   }
@@ -484,6 +503,7 @@ export class ScenaSzkieletu {
   krok() {
     const t0 = performance.now();
     const T = this.taran, st = this.stat, cel = this.cel;
+    aktualizujPary(this);           // pary styku z siatki (okręty dodane / rozjechane)
     this.bryly.poczatekKroku();     // ramy okrętów przed krokiem (także po teleporcie) — początek odcinków ruchu odłamków
     // lot gracza: stan lotu z ciała (prędkość, kurs, obrót) → krok lotu gry → prędkość i obrót z powrotem w ciało
     let tLot = 0;
@@ -522,7 +542,17 @@ export class ScenaSzkieletu {
       else { const s2 = ok.ster; s2.x = s2.y = s2.z = s2.obrot = 0; }
     }
     let tS = 0, tSil = 0;
-    for (const ok of this.okrety) {
+    // AGENT: LICZNIK SILNIKA NIEZALEŻNY OD LICZBY OKRĘTÓW (krok 3 nowej gry): `D.update` dzieli ciała, gdy WSPÓLNY licznik
+    // `D._tick` trafi w wielokrotność `splitCheckInterval`, a każdy model podbija go o 1 — chwile rozpadów zależały od liczby
+    // okrętów (okręt dodany w biegu daleko zmieniał przebieg pozostałych). Licznik przed krokiem modelu = 2 × krok świata
+    // (+1 dla każdego okrętu poza pierwszym): pierwszy widzi tiki nieparzyste, reszta parzyste — dokładnie jak dawniej
+    // w scenie z dwoma okrętami (gracz + kukła) i z jednym (testy, demo), a niezależnie od tego, ile okrętów dojdzie.
+    // Poprawne tylko bez `D.pairFilter` (filtr par liczy fazę z `_tick + id` — okręty na szkielecie go nie ustawiają);
+    // ustawienie filtra wymaga własnej fazy na model.
+    const kS = this._krokSwiata++;
+    for (let io = 0; io < this.okrety.length; io++) {
+      const ok = this.okrety[io];
+      ok.model.D._tick = 2 * kS + (io === 0 ? 0 : 1);
       const a = performance.now();
       if (ok === cel && T.aktywny) ok.model.krok(DT, (mod, dt) => { const q = performance.now(); cel.styk.krok(T, dt, PRAWO_BELLATORA, cel.X); tS += performance.now() - q; });
       else ok.model.krok(DT);
@@ -533,7 +563,8 @@ export class ScenaSzkieletu {
     const b = performance.now();
     // AGENT (krok 2 — napęd): gracz w skoku / hipercruise'ie jest duchem (warp niewrażliwy) — bez styku jego par
     const duch = this.naped && this.naped.wyj.duch ? this.gracz : null;
-    for (const p of this.pary) if (p.A !== duch && p.B !== duch) p.styk.krok(DT, PRAWO_BELLATORA, p.A.X, p.B.X, st.kroki);
+    // para pominięta (duch): ślady styku zerowane — inaczej migawka co krok wysyłałaby stare ślady, a iskry sypałyby się przez skok
+    for (const p of this.pary) { if (p.A !== duch && p.B !== duch) p.styk.krok(DT, PRAWO_BELLATORA, p.A.X, p.B.X, st.kroki); else p.styk.nSladow = 0; }
     // kukły w pełnym 3D (12-09, „fizyka 3d”): obrót wygasa ŁAGODNIE we wszystkich osiach (wrak nie kręci się
     // wiecznie), pion i kołysanie zostają z fizyki styku
     // (wraki; działające — stabilizatory)
@@ -556,6 +587,8 @@ export class ScenaSzkieletu {
     // działający okręt rozbity → wrak (sam)
     for (const ok of this.kukly) if (ok.dzialajacy) { const p = ok.ocenRozbicie(); if (p) { ok.dzialajacy = false; ok.wrakPowod = p; } }
     this.czas += DT;
+    // walka: wieże i pociski po kroku okrętów (trafienia jak strzał między krokami)
+    { const a = performance.now(); this.walka.krok(); st.walkaMs = performance.now() - a; }
     const dt = performance.now() - t0;
     st.kroki++; st.fizMs = dt; if (dt > st.fizMax) st.fizMax = dt;
     st.stykMs = tS; st.silnikMs = tSil; st.lotMs = tLot;

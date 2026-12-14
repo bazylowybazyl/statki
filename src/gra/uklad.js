@@ -45,6 +45,13 @@ export function predkoscNaGre(vx, vy, out = [0, 0]) {
   out[0] = vx; out[1] = -vy;
   return out;
 }
+/** Wektor (kierunek, prędkość) gry 2D → fizyka / scena (y w górę). */
+export function wektorGryNaFizyke(gx, gy, out = [0, 0]) {
+  out[0] = gx; out[1] = -gy;
+  return out;
+}
+/** Kąt kursu fizyki (yaw od +X przeciwnie do zegara) → kąt gry 2D (od +x zgodnie z zegarem, y w dół) i z powrotem. */
+export function katNaGre(yaw) { return -yaw; }
 
 const TAU = Math.PI * 2;
 /** Kurs nawigacyjny [°, 0 = północ (góra kadru), zgodnie z zegarem] z kursu fizyki (yaw od +X przeciwnie do zegara). */

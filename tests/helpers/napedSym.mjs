@@ -13,15 +13,16 @@ export function modelLotu(kadlub = 'atlas') {
   };
 }
 
-/** Automat + punkt-okręt. kule (fizyka, z rOmin), start { x, y, yaw }. */
-export function utworzSym(kule, start = { x: 0, y: 0, yaw: Math.PI / 2 }, pas = null) {
+/** Automat + punkt-okręt. kule (fizyka, z rOmin), start { x, y, yaw }; opcje — dodatkowe opcje `NapedGracza` (np. `warpDrive`). */
+export function utworzSym(kule, start = { x: 0, y: 0, yaw: Math.PI / 2 }, pas = null, opcje = {}) {
   const model = modelLotu();
   const lot = model.utworzLotSym();
-  const n = new NapedGracza({ spec: lot.spec, dlugosc: 1980, kadlub: 'atlas', model });
+  const n = new NapedGracza({ spec: lot.spec, dlugosc: 1980, kadlub: 'atlas', model, ...opcje });
   n.ustawKule(kule, pas);
   const st = { x: start.x, y: start.y, z: start.z || 0, vx: 0, vy: 0, vz: 0, yaw: start.yaw ?? Math.PI / 2, omega: 0 };
   const reka = wejscieLotu();
-  const log = { minOdKul: Infinity, kulaMin: null, maxV: 0, kroki: 0 };
+  // minOdKul — od powierzchni kuli (R); minOdBryly — od bryły z atmosferą i płytą ringu (max(R + atm, ring))
+  const log = { minOdKul: Infinity, kulaMin: null, minOdBryly: Infinity, brylaMin: null, maxV: 0, kroki: 0 };
   function krok() {
     const o = n.krok(st, reka, DT);
     if (o.kinematyka) { st.vx = o.vx; st.vy = o.vy; st.vz = o.vz; st.omega = o.omega; }
@@ -37,6 +38,8 @@ export function utworzSym(kule, start = { x: 0, y: 0, yaw: Math.PI / 2 }, pas = 
     for (const k of kule) {
       const d = Math.hypot(st.x - k.x, st.y - k.y) - k.R;
       if (d < log.minOdKul) { log.minOdKul = d; log.kulaMin = k.id; }
+      const db = d + k.R - Math.max(k.R + (k.atm || 0), k.ring || 0);
+      if (db < log.minOdBryly) { log.minOdBryly = db; log.brylaMin = k.id; }
     }
     const v = Math.hypot(st.vx, st.vy);
     if (v > log.maxV) log.maxV = v;
