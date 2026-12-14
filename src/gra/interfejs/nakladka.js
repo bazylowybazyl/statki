@@ -67,7 +67,7 @@ export function utworzNakladke(kanwa) {
   let _nN = 0;
   const _poz = { x: 0, y: 0 };
   // plan celownika i celu (liczony przed rysunkiem — ich napisy mają pierwszeństwo)
-  const _cw = { jest: false, x: 0, y: 0, R: 0, sc: 1, tagX: 0, tagY: 0, tagJest: false, tagKolor: '', poza: false };
+  const _cw = { jest: false, x: 0, y: 0, R: 0, sc: 1, tagX: 0, tagY: 0, tagJest: false, tagKolor: '', tagFs: 11, poza: false };
   const _cl = { naEkranie: false, x: 0, y: 0, r: 0, d: 0, wspolny: false, napX: 0, napY: 0, napJest: false, napTxt: '', napKolor: '', napFs: 11, poza: false };
   const _napW = { bron: '', cel: null, nazwa: '', d: '', dz: NaN, poza: false, txt: '' };
   const _napT = { bron: '', poza: false, txt: '' };
@@ -229,8 +229,8 @@ export function utworzNakladke(kanwa) {
       // pod pierścieniem; przy kursorze na celu — także pod polem celownika
       let y = _p.y + r + 19;
       if (_cl.wspolny) y = Math.max(y, _cw.y + _cw.R + 10);
-      // wspólny wiersz w skali celownika (jak dawny podpis broni), sam podpis celu — 11 px
-      const fs = _cl.wspolny ? Math.round(11 * _cw.sc) : 11;
+      // wspólny wiersz w skali celownika (≥ 11 px — jak sam podpis celu), sam podpis celu — 11 px
+      const fs = _cl.wspolny ? Math.max(11, Math.round(11 * _cw.sc)) : 11;
       const q = umiesc(txt, _p.x, y, 'center', fs, 1, 4);
       if (q) { _cl.napJest = true; _cl.napX = q.x; _cl.napY = q.y; _cl.napTxt = txt; _cl.napFs = fs; }
     }
@@ -238,7 +238,8 @@ export function utworzNakladke(kanwa) {
     if (_cw.jest && !_cl.wspolny && bron) {
       const T = _napT;
       if (T.bron !== bron || T.poza !== _cw.poza) { T.bron = bron; T.poza = _cw.poza; T.txt = `${bron}${_cw.poza ? ' · POZA ZASIĘGIEM' : ''}`; }
-      const fs = Math.round(11 * _cw.sc);
+      const fs = Math.max(11, Math.round(11 * _cw.sc));
+      _cw.tagFs = fs;
       const q = umiesc(T.txt, _cw.x, _cw.y - _cw.R - 7 * _cw.sc - fs / 2, 'center', fs, -1, 3);
       if (q) { _cw.tagJest = true; _cw.tagX = q.x; _cw.tagY = q.y; _cw.tagKolor = _cw.poza ? KOLOR_POZA : (cel ? KOLOR_CELU : '#8fa3b0'); }
     }
@@ -460,7 +461,7 @@ export function utworzNakladke(kanwa) {
     if (w && Array.isArray(w.wieze)) { for (let i = 0; i < w.wieze.length; i++) _ring.push(w.wieze[i]); n = _ring.length; }
     _ro.tag = '';
     drawWeaponReticle(ctx, mx, my, _ring, n, _ro);
-    if (_cw.tagJest) napis(_napT.txt, _cw.tagX, _cw.tagY, _cw.tagKolor, 1, 'left', Math.round(11 * _cw.sc));
+    if (_cw.tagJest) napis(_napT.txt, _cw.tagX, _cw.tagY, _cw.tagKolor, 1, 'left', _cw.tagFs);
     N.stat.celownikPx = _cpx; _cpx.x = mx; _cpx.y = my;
     return true;
   }

@@ -103,7 +103,7 @@ paths:
   bez `measureText`), następny szuka wolnego miejsca przesunięciem o wiersz albo — etykiety ciał i małe groty — jest
   pomijany; w poziomie napis zostaje w kadrze. Pierwszeństwo: pole celownika (krzyż i pierścień) i podpis broni NAD
   celownikiem → podpis celu POD pierścieniem namiaru → ciała → groty przy krawędzi. Punkt celowania w pierścieniu namiaru
-  (kursor na celu) = JEDEN wiersz pod pierścieniem „BATERIA GŁÓWNA · CEL BELLATOR · 1,71 km · Δz +393” w skali celownika.
+  (kursor na celu) = JEDEN wiersz pod pierścieniem „BATERIA GŁÓWNA · CEL BELLATOR · 1,71 km · Δz +393” w skali celownika (≥ 11 px).
   „POZA ZASIĘGIEM” (dopisek i barwa `KOLOR_POZA`, pierścień namiaru też) — tylko z pola `zasieg` wpisu `walka.grupy()`
   grupy w ręku (`stanWalki` → `walka.zasieg`); bez pola nic — interfejs nie liczy zasięgu z tabeli broni. Nowy napis
   nakładki — przez `napisW`, nie wprost `fillText`. Hak `interfejs.napisy()` (prostokąty klatki); scena `napisy` narzędzia
