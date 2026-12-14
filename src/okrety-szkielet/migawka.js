@@ -13,6 +13,7 @@ import { POZA_FLOAT, LOT_FLOAT } from './plyty/plyty.js';
 import { SLAD } from './obraz/iskryFizyka.js';
 import { zbierzWalke, zastosujWalke } from './walka/migawkaWalki.js';
 import { zbierzAi, zastosujAi } from './ai/ai.js';
+import { zbierzWnetrznosci, zastosujWnetrznosci } from './wnetrznosci/wnetrznosci.js';
 
 const RAMA = 12, CIALO = 13;    // rama M: pos 3, R 9 (sh i o liczone z pos, R, sh — sh osobno); ciało: pos 3, vel 3, angVel 3, quat 4
 
@@ -46,6 +47,9 @@ export function zbierzKrok(sc, dt) {
     walka: zbierzWalke(sc),
     // AGENT (krok 5 — AI): strona, AI wł., tryb, cel, odległość na okręt (`ai/ai.js`); lustro: `ok.strona`, `ok.aiStan`
     ai: sc.ai ? zbierzAi(sc) : null,
+    // AGENT (wnętrzności): stan rdzeni i silników na okręt, zdarzenia kroku (wybuch reaktora, śmierć, silnik…) — lustro:
+    // `ok.wnStan`, `ok.zniszczony`, `sc.wnetrznosci.zdKroku`
+    wn: sc.wnetrznosci ? zbierzWnetrznosci(sc) : null,
     // AGENT (krok 2 — napęd): stan automatu napędu gracza (worker) — lustro strony trzyma go w `napedStan`
     naped: sc.naped ? sc.naped.migawka() : null
   };
@@ -122,6 +126,7 @@ export function zastosujKrok(sc, k) {
   if (k.sterDysz && sc.sterDysz) Object.assign(sc.sterDysz, k.sterDysz);
   if (k.walka) zastosujWalke(sc, k.walka);
   if (k.ai) zastosujAi(sc, k.ai);
+  if (k.wn) zastosujWnetrznosci(sc, k.wn);
 }
 
 /**

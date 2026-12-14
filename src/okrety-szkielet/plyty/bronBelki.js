@@ -76,7 +76,9 @@ export function promienWBelki(sz, X, zerw, ox, oy, oz, dx, dy, dz, tMax = Infini
  * Belki cięte strzałem (rama M): tor (o, d) od t0, pas toru = pasToru × promień broni, energia — co przeszło przez
  * płyty; wybuch — belki w promieniu R od punktu (px, py, pz). Zwraca listę belek do zerwania i zużytą energię.
  */
-export function belkiStrzalu(sz, X, zerw, twardosc, bron, energia, ox, oy, oz, dx, dy, dz, t0, px, py, pz, hpTab = null) {
+export function belkiStrzalu(sz, X, zerw, twardosc, bron, energia, ox, oy, oz, dx, dy, dz, t0, px, py, pz, hpTab = null, tRdzen = NaN) {
+  // tRdzen — parametr toru wejścia w komorę reaktora (`wnetrznosci/`): wynik `przyRdzeniu` = energia, która doszła do
+  // komory po belkach PRZED nią (NaN — tor jej nie przecina; 0 — pocisk zatrzymał się wcześniej)
   // hpTab — pamięć obrażeń belek okrętu (Float32Array, NaN — pełne HP): belka grubsza niż energia pocisku zatrzymuje go,
   // ale traci HP — kolejne strzały w to samo miejsce ją przetną
   const hp = (e) => { if (!hpTab) return hpBelki(sz, e, twardosc); if (!(hpTab[e] === hpTab[e])) hpTab[e] = hpBelki(sz, e, twardosc); return hpTab[e]; };
@@ -95,13 +97,16 @@ export function belkiStrzalu(sz, X, zerw, twardosc, bron, energia, ox, oy, oz, d
   }
   kand.sort((u, v) => u[0] - v[0]);
   const zerwij = new Set();
-  let E = energia;
-  for (const [, e] of kand) {
+  let E = energia, przyRdzeniu = NaN;
+  const maRdzen = tRdzen === tRdzen;
+  for (const [t, e] of kand) {
+    if (maRdzen && przyRdzeniu !== przyRdzeniu && t >= tRdzen) przyRdzeniu = E;
     const h = hp(e);
     if (h > E) { if (hpTab) hpTab[e] = h - E; E = 0; break; }   // pocisk zatrzymuje się na belce, którą tylko nadciął
     E -= h;
     zerwij.add(e);
   }
+  if (maRdzen && przyRdzeniu !== przyRdzeniu) przyRdzeniu = E;
   // wybuch: belki w promieniu z zanikiem (najbliższy punkt belki)
   if (bron.wybuch > 0) {
     const R = bron.wybuch, Ew = bron.obrazenia * S.wybuchUdzial;
@@ -122,7 +127,7 @@ export function belkiStrzalu(sz, X, zerw, twardosc, bron, energia, ox, oy, oz, d
       if (dmg > h) zerwij.add(e); else if (hpTab) hpTab[e] = h - dmg;
     }
   }
-  return { belki: [...zerwij], zuzyta: energia - E };
+  return { belki: [...zerwij], zuzyta: energia - E, przyRdzeniu };
 }
 
 export { K, dlugosc };

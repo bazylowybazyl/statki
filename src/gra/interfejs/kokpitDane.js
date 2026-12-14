@@ -152,7 +152,18 @@ export function linieKokpitu(we, o) {
     if (w !== c.wys) { c.wys = w; o.wys = znak(w); }
     if (p !== c.pion) { c.pion = p; o.pion = `PION ${znak(p)} J/S`; }
     const cz = g.czesci > 1 ? g.czesci : 0;
-    if (cz !== c.czesci) { c.czesci = cz; o.czesci = cz ? `CZĘŚCI ${cz}` : ''; }
+    // wnętrzności: rdzeń i silniki (tylko uszkodzone — pełne nic nie piszą), okręt zniszczony
+    const rd = g.zniszczony ? -1 : Math.round((g.rdzen ?? 1) * 100), sz = g.silniki > 0 ? g.silnikiZywe : -1;
+    const klucz = cz * 1e6 + (rd + 1) * 1e3 + (sz + 1);
+    if (klucz !== c.czesci) {
+      c.czesci = klucz;
+      const t = [];
+      if (cz) t.push(`CZĘŚCI ${cz}`);
+      if (rd < 0) t.push('OKRĘT ZNISZCZONY');
+      else if (rd < 100) t.push(`RDZEŃ ${rd}%`);
+      if (sz >= 0 && sz < g.silniki) t.push(`SILNIKI ${sz}/${g.silniki}`);
+      o.czesci = t.join(' · ');
+    }
   } else {
     c.kurs = c.wys = c.pion = NaN; c.czesci = -1;
     o.kurs = 'KURS ---'; o.wys = '0'; o.pion = ''; o.czesci = '';
@@ -168,7 +179,10 @@ export function opisCelu(cel, gracz, namiar, out = {}) {
   const op = opisEncji(cel, _op);
   const aff = afiliacja(cel);
   out.name = op.title;
-  const kl = cel.czesc ? 'CZĘŚĆ' : `${cel.klasa || 'okręt'}${cel.isWreck ? ' · WRAK' : ''}`;
+  // wnętrzności: rdzeń uszkodzony i silniki (karta celu — krótko)
+  const rd = cel.zniszczony ? 0 : Math.round((cel.rdzen ?? 1) * 100);
+  const wn = cel.czesc ? '' : `${rd < 100 ? ` · RDZEŃ ${rd}%` : ''}${cel.silniki > 0 && cel.silnikiZywe < cel.silniki ? ` · SILNIKI ${cel.silnikiZywe}/${cel.silniki}` : ''}`;
+  const kl = cel.czesc ? 'CZĘŚĆ' : `${cel.klasa || 'okręt'}${cel.isWreck ? ' · WRAK' : ''}${wn}`;
   if (kl !== out._kl) { out._kl = kl; out.unitClass = kl.toUpperCase(); }
   out.kind = aff === 'hostile' ? 'hostile' : aff === 'friendly' ? 'friendly' : 'neutral';
   out.distance = gracz ? odleglosc3D(gracz, cel) : 0;

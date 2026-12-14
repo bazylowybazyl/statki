@@ -149,6 +149,8 @@ export function utworzFizyke(dane, haki) {
   F.ogien = (id, grupa, trzymaj, cel) => F.zdalna.wKrokach('ogien', id, grupa, trzymaj, cel);
   /** AI okrętów (krok 5, rozkaz bez wyniku, z najbliższym krokiem): wlacz, wszystkie, kukly, ustawienia, strona (`ai/ai.js`). */
   F.ai = (nazwa, ...a) => F.zdalna.wKrokach('ai', nazwa, ...a);
+  /** Wnętrzności okrętów wł. / wył. (rdzeń reaktora, silniki, śmierć — `wnetrznosci/`; rozkaz bez wyniku, przeżywa reset). */
+  F.wnetrznosci = (wl) => F.zdalna.wKrokach('wnetrznosci', !!wl);
   /**
    * Nastawy zasięgu broni (`{ zasiegDzial, zasiegRakiet, predkosc }`, `walka/bronie.js`): worker z najbliższym krokiem,
    * lustro od razu (odczyt strony — grupy broni, kokpit; lustro nie liczy kroku). → nastawy lustra.

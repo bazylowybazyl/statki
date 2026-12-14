@@ -50,6 +50,8 @@ const ROZKAZY = {
   naped: (nazwa, ...a) => (sc.naped ? sc.naped.rozkaz(nazwa, ...a) : null),
   // AGENT (krok 5 — AI): rozkazy AI okrętów (`ai/ai.js`: wlacz, wszystkie, kukly, ustawienia, strona)
   ai: (nazwa, ...a) => sc.ai.rozkaz(nazwa, ...a),
+  // wnętrzności okrętów wł. / wył. (`wnetrznosci/`: rdzeń, silniki, śmierć) — przełącznik w grze; przeżywa reset
+  wnetrznosci: (wl) => sc.wnetrznosci.ustaw(wl),
   strzelM: (bron, ox, oy, oz, dx, dy, dz, idx) => wynikStrzalu(sc.strzelM(bron, ox, oy, oz, dx, dy, dz, idx >= 0 ? sc.okrety[idx] : null))
 };
 

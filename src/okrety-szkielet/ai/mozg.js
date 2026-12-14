@@ -146,7 +146,7 @@ export function wybierzCel(sc, ok, duch, wzrok = AI_OKRETOW.wykrycie) {
   for (let i = 0; i < L.length; i++) {
     const o = L[i];
     if (o === ok || o === duch || !wrogie(ok.strona, o.strona)) continue;
-    if (o !== sc.gracz && !o.dzialajacy) continue;
+    if (o !== sc.gracz ? !o.dzialajacy : o.zniszczony) continue;   // gracz zniszczony (wnętrzności) — nie cel
     const q = o.model.bodies[0];
     if (q.dead) continue;
     const dx = q.pos.x - p.x, dy = q.pos.y - p.y, dz = q.pos.z - p.z, d2 = dx * dx + dy * dy + dz * dz;
@@ -177,7 +177,7 @@ export function decyzja(sc, ok, A, dt, U, K) {
   M.wzrok = Math.max(AO.wykrycie, AO.wzrokNadBronia * M.maksZasieg);
   // — wybór celu (najbliższy wykryty wróg; ponownie co `zmianaCelu`)
   let cel = M.celId >= 0 ? okretId(sc, M.celId) : null;
-  if (cel && (cel === duch || (cel !== sc.gracz && !cel.dzialajacy) || !wrogie(ok.strona, cel.strona))) cel = cel === duch ? cel : null;
+  if (cel && (cel === duch || (cel !== sc.gracz ? !cel.dzialajacy : cel.zniszczony) || !wrogie(ok.strona, cel.strona))) cel = cel === duch ? cel : null;
   M.zmiana -= dt;
   if (!cel || M.zmiana <= 0) {
     const nowy = wybierzCel(sc, ok, duch, M.wzrok);
