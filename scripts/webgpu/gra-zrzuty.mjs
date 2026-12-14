@@ -390,14 +390,18 @@ async function scenaKadrWalki() {
   await czekajNaWalke(w3.id, 7000, 45000); await czekaj(4000);
   await odsunOd(w3.id, 6300); await czekaj(3000);
   const kWalka = await kadr(), zKam0 = (await json(`${HAK}.kameraKlatki()`)).zoom;
-  await json(`${HAK}.naped.warp()`);
+  // CapsLock (warp); przy starcie w studni planety skok nie rusza — wtedy hipercruise (też blokada kadru)
+  await json(`${HAK}.naped.warp()`); await klatki(6);
+  let rodzaj = 'warp';
+  { const st = await json(`${HAK}.naped.stan()`); if (st?.warp?.state === 'idle') { await json(`${HAK}.naped.hiper()`); rodzaj = 'hiper'; } }
   const t2 = Date.now(), skok = [];
-  let zMax = 0, zMin = 1e9, zPop = zKam0, skokMax = 0;
+  let zMax = 0, zMin = 1e9, zPop = zKam0, skokMax = 0, blokad = 0;
   while (Date.now() - t2 < 3500) {
     await klatki(1);
     const k = await kadr(), st = await json(`${HAK}.naped.stan()`), zk = (await json(`${HAK}.kameraKlatki()`)).zoom;
     const t = +((Date.now() - t2) / 1000).toFixed(2);
-    skok.push({ t, blokada: k.blokada, log: k.log, zoomGracza: k.zoomGracza, zoomKamery: zk, warp: st?.warp?.state });
+    skok.push({ t, blokada: k.blokada, log: k.log, zoomGracza: k.zoomGracza, zoomKamery: zk, warp: st?.warp?.state, hiper: st?.hiper?.state });
+    if (k.blokada) blokad++;
     zMax = Math.max(zMax, zk); zMin = Math.min(zMin, zk); skokMax = Math.max(skokMax, Math.abs(Math.log(zk / zPop))); zPop = zk;
   }
   await zrzut('30-kadr-5-ladowanie-skoku');
@@ -405,9 +409,9 @@ async function scenaKadrWalki() {
   await json(`${HAK}.walka.usunOkret(${w3.id})`);
   { const t = Date.now(); while (Date.now() - t < 20000 && ((await kadr()).log !== 0 || (await kadr()).blokada)) await czekaj(300); }
   const kPoSkoku = await kadr();
-  wynik.skok = { logPrzed: kWalka.log, zoomKameryPrzed: zKam0, zoomKameryMax: zMax, zoomKameryMin: zMin, najwiekszyKrokLog: +skokMax.toFixed(4), poPrzerwaniu: kPoSkoku.zoomEkran, przebieg: skok.filter((_, i) => i % 6 === 0) };
-  console.log(`kadrWalki: skok z walki (człon ${kWalka.log}) — zoom kamery ${zKam0.toFixed(4)} → najwyżej ${zMax.toFixed(4)}, najniżej ${zMin.toFixed(4)}, największa zmiana na klatkę ${skokMax.toFixed(4)} (log); po przerwaniu i walce ${kPoSkoku.zoomEkran} (sprzed walki ${zoom0})`);
-  if (kWalka.log > -0.05 || zMax > zKam0 * 1.01 || skokMax > 0.05 || Math.abs(kPoSkoku.zoomEkran - zoom0) / zoom0 > 0.01) { console.log('KADR: skok z walki — kamera się przybliża, skacze albo nie wraca do zoomu sprzed walki'); kod = 1; }
+  wynik.skok = { rodzaj, klatekBlokady: blokad, logPrzed: kWalka.log, zoomKameryPrzed: zKam0, zoomKameryMax: zMax, zoomKameryMin: zMin, najwiekszyKrokLog: +skokMax.toFixed(4), poPrzerwaniu: kPoSkoku.zoomEkran, przebieg: skok.filter((_, i) => i % 6 === 0) };
+  console.log(`kadrWalki: skok z walki (${rodzaj}, klatek blokady ${blokad}, człon ${kWalka.log}) — zoom kamery ${zKam0.toFixed(4)} → najwyżej ${zMax.toFixed(4)}, najniżej ${zMin.toFixed(4)}, największa zmiana na klatkę ${skokMax.toFixed(4)} (log); po przerwaniu i walce ${kPoSkoku.zoomEkran} (sprzed walki ${zoom0})`);
+  if (blokad < 10 || kWalka.log > -0.05 || zMax > zKam0 * 1.01 || skokMax > 0.05 || Math.abs(kPoSkoku.zoomEkran - zoom0) / zoom0 > 0.01) { console.log('KADR: skok z walki — kamera się przybliża, skacze albo nie wraca do zoomu sprzed walki'); kod = 1; }
   await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0], zoom: ${zoom0} })`);
   const s = await json(`${HAK}.stats()`);
   wynik.pipelineSync = s.pipelineSync; wynik.bledy = s.bledy.length;
