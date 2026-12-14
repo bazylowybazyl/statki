@@ -26,21 +26,21 @@ paths:
 
 - **`src/3d/asteroids/`** — pas asteroid z dema WebGPU (skały, minerały, olbrzymy, ośrodek objętościowy, burze, mgła, skały w wydobyciu i drony platformy); obraz `asteroidBelt.js` (krok `Core3D.fx`, własna instancja pola), świat pasa gry `src/game/beltWorld.js` (RW-25: pole, cień pól, olbrzymy, kolizje, wydobycie, zegar skał), rozgrywka pola w `src/game/asteroid*.js` (kolizje z olbrzymami: `asteroidBeltGiants.js`, wydobycie: `asteroidMining.js` + `asteroidMiningRig.js`). Opis: § „Pas asteroid” niżej.
 
-## Nowa gra: pole 3D (2026-12-14; Worldsmith — `docs/ZASLUGI.md`; pomiary i DŁUGI: `docs/nowa-gra/PAS-pole-3d-2026-12-14.md`)
+## Nowa gra: pole 3D (2026-12-14; zasługi, pomiary i DŁUGI: `docs/ZASLUGI.md`, `docs/nowa-gra/PAS-pole-3d-2026-12-14.md`)
 
-- WYSOKOŚĆ SKAŁY = DANA ŚWIATA: `wysokoscPola` (`src/game/beltVolume.js`, czysty) — czytają ją gra (`beltWorld.playZ`),
-  pole skał (`zObjetosci`: wyłączenie wokół olbrzyma = BRYŁA 3D) i obraz; kolizje i wydobycie — stąd. WARSTWA LOTU
-  (|z| ≤ `zasiegLotu`): pasmo gry i gruz; środek i głębia — tło POZA nią po obu stronach.
-- TRYBY (przełącznik w grze „Pas asteroid”, `pasGrubosc`, `naZywo`): `dywan` (dawny, bit w bit — domyślny modułu),
-  `cienki` (T 5000, gra), `gruby` (T 14 000). Zmiana: pole gry i obrazu czyści cache, warstwy `reloadAll`. `stanPasa` —
-  stan jednej strony (worker renderu — migawką).
+- WYSOKOŚĆ SKAŁY = DANA ŚWIATA: `wysokoscPola` (`src/game/beltVolume.js`, czysty) — czytają ją `beltWorld.playZ`, pole skał
+  (`zObjetosci`: wyłączenie wokół olbrzyma = BRYŁA 3D) i obraz. W NOWEJ GRZE pas nie ma kolizji ani wydobycia (`src/gra`
+  i `src/okrety-szkielet` nie wołają `collideShip` / `pointBlocked` / `roofAbove`) — przyszłe stąd. WARSTWA
+  LOTU (|z| ≤ `zasiegLotu`): pasmo gry i gruz; środek i głębia — tło POZA nią po obu stronach.
+- TRYBY (przełącznik „Pas asteroid”, `pasGrubosc`, `naZywo`): `dywan` (dawny, domyślny modułu),
+  `cienki` (T 5000, gra), `gruby` (T 14 000). Zmiana: pole gry i obrazu czyści cache, warstwy `reloadAll`.
 - OBRAZ za `Core3D.jedenSwiat` + trybem pola (`f.v3`): `_view` = pudło na z = 0, warstwy — okna lotu / tła
-  (`groundBox(…, planeZ)`), koszyki z bryły widoku (`rockPx3D`, `_compact3D`), progi `BELT_MIN_PX_3D`, kąt z `View3D.fov`,
-  `setOrigin` — tylko x / y. Shader `L.view3D`: rozmiar z oka kamery GRY (`L.eye3D` / `L.fwd3D`, też w passach cienia),
-  mgiełka, pył na stałej wysokości. Słońce ~49° (kopia stałej `start.js`), opozycja tylko w rozproszeniu.
-- OLBRZYMY (jeden świat): marsz wzdłuż promienia widoku przez SDF (`giants.js` `mode3D`, A/B `GIANT_3D`), bez przekroju
-  pod stropem; kolizje dalej z przekroju z = 0.
-- Sprawdzenie: `tests/pasPole3D.test.mjs`; `gra-zrzuty.mjs --sceny pas3d,pasOlbrzym [--tryby …]` (A/B `wynik.ab`).
+  (`groundBox(…, planeZ)`), koszyki z bryły (`rockPx3D`, `_compact3D`), progi `BELT_MIN_PX_3D`, kąt z `View3D.fov`,
+  `setOrigin` — tylko x / y (dywan — pełne przepisanie). Shader `L.view3D`: rozmiar z oka kamery GRY (`L.eye3D` /
+  `L.fwd3D`, też w passach cienia), mgiełka, pył na stałej wysokości.
+- OLBRZYMY (jeden świat): marsz wzdłuż promienia widoku przez SDF (`giants.js` `mode3D`), bez przekroju pod stropem.
+  DŁUGI (okręt i kamera w skale, światło z góry) — w `docs`.
+- Sprawdzenie: `tests/pasPole3D.test.mjs`; `gra-zrzuty.mjs --sceny pas3d,pasOlbrzym [--tryby …] [--olbrzym spindle]`.
 
 ## Pas asteroid (`src/3d/asteroids/`, zadanie 21 portu; decyzje i warunki dema: `docs/webgpu/DEMO-ASTEROIDY.md`)
 

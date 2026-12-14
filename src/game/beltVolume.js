@@ -15,7 +15,8 @@
 // ROZKŁAD — metoda z Worldsmith (`src/render/special/asteroids.js`, `beltRock` — © 2026 Ovidiu Ionescu, licencja MIT;
 // nota w `docs/ZASLUGI.md`): wysokość z rozkładu normalnego o σ = 0,42 · T (T — grubość warstwy) z ciężkim ogonem
 // (× (1 + u₁ · u₂)), a 30% skał w SKUPISKACH — wokół wspólnej, falującej wysokości skupiska (σ skupiska 0,35 · T) z małym
-// rozrzutem (0,12 · T). Rozmiary (rozkład potęgowy: duże rzadko, drobnica gęsto) i skupiska w płaszczyźnie ma już nasze
+// rozrzutem (0,12 · T — nasz wybór; wzorzec rozrzuca skupisko wokół jego środka o 0,35 promienia skupiska).
+// Rozmiary (rozkład potęgowy: duże rzadko, drobnica gęsto) i skupiska w płaszczyźnie ma już nasze
 // pole (`asteroidBeltField.js`: oktawy z β pasma, gęstość pól i rodzin) — z nich zostają nasze dane rozgrywki (typy, rudy,
 // olbrzymy, rumowiska). Środek skupiska to szum wartości pola w skali `SKALA_SKUPISK` (te same skały sąsiednie mają
 // podobną wysokość — wyspy i półki zamiast równej mgły). Wynik przycięty do ±`PRZYCIECIE` · T.

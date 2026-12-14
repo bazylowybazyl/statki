@@ -1728,7 +1728,7 @@ try {
         const tryby = String(args.tryby || 'dywan,cienki,gruby').split(',');
         const trybPoczatkowy = await json(`${MOD}.stanPasa.tryb`);
         // olbrzym w świecie gry → fizyka (u z pozy gracza: gra x = u.X + fx, y = −(u.Y + fy))
-        const o = await json(`(async () => { const b = ${BELT}; const e = b.world.giants.entries[0]; return { x: e.x, y: e.y, hx: e.halfX, hy: e.halfY, hz: e.plan.half[2], label: e.plan.label || e.plan.id }; })()`);
+        const o = await json(`(async () => { const b = ${BELT}; const ws = b.world.giants.entries; const e = ws.find((q) => q.plan.id === '${args.olbrzym || ''}' || q.plan.label === '${args.olbrzym || ''}') || ws[0]; return { x: e.x, y: e.y, hx: e.halfX, hy: e.halfY, hz: e.plan.half[2], label: e.plan.label || e.plan.id }; })()`);
         const sg = await json(`${HAK}.stats()`);
         const gp = sg.gracz.pozycja;
         const statek = await json(`({ x: window.ship.x, y: window.ship.y })`);
@@ -1743,7 +1743,7 @@ try {
         raport.sceny.pasOlbrzym = wynik;
         for (const tryb of tryby) {
           await ustawPas(tryb);
-          for (const [nazwa, kam] of [['z-boku', `{ tryb: 'wolna', az: 90, kat: 89, zoom: 0.03, przes: [0, ${o.hy + 14000}, 0] }`], ['kamera40', `{ tryb: 'zablokowana', zoom: 0.04, przes: [0, 0, 0] }`]]) {
+          for (const [nazwa, kam] of [['z-boku', `{ tryb: 'wolna', az: 90, kat: 89, zoom: 0.03, przes: [0, ${o.hy + 14000}, 0] }`], ['kamera40', `{ tryb: 'zablokowana', zoom: 0.04, przes: [0, 0, 0] }`], ['plasko-dlugi-bok', `{ tryb: 'wolna', az: 0, kat: 87.5, zoom: 0.025, przes: [0, ${o.hy + 14000}, ${o.hz * 0.8}] }`]]) {
             await json(`${HAK}.kamera(${kam})`); await czekaj(2500);
             await zrzut(`${P}-${tryb}-${nazwa}`);
           }

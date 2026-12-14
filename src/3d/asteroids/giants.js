@@ -363,12 +363,19 @@ export class GiantView {
         const tmin = min(t0, t1);
         const t = max(max(max(tmin.x, tmin.y), tmin.z), 0.0).toVar();
         const hit3 = float(0.0).toVar();
+        const wyszedl = float(0.0).toVar();
+        const dOst = float(1e9).toVar();
+        // Daleko od powierzchni (pole poza pasmem ±BAND_VOXELS = pas) krok pełnym pasmem; limit kroków wyczerpany przy
+        // małym polu (promień płasko nad powierzchnią długiego olbrzyma — Wrzeciono ~60 tys. j.) = trafienie w ostatnim
+        // punkcie: odrzucenie piksela robiło dziury w sylwetce.
         Loop({ start: 0, end: 160, type: 'int', condition: '<', name: 'mj' }, () => {
           const d = this._sdf(toG(U.camLocal.add(dir3.mul(t)))).toVar();
+          dOst.assign(d);
           If(d.lessThan(U.voxel.mul(0.06)), () => { hit3.assign(1.0); Break(); });
-          t.addAssign(max(d.mul(0.9), U.voxel.mul(0.3)));
-          If(t.greaterThan(tOut3), () => { Break(); });
+          t.addAssign(select(d.greaterThan(U.band.mul(0.99)), U.band, max(d.mul(0.9), U.voxel.mul(0.3))));
+          If(t.greaterThan(tOut3), () => { wyszedl.assign(1.0); Break(); });
         });
+        If(hit3.lessThan(0.5).and(wyszedl.lessThan(0.5)).and(dOst.lessThan(U.voxel.mul(2.0))), () => { hit3.assign(1.0); });
         If(hit3.greaterThan(0.5), () => {
           const lo = t.sub(U.voxel.mul(0.6)).toVar();
           const hi = t.toVar();
