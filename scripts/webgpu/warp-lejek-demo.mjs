@@ -30,6 +30,8 @@ mkdirSync(out, { recursive: true });
 for (const n of readdirSync(out)) if (/\.png$|^raport\.json$/.test(n)) rmSync(join(out, n), { force: true });
 
 const HAK = 'window.__demo';
+/** Obraz porównywany z taflą: 'lejek' (etap 1) albo 'bryla' (prototyp Gemini 3D) — `--obraz`. */
+const NOWY = String(args.obraz || 'lejek');
 /** Twardy limit przebiegu (domyślnie 12 min): zamyka Chrome i serwer, kod 2 — przebieg nie wisi bez końca. */
 const LIMIT_MS = Number(args.limit || 720) * 1000;
 /** Cudzy harness (`node scripts/webgpu/*` poza tym narzędziem albo headless Chrome z CDP, którego nie uruchomił ten
@@ -96,7 +98,7 @@ const CHWILE = {
 };
 
 /** Skok sceny od nowa (pętla wył.), tempo, czekanie na chwilę, pauza. */
-async function doChwili(scena, chwila, { tempo = 1, kamera = 'zablokowana', obraz = 'lejek' } = {}) {
+async function doChwili(scena, chwila, { tempo = 1, kamera = 'zablokowana', obraz = NOWY } = {}) {
   await ustaw({ pauza: false, petla: false, tempo, obraz, kamera, scena });
   await klatki(3);
   const s = await czekaj(CHWILE[chwila], 90000, `${scena}/${chwila}`);
@@ -115,7 +117,7 @@ try {
 
   for (const tr of tryby) {
     if (tr === 'start') {
-      await ustaw({ scena: 'luk', petla: false, tempo: 1, obraz: 'lejek', kamera: 'zablokowana' });
+      await ustaw({ scena: 'luk', petla: false, tempo: 1, obraz: NOWY, kamera: 'zablokowana' });
       const s = await czekaj(CHWILE.lot, 60000, 'lot');
       await zrzut('00-start-lot');
       raport.chwile.start = s;
@@ -130,12 +132,12 @@ try {
           await ustaw({ kamera });
           // przejście kamery biegnie zegarem klatki (pauza zatrzymuje tylko grę)
           await sleep(1600); await klatki(6);
-          await ustaw({ obraz: 'lejek' }); await klatki(4);
-          await zrzut(`arkusz-${scena}-${kamera}-lejek`);
+          await ustaw({ obraz: NOWY }); await klatki(4);
+          await zrzut(`arkusz-${scena}-${kamera}-${NOWY}`);
           await ustaw({ obraz: 'tafla' }); await klatki(4);
           await zrzut(`arkusz-${scena}-${kamera}-tafla`);
         }
-        await ustaw({ kamera: 'zablokowana', obraz: 'lejek' });
+        await ustaw({ kamera: 'zablokowana', obraz: NOWY });
         await sleep(800);
       }
     }
@@ -146,15 +148,15 @@ try {
         raport.chwile[`para-${scena}-${chwila}`] = { skok: s.skok, lejek: s.lejek, kilwater: s.kilwater };
         await ustaw({ obraz: 'tafla' }); await klatki(4);
         await zrzut(`para-${scena}-${chwila}-tafla`);
-        await ustaw({ obraz: 'lejek' }); await klatki(4);
-        await zrzut(`para-${scena}-${chwila}-lejek`);
+        await ustaw({ obraz: NOWY }); await klatki(4);
+        await zrzut(`para-${scena}-${chwila}-${NOWY}`);
       }
     }
     if (tr === 'ladowanie') {
       // ładowanie i kop (etap 1 — bez zmian, na tafli) z trzech póz: tempo 0,25, pauza w chwili
       for (const kamera of ['zablokowana', 'tyl', 'bok']) {
         for (const chwila of ['ladowanie', 'kop']) {
-          await ustaw({ pauza: false, petla: false, tempo: 0.25, obraz: 'lejek', kamera: 'zablokowana', scena: 'przelot' });
+          await ustaw({ pauza: false, petla: false, tempo: 0.25, obraz: NOWY, kamera: 'zablokowana', scena: 'przelot' });
           await klatki(2);
           await ustaw({ kamera }); await sleep(chwila === 'ladowanie' ? 0 : 0);
           const s = await czekaj(CHWILE[chwila], 60000, chwila);
@@ -174,8 +176,8 @@ try {
           await ustaw({ zoom: 0.03 * H / 900 }); await sleep(300); await klatki(6);
           await ustaw({ obraz: 'tafla' }); await klatki(4);
           await zrzut(`szeroko-${koniec}-${chwila}-tafla`);
-          await ustaw({ obraz: 'lejek' }); await klatki(4);
-          await zrzut(`szeroko-${koniec}-${chwila}-lejek`);
+          await ustaw({ obraz: NOWY }); await klatki(4);
+          await zrzut(`szeroko-${koniec}-${chwila}-${NOWY}`);
           raport.chwile[`szeroko-${koniec}-${chwila}`] = { skok: s.skok, lejek: s.lejek, kilwater: s.kilwater };
           await ustaw({ zoom: H / 9000 });
         }
@@ -201,10 +203,10 @@ try {
         await sleep(500); await klatki(8);
         const st = await stats();
         raport.chwile[`wnetrze-${nazwa}`] = { lejek: st.lejek };
-        await zrzut(`wnetrze-${nazwa}-lejek`);
+        await zrzut(`wnetrze-${nazwa}-${NOWY}`);
         await ustaw({ obraz: 'tafla' }); await klatki(4);
         await zrzut(`wnetrze-${nazwa}-tafla`);
-        await ustaw({ obraz: 'lejek' }); await klatki(4);
+        await ustaw({ obraz: NOWY }); await klatki(4);
         console.log(`  wnętrze ${nazwa}: kamera w lejku ${st.lejek.wLejku}, ściany tylne ${st.lejek.tyl}`);
       }
       await ustaw({ kamera: 'zablokowana' });
@@ -219,18 +221,18 @@ try {
       await ustaw({ zoom: 0.02 * H / 900 });
       await json(`${HAK}.kamera({ az: 180, kat: 84, przes: [${Ex - sx}, ${Ey + 12000 - sy}, 0] })`);
       await sleep(600); await klatki(6);
-      await zrzut('zaslanianie-lejek');
+      await zrzut(`zaslanianie-${NOWY}`);
       await ustaw({ obraz: 'tafla' }); await klatki(4);
       await zrzut('zaslanianie-tafla');
-      await ustaw({ obraz: 'lejek', statek: false }); await klatki(4);
-      await zrzut('zaslanianie-lejek-bez-statku');
+      await ustaw({ obraz: NOWY, statek: false }); await klatki(4);
+      await zrzut(`zaslanianie-${NOWY}-bez-statku`);
       await ustaw({ statek: true, kamera: 'zablokowana', zoom: H / 9000 });
       raport.chwile.zaslanianie = { skok: s.skok, lejek: s.lejek };
     }
     if (tr === 'przebieg') {
       // jeden skok z łukiem w tempie 0,5: zrzut co ~0,35 s czasu gry (narastanie, zakręt, wyjście, osiadanie)
       for (const kamera of ['zablokowana', 'tyl']) {
-        await ustaw({ pauza: false, petla: false, tempo: 0.5, obraz: 'lejek', kamera, scena: 'luk' });
+        await ustaw({ pauza: false, petla: false, tempo: 0.5, obraz: NOWY, kamera, scena: 'luk' });
         await sleep(1500);
         let i = 0;
         for (;;) {
@@ -273,17 +275,17 @@ try {
       for (const [poza, ustawPoze] of Object.entries(POZY)) {
         if (cudzy) break;
         const s = await ustawPoze();
-        const wyniki = { brak: [], tafla: [], lejek: [] };
-        for (let r = 0; r < gpu.rundy && !cudzy; r++) { for (const o of ['brak', 'tafla', 'lejek']) wyniki[o].push(await proba(o)); cudzy = cudzyHarness(); }
+        const wyniki = { brak: [], tafla: [], [NOWY]: [] };
+        for (let r = 0; r < gpu.rundy && !cudzy; r++) { for (const o of ['brak', 'tafla', NOWY]) wyniki[o].push(await proba(o)); cudzy = cudzyHarness(); }
         const st = (await stats()).lejek;   // obraz 'lejek' po ostatniej próbie rundy
-        const m = { brak: med(wyniki.brak), tafla: med(wyniki.tafla), lejek: med(wyniki.lejek) };
+        const m = { brak: med(wyniki.brak), tafla: med(wyniki.tafla), [NOWY]: med(wyniki[NOWY]) };
         const rozrzut = Object.fromEntries(Object.entries(wyniki).map(([k, a]) => [k, [Math.min(...a), Math.max(...a)]]));
         gpu.pozy[poza] = { chwila: { skok: s.skok }, lejek: { wLejku: st.wLejku, tyl: st.tyl, dlugosc: st.dlugosc },
-          proby: wyniki, mediany: m, rozrzut, kosztTafli: +(m.tafla - m.brak).toFixed(3), kosztLejka: +(m.lejek - m.brak).toFixed(3) };
-        console.log(`GPU ${poza} (${W}×${H}; kamera w lejku ${st.wLejku}, ściany tylne ${st.tyl}): bez ${m.brak} ms, tafla ${m.tafla} ms (+${gpu.pozy[poza].kosztTafli}), lejek ${m.lejek} ms (+${gpu.pozy[poza].kosztLejka})`);
+          proby: wyniki, mediany: m, rozrzut, kosztTafli: +(m.tafla - m.brak).toFixed(3), kosztLejka: +(m[NOWY] - m.brak).toFixed(3) };
+        console.log(`GPU ${poza} (${W}×${H}; kamera w lejku ${st.wLejku}, ściany tylne ${st.tyl}): bez ${m.brak} ms, tafla ${m.tafla} ms (+${gpu.pozy[poza].kosztTafli}), ${NOWY} ${m[NOWY]} ms (+${gpu.pozy[poza].kosztLejka})`);
         if (poza === 'wnetrze' && st.tyl !== 1) { console.log('GPU wnetrze: ściany tylne NIE włączone — poza do poprawy'); kod = 1; }
       }
-      await ustaw({ obraz: 'lejek', kamera: 'zablokowana' });
+      await ustaw({ obraz: NOWY, kamera: 'zablokowana' });
       if (cudzy) { raport.gpu = { odrzucony: 'cudzy harness w trakcie pomiaru' }; console.log('GPU: ODRZUCONY — cudzy harness w trakcie'); kod = 3; continue; }
       raport.gpu = gpu;
     }

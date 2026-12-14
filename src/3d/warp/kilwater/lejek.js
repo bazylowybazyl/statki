@@ -20,9 +20,13 @@ import { SladToru, LEJEK, LEJEK_KADLUB_PRZED, odleglosciPierscieni, promienLejka
 import { PHASE } from './automat.js';
 import { growEndOf, growSoftOf } from './ksztalt.js';
 import { IMPLOZJA } from './ksztalt.js';
+import { BRYLA, UB, createBrylaMesh, promienOtoczki } from './brylaTSL.js';
 
-/** tafla — obraz jak w grze; lejek — klin lotu i hamowania na lejku; brak — bez tafli i lejka (pomiar kosztu narzędzia). */
-export const LEJEK_TRYB = Object.freeze({ tafla: 'tafla', lejek: 'lejek', brak: 'brak' });
+/**
+ * tafla — obraz jak w grze; lejek — klin lotu i hamowania na lejku; bryla — wolumetryczny kilwater z prototypu Gemini 3D
+ * (brylaTSL.js: lot i wyjście; ładowanie i kop zostają na tafli); brak — bez tafli, lejka i bryły (pomiar kosztu narzędzia).
+ */
+export const LEJEK_TRYB = Object.freeze({ tafla: 'tafla', lejek: 'lejek', bryla: 'bryla', brak: 'brak' });
 export const LEJEK_KONIEC = Object.freeze({ wzor: 'wzor', swiat: 'swiat' });
 
 export class LejekKilwatera {
@@ -44,6 +48,14 @@ export class LejekKilwatera {
     this._faza = -1;
     this._wL = { d: 0, r: 0, i: -1, q: Infinity };
     this.stats = { klatki: 0, widoczny: 0, dlugosc: 0, wLejku: 0, tyl: 0, faza: '', taflaUkryta: 0, sila: 0 };
+    // bryła (prototyp Gemini 3D): stan prototypu — moc pola, początek i koniec śladu za rufą [j. prototypu], faza żyłek
+    this.meshBryla = null;
+    const NB = BRYLA.pierscienie;
+    this._bOdl = new Float64Array(NB);
+    this._bPos = new Float64Array(NB * 3);
+    this._bTan = new Float64Array(NB * 3);
+    this._b = { on: false, wf: 0, head: 0, tail: 0, flow: 0, wyjscie: -1, zegar: NaN, faza: -1 };
+    this.statsBryla = { widoczna: 0, wf: 0, head: 0, tail: 0, faza: '' };
   }
 
   /** Siatka, rozgrzewka i krok Core3D.fx (po WarpNurt.init — kilwater tafli już jest). */
@@ -54,7 +66,12 @@ export class LejekKilwatera {
     for (const m of [przod, tyl]) { m.layers.set(KILWATER_PLANE_LAYER); m.visible = false; scene.add(m); }
     this.mesh = przod;
     this.meshTyl = tyl;
-    Core3D.warmup?.add({ name: 'kilwater: lejek', objects: () => [przod, tyl], layer: KILWATER_PLANE_LAYER, phase: 'loading' });
+    const bryla = createBrylaMesh(Core3D.kilwaterBackdrop.texture);
+    bryla.layers.set(KILWATER_PLANE_LAYER);
+    bryla.visible = false;
+    scene.add(bryla);
+    this.meshBryla = bryla;
+    Core3D.warmup?.add({ name: 'kilwater: lejek', objects: () => [przod, tyl, bryla], layer: KILWATER_PLANE_LAYER, phase: 'loading' });
     // po kroku „kilwater gracza” (order 0): czyta jego uniformy tej klatki
     Core3D.addFxStep({ name: 'kilwater: lejek', order: 1, update: () => this._fx() });
     return this;
@@ -83,6 +100,8 @@ export class LejekKilwatera {
     if (!mesh || !M) return;
     tyl.visible = false;
     this.stats.tyl = 0;
+    if (this.tryb === LEJEK_TRYB.bryla) { mesh.visible = false; this._fxBryla(); return; }
+    if (this.meshBryla) this.meshBryla.visible = false;
     this.stats.klatki++;
     const G = kg.G;
     // droga w chwili kopu (koniec śladu 'swiat'); faza z automatu tafli
@@ -151,6 +170,110 @@ export class LejekKilwatera {
     if (!this._pierwsza && Core3D.warmup && typeof Core3D.warmup.compileNow === 'function') {
       this._pierwsza = true;
       Core3D.warmup.compileNow([mesh, tyl], { name: 'kilwater: lejek (pierwszy skok)', layer: KILWATER_PLANE_LAYER });
+    }
+  }
+
+  /**
+   * Bryła (prototyp Gemini 3D, brylaTSL.js). Stan prototypu z faz automatu tafli (zegar efektu WarpNurt — pauza stoi):
+   * kop → ślad od rufy (koniec 0,5, moc pola 0,32), lot → moc 1, koniec śladu rośnie z prędkością prototypu
+   * (BRYLA.narastanie [j. prot./s]) do BRYLA.ogon, wyjście / hamowanie → moc gaśnie, ślad odrywa się od rufy (początek
+   * +16 j./s) i kurczy od końca (−12 j./s), najdłużej 4,2 s. Tafla jak w trybie „Lejek”: bez klina lotu, fali doganiającej
+   * i podniesienia osiadania (wyjście rysuje bryła); ładowanie i kop zostają na tafli.
+   */
+  _fxBryla() {
+    const kg = this.kg, M = kg.meshes, G = kg.G, b = this._b, bm = this.meshBryla;
+    if (!bm) return;
+    const zeg = Number(kg.clock) || 0;
+    const dt = Number.isFinite(b.zegar) ? Math.max(0, Math.min(0.05, zeg - b.zegar)) : 0;
+    b.zegar = zeg;
+    const on = kg.on && kg.visible;
+    // tafla: tylko ładowanie, kop i błysk (klin lotu i wyjście — bryła)
+    U.uWakeStrength.value = 0;
+    U.uOvertakeStrength.value = 0;
+    U.uSettle.value.set(0, 0);
+    const kopOkno = U.uKickFx.value.y > 0.5 && U.uKickT.value > -IMPLOZJA.time && U.uKickT.value < 0;
+    const taflaPusta = U.uChargeTension.value < 1e-3 && U.uFlashIntensity.value < 1e-3 && U.uShockAlpha.value < 1e-3 && !kopOkno;
+    if (taflaPusta) M.plane.visible = false;
+    this.stats.taflaUkryta = taflaPusta ? 1 : 0;
+    // stan prototypu z faz automatu
+    const f = G.phase;
+    const lot = f === PHASE.BURST || f === PHASE.CRUISE;
+    const wyj = f === PHASE.EXIT || f === PHASE.BRAKE;
+    if (lot && b.faza !== PHASE.BURST && b.faza !== PHASE.CRUISE) {
+      b.on = true; b.head = 0; b.tail = 0.5; b.wf = Math.max(b.wf, 0.32); b.wyjscie = -1;
+    }
+    const L = Math.max(40, Number(kg.L) || 1700);
+    const kP = L / BRYLA.dlugoscOkretu;
+    if (lot) {
+      b.wf += (1 - b.wf) * (1 - Math.exp(-4.5 * dt));
+      b.head += (0 - b.head) * (1 - Math.exp(-8 * dt));
+      // koniec śladu: prototyp rośnie z prędkością swojego okrętu (BRYLA.narastanie — w grze okręt jest o rzędy szybszy,
+      // więc to tylko podgląd); w grze 'wzor' — narastanie tafli (koniec przy żyłkach, przyjęte 2026-12-05), 'swiat' —
+      // droga od kopu po torze (koniec w ośrodku); długość [j. prot.] = 2,9 + odległość końca za środkiem kadłuba / kP
+      let dKoniec;
+      if (this.koniec === LEJEK_KONIEC.swiat) {
+        if (G.phase === PHASE.BURST && this._faza !== PHASE.BURST) this._drogaKopu = this.slad.drogaTeraz;
+        dKoniec = Math.max(0, this.slad.drogaTeraz - this._drogaKopu) / Math.max(1e-6, this.skalaUkladu);
+      } else {
+        dKoniec = (LEJEK_KADLUB_PRZED - (U.uGrowEnd.value - U.uGrowSoft.value)) * Math.max(1e-3, kg.k);
+      }
+      b.tail = Math.max(b.tail, Math.min(BRYLA.ogon, 2.9 + dKoniec / kP));
+    } else if (b.on) {
+      if (b.wyjscie < 0) b.wyjscie = 0;
+      b.wyjscie += dt;
+      b.wf += (0 - b.wf) * (1 - Math.exp(-3.5 * dt));
+      b.head += 16 * dt;
+      b.tail = Math.max(b.head + 0.5, b.tail - 12 * dt);
+      if (b.head >= b.tail - 1 || b.wyjscie > 4.2 || (!wyj && f !== PHASE.DRIFT && b.wyjscie > 0.5)) b.on = false;
+    }
+    b.faza = f;
+    this._faza = f;
+    b.flow += (2.4 + 10.5 * b.wf) * dt;
+    const st = this.statsBryla;
+    st.wf = +b.wf.toFixed(3); st.head = +b.head.toFixed(2); st.tail = +b.tail.toFixed(2); st.faza = PHASE_NAZWA[f] || '';
+    if (!on || !b.on || (b.tail <= b.head + 0.2 && b.wf < 0.01)) { bm.visible = false; st.widoczna = 0; this.stats.widoczny = 0; return; }
+    // pierścienie obrysu: od czoła czapy (albo rufy bez pola) do końca śladu + zapas [s prototypu]
+    const sPrzod = b.wf > 0.01 ? BRYLA.czolo : 3.4;
+    const sKoniec = 3.4 - (b.tail + BRYLA.zapasOgona);
+    const odl0 = BRYLA.srodekKadluba - sPrzod, odl1 = BRYLA.srodekKadluba - sKoniec;
+    const N = BRYLA.pierscienie, odl = this._bOdl, pos = this._bPos, tan = this._bTan;
+    odleglosciPierscieni(odl0 * kP, odl1 * kP, N, odl, BRYLA.gestosc);
+    this.slad.probkuj(odl, N, pos, tan);
+    const A = UB.uSlad.array;
+    let R = 0;
+    for (let i = 0; i < N; i++) {
+      const s = BRYLA.srodekKadluba - odl[i] / kP;
+      R = Math.max(R, promienOtoczki(s, b.wf));        // obrys bez wcięć (jedna warstwa ścian tylnych na promień)
+      const o = i * 3;
+      A[i].set(pos[o], pos[o + 1], pos[o + 2], s);
+      A[N + i].set(tan[o], tan[o + 1], tan[o + 2], R);
+    }
+    UB.uKP.value = kP;
+    UB.uOdl0.value = odl0;
+    UB.uOdl1.value = odl1;
+    UB.uTrailHeadBack.value = b.head;
+    UB.uTrailTailBack.value = b.tail;
+    UB.uWarpFactor.value = b.wf;
+    UB.uFlowPhase.value = b.flow;
+    UB.uUserRefraction.value = 1;
+    UB.uUserWake.value = 1;
+    const sl = this.slad;
+    bm.position.set(sl.gx, sl.gy, sl.gz);
+    bm.updateMatrixWorld(true);
+    UB.uCamL.value.set(this._cam.x - sl.gx, this._cam.y - sl.gy, this._cam.z - sl.gz);
+    const cam = Core3D.getPassCamera ? Core3D.getPassCamera(false) : null;
+    if (cam && cam.matrixWorld) {
+      const e = cam.matrixWorld.elements;
+      UB.uCamRight.value.set(e[0], e[1], e[2]).normalize();
+      UB.uCamUp.value.set(e[4], e[5], e[6]).normalize();
+    }
+    bm.visible = true;
+    st.widoczna = 1;
+    this.stats.widoczny = 1;
+    this.stats.dlugosc = +(sPrzod - sKoniec).toFixed(1);
+    if (!this._pierwszaBryla && Core3D.warmup && typeof Core3D.warmup.compileNow === 'function') {
+      this._pierwszaBryla = true;
+      Core3D.warmup.compileNow([bm], { name: 'kilwater: bryła (pierwszy skok)', layer: KILWATER_PLANE_LAYER });
     }
   }
 }

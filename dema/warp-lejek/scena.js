@@ -33,7 +33,7 @@ const $ = (id) => document.getElementById(id);
 const hak = window.__demo = { ready: false, error: null };
 const S = {
   bledy: [], pipelineSync: 0, pipelineSyncNazwy: [], odsloniete: false, klatki: 0, fps: 0, fpsK: 0, fpsT: 0, ost: 0,
-  obraz: LEJEK_TRYB.lejek, scena: 'luk', kamera: 'zablokowana', petla: true, pauza: false, tempo: 1, wysokosc: 0,
+  obraz: LEJEK_TRYB.bryla, scena: 'luk', kamera: 'zablokowana', petla: true, pauza: false, tempo: 1, wysokosc: 0,
   koniecSkoku: -1, recznie: false, czekajacy: []
 };
 function zglos(t) {
@@ -137,6 +137,7 @@ async function main() {
   kurtyna('warp „Nurt” i lejek…');
   WarpNurt.init();
   const lejek = new LejekKilwatera().attach(Core3D.scene, WarpNurt.kilwater);
+  lejek.tryb = S.obraz;
   const kule = kuleSwiata(uklad);
   const sceny = zbudujSceny(uklad, u);
   const skok = new SkokAtlasa({ L: atlas.dlugosc, cialaSpowolnienia: cialaZwolnienia(kule) });
@@ -196,7 +197,7 @@ async function main() {
       box.appendChild(b);
     }
   }
-  przyciski('obraz', [[LEJEK_TRYB.tafla, 'Tafla (dziś)'], [LEJEK_TRYB.lejek, 'Lejek']], (id) => { S.obraz = id; lejek.tryb = id; odswiezPanel(); });
+  przyciski('obraz', [[LEJEK_TRYB.tafla, 'Tafla (dziś)'], [LEJEK_TRYB.lejek, 'Lejek'], [LEJEK_TRYB.bryla, 'Bryła 3D (Gemini)']], (id) => { S.obraz = id; lejek.tryb = id; odswiezPanel(); });
   przyciski('scena', Object.entries(sceny).map(([id, s]) => [id, s.nazwa]), uruchomScene);
   przyciski('kamera', [['zablokowana', 'Zablokowana'], ['tyl', 'Od tyłu'], ['bok', 'Z boku'], ['swobodna', 'Swobodna (Alt)']], ustawKamere);
   przyciski('koniec', [[LEJEK_KONIEC.wzor, 'Jak tafla (przy żyłkach)'], [LEJEK_KONIEC.swiat, 'W miejscu kopu (świat)']], (id) => { lejek.koniec = id; odswiezPanel(); });
@@ -362,7 +363,7 @@ async function main() {
         obraz: S.obraz, scena: S.scena, kamera: { tryb: kam.tryb, poza: S.kamera, az: +kam.az.toFixed(2), kat: +kam.kat.toFixed(2), zoom: +kam.zoom.toFixed(4) },
         skok: { stan: skok.stan, t: +skok.t.toFixed(3), v: Math.round(skok.v), s: Math.round(skok.s), dlugosc: skok.tor ? Math.round(skok.tor.len) : 0, vc: Math.round(skok.vc), kopy: skok.kopy,
           rampaWiek: skok.rampa ? +skok.rampa.age.toFixed(3) : null, x: skok.x, y: skok.y, kurs: +skok.kurs.toFixed(4) },
-        kilwater: kg ? { ...kg.stats, k: +kg.k.toFixed(2) } : null, lejek: { ...lejek.stats, koniec: lejek.koniec, tryb: lejek.tryb },
+        kilwater: kg ? { ...kg.stats, k: +kg.k.toFixed(2) } : null, lejek: { ...lejek.stats, koniec: lejek.koniec, tryb: lejek.tryb }, bryla: { ...lejek.statsBryla },
         kilwaterPass: { ...Core3D.kilwaterStats }
       };
     },

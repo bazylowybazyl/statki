@@ -1,5 +1,5 @@
 # Arkusze zrzutów dema „Warp — lejek ze śladem” (scripts/webgpu/warp-lejek-demo.mjs → <katalog>/*.png).
-#   python scripts/webgpu/warp-lejek-arkusz.py <katalog> [--szer 640]
+#   python scripts/webgpu/warp-lejek-arkusz.py <katalog> [--szer 640] [--obraz lejek|bryla]
 # Składa:
 #  • arkusz-<obraz>.jpg — 3 sceny (wiersze) × 3 pozy kamery (kolumny: zablokowana, od tyłu, z boku), obraz lejek / tafla;
 #  • pary.jpg — pary tafla | lejek z pozy zablokowanej (ta sama klatka), wiersz na chwilę;
@@ -34,9 +34,10 @@ def siatka(pliki, kolumny, szer, podpisy, wyj):
 def main():
     kat = sys.argv[1]
     szer = int(sys.argv[sys.argv.index('--szer') + 1]) if '--szer' in sys.argv else 640
+    nowy = sys.argv[sys.argv.index('--obraz') + 1] if '--obraz' in sys.argv else 'lejek'
     sceny = [('prosty', 'Skok prosty'), ('luk', 'Skok z omijaniem planety'), ('przelot', 'Przelot obok planety')]
     kamery = [('zablokowana', 'zablokowana'), ('tyl', 'od tyłu'), ('bok', 'z boku')]
-    for obraz in ('lejek', 'tafla'):
+    for obraz in (nowy, 'tafla'):
         pl, po = [], []
         for s, sn in sceny:
             for k, kn in kamery:
@@ -47,15 +48,15 @@ def main():
     pary = sorted(glob.glob(os.path.join(kat, 'para-*-tafla.png')))
     pl, po = [], []
     for p in pary:
-        q = p.replace('-tafla.png', '-lejek.png')
+        q = p.replace('-tafla.png', f'-{nowy}.png')
         if os.path.exists(q):
             n = os.path.basename(p)[5:-10]
-            pl += [p, q]; po += [f'{n} · tafla (dziś)', f'{n} · lejek']
+            pl += [p, q]; po += [f'{n} · tafla (dziś)', f'{n} · {nowy}']
     siatka(pl, 2, szer, po, os.path.join(kat, 'pary.jpg'))
     for k in ('zablokowana', 'tyl'):
         pl = sorted(glob.glob(os.path.join(kat, f'przebieg-{k}-*.png')))
         siatka(pl, 5, max(320, szer // 2), [os.path.basename(p)[:-4] for p in pl], os.path.join(kat, f'przebieg-{k}.jpg'))
-    z = [os.path.join(kat, n) for n in ('zaslanianie-tafla.png', 'zaslanianie-lejek.png', 'zaslanianie-lejek-bez-statku.png') if os.path.exists(os.path.join(kat, n))]
+    z = [os.path.join(kat, n) for n in ('zaslanianie-tafla.png', f'zaslanianie-{nowy}.png', f'zaslanianie-{nowy}-bez-statku.png') if os.path.exists(os.path.join(kat, n))]
     siatka(z, 3, szer, [os.path.basename(p)[:-4] for p in z], os.path.join(kat, 'zaslanianie.jpg'))
 
 main()

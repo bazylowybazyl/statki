@@ -166,3 +166,39 @@ test('tor demo z omijaniem: łamana planera gry (trasa.js) z zaokrąglonym naro�
   const Lx = E.x + Math.cos(0.42) * 96000, Ly = E.y + Math.sin(0.42) * 96000;
   for (let s = 0; s <= tor.len; s += 500) { punktToru(tor, s, o); assert.ok(Math.hypot(o.x - Lx, o.y - Ly) > 40000, 'tor z dala od Luny'); }
 });
+
+// ── BRYŁA (prototyp Gemini 3D — brylaTSL.js) ─────────────────────────────────────────────────────────────────────────
+test('bryła: obrys = otoczka prototypu (stożek ellipR 1,85 i czapa dziobowa), czoło zamknięte, denko na końcu śladu', async () => {
+  const { BRYLA, promienOtoczki, geometriaBryly } = await import('../src/3d/warp/kilwater/brylaTSL.js');
+  const z = BRYLA.zapasPromienia;
+  // za czapą sam stożek: 1,85 · (0,62 + sB · 0,212)
+  assert.ok(Math.abs(promienOtoczki(-20, 1) - 1.85 * (0.62 + 23.4 * 0.212) * z) < 1e-9);
+  // czoło czapy (4,65 + grubość) — promień 0; bez pola (moc 0) przed rufą nic
+  assert.ok(promienOtoczki(BRYLA.czolo, 1) < 1e-9 && promienOtoczki(4, 0) < 1e-9);
+  // przy kadłubie czapa szersza od stożka (opływa okręt)
+  assert.ok(promienOtoczki(0, 1) > promienOtoczki(0, 0) + 1);
+  const g = geometriaBryly(8, 6);
+  const p = g.getAttribute('position'), n = p.count;
+  assert.equal(n, 8 * 7 + 1, 'pierścienie + środek denka');
+  assert.equal(p.getY(n - 1), -1, 'środek denka: y = −1 (promień 0 w shaderze)');
+  assert.equal(g.getIndex().count, (8 - 1) * 6 * 6 + 6 * 3, 'rura + denko');
+});
+
+test('WGSL: bryła buduje się; ślad ze stałą nazwą, szum z layoutem, ściany tylne, barwy prototypu, marsz z przerwaniem', async () => {
+  const { createBrylaMesh } = await import('../src/3d/warp/kilwater/brylaTSL.js');
+  const mesh = createBrylaMesh(new THREE.Texture());
+  assert.equal(mesh.material.side, THREE.BackSide, 'jedna warstwa ścian tylnych na promień');
+  assert.equal(mesh.material.depthTest, true, 'planeta bliżej kamery zasłania bryłę');
+  assert.equal(mesh.material.depthWrite, false);
+  assert.ok(mesh.renderOrder < -1e6, 'przed taflą (ładowanie i kop tafli kładą się na bryle)');
+  const s = buildMesh(mesh);
+  assert.match(s.vertex, /brylaSlad/);
+  assert.match(s.fragment, /brylaSlad/);
+  assert.match(s.fragment, /fn brylaSzum3/, 'szum — funkcja z layoutem (płaska, pułapka 35)');
+  assert.match(s.fragment, /textureSampleLevel/);
+  assert.doesNotMatch(s.fragment, /textureSample\(/);
+  assert.match(s.fragment, /loop|for \(/);
+  assert.match(s.fragment, /break/);
+  // paleta prototypu: szafir → cyjan → biel
+  for (const c of ['0.06', '0.34', '0.88', '0.22', '0.76', '0.95', '0.99', '1.55']) assert.ok(s.fragment.includes(c), `barwa prototypu ${c}`);
+});
