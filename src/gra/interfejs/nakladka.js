@@ -102,8 +102,9 @@ export function utworzNakladke(kanwa) {
       N.stat.cialo = null; N.stat.malych = 0;
       if (s.ciala) rysujCiala(s, s.ciala);
       ctx.restore();
-      // cel podróży poza kadrem — grot przy krawędzi (poza przycięciem: grot leży w pasie krawędzi)
-      if (s.ciala) grotCiala(s, s.ciala);
+      // cel podróży poza kadrem — grot przy krawędzi (poza przycięciem kopuły: grot leży w pasie krawędzi; panele DOM —
+      // napęd, karta celu, przełączniki F2 — dalej wycięte, grot nie wchodzi pod otwarty panel)
+      if (s.ciala) { ctx.save(); przytnijDoKadru(0, s.strefy); grotCiala(s, s.ciala); ctx.restore(); }
       // 3. znaczniki krawędzi: wrogowie w walce poza kadrem (cel namierzony — własny grot niżej)
       layout.bottom = s.kokpit || 0;
       layout.project = v.project;

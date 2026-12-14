@@ -18,8 +18,10 @@
 //  - KLIK PPM: wciśnięcie i puszczenie bez ruchu ponad `klikPx` i krócej niż `klikMs` — klik (TRAVEL TO na oznaczonym);
 //    dłużej / dalej — przeciągnięcie (obrót wolnej kamery w powłoce).
 // Okręty mają pierwszeństwo (namiar T): moduł strony nie podaje tu kursora, gdy pod nim jest okręt.
-// WARIANTY DO OCENY UŻYTKOWNIKA (zasada 2026-12-14: przełącznik w grze, nie parametr adresu): `NAMIAR_CIAL.etykiety`
-// ('stale' | 'przyKursorze') i `NAMIAR_CIAL.czasLadowania` — jedno miejsce, do podpięcia w panelu przełączników.
+// WARIANTY DO OCENY UŻYTKOWNIKA (zasada 2026-12-14: przełącznik w grze, nie parametr adresu): `PRZELACZNIKI_NAMIARU`
+// niżej — czas ładowania, etykiety planet, groty planet przy krawędzi (panel F2, tryb `naZywo`: piszą `NAMIAR_CIAL`).
+// Ładowanie STOI przy wciśniętym LPM (ogień), ŚPM i PPM z przeciągnięciem (obrót / przesuw kamery) — strzelanie obok
+// planety nie zmienia celu podróży (`ladowanieWstrzymane`).
 // ============================================================
 import { rzutNaEkran, promienEkranu } from '../kamera.js';
 
@@ -37,6 +39,48 @@ export const NAMIAR_CIAL = {
   krawedz: true,          // ciała poza kadrem — grot z nazwą przy krawędzi (do namierzania w kamerze zablokowanej)
   marginesKrawedzi: 72    // px CSS — grot wewnątrz pasa znaczników krawędzi wrogów (jak grot celu)
 };
+
+const opcja = (wartosc, etykieta) => Object.freeze({ wartosc, etykieta });
+/**
+ * Przełączniki w grze (rejestr `src/gra/przelaczniki.js`, panel F2) — wpisy bez `przyZmianie` (dokłada moduł strony:
+ * `ustawNastaweNamiaru`). Domyślne = wartości `NAMIAR_CIAL` wyżej.
+ */
+export const PRZELACZNIKI_NAMIARU = Object.freeze([
+  Object.freeze({
+    id: 'namiarCzas', pole: 'czasLadowania', nazwa: 'Namierzanie planet: czas ładowania', krotko: 'namiar',
+    opis: 'Jak długo trzymać kursor na planecie (albo jej grocie przy krawędzi), żeby została celem podróży. Dłuższy — kursor zostawiony na tarczy Ziemi rzadziej sam przestawi cel.',
+    opcje: Object.freeze([opcja(0.4, 'krótki 0,4 s'), opcja(0.7, 'zwykły 0,7 s'), opcja(1.2, 'długi 1,2 s')]),
+    domyslna: 0.7, tryb: 'naZywo'
+  }),
+  Object.freeze({
+    id: 'namiarEtykiety', pole: 'etykiety', nazwa: 'Etykiety planet', krotko: 'etykiety',
+    opis: 'Nazwy przy planetach małych na ekranie: stałe — przy każdej; przy kursorze — tylko przy tych blisko kursora.',
+    opcje: Object.freeze([opcja('stale', 'stałe'), opcja('przyKursorze', 'przy kursorze')]),
+    domyslna: 'stale', tryb: 'naZywo'
+  }),
+  Object.freeze({
+    id: 'namiarGroty', pole: 'krawedz', nazwa: 'Groty planet przy krawędzi', krotko: 'groty planet',
+    opis: 'Planety poza kadrem mają przy krawędzi mały grot z nazwą w ich stronę — można go namierzyć kursorem i kliknąć PPM (tak wybiera się cel w kamerze zablokowanej).',
+    opcje: Object.freeze([opcja('wlaczone', 'włączone'), opcja('wylaczone', 'wyłączone')]),
+    domyslna: 'wlaczone', tryb: 'naZywo'
+  })
+]);
+
+/** Wartość przełącznika → pole `NAMIAR_CIAL` (groty: 'wlaczone' / 'wylaczone' → true / false). */
+export function ustawNastaweNamiaru(wpis, v) {
+  NAMIAR_CIAL[wpis.pole] = wpis.pole === 'krawedz' ? v === 'wlaczone' : v;
+  return NAMIAR_CIAL[wpis.pole];
+}
+
+/**
+ * Ładowanie wstrzymane: wciśnięty LPM (ogień), ŚPM (przesuw kamery) albo PPM przeciągnięty dalej niż `klikPx` (obrót
+ * kamery). `mysz` — stan myszy powłoki (`lewy`, `prawy`, `srodek`), `st` — stan namierzania (PPM od `ppmWcisniety`).
+ */
+export function ladowanieWstrzymane(mysz, st) {
+  if (!mysz) return false;
+  if (mysz.lewy || mysz.srodek) return true;
+  return !!(mysz.prawy && st && st.ppm.wcisniety && st.ppm.ruch > NAMIAR_CIAL.klikPx);
+}
 
 /**
  * Punkt przy krawędzi kadru (W × H) w stronę rzutu (px, py; `depth` ≤ 0 — za kamerą, rzut odbity) od środka kadru,
