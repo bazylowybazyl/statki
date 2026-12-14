@@ -17,6 +17,9 @@
 // od sylwetki do sylwetki (z góry D = prawa burta — obraz = tafla; z boku — klin z grubością), a u jest liniowe w ekranie,
 // więc kierunek refrakcji z jakobianu jest gładki. Kamera W przekroju (wewnątrz lejka): D → prawa burta (kąt wokół osi:
 // ramiona na lewej i prawej ściance, ślad środkowy u góry i u dołu tunelu). Ściany tylne — tylko z wnętrza (waga vIn).
+// DWIE SIATKI na tej samej geometrii i tym samym grafie (dwa warianty materiału): ściany PRZEDNIE (zawsze) i TYLNE (tylko
+// z kamerą w lejku albo przy nim — sterownik). Odrzucenie `Discard` w WGSL nie kończy pracy fragmentu (pułapka 13), więc
+// tylne ściany jednej siatki DoubleSide liczyły całe pole wzoru także z zewnątrz (pomiar 5120 × 1440: ~+0,5 ms).
 // RYSUNEK: pass Core3D `kilwater` (warstwa KILWATER_PLANE_LAYER — kopia tła pod passem gry), Z TESTEM GŁĘBI (wspólna
 // głębia jednego świata: planeta bliżej kamery zasłania lejek), bez zapisu głębi; kadłub rysuje pass gry po nim (nie jest
 // łamany). Pozycje świata: początek siatki (`mesh.position`, double) przy statku, bufor śladu — małe liczby (float32).
@@ -82,15 +85,17 @@ export function geometriaLejka(N = LEJEK.pierscienie, M = LEJEK.wokol) {
   return g;
 }
 
-/** Materiał lejka (graf RAZ). `backdrop` — Core3D.kilwaterBackdrop.texture (tło pod taflą: kopia przed passem gry). */
-export function createLejekMaterial(backdrop, N = LEJEK.pierscienie, M = LEJEK.wokol) {
+/**
+ * Materiał lejka (graf RAZ na wariant ścian). `backdrop` — Core3D.kilwaterBackdrop.texture (tło pod taflą: kopia przed
+ * passem gry); `side` — THREE.FrontSide (ściany przednie) albo THREE.BackSide (tylne — waga vIn: tylko z kamerą w lejku).
+ */
+export function createLejekMaterial(backdrop, side = THREE.FrontSide, N = LEJEK.pierscienie, M = LEJEK.wokol) {
   const m = new THREE.MeshBasicNodeMaterial();
-  m.name = 'kilwater: lejek';
+  m.name = side === THREE.BackSide ? 'kilwater: lejek (tył)' : 'kilwater: lejek';
   m.transparent = false;                 // jak tafla: lista nieprzezroczystych z mieszaniem
   m.depthWrite = false;
   m.depthTest = true;                    // wspólna głębia: planeta bliżej kamery zasłania lejek
-  m.side = THREE.DoubleSide;             // ściany tylne — z wnętrza lejka (waga vIn)
-  m.forceSinglePass = true;
+  m.side = side;
   m.lights = false;
   m.fog = false;
   m.blending = THREE.CustomBlending;     // jak tafla (NormalBlending wzoru: SrcAlpha, 1 − SrcAlpha; alfa celu bez zmian)
@@ -198,11 +203,16 @@ export function createLejekMaterial(backdrop, N = LEJEK.pierscienie, M = LEJEK.w
   return m;
 }
 
-/** Siatka lejka (warstwę ustawia sterownik). */
-export function createLejekMesh(backdrop) {
-  const mesh = new THREE.Mesh(geometriaLejka(), createLejekMaterial(backdrop));
-  mesh.name = 'kilwater: lejek';
-  mesh.frustumCulled = false;
-  mesh.renderOrder = -9e5;               // po tafli (−1e6) w tym samym passie
-  return mesh;
+/** Siatki lejka na wspólnej geometrii: { przod, tyl } (warstwę i widoczność ustawia sterownik). */
+export function createLejekMeshes(backdrop) {
+  const geo = geometriaLejka();
+  const przod = new THREE.Mesh(geo, createLejekMaterial(backdrop, THREE.FrontSide));
+  przod.name = 'kilwater: lejek';
+  przod.frustumCulled = false;
+  przod.renderOrder = -9e5;              // po tafli (−1e6) w tym samym passie
+  const tyl = new THREE.Mesh(geo, createLejekMaterial(backdrop, THREE.BackSide));
+  tyl.name = 'kilwater: lejek (tył)';
+  tyl.frustumCulled = false;
+  tyl.renderOrder = -9.5e5;              // ściany dalsze przed bliższymi
+  return { przod, tyl };
 }

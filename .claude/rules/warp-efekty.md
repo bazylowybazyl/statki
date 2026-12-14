@@ -103,6 +103,9 @@ paths:
   w lejku. Kolor i refrakcja — kopia 1:1 fragmentu tafli, kierunek przesunięcia zawsze w osiach ekranu (J⁻¹ · spadek).
   PRZEKRÓJ = obrys klina z góry: większy z ramienia klina + 2,2 σ zboczy i łuku dziobowego wzoru (parabola wokół kadłuba,
   gaśnie za rufą) — bez łuku czubek lejka był szpilką zamiast zaokrąglenia tafli.
+- DWIE SIATKI na wspólnej geometrii (dwa warianty materiału): ściany przednie zawsze, tylne tylko z kamerą w lejku albo
+  przy nim (`kameraWLejku` — odległość od osi / promień < `LEJEK.wnetrzeDo` × 1,15). `Discard` w WGSL nie kończy pracy
+  fragmentu (pułapka 13): jedna siatka DoubleSide liczyła pole wzoru na niewidocznych tylnych ścianach z zewnątrz.
 - RYSUNEK: pass `kilwater` (warstwa 14 — po kopii tła), Z TESTEM GŁĘBI bez zapisu (planeta bliżej kamery zasłania lejek),
   kadłub rysuje pass gry po nim (nie jest łamany); początek siatki = środek kadłuba (double w `mesh.position`), bufor śladu
   względem niego. KONIEC ŚLADU: 'wzor' (domyślny — jak tafla, koniec przyklejony do żyłek, narastanie przyjęte 12-05)

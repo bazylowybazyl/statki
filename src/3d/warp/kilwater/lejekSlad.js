@@ -172,18 +172,22 @@ export class SladToru {
 }
 
 /**
- * Odległość punktu (względem głowy) od osi lejka i promień tam: najbliższy pierścień spośród próbek (pos względem głowy),
- * promienie `rr` [j. świata]. Zwraca { d, r, i } — kamera w lejku, gdy d < r (mapowanie wzoru „z wnętrza”).
+ * Kamera względem lejka: odległość punktu (względem głowy) od OSI (łamana pierścieni `pos`) i promień przekroju tam
+ * (liniowo między pierścieniami, `rr` [j. świata]); `q` = najmniejsze d / r wzdłuż osi (< 1 — kamera w lejku). Zwraca
+ * { d, r, i, q } — sterownik włącza ściany tylne przy q < LEJEK.wnetrzeDo (+ zapas).
  */
-export function kameraWLejku(cx, cy, cz, pos, rr, n, out = { d: Infinity, r: 0, i: -1 }) {
-  let best = Infinity, bi = -1;
-  for (let i = 0; i < n; i++) {
-    const o = i * 3, dx = cx - pos[o], dy = cy - pos[o + 1], dz = cz - pos[o + 2];
-    const d2 = dx * dx + dy * dy + dz * dz;
-    if (d2 < best) { best = d2; bi = i; }
+export function kameraWLejku(cx, cy, cz, pos, rr, n, out = { d: Infinity, r: 0, i: -1, q: Infinity }) {
+  out.d = Infinity; out.r = 0; out.i = -1; out.q = Infinity;
+  for (let i = 0; i < n - 1; i++) {
+    const a = i * 3, b = a + 3;
+    const sx = pos[b] - pos[a], sy = pos[b + 1] - pos[a + 1], sz = pos[b + 2] - pos[a + 2];
+    const L2 = sx * sx + sy * sy + sz * sz;
+    let t = L2 > 1e-12 ? ((cx - pos[a]) * sx + (cy - pos[a + 1]) * sy + (cz - pos[a + 2]) * sz) / L2 : 0;
+    t = t < 0 ? 0 : t > 1 ? 1 : t;
+    const dx = cx - pos[a] - sx * t, dy = cy - pos[a + 1] - sy * t, dz = cz - pos[a + 2] - sz * t;
+    const d = Math.sqrt(dx * dx + dy * dy + dz * dz), r = rr[i] + (rr[i + 1] - rr[i]) * t;
+    const q = d / Math.max(1e-6, r);
+    if (q < out.q) { out.q = q; out.d = d; out.r = r; out.i = i; }
   }
-  out.i = bi;
-  out.d = Math.sqrt(best);
-  out.r = bi >= 0 ? rr[bi] : 0;
   return out;
 }

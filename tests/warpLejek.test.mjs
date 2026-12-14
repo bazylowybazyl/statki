@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three/webgpu';
 import { SladToru, LEJEK, LEJEK_KADLUB_PRZED, promienLejka, odleglosciPierscieni, kameraWLejku } from '../src/3d/warp/kilwater/lejekSlad.js';
-import { createLejekMesh, geometriaLejka, UL } from '../src/3d/warp/kilwater/lejekTSL.js';
+import { createLejekMeshes, geometriaLejka, UL } from '../src/3d/warp/kilwater/lejekTSL.js';
 
 test('ślad: prosta — punkty za głową po drodze, przed dziobem kursem, za historią prostą wstecz', () => {
   const s = new SladToru(64);
@@ -71,13 +71,14 @@ test('promień lejka = ramię klina wzoru + zbocza, przez szerokość i ścieśn
   assert.ok(Math.abs(LEJEK_KADLUB_PRZED - 0.4625) < 1e-12, 'jak kilwaterGracza.js: HULL_AHEAD');
 });
 
-test('kamera w lejku: najbliższy pierścień i jego promień', () => {
+test('kamera w lejku: odległość od osi (łamana pierścieni) i promień przekroju tam', () => {
   const pos = new Float64Array([0, 0, 0, -1000, 0, 0, -2000, 0, 0]);
   const rr = new Float64Array([10, 200, 400]);
   const w = kameraWLejku(-1900, 0, 150, pos, rr, 3);
-  assert.equal(w.i, 2);
-  assert.ok(w.d < w.r);
-  assert.ok(kameraWLejku(-1000, 0, 500, pos, rr, 3).d > 200);
+  assert.equal(w.i, 1);
+  assert.ok(Math.abs(w.d - 150) < 1e-9 && Math.abs(w.r - 380) < 1e-9 && w.q < 1, 'w lejku (promień liniowo między pierścieniami)');
+  assert.ok(kameraWLejku(-1000, 0, 500, pos, rr, 3).q > 1, 'obok lejka');
+  assert.ok(Math.abs(kameraWLejku(-500, 300, 0, pos, rr, 3).d - 300) < 1e-9, 'odległość od odcinka osi, nie od pierścienia');
 });
 
 // ── WGSL w Node (bez GPU) ──────────────────────────────────────────────────────────────────────────────────────────
@@ -95,12 +96,15 @@ function buildMesh(mesh) {
 }
 
 test('WGSL: lejek buduje się; wierzchołki z bufora śladu, test głębi, tło z kopii z poziomem, bez nowych barw', () => {
-  const mesh = createLejekMesh(new THREE.Texture());
-  const m = mesh.material;
+  const { przod, tyl } = createLejekMeshes(new THREE.Texture());
+  assert.equal(przod.geometry, tyl.geometry, 'wspólna geometria');
+  assert.equal(przod.material.side, THREE.FrontSide);
+  assert.equal(tyl.material.side, THREE.BackSide, 'ściany tylne — osobna siatka (z kamerą w lejku)');
+  const m = przod.material;
   assert.equal(m.depthTest, true, 'wspólna głębia: planeta bliżej kamery zasłania lejek');
   assert.equal(m.depthWrite, false);
-  assert.equal(m.forceSinglePass, true);
-  const s = buildMesh(mesh);
+  assert.ok(buildMesh(tyl).fragment.length > 0);
+  const s = buildMesh(przod);
   assert.match(s.vertex, /lejekSlad/, 'bufor śladu w wierzchołkach (stała nazwa — jeden kod na wszystkie egzemplarze)');
   assert.match(s.fragment, /textureSampleLevel/);
   assert.doesNotMatch(s.fragment, /textureSample\(/);
@@ -127,8 +131,10 @@ test('tor demo z omijaniem: łamana planera gry (trasa.js) z zaokrąglonym naro�
   const { torZTrasy, punktToru } = await import('../dema/warp-lejek/skok.js');
   const uk = zbudujUklad(ZIARNO_STARTU), st = miejsceStartu(uk, 2400), u = utworzUklad(st.x, -st.y);
   const kf = kuleFizyki(uk, u), Ef = kf.find((k) => k.id === 'earth');
-  const a = { x: Ef.x - 90000, y: Ef.y - 10000, z: 0 }, b = { x: Ef.x + 80000, y: Ef.y - 30000, z: 0 };
+  // jak scena dema: 90 tys. j. na północny zachód → 90 tys. j. na południowy wschód (kąty gry 230° / 60°)
   const g = [0, 0];
+  const pkt = (kat, r) => { const E0 = [0, 0]; fizykaNaGre(u, Ef.x, Ef.y, E0); const gx = E0[0] + Math.cos(kat * Math.PI / 180) * r, gy = E0[1] + Math.sin(kat * Math.PI / 180) * r; return { x: gx - u.X, y: -gy - u.Y, z: 0 }; };
+  const a = pkt(230, 90000), b = pkt(60, 90000);
   const pk = [a, ...planujTrase(a, b, kf)].map((q) => { fizykaNaGre(u, q.x, q.y, g); return { x: g[0], y: g[1] }; });
   assert.ok(pk.length >= 3, 'planer objeżdża Ziemię (punkt objazdu)');
   const kg = kf.map((k) => { fizykaNaGre(u, k.x, k.y, g); return { x: g[0], y: g[1], r: k.rOmin }; });
@@ -143,5 +149,9 @@ test('tor demo z omijaniem: łamana planera gry (trasa.js) z zaokrąglonym naro�
     prev = { x: o.x, y: o.y };
     const h = Math.atan2(o.dy, o.dx); if (h0 === null) h0 = h; h1 = h;
   }
-  assert.ok(Math.abs(h1 - h0) > 0.5, 'kurs skręca wokół Ziemi');
+  assert.ok(Math.abs(h1 - h0) > 0.8, 'kurs skręca wokół Ziemi');
+  // objazd od strony kamery (południe — y gry > y Ziemi) i z dala od Luny (węzeł mapy 96 tys. j., kąt 0,42 rad, R 9 tys. j.)
+  assert.ok(pk.slice(1, -1).every((p) => p.y > E.y + 20000), 'punkt objazdu na południe od Ziemi');
+  const Lx = E.x + Math.cos(0.42) * 96000, Ly = E.y + Math.sin(0.42) * 96000;
+  for (let s = 0; s <= tor.len; s += 500) { punktToru(tor, s, o); assert.ok(Math.hypot(o.x - Lx, o.y - Ly) > 40000, 'tor z dala od Luny'); }
 });

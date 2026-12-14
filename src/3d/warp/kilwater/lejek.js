@@ -15,7 +15,7 @@
 
 import { Core3D, KILWATER_PLANE_LAYER } from '../../core3d.js';
 import { U } from './kilwaterTSL.js';
-import { UL, createLejekMesh } from './lejekTSL.js';
+import { UL, createLejekMeshes } from './lejekTSL.js';
 import { SladToru, LEJEK, LEJEK_KADLUB_PRZED, odleglosciPierscieni, promienLejka, kameraWLejku } from './lejekSlad.js';
 import { PHASE } from './automat.js';
 import { growEndOf, growSoftOf } from './ksztalt.js';
@@ -31,7 +31,8 @@ export class LejekKilwatera {
     this.koniec = LEJEK_KONIEC.wzor;
     this.slad = new SladToru();
     this.kg = null;                  // KilwaterGracza (WarpNurt.kilwater)
-    this.mesh = null;
+    this.mesh = null;                // ściany przednie (zawsze, gdy lejek jest)
+    this.meshTyl = null;             // ściany tylne (tylko z kamerą w lejku albo przy nim — LEJEK.wnetrzeDo + zapas)
     const N = LEJEK.pierscienie;
     this._odl = new Float64Array(N);
     this._pos = new Float64Array(N * 3);
@@ -40,20 +41,19 @@ export class LejekKilwatera {
     this._cam = { x: 0, y: 0, z: 0 };
     this._drogaKopu = 0;
     this._faza = -1;
-    this._wL = { d: 0, r: 0, i: -1 };
-    this.stats = { klatki: 0, widoczny: 0, dlugosc: 0, wLejku: 0, faza: '', taflaUkryta: 0, sila: 0 };
+    this._wL = { d: 0, r: 0, i: -1, q: Infinity };
+    this.stats = { klatki: 0, widoczny: 0, dlugosc: 0, wLejku: 0, tyl: 0, faza: '', taflaUkryta: 0, sila: 0 };
   }
 
   /** Siatka, rozgrzewka i krok Core3D.fx (po WarpNurt.init — kilwater tafli już jest). */
   attach(scene, kilwaterGracza) {
     if (this.mesh || !scene || !Core3D.kilwaterBackdrop) return this;
     this.kg = kilwaterGracza || null;
-    const mesh = createLejekMesh(Core3D.kilwaterBackdrop.texture);
-    mesh.layers.set(KILWATER_PLANE_LAYER);
-    mesh.visible = false;
-    scene.add(mesh);
-    this.mesh = mesh;
-    Core3D.warmup?.add({ name: 'kilwater: lejek', objects: () => [mesh], layer: KILWATER_PLANE_LAYER, phase: 'loading' });
+    const { przod, tyl } = createLejekMeshes(Core3D.kilwaterBackdrop.texture);
+    for (const m of [przod, tyl]) { m.layers.set(KILWATER_PLANE_LAYER); m.visible = false; scene.add(m); }
+    this.mesh = przod;
+    this.meshTyl = tyl;
+    Core3D.warmup?.add({ name: 'kilwater: lejek', objects: () => [przod, tyl], layer: KILWATER_PLANE_LAYER, phase: 'loading' });
     // po kroku „kilwater gracza” (order 0): czyta jego uniformy tej klatki
     Core3D.addFxStep({ name: 'kilwater: lejek', order: 1, update: () => this._fx() });
     return this;
@@ -71,8 +71,10 @@ export class LejekKilwatera {
   wyczysc() { this.slad.wyczysc(); this._faza = -1; }
 
   _fx() {
-    const kg = this.kg, M = kg ? kg.meshes : null, mesh = this.mesh;
+    const kg = this.kg, M = kg ? kg.meshes : null, mesh = this.mesh, tyl = this.meshTyl;
     if (!mesh || !M) return;
+    tyl.visible = false;
+    this.stats.tyl = 0;
     this.stats.klatki++;
     const G = kg.G;
     // droga w chwili kopu (koniec śladu 'swiat'); faza z automatu tafli
@@ -125,17 +127,22 @@ export class LejekKilwatera {
     const sl = this.slad;
     mesh.position.set(sl.gx, sl.gy, sl.gz);
     mesh.updateMatrixWorld(true);
+    tyl.position.copy(mesh.position);
+    tyl.updateMatrixWorld(true);
     const cx = this._cam.x - sl.gx, cy = this._cam.y - sl.gy, cz = this._cam.z - sl.gz;
     UL.uCamL.value.set(cx, cy, cz);
     mesh.visible = true;
     const w = kameraWLejku(cx, cy, cz, pos, rr, N, this._wL);
+    // ściany tylne: z kamerą w przekroju (vIn > 0 od q < LEJEK.wnetrzeDo) — z zapasem, żeby nie migały na brzegu
+    tyl.visible = w.q < LEJEK.wnetrzeDo * 1.15;
+    this.stats.tyl = tyl.visible ? 1 : 0;
     this.stats.widoczny = 1;
     this.stats.dlugosc = +(sFront - sEnd).toFixed(1);
-    this.stats.wLejku = w.d < w.r ? 1 : 0;
+    this.stats.wLejku = w.q < 1 ? 1 : 0;
     // pierwsza klatka z lejkiem: kompilacja w tle, jeśli rejestr jeszcze nie rozgrzał (jak tafla)
     if (!this._pierwsza && Core3D.warmup && typeof Core3D.warmup.compileNow === 'function') {
       this._pierwsza = true;
-      Core3D.warmup.compileNow([mesh], { name: 'kilwater: lejek (pierwszy skok)', layer: KILWATER_PLANE_LAYER });
+      Core3D.warmup.compileNow([mesh, tyl], { name: 'kilwater: lejek (pierwszy skok)', layer: KILWATER_PLANE_LAYER });
     }
   }
 }

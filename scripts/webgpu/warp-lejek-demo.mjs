@@ -9,9 +9,12 @@
 //  • arkusze — trzy sceny × trzy pozy kamery (zablokowana / od tyłu / z boku) w tej samej chwili skoku (pauza), lejek
 //    (+ tafla tej samej klatki do porównania) → `arkusz-<scena>-*.png` (składa scripts/webgpu/warp-lejek-arkusz.py);
 //  • pary — poza zablokowana: tafla / lejek w TEJ SAMEJ klatce (pauza, przełączenie obrazu) w kilku chwilach skoku;
+//  • ladowanie — ładowanie i kop (bez zmian, na tafli) z trzech póz; szeroko — zakręt w szerokim kadrze (koniec 'wzor' i
+//    'swiat'); obrot — obrót kamery między pozami (seria); wnetrze — kamera w ogonie lejka (ściany tylne);
 //  • zaslanianie — wspólna głębia: wolna kamera za Ziemią patrzy przez kulę na lejek (planeta bliżej kamery go zasłania);
 //  • przebieg — seria klatek jednego skoku z łukiem (narastanie, zakręt, osiadanie) w pozie zablokowanej i od tyłu;
-//  • gpu — koszt GPU lejka w locie: zamrożona klatka (pauza), tafla / lejek naprzemiennie (Core3D.gpuFrameMs), mediany.
+//  • gpu — koszt GPU w locie: zamrożona klatka (pauza), bez kilwatera / tafla / lejek naprzemiennie (Core3D.gpuFrameMs),
+//    5 rund, mediany; koszt = różnica do „bez”.
 // Wynik: <out>/*.png, <out>/raport.json. Kod wyjścia 1: błąd strony / konsoli albo pipeline skompilowany w klatce.
 import { mkdirSync, writeFileSync, readdirSync, rmSync } from 'node:fs';
 import { join, relative } from 'node:path';
@@ -168,6 +171,24 @@ try {
         for (let k = 0; k < 7; k++) { await zrzut(`obrot-${String(i++).padStart(2, '0')}-${kamera}`); await sleep(200); }
       }
     }
+    if (tr === 'wnetrze') {
+      // kamera w lejku: wolna kamera prawie poziomo wzdłuż kursu, cel 30 tys. j. za statkiem (w ogonie) — ściany tylne
+      const s = await doChwili('prosty', 'daleko', { tempo: 0.5 });
+      const h = { x: Math.cos(s.skok.kurs), y: -Math.sin(s.skok.kurs) };   // kurs sceny (gra: y w dół)
+      const az = Math.atan2(-h.x, h.y) * 180 / Math.PI;
+      for (const [nazwa, za, kat] of [['ogon', 30000, 89], ['blisko', 9000, 87]]) {
+        await json(`${HAK}.kamera({ az: ${az}, kat: ${kat}, przes: [${-h.x * za}, ${-h.y * za}, 0] })`);
+        await sleep(500); await klatki(8);
+        const st = await stats();
+        raport.chwile[`wnetrze-${nazwa}`] = { lejek: st.lejek };
+        await zrzut(`wnetrze-${nazwa}-lejek`);
+        await ustaw({ obraz: 'tafla' }); await klatki(4);
+        await zrzut(`wnetrze-${nazwa}-tafla`);
+        await ustaw({ obraz: 'lejek' }); await klatki(4);
+        console.log(`  wnętrze ${nazwa}: kamera w lejku ${st.lejek.wLejku}, ściany tylne ${st.lejek.tyl}`);
+      }
+      await ustaw({ kamera: 'zablokowana' });
+    }
     if (tr === 'zaslanianie') {
       // łuk wokół Ziemi, po zakręcie: wolna kamera po drugiej stronie Ziemi (północ), nisko, patrzy na południe przez kulę
       const s = await doChwili('luk', 'zakret', { tempo: 0.5 });
@@ -215,7 +236,7 @@ try {
         return xs[xs.length >> 1];
       };
       const wyniki = { brak: [], tafla: [], lejek: [] };
-      for (let r = 0; r < 3; r++) for (const o of ['brak', 'tafla', 'lejek']) wyniki[o].push(await proba(o));
+      for (let r = 0; r < 5; r++) for (const o of ['brak', 'tafla', 'lejek']) wyniki[o].push(await proba(o));
       const med = (a) => a.slice().sort((x, y) => x - y)[a.length >> 1];
       const m = { brak: med(wyniki.brak), tafla: med(wyniki.tafla), lejek: med(wyniki.lejek) };
       raport.gpu = { rozm: [W, H], chwila: { skok: s.skok, lejek: s.lejek }, proby: wyniki, mediany: m,

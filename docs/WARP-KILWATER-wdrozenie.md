@@ -584,9 +584,11 @@ geometria. Gałąź `claude/warp-lejek-285cd5` (worktree `statki/warp-lejek-285c
   (`torZTrasy`; łuk nie wchodzi w promień omijania). Automat kroku 2 leci dziś każdy odcinek ≥ 40 tys. j. osobnym skokiem
   (ładowanie, kop, wyjście, ślizg, hamulec, obrót) — wtedy ślad skoku jest prosty, a wygięcie nie powstaje.
   - „Skok prosty”: z miejsca startu gry (zachód od ringu Ziemi) 450 tys. j. na zachód-północny zachód;
-  - „Skok z omijaniem planety”: z 90 tys. j. na zachód do 80 tys. j. na wschód od Ziemi (cięciwa 21 tys. j. na południe od
-    środka) — planer objeżdża Ziemię od strony kamery (punkt objazdu 54 tys. j. od środka), tor 182 tys. j., zakręt 43°,
-    najbliżej 49,5 tys. j. od środka, cały w pasie zwolnienia przy Ziemi;
+  - „Skok z omijaniem planety”: z 90 tys. j. na północny zachód do 90 tys. j. na południowy wschód od Ziemi (kąty gry
+    230° / 60°) — planer objeżdża Ziemię od strony kamery (punkt objazdu 54 tys. j. od środka), tor 197 tys. j., zakręt
+    54°, cały w pasie zwolnienia przy Ziemi (prędkość na łuku ~33 tys. j/s). Luna stoi na stałym węźle mapy (96 tys. j.,
+    kąt 0,42 rad), a planer gry księżyców nie omija — pierwsza wersja sceny kończyła się przy jej kuli; tor jest dobrany
+    tak, by mijał ją o ≥ 45 tys. j.;
   - „Przelot obok planety”: 640 tys. j. na wschód, 48 tys. j. na południe od środka Marsa.
 - **Moduł lejka** (`src/3d/warp/kilwater/`): `lejekSlad.js` (historia toru w Float64Array, próbkowanie po długości łuku,
   promień przekroju), `lejekTSL.js` (rura ze 128 pierścieni × 48 odcinków liczona w wierzchołkach z bufora śladu, materiał),
@@ -603,5 +605,30 @@ geometria. Gałąź `claude/warp-lejek-285cd5` (worktree `statki/warp-lejek-285c
   wspólne pliki bez zmian.
 - **Narzędzie:** `node scripts/webgpu/warp-lejek-demo.mjs [--tryby …] [--rozm 5120x1440]` → `.tmp/warp-lejek/`, arkusze
   `python scripts/webgpu/warp-lejek-arkusz.py <katalog>`; test `tests/warpLejek.test.mjs`.
+
+### 11.1 Wynik etapu 1 (zrzuty 1600 × 900, `.tmp/warp-lejek/d1/`)
+
+- **Poza zablokowana:** lejek ≈ tafla (pary tafla / lejek w tej samej klatce — `pary.jpg`): ten sam klin, żyłki, barwy
+  i refrakcja; różnice — klin lejka przy kursie wschód–zachód nieco szerszy na ekranie (bryła okrągła w przekroju, tafla
+  skrócona pochyleniem 40° × cos), daleki ogon lejka ma więcej „grubości” (ściana przy sylwetce). Czubek: łuk dziobowy
+  wzoru obejmuje kadłub jak w tafli (bez tego przekroju czubek był szpilką).
+- **Od tyłu:** tafla to płaska jasna „droga” do horyzontu; lejek — tunel z wzorem na ściankach, w zakręcie wygięty po
+  torze. **Z boku:** tafla — kreska (kartka), lejek — klin z grubością.
+- **Ślad po torze:** w szerokim kadrze (`szeroko-*.png`) tafla zostaje prostym klinem obróconym za kursem (ogon przecina
+  przestrzeń, w której statku nie było), lejek idzie po łuku wokół Ziemi. Przy kadrze gry (~16 tys. j. w skoku) promień
+  zakrętu (≥ 50 tys. j.) jest 3× większy od kadru — wygięcie widać w pozie od tyłu i w szerokim kadrze, w pozie
+  zablokowanej jest łagodne.
+- **Narastanie i koniec:** domyślnie jak tafla (koniec przyklejony do żyłek — klin rośnie ~76 j. wzoru/s); wariant
+  „w miejscu kopu” rośnie z drogą statku (w locie przy Ziemi ~10 % dłuższy, w pełnej prędkości kilkukrotnie szybciej).
+  Hamowanie i osiadanie jak tafla (smuga × 10, rozluźnienie, gaśnięcie od końca).
+- **Głębia:** kamera po drugiej stronie Ziemi — lejek wychodzi zza brzegu kuli, część za planetą zasłonięta; tafla w tym
+  ujęciu kładzie się kreską na tarczy (bez głębi). Kadłub rysuje pass gry po lejku — nie jest łamany.
+- **Obrót kamery między pozami** (seria `obrot-*.png`, przejście 1,2 s): ciągły, bez przeskoku wzoru — kierunek „w poprzek
+  widoku” zmienia się płynnie z kamerą.
+- **Ładowanie i kop (bez zmian, na tafli)** z boku i od tyłu: ładowanie (wgniecenie, zasysanie, korytarz) leży na płaskiej
+  tafli — z boku kreska, od tyłu mała plama pod statkiem; błysk kopu Gemini na tafli w perspektywie robi jasną „podłogę”
+  do horyzontu (tafla świeci na całej płaszczyźnie — `ladowanie-kop-*.png`).
+- **Uwaga spoza warpa:** przy Marsie (start sceny przelotu, kamera 40°) pas asteroid rysuje czarne proste linie w kształcie
+  „L” — warstwa `AsteroidBelt:volumeFloor` w kamerze perspektywy (sprawdzone ukrywaniem siatek po kolei).
 
 <!-- LEJEK-WYNIKI -->

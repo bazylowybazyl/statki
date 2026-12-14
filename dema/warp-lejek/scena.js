@@ -17,7 +17,7 @@ import { Core3D } from '../../src/3d/core3d.js';
 import { WarpNurt } from '../../src/3d/warp/warpNurt.js';
 import { LejekKilwatera, LEJEK_TRYB, LEJEK_KONIEC } from '../../src/3d/warp/kilwater/lejek.js';
 import { zbudujUklad, miejsceStartu, ZIARNO_STARTU } from '../../src/gra/mapaUkladu.js';
-import { utworzUklad, fizykaNaGre } from '../../src/gra/uklad.js';
+import { utworzUklad, fizykaNaGre, graNaFizyke } from '../../src/gra/uklad.js';
 import { utworzKamere, ustawOkno, krokKamery, przelaczTryb, kolko, obroc, przesun, odlegloscWolnej, KAMERA_GRY } from '../../src/gra/kamera.js';
 import { utworzStanRenderu, podepnijGlobale, ustawKamereGlobalna, startSwiata, klatkaSwiata } from '../../src/gra/swiat.js';
 import { kuleSwiata } from '../../src/gra/cialaNiebieskie.js';
@@ -76,11 +76,15 @@ function zbudujSceny(uklad, u) {
   const start = miejsceStartu(uklad, 2400);
   const E = kula('earth'), M = kula('mars'), Ef = kf.find((k) => k.id === 'earth');
   const dirP = [-0.94, -0.34], dl = Math.hypot(dirP[0], dirP[1]);
-  // przy Ziemi (ring „Halo”): z zachodu na wschód, cięciwa 21 tys. j. na południe od środka — planer objeżdża Ziemię
-  // od strony kamery (południe, punkt objazdu 54 tys. j. od środka), zakręt łamanej ~43°
-  const a = { x: Ef.x - 90000, y: Ef.y - 10000, z: 0 }, b = { x: Ef.x + 80000, y: Ef.y - 30000, z: 0 };
-  const trasa = planujTrase(a, b, kf);
+  // przy Ziemi (ring „Halo”): 90 tys. j. na północny zachód → 90 tys. j. na południowy wschód (kąty gry 230° / 60°) —
+  // planer objeżdża Ziemię od strony kamery (punkt objazdu 54 tys. j. od środka), zakręt ~54°; Luna (węzeł mapy 96 tys. j.
+  // pod kątem 0,42 rad — planer gry księżyców nie omija) zostaje ≥ 45 tys. j. od toru
   const g = [0, 0];
+  const naGre = (kat, r) => ({ x: E.x + Math.cos(kat * Math.PI / 180) * r, y: E.y + Math.sin(kat * Math.PI / 180) * r });
+  const S = naGre(230, 90000), K = naGre(60, 90000);
+  graNaFizyke(u, S.x, S.y, g); const a = { x: g[0], y: g[1], z: 0 };
+  graNaFizyke(u, K.x, K.y, g); const b = { x: g[0], y: g[1], z: 0 };
+  const trasa = planujTrase(a, b, kf);
   const punkty = [a, ...trasa].map((q) => { fizykaNaGre(u, q.x, q.y, g); return { x: g[0], y: g[1] }; });
   const kuleGry = kf.map((k) => { fizykaNaGre(u, k.x, k.y, g); return { x: g[0], y: g[1], r: k.rOmin }; });
   return {
