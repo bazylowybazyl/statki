@@ -239,7 +239,8 @@ export function zastosujBlaskSlonca(B, sceneColor, uvTex, uAspect) {
       if (cien) welon.mulAssign(cien);
       sceneColor.rgb.addAssign(max(g.mul(S0).add(sc.mul(welon)).mul(vis), vec3(0.0)));
       // JASNE SNOPY smug: PROMIENIE — szczegół kątowy widoczności (luki między nadbudówkami, maszty) × widoczność promienia
-      // samego piksela (piksel kadłuba przed tarczą snopu nie dostaje — ciągłe na brzegu tarczy) z dalekim zanikiem
+      // samego piksela w tarczy i tuż przy niej (kadłub przed tarczą snopu nie dostaje — ciągłe na brzegu), dalej pełne,
+      // z dalekim zanikiem
       // (`uKsztalt.x` — przy małej tarczy rzędu wysokości kadru) + krótka poświata odsłoniętej części; siła z zasłoniętej
       // części pierścienia tarczy (stan smug, wygładzony w czasie): bez zasłon zero (zwykły widok bez zmian), najmocniej
       // przy częściowym zasłonięciu (wyłanianie zza nadbudówki)
@@ -248,7 +249,7 @@ export function zastosujBlaskSlonca(B, sceneColor, uvTex, uAspect) {
         const obecnosc = smoothstep(0.01, 0.08, zas).mul(float(1.0).add(B.smugi.uKsztalt.z.mul(zas).mul(float(1.0).sub(zas)).mul(4.0)));
         const re0 = sm.z;
         const L = max(B.smugi.uKsztalt.x, 1e-3);
-        const snop = sm.w.mul(sm.x).mul(sm.x).mul(3.0).mul(exp(re0.negate().div(L))).mul(float(0.5).div(re0.div(L).mul(6.0).add(1.0)).add(0.5))
+        const snop = sm.w.mul(mix(sm.x.mul(sm.x), float(1.0), smoothstep(0.0, 0.12, sm.z))).mul(3.0).mul(exp(re0.negate().div(L))).mul(float(0.5).div(re0.div(L).mul(6.0).add(1.0)).add(0.5))
           .add(sm.x.mul(0.25).mul(exp(re0.negate().div(L.mul(0.15)))));
         sceneColor.rgb.addAssign(max(sc.mul(B.smugi.uSila.x.mul(snop).mul(obecnosc)), vec3(0.0)));
         If(smU.podglad.x.greaterThanEqual(0.0), () => { sceneColor.rgb.assign(smU.podglad); });
