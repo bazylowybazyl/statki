@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three/webgpu';
-import { SladToru, LEJEK, LEJEK_KADLUB_PRZED, promienLejka, odleglosciPierscieni, kameraWLejku } from '../src/3d/warp/kilwater/lejekSlad.js';
+import { SladToru, LEJEK, LEJEK_KADLUB_PRZED, promienLejka, odleglosciPierscieni, kameraWLejku, dlugoscOdKopu } from '../src/3d/warp/kilwater/lejekSlad.js';
 import { createLejekMeshes, geometriaLejka, UL } from '../src/3d/warp/kilwater/lejekTSL.js';
 
 test('ślad: prosta — punkty za głową po drodze, przed dziobem kursem, za historią prostą wstecz', () => {
@@ -69,6 +69,17 @@ test('promień lejka = ramię klina wzoru + zbocza, przez szerokość i ścieśn
   assert.ok(promienLejka(3.75, 2, 1) < 0.7, 'czoło łuku przed dziobem — wąsko (sam klin)');
   assert.ok(Math.abs(promienLejka(-50, 2, 10) * 10 - promienLejka(-50, 2, 1)) < 1e-12, 'ścieśnienie smugi kopu i wyjścia');
   assert.ok(Math.abs(LEJEK_KADLUB_PRZED - 0.4625) < 1e-12, 'jak kilwaterGracza.js: HULL_AHEAD');
+});
+
+test('skala układu (orbity × n, prędkości × n): koniec „w miejscu kopu” w tej samej długości wzoru, teleport × n', () => {
+  const k = 1980 / 5.035;
+  assert.ok(Math.abs(dlugoscOdKopu(100000, 0, k, 1) - dlugoscOdKopu(1000000, 0, k, 10)) < 1e-9, '× 10 drogi przy × 10 skali — ten sam klin');
+  assert.equal(dlugoscOdKopu(5, 10, k), 0, 'przed kopem — zero');
+  const s = new SladToru(16);
+  s.minKrok = 1;
+  s.progTeleportu = 4e7;                                  // × 10
+  s.zapisz(0, 0, 0, 1, 0, 0); s.zapisz(1e7, 0, 0, 1, 0, 0); // 10 mln j. w klatce (warp × 10 przy 0,4 s klatki) — bez resetu
+  assert.equal(s.n, 2);
 });
 
 test('kamera w lejku: odległość od osi (łamana pierścieni) i promień przekroju tam', () => {

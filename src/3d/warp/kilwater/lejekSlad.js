@@ -55,6 +55,17 @@ export function gladkoGs(e0, e1, x) {
   return t * t * (3 - 2 * t);
 }
 
+/**
+ * SKALA UKŁADU (podgląd orbit rozsuniętych × n — `gra.html?orbity=`, prędkości warpa i hipercruise'u × n; docelowa skala
+ * nierozstrzygnięta): w lejku od drogi w jednostkach świata zależy tylko koniec śladu „w miejscu kopu” (i próg teleportu
+ * historii). Wzór, przekrój, odstęp pierścieni i zasięg są w jednostkach wzoru (skala kadłuba), a tempo żyłek z automatu
+ * (prędkość znormalizowana). Długość klina od kopu [j. wzoru] = droga od kopu / (k · skala) — przy × n obraz przy statku
+ * ten sam.
+ */
+export function dlugoscOdKopu(droga, drogaKopu, k, skala = 1) {
+  return Math.max(0, (droga - drogaKopu) / (Math.max(1e-6, k) * Math.max(1e-6, skala)));
+}
+
 /** Odległości pierścieni ZA środkiem kadłuba [j. świata]: od `przodKad` (ujemne — przed) do `koniec`, gęściej przy statku. */
 export function odleglosciPierscieni(przodKad, koniec, n, out = new Float64Array(n), gestosc = LEJEK.gestosc) {
   for (let i = 0; i < n; i++) {
@@ -75,6 +86,7 @@ export class SladToru {
     this.drogaGlowy = 0;
     this.kx = 1; this.ky = 0; this.kz = 0;       // kurs (jednostkowy, scena)
     this.minKrok = 20;
+    this.progTeleportu = 4e6;      // [j.] skok głowy dalej niż to w jednej klatce — historia od nowa (× skala układu)
   }
 
   wyczysc() { this.n = 0; this.head = -1; this.droga = 0; this.drogaGlowy = 0; }
@@ -89,7 +101,7 @@ export class SladToru {
     const dx = x - p[o], dy = y - p[o + 1], dz = z - p[o + 2];
     const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
     // skok poza ciągłość (teleport, nowa scena) — historia od nowa
-    if (d > 4e6) { this.wyczysc(); this._dodaj(x, y, z, 0); this.drogaGlowy = 0; return; }
+    if (d > this.progTeleportu) { this.wyczysc(); this._dodaj(x, y, z, 0); this.drogaGlowy = 0; return; }
     this.drogaGlowy = this.droga + d;
     if (d >= this.minKrok) this._dodaj(x, y, z, this.drogaGlowy);
   }

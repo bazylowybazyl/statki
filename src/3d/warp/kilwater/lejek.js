@@ -16,7 +16,7 @@
 import { Core3D, KILWATER_PLANE_LAYER } from '../../core3d.js';
 import { U } from './kilwaterTSL.js';
 import { UL, createLejekMeshes } from './lejekTSL.js';
-import { SladToru, LEJEK, LEJEK_KADLUB_PRZED, odleglosciPierscieni, promienLejka, kameraWLejku } from './lejekSlad.js';
+import { SladToru, LEJEK, LEJEK_KADLUB_PRZED, odleglosciPierscieni, promienLejka, kameraWLejku, dlugoscOdKopu } from './lejekSlad.js';
 import { PHASE } from './automat.js';
 import { growEndOf, growSoftOf } from './ksztalt.js';
 import { IMPLOZJA } from './ksztalt.js';
@@ -29,6 +29,7 @@ export class LejekKilwatera {
   constructor() {
     this.tryb = LEJEK_TRYB.lejek;
     this.koniec = LEJEK_KONIEC.wzor;
+    this.skalaUkladu = 1;            // mnożnik skali układu (orbity × n, prędkości × n) — lejekSlad.js: dlugoscOdKopu
     this.slad = new SladToru();
     this.kg = null;                  // KilwaterGracza (WarpNurt.kilwater)
     this.mesh = null;                // ściany przednie (zawsze, gdy lejek jest)
@@ -67,6 +68,13 @@ export class LejekKilwatera {
     this._cam.x = kamera.x; this._cam.y = kamera.y; this._cam.z = kamera.z;
   }
 
+  /** Skala układu (podgląd orbit × n): koniec śladu „w miejscu kopu” i próg teleportu historii idą przez nią. */
+  ustawSkaleUkladu(m) {
+    this.skalaUkladu = Number(m) > 0 ? Number(m) : 1;
+    this.slad.progTeleportu = 4e6 * this.skalaUkladu;
+    return this.skalaUkladu;
+  }
+
   /** Nowa scena / teleport: historia toru od nowa. */
   wyczysc() { this.slad.wyczysc(); this._faza = -1; }
 
@@ -99,7 +107,7 @@ export class LejekKilwatera {
     // koniec klina [j. wzoru, układ sW]: jak tafla (żyłki) albo w miejscu kopu; hamowanie — osiadanie tafli
     let gEnd = U.uGrowEnd.value, gSoft = U.uGrowSoft.value;
     if (this.koniec === LEJEK_KONIEC.swiat && G.phase !== PHASE.BRAKE) {
-      const Dw = Math.max(0, (this.slad.drogaTeraz - this._drogaKopu) / k);
+      const Dw = dlugoscOdKopu(this.slad.drogaTeraz, this._drogaKopu, k, this.skalaUkladu);
       gEnd = growEndOf(Dw); gSoft = growSoftOf(Dw);
     }
     UL.uWakeStrength.value = sila;

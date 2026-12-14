@@ -15,6 +15,7 @@
 import * as THREE from 'three/webgpu';
 import { Core3D } from '../../src/3d/core3d.js';
 import { WarpNurt } from '../../src/3d/warp/warpNurt.js';
+import { setWarpSW } from '../../src/3d/warp/warpSW.js';
 import { LejekKilwatera, LEJEK_TRYB, LEJEK_KONIEC } from '../../src/3d/warp/kilwater/lejek.js';
 import { zbudujUklad, miejsceStartu, ZIARNO_STARTU } from '../../src/gra/mapaUkladu.js';
 import { utworzUklad, fizykaNaGre, graNaFizyke } from '../../src/gra/uklad.js';
@@ -135,6 +136,9 @@ async function main() {
   const atlas = await AtlasDema.utworz(kurtyna);
   stan.ship.h = atlas.dlugosc; stan.ship.w = atlas.szerokosc;
   kurtyna('warp „Nurt” i lejek…');
+  // gałęzie „Nurtu” liczone jak z góry są w kamerze perspektywy wyłączone (krok 2): soczewka świata i boki kadru odpadają
+  // same przy kilwaterze, smugi kopu i przylotu „jak w Gwiezdnych Wojnach” (warpSW.js) — tu, po stronie dema
+  setWarpSW(false);
   WarpNurt.init();
   const lejek = new LejekKilwatera().attach(Core3D.scene, WarpNurt.kilwater);
   const kule = kuleSwiata(uklad);
@@ -373,6 +377,7 @@ async function main() {
       if (Number.isFinite(o.tempo)) S.tempo = o.tempo;
       if (Number.isFinite(o.zoom)) { kam.zoomCel = kam.zoom = o.zoom; }
       if (Number.isFinite(o.wysokosc)) S.wysokosc = o.wysokosc;
+      if (Number.isFinite(o.skalaUkladu)) lejek.ustawSkaleUkladu(o.skalaUkladu);
       if (o.statek !== undefined) atlas.widoczny = !!o.statek;
       if (o.kamera) ustawKamere(o.kamera);
       if (o.scena) uruchomScene(o.scena);
