@@ -20,11 +20,17 @@ import { fxRandom } from '../../3d/fx/fxRandom.js';
 import { TYP_WN, ZD_WN } from '../../okrety-szkielet/wnetrznosci/wnetrznosci.js';
 import { POZA_FLOAT } from '../../okrety-szkielet/plyty/plyty.js';
 import { fizykaNaGre, predkoscNaGre } from '../uklad.js';
+import { DamageFx, DAMAGE_STYLE, HP_KIND } from '../../3d/damageFx/damageFx.js';
+
+/** Rodzaj stanowiska z rekordu rdzenia (`rodzajStanowiska`: 0 naboje, 1 ogniwa, 2 rakiety) → odmiana efektu. */
+const RODZAJ_HP = [HP_KIND.KINETIC, HP_KIND.ENERGY, HP_KIND.ROCKET];
+/** Wysokość warstwy receptur zniszczeń (`.z(22…32)`) — odejmowana od wysokości zdarzenia (obraz na prawdziwym z). */
+const WARSTWA_ZNISZCZEN = 24;
 
 /** Strojenie sekwencji (rozmiar = ułamek długości kadłuba; jednostka `size` fabryki — kula ognia R = size × profil.fire). */
 export const OBRAZ_WNETRZNOSCI = {
   rdzen: { size: 0.17, sizeMax: 240, cut: 0.1, cutPo: 0.28, wtorne: 2, wtorneSize: 0.05, wtorneOd: 0.5, wtorneDo: 1.6 },
-  smierc: { crush: 0.09, crushMax: 150, wtorne: [3, 4], size: [0.04, 0.07], od: 0.15, do: 2.2 },
+  smierc: { crush: 0.15, crushMax: 180, wtorne: [3, 4], size: [0.05, 0.085], od: 0.15, do: 2.2, dymPo: 0.9, dym: 0.11 },
   maksKolejki: 64
 };
 
@@ -38,10 +44,61 @@ export class ObrazWnetrznosci {
     this.qProf = new Array(N).fill(''); this.qS = new Float32Array(N); this.qOs = new Uint8Array(N);
     this._g = [0, 0]; this._v = [0, 0]; this._p = [0, 0, 0]; this._o = { x: 0, y: 0, size: 1, profile: 'capital', vx: 0, vy: 0, z: 0, axisX: 0, axisY: 0 };
     this._m = [0, 0, 0];
-    this.stat = { zdarzenia: 0, rdzen: 0, smierc: 0, silnik: 0, wybuchy: 0, odrzucone: 0, blad: null };
+    this.stat = { zdarzenia: 0, rdzen: 0, smierc: 0, silnik: 0, wyrwa: 0, stanowisko: 0, wybuchy: 0, odrzucone: 0, blad: null, damageFx: false };
+    // ETAP 2 — efekty zniszczeń z dema (styl „Gaz”, fasada `DamageFx`): pośrednik encji okrętu w układzie GRY (pos, kąt,
+    // prędkość, obrót, wysokość z) — fasada przypina emiter do niego i co klatkę bierze jego pozę (wrak dryfuje, emiter z nim)
+    this.encje = new Map();
+    this._d = [0, 0];
+  }
+
+  /** Pośrednik encji okrętu `ok` dla fasady zniszczeń (obiekt trwały na okręt, poza odświeżana co klatkę). */
+  _encja(ok) {
+    let e = this.encje.get(ok.id);
+    if (!e) {
+      e = { pos: { x: 0, y: 0 }, x: 0, y: 0, z: 0, angle: 0, vx: 0, vy: 0, angVel: 0, removed: false, dead: false, __cloakLook: null, ok };
+      this.encje.set(ok.id, e);
+      this._poza(e, ok, null);
+    }
+    return e;
+  }
+
+  /** Poza pośrednika: rama obrazu tej klatki (interpolowana; bez niej — rama kroku). */
+  _poza(e, ok, rama) {
+    const r = rama || ok.model.ramaM, g = fizykaNaGre(this.ctx.u, r.pos[0], r.pos[1], this._g);
+    e.pos.x = e.x = g[0]; e.pos.y = e.y = g[1]; e.z = r.pos[2];
+    e.angle = -Math.atan2(r.R[3], r.R[0]);       // gra: y w dół — kąt przeciwnie
+    const b = ok.model.bodies[0];
+    e.vx = b.vel.x; e.vy = -b.vel.y; e.angVel = -b.angVel.z;
+  }
+
+  /** Punkt i kierunek zdarzenia (świat fizyki) → gra: (gx, gy), kierunek poziomy jednostkowy (dx, dy), pion dz / |xy|. */
+  _kierunek(Z, o, out) {
+    let dx = Z[o + 9], dy = -Z[o + 10];
+    const h = Math.sqrt(dx * dx + dy * dy);
+    if (h < 0.08) {       // prawie pionowo: poziom z położenia punktu względem okrętu (wyrwa na środku pokładu)
+      out.dx = 1; out.dy = 0; out.dz = Math.sign(Z[o + 11]) * 8;
+      return out;
+    }
+    out.dx = dx / h; out.dy = dy / h; out.dz = Math.max(-8, Math.min(8, Z[o + 11] / h));
+    return out;
+  }
+
+  /** Klatka obrazu: pozy pośredników (fasada zniszczeń czyta je w swoim kroku `Core3D.fx`). */
+  przedRenderem() {
+    if (!this.encje.size) return;
+    const L = this.ctx.fiz.okrety, okr = this.ctx.okr3d;
+    for (const [id, e] of this.encje) {
+      let ok = null;
+      for (let i = 0; i < L.length; i++) if (L[i].id === id && L[i] === e.ok) { ok = L[i]; break; }
+      if (!ok) { e.removed = true; e.dead = true; this.encje.delete(id); continue; }
+      const ob = okr?.obrazOkretu?.(ok);
+      this._poza(e, ok, ob && ob.rama && ob.okret === ok ? ob.rama : null);
+    }
   }
 
   start() {
+    try { this.stat.damageFx = !!DamageFx.ensure(); DamageFx.style = DAMAGE_STYLE.GAZ; }   // styl „Gaz” (decyzja użytkownika 12-14)
+    catch (e) { this.stat.blad = String(e?.stack || e); this.ctx.zglos?.(`wnętrzności: efekty zniszczeń — ${this.stat.blad}`); }
     try {
       const pierwotny = WeaponFx.muzzleGas;
       this.wybuch = createExplosionFactory(Core3D, { weaponFx: WeaponFx.available ? WeaponFx : null });
@@ -130,6 +187,8 @@ export class ObrazWnetrznosci {
       // dym zgniotu w środku (ciało główne)
       const b = ok.model.bodies[0], p = ok.model.doRamy(b.pos.x, b.pos.y, b.pos.z, this._m);
       this._wybuchM(ok, p[0], p[1], p[2], 'crush', Math.min(S.crushMax, S.crush * L));
+      // drugi kłąb dymu z przełamania (rozdarte przewody i zbiorniki) chwilę po pierwszym — dym zostaje i rzednie
+      this._kolejka(ok, t + S.dymPo, p[0], p[1], p[2], 'crush', S.dym * L);
       const n = S.wtorne[0] + Math.floor(fxRandom.next() * (S.wtorne[1] - S.wtorne[0] + 1)), q = this._p;
       for (let k = 0; k < n; k++) {
         if (!this._punktKadluba(ok, q)) break;
@@ -137,13 +196,34 @@ export class ObrazWnetrznosci {
         this._kolejka(ok, t + S.od + (k + fxRandom.next()) / n * (S.do - S.od), q[0], q[1], q[2], k === 0 ? 'cruiser' : 'escort', s);
       }
     } else if (typ === TYP_WN.SILNIK) {
+      // UTRATA KONTENCJI silnika: lanca i wyciek plazmy z dema w miejscu dyszy (wydech wzdłuż −X okrętu)
       this.stat.silnik++;
+      this._zniszczenie(ok, Z, o, 'engine', { radius: Math.max(10, Z[o + 8] * 1.4) });
+    } else if (typ === TYP_WN.WYRWA) {
+      // ROZSZCZELNIENIE: upust powietrza z wyrwy (normalna na zewnątrz)
+      this.stat.wyrwa++;
+      this._zniszczenie(ok, Z, o, 'breach', { radius: Z[o + 8] });
+    } else if (typ === TYP_WN.STANOWISKO) {
+      // URWANE STANOWISKO: wtórny wybuch zawartości — naboje, ogniwa, rakiety (zerwane rakiety — sam obraz)
+      this.stat.stanowisko++;
+      const kod = Z[o + 8], rodzaj = Math.floor(kod / 1000);
+      this._zniszczenie(ok, Z, o, 'hardpoint', { radius: kod - rodzaj * 1000, kind: RODZAJ_HP[rodzaj] ?? HP_KIND.KINETIC });
     }
+  }
+
+  /** Zdarzenie efektu zniszczeń (fasada `DamageFx`, styl „Gaz”) w punkcie rekordu, z wysokością i pionem. */
+  _zniszczenie(ok, Z, o, rodzaj, opts) {
+    if (!this.stat.damageFx) return;
+    const e = this._encja(ok), g = fizykaNaGre(this.ctx.u, Z[o + 2], Z[o + 3], this._d), k = this._kierunek(Z, o, this._k || (this._k = { dx: 0, dy: 0, dz: 0 }));
+    opts.lz = Z[o + 4] - e.z - WARSTWA_ZNISZCZEN; opts.dz = k.dz; opts.style = DAMAGE_STYLE.GAZ;
+    try { DamageFx[rodzaj](e, g[0], g[1], k.dx, k.dy, opts); } catch (err) { this.stat.blad = String(err?.stack || err); }
   }
 
   /** Statystyki (hak narzędzi): liczniki zdarzeń, kolejka, stan reżysera wybuchów. */
   stats() {
     const s = this.wybuch?.system?.stats;
-    return { ...this.stat, kolejka: this.qN, wybuchyGaz: s ? { domeny: s.domains ?? null, spawnMs: s.spawnMs ?? null } : null };
+    const d = DamageFx.stats || {};
+    return { ...this.stat, kolejka: this.qN, wybuchyGaz: s ? { domeny: s.domains ?? null, spawnMs: s.spawnMs ?? null } : null,
+      zniszczenia: { upusty: d.vents ?? 0, silniki: d.engines ?? 0, stanowiska: d.hardpoints ?? 0, rakiety: d.rockets ?? 0, porcje: d.spawned ?? 0, odrzucone: d.dropped ?? 0 } };
   }
 }

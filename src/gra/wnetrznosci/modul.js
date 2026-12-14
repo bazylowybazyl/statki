@@ -7,7 +7,9 @@
 // Hak narzędzi `window.__gra.wnetrznosci`: stan(), rdzen(id), silniki(id), ustaw(wl), stats().
 // ============================================================
 import { ObrazWnetrznosci } from './obraz.js';
-import { wnetrznosciModelu } from '../../okrety-szkielet/wnetrznosci/wnetrznosci.js';
+import { wnetrznosciModelu, rodzajStanowiska } from '../../okrety-szkielet/wnetrznosci/wnetrznosci.js';
+import { wiezeModelu } from '../../okrety-szkielet/walka/gniazda.js';
+import { bronOkretu } from '../../okrety-szkielet/walka/bronie.js';
 
 export const PRZELACZNIK_WNETRZNOSCI = Object.freeze({
   id: 'wnetrznosci',
@@ -44,6 +46,8 @@ export const modulWnetrznosci = {
 
   poKrokuFizyki() { S.obraz?.poKroku(); },
 
+  przedRenderem() { S.obraz?.przedRenderem(); },
+
   liniaHud(ctx) {
     const g = ctx.fiz?.gracz;
     if (!g || !S.wl) return '';
@@ -74,6 +78,12 @@ export const modulWnetrznosci = {
         const S2 = wnetrznosciModelu(ok.d, ok.sz, ok.model.P0).silniki, L = [];
         for (let i = 0; i < S2.n; i++) L.push({ o: S2.o[i], lokalny: [S2.x[i], S2.y[i], S2.z[i]], r: S2.r[i], waga: S2.w[i] / S2.wSuma, przypiety: ok.stan.stan[S2.o[i]] === 0 });
         return L;
+      },
+      /** Wieże okrętu `id`: czop (rama M), broń, rodzaj zawartości (0 naboje, 1 ogniwa, 2 rakiety), żywa (lustro). */
+      wieze: (id) => {
+        const ok = ctx.fiz.okrety.find((q) => q.id === id);
+        if (!ok) return null;
+        return wiezeModelu(ok.d).map((w, i) => ({ i, bron: w.bron, lokalny: [...w.p], gora: w.gora, rodzaj: rodzajStanowiska(bronOkretu(w.bron)), zyje: ok.walka ? !!ok.walka.zyje[i] : true }));
       },
       ustaw: (wl) => { const v = wl ? 'wl' : 'wyl'; if (ctx.przelaczniki?.ma?.('wnetrznosci')) ctx.przelaczniki.ustaw('wnetrznosci', v); else { S.wl = !!wl; ctx.F.wnetrznosci?.(S.wl); } return S.wl; },
       wl: () => S.wl,

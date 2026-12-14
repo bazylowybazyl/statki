@@ -32,8 +32,16 @@ const glowR = (v) => GLOW_COLD[0] + (GLOW_FIRE[0] - GLOW_COLD[0]) * v.fire;
 const glowG = (v) => GLOW_COLD[1] + (GLOW_FIRE[1] - GLOW_COLD[1]) * v.fire;
 const glowB = (v) => GLOW_COLD[2] + (GLOW_FIRE[2] - GLOW_COLD[2]) * v.fire;
 
+/**
+ * GRA 3D (nowa gra, 2026-12-14): pionowa składowa kierunku paczek bieżącego emitera (normalna wyrwy na pokładzie / pod
+ * dnem; fasada ustawia ją na czas receptury slotu z `lz / dz` i zeruje po niej). 0 — płaszczyzna gry, obraz dema bit w bit.
+ */
+export const KIERUNEK_PIONU = { z: 0 };
+
 function E(pool, kind, n, x, y, dx, dy) {
-  return pool.begin(kind, fxRandom.round(n)).at(x, -y).dir(dx, -dy);
+  const b = pool.begin(kind, fxRandom.round(n)).at(x, -y).dir(dx, -dy);
+  if (KIERUNEK_PIONU.z !== 0) b._b[10] = KIERUNEK_PIONU.z;
+  return b;
 }
 
 /** Obłok wyrzutu (start, puszczająca gródź): szeroki, szybki, krótki; n — liczba porcji. */

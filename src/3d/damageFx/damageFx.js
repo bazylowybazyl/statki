@@ -29,7 +29,7 @@ import { createVentProfile, setupVentProfile, ventDone } from './ventModel.js';
 import {
   BREACH_REF_RADIUS, breachBlast, ventStep, engineBlast, engineStep,
   HP_KIND, HP_POP_CAP, HP_ROCKET_CAP, HP_REF_RADIUS, FIRE_HOT, FIRE_COOL, CELL_HOT, CELL_COOL,
-  hardpointBlast, hardpointStep, rocketStep, rocketPop
+  hardpointBlast, hardpointStep, rocketStep, rocketPop, KIERUNEK_PIONU
 } from './recipes.js';
 import {
   PULSE_COLLAPSE, breachPulse, ventPulseStep, enginePulseStart, enginePulseStep,
@@ -74,7 +74,7 @@ const _carrier = createCarrier();
 function createVent() {
   return {
     active: false, entity: null,
-    lx: 0, ly: 0, lnx: 1, lny: 0,
+    lx: 0, ly: 0, lnx: 1, lny: 0, lz: 0, dz: 0,
     x: 0, y: 0, nx: 1, ny: 0,
     age: 0, radius: BREACH_REF_RADIUS, scale: 1, seed: 0, fire: 0, distAcc: 0, pressure: 0, style: DAMAGE_STYLE.GAZ,
     prof: createVentProfile()
@@ -84,7 +84,7 @@ function createVent() {
 function createEngine() {
   return {
     active: false, entity: null,
-    lx: 0, ly: 0, lnx: 1, lny: 0,
+    lx: 0, ly: 0, lnx: 1, lny: 0, lz: 0, dz: 0,
     x: 0, y: 0, nx: 1, ny: 0,
     age: 0, radius: ENGINE_REF_RADIUS, scale: 1, seed: 0, power: 0,
     leak: 4, dur: 12,
@@ -105,8 +105,8 @@ function createHardpoint() {
   for (let i = 0; i < HP_ROCKET_CAP; i++) rockets.push(createRocket());
   return {
     active: false, entity: null,
-    lx: 0, ly: 0, lnx: 1, lny: 0,
-    x: 0, y: 0, nx: 1, ny: 0, cvx: 0, cvy: 0,
+    lx: 0, ly: 0, lnx: 1, lny: 0, lz: 0, dz: 0,
+    x: 0, y: 0, nx: 1, ny: 0, cvx: 0, cvy: 0, cz: 0,
     age: 0, radius: HP_REF_RADIUS, scale: 1, seed: 0, kind: HP_KIND.KINETIC, power: 0,
     cook: 3, dur: 10,
     pops: new Float32Array(HP_POP_CAP), popPow: new Float32Array(HP_POP_CAP), popN: 0, popI: 0,
@@ -115,6 +115,17 @@ function createHardpoint() {
     pal: { hot: new Float32Array(3), cool: new Float32Array(3) }
   };
 }
+
+/**
+ * GRA 3D (nowa gra, 2026-12-14): wysokość i pion emitera. opts.lz — wysokość punktu względem z encji [j.] (dodawana do
+ * nośnika: paczki rodzą się na z encji + lz + warstwa receptury), opts.dz — pionowa składowa normalnej / wydechu
+ * (kierunek paczek). Bez opcji 0 — płaszczyzna gry, dema bit w bit.
+ */
+function pion(slot, opts) {
+  slot.lz = Number.isFinite(opts?.lz) ? opts.lz : 0;
+  slot.dz = Number.isFinite(opts?.dz) ? opts.dz : 0;
+}
+function nosnik(c, slot) { c.z += slot.lz; return c; }
 
 function hardpointKind(kind) {
   if (kind === HP_KIND.ENERGY || kind === 'energy') return HP_KIND.ENERGY;
@@ -252,6 +263,7 @@ export const DamageFx = {
     slot.lx = dx * c + dy * s; slot.ly = -dx * s + dy * c;
     slot.lnx = nx * c + ny * s; slot.lny = -nx * s + ny * c;
     slot.x = x; slot.y = y; slot.nx = nx; slot.ny = ny;
+    pion(slot, opts);
     slot.age = 0;
     slot.radius = radius;
     slot.scale = scale;
@@ -261,11 +273,11 @@ export const DamageFx = {
     slot.pressure = 1;
     const duration = Number(opts?.duration) > 0 ? Number(opts.duration) : this.look.ventTime * (0.75 + 0.25 * scale) * fxRandom.range(0.8, 1.25);
     setupVentProfile(slot.prof, seedInt, duration, scale);
-    ActiveCarrier.set(writeCarrier(entity, x, y, false, _carrier));
+    ActiveCarrier.set(nosnik(writeCarrier(entity, x, y, false, _carrier), slot)); KIERUNEK_PIONU.z = slot.dz;
     slot.style = this._styleOf(opts);
     try {
       if (slot.style === DAMAGE_STYLE.IMPULS) breachPulse(this.ctx, slot); else breachBlast(this.ctx, slot);
-    } finally { ActiveCarrier.clear(); }
+    } finally { ActiveCarrier.clear(); KIERUNEK_PIONU.z = 0; }
     return slot;
   },
 
@@ -302,6 +314,7 @@ export const DamageFx = {
     slot.lx = ox * c + oy * s; slot.ly = -ox * s + oy * c;
     slot.lnx = dx * c + dy * s; slot.lny = -dx * s + dy * c;
     slot.x = x; slot.y = y; slot.nx = dx; slot.ny = dy;
+    pion(slot, opts);
     slot.age = 0;
     slot.radius = radius;
     slot.scale = radius / ENGINE_REF_RADIUS;
@@ -327,10 +340,10 @@ export const DamageFx = {
     slot.flareT = fxRandom.range(0.3, 0.9);
     setupVentProfile(slot.prof, seedInt, slot.leak, 1.2);
     writeEnginePalette(slot.pal, opts?.palette);
-    ActiveCarrier.set(writeCarrier(entity, x, y, false, _carrier));
+    ActiveCarrier.set(nosnik(writeCarrier(entity, x, y, false, _carrier), slot)); KIERUNEK_PIONU.z = slot.dz;
     try {
       if (slot.style === DAMAGE_STYLE.IMPULS) enginePulseStart(this.ctx, slot); else engineBlast(this.ctx, slot);
-    } finally { ActiveCarrier.clear(); }
+    } finally { ActiveCarrier.clear(); KIERUNEK_PIONU.z = 0; }
     return slot;
   },
 
@@ -358,10 +371,10 @@ export const DamageFx = {
       if (!(dt > 0) || !this._inView(v.x, v.y)) continue;
       const cl = e.__cloakLook;
       if (cl && cl.active && cl.vis < 0.5) continue;
-      ActiveCarrier.set(writeCarrier(e, v.x, v.y, false, _carrier));
+      ActiveCarrier.set(nosnik(writeCarrier(e, v.x, v.y, false, _carrier), v)); KIERUNEK_PIONU.z = v.dz;
       try {
         v.power = v.style === DAMAGE_STYLE.IMPULS ? enginePulseStep(this.ctx, v, dt) : engineStep(this.ctx, v, dt);
-      } finally { ActiveCarrier.clear(); }
+      } finally { ActiveCarrier.clear(); KIERUNEK_PIONU.z = 0; }
     }
     this.stats.engines = live;
   },
@@ -399,6 +412,7 @@ export const DamageFx = {
     slot.lx = ox * c + oy * s; slot.ly = -ox * s + oy * c;
     slot.lnx = nx * c + ny * s; slot.lny = -nx * s + ny * c;
     slot.x = x; slot.y = y; slot.nx = nx; slot.ny = ny;
+    pion(slot, opts);
     slot.age = 0;
     slot.radius = radius;
     slot.scale = radius / HP_REF_RADIUS;
@@ -422,10 +436,10 @@ export const DamageFx = {
     const cool = slot.kind === HP_KIND.ENERGY ? CELL_COOL : FIRE_COOL;
     for (let k = 0; k < 3; k++) { slot.pal.hot[k] = hot[k]; slot.pal.cool[k] = cool[k]; }
     planHardpoint(slot);
-    ActiveCarrier.set(writeCarrier(entity, x, y, false, _carrier));
+    ActiveCarrier.set(nosnik(writeCarrier(entity, x, y, false, _carrier), slot)); KIERUNEK_PIONU.z = slot.dz;
     try {
       if (impuls) hardpointPulse(this.ctx, slot); else hardpointBlast(this.ctx, slot);
-    } finally { ActiveCarrier.clear(); }
+    } finally { ActiveCarrier.clear(); KIERUNEK_PIONU.z = 0; }
     return slot;
   },
 
@@ -459,7 +473,8 @@ export const DamageFx = {
       if (r.age >= r.life) {
         r.active = false;
         if (r.pop && this._inView(r.x, r.y)) {
-          if (h.style === DAMAGE_STYLE.IMPULS) rocketPulsePop(this.ctx, r, h.scale); else rocketPop(this.ctx, r, h.scale);
+          ActiveCarrier.z = h.cz;
+          try { if (h.style === DAMAGE_STYLE.IMPULS) rocketPulsePop(this.ctx, r, h.scale); else rocketPop(this.ctx, r, h.scale); } finally { ActiveCarrier.z = 0; }
         }
         continue;
       }
@@ -473,7 +488,8 @@ export const DamageFx = {
       r.y += r.vy * dt;
       flying++;
       if (dt > 0 && this._inView(r.x, r.y)) {
-        if (h.style === DAMAGE_STYLE.IMPULS) rocketPulseStep(this.ctx, r, h.scale, dt); else rocketStep(this.ctx, r, h.scale, dt);
+        ActiveCarrier.z = h.cz;    // gra 3D: rakieta leci na wysokości stanowiska (vx / vy nośnika — 0: leci sama)
+        try { if (h.style === DAMAGE_STYLE.IMPULS) rocketPulseStep(this.ctx, r, h.scale, dt); else rocketStep(this.ctx, r, h.scale, dt); } finally { ActiveCarrier.z = 0; }
       }
     }
     h.flying = flying;
@@ -506,18 +522,18 @@ export const DamageFx = {
       if (!(dt > 0)) continue;
       const cl = e.__cloakLook;
       const hidden = !this._inView(v.x, v.y) || (cl && cl.active && cl.vis < 0.5);
-      writeCarrier(e, v.x, v.y, false, _carrier);
-      v.cvx = _carrier.vx; v.cvy = _carrier.vy;
+      nosnik(writeCarrier(e, v.x, v.y, false, _carrier), v);
+      v.cvx = _carrier.vx; v.cvy = _carrier.vy; v.cz = _carrier.z;
       if (hidden) {
         // poza kadrem: plan biegnie dalej (bez obrazu), rakiety się nie zrywają
         while (v.popI < v.popN && v.age >= v.pops[v.popI]) v.popI++;
         while (v.rocketI < v.rocketN && v.age >= v.rocketT[v.rocketI]) v.rocketI++;
         continue;
       }
-      ActiveCarrier.set(_carrier);
+      ActiveCarrier.set(_carrier); KIERUNEK_PIONU.z = v.dz;
       try {
         v.power = v.style === DAMAGE_STYLE.IMPULS ? hardpointPulseStep(this.ctx, v, dt) : hardpointStep(this.ctx, v, dt);
-      } finally { ActiveCarrier.clear(); }
+      } finally { ActiveCarrier.clear(); KIERUNEK_PIONU.z = 0; }
       for (let k = 0; k < v.launch; k++) this._launchRocket(v);
     }
     this.stats.hardpoints = live;
@@ -564,10 +580,10 @@ export const DamageFx = {
       const cl = e.__cloakLook;
       if (cl && cl.active && cl.vis < 0.5) continue;
       emitting++;
-      ActiveCarrier.set(writeCarrier(e, v.x, v.y, false, _carrier));
+      ActiveCarrier.set(nosnik(writeCarrier(e, v.x, v.y, false, _carrier), v)); KIERUNEK_PIONU.z = v.dz;
       try {
         v.pressure = v.style === DAMAGE_STYLE.IMPULS ? ventPulseStep(this.ctx, v, dt) : ventStep(this.ctx, v, dt);
-      } finally { ActiveCarrier.clear(); }
+      } finally { ActiveCarrier.clear(); KIERUNEK_PIONU.z = 0; }
     }
     this._emitting = emitting;
     this.stats.vents = live;

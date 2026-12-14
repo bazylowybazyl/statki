@@ -29,7 +29,6 @@ export { wnetrznosciModelu, RDZENIE_MODELI } from './dane.js';
 import { belkiStrzalu, STROJ_BELEK_BRONI } from '../plyty/bronBelki.js';
 import { PRZYCZYNA, MAX_MOC } from '../plyty/mocowania.js';
 import { POZA_FLOAT } from '../plyty/plyty.js';
-import { wiezeModelu } from '../walka/gniazda.js';
 
 export const WNETRZNOSCI = Object.freeze({
   komoraZerwane: 0.5,       // udział zerwanych belek komory → rdzeń zniszczony (taran, cięcie szkieletu)
@@ -38,7 +37,7 @@ export const WNETRZNOSCI = Object.freeze({
   wybuchPromien: 3.2,       // × r komory — belki pękają z zanikiem (1 − d / R)²
   wybuchSzerokosc: 1.0,     // × pół szerokości kadłuba (większe z dwóch)
   wybuchEnergia: 30000,     // energia wybuchu belek w środku (× twardość okrętu; zanik (1 − d / R)² — `belkiStrzalu`)
-  plytyPromien: 0.8,        // × promień wybuchu — płyty i części odrywają się (dalej zostają na szkielecie)
+  plytyPromien: 0.65,       // × promień wybuchu — płyty i części odrywają się (dalej zostają na szkielecie)
   plytyV: Object.freeze([45, 160]),   // [j/s] kopnięcie płyty przy brzegu i przy komorze
   wezlyDv: 140,             // [j/s] pchnięcie węzłów przy komorze (zanik f²)
   // silniki
@@ -48,7 +47,21 @@ export const WNETRZNOSCI = Object.freeze({
   znosK: 0.6,               // znos w bok: ułamek ciągu = ramię / pół szerokości kadłuba × znosK
   // zdarzenia
   maksZdarzen: 256,
-  silnikOdstep: 0.25        // [s] najmniej między zdarzeniami silnika jednego okrętu (wiele części jednej dyszy)
+  silnikOdstep: 0.25,       // [s] najmniej między zdarzeniami silnika jednego okrętu (wiele części jednej dyszy)
+  // ROZSZCZELNIENIE (etap 2): płyta oderwana nad wnętrzem kadłuba → upust powietrza z wyrwy (obraz). Bez modelu
+  // ciśnienia i przedziałów: zapas powietrza okrętu (1) maleje o `wyrwaKoszt` na wyrwę; limity na okręt i na czas.
+  wyrwaKoszt: 0.12,         // zapas powietrza na jedną wyrwę (≈ 8 wyrw do pustego okrętu)
+  wyrwyNaraz: 3,            // najwięcej czynnych wyrw okrętu (upust trwa ~`wyrwaCzas` s)
+  wyrwaCzas: 7,             // [s] czas upustu (zgodny z obrazem: `DAMAGE_LOOK.ventTime` ≈ 6,5 s × wielkość)
+  wyrwaOdstep: 0.9,         // [s] najmniej między wyrwami jednego okrętu
+  wyrwyNaKrok: 2,           // najwięcej wyrw w jednym kroku (wszystkie okręty)
+  wyrwaWnetrze: 14,         // [j.] grubość kadłuba pod płytą (mapa wysokości), od której płyta zamyka wnętrze
+  // URWANE STANOWISKO (etap 2): wieża zniszczona albo oderwana z gniazdem → wtórny wybuch zawartości (obraz) i mały impuls
+  // w symulacji (płyty i belki w promieniu wokół gniazda)
+  stanowiskoOdstep: 0.4,    // [s] najmniej między stanowiskami jednego okrętu
+  stanowiskoPromien: 22,    // [j.] promień impulsu przy skali wieży 1 (× skala, ≥ 12)
+  stanowiskoEnergia: 900,   // energia belek w środku (× twardość)
+  stanowiskoV: Object.freeze([20, 70])   // [j/s] kopnięcie płyt
 });
 
 /** Rodzaje zdarzeń (pole 0 rekordu). */
@@ -59,6 +72,19 @@ export const ZD_WN = 12;
 export const STAN_WN = 7;
 
 const _p = [0, 0, 0];
+const _wynik = { belki: 0, plyty: 0 };
+
+/**
+ * Rodzaj zawartości stanowiska (obraz urwanego stanowiska — `HP_KIND` efektów zniszczeń): 0 — naboje (KINETIC), 1 — ogniwa
+ * (ENERGY), 2 — rakiety (ROCKET). Kategorie karty: rakiety → 2; plazma, wiązki → 1; szyny (Tempest: pociski z magazynu),
+ * działka, CIWS i reszta → 0 (decyzja sesji wnętrzności 12-14: szyna strzela nabojami — w grze są wszystkie trzy odmiany).
+ */
+export function rodzajStanowiska(B) {
+  const k = B && B.kategoria;
+  if (k === 'rocket' || k === 'torpedo' || k === 'missile') return 2;
+  if (k === 'plasma' || k === 'beam' || k === 'superweapon') return 1;
+  return 0;
+}
 const _bronWyb = { promien: 0, wybuch: 0, obrazenia: 0 };
 
 /** Stan wnętrzności okrętu (raz na okręt, leniwie — tablice bez alokacji w kroku). */
@@ -68,7 +94,9 @@ function stanOkretu(ok) {
   return {
     W, hp: W.rdzen.hp * 1, hpMax: W.rdzen.hp * 1, rdzenZniszczony: false,
     silZyje: new Uint8Array(n).fill(1), silZywe: n, udzial: 1, ramie: 0, znos: 0, silnikT: -1e9,
-    powietrze: 1
+    powietrze: 1,
+    // wyrwy: chwile końca czynnych upustów (najwięcej `wyrwyNaraz`), ostatnia wyrwa; ostatnie stanowisko
+    wyrwyDo: new Float64Array(WNETRZNOSCI.wyrwyNaraz), wyrwaT: -1e9, stanowiskoT: -1e9, wyrwy: 0, stanowiska: 0
   };
 }
 
@@ -86,7 +114,8 @@ export class Wnetrznosci {
     this.sc = sc;
     this.wl = false;
     this.zd = new Float64Array(WNETRZNOSCI.maksZdarzen * ZD_WN); this.nZd = 0;
-    this.licz = { rdzenTrafienia: 0, rdzenEnergia: 0, rdzenZniszczone: 0, smierci: 0, silnikiStracone: 0, msKrok: 0 };
+    this.licz = { rdzenTrafienia: 0, rdzenEnergia: 0, rdzenZniszczone: 0, smierci: 0, silnikiStracone: 0, wyrwy: 0, wyrwyOdrzucone: 0, stanowiska: 0 };
+    this._wyrwyKroku = 0;
   }
 
   /** Wnętrzności wł. / wył. (rozkaz `wnetrznosci`; przeżywa reset). */
@@ -102,7 +131,7 @@ export class Wnetrznosci {
   }
 
   /** Początek kroku sceny: zdarzenia od nowa (trafienia z walki dopisują się w tym kroku). */
-  poczatekKroku() { this.nZd = 0; }
+  poczatekKroku() { this.nZd = 0; this._wyrwyKroku = 0; }
 
   // ------------------------------------------------------------------------------------------- trafienie
 
@@ -152,7 +181,6 @@ export class Wnetrznosci {
    */
   krok() {
     if (!this.wl) return;
-    const t0 = performance.now();
     const L = this.sc.okrety;
     for (let i = 0; i < L.length; i++) {
       const ok = L[i];
@@ -167,8 +195,8 @@ export class Wnetrznosci {
         if (s.hp <= 0) this._zniszczRdzen(ok, s);
       }
       this._silniki(ok, s);
+      if (!ok.zniszczony && ok.stan.zdarzenia.length) this._wyrwy(ok, s);
     }
-    this.licz.msKrok = performance.now() - t0;
   }
 
   /** Okręt zginął przez rozpad konstrukcji (scena: `ocenRozbicie`) — zdarzenie śmierci dla obrazu. */
@@ -197,17 +225,27 @@ export class Wnetrznosci {
    * z `belkiStrzalu` (raz na śmierć okrętu).
    */
   _wybuch(ok, cx, cy, cz, r, T = WNETRZNOSCI) {
-    const m = ok.model, st = ok.stan, X = ok.X, Rm = m.ramaM.R;
     // promień: większe z (× r komory, × pół szerokości kadłuba) — wybuch reaktora przecina kadłub w poprzek
     const ob = ok.d.obrys, Rw = Math.max(r * T.wybuchPromien, T.wybuchSzerokosc * 0.5 * (ob.y1 - ob.y0));
+    const w = this._impuls(ok, cx, cy, cz, Rw, T.wybuchEnergia, Rw * T.plytyPromien, T.plytyV[0], T.plytyV[1], T.wezlyDv);
+    ok.wybuchBelki = w.belki; ok.wybuchPlyty = w.plyty;
+  }
+
+  /**
+   * IMPULS ROZRYWAJĄCY w ramie M (c — środek): belki w promieniu Rw pękają z zanikiem (energia E × twardość w środku),
+   * płyty i części w promieniu Rp odrywają się i odlatują od środka jako płyty (v0 przy brzegu … v1 przy środku), węzły
+   * w promieniu Rw dostają pchnięcie promieniste dv (zanik f²). Zwraca { belki, plyty } (obiekt trwały).
+   */
+  _impuls(ok, cx, cy, cz, Rw, E, Rp, v0, v1, dvW) {
+    const m = ok.model, st = ok.stan, X = ok.X, Rm = m.ramaM.R;
     // belki w promieniu (część wybuchowa `belkiStrzalu`; tor zerowy — bez cięcia wzdłuż toru)
-    _bronWyb.wybuch = Rw; _bronWyb.obrazenia = T.wybuchEnergia * (ok.d.twardosc || 1) / STROJ_BELEK_BRONI.wybuchUdzial; _bronWyb.promien = 0;
+    _bronWyb.wybuch = Rw; _bronWyb.obrazenia = E * (ok.d.twardosc || 1) / STROJ_BELEK_BRONI.wybuchUdzial; _bronWyb.promien = 0;
     const hpTab = ok.hpBelek || (ok.hpBelek = new Float32Array(ok.sz.a.length).fill(NaN));
     const wb = belkiStrzalu(ok.sz, X, ok.zerw, ok.d.twardosc || 1, _bronWyb, 0, cx, cy, cz, 1, 0, 0, 0, cx, cy, cz, hpTab);
     if (wb.belki.length) { m.zerwijBelki(wb.belki); for (const e of wb.belki) ok.zerw[e] = 1; }
-    ok.wybuchBelki = wb.belki.length;
+    _wynik.belki = wb.belki.length;
     // płyty i części: odrywają się i odlatują od komory (jako płyty — lot analityczny `StanPlyt`)
-    const Rp = Rw * T.plytyPromien, M = st.M, P = st.poza;
+    const M = st.M, P = st.poza;
     let nPl = 0;
     for (let o = 0; o < st.n; o++) {
       if (st.stan[o] !== 0) continue;
@@ -218,13 +256,13 @@ export class Wnetrznosci {
       const d = Math.sqrt(mx * mx + my * my + mz * mz);
       if (d >= Rp) continue;
       const f = 1 - d / Rp;
-      const v = (T.plytyV[0] + (T.plytyV[1] - T.plytyV[0]) * f) * (0.75 + 0.5 * st.los());
+      const v = (v0 + (v1 - v0) * f) * (0.75 + 0.5 * st.los());
       const l = d > 1e-6 ? d : 1, ux = d > 1e-6 ? mx / l : 0, uy = d > 1e-6 ? my / l : 0, uz = d > 1e-6 ? mz / l : 1;
       const kx = Rm[0] * ux + Rm[1] * uy + Rm[2] * uz, ky = Rm[3] * ux + Rm[4] * uy + Rm[5] * uz, kz = Rm[6] * ux + Rm[7] * uy + Rm[8] * uz;
       st.hp[o] = 0;
       if (st.oderwij(m, o, PRZYCZYNA.BRON, kx * v, ky * v, kz * v, this.sc.czas)) nPl++;
     }
-    ok.wybuchPlyty = nPl;
+    _wynik.plyty = nPl;
     // węzły: pchnięcie promieniste od komory (ruch względny — szkielet rozpycha rozerwane części)
     const n = m.n;
     for (let k = 0; k < n; k++) {
@@ -232,11 +270,70 @@ export class Wnetrznosci {
       const ex = x - cx, ey = X[k * 3 + 1] - cy, ez = X[k * 3 + 2] - cz;
       const d = Math.sqrt(ex * ex + ey * ey + ez * ez);
       if (d >= Rw || d < 1e-6) continue;
-      const f = 1 - d / Rw, dv = T.wezlyDv * f * f / d;
+      const f = 1 - d / Rw, dv = dvW * f * f / d;
       const lx = ex * dv, ly = ey * dv, lz = ez * dv;
       m.pchnij(k, Rm[0] * lx + Rm[1] * ly + Rm[2] * lz, Rm[3] * lx + Rm[4] * ly + Rm[5] * lz, Rm[6] * lx + Rm[7] * ly + Rm[8] * lz);
     }
     ok.wymusBelki = true; ok.liniaBrudna = true; ok.brylyBrudne = true;
+    return _wynik;
+  }
+
+  /**
+   * ROZSZCZELNIENIE: oderwane w tym kroku PŁYTY (nie części) nad wnętrzem kadłuba (mapa wysokości pod płytą grubsza niż
+   * `wyrwaWnetrze`) → wyrwa z upustem powietrza, póki okręt ma powietrze i limity pozwalają. Normalna na zewnątrz: od osi
+   * przekroju kadłuba (y = 0, środek wysokości) ku płycie, pion ważony proporcją przekroju (pokład — w górę, burta — w bok).
+   */
+  _wyrwy(ok, s) {
+    const T = WNETRZNOSCI, Z = ok.stan.zdarzenia, M = ok.d.M, mapa = ok.d.mapa, czas = this.sc.czas;
+    for (let i = 0; i < Z.length; i++) {
+      if (this._wyrwyKroku >= T.wyrwyNaKrok) return;
+      if (s.powietrze < T.wyrwaKoszt * 0.5) return;
+      if (czas - s.wyrwaT < T.wyrwaOdstep) return;
+      let wolny = -1;
+      for (let k = 0; k < s.wyrwyDo.length; k++) if (s.wyrwyDo[k] <= czas) { wolny = k; break; }
+      if (wolny < 0) { this.licz.wyrwyOdrzucone++; return; }
+      const o = Z[i].o;
+      if (M.typ[o] !== 0) continue;
+      const x = M.srodek[o * 3], y = M.srodek[o * 3 + 1], z = M.srodek[o * 3 + 2];
+      const ci = Math.floor((x - mapa.x0) / mapa.cell), cj = Math.floor((y * 0.7 - mapa.y0) / mapa.cell);   // komórka bliżej osi
+      if (ci < 0 || cj < 0 || ci >= mapa.W || cj >= mapa.H) continue;
+      const c = cj * mapa.W + ci, top = mapa.top[c], bot = mapa.bot[c];
+      if (!(top - bot > T.wyrwaWnetrze)) continue;
+      const ob = ok.d.obrys, hw = Math.max(10, 0.5 * (ob.y1 - ob.y0)), hh = Math.max(10, 0.5 * (top - bot)), zm = 0.5 * (top + bot);
+      let ny = y / hw, nz = (z - zm) / hh;
+      const nl = Math.sqrt(ny * ny + nz * nz);
+      if (nl < 1e-6) continue;
+      ny /= nl; nz /= nl;
+      s.wyrwyDo[wolny] = czas + T.wyrwaCzas; s.wyrwaT = czas; s.powietrze = Math.max(0, s.powietrze - T.wyrwaKoszt); s.wyrwy++;
+      this._wyrwyKroku++; this.licz.wyrwy++;
+      const m = ok.model, R = m.ramaM.R;
+      m.zRamy(x, y, z, _p);
+      const r = Math.min(45, Math.max(10, 0.45 * M.rozmiar[o]));
+      this._zdarzenie(TYP_WN.WYRWA, ok, _p[0], _p[1], _p[2], r, R[1] * ny + R[2] * nz, R[4] * ny + R[5] * nz, R[7] * ny + R[8] * nz);
+    }
+  }
+
+  /**
+   * URWANE STANOWISKO (walka: wieża `i` okrętu przestała żyć — obiekt oderwany, rozbity albo na odciętej części): wtórny
+   * wybuch zawartości (zdarzenie dla obrazu: rodzaj z broni, wielkość ze skali wieży) i mały impuls rozrywający sąsiednie
+   * płyty. Okręt zniszczony (wybuch reaktora, rozpad) — bez zdarzeń: setki wież naraz giną w wybuchu okrętu.
+   * Rekord: rozmiar = rodzaj × 1000 + promień obrazu [j.].
+   */
+  stanowisko(ok, w, B) {
+    if (!this.wl || ok.zniszczony) return;
+    const s = this.stan(ok), T = WNETRZNOSCI, czas = this.sc.czas;
+    if (czas - s.stanowiskoT < T.stanowiskoOdstep) return;
+    s.stanowiskoT = czas; s.stanowiska++; this.licz.stanowiska++;
+    const p = w.p, sk = Math.max(0.3, w.skala || 1);
+    // czop w spoczynku (poza obiektu w P0 = tożsamość) — gniazdo w kadłubie, nie wieża, która odlatuje z płytą
+    const R = Math.max(12, T.stanowiskoPromien * sk);
+    this._impuls(ok, p[0], p[1], p[2], R, T.stanowiskoEnergia * sk, R, T.stanowiskoV[0], T.stanowiskoV[1], 30);
+    const m = ok.model, Rm = m.ramaM.R, g = w.gora || 1;
+    m.zRamy(p[0], p[1], p[2], _p);
+    // kierunek „na zewnątrz”: góra gniazda (wieża dolna — w dół) z domieszką burty
+    const ly = p[1] >= 0 ? 0.35 : -0.35;
+    const rodzaj = rodzajStanowiska(B);
+    this._zdarzenie(TYP_WN.STANOWISKO, ok, _p[0], _p[1], _p[2], rodzaj * 1000 + Math.round(15 + 14 * sk), Rm[1] * ly + Rm[2] * g, Rm[4] * ly + Rm[5] * g, Rm[7] * ly + Rm[8] * g);
   }
 
   /** Silniki okrętu: żywe części, udział ciągu, ramię momentu; zdarzenie przy utracie. */
@@ -281,9 +378,6 @@ export class Wnetrznosci {
     s.obrotK = (1 - T.obrotZSilnikow) + T.obrotZSilnikow * w.udzial;
     s.momentMaks = T.momentMaks;
   }
-
-  /** Wieże / rakiety okrętu: rodzaj zawartości stanowiska (etap 2 — urwane stanowisko). */
-  wiezeOkretu(ok) { return wiezeModelu(ok.d); }
 }
 
 // ------------------------------------------------------------------------------------------- migawka

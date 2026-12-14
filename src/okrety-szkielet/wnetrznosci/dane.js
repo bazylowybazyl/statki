@@ -31,6 +31,9 @@ function rdzenAuto(d) {
   return { x: d.com[0] - 0.15 * (ob.x1 - ob.x0), y: d.com[1], z: null, r: Math.max(12, 0.06 * (ob.y1 - ob.y0)), hp: 800 };
 }
 
+/** Szkielet komory: belki ze środkiem w kuli `promien` × r komory, najmniej `min` najbliższych. */
+export const KOMORA = Object.freeze({ promien: 1.6, min: 16 });
+
 const _pam = new WeakMap();
 
 /** Środek kadłuba w pionie (mapa wysokości modelu, rama P0) w punkcie (x, y) P0; poza mapą — 0. */
@@ -71,12 +74,14 @@ export function wnetrznosciModelu(d, sz, P0) {
     const a = sz.a[e] * 3, b = sz.b[e] * 3;
     const cx = (P0[a] + P0[b]) * 0.5 - x, cy = (P0[a + 1] + P0[b + 1]) * 0.5 - y, cz = (P0[a + 2] + P0[b + 2]) * 0.5 - z;
     odl[e] = Math.sqrt(cx * cx + cy * cy + cz * cz);
-    if (odl[e] <= t.r && !(sz.niewid && sz.niewid[e])) kom.push(e);
+    if (odl[e] <= t.r * KOMORA.promien && !(sz.niewid && sz.niewid[e])) kom.push(e);
   }
-  if (kom.length < 8) {
+  // rzadki szkielet: za mało belek w kuli — najbliższe środki (komora = szkielet wokół reaktora, nie jedna wręga: jedno
+  // trafienie, które przetnie 4 belki, nie ma zabijać okrętu)
+  if (kom.length < KOMORA.min) {
     const idx = Array.from({ length: m }, (_, e) => e).filter((e) => !(sz.niewid && sz.niewid[e])).sort((p, q) => odl[p] - odl[q]);
     kom.length = 0;
-    for (let i = 0; i < Math.min(8, idx.length); i++) kom.push(idx[i]);
+    for (let i = 0; i < Math.min(KOMORA.min, idx.length); i++) kom.push(idx[i]);
   }
   // silniki: części `czesc__silnik`
   const M = d.M, so = [];
