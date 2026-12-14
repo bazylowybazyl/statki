@@ -167,9 +167,13 @@ export const STAN_CIENIA = {
   slonce: { x: 0, y: 0, z: 0, R: 0 },
   ciala: Array.from({ length: CIEN_CIAL_MAX }, () => ({ x: 0, y: 0, z: 0, R: 0, atm: 0, tint: [1, 1, 1], albedo: [0.12, 0.12, 0.12], id: '' })),
   n: 0,
+  // WSZYSTKIE ciała klatki (bez odsiewu otoczenia oka i bez limitu miejsc shadera) — lustro CPU nie zależy od kamery
+  wszystkie: [], nWszystkich: 0,
+  zasieg: 0,
   poswiata: { id: '' },
   stat: { kandydaci: 0, wybrane: 0, odrzucone: 0 }
 };
+const _BIALY = Object.freeze([1, 1, 1]);
 
 // Dane ciał z gry (planety: id, środek w SCENIE, promień, grubość powietrza, barwa zachodu, albedo) — dopasowanie tarcz
 // zgłoszonych w klatce po środku. Ciało bez wpisu (księżyce, małe ciała) — bez atmosfery, albedo szare.
@@ -212,7 +216,12 @@ export function aktualizujCienCial(C, sun, kamera = null) {
   _kand.length = 0;
   const sdx = s.x - ox, sdy = s.y - oy, sdz = s.z - oz;
   const dSe = Math.max(1e-3, Math.sqrt(sdx * sdx + sdy * sdy + sdz * sdz));
-  const aSe = Math.asin(Math.min(1, s.R / dSe)), mS = Math.asin(Math.min(1, CIEN_CIAL.zasiegKadru / dSe));
+  // otoczenie oka rośnie z oddaleniem kamery (near kamery gry = 10% odległości oka od celu → 3 × ta odległość): przy dalekim
+  // kadrze cień planety na ringu, księżycu i budowlach nie znika (AGENT: stały promień 60 tys. j. gasił go po oddaleniu)
+  const zas = Math.max(CIEN_CIAL.zasiegKadru, 30 * (Number(cam.near) || 0));
+  S.zasieg = zas;
+  let nW = 0;
+  const aSe = Math.asin(Math.min(1, s.R / dSe)), mS = Math.asin(Math.min(1, zas / dSe));
   S.stat.odrzucone = 0;
   let najw = -1, najwKat = 0;       // poświata planety: ciało o największym rozmiarze kątowym z oka (także bez cienia w kadrze)
   for (let i = 0; i < n; i++) {
@@ -228,12 +237,16 @@ export function aktualizujCienCial(C, sun, kamera = null) {
     // kątowych (z pierścieniem powietrza) + zapas na przesunięcie punktu o promień otoczenia
     const dane = dopasujDane(D[i * 4], D[i * 4 + 1], R);
     const bA = katyCialaCpu(R, dane ? Number(dane.atm) || 0 : 0, d, _kb)[1];
+    const wc = S.wszystkie[nW] || (S.wszystkie[nW] = { x: 0, y: 0, z: 0, R: 0, atm: 0, tint: _BIALY });
+    wc.x = D[i * 4]; wc.y = D[i * 4 + 1]; wc.z = z; wc.R = R; wc.atm = dane ? Number(dane.atm) || 0 : 0; wc.tint = dane && dane.tint ? dane.tint : _BIALY;
+    nW++;
     const kat = Math.atan2(Math.sqrt((sdy * dz - sdz * dy) ** 2 + (sdz * dx - sdx * dz) ** 2 + (sdx * dy - sdy * dx) ** 2), sdx * dx + sdy * dy + sdz * dz);
-    const mB = Math.asin(Math.min(1, CIEN_CIAL.zasiegKadru / d));
+    const mB = Math.asin(Math.min(1, zas / d));
     if (aSe + bA + mS + mB < Math.PI && kat > aSe + bA + mS + mB) { S.stat.odrzucone++; continue; }
     _kand.push(R / d);
     _kand.push(i);
   }
+  S.nWszystkich = nW;
   // wybór największych (sortowanie przez wstawianie par — kilkanaście ciał)
   const m = _kand.length / 2;
   for (let i = 1; i < m; i++) {
@@ -285,7 +298,8 @@ export function ustawCienCial(wl) {
 }
 
 /**
- * LUSTRO CPU (te same wzory, double): widoczność Słońca w punkcie SCENY (x, y, z) → [r, g, b].
+ * LUSTRO CPU (te same wzory, double): widoczność Słońca w punkcie SCENY (x, y, z) → [r, g, b]. Liczy po WSZYSTKICH ciałach
+ * klatki (`STAN_CIENIA.wszystkie`), nie po miejscach shadera — wynik nie zależy od położenia kamery.
  * Bez `stan` — stan ostatniej klatki (`STAN_CIENIA`); w testach — własny { slonce, ciala, n }.
  * `out` — tablica wyniku (bez alokacji).
  */
@@ -296,9 +310,11 @@ export function widocznoscSloncaCpu(x, y, z, stan = STAN_CIENIA, out = [1, 1, 1]
   const sx = s.x - x, sy = s.y - y, sz = (s.z || 0) - z;
   const dS = Math.max(Math.sqrt(sx * sx + sy * sy + sz * sz), 1e-3);
   const aS = Math.asin(Math.min(1, s.R / dS));
-  const n = stan.n ?? stan.ciala.length;
+  // stan gry: wszystkie ciała klatki (niezależnie od kamery); stan własny testów: { slonce, ciala, n }
+  const lista = Array.isArray(stan.wszystkie) && stan.nWszystkich != null ? stan.wszystkie : stan.ciala;
+  const n = lista === stan.wszystkie ? stan.nWszystkich : (stan.n ?? stan.ciala.length);
   for (let i = 0; i < n; i++) {
-    const c = stan.ciala[i];
+    const c = lista[i];
     if (!(c.R > 0)) continue;
     const bx = c.x - x, by = c.y - y, bz = (c.z || 0) - z;
     const dB = Math.max(Math.sqrt(bx * bx + by * by + bz * bz), 1e-3);

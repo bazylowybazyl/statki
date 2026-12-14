@@ -292,6 +292,29 @@ test('wybór ciał w aktualizujCienCial: odjęcie oka, sortowanie po rozmiarze k
   for (let q = 1; q < 6; q++) assert.equal(C.cienCialUniforms.cialo[q].value.w, 0);
 });
 
+test('lustro CPU nie zależy od kamery, a otoczenie oka rośnie z oddaleniem kamery (cień planety nie znika po oddaleniu)', () => {
+  const S0 = { x: 0, y: 0, r: 200000 };
+  const R = 37800, bx = 6400000;
+  const D = new Float32Array(64 * 4), src = new Float32Array(64 * 3);
+  D.set([bx, 0, R, 1], 0);
+  // kamera daleko w bok od cienia (oko ~500 tys. j. od punktu w umbrze), near małe — ciało poza otoczeniem oka 60 tys. j.
+  const kam = new THREE.PerspectiveCamera(); kam.position.set(bx + 2.2 * R, -400000, 300000); kam.near = 0.1; kam.updateMatrixWorld();
+  const C3 = { shaftDiscs: D, shaftDiscSrc: src, shaftDiscCount: 1, cameraPersp: kam, _sunShadowLight: null };
+  C.ustawDaneCial([]);
+  C.aktualizujCienCial(C3, S0, kam);
+  const S = C.STAN_CIENIA;
+  assert.equal(S.n, 0, 'przy małym near ciało bez miejsca w shaderze (cień dalej niż otoczenie oka)');
+  assert.equal(S.nWszystkich, 1);
+  const v = C.widocznoscSloncaCpu(bx + 2.2 * R, 0, 0);
+  assert.ok(C.luminancjaCpu(v) < 1e-6, `lustro w umbrze = 0 mimo kamery daleko (jest ${C.luminancjaCpu(v)})`);
+  assert.ok(C.luminancjaCpu(C.widocznoscSloncaCpu(bx - 2.2 * R, 0, 0)) > 0.999, 'strona dzienna = 1');
+  // kamera gry: near = 10% odległości oka od celu → otoczenie 3 × ta odległość obejmuje cień w kadrze
+  kam.near = 50000; kam.updateMatrixWorld();
+  C.aktualizujCienCial(C3, S0, kam);
+  assert.equal(S.n, 1, 'oddalona kamera gry: ciało ma miejsce w shaderze');
+  assert.ok(S.zasieg >= 1500000 - 1);
+});
+
 test('łuna mapy otoczenia: obrót y = elewacja − 49° kładzie łunę na kierunek światła (konwencja PMREMNode three)', () => {
   // three: odczyt mapy w kierunku R · (x, −y, z) (R z envMapRotation); łuna wypieczona na (cos 49°, 0, sin 49°)
   const e0 = Math.atan2(3000, 2600);
@@ -313,6 +336,8 @@ test('światła własne: tylko okręt w cieniu, gracz pierwszy, budżet lamp, la
   const S = C.STAN_CIENIA;
   S.aktywny = true; S.wlaczony = true; S.slonce = { x: 0, y: 0, z: 0, R: 200000 };
   S.ciala[0] = { x: 1000000, y: 0, z: 0, R: 40000, atm: 0, tint: [1, 1, 1], albedo: [0.1, 0.1, 0.1], id: '' }; S.n = 1;
+  // lustro CPU liczy po wszystkich ciałach klatki (niezależnie od kamery)
+  S.wszystkie[0] = { x: 1000000, y: 0, z: 0, R: 40000, atm: 0, tint: [1, 1, 1] }; S.nWszystkich = 1;
   const okret = (x, nLamp) => {
     const n = 8, poza = new Float32Array(n * POZA_FLOAT), lot = new Float32Array(n * LOT_FLOAT);
     for (let o = 0; o < n; o++) { poza[o * POZA_FLOAT] = 1; poza[o * POZA_FLOAT + 5] = 1; poza[o * POZA_FLOAT + 10] = 1; }

@@ -22,12 +22,12 @@ export const SWIATLA_WLASNE = {
   wlaczone: true,
   prog: 0.5,              // widoczność Słońca w środku okrętu (lustro CPU), poniżej której okręt dostaje lampy
   okretow: 8,
-  lampNaOkret: 24,
-  mnoznikZasiegu: 5.2,
+  lampNaOkret: 32,
+  mnoznikZasiegu: 6.5,
   minZasieg: 23,
   maxCzescKadluba: 0.08,
   odsuniecie: 0.25,       // światło przed powierzchnią lampy (× zasięg, wzdłuż normalnej obiektu) — płyta pod lampą nie jest styczna
-  moc: 6.0,
+  moc: 14.0,            // 2026-12-15: 6 → 14 (ze średniej odległości kadłub w umbrze ledwo się czytał — „rozświetla je własne światło”)
   scatter: 0.4,
   odcien: { lampa: [1.0, 0.78, 0.52], okno: [0.75, 0.88, 1.0] }
 };

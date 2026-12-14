@@ -586,6 +586,21 @@ pokładzie, a decyzja użytkownika D3 z 12-06 mówi „pod kadłubem” — do p
   (po zatrzymaniu nieba zostają żar dysz i oddalenie kamery); tafla kilwatera leży na z = 0 także pod okrętem lecącym
   wyżej; mgła atmosfery z powietrza za okrętem (opcja c z raportu atmosfery: mgła w materiałach okrętów).
 
+- 2026-12-15: CIEŃ PLANET, ŚWIATŁO KADŁUBA I SMUGI SŁOŃCA (sesja „cień i smugi”, z którą użytkownik rozmawiał wprost; dwie gałęzie
+  po trzech rundach i niezależnych przeglądach kodu na Opusie, scalone przez `claude/swiatlo-okretow`). Słowa użytkownika
+  (2026-12-14): „system cieniowania i shaftów — patrzę na słońce, przed kamerą jest statek — chcę mieć piękne shafty. Planety
+  — muszą rzucać ogromny cień, w którym statki są czarne i rozświetla je własne światło (…) zastanawiam się, czy statki też
+  powinny rzucać cień i jak powinny być oświetlane przez słońce, żeby wyglądało to efekciarsko i AAA”; „w grze kadłub jest
+  blady, nie ma żadnych refleksji”. W GRZE: cień ciał 3D (analityczna widoczność tarczy Słońca, pas zachodu przez atmosferę,
+  `sunVisibility()` w trybie 3D), światła własne okrętu w cieniu (lampy z części emisyjnych w siatce świateł), nowy wygląd
+  kadłuba (otoczenie „kosmos”, poświata planety, zróżnicowanie płyt, faza krawędzi budowana w workerze), smugi Słońca (maska
+  biegunowa, znacznik tarczy w alfie celu sceny — także sonda blasku). Przełączniki F2: „Cień planet”, „Kadłub: nowy / dawny”,
+  „Światło Słońca: 49° / 30° / prawdziwy kierunek” (domyślnie 49° — decyzja użytkownika czeka, rekomendacja 30°), „Smugi
+  Słońca”. Dema bez zmian (nowy wygląd tylko w grze). Liczby i braki: `docs/nowa-gra/CIEN-planet-i-swiatlo-kadluba-2026-12-14.md`,
+  `docs/nowa-gra/SMUGI-slonca-2026-12-14.md`; reguły `gra-3d`, `core3d`, nowa `slonce-gry` (wydzielona z `planety`).
+  ZNANE SŁABOŚCI: smugi przy małej tarczy (×10) skromne — maska zna tylko tarczę (następny krok: zasłony całej poświaty ze
+  znacznika nieba w alfie); światła własne ze średniej odległości słabe; faza krawędzi widoczna tylko z bliska.
+
 ## 8. Audyty (2026-12-13, agenci na Opusie, tylko odczyt)
 
 - `docs/nowa-gra/SPIS-importow-2026-12-13.md` — graf importów, klasy plików, bloki `index.html`, testy i skrypty.

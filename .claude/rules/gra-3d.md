@@ -263,7 +263,7 @@ paths:
   `moonSurface.tsl.js`); okręty, ring i budowle liczą każde ciało (okręt nisko nad nocną stroną — cień). Uniformy WZGLĘDEM
   OKA kamery tego renderu (grupa renderu, CPU w double) — `Core3D.render()` woła `aktualizujCienCial` po `syncCamera` przy
   `jedenSwiat` i trybie cienia ciał (`cienCial3DWlaczony`); miejsce w shaderze dostaje tylko ciało, które może zasłonić Słońce
-  w otoczeniu oka (`zasiegKadru` 60 tys. j. — zaćmienie dalekiego księżyca pomijane), tarcze soczewki warpa / haka obrazu
+  w otoczeniu oka (`zasiegKadru` 60 tys. j., nie mniej niż 3 × odległość oka od celu — 30 × near kamery; lustro CPU `widocznoscSloncaCpu` liczy po WSZYSTKICH ciałach klatki, niezależnie od kamery — zaćmienie dalekiego księżyca pomijane), tarcze soczewki warpa / haka obrazu
   (oś ≠ środek) — nigdy; poświata planety bierze największe ciało niezależnie od tego odsiewu. GPU: miejsce puste i ciało
   bez nakładania tarcz (tani test cosinusa) wychodzą gałęzią przed `atan` / `acos`. Lustro CPU `widocznoscSloncaCpu` (te
   same wzory) — testy, hak `__gra.swiatlo.widocznosc`.
