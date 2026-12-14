@@ -9,7 +9,8 @@
 // ROZKAZY (worker: `ai(nazwa, …)`, bez wyniku — `FizykaZdalna.wKrokach`): `wlacz(id, wl)`, `wszystkie(wl)` (okręty poza
 // graczem), `kukly(wl)` (kukły resetu: teraz i po każdym resecie), `ustawienia({ celnosc, agresja })`, `strona(id, s)`.
 // Okręt w biegu z AI: `dodajOkret(klucz, { …, strona, ai: true })` (`swiat/swiatOkretow.js`).
-// MIGAWKA (`zbierzAi` / `zastosujAi`, pole `ai` pakietu kroku): na okręt strona, AI wł., tryb, id celu, odległość do celu.
+// MIGAWKA (`zbierzAi` / `zastosujAi`, pole `ai` pakietu kroku): na okręt strona, AI wł., tryb, id celu, odległość do celu,
+// wystrzały okrętu od powstania (`ok.strzalyLicz`).
 // DETERMINIZM: losowość mózgu z `prng` okrętu (ziarno z id), kolejność okrętów = kolejność id; ten sam przebieg dla tego
 // samego ziarna (test `aiGry`).
 import { DT, prng } from '../stale.js';
@@ -20,7 +21,7 @@ import { nowyMozg, decyzja, TRYB_AI } from './mozg.js';
 import { indeksStrony, stronaZIndeksu, poprawnaStrona, stronaModelu } from './strony.js';
 
 export { TRYB_AI };
-export const POLA_AI = 5;    // migawka na okręt: strona, wł., tryb, id celu, odległość
+export const POLA_AI = 6;    // migawka na okręt: strona, wł., tryb, id celu, odległość, wystrzały od powstania
 
 /** Rekord AI okrętu (włączony). */
 export function nowyRekordAi(ok) {
@@ -117,6 +118,7 @@ export function zbierzAi(sc) {
     out[o + 2] = A ? (A.wl ? A.m.tryb : TRYB_AI.WYL) : TRYB_AI.WYL;
     out[o + 3] = A && A.wl ? A.m.celId : -1;
     out[o + 4] = A && A.wl ? A.m.odl : 0;
+    out[o + 5] = ok.strzalyLicz;
   }
   return out;
 }
@@ -130,5 +132,6 @@ export function zastosujAi(sc, k) {
     ok.strona = stronaZIndeksu(k[o]);
     const s = ok.aiStan || (ok.aiStan = { wl: false, tryb: 0, cel: -1, odl: 0 });
     s.wl = k[o + 1] === 1; s.tryb = k[o + 2]; s.cel = k[o + 3]; s.odl = k[o + 4];
+    ok.strzalyLicz = k[o + 5];
   }
 }

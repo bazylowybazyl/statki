@@ -255,6 +255,8 @@ async function scenaAi(sc) {
     wynik.walka = await czekajNaWalke(w.id);
     if (wynik.walka.t === null) { console.log(`AI: wróg nie podszedł do walki (${JSON.stringify(wynik.walka.stan)})`); kod = 1; }
     wynik.krok1 = await probkiKroku(6000);
+    // ostrzał biernego gracza: do pierwszych oderwanych płyt (twardość Atlasa 4 — Tempesty zrywają płyty po kilkunastu s)
+    { const t0 = Date.now(); while (Date.now() - t0 < 45000 && (await IFs()).plyty[0] >= wynik.kokpitPrzed.plyty[0]) await czekaj(1500); wynik.doPlytS = +((Date.now() - t0) / 1000 + 6).toFixed(1); }
     const g = await graczPoz(), o = (await json(`${HAK}.ai.stan()`)).find((q) => q.id === w.id);
     await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0], zoom: 0.2 })`); await czekaj(400);
     await zrzut('20-ai-pojedynek-40');
@@ -264,7 +266,7 @@ async function scenaAi(sc) {
     wynik.kokpitPo = await IFs();
     wynik.wrog = o; wynik.strzaly = await json(`${HAK}.ai.strzaly()`);
     const kp = wynik.kokpitPrzed, kq = wynik.kokpitPo;
-    console.log(`aiPojedynek: walka po ${wynik.walka.t} s, odl ${o.odl} j., tryb ${o.tryb}; szkielet gracza ${kp.szkielet[0]} → ${kq.szkielet[0]}, płyty ${kp.plyty[0]} → ${kq.plyty[0]}; krok 0 AI ${wynik.krok0.krokMs} ms, 1 AI ${wynik.krok1.krokMs} ms (AI ${wynik.krok1.aiMs} ms)`);
+    console.log(`aiPojedynek: płyty gracza odpadają po ~${wynik.doPlytS} s walki; strzały ${JSON.stringify(wynik.strzaly)}; walka po ${wynik.walka.t} s, odl ${o.odl} j., tryb ${o.tryb}; szkielet gracza ${kp.szkielet[0]} → ${kq.szkielet[0]}, płyty ${kp.plyty[0]} → ${kq.plyty[0]}; krok 0 AI ${wynik.krok0.krokMs} ms, 1 AI ${wynik.krok1.krokMs} ms (AI ${wynik.krok1.aiMs} ms)`);
     if (!(kq.plyty[0] < kp.plyty[0])) { console.log('AI: gracz nie stracił płyt'); kod = 1; }
   } else if (sc === 'aiOgien') {
     const id = await json(`${HAK}.ai.dodaj('bellator', { odl: 3000 })`);

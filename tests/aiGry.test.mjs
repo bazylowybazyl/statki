@@ -212,6 +212,7 @@ test('migawka: strona i stan AI do lustra (także okręt dodany w biegu)', BEZ, 
   const s = lu.okrety[2].aiStan, A = sc.okrety[2].ai;
   assert.ok(s.wl && s.tryb === A.m.tryb && s.cel === sc.gracz.id && Math.abs(s.odl - A.m.odl) < 1e-6);
   assert.ok(!lu.okrety[1].aiStan.wl, 'kukła bierna');
+  assert.equal(lu.okrety[2].strzalyLicz, sc.okrety[2].strzalyLicz, 'wystrzały okrętu w lustrze');
 });
 
 test('strona: miejsce przed dziobem, odczyt AI z lustra, linia HUD (czyste)', async () => {

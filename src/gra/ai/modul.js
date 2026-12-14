@@ -13,9 +13,8 @@
 // ============================================================
 import { PRZELACZNIK_KUKIEL, PRZELACZNIK_CELNOSCI, PRZELACZNIK_AGRESJI, miejscePrzedDziobem, stanOkretowAi, liniaAi } from './stanAi.js';
 import { AI_DOMYSLNE } from '../../data/aiOkretow.js';
-import { ZD_STRZAL } from '../../okrety-szkielet/walka/walka.js';
 
-const S = { ust: { ...AI_DOMYSLNE }, kukly: false, nrWroga: 0, gotowy: false, strzaly: new Map() };
+const S = { ust: { ...AI_DOMYSLNE }, kukly: false, nrWroga: 0, gotowy: false, bazaStrzalow: new Map() };
 
 function wyslijUstawienia(ctx) { ctx.F.ai('ustawienia', { ...S.ust }); }
 
@@ -61,13 +60,6 @@ export const modulAi = {
     return false;
   },
 
-  /** Strzały okrętów z migawki kroku (hak narzędzi: kto strzela — np. wrak ma milczeć). */
-  poKrokuFizyki(ctx) {
-    const zd = ctx.fiz?.walka?.zd;
-    if (!zd || !zd.nStrzalow) return;
-    for (let i = 0; i < zd.nStrzalow; i++) { const id = zd.strzaly[i * ZD_STRZAL + 10]; S.strzaly.set(id, (S.strzaly.get(id) || 0) + 1); }
-  },
-
   liniaHud(ctx) { return ctx.fiz ? liniaAi(ctx.fiz) : ''; },
 
   hak(ctx) {
@@ -85,9 +77,9 @@ export const modulAi = {
       /** Ustawienia przeciwnika (narzędzia; panel F2 ma te same przełączniki): { celnosc, agresja }. */
       ustaw: (o = {}) => { if (o.celnosc) S.ust.celnosc = o.celnosc; if (o.agresja) S.ust.agresja = o.agresja; wyslijUstawienia(ctx); return { ...S.ust }; },
       ustawienia: () => ({ ...S.ust, kukly: S.kukly }),
-      /** Strzały okrętów od `zerujStrzaly()` (id → liczba wylotów z migawki kroku). */
-      strzaly: () => Object.fromEntries(S.strzaly),
-      zerujStrzaly: () => { S.strzaly.clear(); return true; },
+      /** Wystrzały okrętów od `zerujStrzaly()` (id → liczba wylotów; licznik okrętu z migawki AI — `ok.strzalyLicz`). */
+      strzaly: () => Object.fromEntries(ctx.fiz.okrety.map((ok) => [ok.id, (ok.strzalyLicz || 0) - (S.bazaStrzalow.get(ok.id) || 0)])),
+      zerujStrzaly: () => { S.bazaStrzalow.clear(); for (const ok of ctx.fiz.okrety) S.bazaStrzalow.set(ok.id, ok.strzalyLicz || 0); return true; },
       /** Narzędzia: spust kilku grup broni gracza naraz (cel — z modułu walki: kursor albo `walka.celuj`). */
       ogienGracza: (grupy = [1, 2, 3], trzymaj = true) => { const g = ctx.fiz.gracz; if (!g) return false; for (const gr of grupy) ctx.F.ogien(g.id, gr, !!trzymaj); return true; },
       /** Koszt kroku fizyki (rdzeń, ostatni krok): AI [ms], cały krok [ms], najdłuższy krok. */

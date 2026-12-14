@@ -72,9 +72,10 @@ paths:
 - ROZKAZY (worker `ai(nazwa, …)`, strona `F.ai(nazwa, …)` — bez wyniku, z najbliższym krokiem): `wlacz(id, wl)`,
   `wszystkie(wl)` (poza graczem), `kukly(wl)` (kukły resetu teraz i po każdym resecie), `ustawienia({ celnosc, agresja })`,
   `strona(id, s)` (gracza nie). Okręt z AI w biegu: `dodajOkret(klucz, { …, strona, ai: true })` — lustro wykonuje to samo.
-- MIGAWKA: pole `ai` pakietu kroku (Float64Array, 5 liczb na okręt w kolejności `sc.okrety`: indeks strony, AI wł., tryb
-  `TRYB_AI`, id celu, odległość 3D do celu); lustro: `ok.strona`, `ok.aiStan` { wl, tryb, cel, odl }. Okręt ma pola
-  `strona`, `ai`, `aiStan`, `ostatniStyk`, `ostatniStykOkretu` od konstruktora (jeden kształt obiektu).
+- MIGAWKA: pole `ai` pakietu kroku (Float64Array, 6 liczb na okręt w kolejności `sc.okrety`: indeks strony, AI wł., tryb
+  `TRYB_AI`, id celu, odległość 3D do celu, wystrzały od powstania); lustro: `ok.strona`, `ok.aiStan` { wl, tryb, cel, odl },
+  `ok.strzalyLicz`. Okręt ma pola `strona`, `ai`, `aiStan`, `ostatniStyk`, `ostatniStykOkretu`, `strzalyLicz` od
+  konstruktora (jeden kształt obiektu). Zdarzeń kroku walki (`fiz.walka.zd`) moduł AI nie czyta — zeruje je obraz walki.
 - TABELA `src/data/aiOkretow.js`: takt, wykrycie, pamięć, zmiana celu, `nadCelem`, zygzak, separacja (unik taranu),
   strefa kul planet (R + atmosfera + 1500 j.; kule z automatu napędu `sc.naped.kule` — tylko worker), pilot, poziomy
   celności i agresji. Prędkości i przyspieszenia lotu — tylko z tabeli lotu kadłuba (nie tutaj).
@@ -83,8 +84,7 @@ paths:
 ## Strona (`src/gra/ai/`)
 
 - `modul.js` (w `MODULY_GRY` przed interfejsem), `akcje.js` (F1, F3 — w `KODY_BEZ_DOMYSLNEJ`), `stanAi.js` (czysty:
-  przełączniki, `miejscePrzedDziobem`, odczyt z lustra, linia HUD). Moduł tylko wysyła rozkazy i czyta lustro; licznik
-  strzałów okrętów z migawki (`poKrokuFizyki`) — dla narzędzi.
+  przełączniki, `miejscePrzedDziobem`, odczyt z lustra, linia HUD). Moduł tylko wysyła rozkazy i czyta lustro.
 - Hak `window.__gra.ai`: `stan()`, `dodaj(model, { odl, bok, dz, strona, ai })`, `dodajW(model, miejsce)`, `wlacz(id, wl)`,
   `wszystkie(wl)`, `kukly(wl)`, `strona(id, s)`, `ustaw({ celnosc, agresja })`, `ustawienia()`, `strzaly()` /
   `zerujStrzaly()`, `ogienGracza(grupy, trzymaj)` (narzędzia: kilka grup gracza naraz), `stats()` (AI i krok fizyki [ms]).

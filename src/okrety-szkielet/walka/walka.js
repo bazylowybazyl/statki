@@ -462,7 +462,7 @@ export class Walka {
       this.bron[j] = bi; this.rodzaj[j] = RODZAJ.POCISK; this.strzelec[j] = ok.id; this.mocObj[j] = w.o;
       this.serial[j] = this.nastSerial++; this.rak[j] = -1;
       this._zdStrzal(_wy[0], _wy[1], _wy[2], dx, dy, dz, _v[0], _v[1], _v[2], bi, ok.id, i);
-      this.licz.strzaly++;
+      this.licz.strzaly++; ok.strzalyLicz++;
     }
   }
 
@@ -480,7 +480,7 @@ export class Walka {
     const T = this.trafienia, o = (nT) * ZD_TRAF;
     const ex = traf ? T[o] : x1, ey = traf ? T[o + 1] : y1, ez = traf ? T[o + 2] : z1;
     this._zdStrzal(P[0], P[1], P[2], dx, dy, dz, v[0], v[1], v[2], bi, ok.id, i, ex, ey, ez);
-    this.licz.strzaly++;
+    this.licz.strzaly++; ok.strzalyLicz++;
   }
 
   _rakieta(ok, W, i, B, celOk, maCel) {
@@ -510,6 +510,6 @@ export class Walka {
     this.bron[j] = bi; this.rodzaj[j] = RODZAJ.RAKIETA; this.strzelec[j] = ok.id; this.mocObj[j] = w.o;
     this.serial[j] = this.nastSerial++; this.rak[j] = ri;
     this._zdStrzal(_wy[0], _wy[1], _wy[2], _kd[0], _kd[1], _kd[2], _v[0], _v[1], _v[2], bi, ok.id, i);
-    this.licz.strzaly++;
+    this.licz.strzaly++; ok.strzalyLicz++;
   }
 }
