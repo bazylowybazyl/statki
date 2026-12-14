@@ -22,7 +22,7 @@ import { MODELE_SZKIELETU } from '../../okrety-szkielet/modele.js';
 import { utworzSwiatInterfejsu, odswiezSwiat, daneOkretu, afiliacja } from './encje.js';
 import { utworzEnvRadaru, odswiezEnv, cechyTerenu, krokCzujnikow } from './radar.js';
 import { utworzSkaner, impuls, krokSkanera } from './skaner.js';
-import { utworzNamiar, namierzT, namierzNastepny, namierz, zwolnij, pilnujCelu, encjaPodKursorem } from './namierzanie.js';
+import { utworzNamiar, namierzT, namierzNastepny, namierz, zwolnij, pilnujCelu, encjaPodKursorem, zasiegNamiaru, ustawZasiegBroniNamiaru } from './namierzanie.js';
 import { KokpitGry } from './kokpit.js';
 import { daneKokpitu, utworzDaneKokpitu, opisCelu, stanNapedu, utworzStanNapedu, stanWalki, utworzStanWalki } from './kokpitDane.js';
 import { utworzNakladke, rzutEncji } from './nakladka.js';
@@ -205,6 +205,8 @@ export const modulInterfejsu = {
     krokSkanera(I.sk, I.czas, (e) => {
       I.nak.scan.reveal(e, { aff: afiliacja(e), kind: 'ship' }, I.czas);
     });
+    // zasięg namiaru pokrywa broń: ≥ 1,1 × największy zasięg broni gracza po mnożniku (moduł walki)
+    ustawZasiegBroniNamiaru(ctx.hak?.walka?.zasiegMaks?.() || 0);
     pilnujCelu(I.namiar, I.sw.gracz);
   },
 
@@ -269,6 +271,8 @@ export const modulInterfejsu = {
     r.zFali = I.zFali;
     // celownik: punkt celowania kroku 3 (punkt sceny z haka `walka.punktCelowania`); bez haka — bez celownika
     r.punkt = punktCelowaniaSceny(ctx.hak?.walka, ctx.u, I.punkt);
+    // kierowanie ogniem: cele wskazane (znaczniki z kolejnością), tryb namierzania, napis salwy przy celowniku
+    r.cele = typeof ctx.hak?.walka?.obrazCelow === 'function' ? ctx.hak.walka.obrazCelow() : null;
     // namierzanie ciał kursorem (cele podróży kroku 2)
     r.strefy = I.strefy;
     r.ciala = krokCial(ctx, t, naped);
@@ -337,6 +341,12 @@ export const modulInterfejsu = {
       /** Strefy UI (px CSS, obiekty trwałe: [0] panel napędu, [1] karta celu, [2] skan, [3] kokpit, [4]/[5] przełączniki)
        * albo null bez widocznego kokpitu — kadr bitwy nie kładzie w nie celów. */
       strefyUi: () => (I.gotowy && !I.wylaczony && I.kokpit?.host && !I.kokpit.host.hidden ? I.strefy : null),
+      /** Id okrętu świata pod namiarem T / Tab (−1 — brak): moduł walki stawia go pierwszym na liście celów automatu. */
+      namiarOkret() { const c = I.namiar?.cel; return c && !c.dead && c._ok ? c._ok.id : -1; },
+      /** Okręt lustra pod namiarem (obiekt — moduł walki sprawdza, że jest w bieżącym świecie, i stronę) albo null. */
+      namiarOkretObj() { const c = I.namiar?.cel; return c && !c.dead && c._ok ? c._ok : null; },
+      /** Zasięg namiaru gracza [j.] (`resolveShipSensors`: lockRange) — cele wskazane dalej spadają z listy. */
+      zasiegNamiaru: () => zasiegNamiaru(I.sw?.gracz),
       /** Namiar na okręt `klucz` (null — zwolnij). */
       namierz(klucz) {
         // liczba — id okrętu świata (`okret-<id>`, okręty dodane w biegu mają ten sam model), napis — klucz modelu

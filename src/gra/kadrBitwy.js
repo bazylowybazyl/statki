@@ -53,6 +53,9 @@ export const KADR_BITWY = {
   // CELE KADRU (`wybierzCeleKadru`): wróg z AI w zasięgu walki — wejście przy 1,0 × zasięg, wyjście przy 1,2 × (histereza na
   // okręt); wróg w ODWROCIE (tryb AI „odwrót” — tarcza słaba, wraca po odbudowie) trzyma walkę do 2,0 × zasięg (kadr nie
   // pompuje w takt odwrotu); kilku wrogów: nie dalej niż max(najbliższy × 1,3; najbliższy + 3000 j.), najwyżej 4
+  // CELE WSKAZANE (kierowanie ogniem — lista automatu `ctx.celeWalki`): każdy wskazany okręt (także neutralny, bez AI) jest
+  // celem kadru, ale tylko w zasięgu walki z tą samą histerezą (1,0 / 1,2 × zasięg) — wskazany daleko (próg wskazania
+  // ~86 tys. j.) nie trzyma kadru na granicy oddalenia; poza filtrem grupy i limitem 4 (jawny wybór gracza)
   zasiegWej: 1.0, zasiegWyj: 1.2, zasiegWyjOdwrot: 2.0, grupaMnoz: 1.3, grupaPlus: 3000, maksWrogow: 4
 };
 
@@ -265,10 +268,10 @@ export function utworzWyborCelow(maks = 64) {
 /**
  * Rekord okrętu-kandydata (trwały, wypełnia klej co klatkę): ref — okręt lustra (klucz histerezy), dx / dy / dz — pozycja
  * względem gracza (fizyka), r — promień sylwetki, wrogAi — wrogi, z włączonym AI, działający; odwrot — AI w trybie odwrotu,
- * zasieg — najdalsza broń okrętu po nastawach [j.].
+ * zasieg — najdalsza broń okrętu po nastawach [j.], wskazany — na liście celów wskazanych (kierowanie ogniem; nie wrak).
  */
 export function utworzKandydata() {
-  return { ref: null, dx: 0, dy: 0, dz: 0, r: 0, wrogAi: false, odwrot: false, zasieg: 0 };
+  return { ref: null, dx: 0, dy: 0, dz: 0, r: 0, wrogAi: false, odwrot: false, zasieg: 0, wskazany: false };
 }
 
 /**
@@ -286,7 +289,7 @@ export function wybierzCeleKadru(sel, wej, we) {
   const K = sel.kand, O = sel.odl;
   for (let i = 0; i < wej.n; i++) {
     const o = wej.okrety[i];
-    if (!o.wrogAi) { if (o.ref) sel.wZasiegu.delete(o.ref); continue; }
+    if (!o.wrogAi && !o.wskazany) { if (o.ref) sel.wZasiegu.delete(o.ref); continue; }
     const d = Math.sqrt(o.dx * o.dx + o.dy * o.dy + o.dz * o.dz);
     if (!Number.isFinite(d)) continue;
     const R = Math.max(wej.nasz || 0, o.zasieg || 0);
@@ -294,6 +297,7 @@ export function wybierzCeleKadru(sel, wej, we) {
     const jest = R > 0 && d <= R * (by ? (o.odwrot ? T.zasiegWyjOdwrot : T.zasiegWyj) : T.zasiegWej);
     if (jest !== by) sel.wZasiegu.set(o.ref, jest);
     if (!jest || (nmRef !== null && o.ref === nmRef)) continue;   // cel namiaru już w punktach
+    if (o.wskazany) { dodajPunktKadru(we, o.dx, o.dy, o.dz, o.r); continue; }   // wskazany — poza grupą i limitem
     if (sel.n >= O.length) continue;
     let j = sel.n++;
     while (j > 0 && O[j - 1] > d) { K[j] = K[j - 1]; O[j] = O[j - 1]; j--; }

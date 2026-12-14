@@ -10,26 +10,47 @@
 // WYBORY DO OCENY UŻYTKOWNIKA (przełącznik w grze — wpisy rejestru `src/gra/slonce/przelaczniki.js`; rejestr
 // `ctx.przelaczniki` jeszcze nie w `main`, narzędzie zrzutów przełącza przez `ustawSlonce` z tego modułu):
 //   wariant: 'dawne' | 'nowe'  — dawna kula z pierścieniem korony (gra 2D) albo nowa tarcza + korona + blask;
-//   blask:   'slaby' | 'sredni' | 'mocny' — siła blasku w poście (tylko Słońce nowe).
+//   blask:   'slaby' | 'sredni' | 'mocny' — siła blasku w poście (tylko Słońce nowe);
+//   barwa:   'dzisiejsza' | 'cieplejsza' | 'pomaranczowa' — barwa tarczy, korony i blasku (tylko Słońce nowe; decyzja
+//            użytkownika 2026-12-14: „troszkę mocniej pomarańczowe, bo jest trochę za białe” — domyślnie cieplejsza).
 // Zmiana działa od razu (stan czytają co klatkę `DirectSun` i Core3D).
 // ============================================================
 
 export const SLONCE_WARIANTY = Object.freeze(['dawne', 'nowe']);
 export const SLONCE_BLASKI = Object.freeze(['slaby', 'sredni', 'mocny']);
+export const SLONCE_BARWY = Object.freeze(['dzisiejsza', 'cieplejsza', 'pomaranczowa']);
 
-/** Domyślne: nowe Słońce, blask średni. */
-export const SLONCE_DOMYSLNE = Object.freeze({ wariant: 'nowe', blask: 'sredni' });
+/**
+ * BARWY SŁOŃCA (jedno źródło dla tarczy, korony, blasku i welonu): `baza` — barwa małej tarczy (szczyt 1, liniowa),
+ * `glebia` — duża tarcza (z bliska) ma barwę baza^(1 + glebia · duża), `poKrzywej` (0–1) — siła BARWY PO KRZYWEJ TONÓW:
+ * piksele wypalone do bieli przy tarczy (ACES gry ścina każdy kanał powyżej ~3 HDR do 1, więc środek jasnej tarczy
+ * i najbliższy blask wychodzą białe w każdej barwie) dostają w „uber” po krzywej tę samą barwę (`barwaTarczyPoKrzywej`,
+ * `blaskSlonca.js`). Dzisiejsza = wzorzec (gwiazda G, prawie biel), bez barwy po krzywej — obraz jak przed przełącznikiem.
+ * Cieplejsze mają mniejszą głębię, żeby z bliska nie zejść w czerwień (bez „czerwonego karła”). Światło sceny ich nie czyta.
+ */
+export const BARWY_SLONCA = Object.freeze({
+  dzisiejsza: Object.freeze({ baza: Object.freeze([1.0, 0.92, 0.85]), glebia: 1.9, poKrzywej: 0 }),
+  cieplejsza: Object.freeze({ baza: Object.freeze([1.0, 0.80, 0.58]), glebia: 1.0, poKrzywej: 1 }),
+  pomaranczowa: Object.freeze({ baza: Object.freeze([1.0, 0.66, 0.36]), glebia: 0.5, poKrzywej: 1 })
+});
+
+/** Domyślne: nowe Słońce, blask średni, barwa cieplejsza (decyzje użytkownika 2026-12-14). */
+export const SLONCE_DOMYSLNE = Object.freeze({ wariant: 'nowe', blask: 'sredni', barwa: 'cieplejsza' });
 
 /** Stan wyborów (jeden obiekt modułu — strona i narzędzia piszą przez `ustawSlonce`). */
 // `bezBlasku` — tylko narzędzia (pomiar „nowe bez blasku”), nie wybór gracza.
-export const SLONCE_STAN = { wariant: SLONCE_DOMYSLNE.wariant, blask: SLONCE_DOMYSLNE.blask, bezBlasku: false, wersja: 0 };
+// AGENT: SLONCE_STAN (wariant, blask, barwa) to stan modułu po stronie STRONY — czytają go DirectSun / SlonceNowe i Core3D
+// w tym samym wątku. Przy workerze renderu (`src/render/`, reguła `render-worker`) musi iść w migawce (nagłówek strony
+// albo rekord strumienia rozkazów przy zmianie), inaczej obraz w workerze zostanie przy wartościach domyślnych.
+export const SLONCE_STAN = { wariant: SLONCE_DOMYSLNE.wariant, blask: SLONCE_DOMYSLNE.blask, barwa: SLONCE_DOMYSLNE.barwa, bezBlasku: false, wersja: 0 };
 
 /** Zmiana wyborów (pola spoza list — pomijane). Zwraca kopię stanu. */
 export function ustawSlonce(o = {}) {
   if (o && SLONCE_WARIANTY.includes(o.wariant) && o.wariant !== SLONCE_STAN.wariant) { SLONCE_STAN.wariant = o.wariant; SLONCE_STAN.wersja++; }
   if (o && SLONCE_BLASKI.includes(o.blask) && o.blask !== SLONCE_STAN.blask) { SLONCE_STAN.blask = o.blask; SLONCE_STAN.wersja++; }
+  if (o && SLONCE_BARWY.includes(o.barwa) && o.barwa !== SLONCE_STAN.barwa) { SLONCE_STAN.barwa = o.barwa; SLONCE_STAN.wersja++; }
   if (o && typeof o.bezBlasku === 'boolean') SLONCE_STAN.bezBlasku = o.bezBlasku;
-  return { wariant: SLONCE_STAN.wariant, blask: SLONCE_STAN.blask };
+  return { wariant: SLONCE_STAN.wariant, blask: SLONCE_STAN.blask, barwa: SLONCE_STAN.barwa };
 }
 
 /** Mnożniki siły blasku poziomów (blask, welon). */
@@ -51,8 +72,7 @@ export const SLONCE_TUNE = Object.freeze({
   jasnoscMin: 1.1,            // [HDR] dół jasności dużej tarczy (wzorzec 1,7 przy łagodnym bloomie 0,06 / próg 1,1 — u nas bloom dokłada
                               // ~2,5× energii teksela ponad progiem ~0,9: przy 1,1 jaśnieją komórki, szczeliny zostają pod progiem)
   jasnoscMax: 60,             // wzorzec 220 — nasz bloom (~2,5× energii) robił z punktu 146 HDR plamę, w której znikał okręt
-  barwa: Object.freeze([1.0, 0.92, 0.85]),  // mix(ciało czarne 5800 K, biel, 0,45) — wzorzec, gwiazda G
-  glebiaBarwy: 1.9,           // duża tarcza: barwa^(1 + 1,9 · duża) — głębszy odcień (wzorzec)
+  // barwa — tabela `BARWY_SLONCA` (dzisiejsza = wzorzec: mix(ciało czarne 5800 K, biel, 0,45), głębia 1,9)
   // blask
   blaskKrawedz: 0.35,         // [pół wysokości kadru] blask gaśnie, gdy brzeg tarczy jest dalej za krawędzią kadru
   blaskRozmiarMin: 0.7, blaskRozmiarMax: 2.2,   // (promień / wzorzec)^0,3 w tych granicach (wzorzec: 0,7–1,7)
@@ -64,6 +84,9 @@ export const SLONCE_TUNE = Object.freeze({
   sondaTau: 0.08              // [s] wygładzenie widoczności (narasta i gaśnie płynnie, bez mrugania)
 });
 
+/** Wagi luminancji Rec. 709 (te same co LUM w grafach Słońca). */
+export const LUM709 = Object.freeze([0.2126, 0.7152, 0.0722]);
+
 const nasyc = (x) => (x < 0 ? 0 : x > 1 ? 1 : x);
 const smooth = (a, b, x) => { const t = nasyc((x - a) / (b - a)); return t * t * (3 - 2 * t); };
 
@@ -71,8 +94,12 @@ const smooth = (a, b, x) => { const t = nasyc((x - a) / (b - a)); return t * t *
  * Wygląd tarczy dla widoku (port `starAppearance` wzorca): `promienKatowy` [rad] prawdziwej tarczy, `katPiksela` [rad / px].
  * Zwraca { promienRys [rad] (≥ minPx px), energia (≤ 1 — tarcza powiększona do minimum świeci słabiej, suma światła
  * ta sama), jasnosc (HDR środka, po energii), barwa [3] (szczyt 1), px (promień rysowany w px), duza (0–1) }.
+ * `barwa` — klucz `BARWY_SLONCA` (spoza listy — dzisiejsza). LUMINANCJA barwy (Rec. 709) = luminancja barwy dzisiejszej
+ * tego samego rozmiaru: cieplejsza barwa przesuwa odcień, nie przyciemnia tarczy (bez tego luminancja spadała o ~11%
+ * — cieplejsza — i ~24% — pomarańczowa; bloom, korona i sonda liczą z tej samej radiancji). Najjaśniejszy kanał (czerwień)
+ * bywa więc > 1; dzisiejsza — mnożnik dokładnie 1, liczby bez zmian.
  */
-export function wygladSlonca(promienKatowy, katPiksela, out = { promienRys: 0, energia: 1, jasnosc: 0, barwa: [1, 1, 1], px: 0, duza: 0 }) {
+export function wygladSlonca(promienKatowy, katPiksela, out = { promienRys: 0, energia: 1, jasnosc: 0, barwa: [1, 1, 1], px: 0, duza: 0 }, barwa = 'dzisiejsza') {
   const T = SLONCE_TUNE;
   const r = Math.max(1e-6, Math.min(1.4, promienKatowy));
   const pa = Math.max(1e-7, katPiksela);
@@ -82,8 +109,13 @@ export function wygladSlonca(promienKatowy, katPiksela, out = { promienRys: 0, e
   const pow2 = T.jasnoscWzorca * pow;
   const jasnosc = Math.min(T.jasnoscMax, Math.max(T.jasnoscMin, pow2)) * energia;
   const duza = nasyc((r - 0.007) / 0.03);
-  const b = T.barwa, k = 1 + T.glebiaBarwy * duza;
-  out.barwa[0] = Math.pow(b[0], k); out.barwa[1] = Math.pow(b[1], k); out.barwa[2] = Math.pow(b[2], k);
+  const B = BARWY_SLONCA[barwa] || BARWY_SLONCA.dzisiejsza, D = BARWY_SLONCA.dzisiejsza;
+  const b = B.baza, k = 1 + B.glebia * duza, kd = 1 + D.glebia * duza;
+  const r0 = Math.pow(b[0], k), g0 = Math.pow(b[1], k), b0 = Math.pow(b[2], k);
+  const lumD = LUM709[0] * Math.pow(D.baza[0], kd) + LUM709[1] * Math.pow(D.baza[1], kd) + LUM709[2] * Math.pow(D.baza[2], kd);
+  const lum = LUM709[0] * r0 + LUM709[1] * g0 + LUM709[2] * b0;
+  const norm = B === D ? 1 : lumD / lum;
+  out.barwa[0] = r0 * norm; out.barwa[1] = g0 * norm; out.barwa[2] = b0 * norm;
   out.promienRys = rys; out.energia = energia; out.jasnosc = jasnosc; out.px = rys / pa; out.duza = duza;
   return out;
 }

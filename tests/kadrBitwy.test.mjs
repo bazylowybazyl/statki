@@ -361,6 +361,20 @@ test('cele kadru (czyste): histereza 1,0 / 1,2 × zasięg, odwrót do 2,0 ×, gr
   assert.equal(wybierzCeleKadru(sel, wej, we), false);
   wej.namiar = { jest: true, ref: {}, dx: NaN, dy: 0, dz: 0, r: 400 };
   assert.equal(wybierzCeleKadru(sel, wej, we), false, 'namiar z NaN nie daje „mieści się”');
+  // CELE WSKAZANE (kierowanie ogniem): neutralny / bez AI wskazany — cel w zasięgu walki; daleko (próg wskazania ~86 tys. j.)
+  // — nie; poza filtrem grupy i limitem 4; wskazany = cel namiaru — jeden punkt
+  wej.namiar = { jest: false, ref: null, dx: 0, dy: 0, dz: 0, r: 0 };
+  const ws = (dx, dy) => { const c = o(dx, dy, false); c.wskazany = true; return c; };
+  ustaw([ws(5000, 0)]); assert.equal(wybierzCeleKadru(sel, wej, we), true);
+  ustaw([ws(60000, 0)]); assert.equal(wybierzCeleKadru(sel, wej, we), false, 'wskazany daleko nie trzyma kadru');
+  const wd = ws(10000, 0); ustaw([wd]); wybierzCeleKadru(sel, wej, we);   // 10 tys. > 9 tys. — nie wchodzi
+  assert.equal(we.n, 1);
+  wd.dx = 8800; wybierzCeleKadru(sel, wej, we); wd.dx = 10500; assert.equal(wybierzCeleKadru(sel, wej, we), true, 'histereza jak wróg');
+  ustaw([o(3000, 0), ws(8000, 0), ws(0, 8000), ws(-8000, 0), ws(0, -8000), ws(6000, 6000)]);
+  wybierzCeleKadru(sel, wej, we);
+  assert.equal(we.n, 1 + 1 + 5, 'wskazane poza grupą (najbliższy wróg 3 tys.) i limitem 4');
+  const wn = ws(4000, 0); ustaw([wn]); wej.namiar = { jest: true, ref: wn.ref, dx: 4000, dy: 0, dz: 0, r: 400 };
+  wybierzCeleKadru(sel, wej, we); assert.equal(we.n, 2, 'wskazany = namiar — jeden punkt');
 });
 
 test('skok / hipercruise: kadr gaśnie (bez sygnału walki), przełącznik „stała” — też; wolna kamera — kadr stoi', () => {

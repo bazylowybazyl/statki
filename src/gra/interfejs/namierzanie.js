@@ -21,8 +21,14 @@ function odl3(a, b) {
   return Math.sqrt(dx * dx + dy * dy + dz * dz);
 }
 
+/** Największy zasięg broni gracza po mnożniku (moduł walki) — namiar sięga co najmniej 1,1 × tyle. */
+let _zasiegBroni = 0;
+export function ustawZasiegBroniNamiaru(z) { _zasiegBroni = Number.isFinite(z) && z > 0 ? z : 0; }
+export const ZAPAS_BRONI_NAMIARU = 1.1;
+
+/** Zasięg namiaru: czujniki okrętu (`lockRange`), ale nie mniej niż 1,1 × zasięg broni (rozstrzygnięcie 12-14). */
 export function zasiegNamiaru(gracz) {
-  return resolveShipSensors(gracz || {}).lockRange;
+  return Math.max(resolveShipSensors(gracz || {}).lockRange, ZAPAS_BRONI_NAMIARU * _zasiegBroni);
 }
 
 /** Czy encję można namierzyć: żywa, nie gracz, nie część, w zasięgu, nie ukryta (mgła wojny). */

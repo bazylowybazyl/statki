@@ -133,6 +133,7 @@ async function main() {
   S.czasy.urzadzenieMs = Math.round(performance.now() - t0);
   const sw = await startSwiata(uklad, stan, { postep: kurtyna, trybPasa });
   S.czasy.swiatMs = Math.round(performance.now() - t0);
+  S.czasy.swiat = sw.czasy;   // części startu świata (planety, ring, pas: szczyty, obraz, cień, GPU) — liczby ładowania
   const dane = await daneP;
   S.uwagi.push(...dane.uwagi);
   S.czasy.daneMs = dane.ms;

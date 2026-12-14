@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
-import { zbudujUklad, miejsceStartu } from '../src/gra/mapaUkladu.js';
+import { zbudujUklad, miejsceStartu, SKALA_UKLADU_DOMYSLNA } from '../src/gra/mapaUkladu.js';
 import { utworzUklad } from '../src/gra/uklad.js';
 import { kuleFizyki, pasFizyki, punktPasa, polePasa, celePodrozy } from '../src/gra/naped/kule.js';
 import { planujTrase, punktPrzyCiele, odcinekWolny, trasaWolna, promienDoKuli, tNajblizszy } from '../src/okrety-szkielet/naped/trasa.js';
@@ -15,8 +15,8 @@ import { AKCJE_NAPEDU } from '../src/gra/naped/akcje.js';
 import { AKCJE_GRY } from '../src/gra/akcje.js';
 import { utworzSym, modelLotu, DT } from './helpers/napedSym.mjs';
 
-/** Układ ze ziarnem i początek fizyki przy starcie (jak `start.js`). */
-function swiat(ziarno, orbity = 1) {
+/** Układ ze ziarnem i początek fizyki przy starcie (jak `start.js`); skala jak gra — ×10 (decyzja użytkownika 2026-12-14). */
+function swiat(ziarno, orbity = SKALA_UKLADU_DOMYSLNA) {
   const uk = zbudujUklad(ziarno, { orbity });
   const s = miejsceStartu(uk, 2400);
   const u = utworzUklad(s.x, -s.y);
@@ -66,10 +66,11 @@ test('kule: Słońce i planety w układzie fizyki, promień omijania obejmuje at
   assert.deepEqual(polePasa(pas, [], u, 0, 0), punktPasa(pas, 0, 0));
 });
 
-test('trasa: dla losowych par ciał (5 ziaren × 80 par) żaden odcinek nie wchodzi w kulę ani płytę ringu', () => {
+test('trasa: dla losowych par ciał (5 ziaren × 80 par w skali gry + 1 ziarno w ×1) żaden odcinek nie wchodzi w kulę ani płytę ringu', () => {
   let n = 0, maxPkt = 0;
-  for (const ziarno of [20261213, 7, 1234567, 99, 424242]) {
-    const { kule } = swiat(ziarno);
+  // ×1 zostaje w przełączniku „Skala układu” — jedno ziarno w ×1
+  for (const [ziarno, skala] of [[20261213], [7], [1234567], [99], [424242], [20261213, 1]]) {
+    const { kule } = swiat(ziarno, skala);
     const los = prng(ziarno);
     for (let i = 0; i < 80; i++) {
       const A = kule[(los() * kule.length) | 0], B = kule[(los() * kule.length) | 0];
@@ -88,7 +89,7 @@ test('trasa: dla losowych par ciał (5 ziaren × 80 par) żaden odcinek nie wcho
       n++;
     }
   }
-  assert.ok(n >= 300, `par: ${n}`);
+  assert.ok(n >= 360, `par: ${n}`);
   assert.ok(maxPkt <= 12, `najwięcej punktów trasy ${maxPkt}`);
 });
 
@@ -149,6 +150,7 @@ function podroz(S, cel, limit = 240) {
 test('automat: TRAVEL TO Ziemia → Mars — trasa omija Ziemię, skok, wyjście z pędem, przylot przy punkcie, bez wlotu w kulę', () => {
   const { kule } = swiat(20261213);
   const S = utworzSym(kule, { x: 0, y: 0, yaw: Math.PI / 2 });
+  S.n.ustawSkale(SKALA_UKLADU_DOMYSLNA);   // jak gra (rozkaz `kule` z `skala`)
   const { t, przebieg, poRampie } = podroz(S, { id: 'mars' });
   const o = S.n.ostatniaPodroz;
   assert.ok(o && o.cel === 'Mars', 'przylot');
@@ -309,6 +311,7 @@ test('automat: najszybszy napęd (warp Mk III, przelot do ~580 tys. j/s) wychodz
 test('automat: po zatrzymaniu trasa liczy się od nowa z bieżącego miejsca — każdy odcinek wolny od kul', () => {
   const { kule } = swiat(20261213);
   const S = utworzSym(kule, { x: 0, y: 0, yaw: Math.PI / 2 });
+  S.n.ustawSkale(SKALA_UKLADU_DOMYSLNA);   // jak gra (rozkaz `kule` z `skala`)
   S.n.ustawCel({ id: 'mars' }); S.n.lec();
   let t = 0, przeplan = 0, trasa = null;
   while (t < 240 && (S.n.podroz || t < 0.1)) {

@@ -11,7 +11,8 @@
 //     i neutralni bez namiaru — nie. Kilku wrogów: cel namierzony + wrogowie w zasięgu nie dalej niż max(najbliższy × 1,3;
 //     najbliższy + 3000 j.), najwyżej 4 (jak reżyser kadru starej gry — dalsi nie rozciągają kadru). Wybór — czysta
 //     `wybierzCeleKadru` (`kadrBitwy.js`, test w Node); tu tylko rekordy z lustra i interfejsu.
-//     AGENT (kierowanie ogniem): cele wskazane pod Ctrl dopnij w `zbierzCeleKadru` (komentarz przy wywołaniu).
+//     Cele wskazane (kierowanie ogniem — `ctx.celeWalki`, moduł walki liczy go w `przedKrokiem` przed tym modułem): każdy
+//     wskazany okręt (nie wrak) jest celem kadru w zasięgu walki (ta sama histereza), poza filtrem grupy i limitem 4.
 //  2. GEOMETRIA (`dopasujKadr`) — bezpieczny prostokąt kadru minus strefy UI (kopuła kokpitu, panele — hak interfejsu
 //     `strefyUi`), granica oddalenia: Atlas ≥ `KADR_BITWY.granica` wysokości kadru.
 //  3. RUCH (`krokKadruBitwy`) na stanie `ctx.kam.bitwa`; `krokKamery` składa z niego zoom i przesunięcie (rig).
@@ -88,6 +89,13 @@ function blokadaNapedu(ctx) {
   return !!(h && h.state && h.state !== 'idle');
 }
 
+/** Okręt `id` na liście celów automatu walki (`ctx.celeWalki` { ids, n, namiar } — namiar T / Tab wrogi i cele wskazane). */
+function naLiscieCelow(cw, id) {
+  if (!cw || !cw.ids) return false;
+  for (let i = 0; i < cw.n; i++) if (cw.ids[i] === id) return true;
+  return false;
+}
+
 /**
  * CELE KADRU tej klatki → `K.we` (punkt 0 — gracz): klej wypełnia rekordy z lustra i interfejsu, wybór robi czysta
  * `wybierzCeleKadru` (`kadrBitwy.js` — histereza zasięgu, odwrót, grupa, najwyżej 4). → true, gdy jest walka.
@@ -116,16 +124,16 @@ function zbierzCeleKadru(ctx, gp, rg, teraz) {
     o.ref = ok;
     if (N.jest && ok.id === K.namiarOkId) N.ref = ok;
     o.wrogAi = !!(ok.aiStan && ok.aiStan.wl && ok.dzialajacy !== false && stronaInterfejsu(ok.strona, ok.d.klucz) === 'wrog');
-    if (!o.wrogAi) continue;
+    o.wskazany = ok.dzialajacy !== false && naLiscieCelow(ctx.celeWalki, ok.id);
+    if (!o.wrogAi && !o.wskazany) continue;
     const ob = ctx.okr3d?.obrazOkretu?.(ok), p = ob && ob.rama ? ob.rama.pos : null, b0 = ok.model.bodies[0];
     o.dx = (p ? p[0] : b0.pos.x) - gp[0]; o.dy = (p ? p[1] : b0.pos.y) - gp[1]; o.dz = (p ? p[2] : b0.pos.z) - gp[2];
     const ob2 = ok.d.obrys;
     o.r = Math.max(ok.d.promien || 0, ob2 ? (ob2.x1 - ob2.x0) / 2 : 0, 50);
-    o.odwrot = TRYB_ODWROTU >= 0 && ok.aiStan.tryb === TRYB_ODWROTU;
+    o.odwrot = TRYB_ODWROTU >= 0 && !!ok.aiStan && ok.aiStan.tryb === TRYB_ODWROTU;
     o.zasieg = zasiegWroga(ctx, ok);
   }
   W.n = n;
-  // AGENT (kierowanie ogniem): cele wskazane pod Ctrl — jako punkty `dodajPunktKadru(K.we, …)` PO `wybierzCeleKadru`
   const walka = wybierzCeleKadru(K.sel, W, K.we);
   for (let i = 0; i < n; i++) W.okrety[i].ref = null;   // bez trzymania okrętów lustra między klatkami
   return walka;

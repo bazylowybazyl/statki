@@ -59,11 +59,11 @@ test('lotBroni: zasięg × k, prędkość rośnie z zasięgiem albo stała (czas
   assert.ok(r2.zycie > r1.zycie * 1.7, `życie rakiety rośnie (${r1.zycie} → ${r2.zycie})`);
   // nastawy: rdzeń domyślnie ×1 (karta), przełączniki gry ×2 / ×1,5; pola spoza zakresu — domyślne / poprzednie; ta sama pamięć
   assert.deepEqual({ ...nastawyWalki() }, { zasiegDzial: 1, zasiegRakiet: 1, predkosc: 'zZasiegiem' });
-  assert.deepEqual({ ...NASTAWY_GRY }, { zasiegDzial: 2, zasiegRakiet: 1.5, predkosc: 'zZasiegiem' });
+  assert.deepEqual({ ...NASTAWY_GRY }, { zasiegDzial: 4, zasiegRakiet: 3, predkosc: 'zZasiegiem' });
   const l1 = lotBroni(T, NASTAWY_WALKI);
   assert.equal(l1.zasieg, T.zasieg); assert.equal(l1.predkosc, T.predkosc, '×1 = liczby karty');
   assert.deepEqual({ ...nastawyWalki({ zasiegDzial: -1, predkosc: 'xx' }, { zasiegDzial: 3, zasiegRakiet: 1, predkosc: 'stala' }) }, { zasiegDzial: 3, zasiegRakiet: 1, predkosc: 'stala' });
-  assert.equal(lotBroni(T, NASTAWY_GRY), lotBroni(T, nastawyWalki({ zasiegDzial: 2 })), 'pamięć: ten sam obiekt lotu');
+  assert.equal(lotBroni(T, NASTAWY_GRY), lotBroni(T, nastawyWalki({ zasiegDzial: 4, zasiegRakiet: 3 })), 'pamięć: ten sam obiekt lotu');
 });
 
 test('życie pocisku z mnożnikiem: pocisk wieży gaśnie w zasięgu × k (×1, ×3 rośnie z zasięgiem, ×3 stała)', BEZ, async () => {
@@ -152,10 +152,10 @@ test('przełączenie nastaw w biegu: pociski w locie lecą z prędkością i ży
   assert.equal(sc.walka.nastawy.zasiegDzial, 4); assert.equal(sc.walka.nastawy.predkosc, 'stala');
 });
 
-test('rakiety: czas lotu z zasięgu po mnożniku (×1 / ×1,5 / ×2 — ×1 to nie dawne 9 s), rakieta bez celu gaśnie po nim', BEZ, async () => {
+test('rakiety: czas lotu z zasięgu po mnożniku (×1 / ×1,5 / ×2 / ×3 — ×1 to nie dawne 9 s), rakieta bez celu gaśnie po nim', BEZ, async () => {
   const { bronOkretu, lotBroni, nastawyWalki } = await import('../src/okrety-szkielet/walka/bronie.js');
   const R = bronOkretu('missile_rack');
-  for (const k of [1, 1.5, 2]) {
+  for (const k of [1, 1.5, 2, 3]) {
     const sc = await scena('atlas', []);
     const W = sc.walka, g = sc.gracz, b = g.model.bodies[0];
     W.ustawNastawy({ zasiegRakiet: k });
@@ -206,21 +206,23 @@ test('przełączniki w grze walki: trzy wpisy rejestru na żywo, domyślne ×2 /
   const R = utworzRejestr({ magazyn: null, adres: '' });
   const zmiany = [];
   const n0 = zarejestrujPrzelacznikiWalki(R, (n) => zmiany.push({ ...n }));
-  assert.deepEqual({ ...n0 }, { zasiegDzial: 2, zasiegRakiet: 1.5, predkosc: 'zZasiegiem' });
+  assert.deepEqual({ ...n0 }, { zasiegDzial: 4, zasiegRakiet: 3, predkosc: 'zZasiegiem' });
   for (const { wpis } of PRZELACZNIKI_WALKI) { assert.equal(R.wpis(wpis.id).tryb, 'naZywo'); assert.ok(wpis.opis.length > 20); }
   assert.ok(R.ustaw('zasiegDzial', 3));
   assert.ok(R.ustaw('predkoscPociskow', 'stala'));
-  assert.deepEqual(zmiany.at(-1), { zasiegDzial: 3, zasiegRakiet: 1.5, predkosc: 'stala' });
+  assert.deepEqual(zmiany.at(-1), { zasiegDzial: 3, zasiegRakiet: 3, predkosc: 'stala' });
   assert.equal(R.ustaw('zasiegDzial', 7), false, 'wartość spoza opcji');
   // adres narzędzi nadpisuje (tylko testy i zrzuty — użytkownikowi nie podajemy)
   const R2 = utworzRejestr({ magazyn: null, adres: '?zasiegDzial=1&zasiegRakiet=2' });
   assert.deepEqual({ ...zarejestrujPrzelacznikiWalki(R2, () => {}) }, { zasiegDzial: 1, zasiegRakiet: 2, predkosc: 'zZasiegiem' });
   // nastawy startowe gry → zasięg PO mnożniku
-  assert.equal(lotBroni(bronOkretu('railgun_mk2'), n0).zasieg, 4500); assert.equal(lotBroni(bronOkretu('special_yamato_l'), n0).zasieg, 6000);
+  assert.equal(lotBroni(bronOkretu('railgun_mk2'), n0).zasieg, 9000); assert.equal(lotBroni(bronOkretu('special_yamato_l'), n0).zasieg, 12000);
+  assert.equal(lotBroni(bronOkretu('missile_rack'), n0).zasieg, 18000);
+  assert.deepEqual(R.wpis('zasiegRakiet').opcje.map((o) => o.wartosc), [1, 1.5, 2, 3]);
   // rakiety ×1 bez słowa „dawny” (lot z zasięgu karty, nie dawne 9 s); działa ×1 — dawny
   assert.ok(R.wpis('zasiegRakiet').opcje.every((o) => !/dawny/.test(o.etykieta)));
   assert.ok(/dawny/.test(R.wpis('zasiegDzial').opcje[0].etykieta));
-  assert.equal(zarejestrujPrzelacznikiWalki(null, () => {}).zasiegDzial, 2, 'bez rejestru — domyślne gry');
+  assert.equal(zarejestrujPrzelacznikiWalki(null, () => {}).zasiegDzial, 4, 'bez rejestru — domyślne gry');
 });
 
 test('rdzeń bez rozkazu = liczby karty (×1): życie i prędkość pocisku wieży jak w karcie', BEZ, async () => {

@@ -1,10 +1,8 @@
 // ============================================================
-// NOWA GRA — PRZEŁĄCZNIKI SŁOŃCA (moduł czysty). Wpisy w formacie rejestru przełączników w grze (`src/gra/przelaczniki.js`,
-// panel F2 — gałąź `nowa-gra-przelaczniki`; decyzja użytkownika 2026-12-14: wariant do oceny = przełącznik w grze, nie
-// parametr adresu). Przy scalaniu: `for (const w of WPISY_PRZELACZNIKOW_SLONCA) ctx.przelaczniki.dodaj(w)` w starcie
-// powłoki albo modułu (wartość z zapisu działa od razu — `przyZmianie` woła też start, gdy wartość ≠ domyślnej).
-// Do tego czasu wybory żyją w `src/3d/slonce/slonceWybory.js` (domyślne: nowe, blask średni), a narzędzie zrzutów
-// przełącza je przez `ustawSlonce`.
+// NOWA GRA — PRZEŁĄCZNIKI SŁOŃCA (moduł czysty). Wpisy rejestru przełączników w grze (`src/gra/przelaczniki.js`, panel F2;
+// decyzja użytkownika 2026-12-14: wariant do oceny = przełącznik w grze, nie parametr adresu): „Słońce”, „Blask Słońca”,
+// „Barwa Słońca” — wszystkie na żywo. Rejestruje je moduł `src/gra/slonce/modul.js`; stan i domyślne (nowe, średni,
+// cieplejsza) — `src/3d/slonce/slonceWybory.js`.
 // ============================================================
 import { SLONCE_DOMYSLNE, ustawSlonce } from '../../3d/slonce/slonceWybory.js';
 
@@ -22,5 +20,12 @@ export const WPISY_PRZELACZNIKOW_SLONCA = Object.freeze([
     opcje: [{ wartosc: 'slaby', etykieta: 'słaby' }, { wartosc: 'sredni', etykieta: 'średni' }, { wartosc: 'mocny', etykieta: 'mocny' }],
     domyslna: SLONCE_DOMYSLNE.blask, tryb: 'naZywo',
     przyZmianie: (v) => ustawSlonce({ blask: v })
+  }),
+  Object.freeze({
+    id: 'slonceBarwa', nazwa: 'Barwa Słońca', krotko: 'Barwa',
+    opis: 'Barwa tarczy, korony i blasku nowego Słońca: dzisiejsza (prawie biała), cieplejsza albo pomarańczowa. Światło na okrętach i planetach się nie zmienia.',
+    opcje: [{ wartosc: 'dzisiejsza', etykieta: 'dzisiejsza' }, { wartosc: 'cieplejsza', etykieta: 'cieplejsza' }, { wartosc: 'pomaranczowa', etykieta: 'pomarańczowa' }],
+    domyslna: SLONCE_DOMYSLNE.barwa, tryb: 'naZywo',
+    przyZmianie: (v) => ustawSlonce({ barwa: v })
   })
 ]);

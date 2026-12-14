@@ -4,7 +4,8 @@
 // z `BELT_DEFINITIONS`, skalą planet `DEFAULT_PLANET_SCALE`, kątami z ziarna świata — żeby ruch statków (ruch v2) dało się
 // podpiąć później bez zmian w danych. Słońce w środku świata (WORLD.w / 2).
 // Ziarno: `?ziarno=` albo stałe ZIARNO_STARTU (krok 1 nie ma zapisu — świat ma być powtarzalny dla zrzutów i ocen).
-// PODGLĄD SKALI UKŁADU (przełącznik w grze „Skala układu”, F2 — `PRZELACZNIK_SKALI_UKLADU`; `?orbity=N` tylko narzędzia; 2026-12-14 — użytkownik: „Tak, zrób podgląd”; wartość wybiera on w locie): JEDNO miejsce
+// SKALA UKŁADU ×10 (decyzja użytkownika 2026-12-14: „X10” — `SKALA_UKLADU_DOMYSLNA`; przełącznik „Skala układu” F2 ×1 / ×5 / ×10
+// zostaje do obejrzenia przeliczenia; `?orbity=N` tylko narzędzia): JEDNO miejsce
 // skali — jednostka AU mapy × N, więc odległości planet od Słońca i promienie oraz szerokości pól pasa (pas liczy się
 // z `auInWorldUnits`) rosną N razy; rozmiary planet, ringów i Słońca, księżyce przy planetach, start przy ringu Ziemi
 // i kukły — bez zmian. Prędkości warpa i hipercruise'u × N dostaje rdzeń napędu (`skalaOrbit` w rozkazie `kule`), far
@@ -40,6 +41,9 @@ export function skalaOrbitZAdresu(search = '') {
   return skalaOrbitZTekstu(v) ?? 1;
 }
 
+/** Skala układu gry (decyzja użytkownika 2026-12-14: „X10”). `zbudujUklad` bez opcji i `?orbity=` bez liczby — ×1 (czysty rachunek mapy). */
+export const SKALA_UKLADU_DOMYSLNA = 10;
+
 /**
  * PRZEŁĄCZNIK W GRZE „Skala układu” (panel F2, rejestr `src/gra/przelaczniki.js`; decyzja użytkownika 2026-12-14 —
  * warianty do oceny przełącznikiem w grze, nie `?orbity=`). Tryb `przeladuj`: skala buduje świat przy starcie strony.
@@ -51,7 +55,8 @@ export const PRZELACZNIK_SKALI_UKLADU = Object.freeze({
   krotko: 'skala układu',
   opis: 'Odległości planet od Słońca i szerokość pasa asteroid razy N; rozmiary ciał bez zmian, podróż trwa tyle samo.',
   opcje: [{ wartosc: 1, etykieta: '×1' }, { wartosc: 5, etykieta: '×5' }, { wartosc: 10, etykieta: '×10' }],
-  domyslna: 1,
+  // ×10 NA STAŁE (decyzja użytkownika 2026-12-14: „X10”); przełącznik zostaje do obejrzenia przeliczenia, potem zdjęty
+  domyslna: SKALA_UKLADU_DOMYSLNA,
   tryb: 'przeladuj',
   zAdresu: skalaOrbitZTekstu
 });

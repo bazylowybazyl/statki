@@ -161,6 +161,9 @@ const LAYERS_ALL_ACTIVE = Object.freeze({ planets: true, halo: true, ringPlanets
 // JEDEN ŚWIAT 3D (nowa gra, `Core3D.jedenSwiat`; decyzja użytkownika 2026-12-13 „jedna kamera 3D”): kamera perspektywy jest
 // kamerą gry — pass kilwatera skoku gracza działa i w niej (zgłoszenie kroku `kilwater gracza` dalej decyduje o rysunku).
 const LAYERS_ALL_ACTIVE_JEDEN_SWIAT = Object.freeze({ ...LAYERS_ALL_ACTIVE, kilwater: true });
+// JEDEN ŚWIAT z tarczami 3D nowej gry (`src/gra/tarcze/obraz.js` zgłasza warstwę co klatkę): pass tarcz pomijany, gdy nic nie
+// ma zawartości (tarcza w spoczynku niewidoczna, iskry wygasłe) — wariant z `shields: false` wybierany przez zgłoszenie
+const LAYERS_JEDEN_SWIAT_BEZ_TARCZ = Object.freeze({ ...LAYERS_ALL_ACTIVE_JEDEN_SWIAT, shields: false });
 const PLANET_RENDER_LAYER = 3;
 const PLANET_HALO_RENDER_LAYER = 5;
 const RING_PLANET_RENDER_LAYER = 6;
@@ -2438,7 +2441,9 @@ export const Core3D = {
 
     // Warstwy bez widocznej zawartości (flagi od właścicieli). Wolna kamera lotu
     // nad miastem widzi scenę inaczej niż culling planet — tam rysujemy wszystko.
-    const layerActivity = freePerspective ? (this.jedenSwiat === true ? LAYERS_ALL_ACTIVE_JEDEN_SWIAT : LAYERS_ALL_ACTIVE) : this.layerActivity;
+    const layerActivity = freePerspective
+      ? (this.jedenSwiat === true ? (this.layerActivity.shields === false ? LAYERS_JEDEN_SWIAT_BEZ_TARCZ : LAYERS_ALL_ACTIVE_JEDEN_SWIAT) : LAYERS_ALL_ACTIVE)
+      : this.layerActivity;
 
     // Liczniki renderera zerujemy PRZED maską cieni, żeby jej quad trafił do
     // kubełka 'shafts' (pre-pass halo liczy się w 'other').
@@ -2745,7 +2750,7 @@ export const Core3D = {
     // Mgła wojny: domyślnie wyłączona (tło menu); render() włącza ją po syncCamera (_updateFogUniforms).
     if (u.uFogOn) u.uFogOn.value = 0;
     // Blask Słońca: domyślnie wyłączony (tło menu, renderSingle); render() włącza go po syncCamera (_updateSunGlare).
-    if (this._blask) { this._blask.uBlask.value.w = 0; this._blask.uBlaskKolor.value.w = 0; this._blask.uSondaOn.value = 0; }
+    if (this._blask) { this._blask.uBlask.value.w = 0; this._blask.uBlaskKolor.value.w = 0; this._blask.uSondaOn.value = 0; this._blask.uBlaskTarcza.value = 0; }
     this._sondaDue = false;
     if (count > 0 && this.heatHazeSources && this.heatHazeDirs) {
       const dst = u.uHeatSources.value;
@@ -2804,6 +2809,7 @@ export const Core3D = {
     B.uBlask.value.set(x, y, R, o.blask);
     B.uBlaskSkala.value = Math.tan(Math.min(1.45, s.kat)) / th;
     B.uBlaskKolor.value.set(b[0], b[1], b[2], o.welon);
+    B.uBlaskTarcza.value = s.poKrzywej || 0;
     st.sila = o.blask; st.welon = o.welon;
     // sonda: środek i promień w UV tekstury sceny (v od góry), radiancja tarczy w scenie, wygładzenie klatki
     const teraz = this.frameNowMs();
