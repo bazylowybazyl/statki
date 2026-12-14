@@ -290,7 +290,7 @@ paths:
   mają `gridLights` z bramką `gridLightsGate` = zmienna przypisana w modelu światła (luminancja widoczności < `swiatlaProg`
   0,45) — w słońcu pętla nie biegnie, obraz bez zmian; jasność × (1 − smoothstep(0,2; 0,45; luminancja)) — bez skoku na
   progu. Bryły belek (MeshBasic) świateł siatki nie czytają.
-  KIERUNEK ŚWIATŁA (`src/3d/slonce/kierunekSwiatla.js`): światło kierunkowe z mapą cienia (`DirectSun`), kierunek belek
+  KIERUNEK ŚWIATŁA (`src/data/kierunekSwiatlaSlonca.js`): światło kierunkowe z mapą cienia (`DirectSun`), kierunek belek
   (`start.js`) i obrót łuny mapy otoczenia w pionie biorą elewację z przełącznika „Światło Słońca” (49° jak dawniej / 30° /
   0° — prawdziwy kierunek w płaszczyźnie); cień ciał zawsze z prawdziwego kierunku.
   PRZEŁĄCZNIKI W GRZE (F2, na żywo — `src/gra/swiatlo/`): „Cień planet” (włączony / wyłączony), „Kadłub” (nowy / dawny

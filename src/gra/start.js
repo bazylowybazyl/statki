@@ -15,7 +15,7 @@
 // ============================================================
 import { Core3D } from '../3d/core3d.js';
 import { ustawTrybCieniCial3D } from '../3d/sunShadowMask.js';
-import { przesuniecieSwiatla } from '../3d/slonce/kierunekSwiatla.js';
+import { przesuniecieSwiatla } from '../data/kierunekSwiatlaSlonca.js';
 import { SwiatOkretow3D } from '../3d/okretySzkielet/obrazOkretow.js';
 import { DT, prng } from '../okrety-szkielet/stale.js';
 import { BRONIE } from '../okrety-szkielet/plyty/bron.js';

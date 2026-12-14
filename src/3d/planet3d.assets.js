@@ -58,7 +58,7 @@ import { requestGenPlanet } from './planetGenGame.js';
 import { AtmosferaPlanety } from './atmosferaPlanet.js';
 import { atmosferaPlanetyDane } from '../data/atmosferyPlanet.js';
 import { SlonceNowe } from './slonce/slonceNowe.js';
-import { przesuniecieSwiatla } from './slonce/kierunekSwiatla.js';
+import { przesuniecieSwiatla } from '../data/kierunekSwiatlaSlonca.js';
 const _przesSwiatla = [0, 0, 0];
 
 if (!RenderWorld.dev) window.Dev = {};

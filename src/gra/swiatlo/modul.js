@@ -15,7 +15,7 @@ import { PLYTY_WYGLAD } from '../../3d/okretySzkielet/partia.js';
 import { atmosferaPlanetyDane } from '../../data/atmosferyPlanet.js';
 import { albedoCiala } from '../../data/swiatloCial.js';
 import { PRZELACZNIK_CIENIA_PLANET, PRZELACZNIK_KADLUBA, PRZELACZNIK_KIERUNKU_SLONCA, SWIATLO_DOMYSLNE } from './przelaczniki.js';
-import { ustawElewacjeSwiatla, SWIATLO_SLONCA } from '../../3d/slonce/kierunekSwiatla.js';
+import { ustawElewacjeSwiatla, SWIATLO_SLONCA } from '../../data/kierunekSwiatlaSlonca.js';
 
 /** Dane ciał dla cienia (scena: y = −y gry): grubość pierścienia powietrza, barwa zachodu, albedo. Czyste — test. */
 export function daneCialZKul(kule) {
