@@ -276,7 +276,7 @@ paths:
 - Jak sprawdzić: `node --test tests/slonce.test.mjs`; zrzuty `node scripts/webgpu/gra-zrzuty.mjs --sceny slonce
   [--query orbity=10] [--rozm 5120x1440] [--bezKosztu 1 | --tylkoKoszt 1] [--rundy N]` (pary dawne / nowe z Merkurego,
   Ziemi, Jowisza, Neptuna; Merkury bokiem; kamera zablokowana; wschód zza Ziemi z odczytem sondy; za ringiem; za kadłubem;
-  poziomy blasku; pipeline'y po przełączeniach; koszt GPU / CPU w JEDNYM przebiegu — warianty dawne / nowe / nowe bez
+  poziomy blasku; pipeline'y po przełączeniach; czytelność DOM — panel F2, kokpit i znaczniki planet przy tarczy, blask średni / mocny, `dom-*`; koszt GPU / CPU w JEDNYM przebiegu — warianty dawne / nowe / nowe bez
   blasku na zmianę, mediana i kwartyle); odczyt sondy w stronie (narzędzia, bufor storage) `new Float32Array(await
   Core3D.renderer.getArrayBufferAsync(Core3D._blask.bufor))` — [widoczność, środek x, y, zmierzona], liczniki
   `Core3D.slonceStats`. Pomiary i zrzuty: `docs/nowa-gra/SLONCE-2026-12-14.md`.

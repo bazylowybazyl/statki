@@ -675,6 +675,28 @@ try {
             for (const blask of ['slaby', 'sredni', 'mocny']) { await slonce({ wariant: 'nowe', blask }); await czekaj(600); await zrzut(`${pref}-blask-${blask}`); }
             await slonce({ blask: 'sredni' });
           }
+          // 6c) CZYTELNOŚĆ DOM nad blaskiem: panel przełączników (F2, hak `__gra.przelaczniki.panel`), kokpit i znaczniki
+          //     planet przy tarczy w kadrze — Ziemia (blask średni i mocny), Merkury na wprost i bokiem (blask mocny)
+          {
+            const z = kule.find((c) => c.id === 'earth'), d = doSlonca(z), odl = ziemiaRing.outer + z.atm + 4000 + 1.3 * oko(0.08);
+            const m = kule.find((c) => c.id === 'mercury'), dm = doSlonca(m), odlM = 1.6 * m.R + 4000 + 1.3 * oko(0.08);
+            const kadry = [
+              ['ziemia-sredni', 'earth', d, odl, 0, 'sredni'], ['ziemia-mocny', 'earth', d, odl, 0, 'mocny'],
+              ['merkury-mocny', 'mercury', dm, odlM, 0, 'mocny'], ['merkury-bokiem-mocny', 'mercury', dm, odlM, 70, 'mocny']
+            ];
+            const panel = await json(`!!(${HAK}.przelaczniki && ${HAK}.przelaczniki.panel)`);
+            for (const [nazwa, id, dd, o, daz, blask] of kadry) {
+              await slonce({ wariant: 'nowe', blask });
+              await json(`${HAK}.ustawGracza('${id}', ${dd[0] * o}, ${dd[1] * o}, 0, ${Math.PI / 2})`);
+              await json(`${HAK}.kamera({ tryb: 'wolna', az: ${(azNa(dd) + daz).toFixed(3)}, kat: 89, zoom: 0.08, przes: [0, 0, 0] })`);
+              if (panel) await json(`${HAK}.przelaczniki.panel(true)`);
+              await czekaj(800);
+              await zrzut(`${pref}-dom-${nazwa}`);
+              if (panel) await json(`${HAK}.przelaczniki.panel(false)`);
+            }
+            await slonce({ wariant: 'nowe', blask: 'sredni' });
+            if (!panel) console.log('CZYTELNOŚĆ: brak haka panelu przełączników');
+          }
         } // koniec zrzutów (--tylkoKoszt 1 — sam pomiar)
         // 6b) PRZEŁĄCZENIA bez kompilacji w klatce: nowe → dawne → nowe i każda siła blasku — licznik pipeline'ów
         //     synchronicznych strony (stats().pipelineSync) ma nie urosnąć (rozgrzewka bierze też dawną kulę i koronę)
