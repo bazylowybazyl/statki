@@ -1,0 +1,168 @@
+// Nowa gra — KIEROWANIE OGNIEM GRACZA w rdzeniu (`src/okrety-szkielet/walka/automat.js`, `Walka.autoGrup`,
+// `celeWskazane`, `salwaRakiet`): grupa na automacie bije wroga bez spustu, cele wskazane przed wrogami (kolejność listy),
+// neutralny i bierna kukła tylko jako wskazane, zasięg po mnożniku, skok blokuje, wrak milczy, salwa rakiet rozdzielona
+// między cele (bez wskazanych — wrogowie w zasięgu, bez wrogów — nic). Alokacje — `walkaAutomatAlokacje.test.mjs`.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { saDaneOkretow, scenaAi } from './helpers/aiScena.mjs';
+
+const BEZ = saDaneOkretow ? {} : { skip: 'brak danych okrętów (assets/statki-szkielet)' };
+const DZIALA = 1, BATERIA = 2, RAKIETY = 3;
+const maska = (...g) => g.reduce((m, x) => m | (1 << x), 0);
+
+/** Okręt przed Atlasem (Atlas patrzy w +Y): odległość wzdłuż +Y, przesunięcie w X. */
+function okret(sc, model, odl, o = {}) {
+  const p = sc.gracz.model.ramaM.o;
+  const id = sc.dodajOkret(model, { x: p[0] + (o.bok || 0), y: p[1] + odl, z: p[2] + (o.dz || 0), kurs: 0, strona: o.strona, ai: !!o.ai });
+  const ok = sc.okrety.find((q) => q.id === id);
+  if (o.ai) sc.ai.rozkaz('wlacz', id, true);
+  return ok;
+}
+/** Kroki z licznikiem strzałów okrętu `id` po grupach i trafień w okręty. */
+async function licz(sc, s, id) {
+  const { ZD_STRZAL, ZD_TRAF } = await import('../src/okrety-szkielet/walka/walka.js');
+  const W = sc.walka, ok = sc.okrety.find((q) => q.id === id), T = W.wiezeOkretu(ok);
+  const r = { grupy: [0, 0, 0, 0, 0, 0, 0, 0], traf: new Map() };
+  for (let k = 0, n = Math.round(s * 60); k < n; k++) {
+    sc.krok();
+    for (let i = 0; i < W.nStrzalow; i++) if (W.strzaly[i * ZD_STRZAL + 10] === id) r.grupy[T.def[W.strzaly[i * ZD_STRZAL + 11]].grupa]++;
+    for (let i = 0; i < W.nTrafien; i++) {
+      const o = i * ZD_TRAF;
+      if (W.trafienia[o + 13] === id && W.trafienia[o + 10] >= 0) r.traf.set(W.trafienia[o + 10], (r.traf.get(W.trafienia[o + 10]) || 0) + 1);
+    }
+  }
+  return r;
+}
+/** Wróg bez ruchu i bez ognia: AI włączone (wróg dla automatu), ale mózg i pilot nie działają (stoi jak tarcza). */
+function zamrozAi(sc) { sc.ai.krok = () => {}; }
+/** Atrapa napędu gracza (blokada broni: duch / ładowanie skoku); krok automatu bez wyjścia. */
+const naped = (sc, duch, state) => ({ _gracz: sc.gracz, resetuj() {}, przeszkody: [], krok: () => null, wyj: { duch }, warp: { state } });
+
+test('automat: grupa dział na AUTO bije wroga z AI w zasięgu bez spustu; bateria w RĘCE milczy', BEZ, async () => {
+  const sc = await scenaAi('atlas', []);
+  sc.walka.ustawNastawy({ zasiegDzial: 4 });
+  zamrozAi(sc);
+  const g = sc.gracz, b = okret(sc, 'bellator', 5000, { strona: 'piraci', ai: true });
+  sc.walka.autoGrup(g.id, maska(DZIALA));
+  const r = await licz(sc, 6, g.id);
+  assert.ok(r.grupy[DZIALA] > 10, `działa na automacie strzelają: ${r.grupy[DZIALA]}`);
+  assert.equal(r.grupy[BATERIA], 0, 'bateria w ręce bez spustu milczy');
+  assert.equal(r.grupy[RAKIETY], 0, 'rakiety tylko salwą');
+  assert.ok((r.traf.get(b.id) || 0) > 5, `trafienia we wroga: ${r.traf.get(b.id)}`);
+  const W = sc.walka.wiezeOkretu(g);
+  assert.ok([...W.celA].some((c) => c === b.id), 'cel wieży = wróg');
+  // spust ręczny dalej działa obok automatu (LPM — grupy w ręce)
+  sc.walka.ogien(g.id, BATERIA, true, { okret: b.id, lokalny: [0, 0, 0] });
+  const r2 = await licz(sc, 3, g.id);
+  assert.ok(r2.grupy[BATERIA] > 0 && r2.grupy[DZIALA] > 0, `ręka i automat razem: bateria ${r2.grupy[BATERIA]}, działa ${r2.grupy[DZIALA]}`);
+});
+
+test('automat: neutralny i bierna kukła (wróg bez AI) tylko jako WSKAZANE; wskazane przed wrogami, w kolejności listy', BEZ, async () => {
+  const sc = await scenaAi('atlas', []);
+  sc.walka.ustawNastawy({ zasiegDzial: 4 });
+  zamrozAi(sc);
+  const g = sc.gracz;
+  const fr = okret(sc, 'frachtowiec', 4500, { strona: 'neutralny', bok: -1500 });
+  const kukla = okret(sc, 'bellator', 4500, { strona: 'piraci', bok: 1500 });   // wróg bez AI — bierny
+  sc.walka.autoGrup(g.id, maska(DZIALA));
+  const r0 = await licz(sc, 4, g.id);
+  assert.equal(r0.grupy[DZIALA], 0, 'neutralny i bierna kukła bez wskazania — automat milczy');
+  sc.walka.celeWskazane(g.id, [fr.id]);
+  const r1 = await licz(sc, 5, g.id);
+  assert.ok(r1.grupy[DZIALA] > 5 && (r1.traf.get(fr.id) || 0) > 0, `wskazany neutralny: strzały ${r1.grupy[DZIALA]}, trafienia ${r1.traf.get(fr.id)}`);
+  assert.equal(r1.traf.get(kukla.id) || 0, 0, 'bierna kukła niewskazana — bez ognia');
+  // wróg z AI bliżej, ale wskazany frachtowiec pierwszy: wieże, które sięgają frachtowca, biją frachtowiec
+  const wrog = okret(sc, 'bellator', 3000, { strona: 'piraci', ai: true });
+  sc.walka.celeWskazane(g.id, [fr.id, kukla.id]);
+  await licz(sc, 1, g.id);
+  const W = sc.walka.wiezeOkretu(g);
+  const naFr = [...W.celA].filter((c) => c === fr.id).length, naWroga = [...W.celA].filter((c) => c === wrog.id).length;
+  assert.ok(naFr > 0, `wieże na pierwszym wskazanym: ${naFr}`);
+  assert.ok(naFr >= naWroga, `wskazane przed wrogami: frachtowiec ${naFr}, wróg ${naWroga}`);
+  // lista odwrócona: kukła pierwsza
+  sc.walka.celeWskazane(g.id, [kukla.id, fr.id]);
+  await licz(sc, 1, g.id);
+  assert.ok([...W.celA].filter((c) => c === kukla.id).length > 0, 'kolejność listy: kukła pierwsza');
+});
+
+test('automat: zasięg po mnożniku (×1 — wróg za daleko, ×4 — w zasięgu); skok blokuje; wrak milczy', BEZ, async () => {
+  const { bronOkretu } = await import('../src/okrety-szkielet/walka/bronie.js');
+  const sc = await scenaAi('atlas', []);
+  zamrozAi(sc);
+  const g = sc.gracz, T = bronOkretu('railgun_mk2');
+  const b = okret(sc, 'bellator', T.zasieg * 2.5, { strona: 'piraci', ai: true });
+  sc.walka.autoGrup(g.id, maska(DZIALA));
+  sc.walka.ustawNastawy({ zasiegDzial: 1 });
+  assert.equal((await licz(sc, 3, g.id)).grupy[DZIALA], 0, '×1: wróg 2,5 × zasięg karty — bez strzału');
+  sc.walka.ustawNastawy({ zasiegDzial: 4 });
+  assert.ok((await licz(sc, 3, g.id)).grupy[DZIALA] > 0, '×4: wróg w zasięgu po mnożniku');
+  // ładowanie skoku / skok: automat milczy (blokada napędu jak spust)
+  sc.naped = naped(sc, false, 'charging');
+  assert.equal((await licz(sc, 2, g.id)).grupy[DZIALA], 0, 'ładowanie skoku — automat milczy');
+  sc.naped = naped(sc, true, 'idle');
+  assert.equal((await licz(sc, 2, g.id)).grupy[DZIALA], 0, 'skok (duch) — automat milczy');
+  sc.naped = null;
+  // wrak milczy: okręt TN z automatem (ta sama logika dla każdego okrętu) przestaje działać
+  const tn = okret(sc, 'bellator', -3000, { strona: 'tn' });
+  sc.walka.autoGrup(tn.id, maska(DZIALA, BATERIA));
+  assert.ok((await licz(sc, 3, tn.id)).grupy.reduce((a, v) => a + v, 0) > 0, 'okręt TN na automacie bije pirata');
+  tn.dzialajacy = false;
+  assert.equal((await licz(sc, 2, tn.id)).grupy.reduce((a, v) => a + v, 0), 0, 'wrak milczy');
+  void b;
+});
+
+test('salwa rakiet: rozdzielona między dwa cele wskazane; bez wskazanych — wrogowie w zasięgu; bez wrogów — nic', BEZ, async () => {
+  const sc = await scenaAi('atlas', []);
+  sc.walka.ustawNastawy({ zasiegRakiet: 3 });
+  zamrozAi(sc);
+  const g = sc.gracz, W = sc.walka, T = W.wiezeOkretu(g);
+  // bez wrogów: nic
+  assert.equal(W.salwaRakiet(g.id), 0);
+  assert.equal(T.salwaCele, 0, 'brak celów');
+  assert.equal((await licz(sc, 1, g.id)).grupy[RAKIETY], 0, 'bez celów — żadna rakieta');
+  const a = okret(sc, 'frachtowiec', 6000, { strona: 'neutralny', bok: -2000 });
+  const b = okret(sc, 'bellator', 7000, { strona: 'piraci', bok: 2000 });   // bierna kukła
+  W.celeWskazane(g.id, [a.id, b.id]);
+  const nr = T.salwaNr, wyrz = W.salwaRakiet(g.id);
+  assert.equal(T.salwaNr, nr + 1); assert.equal(T.salwaCele, 2);
+  assert.ok(wyrz >= 2, `wyrzutnie: ${wyrz}`);
+  const naA = [...T.rakC].filter((c) => c === a.id).length, naB = [...T.rakC].filter((c) => c === b.id).length;
+  assert.ok(naA > 0 && naB > 0 && Math.abs(naA - naB) <= 1, `wyrzutnie po równo: ${naA} / ${naB}`);
+  // rakiety w locie mają cele obu okrętów
+  await licz(sc, 0.5, g.id);
+  const cele = new Map();
+  for (let i = 0; i < W.n; i++) if (W.rak[i] >= 0) { const c = W.rakCel[W.rak[i]]; cele.set(c, (cele.get(c) || 0) + 1); }
+  assert.ok((cele.get(a.id) || 0) > 0 && (cele.get(b.id) || 0) > 0, `rakiety na oba cele: ${[...cele]}`);
+  // trafienia obu (czas lotu ~4 s)
+  const r = await licz(sc, 8, g.id);
+  assert.ok((r.traf.get(a.id) || 0) > 0 && (r.traf.get(b.id) || 0) > 0, `trafienia obu celów: ${[...r.traf]}`);
+  // bez wskazanych: wróg z AI w zasięgu rakiet (bierna kukła i neutralny pominięte)
+  W.celeWskazane(g.id, []);
+  for (let i = 0; i < T.n; i++) { T.przel[i] = 0; T.salwa[i] = 0; }
+  const w = okret(sc, 'iron-skull', 8000, { strona: 'piraci', ai: true });
+  W.salwaRakiet(g.id);
+  assert.equal(T.salwaCele, 1, 'jeden wróg z AI w zasięgu');
+  assert.ok([...T.rakC].every((c) => c === -1 || c === w.id), 'wszystkie wyrzutnie we wroga');
+  // skok blokuje salwę
+  for (let i = 0; i < T.n; i++) { T.przel[i] = 0; T.salwa[i] = 0; T.rakC[i] = -1; }
+  sc.naped = naped(sc, true, 'idle');
+  assert.equal(W.salwaRakiet(g.id), 0); assert.equal(T.salwaCele, -1, 'broń zablokowana');
+  sc.naped = null;
+});
+
+test('migawka: maska automatu, cel wieży i salwa idą do lustra', BEZ, async () => {
+  const { zbierzWalke, zastosujWalke } = await import('../src/okrety-szkielet/walka/migawkaWalki.js');
+  const sc = await scenaAi('atlas', []), lustro = await scenaAi('atlas', [], { lustro: true });
+  sc.walka.ustawNastawy({ zasiegDzial: 4, zasiegRakiet: 3 });
+  zamrozAi(sc);
+  const g = sc.gracz, b = okret(sc, 'bellator', 5000, { strona: 'piraci', ai: true });
+  lustro.dodajOkret('bellator', { x: b.model.ramaM.o[0], y: b.model.ramaM.o[1], z: b.model.ramaM.o[2], kurs: 0, strona: 'piraci' });
+  sc.walka.autoGrup(g.id, maska(DZIALA));
+  sc.walka.salwaRakiet(g.id);
+  for (let k = 0; k < 30; k++) sc.krok();
+  zastosujWalke(lustro, zbierzWalke(sc));
+  const T = lustro.walka.wiezeOkretu(lustro.gracz), S = sc.walka.wiezeOkretu(g);
+  assert.equal(T.autoMaska, maska(DZIALA)); assert.equal(T.auto[DZIALA], 1); assert.equal(T.auto[BATERIA], 0);
+  assert.deepEqual([...T.celA], [...S.celA]);
+  assert.equal(T.salwaNr, S.salwaNr); assert.equal(T.salwaCele, 1); assert.equal(T.salwaWyrz, S.salwaWyrz);
+});

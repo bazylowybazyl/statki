@@ -14,7 +14,7 @@ export const PRZELACZNIK_ZASIEGU_DZIAL = Object.freeze({
   id: 'zasiegDzial',
   nazwa: 'Zasięg dział',
   krotko: 'zasięg dział',
-  opis: `Mnożnik zasięgu dział, baterii głównej i wiązek (liczby karty z gry 2D × k). ×1 — dawny (Tempest ${zasiegPo('railgun_mk2', 1)} j., Yamato ${zasiegPo('special_yamato_l', 1)} j.); ×2 — Tempest ${zasiegPo('railgun_mk2', 2)} j., Yamato ${zasiegPo('special_yamato_l', 2)} j. (górna krawędź kadru zablokowanego).`,
+  opis: `Mnożnik zasięgu dział, baterii głównej i wiązek (liczby karty z gry 2D × k). ×1 — dawny (Tempest ${zasiegPo('railgun_mk2', 1)} j., Yamato ${zasiegPo('special_yamato_l', 1)} j.); ×4 (domyślny) — Tempest ${zasiegPo('railgun_mk2', 4)} j., Yamato ${zasiegPo('special_yamato_l', 4)} j.`,
   opcje: Object.freeze(OPCJE_ZASIEGU.dziala.map((k) => Object.freeze({ wartosc: k, etykieta: k === 1 ? '×1 dawny' : etykietaMnoznika(k) }))),
   domyslna: NASTAWY_GRY.zasiegDzial,
   tryb: 'naZywo'
@@ -24,7 +24,7 @@ export const PRZELACZNIK_ZASIEGU_RAKIET = Object.freeze({
   id: 'zasiegRakiet',
   nazwa: 'Zasięg rakiet',
   krotko: 'zasięg rakiet',
-  opis: `Mnożnik zasięgu rakiet (karta × k; czas lotu rakiety rośnie z zasięgiem, prędkość zostaje). ×1 — ${zasiegPo('missile_rack', 1)} j., ×1,5 — ${zasiegPo('missile_rack', 1.5)} j., ×2 — ${zasiegPo('missile_rack', 2)} j.`,
+  opis: `Mnożnik zasięgu rakiet (karta × k; czas lotu rakiety rośnie z zasięgiem, prędkość zostaje). ×1 — ${zasiegPo('missile_rack', 1)} j., ×1,5 — ${zasiegPo('missile_rack', 1.5)} j., ×2 — ${zasiegPo('missile_rack', 2)} j., ×3 (domyślny) — ${zasiegPo('missile_rack', 3)} j.`,
   // ×1 rakiet to NIE dawny lot: czas lotu liczy się z zasięgu karty (6,6 s), dawny lot ucinał się po stałych 9 s
   opcje: Object.freeze(OPCJE_ZASIEGU.rakiety.map((k) => Object.freeze({ wartosc: k, etykieta: etykietaMnoznika(k) }))),
   domyslna: NASTAWY_GRY.zasiegRakiet,
