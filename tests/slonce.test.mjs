@@ -69,6 +69,8 @@ test('„uber” z blaskiem: odczyt sondy tylko w gałęzi blasku, bez pow(); be
   assert.doesNotMatch(bez, /slonceSonda/, 'bez blasku graf bez sondy');
   // barwa tarczy po krzywej tonów: wypalenie najjaśniejszego kanału po ACES (0,7 → 0,97) tylko w grafie z blaskiem
   const poKrzywej = /smoothstep\(\s*0\.7\s*,\s*0\.97\s*,/;
+  assert.match(z, /smoothstep\(\s*0\.12\s*,\s*0\.3\s*,/, 'maska „to Słońce” (barwa przed krzywą zgodna z barwą Słońca)');
+  assert.match(z, /smoothstep\(\s*0\.0\s*,\s*0\.25\s*,/, 'waga gaśnie z siłą blasku (brzeg kadru)');
   assert.match(z, poKrzywej, 'barwa po krzywej tonów w „uber” z blaskiem');
   assert.doesNotMatch(bez, poKrzywej, 'bez blasku — bez barwy po krzywej');
   assert.ok(z.search(/= acesGry\(/) >= 0 && z.search(/= acesGry\(/) < z.search(poKrzywej), 'barwa po krzywej PO krzywej tonów');
@@ -133,15 +135,21 @@ test('wygląd tarczy (wzorzec starAppearance): najmniejszy promień w px, energi
   assert.ok(lr[2] < lr[1] && lr[1] < lr[0], 'brzeg czerwieńszy');
 });
 
-test('barwy Słońca: cieplejsze po kolei, bez czerwieni z bliska, ta sama jasność środka', () => {
+test('barwy Słońca: cieplejsze po kolei, bez czerwieni z bliska, ta sama luminancja tarczy', () => {
   const pa = 2 * Math.tan(25 * Math.PI / 180) / 1440;
   for (const r of [0.0047, 0.05, 0.53]) {
     const [d, c, p] = W.SLONCE_BARWY.map((k) => W.wygladSlonca(r, pa, undefined, k));
-    for (const w of [d, c, p]) assert.equal(w.barwa[0], 1, 'szczyt w czerwieni (barwa o szczycie 1)');
-    assert.ok(d.barwa[2] > c.barwa[2] && c.barwa[2] > p.barwa[2], `r ${r}: niebieski maleje z ociepleniem`);
-    assert.ok(d.barwa[1] > c.barwa[1] && c.barwa[1] > p.barwa[1], `r ${r}: zielony maleje z ociepleniem`);
-    assert.ok(d.jasnosc === c.jasnosc && c.jasnosc === p.jasnosc, 'barwa nie zmienia jasności');
-    assert.ok(p.barwa[1] >= 0.5 && p.barwa[2] >= 0.2, `r ${r}: pomarańczowa, nie czerwony karzeł (${p.barwa})`);
+    const lum = (w) => w.barwa[0] * 0.2126 + w.barwa[1] * 0.7152 + w.barwa[2] * 0.0722;
+    for (const w of [c, p]) {
+      assert.ok(Math.abs(lum(w) - lum(d)) < 1e-12, `r ${r}: ta sama luminancja tarczy co dzisiejsza (${lum(w)} / ${lum(d)})`);
+      assert.ok(w.barwa[0] > w.barwa[1] && w.barwa[1] > w.barwa[2], 'szczyt w czerwieni');
+    }
+    assert.ok(d.barwa[0] === 1 && d.barwa.every((v) => v <= 1), 'dzisiejsza bez mnożnika (szczyt 1)');
+    const rel = (w, i) => w.barwa[i] / w.barwa[0];
+    assert.ok(rel(d, 2) > rel(c, 2) && rel(c, 2) > rel(p, 2), `r ${r}: niebieski (wobec czerwieni) maleje z ociepleniem`);
+    assert.ok(rel(d, 1) > rel(c, 1) && rel(c, 1) > rel(p, 1), `r ${r}: zielony (wobec czerwieni) maleje z ociepleniem`);
+    assert.ok(d.jasnosc === c.jasnosc && c.jasnosc === p.jasnosc, 'jasność powierzchni z rozmiaru — ta sama');
+    assert.ok(p.barwa[1] / p.barwa[0] >= 0.5 && p.barwa[2] / p.barwa[0] >= 0.2, `r ${r}: pomarańczowa, nie czerwony karzeł (${p.barwa})`);
   }
   assert.deepEqual(W.wygladSlonca(0.01, pa).barwa, W.wygladSlonca(0.01, pa, undefined, 'dzisiejsza').barwa, 'domyślnie wzorzec');
   assert.deepEqual(W.wygladSlonca(0.01, pa, undefined, 'zla').barwa, W.wygladSlonca(0.01, pa).barwa, 'klucz spoza listy — dzisiejsza');

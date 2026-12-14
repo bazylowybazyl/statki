@@ -21,7 +21,7 @@
 // ============================================================
 import * as THREE from 'three/webgpu';
 import {
-  Fn, If, Loop, abs, atan, clamp, cos, dot, exp, float, floor, fract, length, log, max, min, mix, select, sin, smoothstep, sqrt,
+  Fn, If, Loop, abs, atan, clamp, cos, dot, exp, float, floor, fract, length, log, max, min, mix, select, sin, smoothstep, sqrt, step,
   storage, texture, uint, uniform, vec2, vec3, vec4
 } from 'three/tsl';
 
@@ -44,6 +44,10 @@ export function utworzBlaskSlonca() {
     uSondaRad: uniform(new THREE.Vector4(0, 0, 0, 0)),
     uSondaOn: uniform(0),
     uBlaskTarcza: uniform(0),
+    // A/B NARZĘDZI (nie wybór gracza): 1 — barwa po krzywej z maską „to Słońce” i wygaszaniem z siłą blasku, 2 — jak przed
+    // rundą 2 (bez maski i wygaszania; porównanie zrzutów w scenie `slonce`, `--barwyR2 1`). Wartości 1 / 2, nie 0 / 1 —
+    // pułapka 46 (powrót uniformu do zera po kompilacji nie dochodzi do GPU)
+    uBlaskAB: uniform(1),
     // promień tarczy „na osi” w pół wysokości kadru (tg kąta / tg pół FOV) — skala welonu z ROZMIARU KĄTOWEGO; promień
     // rzutu (uBlask.z) dużej tarczy ze środkiem daleko w bok bywa kilka razy większy i welon zalewałby pół kadru
     uBlaskSkala: uniform(0),
@@ -228,8 +232,10 @@ export function zastosujBlaskSlonca(B, sceneColor, uvTex, uAspect) {
       // WELON (nasze): szeroka poświata rosnąca z rozmiarem kątowym — z bliska zalewa dużą część kadru
       const welon = W0.mul(exp(re.negate().div(min(R, B.uBlaskSkala).mul(0.5).add(0.3))).mul(0.92).add(0.08)).mul(naTarczy);
       sceneColor.rgb.addAssign(max(g.mul(S0).add(sc.mul(welon)).mul(vis), vec3(0.0)));
-      // barwa po krzywej: tarcza i najbliższy blask (do ~3 promieni od brzegu) × widoczność
-      wTarczy.assign(B.uBlaskTarcza.mul(vis).mul(float(1.0).sub(smoothstep(R0.mul(1.2).add(0.01), R0.mul(3.0).add(0.06), r0))));
+      // barwa po krzywej: tarcza i najbliższy blask (do ~3 promieni od brzegu) × widoczność × siła blasku (gaśnie płynnie
+      // z wygaszeniem blasku przy brzegu kadru — przy sile 0 Core3D zeruje uniform, więc bez tego barwa znikała skokiem)
+      wTarczy.assign(B.uBlaskTarcza.mul(vis).mul(mix(smoothstep(0.0, 0.25, S0.add(W0)), float(1.0), step(1.5, B.uBlaskAB)))
+        .mul(float(1.0).sub(smoothstep(R0.mul(1.2).add(0.01), R0.mul(3.0).add(0.06), r0))));
     });
   });
   return wTarczy;
@@ -237,7 +243,11 @@ export function zastosujBlaskSlonca(B, sceneColor, uvTex, uAspect) {
 
 /**
  * BARWA TARCZY PO KRZYWEJ TONÓW (nasze): `toned` — vec3 var PO krzywej tonów (liniowy 0–1, przed sRGB), `w` — waga
- * z `zastosujBlaskSlonca`. ACES gry ścina każdy kanał osobno, więc tarcza jaśniejsza niż ~3 HDR i najbliższy blask
+ * z `zastosujBlaskSlonca`, `przed` — kolor sceny PRZED krzywą (HDR, z blaskiem). MASKA „to Słońce”: barwa piksela przed
+ * krzywą (kanały / najjaśniejszy) zgodna z barwą Słońca (odchylenie zieleni i błękitu do ~0,12 pełne, od ~0,3 zero) —
+ * tarcza, jej bloom, blask i welon mają przed krzywą barwę Słońca, a biały kadłub w słońcu, błysk wystrzału, smuga, płomień
+ * dyszy, białe jądro wybuchu i niebieski limb atmosfery — nie, więc przy tarczy zostają swoje (bez maski krzywa wybieliła
+ * je tak samo jak tarczę i brały barwę Słońca). ACES gry ścina każdy kanał osobno, więc tarcza jaśniejsza niż ~3 HDR i najbliższy blask
  * wychodzą białe w każdej barwie Słońca — piksel wypalony (najjaśniejszy kanał 0,7 → 0,97) przy tarczy MNOŻY się przez
  * barwę Słońca (`uBlaskKolor.rgb`, szczyt 1): toned' = toned · mix(1, barwa, w · wypalenie · biel), biel = ile
  * piksel jest bielszy (najciemniejszy / najjaśniejszy kanał) niż barwa Słońca — piksel, który barwę już ma (duża tarcza
@@ -247,15 +257,19 @@ export function zastosujBlaskSlonca(B, sceneColor, uvTex, uAspect) {
  * ze szczytem w czerwieni i zielenią wyraźnie niżej — pomarańcz, nie brudna żółć. Waga 0 (barwa dzisiejsza, bez Słońca,
  * inne strony) — bez skutku.
  */
-export function barwaTarczyPoKrzywej(B, toned, w) {
+export function barwaTarczyPoKrzywej(B, toned, w, przed) {
   If(w.greaterThan(1e-4), () => {
     const m = max(toned.r, max(toned.g, toned.b)).toVar();
+    const pm = max(przed.r, max(przed.g, przed.b));
+    const ch = max(przed, vec3(0.0)).div(max(pm, 1e-4));
+    const odch = max(abs(ch.g.sub(B.uBlaskKolor.y)), abs(ch.b.sub(B.uBlaskKolor.z)));
+    const zgodna = mix(float(1.0).sub(smoothstep(0.12, 0.3, odch)), float(1.0), step(1.5, B.uBlaskAB));
     // tylko to, co krzywa WYBIELIŁA: biel piksela (najciemniejszy / najjaśniejszy kanał) ponad biel barwy Słońca — duża
     // tarcza z bliska (jasność ~1 HDR) ma barwę w obrazie i nie dostaje jej drugi raz
     const n = min(toned.r, min(toned.g, toned.b)).toVar();
     const bMin = min(B.uBlaskKolor.x, min(B.uBlaskKolor.y, B.uBlaskKolor.z));
     const biel = clamp(n.div(max(m, 1e-4)).sub(bMin).div(max(float(1.0).sub(bMin), 1e-3)), 0.0, 1.0);
-    const k = w.mul(smoothstep(0.7, 0.97, m)).mul(biel);
+    const k = w.mul(smoothstep(0.7, 0.97, m)).mul(biel).mul(zgodna);
     // jądro wypalone we WSZYSTKICH kanałach (środek jasnej tarczy) — barwa o 40% bliżej bieli: gorący środek w cieplejszym
     // blasku, tarcza czyta się kołem (ta sama barwa na tarczy i na blasku tuż przy niej zlewała je w jedną plamę)
     const kol = mix(B.uBlaskKolor.xyz, vec3(1.0), smoothstep(0.9, 0.99, n).mul(0.4));

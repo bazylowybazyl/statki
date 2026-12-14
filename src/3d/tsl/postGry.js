@@ -494,12 +494,12 @@ export function createUberPost({ sceneTexture, bloomTexture = null, uniforms, di
         toned.assign(acesGry(sceneColor.rgb));
       });
       // barwa tarczy Słońca po krzywej tonów (nowa gra; blaskSlonca.js) — wypalone piksele przy tarczy ku barwie Słońca
-      if (blask) barwaTarczyPoKrzywej(blask, toned, wTarczy);
+      if (blask) barwaTarczyPoKrzywej(blask, toned, wTarczy, sceneColor.rgb);
       return vec4(linearDoSrgb(toned), sceneColor.a);
     }
     if (blask) {
       const toned = acesGry(sceneColor.rgb).toVar();
-      barwaTarczyPoKrzywej(blask, toned, wTarczy);
+      barwaTarczyPoKrzywej(blask, toned, wTarczy, sceneColor.rgb);
       return vec4(linearDoSrgb(toned), sceneColor.a);
     }
     return vec4(linearDoSrgb(acesGry(sceneColor.rgb)), sceneColor.a);
