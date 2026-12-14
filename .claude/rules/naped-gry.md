@@ -103,7 +103,7 @@ paths:
   (`_widok3D`, po oddaleniu i kopie). Bez niego pas w perspektywie nie rysuje skał — przy przenosinach do kamery
   (`kamera.js` / `start.js`) przenieść, nie zgubić. Skały pasma gry dalej pod
   płaszczyzną (`beltPlayZ`, czubek pod z = 0): okręt na z = 0 przelatuje NAD nimi, bez kolizji.
-- DUŻE LICZBY: fizyka f64 wokół początku przy starcie (Ziemia); lot do Jowisza = 3,1 mln j. od początku — rama i płyty
+- DUŻE LICZBY: przy skali układu ×N świat ma ~6,4·N mln j. od zera (×10: krok float32 8 j.) — każdy odczyt w shaderze z `positionWorld` / `cameraPosition` / `modelWorldMatrix` gubi tyle; odczyt cienia Słońca jest względem kamery (reguła `core3d`, mapa cienia; lista miejsc bezpiecznych i do obserwacji — `docs/nowa-gra/CIEN-duze-liczby-2026-12-14.md`). Fizyka f64 wokół początku przy starcie (Ziemia); lot do Jowisza = 3,1 mln j. od początku — rama i płyty
   przypięte idą macierzami w double; bufory float32 obrazu mają początek za graczem: strugi i tuleje dysz (`pocz` =
   rama gracza co klatkę), pierścień iskier (lepki początek, przeskok > 3000 j. z przesuwem żywych), płyty w locie
   (kotwica rekordów przeskakuje na ramę okrętu > 4000 j. — `KOTWICA_ZA_OKRETEM`). Nowy bufor float32 przy okręcie →

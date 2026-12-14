@@ -47,6 +47,8 @@
 // (szeroki kadr), Ziemia, szczyt pola pasa, Jowisz × kamera zablokowana / z tyłu / z boku, każda z siatką dna i bez
 // (`--pasMiejsca mars,pas` — wybór miejsc; `--pasSonda x0,y0,x1,y1` — w pasie z tyłu chowa po kolei dzieci grupy pasa
 // i liczy zmienione piksele w oknie kadru: co rysuje dany kształt).
+// cienOkretu (czarne pełzające plamy cienia przy skali ×10 — odczyt cienia we float32, 12-14; tylko na życzenie): okręt w pauzie
+// przestawiany o ułamki j., kamera wolna z rufy, odsetek zmienionych pikseli z cieniem Słońca i bez, A/B odczytu `--cienPrecyzja 0,1`.
 // Domyślny zestaw scen bez scen kroku 4 (dodaj: --sceny kokpit,radar,skan,namiar,krawedz,czujka,kokpitNaped,namiarSalwa,kokpitPomiar).
 // Wynik: <out>/*.png, <out>/raport.json (katalog czyszczony z *.png i raportu na starcie; `scenyPrzebiegu`, ścieżki z --out). Kod wyjścia 1: błąd strony / konsoli, pipeline skompilowany w klatce po starcie.
 import { mkdirSync, writeFileSync, readdirSync, rmSync } from 'node:fs';
@@ -1582,6 +1584,63 @@ try {
         }
         raport.sceny.pasLinie = wyn;
         await json(`${HAK}.kamera({ tryb: 'zablokowana', zoom: ${(H / 4800).toFixed(4)} })`);
+      } else if (sc === 'cienOkretu') {
+        // CZARNE PEŁZAJĄCE PLAMY NA OKRĘCIE przy skali układu ×10 (zgłoszenie 2026-12-14): okręt w pauzie przesuwany
+        // o ułamki j. (`ustawGracza`), kamera wolna z rufy; odsetek pikseli prostokąta okrętu, które zmieniają się między
+        // kolejnymi położeniami — z cieniem Słońca i bez (A/B w jednym przebiegu: `shadow.intensity` — uniform, bez
+        // kompilacji). Miejsca: start (przy Ziemi) i Mars (miliony j. od początku fizyki). `--cienMiejsca start,mars`,
+        // `--cienKroki N`, `--cienPrecyzja 0,1` (A/B odczytu cienia w jednym przebiegu — uniform `precyzja` węzła cienia Słońca),
+        // `--cienZoom`, `--cienZostaw 1` (wszystkie klatki).
+        await json(`${HAK}.naped.przerwij?.()`);
+        const miejsca = String(args.cienMiejsca || 'start,mars').split(',');
+        const kroki = Number(args.cienKroki) || 6;
+        const kule = await json(`${HAK}.kule()`), M = kule.find((k) => k.id === 'mars');
+        const wyn = { odbiorcy: await json(`(() => { const o = []; ${HAK}.wnetrze.Core3D.scene.traverse((m) => { if (m.isMesh && m.receiveShadow) o.push({ nazwa: m.name, material: m.material?.name || m.material?.type, widoczna: m.visible, warstwy: m.layers.mask }); }); return o; })()`) };
+        console.log(`odbiorcy cienia Słońca: ${JSON.stringify(wyn.odbiorcy.map((o) => o.nazwa + ' / ' + o.material))}`);
+        const precyzje = args.cienPrecyzja != null ? String(args.cienPrecyzja).split(',').map(Number) : [null];
+        for (const miejsce of miejsca) {
+          if (miejsce === 'start') { await json(`${HAK}.reset()`); await czekaj(800); }
+          let baza;
+          if (miejsce === 'start') { const p = (await json(`${HAK}.stats()`)).gracz.pozycja; baza = [p[0], p[1], p[2]]; }
+          else {
+            await json(`${HAK}.ustawGracza('mars', ${-(M.R + (M.atmosfera || 0) + 15000)}, 0, 0, ${Math.PI / 2})`); await czekaj(800);
+            const p = (await json(`${HAK}.stats()`)).gracz.pozycja; baza = [p[0], p[1], p[2]];
+          }
+          await json(`${HAK}.ustaw({ pauza: true })`);
+          await json(`${HAK}.kamera({ tryb: 'wolna', az: 0, kat: 58, zoom: ${Number(args.cienZoom) || 0.9}, przes: [0, 0, 0] })`);
+          // rozbieg: pierwsze przestawienie po zmianie miejsca daje szum w pierwszym bloku pomiaru (obie ścieżki cienia)
+          await json(`${HAK}.ustawGracza('-', ${baza[0]} - 1, ${baza[1]}, ${baza[2]}, ${Math.PI / 2})`); await klatki(20);
+          const wM = {};
+          for (const prec of precyzje) {
+            if (prec != null) await json(`(() => { const n = ${HAK}.wnetrze.Core3D._sunShadowLight.shadow.shadowNode; if (n && n.precyzja) n.precyzja.value = ${prec}; return true; })()`);
+            for (const sila of [1, 0]) {
+              await json(`(() => { ${HAK}.wnetrze.Core3D._sunShadowLight.shadow.intensity = ${sila}; return true; })()`);
+              let rozn = [], prost = null, poprz = null;
+              for (let k = 0; k < kroki; k++) {
+                await json(`${HAK}.ustawGracza('-', ${baza[0]} + ${k} * 0.37, ${baza[1]} + ${k} * 0.23, ${baza[2]}, ${Math.PI / 2})`);
+                await klatki(10);
+                const nz = `16-cien-${miejsce}${prec != null ? `-p${prec}` : ''}-${sila ? 'z-cieniem' : 'bez-cienia'}-${k}`;
+                await zrzut(nz);
+                if (!prost) prost = await json(`${HAK}.rzutGracza()`);
+                const obraz = readPng(join(out, `${nz}.png`));
+                if (poprz) rozn.push(roznicaPikseli(poprz, obraz, prost, 24).pikseleRoznicy);
+                poprz = obraz;
+                if (!args.cienZostaw && k > 1 && k < kroki - 1) rmSync(join(out, `${nz}.png`), { force: true });
+              }
+              const pk = roznicaPikseli(poprz, poprz, prost).pikseleProstokata;
+              const klucz = `${prec != null ? `p${prec}-` : ''}${sila ? 'zCieniem' : 'bezCienia'}`;
+              wM[klucz] = { pikseleZmienione: rozn, odsetekSredni: +(rozn.reduce((a, b) => a + b, 0) / Math.max(1, rozn.length) / pk * 100).toFixed(3), pikseleProstokata: pk };
+              console.log(`cień okrętu ${miejsce} ${klucz}: ${JSON.stringify(wM[klucz])}`);
+            }
+          }
+          await json(`(() => { ${HAK}.wnetrze.Core3D._sunShadowLight.shadow.intensity = 1; return true; })()`);
+          wM.pozycja = (await json(`${HAK}.stats()`)).gracz.pozycja;
+          wM.scena = await json(`(() => { const o = ${HAK}.wnetrze.okr3d.grupa || null; const c = ${HAK}.wnetrze.Core3D.cameraPersp.position; return { kamera: [c.x, c.y, c.z] }; })()`);
+          wyn[miejsce] = wM;
+          await json(`${HAK}.ustaw({ pauza: false })`);
+        }
+        raport.sceny.cienOkretu = wyn;
+        await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0], zoom: ${(H / 4800).toFixed(4)} })`);
       } else if (sc === 'drganie') {
         // DRGANIE OBRAZU OKRĘTU DALEKO OD ZIEMI (dług FLOAT32): gracz przy Jowiszu w spoczynku — różnica pozycji płyt
         // obrazu (rama) między klatkami i różnica pikseli dwóch zrzutów w odstępie (kadr okrętu z bliska)
