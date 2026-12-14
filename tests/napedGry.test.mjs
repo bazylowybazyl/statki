@@ -66,10 +66,11 @@ test('kule: Słońce i planety w układzie fizyki, promień omijania obejmuje at
   assert.deepEqual(polePasa(pas, [], u, 0, 0), punktPasa(pas, 0, 0));
 });
 
-test('trasa: dla losowych par ciał (5 ziaren × 80 par) żaden odcinek nie wchodzi w kulę ani płytę ringu', () => {
+test('trasa: dla losowych par ciał (5 ziaren × 80 par w skali gry + 1 ziarno w ×1) żaden odcinek nie wchodzi w kulę ani płytę ringu', () => {
   let n = 0, maxPkt = 0;
-  for (const ziarno of [20261213, 7, 1234567, 99, 424242]) {
-    const { kule } = swiat(ziarno);
+  // ×1 zostaje w przełączniku „Skala układu” — jedno ziarno w ×1
+  for (const [ziarno, skala] of [[20261213], [7], [1234567], [99], [424242], [20261213, 1]]) {
+    const { kule } = swiat(ziarno, skala);
     const los = prng(ziarno);
     for (let i = 0; i < 80; i++) {
       const A = kule[(los() * kule.length) | 0], B = kule[(los() * kule.length) | 0];
@@ -88,7 +89,7 @@ test('trasa: dla losowych par ciał (5 ziaren × 80 par) żaden odcinek nie wcho
       n++;
     }
   }
-  assert.ok(n >= 300, `par: ${n}`);
+  assert.ok(n >= 360, `par: ${n}`);
   assert.ok(maxPkt <= 12, `najwięcej punktów trasy ${maxPkt}`);
 });
 

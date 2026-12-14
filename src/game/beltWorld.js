@@ -236,10 +236,15 @@ export class BeltWorld {
 
   /**
    * Okna cienia odłożone przez `precompute(…, { odlozOknaOd })` — porcja w budżecie klatki (≥ 1 kawałek, zegar po
-   * kawałku; `zegar` — wstrzykiwany w testach). Dane piszą się w miejscu w sektorach dzielonych z obrazem. true — gotowe.
+   * kawałku; `zegar` — wstrzykiwany w testach). Kolumny od kąta gracza (gx, gy — świat gry). Dane piszą się w miejscu
+   * w sektorach dzielonych z obrazem; gotowe kolumny podnoszą `occlusion.wersjaSwiatla` — obraz pasa odświeża słońce
+   * wczytanych skał i mapę pola (`AsteroidBelt._odswiezSwiatlo`). true — gotowe.
+   * AGENT: worker renderu BEZ SharedArrayBuffer dostaje sektory kopią (`renderWorkerHost.js`, wiadomość `beltOcc`) —
+   * odłożone okna zostałyby tam jasne na zawsze; z workerem: po `dokonczCien` → true wysłać `beltOcc` jeszcze raz
+   * (i wersję światła — obraz workera nie widzi `occlusion` świata gry).
    */
-  dokonczCien(budzetMs = 1, zegar = undefined) {
-    return this.occlusion.krokOdlozonych(budzetMs, zegar);
+  dokonczCien(budzetMs = 1, gx = NaN, gy = NaN, zegar = undefined) {
+    return this.occlusion.krokOdlozonych(budzetMs, zegar, gx, gy);
   }
 
   /** Słuchacz gotowej siatki cienia pól: (sektory) — od razu, gdy już policzona. */
@@ -322,8 +327,14 @@ export class BeltWorld {
 
 let _world = null;
 
-/** Świat pasa gry (singleton, tworzony przy starcie świata — index.html). */
+/**
+ * Świat pasa gry (singleton, tworzony przy starcie świata). Klucz singletonu = skala i Słońce (`auToWorld`, `sun`):
+ * świat o innej skali układu (nowa gra ×1 / ×10 — w grze zmiana skali przeładowuje stronę) zastępuje poprzedni
+ * zamiast po cichu oddać okna cienia pierwszej skali (testy w jednym procesie).
+ * AGENT: `getBeltWorld()` oddaje ostatnio zbudowany — moduły, które go trzymają, nie widzą zamiany.
+ */
 export function createBeltWorld(opts) {
+  if (_world && (_world.au !== opts?.auToWorld || _world.sun.x !== opts?.sun?.x || _world.sun.y !== opts?.sun?.y)) _world = null;
   if (!_world) _world = new BeltWorld(opts);
   return _world;
 }

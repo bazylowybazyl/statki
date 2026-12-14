@@ -627,6 +627,8 @@ if (isWorker) {
         } };
       const world = { sun: m.sun, au: m.au, fieldArgs: m.fieldArgs, time: 0, frameDt: 0, giants, mining: null, rig: null, sectors: st.beltSectors || null,
         createFieldReplica() { const f = new AsteroidBeltField(m.fieldArgs); for (const [op, arg] of ops) apply(f, op, arg); subs.push((op, arg) => apply(f, op, arg)); return f; },
+        // AGENT: świat pasa workera nie ma `occlusion` — obraz nie odświeża słońca skał po oknach cienia liczonych w tle
+        // (`AsteroidBelt._odswiezSwiatlo`); z nową grą w workerze: wersja światła w wiadomości `beltOcc`.
         onOcclusion(fn) { if (world.sectors) fn(world.sectors); occSubs.push(fn); },
         // wydobycie w workerze (RW-41b cz. 2): repliki fizyki skał i platformy z wiadomości klatki strony
         // (src/render/miningSync.js — ciała `RockBody`, okruchy, drony, piła, ładunki, zdarzenia, `taken`)

@@ -97,8 +97,9 @@ export function klatkaSwiata(sw, cam, dtGry, dtKlatki, nowMs) {
   const f = sw._fokus;
   f[0].x = cam.x; f[0].y = cam.y; f[1].x = z.ship.pos.x; f[1].y = z.ship.pos.y;
   sw.beltWorld.frame(dtKlatki, dtGry <= 0, f);
-  // odłożone okna cienia pól (Kuiper) — ~1 ms na klatkę, także w pauzie; przy ×10 ~3,6 s CPU w sumie
-  if (!sw.cienGotowy) sw.cienGotowy = sw.beltWorld.dokonczCien(BUDZET_CIENIA_MS);
+  // odłożone okna cienia pól (Kuiper) — ~1 ms na klatkę, także w pauzie; przy ×10 ~3,6 s CPU w sumie; kolumny od kąta
+  // gracza (obraz pasa odświeża słońce skał i mapę pola — `AsteroidBelt._odswiezSwiatlo`)
+  if (!sw.cienGotowy) sw.cienGotowy = sw.beltWorld.dokonczCien(BUDZET_CIENIA_MS, z.ship.pos.x, z.ship.pos.y);
   sw.belt.prepareFrame(sw.beltWorld.time, sw.beltWorld.frameDt, z.ship, null, null);
 }
 
