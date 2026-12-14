@@ -102,6 +102,11 @@ function fmt1(v) {
   return (Math.round(v * 10) / 10).toFixed(1).replace('.', ',');
 }
 
+// Ciemna obwódka pod kreskami i obrys napisów celownika (czytelność na jasnym tle — tarcza Słońca, 2026-12-14).
+const RETICLE_SHADE = 'rgba(0, 0, 0, 0.85)';
+const RETICLE_SHADE_RING = 'rgba(0, 0, 0, 0.55)';
+const RETICLE_SHADE_PX = 2.4;
+
 /**
  * Celownik broni. `ring` / `n` — wieże grupy w ręku w kolejności orderRingTurrets.
  * opts: { scale, distance [j.], cold (broń zimna: postawa, hipercruise, warp), dim (MASKOWANIE), tag (napis pod spodem),
@@ -114,16 +119,21 @@ export function drawWeaponReticle(ctx, x, y, ring, n, opts) {
   ctx.lineCap = 'butt';
   if (opts?.dim) ctx.globalAlpha = 0.6;
 
-  // Krzyż: punkt celowania.
-  ctx.strokeStyle = opts?.cold ? RETICLE_COLORS.noArc : RETICLE_COLORS.cross;
-  ctx.lineWidth = 1.5 * s;
+  // Krzyż: punkt celowania (pod jasną kreską ciemna obwódka — czytelność na jasnym tle, 2026-12-14).
   ctx.beginPath();
   const g0 = 4 * s, g1 = 11 * s;
   ctx.moveTo(x + g0, y); ctx.lineTo(x + g1, y);
   ctx.moveTo(x - g0, y); ctx.lineTo(x - g1, y);
   ctx.moveTo(x, y + g0); ctx.lineTo(x, y + g1);
   ctx.moveTo(x, y - g0); ctx.lineTo(x, y - g1);
+  ctx.strokeStyle = RETICLE_SHADE;
+  ctx.lineWidth = (1.5 + RETICLE_SHADE_PX) * s;
   ctx.stroke();
+  ctx.strokeStyle = opts?.cold ? RETICLE_COLORS.noArc : RETICLE_COLORS.cross;
+  ctx.lineWidth = 1.5 * s;
+  ctx.stroke();
+  // Ciemny tor pod pierścieniem (segmenty wież, tor, rakiety) — na czarnym niebie niewidoczny.
+  arc(ctx, x, y, R, 0, TAU, RETICLE_SHADE_RING, ((n > 0 || opts?.missiles) && !opts?.cold ? (n > 8 ? 3.4 : 4.6) : 1.2) * s + RETICLE_SHADE_PX * s);
 
   let ready = 0;
   let next = Infinity;
@@ -162,17 +172,21 @@ export function drawWeaponReticle(ctx, x, y, ring, n, opts) {
   const tx = x + R + 11 * s;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'alphabetic';
-  ctx.shadowColor = 'rgba(0, 0, 0, 0.85)';
-  ctx.shadowBlur = 4;
+  // napisy: pełny ciemny obrys (samo rozmycie cienia ginęło na jasnym tle)
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = 3 * s;
+  ctx.strokeStyle = RETICLE_SHADE;
   if (!opts?.cold && (n > 0 || opts?.missiles)) {
     const total = opts?.missiles ? opts.missiles.total : n;
     ctx.font = `600 ${Math.round(17 * s)}px Consolas, monospace`;
     ctx.fillStyle = ready > 0 ? RETICLE_COLORS.ready : RETICLE_COLORS.reload;
     const label = String(ready);
+    ctx.strokeText(label, tx, y + 1 * s);
     ctx.fillText(label, tx, y + 1 * s);
     const w = ctx.measureText(label).width;
     ctx.font = `${Math.round(12 * s)}px Consolas, monospace`;
     ctx.fillStyle = RETICLE_COLORS.text;
+    ctx.strokeText(`/${total}`, tx + w + 2 * s, y + 1 * s);
     ctx.fillText(`/${total}`, tx + w + 2 * s, y + 1 * s);
     let sub;
     let color = RETICLE_COLORS.text;
@@ -182,6 +196,7 @@ export function drawWeaponReticle(ctx, x, y, ring, n, opts) {
     else sub = Number.isFinite(opts?.distance) ? `${fmt1(opts.distance / 1000)} km` : '';
     if (sub) {
       ctx.fillStyle = color;
+      ctx.strokeText(sub, tx, y + 16 * s);
       ctx.fillText(sub, tx, y + 16 * s);
     }
   }
@@ -189,6 +204,7 @@ export function drawWeaponReticle(ctx, x, y, ring, n, opts) {
     ctx.font = `${Math.round(11 * s)}px Consolas, monospace`;
     ctx.textAlign = 'center';
     ctx.fillStyle = opts.tagColor || RETICLE_COLORS.text;
+    ctx.strokeText(opts.tag, x, y + R + 20 * s);
     ctx.fillText(opts.tag, x, y + R + 20 * s);
   }
   ctx.restore();
