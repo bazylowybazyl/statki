@@ -18,8 +18,9 @@
 //    daje efekt napędu.
 //  - BRYŁA KILWATERA (2026-12-14, user: „dawaj do gry” po prototypie Gemini 3D): lot i wyjście skoku rysuje wolumetryczny
 //    kilwater wokół prawdziwego toru (`src/3d/warp/kilwater/brylaTSL.js`, sterownik `lejek.js` w trybie 'bryla'); tafla
-//    zostaje dla ładowania i kopu (wejście i wyjście do przeprojektowania). `KADR_SKOKU.obraz` — 'bryla' | 'tafla' (A/B
-//    narzędzi: `__gra.naped.kadr({ obraz: 'tafla' })`). Wejście sterownika co klatkę, po kadrze skoku: środek kadłuba
+//    zostaje dla ładowania i kopu (wejście i wyjście do przeprojektowania). Wybór obrazu lotu — PRZEŁĄCZNIK W GRZE
+//    „Obraz skoku” (panel F2, `PRZELACZNIK_OBRAZU_SKOKU`, na żywo): bryła (domyślnie) / tafla (etap A) / lejek (etap 1);
+//    narzędzia — `__gra.przelaczniki.ustaw('obrazSkoku', v)` albo `__gra.naped.kadr({ obraz })`. Wejście sterownika co klatkę, po kadrze skoku: środek kadłuba
 //    w SCENIE (`fizykaNaScene` — początek fizyki + fizyka), kurs (kierunki fizyki = sceny) i oko kamery (scena).
 //  - WIDOK 3D DLA PASA: `View3D` (okno pola asteroid w perspektywie) z kamery tej klatki.
 // Przeliczenia fizyka ↔ gra przez `src/gra/uklad.js`.
@@ -38,9 +39,23 @@ export const KADR_SKOKU = {
   kop: 1,
   /** oddalenie skoku w kamerze 3D (0 — bez) */
   oddalenie: 1,
-  /** obraz lotu i wyjścia skoku: 'bryla' (wolumetryczny kilwater wokół toru) albo 'tafla' (etap A) */
+  /** obraz lotu i wyjścia skoku: 'bryla' (wolumetryczny kilwater wokół toru), 'tafla' (etap A), 'lejek' (etap 1) —
+   *  ustawia przełącznik w grze „Obraz skoku” */
   obraz: 'bryla'
 };
+
+/** Przełącznik w grze (rejestr `src/gra/przelaczniki.js`, panel F2): obraz lotu skoku gracza. Bez nowych pipeline'ów —
+ *  wszystkie trzy obrazy są w rozgrzewce, zmiana to widoczność siatek (`naZywo`). */
+export const PRZELACZNIK_OBRAZU_SKOKU = Object.freeze({
+  id: 'obrazSkoku', nazwa: 'Obraz skoku (warp)', krotko: 'skok',
+  opis: 'Kilwater lotu w skoku: bryła — wolumetryczny ślad 3D wokół toru (prototyp Gemini), tafla — płaska tafla z klinem (dawny obraz), lejek — wzór tafli na rurze wokół toru (próba 1). Ładowanie i kop są na razie wspólne — płaskie.',
+  opcje: Object.freeze([
+    Object.freeze({ wartosc: 'bryla', etykieta: 'bryła 3D' }),
+    Object.freeze({ wartosc: 'tafla', etykieta: 'tafla' }),
+    Object.freeze({ wartosc: 'lejek', etykieta: 'lejek' })
+  ]),
+  domyslna: 'bryla', tryb: 'naZywo'
+});
 
 export class ObrazSkoku {
   constructor(ctx) {
@@ -78,6 +93,13 @@ export class ObrazSkoku {
     if (this.wl && WarpNurt.kilwater && Core3D.scene) {
       this.bryla = new LejekKilwatera().attach(Core3D.scene, WarpNurt.kilwater);
       this.bryla.tryb = LEJEK_TRYB.bryla;
+    }
+    // przełącznik w grze „Obraz skoku” (panel F2): zapisany wybór działa od pierwszej klatki
+    const R = this.ctx.przelaczniki;
+    if (R && typeof R.dodaj === 'function') {
+      const zastosuj = (v) => { KADR_SKOKU.obraz = String(v); };
+      try { zastosuj(R.ma?.(PRZELACZNIK_OBRAZU_SKOKU.id) ? R.wartosc(PRZELACZNIK_OBRAZU_SKOKU.id) : R.dodaj({ ...PRZELACZNIK_OBRAZU_SKOKU, przyZmianie: zastosuj })); }
+      catch (e) { this.ctx.zglos?.(`napęd: przełącznik obrazu skoku — ${e?.stack || e}`); }
     }
     const g = this.ctx.fiz?.gracz;
     if (g) { const ob = g.d.obrys; this.statek.w = ob.x1 - ob.x0; this.statek.h = ob.y1 - ob.y0; }
@@ -173,7 +195,8 @@ export class ObrazSkoku {
     this._widok3D(cam);
     // --- bryła kilwatera: historia toru (środek kadłuba, kurs) i oko kamery tej klatki (scena = fizyka)
     if (this.bryla) {
-      this.bryla.tryb = KADR_SKOKU.obraz === 'tafla' ? LEJEK_TRYB.tafla : LEJEK_TRYB.bryla;
+      const ob = KADR_SKOKU.obraz;
+      this.bryla.tryb = ob === 'tafla' ? LEJEK_TRYB.tafla : ob === 'lejek' ? LEJEK_TRYB.lejek : LEJEK_TRYB.bryla;
       const bs = this._bStatek, bk = this._bKurs, k2 = this._v2, sc = this._bSc || (this._bSc = [0, 0, 0]);
       fizykaNaScene(ctx.u, pos[0], pos[1], Number(pos[2]) || 0, sc);     // pozycja: scena = początek fizyki + fizyka
       bs.x = sc[0]; bs.y = sc[1]; bs.z = sc[2];
