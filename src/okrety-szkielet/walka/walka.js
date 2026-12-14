@@ -436,7 +436,8 @@ export class Walka {
       W.blad[i] = bl;
       if (!W.ogien[w.grupa] || W.przel[i] > 0 || blokada) continue;
       // wieże NPC z AI (`W.tylkoWZasiegu`, krok 5): spust tylko na cel w zasięgu broni tej wieży
-      if (W.tylkoWZasiegu && (tx - _P[0]) ** 2 + (ty - _P[1]) ** 2 + (tz - _P[2]) ** 2 > B.zasieg * B.zasieg) continue;
+      // zasięg po nastawach (`this.lot(B)` — ta sama droga co życie pocisku i mózg AI), nie `B.zasieg` z karty
+      if (W.tylkoWZasiegu) { const zs = this.lot(B).zasieg; if ((tx - _P[0]) ** 2 + (ty - _P[1]) ** 2 + (tz - _P[2]) ** 2 > zs * zs) continue; }
       if (B.rodzaj === RODZAJ.RAKIETA) { W.salwa[i] = B.salwa; W.salwaT[i] = 0; this._rakieta(ok, W, i, B, celOk, maCel); continue; }
       if (bl > WALKA.progCelowania) continue;
       // linia ognia przez własny kadłub (rama M ≈ P0 mapy modelu)

@@ -285,6 +285,23 @@ async function scenaAi(sc) {
     const kp = wynik.kokpitPrzed, kq = wynik.kokpitPo;
     console.log(`aiPojedynek: płyty gracza odpadają po ~${wynik.doPlytS} s walki; strzały ${JSON.stringify(wynik.strzaly)}; walka po ${wynik.walka.t} s, odl ${o.odl} j., tryb ${o.tryb}; szkielet gracza ${kp.szkielet[0]} → ${kq.szkielet[0]}, płyty ${kp.plyty[0]} → ${kq.plyty[0]}; krok 0 AI ${wynik.krok0.krokMs} ms, 1 AI ${wynik.krok1.krokMs} ms (AI ${wynik.krok1.aiMs} ms)`);
     if (!(kq.plyty[0] < kp.plyty[0])) { console.log('AI: gracz nie stracił płyt'); kod = 1; }
+    // ZASIĘGI (nastawy gry ×2 / ×1,5 przy starcie): gracz odpowiada ogniem z dystansu, który trzyma wróg — płyty wroga
+    // przed i po 10 s; potem przełącznik „Zasięg dział” w panelu ×1 w trakcie walki — dystans wroga po 15 s; powrót do domyślnej
+    wynik.nastawy = await json(`${HAK}.walka.nastawy?.() ?? null`);
+    const plytyWroga = async () => (await json(`${HAK}.walka.okrety()`)).find((q) => q.id === w.id)?.plytyOderwane ?? null;
+    const pw0 = await plytyWroga();
+    await json(`${HAK}.walka.celuj({ okret: ${w.id}, lokalny: [40, 0, 10] })`); await json(`${HAK}.ai.ogienGracza([1, 2, 3], true)`);
+    await czekaj(10000);
+    await json(`${HAK}.ai.ogienGracza([1, 2, 3], false)`); await json(`${HAK}.walka.ogien(false)`); await json(`${HAK}.walka.celuj(null)`);
+    wynik.ogienGracza = { odl: (await json(`${HAK}.ai.stan()`)).find((q) => q.id === w.id).odl, plytyWrogaPrzed: pw0, plytyWrogaPo: await plytyWroga() };
+    const dom = await json(`${HAK}.przelaczniki.wartosc('zasiegDzial')`);
+    await json(`${HAK}.przelaczniki.ustaw('zasiegDzial', 1)`); await czekaj(15000);
+    wynik.zasiegX1 = { odl: (await json(`${HAK}.ai.stan()`)).find((q) => q.id === w.id).odl, grupy: (await json(`${HAK}.walka.grupy()`)).map((q) => q.zasieg) };
+    await json(`${HAK}.przelaczniki.ustaw('zasiegDzial', ${JSON.stringify(dom)})`); await czekaj(15000);
+    wynik.zasiegDomyslny = { k: dom, odl: (await json(`${HAK}.ai.stan()`)).find((q) => q.id === w.id).odl, grupy: (await json(`${HAK}.walka.grupy()`)).map((q) => q.zasieg) };
+    console.log(`aiPojedynek: zasięgi — gracz z ${wynik.ogienGracza.odl} j.: płyty wroga ${pw0} → ${wynik.ogienGracza.plytyWrogaPo} oderwanych w 10 s; „Zasięg dział” ×1 → wróg ${wynik.zasiegX1.odl} j. (grupy ${wynik.zasiegX1.grupy}); ×${dom} → ${wynik.zasiegDomyslny.odl} j. (grupy ${wynik.zasiegDomyslny.grupy})`);
+    if (!(wynik.ogienGracza.plytyWrogaPo > pw0)) { console.log('AI: gracz nie trafia wroga z jego dystansu'); kod = 1; }
+    if (!(wynik.zasiegX1.odl < wynik.zasiegDomyslny.odl - 500)) { console.log('AI: przełącznik zasięgu dział nie zmienia dystansu wroga'); kod = 1; }
   } else if (sc === 'aiOgien') {
     const id = await json(`${HAK}.ai.dodaj('bellator', { odl: 3000 })`);
     wynik.walka = await czekajNaWalke(id);

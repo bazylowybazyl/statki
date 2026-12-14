@@ -61,34 +61,65 @@ test('kurs bojowy z wież (raz na model): Bellator dziobem, Iron Skull burtą �
   assert.equal(burtyModelu(await daneModelu('bellator')), bel, 'pamięć na modelu');
 });
 
-test('zasięg broni AI z jednego miejsca rdzenia (`B.zasieg` broni wieży): grupy, spust i dystans bojowy idą za zmianą', BEZ, async () => {
+test('zasięg broni AI z jednego miejsca rdzenia (`walka.lot(B)` po nastawach): grupy, spust i dystans bojowy idą za mnożnikiem', BEZ, async () => {
   const { decyzja, zasiegBroni } = await import('../src/okrety-szkielet/ai/mozg.js');
   const sc = await scenaAi('atlas', []);
   const b = wrog(sc, 3000), A = b.ai, W = sc.walka.wiezeOkretu(b);
   decyzja(sc, b, A, 0.1, sc.ai.ust, sc.ai.K);
-  let mx = 0; for (let i = 0; i < W.n; i++) if (W.zyje[i] && W.def[i].grupa === 1) mx = Math.max(mx, zasiegBroni(W.bron[i]));
-  assert.equal(A.m.zasieg[1], mx, 'zasięg grupy = największy B.zasieg żywej wieży');
+  const mxDzial = () => { let mx = 0; for (let i = 0; i < W.n; i++) if (W.zyje[i] && W.def[i].grupa === 1) mx = Math.max(mx, zasiegBroni(sc.walka, W.bron[i])); return mx; };
+  const mx = mxDzial();
+  assert.equal(mx, 2250, 'rdzeń bez rozkazu: zasięg z karty (Tempest Mk II, ×1)');
+  assert.equal(A.m.zasieg[1], mx, 'zasięg grupy = największy zasięg lotu żywej wieży');
   const ideal0 = A.m.idealny;
-  // „mnożnik zasięgu” w rdzeniu: broń wież × 2 — AI widzi to bez innych zmian
-  for (let i = 0; i < W.n; i++) W.bron[i] = Object.freeze({ ...W.bron[i], zasieg: W.bron[i].zasieg * 2 });
+  // mnożnik zasięgu dział × 2 (rozkaz `nastawyWalki` — jak przełącznik „Zasięg dział” w grze): AI bez innych zmian
+  sc.walka.ustawNastawy({ zasiegDzial: 2 });
   decyzja(sc, b, A, 0.1, sc.ai.ust, sc.ai.K);
   assert.equal(A.m.zasieg[1], 2 * mx);
+  assert.equal(mxDzial(), 2 * mx);
   assert.ok(A.m.idealny > ideal0 * 1.3, `dystans bojowy rośnie z zasięgiem (${ideal0.toFixed(0)} → ${A.m.idealny.toFixed(0)})`);
-  // spust: wróg poza starym zasięgiem działa (dystans 4000 > 2250 + promień celu) strzela po zmianie zasięgu × 2
+  // spust: wróg 4000 j. od gracza — poza zasięgiem dział ×1 (2250 + promień celu), w zasięgu ×2
   b.ustawPoze(sc.gracz.model.ramaM.o[0] + 4000, sc.gracz.model.ramaM.o[1], sc.gracz.model.ramaM.o[2], Math.PI);
-  for (let i = 0; i < W.n; i++) W.bron[i] = Object.freeze({ ...W.bron[i], zasieg: W.bron[i].zasieg / 2 });
+  sc.walka.ustawNastawy({ zasiegDzial: 1 });
   A.m.seria = false; A.m.seriaT = 0;                             // następna decyzja otwiera serię
   decyzja(sc, b, A, 0.1, sc.ai.ust, sc.ai.K);
-  assert.equal(W.ogien[1], 0, 'działa milczą poza zasięgiem');
-  for (let i = 0; i < W.n; i++) W.bron[i] = Object.freeze({ ...W.bron[i], zasieg: W.bron[i].zasieg * 2 });
+  assert.equal(W.ogien[1], 0, 'działa milczą poza zasięgiem ×1');
+  sc.walka.ustawNastawy({ zasiegDzial: 2 });
   A.m.seria = true; A.m.seriaT = 5;
   decyzja(sc, b, A, 0.1, sc.ai.ust, sc.ai.K);
-  assert.equal(W.ogien[1], 1, 'po zmianie B.zasieg — spust działa');
+  assert.equal(W.ogien[1], 1, 'przy ×2 — spust działa');
   // martwe wieże nie liczą się do zasięgu
   for (let i = 0; i < W.n; i++) W.zyje[i] = 0;
   decyzja(sc, b, A, 0.1, sc.ai.ust, sc.ai.K);
   assert.equal(A.m.maksZasieg, 0);
   assert.equal(W.ogien.reduce((s, v) => s + v, 0), 0, 'bez żywych wież — bez spustu');
+});
+
+test('walka przy nastawach gry (działa ×2, rakiety ×1,5): wróg trzyma dalszy dystans, trafia gracza, wieża nie strzela spoza zasięgu po mnożniku', BEZ, async () => {
+  const { NASTAWY_GRY, bronOkretu } = await import('../src/okrety-szkielet/walka/bronie.js');
+  const { ZD_STRZAL } = await import('../src/okrety-szkielet/walka/walka.js');
+  const sc = await scenaAi('atlas', []);
+  sc.walka.ustawNastawy(NASTAWY_GRY);
+  const L = await licznikOgnia();
+  const b = wrog(sc, 9000), g = sc.gracz;
+  kroki(sc, 30, L.zbierz);
+  const o = odleglosc(b, g), M = b.ai.m;
+  assert.ok(M.idealny > 2800, `dystans bojowy przy ×2: ${M.idealny.toFixed(0)}`);
+  assert.ok(o.d > 0.8 * M.idealny && o.d < 1.3 * M.idealny, `trzyma dystans ${o.d.toFixed(0)} ≈ ${M.idealny.toFixed(0)}`);
+  assert.ok((L.traf.get(`${b.id}>${g.id}`) || 0) > 5, `trafia gracza z dystansu ×2: ${L.traf.get(`${b.id}>${g.id}`)}`);
+  // wieża z AI nie strzela, gdy cel dalej niż jej zasięg po mnożniku: wróg 12 tys. j. od gracza, rakiety wył. (agresja niska)
+  sc.ai.rozkaz('ustawienia', { agresja: 'niska' });
+  const p = g.model.ramaM.o;
+  b.ustawPoze(p[0] + 12000, p[1], p[2], Math.PI);
+  const W = sc.walka;
+  // spust i cel jak z mózgu, ale bez decyzji (mózg i tak by zwolnił spust) — bramka `W.tylkoWZasiegu` w walce
+  sc.ai.rozkaz('wlacz', b.id, false);
+  const T = W.wiezeOkretu(b); T.tylkoWZasiegu = true; T.ogien.fill(1); T.cel.tryb = 2; T.cel.celId = g.id; T.cel.x = 0; T.cel.y = 0; T.cel.z = 0;
+  let strzaly = 0;
+  for (let k = 0; k < 240; k++) { sc.krok(); for (let i = 0; i < W.nStrzalow; i++) if (W.strzaly[i * ZD_STRZAL + 10] === b.id && W.strzaly[i * ZD_STRZAL + 9] !== -1) strzaly++; }
+  const zasDzial = W.lot(bronOkretu('railgun_mk2')).zasieg;
+  assert.equal(zasDzial, 4500);
+  // rakiety (6000 × 1,5 = 9000) i działa (4500) — cel 12 tys. j.: żaden strzał
+  assert.equal(strzaly, 0, 'bez strzałów spoza zasięgu po mnożniku');
 });
 
 test('NPC dolatuje i trzyma dystans bojowy, wisi nad celem, trafia biernego gracza (płyty i belki gracza odpadają)', BEZ, async () => {
@@ -333,8 +364,9 @@ test('wzrok dalej niż broń: wykrycie = większe z (12 tys. j., 1,3 × najwięk
   decyzja(sc, b, A, 0.1, sc.ai.ust, sc.ai.K);
   assert.equal(A.m.wzrok, AI_OKRETOW.wykrycie);
   assert.equal(A.m.celId, -1, '14 km — poza wzrokiem 12 km');
-  // zasięg broni × 2 (rakiety 6 tys. → 12 tys.; wzrok 15,6 tys.)
-  for (let i = 0; i < W.n; i++) W.bron[i] = Object.freeze({ ...W.bron[i], zasieg: W.bron[i].zasieg * 2 });
+  // nastawy: rakiety × 2 (6 tys. → 12 tys.; wzrok 15,6 tys.)
+  sc.walka.ustawNastawy({ zasiegRakiet: 2 });
+  void W;
   A.m.zmiana = 0;
   decyzja(sc, b, A, 0.1, sc.ai.ust, sc.ai.K);
   assert.ok(Math.abs(A.m.wzrok - 1.3 * A.m.maksZasieg) < 1e-6 && A.m.wzrok > 14000);

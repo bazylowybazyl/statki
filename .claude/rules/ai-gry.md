@@ -62,11 +62,14 @@ paths:
     przy ≥ 75% najlepszego (`FACING_BOW_PREFERENCE` capitalAI), układ symetryczny — burta bliższa obecnemu kursowi.
     Dziś: Bellator dziobem (9 z 10 dział), Iron Skull burtą 120° (7 dział), frachtowiec bez dział głównych.
   - WYBÓR CELU (dawne `aiPickTarget` z `index.html`): najbliższy działający okręt wrogiej strony w wykryciu, co 1,5–2 s.
-  - ZASIĘG BRONI — JEDNO MIEJSCE (`zasiegBroni` w `mozg.js`): `B.zasieg` broni ŻYWYCH wież okrętu (`W.bron[i]` — te same
-    obiekty, z których `walka.js` liczy życie pocisku i bramkę `W.tylkoWZasiegu`), liczony w KAŻDEJ decyzji
-    (`zasiegiWiez`: największy w grupie → spust grupy, mediana skutecznych zasięgów dział i baterii × osobowość →
-    `npc.engageRange` → `resolveCapitalIdealRange`). Karty broni (`MASTER_WEAPONS`) mózg nie czyta. Mnożnik zasięgu broni
-    w rdzeniu ma wejść tam, gdzie powstaje `B.zasieg` broni wieży — AI i bramka wieży wezmą go bez zmian.
+  - ZASIĘG BRONI — JEDNO MIEJSCE (`zasiegBroni` / `zasiegSkuteczny` w `mozg.js`): LOT broni ŻYWYCH wież okrętu po
+    nastawach walki — `sc.walka.lot(W.bron[i])` (mnożnik zasięgu pod 3D: reguła `walka-3d`, § „Zasięgi pod 3D”; pola `zasieg`,
+    `predkosc`, pamięć po id broni) — ta sama droga, z której `walka.js` liczy życie pocisku, wyprzedzenie i bramkę
+    `W.tylkoWZasiegu`; liczony w KAŻDEJ decyzji (`zasiegiWiez`: największy w grupie → spust grupy i wzrok, mediana
+    skutecznych zasięgów dział i baterii × osobowość → `npc.engageRange` → `resolveCapitalIdealRange`). Ani `B.zasieg`
+    (karta, ×1 — mnożnik zmienia lot, nie rekord broni), ani karta gry (`MASTER_WEAPONS`). Rdzeń bez rozkazu `nastawyWalki`
+    strzela ×1; gra wysyła nastawy gry (działa ×2, rakiety ×1,5) przy starcie i po resecie — dystans bojowy Bellatora
+    rośnie wtedy z ~1,9 do ~3,2 tys. j.
   - OGIEŃ: cel wież = punkt na kadłubie celu w JEGO ramie M (środkowa część kadłuba) + błąd celności × odległość (nowy co
     serię — cała seria z tą samą poprawką); wyprzedzenie liczy wieża (`walka.js`). Spust grupy, gdy cel w zasięgu grupy;
     seria / przerwa z agresji; rakiety od `rakietyOd` (1,2 km) i nie przy ostrożnym. Wieża NPC strzela tylko na cel w swoim

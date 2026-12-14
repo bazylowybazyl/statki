@@ -66,20 +66,20 @@ export function burtyModelu(d) {
 }
 
 /**
- * ZASIĘG BRONI DLA AI — JEDNO MIEJSCE: broń rdzenia wieży (`W.bron[i]`, `bronOkretu`) i jej `zasieg` — ta sama liczba,
- * z której `walka.js` liczy życie pocisku (`zasieg / predkosc`) i bramkę `W.tylkoWZasiegu`. Mózg nie czyta zasięgu z karty
- * gry (`MASTER_WEAPONS`) ani ze stałych. AGENT: mnożnik zasięgu broni w rdzeniu (zasięgi pod 3D) wchodzi tam, gdzie
- * powstaje `B.zasieg` broni wieży — AI dostaje go stąd bez zmian.
+ * ZASIĘG BRONI DLA AI — JEDNO MIEJSCE: LOT broni wieży po nastawach walki (`walka.lot(B)` — mnożnik zasięgu pod 3D,
+ * `walka/bronie.js` `lotBroni`: pola `zasieg`, `predkosc`; pamięć po id broni, bez alokacji) — ta sama droga, z której
+ * `walka.js` liczy życie pocisku, wyprzedzenie i bramkę `W.tylkoWZasiegu`. NIE `B.zasieg` (zasięg z karty, ×1) i nie karta
+ * gry (`MASTER_WEAPONS`) — mnożnik zmienia lot, nie rekord broni.
  */
-export const zasiegBroni = (B) => B.zasieg;
-/** Skuteczny zasięg (capitalAI `effectiveWeaponRange`): nie dalej, niż pocisk doleci w `AI_EFFECTIVE_TIME_OF_FLIGHT`. */
-export const zasiegSkuteczny = (B) => (B.predkosc > 0 ? Math.min(zasiegBroni(B), B.predkosc * AI_EFFECTIVE_TIME_OF_FLIGHT) : zasiegBroni(B));
+export const zasiegBroni = (walka, B) => walka.lot(B).zasieg;
+/** Skuteczny zasięg (capitalAI `effectiveWeaponRange`): nie dalej, niż pocisk doleci w `AI_EFFECTIVE_TIME_OF_FLIGHT`; wiązka (prędkość 0) — zasięg. */
+export const zasiegSkuteczny = (walka, B) => { const L = walka.lot(B); return L.predkosc > 0 ? Math.min(L.zasieg, L.predkosc * AI_EFFECTIVE_TIME_OF_FLIGHT) : L.zasieg; };
 
 /**
  * Zasięgi żywych wież okrętu (W — `WiezeOkretu`) → M.zasieg[grupa] (największy w grupie), M.maksZasieg i M.zasiegBaterii
  * (mediana skutecznych zasięgów dział i baterii — wzór `resolveMainBatteryRange`). Bez alokacji (tablice mózgu).
  */
-function zasiegiWiez(W, M) {
+function zasiegiWiez(walka, W, M) {
   const Z = M.zasieg, T = M._zas;
   Z.fill(0);
   let n = 0;
@@ -87,12 +87,12 @@ function zasiegiWiez(W, M) {
     if (!W.zyje[i]) continue;
     const B = W.bron[i], g = W.def[i].grupa;
     if (!B) continue;
-    // = zasiegBroni(B) / zasiegSkuteczny(B), rozpisane w pętli (liczby bez pudełek z wywołań)
-    const r = B.zasieg;
+    // = zasiegBroni / zasiegSkuteczny, rozpisane w pętli (liczby bez pudełek z wywołań)
+    const L = walka.lot(B), r = L.zasieg;
     if (r > Z[g]) Z[g] = r;
     if ((g === GRUPY.DZIALA || g === GRUPY.BATERIA) && n < T.length) {
       // wstawianie posortowane (≤ kilkadziesiąt wież)
-      const lot = B.predkosc * AI_EFFECTIVE_TIME_OF_FLIGHT, v = B.predkosc > 0 && lot < r ? lot : r;
+      const lot = L.predkosc * AI_EFFECTIVE_TIME_OF_FLIGHT, v = L.predkosc > 0 && lot < r ? lot : r;
       let j = n++;
       while (j > 0 && T[j - 1] > v) { T[j] = T[j - 1]; j--; }
       T[j] = v;
@@ -173,7 +173,7 @@ export function decyzja(sc, ok, A, dt, U, K) {
   const AO = AI_OKRETOW, duch = duchSceny(sc);
   // zasięgi żywych wież (jedno miejsce — `zasiegiWiez`) i wzrok: WZROK DALEJ NIŻ BROŃ — większe z (wykrycie, 1,3 × największy
   // zasięg własnej broni) — przy mnożnikach zasięgu broń nie sięga dalej, niż okręt widzi
-  zasiegiWiez(W, M);
+  zasiegiWiez(sc.walka, W, M);
   M.wzrok = Math.max(AO.wykrycie, AO.wzrokNadBronia * M.maksZasieg);
   // — wybór celu (najbliższy wykryty wróg; ponownie co `zmianaCelu`)
   let cel = M.celId >= 0 ? okretId(sc, M.celId) : null;
