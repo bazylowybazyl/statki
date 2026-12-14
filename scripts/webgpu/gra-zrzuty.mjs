@@ -964,6 +964,84 @@ try {
           if (wyn.zablokowana.podroz !== naGrocie.id) zle.push('PPM na grocie nie ruszył podróży');
           await json(`${HAK}.naped.przerwij()`); await czekaj(300);
         } else zle.push('kamera zablokowana: brak grota ciała przy krawędzi');
+        // 8. PANEL PRZEŁĄCZNIKÓW (F2, lewy dolny róg): kursor nad przyciskiem i otwartym panelem niczego nie ładuje, PPM nad
+        // panelem nie wysyła lotu, panel jest w strefach przycięcia (groty i etykiety go nie zasłaniają), klik opcji
+        // „Namierzanie planet: czas ładowania” zmienia nastawę od razu (prawdziwa mysz CDP — zdarzenia idą do DOM panelu)
+        {
+          const mL = (type, x, y, extra = {}) => cdp.send('Input.dispatchMouseEvent', { type, x: Math.round(x), y: Math.round(y), button: 'left', ...extra });
+          const mP = (type, x, y, extra = {}) => cdp.send('Input.dispatchMouseEvent', { type, x: Math.round(x), y: Math.round(y), button: 'right', ...extra });
+          const prost = (sel) => json(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e || e.hidden) return null; const r = e.getBoundingClientRect(); return { x0: r.left, y0: r.top, x1: r.right, y1: r.bottom }; })()`);
+          await json(`${HAK}.kamera({ tryb: 'zablokowana', zoom: ${zoom0} })`); await czekaj(400);
+          const wybP = await json(`${HAK}.naped.wybrany()`);
+          const przyc = await prost('#przelaczniki-przycisk');
+          if (!przyc) zle.push('brak przycisku przełączników');
+          else {
+            // kursor nad przyciskiem (zamknięty panel) — 1,2 s
+            await mL('mouseMoved', (przyc.x0 + przyc.x1) / 2, (przyc.y0 + przyc.y1) / 2, { button: 'none' });
+            await czekaj(1200);
+            const stB = await json(`${IF}.stan()`);
+            wyn.nadPrzyciskiem = { kandydat: stB.ciala.kandydat, nadKanwa: stB.ciala.nadKanwa };
+            if (stB.ciala.kandydat) zle.push(`kursor nad przyciskiem przełączników ładuje ${stB.ciala.kandydat}`);
+            await cdp.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'F2', code: 'F2', windowsVirtualKeyCode: 113 });
+            await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'F2', code: 'F2', windowsVirtualKeyCode: 113 });
+            await czekaj(400);
+            const pan = await prost('#przelaczniki-panel');
+            if (!pan) zle.push('F2 nie otworzył panelu przełączników');
+            else {
+              const px = (pan.x0 + pan.x1) / 2, py = (pan.y0 + pan.y1) / 2;
+              await mL('mouseMoved', px, py, { button: 'none' }); await czekaj(1200);
+              const stO = await json(`${IF}.stan()`);
+              const s5 = stO.ciala.strefy[5];
+              wyn.nadPanelem = { kandydat: stO.ciala.kandydat, nadKanwa: stO.ciala.nadKanwa, strefa: s5, panel: pan };
+              if (stO.ciala.kandydat) zle.push(`kursor nad panelem przełączników ładuje ${stO.ciala.kandydat}`);
+              if (!(Math.abs(s5.x0 - pan.x0) < 2 && Math.abs(s5.y0 - pan.y0) < 2 && Math.abs(s5.x1 - pan.x1) < 2 && Math.abs(s5.y1 - pan.y1) < 2)) zle.push(`otwarty panel nie jest strefą przycięcia: ${JSON.stringify(s5)} ≠ ${JSON.stringify(pan)}`);
+              // PPM klik nad panelem — bez lotu
+              const lec0 = stO.ciala.ppmLec;
+              await mP('mousePressed', px, py, { buttons: 2, clickCount: 1 }); await klatki(2);
+              await mP('mouseReleased', px, py, { buttons: 0, clickCount: 1 }); await czekaj(400);
+              wyn.ppmNadPanelem = { ppmLec: (await json(`${IF}.stan()`)).ciala.ppmLec - lec0, podroz: !!(await json(`${HAK}.naped.stan()`))?.podroz, wybrany: await json(`${HAK}.naped.wybrany()`) };
+              if (wyn.ppmNadPanelem.ppmLec || wyn.ppmNadPanelem.podroz) zle.push('PPM nad panelem przełączników ruszył lot');
+              if (wyn.ppmNadPanelem.wybrany !== wybP) zle.push('kursor nad panelem przestawił cel podróży');
+              await zrzut(`${pref}g-panel-przelacznikow-otwarty`);
+              // groty ciał, które wypadłyby pod panelem — przycięte (liczba do raportu)
+              const rzP = (await json(`${IF}.stan()`)).ciala.rzuty;
+              wyn.grotyPodPanelem = rzP.filter((r) => r.kraw && r.kraw.x >= pan.x0 && r.kraw.x <= pan.x1 && r.kraw.y >= pan.y0 && r.kraw.y <= pan.y1).map((r) => r.id);
+              // klik opcji „długi 1,2 s” — nastawa od razu; powrót do zwykłego
+              const op = (v) => `#przelaczniki-panel button[data-akcja="opcja"][data-id="namiarCzas"][data-wartosc="${v}"]`;
+              const sr = await json(`(() => { const e = document.querySelector(${JSON.stringify(op('1.2'))}); if (!e) return null; e.scrollIntoView({ block: 'nearest' }); const r = e.getBoundingClientRect(); return { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 }; })()`);
+              if (!sr) zle.push('panel bez przełącznika namiarCzas');
+              else {
+                await mL('mouseMoved', sr.x, sr.y, { button: 'none' });
+                await mL('mousePressed', sr.x, sr.y, { buttons: 1, clickCount: 1 });
+                await mL('mouseReleased', sr.x, sr.y, { buttons: 0, clickCount: 1 });
+                await klatki(4);
+                wyn.przelacznikCzas = (await json(`${IF}.nastawy()`)).czasLadowania;
+                if (wyn.przelacznikCzas !== 1.2) zle.push(`klik „długi 1,2 s” nie zmienił czasu ładowania: ${wyn.przelacznikCzas}`);
+                await json(`${HAK}.przelaczniki.ustaw('namiarCzas', 0.7)`);
+              }
+              wyn.przelaczniki = (await json(`${HAK}.przelaczniki.lista()`)).filter((p) => p.id.startsWith('namiar')).map((p) => `${p.id}=${p.wartosc}`);
+              await cdp.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'F2', code: 'F2', windowsVirtualKeyCode: 113 });
+              await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'F2', code: 'F2', windowsVirtualKeyCode: 113 });
+              await czekaj(300);
+            }
+          }
+          // 9. LPM (ogień) trzymany na ciele — ładowanie nie rusza; po puszczeniu i zejściu kursora cel bez zmian
+          if (tarcza) {
+            await json(`${HAK}.kamera(${JSON.stringify(pozaT)})`); await czekaj(400);
+            await json(`${HAK}.naped.wybierz('${tarcza === 'mars' ? 'venus' : 'mars'}')`);
+            const w0 = await json(`${HAK}.naped.wybrany()`);
+            const rt = await json(`${IF}.rzutCiala('${tarcza}')`);
+            await mL('mouseMoved', rt.x, rt.y, { button: 'none' });
+            await mL('mousePressed', rt.x, rt.y, { buttons: 1, clickCount: 1 });
+            await czekaj(1200);
+            const stL = await json(`${IF}.stan()`);
+            await mL('mouseReleased', rt.x, rt.y, { buttons: 0, clickCount: 1 });
+            await mL('mouseMoved', Math.round(W * 0.05), Math.round(H * 0.5), { button: 'none' }); await czekaj(200);
+            wyn.lpm = { kandydat: stL.ciala.kandydat, ladunek: stL.ciala.ladunek, wybrany: await json(`${HAK}.naped.wybrany()`), przed: w0 };
+            if (stL.ciala.kandydat || stL.ciala.ladunek > 0.05) zle.push(`LPM na ciele ładuje: ${JSON.stringify(wyn.lpm)}`);
+            if (wyn.lpm.wybrany !== w0) zle.push('ogień LPM obok planety zmienił cel podróży');
+          }
+        }
         raport.sceny.cialaNamiar = wyn;
         console.log(`ciała: ${JSON.stringify(wyn)}`);
         if (zle.length) { console.log(`NAMIERZANIE CIAŁ: ${zle.join('; ')}`); kod = 1; }
@@ -1097,7 +1175,8 @@ try {
           await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', buttons: 0, clickCount: 1 });
         };
         /** Środek przycisku panelu (selektor CSS) w px CSS. */
-        const srodek = (sel) => json(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; const r = e.getBoundingClientRect(); return { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 }; })()`);
+        // przewinięcie listy panelu do przycisku (panel ma przewijaną listę — przełączników jest więcej niż wejdzie)
+        const srodek = (sel) => json(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; e.scrollIntoView({ block: 'nearest' }); const r = e.getBoundingClientRect(); return { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 }; })()`);
         const klik = async (sel) => { const p = await srodek(sel); if (!p) throw new Error(`przełączniki: brak ${sel}`); await mysz(p.x, p.y); return p; };
         const odlMarsa = async () => (await json(`${HAK}.naped.cele()`)).find((c) => c.id === 'mars')?.odleglosc ?? null;
         const etap = async (nazwa) => {

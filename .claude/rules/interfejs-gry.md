@@ -57,7 +57,10 @@ paths:
     poleci TRAVEL TO). Trafienie: promień kamery (`promienEkranu`) w kulę ciała ALBO kursor w promieniu ekranowym wokół rzutu
     środka (min. 28 px CSS — kropki); kilka — najbliższy kursorowi; OKRĘT POD KURSOREM MA PIERWSZEŃSTWO (namiar T bez zmian);
     kursor poza kanwą (nad kokpitem / kartą celu — DOM nad kanwą), w strefie kopuły i w prostokątach paneli (napęd, karta
-    celu, wyniki skanu — `ResizeObserver`, nie co klatkę) niczego nie ładuje.
+    celu, wyniki skanu, przycisk i otwarty panel przełączników F2 — `ResizeObserver`, nie co klatkę; panel przełączników
+    startuje po interfejsie, więc jego elementy moduł znajduje w klatce ~10 Hz) niczego nie ładuje. ŁADOWANIE STOI przy
+    wciśniętym LPM (ogień), ŚPM i PPM z przeciągnięciem > 6 px (obrót / przesuw kamery) — `ladowanieWstrzymane`:
+    strzelanie obok planety nie zmienia celu podróży (prośba prowadzącego 2026-12-14).
   - ŁADOWANIE: kursor trzymany ~0,7 s (`NAMIAR_CIAL.czasLadowania`) — pierścień wokół ciała się wypełnia; zejście — ładunek
     gaśnie w 0,3 s (powrót przed zgaśnięciem wznawia od tego miejsca), ciało trzymane ma szerszy chwyt (× 1,25 + 10 px —
     drganie ręki). Naładowane → WYBRANY CEL PODRÓŻY kroku 2 (`naped.wybierz` — ten sam wybór co N / B: panel podświetla
@@ -73,9 +76,12 @@ paths:
   - LOT: PPM KLIK (wciśnięcie i puszczenie bez ruchu > 6 px, < 300 ms) na OZNACZONYM ciele (albo jego grocie) = TRAVEL TO
     (`naped.lecDoWybranego` — jak Enter, ale trwającej podróży nie przerywa; przerwanie zostaje pod Enter / CapsLock).
     PPM z przeciągnięciem w stanie wolnym — obrót kamery (zdarzeń moduł nie zużywa). PPM na ciele nieoznaczonym — nic.
-  - WARIANTY DO OCENY (przełącznik w grze, nie parametr adresu — panel przełączników przyjdzie z `src/gra/przelaczniki.js`):
-    `NAMIAR_CIAL` w `namiarCial.js` — `etykiety` ('stale' | 'przyKursorze'), `czasLadowania` (s), `krawedz` (groty ciał poza
-    kadrem wł. / wył.).
+  - PRZEŁĄCZNIKI W GRZE (panel F2, tryb `naZywo`; definicje `PRZELACZNIKI_NAMIARU` w `namiarCial.js`, rejestracja
+    w `start` modułu, wartość → `NAMIAR_CIAL` przez `ustawNastaweNamiaru`): „Namierzanie planet: czas ładowania”
+    (`namiarCzas`: krótki 0,4 s / zwykły 0,7 s / długi 1,2 s — dłuższy, gdy kursor zostawiony na tarczy Ziemi sam
+    przestawia cel), „Etykiety planet” (`namiarEtykiety`: stałe / przy kursorze), „Groty planet przy krawędzi”
+    (`namiarGroty`: włączone / wyłączone). Hak `nastawy(o)` zostaje dla narzędzi (bez zapisu — np. 3 s w scenie „w połowie”).
+    Groty i etykiety ciał są przycięte strefami paneli (także duży grot celu podróży poza kadrem — przycięcie bez kopuły).
 - Klawisze: X skan, T namiar, Tab następny cel. Układ deweloperski (decyzja prowadzącego 2026-12-14): F4 taran pokazowy,
   F6 dodaj kukłę (krok 3), F7 broń testowa ↔ wieże (krok 3), F8 kukły działające ↔ wraki, F9 okręty od nowa, F10 usuń
   ostatnio dodany (krok 3); przeglądarka nie dostaje F4 / F6–F10 (`KODY_BEZ_DOMYSLNEJ`); F5 zostaje PRZEŁADOWANIEM STRONY
@@ -213,5 +219,7 @@ paths:
   prawdziwego F6, F10 na namierzonym (namiar spada) i na innym (zostaje), F9 (`namiarSalwa`), czas klatki z kokpitem
   i bez (`kokpitPomiar`), namierzanie ciał (`cialaNamiar`, też `--query orbity=10`: ładowanie w połowie, tarcza i kropka
   oznaczone jako cel podróży, kursor nad kopułą nic nie ładuje, grot celu podróży poza kadrem, PPM z przeciągnięciem bez lotu,
-  PPM klik — podróż rusza, drugi PPM jej nie przerywa, kamera zablokowana — grot planety przy krawędzi oznaczony i PPM — lot);
+  PPM klik — podróż rusza, drugi PPM jej nie przerywa, kamera zablokowana — grot planety przy krawędzi oznaczony i PPM — lot,
+  kursor nad przyciskiem i otwartym panelem przełączników nic nie ładuje, PPM nad panelem bez lotu, panel = strefa
+  przycięcia, klik opcji czasu ładowania działa od razu, LPM trzymany na ciele nie ładuje);
   kod 1 przy rozjeździe, błędach, pipeline'ach.

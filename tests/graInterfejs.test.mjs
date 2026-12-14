@@ -499,3 +499,59 @@ test('namierzanie ciał: PPM klik kontra przeciągnięcie (obrót wolnej kamery)
   assert.equal(N.ppmPuszczony(st, 500, 400, 3000 + N.NAMIAR_CIAL.klikMs + 50), false, 'przytrzymanie — nie klik');
   assert.equal(N.ppmPuszczony(st, 500, 400, 4000), false, 'puszczenie bez wciśnięcia');
 });
+
+test('namierzanie ciał: ładowanie stoi przy LPM, ŚPM i PPM z przeciągnięciem; PPM bez ruchu — nie', async () => {
+  const N = await import('../src/gra/interfejs/namiarCial.js');
+  const st = N.utworzNamiarCial();
+  const mysz = { lewy: false, prawy: false, srodek: false };
+  assert.equal(N.ladowanieWstrzymane(mysz, st), false, 'nic wciśnięte');
+  mysz.lewy = true;
+  assert.equal(N.ladowanieWstrzymane(mysz, st), true, 'LPM — ogień');
+  mysz.lewy = false; mysz.srodek = true;
+  assert.equal(N.ladowanieWstrzymane(mysz, st), true, 'ŚPM — przesuw kamery');
+  mysz.srodek = false; mysz.prawy = true;
+  N.ppmWcisniety(st, 500, 400, 1000);
+  assert.equal(N.ladowanieWstrzymane(mysz, st), false, 'PPM wciśnięty bez ruchu (początek kliku) — ładowanie idzie');
+  N.ppmRuch(st, 500 + N.NAMIAR_CIAL.klikPx + 4, 400);
+  assert.equal(N.ladowanieWstrzymane(mysz, st), true, 'PPM przeciągnięty — obrót kamery');
+  // w klatce: kandydat null przy wstrzymaniu → ładunek nie rośnie (a ten sprzed — gaśnie)
+  const nc = N.utworzNamiarCial();
+  N.krokNamiaruCial(nc, 'mars', null, 0.2);
+  const przed = nc.ladunek;
+  N.krokNamiaruCial(nc, null, null, 0.2);
+  assert.equal(nc.ladunek, 0, 'bez kandydata nic się nie ładuje');
+  N.krokNamiaruCial(nc, null, null, 0.05);
+  assert.ok(nc.zanik === 'mars' && nc.zanikLadunek < przed, 'ładunek sprzed wstrzymania gaśnie');
+});
+
+test('namierzanie ciał: przełączniki w grze — rejestr, domyślne jak NAMIAR_CIAL, zmiana na żywo pisze nastawy', async () => {
+  const N = await import('../src/gra/interfejs/namiarCial.js');
+  const { utworzRejestr } = await import('../src/gra/przelaczniki.js');
+  const zapis = new Map();
+  const R = utworzRejestr({ magazyn: { getItem: (k) => zapis.get(k) ?? null, setItem: (k, v) => zapis.set(k, v) } });
+  const kopia = { ...N.NAMIAR_CIAL };
+  try {
+    const ids = N.PRZELACZNIKI_NAMIARU.map((p) => p.id);
+    assert.deepEqual(ids, ['namiarCzas', 'namiarEtykiety', 'namiarGroty']);
+    for (const p of N.PRZELACZNIKI_NAMIARU) {
+      assert.equal(p.tryb, 'naZywo');
+      const zastosuj = (v) => N.ustawNastaweNamiaru(p, v);
+      zastosuj(R.dodaj({ ...p, przyZmianie: zastosuj }));
+    }
+    assert.equal(N.NAMIAR_CIAL.czasLadowania, 0.7, 'domyślny czas jak dziś');
+    assert.equal(N.NAMIAR_CIAL.etykiety, 'stale');
+    assert.equal(N.NAMIAR_CIAL.krawedz, true);
+    assert.deepEqual(N.PRZELACZNIKI_NAMIARU[0].opcje.map((o) => o.wartosc), [0.4, 0.7, 1.2]);
+    R.ustaw('namiarCzas', 1.2); R.ustaw('namiarEtykiety', 'przyKursorze'); R.ustaw('namiarGroty', 'wylaczone');
+    assert.equal(N.NAMIAR_CIAL.czasLadowania, 1.2);
+    assert.equal(N.NAMIAR_CIAL.etykiety, 'przyKursorze');
+    assert.equal(N.NAMIAR_CIAL.krawedz, false);
+    // ładowanie po zmianie: 0,7 s już nie wystarcza
+    const nc = N.utworzNamiarCial();
+    assert.equal(N.krokNamiaruCial(nc, 'mars', null, 0.7), null);
+    assert.equal(N.krokNamiaruCial(nc, 'mars', null, 0.55), 'mars');
+    // drugi rejestr z tego samego magazynu — wybory użytkownika przeżywają przeładowanie
+    const R2 = utworzRejestr({ magazyn: { getItem: (k) => zapis.get(k) ?? null, setItem: (k, v) => zapis.set(k, v) } });
+    assert.equal(R2.dodaj({ ...N.PRZELACZNIKI_NAMIARU[0] }), 1.2);
+  } finally { Object.assign(N.NAMIAR_CIAL, kopia); }
+});
