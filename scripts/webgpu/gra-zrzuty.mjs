@@ -54,7 +54,8 @@
 // (`*-obok.png`, ⅓ rozmiaru), czas GPU i CPU klatki na tryb (mediana 8 próbek), przelot z dopalaczem w każdym trybie
 // pola, liczby skał pasa (`getAsteroidBelt().stats`), POMIAR A/B przeplatany (`wynik.ab`: tryby na zmianę na tej samej
 // stronie — mediana i kwartyle GPU klatki i CPU kroku pasa). pasOlbrzym — Labirynt (pierwszy olbrzym) z boku i 40°
-// w każdym trybie (wyłączenie wokół olbrzyma: bryła w 3D, bez komina).
+// w każdym trybie (wyłączenie wokół olbrzyma: bryła w 3D, bez komina). pasSlonce — pas pod nowym Słońcem: kolor HDR
+// sceny ponad próg bloomu przy Słońcu za kamerą, widoczność z sondy blasku przy kamerze w Słońce przez pole.
 // Domyślny zestaw scen bez scen kroku 4 (dodaj: --sceny kokpit,radar,skan,namiar,krawedz,czujka,kokpitNaped,namiarSalwa,kokpitPomiar).
 // Wynik: <out>/*.png, <out>/raport.json (katalog czyszczony z *.png i raportu na starcie; `scenyPrzebiegu`, ścieżki z --out). Kod wyjścia 1: błąd strony / konsoli, pipeline skompilowany w klatce po starcie.
 import { mkdirSync, writeFileSync, readdirSync, rmSync } from 'node:fs';
@@ -1922,6 +1923,91 @@ try {
         raport.sceny.pyl = wyn;
         await json(`(() => { document.getElementById('pyl-bez-dom')?.remove(); return true; })()`);
         await zablokowana();
+      } else if (sc === 'pasSlonce') {
+        // PAS 3D POD NOWYM SŁOŃCEM (reguła `pas-asteroid`, „Nowa gra: pole 3D”): okręt przy szczycie pola, pauza, w każdym
+        // trybie (`--tryby`, domyślnie dywan,cienki): (1) Słońce ZA kamerą — skały w pełnym świetle z wzmocnieniem opozycyjnym:
+        // kolor HDR sceny (cel Core3D przed postem) — piksele ponad próg bloomu poza prostokątem okrętu (dysze, światła);
+        // (2) kamera W SŁOŃCE przez pole — seria małych obrotów: widoczność z sondy blasku (duża skała na tarczy ma ją obniżyć).
+        const P = '22-pasSlonce';
+        const tryby = String(args.tryby || 'dywan,cienki').split(',');
+        const trybPoczatkowy = await json(`(await import('/src/game/beltVolume.js')).stanPasa.tryb`);
+        await json(`${HAK}.naped.przerwij()`);
+        const szczyt = await json(`(() => { const f = __gra.wnetrze.sw?.beltWorld?.field, u = __gra.wnetrze.u; if (!f) return null;
+          const q = (f.familyPeaks() || []).find((q) => f.densityAt(q.x, q.y) > 0); return q ? [q.x - u.X, -q.y - u.Y] : null; })()`);
+        await json(`${HAK}.ustawGracza('-', ${szczyt[0]}, ${szczyt[1]}, 0, ${Math.PI / 2})`);
+        await czekaj(2500);
+        const pasAktywny = await czekajNaPasAktywny();
+        const kule = await json(`${HAK}.kule()`), S = kule.find((k) => k.id === 'sun');
+        const st0 = await json(`({ x: window.ship.x, y: window.ship.y })`);
+        const azS = Math.atan2(-(S.x - st0.x), -(S.y - st0.y)) * 180 / Math.PI;
+        await json(`${HAK}.ustaw({ pauza: true })`);
+        const sonda = () => json(`(async () => { const C = ${HAK}.wnetrze.Core3D; const f = C._blask ? new Float32Array(await C.renderer.getArrayBufferAsync(C._blask.bufor)) : null; return f ? { widocznosc: +f[0].toFixed(4), zmierzona: f[3] } : null; })()`);
+        // kolor HDR sceny: liczba pikseli z luminancją ponad próg bloomu poza środkowym prostokątem (okręt) i największa wartość
+        const hdr = () => json(`(async () => { try { const C = ${HAK}.wnetrze.Core3D; const t = C.composerTarget; const w = t.width, h = t.height;
+          const a = await C.renderer.readRenderTargetPixelsAsync(t, 0, 0, w, h);
+          const half = (u) => { const e = (u >> 10) & 31, m = u & 1023, s = u >> 15 ? -1 : 1; return e === 0 ? s * m * 5.96e-8 : e === 31 ? (m ? NaN : s * Infinity) : s * (1 + m / 1024) * Math.pow(2, e - 15); };
+          const thr = Number(C.bloomBaseThreshold) || 0.9; const f32 = a instanceof Float32Array;
+          let n = 0, mx = 0, nAll = 0; const x0 = w * 0.35, x1 = w * 0.65, y0 = h * 0.3, y1 = h * 0.7;
+          for (let y = 0; y < h; y += 2) for (let x = 0; x < w; x += 2) { const i = (y * w + x) * 4;
+            const r = f32 ? a[i] : half(a[i]), g = f32 ? a[i + 1] : half(a[i + 1]), b = f32 ? a[i + 2] : half(a[i + 2]);
+            const L = 0.2126 * r + 0.7152 * g + 0.0722 * b; if (!(L >= 0)) continue; nAll++;
+            if (x > x0 && x < x1 && y > y0 && y < y1) continue; if (L > thr) n++; if (L > mx) mx = L; }
+          return { prog: thr, ponadProgiem: n, probek: nAll, maks: +mx.toFixed(3), w, h }; } catch (e) { return { blad: String(e && e.message || e) }; } })()`);
+        const wynik = { pasAktywny, azSlonca: +azS.toFixed(2), tryby: {} };
+        raport.sceny.pasSlonce = wynik;
+        for (const tryb of tryby) {
+          await ustawPas(tryb); await czekaj(800); await czekajNaPasAktywny(8000);
+          const t = {};
+          await json(`${HAK}.kamera({ tryb: 'wolna', az: ${(azS + 180).toFixed(2)}, kat: 70, zoom: 0.12, przes: [0, 0, 0] })`); await czekaj(1500);
+          await zrzut(`${P}-${tryb}-slonce-za-kamera`);
+          t.zaKamera = await hdr();
+          t.wSlonce = [];
+          for (let k = -4; k <= 4; k++) {
+            await json(`${HAK}.kamera({ tryb: 'wolna', az: ${azS.toFixed(2)} + ${k} * 1.5, kat: 89.5, zoom: 0.05, przes: [0, 0, 0] })`); await czekaj(700);
+            const s = await sonda();
+            t.wSlonce.push({ obrot: k * 1.5, ...s });
+            if (k === -4 || k === 0 || k === 4) await zrzut(`${P}-${tryb}-w-slonce-${k * 1.5}`);
+          }
+          // (3) DUŻA SKAŁA NA TARCZY (tryby pola): największa skała gry przy płaszczyźnie (|z| < 0,4 r) blisko okrętu — kamera
+          // wolna, poziomo, w stronę Słońca, cel = środek skały (skała na linii oko–Słońce), potem cel przesunięty o 4 r w bok
+          if (tryb !== 'dywan') {
+            const sk = await json(`(async () => { const b = (await import('/src/3d/asteroids/asteroidBelt.js')).getAsteroidBelt(); const L = b.playLayer, R = b.root.position;
+              const sx = window.ship.x, sy = -window.ship.y; let best = null;
+              for (const o of L.octaves) for (let s = 0; s < o.count; s++) { const i = s * 20, d = o.data, r = d[i + 3], x = R.x + d[i], y = R.y + d[i + 1], z = d[i + 2];
+                if (r < 300 || Math.abs(z) > 0.4 * r) continue; const dist = Math.hypot(x - sx, y - sy); if (dist > 40000) continue;
+                if (!best || r > best.r) best = { r, przes: [x - sx, y - sy, z] }; }
+              return best; })()`);
+            if (sk) {
+              const zoomSk = +(H / (2 * 6 * sk.r * Math.tan(25 * Math.PI / 180))).toFixed(5);
+              const bok = [Math.cos(azS * Math.PI / 180) * 4 * sk.r, Math.sin(azS * Math.PI / 180) * 4 * sk.r];
+              await json(`${HAK}.kamera({ tryb: 'wolna', az: ${azS.toFixed(2)}, kat: 90, zoom: ${zoomSk}, przes: ${JSON.stringify(sk.przes)} })`); await czekaj(900);
+              await zrzut(`${P}-${tryb}-skala-na-tarczy`);
+              const zaSkala = await sonda();
+              // ten sam kadr bez blasku (narzędzia Słońca): co jest w obrazie sceny pod postem — tarcza czy skała
+              await json(`${HAK}.slonce.ustaw({ bezBlasku: true })`); await czekaj(500);
+              await zrzut(`${P}-${tryb}-skala-na-tarczy-bez-blasku`);
+              if (args.pasSlonceSonda) {
+                // próba: (a) bez pasm tła (gruz, środek, głębia), (b) bez tarczy i korony nowego Słońca — co zasłania co
+                const pokaz = (co, wl) => json(`(async () => { const b = (await import('/src/3d/asteroids/asteroidBelt.js')).getAsteroidBelt(); const C = ${HAK}.wnetrze.Core3D;
+                  if ('${co}' === 'tlo') { for (let i = 1; i < b.layers.length; i++) b.layers[i].group.visible = ${wl}; return true; }
+                  let n = 0; C.scene.traverse((o) => { if (/SlonceNowe/.test(o.material?.name || '')) { o.visible = ${wl}; n++; } }); return n; })()`);
+                await pokaz('tlo', false); await czekaj(400); await zrzut(`${P}-${tryb}-sonda-bez-tla`); await pokaz('tlo', true);
+                await pokaz('slonce', false); await czekaj(400); await zrzut(`${P}-${tryb}-sonda-bez-slonca`); await pokaz('slonce', true);
+              }
+              await json(`${HAK}.slonce.ustaw({ bezBlasku: false })`); await czekaj(500);
+              await json(`${HAK}.kamera({ tryb: 'wolna', az: ${azS.toFixed(2)}, kat: 90, zoom: ${zoomSk}, przes: ${JSON.stringify([sk.przes[0] + bok[0], sk.przes[1] + bok[1], sk.przes[2]])} })`); await czekaj(900);
+              await zrzut(`${P}-${tryb}-skala-obok`);
+              const obok = await sonda();
+              t.duzaSkala = { r: Math.round(sk.r), zaSkala, obok };
+            }
+          }
+          wynik.tryby[tryb] = t;
+          console.log(`pasSlonce ${tryb}: za kamerą ${JSON.stringify(t.zaKamera)}; w Słońce widoczność ${t.wSlonce.map((q) => q.widocznosc).join(' / ')}; duża skała ${JSON.stringify(t.duzaSkala || null)}`);
+        }
+        await json(`${HAK}.ustaw({ pauza: false })`);
+        await ustawPas(trybPoczatkowy);
+        await json(`${HAK}.kamera({ tryb: 'zablokowana', zoom: ${(H / 4800).toFixed(4)} })`);
+        wynik.pipelineSync = (await json(`${HAK}.stats()`)).pipelineSync;
       } else if (sc === 'pomiar') {
         // lot z ciągiem i w górę, potem ostrzał serią — średnie klatki strony i krok workera
         await json(`${HAK}.reset()`); await czekaj(300);
