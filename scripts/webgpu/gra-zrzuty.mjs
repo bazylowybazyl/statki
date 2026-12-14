@@ -93,6 +93,7 @@ async function podroz(cel, prefix, limitS = 150) {
   await json(`${HAK}.naped.lec('${cel}')`);
   const t0 = Date.now(), etapy = [];
   let ost = '', zrobione = new Set(), maxV = 0, start = null;
+  const seria = { t: 0, n: 0 };
   for (;;) {
     await klatki(3);
     const st = await json(`${HAK}.naped.stan()`);
@@ -108,6 +109,15 @@ async function podroz(cel, prefix, limitS = 150) {
       await zrzut(`${prefix}-2-skok-3d`);
       await json(`${HAK}.kamera({ tryb: 'wolna', az: 70, kat: 72, zoom: ${(H / 4800).toFixed(4)} })`); await klatki(6);
       await zrzut(`${prefix}-3-skok-3d-z-boku`);
+      await json(`${HAK}.kamera(${POZA_3D})`);
+    }
+    // SERIA PRZYLOTU (`--seriaSkoku 1`, podgląd skali układu): w skoku OSTATNIEGO odcinka co 2 s zrzut kamerą wolną za
+    // okrętem wzdłuż kursu, nisko nad płaszczyzną — cel rośnie z punktu do tarczy
+    if (args.seriaSkoku && p && p.i === p.n - 1 && st.warp.state === 'active' && Date.now() - seria.t >= 2000) {
+      seria.t = Date.now();
+      const az = Math.atan2(-st.warp.dir.x, st.warp.dir.y) * 180 / Math.PI;
+      await json(`${HAK}.kamera({ tryb: 'wolna', az: ${az.toFixed(2)}, kat: 84, zoom: ${(H / 9600).toFixed(4)}, przes: [0, 0, 0] })`); await klatki(4);
+      await zrzut(`${prefix}-6-seria-${String(seria.n++).padStart(2, '0')}`);
       await json(`${HAK}.kamera(${POZA_3D})`);
     }
     if (p && p.rodzaj === 'hiper' && p.etap === 'rozruch' && !zrobione.has('hiper')) { zrobione.add('hiper'); await zrzut(`${prefix}-1-hipercruise-rozruch`); }
@@ -654,6 +664,33 @@ try {
           if (kk.some((k) => Math.hypot(k.pozycja[0], k.pozycja[1]) > 20000) || raport.sceny.powrotKukly.odGracza.some((d) => d > 20000)) { console.log('POWRÓT: kukły nie na miejscu'); kod = 1; }
           await json(`${HAK}.kamera({ tryb: 'zablokowana', zoom: ${(H / 4800).toFixed(4)} })`);
         }
+      } else if (sc === 'wenus') {
+        // PODGLĄD SKALI UKŁADU (`--query orbity=N`): kadr jak zrzut użytkownika — okręt przy Wenus po stronie Ziemi, kamera
+        // wolna nisko nad płaszczyzną, patrzy na Ziemię; tarcze Ziemi, Marsa i Słońca w stopniach i pikselach (od oka kamery)
+        await json(`${HAK}.naped.przerwij()`);
+        const kule = await json(`${HAK}.kule()`), K = (id) => kule.find((k) => k.id === id);
+        const V = K('venus'), E = K('earth');
+        const ex = E.x - V.x, ey = -(E.y - V.y), el = Math.hypot(ex, ey), ux = ex / el, uy = ey / el;
+        const off = V.R + (V.atm || 0) + 15000;
+        await json(`${HAK}.ustawGracza('venus', ${ux * off}, ${uy * off}, 0, ${Math.atan2(uy, ux)})`);
+        await czekaj(1500);
+        const az = Math.atan2(-ux, uy) * 180 / Math.PI;
+        await json(`${HAK}.kamera({ tryb: 'wolna', az: ${az.toFixed(3)}, kat: 86, zoom: ${(H / 4800).toFixed(4)}, przes: [0, 0, 0] })`);
+        await czekaj(1200);
+        await zrzut('15-wenus-ziemia-mars');
+        const c = await json(`${HAK}.kameraKlatki()`), tg = Math.tan(c.fov * Math.PI / 360);
+        const tarcze = {};
+        for (const id of ['earth', 'mars', 'sun', 'venus']) {
+          const k = K(id), X = k.x, Y = -k.y;
+          const dx = X - c.position.x, dy = Y - c.position.y, dz = -c.position.z, d = Math.hypot(dx, dy, dz);
+          const przed = dx * c.przod[0] + dy * c.przod[1] + dz * c.przod[2];
+          const kat = 2 * Math.asin(Math.min(1, k.R / d)) * 180 / Math.PI;
+          tarcze[id] = { odleglosc: Math.round(d), stopnie: +kat.toFixed(3), piksele: Math.round(H * Math.tan(kat * Math.PI / 360) / tg), przed: przed > 0,
+            odOsiStopnie: +(Math.acos(Math.max(-1, Math.min(1, przed / d))) * 180 / Math.PI).toFixed(2) };
+        }
+        raport.sceny.wenus = { query: args.query || '', tarcze, zEarthDoMars: Math.round(Math.hypot(K('mars').x - E.x, K('mars').y - E.y)) };
+        console.log(`wenus: ${JSON.stringify(tarcze)}`);
+        await json(`${HAK}.kamera({ tryb: 'zablokowana', zoom: ${(H / 4800).toFixed(4)} })`);
       } else if (sc === 'drganie') {
         // DRGANIE OBRAZU OKRĘTU DALEKO OD ZIEMI (dług FLOAT32): gracz przy Jowiszu w spoczynku — różnica pozycji płyt
         // obrazu (rama) między klatkami i różnica pikseli dwóch zrzutów w odstępie (kadr okrętu z bliska)
