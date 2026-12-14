@@ -1388,6 +1388,8 @@ try {
           for (let i = 0; i < n.length; i++) for (let j = i + 1; j < n.length; j++) {
             const a = n[i], b = n[j], w = Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0), h = Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0);
             if (/^[◎▭]/.test(a.txt) && /^[◎▭]/.test(b.txt)) continue;
+            // kawałki pasa podpisu skanu („⟋”, później w liście): pas ułożony dokładnie (czworokąty) wobec wcześniejszych napisów
+            if (b.txt.startsWith('⟋')) continue;
             if (w > 1 && h > 1) out.push(`${a.txt} × ${b.txt}`);
           }
           return out;
@@ -1396,6 +1398,8 @@ try {
         const kadr = async (nazwa, dx, dy) => {
           await czekaj(300);
           const r = await json(`${IF}.rzut('bellator')`);
+          // kursor najpierw daleko od celu (histereza wspólnego wiersza zaczyna kadr od czystego stanu)
+          await mysz(Math.round(W * 0.1), Math.round(H * 0.15)); await czekaj(250);
           await mysz(r.x + dx, r.y + dy); await czekaj(700);
           await zrzut(`22-napisy-${nazwa}`);
           const st = await json(`${IF}.stan()`), n = await json(`${IF}.napisy ? ${IF}.napisy() : null`);

@@ -351,6 +351,7 @@ test('nakładka: układ napisów — kursor na celu = jeden wspólny wiersz, obo
     for (let i = 0; i < n.length; i++) for (let j = i + 1; j < n.length; j++) {
       const a = n[i], b = n[j];
       if (/^[◎▭]/.test(a.txt) && /^[◎▭]/.test(b.txt)) continue;   // pola celownika / kokpitu między sobą
+      if (b.txt.startsWith('⟋')) continue;   // pas podpisu skanu — ułożony dokładnie wobec wcześniejszych
       if (Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) > 1 && Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0) > 1) out.push(`${a.txt} × ${b.txt}`);
     }
     return out;

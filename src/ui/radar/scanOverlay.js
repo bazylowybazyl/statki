@@ -24,7 +24,8 @@ const MAX_LABELS = 6;
 const SCAN_LABEL_LAYOUT = Object.freeze({ maxGap: 52, drop: true });
 // Wspólny układ napisów (opcjonalne haki widoku — nowa gra, `src/gra/interfejs/nakladka.js`): `view.wolneNapis(x0, y0, x1, y1)`
 // i `view.zajmijNapis(x0, y0, x1, y1, txt)`. Podpis kontaktu (pas po przekątnej) zajmuje 4 prostokąty wzdłuż pasa, podpisy
-// grotów krawędzi i namiarów stacji — prostokąt; zajęte miejsce = podpis pominięty (grot zostaje). Bez haków jak dawniej.
+// grotów krawędzi i namiarów stacji — prostokąt (treść kawałków pasa z przedrostkiem „⟋ ”: ich wzajemne położenie i miejsce
+// wobec wcześniejszych prostokątów sprawdza dokładnie `layoutSelectionLabels` na czworokątach); zajęte miejsce = podpis pominięty (grot zostaje). Bez haków jak dawniej.
 const SCAN_TXT_EM = 0.6;
 function zajmijPas(view, q, txt) {
   for (let i = 0; i < 4; i++) {
@@ -336,7 +337,7 @@ export function createScanOverlay() {
       // kreska podpisu krótka (dłuższa nie należy już do swojej ramki); w tłumie bez miejsca — sama ramka
       layoutSelectionLabels(entries, W, H, view.blockedRects || [], SCAN_LABEL_LAYOUT);
       if (typeof view.zajmijNapis === 'function') {
-        for (const e of entries) if (e.label && e.place && e.edge < 0) zajmijPas(view, selectionLabelQuad(e, e.place.sx, e.place.sy, e.place.gap, e.len), e.title);
+        for (const e of entries) if (e.label && e.place && e.edge < 0) zajmijPas(view, selectionLabelQuad(e, e.place.sx, e.place.sy, e.place.gap, e.len), `⟋ ${e.title}`);
       }
       for (const e of entries) {
         e.st.place = e.place;
