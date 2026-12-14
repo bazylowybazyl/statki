@@ -25,17 +25,33 @@ paths:
   wysokości; Atlas pod wieżą rufową, Bellator — jego części `czesc__rdzen`, Iron Skull x −70, frachtowiec w maszynowni
   x −180; model bez wpisu — automat), szkielet komory (`KOMORA`: belki w kuli 1,6 r, najmniej 16 najbliższych), silniki
   (`czesc__silnik-*`: waga = masa części, ramię Y). `wnetrznosci.js`:
+  - OKRĘT ŻYWY (`zywy`): gracz niezniszczony albo NPC działający. Rdzeń, wyrwy i stanowiska — tylko żywe: okręt ginie RAZ
+    (wrak po rozpadzie nie wybucha reaktorem — rozstrzygnięcie prowadzącej 12-14; wrak z trybu „wraki” też milczy).
+  - KOMORA W BIEGU: środek z BIEŻĄCYCH belek komory (przesunięcie środka belek od spoczynku, `srodekBelek`); komora, której
+    belki w większości nie są w ciele głównym (kadłub pękł) — nietrafialna.
   - CO NISZCZY RDZEŃ: energia pocisku po trafionej płycie I po belkach na torze PRZED komorą (`belkiStrzalu(…, tRdzen)` →
-    `przyRdzeniu`; ten sam tor i ta sama pamięć HP belek co cięcie szkieletu), wybuch rakiety z zanikiem, zerwane ≥ 50%
-    belek komory (taran, cięcie). Lekka broń przez całe poszycie nie dochodzi (test). Hak w `ScenaSzkieletu._trafienie`.
+    `przyRdzeniu`; ten sam tor i ta sama pamięć HP belek co cięcie szkieletu); wybuch rakiety — obrażenia z zanikiem MINUS
+    HP belek na odcinku punkt trafienia → środek komory (`_przezSzkielet`, bez cięcia), liczony RAZ (większe z toru
+    i wybuchu); zerwane ≥ 50% belek komory (taran, cięcie). Lekka broń przez całe poszycie nie dochodzi (test). Hak
+    w `ScenaSzkieletu._trafienie`. Balans „ile rakiet na frachtowiec” — runda balansu.
   - ŚMIERĆ OD RDZENIA: od razu (`ok.zniszczony`, `dzialajacy = false`, powód „rdzeń reaktora”) + WYBUCH REAKTORA w symulacji
-    (`_impuls`: belki w promieniu max(3,2 r, pół szerokości kadłuba) pękają z zanikiem — kadłub pęka w poprzek; płyty
-    i części w 0,65 tego promienia odlatują od komory JAKO PŁYTY (lot `StanPlyt`); węzły — pchnięcie promieniste).
-  - ŚMIERĆ PRZEZ ROZPAD (`ocenRozbicie`, także GRACZ — tylko z wnętrznościami): `smierc` → zdarzenie. Gracz zniszczony: bez
-    lotu i napędu (wrak dryfuje), broń zablokowana (`walka.js`), AI go nie celuje (`mozg.js`); F9 — okręty od nowa.
+    jako FALA w 3 krokach od środka (`_fala` → `_impuls` w pasmach promienia: belki w promieniu max(3,2 r, pół szerokości
+    kadłuba) pękają z zanikiem — kadłub pęka w poprzek; płyty i części w 0,65 tego promienia odlatują od komory JAKO PŁYTY
+    (lot `StanPlyt`); węzły — pchnięcie promieniste w pierwszym kroku). Impulsy bez alokacji: maska belek okrętu
+    i `ModelSilnik.zerwijBelkiMaska` (nie `belkiStrzalu` / `zerwijBelki` — tablice i `Set`).
+  - PŁYTY W LOCIE A KOSZT: każda śmierć dokłada setki płyt (~10 µs na płytę na krok w zderzeniach). Z wnętrznościami
+    `StanPlyt.zderzeniaDoS` = 6 s (`odlamkiZderzeniaS`): płyta 6 s po ostatnim zdarzeniu lotu (oderwanie, odbicie) leci
+    już tylko w obrazie (rekord analityczny) — rdzeń jej nie liczy. Wyłączone / demo — Infinity (jak dawniej).
+  - ŚMIERĆ PRZEZ ROZPAD (`ocenRozbicie`, także GRACZ — tylko z wnętrznościami): `smierc` → zdarzenie. Gracz zniszczony
+    (`ScenaSzkieletu._wrakGracza`, raz): dysze i stery gasną, automat napędu staje (`resetuj` — skok, ładowanie,
+    hipercruise, TRAVEL TO; gracz przestaje być duchem), prędkość przycięta do limitu bojowego; potem bez lotu (wrak
+    dryfuje), broń zablokowana (`walka.js`), AI go nie celuje (`mozg.js`); F9 — okręty od nowa. Tarcza martwego gracza —
+    przy scalaniu z tarczami (`_poleIstnieje`).
   - SILNIKI: część oderwana / rozbita / na odciętej części = bez ciągu. `ciagLotu(ok, s)` → model lotu (`lot.js`: `s.ciag`
-    mnoży ciąg główny, `s.znosCiagu` — składowa w bok, `s.momentCiagu` — moment po sterach z sufitem 0,8 × obrót tabeli,
-    `s.obrotK` — obrót × (0,6 + 0,4 · udział)). Gracz (scena) i NPC (pilot AI — ten sam model; poprawia kurs sterami, nowego
+    mnoży ciąg główny, WSTECZNY i HAMULEC, `s.znosCiagu` — składowa w bok, `s.momentCiagu` — moment po sterach z sufitem
+    min(0,8; 0,9 · obrotK) × obrót tabeli — stery zawsze przeważają, `s.obrotK` — obrót × (0,6 + 0,4 · udział)). Udział
+    < 0,3 (`progNapedu`) — automat napędu gracza nie startuje skoku ani hipercruise'u (`NapedGracza.ustawBlokadeSilnikow`
+    z `wpiecie.js`; trwające przerwane, komunikat `BLOKADA_SILNIKOW` w panelu napędu; linia HUD modułu). Gracz (scena) i NPC (pilot AI — ten sam model; poprawia kurs sterami, nowego
     mózgu nie ma). Domyślne pola lotu = dawny lot bit w bit.
   - ROZSZCZELNIENIE (bez ciśnienia i przedziałów): płyta (nie część) oderwana w kroku nad wnętrzem (mapa wysokości pod płytą
     > 14 j.) → zdarzenie WYRWA z normalną od osi przekroju; zapas powietrza okrętu 1 − 0,15 na wyrwę, ≤ 2 czynne na okręt (7 s), ≤ 6 czynnych w całej
@@ -46,12 +62,16 @@ paths:
     zniszczony — bez (setki wież giną w wybuchu reaktora). Zerwane rakiety — sam obraz, bez obrażeń.
   - ZDARZENIA kroku `TYP_WN` (RDZEN, SMIERC, SILNIK, WYRWA, STANOWISKO) — rekord `ZD_WN` (12 liczb, świat fizyki), stan
     okrętu `STAN_WN` (rdzeń, ciąg, silniki, powietrze, zniszczony) — migawka `wn` (`zbierzWnetrznosci` / `zastosujWnetrznosci`
-    → lustro `ok.wnStan`, `ok.zniszczony`, `sc.wnetrznosci.zdKroku`). Rozkaz `wnetrznosci(wl)` (przeżywa reset); rdzeń
-    domyślnie WYŁ. (testy, dema), gra wysyła stan przełącznika przy starcie i po resecie. Krok bez alokacji (test; bez
-    `performance.now` — w Node alokuje).
+    → lustro `ok.wnStan`, `ok.zniszczony`, `sc.wnetrznosci.zdKroku`; pakiet tylko przy zmianie stanu, przełącznika albo
+    przy zdarzeniach — lustro trzyma ostatni). Reset sceny czyści zdarzenia (`poczatekKroku`). Rozkazy `wnetrznosci(wl)`
+    (przeżywa reset) i narzędziowy `zniszczRdzen(id)`; rdzeń domyślnie WYŁ. (testy, dema), gra wysyła stan przełącznika
+    przy starcie i po resecie. Krok bez alokacji (test; bez `performance.now` — w Node alokuje).
 - STRONA (`src/gra/wnetrznosci/`, w `MODULY_GRY` po walce): przełącznik w grze „Wnętrzności okrętu” (wł. / wył., na żywo),
   linia HUD (gracz zniszczony, rdzeń, silniki), kokpit i karta celu (`kokpitDane.js`: RDZEŃ % · SILNIKI n/m, OKRĘT ZNISZCZONY).
-  `obraz.js`: wybuchy na GAZIE (`createExplosionFactory`, opcja `z` — kamery 3D: domena, źródła, żar na prawdziwej
+  `kolejkaWybuchow.js` (czysta): opóźnione wybuchy po OBIEKCIE okrętu lustra, czyszczona przy resecie (F9 — czas fizyki od
+  0, id od 1); `ObrazWnetrznosci.poResecie` gasi też emitery efektów zniszczeń starych okrętów (pośrednik `removed`).
+  `wybuchReaktora(…)` w `obraz.js` — JEDNO MIEJSCE podmiany obrazu wybuchu reaktora (użytkownik chce docelowo wybuchów „jak
+  w Nexus: The Jupiter Incident” — nowy efekt od zera; dzisiejszy na gazie jest przejściowy). `obraz.js`: wybuchy na GAZIE (`createExplosionFactory`, opcja `z` — kamery 3D: domena, źródła, żar na prawdziwej
   wysokości; hak `muzzleGas` WeaponFx zdejmowany — walka bez gazu z luf jak dotąd): RDZEŃ — `capital` (0,17 L, ≤ 240) + `cut`
   wzdłuż osi po 0,28 s + 2 × `escort` w płytach; ŚMIERĆ — `capital` w środku (0,13 L, ≤ 180; drugi wybuch w tej samej domenie gazu dokarmia
   ogień — biała kula przez sekundy) + 3–4 wtórne `cruiser` /
@@ -60,9 +80,11 @@ paths:
   lanca i wyciek), `hardpoint` (STANOWISKO, odmiana z rekordu).
 - WYSOKOŚĆ W FASADZIE (`damageFx.js`, gra 3D): opcje `lz` (wysokość punktu względem z encji, do nośnika) i `dz` (pion
   normalnej / wydechu: `KIERUNEK_PIONU` w `recipes.js` — `E()` wpisuje go w paczkę); zerwane rakiety lecą na wysokości
-  stanowiska. Bez opcji — płaszczyzna gry, demo bit w bit (test `damageFx`).
-- Sprawdzenie: `node --test tests/wnetrznosciRdzen.test.mjs`; strona `node scripts/webgpu/gra-zrzuty.mjs --sceny
-  wnRdzen,wnRozpad,wnSilnik,wnWyrwa,wnStanowisko,wnKoszt --out .tmp/gra-wn`. Pomiary i liczby:
+  stanowiska tylko przy zdarzeniu z `lz` (`slot.zWys`). Bez opcji — płaszczyzna gry jak dawniej (test `damageFx`: paczki
+  z pionem i wysokością nośnika; bez nich — kierunek w płaszczyźnie i dawna warstwa).
+- Sprawdzenie: `node --test tests/wnetrznosciRdzen.test.mjs tests/wnetrznosciStrona.test.mjs`; strona `node
+  scripts/webgpu/gra-zrzuty.mjs --sceny wnRdzen,wnRozpad,wnSilnik,wnWyrwa,wnStanowisko,wnGracz,wnKoszt --out .tmp/gra-wn`
+  (`wnGracz` — śmierć gracza w hipercruise'ie i w ładowaniu skoku). Pomiary i liczby:
   `docs/nowa-gra/WNETRZNOSCI-2026-12-14.md`.
 - Znane braki: refrakcja (fala, gorące powietrze) w perspektywie się nie rysuje (DIST wyłączona — reguła `gra-3d`); emitery
   efektów zniszczeń nie gasną z płytą pod sobą (gasną z okrętem usuniętym / po czasie); wydech MAIN okrętów w nowej grze

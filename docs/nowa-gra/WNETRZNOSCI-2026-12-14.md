@@ -77,3 +77,22 @@ Wnioski:
 - GPU: mediana z wnętrznościami 2,8–3,5 ms wobec 1,5–3,4 ms bez — przy szumie innych harnessów różnica 0–1,3 ms; wyłączenie
   wybuchów gazu albo efektów zniszczeń z dema daje po ~0,1–0,3 ms. Pomiar przy 5120 × 1440 i bez obcych harnessów — do
   zrobienia (`--rozm 5120x1440 --sceny wnKoszt`).
+
+## Poprawki z przeglądu (12-14, drugi przebieg)
+
+Koszt kroku przy śmierciach (Node, Atlas + Bellator + 10 okrętów dodanych w biegu, śmierć od rdzenia co 2 s; mediana /
+najdłuższy krok [ms]):
+
+| stan | przed poprawką (fala w 1 kroku, płyty zawsze ze zderzeniami) | po poprawce (fala w 3 krokach, płyty bez zderzeń po 6 s) |
+|---|---|---|
+| przed śmierciami | 0,26 / 0,8 | 0,25 / 1,8 |
+| kroki 1. śmierci | 8,7 / 38,8 | 10,7 / 34 (pierwsza śmierć w procesie — JIT i pierwszy rozpad ciał) |
+| kroki 5. śmierci | 4,3 / 8,4 | 2,9 / 7,1 |
+| kroki 10. śmierci | 6,1 / 9,9 | 3,6–4,5 / 6,6–8,3 |
+| 2 s po 10. śmierci | 4,5 / 8,5 | 2,3–2,5 / 3,7 |
+| 7 s ciszy po 10 śmierciach | — | 0,41 / 0,73 (12,9 tys. płyt w locie, 27 części wraków) |
+
+Fala w 3 krokach ROZKŁADA koszt (płyty i belki w pasmach), ale go nie zmniejsza: najdroższe są zderzenia świeżych płyt
+w locie (~10 µs na płytę na krok, ~800 płyt na śmierć Bellatora), nie zerwanie belek. Stały koszt płyt w locie zdejmuje
+`zderzeniaDoS` = 6 s. Dalsze obniżenie szczytu kroku śmierci — mniej płyt w wybuchu (`plytyPromien`, ocena siły wybuchu
+przez użytkownika) albo rozbijanie drobnych płyt w chwili wybuchu.
