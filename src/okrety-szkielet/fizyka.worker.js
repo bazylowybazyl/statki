@@ -3,14 +3,18 @@
 // strona rysuje i interpoluje dalej z lustra (`fizykaZdalna.js`).
 // Wiadomości (kolejność odpowiedzi = kolejność rozkazów; strona stosuje je po kolei):
 //   { typ: 'init', surowe: { klucz: { sj, pj, ab, meta } }, opcje, ustawienia }   → { typ: 'gotowy', ms }
-//   { typ: 'kroki', id, n, wejscie }                                              → { typ: 'stan', id, kroki: [pakiet kroku], paczka }
+//   { typ: 'kroki', id, n, wejscie, rozkazy? }                                    → { typ: 'stan', id, kroki: [pakiet kroku], paczka }
+//     (rozkazy — [[nazwa, ...args]] wykonane przed krokami, bez wyniku: celowanie i spust broni — `walka/walka.js`)
 //   { typ: 'rozkaz', id, nazwa, args }                                            → { typ: 'wynik', id, wynik, krok, paczka }
 import { ScenaSzkieletu, daneModelu } from './scena.js';
 import { parsujGlb } from './obraz/glb.js';
 import { zbierzKrok, zbierzPaczke } from './migawka.js';
+import { buforyWalki } from './walka/migawkaWalki.js';
+// AGENT (krok 2 — napęd): automat napędu gracza żyje tylko w workerze (stan na stronę — pole `naped` pakietu kroku)
+import { utworzNapedSceny } from './naped/wpiecie.js';
 
 let sc = null;
-const znane = { wolne: [] };
+const znane = { wolne: new Map(), stan: new Map() };
 
 // wynik strzału bez obiektów silnika (okręt — indeks; pola, których strona używa)
 function wynikStrzalu(w) {
@@ -23,7 +27,13 @@ function wynikStrzalu(w) {
 }
 
 const ROZKAZY = {
-  reset: (o) => { sc.reset(o || {}); znane.wolne = []; return true; },
+  reset: (o) => { sc.reset(o || {}); znane.wolne = new Map(); znane.stan = new Map(); return true; },
+  // świat okrętów w biegu (`swiat/swiatOkretow.js`) — lustro strony wykonuje to samo z tymi samymi argumentami
+  dodajOkret: (klucz, miejsce) => sc.dodajOkret(klucz, miejsce),
+  usunOkret: (id) => sc.usunOkret(id),
+  // walka (`walka/walka.js`): cel okrętu i spust grupy
+  celuj: (id, cel) => sc.walka.celuj(id, cel),
+  ogien: (id, grupa, trzymaj, cel) => sc.walka.ogien(id, grupa, trzymaj, cel),
   taranuj: (v, strona) => sc.taranuj(v, strona),
   // gracz w miejscu (x, y, z — początek modelu, układ fizyki; kurs yaw), bez prędkości — narzędzia nowej gry (`__gra.ustawGracza`)
   ustawGracza: (x, y, z, yaw = Math.PI / 2) => { if (!sc.gracz) return false; sc.gracz.ustawPoze(x, y, z, yaw); return true; },
@@ -34,6 +44,8 @@ const ROZKAZY = {
   stabilizatory: (t) => { sc.trybStabilizatorow = t === 'tabela' ? 'tabela' : 'mocne'; return sc.trybStabilizatorow; },
   odlamki: (wl) => { sc.zderzeniaOdlamkow = !!wl; return sc.zderzeniaOdlamkow; },
   strzelSwiat: (...a) => wynikStrzalu(sc.strzelSwiat(...a)),
+  // AGENT (krok 2 — napęd): rozkazy automatu napędu (`naped/automat.js`: kule, cel, lec, warp, hiper, przerwij, stan)
+  naped: (nazwa, ...a) => (sc.naped ? sc.naped.rozkaz(nazwa, ...a) : null),
   strzelM: (bron, ox, oy, oz, dx, dy, dz, idx) => wynikStrzalu(sc.strzelM(bron, ox, oy, oz, dx, dy, dz, idx >= 0 ? sc.okrety[idx] : null))
 };
 
@@ -49,12 +61,15 @@ self.onmessage = (ev) => {
       const u = m.ustawienia || {};
       if (u.zderzeniaOdlamkow !== undefined) sc.zderzeniaOdlamkow = u.zderzeniaOdlamkow;
       if (u.sprezystosc !== undefined) sc.ustawSprezystosc(u.sprezystosc);
+      sc.naped = utworzNapedSceny(sc);
       self.postMessage({ typ: 'gotowy', ms: performance.now() - t0 });
     } else if (m.typ === 'kroki') {
       Object.assign(sc.wejscie, m.wejscie);
+      if (m.rozkazy) for (const r of m.rozkazy) { const f = ROZKAZY[r[0]]; if (f) f(...r.slice(1)); }
       const kroki = [];
       for (let i = 0; i < m.n; i++) { const dt = sc.krok(); kroki.push(zbierzKrok(sc, dt)); }
       const { paczka, transfer } = zbierzPaczke(sc, znane, false);
+      for (const k of kroki) buforyWalki(k.walka, transfer);     // tablice walki bez kopii
       self.postMessage({ typ: 'stan', id: m.id, wymus: !!m.wymus, kroki, paczka }, transfer);
     } else if (m.typ === 'rozkaz') {
       const f = ROZKAZY[m.nazwa];
@@ -62,6 +77,7 @@ self.onmessage = (ev) => {
       // stan po rozkazie (ramy i ciała — taran przestawia okręt; reszta zbiorczo, po resecie w całości)
       const krok = zbierzKrok(sc, 0);
       const { paczka, transfer } = zbierzPaczke(sc, znane, m.nazwa === 'reset');
+      buforyWalki(krok.walka, transfer);
       self.postMessage({ typ: 'wynik', id: m.id, nazwa: m.nazwa, args: m.args, wynik, krok, paczka }, transfer);
     }
   } catch (e) { self.postMessage({ typ: 'blad', id: m.id, blad: String(e?.stack || e) }); }

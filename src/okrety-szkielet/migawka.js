@@ -11,6 +11,7 @@
 // czyta stanu fizyki inaczej niż przez lustro.
 import { POZA_FLOAT, LOT_FLOAT } from './plyty/plyty.js';
 import { SLAD } from './obraz/iskryFizyka.js';
+import { zbierzWalke, zastosujWalke } from './walka/migawkaWalki.js';
 
 const RAMA = 12, CIALO = 13;    // rama M: pos 3, R 9 (sh i o liczone z pos, R, sh — sh osobno); ciało: pos 3, vel 3, angVel 3, quat 4
 
@@ -32,13 +33,18 @@ export function zbierzKrok(sc, dt) {
     rozbicia.push(ok.stan.rozbicia.length ? ok.stan.rozbicia.map((z) => ({ ...z })) : null);
     ster.push({ ...ok.ster });
   });
-  const slady = sc.pary.map((p) => (p.styk.nSladow ? { n: p.styk.nSladow, d: p.styk.slady.slice(0, p.styk.nSladow * SLAD) } : null));
+  // ślady styku par (iskry): tylko pary z kontaktem, z id okrętów (pary powstają i znikają w biegu — `swiat/swiatOkretow.js`)
+  const slady = [];
+  for (const p of sc.pary) if (p.styk.nSladow) slady.push({ a: p.A.id, b: p.B.id, n: p.styk.nSladow, d: p.styk.slady.slice(0, p.styk.nSladow * SLAD) });
   const T = sc.taran, cel = sc.cel;
   return {
     czas: sc.czas, dt, stat: { ...sc.stat }, ramy, ciala, drg, zerwane, zdarzenia, rozbicia, ster, slady,
     sladyTaranu: T.aktywny && cel.styk.nSladow ? { n: cel.styk.nSladow, d: cel.styk.slady.slice(0, cel.styk.nSladow * SLAD) } : null,
     taran: { aktywny: T.aktywny, pos: [T.pos[0], T.pos[1], T.pos[2]], yaw: T.yaw, v: [T.v[0], T.v[1]] },
-    sterDysz: sc.sterDysz ? { ...sc.sterDysz } : null
+    sterDysz: sc.sterDysz ? { ...sc.sterDysz } : null,
+    walka: zbierzWalke(sc),
+    // AGENT (krok 2 — napęd): stan automatu napędu gracza (worker) — lustro strony trzyma go w `napedStan`
+    naped: sc.naped ? sc.naped.migawka() : null
   };
 }
 
@@ -48,8 +54,10 @@ export function zbierzKrok(sc, dt) {
  */
 export function zbierzPaczke(sc, znane, pelna = false) {
   const transfer = [], okrety = [];
+  if (!(znane.wolne instanceof Map)) znane.wolne = new Map();
+  if (!znane.stan) znane.stan = new Map();
   sc.okrety.forEach((ok, i) => {
-    const st = ok.stan, w = {};
+    const st = ok.stan, w = { id: ok.id };
     if (pelna || ok.liniaBrudna || ok.brylyBrudne) {
       w.X = Float64Array.from(ok.X); w.zerw = Uint8Array.from(ok.zerw); w.plast = Float32Array.from(ok.plast); w.czesc = Uint8Array.from(ok.czescWezla);
       transfer.push(w.X.buffer, w.zerw.buffer, w.plast.buffer, w.czesc.buffer);
@@ -65,11 +73,13 @@ export function zbierzPaczke(sc, znane, pelna = false) {
       for (let k = 0; k < n; k++) w.lot.set(st.lot.subarray(w.lotO[k] * LOT_FLOAT, (w.lotO[k] + 1) * LOT_FLOAT), k * LOT_FLOAT);
       transfer.push(w.lotO.buffer, w.lot.buffer);
     });
-    const od = pelna ? 0 : (znane.wolne[i] || 0);
+    const od = pelna ? 0 : (znane.wolne.get(ok.id) || 0);
     if (st.wolne.length > od) w.wolne = st.wolne.slice(od);
     w.wolneOd = od;
-    znane.wolne[i] = st.wolne.length;
-    w.stanPlyt = Uint8Array.from(st.stan); transfer.push(w.stanPlyt.buffer);
+    znane.wolne.set(ok.id, st.wolne.length);
+    // stan płyt tylko po zmianie (oderwania, rozbicia) — przy 30 okrętach pełna kopia co paczkę to ~100 kB
+    const zs = st.licz.oderwane * 65536 + st.licz.rozbite;
+    if (pelna || znane.stan.get(ok.id) !== zs) { w.stanPlyt = Uint8Array.from(st.stan); transfer.push(w.stanPlyt.buffer); znane.stan.set(ok.id, zs); }
     w.licz = { ...st.licz }; w.tBazy = st.tBazy; w.kotwica = [st.kotwica[0], st.kotwica[1], st.kotwica[2]]; w.kotwicaUst = st.kotwicaUst;
     w.zerwLicz = ok.zerwLicz; w.dzialajacy = ok.dzialajacy; w.wrakPowod = ok.wrakPowod; w.mnoznikStab = ok.mnoznikStab;
     w.ciala = ok.model.bodies.length; w.czesci = ok.model.czesci().length; w.aktywne = ok.model.aktywne(); w.ostatniStyk = ok.ostatniStyk ?? null;
@@ -85,6 +95,7 @@ export function zbierzPaczke(sc, znane, pelna = false) {
 /** Strona: pakiet kroku → lustro (przed obrazem tego kroku: iskry, zapis ram obrazu). */
 export function zastosujKrok(sc, k) {
   sc.czas = k.czas;
+  if (k.naped !== undefined) sc.napedStan = k.naped;     // AGENT (krok 2 — napęd): stan automatu napędu (tylko odczyt)
   Object.assign(sc.stat, k.stat);
   sc.okrety.forEach((ok, i) => {
     const r = ok.model.ramaM, o = i * (RAMA + 6);
@@ -101,11 +112,38 @@ export function zastosujKrok(sc, k) {
     ok.stan.rozbicia = k.rozbicia[i] || [];
     Object.assign(ok.ster, k.ster[i]);
   });
-  sc.pary.forEach((p, j) => { const s = k.slady[j]; p.styk.nSladow = s ? s.n : 0; if (s) p.styk.slady.set(s.d); });
-  if (k.sladyTaranu) { sc.cel.styk.nSladow = k.sladyTaranu.n; sc.cel.styk.slady.set(k.sladyTaranu.d); } else sc.cel.styk.nSladow = 0;
+  zastosujSlady(sc, k.slady);
+  if (sc.cel) { if (k.sladyTaranu) { sc.cel.styk.nSladow = k.sladyTaranu.n; wlozSlady(sc.cel.styk, k.sladyTaranu.d); } else sc.cel.styk.nSladow = 0; }
   const T = sc.taran;
   T.aktywny = k.taran.aktywny; T.pos[0] = k.taran.pos[0]; T.pos[1] = k.taran.pos[1]; T.pos[2] = k.taran.pos[2]; T.yaw = k.taran.yaw; T.v[0] = k.taran.v[0]; T.v[1] = k.taran.v[1];
   if (k.sterDysz && sc.sterDysz) Object.assign(sc.sterDysz, k.sterDysz);
+  if (k.walka) zastosujWalke(sc, k.walka);
+}
+
+/**
+ * Ślady styku par w lustrze: para po kluczu id (lustro nie liczy par — brakująca dostaje zastępczy wpis z samym śladem;
+ * iskry obrazu czytają `p.styk.slady` / `nSladow`).
+ */
+// ślady do tablicy styku (prawdziwy styk lustra dema — w miejscu, gdy się mieści; zastępczy — podmiana)
+function wlozSlady(styk, d) { if (styk.slady && styk.slady.length >= d.length) styk.slady.set(d); else styk.slady = d; }
+
+function zastosujSlady(sc, slady) {
+  for (const p of sc.pary) p.styk.nSladow = 0;
+  if (!slady || !slady.length) return;
+  const M = sc._paryMapa || (sc._paryMapa = new Map());
+  let nowa = false;
+  for (const s of slady) {
+    const key = s.a < s.b ? s.a * 1048576 + s.b : s.b * 1048576 + s.a;
+    let p = M.get(key);
+    if (!p) {
+      const A = sc.okrety.find((o) => o.id === s.a), B = sc.okrety.find((o) => o.id === s.b);
+      if (!A || !B) continue;
+      p = { A, B, klucz: key, styk: { slady: s.d, nSladow: 0 } };
+      M.set(key, p); nowa = true;
+    }
+    p.styk.slady = s.d; p.styk.nSladow = s.n;
+  }
+  if (nowa) sc.pary = [...M.values()].sort((x, y) => x.klucz - y.klucz);
 }
 
 /** Strona: stan zbiorczy paczki → lustro (węzły, belki, pozy i rekordy lotu płyt, płyty w locie, liczniki). */
@@ -122,7 +160,7 @@ export function zastosujPaczke(sc, P) {
     }
     if (w.wolneOd === 0) st.wolne.length = 0;
     if (w.wolne) for (const o of w.wolne) st.wolne.push(o);
-    st.stan.set(w.stanPlyt);
+    if (w.stanPlyt) st.stan.set(w.stanPlyt);
     Object.assign(st.licz, w.licz); st.tBazy = w.tBazy; st.kotwica[0] = w.kotwica[0]; st.kotwica[1] = w.kotwica[1]; st.kotwica[2] = w.kotwica[2]; st.kotwicaUst = w.kotwicaUst;
     ok.zerwLicz = w.zerwLicz; ok.dzialajacy = w.dzialajacy; ok.wrakPowod = w.wrakPowod; ok.mnoznikStab = w.mnoznikStab; ok.ostatniStyk = w.ostatniStyk ?? undefined;
     ok.zdalne = { ciala: w.ciala, czesci: w.czesci, aktywne: w.aktywne };

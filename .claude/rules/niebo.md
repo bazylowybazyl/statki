@@ -6,6 +6,8 @@ paths:
   - "dema/niebo-webgpu.html"
   - "dema/niebo-webgpu.js"
   - "scripts/webgpu/niebo-*.mjs"
+  - "scripts/webgpu/nieboPomiar.mjs"
+  - "tests/nieboNieruchome.test.mjs"
 ---
 
 # Wypiekacz nieba i tło kosmosu
@@ -17,6 +19,44 @@ paths:
 ## Pliki obszaru (z mapy repozytorium)
 
 - **`src/3d/skybake/`** — WYPIEKACZ NIEBA (tło kosmosu liczone raz, nie co klatkę): `SkyBaker` (passy pełnoekranowe, cele pomocnicze `size`, ciężkie passy w pasach `strips`) + style: „galaktyka” (pas Drogi Mlecznej) i „mgławica” (2026-10-06, krok 3: prawdziwa objętość 3D — marsz promienia przez płytę w 8 pasach, samocień z atlasu objętości światła + cień bliski z detalem, HG, emisja Hα / O III z frontem jonizacji, ciemny pył z przodu; nastawa `gra` = lampy w płycie, gaz gęsty, bez gwiazd; `kolorowa` = lampy i masy w barwach palety `paleta1…4` + trzecie pasmo emisji `barwaZewn` — kandydaci w `.tmp/niebo/`), pole gwiazd wspólne (`skyBakeStars.js`), tekstura zapisywana po odwróceniu ACES gry (w grze wygląda jak na podglądzie). Narzędzie `dema/niebo-webgpu.html`, pętla `scripts/webgpu/niebo-arkusz.mjs`, test w grze `niebo-gra.mjs`. Kafle (wycinek nieba w dowolnej gęstości: `SkyBaker.setRegion`, atlas pożyczony od wypiekacza bazowego — `shared`, `extraOctaves`) i widok A/B 1:1 w demie (`scripts/webgpu/niebo-ab.mjs`) — 2026-10-06 zmierzone: przy obecnych stylach kafle w gęstości ekranu prawie nic nie dają (treść gładsza niż piksel 4K). Gwiazdy tła rysuje gra w rozdzielczości ekranu (`src/3d/skyStars.tsl.js`; gwiazdy wypieczone w tekselach przy powiększeniu 1,7–3,5× wychodziły rozlane) — **styl wypieku do gry eksportuj bez gwiazd**. Jasność tła wg strefy gry (`src/game/skyRegion.js`: pas asteroid ciemniej, pusta przestrzeń jaśniej — mnożnik obrazu wyświetlanego, `window.setSkyZone` przed `updatePlanets3D`). Opis, geometria kadru i pomiary: `docs/webgpu/WYPIEK-NIEBA.md`.
+
+## Nowa gra: niebo nieruchome (`Core3D.jedenSwiat`, 2026-12-14)
+
+- Uwaga użytkownika 2026-12-14 (po locie i warpie między planetami), słowo w słowo: „warp i podróżowanie między
+  planetami obnażyły, że układ słoneczny jest tak jakby 2D LUB mam takie wrażenie przez to, że skybox się rusza przy
+  warpie. Ruszający się skybox — to pozostałość po 2D / izometrycznej wersji.” Decyzja: w nowej grze niebo leży
+  w NIESKOŃCZONOŚCI — jego obraz zależy wyłącznie od orientacji kamery. Lot, dopalacz, hipercruise, warp ani teleport
+  okrętu go nie obracają i nie przesuwają.
+- Za flagą jednego świata (`Core3D.jedenSwiat`, ustawia ją tylko `src/gra/start.js`): `SkySphere.update` idzie gałęzią
+  `_updateFixed` (`sky3D.js`) — macierz świat → niebo STAŁA (`skyFixedWorldMatrix`, `skyScroll.js`: orientacja startowa
+  `SKY_START`, ten sam kadr startu co dotąd), bez tropiciela drogi, prawa tempa i `skyScrollMove`: tempo 0, droga nieba
+  (`scroll.driveX / driveY`) 0, smuga jasnych gwiazd 0, udział drobnych gwiazd 1. Tryb nieba zawsze `sfera` (adres
+  `?niebo=plaska` ignorowany — płaszczyzna jedzie paralaksą). Bez flagi (dema, inne strony) — dawna ścieżka bit w bit.
+  A/B pomiaru: `?nieboRuch=1` — w jednym świecie dawny obrót z drogi.
+- Co gra rysuje: kamera nowej gry to zawsze perspektywa `free3d`, więc niebo to sfera `Sky3D` w oku kamery (materiał
+  `createSkySphereMeshMaterial`, kierunek = `worldMat` · kierunek świata piksela) — lustro CPU kierunku nieba w pikselu
+  `skyDirAtPixel` (`skyScroll.js`). Czworokąt kamery z góry, kwady jasnych gwiazd i PAMIĘĆ NIEBA (`cacheHook`) działają
+  tylko w kamerze z góry — w nowej grze niebo idzie co klatkę wprost (`cacheStats.direct`), bez zmian wobec stanu sprzed.
+  Gdyby wróciła kamera z góry z flagą: widok = obrót kadru × stała orientacja, pamięć liczy się jak dotąd (`frameAngle`).
+- GameStars (`StarSystem`, płaskie warstwy deep / mid / speed z paralaksą ekranową — `starParallax.js`) w jednym świecie
+  są wyłączone w każdej kamerze (w perspektywie i tak schowane). Warstwa SPEED (13% gwiazd, paralaksa 1,02–1,78 ruchu
+  kamery, smuga 1,75) to płaska warstwa przesuwana szybciej niż świat — udawane „drobiny tuż przed obiektywem”, nie ma
+  odpowiednika w prawdziwym 3D. Wrażenie prędkości w nowej grze ma dać coś, co leży w świecie (propozycja: pył kosmiczny
+  jako drobiny 3D przy okręcie — reguła `pyl-kosmiczny`), nie warstwa tła.
+- Zasłona pola pasa (`beltVeil.js`, kwad ekranu z kłębami przesuwanymi o 0,002 drogi środka widoku) i błyski burzy
+  w niej (paralaksa widoku z góry) — w jednym świecie wyłączone (`AsteroidBelt._updateVeil`). Dziś pas w `free3d` nowej
+  gry i tak się nie rysuje (`_computeView3D` wymaga `View3D.active`, którego gra nie ustawia).
+- Reszta tła nowej gry stoi w prawdziwym miejscu (przegląd 2026-12-14): Słońce, planety, księżyce i małe ciała na
+  z = 0 (`_placeFree3D`, `jedenSwiatOn`), korona Słońca twarzą do kamery (zależy od orientacji, nie od drogi), ring „Halo”
+  kamerą `cameraPersp`; pasma skał tła, mgła i dno ośrodka pasa — bryły w świecie. Warp „Nurt”, soczewka świata,
+  `SpaceDust3D`, bitwa w głębi, tło strefy i gaz przestrzeni nowa gra dziś nie importuje (tylko `render.worker.js`) —
+  przy wpięciu sprawdzić, czy nie wnoszą paralaksy z drogi.
+- Pilnuje: `tests/nieboNieruchome.test.mjs` (zwykły lot, skok o 1 mln j., teleport i fregata zwiadu nie zmieniają
+  macierzy; ten sam kwaternion kamery = ten sam kierunek nieba w pikselu; obrót kamery o kąt = obrót nieba o kąt; bez
+  flagi droga dalej obraca niebo). W grze: `node scripts/webgpu/gra-zrzuty.mjs --sceny niebo [--query nieboRuch=1]`
+  (zrzuty i liczby — `raport.sceny.niebo`: przesunięcie gwiazd po 4 s lotu z dopalaczem i po teleporcie o 1 mln j.,
+  głosowanie par jasnych punktów poza maskami ciał i okrętu; obrót wolnej kamery o az +6° i kąt +7° — błąd pikseli
+  gwiazd wobec rzutu kamery; pomiar: `scripts/webgpu/nieboPomiar.mjs`). Kod 1, gdy gwiazdy się ruszyły (> 0,5 px).
 
 ## Niebo-sfera — tło gry (DECYZJE-2 N1–N3, domyślne od 2026-10-26)
 

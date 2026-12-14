@@ -10,11 +10,15 @@
 // Układ: GRA 2D (x, y w dół) + wysokość z — jak mapa układu (`mapaUkladu.js`); przeliczenie z fizyki w `uklad.js`.
 // ============================================================
 import { resolveRingPlanetWorldRadius, RING_PLANET_WORLD_RADII, normalizeRingPlanetKey } from '../3d/ringScale.js';
+import { atmosferaPlanetyDane } from '../data/atmosferyPlanet.js';
 
 /** Mnożnik promienia planet bez ringu w obrazie (kopia `PLANET_SIZE_MULTIPLIER` z `planet3d.assets.js`). */
 export const MNOZNIK_PROMIENIA_PLANETY = 4.5;
-/** Grubość atmosfery [j.]: planety z ringiem — wysokość powłoki poświaty (`RING_ATMOSPHERE_TUNE`), inne — ułamek R. */
-export const ATMOSFERA = Object.freeze({ earth: 1250, mars: 700, jupiter: 2400, ulamekInnych: 0.03 });
+/**
+ * Grubość atmosfery = wysokość powłoki atmosfery z obrazu [ułamek R]: `ATMOSFERY_PLANET` (`src/data/atmosferyPlanet.js` —
+ * liczby z dema `planeta-zblizenie`, 2026-12-13; dawniej 1250 / 700 / 2400 j. — wysokość płaskiej poświaty limbu starej
+ * gry). Ziemia 0,07 R = 2646 j., Mars 1800, Jowisz 3360. Planety bez atmosfery (Merkury) — 0.
+ */
 
 /** Promień rysowanej kuli planety [j.]. */
 export function promienPlanety(p) {
@@ -22,8 +26,8 @@ export function promienPlanety(p) {
 }
 /** Grubość atmosfery planety [j.]. */
 export function atmosferaPlanety(p) {
-  const k = normalizeRingPlanetKey(p);
-  return ATMOSFERA[k] ?? promienPlanety(p) * ATMOSFERA.ulamekInnych;
+  const d = atmosferaPlanetyDane(p);
+  return d ? promienPlanety(p) * d.grubosc : 0;
 }
 
 /** Lista kul świata: { id, nazwa, x, y (gra), R, atm } — Słońce i planety układu. */

@@ -1,0 +1,100 @@
+// NOWA GRA (krok 3 planu `docs/PLAN-nowa-gra-3d.md`) — BRONIE OKRĘTÓW W RDZENIU (moduł czysty: bez three, DOM i okna).
+//
+// Karta broni gry (`MASTER_WEAPONS`, `src/data/weapons.js`) → parametry rdzenia: lot pocisku (prędkość, zasięg, rozrzut,
+// kadencja, lufy, salwa), prawo trafienia `strzal` (`plyty/bron.js`: obrazenia, promień pchnięcia węzłów, wybuch) i ruch
+// wieży (szybkość obrotu, zakres pochylenia lufy). Liczby obrażeń = `baseDamage` karty (demo szkieletu stroiło płyty
+// i belki pod te same liczby: Tempest 12, Yamato L 450, rakieta 1000).
+//
+// GEOMETRIA WIEŻ (`RODZINY_WIEZ`): czop (tx, tz), lufy (y, z), przesunięcie luf, wylot `muzzleX`, zakres pochylenia —
+// liczby z układu modeli broni 3D (`src/3d/ships3d/weapons/weapons3D.js`, `buildWeapon3D(rodzina).trunnion …`), w
+// jednostkach LOKALNYCH wieży (× `skala` gniazda). Rdzeń nie importuje modułów obrazu — zgodność liczb pilnuje test
+// `tests/walkaRdzen.test.mjs`.
+import { MASTER_WEAPONS } from '../../data/weapons.js';
+
+const DEG = Math.PI / 180;
+
+/** Rodzaj pocisku w puli: pocisk balistyczny / energetyczny, rakieta (lot `rakietyLot.js`), wiązka (natychmiast). */
+export const RODZAJ = Object.freeze({ POCISK: 0, RAKIETA: 1, WIAZKA: 2 });
+
+/** Szybkość obrotu wieży [°/s] wg rozmiaru broni (kurs; pochylenie × 0,8). */
+const OBROT_ROZMIARU = Object.freeze({ S: 140, M: 80, L: 50, Capital: 32 });
+/** Promień pchnięcia węzłów [j.] wg rozmiaru (demo: lekka 9, ciężka 26, rakieta 40). */
+const PCHNIECIE_ROZMIARU = Object.freeze({ S: 7, M: 9, L: 14, Capital: 26 });
+
+/**
+ * Układ modeli wież (jednostki lokalne; +X przód, +Z w górę, czop w (tx, 0, tz)). `pion` [°] — zakres pochylenia lufy
+ * (decyzja użytkownika D2 2026-12-06: górne wieże nie głębiej niż ~8° pod poziom, Yamato −5°). `wyrzutnia` — wylot
+ * rakiet w górę (komora pionowa).
+ */
+export const RODZINY_WIEZ = Object.freeze({
+  tempest1: Object.freeze({ t: [9, 5], lufy: [[0, 0]], przes: null, wylot: 25, pion: [-8, 70] }),
+  tempest2: Object.freeze({ t: [9, 5], lufy: [[-5, 0], [5, 0]], przes: null, wylot: 25, pion: [-8, 70] }),
+  yamato2: Object.freeze({ t: [16, 10.2], lufy: [[-6.75, -0.8], [6.75, -0.8]], przes: [-2, -2], wylot: 42, pion: [-5, 50] }),
+  yamato: Object.freeze({ t: [16, 10.2], lufy: [[-6.75, -0.8], [0, 0], [6.75, -0.8]], przes: [-2, 0, -2], wylot: 42, pion: [-5, 50] }),
+  heliosPd: Object.freeze({ t: [5, 4], lufy: [[0, 0]], przes: null, wylot: 13, pion: [-10, 85] }),
+  cruise: Object.freeze({ t: [0.5, 8.2], lufy: [[-5, 0], [0, 0], [5, 0]], przes: null, wylot: 15.5, pion: [0, 60], wyrzutnia: true })
+});
+
+/** Broń → rodzina modelu 3D (podzbiór `WEAPON3D_FAMILY` obrazu — te bronie, które stoją na gniazdach okrętów). */
+export const RODZINA_BRONI = Object.freeze({
+  railgun_mk1: 'tempest1', railgun_mk2: 'tempest2', tempest_ion_s: 'tempest1', tempest_ion_l: 'tempest1',
+  special_yamato_l: 'yamato2', special_yamato_cannon: 'yamato', laser_pd_mk1: 'heliosPd', missile_rack: 'cruise'
+});
+
+/** Skala modelu wieży (świat / lokalne) jak `weapon3DScale(def, klasaKadluba)` obrazu (te same tabele). */
+const SKALA_ROZMIARU = Object.freeze({ Capital: 1.75, L: 1.02, M: 0.76, S: 0.52 });
+const SKALA_KATEGORII = Object.freeze({ beam: 0.94, ciws: 0.88, flak: 0.92, rocket: 0.82, torpedo: 0.9 });
+const SKALA_KLASY = Object.freeze({ S: 0.5, M: 0.7, L: 0.88, Capital: 1 });
+export function skalaWiezy(id, klasaKadluba = 'Capital') {
+  const w = MASTER_WEAPONS[id] || {};
+  return (SKALA_ROZMIARU[w.size] || SKALA_ROZMIARU.M) * (SKALA_KATEGORII[String(w.category || '').toLowerCase()] || 1) * (SKALA_KLASY[klasaKadluba] ?? 1);
+}
+
+const _cache = new Map();
+
+/** Parametry broni rdzenia z karty gry (zamrożone, raz na id); null — nieznana broń. */
+export function bronOkretu(id) {
+  if (_cache.has(id)) return _cache.get(id);
+  const w = MASTER_WEAPONS[id];
+  if (!w) { _cache.set(id, null); return null; }
+  const rakieta = w.category === 'rocket' || w.category === 'torpedo';
+  const wiazka = !rakieta && !Number.isFinite(Number(w.baseSpeed));
+  const obr = Number(w.baseDamage) || 10;
+  const rodzina = RODZINA_BRONI[id] || null;
+  const R = rodzina ? RODZINY_WIEZ[rodzina] : null;
+  const obrot = (OBROT_ROZMIARU[w.size] || 80) * DEG;
+  const b = Object.freeze({
+    id, nazwa: w.name || id, rozmiar: w.size || 'M', kategoria: w.category || '',
+    rodzaj: rakieta ? RODZAJ.RAKIETA : wiazka ? RODZAJ.WIAZKA : RODZAJ.POCISK,
+    rodzina,
+    // prawo trafienia (`strzal`, `belkiStrzalu`)
+    obrazenia: obr,
+    promien: rakieta ? 40 : obr >= 150 ? 26 : (PCHNIECIE_ROZMIARU[w.size] || 9),
+    wybuch: rakieta ? (Number(w.explosionRadius) || 72) * 0.76 : 0,
+    // lot
+    predkosc: wiazka ? 0 : (Number(w.baseSpeed) || 3000),
+    zasieg: Number(w.baseRange) || 2000,
+    przeladowanie: Math.max(0.05, Number(w.cooldown) || 1),
+    rozrzut: Number(w.spread) || 0,
+    lufy: Math.max(1, Math.min(R ? R.lufy.length : 1, (w.barrelsPerShot | 0) || (R ? R.lufy.length : 1))),
+    salwa: Math.max(1, (w.burstCount | 0) || 1), odstepSalwy: Number(w.burstDelay) || 0.1,
+    // wieża
+    obrot, obrotPion: obrot * 0.8,
+    katMin: (R ? R.pion[0] : -8) * DEG, katMax: (R ? R.pion[1] : 70) * DEG
+  });
+  _cache.set(id, b);
+  return b;
+}
+
+/** Grupy broni (klawisze 1 / 2 / 3 jak w starej grze; 4 — obrona punktowa, bez klawisza w kroku 3). */
+export const GRUPY = Object.freeze({ DZIALA: 1, BATERIA: 2, RAKIETY: 3, OBRONA: 4 });
+export const NAZWY_GRUP = Object.freeze({ 1: 'działa', 2: 'bateria główna', 3: 'rakiety', 4: 'obrona punktowa' });
+
+/** Grupa broni wg karty (bez wpisu w gnieździe). */
+export function grupaBroni(id) {
+  const w = MASTER_WEAPONS[id] || {};
+  if (w.category === 'rocket' || w.category === 'torpedo') return GRUPY.RAKIETY;
+  if (w.mountType === 'aux') return GRUPY.OBRONA;
+  if (w.mountType === 'special') return GRUPY.BATERIA;
+  return GRUPY.DZIALA;
+}

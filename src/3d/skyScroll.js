@@ -527,6 +527,44 @@ export function skyWorldMatrix(s, out) {
   return out;
 }
 
+// ── niebo nieruchome (nowa gra, `Core3D.jedenSwiat`) ─────────────────────────────────────────────────────────
+// Uwaga użytkownika 2026-12-14 (po locie i warpie między planetami): „warp i podróżowanie między planetami obnażyły, że
+// układ słoneczny jest tak jakby 2D LUB mam takie wrażenie przez to, że skybox się rusza przy warpie. Ruszający się
+// skybox — to pozostałość po 2D / izometrycznej wersji.” Decyzja: w jednym świecie niebo leży w nieskończoności —
+// macierz świat → niebo jest STAŁA (orientacja startowa SKY_START, ten sam kadr startu co dotąd), obraz zależy tylko od
+// orientacji kamery. Droga statku (lot, dopalacz, hipercruise, warp, teleport) nie obraca nieba.
+
+/** Stała macierz świat (scena three) → niebo jednego świata (wierszami) — orientacja startowa, bez drogi. */
+export function skyFixedWorldMatrix(out, start = SKY_START) {
+  const q = skyStartQuat(new Float64Array(4), start);
+  const m = quatToMat3(q, _qm);
+  for (let i = 0; i < 3; i++) for (let k = 0; k < 3; k++) out[i * 3 + k] = m[k * 3 + i];
+  return out;
+}
+
+/**
+ * Lustro CPU sfery kamer 3D (skySphere.tsl.js: createSkySphereMeshMaterial): kierunek NIEBA widziany w pikselu (px, py)
+ * [px od lewego górnego rogu] kamery perspektywy o kwaternionie `camQ` (x y z w, osie sceny; kamera three patrzy w −Z),
+ * pionowym polu widzenia `fovDeg` i kadrze W × H. Sfera stoi w oku bez obrotu, więc kierunek świata = camQ · promień widoku,
+ * a niebo = worldMat · kierunek świata. worldMat — 9 liczb wierszami (skyWorldMatrix / skyFixedWorldMatrix).
+ */
+export function skyDirAtPixel(worldMat, camQ, fovDeg, W, H, px, py, out) {
+  const t = Math.tan((Number(fovDeg) || 58) * DEG * 0.5);
+  const vx = ((px + 0.5) / W * 2 - 1) * t * (W / H);
+  const vy = (1 - (py + 0.5) / H * 2) * t;
+  const vz = -1;
+  const m = quatToMat3(camQ, _qm);
+  const wx = m[0] * vx + m[1] * vy + m[2] * vz;
+  const wy = m[3] * vx + m[4] * vy + m[5] * vz;
+  const wz = m[6] * vx + m[7] * vy + m[8] * vz;
+  const sx = worldMat[0] * wx + worldMat[1] * wy + worldMat[2] * wz;
+  const sy = worldMat[3] * wx + worldMat[4] * wy + worldMat[5] * wz;
+  const sz = worldMat[6] * wx + worldMat[7] * wy + worldMat[8] * wz;
+  const l = Math.sqrt(sx * sx + sy * sy + sz * sz) || 1;
+  out[0] = sx / l; out[1] = sy / l; out[2] = sz / l;
+  return out;
+}
+
 /** Kąt obrotu między dwiema macierzami obrotu (wierszami) [rad]. */
 export function mat3AngleBetween(a, b) {
   let tr = 0;

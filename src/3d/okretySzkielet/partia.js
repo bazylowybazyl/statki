@@ -8,12 +8,20 @@
 // w układzie obiektu) — wspólnym dla wszystkich materiałów; strona wysyła tylko zmieniony zakres obiektów.
 // Wierzchołek: v' = R (v + Σ w_k r_k / Σ w_k) + t, normalna R n (gięcie nie obraca normalnej — płyty wygięte o kilka
 // jednostek na 30 j. długości). Grupa siatek wisi w RAMIE M (macierz grupy = poza ciała głównego, `ramaM`).
-// Graf raz na okręt (tablica PBR i bufor póz są węzłami okrętu).
+// GRA (krok 3, 2026-12-13 — dług „MATERIAŁ NA OKRĘT” z reguły `gra-3d` zdjęty): GRAF RAZ NA RODZAJ. Pozy i rekordy lotu
+// WSZYSTKICH okrętów w jednej puli buforów storage (`ZasobyPlyt`: zakres obiektów na okręt, przydział i zwrot w biegu),
+// parametry PBR materiałów GLB w puli tablicy (zakres na MODEL), geometria — raz na model (wspólna dla okrętów tego
+// modelu). Materiał okrętu to lekka kopia materiału bazowego (`clone()` — te same węzły, ten sam program) z wartościami
+// w `material.uniforms` (baza obiektów, baza materiałów, czas lotu, rama obrazu, postacie drgań — węzły
+// `uniform().onObjectUpdate`). Okręt dodany w biegu nie buduje grafu ani pipeline'u (ten sam układ atrybutów i program).
+// Części ukryte w obrazie (wieże zastąpione modelem broni, `walka/gniazda.js` — `ukryjCzesc`) wypadają z geometrii
+// modelu; trafienia fizyki mają swoje dane (`d.glb.trafienia`) bez zmian.
 import * as THREE from 'three/webgpu';
-import { Fn, attribute, cos, cross, dot, float, int, length, max, normalGeometry, normalLocal, normalize, positionGeometry, select, sin, storage, uniform, uniformArray, varying, vec3, vec4 } from 'three/tsl';
+import { Fn, attribute, cos, cross, dot, float, int, length, max, normalGeometry, normalLocal, normalize, positionGeometry, select, sin, storage, uniform, varying, vec3, vec4 } from 'three/tsl';
 import { LOT_FLOAT, POZA_FLOAT } from '../../okrety-szkielet/plyty/plyty.js';
-import { zUgieciem } from './drganiaTSL.js';
+import { zUgieciem, uniformyDrganObiektu } from './drganiaTSL.js';
 import { naprawTrojkaty } from '../../okrety-szkielet/obraz/naprawaTrojkatow.js';
+import { zbierzZakresy, scalZakresy } from '../zakresyWysylki.js';
 
 const VEC4_NA_OBIEKT = POZA_FLOAT / 4;
 const VEC4_LOTU = LOT_FLOAT / 4;
@@ -22,66 +30,125 @@ const VEC4_LOTU = LOT_FLOAT / 4;
 export const CIEN_LOTU = { tryb: uniform(0), duzeOd: uniform(30) };
 /** Numer obiektu i materiału w jednym atrybucie `obj` (float32, dokładny do 2²⁴): obiekt + materiał · OBJ_MAT. */
 export const OBJ_MAT = 8192;
+/** Pojemność pul: obiekty płyt wszystkich okrętów (Iron Skull ~4300, Atlas ~2150) i wektory PBR (2 na materiał GLB). */
+export const PULA_PLYT = Object.freeze({ obiekty: 131072, wektoryPbr: 8192 });
 
-export class PartiePlyt {
+// wartość okrętu z `material.uniforms` rysowanego OBIEKTU (graf wspólny). AGENT: z `object.material`, nie z `material`
+// ramki — w passie mapy cienia three podmienia materiał na wspólny materiał cienia (bez `uniforms`): wartości spadały do
+// zera i cień każdego okrętu poza pierwszym (i płyt w locie) liczył się z cudzych danych puli.
+export const wartoscObiektu = (klucz, init) => ({ object, material }) => (object?.material?.uniforms ?? material?.uniforms)?.[klucz]?.value ?? init;
+const zObiektu = (klucz, init, typ) => uniform(init, typ).onObjectUpdate(wartoscObiektu(klucz, init));
+
+/**
+ * Pule GPU płyt wszystkich okrętów (jedna na świat obrazu) + materiał bazowy (graf raz) + geometria raz na model.
+ */
+export class ZasobyPlyt {
+  constructor({ obiekty = PULA_PLYT.obiekty, wektoryPbr = PULA_PLYT.wektoryPbr, envMap = null, envMapIntensity = 1 } = {}) {
+    this.cap = obiekty;
+    this.atrPoz = new THREE.StorageBufferAttribute(new Float32Array(obiekty * POZA_FLOAT), 4);
+    this.atrPoz.name = 'statkiSzkielet/pozy (pula)';
+    this.wezelPoz = storage(this.atrPoz, 'vec4', obiekty * VEC4_NA_OBIEKT).toReadOnly().setName('pozyPlyt');
+    this.atrLot = new THREE.StorageBufferAttribute(new Float32Array(obiekty * LOT_FLOAT), 4);
+    this.atrLot.name = 'statkiSzkielet/lot (pula)';
+    this.wezelLot = storage(this.atrLot, 'vec4', obiekty * VEC4_LOTU).toReadOnly().setName('lotPlyt');
+    this.atrPbr = new THREE.StorageBufferAttribute(new Float32Array(wektoryPbr * 4), 4);
+    this.atrPbr.name = 'statkiSzkielet/pbr (pula)';
+    this.wezelPbr = storage(this.atrPbr, 'vec4', wektoryPbr).toReadOnly().setName('pbrPlyt');
+    this.capPbr = wektoryPbr; this.nPbr = 0;
+    this.wolne = [[0, obiekty]];           // wolne zakresy obiektów [start, ile] (przydział pierwszy pasujący)
+    this.pbrModelu = new Map();            // klucz modelu → { baza, emisyjne }
+    this.geometrie = new Map();            // klucz modelu → { geo, naprawa }
+    // węzły wartości okrętu (graf wspólny)
+    this.u = {
+      bazaOb: zObiektu('bazaOb', 0), bazaMat: zObiektu('bazaMat', 0), t: zObiektu('t', 0),
+      rmT: zObiektu('rmT', new THREE.Matrix3()), pm: zObiektu('pm', new THREE.Vector3())
+    };
+    this.drg = uniformyDrganObiektu();
+    this.material = this._materialBazowy();
+    if (envMap) { this.material.envMap = envMap; this.material.envMapIntensity = envMapIntensity; }
+    this.licz = { przydzialy: 0, zwroty: 0, uzyte: 0 };
+  }
+
+  /** Zakres `n` obiektów w puli → początek albo −1 (pula pełna). */
+  przydziel(n) {
+    for (let i = 0; i < this.wolne.length; i++) {
+      const w = this.wolne[i];
+      if (w[1] < n) continue;
+      const s = w[0];
+      w[0] += n; w[1] -= n;
+      if (w[1] === 0) this.wolne.splice(i, 1);
+      this.licz.przydzialy++; this.licz.uzyte += n;
+      return s;
+    }
+    return -1;
+  }
+  /** Zwrot zakresu (scalanie sąsiednich). */
+  zwolnij(s, n) {
+    this.wolne.push([s, n]);
+    this.wolne.sort((a, b) => a[0] - b[0]);
+    for (let i = this.wolne.length - 2; i >= 0; i--) {
+      const a = this.wolne[i], b = this.wolne[i + 1];
+      if (a[0] + a[1] === b[0]) { a[1] += b[1]; this.wolne.splice(i + 1, 1); }
+    }
+    this.licz.zwroty++; this.licz.uzyte -= n;
+  }
+
+  /** Parametry PBR materiałów GLB modelu w puli (raz na model) → baza (indeks wektora). */
+  pbrDla(klucz, partie) {
+    let p = this.pbrModelu.get(klucz);
+    if (p) return p;
+    const baza = this.nPbr, n = partie.length * 2;
+    if (baza + n > this.capPbr) throw new Error(`płyty: pula PBR pełna (${this.capPbr})`);
+    const A = this.atrPbr.array, emisyjne = [];
+    partie.forEach((P, m) => {
+      const gm = P.material, pbr = gm.pbrMetallicRoughness || {};
+      const bc = pbr.baseColorFactor || [0.6, 0.6, 0.6, 1];
+      const em = gm.emissiveFactor || [0, 0, 0];
+      const es = gm.extensions?.KHR_materials_emissive_strength?.emissiveStrength ?? 1;
+      A.set([bc[0], bc[1], bc[2], pbr.metallicFactor ?? 0, em[0] * es, em[1] * es, em[2] * es, pbr.roughnessFactor ?? 0.6], (baza + m * 2) * 4);
+      emisyjne.push(em[0] + em[1] + em[2] > 0);
+    });
+    this.nPbr += n;
+    zbierzZakresy(this.atrPbr, baza * 4, n * 4);
+    p = { baza, emisyjne };
+    this.pbrModelu.set(klucz, p);
+    return p;
+  }
+
   /**
-   * @param partie   `partieZGlb(...).partie`
-   * @param poza     Float32Array (StanPlyt.poza)
-   * @param nOb      liczba obiektów
-   * @param opcje    { typ: M.typ (1 — część; cofnięcie pod płyty), naprawa: false — geometria GLB bez naprawy trójkątów (A/B) }
+   * Geometria modelu (raz na model; wspólna dla okrętów tego modelu): wszystkie partie GLB w jednej siatce, numer
+   * materiału w `obj`, naprawa trójkątów, bez trójkątów obiektów `ukryte` (Set indeksów).
    */
-  constructor(partie, poza, nOb, lot = new Float32Array(nOb * LOT_FLOAT), drg = null, opcje = {}) {
-    this.nOb = nOb;
-    this.drg = drg;                                         // postacie drgań kadłuba (sprężystość) — płyty przypięte
-    // LOT płyt na karcie (12-09): rekord startowy na obiekt (`StanPlyt.lot`, 5 × vec4), wysyłany tylko przy zdarzeniu
-    // (oderwanie, odbicie, rozbicie, kopnięcie); poza w locie z czasu klatki i ramy obrazu okrętu (uniformy)
-    this.atrLot = new THREE.StorageBufferAttribute(lot, 4);
-    this.atrLot.name = 'statkiSzkielet/lot';
-    this.wezelLot = storage(this.atrLot, 'vec4', nOb * VEC4_LOTU).toReadOnly().setName('lotPlyt');
-    this.uT = uniform(0);                                   // czas klatki − baza czasu rekordów [s]
-    this.uRmT = uniform(new THREE.Matrix3());               // Rᵀ ramy obrazu okrętu (świat → rama grupy)
-    this.uPm = uniform(new THREE.Vector3());                // początek ramy obrazu − kotwica rekordów
-    this._zakresyLotu = [];
-    this.atrPoz = new THREE.StorageBufferAttribute(poza, 4);
-    this.atrPoz.name = 'statkiSzkielet/pozy';
-    this.wezelPoz = storage(this.atrPoz, 'vec4', nOb * VEC4_NA_OBIEKT).toReadOnly().setName('pozyPlyt');
-    this._zakres = { start: 0, count: 0 };
-    this.atrPoz.clearUpdateRanges = function () { this.updateRanges.length = 0; };
-    this.grupa = new THREE.Group();
-    this.grupa.name = 'płyty i części';
-    this.grupa.matrixAutoUpdate = false;
-    // JEDNA siatka na okręt (12-09, optymalizacja: 12–25 partii po materiale × scena i cień = do 140 rysunków na 4 okręty,
-    // ~15–25 µs procesora każdy): wszystkie partie w jednej geometrii, numer materiału w atrybucie `obj` (obiekt +
-    // materiał · OBJ_MAT), parametry PBR materiałów GLB (barwa, metaliczność, chropowatość, emisja) w tablicy uniformów —
-    // ten sam wzór cieniowania co materiał na partię (barwa × barwa wierzchołka, emisja × barwa wierzchołka).
+  geometria(d, ukryte = null, opcje = {}) {
+    const klucz = d.klucz || d.nazwa;
+    let g0 = this.geometrie.get(klucz);
+    if (g0) return g0;
+    const partie = d.glb.partie, nOb = d.M.n;
     if (nOb >= OBJ_MAT) throw new Error(`płyty: ${nOb} obiektów — więcej niż OBJ_MAT (${OBJ_MAT})`);
+    const pbr = this.pbrDla(klucz, partie);
     let nW = 0, nI = 0;
     for (const P of partie) { nW += P.pos.length / 3; nI += P.idx.length; }
     const pos = new Float32Array(nW * 3), nor = new Float32Array(nW * 3), col = new Uint8Array(nW * 4), skA = new Uint8Array(nW * 4), skB = new Uint8Array(nW * 4);
     const obj = new Float32Array(nW), idx = new Uint32Array(nI);
-    const tab = [], emisyjne = [];
     let w0 = 0, i0 = 0;
     partie.forEach((P, m) => {
       const n = P.pos.length / 3;
       pos.set(P.pos, w0 * 3); nor.set(P.nor, w0 * 3); col.set(P.col, w0 * 4); skA.set(P.skinA, w0 * 4); skB.set(P.skinB, w0 * 4);
       for (let k = 0; k < n; k++) obj[w0 + k] = P.obj[k] + m * OBJ_MAT;
-      for (let t = 0; t < P.idx.length; t++) idx[i0 + t] = P.idx[t] + w0;
-      w0 += n; i0 += P.idx.length;
-      const gm = P.material, pbr = gm.pbrMetallicRoughness || {};
-      const bc = pbr.baseColorFactor || [0.6, 0.6, 0.6, 1];
-      const em = gm.emissiveFactor || [0, 0, 0];
-      const es = gm.extensions?.KHR_materials_emissive_strength?.emissiveStrength ?? 1;
-      tab.push(new THREE.Vector4(bc[0], bc[1], bc[2], pbr.metallicFactor ?? 0), new THREE.Vector4(em[0] * es, em[1] * es, em[2] * es, pbr.roughnessFactor ?? 0.6));
-      emisyjne.push(em[0] + em[1] + em[2] > 0);
+      for (let t = 0; t < P.idx.length; t += 3) {
+        if (ukryte && ukryte.has(P.obj[P.idx[t]])) continue;
+        idx[i0++] = P.idx[t] + w0; idx[i0++] = P.idx[t + 1] + w0; idx[i0++] = P.idx[t + 2] + w0;
+      }
+      w0 += n;
     });
     // AGENT: NAPRAWA TRÓJKĄTÓW (zgłoszenie 12-10, `naprawaTrojkatow.js`): rozdarte n-kąty, duplikaty w jednej płaszczyźnie
-    // (żar silników na stali), części pod płyty — tylko obraz; dane trafień bez zmian. `?naprawa=0` — surowy GLB (A/B).
-    let G = { pos, nor, col, skA, skB, obj, idx };
-    this.naprawa = null;
+    // (żar silników na stali), części pod płyty — tylko obraz; dane trafień bez zmian.
+    let G = { pos, nor, col, skA, skB, obj, idx: idx.subarray(0, i0) };
+    let naprawa = null;
     if (opcje.naprawa !== false) {
       const t0 = performance.now();
-      const r = naprawTrojkaty(G, { objMat: OBJ_MAT, emisyjny: (mt) => !!emisyjne[mt], typ: opcje.typ || null });
-      G = r.g; this.naprawa = { ...r.stat, ms: Math.round(performance.now() - t0) };
+      const r = naprawTrojkaty(G, { objMat: OBJ_MAT, emisyjny: (mt) => !!pbr.emisyjne[mt], typ: d.M.typ || null });
+      G = r.g; naprawa = { ...r.stat, ms: Math.round(performance.now() - t0) };
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(G.pos, 3));
@@ -90,44 +157,39 @@ export class PartiePlyt {
     g.setAttribute('skinA', new THREE.BufferAttribute(G.skA, 4, true));
     g.setAttribute('skinB', new THREE.BufferAttribute(G.skB, 4, true));
     g.setAttribute('obj', new THREE.BufferAttribute(G.obj, 1));
-    g.setIndex(new THREE.BufferAttribute(G.idx, 1));
+    g.setIndex(new THREE.BufferAttribute(G.idx.slice ? G.idx.slice() : G.idx, 1));
     // obiekty ruszają się dowolnie (w locie daleko od okrętu) — bez cullingu po kuli geometrii
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e7);
-    this.tabelaMat = uniformArray(tab, 'vec4').setName('pbrPlyt');
-    const m = this._materialWspolny();
-    // gra (Core3D): mapa otoczenia tylko płyt (`otoczenie.js`) — przed pierwszą kompilacją (tekstura w kluczu materiału)
-    if (opcje.envMap) { m.envMap = opcje.envMap; m.envMapIntensity = opcje.envMapIntensity ?? 1; }
-    const sm = new THREE.Mesh(g, m);
-    sm.name = 'płyty (wszystkie materiały)';
-    sm.frustumCulled = false;
-    sm.castShadow = true; sm.receiveShadow = true;
-    this.grupa.add(sm);
-    this.siatki = [sm]; this.materialy = [m];
+    g0 = { geo: g, naprawa, pbr };
+    this.geometrie.set(klucz, g0);
+    return g0;
   }
 
-  /** Materiał wszystkich partii: parametry PBR z tablicy po numerze materiału z atrybutu `obj` (etap wierzchołków). */
-  _materialWspolny() {
+  /** Materiał bazowy płyt: parametry PBR z puli po numerze materiału (etap wierzchołków), poza z puli obiektów. */
+  _materialBazowy() {
     const m = new THREE.MeshStandardNodeMaterial();
     m.name = 'statkiSzkielet/plyty';
     m.side = THREE.DoubleSide;     // części otwarte (wyloty dysz, spody skrzynek) — jak `doubleSided` w GLB
     m.map = null; m.alphaMap = null;
     const kolor = attribute('color', 'vec4');
-    const mat = int(attribute('obj', 'float')).div(OBJ_MAT);
-    const a = varying(this.tabelaMat.element(mat.mul(2)), 'vPbrA'), b = varying(this.tabelaMat.element(mat.mul(2).add(1)), 'vPbrB');
+    const mat = int(attribute('obj', 'float')).div(OBJ_MAT).add(int(this.u.bazaMat.div(2)));
+    const a = varying(this.wezelPbr.element(mat.mul(2)), 'vPbrA'), b = varying(this.wezelPbr.element(mat.mul(2).add(1)), 'vPbrB');
     m.colorNode = vec4(a.xyz.mul(kolor.rgb), 1.0);
     m.metalnessNode = a.w;
     m.roughnessNode = b.w;
     m.emissiveNode = b.xyz.mul(kolor.rgb);
     m.positionNode = this._pozycja(false);
     m.castShadowPositionNode = this._pozycja(true);
+    m.uniforms = {};
     return m;
   }
 
-  // wierzchołek po pozie i wygięciu obiektu (graf wklejany na materiał; węzeł bufora wspólny)
+  // wierzchołek po pozie i wygięciu obiektu (graf wklejany na materiał; węzły pul wspólne)
   _pozycja(cien) {
-    const P = this.wezelPoz;
+    const P = this.wezelPoz, U = this.u, drg = this.drg;
     return Fn(() => {
-      const o = int(attribute('obj', 'float')).mod(OBJ_MAT).mul(VEC4_NA_OBIEKT).toVar();
+      const ob = int(attribute('obj', 'float')).mod(OBJ_MAT).add(int(U.bazaOb)).toVar();
+      const o = ob.mul(VEC4_NA_OBIEKT).toVar();
       const wa = vec4(attribute('skinA', 'vec4')).toVar();
       const wb = vec4(attribute('skinB', 'vec4')).toVar();
       const s = float(max(wa.x.add(wa.y).add(wa.z).add(wa.w).add(wb.x).add(wb.y), 1e-4)).toVar();
@@ -143,13 +205,13 @@ export class PartiePlyt {
       const nA = vec3(dot(r0.xyz, n), dot(r1.xyz, n), dot(r2.xyz, n)).toVar();
       const pA0 = vec3(dot(r0.xyz, v).add(r0.w), dot(r1.xyz, v).add(r1.w), dot(r2.xyz, v).add(r2.w));
       // płyta przypięta gnie się z kadłubem — przy odciętej części nie (znacznik w w pierwszej reszty, `plyty.js`)
-      const pA = vec3(this.drg ? zUgieciem(pA0, this.drg, float(1.0).sub(P.element(o.add(3)).w)) : pA0).toVar();
+      const pA = vec3(zUgieciem(pA0, drg, float(1.0).sub(P.element(o.add(3)).w))).toVar();
       // obiekt W LOCIE: p(t) = p0 + v (t − t0), q(t) = obrót o ω (t − t0) · q0 (jak `StanPlyt._wChwili`), wierzchołek
       // Rw (v − środek) + p, do ramy grupy: Rmᵀ (· − pm)
-      const L = this.wezelLot, ol = int(attribute('obj', 'float')).mod(OBJ_MAT).mul(VEC4_LOTU).toVar();
+      const L = this.wezelLot, ol = ob.mul(VEC4_LOTU).toVar();
       const L0 = vec4(L.element(ol)).toVar(), L1 = vec4(L.element(ol.add(1))).toVar(), L2 = vec4(L.element(ol.add(2))).toVar();
       const L3 = vec4(L.element(ol.add(3))).toVar(), L4 = vec4(L.element(ol.add(4))).toVar();
-      const dt = float(this.uT.sub(L0.w)).toVar();
+      const dt = float(U.t.sub(L0.w)).toVar();
       const pw = vec3(L0.xyz.add(L1.xyz.mul(dt))).toVar();
       const w = vec3(L3.xyz).toVar(), wl = float(length(w)).toVar();
       const a = float(wl.mul(dt).mul(0.5)).toVar();
@@ -160,8 +222,8 @@ export class PartiePlyt {
       const qn = vec4(q.div(max(length(q), 1e-12))).toVar();
       const qw = float(qn.x).toVar(), qv = vec3(qn.yzw).toVar();
       const obroc = (r) => r.add(cross(qv, cross(qv, r).add(r.mul(qw))).mul(2.0));
-      const pL = vec3(this.uRmT.mul(obroc(v.sub(L4.xyz)).add(pw).sub(this.uPm))).toVar();
-      const nL = vec3(this.uRmT.mul(obroc(n))).toVar();
+      const pL = vec3(U.rmT.mul(obroc(v.sub(L4.xyz)).add(pw).sub(U.pm))).toVar();
+      const nL = vec3(U.rmT.mul(obroc(n))).toVar();
       const lec = L1.w.greaterThan(0.5).and(L1.w.lessThan(1.5)), rozb = L1.w.greaterThan(1.5);
       normalLocal.assign(normalize(select(lec, nL, nA)));
       // rozbity — trójkąty zwinięte do punktu
@@ -172,42 +234,77 @@ export class PartiePlyt {
     })();
   }
 
-  /** Wysyłka zmienionych obiektów [lo, hi) — jeden zakres na klatkę. */
+  /** Raz na klatkę, po zapisach wszystkich okrętów: zakresy wysyłki scalone (mniej wywołań writeBuffer). */
+  koniecKlatki() {
+    scalZakresy(this.atrPoz, POZA_FLOAT * 64);
+    scalZakresy(this.atrLot, LOT_FLOAT * 64);
+  }
+}
+
+/**
+ * Płyty jednego okrętu: zakres puli obiektów (pozy i rekordy lotu — widoki tablic puli, migawka pisze wprost do nich),
+ * siatka na geometrii modelu, lekki materiał (kopia bazowego) z wartościami okrętu w `material.uniforms`.
+ */
+export class PartiePlyt {
+  /**
+   * @param zasoby  `ZasobyPlyt`
+   * @param d       dane modelu
+   * @param drg     wartości postaci drgań okrętu ({ q, os, r } z `.value`)
+   * @param ukryte  Set obiektów bez obrazu (wieże z modelem broni) — tylko przy pierwszej geometrii modelu
+   */
+  constructor(zasoby, d, drg, ukryte = null, opcje = {}) {
+    const nOb = d.M.n;
+    this.z = zasoby; this.nOb = nOb;
+    this.baza = zasoby.przydziel(nOb);
+    if (this.baza < 0) throw new Error(`płyty: pula obiektów pełna (${zasoby.cap}) — okręt ${d.klucz} bez obrazu`);
+    this.poza = zasoby.atrPoz.array.subarray(this.baza * POZA_FLOAT, (this.baza + nOb) * POZA_FLOAT);
+    this.lot = zasoby.atrLot.array.subarray(this.baza * LOT_FLOAT, (this.baza + nOb) * LOT_FLOAT);
+    this.poza.fill(0); this.lot.fill(0);
+    const G = zasoby.geometria(d, ukryte, opcje);
+    this.naprawa = G.naprawa;
+    this.grupa = new THREE.Group();
+    this.grupa.name = 'płyty i części';
+    this.grupa.matrixAutoUpdate = false;
+    const m = zasoby.material.clone();
+    m.uniforms = {
+      bazaOb: { value: this.baza }, bazaMat: { value: G.pbr.baza }, t: { value: 0 }, rmT: { value: new THREE.Matrix3() }, pm: { value: new THREE.Vector3() },
+      drgQ: drg.q, drgOs: drg.os, drgR: drg.r
+    };
+    this.u = m.uniforms;
+    const sm = new THREE.Mesh(G.geo, m);
+    sm.name = 'płyty (wszystkie materiały)';
+    sm.frustumCulled = false;
+    sm.castShadow = true; sm.receiveShadow = true;
+    this.grupa.add(sm);
+    this.siatki = [sm]; this.materialy = [m];
+  }
+
+  /** Wysyłka zmienionych obiektów [lo, hi) (zakresy puli zbierane do końca klatki). */
   wyslij(lo, hi) {
     if (hi <= lo) return 0;
-    const a = this.atrPoz, z = this._zakres;
-    z.start = lo * POZA_FLOAT; z.count = (hi - lo) * POZA_FLOAT;
-    a.updateRanges.length = 0; a.updateRanges.push(z);
-    a.needsUpdate = true;
+    zbierzZakresy(this.z.atrPoz, (this.baza + lo) * POZA_FLOAT, (hi - lo) * POZA_FLOAT);
     return hi - lo;
   }
 
-  /**
-   * Rekordy lotu do wysyłki: lista obiektów (n) albo wszystko. Do 48 obiektów — osobne zakresy, więcej — jeden zakres
-   * od najmniejszego do największego.
-   */
+  /** Rekordy lotu do wysyłki: lista obiektów (n) albo wszystkie obiekty okrętu. */
   wyslijLot(lista, n, wszystko) {
-    const a = this.atrLot;
-    if (!n && !wszystko) return 0;
-    a.updateRanges.length = 0;
-    if (wszystko) { a.needsUpdate = true; return this.nOb; }
-    const Z = this._zakresyLotu;
-    if (n <= 48) {
-      for (let i = 0; i < n; i++) { const z = Z[i] || (Z[i] = { start: 0, count: 0 }); z.start = lista[i] * LOT_FLOAT; z.count = LOT_FLOAT; a.updateRanges.push(z); }
-    } else {
+    const a = this.z.atrLot, b = this.baza;
+    if (wszystko) { zbierzZakresy(a, b * LOT_FLOAT, this.nOb * LOT_FLOAT); return this.nOb; }
+    if (!n) return 0;
+    if (n <= 48) for (let i = 0; i < n; i++) zbierzZakresy(a, (b + lista[i]) * LOT_FLOAT, LOT_FLOAT);
+    else {
       let lo = Infinity, hi = -1;
       for (let i = 0; i < n; i++) { const o = lista[i]; if (o < lo) lo = o; if (o > hi) hi = o; }
-      const z = Z[0] || (Z[0] = { start: 0, count: 0 }); z.start = lo * LOT_FLOAT; z.count = (hi - lo + 1) * LOT_FLOAT; a.updateRanges.push(z);
+      zbierzZakresy(a, (b + lo) * LOT_FLOAT, (hi - lo + 1) * LOT_FLOAT);
     }
-    a.needsUpdate = true;
     return n;
   }
   /** Czas i rama obrazu dla lotu na karcie: czasObrazu − baza, Rᵀ ramy, początek ramy − kotwica (podwójna precyzja na CPU). */
   ustawLot(czasObrazu, tBazy, rama, kotwica) {
-    this.uT.value = czasObrazu - tBazy;
+    this.u.t.value = czasObrazu - tBazy;
     const R = rama.R;
-    this.uRmT.value.set(R[0], R[3], R[6], R[1], R[4], R[7], R[2], R[5], R[8]);
-    this.uPm.value.set(rama.pos[0] - kotwica[0], rama.pos[1] - kotwica[1], rama.pos[2] - kotwica[2]);
+    this.u.rmT.value.set(R[0], R[3], R[6], R[1], R[4], R[7], R[2], R[5], R[8]);
+    this.u.pm.value.set(rama.pos[0] - kotwica[0], rama.pos[1] - kotwica[1], rama.pos[2] - kotwica[2]);
   }
 
   /** Rama M → macierz grupy (pos, R wierszami, sh). */
@@ -219,6 +316,15 @@ export class PartiePlyt {
     const tz = rama.pos[2] + R[6] * s[0] + R[7] * s[1] + R[8] * s[2];
     m.set(R[0], R[1], R[2], tx, R[3], R[4], R[5], ty, R[6], R[7], R[8], tz, 0, 0, 0, 1);
     this.grupa.matrixWorldNeedsUpdate = true;
+  }
+
+  /** Zwrot zakresu puli (okręt usunięty); geometria modelu i materiał bazowy zostają. */
+  zwolnij() {
+    if (this.baza < 0) return;
+    this.z.zwolnij(this.baza, this.nOb);
+    this.baza = -1;
+    this.grupa.removeFromParent();
+    for (const m of this.materialy) m.dispose();
   }
 }
 

@@ -2,7 +2,7 @@
 
 > Ten plik ładuje się w każdej sesji i w każdym podagencie, więc trzyma tylko to, co dotyczy całej gry. Opisy obszarów (stan, decyzje użytkownika, pułapki, narzędzia) są w `.claude/rules/<obszar>.md` — Claude Code wczytuje regułę sam, gdy czytasz albo edytujesz plik pasujący do jej `paths:`. Pracujesz nad obszarem, a jego reguła jeszcze nie weszła (np. zmiana tylko w `index.html`)? Przeczytaj ją z indeksu na końcu. Rozmiar pilnuje `tests/agentsMd.test.mjs` (limit 40 000 znaków).
 
-HULLFALL to gra o okrętach kapitałowych (gracz prowadzi Atlasa), budowana od 2026-12-13 od nowa w naturalnym 3D: domyślna kamera pochylona 40° z prawdziwą wysokością, rozgrywka na płaszczyźnie z pionem, wolna kamera pod Altem. Plan prowadzący i decyzje użytkownika: `docs/PLAN-nowa-gra-3d.md`. Obraz na three.js r183 (WebGPU, TSL) w jednym rendererze `Core3D`, w Electronie — silnik zostaje; warunki powrotu do tematu silnika i pomiary: `docs/PLAN-nowa-gra-3d.md` § 4. Stara gra 2D (pętla w dawnym `index.html`) jest w tagu `checkpoint-stara-gra-2026-12-13` — co zostało, co poszło i jak zajrzeć: `docs/stara-gra/CZYTAJ.md`. Teksty gry i dokumentacja po polsku, pliki w UTF-8.
+HULLFALL to gra o okrętach kapitałowych (gracz prowadzi Atlasa), budowana od 2026-12-13 od nowa w naturalnym 3D: jedna kamera perspektywy (domyślnie zablokowana w pozie izometrycznej 40°, pod Altem wolna), rozgrywka na płaszczyźnie z pionem, niebo nieruchome. Plan prowadzący i decyzje użytkownika: `docs/PLAN-nowa-gra-3d.md`. Obraz na three.js r183 (WebGPU, TSL) w jednym rendererze `Core3D`, w Electronie — silnik zostaje; warunki powrotu do tematu silnika i pomiary: `docs/PLAN-nowa-gra-3d.md` § 4. Stara gra 2D (pętla w dawnym `index.html`) jest w tagu `checkpoint-stara-gra-2026-12-13` — co zostało, co poszło i jak zajrzeć: `docs/stara-gra/CZYTAJ.md`. Teksty gry i dokumentacja po polsku, pliki w UTF-8.
 
 ## Gdzie dopisywać wiedzę
 
@@ -120,7 +120,9 @@ Obowiązują w każdym obszarze — tu najczęściej psuje się grę „obok”.
 
 | Reguła | Obszar |
 |---|---|
-| `gra-3d` | Nowa gra 3D: strona `gra.html` i powłoka `src/gra/`, okręty na szkielecie z płytami (`src/okrety-szkielet/` — czysty rdzeń: rozkazy na wejściu, migawka na wyjściu; obraz `src/3d/okretySzkielet/`), kamera 40° z prawdziwą wysokością i wolna pod Altem, narzędzie zrzutów, znane długi |
+| `gra-3d` | Nowa gra 3D: strona `gra.html` i powłoka `src/gra/`, okręty na szkielecie z płytami (`src/okrety-szkielet/` — czysty rdzeń: rozkazy na wejściu, migawka na wyjściu; obraz `src/3d/okretySzkielet/`), jedna kamera perspektywy (zablokowana 40° / wolna pod Altem), jeden świat 3D, moduły gry, narzędzie zrzutów, znane długi |
+| `naped-gry` | Nowa gra 3D — napęd i lot od planety do planety (krok 2): panel celów podróży, TRAVEL TO, hipercruise i warp w rdzeniu (`src/okrety-szkielet/naped/`), trasy omijające kule ciał, obraz skoku „kilwater” w perspektywie, początki buforów float32 za graczem |
+| `walka-3d` | Nowa gra 3D — walka (krok 3): wieże na gniazdach (pełna poza mocowania, linia przez własny kadłub), pociski i rakiety w ruchu względnym, świat okrętów w biegu (dodaj / usuń, pary styku z siatki), graf płyt i belek raz na rodzaj (pule GPU), WeaponFx w nowej grze, blokada broni w skoku, hak `__gra.walka` |
 | `webgpu-tsl` | Render WebGPU + TSL: zasady, pułapki three r183 / TSL / WGSL (1–46), rozgrzewka pipeline'ów, pisanie modułów 3D (ładuje się przy całym `src/3d/`, `src/vfx/`, `dema/`) |
 | `core3d` | Core3D: klatka i passy, post i bloom, efekty GPU (`Core3D.fx`), maska słońca i cień kadłubów, wydajność renderu |
 | `render-worker` | Render w workerze: szew gra ↔ render, migawka, strumień rozkazów, sloty, rytm obrazu |
