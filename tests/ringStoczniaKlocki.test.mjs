@@ -3,8 +3,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { ukladStoczni, wymiaryStoczni, lukBryly, ATLAS } from '../src/game/ringStocznia/ukladStoczni.js';
-import { wejscieStoczni, PRZELACZNIK_STOCZNI, MARGINES_STOCZNI } from '../src/gra/stocznia/stanStoczni.js';
+import { ukladStoczni, wymiaryStoczni, lukBryly, planBryly, ATLAS, WARIANTY_STOCZNI } from '../src/game/ringStocznia/ukladStoczni.js';
+import { wejscieStoczni, PRZELACZNIK_STOCZNI, MARGINES_STOCZNI, wariantStoczni } from '../src/gra/stocznia/stanStoczni.js';
 import { zbudujUklad, miejsceStartu } from '../src/gra/mapaUkladu.js';
 import { haloTransitAngles, haloPortSites, HALO_TRANSIT } from '../src/3d/haloRing/haloRingConfig.js';
 import { haloRingLayoutFor } from '../src/game/haloRingPlanets.js';
@@ -14,18 +14,49 @@ const TAU = Math.PI * 2;
 const zawin = (a) => ((a % TAU) + TAU) % TAU;
 const roznica = (a, b) => { let d = zawin(b - a); if (d > Math.PI) d -= TAU; return d; };
 
+/** Odległość punktu od wypukłego wielokąta (0 w środku). */
+function odlPunktu(P, q) {
+  let plus = 0, minus = 0, best = Infinity;
+  for (let i = 0; i < P.length; i++) {
+    const a = P[i], b = P[(i + 1) % P.length], ex = b.x - a.x, ey = b.y - a.y, L2 = ex * ex + ey * ey;
+    const t = Math.max(0, Math.min(1, ((q.x - a.x) * ex + (q.y - a.y) * ey) / L2));
+    best = Math.min(best, Math.hypot(q.x - a.x - t * ex, q.y - a.y - t * ey));
+    if (ex * (q.y - a.y) - ey * (q.x - a.x) >= 0) plus++; else minus++;
+  }
+  return plus === P.length || minus === P.length ? 0 : best;
+}
+/** Czy dwa wypukłe wielokąty się przecinają (osie rozdzielające). */
+function przecinaja(P, Q) {
+  for (const W of [P, Q]) for (let i = 0; i < W.length; i++) {
+    const a = W[i], b = W[(i + 1) % W.length], nx = -(b.y - a.y), ny = b.x - a.x;
+    let p0 = Infinity, p1 = -Infinity, q0 = Infinity, q1 = -Infinity;
+    for (const v of P) { const d = v.x * nx + v.y * ny; p0 = Math.min(p0, d); p1 = Math.max(p1, d); }
+    for (const v of Q) { const d = v.x * nx + v.y * ny; q0 = Math.min(q0, d); q1 = Math.max(q1, d); }
+    if (p1 <= q0 || q1 <= p0) return false;
+  }
+  return true;
+}
+/** Prostokąt korytarza (od → do, szerokość) jako wielokąt. */
+function prostokat(k) {
+  const dx = k.do.x - k.od.x, dy = k.do.y - k.od.y, l = Math.hypot(dx, dy), nx = -dy / l * k.szer / 2, ny = dx / l * k.szer / 2;
+  return [{ x: k.od.x + nx, y: k.od.y + ny }, { x: k.do.x + nx, y: k.do.y + ny }, { x: k.do.x - nx, y: k.do.y - ny }, { x: k.od.x - nx, y: k.od.y - ny }];
+}
+/** Pas wysokości Atlasa lecącego na z = 0 (płyty: z −123 … +253) z zapasem. */
+const PAS_LOTU = [-190, 320];
+
 /** Gracz i kukły jak na starcie gry (start `ODSTEP_OD_RINGU` = 2400 j. za ringiem na zachód; gracz ~1,5 tys. j. na południe). */
-function wejscieTestowe() {
-  const mapa = zbudujUklad();
+function wejscieTestowe(wariant = 'A', orbity = 1) {
+  const mapa = zbudujUklad(undefined, { orbity });
   const st = miejsceStartu(mapa, 2400);
   const X = st.x, Y = -st.y;
   const omin = [{ x: X, y: Y - 1530, r: 1000 }, { x: X, y: Y, r: 1100 }, { x: X, y: Y + 1400, r: 900 }, { x: X, y: Y + 2700, r: 900 }];
-  return { mapa, we: wejscieStoczni(mapa, omin), omin };
+  return { mapa, we: wejscieStoczni(mapa, omin, wariant), omin };
 }
 
-test('układ powtarzalny: te same liczby wejścia → ta sama lista brył; łuk zaczyna się tuż za graczem, na południe', () => {
-  const { we } = wejscieTestowe();
-  const a = ukladStoczni(we), b = ukladStoczni(wejscieTestowe().we);
+for (const W of WARIANTY_STOCZNI) test(`${W}: układ powtarzalny: te same liczby wejścia → ta sama lista brył; łuk zaczyna się tuż za graczem, na południe`, () => {
+  const { we } = wejscieTestowe(W);
+  const a = ukladStoczni(we), b = ukladStoczni(wejscieTestowe(W).we);
+  assert.equal(a.wariant, W);
   assert.deepEqual(a, b);
   assert.ok(a.n >= 6, `komórek ${a.n}`);
   assert.ok(a.bryly.length > 300 && a.ruchome.length >= 24, `brył ${a.bryly.length}, ruchomych ${a.ruchome.length}`);
@@ -39,8 +70,8 @@ test('układ powtarzalny: te same liczby wejścia → ta sama lista brył; łuk 
   assert.ok(a.poczatek.y < g.y, 'łuk leży na południe od gracza');
 });
 
-test('bryły nie wchodzą w hale K-7, zatoki ani tranzyty ringu; okręty na starcie poza klockami', () => {
-  const { we, omin } = wejscieTestowe();
+for (const W of WARIANTY_STOCZNI) test(`${W}: bryły nie wchodzą w hale K-7, zatoki ani tranzyty ringu; okręty na starcie poza klockami`, () => {
+  const { we, omin } = wejscieTestowe(W);
   const u = ukladStoczni(we);
   const L = haloRingLayoutFor(we && zbudujUklad().planets.find((p) => p.id === 'earth'));
   const fm = L.radii.floorMid;
@@ -62,9 +93,7 @@ test('bryły nie wchodzą w hale K-7, zatoki ani tranzyty ringu; okręty na star
     }
     // okręty na starcie: żadna bryła nie obejmuje ich koła (rzut na płaszczyznę, z pominięty — klocki są w całym pionie)
     for (const p of omin) {
-      const c = Math.cos(b.yaw), s = Math.sin(b.yaw), dx = p.x - b.x, dy = p.y - b.y;
-      const lx = Math.abs(dx * c + dy * s) - b.sx, ly = Math.abs(-dx * s + dy * c) - b.sy;
-      const odl = Math.sqrt(Math.max(lx, 0) ** 2 + Math.max(ly, 0) ** 2);
+      const odl = odlPunktu(planBryly(b), p);
       assert.ok(odl > p.r, `${b.rola} ${odl.toFixed(0)} j. od okrętu na starcie (r ${p.r})`);
     }
   }
@@ -90,8 +119,8 @@ test('wlot hali i dok mają zapas względem Atlasa; taras, wąwóz i dno w zadan
   assert.ok(M.komorka >= M.wlotS + 400 && M.komorka >= M.dokL + 200 && M.komorka >= M.dokS + 2 * (30 + M.portal.noga));
 });
 
-test('korytarz wąwozu wolny: nad dnem, poza kręgosłupem, do poziomu pokładu tylko mosty i znaczniki; wlot hali pusty', () => {
-  const { we } = wejscieTestowe();
+for (const W of ['A', 'A2']) test(`${W}: korytarz wąwozu wolny: nad dnem, poza kręgosłupem, do poziomu pokładu tylko mosty i znaczniki; wlot hali pusty`, () => {
+  const { we } = wejscieTestowe(W);
   const u = ukladStoczni(we), M = u.wymiary, P = u.przekroj;
   const pasS = (M.wawozS - M.kregoslup) / 2;
   const tory = [P.vTarasu + pasS / 2, P.vWawozuK - pasS / 2];      // osie pasów po obu stronach kręgosłupa
@@ -129,10 +158,106 @@ test('korytarz wąwozu wolny: nad dnem, poza kręgosłupem, do poziomu pokładu 
   }
 });
 
+for (const W of ['A2', 'B']) test(`${W}: przemysł obniżony — wierzchy ≥ ~150 j. pod Atlasem, ruch najniżej; korytarze lotu na z = 0 do każdego wlotu, przez bramy i do nabrzeży wolne`, () => {
+  const { we } = wejscieTestowe(W);
+  const u = ukladStoczni(we), M = u.wymiary, P = u.przekroj, A = ATLAS;
+  assert.ok(M.poklad + 0 <= -340 - 300 && M.portal.goraBelki <= -340 && M.okretSpod + A.H + 90 <= -340, 'portal i okręt w doku pod płaszczyzną lotu');
+  assert.ok(M.dno <= M.poklad - 500, 'pokład przemysłu wyraźnie nad dnem wąwozu');
+  // wierzchy wszystkiego między halami / zakładami a ścianą zewnętrzną / bastionami ≤ limit (wloty i płyty podejścia mają z ≤ −628)
+  const r0 = we.rim + P.vHal + 1, r1 = we.rim + (W === 'B' ? P.vB0 : P.vZew) - 1;
+  for (const b of u.bryly) {
+    const l = lukBryly(b, we.srodek, we.obrot);
+    if (l.rMin < r0 || l.rMax > r1) continue;
+    // nabrzeże dostaw (B): wierzch TUŻ pod płaszczyzną lotu z założenia — Atlas staje nad nim; i tak pod pasem lotu
+    if (['pirs', 'pacholek', 'swiatloPirsu'].includes(b.rola)) { assert.ok(b.z + b.sz <= PAS_LOTU[0], b.rola); continue; }
+    assert.ok(b.z + b.sz <= M.limitPrzemyslu, `${b.rola} (komórka ${b.komorka}) wystaje do z = ${(b.z + b.sz).toFixed(0)}`);
+  }
+  for (const r of u.ruchome) assert.ok(r.z + r.sz < M.poklad - 300, 'ruch pod pokładem przemysłu');
+  if (W === 'A2') for (const b of u.bryly) if (['scianaZew', 'maszynownia', 'most'].includes(b.rola)) assert.ok(b.z + b.sz <= M.limitPrzemyslu, b.rola);
+  // korytarze: prostokąt dolotu × pas wysokości Atlasa — żadna bryła (pole siłowe leży W wlocie, za początkiem korytarza)
+  const korytarze = [...u.punkty.wloty, ...u.punkty.bramy, ...u.punkty.nabrzeza].map((q) => ({ nazwa: q.typ || 'brama', k: q.korytarz }));
+  assert.ok(korytarze.length >= (W === 'B' ? 6 + 3 + 2 : u.n), `korytarzy ${korytarze.length}`);
+  for (const { nazwa, k } of korytarze) {
+    const R = prostokat(k);
+    for (const b of u.bryly) {
+      if (b.z + b.sz <= PAS_LOTU[0] || b.z - b.sz >= PAS_LOTU[1]) continue;
+      assert.ok(!przecinaja(R, planBryly(b)), `${b.rola} (komórka ${b.komorka}) w korytarzu ${nazwa}`);
+    }
+  }
+});
+
+test('B: bastiony — rzut trapezu szerszy niż głęboki, wloty na ścianie zewnętrznej i bokach skośnych, bramy ≥ 4 × Atlas; pola siłowe tylko na bastionach, wieże na dachach lufami na zewnątrz', () => {
+  const { we } = wejscieTestowe('B');
+  const u = ukladStoczni(we), M = u.wymiary, Bs = M.bastion, A = ATLAS;
+  assert.equal(u.punkty.bastiony.length, 2);
+  assert.equal(u.punkty.bramy.length, 3);
+  assert.ok(Bs.podstawaDluga > 1.8 * Bs.glebokosc, `bastion ${Bs.podstawaDluga.toFixed(0)} × ${Bs.glebokosc}`);
+  assert.ok(Bs.podstawaKrotka >= Bs.wlotS + 2 * 200 && Bs.podstawaKrotka < Bs.podstawaDluga);
+  assert.ok(Bs.kat >= 30 * Math.PI / 180 - 1e-9 && Bs.kat <= 40 * Math.PI / 180);
+  assert.ok(M.brama.gardziel >= 4 * A.W && M.brama.gardziel >= 2400);
+  assert.ok(Bs.dach >= 700 && Bs.dach <= 900);
+  // trapezy: cokół i dach bastionu, zwężenie = krótka / długa podstawa; kształt zapisany w liście (dla kolizji)
+  const trapezy = u.bryly.filter((b) => b.ksztalt === 'trapez');
+  assert.ok(trapezy.length >= 2 * 2, 'cokół i dach każdego bastionu');
+  const dachy = u.bryly.filter((b) => b.rola === 'dachBastionu');
+  for (const d of dachy) {
+    assert.equal(d.ksztalt, 'trapez');
+    assert.ok(Math.abs(d.zwezenie - Bs.podstawaDluga / Bs.podstawaKrotka) < 1e-9, 'krawędź od wąwozu dłuższa');
+    // rzut: dłuższa krawędź bliżej ringu
+    const P = planBryly(d), r = (q) => Math.hypot(q.x - we.srodek.x, q.y - we.srodek.y);
+    const kr = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+    const [p0, p1, p2, p3] = P;
+    const dlugaBlizej = (r(p2) + r(p3)) / 2 < (r(p0) + r(p1)) / 2 ? kr(p2, p3) > kr(p0, p1) : kr(p0, p1) > kr(p2, p3);
+    assert.ok(dlugaBlizej, 'długa podstawa od strony wąwozu');
+  }
+  // wloty: 1 zewnętrzny + 2 boczne na bastion; pola siłowe wyłącznie w bastionach (nie w pasie przemysłu)
+  const typy = u.punkty.wloty.map((w) => w.typ).sort();
+  assert.deepEqual(typy, ['bok', 'bok', 'bok', 'bok', 'zewnetrzny', 'zewnetrzny']);
+  const rB0 = we.rim + u.przekroj.vB0;
+  for (const b of u.bryly.filter((q) => q.rola === 'pole')) assert.ok(Math.hypot(b.x - we.srodek.x, b.y - we.srodek.y) > rB0, 'pole siłowe poza bastionem');
+  assert.equal(u.bryly.filter((q) => q.rola === 'pole').length, 6);
+  // wieże i radar: na dachu bastionu (środek w rzucie bastionu, spód na dachu); lufy nie celują ku ringowi
+  const bastiony = u.punkty.bastiony;
+  const naDachu = (b) => bastiony.some((B) => odlPunktu(B.naroza, b) === 0);
+  for (const b of u.bryly.filter((q) => q.rola === 'dzialo' || q.rola === 'radar')) {
+    assert.ok(naDachu(b), `${b.rola} poza bastionem`);
+    assert.ok(b.z - b.sz >= Bs.dach - 1, `${b.rola} pod dachem`);
+  }
+  const dziala = u.bryly.filter((q) => q.rola === 'dzialo' && q.sx === 160);
+  assert.equal(dziala.length, 12, 'po 6 wież na bastion');
+  for (const l of u.bryly.filter((q) => q.rola === 'lufa')) {
+    const d = dziala.reduce((m, q) => (Math.hypot(q.x - l.x, q.y - l.y) < Math.hypot(m.x - l.x, m.y - l.y) ? q : m));
+    const rx = d.x - we.srodek.x, ry = d.y - we.srodek.y, rl = Math.hypot(rx, ry);
+    assert.ok(((l.x - d.x) * rx + (l.y - d.y) * ry) / rl > 0, 'lufa celuje w kosmos albo w bramę, nie ku ringowi');
+  }
+  // nabrzeża dostaw: dwa, wierzch tuż pod płaszczyzną lotu (Atlas staje nad nim), z bursztynowymi światłami, bez pola
+  assert.deepEqual(u.punkty.nabrzeza.map((q) => q.typ), ['skup surowców (huta)', 'przeładunek (magazyn)']);
+  for (const nb of u.punkty.nabrzeza) assert.ok(nb.wierzch >= -400 && nb.wierzch <= -123 - 150);
+  assert.ok(u.bryly.filter((q) => q.rola === 'swiatloPirsu').length >= 20);
+  // zakłady przy ringu — jedyne nad płaszczyzną lotu w pasie przemysłu, najwyżej +400
+  for (const b of u.bryly.filter((q) => ['fabryka', 'huta', 'magazyn'].includes(q.rola))) assert.ok(b.z + b.sz <= M.zaklady.maxGora);
+});
+
+test('skala układu ×10: ten sam układ względem ringu (bryły przesunięte jak Ziemia)', () => {
+  for (const W of WARIANTY_STOCZNI) {
+    const a = ukladStoczni(wejscieTestowe(W, 1).we), b = ukladStoczni(wejscieTestowe(W, 10).we);
+    assert.equal(a.bryly.length, b.bryly.length);
+    for (let i = 0; i < a.bryly.length; i += 37) {
+      const p = a.bryly[i], q = b.bryly[i];
+      assert.ok(Math.abs((p.x - a.srodekRingu.x) - (q.x - b.srodekRingu.x)) < 1e-3 && Math.abs((p.y - a.srodekRingu.y) - (q.y - b.srodekRingu.y)) < 1e-3, `${W} ${p.rola}`);
+    }
+  }
+});
+
 test('przełącznik w grze: domyślnie wyłączony, przeładowanie; moduł obrazu tylko z importu dynamicznego', () => {
   const R = utworzRejestr({ magazyn: null, adres: '' });
   assert.equal(R.dodaj(PRZELACZNIK_STOCZNI), 'wylaczona');
   assert.equal(PRZELACZNIK_STOCZNI.tryb, 'przeladuj');
+  // cztery opcje; zapamiętana dotąd „włączona” = układ A
+  assert.deepEqual(PRZELACZNIK_STOCZNI.opcje.map((o) => o.wartosc), ['wylaczona', 'wlaczona', 'A2', 'B']);
+  assert.deepEqual(PRZELACZNIK_STOCZNI.opcje.map((o) => wariantStoczni(o.wartosc)), [null, 'A', 'A2', 'B']);
+  const zapis = { getItem: () => JSON.stringify({ stoczniaKlocki: 'wlaczona' }), setItem() {} };
+  assert.equal(wariantStoczni(utworzRejestr({ magazyn: zapis }).dodaj(PRZELACZNIK_STOCZNI)), 'A');
   const src = readFileSync(new URL('../src/gra/stocznia/modul.js', import.meta.url), 'utf8');
   assert.ok(!/^import .*3d\/ringStocznia/m.test(src), 'obraz nie jest importowany statycznie');
   assert.match(src, /await import\('\.\.\/\.\.\/3d\/ringStocznia\/klockiStoczni3D\.js'\)/);
